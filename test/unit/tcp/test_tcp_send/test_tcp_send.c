@@ -732,6 +732,8 @@ void test_a_reset_with_no_place_ends(void)
 
 // RFC 9293 sec 3.10.7.4 MUST-58 and MUST-59: the segments of one batch get one ACK behind the last of them. Its window
 // has the shift of RFC 7323 sec 2.3.
+//
+// RFC 5681 sec 4.2: "A TCP receiver MUST NOT generate more than one ACK for every incoming segment,"
 void test_a_batch_gets_one_ack(void)
 {
     for (g_ver = 4u; g_ver <= 6u; g_ver += 2u)
@@ -1794,6 +1796,9 @@ void test_the_answer_of_a_syn_starts_the_connection(void)
 
 // RFC 9293 sec 3.10.7.2: the SYN of a listener gets "<SEQ=ISS><ACK=RCV.NXT><CTL=SYN,ACK>", which comes again until its
 // ACK is there. RFC 7323 sec 2.2 and sec 3.2 and RFC 2018 sec 2 have it answer with the options of the SYN.
+//
+// RFC 5681 sec 3.1: "the initial window used by a sender after a correctly transmitted SYN MUST be one segment
+// consisting of at most SMSS bytes."
 void test_a_listener_answers_and_comes_again(void)
 {
     static const uint16_t offers[] = {0u, IDEMIP_TCP_OUT_OPT_WS, IDEMIP_TCP_OUT_OPT_TS, IDEMIP_TCP_OUT_OPT_SACK_PERM,
@@ -2114,7 +2119,7 @@ void test_an_active_open_refuses_what_it_cannot_do(void)
 #define PEER_WINDOW 0x8000u
 #define SEG IDEMIP_TCP_MSS
 
-static uint8_t g_bulk[8u * IDEMIP_TCP_MSS];
+static uint8_t g_bulk[10u * IDEMIP_TCP_MSS];
 static uint32_t g_first; // the sequence number of the first data octet
 
 static void expect_data(unsigned index, uint32_t offset, uint16_t len, uint16_t flags);
@@ -2473,6 +2478,9 @@ void test_the_answer_of_a_loss_probe_starts_the_recovery(void)
 
 // RFC 5681 sec 3.2 and RFC 6582 sec 3.2: the third duplicate ACK sends the first segment again, and a partial ACK sends
 // the next one.
+//
+// RFC 5681 sec 3.2: "The TCP sender SHOULD use the "fast retransmit" algorithm to detect and repair loss, based on
+// incoming duplicate ACKs."
 void test_three_duplicate_acks_send_the_segment_again(void)
 {
     const uint16_t pcb = established(0u, PEER_WINDOW);
@@ -3691,6 +3699,50 @@ static void expect_rest(unsigned index, uint32_t from, uint32_t to, uint16_t mos
 }
 
 static const uint16_t g_with_sack[2] = {0u, IDEMIP_TCP_OUT_OPT_SACK_PERM};
+
+// RFC 5681 sec 3.2: "When [RFC3042] is in use, additional data sent in limited transmit MUST NOT be included in this
+// calculation." RFC 6675 sec 5 has the same for a connection with SACK.
+//
+// RFC 5681 sec 3.2: "additional data sent in limited transmit MUST NOT be included in this calculation."
+void test_limited_transmit_is_no_part_of_the_flight_of_a_loss(void)
+{
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        setUp();
+        const uint16_t pcb = established(g_with_sack[i], PEER_WINDOW);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, SEG));
+        // A round trip of 40 ms gives RFC 8985 a reordering window of 10 ms.
+        g_now = NOW + 40u;
+        acknowledge(SEG, PEER_WINDOW);
+        (void)loaded(pcb);
+        table()->ctl.cwnd = 6u * SEG;
+        TcpPcb.store(pcb_mem);
+        const unsigned before = g_logged;
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, SEG, 8u * SEG));
+        TEST_ASSERT_EQUAL_UINT(before + 6u, g_logged);
+        g_now = NOW + 80u;
+        TcpPcbCtl *const theirs = &IDEMIP_TCP_OUT_IO(peer_mem)->ctl;
+        for (unsigned step = 1u; step <= 3u; step++)
+        {
+            theirs->sack_left[0] = g_first + (2u * SEG);
+            theirs->sack_right[0] = g_first + ((2u + step) * SEG);
+            receive_with((TcpOutBuildArgs){.seq = IRS + 1u,
+                                           .ack = g_first + SEG,
+                                           .flags = IDEMIP_TCP_ACK,
+                                           .wnd = PEER_WINDOW,
+                                           .sack_blocks = (uint8_t)i,
+                                           .opts = (i != 0u) ? IDEMIP_TCP_OUT_OPT_SACK : 0u},
+                         0u);
+            if (step < 3u)
+            {
+                TEST_ASSERT_EQUAL_UINT_MESSAGE(before + 6u + step, g_logged, "each of the two sends a new segment");
+            }
+        }
+        tick_at(NOW + 100u);
+        TEST_ASSERT_TRUE((loaded(pcb)->flags & IDEMIP_TCP_CTL_RECOVERY) != 0u);
+        TEST_ASSERT_EQUAL_UINT32(IDEMIP_ENABLE_TCP_CUBIC ? ((6u * SEG * 7u) / 10u) : (3u * SEG), table()->ctl.ssthresh);
+    }
+}
 
 // RFC 8201 sec 5.4: "Alternatively, the retransmission could be done in immediate response to a notification that the
 // Path MTU was decreased, but only for the specific connection specified by the Packet Too Big message." RFC 1191 sec

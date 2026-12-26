@@ -1,0 +1,19 @@
+PTX grow_drain
+"The growth and the drain on the device arm. P0 swaps the open count up with the fenced compare-and-swap, then does
+the ordered fence, then loads the published pointer. P1 stores the new pointer, does the ordered fence of the drain,
+then loads the open count. The pass on the new lane must read the new pointer, or the drain must read the new count."
+{
+top=0;
+ptr=0;
+P0:r0=0; P0:r1=0;
+P1:r2=0;
+}
+ P0@cta 0,gpu 0                     | P1@cta 1,gpu 0          ;
+ fence.sc.gpu                       | fence.sc.gpu            ;
+ atom.relaxed.gpu.cas r0, top, 0, 1 | st.relaxed.sys ptr, 1   ;
+ fence.sc.gpu                       | fence.sc.gpu            ;
+ fence.sc.gpu                       | ld.relaxed.sys r2, top  ;
+ ld.relaxed.sys r1, ptr             | fence.sc.gpu            ;
+ fence.sc.gpu                       |                         ;
+exists
+(P0:r0 == 0 /\ P0:r1 == 0 /\ P1:r2 == 0)

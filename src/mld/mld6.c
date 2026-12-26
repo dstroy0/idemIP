@@ -186,6 +186,9 @@ static const uint8_t s_mld6_v2_routers[IDEMIP_IP6_ADDR_LEN] = {0xFFu, 0x02u, 0u,
 // address, nor any multicast address of scope 0 (reserved) or 1 (node-local)." RFC 2710 sec 5 says
 // the same. Everything else is reported. The scope test runs first, so the RFC 4291 sec 2.7.1 form
 // ip6_addr.h names reaches this only at link scope.
+//
+// RFC 9777 sec 6: "Multicast listeners MUST send MLD messages for all multicast addresses except for the link-scope
+// all-nodes multicast address and any multicast addresses of scope less than 2."
 static embed_bool mld6_reportable(const uint8_t *addr)
 {
     if ((addr[1] & MLD6_SCOPE_MASK) <= MLD6_SCOPE_INTERFACE_LOCAL)
@@ -699,6 +702,12 @@ static embed_bool mld6_same(const Mld6Row *rows, uint8_t n, const Mld6Row *other
 // source the list names twice counts once. A record that does not change sends nothing, since sec
 // 4.2 notes "a change of the per-socket state does not necessarily result in a change of the per-
 // interface state". A new record on a full table is BUSY.
+// RFC 9777 sec 3: "When an operation causes the source-list size limit to be exceeded, the service interface SHOULD
+// return an error."
+// RFC 9777 sec 5.2.13: "An SSM-aware host SHOULD NOT send a MODE_IS_EXCLUDE record type for multicast addresses that
+// fall within the SSM address range"
+// RFC 9777 sec 5.2.13: "An SSM-aware host SHOULD NOT send a CHANGE_TO_EXCLUDE_MODE record type for multicast addresses
+// that fall within the SSM address range."
 static void mld6_listen_to(uint8_t *work, IdemIpMld6Mode mode, const uint8_t *sources, uint8_t nsrc)
 {
     Mld6Io *io = MLD6_IO(work);
@@ -956,6 +965,9 @@ static void mld6_query_v2(uint8_t *work, uint32_t *mixer)
 
 // Writes one sec 5.2.5 Multicast Address Record at p, with the rows of the list that pass the pick, and
 // returns its octets. sec 5.2.11: implementations "MUST set the Aux Data Len field to zero".
+//
+// RFC 9777 sec 5.2.11: "implementations of MLDv2 MUST NOT include any auxiliary data (i.e., MUST set the Aux Data Len
+// field to zero) in any transmitted Multicast Address Record"
 static size_t mld6_rec_put(uint8_t *p, uint8_t type, const Mld6GroupFields *g, const Mld6Row *rows, uint8_t n,
                            uint8_t pick)
 {
@@ -1134,6 +1146,8 @@ static void mld6_restate(uint8_t *work, uint8_t netif, uint32_t now_ms)
 // an MLDv2 one. False where none is.
 //
 // RFC 2710 sec 3.7, for the MLDv1 messages: "MUST NOT send an MLD message longer than 24 octets".
+// RFC 9777 sec 5: "All MLDv2 messages described in this document MUST be sent with a link-local IPv6 Source Address, an
+// IPv6 Hop Limit of 1, and an IPv6 Router Alert option [RFC2711] in a Hop-by-Hop Options header."
 static embed_bool mld6_hold(uint8_t *work)
 {
     // RFC 2710 sec 4: a Done goes to "the link-scope all-routers multicast address (FF02::2)".
@@ -1447,6 +1461,18 @@ void idemip_mld6_find(uint8_t *work)
 // the last MLDv2 Query gave stands, or the sec 9.2 default. In MLDv1 mode "a host acts in MLDv1
 // compatibility mode, using only the MLDv1 protocol", so an MLDv2 Query there runs the RFC 2710 rules
 // too. An MLDv2 Query in MLDv2 mode gives the interface its QRV and its Query Interval when nonzero.
+//
+// RFC 9777 sec 6.3: "any such implementation MUST avoid the "ack-implosion" problem, i.e., MUST NOT send a Report
+// immediately upon reception of a General Query."
+// RFC 9777 sec 8.2.1: "In order to be compatible with MLDv1 routers, MLDv2 hosts MUST operate in version 1
+// compatibility mode."
+// RFC 9777 sec 8.2.1: "MLDv2 hosts MUST keep state per local interface regarding the compatibility mode of each
+// attached link."
+// RFC 9777 sec 8.2.1: "An SSM-aware host that receives an MLDv1 General Query or MLDv1 Group Specific Query for a
+// multicast address in the SSM address range SHOULD log an error."
+// RFC 9777 sec 8.2.1: "It is RECOMMENDED that implementations provide a configuration option to disable the use of Host
+// Compatibility Mode to allow networks to operate only in SSM mode."
+// RFC 9777 sec 8.2.1: "This configuration option SHOULD be disabled by default."
 void idemip_mld6_query_in(uint8_t *work)
 {
     if (!work)

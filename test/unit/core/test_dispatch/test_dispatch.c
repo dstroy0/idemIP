@@ -3401,6 +3401,9 @@ void test_the_icmpv6_echo_reply_this_path_builds_takes_its_two_out_counters(void
 // message whose sum does not hold is not read at all. RFC 4293 icmpStatsInErrors is where it is
 // counted, and the drop says the sum rather than the length, which is the pair icmp6_in reports
 // separately.
+//
+// RFC 9777 sec 5.1.2: "When a packet is received, the checksum MUST be verified before processing it."
+// RFC 9777 sec 5.2.2: "When a packet is received, the checksum MUST be verified before processing it."
 void test_an_icmpv6_message_whose_checksum_does_not_hold_is_an_error(void)
 {
     size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
@@ -4063,6 +4066,8 @@ void test_an_mld_query_of_a_length_rfc_9777_does_not_define_is_ignored(void)
 // RFC 2710 sec 5: a Query or a Report is valid only from a link-local source. RFC 3590 sec 4: a Query
 // from the unspecified address "MUST silently discard the message". A global source and :: are both
 // dropped before the group module, and a Done, which sec 5 gives no such rule, is not.
+//
+// RFC 9777 sec 5.1.14: "it MUST silently discard the message and SHOULD log a warning."
 void test_an_mld_query_or_report_from_a_source_that_is_not_link_local_is_dropped(void)
 {
     static const uint8_t unspecified[IDEMIP_IP6_ADDR_LEN] = {0};
@@ -4619,7 +4624,57 @@ void test_an_mldv2_query_makes_a_report_due(void)
     TEST_ASSERT_TRUE_MESSAGE(ml->until_ms <= 5000u, "no Report answers the Query");
 }
 
+// RFC 9777 sec 5.1.15: "a node MUST accept and process any Query whose IP Destination Address field contains any of the
+// addresses (unicast or multicast) assigned to the interface on which the Query arrives."
+// RFC 9777 sec 5.2.15: "a node MUST accept and process any version 1 Report whose IP Destination Address field contains
+// any of the IPv6 addresses (unicast or multicast) assigned to the interface on which the Report arrives."
+void test_an_mld_message_to_the_address_of_the_host_counts(void)
+{
+    join6();
+    mld_message((uint8_t)IDEMIP_ICMP6_MLD_QUERY, g_local_ip6, g_zero6, 0u, 10000u);
+    TEST_ASSERT_TRUE_MESSAGE(joined6()->v1, "the group table did not hear of the Query");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_DELAYING_LISTENER, joined6()->state);
+    mld_message((uint8_t)IDEMIP_ICMP6_MLD_REPORT, g_local_ip6, g_joined6, 0u, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_IDLE_LISTENER, joined6()->state);
+}
+
+// RFC 9777 sec 5.1.12: the octets that follow a Query of no source are no part of it, and the sum has them.
+//
+// RFC 9777 sec 5.1.12: "MLDv2 implementations MUST include those octets in the computation to verify the received MLD
+// Checksum,"
+// RFC 9777 sec 5.1.12: "but MUST otherwise ignore those additional octets."
+void test_octets_past_an_mldv2_query_count_in_the_sum_alone(void)
+{
+    const size_t len = (size_t)IDEMIP_ICMP6_MLD2_QUERY_LEN + 8u;
+    join6();
+    // The Reports of the join itself go first.
+    Mld6Io *const ml = IDEMIP_MLD6_IO(mld6_mem);
+    ml->tick_args = (Mld6TickArgs){.now_ms = 900000u};
+    for (unsigned i = 0u; i < 8u; i++)
+    {
+        Mld6.tick(mld6_mem);
+    }
+    for (unsigned turn = 0u; turn < 2u; turn++)
+    {
+        const uint8_t damage = (turn == 0u) ? 1u : 0u;
+        const size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+        const size_t msg = build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_MLD_QUERY, g_remote_ll6, g_nodes6, len);
+        idemip_wr16(g_frame + msg + IDEMIP_ICMP6_OFF_MLD_MAX_RESP, 5000u);
+        EMBED_CALL(memor.set, MemoriaCfg, .dst = g_frame + msg + len - 8u, .val = 0xA5u, .bytes = 8u);
+        seal_icmp6(g_frame, msg, len, g_remote_ll6, g_nodes6);
+        g_frame[msg + len - 1u] ^= damage;
+        input(work_a, msg + len, 0u, IDEMIP_DISPATCH_DESC_NONE);
+        TEST_ASSERT_EQUAL_INT((damage != 0u) ? IDEMIP_DISPATCH_DROP_CKSUM : IDEMIP_DISPATCH_DROP_NONE,
+                              IDEMIP_DISPATCH_IO(work_a)->drop);
+        ml->tick_args.now_ms = 1000u;
+        Mld6.wait(mld6_mem);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(damage == 0u, ml->until_ms <= 5000u, "a Report answers the good Query alone");
+    }
+}
+
 // RFC 2710 sec 4 has a node that hears the Report of another one for a group stop its timer for that group.
+//
+// RFC 9777 sec 5: "an implementation of MLDv2 must also support the following two message types:"
 void test_an_mld_report_of_another_node_stops_the_timer(void)
 {
     join6();

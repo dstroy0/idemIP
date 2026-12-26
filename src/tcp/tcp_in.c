@@ -166,6 +166,18 @@ static void tcp_in_put_ack(TcpInIo *io)
 // for TcpPcbCtl::delack_ms, and the second takes the acknowledgment at once. A segment that fills all
 // or part of a gap takes it at once too.
 // The second segment is SHLD-19 of RFC 9293.
+//
+// RFC 5681 sec 3.2: "A TCP receiver SHOULD send an immediate duplicate ACK when an out- of-order segment arrives."
+// RFC 5681 sec 3.2: "a TCP receiver SHOULD send an immediate ACK when the incoming segment fills in all or part of a
+// gap in the sequence space."
+// RFC 5681 sec 4.2: "The delayed ACK algorithm specified in [RFC1122] SHOULD be used by a TCP receiver."
+// RFC 5681 sec 4.2: "a TCP receiver MUST NOT excessively delay acknowledgments."
+// RFC 5681 sec 4.2: "an ACK MUST NOT be delayed for more than 500 ms waiting on a second full-sized segment to arrive."
+// RFC 5681 sec 4.2: "the receiver SHOULD send an immediate duplicate ACK when it receives a data segment above a gap in
+// the sequence space."
+// RFC 5681 sec 4.2: "the receiver SHOULD send an immediate ACK when it receives a data segment that fills in all or
+// part of a gap in the sequence space."
+// RFC 5681 sec 4.2: "A TCP receiver MUST NOT generate more than one ACK for every incoming segment,"
 static void tcp_in_ack_text(TcpInIo *io)
 {
     if (io->ctl.delack_ms == 0u || io->ctl.ack_segs != 0u || io->held)

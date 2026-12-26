@@ -1,0 +1,19 @@
+PTX entry_drain
+"The entry and the drain on the device arm. P0 takes a free lane with the fenced fetch-or, then does the ordered
+fence, then loads the published pointer. P1 stores the new pointer, does the ordered fence of the drain, then loads
+the lane. The pass must read the new pointer, or the drain must read the lane busy."
+{
+lane=0;
+ptr=0;
+P0:r0=0; P0:r1=0;
+P1:r2=0;
+}
+ P0@cta 0,gpu 0                   | P1@cta 1,gpu 0                ;
+ fence.sc.gpu                     | fence.sc.gpu                  ;
+ atom.relaxed.gpu.or r0, lane, 1  | st.relaxed.sys ptr, 1         ;
+ fence.sc.gpu                     | fence.sc.gpu                  ;
+ fence.sc.gpu                     | ld.relaxed.sys r2, lane       ;
+ ld.relaxed.sys r1, ptr           | fence.sc.gpu                  ;
+ fence.sc.gpu                     |                               ;
+exists
+(P0:r0 == 0 /\ P0:r1 == 0 /\ P1:r2 == 0)

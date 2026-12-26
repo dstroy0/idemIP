@@ -1732,6 +1732,9 @@ static uint32_t mld_wait(uint32_t now_ms)
 
 // RFC 9777 sec 6.1: a change goes out at once, and again as many times as the Robustness Variable has. The tick sends
 // those.
+//
+// RFC 9777 sec 5: "All MLDv2 messages described in this document MUST be sent with a link-local IPv6 Source Address, an
+// IPv6 Hop Limit of 1, and an IPv6 Router Alert option [RFC2711] in a Hop-by-Hop Options header."
 void test_a_listener_sends_its_reports(void)
 {
     (void)receiver_up();

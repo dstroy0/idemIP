@@ -1,0 +1,32 @@
+\pdfbookmark[1]{Abstract}{Abstract}
+\thispagestyle{empty}
+\begin{center}
+  \rule{\textwidth}{0.4pt}\\[0.9em]
+  {\Large\spacedallcaps{Abstract}}\\[0.7em]
+  \rule{\textwidth}{0.4pt}
+\end{center}
+\bigskip
+
+\noindent Concurrent queues couple synchronization to storage: a compare-and-swap loop or a
+per-slot sequence counter guards every slot, and the proof of the queue is the proof of that
+coupling. We separate the two. A \emph{turnstile} is a manifold of lanes, each one atomic word on
+its own cache line. A reader enters with one fetch-or, leaves with one fetch-add, and a writer
+drains by reading each open lane once and waiting on the busy ones. A \emph{ticket ring} is a
+power-of-two array of slots that a 64-bit stamp indexes with one mask. Sixteen flag bits of the
+stamp are the state machine of its slot, and every transition is one compare-and-swap that
+succeeds for exactly one caller, with no loop. Every slot records the stamp that wrote it, so the
+ring is a log of causal events as well as a queue.
+
+The C11 implementation is seven headers. The Lean~4 formalization proves the lane word at 32 and
+64 bits, the open count, the queue word, the backoff, the drain and the sleeps of the turnstile, and
+the stamp, the place, the window and the pushes of the ring. GenMC checks the drain and the resize
+of the manifold under five memory models. From these the paper derives the rest with no new
+mechanism: a worker's identity is the constant address it enters by, its time is the nanosecond
+clock the backoff reads, a rewind of $k$ tickets is one pop at ticket $t - k$ inside the window, and
+an upset in a stamp is detected by the stamp that the pop echoes back or by the one claim per slot
+that a flipped worker and the owner of a ticket collide on. A verified memory manager,
+the cellblock of MMgr, is built over the turnstile and lifts the drain theorem into its own Lean
+proof as one whole step. We state each theorem as it is checked and name the three trusted axioms:
+the atomics of the target, the futex contract of the host, and the depth bound that the grantor of
+tickets retains.
+\cleardoublepage

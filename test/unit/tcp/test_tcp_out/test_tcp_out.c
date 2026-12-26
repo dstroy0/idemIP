@@ -723,6 +723,12 @@ void test_rule_4_the_override_timeout_sends_what_is_there(void)
 
 // RFC 5681 sec 3.1: "The minimum of cwnd and rwnd governs data transmission", and RFC 9293 sec 3.7.4:
 // "In all cases, sending data is also subject to the limitation imposed by the slow start algorithm".
+//
+// RFC 5681 sec 2: "a TCP MUST NOT send data with a sequence number higher than the sum of the highest acknowledged
+// sequence number and the minimum of cwnd and rwnd."
+// RFC 5681 sec 3: "a TCP MUST NOT be more aggressive than the following algorithms allow"
+// RFC 5681 sec 3: "MUST NOT send data when the value of cwnd computed by the following algorithms would not allow the
+// data to be sent"
 void test_the_congestion_window_holds_the_usable_window_down(void)
 {
     conn(work_a, 1000u, 1400u, 8000u);
@@ -982,6 +988,8 @@ void test_the_doubling_is_bounded_by_the_maximum_rto(void)
 // (4): ssthresh = max (FlightSize / 2, 2*SMSS)", and "upon a timeout ... cwnd MUST be set to no more
 // than the loss window, LW, which equals 1 full-sized segment". RFC 9438 sec 4.8 "sets _ssthresh_ using
 // β__cubic_" with IDEMIP_ENABLE_TCP_CUBIC.
+//
+// RFC 5681 sec 3.1: "but ssthresh MUST be reduced in response to congestion."
 void test_the_timeout_cuts_ssthresh_and_drops_cwnd_to_one_segment(void)
 {
     conn(work_a, 0u, 0u, 0u);
@@ -1025,6 +1033,9 @@ void test_a_segment_already_retransmitted_holds_ssthresh_constant(void)
 // RFC 5681 sec 3.1 equation (2): "cwnd += min (N, SMSS)" ... "where N is the number of previously
 // unacknowledged bytes acknowledged in the incoming ACK", used "when cwnd < ssthresh".
 // RFC 9293 MUST-19 has slow start.
+//
+// RFC 5681 sec 3.1: "The slow start and congestion avoidance algorithms MUST be used by a TCP sender to control the
+// amount of outstanding data being injected into the network."
 void test_slow_start_grows_cwnd_by_the_lesser_of_n_and_smss(void)
 {
     conn(work_a, 0u, 0u, 0u);
@@ -1063,6 +1074,15 @@ void test_slow_start_resists_the_ack_division_of_rfc_5681_section_3_1(void)
 // window, bytes_acked is reduced by the value of cwnd. Next, cwnd is incremented by a full-sized
 // segment (SMSS)."
 // RFC 9293 MUST-19 has congestion avoidance.
+//
+// RFC 5681 sec 3.1: "The slow start and congestion avoidance algorithms MUST be used by a TCP sender to control the
+// amount of outstanding data being injected into the network."
+// RFC 5681 sec 3.1: "SHOULD increment cwnd per equation (2) once per RTT"
+// RFC 5681 sec 3.1: "MUST NOT increment cwnd by more than SMSS bytes"
+// RFC 5681 sec 3.1: "The RECOMMENDED way to increase cwnd during congestion avoidance is to count the number of bytes
+// that have been acknowledged by ACKs for new data."
+// RFC 5681 sec 3.1: "during congestion avoidance, cwnd MUST NOT be increased by more than SMSS bytes per RTT."
+// RFC 5681 sec 4.3: "congestion avoidance MUST be used to further increase cwnd."
 void test_congestion_avoidance_counts_bytes_acked_per_rfc_3465(void)
 {
 #if IDEMIP_ENABLE_TCP_CUBIC
@@ -1101,6 +1121,9 @@ static void loss_conn(uint8_t *w)
 // to no more than the value given in equation (4) ... The lost segment starting at SND.UNA MUST be
 // retransmitted and cwnd set to ssthresh plus 3*SMSS." RFC 6582 sec 3.2 step 2 then sets recover to
 // "the highest sequence number transmitted by the TCP so far".
+//
+// RFC 5681 sec 4.3: "when the first loss in a window of data is detected, ssthresh MUST be set to no more than the
+// value given by equation (4)."
 void test_the_third_duplicate_ack_sets_ssthresh_and_inflates_cwnd(void)
 {
     loss_conn(work_a);
@@ -1164,6 +1187,8 @@ void test_a_retransmission_timeout_ends_fast_recovery(void)
 
 // Step 4: "For each additional duplicate ACK received (after the third), cwnd MUST be incremented by
 // SMSS."
+//
+// RFC 5681 sec 3.2: "a TCP SHOULD send 1*SMSS bytes of previously unsent data."
 void test_each_duplicate_ack_after_the_third_inflates_cwnd_by_one_segment(void)
 {
     loss_conn(work_a);
@@ -1226,6 +1251,10 @@ void test_recover_stays_until_an_ack_covers_more_than_it(void)
 // RFC 6582 sec 3.2 step 3, "Full acknowledgments": "Set cwnd to either (1) min (ssthresh,
 // max(FlightSize, SMSS) + SMSS) or (2) ssthresh". This end takes (1), and "Exit the fast recovery
 // procedure."
+//
+// RFC 5681 sec 3.2: "When the next ACK arrives that acknowledges previously unacknowledged data, a TCP MUST set cwnd to
+// ssthresh"
+// RFC 5681 sec 4.3: "cwnd MUST be set to no more than ssthresh"
 void test_the_full_acknowledgment_deflates_cwnd_and_ends_fast_recovery(void)
 {
     loss_conn(work_a);
@@ -1313,6 +1342,10 @@ void test_a_partial_acknowledgment_deflates_cwnd_in_part_and_asks_for_a_retransm
 // RFC 3042 sec 2, Limited Transmit: on each of "the first two consecutive duplicate ACKs" one segment
 // of new data goes past cwnd, while "The amount of outstanding data would remain less than or equal to
 // the congestion window plus 2 segments", and "The congestion window (cwnd) MUST NOT be changed".
+//
+// RFC 5681 sec 3.2: "On the first and second duplicate ACKs received at a sender, a TCP SHOULD send a segment of
+// previously unsent data per [RFC3042]"
+// RFC 5681 sec 3.2: "the TCP sender MUST NOT change cwnd to reflect these two segments [RFC3042]."
 void test_limited_transmit_lets_one_segment_past_cwnd_on_each_of_the_first_two_duplicates(void)
 {
     // cwnd is all in flight, so without a duplicate ACK nothing may go.
@@ -1506,6 +1539,10 @@ void test_a_syn_ack_carries_the_timestamp_echo(void)
 
 // RFC 5681 sec 3.1's table: "If SMSS > 2190 bytes: IW = 2 * SMSS", "If (SMSS > 1095 bytes) and
 // (SMSS <= 2190 bytes): IW = 3 * SMSS", "if SMSS <= 1095 bytes: IW = 4 * SMSS".
+//
+// RFC 5681 sec 3.1: "IW = 2 * SMSS bytes and MUST NOT be more than 2 segments"
+// RFC 5681 sec 3.1: "IW = 3 * SMSS bytes and MUST NOT be more than 3 segments"
+// RFC 5681 sec 3.1: "IW = 4 * SMSS bytes and MUST NOT be more than 4 segments"
 void test_the_initial_window_takes_the_three_way_table(void)
 {
     conn(work_a, 1000u, 1000u, 65535u);
@@ -2376,9 +2413,12 @@ void test_sack_next_refuses_a_connection_without_sack_and_a_zero_segment_size(vo
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
 }
 
-// Step (3) out of loss recovery: "transmit up to 1 SMSS of data starting with the octet HighData+1",
+// RFC 6675 sec 5 step (3) out of loss recovery: "transmit up to 1 SMSS of data starting with the octet HighData+1",
 // while "(cwnd - pipe) >= 1 SMSS, there exists previously unsent data, and the receiver's advertised
 // window allows". (3.1) puts HighRxt at HighACK, so SetPipe () counts no octet twice.
+//
+// RFC 5681 sec 3.2: "a sender using SACK [RFC2018] MUST NOT send new data unless the incoming duplicate acknowledgment
+// contains new SACK information."
 void test_sack_next_out_of_loss_recovery_sends_new_data_while_cwnd_less_pipe_allows(void)
 {
     sack_conn(work_a);
@@ -2524,6 +2564,9 @@ void test_a_scoreboard_range_outside_the_flight_does_not_count(void)
 // the record. RecoverFS is then the 8000 unSACKed octets from SND.UNA to SND.NXT before the ACK that starts the
 // recovery, and the 2000 octets that this ACK SACKs are its DeliveredData. inflight is 5500, above the
 // ssthresh of 4000, so "out = DIV_ROUND_UP(prr_delivered * ssthresh, RecoverFS)" gives 1000.
+//
+// RFC 5681 sec 4.3: "the number of segments transmitted in each RTT MUST be no more than half the number of outstanding
+// segments when the loss was detected."
 void test_prr_paces_loss_recovery_by_the_octets_that_each_ack_delivers(void)
 {
 #if IDEMIP_ENABLE_TCP_RACK
@@ -3277,6 +3320,8 @@ void test_a_packet_too_big_bounds_the_path_and_ends_a_probe_it_matches(void)
 // SHOULD be rescaled so as not to raise the window size in packets."
 //
 // RFC 4821 sec 4: "the congestion state variable SHOULD be rescaled so as not to raise the window size in packets."
+// RFC 5681 sec 3.1: "the congestion window cwnd SHOULD be reduced to prevent large bursts of smaller segments."
+// RFC 5681 sec 3.1: "cwnd SHOULD be reduced by the ratio of the old segment size to the new segment size."
 void test_a_lower_mtu_raises_no_window_in_packets(void)
 {
     pmtu_conn(work_a);
@@ -4075,6 +4120,8 @@ void test_a_lost_retransmission_in_fast_recovery_reduces_again_without_prr(void)
 
 // RTO recovery runs until an ACK covers recover. A lost retransmission there takes the additional
 // response with RFC 9937 too, since PRR paces fast recovery alone. cwnd does not rise to ssthresh.
+//
+// RFC 5681 sec 4.3: "cwnd (and ssthresh) MUST be lowered twice in this case."
 void test_a_lost_retransmission_in_rto_recovery_reduces_again(void)
 {
     rack_conn(work_a);

@@ -1,0 +1,97 @@
+name: SonarQube
+
+# Analysis plus coverage.
+#
+# C is not a language SonarQube can analyze from source alone - it needs to know how each
+# translation unit was actually compiled. The build wrapper exists for that: it wraps the real
+# build and records every compiler invocation, and the scanner reads that. Without it the C files
+# get no scan and the dashboard shows a green project that analyzed nothing.
+#
+# Coverage comes from gcov. The build has --coverage so every TU emits .gcno at
+# compile time and .gcda when a test runs it. Then ctest runs the whole suite to produce the .gcda,
+# and then gcovr joins them. Order matters: no .gcda exists until the tests run. A scanner
+# invoked before ctest reports 0%.
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sonar-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Analyze
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Shallow clones break blame-based new-code detection, and so Sonar cannot tell which
+          # findings are new.
+          fetch-depth: 0
+
+      - name: Install gcovr
+        run: pip install --upgrade gcovr
+
+      - name: Install build wrapper
+        uses: SonarSource/sonarqube-scan-action/install-build-wrapper@59202af334b4ba7b5db01b701b8e79f8b3bef0f4 # v8
+
+      # --coverage on both compile and link. It implies -fprofile-arcs -ftest-coverage at compile
+      # time and -lgcov at link time, and the compile half alone fails at link time.
+      #
+      # -include test/support/coverage_inline.h drops always_inline off EMBED_INLINE for this build
+      # only. The gcc compiler honors always_inline at -O0. So without it a header entry gets a full
+      # set of branch records at every call site. The report then counts optimizer copies and not
+      # source branches. The header says the rest.
+      - name: Configure
+        run: >
+          cmake -S . -B build --fresh
+          -DCMAKE_BUILD_TYPE=Debug
+          -DMMGR_BUILD_TESTS=ON
+          -DMMGR_LTO=OFF
+          -DMMGR_MODULE_OPTIMIZE=OFF
+          -DCMAKE_C_FLAGS="--coverage -fprofile-update=atomic -O0 -g -include ${{ github.workspace }}/test/support/coverage_inline.h"
+          -DCMAKE_EXE_LINKER_FLAGS="--coverage"
+
+      - name: Build (wrapped)
+        run: build-wrapper-linux-x86-64 --out-dir bw-output cmake --build build --parallel
+
+      # The suite is the thing that produces .gcda. It is also a real gate: a test that fails should
+      # fail this job and not quietly report the coverage of a broken build.
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+      # An MMGR_ASSERT that fails stops the program, and so its failure arm is no branch a green suite runs.
+      # The condition is still evaluated in the checks environment.
+      #
+      # The store of the closed word at rest in mmgr_series_cellularum_emptied has an arm that no build without
+      # regions runs. There the top at rest is the end of the pool, and the bank below it is never under the cap.
+      # The pattern excludes the branches of that one line. test_locus_carcerum_banks_regions runs each arm of a
+      # build with regions.
+      #
+      # A static function can have one definition in each arm of a build switch. The separate mode
+      # keeps each definition on its own line, and the report counts each as a function.
+      - name: Coverage report
+        run: >
+          gcovr --root . --sonarqube coverage.xml
+          --exclude 'test/'
+          --exclude 'build/'
+          --exclude-branches-by-pattern '.*(MMGR_ASSERT|embed_atomic_word_table\.store, EmbedAtomicWordStoreCfg, \.word = &series->closed,).*'
+          --merge-mode-functions=separate
+          --print-summary
+
+      - name: SonarQube Scan
+        uses: SonarSource/sonarqube-scan-action@59202af334b4ba7b5db01b701b8e79f8b3bef0f4 # v8
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        with:
+          args: >
+            --define sonar.cfamily.compile-commands=bw-output/compile_commands.json
+            --define sonar.coverageReportPaths=coverage.xml

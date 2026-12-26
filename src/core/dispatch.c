@@ -4075,6 +4075,13 @@ static DispatchDest d_ip6_dest(uint8_t *work, const uint8_t *dst, const uint8_t 
 
 // A valid MLD message, over the group table. RFC 2710 sec 4 has a node set its timers from a Query and stop one for a
 // Report of another node. A Done is for a router.
+//
+// RFC 9777 sec 5: "an implementation of MLDv2 must also support the following two message types:"
+// RFC 9777 sec 5.1.12: "but MUST otherwise ignore those additional octets."
+// RFC 9777 sec 5.1.15: "a node MUST accept and process any Query whose IP Destination Address field contains any of the
+// addresses (unicast or multicast) assigned to the interface on which the Query arrives."
+// RFC 9777 sec 5.2.15: "a node MUST accept and process any version 1 Report whose IP Destination Address field contains
+// any of the IPv6 addresses (unicast or multicast) assigned to the interface on which the Report arrives."
 static void d_mld(uint8_t *work, const uint8_t *msg, size_t msg_len, uint8_t type)
 {
     uint8_t *const table = D_CTX(work)->mld6;
@@ -4166,6 +4173,7 @@ static embed_bool d_ndp(uint8_t *work, const uint8_t *ip6, const uint8_t *msg, s
 // all of the following validity checks".
 // RFC 4861 sec 7.1.1: "A node MUST silently discard any received Neighbor Solicitation messages that do not satisfy all
 // of the following validity checks".
+// RFC 9777 sec 5.1.14: "it MUST silently discard the message and SHOULD log a warning."
 static void d_icmp6_nd(uint8_t *work, const uint8_t *ip6, const uint8_t *msg, size_t msg_len, uint8_t type)
 {
     DispatchIo *io = D_IO(work);
@@ -4290,6 +4298,11 @@ static void d_path6(uint8_t *work, const uint8_t *msg)
 }
 #endif
 
+// RFC 9777 sec 5.1.2: "When a packet is received, the checksum MUST be verified before processing it."
+//
+// RFC 9777 sec 5.1.12: "MLDv2 implementations MUST include those octets in the computation to verify the received MLD
+// Checksum,"
+// RFC 9777 sec 5.2.2: "When a packet is received, the checksum MUST be verified before processing it."
 static void d_icmp6(uint8_t *work, const uint8_t *ip6, size_t total_len)
 {
     DispatchCtx *ctx = D_CTX(work);

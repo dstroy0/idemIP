@@ -603,6 +603,9 @@ void test_join_and_leave_refuse_an_interface_out_of_range(void)
 // RFC 2710 sec 5: "The link-scope all-nodes address (FF02::1) is handled as a special case. The node
 // starts in Idle Listener state for that address on every interface, never transitions to another state,
 // and never sends a Report or Done for that address."
+//
+// RFC 9777 sec 6: "Multicast listeners MUST send MLD messages for all multicast addresses except for the link-scope
+// all-nodes multicast address and any multicast addresses of scope less than 2."
 void test_the_all_nodes_address_starts_idle_and_never_reports(void)
 {
     clear_v1(work_a);
@@ -617,6 +620,9 @@ void test_the_all_nodes_address_starts_idle_and_never_reports(void)
 
 // RFC 2710 sec 5: "MLD messages are never sent for multicast addresses whose scope is 0 (reserved) or 1
 // (node-local)." RFC 4291 sec 2.7 puts the scop nibble in the low half of octet 1.
+//
+// RFC 9777 sec 6: "Multicast listeners MUST send MLD messages for all multicast addresses except for the link-scope
+// all-nodes multicast address and any multicast addresses of scope less than 2."
 void test_scope_zero_and_node_local_groups_never_report(void)
 {
     clear_v1(work_a);
@@ -632,6 +638,9 @@ void test_scope_zero_and_node_local_groups_never_report(void)
 // RFC 2710 sec 5: "MLD messages ARE sent for multicast addresses whose scope is 2 (link-local), including
 // Solicited-Node multicast addresses [ADDR-ARCH], except for the link-scope, all-nodes address."
 // Everything above scope 1 reports, the RFC 4291 sec 2.7 Global scope included.
+//
+// RFC 9777 sec 6: "Multicast listeners MUST send MLD messages for all multicast addresses except for the link-scope
+// all-nodes multicast address and any multicast addresses of scope less than 2."
 void test_link_local_and_global_groups_do_report(void)
 {
     clear_v1(work_a);
@@ -1461,6 +1470,10 @@ static int drain2(uint8_t *w, uint32_t now)
 //
 // RFC 8504 sec 5.11: "Nodes that need to join multicast groups MUST support MLDv2 [RFC3810]."
 // RFC 8504 sec 5.11: "the requirement to support MLDv2 on all nodes was upgraded to a MUST."
+// RFC 9777 sec 5.2.11: "implementations of MLDv2 MUST NOT include any auxiliary data (i.e., MUST set the Aux Data Len
+// field to zero) in any transmitted Multicast Address Record"
+// RFC 9777 sec 5.2.12: "When sending a Report, an MLDv2 implementation MUST NOT include additional octets beyond the
+// last Multicast Address Record."
 void test_a_join_on_a_cleared_table_owes_a_to_ex_report(void)
 {
     Mld6.clear(work_a);
@@ -1484,6 +1497,8 @@ void test_a_join_on_a_cleared_table_owes_a_to_ex_report(void)
 // sec 6.1: "[Robustness Variable] - 1 retransmissions are scheduled, through a Retransmission Timer, at
 // intervals chosen at random from the range (0, [Unsolicited Report Interval])". With the sec 9.1
 // default of 2 that is one more, inside a second and never at the clock of the change.
+//
+// RFC 9777 sec 9.1: "The value of the Robustness Variable MUST NOT be zero and SHOULD NOT be one."
 void test_a_state_change_report_goes_robustness_times(void)
 {
     Mld6.clear(work_a);
@@ -1661,6 +1676,9 @@ void test_a_listen_that_changes_nothing_owes_nothing(void)
 // RFC 5790 sec 3.1 keeps EXCLUDE "only for excluding null source-lists". RFC 9777 sec 4.2: "If system
 // resource limits are reached when a per-interface state source list is calculated, an error MUST be
 // returned". sec 5.1.11 makes each source unicast.
+//
+// RFC 9777 sec 3: "When an operation causes the source-list size limit to be exceeded, the service interface SHOULD
+// return an error."
 void test_listen_refuses_what_rfc_5790_and_rfc_9777_bar(void)
 {
     Mld6.clear(work_a);
@@ -1853,6 +1871,9 @@ void test_a_general_query_owes_one_current_state_report(void)
 // sec 6.2 rule 1: "If there is a pending response to a previous General Query scheduled sooner than the
 // selected delay, no additional response needs to be scheduled." Rule 2: a General Query that draws
 // sooner replaces the pending one, "Any previously pending response to a General Query is canceled."
+//
+// RFC 9777 sec 6.3: "any such implementation MUST avoid the "ack-implosion" problem, i.e., MUST NOT send a Report
+// immediately upon reception of a General Query."
 void test_rules_1_and_2_over_the_interface_timer(void)
 {
     Mld6.clear(work_a);
@@ -2064,6 +2085,10 @@ void test_the_qrv_of_a_query_sets_the_robustness_variable(void)
 // Variable] times [Query Interval] in the last Query received) plus ([Query Response Interval])".
 // "Whenever a host changes its compatibility mode, it cancels all its pending responses and
 // retransmission timers." The host goes back to MLDv2 mode when the timer expires.
+//
+// RFC 9777 sec 8.2.1: "In order to be compatible with MLDv1 routers, MLDv2 hosts MUST operate in version 1
+// compatibility mode."
+// RFC 9777 sec 8.2.1: "This configuration option SHOULD be disabled by default."
 void test_an_mldv1_query_runs_mldv1_until_the_older_querier_timer_expires(void)
 {
     Mld6.clear(work_a);
@@ -2114,6 +2139,9 @@ void test_the_older_querier_timeout_takes_the_last_qrv_and_qqi(void)
 
 // The Older Version Querier Present timer is per interface. Two that expire at one clock are two
 // timers due, and each sweep switches one interface back to MLDv2.
+//
+// RFC 9777 sec 8.2.1: "MLDv2 hosts MUST keep state per local interface regarding the compatibility mode of each
+// attached link."
 void test_two_older_querier_timers_due_at_once_switch_one_per_sweep(void)
 {
     Mld6.clear(work_a);
@@ -2231,6 +2259,11 @@ static const uint8_t g_ssm[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x3E, 0, 0, 0, 0, 0, 0,
 // RFC 4604 sec 2.1: a host that gets "a non-source-specific request to receive multicast traffic sent to an SSM
 // destination address" gives the application an error. RFC 4607 sec 1: "a system should treat all of FF3x::/32 as SSM
 // addresses", with each scope. A group with a network prefix length (RFC 3306), or without the P flag, is not in it.
+//
+// RFC 9777 sec 5.2.13: "An SSM-aware host SHOULD NOT send a MODE_IS_EXCLUDE record type for multicast addresses that
+// fall within the SSM address range"
+// RFC 9777 sec 5.2.13: "An SSM-aware host SHOULD NOT send a CHANGE_TO_EXCLUDE_MODE record type for multicast addresses
+// that fall within the SSM address range."
 void test_rfc4604_a_listen_with_no_source_is_refused_in_the_ssm_range(void)
 {
     static const uint8_t in_range[][IDEMIP_IP6_ADDR_LEN] = {

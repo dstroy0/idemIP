@@ -1,0 +1,92 @@
+name: "CodeQL Advanced"
+
+# Advanced setup and not GitHub default setup, because the C analysis needs a real compile.
+# CodeQL extracts what the traced compiler actually did. A translation unit is in the database
+# only if something below compiled it. So the manual build configures the whole project
+# and not a hand-picked subset.
+#
+# Two languages under analysis:
+#   c-cpp    the library. build-mode manual: cmake, traced.
+#   actions  the workflows in this directory. build-mode none: nothing to compile.
+#            Worth having precisely because this repo auto-merges Dependabot PRs - the actions
+#            scanner is what flags an injectable ${{ }} expansion or an unpinned third-party action.
+#
+# The analyze step publishes a code scan check per language. Require them in the branch ruleset
+# for main. If GitHub default code scanning is also on for C/C++, turn it off. It sits under
+# Settings -> Code security -> Code scanning, and with it on this workflow will not run.
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  schedule:
+    - cron: "20 8 * * 0"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    permissions:
+      security-events: write # required for all workflows
+      packages: read # required to fetch internal or private CodeQL packs
+      actions: read # only required for workflows in private repositories
+      contents: read
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: c-cpp
+            build-mode: manual
+          - language: actions
+            build-mode: none
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+          queries: security-and-quality
+          config-file: ./.github/codeql/codeql-config.yml
+
+      # Everything here is host-buildable by design, and so there is no cross-toolchain to install and
+      # the runner's default compiler is the single one traced. With --fresh, a stale CMakeCache.txt cannot
+      # turn this into a no-op build that extracts nothing and reports a clean scan.
+      - name: Build (traced by CodeQL)
+        if: matrix.build-mode == 'manual'
+        shell: bash
+        run: |
+          cmake -S . -B build --fresh -DCMAKE_BUILD_TYPE=Debug -DMMGR_BUILD_TESTS=ON
+          cmake --build build --parallel
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:${{ matrix.language }}"
+          upload: never
+          output: sarif
+
+      # The build compiles the headers of the checkouts under deps/, and paths-ignore does not apply to a
+      # compiled language. This step drops each result whose location is under deps/: each checkout is
+      # another repository, and its own analysis reports its findings.
+      - name: Drop the results of deps/
+        shell: bash
+        run: python3 .github/codeql/drop_deps_results.py sarif/*.sarif
+
+      - name: Upload the results
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: sarif
+          category: "/language:${{ matrix.language }}"

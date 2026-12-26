@@ -1,0 +1,19 @@
+PTX entry_drain_acq_rel
+"The test entry_drain with each fence an acquire and release fence in place of a sequentially consistent fence. The
+model must allow the pass to read the old pointer while the drain reads the lane free. So the device arm needs the
+fence.sc.gpu of __threadfence."
+{
+lane=0;
+ptr=0;
+P0:r0=0; P0:r1=0;
+P1:r2=0;
+}
+ P0@cta 0,gpu 0                   | P1@cta 1,gpu 0                ;
+ fence.acq_rel.gpu                | fence.acq_rel.gpu             ;
+ atom.relaxed.gpu.or r0, lane, 1  | st.relaxed.sys ptr, 1         ;
+ fence.acq_rel.gpu                | fence.acq_rel.gpu             ;
+ fence.acq_rel.gpu                | ld.relaxed.sys r2, lane       ;
+ ld.relaxed.sys r1, ptr           | fence.acq_rel.gpu             ;
+ fence.acq_rel.gpu                |                               ;
+exists
+(P0:r0 == 0 /\ P0:r1 == 0 /\ P1:r2 == 0)

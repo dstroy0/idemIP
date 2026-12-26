@@ -1,0 +1,18 @@
+PTX leave_drain
+"The leave and the drain on the device arm. P0 is a pass: it loads the data, then leaves the lane with the fenced
+fetch-add. P1 is the drain: it loads the lane, and where the pass left, it stores over the data. A pass that left
+must not read the store of the drain."
+{
+lane=0;
+data=0;
+P0:r0=0; P0:r1=0;
+P1:r2=0;
+}
+ P0@cta 0,gpu 0                     | P1@cta 1,gpu 0          ;
+ ld.relaxed.sys r0, data            | ld.relaxed.sys r2, lane ;
+ fence.sc.gpu                       | fence.sc.gpu            ;
+ fence.sc.gpu                       | fence.sc.gpu            ;
+ atom.relaxed.gpu.add r1, lane, 8   | st.relaxed.sys data, 1  ;
+ fence.sc.gpu                       |                         ;
+exists
+(P0:r0 == 1 /\ P1:r2 == 8)

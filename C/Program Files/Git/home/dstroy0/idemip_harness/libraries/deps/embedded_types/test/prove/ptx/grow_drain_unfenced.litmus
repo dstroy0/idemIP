@@ -1,0 +1,14 @@
+PTX grow_drain_unfenced
+"The test grow_drain with no fence. The model must allow the pass on the new lane to read the old pointer while the
+drain reads the old count. So the fences of grow_drain are what forbid it."
+{
+top=0;
+ptr=0;
+P0:r0=0; P0:r1=0;
+P1:r2=0;
+}
+ P0@cta 0,gpu 0                     | P1@cta 1,gpu 0          ;
+ atom.relaxed.gpu.cas r0, top, 0, 1 | st.relaxed.sys ptr, 1   ;
+ ld.relaxed.sys r1, ptr             | ld.relaxed.sys r2, top  ;
+exists
+(P0:r0 == 0 /\ P0:r1 == 0 /\ P1:r2 == 0)

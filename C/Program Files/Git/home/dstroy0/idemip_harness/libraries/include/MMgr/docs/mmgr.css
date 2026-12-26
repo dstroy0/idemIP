@@ -1,0 +1,1084 @@
+/*
+  MMgr - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+  SPDX-License-Identifier: AGPL-3.0-or-later
+
+  The theme of the documentation site, over doxygen's own stylesheet.
+
+  The palette comes from the mark in docs/assets/mark.svg: the blue of the two tiers is the link
+  and accent color, and the gold of the boundary line is the color of a label, a cost and the rule
+  under a page title. The surfaces are cool greys, light and dark. IBM Plex Sans and IBM Plex Mono
+  are one family drawn together, so an identifier inside a sentence retains the sentence's color and
+  weight and does not look pasted in.
+
+  Prose has a measure: a paragraph, a list and a note stop at --mg-prose. A table, a code fragment
+  and a member block may run to --mg-track, since a line of C or a row of numbers is not read as a
+  sentence is. Below 768px the sidebar leaves and the content takes the whole width; the top menu
+  is the navigation there, and doxygen folds it into a button on its own.
+*/
+
+html {
+    --mg-surface: #f2f3f5;
+    --mg-raised: #e7eaee;
+    --mg-recessed: #e9ecf0;
+    --mg-rule: #d5dae1;
+    --mg-rule-2: #b7c0ca;
+    --mg-ink: #1d2731;
+    --mg-bright: #0c141b;
+    --mg-dim: #5b6874;
+    --mg-dim-soft: #6b7883;
+
+    --mg-accent: #4a5fa6;
+    --mg-accent-dim: #3a4c88;
+    --mg-accent-bright: #6c80be;
+    --mg-accent-wash: #e3e8f5;
+
+    --mg-state: #3f7a6b;
+    --mg-state-wash: #e4efec;
+
+    --mg-cost: #8a6d2f;
+    --mg-cost-ink: #6b5423;
+    --mg-cost-wash: #f1ece0;
+
+    --mg-error: #9e3b3b;
+    --mg-error-wash: #f6e7e7;
+
+    --mg-code-bg: #e9ecf0;
+    --mg-code-fg: #232d36;
+
+    --mg-syn-keyword: #7a4a86;
+    --mg-syn-flow: #96455f;
+    --mg-syn-type: #2f6b78;
+    --mg-syn-string: #3f7a6b;
+    --mg-syn-preproc: #8a6d2f;
+    --mg-syn-comment: #77828b;
+
+    --mg-shadow: rgba(29, 39, 49, 0.12);
+    --mg-scrollbar: #b7c0ca;
+
+    --mg-sans:
+        "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+        Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mg-mono:
+        "IBM Plex Mono", ui-monospace, SFMono-Regular, "Cascadia Code",
+        Consolas, Menlo, monospace;
+
+    --mg-t-body: 1rem;
+    --mg-t-small: 0.875rem;
+    --mg-t-micro: 0.78rem;
+    --mg-t-h3: 1.12rem;
+    --mg-t-h2: 1.4rem;
+    --mg-t-h1: 1.9rem;
+    --mg-t-title: 1.7rem;
+
+    --mg-s1: 0.35rem;
+    --mg-s2: 0.7rem;
+    --mg-s3: 1.15rem;
+    --mg-s4: 1.9rem;
+    --mg-s5: 2.8rem;
+
+    --mg-prose: 76ch;
+    --mg-track: 1080px;
+    --mg-radius: 3px;
+}
+
+html.dark-mode {
+    --mg-surface: #161b21;
+    --mg-raised: #1e252d;
+    --mg-recessed: #12161b;
+    --mg-rule: #2a323b;
+    --mg-rule-2: #3c4650;
+
+    --mg-ink: #c8cfd6;
+    --mg-bright: #eaeef2;
+    --mg-dim: #8c98a4;
+    --mg-dim-soft: #76828d;
+
+    --mg-accent: #93a6e0;
+    --mg-accent-dim: #7a8fd0;
+    --mg-accent-bright: #adbcea;
+    --mg-accent-wash: #1d2638;
+
+    --mg-state: #6fb3a2;
+    --mg-state-wash: #14251f;
+
+    --mg-cost: #d9b56b;
+    --mg-cost-ink: #d9b56b;
+    --mg-cost-wash: #241f13;
+
+    --mg-error: #d97b7b;
+    --mg-error-wash: #241616;
+
+    --mg-code-bg: #1a2027;
+    --mg-code-fg: #ced5db;
+
+    --mg-syn-keyword: #b79ac8;
+    --mg-syn-flow: #cf94a6;
+    --mg-syn-type: #77b3c1;
+    --mg-syn-string: #8ec7b6;
+    --mg-syn-preproc: #d9b56b;
+    --mg-syn-comment: #727f8a;
+
+    --mg-shadow: rgba(0, 0, 0, 0.45);
+    --mg-scrollbar: #3c4650;
+}
+
+html,
+html.dark-mode {
+    --primary-color: var(--mg-accent);
+    --primary-dark-color: var(--mg-accent-dim);
+    --primary-light-color: var(--mg-accent-bright);
+    --primary-lighter-color: var(--mg-accent-wash);
+    --primary-lightest-color: var(--mg-accent-wash);
+    --secondary-color: var(--mg-state);
+
+    --page-background-color: var(--mg-surface);
+    --page-foreground-color: var(--mg-ink);
+    --page-secondary-foreground-color: var(--mg-dim);
+    --page-link-color: var(--mg-accent);
+    --page-visited-link-color: var(--mg-accent-dim);
+    --separator-color: var(--mg-rule);
+    --border-color: var(--mg-rule);
+
+    --header-background-color: var(--mg-surface);
+    --header-separator-color: var(--mg-rule-2);
+    --title-background-color: var(--mg-surface);
+    --title-separator-color: var(--mg-rule-2);
+    --footer-foreground-color: var(--mg-dim);
+
+    --nav-background-color: var(--mg-recessed);
+    --nav-foreground-color: var(--mg-ink);
+    --nav-border-color: var(--mg-rule-2);
+    --nav-text-normal-color: var(--mg-ink);
+    --nav-text-hover-color: var(--mg-bright);
+    --nav-text-active-color: var(--mg-bright);
+    --nav-menu-background-color: var(--mg-recessed);
+    --nav-menu-foreground-color: var(--mg-ink);
+    --nav-menu-active-color: var(--mg-bright);
+    --nav-menu-active-bg: var(--mg-accent-wash);
+    --nav-menu-button-color: var(--mg-dim);
+    --nav-arrow-color: var(--mg-dim);
+    --nav-arrow-selected-color: var(--mg-accent);
+    --nav-splitbar-bg-color: var(--mg-rule);
+    --nav-splitbar-handle-color: var(--mg-rule-2);
+    --nav-breadcrumb-color: var(--mg-dim);
+    --nav-breadcrumb-separator-color: var(--mg-rule-2);
+    --nav-breadcrumb-active-bg: var(--mg-accent-wash);
+
+    --fragment-background-color: var(--mg-code-bg);
+    --fragment-foreground-color: var(--mg-code-fg);
+    --fragment-border-color: var(--mg-rule);
+    --fragment-copy-ok-color: var(--mg-state);
+    --fragment-lineno-background-color: var(--mg-raised);
+    --fragment-lineno-foreground-color: var(--mg-dim);
+    --fragment-lineno-border-color: var(--mg-rule);
+    --fragment-lineno-link-fg-color: var(--mg-accent);
+    --fragment-lineno-link-bg-color: var(--mg-raised);
+    --fragment-lineno-link-hover-fg-color: var(--mg-accent-dim);
+    --fragment-lineno-link-hover-bg-color: var(--mg-accent-wash);
+    --fold-line-color: var(--mg-rule-2);
+
+    --code-keyword-color: var(--mg-syn-keyword);
+    --code-flow-keyword-color: var(--mg-syn-flow);
+    --code-type-keyword-color: var(--mg-syn-type);
+    --code-string-literal-color: var(--mg-syn-string);
+    --code-char-literal-color: var(--mg-syn-string);
+    --code-comment-color: var(--mg-syn-comment);
+    --code-preprocessor-color: var(--mg-syn-preproc);
+    --code-vhdl-keyword-color: var(--mg-syn-keyword);
+
+    --memdecl-background-color: var(--mg-surface);
+    --memdecl-foreground-color: var(--mg-dim);
+    --memdecl-border-color: var(--mg-rule);
+    --memdecl-template-color: var(--mg-dim);
+    --memdef-border-color: var(--mg-rule);
+    --memdef-title-background-color: var(--mg-raised);
+    --memdef-title-foreground-color: var(--mg-bright);
+    --memdef-proto-background-color: var(--mg-raised);
+    --memdef-proto-text-color: var(--mg-bright);
+    --memdef-param-name-color: var(--mg-accent-dim);
+    --memdef-template-color: var(--mg-dim);
+    --memdef-doc-background-color: var(--mg-surface);
+
+    --label-background-color: var(--mg-cost-wash);
+    --label-foreground-color: var(--mg-cost-ink);
+    --label-left-top-border-color: var(--mg-cost);
+    --label-right-bottom-border-color: var(--mg-cost);
+
+    --table-header-background-color: var(--mg-raised);
+    --table-header-foreground-color: var(--mg-bright);
+    --table-cell-border-color: var(--mg-rule);
+    --index-header-color: var(--mg-dim);
+    --index-separator-color: var(--mg-rule);
+    --index-odd-item-bg-color: var(--mg-surface);
+    --index-even-item-bg-color: var(--mg-raised);
+
+    --note-color-bg: var(--mg-accent-wash);
+    --note-color-hl: var(--mg-accent);
+    --note-color-text: var(--mg-ink);
+    --warning-color-bg: var(--mg-cost-wash);
+    --warning-color-hl: var(--mg-cost);
+    --warning-color-text: var(--mg-ink);
+    --attention-color-bg: var(--mg-cost-wash);
+    --attention-color-hl: var(--mg-cost);
+    --attention-color-text: var(--mg-ink);
+    --important-color-bg: var(--mg-accent-wash);
+    --important-color-hl: var(--mg-accent);
+    --important-color-text: var(--mg-ink);
+    --caution-color-bg: var(--mg-cost-wash);
+    --caution-color-hl: var(--mg-cost);
+    --caution-color-text: var(--mg-ink);
+    --bug-color-bg: var(--mg-error-wash);
+    --bug-color-hl: var(--mg-error);
+    --bug-color-text: var(--mg-ink);
+    --todo-color-bg: var(--mg-cost-wash);
+    --todo-color-hl: var(--mg-cost);
+    --todo-color-text: var(--mg-ink);
+    --deprecated-color-bg: var(--mg-raised);
+    --deprecated-color-hl: var(--mg-dim-soft);
+    --deprecated-color-text: var(--mg-dim);
+    --test-color-bg: var(--mg-state-wash);
+    --test-color-hl: var(--mg-state);
+    --test-color-text: var(--mg-ink);
+    --invariant-color-bg: var(--mg-state-wash);
+    --invariant-color-hl: var(--mg-state);
+    --invariant-color-text: var(--mg-ink);
+    --remark-color-bg: var(--mg-raised);
+    --remark-color-hl: var(--mg-dim-soft);
+    --remark-color-text: var(--mg-ink);
+    --pre-color-bg: var(--mg-accent-wash);
+    --pre-color-hl: var(--mg-accent);
+    --pre-color-text: var(--mg-ink);
+    --post-color-bg: var(--mg-accent-wash);
+    --post-color-hl: var(--mg-accent);
+    --post-color-text: var(--mg-ink);
+
+    --search-background-color: var(--mg-surface);
+    --search-foreground-color: var(--mg-ink);
+    --search-box-border-color: var(--mg-rule-2);
+    --search-active-color: var(--mg-bright);
+    --search-results-background-color: var(--mg-raised);
+    --search-results-foreground-color: var(--mg-ink);
+    --search-results-border-color: var(--mg-rule-2);
+    --search-filter-background-color: var(--mg-raised);
+    --search-filter-foreground-color: var(--mg-ink);
+    --search-filter-border-color: var(--mg-rule-2);
+    --search-filter-highlight-text-color: var(--mg-bright);
+    --search-filter-highlight-bg-color: var(--mg-accent-wash);
+    --search-close-icon-fg-color: var(--mg-dim);
+    --search-close-icon-bg-color: transparent;
+    --search-results-backdrop-filter: none;
+    --search-filter-backdrop-filter: none;
+
+    --blockquote-background-color: var(--mg-raised);
+    --blockquote-border-color: var(--mg-rule-2);
+    --group-header-color: var(--mg-dim);
+    --group-header-separator-color: var(--mg-rule);
+    --citation-label-color: var(--mg-dim);
+    --glow-color: var(--mg-accent-wash);
+    --scrollbar-background-color: var(--mg-surface);
+    --scrollbar-thumb-color: var(--mg-scrollbar);
+    --icon-background-color: var(--mg-raised);
+    --icon-foreground-color: var(--mg-dim);
+    --icon-doc-border-color: var(--mg-rule-2);
+    --icon-doc-fill-color: var(--mg-raised);
+    --icon-folder-border-color: var(--mg-rule-2);
+    --icon-folder-fill-color: var(--mg-raised);
+    --icon-folder-open-fill-color: var(--mg-accent-wash);
+    --tooltip-background-color: var(--mg-raised);
+    --tooltip-foreground-color: var(--mg-ink);
+    --tooltip-border-color: var(--mg-rule-2);
+    --tooltip-shadow: 0 2px 8px var(--mg-shadow);
+    --tooltip-backdrop-filter: none;
+
+    --font-family-normal: var(--mg-sans);
+    --font-family-monospace: var(--mg-mono);
+    --font-family-title: var(--mg-sans);
+    --font-family-nav: var(--mg-sans);
+    --font-family-toc: var(--mg-sans);
+    --font-family-search: var(--mg-sans);
+    --page-font-size: 15.5px;
+    --navtree-font-size: 13.5px;
+    --toc-font-size: 13px;
+    --code-font-size: 13.5px;
+}
+
+#titlearea,
+div.contents,
+.memitem,
+.memproto,
+.memdoc,
+div.fragment,
+div.toc,
+dl.note,
+dl.warning,
+dl.attention,
+dl.important,
+dl.caution,
+dl.bug,
+dl.todo,
+dl.test,
+dl.invariant,
+dl.deprecated,
+dl.remark,
+dl.pre,
+dl.post {
+    box-sizing: border-box;
+}
+
+body {
+    background-color: var(--mg-surface);
+    color: var(--mg-ink);
+    font-family: var(--mg-sans);
+    font-size: var(--mg-t-body);
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+}
+
+table,
+.mg-num,
+#projectnumber,
+li.mg-colophon {
+    font-variant-numeric: tabular-nums;
+}
+
+code,
+kbd,
+samp,
+pre,
+.fragment,
+div.line,
+.lineno,
+.memname,
+.memproto,
+.paramname,
+.paramtype,
+.mlabel,
+table.memberdecls td.memItemLeft,
+table.memberdecls td.memItemRight,
+table.memberdecls td.memTemplItemLeft,
+table.memberdecls td.memTemplItemRight,
+table.memberdecls td.memTemplParams,
+.navpath li,
+#MSearchField {
+    font-family: var(--mg-mono);
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+div.title,
+.title {
+    font-family: var(--mg-sans);
+    color: var(--mg-bright);
+    font-weight: 600;
+    line-height: 1.25;
+    character-spacing: -0.01em;
+    text-wrap: balance;
+}
+
+/* The page title. The dashed rule under it is the boundary line of the mark, the one place the
+   figure of the library is drawn on the page. */
+div.header {
+    background-image: none;
+    background-color: var(--mg-surface);
+    border-bottom: 0;
+}
+
+div.header .headertitle {
+    padding: var(--mg-s4) var(--mg-s4) 0;
+    max-width: var(--mg-track);
+}
+
+div.title,
+.headertitle .title {
+    font-family: var(--mg-sans);
+    font-size: var(--mg-t-title);
+    font-weight: 600;
+    text-transform: none;
+    character-spacing: -0.012em;
+    color: var(--mg-bright);
+    margin: 0;
+    padding-bottom: var(--mg-s2);
+    border-bottom: 1.5px dashed var(--mg-cost);
+}
+
+div.header .summary {
+    font-size: var(--mg-t-micro);
+    padding: var(--mg-s3) var(--mg-s4) 0 0;
+}
+
+div.header .summary a {
+    color: var(--mg-dim);
+}
+
+div.contents {
+    padding: var(--mg-s3) var(--mg-s4) var(--mg-s5);
+    max-width: var(--mg-track);
+}
+
+div.contents h1 {
+    font-size: var(--mg-t-h1);
+    margin: var(--mg-s5) 0 var(--mg-s2);
+}
+
+h2,
+h2.groupheader {
+    font-size: var(--mg-t-h2);
+    margin: var(--mg-s5) 0 var(--mg-s2);
+    padding-bottom: var(--mg-s1);
+    border-bottom: 1px solid var(--mg-rule-2);
+}
+
+h3 {
+    font-size: var(--mg-t-h3);
+    margin: var(--mg-s4) 0 var(--mg-s1);
+}
+
+div.contents .textblock > p,
+div.contents .textblock > ul,
+div.contents .textblock > ol,
+div.contents .textblock > dl,
+.memdoc > p,
+.memdoc > ul,
+.memdoc > dl {
+    margin: 0 0 var(--mg-s3);
+    max-width: var(--mg-prose);
+}
+
+div.contents .textblock > h2,
+div.contents .textblock > h3 {
+    max-width: var(--mg-prose);
+}
+
+div.contents .textblock > ul,
+div.contents .textblock > ol {
+    padding-left: 1.35em;
+}
+
+div.contents .textblock li {
+    margin-bottom: var(--mg-s1);
+}
+
+a {
+    color: var(--mg-accent);
+    text-decoration: none;
+}
+
+a:hover {
+    color: var(--mg-accent-dim);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+a.el {
+    font-weight: 500;
+}
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible {
+    outline: 2px solid var(--mg-accent-bright);
+    outline-offset: 2px;
+    border-radius: 2px;
+}
+
+hr {
+    border: 0;
+    border-top: 1px solid var(--mg-rule);
+    margin: 2em 0;
+}
+
+/* The title area over the sidebar: the mark, the name, the version and the one line of what the
+   library is, then the search. */
+#titlearea {
+    background-color: var(--mg-recessed);
+    border-bottom: 1px solid var(--mg-rule-2);
+    padding: 1rem 1rem 0.85rem;
+    width: 100%;
+}
+
+#projectlogo {
+    padding-right: 10px;
+    vertical-align: top;
+}
+
+#projectlogo img {
+    width: 32px;
+    height: 32px;
+}
+
+#projectname {
+    font-family: var(--mg-mono);
+    font-size: 1.1rem;
+    font-weight: 600;
+    color: var(--mg-bright);
+    character-spacing: 0.01em;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+#projectnumber {
+    display: inline-block;
+    margin-left: 0.45rem;
+    padding: 0.02rem 0.4rem;
+    border: 1px solid var(--mg-rule-2);
+    border-radius: 999px;
+    font-family: var(--mg-mono);
+    font-size: 0.68rem;
+    line-height: 1.6;
+    color: var(--mg-dim);
+    font-weight: 500;
+    vertical-align: 0.14em;
+}
+
+#projectbrief {
+    font-family: var(--mg-sans);
+    font-size: var(--mg-t-micro);
+    line-height: 1.45;
+    color: var(--mg-dim);
+    font-weight: 400;
+    white-space: normal;
+    overflow-wrap: break-word;
+    margin-top: 0.4rem;
+}
+
+#side-nav {
+    background-color: var(--mg-recessed);
+    border-right: 1px solid var(--mg-rule-2);
+}
+
+#nav-tree {
+    background-color: transparent;
+}
+
+#nav-tree a {
+    color: var(--mg-ink);
+}
+
+#nav-tree a:hover {
+    color: var(--mg-accent);
+    text-decoration: none;
+}
+
+#nav-tree .selected {
+    background-image: none;
+    background-color: var(--mg-accent-wash);
+    border-left: 2px solid var(--mg-accent);
+    text-shadow: none;
+}
+
+#nav-tree .selected a {
+    color: var(--mg-bright);
+    font-weight: 600;
+}
+
+#main-nav,
+.tabs,
+.tabs2,
+.tabs3 {
+    background-image: none;
+    background-color: var(--mg-surface);
+    border-bottom: 1px solid var(--mg-rule);
+}
+
+.tablist li {
+    background-image: none;
+}
+
+.tablist a {
+    color: var(--mg-dim);
+    font-weight: 500;
+    background-image: none;
+    text-shadow: none;
+}
+
+.tablist a:hover {
+    color: var(--mg-bright);
+    background-image: none;
+    text-decoration: none;
+}
+
+.tablist li.current a {
+    color: var(--mg-bright);
+    background-image: none;
+    font-weight: 600;
+    text-shadow: none;
+}
+
+.sm-dox a span.sub-arrow {
+    border-color: var(--mg-dim) transparent transparent;
+}
+
+.navpath ul {
+    background-image: none;
+    background-color: var(--mg-surface);
+    border: 0;
+    border-top: 1px solid var(--mg-rule);
+}
+
+.navpath li.navelem a {
+    color: var(--mg-dim);
+    font-family: var(--mg-mono);
+    font-size: 0.8rem;
+    text-shadow: none;
+}
+
+.navpath li.navelem a:hover {
+    color: var(--mg-accent);
+}
+
+div.fragment,
+pre.fragment {
+    background-color: var(--mg-code-bg);
+    border: 1px solid var(--mg-rule);
+    border-radius: var(--mg-radius);
+    padding: 12px 14px;
+    overflow-x: auto;
+    tab-size: 4;
+    font-size: 13.5px;
+    line-height: 1.55;
+}
+
+code {
+    background-color: var(--mg-raised);
+    border: 1px solid var(--mg-rule);
+    border-radius: 3px;
+    padding: 0.05em 0.32em;
+    font-size: 0.9em;
+}
+
+h1 code,
+h2 code,
+h3 code,
+a code,
+.memproto code,
+div.title code {
+    background: none;
+    border: 0;
+    padding: 0;
+}
+
+table.doxtable,
+table.markdownTable,
+table.fieldtable {
+    border-collapse: collapse;
+    margin: 1.2em 0;
+    font-size: 0.94rem;
+    width: auto;
+}
+
+table.doxtable th,
+table.markdownTable th,
+table.fieldtable th {
+    background-color: var(--mg-raised);
+    color: var(--mg-bright);
+    font-weight: 600;
+    text-align: left;
+    border: 0;
+    border-bottom: 2px solid var(--mg-rule-2);
+    padding: 7px 12px;
+}
+
+table.doxtable td,
+table.markdownTable td,
+table.fieldtable td {
+    border: 0;
+    border-bottom: 1px solid var(--mg-rule);
+    padding: 6px 12px;
+}
+
+.markdownTableBodyRight,
+.markdownTableHeadRight {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.markdownTableBodyCenter,
+.markdownTableHeadCenter {
+    text-align: center;
+}
+
+div.contents .textblock > table,
+table.markdownTable,
+table.doxtable {
+    max-width: 100%;
+}
+
+/* Notes and warnings. The left rule carries the color of the type; the word is set as a sentence
+   and not as a label. */
+dl.note,
+dl.warning,
+dl.attention,
+dl.important,
+dl.caution,
+dl.bug,
+dl.todo,
+dl.test,
+dl.invariant,
+dl.deprecated,
+dl.remark,
+dl.pre,
+dl.post {
+    padding: 10px 14px;
+    margin: 1.2em 0;
+    border: 0;
+    border-left: 3px solid var(--mg-rule-2);
+    border-radius: 0 var(--mg-radius) var(--mg-radius) 0;
+    max-width: var(--mg-prose);
+}
+
+dl.note dt,
+dl.warning dt,
+dl.attention dt,
+dl.important dt,
+dl.caution dt,
+dl.bug dt,
+dl.todo dt,
+dl.test dt,
+dl.invariant dt,
+dl.deprecated dt,
+dl.remark dt,
+dl.pre dt,
+dl.post dt {
+    font-family: var(--mg-sans);
+    font-size: var(--mg-t-small);
+    font-weight: 600;
+    character-spacing: 0;
+    text-transform: none;
+    margin-bottom: 0.15em;
+}
+
+dl.section.user dt,
+dl.par dt {
+    font-family: var(--mg-sans);
+    font-size: var(--mg-t-small);
+    font-weight: 600;
+    character-spacing: 0;
+    text-transform: none;
+    color: var(--mg-bright);
+}
+
+/* A documented member: its prototype on the raised surface, its text on the page. */
+.memitem {
+    border: 1px solid var(--mg-rule);
+    border-radius: var(--mg-radius);
+    margin: 1.4em 0;
+    box-shadow: none;
+    overflow: hidden;
+    max-width: var(--mg-track);
+}
+
+.memtitle {
+    background-image: none;
+    background-color: var(--mg-raised);
+    border: 1px solid var(--mg-rule);
+    border-bottom: 0;
+    border-radius: var(--mg-radius) var(--mg-radius) 0 0;
+    font-family: var(--mg-mono);
+    font-weight: 600;
+    color: var(--mg-bright);
+    padding: 6px 13px;
+    margin-top: 1.4em;
+}
+
+.memtitle + .memitem {
+    margin-top: 0;
+    border-radius: 0 0 var(--mg-radius) var(--mg-radius);
+}
+
+.memproto,
+.memitem .memproto {
+    background-color: var(--mg-raised);
+    background-image: none;
+    border: 0;
+    border-bottom: 1px solid var(--mg-rule);
+    border-radius: 0;
+    padding: 9px 13px;
+    box-shadow: none;
+    text-shadow: none;
+}
+
+.memname,
+.memname td {
+    font-family: var(--mg-mono);
+    color: var(--mg-bright);
+    font-weight: 600;
+}
+
+.memdoc {
+    background-color: var(--mg-surface);
+    background-image: none;
+    border: 0;
+    padding: 13px;
+    box-shadow: none;
+    font-family: var(--mg-sans);
+}
+
+.paramname,
+.paramname em {
+    color: var(--mg-accent-dim);
+    font-style: normal;
+    font-weight: 600;
+}
+
+.paramtype {
+    color: var(--mg-dim);
+}
+
+span.mlabel {
+    background-color: var(--mg-cost-wash);
+    color: var(--mg-cost-ink);
+    border: 1px solid var(--mg-cost);
+    border-radius: 3px;
+    padding: 0 5px;
+    font-family: var(--mg-mono);
+    font-size: 0.72rem;
+    font-weight: 500;
+    character-spacing: 0;
+    text-transform: none;
+}
+
+table.memberdecls .heading {
+    padding-top: 1.6em;
+}
+
+table.memberdecls {
+    max-width: var(--mg-track);
+}
+
+.groupheader {
+    font-family: var(--mg-sans);
+    font-size: var(--mg-t-small);
+    font-weight: 600;
+    character-spacing: 0;
+    text-transform: none;
+    color: var(--mg-dim);
+    border-bottom: 1px solid var(--mg-rule);
+    margin-top: 2.2em;
+    padding-bottom: 0.3em;
+}
+
+.memSeparator {
+    border-bottom: 1px solid var(--mg-rule);
+    line-height: 1px;
+}
+
+.memItemLeft,
+.memItemRight,
+.memTemplItemLeft,
+.memTemplItemRight {
+    padding: 4px 8px;
+}
+
+.mdescLeft,
+.mdescRight {
+    color: var(--mg-dim);
+    font-family: var(--mg-sans);
+    padding: 0 8px 6px;
+}
+
+/* The directory and topic lists: one row per entry, a rule between rows and no striping. */
+table.directory {
+    font-size: var(--mg-t-small);
+    max-width: var(--mg-track);
+}
+
+table.directory tr.even,
+table.directory tr.odd,
+.directory tr.even {
+    background-color: transparent;
+}
+
+table.directory td {
+    border-bottom: 1px solid var(--mg-rule);
+    padding: 7px 8px;
+}
+
+table.directory td.entry a.el {
+    font-family: var(--mg-sans);
+    font-weight: 500;
+}
+
+table.directory td.desc {
+    color: var(--mg-dim);
+    border-left: 0;
+}
+
+div.toc {
+    background-color: var(--mg-surface);
+    border: 1px solid var(--mg-rule);
+    border-radius: var(--mg-radius);
+    padding: 12px 16px;
+    font-size: 0.88rem;
+    box-shadow: none;
+}
+
+div.toc h3 {
+    font-family: var(--mg-sans);
+    font-size: var(--mg-t-small);
+    font-weight: 600;
+    character-spacing: 0;
+    text-transform: none;
+    color: var(--mg-dim);
+    margin: 0 0 0.5em;
+}
+
+div.toc li {
+    font-size: 0.88rem;
+    padding-left: 0;
+    background-image: none;
+}
+
+#page-nav {
+    border-left: 1px solid var(--mg-rule);
+}
+
+#page-nav-tree {
+    font-size: var(--mg-t-small);
+}
+
+#MSearchBox {
+    background-color: var(--mg-raised);
+    border: 1px solid var(--mg-rule-2);
+    border-radius: var(--mg-radius);
+    box-shadow: none;
+}
+
+#MSearchField {
+    background-color: transparent;
+    color: var(--mg-ink);
+    font-size: 0.88rem;
+}
+
+#MSearchResultsWindow {
+    background-color: var(--mg-raised);
+    border: 1px solid var(--mg-rule-2);
+    border-radius: var(--mg-radius);
+    box-shadow: 0 4px 14px var(--mg-shadow);
+}
+
+/* The footer: the version, the source, the license and the generator, as four items spaced apart. */
+li.mg-colophon {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3em 1.4em;
+    align-items: baseline;
+    color: var(--mg-dim);
+    font-family: var(--mg-sans);
+    font-size: var(--mg-t-micro);
+    padding: 0.5em 1em;
+}
+
+li.mg-colophon .mg-project {
+    font-family: var(--mg-mono);
+    color: var(--mg-ink);
+}
+
+li.mg-colophon .mg-gen {
+    color: var(--mg-dim-soft);
+    margin-left: auto;
+}
+
+.navpath li.footer {
+    color: var(--mg-dim);
+}
+
+@media (max-width: 767px) {
+    body {
+        font-size: 15px;
+    }
+
+    /* The sidebar leaves and the content takes the width. navtree.js writes these margins inline
+       on every resize, so the rule has to win over an inline style. */
+    #side-nav {
+        display: none !important;
+    }
+
+    #doc-content,
+    #nav-path,
+    #main-nav {
+        margin-left: 0 !important;
+    }
+
+    #page-nav {
+        display: none !important;
+    }
+
+    div.header .headertitle {
+        padding: var(--mg-s3) var(--mg-s3) 0;
+    }
+
+    div.contents {
+        padding: var(--mg-s2) var(--mg-s3) 3em;
+    }
+
+    div.title,
+    h1 {
+        font-size: 1.35rem;
+    }
+
+    li.mg-colophon .mg-gen {
+        margin-left: 0;
+    }
+}
+
+@media print {
+    #side-nav,
+    #titlearea,
+    .tablist,
+    #MSearchBox,
+    .navpath,
+    #page-nav,
+    dark-mode-toggle {
+        display: none;
+    }
+
+    html,
+    html.dark-mode {
+        --mg-surface: #ffffff;
+        --mg-raised: #ffffff;
+        --mg-ink: #000000;
+        --mg-bright: #000000;
+        --mg-dim: #444444;
+        --mg-code-bg: #ffffff;
+        --mg-rule: #bbbbbb;
+        --mg-rule-2: #888888;
+    }
+
+    #doc-content {
+        margin-left: 0;
+        height: auto;
+        overflow: visible;
+    }
+
+    div.contents {
+        max-width: none;
+    }
+
+    .memitem,
+    tr {
+        page-break-inside: avoid;
+    }
+
+    a[href^="http"]::after {
+        content: " (" attr(href) ")";
+        font-size: 0.8em;
+        color: var(--mg-dim);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        transition: none;
+        animation: none;
+        scroll-behavior: auto;
+    }
+}

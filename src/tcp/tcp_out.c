@@ -702,6 +702,8 @@ static void tcp_out_pmtu_hold(TcpOutIo *io, embed_bool timeout)
 // SHOULD be rescaled so as not to raise the window size in packets." eff_pmtu is not zero here.
 //
 // RFC 4821 sec 4: "the congestion state variable SHOULD be rescaled so as not to raise the window size in packets."
+// RFC 5681 sec 3.1: "the congestion window cwnd SHOULD be reduced to prevent large bursts of smaller segments."
+// RFC 5681 sec 3.1: "cwnd SHOULD be reduced by the ratio of the old segment size to the new segment size."
 static void tcp_out_pmtu_lower(TcpOutIo *io, uint16_t mtu)
 {
     if (mtu < io->ctl.eff_pmtu)
@@ -962,6 +964,15 @@ void idemip_tcp_out_build(uint8_t *work)
 // its window can make U negative (sec 3.8.6 MUST-34). U is then zero, and no new data goes (SHLD-15).
 // The windows are unsigned numbers of 32 bits (RFC 9293 MUST-1). The rule of a short segment is the Nagle algorithm
 // (RFC 9293 SHLD-7).
+//
+// RFC 5681 sec 2: "a TCP MUST NOT send data with a sequence number higher than the sum of the highest acknowledged
+// sequence number and the minimum of cwnd and rwnd."
+// RFC 5681 sec 3: "a TCP MUST NOT be more aggressive than the following algorithms allow"
+// RFC 5681 sec 3: "MUST NOT send data when the value of cwnd computed by the following algorithms would not allow the
+// data to be sent"
+// RFC 5681 sec 3.2: "On the first and second duplicate ACKs received at a sender, a TCP SHOULD send a segment of
+// previously unsent data per [RFC3042]"
+// RFC 5681 sec 3.2: "the TCP sender MUST NOT change cwnd to reflect these two segments [RFC3042]."
 void idemip_tcp_out_send(uint8_t *work)
 {
     if (!work)
@@ -1314,6 +1325,8 @@ void idemip_tcp_out_rtx_restart(uint8_t *work)
 // β__cubic_, with "ssthresh >= 2 SMSS". It keeps cwnd as cwnd_prior and as W_max, which sec 4.7's fast
 // convergence lowers to cwnd * (1 + β__cubic_) / 2 where cwnd is below W_max, and it ends the
 // congestion avoidance stage. The return is the reduced window before the floor of 2*SMSS.
+//
+// RFC 5681 sec 3.1: "but ssthresh MUST be reduced in response to congestion."
 static uint32_t tcp_out_cc_cut(TcpOutIo *io)
 {
     const uint32_t flight = io->timer_args.flight;
@@ -1343,6 +1356,21 @@ static uint32_t tcp_out_cc_cut(TcpOutIo *io)
     const uint32_t two_segments = io->timer_args.smss << 1;
     io->ctl.ssthresh = (cut > two_segments) ? cut : two_segments;
     return cut;
+}
+
+// The start of a recovery that an ACK or the reordering timer found.
+//
+// RFC 5681 sec 3.2: "When [RFC3042] is in use, additional data sent in limited transmit MUST NOT be included in this
+// calculation."
+static void tcp_out_cc_lost(TcpOutIo *io)
+{
+    const uint32_t flight = io->timer_args.flight;
+    if ((io->ctl.tx & IDEMIP_TCP_TX_SIGN) != 0u)
+    {
+        io->timer_args.flight = flight - (io->vars.snd_nxt - io->ctl.sign_nxt);
+    }
+    (void)tcp_out_cc_cut(io);
+    io->timer_args.flight = flight;
 }
 
 #if IDEMIP_ENABLE_TCP_CUBIC
@@ -1727,6 +1755,15 @@ void idemip_tcp_out_cc_init(uint8_t *work)
 // _ssthresh_, CUBIC MUST employ a slow start algorithm." Congestion avoidance is tcp_out_cubic_ack.
 // With IDEMIP_ENABLE_TCP_HYSTART, slow start is tcp_out_hystart_ack until HyStart++ ends.
 // Slow start and congestion avoidance are RFC 9293 MUST-19.
+//
+// RFC 5681 sec 3.1: "The slow start and congestion avoidance algorithms MUST be used by a TCP sender to control the
+// amount of outstanding data being injected into the network."
+// RFC 5681 sec 3.1: "SHOULD increment cwnd per equation (2) once per RTT"
+// RFC 5681 sec 3.1: "MUST NOT increment cwnd by more than SMSS bytes"
+// RFC 5681 sec 3.1: "The RECOMMENDED way to increase cwnd during congestion avoidance is to count the number of bytes
+// that have been acknowledged by ACKs for new data."
+// RFC 5681 sec 3.1: "during congestion avoidance, cwnd MUST NOT be increased by more than SMSS bytes per RTT."
+// RFC 5681 sec 4.3: "congestion avoidance MUST be used to further increase cwnd."
 void idemip_tcp_out_cc_ack(uint8_t *work)
 {
     if (!work)
@@ -2061,6 +2098,9 @@ static uint32_t tcp_out_prr_track(TcpOutIo *io, const TcpOutBoard *board)
 // RFC 9937 sec 6.2, SndCnt and cwnd for one ACK. "if (inflight > ssthresh) { // Proportional Rate
 // Reduction", and "} else { // PRR-CRB by default", with PRR-SSRB "when recovery is making good
 // progress". The first ACK forces one segment: "Force a fast retransmit upon entering recovery".
+//
+// RFC 5681 sec 4.3: "the number of segments transmitted in each RTT MUST be no more than half the number of outstanding
+// segments when the loss was detected."
 static void tcp_out_prr_step(TcpOutIo *io, uint32_t delivered, uint32_t inflight, embed_bool safe)
 {
     const uint64_t smss = (uint64_t)io->timer_args.smss;
@@ -2184,7 +2224,7 @@ static void tcp_out_sack_dupack(TcpOutIo *io)
     // (4.1) "RecoveryPoint = HighData"
     io->ctl.recover = io->vars.snd_nxt - 1u;
     io->ctl.flags |= (uint16_t)(IDEMIP_TCP_CTL_RECOVER_SET | IDEMIP_TCP_CTL_RECOVERY | IDEMIP_TCP_CTL_RESCUE_SET);
-    (void)tcp_out_cc_cut(io);
+    tcp_out_cc_lost(io);
 #if IDEMIP_ENABLE_TCP_PRR
     io->ctl.prr_lost_end = io->vars.snd_una + tcp_out_lost_end(&board, smss);
     tcp_out_prr_begin(io, tcp_out_pipe(&board, 0u, smss));
@@ -2512,6 +2552,8 @@ static void tcp_out_tlp_ack(TcpOutIo *io)
 // PRR, "when RACK-TLP detects a lost retransmission, the congestion control MUST trigger an additional
 // congestion response". RFC 9937 paces the window of a fast recovery, so only RTO
 // recovery takes that response with IDEMIP_ENABLE_TCP_PRR.
+//
+// RFC 5681 sec 4.3: "cwnd (and ssthresh) MUST be lowered twice in this case."
 static void tcp_out_rack_respond(TcpOutIo *io, const TcpOutBoard *board, uint8_t marked)
 {
     if (marked == 0u)
@@ -2539,7 +2581,7 @@ static void tcp_out_rack_respond(TcpOutIo *io, const TcpOutBoard *board, uint8_t
     // (4.1) "RecoveryPoint = HighData"
     io->ctl.recover = io->vars.snd_nxt - 1u;
     io->ctl.flags |= (uint16_t)(IDEMIP_TCP_CTL_RECOVER_SET | IDEMIP_TCP_CTL_RECOVERY);
-    (void)tcp_out_cc_cut(io);
+    tcp_out_cc_lost(io);
     io->ctl.rack_flags &= (uint8_t)~(IDEMIP_TCP_RACK_TLP | IDEMIP_TCP_RACK_TLP_RETRANS);
 #if IDEMIP_ENABLE_TCP_PRR
     tcp_out_prr_begin(io, tcp_out_rack_inflight(io, board));
@@ -2827,6 +2869,13 @@ void idemip_tcp_out_rack_expire(uint8_t *work)
 // RFC 4821 sec 4: "Normal congestion control algorithms MUST remain in effect under all conditions except when only an
 // isolated probe packet is detected as lost."
 // RFC 4821 sec 4: "If any other data loss is detected, standard congestion control MUST take place."
+// RFC 5681 sec 3.2: "The TCP sender SHOULD use the "fast retransmit" algorithm to detect and repair loss, based on
+// incoming duplicate ACKs."
+// RFC 5681 sec 3.2: "When the third duplicate ACK is received, a TCP MUST set ssthresh to no more than the value given
+// in equation (4)."
+// RFC 5681 sec 3.2: "a TCP SHOULD send 1*SMSS bytes of previously unsent data."
+// RFC 5681 sec 4.3: "when the first loss in a window of data is detected, ssthresh MUST be set to no more than the
+// value given by equation (4)."
 void idemip_tcp_out_cc_dupack(uint8_t *work)
 {
     if (!work)
@@ -2874,7 +2923,7 @@ void idemip_tcp_out_cc_dupack(uint8_t *work)
     }
     io->ctl.recover = io->vars.snd_nxt - 1u;
     io->ctl.flags |= (uint16_t)(IDEMIP_TCP_CTL_RECOVER_SET | IDEMIP_TCP_CTL_RECOVERY);
-    (void)tcp_out_cc_cut(io);
+    tcp_out_cc_lost(io);
     io->ctl.cwnd = io->ctl.ssthresh + (io->timer_args.smss << 1) + io->timer_args.smss;
     io->res.fast_rtx = EMBED_TRUE;
     tcp_out_cwr_owed(io);
@@ -2913,6 +2962,10 @@ static void tcp_out_recover_follow(TcpOutIo *io)
 // ACK acknowledges at least one SMSS of new data, then add back SMSS bytes to the congestion window."
 // "Do not exit the fast recovery procedure". The count of duplicate ACKs stays, so only the third
 // duplicate ACK of a new loss reaches step 2 again.
+//
+// RFC 5681 sec 3.2: "When the next ACK arrives that acknowledges previously unacknowledged data, a TCP MUST set cwnd to
+// ssthresh"
+// RFC 5681 sec 4.3: "cwnd MUST be set to no more than ssthresh"
 void idemip_tcp_out_cc_recover(uint8_t *work)
 {
     if (!work)
@@ -2984,6 +3037,9 @@ void idemip_tcp_out_cc_recover(uint8_t *work)
 // rule (2) alone, with HighRxt at HighACK by (3.1). The caller sends the segment, moves SND.NXT past
 // new data, and calls again while the entry returns a segment: SetPipe () runs on each call, so
 // (C.4) and (C.5) hold.
+//
+// RFC 5681 sec 3.2: "a sender using SACK [RFC2018] MUST NOT send new data unless the incoming duplicate acknowledgment
+// contains new SACK information."
 void idemip_tcp_out_sack_next(uint8_t *work)
 {
     if (!work)
@@ -5125,6 +5181,27 @@ static void tcp_out_fin(TcpOutIo *io)
     io->ctl.tx = (uint16_t)((io->ctl.tx & ~IDEMIP_TCP_TX_CLOSE_OWED) | IDEMIP_TCP_TX_FIN_OWED);
 }
 
+// The first sign of a loss marks the end of the flight. New data that goes out from there to the recovery is of limited
+// transmit (RFC 3042, RFC 6675 sec 5). An ACK that leaves no sign, and a recovery, end the mark.
+//
+// RFC 5681 sec 3.2: "additional data sent in limited transmit MUST NOT be included in this calculation."
+static void tcp_out_mark(TcpOutIo *io)
+{
+    const embed_bool sign = (embed_bool)(io->ctl.dupacks != 0u || io->ctl.sacked_count != 0u);
+    if (!sign || (io->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) != 0u)
+    {
+        // Explicit cast narrows the mask result, which keeps the other bits.
+        io->ctl.tx = (uint16_t)(io->ctl.tx & ~IDEMIP_TCP_TX_SIGN);
+        return;
+    }
+    // Explicit cast reads a distance in the sequence space as signed.
+    if ((io->ctl.tx & IDEMIP_TCP_TX_SIGN) == 0u || (int32_t)(io->vars.snd_una - io->ctl.sign_nxt) > 0)
+    {
+        io->ctl.tx |= (uint16_t)IDEMIP_TCP_TX_SIGN;
+        io->ctl.sign_nxt = io->vars.snd_nxt;
+    }
+}
+
 // What an ACK does to the queue, the round trip, the loss detection and the congestion window, in the order that each
 // of them reads the ones before it. @return true where the range in the result block goes again now, whatever the
 // window has (RFC 5681 sec 3.2, RFC 6582 sec 3.2, RFC 6675 sec 5 step (4.3)).
@@ -5229,6 +5306,7 @@ static embed_bool tcp_out_acked(uint8_t *work, const TcpOutWay *way, const TcpOu
         lost_len = io->res.seg_len;
     }
 #endif
+    tcp_out_mark(io);
     const uint32_t flight = io->vars.snd_nxt - io->vars.snd_una;
     io->res.seg_seq = sack ? lost_seq : io->vars.snd_una;
     io->res.seg_len = sack ? lost_len : (flight < way->smss) ? flight : way->smss;

@@ -351,6 +351,10 @@ static inline void idemip_tcp_rcv_advance(IdemIpTcpVars *vars, uint32_t count)
  */
 #define IDEMIP_TCP_TX_ONE (1u << 9)
 
+/** @brief A duplicate ACK or a SACK block shows a hole and no recovery runs, and @ref TcpPcbCtl::sign_nxt has a value.
+ */
+#define IDEMIP_TCP_TX_SIGN (1u << 10)
+
 /**
  * @brief The values of @ref TcpPcbCtl::hystart_phase, where RFC 9406 HyStart++ stands.
  *
@@ -660,6 +664,8 @@ typedef struct
  * @var TcpPcbCtl::saved_pmtu    the eff_pmtu before a probe raised it, while sec 7.8 verifies the larger one, or 0
  * @var TcpPcbCtl::verify_seq    SND.UNA at that raise
  * @var TcpPcbCtl::verify_lost   the losses since then
+ * @var TcpPcbCtl::sign_nxt      SND.NXT at the first sign of a loss, while IDEMIP_TCP_TX_SIGN is set. The data behind
+ * it is of limited transmit, which RFC 5681 sec 3.2 has in no FlightSize
  * @var TcpPcbCtl::ecn_recover   the highest sequence number sent when an ECN-Echo ACK last reduced
  *                               the window, while IDEMIP_TCP_CTL_ECN_RECOVER_SET is set. RFC 3168
  *                               sec 6.1.2: "TCP should not react to congestion indications more than
@@ -814,6 +820,7 @@ typedef struct
     uint32_t probe_seq;
     uint32_t pmtu_deadline;
     uint32_t verify_seq;
+    uint32_t sign_nxt;
     uint32_t ecn_recover;
     uint32_t sack_left[IDEMIP_TCP_SACK_BLOCKS_MAX];
     uint32_t sack_right[IDEMIP_TCP_SACK_BLOCKS_MAX];

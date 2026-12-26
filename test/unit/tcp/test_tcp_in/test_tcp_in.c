@@ -704,6 +704,11 @@ static void delack_conn(uint8_t *w)
 
 // SHLD-18 delays the acknowledgment of the first in-order segment, and MUST-40 keeps the delay below
 // 500 milliseconds. No acknowledgment goes, and Last.ACK.sent of RFC 7323 sec 4.3 stays where it was.
+//
+// RFC 5681 sec 4.2: "The delayed ACK algorithm specified in [RFC1122] SHOULD be used by a TCP receiver."
+// RFC 5681 sec 4.2: "a TCP receiver MUST NOT excessively delay acknowledgments."
+// RFC 5681 sec 4.2: "MUST be generated within 500 ms of the arrival of the first unacknowledged packet."
+// RFC 5681 sec 4.2: "an ACK MUST NOT be delayed for more than 500 ms waiting on a second full-sized segment to arrive."
 void test_the_first_in_order_segment_waits_for_the_delayed_acknowledgment(void)
 {
     delack_conn(work_a);
@@ -720,6 +725,8 @@ void test_the_first_in_order_segment_waits_for_the_delayed_acknowledgment(void)
 
 // SHLD-19: "An ACK SHOULD be generated for at least every second full-sized segment". The second
 // segment takes the acknowledgment at once, and no delayed acknowledgment waits after it.
+//
+// RFC 5681 sec 4.2: "an ACK SHOULD be generated for at least every second full-sized segment,"
 void test_the_second_in_order_segment_takes_the_acknowledgment_at_once(void)
 {
     delack_conn(work_a);
@@ -738,6 +745,10 @@ void test_the_second_in_order_segment_takes_the_acknowledgment_at_once(void)
 // RFC 5681 sec 4.2: "the receiver SHOULD send an immediate duplicate ACK when it receives a data
 // segment above a gap in the sequence space", and "an immediate ACK when it receives a data segment
 // that fills in all or part of a gap in the sequence space."
+//
+// RFC 5681 sec 3.2: "A TCP receiver SHOULD send an immediate duplicate ACK when an out- of-order segment arrives."
+// RFC 5681 sec 3.2: "a TCP receiver SHOULD send an immediate ACK when the incoming segment fills in all or part of a
+// gap in the sequence space."
 void test_a_segment_above_a_gap_or_into_a_gap_takes_the_acknowledgment_at_once(void)
 {
     delack_conn(work_a);

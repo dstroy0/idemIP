@@ -1,0 +1,14 @@
+PTX lane_once
+"Two entries on one free lane on the device arm. Each takes the lane with the fenced fetch-or. At most one of them
+reads the lane free."
+{
+lane=0;
+P0:r0=0;
+P1:r1=0;
+}
+ P0@cta 0,gpu 0                   | P1@cta 1,gpu 0                   ;
+ fence.sc.gpu                     | fence.sc.gpu                     ;
+ atom.relaxed.gpu.or r0, lane, 1  | atom.relaxed.gpu.or r1, lane, 1  ;
+ fence.sc.gpu                     | fence.sc.gpu                     ;
+exists
+(P0:r0 == 0 /\ P1:r1 == 0)

@@ -1,0 +1,14 @@
+PTX leave_drain_unfenced
+"The test leave_drain with no fence. The model must allow the pass to read the store of the drain after the drain
+read the leave. So the fences of leave_drain are what forbid it."
+{
+lane=0;
+data=0;
+P0:r0=0; P0:r1=0;
+P1:r2=0;
+}
+ P0@cta 0,gpu 0                     | P1@cta 1,gpu 0          ;
+ ld.relaxed.sys r0, data            | ld.relaxed.sys r2, lane ;
+ atom.relaxed.gpu.add r1, lane, 8   | st.relaxed.sys data, 1  ;
+exists
+(P0:r0 == 1 /\ P1:r2 == 8)
