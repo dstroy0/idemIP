@@ -949,7 +949,6 @@ embed_bool idemip_slh_dsa_sign(uint8_t *work, uint32_t set, RandomOctets random,
 embed_bool idemip_slh_dsa_verify(uint8_t *work, uint32_t set, const uint8_t *key, size_t key_len,
                                  const SlhDsaMessage *message, const uint8_t *signature, size_t signature_len)
 {
-    SlhWork *const own = SLH_WORK(work);
     const SlhSet *const param = slh_param(set);
     if (param == NULL || key_len != param->sizes.public_len || signature_len != param->sizes.signature_len)
     {

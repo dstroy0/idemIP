@@ -135,11 +135,11 @@ static void drbg_fresh(DrbgWork *set)
     set->state = HMAC_DRBG_SEEDED;
 }
 
-// The octets of an input are no more than SP 800-90A sec 10.1 Table 2 has.
-static embed_bool drbg_long(size_t len)
+// The octets of an input are no more than SP 800-90A sec 10.1 Table 2 has. A size_t of 32 bits does not have that
+// limit.
+static embed_bool drbg_long(uint64_t len)
 {
-    // Explicit cast widens the length, because a size_t of 32 bits does not have the limit.
-    return (embed_bool)((uint64_t)len > IDEMIP_HMAC_DRBG_INPUT_MAX);
+    return (embed_bool)(len > IDEMIP_HMAC_DRBG_INPUT_MAX);
 }
 
 // SP 800-90A sec 9.4 step 2: no octet of the internal state stays. The address of the personalization string does.

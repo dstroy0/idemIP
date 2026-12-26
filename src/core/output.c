@@ -55,6 +55,15 @@
 
 EMBED_BEGIN_DECLS
 
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+// A destination that asked for a label (RFC 1108 sec 2.7.3). An address of zero is a free row.
+typedef struct
+{
+    uint32_t dst;
+    uint32_t used_ms;
+} OutLabelled;
+#endif
+
 typedef struct
 {
     OutputBindArgs units;
@@ -71,6 +80,9 @@ typedef struct
 #endif
 #if IDEMIP_ENABLE_IP4_DEAD_GATEWAY
     uint16_t probes; // the Sequence Number of the next probe
+#endif
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+    OutLabelled labelled[IDEMIP_IP4_SECURITY_DESTS];
 #endif
 } OutputCtx;
 
@@ -170,6 +182,16 @@ EMBED_STATIC_ASSERT(IDEMIP_NETIF_COUNT < IDEMIP_OUTPUT_NETIF_ANY, "IDEMIP_OUTPUT
 
 #define OUT_ROW_NONE 0xFFu
 #define OUT_OPTIONS_MAX 40u
+
+// The label of a datagram that goes out. Zero octets is no option.
+typedef struct
+{
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+    Ip4SecurityLabel label;
+#endif
+    uint8_t len;
+} OutLabel;
+
 #define OUT_TIMESTAMP_OTHER_CLOCK 0x80000000u
 
 // RFC 4293 sec 5 has one row of objects for each version.
@@ -245,6 +267,9 @@ static void out_reset(OutputIo *io)
     io->mtu = 0u;
     io->frames = 0u;
     io->netif = IDEMIP_OUTPUT_NETIF_ANY;
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+    io->label_len = 0u;
+#endif
 }
 
 static void out_count(uint8_t *work, IdemIpStatsCounter id, uint32_t value)
@@ -1061,7 +1086,11 @@ static IdemIpStatus out_identify(uint8_t *work, embed_bool atomic, uint16_t *ide
 // RFC 4821 sec 9: "If these are IPv4 packets, they MUST have the DF bit set."
 // RFC 8899 sec 3: "In IPv4, a probe packet MUST be sent with the Don't Fragment (DF) bit set in the IP header and
 // without network layer endpoint fragmentation."
-static void out_build(uint8_t *work, uint8_t *dgram, const Ip4Path *path, const OutputSend4Args *args, uint16_t ident)
+//
+// RFC 1108 sec 2: "Some security systems require this to be the first option if more than one option is carried in the
+// IP header"
+static void out_build(uint8_t *work, uint8_t *dgram, const Ip4Path *path, const OutputSend4Args *args, uint16_t ident,
+                      const OutLabel *label)
 {
     const size_t hdr_len = (size_t)IDEMIP_IPV4_HDR_LEN + args->options_len;
     // RFC 1112 sec 6.1 has the default for a group at 1, "so that an explicit choice is required to multicast beyond a
@@ -1092,6 +1121,14 @@ static void out_build(uint8_t *work, uint8_t *dgram, const Ip4Path *path, const 
         const Ip4RouteWriteArgs write = {.hdr = dgram, .route = args->route};
         (void)ip4_source_route.write(&write);
     }
+#endif
+#if IDEMIP_ENABLE_IP4_SECURITY
+    if (label->len != 0u)
+    {
+        (void)ip4_security.write(dgram, &label->label);
+    }
+#else
+    (void)label;
 #endif
 #if IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
     // RFC 1122 sec 3.2.2.6. The clock of this host is one from its start, so RFC 791 sec 3.1 has the high order bit
@@ -1161,6 +1198,93 @@ static uint8_t out_copy(uint8_t *work, const Ip4Path *path, embed_bool inhibited
     return (groups->status == IDEMIP_OK) ? path->netif : (uint8_t)IDEMIP_OUTPUT_NETIF_ANY;
 }
 
+#if IDEMIP_ENABLE_IP4_SECURITY
+
+// RFC 1108 sec 2.7.3 has a cache of the destinations that asked for a label, and "use of a timer and activity flag may
+// be appropriate" there. Each use starts the time of a row again.
+static OutLabelled *out_labelled(uint8_t *work, uint32_t dst)
+{
+    OutLabelled *const rows = OUT_CTX(work)->labelled;
+    const uint32_t now_ms = OUT_IO(work)->now_ms;
+    for (uint8_t i = 0u; i < IDEMIP_IP4_SECURITY_DESTS; i++)
+    {
+        if (rows[i].dst == dst && now_ms - rows[i].used_ms < IDEMIP_IP4_SECURITY_DEST_S * 1000u)
+        {
+            rows[i].used_ms = now_ms;
+            return &rows[i];
+        }
+    }
+    return NULL;
+}
+
+static void out_label_dst(uint8_t *work, uint32_t dst)
+{
+    OutLabelled *const rows = OUT_CTX(work)->labelled;
+    const uint32_t now_ms = OUT_IO(work)->now_ms;
+    if (out_labelled(work, dst) != NULL)
+    {
+        return;
+    }
+    uint8_t oldest = 0u;
+    for (uint8_t i = 1u; i < IDEMIP_IP4_SECURITY_DESTS; i++)
+    {
+        const embed_bool older = (embed_bool)(now_ms - rows[i].used_ms > now_ms - rows[oldest].used_ms);
+        oldest = (rows[oldest].dst != 0u && (rows[i].dst == 0u || older)) ? i : oldest;
+    }
+    rows[oldest] = (OutLabelled){.dst = dst, .used_ms = now_ms};
+}
+
+static embed_bool out_same_label(const Ip4SecurityLabel *one, const Ip4SecurityLabel *other)
+{
+    return (embed_bool)(one->level == other->level && one->authority == other->authority);
+}
+
+#endif // IDEMIP_ENABLE_IP4_SECURITY
+
+// The label of a datagram, and whether its header has the option. A header has none only where the link reads the same
+// label from its absence.
+//
+// RFC 1108 sec 2.7: "In general, systems which process classified data must generate this option for transmitted
+// datagrams."
+// RFC 1108 sec 2.5: "indicates whether all datagrams transmitted via this network port must contain a Basic Security
+// Option."
+// RFC 1108 sec 2.7.3: "If a port is configured to allow both labelled and unlabelled datagrams
+// (PORT-BSO-REQUIRED-TRANSMIT = FALSE) to be transmitted, the question arises as to whether a label should be affixed."
+// RFC 1108 sec 2.7.3: "no datagram shall be transmitted with a Basic Security Option the value of which is outside of
+// the range for which the system is configured."
+// RFC 1108 sec 2.7.3: "this RFC recommends that the default be transmission of unlabelled datagrams."
+// RFC 1108 sec 2.7.3: "the originator can respond by labelling successive packets transmitted to this destination."
+static IdemIpOutputError out_label(uint8_t *work, const Ip4Path *path, const OutputSend4Args *args, OutLabel *out)
+{
+    mmgr_buf_zero(out, sizeof *out);
+#if IDEMIP_ENABLE_IP4_SECURITY
+    const Ip4SecurityPort *const port = out_netif(work, path->netif)->security;
+    const embed_bool named = (embed_bool)(args->label.level != 0u);
+    if (port == NULL)
+    {
+        return named ? IDEMIP_OUTPUT_ERR_SECURITY : IDEMIP_OUTPUT_ERR_NONE;
+    }
+    const Ip4SecurityLabel error = {.authority = port->authority_error, .level = port->level_min};
+    const Ip4SecurityLabel usual = named ? args->label : port->implicit;
+    out->label = args->label_error ? error : usual;
+    if (!ip4_security.may_send(port, &out->label) || ip4_security.holds(args->options, args->options_len))
+    {
+        return IDEMIP_OUTPUT_ERR_SECURITY;
+    }
+    if (port->required_transmit || args->label_error || !out_same_label(&out->label, &port->implicit) ||
+        out_labelled(work, args->dst) != NULL)
+    {
+        // Explicit cast narrows the length, which is 8 at most
+        out->len = (uint8_t)ip4_security.len(&out->label);
+    }
+#else
+    (void)work;
+    (void)path;
+    (void)args;
+#endif
+    return IDEMIP_OUTPUT_ERR_NONE;
+}
+
 // The datagram into its row, and the hardware address where no resolution is due.
 //
 // RFC 1122 sec 3.3.7: "A host SHOULD support local IP multicasting on all connected networks for which a mapping from
@@ -1171,7 +1295,8 @@ static uint8_t out_copy(uint8_t *work, const Ip4Path *path, embed_bool inhibited
 // legal IP broadcast or IP multicast address."
 // RFC 4821 sec 8: "they SHOULD be fragmented to the Path MTU in the host IP layer even if they are smaller than the MTU
 // of the first link, directly attached to the host."
-static void out_place(uint8_t *work, uint8_t index, const Ip4Path *path, const OutputSend4Args *args, uint16_t ident)
+static void out_place(uint8_t *work, uint8_t index, const Ip4Path *path, const OutputSend4Args *args, uint16_t ident,
+                      const OutLabel *label)
 {
     const OutputCtx *const ctx = OUT_CTX(work);
     uint8_t *const dgram = OUT_DGRAM_AT(work, index);
@@ -1184,7 +1309,7 @@ static void out_place(uint8_t *work, uint8_t index, const Ip4Path *path, const O
     }
     const OutWay way = out_way4(path);
     out_start(work, index, &way, out_copy(work, path, args->no_copy), mac);
-    out_build(work, dgram, path, args, ident);
+    out_build(work, dgram, path, args, ident, label);
     // send4 refused each datagram that a begin refuses: the header is one from above, and the MTU is long enough.
     uint8_t *const frag = OUT_FRAG_AT(work, index);
     Ip4Frag.clear(frag);
@@ -1234,8 +1359,11 @@ static void out_probe(uint8_t *work, uint32_t gw, uint8_t netif)
     const Ip4Path path = {.src = nf->addr, .next_hop = gw, .mtu = nf->mtu, .netif = netif, .cast = IDEMIP_PATH_UNICAST};
     const OutputSend4Args echo = {
         .payload = message, .payload_len = sizeof message, .dst = gw, .proto = IDEMIP_IP4_PROTO_ICMP, .df = EMBED_TRUE};
+    OutLabel label;
+    // It has the implicit label, which the parameters of each interface let out.
+    (void)out_label(work, &path, &echo, &label);
     out_count_icmp(work, IDEMIP_IP4_VERSION, (uint8_t)IDEMIP_ICMP_ECHO);
-    out_place(work, index, &path, &echo, 0u);
+    out_place(work, index, &path, &echo, 0u, &label);
     out_run(work);
 }
 
@@ -1596,6 +1724,16 @@ void idemip_output_path4(uint8_t *work)
     }
     Ip4Path path;
     io->error = out_path(work, &io->path4_args, EMBED_FALSE, &path);
+#if IDEMIP_ENABLE_IP4_SECURITY
+    if (io->error == IDEMIP_OUTPUT_ERR_NONE)
+    {
+        const uint32_t last = (io->path4_args.last != 0u) ? io->path4_args.last : io->path4_args.dst;
+        const OutputSend4Args each = {.dst = last, .label = io->path4_args.label};
+        OutLabel label;
+        io->error = out_label(work, &path, &each, &label);
+        io->label_len = label.len;
+    }
+#endif
     if (io->error == IDEMIP_OUTPUT_ERR_NONE)
     {
         out_report_path(io, &path);
@@ -1662,13 +1800,6 @@ static void out_send4(uint8_t *work)
         strict = args->route->strict;
     }
 #endif
-#if IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
-    if (args->request != NULL)
-    {
-        const size_t with = options_len + ip4_forward_options.reply_len(args->request);
-        options_len = (with <= OUT_OPTIONS_MAX) ? with : options_len;
-    }
-#endif
     // The datagrams before this one go first, so the order of the caller is the order on the link.
     out_run(work);
 
@@ -1692,6 +1823,21 @@ static void out_send4(uint8_t *work)
     }
     out_report_path(io, &path);
 
+    OutLabel label;
+    io->error = out_label(work, &path, args, &label);
+    options_len += label.len;
+    if (io->error != IDEMIP_OUTPUT_ERR_NONE || options_len > OUT_OPTIONS_MAX)
+    {
+        out_refuse(work, IDEMIP_OUTPUT_ERR_SECURITY, IDEMIP_STAT_IP4_OUT_DISCARDS);
+        return;
+    }
+#if IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
+    if (args->request != NULL)
+    {
+        const size_t with = options_len + ip4_forward_options.reply_len(args->request);
+        options_len = (with <= OUT_OPTIONS_MAX) ? with : options_len;
+    }
+#endif
     const size_t total = (size_t)IDEMIP_IPV4_HDR_LEN + options_len + args->payload_len;
     if (total > IDEMIP_OUTPUT_BYTES)
     {
@@ -1731,7 +1877,7 @@ static void out_send4(uint8_t *work)
     {
         out_count(work, IDEMIP_STAT_IP4_OUT_FRAG_REQDS, 1u);
     }
-    out_place(work, index, &path, args, ident);
+    out_place(work, index, &path, args, ident, &label);
     out_run(work);
     io->status = IDEMIP_OK;
 }
@@ -1869,6 +2015,18 @@ static IdemIpStatus out_too_big(uint8_t *work, const uint8_t *quote)
     return route->status;
 }
 
+#if IDEMIP_ENABLE_IP4_SECURITY
+// RFC 1108 sec 2.8.1: "The Pointer field of the ICMP should be set to the value '130' to indicate the type of option
+// missing."
+static embed_bool out_asks_label(uint8_t *work, const OutputIcmp4Args *args)
+{
+    return (embed_bool)(idemip_icmp_type(args->msg) == (uint8_t)IDEMIP_ICMP_PARAMETER_PROBLEM &&
+                        idemip_icmp_code(args->msg) == (uint8_t)IDEMIP_ICMP_PP_MISSING_OPTION &&
+                        idemip_icmp_pointer(args->msg) == (uint8_t)IDEMIP_IP4_OPT_SEC &&
+                        out_netif(work, args->netif)->security != NULL);
+}
+#endif
+
 // An error is about a path of this host where it quotes a datagram that this host sent.
 static IdemIpStatus out_path_error(uint8_t *work)
 {
@@ -1876,7 +2034,12 @@ static IdemIpStatus out_path_error(uint8_t *work)
     const uint8_t type = idemip_icmp_type(args->msg);
     const embed_bool too_big = (embed_bool)(type == (uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE &&
                                             idemip_icmp_code(args->msg) == (uint8_t)IDEMIP_ICMP_DU_FRAG_NEEDED);
-    if ((!too_big && type != (uint8_t)IDEMIP_ICMP_REDIRECT) || args->len < IDEMIP_PMTU4_MSG_MIN)
+#if IDEMIP_ENABLE_IP4_SECURITY
+    const embed_bool label = out_asks_label(work, args);
+#else
+    const embed_bool label = EMBED_FALSE;
+#endif
+    if ((!too_big && !label && type != (uint8_t)IDEMIP_ICMP_REDIRECT) || args->len < IDEMIP_PMTU4_MSG_MIN)
     {
         return IDEMIP_ERR;
     }
@@ -1885,6 +2048,15 @@ static IdemIpStatus out_path_error(uint8_t *work)
     {
         return IDEMIP_ERR;
     }
+#if IDEMIP_ENABLE_IP4_SECURITY
+    if (label)
+    {
+        // Explicit cast narrows the read to its width. A datagram with a source route has its last address here.
+        out_label_dst(work, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                 .src = ip4_source_route.destination(quote), .width = MMGR_ENDIAN_32));
+        return IDEMIP_OK;
+    }
+#endif
     return too_big ? out_too_big(work, quote) : out_redirect(work, quote);
 }
 

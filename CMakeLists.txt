@@ -128,6 +128,7 @@ option(IDEMIP_ENABLE_IRDP_ROUTER "RFC 1256 ICMP Router Advertisements of an IPv4
 option(IDEMIP_ENABLE_IRDP_HOST "RFC 1256 default router list of an IPv4 host" ON)
 option(IDEMIP_ENABLE_UDP_OPTIONS "RFC 9868 transport options of UDP" ON)
 option(IDEMIP_ENABLE_IP4_SOURCE_ROUTE "RFC 791 source route options, with the return routes of RFC 1122 and RFC 9293" ON)
+option(IDEMIP_ENABLE_IP4_SECURITY "RFC 1108 security options of IPv4, with the label of each datagram and connection" ON)
 option(IDEMIP_ENABLE_IP4_FORWARD_OPTIONS "RFC 1812 sec 5.3.13 options of a forwarded IPv4 datagram" ON)
 option(IDEMIP_ENABLE_IP4_REVERSE_PATH "RFC 1812 sec 5.3.8 source address validation of a forwarded IPv4 datagram" ON)
 option(IDEMIP_ENABLE_IP6_REVERSE_PATH "RFC 2827 source address validation of a forwarded IPv6 packet" ON)
@@ -213,7 +214,7 @@ set(IDEMIP_FEATURES DNS_EDNS DNS_PTR ND6_RS_RETRANSMIT DHCP4_CLIENT_ID ND6_GRATU
                     DHCP4_FQDN DHCP4_VENDOR_CLASS DHCP4_INFORM ND6_RA_FLAGS DHCP4_FORCERENEW DHCP6_RECONFIGURE DHCP6_PD
                     DHCP6_PD_EXCLUDE DNSSL NAT64 NAT64_DNS ND6_TEMPORARY_RULES ND6_ROUTER
                     ND6_LOAD_SHARING IP6_IDENT IP4_IDENT_PERMUTE TCP_TS_OFFSET TCP_AO TCP_ICMP
-                    TCP_TIME_WAIT_REUSE TCP_ACCECN TCP_DSACK TCP_PERSIST TCP_RCV_SWS TCP_URGENT STATS_HC ICMP_MSG_STATS ICMP_PROBE ICMP_ERRORS IP_OUTPUT IRDP_ROUTER IRDP_HOST UDP_OPTIONS IP4_SOURCE_ROUTE
+                    TCP_TIME_WAIT_REUSE TCP_ACCECN TCP_DSACK TCP_PERSIST TCP_RCV_SWS TCP_URGENT STATS_HC ICMP_MSG_STATS ICMP_PROBE ICMP_ERRORS IP_OUTPUT IRDP_ROUTER IRDP_HOST UDP_OPTIONS IP4_SOURCE_ROUTE IP4_SECURITY
                     IP4_FORWARD_OPTIONS IP4_REVERSE_PATH IP6_REVERSE_PATH IP4_DEAD_GATEWAY IP4_SECONDARY IP4_CONFIG IP6_CONFIG IP6_SUBNETS IP6_LOCAL_PREFIX RESOLVER UDP_OUTPUT RA_UNICAST RA_SEARCH_LIST IP6_OPTION_LIMITS IP6_KNOWN_LOCAL SSM PD_PREFERRED NDP
                     FORWARD
                     DHCP_ANONYMITY)
@@ -383,6 +384,7 @@ feature_sources(IDEMIP_SOURCES IDEMIP_ENABLE_IPV4
     src/ip/ip4_path.c
     src/ip/ip4_reass.c
     src/ip/ip4_route.c
+    src/ip/ip4_security.c
     src/ip/ip4_source_route.c
     src/ip/ip4_forward_options.c
     src/pmtu/pmtu4.c)
@@ -674,6 +676,12 @@ target_compile_options(idemip_warnings INTERFACE
 target_compile_options(idemip PRIVATE
     $<$<C_COMPILER_ID:GNU,Clang>:-Wstrict-prototypes;-Wmissing-prototypes>
 )
+# With this, no warning of src/ passes. It has no exemption, and the flags of a suite do not lower it.
+option(IDEMIP_WERROR "Each warning of the library is an error" OFF)
+if(IDEMIP_WERROR)
+    target_compile_options(idemip PRIVATE
+        $<$<C_COMPILER_ID:GNU,Clang>:-Werror;-Werror=unused-function;-Werror=unused-variable>)
+endif()
 # Each build of the library is at -O2, as each module of MMgr is. At -Os and at -O0, clang writes the zero fill of an
 # EMBED_CALL literal as a call to memset. A coverage build measures lines, so it takes its own level.
 if(NOT IDEMIP_COVERAGE)

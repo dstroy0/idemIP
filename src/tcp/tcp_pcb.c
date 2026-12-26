@@ -50,6 +50,9 @@ typedef struct
     embed_bool route_user; // the application gave the route
     Ip4SourceRoute route;
 #endif
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+    Ip4SecurityLabel label; // a level of zero is the implicit label of the interface
+#endif
 } TcpPcbTcbFields;
 
 // One listener: the RFC 9293 sec 3.3.2 passive OPEN's address and port, and the connections it holds
@@ -70,6 +73,9 @@ typedef struct
     embed_bool fastopen;
 #endif
     uint32_t rcv_wnd;
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+    Ip4SecurityLabel label;
+#endif
 } TcpPcbListenFields;
 
 // One send-queue segment: the caller's data octets, their RFC 9293 sec 3.1 Sequence Number, the
@@ -546,6 +552,30 @@ static uint16_t tcp_pcb_port_draw(uint8_t *work, uint16_t except, uint32_t rand)
 
 // --- matching an arriving segment ------------------------------------------
 
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+static embed_bool tcp_pcb_label_eq(const Ip4SecurityLabel *one, const Ip4SecurityLabel *other)
+{
+    return (embed_bool)(one->level == other->level && one->authority == other->authority);
+}
+
+#define TCP_PCB_SAME_LABEL(one_, other_) tcp_pcb_label_eq(&(one_), &(other_))
+
+// The label is a part of the name of a connection, so a segment with another label is not of that connection. It finds
+// none, and gets the reset of the CLOSED state. RFC 9293 sec 3.10.7.4 has that reset, and it has the connection end
+// too. Its Appendix A.1.2 sends a node with labels to RFC 5570 sec 7.3.1 for this case, which keeps the connection.
+//
+// RFC 9293 sec 3.9.1.1: "TCP will accept incoming requests as matching only if the security/compartment information is
+// exactly the same as that requested in the OPEN call."
+// RFC 5570 sec 7.3.1: "TCP connections are identified by source and destination port, source and destination address,
+// and an internal Sensitivity Label"
+static embed_bool tcp_pcb_label_matches(const Ip4SecurityLabel *own, const TcpPcbFindArgs *a)
+{
+    return (own->level == 0u) ? (embed_bool)!a->labelled : tcp_pcb_label_eq(own, &a->label);
+}
+#else
+#define TCP_PCB_SAME_LABEL(one_, other_) EMBED_TRUE
+#endif
+
 // RFC 9293 sec 3.3.1 keys a TCB on "the local and remote IP addresses and port numbers". The
 // segment's own pair is swapped against it: its Destination Port is the local port. RFC 4007 sec 6
 // zone indices qualify a non-global IPv6 address, so they are compared only over IPv6.
@@ -563,6 +593,12 @@ static embed_bool tcp_pcb_tcb_matches(const TcpPcbTcbFields *t, const TcpPcbFind
     {
         return EMBED_FALSE;
     }
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+    if (!tcp_pcb_label_matches(&t->label, a))
+    {
+        return EMBED_FALSE;
+    }
+#endif
     if (!tcp_pcb_addr_eq(t->local_ip, a->local_ip, n) || !tcp_pcb_addr_eq(t->remote_ip, a->remote_ip, n))
     {
         return EMBED_FALSE;
@@ -589,6 +625,12 @@ static embed_bool tcp_pcb_listener_matches(const TcpPcbListenFields *l, const Tc
     {
         return EMBED_FALSE;
     }
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+    if (!tcp_pcb_label_matches(&l->label, a))
+    {
+        return EMBED_FALSE;
+    }
+#endif
     if (wildcard)
     {
         return tcp_pcb_addr_unspecified(l->local_ip, n);
@@ -934,7 +976,8 @@ void idemip_tcp_pcb_connect(uint8_t *work)
             continue;
         }
         if (o->local_port == t->local_port && o->remote_port == io->connect_args.port &&
-            tcp_pcb_addr_eq(o->local_ip, t->local_ip, n) && tcp_pcb_addr_eq(o->remote_ip, io->connect_args.ip, n))
+            tcp_pcb_addr_eq(o->local_ip, t->local_ip, n) && tcp_pcb_addr_eq(o->remote_ip, io->connect_args.ip, n) &&
+            TCP_PCB_SAME_LABEL(o->label, t->label))
         {
             io->status = IDEMIP_BUSY;
             return;
@@ -989,6 +1032,9 @@ void idemip_tcp_pcb_load(uint8_t *work)
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
     io->info.route = &t->route;
 #endif
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+    io->info.label = t->label;
+#endif
     io->status = IDEMIP_OK;
 }
 
@@ -1024,6 +1070,32 @@ void idemip_tcp_pcb_route(uint8_t *work)
     tcb->route_user = (embed_bool)(given->user && given->route->count != 0u);
 #endif
 }
+
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+// RFC 9293 sec 3.9.1.1 has "[, security/compartment]" in the OPEN call, and "The absence of a Diffserv field value or
+// security/compartment specification in the OPEN call indicates the default values must be used."
+void idemip_tcp_pcb_label(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    TcpPcbIo *const io = TCP_PCB_IO(work);
+    const TcpPcbLabelArgs *const given = &io->label_args;
+    io->status = IDEMIP_ERR;
+    if (TCP_PCB_CTX(work)->ready != TCP_PCB_READY || given->index >= IDEMIP_TCP_PCBS)
+    {
+        return;
+    }
+    TcpPcbTcbFields *const tcb = &TCP_PCB_TCB_AT(work, given->index)->f;
+    if (!tcb->in_use || tcb->ip_version != (uint8_t)IDEMIP_IP4_VERSION || tcb->remote_port != 0u)
+    {
+        return;
+    }
+    tcb->label = given->label;
+    io->status = IDEMIP_OK;
+}
+#endif
 
 // RFC 9293 sec 3.3.1, writing one TCB's Table 2 and Table 3 variables and sec 3.3.2 state back. The
 // state is the one place the eleven-state machine is written, so the transition is checked against
@@ -1162,7 +1234,7 @@ void idemip_tcp_pcb_listen(uint8_t *work)
     {
         const TcpPcbListenFields *l = &TCP_PCB_LISTEN_AT(work, i)->f;
         if (l->in_use && l->local_port == io->listen_args.port && l->ip_version == io->listen_args.ip_version &&
-            tcp_pcb_addr_eq(l->local_ip, io->listen_args.ip, n))
+            tcp_pcb_addr_eq(l->local_ip, io->listen_args.ip, n) && TCP_PCB_SAME_LABEL(l->label, io->listen_args.label))
         {
             io->status = IDEMIP_BUSY;
             return;
@@ -1186,6 +1258,9 @@ void idemip_tcp_pcb_listen(uint8_t *work)
         l->rcv_wnd = io->listen_args.rcv_wnd;
         l->ecn = io->listen_args.ecn;
         l->refuse = io->listen_args.refuse;
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+        l->label = io->listen_args.label;
+#endif
 #if IDEMIP_ENABLE_TCP_FASTOPEN
         l->fastopen = io->listen_args.fastopen;
 #endif

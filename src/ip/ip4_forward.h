@@ -153,6 +153,8 @@ EMBED_ENUM_BYTE(IdemIpIp4ForwardReason, IDEMIP_IP4_FORWARD_R_OK = 0, IDEMIP_IP4_
  *                                   Destination Address is the next host of it
  * @var Ip4ForwardArgs::source_failed the source address did not pass Ip4Route.reverse_path. RFC 1812 sec 5.3.8 has the
  *                                   filter off by default, so a caller that does not use it leaves this false.
+ * @var Ip4ForwardArgs::grown        octets that an option adds to the header after this call. The length on the
+ * outgoing link has them, and the MTU that a source hears of does not
  * @var Ip4ForwardArgs::ll_broadcast the frame arrived addressed to the link-layer broadcast address
  * @var Ip4ForwardArgs::ll_multicast the frame arrived addressed to a link-layer multicast address
  */
@@ -168,6 +170,7 @@ typedef struct
     uint16_t out_mtu;
     uint8_t in_netif;
     uint8_t out_netif;
+    uint8_t grown;
     embed_bool routed;
     embed_bool direct;
     embed_bool tos_blocked;

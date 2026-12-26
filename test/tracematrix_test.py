@@ -114,6 +114,10 @@ class Clauses(unittest.TestCase):
         text = "1.  Rules\n\n   Do this:\n\n   1.  Rules of the list.\n\n   2.  Then\n       stop.\n\nA.  is a letter\n\n2.  Next\n\n"
         self.assertEqual([n for n, _ in tm.sections(text)], ["0", "1", "2"])
 
+    def test_a_number_at_the_end_of_a_sentence_is_no_heading(self):
+        text = "1.  Rules\n\n1.1.  First\n\n   Do the procedure of Section\n           1.2.1.\n\n1.2.  Second\n\n   Text.\n\n"
+        self.assertEqual([n for n, _ in tm.sections(text)], ["0", "1", "1.1", "1.2"])
+
     def test_the_contents_give_no_section(self):
         self.assertEqual(tm.section_names(DOCUMENT), {"0", "1", "2", "2.1", "A"})
 

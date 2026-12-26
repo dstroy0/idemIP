@@ -49,6 +49,9 @@ typedef struct
     embed_bool df;
     embed_bool probe;
     embed_bool no_copy;
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+    Ip4SecurityLabel label;
+#endif
 } UdpOutTo;
 
 // The datagram that this unit has.
@@ -167,6 +170,9 @@ static embed_bool udp_out_address(uint8_t *work, const UdpOutSendArgs *args)
     to->df = args->df;
     to->probe = args->probe;
     to->no_copy = args->no_copy;
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+    to->label = args->label;
+#endif
     // RFC 6936 sec 4 item 3 has the application permit a zero Checksum for a port. No UDP-Lite binding has that.
     if (to->dst_port == 0u || (args->no_cksum && !info->zero_cksum_tx) || (info->lite && ctx->units.udplite == NULL))
     {
@@ -215,8 +221,15 @@ static uint16_t udp_out_path(uint8_t *work)
             .dst = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = to->dst, .width = MMGR_ENDIAN_32),
             .src = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = to->src, .width = MMGR_ENDIAN_32),
             .tos = to->tos,
+#if IDEMIP_ENABLE_IP4_SECURITY
+            .label = to->label,
+#endif
             .netif = to->netif};
         Output.path4(ctx->units.output);
+#if IDEMIP_ENABLE_IP4_SECURITY
+        // Explicit cast narrows the sum of the two lengths, which is 28 at most
+        header = (uint16_t)(header + out->label_len);
+#endif
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = to->src, .val = out->src, .width = MMGR_ENDIAN_32);
     }
 #endif
@@ -447,6 +460,9 @@ static IdemIpStatus udp_out_give(uint8_t *work, const uint8_t *payload, uint16_t
             .netif = to->netif,
             .df = to->df,
             .probe = to->probe,
+#if IDEMIP_ENABLE_IP4_SECURITY
+            .label = to->label,
+#endif
             .no_copy = to->no_copy};
         Output.send4(ctx->units.output);
     }

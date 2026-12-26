@@ -39,9 +39,13 @@ IDEMIP_ASSERT_REGION(IDEMIP_NETIF_OFF_CTX, sizeof(NetifCtx), IDEMIP_NETIF_OFF_TA
 // One interface. RFC 1122 sec 3.3.1.1 routes by addr and mask, sec 3.3.1.2 by gw. hwaddr is the
 // RFC 894 48-bit address, phy is the borrow this interface's link was bound in, mtu6 is what an
 // RFC 4861 sec 4.6.4 MTU option revised the link MTU to.
+#define NETIF_SECURITY_BYTES (sizeof(uint8_t *) * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP4_SECURITY)
 typedef struct
 {
     uint8_t *phy;
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+    const Ip4SecurityPort *security; // the RFC 1108 parameters, NULL for none
+#endif
     uint32_t addr;
     uint32_t mask;
     uint32_t gw;
@@ -50,7 +54,8 @@ typedef struct
     uint16_t flags;
     uint16_t chksum;
     uint8_t hwaddr[IDEMIP_MAC_LEN];
-    uint8_t pad[(1u << IDEMIP_NETIF_ENTRY_SHIFT) - (sizeof(uint8_t *) + (3u * 4u) + (4u * 2u) + IDEMIP_MAC_LEN)];
+    uint8_t pad[(1u << IDEMIP_NETIF_ENTRY_SHIFT) -
+                (sizeof(uint8_t *) + NETIF_SECURITY_BYTES + (3u * 4u) + (4u * 2u) + IDEMIP_MAC_LEN)];
 } NetifEntry;
 
 EMBED_STATIC_ASSERT(
@@ -368,6 +373,9 @@ static void netif_report(uint8_t *work, uint8_t index)
     const NetifEntry *entry = NETIF_AT(work, index);
     io->phy = entry->phy;
     io->hwaddr = entry->hwaddr;
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+    io->security = entry->security;
+#endif
     io->addr = entry->addr;
     io->mask = entry->mask;
     io->gw = entry->gw;
@@ -758,6 +766,48 @@ void idemip_netif_set_offload(uint8_t *work)
     entry->chksum = io->if_args.chksum;
     io->status = IDEMIP_OK;
 }
+
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+// The system parameters are one set, and each interface names it.
+static embed_bool netif_one_system(uint8_t *work, const Ip4SecurityPort *port)
+{
+    embed_bool same = EMBED_TRUE;
+    for (uint8_t i = 0u; i < IDEMIP_NETIF_COUNT; i++)
+    {
+        const Ip4SecurityPort *const other = NETIF_AT(work, i)->security;
+        same = (embed_bool)(same && (other == NULL || other->system == port->system));
+    }
+    return same;
+}
+
+// RFC 1108 sec 2.5: "In every intermediate or end system, the following relationship must hold for these parameters for
+// all network interfaces."
+//
+// RFC 1108 sec 2.7: "the parameters PORT-BSO-REQUIRED-TRANSMIT and PORT-BSO-REQUIRED-RECEIVE are used to specify the
+// local security policy with regard to requiring the presence of this option on transmitted and received datagrams,
+// respectively, on a per-port basis."
+void idemip_netif_set_security(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    NetifIo *const io = NETIF_IO(work);
+    const Ip4SecurityPort *const port = io->if_args.security;
+    io->status = IDEMIP_ERR;
+    if (NETIF_CTX(work)->ready != NETIF_READY || io->if_args.index >= IDEMIP_NETIF_COUNT ||
+        NETIF_AT(work, io->if_args.index)->phy == NULL)
+    {
+        return;
+    }
+    if (port != NULL && (!ip4_security.port_ok(port) || !netif_one_system(work, port)))
+    {
+        return;
+    }
+    NETIF_AT(work, io->if_args.index)->security = port;
+    io->status = IDEMIP_OK;
+}
+#endif
 
 // RFC 1122 sec 3.3.1.1 names the record a route decision reads. An entry with no link is not an
 // interface, and no retry gives it one, so it is ERR.

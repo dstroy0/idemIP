@@ -66,6 +66,7 @@ jobs:
         run: >
           cmake -S . -B build -G Ninja
           -DCMAKE_C_FLAGS="-Werror -Wno-error=unused-function -Wno-error=unused-variable"
+          -DIDEMIP_WERROR=ON
           -DIDEMIP_ENABLE_IPV4=${{ matrix.ipv4 }}
           -DIDEMIP_ENABLE_IPV6=${{ matrix.ipv6 }}
           -DIDEMIP_ENABLE_TCP=${{ matrix.tcp }}
@@ -185,6 +186,7 @@ jobs:
         run: >
           cmake -S . -B build -G Ninja
           -DCMAKE_C_FLAGS="-Werror -Wno-error=unused-function -Wno-error=unused-variable"
+          -DIDEMIP_WERROR=ON
           -DIDEMIP_ENABLE_DNS_EDNS=OFF
           -DIDEMIP_ENABLE_DNS_PTR=OFF
           -DIDEMIP_ENABLE_ND6_RS_RETRANSMIT=OFF
@@ -239,6 +241,7 @@ jobs:
           -DIDEMIP_ENABLE_IRDP_HOST=OFF
           -DIDEMIP_ENABLE_UDP_OPTIONS=OFF
           -DIDEMIP_ENABLE_IP4_SOURCE_ROUTE=OFF
+          -DIDEMIP_ENABLE_IP4_SECURITY=OFF
           -DIDEMIP_ENABLE_IP4_FORWARD_OPTIONS=OFF
           -DIDEMIP_ENABLE_IP4_REVERSE_PATH=OFF
           -DIDEMIP_ENABLE_IP6_REVERSE_PATH=OFF
@@ -347,6 +350,7 @@ jobs:
         run: >
           cmake -S . -B build -G Ninja
           -DCMAKE_C_FLAGS="-Werror -Wno-error=unused-function -Wno-error=unused-variable"
+          -DIDEMIP_WERROR=ON
           -DIDEMIP_WORD_BITS=${{ matrix.bits }}
           -DIDEMIP_CRYPTO_ALL=ON
 
@@ -382,6 +386,7 @@ jobs:
         run: >
           cmake -S . -B build -G Ninja
           -DCMAKE_C_FLAGS="-Werror -Wno-error=unused-function -Wno-error=unused-variable"
+          -DIDEMIP_WERROR=ON
           -DIDEMIP_ENABLE_TIME_DETERMINISM=ON
           -DIDEMIP_TIME_DETERMINISM_GRADE=${{ matrix.grade }}
           -DIDEMIP_WORD_BITS=${{ matrix.bits }}

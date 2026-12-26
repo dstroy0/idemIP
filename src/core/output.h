@@ -42,6 +42,7 @@
 #ifndef IDEMIP_OUTPUT_H
 #define IDEMIP_OUTPUT_H
 
+#include "src/ip/ip4_security.h"
 #include "src/ip/ip4_source_route.h"
 #include "src/ip/ip_path_defines.h"
 #include "src/ip/ipv4.h"
@@ -62,6 +63,7 @@ EMBED_ENUM_BYTE(IdemIpOutputError,
                 IDEMIP_OUTPUT_ERR_NO_ROUTE,    ///< no interface and no gateway reaches it: ipSystemStatsOutNoRoutes
                 IDEMIP_OUTPUT_ERR_SOURCE,      ///< the source is not of this host, or the interface has none
                 IDEMIP_OUTPUT_ERR_TOO_BIG,     ///< longer than a row, or than the MTU with DF: OutFragFails
+                IDEMIP_OUTPUT_ERR_SECURITY,    ///< the interface does not send this label (RFC 1108 sec 2.7.3)
 );
 
 /** @brief The units that the send path calls. Each one is a borrow that its own clear marked. */
@@ -130,11 +132,17 @@ EMBED_ENUM_BYTE(
  * @var OutputPath4Args::tos   the Type of Service, which RFC 1122 sec 3.3.1.3 has in the choice of a route
  * @var OutputPath4Args::netif the interface to send on, or IDEMIP_OUTPUT_NETIF_ANY
  * @var OutputPath4Args::advice what the caller knows of the path. It goes to the gateway, where the path has one
+ * @var OutputPath4Args::last  the last destination of a source route whose first address is @c dst, or 0 for none
+ * @var OutputPath4Args::label the RFC 1108 label of the datagrams, as in @ref OutputSend4Args::label
  */
 typedef struct
 {
     uint32_t dst;
     uint32_t src;
+#if IDEMIP_ENABLE_IP4_SECURITY
+    uint32_t last;
+    Ip4SecurityLabel label;
+#endif
     uint8_t tos;
     uint8_t netif;
     IdemIpOutputAdvice advice;
@@ -166,6 +174,10 @@ typedef struct
  *                                   1112 sec 6.1 has the copy as the default
  * @var OutputSend4Args::no_source   the source of a broadcast is 0. RFC 2131 sec 4.1 has it for a DHCP client that has
  *                                   no lease, on an interface that has a link-local address too
+ * @var OutputSend4Args::label       the RFC 1108 label. A level of zero names none, and the datagram then has the
+ *                                   implicit label of its interface. An interface with no parameters takes no name
+ * @var OutputSend4Args::label_error the datagram is an ICMP error of RFC 1108 sec 2.8, with the label that the
+ *                                   interface has for them
  */
 typedef struct
 {
@@ -189,6 +201,10 @@ typedef struct
     embed_bool probe;
     embed_bool no_copy;
     embed_bool no_source;
+#if IDEMIP_ENABLE_IP4_SECURITY
+    embed_bool label_error;
+    Ip4SecurityLabel label;
+#endif
 } OutputSend4Args;
 
 /**
@@ -396,6 +412,7 @@ typedef struct
  * @var OutputIo::mtu      the longest datagram that the path takes in one frame: the MTU of the interface, or the path
  *                         MTU of RFC 1191 or RFC 8201 where the path has a lower one
  * @var OutputIo::netif    the interface, or IDEMIP_OUTPUT_NETIF_ANY for a datagram to this host
+ * @var OutputIo::label_len the octets that the label of path4 adds to each header, which come off @c mtu
  * @var OutputIo::frames   frames that the call gave to a ring
  * @var OutputIo::src6      the source address of an IPv6 path
  * @var OutputIo::next_hop6 the address that Neighbor Discovery resolves: the destination itself, or a router
@@ -444,6 +461,9 @@ typedef struct
     uint32_t until_ms;
     IdemIpOutputError error;
     uint8_t netif;
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+    uint8_t label_len;
+#endif
 } OutputIo;
 
 // ---------------------------------------------------------------------------

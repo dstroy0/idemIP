@@ -1164,6 +1164,55 @@ void test_set_flags_raises_then_lowers(void)
 }
 
 // A header whose bit is set is left to the MAC, so the mask is read back exactly as it was written.
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+static const Ip4SecurityTerm g_every[] = {{.all = 0u, .any = IDEMIP_IP4_SECURITY_AUTHORITIES}};
+static const Ip4SecuritySystem g_systems[2] = {
+    {.in = {g_every, 1u}, .out = {g_every, 1u}, .level_max = 0x3Du, .level_min = 0xABu},
+    {.in = {g_every, 1u}, .out = {g_every, 1u}, .level_max = 0x3Du, .level_min = 0xABu}};
+
+static IdemIpStatus secure(uint8_t index, const Ip4SecurityPort *port)
+{
+    IDEMIP_NETIF_IO(work_a)->if_args.index = index;
+    IDEMIP_NETIF_IO(work_a)->if_args.security = port;
+    Netif.set_security(work_a);
+    return IDEMIP_NETIF_IO(work_a)->status;
+}
+
+// RFC 1108 sec 2.5: "the following relationship must hold for these parameters for all network interfaces"
+void test_the_security_parameters_of_an_interface(void)
+{
+    const Ip4SecurityPort good = {.system = &g_systems[0],
+                                  .in = {g_every, 1u},
+                                  .out = {g_every, 1u},
+                                  .implicit = {.authority = 0u, .level = 0xABu},
+                                  .level_max = 0x5Au,
+                                  .level_min = 0xABu};
+    Ip4SecurityPort bad = good;
+    Ip4SecurityPort other = good;
+    bad.level_max = 1u;
+    other.system = &g_systems[1];
+    Netif.set_security(NULL);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, secure(0u, &good));
+    Netif.clear(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, secure(0u, &good));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, secure(IDEMIP_NETIF_COUNT, &good));
+    up(work_a, 0u, phy_a, g_mac_a, 1500u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, secure(0u, &bad));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, secure(0u, &good));
+    Netif.get(work_a);
+    TEST_ASSERT_EQUAL_PTR(&good, IDEMIP_NETIF_IO(work_a)->security);
+#if IDEMIP_NETIF_COUNT > 1
+    // The parameters of the system are one set.
+    up(work_a, 1u, phy_b, g_mac_b, 1500u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, secure(1u, &other));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, secure(1u, &good));
+#endif
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, secure(0u, NULL));
+    Netif.get(work_a);
+    TEST_ASSERT_NULL(IDEMIP_NETIF_IO(work_a)->security);
+}
+#endif
+
 void test_set_offload_round_trips(void)
 {
     Netif.clear(work_a);

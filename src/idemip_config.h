@@ -1652,6 +1652,49 @@ EMBED_STATIC_ASSERT(IDEMIP_ENABLE_TCP_DSACK || !IDEMIP_ENABLE_TCP_ACCECN,
 #endif
 
 /**
+ * @brief The security options of IPv4, RFC 1108: 1 on, 0 off.
+ *
+ * An interface with parameters from @c Netif.set_security gives each datagram a label, and drops one that is out of its
+ * range. It puts the label in what it sends. A TCP connection has the label of its first segment. An interface with no
+ * parameters does not process the option.
+ *
+ * With 0, @c ip4_security is not there, and each datagram goes through with its option unchanged.
+ */
+#ifndef IDEMIP_ENABLE_IP4_SECURITY
+#define IDEMIP_ENABLE_IP4_SECURITY 1
+#endif
+
+/**
+ * @brief The protection authority flags that are assigned, as the two octets of the option.
+ *
+ * RFC 1108 sec 2.4 Table 2 has GENSER, SIOP-ESI, SCI, NSA and DOE. A datagram with another flag is an error "until such
+ * time as such bits are assigned". A build for more of them adds their bits. The low-order bit of each octet is no
+ * flag.
+ */
+#ifndef IDEMIP_IP4_SECURITY_AUTHORITIES
+#define IDEMIP_IP4_SECURITY_AUTHORITIES 0xF800u
+#endif
+
+/**
+ * @brief The destinations that asked for a label with an ICMP error, which the send path remembers.
+ *
+ * RFC 1108 sec 2.7.3: "a system which allows transmission of both labelled and unlabelled datagrams must maintain state
+ * information (a cache) so that the system can associate the use of labels with specific destinations". With each row
+ * in use, the one with the longest time since its last datagram goes.
+ */
+#ifndef IDEMIP_IP4_SECURITY_DESTS
+#define IDEMIP_IP4_SECURITY_DESTS 4u
+#endif
+EMBED_STATIC_ASSERT(
+    IDEMIP_IP4_SECURITY_DESTS > 0u && IDEMIP_IP4_SECURITY_DESTS < 256u,
+    "IDEMIP_IP4_SECURITY_DESTS is 1 through 255: a build with no label has IDEMIP_ENABLE_IP4_SECURITY at 0");
+
+/** @brief Seconds without a datagram after which the send path forgets such a destination. */
+#ifndef IDEMIP_IP4_SECURITY_DEST_S
+#define IDEMIP_IP4_SECURITY_DEST_S 600u
+#endif
+
+/**
  * @brief The options of a forwarded IPv4 datagram, RFC 1812 sec 5.3.13: 1 on, 0 off.
  *
  * A router MUST take the next step of a source route, and MUST record itself in the Record Route and Internet Timestamp
@@ -3208,7 +3251,7 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_FASTOPEN_OFF_MS >= 1u && IDEMIP_TCP_FASTOPEN_OFF_
 // The region ahead of the two tables carries the operand block as well as the context, the operands
 // living in the borrow rather than on the namespace: 160 octets of NetifIo, then 32 for NetifCtx.
 #ifndef IDEMIP_NETIF_CTX_BYTES
-#define IDEMIP_NETIF_CTX_BYTES 192u
+#define IDEMIP_NETIF_CTX_BYTES (192u + (16u * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP4_SECURITY))
 #endif
 // The IPv4 addresses that an interface has with its first one. Each entry has an address and its mask.
 #define IDEMIP_NETIF_ADDR4_ENTRY_SHIFT 3u
@@ -3336,7 +3379,7 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_FASTOPEN_OFF_MS >= 1u && IDEMIP_TCP_FASTOPEN_OFF_
 // The head region: the ip4_reass.h operand block, then the private context. The assert in ip4_reass.c refuses a size
 // that does not hold the two.
 #ifndef IDEMIP_IP4_REASS_CTX_BYTES
-#define IDEMIP_IP4_REASS_CTX_BYTES 72u
+#define IDEMIP_IP4_REASS_CTX_BYTES (72u + (8u * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP4_SECURITY))
 #endif
 #define IDEMIP_IP4_REASS_BORROW                                                                                        \
     (IDEMIP_IP4_REASS_CTX_BYTES + (IDEMIP_IP4_REASS_DATAGRAMS << IDEMIP_IP4_REASS_DATAGRAM_ENTRY_SHIFT) +              \
@@ -3953,8 +3996,8 @@ EMBED_STATIC_ASSERT(((IDEMIP_UDP_REASS_CTX_BYTES | IDEMIP_UDP_REASS_ROW_BYTES) &
 // with its sequence number, length and offset.
 #define IDEMIP_TCP_TCB_ROUTE_BYTES (44u * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP4_SOURCE_ROUTE)
 #define IDEMIP_TCP_TCB_BYTES                                                                                           \
-    (320u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_AO_CTL_BYTES + IDEMIP_TCP_TW_CTL_BYTES + IDEMIP_TCP_ACCECN_CTL_BYTES +    \
-     IDEMIP_TCP_DSACK_CTL_BYTES + IDEMIP_TCP_TCB_ROUTE_BYTES)
+    (320u + (4u * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP4_SECURITY) + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_AO_CTL_BYTES +   \
+     IDEMIP_TCP_TW_CTL_BYTES + IDEMIP_TCP_ACCECN_CTL_BYTES + IDEMIP_TCP_DSACK_CTL_BYTES + IDEMIP_TCP_TCB_ROUTE_BYTES)
 #ifndef IDEMIP_TCP_PCB_ENTRY_SHIFT
 #define IDEMIP_TCP_PCB_ENTRY_SHIFT                                                                                     \
     (9u + ((IDEMIP_TCP_TCB_BYTES > 512u) ? 1u : 0u) + ((IDEMIP_TCP_TCB_BYTES > 1024u) ? 1u : 0u))
@@ -4008,8 +4051,9 @@ EMBED_STATIC_ASSERT(((IDEMIP_UDP_REASS_CTX_BYTES | IDEMIP_UDP_REASS_ROW_BYTES) &
 #define IDEMIP_TCP_ROUTE_PCB_BYTES (24u * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP4_SOURCE_ROUTE)
 #ifndef IDEMIP_TCP_PCB_CTX_BYTES
 #define IDEMIP_TCP_PCB_CTX_BYTES                                                                                       \
-    (560u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_FASTOPEN_PCB_BYTES + IDEMIP_TCP_AO_CTL_BYTES + IDEMIP_TCP_TW_CTL_BYTES +  \
-     IDEMIP_TCP_ROUTE_PCB_BYTES + IDEMIP_TCP_ACCECN_CTL_BYTES + (2u * IDEMIP_TCP_DSACK_CTL_BYTES))
+    (560u + (32u * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP4_SECURITY) + IDEMIP_TCP_CC_BYTES +                            \
+     IDEMIP_TCP_FASTOPEN_PCB_BYTES + IDEMIP_TCP_AO_CTL_BYTES + IDEMIP_TCP_TW_CTL_BYTES + IDEMIP_TCP_ROUTE_PCB_BYTES +  \
+     IDEMIP_TCP_ACCECN_CTL_BYTES + (2u * IDEMIP_TCP_DSACK_CTL_BYTES))
 #endif
 #define IDEMIP_TCP_PCB_BORROW                                                                                          \
     (IDEMIP_TCP_PCB_CTX_BYTES + (IDEMIP_TCP_PCBS << IDEMIP_TCP_PCB_ENTRY_SHIFT) +                                      \
@@ -4038,9 +4082,9 @@ EMBED_STATIC_ASSERT(((IDEMIP_UDP_REASS_CTX_BYTES | IDEMIP_UDP_REASS_ROW_BYTES) &
 // with 8-octet pointers. The context behind it is the mark clear leaves.
 #ifndef IDEMIP_TCP_OUT_CTX_BYTES
 #define IDEMIP_TCP_OUT_CTX_BYTES                                                                                       \
-    (552u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_FASTOPEN_OUT_BYTES + IDEMIP_TCP_AO_CTL_BYTES + IDEMIP_TCP_TW_CTL_BYTES +  \
-     IDEMIP_TCP_ACCECN_CTL_BYTES + IDEMIP_TCP_ACCECN_OUT_BYTES + IDEMIP_TCP_DSACK_CTL_BYTES +                          \
-     (208u * IDEMIP_ENABLE_IP_OUTPUT))
+    (552u + (8u * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP4_SECURITY) + IDEMIP_TCP_CC_BYTES +                             \
+     IDEMIP_TCP_FASTOPEN_OUT_BYTES + IDEMIP_TCP_AO_CTL_BYTES + IDEMIP_TCP_TW_CTL_BYTES + IDEMIP_TCP_ACCECN_CTL_BYTES + \
+     IDEMIP_TCP_ACCECN_OUT_BYTES + IDEMIP_TCP_DSACK_CTL_BYTES + (208u * IDEMIP_ENABLE_IP_OUTPUT))
 #endif
 // The segment that tcp_out builds for the send path: a header with 40 octets of options, and the data. It bounds the
 // data octets of one segment.
@@ -4280,6 +4324,7 @@ EMBED_STATIC_ASSERT(IDEMIP_IP6_SUBNETS_PREFIXES >= 1u && IDEMIP_IP6_SUBNETS_PREF
 #ifndef IDEMIP_DISPATCH_CTX_BYTES
 #define IDEMIP_DISPATCH_CTX_BYTES                                                                                      \
     (576u + (16u * IDEMIP_RUNS_RESOLVER) + (48u * IDEMIP_ENABLE_TCP_AO) +                                              \
+     (8u * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP4_SECURITY) +                                                          \
      (IDEMIP_ENABLE_UDP * (8u + (104u * IDEMIP_ENABLE_UDP_OPTIONS))) +                                                 \
      (40u * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP4_SOURCE_ROUTE) + (16u * IDEMIP_ENABLE_ICMP_PROBE) +                  \
      ((32u + (32u * IDEMIP_ENABLE_FORWARD)) * (IDEMIP_ENABLE_IPV4 | IDEMIP_ENABLE_IPV6) * IDEMIP_ENABLE_IP_OUTPUT))
@@ -4346,8 +4391,9 @@ EMBED_STATIC_ASSERT(!IDEMIP_ENABLE_IPV6 || (IDEMIP_OUTPUT_BYTES >= 1280u && IDEM
 #endif
 #ifndef IDEMIP_OUTPUT_CTX_BYTES
 #define IDEMIP_OUTPUT_CTX_BYTES                                                                                        \
-    (184u + (272u * IDEMIP_ENABLE_IPV4) + ((264u + (8u * IDEMIP_NETIF_COUNT)) * IDEMIP_ENABLE_IPV6) +                  \
-     (16u * IDEMIP_RUNS_IP6_SUBNETS))
+    (184u + (272u * IDEMIP_ENABLE_IPV4) +                                                                              \
+     ((32u + (8u * IDEMIP_IP4_SECURITY_DESTS)) * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP4_SECURITY) +                    \
+     ((264u + (8u * IDEMIP_NETIF_COUNT)) * IDEMIP_ENABLE_IPV6) + (16u * IDEMIP_RUNS_IP6_SUBNETS))
 #endif
 // The fragmenter of a row. A row serves one version and then the other, so it has room for the larger one.
 #define IDEMIP_OUTPUT_FRAG_BYTES                                                                                       \

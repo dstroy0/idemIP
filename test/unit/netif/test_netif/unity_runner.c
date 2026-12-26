@@ -60,6 +60,9 @@ extern void test_set_addr4_accepts_the_initialization_address(void);
 extern void test_set_mtu_takes_a_value_between_the_ipv6_minimum_and_the_link_mtu(void);
 extern void test_set_mtu_refuses_a_value_outside_the_rfc_4861_condition(void);
 extern void test_set_flags_raises_then_lowers(void);
+#if (IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY)
+extern void test_the_security_parameters_of_an_interface(void);
+#endif
 extern void test_set_offload_round_trips(void);
 extern void test_find4_reports_the_interface_holding_the_address(void);
 extern void test_find4_reports_err_on_an_address_no_interface_holds(void);
@@ -213,49 +216,52 @@ int main(void)
   run_test(test_set_mtu_takes_a_value_between_the_ipv6_minimum_and_the_link_mtu, "test_set_mtu_takes_a_value_between_the_ipv6_minimum_and_the_link_mtu", 1097);
   run_test(test_set_mtu_refuses_a_value_outside_the_rfc_4861_condition, "test_set_mtu_refuses_a_value_outside_the_rfc_4861_condition", 1118);
   run_test(test_set_flags_raises_then_lowers, "test_set_flags_raises_then_lowers", 1142);
-  run_test(test_set_offload_round_trips, "test_set_offload_round_trips", 1167);
-  run_test(test_find4_reports_the_interface_holding_the_address, "test_find4_reports_the_interface_holding_the_address", 1185);
-  run_test(test_find4_reports_err_on_an_address_no_interface_holds, "test_find4_reports_err_on_an_address_no_interface_holds", 1206);
-  run_test(test_find4_never_answers_for_the_unspecified_address, "test_find4_never_answers_for_the_unspecified_address", 1220);
-  run_test(test_local4_puts_only_broadcast_and_multicast_on_an_unaddressed_link, "test_local4_puts_only_broadcast_and_multicast_on_an_unaddressed_link", 1247);
-  run_test(test_local4_extracts_both_addresses_with_the_mask, "test_local4_extracts_both_addresses_with_the_mask", 1272);
-  run_test(test_local4_follows_the_mask_it_was_given, "test_local4_follows_the_mask_it_was_given", 1291);
-  run_test(test_local4_passes_a_limited_broadcast_and_a_multicast_to_the_link, "test_local4_passes_a_limited_broadcast_and_a_multicast_to_the_link", 1305);
-  run_test(test_local4_answers_per_interface_on_a_multihomed_host, "test_local4_answers_per_interface_on_a_multihomed_host", 1322);
-  run_test(test_an_interface_has_more_than_one_address, "test_an_interface_has_more_than_one_address", 1364);
-  run_test(test_a_peer_has_the_address_of_its_own_network, "test_a_peer_has_the_address_of_its_own_network", 1395);
-  run_test(test_the_addresses_of_an_interface_have_a_bound, "test_the_addresses_of_an_interface_have_a_bound", 1423);
-  run_test(test_an_address_is_in_one_place, "test_an_address_is_in_one_place", 1449);
-  run_test(test_an_address_that_no_host_has_is_refused, "test_an_address_that_no_host_has_is_refused", 1466);
-  run_test(test_the_addresses_go_with_the_link_and_not_with_the_flag, "test_the_addresses_go_with_the_link_and_not_with_the_flag", 1509);
-  run_test(test_a_link_with_a_mask_of_31_bits_has_two_hosts, "test_a_link_with_a_mask_of_31_bits_has_two_hosts", 1539);
-  run_test(test_the_interface_records_of_two_borrows_are_independent, "test_the_interface_records_of_two_borrows_are_independent", 1554);
-#if (IDEMIP_ENABLE_IPV6)
-  run_test(test_add_addr6_then_get_addr6_round_trips, "test_add_addr6_then_get_addr6_round_trips", 1584);
-  run_test(test_add_addr6_fills_the_slots_then_reports_busy, "test_add_addr6_fills_the_slots_then_reports_busy", 1611);
-  run_test(test_add_addr6_rewrites_an_address_the_interface_already_holds, "test_add_addr6_rewrites_an_address_the_interface_already_holds", 1633);
-  run_test(test_add_addr6_refuses_the_unspecified_address, "test_add_addr6_refuses_the_unspecified_address", 1656);
-  run_test(test_add_addr6_refuses_a_multicast_address, "test_add_addr6_refuses_a_multicast_address", 1668);
-  run_test(test_add_addr6_refuses_the_loopback_address_off_a_loopback_interface, "test_add_addr6_refuses_the_loopback_address_off_a_loopback_interface", 1679);
-  run_test(test_add_addr6_refuses_an_unbound_interface, "test_add_addr6_refuses_an_unbound_interface", 1693);
-  run_test(test_remove_addr6_frees_the_slot, "test_remove_addr6_frees_the_slot", 1702);
-  run_test(test_find_addr6_reports_the_interface_and_the_slot, "test_find_addr6_reports_the_interface_and_the_slot", 1725);
-  run_test(test_get_addr6_refuses_a_free_slot, "test_get_addr6_refuses_a_free_slot", 1753);
-  run_test(test_an_address_added_before_the_first_tick_keeps_its_whole_lifetime, "test_an_address_added_before_the_first_tick_keeps_its_whole_lifetime", 1775);
-  run_test(test_tick_deprecates_a_preferred_address_when_its_preferred_lifetime_expires, "test_tick_deprecates_a_preferred_address_when_its_preferred_lifetime_expires", 1802);
-  run_test(test_tick_invalidates_an_address_when_its_valid_lifetime_expires, "test_tick_invalidates_an_address_when_its_valid_lifetime_expires", 1828);
-  run_test(test_tick_invalidates_a_tentative_address_whose_valid_lifetime_expired, "test_tick_invalidates_a_tentative_address_whose_valid_lifetime_expired", 1846);
-  run_test(test_tick_leaves_an_infinite_lifetime_where_it_is, "test_tick_leaves_an_infinite_lifetime_where_it_is", 1866);
-  run_test(test_tick_counts_every_address_it_moved, "test_tick_counts_every_address_it_moved", 1881);
-  run_test(test_unbind_drops_every_address_on_the_interface, "test_unbind_drops_every_address_on_the_interface", 1907);
-  run_test(test_the_addr6_tables_of_two_borrows_are_independent, "test_the_addr6_tables_of_two_borrows_are_independent", 1934);
+#if (IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY)
+  run_test(test_the_security_parameters_of_an_interface, "test_the_security_parameters_of_an_interface", 1182);
 #endif
-  run_test(test_the_mask_says_which_fields_the_rule_reads, "test_the_mask_says_which_fields_the_rule_reads", 1967);
-  run_test(test_a_mask_that_is_no_prefix_is_refused, "test_a_mask_that_is_no_prefix_is_refused", 2010);
+  run_test(test_set_offload_round_trips, "test_set_offload_round_trips", 1216);
+  run_test(test_find4_reports_the_interface_holding_the_address, "test_find4_reports_the_interface_holding_the_address", 1234);
+  run_test(test_find4_reports_err_on_an_address_no_interface_holds, "test_find4_reports_err_on_an_address_no_interface_holds", 1255);
+  run_test(test_find4_never_answers_for_the_unspecified_address, "test_find4_never_answers_for_the_unspecified_address", 1269);
+  run_test(test_local4_puts_only_broadcast_and_multicast_on_an_unaddressed_link, "test_local4_puts_only_broadcast_and_multicast_on_an_unaddressed_link", 1296);
+  run_test(test_local4_extracts_both_addresses_with_the_mask, "test_local4_extracts_both_addresses_with_the_mask", 1321);
+  run_test(test_local4_follows_the_mask_it_was_given, "test_local4_follows_the_mask_it_was_given", 1340);
+  run_test(test_local4_passes_a_limited_broadcast_and_a_multicast_to_the_link, "test_local4_passes_a_limited_broadcast_and_a_multicast_to_the_link", 1354);
+  run_test(test_local4_answers_per_interface_on_a_multihomed_host, "test_local4_answers_per_interface_on_a_multihomed_host", 1371);
+  run_test(test_an_interface_has_more_than_one_address, "test_an_interface_has_more_than_one_address", 1413);
+  run_test(test_a_peer_has_the_address_of_its_own_network, "test_a_peer_has_the_address_of_its_own_network", 1444);
+  run_test(test_the_addresses_of_an_interface_have_a_bound, "test_the_addresses_of_an_interface_have_a_bound", 1472);
+  run_test(test_an_address_is_in_one_place, "test_an_address_is_in_one_place", 1498);
+  run_test(test_an_address_that_no_host_has_is_refused, "test_an_address_that_no_host_has_is_refused", 1515);
+  run_test(test_the_addresses_go_with_the_link_and_not_with_the_flag, "test_the_addresses_go_with_the_link_and_not_with_the_flag", 1558);
+  run_test(test_a_link_with_a_mask_of_31_bits_has_two_hosts, "test_a_link_with_a_mask_of_31_bits_has_two_hosts", 1588);
+  run_test(test_the_interface_records_of_two_borrows_are_independent, "test_the_interface_records_of_two_borrows_are_independent", 1603);
 #if (IDEMIP_ENABLE_IPV6)
-  run_test(test_an_address_is_taken_on_its_own_terms_and_its_lifetimes_in_order, "test_an_address_is_taken_on_its_own_terms_and_its_lifetimes_in_order", 2033);
+  run_test(test_add_addr6_then_get_addr6_round_trips, "test_add_addr6_then_get_addr6_round_trips", 1633);
+  run_test(test_add_addr6_fills_the_slots_then_reports_busy, "test_add_addr6_fills_the_slots_then_reports_busy", 1660);
+  run_test(test_add_addr6_rewrites_an_address_the_interface_already_holds, "test_add_addr6_rewrites_an_address_the_interface_already_holds", 1682);
+  run_test(test_add_addr6_refuses_the_unspecified_address, "test_add_addr6_refuses_the_unspecified_address", 1705);
+  run_test(test_add_addr6_refuses_a_multicast_address, "test_add_addr6_refuses_a_multicast_address", 1717);
+  run_test(test_add_addr6_refuses_the_loopback_address_off_a_loopback_interface, "test_add_addr6_refuses_the_loopback_address_off_a_loopback_interface", 1728);
+  run_test(test_add_addr6_refuses_an_unbound_interface, "test_add_addr6_refuses_an_unbound_interface", 1742);
+  run_test(test_remove_addr6_frees_the_slot, "test_remove_addr6_frees_the_slot", 1751);
+  run_test(test_find_addr6_reports_the_interface_and_the_slot, "test_find_addr6_reports_the_interface_and_the_slot", 1774);
+  run_test(test_get_addr6_refuses_a_free_slot, "test_get_addr6_refuses_a_free_slot", 1802);
+  run_test(test_an_address_added_before_the_first_tick_keeps_its_whole_lifetime, "test_an_address_added_before_the_first_tick_keeps_its_whole_lifetime", 1824);
+  run_test(test_tick_deprecates_a_preferred_address_when_its_preferred_lifetime_expires, "test_tick_deprecates_a_preferred_address_when_its_preferred_lifetime_expires", 1851);
+  run_test(test_tick_invalidates_an_address_when_its_valid_lifetime_expires, "test_tick_invalidates_an_address_when_its_valid_lifetime_expires", 1877);
+  run_test(test_tick_invalidates_a_tentative_address_whose_valid_lifetime_expired, "test_tick_invalidates_a_tentative_address_whose_valid_lifetime_expired", 1895);
+  run_test(test_tick_leaves_an_infinite_lifetime_where_it_is, "test_tick_leaves_an_infinite_lifetime_where_it_is", 1915);
+  run_test(test_tick_counts_every_address_it_moved, "test_tick_counts_every_address_it_moved", 1930);
+  run_test(test_unbind_drops_every_address_on_the_interface, "test_unbind_drops_every_address_on_the_interface", 1956);
+  run_test(test_the_addr6_tables_of_two_borrows_are_independent, "test_the_addr6_tables_of_two_borrows_are_independent", 1983);
 #endif
-  run_test(test_the_wait_reaches_each_lifetime, "test_the_wait_reaches_each_lifetime", 2087);
+  run_test(test_the_mask_says_which_fields_the_rule_reads, "test_the_mask_says_which_fields_the_rule_reads", 2016);
+  run_test(test_a_mask_that_is_no_prefix_is_refused, "test_a_mask_that_is_no_prefix_is_refused", 2059);
+#if (IDEMIP_ENABLE_IPV6)
+  run_test(test_an_address_is_taken_on_its_own_terms_and_its_lifetimes_in_order, "test_an_address_is_taken_on_its_own_terms_and_its_lifetimes_in_order", 2082);
+#endif
+  run_test(test_the_wait_reaches_each_lifetime, "test_the_wait_reaches_each_lifetime", 2136);
 
   return UNITY_END();
 }

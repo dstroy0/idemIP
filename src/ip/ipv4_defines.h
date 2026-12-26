@@ -127,7 +127,9 @@
 #define IDEMIP_IP4_OPT_TLV_MIN 2u ///< the type octet and the length octet of a Case 2 option
 #define IDEMIP_IP4_OPT_RR 7u      ///< Record Route
 #define IDEMIP_IP4_OPT_TS 68u     ///< Internet Timestamp
+#define IDEMIP_IP4_OPT_SEC 130u   ///< Basic Security, RFC 1108 sec 2.1
 #define IDEMIP_IP4_OPT_LSRR 131u  ///< Loose Source and Record Route
+#define IDEMIP_IP4_OPT_ESEC 133u  ///< Extended Security, RFC 1108 sec 3.1
 #define IDEMIP_IP4_OPT_SSRR 137u  ///< Strict Source and Record Route
 
 /**

@@ -77,6 +77,7 @@ typedef struct
  * @var UdpOutSendArgs::probe    no fragment of IP or of UDP goes out, and the MTU of the link is the only bound of the
  *                               length. An application searches the path MTU with it (RFC 4821 sec 9, RFC 8899 sec 6.1)
  * @var UdpOutSendArgs::no_copy  a datagram to a group that this host is in has no copy for this host
+ * @var UdpOutSendArgs::label    the RFC 1108 label, as in @ref OutputSend4Args::label
  */
 typedef struct
 {
@@ -99,6 +100,9 @@ typedef struct
     embed_bool df;
     embed_bool probe;
     embed_bool no_copy;
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+    Ip4SecurityLabel label;
+#endif
 } UdpOutSendArgs;
 
 /**

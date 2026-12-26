@@ -41,6 +41,7 @@
 #include "src/igmp/igmp.h"
 #include "src/ip/ip4_addr.h"
 #include "src/ip/ip4_reass.h"
+#include "src/ip/ip4_security.h"
 #include "src/ip/ip4_source_route.h"
 #include "src/netif/ip4_config.h"
 #endif
@@ -200,6 +201,10 @@ EMBED_ENUM_BYTE(
      *  return an ICMP Destination Unreachable (code 5, Source Route Failed) message". RFC 6274 sec
      *  3.13.2.3 has no message for the drop with 0. */
     IDEMIP_DISPATCH_DROP_SOURCE_ROUTE,
+    /** ipSystemStatsInHdrErrors for a security option that is missing or not well formed, and
+     *  ipSystemStatsInDiscards for a label out of the range of the interface. RFC 1108 sec 2.8 has an ICMP error
+     *  for each, and none for a datagram of ICMP. */
+    IDEMIP_DISPATCH_DROP_SECURITY,
     /**
      * @brief ipSystemStatsInUnknownProtos: no pcb kind claims the Protocol or Next Header field.
      *
@@ -544,6 +549,8 @@ typedef struct
  *                              Reply, a UDP answer, and a TCP reply that no TCB holds. ip4_source_route.write puts it
  *                              in the header. Its count is zero for none. A TCB has its own route, in
  *                              @ref TcpPcbInfo::route
+ * @var DispatchIo::label       the RFC 1108 label of the datagram: the one of its option, or the implicit one of the
+ *                              interface. Its level is zero on an interface with no parameters
  * @var DispatchIo::tcp_act     what tcp_in decided, the IDEMIP_TCP_IN_ACT_* set unchanged
  * @var DispatchIo::text_seq    the Sequence Number of the first octet a delivery covers
  * @var DispatchIo::text_off    octets from the frame to that octet
@@ -600,6 +607,9 @@ typedef struct
     uint16_t err_ptr;
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
     Ip4SourceRoute return_route;
+#endif
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+    Ip4SecurityLabel label;
 #endif
 
 #if IDEMIP_ENABLE_TCP

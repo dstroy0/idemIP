@@ -644,13 +644,14 @@ void idemip_ip4_forward_decide(uint8_t *work)
     // Unreachable Code 4 carrying "the MTU of that next-hop network". RFC 792: "Another case is when a datagram must be
     // fragmented to be forwarded by a gateway yet the Don't Fragment flag is on. In this case the gateway must discard
     // the datagram and may return a destination unreachable message."
-    if ((size_t)idemip_ip4_total_len(h) > (size_t)a->out_mtu)
+    if ((size_t)idemip_ip4_total_len(h) + a->grown > (size_t)a->out_mtu)
     {
         if (idemip_ip4_df(h))
         {
             ip4_forward_drop_icmp(io, IDEMIP_IP4_FORWARD_R_DF, (uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE,
                                   (uint8_t)IDEMIP_ICMP_DU_FRAG_NEEDED, icmp_ok);
-            io->mtu = a->out_mtu;
+            // Explicit cast narrows a difference. The MTU is 68 at least, and an option has 40 octets at most
+            io->mtu = (uint16_t)(a->out_mtu - a->grown);
             return;
         }
         io->fragment = EMBED_TRUE;

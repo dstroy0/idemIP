@@ -41,7 +41,7 @@ Mld6 bind clear
 Nat64 clear
 Nd6 clear
 Ndp bind clear
-Netif bind clear set_mtu set_offload unbind
+Netif bind clear set_mtu set_offload set_security unbind
 Output bind clear if_bind
 PdPreferred clear
 Phy bind

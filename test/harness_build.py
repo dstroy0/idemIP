@@ -224,7 +224,7 @@ def cmd_build(a):
 
     def work(name):
         defines = sets[name]
-        flags = [] if any(one.startswith(("CMAKE_C_FLAGS=", "CMAKE_C_COMPILER=")) for one in defines) else [WARNINGS]
+        flags = [] if any(one.startswith(("CMAKE_C_FLAGS=", "CMAKE_C_COMPILER=")) for one in defines) else [WARNINGS, "IDEMIP_WERROR=ON"]
         return build_one(name + label, flags + defines + more, trees[name], jobs, a.suite or [])
 
     passed = at_once(a, [lambda name=one: work(name) for one in names])

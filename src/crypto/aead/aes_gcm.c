@@ -86,8 +86,11 @@ embed_bool idemip_aes_gcm_key(uint8_t *work, const uint8_t *key, size_t len)
 // length of twelve (12) octets."
 static embed_bool gcm_has(const AeadRecord *record)
 {
-    return (embed_bool)(record->nonce_len == IDEMIP_AEAD_NONCE_LEN && (uint64_t)record->len <= GCM_TEXT_MAX &&
-                        (uint64_t)record->aad_len <= GCM_AAD_MAX);
+    // The limits have more than 32 bits, and a size_t can have 32.
+    const uint64_t text_len = record->len;
+    const uint64_t aad_len = record->aad_len;
+    return (embed_bool)(record->nonce_len == IDEMIP_AEAD_NONCE_LEN && text_len <= GCM_TEXT_MAX &&
+                        aad_len <= GCM_AAD_MAX);
 }
 
 // SP 800-38D sec 7.1 step 2 and SP 800-38D sec 7.2 step 3, the counter block of a nonce of 96 bits, with @p count in

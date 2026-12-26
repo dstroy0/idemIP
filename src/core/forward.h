@@ -19,6 +19,7 @@
 
 #include "src/ip/ip4_forward_options.h"
 #include "src/ip/ip4_route.h"
+#include "src/ip/ip4_security.h"
 #include "src/ip/ipv4_defines.h"
 #include "src/ip/ipv6_defines.h"
 
@@ -100,6 +101,7 @@ typedef struct
  * @var ForwardInputArgs::now_ms        the millisecond clock
  * @var ForwardInputArgs::netif         the interface it came on
  * @var ForwardInputArgs::source_routed it came to an address of this node, and its source route goes on
+ * @var ForwardInputArgs::label         its RFC 1108 label, with a level of zero for an interface that has no parameters
  */
 typedef struct
 {
@@ -108,6 +110,9 @@ typedef struct
     uint32_t now_ms;
     uint8_t netif;
     embed_bool source_routed;
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+    Ip4SecurityLabel label;
+#endif
 } ForwardInputArgs;
 
 /**

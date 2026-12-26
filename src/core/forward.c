@@ -117,6 +117,11 @@ static embed_bool forward_link_multicast(const uint8_t *link_dst)
 
 #if IDEMIP_ENABLE_IPV4
 
+#if IDEMIP_ENABLE_IP4_SECURITY
+EMBED_STATIC_ASSERT(IDEMIP_DMA_FRAME_MAX + IDEMIP_IP4_HDR_MAX <= IDEMIP_IP4_TOTAL_LEN_MAX,
+                    "a datagram of one frame must have room for a label in the 16 bits of its Total Length");
+#endif
+
 // RFC 4293 sec 5: the counter of each discard that has no route in its cause. The datagrams of the reasons that are not
 // here went on to the search of a route, and ipSystemStatsInForwDatagrams counts them.
 static const IdemIpStatsCounter g_forward_drop4[] = {
@@ -144,6 +149,8 @@ typedef struct
     embed_bool step;     // the source route has a next host
     embed_bool problem;  // an option is in error
     embed_bool dropped;  // a rule for an option drops the datagram
+    embed_bool barred;   // the interface does not send the label of the datagram
+    uint8_t grown;       // the octets that the label adds to the header
 } ForwardWay4;
 
 // The address and the mask of an interface for @p peer. An interface can have more than one address.
@@ -248,6 +255,46 @@ static void forward_options4(uint8_t *work, ForwardWay4 *way)
 #endif
 }
 
+// RFC 1108 sec 2.7.3 over a datagram of another host. Its label is the one that the input processing found. Where it
+// came with no option, it goes on with none only if the next link reads the same label from that.
+//
+// A datagram goes between two interfaces with parameters, or between two with none. One with parameters says nothing of
+// what the other link can have.
+//
+// RFC 1108 sec 2.7: "Each datagram transmitted or received by the system must be processed in accordance with the
+// per-port and system-wide security parameters configured for the system."
+static void forward_label4(uint8_t *work, ForwardWay4 *way)
+{
+#if IDEMIP_ENABLE_IP4_SECURITY
+    if (way->path.netif == IDEMIP_PATH_NETIF_ANY)
+    {
+        return;
+    }
+    const uint8_t *const hdr = FORWARD_CTX(work)->hdr;
+    const Ip4SecurityLabel *const label = &FORWARD_IO(work)->input_args.label;
+    const Ip4SecurityPort *const port = forward_netif(work, way->path.netif, way->path.next_hop)->security;
+    if (port == NULL)
+    {
+        way->barred = (embed_bool)(label->level != 0u);
+        return;
+    }
+    way->barred = (embed_bool)!ip4_security.may_send(port, label);
+    const embed_bool same =
+        (embed_bool)(label->level == port->implicit.level && label->authority == port->implicit.authority);
+    const size_t held = idemip_ip4_options_len(hdr);
+    if (way->barred || (same && !port->required_transmit) || ip4_security.holds(idemip_ip4_options(hdr), held))
+    {
+        return;
+    }
+    // Explicit cast narrows the length, which is 8 at most
+    way->grown = (uint8_t)ip4_security.len(label);
+    way->barred = (embed_bool)(held + way->grown > IDEMIP_IP4_HDR_MAX - IDEMIP_IPV4_HDR_LEN);
+#else
+    (void)work;
+    (void)way;
+#endif
+}
+
 static const Ip4ForwardIo *forward_decide4(uint8_t *work, const ForwardWay4 *way)
 {
     const ForwardInputArgs *const args = &FORWARD_IO(work)->input_args;
@@ -259,6 +306,7 @@ static const Ip4ForwardIo *forward_decide4(uint8_t *work, const ForwardWay4 *way
                           .out_mtu = way->path.mtu,
                           .in_netif = args->netif,
                           .out_netif = way->path.netif,
+                          .grown = way->grown,
                           .routed = routed,
                           .direct = way->path.direct,
                           .tos_blocked = way->path.tos_blocked,
@@ -354,6 +402,7 @@ static void forward_ip4(uint8_t *work)
         return;
     }
     forward_options4(work, &way);
+    forward_label4(work, &way);
     const Ip4ForwardIo *const decision = forward_decide4(work, &way);
     const embed_bool too_big = (embed_bool)(decision->reason == IDEMIP_IP4_FORWARD_R_DF);
     if (decision->action != IDEMIP_IP4_FORWARD_SEND && !too_big)
@@ -372,9 +421,26 @@ static void forward_ip4(uint8_t *work)
         forward_owe(io, (uint8_t)IDEMIP_ICMP_PARAMETER_PROBLEM, (uint8_t)IDEMIP_ICMP_PP_POINTER, way.option_ptr);
         return;
     }
+    if (way.barred)
+    {
+        // RFC 1108 sec 2.9 has this answer for a datagram that is out of range for its destination, and sec 2.8 has
+        // none for ICMP.
+        forward_count(work, IDEMIP_STAT_IP4_IN_DISCARDS);
+        if (idemip_ip4_proto(ctx->hdr) != IDEMIP_IP4_PROTO_ICMP)
+        {
+            forward_owe(io, (uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE, (uint8_t)IDEMIP_ICMP_DU_HOST_PROHIBITED, 0u);
+        }
+        return;
+    }
     forward_count(work, IDEMIP_STAT_IP4_IN_FORW_DATAGRAMS);
     idemip_ip4_set_ttl(ctx->hdr, decision->ttl);
     idemip_ip4_recksum(ctx->hdr);
+#if IDEMIP_ENABLE_IP4_SECURITY
+    if (way.grown != 0u)
+    {
+        (void)ip4_security.write(ctx->hdr, &args->label);
+    }
+#endif
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ctx->hop, .val = way.path.next_hop, .width = MMGR_ENDIAN_32);
     // The send path counts a datagram that is too long, and refuses it.
     const OutputForwardArgs send = {.hdr = ctx->hdr,
@@ -382,7 +448,7 @@ static void forward_ip4(uint8_t *work)
                                     .next_hop = ctx->hop,
                                     .probe = way.path.probe,
                                     // Explicit casts narrow the lengths, which 16 bits of the header hold
-                                    .hdr_len = (uint16_t)way.hdr_len,
+                                    .hdr_len = (uint16_t)(way.hdr_len + way.grown),
                                     .payload_len = (uint16_t)(way.total - way.hdr_len),
                                     .mtu = way.path.mtu,
                                     .netif = way.path.netif,

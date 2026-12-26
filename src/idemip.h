@@ -329,6 +329,7 @@
 #include "src/ip/ip4_path.h"            // RFC 1122 sec 3.3.1 and sec 3.3.4.3
 #include "src/ip/ip4_reass.h"           // RFC 791 sec 3.2, RFC 815 reassembly
 #include "src/ip/ip4_route.h"           // RFC 1122 sec 3.3.1
+#include "src/ip/ip4_security.h"        // RFC 1108 security options
 #include "src/ip/ipv4.h"                // RFC 791 sec 3.1 internet header
 #include "src/pmtu/pmtu4.h"             // RFC 1191
 

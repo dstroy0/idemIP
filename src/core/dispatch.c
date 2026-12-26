@@ -27,6 +27,7 @@
 #include "src/dhcp/dhcp4.h"
 #include "src/icmp/irdp.h"
 #include "src/ip/ip4_forward_options.h"
+#include "src/ip/ip4_security.h"
 #include "src/ip/ip4_source_route.h"
 #include "src/ip/ipv4.h"
 #endif
@@ -98,6 +99,9 @@ typedef struct
     uint8_t owed_type;  ///< its type
     uint8_t owed_code;  ///< its code
     embed_bool owed;    ///< a drop of this call owes one
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+    embed_bool owed_label; ///< it is an error of RFC 1108 sec 2.8, which has a label of its own
+#endif
 #if IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_FORWARD
     embed_bool forwarded; ///< the datagram in hand is one of another host, so its message is one of a router
 #endif
@@ -430,6 +434,50 @@ static embed_bool d_netif_near(uint8_t *work, uint8_t index, uint32_t peer)
     return (embed_bool)(IDEMIP_NETIF_IO(netif)->status == IDEMIP_OK);
 }
 
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+// The RFC 1108 parameters of the interface that the datagram came by, or NULL where it does not process the option.
+static const Ip4SecurityPort *d_security_port(uint8_t *work)
+{
+    return d_netif_near(work, D_IO(work)->netif, 0u) ? IDEMIP_NETIF_IO(D_CTX(work)->netif)->security : NULL;
+}
+
+#if IDEMIP_ENABLE_TCP
+// The label is one that a sender named: not the one of a datagram with no option on this link.
+static embed_bool d_labelled(uint8_t *work, const Ip4SecurityLabel *label)
+{
+    const Ip4SecurityPort *const port = (label->level != 0u) ? d_security_port(work) : NULL;
+    return (embed_bool)(port != NULL &&
+                        (label->level != port->implicit.level || label->authority != port->implicit.authority));
+}
+
+// The label of the segment to the TCB that it opens, ahead of the connect. The listener has the same one.
+static void d_tcp_label(uint8_t *work, uint16_t pcb)
+{
+    uint8_t *const pcbs = D_CTX(work)->tcp_pcb;
+    const Ip4SecurityLabel none = {.authority = 0u, .level = 0u};
+    const embed_bool named = d_labelled(work, &D_IO(work)->label);
+    IDEMIP_TCP_PCB_IO(pcbs)->label_args = (TcpPcbLabelArgs){.label = named ? D_IO(work)->label : none, .index = pcb};
+    TcpPcb.label(pcbs);
+}
+
+#if IDEMIP_ENABLE_TCP_ICMP
+// The label of a datagram that this host sent, from the quote of an ICMP error.
+static Ip4SecurityLabel d_quote_label(uint8_t *work, const uint8_t *quoted)
+{
+    Ip4SecurityLabel label = {.authority = 0u, .level = 0u};
+    const Ip4SecurityPort *const port = d_security_port(work);
+    if (port != NULL)
+    {
+        uint8_t problem = 0u;
+        const Ip4SecurityReadArgs args = {.hdr = quoted, .port = port, .label = &label, .problem = &problem};
+        (void)ip4_security.read(&args);
+    }
+    return label;
+}
+#endif
+#endif
+#endif
+
 // RFC 1122 sec 3.2.1.3 case (g), "{ 127, <any> } Internal host loopback address. Addresses of this
 // form MUST NOT appear outside a host", and RFC 4291 sec 2.5.3 of ::1: "The loopback address must not
 // be used as the source address in IPv6 packets that are sent outside of a single node ... An IPv6
@@ -532,6 +580,9 @@ static void d_reset(DispatchIo *io)
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
     mmgr_buf_zero(&io->return_route, sizeof io->return_route);
 #endif
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+    mmgr_buf_zero(&io->label, sizeof io->label);
+#endif
 #if IDEMIP_ENABLE_TCP
     io->tcp_act = 0u;
     io->text_seq = 0u;
@@ -627,6 +678,9 @@ static void d_forward(uint8_t *work, const uint8_t *datagram, embed_bool source_
                                             .link_dst = idemip_eth_dst(io->input_args.frame),
                                             .now_ms = io->input_args.now_ms,
                                             .netif = io->netif,
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+                                            .label = io->label,
+#endif
                                             .source_routed = source_routed};
         Forward.input(unit);
 #if IDEMIP_ENABLE_ICMP_ERRORS
@@ -635,6 +689,11 @@ static void d_forward(uint8_t *work, const uint8_t *datagram, embed_bool source_
         if (fw->owed)
         {
             d_owe(work, fw->owed_type, fw->owed_code, fw->owed_word);
+#if IDEMIP_ENABLE_ICMP_ERRORS && IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+            D_CTX(work)->owed_label = (embed_bool)(io->ip_version == IDEMIP_IP4_VERSION &&
+                                                   fw->owed_type == (uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE &&
+                                                   fw->owed_code == (uint8_t)IDEMIP_ICMP_DU_HOST_PROHIBITED);
+#endif
         }
         if (fw->status == IDEMIP_OK)
         {
@@ -853,6 +912,7 @@ static embed_bool d_udp_zero_rx(uint8_t *work, uint16_t pcb)
 }
 #endif
 
+#if IDEMIP_RUNS_IP6_CONFIG || (IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_IP4_CONFIG)
 // A datagram whose UDP header is there. UDP-Lite has other ports.
 static embed_bool d_dhcp_to(uint8_t *work, uint16_t port, embed_bool lite)
 {
@@ -860,6 +920,7 @@ static embed_bool d_dhcp_to(uint8_t *work, uint16_t port, embed_bool lite)
     return (embed_bool)(!lite && io->payload_len >= IDEMIP_UDP_HDR_LEN &&
                         idemip_udp_dst_port(io->frame + io->payload_off) == port);
 }
+#endif
 
 // The unit that has the DHCPv6 client of this interface, for a datagram to its port, or null.
 static uint8_t *d_dhcp6_unit(uint8_t *work, embed_bool lite)
@@ -1570,6 +1631,9 @@ static void d_tcp_answer(uint8_t *work, const uint8_t *seg, const uint8_t *local
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
                                   .route = &io->return_route,
 #endif
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+                                  .label = io->label,
+#endif
 #if IDEMIP_ENABLE_TCP_AO
                                   .ao = &io->reply_ao,
 #endif
@@ -1905,6 +1969,9 @@ static DCookie d_tcp_cookie_open(uint8_t *work, const uint8_t *local_ip, const u
     tp->bind_args.zone = 0u;
     tp->bind_args.pin = d_tcp_pin(work, remote_ip, ip_version);
     TcpPcb.bind(ctx->tcp_pcb);
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+    d_tcp_label(work, pcb);
+#endif
     tp->connect_args.index = pcb;
     tp->connect_args.ip = remote_ip;
     tp->connect_args.port = idemip_tcp_src_port(seg);
@@ -2233,6 +2300,10 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
     tp->find_args.local_zone = 0u;
     tp->find_args.remote_zone = 0u;
     tp->find_args.netif = io->netif;
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+    tp->find_args.label = io->label;
+    tp->find_args.labelled = d_labelled(work, &io->label);
+#endif
     TcpPcb.find(ctx->tcp_pcb);
 
     uint16_t pcb = IDEMIP_TCP_PCB_NONE;
@@ -2459,6 +2530,9 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
         tp->bind_args.zone = 0u;
         tp->bind_args.pin = d_tcp_pin(work, remote_ip, ip_version);
         TcpPcb.bind(ctx->tcp_pcb);
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+        d_tcp_label(work, pcb);
+#endif
         tp->connect_args.index = pcb;
         tp->connect_args.ip = remote_ip;
         tp->connect_args.port = idemip_tcp_src_port(seg);
@@ -2585,6 +2659,9 @@ typedef struct
     uint8_t ip_version;
     uint8_t type;
     uint8_t code;
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+    Ip4SecurityLabel label; ///< the label that it went out with
+#endif
 } DispatchQuote;
 
 // RFC 9293 sec 3.9.2.2 MUST-54: an ICMP error goes to the connection that caused it. The verdict and the TCB go to the
@@ -2613,6 +2690,10 @@ static void d_tcp_icmp(uint8_t *work, const DispatchQuote *quote)
                                      .local_port = idemip_tcp_src_port(quote->seg),
                                      .remote_port = idemip_tcp_dst_port(quote->seg),
                                      .ip_version = quote->ip_version,
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+                                     .label = quote->label,
+                                     .labelled = d_labelled(work, &quote->label),
+#endif
                                      .netif = io->netif};
     TcpPcb.find(ctx->tcp_pcb);
     if (tp->status != IDEMIP_OK)
@@ -2937,6 +3018,11 @@ static void d_path4(uint8_t *work, const uint8_t *ip4)
         about = (embed_bool)(ic->proto != (uint8_t)IDEMIP_IP4_PROTO_TCP || io->tcp_icmp == IDEMIP_TCP_ICMP_TOO_BIG);
 #endif
     }
+#if IDEMIP_ENABLE_IP4_SECURITY
+    // RFC 1108 sec 2.7.3 has the send path label what goes to a destination that asks for it.
+    about = (embed_bool)(about || (ic->type == (uint8_t)IDEMIP_ICMP_PARAMETER_PROBLEM &&
+                                   ic->code == (uint8_t)IDEMIP_ICMP_PP_MISSING_OPTION));
+#endif
     if (ctx->output == NULL || !about)
     {
         return;
@@ -3172,11 +3258,17 @@ static void d_icmp4(uint8_t *work, const uint8_t *ip4, size_t total_len)
         // The Destination Address of a segment with a source route is a gateway. The connection has the last
         // destination.
         const size_t hdr_len = idemip_ip4_hdr_len(quoted);
+#if IDEMIP_ENABLE_IP4_SECURITY
+        const Ip4SecurityLabel label = d_quote_label(work, quoted);
+#endif
         const DispatchQuote quote = {.local_ip = quoted + IDEMIP_IP4_OFF_SRC,
                                      .remote_ip = ip4_source_route.destination(quoted),
                                      .seg = quoted + hdr_len,
                                      .len = ic->quote_len - hdr_len,
                                      .ip_version = 4u,
+#if IDEMIP_ENABLE_IP4_SECURITY
+                                     .label = label,
+#endif
                                      .type = ic->type,
                                      .code = ic->code};
         d_tcp_icmp(work, &quote);
@@ -3399,6 +3491,9 @@ static embed_bool d_ip4_frag(uint8_t *work, const uint8_t *ip4, size_t total_len
     re->hold_args.hdr = ip4;
     re->hold_args.desc = IDEMIP_DISPATCH_DESC_HANDLE(io->netif, a->desc);
     re->hold_args.len = (uint16_t)total_len;
+#if IDEMIP_ENABLE_IP4_SECURITY
+    re->hold_args.label = io->label;
+#endif
     re->hold_args.whole = D_WHOLE(work) + IDEMIP_ETH_HDR_LEN;
     re->hold_args.whole_cap = (uint16_t)IDEMIP_REASS_BYTES;
     Ip4Reass.hold(ctx->ip4_reass);
@@ -3530,6 +3625,59 @@ static const uint8_t *d_ip4_at_end(uint8_t *work, const uint8_t *ip4, size_t tot
     return ip4;
 #endif
 }
+
+#if IDEMIP_ENABLE_IP4_SECURITY
+// RFC 1108 sec 2.7.2, over a datagram for this host or for another one. It returns whether the datagram goes on.
+//
+// RFC 1812 sec 4.2.2.1: "Routers SHOULD IMPLEMENT the revised security option described in [INTERNET:5]."
+// RFC 1812 sec 5.3.13.2: "Routers SHOULD IMPLEMENT the revised security option described in [INTERNET:5]."
+// RFC 1108 sec 2.7: "If the local security policy permits receipt of datagrams without the option, each such datagram
+// is presumed to be implicitly labelled based on the port via which the datagram is received." RFC 1108 sec 2.7.2: "if
+// PORT-BSO-REQUIRED-RECEIVE = TRUE for this port, then any received datagram must contain a Basic Security Option and a
+// missing BSO results in an ICMP error response as specified in Section 2.8.1." RFC 1108 sec 2.8: "if the error is
+// triggered by receipt of an ICMP, the ICMP is discarded and no response is permitted" RFC 1108 sec 2.8.1: "The Pointer
+// field of the ICMP should be set to the value '130' to indicate the type of option missing." RFC 1108 sec 2.8.2: "an
+// ICMP Destination Unreachable Communication Administratively Prohibited (Type = 3, Code = 9 for net or Code = 10 for
+// host) message is transmitted in response."
+static embed_bool d_ip4_security(uint8_t *work, const uint8_t *ip4, embed_bool forwarded)
+{
+    const Ip4SecurityPort *const port = d_security_port(work);
+    if (port == NULL)
+    {
+        return EMBED_TRUE;
+    }
+    uint8_t problem = 0u;
+    const Ip4SecurityReadArgs args = {.hdr = ip4, .port = port, .label = &D_IO(work)->label, .problem = &problem};
+    const IdemIpIp4SecurityKind kind = ip4_security.read(&args);
+    if (kind == IDEMIP_IP4_SECURITY_OK)
+    {
+        return EMBED_TRUE;
+    }
+    d_drop(work, IDEMIP_DISPATCH_DROP_SECURITY);
+    d_bump(work, (kind == IDEMIP_IP4_SECURITY_RANGE) ? IDEMIP_STAT_IP4_IN_DISCARDS : IDEMIP_STAT_IP4_IN_HDR_ERRORS);
+    if (idemip_ip4_proto(ip4) == IDEMIP_IP4_PROTO_ICMP)
+    {
+        return EMBED_FALSE;
+    }
+#if IDEMIP_ENABLE_ICMP_ERRORS
+    D_CTX(work)->owed_label = EMBED_TRUE;
+#if IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_FORWARD
+    D_CTX(work)->forwarded = forwarded;
+#endif
+#endif
+    (void)forwarded;
+    if (kind == IDEMIP_IP4_SECURITY_RANGE)
+    {
+        d_owe(work, (uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE, (uint8_t)IDEMIP_ICMP_DU_HOST_PROHIBITED, 0u);
+        return EMBED_FALSE;
+    }
+    const embed_bool missing = (embed_bool)(kind == IDEMIP_IP4_SECURITY_MISSING);
+    d_owe(work, (uint8_t)IDEMIP_ICMP_PARAMETER_PROBLEM,
+          missing ? (uint8_t)IDEMIP_ICMP_PP_MISSING_OPTION : (uint8_t)IDEMIP_ICMP_PP_POINTER,
+          (uint32_t)(missing ? IDEMIP_IP4_OPT_SEC : problem) << IDEMIP_ICMP_POINTER_SHIFT);
+    return EMBED_FALSE;
+}
+#endif
 
 // RFC 1122 sec 3.2.1.8 (c), over a datagram that came to an address of this host. A route that ended here gives the
 // return route of each reply. One that did not is for another host. It goes on where the interface has the switch of
@@ -3726,6 +3874,12 @@ static void d_ip4(uint8_t *work, const uint8_t *ip4, size_t avail)
     {
         d_bump(work, IDEMIP_STAT_IP4_IN_BCAST_PKTS);
     }
+#if IDEMIP_ENABLE_IP4_SECURITY
+    if (dest != D_DEST_DROP && !d_ip4_security(work, ip4, (embed_bool)(dest == D_DEST_FORWARD)))
+    {
+        return;
+    }
+#endif
     if (dest == D_DEST_FORWARD)
     {
         d_forward(work, ip4, EMBED_FALSE);
@@ -3951,12 +4105,14 @@ static uint8_t d_zone6(uint8_t *work, const uint8_t *addr)
 
 #endif
 
+#if IDEMIP_ENABLE_IP_OUTPUT
 // The message is the error of RFC 7084 sec 4.3 L-14, for a source in a delegated prefix whose time is over. That prefix
 // is on no link any more, so the message goes back by the link that the packet came by.
 static embed_bool d_is_ended(uint8_t type, uint8_t code)
 {
     return (embed_bool)(type == (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE && code == (uint8_t)IDEMIP_ICMP6_DU_SRC_POLICY);
 }
+#endif
 
 // The address of this node in the answer to a packet that a group took, or null with none. RFC 4443 sec 2.2 (b) has the
 // one that a packet to that host has from the source address selection, which is in the send path.
@@ -5126,6 +5282,15 @@ static void d_send4(uint8_t *work)
 #if IDEMIP_ENABLE_IP4_SOURCE_ROUTE
     args.route = &io->return_route;
 #endif
+#if IDEMIP_ENABLE_IP4_SECURITY
+    // RFC 1108 sec 2.8.1: "A Basic Security Option is included in the response datagram with Clearance Level set to
+    // PORT-LEVEL-MIN and Protection Authority Flags set to PORT-AUTHORITY-ERROR." Each other answer has the label of
+    // the datagram that it answers.
+    args.label = io->label;
+#if IDEMIP_ENABLE_ICMP_ERRORS
+    args.label_error = (embed_bool)(ctx->owed && ctx->owed_label);
+#endif
+#endif
 #if IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
     // RFC 1122 sec 3.2.2.6 has the options of a request in its reply. An error is no reply.
     embed_bool reply = (embed_bool)((D_IF_AT(work, io->netif)->switches & D_IF_ECHO_OPTIONS) != 0u);
@@ -5261,6 +5426,34 @@ static void d_owed_done(uint8_t *work, uint8_t ip_version, size_t out_len, embed
 }
 
 #if IDEMIP_ENABLE_IPV4
+#if IDEMIP_ENABLE_IP4_SECURITY
+// The label of the message goes in its 576 octets too, so it takes its octets from the quote. A datagram that waited
+// for its other fragments has no label in the result yet.
+static size_t d_label_room(uint8_t *work, const uint8_t *ip4, size_t room)
+{
+    const Ip4SecurityPort *const port = d_security_port(work);
+    if (port == NULL)
+    {
+        return room;
+    }
+    Ip4SecurityLabel label = {.authority = port->authority_error, .level = port->level_min};
+    if (!D_CTX(work)->owed_label)
+    {
+        uint8_t problem = 0u;
+        const Ip4SecurityReadArgs args = {.hdr = ip4, .port = port, .label = &label, .problem = &problem};
+        (void)ip4_security.read(&args);
+        D_IO(work)->label = label;
+    }
+    const size_t most = IDEMIP_ICMP4_ERR_DATAGRAM_MAX - IDEMIP_IPV4_HDR_LEN;
+#if IDEMIP_ENABLE_IP4_SOURCE_ROUTE
+    const size_t left = most - ip4_source_route.len(&D_IO(work)->return_route) - ip4_security.len(&label);
+#else
+    const size_t left = most - ip4_security.len(&label);
+#endif
+    return (room < left) ? room : left;
+}
+#endif
+
 // RFC 1812 sec 5.2.7.2: "The source address used in the ICMP Redirect MUST belong to the same logical (sub)net as the
 // destination address."
 static void d_send_owed4(uint8_t *work, const uint8_t *ip4, uint8_t *out, size_t out_cap)
@@ -5284,6 +5477,9 @@ static void d_send_owed4(uint8_t *work, const uint8_t *ip4, uint8_t *out, size_t
 #endif
     const uint32_t mask =
         d_netif_near(work, D_IO(work)->netif, idemip_ip4_dst(ip4)) ? IDEMIP_NETIF_IO(ctx->netif)->mask : 0u;
+#if IDEMIP_ENABLE_IP4_SECURITY
+    room = d_label_room(work, ip4, room);
+#endif
     IcmpInIo *const ic = IDEMIP_ICMP_IN_IO(ctx->icmp_in);
     ic->err_args = (IcmpInErrArgs){.datagram = ip4,
                                    .len = cut ? a->len - D_IO(work)->ip_off : idemip_ip4_total_len(ip4),
@@ -5582,6 +5778,9 @@ void idemip_dispatch_input(uint8_t *work)
     io->input_args.again = EMBED_FALSE;
 #if IDEMIP_ENABLE_ICMP_ERRORS && (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6)
     D_CTX(work)->owed = EMBED_FALSE;
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+    D_CTX(work)->owed_label = EMBED_FALSE;
+#endif
 #if IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_FORWARD
     D_CTX(work)->forwarded = EMBED_FALSE;
 #endif

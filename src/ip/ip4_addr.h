@@ -138,10 +138,10 @@ EMBED_ENUM_BYTE(IdemIpIp4AddrType,
 // Inline and stateless, the way ipv4.h's accessors are. The namespace below is these reached
 // through a borrow; nothing implements one of them twice.
 
-/** @brief True when the address carries @p tag everywhere @p mask is set. */
-EMBED_INLINE embed_bool idemip_ip4_addr_tagged(uint32_t addr, uint32_t mask, uint32_t tag)
+/** @brief True when the address carries @p tag everywhere @p bits is set. */
+EMBED_INLINE embed_bool idemip_ip4_addr_tagged(uint32_t addr, uint32_t bits, uint32_t tag)
 {
-    return ((addr & mask) == tag) ? EMBED_TRUE : EMBED_FALSE;
+    return ((addr & bits) == tag) ? EMBED_TRUE : EMBED_FALSE;
 }
 
 /**

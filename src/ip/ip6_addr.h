@@ -268,8 +268,8 @@ EMBED_INLINE embed_bool idemip_ip6_addr_prefix_eq(const uint8_t *a, const uint8_
     }
     if (bits != 0u)
     {
-        uint8_t mask = (uint8_t)(0xFFu << (8u - bits));
-        if ((uint8_t)((a[whole] ^ b[whole]) & mask) != 0u)
+        const uint8_t lead = (uint8_t)(0xFFu << (8u - bits));
+        if ((uint8_t)((a[whole] ^ b[whole]) & lead) != 0u)
         {
             return EMBED_FALSE;
         }

@@ -24,6 +24,7 @@
 
 #include "src/ethernet/ethernet.h" // IDEMIP_MAC_LEN, and through it the config
 #include "src/ethernet/ethernet_defines.h"
+#include "src/ip/ip4_security.h"
 #include "src/ip/ipv6.h" // IDEMIP_IP6_ADDR_LEN, under the IPv6 gate
 #include "src/ip/ipv6_defines.h"
 
@@ -32,7 +33,7 @@
 EMBED_BEGIN_DECLS
 
 /**
- * @brief True where an interface can have the mask @p mask.
+ * @brief True where an interface can have the mask @p addr_mask.
  *
  * RFC 1122 sec 3.2.2.9: "A host SHOULD make some reasonableness check on any address mask it installs". The check there
  * has a mask "either zero or else the 8 highest-order bits are on." RFC 1812 sec 2.2.5.2 has a mask with "a contiguous
@@ -42,10 +43,10 @@ EMBED_BEGIN_DECLS
  * RFC 1812 sec 2.2.5.1: "The <Subnet-number> bits SHOULD be contiguous and fall between the <Network-number> and the
  * <Host-number> fields."
  */
-EMBED_INLINE embed_bool idemip_netif_mask_ok(uint32_t mask)
+EMBED_INLINE embed_bool idemip_netif_mask_ok(uint32_t addr_mask)
 {
-    const uint32_t host = ~mask;
-    return (embed_bool)(mask == 0u || (mask >= 0xFF000000u && (host & (host + 1u)) == 0u));
+    const uint32_t host = ~addr_mask;
+    return (embed_bool)(addr_mask == 0u || (addr_mask >= 0xFF000000u && (host & (host + 1u)) == 0u));
 }
 
 /**
@@ -170,10 +171,15 @@ typedef struct
  * @var NetifIfArgs::set    the flags set_flags raises, IDEMIP_NETIF_FLAG_MASK
  * @var NetifIfArgs::clear  the flags set_flags lowers, applied after @ref NetifIfArgs::set
  * @var NetifIfArgs::chksum what set_offload writes, IDEMIP_NETIF_CHKSUM_MASK
+ * @var NetifIfArgs::security what set_security writes: the RFC 1108 sec 2.5 parameters, which stay with the caller,
+ *                          or null for an interface that does not process the option
  * @var NetifIfArgs::index  which interface
  */
 typedef struct
 {
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+    const Ip4SecurityPort *security;
+#endif
     uint16_t mtu;
     uint16_t set;
     uint16_t clear;
@@ -260,6 +266,7 @@ typedef struct
  * @var NetifIo::mtu6        the MTU an RFC 4861 sec 4.6.4 MTU option revised it to, or 0
  * @var NetifIo::flags       its IdemIpNetifFlag set
  * @var NetifIo::chksum      its IdemIpNetifChksum offload set
+ * @var NetifIo::security    its RFC 1108 parameters, or null
  * @var NetifIo::index       which interface find4 found, or which one a read named
  * @var NetifIo::local       what the RFC 1122 sec 3.3.1.1 local/remote decision answered
  * @var NetifIo::addr6       IDEMIP_IP6_ADDR_LEN octets in this borrow, what the IPv6 read reports
@@ -285,6 +292,9 @@ typedef struct
     uint32_t until_ms;
     uint8_t *phy;
     const uint8_t *hwaddr;
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+    const Ip4SecurityPort *security;
+#endif
     uint32_t addr;
     uint32_t mask;
     uint32_t gw;
@@ -364,6 +374,9 @@ typedef struct
  * @var NetifNs::set_mtu      revise the MTU, as an RFC 4861 sec 4.6.4 MTU option does
  * @var NetifNs::set_flags    raise @ref NetifIfArgs::set, then lower @ref NetifIfArgs::clear
  * @var NetifNs::set_offload  take the checksum mask the MAC computes
+ * @var NetifNs::set_security take the RFC 1108 parameters of an interface. ERR where they do not agree with each other
+ *                            or with the ones of the system, and for a system that is not the one of each other
+ *                            interface
  * @var NetifNs::get          report one interface's whole record
  * @var NetifNs::find4        report which interface holds @ref NetifRouteArgs::dst as its own
  *                            address (RFC 1122 sec 3.2.1.3, "the IP source address MUST be one of
@@ -395,6 +408,9 @@ typedef struct
     void (*const set_mtu)(uint8_t *work);
     void (*const set_flags)(uint8_t *work);
     void (*const set_offload)(uint8_t *work);
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+    void (*const set_security)(uint8_t *work);
+#endif
     void (*const get)(uint8_t *work);
     void (*const find4)(uint8_t *work);
     void (*const local4)(uint8_t *work);
@@ -422,6 +438,9 @@ void idemip_netif_set_addr4(uint8_t *work);
 void idemip_netif_set_mtu(uint8_t *work);
 void idemip_netif_set_flags(uint8_t *work);
 void idemip_netif_set_offload(uint8_t *work);
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+void idemip_netif_set_security(uint8_t *work);
+#endif
 void idemip_netif_get(uint8_t *work);
 void idemip_netif_find4(uint8_t *work);
 void idemip_netif_local4(uint8_t *work);
@@ -456,6 +475,9 @@ EMBED_TABLE_STORAGE NetifNs Netif EMBED_UNUSED = {
     .set_mtu = idemip_netif_set_mtu,
     .set_flags = idemip_netif_set_flags,
     .set_offload = idemip_netif_set_offload,
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+    .set_security = idemip_netif_set_security,
+#endif
     .get = idemip_netif_get,
     .find4 = idemip_netif_find4,
     .local4 = idemip_netif_local4,

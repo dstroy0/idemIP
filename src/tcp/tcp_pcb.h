@@ -22,6 +22,7 @@
 #ifndef IDEMIP_TCP_PCB_H
 #define IDEMIP_TCP_PCB_H
 
+#include "src/ip/ip4_security.h"
 #include "src/ip/ip4_source_route.h"
 #include "src/tcp/tcp.h"
 #include "src/tcp/tcp_defines.h"
@@ -1007,6 +1008,21 @@ typedef struct
 } TcpPcbRouteArgs;
 #endif
 
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+/**
+ * @brief What a label takes: the security/compartment of a connection, RFC 9293 sec 3.9.1.1.
+ *
+ * @var TcpPcbLabelArgs::label the RFC 1108 label, or a level of zero for the implicit one of the interface. Two
+ *                             connections can differ in it alone, so it goes before the connect
+ * @var TcpPcbLabelArgs::index the entry an open reported, with no connect yet
+ */
+typedef struct
+{
+    Ip4SecurityLabel label;
+    uint16_t index;
+} TcpPcbLabelArgs;
+#endif
+
 /**
  * @brief What a bind and a connect take: one end of the RFC 9293 sec 3.3.1 address and port pair.
  *
@@ -1092,6 +1108,8 @@ typedef struct
  * @var TcpPcbListenArgs::fastopen   RFC 7413 sec 4.2 FastOpenEnabled, with IDEMIP_ENABLE_TCP_FASTOPEN:
  *                                   "default is off. It MUST be turned on explicitly by the
  *                                   application." A zeroed member is off.
+ * @var TcpPcbListenArgs::label      the RFC 1108 label of the connections, or a level of zero for the implicit one of
+ *                                   the interface. One port can have a listener for each label
  */
 typedef struct
 {
@@ -1106,6 +1124,9 @@ typedef struct
     embed_bool ecn;
 #if IDEMIP_ENABLE_TCP_FASTOPEN
     embed_bool fastopen;
+#endif
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+    Ip4SecurityLabel label;
 #endif
 } TcpPcbListenArgs;
 
@@ -1123,6 +1144,8 @@ typedef struct
  * @var TcpPcbFindArgs::local_zone  the RFC 4007 sec 6 zone index of the destination
  * @var TcpPcbFindArgs::remote_zone the zone index of the source
  * @var TcpPcbFindArgs::netif       the interface it arrived on
+ * @var TcpPcbFindArgs::label       its RFC 1108 label
+ * @var TcpPcbFindArgs::labelled    that label is not the implicit one of the interface
  */
 typedef struct
 {
@@ -1134,6 +1157,10 @@ typedef struct
     uint8_t local_zone;
     uint8_t remote_zone;
     uint8_t netif;
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+    Ip4SecurityLabel label;
+    embed_bool labelled;
+#endif
 } TcpPcbFindArgs;
 
 /**
@@ -1209,6 +1236,7 @@ typedef struct
  * @var TcpPcbInfo::ooseq       the first held out-of-order segment, or IDEMIP_TCP_PCB_NONE
  * @var TcpPcbInfo::route       the source route of each segment that goes out, which ip4_source_route.write puts in its
  *                              header. Its count is zero for none. It points into the entry as the addresses do.
+ * @var TcpPcbInfo::label       the RFC 1108 label of the connection, with a level of zero for the implicit one
  */
 typedef struct
 {
@@ -1229,6 +1257,9 @@ typedef struct
     uint8_t tos;
     uint8_t ttl;
     uint8_t ip_version;
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+    Ip4SecurityLabel label;
+#endif
 } TcpPcbInfo;
 
 /**
@@ -1344,6 +1375,7 @@ typedef struct
  * @var TcpPcbIo::find_args     the arriving segment a find and a find_listener match
  * @var TcpPcbIo::opt_args      the per-connection parameters an opt writes
  * @var TcpPcbIo::route_args    the source route a route writes
+ * @var TcpPcbIo::label_args    the security label a label writes
  * @var TcpPcbIo::seg_args      the send-queue segment a seg_alloc writes, and the one a seg_load or
  *                              a seg_free names
  * @var TcpPcbIo::oos_args      the held segment an oos_alloc writes, and the one an oos_load or an
@@ -1380,6 +1412,9 @@ typedef struct
     TcpPcbOptArgs opt_args;
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
     TcpPcbRouteArgs route_args;
+#endif
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+    TcpPcbLabelArgs label_args;
 #endif
     TcpPcbAddrArgs bind_args;
     TcpPcbAddrArgs connect_args;
@@ -1475,6 +1510,8 @@ typedef struct
  * @var TcpPcbNs::opt           set the per-connection parameters RFC 9293 sec 3.10.1's OPEN names:
  *                              the sec 3.9.1.9 Diffserv field, the Time to Live, and the sec 3.8.3 R2
  *                              thresholds. ERR when the index names no open TCB.
+ * @var TcpPcbNs::label         set the RFC 1108 label of a connection. ERR when the index names no open TCB of IPv4,
+ *                              and after the connect
  * @var TcpPcbNs::route         set the IPv4 source route of a connection. ERR when the index names no open TCB of
  *                              IPv4, for a route with an address that names no host, and with
  *                              IDEMIP_ENABLE_IP4_SOURCE_ROUTE at 0.
@@ -1555,6 +1592,9 @@ typedef struct
     void (*const open)(uint8_t *work);
     void (*const opt)(uint8_t *work);
     void (*const route)(uint8_t *work);
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+    void (*const label)(uint8_t *work);
+#endif
     void (*const close)(uint8_t *work);
     void (*const bind)(uint8_t *work);
     void (*const connect)(uint8_t *work);
@@ -1585,6 +1625,9 @@ void idemip_tcp_pcb_clear(uint8_t *work);
 void idemip_tcp_pcb_open(uint8_t *work);
 void idemip_tcp_pcb_opt(uint8_t *work);
 void idemip_tcp_pcb_route(uint8_t *work);
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+void idemip_tcp_pcb_label(uint8_t *work);
+#endif
 void idemip_tcp_pcb_close(uint8_t *work);
 void idemip_tcp_pcb_bind(uint8_t *work);
 void idemip_tcp_pcb_connect(uint8_t *work);
@@ -1621,6 +1664,9 @@ EMBED_TABLE_STORAGE TcpPcbNs TcpPcb EMBED_UNUSED = {.clear = idemip_tcp_pcb_clea
                                                     .open = idemip_tcp_pcb_open,
                                                     .opt = idemip_tcp_pcb_opt,
                                                     .route = idemip_tcp_pcb_route,
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+                                                    .label = idemip_tcp_pcb_label,
+#endif
                                                     .close = idemip_tcp_pcb_close,
                                                     .bind = idemip_tcp_pcb_bind,
                                                     .connect = idemip_tcp_pcb_connect,

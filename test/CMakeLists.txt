@@ -56,6 +56,7 @@ set(IDEMIP_SUITE_CAP_test_ip4_link IPV4)
 set(IDEMIP_SUITE_CAP_test_ip4_forward IPV4)
 set(IDEMIP_SUITE_CAP_test_ip4_forward_options IPV4 IP4_FORWARD_OPTIONS)
 set(IDEMIP_SUITE_CAP_test_ip4_reass IPV4)
+set(IDEMIP_SUITE_CAP_test_ip4_security IPV4 IP4_SECURITY)
 set(IDEMIP_SUITE_CAP_test_ip4_frag IPV4)
 set(IDEMIP_SUITE_CAP_test_ip4_ident IPV4 IP4_IDENT)
 set(IDEMIP_SUITE_CAP_test_ip4_addr IPV4)
@@ -121,6 +122,8 @@ set(IDEMIP_SUITE_CAP_test_forward  IP_OUTPUT FORWARD)
 set(IDEMIP_SUITE_ONE_OF_test_forward IPV4 IPV6)
 set(IDEMIP_SUITE_CAP_test_router_link IP_OUTPUT FORWARD)
 set(IDEMIP_SUITE_ONE_OF_test_router_link IPV4 IPV6)
+set(IDEMIP_SUITE_CAP_test_security_router IPV4 IP4_SECURITY IP_OUTPUT FORWARD ICMP_ERRORS)
+set(IDEMIP_SUITE_CAP_test_security_host IPV4 IP4_SECURITY IP_OUTPUT IP4_CONFIG TCP UDP)
 set(IDEMIP_SUITE_CAP_test_ndp      IPV6 IP_OUTPUT NDP)
 set(IDEMIP_SUITE_CAP_test_ndp_link IPV6 IP_OUTPUT NDP)
 set(IDEMIP_SUITE_CAP_test_ip4_config_link IPV4 IP_OUTPUT IP4_CONFIG)
@@ -361,6 +364,11 @@ add_test(NAME message_corpus COMMAND ${CMAKE_COMMAND}
          -DIDEMIP_REPLAY=$<TARGET_FILE:message_replay> -DIDEMIP_CORPUS=${IDEMIP_MESSAGE_CORPUS}
          -P "${CMAKE_CURRENT_SOURCE_DIR}/fuzz/replay.cmake")
 list(APPEND IDEMIP_BUILT "message_corpus")
+
+# The library is LTO bitcode in such a build, so the link of a program that takes it is an LTO link too.
+if(IDEMIP_LTO AND IDEMIP_IPO_OK)
+    set_target_properties(fuzz_replay message_replay PROPERTIES INTERPROCEDURAL_OPTIMIZATION_RELEASE TRUE)
+endif()
 
 # The validation vectors of NIST. Each build compiles the program that calls the crypto. IDEMIP_ACVP gets the files that
 # acvp/manifest.txt names, with the digest of each one, and adds two tests for each operation of the manifest: the

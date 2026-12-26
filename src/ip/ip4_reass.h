@@ -42,6 +42,7 @@
 #define IDEMIP_IP4_REASS_H
 
 #include "src/ethernet/ethernet_defines.h"
+#include "src/ip/ip4_security.h"
 #include "src/ip/ipv4.h"
 #include "src/ip/ipv4_defines.h"
 
@@ -97,6 +98,9 @@ typedef struct
     uint16_t whole_cap; ///< octets there. A datagram that is longer is abandoned
     uint16_t desc;      ///< the pinned receive descriptor
     uint16_t len;       ///< octets readable at @c hdr
+#if IDEMIP_ENABLE_IP4_SECURITY
+    Ip4SecurityLabel label; ///< its RFC 1108 label. Fragments with two labels are of two datagrams
+#endif
 } Ip4ReassHoldArgs;
 
 /**

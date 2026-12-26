@@ -4159,6 +4159,10 @@ typedef struct
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
     const Ip4SourceRoute *route;
 #endif
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+    Ip4SecurityLabel label;
+    uint8_t label_len; // the octets that it adds to a header, after tcp_out_path
+#endif
 #if IDEMIP_ENABLE_TCP_AO
     TcpPcbAo *ao; // null for no signature
     uint32_t iss;
@@ -4266,6 +4270,9 @@ static void tcp_out_emit(uint8_t *work, const TcpOutWay *way)
 #if IDEMIP_ENABLE_IP4_SOURCE_ROUTE
         send->send4_args.route = (way->route != NULL && way->route->count != 0u) ? way->route : NULL;
 #endif
+#if IDEMIP_ENABLE_IP4_SECURITY
+        send->send4_args.label = way->label;
+#endif
         Output.send4(units->output);
     }
 #endif
@@ -4328,6 +4335,9 @@ static embed_bool tcp_out_load(uint8_t *work, uint16_t pcb, TcpOutWay *way)
     way->ttl = tp->info.ttl;
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
     way->route = tp->info.route;
+#endif
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+    way->label = tp->info.label;
 #endif
 #if IDEMIP_ENABLE_TCP_AO
     way->ao = &io->ctl.ao;
@@ -4451,9 +4461,11 @@ static uint32_t tcp_out_headers(const TcpOutBuildArgs *a, const TcpOutWay *way)
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
     // Explicit cast narrows the octets of an option, which are 40 at most.
     headers += (way->route->count != 0u) ? (uint32_t)IDEMIP_IP4_ROUTE_BYTES(way->route->count) : 0u;
-#else
-    (void)way;
 #endif
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+    headers += way->label_len;
+#endif
+    (void)way;
     return headers + IDEMIP_TCP_HDR_LEN;
 }
 
@@ -4515,8 +4527,15 @@ static embed_bool tcp_out_path(uint8_t *work, TcpOutWay *way)
             .src = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = a->local_ip, .width = MMGR_ENDIAN_32),
             .tos = way->tos,
             .netif = link ? way->netif : (uint8_t)IDEMIP_OUTPUT_NETIF_ANY,
+#if IDEMIP_ENABLE_IP4_SECURITY
+            .last = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = a->remote_ip, .width = MMGR_ENDIAN_32),
+            .label = way->label,
+#endif
             .advice = advice};
         Output.path4(output);
+#if IDEMIP_ENABLE_IP4_SECURITY
+        way->label_len = send->label_len;
+#endif
     }
 #endif
 #if IDEMIP_ENABLE_IPV6
@@ -5696,6 +5715,9 @@ void idemip_tcp_out_reply(uint8_t *work)
         a->wnd = args->wnd;
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
         way.route = args->route;
+#endif
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+        way.label = args->label;
 #endif
         if ((args->flags & IDEMIP_TCP_SYN) != 0u)
         {

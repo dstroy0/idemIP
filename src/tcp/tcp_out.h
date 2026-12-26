@@ -314,6 +314,7 @@ typedef struct
  * @var TcpOutReplyArgs::remote_ip   with no TCB, the remote one
  * @var TcpOutReplyArgs::route       with no TCB, the source route of the answer, or null
  * @var TcpOutReplyArgs::ao          with no TCB, the parameters to sign with, or null
+ * @var TcpOutReplyArgs::label       with no TCB, the RFC 1108 label of the segment that it answers
  * @var TcpOutReplyArgs::seq         its Sequence Number
  * @var TcpOutReplyArgs::ack         its Acknowledgment Number
  * @var TcpOutReplyArgs::wnd         with no TCB, its window
@@ -350,6 +351,9 @@ typedef struct
     uint8_t ip_version;
     uint8_t netif;
     embed_bool ts;
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+    Ip4SecurityLabel label;
+#endif
 } TcpOutReplyArgs;
 
 /**

@@ -49,7 +49,13 @@ typedef struct
     uint8_t state;
     uint8_t ecn_bits;     ///< the ECN codepoints of the held fragments, one bit each
     embed_bool timed_out; ///< the timer ended the row, and reclaim has not reported its first descriptor
+#if IDEMIP_ENABLE_IP4_SECURITY
+    uint8_t spare;
+    Ip4SecurityLabel label;
+    uint8_t reserved[4];
+#else
     uint8_t reserved[9];
+#endif
 } Ip4ReassDatagram;
 
 // One held fragment: its header in the pinned receive buffer, the descriptor that pins it, where its
@@ -161,6 +167,19 @@ static embed_bool ip4_reass_reached(uint32_t now_ms, uint32_t deadline_ms)
     return (embed_bool)((now_ms - deadline_ms) < 0x80000000u);
 }
 
+// Two fragments with different labels are not of one datagram: RFC 1108 sec 2 has the option "copied on fragmentation".
+// A datagram of both would have the octets of one label under the other.
+static embed_bool ip4_reass_same_label(const Ip4ReassDatagram *row, const Ip4ReassHoldArgs *args)
+{
+#if IDEMIP_ENABLE_IP4_SECURITY
+    return (embed_bool)(row->label.level == args->label.level && row->label.authority == args->label.authority);
+#else
+    (void)row;
+    (void)args;
+    return EMBED_TRUE;
+#endif
+}
+
 // The row still gathering fragments under this RFC 791 sec 3.2 buffer identifier, "the concatenation
 // of the source, destination, protocol, and identification fields".
 static uint8_t ip4_reass_find(uint8_t *work, uint32_t src, uint32_t dst, uint8_t proto, uint16_t id)
@@ -171,7 +190,8 @@ static uint8_t ip4_reass_find(uint8_t *work, uint32_t src, uint32_t dst, uint8_t
         // An abandoned row is matched as well as a gathering one: it holds its buffer identifier so
         // a later fragment of the datagram it gave up on cannot start the reassembly over.
         if ((row->state == (uint8_t)IDEMIP_IP4_REASS_HOLDING || row->state == (uint8_t)IDEMIP_IP4_REASS_ABANDONED) &&
-            row->src == src && row->dst == dst && row->proto == proto && row->id == id)
+            row->src == src && row->dst == dst && row->proto == proto && row->id == id &&
+            ip4_reass_same_label(row, &IDEMIP_IP4_REASS_IO(work)->hold_args))
         {
             return (uint8_t)i;
         }
@@ -582,6 +602,9 @@ static void ip4_reass_take(uint8_t *work)
         fresh->dst = dst;
         fresh->proto = proto;
         fresh->id = id;
+#if IDEMIP_ENABLE_IP4_SECURITY
+        fresh->label = IDEMIP_IP4_REASS_IO(work)->hold_args.label;
+#endif
         fresh->deadline_ms = io->now_ms + ((uint32_t)IDEMIP_IP_REASS_MAXAGE_S * IP4_REASS_MS_PER_S);
         opened = EMBED_TRUE;
     }
