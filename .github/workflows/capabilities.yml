@@ -92,6 +92,45 @@ jobs:
       - name: Test
         run: ctest --test-dir build --output-on-failure --timeout 120
 
+      # Each step above says something only where it can fail. A defect of its kind goes into the tree, and it must.
+      - name: Prove that the warnings, the cases and the runners stop at a defect
+        if: matrix.tag == 'all'
+        run: |
+          python3 test/build_proof.py warnings build
+          python3 test/build_proof.py cases build
+          python3 test/build_proof.py runners build
+
+  # Each suite with the address sanitizer and the undefined behavior sanitizer. The first finding ends the program.
+  sanitizers:
+    name: sanitizers
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          submodules: true # include/MMgr, which this tree tracks as a commit and not as files
+
+      - name: Install Ninja
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build
+
+      - name: Configure
+        run: >
+          cmake -S . -B build -G Ninja
+          -DCMAKE_BUILD_TYPE=Debug
+          -DIDEMIP_LTO=OFF
+          -DIDEMIP_CRYPTO_ALL=ON
+          -DCMAKE_C_FLAGS="-O1 -fsanitize=address,undefined -fno-sanitize-recover=all"
+
+      - name: Build
+        run: cmake --build build
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --timeout 900 -j 4
+
+      - name: Prove that the sanitizers stop at a defect of each kind
+        run: python3 test/build_proof.py sanitizers build
+
   # Each RFC feature inside a capability is on by default, and a build can turn it off. This set turns
   # every one off, builds the full set of capabilities with the same -Werror flags and runs every
   # suite, so the arm that a feature removes still builds and its cases still run.
@@ -209,6 +248,9 @@ jobs:
 
       - name: Compile the library with each feature off
         run: python3 tools/dev_env/eachoff.py build/each -G Ninja -DIDEMIP_CRYPTO_ALL=ON
+
+      - name: Prove that it stops at a call that needs a feature which is off
+        run: python3 test/build_proof.py each build/each
 
   # The keys and the messages of the cryptography have the mark of a secret, and MemorySanitizer reports a branch or an
   # address that one of them decides (FIPS 197 sec 6.4). It also reports each suite that reads memory with no value. Two

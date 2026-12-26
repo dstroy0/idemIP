@@ -432,6 +432,7 @@ A gate that passes says nothing when it cannot fail. So `test/tools_test.py` put
 this tree, and the gate must fail and must name it. It then empties each function of the gate, and that must show too.
 A gate with no such proof fails CI. The builds check the rest: warnings as errors, the address and undefined behavior
 sanitizers, each line and branch of `src/`, each feature off alone, and a fuzzer on the receive path.
+`test/build_proof.py` puts a defect into the tree of each of these jobs too, and the job must stop at it.
 
 [docs/verification.md](docs/verification.md) has what DO-178C, DO-330, ISO 26262-8, IEC 61508-3 and NIST IR 8397 ask for
 about the code and the tools, the evidence for each, and what is open.

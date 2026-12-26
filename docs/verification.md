@@ -19,7 +19,7 @@ says that it finds.
 | The reaction to input that is not normal (ISO 26262-8 sec 11.4.9 c)                                     | Each gate must fail for a tree in which it finds nothing to read                                                                 | done  |
 | The known limits (DO-330 Table T-10, ISO 26262-8 sec 11.4.9 b)                                          | `python test/tools_test.py --list` has them for each gate                                                                        | done  |
 | The same for the traceability tools and the runner of the NIST vectors                                  | [traceability.md](traceability.md)                                                                                               | done  |
-| The same for the sanitizers, the coverage, the fuzzer, the runners, the warnings and the compiler of CI | A build with a defect that each one must stop at                                                                                 | open  |
+| The same for the sanitizers, the coverage, the fuzzer, the runners, the warnings and each feature off   | `test/build_proof.py` puts a defect into the tree of each job, and the job must stop at it                                       | done  |
 | Tools of other parties: CodeQL, SonarQube, GCC, Clang, CMake, Lean                                      | A corpus with known defects, and the version of each tool                                                                        | open  |
 
 ## The code

@@ -63,12 +63,21 @@ jobs:
       - name: Check that each linked case enters its code, and that the suites take each branch
         run: python3 tools/dev_env/tracematrix.py --check --cover build/cov --cover build/cov2 --csv tracematrix.csv
 
+      - name: Check that the suites take each line and each branch of src/
+        run: >
+          gcovr --merge-mode-functions=separate --gcov-suspicious-hits-threshold=0 --root . --filter src/
+          --fail-under-line 100 --fail-under-branch 100 build/cov
+
       - name: Keep the matrix
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: traceability-matrix
           path: tracematrix.csv
+
+      # This writes in the build, so it is the last step.
+      - name: Prove that the coverage gate stops at a line and at a branch
+        run: python3 test/build_proof.py coverage build/cov
 
   # A case can enter a function and test nothing of it. So each linked function goes empty, and a linked case must fail.
   faults:
