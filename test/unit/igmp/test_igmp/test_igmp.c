@@ -658,8 +658,11 @@ EMBED_STATIC_ASSERT(IDEMIP_NETIF_COUNT >= 2u, "test_igmp's per-interface cases n
 
 // --- sec 6 join group --------------------------------------------------------
 
-// sec 6's join group arc out of Non-Member runs "send report, set flag, start timer", and sec 3 says a
+// RFC 2236 sec 6's join group arc out of Non-Member runs "send report, set flag, start timer", and sec 3 says a
 // joining host "should immediately transmit an unsolicited Version 2 Membership Report for that group".
+//
+// RFC 1112 sec 7.1: "an upper-layer protocol must ask the IP module to join that group."
+// RFC 1112 sec 7.1: "Thus, the IP service interface must be extended to provide two new operations:"
 void test_join_sends_a_report_sets_the_flag_and_starts_a_timer(void)
 {
     clear_v2(work_a);
@@ -727,8 +730,11 @@ void test_a_second_join_of_the_same_group_takes_a_reference(void)
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_IGMP_IO(work_a)->status, "the membership is gone");
 }
 
-// sec 6 holds a state "with respect to any single IP multicast group on any single network interface",
+// RFC 2236 sec 6 holds a state "with respect to any single IP multicast group on any single network interface",
 // so the same group on two interfaces is two memberships with two timers.
+//
+// RFC 1112 sec 7.2: "the IP module must be extended to maintain a list of host group memberships associated with each
+// network interface."
 void test_the_same_group_on_two_interfaces_is_two_memberships(void)
 {
     clear_v2(work_a);
@@ -1289,6 +1295,8 @@ void test_a_deadline_the_clock_wrapped_past_still_fires_once(void)
 
 // sec 6's leave group arc out of Idle Member runs "send leave if flag set" and lands in Non-Member,
 // which "requires no storage in the host", so the entry is gone afterward.
+//
+// RFC 1112 sec 7.1: "Thus, the IP service interface must be extended to provide two new operations:"
 void test_leave_from_idle_member_sends_a_leave_and_frees_the_entry(void)
 {
     clear_v2(work_a);

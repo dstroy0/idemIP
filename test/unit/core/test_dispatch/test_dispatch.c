@@ -1507,6 +1507,9 @@ void test_an_igmp_query_with_a_good_checksum_is_processed(void)
 // RFC 9776 sec 9.1: "Hosts SHOULD ignore v2 or v3 Queries without the Router-Alert option", and "Hosts
 // SHOULD ignore v1, v2 or v3 General Queries sent to a multicast address other than 224.0.0.1". An
 // IGMPv1 Query carries no Router Alert, so the first rule does not reach it.
+//
+// RFC 1112 sec 7.5: "the Query message must be at least 8 octets long, have a correct IGMP checksum and have an IP
+// destination address of 224.0.0.1."
 void test_an_igmp_query_the_rfc_9776_security_rules_ignore_reaches_no_table(void)
 {
     join_group(0xE0000102u);
@@ -1774,11 +1777,49 @@ void test_an_unrecognized_igmp_type_is_silently_ignored(void)
                                      "IP protocol 2 is supported, so ipSystemStatsInUnknownProtos must not move");
 }
 
+// RFC 1112 Appendix I: "To be valid, the Report message must be at least 8 octets long, have a correct IGMP checksum,
+// and contain the same IP host group address in its IP destination field and its IGMP group address field."
+//
+// RFC 1112 sec 7.5: "and contain the same IP host group address in its IP destination field and its IGMP group address
+// field."
+void test_a_version_1_report_goes_to_the_group_that_it_names(void)
+{
+    static const struct
+    {
+        uint32_t dst;
+        int state;
+    } reports[] = {{IDEMIP_IGMP_ALL_SYSTEMS, IDEMIP_IGMP_DELAYING_MEMBER}, {0xE0000102u, IDEMIP_IGMP_IDLE_MEMBER}};
+    for (size_t i = 0u; i < sizeof reports / sizeof reports[0]; i++)
+    {
+        wire_units();
+        Dispatch.clear(work_a);
+        bind_all(work_a);
+        if_untagged(work_a, 0u);
+        join_group(0xE0000102u);
+
+        mmgr_buf_zero(g_frame, sizeof g_frame);
+        size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+        off = build_ip4_ra(g_frame, off, IDEMIP_IGMP_ALL_SYSTEMS, IDEMIP_IGMP_MSG_LEN);
+        size_t end = build_igmp(g_frame, off, (uint8_t)IDEMIP_IGMP_TYPE_QUERY, 100u, 0u);
+        input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_DELAYING_MEMBER, igmp_state(0xE0000102u));
+
+        mmgr_buf_zero(g_frame, sizeof g_frame);
+        off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+        off = build_ip4(g_frame, off, IDEMIP_IGMP_IP_PROTO, REMOTE_IP4, reports[i].dst, IDEMIP_IGMP_MSG_LEN, 0u);
+        end = build_igmp(g_frame, off, (uint8_t)IDEMIP_IGMP_TYPE_REPORT_V1, 0u, 0xE0000102u);
+        input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+        TEST_ASSERT_EQUAL_INT(reports[i].state, igmp_state(0xE0000102u));
+    }
+}
+
 // RFC 2236 sec 3: "If the host receives another host's Report (version 1 or 2) while it has a timer
 // running, it stops its timer for the specified group and does not send a Report, in order to
 // suppress duplicate Reports." The Report has to reach igmp for that to happen, and only the Query
 // and the two types sec 2.1 has a host ignore had ever been fed to this demux. Types 0x12 and 0x16
 // are the v1 and v2 Reports.
+//
+// RFC 1112 sec 7.2: "The IP module must also be extended to implement the IGMP protocol, specified in Appendix I."
 void test_an_igmp_report_from_another_host_reaches_the_group_table(void)
 {
     static const uint8_t reports[2] = {(uint8_t)IDEMIP_IGMP_TYPE_REPORT_V1, (uint8_t)IDEMIP_IGMP_TYPE_REPORT_V2};
@@ -1816,6 +1857,9 @@ void test_an_igmp_report_from_another_host_reaches_the_group_table(void)
 // RFC 2236 sec 2: a Membership message is eight octets. An IP payload shorter than that carries no
 // Group Address to read and no checksum to verify, so it is refused before either is attempted, and
 // the octets arriving is what makes it an interface error as well.
+//
+// RFC 1112 sec 7.5: "the Query message must be at least 8 octets long, have a correct IGMP checksum and have an IP
+// destination address of 224.0.0.1."
 void test_an_igmp_message_shorter_than_its_header_is_refused(void)
 {
     join_group(0xE0000102u);
@@ -1915,6 +1959,9 @@ void test_an_rfc_1042_encapsulated_datagram_is_received(void)
 // RFC 2236 sec 2.3: "When receiving packets, the checksum MUST be verified before processing a
 // packet." sec 6 restates it: a Query is valid only if it is "at least 8 octets long, and have a
 // correct IGMP checksum". Without this an off-path forgery moved a group's timer.
+//
+// RFC 1112 sec 7.5: "the Query message must be at least 8 octets long, have a correct IGMP checksum and have an IP
+// destination address of 224.0.0.1."
 void test_an_igmp_query_with_a_bad_checksum_is_discarded(void)
 {
     join_group(0xE0000102u);
@@ -1936,6 +1983,8 @@ void test_an_igmp_query_with_a_bad_checksum_is_discarded(void)
 // receives no General Query at all, whatever else the IGMP path checks.
 //
 // RFC 1122 sec 3.3.7: "a host SHOULD still join the "all- hosts" group (224.0.0.1) when the IP layer is initialized"
+// RFC 1112 sec 5: "To provide level 2 multicasting, a host must also support the reception of multicast IP datagrams."
+// RFC 1112 sec 7.2: "the host shall remain a member of the all-hosts group at all times"
 void test_the_all_hosts_group_is_this_node_s_whether_or_not_it_joined_one(void)
 {
     join_group(0xE0000102u);

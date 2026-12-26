@@ -1124,6 +1124,9 @@ static void out_refuse(uint8_t *work, IdemIpOutputError error, IdemIpStatsCounte
 // RFC 1112 sec 6.2: the interface that this host has a copy of the datagram for, or IDEMIP_OUTPUT_NETIF_ANY. sec 7.2
 // has each host in the all-hosts group, which the group table has no row for. RFC 9776 sec 3.2 has the source in a
 // membership.
+//
+// RFC 1112 sec 6.2: "a copy of the outgoing datagram must be looped-back for local delivery, unless inhibited by the
+// sender."
 static uint8_t out_copy(uint8_t *work, const Ip4Path *path, embed_bool inhibited)
 {
     const OutputBindArgs *const units = &OUT_CTX(work)->units;
@@ -1595,6 +1598,8 @@ void idemip_output_path4(uint8_t *work)
 // part of an initialization procedure"
 // RFC 1812 sec 4.3.3.6: "a router MUST also implement a user/application-layer interface for sending an Echo Request
 // and receiving an Echo Reply, for diagnostic purposes."
+// RFC 1112 sec 6.2: "A host group address must never be placed in the source address field or anywhere in a source
+// route or record route option of an outgoing IP datagram."
 static void out_send4(uint8_t *work)
 {
     OutputIo *const io = OUT_IO(work);
@@ -1611,7 +1616,11 @@ static void out_send4(uint8_t *work)
     // RFC 1122 sec 3.2.1.8 (c): the route of the datagram is the one to the first address of the source route.
     if (args->route != NULL && args->route->count != 0u)
     {
-        if (options_len != 0u || !ip4_source_route.valid(args->route))
+        // RFC 1112 sec 6.2: "A host group address must never be placed in the source address field or anywhere in a
+        // source route or record route option of an outgoing IP datagram." The destination is the last address of the
+        // option.
+        const Ip4SourceRoute last = {.hop = {args->dst}, .count = 1u};
+        if (options_len != 0u || !ip4_source_route.valid(args->route) || !ip4_source_route.valid(&last))
         {
             return;
         }

@@ -253,6 +253,12 @@ static IdemIpPathError path4_link_path(const Ip4PathArgs *ask, uint8_t home, Ip4
 // RFC 3927 sec 2.6.2: "The host MUST NOT send the packet to any router for forwarding."
 // RFC 3927 sec 2.7: "An IPv4 packet whose source and/or destination address is in the 169.254/16 prefix MUST NOT be
 // sent to any router for forwarding,"
+// RFC 1112 sec 5: "a host IP implementation must support the transmission of multicast IP datagrams."
+// RFC 1112 sec 6.2: "the IP module must be extended to recognize IP host group addresses when routing outgoing
+// datagrams."
+// RFC 1112 sec 6.2: "the routing logic must be changed to:"
+// RFC 1112 sec 6.2: "The IP source address of the outgoing datagram must be one of the individual addresses
+// corresponding to the outgoing interface."
 IdemIpPathError idemip_ip4_path_choose(const Ip4PathArgs *ask, Ip4Path *path)
 {
     if (ask == NULL || path == NULL)

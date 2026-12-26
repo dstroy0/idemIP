@@ -710,6 +710,8 @@ static embed_bool rslv_is_bound(uint8_t *work, uint16_t port)
 
 // RFC 5452 sec 9.2: "Use an unpredictable source port for outgoing queries from the range of available ports (53, or
 // 1024 and above) that is as large as possible and practicable".
+//
+// RFC 5452 sec 9.2: "Resolver implementations SHOULD provide means to avoid usage of certain ports."
 static uint16_t rslv_port(uint8_t *work)
 {
     uint16_t port = 0u;

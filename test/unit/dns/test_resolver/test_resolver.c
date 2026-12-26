@@ -262,6 +262,8 @@ static void first_question(uint16_t *port, uint16_t *id)
 }
 
 // A question has a port of its own. One that an application is bound to would take the datagrams of that application.
+//
+// RFC 5452 sec 9.2: "Resolver implementations SHOULD provide means to avoid usage of certain ports."
 void test_a_question_does_not_have_the_port_of_a_binding(void)
 {
     uint16_t port = 0u;

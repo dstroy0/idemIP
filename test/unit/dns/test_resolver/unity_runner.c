@@ -104,15 +104,15 @@ int main(void)
   run_test(test_a_server_of_two_sources_has_one_place, "test_a_server_of_two_sources_has_one_place", 190);
   run_test(test_a_source_has_a_bound_and_the_table_has_one, "test_a_source_has_a_bound_and_the_table_has_one", 203);
   run_test(test_a_link_local_server_has_the_zone_of_its_interface, "test_a_link_local_server_has_the_zone_of_its_interface", 222);
-  run_test(test_a_question_does_not_have_the_port_of_a_binding, "test_a_question_does_not_have_the_port_of_a_binding", 265);
-  run_test(test_each_question_has_its_own_port_and_id, "test_each_question_has_its_own_port_and_id", 296);
-  run_test(test_an_entry_with_no_borrow_does_nothing, "test_an_entry_with_no_borrow_does_nothing", 328);
-  run_test(test_an_entry_before_its_bind_is_refused, "test_an_entry_before_its_bind_is_refused", 343);
-  run_test(test_a_learn_with_a_bad_operand_is_refused, "test_a_learn_with_a_bad_operand_is_refused", 383);
-  run_test(test_a_name_that_is_no_name_is_refused, "test_a_name_that_is_no_name_is_refused", 405);
-  run_test(test_a_question_with_no_server_has_no_work, "test_a_question_with_no_server_has_no_work", 424);
-  run_test(test_a_tcb_of_another_unit_is_not_owned, "test_a_tcb_of_another_unit_is_not_owned", 440);
-  run_test(test_a_datagram_with_a_missing_part_is_refused, "test_a_datagram_with_a_missing_part_is_refused", 455);
+  run_test(test_a_question_does_not_have_the_port_of_a_binding, "test_a_question_does_not_have_the_port_of_a_binding", 267);
+  run_test(test_each_question_has_its_own_port_and_id, "test_each_question_has_its_own_port_and_id", 298);
+  run_test(test_an_entry_with_no_borrow_does_nothing, "test_an_entry_with_no_borrow_does_nothing", 330);
+  run_test(test_an_entry_before_its_bind_is_refused, "test_an_entry_before_its_bind_is_refused", 345);
+  run_test(test_a_learn_with_a_bad_operand_is_refused, "test_a_learn_with_a_bad_operand_is_refused", 385);
+  run_test(test_a_name_that_is_no_name_is_refused, "test_a_name_that_is_no_name_is_refused", 407);
+  run_test(test_a_question_with_no_server_has_no_work, "test_a_question_with_no_server_has_no_work", 426);
+  run_test(test_a_tcb_of_another_unit_is_not_owned, "test_a_tcb_of_another_unit_is_not_owned", 442);
+  run_test(test_a_datagram_with_a_missing_part_is_refused, "test_a_datagram_with_a_missing_part_is_refused", 457);
 
   return UNITY_END();
 }

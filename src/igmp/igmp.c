@@ -1314,6 +1314,9 @@ static embed_bool igmp_group_args_ok(uint8_t *work)
 // IGMPv2/IGMPv1/MLDv1". RFC 1112 sec 7.2: "Each membership should have an associated reference count or
 // similar mechanism to handle multiple requests to join and leave the same group", so a repeat join
 // takes a reference and sends nothing. A count at its ceiling is BUSY: a leave frees one.
+//
+// RFC 1112 sec 7.1: "an upper-layer protocol must ask the IP module to join that group."
+// RFC 1112 sec 7.1: "Thus, the IP service interface must be extended to provide two new operations:"
 void idemip_igmp_join(uint8_t *work)
 {
     if (!work)
@@ -1351,6 +1354,8 @@ void idemip_igmp_join(uint8_t *work)
 // several references keeps the record. The last one deletes the record, and RFC 9776 sec
 // 5.1 treats the "non-existent" state as INCLUDE with an empty list. RFC 2236 sec 6 puts "leave group"
 // only in Delaying Member and Idle Member, so a group with no record is ERR.
+//
+// RFC 1112 sec 7.1: "Thus, the IP service interface must be extended to provide two new operations:"
 void idemip_igmp_leave(uint8_t *work)
 {
     if (!work)
@@ -1418,6 +1423,9 @@ void idemip_igmp_listen(uint8_t *work)
 // RFC 9776 sec 3.2 holds one record per multicast address per interface. A group with no record, or
 // whose record is the INCLUDE with no source that a leave left, is not a membership, so it is ERR. A
 // source the INCLUDE list does not hold is not one the interface takes, so it is ERR too.
+//
+// RFC 1112 sec 7.2: "the IP module must be extended to maintain a list of host group memberships associated with each
+// network interface."
 void idemip_igmp_find(uint8_t *work)
 {
     if (!work)

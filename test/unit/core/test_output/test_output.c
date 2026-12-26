@@ -814,6 +814,12 @@ void test_the_nearest_interface_has_the_datagram(void)
 // RFC 1812 sec 4.2.3.2: "it SHOULD use that mapping, and MAY be configurable to use the link layer broadcast instead."
 // RFC 1812 sec 5.3.4: "When a router sends a packet as a Link Layer broadcast, the IP destination address MUST be a
 // legal IP broadcast or IP multicast address."
+// RFC 1112 sec 5: "a host IP implementation must support the transmission of multicast IP datagrams."
+// RFC 1112 sec 6.2: "the IP module must be extended to recognize IP host group addresses when routing outgoing
+// datagrams."
+// RFC 1112 sec 6.2: "the routing logic must be changed to:"
+// RFC 1112 sec 6.2: "The IP source address of the outgoing datagram must be one of the individual addresses
+// corresponding to the outgoing interface."
 void test_a_broadcast_and_a_group_need_no_resolution(void)
 {
     static const uint8_t group_mac[IDEMIP_MAC_LEN] = {0x01, 0x00, 0x5E, 0x01, 0x02, 0x03};
@@ -1370,6 +1376,29 @@ void test_an_interface_with_no_ring_discards(void)
 }
 
 // --- the source route --------------------------------------------------------
+
+// RFC 1112 sec 6.2: "A host group address must never be placed in the source address field or anywhere in a source
+// route or record route option of an outgoing IP datagram." The last address of the option is the destination.
+void test_a_source_route_ends_at_one_host(void)
+{
+#if IDEMIP_ENABLE_IP4_SOURCE_ROUTE
+    learn(PEER1, g_peer_mac, 0u);
+    const Ip4SourceRoute route = {.hop = {PEER1}, .count = 1u};
+    OutputSend4Args args = {
+        .payload = g_payload, .route = &route, .payload_len = 40u, .netif = IDEMIP_OUTPUT_NETIF_ANY};
+    static const uint32_t many[] = {0xE0010203u, 0xFFFFFFFFu};
+    for (size_t i = 0u; i < sizeof many / sizeof many[0]; i++)
+    {
+        args.dst = many[i];
+        TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, send_args(&args));
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_ARGS, io()->error);
+        TEST_ASSERT_EQUAL_UINT(0u, g_logged);
+    }
+    args.dst = FAR;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_args(&args));
+    TEST_ASSERT_EQUAL_HEX32(FAR, idemip_rd32(ip4_source_route.destination(sent_ip(0u))));
+#endif
+}
 
 // RFC 1122 sec 3.2.1.8 (c): the datagram goes to the first gateway of the route, and the option has the destination
 // last.
@@ -2531,6 +2560,9 @@ void test_a_report_with_no_path_ends(void)
 
 // RFC 1112 sec 6.2: "If the sending host is itself a member of the destination group on the outgoing interface, a copy
 // of the outgoing datagram must be looped-back for local delivery, unless inhibited by the sender."
+//
+// RFC 1112 sec 6.2: "a copy of the outgoing datagram must be looped-back for local delivery, unless inhibited by the
+// sender."
 void test_a_member_gets_a_copy_of_its_own_datagram(void)
 {
     IgmpIo *const ig = group_up();

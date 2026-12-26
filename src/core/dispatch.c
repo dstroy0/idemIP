@@ -2788,6 +2788,8 @@ static embed_bool d_ip4_for_client(uint8_t *work, const uint8_t *ip4)
 // RFC 1812 sec 4.2.3.1: "This option SHOULD default to discarding them."
 // RFC 1812 sec 4.2.3.1: "A router MUST receive limited broadcasts."
 // RFC 1812 sec 5.2.3: "A router MUST determine which of the these three cases applies using the following rules."
+// RFC 1112 sec 5: "To provide level 2 multicasting, a host must also support the reception of multicast IP datagrams."
+// RFC 1112 sec 7.2: "the host shall remain a member of the all-hosts group at all times"
 static DispatchDest d_ip4_dest(uint8_t *work, const uint8_t *ip4)
 {
     DispatchCtx *ctx = D_CTX(work);
@@ -3165,6 +3167,9 @@ static void d_icmp4(uint8_t *work, const uint8_t *ip4, size_t total_len)
 // ignore v2 or v3 Queries without the Router-Alert option", and "Hosts SHOULD ignore v1, v2 or v3
 // General Queries sent to a multicast address other than 224.0.0.1". It returns whether the Query
 // goes on. An IGMPv3 Query whose Number of Sources runs past the message drops as SHORT.
+//
+// RFC 1112 sec 7.5: "the Query message must be at least 8 octets long, have a correct IGMP checksum and have an IP
+// destination address of 224.0.0.1."
 static embed_bool d_igmp_query(uint8_t *work, const uint8_t *ip4, const uint8_t *msg, uint32_t group)
 {
     DispatchIo *io = D_IO(work);
@@ -3207,6 +3212,11 @@ static embed_bool d_igmp_query(uint8_t *work, const uint8_t *ip4, const uint8_t 
 // IGMP", which is the RFC 2236 sec 3 suppression by a Version 1 or Version 2 Report.
 //
 // RFC 1812 sec 4.4: "A router SHOULD implement the host part of IGMP."
+// RFC 1112 sec 7.2: "The IP module must also be extended to implement the IGMP protocol, specified in Appendix I."
+// RFC 1112 sec 7.5: "the Query message must be at least 8 octets long, have a correct IGMP checksum and have an IP
+// destination address of 224.0.0.1."
+// RFC 1112 sec 7.5: "and contain the same IP host group address in its IP destination field and its IGMP group address
+// field."
 static void d_igmp(uint8_t *work, const uint8_t *ip4, const uint8_t *msg)
 {
     DispatchCtx *ctx = D_CTX(work);
@@ -3264,6 +3274,12 @@ static void d_igmp(uint8_t *work, const uint8_t *ip4, const uint8_t *msg)
     }
     else if (type == (uint8_t)IDEMIP_IGMP_TYPE_REPORT_V1 || type == (uint8_t)IDEMIP_IGMP_TYPE_REPORT_V2)
     {
+        // RFC 1112 Appendix I has a valid Report "contain the same IP host group address in its IP destination field
+        // and its IGMP group address field". RFC 2236 sec 6 has no such condition for a Version 2 Report.
+        if (type == (uint8_t)IDEMIP_IGMP_TYPE_REPORT_V1 && idemip_ip4_dst(ip4) != group)
+        {
+            return;
+        }
         ig->report_args.group = group;
         ig->report_args.netif = io->netif;
         Igmp.report_in(ctx->igmp);
