@@ -2888,6 +2888,7 @@ src/netif/ip6_config.c:conf6_widen 0157d8139e89 30c00e97ddd8
 src/netif/ip6_config.c:idemip_ip6_config_dhcp_in e597cbc1620a 2fabdf4a09f7
 src/netif/ip6_config.c:idemip_ip6_config_release dc39c0a768cc 85baebc211df
 src/netif/ip6_config.c:idemip_ip6_config_tick 62a9763f3841 30c00e97ddd8
+src/netif/ip6_subnets.c:idemip_ip6_subnets_generate 2eb2d1704288 f65895759e77
 src/netif/ip6_subnets.c:idemip_ip6_subnets_if_bind 1577d7b72f89 b95a5896e3cc
 src/netif/ip6_subnets.c:idemip_ip6_subnets_learn 71ff1ae257b7 ceb9607ad8ea
 src/netif/ip6_subnets.c:idemip_ip6_subnets_passes fc4fa0a36e6c f64e3633f6df
@@ -7879,8 +7880,6 @@ RFC4191-4-SHOULD-4 7fef6d6a
 RFC4191-4-SHOULD-5 57b9a599
 RFC4191-4-SHOULD-6 e2e5a073.1
 RFC4191-4-SHOULD-7 e2e5a073.2
-RFC4193-3.2-MUST-1 2410e4a1
-RFC4193-3.2.1-MUST-1 d762ba06
 RFC4193-4.4-MUST-1 fbfcc163
 RFC4291-2.2-MUST-1 56530fc9
 RFC4291-2.4-MUST-1 01d18c4b
@@ -8726,7 +8725,6 @@ RFC7084-4.2-MUST-14 05ff2323
 RFC7084-4.2-SHOULD-3 b4e0dc7b
 RFC7084-4.2-SHOULD-6 b0f1f08f.2
 RFC7084-4.2-SHOULD-8 6588d048
-RFC7084-4.3-SHOULD-1 5718dc86
 RFC7084-4.3-MUST-4 9657680e
 RFC7084-4.3-SHOULD-4 cb9e1655
 RFC7084-4.3-MUST-12 47a93ac5

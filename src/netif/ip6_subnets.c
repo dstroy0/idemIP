@@ -18,6 +18,7 @@
 #include "src/nd/nd6.h"
 #include "src/nd/ndp.h"
 #include "src/nd/ra.h"
+#include "src/sha1.h"
 
 EMBED_BEGIN_DECLS
 
@@ -28,6 +29,9 @@ EMBED_BEGIN_DECLS
 // The time of a prefix with no end, and of a retry that no table waits for.
 #define SUBS_NEVER (~(IdemIpMs)0u)
 #define SUBS_NONE 0xFFu
+// RFC 4193 sec 3.1: the prefix FC00::/7 with the L bit set, and the octets of the Global ID.
+#define SUBS_LOCAL 0xFDu
+#define SUBS_GLOBAL_ID 5u
 
 EMBED_ENUM_BYTE(SubsState, SUBS_FREE = 0,
                 SUBS_LIVE, // the router uses the prefix
@@ -606,6 +610,44 @@ void idemip_ip6_subnets_learn(uint8_t *work)
         }
     }
     SUBS_IO(work)->status = IDEMIP_OK;
+}
+
+// The six steps of RFC 4193 sec 3.2.2. SHA-1 is the digest that step 4 names, and nothing here is a secret.
+//
+// RFC 4193 sec 3.2.1: "Locally assigned Global IDs MUST be generated with a pseudo-random algorithm consistent with
+// [RANDOM]."
+// RFC 4193 sec 3.2: "They MUST NOT be assigned sequentially or with well-known numbers."
+// RFC 7084 sec 4.3: "The IPv6 CE router SHOULD be capable of generating a ULA prefix [RFC4193]."
+void idemip_ip6_subnets_generate(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    Ip6SubnetsIo *const io = SUBS_IO(work);
+    io->status = IDEMIP_ERR;
+#if IDEMIP_ENABLE_IP6_LOCAL_PREFIX
+    const Ip6SubnetsGenerateArgs *const args = &io->generate_args;
+    if (SUBS_CTX(work)->ready != SUBS_READY || args->mac == NULL || args->scratch == NULL || args->prefix == NULL)
+    {
+        return;
+    }
+    // RFC 4291 Appendix A has the octets FF and FE in the middle of the hardware address for its EUI-64 identifier.
+    static const uint8_t middle[2] = {0xFFu, 0xFEu};
+    uint8_t time[8];
+    idemip_wr64(time, args->time);
+    sha1.begin(args->scratch);
+    sha1.take(args->scratch, time, sizeof time);
+    sha1.take(args->scratch, args->mac, IDEMIP_MAC_LEN / 2u);
+    sha1.take(args->scratch, middle, sizeof middle);
+    sha1.take(args->scratch, args->mac + (IDEMIP_MAC_LEN / 2u), IDEMIP_MAC_LEN / 2u);
+    const uint8_t *const digest = sha1.finish(args->scratch);
+    mmgr_buf_zero(args->prefix, IDEMIP_IP6_ADDR_LEN);
+    args->prefix[0] = SUBS_LOCAL;
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = args->prefix + 1u, .src = digest + IDEMIP_SHA1_LEN - SUBS_GLOBAL_ID,
+               .bytes = SUBS_GLOBAL_ID);
+    io->status = IDEMIP_OK;
+#endif
 }
 
 void idemip_ip6_subnets_find(uint8_t *work)

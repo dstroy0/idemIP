@@ -70,6 +70,24 @@ typedef struct
     embed_bool renewed;
 } Ip6SubnetsLearnArgs;
 
+/**
+ * @brief What generate takes: what makes the prefix one of its own (RFC 4193 sec 3.2.2).
+ *
+ * @var Ip6SubnetsGenerateArgs::time    the time of day in the 64-bit form of NTP. A node with no clock gives 64 random
+ *                                      bits
+ * @var Ip6SubnetsGenerateArgs::mac     a hardware address of the node, IDEMIP_MAC_LEN octets
+ * @var Ip6SubnetsGenerateArgs::scratch IDEMIP_SHA1_WORK_BYTES octets on IDEMIP_ALIGN, for the time of the call
+ * @var Ip6SubnetsGenerateArgs::prefix  where the prefix goes, IDEMIP_IP6_ADDR_LEN octets. It has 48 bits, and the rest
+ *                                      is zero
+ */
+typedef struct
+{
+    uint64_t time;
+    const uint8_t *mac;
+    uint8_t *scratch;
+    uint8_t *prefix;
+} Ip6SubnetsGenerateArgs;
+
 /** @brief What find takes. */
 typedef struct
 {
@@ -104,6 +122,7 @@ typedef struct
 typedef struct
 {
     Ip6SubnetsIfArgs if_args;
+    Ip6SubnetsGenerateArgs generate_args;
     Ip6SubnetsLearnArgs learn_args;
     Ip6SubnetsFindArgs find_args;
     Ip6SubnetsPassArgs pass_args;
@@ -142,6 +161,9 @@ typedef struct
  * @var Ip6SubnetsNs::clear   zero the context, and mark the borrow usable
  * @var Ip6SubnetsNs::if_bind take one interface. A second call for the same one changes its flags. ERR where Ndp.bind
  *                            did not run on its borrow
+ * @var Ip6SubnetsNs::generate make a unique local prefix of 48 bits. RFC 7084 sec 4.3 ULA-2 has the same one after each
+ *                            restart, so the caller stores it, and gives it to learn with IDEMIP_IP6_SUBNETS_FIXED. ERR
+ *                            in a build with IDEMIP_ENABLE_IP6_LOCAL_PREFIX at 0
  * @var Ip6SubnetsNs::learn   take the prefixes of one source, in place of those that it gave before
  * @var Ip6SubnetsNs::find    look for the delegated prefix of an address. OK where there is one, and ERR where there is
  *                            none. An address of an excluded prefix (RFC 6603) is in none
@@ -156,6 +178,7 @@ typedef struct
 {
     void (*const clear)(uint8_t *work);
     void (*const if_bind)(uint8_t *work);
+    void (*const generate)(uint8_t *work);
     void (*const learn)(uint8_t *work);
     void (*const find)(uint8_t *work);
     void (*const passes)(uint8_t *work);
@@ -165,6 +188,7 @@ typedef struct
 
 void idemip_ip6_subnets_clear(uint8_t *work);
 void idemip_ip6_subnets_if_bind(uint8_t *work);
+void idemip_ip6_subnets_generate(uint8_t *work);
 void idemip_ip6_subnets_learn(uint8_t *work);
 void idemip_ip6_subnets_find(uint8_t *work);
 void idemip_ip6_subnets_passes(uint8_t *work);
@@ -174,6 +198,7 @@ void idemip_ip6_subnets_wait(uint8_t *work);
 /** @brief The one symbol this module exports. Immutable, so it costs no RAM. */
 EMBED_TABLE_STORAGE Ip6SubnetsNs Ip6Subnets EMBED_UNUSED = {.clear = idemip_ip6_subnets_clear,
                                                             .if_bind = idemip_ip6_subnets_if_bind,
+                                                            .generate = idemip_ip6_subnets_generate,
                                                             .learn = idemip_ip6_subnets_learn,
                                                             .find = idemip_ip6_subnets_find,
                                                             .passes = idemip_ip6_subnets_passes,

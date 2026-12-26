@@ -384,6 +384,51 @@ static void fixed(const uint8_t *prefix, uint32_t valid_s, embed_bool renewed)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, subnets()->status);
 }
 
+// The prefixes are the SHA-1 digests of another program, by the six steps of RFC 4193 sec 3.2.2. A change of the time
+// alone or of the hardware address alone gives another prefix. The subnet of the host comes out of it.
+//
+// RFC 4193 sec 3.2.1: "Locally assigned Global IDs MUST be generated with a pseudo-random algorithm consistent with
+// [RANDOM]."
+// RFC 4193 sec 3.2: "They MUST NOT be assigned sequentially or with well-known numbers."
+// RFC 7084 sec 4.3: "The IPv6 CE router SHOULD be capable of generating a ULA prefix [RFC4193]."
+void test_a_router_makes_its_private_prefix(void)
+{
+    static uint32_t scratch[IDEMIP_SHA1_WORK_BYTES / 4u];
+    static const uint8_t macs[2][IDEMIP_MAC_LEN] = {{0x00u, 0x11u, 0x22u, 0x33u, 0x44u, 0x55u},
+                                                    {0x00u, 0x11u, 0x22u, 0x33u, 0x44u, 0x56u}};
+    static const Addr6 want[3] = {{0xFDu, 0x21u, 0x3Cu, 0x43u, 0xF3u, 0x49u},
+                                  {0xFDu, 0x0Du, 0x48u, 0xD5u, 0xACu, 0x58u},
+                                  {0xFDu, 0x9Eu, 0xF2u, 0x02u, 0x8Cu, 0x90u}};
+    uint8_t *const work = (uint8_t *)(void *)scratch;
+    Addr6 made;
+    g_lone = EMBED_TRUE;
+    nodes_up();
+    for (unsigned i = 0u; i < 3u; i++)
+    {
+        EMBED_CALL(memor.set, MemoriaCfg, .dst = made, .val = 0xA5, .bytes = sizeof made);
+        subnets()->generate_args = (Ip6SubnetsGenerateArgs){
+            .time = 0x0123456789ABCDEFull + (i & 1u), .mac = macs[i >> 1], .scratch = work, .prefix = made};
+        Ip6Subnets.generate(g_node[0].subnets);
+#if IDEMIP_ENABLE_IP6_LOCAL_PREFIX
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, subnets()->status);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(want[i], made, sizeof made);
+#else
+        TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, subnets()->status);
+        TEST_ASSERT_EACH_EQUAL_HEX8(0xA5u, made, sizeof made);
+#endif
+    }
+    fixed(want[2], IDEMIP_DHCP6_INFINITY, EMBED_TRUE);
+    run_for(20000u);
+    TEST_ASSERT_NOT_NULL(address(HOST, want[2], EMBED_FALSE));
+    for (unsigned i = 0u; i < 3u; i++)
+    {
+        subnets()->generate_args = (Ip6SubnetsGenerateArgs){
+            .mac = (i == 0u) ? NULL : macs[0], .scratch = (i == 1u) ? NULL : work, .prefix = (i == 2u) ? NULL : made};
+        Ip6Subnets.generate(g_node[0].subnets);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, subnets()->status);
+    }
+}
+
 // The host has a private address of a person before the server answers, and its packets have a way in both directions.
 //
 // RFC 7084 sec 4.1: "The IPv6 CE router MUST NOT forward any IPv6 traffic between its LAN interface(s) and its WAN
@@ -662,8 +707,8 @@ void test_a_call_with_a_missing_part_is_refused(void)
 {
     uint8_t *const unit = g_node[0].subnets;
     Ip6SubnetsIo *const io = subnets();
-    void (*const each[])(uint8_t *) = {Ip6Subnets.if_bind, Ip6Subnets.learn, Ip6Subnets.find,
-                                       Ip6Subnets.passes,  Ip6Subnets.tick,  Ip6Subnets.wait};
+    void (*const each[])(uint8_t *) = {Ip6Subnets.if_bind, Ip6Subnets.generate, Ip6Subnets.learn, Ip6Subnets.find,
+                                       Ip6Subnets.passes,  Ip6Subnets.tick,     Ip6Subnets.wait};
     Ip6Subnets.clear(NULL);
     for (unsigned i = 0u; i < sizeof each / sizeof each[0]; i++)
     {

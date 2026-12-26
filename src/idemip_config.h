@@ -2502,6 +2502,16 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_RATE_TOKEN_MS >= 1u && IDEMIP_DHCP6_RATE_TOKEN_
 #ifndef IDEMIP_ENABLE_IP6_SUBNETS
 #define IDEMIP_ENABLE_IP6_SUBNETS 1
 #endif
+
+/**
+ * @brief The unique local prefix that a router makes for itself (RFC 4193 sec 3.2, RFC 7084 sec 4.3 ULA-1): 1 on, 0
+ * off.
+ *
+ * With 0, @c Ip6Subnets.generate reports ERR. A prefix that the caller has goes to @c Ip6Subnets.learn in each build.
+ */
+#ifndef IDEMIP_ENABLE_IP6_LOCAL_PREFIX
+#define IDEMIP_ENABLE_IP6_LOCAL_PREFIX 1
+#endif
 /** @brief The build has ip6_subnets. */
 #define IDEMIP_RUNS_IP6_SUBNETS                                                                                        \
     (IDEMIP_RUNS_IP6_CONFIG && IDEMIP_ENABLE_DHCP6_PD && IDEMIP_ENABLE_ND6_ROUTER && IDEMIP_ENABLE_IP6_SUBNETS)
@@ -4023,7 +4033,7 @@ EMBED_STATIC_ASSERT((IDEMIP_IP6_CONFIG_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
 // sets of interfaces. The assert in ip6_subnets.c refuses a size that does not hold them.
 #ifndef IDEMIP_IP6_SUBNETS_CTX_BYTES
 #define IDEMIP_IP6_SUBNETS_CTX_BYTES                                                                                   \
-    IDEMIP_ROUND_UP(136u + (16u * IDEMIP_NETIF_COUNT) + (64u * IDEMIP_IP6_SUBNETS_PREFIXES), IDEMIP_ALIGN)
+    IDEMIP_ROUND_UP(168u + (16u * IDEMIP_NETIF_COUNT) + (64u * IDEMIP_IP6_SUBNETS_PREFIXES), IDEMIP_ALIGN)
 #endif
 #define IDEMIP_IP6_SUBNETS_BORROW (IDEMIP_RUNS_IP6_SUBNETS * IDEMIP_IP6_SUBNETS_CTX_BYTES)
 EMBED_STATIC_ASSERT(IDEMIP_IP6_SUBNETS_PREFIXES >= 1u && IDEMIP_IP6_SUBNETS_PREFIXES <= 254u &&
