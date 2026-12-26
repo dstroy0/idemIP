@@ -435,14 +435,16 @@ typedef struct
  * @var Dhcp6Io::t2_s         the earliest T2 of the leases held, seconds
  * @var Dhcp6Io::dns          the RFC 3646 sec 3 servers, in the caller's message octets, 16 each
  * @var Dhcp6Io::dns_count    servers in that option
+ * @var Dhcp6Io::search       the names of the RFC 3646 sec 4 search list, in the caller's message octets, or null. Each
+ * is whole and in the form of RFC 1035 sec 3.1, as IdemIpRaCfg::search takes them
+ * @var Dhcp6Io::search_len   the octets of them
  * @var Dhcp6Io::ntp          the RFC 5908 time sources, one for each valid instance of option 56
  * @var Dhcp6Io::ntp_count    sources in @ref Dhcp6Io::ntp, at most IDEMIP_DHCP6_NTP_MAX
- * @var Dhcp6Io::configured   the last input took the configuration of a Reply, so @ref Dhcp6Io::dns and
- *                            @ref Dhcp6Io::ntp are all of it. An option that a past Reply had and this one does not
- *                            is then revoked. RFC 9915 sec 18.2.10.5: "the client SHOULD stop using the previously
- *                            received configuration information", and it "MUST stop using the configured NTP
- *                            server address". With this clear, the configuration that the caller holds stands: the
- *                            Reply to a Confirm carries none.
+ * @var Dhcp6Io::configured   the last input took the configuration of a Reply, so @ref Dhcp6Io::dns,
+ *                            @ref Dhcp6Io::search and @ref Dhcp6Io::ntp are all of it. An option that a past Reply had
+ * and this one does not is then revoked. RFC 9915 sec 18.2.10.5: "the client SHOULD stop using the previously received
+ * configuration information", and it "MUST stop using the configured NTP server address". With this clear, the
+ * configuration that the caller holds stands: the Reply to a Confirm carries none.
  * @var Dhcp6Io::until_ms     what wait reports
  * @var Dhcp6Io::left_valid_s the seconds of the valid lifetime of addr that are left at a wait, a part of one as a
  *                            whole, or IDEMIP_DHCP6_INFINITY
@@ -477,7 +479,9 @@ typedef struct
     uint32_t t1_s;
     uint32_t t2_s;
     const uint8_t *dns;
+    const uint8_t *search;
     Dhcp6NtpSource ntp[IDEMIP_DHCP6_NTP_MAX];
+    uint16_t search_len;
     uint8_t dns_count;
     uint8_t ntp_count;
     embed_bool configured;

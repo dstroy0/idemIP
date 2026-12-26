@@ -1707,6 +1707,8 @@ void idemip_nd6_redirect(uint8_t *work)
 // prefix."
 // RFC 4861 sec 6.3.4: "a Prefix Information option with the on-link flag set to zero conveys no information concerning
 // on-link determination and MUST NOT be interpreted to mean that addresses covered by the prefix are off-link."
+// RFC 7084 sec 4.2: "The IPv6 CE router MUST follow the recommendations in Section 4 of [RFC5942], and in particular
+// the handling of the L flag in the Router Advertisement Prefix Information option."
 void idemip_nd6_prefix_set(uint8_t *work)
 {
     if (!work)

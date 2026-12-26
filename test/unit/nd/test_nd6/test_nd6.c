@@ -581,6 +581,8 @@ void test_a_full_default_router_list_is_busy(void)
 //
 // RFC 4861 sec 4.6.2: "if the L flag is not set a host MUST NOT conclude that an address derived from the prefix is
 // off-link."
+// RFC 7084 sec 4.2: "The IPv6 CE router MUST follow the recommendations in Section 4 of [RFC5942], and in particular
+// the handling of the L flag in the Router Advertisement Prefix Information option."
 void test_an_l_clear_option_does_not_cancel_an_on_link_indication(void)
 {
     Nd6.clear(work_a);
@@ -2157,6 +2159,9 @@ void test_an_address_with_no_on_link_information_is_off_link(void)
 // RFC 4861 sec 6.3.4: "a Prefix Information option with the on-link flag set to zero conveys no
 // information concerning on-link determination and MUST NOT be interpreted to mean that addresses
 // covered by the prefix are off-link."
+//
+// RFC 7084 sec 4.2: "The IPv6 CE router MUST follow the recommendations in Section 4 of [RFC5942], and in particular
+// the handling of the L flag in the Router Advertisement Prefix Information option."
 void test_a_prefix_without_the_l_flag_conveys_no_on_link_information(void)
 {
     Nd6.clear(work_a);

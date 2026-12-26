@@ -470,6 +470,8 @@ static IdemIpStatus out_claim(uint8_t *work, uint8_t netif)
 //
 // RFC 1122 sec 2.3.3: "MUST be able to send and receive packets using RFC-894 encapsulation"
 // RFC 8504 sec 4: "An IPv6 node MUST include support for one or more IPv6 link-layer specifications."
+// RFC 7084 sec 4.2: "If the WAN interface supports Ethernet encapsulation, then the IPv6 CE router MUST support IPv6
+// over Ethernet [RFC2464]."
 static void out_emit(uint8_t *work, uint8_t netif, const uint8_t *mac, uint16_t type, size_t len, IdemIpPathCast cast)
 {
     OutIfRow *const row = OUT_IF_AT(work, netif);

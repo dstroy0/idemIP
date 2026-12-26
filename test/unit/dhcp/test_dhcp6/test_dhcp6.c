@@ -2827,6 +2827,56 @@ void test_the_dns_servers_option_is_read_out_of_the_message(void)
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_lease2, IDEMIP_DHCP6_IO(work_b)->dns + IDEMIP_IP6_ADDR_LEN, IDEMIP_IP6_ADDR_LEN);
 }
 
+// Each list is in a Reply of its own. The names stay where the caller has the message.
+//
+// RFC 3646 sec 4: "searchlist The specification of the list of domain names in the Domain Search List."
+// RFC 7084 sec 4.2: "The IPv6 CE router SHOULD be able to support the DNS Search List (DNSSL) option as specified in
+// [RFC3646]."
+void test_the_search_list_is_read_out_of_the_message(void)
+{
+    static const uint8_t two[] = {3u, 'l', 'a', 'n', 0u, 1u, 'a', 1u, 'b', 0u};
+    static const uint8_t cut[] = {3u, 'l', 'a', 'n'};
+    static const uint8_t root[] = {3u, 'l', 'a', 'n', 0u, 0u};
+    static const uint8_t pointer[] = {0xC0u, 0x04u, 0u};
+    const struct
+    {
+        const uint8_t *names;
+        uint16_t len;
+        embed_bool ok;
+    } list[] = {{two, sizeof two, EMBED_TRUE},          {two, 5u, EMBED_TRUE},
+                {cut, sizeof cut, EMBED_FALSE},         {root, sizeof root, EMBED_FALSE},
+                {pointer, sizeof pointer, EMBED_FALSE}, {two, 0u, EMBED_FALSE}};
+    for (size_t i = 0u; i < sizeof list / sizeof list[0]; i++)
+    {
+        arm_start(work_b, &g_cfg_b, 0x00112233u);
+        build(work_b);
+        msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, 0x00112233u);
+        msg_clientid(&g_cfg_b);
+        msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+        uint8_t *const at = msg_opt(IDEMIP_DHCP6_OPT_DOMAIN_LIST, list[i].len);
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = at, .src = list[i].names, .bytes = list[i].len);
+        feed(work_b);
+        const Dhcp6Io *const io = IDEMIP_DHCP6_IO(work_b);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+        TEST_ASSERT_EQUAL_UINT16(list[i].ok ? list[i].len : 0u, io->search_len);
+        TEST_ASSERT_EQUAL_PTR(list[i].ok ? at : NULL, io->search);
+    }
+    // The next message has none.
+    arm_start(work_b, &g_cfg_b, 0x00112233u);
+    build(work_b);
+    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, 0x00112233u);
+    msg_clientid(&g_cfg_b);
+    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = msg_opt(IDEMIP_DHCP6_OPT_DOMAIN_LIST, sizeof two), .src = two,
+               .bytes = sizeof two);
+    feed(work_b);
+    TEST_ASSERT_EQUAL_UINT16(sizeof two, IDEMIP_DHCP6_IO(work_b)->search_len);
+    feed(work_b);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DHCP6_IO(work_b)->status);
+    TEST_ASSERT_NULL(IDEMIP_DHCP6_IO(work_b)->search);
+    TEST_ASSERT_EQUAL_UINT16(0u, IDEMIP_DHCP6_IO(work_b)->search_len);
+}
+
 // RFC 3646 sec 3: an option-len that is not a multiple of 16 carries no whole address.
 void test_a_dns_servers_option_of_a_ragged_length_is_ignored(void)
 {
@@ -3978,6 +4028,8 @@ void test_the_wait_of_a_client_with_a_prefix(void)
 // RFC 9915 sec 21.22: "In a message sent by a client to a server, the preferred-lifetime and valid-lifetime fields
 // SHOULD be set to 0."
 // RFC 9915 sec 21.22: "The client SHOULD NOT send an IA Prefix option with 0 in the "prefix- length" field"
+// RFC 7084 sec 4.2: "The router MUST act as a requesting router for the purposes of DHCPv6 prefix delegation
+// ([RFC3633])."
 void test_the_solicit_asks_for_a_prefix(void)
 {
     uint16_t len = 0u;

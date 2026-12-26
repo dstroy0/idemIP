@@ -96,6 +96,9 @@ EMBED_STATIC_ASSERT(IDEMIP_RA_OFF_END <= IDEMIP_RA_BORROW,
 #define RA_ANSWERS ((uint8_t)IDEMIP_RA_ANSWERS)
 
 // The octets of each option.
+#define RA_SEARCH_HEAD 8u ///< the octets of a DNSSL option ahead of its names
+#define RA_LABEL_MAX 63u  ///< RFC 1035 sec 3.1, the octets of a label
+#define RA_NAME_MAX 255u  ///< and those of a whole name
 #define RA_SLLA_BYTES 8u
 #define RA_MTU_BYTES 8u
 #define RA_PREFIX_BYTES 32u
@@ -187,6 +190,41 @@ static embed_bool ra_link_local(const uint8_t *addr)
     return (embed_bool)(addr[0] == 0xFEu && (addr[1] & 0xC0u) == 0x80u);
 }
 
+// The octets of the option of the search list, and 0 with no list. RFC 8106 sec 5.2: "the size of this field MUST be a
+// multiple of 8 octets".
+static size_t ra_search_bytes(const IdemIpRaCfg *cfg)
+{
+    return (cfg->search_len != 0u) ? ((RA_SEARCH_HEAD + cfg->search_len + 7u) & ~(size_t)7u) : 0u;
+}
+
+// Whether the search list is one or more whole names. A name of no label is the padding of the option, so it is none.
+//
+// RFC 8106 sec 5.2: "One or more domain names of the DNSSL that MUST be encoded as described in Section 3.1 of
+// [RFC1035]." RFC 8106 sec 5.2: "the domain names MUST NOT be encoded in the compressed form described in Section 4.1.4
+// of [RFC1035]."
+static embed_bool ra_search_ok(const IdemIpRaCfg *cfg)
+{
+    if (cfg->search_len == 0u)
+    {
+        return EMBED_TRUE;
+    }
+    embed_bool ok = (embed_bool)(IDEMIP_ENABLE_RA_SEARCH_LIST && cfg->search != NULL &&
+                                 cfg->search_len <= IDEMIP_RA_OPTIONS_BYTES &&
+                                 cfg->options_len + ra_search_bytes(cfg) <= IDEMIP_RA_OPTIONS_BYTES);
+    for (size_t at = 0u; ok && at < cfg->search_len; at++)
+    {
+        const size_t start = at;
+        while (at < cfg->search_len && cfg->search[at] != 0u && cfg->search[at] <= RA_LABEL_MAX)
+        {
+            at += 1u + (size_t)cfg->search[at];
+        }
+        // Not measured: the list is not longer than IDEMIP_RA_OPTIONS_BYTES, which is less than a name by default.
+        const embed_bool fits = (embed_bool)(at - start < RA_NAME_MAX);                          // GCOVR_EXCL_BR_LINE
+        ok = (embed_bool)(fits && at != start && at < cfg->search_len && cfg->search[at] == 0u); // GCOVR_EXCL_BR_LINE
+    }
+    return ok;
+}
+
 // The bounds of RFC 4861 sec 6.2.1, with those that RFC 8319 sec 4 raises to 65535. RFC 8200 sec 5 has no link with an
 // MTU under 1280, and RFC 4191 sec 2.2 has the reserved preference "MUST NOT be sent".
 //
@@ -212,7 +250,7 @@ static embed_bool ra_cfg_ok(const IdemIpRaCfg *cfg)
                      cfg->preference != IDEMIP_ICMP6_PRF_RESERVED);
     const embed_bool options = (embed_bool)(cfg->options_len == 0u ||
                                             (cfg->options != NULL && icmp6_nd_opt.ok(cfg->options, cfg->options_len)));
-    return (embed_bool)(interval && lifetime && fields && options);
+    return (embed_bool)(interval && lifetime && fields && options && ra_search_ok(cfg));
 }
 
 // --- the schedule --------------------------------------------------------------
@@ -456,6 +494,8 @@ static size_t ra_item_bytes(const RaItem *item)
 // RFC 4861 sec 4.6.2: "It MUST be initialized to zero by the sender and MUST be ignored by the receiver."
 // RFC 4861 sec 4.6.2: "The bits in the prefix after the prefix length are reserved and MUST be initialized to zero by
 // the sender and ignored by the receiver."
+// RFC 7084 sec 4.3: "The IPv6 CE router MUST support providing DNS information in the Router Advertisement Recursive
+// DNS Server (RDNSS) and DNS Search List options."
 static void ra_item_write(const RaCtx *ctx, RaItem *item, uint8_t *opt)
 {
     const size_t bytes = ra_item_bytes(item);
@@ -513,7 +553,25 @@ static size_t ra_head_bytes(const RaCtx *ctx)
     const IdemIpRaCfg *const cfg = ctx->cfg;
     const embed_bool full = (embed_bool)(ctx->state == IDEMIP_RA_ADVERTISING);
     return ((cfg->mac != NULL) ? RA_SLLA_BYTES : 0u) + ((full && cfg->mtu != 0u) ? RA_MTU_BYTES : 0u) +
-           (full ? cfg->options_len : 0u);
+           (full ? cfg->options_len + ra_search_bytes(cfg) : 0u);
+}
+
+// The option of the search list. The caller has cleared the octets, so the padding and the reserved field are zero.
+//
+// RFC 8106 sec 5.2: "the remaining octets other than the encoding parts of the domain name representations MUST be
+// padded with zeros." RFC 8106 sec 5.2: "Lifetime SHOULD by default be at least 3 * MaxRtrAdvInterval." RFC 8106
+// sec 5.2: "A value of zero means that the DNSSL domain names MUST no longer be used." RFC 7084 sec 4.3: "The IPv6 CE
+// router MUST support providing DNS information in the Router Advertisement Recursive DNS Server (RDNSS) and DNS Search
+// List options."
+static void ra_search_write(const IdemIpRaCfg *cfg, uint8_t *opt)
+{
+    const uint32_t asked = (cfg->search_s != 0u) ? cfg->search_s : 3u * ra_max_interval_s(cfg);
+    const uint32_t most = (cfg->valid_max_s != 0u && asked > cfg->valid_max_s) ? cfg->valid_max_s : asked;
+    opt[IDEMIP_ICMP6_ND_OPT_OFF_TYPE] = IDEMIP_DNSSL_OPT_TYPE;
+    // Explicit cast narrows the count of 8-octet units, which IDEMIP_RA_OPTIONS_BYTES bounds.
+    opt[IDEMIP_ICMP6_ND_OPT_OFF_LEN] = (uint8_t)(ra_search_bytes(cfg) >> IDEMIP_ICMP6_ND_OPT_UNIT_SHIFT);
+    idemip_wr32(opt + IDEMIP_DNSSL_OPT_OFF_LIFETIME, cfg->search_ended ? 0u : most);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = opt + RA_SEARCH_HEAD, .at = cfg->search, .size = cfg->search_len);
 }
 
 // RFC 4861 sec 4.6.4: "It MUST be initialized to zero by the sender and MUST be ignored by the receiver."
@@ -543,6 +601,11 @@ static void ra_head_write(const RaCtx *ctx, uint8_t *to)
     if (cfg->options_len != 0u)
     {
         EMBED_CALL(proxim.read, ProximusCfg, .dst = opt, .at = cfg->options, .size = cfg->options_len);
+        opt += cfg->options_len;
+    }
+    if (cfg->search_len != 0u)
+    {
+        ra_search_write(cfg, opt);
     }
 }
 

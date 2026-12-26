@@ -1690,6 +1690,16 @@ EMBED_STATIC_ASSERT(IDEMIP_IP4_ADDRESSES >= 1u && IDEMIP_IP4_ADDRESSES <= 255u,
 #endif
 
 /**
+ * @brief The DNS Search List option in the messages of a router, RFC 8106 sec 5.2: 1 on, 0 off.
+ *
+ * RFC 7084 sec 4.3 L-11 has a router support it. The list is @c IdemIpRaCfg::search. With 0, bind refuses a
+ * configuration that has one.
+ */
+#ifndef IDEMIP_ENABLE_RA_SEARCH_LIST
+#define IDEMIP_ENABLE_RA_SEARCH_LIST 1
+#endif
+
+/**
  * @brief The limits of RFC 8504 sec 5.3 on the options of an IPv6 packet that arrives at its destination: 1 on, 0 off.
  *
  * A packet over a limit is "silently discarded". With 0, the node processes as many options as a packet holds.
@@ -4022,7 +4032,7 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_PD_MAX >= 1u && IDEMIP_DHCP6_PD_MAX <= 64u,
      (IDEMIP_ENABLE_DHCP6_PD * (16u + (IDEMIP_DHCP6_PD_MAX * (29u + (21u * IDEMIP_ENABLE_DHCP6_PD_EXCLUDE))))))
 #ifndef IDEMIP_DHCP6_CTX_BYTES
 #define IDEMIP_DHCP6_CTX_BYTES                                                                                         \
-    (408u + (8u * IDEMIP_ENABLE_DHCP_ANONYMITY) + (152u * IDEMIP_ENABLE_DHCP6_RECONFIGURE) +                           \
+    (424u + (8u * IDEMIP_ENABLE_DHCP_ANONYMITY) + (152u * IDEMIP_ENABLE_DHCP6_RECONFIGURE) +                           \
      (IDEMIP_ENABLE_DHCP6_PD *                                                                                         \
       (32u + (72u * IDEMIP_DHCP6_PD_MAX) + (IDEMIP_ENABLE_DHCP6_PD_EXCLUDE * (16u + (32u * IDEMIP_DHCP6_PD_MAX))))))
 #endif

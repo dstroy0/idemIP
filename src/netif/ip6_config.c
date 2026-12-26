@@ -248,6 +248,8 @@ static uint8_t conf6_named_prefixes(const Dhcp6Io *dhcp)
 }
 
 // The length of the prefix that the client asks for, where a person gave none.
+//
+// RFC 7084 sec 4.2: "and SHOULD be configurable to ask for more."
 static uint8_t conf6_hint(uint8_t *work)
 {
     const Ip6ConfigBindArgs *const cfg = &CONF6_CTX(work)->cfg;
@@ -279,6 +281,8 @@ static embed_bool conf6_listed(uint8_t *work)
 // RFC 7084 sec 4.2: "the IPv6 CE router MUST do DHCPv6 address assignment (request an IA_NA option)."
 // RFC 7084 sec 4.2: "By default, the IPv6 CE router MUST initiate DHCPv6 prefix delegation when either the M or O flags
 // are set to 1 in a received Router Advertisement (RA) message."
+// RFC 7084 sec 4.2: "When the router is attached to the WAN interface link, it MUST act as an IPv6 host for the
+// purposes of stateless [RFC4862] or stateful [RFC3315] interface address assignment."
 static Conf6Want conf6_want(uint8_t *work)
 {
     const Ip6ConfigBindArgs *const cfg = &CONF6_CTX(work)->cfg;

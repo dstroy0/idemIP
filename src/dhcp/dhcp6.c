@@ -710,6 +710,8 @@ static size_t dhcp6_put_lease(uint8_t *out, size_t cap, size_t at, uint8_t type,
 // RFC 9915 sec 21.6: "The client SHOULD NOT send the IA Address option with an unspecified address (::)."
 // RFC 9915 sec 21.21: "In a message sent by a client to a server, the T1 and T2 fields SHOULD be set to 0."
 // RFC 9915 sec 21.22: "The client SHOULD NOT send an IA Prefix option with 0 in the "prefix- length" field"
+// RFC 7084 sec 4.2: "The router MUST act as a requesting router for the purposes of DHCPv6 prefix delegation
+// ([RFC3633])."
 static size_t dhcp6_put_ia(const Dhcp6Ctx *ctx, uint8_t type, uint8_t *out, size_t cap, size_t at, uint8_t ia)
 {
     const Dhcp6Lease any = {.len = ctx->cfg->pd_hint_len};
@@ -1287,6 +1289,31 @@ static embed_bool dhcp6_name_ok(const uint8_t *name, uint16_t len)
     return (embed_bool)(at != 0u && at + 1u == len && name[at] == 0u);
 }
 
+// The search list of RFC 3646 sec 4, where each name of it is whole. A list with a fault gives none of its names.
+//
+// RFC 7084 sec 4.2: "The IPv6 CE router SHOULD be able to support the DNS Search List (DNSSL) option as specified in
+// [RFC3646]."
+static void dhcp6_take_search(uint8_t *work, const uint8_t *opts, size_t olen)
+{
+    Dhcp6Io *const io = DHCP6_IO(work);
+    uint16_t dlen = 0u;
+    const uint8_t *const d = dhcp6_find(opts, olen, IDEMIP_DHCP6_OPT_DOMAIN_LIST, &dlen);
+    embed_bool ok = (embed_bool)(d != NULL && dlen != 0u);
+    for (size_t at = 0u; ok && at < dlen;)
+    {
+        const size_t start = at;
+        while (at < dlen && d[at] != 0u)
+        {
+            at += 1u + (size_t)d[at];
+        }
+        at++;
+        // Explicit cast narrows the length, which is not more than the one of the option.
+        ok = (embed_bool)(at <= dlen && dhcp6_name_ok(d + start, (uint16_t)(at - start)));
+    }
+    io->search = ok ? d : NULL;
+    io->search_len = ok ? dlen : 0u;
+}
+
 // RFC 5908 sec 4: an instance "MUST include one, and only one, time source suboption". A suboption has
 // the sec 21.1 layout, so the option walk reads it. Sec 4.1 gives a unicast address, sec 4.2 a
 // multicast group address and sec 4.3 a name. An instance that does not hold exactly one valid source
@@ -1495,6 +1522,7 @@ static void dhcp6_take_config(uint8_t *work, const uint8_t *opts, size_t olen)
     dhcp6_take_key(work, opts, olen);
 #endif
     dhcp6_take_dns(work, opts, olen);
+    dhcp6_take_search(work, opts, olen);
     dhcp6_take_ntp(work, opts, olen);
     DHCP6_IO(work)->configured = EMBED_TRUE;
 }
@@ -1507,6 +1535,8 @@ static void dhcp6_drop_config(Dhcp6Io *io)
 {
     io->dns = NULL;
     io->dns_count = 0u;
+    io->search = NULL;
+    io->search_len = 0u;
     io->ntp_count = 0u;
     io->configured = EMBED_FALSE;
     EMBED_CALL(memor.set, MemoriaCfg, .dst = io->ntp, .val = 0, .bytes = sizeof io->ntp);

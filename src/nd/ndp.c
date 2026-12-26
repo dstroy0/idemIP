@@ -582,6 +582,9 @@ static void ndp_ra_announce(uint8_t *work)
 static void ndp_variables(uint8_t *work, const NdpInputArgs *args);
 
 // The next Router Advertisement, where one is due and the ring takes it.
+//
+// RFC 7084 sec 4.3: "The IPv6 CE router MUST support router behavior according to Neighbor Discovery for IPv6
+// [RFC4861]."
 static embed_bool ndp_advertise(uint8_t *work)
 {
 #if IDEMIP_ENABLE_ND6_ROUTER

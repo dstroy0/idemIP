@@ -31,6 +31,10 @@
 
 EMBED_BEGIN_DECLS
 
+/** @brief RFC 8106 sec 5.2: "8-bit identifier of the DNSSL option type as assigned by IANA: 31". */
+#define IDEMIP_DNSSL_OPT_TYPE 31u
+#define IDEMIP_DNSSL_OPT_OFF_LIFETIME 4u ///< 32-bit Lifetime, seconds
+
 /** @brief No item. Each index below is a slot of the list, so this names none of them. */
 #define IDEMIP_RA_NONE 0xFFu
 
@@ -89,8 +93,15 @@ typedef enum
  * The caller can change a member and then call @ref RaNs::announce.
  *
  * @var IdemIpRaCfg::mac             the link-layer address of the interface, or NULL to leave the option out
- * @var IdemIpRaCfg::options         more options, whole and ready to send, or NULL. A DNS Search List goes here
+ * @var IdemIpRaCfg::options         more options, whole and ready to send, or NULL
  * @var IdemIpRaCfg::options_len     the octets of them, at most IDEMIP_RA_OPTIONS_BYTES
+ * @var IdemIpRaCfg::search          the domain names of the DNS Search List (RFC 8106 sec 5.2), or NULL. Each name is
+ * in the form of RFC 1035 sec 3.1, and one follows the other. A DHCPv6 server gives its list in the same form. Bind
+ * refuses a list in a build with IDEMIP_ENABLE_RA_SEARCH_LIST at 0
+ * @var IdemIpRaCfg::search_len      the octets of them. The option of the list has 8 octets more, and goes up to a
+ *                                   multiple of 8. With @c options_len it is at most IDEMIP_RA_OPTIONS_BYTES
+ * @var IdemIpRaCfg::search_s        the lifetime of the list, or 0 for three times MaxRtrAdvInterval
+ * @var IdemIpRaCfg::search_ended    the hosts stop their use of the names: the list goes out with a lifetime of 0
  * @var IdemIpRaCfg::reachable_ms    AdvReachableTime, or 0 for unspecified
  * @var IdemIpRaCfg::retrans_ms      AdvRetransTimer, or 0 for unspecified
  * @var IdemIpRaCfg::mtu             AdvLinkMTU, or 0 for no MTU option
@@ -116,6 +127,9 @@ typedef struct
     const uint8_t *mac;
     const uint8_t *options;
     size_t options_len;
+    const uint8_t *search;
+    size_t search_len;
+    uint32_t search_s;
     uint32_t reachable_ms;
     uint32_t retrans_ms;
     uint32_t mtu;
@@ -129,6 +143,7 @@ typedef struct
     embed_bool managed;
     embed_bool other;
     embed_bool answer_unicast;
+    embed_bool search_ended;
 } IdemIpRaCfg;
 
 /** @brief What a bind takes. */

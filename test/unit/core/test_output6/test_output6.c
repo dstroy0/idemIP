@@ -480,6 +480,8 @@ void tearDown(void)
 // Flow Label specification [RFC6437]."
 // RFC 8504 sec 5.12: "Nodes SHOULD support ECN [RFC3168] by implementing an interface for the upper layer to access and
 // by setting the ECN bits in the IP header."
+// RFC 7084 sec 4.2: "If the WAN interface supports Ethernet encapsulation, then the IPv6 CE router MUST support IPv6
+// over Ethernet [RFC2464]."
 void test_a_packet_to_a_known_neighbor_goes_out_at_once(void)
 {
     learn(0u, g_peer, g_peer_mac);

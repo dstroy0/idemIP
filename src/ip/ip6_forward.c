@@ -268,6 +268,8 @@ void idemip_ip6_forward_clear(uint8_t *work)
 // RFC 7084 sec 4.3: "The IPv6 CE router MUST send an ICMPv6 Destination Unreachable message, code 5 (Source address
 // failed ingress/egress policy) for packets forwarded to it that use an address from a prefix that has been
 // invalidated."
+// RFC 7084 sec 4.2: "The IPv6 CE router SHOULD send an ICMPv6 Destination Unreachable message in accordance with
+// Section 3.1 of [RFC4443] back to the source of the packet, if the packet is to be dropped due to this rule."
 void idemip_ip6_forward_decide(uint8_t *work)
 {
     if (!work)

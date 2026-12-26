@@ -995,6 +995,8 @@ static const uint8_t *router_of(uint8_t at)
 // address from the prefix, and the packets of the host for other networks go to the router.
 //
 // RFC 8504 sec 6.3: "Nodes that are routers MUST be able to generate link-local addresses as described in [RFC4862]."
+// RFC 7084 sec 4.3: "The IPv6 CE router MUST support router behavior according to Neighbor Discovery for IPv6
+// [RFC4861]."
 void test_a_router_configures_the_hosts_of_its_link(void)
 {
 #if IDEMIP_ENABLE_ND6_ROUTER

@@ -113,6 +113,9 @@ void test_the_router_uses_the_address_of_its_delegated_prefix(void)
 
 // RFC 7084 sec 4.2 WPD-5: "the next hop for the prefix(es) delegated to the CE router should be the null destination."
 // The provider and the host each get an error, and no packet goes back to where it came from.
+//
+// RFC 7084 sec 4.2: "The IPv6 CE router SHOULD send an ICMPv6 Destination Unreachable message in accordance with
+// Section 3.1 of [RFC4443] back to the source of the packet, if the packet is to be dropped due to this rule."
 void test_the_rest_of_a_delegated_prefix_has_no_route(void)
 {
     delegated();
@@ -701,6 +704,14 @@ void test_the_hint_has_room_for_each_interface(void)
     Ip6Subnets.clear(g_node[0].subnets);
     bind_subnets(WAN, EMBED_TRUE);
     TEST_ASSERT_EQUAL_UINT8(0u, subnets()->hint_len);
+}
+
+// RFC 7084 sec 4.2: "and SHOULD be configurable to ask for more."
+void test_a_person_can_ask_for_a_larger_prefix(void)
+{
+    g_client.pd_hint_len = 48u;
+    delegated();
+    TEST_ASSERT_EQUAL_UINT8(48u, g_server.asked_len);
 }
 
 void test_a_call_with_a_missing_part_is_refused(void)

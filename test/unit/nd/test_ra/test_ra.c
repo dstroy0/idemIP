@@ -486,6 +486,102 @@ void test_the_message_has_each_field_of_the_configuration(void)
     TEST_ASSERT_EQUAL_size_t(16u, IO(work_a)->len);
 }
 
+// Two names, and three octets of padding. The lifetime is three times the greatest interval of 600 seconds, or the one
+// of the configuration, and no more than the largest of the configuration.
+//
+// RFC 8106 sec 5.2: "One or more domain names of the DNSSL that MUST be encoded as described in Section 3.1 of
+// [RFC1035]." RFC 8106 sec 5.2: "the remaining octets other than the encoding parts of the domain name representations
+// MUST be padded with zeros." RFC 8106 sec 5.2: "Lifetime SHOULD by default be at least 3 * MaxRtrAdvInterval." RFC
+// 8106 sec 5.2: "A value of zero means that the DNSSL domain names MUST no longer be used." RFC 7084 sec 4.3: "The IPv6
+// CE router MUST support providing DNS information in the Router Advertisement Recursive DNS Server (RDNSS) and DNS
+// Search List options."
+void test_the_search_list_goes_out_as_its_option(void)
+{
+#if IDEMIP_ENABLE_RA_SEARCH_LIST
+    static const uint8_t names[] = {3u, 'l', 'a', 'n', 7u,  'e', 'x', 'a', 'm', 'p', 'l', 'e',
+                                    0u, 4u,  'h', 'o', 'm', 'e', 4u,  'a', 'r', 'p', 'a', 0u};
+    static const uint8_t options[] = {200u, 1u, 9u, 9u, 9u, 9u, 9u, 9u};
+    static const uint32_t want[4] = {1800u, 7200u, 5000u, 0u};
+    for (unsigned i = 0u; i < 4u; i++)
+    {
+        g_cfg.options = options;
+        g_cfg.options_len = sizeof options;
+        g_cfg.search = names;
+        g_cfg.search_len = sizeof names - ((i == 0u) ? 11u : 0u);
+        g_cfg.search_s = (i == 0u) ? 0u : 7200u;
+        g_cfg.valid_max_s = (i == 0u) ? 0u : ((i == 2u) ? 5000u : 9000u);
+        g_cfg.search_ended = (embed_bool)(i == 3u);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, bind(&g_cfg));
+        to_due(0u);
+        EMBED_CALL(memor.set, MemoriaCfg, .dst = g_out, .val = 0xA5, .bytes = sizeof g_out);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_cap(sizeof g_out));
+        TEST_ASSERT_NOT_NULL(out_opt(200u, 0u));
+        const uint8_t *const option = out_opt(31u, 0u);
+        TEST_ASSERT_NOT_NULL(option);
+        TEST_ASSERT_EQUAL_UINT8((i == 0u) ? 3u : 4u, option[1]);
+        TEST_ASSERT_EQUAL_HEX16(0u, idemip_rd16(option + 2));
+        TEST_ASSERT_EQUAL_UINT32(want[i], idemip_rd32(option + 4));
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(names, option + 8, g_cfg.search_len);
+        for (size_t at = 8u + g_cfg.search_len; at < (size_t)option[1] << 3; at++)
+        {
+            TEST_ASSERT_EQUAL_HEX8(0u, option[at]);
+        }
+        TEST_ASSERT_EQUAL_HEX16(0u, icmp6_build.cksum(g_out, IO(work_a)->len, g_src, IO(work_a)->dst));
+    }
+#endif
+}
+
+// RFC 1035 sec 3.1 has 63 octets for a label and 255 for a name.
+//
+// RFC 8106 sec 5.2: "the domain names MUST NOT be encoded in the compressed form described in Section 4.1.4 of
+// [RFC1035]."
+void test_a_search_list_that_is_not_valid_is_refused(void)
+{
+    static const uint8_t good[] = {1u, 'a', 0u};
+    static const uint8_t no_end[] = {1u, 'a'};
+    static const uint8_t past_end[] = {5u, 'a', 0u};
+    static const uint8_t no_label[] = {0u};
+    static const uint8_t second[] = {1u, 'a', 0u, 0u};
+    static const uint8_t pointer[] = {1u, 'a', 0xC0u, 0u};
+    static uint8_t large[IDEMIP_RA_OPTIONS_BYTES];
+    static const uint8_t options[8] = {200u, 1u};
+    const struct
+    {
+        const uint8_t *names;
+        size_t len;
+        size_t options;
+        embed_bool ok;
+    } list[] = {
+        {good, sizeof good, 0u, EMBED_TRUE},
+        {NULL, 3u, 0u, EMBED_FALSE},
+        {no_end, sizeof no_end, 0u, EMBED_FALSE},
+        {past_end, sizeof past_end, 0u, EMBED_FALSE},
+        {no_label, sizeof no_label, 0u, EMBED_FALSE},
+        {second, sizeof second, 0u, EMBED_FALSE},
+        {pointer, sizeof pointer, 0u, EMBED_FALSE},
+        {good, ~(size_t)0u, 0u, EMBED_FALSE},
+        {large, IDEMIP_RA_OPTIONS_BYTES - 8u, 0u, EMBED_TRUE},
+        {large, IDEMIP_RA_OPTIONS_BYTES - 8u, 8u, EMBED_FALSE},
+        {large, IDEMIP_RA_OPTIONS_BYTES, 0u, EMBED_FALSE},
+    };
+    for (size_t i = 0u; i < sizeof list / sizeof list[0]; i++)
+    {
+        // Names of one label of one octet fill the large one. The first has one octet more where the count is odd.
+        const size_t fill = (list[i].names == large) ? list[i].len : 0u;
+        for (size_t at = 0u; at < fill;)
+        {
+            const size_t label = ((fill - at) % 3u == 0u) ? 1u : 2u;
+            large[at] = (uint8_t)label;
+            EMBED_CALL(memor.set, MemoriaCfg, .dst = large + at + 1u, .val = 'a', .bytes = label);
+            large[at + 1u + label] = 0u;
+            at += label + 2u;
+        }
+        const IdemIpRaCfg cfg = {
+            .options = options, .options_len = list[i].options, .search = list[i].names, .search_len = list[i].len};
+        TEST_ASSERT_EQUAL_INT((IDEMIP_ENABLE_RA_SEARCH_LIST && list[i].ok) ? IDEMIP_OK : IDEMIP_ERR, bind(&cfg));
+    }
+}
+
 // The caller's options can be too long for a buffer that has room for an item.
 void test_a_buffer_with_no_room_for_the_first_options_is_refused(void)
 {
@@ -550,6 +646,8 @@ void test_the_wait_ends_with_the_next_message(void)
 // RFC 4861 sec 4.6.2: "It MUST be initialized to zero by the sender and MUST be ignored by the receiver."
 // RFC 4861 sec 4.6.2: "The bits in the prefix after the prefix length are reserved and MUST be initialized to zero by
 // the sender and ignored by the receiver."
+// RFC 7084 sec 4.3: "The IPv6 CE router MUST support providing DNS information in the Router Advertisement Recursive
+// DNS Server (RDNSS) and DNS Search List options."
 void test_each_kind_of_item_goes_out_as_its_option(void)
 {
     static const uint8_t long_route[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 0, 0xAB, 0xFF, 0xFF};

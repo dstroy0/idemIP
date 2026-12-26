@@ -329,6 +329,8 @@ static void bound_host(const IdemIpDhcp6Cfg *cfg)
 // RFC 9915 sec 18.2.10.1: "The client MUST perform duplicate address detection as per Section 5.4 of [RFC4862]"
 // RFC 8504 sec 6.5: "all hosts SHOULD implement address configuration via DHCPv6."
 // RFC 7084 sec 4.2: "the IPv6 CE router MUST do DHCPv6 address assignment (request an IA_NA option)."
+// RFC 7084 sec 4.2: "When the router is attached to the WAN interface link, it MUST act as an IPv6 host for the
+// purposes of stateless [RFC4862] or stateful [RFC3315] interface address assignment."
 void test_a_router_with_the_m_flag_gives_an_address(void)
 {
     host_with(&g_plain, EMBED_FALSE);
