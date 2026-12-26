@@ -657,6 +657,9 @@ typedef struct
  * @var TcpPcbCtl::pmtu_floor    the sec 7.7 lower bound, "68 bytes for IPv4 and 1280 bytes for IPv6"
  * @var TcpPcbCtl::probe_size    the size of the outstanding or last probe, IP headers included
  * @var TcpPcbCtl::probe_len     the data octets of that probe
+ * @var TcpPcbCtl::saved_pmtu    the eff_pmtu before a probe raised it, while sec 7.8 verifies the larger one, or 0
+ * @var TcpPcbCtl::verify_seq    SND.UNA at that raise
+ * @var TcpPcbCtl::verify_lost   the losses since then
  * @var TcpPcbCtl::ecn_recover   the highest sequence number sent when an ECN-Echo ACK last reduced
  *                               the window, while IDEMIP_TCP_CTL_ECN_RECOVER_SET is set. RFC 3168
  *                               sec 6.1.2: "TCP should not react to congestion indications more than
@@ -810,6 +813,7 @@ typedef struct
     uint32_t rescue_rxt;
     uint32_t probe_seq;
     uint32_t pmtu_deadline;
+    uint32_t verify_seq;
     uint32_t ecn_recover;
     uint32_t sack_left[IDEMIP_TCP_SACK_BLOCKS_MAX];
     uint32_t sack_right[IDEMIP_TCP_SACK_BLOCKS_MAX];
@@ -886,6 +890,8 @@ typedef struct
     uint16_t pmtu_floor;
     uint16_t probe_size;
     uint16_t probe_len;
+    uint16_t saved_pmtu;
+    uint8_t verify_lost;
     uint8_t keep_cnt;
     uint8_t snd_scale;
     uint8_t rcv_scale;

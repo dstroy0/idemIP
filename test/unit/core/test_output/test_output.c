@@ -1869,6 +1869,12 @@ void test_a_redirect_moves_one_destination(void)
 //
 // RFC 1812 sec 4.2.3.3: "When a router is originating an IP datagram, it SHOULD use the scheme described in
 // [INTERNET:14] to limit the datagram's size."
+// RFC 4821 sec 5.2: "The IP layer SHOULD be used to store the cached PMTU value and other shared state such as MTU
+// values reported by ICMP PTB messages."
+// RFC 4821 sec 5.2: "the minimum value SHOULD be stored."
+// RFC 4821 sec 5.2: "Network or subnet numbers MUST NOT be used as representations of a path,"
+// RFC 4821 sec 8: "they SHOULD be fragmented to the Path MTU in the host IP layer even if they are smaller than the MTU
+// of the first link, directly attached to the host."
 void test_a_datagram_too_big_lowers_the_path(void)
 {
     (void)receiver_up();

@@ -3189,6 +3189,11 @@ static uint16_t after_a_black_hole(uint16_t low, uint16_t high)
 
 // RFC 4821 sec 7.5 and sec 7.6.1: the first segment is a probe of the size between the two, and the others have the
 // size that is known. Its ACK makes the size of the probe the known one.
+//
+// RFC 4821 sec 5.1: "When conducting a probe, the Packetization Layer MUST determine the probe packet's final size
+// including IP headers."
+// RFC 4821 sec 7.1: "the Packetization Layer SHOULD create packets of a size less than or equal to eff_pmtu."
+// RFC 4821 sec 8: "Packetization Layers SHOULD avoid sending messages that will require fragmentation"
 void test_the_path_mtu_search_sends_a_probe(void)
 {
     const uint16_t pcb = after_a_black_hole(300u, 576u);

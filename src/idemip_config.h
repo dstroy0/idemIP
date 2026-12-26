@@ -1312,6 +1312,18 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_PLPMTU_CONVERGED >= 1u, "IDEMIP_TCP_PLPMTU_CONVER
 EMBED_STATIC_ASSERT(IDEMIP_TCP_PLPMTU_RAISE_MS >= 300000u,
                     "RFC 4821 sec 7.3: IDEMIP_TCP_PLPMTU_RAISE_MS must not be less than 5 minutes");
 
+/**
+ * @brief RFC 4821 sec 7.8: the losses that take a larger MTU back.
+ *
+ * The section has "loss rate is higher than 10%" as its example. The losses count until ten packets for each one of
+ * them are acknowledged, and the MTU is then verified.
+ */
+#ifndef IDEMIP_TCP_PLPMTU_VERIFY_LOSSES
+#define IDEMIP_TCP_PLPMTU_VERIFY_LOSSES 3u
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_TCP_PLPMTU_VERIFY_LOSSES >= 1u && IDEMIP_TCP_PLPMTU_VERIFY_LOSSES <= 255u,
+                    "IDEMIP_TCP_PLPMTU_VERIFY_LOSSES must be 1 to 255, because the count is one octet");
+
 /** @brief Milliseconds between two TCP timer ticks. */
 #ifndef IDEMIP_TCP_TMR_INTERVAL_MS
 #define IDEMIP_TCP_TMR_INTERVAL_MS 250u
@@ -3953,7 +3965,7 @@ EMBED_STATIC_ASSERT(((IDEMIP_UDP_REASS_CTX_BYTES | IDEMIP_UDP_REASS_ROW_BYTES) &
 #define IDEMIP_TCP_ROUTE_PCB_BYTES (24u * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP4_SOURCE_ROUTE)
 #ifndef IDEMIP_TCP_PCB_CTX_BYTES
 #define IDEMIP_TCP_PCB_CTX_BYTES                                                                                       \
-    (552u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_FASTOPEN_PCB_BYTES + IDEMIP_TCP_AO_CTL_BYTES + IDEMIP_TCP_TW_CTL_BYTES +  \
+    (560u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_FASTOPEN_PCB_BYTES + IDEMIP_TCP_AO_CTL_BYTES + IDEMIP_TCP_TW_CTL_BYTES +  \
      IDEMIP_TCP_ROUTE_PCB_BYTES + IDEMIP_TCP_ACCECN_CTL_BYTES + (2u * IDEMIP_TCP_DSACK_CTL_BYTES))
 #endif
 #define IDEMIP_TCP_PCB_BORROW                                                                                          \
@@ -3970,7 +3982,7 @@ EMBED_STATIC_ASSERT(((IDEMIP_UDP_REASS_CTX_BYTES | IDEMIP_UDP_REASS_ROW_BYTES) &
 // 8-octet pointers. The context behind it is the mark clear leaves, 4 more.
 #ifndef IDEMIP_TCP_IN_CTX_BYTES
 #define IDEMIP_TCP_IN_CTX_BYTES                                                                                        \
-    (432u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_FASTOPEN_IN_BYTES + IDEMIP_TCP_AO_CTL_BYTES + IDEMIP_TCP_TW_CTL_BYTES +   \
+    (440u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_FASTOPEN_IN_BYTES + IDEMIP_TCP_AO_CTL_BYTES + IDEMIP_TCP_TW_CTL_BYTES +   \
      IDEMIP_TCP_ACCECN_CTL_BYTES + IDEMIP_TCP_ACCECN_IN_BYTES + IDEMIP_TCP_DSACK_CTL_BYTES)
 #endif
 #define IDEMIP_TCP_IN_BORROW (IDEMIP_TCP_IN_CTX_BYTES)
@@ -3983,7 +3995,7 @@ EMBED_STATIC_ASSERT(((IDEMIP_UDP_REASS_CTX_BYTES | IDEMIP_UDP_REASS_ROW_BYTES) &
 // with 8-octet pointers. The context behind it is the mark clear leaves.
 #ifndef IDEMIP_TCP_OUT_CTX_BYTES
 #define IDEMIP_TCP_OUT_CTX_BYTES                                                                                       \
-    (544u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_FASTOPEN_OUT_BYTES + IDEMIP_TCP_AO_CTL_BYTES + IDEMIP_TCP_TW_CTL_BYTES +  \
+    (552u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_FASTOPEN_OUT_BYTES + IDEMIP_TCP_AO_CTL_BYTES + IDEMIP_TCP_TW_CTL_BYTES +  \
      IDEMIP_TCP_ACCECN_CTL_BYTES + IDEMIP_TCP_ACCECN_OUT_BYTES + IDEMIP_TCP_DSACK_CTL_BYTES +                          \
      (208u * IDEMIP_ENABLE_IP_OUTPUT))
 #endif
@@ -4288,7 +4300,7 @@ EMBED_STATIC_ASSERT(!IDEMIP_ENABLE_IPV6 || (IDEMIP_OUTPUT_BYTES >= 1280u && IDEM
 #endif
 #ifndef IDEMIP_OUTPUT_CTX_BYTES
 #define IDEMIP_OUTPUT_CTX_BYTES                                                                                        \
-    (184u + (272u * IDEMIP_ENABLE_IPV4) + ((256u + (8u * IDEMIP_NETIF_COUNT)) * IDEMIP_ENABLE_IPV6) +                  \
+    (184u + (272u * IDEMIP_ENABLE_IPV4) + ((264u + (8u * IDEMIP_NETIF_COUNT)) * IDEMIP_ENABLE_IPV6) +                  \
      (16u * IDEMIP_RUNS_IP6_SUBNETS))
 #endif
 // The fragmenter of a row. A row serves one version and then the other, so it has room for the larger one.

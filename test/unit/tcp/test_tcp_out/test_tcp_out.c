@@ -2833,6 +2833,11 @@ static void no_probe(uint8_t *w, const char *why)
 // RFC 4821 sec 7.2: search_high is "the largest possible packet that might be supported by the flow",
 // search_low "1024 bytes", and eff_pmtu starts at search_high, which sec 7.2 calls conservative. An IPv6
 // flow starts search_low at the RFC 8200 minimum link MTU of 1280.
+//
+// RFC 4821 sec 7.1: "The initial value of search_low SHOULD be conservatively low,"
+// RFC 4821 sec 7.2: "It is RECOMMENDED that search_low be initially set to an MTU size that is likely to work over a
+// very wide range of environments."
+// RFC 4821 sec 7.2: "The initial value for search_low SHOULD be configurable."
 void test_pmtu_init_starts_eff_pmtu_at_search_high_and_search_low_at_the_configured_value(void)
 {
     pmtu_conn(work_a);
@@ -2867,6 +2872,9 @@ void test_pmtu_init_starts_eff_pmtu_at_search_high_and_search_low_at_the_configu
 // sec 7.1: "When such a packet is acknowledged, it is effectively an 'implicit probe' and search_low
 // SHOULD be raised to the size of the acknowledged packet." sec 7.3: "When probing has converged, a
 // timer SHOULD be set. When the timer expires, search_high should be reset to its initial value".
+//
+// RFC 4821 sec 7.3: "Each Packetization Layer MUST determine when probing has converged,"
+// RFC 4821 sec 7.3: "The value for this timer MUST NOT be less than 5 minutes"
 void test_an_acknowledged_full_sized_packet_is_an_implicit_probe_and_convergence_sets_the_raise_timer(void)
 {
     pmtu_conn(work_a);
@@ -2900,6 +2908,12 @@ void test_an_acknowledged_full_sized_packet_is_an_implicit_probe_and_convergence
 
 // sec 7.4's preconditions, each in turn, and sec 7.3's binary search for the size: halfway between
 // search_low 1024 and search_high 1500 is 1262, which carries 1222 data octets after 40 of headers.
+//
+// RFC 4821 sec 7.4: "Before sending a probe, the flow MUST meet at least the following conditions:"
+// RFC 4821 sec 7.4: "the timely loss detection algorithms in most protocols have pre-conditions that SHOULD be
+// satisfied before sending a probe."
+// RFC 4821 sec 7.4: "the sender SHOULD have enough data queued and sufficient receiver window to send the probe plus at
+// least Tcprexmtthresh"
 void test_a_probe_goes_only_when_each_rfc_4821_precondition_holds(void)
 {
     upward_conn(work_a);
@@ -2957,8 +2971,17 @@ void test_a_probe_goes_only_when_each_rfc_4821_precondition_holds(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
 }
 
+// Ten packets for each loss: the 10% of sec 7.8.
+#define VERIFY_PACKETS (10u * (uint32_t)IDEMIP_TCP_PLPMTU_VERIFY_LOSSES)
+
 // sec 7.6.1: "Set search_low to the probe size. If the probe size is larger than the eff_pmtu, raise
 // eff_pmtu to the probe size." The next probe halves the range that is left.
+//
+// RFC 4821 sec 4: "Whenever the MTU is raised, the congestion state variables MUST be rescaled so as not to raise the
+// window size in bytes"
+// RFC 4821 sec 7.1: "the Packetization Layer MUST select a probe size that is larger than search_low and smaller than
+// or equal to search_high."
+// RFC 4821 sec 7.6: "When a probe has completed, the result SHOULD be processed as follows,"
 void test_an_acknowledged_probe_raises_search_low_and_eff_pmtu(void)
 {
     upward_conn(work_a);
@@ -2970,22 +2993,110 @@ void test_an_acknowledged_probe_raises_search_low_and_eff_pmtu(void)
     TcpOut.pmtu_acked(work_a);
     TEST_ASSERT_TRUE_MESSAGE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_PROBE) != 0u, "a probe in part acknowledged");
 
+    const uint32_t cwnd = IO(work_a)->ctl.cwnd;
     IO(work_a)->vars.snd_una = 2222u;
     TcpOut.pmtu_acked(work_a);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(cwnd, IO(work_a)->ctl.cwnd, "a larger MTU raises no window in octets");
     TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_PROBE) == 0u);
     TEST_ASSERT_EQUAL_UINT16(1262u, IO(work_a)->ctl.search_low);
     TEST_ASSERT_EQUAL_UINT16(1262u, IO(work_a)->ctl.eff_pmtu);
 
+    // The next probe waits for the verification of this size (sec 7.8).
+    TcpOut.pmtu_probe(work_a);
+    TEST_ASSERT_FALSE(IO(work_a)->res.probe);
+    IO(work_a)->vars.snd_una += (VERIFY_PACKETS * 1262u) - 1u;
+    IO(work_a)->vars.snd_nxt = IO(work_a)->vars.snd_una;
+    TcpOut.pmtu_acked(work_a);
+    TcpOut.pmtu_probe(work_a);
+    TEST_ASSERT_FALSE(IO(work_a)->res.probe);
+    IO(work_a)->vars.snd_una++;
+    IO(work_a)->vars.snd_nxt = IO(work_a)->vars.snd_una;
+    TcpOut.pmtu_acked(work_a);
     TcpOut.pmtu_probe(work_a);
     TEST_ASSERT_TRUE(IO(work_a)->res.probe);
     TEST_ASSERT_EQUAL_UINT16(1381u, IO(work_a)->ctl.probe_size);
-    TEST_ASSERT_EQUAL_UINT32(2222u, IO(work_a)->res.seg_seq);
+    TEST_ASSERT_EQUAL_UINT32(IO(work_a)->vars.snd_una, IO(work_a)->res.seg_seq);
+}
+
+// A probe of 1262 octets that the peer acknowledged.
+static void raised_conn(uint8_t *w)
+{
+    upward_conn(w);
+    TcpOut.pmtu_probe(w);
+    IO(w)->vars.snd_nxt = 2222u;
+    IO(w)->vars.snd_una = 2222u;
+    IO(w)->pmtu_args.mtu = 0u;
+    TcpOut.pmtu_acked(w);
+    TEST_ASSERT_EQUAL_UINT16(1262u, IO(w)->ctl.eff_pmtu);
+}
+
+// One timeout of a segment that went out one time.
+static void times_out(uint8_t *w)
+{
+    IO(w)->ctl.nrtx = 0u;
+    IO(w)->ctl.rto = 1000u;
+    TcpOut.rtx_expire(w);
+}
+
+// RFC 4821 sec 7.8: "an implementation SHOULD implement some form of MTU verification, such that if increasing eff_pmtu
+// results in a sharp increase in loss rate, it will fall back to using a lower MTU."
+//
+// RFC 4821 sec 7.6.1: "the Packetization Layer SHOULD conduct MTU verification as described in Section 7.8."
+// RFC 4821 sec 7.8: "it will fall back to using a lower MTU."
+// RFC 4821 sec 7.8: "A RECOMMENDED strategy would be to save the value of eff_pmtu before raising it."
+// RFC 4821 sec 7.8: "The saved value of eff_pmtu SHOULD be restored, and search_high reduced in the same manner as in a
+// probe failure."
+// RFC 4821 sec 7.8: "PLPMTUD implementations SHOULD implement MTU verification."
+void test_losses_after_a_larger_mtu_bring_the_one_before_back(void)
+{
+    raised_conn(work_a);
+    for (unsigned i = 1u; i < IDEMIP_TCP_PLPMTU_VERIFY_LOSSES; i++)
+    {
+        times_out(work_a);
+        TEST_ASSERT_EQUAL_UINT16(1262u, IO(work_a)->ctl.eff_pmtu);
+    }
+    times_out(work_a);
+    TEST_ASSERT_EQUAL_UINT16(1024u, IO(work_a)->ctl.eff_pmtu);
+    TEST_ASSERT_EQUAL_UINT16(1024u, IO(work_a)->ctl.search_low);
+    TEST_ASSERT_EQUAL_UINT16(1261u, IO(work_a)->ctl.search_high);
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->ctl.pmtu_deadline != (uint32_t)IDEMIP_TCP_TIMER_OFF,
+                             "the next probe waits as it does after a failure");
+
+    // A size that is verified stays with the same losses.
+    raised_conn(work_a);
+    IO(work_a)->vars.snd_una += VERIFY_PACKETS * 1262u;
+    IO(work_a)->vars.snd_nxt = IO(work_a)->vars.snd_una;
+    TcpOut.pmtu_acked(work_a);
+    for (unsigned i = 0u; i <= IDEMIP_TCP_PLPMTU_VERIFY_LOSSES; i++)
+    {
+        times_out(work_a);
+    }
+    TEST_ASSERT_EQUAL_UINT16(1262u, IO(work_a)->ctl.eff_pmtu);
+
+    // A router that names a lower MTU, and a black hole, end the verification.
+    raised_conn(work_a);
+    IO(work_a)->pmtu_args.mtu = 1100u;
+    TcpOut.pmtu_ptb(work_a);
+    for (unsigned i = 0u; i < IDEMIP_TCP_PLPMTU_VERIFY_LOSSES; i++)
+    {
+        times_out(work_a);
+    }
+    TEST_ASSERT_EQUAL_UINT16(1100u, IO(work_a)->ctl.eff_pmtu);
 }
 
 // sec 7.6.2: "set search_high to the probe size minus one", and "PLPMTUD MUST NOT probe again until an
 // interval that is larger than the expected interval between congestion control events", "the same
 // number of round trips as the current congestion window in packets". Fast retransmit sets cwnd to
 // the cut of 4222 and 3 * 500, one round trip of 100 milliseconds for each whole packet of 500.
+//
+// RFC 4821 sec 4: "To use PLPMTUD, a Packetization Layer MUST have a loss reporting mechanism that provides the sender
+// with timely and accurate indications of which packets were lost in the network."
+// RFC 4821 sec 4: "Normal congestion control algorithms MUST remain in effect under all conditions except when only an
+// isolated probe packet is detected as lost."
+// RFC 4821 sec 4: "If any other data loss is detected, standard congestion control MUST take place."
+// RFC 4821 sec 6.1: "timeouts SHOULD NOT be used as the primary mechanism for loss indication unless there are no other
+// alternatives."
+// RFC 4821 sec 7.6: "When a probe has completed, the result SHOULD be processed as follows,"
 void test_a_probe_lost_alone_lowers_search_high_and_holds_the_next_probe_back(void)
 {
     upward_conn(work_a);
@@ -3081,6 +3192,13 @@ void test_a_failed_probe_below_eff_pmtu_brings_eff_pmtu_down_and_convergence_set
 // sec 7.7 at R1: "If eff_pmtu is larger than search_low, set eff_pmtu to search_low. Otherwise, set both
 // eff_pmtu and search_low to the initial value for search_low. Upon additional successive timeouts,
 // search_low and eff_pmtu SHOULD be halved, with a lower bound of 68 bytes for IPv4".
+//
+// RFC 4821 sec 7.1: "if an "implicit probe" is lost, it MUST NOT be treated as a probe failure as a true probe would
+// be."
+// RFC 4821 sec 7.7: "SHOULD be taken as an indication of some significantly disruptive event in the network,"
+// RFC 4821 sec 7.7: "the RECOMMENDED first recovery action is to treat this as a detected ICMP black hole"
+// RFC 4821 sec 7.7: "Upon additional successive timeouts, search_low and eff_pmtu SHOULD be halved, with a lower bound
+// of 68 bytes for IPv4 and 1280 bytes for IPv6."
 void test_a_black_hole_at_r1_drops_eff_pmtu_then_halves_it_on_each_later_timeout(void)
 {
     pmtu_conn(work_a);
@@ -3108,6 +3226,15 @@ void test_a_black_hole_at_r1_drops_eff_pmtu_then_halves_it_on_each_later_timeout
     pmtu_conn(work_a);
     IO(work_a)->ctl.search_low = 1300u;
     IO(work_a)->ctl.eff_pmtu = 1300u;
+    IO(work_a)->ctl.nrtx = (uint8_t)(IDEMIP_TCP_R1 - 1u);
+    TcpOut.rtx_expire(work_a);
+    TEST_ASSERT_EQUAL_UINT16(1024u, IO(work_a)->ctl.search_low);
+    TEST_ASSERT_EQUAL_UINT16(1024u, IO(work_a)->ctl.eff_pmtu);
+
+    // sec 7.7 has the initial value of search_low for both, where a black hole before this one left less.
+    pmtu_conn(work_a);
+    IO(work_a)->ctl.search_low = 300u;
+    IO(work_a)->ctl.eff_pmtu = 300u;
     IO(work_a)->ctl.nrtx = (uint8_t)(IDEMIP_TCP_R1 - 1u);
     TcpOut.rtx_expire(work_a);
     TEST_ASSERT_EQUAL_UINT16(1024u, IO(work_a)->ctl.search_low);
@@ -3144,6 +3271,27 @@ void test_a_packet_too_big_bounds_the_path_and_ends_a_probe_it_matches(void)
     TcpOut.pmtu_ptb(work_a);
     TEST_ASSERT_EQUAL_UINT16(68u, IO(work_a)->ctl.eff_pmtu);
     TEST_ASSERT_EQUAL_UINT16(68u, IO(work_a)->ctl.search_high);
+}
+
+// RFC 4821 sec 4: "Whenever the MTU is reduced (e.g., when processing ICMP PTB messages), the congestion state variable
+// SHOULD be rescaled so as not to raise the window size in packets."
+//
+// RFC 4821 sec 4: "the congestion state variable SHOULD be rescaled so as not to raise the window size in packets."
+void test_a_lower_mtu_raises_no_window_in_packets(void)
+{
+    pmtu_conn(work_a);
+    IO(work_a)->ctl.cwnd = 15000u;
+    IO(work_a)->pmtu_args.mtu = 1500u;
+    TcpOut.pmtu_ptb(work_a);
+    TEST_ASSERT_EQUAL_UINT32(15000u, IO(work_a)->ctl.cwnd);
+    IO(work_a)->pmtu_args.mtu = 1000u;
+    TcpOut.pmtu_ptb(work_a);
+    TEST_ASSERT_EQUAL_UINT16(1000u, IO(work_a)->ctl.eff_pmtu);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(10000u, IO(work_a)->ctl.cwnd, "ten packets before, and ten packets after");
+    IO(work_a)->ctl.cwnd = 0xFFFFFFFFu;
+    IO(work_a)->pmtu_args.mtu = 500u;
+    TcpOut.pmtu_ptb(work_a);
+    TEST_ASSERT_EQUAL_UINT32(0x7FFFFFFFu, IO(work_a)->ctl.cwnd);
 }
 
 // Before convergence the deadline only holds the next probe back, so its end changes no variable.

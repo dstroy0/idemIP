@@ -1159,6 +1159,8 @@ static uint8_t out_copy(uint8_t *work, const Ip4Path *path, embed_bool inhibited
 // RFC 1812 sec 4.2.3.2: "it SHOULD use that mapping, and MAY be configurable to use the link layer broadcast instead."
 // RFC 1812 sec 5.3.4: "When a router sends a packet as a Link Layer broadcast, the IP destination address MUST be a
 // legal IP broadcast or IP multicast address."
+// RFC 4821 sec 8: "they SHOULD be fragmented to the Path MTU in the host IP layer even if they are smaller than the MTU
+// of the first link, directly attached to the host."
 static void out_place(uint8_t *work, uint8_t index, const Ip4Path *path, const OutputSend4Args *args, uint16_t ident)
 {
     const OutputCtx *const ctx = OUT_CTX(work);
@@ -1870,6 +1872,11 @@ static IdemIpStatus out_path_error(uint8_t *work)
     return too_big ? out_too_big(work, quote) : out_redirect(work, quote);
 }
 
+// RFC 4821 sec 5.2: "The IP layer SHOULD be used to store the cached PMTU value and other shared state such as MTU
+// values reported by ICMP PTB messages."
+//
+// RFC 4821 sec 5.2: "the minimum value SHOULD be stored."
+// RFC 4821 sec 5.2: "Network or subnet numbers MUST NOT be used as representations of a path,"
 void idemip_output_icmp4(uint8_t *work)
 {
     if (!work)
