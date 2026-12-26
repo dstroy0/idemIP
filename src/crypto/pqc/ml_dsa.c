@@ -459,14 +459,20 @@ static void dsa_matrix(DsaWork *set, const uint8_t *rho, uint32_t row, uint32_t 
     while (have < DSA_N)
     {
         (void)sha3.squeeze(DSA_SPONGE(set), set->part, IDEMIP_SHAKE128_RATE);
-        for (uint32_t at = 0u; at < IDEMIP_SHAKE128_RATE && have < DSA_N; at += 3u)
+        // A read has eight octets, and six of them are two samples. The array is longer than the block, so the last
+        // read is in it.
+        for (uint32_t at = 0u; at < IDEMIP_SHAKE128_RATE && have < DSA_N; at += 6u)
         {
-            const uint32_t value = (uint32_t)set->part[at] | ((uint32_t)set->part[at + 1u] << 8) |
-                                   (((uint32_t)set->part[at + 2u] & 0x7Fu) << 16);
-            if (value < DSA_Q)
+            const uint64_t both = idemip_rd64_le(set->part + at);
+            for (uint32_t shift = 0u; shift < 48u; shift += 24u)
             {
-                out->value[have] = value;
-                have++;
+                // Explicit cast narrows to the low 32 bits, and the mask leaves the 23 of a sample.
+                const uint32_t value = (uint32_t)(both >> shift) & 0x7FFFFFu;
+                if (value < DSA_Q && have < DSA_N)
+                {
+                    out->value[have] = value;
+                    have++;
+                }
             }
         }
     }

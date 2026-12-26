@@ -322,13 +322,15 @@ static void kem_matrix(KemWork *set, const uint8_t *rho, uint32_t first, uint32_
     while (have < KEM_N)
     {
         (void)sha3.squeeze(KEM_SPONGE(set), set->octets, IDEMIP_SHAKE128_RATE);
-        for (uint32_t at = 0u; at < IDEMIP_SHAKE128_RATE; at += 3u)
+        // A read has eight octets, and six of them are four samples. The array is longer than the block, so the last
+        // read is in it.
+        for (uint32_t at = 0u; at < IDEMIP_SHAKE128_RATE && have < KEM_N; at += 6u)
         {
-            const uint32_t two = (uint32_t)set->octets[at] | ((uint32_t)set->octets[at + 1u] << 8) |
-                                 ((uint32_t)set->octets[at + 2u] << 16);
-            for (uint32_t shift = 0u; shift < 24u; shift += KEM_FULL)
+            const uint64_t four = idemip_rd64_le(set->octets + at);
+            for (uint32_t shift = 0u; shift < 48u; shift += KEM_FULL)
             {
-                const uint32_t value = (two >> shift) & 0xFFFu;
+                // Explicit cast narrows to the low 32 bits, and the mask leaves the 12 of a sample.
+                const uint32_t value = (uint32_t)(four >> shift) & 0xFFFu;
                 if (value < KEM_Q && have < KEM_N)
                 {
                     // Explicit cast narrows a number that is less than q.

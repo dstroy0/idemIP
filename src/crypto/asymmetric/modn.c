@@ -240,14 +240,15 @@ void idemip_modn_read(uint32_t *out, uint32_t words, const uint8_t *in, size_t l
             left -= 4u;
             word = idemip_rd32(in + left);
         }
+        else if (left != 0u)
+        {
+            // The octets in front of the last whole word are the high ones. Explicit cast narrows three octets at most.
+            word = (uint32_t)idemip_rd_be(in, left);
+            left = 0u;
+        }
         else
         {
-            // The octets in front of the last whole word are the high ones.
-            for (size_t octet = 0u; octet < left; octet++)
-            {
-                word = (word << 8) | in[octet];
-            }
-            left = 0u;
+            // The number has ended, and each word above it is zero.
         }
         out[at] = word;
     }

@@ -1559,7 +1559,7 @@ src/crypto/asymmetric/ed25519.c:idemip_ed25519_public_key 25cb3ea06029 f3a6e8ad4
 src/crypto/asymmetric/ed25519.c:idemip_ed25519_sign b02b2715a010 f3a6e8ad48e1
 src/crypto/asymmetric/ed25519.c:idemip_ed25519_verify b5c96fdc209c f49ce604c251
 src/crypto/asymmetric/fe25519.c:idemip_fe25519_swap 4a4b36a32830 34bc42067be2
-src/crypto/asymmetric/modn.c:idemip_modn_read bfb083f47acb 1cc7205f32ea
+src/crypto/asymmetric/modn.c:idemip_modn_read 46d435009b5e 1cc7205f32ea
 src/crypto/asymmetric/modn.c:idemip_modn_write 4de21abf8ef7 1cc7205f32ea
 src/crypto/asymmetric/p256.c:idemip_p256_generate e3a6fcc2e690 40592550a0b9
 src/crypto/asymmetric/p256.c:idemip_p256_mul 413b67aca0e1 b73fe2ed8ebb
@@ -1697,7 +1697,7 @@ src/crypto/pqc/ml_dsa.c:dsa_low eb01395fcbf0 9f149664cc6c
 src/crypto/pqc/ml_dsa.c:dsa_low_good 893e901766c4 5aff124a981f
 src/crypto/pqc/ml_dsa.c:dsa_make b73c668b8ea1 5ab9bec5f6c4
 src/crypto/pqc/ml_dsa.c:dsa_mask ad8360928169 5aff124a981f
-src/crypto/pqc/ml_dsa.c:dsa_matrix abe0999641e0 cc63949da032
+src/crypto/pqc/ml_dsa.c:dsa_matrix bd429d4f4f27 cc63949da032
 src/crypto/pqc/ml_dsa.c:dsa_mul ddc5071d5698 cc63949da032
 src/crypto/pqc/ml_dsa.c:dsa_multiply_add c106866b017c cc63949da032
 src/crypto/pqc/ml_dsa.c:dsa_once 1896419071b2 188db433b0ba
@@ -1740,7 +1740,7 @@ src/crypto/pqc/ml_kem.c:kem_give 1686b31bc341 f7b5f845712e
 src/crypto/pqc/ml_kem.c:kem_hash e7668fd07965 efa6e6cd17ae
 src/crypto/pqc/ml_kem.c:kem_inverse 18f44cf26575 f7b5f845712e
 src/crypto/pqc/ml_kem.c:kem_make 262d4b09e2c2 2ce7423fb9e1
-src/crypto/pqc/ml_kem.c:kem_matrix 48cebbafd70b f7b5f845712e
+src/crypto/pqc/ml_kem.c:kem_matrix 29ced6be6dc5 f7b5f845712e
 src/crypto/pqc/ml_kem.c:kem_mul 1910ec31a650 f7b5f845712e
 src/crypto/pqc/ml_kem.c:kem_multiply_add 8d2f8d133b8a f7b5f845712e
 src/crypto/pqc/ml_kem.c:kem_multiply_pair f13615bf2179 f7b5f845712e
@@ -1783,7 +1783,7 @@ src/crypto/pqc/slh_dsa.c:slh_list_take 2003adbd716e ba616c39005e
 src/crypto/pqc/slh_dsa.c:slh_message_digest e9eb23f3abe6 ab9c9ff3783a
 src/crypto/pqc/slh_dsa.c:slh_next_leaf c12d28f2bbd2 404537ce2d68
 src/crypto/pqc/slh_dsa.c:slh_node_digits 3a7490680114 404537ce2d68
-src/crypto/pqc/slh_dsa.c:slh_number 454c516f1218 404537ce2d68
+src/crypto/pqc/slh_dsa.c:slh_number 25cc5901b6c8 404537ce2d68
 src/crypto/pqc/slh_dsa.c:slh_one bc480ea2bf59 ba616c39005e
 src/crypto/pqc/slh_dsa.c:slh_pair_len 9dd0db468ea8 404537ce2d68
 src/crypto/pqc/slh_dsa.c:slh_pair_public 4461dfe31853 f4dad59544d6
@@ -1987,11 +1987,11 @@ src/dhcp/dhcp6.c:dhcp6_time_due 14d34e73b3eb 530329934325
 src/dhcp/dhcp6.c:dhcp6_time_s b24cf9d1ad3c ce755b309e27
 src/dhcp/dhcp6.c:dhcp6_timed e6bb484e6712 bd85553b97a6
 src/dhcp/dhcp6.c:dhcp6_wants d3ab3935ce4d 9cd658337871
-src/dhcp/dhcp6.c:dhcp6_write c31e4381b15b 9f3315fe5c71
+src/dhcp/dhcp6.c:dhcp6_write cf4bf7986e55 9f3315fe5c71
 src/dhcp/dhcp6.c:idemip_dhcp6_bind 7b17bd52f5e3 -
 src/dhcp/dhcp6.c:idemip_dhcp6_confirm f0719dda5017 db6c59cb833d
 src/dhcp/dhcp6.c:idemip_dhcp6_hold b8dcd7161380 ccf5ba5da466
-src/dhcp/dhcp6.c:idemip_dhcp6_input ff542bfe1489 aff2c9b5fba3
+src/dhcp/dhcp6.c:idemip_dhcp6_input 54eafb815900 aff2c9b5fba3
 src/dhcp/dhcp6.c:idemip_dhcp6_refresh f548d934f61a 5d4c61784c46
 src/dhcp/dhcp6.c:idemip_dhcp6_release 9517c3184813 89023a3b5378
 src/dhcp/dhcp6.c:idemip_dhcp6_start 49e8ca49f113 73920ada6ba3
@@ -3125,7 +3125,7 @@ src/tcp/tcp_in.c:idemip_tcp_accecn_ace 62423729ba98 7f8458d18e20
 src/tcp/tcp_in.c:idemip_tcp_accecn_feedback 4408386506d7 9bd901eaa873
 src/tcp/tcp_in.c:idemip_tcp_accecn_option_owed cb2487fe7299 4f3c8a950416
 src/tcp/tcp_in.c:idemip_tcp_accecn_option_plan 698ba8dbfed2 6d4ac28e8a1f
-src/tcp/tcp_in.c:idemip_tcp_accecn_option_put 7aa16a45adcf b65574ecc586
+src/tcp/tcp_in.c:idemip_tcp_accecn_option_put 38d1786af8f9 b65574ecc586
 src/tcp/tcp_in.c:idemip_tcp_accecn_received 7b3251efa112 2befe6b4c678
 src/tcp/tcp_in.c:idemip_tcp_accecn_reflect 1b0eaa7e5f46 ab2fbf785427
 src/tcp/tcp_in.c:idemip_tcp_accecn_syn 6760a6911258 c37660c3fbe4
@@ -3142,7 +3142,7 @@ src/tcp/tcp_in.c:tcp_icmp_class f83e13c02cb1 8d8660ef667b
 src/tcp/tcp_in.c:tcp_icmp_class4 bd97db84a9ab 8d8660ef667b
 src/tcp/tcp_in.c:tcp_icmp_class6 e010e645ccc0 8d8660ef667b
 src/tcp/tcp_in.c:tcp_in_above_una 8af22a19e920 fa6de0dd9048
-src/tcp/tcp_in.c:tcp_in_accecn_option 6e98fdb2f649 b2b7342bada2
+src/tcp/tcp_in.c:tcp_in_accecn_option 935cbf377cff b2b7342bada2
 src/tcp/tcp_in.c:tcp_in_ack_in_range 87f1b84e8e48 8d02c72051eb
 src/tcp/tcp_in.c:tcp_in_ack_new 2b5059c6f04d 0d91688367f5
 src/tcp/tcp_in.c:tcp_in_ack_text eb53f966ce23 86a411515440
@@ -3174,7 +3174,6 @@ src/tcp/tcp_in.c:tcp_in_put_ack cdc96ba68013 fc8dab744c73
 src/tcp/tcp_in.c:tcp_in_put_challenge d7e15e4d35c6 2a4f13d5077f
 src/tcp/tcp_in.c:tcp_in_put_counted 5586d77f2185 49cd4b24dc36
 src/tcp/tcp_in.c:tcp_in_put_refusal 14d73be3caac e446f393c2c1
-src/tcp/tcp_in.c:tcp_in_rd24 5e993016ef00 b2b7342bada2
 src/tcp/tcp_in.c:tcp_in_result_clear ff5398485e67 3a9f8be6a839
 src/tcp/tcp_in.c:tcp_in_rst_in_window e6c3775bef4b 1957a7726d53
 src/tcp/tcp_in.c:tcp_in_sack_update 9dc029d865d5 fa6de0dd9048
@@ -3387,11 +3386,11 @@ src/udp/udp.c:udplite_cov_valid bc3439c14c92 a083e94517c6
 src/udp/udp_defines.h:IDEMIP_UDPLITE_COV_MIN 49938a90b46a 88bf6c39664a
 src/udp/udp_options.c:idemip_udp_options_build 6bf001637256 5618cbe2c7d6
 src/udp/udp_options.c:idemip_udp_options_read 540ab6b465cf 05dceafdfbda
-src/udp/udp_options.c:udp_opt_apc 53f981d3bfef 572d01f59a20
+src/udp/udp_options.c:udp_opt_apc eefa38ed4e17 572d01f59a20
 src/udp/udp_options.c:udp_opt_frag 24e35919c5b9 e0d44e6bea96
 src/udp/udp_options.c:udp_opt_length eed7d3aaa220 bc5629b5013a
 src/udp/udp_options.c:udp_opt_one 5074c0205cc8 bc5629b5013a
-src/udp/udp_options.c:udp_opt_put e105fe787b6c e4d1fe2c1f5a
+src/udp/udp_options.c:udp_opt_put e335aba3ab4c e4d1fe2c1f5a
 src/udp/udp_options.c:udp_opt_value 3aed7aa6fe28 bc5629b5013a
 src/udp/udp_options.c:udp_opt_walk ea581e528761 79bd7eb75cdc
 src/udp/udp_out.c:udp_out_build 0970e3aa809c d4cb43dc9197

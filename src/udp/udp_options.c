@@ -141,9 +141,7 @@ static void udp_opt_apc(const UdpOptWalk *walk)
     if (walk->head == UDP_OPT_HDR_LEN && walk->len == IDEMIP_UDP_OPT_LEN_APC)
     {
         const uint32_t crc = idemip_udp_options_crc32c(walk->udp + IDEMIP_UDP_HDR_LEN, data);
-        const uint32_t sent =
-            (uint32_t)opt[2] | ((uint32_t)opt[3] << 8) | ((uint32_t)opt[4] << 16) | ((uint32_t)opt[5] << 24);
-        walk->out->apc_failed = (embed_bool)(crc != sent);
+        walk->out->apc_failed = (embed_bool)(crc != idemip_rd32_le(opt + UDP_OPT_HDR_LEN));
     }
 }
 
@@ -418,11 +416,7 @@ static void udp_opt_put(uint8_t *opt, uint8_t kind, const UdpOptions *set, uint3
     switch (kind)
     {
     case IDEMIP_UDP_OPT_APC:
-        // Explicit casts narrow each octet of the CRC, the low one first.
-        value[0] = (uint8_t)crc;
-        value[1] = (uint8_t)(crc >> 8);
-        value[2] = (uint8_t)(crc >> 16);
-        value[3] = (uint8_t)(crc >> 24);
+        idemip_wr32_le(value, crc);
         break;
     case IDEMIP_UDP_OPT_MDS:
         idemip_wr16(value, set->mds);

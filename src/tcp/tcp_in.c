@@ -329,11 +329,6 @@ static embed_bool tcp_in_fastopen_len_ok(uint8_t len)
 #endif
 
 #if IDEMIP_ENABLE_TCP_ACCECN
-static uint32_t tcp_in_rd24(const uint8_t *at)
-{
-    return ((uint32_t)at[0] << 16) | idemip_rd16(at + 1);
-}
-
 // RFC 9768 sec 3.2.3 has a reader take "those whole 3-octet fields that fit within the length and ignore the remainder
 // of the option", for each Length. The option on a SYN "MUST be ignored" (sec 3.2.3.2.1), and the caller has that test.
 //
@@ -351,17 +346,17 @@ static void tcp_in_accecn_option(TcpInOpts *opts, const uint8_t *opt, uint8_t ki
     opts->accecn_fields = 0u;
     if (count > 0u)
     {
-        *(order1 ? &opts->accecn_e1b : &opts->accecn_e0b) = tcp_in_rd24(field);
+        *(order1 ? &opts->accecn_e1b : &opts->accecn_e0b) = idemip_rd24(field);
         opts->accecn_fields |= order1 ? (uint8_t)IDEMIP_TCP_ACCECN_E1B : (uint8_t)IDEMIP_TCP_ACCECN_E0B;
     }
     if (count > 1u)
     {
-        opts->accecn_ceb = tcp_in_rd24(field + IDEMIP_TCP_OPT_ACCECN_FIELD);
+        opts->accecn_ceb = idemip_rd24(field + IDEMIP_TCP_OPT_ACCECN_FIELD);
         opts->accecn_fields |= (uint8_t)IDEMIP_TCP_ACCECN_CEB;
     }
     if (count > 2u)
     {
-        *(order1 ? &opts->accecn_e0b : &opts->accecn_e1b) = tcp_in_rd24(field + (2u * IDEMIP_TCP_OPT_ACCECN_FIELD));
+        *(order1 ? &opts->accecn_e0b : &opts->accecn_e1b) = idemip_rd24(field + (2u * IDEMIP_TCP_OPT_ACCECN_FIELD));
         opts->accecn_fields |= order1 ? (uint8_t)IDEMIP_TCP_ACCECN_E0B : (uint8_t)IDEMIP_TCP_ACCECN_E1B;
     }
 }
@@ -2694,9 +2689,7 @@ void idemip_tcp_accecn_option_put(const TcpPcbAccecn *state, uint8_t *at, uint8_
         {
             value = state->r_e1b;
         }
-        // Explicit casts narrow the 24 bits of a field, in network order.
-        field[0] = (uint8_t)(value >> 16);
-        idemip_wr16(field + 1, (uint16_t)value);
+        idemip_wr24(field, value);
         field += IDEMIP_TCP_OPT_ACCECN_FIELD;
     }
 }

@@ -785,12 +785,7 @@ static void slh_message_digest(const SlhCall *call, const uint8_t *randomizer, c
 // FIPS 205 sec 4.4 Algorithm 2 steps 1 to 5.
 static uint64_t slh_number(const uint8_t *in, uint32_t len)
 {
-    uint64_t number = 0u;
-    for (uint32_t at = 0u; at < len; at++)
-    {
-        number = (number << 8) | in[at];
-    }
-    return number;
+    return idemip_rd_be(in, len);
 }
 
 // The tree and the key pair that the digest selects. They go to the address of the forest too.

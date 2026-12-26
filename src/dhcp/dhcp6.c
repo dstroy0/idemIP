@@ -981,9 +981,7 @@ static size_t dhcp6_write(uint8_t *work, uint8_t type, uint8_t *out, size_t cap)
 
     // sec 8: msg-type is one octet and transaction-id is the three that follow it.
     out[IDEMIP_DHCP6_MSG_OFF_TYPE] = type;
-    out[IDEMIP_DHCP6_MSG_OFF_XID] = (uint8_t)(ctx->xid >> 16);
-    out[IDEMIP_DHCP6_MSG_OFF_XID + 1u] = (uint8_t)(ctx->xid >> 8);
-    out[IDEMIP_DHCP6_MSG_OFF_XID + 2u] = (uint8_t)ctx->xid;
+    idemip_wr24(out + IDEMIP_DHCP6_MSG_OFF_XID, ctx->xid);
 
     uint8_t codes[DHCP6_SENT_OPTIONS];
     uint8_t count = 0u;
@@ -2248,8 +2246,7 @@ void idemip_dhcp6_input(uint8_t *work)
         return;
     }
     // sec 16.3 and sec 16.10: the transaction-id must match the one the client sent.
-    uint32_t xid = ((uint32_t)msg[IDEMIP_DHCP6_MSG_OFF_XID] << 16) |
-                   ((uint32_t)msg[IDEMIP_DHCP6_MSG_OFF_XID + 1u] << 8) | (uint32_t)msg[IDEMIP_DHCP6_MSG_OFF_XID + 2u];
+    const uint32_t xid = idemip_rd24(msg + IDEMIP_DHCP6_MSG_OFF_XID);
     if (ctx->state == IDEMIP_DHCP6_IDLE || ctx->state == IDEMIP_DHCP6_BOUND || xid != ctx->xid)
     {
         return;

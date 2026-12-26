@@ -228,9 +228,7 @@ EMBED_INLINE void idemip_ip4_addr_mcast_mac(uint8_t *out, uint32_t group)
     out[0] = IDEMIP_IP4_MCAST_MAC_0;
     out[1] = IDEMIP_IP4_MCAST_MAC_1;
     out[2] = IDEMIP_IP4_MCAST_MAC_2;
-    out[3] = (uint8_t)((low >> 16) & 0xFFu);
-    out[4] = (uint8_t)((low >> 8) & 0xFFu);
-    out[5] = (uint8_t)(low & 0xFFu);
+    idemip_wr24(out + 3, low);
 }
 
 // ---------------------------------------------------------------------------
