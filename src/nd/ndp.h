@@ -54,7 +54,8 @@ EMBED_BEGIN_DECLS
  * @var NdpBindArgs::rdnss      the DNS servers of the routers (RFC 8106), or null
  * @var NdpBindArgs::resolver   the stub resolver, or null. It gets the list of @c rdnss after each change
  * @var NdpBindArgs::dnssl      the search list of the routers (RFC 8106), or null
- * @var NdpBindArgs::nat64      the NAT64 prefixes of the routers (RFC 8781), or null
+ * @var NdpBindArgs::nat64      the NAT64 prefixes (RFC 8781), or null. With @c resolver, a host whose routers give none
+ *                              asks a DNS server for them (RFC 7050)
  * @var NdpBindArgs::pd_preferred the prefixes with the P flag, for a node that uses DHCPv6 prefix delegation, or null.
  * A node without it "MUST ignore the P flag" (RFC 9762 sec 7.1)
  * @var NdpBindArgs::ra         the Router Advertisements of this interface, after their bind, or null. It needs @c
@@ -68,6 +69,8 @@ EMBED_BEGIN_DECLS
  * @var NdpBindArgs::index      the interface
  * @var NdpBindArgs::temporary  each prefix also gets a temporary address (RFC 8981). It needs @c iid
  * @var NdpBindArgs::optimistic an address of a prefix is in use during its test (RFC 4429)
+ * @var NdpBindArgs::no_nat64_query the interface sends no DNS query for the NAT64 prefixes (RFC 7050 sec 6). The
+ * servers of the resolver are those of the node, so an interface in a network of its own has this set
  * @var NdpBindArgs::router     the interface advertises. Its Neighbor Advertisements have the Router flag, and it takes
  *                              no configuration from another router (RFC 4861 sec 6.2.7)
  */
@@ -102,6 +105,9 @@ typedef struct
     uint8_t index;
     embed_bool temporary;
     embed_bool optimistic;
+#if IDEMIP_RUNS_NAT64_DNS
+    embed_bool no_nat64_query;
+#endif
     embed_bool router;
 } NdpBindArgs;
 

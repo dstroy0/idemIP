@@ -23,6 +23,7 @@ extern void test_a_full_list_gives_up_the_prefix_that_expires_first(void);
 extern void test_a_record_gives_a_prefix_of_each_length(void);
 extern void test_a_well_known_address_that_is_there_twice_does_not_mark_the_prefix(void);
 extern void test_a_record_asks_for_a_new_query_before_it_expires(void);
+extern void test_the_last_record_of_an_answer_ends_the_answer_before_it(void);
 extern void test_the_prefix_of_a_router_comes_before_that_of_a_record(void);
 extern void test_the_wait_ends_with_a_prefix(void);
 extern void test_an_option_that_repeats_the_list_changes_nothing(void);
@@ -94,16 +95,17 @@ int main(void)
   run_test(test_a_null_operand_is_refused, "test_a_null_operand_is_refused", 156);
   run_test(test_each_prefix_length_gives_the_address_of_rfc_6052_table_1, "test_each_prefix_length_gives_the_address_of_rfc_6052_table_1", 174);
   run_test(test_the_well_known_prefix_takes_global_addresses_alone, "test_the_well_known_prefix_takes_global_addresses_alone", 207);
-  run_test(test_extract_takes_the_longest_prefix_that_the_address_has, "test_extract_takes_the_longest_prefix_that_the_address_has", 234);
-  run_test(test_an_unusable_option_is_ignored, "test_an_unusable_option_is_ignored", 260);
-  run_test(test_the_lifetime_of_a_prefix_runs_and_ends, "test_the_lifetime_of_a_prefix_runs_and_ends", 289);
-  run_test(test_a_full_list_gives_up_the_prefix_that_expires_first, "test_a_full_list_gives_up_the_prefix_that_expires_first", 312);
-  run_test(test_a_record_gives_a_prefix_of_each_length, "test_a_record_gives_a_prefix_of_each_length", 338);
-  run_test(test_a_well_known_address_that_is_there_twice_does_not_mark_the_prefix, "test_a_well_known_address_that_is_there_twice_does_not_mark_the_prefix", 360);
-  run_test(test_a_record_asks_for_a_new_query_before_it_expires, "test_a_record_asks_for_a_new_query_before_it_expires", 388);
-  run_test(test_the_prefix_of_a_router_comes_before_that_of_a_record, "test_the_prefix_of_a_router_comes_before_that_of_a_record", 417);
-  run_test(test_the_wait_ends_with_a_prefix, "test_the_wait_ends_with_a_prefix", 445);
-  run_test(test_an_option_that_repeats_the_list_changes_nothing, "test_an_option_that_repeats_the_list_changes_nothing", 472);
+  run_test(test_extract_takes_the_longest_prefix_that_the_address_has, "test_extract_takes_the_longest_prefix_that_the_address_has", 236);
+  run_test(test_an_unusable_option_is_ignored, "test_an_unusable_option_is_ignored", 262);
+  run_test(test_the_lifetime_of_a_prefix_runs_and_ends, "test_the_lifetime_of_a_prefix_runs_and_ends", 291);
+  run_test(test_a_full_list_gives_up_the_prefix_that_expires_first, "test_a_full_list_gives_up_the_prefix_that_expires_first", 314);
+  run_test(test_a_record_gives_a_prefix_of_each_length, "test_a_record_gives_a_prefix_of_each_length", 345);
+  run_test(test_a_well_known_address_that_is_there_twice_does_not_mark_the_prefix, "test_a_well_known_address_that_is_there_twice_does_not_mark_the_prefix", 367);
+  run_test(test_a_record_asks_for_a_new_query_before_it_expires, "test_a_record_asks_for_a_new_query_before_it_expires", 395);
+  run_test(test_the_last_record_of_an_answer_ends_the_answer_before_it, "test_the_last_record_of_an_answer_ends_the_answer_before_it", 425);
+  run_test(test_the_prefix_of_a_router_comes_before_that_of_a_record, "test_the_prefix_of_a_router_comes_before_that_of_a_record", 455);
+  run_test(test_the_wait_ends_with_a_prefix, "test_the_wait_ends_with_a_prefix", 483);
+  run_test(test_an_option_that_repeats_the_list_changes_nothing, "test_an_option_that_repeats_the_list_changes_nothing", 510);
 
   return UNITY_END();
 }

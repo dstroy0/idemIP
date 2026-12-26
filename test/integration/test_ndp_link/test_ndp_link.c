@@ -680,6 +680,9 @@ void test_a_question_goes_to_the_name_server_of_a_router(void)
 #if IDEMIP_RUNS_RESOLVER
     g_questions = 0u;
     g_station = name_server;
+#if IDEMIP_RUNS_NAT64_DNS
+    g_config[0].no_nat64_query = EMBED_TRUE; // the case counts the questions of the application
+#endif
     hosts_up(1u);
     run_for(4000u);
     advertisement(1800u, 0u);

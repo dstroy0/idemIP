@@ -337,11 +337,14 @@ typedef struct
  *
  * @var DnsLookupArgs::name the name, NUL terminated
  * @var DnsLookupArgs::type the QTYPE the answer must carry
+ * @var DnsLookupArgs::fresh an address in the cache is no answer. The lookup is BUSY until a question of its own has
+ * its end. A Name Error and a failure in the cache stay the answer for their time (RFC 9520 sec 3.2)
  */
 typedef struct
 {
     const char *name;
     uint16_t type;
+    embed_bool fresh;
 } DnsLookupArgs;
 
 /**

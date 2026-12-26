@@ -153,6 +153,11 @@ static embed_bool nat64_prefix_take(uint8_t *prefix, const uint8_t *from, uint8_
 // The length of the prefix in front of a well-known IPv4 address, or 0. RFC 7050 sec 3: "The node MUST check on octet
 // boundaries to ensure a 32-bit well-known IPv4 address value is present only once in an IPv6 address." The first loop
 // counts it at the places of RFC 6052 sec 2.2, and the second counts it at each other octet.
+//
+// RFC 7050 sec 3: "the node SHALL determine the used address format by searching the received IPv6 addresses for the
+// WKN's well-known IPv4 addresses."
+// RFC 7050 sec 3: "The node SHALL assume the well-known IPv4 addresses might be found at the locations specified by
+// [RFC6052],"
 static uint8_t nat64_wka_len(const uint8_t *addr, uint32_t wka)
 {
     uint8_t found = 0u;
@@ -274,6 +279,9 @@ static embed_bool nat64_begin(uint8_t *work)
 // One prefix with its lifetime into the list. RFC 8781 sec 4.1: "A lifetime of 0 indicates that the prefix SHOULD NOT
 // be used anymore." A record with a TTL of 0 is for its own query alone (RFC 1035 sec 3.2.1), so the list drops that
 // also.
+//
+// RFC 7050 sec 3: "The node SHALL cache the replies it receives during the Pref64::/n discovery procedure, and it
+// SHOULD repeat the discovery process ten seconds before the TTL"
 static void nat64_apply(uint8_t *work, const uint8_t *prefix, uint8_t len, uint32_t lifetime_s, embed_bool from_dns,
                         IdemIpMs now)
 {
@@ -314,6 +322,22 @@ static void nat64_apply(uint8_t *work, const uint8_t *prefix, uint8_t len, uint3
     // A TTL that is not past the ten seconds has its query when it ends, which bounds the rate of the queries.
     entry->ask = (embed_bool)(from_dns && lifetime_s > IDEMIP_NAT64_REFRESH_S);
     nat64_publish(work, index);
+    io->prefixes = nat64_count(work);
+}
+
+// Each entry whose time does not end at @p end out of the list. The records of one answer end together.
+static void nat64_keep_alone(uint8_t *work, IdemIpMs end)
+{
+    Nat64Io *const io = NAT64_IO(work);
+    for (uint8_t at = nat64_count(work); at > 0u; at--)
+    {
+        if (nat64_expire_at(NAT64_AT(work, at - 1u)) != end)
+        {
+            // Explicit cast narrows the index, which is below the count.
+            nat64_delete_at(work, (uint8_t)(at - 1u));
+            io->changed = EMBED_TRUE;
+        }
+    }
     io->prefixes = nat64_count(work);
 }
 
@@ -367,6 +391,8 @@ void idemip_nat64_option_in(uint8_t *work)
 // RFC 7050 sec 3: "A node MUST look through all of the received AAAA resource records", so the caller has one call for
 // each. When the first well-known IPv4 address is not there exactly once, "the node SHALL repeat the search with the
 // other well-known IPv4 address."
+//
+// RFC 2181 sec 5.4 has the records of a new answer take the place of the old ones, and none of the two sets is a merge.
 void idemip_nat64_aaaa_in(uint8_t *work)
 {
     if (!work || !nat64_begin(work))
@@ -385,12 +411,20 @@ void idemip_nat64_aaaa_in(uint8_t *work)
     len = (len != 0u) ? len : nat64_wka_len(addr, IDEMIP_NAT64_WKA_SECOND);
     const embed_bool router = (embed_bool)(io->prefixes != 0u && !NAT64_AT(work, 0u)->from_dns);
     uint8_t prefix[IDEMIP_IP6_ADDR_LEN];
-    if (len == 0u || router || !nat64_prefix_take(prefix, addr, len))
+    if (router)
     {
         return;
     }
-    io->ignored = EMBED_FALSE;
-    nat64_apply(work, prefix, len, io->aaaa_args.ttl_s, EMBED_TRUE, nat64_now(work, io->aaaa_args.now_ms));
+    const IdemIpMs now = nat64_now(work, io->aaaa_args.now_ms);
+    if (len != 0u && nat64_prefix_take(prefix, addr, len))
+    {
+        io->ignored = EMBED_FALSE;
+        nat64_apply(work, prefix, len, io->aaaa_args.ttl_s, EMBED_TRUE, now);
+    }
+    if (io->aaaa_args.last)
+    {
+        nat64_keep_alone(work, now + idemip_ms_from_s(io->aaaa_args.ttl_s));
+    }
 }
 
 void idemip_nat64_get(uint8_t *work)
@@ -409,6 +443,9 @@ void idemip_nat64_get(uint8_t *work)
 
 // RFC 6052 sec 2.3: "Concatenate the prefix, the 32 bits of the IPv4 address, and the suffix", with the octet "u" at
 // zero.
+//
+// RFC 7050 sec 3: "a node SHALL use that Pref64::/n for both local synthesis and for detecting synthesis done by the
+// DNS64 server on the network."
 void idemip_nat64_synth(uint8_t *work)
 {
     if (!work || !nat64_begin(work))
@@ -437,6 +474,8 @@ void idemip_nat64_synth(uint8_t *work)
 
 // RFC 7050 sec 3 has a node use each prefix "when determining whether other received IPv6 addresses are synthetic". The
 // longest prefix that the address has is the one, as in a route. RFC 6052 sec 2.2 has the receiver ignore the suffix.
+//
+// RFC 7050 sec 3: "a node SHOULD use all of them when determining whether other received IPv6 addresses are synthetic."
 void idemip_nat64_extract(uint8_t *work)
 {
     if (!work || !nat64_begin(work))
@@ -469,6 +508,8 @@ void idemip_nat64_extract(uint8_t *work)
     io->status = nat64_pair_ok(io->prefix, best_len, io->ip4) ? IDEMIP_OK : IDEMIP_ERR;
 }
 
+// RFC 7050 sec 3: "The node SHALL cache the replies it receives during the Pref64::/n discovery procedure, and it
+// SHOULD repeat the discovery process ten seconds before the TTL"
 void idemip_nat64_tick(uint8_t *work)
 {
     if (!work || !nat64_begin(work))

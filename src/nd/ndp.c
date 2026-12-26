@@ -43,6 +43,13 @@ EMBED_BEGIN_DECLS
 #define NDP_PREFIX_LEN 8u
 #define NDP_LLADDR_OPT_LEN 8u
 #define NDP_NONCE_OPT_LEN 8u
+#if IDEMIP_RUNS_NAT64_DNS
+// The first query waits for the Router Advertisement, which can have the prefixes.
+#define NDP_NAT64_DELAY_MS 1000u
+// How often this unit looks for the answer while the question is out.
+#define NDP_NAT64_LOOK_MS 100u
+#define NDP_MS_PER_S 1000u
+#endif
 
 // Where an address came from.
 EMBED_ENUM_BYTE(NdpKind,
@@ -105,6 +112,10 @@ typedef struct
 #if IDEMIP_ENABLE_ND6_ROUTER
     embed_bool routers;  // this node is in the group of the routers
     uint16_t advert_len; // the octets of the Router Advertisement that waits, or 0
+#endif
+#if IDEMIP_RUNS_NAT64_DNS
+    uint32_t ask_ms;  // the time of the next look at the query for the NAT64 prefixes
+    embed_bool renew; // the query goes even with prefixes of the last one in the list
 #endif
 } NdpCtx;
 
@@ -1671,6 +1682,10 @@ static embed_bool ndp_watch(uint8_t *work)
     {
         ctx->starts++;
         NDP_IO(work)->runs = (uint8_t)(ctx->starts | 0x80u); // the bit has each one apart from 0
+#if IDEMIP_RUNS_NAT64_DNS
+        ctx->ask_ms = ctx->now_ms + NDP_NAT64_DELAY_MS;
+        ctx->renew = EMBED_TRUE; // the link can be one of another network
+#endif
         const NdpMake make = {.prefix = g_ndp_link_local,
                               .valid_s = NDP_INFINITE,
                               .preferred_s = NDP_INFINITE,
@@ -1786,6 +1801,9 @@ static embed_bool ndp_age_lists(uint8_t *work)
         nat->tick_args.now_ms = ctx->now_ms;
         Nat64.tick(ctx->cfg.nat64);
         event |= (nat->status == IDEMIP_OK) ? IDEMIP_NDP_EV_SERVERS : 0u;
+#if IDEMIP_RUNS_NAT64_DNS
+        NDP_CTX(work)->renew = (embed_bool)(ctx->renew || nat->refresh);
+#endif
     }
 #endif
 #if IDEMIP_ENABLE_PD_PREFERRED
@@ -1846,6 +1864,107 @@ static embed_bool ndp_run_tests(uint8_t *work)
     return (embed_bool)(index == NDP_NONE || ndp_tested(work, index));
 }
 
+#if IDEMIP_RUNS_NAT64_DNS
+// Whether this host needs the query. It has one to ask, and no router gives it a prefix.
+//
+// RFC 7050 sec 6: "A node SHOULD implement a configuration knob for disabling the Pref64::/n discovery feature."
+static embed_bool ndp_wants_nat64(uint8_t *work)
+{
+    const NdpCtx *const ctx = NDP_CTX(work);
+    const NdpBindArgs *const cfg = &ctx->cfg;
+    if (cfg->nat64 == NULL || cfg->resolver == NULL || cfg->no_nat64_query || cfg->router ||
+        IDEMIP_RESOLVER_IO(cfg->resolver)->servers == 0u)
+    {
+        return EMBED_FALSE;
+    }
+    Nat64Io *const nat = IDEMIP_NAT64_IO(cfg->nat64);
+    nat->map_args.index = 0u;
+    Nat64.get(cfg->nat64);
+    return (embed_bool)(nat->status != IDEMIP_OK || (nat->from_dns && ctx->renew));
+}
+
+// The records of the answer in the list, in the order that the server gave. The return is the prefixes there.
+//
+// RFC 7050 sec 3: "A node MUST look through all of the received AAAA resource records to collect one or more
+// Pref64::/n."
+// RFC 7050 sec 3: "The node MUST use all learned Pref64::/n when performing local IPv6 address synthesis and use the
+// prefixes in the order received from the DNS64 server."
+// RFC 7050 sec 3: "IPv6 addresses MUST be synthesized by using all discovered Pref64::/n prefixes in the received
+// order."
+static uint8_t ndp_take_nat64(uint8_t *work)
+{
+    const NdpCtx *const ctx = NDP_CTX(work);
+    const ResolverIo *const dns = IDEMIP_RESOLVER_IO(ctx->cfg.resolver);
+    Nat64Io *const nat = IDEMIP_NAT64_IO(ctx->cfg.nat64);
+    embed_bool changed = EMBED_FALSE;
+    uint8_t held = 0u;
+    for (uint8_t i = 0u; i < dns->count; i++)
+    {
+        nat->aaaa_args = (Nat64AaaaArgs){.addr = dns->addrs + ((size_t)i * IDEMIP_DNS_ADDR_LEN),
+                                         .ttl_s = dns->ttl_s,
+                                         .now_ms = ctx->now_ms,
+                                         .last = (embed_bool)(i + 1u == dns->count)};
+        Nat64.aaaa_in(ctx->cfg.nat64);
+        changed = (embed_bool)(changed || nat->changed);
+        held = nat->prefixes;
+    }
+    ndp_tell(work, changed ? IDEMIP_NDP_EV_SERVERS : 0u);
+    return held;
+}
+
+// The query for the prefixes, and its answer. The question goes past the cache, which can have the answer of another
+// network.
+//
+// RFC 7050 sec 3: "SHALL send a DNS query for AAAA resource records of the Well-Known IPv4-only Name"
+// RFC 7050 sec 3: "In the case of timeout, the node SHOULD retransmit the DNS query like any other DNS query the node
+// makes [RFC1035]."
+// RFC 7050 sec 3: "the node MUST obey the Time to Live (TTL) [RFC1035] of the response before resending the AAAA
+// resource record query."
+static embed_bool ndp_ask_nat64(uint8_t *work)
+{
+    NdpCtx *const ctx = NDP_CTX(work);
+    if (ms.sooner(1u, ctx->now_ms, ctx->ask_ms) != 0u)
+    {
+        return EMBED_FALSE;
+    }
+    if (!ndp_wants_nat64(work))
+    {
+        ctx->ask_ms = ctx->now_ms;
+        return EMBED_FALSE;
+    }
+    ResolverIo *const dns = IDEMIP_RESOLVER_IO(ctx->cfg.resolver);
+    const ResolverNameArgs other = dns->name_args; // the question of the application stays where it is
+    dns->name_args = (ResolverNameArgs){.name = IDEMIP_NAT64_WKN,
+                                        .type = IDEMIP_DNS_TYPE_AAAA,
+                                        .fresh = EMBED_TRUE,
+                                        .as_given = EMBED_TRUE,
+                                        .now_ms = ctx->now_ms,
+                                        .rand = ndp_random(work)};
+    Resolver.resolve(ctx->cfg.resolver);
+    dns->name_args = other;
+    if (dns->status == IDEMIP_BUSY)
+    {
+        ctx->ask_ms = ctx->now_ms + NDP_NAT64_LOOK_MS;
+        return EMBED_FALSE;
+    }
+    if (dns->failed)
+    {
+        // The cache of the resolver has the failure, and it says how long the question waits (RFC 9520 sec 3.2).
+        ctx->ask_ms = ctx->now_ms + (IDEMIP_DNS_FAIL_TTL_S * NDP_MS_PER_S);
+        return EMBED_TRUE;
+    }
+    ctx->renew = EMBED_FALSE;
+    ctx->ask_ms = ctx->now_ms + ((ndp_take_nat64(work) != 0u) ? 0u : IDEMIP_NAT64_RETRY_S * NDP_MS_PER_S);
+    return EMBED_TRUE;
+}
+#else
+static embed_bool ndp_ask_nat64(uint8_t *work)
+{
+    (void)work;
+    return EMBED_FALSE;
+}
+#endif
+
 static embed_bool ndp_step(uint8_t *work)
 {
     const NdpCtx *const ctx = NDP_CTX(work);
@@ -1854,7 +1973,8 @@ static embed_bool ndp_step(uint8_t *work)
         return EMBED_TRUE;
     }
     return (embed_bool)(ctx->up && ctx->linked && !ctx->disabled &&
-                        (ndp_owed(work) || ndp_retry(work) || ndp_run_tests(work) || ndp_advertise(work)));
+                        (ndp_owed(work) || ndp_retry(work) || ndp_run_tests(work) || ndp_advertise(work) ||
+                         ndp_ask_nat64(work)));
 }
 
 // --- the entries --------------------------------------------------------------------------------
@@ -2347,6 +2467,9 @@ static uint32_t ndp_until_send(uint8_t *work)
         const NdpRow *const row = NDP_ROW_AT(work, i);
         until = (row->state == NDP_WAIT) ? ms.sooner(until, now_ms, row->at_ms) : until;
     }
+#if IDEMIP_RUNS_NAT64_DNS
+    until = ndp_wants_nat64(work) ? ms.sooner(until, now_ms, NDP_CTX(work)->ask_ms) : until;
+#endif
 #if IDEMIP_ENABLE_ND6_ROUTER
     if (cfg->ra != NULL && ndp_own(work) != NDP_NONE)
     {

@@ -76,11 +76,16 @@ typedef struct
  * @var ResolverNameArgs::type   IDEMIP_DNS_TYPE_A or IDEMIP_DNS_TYPE_AAAA
  * @var ResolverNameArgs::now_ms the millisecond clock
  * @var ResolverNameArgs::rand   a random word. RFC 5452 sec 9.2 has the ID and the port unpredictable
+ * @var ResolverNameArgs::fresh  an address in the cache is no answer, and a question goes out (@ref
+ * DnsLookupArgs::fresh)
+ * @var ResolverNameArgs::as_given the addresses keep the order of the server, and not that of @ref OutputNs::rank
  */
 typedef struct
 {
     const char *name;
     uint16_t type;
+    embed_bool fresh;
+    embed_bool as_given;
     uint32_t now_ms;
     uint32_t rand;
 } ResolverNameArgs;
@@ -151,7 +156,7 @@ typedef struct
  * @var ResolverIo::ttl_s    the TTL of the answer
  * @var ResolverIo::addr     the first address of the answer: 16 octets with @c ipv6, and 4 without
  * @var ResolverIo::addrs    each address of the answer, IDEMIP_DNS_ADDR_LEN octets apart, or null. They have the order
- *                           of @ref OutputNs::rank, and they stay until the next call
+ *                           of @ref OutputNs::rank or of the server, and they stay until the next call
  * @var ResolverIo::count    the addresses at @ref ResolverIo::addrs
  * @var ResolverIo::more     the name has more addresses than IDEMIP_DNS_ADDRESSES
  * @var ResolverIo::text     the host name that reverse found, NUL terminated. It stays until the next question of

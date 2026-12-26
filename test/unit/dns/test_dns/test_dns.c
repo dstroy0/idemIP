@@ -1971,6 +1971,85 @@ void test_lookup_names_the_question_working_on_the_name(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
 }
 
+static IdemIpStatus looks_past_the_cache(void)
+{
+    IDEMIP_DNS_IO(work_a)->lookup_args.fresh = EMBED_TRUE;
+    look(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    IDEMIP_DNS_IO(work_a)->lookup_args.fresh = EMBED_FALSE;
+    return IDEMIP_DNS_IO(work_a)->status;
+}
+
+static uint8_t asks_again(void)
+{
+    IDEMIP_DNS_IO(work_a)->query_args =
+        (DnsQueryArgs){.name = NAME, .type = IDEMIP_DNS_TYPE_A, .xid = (uint16_t)XID, .src_port = (uint16_t)SPORT};
+    Dns.query(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
+    put_on_the_wire(work_a, IDEMIP_DNS_IO(work_a)->query);
+    return IDEMIP_DNS_IO(work_a)->query;
+}
+
+// A caller that needs a new answer looks past an address in the cache. It has the result of its own question, and each
+// other caller has the address of the cache until then.
+void test_a_fresh_lookup_looks_past_an_address_in_the_cache(void)
+{
+    static const uint8_t later[4] = {192u, 0u, 2u, 99u};
+    put_on_the_wire(work_a, ask(work_a, NAME, IDEMIP_DNS_TYPE_A));
+    deliver_ok(work_a, good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u));
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, looks_past_the_cache(), "the question has its end");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, looks_past_the_cache());
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DNS_QUERIES, IDEMIP_DNS_IO(work_a)->query);
+    TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_DNS_IO(work_a)->count);
+
+    const uint8_t slot = asks_again();
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, looks_past_the_cache());
+    TEST_ASSERT_EQUAL_UINT8(slot, IDEMIP_DNS_IO(work_a)->query);
+    look(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(g_ans4, IDEMIP_DNS_IO(work_a)->addr, 4);
+
+    deliver_ok(work_a, good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, later, 4u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, looks_past_the_cache());
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(later, IDEMIP_DNS_IO(work_a)->addr, 4);
+}
+
+// An answer with no time to live, and one with no record, are the results of the question. The address in the cache is
+// not.
+void test_a_fresh_lookup_has_the_result_of_its_question_alone(void)
+{
+    static const uint8_t later[4] = {192u, 0u, 2u, 99u};
+    put_on_the_wire(work_a, ask(work_a, NAME, IDEMIP_DNS_TYPE_A));
+    deliver_ok(work_a, good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, looks_past_the_cache());
+    (void)asks_again();
+    deliver_ok(work_a, good_response(NAME, IDEMIP_DNS_TYPE_A, 0u, later, 4u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, looks_past_the_cache());
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(later, IDEMIP_DNS_IO(work_a)->addr, 4);
+    TEST_ASSERT_EQUAL_UINT32(0u, IDEMIP_DNS_IO(work_a)->ttl_s);
+
+    (void)asks_again();
+    const size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, later, 4u);
+    (void)w16(g_msg, IDEMIP_DNS_HDR_OFF_ANCOUNT, 0u);
+    deliver_ok(work_a, len);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, looks_past_the_cache());
+    look(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
+}
+
+// A name that does not exist stays so for its time, and a failure does too (RFC 9520 sec 3.2). A fresh lookup does not
+// end the one or the other.
+void test_a_fresh_lookup_keeps_to_the_time_of_a_name_error(void)
+{
+    put_on_the_wire(work_a, ask(work_a, NAME, IDEMIP_DNS_TYPE_A));
+    const size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    (void)w16(g_msg, IDEMIP_DNS_HDR_OFF_FLAGS, (uint16_t)(0x8180u | IDEMIP_DNS_RCODE_NAME_ERR));
+    deliver_ok(work_a, len);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, looks_past_the_cache());
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_DNS_RCODE_NAME_ERR, IDEMIP_DNS_IO(work_a)->rcode);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, looks_past_the_cache());
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_DNS_NEG_TTL_S, IDEMIP_DNS_IO(work_a)->ttl_s);
+}
+
 // flush empties the answers, so a name that was cached goes back to BUSY.
 void test_flush_drops_a_cached_answer(void)
 {

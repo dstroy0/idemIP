@@ -2535,6 +2535,30 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_RATE_TOKEN_MS >= 1u && IDEMIP_DHCP6_RATE_TOKEN_
 #endif
 
 /**
+ * @brief The DNS query for the NAT64 prefixes that a host sends by itself (RFC 7050): 1 on, 0 off.
+ *
+ * RFC 7050 sec 6: "A node SHOULD implement a configuration knob for disabling the Pref64::/n discovery feature." With
+ * 0, or without the resolver, a host has the prefixes of its routers alone.
+ */
+#ifndef IDEMIP_ENABLE_NAT64_DNS
+#define IDEMIP_ENABLE_NAT64_DNS 1
+#endif
+
+/**
+ * @brief The seconds until the next query, after an answer with no NAT64 prefix.
+ *
+ * RFC 7050 sec 3: "In the case of a negative response (NXDOMAIN, NODATA), the node MUST obey the Time to Live (TTL)
+ * [RFC1035] of the response before resending the AAAA resource record query." The resolver does not read the SOA record
+ * that has this time. RFC 2308 sec 5 has one to three hours as a good value and more than one day as a bad one, so one
+ * day covers it. A new link has its query at once.
+ */
+#ifndef IDEMIP_NAT64_RETRY_S
+#define IDEMIP_NAT64_RETRY_S 86400u
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_NAT64_RETRY_S >= 3600u && IDEMIP_NAT64_RETRY_S <= 604800u,
+                    "IDEMIP_NAT64_RETRY_S must be one hour to one week");
+
+/**
  * @brief Neighbor Discovery and address configuration that run by themselves (RFC 4861, RFC 4862): 1 on, 0 off.
  *
  * src/nd/ndp.h runs nd6, dad, slaac, iid, rdnss and nat64 of one interface. Dispatch gives it each message, and the
@@ -2651,6 +2675,9 @@ EMBED_STATIC_ASSERT(IDEMIP_UDP_OUT_FRAME_BYTES >= 128u && IDEMIP_UDP_OUT_FRAME_B
 #define IDEMIP_RUNS_RESOLVER                                                                                           \
     (IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_IP_OUTPUT && (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6) &&                     \
      IDEMIP_ENABLE_RESOLVER)
+/** @brief The build has the query for the NAT64 prefixes. */
+#define IDEMIP_RUNS_NAT64_DNS                                                                                          \
+    (IDEMIP_RUNS_RESOLVER && IDEMIP_ENABLE_IPV6 && IDEMIP_ENABLE_NDP && IDEMIP_ENABLE_NAT64 && IDEMIP_ENABLE_NAT64_DNS)
 
 /**
  * @brief The servers that the resolver knows, from each source and each interface.
@@ -3647,9 +3674,9 @@ EMBED_STATIC_ASSERT(IDEMIP_DNSSL_NAMES >= 1u && IDEMIP_DNSSL_NAMES <= 254u, "IDE
 #ifndef IDEMIP_NAT64_ENTRY_SHIFT
 #define IDEMIP_NAT64_ENTRY_SHIFT 5u
 #endif
-// Spans the operand block and the context together: 120 and 12 octets on a target with 8-octet pointers.
+// Spans the operand block and the context together: 128 and 12 octets on a target with 8-octet pointers.
 #ifndef IDEMIP_NAT64_CTX_BYTES
-#define IDEMIP_NAT64_CTX_BYTES 144u
+#define IDEMIP_NAT64_CTX_BYTES 152u
 #endif
 #define IDEMIP_NAT64_BORROW                                                                                            \
     (IDEMIP_ENABLE_NAT64 * (IDEMIP_NAT64_CTX_BYTES + (IDEMIP_NAT64_PREFIXES << IDEMIP_NAT64_ENTRY_SHIFT)))
@@ -3686,7 +3713,7 @@ EMBED_STATIC_ASSERT((IDEMIP_PD_PREFERRED_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
 #endif
 // Spans the operand block and the context together. The assert in ndp.c refuses a size that does not hold the two.
 #ifndef IDEMIP_NDP_CTX_BYTES
-#define IDEMIP_NDP_CTX_BYTES 432u
+#define IDEMIP_NDP_CTX_BYTES (432u + (16u * IDEMIP_RUNS_NAT64_DNS))
 #endif
 /**
  * @brief The Router Advertisement of an interface, which waits here for its place in the ring.

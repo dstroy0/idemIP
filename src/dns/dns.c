@@ -1175,11 +1175,15 @@ static void dns_lookup_cached(uint8_t *work)
     }
 
     uint8_t j = dns_cache_find(work, a->name, a->type, io->now_ms);
+    embed_bool usable = (embed_bool)!a->fresh;
     if (pending < IDEMIP_DNS_QUERIES)
     {
-        dns_lookup_ended(work, pending, (embed_bool)(j < IDEMIP_DNS_ENTRIES));
+        // A fresh lookup has the address that its own question put in the cache, and no other one.
+        const DnsQuery *const q = DNS_QUERY_AT(work, pending);
+        usable = (embed_bool)(usable || (q->state == IDEMIP_DNS_QUERY_DONE && !q->once));
+        dns_lookup_ended(work, pending, (embed_bool)(j < IDEMIP_DNS_ENTRIES && usable));
     }
-    if (j >= IDEMIP_DNS_ENTRIES)
+    if (j >= IDEMIP_DNS_ENTRIES || (!usable && DNS_ENTRY_AT(work, j)->state == IDEMIP_DNS_ENTRY_VALID))
     {
         return;
     }
@@ -1236,6 +1240,8 @@ void idemip_dns_lookup(uint8_t *work)
  *
  * RFC 6891 sec 6.2.3: "Implementations SHOULD use their largest configured or implemented values as a starting point in
  * an EDNS transaction in the absence of previous knowledge about the destination server."
+ *
+ * RFC 7050 sec 3: "a node MUST set the 'Checking Disabled (CD)' bit to zero"
  */
 static void dns_build_query(uint8_t *work)
 {

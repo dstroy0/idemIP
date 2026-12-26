@@ -184,7 +184,8 @@ static void serve(const uint8_t *frame)
     static const Addr6 servers = {0xFFu, 0x02u, [13] = 1u, [15] = 2u};
     const uint8_t *const ip = frame + IDEMIP_ETH_HDR_LEN;
     const uint8_t *const udp = ip + IDEMIP_IPV6_HDR_LEN;
-    if (idemip_eth_type(frame) != IDEMIP_ETHERTYPE_IPV6 || idemip_ip6_next_hdr(ip) != IDEMIP_UDP_PROTO)
+    if (idemip_eth_type(frame) != IDEMIP_ETHERTYPE_IPV6 || idemip_ip6_next_hdr(ip) != IDEMIP_UDP_PROTO ||
+        idemip_udp_dst_port(udp) == 53u) // the server of names is silent
     {
         return;
     }

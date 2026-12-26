@@ -80,12 +80,15 @@ typedef struct
  * @var Nat64AaaaArgs::addr   the address of the record, IDEMIP_IP6_ADDR_LEN octets
  * @var Nat64AaaaArgs::ttl_s  the TTL of the record, seconds
  * @var Nat64AaaaArgs::now_ms the millisecond clock that the TTL starts from
+ * @var Nat64AaaaArgs::last   no record of the answer comes after this one. Each prefix of a record that this answer
+ * does not have then leaves the list. The records of one answer have one TTL and one clock
  */
 typedef struct
 {
     const uint8_t *addr;
     uint32_t ttl_s;
     uint32_t now_ms;
+    embed_bool last;
 } Nat64AaaaArgs;
 
 /**

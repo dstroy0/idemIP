@@ -231,6 +231,8 @@ void test_the_well_known_prefix_takes_global_addresses_alone(void)
 
 // An address of another prefix and one with a bit in the octet "u" are not synthetic. Of two prefixes that an address
 // has, the longer one is its own.
+//
+// RFC 7050 sec 3: "a node SHOULD use all of them when determining whether other received IPv6 addresses are synthetic."
 void test_extract_takes_the_longest_prefix_that_the_address_has(void)
 {
     uint8_t addr[IDEMIP_IP6_ADDR_LEN];
@@ -335,6 +337,11 @@ void test_a_full_list_gives_up_the_prefix_that_expires_first(void)
 
 // Sec 3: "the node SHALL determine the used address format by searching the received IPv6 addresses for the WKN's
 // well-known IPv4 addresses." Each length, with each of the two.
+//
+// RFC 7050 sec 3: "the node SHALL determine the used address format by searching the received IPv6 addresses for the
+// WKN's well-known IPv4 addresses."
+// RFC 7050 sec 3: "The node SHALL assume the well-known IPv4 addresses might be found at the locations specified by
+// [RFC6052],"
 void test_a_record_gives_a_prefix_of_each_length(void)
 {
     static const uint8_t code_len[6] = {96u, 64u, 56u, 48u, 40u, 32u};
@@ -411,6 +418,37 @@ void test_a_record_asks_for_a_new_query_before_it_expires(void)
     aaaa_in(work_a, g_record, 60u, 70000u);
     aaaa_in(work_a, g_record, 0u, 70000u);
     expect(work_a, IDEMIP_OK, EMBED_FALSE, 0u);
+}
+
+// RFC 2181 sec 5.4 has a new answer take the place of the old one. With its last record, each prefix that the answer
+// does not have leaves the list, and one record with no use in it does not change that.
+void test_the_last_record_of_an_answer_ends_the_answer_before_it(void)
+{
+    static const uint8_t other[IDEMIP_IP6_ADDR_LEN] = {0x20u, 0x01u,       0x0Du, 0xB8u, 0u,
+                                                       0x77u, [12] = 192u, 0u,    0u,    171u};
+    static const uint8_t useless[IDEMIP_IP6_ADDR_LEN] = {0x20u, 0x01u, 0x0Du, 0xB8u, [15] = 1u};
+    aaaa_in(work_a, g_record, 60u, 0u);
+    aaaa_in(work_a, other, 60u, 0u);
+    expect(work_a, IDEMIP_OK, EMBED_FALSE, 2u);
+    IO(work_a)->aaaa_args.last = EMBED_TRUE;
+    aaaa_in(work_a, other, 60u, 1000u);
+    expect(work_a, IDEMIP_OK, EMBED_FALSE, 1u);
+    TEST_ASSERT_TRUE(IO(work_a)->changed);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(other, IO(work_a)->prefix, 12u);
+    aaaa_in(work_a, other, 60u, 2000u);
+    expect(work_a, IDEMIP_OK, EMBED_FALSE, 1u);
+    TEST_ASSERT_FALSE(IO(work_a)->changed);
+
+    IO(work_a)->aaaa_args.last = EMBED_FALSE;
+    aaaa_in(work_a, g_record, 60u, 3000u);
+    IO(work_a)->aaaa_args.last = EMBED_TRUE;
+    aaaa_in(work_a, useless, 60u, 3000u);
+    expect(work_a, IDEMIP_OK, EMBED_TRUE, 1u);
+    TEST_ASSERT_TRUE(IO(work_a)->changed);
+
+    option_in(work_a, g_prefix, 0u, 800u, 3000u);
+    aaaa_in(work_a, other, 60u, 4000u);
+    expect(work_a, IDEMIP_OK, EMBED_TRUE, 1u);
 }
 
 // RFC 8781 sec 5.1: hosts "SHOULD select one source of information only", and the option comes before the name.
