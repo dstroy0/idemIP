@@ -538,6 +538,29 @@ void test_a_packet_goes_on_with_one_less_hop(void)
 #endif
 }
 
+// RFC 4293 sec 5: a packet that finds no place is an output discard.
+//
+// RFC 4443 sec 3.1: "An ICMPv6 message MUST NOT be generated if a packet is dropped due to congestion."
+void test_a_full_send_path_loses_the_packet(void)
+{
+#if IDEMIP_ENABLE_IPV6
+    r_room[1] = 0u;
+    (void)r_packet6(r6_host[0], r6_host[1], 8u);
+    unsigned taken = 0u;
+    while (from(0u) == IDEMIP_OK)
+    {
+        taken++;
+        TEST_ASSERT_LESS_THAN_UINT(64u, taken);
+    }
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, io()->status);
+    TEST_ASSERT_FALSE(io()->owed);
+    TEST_ASSERT_EQUAL_UINT32(1u, r_count(IDEMIP_STAT_IP6_OUT_DISCARDS));
+    TEST_ASSERT_EQUAL_UINT32(taken + 1u, r_count(IDEMIP_STAT_IP6_OUT_FORW_DATAGRAMS));
+#else
+    TEST_IGNORE_MESSAGE("IPv6 is off");
+#endif
+}
+
 // The Differentiated Services field and the ECN field go on as they came, with CE among the marks.
 //
 // RFC 3168 sec 12: "The CE codepoint in a packet header MUST NOT be reset by a router."

@@ -604,6 +604,8 @@ static embed_bool forward_is_open(const Ip6PathArgs *ask, uint8_t from, uint8_t 
 // Default PHB."
 // RFC 2474 sec 5: "It is RECOMMENDED that PHB implementations do not introduce any packet re-ordering within a
 // microflow."
+//
+// RFC 4443 sec 3.1: "An ICMPv6 message MUST NOT be generated if a packet is dropped due to congestion."
 static void forward_ip6(uint8_t *work)
 {
     ForwardIo *const io = FORWARD_IO(work);

@@ -3458,6 +3458,7 @@ void test_the_icmpv6_echo_reply_this_path_builds_takes_its_two_out_counters(void
     end = build_ip6_echo6(g_frame, off, IDEMIP_ICMP6_ECHO_REPLY);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
+    TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_USER | IDEMIP_DISPATCH_ACT_DELIVER, IDEMIP_DISPATCH_IO(work_a)->act);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(1u, ctr(IDEMIP_STAT_ICMP6_OUT_MSGS),
                                      "a message that built no reply was counted as one sent");
     TEST_ASSERT_EQUAL_UINT32(TYPED(1u), icmp_out(6u, IDEMIP_ICMP6_ECHO_REPLY));
@@ -8580,6 +8581,9 @@ static void owed_refill(void)
 // forwarding, and this switch MUST default to disabled."
 // RFC 1122 sec 3.3.8: "Wherever practical, hosts MUST return ICMP error datagrams on detection of an error"
 // RFC 1122 sec 3.4: "The transport layer MUST be able to send certain ICMP messages"
+//
+// RFC 4443 sec 3.4: "it MUST discard the packet and SHOULD originate an ICMPv6 Parameter Problem message to the
+// packet's source, indicating the type and location of the problem."
 void test_a_drop_sends_the_icmp_error_that_it_owes(void)
 {
 #if IDEMIP_ENABLE_ICMP_ERRORS
@@ -8619,6 +8623,9 @@ void test_a_drop_sends_the_icmp_error_that_it_owes(void)
 }
 
 // RFC 4443 sec 3.1 lets an interface send no Destination Unreachable. A Parameter Problem still goes.
+//
+// RFC 4443 sec 3.1: "it is recommended that implementations SHOULD allow sending of ICMP destination unreachable
+// messages to be disabled, preferably on a per-interface basis."
 void test_an_interface_can_send_no_destination_unreachable(void)
 {
 #if IDEMIP_ENABLE_ICMP_ERRORS

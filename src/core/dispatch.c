@@ -744,6 +744,9 @@ static void d_owe_protocol(uint8_t *work, uint8_t ip_version)
 // RFC 1122 sec 4.1.3.1 and RFC 4443 sec 3.1: no socket has the port, and UDP has no message of its own to say so.
 //
 // RFC 1122 sec 3.4: "The transport layer MUST be able to send certain ICMP messages"
+//
+// RFC 4443 sec 3.1: "A destination node SHOULD originate a Destination Unreachable message with Code 4 in response to a
+// packet for which the transport protocol (e.g., UDP) has no listener"
 static void d_owe_port(uint8_t *work, uint8_t ip_version)
 {
 #if IDEMIP_ENABLE_IPV6
@@ -4126,6 +4129,9 @@ static embed_bool d_is_ended(uint8_t type, uint8_t code)
 
 // The address of this node in the answer to a packet that a group took, or null with none. RFC 4443 sec 2.2 (b) has the
 // one that a packet to that host has from the source address selection, which is in the send path.
+//
+// RFC 4443 sec 2.2: "The address SHOULD be chosen according to the rules that would be used to select the source
+// address for any other packet originated by the node, given the destination address of the packet."
 static const uint8_t *d_ip6_answer(uint8_t *work, const uint8_t *ip6)
 {
 #if IDEMIP_ENABLE_IP_OUTPUT
@@ -4716,6 +4722,9 @@ static embed_bool d_ip6_src_invalid(uint8_t *work, const uint8_t *src)
 // The walk stopped at a header that it could not step. RFC 8200 sec 4 has a Next Header of zero behind another header
 // as one that is not recognized. sec 4.5 has code 3 for a first fragment whose headers go on past its end. RFC 4443
 // sec 3.4 has code 0 for each other field that a node cannot process.
+//
+// RFC 4443 sec 3.4: "it MUST discard the packet and SHOULD originate an ICMPv6 Parameter Problem message to the
+// packet's source, indicating the type and location of the problem."
 static void d_owe_chain(uint8_t *work, const IdemIpIp6Chain *chain)
 {
     if (chain->next_hdr == IDEMIP_IP6_NH_HOPOPT && chain->hops != 0u)
@@ -5582,6 +5591,9 @@ static void d_send_owed6(uint8_t *work, const uint8_t *ip6, uint8_t *out, size_t
 // The switch that holds a message of this type back, or 0. Type 3 of ICMPv4 and type 1 of ICMPv6 are the Destination
 // Unreachable. RFC 8504 sec 5.4: "The sending of Redirects SHOULD be disabled by default on routers intended to be
 // deployed on core networks."
+//
+// RFC 4443 sec 3.1: "it is recommended that implementations SHOULD allow sending of ICMP destination unreachable
+// messages to be disabled, preferably on a per-interface basis."
 static uint8_t d_owed_switch(uint8_t ip_version, uint8_t type)
 {
     const embed_bool six = (embed_bool)(ip_version == 6u);

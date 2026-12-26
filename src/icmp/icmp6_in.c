@@ -86,6 +86,7 @@ static embed_bool icmp6_in_cksum_ok(const uint8_t *p, const uint8_t *m, size_t l
 // or more fills it in one step so the loop runs at most IDEMIP_ICMP6_ERR_BUCKET times.
 #define ICMP6_IN_BUCKET_MS ((uint32_t)IDEMIP_ICMP6_ERR_BUCKET * (uint32_t)IDEMIP_ICMP6_ERR_TOKEN_MS)
 
+// RFC 4443 sec 2.4: "The rate-limiting parameters SHOULD be configurable."
 static void icmp6_in_refill(Icmp6InCtx *ctx, uint32_t now_ms)
 {
     if (ctx->tokens >= (uint8_t)IDEMIP_ICMP6_ERR_BUCKET)
@@ -110,6 +111,8 @@ static void icmp6_in_refill(Icmp6InCtx *ctx, uint32_t now_ms)
 }
 
 // RFC 4443 sec 2.4 (f): one token for one message. With none left the answer is BUSY, because the clock gives another.
+//
+// RFC 4443 sec 2.4: "an IPv6 node MUST limit the rate of ICMPv6 error messages it originates."
 static embed_bool icmp6_in_token(Icmp6InCtx *ctx, Icmp6InIo *io, uint32_t now_ms)
 {
     icmp6_in_refill(ctx, now_ms);
@@ -270,6 +273,15 @@ static embed_bool icmp6_in_quote_split(Icmp6InIo *io, const uint8_t *msg, size_t
 // RFC 4443 sec 2.4 (d): "the upper-layer protocol type is extracted from the original packet
 // (contained in the body of the ICMPv6 error message)". A body too short to walk, or one whose chain
 // does not close, retrieves none, and sec 2.4 (d) then drops the message.
+//
+// RFC 4443 sec 3.1: "A node receiving the ICMPv6 Destination Unreachable message MUST notify the upper-layer process if
+// the relevant process can be identified"
+// RFC 4443 sec 3.2: "An incoming Packet Too Big message MUST be passed to the upper-layer process if the relevant
+// process can be identified"
+// RFC 4443 sec 3.3: "An incoming Time Exceeded message MUST be passed to the upper-layer process if the relevant
+// process can be identified"
+// RFC 4443 sec 3.4: "A node receiving this ICMPv6 message MUST notify the upper-layer process if the relevant process
+// can be identified"
 static void icmp6_in_error_arrived(Icmp6InIo *io, const uint8_t *msg, size_t msg_len)
 {
     if (msg_len < (size_t)IDEMIP_ICMP6_ERR_HDR_LEN)
@@ -358,6 +370,23 @@ void idemip_icmp6_in_clear(uint8_t *work)
 // types are their own units' and reach those before this entry.
 //
 // RFC 8504 sec 5.8: "ICMPv6 [RFC4443] MUST be supported."
+//
+// RFC 4443 sec 2: "MUST be fully implemented by every IPv6 node."
+// RFC 4443 sec 2.2: "If the node has more than one unicast address, it MUST choose the Source Address of the message as
+// follows"
+// RFC 4443 sec 2.2: "the Source Address of the reply MUST be that same address."
+// RFC 4443 sec 2.4: "If an ICMPv6 error message of unknown type is received at its destination, it MUST be passed to
+// the upper-layer process that originated the packet that caused the error"
+// RFC 4443 sec 4.1: "Every node MUST implement an ICMPv6 Echo responder function that receives Echo Requests and
+// originates corresponding Echo Replies."
+// RFC 4443 sec 4.2: "Every node MUST implement an ICMPv6 Echo responder function that receives Echo Requests and
+// originates corresponding Echo Replies."
+// RFC 4443 sec 4.2: "The source address of an Echo Reply sent in response to a unicast Echo Request message MUST be the
+// same as the destination address of that Echo Request message."
+// RFC 4443 sec 4.2: "An Echo Reply SHOULD be sent in response to an Echo Request message sent to an IPv6 multicast or
+// anycast address."
+//
+// RFC 4443 sec 2.4: "Implementations MUST observe the following rules when processing ICMPv6 messages"
 void idemip_icmp6_in_recv(uint8_t *work)
 {
     if (!work)

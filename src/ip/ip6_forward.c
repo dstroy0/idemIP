@@ -270,6 +270,11 @@ void idemip_ip6_forward_clear(uint8_t *work)
 // invalidated."
 // RFC 7084 sec 4.2: "The IPv6 CE router SHOULD send an ICMPv6 Destination Unreachable message in accordance with
 // Section 3.1 of [RFC4443] back to the source of the packet, if the packet is to be dropped due to this rule."
+//
+// RFC 4443 sec 3.2: "A Packet Too Big MUST be sent by a router in response to a packet that it cannot forward because
+// the packet is larger than the MTU of the outgoing link."
+// RFC 4443 sec 3.3: "it MUST discard the packet and originate an ICMPv6 Time Exceeded message with Code 0 to the source
+// of the packet."
 void idemip_ip6_forward_decide(uint8_t *work)
 {
     if (!work)

@@ -289,6 +289,8 @@ void test_a_call_is_a_function_of_its_borrow_alone(void)
 // and originates corresponding Echo Replies." sec 4.2 gives the reply Type 129.
 //
 // RFC 8504 sec 5.8: "ICMPv6 [RFC4443] MUST be supported."
+//
+// RFC 4443 sec 2: "MUST be fully implemented by every IPv6 node."
 void test_an_echo_request_is_answered_with_an_echo_reply(void)
 {
     const size_t len = put_echo6(PEER6, HOST6, (uint8_t)IDEMIP_ICMP6_ECHO_REQUEST, 0x0102u, 0x0304u, 20u);
@@ -427,6 +429,8 @@ void test_a_bad_checksum_is_discarded(void)
 
 // sec 2.4 (b): "If an ICMPv6 informational message of unknown type is received, it MUST be silently
 // discarded."
+//
+// RFC 4443 sec 2.4: "Implementations MUST observe the following rules when processing ICMPv6 messages"
 void test_an_informational_message_of_unknown_type_is_discarded(void)
 {
     put_echo6(PEER6, HOST6, 200u, 1u, 1u, 8u); // sec 2.1 reserves 200 for private experimentation
@@ -438,6 +442,11 @@ void test_an_informational_message_of_unknown_type_is_discarded(void)
 
 // sec 2.4 (a): "If an ICMPv6 error message of unknown type is received at its destination, it MUST be
 // passed to the upper-layer process that originated the packet that caused the error".
+//
+// RFC 4443 sec 2.4: "If an ICMPv6 error message of unknown type is received at its destination, it MUST be passed to
+// the upper-layer process that originated the packet that caused the error"
+//
+// RFC 4443 sec 2.4: "Implementations MUST observe the following rules when processing ICMPv6 messages"
 void test_an_error_message_of_unknown_type_reaches_the_upper_layer(void)
 {
     put_error6(100u, 0u, 0u); // sec 2.1 reserves 100 for private experimentation, an error type
@@ -449,6 +458,9 @@ void test_an_error_message_of_unknown_type_reaches_the_upper_layer(void)
 
 // sec 2.4 (d): "the upper-layer protocol type is extracted from the original packet (contained in the
 // body of the ICMPv6 error message) and used to select the appropriate upper-layer process".
+//
+// RFC 4443 sec 3.1: "A node receiving the ICMPv6 Destination Unreachable message MUST notify the upper-layer process if
+// the relevant process can be identified"
 void test_destination_unreachable_reaches_the_upper_layer_protocol(void)
 {
     put_error6((uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH, 0u);
@@ -672,6 +684,10 @@ void test_a_port_unreachable_is_built(void)
 
 // sec 3.1: "Destination Address: Copied from the Source Address field of the invoking packet", and
 // sec 2.2 (a) takes the invoking packet's own destination as the Source Address.
+//
+// RFC 4443 sec 2.2: "If the node has more than one unicast address, it MUST choose the Source Address of the message as
+// follows"
+// RFC 4443 sec 2.2: "the Source Address of the reply MUST be that same address."
 void test_an_error_goes_back_to_the_invoking_source(void)
 {
     put_victim6(PEER6, HOST6);
@@ -1024,6 +1040,9 @@ void test_a_long_gap_refills_the_bucket_to_b_and_no_further(void)
 }
 
 // The average sec 2.4 (f) holds to is N per second: ten tokens over ten intervals is one burst again.
+//
+// RFC 4443 sec 2.4: "an IPv6 node MUST limit the rate of ICMPv6 error messages it originates."
+// RFC 4443 sec 2.4: "The rate-limiting parameters SHOULD be configurable."
 void test_the_long_term_average_is_n_per_second(void)
 {
     put_victim6(PEER6, HOST6);
