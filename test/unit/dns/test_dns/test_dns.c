@@ -113,9 +113,12 @@ void test_the_published_offsets_abut_and_fill_the_borrow(void)
                              (size_t)IDEMIP_DNS_OFF_NAMES + (IDEMIP_DNS_NAMES << IDEMIP_DNS_NAME_SHIFT));
     TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_DNS_OFF_TEXTS,
                              (size_t)IDEMIP_DNS_OFF_SERVERS + (IDEMIP_DNS_SERVERS << IDEMIP_DNS_SERVER_ENTRY_SHIFT));
-    TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_DNS_BORROW,
+    TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_DNS_OFF_ADDRS,
                              (size_t)IDEMIP_DNS_OFF_TEXTS +
                                  ((IDEMIP_ENABLE_DNS_PTR * IDEMIP_DNS_PTRS) << IDEMIP_DNS_NAME_SHIFT));
+    TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_DNS_BORROW,
+                             (size_t)IDEMIP_DNS_OFF_ADDRS +
+                                 ((size_t)IDEMIP_DNS_NAMES * IDEMIP_DNS_ADDRESSES * IDEMIP_DNS_ADDR_LEN));
 }
 
 // Every region starts on IDEMIP_ALIGN, since a table entry is read through a struct pointer.
@@ -1734,6 +1737,79 @@ void test_a_ttl_past_the_ceiling_becomes_the_ceiling(void)
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT32(IDEMIP_DNS_TTL_MAX_S, IDEMIP_DNS_IO(work_a)->ttl_s);
+}
+
+// A response with @p count addresses, the last octet of each one its place.
+static size_t addresses(uint16_t type, uint32_t ttl, unsigned count)
+{
+    static uint8_t message[1024];
+    const size_t rdlen = (type == IDEMIP_DNS_TYPE_AAAA) ? 16u : 4u;
+    uint8_t rdata[16];
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = rdata, .src = g_ans6, .bytes = sizeof rdata);
+    // Explicit cast narrows the count, which is 20 at most.
+    mhdr(XID, (uint16_t)(IDEMIP_DNS_FLAG_QR | IDEMIP_DNS_FLAG_RD), 1u, (uint16_t)count);
+    size_t at = wname(g_msg, IDEMIP_DNS_HDR_LEN, NAME);
+    at = w16(g_msg, at, type);
+    at = w16(g_msg, at, IDEMIP_DNS_CLASS_IN);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = message, .src = g_msg, .bytes = at);
+    for (unsigned i = 0u; i < count; i++)
+    {
+        rdata[rdlen - 1u] = (uint8_t)i;
+        at = wptr(message, at, (uint16_t)OFF_QNAME);
+        at = wrr(message, at, type, IDEMIP_DNS_CLASS_IN, ttl, rdata, rdlen);
+    }
+    IDEMIP_DNS_IO(work_a)->input_args = (DnsInputArgs){
+        .msg = message, .len = at, .src = g_v4, .src_port = IDEMIP_DNS_PORT, .dst_port = (uint16_t)SPORT};
+    IDEMIP_DNS_IO(work_a)->now_ms = g_now_ms;
+    Dns.input(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
+    return rdlen;
+}
+
+// The first @p count addresses of a lookup, in the order of the response.
+static void expect_addresses(uint16_t type, size_t rdlen, uint8_t count, embed_bool more)
+{
+    look(work_a, NAME, type);
+    const DnsIo *const io = IDEMIP_DNS_IO(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    TEST_ASSERT_EQUAL_UINT8(count, io->count);
+    TEST_ASSERT_EQUAL_INT(more, io->more);
+    for (uint8_t i = 0u; i < count; i++)
+    {
+        const uint8_t *const row = io->addrs + ((size_t)i * IDEMIP_DNS_ADDR_LEN);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(g_ans6, row, rdlen - 1u);
+        TEST_ASSERT_EQUAL_UINT8(i, row[rdlen - 1u]);
+    }
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(io->addrs, io->addr, IDEMIP_DNS_ADDR_LEN);
+}
+
+// RFC 1123 sec 6.1.4.2 has a request for "all information of a specific type and class associated with a specific
+// name". The cache has each address of the name, and so has an answer of one transaction.
+//
+// RFC 1123 sec 6.1.4.2: "the basic interface MUST support a request for all information of a specific type and class
+// associated with a specific name,"
+void test_a_lookup_gives_each_address_of_the_name(void)
+{
+    static const uint16_t types[] = {IDEMIP_DNS_TYPE_A, IDEMIP_DNS_TYPE_AAAA};
+    for (size_t t = 0u; t < sizeof types / sizeof types[0]; t++)
+    {
+        for (uint32_t ttl = 0u; ttl <= 300u; ttl += 300u)
+        {
+            Dns.clear(work_a);
+            put_on_the_wire(work_a, ask(work_a, NAME, types[t]));
+            const size_t rdlen = addresses(types[t], ttl, IDEMIP_DNS_ADDRESSES);
+            expect_addresses(types[t], rdlen, IDEMIP_DNS_ADDRESSES, EMBED_FALSE);
+
+            // The caller knows that a name has more addresses than the table has room for.
+            Dns.clear(work_a);
+            put_on_the_wire(work_a, ask(work_a, NAME, types[t]));
+            (void)addresses(types[t], ttl, IDEMIP_DNS_ADDRESSES + 1u);
+            expect_addresses(types[t], rdlen, IDEMIP_DNS_ADDRESSES, EMBED_TRUE);
+        }
+    }
+    look(work_a, "other.example", IDEMIP_DNS_TYPE_A);
+    TEST_ASSERT_NULL(IDEMIP_DNS_IO(work_a)->addrs);
+    TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_DNS_IO(work_a)->count);
 }
 
 // RFC 2181 sec 5.2: on an RRSet with differing TTLs "the client should treat the RRs for all purposes

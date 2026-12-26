@@ -149,7 +149,11 @@ typedef struct
  *
  * @var ResolverIo::until_ms what wait reports
  * @var ResolverIo::ttl_s    the TTL of the answer
- * @var ResolverIo::addr     the answer: 16 octets with @c ipv6, and 4 without
+ * @var ResolverIo::addr     the first address of the answer: 16 octets with @c ipv6, and 4 without
+ * @var ResolverIo::addrs    each address of the answer, IDEMIP_DNS_ADDR_LEN octets apart, or null. They stay until the
+ *                           next call
+ * @var ResolverIo::count    the addresses at @ref ResolverIo::addrs
+ * @var ResolverIo::more     the name has more addresses than IDEMIP_DNS_ADDRESSES
  * @var ResolverIo::text     the host name that reverse found, NUL terminated. It stays until the next question of
  *                           reverse. Else null
  * @var ResolverIo::rcode    the RCODE of an ERR, or 0 where the name has no record of the type
@@ -172,6 +176,7 @@ typedef struct
     ResolverTickArgs tick_args;
 
     const char *text;
+    const uint8_t *addrs;
     uint32_t until_ms;
     uint32_t ttl_s;
     uint8_t addr[IDEMIP_DNS_ADDR_LEN];
@@ -180,6 +185,8 @@ typedef struct
     IdemIpStatus status;
     embed_bool ipv6;
     embed_bool failed;
+    uint8_t count;
+    embed_bool more;
 } ResolverIo;
 
 // ---------------------------------------------------------------------------

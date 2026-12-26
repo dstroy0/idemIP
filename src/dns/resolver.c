@@ -829,11 +829,17 @@ void idemip_resolver_learn(uint8_t *work)
 }
 
 // The answer to one question from the cache or from a question that has its end. Else the question goes out.
+//
+// RFC 1123 sec 6.1.4.2: "and it MUST return either all of the requested information, a hard error code, or a soft error
+// indication."
 static void rslv_answer(uint8_t *work, const ResolverNameArgs *question)
 {
     ResolverIo *const io = RSLV_IO(work);
     const ResolverNameArgs args = *question;
     io->text = NULL;
+    io->addrs = NULL;
+    io->count = 0u;
+    io->more = EMBED_FALSE;
     if (!rslv_begin(work, args.now_ms, args.rand))
     {
         return;
@@ -848,6 +854,9 @@ static void rslv_answer(uint8_t *work, const ResolverNameArgs *question)
     io->ttl_s = dns->ttl_s;
     io->ipv6 = dns->ipv6;
     io->text = dns->text;
+    io->addrs = dns->addrs;
+    io->count = dns->count;
+    io->more = dns->more;
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = io->addr, .src = dns->addr, .bytes = sizeof io->addr);
     if (dns->status != IDEMIP_BUSY)
     {

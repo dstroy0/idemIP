@@ -422,7 +422,11 @@ typedef struct
  *                         changed, and wait does not count it
  * @var DnsIo::until_ms    what wait reports
  * @var DnsIo::status      what the call reports: OK, BUSY, or ERR
- * @var DnsIo::addr        the answer, IDEMIP_DNS_ADDR_LEN octets, 4 of them used by an A record
+ * @var DnsIo::addr        the first address of the answer, IDEMIP_DNS_ADDR_LEN octets, 4 of them used by an A record
+ * @var DnsIo::addrs       each address of the answer (RFC 1123 sec 6.1.4.2), IDEMIP_DNS_ADDR_LEN octets apart. They are
+ *                         in the borrow, and they stay until the next call. Null where the answer has none
+ * @var DnsIo::count       the addresses at @ref DnsIo::addrs
+ * @var DnsIo::more        the name has more than IDEMIP_DNS_ADDRESSES addresses, or more than one name of type PTR
  * @var DnsIo::ipv6        the family of @ref DnsIo::addr, and on build the family of @ref DnsIo::dst
  * @var DnsIo::type        the TYPE the answer carried, and on build the QTYPE it wrote
  * @var DnsIo::text        on a lookup of type PTR, the name in the answer, NUL terminated. It is in the borrow, and it
@@ -463,9 +467,12 @@ typedef struct
     DnsCancelArgs cancel_args;
 
     const char *text;
+    const uint8_t *addrs;
     uint32_t now_ms;
     uint32_t until_ms;
     IdemIpStatus status;
+    uint8_t count;
+    embed_bool more;
     uint8_t addr[IDEMIP_DNS_ADDR_LEN];
     embed_bool ipv6;
     uint16_t type;
@@ -516,7 +523,15 @@ typedef struct
 
 /** @brief The names in the answers of type PTR, IDEMIP_DNS_PTRS of them. */
 #define IDEMIP_DNS_OFF_TEXTS (IDEMIP_DNS_OFF_SERVERS + (IDEMIP_DNS_SERVERS << IDEMIP_DNS_SERVER_ENTRY_SHIFT))
-#define IDEMIP_DNS_OFF_END (IDEMIP_DNS_OFF_TEXTS + ((IDEMIP_ENABLE_DNS_PTR * IDEMIP_DNS_PTRS) << IDEMIP_DNS_NAME_SHIFT))
+
+/**
+ * @brief The addresses, IDEMIP_DNS_NAMES rows of IDEMIP_DNS_ADDRESSES, IDEMIP_DNS_ADDR_LEN octets each.
+ *
+ * A row has the index of its name: one for each question, and then one for each cached answer.
+ */
+#define IDEMIP_DNS_OFF_ADDRS                                                                                           \
+    (IDEMIP_DNS_OFF_TEXTS + ((IDEMIP_ENABLE_DNS_PTR * IDEMIP_DNS_PTRS) << IDEMIP_DNS_NAME_SHIFT))
+#define IDEMIP_DNS_OFF_END (IDEMIP_DNS_OFF_ADDRS + (IDEMIP_DNS_NAMES * IDEMIP_DNS_ADDRESSES * IDEMIP_DNS_ADDR_LEN))
 
 /** @brief The operand block, at its offset in the caller's borrow. */
 #define IDEMIP_DNS_IO(w) ((DnsIo *)(void *)((w) + IDEMIP_DNS_OFF_IO))

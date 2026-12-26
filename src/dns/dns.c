@@ -62,16 +62,16 @@ typedef struct
     /** RFC 1035 sec 4.1.3 has an answer with a TTL of zero for the transaction in progress alone. The question holds it
      *  for one lookup. */
     embed_bool once;
-    uint8_t answer[IDEMIP_DNS_ADDR_LEN];
-    uint8_t row; ///< with type PTR, the place of the name in its answer
-    uint8_t pad[7];
+    uint8_t row;   ///< with type PTR, the place of the name in its answer
+    uint8_t count; ///< the addresses in the row of this question
+    embed_bool more;
+    uint8_t pad[21];
 } DnsQuery;
 
-// One cached answer: the address, the RFC 1035 sec 4.1.3 TTL it was given, and the deadline that TTL
+// One cached answer: the count of its addresses, the RFC 1035 sec 4.1.3 TTL it was given, and the deadline that TTL
 // runs out at.
 typedef struct
 {
-    uint8_t addr[IDEMIP_DNS_ADDR_LEN];
     uint32_t expire_ms;
     uint32_t ttl_s;
     uint16_t type;
@@ -79,8 +79,20 @@ typedef struct
     IdemIpDnsEntryState state;
     embed_bool ipv6;
     uint8_t rcode; ///< the sec 4.1.1 RCODE a negative entry holds, zero for the no-record case
-    uint8_t pad[2];
+    uint8_t count;
+    embed_bool more;
+    uint8_t pad[16];
 } DnsEntry;
+
+// What the answer section gives: @p room places of IDEMIP_DNS_ADDR_LEN octets at @p out, or one name.
+typedef struct
+{
+    uint8_t *out;
+    uint32_t ttl;
+    uint8_t room;
+    uint8_t count;
+    embed_bool more;
+} DnsTaken;
 
 // One server, from DHCP option 6, RFC 3646 sec 3, or RFC 8106 RDNSS.
 typedef struct
@@ -134,6 +146,8 @@ EMBED_STATIC_ASSERT(((IDEMIP_DNS_OFF_CTX | IDEMIP_DNS_OFF_QUERIES | IDEMIP_DNS_O
 #define DNS_SERVER_AT(w, i)                                                                                            \
     ((DnsServer *)(void *)((w) + IDEMIP_DNS_OFF_SERVERS + ((size_t)(i) << IDEMIP_DNS_SERVER_ENTRY_SHIFT)))
 #define DNS_TEXT_AT(w, i) ((char *)(void *)((w) + IDEMIP_DNS_OFF_TEXTS + ((size_t)(i) << IDEMIP_DNS_NAME_SHIFT)))
+#define DNS_ROW_BYTES ((size_t)IDEMIP_DNS_ADDRESSES * IDEMIP_DNS_ADDR_LEN)
+#define DNS_ADDRS_AT(w, i) ((w) + IDEMIP_DNS_OFF_ADDRS + ((size_t)(i) * DNS_ROW_BYTES))
 #define DNS_IO(w) IDEMIP_DNS_IO(w)
 
 // Octets one name region spans.
@@ -1056,6 +1070,15 @@ void idemip_dns_query(uint8_t *work)
     dns_query_register(work);
 }
 
+// Report a row of addresses, which has one or more.
+static void dns_report(DnsIo *io, const uint8_t *row, uint8_t count, embed_bool more)
+{
+    io->addrs = row;
+    io->count = count;
+    io->more = more;
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = io->addr, .src = row, .bytes = sizeof io->addr);
+}
+
 // The question of a lookup. One that has its end gives its slot back. Where the cache has no answer, the end itself is
 // the result: an answer for one transaction, or no record of the type. An answer that left the cache since is none.
 static void dns_lookup_ended(uint8_t *work, uint8_t query, embed_bool cached)
@@ -1072,7 +1095,10 @@ static void dns_lookup_ended(uint8_t *work, uint8_t query, embed_bool cached)
     }
     if (!cached && q->once)
     {
-        EMBED_CALL(proxim.read, ProximusCfg, .dst = io->addr, .at = q->answer, .size = sizeof io->addr);
+        if (q->count != 0u)
+        {
+            dns_report(io, DNS_ADDRS_AT(work, query), q->count, q->more);
+        }
         io->type = q->type;
         io->ipv6 = (embed_bool)(q->type == (uint16_t)IDEMIP_DNS_TYPE_AAAA);
         io->text = (q->type == (uint16_t)IDEMIP_DNS_TYPE_PTR) ? DNS_TEXT_AT(work, q->row) : NULL;
@@ -1099,6 +1125,9 @@ static void dns_lookup_cached(uint8_t *work)
     io->rcode = 0u;
     io->failed = EMBED_FALSE;
     io->text = NULL;
+    io->addrs = NULL;
+    io->count = 0u;
+    io->more = EMBED_FALSE;
     io->query = (uint8_t)IDEMIP_DNS_QUERIES;
     io->status = IDEMIP_ERR;
     if (a->name == NULL || a->name[0] == '\0')
@@ -1146,7 +1175,7 @@ static void dns_lookup_cached(uint8_t *work)
         io->status = IDEMIP_ERR;
         return;
     }
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = io->addr, .at = e->addr, .size = sizeof io->addr);
+    dns_report(io, DNS_ADDRS_AT(work, DNS_ENTRY_NAME_IDX(j)), e->count, e->more);
     io->ipv6 = e->ipv6;
     io->status = IDEMIP_OK;
 }
@@ -1463,15 +1492,16 @@ static embed_bool dns_rdata_read(const uint8_t *msg, size_t len, size_t rdata, s
  * which the query was intended". The TTL reported is the lowest over the matching records, which RFC
  * 2181 sec 5.2 requires of a client seeing an RRSet with differing TTLs.
  *
- * The section is walked once forward, so an alias record stands before the record it names. The answer goes to @p out:
- * the address, or the name of a PTR record.
+ * The section is walked once forward, so an alias record stands before the record it names. The answer goes to
+ * @p taken: each address that it has room for, or the name of the first good PTR record.
+ *
+ * RFC 1123 sec 6.1.4.2: "the basic interface MUST support a request for all information of a specific type and class
+ * associated with a specific name,"
  */
-static embed_bool dns_answers_read(const uint8_t *msg, size_t len, size_t at, uint16_t ancount, uint16_t type,
-                                   uint8_t *out, uint32_t *out_ttl)
+static void dns_answers_read(const uint8_t *msg, size_t len, size_t at, uint16_t ancount, uint16_t type,
+                             DnsTaken *taken)
 {
     size_t interest = IDEMIP_DNS_HDR_LEN;
-    embed_bool found = EMBED_FALSE;
-    uint32_t ttl = 0;
 
     for (uint16_t n = 0; n < ancount; n++)
     {
@@ -1481,7 +1511,7 @@ static embed_bool dns_answers_read(const uint8_t *msg, size_t len, size_t at, ui
         // offset below comes from the message.
         if (!dns_name_end(msg, len, owner, &fixed) || ((fixed + IDEMIP_DNS_RR_FIXED_LEN) > len)) // GCOVR_EXCL_BR_LINE
         {
-            return found; // GCOVR_EXCL_LINE
+            return; // GCOVR_EXCL_LINE
         }
         uint16_t rtype = idemip_rd16(msg + fixed + IDEMIP_DNS_RR_OFF_TYPE);
         uint16_t rclass = idemip_rd16(msg + fixed + IDEMIP_DNS_RR_OFF_CLASS);
@@ -1490,7 +1520,7 @@ static embed_bool dns_answers_read(const uint8_t *msg, size_t len, size_t at, ui
         size_t rdata = fixed + IDEMIP_DNS_RR_FIXED_LEN;
         if ((rdata + rdlen) > len) // GCOVR_EXCL_BR_LINE
         {
-            return found; // GCOVR_EXCL_LINE
+            return; // GCOVR_EXCL_LINE
         }
         at = rdata + rdlen;
 
@@ -1498,25 +1528,24 @@ static embed_bool dns_answers_read(const uint8_t *msg, size_t len, size_t at, ui
         {
             if (rtype == type && dns_rdlen_ok(type, rdlen))
             {
-                uint32_t clamped = dns_ttl_clamp(rttl);
-                if (!found)
+                const uint32_t clamped = dns_ttl_clamp(rttl);
+                taken->ttl = (taken->count == 0u || clamped < taken->ttl) ? clamped : taken->ttl;
+                if (taken->count == taken->room)
                 {
-                    found = dns_rdata_read(msg, len, rdata, rdlen, type, out);
-                    ttl = clamped;
+                    taken->more = EMBED_TRUE;
                 }
-                else if (clamped < ttl)
+                else if (dns_rdata_read(msg, len, rdata, rdlen, type,
+                                        taken->out + ((size_t)taken->count * IDEMIP_DNS_ADDR_LEN)))
                 {
-                    ttl = clamped;
+                    taken->count++;
                 }
             }
-            else if ((rtype == (uint16_t)IDEMIP_DNS_TYPE_CNAME) && !found && (rdlen != 0u))
+            else if ((rtype == (uint16_t)IDEMIP_DNS_TYPE_CNAME) && (taken->count == 0u) && (rdlen != 0u))
             {
                 interest = rdata; // sec 3.3.1: the RDATA of a CNAME is one domain name
             }
         }
     }
-    *out_ttl = ttl;
-    return found;
 }
 
 // Steps over the RFC 1035 sec 4.1.3 record at @p at, and reports the offset of its fixed fields. A
@@ -1611,6 +1640,9 @@ static void dns_take(uint8_t *work)
     io->len = 0u;
     io->tcp = a->tcp;
     io->edns = EMBED_FALSE;
+    io->addrs = NULL;
+    io->count = 0u;
+    io->more = EMBED_FALSE;
     io->status = IDEMIP_ERR;
 
     if ((msg == NULL) || (a->src == NULL))
@@ -1759,17 +1791,19 @@ static void dns_take(uint8_t *work)
     }
 
     DNS_CTX(work)->first = q->server;
-    uint32_t ttl = 0;
     const embed_bool pointer = (embed_bool)(q->type == (uint16_t)IDEMIP_DNS_TYPE_PTR);
-    uint8_t *const answer = pointer ? (uint8_t *)(void *)DNS_TEXT_AT(work, q->row) : io->addr;
-    if (!dns_answers_read(msg, len, at, io->answers, q->type, answer, &ttl))
+    uint8_t *const row = DNS_ADDRS_AT(work, i);
+    DnsTaken taken = {.out = pointer ? (uint8_t *)(void *)DNS_TEXT_AT(work, q->row) : row,
+                      .room = pointer ? 1u : (uint8_t)IDEMIP_DNS_ADDRESSES};
+    mmgr_buf_zero(row, DNS_ROW_BYTES);
+    dns_answers_read(msg, len, at, io->answers, q->type, &taken);
+    if (taken.count == 0u)
     {
         // The name exists and carries no record of the type asked for, so the exchange is over.
         // Nothing is cached from here: this path is also where a response whose records were refused
         // lands, a pointer ring or an out-of-domain owner among them, so caching it would let a
         // forged answer hold the name negative for the whole negative TTL. RFC 1123 sec 6.1.3.3 (4)
         // is taken on the Name Error alone, which is a server's own statement about the name.
-        mmgr_buf_zero(io->addr, sizeof io->addr);
         dns_ends(work, q, IDEMIP_DNS_QUERY_FAILED);
         io->status = IDEMIP_OK;
         return;
@@ -1777,11 +1811,17 @@ static void dns_take(uint8_t *work)
 
     io->type = q->type;
     io->ipv6 = (embed_bool)((q->type == (uint16_t)IDEMIP_DNS_TYPE_AAAA) ? EMBED_TRUE : EMBED_FALSE);
-    io->ttl_s = ttl;
+    io->ttl_s = taken.ttl;
+    io->more = taken.more;
+    if (!pointer)
+    {
+        dns_report(io, row, taken.count, taken.more);
+    }
     dns_ends(work, q, IDEMIP_DNS_QUERY_DONE);
     // The cache has a place for an address alone, so the question holds a name for one lookup.
-    q->once = (embed_bool)(ttl == 0u || pointer);
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = q->answer, .at = io->addr, .size = sizeof q->answer);
+    q->once = (embed_bool)(taken.ttl == 0u || pointer);
+    q->count = io->count;
+    q->more = taken.more;
 
     // sec 4.1.3: a zero TTL means "the RR can only be used for the transaction in progress, and should
     // not be cached", so it is reported and no slot is taken.
@@ -1797,9 +1837,12 @@ static void dns_take(uint8_t *work)
             text++;
         }
         *e = (DnsEntry){0};
-        EMBED_CALL(proxim.read, ProximusCfg, .dst = e->addr, .at = io->addr, .size = sizeof e->addr);
-        e->expire_ms = io->now_ms + (ttl * IDEMIP_DNS_MS_PER_S);
-        e->ttl_s = ttl;
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = DNS_ADDRS_AT(work, DNS_ENTRY_NAME_IDX(j)), .src = row,
+                   .bytes = DNS_ROW_BYTES);
+        e->count = taken.count;
+        e->more = taken.more;
+        e->expire_ms = io->now_ms + (taken.ttl * IDEMIP_DNS_MS_PER_S);
+        e->ttl_s = taken.ttl;
         e->type = q->type;
         e->name = (uint8_t)DNS_ENTRY_NAME_IDX(j);
         e->state = IDEMIP_DNS_ENTRY_VALID;

@@ -2250,6 +2250,18 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
 #define IDEMIP_DNS_ENTRIES 8u
 #endif
 
+/**
+ * @brief Addresses held for each name: one row of these for each question and each cached answer.
+ *
+ * RFC 1123 sec 6.1.4.2 has a lookup give all the addresses of a name. DnsIo::more tells of a name with more than this.
+ * A response of 2048 octets has 72 addresses of IPv6 at most.
+ */
+#ifndef IDEMIP_DNS_ADDRESSES
+#define IDEMIP_DNS_ADDRESSES 16u
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_DNS_ADDRESSES >= 1u && IDEMIP_DNS_ADDRESSES <= 254u,
+                    "IDEMIP_DNS_ADDRESSES must be 1 to 254, because the count is one octet");
+
 /** @brief DNS servers held, from DHCP or RFC 8106 RDNSS. */
 #ifndef IDEMIP_DNS_SERVERS
 #define IDEMIP_DNS_SERVERS 4u
@@ -4131,9 +4143,9 @@ EMBED_STATIC_ASSERT(IDEMIP_IP6_SUBNETS_PREFIXES >= 1u && IDEMIP_IP6_SUBNETS_PREF
 #define IDEMIP_DNS_SERVER_ENTRY_SHIFT 5u
 #endif
 // This region carries the operand block of dns.h as well as the context, the four tables following
-// both: 232 and 16 octets on a target with 8-octet pointers.
+// both: 248 and 16 octets on a target with 8-octet pointers.
 #ifndef IDEMIP_DNS_CTX_BYTES
-#define IDEMIP_DNS_CTX_BYTES 248u
+#define IDEMIP_DNS_CTX_BYTES 264u
 #endif
 // --- resolver: RFC 1035, RFC 5452 and RFC 8106, PER NODE -------------------------------------------
 // The UDP header, and the longest question: the header of 12 octets, a name of 255, its type and class, and an OPT
@@ -4142,7 +4154,7 @@ EMBED_STATIC_ASSERT(IDEMIP_IP6_SUBNETS_PREFIXES >= 1u && IDEMIP_IP6_SUBNETS_PREF
 // Spans the operand block and the context together. The assert in resolver.c refuses a size that does not hold them.
 #ifndef IDEMIP_RESOLVER_CTX_BYTES
 #define IDEMIP_RESOLVER_CTX_BYTES                                                                                      \
-    IDEMIP_ROUND_UP(264u + (24u * IDEMIP_ENABLE_DNS_PTR) + (20u * (IDEMIP_RESOLVER_SERVERS + IDEMIP_DNS_QUERIES)) +    \
+    IDEMIP_ROUND_UP(280u + (24u * IDEMIP_ENABLE_DNS_PTR) + (20u * (IDEMIP_RESOLVER_SERVERS + IDEMIP_DNS_QUERIES)) +    \
                         (IDEMIP_ENABLE_TCP * (88u + (8u * IDEMIP_TCP_PCBS))),                                          \
                     IDEMIP_ALIGN)
 #endif
@@ -4156,7 +4168,8 @@ EMBED_STATIC_ASSERT(IDEMIP_IP6_SUBNETS_PREFIXES >= 1u && IDEMIP_IP6_SUBNETS_PREF
     (IDEMIP_DNS_CTX_BYTES + (IDEMIP_DNS_QUERIES << IDEMIP_DNS_QUERY_ENTRY_SHIFT) +                                     \
      (IDEMIP_DNS_ENTRIES << IDEMIP_DNS_ENTRY_SHIFT) + (IDEMIP_DNS_NAMES << IDEMIP_DNS_NAME_SHIFT) +                    \
      (IDEMIP_DNS_SERVERS << IDEMIP_DNS_SERVER_ENTRY_SHIFT) +                                                           \
-     ((IDEMIP_ENABLE_DNS_PTR * IDEMIP_DNS_PTRS) << IDEMIP_DNS_NAME_SHIFT))
+     ((IDEMIP_ENABLE_DNS_PTR * IDEMIP_DNS_PTRS) << IDEMIP_DNS_NAME_SHIFT) +                                            \
+     (IDEMIP_DNS_NAMES * IDEMIP_DNS_ADDRESSES * 16u))
 
 // --- timeouts ------------------------------------------------------------------------------------
 // An entry is a millisecond deadline, the id of the unit whose tick it belongs to, an argument index

@@ -463,6 +463,26 @@ void test_a_name_has_the_answer_of_the_server_of_the_lease(void)
     has_answer(resolve(NAME), ANSWER);
 }
 
+// RFC 1123 sec 6.1.4.2: the application gets each address of a name.
+//
+// RFC 1123 sec 6.1.4.2: "and it MUST return either all of the requested information, a hard error code, or a soft error
+// indication."
+void test_a_name_has_each_of_its_addresses(void)
+{
+    lease_up();
+    g_records = 3u;
+    (void)resolve(NAME);
+    run_for(5u);
+    const ResolverIo *const io = resolve(NAME);
+    has_answer(io, ANSWER);
+    TEST_ASSERT_EQUAL_UINT8(3u, io->count);
+    TEST_ASSERT_FALSE(io->more);
+    for (uint32_t i = 0u; i < 3u; i++)
+    {
+        TEST_ASSERT_EQUAL_HEX32(ANSWER + i, idemip_rd32(io->addrs + ((size_t)i * IDEMIP_DNS_ADDR_LEN)));
+    }
+}
+
 // An application can ask before the interface has an address.
 void test_a_question_waits_for_the_lease(void)
 {
