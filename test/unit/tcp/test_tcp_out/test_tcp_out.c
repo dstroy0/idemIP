@@ -448,6 +448,9 @@ void test_the_sack_option_carries_the_blocks_the_control_state_holds(void)
 
 // RFC 7323 sec 2.3: "The window field (SEG.WND) of every outgoing segment, with the exception of
 // <SYN> segments, MUST be right-shifted by Rcv.Wind.Shift bits: SEG.WND = RCV.WND >> Rcv.Wind.Shift"
+//
+// RFC 7323 sec 2.2: "The window field in a segment where the SYN bit is set (i.e., a <SYN> or <SYN,ACK>) MUST NOT be
+// scaled."
 void test_the_window_field_is_shifted_on_every_segment_but_a_syn(void)
 {
     aim_build(work_a, 100u, 300u, (uint8_t)IDEMIP_TCP_ACK, 0u, NULL);
@@ -558,6 +561,8 @@ void test_the_usable_window_is_the_offered_window_less_what_is_in_flight(void)
 // RFC 9293 sec 3.8.6 MUST-34: "a sending TCP peer MUST be robust against window shrinking", which can make the usable
 // window negative. SHLD-15: "the sender SHOULD NOT send new data". The window here ends inside the flight, at
 // its first octet and at its last one, and no rule of sec 3.8.6.2.1 sends, the override of rule (4) included.
+//
+// RFC 7323 sec 2.4: "Implementations MUST ensure that they handle a shrinking window,"
 void test_a_window_that_shrinks_into_the_flight_lets_no_new_data_out(void)
 {
     static const uint32_t windows[] = {1u, 536u, 1999u, 2000u};
@@ -3444,6 +3449,11 @@ void test_a_pure_acknowledgment_carries_the_echo_and_no_ect(void)
 // RFC 3168 sec 6.1.2: "new data packets are transmitted with an ECT codepoint set", and "ECT(0) SHOULD
 // be used". The sender sets CWR "only on the first new data packet" after a reduction.
 // RFC 9293 SHLD-8 has ECN in TCP.
+//
+// RFC 3168 sec 5: "Protocols and senders that only require a single ECT codepoint SHOULD use ECT(0)."
+// RFC 3168 sec 6.1.1: "that host MUST correctly set/clear the CWR TCP bit on all subsequent packets in the connection."
+// RFC 3168 sec 6.1.2: "When only one ECT codepoint is needed by a sender for all packets sent on a TCP connection,
+// ECT(0) SHOULD be used."
 void test_new_data_carries_ect0_and_the_first_carries_the_owed_cwr(void)
 {
     ecn_build(work_a, 1000u, (uint8_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_PSH), 8u,
@@ -3463,6 +3473,11 @@ void test_new_data_carries_ect0_and_the_first_carries_the_owed_cwr(void)
 // Sec 6.1.5: "ECN-capable TCP implementations MUST NOT set either ECT codepoint (ECT(0) or ECT(1)) in
 // the IP header for retransmitted data packets". Sec 6.1.6: "the TCP data sender MUST NOT set either an
 // ECT codepoint or the CWR bit on window probe packets." The owed CWR waits for new data.
+//
+// RFC 3168 sec 5.2: "an ECT codepoint MUST NOT be set in a packet unless the loss of that packet in the network would
+// be detected by the end nodes and interpreted as an indication of congestion."
+// RFC 3168 sec 6.1.2: "the CWR bit in the TCP header SHOULD NOT be set on retransmitted packets."
+// RFC 3168 sec 6.1.5: "a legitimate TCP data sender MUST NOT set an ECT codepoint on retransmitted data packets,"
 void test_a_retransmission_and_a_window_probe_carry_no_ect_and_no_cwr(void)
 {
     const uint16_t owed = (uint16_t)(IDEMIP_TCP_CTL_ECN_OK | IDEMIP_TCP_CTL_CWR_OWED);
@@ -3488,6 +3503,9 @@ void test_a_retransmission_and_a_window_probe_carry_no_ect_and_no_cwr(void)
 
 // Sec 6.1.1: a host that "has received at least one non-ECN-setup SYN or non-ECN-setup SYN-ACK packet
 // ... SHOULD NOT set ECT on data packets."
+//
+// RFC 3168 sec 6.1.1: "A host MUST NOT set ECT on data packets unless it has sent at least one ECN-setup SYN or
+// ECN-setup SYN-ACK packet,"
 void test_new_data_of_a_connection_without_ecn_carries_no_ect(void)
 {
     ecn_build(work_a, 1000u, (uint8_t)IDEMIP_TCP_ACK, 8u, 0u);
@@ -3507,6 +3525,9 @@ static void ecn_conn(uint8_t *w)
 // threshold "ssthresh"." The cut of a congestion event gives ssthresh, and the sender owes CWR on the
 // next new data. "TCP should not react to congestion indications more than once every window of data", so a
 // second echo inside the window changes nothing, and one past it cuts again.
+//
+// RFC 3168 sec 5: "the congestion control algorithms followed at the end-systems MUST be essentially the same as the
+// congestion control response to a *single* dropped packet."
 void test_an_ecn_echo_cuts_cwnd_once_per_window_of_data(void)
 {
     ecn_conn(work_a);

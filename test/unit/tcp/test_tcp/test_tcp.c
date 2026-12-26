@@ -689,7 +689,25 @@ void test_build_helpers_write_only_what_they_report(void)
     TEST_ASSERT_EQUAL_HEX8(0xFFu, o[n + 1u]);
 }
 
+// The least shift with which the 16 bits of the field hold the window. A window past 1 GiB has the shift of 14 too.
+//
+// RFC 7323 sec 2.3: "the shift count MUST be limited to 14 (which allows windows of 2^30 = 1 GiB)."
+void test_the_shift_of_a_receive_window(void)
+{
+    static const struct
+    {
+        uint32_t wnd;
+        uint8_t shift;
+    } windows[] = {{0u, 0u}, {0xFFFFu, 0u}, {0x10000u, 1u}, {0x1FFFFu, 1u}, {0x3FFFFFFFu, 14u}, {0xFFFFFFFFu, 14u}};
+    for (size_t i = 0u; i < sizeof windows / sizeof windows[0]; i++)
+    {
+        TEST_ASSERT_EQUAL_UINT8(windows[i].shift, idemip_tcp_wnd_shift(windows[i].wnd));
+    }
+}
+
 // RFC 7323 sec 2.3: the shift count "MUST be limited to 14", so a build never emits a larger one.
+//
+// RFC 7323 sec 2.3: "the shift count MUST be limited to 14 (which allows windows of 2^30 = 1 GiB)."
 void test_build_clamps_the_window_scale_shift(void)
 {
     uint8_t *o = seg + IDEMIP_TCP_OFF_OPTIONS;

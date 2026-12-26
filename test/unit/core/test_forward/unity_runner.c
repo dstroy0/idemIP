@@ -25,6 +25,7 @@ extern void test_a_strict_route_that_does_not_name_this_router(void);
 extern void test_a_step_of_a_source_route(void);
 extern void test_a_full_send_path_loses_the_datagram(void);
 extern void test_a_packet_goes_on_with_one_less_hop(void);
+extern void test_a_router_leaves_the_congestion_mark(void);
 extern void test_a_link_local_destination_is_on_the_link_of_the_packet(void);
 extern void test_the_message_for_a_packet_that_goes_no_further(void);
 extern void test_a_redirect_for_a_neighbor(void);
@@ -106,12 +107,13 @@ int main(void)
   run_test(test_a_step_of_a_source_route, "test_a_step_of_a_source_route", 458);
   run_test(test_a_full_send_path_loses_the_datagram, "test_a_full_send_path_loses_the_datagram", 490);
   run_test(test_a_packet_goes_on_with_one_less_hop, "test_a_packet_goes_on_with_one_less_hop", 513);
-  run_test(test_a_link_local_destination_is_on_the_link_of_the_packet, "test_a_link_local_destination_is_on_the_link_of_the_packet", 538);
-  run_test(test_the_message_for_a_packet_that_goes_no_further, "test_the_message_for_a_packet_that_goes_no_further", 554);
-  run_test(test_a_redirect_for_a_neighbor, "test_a_redirect_for_a_neighbor", 600);
-  run_test(test_an_interface_that_does_not_forward, "test_an_interface_that_does_not_forward", 643);
-  run_test(test_the_operands_of_the_unit, "test_the_operands_of_the_unit", 663);
-  run_test(test_a_router_with_no_counters, "test_a_router_with_no_counters", 753);
+  run_test(test_a_router_leaves_the_congestion_mark, "test_a_router_leaves_the_congestion_mark", 539);
+  run_test(test_a_link_local_destination_is_on_the_link_of_the_packet, "test_a_link_local_destination_is_on_the_link_of_the_packet", 569);
+  run_test(test_the_message_for_a_packet_that_goes_no_further, "test_the_message_for_a_packet_that_goes_no_further", 585);
+  run_test(test_a_redirect_for_a_neighbor, "test_a_redirect_for_a_neighbor", 631);
+  run_test(test_an_interface_that_does_not_forward, "test_an_interface_that_does_not_forward", 674);
+  run_test(test_the_operands_of_the_unit, "test_the_operands_of_the_unit", 694);
+  run_test(test_a_router_with_no_counters, "test_a_router_with_no_counters", 784);
 
   return UNITY_END();
 }

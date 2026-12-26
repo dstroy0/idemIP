@@ -226,9 +226,9 @@ int main(void)
   run_test(test_a_packet_shorter_than_the_fixed_header_is_refused, "test_a_packet_shorter_than_the_fixed_header_is_refused", 1461);
   run_test(test_a_null_packet_is_refused, "test_a_null_packet_is_refused", 1471);
   run_test(test_two_borrows_reassemble_independently, "test_two_borrows_reassemble_independently", 1485);
-  run_test(test_rfc3168_the_ecn_field_of_two_fragments, "test_rfc3168_the_ecn_field_of_two_fragments", 1521);
-  run_test(test_rfc3168_only_a_held_fragment_counts, "test_rfc3168_only_a_held_fragment_counts", 1555);
-  run_test(test_the_wait_reaches_the_end_of_a_packet, "test_the_wait_reaches_the_end_of_a_packet", 1586);
+  run_test(test_rfc3168_the_ecn_field_of_two_fragments, "test_rfc3168_the_ecn_field_of_two_fragments", 1529);
+  run_test(test_rfc3168_only_a_held_fragment_counts, "test_rfc3168_only_a_held_fragment_counts", 1563);
+  run_test(test_the_wait_reaches_the_end_of_a_packet, "test_the_wait_reaches_the_end_of_a_packet", 1594);
 
   return UNITY_END();
 }

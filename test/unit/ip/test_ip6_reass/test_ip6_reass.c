@@ -1518,6 +1518,14 @@ static void feed_ecn(uint16_t off, int more, uint8_t ecn, uint16_t desc)
 // RFC 3168 sec 5.3, over each pair of codepoints in the two orders. "The IPv4 TOS octet corresponds to the Traffic
 // Class octet in IPv6" (sec 5), so the rule is that of IPv4: CE on one fragment gives CE, and CE with Not-ECT is
 // dropped.
+//
+// RFC 3168 sec 5.3: "Reassembly of a fragmented packet MUST NOT lose indications of congestion."
+// RFC 3168 sec 5.3: "if any fragment of an IP packet to be reassembled has the CE codepoint set, then one of two
+// actions MUST be taken:"
+// RFC 3168 sec 5.3: "this MUST NOT occur if any of the other fragments contributing to this reassembly carries the
+// Not-ECT codepoint."
+// RFC 3168 sec 5.3: "Reassembly of a fragmented packet MUST NOT change the ECN codepoint when all of the fragments
+// carry the same codepoint."
 void test_rfc3168_the_ecn_field_of_two_fragments(void)
 {
     const Ip6ReassIo *const io = IDEMIP_IP6_REASS_IO(work_a);

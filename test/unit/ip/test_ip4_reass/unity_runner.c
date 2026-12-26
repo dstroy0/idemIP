@@ -194,9 +194,9 @@ int main(void)
   run_test(test_two_borrows_reassemble_independently, "test_two_borrows_reassemble_independently", 1254);
   run_test(test_a_hold_is_a_function_of_its_borrow_alone, "test_a_hold_is_a_function_of_its_borrow_alone", 1274);
   run_test(test_clear_drops_a_reassembly_in_progress, "test_clear_drops_a_reassembly_in_progress", 1295);
-  run_test(test_rfc3168_the_ecn_field_of_two_fragments, "test_rfc3168_the_ecn_field_of_two_fragments", 1319);
-  run_test(test_rfc3168_only_a_held_fragment_counts, "test_rfc3168_only_a_held_fragment_counts", 1351);
-  run_test(test_the_wait_reaches_the_end_of_a_datagram, "test_the_wait_reaches_the_end_of_a_datagram", 1378);
+  run_test(test_rfc3168_the_ecn_field_of_two_fragments, "test_rfc3168_the_ecn_field_of_two_fragments", 1324);
+  run_test(test_rfc3168_only_a_held_fragment_counts, "test_rfc3168_only_a_held_fragment_counts", 1356);
+  run_test(test_the_wait_reaches_the_end_of_a_datagram, "test_the_wait_reaches_the_end_of_a_datagram", 1383);
 
   return UNITY_END();
 }

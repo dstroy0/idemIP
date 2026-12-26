@@ -83,6 +83,9 @@ static embed_bool tcp_in_ack_in_range(uint32_t ack, uint32_t una, uint32_t nxt, 
 
 // RFC 9293 sec 3.10.7.4 Table 6, all four cases of "the acceptability test for an incoming segment".
 // SEG.LEN counts the SYN and FIN that occupy sequence space (sec 3.4).
+//
+// RFC 7323 sec 2.4: "The receiver MUST honor, as in window, any segment that would have been in window for any <ACK>
+// sent by the receiver."
 static embed_bool tcp_in_seg_acceptable(uint32_t seq, uint32_t len, uint32_t rcv_nxt, uint32_t rcv_wnd)
 {
     if (len == 0u)
@@ -382,6 +385,8 @@ static void tcp_in_accecn_option(TcpInOpts *opts, const uint8_t *opt, uint8_t ki
 // FIN" (sec 3.4). RFC 7323 sec 2.3: "The window field (SEG.WND) in the header of every incoming segment, with the
 // exception of <SYN> segments, MUST be left-shifted by Snd.Wind.Shift bits."
 // Each option but kinds 0 and 1 has a length (RFC 9293 MUST-68). The MSS option is RFC 9293 MUST-14.
+//
+// RFC 7323 sec 3.2: "When the ACK bit is not set, the receiver MUST ignore the value of the TSecr field."
 void idemip_tcp_in_parse(uint8_t *work)
 {
     if (!work)
@@ -472,7 +477,8 @@ void idemip_tcp_in_parse(uint8_t *work)
         else if (w.kind == (uint8_t)IDEMIP_TCP_OPT_TS && w.len == (uint8_t)IDEMIP_TCP_OPT_TS_LEN)
         {
             io->opts.tsval = idemip_tcp_opt_tsval(w.opt);
-            io->opts.tsecr = idemip_tcp_opt_tsecr(w.opt);
+            // RFC 7323 sec 3.2: "When the ACK bit is not set, the receiver MUST ignore the value of the TSecr field."
+            io->opts.tsecr = ((flags & IDEMIP_TCP_ACK) != 0u) ? idemip_tcp_opt_tsecr(w.opt) : 0u;
             io->opts.present |= (uint8_t)IDEMIP_TCP_IN_OPT_TS;
         }
         else if (w.kind == (uint8_t)IDEMIP_TCP_OPT_SACK_PERM && w.len == (uint8_t)IDEMIP_TCP_OPT_SACK_PERM_LEN)
@@ -585,6 +591,9 @@ static void tcp_in_take_mss(TcpInIo *io)
 // Snd.Wind.Shift to S and MUST set Rcv.Wind.Shift to R; otherwise, it MUST set both Snd.Wind.Shift and Rcv.Wind.Shift
 // to zero." The caller has R in rcv_scale. Appendix A saves SEG.TSval in TS.Recent and turns on Snd.TS.OK. RFC 2018 sec
 // 2 has the option in the SYN alone.
+// RFC 7323 sec 2.2: "both sides MUST send Window Scale options in their <SYN> segments to enable window scaling in
+// either direction."
+// RFC 7323 sec 3.2: "The TCP SHOULD remember this state by setting a flag, referred to as Snd.TS.OK, to one."
 static void tcp_in_take_options(TcpInIo *io)
 {
     TcpPcbCtl *const ctl = &io->ctl;
@@ -638,6 +647,9 @@ static embed_bool tcp_in_ecn_zeroed(const TcpInOpts *opts)
 // RFC 9768 sec 3.1.5: "If for any reason a host is not willing to provide ECN feedback on a particular TCP connection,
 // it SHOULD clear the AE, CWR, and ECE flags in all SYN and/or SYN/ACK packets that it sends."
 // RFC 9768 sec 3.1.5: "MUST NOT set ECT if it is in Not ECN feedback mode."
+// RFC 3168 sec 6.1.1: "A host that is not willing to use ECN on a TCP connection SHOULD clear both the ECE and CWR
+// flags in all non-ECN-setup SYN and/or SYN-ACK packets that it sends to indicate this unwillingness."
+// RFC 3168 sec 6.1.1: "Receivers MUST correctly handle all forms of the non-ECN-setup SYN and SYN-ACK packets."
 static void tcp_in_ecn_setup(TcpInIo *io)
 {
     TcpPcbAccecn *const accecn = &io->ctl.accecn;
@@ -723,6 +735,11 @@ static uint16_t tcp_in_syn_ack(const TcpInIo *io)
 // the ECN-Echo flag set. If another CE packet is received by the data receiver, the receiver would
 // once again send ACK packets with the ECN-Echo flag set." The callers pass only a segment inside the
 // window, since sec 6.1.5 has the receiver "ignore the CE codepoint on out-of-window packets".
+//
+// RFC 3168 sec 6.1.1: "that host MUST process these packets as specified for an ECN- capable connection."
+// RFC 3168 sec 6.1.5: "the TCP data receiver SHOULD ignore the ECN field on arriving data packets that are outside of
+// the receiver's current window."
+// RFC 3168 sec 6.1.5: "the TCP data receiver SHOULD ignore the CE codepoint on out-of-window packets."
 static void tcp_in_ecn_take(TcpInIo *io)
 {
 #if IDEMIP_ENABLE_TCP_ACCECN
@@ -857,6 +874,13 @@ void idemip_tcp_in_listen(uint8_t *work)
 // RFC 7323 sec 5.3 rule R1: "If there is a Timestamps option in the arriving segment, SEG.TSval <
 // TS.Recent, TS.Recent is valid (see later discussion), and if the RST bit is not set, then treat the
 // arriving segment as not acceptable". Reports true when R1 rejects the segment, and changes nothing.
+//
+// RFC 7323 sec 3.2: "A TCP MUST NOT abort a TCP connection because any segment lacks an expected TSopt."
+// RFC 7323 sec 3.2: "If a TSopt is received on a connection where TSopt was not negotiated in the initial three-way
+// handshake, the TSopt MUST be ignored and the packet processed normally."
+// RFC 7323 sec 5.3: "the following processing MUST be performed on all incoming segments for a synchronized
+// connection."
+// RFC 7323 sec 5.3: "the timestamp MUST be checked only when a segment first arrives at the receiver,"
 static embed_bool tcp_in_paws(const TcpInIo *io)
 {
     if ((io->ctl.flags & IDEMIP_TCP_CTL_TS_OK) == 0u || (io->opts.present & IDEMIP_TCP_IN_OPT_TS) == 0u ||
@@ -881,6 +905,15 @@ static embed_bool tcp_in_paws(const TcpInIo *io)
 // ahead of the peer, and R1 drops each segment of the peer after that (CVE-2005-0356). The caller thus takes R3 only
 // for a segment that passed R2 and the ACK test of RFC 5961 sec 5.2. RFC 7323 sec 5.2 has a reset change nothing here,
 // and no reset comes this far.
+//
+// RFC 7323 sec 3.2: "The exact rules on which TSval MUST be echoed are given in Section 4.3."
+// RFC 7323 sec 4.3: "when delayed ACKs are in use, the receiver SHOULD reply with the TSval field from the earliest
+// unacknowledged segment."
+// RFC 7323 sec 4.3: "An <ACK> for an out-of-order segment SHOULD, therefore, contain the timestamp from the most recent
+// segment that advanced RCV.NXT."
+// RFC 7323 sec 4.3: "the timestamp from the latest segment (which filled the hole) MUST be echoed."
+// RFC 7323 sec 5.2: "The choice of incoming timestamps to be saved for this comparison MUST guarantee a value that is
+// monotonically non-decreasing."
 static void tcp_in_take_ts(TcpInIo *io)
 {
     // While Snd.TS.OK is on, a segment with no option does not come this far either. "SEG.SEQ <= Last.ACK.sent" is a
@@ -1917,6 +1950,9 @@ static void tcp_in_other_states(TcpInIo *io)
     }
 }
 
+// RFC 7323 sec 5.2: "When an <RST> segment is received, it MUST NOT be subjected to the PAWS check by verifying an
+// acceptable value in SEG.TSval, and information from the Timestamps option MUST NOT be used to update connection state
+// information."
 void idemip_tcp_in_segment(uint8_t *work)
 {
     if (!work)

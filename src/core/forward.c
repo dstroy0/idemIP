@@ -319,6 +319,7 @@ static void forward_discard4(uint8_t *work, const Ip4ForwardIo *decision)
 // RFC 1812 sec 5.3.3.3: "MUST NOT change precedence settings on packets it did not originate."
 // RFC 1812 sec 5.3.11: "MUST silently discard any packets which are received on that interface but are not addressed to
 // the router"
+// RFC 3168 sec 12: "The CE codepoint in a packet header MUST NOT be reset by a router."
 static void forward_ip4(uint8_t *work)
 {
     ForwardIo *const io = FORWARD_IO(work);
@@ -511,6 +512,7 @@ static embed_bool forward_is_open(const Ip6PathArgs *ask, uint8_t from, uint8_t 
     return EMBED_TRUE;
 }
 
+// RFC 3168 sec 12: "The CE codepoint in a packet header MUST NOT be reset by a router."
 static void forward_ip6(uint8_t *work)
 {
     ForwardIo *const io = FORWARD_IO(work);

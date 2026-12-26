@@ -533,6 +533,37 @@ void test_a_packet_goes_on_with_one_less_hop(void)
 #endif
 }
 
+// The Differentiated Services field and the ECN field go on as they came, with CE among the marks.
+//
+// RFC 3168 sec 12: "The CE codepoint in a packet header MUST NOT be reset by a router."
+void test_a_router_leaves_the_congestion_mark(void)
+{
+    unsigned index = 0u;
+#if IDEMIP_ENABLE_IPV4
+    for (uint8_t mark = 0u; mark <= IDEMIP_ECN_CE; mark++)
+    {
+        uint8_t *const ip = r_datagram4(R4_HOST0, R4_HOST1, 0u, 100u);
+        idemip_ip4_set_tos(ip, (uint8_t)(0xB8u | mark));
+        idemip_ip4_recksum(ip);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, from(0u));
+        TEST_ASSERT_EQUAL_HEX8(0xB8u | mark, idemip_ip4_tos(r_sent(index, 1u, r_host_mac[1])));
+        index++;
+    }
+#endif
+#if IDEMIP_ENABLE_IPV6
+    for (uint8_t mark = 0u; mark <= IDEMIP_ECN_CE; mark++)
+    {
+        uint8_t *const ip = r_packet6(r6_host[0], r6_host[1], 100u);
+        // The Traffic Class is behind the four bits of the Version.
+        ip[0] = 0x6Bu;
+        ip[1] = (uint8_t)((0x8u | mark) << 4);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, from(0u));
+        TEST_ASSERT_EQUAL_HEX8(0xB8u | mark, idemip_ip6_traffic_class(r_sent(index, 1u, r_host_mac[1])));
+        index++;
+    }
+#endif
+}
+
 // RFC 4007 sec 9: a packet with a link-local destination stays on the link that it came on. The two links have a
 // neighbor with one address here, and the packet goes to the one of its own link.
 void test_a_link_local_destination_is_on_the_link_of_the_packet(void)

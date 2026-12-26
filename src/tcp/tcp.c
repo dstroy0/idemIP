@@ -436,6 +436,8 @@ uint8_t idemip_tcp_opt_ws(const uint8_t *o)
 
 // The Window Scale shift for a receive window, RFC 7323 sec 2.3's R: the least one with which the 16-bit field of the
 // header holds the window. Sec 2.3 limits it to 14, and a larger window is then offered in part.
+//
+// RFC 7323 sec 2.3: "the shift count MUST be limited to 14 (which allows windows of 2^30 = 1 GiB)."
 uint8_t idemip_tcp_wnd_shift(uint32_t wnd)
 {
     uint8_t shift = 0u;

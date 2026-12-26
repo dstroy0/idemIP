@@ -1316,6 +1316,11 @@ static uint8_t *fr_ecn(int slot, uint16_t off_units, int mf, uint8_t ecn)
 // fragment the datagram has CE, but not "if any of the other fragments contributing to this reassembly carries the
 // Not-ECT codepoint": that one is dropped. With one codepoint on each fragment, the datagram has it. The section "does
 // not place requirements" on a mixture with no CE, so there the first fragment gives it, as it gives the header.
+//
+// RFC 3168 sec 5.3: "if any fragment of an IP packet to be reassembled has the CE codepoint set, then one of two
+// actions MUST be taken:"
+// RFC 3168 sec 5.3: "Reassembly of a fragmented packet MUST NOT change the ECN codepoint when all of the fragments
+// carry the same codepoint."
 void test_rfc3168_the_ecn_field_of_two_fragments(void)
 {
     for (uint8_t both = 0u; both < 32u; both++)

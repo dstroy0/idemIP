@@ -36,6 +36,7 @@ extern void test_sack_option_blocks(void);
 extern void test_sack_block_count_bounds(void);
 extern void test_build_a_syn_option_list(void);
 extern void test_build_helpers_write_only_what_they_report(void);
+extern void test_the_shift_of_a_receive_window(void);
 extern void test_build_clamps_the_window_scale_shift(void);
 extern void test_build_fills_the_option_maximum(void);
 extern void test_pseudo_header_checksum(void);
@@ -128,11 +129,12 @@ int main(void)
   run_test(test_sack_block_count_bounds, "test_sack_block_count_bounds", 590);
   run_test(test_build_a_syn_option_list, "test_build_a_syn_option_list", 605);
   run_test(test_build_helpers_write_only_what_they_report, "test_build_helpers_write_only_what_they_report", 647);
-  run_test(test_build_clamps_the_window_scale_shift, "test_build_clamps_the_window_scale_shift", 693);
-  run_test(test_build_fills_the_option_maximum, "test_build_fills_the_option_maximum", 705);
-  run_test(test_pseudo_header_checksum, "test_pseudo_header_checksum", 738);
-  run_test(test_checksum_pads_an_odd_length, "test_checksum_pads_an_odd_length", 764);
-  run_test(test_a_sack_option_shorter_than_its_own_fixed_octets_carries_no_blocks, "test_a_sack_option_shorter_than_its_own_fixed_octets_carries_no_blocks", 780);
+  run_test(test_the_shift_of_a_receive_window, "test_the_shift_of_a_receive_window", 695);
+  run_test(test_build_clamps_the_window_scale_shift, "test_build_clamps_the_window_scale_shift", 711);
+  run_test(test_build_fills_the_option_maximum, "test_build_fills_the_option_maximum", 723);
+  run_test(test_pseudo_header_checksum, "test_pseudo_header_checksum", 756);
+  run_test(test_checksum_pads_an_odd_length, "test_checksum_pads_an_odd_length", 782);
+  run_test(test_a_sack_option_shorter_than_its_own_fixed_octets_carries_no_blocks, "test_a_sack_option_shorter_than_its_own_fixed_octets_carries_no_blocks", 798);
 
   return UNITY_END();
 }

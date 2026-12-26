@@ -846,6 +846,11 @@ void test_a_challenge_goes_at_once(void)
 // RFC 7323 sec 3.2: "Once TSopt has been successfully negotiated, that is both <SYN> and <SYN,ACK> contain TSopt, the
 // TSopt MUST be sent in every non-<RST> segment for the duration of the connection". Its clock has the offset of RFC
 // 7323 sec 5.4.
+//
+// RFC 7323 sec 3.2: "the sender MUST echo a recently received TSval sent by the remote TCP in the TSval field of a
+// Timestamps option."
+// RFC 7323 sec 3.2: "the TSopt MUST be sent in every non-<RST> segment for the duration of the connection,"
+// RFC 7323 sec 5.2: "a Timestamps option SHOULD be included in the <RST>."
 void test_an_ack_has_the_timestamps(void)
 {
     (void)connection((uint16_t)IDEMIP_TCP_CTL_TS_OK);
@@ -1430,6 +1435,8 @@ void test_a_reply_takes_the_return_route(void)
 
 // RFC 3168 sec 6.1.3 has the echo in each ACK until a CWR comes. Sec 6.1.4 has the ACK itself with no ECT, and the
 // Differentiated Services bits of the connection stay.
+//
+// RFC 3168 sec 5.2: ""pure" ACK packets MUST NOT indicate ECN-Capability."
 void test_an_ack_has_the_echo_of_a_mark(void)
 {
     const uint16_t pcb = connection((uint16_t)IDEMIP_TCP_CTL_ECN_OK);
@@ -1580,6 +1587,10 @@ static TcpInOpts options_of(const Sent *got)
 // RFC 9293 sec 3.10.1: "An initial send sequence number (ISS) is selected. A SYN segment of the form
 // <SEQ=ISS><CTL=SYN> is sent. Set SND.UNA to ISS, SND.NXT to ISS+1, enter SYN-SENT state, and return."
 // RFC 9293 SHLD-5 has the MSS option in the SYN, and SHLD-6 the MTU of the interface in it.
+//
+// RFC 7323 sec 2.2: "a TCP that is prepared to scale windows SHOULD send the option, even if its own scale factor is 1
+// and the exponent 0."
+// RFC 7323 sec 2.3: "The Window Scale option MUST be sent with shift.cnt = R,"
 void test_an_active_open_sends_its_syn(void)
 {
     static const uint8_t versions[2] = {4u, 6u};
@@ -1799,6 +1810,7 @@ void test_the_answer_of_a_syn_starts_the_connection(void)
 //
 // RFC 5681 sec 3.1: "the initial window used by a sender after a correctly transmitted SYN MUST be one segment
 // consisting of at most SMSS bytes."
+// RFC 7323 sec 2.3: "it SHOULD send its own Window Scale option in the <SYN,ACK> segment."
 void test_a_listener_answers_and_comes_again(void)
 {
     static const uint16_t offers[] = {0u, IDEMIP_TCP_OUT_OPT_WS, IDEMIP_TCP_OUT_OPT_TS, IDEMIP_TCP_OUT_OPT_SACK_PERM,
@@ -2353,6 +2365,8 @@ void test_short_writes_go_together(void)
 // RFC 7323 sec 5.2: "if the segment causing the <RST> to be generated contains a Timestamps option, the <RST> should
 // also contain a Timestamps option." RFC 7323 sec 5.2: "In the <RST> segment, SEG.TSecr SHOULD be set to SEG.TSval from
 // the incoming segment and SEG.TSval SHOULD be set to zero."
+//
+// RFC 7323 sec 3.2: "and SHOULD be sent in an <RST> segment"
 void test_a_reset_has_the_timestamp_of_the_segment_that_it_answers(void)
 {
     // No connection has the port of the first segment. The second one acknowledges what the SYN of this host is not.
@@ -2393,6 +2407,8 @@ void test_a_reset_has_the_timestamp_of_the_segment_that_it_answers(void)
 }
 
 // RFC 9293 sec 3.8.6.2.1 avoids a silly segment at the edge of the window.
+//
+// RFC 7323 sec 2.4: "The initial transmission MUST be within the window announced by the most recent <ACK>."
 void test_the_window_of_the_peer_bounds_the_data(void)
 {
     const uint16_t pcb = established(0u, SEG + 40u);
@@ -2665,6 +2681,8 @@ void test_a_loss_probe_with_an_option_ends_at_the_last_octet(void)
 
 // RFC 6298 sec 3 takes a sample from a retransmitted segment "when the TCP timestamp option [JBB92] is employed", so
 // the RTO comes back down with the first ACK.
+//
+// RFC 7323 sec 4.2: "an implementation SHOULD try to adhere to the spirit of the history specified in [RFC6298]."
 void test_a_stamped_ack_of_a_retransmission_is_a_sample(void)
 {
     const uint16_t pcb = established(IDEMIP_TCP_OUT_OPT_TS, PEER_WINDOW);
@@ -3032,6 +3050,8 @@ void test_a_quiet_connection_gets_keep_alives(void)
 
 // RFC 9293 sec 3.8.6.2.2 MUST-39: the window opens again when the application takes its data, and by a segment at
 // least. An ACK of its own tells the peer where the window was shut.
+//
+// RFC 7323 sec 2.4: "the receiver SHOULD track the actual maximum window sequence number"
 void test_the_window_opens_when_the_application_takes_its_data(void)
 {
     const uint16_t pcb = opening();
@@ -3790,6 +3810,8 @@ void test_limited_transmit_is_no_part_of_the_flight_of_a_loss(void)
 // Path MTU was decreased, but only for the specific connection specified by the Packet Too Big message." RFC 1191 sec
 // 6.4: "One MUST not retransmit in response to every Datagram Too Big message". sec 6.4 leaves the congestion window as
 // it is, and "only one segment should be retransmitted until acknowledgements begin to arrive again".
+//
+// RFC 7323 sec 5.7: "any TCP implementation that implements PAWS MUST also implement Path MTU Discovery."
 void test_a_smaller_path_sends_one_segment_again_at_once(void)
 {
     for (unsigned i = 0u; i < 2u; i++)

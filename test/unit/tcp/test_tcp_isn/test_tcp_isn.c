@@ -863,6 +863,11 @@ static uint32_t ts_offset_of(uint8_t *w)
 
 // The first word of SHA-256 over the connection-id, g_key and the octets 8 and 10, from an independent SHA-256 (Python
 // hashlib). The clock has no part in it, so PAWS sees the clock of a four-tuple rise from one connection to the next.
+//
+// RFC 7323 sec 7: "It is therefore RECOMMENDED to generate a random, per-connection offset to be used with the clock
+// source when generating the Timestamps option value"
+// RFC 7323 sec 7.1: "It is therefore RECOMMENDED to generate a random, per- connection offset to be used with the clock
+// source when generating the Timestamps option value"
 void test_the_timestamp_offset_is_one_value_for_a_connection(void)
 {
     keyed(work_a);

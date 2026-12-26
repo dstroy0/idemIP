@@ -488,6 +488,13 @@ static void ip4_reass_write(uint8_t *work, const Ip4ReassDatagram *row)
 //
 // RFC 791 sec 3.2: "Every internet destination must be able to receive a datagram of 576 octets either in one piece
 // or in fragments to be reassembled."
+// RFC 3168 sec 5.3: "Reassembly of a fragmented packet MUST NOT lose indications of congestion."
+// RFC 3168 sec 5.3: "if any fragment of an IP packet to be reassembled has the CE codepoint set, then one of two
+// actions MUST be taken:"
+// RFC 3168 sec 5.3: "this MUST NOT occur if any of the other fragments contributing to this reassembly carries the
+// Not-ECT codepoint."
+// RFC 3168 sec 5.3: "Reassembly of a fragmented packet MUST NOT change the ECN codepoint when all of the fragments
+// carry the same codepoint."
 static void ip4_reass_take(uint8_t *work)
 {
     Ip4ReassIo *io = IP4_REASS_IO(work);

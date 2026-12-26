@@ -551,6 +551,11 @@ static embed_bool tcp_out_fastopen_ok(const TcpOutBuildArgs *a)
 
 // The options, written where the fixed fields end. Every write goes through tcp.h's builders, so the
 // kinds and lengths are the ones its RFC-verified constants name. The MSS option is RFC 9293 MUST-14.
+//
+// RFC 7323 sec 2.2: "a TCP that is prepared to scale windows SHOULD send the option, even if its own scale factor is 1
+// and the exponent 0."
+// RFC 7323 sec 2.3: "it SHOULD send its own Window Scale option in the <SYN,ACK> segment."
+// RFC 7323 sec 2.3: "The Window Scale option MUST be sent with shift.cnt = R,"
 static uint16_t tcp_out_put_opts(uint8_t *o, const TcpOutBuildArgs *a, const TcpPcbCtl *ctl, uint16_t room)
 {
     embed_bool syn = ((a->flags & IDEMIP_TCP_SYN) != 0u) ? EMBED_TRUE : EMBED_FALSE;
@@ -849,6 +854,9 @@ void idemip_tcp_out_clear(uint8_t *work)
 // field goes out zeroed because sec 3.1 says "While computing the checksum, the checksum field itself
 // is replaced with zeros."
 // The Checksum is MUST-2 of RFC 9293.
+//
+// RFC 7323 sec 2.2: "The window field in a segment where the SYN bit is set (i.e., a <SYN> or <SYN,ACK>) MUST NOT be
+// scaled."
 void idemip_tcp_out_build(uint8_t *work)
 {
     if (!work)
@@ -973,6 +981,8 @@ void idemip_tcp_out_build(uint8_t *work)
 // RFC 5681 sec 3.2: "On the first and second duplicate ACKs received at a sender, a TCP SHOULD send a segment of
 // previously unsent data per [RFC3042]"
 // RFC 5681 sec 3.2: "the TCP sender MUST NOT change cwnd to reflect these two segments [RFC3042]."
+// RFC 7323 sec 2.4: "Implementations MUST ensure that they handle a shrinking window,"
+// RFC 7323 sec 2.4: "The initial transmission MUST be within the window announced by the most recent <ACK>."
 void idemip_tcp_out_send(uint8_t *work)
 {
     if (!work)
@@ -1057,7 +1067,7 @@ void idemip_tcp_out_send(uint8_t *work)
 
     uint32_t d = io->send_args.queued;
     uint32_t m = (d < u) ? d : u; // min(D,U)
-    // The bracketed condition of rules (2) and (3), which sec 3.8.6.2.1 says "is imposed by the Nagle
+    // The bracketed condition of rules (2) and (3), which RFC 9293 sec 3.8.6.2.1 says "is imposed by the Nagle
     // algorithm". sec 3.7.4 (MUST-17) requires a way to turn that algorithm off.
     embed_bool nagle_ok = (io->send_args.nodelay || flight == 0u) ? EMBED_TRUE : EMBED_FALSE;
 
@@ -3278,6 +3288,8 @@ void idemip_tcp_out_pmtu_acked(uint8_t *work)
 // "If an ICMP PTB message is received matching the probe packet, then search_high and eff_pmtu MAY be
 // set from the MTU value indicated in the message." The MTU bounds the probe range as well, and a value
 // below the sec 7.7 lower bound takes the bound.
+//
+// RFC 7323 sec 5.7: "any TCP implementation that implements PAWS MUST also implement Path MTU Discovery."
 void idemip_tcp_out_pmtu_ptb(uint8_t *work)
 {
     if (!work)
@@ -3605,6 +3617,8 @@ void idemip_tcp_out_persist_expire(uint8_t *work)
 //
 // The section "combines with the delayed ACK algorithm": an acknowledgment that waits carries the new window. But the
 // peer can have stopped at a window below the threshold, and then the update goes at once.
+//
+// RFC 7323 sec 2.4: "the receiver SHOULD track the actual maximum window sequence number"
 void idemip_tcp_out_wnd_open(uint8_t *work)
 {
     if (!work)
@@ -3780,6 +3794,14 @@ static embed_bool tcp_out_accecn(TcpOutIo *io, uint16_t flags, embed_bool fresh)
 // retransmitted data packets". Sec 6.1.6: "the TCP data sender MUST NOT set either an ECT codepoint or
 // the CWR bit on window probe packets." New data starts at SND.NXT, and a probe goes into a shut send
 // window. CWR goes "only on the first new data packet" after a reduction.
+//
+// RFC 3168 sec 5: "Protocols and senders that only require a single ECT codepoint SHOULD use ECT(0)."
+// RFC 3168 sec 5.2: "an ECT codepoint MUST NOT be set in a packet unless the loss of that packet in the network would
+// be detected by the end nodes and interpreted as an indication of congestion."
+// RFC 3168 sec 5.2: ""pure" ACK packets MUST NOT indicate ECN-Capability."
+// RFC 3168 sec 6.1.1: "that host MUST correctly set/clear the CWR TCP bit on all subsequent packets in the connection."
+// RFC 3168 sec 6.1.2: "the CWR bit in the TCP header SHOULD NOT be set on retransmitted packets."
+// RFC 3168 sec 6.1.5: "a legitimate TCP data sender MUST NOT set an ECT codepoint on retransmitted data packets,"
 void idemip_tcp_out_ecn(uint8_t *work)
 {
     if (!work)
@@ -3932,6 +3954,8 @@ static embed_bool tcp_out_window_cut(const TcpOutIo *io)
 // RFC 9768 sec 4 has a CE mark in the AccECN feedback take the place of the ECN-Echo, and "the requirements to set the
 // CWR flag no longer apply".
 // RFC 9768 sec 3.1.5: "MUST NOT set CWR to indicate that it has received and responded to indications of congestion."
+// RFC 3168 sec 5: "the congestion control algorithms followed at the end-systems MUST be essentially the same as the
+// congestion control response to a *single* dropped packet."
 void idemip_tcp_out_cc_ecn(uint8_t *work)
 {
     if (!work)
@@ -4297,6 +4321,8 @@ static uint32_t tcp_out_ts_offset(uint8_t *work)
 // all permitted circumstances."
 // RFC 2018 sec 4: "If the data receiver has not received a SACK-Permitted option for a given connection, it MUST NOT
 // send SACK options on that connection."
+// RFC 7323 sec 3.2: "the TSopt MUST be sent in every non-<RST> segment for the duration of the connection,"
+// RFC 7323 sec 5.2: "a Timestamps option SHOULD be included in the <RST>."
 static void tcp_out_kinds(TcpOutIo *io)
 {
     TcpOutBuildArgs *const a = &io->build_args;
@@ -4319,6 +4345,8 @@ static void tcp_out_kinds(TcpOutIo *io)
     a->opts |= (uint16_t)IDEMIP_TCP_OUT_OPT_ACCECN;
 #endif
 }
+// RFC 7323 sec 3.2: "the sender MUST echo a recently received TSval sent by the remote TCP in the TSval field of a
+// Timestamps option."
 static void tcp_out_options(uint8_t *work, uint32_t now_ms)
 {
     TcpOutIo *const io = TCP_OUT_IO(work);
@@ -4448,6 +4476,8 @@ static embed_bool tcp_out_path(uint8_t *work, TcpOutWay *way)
 // RFC 7323 sec 5.2: "if the segment causing the <RST> to be generated contains a Timestamps option, the <RST> should
 // also contain a Timestamps option." RFC 7323 sec 5.2: "In the <RST> segment, SEG.TSecr SHOULD be set to SEG.TSval from
 // the incoming segment and SEG.TSval SHOULD be set to zero."
+//
+// RFC 7323 sec 3.2: "and SHOULD be sent in an <RST> segment"
 static void tcp_out_reset_stamp(uint8_t *work, const TcpOutWay *way)
 {
     TcpOutBuildArgs *const a = &TCP_OUT_IO(work)->build_args;
@@ -5222,6 +5252,8 @@ static void tcp_out_mark(TcpOutIo *io)
 // What an ACK does to the queue, the round trip, the loss detection and the congestion window, in the order that each
 // of them reads the ones before it. @return true where the range in the result block goes again now, whatever the
 // window has (RFC 5681 sec 3.2, RFC 6582 sec 3.2, RFC 6675 sec 5 step (4.3)).
+//
+// RFC 7323 sec 4.2: "an implementation SHOULD try to adhere to the spirit of the history specified in [RFC6298]."
 static embed_bool tcp_out_acked(uint8_t *work, const TcpOutWay *way, const TcpOutRunArgs *args)
 {
     TcpOutIo *const io = TCP_OUT_IO(work);

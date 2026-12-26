@@ -352,6 +352,8 @@ void test_parse_refuses_a_data_offset_that_names_no_header(void)
 
 // RFC 9293 sec 3.2's kind 2, RFC 7323 sec 2.2's kind 3 and sec 3.2's kind 8, and RFC 2018 sec 2's
 // kind 4, read where the Data Offset puts them. RFC 9293 MUST-14 has the MSS option read.
+//
+// RFC 7323 sec 3.2: "When the ACK bit is not set, the receiver MUST ignore the value of the TSecr field."
 void test_parse_reads_the_section_3_2_options(void)
 {
     static const uint8_t opts[24] = {2u,    4u,    0x05u, 0xB4u, // kind 2, length 4, MSS 1460
@@ -373,6 +375,12 @@ void test_parse_reads_the_section_3_2_options(void)
     TEST_ASSERT_EQUAL_UINT16(1460u, IO(work_a)->opts.mss);
     TEST_ASSERT_EQUAL_UINT8(7u, IO(work_a)->opts.ws);
     TEST_ASSERT_EQUAL_UINT32(0x11223344u, IO(work_a)->opts.tsval);
+    TEST_ASSERT_EQUAL_HEX32_MESSAGE(0u, IO(work_a)->opts.tsecr, "a segment with no ACK bit has no TSecr");
+
+    total = wire(100u, 1u, (uint8_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK), 4096u, opts, 24u, NULL, 0u);
+    aim_parse(work_a, total, 0u);
+    TcpIn.parse(work_a);
+    TEST_ASSERT_EQUAL_HEX32(0x55667788u, IO(work_a)->opts.tsecr);
 }
 
 // The header is read out of the caller's bytes and checksummed over sec 3.1's pseudo-header, so the
@@ -1183,6 +1191,13 @@ static void paws(uint8_t *w, uint32_t ts_recent, uint32_t ts_recent_ms, uint32_t
 // valid ..., and if the RST bit is not set, then treat the arriving segment as not acceptable: Send
 // an acknowledgment in reply as specified in Section 3.9 of [RFC0793], page 69, and drop the
 // segment." sec 5.3 puts this ahead of Table 6, which would have taken the segment.
+//
+// RFC 7323 sec 3.2: "A TCP MUST NOT abort a TCP connection because any segment lacks an expected TSopt."
+// RFC 7323 sec 3.2: "If a TSopt is received on a connection where TSopt was not negotiated in the initial three-way
+// handshake, the TSopt MUST be ignored and the packet processed normally."
+// RFC 7323 sec 5.3: "the following processing MUST be performed on all incoming segments for a synchronized
+// connection."
+// RFC 7323 sec 5.3: "the timestamp MUST be checked only when a segment first arrives at the receiver,"
 void test_a_timestamp_behind_ts_recent_is_rejected_before_the_acceptability_test(void)
 {
     conn(work_a, IDEMIP_TCP_STATE_ESTABLISHED, 100u, 200u, 500u, 1000u);
@@ -1243,6 +1258,15 @@ void test_a_reset_is_not_subjected_to_the_paws_check(void)
 
 // R3: "If an arriving segment satisfies SEG.TSval >= TS.Recent and SEG.SEQ <= Last.ACK.sent, then
 // record its timestamp in TS.Recent."
+//
+// RFC 7323 sec 3.2: "The exact rules on which TSval MUST be echoed are given in Section 4.3."
+// RFC 7323 sec 4.3: "when delayed ACKs are in use, the receiver SHOULD reply with the TSval field from the earliest
+// unacknowledged segment."
+// RFC 7323 sec 4.3: "An <ACK> for an out-of-order segment SHOULD, therefore, contain the timestamp from the most recent
+// segment that advanced RCV.NXT."
+// RFC 7323 sec 4.3: "the timestamp from the latest segment (which filled the hole) MUST be echoed."
+// RFC 7323 sec 5.2: "The choice of incoming timestamps to be saved for this comparison MUST guarantee a value that is
+// monotonically non-decreasing."
 void test_ts_recent_takes_a_forward_timestamp_at_or_behind_last_ack_sent(void)
 {
     conn(work_a, IDEMIP_TCP_STATE_ESTABLISHED, 100u, 200u, 500u, 1000u);
@@ -1286,6 +1310,9 @@ void test_ts_recent_is_invalidated_after_24_days_idle(void)
 }
 
 // sec 5.3: "If the PAWS algorithm is used". With Snd.TS.OK clear, the check does not run at all.
+//
+// RFC 7323 sec 3.2: "If a TSopt is received on a connection where TSopt was not negotiated in the initial three-way
+// handshake, the TSopt MUST be ignored and the packet processed normally."
 void test_paws_does_not_run_without_snd_ts_ok(void)
 {
     conn(work_a, IDEMIP_TCP_STATE_ESTABLISHED, 100u, 200u, 500u, 1000u);
@@ -1300,6 +1327,8 @@ void test_paws_does_not_run_without_snd_ts_ok(void)
 
 // RFC 7323 sec 3.2, once the two ends agreed on the option: "If a non-<RST> segment is received without a TSopt, a TCP
 // SHOULD silently drop the segment. A TCP MUST NOT abort a TCP connection because any segment lacks an expected TSopt."
+//
+// RFC 7323 sec 3.2: "A TCP MUST NOT abort a TCP connection because any segment lacks an expected TSopt."
 void test_a_segment_without_the_timestamps_option_is_silently_dropped(void)
 {
     conn(work_a, IDEMIP_TCP_STATE_ESTABLISHED, 100u, 200u, 500u, 1000u);
@@ -1386,6 +1415,10 @@ void test_a_segment_with_a_bad_ack_changes_no_state(void)
 
 // RFC 7323 sec 5.2, on a reset: "information from the Timestamps option MUST NOT be used to update connection state
 // information." This one is behind the window with a newer TSval, so the connection stays.
+//
+// RFC 7323 sec 5.2: "When an <RST> segment is received, it MUST NOT be subjected to the PAWS check by verifying an
+// acceptable value in SEG.TSval, and information from the Timestamps option MUST NOT be used to update connection state
+// information."
 void test_a_reset_that_is_dropped_does_not_move_ts_recent(void)
 {
     conn(work_a, IDEMIP_TCP_STATE_ESTABLISHED, 100u, 200u, 500u, 1000u);
@@ -1874,6 +1907,12 @@ static void expect_options(const SynOptions *row)
 
 // RFC 7323 sec 2.3 and Appendix A, RFC 2018 sec 2: a SYN in the LISTEN state turns on each option that it has and that
 // this end uses. A SYN with no Window Scale option leaves both shifts at zero.
+//
+// RFC 7323 sec 2.2: "both sides MUST send Window Scale options in their <SYN> segments to enable window scaling in
+// either direction."
+// RFC 7323 sec 2.3: "a TCP MUST set Snd.Wind.Shift to S and MUST set Rcv.Wind.Shift to R; otherwise, it MUST set both
+// Snd.Wind.Shift and Rcv.Wind.Shift to zero."
+// RFC 7323 sec 3.2: "The TCP SHOULD remember this state by setting a flag, referred to as Snd.TS.OK, to one."
 void test_listen_takes_the_options_of_the_syn(void)
 {
     for (unsigned i = 0u; i < sizeof g_syn_options / sizeof g_syn_options[0]; i++)
@@ -1893,6 +1932,12 @@ void test_listen_takes_the_options_of_the_syn(void)
 
 // The SYN,ACK, and the SYN of a simultaneous open, turn on the options of an active OPEN. Rcv.Wind.Shift is the count
 // that the SYN of this end had, whatever the window is now.
+//
+// RFC 7323 sec 2.2: "both sides MUST send Window Scale options in their <SYN> segments to enable window scaling in
+// either direction."
+// RFC 7323 sec 2.3: "a TCP MUST set Snd.Wind.Shift to S and MUST set Rcv.Wind.Shift to R; otherwise, it MUST set both
+// Snd.Wind.Shift and Rcv.Wind.Shift to zero."
+// RFC 7323 sec 3.2: "The TCP SHOULD remember this state by setting a flag, referred to as Snd.TS.OK, to one."
 void test_syn_sent_takes_the_options_of_the_answer(void)
 {
     static const uint8_t answers[] = {(uint8_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK), (uint8_t)IDEMIP_TCP_SYN};
@@ -2447,6 +2492,9 @@ void test_text_beyond_the_left_edge_is_held_and_rcv_nxt_stays_put(void)
 }
 
 // The window bounds what is taken: octets past RCV.NXT+RCV.WND are left for later.
+//
+// RFC 7323 sec 2.4: "The receiver MUST honor, as in window, any segment that would have been in window for any <ACK>
+// sent by the receiver."
 void test_text_past_the_right_window_edge_is_left(void)
 {
     conn(work_a, IDEMIP_TCP_STATE_ESTABLISHED, 100u, 200u, 500u, 16u);
@@ -2991,6 +3039,9 @@ void test_a_listener_that_takes_part_answers_an_ecn_setup_syn_with_an_ecn_setup_
 //
 // RFC 9768 sec 3.1.3 has a server with AccECN take each combination that it does not know as a SYN for AccECN. That
 // SYN,ACK has CWR for a SYN that came as Not-ECT, and it is no ECN-setup SYN-ACK either.
+// RFC 3168 sec 6.1.1: "A host that is not willing to use ECN on a TCP connection SHOULD clear both the ECE and CWR
+// flags in all non-ECN-setup SYN and/or SYN-ACK packets that it sends to indicate this unwillingness."
+// RFC 3168 sec 6.1.1: "Receivers MUST correctly handle all forms of the non-ECN-setup SYN and SYN-ACK packets."
 void test_a_listener_sends_a_plain_syn_ack_unless_both_ends_take_part(void)
 {
     conn(work_a, IDEMIP_TCP_STATE_LISTEN, 0u, 0u, 0u, 4096u);
@@ -3011,6 +3062,11 @@ void test_a_listener_sends_a_plain_syn_ack_unless_both_ends_take_part(void)
 // "If a host has received at least one non-ECN-setup SYN or non-ECN-setup SYN-ACK packet, then it
 // SHOULD NOT set ECT on data packets." An ECN-setup SYN-ACK has ECE without CWR, so a SYN-ACK with
 // both is not one.
+//
+// RFC 3168 sec 6.1.1: "A host MUST NOT set ECT on data packets unless it has sent at least one ECN-setup SYN or
+// ECN-setup SYN-ACK packet,"
+// RFC 3168 sec 6.1.1: "that host MUST process these packets as specified for an ECN- capable connection."
+// RFC 3168 sec 6.1.1: "Receivers MUST correctly handle all forms of the non-ECN-setup SYN and SYN-ACK packets."
 void test_the_active_end_uses_ecn_only_after_an_ecn_setup_syn_ack(void)
 {
     conn(work_a, IDEMIP_TCP_STATE_SYN_SENT, 100u, 101u, 0u, 4096u);
@@ -3048,6 +3104,11 @@ void test_a_simultaneous_open_answers_an_ecn_setup_syn_with_an_ecn_setup_syn_ack
 // RFC 3168 sec 6.1.3: the receiver "continues to set the ECN-Echo flag in all the ACK packets it
 // sends ... until it receives a CWR packet". "If another CE packet is received by the data receiver,
 // the receiver would once again send ACK packets with the ECN-Echo flag set."
+//
+// RFC 3168 sec 6.1.1: "that host MUST process these packets as specified for an ECN- capable connection."
+// RFC 3168 sec 6.1.5: "the TCP data receiver SHOULD ignore the ECN field on arriving data packets that are outside of
+// the receiver's current window."
+// RFC 3168 sec 6.1.5: "the TCP data receiver SHOULD ignore the CE codepoint on out-of-window packets."
 void test_a_ce_data_packet_starts_the_echo_and_a_cwr_packet_ends_it(void)
 {
     conn(work_a, IDEMIP_TCP_STATE_ESTABLISHED, 100u, 200u, 500u, 1000u);

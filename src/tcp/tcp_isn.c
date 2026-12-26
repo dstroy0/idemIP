@@ -343,6 +343,11 @@ void idemip_tcp_isn_cookie_check(uint8_t *work)
 // function with a different secret key can be used to generate the per-connection timestamp offset." The kind and the
 // length of the option go behind the connection-id and the key, in place of another key. The message has 30 octets or
 // 54, and no other message of this generator has either length.
+//
+// RFC 7323 sec 7: "It is therefore RECOMMENDED to generate a random, per-connection offset to be used with the clock
+// source when generating the Timestamps option value"
+// RFC 7323 sec 7.1: "It is therefore RECOMMENDED to generate a random, per- connection offset to be used with the clock
+// source when generating the Timestamps option value"
 void idemip_tcp_isn_ts_offset(uint8_t *work)
 {
     if (!work)
