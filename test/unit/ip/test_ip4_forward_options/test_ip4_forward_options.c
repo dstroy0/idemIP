@@ -249,6 +249,20 @@ void test_a_timestamp_for_an_address_that_the_sender_chose(void)
 // RFC 1812 sec 4.2.2.6: "A router MUST ignore IP options which it does not recognize."
 // RFC 1812 sec 5.3.13.3: "If the Stream Identifier option is present in a packet forwarded by the router, the option
 // MUST be ignored and passed through unchanged."
+// RFC 7126 sec 4.1.5: "Routers, security gateways, and firewalls SHOULD NOT drop packets because they contain this
+// option."
+// RFC 7126 sec 4.2.5: "Routers, security gateways, and firewalls SHOULD NOT drop packets because they contain this
+// option."
+// RFC 7126 sec 4.8.5: "SHOULD, by default, ignore the Router Alert option."
+// RFC 7126 sec 4.12.5: "the default configuration SHOULD NOT (a) modify or remove this IP option or (b) drop an IP
+// packet"
+// RFC 7126 sec 4.13.5: "the default configuration SHOULD NOT (a) modify or remove this IP option or (b) drop an IP
+// packet"
+// RFC 7126 sec 4.14.5: "SHOULD NOT by default modify or remove this option from IP packets"
+// RFC 7126 sec 4.14.5: "SHOULD NOT by default drop packets because they contain this option."
+// RFC 7126 sec 4.21.5: "SHOULD, by default, ignore the Quick-Start option."
+// RFC 7126 sec 4.23.1: "A router MUST ignore IP options which it does not recognize."
+// RFC 7126 sec 4.23.4: "specify that unrecognized IP options MUST be ignored."
 void test_an_option_that_the_router_does_not_know_does_not_change(void)
 {
     static const uint8_t before[] = {1u, 0x88u, 4u, 0x12u, 0x34u, 0xDEu, 3u, 0x55u, 7u, 7u, 4u, 0u, 0u, 0u, 0u};
@@ -332,6 +346,16 @@ void test_each_error_names_its_octet(void)
 }
 
 // The three settings of RFC 7126 sec 4.3.5, for each option on its own.
+//
+// RFC 7126 sec 4.3.5: "SHOULD implement an option-specific configuration knob to select whether packets with this
+// option are dropped, packets with this IP option are forwarded as if they did not contain this IP option, or packets
+// with this option are processed and forwarded as per [RFC0791]."
+// RFC 7126 sec 4.4.5: "SHOULD implement an option-specific configuration knob to select whether packets with this
+// option are dropped, packets with this IP option are forwarded as if they did not contain this IP option, or packets
+// with this option are processed and forwarded as per [RFC0791]."
+// RFC 7126 sec 4.5.5: "SHOULD implement an option-specific configuration knob to select whether packets with this
+// option are dropped, packets with this IP option are forwarded as if they did not contain this IP option, or packets
+// with this option are processed and forwarded as per [RFC0791]."
 void test_each_option_has_its_own_rule(void)
 {
     static const uint8_t record[] = {7u, 7u, 4u, 0u, 0u, 0u, 0u};

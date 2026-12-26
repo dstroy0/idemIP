@@ -758,6 +758,37 @@ RFC7050-3.2-SHOULD-2 f4044016 the caller has the servers for a connectivity chec
 RFC7050-3.2-MUST-2 addd1ebc the caller has the servers for a connectivity check, and it runs the check
 RFC7050-3.2-MUST-3 a02d448d the caller has the servers for a connectivity check, and it runs the check
 RFC7050-3.2-MUST-4 04298595 the caller has the servers for a connectivity check, and it runs the check
+RFC7126-4.6.5-SHOULD-1 ffb93383 it is a rule for a packet filter. The library has none, and the packet filter of the caller drops and counts
+RFC7126-4.8.5-SHOULD-1 509edbc0 it is a rule for a packet filter. The library has none, and the packet filter of the caller drops and counts
+RFC7126-4.8.5-SHOULD-2 a04d65c1 it is a rule for a packet filter. The library has none, and the packet filter of the caller drops and counts
+RFC7126-4.8.5-SHOULD-4 9b2f7521 it is a rule for a packet filter. The library has none, and the packet filter of the caller drops and counts
+RFC7126-4.8.5-SHOULD-5 0fac2655 it is a rule for a packet filter. The library has none, and the packet filter of the caller drops and counts
+RFC7126-4.9.5-SHOULD-1 4e0e63ec it is a rule for a packet filter. The library has none, and the packet filter of the caller drops and counts
+RFC7126-4.10.5-SHOULD-1 b1eb8de9 it is a rule for a packet filter. The library has none, and the packet filter of the caller drops and counts
+RFC7126-4.11.5-SHOULD-1 f3d0c9fc it is a rule for a packet filter. The library has none, and the packet filter of the caller drops and counts
+RFC7126-4.12.5-SHOULD-2 f4b2a938 it is a rule for a packet filter. The library has none, and the packet filter of the caller drops and counts
+RFC7126-4.12.5-SHOULD-3 47c69a36 it is a rule for a packet filter. The library has none, and the packet filter of the caller drops and counts
+RFC7126-4.13.5-SHOULD-2 672b4e2c it is a rule for a packet filter. The library has none, and the packet filter of the caller drops and counts
+RFC7126-4.13.5-SHOULD-3 add9bcb5 it is a rule for a packet filter. The library has none, and the packet filter of the caller drops and counts
+RFC7126-4.14.5-SHOULD-3 89f67098 it is a rule for a packet filter. The library has none, and the packet filter of the caller drops and counts
+RFC7126-4.14.5-SHOULD-4 0c46671d it is a rule for a packet filter. The library has none, and the packet filter of the caller drops and counts
+RFC7126-4.15.5-SHOULD-1 e6540bca it is a rule for a packet filter. The library has none, and the packet filter of the caller drops and counts
+RFC7126-4.16.5-SHOULD-1 5e215e92 it is a rule for a packet filter. The library has none, and the packet filter of the caller drops and counts
+RFC7126-4.17.5-SHOULD-1 5e215e92 it is a rule for a packet filter. The library has none, and the packet filter of the caller drops and counts
+RFC7126-4.18.5-SHOULD-1 12656013 it is a rule for a packet filter. The library has none, and the packet filter of the caller drops and counts
+RFC7126-4.19.5-SHOULD-1 5e215e92 it is a rule for a packet filter. The library has none, and the packet filter of the caller drops and counts
+RFC7126-4.20.5-SHOULD-1 5e215e92 it is a rule for a packet filter. The library has none, and the packet filter of the caller drops and counts
+RFC7126-4.21.5-SHOULD-2 53f1c225 it is a rule for a packet filter. The library has none, and the packet filter of the caller drops and counts
+RFC7126-4.21.5-SHOULD-3 0fac2655 it is a rule for a packet filter. The library has none, and the packet filter of the caller drops and counts
+RFC7126-4.22.5-SHOULD-1 4c590642 it is a rule for a packet filter. The library has none, and the packet filter of the caller drops and counts
+RFC7126-4.22.5-SHOULD-2 0443c8f0.1 it is a rule for a packet filter. The library has none, and the packet filter of the caller drops and counts
+RFC7126-4.22.5-SHOULD-3 0443c8f0.2 it is a rule for a packet filter. The library has none, and the packet filter of the caller drops and counts
+RFC7126-4.22.5-SHOULD-4 aad15c5c it is a rule for a packet filter. The library has none, and the packet filter of the caller drops and counts
+RFC7126-4.23.1-MUST-3 c29001eb it is a rule for a packet filter. The library has none, and the packet filter of the caller drops and counts
+RFC7126-4.23.4-SHOULD-1 5f34be81 it is a rule for a packet filter. The library has none, and the packet filter of the caller drops and counts
+RFC7126-4.23.4-SHOULD-2 f8480ead it is a rule for a packet filter. The library has none, and the packet filter of the caller drops and counts
+RFC7126-4.23.4-SHOULD-3 0443c8f0.1 it is a rule for a packet filter. The library has none, and the packet filter of the caller drops and counts
+RFC7126-4.23.4-SHOULD-4 0443c8f0.2 it is a rule for a packet filter. The library has none, and the packet filter of the caller drops and counts
 
 [not-applicable]
 RFC791-2.3-MUST-4 5cf61131 it tells why a datagram is cut, and states no rule
@@ -1591,6 +1622,9 @@ RFC7050-4-MUST-1 d89b499c it is a rule for the operator of a network or of a ser
 RFC7050-4-MUST-2 f3e7dfc8 it is a rule for the operator of a network or of a server
 RFC7050-5-MUST-1 6082b713 it is a rule for the operator of a network or of a server
 RFC7050-7-SHOULD-1 e167c60d it is a rule for the operator of a network or of a server
+RFC7126-4.12.2-SHOULD-1 3f7590df it quotes RFC 1812, and the register has that clause under RFC 1812
+RFC7126-4.22.1-MUST-1 bb609aae the library makes no option with one of these values
+RFC7126-4.23.1-MUST-1 3e9707e1 it quotes RFC 1122, and the register has that clause under RFC 1122
 
 [deviation]
 RFC1122-3.3.3-SHOULD-1 8121e79d the first estimate is the MTU of the first hop, as RFC 1191 sec 3 has it, and RFC 1191 sec 1 says that 576 octets waste resources
@@ -1630,6 +1664,13 @@ RFC6891-6.2.3-SHOULD-3 abb5a1e6 a question starts at 1232 octets, which no link 
 RFC6891-6.2.5-SHOULD-1 fbdefa46 a question starts at 1232 octets, which no link of IPv6 divides, and an answer that is longer comes over TCP
 RFC6891-6.2.5-SHOULD-2 803593c0 a question starts at 1232 octets, which no link of IPv6 divides, and an answer that is longer comes over TCP
 RFC7050-7-SHOULD-2 2039aa9a the resolver is a stub resolver, and it does not validate DNSSEC
+RFC7126-4.3.5-SHOULD-2 e914fea1.1 RFC 1812 sec 5.3.13 has a router process the option, so the default does that, and the caller can set the drop
+RFC7126-4.4.5-SHOULD-2 e914fea1.1 RFC 1812 sec 5.3.13 has a router process the option, so the default does that, and the caller can set the drop
+RFC7126-4.5.5-SHOULD-2 e914fea1.1 RFC 1812 sec 5.3.13 has a router process the option, so the default does that, and the caller can set the drop
+RFC7126-4.3.5-MUST-1 e914fea1.2 the default is to process the option, and the documentation of IdemIpIp4OptionRule says so
+RFC7126-4.4.5-MUST-1 e914fea1.2 the default is to process the option, and the documentation of IdemIpIp4OptionRule says so
+RFC7126-4.5.5-MUST-1 e914fea1.2 the default is to process the option, and the documentation of IdemIpIp4OptionRule says so
+RFC7126-4.7.5-SHOULD-1 ee7c56f8 RFC 1812 sec 5.3.13 has a router process the option, so the default does that, and the caller can set the drop
 
 [review]
 src/acd/acd.c:acd_abandon 3b9e8da51263 9d878ef217fb
@@ -2790,19 +2831,19 @@ src/ip/ip4_forward.c:ip4_forward_src_invalid 8fdf99f8ea68 dc9f0c71e9ff
 src/ip/ip4_forward.c:ip4_forward_src_is_bcast 4499cf829a6b b4b17b9cd95c
 src/ip/ip4_forward.h:IDEMIP_IP4_FORWARD_P_MARTIAN e38d4d74f7a8 a6466994fe39
 src/ip/ip4_forward_options.c:idemip_ip4_forward_options_reply 2fb2997f90c1 f865d7414920
-src/ip/ip4_forward_options.c:idemip_ip4_forward_options_update 3018ce932bfe 4abc8885128b
-src/ip/ip4_forward_options.c:ip4_forward_options_advance 9b913787340a 5290f52985eb
-src/ip/ip4_forward_options.c:ip4_forward_options_at 293a5469dd7d 7190c1b1de10
+src/ip/ip4_forward_options.c:idemip_ip4_forward_options_update 3018ce932bfe a913fb75cf0d
+src/ip/ip4_forward_options.c:ip4_forward_options_advance 9b913787340a ddb8aec2658d
+src/ip/ip4_forward_options.c:ip4_forward_options_at 293a5469dd7d 2b9d01943194
 src/ip/ip4_forward_options.c:ip4_forward_options_collect d270129dec98 9131f2db7a7a
-src/ip/ip4_forward_options.c:ip4_forward_options_full 5063d75ce508 5290f52985eb
-src/ip/ip4_forward_options.c:ip4_forward_options_is_route c90e364e7692 4abc8885128b
-src/ip/ip4_forward_options.c:ip4_forward_options_own bf85f32c9c74 850c66a15214
-src/ip/ip4_forward_options.c:ip4_forward_options_problem 1337cf175469 d1b406f03bd8
-src/ip/ip4_forward_options.c:ip4_forward_options_record a7b1f2a5b160 3c6dfa696dd5
-src/ip/ip4_forward_options.c:ip4_forward_options_route 0a03806c9cb3 58f939e2a7f3
-src/ip/ip4_forward_options.c:ip4_forward_options_route_error 195d4315062c 0efcfd225947
-src/ip/ip4_forward_options.c:ip4_forward_options_slot b2a4d494de24 5290f52985eb
-src/ip/ip4_forward_options.c:ip4_forward_options_stamp 377adbcd3314 de3d70a4e225
+src/ip/ip4_forward_options.c:ip4_forward_options_full 5063d75ce508 ddb8aec2658d
+src/ip/ip4_forward_options.c:ip4_forward_options_is_route c90e364e7692 a913fb75cf0d
+src/ip/ip4_forward_options.c:ip4_forward_options_own bf85f32c9c74 7798a7bd8d9e
+src/ip/ip4_forward_options.c:ip4_forward_options_problem 1337cf175469 1cba8c3ffb0c
+src/ip/ip4_forward_options.c:ip4_forward_options_record a7b1f2a5b160 95afcb54d4b8
+src/ip/ip4_forward_options.c:ip4_forward_options_route 0a03806c9cb3 a3aba9f9560a
+src/ip/ip4_forward_options.c:ip4_forward_options_route_error 195d4315062c 18ffe240eb24
+src/ip/ip4_forward_options.c:ip4_forward_options_slot b2a4d494de24 ddb8aec2658d
+src/ip/ip4_forward_options.c:ip4_forward_options_stamp 377adbcd3314 a3f7c48e733a
 src/ip/ip4_frag.c:idemip_ip4_frag_begin 7490ff4d32f1 5ef1327f2b0c
 src/ip/ip4_frag.c:idemip_ip4_frag_next 4f86e1449b72 5ef1327f2b0c
 src/ip/ip4_frag.c:ip4_frag_copy_options 12b47586313c 65433ff970e7
@@ -5300,7 +5341,6 @@ test_ip4_forward_options.test_a_source_route_takes_its_next_step
 test_ip4_forward_options.test_a_step_to_this_router_is_one_that_it_takes_at_once
 test_ip4_forward_options.test_a_timestamp_with_the_address_of_the_router
 test_ip4_forward_options.test_an_area_in_error_gives_the_reply_no_option
-test_ip4_forward_options.test_each_option_has_its_own_rule
 test_ip4_forward_options.test_the_next_step_of_a_route_is_the_address_at_the_pointer
 test_ip4_forward_options.test_the_options_go_behind_the_return_route
 test_ip4_frag.test_a_call_is_a_function_of_its_borrow_alone
@@ -8685,60 +8725,6 @@ RFC7112-5-MUST-2 97bc4f6d.1
 RFC7112-5-MUST-3 97bc4f6d.2
 RFC7112-5-MUST-4 695e2cf3
 RFC7112-5-MUST-5 05eb8e3b
-RFC7126-4.1.5-SHOULD-1 156b43bd
-RFC7126-4.2.5-SHOULD-1 156b43bd
-RFC7126-4.3.5-SHOULD-1 84301cc1
-RFC7126-4.3.5-SHOULD-2 e914fea1.1
-RFC7126-4.3.5-MUST-1 e914fea1.2
-RFC7126-4.4.5-SHOULD-1 84301cc1
-RFC7126-4.4.5-SHOULD-2 e914fea1.1
-RFC7126-4.4.5-MUST-1 e914fea1.2
-RFC7126-4.5.5-SHOULD-1 84301cc1
-RFC7126-4.5.5-SHOULD-2 e914fea1.1
-RFC7126-4.5.5-MUST-1 e914fea1.2
-RFC7126-4.6.5-SHOULD-1 ffb93383
-RFC7126-4.7.5-SHOULD-1 ee7c56f8
-RFC7126-4.8.5-SHOULD-1 509edbc0
-RFC7126-4.8.5-SHOULD-2 a04d65c1
-RFC7126-4.8.5-SHOULD-3 e09abe7f
-RFC7126-4.8.5-SHOULD-4 9b2f7521
-RFC7126-4.8.5-SHOULD-5 0fac2655
-RFC7126-4.9.5-SHOULD-1 4e0e63ec
-RFC7126-4.10.5-SHOULD-1 b1eb8de9
-RFC7126-4.11.5-SHOULD-1 f3d0c9fc
-RFC7126-4.12.2-SHOULD-1 3f7590df
-RFC7126-4.12.5-SHOULD-1 b55eef4c
-RFC7126-4.12.5-SHOULD-2 f4b2a938
-RFC7126-4.12.5-SHOULD-3 47c69a36
-RFC7126-4.13.5-SHOULD-1 b55eef4c
-RFC7126-4.13.5-SHOULD-2 672b4e2c
-RFC7126-4.13.5-SHOULD-3 add9bcb5
-RFC7126-4.14.5-SHOULD-1 65965301.1
-RFC7126-4.14.5-SHOULD-2 65965301.2
-RFC7126-4.14.5-SHOULD-3 89f67098
-RFC7126-4.14.5-SHOULD-4 0c46671d
-RFC7126-4.15.5-SHOULD-1 e6540bca
-RFC7126-4.16.5-SHOULD-1 5e215e92
-RFC7126-4.17.5-SHOULD-1 5e215e92
-RFC7126-4.18.5-SHOULD-1 12656013
-RFC7126-4.19.5-SHOULD-1 5e215e92
-RFC7126-4.20.5-SHOULD-1 5e215e92
-RFC7126-4.21.5-SHOULD-1 a7deb0b0
-RFC7126-4.21.5-SHOULD-2 53f1c225
-RFC7126-4.21.5-SHOULD-3 0fac2655
-RFC7126-4.22.1-MUST-1 bb609aae
-RFC7126-4.22.5-SHOULD-1 4c590642
-RFC7126-4.22.5-SHOULD-2 0443c8f0.1
-RFC7126-4.22.5-SHOULD-3 0443c8f0.2
-RFC7126-4.22.5-SHOULD-4 aad15c5c
-RFC7126-4.23.1-MUST-1 3e9707e1
-RFC7126-4.23.1-MUST-2 6734fda5
-RFC7126-4.23.1-MUST-3 c29001eb
-RFC7126-4.23.4-SHOULD-1 5f34be81
-RFC7126-4.23.4-MUST-1 f792484a
-RFC7126-4.23.4-SHOULD-2 f8480ead
-RFC7126-4.23.4-SHOULD-3 0443c8f0.1
-RFC7126-4.23.4-SHOULD-4 0443c8f0.2
 RFC7217-5-MUST-1 5d6a2567
 RFC7217-5-MUST-2 27499821
 RFC7217-5-SHOULD-1 4db354d9

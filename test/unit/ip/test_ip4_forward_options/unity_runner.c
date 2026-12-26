@@ -101,18 +101,18 @@ int main(void)
   run_test(test_a_timestamp_goes_in_and_a_full_area_counts_an_overflow, "test_a_timestamp_goes_in_and_a_full_area_counts_an_overflow", 206);
   run_test(test_a_timestamp_with_the_address_of_the_router, "test_a_timestamp_with_the_address_of_the_router", 221);
   run_test(test_a_timestamp_for_an_address_that_the_sender_chose, "test_a_timestamp_for_an_address_that_the_sender_chose", 231);
-  run_test(test_an_option_that_the_router_does_not_know_does_not_change, "test_an_option_that_the_router_does_not_know_does_not_change", 252);
-  run_test(test_three_options_in_one_datagram, "test_three_options_in_one_datagram", 266);
-  run_test(test_a_link_local_address_is_a_host, "test_a_link_local_address_is_a_host", 283);
-  run_test(test_each_error_names_its_octet, "test_each_error_names_its_octet", 297);
-  run_test(test_each_option_has_its_own_rule, "test_each_option_has_its_own_rule", 335);
-  run_test(test_a_reply_has_the_record_with_this_host_in_it, "test_a_reply_has_the_record_with_this_host_in_it", 413);
-  run_test(test_a_reply_has_both_options_and_no_other, "test_a_reply_has_both_options_and_no_other", 429);
-  run_test(test_a_full_option_goes_back_whole, "test_a_full_option_goes_back_whole", 442);
-  run_test(test_an_area_in_error_gives_the_reply_no_option, "test_an_area_in_error_gives_the_reply_no_option", 458);
-  run_test(test_a_rule_leaves_an_option_out_of_the_reply, "test_a_rule_leaves_an_option_out_of_the_reply", 479);
-  run_test(test_the_options_go_behind_the_return_route, "test_the_options_go_behind_the_return_route", 497);
-  run_test(test_a_reply_with_no_room_stays_as_it_was, "test_a_reply_with_no_room_stays_as_it_was", 524);
+  run_test(test_an_option_that_the_router_does_not_know_does_not_change, "test_an_option_that_the_router_does_not_know_does_not_change", 266);
+  run_test(test_three_options_in_one_datagram, "test_three_options_in_one_datagram", 280);
+  run_test(test_a_link_local_address_is_a_host, "test_a_link_local_address_is_a_host", 297);
+  run_test(test_each_error_names_its_octet, "test_each_error_names_its_octet", 311);
+  run_test(test_each_option_has_its_own_rule, "test_each_option_has_its_own_rule", 359);
+  run_test(test_a_reply_has_the_record_with_this_host_in_it, "test_a_reply_has_the_record_with_this_host_in_it", 437);
+  run_test(test_a_reply_has_both_options_and_no_other, "test_a_reply_has_both_options_and_no_other", 453);
+  run_test(test_a_full_option_goes_back_whole, "test_a_full_option_goes_back_whole", 466);
+  run_test(test_an_area_in_error_gives_the_reply_no_option, "test_an_area_in_error_gives_the_reply_no_option", 482);
+  run_test(test_a_rule_leaves_an_option_out_of_the_reply, "test_a_rule_leaves_an_option_out_of_the_reply", 503);
+  run_test(test_the_options_go_behind_the_return_route, "test_the_options_go_behind_the_return_route", 521);
+  run_test(test_a_reply_with_no_room_stays_as_it_was, "test_a_reply_with_no_room_stays_as_it_was", 548);
 
   return UNITY_END();
 }

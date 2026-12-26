@@ -278,6 +278,29 @@ static Ip4OptionUpdate ip4_forward_options_problem(size_t at)
 // RFC 1812 sec 5.3.13.1: "packets MUST be passed through unchanged."
 // RFC 1812 sec 5.3.13.3: "If the Stream Identifier option is present in a packet forwarded by the router, the option
 // MUST be ignored and passed through unchanged."
+// RFC 7126 sec 4.1.5: "Routers, security gateways, and firewalls SHOULD NOT drop packets because they contain this
+// option."
+// RFC 7126 sec 4.2.5: "Routers, security gateways, and firewalls SHOULD NOT drop packets because they contain this
+// option."
+// RFC 7126 sec 4.3.5: "SHOULD implement an option-specific configuration knob to select whether packets with this
+// option are dropped, packets with this IP option are forwarded as if they did not contain this IP option, or packets
+// with this option are processed and forwarded as per [RFC0791]."
+// RFC 7126 sec 4.4.5: "SHOULD implement an option-specific configuration knob to select whether packets with this
+// option are dropped, packets with this IP option are forwarded as if they did not contain this IP option, or packets
+// with this option are processed and forwarded as per [RFC0791]."
+// RFC 7126 sec 4.5.5: "SHOULD implement an option-specific configuration knob to select whether packets with this
+// option are dropped, packets with this IP option are forwarded as if they did not contain this IP option, or packets
+// with this option are processed and forwarded as per [RFC0791]."
+// RFC 7126 sec 4.8.5: "SHOULD, by default, ignore the Router Alert option."
+// RFC 7126 sec 4.12.5: "the default configuration SHOULD NOT (a) modify or remove this IP option or (b) drop an IP
+// packet"
+// RFC 7126 sec 4.13.5: "the default configuration SHOULD NOT (a) modify or remove this IP option or (b) drop an IP
+// packet"
+// RFC 7126 sec 4.14.5: "SHOULD NOT by default modify or remove this option from IP packets"
+// RFC 7126 sec 4.14.5: "SHOULD NOT by default drop packets because they contain this option."
+// RFC 7126 sec 4.21.5: "SHOULD, by default, ignore the Quick-Start option."
+// RFC 7126 sec 4.23.1: "A router MUST ignore IP options which it does not recognize."
+// RFC 7126 sec 4.23.4: "specify that unrecognized IP options MUST be ignored."
 Ip4OptionUpdate idemip_ip4_forward_options_update(const Ip4OptionUpdateArgs *args)
 {
     // The work is on a copy, so a datagram in error keeps the header that its Parameter Problem quotes.
