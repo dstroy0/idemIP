@@ -48,6 +48,7 @@ CHECKS = (
     ("entries", ["test/unwired_entries.py"]),
     ("marks", ["tools/dev_env/marks.py"]),
     ("quotations", ["tools/dev_env/rfc.py", "--audit"]),
+    ("secrets", ["tools/dev_env/secrets_scan.py"]),
     ("traceability", ["tools/dev_env/tracematrix.py", "--check"]),
     ("traceability cases", ["test/tracematrix_test.py"]),
     ("vector cases", ["test/acvp_test.py"]),

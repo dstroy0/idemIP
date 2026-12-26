@@ -334,9 +334,33 @@ ELSEWHERE = {
     "test/fuzz/mutate.py": "it writes inputs, and it judges nothing",
     "test/fuzz/message_corpus.py": "it writes inputs, and it judges nothing",
 }
+# Each text is in two parts, so that this file does not have the form that the gate looks for.
+SECRETS = Gate(
+    ["tools/dev_env/secrets_scan.py"], ["tools/dev_env/secrets_scan.py"],
+    [
+        Need("a private key", add("src/checksum.c", "/*\n-----BEGIN EC " + "PRIVATE KEY-----\n" + "MHcCAQEE" * 6 + "\n-----END EC PRIVATE KEY-----\n*/\n"),
+             r"src/checksum\.c:\d+: a private key"),
+        Need("a token of GitHub", add("test/harness.py", "# gh" + "p_" + "a1B2" * 9 + "\n"), r"test/harness\.py:\d+: a token of GitHub"),
+        Need("a token of SonarQube", add("README.md", "sq" + "u_" + "0a1b2c3d" * 5 + "\n"), r"README\.md:\d+: a token of SonarQube"),
+        Need("a key of AWS", add("CMakeLists.txt", "# AK" + "IA" + "ABCD2345" * 2 + "\n"), r"CMakeLists\.txt:\d+: a key of AWS"),
+        Need("a key of Google", add("src/clock.c", "// AI" + "za" + "abcde" * 7 + "\n"), r"src/clock\.c:\d+: a key of Google"),
+        Need("a token of Slack", add("src/clock.c", "// xo" + "xb-" + "0123456789-" * 3 + "a\n"), r"src/clock\.c:\d+: a token of Slack"),
+        Need("a token of a package index", add("src/clock.c", "// np" + "m_" + "abCD" * 9 + "\n"), r"src/clock\.c:\d+: a token of a package index"),
+        Need("a JSON Web Token", add("src/clock.c", "// ey" + "J" + ("a" * 20 + ".ey") + "a" * 20 + "." + "b" * 20 + "\n"),
+             r"src/clock\.c:\d+: a JSON Web Token"),
+        Need("a password in an address", add("CMakeLists.txt", "# https://person:" + "hunter22" + "@example.com/\n"),
+             r"CMakeLists\.txt:\d+: a password in an address"),
+        Need("a password as a literal", add("test/harness.py", "PASS" + "WORD = \"correct horse\"\n".replace(" horse", "horse")),
+             r"test/harness\.py:\d+: a password or a key as a literal"),
+        Need("a file that holds a secret", add("src/device.pem", "none\n"), r"src/device\.pem: the file is one that holds a secret"),
+    ],
+    ["It knows the forms of FORMS alone. A secret with no form of its own, as 32 octets in hex, is no match.",
+     "It reads the files of this commit. GitHub scans the history, and stops a push that has a token of a service.",
+     "A key that a document published is in test/vectors and in the suites, and it is no secret."])
+
 GATES = collections.OrderedDict([("guards", GUARDS), ("deadstate", DEADSTATE), ("counters", COUNTERS), ("entries", ENTRIES),
                                  ("suites", SUITES), ("quotations", QUOTATIONS), ("marks", MARKS),
-                                 ("tables", TABLES), ("sources", SOURCES)])
+                                 ("tables", TABLES), ("sources", SOURCES), ("secrets", SECRETS)])
 
 
 # --- the proof ------------------------------------------------------------------------

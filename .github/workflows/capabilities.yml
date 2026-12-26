@@ -476,6 +476,9 @@ jobs:
       - name: Check that each mark which takes code out of the coverage has a reason
         run: python3 tools/dev_env/marks.py
 
+      - name: Look for a private key, a token or a password in each file
+        run: python3 tools/dev_env/secrets_scan.py
+
       # The known answers of Wycheproof, of the RFCs and of openssl are in test/vectors, and two suites have them as tables.
       # Each table must be the one that its file gives.
       - name: Check the tables of the known answers against test/vectors
