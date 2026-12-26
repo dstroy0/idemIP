@@ -1245,6 +1245,8 @@ RFC7084-4.4.1-SHOULD-1 0e45bba7 the library has no 6rd tunnel
 RFC7084-4.4.2-SHOULD-1 b5a8e0e5 the library has no DS-Lite tunnel
 RFC5452-9.2-SHOULD-1 eb7d490e the output path selects the source address of a question, by the rules for each datagram of the host
 RFC5452-9.2-SHOULD-4 ddafb17e.2 the library has no TSIG and no IPsec
+RFC1112-7.5-MUST-1 6561392c RFC 9776 sec 4.1.12 has a system take a Query at each address of the interface
+RFC1112-7.5-MUST-2 2fd0b92c RFC 9776 sec 4.2.15 has a system take a Report at each address of the interface
 
 [review]
 src/acd/acd.c:acd_abandon 3b9e8da51263 9d878ef217fb
@@ -1306,17 +1308,17 @@ src/common_defines.h:IDEMIP_IPV4_MIN_MTU 52a3f72ee584 26a9071da830
 src/common_defines.h:IDEMIP_IPV6_MIN_REASSEMBLY 1a8d89a11ecc -
 src/core/dispatch.c:D_DHCP6_CLIENT_PORT f2b63a911b46 a47a3c44c107
 src/core/dispatch.c:D_UDP_SUM_OK d31906386ea2 d9b5a748fec9
-src/core/dispatch.c:d_add 6e31beb6ff00 8c8ed302dc97
+src/core/dispatch.c:d_add 6e31beb6ff00 743a6b5ad708
 src/core/dispatch.c:d_answer e3f5a04dfab4 4368a5ee1dac
 src/core/dispatch.c:d_arp 67d9f0c5bc5b d46159bca7a7
-src/core/dispatch.c:d_bump decac6909706 8c8ed302dc97
-src/core/dispatch.c:d_counts 7cc6e0227689 8c8ed302dc97
+src/core/dispatch.c:d_bump decac6909706 743a6b5ad708
+src/core/dispatch.c:d_counts 7cc6e0227689 743a6b5ad708
 src/core/dispatch.c:d_dhcp aa2ceb88689b 4368a5ee1dac
 src/core/dispatch.c:d_dhcp6 c914febb869a 4368a5ee1dac
 src/core/dispatch.c:d_dhcp6_unit 762e0c4cf570 4368a5ee1dac
 src/core/dispatch.c:d_dhcp_to 89db783a8ee5 4368a5ee1dac
 src/core/dispatch.c:d_dhcp_unit 989ca3eb01b7 4368a5ee1dac
-src/core/dispatch.c:d_drop d13b7fd192e2 ace38bd0b840
+src/core/dispatch.c:d_drop d13b7fd192e2 b52bf502e521
 src/core/dispatch.c:d_error_about 3c7d2f812ee5 ef912d1076cf
 src/core/dispatch.c:d_forward 109418e6c105 93cf8c9e90f4
 src/core/dispatch.c:d_icmp4 cbde7ff83466 326e8c576964
@@ -1328,8 +1330,8 @@ src/core/dispatch.c:d_icmp_probe 4433d8c6053c 5de9addaddba
 src/core/dispatch.c:d_icmp_type ca45c76bb519 c95cbeedc206
 src/core/dispatch.c:d_if_bump fa2bc14bb154 7f4213b3816d
 src/core/dispatch.c:d_if_drop 3912d5ca5402 7f4213b3816d
-src/core/dispatch.c:d_igmp baf0b35b632c 401874d28886
-src/core/dispatch.c:d_igmp_query 7280fa957f75 b0ee92e49914
+src/core/dispatch.c:d_igmp a37ccdbb0efc ccedc14eeecb
+src/core/dispatch.c:d_igmp_query bd403e3831c1 96803732c257
 src/core/dispatch.c:d_ip4 6ae783427f0c 32fd02c779f1
 src/core/dispatch.c:d_ip4_at_end 470d49f6571e 32fd02c779f1
 src/core/dispatch.c:d_ip4_dest b328bba87323 2e60c232faea
@@ -1349,9 +1351,9 @@ src/core/dispatch.c:d_ip6_local 411085d0472c 82c5cb5763e1
 src/core/dispatch.c:d_ip6_off 1fe03fd75447 688a1a5cd5e9
 src/core/dispatch.c:d_ip6_own 9005de89f80f 72a4673e0643
 src/core/dispatch.c:d_ip6_src_invalid 2b7231186ec0 1b00ec2c3874
-src/core/dispatch.c:d_ip_ctr 5b5f7fb7d348 401458d5eac3
-src/core/dispatch.c:d_ip_deliver 3f240b7a5188 1c59ffea5c85
-src/core/dispatch.c:d_ip_unbound d0cbe20335f1 1c59ffea5c85
+src/core/dispatch.c:d_ip_ctr 5b5f7fb7d348 2d104568f189
+src/core/dispatch.c:d_ip_deliver 3f240b7a5188 c3b41befd381
+src/core/dispatch.c:d_ip_unbound d0cbe20335f1 c3b41befd381
 src/core/dispatch.c:d_irdp 2f8d213af404 326e8c576964
 src/core/dispatch.c:d_irdp_reads 14bee3b06123 326e8c576964
 src/core/dispatch.c:d_is_ended 772e8e6e2f5c 72a4673e0643
@@ -1364,12 +1366,12 @@ src/core/dispatch.c:d_netif_get 606eed971026 610a4c6c589b
 src/core/dispatch.c:d_netif_near 9784699e75c2 5425175951e5
 src/core/dispatch.c:d_no_buffer 449d910ead7e 5de9addaddba
 src/core/dispatch.c:d_on_loopback 03aea91f839b e985412650bc
-src/core/dispatch.c:d_owe 27781bab1be9 2d0d8b421c02
+src/core/dispatch.c:d_owe 27781bab1be9 c713deb1cd24
 src/core/dispatch.c:d_owe_chain 933978f76ee0 82c5cb5763e1
 src/core/dispatch.c:d_owe_cut 6a671667f5b3 2a9a8c08c701
 src/core/dispatch.c:d_owe_fragment d2b175243672 4436111ad873
 src/core/dispatch.c:d_owe_port d90250797cee c46deb281f42
-src/core/dispatch.c:d_owe_protocol 2a8fa09ffd6e ef3032e29879
+src/core/dispatch.c:d_owe_protocol 2a8fa09ffd6e c21ddf21f410
 src/core/dispatch.c:d_owed_done 1ae9c110f9bd 434e60e16426
 src/core/dispatch.c:d_owed_switch 532c20b4051c 2f0f0ab25138
 src/core/dispatch.c:d_path4 9ed710098171 326e8c576964
@@ -4170,6 +4172,7 @@ test_dispatch.test_an_icmpv6_echo_request_with_no_room_for_the_reply_is_busy
 test_dispatch.test_an_icmpv6_message_shorter_than_its_own_header_is_an_error
 test_dispatch.test_an_icmpv6_message_too_short_for_its_type_is_an_error
 test_dispatch.test_an_icmpv6_message_whose_checksum_does_not_hold_is_an_error
+test_dispatch.test_an_igmp_message_shorter_than_its_header_is_refused
 test_dispatch.test_an_igmp_report_with_a_bad_checksum_is_discarded
 test_dispatch.test_an_interface_can_send_no_destination_unreachable
 test_dispatch.test_an_invalid_cookie_gets_a_new_cookie_and_its_data_is_not_taken
@@ -9359,11 +9362,9 @@ RFC9776-2-MUST-2 b17c6dcf
 RFC9776-3.2-MUST-1 9b5855c2
 RFC9776-4-MUST-1 e7e92111.1
 RFC9776-4-MUST-2 e7e92111.2
-RFC9776-4.1.2-MUST-1 22cbaf23
 RFC9776-4.1.10-MUST-1 20824d89.1
 RFC9776-4.1.10-MUST-2 20824d89.2
 RFC9776-4.1.10-MUST-3 86e899a0
-RFC9776-4.1.12-MUST-1 e5d26e13
 RFC9776-4.2.2-MUST-1 e77a245f
 RFC9776-4.2.11-MUST-1 670a4434.1
 RFC9776-4.2.11-MUST-2 670a4434.2
@@ -9375,7 +9376,6 @@ RFC9776-4.2.13-SHOULD-1 c6a788d7
 RFC9776-4.2.13-SHOULD-2 2e3a75af
 RFC9776-4.2.13-MUST-1 2d37abbc
 RFC9776-4.2.14-MUST-1 15d6babb
-RFC9776-4.2.15-MUST-1 a068dfca
 RFC9776-5.2-MUST-1 58cceaa6.1
 RFC9776-5.2-MUST-2 58cceaa6.2
 RFC9776-6-MUST-1 ee696096.1

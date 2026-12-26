@@ -3168,8 +3168,8 @@ static void d_icmp4(uint8_t *work, const uint8_t *ip4, size_t total_len)
 // General Queries sent to a multicast address other than 224.0.0.1". It returns whether the Query
 // goes on. An IGMPv3 Query whose Number of Sources runs past the message drops as SHORT.
 //
-// RFC 1112 sec 7.5: "the Query message must be at least 8 octets long, have a correct IGMP checksum and have an IP
-// destination address of 224.0.0.1."
+// RFC 9776 sec 4.1.12: "a system MUST accept and process any Query whose IP Destination Address field contains any of
+// the addresses (unicast or multicast) assigned to the interface on which the Query arrives."
 static embed_bool d_igmp_query(uint8_t *work, const uint8_t *ip4, const uint8_t *msg, uint32_t group)
 {
     DispatchIo *io = D_IO(work);
@@ -3182,7 +3182,9 @@ static embed_bool d_igmp_query(uint8_t *work, const uint8_t *ip4, const uint8_t 
     {
         return EMBED_FALSE;
     }
-    if ((!q->v1 && !idemip_ip4_router_alert(ip4)) || (q->general && idemip_ip4_dst(ip4) != IDEMIP_IGMP_ALL_SYSTEMS))
+    const uint32_t dst = idemip_ip4_dst(ip4);
+    if ((!q->v1 && !idemip_ip4_router_alert(ip4)) ||
+        (q->general && idemip_ip4_addr_is_mcast(dst) && dst != IDEMIP_IGMP_ALL_SYSTEMS))
     {
         return EMBED_FALSE;
     }
@@ -3213,10 +3215,8 @@ static embed_bool d_igmp_query(uint8_t *work, const uint8_t *ip4, const uint8_t 
 //
 // RFC 1812 sec 4.4: "A router SHOULD implement the host part of IGMP."
 // RFC 1112 sec 7.2: "The IP module must also be extended to implement the IGMP protocol, specified in Appendix I."
-// RFC 1112 sec 7.5: "the Query message must be at least 8 octets long, have a correct IGMP checksum and have an IP
-// destination address of 224.0.0.1."
-// RFC 1112 sec 7.5: "and contain the same IP host group address in its IP destination field and its IGMP group address
-// field."
+// RFC 9776 sec 4.2.15: "a system MUST accept and process any v1 or v2 Report whose IP Destination Address field
+// contains any of the addresses (unicast or multicast) assigned to the interface on which the Report arrives."
 static void d_igmp(uint8_t *work, const uint8_t *ip4, const uint8_t *msg)
 {
     DispatchCtx *ctx = D_CTX(work);
@@ -3274,12 +3274,7 @@ static void d_igmp(uint8_t *work, const uint8_t *ip4, const uint8_t *msg)
     }
     else if (type == (uint8_t)IDEMIP_IGMP_TYPE_REPORT_V1 || type == (uint8_t)IDEMIP_IGMP_TYPE_REPORT_V2)
     {
-        // RFC 1112 Appendix I has a valid Report "contain the same IP host group address in its IP destination field
-        // and its IGMP group address field". RFC 2236 sec 6 has no such condition for a Version 2 Report.
-        if (type == (uint8_t)IDEMIP_IGMP_TYPE_REPORT_V1 && idemip_ip4_dst(ip4) != group)
-        {
-            return;
-        }
+        // RFC 1112 Appendix I has a Report go to the group that it names, and RFC 9776 sec 4.2.15 takes that test away.
         ig->report_args.group = group;
         ig->report_args.netif = io->netif;
         Igmp.report_in(ctx->igmp);
