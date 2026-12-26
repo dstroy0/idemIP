@@ -571,8 +571,8 @@ static uint16_t tcp_out_put_opts(uint8_t *o, const TcpOutBuildArgs *a, const Tcp
     if ((a->opts & IDEMIP_TCP_OUT_OPT_TS) != 0u)
     {
         // RFC 7323 sec 3.2: "If the ACK bit is not set in the outgoing TCP header, the sender of that
-        // segment SHOULD set the TSecr field to zero."
-        uint32_t tsecr = ((a->flags & IDEMIP_TCP_ACK) != 0u) ? a->tsecr : 0u;
+        // segment SHOULD set the TSecr field to zero." Sec 5.2 has a value in a reset, with the bit or with none.
+        uint32_t tsecr = ((a->flags & (IDEMIP_TCP_ACK | IDEMIP_TCP_RST)) != 0u) ? a->tsecr : 0u;
         n = (uint16_t)(n + idemip_tcp_opt_put_nop(o + n));
         n = (uint16_t)(n + idemip_tcp_opt_put_nop(o + n));
         n = (uint16_t)(n + idemip_tcp_opt_put_ts(o + n, a->tsval, tsecr));
@@ -4084,11 +4084,13 @@ typedef struct
     uint32_t irs;
 #endif
     uint32_t now_ms;
+    uint32_t tsecr;            // with echo, the TSval of the segment that a reset answers
     uint16_t mtu;              // the MTU of the path, after tcp_out_path
     uint32_t smss;             // Eff.snd.MSS of a segment with no SACK block, after tcp_out_path
     uint32_t room;             // the octets of TCP that one packet of the path has, its options included
     embed_bool again;          // each octet of the segment went out before
     embed_bool noted;          // RFC 8985 has the segment in its table already
+    embed_bool echo;           // a reset has the timestamps of RFC 7323 sec 5.2
     IdemIpOutputAdvice advice; // what the connection knows of its path, for the next tcp_out_path alone
     uint8_t tos;
     uint8_t ttl;
@@ -4443,6 +4445,20 @@ static embed_bool tcp_out_path(uint8_t *work, TcpOutWay *way)
     return found;
 }
 
+// RFC 7323 sec 5.2: "if the segment causing the <RST> to be generated contains a Timestamps option, the <RST> should
+// also contain a Timestamps option." RFC 7323 sec 5.2: "In the <RST> segment, SEG.TSecr SHOULD be set to SEG.TSval from
+// the incoming segment and SEG.TSval SHOULD be set to zero."
+static void tcp_out_reset_stamp(uint8_t *work, const TcpOutWay *way)
+{
+    TcpOutBuildArgs *const a = &TCP_OUT_IO(work)->build_args;
+    if (way->echo)
+    {
+        a->opts |= (uint16_t)IDEMIP_TCP_OUT_OPT_TS;
+        a->tsval = 0u;
+        a->tsecr = way->tsecr;
+    }
+}
+
 // One segment of the connection that is loaded, with no data.
 static void tcp_out_bare(uint8_t *work, const TcpOutWay *way, uint32_t seq, uint16_t flags)
 {
@@ -4453,6 +4469,7 @@ static void tcp_out_bare(uint8_t *work, const TcpOutWay *way, uint32_t seq, uint
     a->data = NULL;
     a->len = 0u;
     tcp_out_options(work, way->now_ms);
+    tcp_out_reset_stamp(work, way);
     idemip_tcp_out_ecn(work);
 #if IDEMIP_ENABLE_TCP_URGENT
     idemip_tcp_out_urgent(work);
@@ -5558,6 +5575,7 @@ void idemip_tcp_out_reply(uint8_t *work)
     }
     const TcpOutReplyArgs *const args = &io->reply_args;
     TcpOutWay way = {.now_ms = args->now_ms, .netif = args->netif};
+    const embed_bool echo = (embed_bool)(args->ts && (args->flags & IDEMIP_TCP_RST) != 0u);
     io->build_args = (TcpOutBuildArgs){.seq = args->seq, .ack = args->ack, .flags = args->flags};
     TcpOutBuildArgs *const a = &io->build_args;
     if (args->pcb == IDEMIP_TCP_PCB_NONE)
@@ -5586,6 +5604,9 @@ void idemip_tcp_out_reply(uint8_t *work)
             a->opts |= args->ao->on ? (uint16_t)IDEMIP_TCP_OUT_OPT_AO : 0u;
         }
 #endif
+        way.echo = echo;
+        way.tsecr = args->tsecr;
+        tcp_out_reset_stamp(work, &way);
         tcp_out_emit(work, &way);
         return;
     }
@@ -5593,6 +5614,8 @@ void idemip_tcp_out_reply(uint8_t *work)
     {
         return;
     }
+    way.echo = echo;
+    way.tsecr = args->tsecr;
     way.netif = args->netif;
     a->ack = args->ack;
     tcp_out_bare(work, &way, args->seq, args->flags);

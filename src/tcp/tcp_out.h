@@ -318,6 +318,7 @@ typedef struct
  * @var TcpOutReplyArgs::ack         its Acknowledgment Number
  * @var TcpOutReplyArgs::wnd         with no TCB, its window
  * @var TcpOutReplyArgs::now_ms      the millisecond clock
+ * @var TcpOutReplyArgs::tsecr       the TSval of the segment that a reset answers, read with @c ts set
  * @var TcpOutReplyArgs::pcb         the TCB, whose addresses, window and options the segment has, or
  * IDEMIP_TCP_PCB_NONE
  * @var TcpOutReplyArgs::local_port  with no TCB, the local port
@@ -325,6 +326,7 @@ typedef struct
  * @var TcpOutReplyArgs::flags       its control bits
  * @var TcpOutReplyArgs::ip_version  with no TCB, 4 or 6
  * @var TcpOutReplyArgs::netif       the interface that the answered segment came on. A link-local peer is on that link
+ * @var TcpOutReplyArgs::ts          a reset has a Timestamps option with a TSval of zero (RFC 7323 sec 5.2)
  */
 typedef struct
 {
@@ -340,12 +342,14 @@ typedef struct
     uint32_t ack;
     uint32_t wnd;
     uint32_t now_ms;
+    uint32_t tsecr;
     uint16_t pcb;
     uint16_t local_port;
     uint16_t remote_port;
     uint16_t flags;
     uint8_t ip_version;
     uint8_t netif;
+    embed_bool ts;
 } TcpOutReplyArgs;
 
 /**

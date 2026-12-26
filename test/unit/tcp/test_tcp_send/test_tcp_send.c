@@ -2350,6 +2350,48 @@ void test_short_writes_go_together(void)
     expect_data(2u, 100u + SEG, 14u, IDEMIP_TCP_ACK | IDEMIP_TCP_PSH);
 }
 
+// RFC 7323 sec 5.2: "if the segment causing the <RST> to be generated contains a Timestamps option, the <RST> should
+// also contain a Timestamps option." RFC 7323 sec 5.2: "In the <RST> segment, SEG.TSecr SHOULD be set to SEG.TSval from
+// the incoming segment and SEG.TSval SHOULD be set to zero."
+void test_a_reset_has_the_timestamp_of_the_segment_that_it_answers(void)
+{
+    // No connection has the port of the first segment. The second one acknowledges what the SYN of this host is not.
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        setUp();
+        if (i != 0u)
+        {
+            (void)opening();
+            TcpOut.connect(work);
+            g_logged = 0u;
+        }
+        for (unsigned stamps = 0u; stamps < 2u; stamps++)
+        {
+            receive_with((TcpOutBuildArgs){.seq = 300u,
+                                           .ack = 900u,
+                                           .flags = IDEMIP_TCP_ACK,
+                                           .wnd = PEER_WINDOW,
+                                           .tsval = 0x12345678u,
+                                           .tsecr = 77u,
+                                           .opts = (stamps != 0u) ? (uint16_t)IDEMIP_TCP_OUT_OPT_TS : 0u},
+                         0u);
+            TEST_ASSERT_EQUAL_UINT(stamps + 1u, g_logged);
+            const Sent got = sent(stamps);
+            TEST_ASSERT_TRUE((idemip_tcp_flags(got.seg) & IDEMIP_TCP_RST) != 0u);
+            const TcpInOpts opts = options_of(&got);
+            TEST_ASSERT_EQUAL_HEX8((stamps != 0u) ? IDEMIP_TCP_IN_OPT_TS : 0u, opts.present & IDEMIP_TCP_IN_OPT_TS);
+            // The reader keeps no TSecr of a segment with no ACK bit, so the octets of the option have the two values.
+            if (stamps != 0u)
+            {
+                const uint8_t *const option = got.seg + IDEMIP_TCP_HDR_LEN + 2u;
+                TEST_ASSERT_EQUAL_HEX8(IDEMIP_TCP_OPT_TS, option[0]);
+                TEST_ASSERT_EQUAL_HEX32(0u, idemip_rd32(option + 2u));
+                TEST_ASSERT_EQUAL_HEX32(0x12345678u, idemip_rd32(option + 6u));
+            }
+        }
+    }
+}
+
 // RFC 9293 sec 3.8.6.2.1 avoids a silly segment at the edge of the window.
 void test_the_window_of_the_peer_bounds_the_data(void)
 {

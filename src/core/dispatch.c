@@ -1558,6 +1558,7 @@ static void d_tcp_answer(uint8_t *work, const uint8_t *seg, const uint8_t *local
     {
         return;
     }
+    const TcpInOpts *const opts = &IDEMIP_TCP_IN_IO(D_CTX(work)->tcp_in)->opts;
     const TcpOutReplyArgs args = {.local_ip = local_ip,
                                   .remote_ip = remote_ip,
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
@@ -1570,12 +1571,14 @@ static void d_tcp_answer(uint8_t *work, const uint8_t *seg, const uint8_t *local
                                   .ack = io->reply.ack,
                                   .wnd = wnd,
                                   .now_ms = io->input_args.now_ms,
+                                  .tsecr = opts->tsval,
                                   .pcb = IDEMIP_TCP_PCB_NONE,
                                   .local_port = idemip_tcp_dst_port(seg),
                                   .remote_port = idemip_tcp_src_port(seg),
                                   .flags = io->reply.flags,
                                   .ip_version = ip_version,
-                                  .netif = io->netif};
+                                  .netif = io->netif,
+                                  .ts = (embed_bool)((opts->present & IDEMIP_TCP_IN_OPT_TS) != 0u)};
     (void)d_tcp_send(work, &args);
 }
 
@@ -1611,9 +1614,11 @@ static void d_tcp_reply(uint8_t *work, uint16_t pcb)
         const TcpOutReplyArgs args = {.seq = ti->reply.seq,
                                       .ack = ti->reply.ack,
                                       .now_ms = io->input_args.now_ms,
+                                      .tsecr = ti->opts.tsval,
                                       .pcb = pcb,
                                       .flags = ti->reply.flags,
-                                      .netif = io->netif};
+                                      .netif = io->netif,
+                                      .ts = (embed_bool)((ti->opts.present & IDEMIP_TCP_IN_OPT_TS) != 0u)};
         (void)d_tcp_send(work, &args);
         return;
     }
