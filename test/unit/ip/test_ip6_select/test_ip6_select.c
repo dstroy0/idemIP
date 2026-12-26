@@ -745,6 +745,70 @@ void test_rule7_prefer_temporary_addresses(void)
     select_is(work_a, A(0x2001u, 0x0DB8u, 1u, 0, 0xD5E3u, 0, 0, 1u), temp, 7u);
 }
 
+// RFC 6724 sec 5: "Implementations MUST provide a mechanism allowing an application to reverse the sense of this
+// preference and prefer public addresses over temporary addresses"
+// RFC 6724 sec 5: "Use of the mechanism MUST only affect the selection rules for the invoking application. This default
+// is intended to address privacy concerns"
+// RFC 6724 sec 5: "There SHOULD be an administrative option (the Privacy Preference flag) to change this preference"
+void test_rule7_an_application_or_the_administrator_prefers_public_addresses(void)
+{
+#if IDEMIP_ENABLE_IP6_SOURCE_PREFERENCE
+    static const IdemIpIp6Prefer asks[] = {IDEMIP_IP6_PREFER_PUBLIC, IDEMIP_IP6_PREFER_DEFAULT,
+                                           IDEMIP_IP6_PREFER_TEMPORARY};
+    const uint8_t *const d = A(0x2001u, 0x0DB8u, 1u, 0, 0xD5E3u, 0, 0, 1u);
+    const uint8_t *const public_addr = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
+    const uint8_t *const temp = A(0x2001u, 0x0DB8u, 1u, 0, 0xD5E3u, 0x7953u, 0x13EBu, 0x22E8u);
+    Ip6SelectIo *const io = IDEMIP_IP6_SELECT_IO(work_a);
+    for (unsigned turn = 0u; turn < 4u; turn++)
+    {
+        const embed_bool public_first = (embed_bool)((turn & 1u) != 0u);
+        io->public_first = public_first;
+        Ip6Select.clear(work_a);
+        TEST_ASSERT_EQUAL_MESSAGE(public_first, io->public_first, "a clear call keeps the flag of the administrator");
+        // Both orders of the pair.
+        src_add(work_a, (turn < 2u) ? public_addr : temp, 0u, 0, (turn < 2u) ? 0 : 1, 0, 0, 0);
+        src_add(work_a, (turn < 2u) ? temp : public_addr, 0u, 0, (turn < 2u) ? 1 : 0, 0, 0, 0);
+        for (size_t i = 0u; i < sizeof asks / sizeof asks[0]; i++)
+        {
+            const embed_bool wants_public = (asks[i] == IDEMIP_IP6_PREFER_DEFAULT)
+                                                ? public_first
+                                                : (embed_bool)(asks[i] == IDEMIP_IP6_PREFER_PUBLIC);
+            io->query_args.prefer = asks[i];
+            select_is(work_a, d, wants_public ? public_addr : temp, 7u);
+        }
+    }
+    io->public_first = EMBED_FALSE;
+#else
+    TEST_IGNORE_MESSAGE("the build always prefers a temporary address");
+#endif
+}
+
+// The source of each destination has the same preference, and rule 9 of sec 6 reads that source.
+void test_a_sort_has_the_preference_of_its_application(void)
+{
+#if IDEMIP_ENABLE_IP6_SOURCE_PREFERENCE
+    const uint8_t *const near_public = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 9u);
+    const uint8_t *const near_temp = A(0x2001u, 0x0DB8u, 0x8000u, 0, 0, 0, 0, 9u);
+    const uint8_t *const public_addr = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
+    const uint8_t *const temp = A(0x2001u, 0x0DB8u, 0x8000u, 0, 0xD5E3u, 0x7953u, 0x13EBu, 0x22E8u);
+    Ip6SelectIo *const io = IDEMIP_IP6_SELECT_IO(work_a);
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        Ip6Select.clear(work_a);
+        src(work_a, public_addr);
+        src_add(work_a, temp, 0u, 0, 1, 0, 0, 0);
+        dst(work_a, (i == 0u) ? near_public : near_temp);
+        dst(work_a, (i == 0u) ? near_temp : near_public);
+        io->query_args.prefer = (i == 0u) ? IDEMIP_IP6_PREFER_DEFAULT : IDEMIP_IP6_PREFER_PUBLIC;
+        Ip6Select.dest_sort(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+        sorted_is(work_a, 0u, (i == 0u) ? near_temp : near_public, (i == 0u) ? temp : public_addr);
+    }
+#else
+    TEST_IGNORE_MESSAGE("the build always prefers a temporary address");
+#endif
+}
+
 // sec 10.1, fifth: "Destination: 2001:db8:1::1 / Candidate Source Addresses: 2001:db8:1::2 or
 // 2001:db8:3::2 / Result: 2001:db8:1:::2 (longest matching prefix)". The printed result carries a
 // third colon; the candidate it names is 2001:db8:1::2.

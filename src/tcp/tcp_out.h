@@ -25,6 +25,7 @@
 #define IDEMIP_TCP_OUT_H
 
 #include "src/ip/ip4_source_route.h"
+#include "src/ip/ip_path_defines.h"
 #include "src/tcp/tcp_pcb.h"
 
 #if IDEMIP_ENABLE_TCP
@@ -381,6 +382,8 @@ typedef struct
  *                             exchange. The server can get the octets of a SYN twice (sec 6.1), so an application asks
  *                             for this alone where that does no harm. It is ERR in a build with
  *                             IDEMIP_ENABLE_TCP_FASTOPEN off
+ * @var TcpOutRunArgs::prefer  connect: which IPv6 source address goes first, where the TCB has no local address (RFC
+ *                             6724 sec 5 rule 7). The connection keeps the address that it gets
  */
 typedef struct
 {
@@ -399,6 +402,9 @@ typedef struct
     embed_bool sack;
     embed_bool urgent;
     embed_bool fastopen;
+#if IDEMIP_ENABLE_IP6_SOURCE_PREFERENCE
+    IdemIpIp6Prefer prefer;
+#endif
 } TcpOutRunArgs;
 
 /** @brief RFC 9293 sec 3.10.8: "error: connection aborted due to user timeout". The TCB is in CLOSED. */

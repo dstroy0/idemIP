@@ -1554,6 +1554,9 @@ static IdemIpOutputError out_path6(uint8_t *work, const OutputPath6Args *ask, Ip
     args.src = ask->src;
     args.on = ask->netif;
     args.neighbor = ask->neighbor;
+#if IDEMIP_ENABLE_IP6_SOURCE_PREFERENCE
+    args.prefer = ask->prefer;
+#endif
     const IdemIpPathError error = ip6_path.choose(&args, path);
     if (error == IDEMIP_PATH_ERR_NONE && path->cast != IDEMIP_PATH_HOST)
     {
@@ -2171,7 +2174,13 @@ static void out_send6(uint8_t *work)
     // The packets before this one go first, so the order of the caller is the order on the link.
     out_run(work);
 
-    const OutputPath6Args ask = {.dst = args->dst, .src = args->src, .netif = args->netif, .neighbor = args->neighbor};
+    const OutputPath6Args ask = {.dst = args->dst,
+                                 .src = args->src,
+#if IDEMIP_ENABLE_IP6_SOURCE_PREFERENCE
+                                 .prefer = args->prefer,
+#endif
+                                 .netif = args->netif,
+                                 .neighbor = args->neighbor};
     Ip6Path path;
     io->error = out_path6(work, &ask, &path);
     if (io->error == IDEMIP_OUTPUT_ERR_NO_ROUTE)
@@ -2561,7 +2570,11 @@ static void out_rank6(uint8_t *work, const OutputRankArgs *args)
     for (uint8_t i = 0u; i < args->count; i++)
     {
         const uint8_t *const dst = args->addrs + ((size_t)i * IDEMIP_IP6_ADDR_LEN);
-        const OutputPath6Args ask = {.dst = dst, .netif = IDEMIP_OUTPUT_NETIF_ANY};
+        const OutputPath6Args ask = {.dst = dst,
+#if IDEMIP_ENABLE_IP6_SOURCE_PREFERENCE
+                                     .prefer = args->prefer,
+#endif
+                                     .netif = IDEMIP_OUTPUT_NETIF_ANY};
         Ip6Path path;
         mmgr_buf_zero(&path, sizeof path);
         path.netif = IDEMIP_OUTPUT_NETIF_ANY;
@@ -2572,6 +2585,9 @@ static void out_rank6(uint8_t *work, const OutputRankArgs *args)
     }
     const Ip6PathArgs tables = out_path6_args(work);
     ip6_path.candidates(&tables);
+#if IDEMIP_ENABLE_IP6_SOURCE_PREFERENCE
+    io->query_args.prefer = args->prefer;
+#endif
     Ip6Select.dest_sort(select);
     for (uint8_t i = 0u; i < args->count; i++)
     {

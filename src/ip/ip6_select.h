@@ -20,6 +20,7 @@
 #define IDEMIP_IP6_SELECT_H
 
 #include "src/ip/ip6_addr.h"
+#include "src/ip/ip_path_defines.h"
 #include "src/ip/ipv6_defines.h"
 
 #if IDEMIP_ENABLE_IPV6
@@ -196,6 +197,7 @@ typedef struct
  * @var Ip6SelectQueryArgs::zone  the RFC 4007 sec 6 zone of @ref Ip6SelectQueryArgs::addr
  * @var Ip6SelectQueryArgs::netif the interface that will be used to send to it (sec 5 Rule 5)
  * @var Ip6SelectQueryArgs::index which destination, in sorted order, a read names
+ * @var Ip6SelectQueryArgs::prefer what rule 7 prefers, for this selection or this sort alone
  */
 typedef struct
 {
@@ -204,6 +206,9 @@ typedef struct
     uint32_t zone;
     uint8_t netif;
     uint8_t index;
+#if IDEMIP_ENABLE_IP6_SOURCE_PREFERENCE
+    IdemIpIp6Prefer prefer;
+#endif
 } Ip6SelectQueryArgs;
 
 /**
@@ -219,6 +224,8 @@ typedef struct
  * @var Ip6SelectIo::local_args  the known-local prefix being added
  * @var Ip6SelectIo::known_local_off the administrator turned the known-local prefixes off (RFC 10076 sec 3.3). Raise it
  *                               before the prefixes are added. Clear is the default, and a clear call keeps it
+ * @var Ip6SelectIo::public_first the Privacy Preference flag of the administrator (RFC 6724 sec 5). Raised, a public
+ *                               address goes before a temporary one. Clear is the default, and a clear call keeps it
  * @var Ip6SelectIo::status      what the call reports: OK or ERR
  * @var Ip6SelectIo::source      the selected source address, where it lies in the borrow, or null
  * @var Ip6SelectIo::dest        the destination a sorted read named, where it lies in the borrow
@@ -250,6 +257,9 @@ typedef struct
     Ip6SelectQueryArgs query_args;
     Ip6SelectLocalArgs local_args;
     embed_bool known_local_off;
+#if IDEMIP_ENABLE_IP6_SOURCE_PREFERENCE
+    embed_bool public_first;
+#endif
 
     IdemIpStatus status;
     const uint8_t *source;

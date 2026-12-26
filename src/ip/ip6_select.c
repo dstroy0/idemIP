@@ -404,6 +404,25 @@ static embed_bool ip6_select_candidate_ok(const Ip6SelectSource *src, const uint
 
 // --- RFC 6724 sec 5, the source rules --------------------------------------
 
+// Rule 7 has a public address first. The application of the call says so, or else the administrator.
+//
+// RFC 6724 sec 5: "Implementations MUST provide a mechanism allowing an application to reverse the sense of this
+// preference and prefer public addresses over temporary addresses"
+// RFC 6724 sec 5: "Use of the mechanism MUST only affect the selection rules for the invoking application. This default
+// is intended to address privacy concerns"
+// RFC 6724 sec 5: "There SHOULD be an administrative option (the Privacy Preference flag) to change this preference"
+static embed_bool ip6_select_public_first(uint8_t *work)
+{
+#if IDEMIP_ENABLE_IP6_SOURCE_PREFERENCE
+    const Ip6SelectIo *const io = IP6_SELECT_IO(work);
+    const IdemIpIp6Prefer prefer = io->query_args.prefer;
+    return (prefer == IDEMIP_IP6_PREFER_DEFAULT) ? io->public_first : (embed_bool)(prefer == IDEMIP_IP6_PREFER_PUBLIC);
+#else
+    (void)work;
+    return EMBED_FALSE;
+#endif
+}
+
 /**
  * One pair-wise comparison of two candidates against destination D. Positive prefers SA, negative
  * prefers SB, zero is sec 5's "equal to", which the caller breaks by keeping the incumbent.
@@ -515,7 +534,7 @@ static int ip6_select_cmp_source(uint8_t *work, uint8_t ia, uint8_t ib, const ui
     *rule = 7u;
     if (sa->temporary != sb->temporary)
     {
-        return sa->temporary ? 1 : -1;
+        return (sa->temporary != ip6_select_public_first(work)) ? 1 : -1;
     }
 
     // Rule 8: "If CommonPrefixLen(SA, D) > CommonPrefixLen(SB, D), then prefer SA."

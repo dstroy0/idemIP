@@ -4545,6 +4545,9 @@ static embed_bool tcp_out_path(uint8_t *work, TcpOutWay *way)
         const embed_bool any = (embed_bool)(idemip_ip6_addr_type(a->local_ip) == IDEMIP_IP6_TYPE_UNSPECIFIED);
         send->path6_args = (OutputPath6Args){.dst = a->remote_ip,
                                              .src = any ? NULL : a->local_ip,
+#if IDEMIP_ENABLE_IP6_SOURCE_PREFERENCE
+                                             .prefer = TCP_OUT_IO(work)->run_args.prefer,
+#endif
                                              .netif = link ? way->netif : (uint8_t)IDEMIP_OUTPUT_NETIF_ANY,
                                              .advice = advice};
         Output.path6(output);

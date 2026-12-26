@@ -33,6 +33,17 @@ EMBED_ENUM_BYTE(IdemIpPathError,
                 IDEMIP_PATH_ERR_SOURCE,      ///< the source is not of this host, or it does not reach that far
 );
 
+/**
+ * @brief Which source address an application prefers, where it names none (RFC 6724 sec 5 rule 7).
+ *
+ * RFC 5014 sec 5 has the same choice as two flags of a socket.
+ */
+EMBED_ENUM_BYTE(IdemIpIp6Prefer,
+                IDEMIP_IP6_PREFER_DEFAULT = 0, ///< what the Privacy Preference flag of the administrator says
+                IDEMIP_IP6_PREFER_TEMPORARY,   ///< IPV6_PREFER_SRC_TMP
+                IDEMIP_IP6_PREFER_PUBLIC,      ///< IPV6_PREFER_SRC_PUBLIC
+);
+
 EMBED_END_DECLS
 
 #endif // IDEMIP_IP_PATH_DEFINES_H

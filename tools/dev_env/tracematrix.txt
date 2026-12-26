@@ -2052,7 +2052,7 @@ src/core/output.c:out_netif_near b55543be9ed9 43c28e8478e1
 src/core/output.c:out_oldest 2afdbb85ec8f e06b0fc9c55c
 src/core/output.c:out_part 55164350e81d 6efed06a6f9e
 src/core/output.c:out_path e6bd390b3590 015e49937d6a
-src/core/output.c:out_path6 67c35491ba73 71874d1905ab
+src/core/output.c:out_path6 cc1f2a556453 71874d1905ab
 src/core/output.c:out_path6_args 1f4e867e66e6 71874d1905ab
 src/core/output.c:out_path_args 2b7e990dc68b 015e49937d6a
 src/core/output.c:out_path_error e6e5b0555a32 14e0b57ae190
@@ -2061,7 +2061,7 @@ src/core/output.c:out_place4 3061e75d91a8 dbe746a67b06
 src/core/output.c:out_place6 eb1cc970a644 7368cb3b78de
 src/core/output.c:out_probe e51f22d8f39d 41cef5a29abb
 src/core/output.c:out_rank4 8c70b8c32fe6 dbe746a67b06
-src/core/output.c:out_rank6 745483a1ed71 dbe746a67b06
+src/core/output.c:out_rank6 ecaba5eb2c38 dbe746a67b06
 src/core/output.c:out_ready 6bfb1aed920f cf3984674f6e
 src/core/output.c:out_redirect cd7683d6ee5f 14e0b57ae190
 src/core/output.c:out_refuse 46d0596feed1 41cef5a29abb
@@ -2075,7 +2075,7 @@ src/core/output.c:out_row 42e17aecc84e e06b0fc9c55c
 src/core/output.c:out_run f9b02a3f5717 e06b0fc9c55c
 src/core/output.c:out_same_label ebd73ed71514 6e60c0fb7cd4
 src/core/output.c:out_send4 3dd71ad61083 41cef5a29abb
-src/core/output.c:out_send6 ec3a72d3e8c3 7368cb3b78de
+src/core/output.c:out_send6 9e5b18446ef8 7368cb3b78de
 src/core/output.c:out_solicit 8fc050928130 71874d1905ab
 src/core/output.c:out_solicitor 3801d079d7fd c53465a33b4a
 src/core/output.c:out_start 025b896bf73f 3d5743bbaf7a
@@ -2815,6 +2815,7 @@ src/idemip_config.h:IDEMIP_ENABLE_IP4_SECONDARY 5bc36811a9d3 10fce7ff83d8
 src/idemip_config.h:IDEMIP_ENABLE_IP4_SOURCE_ROUTE 82cbe7ff7ebc b9ade4e89b88
 src/idemip_config.h:IDEMIP_ENABLE_IP6_IDENT 3645e54b3abe 1488d8b61707
 src/idemip_config.h:IDEMIP_ENABLE_IP6_KNOWN_LOCAL 0cfd781a3b4f b3d7c776df4c
+src/idemip_config.h:IDEMIP_ENABLE_IP6_SOURCE_PREFERENCE 73a3619dc5af 23dd78689a3a
 src/idemip_config.h:IDEMIP_ENABLE_NAT64_DNS bf7be36be8a3 0e3d7329fd57
 src/idemip_config.h:IDEMIP_ENABLE_ND6_GRATUITOUS_NA 0f04f0a2e7c6 2110ee2c3da8
 src/idemip_config.h:IDEMIP_ENABLE_ND6_LOAD_SHARING d71823858e59 590d18c4b995
@@ -3134,7 +3135,7 @@ src/ip/ip6_path.c:path6_link_mtu 6708c4b201e6 fdb1cdc796d6
 src/ip/ip6_path.c:path6_lower 5e31f3be3846 fdb1cdc796d6
 src/ip/ip6_path.c:path6_nd b812efed185c f3e751282520
 src/ip/ip6_path.c:path6_owner 36f0b7715f69 fdb1cdc796d6
-src/ip/ip6_path.c:path6_source 7e8d2a674180 45edfd77b7ee
+src/ip/ip6_path.c:path6_source 301bcbc580b2 45edfd77b7ee
 src/ip/ip6_path.c:path6_way c7dfb636a751 fdb1cdc796d6
 src/ip/ip6_reass.c:idemip_ip6_reass_tick 4bfda89b18ae baec9577743e
 src/ip/ip6_reass.c:ip6_reass_abandon 09d18182dcf2 8d0adf45938e
@@ -3156,7 +3157,7 @@ src/ip/ip6_select.c:idemip_ip6_select_known_local_add 2c05ba3d4d62 4453bdce6c30
 src/ip/ip6_select.c:idemip_ip6_select_source_add 69d0603bb8e9 c498983e602a
 src/ip/ip6_select.c:ip6_select_candidate_ok 7accfa1c1dab ecdf1f3fb99b
 src/ip/ip6_select.c:ip6_select_cmp_dest b9d33a76514c 25c5a1499c7c
-src/ip/ip6_select.c:ip6_select_cmp_source 2bad10225761 a85c0bac0a50
+src/ip/ip6_select.c:ip6_select_cmp_source eff7138b65b8 a85c0bac0a50
 src/ip/ip6_select.c:ip6_select_common_prefix 44e8dd48559e 110eb95f11d5
 src/ip/ip6_select.c:ip6_select_is_ula 79f9c246445d 810eb41364d6
 src/ip/ip6_select.c:ip6_select_is_v4 dac1fb062bc9 48d9c6c2e64b
@@ -3164,6 +3165,7 @@ src/ip/ip6_select.c:ip6_select_label 4d35f0666795 110eb95f11d5
 src/ip/ip6_select.c:ip6_select_local_source 8870de493a2f 110eb95f11d5
 src/ip/ip6_select.c:ip6_select_policy_find edbf3b15b541 810eb41364d6
 src/ip/ip6_select.c:ip6_select_precedence e1178ffd6fe3 25c5a1499c7c
+src/ip/ip6_select.c:ip6_select_public_first fb4f91f10c29 c230d1520cbf
 src/ip/ip6_select.c:ip6_select_rank 762c504a7345 110eb95f11d5
 src/ip/ip6_select.c:ip6_select_row_put f4bd474a7fb4 4453bdce6c30
 src/ip/ip6_select.c:ip6_select_same_addr c9dd72c87f28 a85c0bac0a50
@@ -3990,7 +3992,7 @@ src/tcp/tcp_out.c:tcp_out_next 23cf233b99fa 4657687bfdf2
 src/tcp/tcp_out.c:tcp_out_options 0208d8ddf3b8 c990f4a1bffb
 src/tcp/tcp_out.c:tcp_out_opts_len 7c184c54b32f 6fbec69e7ced
 src/tcp/tcp_out.c:tcp_out_opts_octets 99855d961b25 ac7ee0bb2f09
-src/tcp/tcp_out.c:tcp_out_path 0ac206bc232a 66cb99a36bc0
+src/tcp/tcp_out.c:tcp_out_path dcef38697006 66cb99a36bc0
 src/tcp/tcp_out.c:tcp_out_persist 983e98892a55 0d6f5fb3334d
 src/tcp/tcp_out.c:tcp_out_persist_set adf6b94149bb b9ade4e89b88
 src/tcp/tcp_out.c:tcp_out_persist_want 0a11de070b69 b9ade4e89b88
@@ -4110,14 +4112,14 @@ src/udp/udp_options.c:udp_opt_one 5074c0205cc8 41d12acf8e4b
 src/udp/udp_options.c:udp_opt_put 7efa8e0accaf 4bfbd4c5a04a
 src/udp/udp_options.c:udp_opt_value 9720265fbb68 41d12acf8e4b
 src/udp/udp_options.c:udp_opt_walk ea581e528761 33efcc4e0f1d
-src/udp/udp_out.c:udp_out_address 6a40cb99bc6c 70223dacf332
+src/udp/udp_out.c:udp_out_address 227b80b343b3 70223dacf332
 src/udp/udp_out.c:udp_out_build dcbb5eba44ef a7ca69ae0b67
 src/udp/udp_out.c:udp_out_divide 6e09fb958392 34875f2d4f63
 src/udp/udp_out.c:udp_out_fragment f359882eb90f a1e6a0887aed
 src/udp/udp_out.c:udp_out_give 093088d128c1 b27ef3b94481
 src/udp/udp_out.c:udp_out_head e997f9356f02 fe09b7678197
 src/udp/udp_out.c:udp_out_is_group 313e4772a78f 70223dacf332
-src/udp/udp_out.c:udp_out_path 131c436eb196 4445a1a28b4b
+src/udp/udp_out.c:udp_out_path 7445ccd39123 4445a1a28b4b
 src/udp/udp_out.c:udp_out_width b7736b035d8f 70223dacf332
 src/udp/udp_pcb.c:idemip_udp_pcb_connect 023b0e5c9843 fdb1cdc796d6
 src/udp/udp_pcb.c:idemip_udp_pcb_find 9eb2477ed886 92008f6b89a6
@@ -5943,6 +5945,7 @@ test_ip6_select.test_a_destination_with_no_source_sorts_last
 test_ip6_select.test_a_full_candidate_set_is_err_not_busy
 test_ip6_select.test_a_full_policy_table_is_err_not_busy
 test_ip6_select.test_a_site_local_destination_admits_a_candidate_at_the_default_zone
+test_ip6_select.test_a_sort_has_the_preference_of_its_application
 test_ip6_select.test_a_source_clear_drops_the_candidates_alone
 test_ip6_select.test_a_tie_keeps_the_candidate_that_was_added_first
 test_ip6_select.test_adding_after_a_sort_invalidates_it
@@ -8735,10 +8738,6 @@ RFC6724-4-MUST-6 fd2e29cd
 RFC6724-4-MUST-7 a25a0fb3
 RFC6724-5-MUST-1 9598d00b
 RFC6724-5-MUST-2 b8cac581
-RFC6724-5-MUST-3 840c7718
-RFC6724-5-MUST-4 c7092d29
-RFC6724-5-MUST-5 840c7718
-RFC6724-5-SHOULD-1 9758e751
 RFC6724-5-MUST-6 8f0f925d
 RFC6724-6-MUST-1 292e54da
 RFC6724-8-MUST-1 870ee2be

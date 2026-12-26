@@ -332,7 +332,11 @@ static embed_bool path6_source(const Ip6PathArgs *args, uint8_t netif, const uin
         }
     }
 #endif
-    select->query_args = (Ip6SelectQueryArgs){.addr = args->dst, .netif = netif};
+    select->query_args = (Ip6SelectQueryArgs){.addr = args->dst,
+#if IDEMIP_ENABLE_IP6_SOURCE_PREFERENCE
+                                              .prefer = args->prefer,
+#endif
+                                              .netif = netif};
     Ip6Select.source_select(args->select);
     if (!select->found)
     {

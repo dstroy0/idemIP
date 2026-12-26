@@ -1760,6 +1760,38 @@ void test_an_open_with_no_local_address_gets_the_one_of_its_path(void)
     }
 }
 
+// RFC 6724 sec 5: "Implementations MUST provide a mechanism allowing an application to reverse the sense of this
+// preference and prefer public addresses over temporary addresses"
+void test_an_open_can_prefer_a_public_address(void)
+{
+#if IDEMIP_ENABLE_IP6_SOURCE_PREFERENCE
+    static const IdemIpIp6Prefer asks[] = {IDEMIP_IP6_PREFER_PUBLIC, IDEMIP_IP6_PREFER_DEFAULT};
+    uint8_t temp[IDEMIP_IP6_ADDR_LEN];
+    g_ver = 6u;
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = temp, .src = g_local6, .bytes = sizeof temp);
+    temp[IDEMIP_IP6_ADDR_LEN - 1u] ^= 0x55u;
+    NetifIo *const nf = IDEMIP_NETIF_IO(netif_mem);
+    nf->addr6_args = (NetifAddr6Args){.addr = temp,
+                                      .preferred_s = IDEMIP_NETIF_LIFETIME_INFINITE,
+                                      .valid_s = IDEMIP_NETIF_LIFETIME_INFINITE,
+                                      .state = IDEMIP_NETIF_ADDR6_PREFERRED,
+                                      .temporary = EMBED_TRUE};
+    Netif.add_addr6(netif_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nf->status);
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        const uint16_t pcb = opening_with_no_address(IDEMIP_TCP_PCB_PORT_ANY);
+        io()->run_args.prefer = asks[i];
+        TcpOut.connect(work);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+        (void)loaded(pcb);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY((i == 0u) ? g_local6 : temp, table()->info.local_ip, IDEMIP_IP6_ADDR_LEN);
+    }
+#else
+    TEST_IGNORE_MESSAGE("the build always prefers a temporary address");
+#endif
+}
+
 // RFC 9293 sec 3.4.1: "A connection is defined by a pair of sockets", so an address that makes the pair of another
 // connection opens nothing, and the application can name a different port then.
 void test_an_address_that_makes_the_pair_of_another_connection_is_refused(void)

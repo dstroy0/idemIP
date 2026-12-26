@@ -1838,6 +1838,20 @@ EMBED_STATIC_ASSERT(IDEMIP_IP6_OPT_PAD1_MAX <= 255u && IDEMIP_IP6_OPT_PADN_MAX <
 #endif
 
 /**
+ * @brief The choice between a temporary and a public source address (RFC 6724 sec 5 rule 7): 1 on, 0 off.
+ *
+ * RFC 6724 sec 5: "Implementations MUST provide a mechanism allowing an application to reverse the sense of this
+ * preference and prefer public addresses over temporary addresses". The @c prefer operand of a send, of a TCP open and
+ * of a sort has it, and it holds for that call alone. @c Ip6SelectIo::public_first is the Privacy Preference flag of
+ * the administrator.
+ *
+ * With 0, a temporary address is always the first one, and an application that needs another address names it.
+ */
+#ifndef IDEMIP_ENABLE_IP6_SOURCE_PREFERENCE
+#define IDEMIP_ENABLE_IP6_SOURCE_PREFERENCE 1
+#endif
+
+/**
  * @brief The host rules of RFC 4604 for source-specific multicast (RFC 4607) in IGMP and MLD: 1 on, 0 off.
  *
  * A listen with no source for a group in the source-specific range is ERR (RFC 4604 sec 2.1), so no record of EXCLUDE

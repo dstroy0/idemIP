@@ -6,6 +6,8 @@
 //
 // test/ is exempt from the src/ style rules, so this reads as plain host C.
 
+#include "src/udp/udp_out.h"
+#include "src/udp/udp_pcb.h"
 #include "test/support/nd_host.h"
 
 void setUp(void)
@@ -562,6 +564,57 @@ void test_a_temporary_address_has_a_successor(void)
     }
     (void)path_to(0u, g_far);
     TEST_ASSERT_FALSE(idemip_bytes_eq(second, IDEMIP_OUTPUT_IO(g_host[0].u.output)->src6, IDEMIP_IP6_ADDR_LEN));
+}
+
+// RFC 6724 sec 5: "Implementations MUST provide a mechanism allowing an application to reverse the sense of this
+// preference and prefer public addresses over temporary addresses"
+void test_a_datagram_can_prefer_the_public_address(void)
+{
+#if IDEMIP_ENABLE_IP6_SOURCE_PREFERENCE && IDEMIP_RUNS_UDP_OUTPUT
+    static uint8_t octets[64];
+    static uint8_t *udp_pcb;
+    static uint8_t *udp_out;
+    idemip_test_borrow(&udp_pcb, IDEMIP_UDP_PCB_BORROW, idemip_owner_udp_pcb);
+    idemip_test_borrow(&udp_out, IDEMIP_UDP_OUT_BORROW, idemip_owner_udp_out);
+    g_config[0].temporary = EMBED_TRUE;
+    hosts_up(1u);
+    run_for(4000u);
+    advertise_prefix(2592000u, 604800u);
+    run_for(4000u);
+    Addr6 stable;
+    Addr6 temporary;
+    keep(stable, address(0u, 0x20u, IDEMIP_NETIF_ADDR6_PREFERRED, 0u));
+    keep(temporary, address(0u, 0x20u, IDEMIP_NETIF_ADDR6_PREFERRED, 1u));
+    UdpPcb.clear(udp_pcb);
+    UdpOut.clear(udp_out);
+    IDEMIP_UDP_OUT_IO(udp_out)->bind_args = (UdpOutBindArgs){.output = g_host[0].u.output, .udp_pcb = udp_pcb};
+    UdpOut.bind(udp_out);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_UDP_OUT_IO(udp_out)->status);
+    UdpPcbIo *const up = IDEMIP_UDP_PCB_IO(udp_pcb);
+    static const Addr6 any = {0u};
+    up->open_args = (UdpPcbOpenArgs){.ip_version = 6u};
+    UdpPcb.open(udp_pcb);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, up->status);
+    const uint16_t pcb = up->index;
+    up->bind_args = (UdpPcbAddrArgs){.ip = any, .index = pcb, .port = 5000u};
+    UdpPcb.bind(udp_pcb);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, up->status);
+    static const IdemIpIp6Prefer asks[] = {IDEMIP_IP6_PREFER_PUBLIC, IDEMIP_IP6_PREFER_DEFAULT};
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        UdpOutIo *const out = IDEMIP_UDP_OUT_IO(udp_out);
+        g_at = 0u;
+        out->now_ms = g_now;
+        out->send_args = (UdpOutSendArgs){
+            .buf = octets, .dst = g_far, .cap = sizeof octets, .len = 8u, .pcb = pcb, .port = 6000u, .prefer = asks[i]};
+        UdpOut.send(udp_out);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY((i == 0u) ? stable : temporary, IDEMIP_OUTPUT_IO(g_host[0].u.output)->src6,
+                                     IDEMIP_IP6_ADDR_LEN);
+    }
+#else
+    TEST_IGNORE_MESSAGE("the build has no preference for a datagram");
+#endif
 }
 
 // RFC 4429 has an address in use while its test runs, and its answers have the Override flag at zero.

@@ -2,6 +2,8 @@
 
 /*=======Automagically Detected Files To Include=====*/
 #include "unity.h"
+#include "src/udp/udp_out.h"
+#include "src/udp/udp_pcb.h"
 #include "test/support/nd_host.h"
 
 /*=======External Functions This Runner Calls=====*/
@@ -22,6 +24,7 @@ extern void test_an_advertisement_that_is_not_valid_configures_nothing(void);
 extern void test_the_lifetimes_of_an_address_end(void);
 extern void test_a_link_that_comes_back_has_new_temporary_addresses(void);
 extern void test_a_temporary_address_has_a_successor(void);
+extern void test_a_datagram_can_prefer_the_public_address(void);
 extern void test_an_optimistic_address_is_in_use_at_once(void);
 extern void test_a_question_goes_to_the_name_server_of_a_router(void);
 extern void test_an_interface_with_no_resolver_keeps_its_list(void);
@@ -96,34 +99,35 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/integration/test_ndp_link/test_ndp_link.c");
-  run_test(test_an_interface_that_comes_up_tests_its_link_local_address, "test_an_interface_that_comes_up_tests_its_link_local_address", 29);
-  run_test(test_a_host_asks_for_a_router, "test_a_host_asks_for_a_router", 76);
-  run_test(test_a_solicitation_that_comes_back_is_no_duplicate, "test_a_solicitation_that_comes_back_is_no_duplicate", 106);
-  run_test(test_a_duplicate_address_gets_a_new_identifier, "test_a_duplicate_address_gets_a_new_identifier", 131);
-  run_test(test_a_test_of_the_same_address_by_another_node_is_a_duplicate, "test_a_test_of_the_same_address_by_another_node_is_a_duplicate", 161);
-  run_test(test_a_duplicate_hardware_address_turns_the_interface_off, "test_a_duplicate_hardware_address_turns_the_interface_off", 185);
-  run_test(test_a_full_ring_does_not_lose_the_test, "test_a_full_ring_does_not_lose_the_test", 205);
-  run_test(test_two_hosts_find_each_other, "test_two_hosts_find_each_other", 239);
-  run_test(test_the_owner_defends_its_address, "test_the_owner_defends_its_address", 277);
-  run_test(test_a_message_that_is_not_valid_changes_nothing, "test_a_message_that_is_not_valid_changes_nothing", 310);
-  run_test(test_a_router_advertisement_configures_a_host, "test_a_router_advertisement_configures_a_host", 382);
-  run_test(test_an_advertisement_that_is_not_valid_configures_nothing, "test_an_advertisement_that_is_not_valid_configures_nothing", 440);
-  run_test(test_the_lifetimes_of_an_address_end, "test_the_lifetimes_of_an_address_end", 459);
-  run_test(test_a_link_that_comes_back_has_new_temporary_addresses, "test_a_link_that_comes_back_has_new_temporary_addresses", 492);
-  run_test(test_a_temporary_address_has_a_successor, "test_a_temporary_address_has_a_successor", 536);
-  run_test(test_an_optimistic_address_is_in_use_at_once, "test_an_optimistic_address_is_in_use_at_once", 568);
-  run_test(test_a_question_goes_to_the_name_server_of_a_router, "test_a_question_goes_to_the_name_server_of_a_router", 733);
-  run_test(test_an_interface_with_no_resolver_keeps_its_list, "test_an_interface_with_no_resolver_keeps_its_list", 784);
-  run_test(test_the_application_hears_of_the_servers_and_the_flags, "test_the_application_hears_of_the_servers_and_the_flags", 813);
-  run_test(test_a_prefix_for_delegation_gives_no_address, "test_a_prefix_for_delegation_gives_no_address", 889);
-  run_test(test_a_redirect_changes_the_next_hop, "test_a_redirect_changes_the_next_hop", 914);
-  run_test(test_an_address_of_the_caller_gets_its_test, "test_an_address_of_the_caller_gets_its_test", 964);
-  run_test(test_an_interface_that_goes_down_begins_again, "test_an_interface_that_goes_down_begins_again", 1013);
-  run_test(test_a_router_configures_nothing_from_another_router, "test_a_router_configures_nothing_from_another_router", 1042);
-  run_test(test_a_router_configures_the_hosts_of_its_link, "test_a_router_configures_the_hosts_of_its_link", 1088);
-  run_test(test_a_router_answers_a_host_that_asks, "test_a_router_answers_a_host_that_asks", 1121);
-  run_test(test_a_router_that_stops_is_no_router_for_its_hosts, "test_a_router_that_stops_is_no_router_for_its_hosts", 1153);
-  run_test(test_a_router_hears_a_router_that_does_not_agree, "test_a_router_hears_a_router_that_does_not_agree", 1185);
+  run_test(test_an_interface_that_comes_up_tests_its_link_local_address, "test_an_interface_that_comes_up_tests_its_link_local_address", 31);
+  run_test(test_a_host_asks_for_a_router, "test_a_host_asks_for_a_router", 78);
+  run_test(test_a_solicitation_that_comes_back_is_no_duplicate, "test_a_solicitation_that_comes_back_is_no_duplicate", 108);
+  run_test(test_a_duplicate_address_gets_a_new_identifier, "test_a_duplicate_address_gets_a_new_identifier", 133);
+  run_test(test_a_test_of_the_same_address_by_another_node_is_a_duplicate, "test_a_test_of_the_same_address_by_another_node_is_a_duplicate", 163);
+  run_test(test_a_duplicate_hardware_address_turns_the_interface_off, "test_a_duplicate_hardware_address_turns_the_interface_off", 187);
+  run_test(test_a_full_ring_does_not_lose_the_test, "test_a_full_ring_does_not_lose_the_test", 207);
+  run_test(test_two_hosts_find_each_other, "test_two_hosts_find_each_other", 241);
+  run_test(test_the_owner_defends_its_address, "test_the_owner_defends_its_address", 279);
+  run_test(test_a_message_that_is_not_valid_changes_nothing, "test_a_message_that_is_not_valid_changes_nothing", 312);
+  run_test(test_a_router_advertisement_configures_a_host, "test_a_router_advertisement_configures_a_host", 384);
+  run_test(test_an_advertisement_that_is_not_valid_configures_nothing, "test_an_advertisement_that_is_not_valid_configures_nothing", 442);
+  run_test(test_the_lifetimes_of_an_address_end, "test_the_lifetimes_of_an_address_end", 461);
+  run_test(test_a_link_that_comes_back_has_new_temporary_addresses, "test_a_link_that_comes_back_has_new_temporary_addresses", 494);
+  run_test(test_a_temporary_address_has_a_successor, "test_a_temporary_address_has_a_successor", 538);
+  run_test(test_a_datagram_can_prefer_the_public_address, "test_a_datagram_can_prefer_the_public_address", 571);
+  run_test(test_an_optimistic_address_is_in_use_at_once, "test_an_optimistic_address_is_in_use_at_once", 621);
+  run_test(test_a_question_goes_to_the_name_server_of_a_router, "test_a_question_goes_to_the_name_server_of_a_router", 786);
+  run_test(test_an_interface_with_no_resolver_keeps_its_list, "test_an_interface_with_no_resolver_keeps_its_list", 837);
+  run_test(test_the_application_hears_of_the_servers_and_the_flags, "test_the_application_hears_of_the_servers_and_the_flags", 866);
+  run_test(test_a_prefix_for_delegation_gives_no_address, "test_a_prefix_for_delegation_gives_no_address", 942);
+  run_test(test_a_redirect_changes_the_next_hop, "test_a_redirect_changes_the_next_hop", 967);
+  run_test(test_an_address_of_the_caller_gets_its_test, "test_an_address_of_the_caller_gets_its_test", 1017);
+  run_test(test_an_interface_that_goes_down_begins_again, "test_an_interface_that_goes_down_begins_again", 1066);
+  run_test(test_a_router_configures_nothing_from_another_router, "test_a_router_configures_nothing_from_another_router", 1095);
+  run_test(test_a_router_configures_the_hosts_of_its_link, "test_a_router_configures_the_hosts_of_its_link", 1141);
+  run_test(test_a_router_answers_a_host_that_asks, "test_a_router_answers_a_host_that_asks", 1174);
+  run_test(test_a_router_that_stops_is_no_router_for_its_hosts, "test_a_router_that_stops_is_no_router_for_its_hosts", 1206);
+  run_test(test_a_router_hears_a_router_that_does_not_agree, "test_a_router_hears_a_router_that_does_not_agree", 1238);
 
   return UNITY_END();
 }

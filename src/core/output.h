@@ -254,6 +254,7 @@ typedef struct
  *
  * @var OutputPath6Args::dst   the destination
  * @var OutputPath6Args::src   the source, or null to have one chosen
+ * @var OutputPath6Args::prefer which source address goes first, where @c src names none (RFC 6724 sec 5 rule 7)
  * @var OutputPath6Args::netif the interface to send on, or IDEMIP_OUTPUT_NETIF_ANY
  * @var OutputPath6Args::neighbor the destination is a node of that link, so no router is in the path
  * @var OutputPath6Args::advice what the caller knows of the path. Good advice confirms the neighbor that is the first
@@ -267,6 +268,9 @@ typedef struct
     uint8_t netif;
     IdemIpOutputAdvice advice;
     embed_bool neighbor;
+#if IDEMIP_ENABLE_IP6_SOURCE_PREFERENCE
+    IdemIpIp6Prefer prefer;
+#endif
 } OutputPath6Args;
 
 /**
@@ -278,6 +282,7 @@ typedef struct
  * @var OutputSend6Args::dst           the destination
  * @var OutputSend6Args::src           the source, or null to have one chosen. The unspecified address goes to a group
  *                                     alone
+ * @var OutputSend6Args::prefer        which source address goes first, where @c src names none (RFC 6724 sec 5 rule 7)
  * @var OutputSend6Args::flow_label    the Flow Label, or 0 for the one that RFC 6437 sec 3 has for the flow
  * @var OutputSend6Args::payload_len   octets of @c payload
  * @var OutputSend6Args::ext_len       octets of @c ext
@@ -316,6 +321,9 @@ typedef struct
     embed_bool no_copy;
     embed_bool at_once;
     embed_bool neighbor;
+#if IDEMIP_ENABLE_IP6_SOURCE_PREFERENCE
+    IdemIpIp6Prefer prefer;
+#endif
 } OutputSend6Args;
 
 /**
@@ -392,6 +400,7 @@ typedef struct
  * @var OutputRankArgs::out   the same addresses in the order of their use, in room of the caller that is not @c addrs
  * @var OutputRankArgs::count how many there are, IDEMIP_DNS_ADDRESSES at most
  * @var OutputRankArgs::ipv6  the family of each one
+ * @var OutputRankArgs::prefer which source address goes first for each one (RFC 6724 sec 5 rule 7)
  */
 typedef struct
 {
@@ -399,6 +408,9 @@ typedef struct
     uint8_t *out;
     uint8_t count;
     embed_bool ipv6;
+#if IDEMIP_ENABLE_IP6_SOURCE_PREFERENCE
+    IdemIpIp6Prefer prefer;
+#endif
 } OutputRankArgs;
 
 /**

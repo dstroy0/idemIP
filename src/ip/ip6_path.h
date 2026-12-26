@@ -39,6 +39,7 @@ EMBED_BEGIN_DECLS
  * @var Ip6PathArgs::on        the interface to send on, or IDEMIP_PATH_NETIF_ANY
  * @var Ip6PathArgs::neighbor  the destination is a node of that link, whatever the Prefix List says, so no router is
  *                             in the path
+ * @var Ip6PathArgs::prefer    which source address goes first, where @c src names none
  * @var Ip6PathArgs::forwarding the packet is one of another host, whose address is @c src. The Destination Cache has
  * the Redirects and the path MTU of this node, so the path neither reads nor writes it (RFC 4861 sec 8.2). A group has
  * no such path.
@@ -59,6 +60,9 @@ typedef struct
     uint8_t on;
     embed_bool neighbor;
     embed_bool forwarding;
+#if IDEMIP_ENABLE_IP6_SOURCE_PREFERENCE
+    IdemIpIp6Prefer prefer;
+#endif
 } Ip6PathArgs;
 
 /**

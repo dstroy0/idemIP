@@ -561,6 +561,56 @@ void test_the_addresses_of_a_name_have_the_order_of_rfc_6724(void)
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io()->status, "no order without the address selection");
 }
 
+// RFC 6724 sec 5: "Implementations MUST provide a mechanism allowing an application to reverse the sense of this
+// preference and prefer public addresses over temporary addresses"
+// RFC 6724 sec 5: "Use of the mechanism MUST only affect the selection rules for the invoking application."
+void test_a_send_can_prefer_a_public_address(void)
+{
+#if IDEMIP_ENABLE_IP6_SOURCE_PREFERENCE
+    // The temporary address is in the subnet of the far host, so the sort of the two hosts has the source to read.
+    static const Addr6 temp = G6(0x77u, 0x55u);
+    NetifIo *const nf = IDEMIP_NETIF_IO(netif_mem);
+    nf->addr6_args = (NetifAddr6Args){.addr = temp,
+                                      .preferred_s = IDEMIP_NETIF_LIFETIME_INFINITE,
+                                      .valid_s = IDEMIP_NETIF_LIFETIME_INFINITE,
+                                      .state = IDEMIP_NETIF_ADDR6_PREFERRED,
+                                      .temporary = EMBED_TRUE};
+    Netif.add_addr6(netif_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nf->status);
+    add_router(0u, g_router[0], 0u);
+    learn(0u, g_peer, g_peer_mac);
+    static const IdemIpIp6Prefer asks[] = {IDEMIP_IP6_PREFER_PUBLIC, IDEMIP_IP6_PREFER_DEFAULT};
+    uint8_t rows[2u * IDEMIP_IP6_ADDR_LEN];
+    uint8_t order[sizeof rows];
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        const embed_bool wants_public = (embed_bool)(asks[i] == IDEMIP_IP6_PREFER_PUBLIC);
+        const uint8_t *const want = wants_public ? g_own[0] : temp;
+        io()->path6_args = (OutputPath6Args){.dst = g_peer, .netif = ANY, .prefer = asks[i]};
+        Output.path6(work);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(want, io()->src6, IDEMIP_IP6_ADDR_LEN);
+        OutputSend6Args args = packet(g_peer, 20u);
+        args.prefer = asks[i];
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send(&args));
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(want, idemip_ip6_src(sent(i, 0u, g_peer_mac)), IDEMIP_IP6_ADDR_LEN);
+        // The host whose subnet the source is in goes first, whatever the order of the name.
+        const uint8_t *const last = wants_public ? g_far : g_peer;
+        const uint8_t *const first = wants_public ? g_peer : g_far;
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = rows, .src = last, .bytes = IDEMIP_IP6_ADDR_LEN);
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = rows + IDEMIP_IP6_ADDR_LEN, .src = first,
+                   .bytes = IDEMIP_IP6_ADDR_LEN);
+        io()->rank_args =
+            (OutputRankArgs){.addrs = rows, .out = order, .count = 2u, .ipv6 = EMBED_TRUE, .prefer = asks[i]};
+        Output.rank(work);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(first, order, IDEMIP_IP6_ADDR_LEN);
+    }
+#else
+    TEST_IGNORE_MESSAGE("the build always prefers a temporary address");
+#endif
+}
+
 static void advise_on(const uint8_t *dst, IdemIpOutputAdvice advice)
 {
     io()->path6_args = (OutputPath6Args){.dst = dst, .netif = ANY, .advice = advice};

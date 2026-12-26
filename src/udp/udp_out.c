@@ -49,6 +49,9 @@ typedef struct
     embed_bool df;
     embed_bool probe;
     embed_bool no_copy;
+#if IDEMIP_ENABLE_IP6_SOURCE_PREFERENCE
+    IdemIpIp6Prefer prefer;
+#endif
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
     Ip4SecurityLabel label;
 #endif
@@ -170,6 +173,9 @@ static embed_bool udp_out_address(uint8_t *work, const UdpOutSendArgs *args)
     to->df = args->df;
     to->probe = args->probe;
     to->no_copy = args->no_copy;
+#if IDEMIP_ENABLE_IP6_SOURCE_PREFERENCE
+    to->prefer = args->prefer;
+#endif
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
     to->label = args->label;
 #endif
@@ -206,8 +212,12 @@ static uint16_t udp_out_path(uint8_t *work)
     if (to->ip_version == IDEMIP_IP6_VERSION)
     {
         static const uint8_t none[IDEMIP_IP6_ADDR_LEN] = {0u};
-        out->path6_args = (OutputPath6Args){
-            .dst = to->dst, .src = idemip_bytes_eq(to->src, none, sizeof none) ? NULL : to->src, .netif = to->netif};
+        out->path6_args = (OutputPath6Args){.dst = to->dst,
+                                            .src = idemip_bytes_eq(to->src, none, sizeof none) ? NULL : to->src,
+#if IDEMIP_ENABLE_IP6_SOURCE_PREFERENCE
+                                            .prefer = to->prefer,
+#endif
+                                            .netif = to->netif};
         Output.path6(ctx->units.output);
         header = IDEMIP_IPV6_HDR_LEN;
         EMBED_CALL(memor.cpy, MemoriaCfg, .dst = to->src, .src = out->src6, .bytes = sizeof out->src6);
