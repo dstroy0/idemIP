@@ -429,6 +429,12 @@ static void know_the_server(void)
 //
 // RFC 8504 sec 7: "All nodes SHOULD implement stub-resolver [RFC1034] functionality, as in Section 5.3.1 of [RFC1034],
 // with support for:"
+// RFC 1123 sec 6.1.1: "Every host MUST implement a resolver for the Domain Name System (DNS)"
+// RFC 1123 sec 6.1.1: "it MUST implement a mechanism using this DNS resolver to convert host names to IP addresses and
+// vice-versa"
+// RFC 1123 sec 6.1.3.2: "DNS resolvers and recursive servers MUST support UDP, and SHOULD support TCP, for sending
+// (non-zone-transfer) queries."
+// RFC 1123 sec 6.1.4.2: "Hosts MUST provide an interface to the DNS for all application programs running on the host."
 void test_a_name_has_the_answer_of_the_server_of_the_lease(void)
 {
     static const uint8_t wire[] = {4u, 'h', 'o', 's', 't', 7u, 'e', 'x', 'a', 'm', 'p', 'l', 'e', 0u};
@@ -502,6 +508,10 @@ static void asked_for(const Question *q, const char *want)
 //
 // RFC 8504 sec 7: "All nodes SHOULD implement stub-resolver [RFC1034] functionality, as in Section 5.3.1 of [RFC1034],
 // with support for:"
+// RFC 1123 sec 6.1.1: "it MUST implement a mechanism using this DNS resolver to convert host names to IP addresses and
+// vice-versa"
+// RFC 1123 sec 6.1.4.2: "a host MUST provide a DNS interface to facilitate translation between host addresses and host
+// names."
 void test_an_address_has_the_name_of_its_host(void)
 {
 #if IDEMIP_ENABLE_DNS_PTR
@@ -658,6 +668,9 @@ void test_a_name_with_no_address_is_an_error(void)
 // --- a server that does not answer ------------------------------------------------
 
 // RFC 1035 sec 4.2.1 has the client try other servers. The one that answers gets the next question.
+//
+// RFC 1123 sec 6.1.3.1: "the stub resolver MUST be capable of directing its requests to redundant recursive name
+// servers."
 void test_the_second_server_answers_for_a_silent_one(void)
 {
     g_dns[1] = SECOND_DNS;
@@ -679,19 +692,31 @@ void test_the_second_server_answers_for_a_silent_one(void)
 
 // RFC 1123 sec 6.1.3.3: "After a query has been retransmitted several times without a response, an implementation MUST
 // give up and return a soft error to the application."
+//
+// RFC 9520 sec 3.2: "the resolver MUST NOT send any corresponding outgoing queries until after the cache entries
+// expire."
+// RFC 1123 sec 6.1.3.7: "DNS name servers and resolvers MUST continue to provide service for the reachable part of the
+// name space, while giving temporary failures for the rest."
 void test_a_question_with_no_answer_ends(void)
 {
     lease_up();
     g_silent = BROADCAST;
-    (void)resolve(NAME);
-    run_for(200000u);
+    for (unsigned i = 0u; i < 2000u && resolve(NAME)->status == IDEMIP_BUSY; i++)
+    {
+        run_for(100u);
+    }
     TEST_ASSERT_GREATER_THAN_UINT(1u, g_asks);
     const unsigned tries = g_asks;
     const ResolverIo *const io = resolve(NAME);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
     TEST_ASSERT_TRUE(io->failed);
-    // The error is of one question. The next call asks again.
+    // RFC 9520 sec 3.2 has no question for the name until the failure is out of the cache.
     g_silent = 0u;
+    run_for(1000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, resolve(NAME)->status);
+    TEST_ASSERT_TRUE(io->failed);
+    TEST_ASSERT_EQUAL_UINT(tries, g_asks);
+    run_for(5000u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, resolve(NAME)->status);
     run_for(5u);
     TEST_ASSERT_EQUAL_UINT(tries + 1u, g_asks);
@@ -762,6 +787,11 @@ static void all_end(void)
 
 // RFC 7766 sec 5: "Stub resolver implementations (e.g., an operating system's DNS resolution library) MUST support TCP
 // since to do otherwise would limit the interoperability between their own clients and upstream servers."
+//
+// RFC 1123 sec 6.1.3.2: "DNS resolvers and recursive servers MUST support UDP, and SHOULD support TCP, for sending
+// (non-zone-transfer) queries."
+// RFC 1123 sec 6.1.3.2: "a DNS resolver or server that is sending a non-zone-transfer query MUST send a UDP query
+// first."
 void test_a_truncated_answer_comes_over_tcp(void)
 {
 #if IDEMIP_ENABLE_TCP
@@ -787,6 +817,9 @@ void test_a_truncated_answer_comes_over_tcp(void)
 
 // RFC 7766 sec 6.2.1.1 has the client send each question with no wait for the reply of the one before, and sec 7 has
 // the replies in each order.
+//
+// RFC 1123 sec 6.1.3.1: "A name resolver SHOULD be able to multiplex concurrent requests if the host supports
+// concurrent processes."
 void test_two_questions_go_over_one_connection(void)
 {
 #if IDEMIP_ENABLE_TCP

@@ -494,6 +494,9 @@ static embed_bool rslv_is_same(uint8_t *work, uint8_t query)
 
 // The question goes over TCP. RFC 7766 sec 6.2.2: "To mitigate the risk of unintentional server overload, DNS clients
 // MUST take care to minimize the number of concurrent TCP connections made to any individual server."
+//
+// RFC 1123 sec 6.1.3.2: "DNS resolvers and recursive servers MUST support UDP, and SHOULD support TCP, for sending
+// (non-zone-transfer) queries."
 static void rslv_ask_tcp(uint8_t *work, uint8_t query)
 {
     ResolverCtx *const ctx = RSLV_CTX(work);
@@ -630,6 +633,11 @@ static void rslv_checksum(uint8_t *work, const uint8_t *local)
 }
 
 // One question that has to go out. A server with no path is one that does not answer, and the try has its time.
+//
+// RFC 1123 sec 6.1.3.2: "DNS resolvers and recursive servers MUST support UDP, and SHOULD support TCP, for sending
+// (non-zone-transfer) queries."
+// RFC 1123 sec 6.1.3.2: "a DNS resolver or server that is sending a non-zone-transfer query MUST send a UDP query
+// first."
 static embed_bool rslv_ask(uint8_t *work, uint8_t query)
 {
     ResolverCtx *const ctx = RSLV_CTX(work);
@@ -864,6 +872,11 @@ static void rslv_answer(uint8_t *work, const ResolverNameArgs *question)
 
 // RFC 8504 sec 7: "All nodes SHOULD implement stub-resolver [RFC1034] functionality, as in Section 5.3.1 of [RFC1034],
 // with support for:"
+//
+// RFC 1123 sec 6.1.1: "Every host MUST implement a resolver for the Domain Name System (DNS)"
+// RFC 1123 sec 6.1.1: "it MUST implement a mechanism using this DNS resolver to convert host names to IP addresses and
+// vice-versa"
+// RFC 1123 sec 6.1.4.2: "Hosts MUST provide an interface to the DNS for all application programs running on the host."
 void idemip_resolver_resolve(uint8_t *work)
 {
     if (!work)
@@ -927,6 +940,11 @@ static void rslv_reverse6(char *out, const uint8_t *addr)
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = out + at, .src = rslv_suffix6, .bytes = sizeof rslv_suffix6);
 }
 
+// RFC 1123 sec 6.1.1: "it MUST implement a mechanism using this DNS resolver to convert host names to IP addresses and
+// vice-versa"
+//
+// RFC 1123 sec 6.1.4.2: "a host MUST provide a DNS interface to facilitate translation between host addresses and host
+// names."
 void idemip_resolver_reverse(uint8_t *work)
 {
     if (!work)

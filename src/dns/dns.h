@@ -168,9 +168,35 @@ EMBED_BEGIN_DECLS
 #define IDEMIP_DNS_NEG_TTL_S 300u
 #endif
 
+/**
+ * @brief Seconds that the first failure of a name is in the cache, and the most that a later one is.
+ *
+ * RFC 9520 sec 3.2: "Resolvers MUST cache resolution failures for at least 1 second." and "resolution failures MUST NOT
+ * be cached for longer than 5 minutes." Each failure of a name that follows another has twice the time.
+ */
+#ifndef IDEMIP_DNS_FAIL_TTL_S
+#define IDEMIP_DNS_FAIL_TTL_S 5u
+#endif
+#ifndef IDEMIP_DNS_FAIL_TTL_MAX_S
+#define IDEMIP_DNS_FAIL_TTL_MAX_S 300u
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_DNS_FAIL_TTL_S >= 1u && IDEMIP_DNS_FAIL_TTL_S <= IDEMIP_DNS_FAIL_TTL_MAX_S &&
+                        IDEMIP_DNS_FAIL_TTL_MAX_S <= 300u,
+                    "RFC 9520 sec 3.2 has a failure in the cache for 1 second to 5 minutes");
+
+/**
+ * @brief The most tries of one question at one server.
+ *
+ * RFC 9520 sec 3.1: "A resolver MUST NOT retry a given query to a server address over a given DNS transport more than
+ * twice (i.e., three queries in total) before considering the server address unresponsive"
+ */
+#define IDEMIP_DNS_TRIES_MAX 3u
+
 #ifndef IDEMIP_DNS_RETRY_MS
 #define IDEMIP_DNS_RETRY_MS 2000u
 #endif
+EMBED_STATIC_ASSERT((IDEMIP_DNS_RETRY_MS << (IDEMIP_DNS_TRIES_MAX - 1u)) <= IDEMIP_DNS_RETRY_MAX_MS,
+                    "the interval of the last try must be within IDEMIP_DNS_RETRY_MAX_MS");
 
 /**
  * @brief The lowest source port a question may leave from, port 53 aside.
@@ -238,19 +264,23 @@ EMBED_ENUM_BYTE(IdemIpDnsQueryState,
 );
 
 /** @brief What one cached answer is. A zeroed entry is free. */
-EMBED_ENUM_BYTE(IdemIpDnsEntryState,
-                IDEMIP_DNS_ENTRY_FREE = 0, ///< the slot holds no answer
-                IDEMIP_DNS_ENTRY_VALID,    ///< an answer inside its TTL
-                /** RFC 1123 sec 6.1.3.3 (4): "All DNS name servers and resolvers SHOULD cache negative responses
-                 *  that indicate the specified name, or data of the specified type, does not exist". The slot
-                 *  holds that outcome and its RCODE, inside IDEMIP_DNS_NEG_TTL_S. */
-                IDEMIP_DNS_ENTRY_NEGATIVE, );
+EMBED_ENUM_BYTE(
+    IdemIpDnsEntryState,
+    IDEMIP_DNS_ENTRY_FREE = 0, ///< the slot holds no answer
+    IDEMIP_DNS_ENTRY_VALID,    ///< an answer inside its TTL
+    /** RFC 1123 sec 6.1.3.3 (4): "All DNS name servers and resolvers SHOULD cache negative responses
+     *  that indicate the specified name, or data of the specified type, does not exist". The slot
+     *  holds that outcome and its RCODE, inside IDEMIP_DNS_NEG_TTL_S. */
+    IDEMIP_DNS_ENTRY_NEGATIVE,
+    /** RFC 9520 sec 3.2: "Resolvers MUST implement a cache for resolution failures." No server had an answer.
+     */
+    IDEMIP_DNS_ENTRY_FAILED, );
 
 /**
  * @brief What the resolver is configured with, in the caller's rodata.
  *
  * @var IdemIpDnsCfg::netif   the interface index questions go out of
- * @var IdemIpDnsCfg::retries tries at one server before the next. RFC 1035 sec 4.2.1 asks a
+ * @var IdemIpDnsCfg::retries tries at each server, 1 to IDEMIP_DNS_TRIES_MAX. RFC 1035 sec 4.2.1 asks a
  *                            resolver to "try other servers and server addresses before repeating a
  *                            query to a specific address of a server"
  */
@@ -419,8 +449,8 @@ typedef struct
  * @var DnsIo::failed      the question this lookup names gave up. RFC 1123 sec 6.1.3.3 (2): "After a
  *                         query has been retransmitted several times without a response, an
  *                         implementation MUST give up and return a soft error to the application."
- *                         The lookup reports ERR with this set and the slot goes back, so the same
- *                         name may be asked again
+ *                         The lookup reports ERR with this set, and the slot goes back. Each lookup of the
+ *                         name has the same result until the failure is out of the cache (RFC 9520 sec 3.2)
  */
 typedef struct
 {

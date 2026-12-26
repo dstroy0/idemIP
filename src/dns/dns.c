@@ -610,6 +610,9 @@ static void dns_reclaim(uint8_t *work)
 }
 
 // The cached answer for this name and type that is still inside its TTL, or IDEMIP_DNS_ENTRIES.
+//
+// RFC 1123 sec 6.1.3.1: "Stub resolvers MAY implement caching if they choose, but if so, MUST timeout cached
+// information."
 static uint8_t dns_cache_find(uint8_t *work, const char *text, uint16_t type, uint32_t now_ms)
 {
     for (uint8_t j = 0; j < IDEMIP_DNS_ENTRIES; j++)
@@ -634,9 +637,27 @@ static uint8_t dns_cache_find(uint8_t *work, const char *text, uint16_t type, ui
  * cached set rather than merging with it, so a slot already holding this name and type is the one
  * taken. Failing that it is a free slot, and failing that the answer closest to expiry.
  */
+// The entry of a name and a type, with its time over or not, or IDEMIP_DNS_ENTRIES for none.
+static uint8_t dns_cache_row(uint8_t *work, const char *text, uint16_t type)
+{
+    uint8_t j = 0u;
+    while (j < IDEMIP_DNS_ENTRIES &&
+           (DNS_ENTRY_AT(work, j)->state == IDEMIP_DNS_ENTRY_FREE || DNS_ENTRY_AT(work, j)->type != type ||
+            !dns_held_eq(DNS_NAME_AT(work, DNS_ENTRY_NAME_IDX(j)), text)))
+    {
+        j++;
+    }
+    return j;
+}
+
+// RFC 9520 sec 3.2: "resolvers SHOULD implement measures to mitigate resource exhaustion attacks on the failed
+// resolution cache."
+//
+// RFC 9520 sec 5: "Resolvers SHOULD implement measures to protect themselves and bound the amount of memory devoted to
+// caching resolution failures."
 static uint8_t dns_cache_slot(uint8_t *work, const char *text, uint16_t type, uint32_t now_ms)
 {
-    uint8_t same = dns_cache_find(work, text, type, now_ms);
+    const uint8_t same = dns_cache_row(work, text, type);
     if (same < IDEMIP_DNS_ENTRIES)
     {
         return same;
@@ -661,10 +682,14 @@ static uint8_t dns_cache_slot(uint8_t *work, const char *text, uint16_t type, ui
 // indicate the specified name, or data of the specified type, does not exist". The slot holds the
 // RCODE the server gave, so a repeated lookup is answered here instead of putting the same question
 // on the wire again.
-static void dns_cache_negative(uint8_t *work, uint8_t query, uint16_t type, uint8_t rcode, uint32_t now_ms)
+//
+// RFC 1123 sec 6.1.3.3: "All DNS name servers and resolvers SHOULD cache negative responses that indicate the specified
+// name, or data of the specified type, does not exist"
+static void dns_cache_absence(uint8_t *work, const DnsQuery *q, IdemIpDnsEntryState state, uint32_t ttl_s)
 {
-    const char *name = DNS_NAME_AT(work, query);
-    uint8_t j = dns_cache_slot(work, name, type, now_ms);
+    const uint32_t now_ms = DNS_IO(work)->now_ms;
+    const char *name = DNS_NAME_AT(work, q->name);
+    uint8_t j = dns_cache_slot(work, name, q->type, now_ms);
     DnsEntry *e = DNS_ENTRY_AT(work, j);
     size_t text = 0;
     // Not measured on the bound, for the reason written at dns_held_eq.
@@ -673,12 +698,13 @@ static void dns_cache_negative(uint8_t *work, uint8_t query, uint16_t type, uint
         text++;
     }
     *e = (DnsEntry){0};
-    e->expire_ms = now_ms + ((uint32_t)IDEMIP_DNS_NEG_TTL_S * IDEMIP_DNS_MS_PER_S);
-    e->ttl_s = (uint32_t)IDEMIP_DNS_NEG_TTL_S;
-    e->type = type;
+    e->expire_ms = now_ms + (ttl_s * IDEMIP_DNS_MS_PER_S);
+    e->ttl_s = ttl_s;
+    e->type = q->type;
     e->name = (uint8_t)DNS_ENTRY_NAME_IDX(j);
-    e->state = IDEMIP_DNS_ENTRY_NEGATIVE;
-    e->rcode = rcode;
+    e->state = state;
+    // Explicit cast narrows the RCODE to the octet that an entry has for it.
+    e->rcode = (uint8_t)q->rcode;
     dns_name_store(work, DNS_ENTRY_NAME_IDX(j), name, text);
 }
 
@@ -726,6 +752,39 @@ static uint32_t dns_ttl_clamp(uint32_t raw)
  * IDEMIP_DNS_QUERY_NEW, which is the state build sends, or in IDEMIP_DNS_QUERY_FAILED once the
  * configured tries are spent.
  */
+// RFC 9520 sec 3.2: "Resolvers MUST implement a cache for resolution failures."
+// RFC 9520 sec 3.2: "Resolvers SHOULD employ an exponential or linear backoff algorithm to increase the cache duration
+// for persistent resolution failures."
+// RFC 1123 sec 6.1.3.3: "All DNS name servers and resolvers SHOULD cache temporary failures, with a timeout period of
+// the order of minutes."
+//
+// RFC 9520 sec 3.2: "Resolvers MUST cache resolution failures for at least 1 second."
+// RFC 9520 sec 3.2: "The minimum cache duration SHOULD be configurable by the operator."
+static void dns_cache_failure(uint8_t *work, const DnsQuery *q)
+{
+    const uint8_t row = dns_cache_row(work, DNS_NAME_AT(work, q->name), q->type);
+    uint32_t ttl_s = IDEMIP_DNS_FAIL_TTL_S;
+    if (row < IDEMIP_DNS_ENTRIES)
+    {
+        const DnsEntry *const e = DNS_ENTRY_AT(work, row);
+        if (e->state == IDEMIP_DNS_ENTRY_FAILED)
+        {
+            ttl_s = (e->ttl_s < (IDEMIP_DNS_FAIL_TTL_MAX_S >> 1)) ? (e->ttl_s << 1) : IDEMIP_DNS_FAIL_TTL_MAX_S;
+        }
+        else if (!dns_reached(DNS_IO(work)->now_ms, e->expire_ms))
+        {
+            return; // an answer inside its time stays
+        }
+    }
+    dns_cache_absence(work, q, IDEMIP_DNS_ENTRY_FAILED, ttl_s);
+}
+
+// RFC 1123 sec 6.1.3.1: "the stub resolver MUST be capable of directing its requests to redundant recursive name
+// servers."
+//
+// RFC 1123 sec 6.1.3.3: "and MUST impose finite bounds on the resources consumed to respond to a single request."
+// RFC 1123 sec 6.1.3.7: "DNS name servers and resolvers MUST continue to provide service for the reachable part of the
+// name space, while giving temporary failures for the rest."
 static void dns_advance(uint8_t *work, DnsQuery *q)
 {
     const DnsCtx *ctx = DNS_CTX(work);
@@ -740,6 +799,7 @@ static void dns_advance(uint8_t *work, DnsQuery *q)
         // RFC 1123 sec 6.1.3.3 (2): "After a query has been retransmitted several times without a
         // response, an implementation MUST give up and return a soft error to the application." The
         // mark separates this from a question a server answered negatively, which FAILED also names.
+        dns_cache_failure(work, q);
         dns_ends(work, q, IDEMIP_DNS_QUERY_FAILED);
         q->gave_up = EMBED_TRUE;
         return;
@@ -774,7 +834,7 @@ void idemip_dns_bind(uint8_t *work)
     DnsIo *io = DNS_IO(work);
     io->status = IDEMIP_ERR;
     const IdemIpDnsCfg *cfg = io->bind_args.cfg;
-    if (cfg == NULL || cfg->netif >= IDEMIP_NETIF_COUNT || cfg->retries == 0u)
+    if (cfg == NULL || cfg->netif >= IDEMIP_NETIF_COUNT || cfg->retries == 0u || cfg->retries > IDEMIP_DNS_TRIES_MAX)
     {
         return;
     }
@@ -782,6 +842,19 @@ void idemip_dns_bind(uint8_t *work)
     ctx->cfg = cfg;
     ctx->first = 0u;
     io->status = IDEMIP_OK;
+}
+
+// A failure is a result of the servers that the table had, so a change of the table ends each one.
+static void dns_forget_failures(uint8_t *work)
+{
+    for (uint8_t j = 0u; j < IDEMIP_DNS_ENTRIES; j++)
+    {
+        DnsEntry *const e = DNS_ENTRY_AT(work, j);
+        if (e->state == IDEMIP_DNS_ENTRY_FAILED)
+        {
+            *e = (DnsEntry){0};
+        }
+    }
 }
 
 // An IPv4 server occupies the first IDEMIP_DNS_A_RDLEN octets of the entry and an IPv6 one all
@@ -813,6 +886,7 @@ void idemip_dns_set_server(uint8_t *work)
     s->ipv6 = a->ipv6;
     s->used = EMBED_TRUE;
     ctx->first = 0u;
+    dns_forget_failures(work);
     io->status = IDEMIP_OK;
 }
 
@@ -831,6 +905,7 @@ void idemip_dns_forget_servers(uint8_t *work)
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work + IDEMIP_DNS_OFF_SERVERS, .val = 0,
                .bytes = (size_t)IDEMIP_DNS_SERVERS << IDEMIP_DNS_SERVER_ENTRY_SHIFT);
     DNS_CTX(work)->first = 0u;
+    dns_forget_failures(work);
     io->status = IDEMIP_OK;
 }
 
@@ -867,6 +942,9 @@ static embed_bool dns_is_link_local(const char *name, size_t text)
 
 // RFC 3927 sec 1.4: "DNS clients MUST NOT send DNS queries for any name that falls within the "254.169.in-addr.arpa."
 // domain."
+//
+// RFC 1123 sec 6.1.3.1: "A name resolver SHOULD be able to multiplex concurrent requests if the host supports
+// concurrent processes."
 static void dns_query_register(uint8_t *work)
 {
     DnsIo *io = DNS_IO(work);
@@ -1006,6 +1084,9 @@ static void dns_lookup_ended(uint8_t *work, uint8_t query, embed_bool cached)
 // RFC 1035 sec 2.3.3, a cached answer matched on a case-insensitive name and its TYPE. A name that is
 // not cached is BUSY, so a caller polls; io->query names the question working on it, or
 // IDEMIP_DNS_QUERIES when nobody asked.
+//
+// RFC 9520 sec 3.2: "the resolver MUST NOT send any corresponding outgoing queries until after the cache entries
+// expire."
 static void dns_lookup_cached(uint8_t *work)
 {
     DnsIo *io = DNS_IO(work);
@@ -1057,9 +1138,10 @@ static void dns_lookup_cached(uint8_t *work)
     io->type = e->type;
     io->ttl_s = e->ttl_s;
     // A cached negative answers the lookup without a question going out again: the name, or data of
-    // the type, does not exist, which is not an address to hand back.
-    if (e->state == IDEMIP_DNS_ENTRY_NEGATIVE)
+    // the type, does not exist, which is not an address to hand back. A cached failure does the same.
+    if (e->state != IDEMIP_DNS_ENTRY_VALID)
     {
+        io->failed = (embed_bool)(e->state == IDEMIP_DNS_ENTRY_FAILED);
         io->rcode = e->rcode;
         io->status = IDEMIP_ERR;
         return;
@@ -1086,11 +1168,18 @@ void idemip_dns_lookup(uint8_t *work)
 }
 
 /**
- * Write the sec 4.1.1 header and the sec 4.1.2 question of one registered slot.
+ * Write the RFC 1035 sec 4.1.1 header and the sec 4.1.2 question of one registered slot.
  *
  * QR is zero and the Opcode is QUERY. RD is set, which sec 4.1.1 says "directs the name server to
  * pursue the query recursively", the only way a stub resolver gets an answer. QDCOUNT is one and the
  * other three counts are zero, since a query carries no records.
+ *
+ * RFC 1123 sec 6.1.2.2: "if the requestor is only interested in Internet data types, QCLASS=IN MUST be used."
+ *
+ * RFC 1123 sec 6.1.2.3: "Unused fields in a query or response message MUST be zero."
+ *
+ * RFC 1123 sec 6.1.3.3: "The resolver MUST implement retransmission controls to insure that it does not waste
+ * communication bandwidth,"
  */
 static void dns_build_query(uint8_t *work)
 {
@@ -1237,24 +1326,9 @@ static void dns_build_query(uint8_t *work)
 
     q->state = IDEMIP_DNS_QUERY_SENT;
     // RFC 1123 sec 6.1.3.3 (5): "the retry interval SHOULD be constrained by an exponential backoff
-    // algorithm, and SHOULD also have upper and lower bounds." The interval doubles per try, bounded
-    // above so it cannot run away.
-    uint32_t wait = (uint32_t)IDEMIP_DNS_RETRY_MS;
-    for (uint8_t r = 0; r < q->retries && wait < (uint32_t)IDEMIP_DNS_RETRY_MAX_MS; r++)
-    {
-        wait <<= 1;
-    }
-    // The clamp is written because sec 6.1.3.3 (5) asks for an upper bound and the doubling above
-    // does not have one on its own. It is not measured in this configuration: IDEMIP_DNS_RETRY_MS is
-    // 2000 and IDEMIP_DNS_RETRY_MAX_MS is 32000, so the doubling lands exactly on the bound and stops
-    // there. A configuration whose lower bound does not divide the upper by a power of two - which
-    // the EMBED_STATIC_ASSERT in dns.h allows, taking IDEMIP_DNS_RETRY_MS anywhere in 2000 to 5000 - steps
-    // over it, and this is what holds the interval down when it does.
-    if (wait > (uint32_t)IDEMIP_DNS_RETRY_MAX_MS) // GCOVR_EXCL_BR_LINE
-    {
-        wait = (uint32_t)IDEMIP_DNS_RETRY_MAX_MS; // GCOVR_EXCL_LINE
-    }
-    q->deadline_ms = io->now_ms + wait;
+    // algorithm, and SHOULD also have upper and lower bounds." The interval doubles with each try, and dns.h has the
+    // interval of the last one within IDEMIP_DNS_RETRY_MAX_MS.
+    q->deadline_ms = io->now_ms + ((uint32_t)IDEMIP_DNS_RETRY_MS << q->retries);
     io->status = IDEMIP_OK;
 }
 
@@ -1513,6 +1587,12 @@ static embed_bool dns_opt_read(const uint8_t *msg, size_t len, size_t at, uint32
  * A message that matches nothing leaves every question exactly as it was, which is what RFC 5452 sec
  * 9.1's "A mismatch and the response MUST be considered invalid" requires: a forgery must not retire
  * the question the real answer is still coming for.
+ *
+ * RFC 1123 sec 6.1.2.1: "All DNS name servers and resolvers MUST properly handle RRs with a zero TTL: return the RR to
+ * the client but do not cache it."
+ *
+ * RFC 1123 sec 6.1.3.2: "Truncated responses MUST NOT be saved (cached) and later used in such a way that the fact that
+ * they are truncated is lost."
  */
 static void dns_take(uint8_t *work)
 {
@@ -1668,7 +1748,7 @@ static void dns_take(uint8_t *work)
         {
             DNS_CTX(work)->first = q->server;
             dns_ends(work, q, IDEMIP_DNS_QUERY_FAILED);
-            dns_cache_negative(work, i, q->type, (uint8_t)IDEMIP_DNS_RCODE_NAME_ERR, io->now_ms);
+            dns_cache_absence(work, q, IDEMIP_DNS_ENTRY_NEGATIVE, IDEMIP_DNS_NEG_TTL_S);
         }
         else
         {

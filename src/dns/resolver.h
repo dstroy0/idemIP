@@ -37,7 +37,7 @@ EMBED_ENUM_BYTE(IdemIpResolverSource,
  * @var ResolverBindArgs::udp_pcb the UDP bindings, or null. A question never has the port of one
  * @var ResolverBindArgs::tcp_out the send unit of TCP, or null, and a truncated answer is then no answer
  * @var ResolverBindArgs::tcp_pcb its TCBs. A connection has one until it is in CLOSED again
- * @var ResolverBindArgs::retries tries at each server before the question fails
+ * @var ResolverBindArgs::retries tries at each server before the question fails, 1 to IDEMIP_DNS_TRIES_MAX
  */
 typedef struct
 {
@@ -156,8 +156,8 @@ typedef struct
  * @var ResolverIo::servers  the servers that this unit knows, after each learn
  * @var ResolverIo::status   what the call reports: OK, BUSY, or ERR
  * @var ResolverIo::ipv6     the family of the answer
- * @var ResolverIo::failed   no server answered. RFC 1123 sec 6.1.3.3 has this "soft error" for the application, and a
- *                           later call asks again
+ * @var ResolverIo::failed   no server answered. RFC 1123 sec 6.1.3.3 has this "soft error" for the application. A call
+ *                           asks again when the failure is out of the cache (RFC 9520 sec 3.2)
  */
 typedef struct
 {

@@ -265,6 +265,12 @@ void test_bind_refuses_an_unusable_cfg(void)
     Dns.bind(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status, "a cfg that never asks was accepted");
 
+    // RFC 9520 sec 3.1: "A resolver MUST NOT retry a given query to a server address over a given DNS transport more
+    // than twice (i.e., three queries in total)"
+    bad.retries = 4u;
+    Dns.bind(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status, "a cfg with a fourth try was accepted");
+
     bad = g_cfg;
     bad.netif = (uint8_t)IDEMIP_NETIF_COUNT;
     Dns.bind(work_a);
@@ -933,6 +939,9 @@ void test_query_is_busy_when_every_slot_is_taken(void)
 
 // RFC 1035 sec 4.1.1 the header and sec 4.1.2 the question, field by field. QDCOUNT is one. ANCOUNT
 // and NSCOUNT are zero, since a query carries no records, and ARCOUNT counts the RFC 6891 OPT record.
+//
+// RFC 1123 sec 6.1.2.2: "if the requestor is only interested in Internet data types, QCLASS=IN MUST be used."
+// RFC 1123 sec 6.1.2.3: "Unused fields in a query or response message MUST be zero."
 void test_build_writes_the_header_and_question_the_rfc_prints(void)
 {
     uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
@@ -1676,6 +1685,9 @@ void test_an_aaaa_answer_is_sixteen_octets(void)
 
 // RFC 1035 sec 4.1.3: "Zero values are interpreted to mean that the RR can only be used for the
 // transaction in progress, and should not be cached", so the address is reported and no slot is taken.
+//
+// RFC 1123 sec 6.1.2.1: "All DNS name servers and resolvers MUST properly handle RRs with a zero TTL: return the RR to
+// the client but do not cache it."
 void test_a_zero_ttl_answer_is_reported_and_not_cached(void)
 {
     uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
@@ -1752,6 +1764,9 @@ void test_the_lowest_ttl_of_an_rrset_is_the_one_held(void)
 
 // RFC 1035 sec 4.1.3 measures the TTL in seconds, and the deadline it becomes is in milliseconds, so
 // the answer stands one second before its TTL and is gone one second after it.
+//
+// RFC 1123 sec 6.1.3.1: "Stub resolvers MAY implement caching if they choose, but if so, MUST timeout cached
+// information."
 void test_an_answer_expires_at_its_ttl(void)
 {
     uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
@@ -1869,6 +1884,9 @@ void test_flush_drops_a_cached_answer(void)
 // RFC 1035 sec 4.1.1 RCODE 3 is a "Name Error ... this code signifies that the domain name referenced
 // in the query does not exist", and is "Meaningful only for responses from an authoritative name
 // server", so a stub resolver has nowhere better to ask and the question is retired.
+//
+// RFC 1123 sec 6.1.3.3: "All DNS name servers and resolvers SHOULD cache negative responses that indicate the specified
+// name, or data of the specified type, does not exist"
 void test_a_name_error_retires_the_question(void)
 {
     bind_ok(work_a, &g_cfg);
@@ -1971,6 +1989,9 @@ static void truncate_it(uint8_t *w)
 // query again, using a mechanism, such as a TCP connection, that will permit larger replies." RFC 1123
 // sec 6.1.3.2: "If the Answer section of the response is truncated and if the requester supports TCP,
 // it SHOULD try the query again using TCP." RFC 7766 sec 5 makes TCP a MUST for a stub resolver.
+//
+// RFC 1123 sec 6.1.3.2: "Truncated responses MUST NOT be saved (cached) and later used in such a way that the fact that
+// they are truncated is lost."
 void test_a_truncated_response_moves_the_question_to_tcp(void)
 {
     uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
@@ -2585,6 +2606,8 @@ void test_a_timed_out_question_goes_to_the_other_server_first(void)
 
 // The tries the configuration allows are counted, and the question is retired once they are spent
 // rather than asked forever.
+//
+// RFC 1123 sec 6.1.3.3: "and MUST impose finite bounds on the resources consumed to respond to a single request."
 void test_the_retries_run_out(void)
 {
     uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
@@ -2624,6 +2647,9 @@ void test_the_retries_run_out(void)
 // RFC 1123 sec 6.1.3.3 (5): "When a DNS server or resolver retries a UDP query, the retry interval
 // SHOULD be constrained by an exponential backoff algorithm, and SHOULD also have upper and lower
 // bounds." The interval doubles per try rather than staying at one constant.
+//
+// RFC 1123 sec 6.1.3.3: "The resolver MUST implement retransmission controls to insure that it does not waste
+// communication bandwidth,"
 void test_the_retry_interval_backs_off(void)
 {
     uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
@@ -2825,6 +2851,11 @@ void test_a_question_whose_name_does_not_encode_the_name_asked_about_answers_not
 // timeout mechanism." A cache with every slot holding an answer still inside its own interval has to
 // give one up early for a name it has no slot for, and the one it gives up is the one closest to the
 // discard the TTL already promises.
+//
+// RFC 9520 sec 3.2: "resolvers SHOULD implement measures to mitigate resource exhaustion attacks on the failed
+// resolution cache."
+// RFC 9520 sec 5: "Resolvers SHOULD implement measures to protect themselves and bound the amount of memory devoted to
+// caching resolution failures."
 void test_a_full_cache_gives_up_the_answer_closest_to_expiry(void)
 {
     static char names[IDEMIP_DNS_ENTRIES + 1u][16];
@@ -3152,48 +3183,6 @@ void test_a_question_asked_again_after_its_answer_came_back_is_a_new_question(vo
     TEST_ASSERT_EQUAL_UINT16(0xD00Du, IDEMIP_DNS_IO(work_a)->src_port);
 }
 
-// RFC 1123 sec 6.1.3.3 (5): "the retry interval SHOULD be constrained by an exponential backoff
-// algorithm, and SHOULD also have upper and lower bounds." A question given more tries than the
-// doubling has room for waits the upper bound from then on rather than running away past it.
-void test_the_retry_interval_stops_doubling_at_its_upper_bound(void)
-{
-    static const IdemIpDnsCfg cfg_many = {.netif = 0u, .retries = 8u};
-    bind_ok(work_a, &cfg_many);
-    server_at(work_a, 0u, g_v4);
-    IDEMIP_DNS_IO(work_a)->query_args.name = NAME;
-    IDEMIP_DNS_IO(work_a)->query_args.type = IDEMIP_DNS_TYPE_A;
-    IDEMIP_DNS_IO(work_a)->query_args.xid = (uint16_t)XID;
-    IDEMIP_DNS_IO(work_a)->query_args.src_port = (uint16_t)SPORT;
-    Dns.query(work_a);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
-    const uint8_t slot = IDEMIP_DNS_IO(work_a)->query;
-
-    // Five tries at the doubling: 2s, 4s, 8s, 16s, 32s. The fifth lands on the bound exactly.
-    uint32_t now = 0;
-    uint32_t wait = (uint32_t)IDEMIP_DNS_RETRY_MS;
-    for (unsigned k = 0; k < 5u; k++)
-    {
-        put_on_the_wire(work_a, slot);
-        now += wait;
-        run_tick(work_a, now);
-        wait <<= 1;
-    }
-
-    // The sixth would be 64 seconds if the doubling ran on. It is armed at the bound: a build one
-    // millisecond short of it is refused, and one at it goes out.
-    put_on_the_wire(work_a, slot);
-    run_tick(work_a, now + (uint32_t)IDEMIP_DNS_RETRY_MAX_MS - 1u);
-    IDEMIP_DNS_IO(work_a)->build_args.query = slot;
-    IDEMIP_DNS_IO(work_a)->build_args.out = g_out;
-    IDEMIP_DNS_IO(work_a)->build_args.cap = sizeof g_out;
-    IDEMIP_DNS_IO(work_a)->build_args.src = NULL;
-    Dns.build(work_a);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status, "a re-send went out early");
-
-    run_tick(work_a, now + (uint32_t)IDEMIP_DNS_RETRY_MAX_MS);
-    put_on_the_wire(work_a, slot);
-}
-
 // RFC 5452 sec 9.1 matches a response on "Source address" together with the port it came from, so a
 // datagram from the right server on a port the question was not sent to answers nothing. A question
 // built with no source address of this host's recorded has nothing to hold sec 9.1's "Destination
@@ -3375,6 +3364,118 @@ void test_the_entries_refuse_what_no_later_call_supplies(void)
                                   "a datagram with no source was matched against a question");
 }
 
+// Ask at @p now_ms, and let each try run out. The result is the time of the failure.
+static uint32_t fails_from(uint32_t now_ms)
+{
+    g_now_ms = now_ms;
+    IDEMIP_DNS_IO(work_a)->query_args.name = NAME;
+    IDEMIP_DNS_IO(work_a)->query_args.type = IDEMIP_DNS_TYPE_A;
+    IDEMIP_DNS_IO(work_a)->query_args.xid = (uint16_t)XID;
+    IDEMIP_DNS_IO(work_a)->query_args.src_port = (uint16_t)SPORT;
+    Dns.query(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
+    const uint8_t slot = IDEMIP_DNS_IO(work_a)->query;
+    for (unsigned k = 0u; k < g_cfg.retries; k++)
+    {
+        put_on_the_wire(work_a, slot);
+        run_tick(work_a, g_now_ms + ((uint32_t)IDEMIP_DNS_RETRY_MS << k));
+    }
+    look(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
+    TEST_ASSERT_TRUE(IDEMIP_DNS_IO(work_a)->failed);
+    return g_now_ms;
+}
+
+// The state of a lookup at @p now_ms.
+static IdemIpStatus looks_at(uint32_t now_ms)
+{
+    g_now_ms = now_ms;
+    look(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    TEST_ASSERT_EQUAL_INT((IDEMIP_DNS_IO(work_a)->status == IDEMIP_ERR), IDEMIP_DNS_IO(work_a)->failed);
+    return IDEMIP_DNS_IO(work_a)->status;
+}
+
+// RFC 9520 sec 3.2: "When an incoming query matches a cached resolution failure, the resolver MUST NOT send any
+// corresponding outgoing queries until after the cache entries expire." Each failure after it has twice the time, and
+// "resolution failures MUST NOT be cached for longer than 5 minutes."
+//
+// RFC 9520 sec 3.2: "Resolvers MUST implement a cache for resolution failures."
+// RFC 9520 sec 3.2: "Resolvers MUST cache resolution failures for at least 1 second."
+// RFC 9520 sec 3.2: "The minimum cache duration SHOULD be configurable by the operator."
+// RFC 9520 sec 3.2: "Resolvers SHOULD employ an exponential or linear backoff algorithm to increase the cache duration
+// for persistent resolution failures."
+// RFC 1123 sec 6.1.3.3: "All DNS name servers and resolvers SHOULD cache temporary failures, with a timeout period of
+// the order of minutes."
+void test_a_failure_is_in_the_cache_for_a_longer_time_each_time(void)
+{
+    bind_ok(work_a, &g_cfg);
+    server_at(work_a, 0u, g_v4);
+    uint32_t hold = 5000u;
+    uint32_t at = 0u;
+    for (unsigned k = 0u; k < 8u; k++)
+    {
+        at = fails_from(at);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, looks_at(at + hold - 1u));
+        TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, looks_at(at + hold));
+        at += hold;
+        hold = (hold < 150000u) ? (hold << 1) : 300000u;
+    }
+    TEST_ASSERT_EQUAL_UINT32(300000u, hold);
+
+    // An answer ends the row of failures.
+    const uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    put_on_the_wire(work_a, slot);
+    deliver_ok(work_a, good_response(NAME, IDEMIP_DNS_TYPE_A, 10u, g_ans4, 4u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, looks_at(at));
+    at = fails_from(at + 10000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, looks_at(at + 4999u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, looks_at(at + 5000u));
+}
+
+// A failure says something of the servers that this unit had, so a new table of servers starts with none.
+void test_a_change_of_the_servers_ends_each_failure(void)
+{
+    bind_ok(work_a, &g_cfg);
+    server_at(work_a, 0u, g_v4);
+    uint32_t at = fails_from(0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, looks_at(at));
+    server_at(work_a, 1u, g_v4_other);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, looks_at(at));
+    Dns.forget_servers(work_a);
+    server_at(work_a, 0u, g_v4);
+    at = fails_from(at);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, looks_at(at));
+    Dns.forget_servers(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, looks_at(at));
+}
+
+// A caller can ask again while the answer is in the cache. A failure of that question takes no answer away.
+void test_a_failure_leaves_an_answer_in_the_cache(void)
+{
+    const uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    put_on_the_wire(work_a, slot);
+    deliver_ok(work_a, good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u));
+    const uint32_t at = fails_from(0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, looks_at(at));
+}
+
+// The time of the answer ends before the last try does, so the failure is what the cache has then. The other type of
+// the name has its own place.
+void test_a_failure_takes_the_place_of_an_old_answer(void)
+{
+    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    put_on_the_wire(work_a, slot);
+    deliver_ok(work_a, good_response(NAME, IDEMIP_DNS_TYPE_A, 10u, g_ans4, 4u));
+    slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_AAAA);
+    put_on_the_wire(work_a, slot);
+    deliver_ok(work_a, good_response(NAME, IDEMIP_DNS_TYPE_AAAA, 300u, g_ans6, 16u));
+    const uint32_t at = fails_from(0u);
+    TEST_ASSERT_TRUE(at > 10000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, looks_at(at));
+    look(work_a, NAME, IDEMIP_DNS_TYPE_AAAA);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
+}
+
 // RFC 1123 sec 6.1.3.3 (2): "After a query has been retransmitted several times without a response,
 // an implementation MUST give up and return a soft error to the application." A question that gave
 // up is not the same result as one still in flight, and its slot goes back.
@@ -3405,10 +3506,10 @@ void test_a_question_that_gave_up_returns_a_soft_error(void)
                                   "a question that gave up read as one still in flight");
     TEST_ASSERT_TRUE(IDEMIP_DNS_IO(work_a)->failed);
 
-    // The slot went back, so the table is not held by a question nothing will answer and the same
-    // name can be asked again.
+    // The slot went back, so no question that has no answer holds the table.
     look(work_a, NAME, IDEMIP_DNS_TYPE_A);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_DNS_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
+    TEST_ASSERT_TRUE(IDEMIP_DNS_IO(work_a)->failed);
     TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_DNS_QUERIES, IDEMIP_DNS_IO(work_a)->query);
 }
 
