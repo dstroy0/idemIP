@@ -74,6 +74,8 @@ typedef struct
  *                               options of UDP gets empty datagrams then, so this is for a peer that has them
  * @var UdpOutSendArgs::no_cksum the Checksum is zero. RFC 6936 sec 4 has the binding permit it first
  * @var UdpOutSendArgs::df       a datagram that is longer than the path takes is an error, and no IP fragment goes out
+ * @var UdpOutSendArgs::probe    no fragment of IP or of UDP goes out, and the MTU of the link is the only bound of the
+ *                               length. An application searches the path MTU with it (RFC 4821 sec 9, RFC 8899 sec 6.1)
  * @var UdpOutSendArgs::no_copy  a datagram to a group that this host is in has no copy for this host
  */
 typedef struct
@@ -95,6 +97,7 @@ typedef struct
     uint16_t port;
     embed_bool no_cksum;
     embed_bool df;
+    embed_bool probe;
     embed_bool no_copy;
 } UdpOutSendArgs;
 

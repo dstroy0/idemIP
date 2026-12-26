@@ -71,6 +71,7 @@ typedef struct
     uint32_t next_hop;
     uint32_t probe;
     uint16_t mtu;
+    uint16_t link_mtu; ///< the MTU of the interface, which bounds a probe of the path MTU (RFC 4821 sec 9)
     uint8_t probe_netif;
     uint8_t netif;
     IdemIpPathCast cast;

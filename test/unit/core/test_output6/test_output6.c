@@ -1404,6 +1404,36 @@ void test_a_packet_too_big_lowers_the_path(void)
     TEST_ASSERT_LESS_OR_EQUAL_size_t((size_t)IDEMIP_ETH_HDR_LEN + 1300u, g_log_len[0]);
 }
 
+// RFC 4821 sec 9: "There MUST be a mechanism that permits an application to send datagrams that are larger than
+// eff_pmtu, the operating systems estimate of the Path MTU, without being fragmented."
+//
+// RFC 4821 sec 4: "All implementations MUST include mechanisms for applications to selectively transmit packets larger
+// than the current effective Path MTU, but smaller than the first-hop link MTU."
+// RFC 4821 sec 9: "A third mode is REQUIRED where the datagram is sent even if it is larger than the current estimate
+// of the Path MTU."
+void test_a_probe_goes_past_the_estimate_of_the_path(void)
+{
+    (void)receiver_up();
+    add_router(0u, g_router[0], IDEMIP_ICMP6_PRF_MEDIUM);
+    set_link_mtu(0u, 1450u);
+    too_big(1300u, g_own[0], g_far, IDEMIP_IP6_NH_UDP);
+    TEST_ASSERT_EQUAL_UINT16(1300u, mtu_of(g_far, NULL));
+    OutputSend6Args args = packet(g_far, 1400u);
+    args.df = EMBED_TRUE;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, send(&args));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_TOO_BIG, io()->error);
+    args.df = EMBED_FALSE;
+    args.probe = EMBED_TRUE;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send(&args));
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_ETH_HDR_LEN + IDEMIP_IPV6_HDR_LEN + 1400u, g_log_len[0]);
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(1300u, mtu_of(g_far, NULL), "a probe changes no estimate");
+    // The MTU that the router gives the link is the bound of a probe.
+    args.payload_len = 1411u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, send(&args));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_TOO_BIG, io()->error);
+}
+
 // RFC 8201 sec 4 counts the time from the last message, and not from the last decrease.
 void test_the_last_packet_too_big_starts_the_clock_again(void)
 {

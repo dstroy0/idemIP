@@ -292,6 +292,7 @@ IdemIpPathError idemip_ip4_path_choose(const Ip4PathArgs *ask, Ip4Path *path)
         }
         Loopif.owns4(ask->loopif);
         path->mtu = IDEMIP_LOOPIF_IO(ask->loopif)->mtu;
+        path->link_mtu = path->mtu;
         if (path->mtu == 0u)
         {
             return IDEMIP_PATH_ERR_NO_ROUTE;
@@ -350,6 +351,7 @@ IdemIpPathError idemip_ip4_path_choose(const Ip4PathArgs *ask, Ip4Path *path)
         path->next_hop = ask->dst;
         path->probe = 0u;
     }
+    path->link_mtu = nf->mtu;
     if (path->mtu == 0u || path->mtu > nf->mtu)
     {
         path->mtu = nf->mtu;
@@ -414,6 +416,7 @@ IdemIpPathError idemip_ip4_path_forward(const Ip4PathArgs *ask, Ip4Path *path)
         return IDEMIP_PATH_ERR_NO_ROUTE;
     }
     path->mtu = path4_netif(ask, path->netif)->mtu;
+    path->link_mtu = path->mtu;
     return IDEMIP_PATH_ERR_NONE;
 }
 

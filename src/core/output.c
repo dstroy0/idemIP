@@ -380,6 +380,7 @@ static IdemIpOutputError out_path(uint8_t *work, const OutputPath4Args *ask, emb
     if (error == IDEMIP_PATH_ERR_NONE && path->cast != IDEMIP_PATH_HOST)
     {
         path->mtu = out_room(work, path->netif, path->mtu);
+        path->link_mtu = out_room(work, path->netif, path->link_mtu);
     }
     // The two lists have one order, which the asserts above hold.
     return (IdemIpOutputError)error;
@@ -1049,6 +1050,7 @@ static IdemIpStatus out_identify(uint8_t *work, embed_bool atomic, uint16_t *ide
 // RFC 1812 sec 4.2.2.9: "the IP layer MUST provide a means for the transport layer to set the TTL field of every
 // datagram that is sent."
 // RFC 1812 sec 4.3.2.2: "When originating an ICMP message, the router MUST initialize the TTL."
+// RFC 4821 sec 9: "If these are IPv4 packets, they MUST have the DF bit set."
 static void out_build(uint8_t *work, uint8_t *dgram, const Ip4Path *path, const OutputSend4Args *args, uint16_t ident)
 {
     const size_t hdr_len = (size_t)IDEMIP_IPV4_HDR_LEN + args->options_len;
@@ -1059,7 +1061,7 @@ static void out_build(uint8_t *work, uint8_t *dgram, const Ip4Path *path, const 
     const IdemIpIp4Fields fields = {.tos = args->tos,
                                     .total_len = (uint16_t)(hdr_len + args->payload_len),
                                     .id = ident,
-                                    .flags_frag = args->df ? (uint16_t)IDEMIP_IP4_FLAG_DF : 0u,
+                                    .flags_frag = (args->df || args->probe) ? (uint16_t)IDEMIP_IP4_FLAG_DF : 0u,
                                     .ttl = (args->ttl != 0u) ? args->ttl : usual,
                                     .proto = args->proto,
                                     .src = path->src,
@@ -1416,6 +1418,7 @@ static IdemIpOutputError out_path6(uint8_t *work, const OutputPath6Args *ask, Ip
     if (error == IDEMIP_PATH_ERR_NONE && path->cast != IDEMIP_PATH_HOST)
     {
         path->mtu = out_room(work, path->netif, path->mtu);
+        path->link_mtu = out_room(work, path->netif, path->link_mtu);
     }
     if (error == IDEMIP_PATH_ERR_NONE && path->probed)
     {
@@ -1608,6 +1611,10 @@ void idemip_output_path4(uint8_t *work)
 // and receiving an Echo Reply, for diagnostic purposes."
 // RFC 1112 sec 6.2: "A host group address must never be placed in the source address field or anywhere in a source
 // route or record route option of an outgoing IP datagram."
+// RFC 4821 sec 4: "All implementations MUST include mechanisms for applications to selectively transmit packets larger
+// than the current effective Path MTU, but smaller than the first-hop link MTU."
+// RFC 4821 sec 9: "There MUST be a mechanism that permits an application to send datagrams that are larger than
+// eff_pmtu, the operating systems estimate of the Path MTU, without being fragmented."
 static void out_send4(uint8_t *work)
 {
     OutputIo *const io = OUT_IO(work);
@@ -1673,11 +1680,14 @@ static void out_send4(uint8_t *work)
         out_refuse(work, IDEMIP_OUTPUT_ERR_TOO_BIG, IDEMIP_STAT_IP4_OUT_DISCARDS);
         return;
     }
+    // RFC 4821 sec 9: "A third mode is REQUIRED where the datagram is sent even if it is larger than the current
+    // estimate of the Path MTU."
+    path.mtu = args->probe ? path.link_mtu : path.mtu;
+    const embed_bool df = (embed_bool)(args->df || args->probe);
     const embed_bool divide = (embed_bool)(total > path.mtu);
     // Each term is a flag, so the bitwise form is the same truth with no branch for each one.
-    const embed_bool whole =
-        (embed_bool)((unsigned)(args->df != EMBED_FALSE) | (unsigned)(path.cast == IDEMIP_PATH_HOST) |
-                     (unsigned)(path.mtu < IDEMIP_IP4_MIN_FORWARD_MTU));
+    const embed_bool whole = (embed_bool)((unsigned)(df != EMBED_FALSE) | (unsigned)(path.cast == IDEMIP_PATH_HOST) |
+                                          (unsigned)(path.mtu < IDEMIP_IP4_MIN_FORWARD_MTU));
     if (divide && whole)
     {
         out_count(work, IDEMIP_STAT_IP4_OUT_FRAG_REQDS, 1u);
@@ -1693,7 +1703,7 @@ static void out_send4(uint8_t *work)
     const OutWay way = out_way4(&path);
     const uint8_t index = out_row(work, &way);
     uint16_t ident = 0u;
-    if (index == OUT_ROW_NONE || out_identify(work, args->df, &ident) != IDEMIP_OK)
+    if (index == OUT_ROW_NONE || out_identify(work, df, &ident) != IDEMIP_OK)
     {
         io->status = IDEMIP_BUSY;
         return;
@@ -1940,6 +1950,10 @@ void idemip_output_path6(uint8_t *work)
 // RFC 8504 sec 5.4: "nodes MUST NOT employ IPv6 fragmentation for sending any of the following Neighbor Discovery and
 // SEcure Neighbor Discovery messages: Neighbor Solicitation, Neighbor Advertisement, Router Solicitation, Router
 // Advertisement, Redirect, or Certification Path Solicitation."
+// RFC 4821 sec 4: "All implementations MUST include mechanisms for applications to selectively transmit packets larger
+// than the current effective Path MTU, but smaller than the first-hop link MTU."
+// RFC 4821 sec 9: "There MUST be a mechanism that permits an application to send datagrams that are larger than
+// eff_pmtu, the operating systems estimate of the Path MTU, without being fragmented."
 static void out_send6(uint8_t *work)
 {
     OutputIo *const io = OUT_IO(work);
@@ -1978,8 +1992,11 @@ static void out_send6(uint8_t *work)
         out_refuse6(work, IDEMIP_OUTPUT_ERR_TOO_BIG, IDEMIP_STAT_IP6_OUT_DISCARDS);
         return;
     }
+    // RFC 4821 sec 9: "A third mode is REQUIRED where the datagram is sent even if it is larger than the current
+    // estimate of the Path MTU."
+    path.mtu = args->probe ? path.link_mtu : path.mtu;
     const embed_bool divide = (embed_bool)(total > path.mtu);
-    if (divide && (args->df || args->at_once || path.cast == IDEMIP_PATH_HOST))
+    if (divide && (args->df || args->probe || args->at_once || path.cast == IDEMIP_PATH_HOST))
     {
         out_count(work, IDEMIP_STAT_IP6_OUT_FRAG_REQDS, 1u);
         out_refuse6(work, IDEMIP_OUTPUT_ERR_TOO_BIG, IDEMIP_STAT_IP6_OUT_FRAG_FAILS);

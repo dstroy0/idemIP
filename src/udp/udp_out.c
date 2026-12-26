@@ -44,6 +44,7 @@ typedef struct
     embed_bool lite;
     embed_bool no_cksum;
     embed_bool df;
+    embed_bool probe;
     embed_bool no_copy;
 } UdpOutTo;
 
@@ -156,6 +157,7 @@ static embed_bool udp_out_address(uint8_t *work, const UdpOutSendArgs *args)
                      .lite = info->lite,
                      .no_cksum = args->no_cksum,
                      .df = args->df,
+                     .probe = args->probe,
                      .no_copy = args->no_copy};
     // RFC 6936 sec 4 item 3 has the application permit a zero Checksum for a port. No UDP-Lite binding has that.
     if (to->dst_port == 0u || (args->no_cksum && !info->zero_cksum_tx) || (info->lite && ctx->units.udplite == NULL))
@@ -341,7 +343,7 @@ static embed_bool udp_out_build(uint8_t *work, const UdpOutSendArgs *args, uint1
         return EMBED_FALSE;
     }
     // RFC 9868 sec 11.4: "the FRAG Option SHOULD be avoided unless the original datagram requires fragmentation"
-    if (args->fragment && ctx->total > part)
+    if (args->fragment && !args->probe && ctx->total > part)
     {
         if (!ctx->keyed)
         {
@@ -388,6 +390,9 @@ static uint16_t udp_out_fragment(uint8_t *work)
 // --- the packets --------------------------------------------------------------------
 
 // One IP datagram to the send path, which copies it.
+//
+// RFC 4821 sec 9: "All implementations MUST include a mechanism where applications using connectionless protocols can
+// send their own probes."
 static IdemIpStatus udp_out_give(uint8_t *work, const uint8_t *payload, uint16_t len)
 {
     const UdpOutCtx *const ctx = UDP_OUT_CTX(work);
@@ -407,6 +412,7 @@ static IdemIpStatus udp_out_give(uint8_t *work, const uint8_t *payload, uint16_t
                                             .traffic_class = to->tos,
                                             .hop_limit = to->ttl,
                                             .df = to->df,
+                                            .probe = to->probe,
                                             .no_copy = to->no_copy};
         Output.send6(ctx->units.output);
     }
@@ -423,6 +429,7 @@ static IdemIpStatus udp_out_give(uint8_t *work, const uint8_t *payload, uint16_t
                                             .ttl = to->ttl,
                                             .netif = to->netif,
                                             .df = to->df,
+                                            .probe = to->probe,
                                             .no_copy = to->no_copy};
         Output.send4(ctx->units.output);
     }

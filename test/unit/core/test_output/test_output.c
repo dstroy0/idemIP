@@ -1904,6 +1904,43 @@ void test_a_datagram_too_big_lowers_the_path(void)
     TEST_ASSERT_EQUAL_UINT16_MESSAGE(1500u, mtu_of(FAR), "a host without the unit has the MTU of the link");
 }
 
+// RFC 4821 sec 9: "There MUST be a mechanism that permits an application to send datagrams that are larger than
+// eff_pmtu, the operating systems estimate of the Path MTU, without being fragmented." RFC 4821 sec 9: "If these are
+// IPv4 packets, they MUST have the DF bit set."
+//
+// RFC 4821 sec 4: "All implementations MUST include mechanisms for applications to selectively transmit packets larger
+// than the current effective Path MTU, but smaller than the first-hop link MTU."
+// RFC 4821 sec 9: "A third mode is REQUIRED where the datagram is sent even if it is larger than the current estimate
+// of the Path MTU."
+void test_a_probe_goes_past_the_estimate_of_the_path(void)
+{
+    (void)receiver_up();
+    learn(GW0, g_gw_mac, 0u);
+    about(PEER2, 0x0304u, 1006u, IP0, FAR, 17u);
+    TEST_ASSERT_EQUAL_UINT16(1006u, mtu_of(FAR));
+    OutputSend4Args args = {
+        .payload = g_payload, .payload_len = 1400u, .dst = FAR, .netif = IDEMIP_OUTPUT_NETIF_ANY, .df = EMBED_TRUE};
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, send_args(&args));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_TOO_BIG, io()->error);
+    args.df = EMBED_FALSE;
+    args.probe = EMBED_TRUE;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_args(&args));
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    expect_frame(0u, 0u, g_gw_mac, IP0, FAR, 1400u);
+    TEST_ASSERT_EQUAL_HEX16(IDEMIP_IP4_FLAG_DF, idemip_ip4_flags_frag(sent_ip(0u)));
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(1006u, mtu_of(FAR), "a probe changes no estimate");
+    // The link is the bound of a probe.
+    args.payload_len = 1480u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_args(&args));
+    args.payload_len = 1481u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, send_args(&args));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_TOO_BIG, io()->error);
+    args.dst = IP0;
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, send_args(&args), "the path to this host has a bound too");
+    args.payload_len = 1400u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_args(&args));
+}
+
 // RFC 1191 sec 3: an attempt to detect an increase "MUST NOT be done less than 5 minutes after a Datagram Too Big
 // message has been received for the given destination". A message that does not lower the estimate is one too.
 void test_the_last_datagram_too_big_starts_the_clock_again(void)

@@ -159,6 +159,9 @@ typedef struct
  *                                   at 1, and IDEMIP_IP_DEFAULT_TTL is the other one
  * @var OutputSend4Args::netif       the interface to send on, or IDEMIP_OUTPUT_NETIF_ANY
  * @var OutputSend4Args::df          Don't Fragment
+ * @var OutputSend4Args::probe       Don't Fragment, and the MTU of the link is the only bound of the length. A
+ *                                   transport or an application searches the path MTU with it (RFC 4821 sec 9, RFC
+ *                                   8899 sec 3)
  * @var OutputSend4Args::no_copy     a datagram to a group that this host is a member of has no copy for this host. RFC
  *                                   1112 sec 6.1 has the copy as the default
  * @var OutputSend4Args::no_source   the source of a broadcast is 0. RFC 2131 sec 4.1 has it for a DHCP client that has
@@ -183,6 +186,7 @@ typedef struct
     uint8_t ttl;
     uint8_t netif;
     embed_bool df;
+    embed_bool probe;
     embed_bool no_copy;
     embed_bool no_source;
 } OutputSend4Args;
@@ -268,6 +272,8 @@ typedef struct
  * @var OutputSend6Args::hop_limit     the Hop Limit, or 0 for the default. RFC 3493 sec 5.2 has 1 for a group, and RFC
  *                                     4861 sec 6.3.2 has CurHopLimit for each other destination
  * @var OutputSend6Args::df            a packet that is longer than the path takes is an error, and no fragment goes out
+ * @var OutputSend6Args::probe         no fragment goes out, and the MTU of the link is the only bound of the length
+ *                                     (RFC 4821 sec 9, RFC 8899 sec 3)
  * @var OutputSend6Args::no_copy       a packet to a group that this host is in has no copy for this host. RFC 3493 sec
  *                                     5.2 has the copy as the default
  * @var OutputSend6Args::at_once       the packet goes into the ring in this call, or it is BUSY and does not wait
@@ -290,6 +296,7 @@ typedef struct
     uint8_t traffic_class;
     uint8_t hop_limit;
     embed_bool df;
+    embed_bool probe;
     embed_bool no_copy;
     embed_bool at_once;
     embed_bool neighbor;

@@ -734,6 +734,15 @@ static void run_peer_limits(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send(&args));
     TEST_ASSERT_EQUAL_UINT(2u, all_arrive());
     received(39u);
+    // RFC 4821 sec 9 has a probe go with no fragment, so the size of one does not bound it.
+    args.len = 78u;
+    args.probe = EMBED_TRUE;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send(&args));
+    TEST_ASSERT_TRUE(arrive());
+    received(78u);
+    TEST_ASSERT_FALSE(arrive());
+    args.probe = EMBED_FALSE;
+    args.len = 39u;
     // A fragment with no octet of data in it is none.
     args.max_fragment = 22u;
     args.mrds_segs = 255u;
@@ -745,6 +754,8 @@ static void run_peer_limits(void)
 //
 // RFC 9868 sec 11.6: "a sender MUST assume that MRDS size is 2,926 bytes for IPv4 and 2,886 bytes for IPv6 and that
 // MRDS segs is 2"
+// RFC 4821 sec 9: "All implementations MUST include a mechanism where applications using connectionless protocols can
+// send their own probes."
 void test_a_datagram_is_no_longer_than_the_peer_takes(void)
 {
     each_version(run_peer_limits);

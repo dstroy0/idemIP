@@ -358,6 +358,7 @@ static IdemIpPathError path6_host(const Ip6PathArgs *args, IdemIpIp6Type type, I
     IDEMIP_LOOPIF_IO(args->loopif)->match_args.addr6 = args->dst;
     Loopif.owns6(args->loopif);
     path->mtu = IDEMIP_LOOPIF_IO(args->loopif)->mtu;
+    path->link_mtu = path->mtu;
     if (path->mtu < IDEMIP_IPV6_MIN_MTU)
     {
         return IDEMIP_PATH_ERR_NO_ROUTE;
@@ -494,7 +495,8 @@ IdemIpPathError idemip_ip6_path_choose(const Ip6PathArgs *args, Ip6Path *path)
         return error;
     }
     path->netif = way.netif;
-    path->mtu = path6_lower(path6_link_mtu(args, way.netif), path6_estimate(args, way.netif, path->src));
+    path->link_mtu = path6_link_mtu(args, way.netif);
+    path->mtu = path6_lower(path->link_mtu, path6_estimate(args, way.netif, path->src));
     // RFC 3493 sec 5.2 has 1 as the default for a group, and RFC 4861 sec 6.3.2 CurHopLimit for each other destination.
     path->hop_limit = 1u;
     if (!group)

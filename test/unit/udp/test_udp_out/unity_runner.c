@@ -117,13 +117,13 @@ int main(void)
 #if (IDEMIP_ENABLE_UDP_OPTIONS)
   run_test(test_a_datagram_goes_with_its_options, "test_a_datagram_goes_with_its_options", 601);
   run_test(test_a_long_datagram_goes_in_udp_fragments, "test_a_long_datagram_goes_in_udp_fragments", 701);
-  run_test(test_a_datagram_is_no_longer_than_the_peer_takes, "test_a_datagram_is_no_longer_than_the_peer_takes", 748);
-  run_test(test_a_datagram_goes_on_where_the_send_path_was_full, "test_a_datagram_goes_on_where_the_send_path_was_full", 770);
-  run_test(test_a_sender_with_no_key_sends_no_fragment, "test_a_sender_with_no_key_sends_no_fragment", 788);
+  run_test(test_a_datagram_is_no_longer_than_the_peer_takes, "test_a_datagram_is_no_longer_than_the_peer_takes", 759);
+  run_test(test_a_datagram_goes_on_where_the_send_path_was_full, "test_a_datagram_goes_on_where_the_send_path_was_full", 781);
+  run_test(test_a_sender_with_no_key_sends_no_fragment, "test_a_sender_with_no_key_sends_no_fragment", 799);
 #endif
-  run_test(test_a_binding_to_a_group_sends_from_the_host, "test_a_binding_to_a_group_sends_from_the_host", 860);
-  run_test(test_a_bad_operand_sends_nothing, "test_a_bad_operand_sends_nothing", 865);
-  run_test(test_a_sender_that_is_not_bound_sends_nothing, "test_a_sender_that_is_not_bound_sends_nothing", 902);
+  run_test(test_a_binding_to_a_group_sends_from_the_host, "test_a_binding_to_a_group_sends_from_the_host", 871);
+  run_test(test_a_bad_operand_sends_nothing, "test_a_bad_operand_sends_nothing", 876);
+  run_test(test_a_sender_that_is_not_bound_sends_nothing, "test_a_sender_that_is_not_bound_sends_nothing", 913);
 
   return UNITY_END();
 }

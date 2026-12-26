@@ -78,6 +78,7 @@ typedef struct
     uint8_t next_hop[IDEMIP_IP6_ADDR_LEN];
     uint8_t probe[IDEMIP_IP6_ADDR_LEN];
     uint16_t mtu;
+    uint16_t link_mtu; ///< the MTU of the link, which bounds a probe of the path MTU (RFC 4821 sec 9)
     uint8_t hop_limit;
     uint8_t netif;
     IdemIpPathCast cast;
