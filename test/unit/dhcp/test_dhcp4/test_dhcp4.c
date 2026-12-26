@@ -3007,6 +3007,16 @@ static void v6_ack_in(uint8_t *w, uint32_t wait_s)
 // "If the client includes the IPv6-Only Preferred option code in the Parameter Request List and the
 // server responds with a DHCPOFFER message without a valid IPv6-Only Preferred option, the client MUST
 // proceed as normal with a DHCPREQUEST."
+//
+// RFC 8925 sec 3.2: "A DHCPv4 client SHOULD allow a device administrator to configure IPv6-only capability either for a
+// specific interface"
+// RFC 8925 sec 3.2: "MUST NOT consider the host an IPv6-only-capable host for the purpose of sending/receiving DHCPv4
+// packets over any other interfaces."
+// RFC 8925 sec 3.2: "The DHCPv4 client on an IPv4-requiring host MUST NOT include the IPv6-Only Preferred option code
+// in the Parameter Request List of any DHCPv4 packets"
+// RFC 8925 sec 3.2: "The IPv6-Only Preferred option SHOULD be included in the Parameter Request List in DHCPREQUEST
+// messages"
+// RFC 8925 sec 3.2: "the client MUST proceed as normal with a DHCPREQUEST."
 void test_an_ipv6_only_capable_interface_asks_for_option_108_in_a_discover_and_a_request(void)
 {
     v6_to_selecting(work_a);
@@ -3066,6 +3076,10 @@ void test_an_ipv4_requiring_interface_ignores_option_108(void)
 // sec 3.2: "the client SHOULD NOT request the IPv4 address provided in the DHCPOFFER", and "The client
 // SHOULD stop the DHCPv4 configuration process for V6ONLY_WAIT seconds". The machine holds no address,
 // owes no message, and start is BUSY until the wait passes.
+//
+// RFC 8925 sec 3.1: "The client MUST process that field as described in Section 3.2."
+// RFC 8925 sec 3.4: "The time for which the client SHOULD stop the DHCPv4 configuration process."
+// RFC 8925 sec 3.2: "and MUST ignore that option in packets received from DHCPv4 servers."
 void test_an_offer_with_option_108_stops_the_configuration_process_for_v6only_wait(void)
 {
     v6_to_selecting(work_a);
@@ -3092,6 +3106,8 @@ void test_an_offer_with_option_108_stops_the_configuration_process_for_v6only_wa
 
 // sec 3.2: a value "greater than or equal to MIN_V6ONLY_WAIT" is the wait, and "Otherwise, the client
 // SHOULD set the V6ONLY_WAIT timer to MIN_V6ONLY_WAIT". sec 3.4 gives MIN_V6ONLY_WAIT 300 seconds.
+//
+// RFC 8925 sec 3.4: "The value MUST NOT be less than MIN_V6ONLY_WAIT seconds."
 void test_a_wait_under_min_v6only_wait_is_raised_to_it(void)
 {
     static const struct

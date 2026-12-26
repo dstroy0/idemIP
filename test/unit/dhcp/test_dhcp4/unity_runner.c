@@ -362,71 +362,71 @@ int main(void)
   run_test(test_two_borrows_run_independent_exchanges, "test_two_borrows_run_independent_exchanges", 2905);
   run_test(test_bind_takes_an_ipv6_only_capable_interface_with_rfc_8925_alone, "test_bind_takes_an_ipv6_only_capable_interface_with_rfc_8925_alone", 2946);
 #if (IDEMIP_ENABLE_DHCP4_V6ONLY)
-  run_test(test_an_ipv6_only_capable_interface_asks_for_option_108_in_a_discover_and_a_request, "test_an_ipv6_only_capable_interface_asks_for_option_108_in_a_discover_and_a_request", 3010);
-  run_test(test_an_inform_asks_for_no_option_108_and_ignores_one, "test_an_inform_asks_for_no_option_108_and_ignores_one", 3028);
-  run_test(test_an_ipv4_requiring_interface_ignores_option_108, "test_an_ipv4_requiring_interface_ignores_option_108", 3052);
-  run_test(test_an_offer_with_option_108_stops_the_configuration_process_for_v6only_wait, "test_an_offer_with_option_108_stops_the_configuration_process_for_v6only_wait", 3069);
-  run_test(test_a_wait_under_min_v6only_wait_is_raised_to_it, "test_a_wait_under_min_v6only_wait_is_raised_to_it", 3095);
-  run_test(test_option_108_of_a_length_other_than_4_is_ignored, "test_option_108_of_a_length_other_than_4_is_ignored", 3117);
-  run_test(test_stop_ends_the_v6only_wait, "test_stop_ends_the_v6only_wait", 3149);
-  run_test(test_a_rebooting_ack_with_option_108_stops_the_configuration_process, "test_a_rebooting_ack_with_option_108_stops_the_configuration_process", 3165);
-  run_test(test_an_ack_with_option_108_outside_init_reboot_keeps_the_lease, "test_an_ack_with_option_108_outside_init_reboot_keeps_the_lease", 3188);
+  run_test(test_an_ipv6_only_capable_interface_asks_for_option_108_in_a_discover_and_a_request, "test_an_ipv6_only_capable_interface_asks_for_option_108_in_a_discover_and_a_request", 3020);
+  run_test(test_an_inform_asks_for_no_option_108_and_ignores_one, "test_an_inform_asks_for_no_option_108_and_ignores_one", 3038);
+  run_test(test_an_ipv4_requiring_interface_ignores_option_108, "test_an_ipv4_requiring_interface_ignores_option_108", 3062);
+  run_test(test_an_offer_with_option_108_stops_the_configuration_process_for_v6only_wait, "test_an_offer_with_option_108_stops_the_configuration_process_for_v6only_wait", 3083);
+  run_test(test_a_wait_under_min_v6only_wait_is_raised_to_it, "test_a_wait_under_min_v6only_wait_is_raised_to_it", 3111);
+  run_test(test_option_108_of_a_length_other_than_4_is_ignored, "test_option_108_of_a_length_other_than_4_is_ignored", 3133);
+  run_test(test_stop_ends_the_v6only_wait, "test_stop_ends_the_v6only_wait", 3165);
+  run_test(test_a_rebooting_ack_with_option_108_stops_the_configuration_process, "test_a_rebooting_ack_with_option_108_stops_the_configuration_process", 3181);
+  run_test(test_an_ack_with_option_108_outside_init_reboot_keeps_the_lease, "test_an_ack_with_option_108_outside_init_reboot_keeps_the_lease", 3204);
 #endif
-  run_test(test_bind_takes_a_rapid_commit_configuration_with_rfc_4039_alone, "test_bind_takes_a_rapid_commit_configuration_with_rfc_4039_alone", 3228);
-  run_test(test_a_client_that_asks_for_no_rapid_commit_sends_none_and_ignores_one, "test_a_client_that_asks_for_no_rapid_commit_sends_none_and_ignores_one", 3237);
+  run_test(test_bind_takes_a_rapid_commit_configuration_with_rfc_4039_alone, "test_bind_takes_a_rapid_commit_configuration_with_rfc_4039_alone", 3244);
+  run_test(test_a_client_that_asks_for_no_rapid_commit_sends_none_and_ignores_one, "test_a_client_that_asks_for_no_rapid_commit_sends_none_and_ignores_one", 3253);
 #if (IDEMIP_ENABLE_DHCP4_RAPID_COMMIT)
-  run_test(test_only_the_discover_carries_the_rapid_commit_option, "test_only_the_discover_carries_the_rapid_commit_option", 3286);
-  run_test(test_a_rapid_ack_binds_the_lease_with_no_request, "test_a_rapid_ack_binds_the_lease_with_no_request", 3308);
-  run_test(test_a_rapid_ack_in_requesting_replaces_the_offer_and_runs_from_the_discover, "test_a_rapid_ack_in_requesting_replaces_the_offer_and_runs_from_the_discover", 3327);
-  run_test(test_an_ack_without_option_80_follows_rfc_2131, "test_an_ack_without_option_80_follows_rfc_2131", 3350);
-  run_test(test_a_malformed_rapid_ack_is_discarded, "test_a_malformed_rapid_ack_is_discarded", 3375);
-  run_test(test_a_rapid_ack_before_the_discover_is_discarded, "test_a_rapid_ack_before_the_discover_is_discarded", 3392);
-  run_test(test_a_decline_after_a_rapid_ack_names_its_server, "test_a_decline_after_a_rapid_ack_names_its_server", 3405);
+  run_test(test_only_the_discover_carries_the_rapid_commit_option, "test_only_the_discover_carries_the_rapid_commit_option", 3302);
+  run_test(test_a_rapid_ack_binds_the_lease_with_no_request, "test_a_rapid_ack_binds_the_lease_with_no_request", 3324);
+  run_test(test_a_rapid_ack_in_requesting_replaces_the_offer_and_runs_from_the_discover, "test_a_rapid_ack_in_requesting_replaces_the_offer_and_runs_from_the_discover", 3343);
+  run_test(test_an_ack_without_option_80_follows_rfc_2131, "test_an_ack_without_option_80_follows_rfc_2131", 3366);
+  run_test(test_a_malformed_rapid_ack_is_discarded, "test_a_malformed_rapid_ack_is_discarded", 3391);
+  run_test(test_a_rapid_ack_before_the_discover_is_discarded, "test_a_rapid_ack_before_the_discover_is_discarded", 3408);
+  run_test(test_a_decline_after_a_rapid_ack_names_its_server, "test_a_decline_after_a_rapid_ack_names_its_server", 3421);
 #endif
-  run_test(test_bind_takes_a_client_fqdn_with_rfc_4702_alone, "test_bind_takes_a_client_fqdn_with_rfc_4702_alone", 3440);
+  run_test(test_bind_takes_a_client_fqdn_with_rfc_4702_alone, "test_bind_takes_a_client_fqdn_with_rfc_4702_alone", 3456);
 #if (IDEMIP_ENABLE_DHCP4_FQDN)
-  run_test(test_the_discover_and_the_request_carry_the_client_fqdn, "test_the_discover_and_the_request_carry_the_client_fqdn", 3538);
-  run_test(test_the_flags_follow_who_updates_the_dns, "test_the_flags_follow_who_updates_the_dns", 3566);
-  run_test(test_a_long_name_goes_in_two_instances, "test_a_long_name_goes_in_two_instances", 3581);
-  run_test(test_bind_refuses_an_unusable_client_fqdn, "test_bind_refuses_an_unusable_client_fqdn", 3601);
-  run_test(test_a_reply_reports_the_flags_and_the_name_of_the_server, "test_a_reply_reports_the_flags_and_the_name_of_the_server", 3635);
-  run_test(test_an_option_81_in_two_instances_is_joined, "test_an_option_81_in_two_instances_is_joined", 3662);
-  run_test(test_an_unusable_option_81_is_ignored_and_the_lease_stands, "test_an_unusable_option_81_is_ignored_and_the_lease_stands", 3685);
-  run_test(test_a_name_past_its_bound_reports_its_length_alone, "test_a_name_past_its_bound_reports_its_length_alone", 3715);
+  run_test(test_the_discover_and_the_request_carry_the_client_fqdn, "test_the_discover_and_the_request_carry_the_client_fqdn", 3554);
+  run_test(test_the_flags_follow_who_updates_the_dns, "test_the_flags_follow_who_updates_the_dns", 3582);
+  run_test(test_a_long_name_goes_in_two_instances, "test_a_long_name_goes_in_two_instances", 3597);
+  run_test(test_bind_refuses_an_unusable_client_fqdn, "test_bind_refuses_an_unusable_client_fqdn", 3617);
+  run_test(test_a_reply_reports_the_flags_and_the_name_of_the_server, "test_a_reply_reports_the_flags_and_the_name_of_the_server", 3651);
+  run_test(test_an_option_81_in_two_instances_is_joined, "test_an_option_81_in_two_instances_is_joined", 3678);
+  run_test(test_an_unusable_option_81_is_ignored_and_the_lease_stands, "test_an_unusable_option_81_is_ignored_and_the_lease_stands", 3701);
+  run_test(test_a_name_past_its_bound_reports_its_length_alone, "test_a_name_past_its_bound_reports_its_length_alone", 3731);
 #endif
-  run_test(test_bind_takes_forcerenew_with_rfc_6704_alone, "test_bind_takes_forcerenew_with_rfc_6704_alone", 3746);
+  run_test(test_bind_takes_forcerenew_with_rfc_6704_alone, "test_bind_takes_forcerenew_with_rfc_6704_alone", 3762);
 #if (IDEMIP_ENABLE_DHCP4_FORCERENEW)
-  run_test(test_the_discover_and_the_request_carry_option_145, "test_the_discover_and_the_request_carry_option_145", 3862);
-  run_test(test_a_signed_forcerenew_starts_a_renewal, "test_a_signed_forcerenew_starts_a_renewal", 3882);
-  run_test(test_a_forcerenew_that_fails_a_check_is_discarded, "test_a_forcerenew_that_fails_a_check_is_discarded", 3906);
-  run_test(test_a_forcerenew_with_no_nonce_held_is_discarded, "test_a_forcerenew_with_no_nonce_held_is_discarded", 3950);
-  run_test(test_a_forcerenew_does_not_replace_an_owed_release, "test_a_forcerenew_does_not_replace_an_owed_release", 3969);
-  run_test(test_a_forcerenew_in_renewing_and_in_rebinding_asks_at_once, "test_a_forcerenew_in_renewing_and_in_rebinding_asks_at_once", 3981);
-  run_test(test_a_forcerenew_renews_an_infinite_lease, "test_a_forcerenew_renews_an_infinite_lease", 4008);
-  run_test(test_an_ack_without_the_nonce_its_offer_promised_returns_to_init, "test_an_ack_without_the_nonce_its_offer_promised_returns_to_init", 4023);
-  run_test(test_a_server_that_promised_no_nonce_binds_without_one, "test_a_server_that_promised_no_nonce_binds_without_one", 4044);
-  run_test(test_the_nonce_follows_the_server_that_gave_it, "test_the_nonce_follows_the_server_that_gave_it", 4059);
+  run_test(test_the_discover_and_the_request_carry_option_145, "test_the_discover_and_the_request_carry_option_145", 3878);
+  run_test(test_a_signed_forcerenew_starts_a_renewal, "test_a_signed_forcerenew_starts_a_renewal", 3898);
+  run_test(test_a_forcerenew_that_fails_a_check_is_discarded, "test_a_forcerenew_that_fails_a_check_is_discarded", 3922);
+  run_test(test_a_forcerenew_with_no_nonce_held_is_discarded, "test_a_forcerenew_with_no_nonce_held_is_discarded", 3966);
+  run_test(test_a_forcerenew_does_not_replace_an_owed_release, "test_a_forcerenew_does_not_replace_an_owed_release", 3985);
+  run_test(test_a_forcerenew_in_renewing_and_in_rebinding_asks_at_once, "test_a_forcerenew_in_renewing_and_in_rebinding_asks_at_once", 3997);
+  run_test(test_a_forcerenew_renews_an_infinite_lease, "test_a_forcerenew_renews_an_infinite_lease", 4024);
+  run_test(test_an_ack_without_the_nonce_its_offer_promised_returns_to_init, "test_an_ack_without_the_nonce_its_offer_promised_returns_to_init", 4039);
+  run_test(test_a_server_that_promised_no_nonce_binds_without_one, "test_a_server_that_promised_no_nonce_binds_without_one", 4060);
+  run_test(test_the_nonce_follows_the_server_that_gave_it, "test_the_nonce_follows_the_server_that_gave_it", 4075);
 #endif
 #if (IDEMIP_ENABLE_DHCP4_FORCERENEW && IDEMIP_ENABLE_DHCP4_RAPID_COMMIT)
-  run_test(test_a_rapid_ack_owes_a_nonce_only_to_the_server_that_offered, "test_a_rapid_ack_owes_a_nonce_only_to_the_server_that_offered", 4090);
+  run_test(test_a_rapid_ack_owes_a_nonce_only_to_the_server_that_offered, "test_a_rapid_ack_owes_a_nonce_only_to_the_server_that_offered", 4106);
 #endif
-  run_test(test_bind_takes_the_anonymity_profile_with_rfc_7844_alone, "test_bind_takes_the_anonymity_profile_with_rfc_7844_alone", 4139);
+  run_test(test_bind_takes_the_anonymity_profile_with_rfc_7844_alone, "test_bind_takes_the_anonymity_profile_with_rfc_7844_alone", 4155);
 #if (IDEMIP_ENABLE_DHCP_ANONYMITY)
-  run_test(test_the_profile_refuses_each_option_that_it_leaves_out, "test_the_profile_refuses_each_option_that_it_leaves_out", 4151);
+  run_test(test_the_profile_refuses_each_option_that_it_leaves_out, "test_the_profile_refuses_each_option_that_it_leaves_out", 4167);
 #endif
 #if (IDEMIP_ENABLE_DHCP_ANONYMITY) && (IDEMIP_ENABLE_DHCP4_CLIENT_ID)
-  run_test(test_the_profile_takes_no_duid_but_that_of_the_hardware_address, "test_the_profile_takes_no_duid_but_that_of_the_hardware_address", 4175);
+  run_test(test_the_profile_takes_no_duid_but_that_of_the_hardware_address, "test_the_profile_takes_no_duid_but_that_of_the_hardware_address", 4191);
 #endif
 #if (IDEMIP_ENABLE_DHCP_ANONYMITY)
-  run_test(test_each_anonymous_message_has_the_options_of_sec_3_alone, "test_each_anonymous_message_has_the_options_of_sec_3_alone", 4266);
-  run_test(test_the_anonymous_options_come_in_every_order, "test_the_anonymous_options_come_in_every_order", 4293);
-  run_test(test_the_profile_asks_for_no_earlier_address, "test_the_profile_asks_for_no_earlier_address", 4330);
+  run_test(test_each_anonymous_message_has_the_options_of_sec_3_alone, "test_each_anonymous_message_has_the_options_of_sec_3_alone", 4282);
+  run_test(test_the_anonymous_options_come_in_every_order, "test_the_anonymous_options_come_in_every_order", 4309);
+  run_test(test_the_profile_asks_for_no_earlier_address, "test_the_profile_asks_for_no_earlier_address", 4346);
 #endif
-  run_test(test_each_message_keeps_to_table_5, "test_each_message_keeps_to_table_5", 4408);
-  run_test(test_bind_takes_a_vendor_class_with_the_feature_alone, "test_bind_takes_a_vendor_class_with_the_feature_alone", 4474);
+  run_test(test_each_message_keeps_to_table_5, "test_each_message_keeps_to_table_5", 4424);
+  run_test(test_bind_takes_a_vendor_class_with_the_feature_alone, "test_bind_takes_a_vendor_class_with_the_feature_alone", 4490);
 #if (IDEMIP_ENABLE_DHCP4_VENDOR_CLASS)
-  run_test(test_the_vendor_class_goes_in_each_message_that_asks, "test_the_vendor_class_goes_in_each_message_that_asks", 4516);
-  run_test(test_bind_refuses_an_unusable_vendor_class, "test_bind_refuses_an_unusable_vendor_class", 4550);
+  run_test(test_the_vendor_class_goes_in_each_message_that_asks, "test_the_vendor_class_goes_in_each_message_that_asks", 4532);
+  run_test(test_bind_refuses_an_unusable_vendor_class, "test_bind_refuses_an_unusable_vendor_class", 4566);
 #endif
 
   return UNITY_END();

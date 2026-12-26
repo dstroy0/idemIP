@@ -757,6 +757,8 @@ static void ndp_drop_all(uint8_t *work)
 // Another node has the address. RFC 4862 sec 5.4.5: "A tentative address that is determined to be a duplicate as
 // described above MUST NOT be assigned to an interface". RFC 7217 sec 6 has the next identifier after a delay between 0
 // and IDGEN_DELAY, and RFC 8981 sec 3.4 has one for a temporary address. The number of tries has a limit.
+//
+// RFC 8981 sec 3.4: "the host is unable to generate a unique temporary address, the host MUST log a system error"
 static void ndp_duplicate(uint8_t *work, uint8_t index, embed_bool disable)
 {
     const NdpCtx *const ctx = NDP_CTX(work);
@@ -962,6 +964,7 @@ static void ndp_make_subnet(uint8_t *work, uint8_t index, const NdpMake *make)
 // have one. RFC 8981 sec 3.3.1 has a new identifier for one that an address of the interface has already.
 //
 // RFC 8504 sec 6.3: "Nodes that are routers MUST be able to generate link-local addresses as described in [RFC4862]."
+// RFC 8981 sec 3.4: "The host MUST perform DAD on the generated temporary address."
 static embed_bool ndp_make(uint8_t *work, uint8_t index, const NdpMake *make)
 {
     NdpRow *const row = NDP_ROW_AT(work, index);
@@ -1006,6 +1009,56 @@ static embed_bool ndp_make(uint8_t *work, uint8_t index, const NdpMake *make)
     return wanted;
 }
 
+// Whether a prefix of the link has temporary addresses.
+//
+// RFC 8981 sec 3.7: "MUST provide a way for the end user to explicitly enable or disable the use of temporary
+// addresses."
+// RFC 8981 sec 3.7: "implementations SHOULD provide a way for trusted system administrators to enable or disable the
+// use of temporary addresses."
+// RFC 8981 sec 3.7: "implementations SHOULD provide a way to enable and disable generation of temporary addresses for
+// specific prefix subranges."
+// RFC 8981 sec 3.7: "This per-prefix setting SHOULD override the global settings on the host with respect to the
+// specified prefix subranges."
+static embed_bool ndp_may_be_temporary(const NdpBindArgs *cfg, const uint8_t *prefix)
+{
+    embed_bool allow = cfg->temporary;
+#if IDEMIP_ENABLE_ND6_TEMPORARY_RULES
+    uint8_t best = 0u;
+    for (uint8_t i = 0u; i < cfg->temporary_rule_count; i++)
+    {
+        const NdpTemporaryRule *const rule = &cfg->temporary_rules[i];
+        if (rule->len >= best && idemip_ip6_addr_prefix_eq(prefix, rule->prefix, rule->len))
+        {
+            best = rule->len;
+            allow = rule->allow;
+        }
+    }
+#else
+    (void)prefix;
+#endif
+    return allow;
+}
+
+// Whether each rule for a prefix is one that this unit can read.
+static embed_bool ndp_rules_ok(const NdpBindArgs *cfg)
+{
+#if IDEMIP_ENABLE_ND6_TEMPORARY_RULES
+    const NdpTemporaryRule *const rules = cfg->temporary_rules;
+    if (cfg->temporary_rule_count != 0u && (rules == NULL || cfg->iid == NULL))
+    {
+        return EMBED_FALSE;
+    }
+    for (uint8_t i = 0u; i < cfg->temporary_rule_count; i++)
+    {
+        if (rules[i].prefix == NULL || rules[i].len > IDEMIP_IP6_ADDR_LEN * 8u)
+        {
+            return EMBED_FALSE;
+        }
+    }
+#endif
+    return (embed_bool)(!cfg->temporary || cfg->iid != NULL);
+}
+
 // RFC 8981 sec 3.4 step 7: after the last try the node "SHOULD NOT attempt to generate a temporary address for the
 // given prefix for the duration of the host's attachment to the network via this interface." A row that waits has its
 // own try.
@@ -1013,6 +1066,7 @@ static embed_bool ndp_make(uint8_t *work, uint8_t index, const NdpMake *make)
 // RFC 8504 sec 6.4: "RFC 4941 SHOULD be supported."
 // RFC 8504 sec 6.4: "devices implementing this specification MUST provide a way for the end user to explicitly enable
 // or disable the use of such temporary addresses."
+// RFC 8981 sec 3.4: "the host SHOULD create a new temporary address for such prefix."
 static void ndp_temporary(uint8_t *work, const uint8_t *prefix, embed_bool delay, embed_bool optimistic)
 {
     const NdpBindArgs *const cfg = &NDP_CTX(work)->cfg;
@@ -1026,7 +1080,7 @@ static void ndp_temporary(uint8_t *work, const uint8_t *prefix, embed_bool delay
         }
     }
     const uint8_t index = ndp_spare(work);
-    if (cfg->temporary && index != NDP_NONE)
+    if (index != NDP_NONE && ndp_may_be_temporary(cfg, prefix))
     {
         const NdpMake make = {.prefix = prefix, .kind = NDP_TEMPORARY, .delay = delay, .optimistic = optimistic};
         (void)ndp_make(work, index, &make);
@@ -1646,6 +1700,23 @@ static embed_bool ndp_changed(uint8_t *work)
     return (embed_bool)((link == NDP_DOWN && ctx->up) || (link == NDP_LIT && !(ctx->up && ctx->linked)));
 }
 
+// The temporary addresses of a link that went away. This unit cannot tell another link from the same one, so each link
+// that comes back has new ones, which the next Router Advertisement asks for.
+//
+// RFC 8981 sec 3.6: "existing temporary addresses for the corresponding interface MUST be removed, and new temporary
+// addresses MUST be generated for use on the new link,"
+static void ndp_drop_temporaries(uint8_t *work)
+{
+    for (uint8_t i = 0u; i < NDP_ROWS; i++)
+    {
+        const NdpRow *const row = NDP_ROW_AT(work, i);
+        if (row->kind == NDP_TEMPORARY && row->state != NDP_FREE)
+        {
+            ndp_end(work, i, NDP_FREE);
+        }
+    }
+}
+
 // RFC 4862 sec 5.3: "A node forms a link-local address whenever an interface becomes enabled." RFC 4861 sec 6.3.7 has
 // the solicitations for a router then, and also when "The host re-attaches to a link after being detached for some
 // time." A link that was down can have lost a solicitation of a test, so each test starts again.
@@ -1675,6 +1746,11 @@ static embed_bool ndp_watch(uint8_t *work)
     }
     ctx->up = EMBED_TRUE;
     ctx->linked = EMBED_TRUE;
+    ndp_drop_temporaries(work);
+#if IDEMIP_RUNS_NAT64_DNS
+    ctx->ask_ms = ctx->now_ms + NDP_NAT64_DELAY_MS;
+    ctx->renew = EMBED_TRUE; // the link can be one of another network
+#endif
     if (ctx->disabled)
     {
         return EMBED_TRUE;
@@ -1683,10 +1759,6 @@ static embed_bool ndp_watch(uint8_t *work)
     {
         ctx->starts++;
         NDP_IO(work)->runs = (uint8_t)(ctx->starts | 0x80u); // the bit has each one apart from 0
-#if IDEMIP_RUNS_NAT64_DNS
-        ctx->ask_ms = ctx->now_ms + NDP_NAT64_DELAY_MS;
-        ctx->renew = EMBED_TRUE; // the link can be one of another network
-#endif
         const NdpMake make = {.prefix = g_ndp_link_local,
                               .valid_s = NDP_INFINITE,
                               .preferred_s = NDP_INFINITE,
@@ -1716,6 +1788,10 @@ static embed_bool ndp_watch(uint8_t *work)
 // --- the time --------------------------------------------------------------------------------
 
 // RFC 4862 sec 5.5.4 for the addresses of the prefixes, and RFC 8981 sec 3.5 for the next temporary one.
+//
+// RFC 8981 sec 3.6: "Hosts following this specification SHOULD generate new temporary addresses over time."
+// RFC 8981 sec 3.6: "When the preferred lifetime expires, a new temporary address MUST be generated using the algorithm
+// specified in Section 3.4"
 static embed_bool ndp_age(uint8_t *work)
 {
     const NdpCtx *const ctx = NDP_CTX(work);
@@ -1821,6 +1897,9 @@ static embed_bool ndp_age_lists(uint8_t *work)
 }
 
 // RFC 7217 sec 6 and RFC 8981 sec 3.4 step 7: the next identifier after a duplicate. The row left its group first.
+//
+// RFC 8981 sec 3.4: "the host MUST generate a new randomized IID and repeat the previous steps as appropriate (starting
+// from step 4), up to TEMP_IDGEN_RETRIES times."
 static embed_bool ndp_retry(uint8_t *work)
 {
     const uint32_t now_ms = NDP_CTX(work)->now_ms;
@@ -2008,7 +2087,7 @@ void idemip_ndp_bind(uint8_t *work)
     const embed_bool named = (embed_bool)(args->network_id_len <= IDEMIP_IID_NETWORK_ID_MAX &&
                                           (args->network_id != NULL || args->network_id_len == 0u));
     if (NDP_CTX(work)->ready != NDP_READY || !whole || !named || args->index >= IDEMIP_NETIF_COUNT ||
-        (args->temporary && args->iid == NULL))
+        !ndp_rules_ok(args))
     {
         return;
     }

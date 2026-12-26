@@ -483,12 +483,55 @@ void test_the_lifetimes_of_an_address_end(void)
     TEST_ASSERT_FALSE(in_group(0u, own));
 }
 
+// RFC 8981 sec 3.6: "existing temporary addresses for the corresponding interface MUST be removed, and new temporary
+// addresses MUST be generated for use on the new link,"
+//
+// The host cannot tell another link from the same one, so each link that comes back is a new one. The stable address
+// stays.
+void test_a_link_that_comes_back_has_new_temporary_addresses(void)
+{
+    static const uint16_t flags[2] = {(uint16_t)IDEMIP_NETIF_FLAG_LINK_UP, (uint16_t)IDEMIP_NETIF_FLAG_UP};
+    g_config[0].temporary = EMBED_TRUE;
+    hosts_up(1u);
+    run_for(4000u);
+    advertise_prefix(90000u, 90000u);
+    run_for(4000u);
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        Addr6 stable;
+        Addr6 before;
+        Addr6 after;
+        keep(stable, address(0u, 0x20u, IDEMIP_NETIF_ADDR6_PREFERRED, 0u));
+        (void)path_to(0u, g_far);
+        keep(before, IDEMIP_OUTPUT_IO(g_host[0].u.output)->src6);
+        TEST_ASSERT_FALSE(idemip_bytes_eq(stable, before, IDEMIP_IP6_ADDR_LEN));
+        set_flags(0u, 0u, flags[i]);
+        run_for(1000u);
+        g_logged = 0u;
+        set_flags(0u, flags[i], 0u);
+        run_for(3000u);
+        advertise_prefix(90000u, 90000u);
+        run_for(4000u);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(stable, address(0u, 0x20u, IDEMIP_NETIF_ADDR6_PREFERRED, 0u), IDEMIP_IP6_ADDR_LEN);
+        TEST_ASSERT_NULL_MESSAGE(address(0u, 0x20u, IDEMIP_NETIF_ADDR6_PREFERRED, 2u), "the old address is there too");
+        (void)path_to(0u, g_far);
+        keep(after, IDEMIP_OUTPUT_IO(g_host[0].u.output)->src6);
+        TEST_ASSERT_FALSE(idemip_bytes_eq(stable, after, IDEMIP_IP6_ADDR_LEN));
+        TEST_ASSERT_FALSE_MESSAGE(idemip_bytes_eq(before, after, IDEMIP_IP6_ADDR_LEN),
+                                  "the two links have the same temporary address");
+    }
+}
+
 // RFC 8981 sec 3.4: a temporary address with a random identifier stands beside the stable one, and a new one comes
 // before the old one is deprecated.
 //
 // RFC 8504 sec 6.4: "RFC 4941 SHOULD be supported."
 // RFC 8504 sec 6.4: "devices implementing this specification MUST provide a way for the end user to explicitly enable
 // or disable the use of such temporary addresses."
+// RFC 8981 sec 3.4: "the host SHOULD create a new temporary address for such prefix."
+// RFC 8981 sec 3.6: "Hosts following this specification SHOULD generate new temporary addresses over time."
+// RFC 8981 sec 3.6: "When the preferred lifetime expires, a new temporary address MUST be generated using the algorithm
+// specified in Section 3.4"
 void test_a_temporary_address_has_a_successor(void)
 {
     g_config[0].temporary = EMBED_TRUE;

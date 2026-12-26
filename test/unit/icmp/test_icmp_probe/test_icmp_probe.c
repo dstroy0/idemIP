@@ -244,6 +244,10 @@ static uint8_t ask_address(embed_bool local, uint16_t afi, const uint8_t *addr, 
 
 // "By default, ICMP Extend Echo functionality is disabled." "by default, all query types are disabled." "By default,
 // the option to set the L-bit is enabled and the option to clear the L-bit is disabled."
+//
+// RFC 8335 sec 4: "the node MUST silently discard the incoming message:"
+// RFC 8335 sec 8: "nodes that support ICMP Extended Echo functionality MUST support the following configuration
+// options:"
 void test_a_node_answers_nothing_by_default(void)
 {
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, permit(g_peer4, 4u, 0u, ALLOW_ALL));
@@ -258,6 +262,8 @@ void test_a_node_answers_nothing_by_default(void)
 
 // Sec 4 has the source authorized "for the L-bit setting" and "for the incoming ICMP Extended Echo Request type". A
 // request that one of them does not cover gets no reply, so a Code tells a stranger nothing.
+//
+// RFC 8335 sec 8: "that it is not configured to support, it MUST silently discard the message."
 void test_a_source_has_only_the_queries_of_its_prefix(void)
 {
     options(EMBED_TRUE, EMBED_TRUE, EMBED_TRUE);
@@ -393,6 +399,19 @@ void test_the_answers_have_a_rate_limit(void)
 // --- sec 4, an interface of this node ------------------------------------------------
 
 // Sec 3: the reply has the Identifier and the Sequence Number of the request, a State of 0, and the three bits.
+//
+// RFC 8335 sec 2.1: "the Object Payload MUST be the interface name as defined in"
+// RFC 8335 sec 3: "if the probed interface resides upon the proxy node, this field MUST be set to 0 and ignored upon
+// receipt."
+// RFC 8335 sec 3: "Res: This field MUST be set to 0 and ignored upon receipt."
+// RFC 8335 sec 4: "the node MUST silently discard the incoming message:"
+// RFC 8335 sec 4.1: "The Code field MUST be set to (1) Malformed Query if any of the following conditions apply:"
+// RFC 8335 sec 4.1: "The Code field MUST be set to (2) No Such Interface if the L-bit is set"
+// RFC 8335 sec 4.1: "The Code field MUST be set to (4) Multiple Interfaces Satisfy Query if any of the following
+// conditions apply:"
+// RFC 8335 sec 4.1: "Otherwise, the Code field MUST be set to (0) No Error."
+// RFC 8335 sec 8: "nodes that support ICMP Extended Echo functionality MUST support the following configuration
+// options:"
 void test_the_reply_to_a_query_by_name(void)
 {
     allow_everything();
@@ -430,6 +449,8 @@ void test_a_query_by_index(void)
 }
 
 // "that address can be a member of any address family." More than one interface with it is Code 4.
+//
+// RFC 8335 sec 2.1: "it MUST be padded with zeroes."
 void test_a_query_by_address(void)
 {
     static const uint8_t none[16] = {9u, 9u, 9u, 9u};
@@ -618,6 +639,8 @@ void test_the_state_of_a_neighbor_cache_entry(void)
 }
 
 // An 802 address can be in both tables: "maps to multiple IPv4 ARP or IPv6 Neighbor Cache entries".
+//
+// RFC 8335 sec 4.1: "The Code field MUST be set to (3) No Such Table Entry if the L-bit is clear"
 void test_a_neighbor_by_its_link_address(void)
 {
     allow_everything();
@@ -642,6 +665,7 @@ void test_a_neighbor_by_its_link_address(void)
 
 // --- sec 4.1, a malformed query --------------------------------------------------------
 
+// RFC 8335 sec 3: "If Code is not equal to 0, this field MUST be set to 0 and ignored upon receipt."
 void test_a_malformed_query(void)
 {
     static const uint8_t pad[8] = {0u, 6u, 6u, 0u, 1u, 2u, 3u, 4u};
@@ -852,6 +876,16 @@ void test_a_row_by_its_place(void)
 // --- a request of this node ---------------------------------------------------------------
 
 // Each request that this unit builds is one that it answers, with the ICMP checksum of its version.
+//
+// RFC 8335 sec 2: "Code: MUST be set to 0 and MUST be ignored upon receipt."
+// RFC 8335 sec 2: "Reserved: This field MUST be set to 0 and ignored upon receipt."
+// RFC 8335 sec 2: "the ICMP Extension Structure MUST contain exactly one instance of the Interface Identification
+// Object"
+// RFC 8335 sec 2: "If the L-bit is clear, the Interface Identification Object MUST identify the probed interface by
+// address."
+// RFC 8335 sec 2.1: "it MUST be padded with ASCII NULL characters."
+// RFC 8335 sec 2.1: "Reserved: This field MUST be set to 0 and ignored upon receipt."
+// RFC 8335 sec 4: "In either case, the responding node MUST do the following:"
 void test_a_request_that_this_node_sends(void)
 {
     allow_everything();

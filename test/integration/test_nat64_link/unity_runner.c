@@ -92,10 +92,10 @@ int main(void)
   run_test(test_an_answer_with_another_address_gives_no_prefix, "test_an_answer_with_another_address_gives_no_prefix", 305);
   run_test(test_a_silent_server_has_the_question_again, "test_a_silent_server_has_the_question_again", 317);
   run_test(test_the_prefix_of_a_router_needs_no_question, "test_the_prefix_of_a_router_needs_no_question", 331);
-  run_test(test_a_new_link_has_a_new_question, "test_a_new_link_has_a_new_question", 345);
-  run_test(test_a_host_that_is_told_so_asks_nothing, "test_a_host_that_is_told_so_asks_nothing", 364);
-  run_test(test_a_host_with_no_server_does_not_ask, "test_a_host_with_no_server_does_not_ask", 374);
-  run_test(test_the_question_of_the_application_stays, "test_the_question_of_the_application_stays", 393);
+  run_test(test_a_new_link_has_a_new_question, "test_a_new_link_has_a_new_question", 366);
+  run_test(test_a_host_that_is_told_so_asks_nothing, "test_a_host_that_is_told_so_asks_nothing", 374);
+  run_test(test_a_host_with_no_server_does_not_ask, "test_a_host_with_no_server_does_not_ask", 384);
+  run_test(test_the_question_of_the_application_stays, "test_the_question_of_the_application_stays", 403);
 
   return UNITY_END();
 }

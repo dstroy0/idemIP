@@ -133,6 +133,8 @@ static size_t iid_lay_counted(uint8_t *blk, size_t at, const uint8_t *src, uint8
 // RFC 7217 sec 5 step 1 and RFC 8981 sec 3.3.2 step 1, with the parameters in the order each states
 // them. The prefix goes in with the bits past its length cleared, then its length, so a /48 and a /64
 // that share their leading bits are two prefixes. @p key is the one secret_key the caller picks.
+//
+// RFC 8981 sec 3.3.2: "This parameter SHOULD be employed if some form of 'Network_ID' is available."
 static size_t iid_lay(uint8_t *work, const uint8_t *key, uint8_t dad_counter, embed_bool with_time)
 {
     const IidGenArgs *a = &IID_IO(work)->gen_args;
@@ -166,6 +168,9 @@ static size_t iid_lay(uint8_t *work, const uint8_t *key, uint8_t dad_counter, em
 
 // RFC 7217 sec 5 step 2: the identifier is the least significant 64 bits of the RID, which are the
 // last two words of the digest.
+//
+// RFC 8981 sec 3.3.2: "F() MUST also be difficult to reverse,"
+// RFC 8981 sec 3.3.2: "F() SHOULD produce an output of at least as many bits as required for the IID."
 static void iid_derive(uint8_t *work, const uint8_t *key, uint8_t dad_counter, embed_bool with_time)
 {
     const size_t len = iid_lay(work, key, dad_counter, with_time);
@@ -228,6 +233,10 @@ void idemip_iid_clear(uint8_t *work)
 // RFC 8981 sec 3.3.2: "implementations MUST NOT employ the same secret_key for the generation of
 // stable addresses [RFC7217] and the generation of temporary addresses via this algorithm." Two equal
 // keys are ERR, and the borrow keeps the keys it held.
+//
+// RFC 8981 sec 3.3.2: "The secret key SHOULD be of at least 128 bits."
+// RFC 8981 sec 3.3.2: "The secret_key MUST NOT be employed for any other purpose than the one discussed in this
+// section."
 void idemip_iid_seed(uint8_t *work)
 {
     if (!work)

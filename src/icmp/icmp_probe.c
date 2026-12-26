@@ -149,6 +149,8 @@ static void probe_prefix(uint8_t *out, const uint8_t *addr, uint8_t prefix_len)
 
 // Sec 4 has the source "explicitly authorized" for the L-bit and for the kind. One row must have both. @p kinds has
 // more than one bit where the request does not say its kind.
+//
+// RFC 8335 sec 8: "that it is not configured to support, it MUST silently discard the message."
 static embed_bool probe_allowed(uint8_t *work, const IcmpProbeRecvArgs *args, uint8_t kinds, uint8_t reach)
 {
     for (uint8_t at = 0u; at < (uint8_t)IDEMIP_ICMP_PROBE_PERMITS; at++)
@@ -228,6 +230,8 @@ static size_t probe_afi_bytes(uint16_t afi)
 }
 
 // Sec 2.1 Figure 2. The octets after the address are zero up to 32 bits, and the object ends there.
+//
+// RFC 8335 sec 2.1: "it MUST be padded with zeroes."
 static void probe_address(ProbeQuery *query, const uint8_t *payload, size_t len)
 {
     if (len < PROBE_ADDR_HDR_BYTES)
@@ -246,6 +250,8 @@ static void probe_address(ProbeQuery *query, const uint8_t *payload, size_t len)
 }
 
 // Sec 4.1. A query is not ok where its Code is Malformed Query.
+//
+// RFC 8335 sec 4.1: "The Code field MUST be set to (1) Malformed Query if any of the following conditions apply:"
 static ProbeQuery probe_parse(const uint8_t *msg, size_t len)
 {
     ProbeQuery query = {0};
@@ -330,6 +336,8 @@ static embed_bool probe_if_addr6(uint8_t *netif, uint8_t index, const uint8_t *a
 #endif
 
 // Whether the query names the interface whose record is in the operand block of the table.
+//
+// RFC 8335 sec 2.1: "the Object Payload MUST be the interface name as defined in"
 static embed_bool probe_if_matches(uint8_t *work, uint8_t index, const ProbeQuery *query)
 {
     uint8_t *const netif = PROBE_CTX(work)->netif;
@@ -393,6 +401,10 @@ static uint8_t probe_if_bits(uint8_t *netif, uint8_t index)
 }
 
 // Sec 4.1 with the L-bit. @return the Code, and the last octet of the reply in @p bits.
+//
+// RFC 8335 sec 4.1: "The Code field MUST be set to (2) No Such Interface if the L-bit is set"
+// RFC 8335 sec 4.1: "The Code field MUST be set to (4) Multiple Interfaces Satisfy Query if any of the following
+// conditions apply:"
 static uint8_t probe_local(uint8_t *work, const ProbeQuery *query, uint8_t *bits)
 {
     uint8_t *const netif = PROBE_CTX(work)->netif;
@@ -500,6 +512,8 @@ static uint32_t probe_nd6(uint8_t *nd6, const ProbeQuery *query, IdemIpProbeStat
 #endif
 
 // Sec 4.1 without the L-bit. @return the Code, and the last octet of the reply in @p bits.
+//
+// RFC 8335 sec 4.1: "The Code field MUST be set to (3) No Such Table Entry if the L-bit is clear"
 static uint8_t probe_remote(uint8_t *work, const ProbeQuery *query, uint8_t *bits)
 {
     IdemIpProbeState state = IDEMIP_PROBE_STATE_NONE;
@@ -611,6 +625,8 @@ void idemip_icmp_probe_if_set(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
+// RFC 8335 sec 8: "nodes that support ICMP Extended Echo functionality MUST support the following configuration
+// options:"
 void idemip_icmp_probe_set(uint8_t *work)
 {
     if (!work || !probe_begin(work))
@@ -676,6 +692,15 @@ void idemip_icmp_probe_permit(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
+// RFC 8335 sec 2: "Code: MUST be set to 0 and MUST be ignored upon receipt."
+//
+// RFC 8335 sec 3: "If Code is not equal to 0, this field MUST be set to 0 and ignored upon receipt."
+// RFC 8335 sec 3: "if the probed interface resides upon the proxy node, this field MUST be set to 0 and ignored upon
+// receipt."
+// RFC 8335 sec 3: "Res: This field MUST be set to 0 and ignored upon receipt."
+// RFC 8335 sec 4: "the node MUST silently discard the incoming message:"
+// RFC 8335 sec 4: "In either case, the responding node MUST do the following:"
+// RFC 8335 sec 4.1: "Otherwise, the Code field MUST be set to (0) No Error."
 void idemip_icmp_probe_recv(uint8_t *work)
 {
     if (!work || !probe_begin(work))
@@ -728,6 +753,15 @@ void idemip_icmp_probe_recv(uint8_t *work)
     io->out_len = IDEMIP_ICMP_PROBE_HDR_LEN;
 }
 
+// RFC 8335 sec 2: "Code: MUST be set to 0 and MUST be ignored upon receipt."
+//
+// RFC 8335 sec 2: "Reserved: This field MUST be set to 0 and ignored upon receipt."
+// RFC 8335 sec 2: "the ICMP Extension Structure MUST contain exactly one instance of the Interface Identification
+// Object"
+// RFC 8335 sec 2: "If the L-bit is clear, the Interface Identification Object MUST identify the probed interface by
+// address."
+// RFC 8335 sec 2.1: "it MUST be padded with ASCII NULL characters."
+// RFC 8335 sec 2.1: "Reserved: This field MUST be set to 0 and ignored upon receipt."
 void idemip_icmp_probe_request(uint8_t *work)
 {
     if (!work || !probe_begin(work))

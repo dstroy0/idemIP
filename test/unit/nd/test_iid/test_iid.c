@@ -134,6 +134,10 @@ void test_an_identifier_before_a_seed_is_refused(void)
 
 // RFC 8981 sec 3.3.2: "implementations MUST NOT employ the same secret_key for the generation of stable
 // addresses [RFC7217] and the generation of temporary addresses via this algorithm."
+//
+// RFC 8981 sec 3.3.2: "The secret key SHOULD be of at least 128 bits."
+// RFC 8981 sec 3.3.2: "The secret_key MUST NOT be employed for any other purpose than the one discussed in this
+// section."
 void test_a_seed_needs_two_keys_that_differ(void)
 {
     Iid.clear(work);
@@ -310,6 +314,10 @@ void test_a_parameter_out_of_range_is_refused(void)
 
 // "RID = F(Prefix, Net_Iface, Network_ID, Time, DAD_Counter, secret_key)", under the temporary key.
 // The addition of Time "results in (statistically) different IIDs over time".
+//
+// RFC 8981 sec 3.3.2: "F() MUST also be difficult to reverse,"
+// RFC 8981 sec 3.3.2: "F() SHOULD produce an output of at least as many bits as required for the IID."
+// RFC 8981 sec 3.3.2: "This parameter SHOULD be employed if some form of 'Network_ID' is available."
 void test_the_temporary_identifier_reads_the_clock_and_its_own_key(void)
 {
     static const uint8_t want[8] = {0x63u, 0x3Au, 0x49u, 0x08u, 0xD2u, 0xC4u, 0x1Du, 0x20u};

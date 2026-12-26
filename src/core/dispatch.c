@@ -5074,6 +5074,8 @@ static void d_frame(uint8_t *work)
 // The ICMPv4 message that this datagram gets, to the send path. The unit that built it has its addresses and its TOS.
 //
 // RFC 1812 sec 4.2.2.1: "This reversed source route MUST be inserted into datagrams they originate"
+// RFC 8335 sec 4: "when a node receives an ICMPv4 Extended Echo Request, it MUST format an ICMP Extended Echo Reply as
+// follows:"
 static void d_send4(uint8_t *work)
 {
     DispatchCtx *const ctx = D_CTX(work);
@@ -5125,6 +5127,9 @@ static void d_send4(uint8_t *work)
 #if IDEMIP_ENABLE_IPV6
 
 // The ICMPv6 message that this packet gets, to the send path.
+//
+// RFC 8335 sec 4: "When a node receives an ICMPv6 Extended Echo Request, it MUST format an ICMPv6 Extended Echo Reply
+// as follows:"
 static void d_send6(uint8_t *work)
 {
     DispatchCtx *const ctx = D_CTX(work);

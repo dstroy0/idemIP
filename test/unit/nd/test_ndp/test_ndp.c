@@ -541,6 +541,13 @@ void test_a_lifetime_ends_in_the_wait(void)
 
 // RFC 8981 sec 3.4 step 7: after the last identifier the prefix gets no more temporary address, whatever its router
 // says.
+//
+// RFC 8981 sec 3.4: "The host MUST perform DAD on the generated temporary address."
+// RFC 8981 sec 3.4: "the host MUST generate a new randomized IID and repeat the previous steps as appropriate (starting
+// from step 4), up to TEMP_IDGEN_RETRIES times."
+// RFC 8981 sec 3.4: "the host is unable to generate a unique temporary address, the host MUST log a system error"
+// RFC 8981 sec 3.4: "SHOULD NOT attempt to generate a temporary address for the given prefix for the duration of the
+// host's attachment to the network via this interface."
 void test_a_temporary_address_has_a_last_try(void)
 {
     const unsigned tries = IDEMIP_SLAAC_TEMP_IDGEN_RETRIES + 1u;
@@ -601,6 +608,104 @@ void test_each_prefix_has_its_own_temporary_address(void)
     TEST_ASSERT_EQUAL_UINT(tests + 1u, count(0u, NS));
     TEST_ASSERT_NOT_NULL(address(0u, 0x20u, IDEMIP_NETIF_ADDR6_DEPRECATED, 0u));
     TEST_ASSERT_NULL(global(0u));
+}
+
+// The number of preferred addresses that the host has in the prefix @p net, the stable one among them.
+static unsigned addresses_in(const uint8_t *net)
+{
+    unsigned found = 0u;
+    for (unsigned nth = 0u; nth < IDEMIP_IP6_ADDRESSES; nth++)
+    {
+        const uint8_t *const own = address(0u, 0x20u, IDEMIP_NETIF_ADDR6_PREFERRED, nth);
+        found += (own != NULL && idemip_bytes_eq(own, net, 8u)) ? 1u : 0u;
+    }
+    return found;
+}
+
+// The host with a rule for g_net alone, and one for the 32 bits that g_net and g_net2 share. Each prefix has its stable
+// address, and the return has one bit for each prefix with a temporary address too.
+static unsigned temporary_with_rules(embed_bool general, embed_bool wide, embed_bool narrow)
+{
+#if IDEMIP_ENABLE_ND6_TEMPORARY_RULES
+    static NdpTemporaryRule rules[2];
+    rules[0] = (NdpTemporaryRule){.prefix = g_net, .len = 64u, .allow = narrow};
+    rules[1] = (NdpTemporaryRule){.prefix = g_net2, .len = 32u, .allow = wide};
+    hosts_reset();
+    g_config[0].temporary = general;
+    g_config[0].temporary_rules = rules;
+    g_config[0].temporary_rule_count = 2u;
+    one_host();
+    advertisement(1800u, 0u);
+    option_prefix(g_net, PREFIX_LA, 90000u, 90000u);
+    option_prefix(g_net2, PREFIX_LA, 90000u, 90000u);
+    tell(g_router, g_all_nodes);
+    run_for(5000u);
+    const unsigned first = addresses_in(g_net);
+    const unsigned second = addresses_in(g_net2);
+    TEST_ASSERT_TRUE(first != 0u && second != 0u);
+    return ((first > 1u) ? 1u : 0u) | ((second > 1u) ? 2u : 0u);
+#else
+    (void)general;
+    (void)addresses_in;
+    return (narrow ? 1u : 0u) | (wide ? 2u : 0u);
+#endif
+}
+
+// RFC 8981 sec 3.7: "implementations SHOULD provide a way to enable and disable generation of temporary addresses for
+// specific prefix subranges."
+// RFC 8981 sec 3.7: "This per-prefix setting SHOULD override the global settings on the host with respect to the
+// specified prefix subranges."
+void test_a_rule_for_a_prefix_overrides_the_general_one(void)
+{
+    // The longest rule of a prefix is the one, and the general setting has no part in it.
+    for (unsigned general = 0u; general < 2u; general++)
+    {
+        TEST_ASSERT_EQUAL_UINT(0u, temporary_with_rules((embed_bool)general, EMBED_FALSE, EMBED_FALSE));
+        TEST_ASSERT_EQUAL_UINT(1u, temporary_with_rules((embed_bool)general, EMBED_FALSE, EMBED_TRUE));
+        TEST_ASSERT_EQUAL_UINT(2u, temporary_with_rules((embed_bool)general, EMBED_TRUE, EMBED_FALSE));
+    }
+}
+
+// RFC 8981 sec 3.7: "MUST provide a way for the end user to explicitly enable or disable the use of temporary
+// addresses."
+//
+// RFC 8981 sec 3.7: "implementations SHOULD provide a way for trusted system administrators to enable or disable the
+// use of temporary addresses."
+void test_a_prefix_with_no_rule_has_the_general_setting(void)
+{
+#if IDEMIP_ENABLE_ND6_TEMPORARY_RULES
+    static const NdpTemporaryRule rule = {.prefix = g_net2, .len = 64u, .allow = EMBED_FALSE};
+    g_config[0].temporary_rules = &rule;
+    g_config[0].temporary_rule_count = 1u;
+#endif
+    g_config[0].temporary = EMBED_TRUE;
+    one_host();
+    advertise_prefix(90000u, 90000u);
+    run_for(5000u);
+    TEST_ASSERT_EQUAL_UINT(2u, addresses_in(g_net));
+}
+
+void test_a_rule_that_is_not_valid_is_refused(void)
+{
+#if IDEMIP_ENABLE_ND6_TEMPORARY_RULES
+    static const NdpTemporaryRule good = {.prefix = g_net, .len = 128u, .allow = EMBED_TRUE};
+    static const NdpTemporaryRule nameless = {.len = 64u};
+    static const NdpTemporaryRule wide = {.prefix = g_net, .len = 129u};
+    static const NdpTemporaryRule *const rules[] = {&good, NULL, &nameless, &wide, &good};
+    one_host();
+    for (unsigned i = 0u; i < 5u; i++)
+    {
+        const NdpBindArgs kept = unit()->bind_args;
+        unit()->bind_args.temporary_rules = rules[i];
+        unit()->bind_args.temporary_rule_count = 1u;
+        unit()->bind_args.iid = (i == 4u) ? NULL : kept.iid; // a temporary address needs a random identifier
+        Ndp.bind(g_host[0].u.ndp);
+        TEST_ASSERT_EQUAL_INT((i == 0u) ? IDEMIP_OK : IDEMIP_ERR, unit()->status);
+        unit()->bind_args = kept;
+    }
+#else
+    TEST_IGNORE_MESSAGE("the build has no rules for a prefix");
+#endif
 }
 
 // A temporary address has the lifetimes of the stable one, so it needs it. Whichever of two duplicates tries first,

@@ -909,6 +909,9 @@ EMBED_STATIC_ASSERT(IDEMIP_ND6_BACKOFF_MULTIPLE >= 1u, "BACKOFF_MULTIPLE of 0 wo
 /**
  * @brief RFC 8981 sec 3.8 TEMP_VALID_LIFETIME, in seconds: "Default value: 2 days. Users should be
  *        able to override the default value."
+ *
+ * RFC 8981 sec 3.6: "Implementations SHOULD provide end users with the ability to override both of these default
+ * values."
  */
 #ifndef IDEMIP_SLAAC_TEMP_VALID_S
 #define IDEMIP_SLAAC_TEMP_VALID_S 172800u
@@ -919,6 +922,9 @@ EMBED_STATIC_ASSERT(IDEMIP_ND6_BACKOFF_MULTIPLE >= 1u, "BACKOFF_MULTIPLE of 0 wo
  *
  * "The TEMP_PREFERRED_LIFETIME value MUST be smaller than the TEMP_VALID_LIFETIME value", and an
  * assert below holds that.
+ *
+ * RFC 8981 sec 3.6: "implementations SHOULD provide end users with the ability to change the frequency at which
+ * addresses are regenerated."
  */
 #ifndef IDEMIP_SLAAC_TEMP_PREFERRED_S
 #define IDEMIP_SLAAC_TEMP_PREFERRED_S 86400u
@@ -939,6 +945,7 @@ EMBED_STATIC_ASSERT(IDEMIP_ND6_BACKOFF_MULTIPLE >= 1u, "BACKOFF_MULTIPLE of 0 wo
     (2u + ((IDEMIP_SLAAC_TEMP_IDGEN_RETRIES * IDEMIP_DAD_TRANSMITS_DEFAULT * IDEMIP_ND6_RETRANS_TIMER_MS) / 1000u))
 
 /** @brief RFC 8981 sec 3.8 MAX_DESYNC_FACTOR, in seconds: "0.4 * TEMP_PREFERRED_LIFETIME". */
+// RFC 8981 sec 3.8: "It MUST be smaller than (TEMP_PREFERRED_LIFETIME - REGEN_ADVANCE)."
 #define IDEMIP_SLAAC_MAX_DESYNC_S ((IDEMIP_SLAAC_TEMP_PREFERRED_S / 5u) * 2u)
 
 EMBED_STATIC_ASSERT(IDEMIP_SLAAC_TEMP_PREFERRED_S < IDEMIP_SLAAC_TEMP_VALID_S,
@@ -2559,6 +2566,15 @@ EMBED_STATIC_ASSERT(IDEMIP_NAT64_RETRY_S >= 3600u && IDEMIP_NAT64_RETRY_S <= 604
                     "IDEMIP_NAT64_RETRY_S must be one hour to one week");
 
 /**
+ * @brief Temporary addresses on or off for one prefix (RFC 8981 sec 3.7): 1 on, 0 off.
+ *
+ * @c NdpBindArgs::temporary_rules has the prefixes. With 0, @c NdpBindArgs::temporary is the setting of each prefix.
+ */
+#ifndef IDEMIP_ENABLE_ND6_TEMPORARY_RULES
+#define IDEMIP_ENABLE_ND6_TEMPORARY_RULES 1
+#endif
+
+/**
  * @brief Neighbor Discovery and address configuration that run by themselves (RFC 4861, RFC 4862): 1 on, 0 off.
  *
  * src/nd/ndp.h runs nd6, dad, slaac, iid, rdnss and nat64 of one interface. Dispatch gives it each message, and the
@@ -3713,7 +3729,7 @@ EMBED_STATIC_ASSERT((IDEMIP_PD_PREFERRED_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
 #endif
 // Spans the operand block and the context together. The assert in ndp.c refuses a size that does not hold the two.
 #ifndef IDEMIP_NDP_CTX_BYTES
-#define IDEMIP_NDP_CTX_BYTES (432u + (16u * IDEMIP_RUNS_NAT64_DNS))
+#define IDEMIP_NDP_CTX_BYTES (432u + (16u * IDEMIP_RUNS_NAT64_DNS) + (32u * IDEMIP_ENABLE_ND6_TEMPORARY_RULES))
 #endif
 /**
  * @brief The Router Advertisement of an interface, which waits here for its place in the ring.

@@ -531,6 +531,8 @@ void idemip_slaac_link_local(uint8_t *work)
 // option was well formed and this node has nothing to do with it.
 //
 // RFC 7084 sec 4.2: "The IPv6 CE router MUST support Stateless Address Autoconfiguration (SLAAC) [RFC4862]."
+// RFC 8981 sec 3.4: "carrying a prefix for the purposes of address autoconfiguration (i.e., the A bit is set), the host
+// MUST perform the following steps"
 void idemip_slaac_prefix_in(uint8_t *work)
 {
     if (!work)
@@ -697,11 +699,13 @@ void idemip_slaac_remove(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
-// sec 5.5.4, one event per call: "A preferred address becomes deprecated when its preferred lifetime
+// RFC 4862 sec 5.5.4, one event per call: "A preferred address becomes deprecated when its preferred lifetime
 // expires" and "An address (and its association with an interface) becomes invalid when its valid
 // lifetime expires". A slot with both due is invalidated, the valid lifetime being the outer one.
 //
 // Nothing due reports BUSY, since the same call on a later tick fires one.
+//
+// RFC 8981 sec 3.5: "a new temporary address SHOULD be regenerated slightly before its predecessor is deprecated."
 void idemip_slaac_tick(uint8_t *work)
 {
     if (!work)
@@ -767,6 +771,9 @@ void idemip_slaac_tick(uint8_t *work)
 // DESYNC_FACTOR." Step 5: "A temporary address is created only if this calculated preferred lifetime is
 // greater than REGEN_ADVANCE time units." Step 6: "New temporary addresses MUST be created by appending
 // a randomized IID to the prefix that was received."
+//
+// RFC 8981 sec 3.4: "DESYNC_FACTOR MUST be computed and associated with the newly created address,"
+// RFC 8981 sec 3.4: "the address lifetime values MUST be derived from the corresponding prefix as follows:"
 void idemip_slaac_temporary_in(uint8_t *work)
 {
     if (!work)

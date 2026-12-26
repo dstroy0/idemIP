@@ -1192,6 +1192,9 @@ static void stable_and_temporary(uint8_t *w)
 // RFC 8981 sec 3.4 step 3: "If the host has not configured any temporary address for the corresponding
 // prefix, the host SHOULD create a new temporary address for such prefix." Once one is there, the next
 // option wants none.
+//
+// RFC 8981 sec 3.4: "carrying a prefix for the purposes of address autoconfiguration (i.e., the A bit is set), the host
+// MUST perform the following steps"
 void test_a_prefix_with_no_temporary_address_wants_one(void)
 {
     Slaac.clear(work_a);
@@ -1212,6 +1215,14 @@ void test_a_prefix_with_no_temporary_address_wants_one(void)
 // sec 3.4 step 6: "New temporary addresses MUST be created by appending a randomized IID to the prefix
 // that was received." Step 4 bounds its lifetimes: the lower of the prefix's and TEMP_VALID_LIFETIME,
 // and the lower of the prefix's and TEMP_PREFERRED_LIFETIME - DESYNC_FACTOR.
+//
+// RFC 8981 sec 3.4: "the address lifetime values MUST be derived from the corresponding prefix as follows:"
+// RFC 8981 sec 3.4: "an implementation MUST NOT create a temporary address with a zero preferred lifetime."
+// RFC 8981 sec 3.6: "implementations SHOULD provide end users with the ability to change the frequency at which
+// addresses are regenerated."
+// RFC 8981 sec 3.6: "Implementations SHOULD provide end users with the ability to override both of these default
+// values."
+// RFC 8981 sec 3.8: "The TEMP_PREFERRED_LIFETIME value MUST be smaller than the TEMP_VALID_LIFETIME value,"
 void test_a_temporary_address_takes_the_lower_lifetimes(void)
 {
     stable_and_temporary(work_a);
@@ -1236,6 +1247,9 @@ void test_a_temporary_address_takes_the_lower_lifetimes(void)
 
 // sec 3.8: DESYNC_FACTOR is "A random value within the range 0 - MAX_DESYNC_FACTOR". The top random word
 // gives the top of that range, and an infinite prefix lifetime leaves the bound.
+//
+// RFC 8981 sec 3.4: "DESYNC_FACTOR MUST be computed and associated with the newly created address,"
+// RFC 8981 sec 3.8: "It MUST be smaller than (TEMP_PREFERRED_LIFETIME - REGEN_ADVANCE)."
 void test_desync_factor_spans_its_range_and_an_infinite_prefix_leaves_the_bound(void)
 {
     Slaac.clear(work_a);
@@ -1253,6 +1267,8 @@ void test_desync_factor_spans_its_range_and_an_infinite_prefix_leaves_the_bound(
 // sec 3.4 step 5: "A temporary address is created only if this calculated preferred lifetime is greater
 // than REGEN_ADVANCE time units. In particular, an implementation MUST NOT create a temporary address
 // with a zero preferred lifetime."
+//
+// RFC 8981 sec 3.4: "an implementation MUST NOT create a temporary address with a zero preferred lifetime."
 void test_a_preferred_lifetime_of_regen_advance_or_less_forms_nothing(void)
 {
     Slaac.clear(work_a);
@@ -1323,6 +1339,8 @@ void test_a_full_list_is_busy_for_a_temporary_address(void)
 
 // sec 3.5: "The host SHOULD start the process of address regeneration REGEN_ADVANCE time units before a
 // temporary address is deprecated." The tick asks once, and the address deprecates on its own deadline.
+//
+// RFC 8981 sec 3.5: "a new temporary address SHOULD be regenerated slightly before its predecessor is deprecated."
 void test_a_tick_asks_for_a_successor_regen_advance_before_deprecation(void)
 {
     stable_and_temporary(work_a);
@@ -1461,6 +1479,9 @@ void test_a_temporary_address_invalidates_on_its_valid_lifetime(void)
 
 // sec 3.6: "when an interface connects to a new (different) link, existing temporary addresses for the
 // corresponding interface MUST be removed". The stable addresses stay.
+//
+// RFC 8981 sec 3.6: "existing temporary addresses for the corresponding interface MUST be removed, and new temporary
+// addresses MUST be generated for use on the new link,"
 void test_drop_temporaries_removes_only_the_temporary_addresses(void)
 {
     Slaac.drop_temporaries(work_a);

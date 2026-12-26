@@ -342,22 +342,32 @@ void test_the_prefix_of_a_router_needs_no_question(void)
 }
 
 // A new link can be another network, so the question goes to its server, and the cache has no part in it.
-void test_a_new_link_has_a_new_question(void)
+static void new_link(uint16_t flags)
 {
+    g_server.asks = 0u;
+    g_server.records[0] = g_wkp;
+    g_server.count = 3u;
     host_with_a_server();
     run_for(5000u);
     TEST_ASSERT_EQUAL_UINT(1u, g_server.asks);
-    set_flags(0u, 0u, (uint16_t)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP));
+    set_flags(0u, 0u, flags);
     run_for(1000u);
-    set_flags(0u, (uint16_t)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP), 0u);
-    run_for(3000u);
     g_server.records[0] = g_nsp42;
     g_server.count = 1u;
+    set_flags(0u, flags, 0u);
+    run_for(3000u);
     router_says(FOREVER_S, 0u);
     run_for(5000u);
     TEST_ASSERT_EQUAL_UINT(2u, g_server.asks);
     TEST_ASSERT_EQUAL_UINT8(1u, prefixes());
     has_prefix(0u, g_nsp42);
+}
+
+void test_a_new_link_has_a_new_question(void)
+{
+    new_link((uint16_t)IDEMIP_NETIF_FLAG_LINK_UP);
+    new_link((uint16_t)IDEMIP_NETIF_FLAG_UP);
+    new_link((uint16_t)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP));
 }
 
 // RFC 7050 sec 6: "A node SHOULD implement a configuration knob for disabling the Pref64::/n discovery feature."

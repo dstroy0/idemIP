@@ -1650,6 +1650,9 @@ void test_a_reply_with_no_row_is_a_discard(void)
 }
 
 // RFC 8335 sec 4: the Extended Echo Reply has a Hop Limit of 255, and its source is the destination of the request.
+//
+// RFC 8335 sec 4: "When a node receives an ICMPv6 Extended Echo Request, it MUST format an ICMPv6 Extended Echo Reply
+// as follows:"
 void test_a_probe_has_its_reply_on_the_link(void)
 {
 #if IDEMIP_ENABLE_ICMP_PROBE

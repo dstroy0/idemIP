@@ -1746,6 +1746,9 @@ void test_a_drop_has_its_icmp_error_on_the_link(void)
 
 // RFC 8335 sec 4: the Extended Echo Reply has a TTL of 255, the codepoint CS0 and DF. Its source is the destination of
 // the request.
+//
+// RFC 8335 sec 4: "when a node receives an ICMPv4 Extended Echo Request, it MUST format an ICMP Extended Echo Reply as
+// follows:"
 void test_a_probe_has_its_reply_on_the_link(void)
 {
 #if IDEMIP_ENABLE_ICMP_PROBE

@@ -1064,6 +1064,11 @@ static void dhcp4_lease(uint8_t *work, const Dhcp4Opts *o, const uint8_t *msg)
 // List in the DHCPDISCOVER or DHCPREQUEST message, it MUST ignore the IPv6-Only Preferred option in
 // any messages received from the server." sec 3.1: "The client MUST ignore the IPv6-Only Preferred
 // option if the length field value is not 4." RFC 3396 sec 4 joins the instances before that test.
+//
+// RFC 8925 sec 3.1: "The client MUST process that field as described in Section 3.2."
+// RFC 8925 sec 3.4: "The time for which the client SHOULD stop the DHCPv4 configuration process."
+// RFC 8925 sec 3.4: "The value MUST NOT be less than MIN_V6ONLY_WAIT seconds."
+// RFC 8925 sec 3.2: "and MUST ignore that option in packets received from DHCPv4 servers."
 static uint32_t dhcp4_v6only_wait(const Dhcp4Ctx *ctx, const Dhcp4Opts *o)
 {
     if (!ctx->cfg->v6only || ((o->has & DHCP4_HAS_V6ONLY) == 0u) || (o->v6only_len != 4u))
@@ -1098,6 +1103,7 @@ static void dhcp4_v6only_stop(uint8_t *work, uint32_t wait_s)
 // from the server."
 // RFC 1542 sec 3.3: "The client SHOULD adopt the IP address specified in 'yiaddr' and begin using it as soon as
 // possible."
+// RFC 8925 sec 3.2: "the client MUST proceed as normal with a DHCPREQUEST."
 static embed_bool dhcp4_offer(uint8_t *work, const Dhcp4Opts *o, const uint8_t *msg)
 {
     Dhcp4Ctx *ctx = DHCP4_CTX(work);
@@ -1590,6 +1596,15 @@ static void dhcp4_shuffle_params(Dhcp4Ctx *ctx, uint8_t *list, uint8_t count)
 // a valid DHCP option code." RFC 3442: "The Classless Static Routes option code MUST appear in
 // the parameter request list prior to both the Router option code and the Static Routes
 // option code, if present."
+//
+// RFC 8925 sec 3.2: "A DHCPv4 client SHOULD allow a device administrator to configure IPv6-only capability either for a
+// specific interface"
+// RFC 8925 sec 3.2: "MUST NOT consider the host an IPv6-only-capable host for the purpose of sending/receiving DHCPv4
+// packets over any other interfaces."
+// RFC 8925 sec 3.2: "The DHCPv4 client on an IPv4-requiring host MUST NOT include the IPv6-Only Preferred option code
+// in the Parameter Request List of any DHCPv4 packets"
+// RFC 8925 sec 3.2: "The IPv6-Only Preferred option SHOULD be included in the Parameter Request List in DHCPREQUEST
+// messages"
 static size_t dhcp4_opt_params(Dhcp4Ctx *ctx, uint8_t *out, size_t at, uint8_t type)
 {
     const IdemIpDhcp4Cfg *const cfg = ctx->cfg;

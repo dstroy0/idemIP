@@ -39,6 +39,22 @@ EMBED_BEGIN_DECLS
 #define IDEMIP_NDP_EV_DISABLED 0x40u  ///< the hardware address is not unique, and IPv6 is off here (RFC 4862 sec 5.4.5)
 #define IDEMIP_NDP_EV_CONFLICT 0x100u ///< another router of the link does not agree, and RaIo::conflict has what
 
+#if IDEMIP_ENABLE_ND6_TEMPORARY_RULES
+/**
+ * @brief The setting of one prefix for the temporary addresses of RFC 8981 sec 3.7.
+ *
+ * @var NdpTemporaryRule::prefix the prefix, IDEMIP_IP6_ADDR_LEN octets, held and not copied
+ * @var NdpTemporaryRule::len    its length, 0 to 128. The longest rule that a prefix of the link is in applies to it
+ * @var NdpTemporaryRule::allow  a prefix of the link has temporary addresses
+ */
+typedef struct
+{
+    const uint8_t *prefix;
+    uint8_t len;
+    embed_bool allow;
+} NdpTemporaryRule;
+#endif
+
 /**
  * @brief What bind takes. Each borrow is one that its own clear has run on.
  *
@@ -68,6 +84,9 @@ EMBED_BEGIN_DECLS
  * @var NdpBindArgs::network_id_len octets of it
  * @var NdpBindArgs::index      the interface
  * @var NdpBindArgs::temporary  each prefix also gets a temporary address (RFC 8981). It needs @c iid
+ * @var NdpBindArgs::temporary_rules the prefixes that @c temporary does not apply to, held and not copied, or null.
+ * They need @c iid
+ * @var NdpBindArgs::temporary_rule_count the number of them
  * @var NdpBindArgs::optimistic an address of a prefix is in use during its test (RFC 4429)
  * @var NdpBindArgs::no_nat64_query the interface sends no DNS query for the NAT64 prefixes (RFC 7050 sec 6). The
  * servers of the resolver are those of the node, so an interface in a network of its own has this set
@@ -101,6 +120,10 @@ typedef struct
 #endif
     const IdemIpDadCfg *dad_cfg;
     const uint8_t *network_id;
+#if IDEMIP_ENABLE_ND6_TEMPORARY_RULES
+    const NdpTemporaryRule *temporary_rules;
+    uint8_t temporary_rule_count;
+#endif
     uint8_t network_id_len;
     uint8_t index;
     embed_bool temporary;
