@@ -53,7 +53,7 @@ That each reason is true is not proven by a tool. It is a review, and nobody ind
 
 | Technique                               | Evidence                                                                                                                                                 | State          |
 | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
-| Threat modeling                         | None in this tree                                                                                                                                        | open           |
+| Threat modeling | [threat-model.md](threat-model.md), with the case that shows each defense | done |
 | Automated testing                       | CI for each push                                                                                                                                         | done           |
 | Static analysis                         | CodeQL, SonarQube, and the warnings as errors                                                                                                            | done           |
 | Review for secrets in the source | `tools/dev_env/secrets_scan.py` reads each file in CI, and its proof plants a secret of each form. GitHub scans the history, and stops a push that has a token of a service | done |

@@ -425,19 +425,19 @@ header and never wired to a caller is invisible to a green test run.
 
 `harness.py check` and CI run these over the source. Each one fails the push:
 
-| Gate                                         | It fails for                                                                                                                                                                                       |
-| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tools/dev_env/guards.py`                    | a table that sets a member which its build does not have, a namespace that `src/idemip.h` does not reach, a header of the C library or a call of one of its functions, a file name of a stray copy |
-| `tools/dev_env/deadstate.py`                 | a field that a unit writes into its borrow and never reads                                                                                                                                         |
-| `tools/dev_env/counters.py`                  | a counter of the MIB that no code writes, or a register of them that is not true                                                                                                                   |
-| `test/unwired_entries.py`                    | an entry of a unit that no code of `src/` calls and that `test/entries.txt` does not give to the application                                                                                       |
-| `tools/dev_env/marks.py`                     | a mark that takes code out of the coverage and has no reason, or hides nothing                                                                                                                     |
-| `test/harness.py suites --strict`            | a case that a build does not run                                                                                                                                                                   |
-| `tools/dev_env/rfc.py --audit`               | a quotation of a document that the document does not have                                                                                                                                          |
-| `tools/dev_env/secrets_scan.py`              | a private key, a token of a service, a password, or a file that holds one                                                                                                                          |
-| `tools/dev_env/tracematrix.py --check`       | a clause with no code or no test, and a function that changed while its test did not                                                                                                               |
-| `tools/crypto/test_gen_crypto_vectors.py`    | a table of known answers that its file in `test/vectors` does not give                                                                                                                             |
-| `tools/crypto/test_curate_crypto_vectors.py` | a vector that is not the one of Wycheproof, of the RFC or of openssl                                                                                                                               |
+| Gate                                         | It fails for                                                                                                                                                                                                                                        |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tools/dev_env/guards.py`                    | a table that sets a member which its build does not have, a namespace that `src/idemip.h` does not reach, a header of the C library or a call of one of its functions, a file name of a stray copy, a document that names a case which no suite has |
+| `tools/dev_env/deadstate.py`                 | a field that a unit writes into its borrow and never reads                                                                                                                                                                                          |
+| `tools/dev_env/counters.py`                  | a counter of the MIB that no code writes, or a register of them that is not true                                                                                                                                                                    |
+| `test/unwired_entries.py`                    | an entry of a unit that no code of `src/` calls and that `test/entries.txt` does not give to the application                                                                                                                                        |
+| `tools/dev_env/marks.py`                     | a mark that takes code out of the coverage and has no reason, or hides nothing                                                                                                                                                                      |
+| `test/harness.py suites --strict`            | a case that a build does not run                                                                                                                                                                                                                    |
+| `tools/dev_env/rfc.py --audit`               | a quotation of a document that the document does not have                                                                                                                                                                                           |
+| `tools/dev_env/secrets_scan.py`              | a private key, a token of a service, a password, or a file that holds one                                                                                                                                                                           |
+| `tools/dev_env/tracematrix.py --check`       | a clause with no code or no test, and a function that changed while its test did not                                                                                                                                                                |
+| `tools/crypto/test_gen_crypto_vectors.py`    | a table of known answers that its file in `test/vectors` does not give                                                                                                                                                                              |
+| `tools/crypto/test_curate_crypto_vectors.py` | a vector that is not the one of Wycheproof, of the RFC or of openssl                                                                                                                                                                                |
 
 A gate that passes says nothing when it cannot fail. So `test/tools_test.py` puts a defect of each kind into a copy of
 this tree, and the gate must fail and must name it. It then empties each function of the gate, and that must show too.
@@ -448,6 +448,7 @@ each symbol that the library needs, the stack of a call has a limit, and the cry
 runs the vectors of NIST, of Project Wycheproof and of the RFCs. The coverage is of the code with no exclusion mark, and CI prints how much the marks hide.
 `test/build_proof.py` puts a defect into the tree of each of these jobs too, and the job must stop at it.
 
+[docs/threat-model.md](docs/threat-model.md) has the attacks, what stops each one, the case that shows it, and what nothing here stops.
 [docs/verification.md](docs/verification.md) has what DO-178C, DO-330, ISO 26262-8, IEC 61508-3 and NIST IR 8397 ask for
 about the code and the tools, the evidence for each, and what is open.
 

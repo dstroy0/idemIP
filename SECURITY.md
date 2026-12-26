@@ -13,6 +13,8 @@ idemIP takes no memory from a heap. No source in `src/` calls `malloc`, `calloc`
 `free`. Each unit keeps its state in a borrow that the caller gives it, at offsets that the build
 fixes.
 
+[docs/threat-model.md](docs/threat-model.md) has each attack, what stops it, and the case that shows it.
+
 ## What fails the build
 
 ### A region past its borrow

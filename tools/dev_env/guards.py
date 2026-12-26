@@ -194,6 +194,31 @@ def check_names():
     return len(strange)
 
 
+def cases():
+    """Each case, and each suite, that a document can name."""
+    out = set()
+    for folder, _, names in os.walk(os.path.join(ROOT, "test")):
+        out.add(os.path.basename(folder))
+        for name in names:
+            if name.endswith(".c") and name != "unity_runner.c":
+                out.update(re.findall(r"^void (test_\w+)\(void\)", read(os.path.relpath(os.path.join(folder, name), ROOT)), re.M))
+    return out
+
+
+def check_documents():
+    """A document names a case as the evidence for a sentence, so the case must be there."""
+    known, bad = cases(), 0
+    folder = os.path.join(ROOT, "docs")
+    for name in sorted(os.listdir(folder)):
+        if name.endswith(".md"):
+            text = read("docs/" + name)
+            for m in re.finditer(r"`(test_\w+)`", text):
+                if m.group(1) not in known:
+                    print("docs/%s:%d: no suite has %s" % (name, text.count("\n", 0, m.start()) + 1, m.group(1)))
+                    bad += 1
+    return bad
+
+
 def main():
     bad = 0
     exporters = []
@@ -209,6 +234,7 @@ def main():
     front = check_front_door(exporters)
     library = check_library()
     names = check_names()
+    documents = check_documents()
 
     if bad:
         print(f"\n{bad} initializer(s) name a member their own #if can remove")
@@ -218,7 +244,9 @@ def main():
         print(f"\n{library} include(s) of a header of the C library, or call(s) of a function of it")
     if names:
         print(f"\n{names} tracked file(s) with a name that is not plain")
-    if bad or front or library or names:
+    if documents:
+        print(f"\n{documents} case(s) of a document that no suite has")
+    if bad or front or library or names or documents:
         return 1
     print(f"every namespace table matches its struct, and {FRONT_DOOR} names all {len(exporters)}")
     print("no file includes a header of the C library or calls a function of it")

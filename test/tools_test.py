@@ -35,7 +35,7 @@ import tempfile
 import threading
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PARTS = ("src", "test", "tools", "docs/learn", ".github", "CMakeLists.txt")
+PARTS = ("src", "test", "tools", "docs/learn", "docs/threat-model.md", ".github", "CMakeLists.txt")
 WORKERS = min(8, os.cpu_count() or 4)
 
 # @c elsewhere has the functions of a gate that another proof drives.
@@ -132,6 +132,8 @@ def case(text):
 GUARDS = Gate(
     ["tools/dev_env/guards.py"], ["tools/dev_env/guards.py"],
     [
+        Need("a document that names a case which no suite has", add("docs/threat-model.md", "\n`test_planted_case`\n"),
+             r"docs/threat-model\.md:\d+: no suite has test_planted_case"),
         Need("a table sets a member that its struct has under an #if, for a member with const",
              table("const "), r"src/planted/planted\.h:\d+: PlantedNs\.second is guarded"),
         Need("the same for a member with no const", table(""), r"src/planted/planted\.h:\d+: PlantedNs\.second is guarded"),
