@@ -132,14 +132,14 @@ int main(void)
   run_test(test_a_prefix_for_delegation_gives_no_address, "test_a_prefix_for_delegation_gives_no_address", 1044);
   run_test(test_a_redirect_changes_the_next_hop, "test_a_redirect_changes_the_next_hop", 1092);
   run_test(test_a_host_can_take_no_redirect, "test_a_host_can_take_no_redirect", 1114);
-  run_test(test_an_error_about_a_zero_checksum_needs_the_binding_that_sent_it, "test_an_error_about_a_zero_checksum_needs_the_binding_that_sent_it", 1154);
-  run_test(test_an_address_of_the_caller_gets_its_test, "test_an_address_of_the_caller_gets_its_test", 1207);
-  run_test(test_an_interface_that_goes_down_begins_again, "test_an_interface_that_goes_down_begins_again", 1256);
-  run_test(test_a_router_configures_nothing_from_another_router, "test_a_router_configures_nothing_from_another_router", 1285);
-  run_test(test_a_router_configures_the_hosts_of_its_link, "test_a_router_configures_the_hosts_of_its_link", 1331);
-  run_test(test_a_router_answers_a_host_that_asks, "test_a_router_answers_a_host_that_asks", 1364);
-  run_test(test_a_router_that_stops_is_no_router_for_its_hosts, "test_a_router_that_stops_is_no_router_for_its_hosts", 1396);
-  run_test(test_a_router_hears_a_router_that_does_not_agree, "test_a_router_hears_a_router_that_does_not_agree", 1428);
+  run_test(test_an_error_about_a_zero_checksum_needs_the_binding_that_sent_it, "test_an_error_about_a_zero_checksum_needs_the_binding_that_sent_it", 1159);
+  run_test(test_an_address_of_the_caller_gets_its_test, "test_an_address_of_the_caller_gets_its_test", 1212);
+  run_test(test_an_interface_that_goes_down_begins_again, "test_an_interface_that_goes_down_begins_again", 1261);
+  run_test(test_a_router_configures_nothing_from_another_router, "test_a_router_configures_nothing_from_another_router", 1290);
+  run_test(test_a_router_configures_the_hosts_of_its_link, "test_a_router_configures_the_hosts_of_its_link", 1336);
+  run_test(test_a_router_answers_a_host_that_asks, "test_a_router_answers_a_host_that_asks", 1369);
+  run_test(test_a_router_that_stops_is_no_router_for_its_hosts, "test_a_router_that_stops_is_no_router_for_its_hosts", 1401);
+  run_test(test_a_router_hears_a_router_that_does_not_agree, "test_a_router_hears_a_router_that_does_not_agree", 1433);
 
   return UNITY_END();
 }

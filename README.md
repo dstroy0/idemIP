@@ -72,7 +72,7 @@ opening comment for the worked example.
 
 Python and Ruby are needed only to build the tests.
 
-`include/MMgr` is the MMgr submodule. Clone with `git clone --recurse-submodules`, or run
+`deps/mmgr` is the MMgr submodule. Clone with `git clone --recurse-submodules`, or run
 `git submodule update --init` in an existing clone.
 
 ## Build
@@ -517,7 +517,7 @@ the matrix does not prove.
 tree includes a header of the C library, and `tools/dev_env/guards.py` checks it. The fixed widths,
 `size_t`, the dispatch tables, `EMBED_CALL`, `EMBED_STATIC_ASSERT`, `embed_bool` and
 `embed_word` are embedded_types', which `deps/` fetches. The copy, the fill, the compare and the text are MMgr's,
-from `include/MMgr`. A program of `test/` or `tools/` takes the calls of its OS from `test/support/idemip_os.h`. Names are flat `idemip_snake_case` in one namespace. Sizes are
+from `deps/mmgr`. A program of `test/` or `tools/` takes the calls of its OS from `test/support/idemip_os.h`. Names are flat `idemip_snake_case` in one namespace. Sizes are
 powers of two so an index is a shift, because hardware divide is not on every target in the list.
 `test/` and `tools/` are exempt from the rest and read as host C.
 

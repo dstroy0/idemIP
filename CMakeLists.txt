@@ -332,10 +332,10 @@ endif()
 set(MMGR_RING_LOCULI ${IDEMIP_RING_LOCULI_DEFAULT} CACHE STRING "The locks of one MMgr ring, one for each receive buffer")
 add_compile_definitions(MMGR_RING_LOCULI=${MMGR_RING_LOCULI})
 
-# The MMgr checkout. The default is the include/MMgr submodule. A project that carries idemIP beside its
+# The MMgr checkout. The default is the deps/mmgr submodule. A project that carries idemIP beside its
 # own MMgr gives that checkout here, and FETCHCONTENT_SOURCE_DIR_EMBEDDED_TYPES gives its embedded_types.
 # The suites then run against the code that the project builds.
-set(IDEMIP_MMGR_DIR "${CMAKE_CURRENT_SOURCE_DIR}/include/MMgr" CACHE PATH "The MMgr checkout that idemIP builds against")
+set(IDEMIP_MMGR_DIR "${CMAKE_CURRENT_SOURCE_DIR}/deps/mmgr" CACHE PATH "The MMgr checkout that idemIP builds against")
 if(NOT EXISTS "${IDEMIP_MMGR_DIR}/CMakeLists.txt")
     message(FATAL_ERROR "idemIP needs MMgr at IDEMIP_MMGR_DIR (${IDEMIP_MMGR_DIR}): git submodule update --init")
 endif()
@@ -346,11 +346,11 @@ set(MMGR_BUILD_TESTS OFF)
 set(MMGR_BUILD_BENCH OFF)
 set(MMGR_LTO ${IDEMIP_LTO})
 # MMgr's own sources take MMgr's warning policy, which MMGR_WERROR sets, and not the -Werror a build
-# of idemIP puts in CMAKE_C_FLAGS. Inside include/MMgr the flags drop -Werror, and every other
+# of idemIP puts in CMAKE_C_FLAGS. Inside deps/mmgr the flags drop -Werror, and every other
 # directory keeps them as they came.
 set(IDEMIP_C_FLAGS "${CMAKE_C_FLAGS}")
 string(REGEX REPLACE "(^| )-Werror( |$)" " " CMAKE_C_FLAGS "${CMAKE_C_FLAGS}")
-add_subdirectory("${IDEMIP_MMGR_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/include/MMgr" EXCLUDE_FROM_ALL SYSTEM)
+add_subdirectory("${IDEMIP_MMGR_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/deps/mmgr" EXCLUDE_FROM_ALL SYSTEM)
 set(CMAKE_C_FLAGS "${IDEMIP_C_FLAGS}")
 # The text entries of MMgr read whole aligned lanes, so a read can pass the end of a text and stay in its lane. The
 # address sanitizer reports that read, so it does not go into those entries alone. The other entries of MMgr keep it.

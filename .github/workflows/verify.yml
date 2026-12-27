@@ -20,7 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
-          submodules: true # include/MMgr, which this tree tracks as a commit and not as files
+          submodules: true # deps/mmgr, which this tree tracks as a commit and not as files
 
       - name: Install Ninja, the newest GCC, and the tools of LLVM
         run: |
@@ -58,7 +58,7 @@ jobs:
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
-          submodules: true # include/MMgr, which this tree tracks as a commit and not as files
+          submodules: true # deps/mmgr, which this tree tracks as a commit and not as files
 
       - name: Install Ninja and the tools of LLVM
         run: |

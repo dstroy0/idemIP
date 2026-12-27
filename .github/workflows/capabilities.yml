@@ -45,7 +45,7 @@ jobs:
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
-          submodules: true # include/MMgr, which this tree tracks as a commit and not as files
+          submodules: true # deps/mmgr, which this tree tracks as a commit and not as files
 
       - name: Install Ninja
         run: |
@@ -108,7 +108,7 @@ jobs:
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
-          submodules: true # include/MMgr, which this tree tracks as a commit and not as files
+          submodules: true # deps/mmgr, which this tree tracks as a commit and not as files
 
       - name: Install Ninja
         run: |
@@ -142,7 +142,7 @@ jobs:
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
-          submodules: true # include/MMgr, which this tree tracks as a commit and not as files
+          submodules: true # deps/mmgr, which this tree tracks as a commit and not as files
 
       - name: Install Ninja
         run: |
@@ -175,7 +175,7 @@ jobs:
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
-          submodules: true # include/MMgr, which this tree tracks as a commit and not as files
+          submodules: true # deps/mmgr, which this tree tracks as a commit and not as files
 
       - name: Install Ninja
         run: |
@@ -278,7 +278,7 @@ jobs:
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
-          submodules: true # include/MMgr, which this tree tracks as a commit and not as files
+          submodules: true # deps/mmgr, which this tree tracks as a commit and not as files
 
       - name: Install Ninja
         run: |
@@ -305,7 +305,7 @@ jobs:
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
-          submodules: true # include/MMgr, which this tree tracks as a commit and not as files
+          submodules: true # deps/mmgr, which this tree tracks as a commit and not as files
 
       - name: Install Ninja
         run: |
@@ -341,7 +341,7 @@ jobs:
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
-          submodules: true # include/MMgr, which this tree tracks as a commit and not as files
+          submodules: true # deps/mmgr, which this tree tracks as a commit and not as files
 
       - name: Install Ninja
         run: |
@@ -377,7 +377,7 @@ jobs:
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
-          submodules: true # include/MMgr, which this tree tracks as a commit and not as files
+          submodules: true # deps/mmgr, which this tree tracks as a commit and not as files
 
       - name: Install Ninja
         run: |
@@ -430,7 +430,7 @@ jobs:
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
-          submodules: true # include/MMgr, which this tree tracks as a commit and not as files
+          submodules: true # deps/mmgr, which this tree tracks as a commit and not as files
 
       # Unity's runner generator does not see a preprocessor conditional; harness.py does, and it
       # copies each one onto the runner's declaration and call so a capability takes a case out of

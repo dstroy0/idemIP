@@ -531,7 +531,7 @@ def cmd_audit(paths):
             files.append(root)
             continue
         for dirpath, dirnames, filenames in os.walk(root):
-            dirnames[:] = [d for d in dirnames if d not in {"__pycache__", "vendor", "MMgr"}]
+            dirnames[:] = [d for d in dirnames if d not in {"__pycache__", "vendor", "mmgr"}]
             for name in sorted(filenames):
                 if name.endswith((".c", ".h")):
                     files.append(os.path.join(dirpath, name))

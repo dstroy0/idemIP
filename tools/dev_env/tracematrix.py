@@ -596,7 +596,7 @@ def read_tree():
     out = []
     for root in ("src", "test", "theory"):
         for base, below, names in os.walk(os.path.join(ROOT, root)):
-            below[:] = sorted(d for d in below if d not in {"__pycache__", "vendor", "MMgr", ".lake"})
+            below[:] = sorted(d for d in below if d not in {"__pycache__", "vendor", "mmgr", ".lake"})
             for name in sorted(names):
                 if name.endswith((".c", ".h", ".lean")) and name != "unity_runner.c":
                     path = os.path.join(base, name)

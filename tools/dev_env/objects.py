@@ -161,7 +161,7 @@ def main():
             print("%s has no call graph that this tool can read" % args.build)
             return 1
         listed = {one for names in POINTERS.values() for one in names.split()}
-        through = {short(one) for one, to in calls.items() if "__indirect_call" in to and "/MMgr/" not in one
+        through = {short(one) for one, to in calls.items() if "__indirect_call" in to and "/mmgr/" not in one
                    and not short(one).startswith("mmgr_")}
         bad += ["%s: it calls through a pointer, and the register does not have it" % one for one in sorted(through - listed)]
         bad += ["%s: the register has it, and it calls through no pointer" % one for one in sorted(listed - through)]

@@ -237,14 +237,14 @@ def libraries(a):
     """The definitions that name the libraries, each in a copy. CMake gets embedded_types itself where it is not there."""
     base = os.path.abspath(a.libraries or ROOT)
     out = []
-    for name, define in (("include/MMgr", "IDEMIP_MMGR_DIR="), ("deps/embedded_types", "FETCHCONTENT_SOURCE_DIR_EMBEDDED_TYPES=")):
+    for name, define in (("deps/mmgr", "IDEMIP_MMGR_DIR="), ("deps/embedded_types", "FETCHCONTENT_SOURCE_DIR_EMBEDDED_TYPES=")):
         path = os.path.join(base, name)
         if os.path.isfile(os.path.join(path, "CMakeLists.txt")):
             copy = os.path.join(os.path.abspath(a.root), "libraries", name)
             mirror(path, copy)
             out.append(define + copy.replace(os.sep, "/"))
-        elif name == "include/MMgr":
-            raise Refused("include/MMgr is empty: git submodule update --init")
+        elif name == "deps/mmgr":
+            raise Refused("deps/mmgr is empty: git submodule update --init")
     return out + ["FETCHCONTENT_UPDATES_DISCONNECTED=ON"] * (len(out) - 1)
 
 
@@ -644,7 +644,7 @@ def add_commands(sub):
         p = sub.add_parser(name, help=text)
         p.add_argument("--root", default=os.environ.get("IDEMIP_HARNESS_ROOT") or os.path.join(ROOT, "build", "harness"),
                        help="where the copies and the builds go; IDEMIP_HARNESS_ROOT sets the default")
-        p.add_argument("--libraries", metavar="TREE", help="a tree of idemIP whose include/MMgr and deps/embedded_types to use")
+        p.add_argument("--libraries", metavar="TREE", help="a tree of idemIP whose deps/mmgr and deps/embedded_types to use")
         p.add_argument("--parallel", type=int, default=4, help="how many sets or checks run at the same time")
         p.set_defaults(fn=lambda a: refused(function, a))
         return p
