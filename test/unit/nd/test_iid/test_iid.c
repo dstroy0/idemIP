@@ -1,4 +1,4 @@
-// idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+// idemIP v0.4.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
 //
 // The RFC 7217 sec 5 and RFC 8981 sec 3.3.2 identifier generator. Neither RFC prints a vector, so the

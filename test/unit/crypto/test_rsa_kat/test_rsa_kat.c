@@ -1,4 +1,4 @@
-// idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+// idemIP v0.4.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
 //
 // Data-driven external known-answer tests for RSASSA-PKCS1-v1.5 over RSA-2048, in the RSA of idemIP.

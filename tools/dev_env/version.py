@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+# idemIP v0.4.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
 """Carry the version out of .bumpversion.cfg and into the source tree, and say when it has drifted.
 
@@ -10,10 +10,10 @@
     bump2version major                  0.1.0 -> 1.0.0
     bump2version --dry-run --verbose minor        what it would write, and to what
 
-That writes three files, and they are the three that carry a version as data and nothing else:
-library.json and library.properties publish it to a package index, and CMakeLists.txt hands it to
-project(). Those three were apart once already - both manifests said v0.0.0 while CMake and every
-banner in the tree said 0.1.0 - which is the whole reason a version now has one home.
+That writes the files that carry a version as data and nothing else: library.json and
+library.properties publish it to a package index, CMakeLists.txt hands it to project(), CITATION.cff
+gives it to a citation and to the archive of a release, and docs/index.html shows it. The date in
+CITATION.cff is the day of the release, and the person who cuts the release writes it.
 
 bump2version cannot write the other two forms, so this does:
 
@@ -21,8 +21,8 @@ bump2version cannot write the other two forms, so this does:
     Four lines that have to move together, and bump2version 1.0.1 matches a single line at a time.
 
     the banner at the head of every file in the tree, in whichever comment the file's language
-    takes. There are 184 of them and a new file appears whenever a unit does, so they are found by
-    walking rather than by being listed.
+    takes. A new file appears whenever a unit does, so they are found by walking rather than by
+    being listed.
 
 Neither is a fixed string bump2version can be pointed at, and both go stale silently: a banner
 reading v0.1.0 in a 0.2.0 tree is wrong in a way no compiler and no test can see.
@@ -76,11 +76,10 @@ VERSION_BLOCK = re.compile(
 SUFFIXES = (".c", ".h", ".py", ".cmake", ".cfg", ".yml", ".yaml", ".properties", ".json", ".txt", ".md")
 
 # Files whose whole name is the extension, so endswith() above never reaches them.
-NAMES = {"CMakeLists.txt", ".clangd"}
+NAMES = {"CMakeLists.txt", ".clangd", "pre-commit"}
 
 # A banner sits on the first line, unless the file opens with a shebang and it sits on the second.
-# Every script under tools/dev_env and test/ is the second case, and reading only the first line
-# silently skipped all eleven of them.
+# Every script under tools/dev_env and test/ is the second case.
 BANNER_MAX_LINE = 2
 
 

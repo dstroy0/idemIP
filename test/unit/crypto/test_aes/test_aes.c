@@ -1,4 +1,4 @@
-// idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+// idemIP v0.4.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
 //
 // FIPS 197 AES-128 and AES-256. The values are those of FIPS 197 appendix B and appendix C, and the four blocks of SP

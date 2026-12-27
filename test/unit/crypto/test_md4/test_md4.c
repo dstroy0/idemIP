@@ -1,4 +1,4 @@
-// idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+// idemIP v0.4.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
 //
 // RFC 1320 MD4. The vectors are the test suite of RFC 1320 appendix A.5, and the NT hash that MS-NLMP sec 4.2.2.1.1
