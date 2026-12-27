@@ -31,7 +31,7 @@ import sys
 
 # The functions that call through a pointer of the caller: the network driver, and the source of random octets.
 POINTERS = {
-    "the network driver": "idemip_dma_rx_take idemip_dma_rx_post idemip_dma_unpin idemip_dma_tx_take idemip_dma_tx_post "
+    "the network driver": "idemip_dma_rx_take dma_rx_settle idemip_dma_tx_take idemip_dma_tx_post "
                           "idemip_phy_poll_link idemip_phy_rx_claim idemip_phy_rx_release idemip_phy_tx_claim idemip_phy_tx_commit "
                           "idemip_phy_mdio_read idemip_phy_mdio_write",
     "the source of random octets": "idemip_chacha20_rng_reseed idemip_chacha20_rng_fill entropy_samples snt_words idemip_sntrup761_generate "
