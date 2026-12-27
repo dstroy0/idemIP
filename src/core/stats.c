@@ -135,6 +135,8 @@ static void stats_add(StatsCounter *ctr, uint32_t value)
 }
 
 // Report a counter in the operand block.
+//
+// RFC 4293 sec 5: "For those objects, the 32-bit value MUST be the low"
 static void stats_report(StatsIo *io, const StatsCounter *ctr)
 {
     io->value = ctr->low;
@@ -290,6 +292,9 @@ void idemip_stats_if_read(uint8_t *work)
 // The counter that icmp_args names, or NULL for an IP version that this build does not have. RFC 4293 sec 5 has a row
 // for each value of the type field, so no type is refused. IPv4 has the first half of the table, where the build has
 // it.
+//
+// RFC 4293 sec 3.2.10: "MUST be instantated after the first message with Type=X is received or transmitted."
+// RFC 4293 sec 5: "MUST be instantiated after the first message with Type=X is received or transmitted."
 static uint32_t *stats_icmp_at(uint8_t *work)
 {
     const StatsIcmpArgs *const args = &STATS_IO(work)->icmp_args;

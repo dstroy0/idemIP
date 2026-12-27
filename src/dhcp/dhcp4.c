@@ -1590,6 +1590,7 @@ static void dhcp4_add(uint8_t *codes, uint8_t *count, uint8_t code, embed_bool w
 // RFC 2131 sec 3.1: "it MUST use the same 'client identifier' in the DHCPRELEASE message."
 // RFC 2131 sec 3.2: "the client MUST use the same 'client identifier' in the DHCPREQUEST message."
 // RFC 2131 sec 4.2: "the client MUST use the same 'client identifier' in all subsequent messages"
+// RFC 4039 sec 3.1: "it MUST use the same 'client identifier' in the DHCPRELEASE message."
 static size_t dhcp4_opt_client_id(uint8_t *out, size_t at, const IdemIpDhcp4Cfg *cfg)
 {
     out[at] = IDEMIP_DHCP4_OPT_CLIENT_ID;
@@ -1635,6 +1636,7 @@ static void dhcp4_shuffle_params(Dhcp4Ctx *ctx, uint8_t *list, uint8_t count)
 // in the Parameter Request List of any DHCPv4 packets"
 // RFC 8925 sec 3.2: "The IPv6-Only Preferred option SHOULD be included in the Parameter Request List in DHCPREQUEST
 // messages"
+// RFC 4039 sec 3: "The Rapid Commit option MUST NOT appear in a Parameter Request List option [RFC2132]."
 static size_t dhcp4_opt_params(Dhcp4Ctx *ctx, uint8_t *out, size_t at, uint8_t type)
 {
     const IdemIpDhcp4Cfg *const cfg = ctx->cfg;
@@ -1669,6 +1671,9 @@ static size_t dhcp4_opt_params(Dhcp4Ctx *ctx, uint8_t *out, size_t at, uint8_t t
 }
 
 // One option of a message of type @p type, by its code. Returns the place of the next one.
+//
+// RFC 4039 sec 3.1: "The 'requested IP address' option MUST be set to the value of 'yiaddr' in the DHCPOFFER message
+// from the server."
 static size_t dhcp4_opt(uint8_t *work, uint8_t *out, size_t at, uint8_t code, uint8_t type)
 {
     Dhcp4Ctx *const ctx = DHCP4_CTX(work);
@@ -1724,6 +1729,7 @@ static size_t dhcp4_opt(uint8_t *work, uint8_t *out, size_t at, uint8_t code, ui
 // RFC 1542 sec 3.2: "the 'secs' field of the first BOOTREQUEST message SHOULD be set to zero."
 // RFC 1542 sec 3.2: "Clients SHOULD NOT set the 'secs' field to a value which is constant for all BOOTREQUEST
 // messages."
+// RFC 4039 sec 3.1: "the DHCPREQUEST message MUST use the same value in the DHCP message header's 'secs' field"
 static uint16_t dhcp4_count_secs(Dhcp4Ctx *ctx, IdemIpMs now)
 {
     if (!ctx->counts)
@@ -1810,6 +1816,8 @@ static uint16_t dhcp4_count_secs(Dhcp4Ctx *ctx, IdemIpMs now)
 // communicate to the BOOTP server" RFC 1542 sec 3.5: "a BOOTP client SHOULD use the dotted decimal value 99.130.83.99"
 // RFC 1542 sec 3.5: "the octet immediately following the magic cookie SHOULD be set to the 'End' tag (255) and the
 // remaining octets of the 'vend' field SHOULD be set to zero."
+// RFC 4039 sec 3.1: "MUST include the 'server identifier' option to indicate which server it has selected"
+// RFC 4039 sec 4: "A client MUST include this option in a DHCPDISCOVER message"
 static void dhcp4_write(uint8_t *work)
 {
     Dhcp4Io *io = DHCP4_IO(work);
@@ -2274,6 +2282,7 @@ void idemip_dhcp4_bind(uint8_t *work)
 //
 // RFC 7844 sec 3.2: "MUST NOT include in the message a Client IP address that has been obtained with a different
 // link-layer address."
+// RFC 4039 sec 3.1: "The client SHOULD wait a minimum of ten seconds before restarting the configuration process"
 void idemip_dhcp4_start(uint8_t *work)
 {
     if (!work)

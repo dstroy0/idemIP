@@ -150,6 +150,8 @@ static embed_bool udp_out_is_group(const UdpOutTo *to, const uint8_t *addr)
 // The binding, the destination and the options of the header. False for a send that no datagram can have.
 //
 // RFC 8200 sec 8.1: "Any node implementing zero-checksum mode must follow the requirements specified in"
+// RFC 6936 sec 4: "IPv6 nodes SHOULD, by default, NOT allow the zero UDP checksum method for transmission."
+// RFC 6936 sec 4: "to indicate that a particular UDP datagram is required to be sent with a UDP checksum."
 static embed_bool udp_out_address(uint8_t *work, const UdpOutSendArgs *args)
 {
     UdpOutCtx *const ctx = UDP_OUT_CTX(work);

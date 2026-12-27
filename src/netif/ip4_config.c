@@ -623,6 +623,8 @@ static embed_bool conf_discover(uint8_t *work)
 // broadcasting ARP Probe packets."
 // RFC 3927 sec 2.2: "a host MUST perform the probing test described below to achieve better confidence that using the
 // IPv4 Link-Local address will not cause disruption."
+// RFC 4039 sec 3.1: "The client SHOULD perform a final check on the parameters (e.g., ARP for allocated network
+// address)"
 static void conf_test(uint8_t *work, uint8_t index)
 {
     const ConfCtx *const ctx = CONF_CTX(work);
@@ -792,6 +794,8 @@ static embed_bool conf_build(uint8_t *work)
 // RFC 2131 sec 3.2: "If the client detects that the IP address in the DHCPACK message is already in use, the client
 // MUST send a DHCPDECLINE message to the server"
 // RFC 5227 sec 1: "the client MUST send a DHCPDECLINE message to the server"
+// RFC 4039 sec 3.1: "the client MUST send a DHCPDECLINE message to the server, and it restarts the configuration
+// process."
 static void conf_decline(uint8_t *work)
 {
     uint8_t *const client = CONF_CTX(work)->cfg.dhcp4;

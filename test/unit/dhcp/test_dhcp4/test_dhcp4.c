@@ -1332,6 +1332,8 @@ static void check_client_id(uint32_t iaid)
 // RFC 4361 sec 6.1: "DHCPv4 clients MUST send a 'client identifier' option containing an Identity
 // Association Unique Identifier ... and a DHCP Unique Identifier". sec 6.3: "The client MUST use the
 // same 'client identifier' option for all messages."
+//
+// RFC 4039 sec 3.1: "it MUST use the same 'client identifier' in the DHCPRELEASE message."
 void test_every_message_carries_the_rfc_4361_client_identifier(void)
 {
     to_selecting(work_a);
@@ -1718,6 +1720,9 @@ void test_a_message_past_the_longest_datagram_is_discarded(void)
 // from the server."
 // RFC 2131 sec 3.1: "the DHCPREQUEST message MUST use the same value in the DHCP message header's 'secs' field and be
 // sent to the same IP broadcast address as the original DHCPDISCOVER message."
+// RFC 4039 sec 3.1: "MUST include the 'server identifier' option to indicate which server it has selected"
+// RFC 4039 sec 3.1: "The 'requested IP address' option MUST be set to the value of 'yiaddr' in the DHCPOFFER message
+// from the server."
 void test_the_request_out_of_selecting_names_the_server_and_the_address(void)
 {
     to_selecting(work_a);
@@ -2101,6 +2106,7 @@ static uint16_t sends_secs(uint32_t now_ms)
 // RFC 1542 sec 3.2: "the 'secs' field of the first BOOTREQUEST message SHOULD be set to zero."
 // RFC 1542 sec 3.2: "Clients SHOULD NOT set the 'secs' field to a value which is constant for all BOOTREQUEST
 // messages."
+// RFC 4039 sec 3.1: "the DHCPREQUEST message MUST use the same value in the DHCP message header's 'secs' field"
 void test_the_secs_field_counts_from_the_first_message(void)
 {
     to_selecting(work_a);
@@ -2826,6 +2832,8 @@ void test_a_decline_and_a_release_say_why(void)
 // sec 3.1 point 5: the client "SHOULD wait a minimum of ten seconds before restarting the
 // configuration process to avoid excessive network traffic in case of looping". A restart before then
 // is BUSY, since a later call makes progress.
+//
+// RFC 4039 sec 3.1: "The client SHOULD wait a minimum of ten seconds before restarting the configuration process"
 void test_a_restart_after_a_decline_waits_ten_seconds(void)
 {
     to_bound(work_a, 7200u);
@@ -3404,6 +3412,9 @@ static void rapid_ack_in(uint8_t *w, uint8_t rapid_len, embed_bool with_server, 
 
 // sec 3: the client "includes a Rapid Commit option in DHCPDISCOVER messages that it sends. The client MUST NOT
 // include it in any other messages." Sec 4 gives it a length of 0, and sec 3 keeps it out of the request list.
+//
+// RFC 4039 sec 3: "The Rapid Commit option MUST NOT appear in a Parameter Request List option [RFC2132]."
+// RFC 4039 sec 4: "A client MUST include this option in a DHCPDISCOVER message"
 void test_only_the_discover_carries_the_rapid_commit_option(void)
 {
     rapid_to_selecting(work_a);

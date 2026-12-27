@@ -496,12 +496,21 @@ static void run_no_cksum(void)
     TEST_ASSERT_TRUE(arrive());
     received(20u);
     TEST_ASSERT_EQUAL_HEX16(0u, idemip_udp_cksum(in()->udp));
+    // The permission is for the port, and each datagram says what it has.
+    args.no_cksum = EMBED_FALSE;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send(&args));
+    TEST_ASSERT_TRUE(arrive());
+    received(20u);
+    TEST_ASSERT_NOT_EQUAL_UINT16(0u, idemip_udp_cksum(in()->udp));
 #endif
 }
 
 // RFC 6936 sec 4 item 3 has the zero Checksum off until the application permits it for a port.
 //
 // RFC 8200 sec 8.1: "Any node implementing zero-checksum mode must follow the requirements specified in"
+// RFC 6936 sec 4: "IPv6 nodes SHOULD, by default, NOT allow the zero UDP checksum method for transmission."
+// RFC 6936 sec 4: "to indicate the set of ports that will be enabled to send datagrams with a zero UDP checksum."
+// RFC 6936 sec 4: "to indicate that a particular UDP datagram is required to be sent with a UDP checksum."
 void test_a_zero_checksum_needs_the_permission_of_the_binding(void)
 {
 #if IDEMIP_ENABLE_UDP_ZERO_CKSUM

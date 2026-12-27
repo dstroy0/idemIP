@@ -926,6 +926,10 @@ static void d_raw(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
 //
 // RFC 1122 sec 4.1.3.4: "If a UDP datagram is received with a checksum that is non- zero and invalid, UDP MUST silently
 // discard the datagram."
+// RFC 6936 sec 4: "IPv6 nodes supporting usage of zero UDP checksums MUST also allow reception using a calculated UDP
+// checksum on all ports configured to allow zero UDP checksum usage."
+// RFC 6936 sec 4: "The receiving endpoint MUST use the reception method specified in RFC2460 when the checksum field is
+// not zero."
 static uint8_t d_udp_cksum_kind(const uint8_t *udp, const uint8_t *local_ip, const uint8_t *remote_ip,
                                 uint8_t ip_version)
 {
@@ -953,6 +957,11 @@ static uint8_t d_udp_cksum_kind(const uint8_t *udp, const uint8_t *local_ip, con
 // RFC 6936 sec 4 item 5: "The default IPv6 node receiver behavior MUST be to discard all IPv6 packets
 // carrying datagrams with a zero UDP checksum." Item 6 lets the application name the ports exempt
 // from it. So the datagram goes on only to a binding that enabled reception with a zero Checksum.
+//
+// RFC 6936 sec 4: "All implementations that support the zero UDP checksum method MUST conform to the requirements
+// defined below"
+// RFC 6936 sec 4: "A port for which the zero UDP checksum has been enabled MUST NOT log the datagram solely because the
+// checksum value is zero."
 static embed_bool d_udp_zero_rx(uint8_t *work, uint16_t pcb)
 {
     UdpPcbIo *up = IDEMIP_UDP_PCB_IO(D_CTX(work)->udp_pcb);
@@ -3988,6 +3997,8 @@ static void d_owe_cut(uint8_t *work, const uint8_t *ip4, size_t avail)
 // RFC 1812 sec 5.2.4.1: "A router MUST use the IP Destination Address, not the Ultimate Destination Address (the last
 // address in the source route option), when determining how to handle a packet."
 // RFC 1812 sec 5.2.6: "A router MUST NOT reassemble any datagram before forwarding it."
+// RFC 4293 sec 5: "Octets from datagrams counted in ipSystemStatsInReceives MUST be counted here."
+// RFC 4293 sec 5: "Octets from datagrams counted in ipSystemStatsInMcastPkts MUST be counted here."
 static void d_ip4(uint8_t *work, const uint8_t *ip4, size_t avail)
 {
     DispatchIo *io = D_IO(work);
@@ -4107,6 +4118,8 @@ static const uint8_t g_d_broadcast[IDEMIP_MAC_LEN] = {0xFFu, 0xFFu, 0xFFu, 0xFFu
 // RFC 5227 sec 2.6: "broadcast ARP Replies SHOULD NOT be used universally."
 // RFC 3927 sec 2.7: "a router or other host MUST NOT indiscriminately answer all ARP Requests for addresses in the
 // 169.254/16 prefix."
+// RFC 1042 sec 0: "Each host's implementation must know its own Internet address and respond to Address Resolution
+// requests appropriately."
 static void d_arp(uint8_t *work, const uint8_t *packet, size_t avail)
 {
     DispatchCtx *ctx = D_CTX(work);
@@ -4537,6 +4550,8 @@ static embed_bool d_ndp(uint8_t *work, const uint8_t *ip6, const uint8_t *msg, s
 // RFC 4861 sec 7.1.1: "A node MUST silently discard any received Neighbor Solicitation messages that do not satisfy all
 // of the following validity checks".
 // RFC 9777 sec 5.1.14: "it MUST silently discard the message and SHOULD log a warning."
+// RFC 4890 sec 4.3.3: "Address Configuration and Router Selection messages (must be received with hop limit = 255)"
+// RFC 4890 sec 4.3.3: "Link-local multicast receiver notification messages (must have link- local source address)"
 static void d_icmp6_nd(uint8_t *work, const uint8_t *ip6, const uint8_t *msg, size_t msg_len, uint8_t type)
 {
     DispatchIo *io = D_IO(work);
@@ -4636,6 +4651,52 @@ static void d_icmp6_nd(uint8_t *work, const uint8_t *ip6, const uint8_t *msg, si
 }
 
 #if IDEMIP_ENABLE_IP_OUTPUT
+
+// Whether the message is about a datagram that this node can have sent. A datagram with a zero Checksum goes from a
+// binding that permits it, so the addresses and the ports of the quote have to name one. A quote with a checksum, or
+// one that stops before it, does not show such a datagram.
+//
+// RFC 6936 sec 4: "MUST provide appropriate checks concerning the consistency of the reported packet to verify that the
+// reported packet actually originated from the node, before acting upon the information"
+static embed_bool d_zero_sent(uint8_t *work, const uint8_t *quoted)
+{
+#if IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_UDP_ZERO_CKSUM
+    const DispatchCtx *const ctx = D_CTX(work);
+    const Icmp6InIo *const ic = IDEMIP_ICMP6_IN_IO(ctx->icmp6_in);
+    // icmp6_in made the same walk to get the protocol.
+    const IdemIpIp6Chain chain = idemip_ip6_walk(quoted, ic->quote_len);
+    const uint8_t *const udp = quoted + chain.offset;
+    if (ic->proto != (uint8_t)IDEMIP_UDP_PROTO || ic->quote_len < chain.offset + IDEMIP_UDP_HDR_LEN ||
+        idemip_udp_cksum(udp) != 0u)
+    {
+        return EMBED_TRUE;
+    }
+    if (ctx->udp_pcb == NULL)
+    {
+        return EMBED_FALSE;
+    }
+    UdpPcbIo *const up = IDEMIP_UDP_PCB_IO(ctx->udp_pcb);
+    up->find_args = (UdpPcbFindArgs){.local_ip = quoted + IDEMIP_IP6_OFF_SRC,
+                                     .remote_ip = quoted + IDEMIP_IP6_OFF_DST,
+                                     .local_port = idemip_udp_src_port(udp),
+                                     .remote_port = idemip_udp_dst_port(udp),
+                                     .ip_version = IDEMIP_IP6_VERSION,
+                                     .netif = D_IO(work)->netif};
+    UdpPcb.find(ctx->udp_pcb);
+    if (up->status != IDEMIP_OK)
+    {
+        return EMBED_FALSE;
+    }
+    up->pcb_args.index = up->index;
+    UdpPcb.load(ctx->udp_pcb);
+    return up->info.zero_cksum_tx;
+#else
+    (void)work;
+    (void)quoted;
+    return EMBED_TRUE;
+#endif
+}
+
 // RFC 8201 sec 4. A Packet Too Big that quotes a TCP segment counts where the connection found that segment in flight
 // (RFC 5927 sec 4.1).
 //
@@ -4650,7 +4711,7 @@ static void d_path6(uint8_t *work, const uint8_t *msg)
 #if IDEMIP_ENABLE_TCP && IDEMIP_ENABLE_TCP_ICMP
     about = (embed_bool)(about && (ic->proto != (uint8_t)IDEMIP_IP6_NH_TCP || io->tcp_icmp == IDEMIP_TCP_ICMP_TOO_BIG));
 #endif
-    if (ctx->output == NULL || !about)
+    if (ctx->output == NULL || !about || !d_zero_sent(work, msg + IDEMIP_ICMP6_ERR_HDR_LEN))
     {
         return;
     }
@@ -5076,6 +5137,8 @@ static embed_bool d_ip6_off(uint8_t *work)
 // RFC 9673 sec 8: "Instead, it SHOULD behave in the same way specified for an unrecognized Option Type"
 // RFC 9673 sec 5.2.1: "the router implementation SHOULD forward this packet subject to all normal policies and
 // forwarding rules."
+// RFC 4293 sec 5: "Octets from datagrams counted in ipSystemStatsInReceives MUST be counted here."
+// RFC 4293 sec 5: "Octets from datagrams counted in ipSystemStatsInMcastPkts MUST be counted here."
 static void d_ip6(uint8_t *work, const uint8_t *ip6, size_t avail)
 {
     DispatchIo *io = D_IO(work);

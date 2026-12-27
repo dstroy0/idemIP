@@ -469,6 +469,7 @@ static void expect_frame(unsigned index, uint8_t netif, const uint8_t *mac, uint
 // when there are no gateways."
 // RFC 1812 sec 4.2.2.9: "When a fixed TTL value is used, it MUST be configurable."
 // RFC 1812 sec 4.2.2.9: "The number SHOULD exceed the typical internet diameter"
+// RFC 4293 sec 5: "Octets from datagrams counted in ipSystemStatsOutTransmits MUST be counted here."
 void test_a_datagram_to_a_neighbor_goes_out_at_once(void)
 {
     learn(PEER0, g_peer_mac, 0u);
@@ -588,6 +589,8 @@ void test_a_datagram_with_no_identification_left_is_busy(void)
 // RFC 1812 sec 3.3.2: "The link layer MUST NOT report a Destination Unreachable error to IP solely because there is no
 // ARP cache entry for a destination; it SHOULD queue up to a small number of datagrams breifly while performing the ARP
 // request/reply sequence"
+// RFC 1042 sec 0: "must be done via the dynamic discovery procedure of the Address Resolution Protocol (ARP) [2]."
+// RFC 1042 sec 0: "It must also use ARP to translate Internet addresses to IEEE 802 addresses when needed."
 void test_a_datagram_waits_for_the_hardware_address(void)
 {
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0, 60u));
@@ -823,6 +826,7 @@ void test_the_nearest_interface_has_the_datagram(void)
 // RFC 1112 sec 6.2: "the routing logic must be changed to:"
 // RFC 1112 sec 6.2: "The IP source address of the outgoing datagram must be one of the individual addresses
 // corresponding to the outgoing interface."
+// RFC 4293 sec 5: "Octets from datagrams counted in ipSystemStatsOutMcastPkts MUST be counted here."
 void test_a_broadcast_and_a_group_need_no_resolution(void)
 {
     static const uint8_t group_mac[IDEMIP_MAC_LEN] = {0x01, 0x00, 0x5E, 0x01, 0x02, 0x03};

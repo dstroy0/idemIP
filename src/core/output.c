@@ -550,6 +550,9 @@ static void out_fail(uint8_t *work, uint8_t index)
 }
 
 // RFC 4293 sec 5 counts each datagram, and each fragment, that goes to a lower layer.
+//
+// RFC 4293 sec 5: "Octets from datagrams counted in ipSystemStatsOutTransmits MUST be counted here."
+// RFC 4293 sec 5: "Octets from datagrams counted in ipSystemStatsOutMcastPkts MUST be counted here."
 static void out_count_datagram(uint8_t *work, uint8_t version, uint32_t len, IdemIpPathCast cast)
 {
     const OutCounters *const counters = OUT_COUNTERS(version);
@@ -672,6 +675,9 @@ EMBED_ENUM_BYTE(OutAnswer,
 #if IDEMIP_ENABLE_IPV4
 
 // RFC 826.
+//
+// RFC 1042 sec 0: "must be done via the dynamic discovery procedure of the Address Resolution Protocol (ARP) [2]."
+// RFC 1042 sec 0: "It must also use ARP to translate Internet addresses to IEEE 802 addresses when needed."
 static OutAnswer out_ask4(uint8_t *work, OutRow *row)
 {
     uint8_t *const arp = OUT_CTX(work)->units.arp;

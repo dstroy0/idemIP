@@ -6,6 +6,8 @@
 //
 // test/ is exempt from the src/ style rules, so this reads as plain host C.
 
+#include "src/udp/udp.h"
+#include "src/udp/udp_defines.h"
 #include "src/udp/udp_out.h"
 #include "src/udp/udp_pcb.h"
 #include "test/support/nd_host.h"
@@ -162,6 +164,8 @@ void test_a_duplicate_address_gets_a_new_identifier(void)
 }
 
 // RFC 4862 sec 5.4.3: a solicitation of another node that tests the same address makes it a duplicate for both.
+//
+// RFC 4890 sec 4.1: "Node implementations must accept these messages delivered locally on a link"
 void test_a_test_of_the_same_address_by_another_node_is_a_duplicate(void)
 {
     hosts_up(1u);
@@ -1059,18 +1063,9 @@ void test_a_prefix_for_delegation_gives_no_address(void)
 #endif
 }
 
-// RFC 4861 sec 8.3: a Redirect of the first hop changes the next hop of its destination.
-//
-// RFC 8504 sec 5.4: "Hosts SHOULD support the processing of Redirect functionality."
-// RFC 9762 sec 7.4: "hosts supporting the P flag SHOULD process redirects unless configured otherwise."
-void test_a_redirect_changes_the_next_hop(void)
+// One Redirect of the first hop about @p better for the packets to g_far, from @p from.
+static void redirect(const uint8_t *better, const uint8_t *from)
 {
-    static const Addr6 better = {0xFEu, 0x80u, [15] = 0xA1u};
-    hosts_up(1u);
-    run_for(4000u);
-    advertise_prefix(9000u, 9000u);
-    run_for(3000u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_data(0u, g_far, NULL));
     message((uint8_t)IDEMIP_ICMP6_REDIRECT, IDEMIP_ICMP6_RD_HDR_LEN);
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = g_msg + IDEMIP_ICMP6_OFF_RD_TARGET, .src = better,
                .bytes = IDEMIP_IP6_ADDR_LEN);
@@ -1085,17 +1080,118 @@ void test_a_redirect_changes_the_next_hop(void)
         .src = global(0u), .dst = g_far, .payload_len = 8u, .next_hdr = DATA, .hop_limit = 33u};
     idemip_ip6_build(o + IDEMIP_ICMP6_ND_OPT_OFF_RD_DATA, &about);
     g_msg_len += 56u;
+    tell(from, global(0u));
+    run_for(1u);
+    (void)path_to(0u, g_far);
+}
+
+// RFC 4861 sec 8.3: a Redirect of the first hop changes the next hop of its destination.
+//
+// RFC 8504 sec 5.4: "Hosts SHOULD support the processing of Redirect functionality."
+// RFC 9762 sec 7.4: "hosts supporting the P flag SHOULD process redirects unless configured otherwise."
+void test_a_redirect_changes_the_next_hop(void)
+{
+    static const Addr6 better = {0xFEu, 0x80u, [15] = 0xA1u};
+    hosts_up(1u);
+    run_for(4000u);
+    advertise_prefix(9000u, 9000u);
+    run_for(3000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_data(0u, g_far, NULL));
     // From a node that is not the first hop it says nothing.
-    tell(better, global(0u));
-    run_for(1u);
-    (void)path_to(0u, g_far);
+    redirect(better, better);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_router, IDEMIP_OUTPUT_IO(g_host[0].u.output)->next_hop6, IDEMIP_IP6_ADDR_LEN);
-    tell(g_router, global(0u));
-    run_for(1u);
-    (void)path_to(0u, g_far);
+    redirect(better, g_router);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(better, IDEMIP_OUTPUT_IO(g_host[0].u.output)->next_hop6, IDEMIP_IP6_ADDR_LEN);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_mac[1], neighbor(0u, better)->lladdr, IDEMIP_MAC_LEN);
     TEST_ASSERT_TRUE(neighbor(0u, better)->is_router);
+}
+
+// RFC 4890 sec 4.4.4 has a control for what a node does with a Redirect. With it, the next hop stays, and the Neighbor
+// Cache learns nothing of the target.
+//
+// RFC 4890 sec 4.4.4: "Conformant nodes must provide configuration controls that allow nodes to control their behavior
+// with respect to Redirect messages"
+void test_a_host_can_take_no_redirect(void)
+{
+    static const Addr6 better = {0xFEu, 0x80u, [15] = 0xA1u};
+    for (unsigned off = 0u; off < 2u; off++)
+    {
+        setUp();
+        g_config[0].no_redirect = (embed_bool)(off != 0u);
+        hosts_up(1u);
+        run_for(4000u);
+        advertise_prefix(9000u, 9000u);
+        run_for(3000u);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_data(0u, g_far, NULL));
+        redirect(better, g_router);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY((off != 0u) ? g_router : better, IDEMIP_OUTPUT_IO(g_host[0].u.output)->next_hop6,
+                                     IDEMIP_IP6_ADDR_LEN);
+        TEST_ASSERT_EQUAL_INT(off != 0u, neighbor(0u, better)->neighbor == IDEMIP_ND6_NONE);
+    }
+}
+
+#if IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_UDP_ZERO_CKSUM
+// A Packet Too Big about a datagram of @p octets from port @p from, with the Checksum @p sum. The return is the MTU
+// that the path has then.
+static uint16_t too_big(uint16_t mtu, uint16_t from, uint16_t sum, uint16_t octets)
+{
+    message((uint8_t)IDEMIP_ICMP6_PACKET_TOO_BIG, IDEMIP_ICMP6_ERR_HDR_LEN);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + 4u, .val = mtu, .width = MMGR_ENDIAN_32);
+    const IdemIpIp6BuildArgs about = {
+        .src = global(0u), .dst = g_far, .payload_len = 1400u, .next_hdr = IDEMIP_UDP_PROTO, .hop_limit = 33u};
+    uint8_t *const quote = g_msg + IDEMIP_ICMP6_ERR_HDR_LEN;
+    idemip_ip6_build(quote, &about);
+    udp_write.build(quote + IDEMIP_IPV6_HDR_LEN, from, 6000u, 1400u);
+    idemip_udp_set_cksum(quote + IDEMIP_IPV6_HDR_LEN, sum);
+    g_msg_len = IDEMIP_ICMP6_ERR_HDR_LEN + IDEMIP_IPV6_HDR_LEN + (size_t)octets;
+    tell_from(g_router, global(0u), 64u);
+    run_for(1u);
+    (void)path_to(0u, g_far);
+    return IDEMIP_OUTPUT_IO(g_host[0].u.output)->mtu;
+}
+#endif
+
+// RFC 6936 sec 4 item 10: an ICMPv6 message about a datagram with a zero Checksum counts where this node can have sent
+// that datagram. Its address, its port and the permission of the binding say so.
+//
+// RFC 6936 sec 4: "MUST provide appropriate checks concerning the consistency of the reported packet to verify that the
+// reported packet actually originated from the node, before acting upon the information"
+void test_an_error_about_a_zero_checksum_needs_the_binding_that_sent_it(void)
+{
+#if IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_UDP_ZERO_CKSUM
+    static uint8_t *udp;
+    static const Addr6 any = {0u};
+    idemip_test_borrow(&udp, IDEMIP_UDP_PCB_BORROW, idemip_owner_udp_pcb);
+    UdpPcb.clear(udp);
+    hosts_up(1u);
+    run_for(4000u);
+    advertise_prefix(9000u, 9000u);
+    run_for(3000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_data(0u, g_far, NULL));
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(1500u, too_big(1400u, 5000u, 0u, 8u), "the node has no table of bindings");
+    DispatchIo *const di = IDEMIP_DISPATCH_IO(g_host[0].u.dispatch);
+    di->bind_args.udp_pcb = udp;
+    Dispatch.bind(g_host[0].u.dispatch);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, di->status);
+    UdpPcbIo *const up = IDEMIP_UDP_PCB_IO(udp);
+    up->open_args = (UdpPcbOpenArgs){.ip_version = 6u};
+    UdpPcb.open(udp);
+    const uint16_t pcb = up->index;
+    up->bind_args = (UdpPcbAddrArgs){.ip = any, .index = pcb, .port = 5000u};
+    UdpPcb.bind(udp);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, up->status);
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(1500u, too_big(1400u, 5000u, 0u, 8u), "the binding sends no zero checksum");
+    up->opt_args = (UdpPcbOptArgs){.index = pcb, .ttl = 64u, .mcast_ttl = 1u, .zero_cksum_tx = EMBED_TRUE};
+    UdpPcb.set_opts(udp);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, up->status);
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(1500u, too_big(1400u, 5001u, 0u, 8u), "no binding has the port");
+    TEST_ASSERT_EQUAL_UINT16(1400u, too_big(1400u, 5000u, 0u, 8u));
+    // One with a checksum, and one that stops before it, have the rule of each other message.
+    TEST_ASSERT_EQUAL_UINT16(1390u, too_big(1390u, 5001u, 0x1234u, 8u));
+    TEST_ASSERT_EQUAL_UINT16(1380u, too_big(1380u, 5001u, 0u, 7u));
+#else
+    TEST_IGNORE_MESSAGE("the build has no zero checksum");
+#endif
 }
 
 // --- the other addresses, and the interface ----------------------------------

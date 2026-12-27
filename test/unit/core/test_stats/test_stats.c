@@ -276,6 +276,8 @@ void test_the_ip_ids_follow_the_rfc_4293_entry_order(void)
 
 // RFC 2578 sec 7.1.10: a Counter64 "monotonically increases until it reaches a maximum value of 2^64-1". Its low half
 // is the Counter32 of the same object (sec 7.1.6), which wraps alone. The interface counters and the gauges come next.
+//
+// RFC 4293 sec 5: "For those objects, the 32-bit value MUST be the low"
 void test_a_wrap_of_the_low_half_carries_into_the_high_half(void)
 {
     static const uint32_t high = IDEMIP_ENABLE_STATS_HC ? 1u : 0u;
@@ -919,6 +921,9 @@ static uint32_t icmp_read(uint8_t *w, uint8_t ip_version, uint8_t type, embed_bo
 // RFC 4293 sec 5: "The system should track each ICMP type value, even if that ICMP type is not supported by the
 // system." Each of the 256 types has a counter for each way and each version, and no two of them are one counter. An IP
 // version that the build does not have is refused for each type.
+//
+// RFC 4293 sec 3.2.10: "MUST be instantated after the first message with Type=X is received or transmitted."
+// RFC 4293 sec 5: "MUST be instantiated after the first message with Type=X is received or transmitted."
 void test_each_icmp_type_has_its_own_counters(void)
 {
     static const uint8_t versions[2] = {4u, 6u};

@@ -625,6 +625,8 @@ static embed_bool udp_pcb_zero_ok(const UdpPcbFields *fields, embed_bool zero_tx
 // RFC 1122 sec 4.1.4: "The application interface to UDP MUST provide the full services of the IP/transport interface"
 // RFC 1122 sec 4.1.4: "An application-layer program MUST be able to set the TTL and TOS values as well as IP options
 // for sending a UDP datagram"
+// RFC 6936 sec 4: "to indicate the set of ports that will be enabled to send datagrams with a zero UDP checksum."
+// RFC 6936 sec 4: "to indicate the set of ports that will be enabled to receive datagrams with a zero UDP checksum."
 void idemip_udp_pcb_set_opts(uint8_t *work)
 {
     if (!work)

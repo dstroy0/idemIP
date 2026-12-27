@@ -372,6 +372,8 @@ void test_a_probe_waits_for_room_in_the_ring(void)
 // already in use."
 // RFC 2131 sec 4.4.1: "The client SHOULD broadcast an ARP reply to announce the client's new IP address and clear any
 // outdated ARP cache entries in hosts on the client's subnet."
+// RFC 4039 sec 3.1: "The client SHOULD perform a final check on the parameters (e.g., ARP for allocated network
+// address)"
 void test_a_lease_comes_and_its_address_is_tested(void)
 {
 #if IDEMIP_ENABLE_UDP
@@ -414,6 +416,8 @@ void test_a_lease_comes_and_its_address_is_tested(void)
 // RFC 2131 sec 3.2: "If the client detects that the IP address in the DHCPACK message is already in use, the client
 // MUST send a DHCPDECLINE message to the server"
 // RFC 5227 sec 1: "the client MUST send a DHCPDECLINE message to the server"
+// RFC 4039 sec 3.1: "the client MUST send a DHCPDECLINE message to the server, and it restarts the configuration
+// process."
 void test_a_lease_of_an_address_of_another_host_is_declined(void)
 {
 #if IDEMIP_ENABLE_UDP

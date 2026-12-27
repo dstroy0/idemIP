@@ -482,6 +482,7 @@ void tearDown(void)
 // by setting the ECN bits in the IP header."
 // RFC 7084 sec 4.2: "If the WAN interface supports Ethernet encapsulation, then the IPv6 CE router MUST support IPv6
 // over Ethernet [RFC2464]."
+// RFC 4293 sec 5: "Octets from datagrams counted in ipSystemStatsOutTransmits MUST be counted here."
 void test_a_packet_to_a_known_neighbor_goes_out_at_once(void)
 {
     learn(0u, g_peer, g_peer_mac);
@@ -1171,6 +1172,8 @@ void test_a_full_ring_holds_a_packet_up(void)
 // --- groups and this host ----------------------------------------------------
 
 // RFC 2464 sec 7 has the hardware address of a group, and RFC 3493 sec 5.2 one hop as the default.
+//
+// RFC 4293 sec 5: "Octets from datagrams counted in ipSystemStatsOutMcastPkts MUST be counted here."
 void test_a_packet_to_a_group_needs_no_resolution(void)
 {
     static const uint8_t map[IDEMIP_MAC_LEN] = {0x33u, 0x33u, 0u, 0u, 0u, 0x99u};
@@ -1405,6 +1408,11 @@ static void too_big_on(uint8_t netif, uint32_t mtu, const uint8_t *src, const ui
         .src = src, .dst = dst, .payload_len = 1400u, .next_hdr = proto, .hop_limit = 9u};
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + 4, .val = mtu, .width = MMGR_ENDIAN_32);
     idemip_ip6_build(msg + IDEMIP_ICMP6_ERR_HDR_LEN, &quoted);
+    if (proto == IDEMIP_IP6_NH_UDP)
+    {
+        // A checksum of zero is for a datagram of a binding (RFC 6936 sec 4 item 10), and this host has none.
+        msg[IDEMIP_ICMP6_ERR_HDR_LEN + IDEMIP_IPV6_HDR_LEN + 6u] = 0x12u;
+    }
     receive_icmp(netif, router, g_own[netif], msg, sizeof msg);
 }
 

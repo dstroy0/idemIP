@@ -387,6 +387,10 @@ void idemip_icmp6_in_clear(uint8_t *work)
 // anycast address."
 //
 // RFC 4443 sec 2.4: "Implementations MUST observe the following rules when processing ICMPv6 messages"
+// RFC 4890 sec 4.3.4: "Note that the base ICMPv6 specification requires that received informational messages with
+// unknown types must be silently discarded."
+// RFC 4890 sec 4.4.5: "Note that the base ICMPv6 specification requires that received informational messages with
+// unknown types must be silently discarded."
 void idemip_icmp6_in_recv(uint8_t *work)
 {
     if (!work)

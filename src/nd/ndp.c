@@ -1480,10 +1480,12 @@ static void ndp_neighbor(uint8_t *work, const Nd6NeighborArgs *says, embed_bool 
 // TRUE for the target."
 // RFC 8504 sec 5.4: "Hosts SHOULD support the processing of Redirect functionality."
 // RFC 9762 sec 7.4: "hosts supporting the P flag SHOULD process redirects unless configured otherwise."
+// RFC 4890 sec 4.4.4: "Conformant nodes must provide configuration controls that allow nodes to control their behavior
+// with respect to Redirect messages"
 static embed_bool ndp_redirect(uint8_t *work, const NdpInputArgs *args)
 {
     const NdpBindArgs *const cfg = &NDP_CTX(work)->cfg;
-    if (cfg->router)
+    if (cfg->router || cfg->no_redirect)
     {
         return EMBED_TRUE;
     }
@@ -1567,6 +1569,7 @@ static void ndp_reply(uint8_t *work, uint8_t index, const uint8_t *asker, embed_
 //
 // RFC 4862 sec 5.4.1: "A node MUST silently discard any Neighbor Solicitation or Advertisement message that does not
 // pass the validity checks specified in [RFC4861]."
+// RFC 4890 sec 4.1: "Node implementations must accept these messages delivered locally on a link"
 static embed_bool ndp_solicited(uint8_t *work, const NdpInputArgs *args)
 {
     static const uint8_t groups[IDEMIP_IP6_ADDR_LEN] = {0xFFu, 0x02u, [11] = 0x01u, [12] = 0xFFu};

@@ -1160,6 +1160,8 @@ void test_the_directed_broadcast_of_our_subnet_is_local(void)
 // RFC 1812 sec 4.2.2.11: "A router MUST receive and process normally any packets sent to a multicast destination
 // address that the router has asked to receive."
 // RFC 1812 sec 5.2.2: "it still MUST discard the packet and still SHOULD log the error."
+// RFC 4293 sec 5: "Octets from datagrams counted in ipSystemStatsInReceives MUST be counted here."
+// RFC 4293 sec 5: "Octets from datagrams counted in ipSystemStatsInMcastPkts MUST be counted here."
 void test_ipv4_octets_groups_and_truncation_count_as_rfc_4293_has_them(void)
 {
     static const struct
@@ -2748,6 +2750,8 @@ void test_a_reply_with_no_transmit_buffer_is_busy(void)
 //
 // RFC 5227 sec 2.5: "the host MUST answer ARP Requests in the usual way required by the ARP specification [RFC826]."
 // RFC 5227 sec 2.6: "broadcast ARP Replies SHOULD NOT be used universally."
+// RFC 1042 sec 0: "Each host's implementation must know its own Internet address and respond to Address Resolution
+// requests appropriately."
 void test_an_arp_request_for_us_builds_a_reply(void)
 {
     size_t off = build_eth(g_frame, g_bcast_mac, (uint16_t)IDEMIP_ETHERTYPE_ARP);
@@ -3335,6 +3339,11 @@ void test_a_loopback_interface_carries_the_ipv6_address_loopif_owns(void)
 // silently discarded." icmp6_in raises IDEMIP_ICMP6_IN_ACT_DISCARD for that, for a message shorter
 // than its own type requires, and for one whose sec 2.3 checksum does not hold, and dispatch named
 // the flag nowhere.
+//
+// RFC 4890 sec 4.3.4: "Note that the base ICMPv6 specification requires that received informational messages with
+// unknown types must be silently discarded."
+// RFC 4890 sec 4.4.5: "Note that the base ICMPv6 specification requires that received informational messages with
+// unknown types must be silently discarded."
 void test_an_icmpv6_message_of_unknown_type_is_discarded(void)
 {
     size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
@@ -3626,6 +3635,12 @@ static void bind_udp6_zero_rx(void)
 // RFC 6936 sec 4 item 6: a port the application enabled receives "datagrams with a zero UDP
 // checksum". Item 8: such a port "MUST NOT log the datagram solely because the checksum value is
 // zero", so no error counter moves.
+//
+// RFC 6936 sec 4: "All implementations that support the zero UDP checksum method MUST conform to the requirements
+// defined below"
+// RFC 6936 sec 4: "to indicate the set of ports that will be enabled to receive datagrams with a zero UDP checksum."
+// RFC 6936 sec 4: "A port for which the zero UDP checksum has been enabled MUST NOT log the datagram solely because the
+// checksum value is zero."
 void test_a_zero_udp_checksum_reaches_an_ipv6_binding_that_enabled_it(void)
 {
     bind_udp6_zero_rx();
@@ -3648,6 +3663,11 @@ void test_a_zero_udp_checksum_reaches_an_ipv6_binding_that_enabled_it(void)
 // Item 7: such ports "MUST also allow reception using a calculated UDP checksum", and a nonzero
 // Checksum takes the usual test. A sum that fails is still a discard on a port with the mode, and
 // one that holds is still a delivery.
+//
+// RFC 6936 sec 4: "IPv6 nodes supporting usage of zero UDP checksums MUST also allow reception using a calculated UDP
+// checksum on all ports configured to allow zero UDP checksum usage."
+// RFC 6936 sec 4: "The receiving endpoint MUST use the reception method specified in RFC2460 when the checksum field is
+// not zero."
 void test_a_nonzero_udp_checksum_still_has_to_hold_on_a_zero_checksum_binding(void)
 {
     bind_udp6_zero_rx();
@@ -3782,6 +3802,9 @@ void test_an_ipv6_payload_length_past_the_frame_is_a_truncated_packet(void)
 }
 
 // RFC 4293 sec 5, the same octets for IPv6. A frame with too few of them counts what came.
+//
+// RFC 4293 sec 5: "Octets from datagrams counted in ipSystemStatsInReceives MUST be counted here."
+// RFC 4293 sec 5: "Octets from datagrams counted in ipSystemStatsInMcastPkts MUST be counted here."
 void test_ipv6_octets_count_as_rfc_4293_has_them(void)
 {
     const size_t ip = IDEMIP_ETH_HDR_LEN;
@@ -4189,6 +4212,7 @@ void test_an_mld_query_of_a_length_rfc_9777_does_not_define_is_ignored(void)
 // dropped before the group module, and a Done, which sec 5 gives no such rule, is not.
 //
 // RFC 9777 sec 5.1.14: "it MUST silently discard the message and SHOULD log a warning."
+// RFC 4890 sec 4.3.3: "Link-local multicast receiver notification messages (must have link- local source address)"
 void test_an_mld_query_or_report_from_a_source_that_is_not_link_local_is_dropped(void)
 {
     static const uint8_t unspecified[IDEMIP_IP6_ADDR_LEN] = {0};
@@ -4431,6 +4455,8 @@ void test_an_icmpv6_message_too_short_for_its_type_is_an_error(void)
 // off-link senders ... Because routers decrement the Hop Limit on all packets they forward, received
 // packets containing a Hop Limit of 255 must have originated from a neighbor." It is the whole of ND's
 // security model, and a forged Advertisement from off-link is what it stops.
+//
+// RFC 4890 sec 4.3.3: "Address Configuration and Router Selection messages (must be received with hop limit = 255)"
 void test_a_neighbor_solicitation_from_off_link_is_discarded(void)
 {
     uint8_t solicited[IDEMIP_IP6_ADDR_LEN];
