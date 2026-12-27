@@ -411,7 +411,11 @@ jobs:
 
       - name: Install elan
         run: |
-          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          # A pipe into the shell hides a download that failed, so the file comes first.
+          curl -sSfL --retry 6 --retry-all-errors --retry-delay 10 -o elan-init.sh \
+            https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh
+          sh elan-init.sh -y --default-toolchain none
+          rm elan-init.sh
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
 
       - name: Check the proofs

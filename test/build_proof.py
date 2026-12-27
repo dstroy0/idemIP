@@ -210,8 +210,9 @@ def jobs(tree):
         ]),
         "wcet-times": ([tree.make(), [sys.executable, "test/wcet/run.py", "times", tree.build, "--runs", "3"],
                         [sys.executable, "tools/dev_env/wcet.py", "--against", tree.build + "/wcet"]], [
+            # The least time that fails is 10 us, and a fast processor makes four turns or more in a nanosecond.
             ("an entry that got much slower", in_function("src/nd/nat64.c", "idemip_nat64_extract", "    volatile uint32_t planted = 0u;\n"
-             "    for (uint32_t i = 0u; i < 40000u; i++)\n    {\n        planted += i;\n    }\n"), r"Nat64\.extract took \d+ ns"),
+             "    for (uint32_t i = 0u; i < 2000000u; i++)\n    {\n        planted += i;\n    }\n"), r"Nat64\.extract took \d+ ns"),
         ]),
         "conditions": ([tree.make(SUITE), tree.test(), CONDITIONS + [tree.build]], [
             ("a condition with no effect of its own, on branches that are all taken", in_library(MASKED), 8),
