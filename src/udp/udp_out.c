@@ -182,7 +182,7 @@ static embed_bool udp_out_address(embed_u8 *work, const UdpOutSendArgs *args)
     to->label = args->label;
 #endif
     // RFC 6936 sec 4 item 3 has the application permit a zero Checksum for a port. No UDP-Lite binding has that.
-    if (to->dst_port == 0u || (args->no_cksum && !info->zero_cksum_tx) ||
+    if (to->dst_port == 0u || (args->no_cksum && !info->cksum.zero_tx) ||
         (info->lite && ctx->units.udplite == EMBED_NULL))
     {
         return EMBED_FALSE;
@@ -196,8 +196,8 @@ static embed_bool udp_out_address(embed_u8 *work, const UdpOutSendArgs *args)
         EMBED_CALL(memor.cpy, MemoriaCfg, .dst = to->src, .src = info->local_ip, .bytes = width);
     }
     const embed_bool group = udp_out_is_group(to, to->dst);
-    to->netif = idemip_pin_netif(group ? info->mcast_pin : info->pin);
-    to->ttl = group ? info->mcast_ttl : info->ttl;
+    to->netif = idemip_pin_netif(group ? info->mcast.pin : info->pin);
+    to->ttl = group ? info->mcast.ttl : info->ttl;
     return EMBED_TRUE;
 }
 
@@ -224,7 +224,7 @@ static embed_u16 udp_out_path(embed_u8 *work)
                               .netif = to->netif};
         Output.path6(ctx->units.output);
         header = IDEMIP_IPV6_HDR_LEN;
-        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = to->src, .src = out->src6, .bytes = EMBED_SIZEOF(out->src6));
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = to->src, .src = out->path.src6, .bytes = EMBED_SIZEOF(out->path.src6));
     }
 #endif
 #if IDEMIP_ENABLE_IPV4
@@ -244,12 +244,12 @@ static embed_u16 udp_out_path(embed_u8 *work)
         // Explicit cast narrows the sum of the two lengths, which is 28 at most
         header = (embed_u16)(header + out->label_len);
 #endif
-        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = to->src, .val = out->src, .width = MMGR_ENDIAN_32);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = to->src, .val = out->path.src, .width = MMGR_ENDIAN_32);
     }
 #endif
     UDP_OUT_IO(work)->error = out->error;
     // Explicit cast narrows a difference of two 16-bit lengths. Each MTU is longer than the header.
-    return (out->status == IDEMIP_OK) ? (embed_u16)(out->mtu - header) : 0u;
+    return (out->status == IDEMIP_OK) ? (embed_u16)(out->path.mtu - header) : 0u;
 }
 
 // --- the datagram ----------------------------------------------------------------
@@ -277,7 +277,7 @@ static void udp_out_head(const UdpOutTo *to, embed_u8 *udp, embed_u16 len, embed
 static embed_bool udp_out_lite(embed_u8 *work, embed_u16 len)
 {
     UdpOutCtx *const ctx = UDP_OUT_CTX(work);
-    const embed_u16 cov = IDEMIP_UDP_PCB_IO(ctx->units.udp_pcb)->info.cksum_len_tx;
+    const embed_u16 cov = IDEMIP_UDP_PCB_IO(ctx->units.udp_pcb)->info.cksum.len_tx;
     IDEMIP_UDPLITE_IO(ctx->units.udplite)->build_args =
         (UdpLiteBuildArgs){.dgram = ctx->buf,
                            .src = ctx->to.src,

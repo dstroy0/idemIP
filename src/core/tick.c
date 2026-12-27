@@ -663,7 +663,7 @@ static embed_bool t_service_netif(embed_u8 *work)
         return EMBED_FALSE;
     }
     IDEMIP_NETIF_IO(ctx->unit.netif)->now_ms = ctx->now_ms;
-    Netif.tick(ctx->unit.netif);
+    NetifAddr6.tick(ctx->unit.netif);
     return (embed_bool)(IDEMIP_NETIF_IO(ctx->unit.netif)->aged != 0u);
 #else
     (void)work;
@@ -760,15 +760,15 @@ static embed_bool t_undelivered(embed_u8 *work)
     }
     if (ctx->unit.dispatch != EMBED_NULL)
     {
-        const TickIfRow *const row = T_IF_AT(work, out->netif);
-        IDEMIP_DISPATCH_IO(ctx->unit.dispatch)->input_args = (DispatchInputArgs){.frame = out->frame,
-                                                                                 .len = out->frame_len,
+        const TickIfRow *const row = T_IF_AT(work, out->path.netif);
+        IDEMIP_DISPATCH_IO(ctx->unit.dispatch)->input_args = (DispatchInputArgs){.frame = out->back.frame,
+                                                                                 .len = out->back.len,
                                                                                  .out = row->f.out,
                                                                                  .out_cap = row->f.out_cap,
                                                                                  .now_ms = ctx->now_ms,
                                                                                  .rand = ctx->rand,
                                                                                  .desc = IDEMIP_DISPATCH_DESC_NONE,
-                                                                                 .netif = out->netif};
+                                                                                 .netif = out->path.netif};
         Dispatch.undelivered(ctx->unit.dispatch);
     }
     return EMBED_TRUE;
@@ -1365,7 +1365,7 @@ static embed_u32 t_until(embed_u8 *work, embed_u32 now)
     if (ctx->unit.netif != EMBED_NULL)
     {
         IDEMIP_NETIF_IO(ctx->unit.netif)->now_ms = now;
-        Netif.wait(ctx->unit.netif);
+        NetifAddr6.wait(ctx->unit.netif);
         until = t_less(until, IDEMIP_NETIF_IO(ctx->unit.netif)->until_ms);
     }
 #endif

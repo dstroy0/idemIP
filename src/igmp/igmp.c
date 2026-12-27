@@ -384,12 +384,12 @@ static void igmp_report_entry(embed_u8 *work, embed_u8 index)
     io->index = index;
     io->group = g->group;
     io->netif = g->netif;
-    io->state = g->state;
+    io->view.state = g->state;
     io->deadline_ms = g->deadline_ms;
-    io->last_reporter = g->last_reporter;
-    io->mode = g->mode;
-    io->nsrc = g->src_count;
-    io->version = igmp_version(&IGMP_CTX(work)->link[g->netif]);
+    io->view.last_reporter = g->last_reporter;
+    io->view.mode = g->mode;
+    io->view.nsrc = g->src_count;
+    io->view.version = igmp_version(&IGMP_CTX(work)->link[g->netif]);
 }
 
 // An entry that neither holds a record nor retransmits a change holds nothing, so it frees. Its bytes
@@ -412,17 +412,17 @@ static void igmp_result_clear(IgmpIo *io)
     io->index = IDEMIP_IGMP_NONE;
     io->group = 0u;
     io->netif = 0u;
-    io->state = IDEMIP_IGMP_NON_MEMBER;
-    io->mode = IDEMIP_IGMP_INCLUDE;
-    io->version = IDEMIP_IGMP_V3;
-    io->nsrc = 0u;
+    io->view.state = IDEMIP_IGMP_NON_MEMBER;
+    io->view.mode = IDEMIP_IGMP_INCLUDE;
+    io->view.version = IDEMIP_IGMP_V3;
+    io->view.nsrc = 0u;
     io->deadline_ms = 0u;
     io->expired = 0u;
-    io->last_reporter = EMBED_FALSE;
-    io->send_report = EMBED_FALSE;
-    io->send_leave = EMBED_FALSE;
-    io->report_v1 = EMBED_FALSE;
-    io->send_v3 = EMBED_FALSE;
+    io->view.last_reporter = EMBED_FALSE;
+    io->owe.report = EMBED_FALSE;
+    io->owe.leave = EMBED_FALSE;
+    io->owe.v1 = EMBED_FALSE;
+    io->owe.v3 = EMBED_FALSE;
     io->ssm_older = EMBED_FALSE;
 }
 
@@ -548,7 +548,7 @@ static void igmp_change_fire(embed_u8 *work, embed_u8 i, embed_u32 now_ms, embed
     {
         g->rtx_deadline_ms = now_ms + igmp_draw_open(mixer, (embed_u32)IDEMIP_IGMP_V3_UNSOLICITED_MS);
     }
-    IGMP_IO(work)->send_v3 = EMBED_TRUE;
+    IGMP_IO(work)->owe.v3 = EMBED_TRUE;
     IGMP_IO(work)->netif = g->netif;
 }
 
@@ -579,13 +579,13 @@ static void igmp_listen_old(embed_u8 *work, embed_u8 index, embed_bool was, embe
     const IdemIpIgmpVersion version = igmp_version(&IGMP_CTX(work)->link[g->netif]);
     if (was && !want)
     {
-        io->send_leave = (g->last_reporter && version == IDEMIP_IGMP_V2) ? EMBED_TRUE : EMBED_FALSE;
+        io->owe.leave = (g->last_reporter && version == IDEMIP_IGMP_V2) ? EMBED_TRUE : EMBED_FALSE;
         igmp_report_entry(work, index);
         EMBED_CALL(memor.set, MemoriaCfg, .dst = (embed_u8 *)g, .val = 0, .bytes = EMBED_SIZEOF(IgmpGroupFields));
-        io->state = IDEMIP_IGMP_NON_MEMBER;
+        io->view.state = IDEMIP_IGMP_NON_MEMBER;
         io->deadline_ms = 0u;
-        io->mode = IDEMIP_IGMP_INCLUDE;
-        io->nsrc = 0u;
+        io->view.mode = IDEMIP_IGMP_INCLUDE;
+        io->view.nsrc = 0u;
         io->status = IDEMIP_OK;
         return;
     }
@@ -594,8 +594,8 @@ static void igmp_listen_old(embed_u8 *work, embed_u8 index, embed_bool was, embe
         g->state = IDEMIP_IGMP_DELAYING_MEMBER;
         g->last_reporter = EMBED_TRUE;
         g->deadline_ms = io->group_args.now_ms + igmp_draw(io->group_args.rand, IDEMIP_IGMP_UNSOLICITED_REPORT_MS);
-        io->send_report = EMBED_TRUE;
-        io->report_v1 = (version == IDEMIP_IGMP_V1) ? EMBED_TRUE : EMBED_FALSE;
+        io->owe.report = EMBED_TRUE;
+        io->owe.v1 = (version == IDEMIP_IGMP_V1) ? EMBED_TRUE : EMBED_FALSE;
     }
     igmp_report_entry(work, index);
     io->status = IDEMIP_OK;
@@ -1018,7 +1018,7 @@ static void igmp_write_general(embed_u8 *work, embed_word *at, embed_u16 *nrec)
         if (*at + len > io->write_args.cap)
         {
             ctx->cursor = i;
-            io->more = EMBED_TRUE;
+            io->owe.more = EMBED_TRUE;
             return;
         }
         *at += igmp_current_put(io->write_args.out + *at, g);
@@ -1130,7 +1130,7 @@ void idemip_igmp_write(embed_u8 *work)
     IgmpCtx *ctx = IGMP_CTX(work);
     io->status = IDEMIP_ERR;
     io->out_len = 0u;
-    io->more = EMBED_FALSE;
+    io->owe.more = EMBED_FALSE;
     io->dest = 0u;
     if (!igmp_ready(work) || ctx->fired == IGMP_FIRED_NONE || io->write_args.out == EMBED_NULL ||
         io->write_args.cap < (embed_word)IDEMIP_IGMP_V3_REPORT_HDR)
@@ -1143,9 +1143,9 @@ void idemip_igmp_write(embed_u8 *work)
     if (ctx->fired == IGMP_FIRED_GENERAL)
     {
         igmp_write_general(work, &at, &nrec);
-        if (io->more && nrec == 0u)
+        if (io->owe.more && nrec == 0u)
         {
-            io->more = EMBED_FALSE;
+            io->owe.more = EMBED_FALSE;
             return;
         }
     }
@@ -1170,7 +1170,7 @@ void idemip_igmp_write(embed_u8 *work)
             at += put;
         }
     }
-    if (!io->more)
+    if (!io->owe.more)
     {
         ctx->fired = IGMP_FIRED_NONE;
     }
@@ -1198,10 +1198,10 @@ static embed_bool igmp_hold(embed_u8 *work)
     IgmpIo *const io = IGMP_IO(work);
     IgmpCtx *const ctx = IGMP_CTX(work);
     embed_u8 *const out = work + IDEMIP_IGMP_OFF_REPORT;
-    if (io->send_report || io->send_leave)
+    if (io->owe.report || io->owe.leave)
     {
-        const IdemIpIgmpType report = io->report_v1 ? IDEMIP_IGMP_TYPE_REPORT_V1 : IDEMIP_IGMP_TYPE_REPORT_V2;
-        out[IDEMIP_IGMP_OFF_TYPE] = (embed_u8)(io->send_leave ? IDEMIP_IGMP_TYPE_LEAVE : report);
+        const IdemIpIgmpType report = io->owe.v1 ? IDEMIP_IGMP_TYPE_REPORT_V1 : IDEMIP_IGMP_TYPE_REPORT_V2;
+        out[IDEMIP_IGMP_OFF_TYPE] = (embed_u8)(io->owe.leave ? IDEMIP_IGMP_TYPE_LEAVE : report);
         out[IDEMIP_IGMP_OFF_MAX_RESP] = 0u;
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + IDEMIP_IGMP_OFF_CKSUM, .val = 0u,
                    .width = MMGR_ENDIAN_16);
@@ -1210,10 +1210,10 @@ static embed_bool igmp_hold(embed_u8 *work)
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + IDEMIP_IGMP_OFF_CKSUM,
                    .val = idemip_cksum(out, IDEMIP_IGMP_MSG_LEN), .width = MMGR_ENDIAN_16);
         ctx->held_len = (embed_u16)IDEMIP_IGMP_MSG_LEN;
-        ctx->held_dst = io->send_leave ? IDEMIP_IGMP_ALL_ROUTERS : io->group;
+        ctx->held_dst = io->owe.leave ? IDEMIP_IGMP_ALL_ROUTERS : io->group;
         ctx->held_netif = io->netif;
-        io->send_report = EMBED_FALSE;
-        io->send_leave = EMBED_FALSE;
+        io->owe.report = EMBED_FALSE;
+        io->owe.leave = EMBED_FALSE;
         return EMBED_TRUE;
     }
     if (ctx->fired == IGMP_FIRED_NONE)
@@ -1249,9 +1249,9 @@ static void igmp_send(embed_u8 *work, embed_u32 now_ms)
     OutputIo *const send = IDEMIP_OUTPUT_IO(ctx->output);
     IgmpIo result;
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &result, .src = io, .bytes = EMBED_SIZEOF(result));
-    result.send_report = EMBED_FALSE;
-    result.send_leave = EMBED_FALSE;
-    result.send_v3 = EMBED_FALSE;
+    result.owe.report = EMBED_FALSE;
+    result.owe.leave = EMBED_FALSE;
+    result.owe.v3 = EMBED_FALSE;
     embed_bool held = (embed_bool)(ctx->held_len != 0u);
     while (held || igmp_hold(work))
     {
@@ -1594,7 +1594,7 @@ void idemip_igmp_query_in(embed_u8 *work)
         embed_u32 mixer = q->rand;
         igmp_query_v3(work, &mixer, max_resp_ms);
     }
-    io->version = after;
+    io->view.version = after;
 }
 
 // RFC 2236 sec 3: on another host's Report "while it has a timer running, it stops its timer for the
@@ -1740,7 +1740,7 @@ static void igmp_fire(embed_u8 *work)
             igmp_cancel(work, which);
         }
         io->netif = which;
-        io->version = igmp_version(l);
+        io->view.version = igmp_version(l);
         return;
     }
     if (kind == IGMP_DUE_GQ)
@@ -1752,7 +1752,7 @@ static void igmp_fire(embed_u8 *work)
             ctx->fired = IGMP_FIRED_GENERAL;
             ctx->fired_netif = which;
             ctx->cursor = 0u;
-            io->send_v3 = EMBED_TRUE;
+            io->owe.v3 = EMBED_TRUE;
         }
         return;
     }
@@ -1766,8 +1766,8 @@ static void igmp_fire(embed_u8 *work)
         g->state = IDEMIP_IGMP_IDLE_MEMBER;
         g->last_reporter = EMBED_TRUE;
         g->deadline_ms = 0u;
-        io->send_report = EMBED_TRUE;
-        io->report_v1 = (igmp_version(&ctx->link[g->netif]) == IDEMIP_IGMP_V1) ? EMBED_TRUE : EMBED_FALSE;
+        io->owe.report = EMBED_TRUE;
+        io->owe.v1 = (igmp_version(&ctx->link[g->netif]) == IDEMIP_IGMP_V1) ? EMBED_TRUE : EMBED_FALSE;
     }
     else if (kind == IGMP_DUE_GROUP)
     {
@@ -1781,7 +1781,7 @@ static void igmp_fire(embed_u8 *work)
             ctx->fired = IGMP_FIRED_GROUP;
             ctx->fired_index = which;
             ctx->fired_netif = g->netif;
-            io->send_v3 = EMBED_TRUE;
+            io->owe.v3 = EMBED_TRUE;
         }
     }
     else

@@ -174,6 +174,23 @@ typedef struct
     embed_u32 now_ms;
 } DadTickArgs;
 
+/** @brief What the host has to send now. */
+typedef struct
+{
+    embed_bool join;
+    embed_bool ns;
+    embed_bool na;
+} DadOwed;
+
+/** @brief What the procedure found. */
+typedef struct
+{
+    embed_bool looped;
+    embed_bool unique;
+    embed_bool duplicate;
+    embed_bool disable_ip;
+} DadVerdict;
+
 /**
  * @brief The operands and results of a call, in the caller's borrow.
  *
@@ -198,36 +215,36 @@ typedef struct
  * @var DadIo::state       where the machine is over that address
  * @var DadIo::sent        solicitations sent on it, against DupAddrDetectTransmits
  * @var DadIo::received    solicitations received on it from a node performing sec 5.4 (sec 5.4.3)
- * @var DadIo::join        RFC 4862 sec 5.4.2: "an interface MUST join the all-nodes multicast address and the
+ * @var DadOwed::join        RFC 4862 sec 5.4.2: "an interface MUST join the all-nodes multicast address and the
  *                         solicited-node multicast address of the tentative address"
- * @var DadIo::send_ns     a Neighbor Solicitation is due, "the solicitation's Target Address is set
+ * @var DadOwed::ns     a Neighbor Solicitation is due, "the solicitation's Target Address is set
  *                         to the address being checked, the IP source is set to the unspecified
  *                         address, and the IP destination is set to the solicited-node multicast
  *                         address of the target address" (sec 5.4.2)
  * @var DadIo::nonce       with IDEMIP_ENABLE_ND6_ENHANCED_DAD set, the IDEMIP_DAD_NONCE_LEN octets of
- *                         the Nonce field the solicitation of @ref DadIo::send_ns carries, in an RFC
+ *                         the Nonce field the solicitation of @ref DadOwed::ns carries, in an RFC
  *                         3971 sec 5.3.2 Nonce option of type IDEMIP_ICMP6_ND_OPT_NONCE. RFC 7527 sec
  *                         4.1: the sender "MUST include the nonce in the Nonce option included in the
  *                         NS(DAD)". EMBED_NULL on every other call.
- * @var DadIo::looped      the solicitation of ns_in carried a nonce this entry sent, so it is this
+ * @var DadVerdict::looped      the solicitation of ns_in carried a nonce this entry sent, so it is this
  *                         node's own come back. RFC 7527 sec 4.2: "If a match is found, the node SHOULD
  *                         log a system management message, SHOULD update any statistics counter, and
  *                         MUST drop the received message."
- * @var DadIo::unique      the procedure completed and the address "may be assigned to an interface"
- * @var DadIo::send_na     with IDEMIP_ENABLE_ND6_GRATUITOUS_NA set, an unsolicited Neighbor
+ * @var DadVerdict::unique      the procedure completed and the address "may be assigned to an interface"
+ * @var DadOwed::na     with IDEMIP_ENABLE_ND6_GRATUITOUS_NA set, an unsolicited Neighbor
  *                         Advertisement for @ref DadIo::target, an address that is not link-local,
  *                         is due. RFC 9131 sec 6.1.2: "If the address is preferred, then the
  *                         Override flag SHOULD NOT be set", and "The destination address SHOULD be
  *                         set to the all-routers multicast address". The Solicited flag is clear, as
  *                         RFC 4861 sec 7.2.6 gives an unsolicited one. The first comes on the call
- *                         that reports @ref DadIo::unique, and each next one RetransTimer later, up to
+ *                         that reports @ref DadVerdict::unique, and each next one RetransTimer later, up to
  *                         IDEMIP_ND6_MAX_NEIGHBOR_ADVERTISEMENT in all. For an optimistic address the
  *                         first comes with the first solicitation instead, since sec 6.1.2 sends it
  *                         when "A new Optimistic Address is assigned to the node interface". The
  *                         next ones come with the next solicitations, which are RetransTimer apart.
- * @var DadIo::duplicate   a test found the address in use, so it "MUST NOT be assigned to an
+ * @var DadVerdict::duplicate   a test found the address in use, so it "MUST NOT be assigned to an
  *                         interface" (sec 5.4.5)
- * @var DadIo::disable_ip  sec 5.4.5: the duplicate is a link-local address formed from a
+ * @var DadVerdict::disable_ip  sec 5.4.5: the duplicate is a link-local address formed from a
  *                         hardware-based interface identifier, so "IP operation on the interface
  *                         SHOULD be disabled"
  * @var DadIo::tentative   the target named a tentative address of this interface, which sec 5.4
@@ -239,7 +256,7 @@ typedef struct
  *                         an Optimistic Address from the unspecified address", and "The node MUST
  *                         reply to a Neighbor Solicitation for an Optimistic Address from a unicast
  *                         address, but the reply MUST have the Override flag cleared (O=0)." On a
- *                         call that reports @ref DadIo::send_na, RFC 9131 sec 6.1.2: "If the address
+ *                         call that reports @ref DadOwed::na, RFC 9131 sec 6.1.2: "If the address
  *                         is in the Optimistic state, then the Override flag MUST NOT be set."
  */
 typedef struct
@@ -261,15 +278,10 @@ typedef struct
     IdemIpDadState state;
     embed_u8 sent;
     embed_u8 received;
-    embed_bool join;
-    embed_bool send_ns;
-    embed_bool looped;
-    embed_bool unique;
-    embed_bool send_na;
-    embed_bool duplicate;
-    embed_bool disable_ip;
     embed_bool tentative;
     embed_bool optimistic;
+    DadOwed owe;
+    DadVerdict verdict;
 } DadIo;
 
 // ---------------------------------------------------------------------------

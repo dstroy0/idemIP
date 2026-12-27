@@ -268,10 +268,10 @@ int main(void)
   run_test(test_an_mldv1_specific_query_does_not_change_the_mode, "test_an_mldv1_specific_query_does_not_change_the_mode", 2221);
   run_test(test_resend_restates_every_group_of_the_interface, "test_resend_restates_every_group_of_the_interface", 2249);
   run_test(test_rfc4604_a_listen_with_no_source_is_refused_in_the_ssm_range, "test_rfc4604_a_listen_with_no_source_is_refused_in_the_ssm_range", 2299);
-  run_test(test_rfc9777_an_older_query_is_reported_for_the_log, "test_rfc9777_an_older_query_is_reported_for_the_log", 2337);
-  run_test(test_rfc9777_the_host_compatibility_mode_can_be_disabled, "test_rfc9777_the_host_compatibility_mode_can_be_disabled", 2357);
-  run_test(test_rfc4604_an_older_report_does_not_suppress_the_record_of_a_channel, "test_rfc4604_an_older_report_does_not_suppress_the_record_of_a_channel", 2378);
-  run_test(test_the_wait_reaches_each_timer, "test_the_wait_reaches_each_timer", 2430);
+  run_test(test_rfc9777_an_older_query_is_reported_for_the_log, "test_rfc9777_an_older_query_is_reported_for_the_log", 2338);
+  run_test(test_rfc9777_the_host_compatibility_mode_can_be_disabled, "test_rfc9777_the_host_compatibility_mode_can_be_disabled", 2358);
+  run_test(test_rfc4604_an_older_report_does_not_suppress_the_record_of_a_channel, "test_rfc4604_an_older_report_does_not_suppress_the_record_of_a_channel", 2379);
+  run_test(test_the_wait_reaches_each_timer, "test_the_wait_reaches_each_timer", 2431);
 
   return UNITY_END();
 }

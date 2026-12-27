@@ -503,10 +503,10 @@ static void tcp_up(const Units *u)
                                        .raw_pcb = u->raw,
                                        .vlan = u->link.vlan,
                                        .output = u->output,
-                                       .tcp_pcb = u->conn.pcb,
-                                       .tcp_in = u->conn.in,
-                                       .tcp_isn = u->conn.isn,
-                                       .tcp_out = u->conn.out};
+                                       .tcp.pcb = u->conn.pcb,
+                                       .tcp.in = u->conn.in,
+                                       .tcp.isn = u->conn.isn,
+                                       .tcp.out = u->conn.out};
     Dispatch.bind(u->dispatch);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     io->if_args = (DispatchIfArgs){.index = 0u}; // the queue holds a frame of no ring
@@ -716,7 +716,7 @@ static void meet(void)
     TcpIsn.fastopen_cookie(g_host[SERVER].u.conn.isn);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, isn->status);
     TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(g_host[CLIENT].u.conn.pcb);
-    TcpPcbFastOpenArgs *const path = &tp->fastopen_args;
+    TcpPcbFastOpenArgs *const path = &tp->cookie.args;
     *path = (TcpPcbFastOpenArgs){.local_ip = g_ip[CLIENT],
                                  .remote_ip = g_ip[SERVER],
                                  .now_ms = g_now,
@@ -726,7 +726,7 @@ static void meet(void)
                                  .cookie_len = isn->fastopen_args.cookie_len};
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = path->cookie, .src = isn->fastopen_args.cookie, .bytes = path->cookie_len);
     path->cookie[0] ^= g_run->lost ? 1u : 0u;
-    TcpPcb.fastopen_put(g_host[CLIENT].u.conn.pcb);
+    TcpFastopen.put(g_host[CLIENT].u.conn.pcb);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
 #endif
 }
@@ -753,10 +753,10 @@ static void open_both(void)
     TcpPcb.open(client->u.conn.pcb);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
     client->conn = tp->index;
-    tp->bind_args = (TcpPcbAddrArgs){.ip = g_ip[CLIENT], .port = CLIENT_PORT, .index = client->conn};
+    tp->addr.bind = (TcpPcbAddrArgs){.ip = g_ip[CLIENT], .port = CLIENT_PORT, .index = client->conn};
     TcpPcb.bind(client->u.conn.pcb);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
-    tp->connect_args = (TcpPcbAddrArgs){.ip = g_ip[SERVER], .port = SERVER_PORT, .index = client->conn};
+    tp->addr.connect = (TcpPcbAddrArgs){.ip = g_ip[SERVER], .port = SERVER_PORT, .index = client->conn};
     TcpPcb.connect(client->u.conn.pcb);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
     tp->opt_args = (TcpPcbOptArgs){

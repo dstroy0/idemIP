@@ -497,7 +497,7 @@ static const Nd6Io *forward_neighbor(embed_u8 *work, embed_u8 netif, const embed
     Nd6Io *const nd = IDEMIP_ND6_IO(cache);
     nd->tick_args.now_ms = FORWARD_IO(work)->input_args.now_ms;
     nd->neighbor_args = (Nd6NeighborArgs){.addr = addr, .state = IDEMIP_ND6_INCOMPLETE};
-    Nd6.neighbor_find(cache);
+    Nd6Cache.neighbor_find(cache);
     return nd;
 }
 

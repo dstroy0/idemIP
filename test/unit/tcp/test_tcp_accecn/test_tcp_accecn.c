@@ -1611,7 +1611,7 @@ void test_the_window_goes_down_and_no_cwr_is_owed(void)
     o->ctl.cwnd = 10u * MSS;
     o->ctl.ssthresh = 0xFFFFu;
     o->timer_args.smss = MSS;
-    TcpOut.cc_ecn(client.out);
+    TcpCc.ecn(client.out);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, o->status);
     TEST_ASSERT_LESS_THAN_UINT32(10u * MSS, o->ctl.cwnd);
     TEST_ASSERT_TRUE((o->ctl.flags & IDEMIP_TCP_CTL_CWR_OWED) == 0u);
@@ -1690,9 +1690,9 @@ static void dispatch_up(void)
     io->bind_args = (DispatchBindArgs){.netif = netif_mem,
                                        .vlan = vlan_mem,
                                        .ip4_addr = ip4_addr_mem,
-                                       .tcp_pcb = tcp_pcb_mem,
-                                       .tcp_in = server.in,
-                                       .tcp_isn = tcp_isn_mem};
+                                       .tcp.pcb = tcp_pcb_mem,
+                                       .tcp.in = server.in,
+                                       .tcp.isn = tcp_isn_mem};
     Dispatch.bind(work);
     io->if_args = (DispatchIfArgs){0};
     Dispatch.if_bind(work);

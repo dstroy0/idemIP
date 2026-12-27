@@ -405,10 +405,10 @@ static embed_u16 opened(const Ip4SecurityLabel *label)
     tcb()->open_args.ip_version = 4u;
     TcpPcb.open(u.tcp.pcb);
     const embed_u16 pcb = tcb()->index;
-    tcb()->bind_args = (TcpPcbAddrArgs){.ip = local_ip, .port = PORT, .index = pcb};
+    tcb()->addr.bind = (TcpPcbAddrArgs){.ip = local_ip, .port = PORT, .index = pcb};
     TcpPcb.bind(u.tcp.pcb);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, named(pcb, label));
-    tcb()->connect_args = (TcpPcbAddrArgs){.ip = remote_ip, .port = PEER_PORT, .index = pcb};
+    tcb()->addr.connect = (TcpPcbAddrArgs){.ip = remote_ip, .port = PEER_PORT, .index = pcb};
     TcpPcb.connect(u.tcp.pcb);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tcb()->status);
     return pcb;

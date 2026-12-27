@@ -139,8 +139,8 @@ void test_a_delegated_prefix_belongs_to_the_router_that_gave_it(void)
         out->path6_args = (OutputPath6Args){.dst = (i == 0u) ? g_far : host, .netif = IDEMIP_OUTPUT_NETIF_ANY};
         Output.path6(g_node[0].output);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
-        TEST_ASSERT_EQUAL_UINT8((i == 0u) ? index_of(WAN) : index_of(LAN), out->netif);
-        TEST_ASSERT_EQUAL_HEX8_ARRAY(ours, out->src6, IDEMIP_IP6_ADDR_LEN);
+        TEST_ASSERT_EQUAL_UINT8((i == 0u) ? index_of(WAN) : index_of(LAN), out->path.netif);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(ours, out->path.src6, IDEMIP_IP6_ADDR_LEN);
     }
 #else
     TEST_IGNORE_MESSAGE("the build keeps no prefix of a router");

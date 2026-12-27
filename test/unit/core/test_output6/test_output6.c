@@ -232,7 +232,7 @@ static void add_addr(embed_u8 netif, const embed_u8 *addr, IdemIpNetifAddr6State
                                       .valid_s = IDEMIP_NETIF_LIFETIME_INFINITE,
                                       .state = state,
                                       .index = netif};
-    Netif.add_addr6(netif_mem);
+    NetifAddr6.add(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nf->status);
 }
 
@@ -254,14 +254,14 @@ static void learn(embed_u8 netif, const embed_u8 *addr, const embed_u8 *mac)
 {
     nd(netif)->neighbor_args = (Nd6NeighborArgs){
         .addr = addr, .lladdr = mac, .state = IDEMIP_ND6_REACHABLE, .solicited = EMBED_TRUE, .override = EMBED_TRUE};
-    Nd6.neighbor_set(nd_mem[netif]);
+    Nd6Cache.neighbor_set(nd_mem[netif]);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nd(netif)->status);
 }
 
 static IdemIpNd6State state_of(embed_u8 netif, const embed_u8 *addr)
 {
     nd(netif)->neighbor_args.addr = addr;
-    Nd6.neighbor_find(nd_mem[netif]);
+    Nd6Cache.neighbor_find(nd_mem[netif]);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, nd(netif)->status, "the cache has no such neighbor");
     return nd(netif)->state;
 }
@@ -501,10 +501,10 @@ void test_a_packet_to_a_known_neighbor_goes_out_at_once(void)
     TEST_ASSERT_EQUAL_UINT8(NONE, idemip_ip6_next_hdr(ip));
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP_DEFAULT_TTL, idemip_ip6_hop_limit(ip));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_payload, ip + IDEMIP_IPV6_HDR_LEN, 100u);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_own[0], io()->src6, IDEMIP_IP6_ADDR_LEN);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_peer, io()->next_hop6, IDEMIP_IP6_ADDR_LEN);
-    TEST_ASSERT_EQUAL_UINT8(0u, io()->netif);
-    TEST_ASSERT_EQUAL_UINT16(1500u, io()->mtu);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_own[0], io()->path.src6, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_peer, io()->path.next_hop6, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_UINT8(0u, io()->path.netif);
+    TEST_ASSERT_EQUAL_UINT16(1500u, io()->path.mtu);
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP6_OUT_REQUESTS));
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP6_OUT_TRANSMITS));
     TEST_ASSERT_EQUAL_UINT32(140u, ctr(IDEMIP_STAT_IP6_OUT_OCTETS));
@@ -520,7 +520,7 @@ void test_a_packet_to_a_known_neighbor_goes_out_at_once(void)
 void test_a_packet_to_a_stale_neighbor_starts_its_probe(void)
 {
     nd(0u)->neighbor_args = (Nd6NeighborArgs){.addr = g_peer, .lladdr = g_peer_mac, .state = IDEMIP_ND6_STALE};
-    Nd6.neighbor_set(nd_mem[0]);
+    Nd6Cache.neighbor_set(nd_mem[0]);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(g_peer, 8u));
     TEST_ASSERT_EQUAL_UINT(1u, g_logged);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ND6_DELAY, state_of(0u, g_peer));
@@ -578,7 +578,7 @@ void test_a_send_can_prefer_a_public_address(void)
                                       .valid_s = IDEMIP_NETIF_LIFETIME_INFINITE,
                                       .state = IDEMIP_NETIF_ADDR6_PREFERRED,
                                       .temporary = EMBED_TRUE};
-    Netif.add_addr6(netif_mem);
+    NetifAddr6.add(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nf->status);
     add_router(0u, g_router[0], 0u);
     learn(0u, g_peer, g_peer_mac);
@@ -592,7 +592,7 @@ void test_a_send_can_prefer_a_public_address(void)
         io()->path6_args = (OutputPath6Args){.dst = g_peer, .netif = ANY, .prefer = asks[i]};
         Output.path6(work);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
-        TEST_ASSERT_EQUAL_HEX8_ARRAY(want, io()->src6, IDEMIP_IP6_ADDR_LEN);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(want, io()->path.src6, IDEMIP_IP6_ADDR_LEN);
         OutputSend6Args args = packet(g_peer, 20u);
         args.prefer = asks[i];
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send(&args));
@@ -632,7 +632,7 @@ void test_good_advice_on_a_path_confirms_its_neighbor(void)
     {
         nd(0u)->neighbor_args =
             (Nd6NeighborArgs){.addr = first_hop[i], .lladdr = g_peer_mac, .state = IDEMIP_ND6_STALE};
-        Nd6.neighbor_set(nd_mem[0]);
+        Nd6Cache.neighbor_set(nd_mem[0]);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(dst[i], 8u));
         advise_on(dst[i], IDEMIP_OUTPUT_ADVICE_NONE);
         TEST_ASSERT_EQUAL_INT(IDEMIP_ND6_DELAY, state_of(0u, first_hop[i]));
@@ -649,7 +649,7 @@ void test_advice_on_a_path_with_no_neighbor_changes_nothing(void)
 {
     advise_on(g_peer, IDEMIP_OUTPUT_ADVICE_GOOD);
     nd(0u)->neighbor_args.addr = g_peer;
-    Nd6.neighbor_find(nd_mem[0]);
+    Nd6Cache.neighbor_find(nd_mem[0]);
     TEST_ASSERT_NOT_EQUAL_INT(IDEMIP_OK, nd(0u)->status);
     advise_on(g_own[0], IDEMIP_OUTPUT_ADVICE_GOOD);
     TEST_ASSERT_EQUAL_UINT(0u, g_logged);
@@ -665,7 +665,7 @@ void test_a_far_host_is_behind_a_router(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(g_far, 8u));
     const embed_u8 *const ip = sent(0u, 1u, g_router_mac);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_far, idemip_ip6_dst(ip), IDEMIP_IP6_ADDR_LEN);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_router[0], io()->next_hop6, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_router[0], io()->path.next_hop6, IDEMIP_IP6_ADDR_LEN);
 }
 
 void test_operands_that_no_packet_can_have(void)
@@ -733,11 +733,11 @@ void test_path6_reports_and_sends_nothing(void)
     io()->path6_args = (OutputPath6Args){.dst = g_peer1, .netif = ANY};
     Output.path6(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_own[1], io()->src6, IDEMIP_IP6_ADDR_LEN);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_peer1, io()->next_hop6, IDEMIP_IP6_ADDR_LEN);
-    TEST_ASSERT_EQUAL_UINT8(1u, io()->netif);
-    TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP_DEFAULT_TTL, io()->hop_limit);
-    TEST_ASSERT_EQUAL_UINT16(1500u, io()->mtu);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_own[1], io()->path.src6, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_peer1, io()->path.next_hop6, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_UINT8(1u, io()->path.netif);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP_DEFAULT_TTL, io()->path.hop_limit);
+    TEST_ASSERT_EQUAL_UINT16(1500u, io()->path.mtu);
     io()->path6_args.dst = g_far;
     Output.path6(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
@@ -768,7 +768,7 @@ void test_a_packet_waits_for_the_address_of_its_neighbor(void)
     io()->solicit6_args = (OutputSolicit6Args){.target = g_peer, .netif = 0u};
     Output.solicit6(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
-    TEST_ASSERT_EQUAL_UINT8(0u, io()->netif);
+    TEST_ASSERT_EQUAL_UINT8(0u, io()->path.netif);
     solicitation(0u, 0u, EMBED_NULL, g_ll[0], g_peer);
     learn(0u, g_peer, g_peer_mac);
     TEST_ASSERT_EQUAL_UINT(1u, run_ticks(NOW));
@@ -883,7 +883,7 @@ static void forget(embed_u8 netif, const embed_u8 *addr)
 {
     TEST_ASSERT_EQUAL_INT(IDEMIP_ND6_INCOMPLETE, state_of(netif, addr));
     nd(netif)->neighbor_args.index = nd(netif)->neighbor;
-    Nd6.neighbor_remove(nd_mem[netif]);
+    Nd6Cache.neighbor_remove(nd_mem[netif]);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nd(netif)->status);
 }
 
@@ -979,7 +979,7 @@ static void fill_cache(embed_u8 netif)
     {
         const Addr6 other = G6(0u, (embed_u8)(0x40u + i));
         nd(netif)->neighbor_args = (Nd6NeighborArgs){.addr = other, .state = IDEMIP_ND6_INCOMPLETE};
-        Nd6.neighbor_set(nd_mem[netif]);
+        Nd6Cache.neighbor_set(nd_mem[netif]);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nd(netif)->status);
     }
 }
@@ -1036,14 +1036,14 @@ void test_a_router_that_was_passed_over_gets_a_probe(void)
     Nd6.router_set(nd_mem[0]);
     nd(0u)->neighbor_args =
         (Nd6NeighborArgs){.addr = g_router[1], .state = IDEMIP_ND6_INCOMPLETE, .is_router = EMBED_TRUE};
-    Nd6.neighbor_set(nd_mem[0]);
+    Nd6Cache.neighbor_set(nd_mem[0]);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(g_far, 20u));
     TEST_ASSERT_EQUAL_UINT(2u, g_logged);
     solicitation(0u, 0u, EMBED_NULL, g_ll[0], g_router[1]);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_far, idemip_ip6_dst(sent(1u, 0u, g_router_mac)), IDEMIP_IP6_ADDR_LEN);
     // The call reports the path of the packet, not the one of the probe.
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_router[0], io()->next_hop6, IDEMIP_IP6_ADDR_LEN);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_own[0], io()->src6, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_router[0], io()->path.next_hop6, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_own[0], io()->path.src6, IDEMIP_IP6_ADDR_LEN);
     // The packet after a path6 takes the path that the cache has by then, so path6 sends the probe.
     static const Addr6 far = G6(0x78u, 9u);
     io()->now_ms = NOW + IDEMIP_ND6_ROUTER_PROBE_MS;
@@ -1140,7 +1140,7 @@ void test_a_packet_that_is_too_big(void)
     args.df = EMBED_TRUE;
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, send(&args));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_TOO_BIG, io()->error);
-    TEST_ASSERT_EQUAL_UINT16(1280u, io()->mtu);
+    TEST_ASSERT_EQUAL_UINT16(1280u, io()->path.mtu);
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP6_OUT_FRAG_FAILS));
     TEST_ASSERT_EQUAL_UINT(0u, g_logged);
 #if IDEMIP_ENABLE_IP6_IDENT
@@ -1268,7 +1268,7 @@ void test_a_packet_to_this_host_stays_in_it(void)
     for (embed_word i = 0u; i < EMBED_SIZEOF(own) / EMBED_SIZEOF(own[0]); i++)
     {
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(own[i], 40u));
-        TEST_ASSERT_EQUAL_UINT8(ANY, io()->netif);
+        TEST_ASSERT_EQUAL_UINT8(ANY, io()->path.netif);
         const embed_u8 *const ip = looped();
         TEST_ASSERT_NOT_NULL(ip);
         TEST_ASSERT_EQUAL_HEX8_ARRAY(own[i], idemip_ip6_src(ip), IDEMIP_IP6_ADDR_LEN);
@@ -1400,7 +1400,7 @@ static embed_u16 mtu_of(const embed_u8 *dst, const embed_u8 *src)
     io()->path6_args = (OutputPath6Args){.dst = dst, .src = src, .netif = ANY};
     Output.path6(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
-    return io()->mtu;
+    return io()->path.mtu;
 }
 
 // RFC 4443 sec 3.2, about a packet of this host that a router could not take.
@@ -1642,7 +1642,7 @@ void test_one_address_on_two_links(void)
         io()->path6_args = (OutputPath6Args){.dst = peer, .src = mine, .netif = i};
         Output.path6(work);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
-        TEST_ASSERT_EQUAL_UINT16((i == 1u) ? 1300u : 1500u, io()->mtu);
+        TEST_ASSERT_EQUAL_UINT16((i == 1u) ? 1300u : 1500u, io()->path.mtu);
     }
 }
 
@@ -1806,7 +1806,7 @@ static const embed_u8 *expect_mld(unsigned index, embed_u8 netif, const embed_u8
 static void expect_nothing_owed(void)
 {
     const Mld6Io *const ml = IDEMIP_MLD6_IO(mld_mem);
-    TEST_ASSERT_FALSE(ml->send_report || ml->send_done || ml->send_v2);
+    TEST_ASSERT_FALSE(ml->owe.report || ml->owe.done || ml->owe.v2);
 }
 
 static void mld_tick(embed_u32 now_ms)
@@ -1965,7 +1965,7 @@ void test_a_report_from_no_address_goes_again(void)
         setUp();
         Mld6Io *const ml = listener_up();
         IDEMIP_NETIF_IO(netif_mem)->addr6_args = (NetifAddr6Args){.addr = g_ll[0], .index = 0u};
-        Netif.remove_addr6(netif_mem);
+        NetifAddr6.remove(netif_mem);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(netif_mem)->status);
         ml->query_args = (Mld6QueryArgs){.max_resp_ms = 1000u, .now_ms = NOW, .netif = 0u, .general = EMBED_TRUE};
         const embed_u8 type = (older != 0u) ? IDEMIP_ICMP6_MLD_REPORT : IDEMIP_ICMP6_MLD2_REPORT;
@@ -2014,7 +2014,7 @@ void test_a_report_with_no_path_ends(void)
     ml->bind_args.output = EMBED_NULL;
     Mld6.bind(mld_mem);
     Mld6.leave(mld_mem);
-    TEST_ASSERT_TRUE(ml->send_v2);
+    TEST_ASSERT_TRUE(ml->owe.v2);
     TEST_ASSERT_EQUAL_UINT(1u, g_logged);
     Mld6.bind(EMBED_NULL);
     mmgr_buf_zero(mld_mem, IDEMIP_MLD6_BORROW);
@@ -2065,7 +2065,7 @@ void test_a_bind_ends_the_message_that_waits(void)
     Mld6.bind(mld_mem);
     Mld6.leave(mld_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ml->status);
-    TEST_ASSERT_TRUE(ml->send_v2);
+    TEST_ASSERT_TRUE(ml->owe.v2);
     // The caller did not write that Report, and the send path of the next bind does not have it.
     (void)listener_up();
     g_room[0] = 100u;
@@ -2083,7 +2083,7 @@ void test_a_bind_takes_no_message_from_before_it(void)
     Mld6.query_in(mld_mem);
     Mld6.join(mld_mem);
     Mld6.leave(mld_mem);
-    TEST_ASSERT_TRUE(ml->send_done);
+    TEST_ASSERT_TRUE(ml->owe.done);
     (void)listener_up();
     mld_tick(NOW);
     expect_nothing_owed();
@@ -2177,7 +2177,7 @@ void test_a_tick_resolves_and_sends(void)
     // A probe of a neighbor goes to its hardware address (RFC 4861 sec 7.3.3).
     g_logged = 0u;
     nd(0u)->neighbor_args = (Nd6NeighborArgs){.addr = g_peer, .lladdr = g_peer_mac, .state = IDEMIP_ND6_PROBE};
-    Nd6.neighbor_set(nd_mem[0]);
+    Nd6Cache.neighbor_set(nd_mem[0]);
     ti->open_args.now_ms = NOW + 60000u;
     Tick.open(tick_mem);
     for (Tick.drain(tick_mem); ti->status == IDEMIP_OK; Tick.drain(tick_mem))
@@ -2314,7 +2314,7 @@ void test_a_packet_to_a_neighbor_needs_no_route(void)
     args.neighbor = EMBED_TRUE;
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send(&args));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(away, idemip_ip6_dst(sent(0u, 0u, g_peer_mac)), IDEMIP_IP6_ADDR_LEN);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(away, io()->next_hop6, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(away, io()->path.next_hop6, IDEMIP_IP6_ADDR_LEN);
 }
 
 // --- the packets of another host ---------------------------------------------
@@ -2406,10 +2406,10 @@ void test_a_packet_of_another_host_with_no_answer_comes_back(void)
 #if IDEMIP_ENABLE_ICMP_ERRORS
     Output.undelivered(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
-    TEST_ASSERT_EQUAL_UINT8(0u, io()->netif);
-    TEST_ASSERT_EQUAL_UINT16(IDEMIP_ETH_HDR_LEN + IDEMIP_IPV6_HDR_LEN + 60u, io()->frame_len);
-    TEST_ASSERT_EQUAL_HEX16(IDEMIP_ETHERTYPE_IPV6, idemip_eth_type(io()->frame));
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_hdr, io()->frame + IDEMIP_ETH_HDR_LEN, EMBED_SIZEOF(g_hdr));
+    TEST_ASSERT_EQUAL_UINT8(0u, io()->path.netif);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_ETH_HDR_LEN + IDEMIP_IPV6_HDR_LEN + 60u, io()->back.len);
+    TEST_ASSERT_EQUAL_HEX16(IDEMIP_ETHERTYPE_IPV6, idemip_eth_type(io()->back.frame));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_hdr, io()->back.frame + IDEMIP_ETH_HDR_LEN, EMBED_SIZEOF(g_hdr));
 #endif
     Output.undelivered(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, io()->status);

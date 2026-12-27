@@ -94,11 +94,11 @@ static void call_every_entry(embed_u8 *w)
     Netif.remove_addr4(w);
     Netif.get_addr4(w);
 #if IDEMIP_ENABLE_IPV6
-    Netif.add_addr6(w);
-    Netif.remove_addr6(w);
-    Netif.find_addr6(w);
-    Netif.get_addr6(w);
-    Netif.tick(w);
+    NetifAddr6.add(w);
+    NetifAddr6.remove(w);
+    NetifAddr6.find(w);
+    NetifAddr6.get(w);
+    NetifAddr6.tick(w);
 #endif
 }
 
@@ -304,16 +304,16 @@ void test_an_uncleared_borrow_is_refused(void)
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status, "set_offload read an uncleared borrow");
     Netif.find4(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status, "find4 read an uncleared borrow");
-    Netif.tick(work_a);
+    NetifAddr6.tick(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status, "tick read an uncleared borrow");
 #if IDEMIP_ENABLE_IPV6
-    Netif.add_addr6(work_a);
+    NetifAddr6.add(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status, "add_addr6 read an uncleared borrow");
-    Netif.remove_addr6(work_a);
+    NetifAddr6.remove(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status, "remove_addr6 read an uncleared borrow");
-    Netif.find_addr6(work_a);
+    NetifAddr6.find(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status, "find_addr6 read an uncleared borrow");
-    Netif.get_addr6(work_a);
+    NetifAddr6.get(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status, "get_addr6 read an uncleared borrow");
 #endif
 }
@@ -362,20 +362,20 @@ void test_an_index_past_the_table_is_refused(void)
     IDEMIP_NETIF_IO(work_a)->addr6_args.state = IDEMIP_NETIF_ADDR6_PREFERRED;
     IDEMIP_NETIF_IO(work_a)->addr6_args.valid_s = 100u;
     IDEMIP_NETIF_IO(work_a)->addr6_args.preferred_s = 100u;
-    Netif.add_addr6(work_a);
+    NetifAddr6.add(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status,
                                   "add_addr6 took an index past the table");
-    Netif.remove_addr6(work_a);
+    NetifAddr6.remove(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status,
                                   "remove_addr6 took an index past the table");
-    Netif.get_addr6(work_a);
+    NetifAddr6.get(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status,
                                   "get_addr6 took an index past the table");
 
     // And the slot inside one interface's addresses, which is a second bound of its own.
     IDEMIP_NETIF_IO(work_a)->addr6_args.index = 0u;
     IDEMIP_NETIF_IO(work_a)->addr6_args.slot = (embed_u8)IDEMIP_IP6_ADDRESSES;
-    Netif.get_addr6(work_a);
+    NetifAddr6.get(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status,
                                   "get_addr6 took a slot past this interface's addresses");
 #endif
@@ -446,7 +446,7 @@ void test_an_addr6_slot_past_the_table_is_refused(void)
     Netif.clear(work_a);
     IDEMIP_NETIF_IO(work_a)->addr6_args.index = 0u;
     IDEMIP_NETIF_IO(work_a)->addr6_args.slot = (embed_u8)IDEMIP_IP6_ADDRESSES;
-    Netif.get_addr6(work_a);
+    NetifAddr6.get(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status);
     TEST_ASSERT_NULL(IDEMIP_NETIF_IO(work_a)->addr6);
 }
@@ -460,7 +460,7 @@ void test_add_addr6_refuses_a_valid_lifetime_under_the_preferred_one(void)
     IDEMIP_NETIF_IO(work_a)->addr6_args.state = IDEMIP_NETIF_ADDR6_TENTATIVE;
     IDEMIP_NETIF_IO(work_a)->addr6_args.preferred_s = 600u;
     IDEMIP_NETIF_IO(work_a)->addr6_args.valid_s = 300u;
-    Netif.add_addr6(work_a);
+    NetifAddr6.add(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status);
 }
 
@@ -474,7 +474,7 @@ void test_add_addr6_refuses_the_invalid_state(void)
     IDEMIP_NETIF_IO(work_a)->addr6_args.state = IDEMIP_NETIF_ADDR6_INVALID;
     IDEMIP_NETIF_IO(work_a)->addr6_args.preferred_s = 300u;
     IDEMIP_NETIF_IO(work_a)->addr6_args.valid_s = 600u;
-    Netif.add_addr6(work_a);
+    NetifAddr6.add(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status);
 }
 
@@ -484,11 +484,11 @@ void test_addr6_entries_refuse_a_null_address(void)
     IDEMIP_NETIF_IO(work_a)->addr6_args.index = 0u;
     IDEMIP_NETIF_IO(work_a)->addr6_args.addr = EMBED_NULL;
     IDEMIP_NETIF_IO(work_a)->addr6_args.state = IDEMIP_NETIF_ADDR6_TENTATIVE;
-    Netif.add_addr6(work_a);
+    NetifAddr6.add(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status);
-    Netif.remove_addr6(work_a);
+    NetifAddr6.remove(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status);
-    Netif.find_addr6(work_a);
+    NetifAddr6.find(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status);
 }
 
@@ -499,7 +499,7 @@ void test_addr6_operands_on_two_borrows_are_independent(void)
     Netif.clear(work_b);
     IDEMIP_NETIF_IO(work_a)->addr6_args.addr = g_addr6_a;
     IDEMIP_NETIF_IO(work_b)->addr6_args.addr = g_addr6_b;
-    Netif.find_addr6(work_b);
+    NetifAddr6.find(work_b);
     TEST_ASSERT_EQUAL_PTR(g_addr6_a, IDEMIP_NETIF_IO(work_a)->addr6_args.addr);
     TEST_ASSERT_EQUAL_PTR(g_addr6_b, IDEMIP_NETIF_IO(work_b)->addr6_args.addr);
 }
@@ -531,11 +531,11 @@ void test_every_entry_is_present(void)
     TEST_ASSERT_NOT_NULL(Netif.find4);
     TEST_ASSERT_NOT_NULL(Netif.local4);
 #if IDEMIP_ENABLE_IPV6
-    TEST_ASSERT_NOT_NULL(Netif.add_addr6);
-    TEST_ASSERT_NOT_NULL(Netif.remove_addr6);
-    TEST_ASSERT_NOT_NULL(Netif.find_addr6);
-    TEST_ASSERT_NOT_NULL(Netif.get_addr6);
-    TEST_ASSERT_NOT_NULL(Netif.tick);
+    TEST_ASSERT_NOT_NULL(NetifAddr6.add);
+    TEST_ASSERT_NOT_NULL(NetifAddr6.remove);
+    TEST_ASSERT_NOT_NULL(NetifAddr6.find);
+    TEST_ASSERT_NOT_NULL(NetifAddr6.get);
+    TEST_ASSERT_NOT_NULL(NetifAddr6.tick);
 #endif
 }
 
@@ -684,13 +684,13 @@ static void add6(embed_u8 *w, embed_u8 index, const embed_u8 *a, IdemIpNetifAddr
     IDEMIP_NETIF_IO(w)->addr6_args.state = state;
     IDEMIP_NETIF_IO(w)->addr6_args.preferred_s = pref_s;
     IDEMIP_NETIF_IO(w)->addr6_args.valid_s = valid_s;
-    Netif.add_addr6(w);
+    NetifAddr6.add(w);
 }
 
 static void tick(embed_u8 *w, embed_u32 now_ms)
 {
     IDEMIP_NETIF_IO(w)->now_ms = now_ms;
-    Netif.tick(w);
+    NetifAddr6.tick(w);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_NETIF_IO(w)->status, "tick was refused");
 }
 
@@ -698,7 +698,7 @@ static embed_u8 state_at(embed_u8 *w, embed_u8 index, embed_u8 slot)
 {
     IDEMIP_NETIF_IO(w)->addr6_args.index = index;
     IDEMIP_NETIF_IO(w)->addr6_args.slot = slot;
-    Netif.get_addr6(w);
+    NetifAddr6.get(w);
     if (IDEMIP_NETIF_IO(w)->status != IDEMIP_OK)
     {
         return (embed_u8)IDEMIP_NETIF_ADDR6_INVALID;
@@ -775,13 +775,13 @@ void test_find_addr6_reports_neither_a_duplicate_nor_a_tentative_address(void)
     add6(work_a, 0u, g_addr6_a, IDEMIP_NETIF_ADDR6_DUPLICATE, 600u, 600u);
     IDEMIP_NETIF_IO(work_a)->addr6_args.addr = g_addr6_a;
     IDEMIP_NETIF_IO(work_a)->addr6_args.tentative = EMBED_FALSE;
-    Netif.find_addr6(work_a);
+    NetifAddr6.find(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status,
                                   "an address DAD found duplicate answered as the interface's own");
     // Not even the Target Address match takes a duplicate.
     IDEMIP_NETIF_IO(work_a)->addr6_args.addr = g_addr6_a;
     IDEMIP_NETIF_IO(work_a)->addr6_args.tentative = EMBED_TRUE;
-    Netif.find_addr6(work_a);
+    NetifAddr6.find(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status);
 
     Netif.clear(work_a);
@@ -789,12 +789,12 @@ void test_find_addr6_reports_neither_a_duplicate_nor_a_tentative_address(void)
     add6(work_a, 0u, g_addr6_a, IDEMIP_NETIF_ADDR6_TENTATIVE, 600u, 600u);
     IDEMIP_NETIF_IO(work_a)->addr6_args.addr = g_addr6_a;
     IDEMIP_NETIF_IO(work_a)->addr6_args.tentative = EMBED_FALSE;
-    Netif.find_addr6(work_a);
+    NetifAddr6.find(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status,
                                   "a tentative address answered an ordinary lookup");
     IDEMIP_NETIF_IO(work_a)->addr6_args.addr = g_addr6_a;
     IDEMIP_NETIF_IO(work_a)->addr6_args.tentative = EMBED_TRUE;
-    Netif.find_addr6(work_a);
+    NetifAddr6.find(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status,
                                   "the sec 5.4.3 Target Address match cannot see its own tentative address");
 
@@ -804,7 +804,7 @@ void test_find_addr6_reports_neither_a_duplicate_nor_a_tentative_address(void)
     add6(work_a, 0u, g_addr6_a, IDEMIP_NETIF_ADDR6_PREFERRED, 600u, 600u);
     IDEMIP_NETIF_IO(work_a)->addr6_args.addr = g_addr6_a;
     IDEMIP_NETIF_IO(work_a)->addr6_args.tentative = EMBED_FALSE;
-    Netif.find_addr6(work_a);
+    NetifAddr6.find(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status);
 }
 
@@ -820,7 +820,7 @@ void test_find_addr6_reports_an_optimistic_address(void)
                                   "add_addr6 took the wrong side on an optimistic address");
     IDEMIP_NETIF_IO(work_a)->addr6_args.addr = g_addr6_a;
     IDEMIP_NETIF_IO(work_a)->addr6_args.tentative = EMBED_FALSE;
-    Netif.find_addr6(work_a);
+    NetifAddr6.find(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ENABLE_ND6_OPTIMISTIC_DAD ? IDEMIP_OK : IDEMIP_ERR,
                                   IDEMIP_NETIF_IO(work_a)->status, "an optimistic address missed an ordinary lookup");
 
@@ -1640,7 +1640,7 @@ void test_add_addr6_then_get_addr6_round_trips(void)
 
     IDEMIP_NETIF_IO(work_a)->addr6_args.index = 0u;
     IDEMIP_NETIF_IO(work_a)->addr6_args.slot = slot;
-    Netif.get_addr6(work_a);
+    NetifAddr6.get(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(v6_rfc4291_a, IDEMIP_NETIF_IO(work_a)->addr6, IDEMIP_IP6_ADDR_LEN);
     TEST_ASSERT_EQUAL_INT(IDEMIP_NETIF_ADDR6_TENTATIVE, IDEMIP_NETIF_IO(work_a)->addr6_state);
@@ -1697,7 +1697,7 @@ void test_add_addr6_rewrites_an_address_the_interface_already_holds(void)
     // Slot 1 is still free, so the rewrite took no second slot.
     IDEMIP_NETIF_IO(work_a)->addr6_args.index = 0u;
     IDEMIP_NETIF_IO(work_a)->addr6_args.slot = 1u;
-    Netif.get_addr6(work_a);
+    NetifAddr6.get(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status);
 }
 
@@ -1756,7 +1756,7 @@ void test_remove_addr6_frees_the_slot(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status);
 
     IDEMIP_NETIF_IO(work_a)->addr6_args.addr = v6_rfc4291_a;
-    Netif.remove_addr6(work_a);
+    NetifAddr6.remove(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_NETIF_IO(work_a)->slot);
 
@@ -1765,7 +1765,7 @@ void test_remove_addr6_frees_the_slot(void)
     // Gone, and no tick brings it back, so a second remove is ERR.
     IDEMIP_NETIF_IO(work_a)->addr6_args.index = 0u;
     IDEMIP_NETIF_IO(work_a)->addr6_args.addr = v6_rfc4291_a;
-    Netif.remove_addr6(work_a);
+    NetifAddr6.remove(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status);
 }
 
@@ -1784,7 +1784,7 @@ void test_find_addr6_reports_the_interface_and_the_slot(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status);
 
     IDEMIP_NETIF_IO(work_a)->addr6_args.addr = v6_rfc4291_b;
-    Netif.find_addr6(work_a);
+    NetifAddr6.find(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_NETIF_IO(work_a)->index);
     TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_NETIF_IO(work_a)->slot);
@@ -1793,7 +1793,7 @@ void test_find_addr6_reports_the_interface_and_the_slot(void)
 
     // No interface holds it, and no retry changes that.
     IDEMIP_NETIF_IO(work_a)->addr6_args.addr = v6_fill[3];
-    Netif.find_addr6(work_a);
+    NetifAddr6.find(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status);
     TEST_ASSERT_NULL(IDEMIP_NETIF_IO(work_a)->addr6);
 }
@@ -1805,7 +1805,7 @@ void test_get_addr6_refuses_a_free_slot(void)
     up(work_a, 0u, phy_a, g_mac_a, 1500u);
     IDEMIP_NETIF_IO(work_a)->addr6_args.index = 0u;
     IDEMIP_NETIF_IO(work_a)->addr6_args.slot = 0u;
-    Netif.get_addr6(work_a);
+    NetifAddr6.get(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status);
     TEST_ASSERT_NULL(IDEMIP_NETIF_IO(work_a)->addr6);
 }
@@ -1886,7 +1886,7 @@ void test_tick_invalidates_an_address_when_its_valid_lifetime_expires(void)
     TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_NETIF_ADDR6_INVALID, state_at(work_a, 0u, 0u));
 
     IDEMIP_NETIF_IO(work_a)->addr6_args.addr = v6_rfc4291_a;
-    Netif.find_addr6(work_a);
+    NetifAddr6.find(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status);
 }
 
@@ -1968,12 +1968,12 @@ void test_unbind_drops_every_address_on_the_interface(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status);
 
     IDEMIP_NETIF_IO(work_a)->addr6_args.addr = v6_fill[0];
-    Netif.find_addr6(work_a);
+    NetifAddr6.find(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status);
 
     // The other interface's address is untouched.
     IDEMIP_NETIF_IO(work_a)->addr6_args.addr = v6_fill[1];
-    Netif.find_addr6(work_a);
+    NetifAddr6.find(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_NETIF_IO(work_a)->index);
 }
@@ -1998,7 +1998,7 @@ void test_the_addr6_tables_of_two_borrows_are_independent(void)
     TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_NETIF_IO(work_a)->aged);
 
     IDEMIP_NETIF_IO(work_b)->addr6_args.addr = v6_rfc4291_a;
-    Netif.find_addr6(work_b);
+    NetifAddr6.find(work_b);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(work_b)->status);
     TEST_ASSERT_EQUAL_INT(IDEMIP_NETIF_ADDR6_PREFERRED, IDEMIP_NETIF_IO(work_b)->addr6_state);
 }
@@ -2090,33 +2090,33 @@ void test_an_address_is_taken_on_its_own_terms_and_its_lifetimes_in_order(void)
     IDEMIP_NETIF_IO(work_a)->addr6_args.state = IDEMIP_NETIF_ADDR6_PREFERRED;
     IDEMIP_NETIF_IO(work_a)->addr6_args.valid_s = 200u;
     IDEMIP_NETIF_IO(work_a)->addr6_args.preferred_s = 100u;
-    Netif.add_addr6(work_a);
+    NetifAddr6.add(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status,
                                   "an address one octet away from the loopback was read as the loopback");
 
     // A state past the last one this build names.
     IDEMIP_NETIF_IO(work_a)->addr6_args.addr = g_addr6_b;
     IDEMIP_NETIF_IO(work_a)->addr6_args.state = (embed_u8)(IDEMIP_NETIF_ADDR6_OPTIMISTIC + 1u);
-    Netif.add_addr6(work_a);
+    NetifAddr6.add(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status, "an address took a state with no name");
 
     // A preferred lifetime past the valid one.
     IDEMIP_NETIF_IO(work_a)->addr6_args.state = IDEMIP_NETIF_ADDR6_PREFERRED;
     IDEMIP_NETIF_IO(work_a)->addr6_args.valid_s = 100u;
     IDEMIP_NETIF_IO(work_a)->addr6_args.preferred_s = 200u;
-    Netif.add_addr6(work_a);
+    NetifAddr6.add(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status,
                                   "a preferred lifetime past the valid one was taken");
 
     // A remove of an address this interface does not hold walks past the one it does.
     IDEMIP_NETIF_IO(work_a)->addr6_args.addr = g_addr6_b;
-    Netif.remove_addr6(work_a);
+    NetifAddr6.remove(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status,
                                   "an address the interface does not hold was removed");
 
     // The one it does hold is still there.
     IDEMIP_NETIF_IO(work_a)->addr6_args.addr = not_loopback;
-    Netif.remove_addr6(work_a);
+    NetifAddr6.remove(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status);
 }
 #endif
@@ -2125,7 +2125,7 @@ void test_an_address_is_taken_on_its_own_terms_and_its_lifetimes_in_order(void)
 static embed_u32 wait_at(embed_u32 now_ms)
 {
     IDEMIP_NETIF_IO(work_a)->now_ms = now_ms;
-    Netif.wait(work_a);
+    NetifAddr6.wait(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status);
     return IDEMIP_NETIF_IO(work_a)->until_ms;
 }
@@ -2136,8 +2136,8 @@ static embed_u32 wait_at(embed_u32 now_ms)
 void test_the_wait_reaches_each_lifetime(void)
 {
 #if IDEMIP_ENABLE_IPV6
-    Netif.wait(EMBED_NULL);
-    Netif.wait(work_a);
+    NetifAddr6.wait(EMBED_NULL);
+    NetifAddr6.wait(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status, "no clear ran");
     Netif.clear(work_a);
     up(work_a, 0u, phy_a, g_mac_a, 1500u);

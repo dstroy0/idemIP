@@ -295,7 +295,7 @@ static embed_bool rslv_path(embed_u8 *work, embed_u8 *local)
     {
         out->path6_args = (OutputPath6Args){.dst = ctx->to.addr, .netif = ctx->to.netif};
         Output.path6(ctx->cfg.output);
-        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = local, .src = out->src6, .bytes = IDEMIP_IP6_ADDR_LEN);
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = local, .src = out->path.src6, .bytes = IDEMIP_IP6_ADDR_LEN);
     }
 #endif
 #if IDEMIP_ENABLE_IPV4
@@ -306,7 +306,7 @@ static embed_bool rslv_path(embed_u8 *work, embed_u8 *local)
             .dst = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = ctx->to.addr, .width = MMGR_ENDIAN_32),
             .netif = ctx->to.netif};
         Output.path4(ctx->cfg.output);
-        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = local, .val = out->src, .width = MMGR_ENDIAN_32);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = local, .val = out->path.src, .width = MMGR_ENDIAN_32);
     }
 #endif
     return (embed_bool)(out->status == IDEMIP_OK);
@@ -479,10 +479,10 @@ static embed_bool rslv_open(embed_u8 *work, embed_u16 port)
         return EMBED_FALSE;
     }
     const embed_u16 pcb = tp->index;
-    tp->bind_args =
+    tp->addr.bind =
         (TcpPcbAddrArgs){.ip = local, .rand = rslv_random(work), .index = pcb, .pin = idemip_pin(ctx->to.netif)};
     TcpPcb.bind(ctx->cfg.tcp_pcb);
-    tp->connect_args = (TcpPcbAddrArgs){.ip = ctx->to.addr, .index = pcb, .port = port};
+    tp->addr.connect = (TcpPcbAddrArgs){.ip = ctx->to.addr, .index = pcb, .port = port};
     TcpPcb.connect(ctx->cfg.tcp_pcb);
     TcpOutIo *const out = rslv_run(work, pcb);
     out->run_args.rcv_wnd = IDEMIP_RESOLVER_STREAM_BYTES;

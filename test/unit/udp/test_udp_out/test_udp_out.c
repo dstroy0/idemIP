@@ -127,7 +127,7 @@ static void netif_up(void)
                                       .valid_s = IDEMIP_NETIF_LIFETIME_INFINITE,
                                       .preferred_s = IDEMIP_NETIF_LIFETIME_INFINITE,
                                       .state = IDEMIP_NETIF_ADDR6_PREFERRED};
-    Netif.add_addr6(netif_mem);
+    NetifAddr6.add(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ni->status);
 #endif
 }
@@ -148,8 +148,8 @@ static void send_path_up(void)
                                        .netif = netif_mem,
                                        .loopif = loopif_mem,
                                        .vlan = vlan_mem,
-                                       .udp_pcb = udp_mem,
-                                       .udplite = lite_mem};
+                                       .udp.pcb = udp_mem,
+                                       .udp.lite = lite_mem};
 #if IDEMIP_ENABLE_IPV4
     static embed_u8 *arp_mem;
     static embed_u8 *addr4_mem;

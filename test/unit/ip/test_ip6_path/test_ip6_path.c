@@ -50,14 +50,14 @@ static void add_addr(embed_u8 netif, const embed_u8 *addr, IdemIpNetifAddr6State
                                       .valid_s = IDEMIP_NETIF_LIFETIME_INFINITE,
                                       .state = state,
                                       .index = netif};
-    Netif.add_addr6(netif_mem);
+    NetifAddr6.add(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nf->status);
 }
 
 static void drop_addr(embed_u8 netif, const embed_u8 *addr)
 {
     IDEMIP_NETIF_IO(netif_mem)->addr6_args = (NetifAddr6Args){.addr = addr, .index = netif};
-    Netif.remove_addr6(netif_mem);
+    NetifAddr6.remove(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(netif_mem)->status);
 }
 
@@ -106,7 +106,7 @@ static embed_u8 neighbor(embed_u8 netif, const embed_u8 *addr, IdemIpNd6State st
                                                  .is_router = EMBED_TRUE,
                                                  .solicited = solicited,
                                                  .override = EMBED_TRUE};
-    Nd6.neighbor_set(nd_mem[netif]);
+    Nd6Cache.neighbor_set(nd_mem[netif]);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nd(netif)->status);
     return nd(netif)->neighbor;
 }
@@ -115,7 +115,7 @@ static embed_u8 neighbor(embed_u8 netif, const embed_u8 *addr, IdemIpNd6State st
 static embed_bool cached(embed_u8 netif, const embed_u8 *src, const embed_u8 *dst)
 {
     nd(netif)->dest_args = (Nd6DestArgs){.src = src, .dst = dst};
-    Nd6.dest_find(nd_mem[netif]);
+    Nd6Cache.dest_find(nd_mem[netif]);
     return (embed_bool)(nd(netif)->status == IDEMIP_OK);
 }
 
@@ -274,7 +274,7 @@ void test_a_far_destination_goes_through_a_router(void)
 void test_a_redirect_can_make_a_destination_a_neighbor(void)
 {
     nd(0u)->dest_args = (Nd6DestArgs){.src = g_ll[0], .dst = g_far, .next_hop = g_far, .neighbor = IDEMIP_ND6_NONE};
-    Nd6.dest_set(nd_mem[0]);
+    Nd6Cache.dest_set(nd_mem[0]);
     TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(g_far, g_ll[0], ANY));
     expect(IDEMIP_PATH_UNICAST, 0u, g_ll[0], g_far);
 }
@@ -329,7 +329,7 @@ void test_forwarding_does_not_use_the_destination_cache(void)
     {
         nd(0u)->dest_args = (Nd6DestArgs){
             .src = source[i], .dst = g_far, .next_hop = g_router[2], .pmtu = 1300u, .neighbor = IDEMIP_ND6_NONE};
-        Nd6.dest_set(nd_mem[0]);
+        Nd6Cache.dest_set(nd_mem[0]);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nd(0u)->status);
     }
     TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask_forward(g_far, host, ANY));
@@ -387,7 +387,7 @@ void test_a_dead_router_gives_its_destinations_up(void)
     TEST_ASSERT_EQUAL_UINT8(index, nd(0u)->neighbor);
     TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(g_far, g_own[0], ANY));
     nd(0u)->neighbor_args.index = index;
-    Nd6.neighbor_remove(nd_mem[0]);
+    Nd6Cache.neighbor_remove(nd_mem[0]);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nd(0u)->status);
     TEST_ASSERT_FALSE(cached(0u, g_own[0], g_far));
 }
@@ -401,7 +401,7 @@ void test_a_probe_is_there_with_no_source_given(void)
     Nd6.router_set(nd_mem[0]);
     nd(0u)->neighbor_args =
         (Nd6NeighborArgs){.addr = g_router[1], .state = IDEMIP_ND6_INCOMPLETE, .is_router = EMBED_TRUE};
-    Nd6.neighbor_set(nd_mem[0]);
+    Nd6Cache.neighbor_set(nd_mem[0]);
     TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(g_far, EMBED_NULL, ANY));
     expect(IDEMIP_PATH_UNICAST, 0u, g_own[0], g_router[0]);
     TEST_ASSERT_TRUE(g_path.probed);
@@ -419,7 +419,7 @@ void test_a_better_router_that_is_dead_gets_a_probe(void)
     Nd6.router_set(nd_mem[0]);
     nd(0u)->neighbor_args =
         (Nd6NeighborArgs){.addr = g_router[1], .state = IDEMIP_ND6_INCOMPLETE, .is_router = EMBED_TRUE};
-    Nd6.neighbor_set(nd_mem[0]);
+    Nd6Cache.neighbor_set(nd_mem[0]);
     TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(g_far, g_own[0], ANY));
     expect(IDEMIP_PATH_UNICAST, 0u, g_own[0], g_router[0]);
     TEST_ASSERT_TRUE(g_path.probed);
@@ -480,7 +480,7 @@ void test_the_mtu_is_the_lowest_one(void)
     {
         nd(0u)->dest_args =
             (Nd6DestArgs){.src = g_own[0], .dst = g_far, .pmtu = reported[i], .neighbor = IDEMIP_ND6_NONE};
-        Nd6.dest_set(nd_mem[0]);
+        Nd6Cache.dest_set(nd_mem[0]);
         TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(g_far, g_own[0], ANY));
         TEST_ASSERT_EQUAL_UINT16((i == 0u) ? 1300u : 1360u, g_path.mtu);
     }
@@ -503,7 +503,7 @@ void test_a_neighbor_and_a_group_have_an_estimate_too(void)
         const embed_u16 link_mtu = g_path.mtu;
         nd(0u)->dest_args =
             (Nd6DestArgs){.src = g_own[0], .dst = to[i], .next_hop = to[i], .pmtu = 1300u, .neighbor = IDEMIP_ND6_NONE};
-        Nd6.dest_set(nd_mem[0]);
+        Nd6Cache.dest_set(nd_mem[0]);
         TEST_ASSERT_GREATER_THAN_UINT16(1300u, link_mtu);
         TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(to[i], g_own[0], 0u));
         TEST_ASSERT_EQUAL_UINT16(1300u, g_path.mtu);

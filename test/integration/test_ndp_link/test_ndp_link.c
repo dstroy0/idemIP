@@ -428,10 +428,10 @@ void test_a_router_advertisement_configures_a_host(void)
     (void)path_to(0u, g_far);
     const OutputIo *const out = IDEMIP_OUTPUT_IO(g_host[0].u.output);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_router, out->next_hop6, IDEMIP_IP6_ADDR_LEN);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(own, out->src6, IDEMIP_IP6_ADDR_LEN);
-    TEST_ASSERT_EQUAL_UINT8(33u, out->hop_limit);
-    TEST_ASSERT_EQUAL_UINT16(1400u, out->mtu);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_router, out->path.next_hop6, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(own, out->path.src6, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_UINT8(33u, out->path.hop_limit);
+    TEST_ASSERT_EQUAL_UINT16(1400u, out->path.mtu);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_mac[ROUTER], neighbor(0u, g_router)->lladdr, IDEMIP_MAC_LEN);
     TEST_ASSERT_TRUE(neighbor(0u, g_router)->is_router);
     // sec 6.3.7: with a router there, the host stops asking.
@@ -443,7 +443,7 @@ void test_a_router_advertisement_configures_a_host(void)
     tell(g_router, g_all_nodes);
     run_for(1u);
     (void)path_to(0u, g_far);
-    TEST_ASSERT_FALSE(idemip_bytes_eq(g_router, out->next_hop6, IDEMIP_IP6_ADDR_LEN) && out->status == IDEMIP_OK);
+    TEST_ASSERT_FALSE(idemip_bytes_eq(g_router, out->path.next_hop6, IDEMIP_IP6_ADDR_LEN) && out->status == IDEMIP_OK);
 }
 
 // RFC 4861 sec 6.1.2 has a host discard an advertisement from an address that is not link-local, and one that a router
@@ -503,7 +503,7 @@ void test_the_lifetimes_of_an_address_end(void)
 void test_a_link_that_comes_back_has_new_temporary_addresses(void)
 {
     static const embed_u16 flags[2] = {(embed_u16)IDEMIP_NETIF_FLAG_LINK_UP, (embed_u16)IDEMIP_NETIF_FLAG_UP};
-    g_config[0].temporary = EMBED_TRUE;
+    g_config[0].flag.temporary = EMBED_TRUE;
     hosts_up(1u);
     run_for(4000u);
     advertise_prefix(90000u, 90000u);
@@ -515,7 +515,7 @@ void test_a_link_that_comes_back_has_new_temporary_addresses(void)
         Addr6 after;
         keep(stable, address(0u, 0x20u, IDEMIP_NETIF_ADDR6_PREFERRED, 0u));
         (void)path_to(0u, g_far);
-        keep(before, IDEMIP_OUTPUT_IO(g_host[0].u.output)->src6);
+        keep(before, IDEMIP_OUTPUT_IO(g_host[0].u.output)->path.src6);
         TEST_ASSERT_FALSE(idemip_bytes_eq(stable, before, IDEMIP_IP6_ADDR_LEN));
         set_flags(0u, 0u, flags[i]);
         run_for(1000u);
@@ -527,7 +527,7 @@ void test_a_link_that_comes_back_has_new_temporary_addresses(void)
         TEST_ASSERT_EQUAL_HEX8_ARRAY(stable, address(0u, 0x20u, IDEMIP_NETIF_ADDR6_PREFERRED, 0u), IDEMIP_IP6_ADDR_LEN);
         TEST_ASSERT_NULL_MESSAGE(address(0u, 0x20u, IDEMIP_NETIF_ADDR6_PREFERRED, 2u), "the old address is there too");
         (void)path_to(0u, g_far);
-        keep(after, IDEMIP_OUTPUT_IO(g_host[0].u.output)->src6);
+        keep(after, IDEMIP_OUTPUT_IO(g_host[0].u.output)->path.src6);
         TEST_ASSERT_FALSE(idemip_bytes_eq(stable, after, IDEMIP_IP6_ADDR_LEN));
         TEST_ASSERT_FALSE_MESSAGE(idemip_bytes_eq(before, after, IDEMIP_IP6_ADDR_LEN),
                                   "the two links have the same temporary address");
@@ -546,7 +546,7 @@ void test_a_link_that_comes_back_has_new_temporary_addresses(void)
 // specified in Section 3.4"
 void test_a_temporary_address_has_a_successor(void)
 {
-    g_config[0].temporary = EMBED_TRUE;
+    g_config[0].flag.temporary = EMBED_TRUE;
     hosts_up(1u);
     run_for(4000u);
     advertise_prefix(2592000u, 604800u);
@@ -562,7 +562,7 @@ void test_a_temporary_address_has_a_successor(void)
     TEST_ASSERT_NULL(address(0u, 0x20u, IDEMIP_NETIF_ADDR6_PREFERRED, 2u));
     // RFC 6724 rule 7 has the temporary one as the source.
     (void)path_to(0u, g_far);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(second, IDEMIP_OUTPUT_IO(g_host[0].u.output)->src6, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(second, IDEMIP_OUTPUT_IO(g_host[0].u.output)->path.src6, IDEMIP_IP6_ADDR_LEN);
     // The preferred lifetime is a day at most.
     g_logged = 0u;
     for (unsigned hour = 0u; hour < 25u; hour++)
@@ -572,7 +572,7 @@ void test_a_temporary_address_has_a_successor(void)
         TEST_ASSERT_NOT_NULL_MESSAGE(address(0u, 0x20u, IDEMIP_NETIF_ADDR6_PREFERRED, 1u), "no temporary address");
     }
     (void)path_to(0u, g_far);
-    TEST_ASSERT_FALSE(idemip_bytes_eq(second, IDEMIP_OUTPUT_IO(g_host[0].u.output)->src6, IDEMIP_IP6_ADDR_LEN));
+    TEST_ASSERT_FALSE(idemip_bytes_eq(second, IDEMIP_OUTPUT_IO(g_host[0].u.output)->path.src6, IDEMIP_IP6_ADDR_LEN));
 }
 
 // RFC 4862 sec 5.5: "Creation of global addresses as described in this section SHOULD be locally configurable."
@@ -583,7 +583,7 @@ void test_a_host_can_make_no_address_of_a_prefix(void)
     {
         setUp();
         // The bind arguments that a caller leaves at zero have the creation on.
-        g_config[0].no_autoconf = (embed_bool)(off != 0u);
+        g_config[0].flag.no_autoconf = (embed_bool)(off != 0u);
         hosts_up(1u);
         run_for(4000u);
         advertise_prefix(2592000u, 604800u);
@@ -595,7 +595,7 @@ void test_a_host_can_make_no_address_of_a_prefix(void)
         keep(peer, g_net);
         peer[15] = 0x99u;
         (void)path_to(0u, peer);
-        TEST_ASSERT_EQUAL_HEX8_ARRAY(peer, IDEMIP_OUTPUT_IO(g_host[0].u.output)->next_hop6, IDEMIP_IP6_ADDR_LEN);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(peer, IDEMIP_OUTPUT_IO(g_host[0].u.output)->path.next_hop6, IDEMIP_IP6_ADDR_LEN);
     }
 }
 
@@ -673,7 +673,7 @@ void test_a_datagram_can_prefer_the_public_address(void)
     static embed_u8 *udp_out;
     idemip_test_borrow(&udp_pcb, IDEMIP_UDP_PCB_BORROW, idemip_owner_udp_pcb);
     idemip_test_borrow(&udp_out, IDEMIP_UDP_OUT_BORROW, idemip_owner_udp_out);
-    g_config[0].temporary = EMBED_TRUE;
+    g_config[0].flag.temporary = EMBED_TRUE;
     hosts_up(1u);
     run_for(4000u);
     advertise_prefix(2592000u, 604800u);
@@ -711,7 +711,7 @@ void test_a_datagram_can_prefer_the_public_address(void)
                                           .prefer = asks[i]};
         UdpOut.send(udp_out);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
-        TEST_ASSERT_EQUAL_HEX8_ARRAY((i == 0u) ? stable : temporary, IDEMIP_OUTPUT_IO(g_host[0].u.output)->src6,
+        TEST_ASSERT_EQUAL_HEX8_ARRAY((i == 0u) ? stable : temporary, IDEMIP_OUTPUT_IO(g_host[0].u.output)->path.src6,
                                      IDEMIP_IP6_ADDR_LEN);
     }
 #else
@@ -723,7 +723,7 @@ void test_a_datagram_can_prefer_the_public_address(void)
 void test_an_optimistic_address_is_in_use_at_once(void)
 {
 #if IDEMIP_ENABLE_ND6_OPTIMISTIC_DAD
-    g_config[0].optimistic = EMBED_TRUE;
+    g_config[0].flag.optimistic = EMBED_TRUE;
     hosts_up(1u);
     run_for(4000u);
     advertise_prefix(9000u, 9000u);
@@ -891,7 +891,7 @@ void test_a_question_goes_to_the_name_server_of_a_router(void)
     g_questions = 0u;
     g_station = name_server;
 #if IDEMIP_RUNS_NAT64_DNS
-    g_config[0].no_nat64_query = EMBED_TRUE; // the case counts the questions of the application
+    g_config[0].flag.no_nat64_query = EMBED_TRUE; // the case counts the questions of the application
 #endif
     hosts_up(1u);
     run_for(4000u);
@@ -1104,9 +1104,9 @@ void test_a_redirect_changes_the_next_hop(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_data(0u, g_far, EMBED_NULL));
     // From a node that is not the first hop it says nothing.
     redirect(better, better);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_router, IDEMIP_OUTPUT_IO(g_host[0].u.output)->next_hop6, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_router, IDEMIP_OUTPUT_IO(g_host[0].u.output)->path.next_hop6, IDEMIP_IP6_ADDR_LEN);
     redirect(better, g_router);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(better, IDEMIP_OUTPUT_IO(g_host[0].u.output)->next_hop6, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(better, IDEMIP_OUTPUT_IO(g_host[0].u.output)->path.next_hop6, IDEMIP_IP6_ADDR_LEN);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_mac[1], neighbor(0u, better)->lladdr, IDEMIP_MAC_LEN);
     TEST_ASSERT_TRUE(neighbor(0u, better)->is_router);
 }
@@ -1122,15 +1122,15 @@ void test_a_host_can_take_no_redirect(void)
     for (unsigned off = 0u; off < 2u; off++)
     {
         setUp();
-        g_config[0].no_redirect = (embed_bool)(off != 0u);
+        g_config[0].flag.no_redirect = (embed_bool)(off != 0u);
         hosts_up(1u);
         run_for(4000u);
         advertise_prefix(9000u, 9000u);
         run_for(3000u);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_data(0u, g_far, EMBED_NULL));
         redirect(better, g_router);
-        TEST_ASSERT_EQUAL_HEX8_ARRAY((off != 0u) ? g_router : better, IDEMIP_OUTPUT_IO(g_host[0].u.output)->next_hop6,
-                                     IDEMIP_IP6_ADDR_LEN);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY((off != 0u) ? g_router : better,
+                                     IDEMIP_OUTPUT_IO(g_host[0].u.output)->path.next_hop6, IDEMIP_IP6_ADDR_LEN);
         TEST_ASSERT_EQUAL_INT(off != 0u, neighbor(0u, better)->neighbor == IDEMIP_ND6_NONE);
     }
 }
@@ -1152,7 +1152,7 @@ static embed_u16 too_big(embed_u16 mtu, embed_u16 from, embed_u16 sum, embed_u16
     tell_from(g_router, global(0u), 64u);
     run_for(1u);
     (void)path_to(0u, g_far);
-    return IDEMIP_OUTPUT_IO(g_host[0].u.output)->mtu;
+    return IDEMIP_OUTPUT_IO(g_host[0].u.output)->path.mtu;
 }
 #endif
 
@@ -1175,7 +1175,7 @@ void test_an_error_about_a_zero_checksum_needs_the_binding_that_sent_it(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_data(0u, g_far, EMBED_NULL));
     TEST_ASSERT_EQUAL_UINT16_MESSAGE(1500u, too_big(1400u, 5000u, 0u, 8u), "the node has no table of bindings");
     DispatchIo *const di = IDEMIP_DISPATCH_IO(g_host[0].u.dispatch);
-    di->bind_args.udp_pcb = udp;
+    di->bind_args.udp.pcb = udp;
     Dispatch.bind(g_host[0].u.dispatch);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, di->status);
     UdpPcbIo *const up = IDEMIP_UDP_PCB_IO(udp);
@@ -1294,7 +1294,7 @@ void test_an_interface_that_goes_down_begins_again(void)
 // RFC 4861 sec 6.2.7 and sec 7.2.4: a router takes no address from another one, and its answers have the Router flag.
 void test_a_router_configures_nothing_from_another_router(void)
 {
-    g_config[0].router = EMBED_TRUE;
+    g_config[0].flag.router = EMBED_TRUE;
     hosts_up(1u);
     run_for(4000u);
     TEST_ASSERT_EQUAL_UINT(0u, count(0u, (embed_u8)IDEMIP_ICMP6_ROUTER_SOLICIT));
@@ -1327,7 +1327,7 @@ static embed_u16 lifetime_of(const Packet *advert)
 // The default router of a host, or null.
 static const embed_u8 *router_of(embed_u8 at)
 {
-    return (send_data(at, g_far, EMBED_NULL) == IDEMIP_OK) ? IDEMIP_OUTPUT_IO(g_host[at].u.output)->next_hop6
+    return (send_data(at, g_far, EMBED_NULL) == IDEMIP_OK) ? IDEMIP_OUTPUT_IO(g_host[at].u.output)->path.next_hop6
                                                            : EMBED_NULL;
 }
 

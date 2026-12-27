@@ -132,7 +132,7 @@ EMBED_ENUM_BYTE(IdemIpIp4ForwardReason, IDEMIP_IP4_FORWARD_R_OK = 0, IDEMIP_IP4_
  * @var Ip4ForwardArgs::hdr          the datagram, at its RFC 791 sec 3.1 header
  * @var Ip4ForwardArgs::len          octets readable at @ref Ip4ForwardArgs::hdr, "the packet length
  *                                   reported by the Link Layer" of sec 5.2.2 test (1)
- * @var Ip4ForwardArgs::next_hop     what Ip4Route.lookup put in Ip4RouteIo::next_hop, host order
+ * @var Ip4ForwardArgs::next_hop     what Ip4Route.lookup put in Ip4RoutePath::next_hop, host order
  * @var Ip4ForwardArgs::in_addr      the receiving interface's own address, host order, RFC 1122
  *                                   sec 3.3.1.1 (a)
  * @var Ip4ForwardArgs::in_mask      its address mask, which sec 5.2.7.2 compares the source and the

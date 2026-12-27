@@ -201,9 +201,9 @@ static void fuzz_active_open(embed_u8 ip_version, const embed_u8 *local, const e
     TcpPcb.open(tcp_pcb_mem);
     FUZZ_CHECK(tp->status == IDEMIP_OK, "no TCB was free for the active OPEN");
     const embed_u16 pcb = tp->index;
-    tp->bind_args = (TcpPcbAddrArgs){.index = pcb, .ip = local, .port = (embed_u16)FUZZ_ACTIVE_PORT};
+    tp->addr.bind = (TcpPcbAddrArgs){.index = pcb, .ip = local, .port = (embed_u16)FUZZ_ACTIVE_PORT};
     TcpPcb.bind(tcp_pcb_mem);
-    tp->connect_args = (TcpPcbAddrArgs){.index = pcb, .ip = remote, .port = (embed_u16)FUZZ_PEER_PORT};
+    tp->addr.connect = (TcpPcbAddrArgs){.index = pcb, .ip = remote, .port = (embed_u16)FUZZ_PEER_PORT};
     TcpPcb.connect(tcp_pcb_mem);
     tp->pcb_args.index = pcb;
     TcpPcb.load(tcp_pcb_mem);
@@ -226,9 +226,9 @@ static void fuzz_time_wait(const embed_u8 *local, const embed_u8 *remote)
     TcpPcb.open(tcp_pcb_mem);
     FUZZ_CHECK(tp->status == IDEMIP_OK, "no TCB was free for the connection in TIME-WAIT");
     const embed_u16 pcb = tp->index;
-    tp->bind_args = (TcpPcbAddrArgs){.index = pcb, .ip = local, .port = (embed_u16)FUZZ_TCP_PORT};
+    tp->addr.bind = (TcpPcbAddrArgs){.index = pcb, .ip = local, .port = (embed_u16)FUZZ_TCP_PORT};
     TcpPcb.bind(tcp_pcb_mem);
-    tp->connect_args = (TcpPcbAddrArgs){.index = pcb, .ip = remote, .port = (embed_u16)FUZZ_OLD_PORT};
+    tp->addr.connect = (TcpPcbAddrArgs){.index = pcb, .ip = remote, .port = (embed_u16)FUZZ_OLD_PORT};
     TcpPcb.connect(tcp_pcb_mem);
     // sec 3.3.2 draws CLOSED to SYN-SENT, and that to TIME-WAIT.
     static const IdemIpTcpState path[] = {IDEMIP_TCP_STATE_SYN_SENT, IDEMIP_TCP_STATE_TIME_WAIT};
@@ -718,8 +718,8 @@ static void fuzz_output(embed_u32 now_ms)
                                          .netif = IDEMIP_OUTPUT_NETIF_ANY};
     Output.send4(output_mem);
     FUZZ_CHECK(send->status != IDEMIP_ERR, "the input took the path to a far host away");
-    FUZZ_CHECK(send->mtu >= IDEMIP_IP4_MIN_FORWARD_MTU, "a path MTU below the minimum of RFC 791");
-    FUZZ_CHECK(send->next_hop != FUZZ_LOCAL_IP4, "the path to a far host goes to this host");
+    FUZZ_CHECK(send->path.mtu >= IDEMIP_IP4_MIN_FORWARD_MTU, "a path MTU below the minimum of RFC 791");
+    FUZZ_CHECK(send->path.next_hop != FUZZ_LOCAL_IP4, "the path to a far host goes to this host");
     // One to a group that this host is in, and the Reports that a Query asked for.
     send->send4_args.dst = IDEMIP_IGMP_ALL_SYSTEMS;
     Output.send4(output_mem);
@@ -731,12 +731,10 @@ static void fuzz_output(embed_u32 now_ms)
     Mld6Io *const listeners = IDEMIP_MLD6_IO(mld6_mem);
     listeners->tick_args = (Mld6TickArgs){.now_ms = now_ms, .rand = now_ms};
     Mld6.tick(mld6_mem);
-    FUZZ_CHECK(listeners->status == IDEMIP_OK && !listeners->send_report && !listeners->send_done &&
-                   !listeners->send_v2,
+    FUZZ_CHECK(listeners->status == IDEMIP_OK && !listeners->owe.report && !listeners->owe.done && !listeners->owe.v2,
                "an MLD message stayed with the caller");
 #endif
-    FUZZ_CHECK(!groups->send_report && !groups->send_leave && !groups->send_v3,
-               "an IGMP message stayed with the caller");
+    FUZZ_CHECK(!groups->owe.report && !groups->owe.leave && !groups->owe.v3, "an IGMP message stayed with the caller");
 #if IDEMIP_ENABLE_IPV6
     fuzz_output6(now_ms);
 #endif
@@ -750,8 +748,8 @@ static void fuzz_output(embed_u32 now_ms)
 #if IDEMIP_ENABLE_FORWARD
     for (Output.undelivered(output_mem); send->status == IDEMIP_OK; Output.undelivered(output_mem))
     {
-        IDEMIP_DISPATCH_IO(work)->input_args = (DispatchInputArgs){.frame = send->frame,
-                                                                   .len = send->frame_len,
+        IDEMIP_DISPATCH_IO(work)->input_args = (DispatchInputArgs){.frame = send->back.frame,
+                                                                   .len = send->back.len,
                                                                    .out = out,
                                                                    .out_cap = EMBED_SIZEOF(out),
                                                                    .now_ms = now_ms,
@@ -932,7 +930,7 @@ static void fuzz_wire(void)
     ni->addr6_args.state = IDEMIP_NETIF_ADDR6_PREFERRED;
     ni->addr6_args.preferred_s = IDEMIP_NETIF_LIFETIME_INFINITE;
     ni->addr6_args.valid_s = IDEMIP_NETIF_LIFETIME_INFINITE;
-    Netif.add_addr6(netif_mem);
+    NetifAddr6.add(netif_mem);
     FUZZ_CHECK(ni->status == IDEMIP_OK, "the interface would not take its IPv6 address");
 #endif
 
@@ -1038,15 +1036,15 @@ static void fuzz_wire(void)
 #endif
 #endif
 #if IDEMIP_ENABLE_UDP
-    io->bind_args.udp_pcb = udp_mem;
-    io->bind_args.udplite = udplite_mem;
+    io->bind_args.udp.pcb = udp_mem;
+    io->bind_args.udp.lite = udplite_mem;
 #endif
 #if IDEMIP_ENABLE_TCP
-    io->bind_args.tcp_pcb = tcp_pcb_mem;
-    io->bind_args.tcp_in = tcp_in_mem;
-    io->bind_args.tcp_isn = tcp_isn_mem;
+    io->bind_args.tcp.pcb = tcp_pcb_mem;
+    io->bind_args.tcp.in = tcp_in_mem;
+    io->bind_args.tcp.isn = tcp_isn_mem;
 #if IDEMIP_ENABLE_TCP_AO
-    io->bind_args.tcp_ao = tcp_ao_mem;
+    io->bind_args.tcp.ao = tcp_ao_mem;
 #endif
 #endif
     Dispatch.bind(work);
@@ -1347,7 +1345,7 @@ static void fuzz_input(const embed_u8 *data, embed_word size, embed_bool with_ou
         };
         TcpOut.bind(tcp_out_mem);
         FUZZ_CHECK(IDEMIP_TCP_OUT_IO(tcp_out_mem)->status == IDEMIP_OK, "the send unit of TCP would not bind");
-        IDEMIP_DISPATCH_IO(work)->bind_args.tcp_out = tcp_out_mem;
+        IDEMIP_DISPATCH_IO(work)->bind_args.tcp.out = tcp_out_mem;
 #endif
         Dispatch.bind(work);
     }

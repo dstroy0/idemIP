@@ -138,7 +138,7 @@ void setUp(void)
     ni->addr6_args.state = IDEMIP_NETIF_ADDR6_PREFERRED;
     ni->addr6_args.preferred_s = IDEMIP_NETIF_LIFETIME_INFINITE;
     ni->addr6_args.valid_s = IDEMIP_NETIF_LIFETIME_INFINITE;
-    Netif.add_addr6(netif_mem);
+    NetifAddr6.add(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ni->status);
     Dispatch.clear(work);
     io()->bind_args = (DispatchBindArgs){.stats = stats_mem,
@@ -148,9 +148,9 @@ void setUp(void)
                                          .igmp = igmp_mem,
                                          .ip6_addr = ip6_addr_mem,
                                          .mld6 = mld6_mem,
-                                         .tcp_pcb = tcp_pcb_mem,
-                                         .tcp_in = tcp_in_mem,
-                                         .tcp_isn = tcp_isn_mem};
+                                         .tcp.pcb = tcp_pcb_mem,
+                                         .tcp.in = tcp_in_mem,
+                                         .tcp.isn = tcp_isn_mem};
     Dispatch.bind(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
     io()->if_args = (DispatchIfArgs){0};

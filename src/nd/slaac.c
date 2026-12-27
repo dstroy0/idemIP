@@ -292,12 +292,12 @@ static void slaac_clear_results(SlaacIo *io)
     io->addresses = 0u;
     io->valid_infinite = EMBED_FALSE;
     io->preferred_infinite = EMBED_FALSE;
-    io->created = EMBED_FALSE;
-    io->updated = EMBED_FALSE;
-    io->ignored = EMBED_FALSE;
-    io->two_hour = EMBED_FALSE;
-    io->deprecated = EMBED_FALSE;
-    io->invalidated = EMBED_FALSE;
+    io->event.created = EMBED_FALSE;
+    io->event.updated = EMBED_FALSE;
+    io->event.ignored = EMBED_FALSE;
+    io->event.two_hour = EMBED_FALSE;
+    io->event.deprecated = EMBED_FALSE;
+    io->event.invalidated = EMBED_FALSE;
     io->temporary = EMBED_FALSE;
     io->temporary_wanted = EMBED_FALSE;
     io->regenerate = EMBED_FALSE;
@@ -386,14 +386,14 @@ static void slaac_two_hour_rule(embed_u8 *work, SlaacEntry *e, IdemIpMs now, emb
         }
         else
         {
-            io->two_hour = EMBED_TRUE;
+            io->event.two_hour = EMBED_TRUE;
         }
         return;
     }
     e->valid_infinite = EMBED_FALSE;
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &e->valid_at,
                .count = now + (IdemIpMs)IDEMIP_SLAAC_TWO_HOURS_MS);
-    io->two_hour = EMBED_TRUE;
+    io->event.two_hour = EMBED_TRUE;
 }
 
 // --- temporary addresses, RFC 8981 -------------------------------------------
@@ -519,7 +519,7 @@ void idemip_slaac_link_local(embed_u8 *work)
     slaac_set_preferred(e, 0u, IDEMIP_SLAAC_LIFETIME_INFINITE);
     slaac_set_valid(e, 0u, IDEMIP_SLAAC_LIFETIME_INFINITE);
     slaac_publish(work, index);
-    io->created = EMBED_TRUE;
+    io->event.created = EMBED_TRUE;
     io->status = IDEMIP_OK;
 }
 
@@ -561,7 +561,7 @@ void idemip_slaac_prefix_in(embed_u8 *work)
 #endif
     if (!autonomous || slaac_is_link_local(a->prefix) || a->preferred_s > a->valid_s)
     {
-        io->ignored = EMBED_TRUE;
+        io->event.ignored = EMBED_TRUE;
         io->addresses = slaac_count(work);
         io->status = IDEMIP_OK;
         return;
@@ -575,7 +575,7 @@ void idemip_slaac_prefix_in(embed_u8 *work)
         // not equal 128 bits, the Prefix Information option MUST be ignored."
         if (a->valid_s == 0u || (embed_u32)a->prefix_len + (embed_u32)a->iid_bits != SLAAC_ADDR_BITS)
         {
-            io->ignored = EMBED_TRUE;
+            io->event.ignored = EMBED_TRUE;
             io->addresses = slaac_count(work);
             io->status = IDEMIP_OK;
             return;
@@ -610,7 +610,7 @@ void idemip_slaac_prefix_in(embed_u8 *work)
         slaac_set_preferred(e, now, a->preferred_s);
         slaac_set_valid(e, now, a->valid_s);
         slaac_publish(work, slot);
-        io->created = EMBED_TRUE;
+        io->event.created = EMBED_TRUE;
     }
     else
     {
@@ -619,7 +619,7 @@ void idemip_slaac_prefix_in(embed_u8 *work)
         slaac_two_hour_rule(work, e, now, a->valid_s, a->authenticated);
         slaac_set_preferred(e, now, a->preferred_s);
         slaac_publish(work, index);
-        io->updated = EMBED_TRUE;
+        io->event.updated = EMBED_TRUE;
     }
 
     // RFC 8981 sec 3.4 steps 1 and 3. sec 3.5: "if a temporary address becomes deprecated as result of
@@ -730,7 +730,7 @@ void idemip_slaac_tick(embed_u8 *work)
             slaac_publish(work, i);
             mmgr_buf_zero(e, EMBED_SIZEOF(*e));
             io->addresses = slaac_count(work);
-            io->invalidated = EMBED_TRUE;
+            io->event.invalidated = EMBED_TRUE;
             io->status = IDEMIP_OK;
             return;
         }
@@ -753,7 +753,7 @@ void idemip_slaac_tick(embed_u8 *work)
         {
             e->state = IDEMIP_SLAAC_ADDR_DEPRECATED;
             slaac_publish(work, i);
-            io->deprecated = EMBED_TRUE;
+            io->event.deprecated = EMBED_TRUE;
             io->status = IDEMIP_OK;
             return;
         }
@@ -809,7 +809,7 @@ void idemip_slaac_temporary_in(embed_u8 *work)
     // lifetime." The option was not a fault, so this is OK with ignored set.
     if (preferred_ms <= idemip_ms_from_s(IDEMIP_SLAAC_REGEN_ADVANCE_S))
     {
-        io->ignored = EMBED_TRUE;
+        io->event.ignored = EMBED_TRUE;
         io->addresses = slaac_count(work);
         io->status = IDEMIP_OK;
         return;
@@ -842,7 +842,7 @@ void idemip_slaac_temporary_in(embed_u8 *work)
     slaac_set_at(&e->valid_at, now + valid_ms);
     slaac_set_at(&e->preferred_at, now + preferred_ms);
     slaac_publish(work, slot);
-    io->created = EMBED_TRUE;
+    io->event.created = EMBED_TRUE;
     io->status = IDEMIP_OK;
 }
 

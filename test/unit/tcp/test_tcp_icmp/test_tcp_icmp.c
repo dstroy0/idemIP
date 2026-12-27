@@ -88,8 +88,8 @@ static void bind(embed_u8 *pcbs, embed_u8 *input)
                                          .ip4_addr = ip4_addr_mem,
                                          .icmp_in = icmp_in_mem,
                                          .icmp6_in = icmp6_in_mem,
-                                         .tcp_pcb = pcbs,
-                                         .tcp_in = input};
+                                         .tcp.pcb = pcbs,
+                                         .tcp.in = input};
     Dispatch.bind(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
     io()->if_args = (DispatchIfArgs){0};
@@ -138,7 +138,7 @@ void setUp(void)
     ni->addr6_args.state = IDEMIP_NETIF_ADDR6_PREFERRED;
     ni->addr6_args.preferred_s = IDEMIP_NETIF_LIFETIME_INFINITE;
     ni->addr6_args.valid_s = IDEMIP_NETIF_LIFETIME_INFINITE;
-    Netif.add_addr6(netif_mem);
+    NetifAddr6.add(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ni->status);
     Dispatch.clear(work);
     bind(tcp_pcb_mem, tcp_in_mem);
@@ -280,11 +280,11 @@ static embed_u16 connection(embed_u8 ip_version, IdemIpTcpState state)
     TcpPcb.open(tcp_pcb_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tcb()->status);
     const embed_u16 pcb = tcb()->index;
-    tcb()->bind_args =
+    tcb()->addr.bind =
         (TcpPcbAddrArgs){.index = pcb, .ip = (ip_version == 6u) ? g_local_ip6 : local4, .port = LOCAL_PORT};
     TcpPcb.bind(tcp_pcb_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tcb()->status);
-    tcb()->connect_args =
+    tcb()->addr.connect =
         (TcpPcbAddrArgs){.index = pcb, .ip = (ip_version == 6u) ? g_remote_ip6 : remote4, .port = REMOTE_PORT};
     TcpPcb.connect(tcp_pcb_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tcb()->status);
@@ -530,14 +530,14 @@ void test_an_error_stops_fast_open_on_its_path(void)
         embed_u8 remote4[IDEMIP_TCP_PCB_ADDR_BYTES] = {0u};
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = local4, .val = LOCAL_IP4, .width = MMGR_ENDIAN_32);
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = remote4, .val = REMOTE_IP4, .width = MMGR_ENDIAN_32);
-        tcb()->fastopen_args = (TcpPcbFastOpenArgs){.local_ip = local4,
-                                                    .remote_ip = remote4,
-                                                    .now_ms = io()->input_args.now_ms,
-                                                    .remote_port = REMOTE_PORT,
-                                                    .ip_version = 4u};
-        TcpPcb.fastopen_get(tcp_pcb_mem);
+        tcb()->cookie.args = (TcpPcbFastOpenArgs){.local_ip = local4,
+                                                  .remote_ip = remote4,
+                                                  .now_ms = io()->input_args.now_ms,
+                                                  .remote_port = REMOTE_PORT,
+                                                  .ip_version = 4u};
+        TcpFastopen.get(tcp_pcb_mem);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tcb()->status);
-        TEST_ASSERT_EQUAL_MESSAGE(row[i].off, tcb()->fastopen.off, "of the path");
+        TEST_ASSERT_EQUAL_MESSAGE(row[i].off, tcb()->cookie.info.off, "of the path");
     }
 #else
     TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_TCP_FASTOPEN or IDEMIP_ENABLE_TCP_ICMP is 0");
@@ -572,7 +572,7 @@ static embed_u16 path_mtu(void)
     out->path4_args = (OutputPath4Args){.dst = REMOTE_IP4, .netif = IDEMIP_OUTPUT_NETIF_ANY};
     Output.path4(output_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
-    return out->mtu;
+    return out->path.mtu;
 }
 #endif
 
@@ -689,8 +689,8 @@ void test_a_packet_too_big_reaches_its_connection(void)
     TcpOut.bind(tcp_out_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send->status);
     io()->bind_args.output = output_mem;
-    io()->bind_args.tcp_isn = isn_mem;
-    io()->bind_args.tcp_out = tcp_out_mem;
+    io()->bind_args.tcp.isn = isn_mem;
+    io()->bind_args.tcp.out = tcp_out_mem;
     Dispatch.bind(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
 

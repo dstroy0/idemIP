@@ -758,7 +758,7 @@ EMBED_STATIC_ASSERT(IDEMIP_ND6_MAX_NEIGHBOR_ADVERTISEMENT >= 1u && IDEMIP_ND6_MA
  *
  * sec 3.3: "A host MAY choose to configure a new address as an Optimistic Address." An Optimistic
  * address "is assigned to an interface and available for use, subject to restrictions, while its
- * uniqueness on a link is being verified" (sec 1.3). With 0, Dad.start and Netif.add_addr6 refuse it.
+ * uniqueness on a link is being verified" (sec 1.3). With 0, Dad.start and NetifAddr6.add refuse it.
  */
 #ifndef IDEMIP_ENABLE_ND6_OPTIMISTIC_DAD
 #define IDEMIP_ENABLE_ND6_OPTIMISTIC_DAD 1
@@ -1761,7 +1761,7 @@ EMBED_STATIC_ASSERT(
  *
  * The IP layer MUST detect the failure of a gateway and take another one (sec 3.3.1.5). With IDEMIP_ENABLE_IP_OUTPUT,
  * the send path gives the advice to @c Ip4Route.advise and sends each probe. Without it, the caller does, by
- * @c Ip4RouteIo::probe. With 0, @c Ip4Route.advise reports ERR and each gateway stays in use.
+ * @c Ip4RouteAsk::addr. With 0, @c Ip4Route.advise reports ERR and each gateway stays in use.
  */
 #ifndef IDEMIP_ENABLE_IP4_DEAD_GATEWAY
 #define IDEMIP_ENABLE_IP4_DEAD_GATEWAY 1
@@ -2112,7 +2112,7 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
  *
  * src/udp/udp_group.h has a record for each binding, group and interface, and makes the record of the interface from
  * them. A datagram to a group then goes to each binding that takes it from its source, and to no other. With 0, or with
- * @c DispatchBindArgs::udp_group at null, it goes to the one binding that matches best.
+ * @c DispatchUdp::group at null, it goes to the one binding that matches best.
  */
 #ifndef IDEMIP_ENABLE_UDP_GROUPS
 #define IDEMIP_ENABLE_UDP_GROUPS 1
@@ -2685,7 +2685,7 @@ EMBED_STATIC_ASSERT(IDEMIP_NAT64_RETRY_S >= 3600u && IDEMIP_NAT64_RETRY_S <= 604
 /**
  * @brief Temporary addresses on or off for one prefix (RFC 8981 sec 3.7): 1 on, 0 off.
  *
- * @c NdpBindArgs::temporary_rules has the prefixes. With 0, @c NdpBindArgs::temporary is the setting of each prefix.
+ * @c NdpBindArgs::temporary_rules has the prefixes. With 0, @c NdpFlags::temporary is the setting of each prefix.
  */
 #ifndef IDEMIP_ENABLE_ND6_TEMPORARY_RULES
 #define IDEMIP_ENABLE_ND6_TEMPORARY_RULES 1

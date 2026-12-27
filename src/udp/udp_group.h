@@ -148,7 +148,7 @@ typedef struct
  *   IDEMIP_UDP_GROUP_IO(work)->listen_args = (UdpGroupListenArgs){.group = group, .sources = &source, .nsrc = 1u, ...};
  *   UdpGroup.listen(work);
  *
- * @c work is IDEMIP_UDP_GROUP_BORROW bytes that the CALLER took. @c DispatchBindArgs::udp_group gives it to the receive
+ * @c work is IDEMIP_UDP_GROUP_BORROW bytes that the CALLER took. @c DispatchUdp::group gives it to the receive
  * path.
  *
  * @var UdpGroupNs::clear  end each record with no Report, and mark the borrow cleared

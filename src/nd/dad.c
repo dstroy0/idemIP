@@ -225,13 +225,13 @@ static void dad_clear_results(DadIo *io)
     io->state = IDEMIP_DAD_STATE_FREE;
     io->sent = 0u;
     io->received = 0u;
-    io->join = EMBED_FALSE;
-    io->send_ns = EMBED_FALSE;
-    io->looped = EMBED_FALSE;
-    io->unique = EMBED_FALSE;
-    io->send_na = EMBED_FALSE;
-    io->duplicate = EMBED_FALSE;
-    io->disable_ip = EMBED_FALSE;
+    io->owe.join = EMBED_FALSE;
+    io->owe.ns = EMBED_FALSE;
+    io->verdict.looped = EMBED_FALSE;
+    io->verdict.unique = EMBED_FALSE;
+    io->owe.na = EMBED_FALSE;
+    io->verdict.duplicate = EMBED_FALSE;
+    io->verdict.disable_ip = EMBED_FALSE;
     io->tentative = EMBED_FALSE;
     io->optimistic = EMBED_FALSE;
 }
@@ -265,8 +265,8 @@ static void dad_fail(embed_u8 *work, embed_u8 index)
     DadEntry *e = DAD_AT(work, index);
     e->state = IDEMIP_DAD_STATE_DUPLICATE;
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &e->deadline, .count = 0u);
-    io->duplicate = EMBED_TRUE;
-    io->disable_ip = (embed_bool)(e->hw_derived && dad_is_link_local(e->addr));
+    io->verdict.duplicate = EMBED_TRUE;
+    io->verdict.disable_ip = (embed_bool)(e->hw_derived && dad_is_link_local(e->addr));
 }
 
 #if IDEMIP_ENABLE_ND6_GRATUITOUS_NA
@@ -276,7 +276,7 @@ static void dad_fail(embed_u8 *work, embed_u8 index)
 static void dad_announce(embed_u8 *work, embed_u8 index, IdemIpMs now)
 {
     DadEntry *e = DAD_AT(work, index);
-    DAD_IO(work)->send_na = EMBED_TRUE;
+    DAD_IO(work)->owe.na = EMBED_TRUE;
     e->announced++;
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &e->deadline,
                .count = (e->announced < (embed_u8)IDEMIP_ND6_MAX_NEIGHBOR_ADVERTISEMENT) ? now + (IdemIpMs)e->retrans_ms
@@ -305,7 +305,7 @@ static void dad_pass(embed_u8 *work, embed_u8 index, IdemIpMs now)
     DadEntry *e = DAD_AT(work, index);
     e->state = IDEMIP_DAD_STATE_UNIQUE;
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &e->deadline, .count = 0u);
-    DAD_IO(work)->unique = EMBED_TRUE;
+    DAD_IO(work)->verdict.unique = EMBED_TRUE;
 #if IDEMIP_ENABLE_ND6_GRATUITOUS_NA
     if (!dad_is_link_local(e->addr) && e->announced < (embed_u8)IDEMIP_ND6_MAX_NEIGHBOR_ADVERTISEMENT)
     {
@@ -332,7 +332,7 @@ static void dad_send(embed_u8 *work, embed_u8 index, IdemIpMs now)
 {
     DadIo *io = DAD_IO(work);
     DadEntry *e = DAD_AT(work, index);
-    io->send_ns = EMBED_TRUE;
+    io->owe.ns = EMBED_TRUE;
     if (e->sent < 0xFFu)
     {
         e->sent++;
@@ -346,7 +346,7 @@ static void dad_send(embed_u8 *work, embed_u8 index, IdemIpMs now)
     // owed advertisement goes with one. The deadline stays the solicitation's.
     if (e->optimistic && !dad_is_link_local(e->addr) && e->announced < (embed_u8)IDEMIP_ND6_MAX_NEIGHBOR_ADVERTISEMENT)
     {
-        io->send_na = EMBED_TRUE;
+        io->owe.na = EMBED_TRUE;
         e->announced++;
     }
 #endif
@@ -440,7 +440,7 @@ static void dad_fire(embed_u8 *work)
             // sec 5.4.2: "Before sending a Neighbor Solicitation, an interface MUST join the
             // all-nodes multicast address and the solicited-node multicast address of the tentative
             // address", the delay above having held the join back.
-            io->join = EMBED_TRUE;
+            io->owe.join = EMBED_TRUE;
             dad_send(work, i, now);
             break;
         case IDEMIP_DAD_STATE_PROBING:
@@ -712,7 +712,7 @@ void idemip_dad_ns_in(embed_u8 *work)
             {
                 e->looped++;
             }
-            io->looped = EMBED_TRUE;
+            io->verdict.looped = EMBED_TRUE;
         }
         else
         {

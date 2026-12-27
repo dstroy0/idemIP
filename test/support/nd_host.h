@@ -554,10 +554,10 @@ static inline void receive_path_up(const Units *u)
     di->bind_args.resolver = u->names.resolver;
 #endif
 #if IDEMIP_ENABLE_TCP
-    di->bind_args.tcp_pcb = u->tcp.pcb;
-    di->bind_args.tcp_in = u->tcp.in;
-    di->bind_args.tcp_isn = u->tcp.isn;
-    di->bind_args.tcp_out = u->tcp.out;
+    di->bind_args.tcp.pcb = u->tcp.pcb;
+    di->bind_args.tcp.in = u->tcp.in;
+    di->bind_args.tcp.isn = u->tcp.isn;
+    di->bind_args.tcp.out = u->tcp.out;
 #endif
     Dispatch.bind(u->dispatch);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, di->status);
@@ -804,7 +804,7 @@ static inline const embed_u8 *address(embed_u8 at, embed_u8 lead, IdemIpNetifAdd
     for (embed_u8 slot = 0u; slot < IDEMIP_IP6_ADDRESSES; slot++)
     {
         nf->addr6_args = (NetifAddr6Args){.index = 0u, .slot = slot};
-        Netif.get_addr6(g_host[at].u.netif);
+        NetifAddr6.get(g_host[at].u.netif);
         if (nf->status != IDEMIP_OK || nf->addr6[0] != lead || nf->addr6_state != state)
         {
             continue;
@@ -866,7 +866,7 @@ static inline void router_config(embed_u8 at)
 {
     static embed_u8 wanted;
     g_advertised = (IdemIpRaCfg){.mac = g_mac[at], .lifetime_s = 1800u, .max_interval_s = 600u, .cur_hop = 64u};
-    g_config[at] = (NdpBindArgs){.ra = &wanted, .router = EMBED_TRUE};
+    g_config[at] = (NdpBindArgs){.ra = &wanted, .flag.router = EMBED_TRUE};
 }
 
 static inline void router_start(embed_u8 at)
@@ -900,7 +900,7 @@ static inline Nd6Io *neighbor(embed_u8 at, const embed_u8 *addr)
     Nd6Io *const nd = IDEMIP_ND6_IO(g_host[at].u.near.nd);
     nd->tick_args.now_ms = g_now;
     nd->neighbor_args.addr = addr;
-    Nd6.neighbor_find(g_host[at].u.near.nd);
+    Nd6Cache.neighbor_find(g_host[at].u.near.nd);
     return nd;
 }
 

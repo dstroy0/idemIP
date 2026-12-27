@@ -285,9 +285,9 @@ static void wire_units(void)
     di->bind_args.icmp_in = icmp_in_mem;
     di->bind_args.igmp = igmp_mem;
 #if IDEMIP_ENABLE_TCP
-    di->bind_args.tcp_pcb = tcp_pcb_mem;
-    di->bind_args.tcp_in = tcp_in_mem;
-    di->bind_args.tcp_isn = tcp_isn_mem;
+    di->bind_args.tcp.pcb = tcp_pcb_mem;
+    di->bind_args.tcp.in = tcp_in_mem;
+    di->bind_args.tcp.isn = tcp_isn_mem;
 #endif
 #if IDEMIP_ENABLE_IPV6
     di->bind_args.ip6_reass = ip6_reass_mem;
@@ -1038,7 +1038,7 @@ static void give_the_interface_an_ipv6_address(void)
     ni->addr6_args.state = IDEMIP_NETIF_ADDR6_PREFERRED;
     ni->addr6_args.preferred_s = 3600u;
     ni->addr6_args.valid_s = 7200u;
-    Netif.add_addr6(netif_mem);
+    NetifAddr6.add(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ni->status);
 }
 
@@ -1184,7 +1184,7 @@ void test_the_service_phase_ages_an_address_of_the_caller(void)
         }
         TEST_ASSERT_EQUAL_INT(i != 0u, aged);
         ni->addr6_args = (NetifAddr6Args){.index = 0u, .slot = 0u};
-        Netif.get_addr6(netif_mem);
+        NetifAddr6.get(netif_mem);
         TEST_ASSERT_EQUAL_INT((i == 2u) ? IDEMIP_ERR : IDEMIP_OK, ni->status);
         if (i != 2u)
         {
@@ -1208,7 +1208,7 @@ void test_the_service_phase_runs_the_mld_report_delay_down(void)
     ml->group_args.now_ms = 0u;
     Mld6.join(mld6_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ml->status);
-    TEST_ASSERT_TRUE_MESSAGE(ml->send_v2, "a join owes a State Change Report");
+    TEST_ASSERT_TRUE_MESSAGE(ml->owe.v2, "a join owes a State Change Report");
 
     // Past the Unsolicited Report Interval from the join at zero, so the retransmission is due.
     open_tick(work_a, 100000u);
@@ -1488,14 +1488,14 @@ void test_a_frame_waiting_on_neighbor_discovery_comes_back_from_the_service_phas
     nd->neighbor_args.is_router = EMBED_FALSE;
     nd->neighbor_args.solicited = EMBED_FALSE;
     nd->neighbor_args.override = EMBED_FALSE;
-    Nd6.neighbor_set(nd6_mem);
+    Nd6Cache.neighbor_set(nd6_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nd->status);
     const embed_u8 neighbor = nd->neighbor;
 
     nd->pending_args.neighbor = neighbor;
     nd->pending_args.desc = IDEMIP_DISPATCH_DESC_HANDLE(0u, desc);
     nd->pending_args.len = len;
-    Nd6.pending_push(nd6_mem);
+    Nd6Cache.pending_push(nd6_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nd->status);
 
     // Past every deadline the queued frame has, so the sweep hands it back.
@@ -2083,7 +2083,7 @@ void test_the_wait_is_the_first_of_the_units(void)
     ni->now_ms = 1000u;
     ni->addr6_args = (NetifAddr6Args){
         .addr = own, .valid_s = 6000u, .preferred_s = 5000u, .index = 0u, .state = IDEMIP_NETIF_ADDR6_PREFERRED};
-    Netif.add_addr6(netif_mem);
+    NetifAddr6.add(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ni->status);
     TEST_ASSERT_EQUAL_UINT32(5000000u, wait_at(1000u));
 #endif
@@ -2248,8 +2248,8 @@ void test_the_frame_of_a_group_stays_for_each_binding(void)
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_UDP_GROUP_IO(group_mem)->status);
     }
     DispatchIo *const di = IDEMIP_DISPATCH_IO(dispatch_mem);
-    di->bind_args.udp_pcb = udp_mem;
-    di->bind_args.udp_group = group_mem;
+    di->bind_args.udp.pcb = udp_mem;
+    di->bind_args.udp.group = group_mem;
     Dispatch.bind(dispatch_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, di->status);
 

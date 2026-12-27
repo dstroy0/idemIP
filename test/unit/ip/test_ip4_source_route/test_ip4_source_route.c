@@ -113,9 +113,9 @@ void setUp(void)
                                          .vlan = vlan_mem,
                                          .ip4_addr = ip4_addr_mem,
                                          .icmp_in = icmp_in_mem,
-                                         .tcp_pcb = tcp_pcb_mem,
-                                         .tcp_in = tcp_in_mem,
-                                         .tcp_isn = tcp_isn_mem};
+                                         .tcp.pcb = tcp_pcb_mem,
+                                         .tcp.in = tcp_in_mem,
+                                         .tcp.isn = tcp_isn_mem};
     Dispatch.bind(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
     io()->if_args = (DispatchIfArgs){0};

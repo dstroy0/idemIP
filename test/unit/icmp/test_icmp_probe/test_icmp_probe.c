@@ -68,7 +68,7 @@ static void addr6_add(embed_u8 index, const embed_u8 *addr, IdemIpNetifAddr6Stat
     NetifIo *const ni = IDEMIP_NETIF_IO(netif_mem);
     ni->addr6_args = (NetifAddr6Args){
         .addr = addr, .preferred_s = 0xFFFFFFFFu, .valid_s = 0xFFFFFFFFu, .state = state, .index = index};
-    Netif.add_addr6(netif_mem);
+    NetifAddr6.add(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ni->status);
 }
 
@@ -491,7 +491,7 @@ void test_a_query_by_address(void)
     for (embed_word i = 0u; i < 2u; i++)
     {
         IDEMIP_NETIF_IO(netif_mem)->addr6_args = (NetifAddr6Args){.addr = tentative, .index = 1u};
-        Netif.remove_addr6(netif_mem);
+        NetifAddr6.remove(netif_mem);
         addr6_add(1u, tentative, assigned[i]);
         TEST_ASSERT_EQUAL_UINT8(0u, ask_address(EMBED_TRUE, IDEMIP_ICMP_PROBE_AFI_IP6, tentative, 16u));
     }
@@ -541,7 +541,7 @@ void test_the_three_bits_of_an_interface(void)
     TEST_ASSERT_EQUAL_UINT8(0u, ask_index(2u));
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_ICMP_PROBE_ACTIVE | IDEMIP_ICMP_PROBE_RUNS_IP6, g_out[7]);
     IDEMIP_NETIF_IO(netif_mem)->addr6_args = (NetifAddr6Args){.addr = g_local6, .index = 1u};
-    Netif.remove_addr6(netif_mem);
+    NetifAddr6.remove(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(netif_mem)->status);
     TEST_ASSERT_EQUAL_UINT8(0u, ask_index(2u));
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_ICMP_PROBE_ACTIVE, g_out[7]);
@@ -574,7 +574,7 @@ static void nd6_add(embed_u8 index, const embed_u8 *ip, const embed_u8 *mac, Ide
 {
     Nd6Io *const io = IDEMIP_ND6_IO(nd6_mem[index]);
     io->neighbor_args = (Nd6NeighborArgs){.addr = ip, .lladdr = mac, .state = state};
-    Nd6.neighbor_set(nd6_mem[index]);
+    Nd6Cache.neighbor_set(nd6_mem[index]);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
 }
 
@@ -617,7 +617,7 @@ static void nd6_no_answer(void)
         Nd6.tick(nd6_mem[1]);
     }
     io->neighbor_args.addr = g_peer6;
-    Nd6.neighbor_find(nd6_mem[1]);
+    Nd6Cache.neighbor_find(nd6_mem[1]);
 }
 
 // RFC 7048 sec 3 has UNREACHABLE for a neighbor whose solicitations got no answer, which is Failed here.
@@ -878,21 +878,21 @@ void test_a_row_by_its_place(void)
     Nd6Io *const nd = IDEMIP_ND6_IO(nd6_mem[0]);
     nd6_add(0u, g_peer6, g_peer_mac, IDEMIP_ND6_STALE);
     nd->neighbor_args.index = nd->neighbor;
-    Nd6.neighbor_get(nd6_mem[0]);
+    Nd6Cache.neighbor_get(nd6_mem[0]);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nd->status);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ND6_STALE, nd->state);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_peer_mac, nd->lladdr, 6u);
     nd->neighbor_args.index++;
-    Nd6.neighbor_get(nd6_mem[0]);
+    Nd6Cache.neighbor_get(nd6_mem[0]);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, nd->status);
     nd->neighbor_args.index = IDEMIP_ND6_NONE;
-    Nd6.neighbor_get(nd6_mem[0]);
+    Nd6Cache.neighbor_get(nd6_mem[0]);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, nd->status);
     mmgr_buf_zero(nd6_mem[0], IDEMIP_ND6_BORROW);
     nd->status = IDEMIP_OK;
-    Nd6.neighbor_get(nd6_mem[0]);
+    Nd6Cache.neighbor_get(nd6_mem[0]);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, nd->status);
-    Nd6.neighbor_get(EMBED_NULL);
+    Nd6Cache.neighbor_get(EMBED_NULL);
 }
 
 // --- a request of this node ---------------------------------------------------------------

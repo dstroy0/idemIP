@@ -138,7 +138,7 @@ typedef struct
  * @var TcpOutSendArgs::nodelay     the Nagle algorithm is off on this connection, which sec 3.7.4
  *                                  (MUST-17) requires be possible. Zero has it on (SHLD-7).
  * @var TcpOutSendArgs::force       "or if the override timeout occurs", rule (4). The caller sets it after a
- *                                  persist_expire that reports @ref TcpOutResult::sws_override.
+ *                                  persist_expire that reports @ref TcpOutPersist::override.
  * @var TcpOutSendArgs::now_ms      the caller's monotonic millisecond count, which RFC 5681 sec 4.1
  *                                  measures the idle interval against
  */
@@ -430,6 +430,37 @@ typedef struct
     embed_u16 flags;
 } TcpOutReply;
 
+/** @brief The segment that goes next. */
+typedef struct
+{
+    embed_u32 seq;
+    embed_u32 len;
+    embed_bool fresh;
+} TcpOutSeg;
+
+/** @brief The keep-alive of RFC 9293 sec 3.8.4. */
+typedef struct
+{
+    embed_bool probe;
+    embed_bool dead;
+} TcpOutKeep;
+
+/** @brief What the loss detection asks for. */
+typedef struct
+{
+    embed_bool fast_rtx;
+    embed_bool partial;
+    embed_bool rack;
+    embed_bool tlp;
+} TcpOutLoss;
+
+/** @brief The persist timer of RFC 9293 sec 3.8.6.1. */
+typedef struct
+{
+    embed_bool probe;
+    embed_bool override;
+} TcpOutPersist;
+
 /**
  * @brief What a call decided.
  *
@@ -446,22 +477,22 @@ typedef struct
  *                             same segment reaches a threshold R2 greater than R1, close the
  *                             connection." Set by rtx_expire when @ref TcpPcbCtl::nrtx reached the
  *                             threshold for the state, so the caller closes the TCB.
- * @var TcpOutResult::keep_probe a keep_expire formed the RFC 9293 sec 3.8.4 probe in
+ * @var TcpOutKeep::probe a keep_expire formed the RFC 9293 sec 3.8.4 probe in
  *                             @ref TcpOutIo::reply, and the caller sends it
- * @var TcpOutResult::keep_dead  a keep_expire found that @ref TcpPcbCtl::keep_cnt probes got no
+ * @var TcpOutKeep::dead  a keep_expire found that @ref TcpPcbCtl::keep_cnt probes got no
  *                             answer, so the caller closes the TCB
  * @var TcpOutResult::delack   a delack_expire formed the RFC 9293 sec 3.8.6.3 delayed acknowledgment
  *                             in @ref TcpOutIo::reply, and the caller sends it
- * @var TcpOutResult::fast_rtx a cc_dupack entered RFC 5681 sec 3.2 fast retransmit, which RFC 6582
+ * @var TcpOutLoss::fast_rtx a cc_dupack entered RFC 5681 sec 3.2 fast retransmit, which RFC 6582
  *                             sec 3.2 step 2 permits. The caller sends the segment at SND.UNA again.
- * @var TcpOutResult::partial  a cc_recover took an RFC 6582 sec 3.2 partial acknowledgment: "retransmit
+ * @var TcpOutLoss::partial  a cc_recover took an RFC 6582 sec 3.2 partial acknowledgment: "retransmit
  *                             the first unacknowledged segment". The connection stays in fast recovery.
- * @var TcpOutResult::seg_seq  the first octet of the segment sack_next chose, or of the fast
+ * @var TcpOutSeg::seq  the first octet of the segment sack_next chose, or of the fast
  *                             retransmission a cc_dupack with SACK chose
- * @var TcpOutResult::seg_len  its octets. Zero is RFC 6675 NextSeg () rule (5): "no segment is
+ * @var TcpOutSeg::len  its octets. Zero is RFC 6675 NextSeg () rule (5): "no segment is
  *                             returned".
  * @var TcpOutResult::pipe     RFC 6675 sec 4 "pipe", from SetPipe () at the start of a sack_next
- * @var TcpOutResult::seg_new  the segment is RFC 6675 NextSeg () rule (2), previously unsent data at
+ * @var TcpOutSeg::fresh  the segment is RFC 6675 NextSeg () rule (2), previously unsent data at
  *                             SND.NXT. Otherwise the caller sends the octets again.
  * @var TcpOutResult::probe    a pmtu_probe chose an RFC 4821 sec 7.5 probe of seg_len data octets at
  *                             seg_seq, which is SND.NXT. The caller sends it as one segment.
@@ -473,18 +504,18 @@ typedef struct
  * @var TcpOutResult::ecn      the RFC 3168 sec 5 codepoint that an ecn chose for the segment. The
  *                             caller puts it in the low two bits of the TOS or Traffic Class octet,
  *                             with the Differentiated Services bits of @ref TcpPcbInfo::tos above it.
- * @var TcpOutResult::rack_lost a rack_ack, a rack_expire or an rtx_expire marked a segment lost by RFC
+ * @var TcpOutLoss::rack a rack_ack, a rack_expire or an rtx_expire marked a segment lost by RFC
  *                             8985. The caller calls sack_next, which returns the lost octets first,
  *                             as congestion control allows: "A segment marked as lost by RACK-TLP MUST
  *                             NOT be retransmitted until congestion control deems this appropriate."
- * @var TcpOutResult::tlp      a rack_expire chose the RFC 8985 sec 7.3 loss probe in seg_seq and
+ * @var TcpOutLoss::tlp      a rack_expire chose the RFC 8985 sec 7.3 loss probe in seg_seq and
  *                             seg_len, new data when seg_new is set. The caller sends it at once, and
  *                             does not call rack_sent for it: the entry recorded the transmission.
- * @var TcpOutResult::window_probe a persist_expire asks for the zero-window probe of RFC 9293 sec 3.8.6.1. The caller
+ * @var TcpOutPersist::probe a persist_expire asks for the zero-window probe of RFC 9293 sec 3.8.6.1. The caller
  *                             sends seg_len octets at seg_seq. With seg_new they are new data, so the caller queues
  *                             them and moves SND.NXT. Else it sends the segment at SND.UNA again, whole or its first
  *                             octet.
- * @var TcpOutResult::sws_override a persist_expire found the override timeout of RFC 9293 sec 3.8.6.2.1 rule (4). The
+ * @var TcpOutPersist::override a persist_expire found the override timeout of RFC 9293 sec 3.8.6.2.1 rule (4). The
  *                             caller calls send with @ref TcpOutSendArgs::force.
  * @var TcpOutResult::carried  an arrive sent data, which carries the acknowledgment that the segment owed
  * @var TcpOutResult::wnd_update a wnd_open formed the ACK that opens the window in @ref TcpOutIo::reply, and the caller
@@ -498,26 +529,19 @@ typedef struct
     embed_u16 mss_option;
     embed_u32 usable;
     embed_u32 send_len;
-    embed_u32 seg_seq;
-    embed_u32 seg_len;
     embed_u32 pipe;
-    embed_bool seg_new;
     embed_bool probe;
     embed_bool r1;
     embed_bool send_now;
     embed_bool r2;
-    embed_bool keep_probe;
-    embed_bool keep_dead;
     embed_bool delack;
-    embed_bool fast_rtx;
-    embed_bool partial;
-    embed_bool rack_lost;
-    embed_bool tlp;
-    embed_bool window_probe;
-    embed_bool sws_override;
     embed_bool wnd_update;
     embed_bool carried;
     embed_u8 ecn;
+    TcpOutSeg seg;
+    TcpOutKeep keep;
+    TcpOutLoss loss;
+    TcpOutPersist persist;
 } TcpOutResult;
 
 /**
@@ -589,6 +613,145 @@ typedef struct
 #define IDEMIP_TCP_OUT_IO(w) ((TcpOutIo *)(void *)((w) + IDEMIP_TCP_OUT_OFF_IO))
 
 /**
+ * @brief The timers of a connection: the round trip and the retransmission of RFC 6298, the keep-alive, the delayed
+ * acknowledgment and the persist timer of RFC 9293 sec 3.8.
+ *
+ * Each entry takes the borrow of @ref TcpOut, with its operands in the same block.
+ *
+ * @var TcpTimerNs::rtt         RFC 6298 (2.2) and (2.3), the SRTT, RTTVAR and RTO update from one
+ *                            measurement, with (2.4)'s floor and (2.5)'s ceiling, and sec 3's Karn
+ *                            algorithm refusing a sample taken across a retransmission
+ * @var TcpTimerNs::rtx_arm     RFC 6298 (5.1), start the timer if it is not running
+ * @var TcpTimerNs::rtx_stop    RFC 6298 (5.2), turn it off, all outstanding data being acknowledged
+ * @var TcpTimerNs::rtx_restart RFC 6298 (5.3), restart it, an ACK having acknowledged new data
+ * @var TcpTimerNs::rtx_expire  RFC 6298 (5.5) "the host MUST set RTO <- RTO * 2" and (5.6), with RFC
+ *                            5681 sec 3.1's ssthresh and loss window
+ * @var TcpTimerNs::keep_arm    RFC 9293 sec 3.8.4 MUST-26, start the idle interval of a connection
+ *                            whose keep-alives are on, and stop the timer of one whose keep-alives
+ *                            are off. tcp_in starts the interval again on each acceptable segment.
+ * @var TcpTimerNs::keep_expire the keep-alive deadline has passed. Form the probe of sec 3.8.4, or
+ *                            report the connection dead after @ref TcpPcbCtl::keep_cnt probes with
+ *                            no answer, and set the next deadline.
+ * @var TcpTimerNs::delack_expire the deadline of the RFC 9293 sec 3.8.6.3 delayed acknowledgment has
+ *                            passed. Form the acknowledgment that waits, and stop the timer. A send
+ *                            and an ack carry the acknowledgment too, and stop the timer.
+ * @var TcpTimerNs::persist_arm RFC 9293 sec 3.8.6.1 MUST-36 and sec 3.8.6.2.1 rule (4), start, keep or stop the persist
+ *                            timer. The caller calls it last, after each ACK, after it queues data, and after a send
+ * that lets nothing out. It reads @ref TcpOutSendArgs::queued. With a zero window it turns the retransmission timer and
+ * the RACK timer off, and it starts one of them when the window opens. ERR when IDEMIP_ENABLE_TCP_PERSIST is 0.
+ * @var TcpTimerNs::persist_expire @ref TcpPcbCtl::persist_deadline has passed. Ask for a zero-window probe in
+ *                            @ref TcpOutPersist::probe, or for a forced send in @ref TcpOutPersist::override.
+ *                            @ref TcpOutResult::r2 tells that the peer answered none of @ref TcpPcbCtl::r2 probes. ERR
+ *                            when IDEMIP_ENABLE_TCP_PERSIST is 0.
+ */
+typedef struct
+{
+    void (*const rtt)(embed_u8 *work);
+    void (*const rtx_arm)(embed_u8 *work);
+    void (*const rtx_stop)(embed_u8 *work);
+    void (*const rtx_restart)(embed_u8 *work);
+    void (*const rtx_expire)(embed_u8 *work);
+    void (*const keep_arm)(embed_u8 *work);
+    void (*const keep_expire)(embed_u8 *work);
+    void (*const delack_expire)(embed_u8 *work);
+    void (*const persist_arm)(embed_u8 *work);
+    void (*const persist_expire)(embed_u8 *work);
+} TcpTimerNs;
+EMBED_TABLE_LAYOUT(TcpTimerNs, rtt, rtx_arm, rtx_stop, rtx_restart, rtx_expire, keep_arm, keep_expire, delack_expire,
+                   persist_arm, persist_expire);
+
+/**
+ * @brief The congestion window: RFC 5681, RFC 6582, RFC 6675 and RFC 3168.
+ *
+ * Each entry takes the borrow of @ref TcpOut, with its operands in the same block.
+ *
+ * @var TcpCcNs::init     RFC 5681 sec 3.1's initial window IW from SMSS, and the ssthresh a
+ *                            transfer starts at. With IDEMIP_ENABLE_TCP_HYSTART, the start of RFC 9406
+ *                            HyStart++ at SND.NXT.
+ * @var TcpCcNs::ack      RFC 5681 sec 3.1 slow start and congestion avoidance, by RFC 3465 sec
+ *                            2.1 and sec 2.2 byte counting. With IDEMIP_ENABLE_TCP_HYSTART, the first
+ *                            slow start is RFC 9406 sec 4.2, which reads SND.UNA, SND.NXT and the RTT
+ *                            sample of the ACK. With IDEMIP_ENABLE_TCP_CUBIC, congestion
+ *                            avoidance is RFC 9438 sec 4.2 to sec 4.5, which reads the clock and
+ *                            the FlightSize before the ACK from @ref TcpOutIo::timer_args, and each
+ *                            congestion event takes the ssthresh of sec 4.6.
+ * @var TcpCcNs::dupack   RFC 5681 sec 3.2 steps 2, 3 and 4, fast retransmit and fast recovery,
+ *                            with the recover check of RFC 6582 sec 3.2 step 2. send applies the RFC
+ *                            3042 Limited Transmit allowance of the first two duplicate ACKs. With
+ *                            @ref IDEMIP_TCP_CTL_SACK_OK, RFC 6675 sec 5 steps (1) to (4.3) in their
+ *                            place, on @ref IDEMIP_TCP_IN_ACT_SACKED.
+ * @var TcpCcNs::recover  RFC 6582 sec 3.2 step 3 on an ACK of new data in fast recovery: a full
+ *                            acknowledgment deflates cwnd and ends fast recovery, and a partial one
+ *                            deflates it in part and asks for a retransmission. With
+ *                            @ref IDEMIP_TCP_CTL_SACK_OK, RFC 6675 sec 5 (A) in its place. The caller
+ *                            calls it on each ACK of new data. Out of fast recovery it moves recover up
+ *                            with SND.UNA, so that the check of step 2 holds past 2^31 octets.
+ * @var TcpCcNs::ecn      RFC 3168 sec 6.1.2, the response to an ECN-Echo ACK, on
+ *                            @ref IDEMIP_TCP_IN_ACT_ECE and in place of cc_ack: the congestion window
+ *                            goes down once in each window of data
+ * @var TcpCcNs::sack_next   RFC 6675 SetPipe () and NextSeg (), steps (C) and (3.3) of sec 5: the
+ *                            next segment that cwnd - pipe lets out, in @ref TcpOutSeg::seq
+ */
+typedef struct
+{
+    void (*const init)(embed_u8 *work);
+    void (*const ack)(embed_u8 *work);
+    void (*const dupack)(embed_u8 *work);
+    void (*const recover)(embed_u8 *work);
+    void (*const ecn)(embed_u8 *work);
+    void (*const sack_next)(embed_u8 *work);
+} TcpCcNs;
+EMBED_TABLE_LAYOUT(TcpCcNs, init, ack, dupack, recover, ecn, sack_next);
+
+/**
+ * @brief The search for the path MTU of RFC 4821.
+ *
+ * Each entry takes the borrow of @ref TcpOut, with its operands in the same block.
+ *
+ * @var TcpPmtuNs::init   RFC 4821 sec 7.2, start packetization layer path MTU discovery on the
+ *                            connection, with eff_pmtu at search_high
+ * @var TcpPmtuNs::probe  sec 7.3 and sec 7.4: where each precondition holds, choose the next probe
+ * @var TcpPmtuNs::acked  sec 7.6.1 on an ACK of new data: a probe that the ACK covers succeeded, and
+ *                            sec 7.1's "implicit probe" raises search_low
+ * @var TcpPmtuNs::ptb    sec 7.6.2 and sec 7.2: an ICMP message gives the MTU of the path
+ * @var TcpPmtuNs::expire @ref TcpPcbCtl::pmtu_deadline has passed. After convergence, sec 7.3
+ *                            resets search_high so that probing can resume.
+ */
+typedef struct
+{
+    void (*const init)(embed_u8 *work);
+    void (*const probe)(embed_u8 *work);
+    void (*const acked)(embed_u8 *work);
+    void (*const ptb)(embed_u8 *work);
+    void (*const expire)(embed_u8 *work);
+} TcpPmtuNs;
+EMBED_TABLE_LAYOUT(TcpPmtuNs, init, probe, acked, ptb, expire);
+
+/**
+ * @brief The loss detection of RFC 8985.
+ *
+ * Each entry takes the borrow of @ref TcpOut, with its operands in the same block.
+ *
+ * @var TcpRackNs::sent   RFC 8985 sec 6.1 on the data segment in @ref TcpOutIo::rack_args that
+ *                            went out, new or again, and sec 7.2's PTO after new data. ERR when
+ *                            IDEMIP_ENABLE_TCP_RACK is 0.
+ * @var TcpRackNs::ack    RFC 8985 sec 6.2 steps 1 to 5 and sec 7.4.2 on an ACK that tcp_in took,
+ *                            then the congestion response to the losses it marks, and the timers of
+ *                            sec 8. On a connection with @ref IDEMIP_TCP_CTL_SACK_OK this takes the
+ *                            place of RFC 6675's loss detection. ERR when IDEMIP_ENABLE_TCP_RACK is 0.
+ * @var TcpRackNs::expire @ref TcpPcbCtl::rack_deadline has passed: the reordering timer of sec 6.2
+ *                            step 5, or the PTO of sec 7.3 with its loss probe. ERR when
+ *                            IDEMIP_ENABLE_TCP_RACK is 0.
+ */
+typedef struct
+{
+    void (*const sent)(embed_u8 *work);
+    void (*const ack)(embed_u8 *work);
+    void (*const expire)(embed_u8 *work);
+} TcpRackNs;
+EMBED_TABLE_LAYOUT(TcpRackNs, sent, ack, expire);
+
+/**
  * @brief The send path of RFC 9293 sec 3.7 and sec 3.8, over one connection's variables.
  *
  *   TcpOut.clear(work);
@@ -651,62 +814,6 @@ typedef struct
  * @var TcpOutNs::rst         form the reset sec 3.5.2 sends for the segment in
  *                            @ref TcpOutIo::seg_args. RFC 9293 sec 3.6.1 SHLD-3: a caller whose application closed
  *                            the connection sends one for data that nobody reads.
- * @var TcpOutNs::rtt         RFC 6298 (2.2) and (2.3), the SRTT, RTTVAR and RTO update from one
- *                            measurement, with (2.4)'s floor and (2.5)'s ceiling, and sec 3's Karn
- *                            algorithm refusing a sample taken across a retransmission
- * @var TcpOutNs::rtx_arm     RFC 6298 (5.1), start the timer if it is not running
- * @var TcpOutNs::rtx_stop    RFC 6298 (5.2), turn it off, all outstanding data being acknowledged
- * @var TcpOutNs::rtx_restart RFC 6298 (5.3), restart it, an ACK having acknowledged new data
- * @var TcpOutNs::rtx_expire  RFC 6298 (5.5) "the host MUST set RTO <- RTO * 2" and (5.6), with RFC
- *                            5681 sec 3.1's ssthresh and loss window
- * @var TcpOutNs::cc_init     RFC 5681 sec 3.1's initial window IW from SMSS, and the ssthresh a
- *                            transfer starts at. With IDEMIP_ENABLE_TCP_HYSTART, the start of RFC 9406
- *                            HyStart++ at SND.NXT.
- * @var TcpOutNs::cc_ack      RFC 5681 sec 3.1 slow start and congestion avoidance, by RFC 3465 sec
- *                            2.1 and sec 2.2 byte counting. With IDEMIP_ENABLE_TCP_HYSTART, the first
- *                            slow start is RFC 9406 sec 4.2, which reads SND.UNA, SND.NXT and the RTT
- *                            sample of the ACK. With IDEMIP_ENABLE_TCP_CUBIC, congestion
- *                            avoidance is RFC 9438 sec 4.2 to sec 4.5, which reads the clock and
- *                            the FlightSize before the ACK from @ref TcpOutIo::timer_args, and each
- *                            congestion event takes the ssthresh of sec 4.6.
- * @var TcpOutNs::cc_dupack   RFC 5681 sec 3.2 steps 2, 3 and 4, fast retransmit and fast recovery,
- *                            with the recover check of RFC 6582 sec 3.2 step 2. send applies the RFC
- *                            3042 Limited Transmit allowance of the first two duplicate ACKs. With
- *                            @ref IDEMIP_TCP_CTL_SACK_OK, RFC 6675 sec 5 steps (1) to (4.3) in their
- *                            place, on @ref IDEMIP_TCP_IN_ACT_SACKED.
- * @var TcpOutNs::cc_recover  RFC 6582 sec 3.2 step 3 on an ACK of new data in fast recovery: a full
- *                            acknowledgment deflates cwnd and ends fast recovery, and a partial one
- *                            deflates it in part and asks for a retransmission. With
- *                            @ref IDEMIP_TCP_CTL_SACK_OK, RFC 6675 sec 5 (A) in its place. The caller
- *                            calls it on each ACK of new data. Out of fast recovery it moves recover up
- *                            with SND.UNA, so that the check of step 2 holds past 2^31 octets.
- * @var TcpOutNs::sack_next   RFC 6675 SetPipe () and NextSeg (), steps (C) and (3.3) of sec 5: the
- *                            next segment that cwnd - pipe lets out, in @ref TcpOutResult::seg_seq
- * @var TcpOutNs::pmtu_init   RFC 4821 sec 7.2, start packetization layer path MTU discovery on the
- *                            connection, with eff_pmtu at search_high
- * @var TcpOutNs::pmtu_probe  sec 7.3 and sec 7.4: where each precondition holds, choose the next probe
- * @var TcpOutNs::pmtu_acked  sec 7.6.1 on an ACK of new data: a probe that the ACK covers succeeded, and
- *                            sec 7.1's "implicit probe" raises search_low
- * @var TcpOutNs::pmtu_ptb    sec 7.6.2 and sec 7.2: an ICMP message gives the MTU of the path
- * @var TcpOutNs::pmtu_expire @ref TcpPcbCtl::pmtu_deadline has passed. After convergence, sec 7.3
- *                            resets search_high so that probing can resume.
- * @var TcpOutNs::keep_arm    RFC 9293 sec 3.8.4 MUST-26, start the idle interval of a connection
- *                            whose keep-alives are on, and stop the timer of one whose keep-alives
- *                            are off. tcp_in starts the interval again on each acceptable segment.
- * @var TcpOutNs::keep_expire the keep-alive deadline has passed. Form the probe of sec 3.8.4, or
- *                            report the connection dead after @ref TcpPcbCtl::keep_cnt probes with
- *                            no answer, and set the next deadline.
- * @var TcpOutNs::delack_expire the deadline of the RFC 9293 sec 3.8.6.3 delayed acknowledgment has
- *                            passed. Form the acknowledgment that waits, and stop the timer. A send
- *                            and an ack carry the acknowledgment too, and stop the timer.
- * @var TcpOutNs::persist_arm RFC 9293 sec 3.8.6.1 MUST-36 and sec 3.8.6.2.1 rule (4), start, keep or stop the persist
- *                            timer. The caller calls it last, after each ACK, after it queues data, and after a send
- * that lets nothing out. It reads @ref TcpOutSendArgs::queued. With a zero window it turns the retransmission timer and
- * the RACK timer off, and it starts one of them when the window opens. ERR when IDEMIP_ENABLE_TCP_PERSIST is 0.
- * @var TcpOutNs::persist_expire @ref TcpPcbCtl::persist_deadline has passed. Ask for a zero-window probe in
- *                            @ref TcpOutResult::window_probe, or for a forced send in @ref TcpOutResult::sws_override.
- *                            @ref TcpOutResult::r2 tells that the peer answered none of @ref TcpPcbCtl::r2 probes. ERR
- *                            when IDEMIP_ENABLE_TCP_PERSIST is 0.
  * @var TcpOutNs::wnd_open    RFC 9293 sec 3.8.6.2.2 MUST-39, open RCV.WND after the application took data, where the
  *                            space it gains is worth a segment. The caller does not raise RCV.WND itself. ERR when
  *                            IDEMIP_ENABLE_TCP_RCV_SWS is 0.
@@ -723,23 +830,10 @@ typedef struct
  *                            @ref TcpOutIo::build_args, before its build, from SND.UP. Call it for each
  *                            segment, one with no data also, and store the variables again after it. ERR
  *                            when IDEMIP_ENABLE_TCP_URGENT is 0.
- * @var TcpOutNs::cc_ecn      RFC 3168 sec 6.1.2, the response to an ECN-Echo ACK, on
- *                            @ref IDEMIP_TCP_IN_ACT_ECE and in place of cc_ack: the congestion window
- *                            goes down once in each window of data
  * @var TcpOutNs::mss         RFC 9293 sec 3.7.1 MUST-16, Eff.snd.MSS for the segment in
  *                            @ref TcpOutIo::mss_args with its TCP and IP options, and the MSS Option
  *                            value RFC 6691 sec 2 gives from the fixed headers alone. ERR when
  *                            IDEMIP_ENABLE_TCP_EFF_MSS is 0.
- * @var TcpOutNs::rack_sent   RFC 8985 sec 6.1 on the data segment in @ref TcpOutIo::rack_args that
- *                            went out, new or again, and sec 7.2's PTO after new data. ERR when
- *                            IDEMIP_ENABLE_TCP_RACK is 0.
- * @var TcpOutNs::rack_ack    RFC 8985 sec 6.2 steps 1 to 5 and sec 7.4.2 on an ACK that tcp_in took,
- *                            then the congestion response to the losses it marks, and the timers of
- *                            sec 8. On a connection with @ref IDEMIP_TCP_CTL_SACK_OK this takes the
- *                            place of RFC 6675's loss detection. ERR when IDEMIP_ENABLE_TCP_RACK is 0.
- * @var TcpOutNs::rack_expire @ref TcpPcbCtl::rack_deadline has passed: the reordering timer of sec 6.2
- *                            step 5, or the PTO of sec 7.3 with its loss probe. ERR when
- *                            IDEMIP_ENABLE_TCP_RACK is 0.
  */
 typedef struct
 {
@@ -759,34 +853,10 @@ typedef struct
     void (*const send)(embed_u8 *work);
     void (*const ack)(embed_u8 *work);
     void (*const rst)(embed_u8 *work);
-    void (*const rtt)(embed_u8 *work);
-    void (*const rtx_arm)(embed_u8 *work);
-    void (*const rtx_stop)(embed_u8 *work);
-    void (*const rtx_restart)(embed_u8 *work);
-    void (*const rtx_expire)(embed_u8 *work);
-    void (*const cc_init)(embed_u8 *work);
-    void (*const cc_ack)(embed_u8 *work);
-    void (*const cc_dupack)(embed_u8 *work);
-    void (*const cc_recover)(embed_u8 *work);
-    void (*const sack_next)(embed_u8 *work);
-    void (*const pmtu_init)(embed_u8 *work);
-    void (*const pmtu_probe)(embed_u8 *work);
-    void (*const pmtu_acked)(embed_u8 *work);
-    void (*const pmtu_ptb)(embed_u8 *work);
-    void (*const pmtu_expire)(embed_u8 *work);
-    void (*const keep_arm)(embed_u8 *work);
-    void (*const keep_expire)(embed_u8 *work);
-    void (*const delack_expire)(embed_u8 *work);
-    void (*const persist_arm)(embed_u8 *work);
-    void (*const persist_expire)(embed_u8 *work);
     void (*const wnd_open)(embed_u8 *work);
     void (*const ecn)(embed_u8 *work);
     void (*const urgent)(embed_u8 *work);
-    void (*const cc_ecn)(embed_u8 *work);
     void (*const mss)(embed_u8 *work);
-    void (*const rack_sent)(embed_u8 *work);
-    void (*const rack_ack)(embed_u8 *work);
-    void (*const rack_expire)(embed_u8 *work);
 } TcpOutNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
@@ -863,34 +933,42 @@ EMBED_TABLE_STORAGE TcpOutNs TcpOut EMBED_UNUSED = {.clear = idemip_tcp_out_clea
                                                     .send = idemip_tcp_out_send,
                                                     .ack = idemip_tcp_out_ack,
                                                     .rst = idemip_tcp_out_rst,
-                                                    .rtt = idemip_tcp_out_rtt,
-                                                    .rtx_arm = idemip_tcp_out_rtx_arm,
-                                                    .rtx_stop = idemip_tcp_out_rtx_stop,
-                                                    .rtx_restart = idemip_tcp_out_rtx_restart,
-                                                    .rtx_expire = idemip_tcp_out_rtx_expire,
-                                                    .cc_init = idemip_tcp_out_cc_init,
-                                                    .cc_ack = idemip_tcp_out_cc_ack,
-                                                    .cc_dupack = idemip_tcp_out_cc_dupack,
-                                                    .cc_recover = idemip_tcp_out_cc_recover,
-                                                    .sack_next = idemip_tcp_out_sack_next,
-                                                    .pmtu_init = idemip_tcp_out_pmtu_init,
-                                                    .pmtu_probe = idemip_tcp_out_pmtu_probe,
-                                                    .pmtu_acked = idemip_tcp_out_pmtu_acked,
-                                                    .pmtu_ptb = idemip_tcp_out_pmtu_ptb,
-                                                    .pmtu_expire = idemip_tcp_out_pmtu_expire,
-                                                    .keep_arm = idemip_tcp_out_keep_arm,
-                                                    .keep_expire = idemip_tcp_out_keep_expire,
-                                                    .delack_expire = idemip_tcp_out_delack_expire,
-                                                    .persist_arm = idemip_tcp_out_persist_arm,
-                                                    .persist_expire = idemip_tcp_out_persist_expire,
                                                     .wnd_open = idemip_tcp_out_wnd_open,
                                                     .ecn = idemip_tcp_out_ecn,
                                                     .urgent = idemip_tcp_out_urgent,
-                                                    .cc_ecn = idemip_tcp_out_cc_ecn,
-                                                    .mss = idemip_tcp_out_mss,
-                                                    .rack_sent = idemip_tcp_out_rack_sent,
-                                                    .rack_ack = idemip_tcp_out_rack_ack,
-                                                    .rack_expire = idemip_tcp_out_rack_expire};
+                                                    .mss = idemip_tcp_out_mss};
+
+/** @brief The timers of a connection: the round trip and the retransmission of RFC 6298, the keep-alive, the delayed
+ * acknowledgment and the persist timer of RFC 9293 sec 3.8. */
+EMBED_TABLE_STORAGE TcpTimerNs TcpTimer EMBED_UNUSED = {.rtt = idemip_tcp_out_rtt,
+                                                        .rtx_arm = idemip_tcp_out_rtx_arm,
+                                                        .rtx_stop = idemip_tcp_out_rtx_stop,
+                                                        .rtx_restart = idemip_tcp_out_rtx_restart,
+                                                        .rtx_expire = idemip_tcp_out_rtx_expire,
+                                                        .keep_arm = idemip_tcp_out_keep_arm,
+                                                        .keep_expire = idemip_tcp_out_keep_expire,
+                                                        .delack_expire = idemip_tcp_out_delack_expire,
+                                                        .persist_arm = idemip_tcp_out_persist_arm,
+                                                        .persist_expire = idemip_tcp_out_persist_expire};
+
+/** @brief The congestion window: RFC 5681, RFC 6582, RFC 6675 and RFC 3168. */
+EMBED_TABLE_STORAGE TcpCcNs TcpCc EMBED_UNUSED = {.init = idemip_tcp_out_cc_init,
+                                                  .ack = idemip_tcp_out_cc_ack,
+                                                  .dupack = idemip_tcp_out_cc_dupack,
+                                                  .recover = idemip_tcp_out_cc_recover,
+                                                  .ecn = idemip_tcp_out_cc_ecn,
+                                                  .sack_next = idemip_tcp_out_sack_next};
+
+/** @brief The search for the path MTU of RFC 4821. */
+EMBED_TABLE_STORAGE TcpPmtuNs TcpPmtu EMBED_UNUSED = {.init = idemip_tcp_out_pmtu_init,
+                                                      .probe = idemip_tcp_out_pmtu_probe,
+                                                      .acked = idemip_tcp_out_pmtu_acked,
+                                                      .ptb = idemip_tcp_out_pmtu_ptb,
+                                                      .expire = idemip_tcp_out_pmtu_expire};
+
+/** @brief The loss detection of RFC 8985. */
+EMBED_TABLE_STORAGE TcpRackNs TcpRack EMBED_UNUSED = {
+    .sent = idemip_tcp_out_rack_sent, .ack = idemip_tcp_out_rack_ack, .expire = idemip_tcp_out_rack_expire};
 EMBED_END_DECLS
 
 #endif // IDEMIP_ENABLE_TCP

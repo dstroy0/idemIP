@@ -575,7 +575,7 @@ void test_destination_unreachable_demuxes_on_the_quoted_protocol(void)
     TEST_ASSERT_BITS_HIGH(IDEMIP_ICMP_IN_ACT_TRANSPORT, io->act);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP4_PROTO_UDP, io->proto);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_DU_PORT, io->code);
-    TEST_ASSERT_EQUAL_UINT(len - IDEMIP_ICMP_ERR_HDR_LEN, io->quote_len);
+    TEST_ASSERT_EQUAL_UINT(len - IDEMIP_ICMP_ERR_HDR_LEN, io->quote.len);
 }
 
 // The other two error types RFC 1122 sec 3.2.2.4 and sec 3.2.2.5 pass to the transport layer take the
@@ -638,8 +638,8 @@ void test_a_redirect_reports_the_gateway(void)
         TEST_ASSERT_BITS_LOW(IDEMIP_ICMP_IN_ACT_TRANSPORT, io->act);
         TEST_ASSERT_EQUAL_HEX32(PEER_IP, io->gateway);
         // RFC 4884 sec 4 gives a Redirect no length attribute, so its quote runs to the end of the message.
-        TEST_ASSERT_EQUAL_UINT(IDEMIP_IPV4_HDR_LEN + 8u, io->quote_len);
-        TEST_ASSERT_EQUAL_UINT(0u, io->ext_len);
+        TEST_ASSERT_EQUAL_UINT(IDEMIP_IPV4_HDR_LEN + 8u, io->quote.len);
+        TEST_ASSERT_EQUAL_UINT(0u, io->quote.ext_len);
     }
 }
 
@@ -695,7 +695,7 @@ void test_an_accepted_redirect_reports_the_destination_it_names(void)
     TEST_ASSERT_BITS_HIGH(IDEMIP_ICMP_IN_ACT_ROUTE, io->act);
     TEST_ASSERT_EQUAL_HEX32(PEER_IP, io->gateway);
     // put_error quotes a datagram from HOST_IP to PEER_IP.
-    TEST_ASSERT_EQUAL_HEX32_MESSAGE(PEER_IP, io->quoted_dst, "the route cache entry keys on this address");
+    TEST_ASSERT_EQUAL_HEX32_MESSAGE(PEER_IP, io->quote.dst, "the route cache entry keys on this address");
 }
 
 // RFC 1122 sec 3.2.2 demuxes on the quoted internet header, so an error carrying less than a whole
@@ -1315,7 +1315,7 @@ void test_a_redirect_with_no_gateway_field_or_no_readable_quote(void)
     IcmpIn.recv(work_a);
     TEST_ASSERT_BITS_HIGH_MESSAGE(IDEMIP_ICMP_IN_ACT_ROUTE, IDEMIP_ICMP_IN_IO(work_a)->act,
                                   "a Redirect with an unreadable quote was discarded rather than taken");
-    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, IDEMIP_ICMP_IN_IO(work_a)->quoted_dst,
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, IDEMIP_ICMP_IN_IO(work_a)->quote.dst,
                                      "a destination was read out of a quote that is not a header");
 }
 
@@ -1443,8 +1443,8 @@ void test_an_extended_time_exceeded_reports_the_field_and_the_structure(void)
     const IcmpInIo *io = recv_extended(put_extended((embed_u8)IDEMIP_ICMP_TIME_EXCEEDED, 32u, 128u, 12u));
     TEST_ASSERT_BITS_HIGH(IDEMIP_ICMP_IN_ACT_TRANSPORT, io->act);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP4_PROTO_UDP, io->proto);
-    TEST_ASSERT_EQUAL_UINT(IDEMIP_ENABLE_ICMP_MULTIPART ? 128u : 140u, io->quote_len);
-    TEST_ASSERT_EQUAL_UINT(IDEMIP_ENABLE_ICMP_MULTIPART ? 12u : 0u, io->ext_len);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_ENABLE_ICMP_MULTIPART ? 128u : 140u, io->quote.len);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_ENABLE_ICMP_MULTIPART ? 12u : 0u, io->quote.ext_len);
 }
 
 // A length attribute that names the whole body leaves no structure behind the field.
@@ -1452,8 +1452,8 @@ void test_a_length_attribute_that_fills_the_message_reports_no_structure(void)
 {
     const IcmpInIo *io = recv_extended(put_extended((embed_u8)IDEMIP_ICMP_DEST_UNREACHABLE, 7u, 28u, 0u));
     TEST_ASSERT_BITS_HIGH(IDEMIP_ICMP_IN_ACT_TRANSPORT, io->act);
-    TEST_ASSERT_EQUAL_UINT(28u, io->quote_len);
-    TEST_ASSERT_EQUAL_UINT(0u, io->ext_len);
+    TEST_ASSERT_EQUAL_UINT(28u, io->quote.len);
+    TEST_ASSERT_EQUAL_UINT(0u, io->quote.ext_len);
 }
 
 // sec 9: "Improperly specified length attributes and other syntax problems may result in buffer
@@ -1490,7 +1490,7 @@ void test_an_error_shorter_than_its_head_is_discarded(void)
     const IcmpInIo *io = recv_extended(6u);
     TEST_ASSERT_BITS_HIGH(IDEMIP_ICMP_IN_ACT_DISCARD, io->act);
     TEST_ASSERT_TRUE(io->bad_len);
-    TEST_ASSERT_EQUAL_UINT(0u, io->quote_len);
+    TEST_ASSERT_EQUAL_UINT(0u, io->quote.len);
 }
 
 // The word at offset 4 of an originated error, and the status the build reports for it.

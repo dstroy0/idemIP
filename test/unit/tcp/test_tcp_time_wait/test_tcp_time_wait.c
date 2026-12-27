@@ -112,9 +112,9 @@ void setUp(void)
                                          .netif = netif_mem,
                                          .vlan = vlan_mem,
                                          .ip4_addr = ip4_addr_mem,
-                                         .tcp_pcb = tcp_pcb_mem,
-                                         .tcp_in = tcp_in_mem,
-                                         .tcp_isn = tcp_isn_mem};
+                                         .tcp.pcb = tcp_pcb_mem,
+                                         .tcp.in = tcp_in_mem,
+                                         .tcp.isn = tcp_isn_mem};
     Dispatch.bind(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
     io()->if_args = (DispatchIfArgs){0};
@@ -231,10 +231,10 @@ static embed_u16 old_connection(IdemIpTcpState state, embed_bool timestamps)
     TcpPcb.open(tcp_pcb_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tcb()->status);
     const embed_u16 pcb = tcb()->index;
-    tcb()->bind_args = (TcpPcbAddrArgs){.index = pcb, .ip = g_local4, .port = LOCAL_PORT};
+    tcb()->addr.bind = (TcpPcbAddrArgs){.index = pcb, .ip = g_local4, .port = LOCAL_PORT};
     TcpPcb.bind(tcp_pcb_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tcb()->status);
-    tcb()->connect_args = (TcpPcbAddrArgs){.index = pcb, .ip = g_remote4, .port = REMOTE_PORT};
+    tcb()->addr.connect = (TcpPcbAddrArgs){.index = pcb, .ip = g_remote4, .port = REMOTE_PORT};
     TcpPcb.connect(tcp_pcb_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tcb()->status);
     load(pcb);
@@ -539,8 +539,8 @@ void test_a_held_segment_keeps_the_old_connection(void)
 {
     (void)listen_with(2u, EMBED_FALSE);
     const embed_u16 old = old_connection(IDEMIP_TCP_STATE_TIME_WAIT, EMBED_FALSE);
-    tcb()->oos_args = (TcpPcbOosArgs){.pcb = old, .seq = OLD_RCV + 9u, .desc = 1u, .offset = 0u, .len = 8u};
-    TcpPcb.oos_alloc(tcp_pcb_mem);
+    tcb()->held.args = (TcpPcbOosArgs){.pcb = old, .seq = OLD_RCV + 9u, .desc = 1u, .offset = 0u, .len = 8u};
+    TcpOos.alloc(tcp_pcb_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tcb()->status);
     syn(OLD_RCV, 0u);
     expect_challenge(old);

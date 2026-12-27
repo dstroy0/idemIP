@@ -68,7 +68,7 @@ static const embed_u8 *path6_address(const Ip6PathArgs *args, embed_u8 netif, em
 {
     NetifIo *const nf = IDEMIP_NETIF_IO(args->netif);
     nf->addr6_args = (NetifAddr6Args){.index = netif, .slot = slot};
-    Netif.get_addr6(args->netif);
+    NetifAddr6.get(args->netif);
     const embed_bool assigned =
         (embed_bool)(nf->status == IDEMIP_OK && nf->addr6_state != IDEMIP_NETIF_ADDR6_TENTATIVE &&
                      nf->addr6_state != IDEMIP_NETIF_ADDR6_DUPLICATE);
@@ -138,7 +138,7 @@ static embed_u16 path6_estimate(const Ip6PathArgs *args, embed_u8 netif, const e
     }
     Nd6Io *const nd = path6_nd(args, netif);
     nd->dest_args = (Nd6DestArgs){.src = src, .dst = args->dst};
-    Nd6.dest_find(args->nd6[netif]);
+    Nd6Cache.dest_find(args->nd6[netif]);
     return nd->pmtu;
 }
 
@@ -164,7 +164,7 @@ static embed_bool path6_cached(const Ip6PathArgs *args, embed_u8 netif, const em
 {
     Nd6Io *const nd = path6_nd(args, netif);
     nd->dest_args = (Nd6DestArgs){.src = src, .dst = args->dst};
-    Nd6.dest_find(args->nd6[netif]);
+    Nd6Cache.dest_find(args->nd6[netif]);
     if (nd->status != IDEMIP_OK)
     {
         return EMBED_FALSE;
@@ -221,11 +221,11 @@ static void path6_keep(const Ip6PathArgs *args, const embed_u8 *src, const Path6
     if (neighbor == IDEMIP_ND6_NONE)
     {
         nd->neighbor_args.addr = way->next_hop;
-        Nd6.neighbor_find(work);
+        Nd6Cache.neighbor_find(work);
         neighbor = nd->neighbor;
     }
     nd->dest_args = (Nd6DestArgs){.src = src, .dst = args->dst, .next_hop = way->next_hop, .neighbor = neighbor};
-    Nd6.dest_set(work);
+    Nd6Cache.dest_set(work);
 }
 
 // RFC 7084 sec 4.2 WPD-5: "Any packet received by the CE router with a destination address in the prefix(es) delegated

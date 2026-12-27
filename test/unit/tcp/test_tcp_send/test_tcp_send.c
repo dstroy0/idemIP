@@ -227,7 +227,7 @@ static void add_addr6(const embed_u8 *addr)
                                                               .valid_s = IDEMIP_NETIF_LIFETIME_INFINITE,
                                                               .state = IDEMIP_NETIF_ADDR6_PREFERRED,
                                                               .index = 0u};
-    Netif.add_addr6(netif_mem);
+    NetifAddr6.add(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(netif_mem)->status);
 }
 
@@ -251,7 +251,7 @@ static void learn(void)
                                               .state = IDEMIP_ND6_REACHABLE,
                                               .solicited = EMBED_TRUE,
                                               .override = EMBED_TRUE};
-        Nd6.neighbor_set(nd_mem);
+        Nd6Cache.neighbor_set(nd_mem);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nd->status);
     }
 }
@@ -373,12 +373,12 @@ static void dispatch_up(void)
                                                .raw_pcb = raw_mem,
                                                .vlan = vlan_mem,
                                                .output = output_mem,
-                                               .tcp_pcb = pcb_mem,
-                                               .tcp_in = in_mem,
-                                               .tcp_isn = isn_mem,
-                                               .tcp_out = work};
+                                               .tcp.pcb = pcb_mem,
+                                               .tcp.in = in_mem,
+                                               .tcp.isn = isn_mem,
+                                               .tcp.out = work};
 #if IDEMIP_ENABLE_TCP_AO
-    dispatch()->bind_args.tcp_ao = ao_mem;
+    dispatch()->bind_args.tcp.ao = ao_mem;
 #endif
     Dispatch.bind(dispatch_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, dispatch()->status);
@@ -506,10 +506,10 @@ static embed_u16 connection(embed_u16 ctl_flags)
     TcpPcb.open(pcb_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
     const embed_u16 pcb = tp->index;
-    tp->bind_args = (TcpPcbAddrArgs){.ip = local(), .port = LOCAL_PORT, .index = pcb};
+    tp->addr.bind = (TcpPcbAddrArgs){.ip = local(), .port = LOCAL_PORT, .index = pcb};
     TcpPcb.bind(pcb_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
-    tp->connect_args = (TcpPcbAddrArgs){.ip = remote(), .port = PEER_PORT, .index = pcb};
+    tp->addr.connect = (TcpPcbAddrArgs){.ip = remote(), .port = PEER_PORT, .index = pcb};
     TcpPcb.connect(pcb_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
     tp->pcb_args.index = pcb;
@@ -703,7 +703,7 @@ void test_a_reset_to_a_link_local_peer_stays_on_its_link(void)
                                       .valid_s = IDEMIP_NETIF_LIFETIME_INFINITE,
                                       .state = IDEMIP_NETIF_ADDR6_PREFERRED,
                                       .index = 1u};
-    Netif.add_addr6(netif_mem);
+    NetifAddr6.add(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nf->status);
     out->if_args = (OutputIfArgs){.dma = dma_mem, .nd6 = other_nd, .index = 1u};
     Output.if_bind(output_mem);
@@ -715,7 +715,7 @@ void test_a_reset_to_a_link_local_peer_stays_on_its_link(void)
                                                                .state = IDEMIP_ND6_REACHABLE,
                                                                .solicited = EMBED_TRUE,
                                                                .override = EMBED_TRUE};
-    Nd6.neighbor_set(other_nd);
+    Nd6Cache.neighbor_set(other_nd);
     g_ver = 6u;
     for (g_netif = 0u; g_netif < 2u; g_netif++)
     {
@@ -723,7 +723,7 @@ void test_a_reset_to_a_link_local_peer_stays_on_its_link(void)
             (TcpOutBuildArgs){.local_ip = g_peer_ll, .remote_ip = g_ll, .seq = 5u, .ack = 77u, .flags = IDEMIP_TCP_ACK},
             0u);
         TEST_ASSERT_EQUAL_UINT(g_netif + 1u, g_logged);
-        TEST_ASSERT_EQUAL_UINT8(g_netif, out->netif);
+        TEST_ASSERT_EQUAL_UINT8(g_netif, out->path.netif);
         const Sent got = sent_between(g_netif, g_ll, g_peer_ll);
         expect_numbers(&got, 77u, 0u, IDEMIP_TCP_RST);
     }
@@ -1227,10 +1227,10 @@ void test_a_duplicate_takes_no_place_of_the_queue(void)
                                  dispatch()->act & IDEMIP_DISPATCH_ACT_PINNED);
     }
     (void)loaded(pcb);
-    table()->oos_args.index = table()->info.ooseq;
-    TcpPcb.oos_load(pcb_mem);
+    table()->held.args.index = table()->info.ooseq;
+    TcpOos.load(pcb_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, table()->status);
-    TEST_ASSERT_EQUAL_UINT16(IDEMIP_TCP_PCB_NONE, table()->oos.next);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_TCP_PCB_NONE, table()->held.info.next);
 }
 
 // The segments that report nothing: the peer did not agree to SACK, the octet is ahead of the first one of the peer as
@@ -1461,7 +1461,7 @@ void test_a_link_local_peer_of_ip4_is_on_its_link(void)
                                              .netif = i};
         TcpOut.reply(work);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
-        TEST_ASSERT_EQUAL_UINT8(i, out->netif);
+        TEST_ASSERT_EQUAL_UINT8(i, out->path.netif);
     }
 }
 
@@ -1601,9 +1601,9 @@ static embed_u16 opening(void)
     TcpPcb.open(pcb_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
     const embed_u16 pcb = tp->index;
-    tp->bind_args = (TcpPcbAddrArgs){.ip = local(), .port = LOCAL_PORT, .index = pcb};
+    tp->addr.bind = (TcpPcbAddrArgs){.ip = local(), .port = LOCAL_PORT, .index = pcb};
     TcpPcb.bind(pcb_mem);
-    tp->connect_args = (TcpPcbAddrArgs){.ip = remote(), .port = PEER_PORT, .index = pcb};
+    tp->addr.connect = (TcpPcbAddrArgs){.ip = remote(), .port = PEER_PORT, .index = pcb};
     TcpPcb.connect(pcb_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
     io()->run_args = (TcpOutRunArgs){.pcb = pcb, .rcv_wnd = WINDOW, .now_ms = g_now};
@@ -1731,11 +1731,11 @@ static embed_u16 opening_with_no_address(embed_u16 port)
     const embed_u16 pcb = tp->index;
     if (port != IDEMIP_TCP_PCB_PORT_ANY)
     {
-        tp->bind_args = (TcpPcbAddrArgs){.ip = none, .port = port, .index = pcb};
+        tp->addr.bind = (TcpPcbAddrArgs){.ip = none, .port = port, .index = pcb};
         TcpPcb.bind(pcb_mem);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
     }
-    tp->connect_args = (TcpPcbAddrArgs){.ip = remote(), .port = PEER_PORT, .index = pcb};
+    tp->addr.connect = (TcpPcbAddrArgs){.ip = remote(), .port = PEER_PORT, .index = pcb};
     TcpPcb.connect(pcb_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
     io()->run_args = (TcpOutRunArgs){.pcb = pcb, .rcv_wnd = WINDOW, .now_ms = g_now};
@@ -1758,8 +1758,8 @@ void test_an_open_with_no_local_address_gets_the_one_of_its_path(void)
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
         TEST_ASSERT_EQUAL_UINT(1u, g_logged);
         // The addresses were in the frame of the call, so no operand names them after it.
-        TEST_ASSERT_NULL(table()->bind_args.ip);
-        TEST_ASSERT_NULL(table()->connect_args.ip);
+        TEST_ASSERT_NULL(table()->addr.bind.ip);
+        TEST_ASSERT_NULL(table()->addr.connect.ip);
         (void)loaded(pcb);
         TEST_ASSERT_EQUAL_HEX8_ARRAY(local(), table()->info.local_ip, (g_ver == 4u) ? 4u : IDEMIP_IP6_ADDR_LEN);
         const embed_u16 port = table()->info.local_port;
@@ -1793,7 +1793,7 @@ void test_an_open_can_prefer_a_public_address(void)
                                       .valid_s = IDEMIP_NETIF_LIFETIME_INFINITE,
                                       .state = IDEMIP_NETIF_ADDR6_PREFERRED,
                                       .temporary = EMBED_TRUE};
-    Netif.add_addr6(netif_mem);
+    NetifAddr6.add(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nf->status);
     for (unsigned i = 0u; i < 2u; i++)
     {
@@ -1822,7 +1822,7 @@ void test_an_address_that_makes_the_pair_of_another_connection_is_refused(void)
     TcpOut.connect(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, io()->status);
     TEST_ASSERT_EQUAL_UINT(1u, g_logged);
-    TEST_ASSERT_NULL(table()->connect_args.ip);
+    TEST_ASSERT_NULL(table()->addr.connect.ip);
     TEST_ASSERT_NULL(IDEMIP_TCP_ISN_IO(isn_mem)->gen_args.local_ip);
     (void)loaded(second);
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_CLOSED, table()->state);
@@ -2223,7 +2223,7 @@ void test_an_active_open_refuses_what_it_cannot_do(void)
     tcp_up();
     const embed_u16 lost = opening();
     static const embed_u8 far[IDEMIP_TCP_PCB_ADDR_BYTES] = {198u, 51u, 100u, 7u};
-    table()->connect_args = (TcpPcbAddrArgs){.ip = far, .port = PEER_PORT, .index = lost};
+    table()->addr.connect = (TcpPcbAddrArgs){.ip = far, .port = PEER_PORT, .index = lost};
     TcpPcb.connect(pcb_mem);
     TcpOut.connect(work); // no gateway is there
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
@@ -2466,10 +2466,10 @@ void test_short_writes_go_together(void)
     acknowledge(300u, PEER_WINDOW);
     TEST_ASSERT_EQUAL_UINT(2u, g_logged);
     embed_u16 held = 0u;
-    for (embed_u16 at = (loaded(pcb), table()->info.unsent); at != IDEMIP_TCP_PCB_NONE; at = table()->seg.next)
+    for (embed_u16 at = (loaded(pcb), table()->info.unsent); at != IDEMIP_TCP_PCB_NONE; at = table()->segment.info.next)
     {
-        table()->seg_args.index = at;
-        TcpPcb.seg_load(pcb_mem);
+        table()->segment.args.index = at;
+        TcpSeg.load(pcb_mem);
         held++;
     }
     TEST_ASSERT_EQUAL_UINT16_MESSAGE(1u, held, "only the third write has octets that wait");
@@ -2759,11 +2759,11 @@ void test_the_sack_blocks_name_the_lost_segment(void)
     // The data that a block names stays in the queue, and the Acknowledgment Number alone takes it out.
     (void)loaded(pcb);
     embed_u32 kept = 0u;
-    for (embed_u16 at = table()->info.unsent; at != IDEMIP_TCP_PCB_NONE; at = table()->seg.next)
+    for (embed_u16 at = table()->info.unsent; at != IDEMIP_TCP_PCB_NONE; at = table()->segment.info.next)
     {
-        table()->seg_args.index = at;
-        TcpPcb.seg_load(pcb_mem);
-        kept += table()->seg.len;
+        table()->segment.args.index = at;
+        TcpSeg.load(pcb_mem);
+        kept += table()->segment.info.len;
     }
     TEST_ASSERT_EQUAL_UINT32(4u * SEG, kept);
     acknowledge(4u * SEG, PEER_WINDOW);
@@ -2998,13 +2998,13 @@ static void neighbor_is(IdemIpNd6State state)
 {
     Nd6Io *const nd = IDEMIP_ND6_IO(nd_mem);
     nd->neighbor_args = (Nd6NeighborArgs){.addr = g_peer6, .lladdr = g_peer_mac, .state = state};
-    Nd6.neighbor_find(nd_mem);
+    Nd6Cache.neighbor_find(nd_mem);
     if (nd->status == IDEMIP_OK)
     {
         nd->neighbor_args.index = nd->neighbor;
-        Nd6.neighbor_remove(nd_mem);
+        Nd6Cache.neighbor_remove(nd_mem);
     }
-    Nd6.neighbor_set(nd_mem);
+    Nd6Cache.neighbor_set(nd_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nd->status);
 }
 
@@ -3012,7 +3012,7 @@ static IdemIpNd6State neighbor_state(void)
 {
     Nd6Io *const nd = IDEMIP_ND6_IO(nd_mem);
     nd->neighbor_args.addr = g_peer6;
-    Nd6.neighbor_find(nd_mem);
+    Nd6Cache.neighbor_find(nd_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nd->status);
     return nd->state;
 }
@@ -3461,7 +3461,7 @@ static const embed_u8 g_cookie[8] = {0xC0u, 0x0Cu, 0x1Eu, 4u, 5u, 6u, 7u, 8u};
 
 static TcpPcbFastOpenArgs *cache_path(void)
 {
-    TcpPcbFastOpenArgs *const path = &table()->fastopen_args;
+    TcpPcbFastOpenArgs *const path = &table()->cookie.args;
     *path = (TcpPcbFastOpenArgs){
         .local_ip = local(), .remote_ip = remote(), .now_ms = g_now, .remote_port = PEER_PORT, .ip_version = g_ver};
     return path;
@@ -3471,9 +3471,9 @@ static TcpPcbFastOpenArgs *cache_path(void)
 static const TcpPcbFastOpenInfo *cached(void)
 {
     (void)cache_path();
-    TcpPcb.fastopen_get(pcb_mem);
+    TcpFastopen.get(pcb_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, table()->status);
-    return &table()->fastopen;
+    return &table()->cookie.info;
 }
 
 static void cache_cookie(embed_u16 mss)
@@ -3482,7 +3482,7 @@ static void cache_cookie(embed_u16 mss)
     path->mss = mss;
     path->cookie_len = EMBED_SIZEOF(g_cookie);
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = path->cookie, .src = g_cookie, .bytes = EMBED_SIZEOF(g_cookie));
-    TcpPcb.fastopen_put(pcb_mem);
+    TcpFastopen.put(pcb_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, table()->status);
 }
 
@@ -3880,8 +3880,8 @@ void test_a_fast_open_needs_a_place_for_its_data(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
     for (unsigned i = 0u; i < IDEMIP_TCP_SEGS; i++)
     {
-        table()->seg_args = (TcpPcbSegArgs){.data = g_data, .seq = 1u, .pcb = pcb, .len = 1u};
-        TcpPcb.seg_alloc(pcb_mem);
+        table()->segment.args = (TcpPcbSegArgs){.data = g_data, .seq = 1u, .pcb = pcb, .len = 1u};
+        TcpSeg.alloc(pcb_mem);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, table()->status);
     }
     io()->run_args.data = g_data;
@@ -4266,16 +4266,16 @@ void test_a_link_local_peer_is_on_its_interface(void)
 {
     static const embed_u8 near4[IDEMIP_TCP_PCB_ADDR_BYTES] = {169u, 254u, 1u, 9u};
     embed_u16 pcb = opening();
-    table()->connect_args = (TcpPcbAddrArgs){.ip = near4, .port = PEER_PORT, .index = pcb};
+    table()->addr.connect = (TcpPcbAddrArgs){.ip = near4, .port = PEER_PORT, .index = pcb};
     TcpPcb.connect(pcb_mem);
     TcpOut.connect(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_SYN_SENT, state_of(pcb));
     g_ver = 6u;
     pcb = opening();
-    table()->bind_args = (TcpPcbAddrArgs){.ip = g_ll, .port = LOCAL_PORT, .index = pcb};
+    table()->addr.bind = (TcpPcbAddrArgs){.ip = g_ll, .port = LOCAL_PORT, .index = pcb};
     TcpPcb.bind(pcb_mem);
-    table()->connect_args = (TcpPcbAddrArgs){.ip = g_peer_ll, .port = PEER_PORT, .index = pcb};
+    table()->addr.connect = (TcpPcbAddrArgs){.ip = g_peer_ll, .port = PEER_PORT, .index = pcb};
     TcpPcb.connect(pcb_mem);
     g_logged = 0u;
     TcpOut.connect(work);
@@ -4603,7 +4603,7 @@ void test_a_reply_needs_its_units(void)
 // With no TcpOut, each segment stays with the caller.
 void test_with_no_send_unit_the_caller_has_the_reply(void)
 {
-    dispatch()->bind_args.tcp_out = EMBED_NULL;
+    dispatch()->bind_args.tcp.out = EMBED_NULL;
     Dispatch.bind(dispatch_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, dispatch()->status);
     receive(300u, 900u, IDEMIP_TCP_ACK, 0u);

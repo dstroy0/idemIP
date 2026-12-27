@@ -211,7 +211,7 @@ static inline void idemip_tcp_rcv_advance(IdemIpTcpVars *vars, embed_u32 count)
  * @brief @ref TcpPcbCtl::recover holds a sequence number.
  *
  * RFC 6582 sec 3.2 step 1: "When the TCP protocol control block is initialized, recover is set to the
- * initial send sequence number." While this bit is clear, recover is ISS. TcpOut.cc_recover sets it on the first ACK
+ * initial send sequence number." While this bit is clear, recover is ISS. TcpCc.recover sets it on the first ACK
  * that covers more than recover, and moves recover up with SND.UNA from then on.
  */
 #define IDEMIP_TCP_CTL_RECOVER_SET (1u << 3)
@@ -671,7 +671,7 @@ typedef struct
  *                               the window, while IDEMIP_TCP_CTL_ECN_RECOVER_SET is set. RFC 3168
  *                               sec 6.1.2: "TCP should not react to congestion indications more than
  *                               once every window of data", so the next reduction waits until SND.UNA
- *                               passes it. TcpOut.cc_recover then clears the bit.
+ *                               passes it. TcpCc.recover then clears the bit.
  * @var TcpPcbCtl::sack_left   RFC 2018 sec 3 "Left Edge of Block", one per block. The block of the newest held
  *                               segment is first (sec 4). A place with two equal edges has no block
  * @var TcpPcbCtl::sack_right    RFC 2018 sec 3 "Right Edge of Block", one per block
@@ -1359,6 +1359,53 @@ typedef struct
 
 #endif // IDEMIP_ENABLE_TCP_FASTOPEN
 
+/** @brief The two ends that a bind and a connect take. */
+typedef struct
+{
+    TcpPcbAddrArgs bind;
+    TcpPcbAddrArgs connect;
+} TcpPcbAddrs;
+
+/** @brief What the listener of a segment has. */
+typedef struct
+{
+    embed_u32 wnd;
+    embed_bool ecn;
+    embed_u8 refuse;
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+    embed_bool fastopen;
+#endif
+} TcpPcbListener;
+
+/** @brief The operands and the result of TcpSeg. */
+typedef struct
+{
+    TcpPcbSegArgs args;
+    TcpPcbSegInfo info;
+} TcpPcbSegIo;
+
+/** @brief The operands and the results of TcpOos. */
+typedef struct
+{
+    TcpPcbOosArgs args;
+    TcpPcbOosInfo info;
+    embed_u32 block_left;
+    embed_u32 block_right;
+#if IDEMIP_ENABLE_TCP_DSACK
+    embed_u32 dup_left;
+    embed_u32 dup_right;
+#endif
+} TcpPcbOosIo;
+
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+/** @brief The operands and the result of TcpFastopen. */
+typedef struct
+{
+    TcpPcbFastOpenArgs args;
+    TcpPcbFastOpenInfo info;
+} TcpPcbFastopenIo;
+#endif
+
 /**
  * @brief The operands and results of a call, in the caller's borrow.
  *
@@ -1367,8 +1414,8 @@ typedef struct
  * of this.
  *
  * @var TcpPcbIo::open_args     the version an open opens a TCB for
- * @var TcpPcbIo::bind_args     the local address and port a bind sets
- * @var TcpPcbIo::connect_args  the remote address and port a connect sets
+ * @var TcpPcbAddrs::bind     the local address and port a bind sets
+ * @var TcpPcbAddrs::connect  the remote address and port a connect sets
  * @var TcpPcbIo::pcb_args      the entry a close, a load, a store and an unlisten name
  * @var TcpPcbIo::accept_args   the connection an accept records a listener on
  * @var TcpPcbIo::listen_args   the passive OPEN a listen takes
@@ -1376,9 +1423,9 @@ typedef struct
  * @var TcpPcbIo::opt_args      the per-connection parameters an opt writes
  * @var TcpPcbIo::route_args    the source route a route writes
  * @var TcpPcbIo::label_args    the security label a label writes
- * @var TcpPcbIo::seg_args      the send-queue segment a seg_alloc writes, and the one a seg_load or
+ * @var TcpPcbSegIo::args      the send-queue segment a seg_alloc writes, and the one a seg_load or
  *                              a seg_free names
- * @var TcpPcbIo::oos_args      the held segment an oos_alloc writes, and the one an oos_load or an
+ * @var TcpPcbOosIo::args      the held segment an oos_alloc writes, and the one an oos_load or an
  *                              oos_free names
  * @var TcpPcbIo::vars          the RFC 9293 sec 3.3.1 variables: a load's result and a store's
  *                              operand, so a caller loads, adjusts and stores
@@ -1389,22 +1436,22 @@ typedef struct
  *                              find_listener settled on, IDEMIP_TCP_PCB_NONE for none
  * @var TcpPcbIo::port          the local port a bind settled on, which is the one it was given unless
  *                              that was IDEMIP_TCP_PCB_PORT_ANY
- * @var TcpPcbIo::listen_wnd    the receive window of the listener that a find_listener matched
- * @var TcpPcbIo::listen_ecn    that listener's @ref TcpPcbListenArgs::ecn
- * @var TcpPcbIo::listen_refuse that listener's @ref TcpPcbListenArgs::refuse
- * @var TcpPcbIo::listen_fastopen that listener takes an RFC 7413 Fast Open request now: its
+ * @var TcpPcbListener::wnd    the receive window of the listener that a find_listener matched
+ * @var TcpPcbListener::ecn    that listener's @ref TcpPcbListenArgs::ecn
+ * @var TcpPcbListener::refuse that listener's @ref TcpPcbListenArgs::refuse
+ * @var TcpPcbListener::fastopen that listener takes an RFC 7413 Fast Open request now: its
  *                              @ref TcpPcbListenArgs::fastopen is on, and it holds fewer than
  *                              IDEMIP_TCP_FASTOPEN_PENDING_MAX Fast Open connections in SYN-RECEIVED
  * @var TcpPcbIo::info          the four-tuple a load read
- * @var TcpPcbIo::seg           what a seg_load read
- * @var TcpPcbIo::oos           what an oos_load read
- * @var TcpPcbIo::block_left the left edge of the block that an oos_alloc made or extended (RFC 2018 sec 4), or that an
- *                              oos_overlap found
- * @var TcpPcbIo::block_right its right edge
- * @var TcpPcbIo::dup_left     the left edge of the octets that an oos_overlap found, with IDEMIP_ENABLE_TCP_DSACK
- * @var TcpPcbIo::dup_right    their right edge. The two are equal where no octet is held
- * @var TcpPcbIo::fastopen_args the path a fastopen_put, a fastopen_off and a fastopen_get take
- * @var TcpPcbIo::fastopen      what a fastopen_get read
+ * @var TcpPcbSegIo::info           what a seg_load read
+ * @var TcpPcbOosIo::info           what an oos_load read
+ * @var TcpPcbOosIo::block_left the left edge of the block that an oos_alloc made or extended (RFC 2018 sec 4), or that
+ * an oos_overlap found
+ * @var TcpPcbOosIo::block_right its right edge
+ * @var TcpPcbOosIo::dup_left     the left edge of the octets that an oos_overlap found, with IDEMIP_ENABLE_TCP_DSACK
+ * @var TcpPcbOosIo::dup_right    their right edge. The two are equal where no octet is held
+ * @var TcpPcbFastopenIo::args the path a fastopen_put, a fastopen_off and a fastopen_get take
+ * @var TcpPcbFastopenIo::info      what a fastopen_get read
  */
 typedef struct
 {
@@ -1416,14 +1463,10 @@ typedef struct
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
     TcpPcbLabelArgs label_args;
 #endif
-    TcpPcbAddrArgs bind_args;
-    TcpPcbAddrArgs connect_args;
     TcpPcbPcbArgs pcb_args;
     TcpPcbAcceptArgs accept_args;
     TcpPcbListenArgs listen_args;
     TcpPcbFindArgs find_args;
-    TcpPcbSegArgs seg_args;
-    TcpPcbOosArgs oos_args;
 
     IdemIpTcpVars vars;
     TcpPcbCtl ctl;
@@ -1432,24 +1475,13 @@ typedef struct
     IdemIpStatus status;
     embed_u16 index;
     embed_u16 port;
-    embed_u32 listen_wnd;
-    embed_bool listen_ecn;
-    embed_u8 listen_refuse;
-#if IDEMIP_ENABLE_TCP_FASTOPEN
-    embed_bool listen_fastopen;
-#endif
     TcpPcbInfo info;
-    TcpPcbSegInfo seg;
-    TcpPcbOosInfo oos;
-    embed_u32 block_left;
-    embed_u32 block_right;
-#if IDEMIP_ENABLE_TCP_DSACK
-    embed_u32 dup_left;
-    embed_u32 dup_right;
-#endif
+    TcpPcbAddrs addr;
+    TcpPcbListener listener;
+    TcpPcbSegIo segment;
+    TcpPcbOosIo held;
 #if IDEMIP_ENABLE_TCP_FASTOPEN
-    TcpPcbFastOpenArgs fastopen_args;
-    TcpPcbFastOpenInfo fastopen;
+    TcpPcbFastopenIo cookie;
 #endif
 } TcpPcbIo;
 
@@ -1481,6 +1513,81 @@ typedef struct
 
 /** @brief The operand block, at its offset in the caller's borrow. */
 #define IDEMIP_TCP_PCB_IO(w) ((TcpPcbIo *)(void *)((w) + IDEMIP_TCP_PCB_OFF_IO))
+
+/**
+ * @brief The segments of the two send queues.
+ *
+ * Each entry takes the borrow of @ref TcpPcb, with its operands in the same block.
+ *
+ * @var TcpSegNs::alloc     take a free send-queue segment and link it behind a TCB's queue. BUSY
+ *                              when every segment is queued.
+ * @var TcpSegNs::load      read the segment @ref TcpPcbSegArgs::index names into
+ *                              @ref TcpPcbSegIo::info
+ * @var TcpSegNs::sent      move the segment @ref TcpPcbSegArgs::index names off the head of its
+ *                              TCB's unsent queue onto the tail of the retransmission queue sec
+ *                              3.3.1 names, which is where sec 3.10.7.4 fifth removes it from once
+ *                              it is entirely acknowledged. A segment that is not that head is a
+ *                              broken link and is ERR.
+ * @var TcpSegNs::free      unlink and release that segment
+ */
+typedef struct
+{
+    void (*const alloc)(embed_u8 *work);
+    void (*const load)(embed_u8 *work);
+    void (*const sent)(embed_u8 *work);
+    void (*const free)(embed_u8 *work);
+} TcpSegNs;
+EMBED_TABLE_LAYOUT(TcpSegNs, alloc, load, sent, free);
+
+/**
+ * @brief The segments that came out of order.
+ *
+ * Each entry takes the borrow of @ref TcpPcb, with its operands in the same block.
+ *
+ * @var TcpOosNs::alloc     take a free out-of-order entry and link it into a TCB's queue in
+ *                              sequence order. BUSY when that TCB holds IDEMIP_TCP_OOSEQ_SEGS
+ *                              already. @ref TcpPcbOosIo::block_left and @ref TcpPcbOosIo::block_right are then
+ *                              the edges of the contiguous data that the new segment is part of.
+ * @var TcpOosNs::overlap   find the first contiguous octets of @ref TcpPcbOosArgs::seq and
+ *                              @ref TcpPcbOosArgs::len that the queue of a TCB holds already, for the report of
+ *                              RFC 2883 sec 4. ERR with IDEMIP_ENABLE_TCP_DSACK at 0
+ * @var TcpOosNs::load      read the held segment @ref TcpPcbOosArgs::index names into
+ *                              @ref TcpPcbOosIo::info
+ * @var TcpOosNs::free      unlink and release that held segment, so its receive descriptor is
+ *                              unpinned
+ */
+typedef struct
+{
+    void (*const alloc)(embed_u8 *work);
+    void (*const overlap)(embed_u8 *work);
+    void (*const load)(embed_u8 *work);
+    void (*const free)(embed_u8 *work);
+} TcpOosNs;
+EMBED_TABLE_LAYOUT(TcpOosNs, alloc, overlap, load, free);
+
+/**
+ * @brief The cookie cache of RFC 7413 sec 4.1.3.
+ *
+ * Each entry takes the borrow of @ref TcpPcb, with its operands in the same block.
+ *
+ * @var TcpFastopenNs::put  keep the RFC 7413 sec 4.1.3 cookie and MSS that a server sent, as the one
+ *                              cookie of the address pair: "the client should cache at most one (most
+ *                              recently received) cookie per client and server IP address pair". A
+ *                              cookie length that sec 4.1.1 does not allow is ERR. A full cache gives up
+ *                              its oldest entry. ERR with IDEMIP_ENABLE_TCP_FASTOPEN at 0.
+ * @var TcpFastopenNs::off  keep a sec 4.1.3.1 negative response of the path, which stops Fast Open
+ *                              on it for IDEMIP_TCP_FASTOPEN_OFF_MS. ERR with IDEMIP_ENABLE_TCP_FASTOPEN
+ *                              at 0.
+ * @var TcpFastopenNs::get  read what the cache holds of the path into @ref TcpPcbFastopenIo::info. ERR
+ *                              with IDEMIP_ENABLE_TCP_FASTOPEN at 0.
+ */
+typedef struct
+{
+    void (*const put)(embed_u8 *work);
+    void (*const off)(embed_u8 *work);
+    void (*const get)(embed_u8 *work);
+} TcpFastopenNs;
+EMBED_TABLE_LAYOUT(TcpFastopenNs, put, off, get);
 
 /**
  * @brief The RFC 9293 sec 3.3.1 Transmission Control Blocks and the three queues they draw on.
@@ -1554,37 +1661,6 @@ typedef struct
  *                              @ref TcpPcbIo::index. No TCB is ERR, which is the RFC 9293 sec 3.10.7.1
  *                              CLOSED case.
  * @var TcpPcbNs::find_listener match it to a listener instead
- * @var TcpPcbNs::seg_alloc     take a free send-queue segment and link it behind a TCB's queue. BUSY
- *                              when every segment is queued.
- * @var TcpPcbNs::seg_load      read the segment @ref TcpPcbSegArgs::index names into
- *                              @ref TcpPcbIo::seg
- * @var TcpPcbNs::seg_sent      move the segment @ref TcpPcbSegArgs::index names off the head of its
- *                              TCB's unsent queue onto the tail of the retransmission queue sec
- *                              3.3.1 names, which is where sec 3.10.7.4 fifth removes it from once
- *                              it is entirely acknowledged. A segment that is not that head is a
- *                              broken link and is ERR.
- * @var TcpPcbNs::seg_free      unlink and release that segment
- * @var TcpPcbNs::oos_alloc     take a free out-of-order entry and link it into a TCB's queue in
- *                              sequence order. BUSY when that TCB holds IDEMIP_TCP_OOSEQ_SEGS
- *                              already. @ref TcpPcbIo::block_left and @ref TcpPcbIo::block_right are then
- *                              the edges of the contiguous data that the new segment is part of.
- * @var TcpPcbNs::oos_overlap   find the first contiguous octets of @ref TcpPcbOosArgs::seq and
- *                              @ref TcpPcbOosArgs::len that the queue of a TCB holds already, for the report of
- *                              RFC 2883 sec 4. ERR with IDEMIP_ENABLE_TCP_DSACK at 0
- * @var TcpPcbNs::oos_load      read the held segment @ref TcpPcbOosArgs::index names into
- *                              @ref TcpPcbIo::oos
- * @var TcpPcbNs::oos_free      unlink and release that held segment, so its receive descriptor is
- *                              unpinned
- * @var TcpPcbNs::fastopen_put  keep the RFC 7413 sec 4.1.3 cookie and MSS that a server sent, as the one
- *                              cookie of the address pair: "the client should cache at most one (most
- *                              recently received) cookie per client and server IP address pair". A
- *                              cookie length that sec 4.1.1 does not allow is ERR. A full cache gives up
- *                              its oldest entry. ERR with IDEMIP_ENABLE_TCP_FASTOPEN at 0.
- * @var TcpPcbNs::fastopen_off  keep a sec 4.1.3.1 negative response of the path, which stops Fast Open
- *                              on it for IDEMIP_TCP_FASTOPEN_OFF_MS. ERR with IDEMIP_ENABLE_TCP_FASTOPEN
- *                              at 0.
- * @var TcpPcbNs::fastopen_get  read what the cache holds of the path into @ref TcpPcbIo::fastopen. ERR
- *                              with IDEMIP_ENABLE_TCP_FASTOPEN at 0.
  */
 typedef struct
 {
@@ -1605,17 +1681,6 @@ typedef struct
     void (*const unlisten)(embed_u8 *work);
     void (*const find)(embed_u8 *work);
     void (*const find_listener)(embed_u8 *work);
-    void (*const seg_alloc)(embed_u8 *work);
-    void (*const seg_load)(embed_u8 *work);
-    void (*const seg_sent)(embed_u8 *work);
-    void (*const seg_free)(embed_u8 *work);
-    void (*const oos_alloc)(embed_u8 *work);
-    void (*const oos_overlap)(embed_u8 *work);
-    void (*const oos_load)(embed_u8 *work);
-    void (*const oos_free)(embed_u8 *work);
-    void (*const fastopen_put)(embed_u8 *work);
-    void (*const fastopen_off)(embed_u8 *work);
-    void (*const fastopen_get)(embed_u8 *work);
 } TcpPcbNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
@@ -1660,34 +1725,41 @@ void idemip_tcp_pcb_fastopen_get(embed_u8 *work);
  * caller loads the pointer and branches through it, because nothing at the call site says what it
  * holds.
  */
-EMBED_TABLE_STORAGE TcpPcbNs TcpPcb EMBED_UNUSED = {.clear = idemip_tcp_pcb_clear,
-                                                    .open = idemip_tcp_pcb_open,
-                                                    .opt = idemip_tcp_pcb_opt,
-                                                    .route = idemip_tcp_pcb_route,
+EMBED_TABLE_STORAGE TcpPcbNs TcpPcb EMBED_UNUSED = {
+    .clear = idemip_tcp_pcb_clear,
+    .open = idemip_tcp_pcb_open,
+    .opt = idemip_tcp_pcb_opt,
+    .route = idemip_tcp_pcb_route,
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
-                                                    .label = idemip_tcp_pcb_label,
+    .label = idemip_tcp_pcb_label,
 #endif
-                                                    .close = idemip_tcp_pcb_close,
-                                                    .bind = idemip_tcp_pcb_bind,
-                                                    .connect = idemip_tcp_pcb_connect,
-                                                    .load = idemip_tcp_pcb_load,
-                                                    .store = idemip_tcp_pcb_store,
-                                                    .accept = idemip_tcp_pcb_accept,
-                                                    .listen = idemip_tcp_pcb_listen,
-                                                    .unlisten = idemip_tcp_pcb_unlisten,
-                                                    .find = idemip_tcp_pcb_find,
-                                                    .find_listener = idemip_tcp_pcb_find_listener,
-                                                    .seg_alloc = idemip_tcp_pcb_seg_alloc,
-                                                    .seg_load = idemip_tcp_pcb_seg_load,
-                                                    .seg_sent = idemip_tcp_pcb_seg_sent,
-                                                    .seg_free = idemip_tcp_pcb_seg_free,
-                                                    .oos_alloc = idemip_tcp_pcb_oos_alloc,
-                                                    .oos_overlap = idemip_tcp_pcb_oos_overlap,
-                                                    .oos_load = idemip_tcp_pcb_oos_load,
-                                                    .oos_free = idemip_tcp_pcb_oos_free,
-                                                    .fastopen_put = idemip_tcp_pcb_fastopen_put,
-                                                    .fastopen_off = idemip_tcp_pcb_fastopen_off,
-                                                    .fastopen_get = idemip_tcp_pcb_fastopen_get};
+    .close = idemip_tcp_pcb_close,
+    .bind = idemip_tcp_pcb_bind,
+    .connect = idemip_tcp_pcb_connect,
+    .load = idemip_tcp_pcb_load,
+    .store = idemip_tcp_pcb_store,
+    .accept = idemip_tcp_pcb_accept,
+    .listen = idemip_tcp_pcb_listen,
+    .unlisten = idemip_tcp_pcb_unlisten,
+    .find = idemip_tcp_pcb_find,
+    .find_listener = idemip_tcp_pcb_find_listener,
+};
+
+/** @brief The segments of the two send queues. */
+EMBED_TABLE_STORAGE TcpSegNs TcpSeg EMBED_UNUSED = {.alloc = idemip_tcp_pcb_seg_alloc,
+                                                    .load = idemip_tcp_pcb_seg_load,
+                                                    .sent = idemip_tcp_pcb_seg_sent,
+                                                    .free = idemip_tcp_pcb_seg_free};
+
+/** @brief The segments that came out of order. */
+EMBED_TABLE_STORAGE TcpOosNs TcpOos EMBED_UNUSED = {.alloc = idemip_tcp_pcb_oos_alloc,
+                                                    .overlap = idemip_tcp_pcb_oos_overlap,
+                                                    .load = idemip_tcp_pcb_oos_load,
+                                                    .free = idemip_tcp_pcb_oos_free};
+
+/** @brief The cookie cache of RFC 7413 sec 4.1.3. */
+EMBED_TABLE_STORAGE TcpFastopenNs TcpFastopen EMBED_UNUSED = {
+    .put = idemip_tcp_pcb_fastopen_put, .off = idemip_tcp_pcb_fastopen_off, .get = idemip_tcp_pcb_fastopen_get};
 EMBED_END_DECLS
 
 #endif // IDEMIP_ENABLE_TCP

@@ -568,13 +568,13 @@ static void node_tcp_hold(Node *n, embed_u16 index, const embed_u8 *ip, const em
     {
         return;
     }
-    tp->oos_args.pcb = index;
-    tp->oos_args.index = 0u;
-    tp->oos_args.seq = ti->res.text_seq;
-    tp->oos_args.desc = desc;
-    tp->oos_args.offset = (embed_u16)(IDEMIP_ETH_HDR_LEN + idemip_ip4_hdr_len(ip) + idemip_tcp_hdr_len(seg));
-    tp->oos_args.len = ti->res.text_len;
-    TcpPcb.oos_alloc(n->b->tpcb);
+    tp->held.args.pcb = index;
+    tp->held.args.index = 0u;
+    tp->held.args.seq = ti->res.text_seq;
+    tp->held.args.desc = desc;
+    tp->held.args.offset = (embed_u16)(IDEMIP_ETH_HDR_LEN + idemip_ip4_hdr_len(ip) + idemip_tcp_hdr_len(seg));
+    tp->held.args.len = ti->res.text_len;
+    TcpOos.alloc(n->b->tpcb);
     if (tp->status != IDEMIP_OK)
     {
         IDEMIP_DMA_IO(n->b->dma)->desc_args.index = (embed_u8)desc;
@@ -605,9 +605,9 @@ static embed_u16 node_tcp_oos_head_in_order(Node *n, embed_u16 index, IdemIpTcpV
     *ctl = tp->ctl;
     *state = tp->state;
 
-    tp->oos_args.index = at;
-    TcpPcb.oos_load(n->b->tpcb);
-    if (tp->status != IDEMIP_OK || tp->oos.seq != vars->rcv_nxt)
+    tp->held.args.index = at;
+    TcpOos.load(n->b->tpcb);
+    if (tp->status != IDEMIP_OK || tp->held.info.seq != vars->rcv_nxt)
     {
         return IDEMIP_TCP_PCB_NONE;
     }
@@ -629,9 +629,9 @@ static int node_tcp_deliver_oos(Node *n, embed_u16 index)
         {
             break;
         }
-        embed_u16 desc = tp->oos.desc;
-        embed_u16 off = tp->oos.offset;
-        embed_u16 seg_len = tp->oos.len;
+        embed_u16 desc = tp->held.info.desc;
+        embed_u16 off = tp->held.info.offset;
+        embed_u16 seg_len = tp->held.info.len;
 
         embed_word take = seg_len;
         if (n->tcp.rx_len + take > EMBED_SIZEOF(n->tcp.rx))
@@ -649,9 +649,9 @@ static int node_tcp_deliver_oos(Node *n, embed_u16 index)
         tp->state = state;
         TcpPcb.store(n->b->tpcb);
 
-        tp->oos_args.pcb = index;
-        tp->oos_args.index = at;
-        TcpPcb.oos_free(n->b->tpcb);
+        tp->held.args.pcb = index;
+        tp->held.args.index = at;
+        TcpOos.free(n->b->tpcb);
         IDEMIP_DMA_IO(n->b->dma)->desc_args.index = (embed_u8)desc;
         Dma.unpin(n->b->dma);
         n->oos_held--;
@@ -722,17 +722,17 @@ static void node_tcp_in(Node *n, const embed_u8 *ip, embed_word len, embed_u16 d
             return;
         }
         index = tp->index;
-        tp->bind_args.index = index;
-        tp->bind_args.ip = local16;
-        tp->bind_args.port = idemip_tcp_dst_port(seg);
-        tp->bind_args.zone = 0u;
-        tp->bind_args.pin = 0u;
+        tp->addr.bind.index = index;
+        tp->addr.bind.ip = local16;
+        tp->addr.bind.port = idemip_tcp_dst_port(seg);
+        tp->addr.bind.zone = 0u;
+        tp->addr.bind.pin = 0u;
         TcpPcb.bind(n->b->tpcb);
-        tp->connect_args.index = index;
-        tp->connect_args.ip = remote16;
-        tp->connect_args.port = idemip_tcp_src_port(seg);
-        tp->connect_args.zone = 0u;
-        tp->connect_args.pin = 0u;
+        tp->addr.connect.index = index;
+        tp->addr.connect.ip = remote16;
+        tp->addr.connect.port = idemip_tcp_src_port(seg);
+        tp->addr.connect.zone = 0u;
+        tp->addr.connect.pin = 0u;
         TcpPcb.connect(n->b->tpcb);
         tp->accept_args.index = index;
         tp->accept_args.listener = listener;
@@ -1366,20 +1366,20 @@ static void tcp_connect(Node *n, embed_u32 remote_ip, embed_u16 local_port, embe
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
     n->tcp.tcb = tp->index;
 
-    tp->bind_args.index = n->tcp.tcb;
-    tp->bind_args.ip = local16;
-    tp->bind_args.port = local_port;
-    tp->bind_args.zone = 0u;
-    tp->bind_args.pin = 0u;
+    tp->addr.bind.index = n->tcp.tcb;
+    tp->addr.bind.ip = local16;
+    tp->addr.bind.port = local_port;
+    tp->addr.bind.zone = 0u;
+    tp->addr.bind.pin = 0u;
     TcpPcb.bind(n->b->tpcb);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
     n->tcp.local_port = tp->port;
 
-    tp->connect_args.index = n->tcp.tcb;
-    tp->connect_args.ip = remote16;
-    tp->connect_args.port = remote_port;
-    tp->connect_args.zone = 0u;
-    tp->connect_args.pin = 0u;
+    tp->addr.connect.index = n->tcp.tcb;
+    tp->addr.connect.ip = remote16;
+    tp->addr.connect.port = remote_port;
+    tp->addr.connect.zone = 0u;
+    tp->addr.connect.pin = 0u;
     TcpPcb.connect(n->b->tpcb);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
     n->tcp.remote_ip = remote_ip;

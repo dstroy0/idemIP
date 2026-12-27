@@ -207,7 +207,7 @@ static void run_ip4_route_lookup(void)
     IDEMIP_IP4_ROUTE_IO(w)->lookup_args.dst = g_route_dst;
     IDEMIP_IP4_ROUTE_IO(w)->lookup_args.tos = 0u;
     Ip4Route.lookup(w);
-    BENCH_KEEP(IDEMIP_IP4_ROUTE_IO(w)->next_hop);
+    BENCH_KEEP(IDEMIP_IP4_ROUTE_IO(w)->path.next_hop);
 }
 
 // --- the checksum over a frame: the per-octet path everything shares -------

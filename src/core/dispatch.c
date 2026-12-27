@@ -975,7 +975,7 @@ static embed_bool d_udp_zero_rx(embed_u8 *work, embed_u16 pcb)
     UdpPcbIo *up = IDEMIP_UDP_PCB_IO(D_CTX(work)->udp_pcb);
     up->pcb_args.index = pcb;
     UdpPcb.load(D_CTX(work)->udp_pcb);
-    return up->info.zero_cksum_rx;
+    return up->info.cksum.zero_rx;
 }
 #endif
 
@@ -1647,21 +1647,21 @@ static embed_bool d_tcp_duplicate(embed_u8 *work, embed_u16 pcb)
     {
         return EMBED_FALSE;
     }
-    tp->oos_args.pcb = pcb;
-    tp->oos_args.seq = ti->res.text_seq;
-    tp->oos_args.len = ti->res.text_len;
-    TcpPcb.oos_overlap(pcbs);
-    if (tp->dup_left == tp->dup_right)
+    tp->held.args.pcb = pcb;
+    tp->held.args.seq = ti->res.text_seq;
+    tp->held.args.len = ti->res.text_len;
+    TcpOos.overlap(pcbs);
+    if (tp->held.dup_left == tp->held.dup_right)
     {
         return EMBED_FALSE;
     }
-    tcp_sack.hold(&ti->ctl, tp->block_left, tp->block_right);
+    tcp_sack.hold(&ti->ctl, tp->held.block_left, tp->held.block_right);
     if (ti->res.text_off == 0u)
     {
-        ti->ctl.dup_left = tp->dup_left;
-        ti->ctl.dup_right = tp->dup_right;
+        ti->ctl.dup_left = tp->held.dup_left;
+        ti->ctl.dup_right = tp->held.dup_right;
     }
-    return (embed_bool)(tp->dup_right - tp->dup_left == ti->res.text_len);
+    return (embed_bool)(tp->held.dup_right - tp->held.dup_left == ti->res.text_len);
 #else
     (void)work;
     (void)pcb;
@@ -1703,13 +1703,13 @@ static void d_tcp_hold(embed_u8 *work, embed_u16 pcb)
         return;
     }
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(ctx->tcp_pcb);
-    tp->oos_args.pcb = pcb;
-    tp->oos_args.seq = ti->res.text_seq;
-    tp->oos_args.desc = IDEMIP_DISPATCH_DESC_HANDLE(io->netif, a->desc);
+    tp->held.args.pcb = pcb;
+    tp->held.args.seq = ti->res.text_seq;
+    tp->held.args.desc = IDEMIP_DISPATCH_DESC_HANDLE(io->netif, a->desc);
     // Explicit cast narrows the offset, which the frame length holds below IDEMIP_DMA_FRAME_MAX
-    tp->oos_args.offset = (embed_u16)(io->payload_off + ti->opts.hdr_len + ti->res.text_off);
-    tp->oos_args.len = ti->res.text_len;
-    TcpPcb.oos_alloc(ctx->tcp_pcb);
+    tp->held.args.offset = (embed_u16)(io->payload_off + ti->opts.hdr_len + ti->res.text_off);
+    tp->held.args.len = ti->res.text_len;
+    TcpOos.alloc(ctx->tcp_pcb);
     if (tp->status != IDEMIP_OK)
     {
         // The queue holds IDEMIP_TCP_OOSEQ_SEGS already, so the descriptor goes back to the ring and
@@ -1723,7 +1723,7 @@ static void d_tcp_hold(embed_u8 *work, embed_u16 pcb)
     // RFC 2018 sec 4: the ACK of this segment tells the peer the block that it is in.
     if ((ti->ctl.flags & IDEMIP_TCP_CTL_SACK_OK) != 0u)
     {
-        tcp_sack.hold(&ti->ctl, tp->block_left, tp->block_right);
+        tcp_sack.hold(&ti->ctl, tp->held.block_left, tp->held.block_right);
     }
 }
 
@@ -2155,19 +2155,19 @@ static DCookie d_tcp_cookie_open(embed_u8 *work, const embed_u8 *local_ip, const
         }
     }
     const embed_u16 pcb = tp->index;
-    tp->bind_args.index = pcb;
-    tp->bind_args.ip = local_ip;
-    tp->bind_args.port = idemip_tcp_dst_port(seg);
-    tp->bind_args.zone = 0u;
-    tp->bind_args.pin = d_tcp_pin(work, remote_ip, ip_version);
+    tp->addr.bind.index = pcb;
+    tp->addr.bind.ip = local_ip;
+    tp->addr.bind.port = idemip_tcp_dst_port(seg);
+    tp->addr.bind.zone = 0u;
+    tp->addr.bind.pin = d_tcp_pin(work, remote_ip, ip_version);
     TcpPcb.bind(ctx->tcp_pcb);
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
     d_tcp_label(work, pcb);
 #endif
-    tp->connect_args.index = pcb;
-    tp->connect_args.ip = remote_ip;
-    tp->connect_args.port = idemip_tcp_src_port(seg);
-    tp->connect_args.zone = 0u;
+    tp->addr.connect.index = pcb;
+    tp->addr.connect.ip = remote_ip;
+    tp->addr.connect.port = idemip_tcp_src_port(seg);
+    tp->addr.connect.zone = 0u;
     TcpPcb.connect(ctx->tcp_pcb);
     tp->accept_args.index = pcb;
     tp->accept_args.listener = listener->index;
@@ -2295,17 +2295,17 @@ static void d_tcp_fastopen_synack(embed_u8 *work, const embed_u8 *seg, const emb
         return;
     }
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(ctx->tcp_pcb);
-    TcpPcbFastOpenArgs *fa = &tp->fastopen_args;
+    TcpPcbFastOpenArgs *fa = &tp->cookie.args;
     fa->local_ip = local_ip;
     fa->remote_ip = remote_ip;
     fa->now_ms = D_IO(work)->input_args.now_ms;
     fa->remote_port = idemip_tcp_src_port(seg);
     fa->ip_version = ip_version;
-    TcpPcb.fastopen_get(ctx->tcp_pcb);
-    fa->mss = ((ti->opts.present & IDEMIP_TCP_IN_OPT_MSS) != 0u) ? ti->opts.mss : tp->fastopen.mss;
-    fa->cookie_len = tp->fastopen.cookie_len;
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = fa->cookie, .at = tp->fastopen.cookie,
-               .size = (embed_word)tp->fastopen.cookie_len);
+    TcpFastopen.get(ctx->tcp_pcb);
+    fa->mss = ((ti->opts.present & IDEMIP_TCP_IN_OPT_MSS) != 0u) ? ti->opts.mss : tp->cookie.info.mss;
+    fa->cookie_len = tp->cookie.info.cookie_len;
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = fa->cookie, .at = tp->cookie.info.cookie,
+               .size = (embed_word)tp->cookie.info.cookie_len);
     if ((ti->opts.present & IDEMIP_TCP_IN_OPT_FASTOPEN) != 0u && ti->opts.fastopen_len != 0u)
     {
         fa->cookie_len = ti->opts.fastopen_len;
@@ -2316,7 +2316,7 @@ static void d_tcp_fastopen_synack(embed_u8 *work, const embed_u8 *seg, const emb
     embed_bool negative = (fa->cookie_len == 0u) ? EMBED_TRUE : EMBED_FALSE;
     if (!negative)
     {
-        TcpPcb.fastopen_put(ctx->tcp_pcb);
+        TcpFastopen.put(ctx->tcp_pcb);
     }
     if (ti->vars.snd_una != ti->vars.snd_nxt)
     {
@@ -2324,7 +2324,7 @@ static void d_tcp_fastopen_synack(embed_u8 *work, const embed_u8 *seg, const emb
     }
     if (negative)
     {
-        TcpPcb.fastopen_off(ctx->tcp_pcb);
+        TcpFastopen.off(ctx->tcp_pcb);
     }
 }
 
@@ -2338,11 +2338,11 @@ static DispatchListener d_tcp_listener(embed_u8 *work)
     const TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(ctx->tcp_pcb);
     return (DispatchListener){
         .index = tp->index,
-        .wnd = tp->listen_wnd,
-        .ecn = tp->listen_ecn,
-        .refuse = tp->listen_refuse,
+        .wnd = tp->listener.wnd,
+        .ecn = tp->listener.ecn,
+        .refuse = tp->listener.refuse,
 #if IDEMIP_ENABLE_TCP_FASTOPEN
-        .fastopen = tp->listen_fastopen,
+        .fastopen = tp->listener.fastopen,
 #endif
     };
 }
@@ -2717,19 +2717,19 @@ static void d_tcp(embed_u8 *work, const embed_u8 *local_ip, const embed_u8 *remo
             return;
         }
         pcb = tp->index;
-        tp->bind_args.index = pcb;
-        tp->bind_args.ip = local_ip;
-        tp->bind_args.port = idemip_tcp_dst_port(seg);
-        tp->bind_args.zone = 0u;
-        tp->bind_args.pin = d_tcp_pin(work, remote_ip, ip_version);
+        tp->addr.bind.index = pcb;
+        tp->addr.bind.ip = local_ip;
+        tp->addr.bind.port = idemip_tcp_dst_port(seg);
+        tp->addr.bind.zone = 0u;
+        tp->addr.bind.pin = d_tcp_pin(work, remote_ip, ip_version);
         TcpPcb.bind(ctx->tcp_pcb);
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
         d_tcp_label(work, pcb);
 #endif
-        tp->connect_args.index = pcb;
-        tp->connect_args.ip = remote_ip;
-        tp->connect_args.port = idemip_tcp_src_port(seg);
-        tp->connect_args.zone = 0u;
+        tp->addr.connect.index = pcb;
+        tp->addr.connect.ip = remote_ip;
+        tp->addr.connect.port = idemip_tcp_src_port(seg);
+        tp->addr.connect.zone = 0u;
         TcpPcb.connect(ctx->tcp_pcb);
         tp->accept_args.index = pcb;
         tp->accept_args.listener = listener.index;
@@ -2915,12 +2915,12 @@ static void d_tcp_icmp(embed_u8 *work, const DispatchQuote *quote)
     if (io->tcp_icmp_verdict >= IDEMIP_TCP_ICMP_SOFT && args.state == IDEMIP_TCP_STATE_SYN_SENT &&
         (tp->ctl.flags & IDEMIP_TCP_CTL_FASTOPEN) != 0u)
     {
-        tp->fastopen_args = (TcpPcbFastOpenArgs){.local_ip = quote->local_ip,
-                                                 .remote_ip = quote->remote_ip,
-                                                 .now_ms = io->input_args.now_ms,
-                                                 .remote_port = tp->info.remote_port,
-                                                 .ip_version = quote->ip_version};
-        TcpPcb.fastopen_off(ctx->tcp_pcb);
+        tp->cookie.args = (TcpPcbFastOpenArgs){.local_ip = quote->local_ip,
+                                               .remote_ip = quote->remote_ip,
+                                               .now_ms = io->input_args.now_ms,
+                                               .remote_port = tp->info.remote_port,
+                                               .ip_version = quote->ip_version};
+        TcpFastopen.off(ctx->tcp_pcb);
     }
 #endif
     if (io->tcp_icmp_verdict == IDEMIP_TCP_ICMP_ABORT)
@@ -3459,7 +3459,7 @@ static void d_icmp4(embed_u8 *work, const embed_u8 *ip4, embed_word total_len)
         const DispatchQuote quote = {.local_ip = quoted + IDEMIP_IP4_OFF_SRC,
                                      .remote_ip = ip4_source_route.destination(quoted),
                                      .seg = quoted + hdr_len,
-                                     .len = ic->quote_len - hdr_len,
+                                     .len = ic->quote.len - hdr_len,
                                      .ip_version = 4u,
 #if IDEMIP_ENABLE_IP4_SECURITY
                                      .label = label,
@@ -4276,7 +4276,7 @@ static const embed_u8 *d_ip6_first(embed_u8 *work, embed_bool link_local)
     {
         IDEMIP_NETIF_IO(ctx->netif)->addr6_args.index = D_IO(work)->netif;
         IDEMIP_NETIF_IO(ctx->netif)->addr6_args.slot = slot;
-        Netif.get_addr6(ctx->netif);
+        NetifAddr6.get(ctx->netif);
         if (IDEMIP_NETIF_IO(ctx->netif)->status == IDEMIP_OK &&
             IDEMIP_NETIF_IO(ctx->netif)->addr6_state == IDEMIP_NETIF_ADDR6_PREFERRED &&
             (!link_local || idemip_ip6_addr_type(IDEMIP_NETIF_IO(ctx->netif)->addr6) == IDEMIP_IP6_TYPE_LINK_LOCAL))
@@ -4337,7 +4337,7 @@ static const embed_u8 *d_ip6_answer(embed_u8 *work, const embed_u8 *ip6)
                                              .netif = ended ? D_IO(work)->netif : d_zone6(work, idemip_ip6_src(ip6)),
                                              .neighbor = ended};
         Output.path6(output);
-        return (send->status == IDEMIP_OK) ? send->src6 : EMBED_NULL;
+        return (send->status == IDEMIP_OK) ? send->path.src6 : EMBED_NULL;
     }
 #else
     (void)ip6;
@@ -4371,14 +4371,14 @@ static DispatchDest d_ip6_dest(embed_u8 *work, const embed_u8 *dst, const embed_
         // and it is not this path. An RFC 4429 Optimistic Address is "assigned to an interface and
         // available for use" (sec 1.3), so this path delivers to it.
         IDEMIP_NETIF_IO(ctx->netif)->addr6_args.tentative = EMBED_FALSE;
-        Netif.find_addr6(ctx->netif);
+        NetifAddr6.find(ctx->netif);
         if (IDEMIP_NETIF_IO(ctx->netif)->status == IDEMIP_OK)
         {
             return D_DEST_LOCAL;
         }
         // The address is of this node and not of another host, so the discard is not a packet to forward.
         IDEMIP_NETIF_IO(ctx->netif)->addr6_args.tentative = EMBED_TRUE;
-        Netif.find_addr6(ctx->netif);
+        NetifAddr6.find(ctx->netif);
         IDEMIP_NETIF_IO(ctx->netif)->addr6_args.tentative = EMBED_FALSE;
         if (IDEMIP_NETIF_IO(ctx->netif)->status == IDEMIP_OK)
         {
@@ -4447,7 +4447,7 @@ static DispatchDest d_ip6_dest(embed_u8 *work, const embed_u8 *dst, const embed_
     {
         IDEMIP_NETIF_IO(ctx->netif)->addr6_args.index = io->netif;
         IDEMIP_NETIF_IO(ctx->netif)->addr6_args.slot = slot;
-        Netif.get_addr6(ctx->netif);
+        NetifAddr6.get(ctx->netif);
         if (IDEMIP_NETIF_IO(ctx->netif)->status != IDEMIP_OK)
         {
             continue;
@@ -4709,7 +4709,7 @@ static embed_bool d_zero_sent(embed_u8 *work, const embed_u8 *quoted)
     }
     up->pcb_args.index = up->index;
     UdpPcb.load(ctx->udp_pcb);
-    return up->info.zero_cksum_tx;
+    return up->info.cksum.zero_tx;
 #else
     (void)work;
     (void)quoted;
@@ -5399,21 +5399,21 @@ void idemip_dispatch_bind(embed_u8 *work)
     ctx->resolver = b->resolver;
 #endif
 #if IDEMIP_ENABLE_UDP
-    ctx->udp_pcb = b->udp_pcb;
-    ctx->udplite = b->udplite;
+    ctx->udp_pcb = b->udp.pcb;
+    ctx->udplite = b->udp.lite;
 #if IDEMIP_RUNS_UDP_GROUPS
-    ctx->udp_group = b->udp_group;
+    ctx->udp_group = b->udp.group;
 #endif
 #endif
 #if IDEMIP_ENABLE_TCP
-    ctx->tcp_pcb = b->tcp_pcb;
-    ctx->tcp_in = b->tcp_in;
-    ctx->tcp_isn = b->tcp_isn;
+    ctx->tcp_pcb = b->tcp.pcb;
+    ctx->tcp_in = b->tcp.in;
+    ctx->tcp_isn = b->tcp.isn;
 #if IDEMIP_ENABLE_IP_OUTPUT
-    ctx->tcp_out = b->tcp_out;
+    ctx->tcp_out = b->tcp.out;
 #endif
 #if IDEMIP_ENABLE_TCP_AO
-    ctx->tcp_ao = b->tcp_ao;
+    ctx->tcp_ao = b->tcp.ao;
 #endif
 #endif
     io->status = IDEMIP_OK;
@@ -6179,8 +6179,8 @@ void idemip_dispatch_tcp_deliver(embed_u8 *work)
     }
     embed_u32 rcv_nxt = tp->vars.rcv_nxt;
     embed_u16 head = tp->info.ooseq;
-    tp->oos_args.index = head;
-    TcpPcb.oos_load(ctx->tcp_pcb);
+    tp->held.args.index = head;
+    TcpOos.load(ctx->tcp_pcb);
     // Not measured: head is the TCB's own ooseq pointer, which tcp_pcb threads only through entries
     // it allocated and clears when the last one is freed. The test is written because the index came
     // out of one call and went into another.
@@ -6188,7 +6188,7 @@ void idemip_dispatch_tcp_deliver(embed_u8 *work)
     {
         return; // GCOVR_EXCL_LINE
     }
-    TcpPcbOosInfo held = tp->oos;
+    TcpPcbOosInfo held = tp->held.info;
     if (d_seq_from(held.seq, rcv_nxt) != 0u && d_seq_from(held.seq, rcv_nxt) < 0x80000000u)
     {
         // The head begins above RCV.NXT, so the gap in front of it is not filled yet.
@@ -6222,9 +6222,9 @@ void idemip_dispatch_tcp_deliver(embed_u8 *work)
         D_PCB_AT(work, pcb)->ack_owed = 1u;
         io->act |= IDEMIP_DISPATCH_ACT_ACK_OWED;
     }
-    tp->oos_args.index = head;
-    tp->oos_args.pcb = pcb;
-    TcpPcb.oos_free(ctx->tcp_pcb);
+    tp->held.args.index = head;
+    tp->held.args.pcb = pcb;
+    TcpOos.free(ctx->tcp_pcb);
     ctx->hold_desc = held.desc;
     ctx->hold_netif = io->netif;
     io->status = IDEMIP_OK;

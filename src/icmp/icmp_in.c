@@ -240,12 +240,12 @@ static embed_bool icmp_in_quote_split(IcmpInIo *io, const embed_u8 *msg, embed_w
     // Explicit cast widens the length octet to the width of the octet count.
     const embed_word field_len = (embed_word)msg[IDEMIP_ICMP_OFF_LENGTH] * IDEMIP_ICMP_LENGTH_UNIT;
     const IdemIpIcmpExtSplit split = icmp_ext.split(idemip_icmp_quote(msg), body_len, field_len);
-    io->quote_len = split.quote_len;
-    io->ext_len = split.ext_len;
+    io->quote.len = split.quote_len;
+    io->quote.ext_len = split.ext_len;
     return split.ok;
 #else
     (void)msg; // only the length attribute reads the message past its head, and this build reads none
-    io->quote_len = body_len;
+    io->quote.len = body_len;
     return EMBED_TRUE;
 #endif
 }
@@ -286,7 +286,7 @@ static void icmp_in_error_arrived(IcmpInIo *io, const embed_u8 *msg, embed_word 
         }
         io->gateway = idemip_icmp_gateway(msg);
         // Explicit cast narrows the quote: the message has its header at least.
-        io->quote_len =
+        io->quote.len =
             (embed_word)(msg_len - IDEMIP_ICMP_ERR_HDR_LEN); // RFC 4884 sec 4 gives a Redirect no length attribute
         // RFC 1122 sec 3.2.2.2: "A Redirect message SHOULD be silently discarded if the new gateway
         // address it specifies is not on the same connected (sub-) net through which the Redirect
@@ -305,7 +305,7 @@ static void icmp_in_error_arrived(IcmpInIo *io, const embed_u8 *msg, embed_word 
         // quoted datagram's Destination Address is reported for it to test and to key its cache on.
         if (icmp_in_quoted_proto(msg, msg_len, &io->proto))
         {
-            io->quoted_dst = idemip_ip4_dst(idemip_icmp_quote(msg));
+            io->quote.dst = idemip_ip4_dst(idemip_icmp_quote(msg));
         }
         io->act |= IDEMIP_ICMP_IN_ACT_ROUTE;
         return;
@@ -313,7 +313,7 @@ static void icmp_in_error_arrived(IcmpInIo *io, const embed_u8 *msg, embed_word 
     // The quoted header has to lie inside the "original datagram" field, and not run on into an
     // extension structure behind it.
     if (!icmp_in_quote_split(io, msg, msg_len) ||
-        !icmp_in_quoted_proto(msg, (embed_word)IDEMIP_ICMP_OFF_QUOTE + io->quote_len, &io->proto))
+        !icmp_in_quoted_proto(msg, (embed_word)IDEMIP_ICMP_OFF_QUOTE + io->quote.len, &io->proto))
     {
         io->bad_len = EMBED_TRUE;
         io->act |= IDEMIP_ICMP_IN_ACT_DISCARD;
@@ -411,9 +411,9 @@ static void icmp_in_result_clear(IcmpInIo *io)
     io->tos = 0u;
     io->suppress = IDEMIP_ICMP_IN_SUPPRESS_NONE;
     io->tokens = 0u;
-    io->quoted_dst = 0u;
-    io->quote_len = 0u;
-    io->ext_len = 0u;
+    io->quote.dst = 0u;
+    io->quote.len = 0u;
+    io->quote.ext_len = 0u;
     io->cksum_ok = EMBED_FALSE;
     io->bad_len = EMBED_FALSE;
     io->truncated = EMBED_FALSE;

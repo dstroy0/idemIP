@@ -478,9 +478,9 @@ void test_a_datagram_to_a_neighbor_goes_out_at_once(void)
     learn(PEER_IF1, g_peer_mac, 1u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0, 10u));
     TEST_ASSERT_EQUAL_UINT16(1u, io()->frames);
-    TEST_ASSERT_EQUAL_HEX32(IP0, io()->src);
-    TEST_ASSERT_EQUAL_HEX32(PEER0, io()->next_hop);
-    TEST_ASSERT_EQUAL_UINT8(0u, io()->netif);
+    TEST_ASSERT_EQUAL_HEX32(IP0, io()->path.src);
+    TEST_ASSERT_EQUAL_HEX32(PEER0, io()->path.next_hop);
+    TEST_ASSERT_EQUAL_UINT8(0u, io()->path.netif);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER_IF1, 100u));
     TEST_ASSERT_EQUAL_UINT(2u, g_logged);
     expect_frame(0u, 0u, g_peer_mac, IP0, PEER0, 10u);
@@ -708,7 +708,7 @@ void test_a_far_destination_goes_through_a_gateway(void)
 {
     learn(GW0, g_gw_mac, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(FAR, 40u));
-    TEST_ASSERT_EQUAL_HEX32(GW0, io()->next_hop);
+    TEST_ASSERT_EQUAL_HEX32(GW0, io()->path.next_hop);
     expect_frame(0u, 0u, g_gw_mac, IP0, FAR, 40u);
     learn(PEER_IF1, g_peer_mac, 1u);
     route_add(FAR & MASK, MASK, PEER_IF1, 1u);
@@ -774,7 +774,7 @@ void test_a_link_local_datagram_goes_to_no_router(void)
     learn(FAR, g_peer_mac, 0u);
     learn(GW0, g_gw_mac, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(FAR, 40u));
-    TEST_ASSERT_EQUAL_HEX32(FAR, io()->next_hop);
+    TEST_ASSERT_EQUAL_HEX32(FAR, io()->path.next_hop);
     expect_frame(1u, 0u, g_peer_mac, 0xA9FE0101u, FAR, 40u);
     set_addr(0u, 0xA9FE0101u, 0xFFFF0000u, 0u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, send_to(FAR, 40u), "a host with no gateway asks the link");
@@ -796,7 +796,7 @@ void test_the_nearest_interface_has_the_datagram(void)
     set_addr(1u, 0xC0000205u, 0xFFFF0000u, 0u);
     io()->path4_args = (OutputPath4Args){.dst = PEER0, .netif = IDEMIP_OUTPUT_NETIF_ANY};
     Output.path4(work);
-    TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, io()->netif, "a shorter mask is not nearer");
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, io()->path.netif, "a shorter mask is not nearer");
     set_addr(1u, 0xC0000205u, MASK, GW0);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0, 40u));
     expect_frame(1u, 0u, g_peer_mac, IP0, PEER0, 40u);
@@ -875,7 +875,7 @@ void test_a_datagram_to_this_host_stays_in_it(void)
     for (embed_word i = 0u; i < EMBED_SIZEOF(own) / EMBED_SIZEOF(own[0]); i++)
     {
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(own[i], 40u));
-        TEST_ASSERT_EQUAL_UINT8(IDEMIP_OUTPUT_NETIF_ANY, io()->netif);
+        TEST_ASSERT_EQUAL_UINT8(IDEMIP_OUTPUT_NETIF_ANY, io()->path.netif);
         Loopif.claim(loopif_mem);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, loop->status);
         const embed_u8 *const ip = loop->frame + IDEMIP_ETH_HDR_LEN;
@@ -942,7 +942,7 @@ void test_the_path_to_this_host_has_the_mtu_of_its_interface(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_LOOPIF_IO(loopif_mem)->status);
     io()->path4_args = (OutputPath4Args){.dst = IP0, .netif = IDEMIP_OUTPUT_NETIF_ANY};
     Output.path4(work);
-    TEST_ASSERT_EQUAL_UINT16(600u, io()->mtu);
+    TEST_ASSERT_EQUAL_UINT16(600u, io()->path.mtu);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(IP0, 580u));
     Loopif.claim(loopif_mem);
     TEST_ASSERT_EQUAL_UINT(IDEMIP_ETH_HDR_LEN + 600u, IDEMIP_LOOPIF_IO(loopif_mem)->len);
@@ -1025,19 +1025,19 @@ void test_a_path_has_its_source_and_its_size(void)
     io()->path4_args = (OutputPath4Args){.dst = FAR, .netif = IDEMIP_OUTPUT_NETIF_ANY};
     Output.path4(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
-    TEST_ASSERT_EQUAL_HEX32(IP0, io()->src);
-    TEST_ASSERT_EQUAL_HEX32(GW0, io()->next_hop);
-    TEST_ASSERT_EQUAL_UINT16(1500u, io()->mtu);
+    TEST_ASSERT_EQUAL_HEX32(IP0, io()->path.src);
+    TEST_ASSERT_EQUAL_HEX32(GW0, io()->path.next_hop);
+    TEST_ASSERT_EQUAL_UINT16(1500u, io()->path.mtu);
     route_add(0u, 0u, GW0, 0u);
     IDEMIP_IP4_ROUTE_IO(route_mem)->now_ms = NOW;
     IDEMIP_IP4_ROUTE_IO(route_mem)->pmtu_args = (Ip4RoutePmtuArgs){.dst = FAR, .mtu = 1006u};
     Ip4Route.set_pmtu(route_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(route_mem)->status);
     Output.path4(work);
-    TEST_ASSERT_EQUAL_UINT16(1006u, io()->mtu);
+    TEST_ASSERT_EQUAL_UINT16(1006u, io()->path.mtu);
     set_mtu(0u, 900u);
     Output.path4(work);
-    TEST_ASSERT_EQUAL_UINT16(900u, io()->mtu);
+    TEST_ASSERT_EQUAL_UINT16(900u, io()->path.mtu);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, ctr(IDEMIP_STAT_IP4_OUT_REQUESTS), "a question sends nothing");
 }
 
@@ -1143,7 +1143,7 @@ void test_a_long_datagram_with_df_is_refused(void)
     args.payload_len = 557u;
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, send_args(&args));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_TOO_BIG, io()->error);
-    TEST_ASSERT_EQUAL_UINT16(576u, io()->mtu);
+    TEST_ASSERT_EQUAL_UINT16(576u, io()->path.mtu);
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP4_OUT_FRAG_FAILS));
     args.df = EMBED_FALSE;
     set_mtu(0u, 67u);
@@ -1263,8 +1263,8 @@ void test_a_tagged_interface_sends_the_tag(void)
     // A buffer of IDEMIP_DMA_FRAME_MAX octets has the tag too, so the MTU is four octets less where it is 1514.
     io()->path4_args = (OutputPath4Args){.dst = PEER0, .netif = IDEMIP_OUTPUT_NETIF_ANY};
     Output.path4(work);
-    TEST_ASSERT_EQUAL_UINT16((IDEMIP_DMA_FRAME_MAX >= 1518u) ? 1500u : (IDEMIP_DMA_FRAME_MAX - 18u), io()->mtu);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0, (embed_u16)(io()->mtu - IDEMIP_IPV4_HDR_LEN)));
+    TEST_ASSERT_EQUAL_UINT16((IDEMIP_DMA_FRAME_MAX >= 1518u) ? 1500u : (IDEMIP_DMA_FRAME_MAX - 18u), io()->path.mtu);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0, (embed_u16)(io()->path.mtu - IDEMIP_IPV4_HDR_LEN)));
     TEST_ASSERT_EQUAL_UINT16(1u, io()->frames);
     bind_if(0u, dma_mem[0], 0xFFFu, EMBED_TRUE);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io()->status, "IEEE 802.1Q keeps this one");
@@ -1491,7 +1491,7 @@ void test_a_source_route_goes_to_its_first_gateway(void)
                             .payload_len = 40u,
                             .netif = IDEMIP_OUTPUT_NETIF_ANY};
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_args(&args));
-    TEST_ASSERT_EQUAL_HEX32(PEER1, io()->next_hop);
+    TEST_ASSERT_EQUAL_HEX32(PEER1, io()->path.next_hop);
     expect_frame(0u, 0u, g_peer_mac, IP0, PEER1, 40u);
     TEST_ASSERT_EQUAL_HEX32(FAR, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg,
                                                        .src = ip4_source_route.destination(sent_ip(0u)),
@@ -1883,13 +1883,13 @@ static embed_u32 hop_of(embed_u32 dst)
     io()->path4_args = (OutputPath4Args){.dst = dst, .netif = IDEMIP_OUTPUT_NETIF_ANY};
     Output.path4(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
-    return io()->next_hop;
+    return io()->path.next_hop;
 }
 
 static embed_u16 mtu_of(embed_u32 dst)
 {
     (void)hop_of(dst);
-    return io()->mtu;
+    return io()->path.mtu;
 }
 
 // RFC 1122 sec 3.2.2.2: a Redirect changes the first hop of its destination alone. The sender must be that first hop,
@@ -2028,7 +2028,7 @@ void test_the_last_datagram_too_big_starts_the_clock_again(void)
     IDEMIP_IP4_ROUTE_IO(route_mem)->lookup_args = (Ip4RouteLookupArgs){.dst = FAR + 1u};
     Ip4Route.lookup(route_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(route_mem)->status);
-    TEST_ASSERT_EQUAL_UINT16(0u, IDEMIP_IP4_ROUTE_IO(route_mem)->pmtu);
+    TEST_ASSERT_EQUAL_UINT16(0u, IDEMIP_IP4_ROUTE_IO(route_mem)->path.pmtu);
 }
 
 // RFC 5927 sec 4.1: an ICMP error that names no segment in flight is not to be believed. This host has no such
@@ -2121,7 +2121,7 @@ void test_the_advice_on_a_path_is_about_its_gateway(void)
     learn(PEER0, g_peer_mac, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(FAR, 40u));
     advise_on(PEER0, NOW, IDEMIP_OUTPUT_ADVICE_BAD);
-    TEST_ASSERT_EQUAL_HEX32(PEER0, io()->next_hop);
+    TEST_ASSERT_EQUAL_HEX32(PEER0, io()->path.next_hop);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(FAR, 41u));
     TEST_ASSERT_EQUAL_UINT_MESSAGE(2u, g_logged, "the path of a neighbor has no gateway");
     advise_on(FAR, NOW, IDEMIP_OUTPUT_ADVICE_NONE);
@@ -2129,7 +2129,7 @@ void test_the_advice_on_a_path_is_about_its_gateway(void)
     TEST_ASSERT_EQUAL_UINT(3u, g_logged);
 #if IDEMIP_ENABLE_IP4_DEAD_GATEWAY
     advise_on(FAR, NOW, IDEMIP_OUTPUT_ADVICE_BAD);
-    TEST_ASSERT_EQUAL_HEX32(GW0, io()->next_hop);
+    TEST_ASSERT_EQUAL_HEX32(GW0, io()->path.next_hop);
     TEST_ASSERT_EQUAL_UINT_MESSAGE(3u, g_logged, "a question sends nothing");
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(FAR, 43u));
     TEST_ASSERT_EQUAL_UINT(5u, g_logged);
@@ -2147,7 +2147,7 @@ void test_the_advice_on_a_path_is_about_its_gateway(void)
     io()->bind_args.ip4_route = EMBED_NULL;
     Output.bind(work);
     advise_on(FAR, NOW, IDEMIP_OUTPUT_ADVICE_BAD);
-    TEST_ASSERT_EQUAL_HEX32(GW0, io()->next_hop);
+    TEST_ASSERT_EQUAL_HEX32(GW0, io()->path.next_hop);
 }
 
 // RFC 1122 sec 3.3.1.5: "the IP layer MUST select a different default gateway (assuming more than one default is
@@ -2172,7 +2172,7 @@ void test_a_dead_gateway_gives_its_place_to_another(void)
     const unsigned first = g_logged;
     io()->now_ms += TRY;
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(FAR, 40u));
-    TEST_ASSERT_EQUAL_HEX32(GW1, io()->next_hop);
+    TEST_ASSERT_EQUAL_HEX32(GW1, io()->path.next_hop);
     // The new gateway had no good news in all that time, so it has a probe of its own.
     expect_probe(first, GW1);
     expect_frame(first + 1u, 1u, g_peer_mac, IP1, FAR, 40u);
@@ -2192,13 +2192,13 @@ void test_a_gateway_that_arp_does_not_find_is_dead(void)
     for (embed_u32 i = 0u; i < IDEMIP_IP4_GATEWAY_PROBES; i++)
     {
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(FAR, 40u));
-        TEST_ASSERT_EQUAL_HEX32(GW0, io()->next_hop);
+        TEST_ASSERT_EQUAL_HEX32(GW0, io()->path.next_hop);
         now += TRY;
         io()->now_ms = now;
     }
     TEST_ASSERT_EQUAL_UINT(0u, g_logged);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(FAR, 40u));
-    TEST_ASSERT_EQUAL_HEX32(GW1, io()->next_hop);
+    TEST_ASSERT_EQUAL_HEX32(GW1, io()->path.next_hop);
     expect_frame(0u, 1u, g_peer_mac, IP1, FAR, 40u);
 #endif
 }
@@ -2260,7 +2260,7 @@ void test_a_gateway_that_cannot_be_asked_holds_up_nothing(void)
         TEST_ASSERT_EQUAL_UINT32_MESSAGE(netif, ctr(IDEMIP_STAT_IP4_OUT_REQUESTS), "one datagram each time");
         TEST_ASSERT_EQUAL_UINT(first + 1u, g_logged);
         expect_frame(first, 0u, g_gw_mac, IP0, FAR, 40u);
-        TEST_ASSERT_EQUAL_HEX32(PEER_IF1, route->probe);
+        TEST_ASSERT_EQUAL_HEX32(PEER_IF1, route->ask.addr);
     }
     // A host that counts nothing sends its probes as well.
     Ip4Route.clear(route_mem);
@@ -2289,7 +2289,7 @@ void test_a_link_local_source_stays_on_its_link(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_args(&args));
     expect_frame(0u, 0u, g_peer_mac, own, FAR, 40u);
     TEST_ASSERT_EQUAL_HEX32_MESSAGE(GW1, hop_of(FAR), "a source that nobody names is the one of the gateway");
-    TEST_ASSERT_EQUAL_HEX32(IP1, io()->src);
+    TEST_ASSERT_EQUAL_HEX32(IP1, io()->path.src);
 }
 
 // A table with a row from add in each place has no room for the gateway of an interface, which then has the datagram
@@ -2553,7 +2553,7 @@ static const embed_u8 *expect_igmp(unsigned index, embed_u8 netif, embed_u32 dst
 static void expect_nothing_owed(void)
 {
     const IgmpIo *const ig = IDEMIP_IGMP_IO(igmp_mem);
-    TEST_ASSERT_FALSE(ig->send_report || ig->send_leave || ig->send_v3);
+    TEST_ASSERT_FALSE(ig->owe.report || ig->owe.leave || ig->owe.v3);
 }
 
 // RFC 9776 sec 5.1: "A change of interface state causes the system to immediately transmit a State-Change Report from
@@ -2676,7 +2676,7 @@ void test_a_bind_ends_the_message_that_waits(void)
     Igmp.bind(igmp_mem);
     Igmp.leave(igmp_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ig->status);
-    TEST_ASSERT_TRUE(ig->send_v3);
+    TEST_ASSERT_TRUE(ig->owe.v3);
     // The caller did not write that Report, and the send path of the next bind does not have it.
     ig->bind_args.output = work;
     Igmp.bind(igmp_mem);
@@ -2705,7 +2705,7 @@ void test_a_report_with_no_path_ends(void)
     Igmp.bind(igmp_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ig->status);
     Igmp.leave(igmp_mem);
-    TEST_ASSERT_TRUE(ig->send_v3);
+    TEST_ASSERT_TRUE(ig->owe.v3);
     TEST_ASSERT_EQUAL_UINT(0u, g_logged);
     Igmp.bind(EMBED_NULL);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = igmp_mem, .val = 0u, .bytes = IDEMIP_IGMP_BORROW);
@@ -3172,12 +3172,12 @@ void test_a_datagram_of_another_host_with_no_answer_comes_back(void)
     TEST_ASSERT_EQUAL_UINT32(0u, wait_at(NOW + (2u * longest)));
     Output.undelivered(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
-    TEST_ASSERT_EQUAL_UINT8(0u, io()->netif);
-    TEST_ASSERT_EQUAL_UINT16(IDEMIP_ETH_HDR_LEN + IDEMIP_IPV4_HDR_LEN + 60u, io()->frame_len);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_mac[0], idemip_eth_dst(io()->frame), IDEMIP_MAC_LEN);
-    TEST_ASSERT_EQUAL_HEX16(IDEMIP_ETHERTYPE_IPV4, idemip_eth_type(io()->frame));
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_hdr, io()->frame + IDEMIP_ETH_HDR_LEN, EMBED_SIZEOF(g_hdr));
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_payload, io()->frame + IDEMIP_ETH_HDR_LEN + EMBED_SIZEOF(g_hdr), 60u);
+    TEST_ASSERT_EQUAL_UINT8(0u, io()->path.netif);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_ETH_HDR_LEN + IDEMIP_IPV4_HDR_LEN + 60u, io()->back.len);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_mac[0], idemip_eth_dst(io()->back.frame), IDEMIP_MAC_LEN);
+    TEST_ASSERT_EQUAL_HEX16(IDEMIP_ETHERTYPE_IPV4, idemip_eth_type(io()->back.frame));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_hdr, io()->back.frame + IDEMIP_ETH_HDR_LEN, EMBED_SIZEOF(g_hdr));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_payload, io()->back.frame + IDEMIP_ETH_HDR_LEN + EMBED_SIZEOF(g_hdr), 60u);
 #endif
     Output.undelivered(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, io()->status);
@@ -3221,7 +3221,7 @@ void test_a_datagram_whose_interface_went_away_does_not_come_back(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(netif_mem)->status);
     Output.undelivered(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, io()->status);
-    TEST_ASSERT_NULL(io()->frame);
+    TEST_ASSERT_NULL(io()->back.frame);
     TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, wait_at(NOW));
 #else
     TEST_IGNORE_MESSAGE("the build forwards nothing");

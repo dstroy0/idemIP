@@ -152,7 +152,7 @@ void test_a_bind_with_a_wrong_operand_is_refused(void)
         a->network_id = (i == 6u) ? name : EMBED_NULL;
         a->network_id_len = (i == 6u) ? (embed_u8)(IDEMIP_IID_NETWORK_ID_MAX + 1u) : a->network_id_len;
         a->index = (i == 7u) ? (embed_u8)IDEMIP_NETIF_COUNT : 0u;
-        a->temporary = (embed_bool)(i == 8u);
+        a->flag.temporary = (embed_bool)(i == 8u);
         a->iid = (i == 8u) ? EMBED_NULL : a->iid;
         a->dad = (i == 9u) ? g_host[1].u.near.dad : a->dad; // one with no clear
         Ndp.bind(g_host[0].u.near.ndp);
@@ -240,7 +240,7 @@ void test_an_interface_that_is_down_does_nothing(void)
     TEST_ASSERT_NOT_NULL(address(0u, 0x20u, IDEMIP_NETIF_ADDR6_TENTATIVE, 0u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, assign(0u, g_own, 100u, EMBED_FALSE));
     // A router asks for none (RFC 4861 sec 6.2.8 has it advertise).
-    unit()->bind_args.router = EMBED_TRUE;
+    unit()->bind_args.flag.router = EMBED_TRUE;
     bind_again();
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, solicit());
     TEST_ASSERT_EQUAL_UINT(asked + 1u, count(0u, RS));
@@ -326,7 +326,7 @@ void test_an_interface_that_the_table_lost_is_down(void)
 
 void test_a_full_table_takes_no_more_addresses(void)
 {
-    g_config[0].temporary = EMBED_TRUE;
+    g_config[0].flag.temporary = EMBED_TRUE;
     one_host();
     for (embed_u8 i = 0u; i < IDEMIP_IP6_ADDRESSES - 2u; i++)
     {
@@ -552,7 +552,7 @@ void test_a_lifetime_ends_in_the_wait(void)
 void test_a_temporary_address_has_a_last_try(void)
 {
     const unsigned tries = IDEMIP_SLAAC_TEMP_IDGEN_RETRIES + 1u;
-    g_config[0].temporary = EMBED_TRUE;
+    g_config[0].flag.temporary = EMBED_TRUE;
     one_host();
     advertise_prefix(90000u, 90000u);
     unsigned taken = 0u;
@@ -585,7 +585,7 @@ void test_a_temporary_address_has_a_last_try(void)
 // (RFC 8981 sec 3.4 step 5).
 void test_each_prefix_has_its_own_temporary_address(void)
 {
-    g_config[0].temporary = EMBED_TRUE;
+    g_config[0].flag.temporary = EMBED_TRUE;
     one_host();
     advertise_prefix(90000u, 90000u);
     const Packet first = *next_test(1u);
@@ -632,7 +632,7 @@ static unsigned temporary_with_rules(embed_bool general, embed_bool wide, embed_
     rules[0] = (NdpTemporaryRule){.prefix = g_net, .len = 64u, .allow = narrow};
     rules[1] = (NdpTemporaryRule){.prefix = g_net2, .len = 32u, .allow = wide};
     hosts_reset();
-    g_config[0].temporary = general;
+    g_config[0].flag.temporary = general;
     g_config[0].temporary_rules = rules;
     g_config[0].temporary_rule_count = 2u;
     one_host();
@@ -679,7 +679,7 @@ void test_a_prefix_with_no_rule_has_the_general_setting(void)
     g_config[0].temporary_rules = &rule;
     g_config[0].temporary_rule_count = 1u;
 #endif
-    g_config[0].temporary = EMBED_TRUE;
+    g_config[0].flag.temporary = EMBED_TRUE;
     one_host();
     advertise_prefix(90000u, 90000u);
     run_for(5000u);
@@ -713,7 +713,7 @@ void test_a_rule_that_is_not_valid_is_refused(void)
 // both addresses come.
 void test_two_duplicates_of_one_prefix_both_come_back(void)
 {
-    g_config[0].temporary = EMBED_TRUE;
+    g_config[0].flag.temporary = EMBED_TRUE;
     for (embed_u32 seed = 1u; seed < 9u; seed++)
     {
         g_logged = 0u;
@@ -749,10 +749,10 @@ void test_an_identifier_in_use_is_not_taken_again(void)
     list->prefix_args =
         (SlaacPrefixArgs){.prefix = g_net, .iid = iid->iid, .now_ms = g_now, .prefix_len = 64u, .iid_bits = 64u};
     Slaac.temporary_in(u->near.slaac);
-    TEST_ASSERT_TRUE(list->created);
+    TEST_ASSERT_TRUE(list->event.created);
     Addr6 taken;
     keep(taken, list->addr);
-    unit()->bind_args.temporary = EMBED_TRUE;
+    unit()->bind_args.flag.temporary = EMBED_TRUE;
     bind_again();
     g_logged = 0u;
     run_for(due - g_now - 1u);
@@ -808,12 +808,12 @@ void test_a_prefix_gives_an_address_by_its_flag_and_length(void)
     keep(peer, g_net);
     peer[15] = 9u;
     (void)path_to(0u, peer);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY_MESSAGE(g_router, IDEMIP_OUTPUT_IO(g_host[0].u.output)->next_hop6, IDEMIP_IP6_ADDR_LEN,
-                                         "a prefix with no L flag is on the link");
+    TEST_ASSERT_EQUAL_HEX8_ARRAY_MESSAGE(g_router, IDEMIP_OUTPUT_IO(g_host[0].u.output)->path.next_hop6,
+                                         IDEMIP_IP6_ADDR_LEN, "a prefix with no L flag is on the link");
     keep(peer, g_net2);
     peer[15] = 9u;
     (void)path_to(0u, peer);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(peer, IDEMIP_OUTPUT_IO(g_host[0].u.output)->next_hop6, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(peer, IDEMIP_OUTPUT_IO(g_host[0].u.output)->path.next_hop6, IDEMIP_IP6_ADDR_LEN);
 }
 
 // A second prefix gives a second address, and the advertisement of one of them leaves the other as it is.
@@ -857,7 +857,7 @@ void test_a_route_of_a_router_gives_the_next_hop(void)
     tell(g_router, g_all_nodes);
     run_for(2u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_data(0u, g_far, EMBED_NULL));
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_router, IDEMIP_OUTPUT_IO(g_host[0].u.output)->next_hop6, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_router, IDEMIP_OUTPUT_IO(g_host[0].u.output)->path.next_hop6, IDEMIP_IP6_ADDR_LEN);
 }
 
 static void option_servers(void)
@@ -954,7 +954,7 @@ void test_a_prefix_for_delegation_has_an_end(void)
 // Optimistic."
 void test_an_unknown_router_gives_no_optimistic_address(void)
 {
-    g_config[0].optimistic = EMBED_TRUE;
+    g_config[0].flag.optimistic = EMBED_TRUE;
     one_host();
     message((embed_u8)IDEMIP_ICMP6_ROUTER_ADVERT, IDEMIP_ICMP6_RA_HDR_LEN);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + IDEMIP_ICMP6_OFF_RA_LIFETIME, .val = 1800u,
@@ -969,7 +969,7 @@ void test_an_unknown_router_gives_no_optimistic_address(void)
 void test_an_optimistic_address_does_not_answer_itself(void)
 {
 #if IDEMIP_ENABLE_ND6_OPTIMISTIC_DAD && IDEMIP_ENABLE_ND6_ENHANCED_DAD
-    g_config[0].optimistic = EMBED_TRUE;
+    g_config[0].flag.optimistic = EMBED_TRUE;
     one_host();
     g_echo = EMBED_TRUE;
     advertise_prefix(9000u, 9000u);
@@ -1072,12 +1072,12 @@ void test_a_redirect_with_no_options_changes_the_next_hop(void)
     g_msg_len += 8u;
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, input(g_router, global(0u)));
     (void)path_to(0u, g_far);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_router, IDEMIP_OUTPUT_IO(g_host[0].u.output)->next_hop6, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_router, IDEMIP_OUTPUT_IO(g_host[0].u.output)->path.next_hop6, IDEMIP_IP6_ADDR_LEN);
 #endif
     redirect(g_far);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input(g_router, global(0u)));
     (void)path_to(0u, g_far);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_far, IDEMIP_OUTPUT_IO(g_host[0].u.output)->next_hop6, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_far, IDEMIP_OUTPUT_IO(g_host[0].u.output)->path.next_hop6, IDEMIP_IP6_ADDR_LEN);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, neighbor(0u, g_far)->status, "a neighbor with no address is there");
 }
 
@@ -1092,14 +1092,14 @@ void test_a_router_keeps_its_next_hop_after_a_redirect(void)
         advertise_prefix(9000u, 9000u);
         run_for(3000u);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_data(0u, g_far, EMBED_NULL));
-        IDEMIP_NDP_IO(g_host[0].u.near.ndp)->bind_args.router = (embed_bool)(router != 0u);
+        IDEMIP_NDP_IO(g_host[0].u.near.ndp)->bind_args.flag.router = (embed_bool)(router != 0u);
         Ndp.bind(g_host[0].u.near.ndp);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NDP_IO(g_host[0].u.near.ndp)->status);
         redirect(g_far);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input(g_router, global(0u)));
         (void)path_to(0u, g_far);
-        TEST_ASSERT_EQUAL_HEX8_ARRAY((router != 0u) ? g_router : g_far, IDEMIP_OUTPUT_IO(g_host[0].u.output)->next_hop6,
-                                     IDEMIP_IP6_ADDR_LEN);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY((router != 0u) ? g_router : g_far,
+                                     IDEMIP_OUTPUT_IO(g_host[0].u.output)->path.next_hop6, IDEMIP_IP6_ADDR_LEN);
     }
 }
 
@@ -1114,7 +1114,7 @@ void test_a_router_learns_from_a_solicitation_and_from_no_redirect(void)
     for (unsigned router = 0u; router < 2u; router++)
     {
         g_logged = 0u;
-        g_config[0].router = (embed_bool)(router != 0u);
+        g_config[0].flag.router = (embed_bool)(router != 0u);
         one_host();
         message(RS, IDEMIP_ICMP6_RS_HDR_LEN);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input(g_unspecified, g_all_routers));
@@ -1151,7 +1151,7 @@ void test_a_solicitation_says_that_its_sender_is_no_router(void)
     static const Addr6 asker = {0xFEu, 0x80u, [15] = 0xC1u};
     static const Addr6 other = {0xFEu, 0x80u, [15] = 0xC2u};
     const embed_u8 says = (embed_u8)(IDEMIP_ICMP6_NA_FLAG_R | IDEMIP_ICMP6_NA_FLAG_S | IDEMIP_ICMP6_NA_FLAG_O);
-    g_config[0].router = EMBED_TRUE;
+    g_config[0].flag.router = EMBED_TRUE;
     one_host();
     Addr6 local;
     keep(local, link_local(0u));
@@ -1337,14 +1337,15 @@ void test_what_a_message_does_not_use_changes_nothing(void)
         option_packet(own);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input(g_router, own));
         (void)path_to(0u, g_far);
-        TEST_ASSERT_EQUAL_HEX8_ARRAY(g_better, IDEMIP_OUTPUT_IO(g_host[0].u.output)->next_hop6, IDEMIP_IP6_ADDR_LEN);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(g_better, IDEMIP_OUTPUT_IO(g_host[0].u.output)->path.next_hop6,
+                                     IDEMIP_IP6_ADDR_LEN);
         TEST_ASSERT_EQUAL_HEX8_ARRAY(fourth + 2, neighbor(0u, g_better)->lladdr, IDEMIP_MAC_LEN);
 
         run_for(3000u);
         TEST_ASSERT_NULL_MESSAGE(address(0u, 0x20u, IDEMIP_NETIF_ADDR6_PREFERRED, 1u), "a prefix of another message");
         TEST_ASSERT_EQUAL_UINT32_MESSAGE(1400u, params()->link_mtu, "an MTU of another message");
     }
-    g_config[0].router = EMBED_TRUE;
+    g_config[0].flag.router = EMBED_TRUE;
     for (unsigned behind = 0u; behind < 2u; behind++)
     {
         one_host();
@@ -1490,7 +1491,8 @@ void test_an_advertisement_takes_nothing_of_another_back(void)
         TEST_ASSERT_EQUAL_UINT32(1400u, nd->link_mtu);
         TEST_ASSERT_NOT_NULL(global(0u));
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_data(0u, g_far, EMBED_NULL));
-        TEST_ASSERT_EQUAL_HEX8_ARRAY(g_router, IDEMIP_OUTPUT_IO(g_host[0].u.output)->next_hop6, IDEMIP_IP6_ADDR_LEN);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(g_router, IDEMIP_OUTPUT_IO(g_host[0].u.output)->path.next_hop6,
+                                     IDEMIP_IP6_ADDR_LEN);
     }
 }
 
@@ -1502,11 +1504,11 @@ void test_an_advertisement_takes_nothing_of_another_back(void)
 void test_the_router_flag_goes_with_the_configuration(void)
 {
     static const Addr6 peer = {0xFEu, 0x80u, [15] = 0xC1u};
-    g_config[0].router = EMBED_TRUE;
+    g_config[0].flag.router = EMBED_TRUE;
     one_host();
     for (unsigned router = 2u; router-- > 0u;)
     {
-        unit()->bind_args.router = (embed_bool)(router != 0u);
+        unit()->bind_args.flag.router = (embed_bool)(router != 0u);
         Ndp.bind(g_host[0].u.near.ndp);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, unit()->status);
         run_for(4000u);
@@ -1635,7 +1637,7 @@ void test_an_entry_of_another_owner_changes_no_row(void)
                                           .iid_bits = 64u,
                                           .autonomous = EMBED_TRUE};
     Slaac.prefix_in(u->near.slaac);
-    TEST_ASSERT_TRUE(list->created);
+    TEST_ASSERT_TRUE(list->event.created);
     IDEMIP_DAD_IO(u->near.dad)->start_args = (DadStartArgs){.addr = g_own, .retrans_ms = 1000u, .now_ms = g_now};
     Dad.start(u->near.dad);
     const unsigned tests = count(0u, NS);
@@ -1805,7 +1807,7 @@ void test_a_subnet_with_no_room_is_busy(void)
         nf->now_ms = g_now;
         nf->addr6_args = (NetifAddr6Args){
             .addr = other, .preferred_s = 3600u, .valid_s = 3600u, .state = IDEMIP_NETIF_ADDR6_PREFERRED};
-        Netif.add_addr6(g_host[0].u.netif);
+        NetifAddr6.add(g_host[0].u.netif);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nf->status);
     }
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, subnet(g_net2, EMBED_NULL, 3600u), "no room for the anycast address");
@@ -1863,11 +1865,11 @@ void test_a_host_does_not_advertise(void)
 #if IDEMIP_ENABLE_ND6_ROUTER
     router_config(0u);
     hosts_up(1u);
-    unit()->bind_args.router = EMBED_FALSE;
+    unit()->bind_args.flag.router = EMBED_FALSE;
     Ndp.bind(g_host[0].u.near.ndp);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, unit()->status);
     // With no such borrow, the interface sends none.
-    unit()->bind_args.router = EMBED_TRUE;
+    unit()->bind_args.flag.router = EMBED_TRUE;
     unit()->bind_args.ra = EMBED_NULL;
     bind_again();
     router_start(0u);

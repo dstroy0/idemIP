@@ -527,7 +527,7 @@ void test_the_list_goes_to_the_routing_table(void)
         }
         table->lookup_args.dst = STRANGER;
         Ip4Route.lookup(routes);
-        TEST_ASSERT_EQUAL_HEX32(want[step], table->next_hop);
+        TEST_ASSERT_EQUAL_HEX32(want[step], table->path.next_hop);
     }
 }
 

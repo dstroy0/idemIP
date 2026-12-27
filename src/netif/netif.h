@@ -336,6 +336,35 @@ typedef struct
 /** @brief The operand block, at its offset in the caller's borrow. */
 #define IDEMIP_NETIF_IO(w) ((NetifIo *)(void *)((w) + IDEMIP_NETIF_OFF_IO))
 
+#if IDEMIP_ENABLE_IPV6
+/**
+ * @brief The IPv6 addresses of an interface and their lifetimes.
+ *
+ * Each entry takes the borrow of @ref Netif, with its operands in the same block.
+ *
+ * @var NetifAddr6Ns::add    assign an IPv6 address with its RFC 4862 sec 2 state and lifetimes.
+ *                            BUSY when the interface's IDEMIP_IP6_ADDRESSES slots are all taken.
+ * @var NetifAddr6Ns::remove return an IPv6 address to IDEMIP_NETIF_ADDR6_INVALID
+ * @var NetifAddr6Ns::find   report which slot on which interface holds an IPv6 address. ERR when
+ *                            none does.
+ * @var NetifAddr6Ns::get    report one slot's address, state and lifetimes. ERR on a slot holding
+ *                            IDEMIP_NETIF_ADDR6_INVALID.
+ * @var NetifAddr6Ns::tick         age every IPv6 lifetime (RFC 4862 sec 5.5.4)
+ * @var NetifAddr6Ns::wait      the milliseconds from @ref NetifIo::now_ms to the end of the next lifetime, into
+ *                         @ref NetifIo::until_ms: 0 for work that is due, and IDEMIP_TIMEOUT_FOREVER for none
+ */
+typedef struct
+{
+    void (*const add)(embed_u8 *work);
+    void (*const remove)(embed_u8 *work);
+    void (*const find)(embed_u8 *work);
+    void (*const get)(embed_u8 *work);
+    void (*const tick)(embed_u8 *work);
+    void (*const wait)(embed_u8 *work);
+} NetifAddr6Ns;
+EMBED_TABLE_LAYOUT(NetifAddr6Ns, add, remove, find, get, tick, wait);
+#endif
+
 /**
  * @brief The interface table.
  *
@@ -388,16 +417,6 @@ typedef struct
  *                            reported in @ref NetifIo::local. An interface with no address extracts
  *                            no bits, so only the limited broadcast and a multicast group are on its
  *                            link. OK whichever way it went.
- * @var NetifNs::add_addr6    assign an IPv6 address with its RFC 4862 sec 2 state and lifetimes.
- *                            BUSY when the interface's IDEMIP_IP6_ADDRESSES slots are all taken.
- * @var NetifNs::remove_addr6 return an IPv6 address to IDEMIP_NETIF_ADDR6_INVALID
- * @var NetifNs::find_addr6   report which slot on which interface holds an IPv6 address. ERR when
- *                            none does.
- * @var NetifNs::get_addr6    report one slot's address, state and lifetimes. ERR on a slot holding
- *                            IDEMIP_NETIF_ADDR6_INVALID.
- * @var NetifNs::tick         age every IPv6 lifetime (RFC 4862 sec 5.5.4)
- * @var NetifNs::wait      the milliseconds from @ref NetifIo::now_ms to the end of the next lifetime, into
- *                         @ref NetifIo::until_ms: 0 for work that is due, and IDEMIP_TIMEOUT_FOREVER for none
  */
 typedef struct
 {
@@ -418,14 +437,6 @@ typedef struct
     void (*const add_addr4)(embed_u8 *work);
     void (*const remove_addr4)(embed_u8 *work);
     void (*const get_addr4)(embed_u8 *work);
-#if IDEMIP_ENABLE_IPV6
-    void (*const add_addr6)(embed_u8 *work);
-    void (*const remove_addr6)(embed_u8 *work);
-    void (*const find_addr6)(embed_u8 *work);
-    void (*const get_addr6)(embed_u8 *work);
-    void (*const tick)(embed_u8 *work);
-    void (*const wait)(embed_u8 *work);
-#endif
 } NetifNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
@@ -486,14 +497,18 @@ EMBED_TABLE_STORAGE NetifNs Netif EMBED_UNUSED = {
     .remove_addr4 = idemip_netif_remove_addr4,
     .get_addr4 = idemip_netif_get_addr4,
 #if IDEMIP_ENABLE_IPV6
-    .add_addr6 = idemip_netif_add_addr6,
-    .remove_addr6 = idemip_netif_remove_addr6,
-    .find_addr6 = idemip_netif_find_addr6,
-    .get_addr6 = idemip_netif_get_addr6,
-    .tick = idemip_netif_tick,
-    .wait = idemip_netif_wait,
 #endif
 };
+
+#if IDEMIP_ENABLE_IPV6
+/** @brief The IPv6 addresses of an interface and their lifetimes. */
+EMBED_TABLE_STORAGE NetifAddr6Ns NetifAddr6 EMBED_UNUSED = {.add = idemip_netif_add_addr6,
+                                                            .remove = idemip_netif_remove_addr6,
+                                                            .find = idemip_netif_find_addr6,
+                                                            .get = idemip_netif_get_addr6,
+                                                            .tick = idemip_netif_tick,
+                                                            .wait = idemip_netif_wait};
+#endif
 EMBED_END_DECLS
 
 #endif // IDEMIP_ENABLE_ETHERNET

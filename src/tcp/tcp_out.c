@@ -444,7 +444,7 @@ static void tcp_out_rack_rto(TcpOutIo *io)
         if (slot == io->ctl.rack_head || (embed_u64)(now - io->ctl.rack_seg_ts[slot]) >= wait)
         {
             io->ctl.rack_seg_flags[slot] |= (embed_u8)IDEMIP_TCP_RACK_SEG_LOST;
-            io->res.rack_lost = EMBED_TRUE;
+            io->res.loss.rack = EMBED_TRUE;
         }
         slot = io->ctl.rack_seg_next[slot];
     }
@@ -1598,7 +1598,7 @@ void idemip_tcp_out_rtx_expire(embed_u8 *work)
     io->status = IDEMIP_ERR;
     io->res.r1 = EMBED_FALSE;
     io->res.r2 = EMBED_FALSE;
-    io->res.rack_lost = EMBED_FALSE;
+    io->res.loss.rack = EMBED_FALSE;
     if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY || io->timer_args.smss == 0u)
     {
         return;
@@ -2041,9 +2041,9 @@ static embed_bool tcp_out_sack_hole(TcpOutIo *io, const TcpOutBoard *board, embe
         if (from < end && (!lost_only || tcp_out_lost(board, at, smss)))
         {
             const embed_u32 len = ((end - from) < smss) ? (end - from) : smss;
-            io->res.seg_seq = io->vars.snd_una + from;
-            io->res.seg_len = len;
-            io->ctl.high_rxt = io->res.seg_seq + len - 1u;
+            io->res.seg.seq = io->vars.snd_una + from;
+            io->res.seg.len = len;
+            io->ctl.high_rxt = io->res.seg.seq + len - 1u;
             return EMBED_TRUE;
         }
         at = next;
@@ -2071,9 +2071,9 @@ static embed_bool tcp_out_sack_unsent(TcpOutIo *io, embed_u32 smss)
     {
         return EMBED_FALSE;
     }
-    io->res.seg_seq = io->vars.snd_nxt;
-    io->res.seg_len = len;
-    io->res.seg_new = EMBED_TRUE;
+    io->res.seg.seq = io->vars.snd_nxt;
+    io->res.seg.len = len;
+    io->res.seg.fresh = EMBED_TRUE;
     return EMBED_TRUE;
 }
 
@@ -2107,8 +2107,8 @@ static void tcp_out_sack_rescue(TcpOutIo *io, const TcpOutBoard *board, embed_u3
         return; // no unSACKed octet is outstanding
     }
     const embed_u32 len = ((last - from) < smss) ? (last - from) : smss;
-    io->res.seg_seq = io->vars.snd_una + last - len;
-    io->res.seg_len = len;
+    io->res.seg.seq = io->vars.snd_una + last - len;
+    io->res.seg.len = len;
     io->ctl.rescue_rxt = io->ctl.recover;
     io->ctl.flags |= (embed_u16)IDEMIP_TCP_CTL_RESCUE_SET;
 }
@@ -2322,11 +2322,11 @@ static void tcp_out_sack_dupack(TcpOutIo *io)
     embed_u32 next = 0u;
     const embed_u32 end = tcp_out_hole_end(&board, 0u, &next);
     const embed_u32 len = (end < smss) ? end : smss;
-    io->res.seg_seq = io->vars.snd_una;
-    io->res.seg_len = len;
+    io->res.seg.seq = io->vars.snd_una;
+    io->res.seg.len = len;
     io->ctl.high_rxt = io->vars.snd_una + len - 1u;
     io->ctl.rescue_rxt = io->ctl.high_rxt;
-    io->res.fast_rtx = EMBED_TRUE;
+    io->res.loss.fast_rtx = EMBED_TRUE;
 #if IDEMIP_ENABLE_TCP_PRR
     io->ctl.prr_out += len; // RFC 9937 sec 6.3: "prr_out += (data sent)"
 #endif
@@ -2417,8 +2417,8 @@ static embed_bool tcp_out_rack_next(TcpOutIo *io, const TcpOutBoard *board, embe
             embed_u32 next = 0u;
             embed_u32 end = tcp_out_hole_end(board, at, &next);
             end = (end < hi) ? end : hi;
-            io->res.seg_seq = io->vars.snd_una + at;
-            io->res.seg_len = ((end - at) < smss) ? (end - at) : smss;
+            io->res.seg.seq = io->vars.snd_una + at;
+            io->res.seg.len = ((end - at) < smss) ? (end - at) : smss;
             return EMBED_TRUE;
         }
         start = io->ctl.rack_seg_end[slot];
@@ -2641,7 +2641,7 @@ static void tcp_out_rack_respond(TcpOutIo *io, const TcpOutBoard *board, embed_u
     {
         return;
     }
-    io->res.rack_lost = EMBED_TRUE;
+    io->res.loss.rack = EMBED_TRUE;
     const embed_u32 smss = io->timer_args.smss;
     if (tcp_out_rack_recovering(io))
     {
@@ -2671,9 +2671,9 @@ static void tcp_out_rack_respond(TcpOutIo *io, const TcpOutBoard *board, embed_u
 #endif
     if (tcp_out_rack_next(io, board, smss))
     {
-        io->res.fast_rtx = EMBED_TRUE;
+        io->res.loss.fast_rtx = EMBED_TRUE;
 #if IDEMIP_ENABLE_TCP_PRR
-        io->ctl.prr_out += io->res.seg_len; // RFC 9937 sec 6.3: "prr_out += (data sent)"
+        io->ctl.prr_out += io->res.seg.len; // RFC 9937 sec 6.3: "prr_out += (data sent)"
 #endif
     }
     tcp_out_cwr_owed(io);
@@ -2742,9 +2742,9 @@ static void tcp_out_tlp_probe(TcpOutIo *io)
     if (len != 0u && len <= room && slot != TCP_OUT_RACK_SLOTS && tail_end == io->vars.snd_nxt)
     {
         tcp_out_rack_append(io, slot, io->vars.snd_nxt, io->vars.snd_nxt + len, now);
-        io->res.seg_seq = io->vars.snd_nxt;
-        io->res.seg_len = len;
-        io->res.seg_new = EMBED_TRUE;
+        io->res.seg.seq = io->vars.snd_nxt;
+        io->res.seg.len = len;
+        io->res.seg.fresh = EMBED_TRUE;
         io->ctl.tlp_end_seq = io->vars.snd_nxt + len;
     }
     else
@@ -2762,13 +2762,13 @@ static void tcp_out_tlp_probe(TcpOutIo *io)
         const embed_u32 unacked = tail_end - from;
         const embed_u32 sent = (unacked < smss) ? unacked : smss;
         tcp_out_rack_resent(io, tail_end - sent, tail_end, now);
-        io->res.seg_seq = tail_end - sent;
-        io->res.seg_len = sent;
+        io->res.seg.seq = tail_end - sent;
+        io->res.seg.len = sent;
         io->ctl.tlp_end_seq = io->vars.snd_nxt;
         io->ctl.rack_flags |= (embed_u8)IDEMIP_TCP_RACK_TLP_RETRANS;
     }
     io->ctl.rack_flags = (embed_u8)((io->ctl.rack_flags | IDEMIP_TCP_RACK_TLP) & ~IDEMIP_TCP_RACK_RTT_SAMPLE);
-    io->res.tlp = EMBED_TRUE;
+    io->res.loss.tlp = EMBED_TRUE;
 }
 #endif
 
@@ -2846,10 +2846,10 @@ void idemip_tcp_out_rack_ack(embed_u8 *work)
     }
     TcpOutIo *io = TCP_OUT_IO(work);
     io->status = IDEMIP_ERR;
-    io->res.rack_lost = EMBED_FALSE;
-    io->res.fast_rtx = EMBED_FALSE;
-    io->res.seg_seq = 0u;
-    io->res.seg_len = 0u;
+    io->res.loss.rack = EMBED_FALSE;
+    io->res.loss.fast_rtx = EMBED_FALSE;
+    io->res.seg.seq = 0u;
+    io->res.seg.len = 0u;
 #if IDEMIP_ENABLE_TCP_RACK
     if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY || io->timer_args.smss == 0u)
     {
@@ -2900,12 +2900,12 @@ void idemip_tcp_out_rack_expire(embed_u8 *work)
     }
     TcpOutIo *io = TCP_OUT_IO(work);
     io->status = IDEMIP_ERR;
-    io->res.rack_lost = EMBED_FALSE;
-    io->res.tlp = EMBED_FALSE;
-    io->res.fast_rtx = EMBED_FALSE;
-    io->res.seg_seq = 0u;
-    io->res.seg_len = 0u;
-    io->res.seg_new = EMBED_FALSE;
+    io->res.loss.rack = EMBED_FALSE;
+    io->res.loss.tlp = EMBED_FALSE;
+    io->res.loss.fast_rtx = EMBED_FALSE;
+    io->res.seg.seq = 0u;
+    io->res.seg.len = 0u;
+    io->res.seg.fresh = EMBED_FALSE;
 #if IDEMIP_ENABLE_TCP_RACK
     if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY || io->timer_args.smss == 0u)
     {
@@ -2976,9 +2976,9 @@ void idemip_tcp_out_cc_dupack(embed_u8 *work)
     }
     TcpOutIo *io = TCP_OUT_IO(work);
     io->status = IDEMIP_ERR;
-    io->res.fast_rtx = EMBED_FALSE;
-    io->res.seg_seq = 0u;
-    io->res.seg_len = 0u;
+    io->res.loss.fast_rtx = EMBED_FALSE;
+    io->res.seg.seq = 0u;
+    io->res.seg.len = 0u;
     if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY || io->timer_args.smss == 0u)
     {
         return;
@@ -3017,7 +3017,7 @@ void idemip_tcp_out_cc_dupack(embed_u8 *work)
     io->ctl.flags |= (embed_u16)(IDEMIP_TCP_CTL_RECOVER_SET | IDEMIP_TCP_CTL_RECOVERY);
     tcp_out_cc_lost(io);
     io->ctl.cwnd = io->ctl.ssthresh + (io->timer_args.smss << 1) + io->timer_args.smss;
-    io->res.fast_rtx = EMBED_TRUE;
+    io->res.loss.fast_rtx = EMBED_TRUE;
     tcp_out_cwr_owed(io);
     tcp_out_pmtu_lost(io, EMBED_FALSE);
 }
@@ -3071,7 +3071,7 @@ void idemip_tcp_out_cc_recover(embed_u8 *work)
     }
     TcpOutIo *io = TCP_OUT_IO(work);
     io->status = IDEMIP_ERR;
-    io->res.partial = EMBED_FALSE;
+    io->res.loss.partial = EMBED_FALSE;
     if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY)
     {
         return;
@@ -3122,7 +3122,7 @@ void idemip_tcp_out_cc_recover(embed_u8 *work)
     {
         io->ctl.cwnd += smss;
     }
-    io->res.partial = EMBED_TRUE;
+    io->res.loss.partial = EMBED_TRUE;
 }
 
 // RFC 6675 sec 5 (C) in loss recovery, and step (3) out of it on a duplicate acknowledgment. "(C) If
@@ -3148,9 +3148,9 @@ void idemip_tcp_out_sack_next(embed_u8 *work)
     }
     TcpOutIo *io = TCP_OUT_IO(work);
     io->status = IDEMIP_ERR;
-    io->res.seg_seq = 0u;
-    io->res.seg_len = 0u;
-    io->res.seg_new = EMBED_FALSE;
+    io->res.seg.seq = 0u;
+    io->res.seg.len = 0u;
+    io->res.seg.fresh = EMBED_FALSE;
     io->res.pipe = 0u;
     if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY || io->send_args.eff_snd_mss == 0u ||
         (io->ctl.flags & IDEMIP_TCP_CTL_SACK_OK) == 0u)
@@ -3197,7 +3197,7 @@ void idemip_tcp_out_sack_next(embed_u8 *work)
 #if IDEMIP_ENABLE_TCP_PRR
     if ((io->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) != 0u)
     {
-        io->ctl.prr_out += io->res.seg_len; // RFC 9937 sec 6.3: "prr_out += (data sent)"
+        io->ctl.prr_out += io->res.seg.len; // RFC 9937 sec 6.3: "prr_out += (data sent)"
     }
 #endif
 }
@@ -3271,8 +3271,8 @@ void idemip_tcp_out_pmtu_probe(embed_u8 *work)
     TcpOutIo *io = TCP_OUT_IO(work);
     io->status = IDEMIP_ERR;
     io->res.probe = EMBED_FALSE;
-    io->res.seg_seq = 0u;
-    io->res.seg_len = 0u;
+    io->res.seg.seq = 0u;
+    io->res.seg.len = 0u;
     if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY || io->ctl.eff_pmtu == 0u || io->send_args.eff_snd_mss == 0u)
     {
         return;
@@ -3322,8 +3322,8 @@ void idemip_tcp_out_pmtu_probe(embed_u8 *work)
     io->ctl.probe_len = (embed_u16)len;
     io->ctl.probe_seq = io->vars.snd_nxt;
     io->ctl.flags = (embed_u16)((io->ctl.flags | IDEMIP_TCP_CTL_PROBE) & ~IDEMIP_TCP_CTL_PROBE_AGAIN);
-    io->res.seg_seq = io->vars.snd_nxt;
-    io->res.seg_len = len;
+    io->res.seg.seq = io->vars.snd_nxt;
+    io->res.seg.len = len;
     io->res.probe = EMBED_TRUE;
 }
 
@@ -3473,8 +3473,8 @@ void idemip_tcp_out_keep_expire(embed_u8 *work)
     TcpOutIo *io = TCP_OUT_IO(work);
     io->status = IDEMIP_ERR;
     mmgr_buf_zero(&io->reply, EMBED_SIZEOF(io->reply));
-    io->res.keep_probe = EMBED_FALSE;
-    io->res.keep_dead = EMBED_FALSE;
+    io->res.keep.probe = EMBED_FALSE;
+    io->res.keep.dead = EMBED_FALSE;
     if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY)
     {
         return;
@@ -3498,13 +3498,13 @@ void idemip_tcp_out_keep_expire(embed_u8 *work)
     if (io->ctl.keep_cnt_sent >= io->ctl.keep_cnt)
     {
         io->ctl.keep_deadline = (embed_u32)IDEMIP_TCP_TIMER_OFF;
-        io->res.keep_dead = EMBED_TRUE;
+        io->res.keep.dead = EMBED_TRUE;
         return;
     }
     io->reply.seq = io->vars.snd_nxt - 1u;
     io->reply.ack = io->vars.rcv_nxt;
     io->reply.flags = (embed_u16)(IDEMIP_TCP_ACK | tcp_out_echo(io));
-    io->res.keep_probe = EMBED_TRUE;
+    io->res.keep.probe = EMBED_TRUE;
     io->ctl.keep_cnt_sent++;
     io->ctl.keep_deadline = tcp_out_deadline(io->timer_args.now_ms, io->ctl.keep_intvl_ms);
 }
@@ -3646,13 +3646,13 @@ void idemip_tcp_out_persist_expire(embed_u8 *work)
     }
     TcpOutIo *io = TCP_OUT_IO(work);
     io->status = IDEMIP_ERR;
-    io->res.window_probe = EMBED_FALSE;
-    io->res.sws_override = EMBED_FALSE;
+    io->res.persist.probe = EMBED_FALSE;
+    io->res.persist.override = EMBED_FALSE;
     io->res.r1 = EMBED_FALSE;
     io->res.r2 = EMBED_FALSE;
-    io->res.seg_seq = 0u;
-    io->res.seg_len = 0u;
-    io->res.seg_new = EMBED_FALSE;
+    io->res.seg.seq = 0u;
+    io->res.seg.len = 0u;
+    io->res.seg.fresh = EMBED_FALSE;
 #if IDEMIP_ENABLE_TCP_PERSIST
     if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY)
     {
@@ -3667,7 +3667,7 @@ void idemip_tcp_out_persist_expire(embed_u8 *work)
     {
         io->ctl.persist_kind = (embed_u8)IDEMIP_TCP_PERSIST_NONE;
         io->ctl.persist_deadline = (embed_u32)IDEMIP_TCP_TIMER_OFF;
-        io->res.sws_override = EMBED_TRUE;
+        io->res.persist.override = EMBED_TRUE;
         return;
     }
     if (io->ctl.r2 != 0u && io->ctl.nrtx >= io->ctl.r2)
@@ -3682,16 +3682,16 @@ void idemip_tcp_out_persist_expire(embed_u8 *work)
         io->ctl.nrtx++;
     }
     io->res.r1 = (io->ctl.nrtx >= (embed_u8)IDEMIP_TCP_R1) ? EMBED_TRUE : EMBED_FALSE;
-    io->res.window_probe = EMBED_TRUE;
-    io->res.seg_len = 1u;
+    io->res.persist.probe = EMBED_TRUE;
+    io->res.seg.len = 1u;
     if (io->vars.snd_nxt == io->vars.snd_una)
     {
-        io->res.seg_seq = io->vars.snd_nxt;
-        io->res.seg_new = EMBED_TRUE;
+        io->res.seg.seq = io->vars.snd_nxt;
+        io->res.seg.fresh = EMBED_TRUE;
     }
     else
     {
-        io->res.seg_seq = io->vars.snd_una;
+        io->res.seg.seq = io->vars.snd_una;
         // RFC 6298 sec 3: "RTT samples MUST NOT be made using segments that were retransmitted", which rtt reads here.
         io->ctl.backoff = 1u;
     }
@@ -4612,8 +4612,8 @@ static embed_bool tcp_out_path(embed_u8 *work, TcpOutWay *way)
     const embed_bool found = (embed_bool)(send->status == IDEMIP_OK);
     const embed_u16 least = (a->ip_version == (embed_u8)IDEMIP_IP4_VERSION) ? (embed_u16)IDEMIP_IPV4_MIN_MTU
                                                                             : (embed_u16)IDEMIP_IPV6_MIN_MTU;
-    way->mtu = found ? send->mtu : least;
-    way->netif = found ? send->netif : way->netif;
+    way->mtu = found ? send->path.mtu : least;
+    way->netif = found ? send->path.netif : way->netif;
     tcp_out_sizes(work, way);
     return found;
 }
@@ -4665,11 +4665,11 @@ static TcpPcbIo *tcp_out_fastopen_path(embed_u8 *work, embed_u32 now_ms)
 {
     const TcpOutBuildArgs *const a = &TCP_OUT_IO(work)->build_args;
     TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(TCP_OUT_CTX(work)->units.tcp_pcb);
-    tp->fastopen_args = (TcpPcbFastOpenArgs){.local_ip = a->local_ip,
-                                             .remote_ip = a->remote_ip,
-                                             .now_ms = now_ms,
-                                             .remote_port = a->remote_port,
-                                             .ip_version = a->ip_version};
+    tp->cookie.args = (TcpPcbFastOpenArgs){.local_ip = a->local_ip,
+                                           .remote_ip = a->remote_ip,
+                                           .now_ms = now_ms,
+                                           .remote_port = a->remote_port,
+                                           .ip_version = a->ip_version};
     return tp;
 }
 
@@ -4688,8 +4688,8 @@ static embed_bool tcp_out_fastopen_option(embed_u8 *work, embed_u32 now_ms)
         return EMBED_FALSE;
     }
     const TcpPcbIo *const tp = tcp_out_fastopen_path(work, now_ms);
-    TcpPcb.fastopen_get(TCP_OUT_CTX(work)->units.tcp_pcb);
-    const TcpPcbFastOpenInfo *const known = &tp->fastopen;
+    TcpFastopen.get(TCP_OUT_CTX(work)->units.tcp_pcb);
+    const TcpPcbFastOpenInfo *const known = &tp->cookie.info;
     a->fastopen_cookie = known->cookie;
     a->fastopen_len = known->cookie_len;
     a->opts |= (embed_u16)IDEMIP_TCP_OUT_OPT_FASTOPEN;
@@ -4739,7 +4739,7 @@ static void tcp_out_fastopen_dead(embed_u8 *work, embed_u32 now_ms)
     if (io->state == IDEMIP_TCP_STATE_SYN_SENT && (io->ctl.flags & IDEMIP_TCP_CTL_FASTOPEN) != 0u)
     {
         (void)tcp_out_fastopen_path(work, now_ms);
-        TcpPcb.fastopen_off(TCP_OUT_CTX(work)->units.tcp_pcb);
+        TcpFastopen.off(TCP_OUT_CTX(work)->units.tcp_pcb);
     }
 }
 
@@ -4922,10 +4922,10 @@ static embed_u32 tcp_out_data_end(embed_u8 *work)
     embed_u16 at = tp->info.unsent;
     while (at != IDEMIP_TCP_PCB_NONE)
     {
-        tp->seg_args.index = at;
-        TcpPcb.seg_load(pcbs);
-        end = tp->seg.seq + tp->seg.len;
-        at = tp->seg.next;
+        tp->segment.args.index = at;
+        TcpSeg.load(pcbs);
+        end = tp->segment.info.seq + tp->segment.info.len;
+        at = tp->segment.info.next;
     }
     return end;
 }
@@ -4939,18 +4939,19 @@ static void tcp_out_gather(embed_u8 *work, embed_u8 *to, embed_u32 seq, embed_u3
     embed_u16 at = tp->info.unsent;
     while (at != IDEMIP_TCP_PCB_NONE && done < len)
     {
-        tp->seg_args.index = at;
-        TcpPcb.seg_load(pcbs);
-        const embed_u32 skip = seq + done - tp->seg.seq;
-        if (skip < tp->seg.len)
+        tp->segment.args.index = at;
+        TcpSeg.load(pcbs);
+        const embed_u32 skip = seq + done - tp->segment.info.seq;
+        if (skip < tp->segment.info.len)
         {
-            const embed_u32 here = tp->seg.len - skip;
+            const embed_u32 here = tp->segment.info.len - skip;
             const embed_u32 take = (here < len - done) ? here : len - done;
             // Explicit cast narrows a part of one segment.
-            EMBED_CALL(memor.cpy, MemoriaCfg, .dst = to + done, .src = tp->seg.data + skip, .bytes = (embed_word)take);
+            EMBED_CALL(memor.cpy, MemoriaCfg, .dst = to + done, .src = tp->segment.info.data + skip,
+                       .bytes = (embed_word)take);
             done += take;
         }
-        at = tp->seg.next;
+        at = tp->segment.info.next;
     }
 }
 
@@ -4968,15 +4969,15 @@ static void tcp_out_release(embed_u8 *work, embed_bool every)
     TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(pcbs);
     while (tp->info.unsent != IDEMIP_TCP_PCB_NONE)
     {
-        tp->seg_args.index = tp->info.unsent;
-        TcpPcb.seg_load(pcbs);
-        const embed_u16 next = tp->seg.next;
+        tp->segment.args.index = tp->info.unsent;
+        TcpSeg.load(pcbs);
+        const embed_u16 next = tp->segment.info.next;
         // Explicit cast reads a distance in the sequence space as signed.
-        if (!every && (embed_i32)(tp->seg.seq + tp->seg.len - una) > 0)
+        if (!every && (embed_i32)(tp->segment.info.seq + tp->segment.info.len - una) > 0)
         {
             return;
         }
-        TcpPcb.seg_free(pcbs);
+        TcpSeg.free(pcbs);
         tp->info.unsent = next;
     }
 }
@@ -5149,8 +5150,8 @@ static embed_u32 tcp_out_fit(embed_u8 *work, const TcpOutWay *way)
 static void tcp_out_send_lost(embed_u8 *work, embed_u16 pcb, TcpOutWay *way)
 {
     TcpOutIo *const io = TCP_OUT_IO(work);
-    const embed_u32 chosen = io->res.seg_len;
-    const embed_u32 went = tcp_out_range(work, pcb, way, io->res.seg_seq, chosen);
+    const embed_u32 chosen = io->res.seg.len;
+    const embed_u32 went = tcp_out_range(work, pcb, way, io->res.seg.seq, chosen);
 #if IDEMIP_ENABLE_TCP_PRR
     const embed_u32 less = chosen - went;
     if ((io->ctl.flags & IDEMIP_TCP_CTL_SACK_OK) != 0u && less != 0u)
@@ -5207,9 +5208,9 @@ static embed_bool tcp_out_go_back(TcpOutIo *io, embed_u32 smss)
     }
     const embed_u32 left = end - io->ctl.high_rxt;
     const embed_u32 out = io->ctl.high_rxt - io->vars.snd_una;
-    io->res.seg_seq = io->ctl.high_rxt;
-    io->res.seg_len = (left < smss) ? left : smss;
-    return (embed_bool)(out + io->res.seg_len <= io->ctl.cwnd && io->vars.snd_wnd != 0u);
+    io->res.seg.seq = io->ctl.high_rxt;
+    io->res.seg.len = (left < smss) ? left : smss;
+    return (embed_bool)(out + io->res.seg.len <= io->ctl.cwnd && io->vars.snd_wnd != 0u);
 }
 
 #if IDEMIP_ENABLE_TCP_RACK
@@ -5267,8 +5268,8 @@ static embed_bool tcp_out_next(embed_u8 *work, TcpOutWay *way, embed_bool force)
         {
             idemip_tcp_out_sack_next(work);
             // New data that is less than a segment and less than the queue is a silly segment (sec 3.8.6.2.1).
-            return (embed_bool)(io->res.seg_len != 0u && (!io->res.seg_new || io->res.seg_len == fit ||
-                                                          io->res.seg_len == io->send_args.queued));
+            return (embed_bool)(io->res.seg.len != 0u && (!io->res.seg.fresh || io->res.seg.len == fit ||
+                                                          io->res.seg.len == io->send_args.queued));
         }
     }
     if (io->ctl.eff_pmtu != 0u)
@@ -5285,8 +5286,8 @@ static embed_bool tcp_out_next(embed_u8 *work, TcpOutWay *way, embed_bool force)
         }
     }
     idemip_tcp_out_send(work);
-    io->res.seg_seq = io->vars.snd_nxt;
-    io->res.seg_len = io->res.send_len;
+    io->res.seg.seq = io->vars.snd_nxt;
+    io->res.seg.len = io->res.send_len;
     return io->res.send_now;
 }
 
@@ -5338,8 +5339,8 @@ static embed_bool tcp_out_push(embed_u8 *work, embed_u16 pcb, TcpOutWay *way, em
     const embed_bool open = tcp_out_sends(io->state);
     while (open && tcp_out_next(work, way, (embed_bool)(force && !any)))
     {
-        const embed_u32 seq = io->res.seg_seq;
-        const embed_u32 len = io->res.seg_len;
+        const embed_u32 seq = io->res.seg.seq;
+        const embed_u32 len = io->res.seg.len;
         const embed_bool back = (embed_bool)((io->ctl.tx & (IDEMIP_TCP_TX_GO_BACK | IDEMIP_TCP_TX_ONE)) != 0u);
         const embed_u32 went = tcp_out_first_ack(work, pcb, way) ? tcp_out_range(work, pcb, way, seq, len) : 0u;
         if (went == 0u)
@@ -5473,15 +5474,15 @@ static embed_bool tcp_out_acked(embed_u8 *work, const TcpOutWay *way, const TcpO
         io->send_args.queued = tcp_out_queued(work);
         idemip_tcp_out_rack_ack(work);
         // The steps below have a choice of their own in the same members.
-        lost = io->res.fast_rtx;
-        lost_seq = io->res.seg_seq;
-        lost_len = io->res.seg_len;
+        lost = io->res.loss.fast_rtx;
+        lost_seq = io->res.seg.seq;
+        lost_len = io->res.seg.len;
     }
 #endif
     if (args->acked != 0u)
     {
         idemip_tcp_out_cc_recover(work);
-        again = io->res.partial;
+        again = io->res.loss.partial;
         if ((args->act & IDEMIP_TCP_IN_ACT_ECE) == 0u)
         {
             idemip_tcp_out_cc_ack(work);
@@ -5499,7 +5500,7 @@ static embed_bool tcp_out_acked(embed_u8 *work, const TcpOutWay *way, const TcpO
     if (!sack && dup)
     {
         idemip_tcp_out_cc_dupack(work);
-        again = io->res.fast_rtx;
+        again = io->res.loss.fast_rtx;
     }
 #if !IDEMIP_ENABLE_TCP_RACK
     if (sack && marked)
@@ -5512,8 +5513,8 @@ static embed_bool tcp_out_acked(embed_u8 *work, const TcpOutWay *way, const TcpO
 #endif
     tcp_out_mark(io);
     const embed_u32 flight = io->vars.snd_nxt - io->vars.snd_una;
-    io->res.seg_seq = sack ? lost_seq : io->vars.snd_una;
-    io->res.seg_len = sack ? lost_len : (flight < way->smss) ? flight : way->smss;
+    io->res.seg.seq = sack ? lost_seq : io->vars.snd_una;
+    io->res.seg.len = sack ? lost_len : (flight < way->smss) ? flight : way->smss;
     return sack ? lost : again;
 }
 
@@ -5606,10 +5607,10 @@ static embed_bool tcp_out_timers(embed_u8 *work, embed_u16 pcb, TcpOutWay *way)
             io->timer_args.smss = tcp_out_fit(work, way); // the probe is one segment, and it ends at the last octet
         }
         idemip_tcp_out_rack_expire(work);
-        const embed_bool probe = io->res.tlp;
-        const embed_bool lost = io->res.fast_rtx;
-        const embed_u32 seq = io->res.seg_seq;
-        const embed_u32 len = io->res.seg_len;
+        const embed_bool probe = io->res.loss.tlp;
+        const embed_bool lost = io->res.loss.fast_rtx;
+        const embed_u32 seq = io->res.seg.seq;
+        const embed_u32 len = io->res.seg.len;
         if (probe)
         {
             way->noted = EMBED_TRUE;
@@ -5632,9 +5633,9 @@ static embed_bool tcp_out_timers(embed_u8 *work, embed_u16 pcb, TcpOutWay *way)
         {
             return EMBED_TRUE;
         }
-        if (io->res.window_probe)
+        if (io->res.persist.probe)
         {
-            const embed_bool went = (embed_bool)(tcp_out_range(work, pcb, way, io->res.seg_seq, io->res.seg_len) != 0u);
+            const embed_bool went = (embed_bool)(tcp_out_range(work, pcb, way, io->res.seg.seq, io->res.seg.len) != 0u);
             io->events = went ? io->events : 0u;
             if (went)
             {
@@ -5675,11 +5676,11 @@ static embed_bool tcp_out_timers(embed_u8 *work, embed_u16 pcb, TcpOutWay *way)
     if (tcp_out_due(io->ctl.keep_deadline, now))
     {
         idemip_tcp_out_keep_expire(work);
-        if (io->res.keep_dead)
+        if (io->res.keep.dead)
         {
             tcp_out_end(work, (embed_u8)IDEMIP_TCP_OUT_EV_TIMEOUT);
         }
-        else if (io->res.keep_probe)
+        else if (io->res.keep.probe)
         {
             tcp_out_bare(work, way, io->vars.snd_nxt - 1u, (embed_u16)IDEMIP_TCP_ACK);
             if (io->status == IDEMIP_BUSY)
@@ -5834,8 +5835,8 @@ static void tcp_out_local_ends(const TcpOutBindArgs *units, TcpOutBuildArgs *a)
     TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(units->tcp_pcb);
     a->local_ip = EMBED_NULL;
     IDEMIP_TCP_ISN_IO(units->tcp_isn)->gen_args.local_ip = EMBED_NULL;
-    tp->bind_args.ip = EMBED_NULL;
-    tp->connect_args.ip = EMBED_NULL;
+    tp->addr.bind.ip = EMBED_NULL;
+    tp->addr.connect.ip = EMBED_NULL;
 }
 
 // RFC 9293 sec 3.9.1.1 MUST-44: "If an application on a multihomed host does not specify the local IP address when
@@ -5856,7 +5857,7 @@ static IdemIpStatus tcp_out_local(embed_u8 *work, TcpOutWay *way)
     if (info->ip_version == (embed_u8)IDEMIP_IP4_VERSION &&
         (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = info->local_ip, .width = MMGR_ENDIAN_32) == 0u)
     {
-        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = address, .val = IDEMIP_OUTPUT_IO(units->output)->src,
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = address, .val = IDEMIP_OUTPUT_IO(units->output)->path.src,
                    .width = MMGR_ENDIAN_32);
         chosen = address;
     }
@@ -5865,7 +5866,7 @@ static IdemIpStatus tcp_out_local(embed_u8 *work, TcpOutWay *way)
     if (info->ip_version == (embed_u8)IDEMIP_IP6_VERSION &&
         idemip_ip6_addr_type(info->local_ip) == IDEMIP_IP6_TYPE_UNSPECIFIED)
     {
-        chosen = IDEMIP_OUTPUT_IO(units->output)->src6;
+        chosen = IDEMIP_OUTPUT_IO(units->output)->path.src6;
     }
 #endif
     if (chosen == EMBED_NULL)
@@ -5883,19 +5884,19 @@ static IdemIpStatus tcp_out_local(embed_u8 *work, TcpOutWay *way)
         tcp_out_local_ends(units, a);
         return IDEMIP_ERR;
     }
-    tp->bind_args = (TcpPcbAddrArgs){
+    tp->addr.bind = (TcpPcbAddrArgs){
         .ip = chosen, .port = named, .index = pcb, .zone = info->local_zone, .pin = info->pin, .rand = isn->isn};
     TcpPcb.bind(units->tcp_pcb);
     // The operand cannot be the storage of the TCB, which the call writes.
     embed_u8 peer[IDEMIP_TCP_PCB_ADDR_BYTES];
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = peer, .src = info->remote_ip, .bytes = EMBED_SIZEOF(peer));
-    tp->connect_args = (TcpPcbAddrArgs){.ip = peer, .port = info->remote_port, .index = pcb, .zone = info->remote_zone};
+    tp->addr.connect = (TcpPcbAddrArgs){.ip = peer, .port = info->remote_port, .index = pcb, .zone = info->remote_zone};
     TcpPcb.connect(units->tcp_pcb);
     const IdemIpStatus status = tp->status;
     if (status != IDEMIP_OK)
     {
         static const embed_u8 none[IDEMIP_TCP_PCB_ADDR_BYTES] = {0};
-        tp->bind_args.ip = none;
+        tp->addr.bind.ip = none;
         TcpPcb.bind(units->tcp_pcb);
     }
     tcp_out_local_ends(units, a);
@@ -5957,8 +5958,9 @@ void idemip_tcp_out_connect(embed_u8 *work)
     if (fast && args->len != 0u)
     {
         TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(units->tcp_pcb);
-        tp->seg_args = (TcpPcbSegArgs){.data = args->data, .seq = isn->isn + 1u, .pcb = args->pcb, .len = args->len};
-        TcpPcb.seg_alloc(units->tcp_pcb);
+        tp->segment.args =
+            (TcpPcbSegArgs){.data = args->data, .seq = isn->isn + 1u, .pcb = args->pcb, .len = args->len};
+        TcpSeg.alloc(units->tcp_pcb);
         if (tp->status != IDEMIP_OK)
         {
             io->status = tp->status;
@@ -6017,9 +6019,9 @@ void idemip_tcp_out_write(embed_u8 *work)
         return;
     }
     TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(units->tcp_pcb);
-    tp->seg_args =
+    tp->segment.args =
         (TcpPcbSegArgs){.data = args->data, .seq = tcp_out_data_end(work), .pcb = args->pcb, .len = args->len};
-    TcpPcb.seg_alloc(units->tcp_pcb);
+    TcpSeg.alloc(units->tcp_pcb);
     if (tp->status != IDEMIP_OK)
     {
         io->status = tp->status;

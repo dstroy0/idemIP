@@ -152,6 +152,17 @@ typedef struct
     embed_u32 now_ms;
 } SlaacTickArgs;
 
+/** @brief What the call did to the address. */
+typedef struct
+{
+    embed_bool created;
+    embed_bool updated;
+    embed_bool ignored;
+    embed_bool two_hour;
+    embed_bool deprecated;
+    embed_bool invalidated;
+} SlaacEvent;
+
 /**
  * @brief The operands and results of a call, in the caller's borrow.
  *
@@ -178,14 +189,14 @@ typedef struct
  * @var SlaacIo::valid_infinite  the valid lifetime is the all-ones infinity, so @ref SlaacIo::valid_at
  *                               is not a deadline
  * @var SlaacIo::preferred_infinite the preferred lifetime is that infinity
- * @var SlaacIo::created         sec 5.5.3 (d) formed an address and added it to the list
- * @var SlaacIo::updated         sec 5.5.3 (e) reset a lifetime of an address already in the list
- * @var SlaacIo::ignored         sec 5.5.3 (a), (b), (c) or (d) ignored the option
- * @var SlaacIo::two_hour        sec 5.5.3 (e) 2 or (e) 3 held the valid lifetime back: the advertised
+ * @var SlaacEvent::created         sec 5.5.3 (d) formed an address and added it to the list
+ * @var SlaacEvent::updated         sec 5.5.3 (e) reset a lifetime of an address already in the list
+ * @var SlaacEvent::ignored         sec 5.5.3 (a), (b), (c) or (d) ignored the option
+ * @var SlaacEvent::two_hour        sec 5.5.3 (e) 2 or (e) 3 held the valid lifetime back: the advertised
  *                               one was not taken
- * @var SlaacIo::deprecated      a tick found a preferred lifetime expired. RFC 4862: it "SHOULD NOT
+ * @var SlaacEvent::deprecated      a tick found a preferred lifetime expired. RFC 4862: it "SHOULD NOT
  *                               be used to initiate new communications" (sec 5.5.4)
- * @var SlaacIo::invalidated     a tick found a valid lifetime expired, so the address "MUST NOT be
+ * @var SlaacEvent::invalidated     a tick found a valid lifetime expired, so the address "MUST NOT be
  *                               used as a source address in outgoing communications and MUST NOT be
  *                               recognized as a destination on a receiving interface" (sec 5.5.4)
  * @var SlaacIo::temporary       the address is an RFC 8981 temporary address. RFC 6724 sec 5 Rule 7
@@ -218,15 +229,10 @@ typedef struct
     embed_u8 addresses;
     embed_bool valid_infinite;
     embed_bool preferred_infinite;
-    embed_bool created;
-    embed_bool updated;
-    embed_bool ignored;
-    embed_bool two_hour;
-    embed_bool deprecated;
-    embed_bool invalidated;
     embed_bool temporary;
     embed_bool temporary_wanted;
     embed_bool regenerate;
+    SlaacEvent event;
 } SlaacIo;
 
 // ---------------------------------------------------------------------------
@@ -281,7 +287,7 @@ typedef struct
  * lifetime expires or the caller removes an address, and a tick with nothing due reports IDEMIP_BUSY.
  * A bad argument, an uncleared borrow, and an address that is not in the list report IDEMIP_ERR. An
  * option sec 5.5.3 says to "silently ignore" is not a fault: the call reports IDEMIP_OK with
- * @ref SlaacIo::ignored set.
+ * @ref SlaacEvent::ignored set.
  *
  * @var SlaacNs::clear      zero the context and the list, and mark the borrow cleared
  * @var SlaacNs::link_local form the sec 5.3 link-local address, which has "an infinite preferred and
@@ -298,7 +304,7 @@ typedef struct
  *                          stable address for. An identifier already in the list is ERR, with
  *                          @ref SlaacIo::entry set to the address, and the caller draws another. A
  *                          preferred lifetime of REGEN_ADVANCE or less forms nothing and reports
- *                          @ref SlaacIo::ignored.
+ *                          @ref SlaacEvent::ignored.
  * @var SlaacNs::drop_temporaries remove every temporary address. RFC 8981 sec 3.6: "when an interface
  *                          connects to a new (different) link, existing temporary addresses for the
  *                          corresponding interface MUST be removed".

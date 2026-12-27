@@ -852,7 +852,7 @@ static embed_u32 hop_to(embed_u32 dst)
     out->path4_args = (OutputPath4Args){.dst = dst, .netif = (embed_u8)IDEMIP_OUTPUT_NETIF_ANY};
     Output.path4(r.output);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
-    return out->next_hop;
+    return out->path.next_hop;
 }
 
 #endif
@@ -973,10 +973,10 @@ void test_a_node_sends_from_the_address_of_the_network(void)
     run_tick();
     TEST_ASSERT_EQUAL_HEX32(SECOND_OWN, idemip_ip4_src(r_sent(1u, 0u, g_second_mac)));
     TEST_ASSERT_EQUAL_HEX32(R4_HOST0, hop_to(R4_HOST0));
-    TEST_ASSERT_EQUAL_HEX32(R4_OWN0, out->src);
+    TEST_ASSERT_EQUAL_HEX32(R4_OWN0, out->path.src);
     r_route4(R4_FAR, R4_MASK, SECOND_GATEWAY, 0u, 0u);
     TEST_ASSERT_EQUAL_HEX32(SECOND_GATEWAY, hop_to(R4_FAR));
-    TEST_ASSERT_EQUAL_HEX32_MESSAGE(SECOND_OWN, out->src, "the gateway is on the second network");
+    TEST_ASSERT_EQUAL_HEX32_MESSAGE(SECOND_OWN, out->path.src, "the gateway is on the second network");
 #else
     TEST_IGNORE_MESSAGE("an interface has one address in this build");
 #endif
@@ -1129,7 +1129,7 @@ void test_an_ipv6_router_redirects_a_host(void)
                                       .preferred_s = IDEMIP_NETIF_LIFETIME_INFINITE,
                                       .valid_s = IDEMIP_NETIF_LIFETIME_INFINITE,
                                       .state = IDEMIP_NETIF_ADDR6_TENTATIVE};
-    Netif.add_addr6(r.netif);
+    NetifAddr6.add(r.netif);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nf->status);
     arrive(0u, r_packet6(r6_host[0], r6_other, 8u), 48u);
     went_on();
@@ -1245,7 +1245,7 @@ void test_a_packet_for_a_tentative_address_of_the_router_does_not_go_on(void)
                                           .valid_s = IDEMIP_NETIF_LIFETIME_INFINITE,
                                           .state = states[i],
                                           .index = 1u};
-        Netif.add_addr6(r.netif);
+        NetifAddr6.add(r.netif);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nf->status);
         arrive(0u, r_packet6(r6_host[0], r6_host[1], 8u), 48u);
         TEST_ASSERT_EQUAL_UINT(i, r_logged);

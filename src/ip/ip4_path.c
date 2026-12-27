@@ -181,10 +181,10 @@ static void path4_gateway(const Ip4PathArgs *ask, embed_u8 home, const Path4Scan
         if (route->status == IDEMIP_OK && route->netif < IDEMIP_NETIF_COUNT)
         {
             path->netif = route->netif;
-            path->next_hop = route->next_hop;
-            path->mtu = route->pmtu;
-            path->probe = route->probe;
-            path->probe_netif = route->probe_netif;
+            path->next_hop = route->path.next_hop;
+            path->mtu = route->path.pmtu;
+            path->probe = route->ask.addr;
+            path->probe_netif = route->ask.netif;
             path->routed = EMBED_TRUE;
             return;
         }
@@ -394,7 +394,7 @@ IdemIpPathError idemip_ip4_path_forward(const Ip4PathArgs *ask, Ip4Path *path)
     Ip4RouteIo *const route = idemip_ip4_path_table(ask);
     route->lookup_args = (Ip4RouteLookupArgs){.dst = ask->dst, .tos = ask->tos, .forwarding = EMBED_TRUE};
     Ip4Route.lookup(ask->ip4_route);
-    if (path4_is_connected(&scan, route->plen))
+    if (path4_is_connected(&scan, route->path.plen))
     {
         path->netif = scan.connected;
         path->cast = scan.directed ? IDEMIP_PATH_BROADCAST : IDEMIP_PATH_UNICAST;
@@ -403,15 +403,15 @@ IdemIpPathError idemip_ip4_path_forward(const Ip4PathArgs *ask, Ip4Path *path)
     else if (route->status == IDEMIP_OK && route->netif < IDEMIP_NETIF_COUNT)
     {
         path->netif = route->netif;
-        path->next_hop = route->next_hop;
-        path->direct = route->direct;
-        path->probe = route->probe;
-        path->probe_netif = route->probe_netif;
+        path->next_hop = route->path.next_hop;
+        path->direct = route->path.direct;
+        path->probe = route->ask.addr;
+        path->probe_netif = route->ask.netif;
         path->routed = EMBED_TRUE;
     }
     else
     {
-        path->direct = route->direct;
+        path->direct = route->path.direct;
         path->tos_blocked = route->tos_blocked;
         return IDEMIP_PATH_ERR_NO_ROUTE;
     }
@@ -431,7 +431,7 @@ embed_bool idemip_ip4_path_source_ok(const Ip4PathArgs *ask, IdemIpIp4ReversePat
     route->reverse_path_args =
         (Ip4RouteReversePathArgs){.src = ask->src, .netif = ask->on, .tos = ask->tos, .method = method};
     Ip4Route.reverse_path(ask->ip4_route);
-    if (path4_is_connected(&scan, route->plen))
+    if (path4_is_connected(&scan, route->path.plen))
     {
         // A connected network is a route, and no default route, so the two loose methods pass it on each interface.
         return (embed_bool)(method == IDEMIP_IP4_REVERSE_PATH_LOOSE || method == IDEMIP_IP4_REVERSE_PATH_EXPLICIT ||

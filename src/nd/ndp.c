@@ -317,7 +317,7 @@ static IdemIpStatus ndp_show(embed_u8 *work, embed_u8 index)
     }
     nf->now_ms = ctx->now_ms;
     nf->addr6_args = args;
-    Netif.add_addr6(ctx->cfg.netif);
+    NetifAddr6.add(ctx->cfg.netif);
     return nf->status;
 }
 
@@ -667,7 +667,7 @@ static void ndp_advert(embed_u8 *work, embed_u8 index, const embed_u8 *dst, embe
     ndp_copy(note->dst, dst);
     note->msg[0] = (embed_u8)IDEMIP_ICMP6_NEIGHBOR_ADVERT;
     note->msg[IDEMIP_ICMP6_OFF_NA_FLAGS] =
-        (embed_u8)(flags | (NDP_CTX(work)->cfg.router ? IDEMIP_ICMP6_NA_FLAG_R : 0u));
+        (embed_u8)(flags | (NDP_CTX(work)->cfg.flag.router ? IDEMIP_ICMP6_NA_FLAG_R : 0u));
     ndp_copy(note->msg + IDEMIP_ICMP6_OFF_NA_TARGET, row->addr);
     ndp_option_mac(work, note, IDEMIP_ICMP6_ND_OPT_TLLA);
 }
@@ -724,7 +724,7 @@ static void ndp_quit(embed_u8 *work, embed_u8 index)
     IDEMIP_DAD_IO(ctx->cfg.dad)->addr_args.addr = row->addr;
     Dad.stop(ctx->cfg.dad);
     IDEMIP_NETIF_IO(ctx->cfg.netif)->addr6_args = (NetifAddr6Args){.addr = row->addr, .index = ctx->cfg.index};
-    Netif.remove_addr6(ctx->cfg.netif);
+    NetifAddr6.remove(ctx->cfg.netif);
     ndp_slaac(work)->addr_args.addr = row->addr;
     Slaac.remove(ctx->cfg.slaac);
 }
@@ -814,9 +814,9 @@ static embed_bool ndp_tested(embed_u8 *work, embed_u8 index)
 {
     NdpRow *const row = NDP_ROW_AT(work, index);
     const DadIo *const dad = IDEMIP_DAD_IO(NDP_CTX(work)->cfg.dad);
-    const embed_bool announce = dad->send_na;
-    const embed_bool unique = dad->unique;
-    const embed_bool sent = (embed_bool)(!dad->send_ns || ndp_probe(work, index, dad->nonce));
+    const embed_bool announce = dad->owe.na;
+    const embed_bool unique = dad->verdict.unique;
+    const embed_bool sent = (embed_bool)(!dad->owe.ns || ndp_probe(work, index, dad->nonce));
     if (unique)
     {
         row->state = NDP_ASSIGNED;
@@ -939,7 +939,7 @@ static embed_bool ndp_list(embed_u8 *work, const NdpMake *make, const embed_u8 *
     {
         io->link_local_args = (SlaacLinkLocalArgs){.iid = iid, .iid_bits = NDP_PREFIX_BITS};
         Slaac.link_local(slaac);
-        return io->created;
+        return io->event.created;
     }
     io->prefix_args = (SlaacPrefixArgs){.prefix = prefix,
                                         .iid = iid,
@@ -958,7 +958,7 @@ static embed_bool ndp_list(embed_u8 *work, const NdpMake *make, const embed_u8 *
     {
         Slaac.prefix_in(slaac);
     }
-    return io->created;
+    return io->event.created;
 }
 
 // The address of a row in a subnet of this router. slaac is for the addresses of a host, and its two hours of RFC 4862
@@ -1037,7 +1037,7 @@ static embed_bool ndp_make(embed_u8 *work, embed_u8 index, const NdpMake *make)
 // specified prefix subranges."
 static embed_bool ndp_may_be_temporary(const NdpBindArgs *cfg, const embed_u8 *prefix)
 {
-    embed_bool allow = cfg->temporary;
+    embed_bool allow = cfg->flag.temporary;
 #if IDEMIP_ENABLE_ND6_TEMPORARY_RULES
     embed_u8 best = 0u;
     for (embed_u8 i = 0u; i < cfg->temporary_rule_count; i++)
@@ -1072,7 +1072,7 @@ static embed_bool ndp_rules_ok(const NdpBindArgs *cfg)
         }
     }
 #endif
-    return (embed_bool)(!cfg->temporary || cfg->iid != EMBED_NULL);
+    return (embed_bool)(!cfg->flag.temporary || cfg->iid != EMBED_NULL);
 }
 
 // RFC 8981 sec 3.4 step 7: after the last try the node "SHOULD NOT attempt to generate a temporary address for the
@@ -1261,7 +1261,7 @@ static void ndp_prefix(embed_u8 *work, const embed_u8 *option, const embed_u8 *r
 #endif
     // RFC 4862 sec 5.5.3 (d): "If the sum of the prefix length and interface identifier length does not equal 128 bits,
     // the Prefix Information option MUST be ignored."
-    if (view.autonomous && !NDP_CTX(work)->cfg.no_autoconf && nd->prefix_args.prefix_len == NDP_PREFIX_BITS)
+    if (view.autonomous && !NDP_CTX(work)->cfg.flag.no_autoconf && nd->prefix_args.prefix_len == NDP_PREFIX_BITS)
     {
         const NdpMake make = {.prefix = option + IDEMIP_ICMP6_ND_OPT_OFF_PREFIX,
                               .valid_s = view.valid_s,
@@ -1393,8 +1393,8 @@ static void ndp_variables(embed_u8 *work, const NdpInputArgs *args)
                                         : 0u,
                         .rand = ndp_random(work),
                         .cur_hop_limit = idemip_icmp6_ra_cur_hop(msg),
-                        .managed = cfg->router ? managed : (embed_bool)((flags & IDEMIP_ICMP6_RA_FLAG_M) != 0u),
-                        .other = cfg->router ? other : (embed_bool)((flags & IDEMIP_ICMP6_RA_FLAG_O) != 0u)};
+                        .managed = cfg->flag.router ? managed : (embed_bool)((flags & IDEMIP_ICMP6_RA_FLAG_M) != 0u),
+                        .other = cfg->flag.router ? other : (embed_bool)((flags & IDEMIP_ICMP6_RA_FLAG_O) != 0u)};
     Nd6.params_set(cfg->nd6);
     ndp_tell(work, (nd->managed != managed || nd->other != other) ? IDEMIP_NDP_EV_CONFIG : 0u);
 }
@@ -1419,7 +1419,7 @@ static embed_bool ndp_router_advert(embed_u8 *work, const NdpInputArgs *args)
     {
         return EMBED_FALSE;
     }
-    if (cfg->router)
+    if (cfg->flag.router)
     {
         ndp_compare(work, args);
         return EMBED_TRUE;
@@ -1437,7 +1437,7 @@ static embed_bool ndp_router_advert(embed_u8 *work, const NdpInputArgs *args)
     Nd6.router_set(cfg->nd6);
     // RFC 4429 sec 3.3: "A host that does not know the SLLAO of its router SHOULD NOT configure a new address as
     // Optimistic."
-    const embed_bool optimistic = (embed_bool)(cfg->optimistic && lladdr != EMBED_NULL);
+    const embed_bool optimistic = (embed_bool)(cfg->flag.optimistic && lladdr != EMBED_NULL);
     const embed_bool delay = (embed_bool)(idemip_ip6_addr_type(args->dst) == IDEMIP_IP6_TYPE_MULTICAST);
     for (embed_word at = IDEMIP_ICMP6_RA_HDR_LEN; at < args->len; at += idemip_icmp6_nd_opt_len(msg + at))
     {
@@ -1462,7 +1462,7 @@ static void ndp_neighbor(embed_u8 *work, const Nd6NeighborArgs *says, embed_bool
     embed_u8 *const cache = NDP_CTX(work)->cfg.nd6;
     Nd6Io *const nd = ndp_cache(work);
     nd->neighbor_args = *says;
-    Nd6.neighbor_find(cache);
+    Nd6Cache.neighbor_find(cache);
     if (nd->status != IDEMIP_OK && says->lladdr == EMBED_NULL)
     {
         return;
@@ -1471,7 +1471,7 @@ static void ndp_neighbor(embed_u8 *work, const Nd6NeighborArgs *says, embed_bool
     {
         nd->neighbor_args.is_router = nd->is_router;
     }
-    Nd6.neighbor_set(cache);
+    Nd6Cache.neighbor_set(cache);
 }
 
 // RFC 4861 sec 8.3. Sec 8.1 has the checks, and nd6.h has those that need the caches. A router "MUST NOT update its
@@ -1490,7 +1490,7 @@ static void ndp_neighbor(embed_u8 *work, const Nd6NeighborArgs *says, embed_bool
 static embed_bool ndp_redirect(embed_u8 *work, const NdpInputArgs *args)
 {
     const NdpBindArgs *const cfg = &NDP_CTX(work)->cfg;
-    if (cfg->router || cfg->no_redirect)
+    if (cfg->flag.router || cfg->flag.no_redirect)
     {
         return EMBED_TRUE;
     }
@@ -1603,12 +1603,12 @@ static embed_bool ndp_solicited(embed_u8 *work, const NdpInputArgs *args)
         dad->ns_in_args.nonce_len = (embed_u8)(idemip_icmp6_nd_opt_len(nonce) - 2u);
     }
     Dad.ns_in(cfg->dad);
-    if (dad->duplicate)
+    if (dad->verdict.duplicate)
     {
-        ndp_duplicate(work, index, dad->disable_ip);
+        ndp_duplicate(work, index, dad->verdict.disable_ip);
         return EMBED_TRUE;
     }
-    if (dad->tentative || dad->looped)
+    if (dad->tentative || dad->verdict.looped)
     {
         return EMBED_TRUE;
     }
@@ -1654,19 +1654,19 @@ static embed_bool ndp_advertised(embed_u8 *work, const NdpInputArgs *args)
                                       .override = (embed_bool)((flags & IDEMIP_ICMP6_NA_FLAG_O) != 0u)};
         Nd6Io *const nd = ndp_cache(work);
         nd->neighbor_args = says;
-        Nd6.neighbor_find(cfg->nd6);
+        Nd6Cache.neighbor_find(cfg->nd6);
         if (nd->status == IDEMIP_OK)
         {
-            Nd6.neighbor_set(cfg->nd6);
+            Nd6Cache.neighbor_set(cfg->nd6);
         }
         return EMBED_TRUE;
     }
     DadIo *const dad = IDEMIP_DAD_IO(cfg->dad);
     dad->na_in_args.target = target;
     Dad.na_in(cfg->dad);
-    if (dad->duplicate)
+    if (dad->verdict.duplicate)
     {
-        ndp_duplicate(work, index, dad->disable_ip);
+        ndp_duplicate(work, index, dad->verdict.disable_ip);
         return EMBED_TRUE;
     }
     // One with the hardware address of this interface is its own, back from the link. An anycast address has more than
@@ -1706,7 +1706,7 @@ static embed_bool ndp_router_solicited(embed_u8 *work, const NdpInputArgs *args)
 #endif
     // RFC 4861 sec 6.2.6: "Whether or not a Source Link-Layer Address option is provided, if a Neighbor Cache entry for
     // the solicitation's sender exists (or is created) the entry's IsRouter flag MUST be set to FALSE."
-    if (!nameless && NDP_CTX(work)->cfg.router)
+    if (!nameless && NDP_CTX(work)->cfg.flag.router)
     {
         ndp_neighbor(
             work,
@@ -1817,7 +1817,7 @@ static embed_bool ndp_watch(embed_u8 *work)
             (void)ndp_test(work, i, EMBED_TRUE);
         }
     }
-    if (ctx->cfg.router)
+    if (ctx->cfg.flag.router)
     {
         ndp_ra_announce(work);
         return EMBED_TRUE;
@@ -1850,7 +1850,7 @@ static embed_bool ndp_age(embed_u8 *work)
         return EMBED_TRUE;
     }
     const embed_u8 index = ndp_find(work, slaac->addr);
-    if (slaac->invalidated && index != NDP_NONE)
+    if (slaac->event.invalidated && index != NDP_NONE)
     {
         ndp_end(work, index, NDP_FREE);
         ndp_tell(work, IDEMIP_NDP_EV_REMOVED);
@@ -1865,7 +1865,7 @@ static embed_bool ndp_age_given(embed_u8 *work)
     const NdpCtx *const ctx = NDP_CTX(work);
     NetifIo *const nf = IDEMIP_NETIF_IO(ctx->cfg.netif);
     nf->now_ms = ctx->now_ms;
-    Netif.tick(ctx->cfg.netif);
+    NetifAddr6.tick(ctx->cfg.netif);
     for (embed_u8 i = 0u; i < NDP_ROWS; i++)
     {
         const NdpRow *const row = NDP_ROW_AT(work, i);
@@ -1874,7 +1874,7 @@ static embed_bool ndp_age_given(embed_u8 *work)
             continue;
         }
         nf->addr6_args = (NetifAddr6Args){.addr = row->addr, .tentative = EMBED_TRUE};
-        Netif.find_addr6(ctx->cfg.netif);
+        NetifAddr6.find(ctx->cfg.netif);
         if (nf->status != IDEMIP_OK)
         {
             ndp_end(work, i, NDP_FREE);
@@ -1994,7 +1994,7 @@ static embed_bool ndp_wants_nat64(embed_u8 *work)
 {
     const NdpCtx *const ctx = NDP_CTX(work);
     const NdpBindArgs *const cfg = &ctx->cfg;
-    if (cfg->nat64 == EMBED_NULL || cfg->resolver == EMBED_NULL || cfg->no_nat64_query || cfg->router ||
+    if (cfg->nat64 == EMBED_NULL || cfg->resolver == EMBED_NULL || cfg->flag.no_nat64_query || cfg->flag.router ||
         IDEMIP_RESOLVER_IO(cfg->resolver)->servers == 0u)
     {
         return EMBED_FALSE;
@@ -2135,7 +2135,7 @@ void idemip_ndp_bind(embed_u8 *work)
         return;
     }
 #if IDEMIP_ENABLE_ND6_ROUTER
-    if (args->ra != EMBED_NULL && !args->router)
+    if (args->ra != EMBED_NULL && !args->flag.router)
     {
         return;
     }
@@ -2498,7 +2498,7 @@ void idemip_ndp_solicit(embed_u8 *work)
     }
     const NdpCtx *const ctx = NDP_CTX(work);
     io->status = IDEMIP_OK;
-    if (!ctx->up || !ctx->linked || ctx->disabled || ctx->cfg.router)
+    if (!ctx->up || !ctx->linked || ctx->disabled || ctx->cfg.flag.router)
     {
         return;
     }
@@ -2544,7 +2544,7 @@ static embed_u32 ndp_until_age(embed_u8 *work)
     ndp_slaac(work)->tick_args.now_ms = now_ms;
     Slaac.wait(cfg->slaac);
     IDEMIP_NETIF_IO(cfg->netif)->now_ms = now_ms;
-    Netif.wait(cfg->netif);
+    NetifAddr6.wait(cfg->netif);
     embed_u32 until = ndp_less(ndp_slaac(work)->until_ms, IDEMIP_NETIF_IO(cfg->netif)->until_ms);
     if (cfg->rdnss != EMBED_NULL)
     {

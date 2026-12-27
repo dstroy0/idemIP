@@ -54,7 +54,7 @@ EMBED_BEGIN_DECLS
  * @var Pmtu4TooBigArgs::msg  the ICMP message, from its Type octet
  * @var Pmtu4TooBigArgs::len  octets of it, quote included
  * @var Pmtu4TooBigArgs::held the estimate the routing table holds for this path now, which
- *                            @ref Ip4RouteNs::lookup reports in @ref Ip4RouteIo::pmtu. Zero when the
+ *                            @ref Ip4RouteNs::lookup reports in @ref Ip4RoutePath::pmtu. Zero when the
  *                            row carries none, which sec 6.3 calls the "reserved" state, "indicating
  *                            that the PMTU has never been changed". sec 6.2 initializes such a row
  *                            to "the MTU of the associated first-hop data link", so a caller holding

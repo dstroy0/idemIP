@@ -76,13 +76,13 @@ void tearDown(void)
 static void call_every_entry(embed_u8 *w)
 {
     Nd6.clear(w);
-    Nd6.neighbor_find(w);
-    Nd6.neighbor_set(w);
-    Nd6.neighbor_confirm(w);
-    Nd6.neighbor_used(w);
-    Nd6.neighbor_remove(w);
-    Nd6.dest_find(w);
-    Nd6.dest_set(w);
+    Nd6Cache.neighbor_find(w);
+    Nd6Cache.neighbor_set(w);
+    Nd6Cache.neighbor_confirm(w);
+    Nd6Cache.neighbor_used(w);
+    Nd6Cache.neighbor_remove(w);
+    Nd6Cache.dest_find(w);
+    Nd6Cache.dest_set(w);
     Nd6.redirect(w);
     Nd6.prefix_set(w);
     Nd6.prefix_on_link(w);
@@ -92,8 +92,8 @@ static void call_every_entry(embed_u8 *w)
     Nd6.router_select(w);
     Nd6.router_prefix_set(w);
     Nd6.router_prefix_find(w);
-    Nd6.pending_push(w);
-    Nd6.pending_pop(w);
+    Nd6Cache.pending_push(w);
+    Nd6Cache.pending_pop(w);
     Nd6.params_set(w);
     Nd6.params_get(w);
     Nd6.solicit_start(w);
@@ -274,19 +274,19 @@ void test_an_uncleared_borrow_is_refused(void)
     IDEMIP_ND6_IO(work_a)->status = IDEMIP_OK;
     Nd6.router_any(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ND6_IO(work_a)->status);
-    Nd6.neighbor_find(work_a);
+    Nd6Cache.neighbor_find(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ND6_IO(work_a)->status);
-    Nd6.neighbor_set(work_a);
+    Nd6Cache.neighbor_set(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ND6_IO(work_a)->status);
-    Nd6.neighbor_confirm(work_a);
+    Nd6Cache.neighbor_confirm(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ND6_IO(work_a)->status);
-    Nd6.neighbor_used(work_a);
+    Nd6Cache.neighbor_used(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ND6_IO(work_a)->status);
-    Nd6.neighbor_remove(work_a);
+    Nd6Cache.neighbor_remove(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ND6_IO(work_a)->status);
-    Nd6.dest_find(work_a);
+    Nd6Cache.dest_find(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ND6_IO(work_a)->status);
-    Nd6.dest_set(work_a);
+    Nd6Cache.dest_set(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ND6_IO(work_a)->status);
     Nd6.redirect(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ND6_IO(work_a)->status);
@@ -298,9 +298,9 @@ void test_an_uncleared_borrow_is_refused(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ND6_IO(work_a)->status);
     Nd6.router_select(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ND6_IO(work_a)->status);
-    Nd6.pending_push(work_a);
+    Nd6Cache.pending_push(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ND6_IO(work_a)->status);
-    Nd6.pending_pop(work_a);
+    Nd6Cache.pending_pop(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ND6_IO(work_a)->status);
     Nd6.params_set(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ND6_IO(work_a)->status);
@@ -395,14 +395,14 @@ static embed_u8 nb_set(embed_u8 *w, const embed_u8 *addr, const embed_u8 *ll, Id
     io->neighbor_args.is_router = router;
     io->neighbor_args.solicited = solicited;
     io->neighbor_args.override = override;
-    Nd6.neighbor_set(w);
+    Nd6Cache.neighbor_set(w);
     return io->neighbor;
 }
 
 static IdemIpStatus nb_find(embed_u8 *w, const embed_u8 *addr)
 {
     IDEMIP_ND6_IO(w)->neighbor_args.addr = addr;
-    Nd6.neighbor_find(w);
+    Nd6Cache.neighbor_find(w);
     return IDEMIP_ND6_IO(w)->status;
 }
 
@@ -491,22 +491,22 @@ void test_a_full_destination_cache_gives_up_the_one_that_is_oldest(void)
     {
         at(work_a, start + i);
         io->dest_args.dst = nth(i);
-        Nd6.dest_set(work_a);
+        Nd6Cache.dest_set(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     }
     at(work_a, start + 100u);
     io->dest_args.dst = nth(0u);
-    Nd6.dest_find(work_a);
+    Nd6Cache.dest_find(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
 
     io->dest_args.dst = nth(IDEMIP_ND6_NUM_DESTINATIONS);
-    Nd6.dest_set(work_a);
+    Nd6Cache.dest_set(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     TEST_ASSERT_EQUAL_UINT16_MESSAGE(0u, io->pmtu, "the new entry has nothing of the old one");
     for (unsigned i = 0; i <= IDEMIP_ND6_NUM_DESTINATIONS; i++)
     {
         io->dest_args.dst = nth(i);
-        Nd6.dest_find(work_a);
+        Nd6Cache.dest_find(work_a);
         TEST_ASSERT_EQUAL_INT((i == 1u) ? IDEMIP_ERR : IDEMIP_OK, io->status);
     }
 }
@@ -523,10 +523,10 @@ void test_a_destination_with_no_next_hop_is_not_recorded(void)
     io->dest_args.next_hop = EMBED_NULL;
     io->dest_args.pmtu = 0u;
     io->dest_args.neighbor = IDEMIP_ND6_NONE;
-    Nd6.dest_set(work_a);
+    Nd6Cache.dest_set(work_a);
 
     io->dest_args.dst = g_in64;
-    Nd6.dest_find(work_a);
+    Nd6Cache.dest_find(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "a destination with no next hop was recorded");
 }
 
@@ -637,7 +637,7 @@ void test_a_zero_router_lifetime_still_records_the_link_layer_address(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ND6_IO(work_a)->status);
 
     IDEMIP_ND6_IO(work_a)->neighbor_args.addr = g_addr_a;
-    Nd6.neighbor_find(work_a);
+    Nd6Cache.neighbor_find(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_ND6_IO(work_a)->status,
                                   "a zero Router Lifetime created no Neighbor Cache entry");
     TEST_ASSERT_EQUAL_UINT8_ARRAY(g_lladdr, IDEMIP_ND6_IO(work_a)->lladdr, IDEMIP_MAC_LEN);
@@ -660,7 +660,7 @@ void test_dropping_a_default_router_leaves_is_router_alone(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ND6_IO(work_a)->status);
 
     IDEMIP_ND6_IO(work_a)->neighbor_args.addr = g_addr_a;
-    Nd6.neighbor_find(work_a);
+    Nd6Cache.neighbor_find(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ND6_IO(work_a)->status);
     TEST_ASSERT_TRUE_MESSAGE(IDEMIP_ND6_IO(work_a)->is_router, "leaving the Default Router List cleared IsRouter");
     IDEMIP_ND6_IO(work_a)->router_args.dst = EMBED_NULL;
@@ -673,13 +673,13 @@ static void push(embed_u8 *w, embed_u8 neighbor, embed_u16 desc, embed_u16 len)
     IDEMIP_ND6_IO(w)->pending_args.neighbor = neighbor;
     IDEMIP_ND6_IO(w)->pending_args.desc = desc;
     IDEMIP_ND6_IO(w)->pending_args.len = len;
-    Nd6.pending_push(w);
+    Nd6Cache.pending_push(w);
 }
 
 static IdemIpStatus pop(embed_u8 *w, embed_u8 neighbor)
 {
     IDEMIP_ND6_IO(w)->pending_args.neighbor = neighbor;
-    Nd6.pending_pop(w);
+    Nd6Cache.pending_pop(w);
     return IDEMIP_ND6_IO(w)->status;
 }
 
@@ -700,7 +700,7 @@ void test_a_full_neighbor_cache_gives_up_the_stale_one_that_is_oldest(void)
     at(work_a, 1001u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nb_find(work_a, nth(3u)));
     nb_index(work_a, io->neighbor);
-    Nd6.neighbor_used(work_a);
+    Nd6Cache.neighbor_used(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ND6_DELAY, io->state);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nb_find(work_a, nth(2u)));
     const embed_u8 holder = io->neighbor;
@@ -894,24 +894,24 @@ void test_deleting_a_neighbor_takes_its_destinations_and_its_queue_and_leaves_it
     io->dest_args.next_hop = g_addr_a;
     io->dest_args.pmtu = 0u;
     io->dest_args.neighbor = ni;
-    Nd6.dest_set(work_a);
+    Nd6Cache.dest_set(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     push(work_a, ni, 21u, 100u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
 
     // The queued frame comes back first, and the entry is still there to be asked again.
     nb_index(work_a, ni);
-    Nd6.neighbor_remove(work_a);
+    Nd6Cache.neighbor_remove(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, io->status, "the queued frame did not come back before the entry");
     TEST_ASSERT_EQUAL_UINT16_MESSAGE(21u, io->desc, "the descriptor the frame pins was not reported");
 
     nb_index(work_a, ni);
-    Nd6.neighbor_remove(work_a);
+    Nd6Cache.neighbor_remove(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, io->status, "the empty queue did not free the entry");
 
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, nb_find(work_a, g_addr_a), "the Neighbor Cache entry is still there");
     io->dest_args.dst = g_in64;
-    Nd6.dest_find(work_a);
+    Nd6Cache.dest_find(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "a destination through the deleted entry survived it");
     io->router_args.dst = EMBED_NULL;
     Nd6.router_select(work_a);
@@ -939,13 +939,13 @@ void test_a_neighbor_that_stops_being_a_router_off_the_list_drops_its_destinatio
     io->dest_args.next_hop = g_addr_a;
     io->dest_args.pmtu = 0u;
     io->dest_args.neighbor = ni;
-    Nd6.dest_set(work_a);
+    Nd6Cache.dest_set(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
 
     nb_set(work_a, g_addr_a, g_lladdr, IDEMIP_ND6_STALE, F, T, F);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     io->dest_args.dst = g_in64;
-    Nd6.dest_find(work_a);
+    Nd6Cache.dest_find(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "a destination kept a neighbor that is no longer a router");
 }
 
@@ -966,27 +966,27 @@ void test_the_sweep_frees_a_destination_whose_next_hop_was_deleted(void)
     io->dest_args.next_hop = g_addr_a;
     io->dest_args.pmtu = 0u;
     io->dest_args.neighbor = gone;
-    Nd6.dest_set(work_a);
+    Nd6Cache.dest_set(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     io->dest_args.dst = g_addr_b;
     io->dest_args.next_hop = g_addr_b;
     io->dest_args.pmtu = 0u;
     io->dest_args.neighbor = kept;
-    Nd6.dest_set(work_a);
+    Nd6Cache.dest_set(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
 
     nb_index(work_a, gone);
-    Nd6.neighbor_remove(work_a);
+    Nd6Cache.neighbor_remove(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
 
     at(work_a, 1u);
     Nd6.tick(work_a);
 
     io->dest_args.dst = g_in64;
-    Nd6.dest_find(work_a);
+    Nd6Cache.dest_find(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "a destination whose next hop is gone was kept");
     io->dest_args.dst = g_addr_b;
-    Nd6.dest_find(work_a);
+    Nd6Cache.dest_find(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, io->status, "the sweep took a destination whose next hop is still there");
 }
 
@@ -1044,7 +1044,7 @@ void test_the_sweep_frees_a_destination_naming_a_neighbor_row_that_is_gone(void)
     const embed_u8 ni = nb_set(work_a, g_addr_a, g_lladdr, IDEMIP_ND6_REACHABLE, F, T, T);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ND6_IO(work_a)->status);
     nb_index(work_a, ni);
-    Nd6.neighbor_remove(work_a);
+    Nd6Cache.neighbor_remove(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ND6_IO(work_a)->status);
 
     // The caller still holds the index it was given, and records a destination through it.
@@ -1053,14 +1053,14 @@ void test_the_sweep_frees_a_destination_naming_a_neighbor_row_that_is_gone(void)
     io->dest_args.next_hop = g_addr_a;
     io->dest_args.pmtu = 1280u;
     io->dest_args.neighbor = ni;
-    Nd6.dest_set(work_a);
+    Nd6Cache.dest_set(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
 
     at(work_a, 1u);
     Nd6.tick(work_a);
 
     io->dest_args.dst = g_in64;
-    Nd6.dest_find(work_a);
+    Nd6Cache.dest_find(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "a destination naming a deleted row was kept");
 }
 
@@ -1150,7 +1150,7 @@ void test_a_destination_update_naming_no_next_hop_leaves_the_one_it_has(void)
     io->dest_args.next_hop = g_addr_a;
     io->dest_args.pmtu = 1500u;
     io->dest_args.neighbor = ni;
-    Nd6.dest_set(work_a);
+    Nd6Cache.dest_set(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
 
     // The same destination again, carrying only a smaller path MTU.
@@ -1158,12 +1158,12 @@ void test_a_destination_update_naming_no_next_hop_leaves_the_one_it_has(void)
     io->dest_args.next_hop = EMBED_NULL;
     io->dest_args.pmtu = 1280u;
     io->dest_args.neighbor = IDEMIP_ND6_NONE;
-    Nd6.dest_set(work_a);
+    Nd6Cache.dest_set(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(1280u, io->pmtu, "the path MTU the update carried was not taken");
 
     io->dest_args.dst = g_in64;
-    Nd6.dest_find(work_a);
+    Nd6Cache.dest_find(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(ni, io->neighbor, "the next hop was forgotten by an update that named none");
     TEST_ASSERT_EQUAL_MEMORY_MESSAGE(g_addr_a, io->next_hop, IDEMIP_IP6_ADDR_LEN,
@@ -1183,7 +1183,7 @@ void test_every_entry_that_takes_an_address_refuses_a_null_one(void)
     Nd6Io *io = IDEMIP_ND6_IO(work_a);
 
     io->neighbor_args.addr = EMBED_NULL;
-    Nd6.neighbor_find(work_a);
+    Nd6Cache.neighbor_find(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "neighbor_find looked under no address");
 
     (void)nb_set(work_a, EMBED_NULL, g_lladdr, IDEMIP_ND6_REACHABLE, F, T, T);
@@ -1193,11 +1193,11 @@ void test_every_entry_that_takes_an_address_refuses_a_null_one(void)
     io->dest_args.next_hop = g_addr_a;
     io->dest_args.pmtu = 0u;
     io->dest_args.neighbor = IDEMIP_ND6_NONE;
-    Nd6.dest_set(work_a);
+    Nd6Cache.dest_set(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "dest_set keyed an entry on no destination");
 
     io->dest_args.dst = EMBED_NULL;
-    Nd6.dest_find(work_a);
+    Nd6Cache.dest_find(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "dest_find looked under no destination");
 
     pfx_set(work_a, EMBED_NULL, 64u, 1800u, T);
@@ -1222,15 +1222,15 @@ void test_every_entry_that_names_a_row_refuses_one_that_is_not_in_use(void)
     const Nd6Io *io = IDEMIP_ND6_IO(work_a);
 
     nb_index(work_a, 0u);
-    Nd6.neighbor_confirm(work_a);
+    Nd6Cache.neighbor_confirm(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "neighbor_confirm took a row nobody opened");
 
     nb_index(work_a, 0u);
-    Nd6.neighbor_used(work_a);
+    Nd6Cache.neighbor_used(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "neighbor_used took a row nobody opened");
 
     nb_index(work_a, 0u);
-    Nd6.neighbor_remove(work_a);
+    Nd6Cache.neighbor_remove(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "neighbor_remove took a row nobody opened");
 
     push(work_a, 0u, 7u, 100u);
@@ -1435,12 +1435,12 @@ void test_confirm_makes_an_entry_reachable_but_not_an_incomplete_one(void)
     embed_u8 incomplete = nb_set(work_a, g_addr_b, EMBED_NULL, IDEMIP_ND6_INCOMPLETE, F, F, F);
 
     nb_index(work_a, stale);
-    Nd6.neighbor_confirm(work_a);
+    Nd6Cache.neighbor_confirm(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ND6_IO(work_a)->status);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ND6_REACHABLE, nb_state(work_a, g_addr_a));
 
     nb_index(work_a, incomplete);
-    Nd6.neighbor_confirm(work_a);
+    Nd6Cache.neighbor_confirm(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ND6_IO(work_a)->status);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ND6_INCOMPLETE, nb_state(work_a, g_addr_b));
 }
@@ -1456,13 +1456,13 @@ void test_a_packet_to_a_stale_neighbor_makes_it_delay_and_leaves_reachable_alone
     embed_u8 reachable = nb_set(work_a, g_addr_b, g_lladdr2, IDEMIP_ND6_REACHABLE, F, F, T);
 
     nb_index(work_a, stale);
-    Nd6.neighbor_used(work_a);
+    Nd6Cache.neighbor_used(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ND6_IO(work_a)->status);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ND6_DELAY, IDEMIP_ND6_IO(work_a)->state);
     TEST_ASSERT_EQUAL_UINT32(4000u + IDEMIP_ND6_DELAY_FIRST_PROBE_MS, IDEMIP_ND6_IO(work_a)->next_event_ms);
 
     nb_index(work_a, reachable);
-    Nd6.neighbor_used(work_a);
+    Nd6Cache.neighbor_used(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ND6_REACHABLE, IDEMIP_ND6_IO(work_a)->state);
 }
 
@@ -1496,7 +1496,7 @@ void test_delay_becomes_probe_and_sends_a_unicast_solicitation(void)
     at(work_a, 0u);
     embed_u8 i = nb_set(work_a, g_addr_a, g_lladdr, IDEMIP_ND6_STALE, F, F, T);
     nb_index(work_a, i);
-    Nd6.neighbor_used(work_a);
+    Nd6Cache.neighbor_used(work_a);
 
     at(work_a, IDEMIP_ND6_DELAY_FIRST_PROBE_MS - 1u);
     Nd6.tick(work_a);
@@ -1611,7 +1611,7 @@ void test_a_probe_stops_after_max_unicast_solicit_and_a_confirmation_returns_it_
     at(work_a, 0u);
     embed_u8 i = nb_set(work_a, g_addr_a, g_lladdr, IDEMIP_ND6_STALE, F, F, T);
     nb_index(work_a, i);
-    Nd6.neighbor_used(work_a);
+    Nd6Cache.neighbor_used(work_a);
 
     embed_u32 base = IDEMIP_ND6_DELAY_FIRST_PROBE_MS;
     for (unsigned k = 0; k < IDEMIP_ND6_MAX_UNICAST_SOLICIT; k++)
@@ -1622,7 +1622,7 @@ void test_a_probe_stops_after_max_unicast_solicit_and_a_confirmation_returns_it_
         TEST_ASSERT_EQUAL_INT(F, IDEMIP_ND6_IO(work_a)->multicast);
     }
     nb_index(work_a, i);
-    Nd6.neighbor_confirm(work_a);
+    Nd6Cache.neighbor_confirm(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ND6_REACHABLE, nb_state(work_a, g_addr_a));
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, IDEMIP_ND6_IO(work_a)->probes, "a confirmation clears the unanswered probes");
 }
@@ -1633,7 +1633,7 @@ static embed_u32 probe_out(embed_u8 *w, const embed_u8 *addr, embed_bool router,
 {
     const embed_u8 i = nb_set(w, addr, g_lladdr, IDEMIP_ND6_STALE, router, F, T);
     nb_index(w, i);
-    Nd6.neighbor_used(w);
+    Nd6Cache.neighbor_used(w);
     const embed_u32 base = IDEMIP_ND6_DELAY_FIRST_PROBE_MS;
     for (unsigned k = 0; k < IDEMIP_ND6_MAX_UNICAST_SOLICIT; k++)
     {
@@ -1687,7 +1687,7 @@ static void used_at(embed_u8 *w, embed_u8 i, embed_u32 now)
 {
     at(w, now);
     nb_index(w, i);
-    Nd6.neighbor_used(w);
+    Nd6Cache.neighbor_used(w);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ND6_IO(w)->status);
 }
 
@@ -1822,16 +1822,16 @@ void test_an_entry_that_goes_unreachable_drops_the_destinations_through_it(void)
     io->dest_args.next_hop = g_addr_a;
     io->dest_args.pmtu = 1500u;
     io->dest_args.neighbor = io->neighbor;
-    Nd6.dest_set(work_a);
+    Nd6Cache.dest_set(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     io->dest_args.dst = dst;
-    Nd6.dest_find(work_a);
+    Nd6Cache.dest_find(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
 
     at(work_a, now);
     Nd6.tick(work_a);
     io->dest_args.dst = dst;
-    Nd6.dest_find(work_a);
+    Nd6Cache.dest_find(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "a destination kept its UNREACHABLE next hop");
 }
 
@@ -1853,7 +1853,7 @@ void test_a_full_cache_reclaims_an_unreachable_entry_that_holds_no_frame(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nb_find(work_a, nth(0u)));
     const embed_u8 stale = IDEMIP_ND6_IO(work_a)->neighbor;
     nb_index(work_a, stale);
-    Nd6.neighbor_used(work_a);
+    Nd6Cache.neighbor_used(work_a);
     nb_set(work_a, nth(20u), g_lladdr2, IDEMIP_ND6_STALE, F, F, T);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_ND6_IO(work_a)->status,
                                   "an entry with a queued frame was reclaimed");
@@ -1947,15 +1947,15 @@ void test_removing_a_neighbor_hands_back_every_queued_descriptor_first(void)
     push(work_a, i, 22u, 400u);
 
     nb_index(work_a, i);
-    Nd6.neighbor_remove(work_a);
+    Nd6Cache.neighbor_remove(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_ND6_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT16(21u, IDEMIP_ND6_IO(work_a)->desc);
 
-    Nd6.neighbor_remove(work_a);
+    Nd6Cache.neighbor_remove(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_ND6_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT16(22u, IDEMIP_ND6_IO(work_a)->desc);
 
-    Nd6.neighbor_remove(work_a);
+    Nd6Cache.neighbor_remove(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ND6_IO(work_a)->status);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, nb_find(work_a, g_addr_a));
 }
@@ -2333,12 +2333,12 @@ void test_removing_a_router_makes_its_destinations_redo_next_hop_determination(v
     IDEMIP_ND6_IO(work_a)->dest_args.next_hop = g_addr_a;
     IDEMIP_ND6_IO(work_a)->dest_args.pmtu = 1500u;
     IDEMIP_ND6_IO(work_a)->dest_args.neighbor = ni;
-    Nd6.dest_set(work_a);
+    Nd6Cache.dest_set(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ND6_IO(work_a)->status);
 
     rtr_set(work_a, g_addr_a, 0u);
     IDEMIP_ND6_IO(work_a)->dest_args.dst = g_off;
-    Nd6.dest_find(work_a);
+    Nd6Cache.dest_find(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_ND6_IO(work_a)->status,
                                   "the destination must redo next-hop determination");
 }
@@ -2506,11 +2506,11 @@ void test_a_destination_maps_to_its_next_hop_and_path_mtu(void)
     IDEMIP_ND6_IO(work_a)->dest_args.next_hop = g_addr_a;
     IDEMIP_ND6_IO(work_a)->dest_args.pmtu = 1400u;
     IDEMIP_ND6_IO(work_a)->dest_args.neighbor = IDEMIP_ND6_NONE;
-    Nd6.dest_set(work_a);
+    Nd6Cache.dest_set(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ND6_IO(work_a)->status);
 
     IDEMIP_ND6_IO(work_a)->dest_args.dst = g_off;
-    Nd6.dest_find(work_a);
+    Nd6Cache.dest_find(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ND6_IO(work_a)->status);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_addr_a, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN);
     TEST_ASSERT_EQUAL_UINT16(1400u, IDEMIP_ND6_IO(work_a)->pmtu);
@@ -2527,12 +2527,12 @@ void test_a_redirect_revises_the_next_hop_and_keeps_the_path_mtu(void)
     IDEMIP_ND6_IO(work_a)->dest_args.next_hop = g_addr_a;
     IDEMIP_ND6_IO(work_a)->dest_args.pmtu = 1400u;
     IDEMIP_ND6_IO(work_a)->dest_args.neighbor = IDEMIP_ND6_NONE;
-    Nd6.dest_set(work_a);
+    Nd6Cache.dest_set(work_a);
     embed_u8 first = IDEMIP_ND6_IO(work_a)->destination;
 
     IDEMIP_ND6_IO(work_a)->dest_args.next_hop = g_addr_b;
     IDEMIP_ND6_IO(work_a)->dest_args.pmtu = 0u;
-    Nd6.dest_set(work_a);
+    Nd6Cache.dest_set(work_a);
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(first, IDEMIP_ND6_IO(work_a)->destination, "the same destination reuses its entry");
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_addr_b, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN);
     TEST_ASSERT_EQUAL_UINT16_MESSAGE(1400u, IDEMIP_ND6_IO(work_a)->pmtu, "a zero PMTU leaves the held one alone");
@@ -2576,7 +2576,7 @@ static void route_off_link_through_a(embed_u8 *w)
     IDEMIP_ND6_IO(w)->dest_args.next_hop = g_addr_a;
     IDEMIP_ND6_IO(w)->dest_args.pmtu = 1400u;
     IDEMIP_ND6_IO(w)->dest_args.neighbor = IDEMIP_ND6_NONE;
-    Nd6.dest_set(w);
+    Nd6Cache.dest_set(w);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ND6_IO(w)->status);
 }
 
@@ -2593,7 +2593,7 @@ void test_a_valid_redirect_to_a_router_revises_the_next_hop(void)
     TEST_ASSERT_FALSE(IDEMIP_ND6_IO(work_a)->on_link);
 
     IDEMIP_ND6_IO(work_a)->dest_args.dst = g_off;
-    Nd6.dest_find(work_a);
+    Nd6Cache.dest_find(work_a);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_addr_b, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN);
     TEST_ASSERT_EQUAL_UINT16(1400u, IDEMIP_ND6_IO(work_a)->pmtu);
 }
@@ -2632,7 +2632,7 @@ void test_a_redirect_that_fails_a_validity_check_changes_nothing(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, redirect(work_a, g_addr_a, global_router, g_off));
 
     IDEMIP_ND6_IO(work_a)->dest_args.dst = g_off;
-    Nd6.dest_find(work_a);
+    Nd6Cache.dest_find(work_a);
     TEST_ASSERT_EQUAL_HEX8_ARRAY_MESSAGE(g_addr_a, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN,
                                          "an invalid Redirect moved the next hop");
 }
@@ -2680,16 +2680,16 @@ void test_a_redirect_passes_over_the_entry_of_another_destination(void)
     IDEMIP_ND6_IO(work_a)->dest_args.next_hop = g_addr_a;
     IDEMIP_ND6_IO(work_a)->dest_args.pmtu = 1280u;
     IDEMIP_ND6_IO(work_a)->dest_args.neighbor = IDEMIP_ND6_NONE;
-    Nd6.dest_set(work_a);
+    Nd6Cache.dest_set(work_a);
     IDEMIP_ND6_IO(work_a)->dest_args.dst = g_off;
     IDEMIP_ND6_IO(work_a)->dest_args.next_hop = g_addr_a;
     IDEMIP_ND6_IO(work_a)->dest_args.pmtu = 1400u;
-    Nd6.dest_set(work_a);
+    Nd6Cache.dest_set(work_a);
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, redirect(work_a, g_addr_a, g_addr_b, g_off));
     TEST_ASSERT_EQUAL_UINT16(1400u, IDEMIP_ND6_IO(work_a)->pmtu);
     IDEMIP_ND6_IO(work_a)->dest_args.dst = other;
-    Nd6.dest_find(work_a);
+    Nd6Cache.dest_find(work_a);
     TEST_ASSERT_EQUAL_HEX8_ARRAY_MESSAGE(g_addr_a, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN,
                                          "a Redirect for one destination moved the next hop of another");
 }
@@ -2701,7 +2701,7 @@ void test_finding_an_unknown_destination_is_an_error(void)
     Nd6.clear(work_a);
     at(work_a, 0u);
     IDEMIP_ND6_IO(work_a)->dest_args.dst = g_off;
-    Nd6.dest_find(work_a);
+    Nd6Cache.dest_find(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ND6_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ND6_NONE, IDEMIP_ND6_IO(work_a)->destination);
     TEST_ASSERT_NULL(IDEMIP_ND6_IO(work_a)->next_hop);
@@ -2957,28 +2957,28 @@ void test_the_entries_refuse_an_index_past_a_table_and_a_state_with_no_name(void
     IDEMIP_ND6_IO(work_a)->neighbor_args.lladdr = g_lladdr;
     IDEMIP_ND6_IO(work_a)->neighbor_args.state = (embed_u8)(IDEMIP_ND6_PROBE + 1u);
     IDEMIP_ND6_IO(work_a)->neighbor_args.is_router = EMBED_FALSE;
-    Nd6.neighbor_set(work_a);
+    Nd6Cache.neighbor_set(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_ND6_IO(work_a)->status,
                                   "a neighbor took a state sec 7.3.2 does not name");
 
     IDEMIP_ND6_IO(work_a)->neighbor_args.index = (embed_u8)IDEMIP_ND6_NUM_NEIGHBORS;
-    Nd6.neighbor_confirm(work_a);
+    Nd6Cache.neighbor_confirm(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_ND6_IO(work_a)->status,
                                   "neighbor_confirm took an index past the cache");
-    Nd6.neighbor_used(work_a);
+    Nd6Cache.neighbor_used(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_ND6_IO(work_a)->status,
                                   "neighbor_used took an index past the cache");
-    Nd6.neighbor_remove(work_a);
+    Nd6Cache.neighbor_remove(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_ND6_IO(work_a)->status,
                                   "neighbor_remove took an index past the cache");
 
     IDEMIP_ND6_IO(work_a)->pending_args.neighbor = (embed_u8)IDEMIP_ND6_NUM_NEIGHBORS;
     IDEMIP_ND6_IO(work_a)->pending_args.desc = 7u;
     IDEMIP_ND6_IO(work_a)->pending_args.len = 64u;
-    Nd6.pending_push(work_a);
+    Nd6Cache.pending_push(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_ND6_IO(work_a)->status,
                                   "a frame was queued on a neighbor past the cache");
-    Nd6.pending_pop(work_a);
+    Nd6Cache.pending_pop(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_ND6_IO(work_a)->status,
                                   "a frame was taken off a neighbor past the cache");
 
@@ -2989,7 +2989,7 @@ void test_the_entries_refuse_an_index_past_a_table_and_a_state_with_no_name(void
     IDEMIP_ND6_IO(work_a)->pending_args.neighbor = ni;
     IDEMIP_ND6_IO(work_a)->pending_args.desc = 7u;
     IDEMIP_ND6_IO(work_a)->pending_args.len = 0u;
-    Nd6.pending_push(work_a);
+    Nd6Cache.pending_push(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_ND6_IO(work_a)->status, "a frame of no octets was queued");
 }
 
@@ -3171,14 +3171,14 @@ void test_a_destination_with_no_neighbor_behind_it_survives_the_sweep(void)
     io->dest_args.next_hop = g_in64;
     io->dest_args.pmtu = 0u;
     io->dest_args.neighbor = IDEMIP_ND6_NONE;
-    Nd6.dest_set(work_a);
+    Nd6Cache.dest_set(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
 
     at(work_a, 2000u);
     Nd6.tick(work_a);
 
     io->dest_args.dst = g_in64;
-    Nd6.dest_find(work_a);
+    Nd6Cache.dest_find(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, io->status, "a destination with no neighbor behind it was swept away");
 }
 
@@ -3199,7 +3199,7 @@ void test_dropping_a_neighbor_takes_only_the_router_that_named_it(void)
     // the other neighbor, before it meets the one that named this one.
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nb_find(work_a, g_addr_b));
     nb_index(work_a, IDEMIP_ND6_IO(work_a)->neighbor);
-    Nd6.neighbor_remove(work_a);
+    Nd6Cache.neighbor_remove(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ND6_IO(work_a)->status);
 
     // The first router and its neighbor are still there.
@@ -3281,14 +3281,14 @@ static void dst_put(embed_u8 *w, const embed_u8 *dst, const embed_u8 *next_hop)
     io->dest_args.next_hop = next_hop;
     io->dest_args.pmtu = 1500u;
     io->dest_args.neighbor = IDEMIP_ND6_NONE;
-    Nd6.dest_set(w);
+    Nd6Cache.dest_set(w);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
 }
 
 static IdemIpStatus dst_find(embed_u8 *w, const embed_u8 *dst)
 {
     IDEMIP_ND6_IO(w)->dest_args.dst = dst;
-    Nd6.dest_find(w);
+    Nd6Cache.dest_find(w);
     return IDEMIP_ND6_IO(w)->status;
 }
 
@@ -4415,20 +4415,20 @@ void test_an_estimate_ends_after_its_time(void)
     Nd6.clear(work_a);
     io->tick_args = (Nd6TickArgs){.now_ms = start};
     io->dest_args = (Nd6DestArgs){.dst = dst, .next_hop = hop, .pmtu = 1300u, .neighbor = IDEMIP_ND6_NONE};
-    Nd6.dest_set(work_a);
+    Nd6Cache.dest_set(work_a);
     io->tick_args.now_ms = again;
-    Nd6.dest_set(work_a);
+    Nd6Cache.dest_set(work_a);
     // One with no estimate in it is no message.
     io->tick_args.now_ms = again + 1000u;
     io->dest_args.pmtu = 0u;
-    Nd6.dest_set(work_a);
+    Nd6Cache.dest_set(work_a);
     io->tick_args.now_ms = again + IDEMIP_PMTU6_PROBE_MS - 1u;
     Nd6.tick(work_a);
-    Nd6.dest_find(work_a);
+    Nd6Cache.dest_find(work_a);
     TEST_ASSERT_EQUAL_UINT16(1300u, io->pmtu);
     io->tick_args.now_ms++;
     Nd6.tick(work_a);
-    Nd6.dest_find(work_a);
+    Nd6Cache.dest_find(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     TEST_ASSERT_EQUAL_UINT16(0u, io->pmtu);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(hop, io->next_hop, 16u);
@@ -4467,10 +4467,10 @@ void test_the_wait_reaches_each_solicitation(void)
 
     Nd6Io *const io = IDEMIP_ND6_IO(work_a);
     io->neighbor_args = (Nd6NeighborArgs){.addr = g_addr_a, .state = IDEMIP_ND6_INCOMPLETE};
-    Nd6.neighbor_set(work_a);
+    Nd6Cache.neighbor_set(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     io->dest_args = (Nd6DestArgs){.dst = g_in64, .next_hop = g_addr_a, .neighbor = io->neighbor};
-    Nd6.dest_set(work_a);
+    Nd6Cache.dest_set(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     embed_u32 now = 1000u;
     TEST_ASSERT_EQUAL_UINT32(0u, wait_at(now));
@@ -4487,7 +4487,7 @@ void test_the_wait_reaches_each_solicitation(void)
     TEST_ASSERT_FALSE(io->solicit);
     TEST_ASSERT_EQUAL_UINT32(1000u + IDEMIP_ND6_REACHABLE_REDRAW_MS - now, wait_at(now));
     // The caller has the index of a neighbor that is gone, and gives it with a destination.
-    Nd6.dest_set(work_a);
+    Nd6Cache.dest_set(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     TEST_ASSERT_EQUAL_UINT32(0u, wait_at(now));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tick_at(now));
@@ -4501,7 +4501,7 @@ void test_the_wait_reaches_each_lifetime(void)
     Nd6.clear(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, tick_at(1000u));
     io->dest_args = (Nd6DestArgs){.dst = g_in64, .next_hop = g_addr_a, .pmtu = 1300u, .neighbor = IDEMIP_ND6_NONE};
-    Nd6.dest_set(work_a);
+    Nd6Cache.dest_set(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     TEST_ASSERT_EQUAL_UINT32(IDEMIP_PMTU6_PROBE_MS, wait_at(1000u));
     pfx_set(work_a, g_pfx64, 64u, 50u, EMBED_TRUE);

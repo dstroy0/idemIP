@@ -63,7 +63,7 @@ static embed_u32 hop(embed_u32 dst, embed_u32 now)
     IO->lookup_args = (Ip4RouteLookupArgs){.dst = dst};
     Ip4Route.lookup(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO->status);
-    return IO->next_hop;
+    return IO->path.next_hop;
 }
 
 static IdemIpStatus advise(embed_u32 gw, embed_u8 netif, IdemIpIp4Advice advice, embed_u32 now)
@@ -82,7 +82,7 @@ static embed_u32 kill(embed_u32 gw, embed_u32 dst, embed_u32 now)
     for (embed_u32 sent = 0u; sent < IDEMIP_IP4_GATEWAY_PROBES; sent++)
     {
         TEST_ASSERT_EQUAL_HEX32(gw, hop(dst, at));
-        TEST_ASSERT_EQUAL_HEX32(gw, IO->probe);
+        TEST_ASSERT_EQUAL_HEX32(gw, IO->ask.addr);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, advise(gw, 0u, IDEMIP_IP4_ADVICE_PROBED, at));
         at += TRY;
     }
@@ -97,25 +97,25 @@ static embed_u32 kill(embed_u32 gw, embed_u32 dst, embed_u32 now)
 void test_a_gateway_with_no_good_news_gets_a_probe(void)
 {
     TEST_ASSERT_EQUAL_HEX32(GW_A, hop(FAR, TR - 1u));
-    TEST_ASSERT_EQUAL_HEX32(0u, IO->probe);
+    TEST_ASSERT_EQUAL_HEX32(0u, IO->ask.addr);
     TEST_ASSERT_EQUAL_HEX32(GW_A, hop(FAR, TR));
-    TEST_ASSERT_EQUAL_HEX32(GW_A, IO->probe);
-    TEST_ASSERT_EQUAL_UINT8(0u, IO->probe_netif);
+    TEST_ASSERT_EQUAL_HEX32(GW_A, IO->ask.addr);
+    TEST_ASSERT_EQUAL_UINT8(0u, IO->ask.netif);
 
     // Good news starts the timer again, before a probe and after one.
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, advise(GW_A, 0u, IDEMIP_IP4_ADVICE_GOOD, TR));
     TEST_ASSERT_EQUAL_HEX32(GW_A, hop(FAR, (2u * TR) - 1u));
-    TEST_ASSERT_EQUAL_HEX32(0u, IO->probe);
+    TEST_ASSERT_EQUAL_HEX32(0u, IO->ask.addr);
     TEST_ASSERT_EQUAL_HEX32(GW_A, hop(FAR, 2u * TR));
-    TEST_ASSERT_EQUAL_HEX32(GW_A, IO->probe);
+    TEST_ASSERT_EQUAL_HEX32(GW_A, IO->ask.addr);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, advise(GW_A, 0u, IDEMIP_IP4_ADVICE_PROBED, 2u * TR));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, advise(GW_A, 0u, IDEMIP_IP4_ADVICE_GOOD, (2u * TR) + 5u));
     TEST_ASSERT_EQUAL_HEX32(GW_A, hop(FAR, (2u * TR) + TRY));
-    TEST_ASSERT_EQUAL_HEX32(0u, IO->probe);
+    TEST_ASSERT_EQUAL_HEX32(0u, IO->ask.addr);
 
     // A destination on the link has no gateway.
     TEST_ASSERT_EQUAL_HEX32(0xC0000209u, hop(0xC0000209u, 10u * TR));
-    TEST_ASSERT_EQUAL_HEX32(0u, IO->probe);
+    TEST_ASSERT_EQUAL_HEX32(0u, IO->ask.addr);
 }
 
 // sec 3.3.1.4: "The IP layer MUST be able to detect the failure of a "next-hop" gateway", and sec 3.3.1.5: it "MUST
@@ -127,9 +127,9 @@ void test_a_gateway_that_answers_no_probe_is_dead(void)
 {
     embed_u32 now = kill(GW_A, FAR, 1000u);
     TEST_ASSERT_EQUAL_HEX32_MESSAGE(GW_A, hop(FAR, now - 1u), "the last probe has its time to answer");
-    TEST_ASSERT_EQUAL_HEX32(0u, IO->probe);
+    TEST_ASSERT_EQUAL_HEX32(0u, IO->ask.addr);
     TEST_ASSERT_EQUAL_HEX32(GW_B, hop(FAR, now));
-    TEST_ASSERT_EQUAL_HEX32(0u, IO->probe);
+    TEST_ASSERT_EQUAL_HEX32(0u, IO->ask.addr);
     TEST_ASSERT_EQUAL_HEX32_MESSAGE(GW_B, hop(FAR + 1u, now + 1u), "a new route takes it too");
 
     // One good word brings it back.
@@ -146,13 +146,13 @@ void test_advice_without_a_probe_ends_no_gateway(void)
     {
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, advise(GW_A, 0u, IDEMIP_IP4_ADVICE_BAD, at * TRY));
         TEST_ASSERT_EQUAL_HEX32(GW_A, hop(FAR, at * TRY));
-        TEST_ASSERT_EQUAL_HEX32(GW_A, IO->probe);
+        TEST_ASSERT_EQUAL_HEX32(GW_A, IO->ask.addr);
     }
     // One probe is out, and more bad news does not send the next one early.
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, advise(GW_A, 0u, IDEMIP_IP4_ADVICE_PROBED, 10u * TRY));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, advise(GW_A, 0u, IDEMIP_IP4_ADVICE_BAD, 10u * TRY));
     TEST_ASSERT_EQUAL_HEX32(GW_A, hop(FAR, (11u * TRY) - 1u));
-    TEST_ASSERT_EQUAL_HEX32(0u, IO->probe);
+    TEST_ASSERT_EQUAL_HEX32(0u, IO->ask.addr);
     // Each probe counts, also one that no lookup asked for.
     for (embed_u32 sent = 0u; sent < 300u; sent++)
     {
@@ -170,14 +170,14 @@ void test_a_better_dead_gateway_gets_a_slow_probe(void)
     TEST_ASSERT_EQUAL_HEX32(GW_B, hop(FAR, dead));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, advise(GW_B, 0u, IDEMIP_IP4_ADVICE_GOOD, dead + AGAIN - 1u));
     TEST_ASSERT_EQUAL_HEX32(GW_B, hop(FAR, dead + AGAIN - 1u));
-    TEST_ASSERT_EQUAL_HEX32(0u, IO->probe);
+    TEST_ASSERT_EQUAL_HEX32(0u, IO->ask.addr);
     TEST_ASSERT_EQUAL_HEX32(GW_B, hop(FAR, dead + AGAIN));
-    TEST_ASSERT_EQUAL_HEX32(GW_A, IO->probe);
+    TEST_ASSERT_EQUAL_HEX32(GW_A, IO->ask.addr);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, advise(GW_A, 0u, IDEMIP_IP4_ADVICE_PROBED, dead + AGAIN));
     // Bad news of a dead gateway says nothing new.
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, advise(GW_A, 0u, IDEMIP_IP4_ADVICE_BAD, dead + AGAIN));
     TEST_ASSERT_EQUAL_HEX32(GW_B, hop(FAR, dead + AGAIN + TRY));
-    TEST_ASSERT_EQUAL_HEX32(0u, IO->probe);
+    TEST_ASSERT_EQUAL_HEX32(0u, IO->ask.addr);
 
     // A dead gateway that is the worse one is not asked.
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, advise(GW_A, 0u, IDEMIP_IP4_ADVICE_GOOD, dead + AGAIN + TRY));
@@ -187,7 +187,7 @@ void test_a_better_dead_gateway_gets_a_slow_probe(void)
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, advise(GW_B, 0u, IDEMIP_IP4_ADVICE_PROBED, later));
     }
     TEST_ASSERT_EQUAL_HEX32(GW_A, hop(FAR, later + 1u));
-    TEST_ASSERT_EQUAL_HEX32(0u, IO->probe);
+    TEST_ASSERT_EQUAL_HEX32(0u, IO->ask.addr);
 }
 
 // With each gateway dead, a datagram still goes to the best one: there is no other way to learn that it came back.
@@ -197,9 +197,9 @@ void test_the_best_gateway_stays_when_each_one_is_dead(void)
     TEST_ASSERT_EQUAL_HEX32(GW_B, hop(FAR, first));
     const embed_u32 second = kill(GW_B, FAR, first);
     TEST_ASSERT_EQUAL_HEX32(GW_A, hop(FAR, second));
-    TEST_ASSERT_EQUAL_HEX32(0u, IO->probe);
+    TEST_ASSERT_EQUAL_HEX32(0u, IO->ask.addr);
     TEST_ASSERT_EQUAL_HEX32(GW_A, hop(FAR, first + AGAIN));
-    TEST_ASSERT_EQUAL_HEX32(GW_A, IO->probe);
+    TEST_ASSERT_EQUAL_HEX32(GW_A, IO->ask.addr);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, advise(GW_B, 0u, IDEMIP_IP4_ADVICE_GOOD, first + AGAIN));
     TEST_ASSERT_EQUAL_HEX32(GW_B, hop(FAR, first + AGAIN));
 }
@@ -214,13 +214,13 @@ void test_each_row_of_a_dead_gateway_goes_to_another(void)
     Ip4Route.set_pmtu(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO->status);
     TEST_ASSERT_EQUAL_HEX32(GW_A, hop(FAR, 0u));
-    TEST_ASSERT_EQUAL_UINT16(1400u, IO->pmtu);
+    TEST_ASSERT_EQUAL_UINT16(1400u, IO->path.pmtu);
 
     // The news comes by another destination.
     const embed_u32 dead = kill(GW_A, FAR + 1u, 0u);
     TEST_ASSERT_EQUAL_HEX32(GW_B, hop(FAR + 1u, dead));
     TEST_ASSERT_EQUAL_HEX32(GW_B, hop(FAR, dead));
-    TEST_ASSERT_EQUAL_UINT16_MESSAGE(0u, IO->pmtu, "the path MTU was one of the other path");
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(0u, IO->path.pmtu, "the path MTU was one of the other path");
 }
 
 // A Redirect "from a particular gateway should be used as positive advice about that gateway" (sec 3.3.1.4), and it can
@@ -234,7 +234,7 @@ void test_a_redirect_is_good_news_of_its_sender_alone(void)
     Ip4Route.redirect(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO->status);
     TEST_ASSERT_EQUAL_HEX32(GW_B, hop(FAR, dead + TR));
-    TEST_ASSERT_EQUAL_HEX32(0u, IO->probe);
+    TEST_ASSERT_EQUAL_HEX32(0u, IO->ask.addr);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, advise(GW_A, 0u, IDEMIP_IP4_ADVICE_GOOD, dead + TR));
     TEST_ASSERT_EQUAL_HEX32(GW_A, hop(FAR, dead + TR));
 }
@@ -247,9 +247,9 @@ void test_a_redirect_to_a_new_gateway_starts_its_timer(void)
     Ip4Route.redirect(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO->status);
     TEST_ASSERT_EQUAL_HEX32(0xC0000203u, hop(FAR, (11u * TR) - 1u));
-    TEST_ASSERT_EQUAL_HEX32(0u, IO->probe);
+    TEST_ASSERT_EQUAL_HEX32(0u, IO->ask.addr);
     TEST_ASSERT_EQUAL_HEX32(0xC0000203u, hop(FAR, 11u * TR));
-    TEST_ASSERT_EQUAL_HEX32(0xC0000203u, IO->probe);
+    TEST_ASSERT_EQUAL_HEX32(0xC0000203u, IO->ask.addr);
 }
 
 // A row that comes in after the news has the news, and the same address on another interface is another gateway.
@@ -267,10 +267,10 @@ void test_a_new_row_knows_that_its_gateway_is_dead(void)
     add(FAR, HOST, GW_A, 1u, 0u);
     TEST_ASSERT_EQUAL_HEX32(GW_A, hop(FAR, dead));
     TEST_ASSERT_EQUAL_UINT8(1u, IO->netif);
-    TEST_ASSERT_EQUAL_HEX32(0u, IO->probe);
+    TEST_ASSERT_EQUAL_HEX32(0u, IO->ask.addr);
     TEST_ASSERT_EQUAL_HEX32(GW_A, hop(FAR, dead + TR));
-    TEST_ASSERT_EQUAL_HEX32(GW_A, IO->probe);
-    TEST_ASSERT_EQUAL_UINT8(1u, IO->probe_netif);
+    TEST_ASSERT_EQUAL_HEX32(GW_A, IO->ask.addr);
+    TEST_ASSERT_EQUAL_UINT8(1u, IO->ask.netif);
 }
 
 // The rows that a dead gateway leaves can have no route for the Type of Service. The dead one is then the only route.
@@ -283,7 +283,7 @@ void test_a_dead_gateway_stays_where_the_others_have_no_type_of_service(void)
     Ip4Route.add(work);
     const embed_u32 dead = kill(GW_A, FAR, 0u);
     TEST_ASSERT_EQUAL_HEX32(GW_A, hop(FAR, dead));
-    TEST_ASSERT_EQUAL_HEX32(0u, IO->probe);
+    TEST_ASSERT_EQUAL_HEX32(0u, IO->ask.addr);
 }
 
 void test_an_advice_that_the_table_cannot_take(void)

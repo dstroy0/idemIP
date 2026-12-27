@@ -439,7 +439,7 @@ static inline void ndp_up(embed_u8 port)
                                                      .mld6 = n->mld,
                                                      .ra = p->ra,
                                                      .index = index_of(port),
-                                                     .router = (embed_bool)(port == LAN)};
+                                                     .flag.router = (embed_bool)(port == LAN)};
     Ndp.bind(p->ndp);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NDP_IO(p->ndp)->status);
 }
@@ -937,7 +937,7 @@ static inline const embed_u8 *address(embed_u8 port, const embed_u8 *prefix, emb
     for (embed_u8 slot = 0u; slot < IDEMIP_IP6_ADDRESSES; slot++)
     {
         nf->addr6_args = (NetifAddr6Args){.index = index_of(port), .slot = slot};
-        Netif.get_addr6(g_node[node_of(port)].netif);
+        NetifAddr6.get(g_node[node_of(port)].netif);
         if (nf->status == IDEMIP_OK && nf->addr6_state == IDEMIP_NETIF_ADDR6_PREFERRED &&
             idemip_bytes_eq(nf->addr6, prefix, 8u) && idemip_bytes_eq(nf->addr6 + 8u, none, 8u) == anycast)
         {

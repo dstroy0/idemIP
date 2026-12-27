@@ -87,7 +87,7 @@ EMBED_BEGIN_DECLS
  * @brief The acknowledgment of in-order data waits for the RFC 9293 sec 3.8.6.3 delayed ACK, and
  * @ref TcpPcbCtl::ack_deadline holds the millisecond it is due at.
  *
- * Set without @ref IDEMIP_TCP_IN_ACT_ACK. TcpOut.delack_expire forms the acknowledgment at the
+ * Set without @ref IDEMIP_TCP_IN_ACT_ACK. TcpTimer.delack_expire forms the acknowledgment at the
  * deadline, unless a later segment or a send carries it first.
  */
 #define IDEMIP_TCP_IN_ACT_DELACK (1u << 20)
@@ -97,7 +97,7 @@ EMBED_BEGIN_DECLS
  * identifies previously unacknowledged and un-SACKed octets between HighACK and HighData".
  *
  * Set only while @ref IDEMIP_TCP_CTL_SACK_OK is set, after the scoreboard took the blocks. On a
- * connection with SACK, the caller calls TcpOut.cc_dupack on this bit and not on
+ * connection with SACK, the caller calls TcpCc.dupack on this bit and not on
  * @ref IDEMIP_TCP_IN_ACT_DUPACK.
  */
 #define IDEMIP_TCP_IN_ACT_SACKED (1u << 21)
@@ -107,7 +107,7 @@ EMBED_BEGIN_DECLS
  * in the TCP header".
  *
  * Set only while @ref IDEMIP_TCP_CTL_ECN_OK is set, on an ACK that the fifth check takes. The caller
- * calls TcpOut.cc_ecn on this bit and not TcpOut.cc_ack, since "The sending TCP SHOULD NOT increase the
+ * calls TcpCc.ecn on this bit and not TcpCc.ack, since "The sending TCP SHOULD NOT increase the
  * congestion window in response to the receipt of an ECN-Echo ACK packet."
  *
  * In the AccECN mode it says that the counters of the peer show new CE marks (RFC 9768 sec 4).
@@ -122,7 +122,7 @@ EMBED_BEGIN_DECLS
  * cumulative ACK which is carried IN THE SAME PACKET", and next "compares the sequence space in the
  * first SACK block with the sequence space in the second SACK block". The block is in
  * @ref TcpInResult::dsack_left and @ref TcpInResult::dsack_right. Set only while
- * @ref IDEMIP_TCP_CTL_SACK_OK is set and IDEMIP_ENABLE_TCP_RACK is 1, for TcpOut.rack_ack.
+ * @ref IDEMIP_TCP_CTL_SACK_OK is set and IDEMIP_ENABLE_TCP_RACK is 1, for TcpRack.ack.
  */
 #define IDEMIP_TCP_IN_ACT_DSACK (1u << 23)
 

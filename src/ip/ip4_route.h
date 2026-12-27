@@ -241,6 +241,22 @@ typedef struct
     embed_u8 netif;
 } Ip4RouteGatewayArgs;
 
+/** @brief The way that a lookup chose. */
+typedef struct
+{
+    embed_u32 next_hop;
+    embed_u16 pmtu;
+    embed_bool direct;
+    embed_u8 plen;
+} Ip4RoutePath;
+
+/** @brief The gateway that wants a probe. */
+typedef struct
+{
+    embed_u32 addr;
+    embed_u8 netif;
+} Ip4RouteAsk;
+
 /**
  * @brief The operands and results of a call, in the caller's borrow.
  *
@@ -259,24 +275,24 @@ typedef struct
  * @var Ip4RouteIo::now_ms        the millisecond clock the caller read before the call. Every stamp
  *                                this unit writes and every age it compares comes from it.
  * @var Ip4RouteIo::status        what the call reports: OK, BUSY, or ERR
- * @var Ip4RouteIo::next_hop      where the datagram goes: the destination itself under sec 3.3.1.1
+ * @var Ip4RoutePath::next_hop      where the datagram goes: the destination itself under sec 3.3.1.1
  *                                (b), or the gateway of the matched row under (c)
- * @var Ip4RouteIo::pmtu          the RFC 1191 path MTU cached on the matched row, 0 when none is
+ * @var Ip4RoutePath::pmtu          the RFC 1191 path MTU cached on the matched row, 0 when none is
  * @var Ip4RouteIo::index         the row the call touched, or IDEMIP_IP4_ROUTE_INDEX_NONE
  * @var Ip4RouteIo::netif         the interface that row routes through
- * @var Ip4RouteIo::direct        the destination is on a connected network, sec 3.3.1.1 (b). On the
+ * @var Ip4RoutePath::direct        the destination is on a connected network, sec 3.3.1.1 (b). On the
  *                               BUSY path it says the same of the rows that matched but carried no
  *                               usable TOS, which RFC 1812 sec 4.3.3.1 reads to pick Code 12 over 11.
  * @var Ip4RouteIo::tos_blocked  a lookup found rows for the destination but none whose route.tos is
  *                               the packet's or the default, which RFC 1812 sec 4.3.3.1 answers with
  *                               Destination Unreachable Code 11 or 12 rather than Code 0
- * @var Ip4RouteIo::plen        route.length of RFC 1812 sec 5.2.4.3: the bits of the longest prefix that a lookup or a
- *                              reverse_path found for the address, or 0 for a default route and for none
+ * @var Ip4RoutePath::plen        route.length of RFC 1812 sec 5.2.4.3: the bits of the longest prefix that a lookup or
+ * a reverse_path found for the address, or 0 for a default route and for none
  * @var Ip4RouteIo::source_ok   the source address passed the method. It is false after an ERR.
- * @var Ip4RouteIo::probe       a lookup found that this gateway needs a probe, or 0 for none. The caller sends it one
+ * @var Ip4RouteAsk::addr       a lookup found that this gateway needs a probe, or 0 for none. The caller sends it one
  * ICMP Echo Request, tells @ref Ip4RouteNs::advise, and then sends the datagram. It can be another gateway than @ref
- * Ip4RouteIo::next_hop.
- * @var Ip4RouteIo::probe_netif the interface of that gateway
+ * Ip4RoutePath::next_hop.
+ * @var Ip4RouteAsk::netif the interface of that gateway
  */
 typedef struct
 {
@@ -292,18 +308,14 @@ typedef struct
 
     embed_u32 now_ms;
 
-    embed_u32 next_hop;
-    embed_u32 probe;
-    embed_u16 pmtu;
     IdemIpStatus status;
     embed_u32 until_ms;
     embed_u8 index;
     embed_u8 netif;
-    embed_bool direct;
     embed_bool tos_blocked;
     embed_bool source_ok;
-    embed_u8 probe_netif;
-    embed_u8 plen;
+    Ip4RoutePath path;
+    Ip4RouteAsk ask;
 } Ip4RouteIo;
 
 // ---------------------------------------------------------------------------
@@ -357,7 +369,7 @@ EMBED_STATIC_ASSERT(IDEMIP_IP4_ROUTES < IDEMIP_IP4_ROUTE_INDEX_NONE,
  * @var Ip4RouteNs::remove    drop every row holding a destination and mask, or the ones of one gateway
  * @var Ip4RouteNs::lookup    the sec 3.3.1.1 local/remote decision, then the sec 3.3.1.2 gateway
  *                            selection, over the RFC 1812 sec 5.2.4.3 pruning rules, into @ref
- *                            Ip4RouteIo::next_hop. BUSY when the table holds no route to the
+ *                            Ip4RoutePath::next_hop. BUSY when the table holds no route to the
  *                            destination and no default gateway, which an added route fixes.
  * @var Ip4RouteNs::redirect  give the host a row whose next hop is the gateway an ICMP Redirect named, sec 3.3.1.2 (c).
  *                            A row from add stays as it is behind it, and add of a route to that host ends it. ERR when

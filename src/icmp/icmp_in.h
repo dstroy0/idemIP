@@ -182,6 +182,14 @@ typedef struct
     embed_bool forwarded;
 } IcmpInErrArgs;
 
+/** @brief The datagram that an error quotes. */
+typedef struct
+{
+    embed_u32 dst;
+    embed_word len;
+    embed_word ext_len;
+} IcmpInQuote;
+
 /**
  * @brief The operands and results of a call, in the caller's borrow.
  *
@@ -222,17 +230,17 @@ typedef struct
  *                          is one RFC 1122 sec 3.2.2 takes silently and is no error.
  * @var IcmpInIo::truncated the Echo Reply did not fit @ref IcmpInRecvArgs::out_cap and was cut to it
  * @var IcmpInIo::tokens    RFC 1812 sec 4.3.2.8 error messages the bucket still allows in a burst
- * @var IcmpInIo::quoted_dst the Destination Address of the datagram a Redirect quotes, host order,
+ * @var IcmpInQuote::dst the Destination Address of the datagram a Redirect quotes, host order,
  *                          zero when the quote carried no whole header. RFC 1122 sec 3.2.2.2's
  *                          second test, "the source of the Redirect is not the current first-hop
  *                          gateway for the specified destination", is the caller's to apply against
  *                          it, and sec 3.3.1.2 (c) keys the route cache entry on it.
- * @var IcmpInIo::quote_len octets of the "original datagram" field of an error message, which begins
+ * @var IcmpInQuote::len octets of the "original datagram" field of an error message, which begins
  *                          at IDEMIP_ICMP_OFF_QUOTE of the message. With IDEMIP_ENABLE_ICMP_MULTIPART,
  *                          the RFC 4884 sec 4 length attribute of a destination unreachable, a time
  *                          exceeded or a parameter problem bounds it. Otherwise it runs to the end of
  *                          the message.
- * @var IcmpInIo::ext_len   octets of the RFC 4884 ICMP Extension Structure that follows that field,
+ * @var IcmpInQuote::ext_len   octets of the RFC 4884 ICMP Extension Structure that follows that field,
  *                          zero when the message carries none. A length attribute past the message,
  *                          or a structure that fails the checks of src/icmp/icmp_ext.h, sets
  *                          @ref IcmpInIo::bad_len and discards the message.
@@ -242,20 +250,19 @@ typedef struct
     IcmpInRecvArgs recv_args;
     IcmpInErrArgs err_args;
 
-    IdemIpStatus status;
+    // The widest member is first, so no padding is between two of them.
+    IcmpInQuote quote;
     embed_word out_len;
     embed_u32 src;
     embed_u32 dst;
     embed_u32 gateway;
-    embed_u32 quoted_dst;
-    embed_word quote_len;
-    embed_word ext_len;
+    embed_u16 id;
+    embed_u16 seq;
+    IdemIpStatus status;
     embed_u8 act;
     embed_u8 type;
     embed_u8 code;
     embed_u8 proto;
-    embed_u16 id;
-    embed_u16 seq;
     embed_u8 tos;
     embed_u8 suppress;
     embed_u8 tokens;

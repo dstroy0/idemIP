@@ -389,7 +389,7 @@ void test_a_new_link_has_a_new_question(void)
 // RFC 7050 sec 6: "A node SHOULD implement a configuration knob for disabling the Pref64::/n discovery feature."
 void test_a_host_that_is_told_so_asks_nothing(void)
 {
-    g_config[0].no_nat64_query = EMBED_TRUE;
+    g_config[0].flag.no_nat64_query = EMBED_TRUE;
     host_with_a_server();
     run_for(HOUR);
     TEST_ASSERT_EQUAL_UINT(0u, g_server.asks);

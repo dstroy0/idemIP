@@ -172,6 +172,25 @@ typedef struct
     embed_u8 *output;
 } Mld6BindArgs;
 
+/** @brief What the host has to send now. */
+typedef struct
+{
+    embed_bool v1;
+    embed_bool report;
+    embed_bool done;
+    embed_bool v2;
+    embed_bool more;
+} Mld6Owed;
+
+/** @brief The state of the group and of its interface. */
+typedef struct
+{
+    IdemIpMld6State state;
+    IdemIpMld6Mode mode;
+    embed_u8 nsrc;
+    embed_bool last_reporter;
+} Mld6View;
+
 /**
  * @brief The operands and results of a call, in the caller's borrow.
  *
@@ -190,18 +209,18 @@ typedef struct
  * @var Mld6Io::out_len       octets a write put at @ref Mld6WriteArgs::out
  * @var Mld6Io::deadline_ms   when that group's report delay timer fires
  * @var Mld6Io::index         the entry the call touched, or IDEMIP_MLD6_NONE
- * @var Mld6Io::state         that group's RFC 2710 sec 5 state
- * @var Mld6Io::mode          that group's RFC 9777 sec 4.2 filter mode
- * @var Mld6Io::nsrc          sources in that group's INCLUDE list
+ * @var Mld6View::state         that group's RFC 2710 sec 5 state
+ * @var Mld6View::mode          that group's RFC 9777 sec 4.2 filter mode
+ * @var Mld6View::nsrc          sources in that group's INCLUDE list
  * @var Mld6Io::netif         the interface that entry belongs to
  * @var Mld6Io::expired       timers a sweep found due
- * @var Mld6Io::last_reporter this node sent the last Report for that group
- * @var Mld6Io::v1            that interface's Host Compatibility Mode is MLDv1
- * @var Mld6Io::send_report   an MLDv1 Report goes out for @ref Mld6Io::group, to the group itself
- * @var Mld6Io::send_done     an MLDv1 Done goes out for @ref Mld6Io::group, to the all-routers address
- * @var Mld6Io::send_v2       an MLDv2 Report is owed on @ref Mld6Io::netif: call write before the next
+ * @var Mld6View::last_reporter this node sent the last Report for that group
+ * @var Mld6Owed::v1            that interface's Host Compatibility Mode is MLDv1
+ * @var Mld6Owed::report   an MLDv1 Report goes out for @ref Mld6Io::group, to the group itself
+ * @var Mld6Owed::done     an MLDv1 Done goes out for @ref Mld6Io::group, to the all-routers address
+ * @var Mld6Owed::v2       an MLDv2 Report is owed on @ref Mld6Io::netif: call write before the next
  *                            call into this table
- * @var Mld6Io::more          the Report a write built holds part of a General Query response, and the
+ * @var Mld6Owed::more          the Report a write built holds part of a General Query response, and the
  *                            next write holds more of it
  * @var Mld6Io::ssm_older     the last query_in took an MLDv1 General Query, or an MLDv1 one for a group
  *                            in the source-specific range. RFC 9777 sec 8.2.1: the host "SHOULD log an
@@ -226,19 +245,12 @@ typedef struct
     embed_word out_len;
     embed_u32 deadline_ms;
     embed_u8 index;
-    IdemIpMld6State state;
-    IdemIpMld6Mode mode;
-    embed_u8 nsrc;
     embed_u8 netif;
     embed_u8 expired;
-    embed_bool last_reporter;
-    embed_bool v1;
-    embed_bool send_report;
-    embed_bool send_done;
-    embed_bool send_v2;
-    embed_bool more;
     embed_bool ssm_older;
     embed_bool compat_off;
+    Mld6Owed owe;
+    Mld6View view;
 } Mld6Io;
 
 // ---------------------------------------------------------------------------

@@ -228,6 +228,22 @@ typedef struct
     embed_bool each;
 } UdpPcbFindArgs;
 
+/** @brief The Checksum Coverage of RFC 3828 sec 3.1 and the zero checksum modes of RFC 6936 sec 4, each way. */
+typedef struct
+{
+    embed_u16 len_tx;
+    embed_u16 len_rx;
+    embed_bool zero_tx;
+    embed_bool zero_rx;
+} UdpPcbCksum;
+
+/** @brief The time-to-live and the outgoing interface of RFC 1112 sec 6.1. */
+typedef struct
+{
+    embed_u8 ttl;
+    embed_u8 pin;
+} UdpPcbMcast;
+
 /**
  * @brief What a load reports: everything one binding carries.
  *
@@ -238,21 +254,21 @@ typedef struct
  * @var UdpPcbInfo::remote_ip    the address the Destination Port belongs to
  * @var UdpPcbInfo::local_port   RFC 768 Source Port
  * @var UdpPcbInfo::remote_port  RFC 768 Destination Port
- * @var UdpPcbInfo::cksum_len_tx RFC 3828 sec 3.1 Checksum Coverage sent
- * @var UdpPcbInfo::cksum_len_rx the least coverage accepted
+ * @var UdpPcbCksum::len_tx RFC 3828 sec 3.1 Checksum Coverage sent
+ * @var UdpPcbCksum::len_rx the least coverage accepted
  * @var UdpPcbInfo::local_zone   the RFC 4007 sec 6 zone index of the local address
  * @var UdpPcbInfo::remote_zone  the zone index of the remote address
  * @var UdpPcbInfo::pin          the pin to an interface, which idemip_pin gives, or 0 for none
  * @var UdpPcbInfo::tos          RFC 791 sec 3.1 Type of Service
  * @var UdpPcbInfo::ttl          RFC 791 sec 3.1 Time to Live
- * @var UdpPcbInfo::mcast_ttl    RFC 1112 sec 6.1 multicast time-to-live
- * @var UdpPcbInfo::mcast_pin    RFC 1112 sec 6.1 outgoing multicast interface, as a pin
+ * @var UdpPcbMcast::ttl    RFC 1112 sec 6.1 multicast time-to-live
+ * @var UdpPcbMcast::pin    RFC 1112 sec 6.1 outgoing multicast interface, as a pin
  * @var UdpPcbInfo::flags        the binding's option bits
  * @var UdpPcbInfo::ip_version   4 or 6
  * @var UdpPcbInfo::lite         RFC 3828 UDP-Lite rather than RFC 768 UDP
  * @var UdpPcbInfo::connected    a remote address and port were set, so both are significant
- * @var UdpPcbInfo::zero_cksum_tx the binding may send a zero Checksum, RFC 6936 sec 4 item 3
- * @var UdpPcbInfo::zero_cksum_rx the binding accepts a zero Checksum over IPv6, RFC 6936 sec 4 item 6
+ * @var UdpPcbCksum::zero_tx the binding may send a zero Checksum, RFC 6936 sec 4 item 3
+ * @var UdpPcbCksum::zero_rx the binding accepts a zero Checksum over IPv6, RFC 6936 sec 4 item 6
  * @var UdpPcbInfo::reass         its reassembler of UDP fragments, or null
  * @var UdpPcbInfo::need          the options that a datagram must have
  * @var UdpPcbInfo::need_frag     the options that a fragment must have
@@ -264,27 +280,23 @@ typedef struct
     const embed_u8 *remote_ip;
     embed_u16 local_port;
     embed_u16 remote_port;
-    embed_u16 cksum_len_tx;
-    embed_u16 cksum_len_rx;
     embed_u8 local_zone;
     embed_u8 remote_zone;
     embed_u8 pin;
     embed_u8 tos;
     embed_u8 ttl;
-    embed_u8 mcast_ttl;
-    embed_u8 mcast_pin;
     embed_u8 flags;
     embed_u8 ip_version;
     embed_bool lite;
     embed_bool connected;
-    embed_bool zero_cksum_tx;
-    embed_bool zero_cksum_rx;
 #if IDEMIP_ENABLE_UDP_OPTIONS
     embed_bool refuse;
     embed_u8 need;
     embed_u8 need_frag;
     embed_u8 *reass;
 #endif
+    UdpPcbCksum cksum;
+    UdpPcbMcast mcast;
 } UdpPcbInfo;
 
 /**

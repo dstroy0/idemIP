@@ -63,7 +63,7 @@ static embed_u32 hop(embed_u32 dst)
 {
     IO->lookup_args = (Ip4RouteLookupArgs){.dst = dst};
     Ip4Route.lookup(work);
-    return (IO->status == IDEMIP_OK) ? IO->next_hop : 0u;
+    return (IO->status == IDEMIP_OK) ? IO->path.next_hop : 0u;
 }
 
 // sec 5.3.12.3: "If other routes to the same destination and TOS are learned or remembered by the router, the router
@@ -84,7 +84,7 @@ void test_the_routes_of_an_interface_go_with_it_and_come_back(void)
     TEST_ASSERT_EQUAL_HEX32(0u, hop(FAR));
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IO->status);
     TEST_ASSERT_FALSE(IO->tos_blocked);
-    TEST_ASSERT_FALSE(IO->direct);
+    TEST_ASSERT_FALSE(IO->path.direct);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, link_is(0u, EMBED_TRUE));
     TEST_ASSERT_EQUAL_HEX32(GW_A, hop(FAR));
     TEST_ASSERT_EQUAL_HEX32(0xC0000209u, hop(0xC0000209u));
@@ -101,13 +101,13 @@ void test_a_row_that_the_table_made_goes_for_good(void)
     Ip4Route.set_pmtu(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO->status);
     TEST_ASSERT_EQUAL_HEX32(GW_A, hop(FAR));
-    TEST_ASSERT_EQUAL_UINT16(1400u, IO->pmtu);
+    TEST_ASSERT_EQUAL_UINT16(1400u, IO->path.pmtu);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, link_is(1u, EMBED_FALSE));
-    TEST_ASSERT_EQUAL_UINT16_MESSAGE(1400u, (hop(FAR), IO->pmtu), "the row is on the other interface");
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(1400u, (hop(FAR), IO->path.pmtu), "the row is on the other interface");
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, link_is(0u, EMBED_FALSE));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, link_is(0u, EMBED_TRUE));
     TEST_ASSERT_EQUAL_HEX32(GW_A, hop(FAR));
-    TEST_ASSERT_EQUAL_UINT16(0u, IO->pmtu);
+    TEST_ASSERT_EQUAL_UINT16(0u, IO->path.pmtu);
     // Its place is free, and a row that the caller writes there is one that stays.
     add(FAR, 0xFFFFFFFFu, GW_B, 1u, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, link_is(1u, EMBED_FALSE));
@@ -176,7 +176,7 @@ void test_a_link_that_comes_back_raises_its_dead_gateways(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, link_is(0u, EMBED_FALSE));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, link_is(0u, EMBED_TRUE));
     TEST_ASSERT_EQUAL_HEX32(GW_A, hop(FAR));
-    TEST_ASSERT_EQUAL_HEX32(0u, IO->probe);
+    TEST_ASSERT_EQUAL_HEX32(0u, IO->ask.addr);
 #else
     TEST_IGNORE_MESSAGE("this build has no dead gateway detection");
 #endif

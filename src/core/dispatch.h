@@ -281,6 +281,34 @@ EMBED_ENUM_BYTE(IdemIpDispatchPcb,
                 IDEMIP_DISPATCH_PCB_ND, ///< the message is one of RFC 4861 sec 4's five, for nd6, dad, slaac or rdnss
 );
 
+/** @brief The units of UDP. */
+typedef struct
+{
+#if IDEMIP_ENABLE_UDP
+    embed_u8 *pcb;
+#if IDEMIP_RUNS_UDP_GROUPS
+    embed_u8 *group;
+#endif
+    embed_u8 *lite;
+#endif
+} DispatchUdpUnits;
+
+/** @brief The units of TCP. */
+typedef struct
+{
+#if IDEMIP_ENABLE_TCP
+    embed_u8 *pcb;
+    embed_u8 *in;
+    embed_u8 *isn;
+#if IDEMIP_ENABLE_IP_OUTPUT
+    embed_u8 *out;
+#endif
+#if IDEMIP_ENABLE_TCP_AO
+    embed_u8 *ao;
+#endif
+#endif
+} DispatchTcpUnits;
+
 /**
  * @brief The borrows the receive path calls into, each the caller's own.
  *
@@ -315,24 +343,24 @@ EMBED_ENUM_BYTE(IdemIpDispatchPcb,
  * @var DispatchBindArgs::resolver the stub resolver, or null. It gets each datagram to a port of its questions
  * @var DispatchBindArgs::forward  the forwarding path of a router, with IDEMIP_ENABLE_FORWARD. It gets each datagram
  * for another host. Null for a host, which drops such a datagram (RFC 1122 sec 3.2.1.3)
- * @var DispatchBindArgs::udp_pcb  the RFC 768 bindings
- * @var DispatchBindArgs::udp_group the groups of each UDP binding, or null. With it, a datagram to a group goes to each
+ * @var DispatchUdpUnits::pcb  the RFC 768 bindings
+ * @var DispatchUdpUnits::group the groups of each UDP binding, or null. With it, a datagram to a group goes to each
  * binding whose filter takes its source, one after the other, and to no other binding. Without it, it goes to the one
  * binding that matches best
- * @var DispatchBindArgs::udplite  the RFC 3828 partial-coverage checksum, which reads the Checksum
+ * @var DispatchUdpUnits::lite  the RFC 3828 partial-coverage checksum, which reads the Checksum
  *                                 Coverage a protocol 136 datagram carries where RFC 768 carries a
  *                                 Length
- * @var DispatchBindArgs::tcp_pcb  the RFC 9293 sec 3.3.1 Transmission Control Blocks
- * @var DispatchBindArgs::tcp_in   the RFC 9293 sec 3.10.7 SEGMENT ARRIVES machine
- * @var DispatchBindArgs::tcp_isn  the RFC 6528 sec 3 generator of the ISS. A passive OPEN draws the
+ * @var DispatchTcpUnits::pcb  the RFC 9293 sec 3.3.1 Transmission Control Blocks
+ * @var DispatchTcpUnits::in   the RFC 9293 sec 3.10.7 SEGMENT ARRIVES machine
+ * @var DispatchTcpUnits::isn  the RFC 6528 sec 3 generator of the ISS. A passive OPEN draws the
  *                                 ISS of each new connection from it. Without it, a SYN to a listener
  *                                 gets no SYN,ACK.
- * @var DispatchBindArgs::tcp_out  the send unit of TCP, with IDEMIP_ENABLE_IP_OUTPUT. With it, each segment that an
+ * @var DispatchTcpUnits::out  the send unit of TCP, with IDEMIP_ENABLE_IP_OUTPUT. With it, each segment that an
  *                                 arrival asks for goes out by itself: the SYN,ACK, the acknowledgment, the reset, the
  *                                 data that the window lets out, and the retransmission. @ref DispatchIo::tcp_act then
  *                                 has neither IDEMIP_TCP_IN_ACT_ACK nor IDEMIP_TCP_IN_ACT_RST. Give the same unit to
  *                                 @ref TickBindArgs::tcp_out, which has the timers. Null leaves all of it to the caller
- * @var DispatchBindArgs::tcp_ao   the RFC 5925 keys. Without it, a segment of a connection with the option is dropped,
+ * @var DispatchTcpUnits::ao   the RFC 5925 keys. Without it, a segment of a connection with the option is dropped,
  *                                 and no other segment is checked
  */
 typedef struct
@@ -369,24 +397,8 @@ typedef struct
     embed_u8 *resolver;
 #endif
 #endif
-#if IDEMIP_ENABLE_UDP
-    embed_u8 *udp_pcb;
-#if IDEMIP_RUNS_UDP_GROUPS
-    embed_u8 *udp_group;
-#endif
-    embed_u8 *udplite;
-#endif
-#if IDEMIP_ENABLE_TCP
-    embed_u8 *tcp_pcb;
-    embed_u8 *tcp_in;
-    embed_u8 *tcp_isn;
-#if IDEMIP_ENABLE_IP_OUTPUT
-    embed_u8 *tcp_out;
-#endif
-#if IDEMIP_ENABLE_TCP_AO
-    embed_u8 *tcp_ao;
-#endif
-#endif
+    DispatchUdpUnits udp;
+    DispatchTcpUnits tcp;
 } DispatchBindArgs;
 
 /**

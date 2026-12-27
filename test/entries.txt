@@ -77,7 +77,7 @@ Nat64 extract synth
 Ra start stop
 RawPcb close connect disconnect open set_opts
 Resolver reverse
-Stats icmp_read if_read read
+Stats icmp_count if_read read
 TcpAo add info open remove select
 TcpPcb listen opt unlisten
 Tick drain flush open service wait
@@ -95,14 +95,14 @@ Ethip6 eui64 linklocal multicast_map
 Iid reserved
 Ip6Addr classify match zone
 Ip6Select common_prefix policy_lookup scope_of
-Nd6 neighbor_remove pending_pop pending_push
+Nd6Cache neighbor_remove pending_pop pending_push
 Netif get_addr4 local4
 Pmtu4 age plateau_above plateau_below
 Rdnss find remove
 Slaac drop_temporaries get
 TcpIn acceptable
 TcpOut ack mss rst
-TcpPcb seg_sent
+TcpSeg sent
 Timeouts arm cancel
 UdpLite cover
 Vlan pack split

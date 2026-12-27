@@ -211,10 +211,10 @@ static embed_u16 connection(embed_u8 version, const embed_u8 *ip, embed_u16 port
     TcpPcb.open(u.tcp.pcb);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
     const embed_u16 pcb = tp->index;
-    tp->bind_args = (TcpPcbAddrArgs){.ip = ip, .port = port, .index = pcb};
+    tp->addr.bind = (TcpPcbAddrArgs){.ip = ip, .port = port, .index = pcb};
     TcpPcb.bind(u.tcp.pcb);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
-    tp->connect_args = (TcpPcbAddrArgs){.ip = peer, .port = 80u, .index = pcb};
+    tp->addr.connect = (TcpPcbAddrArgs){.ip = peer, .port = 80u, .index = pcb};
     TcpPcb.connect(u.tcp.pcb);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
     tp->pcb_args.index = pcb;
@@ -647,11 +647,11 @@ void test_the_routes_of_a_lease_are_in_the_table(void)
     table->lookup_args = (Ip4RouteLookupArgs){.dst = SECOND};
     Ip4Route.lookup(u.route);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, table->status);
-    TEST_ASSERT_EQUAL_HEX32(NET + 7u, table->next_hop);
+    TEST_ASSERT_EQUAL_HEX32(NET + 7u, table->path.next_hop);
     table->lookup_args = (Ip4RouteLookupArgs){.dst = THIRD};
     Ip4Route.lookup(u.route);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, table->status);
-    TEST_ASSERT_EQUAL_HEX32(THIRD, table->next_hop);
+    TEST_ASSERT_EQUAL_HEX32(THIRD, table->path.next_hop);
     TEST_ASSERT_EQUAL_HEX32(GATEWAY, first()->gw);
     // The next DHCPACK has the default route alone.
     g_routes = one;
@@ -843,7 +843,7 @@ void test_a_static_address_gets_the_other_values_of_its_network(void)
     table->lookup_args = (Ip4RouteLookupArgs){.dst = SECOND};
     Ip4Route.lookup(u.route);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, table->status);
-    TEST_ASSERT_EQUAL_HEX32(NET + 7u, table->next_hop);
+    TEST_ASSERT_EQUAL_HEX32(NET + 7u, table->path.next_hop);
     // What the user gave stays: the address, its mask and its router.
     TEST_ASSERT_EQUAL_HEX32(STATIC, first()->addr);
     TEST_ASSERT_EQUAL_HEX32(MASK, first()->netmask);
@@ -1325,7 +1325,7 @@ static embed_u32 way_out(void)
     table->now_ms = g_now;
     table->lookup_args = (Ip4RouteLookupArgs){.dst = SECOND};
     Ip4Route.lookup(u.route);
-    return (table->status == IDEMIP_OK) ? table->next_hop : 0u;
+    return (table->status == IDEMIP_OK) ? table->path.next_hop : 0u;
 }
 
 #endif

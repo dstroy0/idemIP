@@ -679,10 +679,10 @@ void idemip_tcp_pcb_clear(embed_u8 *work)
     EMBED_CALL(memor.set, MemoriaCfg, .dst = &io->vars, .val = 0, .bytes = EMBED_SIZEOF(io->vars));
     EMBED_CALL(memor.set, MemoriaCfg, .dst = &io->ctl, .val = 0, .bytes = EMBED_SIZEOF(io->ctl));
     EMBED_CALL(memor.set, MemoriaCfg, .dst = &io->info, .val = 0, .bytes = EMBED_SIZEOF(io->info));
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = &io->seg, .val = 0, .bytes = EMBED_SIZEOF(io->seg));
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = &io->oos, .val = 0, .bytes = EMBED_SIZEOF(io->oos));
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = &io->segment.info, .val = 0, .bytes = EMBED_SIZEOF(io->segment.info));
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = &io->held.info, .val = 0, .bytes = EMBED_SIZEOF(io->held.info));
 #if IDEMIP_ENABLE_TCP_FASTOPEN
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = &io->fastopen, .val = 0, .bytes = EMBED_SIZEOF(io->fastopen));
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = &io->cookie.info, .val = 0, .bytes = EMBED_SIZEOF(io->cookie.info));
 #endif
     io->state = IDEMIP_TCP_STATE_CLOSED;
     io->index = IDEMIP_TCP_PCB_NONE;
@@ -872,12 +872,12 @@ void idemip_tcp_pcb_bind(embed_u8 *work)
     TcpPcbIo *io = TCP_PCB_IO(work);
     io->status = IDEMIP_ERR;
     io->port = IDEMIP_TCP_PCB_PORT_ANY;
-    if (TCP_PCB_CTX(work)->ready != TCP_PCB_READY || io->bind_args.index >= IDEMIP_TCP_PCBS ||
-        io->bind_args.ip == EMBED_NULL)
+    if (TCP_PCB_CTX(work)->ready != TCP_PCB_READY || io->addr.bind.index >= IDEMIP_TCP_PCBS ||
+        io->addr.bind.ip == EMBED_NULL)
     {
         return;
     }
-    TcpPcbTcbFields *t = &TCP_PCB_TCB_AT(work, io->bind_args.index)->f;
+    TcpPcbTcbFields *t = &TCP_PCB_TCB_AT(work, io->addr.bind.index)->f;
     embed_u8 n = tcp_pcb_addr_bytes(t->ip_version);
     // Not measured on the width: idemip_tcp_pcb_open refuses a version this build has no address
     // width for, so a TCB in use carries one of the two. It is written because the width is what the
@@ -890,10 +890,10 @@ void idemip_tcp_pcb_bind(embed_u8 *work)
     // sockets", so another TCB holding this local port is another connection, not a collision - a
     // listener serving many peers on one port is every one of them. idemip_tcp_pcb_connect is where the pair
     // is made unique.
-    embed_u16 port = io->bind_args.port;
+    embed_u16 port = io->addr.bind.port;
     if (port == IDEMIP_TCP_PCB_PORT_ANY)
     {
-        port = tcp_pcb_port_draw(work, io->bind_args.index, io->bind_args.rand);
+        port = tcp_pcb_port_draw(work, io->addr.bind.index, io->addr.bind.rand);
         // BUSY rather than ERR, because a connection closing frees a port and the same call then
         // works. Not measured, for the reason written at tcp_pcb_port_draw: the pool is far larger
         // than the tables that can take ports out of it.
@@ -905,10 +905,10 @@ void idemip_tcp_pcb_bind(embed_u8 *work)
             // GCOVR_EXCL_STOP
         }
     }
-    tcp_pcb_addr_set(t->local_ip, io->bind_args.ip, n);
+    tcp_pcb_addr_set(t->local_ip, io->addr.bind.ip, n);
     t->local_port = port;
-    t->local_zone = io->bind_args.zone;
-    t->pin = io->bind_args.pin;
+    t->local_zone = io->addr.bind.zone;
+    t->pin = io->addr.bind.pin;
     io->port = port;
     io->status = IDEMIP_OK;
 }
@@ -962,12 +962,12 @@ void idemip_tcp_pcb_connect(embed_u8 *work)
     }
     TcpPcbIo *io = TCP_PCB_IO(work);
     io->status = IDEMIP_ERR;
-    if (TCP_PCB_CTX(work)->ready != TCP_PCB_READY || io->connect_args.index >= IDEMIP_TCP_PCBS ||
-        io->connect_args.ip == EMBED_NULL)
+    if (TCP_PCB_CTX(work)->ready != TCP_PCB_READY || io->addr.connect.index >= IDEMIP_TCP_PCBS ||
+        io->addr.connect.ip == EMBED_NULL)
     {
         return;
     }
-    TcpPcbTcbFields *t = &TCP_PCB_TCB_AT(work, io->connect_args.index)->f;
+    TcpPcbTcbFields *t = &TCP_PCB_TCB_AT(work, io->addr.connect.index)->f;
     embed_u8 n = tcp_pcb_addr_bytes(t->ip_version);
     // Not measured on the width: idemip_tcp_pcb_open refuses a version this build has no address
     // width for, so a TCB in use carries one of the two. It is written because the width is what the
@@ -976,32 +976,32 @@ void idemip_tcp_pcb_connect(embed_u8 *work)
     {
         return;
     }
-    if (io->connect_args.port == IDEMIP_TCP_PCB_PORT_ANY)
+    if (io->addr.connect.port == IDEMIP_TCP_PCB_PORT_ANY)
     {
         return;
     }
-    if (tcp_pcb_remote_invalid(t->ip_version, io->connect_args.ip))
+    if (tcp_pcb_remote_invalid(t->ip_version, io->addr.connect.ip))
     {
         return; // sec 3.9.1.1 MUST-46, "an invalid remote IP address"
     }
     for (embed_u16 i = 0u; i < (embed_u16)IDEMIP_TCP_PCBS; i++)
     {
         const TcpPcbTcbFields *o = &TCP_PCB_TCB_AT(work, i)->f;
-        if (!o->in_use || i == io->connect_args.index || o->ip_version != t->ip_version)
+        if (!o->in_use || i == io->addr.connect.index || o->ip_version != t->ip_version)
         {
             continue;
         }
-        if (o->local_port == t->local_port && o->remote_port == io->connect_args.port &&
-            tcp_pcb_addr_eq(o->local_ip, t->local_ip, n) && tcp_pcb_addr_eq(o->remote_ip, io->connect_args.ip, n) &&
+        if (o->local_port == t->local_port && o->remote_port == io->addr.connect.port &&
+            tcp_pcb_addr_eq(o->local_ip, t->local_ip, n) && tcp_pcb_addr_eq(o->remote_ip, io->addr.connect.ip, n) &&
             TCP_PCB_SAME_LABEL(o->label, t->label))
         {
             io->status = IDEMIP_BUSY;
             return;
         }
     }
-    tcp_pcb_addr_set(t->remote_ip, io->connect_args.ip, n);
-    t->remote_port = io->connect_args.port;
-    t->remote_zone = io->connect_args.zone;
+    tcp_pcb_addr_set(t->remote_ip, io->addr.connect.ip, n);
+    t->remote_port = io->addr.connect.port;
+    t->remote_zone = io->addr.connect.zone;
     io->status = IDEMIP_OK;
 }
 
@@ -1375,11 +1375,11 @@ void idemip_tcp_pcb_find_listener(embed_u8 *work)
     TcpPcbIo *io = TCP_PCB_IO(work);
     io->status = IDEMIP_ERR;
     io->index = IDEMIP_TCP_PCB_NONE;
-    io->listen_wnd = 0u;
-    io->listen_ecn = EMBED_FALSE;
-    io->listen_refuse = 0u;
+    io->listener.wnd = 0u;
+    io->listener.ecn = EMBED_FALSE;
+    io->listener.refuse = 0u;
 #if IDEMIP_ENABLE_TCP_FASTOPEN
-    io->listen_fastopen = EMBED_FALSE;
+    io->listener.fastopen = EMBED_FALSE;
 #endif
     if (TCP_PCB_CTX(work)->ready != TCP_PCB_READY || io->find_args.local_ip == EMBED_NULL)
     {
@@ -1399,11 +1399,11 @@ void idemip_tcp_pcb_find_listener(embed_u8 *work)
             if (tcp_pcb_listener_matches(l, &io->find_args, n, wildcard))
             {
                 io->index = i;
-                io->listen_wnd = l->rcv_wnd;
-                io->listen_ecn = l->ecn;
-                io->listen_refuse = l->refuse;
+                io->listener.wnd = l->rcv_wnd;
+                io->listener.ecn = l->ecn;
+                io->listener.refuse = l->refuse;
 #if IDEMIP_ENABLE_TCP_FASTOPEN
-                io->listen_fastopen = tcp_pcb_fastopen_open_on(work, i, l);
+                io->listener.fastopen = tcp_pcb_fastopen_open_on(work, i, l);
 #endif
                 io->status = IDEMIP_OK;
                 return;
@@ -1447,18 +1447,18 @@ void idemip_tcp_pcb_seg_alloc(embed_u8 *work)
     TcpPcbIo *io = TCP_PCB_IO(work);
     io->status = IDEMIP_ERR;
     io->index = IDEMIP_TCP_PCB_NONE;
-    if (TCP_PCB_CTX(work)->ready != TCP_PCB_READY || io->seg_args.pcb >= IDEMIP_TCP_PCBS)
+    if (TCP_PCB_CTX(work)->ready != TCP_PCB_READY || io->segment.args.pcb >= IDEMIP_TCP_PCBS)
     {
         return;
     }
-    TcpPcbTcbFields *t = &TCP_PCB_TCB_AT(work, io->seg_args.pcb)->f;
+    TcpPcbTcbFields *t = &TCP_PCB_TCB_AT(work, io->segment.args.pcb)->f;
     if (!t->in_use)
     {
         return;
     }
     // RFC 9293 sec 3.3.1 Table 4 SEG.LEN counts data octets, and a segment with octets must name
     // them; a segment carrying only sec 3.1 control bits carries none.
-    if ((io->seg_args.len != 0u) != (io->seg_args.data != EMBED_NULL))
+    if ((io->segment.args.len != 0u) != (io->segment.args.data != EMBED_NULL))
     {
         return;
     }
@@ -1471,13 +1471,13 @@ void idemip_tcp_pcb_seg_alloc(embed_u8 *work)
         }
         EMBED_CALL(memor.set, MemoriaCfg, .dst = TCP_PCB_SEG_AT(work, i)->raw, .val = 0,
                    .bytes = EMBED_SIZEOF(TcpPcbSegEntry));
-        s->data = io->seg_args.data;
-        s->seq = io->seg_args.seq;
+        s->data = io->segment.args.data;
+        s->seq = io->segment.args.seq;
         s->next = IDEMIP_TCP_PCB_NONE;
-        s->pcb = io->seg_args.pcb;
-        s->len = io->seg_args.len;
-        s->flags = io->seg_args.flags;
-        s->opts = io->seg_args.opts;
+        s->pcb = io->segment.args.pcb;
+        s->len = io->segment.args.len;
+        s->flags = io->segment.args.flags;
+        s->opts = io->segment.args.opts;
         s->in_use = EMBED_TRUE;
         tcp_pcb_seg_append(work, t, i);
         io->index = i;
@@ -1496,23 +1496,23 @@ void idemip_tcp_pcb_seg_load(embed_u8 *work)
     }
     TcpPcbIo *io = TCP_PCB_IO(work);
     io->status = IDEMIP_ERR;
-    mmgr_buf_zero(&io->seg, EMBED_SIZEOF(io->seg));
-    if (TCP_PCB_CTX(work)->ready != TCP_PCB_READY || io->seg_args.index >= IDEMIP_TCP_SEGS)
+    mmgr_buf_zero(&io->segment.info, EMBED_SIZEOF(io->segment.info));
+    if (TCP_PCB_CTX(work)->ready != TCP_PCB_READY || io->segment.args.index >= IDEMIP_TCP_SEGS)
     {
         return;
     }
-    const TcpPcbSegFields *s = &TCP_PCB_SEG_AT(work, io->seg_args.index)->f;
+    const TcpPcbSegFields *s = &TCP_PCB_SEG_AT(work, io->segment.args.index)->f;
     if (!s->in_use)
     {
         return;
     }
-    io->seg.data = s->data;
-    io->seg.seq = s->seq;
-    io->seg.next = s->next;
-    io->seg.pcb = s->pcb;
-    io->seg.len = s->len;
-    io->seg.flags = s->flags;
-    io->seg.opts = s->opts;
+    io->segment.info.data = s->data;
+    io->segment.info.seq = s->seq;
+    io->segment.info.next = s->next;
+    io->segment.info.pcb = s->pcb;
+    io->segment.info.len = s->len;
+    io->segment.info.flags = s->flags;
+    io->segment.info.opts = s->opts;
     io->status = IDEMIP_OK;
 }
 
@@ -1528,11 +1528,11 @@ void idemip_tcp_pcb_seg_sent(embed_u8 *work)
     }
     TcpPcbIo *io = TCP_PCB_IO(work);
     io->status = IDEMIP_ERR;
-    if (TCP_PCB_CTX(work)->ready != TCP_PCB_READY || io->seg_args.index >= IDEMIP_TCP_SEGS)
+    if (TCP_PCB_CTX(work)->ready != TCP_PCB_READY || io->segment.args.index >= IDEMIP_TCP_SEGS)
     {
         return;
     }
-    TcpPcbSegFields *s = &TCP_PCB_SEG_AT(work, io->seg_args.index)->f;
+    TcpPcbSegFields *s = &TCP_PCB_SEG_AT(work, io->segment.args.index)->f;
     // Not measured on the index: seg_alloc is the only writer of the field and it takes the TCB from
     // an operand it held against IDEMIP_TCP_PCBS first. It is written because the field is read out
     // of the record and used to reach a TCB, and an index is not a statement that one is there.
@@ -1541,7 +1541,7 @@ void idemip_tcp_pcb_seg_sent(embed_u8 *work)
         return;
     }
     TcpPcbTcbFields *t = &TCP_PCB_TCB_AT(work, s->pcb)->f;
-    if (t->queue.unsent != io->seg_args.index)
+    if (t->queue.unsent != io->segment.args.index)
     {
         return;
     }
@@ -1549,7 +1549,7 @@ void idemip_tcp_pcb_seg_sent(embed_u8 *work)
     s->next = IDEMIP_TCP_PCB_NONE;
     if (t->queue.unacked >= (embed_u16)IDEMIP_TCP_SEGS)
     {
-        t->queue.unacked = io->seg_args.index;
+        t->queue.unacked = io->segment.args.index;
         io->status = IDEMIP_OK;
         return;
     }
@@ -1560,7 +1560,7 @@ void idemip_tcp_pcb_seg_sent(embed_u8 *work)
         TcpPcbSegFields *tail = &TCP_PCB_SEG_AT(work, at)->f;
         if (tail->next >= (embed_u16)IDEMIP_TCP_SEGS)
         {
-            tail->next = io->seg_args.index;
+            tail->next = io->segment.args.index;
             io->status = IDEMIP_OK;
             return;
         }
@@ -1579,11 +1579,11 @@ void idemip_tcp_pcb_seg_free(embed_u8 *work)
     }
     TcpPcbIo *io = TCP_PCB_IO(work);
     io->status = IDEMIP_ERR;
-    if (TCP_PCB_CTX(work)->ready != TCP_PCB_READY || io->seg_args.index >= IDEMIP_TCP_SEGS)
+    if (TCP_PCB_CTX(work)->ready != TCP_PCB_READY || io->segment.args.index >= IDEMIP_TCP_SEGS)
     {
         return;
     }
-    const TcpPcbSegFields *s = &TCP_PCB_SEG_AT(work, io->seg_args.index)->f;
+    const TcpPcbSegFields *s = &TCP_PCB_SEG_AT(work, io->segment.args.index)->f;
     // Not measured on the index: seg_alloc is the only writer of the field and it takes the TCB from
     // an operand it held against IDEMIP_TCP_PCBS first. It is written because the field is read out
     // of the record and used to reach a TCB, and an index is not a statement that one is there.
@@ -1594,11 +1594,11 @@ void idemip_tcp_pcb_seg_free(embed_u8 *work)
     // Not measured, for the reason written at tcp_pcb_seg_unlink: a segment in use and naming a TCB
     // is on one of that TCB's two queues. The test is here because the walk reports whether it found
     // the segment, and a free that did not take it off a queue must not zero the entry.
-    if (!tcp_pcb_seg_unlink(work, s->pcb, io->seg_args.index)) // GCOVR_EXCL_BR_LINE
+    if (!tcp_pcb_seg_unlink(work, s->pcb, io->segment.args.index)) // GCOVR_EXCL_BR_LINE
     {
         return; // GCOVR_EXCL_LINE
     }
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = TCP_PCB_SEG_AT(work, io->seg_args.index)->raw, .val = 0,
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = TCP_PCB_SEG_AT(work, io->segment.args.index)->raw, .val = 0,
                .bytes = EMBED_SIZEOF(TcpPcbSegEntry));
     io->status = IDEMIP_OK;
 }
@@ -1607,7 +1607,7 @@ void idemip_tcp_pcb_seg_free(embed_u8 *work)
 static embed_bool tcp_pcb_block_meets(const TcpPcbIo *io, embed_u32 left, embed_u32 right)
 {
     // Explicit casts read a distance in the sequence space as signed.
-    return (embed_bool)((embed_i32)(right - io->block_left) > 0 && (embed_i32)(io->block_right - left) > 0);
+    return (embed_bool)((embed_i32)(right - io->held.block_left) > 0 && (embed_i32)(io->held.block_right - left) > 0);
 }
 
 // RFC 2018 sec 4: a SACK block is "the contiguous block of data containing the segment which triggered this ACK". The
@@ -1617,25 +1617,25 @@ static void tcp_pcb_oos_block(embed_u8 *work, embed_u16 first, embed_u32 left, e
 {
     TcpPcbIo *const io = TCP_PCB_IO(work);
     embed_u16 cur = first;
-    io->block_left = TCP_PCB_OOS_AT(work, first)->f.seq;
-    io->block_right = io->block_left;
+    io->held.block_left = TCP_PCB_OOS_AT(work, first)->f.seq;
+    io->held.block_right = io->held.block_left;
     while (cur != IDEMIP_TCP_PCB_NONE)
     {
         const TcpPcbOosFields *const o = &TCP_PCB_OOS_AT(work, cur)->f;
         const embed_u32 end = o->seq + (embed_u32)o->len;
         // Explicit casts read a distance in the sequence space as signed.
-        if ((embed_i32)(o->seq - io->block_right) > 0)
+        if ((embed_i32)(o->seq - io->held.block_right) > 0)
         {
             if (tcp_pcb_block_meets(io, left, right))
             {
                 return;
             }
-            io->block_left = o->seq;
-            io->block_right = end;
+            io->held.block_left = o->seq;
+            io->held.block_right = end;
         }
-        else if ((embed_i32)(end - io->block_right) > 0)
+        else if ((embed_i32)(end - io->held.block_right) > 0)
         {
-            io->block_right = end;
+            io->held.block_right = end;
         }
         cur = o->next;
     }
@@ -1650,13 +1650,13 @@ void idemip_tcp_pcb_oos_overlap(embed_u8 *work)
     TcpPcbIo *const io = TCP_PCB_IO(work);
     io->status = IDEMIP_ERR;
 #if IDEMIP_ENABLE_TCP_DSACK
-    io->dup_left = 0u;
-    io->dup_right = 0u;
-    if (TCP_PCB_CTX(work)->ready != TCP_PCB_READY || io->oos_args.pcb >= IDEMIP_TCP_PCBS)
+    io->held.dup_left = 0u;
+    io->held.dup_right = 0u;
+    if (TCP_PCB_CTX(work)->ready != TCP_PCB_READY || io->held.args.pcb >= IDEMIP_TCP_PCBS)
     {
         return;
     }
-    const TcpPcbTcbFields *const t = &TCP_PCB_TCB_AT(work, io->oos_args.pcb)->f;
+    const TcpPcbTcbFields *const t = &TCP_PCB_TCB_AT(work, io->held.args.pcb)->f;
     if (!t->in_use)
     {
         return;
@@ -1666,14 +1666,14 @@ void idemip_tcp_pcb_oos_overlap(embed_u8 *work)
     {
         return;
     }
-    const embed_u32 left = io->oos_args.seq;
-    const embed_u32 right = left + (embed_u32)io->oos_args.len;
+    const embed_u32 left = io->held.args.seq;
+    const embed_u32 right = left + (embed_u32)io->held.args.len;
     tcp_pcb_oos_block(work, t->queue.ooseq, left, right);
     if (tcp_pcb_block_meets(io, left, right))
     {
         // Explicit casts read a distance in the sequence space as signed.
-        io->dup_left = ((embed_i32)(io->block_left - left) > 0) ? io->block_left : left;
-        io->dup_right = ((embed_i32)(right - io->block_right) > 0) ? io->block_right : right;
+        io->held.dup_left = ((embed_i32)(io->held.block_left - left) > 0) ? io->held.block_left : left;
+        io->held.dup_right = ((embed_i32)(right - io->held.block_right) > 0) ? io->held.block_right : right;
     }
 #endif
 }
@@ -1692,12 +1692,12 @@ void idemip_tcp_pcb_oos_alloc(embed_u8 *work)
     TcpPcbIo *io = TCP_PCB_IO(work);
     io->status = IDEMIP_ERR;
     io->index = IDEMIP_TCP_PCB_NONE;
-    if (TCP_PCB_CTX(work)->ready != TCP_PCB_READY || io->oos_args.pcb >= IDEMIP_TCP_PCBS)
+    if (TCP_PCB_CTX(work)->ready != TCP_PCB_READY || io->held.args.pcb >= IDEMIP_TCP_PCBS)
     {
         return;
     }
-    TcpPcbTcbFields *t = &TCP_PCB_TCB_AT(work, io->oos_args.pcb)->f;
-    if (!t->in_use || io->oos_args.len == 0u)
+    TcpPcbTcbFields *t = &TCP_PCB_TCB_AT(work, io->held.args.pcb)->f;
+    if (!t->in_use || io->held.args.len == 0u)
     {
         return;
     }
@@ -1731,12 +1731,12 @@ void idemip_tcp_pcb_oos_alloc(embed_u8 *work)
         }
         EMBED_CALL(memor.set, MemoriaCfg, .dst = TCP_PCB_OOS_AT(work, i)->raw, .val = 0,
                    .bytes = EMBED_SIZEOF(TcpPcbOosEntry));
-        o->seq = io->oos_args.seq;
+        o->seq = io->held.args.seq;
         o->next = IDEMIP_TCP_PCB_NONE;
-        o->pcb = io->oos_args.pcb;
-        o->desc = io->oos_args.desc;
-        o->offset = io->oos_args.offset;
-        o->len = io->oos_args.len;
+        o->pcb = io->held.args.pcb;
+        o->desc = io->held.args.desc;
+        o->offset = io->held.args.offset;
+        o->len = io->held.args.len;
         o->in_use = EMBED_TRUE;
         embed_u16 prev = IDEMIP_TCP_PCB_NONE;
         embed_u16 cur = t->queue.ooseq;
@@ -1787,22 +1787,22 @@ void idemip_tcp_pcb_oos_load(embed_u8 *work)
     }
     TcpPcbIo *io = TCP_PCB_IO(work);
     io->status = IDEMIP_ERR;
-    mmgr_buf_zero(&io->oos, EMBED_SIZEOF(io->oos));
-    if (TCP_PCB_CTX(work)->ready != TCP_PCB_READY || io->oos_args.index >= TCP_PCB_OOSEQ_ENTRIES)
+    mmgr_buf_zero(&io->held.info, EMBED_SIZEOF(io->held.info));
+    if (TCP_PCB_CTX(work)->ready != TCP_PCB_READY || io->held.args.index >= TCP_PCB_OOSEQ_ENTRIES)
     {
         return;
     }
-    const TcpPcbOosFields *o = &TCP_PCB_OOS_AT(work, io->oos_args.index)->f;
+    const TcpPcbOosFields *o = &TCP_PCB_OOS_AT(work, io->held.args.index)->f;
     if (!o->in_use)
     {
         return;
     }
-    io->oos.seq = o->seq;
-    io->oos.next = o->next;
-    io->oos.pcb = o->pcb;
-    io->oos.desc = o->desc;
-    io->oos.offset = o->offset;
-    io->oos.len = o->len;
+    io->held.info.seq = o->seq;
+    io->held.info.next = o->next;
+    io->held.info.pcb = o->pcb;
+    io->held.info.desc = o->desc;
+    io->held.info.offset = o->offset;
+    io->held.info.len = o->len;
     io->status = IDEMIP_OK;
 }
 
@@ -1817,22 +1817,22 @@ void idemip_tcp_pcb_oos_free(embed_u8 *work)
     }
     TcpPcbIo *io = TCP_PCB_IO(work);
     io->status = IDEMIP_ERR;
-    if (TCP_PCB_CTX(work)->ready != TCP_PCB_READY || io->oos_args.index >= TCP_PCB_OOSEQ_ENTRIES)
+    if (TCP_PCB_CTX(work)->ready != TCP_PCB_READY || io->held.args.index >= TCP_PCB_OOSEQ_ENTRIES)
     {
         return;
     }
-    const TcpPcbOosFields *o = &TCP_PCB_OOS_AT(work, io->oos_args.index)->f;
+    const TcpPcbOosFields *o = &TCP_PCB_OOS_AT(work, io->held.args.index)->f;
     // Not measured on the index, for the reason written at idemip_tcp_pcb_seg_load.
     if (!o->in_use || o->pcb >= (embed_u16)IDEMIP_TCP_PCBS) // GCOVR_EXCL_BR_LINE
     {
         return;
     }
     // Not measured, for the same reason, over tcp_pcb_oos_unlink.
-    if (!tcp_pcb_oos_unlink(work, o->pcb, io->oos_args.index)) // GCOVR_EXCL_BR_LINE
+    if (!tcp_pcb_oos_unlink(work, o->pcb, io->held.args.index)) // GCOVR_EXCL_BR_LINE
     {
         return; // GCOVR_EXCL_LINE
     }
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = TCP_PCB_OOS_AT(work, io->oos_args.index)->raw, .val = 0,
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = TCP_PCB_OOS_AT(work, io->held.args.index)->raw, .val = 0,
                .bytes = EMBED_SIZEOF(TcpPcbOosEntry));
     io->status = IDEMIP_OK;
 }
@@ -1845,19 +1845,19 @@ void idemip_tcp_pcb_oos_free(embed_u8 *work)
 static embed_u8 tcp_pcb_fastopen_ready(embed_u8 *work)
 {
     const TcpPcbIo *io = TCP_PCB_IO(work);
-    if (TCP_PCB_CTX(work)->ready != TCP_PCB_READY || io->fastopen_args.local_ip == EMBED_NULL ||
-        io->fastopen_args.remote_ip == EMBED_NULL)
+    if (TCP_PCB_CTX(work)->ready != TCP_PCB_READY || io->cookie.args.local_ip == EMBED_NULL ||
+        io->cookie.args.remote_ip == EMBED_NULL)
     {
         return 0u;
     }
-    return tcp_pcb_addr_bytes(io->fastopen_args.ip_version);
+    return tcp_pcb_addr_bytes(io->cookie.args.ip_version);
 }
 
 // The entry that holds the cookie of the address pair, or with @p off the negative response of the
 // path. IDEMIP_TCP_PCB_NONE where the cache holds none.
 static embed_u16 tcp_pcb_fastopen_find(embed_u8 *work, embed_u8 n, embed_bool off)
 {
-    const TcpPcbFastOpenArgs *a = &TCP_PCB_IO(work)->fastopen_args;
+    const TcpPcbFastOpenArgs *a = &TCP_PCB_IO(work)->cookie.args;
     for (embed_u16 i = 0u; i < (embed_u16)IDEMIP_TCP_FASTOPEN_ENTRIES; i++)
     {
         const TcpPcbFastOpenFields *e = &TCP_PCB_FASTOPEN_AT(work, i)->f;
@@ -1880,7 +1880,7 @@ static embed_u16 tcp_pcb_fastopen_slot(embed_u8 *work, embed_u8 n, embed_bool of
     {
         return held;
     }
-    const embed_u32 now_ms = TCP_PCB_IO(work)->fastopen_args.now_ms;
+    const embed_u32 now_ms = TCP_PCB_IO(work)->cookie.args.now_ms;
     embed_u16 oldest = 0u;
     embed_u32 oldest_age = 0u;
     for (embed_u16 i = 0u; i < (embed_u16)IDEMIP_TCP_FASTOPEN_ENTRIES; i++)
@@ -1903,7 +1903,7 @@ static embed_u16 tcp_pcb_fastopen_slot(embed_u8 *work, embed_u8 n, embed_bool of
 // Write the path of the operands into entry @p i, with the millisecond of the write.
 static TcpPcbFastOpenFields *tcp_pcb_fastopen_write(embed_u8 *work, embed_u16 i, embed_u8 n, embed_bool off)
 {
-    const TcpPcbFastOpenArgs *a = &TCP_PCB_IO(work)->fastopen_args;
+    const TcpPcbFastOpenArgs *a = &TCP_PCB_IO(work)->cookie.args;
     EMBED_CALL(memor.set, MemoriaCfg, .dst = TCP_PCB_FASTOPEN_AT(work, i)->raw, .val = 0,
                .bytes = EMBED_SIZEOF(TcpPcbFastOpenEntry));
     TcpPcbFastOpenFields *e = &TCP_PCB_FASTOPEN_AT(work, i)->f;
@@ -1932,16 +1932,16 @@ void idemip_tcp_pcb_fastopen_put(embed_u8 *work)
     io->status = IDEMIP_ERR;
 #if IDEMIP_ENABLE_TCP_FASTOPEN
     const embed_u8 n = tcp_pcb_fastopen_ready(work);
-    const embed_u8 len = io->fastopen_args.cookie_len;
+    const embed_u8 len = io->cookie.args.cookie_len;
     if (n == 0u || len < (embed_u8)IDEMIP_TCP_FASTOPEN_COOKIE_MIN || len > (embed_u8)IDEMIP_TCP_FASTOPEN_COOKIE_MAX ||
         (len & 1u) != 0u)
     {
         return;
     }
     TcpPcbFastOpenFields *e = tcp_pcb_fastopen_write(work, tcp_pcb_fastopen_slot(work, n, EMBED_FALSE), n, EMBED_FALSE);
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = e->cookie, .at = io->fastopen_args.cookie, .size = (embed_word)len);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = e->cookie, .at = io->cookie.args.cookie, .size = (embed_word)len);
     e->cookie_len = len;
-    e->mss = io->fastopen_args.mss;
+    e->mss = io->cookie.args.mss;
     io->status = IDEMIP_OK;
 #endif
 }
@@ -1958,12 +1958,12 @@ void idemip_tcp_pcb_fastopen_off(embed_u8 *work)
     io->status = IDEMIP_ERR;
 #if IDEMIP_ENABLE_TCP_FASTOPEN
     const embed_u8 n = tcp_pcb_fastopen_ready(work);
-    if (n == 0u || io->fastopen_args.remote_port == IDEMIP_TCP_PCB_PORT_ANY)
+    if (n == 0u || io->cookie.args.remote_port == IDEMIP_TCP_PCB_PORT_ANY)
     {
         return;
     }
     TcpPcbFastOpenFields *e = tcp_pcb_fastopen_write(work, tcp_pcb_fastopen_slot(work, n, EMBED_TRUE), n, EMBED_TRUE);
-    e->remote_port = io->fastopen_args.remote_port;
+    e->remote_port = io->cookie.args.remote_port;
     io->status = IDEMIP_OK;
 #endif
 }
@@ -1981,7 +1981,7 @@ void idemip_tcp_pcb_fastopen_get(embed_u8 *work)
     TcpPcbIo *io = TCP_PCB_IO(work);
     io->status = IDEMIP_ERR;
 #if IDEMIP_ENABLE_TCP_FASTOPEN
-    mmgr_buf_zero(&io->fastopen, EMBED_SIZEOF(io->fastopen));
+    mmgr_buf_zero(&io->cookie.info, EMBED_SIZEOF(io->cookie.info));
     const embed_u8 n = tcp_pcb_fastopen_ready(work);
     if (n == 0u)
     {
@@ -1990,10 +1990,9 @@ void idemip_tcp_pcb_fastopen_get(embed_u8 *work)
     const embed_u16 off = tcp_pcb_fastopen_find(work, n, EMBED_TRUE);
     if (off != IDEMIP_TCP_PCB_NONE)
     {
-        if (io->fastopen_args.now_ms - TCP_PCB_FASTOPEN_AT(work, off)->f.since_ms <
-            (embed_u32)IDEMIP_TCP_FASTOPEN_OFF_MS)
+        if (io->cookie.args.now_ms - TCP_PCB_FASTOPEN_AT(work, off)->f.since_ms < (embed_u32)IDEMIP_TCP_FASTOPEN_OFF_MS)
         {
-            io->fastopen.off = EMBED_TRUE;
+            io->cookie.info.off = EMBED_TRUE;
         }
         else
         {
@@ -2005,10 +2004,10 @@ void idemip_tcp_pcb_fastopen_get(embed_u8 *work)
     if (held != IDEMIP_TCP_PCB_NONE)
     {
         const TcpPcbFastOpenFields *e = &TCP_PCB_FASTOPEN_AT(work, held)->f;
-        EMBED_CALL(proxim.read, ProximusCfg, .dst = io->fastopen.cookie, .at = e->cookie,
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = io->cookie.info.cookie, .at = e->cookie,
                    .size = (embed_word)e->cookie_len);
-        io->fastopen.cookie_len = e->cookie_len;
-        io->fastopen.mss = e->mss;
+        io->cookie.info.cookie_len = e->cookie_len;
+        io->cookie.info.mss = e->mss;
     }
     io->status = IDEMIP_OK;
 #endif

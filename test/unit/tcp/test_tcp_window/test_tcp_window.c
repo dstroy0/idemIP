@@ -102,7 +102,7 @@ void test_r2_does_not_close_a_connection_whose_peer_answers_with_a_zero_window(v
     {
         out()->timer_args.flight = 500u;
         out()->timer_args.now_ms += 60000u;
-        TcpOut.rtx_expire(out_mem);
+        TcpTimer.rtx_expire(out_mem);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out()->status);
         TEST_ASSERT_FALSE_MESSAGE(out()->res.r2, "R2 closed a connection that the peer keeps open");
         peer_ack(UNA, 0u);
@@ -121,7 +121,7 @@ void test_r2_closes_a_connection_with_an_open_window_or_a_silent_peer(void)
         do
         {
             out()->timer_args.now_ms += 60000u;
-            TcpOut.rtx_expire(out_mem);
+            TcpTimer.rtx_expire(out_mem);
             if (answers != 0u)
             {
                 peer_ack(UNA, 8000u);
@@ -138,14 +138,14 @@ void test_r2_closes_a_connection_with_an_open_window_or_a_silent_peer(void)
 
 static void persist_arm(void)
 {
-    TcpOut.persist_arm(out_mem);
+    TcpTimer.persist_arm(out_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out()->status);
 }
 
 static void persist_expire(void)
 {
     out()->timer_args.now_ms = out()->ctl.persist_deadline;
-    TcpOut.persist_expire(out_mem);
+    TcpTimer.persist_expire(out_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out()->status);
 }
 
@@ -161,11 +161,11 @@ void test_the_first_probe_is_one_new_octet_after_the_retransmission_timeout(void
     TEST_ASSERT_EQUAL_UINT32(100u + RTO, out()->ctl.persist_deadline);
 
     persist_expire();
-    TEST_ASSERT_TRUE(out()->res.window_probe);
-    TEST_ASSERT_TRUE(out()->res.seg_new);
-    TEST_ASSERT_FALSE(out()->res.sws_override);
-    TEST_ASSERT_EQUAL_UINT32(UNA, out()->res.seg_seq);
-    TEST_ASSERT_EQUAL_UINT32(1u, out()->res.seg_len);
+    TEST_ASSERT_TRUE(out()->res.persist.probe);
+    TEST_ASSERT_TRUE(out()->res.seg.fresh);
+    TEST_ASSERT_FALSE(out()->res.persist.override);
+    TEST_ASSERT_EQUAL_UINT32(UNA, out()->res.seg.seq);
+    TEST_ASSERT_EQUAL_UINT32(1u, out()->res.seg.len);
     // The probe has the ACK bit as each segment does, so the acknowledgment that waits goes with it.
     TEST_ASSERT_EQUAL_UINT8(0u, out()->ctl.ack_segs);
     TEST_ASSERT_EQUAL_UINT32(RCV, out()->ctl.last_ack_sent);
@@ -197,16 +197,16 @@ void test_the_probes_back_off_and_send_the_same_octet_again(void)
         peer_ack(UNA, 0u);
         persist_arm();
         persist_expire();
-        TEST_ASSERT_TRUE(out()->res.window_probe);
-        TEST_ASSERT_FALSE(out()->res.seg_new);
-        TEST_ASSERT_EQUAL_UINT32(UNA, out()->res.seg_seq);
-        TEST_ASSERT_EQUAL_UINT32(1u, out()->res.seg_len);
+        TEST_ASSERT_TRUE(out()->res.persist.probe);
+        TEST_ASSERT_FALSE(out()->res.seg.fresh);
+        TEST_ASSERT_EQUAL_UINT32(UNA, out()->res.seg.seq);
+        TEST_ASSERT_EQUAL_UINT32(1u, out()->res.seg.len);
     }
     TEST_ASSERT_EQUAL_UINT32(8000u, out()->ctl.cwnd);
     TEST_ASSERT_EQUAL_UINT32(6000u, out()->ctl.ssthresh);
     TEST_ASSERT_EQUAL_UINT32(RTO, out()->ctl.rto);
     out()->timer_args.sample_ms = 40u;
-    TcpOut.rtt(out_mem);
+    TcpTimer.rtt(out_mem);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, out()->ctl.srtt, "a retransmitted probe gave an RTT sample");
 }
 
@@ -220,7 +220,7 @@ void test_an_answer_keeps_the_connection_and_silence_ends_it(void)
     for (embed_u32 probe = 0u; probe < 50u; probe++)
     {
         persist_expire();
-        TEST_ASSERT_TRUE(out()->res.window_probe);
+        TEST_ASSERT_TRUE(out()->res.persist.probe);
         TEST_ASSERT_FALSE(out()->res.r1);
         TEST_ASSERT_FALSE(out()->res.r2);
         out()->vars.snd_nxt = UNA + 1u;
@@ -230,13 +230,13 @@ void test_an_answer_keeps_the_connection_and_silence_ends_it(void)
     for (embed_u32 probe = 1u; probe <= 5u; probe++)
     {
         persist_expire();
-        TEST_ASSERT_TRUE(out()->res.window_probe);
+        TEST_ASSERT_TRUE(out()->res.persist.probe);
         TEST_ASSERT_EQUAL_INT(probe >= IDEMIP_TCP_R1, out()->res.r1);
         TEST_ASSERT_FALSE(out()->res.r2);
     }
     persist_expire();
     TEST_ASSERT_TRUE(out()->res.r2);
-    TEST_ASSERT_FALSE(out()->res.window_probe);
+    TEST_ASSERT_FALSE(out()->res.persist.probe);
     TEST_ASSERT_EQUAL_UINT32(OFF, out()->ctl.persist_deadline);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_TCP_PERSIST_NONE, out()->ctl.persist_kind);
 
@@ -246,7 +246,7 @@ void test_an_answer_keeps_the_connection_and_silence_ends_it(void)
     for (embed_u32 probe = 0u; probe < 300u; probe++)
     {
         persist_expire();
-        TEST_ASSERT_TRUE(out()->res.window_probe);
+        TEST_ASSERT_TRUE(out()->res.persist.probe);
         TEST_ASSERT_FALSE(out()->res.r2);
     }
     TEST_ASSERT_EQUAL_UINT8(0xFFu, out()->ctl.nrtx);
@@ -257,7 +257,7 @@ void test_an_answer_keeps_the_connection_and_silence_ends_it(void)
 void test_a_window_that_shrinks_to_zero_hands_the_flight_to_the_probes_and_back(void)
 {
     conn(2000u, 0u, 8000u);
-    TcpOut.rtx_arm(out_mem);
+    TcpTimer.rtx_arm(out_mem);
     persist_arm();
     TEST_ASSERT_EQUAL_UINT32(OFF, out()->ctl.persist_deadline);
     TEST_ASSERT_EQUAL_UINT32(100u + RTO, out()->ctl.rtx_deadline);
@@ -267,13 +267,13 @@ void test_a_window_that_shrinks_to_zero_hands_the_flight_to_the_probes_and_back(
     persist_arm();
     TEST_ASSERT_EQUAL_UINT32(OFF, out()->ctl.rtx_deadline);
     TEST_ASSERT_EQUAL_UINT32(300u + RTO, out()->ctl.persist_deadline);
-    TcpOut.rtx_arm(out_mem);
+    TcpTimer.rtx_arm(out_mem);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(OFF, out()->ctl.rtx_deadline, "two timers send the same octets again");
 
     persist_expire();
-    TEST_ASSERT_TRUE(out()->res.window_probe);
-    TEST_ASSERT_FALSE(out()->res.seg_new);
-    TEST_ASSERT_EQUAL_UINT32(UNA, out()->res.seg_seq);
+    TEST_ASSERT_TRUE(out()->res.persist.probe);
+    TEST_ASSERT_FALSE(out()->res.seg.fresh);
+    TEST_ASSERT_EQUAL_UINT32(UNA, out()->res.seg.seq);
 
     out()->timer_args.now_ms = 2000u;
     peer_ack(UNA, 8000u);
@@ -331,14 +331,14 @@ void test_an_expiry_that_the_window_overtook_sends_nothing(void)
     persist_arm();
     out()->vars.snd_wnd = 8000u;
     persist_expire();
-    TEST_ASSERT_FALSE(out()->res.window_probe);
-    TEST_ASSERT_FALSE(out()->res.sws_override);
+    TEST_ASSERT_FALSE(out()->res.persist.probe);
+    TEST_ASSERT_FALSE(out()->res.persist.override);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_TCP_PERSIST_OVERRIDE, out()->ctl.persist_kind);
 
     conn(0u, 0u, 8000u);
     persist_expire();
-    TEST_ASSERT_FALSE(out()->res.window_probe);
-    TEST_ASSERT_FALSE(out()->res.sws_override);
+    TEST_ASSERT_FALSE(out()->res.persist.probe);
+    TEST_ASSERT_FALSE(out()->res.persist.override);
     TEST_ASSERT_EQUAL_UINT32(OFF, out()->ctl.persist_deadline);
 }
 
@@ -352,7 +352,7 @@ void test_the_probes_and_the_rack_timers_do_not_run_together(void)
     out()->ctl.flags = (embed_u16)IDEMIP_TCP_CTL_SACK_OK;
     out()->rack_args = (TcpOutRackArgs){.seq = UNA, .len = 500u};
     out()->vars.snd_nxt = UNA + 500u;
-    TcpOut.rack_sent(out_mem);
+    TcpRack.sent(out_mem);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_TCP_RACK_TIMER_PTO, out()->ctl.rack_timer);
     out()->vars.snd_wnd = 0u;
     persist_arm();
@@ -361,7 +361,7 @@ void test_the_probes_and_the_rack_timers_do_not_run_together(void)
 
     out()->rack_args = (TcpOutRackArgs){.seq = UNA + 500u, .len = 1u};
     out()->vars.snd_nxt = UNA + 501u;
-    TcpOut.rack_sent(out_mem);
+    TcpRack.sent(out_mem);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_TCP_RACK_TIMER_NONE, out()->ctl.rack_timer);
 
     out()->vars.snd_wnd = 8000u;
@@ -387,8 +387,8 @@ void test_the_override_timeout_ends_the_deadlock_of_a_small_window(void)
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_TCP_PERSIST_OVERRIDE, out()->ctl.persist_kind);
     TEST_ASSERT_EQUAL_UINT32(100u + IDEMIP_TCP_SWS_OVERRIDE_MS, out()->ctl.persist_deadline);
     persist_expire();
-    TEST_ASSERT_TRUE(out()->res.sws_override);
-    TEST_ASSERT_FALSE(out()->res.window_probe);
+    TEST_ASSERT_TRUE(out()->res.persist.override);
+    TEST_ASSERT_FALSE(out()->res.persist.probe);
     TEST_ASSERT_EQUAL_UINT32(OFF, out()->ctl.persist_deadline);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_TCP_PERSIST_NONE, out()->ctl.persist_kind);
     out()->send_args.force = EMBED_TRUE;
@@ -410,12 +410,12 @@ void test_a_lost_window_update_does_not_hang_the_connection(void)
     TEST_ASSERT_FALSE(out()->res.send_now);
     persist_arm();
     persist_expire();
-    out()->vars.snd_nxt += out()->res.seg_len;
-    out()->send_args.queued -= out()->res.seg_len;
+    out()->vars.snd_nxt += out()->res.seg.len;
+    out()->send_args.queued -= out()->res.seg.len;
     peer_ack(UNA, 0u);
     persist_arm();
     persist_expire();
-    TEST_ASSERT_TRUE(out()->res.window_probe);
+    TEST_ASSERT_TRUE(out()->res.persist.probe);
 
     // The peer has room now, so it takes the octet of the probe.
     peer_ack(UNA + 1u, 4000u);
@@ -425,7 +425,7 @@ void test_a_lost_window_update_does_not_hang_the_connection(void)
     TEST_ASSERT_TRUE(out()->res.send_now);
     TEST_ASSERT_EQUAL_UINT32(MSS, out()->res.send_len);
     out()->vars.snd_nxt += MSS;
-    TcpOut.rtx_arm(out_mem);
+    TcpTimer.rtx_arm(out_mem);
     persist_arm();
     TEST_ASSERT_EQUAL_UINT32(OFF, out()->ctl.persist_deadline);
     TEST_ASSERT_TRUE(out()->ctl.rtx_deadline != OFF);
@@ -438,11 +438,11 @@ void test_a_build_without_the_persist_timer_refuses_its_entries(void)
 {
 #if !IDEMIP_ENABLE_TCP_PERSIST
     conn(0u, 3000u, 0u);
-    TcpOut.persist_arm(out_mem);
+    TcpTimer.persist_arm(out_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, out()->status);
-    TcpOut.persist_expire(out_mem);
+    TcpTimer.persist_expire(out_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, out()->status);
-    TEST_ASSERT_FALSE(out()->res.window_probe);
+    TEST_ASSERT_FALSE(out()->res.persist.probe);
     TEST_ASSERT_EQUAL_UINT32(OFF, out()->ctl.persist_deadline);
 #endif
 }

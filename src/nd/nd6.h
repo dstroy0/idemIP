@@ -74,7 +74,7 @@ EMBED_ENUM_BYTE(IdemIpNd6State,
  *                                 unread then.
  * @var Nd6NeighborArgs::is_router the sec 5.1 IsRouter flag, written on every call. sec 7.2.3 leaves
  *                                 an existing entry's flag alone, so a solicitation's caller passes
- *                                 back what @ref Nd6Ns::neighbor_find reported.
+ *                                 back what @ref Nd6CacheNs::neighbor_find reported.
  * @var Nd6NeighborArgs::solicited a solicited advertisement, which sec 7.3.3 makes REACHABLE
  * @var Nd6NeighborArgs::override  the sec 4.4 Override flag. sec 7.2.5 rule I: with it clear and a
  *                                 different link-layer address supplied, a REACHABLE entry goes
@@ -462,13 +462,56 @@ typedef struct
 #define IDEMIP_ND6_IO(w) ((Nd6Io *)(void *)((w) + IDEMIP_ND6_OFF_IO))
 
 /**
+ * @brief The Neighbor Cache and the Destination Cache of RFC 4861 sec 5.1, and the frames that wait for an entry.
+ *
+ * Each entry takes the borrow of @ref Nd6, with its operands in the same block.
+ *
+ * @var Nd6CacheNs::neighbor_find    the Neighbor Cache entry keyed on an on-link unicast address
+ * @var Nd6CacheNs::neighbor_get     the entry at neighbor_args.index, which it does not change. ERR for a free one.
+ * @var Nd6CacheNs::neighbor_set     create or update one, per sec 7.2.3, sec 7.2.5, sec 6.3.4 and sec 8.3
+ * @var Nd6CacheNs::neighbor_confirm upper-layer advice that the forward path works, which sec 7.3.3 makes
+ *                              REACHABLE, and which sec 7.3.3 makes a no-op on an INCOMPLETE entry
+ * @var Nd6CacheNs::neighbor_used    a packet went to a STALE neighbor, which sec 7.3.3 makes DELAY. A
+ *                              packet to an UNREACHABLE neighbor lets its next RFC 7048 sec 3
+ *                              solicitation go: "If there is no IPv6 packet sent using the UNREACHABLE
+ *                              NCE, then it is RECOMMENDED to stop the retransmits of the multicast NS
+ *                              until either the NCE is garbage collected or there are IPv6 packets sent
+ *                              using the NCE."
+ * @var Nd6CacheNs::neighbor_remove  delete an entry, as sec 7.3.3 does when resolution fails. Reports
+ *                              IDEMIP_BUSY once per frame still queued on it, handing each
+ *                              descriptor back so sec 7.2.2's ICMP Destination Unreachable code 3
+ *                              is answered, and IDEMIP_OK on the call that frees the entry.
+ * @var Nd6CacheNs::dest_find        the next hop a destination resolves to (sec 5.2)
+ * @var Nd6CacheNs::dest_set         install or revise one, as a PMTU does
+ * @var Nd6CacheNs::pending_push    hold a frame awaiting resolution (sec 7.2.2). A full table with a
+ *                              frame already queued on that neighbor replaces the oldest and hands
+ *                              its descriptor back.
+ * @var Nd6CacheNs::pending_pop      take back the next frame held for a neighbor (sec 7.2.2)
+ */
+typedef struct
+{
+    void (*const neighbor_find)(embed_u8 *work);
+    void (*const neighbor_get)(embed_u8 *work);
+    void (*const neighbor_set)(embed_u8 *work);
+    void (*const neighbor_confirm)(embed_u8 *work);
+    void (*const neighbor_used)(embed_u8 *work);
+    void (*const neighbor_remove)(embed_u8 *work);
+    void (*const dest_find)(embed_u8 *work);
+    void (*const dest_set)(embed_u8 *work);
+    void (*const pending_push)(embed_u8 *work);
+    void (*const pending_pop)(embed_u8 *work);
+} Nd6CacheNs;
+EMBED_TABLE_LAYOUT(Nd6CacheNs, neighbor_find, neighbor_get, neighbor_set, neighbor_confirm, neighbor_used,
+                   neighbor_remove, dest_find, dest_set, pending_push, pending_pop);
+
+/**
  * @brief One interface's Neighbor Discovery state, RFC 4861 sec 5.1.
  *
  *   Nd6.clear(work);
  *   IDEMIP_ND6_IO(work)->neighbor_args.addr = idemip_ip6_src(pkt);
  *   IDEMIP_ND6_IO(work)->neighbor_args.lladdr = sllao;
  *   IDEMIP_ND6_IO(work)->neighbor_args.state = IDEMIP_ND6_STALE;
- *   Nd6.neighbor_set(work);
+ *   Nd6Cache.neighbor_set(work);
  *   if (IDEMIP_ND6_IO(work)->status == IDEMIP_OK) { ... }
  *
  * @c work is IDEMIP_ND6_BORROW bytes the CALLER took, at an address it knows. It is
@@ -490,23 +533,6 @@ typedef struct
  * @ref Nd6Io::len nonzero, and the caller unpins it through dma.
  *
  * @var Nd6Ns::clear            zero the context and the tables, and mark the borrow cleared
- * @var Nd6Ns::neighbor_find    the Neighbor Cache entry keyed on an on-link unicast address
- * @var Nd6Ns::neighbor_get     the entry at neighbor_args.index, which it does not change. ERR for a free one.
- * @var Nd6Ns::neighbor_set     create or update one, per sec 7.2.3, sec 7.2.5, sec 6.3.4 and sec 8.3
- * @var Nd6Ns::neighbor_confirm upper-layer advice that the forward path works, which sec 7.3.3 makes
- *                              REACHABLE, and which sec 7.3.3 makes a no-op on an INCOMPLETE entry
- * @var Nd6Ns::neighbor_used    a packet went to a STALE neighbor, which sec 7.3.3 makes DELAY. A
- *                              packet to an UNREACHABLE neighbor lets its next RFC 7048 sec 3
- *                              solicitation go: "If there is no IPv6 packet sent using the UNREACHABLE
- *                              NCE, then it is RECOMMENDED to stop the retransmits of the multicast NS
- *                              until either the NCE is garbage collected or there are IPv6 packets sent
- *                              using the NCE."
- * @var Nd6Ns::neighbor_remove  delete an entry, as sec 7.3.3 does when resolution fails. Reports
- *                              IDEMIP_BUSY once per frame still queued on it, handing each
- *                              descriptor back so sec 7.2.2's ICMP Destination Unreachable code 3
- *                              is answered, and IDEMIP_OK on the call that frees the entry.
- * @var Nd6Ns::dest_find        the next hop a destination resolves to (sec 5.2)
- * @var Nd6Ns::dest_set         install or revise one, as a PMTU does
  * @var Nd6Ns::redirect         the sec 8.1 checks on a Redirect that need the caches, then the sec
  *                              8.3 update of the Destination Cache. A Redirect that fails a check is
  *                              ERR, and the caller discards it. On OK, @ref Nd6Io::is_router is
@@ -547,10 +573,6 @@ typedef struct
  *                              RFC 6724 sec 5 Rule 5.5 asks this of each candidate source, and RFC
  *                              10076 sec 3.2 makes the rule "a requirement for all nodes". A build without
  *                              IDEMIP_ENABLE_ND6_SOURCE_ROUTER keeps no record, so it answers FALSE.
- * @var Nd6Ns::pending_push    hold a frame awaiting resolution (sec 7.2.2). A full table with a
- *                              frame already queued on that neighbor replaces the oldest and hands
- *                              its descriptor back.
- * @var Nd6Ns::pending_pop      take back the next frame held for a neighbor (sec 7.2.2)
  * @var Nd6Ns::params_set       copy the sec 6.3.4 host variables out of a Router Advertisement
  * @var Nd6Ns::params_get       report the same host variables, and change none
  * @var Nd6Ns::solicit_start    begin the sec 6.3.7 Router Solicitation schedule after one of its
@@ -571,14 +593,6 @@ typedef struct
 typedef struct
 {
     void (*const clear)(embed_u8 *work);
-    void (*const neighbor_find)(embed_u8 *work);
-    void (*const neighbor_get)(embed_u8 *work);
-    void (*const neighbor_set)(embed_u8 *work);
-    void (*const neighbor_confirm)(embed_u8 *work);
-    void (*const neighbor_used)(embed_u8 *work);
-    void (*const neighbor_remove)(embed_u8 *work);
-    void (*const dest_find)(embed_u8 *work);
-    void (*const dest_set)(embed_u8 *work);
     void (*const redirect)(embed_u8 *work);
     void (*const prefix_set)(embed_u8 *work);
     void (*const prefix_on_link)(embed_u8 *work);
@@ -588,8 +602,6 @@ typedef struct
     void (*const router_select)(embed_u8 *work);
     void (*const router_prefix_set)(embed_u8 *work);
     void (*const router_prefix_find)(embed_u8 *work);
-    void (*const pending_push)(embed_u8 *work);
-    void (*const pending_pop)(embed_u8 *work);
     void (*const params_set)(embed_u8 *work);
     void (*const params_get)(embed_u8 *work);
     void (*const solicit_start)(embed_u8 *work);
@@ -637,14 +649,6 @@ void idemip_nd6_wait(embed_u8 *work);
  * holds.
  */
 EMBED_TABLE_STORAGE Nd6Ns Nd6 EMBED_UNUSED = {.clear = idemip_nd6_clear,
-                                              .neighbor_find = idemip_nd6_neighbor_find,
-                                              .neighbor_get = idemip_nd6_neighbor_get,
-                                              .neighbor_set = idemip_nd6_neighbor_set,
-                                              .neighbor_confirm = idemip_nd6_neighbor_confirm,
-                                              .neighbor_used = idemip_nd6_neighbor_used,
-                                              .neighbor_remove = idemip_nd6_neighbor_remove,
-                                              .dest_find = idemip_nd6_dest_find,
-                                              .dest_set = idemip_nd6_dest_set,
                                               .redirect = idemip_nd6_redirect,
                                               .prefix_set = idemip_nd6_prefix_set,
                                               .prefix_on_link = idemip_nd6_prefix_on_link,
@@ -654,13 +658,23 @@ EMBED_TABLE_STORAGE Nd6Ns Nd6 EMBED_UNUSED = {.clear = idemip_nd6_clear,
                                               .router_select = idemip_nd6_router_select,
                                               .router_prefix_set = idemip_nd6_router_prefix_set,
                                               .router_prefix_find = idemip_nd6_router_prefix_find,
-                                              .pending_push = idemip_nd6_pending_push,
-                                              .pending_pop = idemip_nd6_pending_pop,
                                               .params_set = idemip_nd6_params_set,
                                               .params_get = idemip_nd6_params_get,
                                               .solicit_start = idemip_nd6_solicit_start,
                                               .tick = idemip_nd6_tick,
                                               .wait = idemip_nd6_wait};
+
+/** @brief The Neighbor Cache and the Destination Cache of RFC 4861 sec 5.1, and the frames that wait for an entry. */
+EMBED_TABLE_STORAGE Nd6CacheNs Nd6Cache EMBED_UNUSED = {.neighbor_find = idemip_nd6_neighbor_find,
+                                                        .neighbor_get = idemip_nd6_neighbor_get,
+                                                        .neighbor_set = idemip_nd6_neighbor_set,
+                                                        .neighbor_confirm = idemip_nd6_neighbor_confirm,
+                                                        .neighbor_used = idemip_nd6_neighbor_used,
+                                                        .neighbor_remove = idemip_nd6_neighbor_remove,
+                                                        .dest_find = idemip_nd6_dest_find,
+                                                        .dest_set = idemip_nd6_dest_set,
+                                                        .pending_push = idemip_nd6_pending_push,
+                                                        .pending_pop = idemip_nd6_pending_pop};
 EMBED_END_DECLS
 
 #endif // IDEMIP_ENABLE_IPV6

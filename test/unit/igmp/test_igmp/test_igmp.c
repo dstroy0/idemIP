@@ -159,7 +159,7 @@ static void clear_v2(embed_u8 *w)
         query_at(.w = w, .netif = n, .general = EMBED_TRUE, .group = 0u, .max_resp_ms = 10000u, .now_ms = 0u,
                  .rand = 0u, .v1 = EMBED_FALSE);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(w)->status);
-        TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_V2, IDEMIP_IGMP_IO(w)->version);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_V2, IDEMIP_IGMP_IO(w)->view.version);
     }
 }
 
@@ -196,7 +196,7 @@ static IdemIpIgmpState state_of(embed_u8 *w, embed_u32 group, embed_u8 netif)
 {
     find_at(w, group, netif);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_IGMP_IO(w)->status, "find could not reach a joined group");
-    return IDEMIP_IGMP_IO(w)->state;
+    return IDEMIP_IGMP_IO(w)->view.state;
 }
 
 // Drive a Delaying Member to Idle Member by letting its report delay timer fire.
@@ -270,7 +270,7 @@ void test_a_call_is_a_function_of_its_borrow_alone(void)
     const embed_u8 index = IDEMIP_IGMP_IO(work_a)->index;
     const embed_u32 group = IDEMIP_IGMP_IO(work_a)->group;
     const embed_u32 deadline = IDEMIP_IGMP_IO(work_a)->deadline_ms;
-    const IdemIpIgmpState state = IDEMIP_IGMP_IO(work_a)->state;
+    const IdemIpIgmpState state = IDEMIP_IGMP_IO(work_a)->view.state;
 
     // A whole join and a whole tick on the other borrow, both of which write its table and context.
     join_ok(work_b, GROUP_B, 1u, 0u, 0u);
@@ -283,7 +283,7 @@ void test_a_call_is_a_function_of_its_borrow_alone(void)
     TEST_ASSERT_EQUAL_HEX32(group, IDEMIP_IGMP_IO(work_a)->group);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(deadline, IDEMIP_IGMP_IO(work_a)->deadline_ms,
                                      "a tick on another borrow moved this one's timer");
-    TEST_ASSERT_EQUAL_INT(state, IDEMIP_IGMP_IO(work_a)->state);
+    TEST_ASSERT_EQUAL_INT(state, IDEMIP_IGMP_IO(work_a)->view.state);
 }
 
 // RFC 2236 sec 6 binds "send leave" to the "leave group" event, which "may occur only in the Delaying
@@ -300,14 +300,14 @@ void test_no_entry_leaves_a_stale_send_leave_behind(void)
 
     leave_at(work_a, GROUP_A, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
-    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->send_leave);
+    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->owe.leave);
     TEST_ASSERT_EQUAL_HEX32(GROUP_A, IDEMIP_IGMP_IO(work_a)->group);
 
     // A find on the surviving group rewrites io->group; the flag must not still name it.
     find_at(work_a, GROUP_B, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
     TEST_ASSERT_EQUAL_HEX32(GROUP_B, IDEMIP_IGMP_IO(work_a)->group);
-    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IGMP_IO(work_a)->send_leave,
+    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IGMP_IO(work_a)->owe.leave,
                               "a find must not carry an earlier leave's flag onto its own group");
 
     // The same through a tick that reports the surviving group's unsolicited report.
@@ -316,12 +316,12 @@ void test_no_entry_leaves_a_stale_send_leave_behind(void)
     join_ok(work_a, GROUP_A, 0u, 0u, 0u);
     join_ok(work_a, GROUP_B, 0u, 0u, 0u);
     leave_at(work_a, GROUP_A, 0u);
-    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->send_leave);
+    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->owe.leave);
     tick_at(work_a, 100000u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
-    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->send_report, "the surviving group's timer expired");
+    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->owe.report, "the surviving group's timer expired");
     TEST_ASSERT_EQUAL_HEX32(GROUP_B, IDEMIP_IGMP_IO(work_a)->group);
-    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IGMP_IO(work_a)->send_leave,
+    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IGMP_IO(work_a)->owe.leave,
                               "a tick must not carry an earlier leave's flag onto its own group");
 
     // And a query does not either.
@@ -332,7 +332,7 @@ void test_no_entry_leaves_a_stale_send_leave_behind(void)
     query_at(.w = work_a, .netif = 0u, .general = EMBED_TRUE, .group = 0u, .max_resp_ms = 10000u, .now_ms = 0u,
              .rand = 0u, .v1 = EMBED_FALSE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
-    TEST_ASSERT_FALSE(IDEMIP_IGMP_IO(work_a)->send_leave);
+    TEST_ASSERT_FALSE(IDEMIP_IGMP_IO(work_a)->owe.leave);
 }
 
 // --- the published map -------------------------------------------------------
@@ -671,9 +671,9 @@ void test_join_sends_a_report_sets_the_flag_and_starts_a_timer(void)
     clear_v2(work_a);
     join_ok(work_a, GROUP_A, 0u, 5000u, 0xFFFFFFFFu);
 
-    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->send_report, "sec 6 join group must send a report");
-    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->last_reporter, "sec 6 join group must set the flag");
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_DELAYING_MEMBER, IDEMIP_IGMP_IO(work_a)->state);
+    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->owe.report, "sec 6 join group must send a report");
+    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->view.last_reporter, "sec 6 join group must set the flag");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_DELAYING_MEMBER, IDEMIP_IGMP_IO(work_a)->view.state);
     TEST_ASSERT_EQUAL_HEX32(GROUP_A, IDEMIP_IGMP_IO(work_a)->group);
     TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_IGMP_IO(work_a)->netif);
     TEST_ASSERT_NOT_EQUAL_UINT8(IDEMIP_IGMP_NONE, IDEMIP_IGMP_IO(work_a)->index);
@@ -703,22 +703,22 @@ void test_a_second_join_of_the_same_group_takes_a_reference(void)
     join_ok(work_a, GROUP_A, 0u, 0u, 0u);
     embed_u8 index = IDEMIP_IGMP_IO(work_a)->index;
     embed_u32 deadline = IDEMIP_IGMP_IO(work_a)->deadline_ms;
-    IdemIpIgmpState state = IDEMIP_IGMP_IO(work_a)->state;
+    IdemIpIgmpState state = IDEMIP_IGMP_IO(work_a)->view.state;
 
     join_at(work_a, GROUP_A, 0u, 5000u, 0xFFFFFFFFu);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(index, IDEMIP_IGMP_IO(work_a)->index, "the second request joins the same entry");
-    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IGMP_IO(work_a)->send_report,
+    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IGMP_IO(work_a)->owe.report,
                               "only the first request to join notifies the network module");
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(deadline, IDEMIP_IGMP_IO(work_a)->deadline_ms,
                                      "the sec 6 timer is not restarted by a second reference");
-    TEST_ASSERT_EQUAL_INT(state, IDEMIP_IGMP_IO(work_a)->state);
+    TEST_ASSERT_EQUAL_INT(state, IDEMIP_IGMP_IO(work_a)->view.state);
 
     // The first leave drops a reference and the membership stands, so a datagram for the group is
     // still delivered.
     leave_at(work_a, GROUP_A, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
-    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IGMP_IO(work_a)->send_leave,
+    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IGMP_IO(work_a)->owe.leave,
                               "only the last request to leave notifies the network module");
     find_at(work_a, GROUP_A, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
@@ -727,8 +727,8 @@ void test_a_second_join_of_the_same_group_takes_a_reference(void)
     // The last leave runs the sec 6 leave-group arc.
     leave_at(work_a, GROUP_A, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
-    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->send_leave);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_NON_MEMBER, IDEMIP_IGMP_IO(work_a)->state);
+    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->owe.leave);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_NON_MEMBER, IDEMIP_IGMP_IO(work_a)->view.state);
     find_at(work_a, GROUP_A, 0u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_IGMP_IO(work_a)->status, "the membership is gone");
 }
@@ -874,7 +874,7 @@ void test_a_query_draws_over_the_whole_max_response_time(void)
     for (embed_u32 hi = 0u; hi <= 0xFFFFu; hi++)
     {
         report_at(work_a, GROUP_A, 0u); // another host's Report returns it to Idle Member
-        TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_IDLE_MEMBER, IDEMIP_IGMP_IO(work_a)->state);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_IDLE_MEMBER, IDEMIP_IGMP_IO(work_a)->view.state);
         query_at(.w = work_a, .netif = 0u, .general = EMBED_FALSE, .group = GROUP_A, .max_resp_ms = MAXRESP_10S,
                  .now_ms = 4000u, .rand = hi << 16, .v1 = EMBED_FALSE);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
@@ -940,7 +940,7 @@ void test_a_query_never_sends_a_report_itself(void)
     query_at(.w = work_a, .netif = 0u, .general = EMBED_TRUE, .group = 0u, .max_resp_ms = MAXRESP_10S, .now_ms = 1000u,
              .rand = 0xFFFFFFFFu, .v1 = EMBED_FALSE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
-    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IGMP_IO(work_a)->send_report, "sec 6 query received only starts a timer");
+    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IGMP_IO(work_a)->owe.report, "sec 6 query received only starts a timer");
 }
 
 // sec 6: "Queries are ignored for memberships in the Non-Member state." Ignoring is a call that
@@ -1028,7 +1028,7 @@ void test_a_v1_query_makes_the_reports_version_one_reports(void)
 {
     clear_v2(work_a);
     join_ok(work_a, GROUP_A, 0u, 0u, 0u);
-    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IGMP_IO(work_a)->report_v1, "no IGMPv1 Query was heard yet");
+    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IGMP_IO(work_a)->owe.v1, "no IGMPv1 Query was heard yet");
 
     query_at(.w = work_a, .netif = 0u, .general = EMBED_TRUE, .group = 0u, .max_resp_ms = 0u, .now_ms = 0u, .rand = 1u,
              .v1 = EMBED_TRUE);
@@ -1036,10 +1036,10 @@ void test_a_v1_query_makes_the_reports_version_one_reports(void)
 
     // an unsolicited Report, and a Report a timer fired, are both Version 1 now
     join_ok(work_a, GROUP_B, 0u, 0u, 0u);
-    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->report_v1, "sec 4 decides the report type from the variable");
+    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->owe.v1, "sec 4 decides the report type from the variable");
     tick_at(work_a, 100u);
-    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->send_report);
-    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->report_v1);
+    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->owe.report);
+    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->owe.v1);
 }
 
 // The Older Version Querier Present Interval of RFC 9776 sec 8.12 after a Query of ten seconds: "This
@@ -1059,30 +1059,30 @@ void test_the_querier_present_timers_age_out_one_version_at_a_time(void)
     Igmp.clear(work_a);
     query_at(.w = work_a, .netif = 0u, .general = EMBED_TRUE, .group = 0u, .max_resp_ms = 0u, .now_ms = 0u, .rand = 1u,
              .v1 = EMBED_TRUE);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_V1, IDEMIP_IGMP_IO(work_a)->version);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_V1, IDEMIP_IGMP_IO(work_a)->view.version);
     query_at(.w = work_a, .netif = 0u, .general = EMBED_TRUE, .group = 0u, .max_resp_ms = MAXRESP_10S,
              .now_ms = 100000u, .rand = 1u, .v1 = EMBED_FALSE);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_IGMP_V1, IDEMIP_IGMP_IO(work_a)->version,
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_IGMP_V1, IDEMIP_IGMP_IO(work_a)->view.version,
                                   "an IGMPv1 Querier Present timer outranks an IGMPv2 one");
 
     tick_at(work_a, OLDER_MS - 1u);
     TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_IGMP_IO(work_a)->expired);
     join_ok(work_a, GROUP_A, 0u, OLDER_MS - 1u, 0u);
-    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->report_v1, "the IGMPv1 timer expired one millisecond early");
+    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->owe.v1, "the IGMPv1 timer expired one millisecond early");
 
     tick_at(work_a, OLDER_MS);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_V2, IDEMIP_IGMP_IO(work_a)->version);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_V2, IDEMIP_IGMP_IO(work_a)->view.version);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_IGMP_IDLE_MEMBER, state_of(work_a, GROUP_A, 0u),
                                   "a mode change cancels every pending response");
     join_ok(work_a, GROUP_B, 0u, OLDER_MS, 0u);
-    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->send_report);
-    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IGMP_IO(work_a)->report_v1, "the IGMPv1 timer outlived the sec 8.12 timeout");
+    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->owe.report);
+    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IGMP_IO(work_a)->owe.v1, "the IGMPv1 timer outlived the sec 8.12 timeout");
 
     tick_at(work_a, 100000u + OLDER_MS);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_V3, IDEMIP_IGMP_IO(work_a)->version);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_V3, IDEMIP_IGMP_IO(work_a)->view.version);
     join_ok(work_a, GROUP_C, 0u, 100000u + OLDER_MS, 0u);
-    TEST_ASSERT_FALSE(IDEMIP_IGMP_IO(work_a)->send_report);
-    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->send_v3, "IGMPv3 mode sends a State-Change Report");
+    TEST_ASSERT_FALSE(IDEMIP_IGMP_IO(work_a)->owe.report);
+    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->owe.v3, "IGMPv3 mode sends a State-Change Report");
 }
 
 // sec 7.2.1: an IGMPv2 Querier Present timer that expires under a running IGMPv1 one changes no mode,
@@ -1095,11 +1095,11 @@ void test_an_igmpv2_timer_under_an_igmpv1_one_changes_no_mode(void)
     query_at(.w = work_a, .netif = 0u, .general = EMBED_TRUE, .group = 0u, .max_resp_ms = 0u, .now_ms = 100000u,
              .rand = 1u, .v1 = EMBED_TRUE);
     join_ok(work_a, GROUP_A, 0u, OLDER_MS - 1u, 0xFFFFFFFFu);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_DELAYING_MEMBER, IDEMIP_IGMP_IO(work_a)->state);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_DELAYING_MEMBER, IDEMIP_IGMP_IO(work_a)->view.state);
 
     tick_at(work_a, OLDER_MS);
     TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_IGMP_IO(work_a)->expired);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_V1, IDEMIP_IGMP_IO(work_a)->version);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_V1, IDEMIP_IGMP_IO(work_a)->view.version);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_IGMP_DELAYING_MEMBER, state_of(work_a, GROUP_A, 0u),
                                   "a timer that changed no mode cancelled a pending Report");
 
@@ -1109,7 +1109,7 @@ void test_an_igmpv2_timer_under_an_igmpv1_one_changes_no_mode(void)
     query_at(.w = work_b, .netif = 1u, .general = EMBED_TRUE, .group = 0u, .max_resp_ms = 0u, .now_ms = 0u, .rand = 1u,
              .v1 = EMBED_TRUE);
     tick_at(work_b, OLDER_MS);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_V3, IDEMIP_IGMP_IO(work_b)->version);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_V3, IDEMIP_IGMP_IO(work_b)->view.version);
     TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_IGMP_IO(work_b)->netif);
 }
 
@@ -1122,9 +1122,9 @@ void test_the_v1_router_record_is_per_interface(void)
              .v1 = EMBED_TRUE);
 
     join_ok(work_a, GROUP_A, 0u, 0u, 0u);
-    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->report_v1);
+    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->owe.v1);
     join_ok(work_a, GROUP_A, 1u, 0u, 0u);
-    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IGMP_IO(work_a)->report_v1, "an IGMPv1 Querier leaked to another interface");
+    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IGMP_IO(work_a)->owe.v1, "an IGMPv1 Querier leaked to another interface");
 }
 
 // sec 6's send leave: "If the interface state says the Querier is running IGMPv1, this action SHOULD be
@@ -1140,11 +1140,11 @@ void test_a_v1_querier_suppresses_the_leave_message(void)
 
     leave_at(work_a, GROUP_A, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
-    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IGMP_IO(work_a)->send_leave, "sec 6 skips send leave under an IGMPv1 Querier");
+    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IGMP_IO(work_a)->owe.leave, "sec 6 skips send leave under an IGMPv1 Querier");
 
     leave_at(work_a, GROUP_A, 1u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
-    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->send_leave, "an IGMPv2 Querier must not suppress the Leave");
+    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->owe.leave, "an IGMPv2 Querier must not suppress the Leave");
 }
 
 // --- sec 3, sec 5 and sec 6 report received ----------------------------------
@@ -1158,18 +1158,18 @@ void test_another_hosts_report_stops_the_timer_and_clears_the_flag(void)
 {
     clear_v2(work_a);
     join_ok(work_a, GROUP_A, 0u, 0u, 0xFFFFFFFFu);
-    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->last_reporter);
+    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->view.last_reporter);
 
     report_at(work_a, GROUP_A, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_IDLE_MEMBER, IDEMIP_IGMP_IO(work_a)->state);
-    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IGMP_IO(work_a)->last_reporter, "sec 6 report received clears the flag");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_IDLE_MEMBER, IDEMIP_IGMP_IO(work_a)->view.state);
+    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IGMP_IO(work_a)->view.last_reporter, "sec 6 report received clears the flag");
     TEST_ASSERT_EQUAL_UINT32(0u, deadline_of(work_a, GROUP_A, 0u));
 
     // the timer was stopped, so no Report leaves the host however far the clock runs
     tick_at(work_a, 0xFFFFu);
     TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_IGMP_IO(work_a)->expired);
-    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IGMP_IO(work_a)->send_report, "a suppressed Report was still sent");
+    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IGMP_IO(work_a)->owe.report, "a suppressed Report was still sent");
 }
 
 // sec 6: a report received "is ignored for memberships in the Non-Member or Idle Member state".
@@ -1180,13 +1180,13 @@ void test_a_report_is_ignored_in_the_idle_member_state(void)
     run_timer_out(work_a, 100u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_IDLE_MEMBER, state_of(work_a, GROUP_A, 0u));
     find_at(work_a, GROUP_A, 0u);
-    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->last_reporter, "the fired timer must set the flag");
+    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->view.last_reporter, "the fired timer must set the flag");
 
     report_at(work_a, GROUP_A, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_IDLE_MEMBER, IDEMIP_IGMP_IO(work_a)->state);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_IDLE_MEMBER, IDEMIP_IGMP_IO(work_a)->view.state);
     find_at(work_a, GROUP_A, 0u);
-    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->last_reporter,
+    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->view.last_reporter,
                              "a Report in the Idle Member state cleared the flag");
 }
 
@@ -1231,11 +1231,11 @@ void test_an_expired_timer_sends_a_report_and_sets_the_flag(void)
     tick_at(work_a, 1u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_IGMP_IO(work_a)->expired);
-    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->send_report);
+    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->owe.report);
     TEST_ASSERT_EQUAL_HEX32(GROUP_A, IDEMIP_IGMP_IO(work_a)->group);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_IDLE_MEMBER, IDEMIP_IGMP_IO(work_a)->state);
-    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->last_reporter, "sec 6 timer expired sets the flag");
-    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IGMP_IO(work_a)->report_v1, "no IGMPv1 Querier was heard");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_IDLE_MEMBER, IDEMIP_IGMP_IO(work_a)->view.state);
+    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->view.last_reporter, "sec 6 timer expired sets the flag");
+    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IGMP_IO(work_a)->owe.v1, "no IGMPv1 Querier was heard");
 }
 
 // sec 6's timer expired event "may occur only in the Delaying Member state", and only once the deadline
@@ -1247,12 +1247,12 @@ void test_a_timer_that_has_not_expired_is_left_running(void)
     tick_at(work_a, IDEMIP_IGMP_UNSOLICITED_REPORT_MS - 1u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_IGMP_IO(work_a)->expired);
-    TEST_ASSERT_FALSE(IDEMIP_IGMP_IO(work_a)->send_report);
+    TEST_ASSERT_FALSE(IDEMIP_IGMP_IO(work_a)->owe.report);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_DELAYING_MEMBER, state_of(work_a, GROUP_A, 0u));
 
     tick_at(work_a, IDEMIP_IGMP_UNSOLICITED_REPORT_MS);
     TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_IGMP_IO(work_a)->expired);
-    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->send_report);
+    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->owe.report);
 }
 
 // Every timer that came due is counted, and one Report per call is handed out, so a caller ticks again
@@ -1271,12 +1271,12 @@ void test_a_sweep_counts_every_due_timer_and_hands_out_one_report_per_call(void)
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
         TEST_ASSERT_EQUAL_UINT8_MESSAGE((embed_u8)(3u - n), IDEMIP_IGMP_IO(work_a)->expired,
                                         "expired must count every timer this sweep found due");
-        TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->send_report);
+        TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->owe.report);
         seen[n] = IDEMIP_IGMP_IO(work_a)->group;
     }
     tick_at(work_a, 10u);
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, IDEMIP_IGMP_IO(work_a)->expired, "a timer fired twice");
-    TEST_ASSERT_FALSE(IDEMIP_IGMP_IO(work_a)->send_report);
+    TEST_ASSERT_FALSE(IDEMIP_IGMP_IO(work_a)->owe.report);
 
     TEST_ASSERT_TRUE_MESSAGE(seen[0] != seen[1] && seen[1] != seen[2] && seen[0] != seen[2],
                              "one group was reported twice while another was never reported");
@@ -1302,7 +1302,7 @@ void test_a_deadline_the_clock_wrapped_past_still_fires_once(void)
 
     tick_at(work_a, deadline); // the wrapped deadline, reached
     TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_IGMP_IO(work_a)->expired);
-    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->send_report);
+    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->owe.report);
 }
 
 // --- sec 6 leave group -------------------------------------------------------
@@ -1320,8 +1320,8 @@ void test_leave_from_idle_member_sends_a_leave_and_frees_the_entry(void)
 
     leave_at(work_a, GROUP_A, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
-    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->send_leave, "sec 3 sends a Leave when we were the last to report");
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_NON_MEMBER, IDEMIP_IGMP_IO(work_a)->state);
+    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->owe.leave, "sec 3 sends a Leave when we were the last to report");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_NON_MEMBER, IDEMIP_IGMP_IO(work_a)->view.state);
     TEST_ASSERT_NOT_EQUAL_UINT8(IDEMIP_IGMP_NONE, IDEMIP_IGMP_IO(work_a)->index);
 
     find_at(work_a, GROUP_A, 0u);
@@ -1338,11 +1338,11 @@ void test_leave_from_delaying_member_stops_the_timer(void)
 
     leave_at(work_a, GROUP_A, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
-    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->send_leave);
+    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->owe.leave);
 
     tick_at(work_a, IDEMIP_IGMP_UNSOLICITED_REPORT_MS);
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, IDEMIP_IGMP_IO(work_a)->expired, "a stopped timer still fired");
-    TEST_ASSERT_FALSE(IDEMIP_IGMP_IO(work_a)->send_report);
+    TEST_ASSERT_FALSE(IDEMIP_IGMP_IO(work_a)->owe.report);
 }
 
 // sec 3: "If it was not the last host to reply to a Query, it MAY send nothing as there must be another
@@ -1353,11 +1353,11 @@ void test_leave_sends_nothing_when_the_last_reporter_flag_is_clear(void)
     clear_v2(work_a);
     join_ok(work_a, GROUP_A, 0u, 0u, 0xFFFFFFFFu);
     report_at(work_a, GROUP_A, 0u); // another host reported, so the flag is cleared
-    TEST_ASSERT_FALSE(IDEMIP_IGMP_IO(work_a)->last_reporter);
+    TEST_ASSERT_FALSE(IDEMIP_IGMP_IO(work_a)->view.last_reporter);
 
     leave_at(work_a, GROUP_A, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
-    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IGMP_IO(work_a)->send_leave, "a Leave was sent with the flag cleared");
+    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IGMP_IO(work_a)->owe.leave, "a Leave was sent with the flag cleared");
 }
 
 // sec 6: leave group "may occur only in the Delaying Member and Idle Member states". A group the table
@@ -1368,7 +1368,7 @@ void test_leave_of_a_group_that_was_never_joined_is_refused(void)
     leave_at(work_a, GROUP_A, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IGMP_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IGMP_NONE, IDEMIP_IGMP_IO(work_a)->index);
-    TEST_ASSERT_FALSE(IDEMIP_IGMP_IO(work_a)->send_leave);
+    TEST_ASSERT_FALSE(IDEMIP_IGMP_IO(work_a)->owe.leave);
 }
 
 // A membership is a group on an interface, so leaving it on the other interface leaves nothing.
@@ -1393,9 +1393,9 @@ void test_find_reports_the_state_the_deadline_and_the_flag(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
     TEST_ASSERT_EQUAL_HEX32(GROUP_A, IDEMIP_IGMP_IO(work_a)->group);
     TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_IGMP_IO(work_a)->netif);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_DELAYING_MEMBER, IDEMIP_IGMP_IO(work_a)->state);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_DELAYING_MEMBER, IDEMIP_IGMP_IO(work_a)->view.state);
     TEST_ASSERT_EQUAL_UINT32(2000u + IDEMIP_IGMP_UNSOLICITED_REPORT_MS, IDEMIP_IGMP_IO(work_a)->deadline_ms);
-    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->last_reporter);
+    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->view.last_reporter);
 
     find_at(work_a, GROUP_A, 0u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_IGMP_IO(work_a)->status,
@@ -1576,11 +1576,11 @@ void test_a_v3_join_sends_a_to_ex_state_change_report(void)
 {
     Igmp.clear(work_a);
     join_ok(work_a, GROUP_A, 0u, 1000u, 0u);
-    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->send_v3);
-    TEST_ASSERT_FALSE(IDEMIP_IGMP_IO(work_a)->send_report);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_V3, IDEMIP_IGMP_IO(work_a)->version);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_EXCLUDE, IDEMIP_IGMP_IO(work_a)->mode);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_IDLE_MEMBER, IDEMIP_IGMP_IO(work_a)->state);
+    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->owe.v3);
+    TEST_ASSERT_FALSE(IDEMIP_IGMP_IO(work_a)->owe.report);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_V3, IDEMIP_IGMP_IO(work_a)->view.version);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_EXCLUDE, IDEMIP_IGMP_IO(work_a)->view.mode);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_IDLE_MEMBER, IDEMIP_IGMP_IO(work_a)->view.state);
 
     embed_u8 out[64];
     write_into(work_a, out, EMBED_SIZEOF(out));
@@ -1588,7 +1588,7 @@ void test_a_v3_join_sends_a_to_ex_state_change_report(void)
     TEST_ASSERT_EQUAL_UINT(16u, IDEMIP_IGMP_IO(work_a)->out_len);
     TEST_ASSERT_EQUAL_HEX32(IDEMIP_IGMP_V3_ROUTERS, IDEMIP_IGMP_IO(work_a)->dest);
     TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_IGMP_IO(work_a)->netif);
-    TEST_ASSERT_FALSE(IDEMIP_IGMP_IO(work_a)->more);
+    TEST_ASSERT_FALSE(IDEMIP_IGMP_IO(work_a)->owe.more);
     check_report(out, 16u, 1u);
     check_record(out + 8, IDEMIP_IGMP_TO_EX, 0u, GROUP_A);
 
@@ -1609,7 +1609,7 @@ void test_a_state_change_report_goes_robustness_times(void)
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, IDEMIP_IGMP_IO(work_a)->expired, "the range (0, ...) is open at zero");
     tick_at(work_a, 1000u + IDEMIP_IGMP_V3_UNSOLICITED_MS);
     TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_IGMP_IO(work_a)->expired);
-    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->send_v3);
+    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->owe.v3);
 
     embed_u8 out[64];
     write_into(work_a, out, EMBED_SIZEOF(out));
@@ -1628,13 +1628,13 @@ void test_a_v3_leave_sends_to_in_and_frees_the_entry_after_its_retransmission(vo
     Igmp.clear(work_a);
     join_ok(work_a, GROUP_A, 0u, 0u, 0u);
     tick_at(work_a, 5000u);
-    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->send_v3);
+    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->owe.v3);
 
     leave_at(work_a, GROUP_A, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
-    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->send_v3);
-    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IGMP_IO(work_a)->send_leave, "IGMPv3 mode sends no Leave Group");
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_NON_MEMBER, IDEMIP_IGMP_IO(work_a)->state);
+    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->owe.v3);
+    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IGMP_IO(work_a)->owe.leave, "IGMPv3 mode sends no Leave Group");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_NON_MEMBER, IDEMIP_IGMP_IO(work_a)->view.state);
     write_into(work_a, out, EMBED_SIZEOF(out));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
     check_report(out, IDEMIP_IGMP_IO(work_a)->out_len, 1u);
@@ -1653,7 +1653,7 @@ void test_a_v3_leave_sends_to_in_and_frees_the_entry_after_its_retransmission(vo
 
     tick_at(work_a, 10000u);
     TEST_ASSERT_EQUAL_HEX32(GROUP_A, IDEMIP_IGMP_IO(work_a)->group);
-    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->send_v3);
+    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->owe.v3);
     join_at(work_a, GROUP_B, 0u, 10000u, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
 }
@@ -1669,8 +1669,8 @@ void test_an_include_listen_sends_allow_for_its_sources(void)
     Igmp.clear(work_a);
     listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, both, 2u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
-    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->send_v3);
-    TEST_ASSERT_EQUAL_UINT8(2u, IDEMIP_IGMP_IO(work_a)->nsrc);
+    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->owe.v3);
+    TEST_ASSERT_EQUAL_UINT8(2u, IDEMIP_IGMP_IO(work_a)->view.nsrc);
 
     write_into(work_a, out, EMBED_SIZEOF(out));
     TEST_ASSERT_EQUAL_UINT(24u, IDEMIP_IGMP_IO(work_a)->out_len);
@@ -1708,7 +1708,7 @@ void test_a_source_list_change_sends_allow_and_block(void)
 
     // The retransmission carries both again, and then the state is spent.
     tick_at(work_a, IDEMIP_IGMP_V3_UNSOLICITED_MS);
-    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->send_v3);
+    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->owe.v3);
     write_into(work_a, out, EMBED_SIZEOF(out));
     TEST_ASSERT_EQUAL_UINT(32u, IDEMIP_IGMP_IO(work_a)->out_len);
     tick_at(work_a, 100000u);
@@ -1735,7 +1735,7 @@ void test_a_change_with_no_retransmission_room_is_busy_until_the_state_is_spent(
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status, "a BUSY change altered the record");
 
     tick_at(work_a, IDEMIP_IGMP_V3_UNSOLICITED_MS);
-    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->send_v3);
+    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->owe.v3);
     listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, third, 1u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
     find_from(work_a, GROUP_A, 0u, SRC_5);
@@ -1820,16 +1820,16 @@ void test_a_listen_that_changes_nothing_sends_nothing(void)
     Igmp.clear(work_a);
     listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, twice, 2u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_IGMP_IO(work_a)->nsrc);
+    TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_IGMP_IO(work_a)->view.nsrc);
 
     listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, twice, 1u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
-    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IGMP_IO(work_a)->send_v3, "an unchanged record sent a report");
+    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IGMP_IO(work_a)->owe.v3, "an unchanged record sent a report");
 
     listen_at(work_a, GROUP_B, 0u, IDEMIP_IGMP_INCLUDE, EMBED_NULL, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IGMP_NONE, IDEMIP_IGMP_IO(work_a)->index);
-    TEST_ASSERT_FALSE(IDEMIP_IGMP_IO(work_a)->send_v3);
+    TEST_ASSERT_FALSE(IDEMIP_IGMP_IO(work_a)->owe.v3);
 }
 
 // A new record on a full table is BUSY, as a join is.
@@ -1874,8 +1874,8 @@ void test_a_join_over_an_include_record_and_a_listen_over_a_join(void)
     listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, one, 1u);
     write_into(work_a, out, EMBED_SIZEOF(out));
     join_ok(work_a, GROUP_A, 0u, 0u, 0u);
-    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->send_v3);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_EXCLUDE, IDEMIP_IGMP_IO(work_a)->mode);
+    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->owe.v3);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_EXCLUDE, IDEMIP_IGMP_IO(work_a)->view.mode);
     write_into(work_a, out, EMBED_SIZEOF(out));
     check_record(out + 8, IDEMIP_IGMP_TO_EX, 0u, GROUP_A);
 
@@ -1884,7 +1884,7 @@ void test_a_join_over_an_include_record_and_a_listen_over_a_join(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
     leave_at(work_a, GROUP_A, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_IGMP_NON_MEMBER, IDEMIP_IGMP_IO(work_a)->state,
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_IGMP_NON_MEMBER, IDEMIP_IGMP_IO(work_a)->view.state,
                                   "a listen left the count of two joins standing");
     write_into(work_a, out, EMBED_SIZEOF(out));
     check_record(out + 8, IDEMIP_IGMP_TO_IN, 0u, GROUP_A);
@@ -1929,11 +1929,11 @@ void test_a_v3_general_query_reports_every_record_of_its_interface(void)
     query_at(.w = work_a, .netif = 0u, .general = EMBED_TRUE, .max_resp_ms = MAXRESP_10S, .now_ms = 60000u, .rand = 1u,
              .v3 = EMBED_TRUE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
-    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IGMP_IO(work_a)->send_v3, "sec 5.2: MUST NOT send a Report immediately");
+    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IGMP_IO(work_a)->owe.v3, "sec 5.2: MUST NOT send a Report immediately");
 
     tick_at(work_a, 60000u + MAXRESP_10S);
     TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_IGMP_IO(work_a)->expired);
-    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->send_v3);
+    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->owe.v3);
     write_into(work_a, out, EMBED_SIZEOF(out));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT(8u + 8u + 12u, IDEMIP_IGMP_IO(work_a)->out_len);
@@ -1957,17 +1957,17 @@ void test_a_general_query_response_spans_reports_that_one_buffer_does_not_hold(v
     tick_at(work_a, 50000u);
     query_at(.w = work_a, .general = EMBED_TRUE, .max_resp_ms = 0u, .now_ms = 60000u, .v3 = EMBED_TRUE);
     tick_at(work_a, 60000u);
-    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->send_v3, "a zero Max Resp Time arms the timer at the clock");
+    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->owe.v3, "a zero Max Resp Time arms the timer at the clock");
 
     write_into(work_a, out, 12u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_IGMP_IO(work_a)->status, "no record fits twelve octets");
     write_into(work_a, out, 16u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
-    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->more);
+    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->owe.more);
     check_record(out + 8, IDEMIP_IGMP_IS_EX, 0u, GROUP_A);
     write_into(work_a, out, 16u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
-    TEST_ASSERT_FALSE(IDEMIP_IGMP_IO(work_a)->more);
+    TEST_ASSERT_FALSE(IDEMIP_IGMP_IO(work_a)->owe.more);
     check_record(out + 8, IDEMIP_IGMP_IS_EX, 0u, GROUP_B);
 }
 
@@ -2005,7 +2005,7 @@ void test_a_sooner_general_query_response_covers_a_later_query(void)
 
     tick_at(work_a, 60000u);
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(1u, IDEMIP_IGMP_IO(work_a)->expired, "a covered Query armed a timer");
-    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->send_v3);
+    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->owe.v3);
     tick_at(work_a, 60000u + MAXRESP_10S);
     TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_IGMP_IO(work_a)->expired);
 
@@ -2014,7 +2014,7 @@ void test_a_sooner_general_query_response_covers_a_later_query(void)
              .v3 = EMBED_TRUE);
     query_at(.w = work_a, .general = EMBED_TRUE, .max_resp_ms = 0u, .now_ms = 80000u, .v3 = EMBED_TRUE);
     tick_at(work_a, 80000u);
-    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->send_v3, "rule 2 did not move the interface timer");
+    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->owe.v3, "rule 2 did not move the interface timer");
 }
 
 // sec 5.2 rule 3 and item 2: a Group-Specific Query schedules one response on the group timer, and the
@@ -2032,7 +2032,7 @@ void test_a_v3_group_specific_query_reports_the_one_record(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
     TEST_ASSERT_EQUAL_HEX32(GROUP_B, IDEMIP_IGMP_IO(work_a)->group);
     tick_at(work_a, 60000u + MAXRESP_1S);
-    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->send_v3);
+    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->owe.v3);
     TEST_ASSERT_EQUAL_HEX32(GROUP_B, IDEMIP_IGMP_IO(work_a)->group);
     write_into(work_a, out, EMBED_SIZEOF(out));
     TEST_ASSERT_EQUAL_UINT(16u, IDEMIP_IGMP_IO(work_a)->out_len);
@@ -2057,7 +2057,7 @@ void test_a_source_specific_query_on_include_reports_the_intersection(void)
     query_at(.w = work_a, .group = GROUP_A, .max_resp_ms = MAXRESP_1S, .now_ms = 60000u, .v3 = EMBED_TRUE, .nsrc = 2u,
              .sources = queried);
     tick_at(work_a, 60000u + MAXRESP_1S);
-    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->send_v3);
+    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->owe.v3);
     write_into(work_a, out, EMBED_SIZEOF(out));
     TEST_ASSERT_EQUAL_UINT(20u, IDEMIP_IGMP_IO(work_a)->out_len);
     check_record(out + 8, IDEMIP_IGMP_IS_IN, 1u, GROUP_A);
@@ -2113,7 +2113,7 @@ void test_pending_source_queries_merge_and_a_group_query_clears_the_list(void)
     query_at(.w = work_a, .group = GROUP_A, .max_resp_ms = MAXRESP_1S, .now_ms = 60000u, .v3 = EMBED_TRUE, .nsrc = 1u,
              .sources = queried + 4);
     tick_at(work_a, 60000u + MAXRESP_1S);
-    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->send_v3, "the earlier delay did not win");
+    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->owe.v3, "the earlier delay did not win");
     write_into(work_a, out, EMBED_SIZEOF(out));
     check_record(out + 8, IDEMIP_IGMP_IS_IN, 2u, GROUP_A);
 
@@ -2124,7 +2124,7 @@ void test_pending_source_queries_merge_and_a_group_query_clears_the_list(void)
     query_at(.w = work_a, .group = GROUP_A, .max_resp_ms = MAXRESP_1S, .now_ms = 66000u, .v3 = EMBED_TRUE, .nsrc = 1u,
              .sources = queried);
     tick_at(work_a, 66000u);
-    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->send_v3, "a passed deadline was moved later");
+    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->owe.v3, "a passed deadline was moved later");
     write_into(work_a, out, EMBED_SIZEOF(out));
     check_record(out + 8, IDEMIP_IGMP_IS_IN, 1u, GROUP_A);
 
@@ -2144,7 +2144,7 @@ void test_pending_source_queries_merge_and_a_group_query_clears_the_list(void)
     query_at(.w = work_a, .group = GROUP_A, .max_resp_ms = MAXRESP_1S, .now_ms = 80000u, .v3 = EMBED_TRUE, .nsrc = 1u,
              .sources = queried + 4);
     tick_at(work_a, 80000u + MAXRESP_1S);
-    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->send_v3);
+    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->owe.v3);
     write_into(work_a, out, EMBED_SIZEOF(out));
     check_record(out + 8, IDEMIP_IGMP_IS_EX, 0u, GROUP_A);
 }
@@ -2168,9 +2168,9 @@ void test_a_source_response_that_comes_out_empty_sends_nothing(void)
     tick_at(work_a, 60000u + MAXRESP_1S);
     TEST_ASSERT_EQUAL_HEX32(GROUP_A, IDEMIP_IGMP_IO(work_a)->group);
     TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_IGMP_IO(work_a)->expired);
-    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IGMP_IO(work_a)->send_v3, "an empty IS_IN was sent");
+    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IGMP_IO(work_a)->owe.v3, "an empty IS_IN was sent");
     tick_at(work_a, 60000u + MAXRESP_1S);
-    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->send_v3, "the State-Change retransmission still goes");
+    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->owe.v3, "the State-Change retransmission still goes");
 }
 
 // sec 4.1.6: "If non-zero, the QRV field contains the [Robustness Variable] value used by the querier",
@@ -2186,9 +2186,9 @@ void test_a_v3_query_gives_the_interface_its_robustness_for_reports_alone(void)
     // Three State-Change Reports at a QRV of 3.
     join_ok(work_a, GROUP_A, 0u, 0u, 0u);
     tick_at(work_a, 2000u);
-    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->send_v3);
+    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->owe.v3);
     tick_at(work_a, 4000u);
-    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->send_v3, "the third report did not go");
+    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->owe.v3, "the third report did not go");
     tick_at(work_a, 6000u);
     TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_IGMP_IO(work_a)->expired);
 
@@ -2198,9 +2198,9 @@ void test_a_v3_query_gives_the_interface_its_robustness_for_reports_alone(void)
     tick_at(work_a, 10000u + 260000u - 1u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
     join_ok(work_a, GROUP_B, 0u, 0u, 0u);
-    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->send_report);
+    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->owe.report);
     tick_at(work_a, 10000u + 260000u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_V3, IDEMIP_IGMP_IO(work_a)->version);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_V3, IDEMIP_IGMP_IO(work_a)->view.version);
 }
 
 // RFC 9776 sec 7.2.1: "The Host Compatibility Mode variable value MUST NOT be changed by an older version
@@ -2214,19 +2214,19 @@ void test_an_older_group_specific_query_does_not_change_the_mode(void)
     tick_at(work_a, 50000u);
     query_at(.w = work_a, .group = GROUP_A, .now_ms = 60000u, .rand = 0xFFFFFFFFu, .v1 = EMBED_TRUE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_IGMP_V3, IDEMIP_IGMP_IO(work_a)->version, "a zero code changed the mode");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_IGMP_V3, IDEMIP_IGMP_IO(work_a)->view.version, "a zero code changed the mode");
     tick_at(work_a, 60000u);
-    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IGMP_IO(work_a)->send_v3, "the zero code was read as no delay");
+    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IGMP_IO(work_a)->owe.v3, "the zero code was read as no delay");
     tick_at(work_a, 60000u + MAXRESP_10S);
-    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->send_v3);
+    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->owe.v3);
 
     query_at(.w = work_a, .group = GROUP_A, .max_resp_ms = MAXRESP_1S, .now_ms = 80000u, .rand = 1u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_V3, IDEMIP_IGMP_IO(work_a)->version);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_V3, IDEMIP_IGMP_IO(work_a)->view.version);
 
     // In IGMPv2 mode the same Query leaves the mode at IGMPv2.
     clear_v2(work_b);
     query_at(.w = work_b, .group = GROUP_A, .now_ms = 1000u, .v1 = EMBED_TRUE);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_V2, IDEMIP_IGMP_IO(work_b)->version);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_V2, IDEMIP_IGMP_IO(work_b)->view.version);
 }
 
 // A Query no wire carries is refused: one that is both IGMPv1 and IGMPv3, a QRV past three bits, a Max
@@ -2259,7 +2259,7 @@ void test_the_v3_draw_falls_back_inside_the_range(void)
     tick_at(work_a, 60000u + 1464470u - 1u);
     TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_IGMP_IO(work_a)->expired);
     tick_at(work_a, 60000u + 1464470u);
-    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->send_v3);
+    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->owe.v3);
 }
 
 // --- sec 7.2, the compatibility modes ----------------------------------------
@@ -2276,9 +2276,9 @@ void test_a_mode_change_on_one_interface_leaves_the_other_alone(void)
     Igmp.clear(work_a);
     join_ok(work_a, GROUP_A, 1u, 0u, 0u);
     query_at(.w = work_a, .netif = 0u, .general = EMBED_TRUE, .max_resp_ms = MAXRESP_10S);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_V2, IDEMIP_IGMP_IO(work_a)->version);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_V2, IDEMIP_IGMP_IO(work_a)->view.version);
     tick_at(work_a, IDEMIP_IGMP_V3_UNSOLICITED_MS);
-    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->send_v3, "interface 1 lost its retransmission");
+    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->owe.v3, "interface 1 lost its retransmission");
     TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_IGMP_IO(work_a)->netif);
 }
 
@@ -2293,7 +2293,7 @@ void test_a_mode_change_cancels_every_pending_response(void)
 
     query_at(.w = work_a, .netif = 0u, .general = EMBED_TRUE, .group = 0u, .max_resp_ms = MAXRESP_10S, .now_ms = 0u,
              .rand = 1u, .v1 = EMBED_FALSE);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_V2, IDEMIP_IGMP_IO(work_a)->version);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_V2, IDEMIP_IGMP_IO(work_a)->view.version);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_DELAYING_MEMBER, state_of(work_a, GROUP_A, 0u));
 
     embed_u8 out[64];
@@ -2304,7 +2304,7 @@ void test_a_mode_change_cancels_every_pending_response(void)
         join_ok(work_a, GROUP_C + i, 0u, 0u, 0u);
     }
     tick_at(work_a, 1000u);
-    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IGMP_IO(work_a)->send_v3, "a cancelled retransmission fired");
+    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IGMP_IO(work_a)->owe.v3, "a cancelled retransmission fired");
 }
 
 // In the IGMPv2 mode of RFC 9776 a host acts "using only the IGMPv2 protocol", so an IGMPv3 Query runs the RFC 2236
@@ -2322,18 +2322,18 @@ void test_the_igmpv2_mode_runs_igmpv2_over_every_query_and_listen(void)
     const embed_u32 two[1] = {SRC_2};
     clear_v2(work_a);
     listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, one, 1u);
-    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->send_report);
-    TEST_ASSERT_FALSE(IDEMIP_IGMP_IO(work_a)->send_v3);
+    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->owe.report);
+    TEST_ASSERT_FALSE(IDEMIP_IGMP_IO(work_a)->owe.v3);
     listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, two, 1u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
-    TEST_ASSERT_FALSE(IDEMIP_IGMP_IO(work_a)->send_report);
-    TEST_ASSERT_FALSE(IDEMIP_IGMP_IO(work_a)->send_v3);
+    TEST_ASSERT_FALSE(IDEMIP_IGMP_IO(work_a)->owe.report);
+    TEST_ASSERT_FALSE(IDEMIP_IGMP_IO(work_a)->owe.v3);
 
     report_at(work_a, GROUP_A, 0u);
     query_at(.w = work_a, .group = GROUP_A, .max_resp_ms = MAXRESP_V3_WIDEST, .now_ms = 1000u, .rand = 0xFFFFFFFFu,
              .v3 = EMBED_TRUE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_IGMP_V2, IDEMIP_IGMP_IO(work_a)->version,
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_IGMP_V2, IDEMIP_IGMP_IO(work_a)->view.version,
                                   "an IGMPv3 Query sets no Querier Present timer");
     const embed_u32 deadline = deadline_of(work_a, GROUP_A, 0u);
     TEST_ASSERT_GREATER_THAN_UINT32(1000u + MAXRESP_WIDEST, deadline);
@@ -2341,7 +2341,7 @@ void test_the_igmpv2_mode_runs_igmpv2_over_every_query_and_listen(void)
 
     listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, EMBED_NULL, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
-    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IGMP_IO(work_a)->send_leave, "the flag was clear, so no Leave");
+    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IGMP_IO(work_a)->owe.leave, "the flag was clear, so no Leave");
     find_at(work_a, GROUP_A, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IGMP_IO(work_a)->status);
 }
@@ -2359,7 +2359,7 @@ void test_an_older_report_does_not_suppress_an_igmpv3_response(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
     TEST_ASSERT_EQUAL_HEX32(GROUP_A, IDEMIP_IGMP_IO(work_a)->group);
     tick_at(work_a, 60000u + MAXRESP_1S);
-    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->send_v3);
+    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->owe.v3);
 
     leave_at(work_a, GROUP_A, 0u);
     report_at(work_a, GROUP_A, 0u);
@@ -2382,7 +2382,7 @@ void test_a_source_the_retransmission_state_holds_needs_no_more_room(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
     listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, both, 2u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
-    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->send_v3);
+    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->owe.v3);
 }
 
 // INCLUDE {S1, S2} to INCLUDE {S1} is "ALLOW (B-A), BLOCK (A-B)" with B-A empty, so only the BLOCK
@@ -2430,7 +2430,7 @@ void test_a_source_change_during_a_filter_mode_change_waits_for_it(void)
 
     // The Filter-Mode-Change records are spent, so the source counters run their full count of two.
     tick_at(work_a, 60000u);
-    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->send_v3);
+    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->owe.v3);
     write_into(work_a, out, EMBED_SIZEOF(out));
     check_record(out + 8, IDEMIP_IGMP_ALLOW, 1u, GROUP_A);
     TEST_ASSERT_EQUAL_HEX32(
@@ -2439,7 +2439,7 @@ void test_a_source_change_during_a_filter_mode_change_waits_for_it(void)
     TEST_ASSERT_EQUAL_HEX32(
         SRC_1, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = out + 28, .width = MMGR_ENDIAN_32));
     tick_at(work_a, 70000u);
-    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->send_v3, "the source counters did not wait");
+    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->owe.v3, "the source counters did not wait");
     tick_at(work_a, 80000u);
     TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_IGMP_IO(work_a)->expired);
 }
@@ -2458,7 +2458,7 @@ void test_timers_wait_for_their_deadlines_and_two_interfaces_fire_together(void)
     tick_at(work_a, 60000u);
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, IDEMIP_IGMP_IO(work_a)->expired, "a group timer fired early");
     tick_at(work_a, 60000u + MAXRESP_1S);
-    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->send_v3);
+    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->owe.v3);
 
     query_at(.w = work_a, .netif = 0u, .general = EMBED_TRUE, .now_ms = 70000u, .v3 = EMBED_TRUE);
     query_at(.w = work_a, .netif = 1u, .general = EMBED_TRUE, .now_ms = 70000u, .v3 = EMBED_TRUE);
@@ -2487,10 +2487,10 @@ void test_a_query_response_with_no_record_left_sends_nothing(void)
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IGMP_NONE, IDEMIP_IGMP_IO(work_a)->index);
 
     tick_at(work_a, 62000u);
-    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->send_v3, "the leave's retransmission did not go");
+    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->owe.v3, "the leave's retransmission did not go");
     tick_at(work_a, 60000u + MAXRESP_10S);
     TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_IGMP_IO(work_a)->expired);
-    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IGMP_IO(work_a)->send_v3, "a response for no record went out");
+    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IGMP_IO(work_a)->owe.v3, "a response for no record went out");
 }
 
 // sec 7.2.1: the mode is IGMPv1 while the IGMPv1 timer runs, then IGMPv2 while the IGMPv2 timer runs.
@@ -2500,17 +2500,17 @@ void test_an_igmpv1_timer_that_expires_first_leaves_the_igmpv2_mode(void)
     Igmp.clear(work_a);
     query_at(.w = work_a, .general = EMBED_TRUE, .v1 = EMBED_TRUE);
     query_at(.w = work_a, .general = EMBED_TRUE, .max_resp_ms = MAXRESP_10S, .now_ms = 100000u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_V1, IDEMIP_IGMP_IO(work_a)->version);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_V1, IDEMIP_IGMP_IO(work_a)->view.version);
     tick_at(work_a, OLDER_MS);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_V2, IDEMIP_IGMP_IO(work_a)->version);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_V2, IDEMIP_IGMP_IO(work_a)->view.version);
     tick_at(work_a, 100000u + OLDER_MS);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_V3, IDEMIP_IGMP_IO(work_a)->version);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_V3, IDEMIP_IGMP_IO(work_a)->view.version);
 
     // An IGMPv1 timer alone goes straight back to IGMPv3.
     Igmp.clear(work_a);
     query_at(.w = work_a, .general = EMBED_TRUE, .v1 = EMBED_TRUE);
     tick_at(work_a, OLDER_MS);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_V3, IDEMIP_IGMP_IO(work_a)->version);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_V3, IDEMIP_IGMP_IO(work_a)->view.version);
 }
 
 // RFC 2236 sec 3 resets a timer only "if the requested Max Response Time is less than the remaining
@@ -2584,7 +2584,7 @@ void test_rfc4604_a_listen_with_no_source_is_refused_in_the_ssm_range(void)
         Igmp.clear(work_a);
         join_at(work_a, in_range[i], 0u, 0u, 1u);
         TEST_ASSERT_EQUAL_INT_MESSAGE(want, IDEMIP_IGMP_IO(work_a)->status, "a join with no source");
-        TEST_ASSERT_EQUAL_INT(!IDEMIP_ENABLE_SSM, IDEMIP_IGMP_IO(work_a)->send_v3);
+        TEST_ASSERT_EQUAL_INT(!IDEMIP_ENABLE_SSM, IDEMIP_IGMP_IO(work_a)->owe.v3);
         Igmp.clear(work_a);
         listen_at(work_a, in_range[i], 0u, IDEMIP_IGMP_EXCLUDE, EMBED_NULL, 0u);
         TEST_ASSERT_EQUAL_INT_MESSAGE(want, IDEMIP_IGMP_IO(work_a)->status, "a listen in EXCLUDE mode");
@@ -2622,7 +2622,7 @@ void test_rfc9776_an_older_query_is_reported_for_the_log(void)
 
     query_at(.w = work_a, .group = SSM_GROUP, .max_resp_ms = MAXRESP_1S);
     TEST_ASSERT_EQUAL_INT_MESSAGE(on, IDEMIP_IGMP_IO(work_a)->ssm_older, "an IGMPv2 Query for the group");
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_V3, IDEMIP_IGMP_IO(work_a)->version);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_V3, IDEMIP_IGMP_IO(work_a)->view.version);
     query_at(.w = work_a, .general = EMBED_TRUE, .max_resp_ms = MAXRESP_10S);
     TEST_ASSERT_EQUAL_INT_MESSAGE(on, IDEMIP_IGMP_IO(work_a)->ssm_older, "an IGMPv2 General Query");
     query_at(.w = work_a, .general = EMBED_TRUE, .v1 = EMBED_TRUE);
@@ -2652,16 +2652,16 @@ void test_rfc9776_the_host_compatibility_mode_can_be_disabled(void)
                  .rand = 0x1234567u, .v1 = (embed_bool)v1);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
 #if IDEMIP_ENABLE_SSM
-        TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_IGMP_V3, IDEMIP_IGMP_IO(work_a)->version, "the mode changed");
+        TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_IGMP_V3, IDEMIP_IGMP_IO(work_a)->view.version, "the mode changed");
         TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->ssm_older);
         tick_at(work_a, now_ms + MAXRESP_10S);
-        TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->send_v3, "no IGMPv3 response");
+        TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->owe.v3, "no IGMPv3 response");
         write_into(work_a, out, EMBED_SIZEOF(out));
         check_report(out, IDEMIP_IGMP_IO(work_a)->out_len, 1u);
         check_record(out + 8, IDEMIP_IGMP_IS_IN, 1u, SSM_GROUP);
 #else
         (void)out;
-        TEST_ASSERT_EQUAL_INT(v1 ? IDEMIP_IGMP_V1 : IDEMIP_IGMP_V2, IDEMIP_IGMP_IO(work_a)->version);
+        TEST_ASSERT_EQUAL_INT(v1 ? IDEMIP_IGMP_V1 : IDEMIP_IGMP_V2, IDEMIP_IGMP_IO(work_a)->view.version);
 #endif
     }
 }
@@ -2682,7 +2682,7 @@ void test_rfc4604_an_older_report_does_not_suppress_the_record_of_a_channel(void
     query_at(.w = work_a, .group = SSM_GROUP, .max_resp_ms = MAXRESP_1S, .now_ms = 60000u, .rand = 5u);
     report_at(work_a, SSM_GROUP, 0u);
     tick_at(work_a, 60000u + MAXRESP_1S);
-    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->send_v3, "the older Report suppressed the record");
+    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->owe.v3, "the older Report suppressed the record");
     write_into(work_a, out, EMBED_SIZEOF(out));
     check_record(out + 8, IDEMIP_IGMP_IS_IN, 1u, SSM_GROUP);
 }

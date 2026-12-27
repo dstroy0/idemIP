@@ -367,7 +367,7 @@ typedef struct
  * @var OutputForwardArgs::hdr         its header as the next link gets it, with the lower Time to Live or Hop Limit
  * @var OutputForwardArgs::payload     the octets behind that header, copied before the call returns
  * @var OutputForwardArgs::next_hop    the address to resolve, 4 octets or 16, in the order of the wire
- * @var OutputForwardArgs::probe       a gateway of IPv4 that needs a probe (@ref Ip4RouteIo::probe), or 0
+ * @var OutputForwardArgs::probe       a gateway of IPv4 that needs a probe (@ref Ip4RouteAsk::addr), or 0
  * @var OutputForwardArgs::hdr_len     octets of @c hdr, the options of IPv4 among them
  * @var OutputForwardArgs::payload_len octets of @c payload
  * @var OutputForwardArgs::mtu         the MTU of the next link. A longer datagram of IPv4 goes in fragments
@@ -413,25 +413,50 @@ typedef struct
 #endif
 } OutputRankArgs;
 
+#if IDEMIP_ENABLE_FORWARD
+/** @brief The datagram that undelivered gives back. */
+typedef struct
+{
+    const embed_u8 *frame;
+    embed_u16 len;
+} OutputBack;
+#endif
+
+/** @brief The way of a datagram. */
+typedef struct
+{
+#if IDEMIP_ENABLE_IPV4
+    embed_u32 src;
+    embed_u32 next_hop;
+#endif
+#if IDEMIP_ENABLE_IPV6
+    embed_u8 src6[IDEMIP_IP6_ADDR_LEN];
+    embed_u8 next_hop6[IDEMIP_IP6_ADDR_LEN];
+    embed_u8 hop_limit;
+#endif
+    embed_u16 mtu;
+    embed_u8 netif;
+} OutputPath;
+
 /**
  * @brief The operands and results of a call, in the caller's borrow.
  *
  * @var OutputIo::now_ms   the millisecond clock the caller read before the call
  * @var OutputIo::status   what the call reports: OK, BUSY, or ERR
  * @var OutputIo::error    why an ERR
- * @var OutputIo::src      the source address of the path, host order
- * @var OutputIo::next_hop the address that ARP resolves: the destination itself, or a gateway
- * @var OutputIo::mtu      the longest datagram that the path takes in one frame: the MTU of the interface, or the path
- *                         MTU of RFC 1191 or RFC 8201 where the path has a lower one
- * @var OutputIo::netif    the interface, or IDEMIP_OUTPUT_NETIF_ANY for a datagram to this host
+ * @var OutputPath::src      the source address of the path, host order
+ * @var OutputPath::next_hop the address that ARP resolves: the destination itself, or a gateway
+ * @var OutputPath::mtu      the longest datagram that the path takes in one frame: the MTU of the interface, or the
+ * path MTU of RFC 1191 or RFC 8201 where the path has a lower one
+ * @var OutputPath::netif    the interface, or IDEMIP_OUTPUT_NETIF_ANY for a datagram to this host
  * @var OutputIo::label_len the octets that the label of path4 adds to each header, which come off @c mtu
  * @var OutputIo::frames   frames that the call gave to a ring
- * @var OutputIo::src6      the source address of an IPv6 path
- * @var OutputIo::next_hop6 the address that Neighbor Discovery resolves: the destination itself, or a router
- * @var OutputIo::hop_limit the default Hop Limit of an IPv6 path
- * @var OutputIo::frame     the datagram that undelivered gives back, behind an Ethernet header to this node. It stands
- *                          until the next call
- * @var OutputIo::frame_len octets of @c frame
+ * @var OutputPath::src6      the source address of an IPv6 path
+ * @var OutputPath::next_hop6 the address that Neighbor Discovery resolves: the destination itself, or a router
+ * @var OutputPath::hop_limit the default Hop Limit of an IPv6 path
+ * @var OutputBack::frame     the datagram that undelivered gives back, behind an Ethernet header to this node. It
+ * stands until the next call
+ * @var OutputBack::len octets of @c frame
  */
 typedef struct
 {
@@ -451,31 +476,22 @@ typedef struct
 #endif
 #if IDEMIP_ENABLE_FORWARD
     OutputForwardArgs forward_args;
-    const embed_u8 *frame;
-    embed_u16 frame_len;
 #endif
     OutputRankArgs rank_args;
 
     embed_u32 now_ms;
 
-#if IDEMIP_ENABLE_IPV4
-    embed_u32 src;
-    embed_u32 next_hop;
-#endif
-#if IDEMIP_ENABLE_IPV6
-    embed_u8 src6[IDEMIP_IP6_ADDR_LEN];
-    embed_u8 next_hop6[IDEMIP_IP6_ADDR_LEN];
-    embed_u8 hop_limit;
-#endif
-    embed_u16 mtu;
     embed_u16 frames;
     IdemIpStatus status;
     embed_u32 until_ms;
     IdemIpOutputError error;
-    embed_u8 netif;
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
     embed_u8 label_len;
 #endif
+#if IDEMIP_ENABLE_FORWARD
+    OutputBack back;
+#endif
+    OutputPath path;
 } OutputIo;
 
 // ---------------------------------------------------------------------------
@@ -537,9 +553,9 @@ typedef struct
  * @var OutputNs::forward  send one datagram of another host. BUSY and ERR as send4 has them, and the datagram is a
  *                         discard with each. It counts in OutForwDatagrams, and not in OutRequests
  * @var OutputNs::undelivered give back one datagram of another host whose next hop gave no answer, in
- *                         @ref OutputIo::frame, with the interface it came on in @ref OutputIo::netif. Its source gets
- * a Destination Unreachable (RFC 1812 sec 4.3.3.1, RFC 4861 sec 7.2.2), and the tick of tick.h sends that. BUSY for
- * none
+ *                         @ref OutputBack::frame, with the interface it came on in @ref OutputPath::netif. Its source
+ * gets a Destination Unreachable (RFC 1812 sec 4.3.3.1, RFC 4861 sec 7.2.2), and the tick of tick.h sends that. BUSY
+ * for none
  * @var OutputNs::rank    put the addresses of a name in the order of their use: IPv6 by RFC 6724 sec 6, and IPv4 with a
  *                        connected network first and an address with no path last (RFC 1123 sec 6.1.3.4). ERR writes
  *                        nothing

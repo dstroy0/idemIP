@@ -337,7 +337,7 @@ static embed_bool probe_if_addr6(embed_u8 *netif, embed_u8 index, const embed_u8
     {
         ni->addr6_args.index = index;
         ni->addr6_args.slot = slot;
-        Netif.get_addr6(netif);
+        NetifAddr6.get(netif);
         if (ni->status == IDEMIP_OK &&
             (ni->addr6_state == IDEMIP_NETIF_ADDR6_PREFERRED || ni->addr6_state == IDEMIP_NETIF_ADDR6_DEPRECATED ||
              ni->addr6_state == IDEMIP_NETIF_ADDR6_OPTIMISTIC) &&
@@ -504,7 +504,7 @@ static embed_u32 probe_nd6(embed_u8 *nd6, const ProbeQuery *query, IdemIpProbeSt
     if (query->afi == IDEMIP_ICMP_PROBE_AFI_IP6)
     {
         io->neighbor_args.addr = query->data;
-        Nd6.neighbor_find(nd6);
+        Nd6Cache.neighbor_find(nd6);
         if (io->status == IDEMIP_OK)
         {
             *state = probe_nd6_state(io->state);
@@ -519,7 +519,7 @@ static embed_u32 probe_nd6(embed_u8 *nd6, const ProbeQuery *query, IdemIpProbeSt
     for (embed_u8 at = 0u; at < (embed_u8)IDEMIP_ND6_NUM_NEIGHBORS; at++)
     {
         io->neighbor_args.index = at;
-        Nd6.neighbor_get(nd6);
+        Nd6Cache.neighbor_get(nd6);
         if (io->status == IDEMIP_OK && io->lladdr != EMBED_NULL &&
             idemip_bytes_eq(io->lladdr, query->data, IDEMIP_MAC_LEN))
         {

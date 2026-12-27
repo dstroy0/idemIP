@@ -312,12 +312,12 @@ static void mld6_report_entry(embed_u8 *work, embed_u8 index)
     io->index = index;
     io->group = g->group;
     io->deadline_ms = g->deadline_ms;
-    io->state = g->state;
-    io->mode = g->mode;
-    io->nsrc = g->src_count;
+    io->view.state = g->state;
+    io->view.mode = g->mode;
+    io->view.nsrc = g->src_count;
     io->netif = g->netif;
-    io->last_reporter = g->last_reporter;
-    io->v1 = MLD6_CTX(work)->link[g->netif].v1;
+    io->view.last_reporter = g->last_reporter;
+    io->owe.v1 = MLD6_CTX(work)->link[g->netif].v1;
 }
 
 // An entry that neither listens nor retransmits a change holds nothing, so it frees. Its bytes stay
@@ -539,7 +539,7 @@ static void mld6_change_fire(embed_u8 *work, embed_u8 i, embed_u32 now_ms, embed
     {
         g->rtx_deadline_ms = now_ms + mld6_draw_open(mixer, (embed_u32)IDEMIP_MLD6_UNSOLICITED_MS);
     }
-    MLD6_IO(work)->send_v2 = EMBED_TRUE;
+    MLD6_IO(work)->owe.v2 = EMBED_TRUE;
     MLD6_IO(work)->netif = g->netif;
 }
 
@@ -569,17 +569,17 @@ static void mld6_listen_v1(embed_u8 *work, embed_u8 index, embed_bool was, embed
     Mld6GroupFields *g = MLD6_GROUP_AT(work, index);
     if (was && !want)
     {
-        io->send_done = io->group_args.done_always ? mld6_reportable(g->group) : g->last_reporter;
-        io->last_reporter = g->last_reporter;
+        io->owe.done = io->group_args.done_always ? mld6_reportable(g->group) : g->last_reporter;
+        io->view.last_reporter = g->last_reporter;
         EMBED_CALL(memor.set, MemoriaCfg, .dst = (embed_u8 *)g, .val = 0, .bytes = EMBED_SIZEOF(Mld6GroupFields));
         io->index = index;
         io->group = io->group_args.group;
         io->deadline_ms = 0u;
-        io->state = IDEMIP_MLD6_NON_LISTENER;
-        io->mode = IDEMIP_MLD6_INCLUDE;
-        io->nsrc = 0u;
+        io->view.state = IDEMIP_MLD6_NON_LISTENER;
+        io->view.mode = IDEMIP_MLD6_INCLUDE;
+        io->view.nsrc = 0u;
         io->netif = io->group_args.netif;
-        io->v1 = EMBED_TRUE;
+        io->owe.v1 = EMBED_TRUE;
         io->status = IDEMIP_OK;
         return;
     }
@@ -591,7 +591,7 @@ static void mld6_listen_v1(embed_u8 *work, embed_u8 index, embed_bool was, embed
             g->state = IDEMIP_MLD6_DELAYING_LISTENER;
             g->last_reporter = EMBED_TRUE;
             g->deadline_ms = io->group_args.now_ms + mld6_draw(&mixer, (embed_u32)IDEMIP_MLD6_JOIN_DELAY_MS);
-            io->send_report = EMBED_TRUE;
+            io->owe.report = EMBED_TRUE;
         }
         else
         {
@@ -718,9 +718,9 @@ static void mld6_listen_to(embed_u8 *work, IdemIpMld6Mode mode, const embed_u8 *
     const Mld6Ctx *ctx = MLD6_CTX(work);
     io->status = IDEMIP_ERR;
     io->index = IDEMIP_MLD6_NONE;
-    io->send_report = EMBED_FALSE;
-    io->send_done = EMBED_FALSE;
-    io->send_v2 = EMBED_FALSE;
+    io->owe.report = EMBED_FALSE;
+    io->owe.done = EMBED_FALSE;
+    io->owe.v2 = EMBED_FALSE;
     if (!ctx->ready || io->group_args.group == EMBED_NULL || io->group_args.netif >= IDEMIP_NETIF_COUNT)
     {
         return;
@@ -1036,7 +1036,7 @@ static void mld6_write_general(embed_u8 *work, embed_word *at, embed_u16 *nrec)
         if (*at + len > io->write_args.cap)
         {
             ctx->cursor = i;
-            io->more = EMBED_TRUE;
+            io->owe.more = EMBED_TRUE;
             return;
         }
         *at += mld6_current_put(io->write_args.out + *at, g);
@@ -1164,19 +1164,19 @@ static embed_bool mld6_hold(embed_u8 *work)
     Mld6Io *const io = MLD6_IO(work);
     Mld6Ctx *const ctx = MLD6_CTX(work);
     embed_u8 *const out = work + IDEMIP_MLD6_OFF_REPORT;
-    if (io->send_report || io->send_done)
+    if (io->owe.report || io->owe.done)
     {
-        idemip_icmp6_hdr_write(out, (embed_u8)(io->send_done ? IDEMIP_ICMP6_MLD_DONE : IDEMIP_ICMP6_MLD_REPORT), 0u);
+        idemip_icmp6_hdr_write(out, (embed_u8)(io->owe.done ? IDEMIP_ICMP6_MLD_DONE : IDEMIP_ICMP6_MLD_REPORT), 0u);
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + IDEMIP_ICMP6_OFF_MLD_MAX_RESP, .val = 0u,
                    .width = MMGR_ENDIAN_16);
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + IDEMIP_ICMP6_OFF_MLD_RESERVED, .val = 0u,
                    .width = MMGR_ENDIAN_16);
         mld6_copy(out + IDEMIP_ICMP6_OFF_MLD_GROUP, io->group);
-        mld6_copy(ctx->held_dst, io->send_done ? routers : io->group);
+        mld6_copy(ctx->held_dst, io->owe.done ? routers : io->group);
         ctx->held_len = (embed_u16)IDEMIP_ICMP6_MLD_MSG_LEN;
         ctx->held_netif = io->netif;
-        io->send_report = EMBED_FALSE;
-        io->send_done = EMBED_FALSE;
+        io->owe.report = EMBED_FALSE;
+        io->owe.done = EMBED_FALSE;
         return EMBED_TRUE;
     }
     if (ctx->fired == MLD6_FIRED_NONE)
@@ -1203,11 +1203,11 @@ static embed_bool mld6_source(embed_u8 *work, embed_u8 netif, embed_u32 now_ms, 
     send->path6_args = (OutputPath6Args){.dst = s_mld6_v2_routers, .netif = netif};
     Output.path6(output);
     const embed_bool named =
-        (embed_bool)(send->status == IDEMIP_OK && idemip_ip6_addr_type(send->src6) == IDEMIP_IP6_TYPE_LINK_LOCAL);
+        (embed_bool)(send->status == IDEMIP_OK && idemip_ip6_addr_type(send->path.src6) == IDEMIP_IP6_TYPE_LINK_LOCAL);
     mmgr_buf_zero(src, IDEMIP_IP6_ADDR_LEN);
     if (named)
     {
-        mld6_copy(src, send->src6);
+        mld6_copy(src, send->path.src6);
     }
     return named;
 }
@@ -1230,9 +1230,9 @@ static void mld6_send(embed_u8 *work, embed_u32 now_ms)
     OutputIo *const send = IDEMIP_OUTPUT_IO(ctx->output);
     Mld6Io result;
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &result, .src = io, .bytes = EMBED_SIZEOF(result));
-    result.send_report = EMBED_FALSE;
-    result.send_done = EMBED_FALSE;
-    result.send_v2 = EMBED_FALSE;
+    result.owe.report = EMBED_FALSE;
+    result.owe.done = EMBED_FALSE;
+    result.owe.v2 = EMBED_FALSE;
     embed_bool held = (embed_bool)(ctx->held_len != 0u);
     while (held || mld6_hold(work))
     {
@@ -1401,8 +1401,8 @@ void idemip_mld6_leave(embed_u8 *work)
     const Mld6Ctx *ctx = MLD6_CTX(work);
     io->status = IDEMIP_ERR;
     io->index = IDEMIP_MLD6_NONE;
-    io->send_done = EMBED_FALSE;
-    io->send_v2 = EMBED_FALSE;
+    io->owe.done = EMBED_FALSE;
+    io->owe.v2 = EMBED_FALSE;
     if (!ctx->ready || io->group_args.group == EMBED_NULL || io->group_args.netif >= IDEMIP_NETIF_COUNT)
     {
         return;
@@ -1443,7 +1443,7 @@ void idemip_mld6_find(embed_u8 *work)
     io->status = IDEMIP_ERR;
     io->index = IDEMIP_MLD6_NONE;
     io->group = EMBED_NULL;
-    io->state = IDEMIP_MLD6_NON_LISTENER;
+    io->view.state = IDEMIP_MLD6_NON_LISTENER;
     io->deadline_ms = 0u;
     if (!ctx->ready || io->group_args.group == EMBED_NULL)
     {
@@ -1499,8 +1499,8 @@ void idemip_mld6_query_in(embed_u8 *work)
     const Mld6QueryArgs *q = &io->query_args;
     io->status = IDEMIP_ERR;
     io->index = IDEMIP_MLD6_NONE;
-    io->send_report = EMBED_FALSE;
-    io->send_v2 = EMBED_FALSE;
+    io->owe.report = EMBED_FALSE;
+    io->owe.v2 = EMBED_FALSE;
     io->ssm_older = EMBED_FALSE;
     if (!ctx->ready || (!q->general && q->group == EMBED_NULL) || q->netif >= IDEMIP_NETIF_COUNT)
     {
@@ -1668,20 +1668,20 @@ static void mld6_fire(embed_u8 *work)
         ctx->link[which].v1 = EMBED_FALSE;
         mld6_cancel(work, which);
         io->netif = which;
-        io->v1 = EMBED_FALSE;
+        io->owe.v1 = EMBED_FALSE;
         return;
     }
     if (kind == MLD6_DUE_GQ)
     {
         ctx->link[which].gq_on = EMBED_FALSE;
         io->netif = which;
-        io->v1 = EMBED_FALSE;
+        io->owe.v1 = EMBED_FALSE;
         if (mld6_any_reportable(work, which))
         {
             ctx->fired = MLD6_FIRED_GENERAL;
             ctx->fired_netif = which;
             ctx->cursor = 0u;
-            io->send_v2 = EMBED_TRUE;
+            io->owe.v2 = EMBED_TRUE;
         }
         return;
     }
@@ -1695,7 +1695,7 @@ static void mld6_fire(embed_u8 *work)
         g->state = IDEMIP_MLD6_IDLE_LISTENER;
         g->last_reporter = EMBED_TRUE;
         g->deadline_ms = 0u;
-        io->send_report = EMBED_TRUE;
+        io->owe.report = EMBED_TRUE;
     }
     else if (kind == MLD6_DUE_GROUP)
     {
@@ -1709,7 +1709,7 @@ static void mld6_fire(embed_u8 *work)
             ctx->fired = MLD6_FIRED_GROUP;
             ctx->fired_index = which;
             ctx->fired_netif = g->netif;
-            io->send_v2 = EMBED_TRUE;
+            io->owe.v2 = EMBED_TRUE;
         }
     }
     else
@@ -1731,9 +1731,9 @@ void idemip_mld6_tick(embed_u8 *work)
     const Mld6Ctx *ctx = MLD6_CTX(work);
     io->status = IDEMIP_ERR;
     io->expired = 0u;
-    io->send_report = EMBED_FALSE;
-    io->send_done = EMBED_FALSE;
-    io->send_v2 = EMBED_FALSE;
+    io->owe.report = EMBED_FALSE;
+    io->owe.done = EMBED_FALSE;
+    io->owe.v2 = EMBED_FALSE;
     io->index = IDEMIP_MLD6_NONE;
     if (!ctx->ready)
     {
@@ -1818,7 +1818,7 @@ void idemip_mld6_write(embed_u8 *work)
     Mld6Ctx *ctx = MLD6_CTX(work);
     io->status = IDEMIP_ERR;
     io->out_len = 0u;
-    io->more = EMBED_FALSE;
+    io->owe.more = EMBED_FALSE;
     io->dest = EMBED_NULL;
     if (!ctx->ready || ctx->fired == MLD6_FIRED_NONE || io->write_args.out == EMBED_NULL ||
         io->write_args.cap < (embed_word)IDEMIP_ICMP6_MLD2_REPORT_HDR)
@@ -1831,9 +1831,9 @@ void idemip_mld6_write(embed_u8 *work)
     if (ctx->fired == MLD6_FIRED_GENERAL)
     {
         mld6_write_general(work, &at, &nrec);
-        if (io->more && nrec == 0u)
+        if (io->owe.more && nrec == 0u)
         {
-            io->more = EMBED_FALSE;
+            io->owe.more = EMBED_FALSE;
             return;
         }
     }
@@ -1858,7 +1858,7 @@ void idemip_mld6_write(embed_u8 *work)
             at += put;
         }
     }
-    if (!io->more)
+    if (!io->owe.more)
     {
         ctx->fired = MLD6_FIRED_NONE;
     }

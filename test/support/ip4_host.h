@@ -431,10 +431,10 @@ static inline void paths_up(void)
     di->bind_args.resolver = u.names.resolver;
 #endif
 #if IDEMIP_ENABLE_TCP
-    di->bind_args.tcp_pcb = u.tcp.pcb;
-    di->bind_args.tcp_in = u.tcp.in;
-    di->bind_args.tcp_isn = u.tcp.isn;
-    di->bind_args.tcp_out = u.tcp.out;
+    di->bind_args.tcp.pcb = u.tcp.pcb;
+    di->bind_args.tcp.in = u.tcp.in;
+    di->bind_args.tcp.isn = u.tcp.isn;
+    di->bind_args.tcp.out = u.tcp.out;
 #endif
     Dispatch.bind(u.dispatch);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, di->status);

@@ -169,7 +169,7 @@ void test_two_borrows_share_no_byte(void)
     Slaac.clear(work_a);
     Slaac.clear(work_b);
     feed_prefix(work_a, g_prefix, 64u, HOUR_S, HOUR_S, 0u, EMBED_TRUE, EMBED_FALSE);
-    TEST_ASSERT_TRUE(IO(work_a)->created);
+    TEST_ASSERT_TRUE(IO(work_a)->event.created);
 
     find_addr(work_b, g_formed);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IO(work_b)->status, "one borrow found the other's address");
@@ -294,7 +294,7 @@ void test_the_link_local_address_is_the_rfc_2464_example(void)
     Slaac.clear(work_a);
     link_local(work_a, g_iid, 64u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    TEST_ASSERT_TRUE(IO(work_a)->created);
+    TEST_ASSERT_TRUE(IO(work_a)->event.created);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(g_link_local, IO(work_a)->addr, IDEMIP_IP6_ADDR_LEN);
 }
 
@@ -359,10 +359,10 @@ void test_link_local_twice_holds_one_address(void)
 {
     Slaac.clear(work_a);
     link_local(work_a, g_iid, 64u);
-    TEST_ASSERT_TRUE(IO(work_a)->created);
+    TEST_ASSERT_TRUE(IO(work_a)->event.created);
     link_local(work_a, g_iid, 64u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    TEST_ASSERT_FALSE(IO(work_a)->created);
+    TEST_ASSERT_FALSE(IO(work_a)->event.created);
     TEST_ASSERT_EQUAL_UINT8(1u, IO(work_a)->addresses);
 }
 
@@ -374,8 +374,8 @@ void test_a_prefix_without_the_autonomous_flag_is_ignored(void)
     Slaac.clear(work_a);
     feed_prefix(work_a, g_prefix, 64u, HOUR_S, HOUR_S, 0u, EMBED_FALSE, EMBED_FALSE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    TEST_ASSERT_TRUE(IO(work_a)->ignored);
-    TEST_ASSERT_FALSE(IO(work_a)->created);
+    TEST_ASSERT_TRUE(IO(work_a)->event.ignored);
+    TEST_ASSERT_FALSE(IO(work_a)->event.created);
     TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->addresses);
 }
 
@@ -389,7 +389,7 @@ void test_rfc9762_a_prefix_with_the_p_flag_forms_no_address(void)
     IO(work_a)->prefix_args.pd_preferred = EMBED_TRUE;
     feed_prefix(work_a, g_prefix, 64u, HOUR_S, HOUR_S, 0u, EMBED_TRUE, EMBED_FALSE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(on, IO(work_a)->ignored, "the P flag did not stand for a clear A flag");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(on, IO(work_a)->event.ignored, "the P flag did not stand for a clear A flag");
     TEST_ASSERT_EQUAL_UINT8(on ? 0u : 1u, IO(work_a)->addresses);
 
     IO(work_a)->prefix_args.pd_preferred = EMBED_FALSE;
@@ -397,7 +397,7 @@ void test_rfc9762_a_prefix_with_the_p_flag_forms_no_address(void)
     TEST_ASSERT_EQUAL_UINT8(1u, IO(work_a)->addresses);
     IO(work_a)->prefix_args.pd_preferred = EMBED_TRUE;
     feed_prefix(work_a, g_prefix, 64u, HOUR_S, 0u, 0u, EMBED_TRUE, EMBED_FALSE);
-    TEST_ASSERT_EQUAL_INT(!on, IO(work_a)->updated);
+    TEST_ASSERT_EQUAL_INT(!on, IO(work_a)->event.updated);
     TEST_ASSERT_EQUAL_UINT8(1u, IO(work_a)->addresses);
 }
 
@@ -407,7 +407,7 @@ void test_the_link_local_prefix_is_ignored(void)
     Slaac.clear(work_a);
     feed_prefix(work_a, g_ll_prefix, 64u, HOUR_S, HOUR_S, 0u, EMBED_TRUE, EMBED_FALSE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    TEST_ASSERT_TRUE(IO(work_a)->ignored);
+    TEST_ASSERT_TRUE(IO(work_a)->event.ignored);
     TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->addresses);
 }
 
@@ -418,7 +418,7 @@ void test_a_preferred_lifetime_above_the_valid_lifetime_is_ignored(void)
     Slaac.clear(work_a);
     feed_prefix(work_a, g_prefix, 64u, HOUR_S, HOUR_S + 1u, 0u, EMBED_TRUE, EMBED_FALSE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    TEST_ASSERT_TRUE(IO(work_a)->ignored);
+    TEST_ASSERT_TRUE(IO(work_a)->event.ignored);
     TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->addresses);
 }
 
@@ -433,7 +433,7 @@ void test_a_new_prefix_forms_the_address_from_the_prefix_and_the_identifier(void
     Slaac.clear(work_a);
     feed_prefix(work_a, g_prefix, 64u, HOUR_S, HOUR_S, 0u, EMBED_TRUE, EMBED_FALSE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    TEST_ASSERT_TRUE(IO(work_a)->created);
+    TEST_ASSERT_TRUE(IO(work_a)->event.created);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(g_formed, IO(work_a)->addr, IDEMIP_IP6_ADDR_LEN);
     TEST_ASSERT_EQUAL_UINT8(64u, IO(work_a)->prefix_len);
 }
@@ -456,7 +456,7 @@ void test_a_new_prefix_with_a_zero_valid_lifetime_is_ignored(void)
     Slaac.clear(work_a);
     feed_prefix(work_a, g_prefix, 64u, 0u, 0u, 0u, EMBED_TRUE, EMBED_FALSE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    TEST_ASSERT_TRUE(IO(work_a)->ignored);
+    TEST_ASSERT_TRUE(IO(work_a)->event.ignored);
     TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->addresses);
 }
 
@@ -467,11 +467,11 @@ void test_a_prefix_length_that_does_not_sum_to_128_is_ignored(void)
     Slaac.clear(work_a);
     feed_prefix(work_a, g_prefix, 48u, HOUR_S, HOUR_S, 0u, EMBED_TRUE, EMBED_FALSE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    TEST_ASSERT_TRUE(IO(work_a)->ignored);
+    TEST_ASSERT_TRUE(IO(work_a)->event.ignored);
     TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->addresses);
 
     feed_prefix(work_a, g_prefix, 96u, HOUR_S, HOUR_S, 0u, EMBED_TRUE, EMBED_FALSE);
-    TEST_ASSERT_TRUE(IO(work_a)->ignored);
+    TEST_ASSERT_TRUE(IO(work_a)->event.ignored);
     TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->addresses);
 }
 
@@ -496,7 +496,7 @@ void test_a_full_list_is_busy_and_a_removal_frees_a_slot(void)
         prefix[7] = (embed_u8)(0x10u + i);
         feed_prefix(work_a, prefix, 64u, HOUR_S, HOUR_S, 0u, EMBED_TRUE, EMBED_FALSE);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-        TEST_ASSERT_TRUE(IO(work_a)->created);
+        TEST_ASSERT_TRUE(IO(work_a)->event.created);
     }
     prefix[7] = 0xEE;
     feed_prefix(work_a, prefix, 64u, HOUR_S, HOUR_S, 0u, EMBED_TRUE, EMBED_FALSE);
@@ -512,7 +512,7 @@ void test_a_full_list_is_busy_and_a_removal_frees_a_slot(void)
     prefix[7] = 0xEE;
     feed_prefix(work_a, prefix, 64u, HOUR_S, HOUR_S, 0u, EMBED_TRUE, EMBED_FALSE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    TEST_ASSERT_TRUE(IO(work_a)->created);
+    TEST_ASSERT_TRUE(IO(work_a)->event.created);
 }
 
 // Two prefixes are two addresses, and neither disturbs the other.
@@ -521,7 +521,7 @@ void test_two_prefixes_are_two_addresses(void)
     Slaac.clear(work_a);
     feed_prefix(work_a, g_prefix, 64u, HOUR_S, HOUR_S, 0u, EMBED_TRUE, EMBED_FALSE);
     feed_prefix(work_a, g_prefix2, 64u, HOUR_S, HOUR_S, 0u, EMBED_TRUE, EMBED_FALSE);
-    TEST_ASSERT_TRUE(IO(work_a)->created);
+    TEST_ASSERT_TRUE(IO(work_a)->event.created);
     TEST_ASSERT_EQUAL_UINT8(2u, IO(work_a)->addresses);
 }
 
@@ -534,11 +534,11 @@ void test_the_same_prefix_updates_rather_than_adding(void)
 {
     Slaac.clear(work_a);
     feed_prefix(work_a, g_prefix, 64u, HOUR_S, HOUR_S, 0u, EMBED_TRUE, EMBED_FALSE);
-    TEST_ASSERT_TRUE(IO(work_a)->created);
+    TEST_ASSERT_TRUE(IO(work_a)->event.created);
     feed_prefix(work_a, g_prefix, 64u, HOUR_S, HOUR_S, 1000u, EMBED_TRUE, EMBED_FALSE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    TEST_ASSERT_TRUE(IO(work_a)->updated);
-    TEST_ASSERT_FALSE(IO(work_a)->created);
+    TEST_ASSERT_TRUE(IO(work_a)->event.updated);
+    TEST_ASSERT_FALSE(IO(work_a)->event.created);
     TEST_ASSERT_EQUAL_UINT8(1u, IO(work_a)->addresses);
 }
 
@@ -554,7 +554,7 @@ void test_a_lifetime_past_a_32_bit_millisecond_deadline_is_kept_whole(void)
     Slaac.clear(work_a);
     feed_prefix(work_a, g_prefix, 64u, valid_s, preferred_s, 0u, EMBED_TRUE, EMBED_FALSE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    TEST_ASSERT_TRUE(IO(work_a)->created);
+    TEST_ASSERT_TRUE(IO(work_a)->event.created);
     TEST_ASSERT_EQUAL_UINT64_MESSAGE(
         (IdemIpMs)valid_s * 1000u,
         EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &IO(work_a)->valid_at),
@@ -566,11 +566,11 @@ void test_a_lifetime_past_a_32_bit_millisecond_deadline_is_kept_whole(void)
 
     // 28.9 days in, past the 24.86-day bound a 32-bit deadline forced, the address is still held.
     tick_at(work_a, 2500000000u);
-    TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->invalidated, "the address went invalid before its lifetime");
+    TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->event.invalidated, "the address went invalid before its lifetime");
 
     // At 30 days it is invalidated.
     tick_at(work_a, 2592000000u);
-    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->invalidated, "the address outlived its valid lifetime");
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->event.invalidated, "the address outlived its valid lifetime");
 }
 
 // (e): "the preferred lifetime of the corresponding address is always reset to the Preferred Lifetime
@@ -584,7 +584,7 @@ void test_the_preferred_lifetime_is_always_reset(void)
     IdemIpMs held_valid = EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &IO(work_a)->valid_at);
 
     feed_prefix(work_a, g_prefix, 64u, 300u, 120u, 1000u, EMBED_TRUE, EMBED_FALSE);
-    TEST_ASSERT_TRUE(IO(work_a)->two_hour);
+    TEST_ASSERT_TRUE(IO(work_a)->event.two_hour);
     TEST_ASSERT_EQUAL_UINT64_MESSAGE(
         held_valid, EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &IO(work_a)->valid_at),
         "rule 2 must leave the valid lifetime alone");
@@ -604,7 +604,7 @@ void test_rule_1_a_valid_lifetime_above_two_hours_is_taken(void)
     TEST_ASSERT_EQUAL_UINT32(
         1000u + ((TWO_HOURS_S + 1u) * 1000u),
         EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &IO(work_a)->valid_at));
-    TEST_ASSERT_FALSE(IO(work_a)->two_hour);
+    TEST_ASSERT_FALSE(IO(work_a)->event.two_hour);
 }
 
 // (e) 1, the other half: "or greater than RemainingLifetime". One hour is under two hours, but it is
@@ -616,7 +616,7 @@ void test_rule_1_a_valid_lifetime_above_the_remaining_lifetime_is_taken(void)
     feed_prefix(work_a, g_prefix, 64u, HOUR_S, 600u, 1000u, EMBED_TRUE, EMBED_FALSE);
     TEST_ASSERT_EQUAL_UINT32(1000u + (HOUR_S * 1000u), EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg,
                                                                   .stored = &IO(work_a)->valid_at));
-    TEST_ASSERT_FALSE(IO(work_a)->two_hour);
+    TEST_ASSERT_FALSE(IO(work_a)->event.two_hour);
 }
 
 // (e) 2: "If RemainingLifetime is less than or equal to 2 hours, ignore the Prefix Information option
@@ -631,7 +631,7 @@ void test_rule_2_a_shorter_lifetime_is_ignored_when_under_two_hours_remain(void)
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(
         held, EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &IO(work_a)->valid_at),
         "a short lifetime cut an address that was expiring");
-    TEST_ASSERT_TRUE(IO(work_a)->two_hour);
+    TEST_ASSERT_TRUE(IO(work_a)->event.two_hour);
 }
 
 // (e) 2's one exception: "unless the Router Advertisement from which this option was obtained has
@@ -644,7 +644,7 @@ void test_rule_2_an_authenticated_advertisement_sets_the_shorter_lifetime(void)
     feed_prefix(work_a, g_prefix, 64u, 300u, 300u, 1000u, EMBED_TRUE, EMBED_TRUE);
     TEST_ASSERT_EQUAL_UINT32(1000u + (300u * 1000u), EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg,
                                                                 .stored = &IO(work_a)->valid_at));
-    TEST_ASSERT_FALSE(IO(work_a)->two_hour);
+    TEST_ASSERT_FALSE(IO(work_a)->event.two_hour);
 }
 
 // (e) 3: "Otherwise, reset the valid lifetime of the corresponding address to 2 hours." Ten hours
@@ -657,7 +657,7 @@ void test_rule_3_a_short_lifetime_against_a_long_one_resets_to_two_hours(void)
     TEST_ASSERT_EQUAL_UINT32(
         1000u + (embed_u32)IDEMIP_SLAAC_TWO_HOURS_MS,
         EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &IO(work_a)->valid_at));
-    TEST_ASSERT_TRUE(IO(work_a)->two_hour);
+    TEST_ASSERT_TRUE(IO(work_a)->event.two_hour);
 }
 
 // (e) 3 again with the boundary the section names: a valid lifetime of exactly 2 hours is not
@@ -670,7 +670,7 @@ void test_rule_3_holds_at_exactly_two_hours(void)
     TEST_ASSERT_EQUAL_UINT32(
         1000u + (embed_u32)IDEMIP_SLAAC_TWO_HOURS_MS,
         EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &IO(work_a)->valid_at));
-    TEST_ASSERT_TRUE(IO(work_a)->two_hour);
+    TEST_ASSERT_TRUE(IO(work_a)->event.two_hour);
 }
 
 // The rules exist for this: "a bogus advertisement could contain prefixes with very small Valid
@@ -681,14 +681,14 @@ void test_the_two_hour_rule_stops_an_advertisement_expiring_an_address_early(voi
     Slaac.clear(work_a);
     feed_prefix(work_a, g_prefix, 64u, 10u * HOUR_S, 10u * HOUR_S, 0u, EMBED_TRUE, EMBED_FALSE);
     feed_prefix(work_a, g_prefix, 64u, 1u, 1u, 0u, EMBED_TRUE, EMBED_FALSE);
-    TEST_ASSERT_TRUE(IO(work_a)->two_hour);
+    TEST_ASSERT_TRUE(IO(work_a)->event.two_hour);
 
     // A second later the address is deprecated, the preferred lifetime always being taken, but it is
     // still valid and still in the list. That is the whole point of the rule.
     tick_at(work_a, 1000u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    TEST_ASSERT_TRUE(IO(work_a)->deprecated);
-    TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->invalidated, "one bogus advertisement invalidated the address");
+    TEST_ASSERT_TRUE(IO(work_a)->event.deprecated);
+    TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->event.invalidated, "one bogus advertisement invalidated the address");
     find_addr(work_a, g_formed);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT32(
@@ -704,7 +704,7 @@ void test_rule_1_an_infinite_valid_lifetime_is_taken(void)
     feed_prefix(work_a, g_prefix, 64u, HOUR_S, HOUR_S, 0u, EMBED_TRUE, EMBED_FALSE);
     feed_prefix(work_a, g_prefix, 64u, IDEMIP_SLAAC_LIFETIME_INFINITE, HOUR_S, 1000u, EMBED_TRUE, EMBED_FALSE);
     TEST_ASSERT_TRUE(IO(work_a)->valid_infinite);
-    TEST_ASSERT_FALSE(IO(work_a)->two_hour);
+    TEST_ASSERT_FALSE(IO(work_a)->event.two_hour);
 }
 
 // An infinite RemainingLifetime is neither below a finite received lifetime nor at or under 2 hours,
@@ -720,7 +720,7 @@ void test_a_short_lifetime_against_an_infinite_one_resets_to_two_hours(void)
     TEST_ASSERT_EQUAL_UINT32(
         1000u + (embed_u32)IDEMIP_SLAAC_TWO_HOURS_MS,
         EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &IO(work_a)->valid_at));
-    TEST_ASSERT_TRUE(IO(work_a)->two_hour);
+    TEST_ASSERT_TRUE(IO(work_a)->event.two_hour);
 }
 
 // A zero Valid Lifetime on a prefix already in the list is not (d)'s "not 0" test: it is (e), and it
@@ -730,7 +730,7 @@ void test_a_zero_valid_lifetime_on_a_held_prefix_takes_the_two_hour_rule(void)
     Slaac.clear(work_a);
     feed_prefix(work_a, g_prefix, 64u, 10u * HOUR_S, 10u * HOUR_S, 0u, EMBED_TRUE, EMBED_FALSE);
     feed_prefix(work_a, g_prefix, 64u, 0u, 0u, 1000u, EMBED_TRUE, EMBED_FALSE);
-    TEST_ASSERT_TRUE(IO(work_a)->updated);
+    TEST_ASSERT_TRUE(IO(work_a)->event.updated);
     TEST_ASSERT_EQUAL_UINT32(
         1000u + (embed_u32)IDEMIP_SLAAC_TWO_HOURS_MS,
         EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &IO(work_a)->valid_at));
@@ -750,7 +750,7 @@ void test_a_preferred_lifetime_expiry_deprecates_the_address(void)
 
     tick_at(work_a, 10000u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    TEST_ASSERT_TRUE(IO(work_a)->deprecated);
+    TEST_ASSERT_TRUE(IO(work_a)->event.deprecated);
     TEST_ASSERT_EQUAL_INT(IDEMIP_SLAAC_ADDR_DEPRECATED, IO(work_a)->state);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(g_formed, IO(work_a)->addr, IDEMIP_IP6_ADDR_LEN);
 
@@ -767,7 +767,7 @@ void test_a_valid_lifetime_expiry_invalidates_the_address_and_frees_the_slot(voi
     feed_prefix(work_a, g_prefix, 64u, 10u, 10u, 0u, EMBED_TRUE, EMBED_FALSE);
     tick_at(work_a, 10000u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    TEST_ASSERT_TRUE(IO(work_a)->invalidated);
+    TEST_ASSERT_TRUE(IO(work_a)->event.invalidated);
     TEST_ASSERT_EQUAL_UINT8_ARRAY_MESSAGE(g_formed, IO(work_a)->addr, IDEMIP_IP6_ADDR_LEN,
                                           "an invalidated address must still be readable");
     TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->addresses);
@@ -794,10 +794,10 @@ void test_a_tick_reports_one_event_per_call(void)
     TEST_ASSERT_EQUAL_UINT8(2u, IO(work_a)->addresses);
 
     tick_at(work_a, 10000u);
-    TEST_ASSERT_TRUE(IO(work_a)->invalidated);
+    TEST_ASSERT_TRUE(IO(work_a)->event.invalidated);
     TEST_ASSERT_EQUAL_UINT8(1u, IO(work_a)->addresses);
     tick_at(work_a, 10000u);
-    TEST_ASSERT_TRUE(IO(work_a)->invalidated);
+    TEST_ASSERT_TRUE(IO(work_a)->event.invalidated);
     TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->addresses);
     tick_at(work_a, 10000u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IO(work_a)->status);
@@ -810,8 +810,8 @@ void test_both_lifetimes_expired_invalidates_rather_than_deprecating(void)
     Slaac.clear(work_a);
     feed_prefix(work_a, g_prefix, 64u, 10u, 5u, 0u, EMBED_TRUE, EMBED_FALSE);
     tick_at(work_a, 10000u);
-    TEST_ASSERT_TRUE(IO(work_a)->invalidated);
-    TEST_ASSERT_FALSE(IO(work_a)->deprecated);
+    TEST_ASSERT_TRUE(IO(work_a)->event.invalidated);
+    TEST_ASSERT_FALSE(IO(work_a)->event.deprecated);
 }
 
 // --- find, get and remove ----------------------------------------------------
@@ -871,7 +871,7 @@ void test_remove_frees_the_slot(void)
     TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->addresses);
 
     feed_prefix(work_a, g_prefix, 64u, HOUR_S, HOUR_S, 0u, EMBED_TRUE, EMBED_FALSE);
-    TEST_ASSERT_TRUE(IO(work_a)->created);
+    TEST_ASSERT_TRUE(IO(work_a)->event.created);
 }
 
 // A different interface identifier on the same prefix is a different address, which is what (d)
@@ -892,7 +892,7 @@ void test_two_interfaces_form_their_own_addresses(void)
     IO(work_b)->prefix_args.autonomous = EMBED_TRUE;
     IO(work_b)->prefix_args.authenticated = EMBED_FALSE;
     Slaac.prefix_in(work_b);
-    TEST_ASSERT_TRUE(IO(work_b)->created);
+    TEST_ASSERT_TRUE(IO(work_b)->event.created);
 
     TEST_ASSERT_EQUAL_UINT8_ARRAY(g_iid2, IO(work_b)->addr + 8, 8);
     find_addr(work_b, g_formed);
@@ -927,7 +927,7 @@ void test_the_link_local_prefix_is_the_first_ten_bits_and_not_the_first_octet(vo
     feed_prefix(.w = work_a, .prefix = site_local, .prefix_len = 64u, .valid_s = 100u, .preferred_s = 100u,
                 .now_ms = 1000u, .autonomous = EMBED_TRUE, .authenticated = EMBED_TRUE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->ignored,
+    TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->event.ignored,
                               "a prefix sharing the link-local first octet was read as link-local");
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(1u, IO(work_a)->addresses, "no address was formed on the prefix");
 }
@@ -1033,7 +1033,8 @@ void test_a_prefix_is_compared_over_the_bits_its_length_names(void)
     feed_prefix(.w = work_a, .prefix = near_ll, .prefix_len = 10u, .valid_s = 100u, .preferred_s = 100u,
                 .now_ms = 1000u, .autonomous = EMBED_TRUE, .authenticated = EMBED_TRUE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->ignored, "a prefix of ten bits and an identifier of 118 formed an address");
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->event.ignored,
+                             "a prefix of ten bits and an identifier of 118 formed an address");
 
     // A prefix of no bits at all is compared over no octets, and 128 bits of identifier is the whole
     // address: sec 5.3's sum is met, so this one does form.
@@ -1183,10 +1184,10 @@ static void stable_and_temporary(embed_u8 *w)
 {
     Slaac.clear(w);
     feed_prefix(w, g_prefix, 64u, 7u * DAY_S, 3u * DAY_S, T0_MS, EMBED_TRUE, EMBED_FALSE);
-    TEST_ASSERT_TRUE(IO(w)->created);
+    TEST_ASSERT_TRUE(IO(w)->event.created);
     temp_in(w, g_prefix, g_temp_iid, T0_MS, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(w)->status);
-    TEST_ASSERT_TRUE(IO(w)->created);
+    TEST_ASSERT_TRUE(IO(w)->event.created);
 }
 
 // RFC 8981 sec 3.4 step 3: "If the host has not configured any temporary address for the corresponding
@@ -1199,14 +1200,14 @@ void test_a_prefix_with_no_temporary_address_wants_one(void)
 {
     Slaac.clear(work_a);
     feed_prefix(work_a, g_prefix, 64u, 7u * DAY_S, 3u * DAY_S, T0_MS, EMBED_TRUE, EMBED_FALSE);
-    TEST_ASSERT_TRUE(IO(work_a)->created);
+    TEST_ASSERT_TRUE(IO(work_a)->event.created);
     TEST_ASSERT_TRUE(IO(work_a)->temporary_wanted);
     TEST_ASSERT_FALSE(IO(work_a)->temporary);
 
     temp_in(work_a, g_prefix, g_temp_iid, T0_MS, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     feed_prefix(work_a, g_prefix, 64u, 7u * DAY_S, 3u * DAY_S, T0_MS + 1000u, EMBED_TRUE, EMBED_FALSE);
-    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->updated, "the temporary address took the place of the stable one");
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->event.updated, "the temporary address took the place of the stable one");
     TEST_ASSERT_FALSE(IO(work_a)->temporary);
     TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->temporary_wanted,
                               "a prefix with a preferred temporary address wanted another");
@@ -1275,18 +1276,18 @@ void test_a_preferred_lifetime_of_regen_advance_or_less_forms_nothing(void)
     feed_prefix(work_a, g_prefix, 64u, HOUR_S, IDEMIP_SLAAC_REGEN_ADVANCE_S, T0_MS, EMBED_TRUE, EMBED_FALSE);
     temp_in(work_a, g_prefix, g_temp_iid, T0_MS, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    TEST_ASSERT_TRUE(IO(work_a)->ignored);
-    TEST_ASSERT_FALSE(IO(work_a)->created);
+    TEST_ASSERT_TRUE(IO(work_a)->event.ignored);
+    TEST_ASSERT_FALSE(IO(work_a)->event.created);
     TEST_ASSERT_EQUAL_UINT8(1u, IO(work_a)->addresses);
 
     feed_prefix(work_a, g_prefix, 64u, HOUR_S, 0u, T0_MS, EMBED_TRUE, EMBED_FALSE);
     TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->temporary_wanted, "a zero preferred lifetime asked for a temporary address");
     temp_in(work_a, g_prefix, g_temp_iid, T0_MS, 0u);
-    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->ignored, "a deprecated prefix formed a temporary address");
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->event.ignored, "a deprecated prefix formed a temporary address");
 
     feed_prefix(work_a, g_prefix, 64u, HOUR_S, IDEMIP_SLAAC_REGEN_ADVANCE_S + 1u, T0_MS, EMBED_TRUE, EMBED_FALSE);
     temp_in(work_a, g_prefix, g_temp_iid, T0_MS, 0u);
-    TEST_ASSERT_TRUE(IO(work_a)->created);
+    TEST_ASSERT_TRUE(IO(work_a)->event.created);
 }
 
 // A temporary address needs a prefix the list holds a stable address for, its operands, and a cleared
@@ -1357,9 +1358,9 @@ void test_a_tick_asks_for_a_successor_regen_advance_before_deprecation(void)
 
     // The successor, as the caller forms it, and then the deprecation.
     temp_in(work_a, g_prefix, g_temp_iid2, deprecate_ms - 1u, 0u);
-    TEST_ASSERT_TRUE(IO(work_a)->created);
+    TEST_ASSERT_TRUE(IO(work_a)->event.created);
     tick_at(work_a, deprecate_ms);
-    TEST_ASSERT_TRUE(IO(work_a)->deprecated);
+    TEST_ASSERT_TRUE(IO(work_a)->event.deprecated);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(g_temp_addr, IO(work_a)->addr, IDEMIP_IP6_ADDR_LEN);
     TEST_ASSERT_FALSE(IO(work_a)->regenerate);
 }
@@ -1372,13 +1373,13 @@ void test_a_successor_is_asked_for_before_a_late_deprecation(void)
     stable_and_temporary(work_a);
     feed_prefix(work_a, g_prefix, 64u, 7u * DAY_S, 2u, T0_MS, EMBED_TRUE, EMBED_FALSE);
     tick_at(work_a, T0_MS + 3000u);
-    TEST_ASSERT_TRUE(IO(work_a)->deprecated);
+    TEST_ASSERT_TRUE(IO(work_a)->event.deprecated);
     TEST_ASSERT_FALSE(IO(work_a)->temporary);
     tick_at(work_a, T0_MS + 3000u);
     TEST_ASSERT_TRUE(IO(work_a)->regenerate);
-    TEST_ASSERT_FALSE(IO(work_a)->deprecated);
+    TEST_ASSERT_FALSE(IO(work_a)->event.deprecated);
     tick_at(work_a, T0_MS + 3000u);
-    TEST_ASSERT_TRUE(IO(work_a)->deprecated);
+    TEST_ASSERT_TRUE(IO(work_a)->event.deprecated);
     TEST_ASSERT_TRUE(IO(work_a)->temporary);
 }
 
@@ -1446,7 +1447,7 @@ void test_each_prefix_has_its_own_temporary_address(void)
     feed_prefix(work_a, g_prefix2, 64u, 7u * DAY_S, 3u * DAY_S, T0_MS, EMBED_TRUE, EMBED_FALSE);
     TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->temporary_wanted, "a temporary address on one prefix served another");
     temp_in(work_a, g_prefix2, g_temp_iid, T0_MS, 0u);
-    TEST_ASSERT_TRUE(IO(work_a)->created);
+    TEST_ASSERT_TRUE(IO(work_a)->event.created);
     feed_prefix(work_a, g_prefix2, 64u, HOUR_S, HOUR_S, T0_MS, EMBED_TRUE, EMBED_FALSE);
     find_addr(work_a, g_temp_addr);
     TEST_ASSERT_EQUAL_UINT64((IdemIpMs)T0_MS + (IdemIpMs)IDEMIP_SLAAC_TEMP_PREFERRED_S * 1000u,
@@ -1463,7 +1464,7 @@ void test_a_temporary_address_does_not_stand_in_for_the_stable_one(void)
     Slaac.remove(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     feed_prefix(work_a, g_prefix, 64u, 7u * DAY_S, 3u * DAY_S, T0_MS, EMBED_TRUE, EMBED_FALSE);
-    TEST_ASSERT_TRUE(IO(work_a)->created);
+    TEST_ASSERT_TRUE(IO(work_a)->event.created);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(g_formed, IO(work_a)->addr, IDEMIP_IP6_ADDR_LEN);
 }
 
@@ -1472,7 +1473,7 @@ void test_a_temporary_address_invalidates_on_its_valid_lifetime(void)
 {
     stable_and_temporary(work_a);
     tick_at(work_a, T0_MS + (IDEMIP_SLAAC_TEMP_VALID_S * 1000u));
-    TEST_ASSERT_TRUE(IO(work_a)->invalidated);
+    TEST_ASSERT_TRUE(IO(work_a)->event.invalidated);
     TEST_ASSERT_TRUE(IO(work_a)->temporary);
     TEST_ASSERT_EQUAL_UINT8(1u, IO(work_a)->addresses);
 }

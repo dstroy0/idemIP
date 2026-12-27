@@ -194,8 +194,8 @@ void test_a_lookup_that_routed_nothing_reports_no_row(void)
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_IP4_ROUTE_IO(work_a)->status,
                                   "an empty table routes nothing, which a later add changes");
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP4_ROUTE_INDEX_NONE, IDEMIP_IP4_ROUTE_IO(work_a)->index);
-    TEST_ASSERT_EQUAL_HEX32(0u, IDEMIP_IP4_ROUTE_IO(work_a)->next_hop);
-    TEST_ASSERT_FALSE(IDEMIP_IP4_ROUTE_IO(work_a)->direct);
+    TEST_ASSERT_EQUAL_HEX32(0u, IDEMIP_IP4_ROUTE_IO(work_a)->path.next_hop);
+    TEST_ASSERT_FALSE(IDEMIP_IP4_ROUTE_IO(work_a)->path.direct);
     // RFC 1812 sec 4.3.3.1's Code 0 case: "no routes at all (including no default route)".
     TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IP4_ROUTE_IO(work_a)->tos_blocked,
                               "no row matched at all, so the TOS is not what blocked it");
@@ -344,7 +344,7 @@ static void drop(embed_u8 *w, embed_u32 dst, embed_u32 mask)
 static void redirect(embed_u8 *w, embed_u32 dst, embed_u32 gw)
 {
     look(w, dst, 0u);
-    IDEMIP_IP4_ROUTE_IO(w)->redirect_args.src = IDEMIP_IP4_ROUTE_IO(w)->next_hop;
+    IDEMIP_IP4_ROUTE_IO(w)->redirect_args.src = IDEMIP_IP4_ROUTE_IO(w)->path.next_hop;
     IDEMIP_IP4_ROUTE_IO(w)->redirect_args.dst = dst;
     IDEMIP_IP4_ROUTE_IO(w)->redirect_args.gw = gw;
     Ip4Route.redirect(w);
@@ -453,7 +453,7 @@ void test_add_rewrites_the_row_with_the_same_key(void)
     TEST_ASSERT_EQUAL_UINT8(0u, add_row(work_a, NET_10_8, M8, GW_10_0_0_1, IDEMIP_IP4_ROUTE_F_GATEWAY, 2u, 0u, 7u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(work_a)->status);
     look(work_a, 0x0A010203u, 0u);
-    TEST_ASSERT_EQUAL_HEX32(GW_10_0_0_1, IDEMIP_IP4_ROUTE_IO(work_a)->next_hop);
+    TEST_ASSERT_EQUAL_HEX32(GW_10_0_0_1, IDEMIP_IP4_ROUTE_IO(work_a)->path.next_hop);
     TEST_ASSERT_EQUAL_UINT8(2u, IDEMIP_IP4_ROUTE_IO(work_a)->netif);
 
     // A second gateway to the same prefix is a second row, not a rewrite.
@@ -558,14 +558,14 @@ void test_remove_takes_the_cached_pmtu_with_the_row(void)
 {
     lan_and_default(work_a);
     set_pmtu(work_a, IP_10_144_2_5, MTU_576, 1000u);
-    TEST_ASSERT_EQUAL_UINT16(MTU_576, IDEMIP_IP4_ROUTE_IO(work_a)->pmtu);
+    TEST_ASSERT_EQUAL_UINT16(MTU_576, IDEMIP_IP4_ROUTE_IO(work_a)->path.pmtu);
 
     drop(work_a, IP_10_144_2_5, M32);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(work_a)->status);
     add_net(work_a, IP_10_144_2_5, M32);
     look(work_a, IP_10_144_2_5, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_UINT16(0u, IDEMIP_IP4_ROUTE_IO(work_a)->pmtu);
+    TEST_ASSERT_EQUAL_UINT16(0u, IDEMIP_IP4_ROUTE_IO(work_a)->path.pmtu);
 }
 
 // --- lookup, the RFC 1812 sec 5.2.4.3 vectors --------------------------------
@@ -659,8 +659,8 @@ void test_the_default_route_carries_what_no_prefix_matches(void)
     look(work_a, NET_128_12_16 | 9u, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT8(def, IDEMIP_IP4_ROUTE_IO(work_a)->index);
-    TEST_ASSERT_EQUAL_HEX32(GW_10_0_0_1, IDEMIP_IP4_ROUTE_IO(work_a)->next_hop);
-    TEST_ASSERT_FALSE(IDEMIP_IP4_ROUTE_IO(work_a)->direct);
+    TEST_ASSERT_EQUAL_HEX32(GW_10_0_0_1, IDEMIP_IP4_ROUTE_IO(work_a)->path.next_hop);
+    TEST_ASSERT_FALSE(IDEMIP_IP4_ROUTE_IO(work_a)->path.direct);
 }
 
 // RFC 1122 sec 3.3.1.2: "The IP layer MUST support multiple default gateways." Two defaults differ in
@@ -678,14 +678,14 @@ void test_multiple_default_gateways_are_separate_rows(void)
 
     // The preferred default carries it while it is preferred.
     look(work_a, NET_128_12_16 | 9u, 0u);
-    TEST_ASSERT_EQUAL_HEX32(GW_10_0_0_1, IDEMIP_IP4_ROUTE_IO(work_a)->next_hop);
+    TEST_ASSERT_EQUAL_HEX32(GW_10_0_0_1, IDEMIP_IP4_ROUTE_IO(work_a)->path.next_hop);
 
     // Both defaults share a destination and mask, so a keyed remove takes both. Rewriting the failed
     // one with a worse preference is how sec 3.3.1.5 hands the route to the other.
     add_row(work_a, 0u, 0u, GW_10_0_0_1, IDEMIP_IP4_ROUTE_F_GATEWAY, 1u, 0u, 5u);
     TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_IP4_ROUTE_IO(work_a)->index);
     look(work_a, NET_128_12_16 | 9u, 0u);
-    TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_1, IDEMIP_IP4_ROUTE_IO(work_a)->next_hop);
+    TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_1, IDEMIP_IP4_ROUTE_IO(work_a)->path.next_hop);
 
     // A remove keyed on the default prefix takes every default with it.
     drop(work_a, 0u, 0u);
@@ -702,8 +702,8 @@ void test_a_connected_route_sends_directly_to_the_destination(void)
     add_row(work_a, LAN_192_168_1_24, M24, 0u, 0u, 5u, 0u, 0u);
     look(work_a, GW_192_168_1_9, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(work_a)->status);
-    TEST_ASSERT_TRUE(IDEMIP_IP4_ROUTE_IO(work_a)->direct);
-    TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_9, IDEMIP_IP4_ROUTE_IO(work_a)->next_hop);
+    TEST_ASSERT_TRUE(IDEMIP_IP4_ROUTE_IO(work_a)->path.direct);
+    TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_9, IDEMIP_IP4_ROUTE_IO(work_a)->path.next_hop);
     TEST_ASSERT_EQUAL_UINT8(5u, IDEMIP_IP4_ROUTE_IO(work_a)->netif);
 }
 
@@ -714,8 +714,8 @@ void test_a_gateway_route_sends_to_the_gateway(void)
     lan_and_default(work_a);
     look(work_a, IP_10_144_2_5, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(work_a)->status);
-    TEST_ASSERT_FALSE(IDEMIP_IP4_ROUTE_IO(work_a)->direct);
-    TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_1, IDEMIP_IP4_ROUTE_IO(work_a)->next_hop);
+    TEST_ASSERT_FALSE(IDEMIP_IP4_ROUTE_IO(work_a)->path.direct);
+    TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_1, IDEMIP_IP4_ROUTE_IO(work_a)->path.next_hop);
     TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_IP4_ROUTE_IO(work_a)->netif);
 }
 
@@ -732,7 +732,7 @@ void test_weak_tos_prefers_the_type_of_service_the_packet_asked_for(void)
 
     look(work_a, IP_10_144_2_5, 0x10u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_1, IDEMIP_IP4_ROUTE_IO(work_a)->next_hop);
+    TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_1, IDEMIP_IP4_ROUTE_IO(work_a)->path.next_hop);
     TEST_ASSERT_EQUAL_UINT8(2u, IDEMIP_IP4_ROUTE_IO(work_a)->netif);
 }
 
@@ -747,7 +747,7 @@ void test_weak_tos_falls_back_to_the_default_type_of_service(void)
 
     look(work_a, IP_10_144_2_5, 0x08u); // no row carries this one
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_HEX32(GW_10_0_0_1, IDEMIP_IP4_ROUTE_IO(work_a)->next_hop);
+    TEST_ASSERT_EQUAL_HEX32(GW_10_0_0_1, IDEMIP_IP4_ROUTE_IO(work_a)->path.next_hop);
     TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_IP4_ROUTE_IO(work_a)->netif);
 }
 
@@ -768,7 +768,7 @@ void test_weak_tos_never_falls_back_to_another_type_of_service(void)
     // The same table routes the type of service the /24 carries.
     look(work_a, IP_10_144_2_5, 0x10u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_1, IDEMIP_IP4_ROUTE_IO(work_a)->next_hop);
+    TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_1, IDEMIP_IP4_ROUTE_IO(work_a)->path.next_hop);
 }
 
 // RFC 1812 sec 4.3.3.1 wants two different ICMP codes here: Code 0 when the router "has no routes at
@@ -785,7 +785,7 @@ void test_a_lookup_blocked_only_by_the_type_of_service_says_so(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_IP4_ROUTE_IO(work_a)->status);
     TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IP4_ROUTE_IO(work_a)->tos_blocked,
                              "a row matched the destination, so only the TOS blocked it");
-    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IP4_ROUTE_IO(work_a)->direct,
+    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IP4_ROUTE_IO(work_a)->path.direct,
                               "the matching row goes through a gateway, so sec 4.3.3.1 wants Code 11");
 
     // A destination no row holds at all is the Code 0 case.
@@ -800,7 +800,7 @@ void test_a_lookup_blocked_only_by_the_type_of_service_says_so(void)
     look(work_a, IP_10_144_2_5, 0x08u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_IP4_ROUTE_IO(work_a)->status);
     TEST_ASSERT_TRUE(IDEMIP_IP4_ROUTE_IO(work_a)->tos_blocked);
-    TEST_ASSERT_TRUE(IDEMIP_IP4_ROUTE_IO(work_a)->direct);
+    TEST_ASSERT_TRUE(IDEMIP_IP4_ROUTE_IO(work_a)->path.direct);
 
     // And a row carrying the default TOS is what rule 3 falls back to, so nothing is blocked.
     add_row(work_a, NET_10_144_2_24, M24, GW_10_0_0_1, IDEMIP_IP4_ROUTE_F_GATEWAY, 1u, 0u, 0u);
@@ -825,7 +825,7 @@ void test_best_metric_discards_the_inferior_metric(void)
     add_row(work_a, 0u, 0u, GW_192_168_1_1, IDEMIP_IP4_ROUTE_F_GATEWAY, 2u, 0u, 0u);
     look(work_a, IP_10_144_2_5, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_1, IDEMIP_IP4_ROUTE_IO(work_a)->next_hop);
+    TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_1, IDEMIP_IP4_ROUTE_IO(work_a)->path.next_hop);
 }
 
 // RFC 1812 sec 5.2.4.3: "If the set ever becomes empty, the packet is discarded because the
@@ -839,7 +839,7 @@ void test_a_table_with_no_route_to_the_destination_is_busy(void)
     look(work_a, NET_128_12_16 | 9u, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_IP4_ROUTE_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP4_ROUTE_INDEX_NONE, IDEMIP_IP4_ROUTE_IO(work_a)->index);
-    TEST_ASSERT_EQUAL_HEX32(0u, IDEMIP_IP4_ROUTE_IO(work_a)->next_hop);
+    TEST_ASSERT_EQUAL_HEX32(0u, IDEMIP_IP4_ROUTE_IO(work_a)->path.next_hop);
 
     // The retry succeeds, which is what separates BUSY from ERR.
     add_row(work_a, 0u, 0u, GW_10_0_0_1, IDEMIP_IP4_ROUTE_F_GATEWAY, 1u, 0u, 0u);
@@ -855,7 +855,7 @@ void test_lookup_reports_the_cached_pmtu(void)
     set_pmtu(work_a, IP_10_144_2_5, MTU_576, 1000u);
     look(work_a, IP_10_144_2_5, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_UINT16(MTU_576, IDEMIP_IP4_ROUTE_IO(work_a)->pmtu);
+    TEST_ASSERT_EQUAL_UINT16(MTU_576, IDEMIP_IP4_ROUTE_IO(work_a)->path.pmtu);
 }
 
 // The same call on the same bytes reports the same thing, whatever ran on the other borrow between
@@ -867,11 +867,11 @@ void test_a_lookup_is_a_function_of_its_borrow_alone(void)
     add_row(work_b, 0u, 0u, GW_10_0_0_1, IDEMIP_IP4_ROUTE_F_GATEWAY, 9u, 0u, 0u);
 
     look(work_a, IP_10_144_2_5, 0u);
-    embed_u32 first = IDEMIP_IP4_ROUTE_IO(work_a)->next_hop;
+    embed_u32 first = IDEMIP_IP4_ROUTE_IO(work_a)->path.next_hop;
     look(work_b, IP_10_144_2_5, 0u);
-    TEST_ASSERT_EQUAL_HEX32(GW_10_0_0_1, IDEMIP_IP4_ROUTE_IO(work_b)->next_hop);
+    TEST_ASSERT_EQUAL_HEX32(GW_10_0_0_1, IDEMIP_IP4_ROUTE_IO(work_b)->path.next_hop);
     look(work_a, IP_10_144_2_5, 0u);
-    embed_u32 second = IDEMIP_IP4_ROUTE_IO(work_a)->next_hop;
+    embed_u32 second = IDEMIP_IP4_ROUTE_IO(work_a)->path.next_hop;
 
     TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_1, first);
     TEST_ASSERT_EQUAL_HEX32(first, second);
@@ -897,12 +897,12 @@ void test_a_redirect_creates_the_host_row(void)
     // "later datagrams to the same destination will go directly to the best gateway"
     look(work_a, IP_10_144_2_5, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_9, IDEMIP_IP4_ROUTE_IO(work_a)->next_hop);
-    TEST_ASSERT_FALSE(IDEMIP_IP4_ROUTE_IO(work_a)->direct);
+    TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_9, IDEMIP_IP4_ROUTE_IO(work_a)->path.next_hop);
+    TEST_ASSERT_FALSE(IDEMIP_IP4_ROUTE_IO(work_a)->path.direct);
 
     // Only the host is redirected: another address on the same /16 still takes the default.
     look(work_a, 0x0A90FFFEu, 0u);
-    TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_1, IDEMIP_IP4_ROUTE_IO(work_a)->next_hop);
+    TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_1, IDEMIP_IP4_ROUTE_IO(work_a)->path.next_hop);
 }
 
 // The second Redirect updates the row the first created rather than filling another.
@@ -916,7 +916,7 @@ void test_a_second_redirect_updates_the_same_host_row(void)
     TEST_ASSERT_EQUAL_UINT8(2u, IDEMIP_IP4_ROUTE_IO(work_a)->index);
 
     look(work_a, IP_10_144_2_5, 0u);
-    TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_1, IDEMIP_IP4_ROUTE_IO(work_a)->next_hop);
+    TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_1, IDEMIP_IP4_ROUTE_IO(work_a)->path.next_hop);
 }
 
 // RFC 1122 sec 3.2.2.2: "A Redirect message SHOULD be silently discarded if the new gateway address it
@@ -930,7 +930,7 @@ void test_a_redirect_to_a_gateway_off_every_connected_net_is_refused(void)
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP4_ROUTE_INDEX_NONE, IDEMIP_IP4_ROUTE_IO(work_a)->index);
 
     look(work_a, IP_10_144_2_5, 0u);
-    TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_1, IDEMIP_IP4_ROUTE_IO(work_a)->next_hop);
+    TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_1, IDEMIP_IP4_ROUTE_IO(work_a)->path.next_hop);
 }
 
 // RFC 1122 sec 3.3.1.3 field (4) is a gateway address, and zero is not one.
@@ -953,7 +953,7 @@ void test_a_redirect_leaves_a_static_row_it_may_not_override(void)
     redirect(work_a, IP_10_144_2_5, GW_192_168_1_9);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IP4_ROUTE_IO(work_a)->status);
     look(work_a, IP_10_144_2_5, 0u);
-    TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_1, IDEMIP_IP4_ROUTE_IO(work_a)->next_hop);
+    TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_1, IDEMIP_IP4_ROUTE_IO(work_a)->path.next_hop);
 }
 
 void test_a_redirect_overrides_a_static_row_flagged_overridable(void)
@@ -966,7 +966,7 @@ void test_a_redirect_overrides_a_static_row_flagged_overridable(void)
     redirect(work_a, IP_10_144_2_5, GW_192_168_1_9);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(work_a)->status);
     look(work_a, IP_10_144_2_5, 0u);
-    TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_9, IDEMIP_IP4_ROUTE_IO(work_a)->next_hop);
+    TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_9, IDEMIP_IP4_ROUTE_IO(work_a)->path.next_hop);
 }
 
 // The next hop of a datagram that comes from another host.
@@ -977,7 +977,7 @@ static embed_u32 forward_hop(embed_u32 dst)
     Ip4Route.lookup(work_a);
     io->lookup_args.forwarding = EMBED_FALSE;
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
-    return io->next_hop;
+    return io->path.next_hop;
 }
 
 // RFC 1812 sec 5.2.7.2: "A router using a routing protocol (other than static routes) MUST NOT consider paths learned
@@ -989,7 +989,7 @@ void test_forwarding_does_not_take_the_path_of_a_redirect(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(work_a)->status);
     TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_1, forward_hop(IP_10_144_2_5));
     look(work_a, IP_10_144_2_5, 0u);
-    TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_9, IDEMIP_IP4_ROUTE_IO(work_a)->next_hop);
+    TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_9, IDEMIP_IP4_ROUTE_IO(work_a)->path.next_hop);
 }
 
 // The same rule where the route to change is one of a host. A Redirect that writes over it leaves no route to forward
@@ -1007,7 +1007,7 @@ void test_a_redirect_keeps_the_host_route_that_forwarding_takes(void)
     TEST_ASSERT_NOT_EQUAL_UINT8(given, made);
     TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_1, forward_hop(IP_10_144_2_5));
     look(work_a, IP_10_144_2_5, 0u);
-    TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_9, io->next_hop);
+    TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_9, io->path.next_hop);
 
     redirect(work_a, IP_10_144_2_5, GW_192_168_1_1);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
@@ -1031,9 +1031,9 @@ void test_an_added_host_route_ends_the_path_of_a_redirect(void)
     (void)add_row(work_a, IP_10_144_2_5, M32, GW_192_168_1_1 + 1u, IDEMIP_IP4_ROUTE_F_GATEWAY, 1u, 0u, 7u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     look(work_a, IP_10_144_2_5, 0u);
-    TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_1 + 1u, io->next_hop);
+    TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_1 + 1u, io->path.next_hop);
     look(work_a, IP_10_144_2_5 + 1u, 0u);
-    TEST_ASSERT_EQUAL_HEX32_MESSAGE(GW_192_168_1_9, io->next_hop, "another host");
+    TEST_ASSERT_EQUAL_HEX32_MESSAGE(GW_192_168_1_9, io->path.next_hop, "another host");
 }
 
 // The network of an added route can have the same number as the host of a Redirect. It is a different destination, so
@@ -1051,9 +1051,9 @@ void test_an_added_network_keeps_the_path_of_a_redirect(void)
     (void)add_row(work_a, host, 0xFFFFFF00u, GW_192_168_1_1 + 1u, IDEMIP_IP4_ROUTE_F_GATEWAY, 1u, 0u, 7u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     look(work_a, host, 0u);
-    TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_9, io->next_hop);
+    TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_9, io->path.next_hop);
     look(work_a, host + 1u, 0u);
-    TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_1 + 1u, io->next_hop);
+    TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_1 + 1u, io->path.next_hop);
 }
 
 // A Redirect names a better gateway for a destination the table already routes, so with nothing
@@ -1076,12 +1076,12 @@ void test_a_redirect_drops_the_cached_pmtu(void)
 {
     lan_and_default(work_a);
     set_pmtu(work_a, IP_10_144_2_5, MTU_576, 1000u);
-    TEST_ASSERT_EQUAL_UINT16(MTU_576, IDEMIP_IP4_ROUTE_IO(work_a)->pmtu);
+    TEST_ASSERT_EQUAL_UINT16(MTU_576, IDEMIP_IP4_ROUTE_IO(work_a)->path.pmtu);
 
     redirect(work_a, IP_10_144_2_5, GW_192_168_1_9);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(work_a)->status);
     look(work_a, IP_10_144_2_5, 0u);
-    TEST_ASSERT_EQUAL_UINT16(0u, IDEMIP_IP4_ROUTE_IO(work_a)->pmtu);
+    TEST_ASSERT_EQUAL_UINT16(0u, IDEMIP_IP4_ROUTE_IO(work_a)->path.pmtu);
 }
 
 // A full table cannot hold the row a Redirect creates. BUSY: a remove frees one.
@@ -1114,13 +1114,13 @@ void test_set_pmtu_creates_the_per_host_route_from_the_current_route(void)
     set_pmtu(work_a, IP_10_144_2_5, MTU_1492, 1000u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT8(2u, IDEMIP_IP4_ROUTE_IO(work_a)->index);
-    TEST_ASSERT_EQUAL_UINT16(MTU_1492, IDEMIP_IP4_ROUTE_IO(work_a)->pmtu);
+    TEST_ASSERT_EQUAL_UINT16(MTU_1492, IDEMIP_IP4_ROUTE_IO(work_a)->path.pmtu);
     TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_IP4_ROUTE_IO(work_a)->netif);
 
     // The first hop is the one the current route named.
     look(work_a, IP_10_144_2_5, 0u);
-    TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_1, IDEMIP_IP4_ROUTE_IO(work_a)->next_hop);
-    TEST_ASSERT_EQUAL_UINT16(MTU_1492, IDEMIP_IP4_ROUTE_IO(work_a)->pmtu);
+    TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_1, IDEMIP_IP4_ROUTE_IO(work_a)->path.next_hop);
+    TEST_ASSERT_EQUAL_UINT16(MTU_1492, IDEMIP_IP4_ROUTE_IO(work_a)->path.pmtu);
 }
 
 // RFC 1191 sec 6.2: "If the PMTU estimate associated with the per-host route is higher than the new
@@ -1130,18 +1130,18 @@ void test_set_pmtu_lowers_the_estimate_and_never_raises_it(void)
 {
     lan_and_default(work_a);
     set_pmtu(work_a, IP_10_144_2_5, MTU_1492, 1000u);
-    TEST_ASSERT_EQUAL_UINT16(MTU_1492, IDEMIP_IP4_ROUTE_IO(work_a)->pmtu);
+    TEST_ASSERT_EQUAL_UINT16(MTU_1492, IDEMIP_IP4_ROUTE_IO(work_a)->path.pmtu);
 
     set_pmtu(work_a, IP_10_144_2_5, MTU_576, 2000u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_UINT16(MTU_576, IDEMIP_IP4_ROUTE_IO(work_a)->pmtu);
+    TEST_ASSERT_EQUAL_UINT16(MTU_576, IDEMIP_IP4_ROUTE_IO(work_a)->path.pmtu);
 
     set_pmtu(work_a, IP_10_144_2_5, MTU_1492, 3000u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_UINT16(MTU_576, IDEMIP_IP4_ROUTE_IO(work_a)->pmtu);
+    TEST_ASSERT_EQUAL_UINT16(MTU_576, IDEMIP_IP4_ROUTE_IO(work_a)->path.pmtu);
 
     set_pmtu(work_a, IP_10_144_2_5, MTU_296, 4000u);
-    TEST_ASSERT_EQUAL_UINT16(MTU_296, IDEMIP_IP4_ROUTE_IO(work_a)->pmtu);
+    TEST_ASSERT_EQUAL_UINT16(MTU_296, IDEMIP_IP4_ROUTE_IO(work_a)->path.pmtu);
 }
 
 // RFC 1191 sec 4 on the Next-Hop MTU field: "This field will never contain a value less than 68, since
@@ -1152,11 +1152,11 @@ void test_set_pmtu_refuses_an_estimate_below_the_official_minimum(void)
     lan_and_default(work_a);
     set_pmtu(work_a, IP_10_144_2_5, (embed_u16)(MTU_MIN - 1u), 1000u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IP4_ROUTE_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_UINT16(0u, IDEMIP_IP4_ROUTE_IO(work_a)->pmtu);
+    TEST_ASSERT_EQUAL_UINT16(0u, IDEMIP_IP4_ROUTE_IO(work_a)->path.pmtu);
 
     set_pmtu(work_a, IP_10_144_2_5, MTU_MIN, 1000u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_UINT16(MTU_MIN, IDEMIP_IP4_ROUTE_IO(work_a)->pmtu);
+    TEST_ASSERT_EQUAL_UINT16(MTU_MIN, IDEMIP_IP4_ROUTE_IO(work_a)->path.pmtu);
 }
 
 // RFC 1191 sec 6.2: the estimates on per-network and default rows "must never be changed by the PMTU
@@ -1173,7 +1173,7 @@ void test_set_pmtu_leaves_the_per_network_row_alone(void)
     look(work_a, 0x0A90FFFEu, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_IP4_ROUTE_IO(work_a)->index);
-    TEST_ASSERT_EQUAL_UINT16(0u, IDEMIP_IP4_ROUTE_IO(work_a)->pmtu);
+    TEST_ASSERT_EQUAL_UINT16(0u, IDEMIP_IP4_ROUTE_IO(work_a)->path.pmtu);
 }
 
 // Nothing routes the destination, so there is no first hop to copy. BUSY: an added route supplies one.
@@ -1186,7 +1186,7 @@ void test_set_pmtu_with_no_route_to_the_destination_is_busy(void)
     add_row(work_a, 0u, 0u, GW_10_0_0_1, IDEMIP_IP4_ROUTE_F_GATEWAY, 1u, 0u, 0u);
     set_pmtu(work_a, IP_10_144_2_5, MTU_576, 1000u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_UINT16(MTU_576, IDEMIP_IP4_ROUTE_IO(work_a)->pmtu);
+    TEST_ASSERT_EQUAL_UINT16(MTU_576, IDEMIP_IP4_ROUTE_IO(work_a)->path.pmtu);
 }
 
 // --- tick --------------------------------------------------------------------
@@ -1214,7 +1214,7 @@ void test_the_sweep_clears_an_estimate_older_than_the_timeout(void)
 {
     lan_and_default(work_a);
     set_pmtu(work_a, IP_10_144_2_5, MTU_576, 1000u);
-    TEST_ASSERT_EQUAL_UINT16(MTU_576, IDEMIP_IP4_ROUTE_IO(work_a)->pmtu);
+    TEST_ASSERT_EQUAL_UINT16(MTU_576, IDEMIP_IP4_ROUTE_IO(work_a)->path.pmtu);
 
     tick(work_a, 1000u + AGE_MS);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(work_a)->status);
@@ -1222,9 +1222,9 @@ void test_the_sweep_clears_an_estimate_older_than_the_timeout(void)
 
     look(work_a, IP_10_144_2_5, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_UINT16(0u, IDEMIP_IP4_ROUTE_IO(work_a)->pmtu);
+    TEST_ASSERT_EQUAL_UINT16(0u, IDEMIP_IP4_ROUTE_IO(work_a)->path.pmtu);
     // The row itself stays: only the estimate ages out.
-    TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_1, IDEMIP_IP4_ROUTE_IO(work_a)->next_hop);
+    TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_1, IDEMIP_IP4_ROUTE_IO(work_a)->path.next_hop);
 }
 
 // A millisecond short of the interval is not "older than the timeout interval".
@@ -1238,7 +1238,7 @@ void test_the_sweep_keeps_an_estimate_inside_the_timeout(void)
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP4_ROUTE_INDEX_NONE, IDEMIP_IP4_ROUTE_IO(work_a)->index);
 
     look(work_a, IP_10_144_2_5, 0u);
-    TEST_ASSERT_EQUAL_UINT16(MTU_576, IDEMIP_IP4_ROUTE_IO(work_a)->pmtu);
+    TEST_ASSERT_EQUAL_UINT16(MTU_576, IDEMIP_IP4_ROUTE_IO(work_a)->path.pmtu);
 }
 
 // RFC 1191 sec 6.3: the timestamp "is initialized to a 'reserved' value, indicating that the PMTU has
@@ -1252,7 +1252,7 @@ void test_the_sweep_passes_a_row_that_never_carried_an_estimate(void)
 
     look(work_a, GW_192_168_1_9, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(work_a)->status);
-    TEST_ASSERT_TRUE(IDEMIP_IP4_ROUTE_IO(work_a)->direct);
+    TEST_ASSERT_TRUE(IDEMIP_IP4_ROUTE_IO(work_a)->path.direct);
 }
 
 // The stamp the sweep compares is the one set_pmtu wrote, so a decrease inside the interval restarts
@@ -1266,7 +1266,7 @@ void test_a_decrease_restarts_the_age_of_the_estimate(void)
     tick(work_a, 1000u + AGE_MS);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(work_a)->status);
     look(work_a, IP_10_144_2_5, 0u);
-    TEST_ASSERT_EQUAL_UINT16_MESSAGE(MTU_576, IDEMIP_IP4_ROUTE_IO(work_a)->pmtu,
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(MTU_576, IDEMIP_IP4_ROUTE_IO(work_a)->path.pmtu,
                                      "the decrease did not restamp the estimate");
 }
 
@@ -1281,11 +1281,11 @@ void test_two_tables_route_independently(void)
 
     look(work_a, IP_10_144_2_5, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(work_a)->status);
-    TEST_ASSERT_FALSE(IDEMIP_IP4_ROUTE_IO(work_a)->direct);
+    TEST_ASSERT_FALSE(IDEMIP_IP4_ROUTE_IO(work_a)->path.direct);
 
     look(work_b, IP_10_144_2_5, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(work_b)->status);
-    TEST_ASSERT_TRUE(IDEMIP_IP4_ROUTE_IO(work_b)->direct);
+    TEST_ASSERT_TRUE(IDEMIP_IP4_ROUTE_IO(work_b)->path.direct);
     TEST_ASSERT_EQUAL_UINT8(4u, IDEMIP_IP4_ROUTE_IO(work_b)->netif);
 
     // b holds no LAN row, so a's gateway is off every connected net of b.
@@ -1323,9 +1323,11 @@ void test_the_sweep_takes_every_estimate_that_has_aged_out(void)
     // Neither row carries an estimate now, which is the state sec 3 starts a path in: "the PMTU of
     // a path is the (known) MTU of its first hop" until a message lowers it.
     look(work_a, 0x0A000009u, 0u);
-    TEST_ASSERT_EQUAL_UINT16_MESSAGE(0u, IDEMIP_IP4_ROUTE_IO(work_a)->pmtu, "the first estimate outlived the sweep");
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(0u, IDEMIP_IP4_ROUTE_IO(work_a)->path.pmtu,
+                                     "the first estimate outlived the sweep");
     look(work_a, 0x0A000109u, 0u);
-    TEST_ASSERT_EQUAL_UINT16_MESSAGE(0u, IDEMIP_IP4_ROUTE_IO(work_a)->pmtu, "the sweep stopped at the first estimate");
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(0u, IDEMIP_IP4_ROUTE_IO(work_a)->path.pmtu,
+                                     "the sweep stopped at the first estimate");
 }
 
 // --- the source address validation of RFC 1812 sec 5.3.8 ----------------------
@@ -1497,12 +1499,12 @@ void test_a_redirect_from_another_node_than_the_first_hop_is_refused(void)
     Ip4Route.redirect(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
     look(work_a, 0x08080808u, 0u);
-    TEST_ASSERT_EQUAL_HEX32(0xC0000201u, io->next_hop);
+    TEST_ASSERT_EQUAL_HEX32(0xC0000201u, io->path.next_hop);
     io->redirect_args.src = 0xC0000201u;
     Ip4Route.redirect(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     look(work_a, 0x08080808u, 0u);
-    TEST_ASSERT_EQUAL_HEX32(0xC0000202u, io->next_hop);
+    TEST_ASSERT_EQUAL_HEX32(0xC0000202u, io->path.next_hop);
 
     // A destination on the link has no first-hop gateway, so no node can redirect it.
     io->redirect_args = (Ip4RouteRedirectArgs){.dst = 0xC0000209u, .gw = 0xC0000202u};
@@ -1525,7 +1527,7 @@ void test_remove_can_take_one_gateway(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     look(work_a, 0x08080808u, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
-    TEST_ASSERT_EQUAL_HEX32(0xC0000202u, io->next_hop);
+    TEST_ASSERT_EQUAL_HEX32(0xC0000202u, io->path.next_hop);
 
     // With no gateway in the operands, each one goes.
     path_add(0u, 0u, 0xC0000201u, 0u, 0u, 1u);
@@ -1548,17 +1550,17 @@ void test_a_row_that_the_table_made_gives_its_place(void)
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     }
     look(work_a, IP_10_144_2_5, 0u);
-    TEST_ASSERT_EQUAL_UINT16_MESSAGE(0u, io->pmtu, "the first one gave its place");
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(0u, io->path.pmtu, "the first one gave its place");
     look(work_a, IP_10_144_2_5 + made, 0u);
-    TEST_ASSERT_EQUAL_UINT16(MTU_576, io->pmtu);
+    TEST_ASSERT_EQUAL_UINT16(MTU_576, io->path.pmtu);
     set_pmtu(work_a, IP_10_144_2_5 + made + 1u, MTU_576, 1000u);
     look(work_a, IP_10_144_2_5 + made, 0u);
-    TEST_ASSERT_EQUAL_UINT16_MESSAGE((made > 1u) ? MTU_576 : 0u, io->pmtu,
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE((made > 1u) ? MTU_576 : 0u, io->path.pmtu,
                                      "the next one is the second, not the newest");
     redirect(work_a, IP_10_144_2_5, GW_192_168_1_9);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     look(work_a, IP_10_144_2_5, 0u);
-    TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_9, io->next_hop);
+    TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_9, io->path.next_hop);
     for (embed_u32 i = 0u; i < made; i++)
     {
         (void)add_net(work_a, NET_10_8 | (i << 16), M16);
@@ -1569,7 +1571,7 @@ void test_a_row_that_the_table_made_gives_its_place(void)
     set_pmtu(work_a, IP_10_144_2_5, MTU_576, 1000u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, io->status);
     look(work_a, LAN_192_168_1_24 + 7u, 0u);
-    TEST_ASSERT_TRUE(io->direct);
+    TEST_ASSERT_TRUE(io->path.direct);
 }
 
 static IdemIpStatus gateway(embed_u8 netif, embed_u32 gw)
@@ -1592,7 +1594,7 @@ void test_the_gateway_of_an_interface_is_a_default_route(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, gateway(1u, 0xC6336401u));
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, gateway(0u, 0xC0000201u), "the same one again");
     look(work_a, 0x08080808u, 0u);
-    TEST_ASSERT_EQUAL_HEX32(0xC0000201u, io->next_hop);
+    TEST_ASSERT_EQUAL_HEX32(0xC0000201u, io->path.next_hop);
     TEST_ASSERT_EQUAL_UINT8(0u, io->netif);
 
     // The same gateway from add is a row of its own, and remove leaves the one of the interface.
@@ -1602,12 +1604,12 @@ void test_the_gateway_of_an_interface_is_a_default_route(void)
     Ip4Route.remove(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     look(work_a, 0x08080808u, 0u);
-    TEST_ASSERT_EQUAL_HEX32(0xC0000201u, io->next_hop);
+    TEST_ASSERT_EQUAL_HEX32(0xC0000201u, io->path.next_hop);
     Ip4Route.remove(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "no row from add is left");
     path_add(0u, 0u, 0xC6336402u, 1u, 0u, 5u);
     look(work_a, 0x08080808u, 0u);
-    TEST_ASSERT_EQUAL_HEX32(0xC6336402u, io->next_hop);
+    TEST_ASSERT_EQUAL_HEX32(0xC6336402u, io->path.next_hop);
 
     // A new gateway takes the place, and the path MTU of a path through the one before it goes with it.
     IDEMIP_IP4_ROUTE_IO(work_a)->pmtu_args =
@@ -1619,8 +1621,8 @@ void test_the_gateway_of_an_interface_is_a_default_route(void)
     IDEMIP_IP4_ROUTE_IO(work_a)->lookup_args =
         (Ip4RouteLookupArgs){.dst = 0x08080808u, .netif = 0u, .scope = IDEMIP_IP4_ROUTE_SCOPE_ONLY};
     Ip4Route.lookup(work_a);
-    TEST_ASSERT_EQUAL_HEX32(0xC0000209u, io->next_hop);
-    TEST_ASSERT_EQUAL_UINT16(0u, io->pmtu);
+    TEST_ASSERT_EQUAL_HEX32(0xC0000209u, io->path.next_hop);
+    TEST_ASSERT_EQUAL_UINT16(0u, io->path.pmtu);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, gateway(0u, 0u));
     Ip4Route.lookup(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, io->status, "the interface has no gateway");
@@ -1634,7 +1636,7 @@ void test_the_gateway_of_an_interface_is_a_default_route(void)
     IDEMIP_IP4_ROUTE_IO(work_a)->link_args.up = EMBED_TRUE;
     Ip4Route.set_link(work_a);
     Ip4Route.lookup(work_a);
-    TEST_ASSERT_EQUAL_HEX32(0xC0000201u, io->next_hop);
+    TEST_ASSERT_EQUAL_HEX32(0xC0000201u, io->path.next_hop);
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, gateway(IDEMIP_NETIF_COUNT, 0xC0000201u));
     Ip4Route.set_gateway(EMBED_NULL);
@@ -1675,12 +1677,12 @@ void test_an_interface_has_a_part_in_the_choice(void)
         io->lookup_args = (Ip4RouteLookupArgs){.dst = cases[i].dst, .netif = cases[i].netif, .scope = cases[i].scope};
         Ip4Route.lookup(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
-        TEST_ASSERT_EQUAL_HEX32(cases[i].next_hop, io->next_hop);
+        TEST_ASSERT_EQUAL_HEX32(cases[i].next_hop, io->path.next_hop);
     }
     path_add(0u, 0u, 0xC0000201u, 0u, 0u, 2u);
     io->lookup_args = (Ip4RouteLookupArgs){.dst = 0x08080808u, .netif = 1u, .scope = IDEMIP_IP4_ROUTE_SCOPE_PREFER};
     Ip4Route.lookup(work_a);
-    TEST_ASSERT_EQUAL_HEX32(0xC0000201u, io->next_hop);
+    TEST_ASSERT_EQUAL_HEX32(0xC0000201u, io->path.next_hop);
 
     // sec 3.2.2.2: the Redirect came on one interface, so it is about a first hop there. This table has no connected
     // network, and the caller found the new gateway on one.
@@ -1692,7 +1694,7 @@ void test_an_interface_has_a_part_in_the_choice(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     TEST_ASSERT_EQUAL_UINT8(1u, io->netif);
     look(work_a, 0x08080808u, 0u);
-    TEST_ASSERT_EQUAL_HEX32(0xC6336402u, io->next_hop);
+    TEST_ASSERT_EQUAL_HEX32(0xC6336402u, io->path.next_hop);
 }
 
 static embed_u32 wait_at(embed_u32 now_ms)
@@ -1718,10 +1720,10 @@ void test_the_wait_reaches_the_end_of_an_estimate(void)
     const embed_u32 end = 1000u + IDEMIP_IP4_ROUTE_PMTU_TIMEOUT_MS;
     tick(work_a, end - 1u);
     look(work_a, IP_10_144_2_5, 0u);
-    TEST_ASSERT_EQUAL_UINT16(MTU_576, IDEMIP_IP4_ROUTE_IO(work_a)->pmtu);
+    TEST_ASSERT_EQUAL_UINT16(MTU_576, IDEMIP_IP4_ROUTE_IO(work_a)->path.pmtu);
     TEST_ASSERT_EQUAL_UINT32(IDEMIP_IP4_ROUTE_PMTU_SWEEP_MS, wait_at(end - 1u));
     tick(work_a, end - 1u + IDEMIP_IP4_ROUTE_PMTU_SWEEP_MS);
     look(work_a, IP_10_144_2_5, 0u);
-    TEST_ASSERT_EQUAL_UINT16(0u, IDEMIP_IP4_ROUTE_IO(work_a)->pmtu);
+    TEST_ASSERT_EQUAL_UINT16(0u, IDEMIP_IP4_ROUTE_IO(work_a)->path.pmtu);
     TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, wait_at(end - 1u + IDEMIP_IP4_ROUTE_PMTU_SWEEP_MS));
 }

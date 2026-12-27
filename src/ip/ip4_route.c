@@ -467,8 +467,8 @@ static embed_u8 ip4_route_watch(embed_u8 *work, embed_u8 row, const Ip4RouteQuer
     }
     if (ip4_route_probe_due(e, io->now_ms))
     {
-        io->probe = e->gw;
-        io->probe_netif = e->netif;
+        io->ask.addr = e->gw;
+        io->ask.netif = e->netif;
     }
     return taken;
 }
@@ -678,14 +678,14 @@ void idemip_ip4_route_lookup(embed_u8 *work)
     }
     Ip4RouteIo *io = IP4_ROUTE_IO(work);
     io->status = IDEMIP_ERR;
-    io->next_hop = 0;
-    io->pmtu = 0;
+    io->path.next_hop = 0;
+    io->path.pmtu = 0;
     io->netif = 0;
-    io->direct = EMBED_FALSE;
+    io->path.direct = EMBED_FALSE;
     io->tos_blocked = EMBED_FALSE;
-    io->probe = 0;
-    io->probe_netif = 0;
-    io->plen = 0;
+    io->ask.addr = 0;
+    io->ask.netif = 0;
+    io->path.plen = 0;
     io->index = (embed_u8)IDEMIP_IP4_ROUTE_INDEX_NONE;
     if (!ip4_route_ready(work))
     {
@@ -704,8 +704,8 @@ void idemip_ip4_route_lookup(embed_u8 *work)
         // router does have routes to the destination network specified in the packet but the TOS
         // specified for the routes is neither the default TOS (0000) nor the TOS of the packet".
         io->tos_blocked = best.matched;
-        io->direct = best.direct;
-        (void)ip4_route_longest(work, &query, &io->plen);
+        io->path.direct = best.direct;
+        (void)ip4_route_longest(work, &query, &io->path.plen);
         io->status = IDEMIP_BUSY;
         return;
     }
@@ -716,10 +716,10 @@ void idemip_ip4_route_lookup(embed_u8 *work)
     const Ip4RouteEntry *e = IP4_ROUTE_AT(work, i);
     io->index = i;
     io->netif = e->netif;
-    io->pmtu = e->pmtu;
-    io->plen = e->plen;
-    io->direct = (embed_bool)((e->flags & (embed_u8)IDEMIP_IP4_ROUTE_F_GATEWAY) == 0u);
-    io->next_hop = io->direct ? io->lookup_args.dst : e->gw;
+    io->path.pmtu = e->pmtu;
+    io->path.plen = e->plen;
+    io->path.direct = (embed_bool)((e->flags & (embed_u8)IDEMIP_IP4_ROUTE_F_GATEWAY) == 0u);
+    io->path.next_hop = io->path.direct ? io->lookup_args.dst : e->gw;
     io->status = IDEMIP_OK;
 }
 
@@ -840,7 +840,7 @@ void idemip_ip4_route_set_pmtu(embed_u8 *work)
     }
     Ip4RouteIo *io = IP4_ROUTE_IO(work);
     io->status = IDEMIP_ERR;
-    io->pmtu = 0;
+    io->path.pmtu = 0;
     io->index = (embed_u8)IDEMIP_IP4_ROUTE_INDEX_NONE;
     if (!ip4_route_ready(work))
     {
@@ -879,7 +879,7 @@ void idemip_ip4_route_set_pmtu(embed_u8 *work)
         e->pmtu = io->pmtu_args.mtu;
         e->pmtu_ms = io->now_ms;
     }
-    io->pmtu = e->pmtu;
+    io->path.pmtu = e->pmtu;
     io->index = i;
     io->netif = e->netif;
     io->status = IDEMIP_OK;
@@ -990,7 +990,7 @@ void idemip_ip4_route_reverse_path(embed_u8 *work)
     Ip4RouteIo *const io = IP4_ROUTE_IO(work);
     io->status = IDEMIP_ERR;
     io->source_ok = EMBED_FALSE;
-    io->plen = 0;
+    io->path.plen = 0;
 #if IDEMIP_ENABLE_IP4_REVERSE_PATH
     const Ip4RouteReversePathArgs *const args = &io->reverse_path_args;
     if (!ip4_route_ready(work) || args->method > IDEMIP_IP4_REVERSE_PATH_EXPLICIT)
@@ -1004,7 +1004,7 @@ void idemip_ip4_route_reverse_path(embed_u8 *work)
     {
         return;
     }
-    io->plen = best_len;
+    io->path.plen = best_len;
     if (args->method == IDEMIP_IP4_REVERSE_PATH_STRICT)
     {
         const embed_u8 row = ip4_route_best(work, &query, EMBED_NULL);

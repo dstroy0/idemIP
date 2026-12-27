@@ -310,8 +310,8 @@ typedef struct
  * @var RaNs::stop     stop, with final messages whose Router Lifetime is 0. They have each route with a Route Lifetime
  *                     of 0 (RFC 4191 sec 4). A tick then goes on to IDLE, and the list stays for the next start
  * @var RaNs::solicit  answer a Router Solicitation. ERR for one that RFC 4861 sec 6.1.1 discards. The caller gives the
- *                     link-layer address of the host to @c Nd6.neighbor_set, with @c is_router false (sec 6.2.6), and
- *                     a unicast answer goes out through that entry
+ *                     link-layer address of the host to @c Nd6Cache.neighbor_set, with @c is_router false (sec 6.2.6),
+ * and a unicast answer goes out through that entry
  * @var RaNs::check    compare the Router Advertisement of another router, RFC 4861 sec 6.2.7. ERR for one that
  *                     sec 6.1.2 discards
  * @var RaNs::edge     take the rules of an edge router, or take them away. A change of the Router Lifetime goes out

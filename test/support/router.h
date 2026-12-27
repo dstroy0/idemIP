@@ -248,7 +248,7 @@ static inline void r_bind_netif(embed_u8 index, embed_u16 mtu)
                                           .valid_s = IDEMIP_NETIF_LIFETIME_INFINITE,
                                           .state = IDEMIP_NETIF_ADDR6_PREFERRED,
                                           .index = index};
-        Netif.add_addr6(r.netif);
+        NetifAddr6.add(r.netif);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nf->status);
     }
 #endif
@@ -333,7 +333,7 @@ static inline void r_learn6(embed_u8 netif, const embed_u8 *addr, const embed_u8
 {
     r_nd6(netif)->neighbor_args = (Nd6NeighborArgs){
         .addr = addr, .lladdr = mac, .state = IDEMIP_ND6_REACHABLE, .solicited = EMBED_TRUE, .override = EMBED_TRUE};
-    Nd6.neighbor_set(r.nd6[netif]);
+    Nd6Cache.neighbor_set(r.nd6[netif]);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, r_nd6(netif)->status);
 }
 

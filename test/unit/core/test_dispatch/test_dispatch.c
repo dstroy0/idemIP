@@ -179,15 +179,15 @@ static void bind_all(embed_u8 *w)
 #endif
     io->bind_args.raw_pcb = raw_mem;
 #if IDEMIP_ENABLE_UDP
-    io->bind_args.udp_pcb = udp_mem;
-    io->bind_args.udplite = udplite_mem;
+    io->bind_args.udp.pcb = udp_mem;
+    io->bind_args.udp.lite = udplite_mem;
 #endif
 #if IDEMIP_ENABLE_TCP
-    io->bind_args.tcp_pcb = tcp_pcb_mem;
-    io->bind_args.tcp_in = tcp_in_mem;
-    io->bind_args.tcp_isn = tcp_isn_mem;
+    io->bind_args.tcp.pcb = tcp_pcb_mem;
+    io->bind_args.tcp.in = tcp_in_mem;
+    io->bind_args.tcp.isn = tcp_isn_mem;
 #if IDEMIP_ENABLE_TCP_AO
-    io->bind_args.tcp_ao = tcp_ao_mem;
+    io->bind_args.tcp.ao = tcp_ao_mem;
 #endif
 #endif
     Dispatch.bind(w);
@@ -365,7 +365,7 @@ static void wire_units(void)
     ni->addr6_args.state = IDEMIP_NETIF_ADDR6_PREFERRED;
     ni->addr6_args.preferred_s = IDEMIP_NETIF_LIFETIME_INFINITE;
     ni->addr6_args.valid_s = IDEMIP_NETIF_LIFETIME_INFINITE;
-    Netif.add_addr6(netif_mem);
+    NetifAddr6.add(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ni->status);
 #endif
 }
@@ -1595,7 +1595,7 @@ static int igmp_state(embed_u32 group)
     ig->group_args.netif = 0u;
     Igmp.find(igmp_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ig->status);
-    return (int)ig->state;
+    return (int)ig->view.state;
 }
 
 static void quiet_group(embed_u32 group)
@@ -1711,7 +1711,7 @@ void test_an_igmpv3_query_reaches_the_table_with_its_sources(void)
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u);
     const embed_u32 deadline = igmp_deadline(group);
     TEST_ASSERT_TRUE_MESSAGE(deadline > 1000u && deadline <= 2000u, "outside (0, Max Resp Time]");
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_V3, IDEMIP_IGMP_IO(igmp_mem)->version);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_V3, IDEMIP_IGMP_IO(igmp_mem)->view.version);
 
     off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4_ra(g_frame, off, group, IDEMIP_IGMP_V3_QUERY_LEN);
@@ -3734,7 +3734,7 @@ void test_a_packet_for_a_tentative_address_is_dropped(void)
                                       .preferred_s = IDEMIP_NETIF_LIFETIME_INFINITE,
                                       .valid_s = IDEMIP_NETIF_LIFETIME_INFINITE,
                                       .state = IDEMIP_NETIF_ADDR6_TENTATIVE};
-    Netif.add_addr6(netif_mem);
+    NetifAddr6.add(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ni->status);
     embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
     off = build_ip6(g_frame, off, IDEMIP_IP6_NH_UDP, g_remote_ip6, g_other_ip6, IDEMIP_UDP_HDR_LEN);
@@ -4003,13 +4003,13 @@ void test_a_deprecated_address_takes_datagrams_and_an_invalid_one_does_not(void)
     ni->now_ms = 0u;
     ni->addr6_args = (NetifAddr6Args){
         .addr = g_other_ip6, .preferred_s = 30u, .valid_s = 60u, .state = IDEMIP_NETIF_ADDR6_PREFERRED};
-    Netif.add_addr6(netif_mem);
+    NetifAddr6.add(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ni->status);
     static const embed_u32 at_ms[3] = {1000u, 31000u, 61000u};
     for (unsigned i = 0u; i < 3u; i++)
     {
         ni->now_ms = at_ms[i];
-        Netif.tick(netif_mem);
+        NetifAddr6.tick(netif_mem);
         const embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
         const embed_word msg = build_icmp6_msg(g_frame, off, (embed_u8)IDEMIP_ICMP6_ECHO_REQUEST, g_remote_ip6,
                                                g_other_ip6, IDEMIP_ICMP6_ECHO_HDR_LEN);
@@ -4669,7 +4669,7 @@ void test_a_multicast_group_this_node_joined_is_local(void)
     ml->group_args.netif = 0u;
     Mld6.join(mld6_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ml->status);
-    TEST_ASSERT_TRUE_MESSAGE(ml->send_v2, "RFC 9777 sec 6.1: a join sends a State Change Report");
+    TEST_ASSERT_TRUE_MESSAGE(ml->owe.v2, "RFC 9777 sec 6.1: a join sends a State Change Report");
 
     embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
     embed_word msg =
@@ -4743,11 +4743,11 @@ void test_an_mld_query_sets_the_timer_of_a_group(void)
 {
     static const embed_u8 other6[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x0A};
     join6();
-    TEST_ASSERT_FALSE(joined6()->v1);
+    TEST_ASSERT_FALSE(joined6()->owe.v1);
     g_rand = 0x12345678u;
     mld_message((embed_u8)IDEMIP_ICMP6_MLD_QUERY, g_nodes6, g_zero6, 0u, 10000u);
-    TEST_ASSERT_TRUE_MESSAGE(joined6()->v1, "the group table did not hear of the Query");
-    TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_DELAYING_LISTENER, joined6()->state);
+    TEST_ASSERT_TRUE_MESSAGE(joined6()->owe.v1, "the group table did not hear of the Query");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_DELAYING_LISTENER, joined6()->view.state);
     const embed_u32 delay = joined6()->deadline_ms - 1000u;
     TEST_ASSERT_TRUE(delay <= 10000u);
     // The same Query with another random word has another delay.
@@ -4782,7 +4782,7 @@ void test_an_mldv2_query_makes_a_report_due(void)
     TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, ml->until_ms);
     mld_message((embed_u8)IDEMIP_ICMP6_MLD_QUERY, g_nodes6, g_zero6,
                 (embed_word)IDEMIP_ICMP6_MLD2_QUERY_LEN - IDEMIP_ICMP6_MLD_MSG_LEN, 5000u);
-    TEST_ASSERT_FALSE(joined6()->v1);
+    TEST_ASSERT_FALSE(joined6()->owe.v1);
     ml->tick_args.now_ms = 1000u;
     Mld6.wait(mld6_mem);
     TEST_ASSERT_TRUE_MESSAGE(ml->until_ms <= 5000u, "no Report answers the Query");
@@ -4796,10 +4796,10 @@ void test_an_mld_message_to_the_address_of_the_host_counts(void)
 {
     join6();
     mld_message((embed_u8)IDEMIP_ICMP6_MLD_QUERY, g_local_ip6, g_zero6, 0u, 10000u);
-    TEST_ASSERT_TRUE_MESSAGE(joined6()->v1, "the group table did not hear of the Query");
-    TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_DELAYING_LISTENER, joined6()->state);
+    TEST_ASSERT_TRUE_MESSAGE(joined6()->owe.v1, "the group table did not hear of the Query");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_DELAYING_LISTENER, joined6()->view.state);
     mld_message((embed_u8)IDEMIP_ICMP6_MLD_REPORT, g_local_ip6, g_joined6, 0u, 0u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_IDLE_LISTENER, joined6()->state);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_IDLE_LISTENER, joined6()->view.state);
 }
 
 // RFC 9777 sec 5.1.12: the octets that follow a Query of no source are no part of it, and the sum has them.
@@ -4845,12 +4845,13 @@ void test_an_mld_report_of_another_node_stops_the_timer(void)
 {
     join6();
     mld_message((embed_u8)IDEMIP_ICMP6_MLD_QUERY, g_nodes6, g_zero6, 0u, 10000u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_DELAYING_LISTENER, joined6()->state);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_DELAYING_LISTENER, joined6()->view.state);
     // A Done is for a router, and changes nothing here.
     mld_message((embed_u8)IDEMIP_ICMP6_MLD_DONE, g_nodes6, g_joined6, 0u, 0u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_DELAYING_LISTENER, joined6()->state);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_DELAYING_LISTENER, joined6()->view.state);
     mld_message((embed_u8)IDEMIP_ICMP6_MLD_REPORT, g_joined6, g_joined6, 0u, 0u);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_MLD6_IDLE_LISTENER, joined6()->state, "the Report did not stop the timer");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_MLD6_IDLE_LISTENER, joined6()->view.state,
+                                  "the Report did not stop the timer");
 }
 
 // The same walk, over an option whose Length reaches past the octets the message carries.
@@ -5793,7 +5794,7 @@ void test_each_passive_open_draws_its_own_iss(void)
 void test_a_passive_open_without_an_iss_generator_is_dropped(void)
 {
     (void)listen_on(5001u);
-    IDEMIP_DISPATCH_IO(work_a)->bind_args.tcp_isn = EMBED_NULL;
+    IDEMIP_DISPATCH_IO(work_a)->bind_args.tcp.isn = EMBED_NULL;
     Dispatch.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DISPATCH_IO(work_a)->status);
     embed_word end = build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, IDEMIP_TCP_SYN, 0u);
@@ -5884,19 +5885,19 @@ static embed_u16 active_open(embed_u16 local_port, embed_u16 remote_port)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
     embed_u16 pcb = tp->index;
 
-    tp->bind_args.index = pcb;
-    tp->bind_args.ip = local;
-    tp->bind_args.port = local_port;
-    tp->bind_args.zone = 0u;
-    tp->bind_args.pin = 0u;
+    tp->addr.bind.index = pcb;
+    tp->addr.bind.ip = local;
+    tp->addr.bind.port = local_port;
+    tp->addr.bind.zone = 0u;
+    tp->addr.bind.pin = 0u;
     TcpPcb.bind(tcp_pcb_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
 
-    tp->connect_args.index = pcb;
-    tp->connect_args.ip = remote;
-    tp->connect_args.port = remote_port;
-    tp->connect_args.zone = 0u;
-    tp->connect_args.pin = 0u;
+    tp->addr.connect.index = pcb;
+    tp->addr.connect.ip = remote;
+    tp->addr.connect.port = remote_port;
+    tp->addr.connect.zone = 0u;
+    tp->addr.connect.pin = 0u;
     TcpPcb.connect(tcp_pcb_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
     return pcb;
@@ -6302,7 +6303,7 @@ void test_without_the_keys_a_connection_with_the_option_takes_nothing(void)
     const embed_u16 pcb = IDEMIP_DISPATCH_IO(work_a)->pcb;
     ao_load(pcb);
     g_peer_irs = IDEMIP_TCP_PCB_IO(tcp_pcb_mem)->vars.iss;
-    IDEMIP_DISPATCH_IO(work_a)->bind_args.tcp_ao = EMBED_NULL;
+    IDEMIP_DISPATCH_IO(work_a)->bind_args.tcp.ao = EMBED_NULL;
     Dispatch.bind(work_a);
     expect_an_ao_drop(build_ao4(101u, g_peer_irs + 1u, (embed_u8)IDEMIP_TCP_ACK, 0u));
 
@@ -6561,12 +6562,12 @@ void test_a_segment_ahead_of_the_window_is_held(void)
     TcpPcb.load(tcp_pcb_mem);
     TEST_ASSERT_NOT_EQUAL_UINT16_MESSAGE(IDEMIP_TCP_PCB_NONE, tp->info.ooseq,
                                          "nothing joined tcp_in's hold to the out-of-order queue");
-    tp->oos_args.index = tp->info.ooseq;
-    TcpPcb.oos_load(tcp_pcb_mem);
+    tp->held.args.index = tp->info.ooseq;
+    TcpOos.load(tcp_pcb_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
-    TEST_ASSERT_EQUAL_UINT32(105u, tp->oos.seq);
-    TEST_ASSERT_EQUAL_UINT16(4u, tp->oos.len);
-    TEST_ASSERT_EQUAL_UINT16(3u, tp->oos.desc);
+    TEST_ASSERT_EQUAL_UINT32(105u, tp->held.info.seq);
+    TEST_ASSERT_EQUAL_UINT16(4u, tp->held.info.len);
+    TEST_ASSERT_EQUAL_UINT16(3u, tp->held.info.desc);
 }
 
 // SHLD-31's hold is a SHOULD, and holding is pinning the descriptor the segment lies in. A caller that
@@ -7167,15 +7168,15 @@ static const TcpPcbFastOpenInfo *fo_cache(embed_u32 now_ms)
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = local, .val = LOCAL_IP4, .width = MMGR_ENDIAN_32);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = remote, .val = REMOTE_IP4, .width = MMGR_ENDIAN_32);
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
-    tp->fastopen_args = (TcpPcbFastOpenArgs){0};
-    tp->fastopen_args.local_ip = local;
-    tp->fastopen_args.remote_ip = remote;
-    tp->fastopen_args.remote_port = 5001u;
-    tp->fastopen_args.ip_version = 4u;
-    tp->fastopen_args.now_ms = now_ms;
-    TcpPcb.fastopen_get(tcp_pcb_mem);
+    tp->cookie.args = (TcpPcbFastOpenArgs){0};
+    tp->cookie.args.local_ip = local;
+    tp->cookie.args.remote_ip = remote;
+    tp->cookie.args.remote_port = 5001u;
+    tp->cookie.args.ip_version = 4u;
+    tp->cookie.args.now_ms = now_ms;
+    TcpFastopen.get(tcp_pcb_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
-    return &tp->fastopen;
+    return &tp->cookie.info;
 }
 
 // RFC 7413 sec 4.2.2: "If the SYN-ACK has a Fast Open option, an MSS option, or both, update the corresponding cookie
@@ -7911,12 +7912,12 @@ void test_an_mld_query_with_no_group_table_goes_to_the_caller(void)
     BIND_WITHOUT(work_a, mld6);
     if_untagged(work_a, 0u);
     mld_message((embed_u8)IDEMIP_ICMP6_MLD_QUERY, g_nodes6, g_zero6, 0u, 10000u);
-    TEST_ASSERT_FALSE(joined6()->v1);
+    TEST_ASSERT_FALSE(joined6()->owe.v1);
     bind_all(work_a);
     Dispatch.bind(work_a);
     if_untagged(work_a, 0u);
     mld_message((embed_u8)IDEMIP_ICMP6_MLD_QUERY, g_nodes6, g_zero6, 0u, 10000u);
-    TEST_ASSERT_TRUE(joined6()->v1);
+    TEST_ASSERT_TRUE(joined6()->owe.v1);
 }
 
 // RFC 4291 sec 2.8 also has a host recognize "Multicast addresses of all other groups to which the
@@ -7977,7 +7978,7 @@ void test_an_icmpv6_echo_request_at_a_build_with_no_netif_borrow_is_still_answer
 // later call gives it one, so it is ERR.
 void test_a_delivery_at_a_build_with_no_tcp_pcb_borrow_is_refused(void)
 {
-    BIND_WITHOUT(work_a, tcp_pcb);
+    BIND_WITHOUT(work_a, tcp.pcb);
     if_untagged(work_a, 0u);
     IDEMIP_DISPATCH_IO(work_a)->tcp_args.pcb = 0u;
     Dispatch.tcp_deliver(work_a);
@@ -8043,14 +8044,14 @@ void test_an_echo_request_is_answered_with_no_preferred_address_to_take(void)
     NetifIo *ni = IDEMIP_NETIF_IO(netif_mem);
     ni->addr6_args.index = 0u;
     ni->addr6_args.addr = g_local_ip6;
-    Netif.remove_addr6(netif_mem);
+    NetifAddr6.remove(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ni->status);
     ni->addr6_args.index = 0u;
     ni->addr6_args.addr = g_local_ip6;
     ni->addr6_args.state = IDEMIP_NETIF_ADDR6_TENTATIVE;
     ni->addr6_args.preferred_s = IDEMIP_NETIF_LIFETIME_INFINITE;
     ni->addr6_args.valid_s = IDEMIP_NETIF_LIFETIME_INFINITE;
-    Netif.add_addr6(netif_mem);
+    NetifAddr6.add(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ni->status);
 
     static const embed_u8 all_nodes[IDEMIP_IP6_ADDR_LEN] = {0xFFu, 0x02u, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1u};
@@ -8223,7 +8224,7 @@ void test_an_ipv6_frame_with_an_unbound_unit_is_refused(void)
 void test_a_udp_datagram_with_an_unbound_unit_is_refused(void)
 {
     // RFC 768, which udp_pcb holds the bindings for.
-    BIND_WITHOUT(work_a, udp_pcb);
+    BIND_WITHOUT(work_a, udp.pcb);
     if_untagged(work_a, 0u);
     embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     embed_word ip = off;
@@ -8236,7 +8237,7 @@ void test_a_udp_datagram_with_an_unbound_unit_is_refused(void)
     ASSERT_UNBOUND(work_a, "udp_pcb");
 
     // RFC 3828, which udplite reads the Checksum Coverage for.
-    BIND_WITHOUT(work_a, udplite);
+    BIND_WITHOUT(work_a, udp.lite);
     if_untagged(work_a, 0u);
     off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, (embed_u8)IDEMIP_UDPLITE_PROTO, REMOTE_IP4, LOCAL_IP4, IDEMIP_UDP_HDR_LEN + 4u, 0u);
@@ -8253,13 +8254,13 @@ void test_a_udp_datagram_with_an_unbound_unit_is_refused(void)
 // RFC 9293. Both borrows are one branch, a segment needing the table and the parser together.
 void test_a_tcp_segment_with_an_unbound_unit_is_refused(void)
 {
-    BIND_WITHOUT(work_a, tcp_in);
+    BIND_WITHOUT(work_a, tcp.in);
     if_untagged(work_a, 0u);
     embed_word end = build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, IDEMIP_TCP_SYN, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     ASSERT_UNBOUND(work_a, "tcp_in");
 
-    BIND_WITHOUT(work_a, tcp_pcb);
+    BIND_WITHOUT(work_a, tcp.pcb);
     if_untagged(work_a, 0u);
     end = build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, IDEMIP_TCP_SYN, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
@@ -9278,7 +9279,7 @@ static void group_unit(void)
     IDEMIP_UDP_GROUP_IO(udp_group_mem)->bind_args = (UdpGroupBindArgs){.igmp = igmp_mem, .mld6 = mld6_mem};
     UdpGroup.bind(udp_group_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_UDP_GROUP_IO(udp_group_mem)->status);
-    IDEMIP_DISPATCH_IO(work_a)->bind_args.udp_group = udp_group_mem;
+    IDEMIP_DISPATCH_IO(work_a)->bind_args.udp.group = udp_group_mem;
     Dispatch.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DISPATCH_IO(work_a)->status);
 }
@@ -9481,7 +9482,7 @@ void test_one_binding_has_the_datagram_of_a_host(void)
     group_given(first, EMBED_FALSE);
 
     group_listen4(first, IDEMIP_UDP_GROUP_INCLUDE, REMOTE_IP4);
-    IDEMIP_DISPATCH_IO(work_a)->bind_args.udp_group = EMBED_NULL;
+    IDEMIP_DISPATCH_IO(work_a)->bind_args.udp.group = EMBED_NULL;
     Dispatch.bind(work_a);
     (void)group_datagram4(REMOTE_IP4);
     group_given(first, EMBED_FALSE);

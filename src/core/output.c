@@ -256,17 +256,17 @@ static void out_reset(OutputIo *io)
     io->status = IDEMIP_ERR;
     io->error = IDEMIP_OUTPUT_ERR_ARGS;
 #if IDEMIP_ENABLE_IPV4
-    io->src = 0u;
-    io->next_hop = 0u;
+    io->path.src = 0u;
+    io->path.next_hop = 0u;
 #endif
 #if IDEMIP_ENABLE_IPV6
-    mmgr_buf_zero(io->src6, IDEMIP_IP6_ADDR_LEN);
-    mmgr_buf_zero(io->next_hop6, IDEMIP_IP6_ADDR_LEN);
-    io->hop_limit = 0u;
+    mmgr_buf_zero(io->path.src6, IDEMIP_IP6_ADDR_LEN);
+    mmgr_buf_zero(io->path.next_hop6, IDEMIP_IP6_ADDR_LEN);
+    io->path.hop_limit = 0u;
 #endif
-    io->mtu = 0u;
+    io->path.mtu = 0u;
     io->frames = 0u;
-    io->netif = IDEMIP_OUTPUT_NETIF_ANY;
+    io->path.netif = IDEMIP_OUTPUT_NETIF_ANY;
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
     io->label_len = 0u;
 #endif
@@ -413,10 +413,10 @@ static IdemIpOutputError out_path(embed_u8 *work, const OutputPath4Args *ask, em
 
 static void out_report_path(OutputIo *io, const Ip4Path *path)
 {
-    io->src = path->src;
-    io->next_hop = path->next_hop;
-    io->mtu = path->mtu;
-    io->netif = path->netif;
+    io->path.src = path->src;
+    io->path.next_hop = path->next_hop;
+    io->path.mtu = path->mtu;
+    io->path.netif = path->netif;
 }
 
 // The advice of another layer on a gateway, RFC 1122 sec 3.3.1.4. BUSY where no row goes through that address.
@@ -440,11 +440,11 @@ static IdemIpStatus out_advise(embed_u8 *work, embed_u32 gw, embed_u8 netif, Ide
 
 static void out_report_path6(OutputIo *io, const Ip6Path *path)
 {
-    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = io->src6, .src = path->src, .bytes = IDEMIP_IP6_ADDR_LEN);
-    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = io->next_hop6, .src = path->next_hop, .bytes = IDEMIP_IP6_ADDR_LEN);
-    io->hop_limit = path->hop_limit;
-    io->mtu = path->mtu;
-    io->netif = path->netif;
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = io->path.src6, .src = path->src, .bytes = IDEMIP_IP6_ADDR_LEN);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = io->path.next_hop6, .src = path->next_hop, .bytes = IDEMIP_IP6_ADDR_LEN);
+    io->path.hop_limit = path->hop_limit;
+    io->path.mtu = path->mtu;
+    io->path.netif = path->netif;
 }
 
 #endif // IDEMIP_ENABLE_IPV6
@@ -723,13 +723,13 @@ static OutAnswer out_ask6(embed_u8 *work, OutRow *row)
     Nd6Io *const nd = IDEMIP_ND6_IO(cache);
     nd->tick_args.now_ms = now_ms;
     nd->neighbor_args = (Nd6NeighborArgs){.addr = row->f.next_hop, .state = IDEMIP_ND6_INCOMPLETE};
-    Nd6.neighbor_find(cache);
+    Nd6Cache.neighbor_find(cache);
     if (nd->status == IDEMIP_OK && nd->state != IDEMIP_ND6_INCOMPLETE)
     {
         EMBED_CALL(memor.cpy, MemoriaCfg, .dst = row->f.mac, .src = nd->lladdr, .bytes = IDEMIP_MAC_LEN);
         // RFC 4861 sec 7.3.3: the first packet to a STALE neighbor starts the DELAY state.
         nd->neighbor_args.index = nd->neighbor;
-        Nd6.neighbor_used(cache);
+        Nd6Cache.neighbor_used(cache);
         return OUT_ANSWER_MAC;
     }
     if (nd->status != IDEMIP_OK && row->f.asked)
@@ -738,7 +738,7 @@ static OutAnswer out_ask6(embed_u8 *work, OutRow *row)
     }
     if (nd->status != IDEMIP_OK)
     {
-        Nd6.neighbor_set(cache);
+        Nd6Cache.neighbor_set(cache);
     }
     row->f.asked = (embed_bool)(nd->status == IDEMIP_OK);
     return (row->f.asked || now_ms - row->f.since_ms < OUT_ND6_WAIT_MS) ? OUT_ANSWER_NONE : OUT_ANSWER_FAILED;
@@ -1412,7 +1412,7 @@ static IdemIpNetifAddr6State out_addr6(embed_u8 *work, embed_u8 netif, embed_u8 
     embed_u8 *const table = OUT_CTX(work)->units.netif;
     NetifIo *const nf = IDEMIP_NETIF_IO(table);
     nf->addr6_args = (NetifAddr6Args){.index = netif, .slot = slot};
-    Netif.get_addr6(table);
+    NetifAddr6.get(table);
     return (nf->status == IDEMIP_OK) ? nf->addr6_state : IDEMIP_NETIF_ADDR6_INVALID;
 }
 
@@ -1978,7 +1978,7 @@ void idemip_output_arp(embed_u8 *work)
                  all ? IDEMIP_PATH_BROADCAST : IDEMIP_PATH_UNICAST);
     }
     io->error = IDEMIP_OUTPUT_ERR_NONE;
-    io->netif = args->netif;
+    io->path.netif = args->netif;
 }
 
 // RFC 1122 sec 3.2.2.2 and sec 3.3.1.2 (c). The gateway is not this host, which has no other one to send it to.
@@ -2126,11 +2126,11 @@ static void out_confirm6(embed_u8 *work, const Ip6Path *path)
     Nd6Io *const nd = IDEMIP_ND6_IO(cache);
     nd->tick_args.now_ms = OUT_IO(work)->now_ms;
     nd->neighbor_args = (Nd6NeighborArgs){.addr = path->next_hop, .state = IDEMIP_ND6_INCOMPLETE};
-    Nd6.neighbor_find(cache);
+    Nd6Cache.neighbor_find(cache);
     if (nd->status == IDEMIP_OK)
     {
         nd->neighbor_args.index = nd->neighbor;
-        Nd6.neighbor_confirm(cache);
+        Nd6Cache.neighbor_confirm(cache);
     }
 }
 
@@ -2316,12 +2316,12 @@ void idemip_output_icmp6(embed_u8 *work)
                                   .next_hop = path.next_hop,
                                   .pmtu = pmtu6.estimate(args->msg, path.mtu),
                                   .neighbor = IDEMIP_ND6_NONE};
-    Nd6.dest_find(cache);
+    Nd6Cache.dest_find(cache);
     // RFC 8201 sec 4 counts its 5 minutes from the last message, so one that does not lower an estimate starts them
     // again.
     if (nd->pmtu != 0u || nd->dest_args.pmtu < path.mtu)
     {
-        Nd6.dest_set(cache);
+        Nd6Cache.dest_set(cache);
     }
     io->status = IDEMIP_OK;
 }
@@ -2344,7 +2344,7 @@ void idemip_output_solicit6(embed_u8 *work)
     if (io->status == IDEMIP_OK)
     {
         io->error = IDEMIP_OUTPUT_ERR_NONE;
-        io->netif = args->netif;
+        io->path.netif = args->netif;
     }
 }
 
@@ -2501,8 +2501,8 @@ void idemip_output_undelivered(embed_u8 *work)
     }
     OutputIo *const io = OUT_IO(work);
     out_reset(io);
-    io->frame = EMBED_NULL;
-    io->frame_len = 0u;
+    io->back.frame = EMBED_NULL;
+    io->back.len = 0u;
     if (!out_ready(work) || OUT_CTX(work)->units.netif == EMBED_NULL)
     {
         return;
@@ -2525,10 +2525,10 @@ void idemip_output_undelivered(embed_u8 *work)
         }
         embed_u8 *const frame = OUT_FRAME_AT(work, i);
         idemip_eth_build(frame, nf->hwaddr, g_out_no_mac, out_type(row->f.version));
-        io->frame = frame;
+        io->back.frame = frame;
         // Explicit cast narrows the frame, which IDEMIP_OUTPUT_ROOM bounds
-        io->frame_len = (embed_u16)(IDEMIP_ETH_HDR_LEN + out_len(work, i));
-        io->netif = row->f.from;
+        io->back.len = (embed_u16)(IDEMIP_ETH_HDR_LEN + out_len(work, i));
+        io->path.netif = row->f.from;
         io->status = IDEMIP_OK;
     }
 #endif
@@ -2708,7 +2708,7 @@ static embed_u32 out_until(embed_u8 *work, embed_u8 index)
     {
         Nd6Io *const nd = IDEMIP_ND6_IO(cache);
         nd->neighbor_args = (Nd6NeighborArgs){.addr = row->f.next_hop};
-        Nd6.neighbor_find(cache);
+        Nd6Cache.neighbor_find(cache);
         if (nd->status == IDEMIP_OK)
         {
             until = (nd->state == IDEMIP_ND6_INCOMPLETE) ? IDEMIP_TIMEOUT_FOREVER : 0u;

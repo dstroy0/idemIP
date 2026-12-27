@@ -338,6 +338,26 @@ typedef struct
     embed_u8 *output;
 } IgmpBindArgs;
 
+/** @brief What the host has to send now. */
+typedef struct
+{
+    embed_bool report;
+    embed_bool leave;
+    embed_bool v1;
+    embed_bool v3;
+    embed_bool more;
+} IgmpOwed;
+
+/** @brief The state of the group and of its interface. */
+typedef struct
+{
+    IdemIpIgmpState state;
+    IdemIpIgmpMode mode;
+    IdemIpIgmpVersion version;
+    embed_u8 nsrc;
+    embed_bool last_reporter;
+} IgmpView;
+
 /**
  * @brief The operands and results of a call, in the caller's borrow.
  *
@@ -357,23 +377,23 @@ typedef struct
  * @var IgmpIo::out_len       octets a write put at @ref IgmpWriteArgs::out
  * @var IgmpIo::deadline_ms   when that group's report delay timer fires
  * @var IgmpIo::index         the entry the call touched, or IDEMIP_IGMP_NONE
- * @var IgmpIo::state         that group's RFC 2236 sec 6 state
- * @var IgmpIo::mode          that group's RFC 9776 sec 3.2 filter mode
- * @var IgmpIo::version       that interface's RFC 9776 sec 7.2.1 Host Compatibility Mode
- * @var IgmpIo::nsrc          sources in that group's INCLUDE list
+ * @var IgmpView::state         that group's RFC 2236 sec 6 state
+ * @var IgmpView::mode          that group's RFC 9776 sec 3.2 filter mode
+ * @var IgmpView::version       that interface's RFC 9776 sec 7.2.1 Host Compatibility Mode
+ * @var IgmpView::nsrc          sources in that group's INCLUDE list
  * @var IgmpIo::netif         the interface that entry belongs to
  * @var IgmpIo::expired       timers a sweep found due. The first of them is the one the sweep fires,
  *                            so a caller ticks again while this is non-zero.
- * @var IgmpIo::last_reporter RFC 2236 sec 6's "set flag that we were the last host to send a report
+ * @var IgmpView::last_reporter RFC 2236 sec 6's "set flag that we were the last host to send a report
  *                            for this group"
- * @var IgmpIo::send_report   with no send path, an IGMPv1 or IGMPv2 Report goes out for @ref IgmpIo::group, to the
+ * @var IgmpOwed::report   with no send path, an IGMPv1 or IGMPv2 Report goes out for @ref IgmpIo::group, to the
  * group itself
- * @var IgmpIo::send_leave    with no send path, an IGMPv2 Leave Group goes out for @ref IgmpIo::group, to ALL-ROUTERS
- * @var IgmpIo::report_v1     the Report to send is a Version 1 one, which the IGMPv1 Host
+ * @var IgmpOwed::leave    with no send path, an IGMPv2 Leave Group goes out for @ref IgmpIo::group, to ALL-ROUTERS
+ * @var IgmpOwed::v1     the Report to send is a Version 1 one, which the IGMPv1 Host
  *                            Compatibility Mode decides
- * @var IgmpIo::send_v3       with no send path, an IGMPv3 Report is owed on @ref IgmpIo::netif: call write before the
+ * @var IgmpOwed::v3       with no send path, an IGMPv3 Report is owed on @ref IgmpIo::netif: call write before the
  *                            next call into this table
- * @var IgmpIo::more          the Report a write built holds part of a General Query response, and the
+ * @var IgmpOwed::more          the Report a write built holds part of a General Query response, and the
  *                            next write holds more of it
  * @var IgmpIo::ssm_older     the Query was an IGMPv1 one, an IGMPv2 General Query, or an IGMPv2 one for
  *                            a group in the source-specific range. RFC 9776 sec 7.2.1: the host
@@ -398,21 +418,13 @@ typedef struct
     embed_u32 deadline_ms;
     IdemIpStatus status;
     embed_u32 until_ms;
-    IdemIpIgmpState state;
-    IdemIpIgmpMode mode;
-    IdemIpIgmpVersion version;
-    embed_u8 nsrc;
     embed_u8 index;
     embed_u8 netif;
     embed_u8 expired;
-    embed_bool last_reporter;
-    embed_bool send_report;
-    embed_bool send_leave;
-    embed_bool report_v1;
-    embed_bool send_v3;
-    embed_bool more;
     embed_bool ssm_older;
     embed_bool compat_off;
+    IgmpOwed owe;
+    IgmpView view;
 } IgmpIo;
 
 // ---------------------------------------------------------------------------

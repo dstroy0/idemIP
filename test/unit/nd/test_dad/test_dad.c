@@ -142,7 +142,7 @@ static void tick_at(embed_u8 *w, embed_u32 now_ms)
     IO(w)->tick_args.nonce = g_tick_nonce;
     IO(w)->tick_args.now_ms = now_ms;
     Dad.tick(w);
-    if (IO(w)->send_ns && IO(w)->nonce != EMBED_NULL)
+    if (IO(w)->owe.ns && IO(w)->nonce != EMBED_NULL)
     {
         EMBED_CALL(proxim.read, ProximusCfg, .dst = g_sent_nonce, .at = IO(w)->nonce, .size = IDEMIP_DAD_NONCE_LEN);
         g_sent_has_nonce = EMBED_TRUE;
@@ -386,7 +386,7 @@ void test_a_retrans_timer_past_a_32_bit_deadline_is_served_whole(void)
 
     // The first tick sends the solicitation and arms the wait at the advertised RetransTimer.
     tick_at(work_a, 0u);
-    TEST_ASSERT_TRUE(IO(work_a)->send_ns);
+    TEST_ASSERT_TRUE(IO(work_a)->owe.ns);
     TEST_ASSERT_EQUAL_UINT64_MESSAGE(
         (IdemIpMs)retrans,
         EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &IO(work_a)->deadline),
@@ -394,7 +394,7 @@ void test_a_retrans_timer_past_a_32_bit_deadline_is_served_whole(void)
 
     // Half way through it the address is still tentative, where a clamped deadline would have passed.
     tick_at(work_a, 0x7FFFFFFFu);
-    TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->unique, "the wait ended at half the advertised Retrans Timer");
+    TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->verdict.unique, "the wait ended at half the advertised Retrans Timer");
 }
 
 void test_start_refuses_the_unspecified_address(void)
@@ -476,14 +476,15 @@ void test_zero_transmits_skips_the_procedure(void)
     bind_cfg(work_a, &g_cfg_off);
     start_at(work_a, g_global, 0u, EMBED_FALSE, EMBED_FALSE, 0u, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->unique, "a zero DupAddrDetectTransmits leaves the address unique at once");
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->verdict.unique,
+                             "a zero DupAddrDetectTransmits leaves the address unique at once");
     TEST_ASSERT_EQUAL_INT(IDEMIP_DAD_STATE_UNIQUE, IO(work_a)->state);
-    TEST_ASSERT_FALSE(IO(work_a)->send_ns);
+    TEST_ASSERT_FALSE(IO(work_a)->owe.ns);
 
     // RFC 9131 sec 6.1.2: the address is preferred on this call, so the first advertisement comes
     // with it and the rest follow RetransTimer apart. Then no tick has anything to fire for it.
-    TEST_ASSERT_EQUAL(IDEMIP_ENABLE_ND6_GRATUITOUS_NA, IO(work_a)->send_na);
-    unsigned advertised = IO(work_a)->send_na ? 1u : 0u;
+    TEST_ASSERT_EQUAL(IDEMIP_ENABLE_ND6_GRATUITOUS_NA, IO(work_a)->owe.na);
+    unsigned advertised = IO(work_a)->owe.na ? 1u : 0u;
     for (embed_u32 now = 100000u; now < 200000u; now += 100000u / 8u)
     {
         tick_at(work_a, now);
@@ -491,8 +492,8 @@ void test_zero_transmits_skips_the_procedure(void)
         {
             break;
         }
-        TEST_ASSERT_TRUE(IO(work_a)->send_na);
-        TEST_ASSERT_FALSE(IO(work_a)->send_ns);
+        TEST_ASSERT_TRUE(IO(work_a)->owe.na);
+        TEST_ASSERT_FALSE(IO(work_a)->owe.ns);
         advertised++;
     }
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IO(work_a)->status);
@@ -509,8 +510,8 @@ void test_the_first_tick_joins_and_solicits(void)
     start_at(work_a, g_ll_hw, 0u, EMBED_FALSE, EMBED_TRUE, 1000u, 0u);
     tick_at(work_a, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->join, "sec 5.4.2 joins before the first solicitation");
-    TEST_ASSERT_TRUE(IO(work_a)->send_ns);
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->owe.join, "sec 5.4.2 joins before the first solicitation");
+    TEST_ASSERT_TRUE(IO(work_a)->owe.ns);
     TEST_ASSERT_EQUAL_UINT8(1u, IO(work_a)->sent);
 }
 
@@ -587,10 +588,10 @@ void test_the_delay_holds_the_first_solicitation_back(void)
     TEST_ASSERT_TRUE(due > 0u);
     tick_at(work_a, (embed_u32)(due - 1u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IO(work_a)->status);
-    TEST_ASSERT_FALSE(IO(work_a)->send_ns);
+    TEST_ASSERT_FALSE(IO(work_a)->owe.ns);
     tick_at(work_a, (embed_u32)due);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    TEST_ASSERT_TRUE(IO(work_a)->send_ns);
+    TEST_ASSERT_TRUE(IO(work_a)->owe.ns);
 }
 
 // Without the sec 5.4.2 delay the first solicitation is due on the next tick.
@@ -601,7 +602,7 @@ void test_no_delay_solicits_on_the_next_tick(void)
     TEST_ASSERT_EQUAL_UINT32(
         500u, EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &IO(work_a)->deadline));
     tick_at(work_a, 500u);
-    TEST_ASSERT_TRUE(IO(work_a)->send_ns);
+    TEST_ASSERT_TRUE(IO(work_a)->owe.ns);
 }
 
 // sec 5.4.2: "a node sends DupAddrDetectTransmits Neighbor Solicitations, each separated by
@@ -619,11 +620,11 @@ void test_solicitations_are_spaced_by_retrans_timer(void)
             tick_at(work_a, (embed_u32)(i - 1u) * 700u - 1u);
             TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IO(work_a)->status,
                                           "a solicitation went out before RetransTimer had passed");
-            TEST_ASSERT_FALSE(IO(work_a)->send_ns);
+            TEST_ASSERT_FALSE(IO(work_a)->owe.ns);
         }
         tick_at(work_a, (embed_u32)(i - 1u) * 700u);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-        TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->send_ns, "a solicitation was not due when RetransTimer had passed");
+        TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->owe.ns, "a solicitation was not due when RetransTimer had passed");
         TEST_ASSERT_EQUAL_UINT8(i, IO(work_a)->sent);
         TEST_ASSERT_EQUAL_UINT32((embed_u32)i * 700u, EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg,
                                                                  .stored = &IO(work_a)->deadline));
@@ -634,11 +635,11 @@ void test_solicitations_are_spaced_by_retrans_timer(void)
         // joins nothing it is not already in.
         if (i == 1u)
         {
-            TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->join, "the first solicitation did not join the groups");
+            TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->owe.join, "the first solicitation did not join the groups");
         }
         else
         {
-            TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->join, "a group was joined again mid-procedure");
+            TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->owe.join, "a group was joined again mid-procedure");
         }
 
         // The state each solicitation leaves. Without this the suite cannot tell PROBING from WAIT,
@@ -653,7 +654,7 @@ void test_solicitations_are_spaced_by_retrans_timer(void)
             TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DAD_STATE_WAIT, IO(work_a)->state,
                                           "the last solicitation begins sec 5.1's wait, not another probe");
         }
-        TEST_ASSERT_FALSE(IO(work_a)->unique);
+        TEST_ASSERT_FALSE(IO(work_a)->verdict.unique);
 
         // sec 5.4: the address stays tentative for the whole procedure, which is what makes
         // sec 5.4.3's "MUST NOT respond to a Neighbor Solicitation for a tentative address" hold
@@ -669,13 +670,14 @@ void test_solicitations_are_spaced_by_retrans_timer(void)
     // past the third and no sooner, and no fourth solicitation goes out.
     tick_at(work_a, 2100u - 1u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IO(work_a)->status);
-    TEST_ASSERT_FALSE(IO(work_a)->unique);
+    TEST_ASSERT_FALSE(IO(work_a)->verdict.unique);
 
     tick_at(work_a, 2100u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->unique, "the procedure did not end one RetransTimer after the last NS");
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->verdict.unique,
+                             "the procedure did not end one RetransTimer after the last NS");
     TEST_ASSERT_EQUAL_INT(IDEMIP_DAD_STATE_UNIQUE, IO(work_a)->state);
-    TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->send_ns, "a fourth solicitation went out past DupAddrDetectTransmits");
+    TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->owe.ns, "a fourth solicitation went out past DupAddrDetectTransmits");
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(3u, IO(work_a)->sent, "the count must stop at DupAddrDetectTransmits");
 
     IO(work_a)->addr_args.addr = g_global;
@@ -693,16 +695,16 @@ void test_the_procedure_ends_one_retrans_timer_after_the_last_solicitation(void)
     bind_cfg(work_a, &g_cfg_one);
     start_at(work_a, g_global, 0u, EMBED_FALSE, EMBED_FALSE, 700u, 0u);
     tick_at(work_a, 0u);
-    TEST_ASSERT_TRUE(IO(work_a)->send_ns);
+    TEST_ASSERT_TRUE(IO(work_a)->owe.ns);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DAD_STATE_WAIT, IO(work_a)->state);
 
     tick_at(work_a, 699u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IO(work_a)->status);
-    TEST_ASSERT_FALSE(IO(work_a)->unique);
+    TEST_ASSERT_FALSE(IO(work_a)->verdict.unique);
 
     tick_at(work_a, 700u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->unique, "the address was not declared unique after RetransTimer");
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->verdict.unique, "the address was not declared unique after RetransTimer");
     TEST_ASSERT_EQUAL_INT(IDEMIP_DAD_STATE_UNIQUE, IO(work_a)->state);
 }
 
@@ -717,12 +719,12 @@ void test_a_retrans_timer_past_the_deadline_span_still_waits(void)
     bind_cfg(work_a, &g_cfg_one);
     start_at(work_a, g_global, 0u, EMBED_FALSE, EMBED_FALSE, 0xFFFFFFFFu, 0u);
     tick_at(work_a, 0u);
-    TEST_ASSERT_TRUE(IO(work_a)->send_ns);
+    TEST_ASSERT_TRUE(IO(work_a)->owe.ns);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DAD_STATE_WAIT, IO(work_a)->state);
 
     tick_at(work_a, 1u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IO(work_a)->status, "the wait ended on the tick after the NS");
-    TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->unique,
+    TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->verdict.unique,
                               "a RetransTimer past the deadline span ended the wait on the next tick");
 }
 
@@ -772,7 +774,7 @@ void test_a_solicitation_received_before_one_is_sent_is_a_duplicate(void)
     start_at(work_a, g_global, 0u, EMBED_FALSE, EMBED_FALSE, 1000u, 0u);
     ns_in(work_a, g_global, EMBED_TRUE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->duplicate, "a solicitation before one was sent is a duplicate");
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->verdict.duplicate, "a solicitation before one was sent is a duplicate");
     TEST_ASSERT_EQUAL_INT(IDEMIP_DAD_STATE_DUPLICATE, IO(work_a)->state);
 }
 
@@ -784,12 +786,12 @@ void test_a_solicitation_beyond_the_loopback_expectation_is_a_duplicate(void)
     bind_cfg(work_a, &g_cfg_one);
     start_at(work_a, g_global, 0u, EMBED_FALSE, EMBED_FALSE, 1000u, 0u);
     tick_at(work_a, 0u);
-    TEST_ASSERT_TRUE(IO(work_a)->send_ns);
+    TEST_ASSERT_TRUE(IO(work_a)->owe.ns);
 
     // This interface does not loop back, so one received solicitation is one too many. RFC 7527 sec 4.2
     // reaches the same answer: it carries no nonce this node sent.
     ns_in(work_a, g_global, EMBED_TRUE);
-    TEST_ASSERT_TRUE(IO(work_a)->duplicate);
+    TEST_ASSERT_TRUE(IO(work_a)->verdict.duplicate);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ENABLE_ND6_ENHANCED_DAD ? 0u : 1u, IO(work_a)->received);
 }
 
@@ -801,16 +803,17 @@ void test_a_looped_back_solicitation_is_not_a_duplicate(void)
     bind_cfg(work_a, &g_cfg_loopback);
     start_at(work_a, g_global, 0u, EMBED_FALSE, EMBED_FALSE, 1000u, 0u);
     tick_at(work_a, 0u);
-    TEST_ASSERT_TRUE(IO(work_a)->send_ns);
+    TEST_ASSERT_TRUE(IO(work_a)->owe.ns);
 
     ns_echo(work_a, g_global);
-    TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->duplicate, "the node's own looped-back solicitation is not a duplicate");
+    TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->verdict.duplicate,
+                              "the node's own looped-back solicitation is not a duplicate");
     TEST_ASSERT_TRUE(IO(work_a)->tentative);
 
     ns_echo(work_a, g_global);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(!IDEMIP_ENABLE_ND6_ENHANCED_DAD, IO(work_a)->duplicate,
+    TEST_ASSERT_EQUAL_INT_MESSAGE(!IDEMIP_ENABLE_ND6_ENHANCED_DAD, IO(work_a)->verdict.duplicate,
                                   "a second copy of the node's own solicitation read wrong");
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ENABLE_ND6_ENHANCED_DAD, IO(work_a)->looped);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ENABLE_ND6_ENHANCED_DAD, IO(work_a)->verdict.looped);
 }
 
 // sec 5.4.3: "If the target address is tentative, and the source address is a unicast address, the
@@ -824,7 +827,7 @@ void test_a_solicitation_from_a_unicast_source_is_ignored(void)
     tick_at(work_a, 0u);
     ns_in(work_a, g_global, EMBED_FALSE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->duplicate, "a unicast-sourced solicitation is not a duplicate test");
+    TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->verdict.duplicate, "a unicast-sourced solicitation is not a duplicate test");
     TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->received);
     TEST_ASSERT_TRUE(IO(work_a)->tentative);
 }
@@ -838,7 +841,7 @@ void test_a_solicitation_for_an_unknown_target_is_not_tentative(void)
     ns_in(work_a, g_global, EMBED_TRUE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     TEST_ASSERT_FALSE(IO(work_a)->tentative);
-    TEST_ASSERT_FALSE(IO(work_a)->duplicate);
+    TEST_ASSERT_FALSE(IO(work_a)->verdict.duplicate);
 }
 
 // An address the procedure already declared unique is assigned, so a solicitation for it is
@@ -849,11 +852,11 @@ void test_a_solicitation_for_a_unique_address_is_not_tentative(void)
     start_at(work_a, g_global, 0u, EMBED_FALSE, EMBED_FALSE, 700u, 0u);
     tick_at(work_a, 0u);
     tick_at(work_a, 700u);
-    TEST_ASSERT_TRUE(IO(work_a)->unique);
+    TEST_ASSERT_TRUE(IO(work_a)->verdict.unique);
     ns_in(work_a, g_global, EMBED_TRUE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     TEST_ASSERT_FALSE(IO(work_a)->tentative);
-    TEST_ASSERT_FALSE(IO(work_a)->duplicate);
+    TEST_ASSERT_FALSE(IO(work_a)->verdict.duplicate);
 }
 
 // --- receiving an advertisement, sec 5.4.4 -----------------------------------
@@ -866,7 +869,7 @@ void test_an_advertisement_for_a_tentative_address_is_a_duplicate(void)
     tick_at(work_a, 0u);
     na_in(work_a, g_global);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    TEST_ASSERT_TRUE(IO(work_a)->duplicate);
+    TEST_ASSERT_TRUE(IO(work_a)->verdict.duplicate);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DAD_STATE_DUPLICATE, IO(work_a)->state);
 }
 
@@ -877,7 +880,7 @@ void test_an_advertisement_for_an_unknown_target_is_not_tentative(void)
     na_in(work_a, g_global);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     TEST_ASSERT_FALSE(IO(work_a)->tentative);
-    TEST_ASSERT_FALSE(IO(work_a)->duplicate);
+    TEST_ASSERT_FALSE(IO(work_a)->verdict.duplicate);
 }
 
 // --- when detection fails, sec 5.4.5 -----------------------------------------
@@ -890,8 +893,8 @@ void test_a_duplicate_hardware_derived_link_local_disables_ip(void)
     bind_cfg(work_a, &g_cfg_one);
     start_at(work_a, g_ll_hw, 0u, EMBED_FALSE, EMBED_TRUE, 1000u, 0u);
     na_in(work_a, g_ll_hw);
-    TEST_ASSERT_TRUE(IO(work_a)->duplicate);
-    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->disable_ip, "sec 5.4.5 disables IP operation on this one");
+    TEST_ASSERT_TRUE(IO(work_a)->verdict.duplicate);
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->verdict.disable_ip, "sec 5.4.5 disables IP operation on this one");
 }
 
 // sec 5.4.5: "if the duplicate link-local address is not formed from an interface identifier based on
@@ -902,8 +905,9 @@ void test_a_duplicate_link_local_that_is_not_hardware_derived_leaves_ip_up(void)
     bind_cfg(work_a, &g_cfg_one);
     start_at(work_a, g_ll_other, 0u, EMBED_FALSE, EMBED_FALSE, 1000u, 0u);
     na_in(work_a, g_ll_other);
-    TEST_ASSERT_TRUE(IO(work_a)->duplicate);
-    TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->disable_ip, "only a hardware-derived link-local disables IP operation");
+    TEST_ASSERT_TRUE(IO(work_a)->verdict.duplicate);
+    TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->verdict.disable_ip,
+                              "only a hardware-derived link-local disables IP operation");
 }
 
 // The rule is about a link-local address, so a duplicate global address formed from the same
@@ -913,8 +917,8 @@ void test_a_duplicate_global_address_does_not_disable_ip(void)
     bind_cfg(work_a, &g_cfg_one);
     start_at(work_a, g_global, 0u, EMBED_FALSE, EMBED_TRUE, 1000u, 0u);
     na_in(work_a, g_global);
-    TEST_ASSERT_TRUE(IO(work_a)->duplicate);
-    TEST_ASSERT_FALSE(IO(work_a)->disable_ip);
+    TEST_ASSERT_TRUE(IO(work_a)->verdict.duplicate);
+    TEST_ASSERT_FALSE(IO(work_a)->verdict.disable_ip);
 }
 
 // sec 5.4.5: a duplicate "MUST NOT be assigned to an interface", so no later tick ever declares it
@@ -925,12 +929,12 @@ void test_a_duplicate_never_becomes_unique(void)
     start_at(work_a, g_global, 0u, EMBED_FALSE, EMBED_FALSE, 700u, 0u);
     tick_at(work_a, 0u);
     na_in(work_a, g_global);
-    TEST_ASSERT_TRUE(IO(work_a)->duplicate);
+    TEST_ASSERT_TRUE(IO(work_a)->verdict.duplicate);
     for (embed_u32 t = 700u; t <= 7000u; t += 700u)
     {
         tick_at(work_a, t);
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IO(work_a)->status, "a duplicate still had a deadline to fire");
-        TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->unique, "a duplicate address was declared unique");
+        TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->verdict.unique, "a duplicate address was declared unique");
     }
 }
 
@@ -963,7 +967,7 @@ void test_two_borrows_run_independent_machines(void)
     start_at(work_b, g_global, 0u, EMBED_FALSE, EMBED_FALSE, 700u, 0u);
 
     na_in(work_a, g_global);
-    TEST_ASSERT_TRUE(IO(work_a)->duplicate);
+    TEST_ASSERT_TRUE(IO(work_a)->verdict.duplicate);
 
     IO(work_b)->addr_args.addr = g_global;
     Dad.find(work_b);
@@ -973,7 +977,7 @@ void test_two_borrows_run_independent_machines(void)
 
     tick_at(work_b, 0u);
     tick_at(work_b, 700u);
-    TEST_ASSERT_TRUE_MESSAGE(IO(work_b)->unique, "the second interface's address was held back by the first's");
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_b)->verdict.unique, "the second interface's address was held back by the first's");
 }
 
 // --- RFC 9131 sec 6.1.2, the advertisements of a new global address ------------
@@ -984,11 +988,11 @@ static void pass_at_1000(embed_u8 *w, const embed_u8 *addr)
     bind_cfg(w, &g_cfg_one);
     start_at(w, addr, 0u, EMBED_FALSE, EMBED_FALSE, 1000u, 0u);
     tick_at(w, 0u);
-    TEST_ASSERT_TRUE(IO(w)->send_ns);
-    TEST_ASSERT_FALSE(IO(w)->send_na);
+    TEST_ASSERT_TRUE(IO(w)->owe.ns);
+    TEST_ASSERT_FALSE(IO(w)->owe.na);
     tick_at(w, 1000u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(w)->status);
-    TEST_ASSERT_TRUE(IO(w)->unique);
+    TEST_ASSERT_TRUE(IO(w)->verdict.unique);
 }
 
 #if IDEMIP_ENABLE_ND6_GRATUITOUS_NA
@@ -1000,7 +1004,7 @@ static void pass_at_1000(embed_u8 *w, const embed_u8 *addr)
 void test_a_global_address_that_passes_announces_itself_retrans_timer_apart(void)
 {
     pass_at_1000(work_a, g_global);
-    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->send_na, "the first advertisement did not come with the pass");
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->owe.na, "the first advertisement did not come with the pass");
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_global, IO(work_a)->target, IDEMIP_IP6_ADDR_LEN);
 
     for (embed_u8 n = 1u; n < (embed_u8)IDEMIP_ND6_MAX_NEIGHBOR_ADVERTISEMENT; n++)
@@ -1010,9 +1014,9 @@ void test_a_global_address_that_passes_announces_itself_retrans_timer_apart(void
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IO(work_a)->status, "an advertisement came inside RetransTimer");
         tick_at(work_a, due);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-        TEST_ASSERT_TRUE(IO(work_a)->send_na);
-        TEST_ASSERT_FALSE(IO(work_a)->unique);
-        TEST_ASSERT_FALSE(IO(work_a)->send_ns);
+        TEST_ASSERT_TRUE(IO(work_a)->owe.na);
+        TEST_ASSERT_FALSE(IO(work_a)->verdict.unique);
+        TEST_ASSERT_FALSE(IO(work_a)->owe.ns);
         TEST_ASSERT_EQUAL_INT(IDEMIP_DAD_STATE_UNIQUE, IO(work_a)->state);
         TEST_ASSERT_EQUAL_HEX8_ARRAY(g_global, IO(work_a)->target, IDEMIP_IP6_ADDR_LEN);
     }
@@ -1027,11 +1031,11 @@ void test_the_advertisements_take_the_machine_s_retrans_timer(void)
 {
     bind_cfg(work_a, &g_cfg_off);
     start_at(work_a, g_global, 0u, EMBED_FALSE, EMBED_FALSE, 2500u, 0u);
-    TEST_ASSERT_TRUE(IO(work_a)->send_na);
+    TEST_ASSERT_TRUE(IO(work_a)->owe.na);
     tick_at(work_a, 2499u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IO(work_a)->status);
     tick_at(work_a, 2500u);
-    TEST_ASSERT_TRUE(IO(work_a)->send_na);
+    TEST_ASSERT_TRUE(IO(work_a)->owe.na);
 }
 #endif
 
@@ -1040,12 +1044,12 @@ void test_the_advertisements_take_the_machine_s_retrans_timer(void)
 void test_only_a_global_address_announces_itself(void)
 {
     pass_at_1000(work_a, g_ll_hw);
-    TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->send_na, "a link-local address announced itself");
+    TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->owe.na, "a link-local address announced itself");
     tick_at(work_a, 1000000u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IO(work_a)->status);
 
     pass_at_1000(work_b, g_global);
-    TEST_ASSERT_EQUAL(IDEMIP_ENABLE_ND6_GRATUITOUS_NA, IO(work_b)->send_na);
+    TEST_ASSERT_EQUAL(IDEMIP_ENABLE_ND6_GRATUITOUS_NA, IO(work_b)->owe.na);
 }
 
 // --- the operands an entry cannot work from -------------------------------------
@@ -1103,7 +1107,7 @@ void test_the_link_local_test_is_the_first_ten_bits(void)
 
     na_in(work_a, site_local);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->disable_ip,
+    TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->verdict.disable_ip,
                               "an address sharing the link-local first octet stopped the interface");
 }
 
@@ -1263,7 +1267,7 @@ void test_each_solicitation_carries_the_nonce_of_its_tick(void)
     for (embed_u32 k = 0u; k < 3u; k++)
     {
         tick_at(work_a, k * 1000u);
-        TEST_ASSERT_TRUE(IO(work_a)->send_ns);
+        TEST_ASSERT_TRUE(IO(work_a)->owe.ns);
         TEST_ASSERT_NOT_NULL(IO(work_a)->nonce);
         TEST_ASSERT_EQUAL_HEX8_ARRAY(g_tick_nonce, IO(work_a)->nonce, IDEMIP_DAD_NONCE_LEN);
         if (k == 0u)
@@ -1290,7 +1294,7 @@ void test_a_tick_without_a_nonce_is_refused(void)
     IO(work_a)->tick_args.now_ms = 0u;
     Dad.tick(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
-    TEST_ASSERT_FALSE(IO(work_a)->send_ns);
+    TEST_ASSERT_FALSE(IO(work_a)->owe.ns);
 }
 
 // RFC 7527 sec 4.2: "If a match is found, the node SHOULD log a system management message, SHOULD update any
@@ -1305,8 +1309,8 @@ void test_a_solicitation_with_a_nonce_this_node_sent_is_its_own_come_back(void)
     tick_at(work_a, 0u);
     ns_echo(work_a, g_global);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    TEST_ASSERT_TRUE(IO(work_a)->looped);
-    TEST_ASSERT_FALSE(IO(work_a)->duplicate);
+    TEST_ASSERT_TRUE(IO(work_a)->verdict.looped);
+    TEST_ASSERT_FALSE(IO(work_a)->verdict.duplicate);
     TEST_ASSERT_TRUE(IO(work_a)->tentative);
 }
 
@@ -1336,8 +1340,8 @@ void test_a_solicitation_without_a_nonce_this_node_sent_is_a_duplicate(void)
             EMBED_CALL(proxim.read, ProximusCfg, .dst = longer, .at = g_sent_nonce, .size = IDEMIP_DAD_NONCE_LEN);
         }
         ns_in_nonce(work_a, g_global, EMBED_TRUE, rows[row].nonce, rows[row].len);
-        TEST_ASSERT_FALSE(IO(work_a)->looped);
-        TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->duplicate, "another node's solicitation did not make a duplicate");
+        TEST_ASSERT_FALSE(IO(work_a)->verdict.looped);
+        TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->verdict.duplicate, "another node's solicitation did not make a duplicate");
     }
 }
 
@@ -1358,15 +1362,15 @@ void test_a_come_back_adds_a_round_of_max_multicast_solicit_solicitations(void)
     for (; now <= 1000u * (IDEMIP_ND6_MAX_MULTICAST_SOLICIT - 1u) + 1000u; now += 1000u)
     {
         tick_at(work_a, now);
-        TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->send_ns, "the round after a come back sent no solicitation");
-        TEST_ASSERT_FALSE(IO(work_a)->unique);
+        TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->owe.ns, "the round after a come back sent no solicitation");
+        TEST_ASSERT_FALSE(IO(work_a)->verdict.unique);
         sent++;
     }
     TEST_ASSERT_EQUAL_UINT(IDEMIP_ND6_MAX_MULTICAST_SOLICIT, sent);
     tick_at(work_a, now - 1u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IO(work_a)->status);
     tick_at(work_a, now);
-    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->unique, "a round with no come back did not end the probing");
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->verdict.unique, "a round with no come back did not end the probing");
 }
 
 // An interface that loops its own multicast back returns one copy of each solicitation, which RFC
@@ -1378,7 +1382,7 @@ void test_an_interface_that_loops_back_expects_one_copy_per_solicitation(void)
     tick_at(work_a, 0u);
     ns_echo(work_a, g_global);
     tick_at(work_a, 1000u);
-    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->unique, "the interface's own copy started another round");
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->verdict.unique, "the interface's own copy started another round");
 
     bind_cfg(work_a, &g_cfg_loopback);
     start_at(work_a, g_global, 0u, EMBED_FALSE, EMBED_FALSE, 1000u, 0u);
@@ -1386,8 +1390,8 @@ void test_an_interface_that_loops_back_expects_one_copy_per_solicitation(void)
     ns_echo(work_a, g_global);
     ns_echo(work_a, g_global);
     tick_at(work_a, 1000u);
-    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->send_ns, "a copy past the interface's own did not start another round");
-    TEST_ASSERT_FALSE(IO(work_a)->unique);
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->owe.ns, "a copy past the interface's own did not start another round");
+    TEST_ASSERT_FALSE(IO(work_a)->verdict.unique);
 }
 
 // The entry keeps the nonces of its last IDEMIP_DAD_NONCES solicitations, so one older than those
@@ -1403,12 +1407,12 @@ void test_a_nonce_older_than_the_kept_ones_is_another_node_s(void)
     for (embed_u32 k = 1u; k <= IDEMIP_DAD_NONCES; k++)
     {
         tick_at(work_a, k * 1000u);
-        TEST_ASSERT_TRUE(IO(work_a)->send_ns);
+        TEST_ASSERT_TRUE(IO(work_a)->owe.ns);
     }
     ns_echo(work_a, g_global);
-    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->looped, "the newest nonce was not kept");
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->verdict.looped, "the newest nonce was not kept");
     ns_in_nonce(work_a, g_global, EMBED_TRUE, oldest, (embed_u8)IDEMIP_DAD_NONCE_LEN);
-    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->duplicate, "a nonce past the kept ones matched");
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->verdict.duplicate, "a nonce past the kept ones matched");
 }
 
 // The rounds go on while the link loops the solicitations back, so the counts of solicitations sent
@@ -1421,7 +1425,7 @@ void test_the_counts_of_a_link_that_keeps_looping_hold_at_their_ceilings(void)
     for (unsigned k = 0u; k < 300u; k++)
     {
         tick_at(work_a, now);
-        TEST_ASSERT_TRUE(IO(work_a)->send_ns);
+        TEST_ASSERT_TRUE(IO(work_a)->owe.ns);
         ns_echo(work_a, g_global);
         now += 1000u;
     }
@@ -1429,8 +1433,8 @@ void test_the_counts_of_a_link_that_keeps_looping_hold_at_their_ceilings(void)
     for (unsigned k = 0u; k < 300u; k++)
     {
         ns_echo(work_a, g_global);
-        TEST_ASSERT_TRUE(IO(work_a)->looped);
-        TEST_ASSERT_FALSE(IO(work_a)->duplicate);
+        TEST_ASSERT_TRUE(IO(work_a)->verdict.looped);
+        TEST_ASSERT_FALSE(IO(work_a)->verdict.duplicate);
     }
 }
 #endif
@@ -1461,8 +1465,8 @@ void test_an_optimistic_address_solicits_without_the_delay(void)
     start_optimistic(work_a, g_global, &g_cfg_one);
     tick_at(work_a, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->send_ns, "an optimistic address waited out the sec 5.4.2 delay");
-    TEST_ASSERT_TRUE(IO(work_a)->join);
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->owe.ns, "an optimistic address waited out the sec 5.4.2 delay");
+    TEST_ASSERT_TRUE(IO(work_a)->owe.join);
     TEST_ASSERT_TRUE(IO(work_a)->optimistic);
 }
 
@@ -1477,7 +1481,7 @@ void test_a_solicitation_from_a_unicast_source_for_an_optimistic_address_is_answ
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->tentative, "an optimistic address was held as tentative");
     TEST_ASSERT_TRUE(IO(work_a)->optimistic);
-    TEST_ASSERT_FALSE(IO(work_a)->duplicate);
+    TEST_ASSERT_FALSE(IO(work_a)->verdict.duplicate);
 }
 
 // sec 3.3: "The node MUST NOT reply to a Neighbor Solicitation for an Optimistic Address from the
@@ -1487,7 +1491,7 @@ void test_a_solicitation_from_the_unspecified_address_for_an_optimistic_address_
     start_optimistic(work_a, g_global, &g_cfg_one);
     ns_in(work_a, g_global, EMBED_TRUE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    TEST_ASSERT_TRUE(IO(work_a)->duplicate);
+    TEST_ASSERT_TRUE(IO(work_a)->verdict.duplicate);
     TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->optimistic, "the answer did not say the address was optimistic");
     TEST_ASSERT_FALSE(IO(work_a)->tentative);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DAD_STATE_DUPLICATE, IO(work_a)->state);
@@ -1501,7 +1505,7 @@ void test_an_advertisement_for_an_optimistic_address_is_a_duplicate(void)
     tick_at(work_a, 0u);
     na_in(work_a, g_global);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    TEST_ASSERT_TRUE(IO(work_a)->duplicate);
+    TEST_ASSERT_TRUE(IO(work_a)->verdict.duplicate);
     TEST_ASSERT_TRUE(IO(work_a)->optimistic);
     TEST_ASSERT_FALSE(IO(work_a)->tentative);
 }
@@ -1516,7 +1520,7 @@ void test_an_optimistic_address_stops_being_optimistic_when_the_procedure_ends(v
     TEST_ASSERT_FALSE(IO(work_a)->tentative);
     tick_at(work_a, 0u);
     tick_at(work_a, 1000u);
-    TEST_ASSERT_TRUE(IO(work_a)->unique);
+    TEST_ASSERT_TRUE(IO(work_a)->verdict.unique);
     TEST_ASSERT_FALSE(IO(work_a)->optimistic);
     Dad.find(work_a);
     TEST_ASSERT_FALSE(IO(work_a)->optimistic);
@@ -1531,19 +1535,19 @@ void test_an_optimistic_global_address_announces_itself_with_its_solicitations(v
 {
     start_optimistic(work_a, g_global, &g_cfg_one);
     tick_at(work_a, 0u);
-    TEST_ASSERT_TRUE(IO(work_a)->send_ns);
-    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->send_na, "the first advertisement did not come with the assignment");
+    TEST_ASSERT_TRUE(IO(work_a)->owe.ns);
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->owe.na, "the first advertisement did not come with the assignment");
     TEST_ASSERT_TRUE(IO(work_a)->optimistic);
     tick_at(work_a, 1000u);
-    TEST_ASSERT_TRUE(IO(work_a)->unique);
-    TEST_ASSERT_TRUE(IO(work_a)->send_na);
+    TEST_ASSERT_TRUE(IO(work_a)->verdict.unique);
+    TEST_ASSERT_TRUE(IO(work_a)->owe.na);
     TEST_ASSERT_FALSE(IO(work_a)->optimistic);
     for (embed_u8 n = 2u; n < (embed_u8)IDEMIP_ND6_MAX_NEIGHBOR_ADVERTISEMENT; n++)
     {
         tick_at(work_a, 1000u * n - 1u);
         TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IO(work_a)->status);
         tick_at(work_a, 1000u * n);
-        TEST_ASSERT_TRUE(IO(work_a)->send_na);
+        TEST_ASSERT_TRUE(IO(work_a)->owe.na);
     }
     tick_at(work_a, 1000000u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IO(work_a)->status, "an advertisement past MAX_NEIGHBOR_ADVERTISEMENT");
@@ -1559,13 +1563,13 @@ void test_an_optimistic_address_sends_no_more_than_max_neighbor_advertisement(vo
     for (embed_u8 k = 0u; k < cfg_many.transmits; k++)
     {
         tick_at(work_a, 1000u * k);
-        TEST_ASSERT_TRUE(IO(work_a)->send_ns);
-        announced = (embed_u8)(announced + (IO(work_a)->send_na ? 1u : 0u));
+        TEST_ASSERT_TRUE(IO(work_a)->owe.ns);
+        announced = (embed_u8)(announced + (IO(work_a)->owe.na ? 1u : 0u));
     }
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ND6_MAX_NEIGHBOR_ADVERTISEMENT, announced);
     tick_at(work_a, 1000u * cfg_many.transmits);
-    TEST_ASSERT_TRUE(IO(work_a)->unique);
-    TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->send_na, "the pass sent an advertisement past the count");
+    TEST_ASSERT_TRUE(IO(work_a)->verdict.unique);
+    TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->owe.na, "the pass sent an advertisement past the count");
     tick_at(work_a, 1000000u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IO(work_a)->status);
 }
@@ -1575,8 +1579,8 @@ void test_an_optimistic_link_local_address_does_not_announce_itself(void)
 {
     start_optimistic(work_a, g_ll_other, &g_cfg_one);
     tick_at(work_a, 0u);
-    TEST_ASSERT_TRUE(IO(work_a)->send_ns);
-    TEST_ASSERT_FALSE(IO(work_a)->send_na);
+    TEST_ASSERT_TRUE(IO(work_a)->owe.ns);
+    TEST_ASSERT_FALSE(IO(work_a)->owe.na);
 }
 #endif
 #endif
@@ -1599,14 +1603,14 @@ void test_the_wait_ends_at_the_next_step(void)
     start_at(work_a, g_global, 1000u, EMBED_FALSE, EMBED_FALSE, 1000u, 0u);
     TEST_ASSERT_EQUAL_UINT32(0u, wait_at(1000u));
     tick_at(work_a, 1000u);
-    TEST_ASSERT_TRUE(IO(work_a)->send_ns);
+    TEST_ASSERT_TRUE(IO(work_a)->owe.ns);
     TEST_ASSERT_EQUAL_UINT32(1000u, wait_at(1000u));
     TEST_ASSERT_EQUAL_UINT32(1u, wait_at(1999u));
     tick_at(work_a, 1999u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IO(work_a)->status, "the tick had work before the wait ended");
     TEST_ASSERT_EQUAL_UINT32(0u, wait_at(2000u));
     tick_at(work_a, 2000u);
-    TEST_ASSERT_TRUE(IO(work_a)->unique);
+    TEST_ASSERT_TRUE(IO(work_a)->verdict.unique);
     // RFC 9131 sec 6.1.2 can have advertisements after the test. Then the wait has no end.
     for (embed_u32 at = 2000u; at < 60000u; at += 1000u)
     {
@@ -1641,20 +1645,20 @@ void test_a_solicitation_that_did_not_go_out_is_due_again(void)
         for (unsigned lost = 0u; lost < 2u; lost++)
         {
             tick_at(work_a, at);
-            TEST_ASSERT_TRUE(IO(work_a)->send_ns);
+            TEST_ASSERT_TRUE(IO(work_a)->owe.ns);
             TEST_ASSERT_EQUAL_INT(IDEMIP_OK, unsent(g_global));
             TEST_ASSERT_EQUAL_UINT8(nth, IO(work_a)->sent);
             TEST_ASSERT_EQUAL_UINT32(0u, wait_at(at));
             at += 5000u;
         }
         tick_at(work_a, at);
-        TEST_ASSERT_TRUE(IO(work_a)->send_ns);
+        TEST_ASSERT_TRUE(IO(work_a)->owe.ns);
         TEST_ASSERT_EQUAL_UINT8(nth + 1u, IO(work_a)->sent);
         TEST_ASSERT_EQUAL_UINT32(1000u, wait_at(at));
         at += 1000u;
     }
     tick_at(work_a, at);
-    TEST_ASSERT_TRUE(IO(work_a)->unique);
+    TEST_ASSERT_TRUE(IO(work_a)->verdict.unique);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, unsent(g_global), "the test is over");
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, unsent(g_global2));
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, unsent(EMBED_NULL));

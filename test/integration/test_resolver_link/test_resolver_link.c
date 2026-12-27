@@ -1211,8 +1211,8 @@ void test_a_question_with_no_place_in_the_queue(void)
     const embed_u16 own = tp->index;
     do
     {
-        tp->seg_args = (TcpPcbSegArgs){.data = octet, .pcb = own, .len = 1u};
-        TcpPcb.seg_alloc(u.tcp.pcb);
+        tp->segment.args = (TcpPcbSegArgs){.data = octet, .pcb = own, .len = 1u};
+        TcpSeg.alloc(u.tcp.pcb);
     } while (tp->status == IDEMIP_OK);
     run_for(100u);
     ends_in_an_error(NAME);
@@ -1328,9 +1328,9 @@ void test_a_connection_of_the_application_is_news(void)
     tp->open_args.ip_version = 4u;
     TcpPcb.open(u.tcp.pcb);
     const embed_u16 own = tp->index;
-    tp->bind_args = (TcpPcbAddrArgs){.ip = local, .port = 5000u, .index = own};
+    tp->addr.bind = (TcpPcbAddrArgs){.ip = local, .port = 5000u, .index = own};
     TcpPcb.bind(u.tcp.pcb);
-    tp->connect_args = (TcpPcbAddrArgs){.ip = remote, .port = 80u, .index = own};
+    tp->addr.connect = (TcpPcbAddrArgs){.ip = remote, .port = 80u, .index = own};
     TcpPcb.connect(u.tcp.pcb);
     TcpOutIo *const out = IDEMIP_TCP_OUT_IO(u.tcp.out);
     out->run_args = (TcpOutRunArgs){.pcb = own, .rcv_wnd = 1000u, .now_ms = g_now};

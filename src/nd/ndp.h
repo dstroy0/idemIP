@@ -55,6 +55,19 @@ typedef struct
 } NdpTemporaryRule;
 #endif
 
+/** @brief The switches of the interface. */
+typedef struct
+{
+    embed_bool temporary;
+    embed_bool optimistic;
+    embed_bool no_autoconf;
+    embed_bool no_redirect;
+#if IDEMIP_RUNS_NAT64_DNS
+    embed_bool no_nat64_query;
+#endif
+    embed_bool router;
+} NdpFlags;
+
 /**
  * @brief What bind takes. Each borrow is one that its own clear has run on.
  *
@@ -83,18 +96,18 @@ typedef struct
  * @var NdpBindArgs::network_id the Network_ID of RFC 7217 sec 5, held and not copied, or null
  * @var NdpBindArgs::network_id_len octets of it
  * @var NdpBindArgs::index      the interface
- * @var NdpBindArgs::temporary  each prefix also gets a temporary address (RFC 8981). It needs @c iid
+ * @var NdpFlags::temporary  each prefix also gets a temporary address (RFC 8981). It needs @c iid
  * @var NdpBindArgs::temporary_rules the prefixes that @c temporary does not apply to, held and not copied, or null.
  * They need @c iid
  * @var NdpBindArgs::temporary_rule_count the number of them
- * @var NdpBindArgs::optimistic an address of a prefix is in use during its test (RFC 4429)
- * @var NdpBindArgs::no_autoconf the prefixes of the routers make no address (RFC 4862 sec 5.5). The link-local address
+ * @var NdpFlags::optimistic an address of a prefix is in use during its test (RFC 4429)
+ * @var NdpFlags::no_autoconf the prefixes of the routers make no address (RFC 4862 sec 5.5). The link-local address
  *                              stays, and so do the prefix list and the addresses of @c assign and of DHCPv6
- * @var NdpBindArgs::no_redirect a host takes no Redirect on this interface, and its next hops stay. RFC 4890 sec 4.4.4
+ * @var NdpFlags::no_redirect a host takes no Redirect on this interface, and its next hops stay. RFC 4890 sec 4.4.4
  * has such a control, and RFC 4861 sec 8.3 has the host take a valid Redirect by default
- * @var NdpBindArgs::no_nat64_query the interface sends no DNS query for the NAT64 prefixes (RFC 7050 sec 6). The
+ * @var NdpFlags::no_nat64_query the interface sends no DNS query for the NAT64 prefixes (RFC 7050 sec 6). The
  * servers of the resolver are those of the node, so an interface in a network of its own has this set
- * @var NdpBindArgs::router     the interface advertises. Its Neighbor Advertisements have the Router flag, and it takes
+ * @var NdpFlags::router     the interface advertises. Its Neighbor Advertisements have the Router flag, and it takes
  *                              no configuration from another router (RFC 4861 sec 6.2.7)
  */
 typedef struct
@@ -130,14 +143,7 @@ typedef struct
 #endif
     embed_u8 network_id_len;
     embed_u8 index;
-    embed_bool temporary;
-    embed_bool optimistic;
-    embed_bool no_autoconf;
-    embed_bool no_redirect;
-#if IDEMIP_RUNS_NAT64_DNS
-    embed_bool no_nat64_query;
-#endif
-    embed_bool router;
+    NdpFlags flag;
 } NdpBindArgs;
 
 /**

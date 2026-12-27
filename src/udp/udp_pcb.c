@@ -19,22 +19,6 @@
 
 EMBED_BEGIN_DECLS
 
-// The Checksum Coverage of RFC 3828 sec 3.1 and the zero checksum modes of RFC 6936 sec 4, each way.
-typedef struct
-{
-    embed_u16 len_tx;
-    embed_u16 len_rx;
-    embed_bool zero_tx;
-    embed_bool zero_rx;
-} UdpPcbCksum;
-
-// The time-to-live and the outgoing interface of RFC 1112 sec 6.1.
-typedef struct
-{
-    embed_u8 ttl;
-    embed_u8 pin;
-} UdpPcbMcast;
-
 // One binding: the RFC 768 Source Port and Destination Port with the addresses they belong to, the
 // RFC 4007 sec 6 zone of each address, the RFC 1122 sec 3.4 Type-of-Service and Time-to-Live, the
 // RFC 1112 sec 6.1 multicast time-to-live and outgoing interface, the two RFC 3828 sec 3.1
@@ -742,21 +726,21 @@ void idemip_udp_pcb_load(embed_u8 *work)
     io->info.remote_ip = e->f.remote_ip;
     io->info.local_port = e->f.local_port;
     io->info.remote_port = e->f.remote_port;
-    io->info.cksum_len_tx = e->f.cksum.len_tx;
-    io->info.cksum_len_rx = e->f.cksum.len_rx;
+    io->info.cksum.len_tx = e->f.cksum.len_tx;
+    io->info.cksum.len_rx = e->f.cksum.len_rx;
     io->info.local_zone = e->f.local_zone;
     io->info.remote_zone = e->f.remote_zone;
     io->info.pin = e->f.pin;
     io->info.tos = e->f.tos;
     io->info.ttl = e->f.ttl;
-    io->info.mcast_ttl = e->f.mcast.ttl;
-    io->info.mcast_pin = e->f.mcast.pin;
+    io->info.mcast.ttl = e->f.mcast.ttl;
+    io->info.mcast.pin = e->f.mcast.pin;
     io->info.flags = e->f.flags;
     io->info.ip_version = e->f.ip_version;
     io->info.lite = e->f.lite;
     io->info.connected = e->f.connected;
-    io->info.zero_cksum_tx = e->f.cksum.zero_tx;
-    io->info.zero_cksum_rx = e->f.cksum.zero_rx;
+    io->info.cksum.zero_tx = e->f.cksum.zero_tx;
+    io->info.cksum.zero_rx = e->f.cksum.zero_rx;
 #if IDEMIP_ENABLE_UDP_OPTIONS
     io->info.refuse = (embed_bool)(e->f.need == (embed_u8)UDP_PCB_REFUSE);
     io->info.need = io->info.refuse ? 0u : e->f.need;

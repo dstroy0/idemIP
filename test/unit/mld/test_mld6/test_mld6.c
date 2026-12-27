@@ -421,7 +421,7 @@ static int sweep(embed_u8 *w, embed_u32 now)
 {
     IDEMIP_MLD6_IO(w)->tick_args.now_ms = now;
     Mld6.tick(w);
-    return IDEMIP_MLD6_IO(w)->send_report ? 1 : 0;
+    return IDEMIP_MLD6_IO(w)->owe.report ? 1 : 0;
 }
 
 // Sweeps until nothing is due, the way core/tick.h drives it. Returns how many Reports it asked for.
@@ -445,7 +445,7 @@ static embed_u32 deadline_of(embed_u8 *w, const embed_u8 *grp, embed_u8 netif)
 static IdemIpMld6State state_of(embed_u8 *w, const embed_u8 *grp, embed_u8 netif)
 {
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_find(w, grp, netif));
-    return IDEMIP_MLD6_IO(w)->state;
+    return IDEMIP_MLD6_IO(w)->view.state;
 }
 
 // --- start listening ---------------------------------------------------------
@@ -457,9 +457,9 @@ void test_join_sends_a_report_sets_the_flag_and_starts_the_timer(void)
 {
     clear_v1(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_join(work_a, g_group, 0u));
-    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_MLD6_IO(work_a)->send_report, "sec 5 start listening sends a report");
-    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_MLD6_IO(work_a)->last_reporter, "sec 5 start listening sets the flag");
-    TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_DELAYING_LISTENER, IDEMIP_MLD6_IO(work_a)->state);
+    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_MLD6_IO(work_a)->owe.report, "sec 5 start listening sends a report");
+    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_MLD6_IO(work_a)->view.last_reporter, "sec 5 start listening sets the flag");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_DELAYING_LISTENER, IDEMIP_MLD6_IO(work_a)->view.state);
     TEST_ASSERT_NOT_EQUAL_UINT8(IDEMIP_MLD6_NONE, IDEMIP_MLD6_IO(work_a)->index);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(g_group, IDEMIP_MLD6_IO(work_a)->group, IDEMIP_IP6_ADDR_LEN);
 }
@@ -511,7 +511,7 @@ void test_the_done_optimization_can_be_turned_off(void)
     IDEMIP_MLD6_IO(work_a)->group_args.done_always = EMBED_TRUE;
     Mld6.leave(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_MLD6_IO(work_a)->status);
-    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_MLD6_IO(work_a)->send_done,
+    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_MLD6_IO(work_a)->owe.done,
                              "turned off, the optimization must not withhold the Done");
 
     // The default is on, so the same leave with a zeroed operand sends nothing.
@@ -519,7 +519,7 @@ void test_the_done_optimization_can_be_turned_off(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_join(work_a, g_group, 0u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_report_in(work_a, g_group, 0u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_leave(work_a, g_group, 0u));
-    TEST_ASSERT_FALSE(IDEMIP_MLD6_IO(work_a)->send_done);
+    TEST_ASSERT_FALSE(IDEMIP_MLD6_IO(work_a)->owe.done);
 
     // Turned off, the Done still goes to none of the addresses sec 5 withholds MLD messages from. They
     // "are never sent for multicast addresses whose scope is 0 (reserved) or 1 (node-local)", and they
@@ -531,7 +531,7 @@ void test_the_done_optimization_can_be_turned_off(void)
     IDEMIP_MLD6_IO(work_a)->group_args.done_always = EMBED_TRUE;
     Mld6.leave(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_MLD6_IO(work_a)->status);
-    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_MLD6_IO(work_a)->send_done,
+    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_MLD6_IO(work_a)->owe.done,
                               "sec 5 sends no MLD message for the link-scope all-nodes address");
 }
 
@@ -545,7 +545,7 @@ void test_joining_a_group_twice_transitions_nothing(void)
     embed_u8 index = IDEMIP_MLD6_IO(work_a)->index;
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_join(work_a, g_group, 0u));
-    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_MLD6_IO(work_a)->send_report, "a second join reported again");
+    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_MLD6_IO(work_a)->owe.report, "a second join reported again");
     TEST_ASSERT_EQUAL_UINT8(index, IDEMIP_MLD6_IO(work_a)->index);
     TEST_ASSERT_EQUAL_UINT32(first, IDEMIP_MLD6_IO(work_a)->deadline_ms);
 }
@@ -558,7 +558,7 @@ void test_the_same_group_on_two_interfaces_is_two_entries(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_join(work_a, g_group, 0u));
     embed_u8 first = IDEMIP_MLD6_IO(work_a)->index;
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_join(work_a, g_group, 1u));
-    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_MLD6_IO(work_a)->send_report, "the second interface did not report");
+    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_MLD6_IO(work_a)->owe.report, "the second interface did not report");
     TEST_ASSERT_NOT_EQUAL_UINT8(first, IDEMIP_MLD6_IO(work_a)->index);
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_leave(work_a, g_group, 0u));
@@ -595,7 +595,7 @@ void test_join_refuses_a_non_multicast_address(void)
     clear_v1(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, do_join(work_a, g_unicast, 0u));
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_MLD6_NONE, IDEMIP_MLD6_IO(work_a)->index);
-    TEST_ASSERT_FALSE(IDEMIP_MLD6_IO(work_a)->send_report);
+    TEST_ASSERT_FALSE(IDEMIP_MLD6_IO(work_a)->owe.report);
 }
 
 // An interface that does not exist can never come into range, so it is ERR and not BUSY.
@@ -616,12 +616,12 @@ void test_the_all_nodes_address_starts_idle_and_never_reports(void)
 {
     clear_v1(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_join(work_a, g_all_nodes, 0u));
-    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_MLD6_IO(work_a)->send_report, "sec 5 never sends a Report for FF02::1");
-    TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_IDLE_LISTENER, IDEMIP_MLD6_IO(work_a)->state);
-    TEST_ASSERT_FALSE(IDEMIP_MLD6_IO(work_a)->last_reporter);
+    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_MLD6_IO(work_a)->owe.report, "sec 5 never sends a Report for FF02::1");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_IDLE_LISTENER, IDEMIP_MLD6_IO(work_a)->view.state);
+    TEST_ASSERT_FALSE(IDEMIP_MLD6_IO(work_a)->view.last_reporter);
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_leave(work_a, g_all_nodes, 0u));
-    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_MLD6_IO(work_a)->send_done, "sec 5 never sends a Done for FF02::1");
+    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_MLD6_IO(work_a)->owe.done, "sec 5 never sends a Done for FF02::1");
 }
 
 // RFC 2710 sec 5: "MLD messages are never sent for multicast addresses whose scope is 0 (reserved) or 1
@@ -633,12 +633,12 @@ void test_scope_zero_and_node_local_groups_never_report(void)
 {
     clear_v1(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_join(work_a, g_scope0, 0u));
-    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_MLD6_IO(work_a)->send_report, "sec 5 sends nothing for scope 0");
-    TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_IDLE_LISTENER, IDEMIP_MLD6_IO(work_a)->state);
+    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_MLD6_IO(work_a)->owe.report, "sec 5 sends nothing for scope 0");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_IDLE_LISTENER, IDEMIP_MLD6_IO(work_a)->view.state);
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_join(work_a, g_scope1, 0u));
-    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_MLD6_IO(work_a)->send_report, "sec 5 sends nothing for scope 1");
-    TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_IDLE_LISTENER, IDEMIP_MLD6_IO(work_a)->state);
+    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_MLD6_IO(work_a)->owe.report, "sec 5 sends nothing for scope 1");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_IDLE_LISTENER, IDEMIP_MLD6_IO(work_a)->view.state);
 }
 
 // RFC 2710 sec 5: "MLD messages ARE sent for multicast addresses whose scope is 2 (link-local), including
@@ -651,11 +651,11 @@ void test_link_local_and_global_groups_do_report(void)
 {
     clear_v1(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_join(work_a, g_group, 0u));
-    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_MLD6_IO(work_a)->send_report, "a solicited-node address must report");
+    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_MLD6_IO(work_a)->owe.report, "a solicited-node address must report");
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_join(work_a, g_global, 0u));
-    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_MLD6_IO(work_a)->send_report, "a global-scope group must report");
+    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_MLD6_IO(work_a)->owe.report, "a global-scope group must report");
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_join(work_a, g_all_routers, 0u));
-    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_MLD6_IO(work_a)->send_report, "FF02::2 is not the FF02::1 special case");
+    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_MLD6_IO(work_a)->owe.report, "FF02::2 is not the FF02::1 special case");
 }
 
 // --- stop listening ----------------------------------------------------------
@@ -668,8 +668,8 @@ void test_leave_sends_a_done_when_the_flag_is_set_and_frees_the_entry(void)
     clear_v1(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_join(work_a, g_group, 0u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_leave(work_a, g_group, 0u));
-    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_MLD6_IO(work_a)->send_done, "sec 5 sends done when the flag is set");
-    TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_NON_LISTENER, IDEMIP_MLD6_IO(work_a)->state);
+    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_MLD6_IO(work_a)->owe.done, "sec 5 sends done when the flag is set");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_NON_LISTENER, IDEMIP_MLD6_IO(work_a)->view.state);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(g_group, IDEMIP_MLD6_IO(work_a)->group, IDEMIP_IP6_ADDR_LEN);
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, do_find(work_a, g_group, 0u));
@@ -683,10 +683,10 @@ void test_leave_after_a_suppressed_report_sends_no_done(void)
     clear_v1(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_join(work_a, g_group, 0u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_report_in(work_a, g_group, 0u));
-    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_MLD6_IO(work_a)->last_reporter, "sec 5 report received clears the flag");
+    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_MLD6_IO(work_a)->view.last_reporter, "sec 5 report received clears the flag");
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_leave(work_a, g_group, 0u));
-    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_MLD6_IO(work_a)->send_done, "a suppressed report must send no done");
+    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_MLD6_IO(work_a)->owe.done, "a suppressed report must send no done");
 }
 
 // sec 5 puts stop listening "only in the Delaying Listener and Idle Listener states", so a group in
@@ -695,7 +695,7 @@ void test_leaving_a_group_that_is_not_listened_to_is_refused(void)
 {
     clear_v1(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, do_leave(work_a, g_group, 0u));
-    TEST_ASSERT_FALSE(IDEMIP_MLD6_IO(work_a)->send_done);
+    TEST_ASSERT_FALSE(IDEMIP_MLD6_IO(work_a)->owe.done);
 
     // Listened to on interface 0 only, so interface 1 is still Non-Listener for it.
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_join(work_a, g_group, 0u));
@@ -714,13 +714,13 @@ void test_the_zeroed_state_is_non_listener(void)
 
     clear_v1(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, do_find(work_a, g_group, 0u), "a cleared table stores nothing");
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_MLD6_NON_LISTENER, IDEMIP_MLD6_IO(work_a)->state,
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_MLD6_NON_LISTENER, IDEMIP_MLD6_IO(work_a)->view.state,
                                   "the state a zeroed entry reports is Non-Listener");
 
     // And a leave puts an entry back to it, which is the same zero.
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_join(work_a, g_group, 0u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_leave(work_a, g_group, 0u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_NON_LISTENER, IDEMIP_MLD6_IO(work_a)->state);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_NON_LISTENER, IDEMIP_MLD6_IO(work_a)->view.state);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, do_find(work_a, g_group, 0u));
 }
 
@@ -734,7 +734,7 @@ void test_find_reports_the_state_and_the_deadline(void)
     const embed_u32 armed = IDEMIP_MLD6_IO(work_a)->deadline_ms;
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_find(work_a, g_group, 0u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_DELAYING_LISTENER, IDEMIP_MLD6_IO(work_a)->state);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_DELAYING_LISTENER, IDEMIP_MLD6_IO(work_a)->view.state);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(armed, IDEMIP_MLD6_IO(work_a)->deadline_ms,
                                      "find reports the timer the join started");
     TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_MLD6_IO(work_a)->netif);
@@ -748,7 +748,7 @@ void test_find_on_a_group_that_is_not_listened_to_is_refused(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, do_find(work_a, g_group, 0u));
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_MLD6_NONE, IDEMIP_MLD6_IO(work_a)->index);
     TEST_ASSERT_NULL(IDEMIP_MLD6_IO(work_a)->group);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_NON_LISTENER, IDEMIP_MLD6_IO(work_a)->state);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_NON_LISTENER, IDEMIP_MLD6_IO(work_a)->view.state);
 }
 
 // --- query received ----------------------------------------------------------
@@ -1040,9 +1040,9 @@ void test_a_report_stops_the_timer_and_clears_the_flag(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_DELAYING_LISTENER, state_of(work_a, g_group, 0u));
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_report_in(work_a, g_group, 0u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_IDLE_LISTENER, IDEMIP_MLD6_IO(work_a)->state);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_IDLE_LISTENER, IDEMIP_MLD6_IO(work_a)->view.state);
     TEST_ASSERT_EQUAL_UINT32(0u, IDEMIP_MLD6_IO(work_a)->deadline_ms);
-    TEST_ASSERT_FALSE(IDEMIP_MLD6_IO(work_a)->last_reporter);
+    TEST_ASSERT_FALSE(IDEMIP_MLD6_IO(work_a)->view.last_reporter);
 
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, drain(work_a, 60000u), "a suppressed timer must never fire");
 }
@@ -1055,11 +1055,11 @@ void test_a_report_in_idle_listener_changes_nothing(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_join(work_a, g_group, 0u));
     TEST_ASSERT_EQUAL_INT(1, drain(work_a, 5000u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_IDLE_LISTENER, state_of(work_a, g_group, 0u));
-    TEST_ASSERT_TRUE(IDEMIP_MLD6_IO(work_a)->last_reporter);
+    TEST_ASSERT_TRUE(IDEMIP_MLD6_IO(work_a)->view.last_reporter);
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_report_in(work_a, g_group, 0u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_IDLE_LISTENER, IDEMIP_MLD6_IO(work_a)->state);
-    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_MLD6_IO(work_a)->last_reporter,
+    TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_IDLE_LISTENER, IDEMIP_MLD6_IO(work_a)->view.state);
+    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_MLD6_IO(work_a)->view.last_reporter,
                              "sec 5 ignores a report in Idle Listener, so the flag stands");
 }
 
@@ -1100,8 +1100,8 @@ void test_an_expiring_timer_sends_a_report_and_sets_the_flag(void)
     TEST_ASSERT_EQUAL_INT(1, sweep(work_a, 1000u + LAST_LISTENER_QUERY_INTERVAL_MS));
     TEST_ASSERT_EQUAL_UINT8_ARRAY(g_group, IDEMIP_MLD6_IO(work_a)->group, IDEMIP_IP6_ADDR_LEN);
     TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_MLD6_IO(work_a)->netif);
-    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_MLD6_IO(work_a)->last_reporter, "sec 5 timer expired sets the flag");
-    TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_IDLE_LISTENER, IDEMIP_MLD6_IO(work_a)->state);
+    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_MLD6_IO(work_a)->view.last_reporter, "sec 5 timer expired sets the flag");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_IDLE_LISTENER, IDEMIP_MLD6_IO(work_a)->view.state);
     TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_MLD6_IO(work_a)->expired);
 }
 
@@ -1147,7 +1147,7 @@ void test_a_sweep_with_nothing_due_is_ok_and_not_busy(void)
     Mld6.tick(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_MLD6_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_MLD6_IO(work_a)->expired);
-    TEST_ASSERT_FALSE(IDEMIP_MLD6_IO(work_a)->send_report);
+    TEST_ASSERT_FALSE(IDEMIP_MLD6_IO(work_a)->owe.report);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_MLD6_NONE, IDEMIP_MLD6_IO(work_a)->index);
     TEST_ASSERT_NULL(IDEMIP_MLD6_IO(work_a)->group);
 }
@@ -1193,7 +1193,7 @@ void test_the_state_diagram_walks_end_to_end(void)
 
     // stop listening (send done if flag set) into Non-Listener, with the flag cleared
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_leave(work_a, g_group, 0u));
-    TEST_ASSERT_FALSE(IDEMIP_MLD6_IO(work_a)->send_done);
+    TEST_ASSERT_FALSE(IDEMIP_MLD6_IO(work_a)->owe.done);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, do_find(work_a, g_group, 0u));
 }
 
@@ -1411,7 +1411,7 @@ static int sweep2(embed_u8 *w, embed_u32 now)
     IDEMIP_MLD6_IO(w)->tick_args = (Mld6TickArgs){.now_ms = now, .rand = 0x0BADF00Du};
     Mld6.tick(w);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_MLD6_IO(w)->status);
-    return IDEMIP_MLD6_IO(w)->send_v2 ? 1 : 0;
+    return IDEMIP_MLD6_IO(w)->owe.v2 ? 1 : 0;
 }
 
 // Builds the Report owed into g_out, and returns its octets, or 0 when write refused.
@@ -1481,7 +1481,7 @@ static int drain2(embed_u8 *w, embed_u32 now)
         {
             break;
         }
-        if (IDEMIP_MLD6_IO(w)->send_v2)
+        if (IDEMIP_MLD6_IO(w)->owe.v2)
         {
             TEST_ASSERT_NOT_EQUAL(0u, do_write(w, EMBED_SIZEOF(g_out)));
             n++;
@@ -1507,9 +1507,9 @@ void test_a_join_on_a_cleared_table_owes_a_to_ex_report(void)
     // Explicit cast narrows the read to its width.
     Mld6.clear(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_join_at(work_a, g_group, 0u, 1000u, 0x1u));
-    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_MLD6_IO(work_a)->send_v2, "sec 6.1 sends a State Change Report at once");
-    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_MLD6_IO(work_a)->send_report, "an MLDv2 interface sends no MLDv1 Report");
-    TEST_ASSERT_FALSE(IDEMIP_MLD6_IO(work_a)->v1);
+    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_MLD6_IO(work_a)->owe.v2, "sec 6.1 sends a State Change Report at once");
+    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_MLD6_IO(work_a)->owe.report, "an MLDv2 interface sends no MLDv1 Report");
+    TEST_ASSERT_FALSE(IDEMIP_MLD6_IO(work_a)->owe.v1);
 
     const embed_word len = do_write(work_a, EMBED_SIZEOF(g_out));
     TEST_ASSERT_EQUAL_UINT(8u + 20u, len);
@@ -1557,8 +1557,8 @@ void test_a_leave_owes_to_in_with_no_source_and_frees_after_the_retransmissions(
     TEST_ASSERT_EQUAL_INT(1, drain2(work_a, 5000u));
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_leave(work_a, g_group, 0u));
-    TEST_ASSERT_TRUE(IDEMIP_MLD6_IO(work_a)->send_v2);
-    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_MLD6_IO(work_a)->send_done, "an MLDv2 interface sends no Done");
+    TEST_ASSERT_TRUE(IDEMIP_MLD6_IO(work_a)->owe.v2);
+    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_MLD6_IO(work_a)->owe.done, "an MLDv2 interface sends no Done");
     TEST_ASSERT_NOT_EQUAL(0u, do_write(work_a, EMBED_SIZEOF(g_out)));
     expect_rec(0, TO_IN, g_group, 0u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, do_find(work_a, g_group, 0u), "a left group was still found");
@@ -1590,7 +1590,7 @@ void test_include_changes_send_allow_and_block_over_the_retransmission_list(void
     Mld6.clear(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_listen(work_a, g_global, 0u, IDEMIP_MLD6_INCLUDE,
                                                list_of(g_s1, g_s2, EMBED_NULL, EMBED_NULL), 2u, 0u));
-    TEST_ASSERT_EQUAL_UINT8(2u, IDEMIP_MLD6_IO(work_a)->nsrc);
+    TEST_ASSERT_EQUAL_UINT8(2u, IDEMIP_MLD6_IO(work_a)->view.nsrc);
     TEST_ASSERT_NOT_EQUAL(0u, do_write(work_a, EMBED_SIZEOF(g_out)));
     TEST_ASSERT_EQUAL_UINT16(1u, nrec());
     expect_rec(0, ALLOW, g_global, 2u);
@@ -1644,7 +1644,7 @@ void test_a_filter_mode_change_sends_to_ex_and_to_in(void)
     TEST_ASSERT_NOT_EQUAL(0u, do_write(work_a, EMBED_SIZEOF(g_out)));
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_join(work_a, g_global, 0u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_EXCLUDE, IDEMIP_MLD6_IO(work_a)->mode);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_EXCLUDE, IDEMIP_MLD6_IO(work_a)->view.mode);
     TEST_ASSERT_NOT_EQUAL(0u, do_write(work_a, EMBED_SIZEOF(g_out)));
     TEST_ASSERT_EQUAL_UINT16(1u, nrec());
     expect_rec(0, TO_EX, g_global, 0u);
@@ -1694,15 +1694,15 @@ void test_a_listen_that_changes_nothing_owes_nothing(void)
     Mld6.clear(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_listen(work_a, g_global, 0u, IDEMIP_MLD6_INCLUDE,
                                                list_of(g_s1, g_s1, EMBED_NULL, EMBED_NULL), 2u, 0u));
-    TEST_ASSERT_EQUAL_UINT8_MESSAGE(1u, IDEMIP_MLD6_IO(work_a)->nsrc, "a source named twice counted twice");
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(1u, IDEMIP_MLD6_IO(work_a)->view.nsrc, "a source named twice counted twice");
     TEST_ASSERT_NOT_EQUAL(0u, do_write(work_a, EMBED_SIZEOF(g_out)));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_listen(work_a, g_global, 0u, IDEMIP_MLD6_INCLUDE,
                                                list_of(g_s1, EMBED_NULL, EMBED_NULL, EMBED_NULL), 1u, 0u));
-    TEST_ASSERT_FALSE(IDEMIP_MLD6_IO(work_a)->send_v2);
+    TEST_ASSERT_FALSE(IDEMIP_MLD6_IO(work_a)->owe.v2);
 
     // INCLUDE with no source for a group with no record is the non-existent record already.
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_listen(work_a, g_group, 0u, IDEMIP_MLD6_INCLUDE, EMBED_NULL, 0u, 0u));
-    TEST_ASSERT_FALSE(IDEMIP_MLD6_IO(work_a)->send_v2);
+    TEST_ASSERT_FALSE(IDEMIP_MLD6_IO(work_a)->owe.v2);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_MLD6_NONE, IDEMIP_MLD6_IO(work_a)->index);
 }
 
@@ -1747,7 +1747,7 @@ void test_a_full_retransmission_list_is_busy_until_it_drains(void)
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, do_listen(work_a, g_global, 0u, IDEMIP_MLD6_INCLUDE,
                                                  list_of(g_s3, g_s5, EMBED_NULL, EMBED_NULL), 2u, 0u));
-    TEST_ASSERT_FALSE(IDEMIP_MLD6_IO(work_a)->send_v2);
+    TEST_ASSERT_FALSE(IDEMIP_MLD6_IO(work_a)->owe.v2);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_find(work_a, g_global, 0u));
     IDEMIP_MLD6_IO(work_a)->group_args.source = g_s3;
     Mld6.find(work_a);
@@ -1774,12 +1774,12 @@ void test_an_unreported_group_changes_its_record_and_sends_nothing(void)
 {
     Mld6.clear(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_join(work_a, g_scope1, 0u));
-    TEST_ASSERT_FALSE(IDEMIP_MLD6_IO(work_a)->send_v2);
+    TEST_ASSERT_FALSE(IDEMIP_MLD6_IO(work_a)->owe.v2);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_find(work_a, g_scope1, 0u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, g_scope1, EMBED_NULL, 0u, 1u, 0u));
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, drain2(work_a, 60000u), "a Query for a scope-1 group scheduled a response");
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_leave(work_a, g_scope1, 0u));
-    TEST_ASSERT_FALSE(IDEMIP_MLD6_IO(work_a)->send_v2);
+    TEST_ASSERT_FALSE(IDEMIP_MLD6_IO(work_a)->owe.v2);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, do_find(work_a, g_scope1, 0u));
     TEST_ASSERT_EQUAL_INT(0, drain2(work_a, 60000u));
 }
@@ -1794,7 +1794,7 @@ void test_find_takes_only_a_source_the_include_list_holds(void)
     IDEMIP_MLD6_IO(work_a)->group_args.source = g_s1;
     Mld6.find(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_MLD6_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_INCLUDE, IDEMIP_MLD6_IO(work_a)->mode);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_INCLUDE, IDEMIP_MLD6_IO(work_a)->view.mode);
     IDEMIP_MLD6_IO(work_a)->group_args.source = g_s2;
     Mld6.find(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_MLD6_IO(work_a)->status, "an INCLUDE record took another source");
@@ -1846,7 +1846,7 @@ void test_a_general_response_that_does_not_fit_goes_on_in_the_next_write(void)
     TEST_ASSERT_EQUAL_INT(1, sweep2(work_a, 16000u));
 
     TEST_ASSERT_EQUAL_UINT(0u, do_write(work_a, 8u + 19u));
-    TEST_ASSERT_FALSE(IDEMIP_MLD6_IO(work_a)->more);
+    TEST_ASSERT_FALSE(IDEMIP_MLD6_IO(work_a)->owe.more);
 
     // Two records to a buffer, in table order, until the last write sets no more.
     embed_u8 seen = 0u;
@@ -1860,7 +1860,7 @@ void test_a_general_response_that_does_not_fit_goes_on_in_the_next_write(void)
             expect_rec(k, IS_EX, grp, 0u);
             seen++;
         }
-        if (!IDEMIP_MLD6_IO(work_a)->more)
+        if (!IDEMIP_MLD6_IO(work_a)->owe.more)
         {
             break;
         }
@@ -1893,7 +1893,7 @@ void test_a_general_query_owes_one_current_state_report(void)
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, sweep2(work_a, 6000u), "sec 6.3 bars a Report upon the Query");
     TEST_ASSERT_EQUAL_INT(1, sweep2(work_a, 16000u - 1u));
     TEST_ASSERT_EQUAL_UINT(8u + 20u + 36u, do_write(work_a, EMBED_SIZEOF(g_out)));
-    TEST_ASSERT_FALSE(IDEMIP_MLD6_IO(work_a)->more);
+    TEST_ASSERT_FALSE(IDEMIP_MLD6_IO(work_a)->owe.more);
     TEST_ASSERT_EQUAL_UINT16_MESSAGE(2u, nrec(), "sec 6 reports nothing for a scope-1 group");
     expect_rec(0, IS_EX, g_group, 0u);
     expect_rec(1, IS_IN, g_global, 1u);
@@ -2060,7 +2060,7 @@ void test_a_source_response_left_empty_sends_nothing(void)
     {
         while (sweep2(work_a, t) || IDEMIP_MLD6_IO(work_a)->expired != 0u)
         {
-            if (IDEMIP_MLD6_IO(work_a)->send_v2)
+            if (IDEMIP_MLD6_IO(work_a)->owe.v2)
             {
                 TEST_ASSERT_NOT_EQUAL(0u, do_write(work_a, EMBED_SIZEOF(g_out)));
                 TEST_ASSERT_NOT_EQUAL_MESSAGE(IS_IN, rec(0)[0], "an empty IS_IN response went out");
@@ -2088,7 +2088,7 @@ void test_a_v2_query_for_a_group_not_listened_to_is_refused(void)
     {
         while (sweep2(work_a, t) || IDEMIP_MLD6_IO(work_a)->expired != 0u)
         {
-            if (IDEMIP_MLD6_IO(work_a)->send_v2)
+            if (IDEMIP_MLD6_IO(work_a)->owe.v2)
             {
                 TEST_ASSERT_NOT_EQUAL(0u, do_write(work_a, EMBED_SIZEOF(g_out)));
                 TEST_ASSERT_EQUAL_UINT8_MESSAGE(TO_IN, rec(0)[0], "a left group answered a Query");
@@ -2129,18 +2129,18 @@ void test_an_mldv1_query_runs_mldv1_until_the_older_querier_timer_expires(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, EMBED_NULL, EMBED_NULL, 0u, 10000u, 0u));
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query1(work_a, EMBED_NULL, 0u, 100u));
-    TEST_ASSERT_TRUE(IDEMIP_MLD6_IO(work_a)->v1);
+    TEST_ASSERT_TRUE(IDEMIP_MLD6_IO(work_a)->owe.v1);
     TEST_ASSERT_EQUAL_INT_MESSAGE(1, sweep(work_a, 100u), "the MLDv1 Query owes an MLDv1 Report");
-    TEST_ASSERT_FALSE(IDEMIP_MLD6_IO(work_a)->send_v2);
+    TEST_ASSERT_FALSE(IDEMIP_MLD6_IO(work_a)->owe.v2);
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, drain2(work_a, 20000u), "the switch must cancel the MLDv2 timers");
 
     // A join in MLDv1 mode is the RFC 2710 one, and a leave sends the Done.
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_listen(work_a, g_global, 0u, IDEMIP_MLD6_INCLUDE,
                                                list_of(g_s1, EMBED_NULL, EMBED_NULL, EMBED_NULL), 1u, 30000u));
-    TEST_ASSERT_TRUE(IDEMIP_MLD6_IO(work_a)->send_report);
+    TEST_ASSERT_TRUE(IDEMIP_MLD6_IO(work_a)->owe.report);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_listen(work_a, g_global, 0u, IDEMIP_MLD6_INCLUDE,
                                                list_of(g_s2, EMBED_NULL, EMBED_NULL, EMBED_NULL), 1u, 30000u));
-    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_MLD6_IO(work_a)->send_report || IDEMIP_MLD6_IO(work_a)->send_v2,
+    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_MLD6_IO(work_a)->owe.report || IDEMIP_MLD6_IO(work_a)->owe.v2,
                               "MLDv1 carries no source, so a source change sends nothing");
     TEST_ASSERT_EQUAL_INT_MESSAGE(1, drain(work_a, 40000u), "the RFC 2710 join timer repeats the Report");
 
@@ -2149,9 +2149,9 @@ void test_an_mldv1_query_runs_mldv1_until_the_older_querier_timer_expires(void)
     TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_MLD6_IO(work_a)->expired);
     TEST_ASSERT_EQUAL_INT(0, sweep(work_a, 100u + 260000u));
     TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_MLD6_IO(work_a)->expired);
-    TEST_ASSERT_FALSE(IDEMIP_MLD6_IO(work_a)->v1);
+    TEST_ASSERT_FALSE(IDEMIP_MLD6_IO(work_a)->owe.v1);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_find(work_a, g_group, 0u));
-    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_MLD6_IO(work_a)->v1, "the interface did not switch back to MLDv2");
+    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_MLD6_IO(work_a)->owe.v1, "the interface did not switch back to MLDv2");
 }
 
 // The timeout takes the Robustness Variable and the Query Interval the last MLDv2 Query gave: QRV 3 and
@@ -2166,7 +2166,7 @@ void test_the_older_querier_timeout_takes_the_last_qrv_and_qqi(void)
     TEST_ASSERT_EQUAL_INT(0, sweep(work_a, 70000u));
     TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_MLD6_IO(work_a)->expired);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_join_at(work_a, g_group, 0u, 70000u, 0x1u));
-    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_MLD6_IO(work_a)->send_v2, "MLDv2 mode came back");
+    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_MLD6_IO(work_a)->owe.v2, "MLDv2 mode came back");
 }
 
 // The Older Version Querier Present timer is per interface. Two that expire at one clock are two
@@ -2202,13 +2202,13 @@ void test_an_mldv2_query_in_mldv1_mode_runs_the_rfc_2710_rules(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_join(work_a, g_group, 0u));
     TEST_ASSERT_NOT_EQUAL(0u, do_write(work_a, EMBED_SIZEOF(g_out)));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_report_in(work_a, g_group, 0u));
-    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_MLD6_IO(work_a)->last_reporter, "an MLDv1 Report suppressed an MLDv2 one");
+    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_MLD6_IO(work_a)->view.last_reporter, "an MLDv1 Report suppressed an MLDv2 one");
     TEST_ASSERT_EQUAL_INT(1, drain2(work_a, 5000u));
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query1(work_a, EMBED_NULL, 1000u, 10000u));
     TEST_ASSERT_EQUAL_INT(1, drain(work_a, 11000u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, g_group, EMBED_NULL, 0u, 1000u, 20000u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_DELAYING_LISTENER, IDEMIP_MLD6_IO(work_a)->state);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_DELAYING_LISTENER, IDEMIP_MLD6_IO(work_a)->view.state);
     TEST_ASSERT_EQUAL_INT(1, drain(work_a, 21000u));
     TEST_ASSERT_EQUAL_INT(0, sweep(work_a, 10000u + 260000u));
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(1u, IDEMIP_MLD6_IO(work_a)->expired, "the MLDv2 Query restarted the timer");
@@ -2228,12 +2228,12 @@ void test_an_mldv1_specific_query_does_not_change_the_mode(void)
         (Mld6QueryArgs){.group = g_group, .max_resp_ms = 1000u, .rand = 0x5u, .now_ms = 10000u, .qrv = 5u, .qqi_s = 1u};
     Mld6.query_in(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_MLD6_IO(work_a)->status);
-    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_MLD6_IO(work_a)->v1, "a Query for one address changed the mode");
+    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_MLD6_IO(work_a)->owe.v1, "a Query for one address changed the mode");
     TEST_ASSERT_EQUAL_INT_MESSAGE(1, drain2(work_a, 11000u), "the answer is one MLDv2 Report");
 
     // A later MLDv1 General Query runs its timer for the defaults, 2 x 125 s + 10 s.
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query1(work_a, EMBED_NULL, 1000u, 20000u));
-    TEST_ASSERT_TRUE(IDEMIP_MLD6_IO(work_a)->v1);
+    TEST_ASSERT_TRUE(IDEMIP_MLD6_IO(work_a)->owe.v1);
     (void)drain(work_a, 21000u);
     TEST_ASSERT_EQUAL_INT(0, sweep(work_a, 20000u + 260000u - 1u));
     TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_MLD6_IO(work_a)->expired);
@@ -2329,7 +2329,8 @@ void test_rfc4604_a_listen_with_no_source_is_refused_in_the_ssm_range(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_listen(work_a, g_ssm, 0u, IDEMIP_MLD6_INCLUDE, g_s1, 1u, 0u));
     TEST_ASSERT_EQUAL_INT(want, do_join(work_a, g_ssm, 0u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_find(work_a, g_ssm, 0u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ENABLE_SSM ? IDEMIP_MLD6_INCLUDE : IDEMIP_MLD6_EXCLUDE, IDEMIP_MLD6_IO(work_a)->mode);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ENABLE_SSM ? IDEMIP_MLD6_INCLUDE : IDEMIP_MLD6_EXCLUDE,
+                          IDEMIP_MLD6_IO(work_a)->view.mode);
 }
 
 // RFC 9777 sec 8.2.1: "An SSM-aware host that receives an MLDv1 General Query or MLDv1 Group Specific Query for a
