@@ -466,13 +466,13 @@ typedef struct
  * A @c router of 0.0.0.0 is a route to a subnet on the link, with no gateway.
  *
  * @var Dhcp4Route::dest    the subnet number
- * @var Dhcp4Route::mask    the subnet mask, from the width the descriptor gives
+ * @var Dhcp4Route::netmask    the subnet mask, from the width the descriptor gives
  * @var Dhcp4Route::router  the router that reaches the subnet, or 0 for one on the link
  */
 typedef struct
 {
     embed_u32 dest;
-    embed_u32 mask;
+    embed_u32 netmask;
     embed_u32 router;
 } Dhcp4Route;
 

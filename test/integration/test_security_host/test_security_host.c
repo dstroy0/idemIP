@@ -45,11 +45,11 @@ static void secure(const Ip4SecurityPort *port)
 static void link_has(embed_u16 mtu)
 {
     NetifIo *const nf = IDEMIP_NETIF_IO(u.netif);
-    nf->bind_args = (NetifBindArgs){.phy = u.phy, .hwaddr = g_mac[HOST], .mtu = mtu, .index = 0u};
+    nf->bind_args = (NetifBindArgs){.phy = u.link.phy, .hwaddr = g_mac[HOST], .mtu = mtu, .index = 0u};
     Netif.bind(u.netif);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nf->status);
     link_goes(EMBED_TRUE);
-    nf->addr4_args = (NetifAddr4Args){.addr = STATIC, .mask = MASK, .index = 0u};
+    nf->addr4_args = (NetifAddr4Args){.addr = STATIC, .netmask = MASK, .index = 0u};
     Netif.set_addr4(u.netif);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nf->status);
     secure(&g_port);
@@ -280,13 +280,13 @@ void test_the_oldest_destination_gives_its_row(void)
 
 static TcpPcbIo *tcb(void)
 {
-    return IDEMIP_TCP_PCB_IO(u.tcp_pcb);
+    return IDEMIP_TCP_PCB_IO(u.tcp.pcb);
 }
 
 static IdemIpTcpState state_of(embed_u16 pcb)
 {
     tcb()->pcb_args.index = pcb;
-    TcpPcb.load(u.tcp_pcb);
+    TcpPcb.load(u.tcp.pcb);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tcb()->status);
     return tcb()->state;
 }
@@ -319,7 +319,7 @@ static embed_u16 listens(const Ip4SecurityLabel *label, IdemIpStatus expected)
     static const embed_u8 any[4] = {0u};
     tcb()->listen_args =
         (TcpPcbListenArgs){.ip = any, .port = PORT, .backlog = 2u, .ip_version = 4u, .rcv_wnd = 4096u, .label = *label};
-    TcpPcb.listen(u.tcp_pcb);
+    TcpPcb.listen(u.tcp.pcb);
     TEST_ASSERT_EQUAL_INT(expected, tcb()->status);
     return tcb()->index;
 }
@@ -394,7 +394,7 @@ void test_a_segment_with_another_label_gets_a_reset(void)
 static IdemIpStatus named(embed_u16 pcb, const Ip4SecurityLabel *label)
 {
     tcb()->label_args = (TcpPcbLabelArgs){.label = *label, .index = pcb};
-    TcpPcb.label(u.tcp_pcb);
+    TcpPcb.label(u.tcp.pcb);
     return tcb()->status;
 }
 
@@ -403,22 +403,22 @@ static embed_u16 opened(const Ip4SecurityLabel *label)
     static const embed_u8 local_ip[4] = {192u, 0u, 2u, 10u};
     static const embed_u8 remote_ip[4] = {192u, 0u, 2u, 77u};
     tcb()->open_args.ip_version = 4u;
-    TcpPcb.open(u.tcp_pcb);
+    TcpPcb.open(u.tcp.pcb);
     const embed_u16 pcb = tcb()->index;
     tcb()->bind_args = (TcpPcbAddrArgs){.ip = local_ip, .port = PORT, .index = pcb};
-    TcpPcb.bind(u.tcp_pcb);
+    TcpPcb.bind(u.tcp.pcb);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, named(pcb, label));
     tcb()->connect_args = (TcpPcbAddrArgs){.ip = remote_ip, .port = PEER_PORT, .index = pcb};
-    TcpPcb.connect(u.tcp_pcb);
+    TcpPcb.connect(u.tcp.pcb);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tcb()->status);
     return pcb;
 }
 
 static IdemIpStatus connects(embed_u16 pcb)
 {
-    TcpOutIo *const tcp = IDEMIP_TCP_OUT_IO(u.tcp_out);
+    TcpOutIo *const tcp = IDEMIP_TCP_OUT_IO(u.tcp.out);
     tcp->run_args = (TcpOutRunArgs){.pcb = pcb, .rcv_wnd = 4096u, .now_ms = g_now};
-    TcpOut.connect(u.tcp_out);
+    TcpOut.connect(u.tcp.out);
     g_wired = 0u;
     return tcp->status;
 }
@@ -437,9 +437,9 @@ void test_an_active_connection_has_the_label_of_its_application(void)
     segment(PORT, PEER_ISS, iss + 1u, IDEMIP_TCP_SYN | IDEMIP_TCP_ACK, &g_secret);
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_ESTABLISHED, state_of(pcb));
 
-    TcpOutIo *const tcp = IDEMIP_TCP_OUT_IO(u.tcp_out);
+    TcpOutIo *const tcp = IDEMIP_TCP_OUT_IO(u.tcp.out);
     tcp->run_args = (TcpOutRunArgs){.data = g_text, .len = 536u, .pcb = pcb, .now_ms = g_now};
-    TcpOut.write(u.tcp_out);
+    TcpOut.write(u.tcp.out);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tcp->status);
     (void)last(g_with_secret, 4u);
     TEST_ASSERT_EQUAL_UINT16(24u + 20u + 536u, idemip_ip4_total_len(g_log[g_logged - 1u].bytes + IDEMIP_ETH_HDR_LEN));
@@ -454,9 +454,9 @@ void test_a_segment_has_room_for_the_label(void)
     const embed_u32 iss = idemip_tcp_seq(last(g_with_secret, 4u));
     segment(PORT, PEER_ISS, iss + 1u, IDEMIP_TCP_SYN | IDEMIP_TCP_ACK, &g_secret);
     const unsigned before = g_logged;
-    TcpOutIo *const tcp = IDEMIP_TCP_OUT_IO(u.tcp_out);
+    TcpOutIo *const tcp = IDEMIP_TCP_OUT_IO(u.tcp.out);
     tcp->run_args = (TcpOutRunArgs){.data = g_text, .len = 1064u, .pcb = pcb, .now_ms = g_now};
-    TcpOut.write(u.tcp_out);
+    TcpOut.write(u.tcp.out);
     TEST_ASSERT_EQUAL_UINT(before + 2u, g_logged);
     TEST_ASSERT_EQUAL_UINT16(576u, idemip_ip4_total_len(g_log[before].bytes + IDEMIP_ETH_HDR_LEN));
     TEST_ASSERT_EQUAL_UINT16(576u, idemip_ip4_total_len(g_log[before + 1u].bytes + IDEMIP_ETH_HDR_LEN));
@@ -470,14 +470,14 @@ void test_a_label_that_no_connection_can_have_is_refused(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, named(0u, &g_secret));
 #if IDEMIP_ENABLE_IPV6
     tcb()->open_args.ip_version = 6u;
-    TcpPcb.open(u.tcp_pcb);
+    TcpPcb.open(u.tcp.pcb);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, named(tcb()->index, &g_secret));
 #endif
     // The interface does not send this one, so there is no connection.
     const embed_u16 pcb = opened(&top);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, connects(pcb));
     TEST_ASSERT_EQUAL_UINT(0u, g_logged);
-    embed_u8 *const cleared = u.tcp_pcb;
+    embed_u8 *const cleared = u.tcp.pcb;
     EMBED_CALL(memor.set, MemoriaCfg, .dst = cleared, .val = 0, .bytes = IDEMIP_TCP_PCB_BORROW);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, named(pcb, &g_secret));
 }
@@ -501,7 +501,7 @@ void test_an_error_goes_to_the_connection_of_its_label(void)
         idemip_ip4_recksum(msg + 8u);
         idemip_icmp_build_error(msg, (embed_u8)IDEMIP_ICMP_DEST_UNREACHABLE, (embed_u8)IDEMIP_ICMP_DU_HOST, 0u, 40u);
         take_frame(frame, IDEMIP_ETH_HDR_LEN + 20u + 40u);
-        const IdemIpTcpIcmpVerdict verdict = IDEMIP_DISPATCH_IO(u.dispatch)->tcp_icmp;
+        const IdemIpTcpIcmpVerdict verdict = IDEMIP_DISPATCH_IO(u.dispatch)->tcp_icmp_verdict;
         TEST_ASSERT_EQUAL((i == 2u) ? 1 : 0, verdict != IDEMIP_TCP_ICMP_NONE);
     }
 }

@@ -136,7 +136,7 @@ void setUp(void)
         // Explicit cast narrows the read to its width.
         ni->addr4_args = (NetifAddr4Args){
             .addr = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_ip4[i], .width = MMGR_ENDIAN_32),
-            .mask = 0xFFFFFF00u,
+            .netmask = 0xFFFFFF00u,
             .index = i};
         Netif.set_addr4(netif_mem);
         flags_set(i, UP_FLAGS | IDEMIP_NETIF_FLAG_BROADCAST | IDEMIP_NETIF_FLAG_ETHARP, 0u);
@@ -518,7 +518,7 @@ void test_a_query_about_a_second_address(void)
     TEST_ASSERT_EQUAL_HEX8(0u, g_out[7] & (embed_u8)IDEMIP_ICMP_PROBE_RUNS_IP4);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_PROBE_NO_INTERFACE,
                             ask_address(EMBED_TRUE, IDEMIP_ICMP_PROBE_AFI_IP4, second, 4u));
-    IDEMIP_NETIF_IO(netif_mem)->addr4_args = (NetifAddr4Args){.addr = addr, .mask = 0xFFFFFF00u, .index = 1u};
+    IDEMIP_NETIF_IO(netif_mem)->addr4_args = (NetifAddr4Args){.addr = addr, .netmask = 0xFFFFFF00u, .index = 1u};
     Netif.add_addr4(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(netif_mem)->status);
     TEST_ASSERT_EQUAL_UINT8(0u, ask_address(EMBED_TRUE, IDEMIP_ICMP_PROBE_AFI_IP4, second, 4u));
@@ -973,7 +973,7 @@ void test_a_request_that_this_node_sends(void)
                 TEST_ASSERT_EQUAL_HEX16(idemip_icmp6_cksum_compute(g_out, 8u, g_ip6, g_peer6), sum);
             }
             // One octet less has no place for it.
-            io->request_args.out_cap = (embed_word)((embed_word)lens[i] - 1u);
+            io->request_args.out_cap = (embed_word)(lens[i] - 1u);
             IcmpProbe.request(probe);
             TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
             TEST_ASSERT_EQUAL_UINT(0u, io->out_len);
@@ -1102,7 +1102,7 @@ static const DispatchIo *frame_in(embed_u8 version, embed_u8 type, const embed_u
 static embed_u32 type_count(embed_u8 version, embed_u8 type, embed_bool out)
 {
     IDEMIP_STATS_IO(stats_mem)->icmp_args = (StatsIcmpArgs){.ip_version = version, .type = type, .out = out};
-    Stats.icmp_read(stats_mem);
+    Stats.icmp_count(stats_mem);
     return IDEMIP_STATS_IO(stats_mem)->value;
 }
 

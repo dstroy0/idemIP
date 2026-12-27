@@ -1473,7 +1473,7 @@ void test_a_long_duid_carries_the_message_past_300_octets(void)
 
     // A buffer one octet short of the message can never hold it.
     IDEMIP_DHCP4_IO(work_a)->build_args.out = g_out;
-    IDEMIP_DHCP4_IO(work_a)->build_args.cap = (embed_word)((embed_word)len - 1u);
+    IDEMIP_DHCP4_IO(work_a)->build_args.cap = (embed_word)(len - 1u);
     Dhcp4.build(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DHCP4_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT(0u, IDEMIP_DHCP4_IO(work_a)->len);
@@ -1637,16 +1637,16 @@ void test_the_classless_routes_are_decoded_and_the_router_option_ignored(void)
     TEST_ASSERT_EQUAL_UINT16(4u, io->route_count);
     TEST_ASSERT_EQUAL_UINT16(4u, io->route_total);
     TEST_ASSERT_EQUAL_HEX32(0u, io->routes[0].dest);
-    TEST_ASSERT_EQUAL_HEX32(0u, io->routes[0].mask);
+    TEST_ASSERT_EQUAL_HEX32(0u, io->routes[0].netmask);
     TEST_ASSERT_EQUAL_HEX32(IP_ROUTER, io->routes[0].router);
     TEST_ASSERT_EQUAL_HEX32(0x0A000000u, io->routes[1].dest);
-    TEST_ASSERT_EQUAL_HEX32(0xFF000000u, io->routes[1].mask);
+    TEST_ASSERT_EQUAL_HEX32(0xFF000000u, io->routes[1].netmask);
     TEST_ASSERT_EQUAL_HEX32(IP_GW2, io->routes[1].router);
     TEST_ASSERT_EQUAL_HEX32_MESSAGE(0x81D2B180u, io->routes[2].dest, "the host bits were not zeroed");
-    TEST_ASSERT_EQUAL_HEX32(0xFFFFFF80u, io->routes[2].mask);
+    TEST_ASSERT_EQUAL_HEX32(0xFFFFFF80u, io->routes[2].netmask);
     TEST_ASSERT_EQUAL_HEX32(0u, io->routes[2].router);
     TEST_ASSERT_EQUAL_HEX32(0x0AC67A2Fu, io->routes[3].dest);
-    TEST_ASSERT_EQUAL_HEX32(0xFFFFFFFFu, io->routes[3].mask);
+    TEST_ASSERT_EQUAL_HEX32(0xFFFFFFFFu, io->routes[3].netmask);
     TEST_ASSERT_EQUAL_HEX32(IP_GW2, io->routes[3].router);
 }
 
@@ -2439,7 +2439,7 @@ void test_an_option_running_past_the_message_is_discarded(void)
     to_selecting(work_a);
     msg_begin(XID_A, IP_OFFER, (embed_u8)IDEMIP_DHCP4_OFFER, g_mac_a);
     msg_opt32(IDEMIP_DHCP4_OPT_SERVER_ID, IP_SERVER);
-    g_msg_len = (embed_word)((embed_word)g_msg_at - 1u); // the last option's data is one octet short
+    g_msg_len = (embed_word)(g_msg_at - 1u); // the last option's data is one octet short
     feed(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DHCP4_IO(work_a)->status);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_SELECTING, IDEMIP_DHCP4_IO(work_a)->state);

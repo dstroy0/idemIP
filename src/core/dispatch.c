@@ -346,7 +346,7 @@ static void d_stream(embed_u8 *work)
 {
     DispatchIo *const io = D_IO(work);
 #if IDEMIP_ENABLE_TCP_ICMP
-    const embed_bool told = (embed_bool)(io->tcp_icmp != IDEMIP_TCP_ICMP_NONE);
+    const embed_bool told = (embed_bool)(io->tcp_icmp_verdict != IDEMIP_TCP_ICMP_NONE);
 #else
     const embed_bool told = EMBED_FALSE;
 #endif
@@ -366,7 +366,7 @@ static void d_stream(embed_u8 *work)
     io->act &= ~(embed_u32)(IDEMIP_DISPATCH_ACT_DELIVER | IDEMIP_DISPATCH_ACT_TCP);
     io->tcp_act = 0u;
 #if IDEMIP_ENABLE_TCP_ICMP
-    io->tcp_icmp = IDEMIP_TCP_ICMP_NONE;
+    io->tcp_icmp_verdict = IDEMIP_TCP_ICMP_NONE;
 #endif
     io->pcb_kind = IDEMIP_DISPATCH_PCB_NONE;
     io->pcb = 0u;
@@ -619,7 +619,7 @@ static void d_reset(DispatchIo *io)
 #if IDEMIP_ENABLE_UDP
     io->udp = EMBED_NULL;
 #if IDEMIP_ENABLE_UDP_OPTIONS
-    mmgr_buf_zero(&io->udp_options, EMBED_SIZEOF(io->udp_options));
+    mmgr_buf_zero(&io->udp_datagram_options, EMBED_SIZEOF(io->udp_datagram_options));
     mmgr_buf_zero(&io->udp_fragment_options, EMBED_SIZEOF(io->udp_fragment_options));
     io->udp_tsval_min = 0u;
     io->udp_tsecr_min = 0u;
@@ -641,7 +641,7 @@ static void d_reset(DispatchIo *io)
     io->reply.ack = 0u;
     io->reply.flags = 0u;
 #if IDEMIP_ENABLE_TCP_ICMP
-    io->tcp_icmp = IDEMIP_TCP_ICMP_NONE;
+    io->tcp_icmp_verdict = IDEMIP_TCP_ICMP_NONE;
 #endif
 #if IDEMIP_ENABLE_TCP_TIME_WAIT_REUSE
     io->reopened = IDEMIP_TCP_PCB_NONE;
@@ -826,6 +826,34 @@ static void d_no_buffer(embed_u8 *work, embed_u8 ip_version)
     d_bump(work, d_ip_ctr(ip_version, IDEMIP_STAT_ICMP4_OUT_ERRORS, IDEMIP_STAT_ICMP6_OUT_ERRORS));
 }
 
+#if IDEMIP_ENABLE_IPV6
+// RFC 3542 sec 3.1: "the application must set the new IPV6_CHECKSUM socket option to have the kernel (1) compute and
+// store a checksum for output, and (2) verify the received checksum on input, discarding the packet if the checksum is
+// in error", the same paragraph adding "The checksum will incorporate the IPv6 pseudo-header, defined in Section 8.1 of
+// [RFC-2460]". A negative offset is the disabled state.
+//
+// The status of the load is not measured: the binding comes from RawPcb.find, which matches only a binding in use.
+// Neither is the test of the offset, because raw_pcb refuses an offset past what a raw socket can carry. Both tests are
+// here because this path reads the octets of a caller at an offset that a caller chose.
+static embed_bool d_raw_cksum_good(const DispatchIo *io, const RawPcbIo *rp, const embed_u8 *local_ip,
+                                   const embed_u8 *remote_ip, embed_u8 ip_version)
+{
+    if (rp->status != IDEMIP_OK || ip_version != IDEMIP_IP6_VERSION || rp->info.cksum_offset < 0) // GCOVR_EXCL_BR_LINE
+    {
+        return EMBED_TRUE;
+    }
+    const embed_u8 *const body = io->frame + io->payload_off;
+    embed_u32 sum = 0u;
+    if ((embed_word)rp->info.cksum_offset + 2u > io->payload_len ||            // GCOVR_EXCL_BR_LINE
+        !idemip_pseudo_accum(&sum, ip_version, io->proto, remote_ip, local_ip, // GCOVR_EXCL_BR_LINE
+                             (embed_u32)io->payload_len))
+    {
+        return EMBED_FALSE; // GCOVR_EXCL_LINE
+    }
+    return (embed_bool)(idemip_cksum_final(idemip_cksum_accum(sum, body, io->payload_len)) == 0u);
+}
+#endif
+
 // RFC 1122 sec 3.2's raw interface, which binds a protocol number rather than a port, so it is asked
 // for every protocol no built-in module claimed.
 //
@@ -855,37 +883,16 @@ static void d_raw(embed_u8 *work, const embed_u8 *local_ip, const embed_u8 *remo
         RawPcb.find(ctx->raw_pcb);
         if (rp->status == IDEMIP_OK)
         {
-            // RFC 3542 sec 3.1: "the application must set the new IPV6_CHECKSUM socket option to have
-            // the kernel (1) compute and store a checksum for output, and (2) verify the received
-            // checksum on input, discarding the packet if the checksum is in error", the same
-            // paragraph adding "The checksum will incorporate the IPv6 pseudo-header, defined in
-            // Section 8.1 of [RFC-2460]". A negative offset is the disabled state.
             const embed_u16 bound = rp->index;
             rp->pcb_args.index = bound;
             RawPcb.load(ctx->raw_pcb);
-            // The option is IPv6's alone, so a build without IPv6 has no version this can hold for
-            // and IDEMIP_IP6_VERSION is not a name it defines.
 #if IDEMIP_ENABLE_IPV6
-            // The load is not measured: bound came from RawPcb.find a moment ago, which matches only a
-            // binding in use. Neither is the offset test below it, for the same reason RFC 3542
-            // sec 3.1 gives it - "the application must set the new IPV6_CHECKSUM socket option" - and
-            // raw_pcb refuses an offset past what a raw socket can carry where the option is set, so
-            // one that reaches here is inside the datagram the binding was found for. Both are
-            // written because this path reads a caller's octets at an offset a caller chose.
-            if (rp->status == IDEMIP_OK && ip_version == IDEMIP_IP6_VERSION && // GCOVR_EXCL_BR_LINE
-                rp->info.cksum_offset >= 0)
+            // The option is of IPv6 alone, so a build with no IPv6 has no checksum to verify here.
+            if (!d_raw_cksum_good(io, rp, local_ip, remote_ip, ip_version))
             {
-                const embed_u8 *body = io->frame + io->payload_off;
-                embed_u32 sum = 0u;
-                if ((embed_word)rp->info.cksum_offset + 2u > io->payload_len ||            // GCOVR_EXCL_BR_LINE
-                    !idemip_pseudo_accum(&sum, ip_version, io->proto, remote_ip, local_ip, // GCOVR_EXCL_BR_LINE
-                                         (embed_u32)io->payload_len) ||
-                    idemip_cksum_final(idemip_cksum_accum(sum, body, io->payload_len)) != 0u)
-                {
-                    d_drop(work, IDEMIP_DISPATCH_DROP_CKSUM);
-                    d_bump(work, d_ip_ctr(ip_version, IDEMIP_STAT_IP4_IN_DISCARDS, IDEMIP_STAT_IP6_IN_DISCARDS));
-                    return;
-                }
+                d_drop(work, IDEMIP_DISPATCH_DROP_CKSUM);
+                d_bump(work, d_ip_ctr(ip_version, IDEMIP_STAT_IP4_IN_DISCARDS, IDEMIP_STAT_IP6_IN_DISCARDS));
+                return;
             }
 #endif
             io->pcb_kind = IDEMIP_DISPATCH_PCB_RAW;
@@ -1164,8 +1171,8 @@ static embed_bool d_udp_fragment(embed_u8 *work, const embed_u8 *local_ip, const
     DispatchIo *const io = D_IO(work);
     const UdpPcbInfo *const info = &IDEMIP_UDP_PCB_IO(D_CTX(work)->udp_pcb)->info;
     UdpOptions part;
-    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &part, .src = &io->udp_options, .bytes = EMBED_SIZEOF(part));
-    mmgr_buf_zero(&io->udp_options, EMBED_SIZEOF(io->udp_options));
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &part, .src = &io->udp_datagram_options, .bytes = EMBED_SIZEOF(part));
+    mmgr_buf_zero(&io->udp_datagram_options, EMBED_SIZEOF(io->udp_datagram_options));
     if (info->reass == EMBED_NULL || !d_udp_has(&part, info->need_frag))
     {
         return EMBED_FALSE;
@@ -1189,7 +1196,7 @@ static embed_bool d_udp_fragment(embed_u8 *work, const embed_u8 *local_ip, const
         return EMBED_TRUE;
     }
     const UdpOptionsReadArgs whole = {.udp = held->udp, .len = held->len, .reassembled = EMBED_TRUE};
-    const IdemIpUdpOptionsVerdict verdict = udp_options.read(&whole, &io->udp_options);
+    const IdemIpUdpOptionsVerdict verdict = udp_options.read(&whole, &io->udp_datagram_options);
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &io->udp_fragment_options, .src = &held->options,
                .bytes = EMBED_SIZEOF(io->udp_fragment_options));
     io->udp_tsval_min = held->tsval_min;
@@ -1198,7 +1205,7 @@ static embed_bool d_udp_fragment(embed_u8 *work, const embed_u8 *local_ip, const
     UdpReass.release(info->reass);
     // RFC 9868 sec 12 drops the datagram "if any fragment or the entire datagram includes an UNSAFE Option whose Kind
     // is not supported".
-    if (verdict == IDEMIP_UDP_OPTIONS_UNSAFE || !d_udp_has(&io->udp_options, info->need))
+    if (verdict == IDEMIP_UDP_OPTIONS_UNSAFE || !d_udp_has(&io->udp_datagram_options, info->need))
     {
         return EMBED_FALSE;
     }
@@ -1240,7 +1247,7 @@ static embed_bool d_udp_options(embed_u8 *work, embed_u16 pcb, const embed_u8 *l
                               (embed_bool)(verdict == IDEMIP_UDP_OPTIONS_UNSAFE_FRAGMENT));
     }
     io->udp = io->frame + io->payload_off;
-    return d_udp_has(&io->udp_options, up->info.need);
+    return d_udp_has(&io->udp_datagram_options, up->info.need);
 }
 
 // A datagram that its options drop. No ICMP error goes back for one (RFC 9868 sec 11.4). It is one error where no
@@ -1483,7 +1490,8 @@ static void d_udp(embed_u8 *work, const embed_u8 *local_ip, const embed_u8 *remo
     IdemIpUdpOptionsVerdict verdict = IDEMIP_UDP_OPTIONS_NONE;
     if (!lite)
     {
-        verdict = udp_options.read(&(UdpOptionsReadArgs){.udp = udp, .len = io->payload_len}, &io->udp_options);
+        verdict =
+            udp_options.read(&(UdpOptionsReadArgs){.udp = udp, .len = io->payload_len}, &io->udp_datagram_options);
         // RFC 9868 sec 14 delivers no user data that came with an UNSAFE option that is not known. A datagram of no
         // octets has none, and it goes on as it does in a receiver with no options.
         if (verdict == IDEMIP_UDP_OPTIONS_UNSAFE && idemip_udp_len(udp) > IDEMIP_UDP_HDR_LEN)
@@ -2899,12 +2907,12 @@ static void d_tcp_icmp(embed_u8 *work, const DispatchQuote *quote)
                               .ao = (embed_bool)(tp->ctl.ao.on && !tp->ctl.ao.take_icmp),
 #endif
                               .hard_aborts = (embed_bool)(IDEMIP_TCP_ICMP_HARD_ABORTS != 0)};
-    io->tcp_icmp = tcp_icmp.judge(&args);
+    io->tcp_icmp_verdict = tcp_icmp.judge(&args);
     io->pcb = pcb;
 #if IDEMIP_ENABLE_TCP_FASTOPEN
     // RFC 7413 sec 4.1.3.1 has "ICMP error messages" as negative responses to the SYN of a Fast Open. An error that the
     // judge put aside says nothing, or anyone could turn Fast Open off.
-    if (io->tcp_icmp >= IDEMIP_TCP_ICMP_SOFT && args.state == IDEMIP_TCP_STATE_SYN_SENT &&
+    if (io->tcp_icmp_verdict >= IDEMIP_TCP_ICMP_SOFT && args.state == IDEMIP_TCP_STATE_SYN_SENT &&
         (tp->ctl.flags & IDEMIP_TCP_CTL_FASTOPEN) != 0u)
     {
         tp->fastopen_args = (TcpPcbFastOpenArgs){.local_ip = quote->local_ip,
@@ -2915,7 +2923,7 @@ static void d_tcp_icmp(embed_u8 *work, const DispatchQuote *quote)
         TcpPcb.fastopen_off(ctx->tcp_pcb);
     }
 #endif
-    if (io->tcp_icmp == IDEMIP_TCP_ICMP_ABORT)
+    if (io->tcp_icmp_verdict == IDEMIP_TCP_ICMP_ABORT)
     {
         d_tcp_load_in(work, tp->info.listener, io->input_args.now_ms);
         TcpIn.abort(ctx->tcp_in);
@@ -2999,7 +3007,7 @@ static void d_tcp_too_big(embed_u8 *work)
 #if IDEMIP_ENABLE_TCP && IDEMIP_ENABLE_TCP_ICMP
     const DispatchIo *const io = D_IO(work);
     embed_u8 *const unit = D_CTX(work)->tcp_out;
-    if (unit == EMBED_NULL || io->tcp_icmp != IDEMIP_TCP_ICMP_TOO_BIG)
+    if (unit == EMBED_NULL || io->tcp_icmp_verdict != IDEMIP_TCP_ICMP_TOO_BIG)
     {
         return;
     }
@@ -3161,13 +3169,13 @@ static DispatchDest d_ip4_dest(embed_u8 *work, const embed_u8 *ip4)
     if (ctx->ip4_addr != EMBED_NULL && d_netif_near(work, io->netif, dst)) // GCOVR_EXCL_BR_LINE
     {
         embed_u32 addr = IDEMIP_NETIF_IO(ctx->netif)->addr;
-        embed_u32 mask = IDEMIP_NETIF_IO(ctx->netif)->mask;
+        embed_u32 mask = IDEMIP_NETIF_IO(ctx->netif)->netmask;
         if (mask != 0u)
         {
             Ip4AddrIo *ia = IDEMIP_IP4_ADDR_IO(ctx->ip4_addr);
             ia->match_args.addr = dst;
             ia->match_args.net = addr;
-            ia->match_args.mask = mask;
+            ia->match_args.netmask = mask;
             Ip4Addr.match(ctx->ip4_addr);
             if (ia->status == IDEMIP_OK && ia->is_broadcast) // GCOVR_EXCL_BR_LINE
             {
@@ -3199,7 +3207,8 @@ static void d_path4(embed_u8 *work, const embed_u8 *ip4)
     if (ic->type == (embed_u8)IDEMIP_ICMP_DEST_UNREACHABLE && ic->code == (embed_u8)IDEMIP_ICMP_DU_FRAG_NEEDED)
     {
 #if IDEMIP_ENABLE_TCP && IDEMIP_ENABLE_TCP_ICMP
-        about = (embed_bool)(ic->proto != (embed_u8)IDEMIP_IP4_PROTO_TCP || io->tcp_icmp == IDEMIP_TCP_ICMP_TOO_BIG);
+        about = (embed_bool)(ic->proto != (embed_u8)IDEMIP_IP4_PROTO_TCP ||
+                             io->tcp_icmp_verdict == IDEMIP_TCP_ICMP_TOO_BIG);
 #else
         about = EMBED_TRUE;
 #endif
@@ -3321,7 +3330,7 @@ static void d_icmp4(embed_u8 *work, const embed_u8 *ip4, embed_word total_len)
     d_ip_deliver(work, IDEMIP_IP4_VERSION);
     embed_u32 if_addr =
         d_netif_near(work, io->netif, d_icmp4_peer(ip4, total_len)) ? IDEMIP_NETIF_IO(ctx->netif)->addr : 0u;
-    embed_u32 if_mask = (ctx->netif != EMBED_NULL) ? IDEMIP_NETIF_IO(ctx->netif)->mask : 0u;
+    embed_u32 if_mask = (ctx->netif != EMBED_NULL) ? IDEMIP_NETIF_IO(ctx->netif)->netmask : 0u;
 
     IcmpInIo *ic = IDEMIP_ICMP_IN_IO(ctx->icmp_in);
     ic->recv_args.datagram = ip4;
@@ -3744,7 +3753,7 @@ static embed_bool d_ip4_src_invalid(embed_u8 *work, embed_u32 src)
     {
         return EMBED_FALSE;
     }
-    embed_u32 mask = IDEMIP_NETIF_IO(ctx->netif)->mask;
+    embed_u32 mask = IDEMIP_NETIF_IO(ctx->netif)->netmask;
     if (mask == 0u)
     {
         return EMBED_FALSE;
@@ -3752,7 +3761,7 @@ static embed_bool d_ip4_src_invalid(embed_u8 *work, embed_u32 src)
     Ip4AddrIo *ia = IDEMIP_IP4_ADDR_IO(ctx->ip4_addr);
     ia->match_args.addr = src;
     ia->match_args.net = IDEMIP_NETIF_IO(ctx->netif)->addr;
-    ia->match_args.mask = mask;
+    ia->match_args.netmask = mask;
     Ip4Addr.match(ctx->ip4_addr);
     // The reported status is not measured: Ip4Addr.match reports ERR only for a borrow no clear has
     // marked, which Dispatch.bind would not have taken. The flag is what the call decides.
@@ -4720,8 +4729,8 @@ static void d_path6(embed_u8 *work, const embed_u8 *msg)
     const Icmp6InIo *const ic = IDEMIP_ICMP6_IN_IO(ctx->icmp6_in);
     embed_bool about = (embed_bool)(ic->type == (embed_u8)IDEMIP_ICMP6_PACKET_TOO_BIG);
 #if IDEMIP_ENABLE_TCP && IDEMIP_ENABLE_TCP_ICMP
-    about =
-        (embed_bool)(about && (ic->proto != (embed_u8)IDEMIP_IP6_NH_TCP || io->tcp_icmp == IDEMIP_TCP_ICMP_TOO_BIG));
+    about = (embed_bool)(about &&
+                         (ic->proto != (embed_u8)IDEMIP_IP6_NH_TCP || io->tcp_icmp_verdict == IDEMIP_TCP_ICMP_TOO_BIG));
 #endif
     if (ctx->output == EMBED_NULL || !about || !d_zero_sent(work, msg + IDEMIP_ICMP6_ERR_HDR_LEN))
     {
@@ -5719,12 +5728,10 @@ static embed_word d_label_room(embed_u8 *work, const embed_u8 *ip4, embed_word r
         D_IO(work)->label = label;
     }
     const embed_word most = IDEMIP_ICMP4_ERR_DATAGRAM_MAX - IDEMIP_IPV4_HDR_LEN;
+    // The options take 40 octets at most, and the limit is 576.
+    embed_word left = most - ip4_security.len(&label);
 #if IDEMIP_ENABLE_IP4_SOURCE_ROUTE
-    // Explicit cast narrows the room: the options take 40 octets at most, and the limit is 576.
-    const embed_word left =
-        (embed_word)(most - ip4_source_route.len(&D_IO(work)->return_route) - ip4_security.len(&label));
-#else
-    const embed_word left = most - ip4_security.len(&label);
+    left -= ip4_source_route.len(&D_IO(work)->return_route);
 #endif
     return (room < left) ? room : left;
 }
@@ -5752,7 +5759,7 @@ static void d_send_owed4(embed_u8 *work, const embed_u8 *ip4, embed_u8 *out, emb
     room = (room < most) ? room : most;
 #endif
     const embed_u32 mask =
-        d_netif_near(work, D_IO(work)->netif, idemip_ip4_dst(ip4)) ? IDEMIP_NETIF_IO(ctx->netif)->mask : 0u;
+        d_netif_near(work, D_IO(work)->netif, idemip_ip4_dst(ip4)) ? IDEMIP_NETIF_IO(ctx->netif)->netmask : 0u;
 #if IDEMIP_ENABLE_IP4_SECURITY
     room = d_label_room(work, ip4, room);
 #endif
@@ -6108,14 +6115,14 @@ void idemip_dispatch_udp_next(embed_u8 *work)
     io->out_len = 0u;
     io->udp = EMBED_NULL;
 #if IDEMIP_ENABLE_UDP_OPTIONS
-    mmgr_buf_zero(&io->udp_options, EMBED_SIZEOF(io->udp_options));
+    mmgr_buf_zero(&io->udp_datagram_options, EMBED_SIZEOF(io->udp_datagram_options));
     mmgr_buf_zero(&io->udp_fragment_options, EMBED_SIZEOF(io->udp_fragment_options));
     io->udp_tsval_min = 0u;
     io->udp_tsecr_min = 0u;
     if (!D_CTX(work)->udp.lite)
     {
         const UdpOptionsReadArgs again = {.udp = io->frame + io->payload_off, .len = io->payload_len};
-        (void)udp_options.read(&again, &io->udp_options);
+        (void)udp_options.read(&again, &io->udp_datagram_options);
     }
 #endif
     d_udp_give(work, D_CTX(work)->udp.next);

@@ -56,7 +56,7 @@ out_rank6 | for embed_u8 i = 0u; i < args->count; i++ | define | IDEMIP_DNS_ADDR
 [src/core/tick.c]
 t_service_ip6_config | for ; ctx->if_cursor < (embed_u8)IDEMIP_NETIF_COUNT; ctx->if_cursor++ | define | IDEMIP_NETIF_COUNT
 t_service_ip4_config | for ; ctx->if_cursor < (embed_u8)IDEMIP_NETIF_COUNT; ctx->if_cursor++ | define | IDEMIP_NETIF_COUNT
-t_service_ip6_reass | do IDEMIP_IP6_REASS_IO(ctx->ip6_reass)->status == IDEMIP_OK | define | IDEMIP_IP6_REASS_DATAGRAMS + 1 | each turn but the last ends a datagram
+t_service_ip6_reass | do IDEMIP_IP6_REASS_IO(ctx->unit.ip6_reass)->status == IDEMIP_OK | define | IDEMIP_IP6_REASS_DATAGRAMS + 1 | each turn but the last ends a datagram
 idemip_tick_drain | while ctx->if_cursor < (embed_u8)IDEMIP_NETIF_COUNT | define | IDEMIP_NETIF_COUNT
 idemip_tick_service | while ctx->cursor <= (embed_u8)IDEMIP_TICK_UNIT_TIMEOUTS | define | once IDEMIP_TICK_UNIT_COUNT | each turn runs one unit
 idemip_tick_service | while ctx->if_cursor < (embed_u8)IDEMIP_NETIF_COUNT && !ran | define | IDEMIP_NETIF_COUNT
@@ -67,7 +67,7 @@ timeouts_link | while cur != TIMEOUTS_NONE && !timeouts_before(ins->deadline_ms,
 timeouts_unlink | while prev != TIMEOUTS_NONE && TIMEOUTS_AT(work, prev)->next != i | define | IDEMIP_TIMEOUTS | each entry is in the list one time
 
 [src/crypto/mix.h]
-idemip_mix | for ; (embed_word)(len - at) >= EMBED_SIZEOF(embed_word); at += EMBED_SIZEOF(embed_word) | caller | n / EMBED_SIZEOF(embed_word) : len | a word each turn
+idemip_mix | for ; at + EMBED_SIZEOF(embed_word) <= len; at += EMBED_SIZEOF(embed_word) | caller | n / EMBED_SIZEOF(embed_word) : len | a word each turn
 idemip_mix | for ; at < len; at++ | constant | EMBED_SIZEOF(embed_word) - 1 | what is left behind the last word
 idemip_mix_octet | for embed_word at = 0u; at < len; at += EMBED_SIZEOF(embed_word) | caller | n / EMBED_SIZEOF(embed_word) + 1 : len | a word each turn
 
@@ -160,7 +160,7 @@ idemip_kdf_counter_derive | while done < out_len | caller | n / IDEMIP_SHA256_LE
 [src/crypto/mac/ghash.c]
 ghash_product | for embed_u32 word = (2u * GHASH_WORDS) - 1u; word != 0u; word-- | define | 2 * GHASH_WORDS - 1
 idemip_ghash_take | while left >= IDEMIP_GHASH_BLOCK | caller | n / IDEMIP_GHASH_BLOCK : left | the blocks of the text
-idemip_ghash_take | for ; (embed_word)(left - at) >= 4u; at += 4u | constant | 3 | the words of a part of a block
+idemip_ghash_take | for ; at + 4u <= left; at += 4u | constant | 3 | the words of a part of a block
 idemip_ghash_take | for ; at < left; at++ | constant | 3 | the octets of a part of a word
 
 [src/crypto/mac/poly1305.c]
@@ -351,7 +351,7 @@ irdp_cfg_ok | for embed_u8 at = 0u; at < cfg->count; at++ | config | 255 | the c
 irdp_next | while at < count && ((list[at].hidden && kind != IRDP_WITHDRAWAL) || !irdp_address_ok(&list[at])) | config | 255 | the count of the configuration has one octet
 irdp_is_neighbor | for embed_u8 at = 0u; at < cfg->count && !found; at++ | config | 255 | the count of the configuration has one octet
 irdp_is_broadcast | for embed_u8 at = 0u; at < cfg->count && !found; at++ | config | 255 | the count of the configuration has one octet
-idemip_irdp_router_build | while at < count && (embed_word)(cap - len) >= IDEMIP_IRDP_ENTRY_BYTES | config | 255 | the count of the configuration has one octet
+idemip_irdp_router_build | while at < count && len + IDEMIP_IRDP_ENTRY_BYTES <= cap | config | 255 | the count of the configuration has one octet
 
 [src/igmp/igmp.c]
 igmp_row_of | for embed_u8 i = 0u; i < n; i++ | define | IGMP_RTX_SOURCES | the longer one of the two lists of a group
@@ -529,7 +529,7 @@ idemip_rdnss_wait | for embed_u8 i = 0u; i < count; i++ | define | RDNSS_ENTRIES
 
 [src/netif/ip4_config.c]
 conf_servers | for embed_u8 i = 0u; i < count; i++ | define | IDEMIP_DHCP4_DNS_MAX
-conf_route | for embed_u8 i = 0u; i < ctx->route_count; i++ | define | IDEMIP_DHCP4_ROUTE_MAX
+conf_route | for embed_u8 i = 0u; i < ctx->lease.route_count; i++ | define | IDEMIP_DHCP4_ROUTE_MAX
 conf_defaults | for IrdpHost.change(ctx->cfg.irdp_host); list->status == IDEMIP_OK; IrdpHost.change(ctx->cfg.irdp_host) | define | 2 * IDEMIP_IRDP_HOST_ROUTERS | a row says one time that a router went and one time that one came
 conf_advertised | for embed_u8 i = 0u; i < count; i++ | config | 255 | the count of the configuration has one octet
 

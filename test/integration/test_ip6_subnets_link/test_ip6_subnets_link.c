@@ -369,9 +369,9 @@ void test_a_prefix_that_ended_before_a_restart_goes_to_the_hosts(void)
 void test_a_release_takes_the_subnet_back(void)
 {
     delegated();
-    Ip6ConfigIo *const io = IDEMIP_IP6_CONFIG_IO(g_node[0].conf);
+    Ip6ConfigIo *const io = IDEMIP_IP6_CONFIG_IO(g_node[0].lease.conf);
     io->tick_args = (Ip6ConfigTickArgs){.now_ms = g_now, .rand = draw()};
-    Ip6Config.release(g_node[0].conf);
+    Ip6Config.release(g_node[0].lease.conf);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     run_for(5000u);
     TEST_ASSERT_EQUAL_UINT(1u, g_server.heard[IDEMIP_DHCP6_RELEASE]);

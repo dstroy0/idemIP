@@ -251,13 +251,13 @@ typedef struct
  *
  * @var Ip4AddrMatchArgs::addr an address to place against the subnet
  * @var Ip4AddrMatchArgs::net  any address on the subnet, its host part unread
- * @var Ip4AddrMatchArgs::mask that subnet's address mask
+ * @var Ip4AddrMatchArgs::netmask that subnet's address mask
  */
 typedef struct
 {
     embed_u32 addr;
     embed_u32 net;
-    embed_u32 mask;
+    embed_u32 netmask;
 } Ip4AddrMatchArgs;
 
 /** @brief What the RFC 1112 sec 6.4 map takes. */

@@ -1366,16 +1366,30 @@ static IdemIpStatus do_listen(embed_u8 *w, const embed_u8 *grp, embed_u8 netif, 
 }
 
 static IdemIpStatus do_query2(embed_u8 *w, const embed_u8 *grp, const embed_u8 *sources, embed_u16 nsrc,
-                              embed_u32 max_resp, embed_u32 now, embed_u8 qrv, embed_u32 qqi_s)
+                              embed_u32 max_resp, embed_u32 now)
 {
     IDEMIP_MLD6_IO(w)->query_args = (Mld6QueryArgs){.group = grp,
                                                     .sources = sources,
                                                     .max_resp_ms = max_resp,
-                                                    .qqi_s = qqi_s,
                                                     .rand = 0x2468ACE1u,
                                                     .now_ms = now,
                                                     .nsrc = nsrc,
-                                                    .netif = 0u,
+                                                    .general = (grp == EMBED_NULL) ? 1u : 0u,
+                                                    .v2 = 1u};
+    Mld6.query_in(w);
+    return IDEMIP_MLD6_IO(w)->status;
+}
+
+// A Query with no source, and with the Querier's Robustness Variable and Query Interval of RFC 9777 sec 5.1.8
+// and 5.1.9.
+static IdemIpStatus do_query2_with(embed_u8 *w, const embed_u8 *grp, embed_u32 max_resp, embed_u32 now, embed_u8 qrv,
+                                   embed_u32 qqi_s)
+{
+    IDEMIP_MLD6_IO(w)->query_args = (Mld6QueryArgs){.group = grp,
+                                                    .max_resp_ms = max_resp,
+                                                    .qqi_s = qqi_s,
+                                                    .rand = 0x2468ACE1u,
+                                                    .now_ms = now,
                                                     .qrv = qrv,
                                                     .general = (grp == EMBED_NULL) ? 1u : 0u,
                                                     .v2 = 1u};
@@ -1762,7 +1776,7 @@ void test_an_unreported_group_changes_its_record_and_sends_nothing(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_join(work_a, g_scope1, 0u));
     TEST_ASSERT_FALSE(IDEMIP_MLD6_IO(work_a)->send_v2);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_find(work_a, g_scope1, 0u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, g_scope1, EMBED_NULL, 0u, 1u, 0u, 0u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, g_scope1, EMBED_NULL, 0u, 1u, 0u));
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, drain2(work_a, 60000u), "a Query for a scope-1 group scheduled a response");
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_leave(work_a, g_scope1, 0u));
     TEST_ASSERT_FALSE(IDEMIP_MLD6_IO(work_a)->send_v2);
@@ -1828,7 +1842,7 @@ void test_a_general_response_that_does_not_fit_goes_on_in_the_next_write(void)
         TEST_ASSERT_NOT_EQUAL(0u, do_write(work_a, EMBED_SIZEOF(g_out)));
     }
     TEST_ASSERT_EQUAL_INT((int)IDEMIP_MLD6_GROUPS, drain2(work_a, 5000u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, EMBED_NULL, EMBED_NULL, 0u, 10000u, 6000u, 0u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, EMBED_NULL, EMBED_NULL, 0u, 10000u, 6000u));
     TEST_ASSERT_EQUAL_INT(1, sweep2(work_a, 16000u));
 
     TEST_ASSERT_EQUAL_UINT(0u, do_write(work_a, 8u + 19u));
@@ -1875,7 +1889,7 @@ void test_a_general_query_owes_one_current_state_report(void)
     TEST_ASSERT_NOT_EQUAL(0u, do_write(work_a, EMBED_SIZEOF(g_out)));
     TEST_ASSERT_EQUAL_INT(3, drain2(work_a, 5000u));
 
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, EMBED_NULL, EMBED_NULL, 0u, 10000u, 6000u, 0u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, EMBED_NULL, EMBED_NULL, 0u, 10000u, 6000u));
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, sweep2(work_a, 6000u), "sec 6.3 bars a Report upon the Query");
     TEST_ASSERT_EQUAL_INT(1, sweep2(work_a, 16000u - 1u));
     TEST_ASSERT_EQUAL_UINT(8u + 20u + 36u, do_write(work_a, EMBED_SIZEOF(g_out)));
@@ -1900,28 +1914,28 @@ void test_rules_1_and_2_over_the_interface_timer(void)
     TEST_ASSERT_NOT_EQUAL(0u, do_write(work_a, EMBED_SIZEOF(g_out)));
     TEST_ASSERT_EQUAL_INT(1, drain2(work_a, 5000u));
 
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, EMBED_NULL, EMBED_NULL, 0u, 1u, 6000u, 0u, 0u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, g_group, EMBED_NULL, 0u, 10000u, 6000u, 0u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, EMBED_NULL, EMBED_NULL, 0u, 1u, 6000u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, g_group, EMBED_NULL, 0u, 10000u, 6000u));
     TEST_ASSERT_EQUAL_INT(1, sweep2(work_a, 6001u));
     TEST_ASSERT_NOT_EQUAL(0u, do_write(work_a, EMBED_SIZEOF(g_out)));
     expect_rec(0, IS_EX, g_group, 0u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, drain2(work_a, 60000u), "rule 1 must not schedule the specific response");
 
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, EMBED_NULL, EMBED_NULL, 0u, 10000u, 70000u, 0u, 0u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, EMBED_NULL, EMBED_NULL, 0u, 1u, 70000u, 0u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, EMBED_NULL, EMBED_NULL, 0u, 10000u, 70000u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, EMBED_NULL, EMBED_NULL, 0u, 1u, 70000u));
     TEST_ASSERT_EQUAL_INT_MESSAGE(1, sweep2(work_a, 70001u), "rule 2 must move the Interface Timer sooner");
     TEST_ASSERT_NOT_EQUAL(0u, do_write(work_a, EMBED_SIZEOF(g_out)));
     TEST_ASSERT_EQUAL_INT(0, drain2(work_a, 90000u));
 
     // Rule 1 holds for a second General Query too: the sooner response stands.
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, EMBED_NULL, EMBED_NULL, 0u, 1u, 100000u, 0u, 0u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, EMBED_NULL, EMBED_NULL, 0u, 10000u, 100000u, 0u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, EMBED_NULL, EMBED_NULL, 0u, 1u, 100000u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, EMBED_NULL, EMBED_NULL, 0u, 10000u, 100000u));
     TEST_ASSERT_EQUAL_INT_MESSAGE(1, sweep2(work_a, 100001u), "a later General Query pushed the response back");
     TEST_ASSERT_NOT_EQUAL(0u, do_write(work_a, EMBED_SIZEOF(g_out)));
 
     // sec 6.3 item 1 reports "each multicast address for which the specified interface has listening
     // state". Once the group leaves before the timer, the interface has none, so nothing goes out.
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, EMBED_NULL, EMBED_NULL, 0u, 1u, 120000u, 0u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, EMBED_NULL, EMBED_NULL, 0u, 1u, 120000u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_leave(work_a, g_group, 0u));
     TEST_ASSERT_NOT_EQUAL(0u, do_write(work_a, EMBED_SIZEOF(g_out)));
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, sweep2(work_a, 120001u), "a response with no record went out");
@@ -1930,13 +1944,13 @@ void test_rules_1_and_2_over_the_interface_timer(void)
     // A General Query with nothing to report schedules nothing: no group, a group on the other
     // interface, and a group sec 6 sends nothing for.
     Mld6.clear(work_a);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, EMBED_NULL, EMBED_NULL, 0u, 1u, 0u, 0u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, EMBED_NULL, EMBED_NULL, 0u, 1u, 0u));
     TEST_ASSERT_EQUAL_INT(0, drain2(work_a, 60000u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_join(work_a, g_group, 1u));
     TEST_ASSERT_NOT_EQUAL(0u, do_write(work_a, EMBED_SIZEOF(g_out)));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_join(work_a, g_scope1, 0u));
     TEST_ASSERT_EQUAL_INT(1, drain2(work_a, 60000u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, EMBED_NULL, EMBED_NULL, 0u, 1u, 70000u, 0u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, EMBED_NULL, EMBED_NULL, 0u, 1u, 70000u));
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, drain2(work_a, 80000u), "interface 0 answered for interface 1's group");
 }
 
@@ -1953,29 +1967,29 @@ void test_rule_3_and_the_records_a_specific_query_owes(void)
     TEST_ASSERT_NOT_EQUAL(0u, do_write(work_a, EMBED_SIZEOF(g_out)));
     TEST_ASSERT_EQUAL_INT(2, drain2(work_a, 5000u));
 
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, g_group, EMBED_NULL, 0u, 1000u, 6000u, 0u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, g_group, EMBED_NULL, 0u, 1000u, 6000u));
     TEST_ASSERT_EQUAL_INT(1, drain2(work_a, 7000u));
     expect_rec(0, IS_EX, g_group, 0u);
 
-    TEST_ASSERT_EQUAL_INT(
-        IDEMIP_OK, do_query2(work_a, g_group, list_of(g_s1, g_s2, EMBED_NULL, EMBED_NULL), 2u, 1000u, 8000u, 0u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK,
+                          do_query2(work_a, g_group, list_of(g_s1, g_s2, EMBED_NULL, EMBED_NULL), 2u, 1000u, 8000u));
     TEST_ASSERT_EQUAL_INT(1, drain2(work_a, 9000u));
     expect_rec(0, IS_IN, g_group, 2u);
     TEST_ASSERT_TRUE(rec_has(0, g_s1) && rec_has(0, g_s2));
 
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, g_global, EMBED_NULL, 0u, 1000u, 10000u, 0u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, g_global, EMBED_NULL, 0u, 1000u, 10000u));
     TEST_ASSERT_EQUAL_INT(1, drain2(work_a, 11000u));
     expect_rec(0, IS_IN, g_global, 2u);
 
-    TEST_ASSERT_EQUAL_INT(
-        IDEMIP_OK, do_query2(work_a, g_global, list_of(g_s2, g_s3, EMBED_NULL, EMBED_NULL), 2u, 1000u, 12000u, 0u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK,
+                          do_query2(work_a, g_global, list_of(g_s2, g_s3, EMBED_NULL, EMBED_NULL), 2u, 1000u, 12000u));
     TEST_ASSERT_EQUAL_INT(1, drain2(work_a, 13000u));
     expect_rec(0, IS_IN, g_global, 1u);
     TEST_ASSERT_TRUE_MESSAGE(rec_has(0, g_s2), "IS_IN (A*B) must hold only the source in both");
 
     // sec 6.2: no record "corresponds to the queried multicast address (and source)", so nothing goes.
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, g_global, list_of(g_s3, EMBED_NULL, EMBED_NULL, EMBED_NULL), 1u,
-                                               1000u, 14000u, 0u, 0u));
+    TEST_ASSERT_EQUAL_INT(
+        IDEMIP_OK, do_query2(work_a, g_global, list_of(g_s3, EMBED_NULL, EMBED_NULL, EMBED_NULL), 1u, 1000u, 14000u));
     TEST_ASSERT_EQUAL_INT(0, drain2(work_a, 15000u));
 }
 
@@ -1989,25 +2003,25 @@ void test_rules_4_and_5_merge_a_pending_response(void)
     TEST_ASSERT_NOT_EQUAL(0u, do_write(work_a, EMBED_SIZEOF(g_out)));
     TEST_ASSERT_EQUAL_INT(1, drain2(work_a, 5000u));
 
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, g_group, list_of(g_s1, EMBED_NULL, EMBED_NULL, EMBED_NULL), 1u,
-                                               10000u, 6000u, 0u, 0u));
     TEST_ASSERT_EQUAL_INT(
-        IDEMIP_OK, do_query2(work_a, g_group, list_of(g_s2, g_s1, EMBED_NULL, EMBED_NULL), 2u, 10000u, 6000u, 0u, 0u));
+        IDEMIP_OK, do_query2(work_a, g_group, list_of(g_s1, EMBED_NULL, EMBED_NULL, EMBED_NULL), 1u, 10000u, 6000u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK,
+                          do_query2(work_a, g_group, list_of(g_s2, g_s1, EMBED_NULL, EMBED_NULL), 2u, 10000u, 6000u));
     TEST_ASSERT_EQUAL_INT(1, drain2(work_a, 20000u));
     expect_rec(0, IS_IN, g_group, 2u);
     TEST_ASSERT_TRUE_MESSAGE(rec_has(0, g_s1) && rec_has(0, g_s2), "rule 5 must merge the two source lists");
 
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, g_group, list_of(g_s1, EMBED_NULL, EMBED_NULL, EMBED_NULL), 1u,
-                                               10000u, 30000u, 0u, 0u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, g_group, EMBED_NULL, 0u, 1u, 30000u, 0u, 0u));
+    TEST_ASSERT_EQUAL_INT(
+        IDEMIP_OK, do_query2(work_a, g_group, list_of(g_s1, EMBED_NULL, EMBED_NULL, EMBED_NULL), 1u, 10000u, 30000u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, g_group, EMBED_NULL, 0u, 1u, 30000u));
     TEST_ASSERT_EQUAL_INT_MESSAGE(1, sweep2(work_a, 30001u), "rule 4 must take the earliest of the two");
     TEST_ASSERT_NOT_EQUAL(0u, do_write(work_a, EMBED_SIZEOF(g_out)));
     expect_rec(0, IS_EX, g_group, 0u);
 
     // With the list cleared, a Source Specific Query keeps the response a Multicast Address one.
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, g_group, EMBED_NULL, 0u, 10000u, 40000u, 0u, 0u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, g_group, list_of(g_s1, EMBED_NULL, EMBED_NULL, EMBED_NULL), 1u,
-                                               20000u, 40000u, 0u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, g_group, EMBED_NULL, 0u, 10000u, 40000u));
+    TEST_ASSERT_EQUAL_INT(
+        IDEMIP_OK, do_query2(work_a, g_group, list_of(g_s1, EMBED_NULL, EMBED_NULL, EMBED_NULL), 1u, 20000u, 40000u));
     TEST_ASSERT_EQUAL_INT(1, drain2(work_a, 60000u));
     expect_rec(0, IS_EX, g_group, 0u);
 }
@@ -2021,8 +2035,7 @@ void test_queried_sources_past_the_bound_fall_back_to_the_current_state(void)
     TEST_ASSERT_NOT_EQUAL(0u, do_write(work_a, EMBED_SIZEOF(g_out)));
     TEST_ASSERT_EQUAL_INT(1, drain2(work_a, 5000u));
 
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK,
-                          do_query2(work_a, g_group, list_of(g_s1, g_s2, g_s3, g_s1), 4u, 1000u, 6000u, 0u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, g_group, list_of(g_s1, g_s2, g_s3, g_s1), 4u, 1000u, 6000u));
     TEST_ASSERT_EQUAL_INT(1, drain2(work_a, 8000u));
     expect_rec(0, IS_EX, g_group, 0u);
 }
@@ -2038,8 +2051,8 @@ void test_a_source_response_left_empty_sends_nothing(void)
     TEST_ASSERT_NOT_EQUAL(0u, do_write(work_a, EMBED_SIZEOF(g_out)));
     TEST_ASSERT_EQUAL_INT(1, drain2(work_a, 5000u));
 
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, g_global, list_of(g_s1, EMBED_NULL, EMBED_NULL, EMBED_NULL), 1u,
-                                               10000u, 6000u, 0u, 0u));
+    TEST_ASSERT_EQUAL_INT(
+        IDEMIP_OK, do_query2(work_a, g_global, list_of(g_s1, EMBED_NULL, EMBED_NULL, EMBED_NULL), 1u, 10000u, 6000u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_listen(work_a, g_global, 0u, IDEMIP_MLD6_INCLUDE,
                                                list_of(g_s2, EMBED_NULL, EMBED_NULL, EMBED_NULL), 1u, 6000u));
     TEST_ASSERT_NOT_EQUAL(0u, do_write(work_a, EMBED_SIZEOF(g_out)));
@@ -2061,14 +2074,14 @@ void test_a_source_response_left_empty_sends_nothing(void)
 void test_a_v2_query_for_a_group_not_listened_to_is_refused(void)
 {
     Mld6.clear(work_a);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, do_query2(work_a, g_group, EMBED_NULL, 0u, 1000u, 0u, 0u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, do_query2(work_a, g_group, EMBED_NULL, 0u, 1000u, 0u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_join(work_a, g_group, 0u));
     TEST_ASSERT_NOT_EQUAL(0u, do_write(work_a, EMBED_SIZEOF(g_out)));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, do_query2(work_a, g_group, EMBED_NULL, 3u, 1000u, 0u, 0u, 0u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, g_group, EMBED_NULL, 0u, 10000u, 0u, 0u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, do_query2(work_a, g_group, EMBED_NULL, 3u, 1000u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, g_group, EMBED_NULL, 0u, 10000u, 0u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_leave(work_a, g_group, 0u));
     TEST_ASSERT_NOT_EQUAL(0u, do_write(work_a, EMBED_SIZEOF(g_out)));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, do_query2(work_a, g_group, EMBED_NULL, 0u, 1000u, 0u, 0u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, do_query2(work_a, g_group, EMBED_NULL, 0u, 1000u, 0u));
 
     // The leave cancelled the response the Query had scheduled.
     for (embed_u32 t = 0u; t <= 20000u; t += 1000u)
@@ -2090,7 +2103,7 @@ void test_a_v2_query_for_a_group_not_listened_to_is_refused(void)
 void test_the_qrv_of_a_query_sets_the_robustness_variable(void)
 {
     Mld6.clear(work_a);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, EMBED_NULL, EMBED_NULL, 0u, 1000u, 0u, 3u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2_with(work_a, EMBED_NULL, 1000u, 0u, 3u, 0u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_join(work_a, g_group, 0u));
     TEST_ASSERT_NOT_EQUAL(0u, do_write(work_a, EMBED_SIZEOF(g_out)));
     TEST_ASSERT_EQUAL_INT(1, drain2(work_a, 2000u));
@@ -2113,7 +2126,7 @@ void test_an_mldv1_query_runs_mldv1_until_the_older_querier_timer_expires(void)
     Mld6.clear(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_join(work_a, g_group, 0u));
     TEST_ASSERT_NOT_EQUAL(0u, do_write(work_a, EMBED_SIZEOF(g_out)));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, EMBED_NULL, EMBED_NULL, 0u, 10000u, 0u, 0u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, EMBED_NULL, EMBED_NULL, 0u, 10000u, 0u));
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query1(work_a, EMBED_NULL, 0u, 100u));
     TEST_ASSERT_TRUE(IDEMIP_MLD6_IO(work_a)->v1);
@@ -2146,7 +2159,7 @@ void test_an_mldv1_query_runs_mldv1_until_the_older_querier_timer_expires(void)
 void test_the_older_querier_timeout_takes_the_last_qrv_and_qqi(void)
 {
     Mld6.clear(work_a);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, EMBED_NULL, EMBED_NULL, 0u, 1000u, 0u, 3u, 20u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2_with(work_a, EMBED_NULL, 1000u, 0u, 3u, 20u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query1(work_a, EMBED_NULL, 1000u, 0u));
     TEST_ASSERT_EQUAL_INT(0, sweep(work_a, 70000u - 1u));
     TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_MLD6_IO(work_a)->expired);
@@ -2194,7 +2207,7 @@ void test_an_mldv2_query_in_mldv1_mode_runs_the_rfc_2710_rules(void)
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query1(work_a, EMBED_NULL, 1000u, 10000u));
     TEST_ASSERT_EQUAL_INT(1, drain(work_a, 11000u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, g_group, EMBED_NULL, 0u, 1000u, 20000u, 0u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, g_group, EMBED_NULL, 0u, 1000u, 20000u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_DELAYING_LISTENER, IDEMIP_MLD6_IO(work_a)->state);
     TEST_ASSERT_EQUAL_INT(1, drain(work_a, 21000u));
     TEST_ASSERT_EQUAL_INT(0, sweep(work_a, 10000u + 260000u));
@@ -2328,13 +2341,13 @@ void test_rfc9777_an_older_query_is_reported_for_the_log(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_listen(work_a, g_ssm, 0u, IDEMIP_MLD6_INCLUDE, g_s1, 1u, 0u));
     (void)do_query1(work_a, g_ssm, 1000u, 20000u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(on, IDEMIP_MLD6_IO(work_a)->ssm_older, "an MLDv1 Query for the group");
-    (void)do_query2(work_a, g_ssm, EMBED_NULL, 0u, 1000u, 20000u, 2u, 125u);
+    (void)do_query2_with(work_a, g_ssm, 1000u, 20000u, 2u, 125u);
     TEST_ASSERT_FALSE(IDEMIP_MLD6_IO(work_a)->ssm_older);
     (void)do_query1(work_a, g_group, 1000u, 20000u);
     TEST_ASSERT_FALSE(IDEMIP_MLD6_IO(work_a)->ssm_older);
     (void)do_query1(work_a, EMBED_NULL, 1000u, 20000u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(on, IDEMIP_MLD6_IO(work_a)->ssm_older, "an MLDv1 General Query");
-    (void)do_query2(work_a, EMBED_NULL, EMBED_NULL, 0u, 1000u, 20000u, 2u, 125u);
+    (void)do_query2_with(work_a, EMBED_NULL, 1000u, 20000u, 2u, 125u);
     TEST_ASSERT_FALSE_MESSAGE(IDEMIP_MLD6_IO(work_a)->ssm_older, "the next Query kept it");
 }
 
@@ -2425,9 +2438,9 @@ void test_the_wait_reaches_each_timer(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_join_at(work_a, g_group, 0u, 1000u, 0x1234567u));
     TEST_ASSERT_NOT_EQUAL_UINT(0u, from_wait_to_wait(1000u));
     // A General Query has the interface timer, and a query for the address has the one of the address (sec 6.2).
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, EMBED_NULL, EMBED_NULL, 0u, 10000u, 100000u, 2u, 125u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2_with(work_a, EMBED_NULL, 10000u, 100000u, 2u, 125u));
     TEST_ASSERT_EQUAL_UINT(1u, from_wait_to_wait(100000u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, g_group, EMBED_NULL, 0u, 10000u, 200000u, 2u, 125u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2_with(work_a, g_group, 10000u, 200000u, 2u, 125u));
     TEST_ASSERT_EQUAL_UINT(1u, from_wait_to_wait(200000u));
     // An MLDv1 query has the delay of the address and then the end of its mode (sec 8.2.1).
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query1(work_a, EMBED_NULL, 10000u, 300000u));

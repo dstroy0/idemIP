@@ -125,7 +125,7 @@ void setUp(void)
     Netif.bind(netif_mem);
     ni->addr4_args.index = 0u;
     ni->addr4_args.addr = LOCAL_IP4;
-    ni->addr4_args.mask = 0xFFFFFF00u;
+    ni->addr4_args.netmask = 0xFFFFFF00u;
     ni->addr4_args.gw = ROUTER_IP4;
     Netif.set_addr4(netif_mem);
     ni->if_args.index = 0u;
@@ -411,7 +411,7 @@ void test_a_hard_error_ends_an_opening_connection(void)
 {
     const embed_u16 pcb = connection(4u, IDEMIP_TCP_STATE_SYN_SENT);
     error4(IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_ICMP_DU_PORT, IDEMIP_IP4_PROTO_TCP, 0u, REMOTE_PORT, UNA, 8u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_ABORT, io()->tcp_icmp);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_ABORT, io()->tcp_icmp_verdict);
     TEST_ASSERT_EQUAL_UINT16(pcb, io()->pcb);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_ICMP, io()->pcb_kind);
     TEST_ASSERT_TRUE(io()->act & IDEMIP_DISPATCH_ACT_TCP);
@@ -447,14 +447,14 @@ void test_a_hard_error_does_not_end_an_open_connection(void)
     }
     const embed_u16 pcb = connection(4u, IDEMIP_TCP_STATE_ESTABLISHED);
     error4(IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_ICMP_DU_PORT, IDEMIP_IP4_PROTO_TCP, 0u, REMOTE_PORT, UNA, 8u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_SOFT, io()->tcp_icmp);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_SOFT, io()->tcp_icmp_verdict);
     TEST_ASSERT_EQUAL_UINT16(pcb, io()->pcb);
     TEST_ASSERT_FALSE(io()->act & IDEMIP_DISPATCH_ACT_TCP);
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_ESTABLISHED, state_of(pcb));
     error4(IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_ICMP_DU_PORT, IDEMIP_IP4_PROTO_TCP, 0u, REMOTE_PORT, NXT, 8u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_STALE, io()->tcp_icmp);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_STALE, io()->tcp_icmp_verdict);
     error4(IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_ICMP_DU_FRAG_NEEDED, IDEMIP_IP4_PROTO_TCP, 0u, REMOTE_PORT, UNA, 8u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_TOO_BIG, io()->tcp_icmp);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_TOO_BIG, io()->tcp_icmp_verdict);
 }
 
 // A quote that names no segment of a connection: another protocol, a later fragment, a short quote and another port.
@@ -475,7 +475,7 @@ void test_a_quote_with_no_connection_has_no_verdict(void)
     {
         error4(IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_ICMP_DU_PORT, cases[i].proto, cases[i].frag, cases[i].port, UNA,
                cases[i].octets);
-        TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_NONE, io()->tcp_icmp);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_NONE, io()->tcp_icmp_verdict);
         TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_SYN_SENT, state_of(pcb));
     }
     // An Echo Reply quotes nothing.
@@ -485,7 +485,7 @@ void test_a_quote_with_no_connection_has_no_verdict(void)
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + msg + 2u, .val = idemip_cksum(g_frame + msg, 40u),
                .width = MMGR_ENDIAN_16);
     input(msg + 40u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_NONE, io()->tcp_icmp);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_NONE, io()->tcp_icmp_verdict);
 }
 
 // A path with no TCP has no connection to find.
@@ -494,10 +494,10 @@ void test_without_the_tcp_borrows_there_is_no_verdict(void)
     const embed_u16 pcb = connection(4u, IDEMIP_TCP_STATE_SYN_SENT);
     bind(EMBED_NULL, tcp_in_mem);
     error4(IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_ICMP_DU_PORT, IDEMIP_IP4_PROTO_TCP, 0u, REMOTE_PORT, UNA, 8u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_NONE, io()->tcp_icmp);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_NONE, io()->tcp_icmp_verdict);
     bind(tcp_pcb_mem, EMBED_NULL);
     error4(IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_ICMP_DU_PORT, IDEMIP_IP4_PROTO_TCP, 0u, REMOTE_PORT, UNA, 8u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_NONE, io()->tcp_icmp);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_NONE, io()->tcp_icmp_verdict);
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_SYN_SENT, state_of(pcb));
 }
 
@@ -549,16 +549,16 @@ void test_an_icmpv6_error_finds_its_connection(void)
 {
     const embed_u16 pcb = connection(6u, IDEMIP_TCP_STATE_SYN_SENT);
     error6(IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH, IDEMIP_IP6_NH_UDP, -1, 8u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_NONE, io()->tcp_icmp);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_NONE, io()->tcp_icmp_verdict);
     error6(IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH, IDEMIP_IP6_NH_TCP, 1, 8u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_NONE, io()->tcp_icmp);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_NONE, io()->tcp_icmp_verdict);
     error6(IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_ADDR_UNREACH, IDEMIP_IP6_NH_TCP, -1, 8u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_SOFT, io()->tcp_icmp);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_SOFT, io()->tcp_icmp_verdict);
     error6(IDEMIP_ICMP6_PACKET_TOO_BIG, 0u, IDEMIP_IP6_NH_TCP, -1, 8u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_TOO_BIG, io()->tcp_icmp);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_TOO_BIG, io()->tcp_icmp_verdict);
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_SYN_SENT, state_of(pcb));
     error6(IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH, IDEMIP_IP6_NH_TCP, 0, 8u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_ABORT, io()->tcp_icmp);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_ABORT, io()->tcp_icmp_verdict);
     TEST_ASSERT_EQUAL_UINT16(pcb, io()->pcb);
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_CLOSED, state_of(pcb));
 }
@@ -608,7 +608,7 @@ void test_a_datagram_too_big_in_flight_lowers_the_path(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
     io()->bind_args.output = output_mem;
     Dispatch.bind(work);
-    IDEMIP_NETIF_IO(netif_mem)->addr4_args.mask = 0xFFFFFFF8u;
+    IDEMIP_NETIF_IO(netif_mem)->addr4_args.netmask = 0xFFFFFFF8u;
     Netif.set_addr4(netif_mem);
     (void)connection(4u, IDEMIP_TCP_STATE_ESTABLISHED);
     TEST_ASSERT_EQUAL_UINT16(1500u, path_mtu());
@@ -624,7 +624,7 @@ void test_a_datagram_too_big_in_flight_lowers_the_path(void)
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + 2u,
                .val = idemip_cksum(msg, (embed_word)IDEMIP_ICMP_ERR_HDR_LEN + 28u), .width = MMGR_ENDIAN_16);
     input((embed_word)IDEMIP_ETH_OFF_PAYLOAD + 20u + IDEMIP_ICMP_ERR_HDR_LEN + 28u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_TOO_BIG, io()->tcp_icmp);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_TOO_BIG, io()->tcp_icmp_verdict);
     TEST_ASSERT_EQUAL_UINT16(1006u, path_mtu());
 #endif
 }
@@ -750,12 +750,12 @@ void test_a_connection_with_tcp_ao_ignores_a_hard_error(void)
     tcb()->ctl.ao.on = EMBED_TRUE;
     TcpPcb.store(tcp_pcb_mem);
     error4(IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_ICMP_DU_FRAG_NEEDED, IDEMIP_IP4_PROTO_TCP, 0u, REMOTE_PORT, UNA, 8u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_IGNORED, io()->tcp_icmp);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_IGNORED, io()->tcp_icmp_verdict);
     TEST_ASSERT_EQUAL_UINT16(pcb, io()->pcb);
     (void)state_of(pcb);
     tcb()->ctl.ao.take_icmp = EMBED_TRUE;
     TcpPcb.store(tcp_pcb_mem);
     error4(IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_ICMP_DU_FRAG_NEEDED, IDEMIP_IP4_PROTO_TCP, 0u, REMOTE_PORT, UNA, 8u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_TOO_BIG, io()->tcp_icmp);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_TOO_BIG, io()->tcp_icmp_verdict);
 }
 #endif

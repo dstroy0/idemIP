@@ -61,6 +61,23 @@
 #define START 5000u
 #define LIMIT 900000u // the milliseconds that a run can take
 
+// The frames under IP.
+typedef struct
+{
+    embed_u8 *dma;
+    embed_u8 *phy;
+    embed_u8 *vlan;
+} LinkUnits;
+
+// The four units of a connection.
+typedef struct
+{
+    embed_u8 *pcb;
+    embed_u8 *in;
+    embed_u8 *isn;
+    embed_u8 *out;
+} TcpUnits;
+
 typedef struct
 {
     embed_u8 *stats;
@@ -74,23 +91,18 @@ typedef struct
     embed_u8 *select6;
     embed_u8 *flow;
     embed_u8 *nd;
-    embed_u8 *dma;
-    embed_u8 *phy;
     embed_u8 *output;
     embed_u8 *raw;
-    embed_u8 *vlan;
-    embed_u8 *pcb;
-    embed_u8 *in;
-    embed_u8 *isn;
     embed_u8 *dispatch;
     embed_u8 *tick;
-    embed_u8 *tcp;
 #if IDEMIP_ENABLE_IP4_IDENT
     embed_u8 *ident4;
 #endif
 #if IDEMIP_ENABLE_IP6_IDENT
     embed_u8 *ident6;
 #endif
+    LinkUnits link;
+    TcpUnits conn;
 } Units;
 
 typedef struct
@@ -368,17 +380,17 @@ static void borrow_all(Units *u)
     idemip_test_borrow(&u->select6, IDEMIP_IP6_SELECT_BORROW, idemip_owner_ip6_select);
     idemip_test_borrow(&u->flow, IDEMIP_FLOW6_BORROW, idemip_owner_flow6);
     idemip_test_borrow(&u->nd, IDEMIP_ND6_BORROW, idemip_owner_nd6);
-    idemip_test_borrow(&u->dma, IDEMIP_DMA_BORROW, idemip_owner_dma);
-    idemip_test_borrow(&u->phy, IDEMIP_PHY_BORROW, idemip_owner_phy);
+    idemip_test_borrow(&u->link.dma, IDEMIP_DMA_BORROW, idemip_owner_dma);
+    idemip_test_borrow(&u->link.phy, IDEMIP_PHY_BORROW, idemip_owner_phy);
     idemip_test_borrow(&u->output, IDEMIP_OUTPUT_BORROW, idemip_owner_output);
     idemip_test_borrow(&u->raw, IDEMIP_RAW_PCB_BORROW, idemip_owner_raw_pcb);
-    idemip_test_borrow(&u->vlan, IDEMIP_VLAN_BORROW, idemip_owner_vlan);
-    idemip_test_borrow(&u->pcb, IDEMIP_TCP_PCB_BORROW, idemip_owner_tcp_pcb);
-    idemip_test_borrow(&u->in, IDEMIP_TCP_IN_BORROW, idemip_owner_tcp_in);
-    idemip_test_borrow(&u->isn, IDEMIP_TCP_ISN_BORROW, idemip_owner_tcp_isn);
+    idemip_test_borrow(&u->link.vlan, IDEMIP_VLAN_BORROW, idemip_owner_vlan);
+    idemip_test_borrow(&u->conn.pcb, IDEMIP_TCP_PCB_BORROW, idemip_owner_tcp_pcb);
+    idemip_test_borrow(&u->conn.in, IDEMIP_TCP_IN_BORROW, idemip_owner_tcp_in);
+    idemip_test_borrow(&u->conn.isn, IDEMIP_TCP_ISN_BORROW, idemip_owner_tcp_isn);
     idemip_test_borrow(&u->dispatch, IDEMIP_DISPATCH_BORROW, idemip_owner_dispatch);
     idemip_test_borrow(&u->tick, IDEMIP_TICK_BORROW, idemip_owner_tick);
-    idemip_test_borrow(&u->tcp, IDEMIP_TCP_OUT_BORROW, idemip_owner_tcp_out);
+    idemip_test_borrow(&u->conn.out, IDEMIP_TCP_OUT_BORROW, idemip_owner_tcp_out);
 #if IDEMIP_ENABLE_IP4_IDENT
     idemip_test_borrow(&u->ident4, IDEMIP_IP4_IDENT_BORROW, idemip_owner_ip4_ident);
 #endif
@@ -426,13 +438,13 @@ static void ip_up(const Units *u)
 #endif
     Output.bind(u->output);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
-    Dma.clear(u->dma);
-    IDEMIP_DMA_IO(u->dma)->bind_args =
+    Dma.clear(u->link.dma);
+    IDEMIP_DMA_IO(u->link.dma)->bind_args =
         (DmaBindArgs){.drv = &g_drv, .rx_base = mmgr_pars_storage_rx_bufs, .tx_base = tx_region()};
-    Dma.bind(u->dma);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DMA_IO(u->dma)->status);
+    Dma.bind(u->link.dma);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DMA_IO(u->link.dma)->status);
     NetifIo *const nf = IDEMIP_NETIF_IO(u->netif);
-    nf->bind_args = (NetifBindArgs){.phy = u->phy, .hwaddr = g_mac[g_at], .mtu = 1500u, .index = 0u};
+    nf->bind_args = (NetifBindArgs){.phy = u->link.phy, .hwaddr = g_mac[g_at], .mtu = 1500u, .index = 0u};
     Netif.bind(u->netif);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nf->status);
     nf->if_args.index = 0u;
@@ -442,12 +454,12 @@ static void ip_up(const Units *u)
     // Explicit cast narrows the read to its width.
     nf->addr4_args = (NetifAddr4Args){
         .addr = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_ip[g_at], .width = MMGR_ENDIAN_32),
-        .mask = g_run->tells ? HALF_NET : 0xFFFFFF00u,
+        .netmask = g_run->tells ? HALF_NET : 0xFFFFFF00u,
         .gw = g_run->tells ? gateway_of(g_at) : 0u,
         .index = 0u};
     Netif.set_addr4(u->netif);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nf->status);
-    out->if_args = (OutputIfArgs){.dma = u->dma, .nd6 = u->nd, .index = 0u};
+    out->if_args = (OutputIfArgs){.dma = u->link.dma, .nd6 = u->nd, .index = 0u};
     Output.if_bind(u->output);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
     IDEMIP_ARP_IO(u->arp)->now_ms = g_now;
@@ -465,21 +477,21 @@ static void ip_up(const Units *u)
 static void tcp_up(const Units *u)
 {
     static const embed_u8 secret[2][IDEMIP_TCP_ISN_SECRET_BYTES] = {{1u, 2u}, {3u, 4u}};
-    TcpPcb.clear(u->pcb);
-    TcpIn.clear(u->in);
-    TcpIsn.reset(u->isn);
-    IDEMIP_TCP_ISN_IO(u->isn)->seed_args = (TcpIsnSeedArgs){
+    TcpPcb.clear(u->conn.pcb);
+    TcpIn.clear(u->conn.in);
+    TcpIsn.reset(u->conn.isn);
+    IDEMIP_TCP_ISN_IO(u->conn.isn)->seed_args = (TcpIsnSeedArgs){
         .key = secret[g_at], .key_len = EMBED_SIZEOF(secret[0]), .base = g_random}; // the ISS can be near a wrap
-    TcpIsn.seed(u->isn);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_TCP_ISN_IO(u->isn)->status);
-    TcpOut.clear(u->tcp);
-    TcpOutIo *const out = IDEMIP_TCP_OUT_IO(u->tcp);
+    TcpIsn.seed(u->conn.isn);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_TCP_ISN_IO(u->conn.isn)->status);
+    TcpOut.clear(u->conn.out);
+    TcpOutIo *const out = IDEMIP_TCP_OUT_IO(u->conn.out);
     out->bind_args = (TcpOutBindArgs){
-        .stats = u->stats, .netif = u->netif, .output = u->output, .tcp_pcb = u->pcb, .tcp_isn = u->isn};
-    TcpOut.bind(u->tcp);
+        .stats = u->stats, .netif = u->netif, .output = u->output, .tcp_pcb = u->conn.pcb, .tcp_isn = u->conn.isn};
+    TcpOut.bind(u->conn.out);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
     RawPcb.clear(u->raw);
-    Vlan.clear(u->vlan);
+    Vlan.clear(u->link.vlan);
     Dispatch.clear(u->dispatch);
     DispatchIo *const io = IDEMIP_DISPATCH_IO(u->dispatch);
     io->bind_args = (DispatchBindArgs){.stats = u->stats,
@@ -489,12 +501,12 @@ static void tcp_up(const Units *u)
                                        .icmp_in = u->icmp_in,
                                        .ip6_addr = u->ip6_addr,
                                        .raw_pcb = u->raw,
-                                       .vlan = u->vlan,
+                                       .vlan = u->link.vlan,
                                        .output = u->output,
-                                       .tcp_pcb = u->pcb,
-                                       .tcp_in = u->in,
-                                       .tcp_isn = u->isn,
-                                       .tcp_out = u->tcp};
+                                       .tcp_pcb = u->conn.pcb,
+                                       .tcp_in = u->conn.in,
+                                       .tcp_isn = u->conn.isn,
+                                       .tcp_out = u->conn.out};
     Dispatch.bind(u->dispatch);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     io->if_args = (DispatchIfArgs){.index = 0u}; // the queue holds a frame of no ring
@@ -503,19 +515,19 @@ static void tcp_up(const Units *u)
     Tick.clear(u->tick);
     TickIo *const ti = IDEMIP_TICK_IO(u->tick);
     ti->bind_args = (TickBindArgs){
-        .dispatch = u->dispatch, .stats = u->stats, .output = u->output, .tcp_out = u->tcp, .netif = u->netif};
+        .dispatch = u->dispatch, .stats = u->stats, .output = u->output, .tcp_out = u->conn.out, .netif = u->netif};
     Tick.bind(u->tick);
-    ti->if_args =
-        (TickIfArgs){.dma = u->dma, .nd6 = u->nd, .out = g_scratch, .out_cap = EMBED_SIZEOF(g_scratch), .index = 0u};
+    ti->if_args = (TickIfArgs){
+        .dma = u->link.dma, .nd6 = u->nd, .out = g_scratch, .out_cap = EMBED_SIZEOF(g_scratch), .index = 0u};
     Tick.if_bind(u->tick);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ti->status);
 }
 
 static TcpPcbIo *load(const Host *h)
 {
-    TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(h->u.pcb);
+    TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(h->u.conn.pcb);
     tp->pcb_args.index = h->conn;
-    TcpPcb.load(h->u.pcb);
+    TcpPcb.load(h->u.conn.pcb);
     return tp;
 }
 
@@ -540,13 +552,13 @@ static void application_runs(Host *h)
     {
         return;
     }
-    TcpOutIo *const out = IDEMIP_TCP_OUT_IO(h->u.tcp);
+    TcpOutIo *const out = IDEMIP_TCP_OUT_IO(h->u.conn.out);
     // RFC 9293 sec 3.10.3 has an error for a RECEIVE in CLOSED. The octets are with the application already.
     if (h->owed != 0u && load(h)->state != IDEMIP_TCP_STATE_CLOSED && (!g_run->slow || draw(40u) == 0u))
     {
         const embed_u32 most = (h->owed < 0xFFFFu) ? h->owed : 0xFFFFu;
         out->run_args = (TcpOutRunArgs){.pcb = h->conn, .len = (embed_u16)most, .now_ms = g_now};
-        TcpOut.taken(h->u.tcp);
+        TcpOut.taken(h->u.conn.out);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
         h->owed -= most;
     }
@@ -559,7 +571,7 @@ static void application_runs(Host *h)
                                         .len = (embed_u16)((size < left) ? size : left),
                                         .pcb = h->conn,
                                         .now_ms = g_now};
-        TcpOut.write(h->u.tcp);
+        TcpOut.write(h->u.conn.out);
         if (out->status == IDEMIP_BUSY)
         {
             break;
@@ -574,7 +586,7 @@ static void application_runs(Host *h)
     if (ready)
     {
         out->run_args = (TcpOutRunArgs){.pcb = h->conn, .now_ms = g_now};
-        TcpOut.close(h->u.tcp);
+        TcpOut.close(h->u.conn.out);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
         h->closed = EMBED_TRUE;
     }
@@ -694,16 +706,16 @@ static embed_bool is_over(const Host *h)
 static void meet(void)
 {
 #if IDEMIP_ENABLE_TCP_FASTOPEN
-    TcpIsnIo *const isn = IDEMIP_TCP_ISN_IO(g_host[SERVER].u.isn);
+    TcpIsnIo *const isn = IDEMIP_TCP_ISN_IO(g_host[SERVER].u.conn.isn);
     isn->gen_args = (TcpIsnGenArgs){.local_ip = g_ip[SERVER],
                                     .remote_ip = g_ip[CLIENT],
                                     .now_ms = g_now,
                                     .local_port = SERVER_PORT,
                                     .remote_port = CLIENT_PORT,
                                     .ip_version = 4u};
-    TcpIsn.fastopen_cookie(g_host[SERVER].u.isn);
+    TcpIsn.fastopen_cookie(g_host[SERVER].u.conn.isn);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, isn->status);
-    TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(g_host[CLIENT].u.pcb);
+    TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(g_host[CLIENT].u.conn.pcb);
     TcpPcbFastOpenArgs *const path = &tp->fastopen_args;
     *path = (TcpPcbFastOpenArgs){.local_ip = g_ip[CLIENT],
                                  .remote_ip = g_ip[SERVER],
@@ -714,7 +726,7 @@ static void meet(void)
                                  .cookie_len = isn->fastopen_args.cookie_len};
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = path->cookie, .src = isn->fastopen_args.cookie, .bytes = path->cookie_len);
     path->cookie[0] ^= g_run->lost ? 1u : 0u;
-    TcpPcb.fastopen_put(g_host[CLIENT].u.pcb);
+    TcpPcb.fastopen_put(g_host[CLIENT].u.conn.pcb);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
 #endif
 }
@@ -723,7 +735,7 @@ static void open_both(void)
 {
     Host *const server = &g_host[SERVER];
     Host *const client = &g_host[CLIENT];
-    TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(server->u.pcb);
+    TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(server->u.conn.pcb);
     tp->listen_args = (TcpPcbListenArgs){.ip = g_ip[SERVER],
                                          .port = SERVER_PORT,
                                          .backlog = 1u,
@@ -733,25 +745,25 @@ static void open_both(void)
                                          .fastopen = g_run->fast,
 #endif
                                          .ecn = g_run->ecn};
-    TcpPcb.listen(server->u.pcb);
+    TcpPcb.listen(server->u.conn.pcb);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
     g_at = CLIENT;
-    tp = IDEMIP_TCP_PCB_IO(client->u.pcb);
+    tp = IDEMIP_TCP_PCB_IO(client->u.conn.pcb);
     tp->open_args.ip_version = 4u;
-    TcpPcb.open(client->u.pcb);
+    TcpPcb.open(client->u.conn.pcb);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
     client->conn = tp->index;
     tp->bind_args = (TcpPcbAddrArgs){.ip = g_ip[CLIENT], .port = CLIENT_PORT, .index = client->conn};
-    TcpPcb.bind(client->u.pcb);
+    TcpPcb.bind(client->u.conn.pcb);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
     tp->connect_args = (TcpPcbAddrArgs){.ip = g_ip[SERVER], .port = SERVER_PORT, .index = client->conn};
-    TcpPcb.connect(client->u.pcb);
+    TcpPcb.connect(client->u.conn.pcb);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
     tp->opt_args = (TcpPcbOptArgs){
         .index = client->conn, .ttl = 64u, .refuse = g_run->refuse, .ecn = g_run->ecn, .nodelay = g_run->nodelay};
-    TcpPcb.opt(client->u.pcb);
+    TcpPcb.opt(client->u.conn.pcb);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
-    TcpOutIo *const out = IDEMIP_TCP_OUT_IO(client->u.tcp);
+    TcpOutIo *const out = IDEMIP_TCP_OUT_IO(client->u.conn.out);
     out->run_args = (TcpOutRunArgs){.pcb = client->conn, .rcv_wnd = g_run->window, .now_ms = g_now};
     if (g_run->met)
     {
@@ -764,7 +776,7 @@ static void open_both(void)
         out->run_args.data = g_text;
         out->run_args.len = 1000u;
     }
-    TcpOut.connect(client->u.tcp);
+    TcpOut.connect(client->u.conn.out);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OUTPUT_ERR_NONE, IDEMIP_OUTPUT_IO(client->u.output)->error, "no path");
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
 }

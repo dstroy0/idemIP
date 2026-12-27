@@ -58,8 +58,8 @@ void setUp(void)
     idemip_test_borrow(&work, WORK_BYTES, idemip_owner_irdp_host);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0u, .bytes = IDEMIP_IRDP_HOST_BORROW);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work + IDEMIP_IRDP_HOST_BORROW, .val = CANARY, .bytes = 16u);
-    g_addrs[0] = (IrdpHostAddress){.addr = SELF, .mask = MASK24};
-    g_addrs[1] = (IrdpHostAddress){.addr = 0xC6336409u, .mask = 0xFFFFFFFEu};
+    g_addrs[0] = (IrdpHostAddress){.addr = SELF, .netmask = MASK24};
+    g_addrs[1] = (IrdpHostAddress){.addr = 0xC6336409u, .netmask = 0xFFFFFFFEu};
     g_cfg = (IrdpHostCfg){.addresses = g_addrs, .count = 1u};
     IO->bind_args.cfg = &g_cfg;
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, call(IrdpHost.bind));
@@ -303,7 +303,7 @@ void test_an_address_that_is_no_router_is_ignored(void)
     expect_change(0xC6336408u, EMBED_FALSE, 0u);
     expect_no_change();
     // An address with a mask that has every neighbor does not make a group or a loopback one a router.
-    g_addrs[1].mask = 0u;
+    g_addrs[1].netmask = 0u;
     const Entry others[] = {{.addr = 0xE0000005u}, {.addr = 0x7F000001u}};
     advert_of(others, 2u, 2u, 1800u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, receive(0u));
@@ -541,7 +541,7 @@ void test_a_host_gets_its_first_address_after_the_bind(void)
     advert_of(&(Entry){.addr = 0xA9FE0105u}, 1u, 2u, 1800u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, receive(0u));
     expect_no_change();
-    g_addrs[0] = (IrdpHostAddress){.addr = 0xA9FE0201u, .mask = 0xFFFF0000u};
+    g_addrs[0] = (IrdpHostAddress){.addr = 0xA9FE0201u, .netmask = 0xFFFF0000u};
     g_cfg = (IrdpHostCfg){.addresses = g_addrs, .count = 1u};
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, receive(0u));
     expect_change(0xA9FE0105u, EMBED_FALSE, 0u);

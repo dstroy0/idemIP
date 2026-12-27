@@ -68,7 +68,7 @@ void test_a_static_address_is_tested_before_its_use(void)
     TEST_ASSERT_EQUAL_UINT32(IDEMIP_ACD_ANNOUNCE_WAIT_MS, announced->at - last->at);
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_IP4_CONFIG_EV_ADDRESS, events());
     TEST_ASSERT_EQUAL_HEX32(STATIC, first()->addr);
-    TEST_ASSERT_EQUAL_HEX32(MASK, first()->mask);
+    TEST_ASSERT_EQUAL_HEX32(MASK, first()->netmask);
     TEST_ASSERT_EQUAL_HEX32(GATEWAY, first()->gw);
     run_for(60000u);
     TEST_ASSERT_EQUAL_UINT(IDEMIP_ACD_ANNOUNCE_NUM, arp_count(STATIC, STATIC));
@@ -153,7 +153,7 @@ void test_an_assign_of_an_address_in_use_changes_its_mask(void)
     TEST_ASSERT_EQUAL_HEX32(GATEWAY, first()->gw);
     TEST_ASSERT_TRUE(has(STATIC));
     // STATIC is the broadcast address of the network that has this mask.
-    conf()->addr_args.mask = ~(STATIC & 0xFFu);
+    conf()->addr_args.netmask = ~(STATIC & 0xFFu);
     Ip4Config.assign(u.conf);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, conf()->status, "the interface cannot have the address with that mask");
     run_for(20000u);
@@ -206,24 +206,24 @@ static embed_u16 connection(embed_u8 version, const embed_u8 *ip, embed_u16 port
 {
     static const embed_u8 peer[16] = {192u, 0u, 2u, 99u};
     static const IdemIpTcpState steps[] = {IDEMIP_TCP_STATE_SYN_SENT, IDEMIP_TCP_STATE_ESTABLISHED};
-    TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(u.tcp_pcb);
+    TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(u.tcp.pcb);
     tp->open_args.ip_version = version;
-    TcpPcb.open(u.tcp_pcb);
+    TcpPcb.open(u.tcp.pcb);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
     const embed_u16 pcb = tp->index;
     tp->bind_args = (TcpPcbAddrArgs){.ip = ip, .port = port, .index = pcb};
-    TcpPcb.bind(u.tcp_pcb);
+    TcpPcb.bind(u.tcp.pcb);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
     tp->connect_args = (TcpPcbAddrArgs){.ip = peer, .port = 80u, .index = pcb};
-    TcpPcb.connect(u.tcp_pcb);
+    TcpPcb.connect(u.tcp.pcb);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
     tp->pcb_args.index = pcb;
-    TcpPcb.load(u.tcp_pcb);
+    TcpPcb.load(u.tcp.pcb);
     tp->vars = (IdemIpTcpVars){.snd_una = 1001u, .snd_nxt = 1001u, .snd_wnd = 0x4000u, .iss = 1000u, .rcv_nxt = 1u};
     for (unsigned i = 0u; i < 2u; i++)
     {
         tp->state = steps[i];
-        TcpPcb.store(u.tcp_pcb);
+        TcpPcb.store(u.tcp.pcb);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
     }
     return pcb;
@@ -231,9 +231,9 @@ static embed_u16 connection(embed_u8 version, const embed_u8 *ip, embed_u16 port
 
 static IdemIpTcpState state_of(embed_u16 pcb)
 {
-    TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(u.tcp_pcb);
+    TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(u.tcp.pcb);
     tp->pcb_args.index = pcb;
-    TcpPcb.load(u.tcp_pcb);
+    TcpPcb.load(u.tcp.pcb);
     return (tp->status == IDEMIP_OK) ? tp->state : IDEMIP_TCP_STATE_CLOSED;
 }
 #endif
@@ -399,7 +399,7 @@ void test_a_lease_comes_and_its_address_is_tested(void)
     TEST_ASSERT_EQUAL_UINT(IDEMIP_ACD_PROBE_NUM, arp_count(0u, LEASE));
     TEST_ASSERT_TRUE(arp_sent(0u, LEASE, 0u)->at >= request->at);
     TEST_ASSERT_EQUAL_HEX32(LEASE, first()->addr);
-    TEST_ASSERT_EQUAL_HEX32(MASK, first()->mask);
+    TEST_ASSERT_EQUAL_HEX32(MASK, first()->netmask);
     TEST_ASSERT_EQUAL_HEX32(GATEWAY, first()->gw);
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_IP4_CONFIG_EV_LEASE | IDEMIP_IP4_CONFIG_EV_ADDRESS, events());
     TEST_ASSERT_EQUAL_UINT(1u, dhcp_count((embed_u8)IDEMIP_DHCP4_DISCOVER));
@@ -474,7 +474,7 @@ void test_a_lease_is_renewed_and_its_new_values_are_in_use(void)
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_IP4_CONFIG_EV_LEASE, events());
     g_mask = 0xFFFFFE00u;
     run_for(540000u);
-    TEST_ASSERT_EQUAL_HEX32(0xFFFFFE00u, first()->mask);
+    TEST_ASSERT_EQUAL_HEX32(0xFFFFFE00u, first()->netmask);
     TEST_ASSERT_EQUAL_UINT_MESSAGE(IDEMIP_ACD_PROBE_NUM, arp_count(0u, LEASE), "the address has no new test");
     (void)events();
     // 192.0.2.51 is the broadcast address of 192.0.2.48/30, so the interface cannot have it (RFC 1122 sec 3.2.1.3).
@@ -709,7 +709,7 @@ void test_a_lease_with_no_mask_has_the_mask_of_its_class(void)
         g_offer = row[i][0];
         g_logged = 0u;
         lease_up();
-        TEST_ASSERT_EQUAL_HEX32(row[i][1], first()->mask);
+        TEST_ASSERT_EQUAL_HEX32(row[i][1], first()->netmask);
     }
 #endif
 }
@@ -846,7 +846,7 @@ void test_a_static_address_gets_the_other_values_of_its_network(void)
     TEST_ASSERT_EQUAL_HEX32(NET + 7u, table->next_hop);
     // What the user gave stays: the address, its mask and its router.
     TEST_ASSERT_EQUAL_HEX32(STATIC, first()->addr);
-    TEST_ASSERT_EQUAL_HEX32(MASK, first()->mask);
+    TEST_ASSERT_EQUAL_HEX32(MASK, first()->netmask);
     TEST_ASSERT_EQUAL_HEX32(GATEWAY + 3u, first()->gw);
     run_for(1000000u);
     TEST_ASSERT_EQUAL_UINT(1u, dhcp_count((embed_u8)IDEMIP_DHCP4_INFORM));
@@ -2007,11 +2007,11 @@ void test_a_new_mask_changes_the_neighbors(void)
     run_for(20000u);
     advertise(IDEMIP_IRDP_ADVERTISEMENT, ROUTER, 600u);
     TEST_ASSERT_EQUAL_HEX32(ROUTER, way_out());
-    conf()->addr_args.mask = ~(STATIC & 0xFFu);
+    conf()->addr_args.netmask = ~(STATIC & 0xFFu);
     Ip4Config.assign(u.conf);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, conf()->status);
     TEST_ASSERT_EQUAL_HEX32(ROUTER, way_out());
-    conf()->addr_args.mask = 0xFFFFFFF8u;
+    conf()->addr_args.netmask = 0xFFFFFFF8u;
     Ip4Config.assign(u.conf);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, conf()->status);
     TEST_ASSERT_EQUAL_HEX32(0u, way_out());

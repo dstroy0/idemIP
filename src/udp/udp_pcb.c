@@ -19,6 +19,22 @@
 
 EMBED_BEGIN_DECLS
 
+// The Checksum Coverage of RFC 3828 sec 3.1 and the zero checksum modes of RFC 6936 sec 4, each way.
+typedef struct
+{
+    embed_u16 len_tx;
+    embed_u16 len_rx;
+    embed_bool zero_tx;
+    embed_bool zero_rx;
+} UdpPcbCksum;
+
+// The time-to-live and the outgoing interface of RFC 1112 sec 6.1.
+typedef struct
+{
+    embed_u8 ttl;
+    embed_u8 pin;
+} UdpPcbMcast;
+
 // One binding: the RFC 768 Source Port and Destination Port with the addresses they belong to, the
 // RFC 4007 sec 6 zone of each address, the RFC 1122 sec 3.4 Type-of-Service and Time-to-Live, the
 // RFC 1112 sec 6.1 multicast time-to-live and outgoing interface, the two RFC 3828 sec 3.1
@@ -32,22 +48,18 @@ typedef struct
     embed_u8 remote_ip[IDEMIP_UDP_PCB_ADDR_BYTES];
     embed_u16 local_port;
     embed_u16 remote_port;
-    embed_u16 cksum_len_tx;
-    embed_u16 cksum_len_rx;
+    UdpPcbCksum cksum;
     embed_u8 local_zone;
     embed_u8 remote_zone;
     embed_u8 pin;
     embed_u8 tos;
     embed_u8 ttl;
-    embed_u8 mcast_ttl;
-    embed_u8 mcast_pin;
+    UdpPcbMcast mcast;
     embed_u8 flags;
     embed_u8 ip_version;
     embed_bool lite;
     embed_bool connected;
     embed_bool in_use;
-    embed_bool zero_cksum_tx;
-    embed_bool zero_cksum_rx;
 #if IDEMIP_ENABLE_UDP_OPTIONS
     embed_u8 need; ///< UDP_PCB_REFUSE, or the options of a datagram
     embed_u8 need_frag;
@@ -327,11 +339,11 @@ static embed_bool udp_pcb_cov_admits(const UdpPcbFields *f, embed_u16 cov)
     // checksum should inform the receiving system by an explicit system call." A stored coverage of
     // IDEMIP_UDPLITE_COV_ALL is that default and admits nothing partial; a set_opts naming a minimum
     // is the explicit call that lowers it.
-    if (f->cksum_len_rx == (embed_u16)IDEMIP_UDPLITE_COV_ALL)
+    if (f->cksum.len_rx == (embed_u16)IDEMIP_UDPLITE_COV_ALL)
     {
         return EMBED_FALSE;
     }
-    return (cov >= f->cksum_len_rx) ? EMBED_TRUE : EMBED_FALSE;
+    return (cov >= f->cksum.len_rx) ? EMBED_TRUE : EMBED_FALSE;
 }
 
 // The binding a received datagram belongs to, IDEMIP_UDP_PCB_NONE when none does. Every open entry
@@ -444,11 +456,11 @@ void idemip_udp_pcb_open(embed_u8 *work)
     e->f.ip_version = io->open_args.ip_version;
     e->f.lite = io->open_args.lite ? EMBED_TRUE : EMBED_FALSE;
     e->f.ttl = (embed_u8)IDEMIP_IP_DEFAULT_TTL;
-    e->f.mcast_ttl = 1u;
+    e->f.mcast.ttl = 1u;
     e->f.local_port = IDEMIP_UDP_PCB_PORT_ANY;
     e->f.remote_port = IDEMIP_UDP_PCB_PORT_ANY;
-    e->f.cksum_len_tx = (embed_u16)IDEMIP_UDPLITE_COV_ALL;
-    e->f.cksum_len_rx = (embed_u16)IDEMIP_UDPLITE_COV_ALL;
+    e->f.cksum.len_tx = (embed_u16)IDEMIP_UDPLITE_COV_ALL;
+    e->f.cksum.len_rx = (embed_u16)IDEMIP_UDPLITE_COV_ALL;
     e->f.in_use = EMBED_TRUE;
     io->index = i;
     io->status = IDEMIP_OK;
@@ -663,14 +675,14 @@ void idemip_udp_pcb_set_opts(embed_u8 *work)
     {
         return;
     }
-    e->f.zero_cksum_tx = io->opt_args.zero_cksum_tx ? EMBED_TRUE : EMBED_FALSE;
-    e->f.zero_cksum_rx = io->opt_args.zero_cksum_rx ? EMBED_TRUE : EMBED_FALSE;
-    e->f.cksum_len_tx = tx;
-    e->f.cksum_len_rx = rx;
+    e->f.cksum.zero_tx = io->opt_args.zero_cksum_tx ? EMBED_TRUE : EMBED_FALSE;
+    e->f.cksum.zero_rx = io->opt_args.zero_cksum_rx ? EMBED_TRUE : EMBED_FALSE;
+    e->f.cksum.len_tx = tx;
+    e->f.cksum.len_rx = rx;
     e->f.tos = io->opt_args.tos;
     e->f.ttl = io->opt_args.ttl;
-    e->f.mcast_ttl = io->opt_args.mcast_ttl;
-    e->f.mcast_pin = io->opt_args.mcast_pin;
+    e->f.mcast.ttl = io->opt_args.mcast_ttl;
+    e->f.mcast.pin = io->opt_args.mcast_pin;
     e->f.flags = io->opt_args.flags;
     io->status = IDEMIP_OK;
 }
@@ -730,21 +742,21 @@ void idemip_udp_pcb_load(embed_u8 *work)
     io->info.remote_ip = e->f.remote_ip;
     io->info.local_port = e->f.local_port;
     io->info.remote_port = e->f.remote_port;
-    io->info.cksum_len_tx = e->f.cksum_len_tx;
-    io->info.cksum_len_rx = e->f.cksum_len_rx;
+    io->info.cksum_len_tx = e->f.cksum.len_tx;
+    io->info.cksum_len_rx = e->f.cksum.len_rx;
     io->info.local_zone = e->f.local_zone;
     io->info.remote_zone = e->f.remote_zone;
     io->info.pin = e->f.pin;
     io->info.tos = e->f.tos;
     io->info.ttl = e->f.ttl;
-    io->info.mcast_ttl = e->f.mcast_ttl;
-    io->info.mcast_pin = e->f.mcast_pin;
+    io->info.mcast_ttl = e->f.mcast.ttl;
+    io->info.mcast_pin = e->f.mcast.pin;
     io->info.flags = e->f.flags;
     io->info.ip_version = e->f.ip_version;
     io->info.lite = e->f.lite;
     io->info.connected = e->f.connected;
-    io->info.zero_cksum_tx = e->f.zero_cksum_tx;
-    io->info.zero_cksum_rx = e->f.zero_cksum_rx;
+    io->info.zero_cksum_tx = e->f.cksum.zero_tx;
+    io->info.zero_cksum_rx = e->f.cksum.zero_rx;
 #if IDEMIP_ENABLE_UDP_OPTIONS
     io->info.refuse = (embed_bool)(e->f.need == (embed_u8)UDP_PCB_REFUSE);
     io->info.need = io->info.refuse ? 0u : e->f.need;

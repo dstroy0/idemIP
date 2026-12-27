@@ -113,7 +113,8 @@ static embed_bool open_in_parts(const embed_u8 *key, embed_u32 sequence, embed_u
     const embed_bool right = chacha20_poly1305_ssh.check(WORK, packet + len);
     for (embed_word at = 4u; at < len; at += step)
     {
-        const embed_word part = (embed_word)((embed_word)len - at < step ? len - at : step);
+        const embed_word rest = len - at;
+        const embed_word part = (rest < step) ? rest : step;
         TEST_ASSERT_EQUAL(right, chacha20_poly1305_ssh.part(WORK, packet + at, packet + at, part));
     }
     return right;

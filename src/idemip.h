@@ -120,7 +120,7 @@
  *
  *       IDEMIP_NETIF_IO(netif_w)->addr4_args.index = 0u;
  *       IDEMIP_NETIF_IO(netif_w)->addr4_args.addr = 0xC0A80102u;
- *       IDEMIP_NETIF_IO(netif_w)->addr4_args.mask = 0xFFFFFF00u;
+ *       IDEMIP_NETIF_IO(netif_w)->addr4_args.netmask = 0xFFFFFF00u;
  *       IDEMIP_NETIF_IO(netif_w)->addr4_args.gw = 0xC0A80101u;
  *       Netif.set_addr4(netif_w);
  *   }

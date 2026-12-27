@@ -154,7 +154,7 @@ void test_the_message_for_a_datagram_that_goes_no_further(void)
 
     // sec 4.3.3.1: code 0 for no route, and code 11 for routes with another Type of Service alone.
     NetifIo *const nf = IDEMIP_NETIF_IO(r.netif);
-    nf->addr4_args = (NetifAddr4Args){.addr = R4_OWN1, .mask = R4_MASK, .index = 1u};
+    nf->addr4_args = (NetifAddr4Args){.addr = R4_OWN1, .netmask = R4_MASK, .index = 1u};
     Netif.set_addr4(r.netif);
     (void)r_datagram4(R4_HOST0, R4_FAR, 0u, 8u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, from(0u));

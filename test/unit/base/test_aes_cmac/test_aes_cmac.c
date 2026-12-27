@@ -84,7 +84,8 @@ void test_rfc4493_sec4_the_four_examples(void)
             aes_cmac.begin(WORK, key);
             for (embed_word at = 0u; at < len; at += part)
             {
-                aes_cmac.take(WORK, msg + at, (embed_word)((part < len - at) ? part : (len - at)));
+                const embed_word rest = len - at;
+                aes_cmac.take(WORK, msg + at, (part < rest) ? part : rest);
             }
             expect_hex(g_rfc4493[i].mac, aes_cmac.finish(WORK), IDEMIP_AES_CMAC_LEN);
         }

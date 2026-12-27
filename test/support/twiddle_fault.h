@@ -43,7 +43,7 @@ static embed_u32 fault_changed(embed_u32 value, embed_u32 change)
 }
 
 /** @brief The number that a module gets for the one at @p at. */
-static embed_u32 fault_load(const volatile void *at, embed_u32 value)
+EMBED_UNUSED static embed_u32 fault_load(const volatile void *at, embed_u32 value)
 {
     g_fault.loads++;
     if (g_fault.loads == g_fault.at)
@@ -64,7 +64,7 @@ static void fault_none(void)
 }
 
 /** @brief The load number @p at has the change @p change, and no other load has a fault. */
-static void fault_once(embed_u32 at, embed_u32 change)
+EMBED_UNUSED static void fault_once(embed_u32 at, embed_u32 change)
 {
     fault_none();
     g_fault.at = at;
@@ -72,14 +72,14 @@ static void fault_once(embed_u32 at, embed_u32 change)
 }
 
 /** @brief Each use of the root at @p place gives @p value. */
-static void fault_place(embed_u32 place, embed_u32 value)
+EMBED_UNUSED static void fault_place(embed_u32 place, embed_u32 value)
 {
     g_fault.wrong[place] = EMBED_TRUE;
     g_fault.value[place] = value;
 }
 
 /** @brief Whether each of the @p len octets at @p at is zero. */
-static embed_bool fault_cleared(const embed_u8 *at, embed_word len)
+EMBED_UNUSED static embed_bool fault_cleared(const embed_u8 *at, embed_word len)
 {
     embed_u8 any = 0u;
     for (embed_word i = 0u; i < len; i++)

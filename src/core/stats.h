@@ -171,7 +171,7 @@ typedef struct
 /** @brief What an access to a counter of ICMP messages takes: one row of icmpMsgStatsTable, and one way. */
 typedef struct
 {
-    embed_u32 value;     ///< what icmp_bump adds; unread by icmp_read
+    embed_u32 value;     ///< what icmp_bump adds; unread by icmp_count
     embed_u8 ip_version; ///< 4 or 6
     embed_u8 type;       ///< the ICMP type field, of any value
     embed_bool out;      ///< icmpMsgStatsOutPkts, and not icmpMsgStatsInPkts
@@ -187,7 +187,7 @@ typedef struct
  * @var StatsIo::if_args   the interface and per-interface counter a call names, and its value
  * @var StatsIo::icmp_args the IP version, the ICMP type and the way that a call names, and its value
  * @var StatsIo::status    what the call reports: OK, BUSY, or ERR
- * @var StatsIo::value     what read, if_read and icmp_read report: the Counter32 or the Gauge
+ * @var StatsIo::value     what read, if_read and icmp_count report: the Counter32 or the Gauge
  * @var StatsIo::value_high the high 32 bits of the same Counter64. Zero for a gauge, for an ICMP type, and with
  *                         IDEMIP_ENABLE_STATS_HC at 0
  */
@@ -265,7 +265,7 @@ typedef struct
  * @var StatsNs::if_read  report one interface's counter in @ref StatsIo::value
  * @var StatsNs::icmp_bump add @ref StatsIcmpArgs::value to the counter of one ICMP type. ERR for an IP version that
  * this build does not have, and with IDEMIP_ENABLE_ICMP_MSG_STATS at 0
- * @var StatsNs::icmp_read report the counter of one ICMP type in @ref StatsIo::value
+ * @var StatsNs::icmp_count report the counter of one ICMP type in @ref StatsIo::value
  */
 typedef struct
 {
@@ -277,7 +277,7 @@ typedef struct
     void (*const if_set)(embed_u8 *work);
     void (*const if_read)(embed_u8 *work);
     void (*const icmp_bump)(embed_u8 *work);
-    void (*const icmp_read)(embed_u8 *work);
+    void (*const icmp_count)(embed_u8 *work);
 } StatsNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an entry reads is an
@@ -290,7 +290,7 @@ void idemip_stats_if_bump(embed_u8 *work);
 void idemip_stats_if_set(embed_u8 *work);
 void idemip_stats_if_read(embed_u8 *work);
 void idemip_stats_icmp_bump(embed_u8 *work);
-void idemip_stats_icmp_read(embed_u8 *work);
+void idemip_stats_icmp_count(embed_u8 *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.
@@ -309,7 +309,7 @@ EMBED_TABLE_STORAGE StatsNs Stats EMBED_UNUSED = {.clear = idemip_stats_clear,
                                                   .if_set = idemip_stats_if_set,
                                                   .if_read = idemip_stats_if_read,
                                                   .icmp_bump = idemip_stats_icmp_bump,
-                                                  .icmp_read = idemip_stats_icmp_read};
+                                                  .icmp_count = idemip_stats_icmp_count};
 
 EMBED_END_DECLS
 

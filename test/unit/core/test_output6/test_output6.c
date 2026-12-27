@@ -1719,7 +1719,7 @@ void test_a_reply_with_no_row_is_a_discard(void)
     // RFC 4293 sec 5 has a row of icmpMsgStatsTable for its type.
     IDEMIP_STATS_IO(stats_mem)->icmp_args =
         (StatsIcmpArgs){.ip_version = IDEMIP_IP6_VERSION, .type = IDEMIP_ICMP6_ECHO_REPLY, .out = EMBED_TRUE};
-    Stats.icmp_read(stats_mem);
+    Stats.icmp_count(stats_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_STATS_IO(stats_mem)->status);
     TEST_ASSERT_EQUAL_UINT32(1u, IDEMIP_STATS_IO(stats_mem)->value);
 #endif
@@ -2211,7 +2211,7 @@ void test_the_two_versions_have_the_rows_in_common(void)
 #if IDEMIP_ENABLE_IPV4
     static const Addr6 like4 = G6(0u, 0u);
     IDEMIP_NETIF_IO(netif_mem)->addr4_args =
-        (NetifAddr4Args){.addr = 0x20010D01u, .mask = 0xFFFFFF00u, .gw = 0u, .index = 0u};
+        (NetifAddr4Args){.addr = 0x20010D01u, .netmask = 0xFFFFFF00u, .gw = 0u, .index = 0u};
     Netif.set_addr4(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(netif_mem)->status);
     for (unsigned i = 0u; i < 4u; i++)

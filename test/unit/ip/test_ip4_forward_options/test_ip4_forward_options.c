@@ -42,7 +42,7 @@ void setUp(void)
     Netif.bind(netif_mem);
     ni->addr4_args.index = 0u;
     ni->addr4_args.addr = HERE;
-    ni->addr4_args.mask = 0xFFFFFF00u;
+    ni->addr4_args.netmask = 0xFFFFFF00u;
     ni->addr4_args.gw = 0u;
     Netif.set_addr4(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ni->status);

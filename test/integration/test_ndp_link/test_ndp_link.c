@@ -983,9 +983,9 @@ void test_the_application_hears_of_the_servers_and_the_flags(void)
     tell(g_router, g_all_nodes);
     run_for(1u);
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_NDP_EV_CONFIG | IDEMIP_NDP_EV_SERVERS, events(0u));
-    RdnssIo *const dns = IDEMIP_RDNSS_IO(g_host[0].u.rdnss);
+    RdnssIo *const dns = IDEMIP_RDNSS_IO(g_host[0].u.near.rdnss);
     dns->addr_args.addr = server;
-    Rdnss.find(g_host[0].u.rdnss);
+    Rdnss.find(g_host[0].u.near.rdnss);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, dns->status);
 #if IDEMIP_RUNS_RESOLVER
     TEST_ASSERT_EQUAL_UINT8(1u, servers_known());
@@ -1010,10 +1010,10 @@ void test_the_application_hears_of_the_servers_and_the_flags(void)
     tell(g_router, g_all_nodes);
     run_for(1u);
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_NDP_EV_SERVERS, events(0u));
-    Dnssl.get(g_host[0].u.dnssl);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNSSL_IO(g_host[0].u.dnssl)->status);
-    TEST_ASSERT_EQUAL_UINT8(13u, IDEMIP_DNSSL_IO(g_host[0].u.dnssl)->name_len);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(names + 8, IDEMIP_DNSSL_IO(g_host[0].u.dnssl)->name, 13u);
+    Dnssl.get(g_host[0].u.near.dnssl);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNSSL_IO(g_host[0].u.near.dnssl)->status);
+    TEST_ASSERT_EQUAL_UINT8(13u, IDEMIP_DNSSL_IO(g_host[0].u.near.dnssl)->name_len);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(names + 8, IDEMIP_DNSSL_IO(g_host[0].u.near.dnssl)->name, 13u);
     tell(g_router, g_all_nodes);
     run_for(1u);
     TEST_ASSERT_EQUAL_HEX8(0u, events(0u));
@@ -1252,14 +1252,14 @@ void test_an_address_of_the_caller_gets_its_test(void)
     const Packet *const p = sent(0u, (embed_u8)IDEMIP_ICMP6_NEIGHBOR_ADVERT, 0u);
     TEST_ASSERT_NOT_NULL(p);
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_ICMP6_NA_FLAG_S, icmp_of(p)[IDEMIP_ICMP6_OFF_NA_FLAGS]);
-    IDEMIP_NDP_IO(g_host[0].u.ndp)->addr_args.addr = any;
-    Ndp.remove(g_host[0].u.ndp);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NDP_IO(g_host[0].u.ndp)->status);
+    IDEMIP_NDP_IO(g_host[0].u.near.ndp)->addr_args.addr = any;
+    Ndp.remove(g_host[0].u.near.ndp);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NDP_IO(g_host[0].u.near.ndp)->status);
     TEST_ASSERT_NULL(global(0u));
     run_for(20u);
     TEST_ASSERT_FALSE(in_group(0u, any));
-    Ndp.remove(g_host[0].u.ndp);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_NDP_IO(g_host[0].u.ndp)->status);
+    Ndp.remove(g_host[0].u.near.ndp);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_NDP_IO(g_host[0].u.near.ndp)->status);
 }
 
 // An interface that goes down has no address of this unit, and it begins again when it comes up.
@@ -1421,7 +1421,7 @@ void test_a_router_that_stops_is_no_router_for_its_hosts(void)
         TEST_ASSERT_EQUAL_UINT16(0u, lifetime_of(sent(0u, RA, before + i)));
     }
     TEST_ASSERT_NULL(router_of(1u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_RA_IDLE, IDEMIP_RA_IO(g_host[0].u.ra)->state);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_RA_IDLE, IDEMIP_RA_IO(g_host[0].u.near.ra)->state);
     TEST_ASSERT_FALSE(has_group(0u, g_all_routers));
     g_logged = 0u;
     run_for(700000u);
@@ -1453,7 +1453,7 @@ void test_a_router_hears_a_router_that_does_not_agree(void)
     tell(g_router, g_all_nodes);
     deliver_wire();
     TEST_ASSERT_EQUAL_HEX16(IDEMIP_NDP_EV_CONFLICT, events(0u));
-    TEST_ASSERT_EQUAL_HEX8(IDEMIP_RA_CONFLICT_HOP, IDEMIP_RA_IO(g_host[0].u.ra)->conflict);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_RA_CONFLICT_HOP, IDEMIP_RA_IO(g_host[0].u.near.ra)->conflict);
 #else
     TEST_IGNORE_MESSAGE("the build has no router");
 #endif

@@ -914,7 +914,7 @@ static IdemIpStatus icmp_bump(embed_u8 *w, embed_u8 ip_version, embed_u8 type, e
 static embed_u32 icmp_read(embed_u8 *w, embed_u8 ip_version, embed_u8 type, embed_bool out)
 {
     IDEMIP_STATS_IO(w)->icmp_args = (StatsIcmpArgs){.ip_version = ip_version, .type = type, .out = out};
-    Stats.icmp_read(w);
+    Stats.icmp_count(w);
     return IDEMIP_STATS_IO(w)->value;
 }
 
@@ -930,28 +930,20 @@ void test_each_icmp_type_has_its_own_counters(void)
     static const embed_u32 counted[2] = {IDEMIP_ENABLE_ICMP_MSG_STATS * IDEMIP_ENABLE_IPV4,
                                          IDEMIP_ENABLE_ICMP_MSG_STATS * IDEMIP_ENABLE_IPV6};
     Stats.clear(work_a);
-    for (int pass = 0; pass < 2; pass++)
+    // Each number of a counter is its version, its way and its type: 512, 256 and 1. The counters all go up ahead of
+    // the first read, so one that two numbers share does not have the count of either.
+    for (embed_u32 at = 0u; at < 1024u; at++)
     {
-        for (embed_word v = 0u; v < 2u; v++)
-        {
-            const IdemIpStatus status = (counted[v] != 0u) ? IDEMIP_OK : IDEMIP_ERR;
-            for (embed_u32 type = 0u; type < 256u; type++)
-            {
-                for (embed_u32 out = 0u; out < 2u; out++)
-                {
-                    const embed_u32 want = 1u + (embed_u32)(v * 512u) + (out * 256u) + type;
-                    if (pass == 0)
-                    {
-                        TEST_ASSERT_EQUAL_INT(status,
-                                              icmp_bump(work_a, versions[v], (embed_u8)type, (embed_bool)out, want));
-                        continue;
-                    }
-                    TEST_ASSERT_EQUAL_UINT32(want * counted[v],
-                                             icmp_read(work_a, versions[v], (embed_u8)type, (embed_bool)out));
-                    TEST_ASSERT_EQUAL_INT(status, IDEMIP_STATS_IO(work_a)->status);
-                }
-            }
-        }
+        const embed_u32 v = at / 512u;
+        TEST_ASSERT_EQUAL_INT((counted[v] != 0u) ? IDEMIP_OK : IDEMIP_ERR,
+                              icmp_bump(work_a, versions[v], (embed_u8)at, (embed_bool)((at / 256u) % 2u), 1u + at));
+    }
+    for (embed_u32 at = 0u; at < 1024u; at++)
+    {
+        const embed_u32 v = at / 512u;
+        TEST_ASSERT_EQUAL_UINT32((1u + at) * counted[v],
+                                 icmp_read(work_a, versions[v], (embed_u8)at, (embed_bool)((at / 256u) % 2u)));
+        TEST_ASSERT_EQUAL_INT((counted[v] != 0u) ? IDEMIP_OK : IDEMIP_ERR, IDEMIP_STATS_IO(work_a)->status);
     }
     // The table is not one of the other counters, and clear reaches it.
     TEST_ASSERT_EQUAL_UINT32(0u, read_ctr(work_a, IDEMIP_STAT_IP4_IN_RECEIVES));
@@ -995,7 +987,7 @@ void test_an_icmp_counter_that_is_not_there_is_refused(void)
     TEST_ASSERT_EQUAL_UINT32(0u, icmp_read(work_a, 4u, 8u, EMBED_FALSE));
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_STATS_IO(work_a)->status);
     Stats.icmp_bump(EMBED_NULL);
-    Stats.icmp_read(EMBED_NULL);
+    Stats.icmp_count(EMBED_NULL);
 }
 
 // --- the published offset, not just a consistent one -------------------------
@@ -1030,7 +1022,8 @@ void test_a_group_object_lands_at_its_published_offset(void)
     }
     for (int id = 0; id < IDEMIP_STAT_COUNT; id++)
     {
-        embed_word off = (embed_word)(IDEMIP_STATS_OFF_CTR + ((embed_word)id << IDEMIP_STATS_CTR_SHIFT));
+        embed_word off = IDEMIP_STATS_OFF_CTR;
+        off += (embed_word)((unsigned)id << IDEMIP_STATS_CTR_SHIFT);
         TEST_ASSERT_EQUAL_HEX32_MESSAGE(0x11000000u + (embed_u32)id, raw_ctr(work_a, off),
                                         "a group object is not at its published offset");
     }
@@ -1076,9 +1069,9 @@ void test_an_interface_object_lands_at_its_published_offset(void)
     {
         for (int id = 0; id < IDEMIP_STAT_IF_COUNT; id++)
         {
-            embed_word off =
-                (embed_word)((embed_word)IDEMIP_STATS_OFF_IF + ((embed_word)netif << IDEMIP_STATS_IF_ENTRY_SHIFT) +
-                             ((embed_word)id << IDEMIP_STATS_CTR_SHIFT));
+            embed_word off = IDEMIP_STATS_OFF_IF;
+            off += (embed_word)((unsigned)netif << IDEMIP_STATS_IF_ENTRY_SHIFT);
+            off += (embed_word)((unsigned)id << IDEMIP_STATS_CTR_SHIFT);
             TEST_ASSERT_EQUAL_HEX32_MESSAGE(0x22000000u + ((embed_u32)netif << 8) + (embed_u32)id, raw_ctr(work_a, off),
                                             "an interface object is not at its published offset");
         }

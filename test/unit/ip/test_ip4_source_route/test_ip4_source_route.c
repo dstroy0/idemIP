@@ -98,7 +98,7 @@ void setUp(void)
     Netif.bind(netif_mem);
     ni->addr4_args.index = 0u;
     ni->addr4_args.addr = LOCAL_IP4;
-    ni->addr4_args.mask = 0xFFFFFF00u;
+    ni->addr4_args.netmask = 0xFFFFFF00u;
     ni->addr4_args.gw = 0u;
     Netif.set_addr4(netif_mem);
     ni->if_args.index = 0u;
@@ -991,7 +991,7 @@ void test_an_error_about_a_routed_segment_finds_its_connection(void)
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + msg + 2u, .val = idemip_cksum(g_frame + msg, len),
                .width = MMGR_ENDIAN_16);
     input(msg + len);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_SOFT, io()->tcp_icmp);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_SOFT, io()->tcp_icmp_verdict);
     TEST_ASSERT_EQUAL_UINT16(pcb, io()->pcb);
 #endif
 }

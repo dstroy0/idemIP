@@ -47,7 +47,7 @@ typedef struct
     const Ip4SecurityPort *security; // the RFC 1108 parameters, EMBED_NULL for none
 #endif
     embed_u32 addr;
-    embed_u32 mask;
+    embed_u32 netmask;
     embed_u32 gw;
     embed_u16 mtu;
     embed_u16 mtu6;
@@ -66,7 +66,7 @@ EMBED_STATIC_ASSERT(
 typedef struct
 {
     embed_u32 addr;
-    embed_u32 mask;
+    embed_u32 netmask;
 } NetifAddr4Entry;
 
 EMBED_STATIC_ASSERT(EMBED_SIZEOF(NetifAddr4Entry) == (1u << IDEMIP_NETIF_ADDR4_ENTRY_SHIFT),
@@ -299,7 +299,7 @@ static NetifAddr4Entry netif_addr4_at(embed_u8 *work, embed_u8 index, embed_u8 s
     if (slot == 0u)
     {
         const NetifEntry *const entry = NETIF_AT(work, index);
-        return (NetifAddr4Entry){.addr = entry->addr, .mask = entry->mask};
+        return (NetifAddr4Entry){.addr = entry->addr, .netmask = entry->netmask};
     }
     return *NETIF_ADDR4_AT(work, index, slot - 1u);
 }
@@ -332,8 +332,8 @@ static NetifAddr4Entry netif_addr4_near(embed_u8 *work, embed_u8 index, embed_u3
     for (embed_u8 s = 0u; s < IDEMIP_IP4_ADDRESSES; s++)
     {
         const NetifAddr4Entry one = netif_addr4_at(work, index, s);
-        const embed_bool has = (embed_bool)(one.addr != 0u && ((peer ^ one.addr) & one.mask) == 0u);
-        if ((has && (!*on_net || one.mask > best.mask)) || best.addr == 0u)
+        const embed_bool has = (embed_bool)(one.addr != 0u && ((peer ^ one.addr) & one.netmask) == 0u);
+        if ((has && (!*on_net || one.netmask > best.netmask)) || best.addr == 0u)
         {
             best = one;
             *on_net = has;
@@ -383,7 +383,7 @@ static void netif_report(embed_u8 *work, embed_u8 index)
     io->security = entry->security;
 #endif
     io->addr = entry->addr;
-    io->mask = entry->mask;
+    io->netmask = entry->netmask;
     io->gw = entry->gw;
     io->mtu = entry->mtu;
     io->mtu6 = entry->mtu6;
@@ -556,12 +556,12 @@ void idemip_netif_set_addr4(embed_u8 *work)
     {
         return;
     }
-    if (netif_addr4_barred(io->addr4_args.addr, io->addr4_args.mask, entry->flags))
+    if (netif_addr4_barred(io->addr4_args.addr, io->addr4_args.netmask, entry->flags))
     {
         return;
     }
     entry->addr = io->addr4_args.addr;
-    entry->mask = io->addr4_args.mask;
+    entry->netmask = io->addr4_args.netmask;
     entry->gw = io->addr4_args.gw;
     // An address has one slot, so the one that add_addr4 gave it goes.
     const embed_u8 second = netif_addr4_slot(work, io->addr4_args.index, entry->addr, 1u);
@@ -603,7 +603,7 @@ void idemip_netif_add_addr4(embed_u8 *work)
     const NetifAddr4Args *const args = &io->addr4_args;
     io->status = IDEMIP_ERR;
     const NetifEntry *const entry = netif_addr4_named(work);
-    if (entry == EMBED_NULL || args->addr == 0u || netif_addr4_barred(args->addr, args->mask, entry->flags))
+    if (entry == EMBED_NULL || args->addr == 0u || netif_addr4_barred(args->addr, args->netmask, entry->flags))
     {
         return;
     }
@@ -622,7 +622,7 @@ void idemip_netif_add_addr4(embed_u8 *work)
         io->status = IDEMIP_BUSY;
         return;
     }
-    *NETIF_ADDR4_AT(work, args->index, slot - 1u) = (NetifAddr4Entry){.addr = args->addr, .mask = args->mask};
+    *NETIF_ADDR4_AT(work, args->index, slot - 1u) = (NetifAddr4Entry){.addr = args->addr, .netmask = args->netmask};
     io->status = IDEMIP_OK;
 }
 
@@ -666,7 +666,7 @@ void idemip_netif_get_addr4(embed_u8 *work)
     {
         netif_report(work, args->index);
         io->addr = one.addr;
-        io->mask = one.mask;
+        io->netmask = one.netmask;
         io->status = IDEMIP_OK;
     }
 }
@@ -730,7 +730,7 @@ void idemip_netif_set_flags(embed_u8 *work)
         for (embed_u8 s = 0u; s < IDEMIP_IP4_ADDRESSES; s++)
         {
             const NetifAddr4Entry one = netif_addr4_at(work, io->if_args.index, s);
-            if (one.addr != 0u && netif_addr4_barred(one.addr, one.mask, next))
+            if (one.addr != 0u && netif_addr4_barred(one.addr, one.netmask, next))
             {
                 return;
             }
@@ -873,7 +873,7 @@ void idemip_netif_find4(embed_u8 *work)
             const NetifAddr4Entry one = netif_addr4_at(work, i, slot);
             netif_report(work, i);
             io->addr = one.addr;
-            io->mask = one.mask;
+            io->netmask = one.netmask;
             io->status = IDEMIP_OK;
             return;
         }
@@ -900,7 +900,7 @@ void idemip_netif_near4(embed_u8 *work)
     const NetifAddr4Entry one = netif_addr4_near(work, args.index, args.dst, &on_net);
     netif_report(work, args.index);
     io->addr = one.addr;
-    io->mask = one.mask;
+    io->netmask = one.netmask;
     io->status = IDEMIP_OK;
 }
 

@@ -150,7 +150,7 @@ typedef struct
  * @brief What an IPv4 assignment takes (RFC 1122 sec 3.3.1.6).
  *
  * @var NetifAddr4Args::addr  the local IP address, host order
- * @var NetifAddr4Args::mask  the RFC 1122 sec 3.3.1.1 address mask, host order; unread by remove_addr4
+ * @var NetifAddr4Args::netmask  the RFC 1122 sec 3.3.1.1 address mask, host order; unread by remove_addr4
  * @var NetifAddr4Args::gw    the RFC 1122 sec 3.3.1.2 default gateway, host order, which set_addr4 alone reads
  * @var NetifAddr4Args::index which interface
  * @var NetifAddr4Args::slot  which of the IDEMIP_IP4_ADDRESSES, read by get_addr4. Slot 0 is the one of set_addr4
@@ -158,7 +158,7 @@ typedef struct
 typedef struct
 {
     embed_u32 addr;
-    embed_u32 mask;
+    embed_u32 netmask;
     embed_u32 gw;
     embed_u8 index;
     embed_u8 slot;
@@ -260,7 +260,7 @@ typedef struct
  * @var NetifIo::hwaddr      IDEMIP_MAC_LEN octets in this borrow, the named interface's address
  * @var NetifIo::addr        the named interface's local IP address, host order: its first one, or the one that find4,
  *                           near4 and get_addr4 name
- * @var NetifIo::mask        the mask of that address, host order
+ * @var NetifIo::netmask        the mask of that address, host order
  * @var NetifIo::gw          its default gateway, host order
  * @var NetifIo::mtu         the octets its link carries in one frame
  * @var NetifIo::mtu6        the MTU an RFC 4861 sec 4.6.4 MTU option revised it to, or 0
@@ -296,7 +296,7 @@ typedef struct
     const Ip4SecurityPort *security;
 #endif
     embed_u32 addr;
-    embed_u32 mask;
+    embed_u32 netmask;
     embed_u32 gw;
     embed_u16 mtu;
     embed_u16 mtu6;

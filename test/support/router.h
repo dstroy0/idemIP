@@ -233,7 +233,7 @@ static inline void r_bind_netif(embed_u8 index, embed_u16 mtu)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nf->status);
 #if IDEMIP_ENABLE_IPV4
     nf->addr4_args = (NetifAddr4Args){.addr = (index == 0u) ? R4_OWN0 : R4_OWN1,
-                                      .mask = R4_MASK,
+                                      .netmask = R4_MASK,
                                       .gw = (index == 0u) ? 0u : R4_GATEWAY,
                                       .index = index};
     Netif.set_addr4(r.netif);
@@ -280,7 +280,7 @@ static inline void r_route4(embed_u32 dst, embed_u32 mask, embed_u32 gw, embed_u
 {
     IDEMIP_IP4_ROUTE_IO(r.ip4_route)->add_args =
         (Ip4RouteAddArgs){.dst = dst,
-                          .mask = mask,
+                          .netmask = mask,
                           .gw = gw,
                           .netif = netif,
                           .tos = tos,

@@ -170,11 +170,11 @@ int main(void)
   run_test(test_lost_data_with_the_option_stops_the_option, "test_lost_data_with_the_option_stops_the_option", 1488);
   run_test(test_the_option_shares_the_space_with_sack, "test_the_option_shares_the_space_with_sack", 1522);
   run_test(test_the_parse_takes_an_option_of_each_length, "test_the_parse_takes_an_option_of_each_length", 1557);
-  run_test(test_the_window_goes_down_and_no_cwr_is_owed, "test_the_window_goes_down_and_no_cwr_is_owed", 1607);
-  run_test(test_an_mss_keeps_the_option_free, "test_an_mss_keeps_the_option_free", 1625);
-  run_test(test_a_build_refuses_an_option_that_no_plan_makes, "test_a_build_refuses_an_option_that_no_plan_makes", 1637);
-  run_test(test_a_syn_cookie_brings_the_mode_back, "test_a_syn_cookie_brings_the_mode_back", 1744);
-  run_test(test_the_acknowledgment_of_a_batch_has_the_count, "test_the_acknowledgment_of_a_batch_has_the_count", 1798);
+  run_test(test_the_window_goes_down_and_no_cwr_is_owed, "test_the_window_goes_down_and_no_cwr_is_owed", 1604);
+  run_test(test_an_mss_keeps_the_option_free, "test_an_mss_keeps_the_option_free", 1622);
+  run_test(test_a_build_refuses_an_option_that_no_plan_makes, "test_a_build_refuses_an_option_that_no_plan_makes", 1634);
+  run_test(test_a_syn_cookie_brings_the_mode_back, "test_a_syn_cookie_brings_the_mode_back", 1741);
+  run_test(test_the_acknowledgment_of_a_batch_has_the_count, "test_the_acknowledgment_of_a_batch_has_the_count", 1795);
 
   return UNITY_END();
 }

@@ -120,8 +120,7 @@ static void to_due(embed_u32 now)
 static const embed_u8 *out_opt(embed_u8 type, embed_u32 nth)
 {
     embed_u32 left = nth;
-    for (embed_word at = IDEMIP_ICMP6_RA_HDR_LEN; at < IO(work_a)->len;
-         at = (embed_word)(at + ((embed_word)g_out[at + 1u] << 3)))
+    for (embed_word at = IDEMIP_ICMP6_RA_HDR_LEN; at < IO(work_a)->len; at += (embed_word)(g_out[at + 1u] << 3))
     {
         TEST_ASSERT_NOT_EQUAL_MESSAGE(0u, g_out[at + 1u], "an option has a Length of 0");
         if (g_out[at] == type)
@@ -148,7 +147,7 @@ static embed_u8 *msg_opt(embed_u8 type, embed_u8 units)
     embed_u8 *const opt = g_msg + g_msg_len;
     opt[0] = type;
     opt[1] = units;
-    g_msg_len = (embed_word)(g_msg_len + ((embed_word)units << 3));
+    g_msg_len += (embed_word)(units << 3);
     return opt;
 }
 
@@ -486,7 +485,7 @@ void test_the_message_has_each_field_of_the_configuration(void)
     TEST_ASSERT_EQUAL_HEX8(0xFFu, IO(work_a)->dst[0]);
     TEST_ASSERT_EQUAL_HEX8(0x02u, IO(work_a)->dst[1]);
     TEST_ASSERT_EQUAL_HEX8(0x01u, IO(work_a)->dst[15]);
-    TEST_ASSERT_EQUAL_HEX16_MESSAGE(0u, icmp6_build.cksum(g_out, IO(work_a)->len, g_src, IO(work_a)->dst),
+    TEST_ASSERT_EQUAL_HEX16_MESSAGE(0u, icmp6_build.cksum_compute(g_out, IO(work_a)->len, g_src, IO(work_a)->dst),
                                     "the Checksum does not hold");
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, build_cap(EMBED_SIZEOF(g_out)), "one message was built twice");
 
@@ -546,7 +545,7 @@ void test_the_search_list_goes_out_as_its_option(void)
         {
             TEST_ASSERT_EQUAL_HEX8(0u, option[at]);
         }
-        TEST_ASSERT_EQUAL_HEX16(0u, icmp6_build.cksum(g_out, IO(work_a)->len, g_src, IO(work_a)->dst));
+        TEST_ASSERT_EQUAL_HEX16(0u, icmp6_build.cksum_compute(g_out, IO(work_a)->len, g_src, IO(work_a)->dst));
     }
 #endif
 }
@@ -569,7 +568,7 @@ void test_a_search_list_that_is_not_valid_is_refused(void)
     {
         const embed_u8 *names;
         embed_word len;
-        embed_word options;
+        embed_word options_len;
         embed_bool ok;
     } list[] = {
         {good, EMBED_SIZEOF(good), 0u, EMBED_TRUE},
@@ -579,7 +578,7 @@ void test_a_search_list_that_is_not_valid_is_refused(void)
         {no_label, EMBED_SIZEOF(no_label), 0u, EMBED_FALSE},
         {second, EMBED_SIZEOF(second), 0u, EMBED_FALSE},
         {pointer, EMBED_SIZEOF(pointer), 0u, EMBED_FALSE},
-        {good, (embed_word) ~(embed_word)0u, 0u, EMBED_FALSE},
+        {good, MMGR_WORD_MAX, 0u, EMBED_FALSE},
         {large, IDEMIP_RA_OPTIONS_BYTES - 8u, 0u, EMBED_TRUE},
         {large, IDEMIP_RA_OPTIONS_BYTES - 8u, 8u, EMBED_FALSE},
         {large, IDEMIP_RA_OPTIONS_BYTES, 0u, EMBED_FALSE},
@@ -597,7 +596,7 @@ void test_a_search_list_that_is_not_valid_is_refused(void)
             at = (embed_word)(at + (label + 2u));
         }
         const IdemIpRaCfg cfg = {
-            .options = options, .options_len = list[i].options, .search = list[i].names, .search_len = list[i].len};
+            .options = options, .options_len = list[i].options_len, .search = list[i].names, .search_len = list[i].len};
         TEST_ASSERT_EQUAL_INT((IDEMIP_ENABLE_RA_SEARCH_LIST && list[i].ok) ? IDEMIP_OK : IDEMIP_ERR, bind(&cfg));
     }
 }
@@ -627,7 +626,7 @@ void test_the_source_of_a_message_is_a_link_local_address(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, build_from(site, EMBED_SIZEOF(g_out)));
     TEST_ASSERT_TRUE(IO(work_a)->owed);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_from(g_peer, EMBED_SIZEOF(g_out)));
-    TEST_ASSERT_EQUAL_HEX16(0u, icmp6_build.cksum(g_out, IO(work_a)->len, g_peer, IO(work_a)->dst));
+    TEST_ASSERT_EQUAL_HEX16(0u, icmp6_build.cksum_compute(g_out, IO(work_a)->len, g_peer, IO(work_a)->dst));
 }
 
 // A configuration that a bind refuses gives no message, also where the caller changed it after the bind.
@@ -1131,7 +1130,7 @@ static void expect_answer(embed_u8 host, embed_u32 now_ms)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(Ra.tick, now_ms, RAND_MAX32));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(dst, IO(work_a)->dst, IDEMIP_IP6_ADDR_LEN);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_cap(EMBED_SIZEOF(g_out)));
-    TEST_ASSERT_EQUAL_HEX16_MESSAGE(0u, icmp6_build.cksum(g_out, IO(work_a)->len, g_src, dst),
+    TEST_ASSERT_EQUAL_HEX16_MESSAGE(0u, icmp6_build.cksum_compute(g_out, IO(work_a)->len, g_src, dst),
                                     "the Checksum does not hold");
 }
 
@@ -1292,7 +1291,7 @@ void test_rfc7772_each_part_of_an_answer_goes_to_the_host(void)
     do
     {
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_cap(64u));
-        TEST_ASSERT_EQUAL_HEX16(0u, icmp6_build.cksum(g_out, IO(work_a)->len, g_src, g_peer));
+        TEST_ASSERT_EQUAL_HEX16(0u, icmp6_build.cksum_compute(g_out, IO(work_a)->len, g_src, g_peer));
         TEST_ASSERT_EQUAL_HEX8_ARRAY(g_peer, IO(work_a)->dst, IDEMIP_IP6_ADDR_LEN);
         parts++;
     } while (IO(work_a)->owed);

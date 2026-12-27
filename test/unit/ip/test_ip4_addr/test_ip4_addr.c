@@ -70,7 +70,7 @@ static void match(embed_u8 *w, embed_u32 addr, embed_u32 net, embed_u32 mask)
 {
     IDEMIP_IP4_ADDR_IO(w)->match_args.addr = addr;
     IDEMIP_IP4_ADDR_IO(w)->match_args.net = net;
-    IDEMIP_IP4_ADDR_IO(w)->match_args.mask = mask;
+    IDEMIP_IP4_ADDR_IO(w)->match_args.netmask = mask;
     Ip4Addr.match(w);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ADDR_IO(w)->status);
 }
@@ -372,7 +372,7 @@ void test_the_address_of_a_network_is_no_host(void)
     static const struct
     {
         embed_u32 addr;
-        embed_u32 mask;
+        embed_u32 netmask;
         embed_bool network;
     } rows[] = {{IP4(192, 0, 2, 0), IP4(255, 255, 255, 0), EMBED_TRUE},
                 {IP4(192, 0, 2, 64), IP4(255, 255, 255, 192), EMBED_TRUE},
@@ -383,7 +383,7 @@ void test_the_address_of_a_network_is_no_host(void)
     Ip4Addr.clear(work_a);
     for (embed_word i = 0u; i < EMBED_SIZEOF(rows) / EMBED_SIZEOF(rows[0]); i++)
     {
-        match(work_a, rows[i].addr, rows[i].addr | 1u, rows[i].mask);
+        match(work_a, rows[i].addr, rows[i].addr | 1u, rows[i].netmask);
         TEST_ASSERT_EQUAL_INT(rows[i].network, IDEMIP_IP4_ADDR_IO(work_a)->is_network);
     }
     match(work_a, IP4(192, 0, 3, 0), IP4(192, 0, 2, 1), IP4(255, 255, 255, 0));

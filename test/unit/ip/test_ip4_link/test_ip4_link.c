@@ -25,7 +25,7 @@ static embed_u8 *work;
 
 static void add(embed_u32 dst, embed_u32 mask, embed_u32 gw, embed_u8 netif, embed_u16 metric)
 {
-    IO->add_args = (Ip4RouteAddArgs){.dst = dst, .mask = mask, .gw = gw, .metric = metric, .netif = netif};
+    IO->add_args = (Ip4RouteAddArgs){.dst = dst, .netmask = mask, .gw = gw, .metric = metric, .netif = netif};
     IO->add_args.flags = (gw != 0u) ? IDEMIP_IP4_ROUTE_F_GATEWAY : 0u;
     Ip4Route.add(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO->status);
@@ -148,7 +148,7 @@ void test_a_new_route_of_an_interface_that_is_down_waits(void)
 
     // The caller can remove a route while it waits.
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, link_is(1u, EMBED_FALSE));
-    IO->remove_args = (Ip4RouteRemoveArgs){.dst = FAR, .mask = 0xFFFFFFFFu};
+    IO->remove_args = (Ip4RouteRemoveArgs){.dst = FAR, .netmask = 0xFFFFFFFFu};
     Ip4Route.remove(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO->status);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, link_is(1u, EMBED_TRUE));

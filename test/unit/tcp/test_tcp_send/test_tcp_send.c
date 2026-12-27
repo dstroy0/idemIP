@@ -314,7 +314,7 @@ static void ip_up(void)
     // Explicit cast narrows the read to its width.
     nf->addr4_args = (NetifAddr4Args){
         .addr = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_local4, .width = MMGR_ENDIAN_32),
-        .mask = 0xFFFFFF00u,
+        .netmask = 0xFFFFFF00u,
         .index = 0u};
     Netif.set_addr4(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nf->status);
@@ -1445,7 +1445,7 @@ void test_a_link_local_peer_of_ip4_is_on_its_link(void)
         // Explicit cast narrows the read to its width.
         nf->addr4_args = (NetifAddr4Args){
             .addr = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = mine, .width = MMGR_ENDIAN_32),
-            .mask = 0xFFFF0000u,
+            .netmask = 0xFFFF0000u,
             .index = i};
         Netif.set_addr4(netif_mem);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nf->status);
@@ -3049,7 +3049,7 @@ static void behind_a_gateway(void)
     // Explicit cast narrows the read to its width.
     nf->addr4_args = (NetifAddr4Args){
         .addr = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_local4, .width = MMGR_ENDIAN_32),
-        .mask = 0xFFFFFFF8u,
+        .netmask = 0xFFFFFFF8u,
         .index = 0u};
     Netif.set_addr4(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nf->status);
@@ -3059,7 +3059,7 @@ static void behind_a_gateway(void)
     // Explicit cast narrows the read to its width.
     route->add_args = (Ip4RouteAddArgs){
         .dst = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_peer4, .width = MMGR_ENDIAN_32),
-        .mask = 0xFFFFFFFFu,
+        .netmask = 0xFFFFFFFFu,
         .gw = GATEWAY,
         .netif = 0u,
         .flags = (embed_u8)IDEMIP_IP4_ROUTE_F_GATEWAY};

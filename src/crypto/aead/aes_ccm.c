@@ -98,8 +98,8 @@ static void ccm_take(CcmWork *set, const embed_u8 *data, embed_word len)
     {
         // Explicit cast narrows the rest of a block, 16 octets at most.
         const embed_word room = (embed_word)((embed_word)IDEMIP_AES_BLOCK - set->held);
-        // Explicit cast narrows the smaller of two lengths.
-        const embed_word now = ((len - at) < room) ? (embed_word)(len - at) : room;
+        const embed_word rest = len - at;
+        const embed_word now = (rest < room) ? rest : room;
         idemip_mix(set->chain + set->held, set->chain + set->held, data + at, now);
         at += now;
         // Explicit cast narrows the count, which is a block at most.

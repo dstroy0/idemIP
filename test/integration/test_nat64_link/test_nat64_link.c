@@ -164,14 +164,14 @@ static void host_with_a_server(void)
 
 static Nat64Io *list(void)
 {
-    return IDEMIP_NAT64_IO(g_host[0].u.nat64);
+    return IDEMIP_NAT64_IO(g_host[0].u.near.nat64);
 }
 
 // The prefix of a slot is the one that @p record has, and it is 96 bits long.
 static void has_prefix(embed_u8 slot, const embed_u8 *record)
 {
     list()->map_args.index = slot;
-    Nat64.get(g_host[0].u.nat64);
+    Nat64.get(g_host[0].u.near.nat64);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, list()->status, "the slot has no prefix");
     TEST_ASSERT_EQUAL_UINT8(96u, list()->len);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(record, list()->prefix, 12u);
@@ -180,7 +180,7 @@ static void has_prefix(embed_u8 slot, const embed_u8 *record)
 static embed_u8 prefixes(void)
 {
     list()->map_args.index = 0u;
-    Nat64.get(g_host[0].u.nat64);
+    Nat64.get(g_host[0].u.near.nat64);
     return list()->prefixes;
 }
 
@@ -240,11 +240,11 @@ void test_one_prefix_makes_an_address_and_finds_one(void)
     run_for(5000u);
     TEST_ASSERT_EQUAL_UINT8(1u, prefixes());
     list()->map_args = (Nat64MapArgs){.ip4 = 0xC6336407u};
-    Nat64.synth(g_host[0].u.nat64);
+    Nat64.synth(g_host[0].u.near.nat64);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, list()->status);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(made, list()->addr, IDEMIP_IP6_ADDR_LEN);
     list()->map_args = (Nat64MapArgs){.addr = made};
-    Nat64.extract(g_host[0].u.nat64);
+    Nat64.extract(g_host[0].u.near.nat64);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, list()->status);
     TEST_ASSERT_EQUAL_HEX32(0xC6336407u, list()->ip4);
 }

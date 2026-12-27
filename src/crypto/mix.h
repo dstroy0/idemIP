@@ -22,7 +22,7 @@ EMBED_BEGIN_DECLS
 EMBED_INLINE void idemip_mix(embed_u8 *out, const embed_u8 *left, const embed_u8 *right, embed_word len)
 {
     embed_word at = 0u;
-    for (; (embed_word)(len - at) >= EMBED_SIZEOF(embed_word); at += EMBED_SIZEOF(embed_word))
+    for (; at + EMBED_SIZEOF(embed_word) <= len; at += EMBED_SIZEOF(embed_word))
     {
         const embed_word one = EMBED_CALL(proxim.load, ProximusCfg, .at = left + at);
         const embed_word two = EMBED_CALL(proxim.load, ProximusCfg, .at = right + at);

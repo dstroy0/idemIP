@@ -157,6 +157,16 @@ typedef struct
     embed_u8 pad[18];
 } Nd6RouterPrefix;
 
+// The Router Solicitations of RFC 4861 sec 6.3.7.
+typedef struct
+{
+    embed_u32 due_ms; // when the next one is due
+    embed_u32 rt_ms;  // the RFC 7559 sec 2 RT that the last one armed, zero before it
+    embed_u8 sent;    // those since the schedule began, held at MAX_RTR_SOLICITATIONS
+    embed_bool runs;  // the schedule runs
+    embed_bool found; // a non-zero Router Lifetime came before the first one
+} Nd6RtrSolicit;
+
 // The running context: the host variables RFC 4861 sec 6.3.4 sets from a Router Advertisement, the
 // sec 6.3.7 Router Solicitation count and its deadline, and the occupancy of each table. ready is the
 // mark clear leaves, so a borrow no one cleared is refused. dad.c and slaac.c hold their RFC 4862
@@ -169,11 +179,9 @@ typedef struct
     embed_u32 reachable_redraw_ms; // when sec 6.3.2's "at least every few hours" draw next comes round
     embed_u32 retrans_ms;
     embed_u32 link_mtu;
-    embed_u32 rtr_solicit_ms;    // when the next sec 6.3.7 Router Solicitation is due
-    embed_u32 rtr_solicit_rt_ms; // the RFC 7559 sec 2 RT that the last solicitation armed, zero before it
-    embed_u32 share_key;         // the RFC 4311 sec 2 word of the last router_select
+    Nd6RtrSolicit rtr;
+    embed_u32 share_key; // the RFC 4311 sec 2 word of the last router_select
     embed_u8 cur_hop_limit;
-    embed_u8 rtr_solicits; // solicitations since the schedule began, held at MAX_RTR_SOLICITATIONS
     embed_u8 neighbors;
     embed_u8 destinations;
     embed_u8 prefixes;
@@ -183,8 +191,6 @@ typedef struct
     embed_u8 router_cursor;
     embed_bool managed;
     embed_bool other;
-    embed_bool rtr_soliciting; // the sec 6.3.7 schedule runs
-    embed_bool rtr_found;      // a non-zero Router Lifetime came before the first solicitation
     embed_bool ready;
 } Nd6Ctx;
 
@@ -1929,10 +1935,10 @@ void idemip_nd6_router_set(embed_u8 *work)
     // Advertisement with a non-zero Router Lifetime, the host MUST desist from sending additional
     // solicitations on that interface". RFC 7559 sec 2.1: with a zero Router Lifetime, "the host MUST
     // continue retransmitting the RSs". Before the first solicitation, one still goes out.
-    if (default_router && ctx->rtr_soliciting)
+    if (default_router && ctx->rtr.runs)
     {
-        ctx->rtr_found = EMBED_TRUE;
-        ctx->rtr_soliciting = (embed_bool)(ctx->rtr_solicits == 0u);
+        ctx->rtr.found = EMBED_TRUE;
+        ctx->rtr.runs = (embed_bool)(ctx->rtr.sent == 0u);
     }
     if (!default_router && ri != IDEMIP_ND6_NONE)
     {
@@ -2747,13 +2753,13 @@ static void nd6_solicit_sent(embed_u8 *work)
     Nd6Io *io = ND6_IO(work);
     Nd6Ctx *ctx = ND6_CTX(work);
     io->router_solicit = EMBED_TRUE;
-    if (ctx->rtr_solicits < (embed_u8)IDEMIP_ND6_MAX_RTR_SOLICITATIONS)
+    if (ctx->rtr.sent < (embed_u8)IDEMIP_ND6_MAX_RTR_SOLICITATIONS)
     {
-        ctx->rtr_solicits++;
+        ctx->rtr.sent++;
     }
-    if (ctx->rtr_found)
+    if (ctx->rtr.found)
     {
-        ctx->rtr_soliciting = EMBED_FALSE;
+        ctx->rtr.runs = EMBED_FALSE;
         return;
     }
 #if IDEMIP_ENABLE_ND6_RS_RETRANSMIT
@@ -2761,17 +2767,17 @@ static void nd6_solicit_sent(embed_u8 *work)
     // received". The random word turns by half its width, so this draw and the sec 6.3.2 redraw of
     // the same sweep take different bits.
     const embed_u32 rand_word = (io->tick_args.rand << 16) | (io->tick_args.rand >> 16);
-    ctx->rtr_solicit_rt_ms = nd6_solicit_rt(ctx->rtr_solicit_rt_ms, rand_word);
-    ctx->rtr_solicit_ms = ctx->now_ms + ctx->rtr_solicit_rt_ms;
+    ctx->rtr.rt_ms = nd6_solicit_rt(ctx->rtr.rt_ms, rand_word);
+    ctx->rtr.due_ms = ctx->now_ms + ctx->rtr.rt_ms;
 #else
     // sec 6.3.7: "up to MAX_RTR_SOLICITATIONS Router Solicitation messages, each separated by at least
     // RTR_SOLICITATION_INTERVAL seconds".
-    if (ctx->rtr_solicits >= (embed_u8)IDEMIP_ND6_MAX_RTR_SOLICITATIONS)
+    if (ctx->rtr.sent >= (embed_u8)IDEMIP_ND6_MAX_RTR_SOLICITATIONS)
     {
-        ctx->rtr_soliciting = EMBED_FALSE;
+        ctx->rtr.runs = EMBED_FALSE;
         return;
     }
-    ctx->rtr_solicit_ms = ctx->now_ms + (embed_u32)IDEMIP_ND6_RTR_SOLICITATION_INTERVAL_MS;
+    ctx->rtr.due_ms = ctx->now_ms + (embed_u32)IDEMIP_ND6_RTR_SOLICITATION_INTERVAL_MS;
 #endif
 }
 
@@ -2779,7 +2785,7 @@ static void nd6_solicit_sent(embed_u8 *work)
 static embed_u32 nd6_soonest(embed_u8 *work, embed_u32 now)
 {
     const Nd6Ctx *const ctx = ND6_CTX(work);
-    embed_u32 soonest = ctx->rtr_soliciting ? nd6_remaining(now, ctx->rtr_solicit_ms) : 0xFFFFFFFFu;
+    embed_u32 soonest = ctx->rtr.runs ? nd6_remaining(now, ctx->rtr.due_ms) : 0xFFFFFFFFu;
     for (embed_u8 i = 0u; i < ND6_NEIGHBORS; i++)
     {
         const Nd6Neighbor *n = ND6_NEIGHBOR_AT(work, i);
@@ -2837,6 +2843,104 @@ static embed_u32 nd6_soonest(embed_u8 *work, embed_u32 now)
         }
     }
     return soonest;
+}
+
+// RFC 4861 sec 7.2.2: "If no Neighbor Advertisement is received after MAX_MULTICAST_SOLICIT solicitations,
+// address resolution has failed. The sender MUST return ICMP destination unreachable indications
+// with code 3 (Address Unreachable) for each packet queued awaiting address resolution."
+// sec 7.3.3: after MAX_UNICAST_SOLICIT solicitations in PROBE "retransmissions cease and the
+// entry SHOULD be deleted". The state table of RFC 7048 sec 3 replaces that deletion with a move to
+// UNREACHABLE, a longer timeout and a multicast solicitation, and the entry "retains the link-layer
+// address". The Destination Cache entries through it go, so next-hop determination
+// runs again and can "explore alternate next hops" (sec 4).
+static embed_bool nd6_solicits_ended(embed_u8 *work, embed_u32 now, embed_u8 *expired)
+{
+    for (embed_u8 i = 0u; i < ND6_NEIGHBORS; i++)
+    {
+        Nd6Neighbor *n = ND6_NEIGHBOR_AT(work, i);
+        if (!n->used || !nd6_due(now, n->next_event_ms))
+        {
+            continue;
+        }
+        embed_u8 cap = (n->state == IDEMIP_ND6_INCOMPLETE) ? (embed_u8)IDEMIP_ND6_MAX_MULTICAST_SOLICIT
+                                                           : (embed_u8)IDEMIP_ND6_MAX_UNICAST_SOLICIT;
+        if ((n->state != IDEMIP_ND6_INCOMPLETE && n->state != IDEMIP_ND6_PROBE) || n->probes < cap)
+        {
+            continue;
+        }
+        if (n->pending_head < ND6_PENDINGS)
+        {
+            nd6_release_pending(work, n->pending_head);
+            return EMBED_TRUE;
+        }
+#if IDEMIP_ENABLE_ND6_UNREACHABLE
+        else if (n->state == IDEMIP_ND6_PROBE)
+        {
+            n->state = IDEMIP_ND6_UNREACHABLE;
+            n->sent = EMBED_TRUE;
+            nd6_drop_destinations_via(work, i);
+        }
+#endif
+        else
+        {
+            nd6_free_neighbor(work, i);
+            (*expired)++;
+        }
+    }
+    return EMBED_FALSE;
+}
+
+// A frame held past its own deadline comes back so the descriptor it pins is not held forever.
+static embed_bool nd6_pending_ended(embed_u8 *work, embed_u32 now)
+{
+    for (embed_u8 i = 0u; i < ND6_PENDINGS; i++)
+    {
+        const Nd6Pending *p = ND6_PENDING_AT(work, i);
+        if (p->used && nd6_due(now, p->deadline_ms))
+        {
+            nd6_release_pending(work, i);
+            return EMBED_TRUE;
+        }
+    }
+    return EMBED_FALSE;
+}
+
+// RFC 4861 sec 7.2.2 sends the solicitation for an INCOMPLETE entry "to the solicited-node multicast
+// address corresponding to the target address", and sec 7.3.3 sends the PROBE one "to the
+// neighbor using the cached link-layer address". Both are rate-limited to one per neighbor per
+// RetransTimer, which the next deadline enforces. RFC 7048 sec 3: in UNREACHABLE "the NUD Neighbor
+// Solicitations are multicast (to the solicited-node multicast address), using a timeout that
+// follows an exponential backoff", and only while packets use the entry. The count holds at its
+// ceiling there, since that state has no last solicitation.
+static embed_bool nd6_solicit_due(embed_u8 *work, embed_u32 now, embed_u32 retrans)
+{
+    const Nd6Ctx *const ctx = ND6_CTX(work);
+    Nd6Io *const io = ND6_IO(work);
+    for (embed_u8 i = 0u; i < ND6_NEIGHBORS; i++)
+    {
+        Nd6Neighbor *n = ND6_NEIGHBOR_AT(work, i);
+        if (!n->used || !nd6_due(now, n->next_event_ms))
+        {
+            continue;
+        }
+        const embed_bool unreachable = (embed_bool)(n->state == IDEMIP_ND6_UNREACHABLE && n->sent);
+        if (n->state != IDEMIP_ND6_INCOMPLETE && n->state != IDEMIP_ND6_PROBE && !unreachable)
+        {
+            continue;
+        }
+        if (n->probes < 0xFFu)
+        {
+            n->probes++;
+        }
+        n->next_event_ms = now + (unreachable ? nd6_backoff_ms(ctx, n->probes) : retrans);
+        n->sent = EMBED_FALSE;
+        io->solicit = EMBED_TRUE;
+        io->multicast = (n->state == IDEMIP_ND6_INCOMPLETE || unreachable) ? EMBED_TRUE : EMBED_FALSE;
+        io->target = n->addr;
+        nd6_report_neighbor(work, i);
+        return EMBED_TRUE;
+    }
+    return EMBED_FALSE;
 }
 
 // RFC 4861 sec 6.3.5 ages the Prefix List and the Default Router List, and sec 7.3.3 walks the
@@ -2976,92 +3080,10 @@ static void nd6_sweep(embed_u8 *work)
         }
     }
 
-    // RFC 4861 sec 7.2.2: "If no Neighbor Advertisement is received after MAX_MULTICAST_SOLICIT solicitations,
-    // address resolution has failed. The sender MUST return ICMP destination unreachable indications
-    // with code 3 (Address Unreachable) for each packet queued awaiting address resolution."
-    // sec 7.3.3: after MAX_UNICAST_SOLICIT solicitations in PROBE "retransmissions cease and the
-    // entry SHOULD be deleted". The state table of RFC 7048 sec 3 replaces that deletion with a move to
-    // UNREACHABLE, a longer timeout and a multicast solicitation, and the entry "retains the link-layer
-    // address". The Destination Cache entries through it go, so next-hop determination
-    // runs again and can "explore alternate next hops" (sec 4).
-    embed_bool reported = EMBED_FALSE;
-    for (embed_u8 i = 0u; i < ND6_NEIGHBORS && !reported; i++)
-    {
-        Nd6Neighbor *n = ND6_NEIGHBOR_AT(work, i);
-        if (!n->used || !nd6_due(now, n->next_event_ms))
-        {
-            continue;
-        }
-        embed_u8 cap = (n->state == IDEMIP_ND6_INCOMPLETE) ? (embed_u8)IDEMIP_ND6_MAX_MULTICAST_SOLICIT
-                                                           : (embed_u8)IDEMIP_ND6_MAX_UNICAST_SOLICIT;
-        if ((n->state != IDEMIP_ND6_INCOMPLETE && n->state != IDEMIP_ND6_PROBE) || n->probes < cap)
-        {
-            continue;
-        }
-        if (n->pending_head < ND6_PENDINGS)
-        {
-            nd6_release_pending(work, n->pending_head);
-            reported = EMBED_TRUE;
-        }
-#if IDEMIP_ENABLE_ND6_UNREACHABLE
-        else if (n->state == IDEMIP_ND6_PROBE)
-        {
-            n->state = IDEMIP_ND6_UNREACHABLE;
-            n->sent = EMBED_TRUE;
-            nd6_drop_destinations_via(work, i);
-        }
-#endif
-        else
-        {
-            nd6_free_neighbor(work, i);
-            expired++;
-        }
-    }
+    embed_bool reported = (embed_bool)(nd6_solicits_ended(work, now, &expired) || nd6_pending_ended(work, now) ||
+                                       nd6_solicit_due(work, now, retrans));
 
-    // A frame held past its own deadline comes back so the descriptor it pins is not held forever.
-    for (embed_u8 i = 0u; i < ND6_PENDINGS && !reported; i++)
-    {
-        const Nd6Pending *p = ND6_PENDING_AT(work, i);
-        if (p->used && nd6_due(now, p->deadline_ms))
-        {
-            nd6_release_pending(work, i);
-            reported = EMBED_TRUE;
-        }
-    }
-
-    // RFC 4861 sec 7.2.2 sends the solicitation for an INCOMPLETE entry "to the solicited-node multicast
-    // address corresponding to the target address", and sec 7.3.3 sends the PROBE one "to the
-    // neighbor using the cached link-layer address". Both are rate-limited to one per neighbor per
-    // RetransTimer, which the next deadline enforces. RFC 7048 sec 3: in UNREACHABLE "the NUD Neighbor
-    // Solicitations are multicast (to the solicited-node multicast address), using a timeout that
-    // follows an exponential backoff", and only while packets use the entry. The count holds at its
-    // ceiling there, since that state has no last solicitation.
-    for (embed_u8 i = 0u; i < ND6_NEIGHBORS && !reported; i++)
-    {
-        Nd6Neighbor *n = ND6_NEIGHBOR_AT(work, i);
-        if (!n->used || !nd6_due(now, n->next_event_ms))
-        {
-            continue;
-        }
-        const embed_bool unreachable = (embed_bool)(n->state == IDEMIP_ND6_UNREACHABLE && n->sent);
-        if (n->state != IDEMIP_ND6_INCOMPLETE && n->state != IDEMIP_ND6_PROBE && !unreachable)
-        {
-            continue;
-        }
-        if (n->probes < 0xFFu)
-        {
-            n->probes++;
-        }
-        n->next_event_ms = now + (unreachable ? nd6_backoff_ms(ctx, n->probes) : retrans);
-        n->sent = EMBED_FALSE;
-        io->solicit = EMBED_TRUE;
-        io->multicast = (n->state == IDEMIP_ND6_INCOMPLETE || unreachable) ? EMBED_TRUE : EMBED_FALSE;
-        io->target = n->addr;
-        nd6_report_neighbor(work, i);
-        reported = EMBED_TRUE;
-    }
-
-    if (!reported && ctx->rtr_soliciting && nd6_due(now, ctx->rtr_solicit_ms))
+    if (!reported && ctx->rtr.runs && nd6_due(now, ctx->rtr.due_ms))
     {
         nd6_solicit_sent(work);
         reported = EMBED_TRUE;
@@ -3163,12 +3185,12 @@ void idemip_nd6_solicit_start(embed_u8 *work)
     }
     ctx->now_ms = io->tick_args.now_ms;
     const embed_u32 delay = io->solicit_args.delayed ? 0u : nd6_draw_solicit_delay(io->tick_args.rand);
-    ctx->rtr_solicit_ms = ctx->now_ms + delay;
-    ctx->rtr_solicit_rt_ms = 0u;
-    ctx->rtr_solicits = 0u;
-    ctx->rtr_soliciting = EMBED_TRUE;
-    ctx->rtr_found = EMBED_FALSE;
-    io->next_event_ms = ctx->rtr_solicit_ms;
+    ctx->rtr.due_ms = ctx->now_ms + delay;
+    ctx->rtr.rt_ms = 0u;
+    ctx->rtr.sent = 0u;
+    ctx->rtr.runs = EMBED_TRUE;
+    ctx->rtr.found = EMBED_FALSE;
+    io->next_event_ms = ctx->rtr.due_ms;
     io->status = IDEMIP_OK;
 }
 

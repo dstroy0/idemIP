@@ -274,12 +274,12 @@ static void serve(const embed_u8 *frame)
 
 static Ip6ConfigIo *conf(void)
 {
-    return IDEMIP_IP6_CONFIG_IO(g_host[0].u.conf);
+    return IDEMIP_IP6_CONFIG_IO(g_host[0].u.lease.conf);
 }
 
 static const Dhcp6Io *client(void)
 {
-    return IDEMIP_DHCP6_IO(g_host[0].u.dhcp6);
+    return IDEMIP_DHCP6_IO(g_host[0].u.lease.dhcp6);
 }
 
 // The events since the last call.
@@ -565,10 +565,10 @@ void test_a_lease_puts_no_prefix_on_the_link(void)
     Addr6 near;
     keep(near, g_server.addr);
     near[15] = 0x77u;
-    Nd6Io *const nd = IDEMIP_ND6_IO(g_host[0].u.nd);
+    Nd6Io *const nd = IDEMIP_ND6_IO(g_host[0].u.near.nd);
     nd->tick_args.now_ms = g_now;
     nd->prefix_args = (Nd6PrefixArgs){.prefix = near};
-    Nd6.prefix_on_link(g_host[0].u.nd);
+    Nd6.prefix_on_link(g_host[0].u.near.nd);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nd->status);
     TEST_ASSERT_FALSE(nd->on_link);
     Addr6 prefix;
@@ -580,7 +580,7 @@ void test_a_lease_puts_no_prefix_on_the_link(void)
     run_for(100u);
     nd->tick_args.now_ms = g_now;
     nd->prefix_args = (Nd6PrefixArgs){.prefix = near};
-    Nd6.prefix_on_link(g_host[0].u.nd);
+    Nd6.prefix_on_link(g_host[0].u.near.nd);
     TEST_ASSERT_TRUE(nd->on_link);
 }
 
@@ -617,13 +617,13 @@ void test_an_address_with_no_place_is_a_failure(void)
     run_for(4000u);
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_IP6_CONFIG_EV_LEASE | IDEMIP_IP6_CONFIG_EV_FAILED, news());
     fill[15]--;
-    IDEMIP_NDP_IO(g_host[0].u.ndp)->addr_args = (NdpAddrArgs){.addr = fill, .now_ms = g_now};
-    Ndp.remove(g_host[0].u.ndp);
+    IDEMIP_NDP_IO(g_host[0].u.near.ndp)->addr_args = (NdpAddrArgs){.addr = fill, .now_ms = g_now};
+    Ndp.remove(g_host[0].u.near.ndp);
     run_for(110000u);
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_IP6_CONFIG_EV_LEASE, news());
-    IDEMIP_NDP_IO(g_host[0].u.ndp)->addr_args = (NdpAddrArgs){.addr = g_server.addr, .now_ms = g_now};
-    Ndp.find(g_host[0].u.ndp);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NDP_IO(g_host[0].u.ndp)->status);
+    IDEMIP_NDP_IO(g_host[0].u.near.ndp)->addr_args = (NdpAddrArgs){.addr = g_server.addr, .now_ms = g_now};
+    Ndp.find(g_host[0].u.near.ndp);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NDP_IO(g_host[0].u.near.ndp)->status);
 }
 
 // --- another link --------------------------------------------------------------------
@@ -979,7 +979,7 @@ void test_a_router_with_the_p_flag_gives_a_prefix(void)
 static embed_bool gave(const embed_u8 *from)
 {
     static const Addr6 addr = {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 0x66u, [15] = 1u};
-    embed_u8 *const cache = IDEMIP_NDP_IO(g_host[0].u.ndp)->bind_args.nd6;
+    embed_u8 *const cache = IDEMIP_NDP_IO(g_host[0].u.near.ndp)->bind_args.nd6;
     Nd6Io *const nd = IDEMIP_ND6_IO(cache);
     nd->tick_args.now_ms = g_now;
     nd->prefix_args = (Nd6PrefixArgs){.router = from, .prefix = addr};
@@ -1145,7 +1145,7 @@ void test_a_release_takes_the_address_first(void)
 {
     bound_host(&g_plain);
     conf()->tick_args = (Ip6ConfigTickArgs){.now_ms = g_now, .rand = draw()};
-    Ip6Config.release(g_host[0].u.conf);
+    Ip6Config.release(g_host[0].u.lease.conf);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, conf()->status);
     TEST_ASSERT_NULL(global(0u));
     TEST_ASSERT_EQUAL_UINT(0u, heard(IDEMIP_DHCP6_RELEASE));
@@ -1153,15 +1153,15 @@ void test_a_release_takes_the_address_first(void)
     TEST_ASSERT_EQUAL_UINT(1u, heard(IDEMIP_DHCP6_RELEASE));
     TEST_ASSERT_EQUAL_UINT(1u, heard(IDEMIP_DHCP6_SOLICIT));
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_IDLE, client()->state);
-    Ip6Config.request(g_host[0].u.conf);
+    Ip6Config.request(g_host[0].u.lease.conf);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, conf()->status);
     // A release with no lease yet has no message.
-    Ip6Config.release(g_host[0].u.conf);
+    Ip6Config.release(g_host[0].u.lease.conf);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, conf()->status);
     run_for(10000u);
     TEST_ASSERT_EQUAL_UINT(1u, heard(IDEMIP_DHCP6_RELEASE));
     TEST_ASSERT_EQUAL_UINT(1u, heard(IDEMIP_DHCP6_SOLICIT));
-    Ip6Config.request(g_host[0].u.conf);
+    Ip6Config.request(g_host[0].u.lease.conf);
     run_for(6000u);
     TEST_ASSERT_EQUAL_UINT(2u, heard(IDEMIP_DHCP6_SOLICIT));
     TEST_ASSERT_NOT_NULL(global(0u));
@@ -1170,7 +1170,7 @@ void test_a_release_takes_the_address_first(void)
 // A release has a message for a lease that the client can give back, and the first call has it alone.
 void test_a_release_with_nothing_to_give_back(void)
 {
-    embed_u8 *const work = g_host[0].u.conf;
+    embed_u8 *const work = g_host[0].u.lease.conf;
     bound_host(&g_plain);
     conf()->tick_args = (Ip6ConfigTickArgs){.now_ms = g_now, .rand = draw()};
     g_server.silent = EMBED_TRUE;
@@ -1186,7 +1186,7 @@ void test_a_release_with_nothing_to_give_back(void)
     bound_host(&g_plain);
     link_goes(EMBED_FALSE);
     run_for(100u);
-    Ip6Config.release(g_host[0].u.conf);
+    Ip6Config.release(g_host[0].u.lease.conf);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_IDLE, client()->state);
     link_goes(EMBED_TRUE);
     run_for(9000u);
@@ -1205,7 +1205,7 @@ void test_a_release_with_nothing_to_give_back(void)
     tell(taken, g_all_nodes);
     run_for(200u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_DECLINING, client()->state);
-    Ip6Config.release(g_host[0].u.conf);
+    Ip6Config.release(g_host[0].u.lease.conf);
     run_for(9000u);
     TEST_ASSERT_EQUAL_UINT(0u, heard(IDEMIP_DHCP6_RELEASE));
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_IDLE, client()->state);
@@ -1265,7 +1265,7 @@ void test_a_message_that_is_not_for_the_client(void)
     run_for(1u);
     conf()->dhcp_args =
         (Ip6ConfigDhcpArgs){.msg = g_server.reply, .len = g_server.reply_len, .src = g_router, .now_ms = g_now};
-    Ip6Config.dhcp_in(g_host[0].u.conf);
+    Ip6Config.dhcp_in(g_host[0].u.lease.conf);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, conf()->status);
 }
 
@@ -1276,7 +1276,7 @@ void test_an_entry_with_no_borrow_or_no_bind_does_nothing(void)
     void (*const entries[])(embed_u8 *) = {Ip6Config.clear,   Ip6Config.bind, Ip6Config.release, Ip6Config.request,
                                            Ip6Config.dhcp_in, Ip6Config.tick, Ip6Config.wait};
     host_with(&g_plain, EMBED_FALSE);
-    embed_u8 *const work = g_host[0].u.conf;
+    embed_u8 *const work = g_host[0].u.lease.conf;
     const Ip6ConfigBindArgs good = conf()->bind_args;
     for (embed_word i = 0u; i < EMBED_SIZEOF(entries) / EMBED_SIZEOF(entries[0]); i++)
     {
@@ -1388,7 +1388,7 @@ void test_a_server_tells_the_host_to_ask_again(void)
     reconfigure((embed_u8)IDEMIP_DHCP6_INFORMATION_REQUEST, 4u);
     run_for(3000u);
     conf()->tick_args = (Ip6ConfigTickArgs){.now_ms = g_now};
-    Ip6Config.release(g_host[0].u.conf);
+    Ip6Config.release(g_host[0].u.lease.conf);
     run_for(500u);
     TEST_ASSERT_GREATER_THAN_UINT(0u, heard(IDEMIP_DHCP6_RELEASE));
 }

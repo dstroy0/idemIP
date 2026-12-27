@@ -550,7 +550,7 @@ typedef struct
  * whose Length has the header and the user data. It is in the frame, or, for one that came in UDP fragments, in the
  * reassembler of the binding. The next input can write over it. Null for each other call. A fragment that waits for the
  * others has no action and no drop
- * @var DispatchIo::udp_options the options of that datagram, RFC 9868 sec 15. Its offsets count from @c udp
+ * @var DispatchIo::udp_datagram_options the options of that datagram, RFC 9868 sec 15. Its offsets count from @c udp
  * @var DispatchIo::udp_fragment_options the options of its fragments together, as UdpReassIo::options has them
  * @var DispatchIo::udp_tsval_min the lowest TSval of the fragments, RFC 9868 sec 11.8. Zero for none
  * @var DispatchIo::udp_tsecr_min the lowest TSecr of the fragments. Zero for none
@@ -574,7 +574,7 @@ typedef struct
  * @var DispatchIo::reply_ao    the RFC 5925 parameters to sign @ref DispatchIo::reply with, where no TCB holds the
  *                              connection. It is on for a SYN,ACK with a SYN cookie alone, and its IRS is the
  *                              acknowledgment number less one. The TCB has the parameters of each other reply
- * @var DispatchIo::tcp_icmp    what an ICMP error does to the TCP connection that it quotes, with
+ * @var DispatchIo::tcp_icmp_verdict    what an ICMP error does to the TCP connection that it quotes, with
  *                              @ref DispatchIo::pcb as that connection. The Type and the Code stay in the operand
  *                              block of the ICMP unit. For IDEMIP_TCP_ICMP_ABORT, the TCB is in the state that a
  *                              reset gives, and @ref DispatchIo::tcp_act has what the caller does next
@@ -637,7 +637,7 @@ typedef struct
     TcpPcbAo reply_ao;
 #endif
 #if IDEMIP_ENABLE_TCP_ICMP
-    IdemIpTcpIcmpVerdict tcp_icmp;
+    IdemIpTcpIcmpVerdict tcp_icmp_verdict;
 #endif
 #if IDEMIP_ENABLE_TCP_TIME_WAIT_REUSE
     embed_u16 reopened;
@@ -650,7 +650,7 @@ typedef struct
 #if IDEMIP_ENABLE_UDP
     const embed_u8 *udp;
 #if IDEMIP_ENABLE_UDP_OPTIONS
-    UdpOptions udp_options;
+    UdpOptions udp_datagram_options;
     UdpOptions udp_fragment_options;
     embed_u32 udp_tsval_min;
     embed_u32 udp_tsecr_min;

@@ -115,17 +115,17 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/integration/test_tcp_link/test_tcp_link.c");
-  run_test(test_a_link_with_no_fault, "test_a_link_with_no_fault", 901);
-  run_test(test_a_link_that_loses, "test_a_link_that_loses", 906);
-  run_test(test_a_link_that_reorders_and_repeats, "test_a_link_that_reorders_and_repeats", 911);
-  run_test(test_a_bad_link, "test_a_bad_link", 916);
-  run_test(test_a_bad_link_with_no_option, "test_a_bad_link_with_no_option", 922);
-  run_test(test_a_slow_reader, "test_a_slow_reader", 934);
-  run_test(test_marks_of_congestion, "test_marks_of_congestion", 939);
-  run_test(test_a_black_hole, "test_a_black_hole", 945);
-  run_test(test_a_router_that_names_its_mtu, "test_a_router_that_names_its_mtu", 954);
-  run_test(test_fast_open, "test_fast_open", 979);
-  run_test(test_no_nagle_and_one_way, "test_no_nagle_and_one_way", 1010);
+  run_test(test_a_link_with_no_fault, "test_a_link_with_no_fault", 913);
+  run_test(test_a_link_that_loses, "test_a_link_that_loses", 918);
+  run_test(test_a_link_that_reorders_and_repeats, "test_a_link_that_reorders_and_repeats", 923);
+  run_test(test_a_bad_link, "test_a_bad_link", 928);
+  run_test(test_a_bad_link_with_no_option, "test_a_bad_link_with_no_option", 934);
+  run_test(test_a_slow_reader, "test_a_slow_reader", 946);
+  run_test(test_marks_of_congestion, "test_marks_of_congestion", 951);
+  run_test(test_a_black_hole, "test_a_black_hole", 957);
+  run_test(test_a_router_that_names_its_mtu, "test_a_router_that_names_its_mtu", 966);
+  run_test(test_fast_open, "test_fast_open", 991);
+  run_test(test_no_nagle_and_one_way, "test_no_nagle_and_one_way", 1022);
 
   return UNITY_END();
 }

@@ -48,7 +48,7 @@ EMBED_BEGIN_DECLS
 typedef struct
 {
     embed_u32 dst;
-    embed_u32 mask;
+    embed_u32 netmask;
     embed_u32 gw;
     embed_u32 pmtu_ms;
     embed_u16 pmtu;
@@ -153,7 +153,7 @@ static embed_u8 ip4_route_find_key(embed_u8 *work, embed_u32 dst, embed_u32 mask
     for (embed_u8 i = 0; i < (embed_u8)IDEMIP_IP4_ROUTES; i++)
     {
         const Ip4RouteEntry *e = IP4_ROUTE_AT(work, i);
-        if (e->state == IDEMIP_IP4_ROUTE_USED && e->mask == mask && e->dst == (dst & mask) && e->tos == tos &&
+        if (e->state == IDEMIP_IP4_ROUTE_USED && e->netmask == mask && e->dst == (dst & mask) && e->tos == tos &&
             e->gw == gw && (e->marks & IP4_ROUTE_MARK_OWN) == 0u)
         {
             return i;
@@ -209,7 +209,7 @@ static embed_u8 ip4_route_take(embed_u8 *work)
 // is not in the forwarding database of RFC 1812 sec 5.3.12.3.
 static embed_bool ip4_route_basic_match(const Ip4RouteEntry *e, embed_u32 dst)
 {
-    return (embed_bool)(e->state == IDEMIP_IP4_ROUTE_USED && (dst & e->mask) == e->dst &&
+    return (embed_bool)(e->state == IDEMIP_IP4_ROUTE_USED && (dst & e->netmask) == e->dst &&
                         (e->marks & IP4_ROUTE_MARK_DOWN) == 0u);
 }
 
@@ -480,7 +480,7 @@ static embed_u8 ip4_route_watch(embed_u8 *work, embed_u8 row, const Ip4RouteQuer
 static void ip4_route_derive_host(Ip4RouteEntry *e, const Ip4RouteEntry *from, embed_u32 dst)
 {
     e->dst = dst;
-    e->mask = IP4_ROUTE_MASK_HOST;
+    e->netmask = IP4_ROUTE_MASK_HOST;
     e->plen = ip4_route_prefix_len(IP4_ROUTE_MASK_HOST);
     e->gw = from->gw;
     e->pmtu_ms = 0;
@@ -516,7 +516,7 @@ static void ip4_route_drop_made(embed_u8 *work, embed_u32 dst, embed_u32 mask)
     for (embed_u8 i = 0; i < (embed_u8)IDEMIP_IP4_ROUTES; i++)
     {
         Ip4RouteEntry *const e = IP4_ROUTE_AT(work, i);
-        if (ip4_route_is_made(e) && e->dst == dst && e->mask == mask)
+        if (ip4_route_is_made(e) && e->dst == dst && e->netmask == mask)
         {
             mmgr_buf_zero(e, EMBED_SIZEOF(*e));
         }
@@ -577,7 +577,7 @@ void idemip_ip4_route_add(embed_u8 *work)
     {
         return;
     }
-    embed_u32 mask = io->add_args.mask;
+    embed_u32 mask = io->add_args.netmask;
     if (!ip4_route_mask_ok(mask))
     {
         return;
@@ -605,7 +605,7 @@ void idemip_ip4_route_add(embed_u8 *work)
     ip4_route_gateway_put(e, &gateway);
     e->marks = ip4_route_is_down(work, io->add_args.netif) ? (embed_u8)IP4_ROUTE_MARK_DOWN : 0u;
     e->dst = dst;
-    e->mask = mask;
+    e->netmask = mask;
     e->plen = ip4_route_prefix_len(mask);
     e->gw = io->add_args.gw;
     e->pmtu_ms = 0;
@@ -644,12 +644,12 @@ void idemip_ip4_route_remove(embed_u8 *work)
     {
         return;
     }
-    embed_u32 mask = io->remove_args.mask;
+    embed_u32 mask = io->remove_args.netmask;
     embed_u32 dst = io->remove_args.dst & mask;
     for (embed_u8 i = 0; i < (embed_u8)IDEMIP_IP4_ROUTES; i++)
     {
         Ip4RouteEntry *e = IP4_ROUTE_AT(work, i);
-        if (e->state != IDEMIP_IP4_ROUTE_USED || (e->marks & IP4_ROUTE_MARK_OWN) != 0u || e->mask != mask ||
+        if (e->state != IDEMIP_IP4_ROUTE_USED || (e->marks & IP4_ROUTE_MARK_OWN) != 0u || e->netmask != mask ||
             e->dst != dst || (io->remove_args.gw != 0u && e->gw != io->remove_args.gw))
         {
             continue;
@@ -860,7 +860,7 @@ void idemip_ip4_route_set_pmtu(embed_u8 *work)
         return;
     }
     embed_u8 i = cur;
-    if (IP4_ROUTE_AT(work, cur)->mask != IP4_ROUTE_MASK_HOST)
+    if (IP4_ROUTE_AT(work, cur)->netmask != IP4_ROUTE_MASK_HOST)
     {
         embed_u8 n = ip4_route_take(work);
         if (n == (embed_u8)IDEMIP_IP4_ROUTE_INDEX_NONE)

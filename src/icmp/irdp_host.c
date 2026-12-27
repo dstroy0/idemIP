@@ -310,13 +310,14 @@ static embed_bool irdp_host_is_neighbor(const IrdpHostCfg *cfg, embed_u32 addr)
     for (embed_u8 i = 0u; i < cfg->count; i++)
     {
         const IrdpHostAddress *const own = &cfg->addresses[i];
-        const embed_u32 host = addr & ~own->mask;
-        const embed_bool subnet = (embed_bool)(own->mask < IRDP_HOST_MASK_31 && (host == 0u || host == ~own->mask));
+        const embed_u32 host = addr & ~own->netmask;
+        const embed_bool subnet =
+            (embed_bool)(own->netmask < IRDP_HOST_MASK_31 && (host == 0u || host == ~own->netmask));
         if (own->addr == addr)
         {
             return EMBED_FALSE;
         }
-        if (((own->addr ^ addr) & own->mask) == 0u && !subnet)
+        if (((own->addr ^ addr) & own->netmask) == 0u && !subnet)
         {
             found = EMBED_TRUE;
         }

@@ -55,7 +55,7 @@ EMBED_ENUM_BYTE(ConfOwed, CONF_OWES_NONE = 0, CONF_OWES_PROBE, CONF_OWES_ANNOUNC
 typedef struct
 {
     embed_u32 addr;
-    embed_u32 mask;
+    embed_u32 netmask;
     embed_u32 gw;
     embed_u32 at_ms;
     ConfState state;
@@ -63,6 +63,53 @@ typedef struct
     IdemIpAcdDefense defense;
     embed_u8 pad;
 } ConfRow;
+
+#if IDEMIP_ENABLE_IRDP_HOST
+// The host side of RFC 1256.
+typedef struct
+{
+    IrdpHostAddress own[IDEMIP_IP4_ADDRESSES]; // the addresses that a router can be a neighbor of
+    IrdpHostCfg cfg;                           // what the default router list reads: the member above
+    embed_u32 dst;                             // the destination of the solicitation that waits, or 0
+    embed_u8 msg[IDEMIP_IRDP_HDR_LEN];
+} ConfIrdpHost;
+#endif
+
+#if IDEMIP_ENABLE_IRDP_ROUTER
+// The router side of RFC 1256.
+typedef struct
+{
+    IrdpRouterAddress own[IDEMIP_IP4_ADDRESSES];  // the addresses that the router advertises
+    IrdpRouterAddress gone[IDEMIP_IP4_ADDRESSES]; // those of the withdrawal that waits
+    IrdpRouterCfg cfg;                            // what the router reads: the values of the caller, and own
+    embed_u32 dst;                                // the destination of the advertisement that waits
+    embed_u8 msg[CONF_ADVERT_BYTES];
+    embed_u8 len;        // the octets of it, or 0
+    embed_u8 gone_count; // the addresses in gone
+    embed_bool on;       // advertise ran, and no cease
+    embed_bool grouped;  // the interface is in the group of the routers
+} ConfIrdpRouter;
+#endif
+
+#if IDEMIP_ENABLE_UDP
+// The lease of DHCPv4, and its message that waits.
+typedef struct
+{
+    embed_bool off;       // release ran, and no request
+    embed_bool informs;   // inform ran, and no release
+    embed_bool informed;  // the DHCPINFORM of the first address went out
+    embed_u8 route_count; // the routes of the lease
+    embed_bool routed;    // they are in the routing table
+    embed_u16 msg_len;    // the octets of the DHCP message that waits, or 0
+    embed_u32 msg_dst;    // its destination
+    embed_u32 msg_src;    // its source, or 0
+    embed_u32 remembered; // the lease before the interface went down (RFC 2131 sec 4.4.2)
+#if IDEMIP_RUNS_RESOLVER
+    embed_u32 dns[IDEMIP_DHCP4_DNS_MAX]; // the name servers of the lease
+    embed_u8 dns_count;
+#endif
+} ConfLease;
+#endif
 
 typedef struct
 {
@@ -76,36 +123,13 @@ typedef struct
     embed_bool keeping;
     embed_bool fixed; // row 0 is of assign
 #if IDEMIP_ENABLE_IRDP_HOST
-    IrdpHostAddress own[IDEMIP_IP4_ADDRESSES]; // the addresses that a router can be a neighbor of
-    IrdpHostCfg routers;                       // what the default router list reads: the member above
-    embed_u32 ask_dst;                         // the destination of the solicitation that waits, or 0
-    embed_u8 ask[IDEMIP_IRDP_HDR_LEN];
+    ConfIrdpHost host;
 #endif
 #if IDEMIP_ENABLE_IRDP_ROUTER
-    IrdpRouterAddress mine[IDEMIP_IP4_ADDRESSES]; // the addresses that the router advertises
-    IrdpRouterAddress gone[IDEMIP_IP4_ADDRESSES]; // those of the withdrawal that waits
-    IrdpRouterCfg variables;                      // what the router reads: the values of the caller, and mine
-    embed_u32 advert_dst;                         // the destination of the advertisement that waits
-    embed_u8 advert[CONF_ADVERT_BYTES];
-    embed_u8 advert_len;   // the octets of it, or 0
-    embed_u8 gone_count;   // the addresses in gone
-    embed_bool advertises; // advertise ran, and no cease
-    embed_bool grouped;    // the interface is in the group of the routers
+    ConfIrdpRouter router;
 #endif
 #if IDEMIP_ENABLE_UDP
-    embed_bool off;       // release ran, and no request
-    embed_bool asks;      // inform ran, and no release
-    embed_bool asked;     // the DHCPINFORM of the first address went out
-    embed_u8 route_count; // the routes of the lease
-    embed_bool routed;    // they are in the routing table
-    embed_u16 msg_len;    // the octets of the DHCP message that waits, or 0
-    embed_u32 msg_dst;    // its destination
-    embed_u32 msg_src;    // its source, or 0
-    embed_u32 remembered; // the lease before the interface went down (RFC 2131 sec 4.4.2)
-#if IDEMIP_RUNS_RESOLVER
-    embed_u32 dns[IDEMIP_DHCP4_DNS_MAX]; // the name servers of the lease
-    embed_u8 dns_count;
-#endif
+    ConfLease lease;
 #endif
 } ConfCtx;
 
@@ -201,7 +225,8 @@ static embed_bool conf_put(embed_u8 *work, embed_u8 index)
     const ConfCtx *const ctx = CONF_CTX(work);
     const ConfRow *const row = CONF_ROW_AT(work, index);
     NetifIo *const nf = IDEMIP_NETIF_IO(ctx->cfg.netif);
-    nf->addr4_args = (NetifAddr4Args){.addr = row->addr, .mask = row->mask, .gw = row->gw, .index = ctx->cfg.index};
+    nf->addr4_args =
+        (NetifAddr4Args){.addr = row->addr, .netmask = row->netmask, .gw = row->gw, .index = ctx->cfg.index};
     if (conf_is_first(index))
     {
         Netif.set_addr4(ctx->cfg.netif);
@@ -246,11 +271,11 @@ static void conf_servers(embed_u8 *work, embed_bool in)
     {
         return;
     }
-    const embed_u8 count = in ? ctx->dns_count : 0u;
+    const embed_u8 count = in ? ctx->lease.dns_count : 0u;
     for (embed_u8 i = 0u; i < count; i++)
     {
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = addrs + ((embed_word)i * IDEMIP_DNS_A_RDLEN),
-                   .val = ctx->dns[i], .width = MMGR_ENDIAN_32);
+                   .val = ctx->lease.dns[i], .width = MMGR_ENDIAN_32);
     }
     IDEMIP_RESOLVER_IO(ctx->cfg.resolver)->learn_args =
         (ResolverLearnArgs){.addrs = addrs, .count = count, .netif = ctx->cfg.index, .source = IDEMIP_RESOLVER_DHCP};
@@ -266,15 +291,15 @@ static void conf_servers(embed_u8 *work, embed_bool in)
 static void conf_route(embed_u8 *work, embed_bool in)
 {
     ConfCtx *const ctx = CONF_CTX(work);
-    if (ctx->cfg.ip4_route == EMBED_NULL || ctx->routed == in)
+    if (ctx->cfg.ip4_route == EMBED_NULL || ctx->lease.routed == in)
     {
         return;
     }
     Ip4RouteIo *const table = IDEMIP_IP4_ROUTE_IO(ctx->cfg.ip4_route);
-    for (embed_u8 i = 0u; i < ctx->route_count; i++)
+    for (embed_u8 i = 0u; i < ctx->lease.route_count; i++)
     {
         const Dhcp4Route *const one = &conf_routes(work)[i];
-        if (one->mask == 0u)
+        if (one->netmask == 0u)
         {
             continue;
         }
@@ -284,7 +309,7 @@ static void conf_route(embed_u8 *work, embed_bool in)
             const embed_u8 through = (one->router != 0u) ? (embed_u8)IDEMIP_IP4_ROUTE_F_GATEWAY : 0u;
             // Explicit cast narrows the flags, which are of one octet.
             table->add_args = (Ip4RouteAddArgs){.dst = one->dest,
-                                                .mask = one->mask,
+                                                .netmask = one->netmask,
                                                 .gw = one->router,
                                                 .netif = ctx->cfg.index,
                                                 .flags = (embed_u8)(through | IDEMIP_IP4_ROUTE_F_STATIC)};
@@ -292,11 +317,11 @@ static void conf_route(embed_u8 *work, embed_bool in)
         }
         else
         {
-            table->remove_args = (Ip4RouteRemoveArgs){.dst = one->dest, .mask = one->mask, .gw = one->router};
+            table->remove_args = (Ip4RouteRemoveArgs){.dst = one->dest, .netmask = one->netmask, .gw = one->router};
             Ip4Route.remove(ctx->cfg.ip4_route);
         }
     }
-    ctx->routed = in;
+    ctx->lease.routed = in;
 }
 
 #endif // IDEMIP_ENABLE_UDP
@@ -348,21 +373,21 @@ static void conf_rank(embed_u8 *work)
     {
         return;
     }
-    const embed_bool first = (embed_bool)(ctx->routers.count == 0u);
-    ctx->routers.count = 0u;
+    const embed_bool first = (embed_bool)(ctx->host.cfg.count == 0u);
+    ctx->host.cfg.count = 0u;
     for (embed_u8 i = 0u; i < CONF_ROWS; i++)
     {
         const ConfRow *const row = CONF_ROW_AT(work, i);
         if (i != CONF_LOCAL && row->state == CONF_USED)
         {
-            ctx->own[ctx->routers.count] = (IrdpHostAddress){.addr = row->addr, .mask = row->mask};
-            ctx->routers.count++;
+            ctx->host.own[ctx->host.cfg.count] = (IrdpHostAddress){.addr = row->addr, .netmask = row->netmask};
+            ctx->host.cfg.count++;
         }
     }
     (void)conf_routers(work);
-    if (ctx->routers.count == 0u)
+    if (ctx->host.cfg.count == 0u)
     {
-        ctx->ask_dst = 0u;
+        ctx->host.dst = 0u;
         IrdpHost.stop(unit);
     }
     else if (first)
@@ -387,7 +412,7 @@ static IrdpRouterIo *conf_router(embed_u8 *work)
 // The address of a row, with the preference level and the Advertise flag that the caller gave it (RFC 1256 sec 4.1).
 static IrdpRouterAddress conf_advertised(const ConfCtx *ctx, const ConfRow *row)
 {
-    IrdpRouterAddress one = {.addr = row->addr, .mask = row->mask};
+    IrdpRouterAddress one = {.addr = row->addr, .netmask = row->netmask};
     const IrdpRouterCfg *const wish = ctx->cfg.irdp_cfg;
     const embed_u8 count = (wish != EMBED_NULL) ? wish->count : 0u;
     for (embed_u8 i = 0u; i < count; i++)
@@ -411,22 +436,22 @@ static void conf_enumerate(embed_u8 *work)
     {
         return;
     }
-    ctx->variables.count = 0u;
+    ctx->router.cfg.count = 0u;
     for (embed_u8 i = 0u; i < CONF_ROWS; i++)
     {
         const ConfRow *const row = CONF_ROW_AT(work, i);
         if (i != CONF_LOCAL && row->state == CONF_USED)
         {
-            ctx->mine[ctx->variables.count] = conf_advertised(ctx, row);
-            ctx->variables.count++;
+            ctx->router.own[ctx->router.cfg.count] = conf_advertised(ctx, row);
+            ctx->router.cfg.count++;
         }
     }
     (void)conf_router(work);
-    if (ctx->variables.count == 0u)
+    if (ctx->router.cfg.count == 0u)
     {
         IrdpRouter.tick(unit);
     }
-    else if (ctx->advertises)
+    else if (ctx->router.on)
     {
         // A router that advertises already refuses the start, and nothing changes.
         IrdpRouter.start(unit);
@@ -443,11 +468,11 @@ static embed_bool conf_write(embed_u8 *work)
     {
         return EMBED_FALSE;
     }
-    router->build_args = (IrdpRouterBuildArgs){.out = ctx->advert, .cap = EMBED_SIZEOF(ctx->advert)};
+    router->build_args = (IrdpRouterBuildArgs){.out = ctx->router.msg, .cap = EMBED_SIZEOF(ctx->router.msg)};
     IrdpRouter.build(ctx->cfg.irdp_router);
     // Explicit cast narrows the length, which CONF_ADVERT_BYTES bounds.
-    ctx->advert_len = (embed_u8)router->len;
-    ctx->advert_dst = router->dst;
+    ctx->router.len = (embed_u8)router->len;
+    ctx->router.dst = router->dst;
     return EMBED_TRUE;
 }
 
@@ -456,14 +481,14 @@ static embed_bool conf_post(embed_u8 *work)
 {
     ConfCtx *const ctx = CONF_CTX(work);
     OutputIo *const out = IDEMIP_OUTPUT_IO(ctx->cfg.output);
-    if (ctx->advert_len == 0u)
+    if (ctx->router.len == 0u)
     {
         return EMBED_FALSE;
     }
     out->now_ms = ctx->now_ms;
-    out->send4_args = (OutputSend4Args){.payload = ctx->advert,
-                                        .dst = ctx->advert_dst,
-                                        .payload_len = ctx->advert_len,
+    out->send4_args = (OutputSend4Args){.payload = ctx->router.msg,
+                                        .dst = ctx->router.dst,
+                                        .payload_len = ctx->router.len,
                                         .proto = IDEMIP_IP4_PROTO_ICMP,
                                         .ttl = 1u,
                                         .netif = ctx->cfg.index};
@@ -472,8 +497,8 @@ static embed_bool conf_post(embed_u8 *work)
     {
         return EMBED_FALSE;
     }
-    ctx->advert_len = 0u;
-    ctx->gone_count = 0u;
+    ctx->router.len = 0u;
+    ctx->router.gone_count = 0u;
     return EMBED_TRUE;
 }
 
@@ -496,12 +521,12 @@ static void conf_withdraw(embed_u8 *work, embed_u8 index)
     }
     // A new address needs its test, and the send path has room by then. So the list has a place for each one,
     // and the full list is not measured.
-    if (ctx->gone_count < IDEMIP_IP4_ADDRESSES) // GCOVR_EXCL_BR_LINE
+    if (ctx->router.gone_count < IDEMIP_IP4_ADDRESSES) // GCOVR_EXCL_BR_LINE
     {
-        ctx->gone[ctx->gone_count] = one;
-        ctx->gone_count++;
+        ctx->router.gone[ctx->router.gone_count] = one;
+        ctx->router.gone_count++;
     }
-    router->withdraw_args = (IrdpRouterWithdrawArgs){.addresses = ctx->gone, .count = ctx->gone_count};
+    router->withdraw_args = (IrdpRouterWithdrawArgs){.addresses = ctx->router.gone, .count = ctx->router.gone_count};
     IrdpRouter.withdraw(ctx->cfg.irdp_router);
     (void)conf_write(work);
     (void)conf_post(work);
@@ -515,7 +540,7 @@ static embed_bool conf_advertise(embed_u8 *work)
     {
         return EMBED_FALSE;
     }
-    const embed_bool written = (embed_bool)(ctx->advert_len == 0u && conf_write(work));
+    const embed_bool written = (embed_bool)(ctx->router.len == 0u && conf_write(work));
     return (embed_bool)(conf_post(work) || written);
 }
 
@@ -523,8 +548,8 @@ static embed_bool conf_advertise(embed_u8 *work)
 // router supports IP multicast."
 static embed_bool conf_group_due(const ConfCtx *ctx)
 {
-    const embed_bool wanted = (embed_bool)(ctx->cfg.irdp_router != EMBED_NULL && ctx->up && !ctx->variables.broadcast);
-    return (embed_bool)(ctx->cfg.igmp != EMBED_NULL && wanted != ctx->grouped);
+    const embed_bool wanted = (embed_bool)(ctx->cfg.irdp_router != EMBED_NULL && ctx->up && !ctx->router.cfg.broadcast);
+    return (embed_bool)(ctx->cfg.igmp != EMBED_NULL && wanted != ctx->router.grouped);
 }
 
 // RFC 1256 sec 4.3: "the system must also join the all-routers IP multicast group on all interfaces on which the router
@@ -542,7 +567,7 @@ static embed_bool conf_group(embed_u8 *work)
     IgmpIo *const table = IDEMIP_IGMP_IO(ctx->cfg.igmp);
     table->group_args = (IgmpGroupArgs){
         .group = IDEMIP_IRDP_ALL_ROUTERS, .rand = conf_random(work), .now_ms = ctx->now_ms, .netif = ctx->cfg.index};
-    if (ctx->grouped)
+    if (ctx->router.grouped)
     {
         Igmp.leave(ctx->cfg.igmp);
     }
@@ -554,7 +579,7 @@ static embed_bool conf_group(embed_u8 *work)
     {
         return EMBED_FALSE;
     }
-    ctx->grouped = (embed_bool)!ctx->grouped;
+    ctx->router.grouped = (embed_bool)!ctx->router.grouped;
     return EMBED_TRUE;
 }
 
@@ -587,19 +612,19 @@ static embed_bool conf_discover(embed_u8 *work)
     const embed_bool due = (embed_bool)(list->status == IDEMIP_OK);
     if (due)
     {
-        list->build_args = (IrdpHostBuildArgs){.out = ctx->ask, .cap = EMBED_SIZEOF(ctx->ask)};
+        list->build_args = (IrdpHostBuildArgs){.out = ctx->host.msg, .cap = EMBED_SIZEOF(ctx->host.msg)};
         IrdpHost.build(ctx->cfg.irdp_host);
-        ctx->ask_dst = list->dst;
+        ctx->host.dst = list->dst;
     }
     const embed_bool moved = conf_defaults(work);
-    if (ctx->ask_dst == 0u)
+    if (ctx->host.dst == 0u)
     {
         return moved;
     }
     out->now_ms = ctx->now_ms;
-    out->send4_args = (OutputSend4Args){.payload = ctx->ask,
-                                        .dst = ctx->ask_dst,
-                                        .payload_len = EMBED_SIZEOF(ctx->ask),
+    out->send4_args = (OutputSend4Args){.payload = ctx->host.msg,
+                                        .dst = ctx->host.dst,
+                                        .payload_len = EMBED_SIZEOF(ctx->host.msg),
                                         .proto = IDEMIP_IP4_PROTO_ICMP,
                                         .ttl = 1u,
                                         .netif = ctx->cfg.index};
@@ -608,7 +633,7 @@ static embed_bool conf_discover(embed_u8 *work)
     {
         return due;
     }
-    ctx->ask_dst = 0u;
+    ctx->host.dst = 0u;
     return EMBED_TRUE;
 #else
     (void)work;
@@ -675,7 +700,7 @@ static void conf_end(embed_u8 *work, embed_u8 index, ConfState state)
     {
         conf_route(work, EMBED_FALSE);
         conf_servers(work, EMBED_FALSE);
-        ctx->asked = EMBED_FALSE;
+        ctx->lease.informed = EMBED_FALSE;
     }
 #endif
     Acd.stop(CONF_ACD_AT(work, index));
@@ -722,7 +747,7 @@ static embed_u8 conf_find(embed_u8 *work, embed_u32 addr)
 
 static embed_bool conf_leases(const ConfCtx *ctx)
 {
-    return (embed_bool)(ctx->cfg.dhcp4 != EMBED_NULL && !ctx->fixed && !ctx->off);
+    return (embed_bool)(ctx->cfg.dhcp4 != EMBED_NULL && !ctx->fixed && !ctx->lease.off);
 }
 
 static embed_bool conf_has_lease(const Dhcp4Io *dhcp)
@@ -737,24 +762,24 @@ static embed_bool conf_send(embed_u8 *work)
 {
     ConfCtx *const ctx = CONF_CTX(work);
     OutputIo *const out = IDEMIP_OUTPUT_IO(ctx->cfg.output);
-    if (ctx->msg_len == 0u)
+    if (ctx->lease.msg_len == 0u)
     {
         return EMBED_FALSE;
     }
     out->now_ms = ctx->now_ms;
     out->send4_args = (OutputSend4Args){.payload = work + IDEMIP_IP4_CONFIG_OFF_MSG,
-                                        .dst = ctx->msg_dst,
-                                        .src = ctx->msg_src,
-                                        .payload_len = ctx->msg_len,
+                                        .dst = ctx->lease.msg_dst,
+                                        .src = ctx->lease.msg_src,
+                                        .payload_len = ctx->lease.msg_len,
                                         .proto = IDEMIP_IP4_PROTO_UDP,
                                         .netif = ctx->cfg.index,
-                                        .no_source = (embed_bool)(ctx->msg_src == 0u)};
+                                        .no_source = (embed_bool)(ctx->lease.msg_src == 0u)};
     Output.send4(ctx->cfg.output);
     if (out->status == IDEMIP_BUSY)
     {
         return EMBED_FALSE;
     }
-    ctx->msg_len = 0u;
+    ctx->lease.msg_len = 0u;
     return EMBED_TRUE;
 }
 
@@ -773,18 +798,18 @@ static embed_bool conf_build(embed_u8 *work)
         return EMBED_FALSE;
     }
     // Explicit cast narrows the length, which IDEMIP_IP4_CONFIG_MSG_BYTES bounds.
-    ctx->msg_len = (embed_u16)(dhcp->len + IDEMIP_UDP_HDR_LEN);
-    ctx->msg_dst = dhcp->dst;
-    ctx->msg_src = (first->state == CONF_USED) ? first->addr : 0u;
+    ctx->lease.msg_len = (embed_u16)(dhcp->len + IDEMIP_UDP_HDR_LEN);
+    ctx->lease.msg_dst = dhcp->dst;
+    ctx->lease.msg_src = (first->state == CONF_USED) ? first->addr : 0u;
     // A message to the server alone is from the address of the lease. Where the interface cannot use that address, the
     // client goes on to REBINDING, which has a broadcast (RFC 2131 sec 4.4.5).
-    if (ctx->msg_src == 0u && ctx->msg_dst != CONF_EACH_HOST)
+    if (ctx->lease.msg_src == 0u && ctx->lease.msg_dst != CONF_EACH_HOST)
     {
-        ctx->msg_len = 0u;
+        ctx->lease.msg_len = 0u;
         return EMBED_TRUE;
     }
-    udp_write.build(datagram, dhcp->src_port, dhcp->dst_port, ctx->msg_len);
-    udp_cksum.write(datagram, ctx->msg_len, ctx->msg_src, ctx->msg_dst);
+    udp_write.build(datagram, dhcp->src_port, dhcp->dst_port, ctx->lease.msg_len);
+    udp_cksum.write(datagram, ctx->lease.msg_len, ctx->lease.msg_src, ctx->lease.msg_dst);
     (void)conf_send(work);
     return EMBED_TRUE;
 }
@@ -845,16 +870,17 @@ static embed_bool conf_follow(embed_u8 *work)
         conf_end(work, CONF_FIRST, CONF_FREE);
         if (addr != 0u)
         {
-            const ConfRow lease = {.addr = addr, .mask = mask, .gw = dhcp->router, .defense = IDEMIP_ACD_DEFEND_ONCE};
+            const ConfRow lease = {
+                .addr = addr, .netmask = mask, .gw = dhcp->router, .defense = IDEMIP_ACD_DEFEND_ONCE};
             conf_set(work, CONF_FIRST, &lease);
         }
         return EMBED_TRUE;
     }
-    if (addr == 0u || (first->mask == mask && first->gw == dhcp->router))
+    if (addr == 0u || (first->netmask == mask && first->gw == dhcp->router))
     {
         return EMBED_FALSE;
     }
-    first->mask = mask;
+    first->netmask = mask;
     first->gw = dhcp->router;
     // An address that the interface refused with the mask before can be one that it takes now.
     if (first->state != CONF_USED)
@@ -878,7 +904,7 @@ static embed_bool conf_follow(embed_u8 *work)
 static embed_bool conf_asks(embed_u8 *work)
 {
     const ConfCtx *const ctx = CONF_CTX(work);
-    return (embed_bool)(ctx->asks && ctx->fixed && CONF_ROW_AT(work, CONF_FIRST)->state == CONF_USED);
+    return (embed_bool)(ctx->lease.informs && ctx->fixed && CONF_ROW_AT(work, CONF_FIRST)->state == CONF_USED);
 }
 
 // RFC 2131 sec 4.4.3: one step of the DHCPINFORM. "The client places its own network address in the 'ciaddr' field."
@@ -890,9 +916,9 @@ static embed_bool conf_ask(embed_u8 *work)
 {
     ConfCtx *const ctx = CONF_CTX(work);
     Dhcp4Io *const dhcp = IDEMIP_DHCP4_IO(ctx->cfg.dhcp4);
-    if (!ctx->asked)
+    if (!ctx->lease.informed)
     {
-        ctx->asked = EMBED_TRUE;
+        ctx->lease.informed = EMBED_TRUE;
         dhcp->offered_ip = CONF_ROW_AT(work, CONF_FIRST)->addr;
         dhcp->start_args = (Dhcp4StartArgs){.xid = conf_random(work), .now_ms = ctx->now_ms, .rand = conf_random(work)};
         Dhcp4.inform(ctx->cfg.dhcp4);
@@ -923,7 +949,7 @@ static embed_bool conf_ask(embed_u8 *work)
 static embed_bool conf_dhcp(embed_u8 *work)
 {
     ConfCtx *const ctx = CONF_CTX(work);
-    if (ctx->msg_len != 0u)
+    if (ctx->lease.msg_len != 0u)
     {
         return EMBED_FALSE;
     }
@@ -941,14 +967,14 @@ static embed_bool conf_dhcp(embed_u8 *work)
     Dhcp4Io *const dhcp = IDEMIP_DHCP4_IO(client);
     if (dhcp->state == IDEMIP_DHCP4_INIT)
     {
-        dhcp->offered_ip = ctx->remembered;
+        dhcp->offered_ip = ctx->lease.remembered;
         dhcp->start_args = (Dhcp4StartArgs){.xid = conf_random(work), .now_ms = ctx->now_ms, .rand = conf_random(work)};
         Dhcp4.start(client);
         if (dhcp->status != IDEMIP_OK)
         {
             return EMBED_FALSE;
         }
-        ctx->remembered = 0u;
+        ctx->lease.remembered = 0u;
         return EMBED_TRUE;
     }
     // RFC 2131 sec 3.1: "The client SHOULD notify the user that the initialization process has failed and is
@@ -978,7 +1004,8 @@ static void conf_claim(embed_u8 *work)
     const AutoIpIo *const local = IDEMIP_AUTOIP_IO(CONF_CTX(work)->cfg.autoip);
     if (local->claim)
     {
-        const ConfRow row = {.addr = local->ipaddr, .mask = IDEMIP_AUTOIP_NETMASK, .defense = IDEMIP_ACD_DEFEND_ONCE};
+        const ConfRow row = {
+            .addr = local->ipaddr, .netmask = IDEMIP_AUTOIP_NETMASK, .defense = IDEMIP_ACD_DEFEND_ONCE};
         conf_set(work, CONF_LOCAL, &row);
     }
 }
@@ -1264,9 +1291,9 @@ static embed_bool conf_run(embed_u8 *work, embed_u8 index)
 // The routes and the servers of the last DHCPACK have no more use.
 static void conf_forget(ConfCtx *ctx)
 {
-    ctx->route_count = 0u;
+    ctx->lease.route_count = 0u;
 #if IDEMIP_RUNS_RESOLVER
-    ctx->dns_count = 0u;
+    ctx->lease.dns_count = 0u;
 #endif
 }
 #endif
@@ -1281,8 +1308,8 @@ static void conf_down(embed_u8 *work)
     ConfCtx *const ctx = CONF_CTX(work);
     ctx->up = EMBED_FALSE;
 #if IDEMIP_ENABLE_IRDP_ROUTER
-    ctx->advert_len = 0u;
-    ctx->gone_count = 0u;
+    ctx->router.len = 0u;
+    ctx->router.gone_count = 0u;
 #endif
 #if IDEMIP_ENABLE_UDP
     const ConfRow *const first = CONF_ROW_AT(work, CONF_FIRST);
@@ -1291,10 +1318,10 @@ static void conf_down(embed_u8 *work)
         const IdemIpDhcp4Cfg *const cfg = IDEMIP_DHCP4_IO(ctx->cfg.dhcp4)->bind_args.cfg;
         // RFC 7844 sec 3.3: an anonymous client does not ask for an address that it had.
         const embed_bool again = (embed_bool)(first->state == CONF_USED && !ctx->fixed && !cfg->anonymous);
-        ctx->remembered = again ? first->addr : 0u;
+        ctx->lease.remembered = again ? first->addr : 0u;
         Dhcp4.stop(ctx->cfg.dhcp4);
     }
-    ctx->msg_len = 0u;
+    ctx->lease.msg_len = 0u;
 #endif
     if (ctx->cfg.autoip != EMBED_NULL)
     {
@@ -1446,17 +1473,17 @@ void idemip_ip4_config_bind(embed_u8 *work)
     if (args->irdp_router != EMBED_NULL)
     {
         ConfCtx *const ctx = CONF_CTX(work);
-        mmgr_buf_zero(&ctx->variables, EMBED_SIZEOF(ctx->variables));
+        mmgr_buf_zero(&ctx->router.cfg, EMBED_SIZEOF(ctx->router.cfg));
         if (args->irdp_cfg != EMBED_NULL)
         {
-            EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &ctx->variables, .src = args->irdp_cfg,
-                       .bytes = EMBED_SIZEOF(ctx->variables));
+            EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &ctx->router.cfg, .src = args->irdp_cfg,
+                       .bytes = EMBED_SIZEOF(ctx->router.cfg));
         }
-        ctx->variables.addresses = ctx->mine;
-        ctx->variables.count = 0u;
-        ctx->advertises = EMBED_FALSE;
+        ctx->router.cfg.addresses = ctx->router.own;
+        ctx->router.cfg.count = 0u;
+        ctx->router.on = EMBED_FALSE;
         IrdpRouterIo *const router = IDEMIP_IRDP_ROUTER_IO(args->irdp_router);
-        router->bind_args.cfg = &ctx->variables;
+        router->bind_args.cfg = &ctx->router.cfg;
         IrdpRouter.bind(args->irdp_router);
         if (router->status != IDEMIP_OK)
         {
@@ -1470,8 +1497,8 @@ void idemip_ip4_config_bind(embed_u8 *work)
     if (args->irdp_host != EMBED_NULL)
     {
         ConfCtx *const ctx = CONF_CTX(work);
-        ctx->routers = (IrdpHostCfg){.addresses = ctx->own, .broadcast = args->irdp_broadcast};
-        IDEMIP_IRDP_HOST_IO(args->irdp_host)->bind_args.cfg = &ctx->routers;
+        ctx->host.cfg = (IrdpHostCfg){.addresses = ctx->host.own, .broadcast = args->irdp_broadcast};
+        IDEMIP_IRDP_HOST_IO(args->irdp_host)->bind_args.cfg = &ctx->host.cfg;
         IrdpHost.bind(args->irdp_host);
     }
 #endif
@@ -1518,7 +1545,7 @@ void idemip_ip4_config_assign(embed_u8 *work)
     if (there && row->state != CONF_FAILED)
     {
         const ConfRow before = *row;
-        row->mask = args.mask;
+        row->netmask = args.netmask;
         row->gw = args.first ? args.gw : 0u;
         if (row->state == CONF_USED && !conf_put(work, index))
         {
@@ -1537,13 +1564,13 @@ void idemip_ip4_config_assign(embed_u8 *work)
         {
             Dhcp4.stop(ctx->cfg.dhcp4);
         }
-        ctx->msg_len = 0u;
+        ctx->lease.msg_len = 0u;
         conf_forget(ctx);
 #endif
         ctx->fixed = EMBED_TRUE;
     }
     const ConfRow with = {
-        .addr = args.addr, .mask = args.mask, .gw = args.first ? args.gw : 0u, .defense = args.defense};
+        .addr = args.addr, .netmask = args.netmask, .gw = args.first ? args.gw : 0u, .defense = args.defense};
     conf_set(work, index, &with);
     io->status = IDEMIP_OK;
 }
@@ -1576,7 +1603,7 @@ void idemip_ip4_config_remove(embed_u8 *work)
         {
             Dhcp4.stop(ctx->cfg.dhcp4);
         }
-        ctx->msg_len = 0u;
+        ctx->lease.msg_len = 0u;
         conf_forget(ctx);
 #endif
     }
@@ -1605,10 +1632,10 @@ void idemip_ip4_config_release(embed_u8 *work)
         (void)conf_build(work);
     }
     Dhcp4.stop(ctx->cfg.dhcp4);
-    ctx->msg_len = 0u;
-    ctx->remembered = 0u;
-    ctx->off = EMBED_TRUE;
-    ctx->asks = EMBED_FALSE;
+    ctx->lease.msg_len = 0u;
+    ctx->lease.remembered = 0u;
+    ctx->lease.off = EMBED_TRUE;
+    ctx->lease.informs = EMBED_FALSE;
     if (!ctx->fixed)
     {
         conf_end(work, CONF_FIRST, CONF_FREE);
@@ -1625,7 +1652,7 @@ void idemip_ip4_config_request(embed_u8 *work)
     Ip4ConfigIo *const io = CONF_IO(work);
     if (conf_begin(work, io->tick_args.now_ms, io->tick_args.rand) && CONF_CTX(work)->cfg.dhcp4 != EMBED_NULL)
     {
-        CONF_CTX(work)->off = EMBED_FALSE;
+        CONF_CTX(work)->lease.off = EMBED_FALSE;
         io->status = IDEMIP_OK;
     }
 }
@@ -1642,8 +1669,8 @@ void idemip_ip4_config_inform(embed_u8 *work)
     Ip4ConfigIo *const io = CONF_IO(work);
     if (conf_begin(work, io->tick_args.now_ms, io->tick_args.rand) && CONF_CTX(work)->cfg.dhcp4 != EMBED_NULL)
     {
-        CONF_CTX(work)->asks = EMBED_TRUE;
-        CONF_CTX(work)->asked = EMBED_FALSE;
+        CONF_CTX(work)->lease.informs = EMBED_TRUE;
+        CONF_CTX(work)->lease.informed = EMBED_FALSE;
         io->status = IDEMIP_OK;
     }
 }
@@ -1684,13 +1711,14 @@ void idemip_ip4_config_dhcp_in(embed_u8 *work)
         // The routes of each DHCPACK take the place of those before it.
         conf_route(work, EMBED_FALSE);
         // Explicit cast narrows the count, which IDEMIP_DHCP4_ROUTE_MAX bounds.
-        ctx->route_count = (embed_u8)dhcp->route_count;
+        ctx->lease.route_count = (embed_u8)dhcp->route_count;
         EMBED_CALL(memor.cpy, MemoriaCfg, .dst = conf_routes(work), .src = dhcp->routes,
                    .bytes = (embed_word)dhcp->route_count * EMBED_SIZEOF(Dhcp4Route));
 #if IDEMIP_RUNS_RESOLVER
         // Explicit cast narrows the count, which IDEMIP_DHCP4_DNS_MAX bounds.
-        ctx->dns_count = (embed_u8)dhcp->dns_count;
-        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = ctx->dns, .src = dhcp->dns, .bytes = EMBED_SIZEOF(ctx->dns));
+        ctx->lease.dns_count = (embed_u8)dhcp->dns_count;
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = ctx->lease.dns, .src = dhcp->dns,
+                   .bytes = EMBED_SIZEOF(ctx->lease.dns));
 #endif
         conf_tell(work, IDEMIP_IP4_CONFIG_EV_LEASE);
     }
@@ -1791,7 +1819,7 @@ void idemip_ip4_config_advertise(embed_u8 *work)
         return;
     }
     // With no address yet, the start comes with the first one.
-    CONF_CTX(work)->advertises = EMBED_TRUE;
+    CONF_CTX(work)->router.on = EMBED_TRUE;
     IrdpRouter.start(CONF_CTX(work)->cfg.irdp_router);
     io->status = IDEMIP_OK;
 }
@@ -1807,7 +1835,7 @@ void idemip_ip4_config_cease(embed_u8 *work)
     {
         return;
     }
-    CONF_CTX(work)->advertises = EMBED_FALSE;
+    CONF_CTX(work)->router.on = EMBED_FALSE;
     (void)conf_router(work);
     IrdpRouter.stop(CONF_CTX(work)->cfg.irdp_router);
     io->status = IDEMIP_OK;
@@ -1916,7 +1944,7 @@ static embed_u32 conf_until_local(embed_u8 *work)
 static embed_u32 conf_until_dhcp(embed_u8 *work)
 {
     const ConfCtx *const ctx = CONF_CTX(work);
-    if (ctx->msg_len != 0u)
+    if (ctx->lease.msg_len != 0u)
     {
         return 0u;
     }
@@ -1929,7 +1957,7 @@ static embed_u32 conf_until_dhcp(embed_u8 *work)
     {
         return IDEMIP_TIMEOUT_FOREVER;
     }
-    if (informs && !ctx->asked)
+    if (informs && !ctx->lease.informed)
     {
         return 0u;
     }
@@ -1953,7 +1981,7 @@ static embed_u32 conf_until_advert(embed_u8 *work)
     }
     const IrdpRouterIo *const router = conf_router(work);
     IrdpRouter.wait(ctx->cfg.irdp_router);
-    return (ctx->advert_len != 0u) ? 0u : router->until_ms;
+    return (ctx->router.len != 0u) ? 0u : router->until_ms;
 }
 #endif
 
@@ -1999,7 +2027,7 @@ void idemip_ip4_config_wait(embed_u8 *work)
     {
         const IrdpHostIo *const list = conf_routers(work);
         IrdpHost.wait(CONF_CTX(work)->cfg.irdp_host);
-        const embed_u32 routers = (CONF_CTX(work)->ask_dst != 0u) ? 0u : list->until_ms;
+        const embed_u32 routers = (CONF_CTX(work)->host.dst != 0u) ? 0u : list->until_ms;
         io->until_ms = (routers < io->until_ms) ? routers : io->until_ms;
     }
 #endif

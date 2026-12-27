@@ -47,14 +47,14 @@ EMBED_ENUM_BYTE(IdemIpIrdpState,
  * @brief One address of the interface.
  *
  * @var IrdpRouterAddress::addr       the address, host order
- * @var IrdpRouterAddress::mask       its subnet mask, host order
+ * @var IrdpRouterAddress::netmask       its subnet mask, host order
  * @var IrdpRouterAddress::preference PreferenceLevel, where a higher value is a better router. Its default is 0
  * @var IrdpRouterAddress::hidden     the Advertise flag at FALSE. Its default is TRUE, which is a zero here
  */
 typedef struct
 {
     embed_u32 addr;
-    embed_u32 mask;
+    embed_u32 netmask;
     embed_i32 preference;
     embed_bool hidden;
 } IrdpRouterAddress;

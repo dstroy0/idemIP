@@ -281,7 +281,7 @@ void test_an_uncleared_borrow_is_refused(void)
     IDEMIP_NETIF_IO(work_a)->if_args.mtu = 1500u;
     IDEMIP_NETIF_IO(work_a)->addr4_args.index = 0u;
     IDEMIP_NETIF_IO(work_a)->addr4_args.addr = 0x0A000001u;
-    IDEMIP_NETIF_IO(work_a)->addr4_args.mask = 0xFFFFFF00u;
+    IDEMIP_NETIF_IO(work_a)->addr4_args.netmask = 0xFFFFFF00u;
     IDEMIP_NETIF_IO(work_a)->addr4_args.gw = 0u;
     IDEMIP_NETIF_IO(work_a)->addr6_args.index = 0u;
     IDEMIP_NETIF_IO(work_a)->addr6_args.slot = 0u;
@@ -612,7 +612,7 @@ static void addr4(embed_u8 *w, embed_u8 index, embed_u32 addr, embed_u32 mask, e
 {
     IDEMIP_NETIF_IO(w)->addr4_args.index = index;
     IDEMIP_NETIF_IO(w)->addr4_args.addr = addr;
-    IDEMIP_NETIF_IO(w)->addr4_args.mask = mask;
+    IDEMIP_NETIF_IO(w)->addr4_args.netmask = mask;
     IDEMIP_NETIF_IO(w)->addr4_args.gw = gw;
     Netif.set_addr4(w);
 }
@@ -656,7 +656,7 @@ static embed_u32 near4(embed_u8 index, embed_u32 peer)
 
 static IdemIpStatus more4(embed_u8 index, embed_u32 addr, embed_u32 mask)
 {
-    IDEMIP_NETIF_IO(work_a)->addr4_args = (NetifAddr4Args){.addr = addr, .mask = mask, .index = index};
+    IDEMIP_NETIF_IO(work_a)->addr4_args = (NetifAddr4Args){.addr = addr, .netmask = mask, .index = index};
     Netif.add_addr4(work_a);
     return IDEMIP_NETIF_IO(work_a)->status;
 }
@@ -930,7 +930,7 @@ void test_a_rebind_lands_where_its_operands_name(void)
     TEST_ASSERT_EQUAL_UINT16(1280u, IDEMIP_NETIF_IO(work_a)->mtu);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(g_mac_b, IDEMIP_NETIF_IO(work_a)->hwaddr, IDEMIP_MAC_LEN);
     TEST_ASSERT_EQUAL_HEX32(0u, IDEMIP_NETIF_IO(work_a)->addr);
-    TEST_ASSERT_EQUAL_HEX32(0u, IDEMIP_NETIF_IO(work_a)->mask);
+    TEST_ASSERT_EQUAL_HEX32(0u, IDEMIP_NETIF_IO(work_a)->netmask);
     TEST_ASSERT_EQUAL_HEX32(0u, IDEMIP_NETIF_IO(work_a)->gw);
 }
 
@@ -1000,7 +1000,7 @@ void test_set_addr4_round_trips_through_get(void)
     get(work_a, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status);
     TEST_ASSERT_EQUAL_HEX32(V4_HOST, IDEMIP_NETIF_IO(work_a)->addr);
-    TEST_ASSERT_EQUAL_HEX32(V4_MASK, IDEMIP_NETIF_IO(work_a)->mask);
+    TEST_ASSERT_EQUAL_HEX32(V4_MASK, IDEMIP_NETIF_IO(work_a)->netmask);
     TEST_ASSERT_EQUAL_HEX32(V4_GW, IDEMIP_NETIF_IO(work_a)->gw);
 }
 
@@ -1433,7 +1433,7 @@ void test_an_interface_has_more_than_one_address(void)
     TEST_ASSERT_EQUAL_HEX32(V4_HOST, IDEMIP_NETIF_IO(work_a)->addr);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, slot4(0u, 1u));
     TEST_ASSERT_EQUAL_HEX32(V4_HOST2, IDEMIP_NETIF_IO(work_a)->addr);
-    TEST_ASSERT_EQUAL_HEX32(V4_MASK, IDEMIP_NETIF_IO(work_a)->mask);
+    TEST_ASSERT_EQUAL_HEX32(V4_MASK, IDEMIP_NETIF_IO(work_a)->netmask);
 #else
     TEST_IGNORE_MESSAGE("an interface has one address in this build");
 #endif
@@ -1449,9 +1449,9 @@ void test_a_peer_has_the_address_of_its_own_network(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, more4(0u, V4_NET2 | 0x105u, V4_MASK));
     TEST_ASSERT_EQUAL_HEX32(V4_HOST, near4(0u, V4_ON_LINK));
     TEST_ASSERT_EQUAL_HEX32(V4_HOST2, near4(0u, V4_NET2 | 9u));
-    TEST_ASSERT_EQUAL_HEX32(0xFFF00000u, IDEMIP_NETIF_IO(work_a)->mask);
+    TEST_ASSERT_EQUAL_HEX32(0xFFF00000u, IDEMIP_NETIF_IO(work_a)->netmask);
     TEST_ASSERT_EQUAL_HEX32(V4_NET2 | 0x105u, near4(0u, V4_NET2 | 0x109u));
-    TEST_ASSERT_EQUAL_HEX32(V4_MASK, IDEMIP_NETIF_IO(work_a)->mask);
+    TEST_ASSERT_EQUAL_HEX32(V4_MASK, IDEMIP_NETIF_IO(work_a)->netmask);
     TEST_ASSERT_EQUAL_HEX32_MESSAGE(V4_HOST, near4(0u, 0x08080808u), "a peer on no network has the first address");
     TEST_ASSERT_EQUAL_HEX32(0u, near4(1u, V4_ON_LINK));
     // The order of the two networks does not decide.
@@ -1480,7 +1480,7 @@ void test_the_addresses_of_an_interface_have_a_bound(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, more4(0u, V4_HOST2, V4_MASK));
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, more4(0u, V4_NET2 | 0x105u, 0xFFFF0000u), "it is in its slot already");
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, slot4(0u, 1u));
-    TEST_ASSERT_EQUAL_HEX32(0xFFFF0000u, IDEMIP_NETIF_IO(work_a)->mask);
+    TEST_ASSERT_EQUAL_HEX32(0xFFFF0000u, IDEMIP_NETIF_IO(work_a)->netmask);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, more4(1u, V4_HOST2, V4_MASK), "the other interface has its own");
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, less4(1u, V4_HOST2));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, less4(0u, V4_NET2 | 0x105u));
@@ -2021,7 +2021,7 @@ void test_the_mask_says_which_fields_the_rule_reads(void)
     // A mask of all ones: the address is its own prefix and there is no host field at all.
     IDEMIP_NETIF_IO(work_a)->addr4_args.index = 0u;
     IDEMIP_NETIF_IO(work_a)->addr4_args.addr = 0x0A000001u;
-    IDEMIP_NETIF_IO(work_a)->addr4_args.mask = 0xFFFFFFFFu;
+    IDEMIP_NETIF_IO(work_a)->addr4_args.netmask = 0xFFFFFFFFu;
     IDEMIP_NETIF_IO(work_a)->addr4_args.gw = 0u;
     Netif.set_addr4(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status,
@@ -2029,20 +2029,20 @@ void test_the_mask_says_which_fields_the_rule_reads(void)
 
     // { 0, 0 }, the initialization case.
     IDEMIP_NETIF_IO(work_a)->addr4_args.addr = 0u;
-    IDEMIP_NETIF_IO(work_a)->addr4_args.mask = 0u;
+    IDEMIP_NETIF_IO(work_a)->addr4_args.netmask = 0u;
     Netif.set_addr4(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status, "the initialization case was refused");
 
     // A <Network-number> of all zeros under an eight-bit mask.
     IDEMIP_NETIF_IO(work_a)->addr4_args.addr = 0x00000001u;
-    IDEMIP_NETIF_IO(work_a)->addr4_args.mask = 0xFF000000u;
+    IDEMIP_NETIF_IO(work_a)->addr4_args.netmask = 0xFF000000u;
     Netif.set_addr4(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status,
                                   "an address whose network field is all zeros was taken");
 
     // A network of all ones under a mask of eight bits.
     IDEMIP_NETIF_IO(work_a)->addr4_args.addr = 0xFF000001u;
-    IDEMIP_NETIF_IO(work_a)->addr4_args.mask = 0xFF000000u;
+    IDEMIP_NETIF_IO(work_a)->addr4_args.netmask = 0xFF000000u;
     Netif.set_addr4(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status,
                                   "an address whose network field is all ones was taken");
@@ -2065,11 +2065,11 @@ void test_a_mask_that_is_no_prefix_is_refused(void)
     up(work_a, 0u, phy_a, g_mac_a, 1500u);
     for (unsigned i = 0u; i < 7u; i++)
     {
-        IDEMIP_NETIF_IO(work_a)->addr4_args = (NetifAddr4Args){.index = 0u, .addr = 0x0A010203u, .mask = row[i][0]};
+        IDEMIP_NETIF_IO(work_a)->addr4_args = (NetifAddr4Args){.index = 0u, .addr = 0x0A010203u, .netmask = row[i][0]};
         Netif.set_addr4(work_a);
         TEST_ASSERT_EQUAL_INT(row[i][1], IDEMIP_NETIF_IO(work_a)->status);
     }
-    IDEMIP_NETIF_IO(work_a)->addr4_args = (NetifAddr4Args){.index = 0u, .addr = 0x0A020304u, .mask = 0xFF00FF00u};
+    IDEMIP_NETIF_IO(work_a)->addr4_args = (NetifAddr4Args){.index = 0u, .addr = 0x0A020304u, .netmask = 0xFF00FF00u};
     Netif.add_addr4(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status);
 }

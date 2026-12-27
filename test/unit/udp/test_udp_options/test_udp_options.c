@@ -55,7 +55,7 @@ static embed_word area(embed_word data, const embed_u8 *opts, embed_word count)
     {
         g_dgram[ocs + 2u + i] = opts[i];
     }
-    const embed_word len = (embed_word)((embed_word)ocs + 2u + count);
+    const embed_word len = (embed_word)(ocs + 2u + count);
     // The length of the area has the octet of alignment in it.
     const embed_u16 sum = (embed_u16)~sum16(g_dgram + ocs, len - ocs, (embed_u32)(len - 8u - data));
     g_dgram[ocs] = (embed_u8)(sum >> 8);

@@ -410,7 +410,7 @@ void test_recv_refuses_an_out_buffer_short_of_the_whole_reply(void)
 {
     const embed_word len = put_echo6(PEER6, HOST6, (embed_u8)IDEMIP_ICMP6_ECHO_REQUEST, 1u, 1u, 64u);
     load_recv(work_a);
-    IDEMIP_ICMP6_IN_IO(work_a)->recv_args.out_cap = (embed_word)((embed_word)len - 1u);
+    IDEMIP_ICMP6_IN_IO(work_a)->recv_args.out_cap = (embed_word)(len - 1u);
     Icmp6In.recv(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ICMP6_IN_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT(0u, IDEMIP_ICMP6_IN_IO(work_a)->out_len);

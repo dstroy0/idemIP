@@ -316,12 +316,12 @@ static const Ip4ForwardIo *forward_decide4(embed_u8 *work, const ForwardWay4 *wa
                           .ll_multicast = forward_link_multicast(args->link_dst)};
     const NetifIo *nf = forward_netif(work, args->netif, idemip_ip4_src(ask.hdr));
     ask.in_addr = nf->addr;
-    ask.in_mask = nf->mask;
+    ask.in_mask = nf->netmask;
     if (routed)
     {
         nf = forward_netif(work, way->path.netif, idemip_ip4_dst(ask.hdr));
         ask.out_addr = nf->addr;
-        ask.out_mask = nf->mask;
+        ask.out_mask = nf->netmask;
     }
     IDEMIP_IP4_FORWARD_IO(unit)->fwd_args = ask;
     Ip4Forward.decide(unit);

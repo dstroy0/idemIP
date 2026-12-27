@@ -158,7 +158,7 @@ static void setup_ip4_addr(unsigned density_pct, unsigned pattern)
     IDEMIP_IP4_ADDR_IO(g_borrow)->classify_args.addr = a;
     IDEMIP_IP4_ADDR_IO(g_borrow)->match_args.addr = a;
     IDEMIP_IP4_ADDR_IO(g_borrow)->match_args.net = a & 0xFFFFFF00u;
-    IDEMIP_IP4_ADDR_IO(g_borrow)->match_args.mask = 0xFFFFFF00u;
+    IDEMIP_IP4_ADDR_IO(g_borrow)->match_args.netmask = 0xFFFFFF00u;
 }
 
 static void run_ip4_addr_classify(void)
@@ -191,7 +191,7 @@ static void setup_ip4_route(unsigned density_pct, unsigned pattern)
     {
         Ip4RouteIo *io = IDEMIP_IP4_ROUTE_IO(g_borrow);
         io->add_args.dst = 0x0A000000u | ((embed_u32)i << 16);
-        io->add_args.mask = 0xFFFF0000u;
+        io->add_args.netmask = 0xFFFF0000u;
         io->add_args.gw = 0u;
         io->add_args.metric = (embed_u16)i;
         io->add_args.netif = 0u;

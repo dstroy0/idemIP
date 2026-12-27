@@ -69,7 +69,7 @@ static const embed_u8 nat64_well_known[IDEMIP_NAT64_PREFIX_BYTES] = {0x00u, 0x64
 typedef struct
 {
     embed_u32 net;
-    embed_u32 mask;
+    embed_u32 netmask;
 } Nat64Block;
 
 #define NAT64_BLOCKS 15u
@@ -131,7 +131,7 @@ static embed_bool nat64_pair_ok(const embed_u8 *prefix, embed_u8 len, embed_u32 
     }
     for (embed_u32 at = 0u; at < NAT64_BLOCKS; at++)
     {
-        if ((ip4 & nat64_not_global[at].mask) == nat64_not_global[at].net)
+        if ((ip4 & nat64_not_global[at].netmask) == nat64_not_global[at].net)
         {
             return EMBED_FALSE;
         }

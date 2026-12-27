@@ -268,7 +268,7 @@ static void wire_units(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ni->status);
     ni->addr4_args.index = 0u;
     ni->addr4_args.addr = LOCAL_IP4;
-    ni->addr4_args.mask = NETMASK4;
+    ni->addr4_args.netmask = NETMASK4;
     ni->addr4_args.gw = REMOTE_IP4;
     Netif.set_addr4(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ni->status);
@@ -1279,7 +1279,7 @@ void test_the_drain_takes_a_frame_addressed_to_our_directed_broadcast(void)
     Ip4AddrIo *ia = IDEMIP_IP4_ADDR_IO(ip4_addr_mem);
     ia->match_args.addr = LOCAL_IP4 | ~NETMASK4;
     ia->match_args.net = LOCAL_IP4;
-    ia->match_args.mask = NETMASK4;
+    ia->match_args.netmask = NETMASK4;
     Ip4Addr.match(ip4_addr_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ia->status);
     TEST_ASSERT_TRUE_MESSAGE(ia->is_broadcast, "the all-ones host part is the subnet's directed broadcast");

@@ -75,13 +75,13 @@ EMBED_ENUM_BYTE(IdemIpIp4RouteState,
  */
 typedef struct
 {
-    embed_u32 dst;    ///< the destination, RFC 1122 sec 3.3.1.3 field (2)
-    embed_u32 mask;   ///< the address mask, sec 3.3.1.1 (a)
-    embed_u32 gw;     ///< the next-hop gateway, field (4)
-    embed_u16 metric; ///< which of two rows matching the same destination is preferred
-    embed_u8 netif;   ///< the interface whose address is field (1)
-    embed_u8 tos;     ///< the Type of Service, field (3)
-    embed_u8 flags;   ///< IDEMIP_IP4_ROUTE_F_*
+    embed_u32 dst;     ///< the destination, RFC 1122 sec 3.3.1.3 field (2)
+    embed_u32 netmask; ///< the address mask, sec 3.3.1.1 (a)
+    embed_u32 gw;      ///< the next-hop gateway, field (4)
+    embed_u16 metric;  ///< which of two rows matching the same destination is preferred
+    embed_u8 netif;    ///< the interface whose address is field (1)
+    embed_u8 tos;      ///< the Type of Service, field (3)
+    embed_u8 flags;    ///< IDEMIP_IP4_ROUTE_F_*
 } Ip4RouteAddArgs;
 
 /**
@@ -91,14 +91,14 @@ typedef struct
  * holds.
  *
  * @var Ip4RouteRemoveArgs::dst  the destination
- * @var Ip4RouteRemoveArgs::mask its mask
+ * @var Ip4RouteRemoveArgs::netmask its mask
  * @var Ip4RouteRemoveArgs::gw   the gateway of the rows to drop, or 0 for each gateway. One default gateway of the list
  * of RFC 1122 sec 3.3.1.6 goes with this, and the others stay
  */
 typedef struct
 {
     embed_u32 dst;
-    embed_u32 mask;
+    embed_u32 netmask;
     embed_u32 gw;
 } Ip4RouteRemoveArgs;
 
@@ -334,7 +334,7 @@ EMBED_STATIC_ASSERT(IDEMIP_IP4_ROUTES < IDEMIP_IP4_ROUTE_INDEX_NONE,
  *
  *   Ip4Route.clear(work);
  *   IDEMIP_IP4_ROUTE_IO(work)->add_args.dst = 0u;   // the default route
- *   IDEMIP_IP4_ROUTE_IO(work)->add_args.mask = 0u;
+ *   IDEMIP_IP4_ROUTE_IO(work)->add_args.netmask = 0u;
  *   IDEMIP_IP4_ROUTE_IO(work)->add_args.gw = gateway;
  *   IDEMIP_IP4_ROUTE_IO(work)->add_args.flags = IDEMIP_IP4_ROUTE_F_GATEWAY;
  *   Ip4Route.add(work);

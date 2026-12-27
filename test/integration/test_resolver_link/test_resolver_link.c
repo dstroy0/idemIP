@@ -223,7 +223,8 @@ static void send_stream(Call *c, const embed_u8 *data, embed_word len)
         const embed_word now = (left < g_tcp.piece) ? left : g_tcp.piece;
         if (g_tcp.swaps && left > now)
         {
-            const embed_word after = (embed_word)((left - now < g_tcp.piece) ? left - now : g_tcp.piece);
+            const embed_word rest = left - now;
+            const embed_word after = (rest < g_tcp.piece) ? rest : g_tcp.piece;
             speak(c, IDEMIP_TCP_ACK, c->snd_nxt + (embed_u32)now, data + at + now, after);
         }
         speak(c, IDEMIP_TCP_ACK, c->snd_nxt, data + at, now);
@@ -310,7 +311,7 @@ static void blame(const embed_u8 *quoted)
     const DispatchIo *const io = IDEMIP_DISPATCH_IO(u.dispatch);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_PCB_NONE, io->pcb_kind, "the application heard of the connection");
 #if IDEMIP_ENABLE_TCP_ICMP
-    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_NONE, io->tcp_icmp);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_NONE, io->tcp_icmp_verdict);
 #endif
 }
 
@@ -444,9 +445,9 @@ void tearDown(void)
 
 static const ResolverIo *resolve(const char *name)
 {
-    ResolverIo *const io = IDEMIP_RESOLVER_IO(u.resolver);
+    ResolverIo *const io = IDEMIP_RESOLVER_IO(u.names.resolver);
     io->name_args = (ResolverNameArgs){.name = name, .type = IDEMIP_DNS_TYPE_A, .now_ms = g_now, .rand = draw()};
-    Resolver.resolve(u.resolver);
+    Resolver.resolve(u.names.resolver);
     return io;
 }
 
@@ -466,10 +467,10 @@ static void know_the_server(void)
     if (g_alone)
     {
         static const embed_u8 server[4] = {192u, 0u, 2u, 2u};
-        IDEMIP_RESOLVER_IO(u.resolver)->learn_args =
+        IDEMIP_RESOLVER_IO(u.names.resolver)->learn_args =
             (ResolverLearnArgs){.addrs = server, .count = 1u, .source = IDEMIP_RESOLVER_FIXED};
-        Resolver.learn(u.resolver);
-        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_RESOLVER_IO(u.resolver)->status);
+        Resolver.learn(u.names.resolver);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_RESOLVER_IO(u.names.resolver)->status);
     }
     (void)resolve("first.example");
     run_for(5u);
@@ -578,9 +579,9 @@ void test_a_question_waits_for_the_lease(void)
 #if IDEMIP_ENABLE_DNS_PTR
 static const ResolverIo *reverse(const embed_u8 *addr, embed_bool ipv6)
 {
-    ResolverIo *const io = IDEMIP_RESOLVER_IO(u.resolver);
+    ResolverIo *const io = IDEMIP_RESOLVER_IO(u.names.resolver);
     io->reverse_args = (ResolverReverseArgs){.addr = addr, .now_ms = g_now, .rand = draw(), .ipv6 = ipv6};
-    Resolver.reverse(u.resolver);
+    Resolver.reverse(u.names.resolver);
     return io;
 }
 
@@ -629,7 +630,7 @@ void test_an_address_has_the_name_of_its_host(void)
         TEST_ASSERT_EQUAL_UINT(i + 1u, g_asks);
         asked_for(&g_asked[i], names[i]);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, reverse(addr, ipv6)->status);
-        TEST_ASSERT_EQUAL_STRING("host.example", IDEMIP_RESOLVER_IO(u.resolver)->text);
+        TEST_ASSERT_EQUAL_STRING("host.example", IDEMIP_RESOLVER_IO(u.names.resolver)->text);
     }
     TEST_ASSERT_NULL(resolve(NAME)->text);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, reverse(EMBED_NULL, EMBED_FALSE)->status);
@@ -659,10 +660,10 @@ void test_a_static_address_gets_the_servers_of_its_network(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, assign(STATIC, GATEWAY, EMBED_TRUE));
     link_goes(EMBED_TRUE);
     run_for(20000u);
-    TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_RESOLVER_IO(u.resolver)->servers);
+    TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_RESOLVER_IO(u.names.resolver)->servers);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, inform());
     run_for(1000u);
-    TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_RESOLVER_IO(u.resolver)->servers);
+    TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_RESOLVER_IO(u.names.resolver)->servers);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, resolve(NAME)->status);
     run_for(1000u);
     has_answer(resolve(NAME), ANSWER);
@@ -674,11 +675,11 @@ void test_the_servers_go_with_the_lease(void)
 {
     g_lease_s = 100u;
     lease_up();
-    TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_RESOLVER_IO(u.resolver)->servers);
+    TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_RESOLVER_IO(u.names.resolver)->servers);
     g_serves = EMBED_FALSE;
     run_for(110000u);
     TEST_ASSERT_FALSE(has(LEASE));
-    TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_RESOLVER_IO(u.resolver)->servers);
+    TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_RESOLVER_IO(u.names.resolver)->servers);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, resolve(NAME)->status);
     run_for(100u);
     TEST_ASSERT_EQUAL_UINT(0u, g_asks);
@@ -865,11 +866,11 @@ void test_a_question_waits_for_room_in_the_send_path(void)
 static unsigned tcbs(void)
 {
     unsigned found = 0u;
-    TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(u.tcp_pcb);
+    TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(u.tcp.pcb);
     for (embed_u16 i = 0u; i < IDEMIP_TCP_PCBS; i++)
     {
         tp->pcb_args.index = i;
-        TcpPcb.load(u.tcp_pcb);
+        TcpPcb.load(u.tcp.pcb);
         found += (tp->status == IDEMIP_OK) ? 1u : 0u;
     }
     return found;
@@ -1123,11 +1124,11 @@ void test_a_question_with_no_tcb_fails(void)
 #if IDEMIP_ENABLE_TCP
     lease_up();
     g_truncated = EMBED_TRUE;
-    TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(u.tcp_pcb);
+    TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(u.tcp.pcb);
     for (unsigned i = 0u; i < IDEMIP_TCP_PCBS; i++)
     {
         tp->open_args.ip_version = 4u;
-        TcpPcb.open(u.tcp_pcb);
+        TcpPcb.open(u.tcp.pcb);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
     }
     (void)resolve(NAME);
@@ -1187,7 +1188,7 @@ void test_an_open_that_is_refused_gives_the_tcb_back(void)
 {
 #if IDEMIP_ENABLE_TCP
     truncated(NAME);
-    TcpIsn.reset(u.isn);
+    TcpIsn.reset(u.tcp.isn);
     run_for(100u);
     TEST_ASSERT_EQUAL_UINT(0u, g_calls);
     TEST_ASSERT_EQUAL_UINT(0u, tcbs());
@@ -1203,15 +1204,15 @@ void test_a_question_with_no_place_in_the_queue(void)
 #if IDEMIP_ENABLE_TCP
     static const embed_u8 octet[1] = {0u};
     truncated(NAME);
-    TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(u.tcp_pcb);
+    TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(u.tcp.pcb);
     tp->open_args.ip_version = 4u;
-    TcpPcb.open(u.tcp_pcb);
+    TcpPcb.open(u.tcp.pcb);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
     const embed_u16 own = tp->index;
     do
     {
         tp->seg_args = (TcpPcbSegArgs){.data = octet, .pcb = own, .len = 1u};
-        TcpPcb.seg_alloc(u.tcp_pcb);
+        TcpPcb.seg_alloc(u.tcp.pcb);
     } while (tp->status == IDEMIP_OK);
     run_for(100u);
     ends_in_an_error(NAME);
@@ -1226,10 +1227,10 @@ void test_a_resolver_with_no_connections_fails_the_try(void)
 {
 #if IDEMIP_ENABLE_TCP
     truncated(NAME);
-    IDEMIP_RESOLVER_IO(u.resolver)->bind_args.tcp_out = EMBED_NULL;
-    IDEMIP_RESOLVER_IO(u.resolver)->bind_args.tcp_pcb = EMBED_NULL;
-    Resolver.bind(u.resolver);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_RESOLVER_IO(u.resolver)->status);
+    IDEMIP_RESOLVER_IO(u.names.resolver)->bind_args.tcp_out = EMBED_NULL;
+    IDEMIP_RESOLVER_IO(u.names.resolver)->bind_args.tcp_pcb = EMBED_NULL;
+    Resolver.bind(u.names.resolver);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_RESOLVER_IO(u.names.resolver)->status);
     run_for(100u);
     TEST_ASSERT_EQUAL_UINT(0u, g_calls);
 #else
@@ -1300,12 +1301,12 @@ void test_octets_past_the_window_end_the_connection(void)
         (void)resolve(NAME);
         run_for(100u);
         TEST_ASSERT_EQUAL_UINT(1u, tcbs());
-        ResolverIo *const io = IDEMIP_RESOLVER_IO(u.resolver);
+        ResolverIo *const io = IDEMIP_RESOLVER_IO(u.names.resolver);
         io->tcp_args = (ResolverTcpArgs){.data = (i == 0u) ? octets : EMBED_NULL,
                                          .now_ms = g_now,
                                          .pcb = 0u,
                                          .len = (i == 0u) ? (embed_u16)EMBED_SIZEOF(octets) : 1u};
-        Resolver.tcp_in(u.resolver);
+        Resolver.tcp_in(u.names.resolver);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
         run_for(5u);
         TEST_ASSERT_EQUAL_UINT(1u, g_call[0].resets);
@@ -1323,17 +1324,17 @@ void test_a_connection_of_the_application_is_news(void)
     embed_u8 local[4];
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = local, .val = LEASE, .width = MMGR_ENDIAN_32);
     lease_up();
-    TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(u.tcp_pcb);
+    TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(u.tcp.pcb);
     tp->open_args.ip_version = 4u;
-    TcpPcb.open(u.tcp_pcb);
+    TcpPcb.open(u.tcp.pcb);
     const embed_u16 own = tp->index;
     tp->bind_args = (TcpPcbAddrArgs){.ip = local, .port = 5000u, .index = own};
-    TcpPcb.bind(u.tcp_pcb);
+    TcpPcb.bind(u.tcp.pcb);
     tp->connect_args = (TcpPcbAddrArgs){.ip = remote, .port = 80u, .index = own};
-    TcpPcb.connect(u.tcp_pcb);
-    TcpOutIo *const out = IDEMIP_TCP_OUT_IO(u.tcp_out);
+    TcpPcb.connect(u.tcp.pcb);
+    TcpOutIo *const out = IDEMIP_TCP_OUT_IO(u.tcp.out);
     out->run_args = (TcpOutRunArgs){.pcb = own, .rcv_wnd = 1000u, .now_ms = g_now};
-    TcpOut.connect(u.tcp_out);
+    TcpOut.connect(u.tcp.out);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
     run_for(5000u);
     TEST_ASSERT_NOT_EQUAL_UINT(0u, g_tcp_news);
@@ -1347,6 +1348,6 @@ void test_a_configuration_with_no_resolver_tells_nobody(void)
 {
     g_alone = EMBED_TRUE;
     lease_up();
-    TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_RESOLVER_IO(u.resolver)->servers);
+    TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_RESOLVER_IO(u.names.resolver)->servers);
     know_the_server();
 }

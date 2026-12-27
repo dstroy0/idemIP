@@ -821,7 +821,7 @@ static const embed_u8 g_second_mac[IDEMIP_MAC_LEN] = {0x02u, 0u, 0u, 0u, 0u, 0x2
 static void second_address(void)
 {
     NetifIo *const nf = IDEMIP_NETIF_IO(r.netif);
-    nf->addr4_args = (NetifAddr4Args){.addr = SECOND_OWN, .mask = R4_MASK, .index = 0u};
+    nf->addr4_args = (NetifAddr4Args){.addr = SECOND_OWN, .netmask = R4_MASK, .index = 0u};
     Netif.add_addr4(r.netif);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nf->status);
 }

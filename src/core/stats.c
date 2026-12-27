@@ -339,7 +339,7 @@ void idemip_stats_icmp_bump(embed_u8 *work)
 }
 
 // Reports the counter of one ICMP type in io->value.
-void idemip_stats_icmp_read(embed_u8 *work)
+void idemip_stats_icmp_count(embed_u8 *work)
 {
     if (!work)
     {

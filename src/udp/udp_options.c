@@ -522,10 +522,10 @@ embed_word idemip_udp_options_build(const UdpOptionsBuildArgs *args)
     {
         return 0u;
     }
-    // Explicit casts narrow the offsets, which the test above holds at 65535 or less.
+    // The test above holds each offset at 65535 or less, and the explicit cast narrows the first one to its word.
     const embed_word ocs = (embed_word)(end + (end & 1u));
-    const embed_word behind = (embed_word)(end + used);
-    const embed_word whole = (embed_word)(behind + more);
+    const embed_word behind = end + used;
+    const embed_word whole = behind + more;
     const embed_word total = (!frag && args->min_len > whole) ? args->min_len : whole;
 
     // The zeros are the octet of alignment, the OCS that the sum starts with, EOL and the octets behind it.
@@ -563,8 +563,7 @@ embed_word idemip_udp_options_build(const UdpOptionsBuildArgs *args)
     if (!args->no_ocs)
     {
         // Explicit cast narrows the length of the area, which the test above holds at 16 bits.
-        const embed_u16 sum =
-            idemip_cksum_final(idemip_cksum_accum((embed_u32)(total - end), udp + ocs, (embed_word)(total - ocs)));
+        const embed_u16 sum = idemip_cksum_final(idemip_cksum_accum((embed_u32)(total - end), udp + ocs, total - ocs));
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = udp + ocs, .val = (sum == 0u) ? (embed_u16)0xFFFFu : sum,
                    .width = MMGR_ENDIAN_16);
     }

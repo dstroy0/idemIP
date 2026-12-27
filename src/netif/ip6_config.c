@@ -368,8 +368,8 @@ static embed_bool conf6_build(embed_u8 *work)
     Conf6Ctx *const ctx = CONF6_CTX(work);
     Dhcp6Io *const dhcp = conf6_client(work);
     embed_u8 *const datagram = work + IDEMIP_IP6_CONFIG_OFF_MSG;
-    dhcp->build_args = (Dhcp6BuildArgs){.out = datagram + IDEMIP_UDP_HDR_LEN,
-                                        .cap = (embed_word)IDEMIP_IP6_CONFIG_MSG_BYTES - IDEMIP_UDP_HDR_LEN};
+    dhcp->build_args =
+        (Dhcp6BuildArgs){.out = datagram + IDEMIP_UDP_HDR_LEN, .cap = IDEMIP_IP6_CONFIG_MSG_BYTES - IDEMIP_UDP_HDR_LEN};
     Dhcp6.build(ctx->cfg.dhcp6);
     if (dhcp->status != IDEMIP_OK)
     {

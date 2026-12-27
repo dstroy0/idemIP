@@ -605,7 +605,7 @@ void test_the_limits_of_a_private_exponent(void)
     for (embed_word at = 0u; at < 2u; at++)
     {
         const RsaKey key = key_of(row[at], EMBED_TRUE);
-        const embed_word from = (embed_word)((embed_word)key.modulus_len - 129u);
+        const embed_word from = (embed_word)(key.modulus_len - 129u);
         EMBED_CALL(memor.set, MemoriaCfg, .dst = g_exponent, .val = 0, .bytes = EMBED_SIZEOF(g_exponent));
         g_exponent[from] = bit[at];
         TEST_ASSERT_FALSE(rsa.pkcs1_sign(WORK, &key, &message, out)); // the limit is even

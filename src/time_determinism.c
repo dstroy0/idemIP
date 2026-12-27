@@ -95,7 +95,7 @@ typedef struct
  */
 EMBED_INLINE IdemIpPadSlot *td_slot(embed_u8 *pads)
 {
-    const embed_u32 place = (embed_u32)embed_thread_place() & (embed_u32)(IDEMIP_PAD_THREADS - 1u);
+    const embed_u32 place = embed_thread_place() & (embed_u32)(IDEMIP_PAD_THREADS - 1u);
     return (IdemIpPadSlot *)(void *)(pads + ((embed_word)place * IDEMIP_PAD_SLOT_BYTES));
 }
 

@@ -54,8 +54,7 @@ static Ip4SourceRouteFound ip4_source_route_find(const embed_u8 *hdr)
             continue;
         }
         // An option with no length octet has the length 0, which no option can have.
-        const embed_word option_len =
-            ((embed_word)(len - at) < IDEMIP_IP4_OPT_TLV_MIN) ? 0u : options[at + IP4_SOURCE_ROUTE_OFF_LEN];
+        const embed_word option_len = (at + IDEMIP_IP4_OPT_TLV_MIN > len) ? 0u : options[at + IP4_SOURCE_ROUTE_OFF_LEN];
         if (option_len < IDEMIP_IP4_OPT_TLV_MIN || option_len > len - at)
         {
             break;

@@ -1559,42 +1559,39 @@ void test_the_parse_takes_an_option_of_each_length(void)
     static const embed_u8 body[14] = {0u, 0u, 9u, 0u, 1u, 2u, 0xFFu, 0xFEu, 0xFDu, 1u, 1u, 1u, 1u, 1u};
     for (embed_u8 len = 2u; len <= 16u; len++)
     {
-        for (embed_u8 order = 0u; order < 2u; order++)
+        for (embed_u8 kind = 0u; kind < 4u; kind++)
         {
-            for (embed_u8 syn = 0u; syn < 2u; syn++)
+            const embed_u8 order = kind >> 1;
+            const embed_u8 syn = kind & 1u;
+            send_segment(&client, 1u, syn ? IDEMIP_TCP_SYN : IDEMIP_TCP_ACK, 0u, 0u, 0u);
+            g_wire[20] = order ? IDEMIP_TCP_OPT_ACCECN1 : IDEMIP_TCP_OPT_ACCECN0;
+            g_wire[21] = len;
+            EMBED_CALL(memor.cpy, MemoriaCfg, .dst = g_wire + 22, .src = body, .bytes = (embed_word)(len - 2u));
+            g_len = (embed_u16)(20u + ((len + 3u) & ~3u));
+            EMBED_CALL(
+                magna_extremitas.wr, EndianCfg, .dst = g_wire + IDEMIP_TCP_OFF_OFFS_FLAGS,
+                .val = (embed_u16)(((g_len >> 2) << IDEMIP_TCP_DOFF_SHIFT) | (syn ? IDEMIP_TCP_SYN : IDEMIP_TCP_ACK)),
+                .width = MMGR_ENDIAN_16);
+            EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_wire + IDEMIP_TCP_OFF_CKSUM, .val = 0u,
+                       .width = MMGR_ENDIAN_16);
+            EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_wire + IDEMIP_TCP_OFF_CKSUM,
+                       .val = idemip_tcp_cksum_compute(g_wire, g_len, CLIENT_IP4, SERVER_IP4), .width = MMGR_ENDIAN_16);
+            TcpInIo *const in = IDEMIP_TCP_IN_IO(server.in);
+            in->parse_args = (TcpInParseArgs){
+                .seg = g_wire, .local_ip = server.ip, .remote_ip = client.ip, .len = g_len, .ip_version = 4u};
+            TcpIn.parse(server.in);
+            TEST_ASSERT_EQUAL_INT(IDEMIP_OK, in->status);
+            TEST_ASSERT_EQUAL_INT(syn == 0u, (in->opts.present & IDEMIP_TCP_IN_OPT_ACCECN) != 0u);
+            const embed_u8 near = order ? IDEMIP_TCP_ACCECN_E1B : IDEMIP_TCP_ACCECN_E0B;
+            const embed_u8 far = order ? IDEMIP_TCP_ACCECN_E0B : IDEMIP_TCP_ACCECN_E1B;
+            const embed_u8 want = (embed_u8)(((len >= 5u) ? near : 0u) | ((len >= 8u) ? IDEMIP_TCP_ACCECN_CEB : 0u) |
+                                             ((len >= 11u) ? far : 0u));
+            TEST_ASSERT_EQUAL_HEX8(syn ? 0u : want, in->opts.accecn_fields);
+            if (!syn && len >= 11u)
             {
-                send_segment(&client, 1u, syn ? IDEMIP_TCP_SYN : IDEMIP_TCP_ACK, 0u, 0u, 0u);
-                g_wire[20] = order ? IDEMIP_TCP_OPT_ACCECN1 : IDEMIP_TCP_OPT_ACCECN0;
-                g_wire[21] = len;
-                EMBED_CALL(memor.cpy, MemoriaCfg, .dst = g_wire + 22, .src = body, .bytes = (embed_word)(len - 2u));
-                g_len = (embed_u16)(20u + ((len + 3u) & ~3u));
-                EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_wire + IDEMIP_TCP_OFF_OFFS_FLAGS,
-                           .val = (embed_u16)(((g_len >> 2) << IDEMIP_TCP_DOFF_SHIFT) |
-                                              (syn ? IDEMIP_TCP_SYN : IDEMIP_TCP_ACK)),
-                           .width = MMGR_ENDIAN_16);
-                EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_wire + IDEMIP_TCP_OFF_CKSUM, .val = 0u,
-                           .width = MMGR_ENDIAN_16);
-                EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_wire + IDEMIP_TCP_OFF_CKSUM,
-                           .val = idemip_tcp_cksum_compute(g_wire, g_len, CLIENT_IP4, SERVER_IP4),
-                           .width = MMGR_ENDIAN_16);
-                TcpInIo *const in = IDEMIP_TCP_IN_IO(server.in);
-                in->parse_args = (TcpInParseArgs){
-                    .seg = g_wire, .local_ip = server.ip, .remote_ip = client.ip, .len = g_len, .ip_version = 4u};
-                TcpIn.parse(server.in);
-                TEST_ASSERT_EQUAL_INT(IDEMIP_OK, in->status);
-                TEST_ASSERT_EQUAL_INT(syn == 0u, (in->opts.present & IDEMIP_TCP_IN_OPT_ACCECN) != 0u);
-                const embed_u8 near = order ? IDEMIP_TCP_ACCECN_E1B : IDEMIP_TCP_ACCECN_E0B;
-                const embed_u8 far = order ? IDEMIP_TCP_ACCECN_E0B : IDEMIP_TCP_ACCECN_E1B;
-                const embed_u8 want =
-                    (embed_u8)(((len >= 5u) ? near : 0u) | ((len >= 8u) ? IDEMIP_TCP_ACCECN_CEB : 0u) |
-                               ((len >= 11u) ? far : 0u));
-                TEST_ASSERT_EQUAL_HEX8(syn ? 0u : want, in->opts.accecn_fields);
-                if (!syn && len >= 11u)
-                {
-                    TEST_ASSERT_EQUAL_HEX32(9u, order ? in->opts.accecn_e1b : in->opts.accecn_e0b);
-                    TEST_ASSERT_EQUAL_HEX32(0x000102u, in->opts.accecn_ceb);
-                    TEST_ASSERT_EQUAL_HEX32(0xFFFEFDu, order ? in->opts.accecn_e0b : in->opts.accecn_e1b);
-                }
+                TEST_ASSERT_EQUAL_HEX32(9u, order ? in->opts.accecn_e1b : in->opts.accecn_e0b);
+                TEST_ASSERT_EQUAL_HEX32(0x000102u, in->opts.accecn_ceb);
+                TEST_ASSERT_EQUAL_HEX32(0xFFFEFDu, order ? in->opts.accecn_e0b : in->opts.accecn_e1b);
             }
         }
     }
@@ -1683,7 +1680,7 @@ static void dispatch_up(void)
     ni->bind_args.mtu = 1500u;
     Netif.bind(netif_mem);
     ni->addr4_args.addr = SERVER_IP4;
-    ni->addr4_args.mask = 0xFFFFFF00u;
+    ni->addr4_args.netmask = 0xFFFFFF00u;
     Netif.set_addr4(netif_mem);
     ni->if_args.set = (embed_u16)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP | IDEMIP_NETIF_FLAG_BROADCAST |
                                   IDEMIP_NETIF_FLAG_ETHARP);

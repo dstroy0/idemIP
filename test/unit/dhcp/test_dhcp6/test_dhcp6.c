@@ -361,6 +361,12 @@ static embed_u16 rd16(const embed_u8 *p)
     return (embed_u16)(((embed_u16)p[0] << 8) | (embed_u16)p[1]);
 }
 
+// The octets of the option at @p opt, with its header.
+static embed_word opt_span(const embed_u8 *opt)
+{
+    return (embed_word)(IDEMIP_DHCP6_OPT_HDR_LEN + rd16(opt + 2u));
+}
+
 static embed_u32 rd32(const embed_u8 *p)
 {
     return ((embed_u32)p[0] << 24) | ((embed_u32)p[1] << 16) | ((embed_u32)p[2] << 8) | (embed_u32)p[3];
@@ -383,7 +389,8 @@ static embed_u8 *msg_opt(embed_u16 code, embed_u16 len)
     put16(g_msg + g_msg_len, code);
     put16(g_msg + g_msg_len + 2u, len);
     embed_u8 *d = g_msg + g_msg_len + IDEMIP_DHCP6_OPT_HDR_LEN;
-    g_msg_len = (embed_word)(g_msg_len + ((embed_word)IDEMIP_DHCP6_OPT_HDR_LEN + len));
+    g_msg_len += IDEMIP_DHCP6_OPT_HDR_LEN;
+    g_msg_len += len;
     return d;
 }
 
@@ -496,7 +503,8 @@ static const embed_u8 *out_opt(embed_u16 code, embed_u16 *len)
             *len = l;
             return g_out + at + IDEMIP_DHCP6_OPT_HDR_LEN;
         }
-        at = (embed_word)(at + ((embed_word)IDEMIP_DHCP6_OPT_HDR_LEN + l));
+        at += IDEMIP_DHCP6_OPT_HDR_LEN;
+        at += l;
     }
     return EMBED_NULL;
 }
@@ -2619,7 +2627,7 @@ static unsigned out_count(embed_u16 code)
 {
     unsigned count = 0u;
     for (embed_word at = IDEMIP_DHCP6_MSG_OFF_OPTIONS; at + IDEMIP_DHCP6_OPT_HDR_LEN <= g_out_len;
-         at = (embed_word)(at + ((embed_word)IDEMIP_DHCP6_OPT_HDR_LEN + rd16(g_out + at + 2u))))
+         at += opt_span(g_out + at))
     {
         count += (rd16(g_out + at) == code) ? 1u : 0u;
     }
@@ -4659,7 +4667,7 @@ void test_the_anonymous_solicit_comes_in_every_order(void)
         embed_word at = IDEMIP_DHCP6_MSG_OFF_OPTIONS;
         while (at < g_out_len)
         {
-            at = (embed_word)(at + ((embed_word)IDEMIP_DHCP6_OPT_HDR_LEN + rd16(g_out + at + 2u)));
+            at += opt_span(g_out + at);
             count++;
         }
         TEST_ASSERT_EQUAL_UINT(5u, count);

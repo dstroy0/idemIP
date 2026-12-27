@@ -99,7 +99,7 @@ typedef struct
  * @brief What assign and remove take: one address that a person gave.
  *
  * @var Ip4ConfigAddrArgs::addr    the address, host order
- * @var Ip4ConfigAddrArgs::mask    its mask. A remove does not read this or a later member but @c now_ms
+ * @var Ip4ConfigAddrArgs::netmask    its mask. A remove does not read this or a later member but @c now_ms
  * @var Ip4ConfigAddrArgs::gw      the default gateway, or 0. It goes with @c first
  * @var Ip4ConfigAddrArgs::now_ms  the millisecond clock
  * @var Ip4ConfigAddrArgs::defense what the address does on a conflict (RFC 5227 sec 2.4)
@@ -109,7 +109,7 @@ typedef struct
 typedef struct
 {
     embed_u32 addr;
-    embed_u32 mask;
+    embed_u32 netmask;
     embed_u32 gw;
     embed_u32 now_ms;
     IdemIpAcdDefense defense;

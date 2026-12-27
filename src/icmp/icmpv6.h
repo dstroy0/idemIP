@@ -132,7 +132,7 @@ EMBED_TABLE_LAYOUT(Icmp6NdOptNs, type, len, ok);
  * @brief Writing a message into the caller's bytes, and the checksum that seals it.
  *
  * Each build returns how many octets it wrote. The buffer is the caller's and is not held past the
- * call. The checksum field is left zero, so a caller finishes a message with cksum.
+ * call. The checksum field is left zero, so a caller finishes a message with cksum_compute.
  *
  * @c neighbor_solicit is the RFC 4861 sec 4.3 message about @c target. @c lladdr is the Source Link-Layer Address
  * option, IDEMIP_MAC_LEN octets, or null for none. sec 4.3 has none where the source is the unspecified address.
@@ -150,10 +150,10 @@ typedef struct
                                 embed_word invoking_len);
     embed_word (*echo_reply)(embed_u8 *m, embed_u16 id, embed_u16 seq, const embed_u8 *data, embed_word data_len);
     embed_word (*neighbor_solicit)(embed_u8 *m, const embed_u8 *target, const embed_u8 *lladdr);
-    embed_u16 (*cksum)(const embed_u8 *m, embed_word len, const embed_u8 *src, const embed_u8 *dst);
+    embed_u16 (*cksum_compute)(const embed_u8 *m, embed_word len, const embed_u8 *src, const embed_u8 *dst);
 } Icmp6BuildNs;
 EMBED_TABLE_LAYOUT(Icmp6BuildNs, hdr, quote_len, err, dest_unreach, packet_too_big, time_exceeded, param_problem,
-                   echo_reply, neighbor_solicit, cksum);
+                   echo_reply, neighbor_solicit, cksum_compute);
 
 /** @name The entries the tables point at.
  *  @brief Nameable so a static const table can name them, and for no other reason. The tables are
@@ -274,7 +274,7 @@ EMBED_TABLE_STORAGE Icmp6BuildNs icmp6_build EMBED_UNUSED = {
     .param_problem = idemip_icmp6_param_problem_build,
     .echo_reply = idemip_icmp6_echo_reply_build,
     .neighbor_solicit = idemip_icmp6_neighbor_solicit_build,
-    .cksum = idemip_icmp6_cksum_compute,
+    .cksum_compute = idemip_icmp6_cksum_compute,
 };
 
 EMBED_END_DECLS

@@ -101,7 +101,7 @@ void idemip_ip4_addr_match(embed_u8 *work)
         return;
     }
     embed_u32 addr = io->match_args.addr;
-    embed_u32 mask = io->match_args.mask;
+    embed_u32 mask = io->match_args.netmask;
     io->network = io->match_args.net & mask;
     // RFC 3021 sec 2.2.1: on a 31-bit prefix a directed broadcast "is not possible", sec 2.1 making
     // both of the link's addresses host addresses. A 32-bit prefix names one host and no subnet. RFC 3021 sec 2.2: "The

@@ -162,21 +162,21 @@ int main(void)
   run_test(test_the_group_block_and_the_interface_table_do_not_alias, "test_the_group_block_and_the_interface_table_do_not_alias", 878);
   run_test(test_the_ipv4_and_ipv6_groups_are_separate_sets, "test_the_ipv4_and_ipv6_groups_are_separate_sets", 892);
   run_test(test_each_icmp_type_has_its_own_counters, "test_each_icmp_type_has_its_own_counters", 927);
-  run_test(test_an_icmp_type_counter_wraps_at_32_bits, "test_an_icmp_type_counter_wraps_at_32_bits", 967);
-  run_test(test_an_icmp_counter_that_is_not_there_is_refused, "test_an_icmp_counter_that_is_not_there_is_refused", 979);
-  run_test(test_a_group_object_lands_at_its_published_offset, "test_a_group_object_lands_at_its_published_offset", 1016);
-  run_test(test_ip_in_receives_is_the_first_counter_of_the_block, "test_ip_in_receives_is_the_first_counter_of_the_block", 1041);
-  run_test(test_an_interface_object_lands_at_its_published_offset, "test_an_interface_object_lands_at_its_published_offset", 1057);
-  run_test(test_counting_never_reaches_the_context, "test_counting_never_reaches_the_context", 1090);
-  run_test(test_the_tcp_group_ids_follow_the_rfc_4022_oid_order, "test_the_tcp_group_ids_follow_the_rfc_4022_oid_order", 1111);
-  run_test(test_clear_zeroes_counters_that_were_bumped, "test_clear_zeroes_counters_that_were_bumped", 1129);
-  run_test(test_counts_on_two_borrows_are_independent, "test_counts_on_two_borrows_are_independent", 1151);
-  run_test(test_a_count_is_a_function_of_its_borrow_alone_at_the_ceiling, "test_a_count_is_a_function_of_its_borrow_alone_at_the_ceiling", 1173);
-  run_test(test_an_id_far_past_the_count_is_refused, "test_an_id_far_past_the_count_is_refused", 1192);
-  run_test(test_an_interface_id_far_past_the_count_is_refused, "test_an_interface_id_far_past_the_count_is_refused", 1213);
-  run_test(test_an_interface_far_past_the_count_is_refused, "test_an_interface_far_past_the_count_is_refused", 1231);
-  run_test(test_no_entry_ever_reports_busy, "test_no_entry_ever_reports_busy", 1250);
-  run_test(test_a_refused_read_reports_zero, "test_a_refused_read_reports_zero", 1282);
+  run_test(test_an_icmp_type_counter_wraps_at_32_bits, "test_an_icmp_type_counter_wraps_at_32_bits", 959);
+  run_test(test_an_icmp_counter_that_is_not_there_is_refused, "test_an_icmp_counter_that_is_not_there_is_refused", 971);
+  run_test(test_a_group_object_lands_at_its_published_offset, "test_a_group_object_lands_at_its_published_offset", 1008);
+  run_test(test_ip_in_receives_is_the_first_counter_of_the_block, "test_ip_in_receives_is_the_first_counter_of_the_block", 1034);
+  run_test(test_an_interface_object_lands_at_its_published_offset, "test_an_interface_object_lands_at_its_published_offset", 1050);
+  run_test(test_counting_never_reaches_the_context, "test_counting_never_reaches_the_context", 1083);
+  run_test(test_the_tcp_group_ids_follow_the_rfc_4022_oid_order, "test_the_tcp_group_ids_follow_the_rfc_4022_oid_order", 1104);
+  run_test(test_clear_zeroes_counters_that_were_bumped, "test_clear_zeroes_counters_that_were_bumped", 1122);
+  run_test(test_counts_on_two_borrows_are_independent, "test_counts_on_two_borrows_are_independent", 1144);
+  run_test(test_a_count_is_a_function_of_its_borrow_alone_at_the_ceiling, "test_a_count_is_a_function_of_its_borrow_alone_at_the_ceiling", 1166);
+  run_test(test_an_id_far_past_the_count_is_refused, "test_an_id_far_past_the_count_is_refused", 1185);
+  run_test(test_an_interface_id_far_past_the_count_is_refused, "test_an_interface_id_far_past_the_count_is_refused", 1206);
+  run_test(test_an_interface_far_past_the_count_is_refused, "test_an_interface_far_past_the_count_is_refused", 1224);
+  run_test(test_no_entry_ever_reports_busy, "test_no_entry_ever_reports_busy", 1243);
+  run_test(test_a_refused_read_reports_zero, "test_a_refused_read_reports_zero", 1275);
 
   return UNITY_END();
 }

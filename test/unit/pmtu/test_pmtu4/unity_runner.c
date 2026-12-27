@@ -119,22 +119,22 @@ int main(void)
   run_test(test_a_next_hop_mtu_below_68_is_refused, "test_a_next_hop_mtu_below_68_is_refused", 338);
   run_test(test_another_type_or_code_is_refused, "test_another_type_or_code_is_refused", 357);
   run_test(test_a_message_without_a_whole_quoted_header_is_refused, "test_a_message_without_a_whole_quoted_header_is_refused", 374);
-  run_test(test_an_old_style_message_searches_the_plateau_table, "test_an_old_style_message_searches_the_plateau_table", 404);
-  run_test(test_the_returned_total_length_is_corrected, "test_the_returned_total_length_is_corrected", 422);
-  run_test(test_a_message_never_raises_the_estimate, "test_a_message_never_raises_the_estimate", 444);
-  run_test(test_a_path_with_no_estimate_takes_the_first_message, "test_a_path_with_no_estimate_takes_the_first_message", 467);
-  run_test(test_a_path_with_no_estimate_is_still_bounded_by_the_first_hop, "test_a_path_with_no_estimate_is_still_bounded_by_the_first_hop", 485);
-  run_test(test_a_row_that_was_never_decreased_is_busy, "test_a_row_that_was_never_decreased_is_busy", 515);
-  run_test(test_the_raise_waits_out_the_interval, "test_the_raise_waits_out_the_interval", 530);
-  run_test(test_the_raise_climbs_to_the_first_hop_mtu, "test_the_raise_climbs_to_the_first_hop_mtu", 549);
-  run_test(test_a_second_raise_inside_the_interval_is_refused, "test_a_second_raise_inside_the_interval_is_refused", 579);
-  run_test(test_a_first_hop_below_68_is_refused, "test_a_first_hop_below_68_is_refused", 609);
-  run_test(test_the_interval_survives_a_clock_wrap, "test_the_interval_survives_a_clock_wrap", 622);
-  run_test(test_the_same_message_repeats, "test_the_same_message_repeats", 635);
-  run_test(test_a_message_is_read_against_the_estimate_already_held, "test_a_message_is_read_against_the_estimate_already_held", 656);
-  run_test(test_a_caller_naming_no_estimate_and_no_first_hop_takes_what_the_message_names, "test_a_caller_naming_no_estimate_and_no_first_hop_takes_what_the_message_names", 691);
-  run_test(test_an_old_style_message_is_read_against_the_estimate_too, "test_an_old_style_message_is_read_against_the_estimate_too", 721);
-  run_test(test_a_size_above_the_last_plateau_is_held_to_the_first_hop, "test_a_size_above_the_last_plateau_is_held_to_the_first_hop", 756);
+  run_test(test_an_old_style_message_searches_the_plateau_table, "test_an_old_style_message_searches_the_plateau_table", 403);
+  run_test(test_the_returned_total_length_is_corrected, "test_the_returned_total_length_is_corrected", 421);
+  run_test(test_a_message_never_raises_the_estimate, "test_a_message_never_raises_the_estimate", 443);
+  run_test(test_a_path_with_no_estimate_takes_the_first_message, "test_a_path_with_no_estimate_takes_the_first_message", 466);
+  run_test(test_a_path_with_no_estimate_is_still_bounded_by_the_first_hop, "test_a_path_with_no_estimate_is_still_bounded_by_the_first_hop", 484);
+  run_test(test_a_row_that_was_never_decreased_is_busy, "test_a_row_that_was_never_decreased_is_busy", 514);
+  run_test(test_the_raise_waits_out_the_interval, "test_the_raise_waits_out_the_interval", 529);
+  run_test(test_the_raise_climbs_to_the_first_hop_mtu, "test_the_raise_climbs_to_the_first_hop_mtu", 548);
+  run_test(test_a_second_raise_inside_the_interval_is_refused, "test_a_second_raise_inside_the_interval_is_refused", 578);
+  run_test(test_a_first_hop_below_68_is_refused, "test_a_first_hop_below_68_is_refused", 608);
+  run_test(test_the_interval_survives_a_clock_wrap, "test_the_interval_survives_a_clock_wrap", 621);
+  run_test(test_the_same_message_repeats, "test_the_same_message_repeats", 634);
+  run_test(test_a_message_is_read_against_the_estimate_already_held, "test_a_message_is_read_against_the_estimate_already_held", 655);
+  run_test(test_a_caller_naming_no_estimate_and_no_first_hop_takes_what_the_message_names, "test_a_caller_naming_no_estimate_and_no_first_hop_takes_what_the_message_names", 690);
+  run_test(test_an_old_style_message_is_read_against_the_estimate_too, "test_an_old_style_message_is_read_against_the_estimate_too", 720);
+  run_test(test_a_size_above_the_last_plateau_is_held_to_the_first_hop, "test_a_size_above_the_last_plateau_is_held_to_the_first_hop", 755);
 
   return UNITY_END();
 }

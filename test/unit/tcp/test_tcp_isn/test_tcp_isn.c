@@ -306,23 +306,6 @@ static embed_u32 gen_at(embed_u8 *w, embed_u32 now_ms)
     return gen(w);
 }
 
-// Does @p needle appear anywhere in w[off .. off+len)?
-static int carries(const embed_u8 *w, embed_word off, embed_word len, const embed_u8 *needle, embed_word nlen)
-{
-    if (len < nlen)
-    {
-        return 0;
-    }
-    for (embed_word i = 0; i + nlen <= len; i++)
-    {
-        if (EMBED_CALL(memor.cmp, MemoriaCfg, .src = w + off + i, .other = needle, .bytes = nlen) == 0)
-        {
-            return 1;
-        }
-    }
-    return 0;
-}
-
 // The connection-id is localip, localport, remoteip, remoteport, secretkey concatenated in that order
 // (RFC 6528 sec 3). For the v4 pair that is c00002019c40c0000209005000112233445566778899aabbccddeeff,
 // 28 octets, whose SHA-256 begins 7f9fa667. M is base 0 plus 1000 ms at 250 ticks each, so

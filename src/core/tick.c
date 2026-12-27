@@ -25,32 +25,7 @@ EMBED_BEGIN_DECLS
 // reported, which is unpinned on the step after so the caller reads the frame between the two.
 typedef struct
 {
-    embed_u8 *dispatch;
-    embed_u8 *timeouts;
-    embed_u8 *stats;
-#if IDEMIP_ENABLE_IPV4
-    embed_u8 *arp;
-    embed_u8 *ip4_reass;
-    embed_u8 *igmp;
-#endif
-#if IDEMIP_ENABLE_IPV6
-    embed_u8 *ip6_reass;
-    embed_u8 *mld6;
-#endif
-#if (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6) && IDEMIP_ENABLE_IP_OUTPUT
-    embed_u8 *output;
-#endif
-#if IDEMIP_RUNS_RESOLVER
-    embed_u8 *resolver;
-#endif
-#if IDEMIP_RUNS_IP6_SUBNETS
-    embed_u8 *ip6_subnets;
-#endif
-#if IDEMIP_ENABLE_TCP && IDEMIP_ENABLE_IP_OUTPUT
-    embed_u8 *tcp_out;
-#endif
-    embed_u8 *netif;
-    embed_u8 *loopif;
+    TickBindArgs unit; // the borrows that this drives
     embed_u32 now_ms;
     // Held for the same reason now_ms is: one tick is one instant, and every frame it drains is
     // dispatched against the same pair. The clock decides when a deadline falls; this decides how a
@@ -67,9 +42,6 @@ typedef struct
     embed_u8 rx_desc;    // the receive buffer that the last drain step took, for the caller to read
     embed_u8 rx_netif;   // its interface, or IDEMIP_DISPATCH_NETIF_NONE
     embed_u16 more_len;  // the octets of a frame that another binding of a group gets at the next step, or 0
-#if IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_UDP_OPTIONS
-    embed_u8 *udp_pcb;
-#endif
 } TickCtx;
 
 // Where this unit's context sits, as a compile-time fact: on the alignment, and inside what
@@ -226,7 +198,7 @@ static void t_time_exceeded(embed_u8 *work)
     IDEMIP_DMA_IO(row->f.dma)->desc_args.index = IDEMIP_DISPATCH_DESC_INDEX(io->desc);
     Dma.frame(row->f.dma);
     const DmaIo *const held = IDEMIP_DMA_IO(row->f.dma);
-    DispatchIo *const di = IDEMIP_DISPATCH_IO(ctx->dispatch);
+    DispatchIo *const di = IDEMIP_DISPATCH_IO(ctx->unit.dispatch);
     // A descriptor that the ring does not report has no buffer, and the entry refuses that.
     di->input_args = (DispatchInputArgs){.frame = held->buf,
                                          .len = held->len,
@@ -236,7 +208,7 @@ static void t_time_exceeded(embed_u8 *work)
                                          .rand = ctx->rand,
                                          .desc = io->desc,
                                          .netif = io->netif};
-    Dispatch.time_exceeded(ctx->dispatch);
+    Dispatch.time_exceeded(ctx->unit.dispatch);
     io->out_len = di->out_len;
 #else
     (void)work;
@@ -250,7 +222,7 @@ static void t_time_exceeded(embed_u8 *work)
 static void t_more(embed_u8 *work, embed_u16 len)
 {
     TickCtx *const ctx = T_CTX(work);
-    ctx->more_len = ((IDEMIP_DISPATCH_IO(ctx->dispatch)->act & IDEMIP_DISPATCH_ACT_MORE) != 0u) ? len : 0u;
+    ctx->more_len = ((IDEMIP_DISPATCH_IO(ctx->unit.dispatch)->act & IDEMIP_DISPATCH_ACT_MORE) != 0u) ? len : 0u;
 }
 
 // One frame of an interface, to the receive path.
@@ -259,7 +231,7 @@ static void t_dispatch(embed_u8 *work, const embed_u8 *frame, embed_u16 len, emb
     const TickCtx *const ctx = T_CTX(work);
     TickIo *const io = T_IO(work);
     const TickIfRow *const row = T_IF_AT(work, netif);
-    DispatchIo *const di = IDEMIP_DISPATCH_IO(ctx->dispatch);
+    DispatchIo *const di = IDEMIP_DISPATCH_IO(ctx->unit.dispatch);
     di->input_args.frame = frame;
     di->input_args.len = len;
     di->input_args.out = row->f.out;
@@ -268,7 +240,7 @@ static void t_dispatch(embed_u8 *work, const embed_u8 *frame, embed_u16 len, emb
     di->input_args.rand = ctx->rand;
     di->input_args.desc = desc;
     di->input_args.netif = netif;
-    Dispatch.input(ctx->dispatch);
+    Dispatch.input(ctx->unit.dispatch);
     io->out_len = di->out_len;
     io->netif = netif;
     io->desc = desc;
@@ -288,8 +260,8 @@ static embed_bool t_drain_more(embed_u8 *work)
     {
         return EMBED_FALSE;
     }
-    Dispatch.udp_next(ctx->dispatch);
-    const DispatchIo *const di = IDEMIP_DISPATCH_IO(ctx->dispatch);
+    Dispatch.udp_next(ctx->unit.dispatch);
+    const DispatchIo *const di = IDEMIP_DISPATCH_IO(ctx->unit.dispatch);
     io->netif = di->netif;
     io->desc = di->desc;
     io->len = len;
@@ -324,7 +296,7 @@ static embed_bool t_drain_one(embed_u8 *work, embed_u8 netif)
     TickCtx *const ctx = T_CTX(work);
     TickIfRow *row = T_IF_AT(work, netif);
     // An interface with no ring, and a tick with no dispatch to hand a frame to.
-    if (row->f.dma == EMBED_NULL || ctx->dispatch == EMBED_NULL)
+    if (row->f.dma == EMBED_NULL || ctx->unit.dispatch == EMBED_NULL)
     {
         return EMBED_FALSE;
     }
@@ -349,7 +321,7 @@ static void t_drop_loop(TickCtx *ctx)
 {
     if (ctx->loop_out)
     {
-        Loopif.release(ctx->loopif);
+        Loopif.release(ctx->unit.loopif);
         ctx->loop_out = EMBED_FALSE;
     }
 }
@@ -359,19 +331,19 @@ static void t_drop_loop(TickCtx *ctx)
 static embed_bool t_drain_loop(embed_u8 *work)
 {
     TickCtx *const ctx = T_CTX(work);
-    if (ctx->loopif == EMBED_NULL || ctx->dispatch == EMBED_NULL || ctx->loop_taken >= IDEMIP_LOOPIF_FRAMES)
+    if (ctx->unit.loopif == EMBED_NULL || ctx->unit.dispatch == EMBED_NULL || ctx->loop_taken >= IDEMIP_LOOPIF_FRAMES)
     {
         return EMBED_FALSE;
     }
-    Loopif.claim(ctx->loopif);
-    const LoopifIo *const loop = IDEMIP_LOOPIF_IO(ctx->loopif);
+    Loopif.claim(ctx->unit.loopif);
+    const LoopifIo *const loop = IDEMIP_LOOPIF_IO(ctx->unit.loopif);
     if (loop->status != IDEMIP_OK)
     {
         return EMBED_FALSE;
     }
     ctx->loop_out = EMBED_TRUE;
     ctx->loop_taken++;
-    IDEMIP_DISPATCH_IO(ctx->dispatch)->input_args.copy = loop->copy;
+    IDEMIP_DISPATCH_IO(ctx->unit.dispatch)->input_args.copy = loop->copy;
     // Explicit cast narrows the length, which the MTU of the interface bounds under 65536
     t_dispatch(work, loop->frame, (embed_u16)loop->len, loop->index, IDEMIP_DISPATCH_DESC_NONE);
     return EMBED_TRUE;
@@ -384,13 +356,13 @@ static embed_bool t_drain_loop(embed_u8 *work)
 static embed_bool t_service_resolver(embed_u8 *work)
 {
     const TickCtx *const ctx = T_CTX(work);
-    if (ctx->resolver == EMBED_NULL)
+    if (ctx->unit.resolver == EMBED_NULL)
     {
         return EMBED_FALSE;
     }
-    IDEMIP_RESOLVER_IO(ctx->resolver)->tick_args = (ResolverTickArgs){.now_ms = ctx->now_ms, .rand = ctx->rand};
-    Resolver.tick(ctx->resolver);
-    return (embed_bool)(IDEMIP_RESOLVER_IO(ctx->resolver)->status == IDEMIP_OK);
+    IDEMIP_RESOLVER_IO(ctx->unit.resolver)->tick_args = (ResolverTickArgs){.now_ms = ctx->now_ms, .rand = ctx->rand};
+    Resolver.tick(ctx->unit.resolver);
+    return (embed_bool)(IDEMIP_RESOLVER_IO(ctx->unit.resolver)->status == IDEMIP_OK);
 }
 #endif
 
@@ -401,11 +373,11 @@ static embed_bool t_service_ip6_subnets(embed_u8 *work)
 {
 #if IDEMIP_RUNS_IP6_SUBNETS
     const TickCtx *const ctx = T_CTX(work);
-    if (ctx->ip6_subnets != EMBED_NULL)
+    if (ctx->unit.ip6_subnets != EMBED_NULL)
     {
-        Ip6SubnetsIo *const io = IDEMIP_IP6_SUBNETS_IO(ctx->ip6_subnets);
+        Ip6SubnetsIo *const io = IDEMIP_IP6_SUBNETS_IO(ctx->unit.ip6_subnets);
         io->tick_args = (Ip6SubnetsTickArgs){.now_ms = ctx->now_ms, .rand = ctx->rand};
-        Ip6Subnets.tick(ctx->ip6_subnets);
+        Ip6Subnets.tick(ctx->unit.ip6_subnets);
         return (embed_bool)(io->status == IDEMIP_OK);
     }
 #else
@@ -451,13 +423,13 @@ static embed_bool t_service_arp(embed_u8 *work)
 {
     TickCtx *ctx = T_CTX(work);
     TickIo *io = T_IO(work);
-    if (ctx->arp == EMBED_NULL)
+    if (ctx->unit.arp == EMBED_NULL)
     {
         return EMBED_FALSE;
     }
-    ArpTableIo *ar = IDEMIP_ARP_IO(ctx->arp);
+    ArpTableIo *ar = IDEMIP_ARP_IO(ctx->unit.arp);
     ar->now_ms = ctx->now_ms;
-    ArpTable.tick(ctx->arp);
+    ArpTable.tick(ctx->unit.arp);
     if (ar->status != IDEMIP_OK)
     {
         return EMBED_FALSE;
@@ -470,11 +442,11 @@ static embed_bool t_service_arp(embed_u8 *work)
 #if IDEMIP_ENABLE_IP_OUTPUT
     // A REQUEST that finds no room in the ring is one that the link lost, and the table has the next one due in a
     // second.
-    else if (ctx->output != EMBED_NULL)
+    else if (ctx->unit.output != EMBED_NULL)
     {
-        IDEMIP_OUTPUT_IO(ctx->output)->now_ms = ctx->now_ms;
-        IDEMIP_OUTPUT_IO(ctx->output)->arp_args = (OutputArpArgs){.tpa = ar->ip, .netif = ar->netif};
-        Output.arp(ctx->output);
+        IDEMIP_OUTPUT_IO(ctx->unit.output)->now_ms = ctx->now_ms;
+        IDEMIP_OUTPUT_IO(ctx->unit.output)->arp_args = (OutputArpArgs){.tpa = ar->ip, .netif = ar->netif};
+        Output.arp(ctx->unit.output);
     }
 #endif
     return EMBED_TRUE;
@@ -514,13 +486,13 @@ static embed_bool t_service_ip4_reass(embed_u8 *work)
 {
     TickCtx *ctx = T_CTX(work);
     TickIo *io = T_IO(work);
-    if (ctx->ip4_reass == EMBED_NULL)
+    if (ctx->unit.ip4_reass == EMBED_NULL)
     {
         return EMBED_FALSE;
     }
-    Ip4ReassIo *re = IDEMIP_IP4_REASS_IO(ctx->ip4_reass);
+    Ip4ReassIo *re = IDEMIP_IP4_REASS_IO(ctx->unit.ip4_reass);
     re->now_ms = ctx->now_ms;
-    Ip4Reass.tick(ctx->ip4_reass);
+    Ip4Reass.tick(ctx->unit.ip4_reass);
     if (re->status != IDEMIP_OK)
     {
         return EMBED_FALSE;
@@ -532,18 +504,18 @@ static embed_bool t_service_ip4_reass(embed_u8 *work)
 static embed_bool t_service_igmp(embed_u8 *work)
 {
     TickCtx *ctx = T_CTX(work);
-    if (ctx->igmp == EMBED_NULL)
+    if (ctx->unit.igmp == EMBED_NULL)
     {
         return EMBED_FALSE;
     }
-    IDEMIP_IGMP_IO(ctx->igmp)->tick_args.now_ms = ctx->now_ms;
-    IDEMIP_IGMP_IO(ctx->igmp)->tick_args.rand = ctx->rand;
-    Igmp.tick(ctx->igmp);
+    IDEMIP_IGMP_IO(ctx->unit.igmp)->tick_args.now_ms = ctx->now_ms;
+    IDEMIP_IGMP_IO(ctx->unit.igmp)->tick_args.rand = ctx->rand;
+    Igmp.tick(ctx->unit.igmp);
     // The reported status is not measured, here and at the three units below it: each reports ERR only
     // for a borrow no clear has marked, which Tick.bind would not have taken. What each call decides
     // is the count beside it, which is what says whether a step ran.
-    return (embed_bool)(IDEMIP_IGMP_IO(ctx->igmp)->status == IDEMIP_OK && // GCOVR_EXCL_BR_LINE
-                        IDEMIP_IGMP_IO(ctx->igmp)->expired != 0u);
+    return (embed_bool)(IDEMIP_IGMP_IO(ctx->unit.igmp)->status == IDEMIP_OK && // GCOVR_EXCL_BR_LINE
+                        IDEMIP_IGMP_IO(ctx->unit.igmp)->expired != 0u);
 }
 
 #endif // IDEMIP_ENABLE_IPV4
@@ -580,12 +552,12 @@ static embed_bool t_service_nd6(embed_u8 *work, embed_u8 netif)
     }
 #if IDEMIP_ENABLE_IP_OUTPUT
     // One that finds no room in the ring is one that the link lost, and the next one is due after RetransTimer.
-    if (nd->solicit && ctx->output != EMBED_NULL)
+    if (nd->solicit && ctx->unit.output != EMBED_NULL)
     {
-        IDEMIP_OUTPUT_IO(ctx->output)->now_ms = ctx->now_ms;
-        IDEMIP_OUTPUT_IO(ctx->output)->solicit6_args =
+        IDEMIP_OUTPUT_IO(ctx->unit.output)->now_ms = ctx->now_ms;
+        IDEMIP_OUTPUT_IO(ctx->unit.output)->solicit6_args =
             (OutputSolicit6Args){.target = nd->target, .mac = nd->multicast ? EMBED_NULL : nd->lladdr, .netif = netif};
-        Output.solicit6(ctx->output);
+        Output.solicit6(ctx->unit.output);
     }
 #endif
 #if IDEMIP_ENABLE_IPV6 && IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_NDP
@@ -623,29 +595,29 @@ static embed_bool t_service_ndp(embed_u8 *work, embed_u8 netif)
 static embed_bool t_service_ip6_reass(embed_u8 *work)
 {
     TickCtx *ctx = T_CTX(work);
-    if (ctx->ip6_reass == EMBED_NULL)
+    if (ctx->unit.ip6_reass == EMBED_NULL)
     {
         return EMBED_FALSE;
     }
-    IDEMIP_IP6_REASS_IO(ctx->ip6_reass)->tick_args.now_ms = ctx->now_ms;
+    IDEMIP_IP6_REASS_IO(ctx->unit.ip6_reass)->tick_args.now_ms = ctx->now_ms;
     do
     {
-        Ip6Reass.tick(ctx->ip6_reass);
-    } while (IDEMIP_IP6_REASS_IO(ctx->ip6_reass)->status == IDEMIP_OK);
+        Ip6Reass.tick(ctx->unit.ip6_reass);
+    } while (IDEMIP_IP6_REASS_IO(ctx->unit.ip6_reass)->status == IDEMIP_OK);
     return EMBED_FALSE;
 }
 
 static embed_bool t_service_mld6(embed_u8 *work)
 {
     TickCtx *ctx = T_CTX(work);
-    if (ctx->mld6 == EMBED_NULL)
+    if (ctx->unit.mld6 == EMBED_NULL)
     {
         return EMBED_FALSE;
     }
-    IDEMIP_MLD6_IO(ctx->mld6)->tick_args.now_ms = ctx->now_ms;
-    IDEMIP_MLD6_IO(ctx->mld6)->tick_args.rand = ctx->rand;
-    Mld6.tick(ctx->mld6);
-    return (embed_bool)(IDEMIP_MLD6_IO(ctx->mld6)->expired != 0u);
+    IDEMIP_MLD6_IO(ctx->unit.mld6)->tick_args.now_ms = ctx->now_ms;
+    IDEMIP_MLD6_IO(ctx->unit.mld6)->tick_args.rand = ctx->rand;
+    Mld6.tick(ctx->unit.mld6);
+    return (embed_bool)(IDEMIP_MLD6_IO(ctx->unit.mld6)->expired != 0u);
 }
 
 #endif // IDEMIP_ENABLE_IPV6
@@ -655,7 +627,7 @@ static embed_bool t_service_mld6(embed_u8 *work)
 // The reassembler of the UDP binding @p pcb, or null.
 static embed_u8 *t_udp_reass(embed_u8 *work, embed_u16 pcb)
 {
-    embed_u8 *const table = T_CTX(work)->udp_pcb;
+    embed_u8 *const table = T_CTX(work)->unit.udp_pcb;
     if (table == EMBED_NULL)
     {
         return EMBED_NULL;
@@ -686,13 +658,13 @@ static embed_bool t_service_netif(embed_u8 *work)
 {
 #if IDEMIP_ENABLE_IPV6
     TickCtx *ctx = T_CTX(work);
-    if (ctx->netif == EMBED_NULL)
+    if (ctx->unit.netif == EMBED_NULL)
     {
         return EMBED_FALSE;
     }
-    IDEMIP_NETIF_IO(ctx->netif)->now_ms = ctx->now_ms;
-    Netif.tick(ctx->netif);
-    return (embed_bool)(IDEMIP_NETIF_IO(ctx->netif)->aged != 0u);
+    IDEMIP_NETIF_IO(ctx->unit.netif)->now_ms = ctx->now_ms;
+    Netif.tick(ctx->unit.netif);
+    return (embed_bool)(IDEMIP_NETIF_IO(ctx->unit.netif)->aged != 0u);
 #else
     (void)work;
     return EMBED_FALSE;
@@ -705,12 +677,12 @@ static embed_bool t_service_timeouts(embed_u8 *work)
 {
     TickCtx *ctx = T_CTX(work);
     TickIo *io = T_IO(work);
-    if (ctx->timeouts == EMBED_NULL)
+    if (ctx->unit.timeouts == EMBED_NULL)
     {
         return EMBED_FALSE;
     }
-    Timeouts.expire(ctx->timeouts);
-    const TimeoutsIo *to = IDEMIP_TIMEOUTS_IO(ctx->timeouts);
+    Timeouts.expire(ctx->unit.timeouts);
+    const TimeoutsIo *to = IDEMIP_TIMEOUTS_IO(ctx->unit.timeouts);
     if (to->status != IDEMIP_OK)
     {
         return EMBED_FALSE;
@@ -730,13 +702,13 @@ static embed_bool t_flush_arp(embed_u8 *work)
 {
     TickCtx *ctx = T_CTX(work);
     TickIo *io = T_IO(work);
-    if (ctx->arp == EMBED_NULL)
+    if (ctx->unit.arp == EMBED_NULL)
     {
         return EMBED_FALSE;
     }
-    ArpTableIo *ar = IDEMIP_ARP_IO(ctx->arp);
+    ArpTableIo *ar = IDEMIP_ARP_IO(ctx->unit.arp);
     ar->now_ms = ctx->now_ms;
-    ArpTable.dequeue(ctx->arp);
+    ArpTable.dequeue(ctx->unit.arp);
     if (ar->status != IDEMIP_OK)
     {
         return EMBED_FALSE;
@@ -751,14 +723,14 @@ static embed_bool t_flush_arp(embed_u8 *work)
 static embed_bool t_flush_ip4_reass(embed_u8 *work)
 {
     TickCtx *ctx = T_CTX(work);
-    if (ctx->ip4_reass == EMBED_NULL)
+    if (ctx->unit.ip4_reass == EMBED_NULL)
     {
         return EMBED_FALSE;
     }
     TickIo *io = T_IO(work);
-    Ip4ReassIo *re = IDEMIP_IP4_REASS_IO(ctx->ip4_reass);
+    Ip4ReassIo *re = IDEMIP_IP4_REASS_IO(ctx->unit.ip4_reass);
     re->now_ms = ctx->now_ms;
-    Ip4Reass.reclaim(ctx->ip4_reass);
+    Ip4Reass.reclaim(ctx->unit.ip4_reass);
     if (re->status != IDEMIP_OK)
     {
         return EMBED_FALSE;
@@ -780,24 +752,24 @@ static embed_bool t_undelivered(embed_u8 *work)
 {
 #if IDEMIP_ENABLE_FORWARD && IDEMIP_ENABLE_ICMP_ERRORS
     const TickCtx *const ctx = T_CTX(work);
-    const OutputIo *const out = IDEMIP_OUTPUT_IO(ctx->output);
-    Output.undelivered(ctx->output);
+    const OutputIo *const out = IDEMIP_OUTPUT_IO(ctx->unit.output);
+    Output.undelivered(ctx->unit.output);
     if (out->status != IDEMIP_OK)
     {
         return EMBED_FALSE;
     }
-    if (ctx->dispatch != EMBED_NULL)
+    if (ctx->unit.dispatch != EMBED_NULL)
     {
         const TickIfRow *const row = T_IF_AT(work, out->netif);
-        IDEMIP_DISPATCH_IO(ctx->dispatch)->input_args = (DispatchInputArgs){.frame = out->frame,
-                                                                            .len = out->frame_len,
-                                                                            .out = row->f.out,
-                                                                            .out_cap = row->f.out_cap,
-                                                                            .now_ms = ctx->now_ms,
-                                                                            .rand = ctx->rand,
-                                                                            .desc = IDEMIP_DISPATCH_DESC_NONE,
-                                                                            .netif = out->netif};
-        Dispatch.undelivered(ctx->dispatch);
+        IDEMIP_DISPATCH_IO(ctx->unit.dispatch)->input_args = (DispatchInputArgs){.frame = out->frame,
+                                                                                 .len = out->frame_len,
+                                                                                 .out = row->f.out,
+                                                                                 .out_cap = row->f.out_cap,
+                                                                                 .now_ms = ctx->now_ms,
+                                                                                 .rand = ctx->rand,
+                                                                                 .desc = IDEMIP_DISPATCH_DESC_NONE,
+                                                                                 .netif = out->netif};
+        Dispatch.undelivered(ctx->unit.dispatch);
     }
     return EMBED_TRUE;
 #else
@@ -811,13 +783,13 @@ static embed_bool t_undelivered(embed_u8 *work)
 static embed_bool t_flush_output(embed_u8 *work)
 {
     const TickCtx *const ctx = T_CTX(work);
-    if (ctx->output == EMBED_NULL)
+    if (ctx->unit.output == EMBED_NULL)
     {
         return EMBED_FALSE;
     }
-    IDEMIP_OUTPUT_IO(ctx->output)->now_ms = ctx->now_ms;
-    Output.tick(ctx->output);
-    return (embed_bool)(IDEMIP_OUTPUT_IO(ctx->output)->status == IDEMIP_OK || t_undelivered(work));
+    IDEMIP_OUTPUT_IO(ctx->unit.output)->now_ms = ctx->now_ms;
+    Output.tick(ctx->unit.output);
+    return (embed_bool)(IDEMIP_OUTPUT_IO(ctx->unit.output)->status == IDEMIP_OK || t_undelivered(work));
 }
 #endif
 
@@ -830,12 +802,12 @@ static embed_bool t_flush_ip6_reass(embed_u8 *work)
 {
     TickCtx *ctx = T_CTX(work);
     TickIo *io = T_IO(work);
-    if (ctx->ip6_reass == EMBED_NULL)
+    if (ctx->unit.ip6_reass == EMBED_NULL)
     {
         return EMBED_FALSE;
     }
-    const Ip6ReassIo *re = IDEMIP_IP6_REASS_IO(ctx->ip6_reass);
-    Ip6Reass.reclaim(ctx->ip6_reass);
+    const Ip6ReassIo *re = IDEMIP_IP6_REASS_IO(ctx->unit.ip6_reass);
+    Ip6Reass.reclaim(ctx->unit.ip6_reass);
     if (re->status != IDEMIP_OK)
     {
         return EMBED_FALSE;
@@ -856,13 +828,13 @@ static embed_bool t_service_tcp(embed_u8 *work)
 {
     const TickCtx *const ctx = T_CTX(work);
     TickIo *const io = T_IO(work);
-    if (ctx->tcp_out == EMBED_NULL)
+    if (ctx->unit.tcp_out == EMBED_NULL)
     {
         return EMBED_FALSE;
     }
-    TcpOutIo *const unit = IDEMIP_TCP_OUT_IO(ctx->tcp_out);
+    TcpOutIo *const unit = IDEMIP_TCP_OUT_IO(ctx->unit.tcp_out);
     unit->run_args.now_ms = ctx->now_ms;
-    TcpOut.tick(ctx->tcp_out);
+    TcpOut.tick(ctx->unit.tcp_out);
     if (unit->status != IDEMIP_OK)
     {
         return EMBED_FALSE;
@@ -870,12 +842,12 @@ static embed_bool t_service_tcp(embed_u8 *work)
     io->tcp_pcb = unit->pcb;
     io->tcp_events = unit->events;
 #if IDEMIP_RUNS_RESOLVER
-    if (ctx->resolver != EMBED_NULL)
+    if (ctx->unit.resolver != EMBED_NULL)
     {
         // A connection of the resolver is no news for the application.
-        IDEMIP_RESOLVER_IO(ctx->resolver)->tcp_args = (ResolverTcpArgs){.pcb = io->tcp_pcb};
-        Resolver.owns(ctx->resolver);
-        const embed_bool own = (embed_bool)(IDEMIP_RESOLVER_IO(ctx->resolver)->status == IDEMIP_OK);
+        IDEMIP_RESOLVER_IO(ctx->unit.resolver)->tcp_args = (ResolverTcpArgs){.pcb = io->tcp_pcb};
+        Resolver.owns(ctx->unit.resolver);
+        const embed_bool own = (embed_bool)(IDEMIP_RESOLVER_IO(ctx->unit.resolver)->status == IDEMIP_OK);
         io->tcp_pcb = own ? IDEMIP_TCP_PCB_NONE : io->tcp_pcb;
         io->tcp_events = own ? 0u : io->tcp_events;
     }
@@ -890,17 +862,17 @@ static embed_bool t_flush_tcp_ack(embed_u8 *work)
 {
     TickCtx *ctx = T_CTX(work);
     TickIo *io = T_IO(work);
-    if (ctx->dispatch == EMBED_NULL)
+    if (ctx->unit.dispatch == EMBED_NULL)
     {
         return EMBED_FALSE;
     }
-    IDEMIP_DISPATCH_IO(ctx->dispatch)->tcp_args.now_ms = ctx->now_ms;
-    Dispatch.tcp_ack(ctx->dispatch);
-    if (IDEMIP_DISPATCH_IO(ctx->dispatch)->status != IDEMIP_OK)
+    IDEMIP_DISPATCH_IO(ctx->unit.dispatch)->tcp_args.now_ms = ctx->now_ms;
+    Dispatch.tcp_ack(ctx->unit.dispatch);
+    if (IDEMIP_DISPATCH_IO(ctx->unit.dispatch)->status != IDEMIP_OK)
     {
         return EMBED_FALSE;
     }
-    io->netif = IDEMIP_DISPATCH_IO(ctx->dispatch)->netif;
+    io->netif = IDEMIP_DISPATCH_IO(ctx->unit.dispatch)->netif;
     return EMBED_TRUE;
 }
 
@@ -944,38 +916,10 @@ void idemip_tick_bind(embed_u8 *work)
         return;
     }
     TickCtx *ctx = T_CTX(work);
-    const TickBindArgs *b = &io->bind_args;
-    ctx->dispatch = b->dispatch;
-    ctx->timeouts = b->timeouts;
-    ctx->stats = b->stats;
-#if IDEMIP_ENABLE_IPV4
-    ctx->arp = b->arp;
-    ctx->ip4_reass = b->ip4_reass;
-    ctx->igmp = b->igmp;
-#endif
-#if IDEMIP_ENABLE_IPV6
-    ctx->ip6_reass = b->ip6_reass;
-    ctx->mld6 = b->mld6;
-#endif
-#if (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6) && IDEMIP_ENABLE_IP_OUTPUT
-    ctx->output = b->output;
-#endif
-#if IDEMIP_RUNS_RESOLVER
-    ctx->resolver = b->resolver;
-#endif
-#if IDEMIP_RUNS_IP6_SUBNETS
-    ctx->ip6_subnets = b->ip6_subnets;
-#endif
-#if IDEMIP_ENABLE_TCP && IDEMIP_ENABLE_IP_OUTPUT
-    ctx->tcp_out = b->tcp_out;
-#endif
+    // The last step can hold a frame of the units that go, so it gives the frame back ahead of the new ones.
     t_drop_loop(ctx);
     t_drop_rx(work);
-    ctx->netif = b->netif;
-    ctx->loopif = b->loopif;
-#if IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_UDP_OPTIONS
-    ctx->udp_pcb = b->udp_pcb;
-#endif
+    ctx->unit = io->bind_args;
     io->status = IDEMIP_OK;
 }
 
@@ -1039,14 +983,14 @@ void idemip_tick_open(embed_u8 *work)
     io->steps = 0u;
     io->phase = IDEMIP_TICK_PHASE_DRAIN;
     io->until_ms = IDEMIP_TIMEOUT_FOREVER;
-    if (ctx->timeouts != EMBED_NULL)
+    if (ctx->unit.timeouts != EMBED_NULL)
     {
-        IDEMIP_TIMEOUTS_IO(ctx->timeouts)->tick_args.now_ms = ctx->now_ms;
-        Timeouts.tick(ctx->timeouts);
+        IDEMIP_TIMEOUTS_IO(ctx->unit.timeouts)->tick_args.now_ms = ctx->now_ms;
+        Timeouts.tick(ctx->unit.timeouts);
         // Not measured on the status, for the reason written at the IGMP unit above.
-        if (IDEMIP_TIMEOUTS_IO(ctx->timeouts)->status == IDEMIP_OK) // GCOVR_EXCL_BR_LINE
+        if (IDEMIP_TIMEOUTS_IO(ctx->unit.timeouts)->status == IDEMIP_OK) // GCOVR_EXCL_BR_LINE
         {
-            io->until_ms = IDEMIP_TIMEOUTS_IO(ctx->timeouts)->until_ms;
+            io->until_ms = IDEMIP_TIMEOUTS_IO(ctx->unit.timeouts)->until_ms;
         }
     }
     io->status = IDEMIP_OK;
@@ -1323,7 +1267,7 @@ static embed_u32 t_until_ip6_config(embed_u8 *work, embed_u32 now)
         }
     }
 #if IDEMIP_RUNS_IP6_SUBNETS
-    embed_u8 *const subnets = T_CTX(work)->ip6_subnets;
+    embed_u8 *const subnets = T_CTX(work)->unit.ip6_subnets;
     if (subnets != EMBED_NULL)
     {
         IDEMIP_IP6_SUBNETS_IO(subnets)->tick_args.now_ms = now;
@@ -1357,32 +1301,32 @@ static embed_u32 t_until(embed_u8 *work, embed_u32 now)
     }
 #endif
 #if IDEMIP_RUNS_RESOLVER
-    if (ctx->resolver != EMBED_NULL)
+    if (ctx->unit.resolver != EMBED_NULL)
     {
-        IDEMIP_RESOLVER_IO(ctx->resolver)->tick_args.now_ms = now;
-        Resolver.wait(ctx->resolver);
-        until = IDEMIP_RESOLVER_IO(ctx->resolver)->until_ms;
+        IDEMIP_RESOLVER_IO(ctx->unit.resolver)->tick_args.now_ms = now;
+        Resolver.wait(ctx->unit.resolver);
+        until = IDEMIP_RESOLVER_IO(ctx->unit.resolver)->until_ms;
     }
 #endif
 #if IDEMIP_ENABLE_IPV4
-    if (ctx->arp != EMBED_NULL)
+    if (ctx->unit.arp != EMBED_NULL)
     {
-        IDEMIP_ARP_IO(ctx->arp)->now_ms = now;
-        ArpTable.wait(ctx->arp);
-        until = t_less(until, IDEMIP_ARP_IO(ctx->arp)->until_ms);
+        IDEMIP_ARP_IO(ctx->unit.arp)->now_ms = now;
+        ArpTable.wait(ctx->unit.arp);
+        until = t_less(until, IDEMIP_ARP_IO(ctx->unit.arp)->until_ms);
     }
     until = t_less(until, t_until_ip4_config(work, now));
-    if (ctx->ip4_reass != EMBED_NULL)
+    if (ctx->unit.ip4_reass != EMBED_NULL)
     {
-        IDEMIP_IP4_REASS_IO(ctx->ip4_reass)->now_ms = now;
-        Ip4Reass.wait(ctx->ip4_reass);
-        until = t_less(until, IDEMIP_IP4_REASS_IO(ctx->ip4_reass)->until_ms);
+        IDEMIP_IP4_REASS_IO(ctx->unit.ip4_reass)->now_ms = now;
+        Ip4Reass.wait(ctx->unit.ip4_reass);
+        until = t_less(until, IDEMIP_IP4_REASS_IO(ctx->unit.ip4_reass)->until_ms);
     }
-    if (ctx->igmp != EMBED_NULL)
+    if (ctx->unit.igmp != EMBED_NULL)
     {
-        IDEMIP_IGMP_IO(ctx->igmp)->tick_args.now_ms = now;
-        Igmp.wait(ctx->igmp);
-        until = t_less(until, IDEMIP_IGMP_IO(ctx->igmp)->until_ms);
+        IDEMIP_IGMP_IO(ctx->unit.igmp)->tick_args.now_ms = now;
+        Igmp.wait(ctx->unit.igmp);
+        until = t_less(until, IDEMIP_IGMP_IO(ctx->unit.igmp)->until_ms);
     }
 #endif
 #if IDEMIP_ENABLE_IPV6
@@ -1406,55 +1350,55 @@ static embed_u32 t_until(embed_u8 *work, embed_u32 now)
         }
 #endif
     }
-    if (ctx->ip6_reass != EMBED_NULL)
+    if (ctx->unit.ip6_reass != EMBED_NULL)
     {
-        IDEMIP_IP6_REASS_IO(ctx->ip6_reass)->tick_args.now_ms = now;
-        Ip6Reass.wait(ctx->ip6_reass);
-        until = t_less(until, IDEMIP_IP6_REASS_IO(ctx->ip6_reass)->until_ms);
+        IDEMIP_IP6_REASS_IO(ctx->unit.ip6_reass)->tick_args.now_ms = now;
+        Ip6Reass.wait(ctx->unit.ip6_reass);
+        until = t_less(until, IDEMIP_IP6_REASS_IO(ctx->unit.ip6_reass)->until_ms);
     }
-    if (ctx->mld6 != EMBED_NULL)
+    if (ctx->unit.mld6 != EMBED_NULL)
     {
-        IDEMIP_MLD6_IO(ctx->mld6)->tick_args.now_ms = now;
-        Mld6.wait(ctx->mld6);
-        until = t_less(until, IDEMIP_MLD6_IO(ctx->mld6)->until_ms);
+        IDEMIP_MLD6_IO(ctx->unit.mld6)->tick_args.now_ms = now;
+        Mld6.wait(ctx->unit.mld6);
+        until = t_less(until, IDEMIP_MLD6_IO(ctx->unit.mld6)->until_ms);
     }
-    if (ctx->netif != EMBED_NULL)
+    if (ctx->unit.netif != EMBED_NULL)
     {
-        IDEMIP_NETIF_IO(ctx->netif)->now_ms = now;
-        Netif.wait(ctx->netif);
-        until = t_less(until, IDEMIP_NETIF_IO(ctx->netif)->until_ms);
+        IDEMIP_NETIF_IO(ctx->unit.netif)->now_ms = now;
+        Netif.wait(ctx->unit.netif);
+        until = t_less(until, IDEMIP_NETIF_IO(ctx->unit.netif)->until_ms);
     }
 #endif
 #if IDEMIP_ENABLE_TCP && IDEMIP_ENABLE_IP_OUTPUT
-    if (ctx->tcp_out != EMBED_NULL)
+    if (ctx->unit.tcp_out != EMBED_NULL)
     {
-        IDEMIP_TCP_OUT_IO(ctx->tcp_out)->run_args.now_ms = now;
-        TcpOut.wait(ctx->tcp_out);
-        until = t_less(until, IDEMIP_TCP_OUT_IO(ctx->tcp_out)->until_ms);
+        IDEMIP_TCP_OUT_IO(ctx->unit.tcp_out)->run_args.now_ms = now;
+        TcpOut.wait(ctx->unit.tcp_out);
+        until = t_less(until, IDEMIP_TCP_OUT_IO(ctx->unit.tcp_out)->until_ms);
     }
 #endif
 #if IDEMIP_ENABLE_TCP
-    if (ctx->dispatch != EMBED_NULL)
+    if (ctx->unit.dispatch != EMBED_NULL)
     {
-        Dispatch.wait(ctx->dispatch);
-        until = t_less(until, IDEMIP_DISPATCH_IO(ctx->dispatch)->until_ms);
+        Dispatch.wait(ctx->unit.dispatch);
+        until = t_less(until, IDEMIP_DISPATCH_IO(ctx->unit.dispatch)->until_ms);
     }
 #endif
 #if (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6) && IDEMIP_ENABLE_IP_OUTPUT
-    if (ctx->output != EMBED_NULL)
+    if (ctx->unit.output != EMBED_NULL)
     {
-        IDEMIP_OUTPUT_IO(ctx->output)->now_ms = now;
-        Output.wait(ctx->output);
-        until = t_less(until, IDEMIP_OUTPUT_IO(ctx->output)->until_ms);
+        IDEMIP_OUTPUT_IO(ctx->unit.output)->now_ms = now;
+        Output.wait(ctx->unit.output);
+        until = t_less(until, IDEMIP_OUTPUT_IO(ctx->unit.output)->until_ms);
     }
 #endif
-    if (ctx->timeouts != EMBED_NULL)
+    if (ctx->unit.timeouts != EMBED_NULL)
     {
-        IDEMIP_TIMEOUTS_IO(ctx->timeouts)->tick_args.now_ms = now;
-        Timeouts.tick(ctx->timeouts);
-        until = t_less(until, IDEMIP_TIMEOUTS_IO(ctx->timeouts)->until_ms);
+        IDEMIP_TIMEOUTS_IO(ctx->unit.timeouts)->tick_args.now_ms = now;
+        Timeouts.tick(ctx->unit.timeouts);
+        until = t_less(until, IDEMIP_TIMEOUTS_IO(ctx->unit.timeouts)->until_ms);
     }
-    if (ctx->loopif != EMBED_NULL && IDEMIP_LOOPIF_IO(ctx->loopif)->held != 0u)
+    if (ctx->unit.loopif != EMBED_NULL && IDEMIP_LOOPIF_IO(ctx->unit.loopif)->held != 0u)
     {
         until = 0u; // the drain phase has a frame of this host
     }

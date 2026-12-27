@@ -67,18 +67,43 @@
 #define BROADCAST 0xFFFFFFFFu
 #define IS_LINK_LOCAL(a) (((a) & 0xFFFF0000u) == 0xA9FE0000u)
 
+// The frames and the interface under IP.
+typedef struct
+{
+    embed_u8 *loopif;
+    embed_u8 *vlan;
+    embed_u8 *dma;
+    embed_u8 *phy;
+} LinkUnits;
+
+#if IDEMIP_RUNS_RESOLVER
+// The resolver and its questions.
+typedef struct
+{
+    embed_u8 *dns;
+    embed_u8 *resolver;
+} NameUnits;
+#endif
+
+#if IDEMIP_ENABLE_TCP
+// The four units of a connection.
+typedef struct
+{
+    embed_u8 *out;
+    embed_u8 *pcb;
+    embed_u8 *in;
+    embed_u8 *isn;
+} TcpUnits;
+#endif
+
 typedef struct
 {
     embed_u8 *stats;
     embed_u8 *netif;
-    embed_u8 *loopif;
-    embed_u8 *vlan;
     embed_u8 *arp;
     embed_u8 *ip4_addr;
     embed_u8 *route;
     embed_u8 *icmp_in;
-    embed_u8 *dma;
-    embed_u8 *phy;
     embed_u8 *output;
     embed_u8 *autoip;
     embed_u8 *conf;
@@ -91,15 +116,7 @@ typedef struct
     embed_u8 *dhcp;
 #endif
 #if IDEMIP_RUNS_RESOLVER
-    embed_u8 *dns;
-    embed_u8 *resolver;
     embed_u8 *udp_pcb;
-#endif
-#if IDEMIP_ENABLE_TCP
-    embed_u8 *tcp_out;
-    embed_u8 *tcp_pcb;
-    embed_u8 *tcp_in;
-    embed_u8 *isn;
 #endif
 #if IDEMIP_ENABLE_IRDP_HOST
     embed_u8 *irdp;
@@ -108,6 +125,13 @@ typedef struct
     embed_u8 *router;
 #endif
     embed_u8 *igmp;
+    LinkUnits link;
+#if IDEMIP_RUNS_RESOLVER
+    NameUnits names;
+#endif
+#if IDEMIP_ENABLE_TCP
+    TcpUnits tcp;
+#endif
 } Units;
 
 typedef struct
@@ -264,14 +288,14 @@ static inline void borrow_all(void)
 {
     idemip_test_borrow(&u.stats, IDEMIP_STATS_BORROW, idemip_owner_stats);
     idemip_test_borrow(&u.netif, IDEMIP_NETIF_BORROW, idemip_owner_netif);
-    idemip_test_borrow(&u.loopif, IDEMIP_LOOPIF_BORROW, idemip_owner_loopif);
-    idemip_test_borrow(&u.vlan, IDEMIP_VLAN_BORROW, idemip_owner_vlan);
+    idemip_test_borrow(&u.link.loopif, IDEMIP_LOOPIF_BORROW, idemip_owner_loopif);
+    idemip_test_borrow(&u.link.vlan, IDEMIP_VLAN_BORROW, idemip_owner_vlan);
     idemip_test_borrow(&u.arp, IDEMIP_ARP_BORROW, idemip_owner_arp);
     idemip_test_borrow(&u.ip4_addr, IDEMIP_IP4_ADDR_BORROW, idemip_owner_ip4_addr);
     idemip_test_borrow(&u.route, IDEMIP_IP4_ROUTE_BORROW, idemip_owner_ip4_route);
     idemip_test_borrow(&u.icmp_in, IDEMIP_ICMP_IN_BORROW, idemip_owner_icmp_in);
-    idemip_test_borrow(&u.dma, IDEMIP_DMA_BORROW, idemip_owner_dma);
-    idemip_test_borrow(&u.phy, IDEMIP_PHY_BORROW, idemip_owner_phy);
+    idemip_test_borrow(&u.link.dma, IDEMIP_DMA_BORROW, idemip_owner_dma);
+    idemip_test_borrow(&u.link.phy, IDEMIP_PHY_BORROW, idemip_owner_phy);
     idemip_test_borrow(&u.output, IDEMIP_OUTPUT_BORROW, idemip_owner_output);
     idemip_test_borrow(&u.autoip, IDEMIP_AUTOIP_BORROW, idemip_owner_autoip);
     idemip_test_borrow(&u.conf, IDEMIP_IP4_CONFIG_BORROW, idemip_owner_ip4_config);
@@ -288,15 +312,15 @@ static inline void borrow_all(void)
     idemip_test_borrow(&u.dhcp, IDEMIP_DHCP4_BORROW, idemip_owner_dhcp4);
 #endif
 #if IDEMIP_RUNS_RESOLVER
-    idemip_test_borrow(&u.dns, IDEMIP_DNS_BORROW, idemip_owner_dns);
-    idemip_test_borrow(&u.resolver, IDEMIP_RESOLVER_BORROW, idemip_owner_resolver);
+    idemip_test_borrow(&u.names.dns, IDEMIP_DNS_BORROW, idemip_owner_dns);
+    idemip_test_borrow(&u.names.resolver, IDEMIP_RESOLVER_BORROW, idemip_owner_resolver);
     idemip_test_borrow(&u.udp_pcb, IDEMIP_UDP_PCB_BORROW, idemip_owner_udp_pcb);
 #endif
 #if IDEMIP_ENABLE_TCP
-    idemip_test_borrow(&u.tcp_out, IDEMIP_TCP_OUT_BORROW, idemip_owner_tcp_out);
-    idemip_test_borrow(&u.tcp_pcb, IDEMIP_TCP_PCB_BORROW, idemip_owner_tcp_pcb);
-    idemip_test_borrow(&u.tcp_in, IDEMIP_TCP_IN_BORROW, idemip_owner_tcp_in);
-    idemip_test_borrow(&u.isn, IDEMIP_TCP_ISN_BORROW, idemip_owner_tcp_isn);
+    idemip_test_borrow(&u.tcp.out, IDEMIP_TCP_OUT_BORROW, idemip_owner_tcp_out);
+    idemip_test_borrow(&u.tcp.pcb, IDEMIP_TCP_PCB_BORROW, idemip_owner_tcp_pcb);
+    idemip_test_borrow(&u.tcp.in, IDEMIP_TCP_IN_BORROW, idemip_owner_tcp_in);
+    idemip_test_borrow(&u.tcp.isn, IDEMIP_TCP_ISN_BORROW, idemip_owner_tcp_isn);
 #endif
 #if IDEMIP_ENABLE_IRDP_HOST
     idemip_test_borrow(&u.irdp, IDEMIP_IRDP_HOST_BORROW, idemip_owner_irdp_host);
@@ -356,7 +380,7 @@ static inline void paths_up(void)
     OutputIo *const out = IDEMIP_OUTPUT_IO(u.output);
     out->bind_args = (OutputBindArgs){.stats = u.stats,
                                       .netif = u.netif,
-                                      .loopif = u.loopif,
+                                      .loopif = u.link.loopif,
                                       .arp = u.arp,
                                       .ip4_addr = u.ip4_addr,
                                       .ip4_route = u.route};
@@ -369,22 +393,22 @@ static inline void paths_up(void)
 #endif
     Output.bind(u.output);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
-    out->if_args = (OutputIfArgs){.dma = u.dma, .index = 0u};
+    out->if_args = (OutputIfArgs){.dma = u.link.dma, .index = 0u};
     Output.if_bind(u.output);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
 
 #if IDEMIP_RUNS_RESOLVER
-    Dns.clear(u.dns);
+    Dns.clear(u.names.dns);
     UdpPcb.clear(u.udp_pcb);
-    Resolver.clear(u.resolver);
-    IDEMIP_RESOLVER_IO(u.resolver)->bind_args =
-        (ResolverBindArgs){.dns = u.dns, .output = u.output, .udp_pcb = u.udp_pcb, .retries = 2u};
+    Resolver.clear(u.names.resolver);
+    IDEMIP_RESOLVER_IO(u.names.resolver)->bind_args =
+        (ResolverBindArgs){.dns = u.names.dns, .output = u.output, .udp_pcb = u.udp_pcb, .retries = 2u};
 #if IDEMIP_ENABLE_TCP
-    IDEMIP_RESOLVER_IO(u.resolver)->bind_args.tcp_out = u.tcp_out;
-    IDEMIP_RESOLVER_IO(u.resolver)->bind_args.tcp_pcb = u.tcp_pcb;
+    IDEMIP_RESOLVER_IO(u.names.resolver)->bind_args.tcp_out = u.tcp.out;
+    IDEMIP_RESOLVER_IO(u.names.resolver)->bind_args.tcp_pcb = u.tcp.pcb;
 #endif
-    Resolver.bind(u.resolver);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_RESOLVER_IO(u.resolver)->status);
+    Resolver.bind(u.names.resolver);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_RESOLVER_IO(u.names.resolver)->status);
 #endif
 
     Igmp.clear(u.igmp);
@@ -396,25 +420,25 @@ static inline void paths_up(void)
     DispatchIo *const di = IDEMIP_DISPATCH_IO(u.dispatch);
     di->bind_args = (DispatchBindArgs){.stats = u.stats,
                                        .netif = u.netif,
-                                       .loopif = u.loopif,
-                                       .vlan = u.vlan,
+                                       .loopif = u.link.loopif,
+                                       .vlan = u.link.vlan,
                                        .arp = u.arp,
                                        .ip4_addr = u.ip4_addr,
                                        .icmp_in = u.icmp_in,
                                        .igmp = u.igmp,
                                        .output = u.output};
 #if IDEMIP_RUNS_RESOLVER
-    di->bind_args.resolver = u.resolver;
+    di->bind_args.resolver = u.names.resolver;
 #endif
 #if IDEMIP_ENABLE_TCP
-    di->bind_args.tcp_pcb = u.tcp_pcb;
-    di->bind_args.tcp_in = u.tcp_in;
-    di->bind_args.tcp_isn = u.isn;
-    di->bind_args.tcp_out = u.tcp_out;
+    di->bind_args.tcp_pcb = u.tcp.pcb;
+    di->bind_args.tcp_in = u.tcp.in;
+    di->bind_args.tcp_isn = u.tcp.isn;
+    di->bind_args.tcp_out = u.tcp.out;
 #endif
     Dispatch.bind(u.dispatch);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, di->status);
-    di->if_args = (DispatchIfArgs){.dma = u.dma, .ip4_config = u.conf, .index = 0u};
+    di->if_args = (DispatchIfArgs){.dma = u.link.dma, .ip4_config = u.conf, .index = 0u};
     Dispatch.if_bind(u.dispatch);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, di->status);
 
@@ -426,17 +450,17 @@ static inline void paths_up(void)
                                    .output = u.output,
                                    .igmp = u.igmp,
                                    .netif = u.netif,
-                                   .loopif = u.loopif};
+                                   .loopif = u.link.loopif};
 #if IDEMIP_RUNS_RESOLVER
-    ti->bind_args.resolver = u.resolver;
+    ti->bind_args.resolver = u.names.resolver;
 #endif
 #if IDEMIP_ENABLE_TCP
-    ti->bind_args.tcp_out = u.tcp_out;
+    ti->bind_args.tcp_out = u.tcp.out;
 #endif
     Tick.bind(u.tick);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ti->status);
     ti->if_args = (TickIfArgs){
-        .dma = u.dma, .ip4_config = u.conf, .out = g_scratch, .out_cap = IDEMIP_ETH_FRAME_MAX, .index = 0u};
+        .dma = u.link.dma, .ip4_config = u.conf, .out = g_scratch, .out_cap = IDEMIP_ETH_FRAME_MAX, .index = 0u};
     Tick.if_bind(u.tick);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ti->status);
 }
@@ -450,29 +474,29 @@ static inline void host_up(embed_bool dhcp, embed_bool local)
 {
     Stats.clear(u.stats);
     Netif.clear(u.netif);
-    Loopif.clear(u.loopif);
-    Vlan.clear(u.vlan);
+    Loopif.clear(u.link.loopif);
+    Vlan.clear(u.link.vlan);
     ArpTable.clear(u.arp);
     Ip4Addr.clear(u.ip4_addr);
     Ip4Route.clear(u.route);
     IcmpIn.clear(u.icmp_in);
     AutoIp.clear(u.autoip);
-    Dma.clear(u.dma);
-    IDEMIP_DMA_IO(u.dma)->bind_args = (DmaBindArgs){.drv = &g_drv, .rx_base = g_rx_bufs, .tx_base = g_tx_bufs};
-    Dma.bind(u.dma);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DMA_IO(u.dma)->status);
+    Dma.clear(u.link.dma);
+    IDEMIP_DMA_IO(u.link.dma)->bind_args = (DmaBindArgs){.drv = &g_drv, .rx_base = g_rx_bufs, .tx_base = g_tx_bufs};
+    Dma.bind(u.link.dma);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DMA_IO(u.link.dma)->status);
     IDEMIP_NETIF_IO(u.netif)->bind_args =
-        (NetifBindArgs){.phy = u.phy, .hwaddr = g_mac[HOST], .mtu = 1500u, .index = 0u};
+        (NetifBindArgs){.phy = u.link.phy, .hwaddr = g_mac[HOST], .mtu = 1500u, .index = 0u};
     Netif.bind(u.netif);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(u.netif)->status);
 #if IDEMIP_ENABLE_TCP
     static const embed_u8 secret[IDEMIP_TCP_ISN_SECRET_BYTES] = {7u, 8u, 9u};
-    TcpIn.clear(u.tcp_in);
-    TcpIsn.reset(u.isn);
-    IDEMIP_TCP_ISN_IO(u.isn)->seed_args =
+    TcpIn.clear(u.tcp.in);
+    TcpIsn.reset(u.tcp.isn);
+    IDEMIP_TCP_ISN_IO(u.tcp.isn)->seed_args =
         (TcpIsnSeedArgs){.key = secret, .key_len = EMBED_SIZEOF(secret), .base = START};
-    TcpIsn.seed(u.isn);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_TCP_ISN_IO(u.isn)->status);
+    TcpIsn.seed(u.tcp.isn);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_TCP_ISN_IO(u.tcp.isn)->status);
 #endif
     paths_up();
     Ip4Config.clear(u.conf);
@@ -498,20 +522,20 @@ static inline void host_up(embed_bool dhcp, embed_bool local)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP4_IO(u.dhcp)->status);
     conf()->bind_args.dhcp4 = dhcp ? u.dhcp : EMBED_NULL;
 #if IDEMIP_RUNS_RESOLVER
-    conf()->bind_args.resolver = g_alone ? EMBED_NULL : u.resolver;
+    conf()->bind_args.resolver = g_alone ? EMBED_NULL : u.names.resolver;
 #endif
 #else
     (void)dhcp;
 #endif
 #if IDEMIP_ENABLE_TCP
-    TcpPcb.clear(u.tcp_pcb);
-    TcpOut.clear(u.tcp_out);
-    IDEMIP_TCP_OUT_IO(u.tcp_out)->bind_args = (TcpOutBindArgs){
-        .stats = u.stats, .netif = u.netif, .output = u.output, .tcp_pcb = u.tcp_pcb, .tcp_isn = u.isn};
-    TcpOut.bind(u.tcp_out);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_TCP_OUT_IO(u.tcp_out)->status);
-    conf()->bind_args.tcp_out = u.tcp_out;
-    conf()->bind_args.tcp_pcb = u.tcp_pcb;
+    TcpPcb.clear(u.tcp.pcb);
+    TcpOut.clear(u.tcp.out);
+    IDEMIP_TCP_OUT_IO(u.tcp.out)->bind_args = (TcpOutBindArgs){
+        .stats = u.stats, .netif = u.netif, .output = u.output, .tcp_pcb = u.tcp.pcb, .tcp_isn = u.tcp.isn};
+    TcpOut.bind(u.tcp.out);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_TCP_OUT_IO(u.tcp.out)->status);
+    conf()->bind_args.tcp_out = u.tcp.out;
+    conf()->bind_args.tcp_pcb = u.tcp.pcb;
 #endif
     Ip4Config.bind(u.conf);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, conf()->status);
@@ -911,7 +935,7 @@ static inline void lease_up(void)
 static inline IdemIpStatus assign(embed_u32 addr, embed_u32 gw, embed_bool is_first)
 {
     conf()->addr_args = (Ip4ConfigAddrArgs){
-        .addr = addr, .mask = MASK, .gw = gw, .now_ms = g_now, .defense = IDEMIP_ACD_DEFEND_ONCE, .first = is_first};
+        .addr = addr, .netmask = MASK, .gw = gw, .now_ms = g_now, .defense = IDEMIP_ACD_DEFEND_ONCE, .first = is_first};
     Ip4Config.assign(u.conf);
     return conf()->status;
 }

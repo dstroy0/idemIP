@@ -118,7 +118,7 @@ static void netif_up(void)
     // Explicit cast narrows the read to its width.
     ni->addr4_args = (NetifAddr4Args){
         .addr = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_own[0], .width = MMGR_ENDIAN_32),
-        .mask = 0xFFFFFF00u};
+        .netmask = 0xFFFFFF00u};
     Netif.set_addr4(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ni->status);
 #endif
@@ -599,10 +599,10 @@ static void run_options(void)
     TEST_ASSERT_TRUE(arrive());
     received(33u);
     TEST_ASSERT_EQUAL_UINT(200u, in()->payload_len);
-    TEST_ASSERT_EQUAL_HEX16(set.present, in()->udp_options.present);
-    TEST_ASSERT_FALSE(in()->udp_options.apc_failed);
-    TEST_ASSERT_EQUAL_UINT16(1400u, in()->udp_options.mds);
-    TEST_ASSERT_EQUAL_HEX32(0x01020304u, in()->udp_options.res);
+    TEST_ASSERT_EQUAL_HEX16(set.present, in()->udp_datagram_options.present);
+    TEST_ASSERT_FALSE(in()->udp_datagram_options.apc_failed);
+    TEST_ASSERT_EQUAL_UINT16(1400u, in()->udp_datagram_options.mds);
+    TEST_ASSERT_EQUAL_HEX32(0x01020304u, in()->udp_datagram_options.res);
     TEST_ASSERT_EQUAL_HEX16(0u, in()->udp_fragment_options.present);
 
     // The options have to be ones that the unit puts there, in the room that the caller has for them.
@@ -694,9 +694,9 @@ static void run_fragments(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send(&args));
     TEST_ASSERT_EQUAL_UINT(2u, all_arrive());
     received(2000u);
-    TEST_ASSERT_EQUAL_HEX16(set.present, in()->udp_options.present);
-    TEST_ASSERT_FALSE(in()->udp_options.apc_failed);
-    TEST_ASSERT_EQUAL_UINT32(5u, in()->udp_options.req);
+    TEST_ASSERT_EQUAL_HEX16(set.present, in()->udp_datagram_options.present);
+    TEST_ASSERT_FALSE(in()->udp_datagram_options.apc_failed);
+    TEST_ASSERT_EQUAL_UINT32(5u, in()->udp_datagram_options.req);
     TEST_ASSERT_EQUAL_HEX16(IDEMIP_UDP_HAS_MDS, in()->udp_fragment_options.present);
     TEST_ASSERT_EQUAL_UINT16(1300u, in()->udp_fragment_options.mds);
     TEST_ASSERT_NOT_EQUAL(first, g_ident);

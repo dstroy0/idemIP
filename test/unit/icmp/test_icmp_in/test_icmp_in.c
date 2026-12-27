@@ -1260,7 +1260,7 @@ void test_a_host_whose_address_ends_in_ones_gets_its_echo_reply(void)
     static const struct
     {
         embed_u32 dst;
-        embed_u32 mask;
+        embed_u32 netmask;
         embed_bool host;
     } rows[] = {
         {0x0A000005u, 0xFFFFFFFEu, EMBED_TRUE},  // 10.0.0.5/31
@@ -1277,7 +1277,7 @@ void test_a_host_whose_address_ends_in_ones_gets_its_echo_reply(void)
         load_recv(work_a);
         IcmpInIo *const io = IDEMIP_ICMP_IN_IO(work_a);
         io->recv_args.if_addr = HOST_IP;
-        io->recv_args.if_mask = rows[i].mask;
+        io->recv_args.if_mask = rows[i].netmask;
         IcmpIn.recv(work_a);
         TEST_ASSERT_EQUAL(rows[i].host, io->out_len != 0u);
         TEST_ASSERT_EQUAL_HEX32(rows[i].host ? rows[i].dst : HOST_IP, io->src);

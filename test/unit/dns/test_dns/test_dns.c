@@ -2324,7 +2324,7 @@ void test_a_truncated_response_over_tcp_moves_to_the_next_server(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
 
     IDEMIP_DNS_IO(work_a)->build_args.out = g_out;
-    IDEMIP_DNS_IO(work_a)->build_args.cap = (embed_word)((embed_word)framed - 1u);
+    IDEMIP_DNS_IO(work_a)->build_args.cap = (embed_word)(framed - 1u);
     IDEMIP_DNS_IO(work_a)->build_args.query = slot;
     Dns.build(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status, "a buffer short of the frame took it");

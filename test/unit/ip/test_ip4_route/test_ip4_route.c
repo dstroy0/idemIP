@@ -101,19 +101,19 @@ void test_two_borrows_share_no_byte(void)
     Ip4Route.clear(work_b);
 
     IDEMIP_IP4_ROUTE_IO(work_a)->add_args.dst = 0xC0A80100u;
-    IDEMIP_IP4_ROUTE_IO(work_a)->add_args.mask = 0xFFFFFF00u;
+    IDEMIP_IP4_ROUTE_IO(work_a)->add_args.netmask = 0xFFFFFF00u;
     IDEMIP_IP4_ROUTE_IO(work_a)->add_args.gw = 0u;
     IDEMIP_IP4_ROUTE_IO(work_a)->add_args.netif = 0u;
     IDEMIP_IP4_ROUTE_IO(work_a)->now_ms = 1000u;
 
     IDEMIP_IP4_ROUTE_IO(work_b)->add_args.dst = 0u;
-    IDEMIP_IP4_ROUTE_IO(work_b)->add_args.mask = 0u;
+    IDEMIP_IP4_ROUTE_IO(work_b)->add_args.netmask = 0u;
     IDEMIP_IP4_ROUTE_IO(work_b)->add_args.gw = 0x0A000001u;
     IDEMIP_IP4_ROUTE_IO(work_b)->add_args.netif = 1u;
     IDEMIP_IP4_ROUTE_IO(work_b)->now_ms = 2000u;
 
     TEST_ASSERT_EQUAL_HEX32(0xC0A80100u, IDEMIP_IP4_ROUTE_IO(work_a)->add_args.dst);
-    TEST_ASSERT_EQUAL_HEX32(0xFFFFFF00u, IDEMIP_IP4_ROUTE_IO(work_a)->add_args.mask);
+    TEST_ASSERT_EQUAL_HEX32(0xFFFFFF00u, IDEMIP_IP4_ROUTE_IO(work_a)->add_args.netmask);
     TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_IP4_ROUTE_IO(work_a)->add_args.netif);
     TEST_ASSERT_EQUAL_UINT32(1000u, IDEMIP_IP4_ROUTE_IO(work_a)->now_ms);
 
@@ -298,7 +298,7 @@ typedef struct
 {
     embed_u8 *w;
     embed_u32 dst;
-    embed_u32 mask;
+    embed_u32 netmask;
     embed_u32 gw;
     embed_u8 flags;
     embed_u8 netif;
@@ -309,7 +309,7 @@ typedef struct
 static embed_u8 add_row_ctx(const AddRowArgs *args)
 {
     IDEMIP_IP4_ROUTE_IO(args->w)->add_args.dst = args->dst;
-    IDEMIP_IP4_ROUTE_IO(args->w)->add_args.mask = args->mask;
+    IDEMIP_IP4_ROUTE_IO(args->w)->add_args.netmask = args->netmask;
     IDEMIP_IP4_ROUTE_IO(args->w)->add_args.gw = args->gw;
     IDEMIP_IP4_ROUTE_IO(args->w)->add_args.flags = args->flags;
     IDEMIP_IP4_ROUTE_IO(args->w)->add_args.netif = args->netif;
@@ -336,7 +336,7 @@ static void look(embed_u8 *w, embed_u32 dst, embed_u8 tos)
 static void drop(embed_u8 *w, embed_u32 dst, embed_u32 mask)
 {
     IDEMIP_IP4_ROUTE_IO(w)->remove_args.dst = dst;
-    IDEMIP_IP4_ROUTE_IO(w)->remove_args.mask = mask;
+    IDEMIP_IP4_ROUTE_IO(w)->remove_args.netmask = mask;
     Ip4Route.remove(w);
 }
 
@@ -1335,7 +1335,7 @@ static void path_add(embed_u32 dst, embed_u32 mask, embed_u32 gw, embed_u8 netif
 {
     Ip4RouteIo *const io = IDEMIP_IP4_ROUTE_IO(work_a);
     io->add_args = (Ip4RouteAddArgs){.dst = dst,
-                                     .mask = mask,
+                                     .netmask = mask,
                                      .gw = gw,
                                      .metric = metric,
                                      .netif = netif,

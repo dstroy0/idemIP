@@ -383,8 +383,7 @@ void test_a_message_without_a_whole_quoted_header_is_refused(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_PMTU4_IO(work_a)->status);
 
     // An IHL of 8 words needs 32 quoted octets, and only 20 are here.
-    IDEMIP_PMTU4_IO(work_a)->too_big_args.len =
-        (embed_word)((embed_word)build(3u, 4u, 1006u, 8u, 0u, 1500u, 0x0A000001u) - 12u);
+    IDEMIP_PMTU4_IO(work_a)->too_big_args.len = (embed_word)(build(3u, 4u, 1006u, 8u, 0u, 1500u, 0x0A000001u) - 12u);
     Pmtu4.too_big(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_PMTU4_IO(work_a)->status);
 

@@ -40,10 +40,10 @@ void setUp(void)
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0u, .bytes = IDEMIP_IRDP_ROUTER_BORROW);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work + IDEMIP_IRDP_ROUTER_BORROW, .val = CANARY, .bytes = 16u);
     mmgr_buf_zero(g_out, EMBED_SIZEOF(g_out));
-    g_addrs[0] = (IrdpRouterAddress){.addr = ADDR_A, .mask = MASK24};
-    g_addrs[1] = (IrdpRouterAddress){.addr = ADDR_B, .mask = MASK24, .preference = -5};
-    g_addrs[2] = (IrdpRouterAddress){.addr = ADDR_B + 1u, .mask = MASK24, .preference = IDEMIP_IRDP_NOT_DEFAULT};
-    g_addrs[3] = (IrdpRouterAddress){.addr = ADDR_B + 2u, .mask = MASK24, .hidden = EMBED_TRUE};
+    g_addrs[0] = (IrdpRouterAddress){.addr = ADDR_A, .netmask = MASK24};
+    g_addrs[1] = (IrdpRouterAddress){.addr = ADDR_B, .netmask = MASK24, .preference = -5};
+    g_addrs[2] = (IrdpRouterAddress){.addr = ADDR_B + 1u, .netmask = MASK24, .preference = IDEMIP_IRDP_NOT_DEFAULT};
+    g_addrs[3] = (IrdpRouterAddress){.addr = ADDR_B + 2u, .netmask = MASK24, .hidden = EMBED_TRUE};
     g_cfg = (IrdpRouterCfg){.addresses = g_addrs, .count = 1u};
 }
 
@@ -177,15 +177,15 @@ void test_the_ranges_of_the_variables(void)
 void test_an_address_must_be_one_of_a_host(void)
 {
     static const IrdpRouterAddress cases[] = {
-        {.addr = 0u, .mask = MASK24},          {.addr = 0xE0000001u, .mask = MASK24},
-        {.addr = 0x7F000001u, .mask = MASK24}, {.addr = 0xFFFFFFFFu, .mask = MASK24},
-        {.addr = ADDR_A, .mask = 0u},          {.addr = ADDR_A, .mask = 0xFF00FF00u}};
+        {.addr = 0u, .netmask = MASK24},          {.addr = 0xE0000001u, .netmask = MASK24},
+        {.addr = 0x7F000001u, .netmask = MASK24}, {.addr = 0xFFFFFFFFu, .netmask = MASK24},
+        {.addr = ADDR_A, .netmask = 0u},          {.addr = ADDR_A, .netmask = 0xFF00FF00u}};
     for (embed_word i = 0u; i < EMBED_SIZEOF(cases) / EMBED_SIZEOF(cases[0]); i++)
     {
         g_addrs[0] = cases[i];
         TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, bind());
     }
-    g_addrs[0] = (IrdpRouterAddress){.addr = 0xA9FE0001u, .mask = 0xFFFF0000u};
+    g_addrs[0] = (IrdpRouterAddress){.addr = 0xA9FE0001u, .netmask = 0xFFFF0000u};
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, bind());
     g_cfg.addresses = EMBED_NULL;
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, bind());
@@ -423,7 +423,7 @@ static embed_u32 until(embed_u32 now_ms)
 // The wait is the time to the next work of tick, so a caller that sleeps for it is late for no message.
 void test_the_wait_ends_when_a_tick_has_work(void)
 {
-    static const IrdpRouterAddress gone[] = {{.addr = ADDR_B, .mask = MASK24}};
+    static const IrdpRouterAddress gone[] = {{.addr = ADDR_B, .netmask = MASK24}};
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, bind());
     TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, until(0u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(IrdpRouter.start, 0u, LONGEST));
@@ -496,7 +496,8 @@ void test_a_stop_ends_a_message_that_waits(void)
 // address whose Advertise flags were set to FALSE, with a Lifetime field of zero."
 void test_a_withdrawn_address_goes_out_alone_with_no_lifetime(void)
 {
-    static const IrdpRouterAddress gone[] = {{.addr = ADDR_B, .mask = MASK24, .preference = -5, .hidden = EMBED_TRUE}};
+    static const IrdpRouterAddress gone[] = {
+        {.addr = ADDR_B, .netmask = MASK24, .preference = -5, .hidden = EMBED_TRUE}};
     g_cfg.count = 2u;
     advertise(16000u);
     const embed_u32 next = IO->next_ms;
@@ -556,7 +557,7 @@ void test_a_message_with_no_address_left_does_not_go_out(void)
 // A withdrawal that waits goes out in front of the final message, also where no other address is left.
 void test_a_stop_keeps_a_withdrawal_that_waits(void)
 {
-    static const IrdpRouterAddress gone[] = {{.addr = ADDR_A, .mask = MASK24}};
+    static const IrdpRouterAddress gone[] = {{.addr = ADDR_A, .netmask = MASK24}};
     advertise(16000u);
     g_addrs[0].hidden = EMBED_TRUE;
     IO->withdraw_args = (IrdpRouterWithdrawArgs){.addresses = gone, .count = 1u};
@@ -593,7 +594,7 @@ void test_a_change_of_the_list_to_a_bad_address(void)
 // RFC 3021 sec 2.1: a subnet with a mask of 31 bits has two host addresses, and none of them is a broadcast.
 void test_a_link_of_two_addresses_has_no_broadcast_of_its_subnet(void)
 {
-    g_addrs[0] = (IrdpRouterAddress){.addr = PEER, .mask = 0xFFFFFFFEu};
+    g_addrs[0] = (IrdpRouterAddress){.addr = PEER, .netmask = 0xFFFFFFFEu};
     advertise(16000u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, solicit_as(10u, 0u, 8u, PEER - 1u, PEER, 17000u, SHORTEST));
     TEST_ASSERT_FALSE(IO->mismatch);

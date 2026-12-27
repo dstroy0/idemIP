@@ -41,27 +41,37 @@ typedef struct
     embed_u8 *ra;
 } PortUnits;
 
+// The frames and the interface under IP.
+typedef struct
+{
+    embed_u8 *loopif;
+    embed_u8 *phy;
+    embed_u8 *vlan;
+} LinkUnits;
+
+// The DHCPv6 client and what runs it.
+typedef struct
+{
+    embed_u8 *dhcp6;
+    embed_u8 *conf;
+} LeaseUnits;
+
 typedef struct
 {
     embed_u8 *stats;
     embed_u8 *netif;
-    embed_u8 *loopif;
-    embed_u8 *phy;
     embed_u8 *ip6_addr;
     embed_u8 *select6;
     embed_u8 *flow;
     embed_u8 *mld;
     embed_u8 *output;
     embed_u8 *raw;
-    embed_u8 *vlan;
     embed_u8 *icmp6_in;
     embed_u8 *dispatch;
     embed_u8 *tick;
     embed_u8 *forward;
     embed_u8 *forward6;
     embed_u8 *subnets;
-    embed_u8 *dhcp6;
-    embed_u8 *conf;
 #if IDEMIP_ENABLE_IPV4
     embed_u8 *arp;
     embed_u8 *ip4_addr;
@@ -72,6 +82,8 @@ typedef struct
 #if IDEMIP_ENABLE_IP6_IDENT
     embed_u8 *ident6;
 #endif
+    LinkUnits link;
+    LeaseUnits lease;
 } NodeUnits;
 
 typedef struct
@@ -268,15 +280,15 @@ static inline void borrow_node(NodeUnits *n)
 {
     idemip_test_borrow(&n->stats, IDEMIP_STATS_BORROW, idemip_owner_stats);
     idemip_test_borrow(&n->netif, IDEMIP_NETIF_BORROW, idemip_owner_netif);
-    idemip_test_borrow(&n->loopif, IDEMIP_LOOPIF_BORROW, idemip_owner_loopif);
-    idemip_test_borrow(&n->phy, IDEMIP_PHY_BORROW, idemip_owner_phy);
+    idemip_test_borrow(&n->link.loopif, IDEMIP_LOOPIF_BORROW, idemip_owner_loopif);
+    idemip_test_borrow(&n->link.phy, IDEMIP_PHY_BORROW, idemip_owner_phy);
     idemip_test_borrow(&n->ip6_addr, IDEMIP_IP6_ADDR_BORROW, idemip_owner_ip6_addr);
     idemip_test_borrow(&n->select6, IDEMIP_IP6_SELECT_BORROW, idemip_owner_ip6_select);
     idemip_test_borrow(&n->flow, IDEMIP_FLOW6_BORROW, idemip_owner_flow6);
     idemip_test_borrow(&n->mld, IDEMIP_MLD6_BORROW, idemip_owner_mld6);
     idemip_test_borrow(&n->output, IDEMIP_OUTPUT_BORROW, idemip_owner_output);
     idemip_test_borrow(&n->raw, IDEMIP_RAW_PCB_BORROW, idemip_owner_raw_pcb);
-    idemip_test_borrow(&n->vlan, IDEMIP_VLAN_BORROW, idemip_owner_vlan);
+    idemip_test_borrow(&n->link.vlan, IDEMIP_VLAN_BORROW, idemip_owner_vlan);
     idemip_test_borrow(&n->icmp6_in, IDEMIP_ICMP6_IN_BORROW, idemip_owner_icmp6_in);
     idemip_test_borrow(&n->dispatch, IDEMIP_DISPATCH_BORROW, idemip_owner_dispatch);
     idemip_test_borrow(&n->tick, IDEMIP_TICK_BORROW, idemip_owner_tick);
@@ -295,8 +307,8 @@ static inline void borrow_node(NodeUnits *n)
         idemip_test_borrow(&n->forward, IDEMIP_FORWARD_BORROW, idemip_owner_forward);
         idemip_test_borrow(&n->forward6, IDEMIP_IP6_FORWARD_BORROW, idemip_owner_ip6_forward);
         idemip_test_borrow(&n->subnets, IDEMIP_IP6_SUBNETS_BORROW, idemip_owner_ip6_subnets);
-        idemip_test_borrow(&n->dhcp6, IDEMIP_DHCP6_BORROW, idemip_owner_dhcp6);
-        idemip_test_borrow(&n->conf, IDEMIP_IP6_CONFIG_BORROW, idemip_owner_ip6_config);
+        idemip_test_borrow(&n->lease.dhcp6, IDEMIP_DHCP6_BORROW, idemip_owner_dhcp6);
+        idemip_test_borrow(&n->lease.conf, IDEMIP_IP6_CONFIG_BORROW, idemip_owner_ip6_config);
     }
 }
 
@@ -324,7 +336,7 @@ static inline void send_path_up(const NodeUnits *n)
     OutputIo *const out = IDEMIP_OUTPUT_IO(n->output);
     out->bind_args = (OutputBindArgs){.stats = n->stats,
                                       .netif = n->netif,
-                                      .loopif = n->loopif,
+                                      .loopif = n->link.loopif,
                                       .ip6_select = n->select6,
                                       .flow6 = n->flow,
                                       .mld6 = n->mld,
@@ -355,11 +367,11 @@ static inline void node_up(embed_u8 at)
     const NodeUnits *const n = &g_node[at];
     Stats.clear(n->stats);
     Netif.clear(n->netif);
-    Loopif.clear(n->loopif);
+    Loopif.clear(n->link.loopif);
     Ip6Addr.clear(n->ip6_addr);
     Ip6Select.clear(n->select6);
     RawPcb.clear(n->raw);
-    Vlan.clear(n->vlan);
+    Vlan.clear(n->link.vlan);
     Icmp6In.clear(n->icmp6_in);
     send_path_up(n);
     Mld6.clear(n->mld);
@@ -369,8 +381,8 @@ static inline void node_up(embed_u8 at)
     DispatchIo *const di = IDEMIP_DISPATCH_IO(n->dispatch);
     di->bind_args = (DispatchBindArgs){.stats = n->stats,
                                        .netif = n->netif,
-                                       .loopif = n->loopif,
-                                       .vlan = n->vlan,
+                                       .loopif = n->link.loopif,
+                                       .vlan = n->link.vlan,
                                        .ip6_addr = n->ip6_addr,
                                        .icmp6_in = n->icmp6_in,
                                        .mld6 = n->mld,
@@ -395,7 +407,7 @@ static inline void node_up(embed_u8 at)
                                    .mld6 = n->mld,
                                    .output = n->output,
                                    .netif = n->netif,
-                                   .loopif = n->loopif,
+                                   .loopif = n->link.loopif,
                                    .ip6_subnets = n->subnets};
     Tick.bind(n->tick);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ti->status);
@@ -488,13 +500,13 @@ static inline void bind_subnets(embed_u8 port, embed_bool uplink)
 static inline embed_u8 *client_up(void)
 {
     const NodeUnits *const n = &g_node[0];
-    Dhcp6.clear(n->dhcp6);
-    Ip6Config.clear(n->conf);
-    IDEMIP_IP6_CONFIG_IO(n->conf)->bind_args =
-        (Ip6ConfigBindArgs){.ndp = g_port[WAN].ndp, .dhcp6 = n->dhcp6, .cfg = &g_client, .subnets = n->subnets};
-    Ip6Config.bind(n->conf);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_CONFIG_IO(n->conf)->status);
-    return n->conf;
+    Dhcp6.clear(n->lease.dhcp6);
+    Ip6Config.clear(n->lease.conf);
+    IDEMIP_IP6_CONFIG_IO(n->lease.conf)->bind_args =
+        (Ip6ConfigBindArgs){.ndp = g_port[WAN].ndp, .dhcp6 = n->lease.dhcp6, .cfg = &g_client, .subnets = n->subnets};
+    Ip6Config.bind(n->lease.conf);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_CONFIG_IO(n->lease.conf)->status);
+    return n->lease.conf;
 }
 
 static inline RaIo *advertised(void)
@@ -513,7 +525,7 @@ static inline void nodes_up(void)
     {
         const NodeUnits *const n = &g_node[node_of(port)];
         IDEMIP_NETIF_IO(n->netif)->bind_args =
-            (NetifBindArgs){.phy = n->phy, .hwaddr = g_mac[port], .mtu = 1500u, .index = index_of(port)};
+            (NetifBindArgs){.phy = n->link.phy, .hwaddr = g_mac[port], .mtu = 1500u, .index = index_of(port)};
         Netif.bind(n->netif);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(n->netif)->status);
     }
@@ -954,7 +966,7 @@ static inline embed_u8 news(void)
 
 static inline const Dhcp6Io *client(void)
 {
-    return IDEMIP_DHCP6_IO(g_node[0].dhcp6);
+    return IDEMIP_DHCP6_IO(g_node[0].lease.dhcp6);
 }
 
 // The router with a delegated prefix, and a host that has its addresses.

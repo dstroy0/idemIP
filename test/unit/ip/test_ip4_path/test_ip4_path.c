@@ -44,7 +44,7 @@ static void bind_if(embed_u8 netif, embed_u32 addr, embed_u32 mask, embed_u32 gw
     Netif.bind(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nf->status);
     set_flags(netif, (embed_u16)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP | flags), 0u);
-    nf->addr4_args = (NetifAddr4Args){.addr = addr, .mask = mask, .gw = gw, .index = netif};
+    nf->addr4_args = (NetifAddr4Args){.addr = addr, .netmask = mask, .gw = gw, .index = netif};
     Netif.set_addr4(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nf->status);
 }
@@ -152,7 +152,7 @@ void test_an_interface_with_a_second_address_alone(void)
 #if IDEMIP_IP4_ADDRESSES > 1u
     bind_if(0u, 0u, 0u, GATEWAY, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NO_ROUTE, ask(FAR, 0u, ANY));
-    IDEMIP_NETIF_IO(netif_mem)->addr4_args = (NetifAddr4Args){.addr = LOCAL, .mask = 0xFFFFFF00u, .index = 0u};
+    IDEMIP_NETIF_IO(netif_mem)->addr4_args = (NetifAddr4Args){.addr = LOCAL, .netmask = 0xFFFFFF00u, .index = 0u};
     Netif.add_addr4(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(netif_mem)->status);
     TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(FAR, 0u, ANY));
@@ -180,7 +180,7 @@ static void route_add(embed_u32 dst, embed_u32 mask, embed_u32 gw, embed_u8 neti
 {
     Ip4RouteIo *const route = IDEMIP_IP4_ROUTE_IO(route_mem);
     route->add_args = (Ip4RouteAddArgs){.dst = dst,
-                                        .mask = mask,
+                                        .netmask = mask,
                                         .gw = gw,
                                         .netif = netif,
                                         .tos = tos,

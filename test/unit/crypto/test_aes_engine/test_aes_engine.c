@@ -46,6 +46,23 @@ static embed_u8 box(embed_u8 value)
     return out;
 }
 
+// FIPS 197 sec 5.1.1 to 5.1.3: SubBytes, ShiftRows and MixColumns of one round. The last round has no MixColumns.
+static void engine_round(embed_u8 *state, embed_bool last)
+{
+    embed_u8 moved[16];
+    for (embed_word at = 0u; at < 16u; at++)
+    {
+        moved[at] = box(state[(at + (4u * (at % 4u))) % 16u]);
+    }
+    for (embed_word at = 0u; at < 16u; at++)
+    {
+        const embed_u8 *const column = moved + (at & ~(embed_word)3u);
+        state[at] = last ? moved[at]
+                         : (embed_u8)(times(moved[at], 2u) ^ times(column[(at + 1u) % 4u], 3u) ^
+                                      column[(at + 2u) % 4u] ^ column[(at + 3u) % 4u]);
+    }
+}
+
 // FIPS 197 sec 5.2 and sec 5.1.
 static void engine_encrypt(const embed_u8 *key, embed_word key_len, const embed_u8 *in, embed_u8 *out,
                            embed_word blocks)
@@ -89,19 +106,7 @@ static void engine_encrypt(const embed_u8 *key, embed_word key_len, const embed_
         {
             if (round != 0u)
             {
-                embed_u8 moved[16];
-                for (embed_word at = 0u; at < 16u; at++)
-                {
-                    moved[at] = box(state[(at + (4u * (at % 4u))) % 16u]);
-                }
-                for (embed_word at = 0u; at < 16u; at++)
-                {
-                    const embed_u8 *const column = moved + (at & ~(embed_word)3u);
-                    state[at] = (round == rounds)
-                                    ? moved[at]
-                                    : (embed_u8)(times(moved[at], 2u) ^ times(column[(at + 1u) % 4u], 3u) ^
-                                                 column[(at + 2u) % 4u] ^ column[(at + 3u) % 4u]);
-                }
+                engine_round(state, (embed_bool)(round == rounds));
             }
             for (embed_word at = 0u; at < 16u; at++)
             {

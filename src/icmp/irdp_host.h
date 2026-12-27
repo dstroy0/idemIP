@@ -36,7 +36,7 @@ EMBED_BEGIN_DECLS
 typedef struct
 {
     embed_u32 addr;
-    embed_u32 mask;
+    embed_u32 netmask;
 } IrdpHostAddress;
 
 /**

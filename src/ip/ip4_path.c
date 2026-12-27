@@ -75,7 +75,7 @@ static embed_bool path4_link_local(embed_u32 addr)
 // What one pass over the interfaces finds for a destination.
 typedef struct
 {
-    embed_u32 mask;      // the address mask of connected
+    embed_u32 netmask;   // the address mask of connected
     embed_u8 connected;  // the interface on the network of the destination
     embed_u8 first;      // the one for a datagram that needs no network: a group, or the limited broadcast
     embed_u8 gated;      // the one with a gateway of its own, or with nothing but the link to send on
@@ -121,13 +121,13 @@ static void path4_scan(const Ip4PathArgs *ask, embed_u8 home, Path4Scan *scan)
             scan->gated = i;
         }
         Ip4AddrIo *const match = IDEMIP_IP4_ADDR_IO(ip4_addr);
-        match->match_args = (Ip4AddrMatchArgs){.addr = ask->dst, .net = nf->addr, .mask = nf->mask};
+        match->match_args = (Ip4AddrMatchArgs){.addr = ask->dst, .net = nf->addr, .netmask = nf->netmask};
         Ip4Addr.match(ip4_addr);
-        if (match->on_subnet &&
-            (scan->connected == IDEMIP_PATH_NETIF_ANY || nf->mask > scan->mask || (nf->mask == scan->mask && at_home)))
+        if (match->on_subnet && (scan->connected == IDEMIP_PATH_NETIF_ANY || nf->netmask > scan->netmask ||
+                                 (nf->netmask == scan->netmask && at_home)))
         {
             scan->connected = i;
-            scan->mask = nf->mask;
+            scan->netmask = nf->netmask;
             // RFC 1812 sec 5.3.5 of the obsolete form: "they MUST be treated according to the same rules that apply to
             // packets addressed to the non-obsolete forms". RFC 3021 sec 3.3: "If these packets are not silently
             // discarded, they MUST be treated as IP broadcasts."
@@ -368,7 +368,7 @@ IdemIpPathError idemip_ip4_path_choose(const Ip4PathArgs *ask, Ip4Path *path)
 // accessible"
 static embed_bool path4_is_connected(const Path4Scan *scan, embed_u8 plen)
 {
-    return (embed_bool)(scan->connected != IDEMIP_PATH_NETIF_ANY && idemip_ip4_addr_mask_ones(scan->mask) >= plen);
+    return (embed_bool)(scan->connected != IDEMIP_PATH_NETIF_ANY && idemip_ip4_addr_mask_ones(scan->netmask) >= plen);
 }
 
 IdemIpPathError idemip_ip4_path_forward(const Ip4PathArgs *ask, Ip4Path *path)

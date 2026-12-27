@@ -98,7 +98,7 @@ void setUp(void)
     Netif.bind(netif_mem);
     ni->addr4_args.index = 0u;
     ni->addr4_args.addr = LOCAL_IP4;
-    ni->addr4_args.mask = 0xFFFFFF00u;
+    ni->addr4_args.netmask = 0xFFFFFF00u;
     ni->addr4_args.gw = 0u;
     Netif.set_addr4(netif_mem);
     ni->if_args.index = 0u;

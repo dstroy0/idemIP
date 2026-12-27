@@ -113,7 +113,7 @@ static embed_bool irdp_address_ok(const IrdpRouterAddress *address)
 {
     const IdemIpIp4AddrType type = idemip_ip4_addr_type(address->addr);
     return (embed_bool)((type == IDEMIP_IP4_TYPE_UNICAST || type == IDEMIP_IP4_TYPE_LINK_LOCAL) &&
-                        address->mask != 0u && idemip_ip4_addr_mask_contiguous(address->mask));
+                        address->netmask != 0u && idemip_ip4_addr_mask_contiguous(address->netmask));
 }
 
 // RFC 1812 sec 4.3.3.10: "The implementation MUST include all the configuration variables specified for routers, with
@@ -267,7 +267,7 @@ void idemip_irdp_router_withdraw(embed_u8 *work)
 
 static embed_bool irdp_same_subnet(const IrdpRouterAddress *address, embed_u32 other)
 {
-    return (embed_bool)(((address->addr ^ other) & address->mask) == 0u);
+    return (embed_bool)(((address->addr ^ other) & address->netmask) == 0u);
 }
 
 // "IP Source Address is either 0 or the address of a neighbor", under the mask of any address of the interface.
@@ -287,8 +287,8 @@ static embed_bool irdp_is_broadcast(const IrdpRouterCfg *cfg, embed_u32 dst)
     for (embed_u8 at = 0u; at < cfg->count && !found; at++)
     {
         const IrdpRouterAddress *const address = &cfg->addresses[at];
-        found = (embed_bool)(address->mask < IRDP_MASK_31 && irdp_same_subnet(address, dst) &&
-                             (dst | address->mask) == IDEMIP_IRDP_BROADCAST);
+        found = (embed_bool)(address->netmask < IRDP_MASK_31 && irdp_same_subnet(address, dst) &&
+                             (dst | address->netmask) == IDEMIP_IRDP_BROADCAST);
     }
     return found;
 }
@@ -436,7 +436,7 @@ void idemip_irdp_router_build(embed_u8 *work)
     embed_word len = IDEMIP_IRDP_HDR_LEN;
     embed_u8 written = 0u;
     embed_u8 at = irdp_next(list, count, ctx->kind, ctx->cursor);
-    while (at < count && (embed_word)(cap - len) >= IDEMIP_IRDP_ENTRY_BYTES)
+    while (at < count && len + IDEMIP_IRDP_ENTRY_BYTES <= cap)
     {
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + len, .val = list[at].addr, .width = MMGR_ENDIAN_32);
         // Explicit cast keeps the bits of the signed value, which goes out in two's complement

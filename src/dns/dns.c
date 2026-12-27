@@ -25,6 +25,14 @@ EMBED_BEGIN_DECLS
 
 // The definitions, private to this TU.
 
+/** @brief What the answer of a question gave. */
+typedef struct
+{
+    embed_u8 row;   ///< with type PTR, the place of the name in its answer
+    embed_u8 count; ///< the addresses in the row of this question
+    embed_bool more;
+} DnsAnswer;
+
 /**
  * One outstanding question. RFC 5452 sec 9.1 matches a response on the query ID, the port the
  * question left from, the name, and the class and type, so each of those is here; the server index
@@ -62,9 +70,7 @@ typedef struct
     /** RFC 1035 sec 4.1.3 has an answer with a TTL of zero for the transaction in progress alone. The question holds it
      *  for one lookup. */
     embed_bool once;
-    embed_u8 row;   ///< with type PTR, the place of the name in its answer
-    embed_u8 count; ///< the addresses in the row of this question
-    embed_bool more;
+    DnsAnswer answer;
     embed_u8 pad[21];
 } DnsQuery;
 
@@ -598,7 +604,7 @@ static embed_u8 dns_text_row(embed_u8 *work, embed_u8 slot)
             const DnsQuery *const q = DNS_QUERY_AT(work, i);
             // Not measured: with one place, which is the default, no question has another one.
             const embed_bool other = (embed_bool)(i != slot && q->type == (embed_u16)IDEMIP_DNS_TYPE_PTR);
-            held |= (embed_bool)(other && q->row == row); // GCOVR_EXCL_BR_LINE
+            held |= (embed_bool)(other && q->answer.row == row); // GCOVR_EXCL_BR_LINE
         }
         if (!held)
         {
@@ -1089,7 +1095,7 @@ static void dns_query_register(embed_u8 *work)
 
     DnsQuery *q = DNS_QUERY_AT(work, slot);
     mmgr_buf_zero(q, EMBED_SIZEOF(*q));
-    q->row = row;
+    q->answer.row = row;
     q->id = dns_own_id(work, a->xid);
     q->src_port = a->src_port;
     q->type = a->type;
@@ -1146,13 +1152,13 @@ static void dns_lookup_ended(embed_u8 *work, embed_u8 query, embed_bool cached)
     }
     if (!cached && q->once)
     {
-        if (q->count != 0u)
+        if (q->answer.count != 0u)
         {
-            dns_report(io, DNS_ADDRS_AT(work, query), q->count, q->more);
+            dns_report(io, DNS_ADDRS_AT(work, query), q->answer.count, q->answer.more);
         }
         io->type = q->type;
         io->ipv6 = (embed_bool)(q->type == (embed_u16)IDEMIP_DNS_TYPE_AAAA);
-        io->text = (q->type == (embed_u16)IDEMIP_DNS_TYPE_PTR) ? DNS_TEXT_AT(work, q->row) : EMBED_NULL;
+        io->text = (q->type == (embed_u16)IDEMIP_DNS_TYPE_PTR) ? DNS_TEXT_AT(work, q->answer.row) : EMBED_NULL;
         io->status = IDEMIP_OK;
     }
     dns_query_free(work, query);
@@ -1919,7 +1925,7 @@ static void dns_take(embed_u8 *work)
     DNS_CTX(work)->first = q->server;
     const embed_bool pointer = (embed_bool)(q->type == (embed_u16)IDEMIP_DNS_TYPE_PTR);
     embed_u8 *const row = DNS_ADDRS_AT(work, i);
-    DnsTaken taken = {.out = pointer ? (embed_u8 *)(void *)DNS_TEXT_AT(work, q->row) : row,
+    DnsTaken taken = {.out = pointer ? (embed_u8 *)(void *)DNS_TEXT_AT(work, q->answer.row) : row,
                       .room = pointer ? 1u : (embed_u8)IDEMIP_DNS_ADDRESSES};
     mmgr_buf_zero(row, DNS_ROW_BYTES);
     dns_answers_read(msg, len, at, io->answers, q->type, &taken);
@@ -1946,8 +1952,8 @@ static void dns_take(embed_u8 *work)
     dns_ends(work, q, IDEMIP_DNS_QUERY_DONE);
     // The cache has a place for an address alone, so the question holds a name for one lookup.
     q->once = (embed_bool)(taken.ttl == 0u || pointer);
-    q->count = io->count;
-    q->more = taken.more;
+    q->answer.count = io->count;
+    q->answer.more = taken.more;
 
     // sec 4.1.3: a zero TTL means "the RR can only be used for the transaction in progress, and should
     // not be cached", so it is reported and no slot is taken.

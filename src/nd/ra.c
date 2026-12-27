@@ -1271,7 +1271,7 @@ void idemip_ra_build(embed_u8 *work)
     ctx->cursor = (embed_u8)(slot + 1u);
     ctx->owed = (embed_bool)(slot < RA_SLOTS);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + IDEMIP_ICMP6_OFF_CKSUM,
-               .val = icmp6_build.cksum(out, len, src, ra_dst(work)), .width = MMGR_ENDIAN_16);
+               .val = icmp6_build.cksum_compute(out, len, src, ra_dst(work)), .width = MMGR_ENDIAN_16);
 #if IDEMIP_ENABLE_RA_UNICAST
     if (!ctx->owed)
     {

@@ -296,7 +296,7 @@ in it, and `-` where no test calls the entry from outside. The path has the func
 | `Stats.bump` | `idemip_stats_bump` | no loop | none | 0 | `0` | 92 |
 | `Stats.clear` | `idemip_stats_clear` | no loop | none | 0 | `0` | 4400 |
 | `Stats.icmp_bump` | `idemip_stats_icmp_bump` | no loop | none | 0 | `0` | 92 |
-| `Stats.icmp_read` | `idemip_stats_icmp_read` | no loop | none | 0 | `0` | 0 |
+| `Stats.icmp_count` | `idemip_stats_icmp_count` | no loop | none | 0 | `0` | 0 |
 | `Stats.if_bump` | `idemip_stats_if_bump` | no loop | none | 0 | `0` | 183 |
 | `Stats.if_read` | `idemip_stats_if_read` | no loop | none | 0 | `0` | 100 |
 | `Stats.if_set` | `idemip_stats_if_set` | no loop | none | 0 | `0` | 0 |
@@ -602,7 +602,7 @@ in it, and `-` where no test calls the entry from outside. The path has the func
 | `IcmpProbe.recv` | `idemip_icmp_probe_recv > probe_local > probe_if_matches > idemip_bytes_eq > span_eq` | `EMBED_SIZEOF(embed_word) / 2`, `IDEMIP_ARP_ENTRIES`, `IDEMIP_ICMP_PROBE_PERMITS`, `IDEMIP_IP4_ADDRESSES`, `IDEMIP_IP6_ADDRESSES`, `IDEMIP_IP6_ADDR_LEN / EMBED_SIZEOF(embed_word)`, `IDEMIP_MAC_LEN / EMBED_SIZEOF(embed_word)`, `IDEMIP_ND6_NUM_NEIGHBORS`, `IDEMIP_NETIF_COUNT`, `ND6_NEIGHBORS`, `n / EMBED_SIZEOF(embed_word)`, `n / IDEMIP_ICMP_EXT_OBJ_HDR_LEN` | define, constant, packet, caller | 6,294 | `5 * (n / EMBED_SIZEOF(embed_word)) + IDEMIP_ICMP_PROBE_PERMITS * (n / EMBED_SIZEOF(embed_word)) + 2 * IDEMIP_NETIF_COUNT * (n / EMBED_SIZEOF(embed_word)) + 19 terms` | 1283 |
 | `IcmpProbe.request` | `idemip_icmp_probe_request > probe_seal > idemip_icmp6_cksum_compute > icmp6_cksum_compute > idemip_ip6_pseudo_accum > ip6_pseudo_accum > idemip_cksum_accum > cksum_accum` | `EMBED_SIZEOF(embed_word) / 2`, `n / EMBED_SIZEOF(embed_word)` | constant, caller | 1,885 | `5 * (n / EMBED_SIZEOF(embed_word)) + 5 * (EMBED_SIZEOF(embed_word) / 2)` | 458 |
 | `IcmpProbe.set` | `idemip_icmp_probe_set` | no loop | none | 0 | `0` | 0 |
-| `icmp6_build.cksum` | `idemip_icmp6_cksum_compute > icmp6_cksum_compute > idemip_ip6_pseudo_accum > ip6_pseudo_accum > idemip_cksum_accum > cksum_accum` | `EMBED_SIZEOF(embed_word) / 2`, `n / EMBED_SIZEOF(embed_word)` | constant, caller | 1,131 | `3 * (n / EMBED_SIZEOF(embed_word)) + 3 * (EMBED_SIZEOF(embed_word) / 2)` | 2300 |
+| `icmp6_build.cksum_compute` | `idemip_icmp6_cksum_compute > icmp6_cksum_compute > idemip_ip6_pseudo_accum > ip6_pseudo_accum > idemip_cksum_accum > cksum_accum` | `EMBED_SIZEOF(embed_word) / 2`, `n / EMBED_SIZEOF(embed_word)` | constant, caller | 1,131 | `3 * (n / EMBED_SIZEOF(embed_word)) + 3 * (EMBED_SIZEOF(embed_word) / 2)` | 2300 |
 | `icmp6_build.dest_unreach` | `idemip_icmp6_dest_unreach_build` | no loop | none | 0 | `0` | 200 |
 | `icmp6_build.echo_reply` | `idemip_icmp6_echo_reply_build` | no loop | none | 0 | `0` | 100 |
 | `icmp6_build.err` | `idemip_icmp6_err_build` | no loop | none | 0 | `0` | 0 |
@@ -1208,7 +1208,7 @@ in it, and `-` where no test calls the entry from outside. The path has the func
 | `TcpPcb.open` | `idemip_tcp_pcb_open` | `IDEMIP_TCP_PCBS` | define | 5 | `IDEMIP_TCP_PCBS` | 183 |
 | `TcpPcb.opt` | `idemip_tcp_pcb_opt` | no loop | none | 0 | `0` | 92 |
 | `TcpPcb.route` | `idemip_tcp_pcb_route > idemip_ip4_source_route_valid > ip4_source_route_bad_hop` | `IDEMIP_IP4_ROUTE_HOPS` | define | 9 | `IDEMIP_IP4_ROUTE_HOPS` | 183 |
-| `TcpPcb.seg_alloc` | `idemip_tcp_pcb_seg_alloc` | `IDEMIP_TCP_SEGS` | define | 272 | `IDEMIP_TCP_SEGS^2 + IDEMIP_TCP_SEGS` | 367 |
+| `TcpPcb.seg_alloc` | `idemip_tcp_pcb_seg_alloc > tcp_pcb_seg_append` | `IDEMIP_TCP_SEGS` | define | 272 | `IDEMIP_TCP_SEGS^2 + IDEMIP_TCP_SEGS` | 367 |
 | `TcpPcb.seg_free` | `idemip_tcp_pcb_seg_free > tcp_pcb_seg_unlink` | `2`, `IDEMIP_TCP_SEGS` | define, constant | 34 | `2 * IDEMIP_TCP_SEGS + 2` | 183 |
 | `TcpPcb.seg_load` | `idemip_tcp_pcb_seg_load` | no loop | none | 0 | `0` | 92 |
 | `TcpPcb.seg_sent` | `idemip_tcp_pcb_seg_sent` | `IDEMIP_TCP_SEGS` | define | 16 | `IDEMIP_TCP_SEGS` | 91 |

@@ -30,12 +30,12 @@ void tearDown(void)
 
 static NdpIo *unit(void)
 {
-    return IDEMIP_NDP_IO(g_host[0].u.ndp);
+    return IDEMIP_NDP_IO(g_host[0].u.near.ndp);
 }
 
 static void bind_again(void)
 {
-    Ndp.bind(g_host[0].u.ndp);
+    Ndp.bind(g_host[0].u.near.ndp);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, unit()->status);
 }
 
@@ -45,7 +45,7 @@ static IdemIpStatus input(const embed_u8 *src, const embed_u8 *dst)
     g_at = 0u;
     unit()->input_args =
         (NdpInputArgs){.src = src, .dst = dst, .msg = g_msg, .len = g_msg_len, .now_ms = g_now, .rand = draw()};
-    Ndp.input(g_host[0].u.ndp);
+    Ndp.input(g_host[0].u.near.ndp);
     return unit()->status;
 }
 
@@ -53,7 +53,7 @@ static IdemIpStatus solicit(void)
 {
     g_at = 0u;
     unit()->tick_args = (NdpTickArgs){.now_ms = g_now, .rand = draw()};
-    Ndp.solicit(g_host[0].u.ndp);
+    Ndp.solicit(g_host[0].u.near.ndp);
     return unit()->status;
 }
 
@@ -61,7 +61,7 @@ static IdemIpStatus remove_one(const embed_u8 *addr)
 {
     g_at = 0u;
     unit()->addr_args = (NdpAddrArgs){.addr = addr, .now_ms = g_now};
-    Ndp.remove(g_host[0].u.ndp);
+    Ndp.remove(g_host[0].u.near.ndp);
     return unit()->status;
 }
 
@@ -114,7 +114,7 @@ static void (*const g_calls[])(embed_u8 *) = {idemip_ndp_bind,   idemip_ndp_inpu
 
 void test_a_unit_that_is_not_ready_refuses_each_call(void)
 {
-    embed_u8 *const w = g_host[0].u.ndp;
+    embed_u8 *const w = g_host[0].u.near.ndp;
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w, .val = 0, .bytes = IDEMIP_NDP_BORROW);
     for (unsigned pass = 0u; pass < 2u; pass++)
     {
@@ -138,7 +138,7 @@ void test_a_bind_with_a_wrong_operand_is_refused(void)
     static const embed_u8 name[3] = {1u, 2u, 3u};
     hosts_up(1u);
     const NdpBindArgs good = unit()->bind_args;
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = g_host[1].u.dad, .val = 0, .bytes = IDEMIP_DAD_BORROW);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = g_host[1].u.near.dad, .val = 0, .bytes = IDEMIP_DAD_BORROW);
     for (unsigned i = 0u; i < 10u; i++)
     {
         NdpBindArgs *const a = &unit()->bind_args;
@@ -154,8 +154,8 @@ void test_a_bind_with_a_wrong_operand_is_refused(void)
         a->index = (i == 7u) ? (embed_u8)IDEMIP_NETIF_COUNT : 0u;
         a->temporary = (embed_bool)(i == 8u);
         a->iid = (i == 8u) ? EMBED_NULL : a->iid;
-        a->dad = (i == 9u) ? g_host[1].u.dad : a->dad; // one with no clear
-        Ndp.bind(g_host[0].u.ndp);
+        a->dad = (i == 9u) ? g_host[1].u.near.dad : a->dad; // one with no clear
+        Ndp.bind(g_host[0].u.near.ndp);
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, unit()->status, "a wrong operand passed");
     }
     unit()->bind_args = good;
@@ -173,7 +173,7 @@ void test_a_message_with_a_wrong_operand_is_refused(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, input(EMBED_NULL, own));
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, input(g_router, EMBED_NULL));
     unit()->input_args = (NdpInputArgs){.src = g_router, .dst = own, .msg = EMBED_NULL, .len = 32u, .now_ms = g_now};
-    Ndp.input(g_host[0].u.ndp);
+    Ndp.input(g_host[0].u.near.ndp);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, unit()->status);
     const embed_word whole = g_msg_len;
     g_msg_len = 7u; // no header at all
@@ -203,7 +203,7 @@ void test_an_address_with_a_wrong_operand_is_refused(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, assign(0u, g_all_nodes, 10u, EMBED_TRUE));
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, assign(0u, local, 10u, EMBED_FALSE), "the unit owns this one");
     unit()->addr_args = (NdpAddrArgs){.addr = g_own, .preferred_s = 11u, .valid_s = 10u, .now_ms = g_now};
-    Ndp.assign(g_host[0].u.ndp);
+    Ndp.assign(g_host[0].u.near.ndp);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, unit()->status);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, remove_one(EMBED_NULL));
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, remove_one(g_own));
@@ -211,7 +211,7 @@ void test_an_address_with_a_wrong_operand_is_refused(void)
     TEST_ASSERT_NOT_NULL(link_local(0u));
     // RFC 4862 sec 5.5.4: with no preferred lifetime left, an address is deprecated.
     unit()->addr_args = (NdpAddrArgs){.addr = g_own, .preferred_s = 0u, .valid_s = 100u, .now_ms = g_now};
-    Ndp.assign(g_host[0].u.ndp);
+    Ndp.assign(g_host[0].u.near.ndp);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, unit()->status);
     run_for(1100u);
     TEST_ASSERT_NULL(global(0u));
@@ -308,7 +308,7 @@ void test_an_interface_that_the_table_lost_is_down(void)
     one_host();
     Netif.clear(g_host[0].u.netif);
     unit()->tick_args = (NdpTickArgs){.now_ms = g_now, .rand = draw()};
-    Ndp.tick(g_host[0].u.ndp);
+    Ndp.tick(g_host[0].u.near.ndp);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, unit()->status);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, assign(0u, g_own, 100u, EMBED_FALSE));
     StatsIo *const st = IDEMIP_STATS_IO(g_host[0].u.stats);
@@ -410,13 +410,13 @@ void test_an_interface_that_comes_up_waits_for_a_row(void)
     const Units *const u = &g_host[0].u;
     one_host();
     IDEMIP_NETIF_IO(u->netif)->bind_args =
-        (NetifBindArgs){.phy = u->phy, .hwaddr = g_mac[1], .mtu = 1500u, .index = 1u};
+        (NetifBindArgs){.phy = u->link.phy, .hwaddr = g_mac[1], .mtu = 1500u, .index = 1u};
     Netif.bind(u->netif);
     IDEMIP_NETIF_IO(u->netif)->if_args = (NetifIfArgs){
         .set = (embed_u16)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP | IDEMIP_NETIF_FLAG_MULTICAST),
         .index = 1u};
     Netif.set_flags(u->netif);
-    IDEMIP_OUTPUT_IO(u->output)->if_args = (OutputIfArgs){.dma = u->dma, .nd6 = u->nd, .index = 1u};
+    IDEMIP_OUTPUT_IO(u->output)->if_args = (OutputIfArgs){.dma = u->link.dma, .nd6 = u->near.nd, .index = 1u};
     Output.if_bind(u->output);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_OUTPUT_IO(u->output)->status);
     for (embed_u8 i = 0u; i < IDEMIP_IP6_ADDRESSES - 1u; i++)
@@ -559,9 +559,9 @@ void test_a_temporary_address_has_a_last_try(void)
     for (unsigned i = 1u; i < tries + 2u; i++)
     {
         const Packet *const p = next_test(i);
-        SlaacIo *const list = IDEMIP_SLAAC_IO(g_host[0].u.slaac);
+        SlaacIo *const list = IDEMIP_SLAAC_IO(g_host[0].u.near.slaac);
         list->addr_args.addr = icmp_of(p) + IDEMIP_ICMP6_OFF_NS_TARGET;
-        Slaac.find(g_host[0].u.slaac);
+        Slaac.find(g_host[0].u.near.slaac);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, list->status);
         if (list->temporary)
         {
@@ -590,9 +590,9 @@ void test_each_prefix_has_its_own_temporary_address(void)
     advertise_prefix(90000u, 90000u);
     const Packet first = *next_test(1u);
     const Packet second = *next_test(2u);
-    SlaacIo *const list = IDEMIP_SLAAC_IO(g_host[0].u.slaac);
+    SlaacIo *const list = IDEMIP_SLAAC_IO(g_host[0].u.near.slaac);
     list->addr_args.addr = icmp_of(&first) + IDEMIP_ICMP6_OFF_NS_TARGET;
-    Slaac.find(g_host[0].u.slaac);
+    Slaac.find(g_host[0].u.near.slaac);
     take_address(list->temporary ? &first : &second);
     offer(g_net2, 64u, PREFIX_LA);
     tell(g_router, g_all_nodes);
@@ -700,7 +700,7 @@ void test_a_rule_that_is_not_valid_is_refused(void)
         unit()->bind_args.temporary_rules = rules[i];
         unit()->bind_args.temporary_rule_count = 1u;
         unit()->bind_args.iid = (i == 4u) ? EMBED_NULL : kept.iid; // a temporary address needs a random identifier
-        Ndp.bind(g_host[0].u.ndp);
+        Ndp.bind(g_host[0].u.near.ndp);
         TEST_ASSERT_EQUAL_INT((i == 0u) ? IDEMIP_OK : IDEMIP_ERR, unit()->status);
         unit()->bind_args = kept;
     }
@@ -740,15 +740,15 @@ void test_an_identifier_in_use_is_not_taken_again(void)
     advertise_prefix(2592000u, 604800u);
     run_for(3000u);
     const embed_u32 due = g_now + (IDEMIP_SLAAC_TEMP_PREFERRED_S * 1000u) - advance_ms;
-    IidIo *const iid = IDEMIP_IID_IO(u->iid);
+    IidIo *const iid = IDEMIP_IID_IO(u->near.iid);
     iid->gen_args = (IidGenArgs){
         .prefix = g_net, .net_iface = g_mac[0], .now_ms = due, .prefix_len = 64u, .net_iface_len = IDEMIP_MAC_LEN};
-    Iid.temporary(u->iid);
+    Iid.temporary(u->near.iid);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, iid->status);
-    SlaacIo *const list = IDEMIP_SLAAC_IO(u->slaac);
+    SlaacIo *const list = IDEMIP_SLAAC_IO(u->near.slaac);
     list->prefix_args =
         (SlaacPrefixArgs){.prefix = g_net, .iid = iid->iid, .now_ms = g_now, .prefix_len = 64u, .iid_bits = 64u};
-    Slaac.temporary_in(u->slaac);
+    Slaac.temporary_in(u->near.slaac);
     TEST_ASSERT_TRUE(list->created);
     Addr6 taken;
     keep(taken, list->addr);
@@ -768,7 +768,7 @@ void test_an_identifier_in_use_is_not_taken_again(void)
 void test_an_interface_with_no_key_has_no_address(void)
 {
     hosts_up(1u);
-    Iid.clear(g_host[0].u.iid);
+    Iid.clear(g_host[0].u.near.iid);
     run_for(4000u);
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_NDP_EV_FAILED, events(0u));
     TEST_ASSERT_EQUAL_UINT(0u, count(0u, NS));
@@ -1005,7 +1005,7 @@ void test_an_interface_with_no_test_has_its_address_at_once(void)
 static IdemIpStatus found(const embed_u8 *addr)
 {
     unit()->addr_args = (NdpAddrArgs){.addr = addr, .now_ms = g_now};
-    Ndp.find(g_host[0].u.ndp);
+    Ndp.find(g_host[0].u.near.ndp);
     return unit()->status;
 }
 
@@ -1016,7 +1016,7 @@ void test_find_tells_where_an_address_is(void)
     hosts_up(1u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, found(EMBED_NULL), "the interface has no tick yet");
     TEST_ASSERT_NULL(unit()->found);
-    embed_u8 *const unbound = g_host[1].u.ndp;
+    embed_u8 *const unbound = g_host[1].u.near.ndp;
     Ndp.clear(unbound);
     Ndp.find(unbound);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_NDP_IO(unbound)->status, "no bind ran");
@@ -1092,9 +1092,9 @@ void test_a_router_keeps_its_next_hop_after_a_redirect(void)
         advertise_prefix(9000u, 9000u);
         run_for(3000u);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_data(0u, g_far, EMBED_NULL));
-        IDEMIP_NDP_IO(g_host[0].u.ndp)->bind_args.router = (embed_bool)(router != 0u);
-        Ndp.bind(g_host[0].u.ndp);
-        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NDP_IO(g_host[0].u.ndp)->status);
+        IDEMIP_NDP_IO(g_host[0].u.near.ndp)->bind_args.router = (embed_bool)(router != 0u);
+        Ndp.bind(g_host[0].u.near.ndp);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NDP_IO(g_host[0].u.near.ndp)->status);
         redirect(g_far);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input(g_router, global(0u)));
         (void)path_to(0u, g_far);
@@ -1250,8 +1250,8 @@ static void options_both(const embed_u8 *used, embed_word len, embed_bool behind
 
 static const Nd6Io *params(void)
 {
-    Nd6.params_get(g_host[0].u.nd);
-    return IDEMIP_ND6_IO(g_host[0].u.nd);
+    Nd6.params_get(g_host[0].u.near.nd);
+    return IDEMIP_ND6_IO(g_host[0].u.near.nd);
 }
 
 #define LLADDR(type, mac) {(type), 1u, 0x02u, 0u, 0u, 0u, 0u, (mac)}
@@ -1507,7 +1507,7 @@ void test_the_router_flag_goes_with_the_configuration(void)
     for (unsigned router = 2u; router-- > 0u;)
     {
         unit()->bind_args.router = (embed_bool)(router != 0u);
-        Ndp.bind(g_host[0].u.ndp);
+        Ndp.bind(g_host[0].u.near.ndp);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, unit()->status);
         run_for(4000u);
         g_logged = 0u;
@@ -1625,7 +1625,7 @@ void test_an_entry_of_another_owner_changes_no_row(void)
     static const embed_u8 iid[8] = {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u};
     const Units *const u = &g_host[0].u;
     one_host();
-    SlaacIo *const list = IDEMIP_SLAAC_IO(u->slaac);
+    SlaacIo *const list = IDEMIP_SLAAC_IO(u->near.slaac);
     list->prefix_args = (SlaacPrefixArgs){.prefix = g_net2,
                                           .iid = iid,
                                           .valid_s = 2u,
@@ -1634,10 +1634,10 @@ void test_an_entry_of_another_owner_changes_no_row(void)
                                           .prefix_len = 64u,
                                           .iid_bits = 64u,
                                           .autonomous = EMBED_TRUE};
-    Slaac.prefix_in(u->slaac);
+    Slaac.prefix_in(u->near.slaac);
     TEST_ASSERT_TRUE(list->created);
-    IDEMIP_DAD_IO(u->dad)->start_args = (DadStartArgs){.addr = g_own, .retrans_ms = 1000u, .now_ms = g_now};
-    Dad.start(u->dad);
+    IDEMIP_DAD_IO(u->near.dad)->start_args = (DadStartArgs){.addr = g_own, .retrans_ms = 1000u, .now_ms = g_now};
+    Dad.start(u->near.dad);
     const unsigned tests = count(0u, NS);
     run_for(3000u);
     TEST_ASSERT_EQUAL_UINT(tests, count(0u, NS));
@@ -1652,18 +1652,18 @@ void test_a_tick_without_the_unit_asks_for_no_router(void)
     one_host();
     for (unsigned with = 0u; with < 2u; with++)
     {
-        IDEMIP_TICK_IO(u->tick)->if_args = (TickIfArgs){.dma = u->dma,
-                                                        .nd6 = u->nd,
-                                                        .ndp = (with != 0u) ? u->ndp : EMBED_NULL,
+        IDEMIP_TICK_IO(u->tick)->if_args = (TickIfArgs){.dma = u->link.dma,
+                                                        .nd6 = u->near.nd,
+                                                        .ndp = (with != 0u) ? u->near.ndp : EMBED_NULL,
                                                         .out = g_scratch[0],
                                                         .out_cap = IDEMIP_ETH_FRAME_MAX,
                                                         .index = 0u};
         Tick.if_bind(u->tick);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_TICK_IO(u->tick)->status);
-        Nd6Io *const nd = IDEMIP_ND6_IO(u->nd);
+        Nd6Io *const nd = IDEMIP_ND6_IO(u->near.nd);
         nd->tick_args.now_ms = g_now;
         nd->solicit_args.delayed = EMBED_TRUE;
-        Nd6.solicit_start(u->nd);
+        Nd6.solicit_start(u->near.nd);
         const unsigned asked = count(0u, RS);
         run_for(10u);
         TEST_ASSERT_EQUAL_UINT(asked + with, count(0u, RS));
@@ -1690,8 +1690,8 @@ static void one_router(void)
 static void hurry(void)
 {
     (void)advertised(0u);
-    Ra.announce(g_host[0].u.ra);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_RA_IO(g_host[0].u.ra)->status);
+    Ra.announce(g_host[0].u.near.ra);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_RA_IO(g_host[0].u.near.ra)->status);
 }
 
 #endif
@@ -1709,13 +1709,13 @@ static IdemIpStatus subnet(const embed_u8 *prefix, const embed_u8 *route, embed_
                                           .now_ms = g_now,
                                           .rand = draw(),
                                           .route_len = 48u};
-    Ndp.subnet(g_host[0].u.ndp);
+    Ndp.subnet(g_host[0].u.near.ndp);
     return unit()->status;
 }
 
 static embed_u8 items(void)
 {
-    return IDEMIP_RA_IO(g_host[0].u.ra)->items;
+    return IDEMIP_RA_IO(g_host[0].u.near.ra)->items;
 }
 
 #endif
@@ -1732,10 +1732,10 @@ void test_a_subnet_has_a_prefix_or_a_route(void)
     run_for(4000u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, subnet(EMBED_NULL, EMBED_NULL, 3600u));
     unit()->subnet_args = (NdpSubnetArgs){.prefix = g_net, .valid_s = 1u, .preferred_s = 2u, .now_ms = g_now};
-    Ndp.subnet(g_host[0].u.ndp);
+    Ndp.subnet(g_host[0].u.near.ndp);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, unit()->status, "the preferred lifetime is the longer one");
     unit()->subnet_args = (NdpSubnetArgs){.route = g_net, .valid_s = 1u, .now_ms = g_now, .route_len = 129u};
-    Ndp.subnet(g_host[0].u.ndp);
+    Ndp.subnet(g_host[0].u.near.ndp);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, unit()->status, "no such length");
     const embed_u8 before = items();
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, subnet(EMBED_NULL, site, 3600u));
@@ -1749,7 +1749,7 @@ void test_a_subnet_has_a_prefix_or_a_route(void)
     TEST_ASSERT_NULL(global(0u));
     // A router that sends no message has the address alone.
     unit()->bind_args.ra = EMBED_NULL;
-    Ndp.bind(g_host[0].u.ndp);
+    Ndp.bind(g_host[0].u.near.ndp);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, subnet(g_net2, g_net2, 3600u));
     TEST_ASSERT_EQUAL_UINT8(before + 2u, items());
 #else
@@ -1782,14 +1782,14 @@ void test_a_subnet_with_no_room_is_busy(void)
     router_config(0u);
     hosts_up(1u);
     run_for(4000u);
-    Nd6Io *const nd = IDEMIP_ND6_IO(g_host[0].u.nd);
+    Nd6Io *const nd = IDEMIP_ND6_IO(g_host[0].u.near.nd);
     nd->status = IDEMIP_OK;
     for (other[5] = 1u; nd->status == IDEMIP_OK; other[5]++)
     {
         nd->tick_args.now_ms = g_now;
         nd->prefix_args =
             (Nd6PrefixArgs){.prefix = other, .lifetime_s = 3600u, .prefix_len = 64u, .on_link = EMBED_TRUE};
-        Nd6.prefix_set(g_host[0].u.nd);
+        Nd6.prefix_set(g_host[0].u.near.nd);
     }
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, subnet(g_net2, EMBED_NULL, 3600u), "no room in the Prefix List");
 
@@ -1844,7 +1844,7 @@ void test_a_subnet_with_no_identifier(void)
     hosts_up(1u);
     run_for(4000u);
     (void)events(0u);
-    Iid.clear(g_host[0].u.iid);
+    Iid.clear(g_host[0].u.near.iid);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, subnet(g_net2, EMBED_NULL, 3600u));
     TEST_ASSERT_BITS_HIGH(IDEMIP_NDP_EV_FAILED, events(0u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, subnet(g_net2, EMBED_NULL, 3600u));
@@ -1864,7 +1864,7 @@ void test_a_host_does_not_advertise(void)
     router_config(0u);
     hosts_up(1u);
     unit()->bind_args.router = EMBED_FALSE;
-    Ndp.bind(g_host[0].u.ndp);
+    Ndp.bind(g_host[0].u.near.ndp);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, unit()->status);
     // With no such borrow, the interface sends none.
     unit()->bind_args.router = EMBED_TRUE;
@@ -1996,7 +1996,7 @@ void test_a_message_that_is_due_goes_out(void)
     one_router();
     g_now += 700000u;
     const RaIo *const io = advertised(0u);
-    Ra.tick(g_host[0].u.ra);
+    Ra.tick(g_host[0].u.near.ra);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     run_for(2u);
     TEST_ASSERT_EQUAL_UINT(1u, count(0u, RA));

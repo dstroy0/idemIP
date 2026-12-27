@@ -283,7 +283,7 @@ static void fuzz_probe_open(void)
 // The interface advertises its one address from the start of each input.
 static void fuzz_irdp_open(void)
 {
-    static const IrdpRouterAddress address = {.addr = FUZZ_LOCAL_IP4, .mask = FUZZ_NETMASK4};
+    static const IrdpRouterAddress address = {.addr = FUZZ_LOCAL_IP4, .netmask = FUZZ_NETMASK4};
     static const IrdpRouterCfg cfg = {.addresses = &address, .count = 1u};
     IrdpRouterIo *const io = IDEMIP_IRDP_ROUTER_IO(irdp_mem);
     io->bind_args.cfg = &cfg;
@@ -298,7 +298,7 @@ static void fuzz_irdp_open(void)
 // The same interface as one of a host, which takes each advertisement.
 static void fuzz_irdp_host_open(void)
 {
-    static const IrdpHostAddress address = {.addr = FUZZ_LOCAL_IP4, .mask = FUZZ_NETMASK4};
+    static const IrdpHostAddress address = {.addr = FUZZ_LOCAL_IP4, .netmask = FUZZ_NETMASK4};
     static const IrdpHostCfg cfg = {.addresses = &address, .count = 1u};
     IrdpHostIo *const io = IDEMIP_IRDP_HOST_IO(irdp_host_mem);
     io->bind_args.cfg = &cfg;
@@ -916,7 +916,7 @@ static void fuzz_wire(void)
 #if IDEMIP_ENABLE_IPV4
     ni->addr4_args.index = 0u;
     ni->addr4_args.addr = FUZZ_LOCAL_IP4;
-    ni->addr4_args.mask = FUZZ_NETMASK4;
+    ni->addr4_args.netmask = FUZZ_NETMASK4;
     ni->addr4_args.gw = FUZZ_GATEWAY4;
     Netif.set_addr4(netif_mem);
     FUZZ_CHECK(ni->status == IDEMIP_OK, "the interface would not take its IPv4 address");
@@ -1081,7 +1081,7 @@ static void fuzz_check(embed_word len)
     FUZZ_CHECK(io->status == IDEMIP_OK || io->status == IDEMIP_BUSY || io->status == IDEMIP_ERR,
                "the call reported something that is not OK, BUSY or ERR");
 #if IDEMIP_ENABLE_TCP && IDEMIP_ENABLE_TCP_ICMP
-    if (io->tcp_icmp != IDEMIP_TCP_ICMP_NONE)
+    if (io->tcp_icmp_verdict != IDEMIP_TCP_ICMP_NONE)
     {
         FUZZ_CHECK(io->pcb < IDEMIP_TCP_PCBS, "an ICMP error named a connection past the table");
         FUZZ_CHECK(io->pcb_kind == IDEMIP_DISPATCH_PCB_ICMP, "a frame that is not ICMP had an ICMP verdict");
@@ -1360,7 +1360,7 @@ static void fuzz_input(const embed_u8 *data, embed_word size, embed_bool with_ou
     while (at < size)
     {
         embed_word want;
-        if ((embed_word)(size - at) < 2u)
+        if (at + 2u > size)
         {
             // A record with no room for a length is the octets themselves. `at` is left where it
             // is: the copy below reads from it, and the one advance at the end of the loop is what

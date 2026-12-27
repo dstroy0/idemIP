@@ -105,7 +105,7 @@ typedef struct
     const IdemIpPhyDriver *drv;
     embed_u8 mac[IDEMIP_MAC_LEN];
     embed_u32 ip;
-    embed_u32 mask;
+    embed_u32 netmask;
 
     // A transmit descriptor is claimed only once there is something to post, because dma.h has no
     // entry that gives an unposted one back, so a build runs here first and the claim copies it.
@@ -370,7 +370,7 @@ static void node_icmp_in(Node *n, const embed_u8 *ip, embed_word len)
     io->recv_args.out = n->scratch;
     io->recv_args.out_cap = IDEMIP_ETH_MAX_PAYLOAD - IDEMIP_IPV4_HDR_LEN;
     io->recv_args.if_addr = n->ip;
-    io->recv_args.if_mask = n->mask;
+    io->recv_args.if_mask = n->netmask;
     io->recv_args.link_bcast = EMBED_FALSE;
     IcmpIn.recv(n->b->icmp);
     if (io->status != IDEMIP_OK)
@@ -955,7 +955,7 @@ static void node_frame_in(Node *n, const embed_u8 *frame, embed_word len, embed_
     st->ctr_args.value = 1u;
 
     const embed_u8 *payload = idemip_eth_payload(frame);
-    embed_word avail = (embed_word)((embed_word)len - IDEMIP_ETH_HDR_LEN);
+    embed_word avail = (embed_word)(len - IDEMIP_ETH_HDR_LEN);
 
     switch (type)
     {
@@ -1176,7 +1176,7 @@ static void node_setup_ctx(const NodeSetupArgs *args)
     args->n->drv = args->drv;
     EMBED_CALL(proxim.read, ProximusCfg, .dst = args->n->mac, .at = args->mac, .size = IDEMIP_MAC_LEN);
     args->n->ip = args->ip;
-    args->n->mask = IP_MASK;
+    args->n->netmask = IP_MASK;
     args->n->tcp.tcb = IDEMIP_TCP_PCB_NONE;
     args->n->tcp.listener = IDEMIP_TCP_PCB_NONE;
     args->n->ack_tcb = IDEMIP_TCP_PCB_NONE;
@@ -1217,7 +1217,7 @@ static void node_setup_ctx(const NodeSetupArgs *args)
 
     IDEMIP_NETIF_IO(args->n->b->netif)->addr4_args.index = 0u;
     IDEMIP_NETIF_IO(args->n->b->netif)->addr4_args.addr = args->ip;
-    IDEMIP_NETIF_IO(args->n->b->netif)->addr4_args.mask = IP_MASK;
+    IDEMIP_NETIF_IO(args->n->b->netif)->addr4_args.netmask = IP_MASK;
     IDEMIP_NETIF_IO(args->n->b->netif)->addr4_args.gw = 0u;
     Netif.set_addr4(args->n->b->netif);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(args->n->b->netif)->status);

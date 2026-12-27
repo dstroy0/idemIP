@@ -130,29 +130,39 @@ static embed_word unhex(const char *h, embed_u8 *out)
     return n;
 }
 
-// The record of one row. The two directions have the same one.
-static AeadRecord gcm_record(const embed_u8 *key, const embed_u8 *iv, const embed_u8 *aad, embed_word alen,
-                             const embed_u8 *in, embed_word len, embed_u8 *out)
+// What the two directions of a row have the same: the key, the nonce and the associated data.
+typedef struct
 {
-    const AeadRecord record = {
-        .nonce = iv, .nonce_len = IDEMIP_AEAD_NONCE_LEN, .aad = aad, .aad_len = alen, .in = in, .len = len, .out = out};
-    TEST_ASSERT_TRUE(aes_gcm.key(g_work, key, 16u));
+    const embed_u8 *key;
+    const embed_u8 *iv;
+    const embed_u8 *aad;
+    embed_word alen;
+} GcmHead;
+
+static AeadRecord gcm_record(const GcmHead *head, const embed_u8 *in, embed_word len, embed_u8 *out)
+{
+    const AeadRecord record = {.nonce = head->iv,
+                               .nonce_len = IDEMIP_AEAD_NONCE_LEN,
+                               .aad = head->aad,
+                               .aad_len = head->alen,
+                               .in = in,
+                               .len = len,
+                               .out = out};
+    TEST_ASSERT_TRUE(aes_gcm.key(g_work, head->key, 16u));
     return record;
 }
 
 // One sealed record. Thus the vector rows below read as one call each.
-static void gcm_seal(const embed_u8 *key, const embed_u8 *iv, const embed_u8 *aad, embed_word alen, const embed_u8 *pt,
-                     embed_word plen, embed_u8 *ct_out, embed_u8 *tag_out)
+static void gcm_seal(const GcmHead *head, const embed_u8 *pt, embed_word plen, embed_u8 *ct_out, embed_u8 *tag_out)
 {
-    const AeadRecord record = gcm_record(key, iv, aad, alen, pt, plen, ct_out);
+    const AeadRecord record = gcm_record(head, pt, plen, ct_out);
     TEST_ASSERT_TRUE(aes_gcm.seal(g_work, &record, tag_out));
 }
 
 // One opened record, with the verdict as the result.
-static embed_bool gcm_open(const embed_u8 *key, const embed_u8 *iv, const embed_u8 *aad, embed_word alen,
-                           const embed_u8 *ct, embed_word clen, const embed_u8 *tag, embed_u8 *out)
+static embed_bool gcm_open(const GcmHead *head, const embed_u8 *ct, embed_word clen, const embed_u8 *tag, embed_u8 *out)
 {
-    const AeadRecord record = gcm_record(key, iv, aad, alen, ct, clen, out);
+    const AeadRecord record = gcm_record(head, ct, clen, out);
     return aes_gcm.open(g_work, &record, tag);
 }
 
@@ -238,27 +248,29 @@ void test_aes128gcm(void)
         if (!v->valid)
         {
             TEST_ASSERT_FALSE_MESSAGE(
-                gcm_open(key, iv, alen ? aad : EMBED_NULL, alen, clen ? ct : EMBED_NULL, clen, tag, opened), v->tag);
+                gcm_open(&(GcmHead){key, iv, alen ? aad : EMBED_NULL, alen}, clen ? ct : EMBED_NULL, clen, tag, opened),
+                v->tag);
             continue;
         }
 
-        gcm_seal(key, iv, alen ? aad : EMBED_NULL, alen, plen ? pt : EMBED_NULL, plen, sealed, sealed + plen);
+        gcm_seal(&(GcmHead){key, iv, alen ? aad : EMBED_NULL, alen}, plen ? pt : EMBED_NULL, plen, sealed,
+                 sealed + plen);
         if (clen)
         {
             TEST_ASSERT_EQUAL_HEX8_ARRAY_MESSAGE(ct, sealed, clen, v->ct);
         }
         TEST_ASSERT_EQUAL_HEX8_ARRAY_MESSAGE(tag, sealed + plen, 16, v->tag);
 
-        TEST_ASSERT_TRUE_MESSAGE(gcm_open(key, iv, alen ? aad : EMBED_NULL, alen, sealed, plen, sealed + plen, opened),
-                                 v->tag);
+        TEST_ASSERT_TRUE_MESSAGE(
+            gcm_open(&(GcmHead){key, iv, alen ? aad : EMBED_NULL, alen}, sealed, plen, sealed + plen, opened), v->tag);
         if (plen)
         {
             TEST_ASSERT_EQUAL_HEX8_ARRAY_MESSAGE(pt, opened, plen, v->msg);
         }
 
         sealed[plen + 15] ^= 0x80;
-        TEST_ASSERT_FALSE_MESSAGE(gcm_open(key, iv, alen ? aad : EMBED_NULL, alen, sealed, plen, sealed + plen, opened),
-                                  v->tag);
+        TEST_ASSERT_FALSE_MESSAGE(
+            gcm_open(&(GcmHead){key, iv, alen ? aad : EMBED_NULL, alen}, sealed, plen, sealed + plen, opened), v->tag);
     }
 }
 
@@ -278,12 +290,14 @@ void test_aes128gcm_counter_carry(void)
         pt[i] = (embed_u8)(i * 131u + 7u);
     }
 
-    gcm_seal(KEY, IV, EMBED_NULL, 0, pt, EMBED_SIZEOF(pt), sealed, sealed + EMBED_SIZEOF(pt));
-    TEST_ASSERT_TRUE(gcm_open(KEY, IV, EMBED_NULL, 0, sealed, EMBED_SIZEOF(pt), sealed + EMBED_SIZEOF(pt), opened));
+    gcm_seal(&(GcmHead){KEY, IV, EMBED_NULL, 0}, pt, EMBED_SIZEOF(pt), sealed, sealed + EMBED_SIZEOF(pt));
+    TEST_ASSERT_TRUE(
+        gcm_open(&(GcmHead){KEY, IV, EMBED_NULL, 0}, sealed, EMBED_SIZEOF(pt), sealed + EMBED_SIZEOF(pt), opened));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(pt, opened, EMBED_SIZEOF(pt));
 
     sealed[EMBED_SIZEOF(pt) + 15] ^= 0x80;
-    TEST_ASSERT_FALSE(gcm_open(KEY, IV, EMBED_NULL, 0, sealed, EMBED_SIZEOF(pt), sealed + EMBED_SIZEOF(pt), opened));
+    TEST_ASSERT_FALSE(
+        gcm_open(&(GcmHead){KEY, IV, EMBED_NULL, 0}, sealed, EMBED_SIZEOF(pt), sealed + EMBED_SIZEOF(pt), opened));
 }
 
 // ---- X25519 ---------------------------------------------------------------

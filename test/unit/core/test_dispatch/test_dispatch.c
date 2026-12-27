@@ -239,7 +239,7 @@ static embed_u32 icmp_ctr(embed_u8 ip_version, embed_u8 type, embed_bool out)
     IDEMIP_STATS_IO(stats_mem)->icmp_args.ip_version = ip_version;
     IDEMIP_STATS_IO(stats_mem)->icmp_args.type = type;
     IDEMIP_STATS_IO(stats_mem)->icmp_args.out = out;
-    Stats.icmp_read(stats_mem);
+    Stats.icmp_count(stats_mem);
     return (IDEMIP_STATS_IO(stats_mem)->status == IDEMIP_OK || !IDEMIP_ENABLE_ICMP_MSG_STATS)
                ? IDEMIP_STATS_IO(stats_mem)->value
                : 0xFFFFFFFFu;
@@ -350,7 +350,7 @@ static void wire_units(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ni->status);
     ni->addr4_args.index = 0u;
     ni->addr4_args.addr = LOCAL_IP4;
-    ni->addr4_args.mask = NETMASK4;
+    ni->addr4_args.netmask = NETMASK4;
     ni->addr4_args.gw = REMOTE_IP4;
     Netif.set_addr4(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ni->status);
@@ -1140,7 +1140,7 @@ void test_the_directed_broadcast_of_our_subnet_is_local(void)
     Ip4AddrIo *ia = IDEMIP_IP4_ADDR_IO(ip4_addr_mem);
     ia->match_args.addr = LOCAL_IP4 | ~NETMASK4;
     ia->match_args.net = LOCAL_IP4;
-    ia->match_args.mask = NETMASK4;
+    ia->match_args.netmask = NETMASK4;
     Ip4Addr.match(ip4_addr_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ia->status);
     TEST_ASSERT_TRUE(ia->on_subnet);
@@ -1148,7 +1148,7 @@ void test_the_directed_broadcast_of_our_subnet_is_local(void)
 
     ia->match_args.addr = REMOTE_IP4;
     ia->match_args.net = LOCAL_IP4;
-    ia->match_args.mask = NETMASK4;
+    ia->match_args.netmask = NETMASK4;
     Ip4Addr.match(ip4_addr_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ia->status);
     TEST_ASSERT_TRUE(ia->on_subnet);
@@ -2646,7 +2646,7 @@ void test_a_udp_datagram_goes_up_with_its_header(void)
     {
         const embed_word ip =
             build_eth(g_frame, (i == 0u) ? g_local_mac : g_bcast_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
-        const embed_word udp = (embed_word)((embed_word)ip + IDEMIP_IPV4_HDR_LEN + EMBED_SIZEOF(options));
+        const embed_word udp = (embed_word)(ip + IDEMIP_IPV4_HDR_LEN + EMBED_SIZEOF(options));
         (void)build_ip4(g_frame, ip, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, to[i],
                         EMBED_SIZEOF(options) + IDEMIP_UDP_HDR_LEN + 4u, 0u);
         EMBED_CALL(memor.cpy, MemoriaCfg, .dst = g_frame + ip + IDEMIP_IPV4_HDR_LEN, .src = options,
@@ -2782,7 +2782,7 @@ void test_an_arp_request_for_us_builds_a_reply(void)
 void test_an_arp_reply_from_a_link_local_address_goes_to_the_whole_link(void)
 {
     const embed_u32 own = 0xA9FE0105u;
-    IDEMIP_NETIF_IO(netif_mem)->addr4_args = (NetifAddr4Args){.addr = own, .mask = 0xFFFF0000u, .index = 0u};
+    IDEMIP_NETIF_IO(netif_mem)->addr4_args = (NetifAddr4Args){.addr = own, .netmask = 0xFFFF0000u, .index = 0u};
     Netif.set_addr4(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(netif_mem)->status);
     embed_word off = build_eth(g_frame, g_bcast_mac, (embed_u16)IDEMIP_ETHERTYPE_ARP);
@@ -7853,7 +7853,7 @@ void test_a_source_that_would_be_a_directed_broadcast_needs_a_mask_to_be_one(voi
     NetifIo *ni = IDEMIP_NETIF_IO(netif_mem);
     ni->addr4_args.index = 0u;
     ni->addr4_args.addr = LOCAL_IP4;
-    ni->addr4_args.mask = 0u;
+    ni->addr4_args.netmask = 0u;
     ni->addr4_args.gw = 0u;
     Netif.set_addr4(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ni->status);
@@ -9052,23 +9052,23 @@ void test_the_options_of_a_datagram_go_to_its_user(void)
     const DispatchIo *io = udp_arrives(len);
     udp_delivered(io, 5u);
     TEST_ASSERT_EQUAL_PTR(g_frame + io->payload_off, io->udp);
-    TEST_ASSERT_EQUAL_HEX16(set.present, io->udp_options.present);
-    TEST_ASSERT_EQUAL_UINT16(1472u, io->udp_options.mds);
-    TEST_ASSERT_EQUAL_HEX32(0x01020304u, io->udp_options.req);
-    TEST_ASSERT_FALSE(io->udp_options.apc_failed);
+    TEST_ASSERT_EQUAL_HEX16(set.present, io->udp_datagram_options.present);
+    TEST_ASSERT_EQUAL_UINT16(1472u, io->udp_datagram_options.mds);
+    TEST_ASSERT_EQUAL_HEX32(0x01020304u, io->udp_datagram_options.req);
+    TEST_ASSERT_FALSE(io->udp_datagram_options.apc_failed);
     TEST_ASSERT_EQUAL_HEX16(0u, io->udp_fragment_options.present);
 
     // RFC 9868 sec 9: "If the receiver validation of the OCS fails, all options MUST be ignored". The data stays.
     g_frame[io->payload_off + len - 1u] ^= 0x55u;
     io = udp_arrives(len);
     udp_delivered(io, 5u);
-    TEST_ASSERT_EQUAL_HEX16(0u, io->udp_options.present);
+    TEST_ASSERT_EQUAL_HEX16(0u, io->udp_datagram_options.present);
 
     // A datagram with no surplus area has no options.
     len = with_options(5u, (UdpOptionsBuildArgs){.set = &(const UdpOptions){0}});
     io = udp_arrives(len);
     udp_delivered(io, 5u);
-    TEST_ASSERT_EQUAL_HEX16(0u, io->udp_options.present);
+    TEST_ASSERT_EQUAL_HEX16(0u, io->udp_datagram_options.present);
     TEST_ASSERT_EQUAL_UINT32(3u, ctr(IDEMIP_STAT_UDP_IN_DATAGRAMS));
     TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_UDP_IN_ERRORS));
 }
@@ -9101,7 +9101,7 @@ void test_an_unsafe_option_drops_the_datagram(void)
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_UDP_IN_ERRORS));
     const DispatchIo *const io = udp_arrives(unsafe_options(0u));
     udp_delivered(io, 0u);
-    TEST_ASSERT_EQUAL_HEX16(0u, io->udp_options.present);
+    TEST_ASSERT_EQUAL_HEX16(0u, io->udp_datagram_options.present);
 }
 
 // RFC 9868 sec 15: "Datagrams not containing these required options MUST be silently dropped"
@@ -9137,7 +9137,7 @@ void test_a_binding_can_need_or_refuse_options(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, set_options(pcb, EMBED_NULL, 0u, 0u, EMBED_FALSE));
     const DispatchIo *const io = udp_arrives(len);
     udp_delivered(io, 4u);
-    TEST_ASSERT_TRUE(io->udp_options.apc_failed);
+    TEST_ASSERT_TRUE(io->udp_datagram_options.apc_failed);
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, set_options(pcb, EMBED_NULL, 0u, 0u, EMBED_TRUE));
     udp_dropped(udp_arrives(with_options(4u, (UdpOptionsBuildArgs){.set = &one})));
@@ -9192,15 +9192,15 @@ void test_a_datagram_in_udp_fragments_reaches_its_user(void)
     TEST_ASSERT_EQUAL_HEX32(0u, io->act);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, io->drop);
     TEST_ASSERT_NULL(io->udp);
-    TEST_ASSERT_EQUAL_HEX16(0u, io->udp_options.present);
+    TEST_ASSERT_EQUAL_HEX16(0u, io->udp_datagram_options.present);
     TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_UDP_IN_DATAGRAMS));
     udp_dropped(udp_arrives(one_fragment(whole, 0u, 24u, 0u, 1400u))); // the same one again
     io = udp_arrives(one_fragment(whole, 24u, rest, rdos, 1300u));
     udp_delivered(io, 40u);
     TEST_ASSERT_EQUAL_UINT16(pcb, io->pcb);
     TEST_ASSERT_EQUAL_MEMORY(whole + IDEMIP_UDP_HDR_LEN, io->udp + IDEMIP_UDP_HDR_LEN, 40u);
-    TEST_ASSERT_EQUAL_HEX16(IDEMIP_UDP_HAS_RES, io->udp_options.present);
-    TEST_ASSERT_EQUAL_HEX32(0x0A0B0C0Du, io->udp_options.res);
+    TEST_ASSERT_EQUAL_HEX16(IDEMIP_UDP_HAS_RES, io->udp_datagram_options.present);
+    TEST_ASSERT_EQUAL_HEX32(0x0A0B0C0Du, io->udp_datagram_options.res);
     TEST_ASSERT_EQUAL_HEX16(IDEMIP_UDP_HAS_MDS, io->udp_fragment_options.present);
     TEST_ASSERT_EQUAL_UINT16(1300u, io->udp_fragment_options.mds);
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_UDP_IN_DATAGRAMS));
@@ -9553,7 +9553,7 @@ void test_the_options_of_a_group_datagram_are_for_each_binding(void)
     TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_UDP_IN_ERRORS));
     Dispatch.udp_next(work_a);
     group_given(second, EMBED_FALSE);
-    TEST_ASSERT_EQUAL_HEX32(7u, io->udp_options.res);
+    TEST_ASSERT_EQUAL_HEX32(7u, io->udp_datagram_options.res);
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_UDP_IN_DATAGRAMS));
     TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_UDP_IN_ERRORS));
 

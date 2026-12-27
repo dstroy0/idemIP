@@ -182,7 +182,7 @@ void idemip_ghash_take(embed_u8 *work, const embed_u8 *data, embed_word len)
     if (left != 0u)
     {
         embed_word at = 0u;
-        for (; (embed_word)(left - at) >= 4u; at += 4u)
+        for (; at + 4u <= left; at += 4u)
         {
             // Explicit cast narrows the read to its width.
             set->value[3u - (at >> 2)] ^=

@@ -62,29 +62,42 @@
 
 typedef embed_u8 Addr6[IDEMIP_IP6_ADDR_LEN];
 
+// The frames and the interface under IP.
 typedef struct
 {
-    embed_u8 *stats;
-    embed_u8 *netif;
     embed_u8 *loopif;
-    embed_u8 *ip6_addr;
-    embed_u8 *select6;
-    embed_u8 *flow;
-    embed_u8 *mld;
+    embed_u8 *dma;
+    embed_u8 *phy;
+    embed_u8 *vlan;
+} LinkUnits;
+
+#if IDEMIP_RUNS_RESOLVER
+// The resolver and its questions.
+typedef struct
+{
+    embed_u8 *dns;
+    embed_u8 *resolver;
+} NameUnits;
+#endif
+
+#if IDEMIP_RUNS_IP6_CONFIG
+// The DHCPv6 client and what runs it.
+typedef struct
+{
+    embed_u8 *dhcp6;
+    embed_u8 *conf;
+} LeaseUnits;
+#endif
+
+// Neighbor Discovery, the addresses, and what a router tells.
+typedef struct
+{
     embed_u8 *nd;
     embed_u8 *dad;
     embed_u8 *slaac;
     embed_u8 *iid;
     embed_u8 *rdnss;
     embed_u8 *ndp;
-    embed_u8 *dma;
-    embed_u8 *phy;
-    embed_u8 *output;
-    embed_u8 *raw;
-    embed_u8 *vlan;
-    embed_u8 *icmp6_in;
-    embed_u8 *dispatch;
-    embed_u8 *tick;
 #if IDEMIP_ENABLE_DNSSL
     embed_u8 *dnssl;
 #endif
@@ -97,20 +110,32 @@ typedef struct
 #if IDEMIP_ENABLE_ND6_ROUTER
     embed_u8 *ra;
 #endif
-#if IDEMIP_RUNS_IP6_CONFIG
-    embed_u8 *dhcp6;
-    embed_u8 *conf;
-#endif
-#if IDEMIP_RUNS_RESOLVER
-    embed_u8 *dns;
-    embed_u8 *resolver;
-#endif
+} NearUnits;
+
 #if IDEMIP_ENABLE_TCP
-    embed_u8 *tcp_pcb;
-    embed_u8 *tcp_in;
-    embed_u8 *tcp_out;
+// The four units of a connection.
+typedef struct
+{
+    embed_u8 *pcb;
+    embed_u8 *in;
+    embed_u8 *out;
     embed_u8 *isn;
+} TcpUnits;
 #endif
+
+typedef struct
+{
+    embed_u8 *stats;
+    embed_u8 *netif;
+    embed_u8 *ip6_addr;
+    embed_u8 *select6;
+    embed_u8 *flow;
+    embed_u8 *mld;
+    embed_u8 *output;
+    embed_u8 *raw;
+    embed_u8 *icmp6_in;
+    embed_u8 *dispatch;
+    embed_u8 *tick;
 #if IDEMIP_ENABLE_IPV4
     embed_u8 *arp;
     embed_u8 *ip4_addr;
@@ -120,6 +145,17 @@ typedef struct
 #endif
 #if IDEMIP_ENABLE_IP6_IDENT
     embed_u8 *ident6;
+#endif
+    LinkUnits link;
+#if IDEMIP_RUNS_RESOLVER
+    NameUnits names;
+#endif
+#if IDEMIP_RUNS_IP6_CONFIG
+    LeaseUnits lease;
+#endif
+    NearUnits near;
+#if IDEMIP_ENABLE_TCP
+    TcpUnits tcp;
 #endif
 } Units;
 
@@ -296,50 +332,50 @@ static inline void borrow_all(Units *u)
 {
     idemip_test_borrow(&u->stats, IDEMIP_STATS_BORROW, idemip_owner_stats);
     idemip_test_borrow(&u->netif, IDEMIP_NETIF_BORROW, idemip_owner_netif);
-    idemip_test_borrow(&u->loopif, IDEMIP_LOOPIF_BORROW, idemip_owner_loopif);
+    idemip_test_borrow(&u->link.loopif, IDEMIP_LOOPIF_BORROW, idemip_owner_loopif);
     idemip_test_borrow(&u->ip6_addr, IDEMIP_IP6_ADDR_BORROW, idemip_owner_ip6_addr);
     idemip_test_borrow(&u->select6, IDEMIP_IP6_SELECT_BORROW, idemip_owner_ip6_select);
     idemip_test_borrow(&u->flow, IDEMIP_FLOW6_BORROW, idemip_owner_flow6);
     idemip_test_borrow(&u->mld, IDEMIP_MLD6_BORROW, idemip_owner_mld6);
-    idemip_test_borrow(&u->nd, IDEMIP_ND6_BORROW, idemip_owner_nd6);
-    idemip_test_borrow(&u->dad, IDEMIP_DAD_BORROW, idemip_owner_dad);
-    idemip_test_borrow(&u->slaac, IDEMIP_SLAAC_BORROW, idemip_owner_slaac);
-    idemip_test_borrow(&u->iid, IDEMIP_IID_BORROW, idemip_owner_iid);
-    idemip_test_borrow(&u->rdnss, IDEMIP_RDNSS_BORROW, idemip_owner_rdnss);
-    idemip_test_borrow(&u->ndp, IDEMIP_NDP_BORROW, idemip_owner_ndp);
-    idemip_test_borrow(&u->dma, IDEMIP_DMA_BORROW, idemip_owner_dma);
-    idemip_test_borrow(&u->phy, IDEMIP_PHY_BORROW, idemip_owner_phy);
+    idemip_test_borrow(&u->near.nd, IDEMIP_ND6_BORROW, idemip_owner_nd6);
+    idemip_test_borrow(&u->near.dad, IDEMIP_DAD_BORROW, idemip_owner_dad);
+    idemip_test_borrow(&u->near.slaac, IDEMIP_SLAAC_BORROW, idemip_owner_slaac);
+    idemip_test_borrow(&u->near.iid, IDEMIP_IID_BORROW, idemip_owner_iid);
+    idemip_test_borrow(&u->near.rdnss, IDEMIP_RDNSS_BORROW, idemip_owner_rdnss);
+    idemip_test_borrow(&u->near.ndp, IDEMIP_NDP_BORROW, idemip_owner_ndp);
+    idemip_test_borrow(&u->link.dma, IDEMIP_DMA_BORROW, idemip_owner_dma);
+    idemip_test_borrow(&u->link.phy, IDEMIP_PHY_BORROW, idemip_owner_phy);
     idemip_test_borrow(&u->output, IDEMIP_OUTPUT_BORROW, idemip_owner_output);
     idemip_test_borrow(&u->raw, IDEMIP_RAW_PCB_BORROW, idemip_owner_raw_pcb);
-    idemip_test_borrow(&u->vlan, IDEMIP_VLAN_BORROW, idemip_owner_vlan);
+    idemip_test_borrow(&u->link.vlan, IDEMIP_VLAN_BORROW, idemip_owner_vlan);
     idemip_test_borrow(&u->icmp6_in, IDEMIP_ICMP6_IN_BORROW, idemip_owner_icmp6_in);
     idemip_test_borrow(&u->dispatch, IDEMIP_DISPATCH_BORROW, idemip_owner_dispatch);
     idemip_test_borrow(&u->tick, IDEMIP_TICK_BORROW, idemip_owner_tick);
 #if IDEMIP_ENABLE_DNSSL
-    idemip_test_borrow(&u->dnssl, IDEMIP_DNSSL_BORROW, idemip_owner_dnssl);
+    idemip_test_borrow(&u->near.dnssl, IDEMIP_DNSSL_BORROW, idemip_owner_dnssl);
 #endif
 #if IDEMIP_ENABLE_NAT64
-    idemip_test_borrow(&u->nat64, IDEMIP_NAT64_BORROW, idemip_owner_nat64);
+    idemip_test_borrow(&u->near.nat64, IDEMIP_NAT64_BORROW, idemip_owner_nat64);
 #endif
 #if IDEMIP_ENABLE_PD_PREFERRED
-    idemip_test_borrow(&u->pd, IDEMIP_PD_PREFERRED_BORROW, idemip_owner_pd_preferred);
+    idemip_test_borrow(&u->near.pd, IDEMIP_PD_PREFERRED_BORROW, idemip_owner_pd_preferred);
 #endif
 #if IDEMIP_ENABLE_ND6_ROUTER
-    idemip_test_borrow(&u->ra, IDEMIP_RA_BORROW, idemip_owner_ra);
+    idemip_test_borrow(&u->near.ra, IDEMIP_RA_BORROW, idemip_owner_ra);
 #endif
 #if IDEMIP_RUNS_IP6_CONFIG
-    idemip_test_borrow(&u->dhcp6, IDEMIP_DHCP6_BORROW, idemip_owner_dhcp6);
-    idemip_test_borrow(&u->conf, IDEMIP_IP6_CONFIG_BORROW, idemip_owner_ip6_config);
+    idemip_test_borrow(&u->lease.dhcp6, IDEMIP_DHCP6_BORROW, idemip_owner_dhcp6);
+    idemip_test_borrow(&u->lease.conf, IDEMIP_IP6_CONFIG_BORROW, idemip_owner_ip6_config);
 #endif
 #if IDEMIP_RUNS_RESOLVER
-    idemip_test_borrow(&u->dns, IDEMIP_DNS_BORROW, idemip_owner_dns);
-    idemip_test_borrow(&u->resolver, IDEMIP_RESOLVER_BORROW, idemip_owner_resolver);
+    idemip_test_borrow(&u->names.dns, IDEMIP_DNS_BORROW, idemip_owner_dns);
+    idemip_test_borrow(&u->names.resolver, IDEMIP_RESOLVER_BORROW, idemip_owner_resolver);
 #endif
 #if IDEMIP_ENABLE_TCP
-    idemip_test_borrow(&u->tcp_pcb, IDEMIP_TCP_PCB_BORROW, idemip_owner_tcp_pcb);
-    idemip_test_borrow(&u->tcp_in, IDEMIP_TCP_IN_BORROW, idemip_owner_tcp_in);
-    idemip_test_borrow(&u->tcp_out, IDEMIP_TCP_OUT_BORROW, idemip_owner_tcp_out);
-    idemip_test_borrow(&u->isn, IDEMIP_TCP_ISN_BORROW, idemip_owner_tcp_isn);
+    idemip_test_borrow(&u->tcp.pcb, IDEMIP_TCP_PCB_BORROW, idemip_owner_tcp_pcb);
+    idemip_test_borrow(&u->tcp.in, IDEMIP_TCP_IN_BORROW, idemip_owner_tcp_in);
+    idemip_test_borrow(&u->tcp.out, IDEMIP_TCP_OUT_BORROW, idemip_owner_tcp_out);
+    idemip_test_borrow(&u->tcp.isn, IDEMIP_TCP_ISN_BORROW, idemip_owner_tcp_isn);
 #endif
 #if IDEMIP_ENABLE_IPV4
     idemip_test_borrow(&u->arp, IDEMIP_ARP_BORROW, idemip_owner_arp);
@@ -371,7 +407,7 @@ static inline void send_path_up(const Units *u)
     OutputIo *const out = IDEMIP_OUTPUT_IO(u->output);
     out->bind_args = (OutputBindArgs){.stats = u->stats,
                                       .netif = u->netif,
-                                      .loopif = u->loopif,
+                                      .loopif = u->link.loopif,
                                       .ip6_select = u->select6,
                                       .flow6 = u->flow,
                                       .mld6 = u->mld};
@@ -394,7 +430,7 @@ static inline void send_path_up(const Units *u)
 #endif
     Output.bind(u->output);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
-    out->if_args = (OutputIfArgs){.dma = u->dma, .nd6 = u->nd, .index = 0u};
+    out->if_args = (OutputIfArgs){.dma = u->link.dma, .nd6 = u->near.nd, .index = 0u};
     Output.if_bind(u->output);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
 }
@@ -407,74 +443,75 @@ static IdemIpRaCfg g_advertised;
 static inline void discovery_up(const Units *u)
 {
     static const embed_u8 keys[2][2][IDEMIP_IID_SECRET_BYTES] = {{{1u}, {2u}}, {{3u}, {4u}}};
-    Dad.clear(u->dad);
-    Slaac.clear(u->slaac);
-    Rdnss.clear(u->rdnss);
-    Iid.clear(u->iid);
-    IDEMIP_IID_IO(u->iid)->seed_args = (IidSeedArgs){.stable_key = keys[g_at][0], .temporary_key = keys[g_at][1]};
-    Iid.seed(u->iid);
+    Dad.clear(u->near.dad);
+    Slaac.clear(u->near.slaac);
+    Rdnss.clear(u->near.rdnss);
+    Iid.clear(u->near.iid);
+    IDEMIP_IID_IO(u->near.iid)->seed_args = (IidSeedArgs){.stable_key = keys[g_at][0], .temporary_key = keys[g_at][1]};
+    Iid.seed(u->near.iid);
     Mld6.clear(u->mld);
     IDEMIP_MLD6_IO(u->mld)->bind_args.output = u->output;
     Mld6.bind(u->mld);
-    Ndp.clear(u->ndp);
+    Ndp.clear(u->near.ndp);
     NdpBindArgs args = g_config[g_at];
     args.netif = u->netif;
-    args.nd6 = u->nd;
-    args.dad = u->dad;
-    args.slaac = u->slaac;
+    args.nd6 = u->near.nd;
+    args.dad = u->near.dad;
+    args.slaac = u->near.slaac;
     args.output = u->output;
-    args.iid = (args.iid != EMBED_NULL) ? EMBED_NULL : u->iid; // a case that wants the hardware address raises it
+    args.iid = (args.iid != EMBED_NULL) ? EMBED_NULL : u->near.iid; // a case that wants the hardware address raises it
     args.mld6 = u->mld;
-    args.rdnss = u->rdnss;
+    args.rdnss = u->near.rdnss;
 #if IDEMIP_RUNS_RESOLVER
-    Dns.clear(u->dns);
-    Resolver.clear(u->resolver);
-    IDEMIP_RESOLVER_IO(u->resolver)->bind_args = (ResolverBindArgs){.dns = u->dns, .output = u->output, .retries = 2u};
+    Dns.clear(u->names.dns);
+    Resolver.clear(u->names.resolver);
+    IDEMIP_RESOLVER_IO(u->names.resolver)->bind_args =
+        (ResolverBindArgs){.dns = u->names.dns, .output = u->output, .retries = 2u};
 #if IDEMIP_ENABLE_TCP
     static const embed_u8 secret[IDEMIP_TCP_ISN_SECRET_BYTES] = {7u, 8u, 9u};
-    TcpPcb.clear(u->tcp_pcb);
-    TcpIn.clear(u->tcp_in);
-    TcpOut.clear(u->tcp_out);
-    TcpIsn.reset(u->isn);
-    IDEMIP_TCP_ISN_IO(u->isn)->seed_args =
+    TcpPcb.clear(u->tcp.pcb);
+    TcpIn.clear(u->tcp.in);
+    TcpOut.clear(u->tcp.out);
+    TcpIsn.reset(u->tcp.isn);
+    IDEMIP_TCP_ISN_IO(u->tcp.isn)->seed_args =
         (TcpIsnSeedArgs){.key = secret, .key_len = EMBED_SIZEOF(secret), .base = START};
-    TcpIsn.seed(u->isn);
-    IDEMIP_TCP_OUT_IO(u->tcp_out)->bind_args = (TcpOutBindArgs){
-        .stats = u->stats, .netif = u->netif, .output = u->output, .tcp_pcb = u->tcp_pcb, .tcp_isn = u->isn};
-    TcpOut.bind(u->tcp_out);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_TCP_OUT_IO(u->tcp_out)->status);
-    IDEMIP_RESOLVER_IO(u->resolver)->bind_args.tcp_out = u->tcp_out;
-    IDEMIP_RESOLVER_IO(u->resolver)->bind_args.tcp_pcb = u->tcp_pcb;
+    TcpIsn.seed(u->tcp.isn);
+    IDEMIP_TCP_OUT_IO(u->tcp.out)->bind_args = (TcpOutBindArgs){
+        .stats = u->stats, .netif = u->netif, .output = u->output, .tcp_pcb = u->tcp.pcb, .tcp_isn = u->tcp.isn};
+    TcpOut.bind(u->tcp.out);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_TCP_OUT_IO(u->tcp.out)->status);
+    IDEMIP_RESOLVER_IO(u->names.resolver)->bind_args.tcp_out = u->tcp.out;
+    IDEMIP_RESOLVER_IO(u->names.resolver)->bind_args.tcp_pcb = u->tcp.pcb;
 #endif
-    Resolver.bind(u->resolver);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_RESOLVER_IO(u->resolver)->status);
-    args.resolver = g_alone ? EMBED_NULL : u->resolver;
+    Resolver.bind(u->names.resolver);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_RESOLVER_IO(u->names.resolver)->status);
+    args.resolver = g_alone ? EMBED_NULL : u->names.resolver;
 #endif
 #if IDEMIP_ENABLE_DNSSL
-    Dnssl.clear(u->dnssl);
-    args.dnssl = u->dnssl;
+    Dnssl.clear(u->near.dnssl);
+    args.dnssl = u->near.dnssl;
 #endif
 #if IDEMIP_ENABLE_NAT64
-    Nat64.clear(u->nat64);
-    args.nat64 = u->nat64;
+    Nat64.clear(u->near.nat64);
+    args.nat64 = u->near.nat64;
 #endif
 #if IDEMIP_ENABLE_PD_PREFERRED
-    PdPreferred.clear(u->pd);
-    args.pd_preferred = (args.pd_preferred != EMBED_NULL) ? u->pd : EMBED_NULL;
+    PdPreferred.clear(u->near.pd);
+    args.pd_preferred = (args.pd_preferred != EMBED_NULL) ? u->near.pd : EMBED_NULL;
 #endif
 #if IDEMIP_ENABLE_ND6_ROUTER
     if (args.ra != EMBED_NULL)
     {
-        args.ra = u->ra;
-        IDEMIP_RA_IO(u->ra)->bind_args.cfg = &g_advertised;
-        Ra.bind(u->ra);
-        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_RA_IO(u->ra)->status);
+        args.ra = u->near.ra;
+        IDEMIP_RA_IO(u->near.ra)->bind_args.cfg = &g_advertised;
+        Ra.bind(u->near.ra);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_RA_IO(u->near.ra)->status);
     }
 #endif
-    IDEMIP_NDP_IO(u->ndp)->events = 0u;
-    IDEMIP_NDP_IO(u->ndp)->bind_args = args;
-    Ndp.bind(u->ndp);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NDP_IO(u->ndp)->status);
+    IDEMIP_NDP_IO(u->near.ndp)->events = 0u;
+    IDEMIP_NDP_IO(u->near.ndp)->bind_args = args;
+    Ndp.bind(u->near.ndp);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NDP_IO(u->near.ndp)->status);
 }
 
 // The borrow of the DHCPv6 client of this host, or null.
@@ -485,18 +522,18 @@ static inline embed_u8 *client_of(const Units *u)
     {
         return EMBED_NULL;
     }
-    Dhcp6.clear(u->dhcp6);
-    Ip6Config.clear(u->conf);
+    Dhcp6.clear(u->lease.dhcp6);
+    Ip6Config.clear(u->lease.conf);
     Ip6ConfigBindArgs args = g_client[g_at];
-    args.ndp = u->ndp;
-    args.dhcp6 = u->dhcp6;
+    args.ndp = u->near.ndp;
+    args.dhcp6 = u->lease.dhcp6;
 #if IDEMIP_RUNS_RESOLVER
-    args.resolver = g_alone ? EMBED_NULL : u->resolver;
+    args.resolver = g_alone ? EMBED_NULL : u->names.resolver;
 #endif
-    IDEMIP_IP6_CONFIG_IO(u->conf)->bind_args = args;
-    Ip6Config.bind(u->conf);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_CONFIG_IO(u->conf)->status);
-    return u->conf;
+    IDEMIP_IP6_CONFIG_IO(u->lease.conf)->bind_args = args;
+    Ip6Config.bind(u->lease.conf);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_CONFIG_IO(u->lease.conf)->status);
+    return u->lease.conf;
 }
 #endif
 
@@ -506,25 +543,25 @@ static inline void receive_path_up(const Units *u)
     DispatchIo *const di = IDEMIP_DISPATCH_IO(u->dispatch);
     di->bind_args = (DispatchBindArgs){.stats = u->stats,
                                        .netif = u->netif,
-                                       .loopif = u->loopif,
-                                       .vlan = u->vlan,
+                                       .loopif = u->link.loopif,
+                                       .vlan = u->link.vlan,
                                        .ip6_addr = u->ip6_addr,
                                        .icmp6_in = u->icmp6_in,
                                        .mld6 = u->mld,
                                        .raw_pcb = u->raw,
                                        .output = u->output};
 #if IDEMIP_RUNS_RESOLVER
-    di->bind_args.resolver = u->resolver;
+    di->bind_args.resolver = u->names.resolver;
 #endif
 #if IDEMIP_ENABLE_TCP
-    di->bind_args.tcp_pcb = u->tcp_pcb;
-    di->bind_args.tcp_in = u->tcp_in;
-    di->bind_args.tcp_isn = u->isn;
-    di->bind_args.tcp_out = u->tcp_out;
+    di->bind_args.tcp_pcb = u->tcp.pcb;
+    di->bind_args.tcp_in = u->tcp.in;
+    di->bind_args.tcp_isn = u->tcp.isn;
+    di->bind_args.tcp_out = u->tcp.out;
 #endif
     Dispatch.bind(u->dispatch);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, di->status);
-    di->if_args = (DispatchIfArgs){.dma = u->dma, .ndp = u->ndp, .index = 0u};
+    di->if_args = (DispatchIfArgs){.dma = u->link.dma, .ndp = u->near.ndp, .index = 0u};
 #if IDEMIP_RUNS_IP6_CONFIG
     embed_u8 *const client = client_of(u);
     di->if_args.ip6_config = client;
@@ -538,18 +575,18 @@ static inline void receive_path_up(const Units *u)
                                    .mld6 = u->mld,
                                    .output = u->output,
                                    .netif = u->netif,
-                                   .loopif = u->loopif};
+                                   .loopif = u->link.loopif};
 #if IDEMIP_RUNS_RESOLVER
-    ti->bind_args.resolver = u->resolver;
+    ti->bind_args.resolver = u->names.resolver;
 #endif
 #if IDEMIP_ENABLE_TCP
-    ti->bind_args.tcp_out = u->tcp_out;
+    ti->bind_args.tcp_out = u->tcp.out;
 #endif
     Tick.bind(u->tick);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ti->status);
-    ti->if_args = (TickIfArgs){.dma = u->dma,
-                               .nd6 = u->nd,
-                               .ndp = u->ndp,
+    ti->if_args = (TickIfArgs){.dma = u->link.dma,
+                               .nd6 = u->near.nd,
+                               .ndp = u->near.ndp,
                                .out = g_scratch[g_at],
                                .out_cap = IDEMIP_ETH_FRAME_MAX,
                                .index = 0u};
@@ -568,20 +605,20 @@ static inline void host_up(embed_u8 at)
     g_host[at].room = 1000u;
     Stats.clear(u->stats);
     Netif.clear(u->netif);
-    Loopif.clear(u->loopif);
+    Loopif.clear(u->link.loopif);
     Ip6Addr.clear(u->ip6_addr);
     Ip6Select.clear(u->select6);
-    Nd6.clear(u->nd);
+    Nd6.clear(u->near.nd);
     RawPcb.clear(u->raw);
-    Vlan.clear(u->vlan);
+    Vlan.clear(u->link.vlan);
     Icmp6In.clear(u->icmp6_in);
-    Dma.clear(u->dma);
-    IDEMIP_DMA_IO(u->dma)->bind_args =
+    Dma.clear(u->link.dma);
+    IDEMIP_DMA_IO(u->link.dma)->bind_args =
         (DmaBindArgs){.drv = &g_drv, .rx_base = g_rx_bufs, .tx_base = (at == 0u) ? g_tx0_bufs : g_tx1_bufs};
-    Dma.bind(u->dma);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DMA_IO(u->dma)->status);
+    Dma.bind(u->link.dma);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DMA_IO(u->link.dma)->status);
     IDEMIP_NETIF_IO(u->netif)->bind_args =
-        (NetifBindArgs){.phy = u->phy, .hwaddr = g_mac[at], .mtu = 1500u, .index = 0u};
+        (NetifBindArgs){.phy = u->link.phy, .hwaddr = g_mac[at], .mtu = 1500u, .index = 0u};
     Netif.bind(u->netif);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(u->netif)->status);
     send_path_up(u);
@@ -795,7 +832,7 @@ static inline const embed_u8 *global(embed_u8 at)
 
 static inline embed_u16 events(embed_u8 at)
 {
-    NdpIo *const io = IDEMIP_NDP_IO(g_host[at].u.ndp);
+    NdpIo *const io = IDEMIP_NDP_IO(g_host[at].u.near.ndp);
     const embed_u16 seen = io->events;
     io->events = 0u;
     return seen;
@@ -819,7 +856,7 @@ static inline embed_bool in_group(embed_u8 at, const embed_u8 *addr)
 
 static inline RaIo *advertised(embed_u8 at)
 {
-    RaIo *const io = IDEMIP_RA_IO(g_host[at].u.ra);
+    RaIo *const io = IDEMIP_RA_IO(g_host[at].u.near.ra);
     io->time_args = (RaTimeArgs){.now_ms = g_now, .rand = draw()};
     return io;
 }
@@ -834,7 +871,7 @@ static inline void router_config(embed_u8 at)
 
 static inline void router_start(embed_u8 at)
 {
-    embed_u8 *const ra = g_host[at].u.ra;
+    embed_u8 *const ra = g_host[at].u.near.ra;
     advertised(at)->item_args = (RaItemArgs){.prefix = g_net,
                                              .valid_s = 9000u,
                                              .preferred_s = 9000u,
@@ -852,18 +889,18 @@ static inline void router_start(embed_u8 at)
 static inline void router_stop(embed_u8 at)
 {
     (void)advertised(at);
-    Ra.stop(g_host[at].u.ra);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_RA_IO(g_host[at].u.ra)->status);
+    Ra.stop(g_host[at].u.near.ra);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_RA_IO(g_host[at].u.near.ra)->status);
 }
 
 #endif
 
 static inline Nd6Io *neighbor(embed_u8 at, const embed_u8 *addr)
 {
-    Nd6Io *const nd = IDEMIP_ND6_IO(g_host[at].u.nd);
+    Nd6Io *const nd = IDEMIP_ND6_IO(g_host[at].u.near.nd);
     nd->tick_args.now_ms = g_now;
     nd->neighbor_args.addr = addr;
-    Nd6.neighbor_find(g_host[at].u.nd);
+    Nd6.neighbor_find(g_host[at].u.near.nd);
     return nd;
 }
 
@@ -1019,11 +1056,11 @@ static inline const Ip6SelectIo *path_to(embed_u8 at, const embed_u8 *dst)
 
 static inline IdemIpStatus assign(embed_u8 at, const embed_u8 *addr, embed_u32 valid_s, embed_bool anycast)
 {
-    NdpIo *const io = IDEMIP_NDP_IO(g_host[at].u.ndp);
+    NdpIo *const io = IDEMIP_NDP_IO(g_host[at].u.near.ndp);
     g_at = at;
     io->addr_args =
         (NdpAddrArgs){.addr = addr, .preferred_s = valid_s, .valid_s = valid_s, .now_ms = g_now, .anycast = anycast};
-    Ndp.assign(g_host[at].u.ndp);
+    Ndp.assign(g_host[at].u.near.ndp);
     return io->status;
 }
 
@@ -1031,15 +1068,15 @@ static inline IdemIpStatus assign(embed_u8 at, const embed_u8 *addr, embed_u32 v
 // The servers that the resolver of the first host knows.
 static inline embed_u8 servers_known(void)
 {
-    return IDEMIP_RESOLVER_IO(g_host[0].u.resolver)->servers;
+    return IDEMIP_RESOLVER_IO(g_host[0].u.names.resolver)->servers;
 }
 
 // A question of the first host about a name of the documentation. It reports what resolve reports.
 static inline const ResolverIo *asks(const char *name)
 {
-    ResolverIo *const io = IDEMIP_RESOLVER_IO(g_host[0].u.resolver);
+    ResolverIo *const io = IDEMIP_RESOLVER_IO(g_host[0].u.names.resolver);
     io->name_args = (ResolverNameArgs){.name = name, .type = IDEMIP_DNS_TYPE_AAAA, .now_ms = g_now, .rand = draw()};
-    Resolver.resolve(g_host[0].u.resolver);
+    Resolver.resolve(g_host[0].u.names.resolver);
     return io;
 }
 #endif

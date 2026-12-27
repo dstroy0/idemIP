@@ -360,8 +360,9 @@ embed_bool idemip_lms_verify_hss(embed_u8 *work, const embed_u8 *key, embed_word
             return EMBED_FALSE;
         }
         const embed_u8 *const next = at + own.signature_len;
-        // Explicit cast narrows a rest that the test above holds at the two lengths or more.
-        left = (embed_word)(left - (own.signature_len + next_len));
+        // The test above holds the rest at the two lengths or more.
+        left -= own.signature_len;
+        left -= next_len;
         if (!lms_check(LMS_WORK(work), &own, next, next_len, at, own.signature_len) || !lms_key(next, next_len, &own) ||
             own.hash != first)
         {

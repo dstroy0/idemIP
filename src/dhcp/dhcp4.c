@@ -125,6 +125,42 @@ EMBED_STATIC_ASSERT((IDEMIP_DHCP4_OFF_CTX & (IDEMIP_ALIGN - 1u)) == 0u,
 #define DHCP4_ROUTE_WIDTH_MAX 32u
 #define DHCP4_ROUTE_MIN 5u
 
+// One option value that is a fixed count of octets.
+typedef struct
+{
+    embed_u32 word; ///< the octets, folded
+    embed_u16 len;  ///< their count
+} Dhcp4Folded;
+
+// Option 121, one octet at a time (RFC 3442).
+typedef struct
+{
+    embed_u32 dest;       ///< the subnet number of the route in progress
+    embed_u32 gw;         ///< its router
+    embed_u32 default_gw; ///< the router of the first route of width 0
+    embed_u16 len;        ///< the octets of the option
+    embed_u16 total;      ///< the whole routes it gave
+    embed_u8 at;          ///< the octet of the route in progress, 0 at its width
+    embed_u8 end;         ///< the octets of the route in progress
+    embed_u8 width;
+    embed_bool bad; ///< a width past 32
+    embed_bool have_default;
+} Dhcp4RouteOpt;
+
+// Option 61, against the identifier that this client sends.
+typedef struct
+{
+    embed_u16 len;  ///< its octets
+    embed_bool bad; ///< one of them is not the one that this client sends
+} Dhcp4ClientIdOpt;
+
+// Option 81.
+typedef struct
+{
+    embed_u16 len;  ///< its octets
+    embed_u8 flags; ///< the first of them
+} Dhcp4FqdnOpt;
+
 // The options one message carried, gathered before any of them is committed, so a message that turns
 // out to be malformed leaves the machine as it was. RFC 3396 sec 4: "when it receives two options of
 // the same type, it should concatenate them." Each option folds the octets of every instance in the
@@ -135,49 +171,27 @@ typedef struct
 {
     Dhcp4Io *io;               ///< where the lists decode
     const IdemIpDhcp4Cfg *cfg; ///< the client identifier option 61 is compared against
+    const embed_u8 *auth;      ///< the data of option 90 in one instance of IDEMIP_DHCP4_AUTH_LEN octets, or EMBED_NULL
     embed_u32 has;
-    embed_u32 subnet_mask;
-    embed_u32 server_id;
-    embed_u32 lease_s;
-    embed_u32 t1_s;
-    embed_u32 t2_s;
-    embed_u32 type_word;     ///< option 53, folded
-    embed_u32 overload_word; ///< option 52, folded
-    embed_u32 router;        ///< the first address of option 3
-    embed_u32 router_word;   ///< the option 3 octets of the address in progress
-    embed_u32 dns_word;
-    embed_u32 ntp_word;
-    embed_u32 route_dest; ///< the subnet number of the option 121 route in progress
-    embed_u32 route_gw;   ///< its router
-    embed_u32 default_gw; ///< the router of the first option 121 route of width 0
-    embed_u32 v6only_s;   ///< option 108, folded
-    embed_u16 v6only_len;
+    embed_u32 router_first; ///< the first address of option 3
+    Dhcp4Folded subnet_mask;
+    Dhcp4Folded server_id;
+    Dhcp4Folded lease;
+    Dhcp4Folded t1;
+    Dhcp4Folded t2;
+    Dhcp4Folded type;     ///< option 53
+    Dhcp4Folded overload; ///< option 52
+    Dhcp4Folded v6only;   ///< option 108
+    Dhcp4Folded router;   ///< the address of option 3 in progress, and the octets of the option
+    Dhcp4Folded dns;
+    Dhcp4Folded ntp;
+    Dhcp4RouteOpt route;
+    Dhcp4ClientIdOpt client_id;
+    Dhcp4FqdnOpt fqdn;
     embed_u16 rapid_len; ///< option 80 octets, 0 in a valid one
-    embed_u16 fqdn_len;  ///< option 81 octets
-    embed_u16 mask_len;
-    embed_u16 server_len;
-    embed_u16 lease_len;
-    embed_u16 t1_len;
-    embed_u16 t2_len;
-    embed_u16 type_len;
-    embed_u16 overload_len;
-    embed_u16 router_len;
-    embed_u16 dns_len;
-    embed_u16 ntp_len;
-    embed_u16 route_len;      ///< option 121 octets
-    embed_u16 route_total;    ///< whole routes option 121 gave
-    embed_u16 client_id_len;  ///< option 61 octets
-    embed_bool client_id_bad; ///< an option 61 octet that is not the one this client sends
-    embed_u8 route_at;        ///< the octet of the route in progress, 0 at its width
-    embed_u8 route_end;       ///< the octets of the route in progress
-    embed_u8 route_width;
-    embed_bool route_bad; ///< a width past 32
-    embed_bool have_default;
     embed_u8 msg_type;
-    embed_u8 overload;
-    embed_u8 fqdn_flags;      ///< the first octet of option 81
+    embed_u8 regions;         ///< the fields that option 52 gives to options
     embed_bool nonce_capable; ///< option 145 named HMAC-MD5
-    const embed_u8 *auth;     ///< the data of option 90 in one instance of IDEMIP_DHCP4_AUTH_LEN octets, or EMBED_NULL
 } Dhcp4Opts;
 
 // The option 55 codes this client asks for, which are the options input reads: RFC 2132 sec 3.3 the
@@ -418,27 +432,27 @@ static void dhcp4_halt(embed_u8 *work)
 
 // --- the option walk (RFC 2132, RFC 3396) ----------------------------------
 
-// One octet more of a fixed-length option, folded big-endian into @p value. The count shows a wrong
+// One octet more of a fixed-length option, folded big-endian into @p option. The count shows a wrong
 // length once the whole message is read.
-static void dhcp4_fold(embed_u32 *value, embed_u16 *len, embed_u8 octet)
+static void dhcp4_fold(Dhcp4Folded *option, embed_u8 octet)
 {
-    *value = (*value << 8) | (embed_u32)octet;
+    option->word = (option->word << 8) | (embed_u32)octet;
     // Explicit cast narrows the count: input refuses a message past IDEMIP_DHCP4_MSG_MAX octets.
-    *len = (embed_u16)(*len + 1u);
+    option->len = (embed_u16)(option->len + 1u);
 }
 
 // One octet more of an address list. Each fourth octet ends an address, which goes into @p out at its
 // place in the list while that place is under @p cap.
-static void dhcp4_fold_list(embed_u32 *word, embed_u16 *len, embed_u8 octet, embed_u32 *out, embed_u16 cap)
+static void dhcp4_fold_list(Dhcp4Folded *option, embed_u8 octet, embed_u32 *out, embed_u16 cap)
 {
-    dhcp4_fold(word, len, octet);
-    if ((*len & 3u) == 0u)
+    dhcp4_fold(option, octet);
+    if ((option->len & 3u) == 0u)
     {
         // Explicit cast narrows the place: it is a quarter of a 16-bit count.
-        const embed_u16 place = (embed_u16)((*len >> 2) - 1u);
+        const embed_u16 place = (embed_u16)((option->len >> 2) - 1u);
         if (place < cap)
         {
-            out[place] = *word;
+            out[place] = option->word;
         }
     }
 }
@@ -448,26 +462,26 @@ static void dhcp4_fold_list(embed_u32 *word, embed_u16 *len, embed_u8 octet, emb
 // that carried it is discarded.
 static void dhcp4_route_done(Dhcp4Opts *o)
 {
-    o->route_at = 0u;
-    if (o->route_bad)
+    o->route.at = 0u;
+    if (o->route.bad)
     {
         return;
     }
-    const embed_u32 mask = (o->route_width == 0u) ? 0u : (0xFFFFFFFFu << (DHCP4_ROUTE_WIDTH_MAX - o->route_width));
-    if ((o->route_width == 0u) && !o->have_default)
+    const embed_u32 mask = (o->route.width == 0u) ? 0u : (0xFFFFFFFFu << (DHCP4_ROUTE_WIDTH_MAX - o->route.width));
+    if ((o->route.width == 0u) && !o->route.have_default)
     {
-        o->default_gw = o->route_gw;
-        o->have_default = EMBED_TRUE;
+        o->route.default_gw = o->route.gw;
+        o->route.have_default = EMBED_TRUE;
     }
-    if (o->route_total < IDEMIP_DHCP4_ROUTE_MAX)
+    if (o->route.total < IDEMIP_DHCP4_ROUTE_MAX)
     {
-        Dhcp4Route *const route = &o->io->routes[o->route_total];
-        route->dest = o->route_dest & mask;
-        route->mask = mask;
-        route->router = o->route_gw;
+        Dhcp4Route *const route = &o->io->routes[o->route.total];
+        route->dest = o->route.dest & mask;
+        route->netmask = mask;
+        route->router = o->route.gw;
     }
     // Explicit cast narrows the count: a route is 5 octets at least, so a message holds fewer than 65536.
-    o->route_total = (embed_u16)(o->route_total + 1u);
+    o->route.total = (embed_u16)(o->route.total + 1u);
 }
 
 // One octet more of option 121. RFC 3442: a destination descriptor is "one octet describing the width
@@ -477,32 +491,32 @@ static void dhcp4_route_done(Dhcp4Opts *o)
 static void dhcp4_fold_route(Dhcp4Opts *o, embed_u8 octet)
 {
     // Explicit cast narrows the count: input refuses a message past IDEMIP_DHCP4_MSG_MAX octets.
-    o->route_len = (embed_u16)(o->route_len + 1u);
-    if (o->route_at == 0u)
+    o->route.len = (embed_u16)(o->route.len + 1u);
+    if (o->route.at == 0u)
     {
         if (octet > DHCP4_ROUTE_WIDTH_MAX)
         {
-            o->route_bad = EMBED_TRUE;
+            o->route.bad = EMBED_TRUE;
         }
-        o->route_width = octet;
+        o->route.width = octet;
         // Explicit cast narrows the length: a width of 255 gives 37 octets.
-        o->route_end = (embed_u8)(1u + (((embed_u32)octet + 7u) >> 3) + 4u);
-        o->route_dest = 0u;
-        o->route_gw = 0u;
+        o->route.end = (embed_u8)(1u + (((embed_u32)octet + 7u) >> 3) + 4u);
+        o->route.dest = 0u;
+        o->route.gw = 0u;
     }
-    else if (o->route_at < (embed_u8)(o->route_end - 4u))
+    else if (o->route.at < (embed_u8)(o->route.end - 4u))
     {
-        if (!o->route_bad)
+        if (!o->route.bad)
         {
-            o->route_dest |= (embed_u32)octet << (DHCP4_ROUTE_WIDTH_MAX - (8u * (embed_u32)o->route_at));
+            o->route.dest |= (embed_u32)octet << (DHCP4_ROUTE_WIDTH_MAX - (8u * (embed_u32)o->route.at));
         }
     }
     else
     {
-        o->route_gw = (o->route_gw << 8) | (embed_u32)octet;
+        o->route.gw = (o->route.gw << 8) | (embed_u32)octet;
     }
-    o->route_at++;
-    if (o->route_at == o->route_end)
+    o->route.at++;
+    if (o->route.at == o->route.end)
     {
         dhcp4_route_done(o);
     }
@@ -568,15 +582,15 @@ static void dhcp4_fold_client_id(Dhcp4Opts *o, embed_u8 octet)
 {
 #if IDEMIP_ENABLE_DHCP4_CLIENT_ID
     const IdemIpDhcp4Cfg *cfg = o->cfg;
-    const embed_u16 at = o->client_id_len;
-    o->client_id_len++;
+    const embed_u16 at = o->client_id.len;
+    o->client_id.len++;
     embed_u8 want = IDEMIP_DHCP4_CLIENT_ID_TYPE_DUID;
     if (at >= (embed_u16)IDEMIP_DHCP4_CLIENT_ID_OFF_DUID)
     {
         const embed_u16 duid_at = (embed_u16)(at - (embed_u16)IDEMIP_DHCP4_CLIENT_ID_OFF_DUID);
         if (duid_at >= cfg->duid_len)
         {
-            o->client_id_bad = EMBED_TRUE;
+            o->client_id.bad = EMBED_TRUE;
             return;
         }
         want = cfg->duid[duid_at];
@@ -590,7 +604,7 @@ static void dhcp4_fold_client_id(Dhcp4Opts *o, embed_u8 octet)
     }
     if (octet != want)
     {
-        o->client_id_bad = EMBED_TRUE;
+        o->client_id.bad = EMBED_TRUE;
     }
 #else
     (void)o;
@@ -606,12 +620,12 @@ static void dhcp4_fold_client_id(Dhcp4Opts *o, embed_u8 octet)
 // RFC 4702 sec 2.2: "A client SHOULD set these to 0 when sending the option and SHOULD ignore them on receipt."
 static void dhcp4_fold_fqdn(Dhcp4Opts *o, embed_u8 octet)
 {
-    const embed_u16 at = o->fqdn_len;
+    const embed_u16 at = o->fqdn.len;
     // Explicit cast narrows the count: input refuses a message past IDEMIP_DHCP4_MSG_MAX octets.
-    o->fqdn_len = (embed_u16)(at + 1u);
+    o->fqdn.len = (embed_u16)(at + 1u);
     if (at == 0u)
     {
-        o->fqdn_flags = octet;
+        o->fqdn.flags = octet;
     }
     else if ((at >= IDEMIP_DHCP4_FQDN_HEAD) && (at < IDEMIP_DHCP4_FQDN_HEAD + IDEMIP_DHCP4_FQDN_MAX))
     {
@@ -634,41 +648,41 @@ static void dhcp4_octet(Dhcp4Opts *o, embed_u8 code, embed_u8 octet)
     switch (code)
     {
     case IDEMIP_DHCP4_OPT_SUBNET_MASK:
-        dhcp4_fold(&o->subnet_mask, &o->mask_len, octet);
+        dhcp4_fold(&o->subnet_mask, octet);
         break;
     case IDEMIP_DHCP4_OPT_ROUTER: // sec 3.5: "Routers SHOULD be listed in order of preference"
-        dhcp4_fold_list(&o->router_word, &o->router_len, octet, &o->router, 1u);
+        dhcp4_fold_list(&o->router, octet, &o->router_first, 1u);
         break;
     case IDEMIP_DHCP4_OPT_DNS_SERVER:
-        dhcp4_fold_list(&o->dns_word, &o->dns_len, octet, o->io->dns, IDEMIP_DHCP4_DNS_MAX);
+        dhcp4_fold_list(&o->dns, octet, o->io->dns, IDEMIP_DHCP4_DNS_MAX);
         break;
     case IDEMIP_DHCP4_OPT_NTP_SERVER:
-        dhcp4_fold_list(&o->ntp_word, &o->ntp_len, octet, o->io->ntp, IDEMIP_DHCP4_NTP_MAX);
+        dhcp4_fold_list(&o->ntp, octet, o->io->ntp, IDEMIP_DHCP4_NTP_MAX);
         break;
     case IDEMIP_DHCP4_OPT_LEASE_TIME:
-        dhcp4_fold(&o->lease_s, &o->lease_len, octet);
+        dhcp4_fold(&o->lease, octet);
         break;
     case IDEMIP_DHCP4_OPT_OVERLOAD:
-        dhcp4_fold(&o->overload_word, &o->overload_len, octet);
+        dhcp4_fold(&o->overload, octet);
         break;
     case IDEMIP_DHCP4_OPT_MSG_TYPE:
-        dhcp4_fold(&o->type_word, &o->type_len, octet);
+        dhcp4_fold(&o->type, octet);
         break;
     case IDEMIP_DHCP4_OPT_SERVER_ID:
-        dhcp4_fold(&o->server_id, &o->server_len, octet);
+        dhcp4_fold(&o->server_id, octet);
         break;
     case IDEMIP_DHCP4_OPT_T1:
-        dhcp4_fold(&o->t1_s, &o->t1_len, octet);
+        dhcp4_fold(&o->t1, octet);
         break;
     case IDEMIP_DHCP4_OPT_T2:
-        dhcp4_fold(&o->t2_s, &o->t2_len, octet);
+        dhcp4_fold(&o->t2, octet);
         break;
     case IDEMIP_DHCP4_OPT_CLIENT_ID:
         dhcp4_fold_client_id(o, octet);
         break;
 #if IDEMIP_ENABLE_DHCP4_V6ONLY
     case IDEMIP_DHCP4_OPT_V6ONLY:
-        dhcp4_fold(&o->v6only_s, &o->v6only_len, octet);
+        dhcp4_fold(&o->v6only, octet);
         break;
 #endif
 #if IDEMIP_ENABLE_DHCP4_RAPID_COMMIT
@@ -792,25 +806,25 @@ static embed_bool dhcp4_list_ok(embed_u32 has, embed_u32 bit, embed_u16 len)
 // with a bad width or cut short makes the message one to discard.
 static embed_bool dhcp4_whole(const Dhcp4Opts *o)
 {
-    const embed_bool fixed = dhcp4_fixed_ok(o->has, DHCP4_HAS_MSG_TYPE, o->type_len, 1u) &&    // sec 9.6
-                             dhcp4_fixed_ok(o->has, DHCP4_HAS_MASK, o->mask_len, 4u) &&        // sec 3.3
-                             dhcp4_fixed_ok(o->has, DHCP4_HAS_LEASE, o->lease_len, 4u) &&      // sec 9.2
-                             dhcp4_fixed_ok(o->has, DHCP4_HAS_SERVER_ID, o->server_len, 4u) && // sec 9.7
-                             dhcp4_fixed_ok(o->has, DHCP4_HAS_T1, o->t1_len, 4u) &&            // sec 9.11
-                             dhcp4_fixed_ok(o->has, DHCP4_HAS_T2, o->t2_len, 4u);              // sec 9.12
-    const embed_bool lists = dhcp4_list_ok(o->has, DHCP4_HAS_ROUTER, o->router_len) &&
-                             dhcp4_list_ok(o->has, DHCP4_HAS_DNS, o->dns_len) &&
-                             dhcp4_list_ok(o->has, DHCP4_HAS_NTP, o->ntp_len);
+    const embed_bool fixed = dhcp4_fixed_ok(o->has, DHCP4_HAS_MSG_TYPE, o->type.len, 1u) &&       // sec 9.6
+                             dhcp4_fixed_ok(o->has, DHCP4_HAS_MASK, o->subnet_mask.len, 4u) &&    // sec 3.3
+                             dhcp4_fixed_ok(o->has, DHCP4_HAS_LEASE, o->lease.len, 4u) &&         // sec 9.2
+                             dhcp4_fixed_ok(o->has, DHCP4_HAS_SERVER_ID, o->server_id.len, 4u) && // sec 9.7
+                             dhcp4_fixed_ok(o->has, DHCP4_HAS_T1, o->t1.len, 4u) &&               // sec 9.11
+                             dhcp4_fixed_ok(o->has, DHCP4_HAS_T2, o->t2.len, 4u);                 // sec 9.12
+    const embed_bool lists = dhcp4_list_ok(o->has, DHCP4_HAS_ROUTER, o->router.len) &&
+                             dhcp4_list_ok(o->has, DHCP4_HAS_DNS, o->dns.len) &&
+                             dhcp4_list_ok(o->has, DHCP4_HAS_NTP, o->ntp.len);
     // RFC 3442: "its minimum length is 5 bytes", and the last route ends where the option does.
     const embed_bool routes = ((o->has & DHCP4_HAS_ROUTES) == 0u) ||
-                              ((o->route_len >= DHCP4_ROUTE_MIN) && (o->route_at == 0u) && !o->route_bad);
+                              ((o->route.len >= DHCP4_ROUTE_MIN) && (o->route.at == 0u) && !o->route.bad);
     // RFC 6842 sec 3: "When a client receives a DHCP message containing a 'client identifier' option,
     // the client MUST compare that client identifier to the one it is configured to send. If the two
     // client identifiers do not match, the client MUST silently discard the message."
 #if IDEMIP_ENABLE_DHCP4_CLIENT_ID
     const embed_bool client_id =
         ((o->has & DHCP4_HAS_CLIENT_ID) == 0u) ||
-        (!o->client_id_bad && (o->client_id_len == (embed_u16)(IDEMIP_DHCP4_CLIENT_ID_OFF_DUID + o->cfg->duid_len)));
+        (!o->client_id.bad && (o->client_id.len == (embed_u16)(IDEMIP_DHCP4_CLIENT_ID_OFF_DUID + o->cfg->duid_len)));
 #else
     const embed_bool client_id = (o->has & DHCP4_HAS_CLIENT_ID) == 0u;
 #endif
@@ -837,19 +851,19 @@ static embed_bool dhcp4_parse(const embed_u8 *msg, embed_word len, Dhcp4Opts *o,
     if ((o->has & DHCP4_HAS_OVERLOAD) != 0u)
     {
         // sec 9.3: length 1, and the values 1, 2 and 3.
-        if ((o->overload_len != 1u) || (o->overload_word == 0u) ||
-            (o->overload_word > (DHCP4_OVERLOAD_FILE | DHCP4_OVERLOAD_SNAME)))
+        if ((o->overload.len != 1u) || (o->overload.word == 0u) ||
+            (o->overload.word > (DHCP4_OVERLOAD_FILE | DHCP4_OVERLOAD_SNAME)))
         {
             return EMBED_FALSE;
         }
         // Explicit cast narrows the value: the test above holds it at 3 or less.
-        o->overload = (embed_u8)o->overload_word;
-        if (((o->overload & DHCP4_OVERLOAD_FILE) != 0u) &&
+        o->regions = (embed_u8)o->overload.word;
+        if (((o->regions & DHCP4_OVERLOAD_FILE) != 0u) &&
             !dhcp4_walk(msg + IDEMIP_DHCP4_MSG_OFF_FILE, DHCP4_FILE_LEN, o, EMBED_FALSE))
         {
             return EMBED_FALSE;
         }
-        if (((o->overload & DHCP4_OVERLOAD_SNAME) != 0u) &&
+        if (((o->regions & DHCP4_OVERLOAD_SNAME) != 0u) &&
             !dhcp4_walk(msg + IDEMIP_DHCP4_MSG_OFF_SNAME, DHCP4_SNAME_LEN, o, EMBED_FALSE))
         {
             return EMBED_FALSE;
@@ -860,7 +874,7 @@ static embed_bool dhcp4_parse(const embed_u8 *msg, embed_word len, Dhcp4Opts *o,
         return EMBED_FALSE;
     }
     // Explicit cast narrows the type: dhcp4_whole holds option 53 at one octet.
-    o->msg_type = (embed_u8)o->type_word;
+    o->msg_type = (embed_u8)o->type.word;
     return EMBED_TRUE;
 }
 
@@ -885,18 +899,18 @@ static embed_u16 dhcp4_least(embed_u16 count, embed_u16 bound)
 // RFC 4702 sec 2.3.1: "The use of ASCII encoding in this option SHOULD be considered deprecated."
 static void dhcp4_report_fqdn(Dhcp4Io *io, const Dhcp4Opts *o)
 {
-    if ((o->cfg->fqdn_update == IDEMIP_DHCP4_FQDN_UPDATE_NONE) || (o->fqdn_len < IDEMIP_DHCP4_FQDN_HEAD) ||
-        ((o->fqdn_flags & IDEMIP_DHCP4_FQDN_E) == 0u))
+    if ((o->cfg->fqdn_update == IDEMIP_DHCP4_FQDN_UPDATE_NONE) || (o->fqdn.len < IDEMIP_DHCP4_FQDN_HEAD) ||
+        ((o->fqdn.flags & IDEMIP_DHCP4_FQDN_E) == 0u))
     {
         return;
     }
-    const embed_u16 total = (embed_u16)(o->fqdn_len - IDEMIP_DHCP4_FQDN_HEAD);
+    const embed_u16 total = (embed_u16)(o->fqdn.len - IDEMIP_DHCP4_FQDN_HEAD);
     const embed_bool fits = (total <= IDEMIP_DHCP4_FQDN_MAX) ? EMBED_TRUE : EMBED_FALSE;
     if (fits && !dhcp4_name_ok(io->fqdn, total))
     {
         return;
     }
-    io->fqdn_flags = o->fqdn_flags & IDEMIP_DHCP4_FQDN_MASK;
+    io->fqdn_flags = o->fqdn.flags & IDEMIP_DHCP4_FQDN_MASK;
     io->fqdn_total = total;
     // Explicit cast narrows the promoted result back to the width of the count.
     io->fqdn_len = (embed_u16)(fits ? total : 0u);
@@ -912,32 +926,32 @@ static void dhcp4_adopt(embed_u8 *work, const Dhcp4Opts *o)
     Dhcp4Ctx *ctx = DHCP4_CTX(work);
     if ((o->has & DHCP4_HAS_MASK) != 0u)
     {
-        ctx->subnet_mask = o->subnet_mask;
+        ctx->subnet_mask = o->subnet_mask.word;
     }
     if ((o->has & DHCP4_HAS_ROUTES) != 0u)
     {
         // RFC 3442: "If the DHCP server returns both a Classless Static Routes option and a Router
         // option, the DHCP client MUST ignore the Router option." The default route of option 121,
         // when it has one, names the router.
-        ctx->router = o->default_gw;
-        io->route_total = o->route_total;
+        ctx->router = o->route.default_gw;
+        io->route_total = o->route.total;
         // Explicit cast narrows the promoted result back to the width of the count.
-        io->route_count = (embed_u16)((o->route_total <= IDEMIP_DHCP4_ROUTE_MAX) ? o->route_total : 0u);
+        io->route_count = (embed_u16)((o->route.total <= IDEMIP_DHCP4_ROUTE_MAX) ? o->route.total : 0u);
     }
     else if ((o->has & DHCP4_HAS_ROUTER) != 0u)
     {
-        ctx->router = o->router;
+        ctx->router = o->router_first;
     }
     if ((o->has & DHCP4_HAS_SERVER_ID) != 0u)
     {
-        ctx->server_id = o->server_id;
+        ctx->server_id = o->server_id.word;
     }
     // The addresses decoded into the operand block as the message was read. A list with more than
     // its bound reports the first of them, which are the ones the server prefers.
     // Explicit casts narrow the counts: each is a quarter of a 16-bit octet count.
-    io->dns_total = (embed_u16)(o->dns_len >> 2);
+    io->dns_total = (embed_u16)(o->dns.len >> 2);
     io->dns_count = dhcp4_least(io->dns_total, IDEMIP_DHCP4_DNS_MAX);
-    io->ntp_total = (embed_u16)(o->ntp_len >> 2);
+    io->ntp_total = (embed_u16)(o->ntp.len >> 2);
     io->ntp_count = dhcp4_least(io->ntp_total, IDEMIP_DHCP4_NTP_MAX);
 #if IDEMIP_ENABLE_DHCP4_FQDN
     dhcp4_report_fqdn(io, o);
@@ -1020,7 +1034,7 @@ static void dhcp4_lease(embed_u8 *work, const Dhcp4Opts *o, const embed_u8 *msg)
                                             .width = MMGR_ENDIAN_32); // sec 2, 'yiaddr'
     if ((o->has & DHCP4_HAS_LEASE) != 0u)
     {
-        ctx->lease_s = o->lease_s;
+        ctx->lease_s = o->lease.word;
     }
     embed_u32 lease = ctx->lease_s;
     const embed_u32 word = DHCP4_IO(work)->input_args.rand;
@@ -1033,8 +1047,8 @@ static void dhcp4_lease(embed_u8 *work, const Dhcp4Opts *o, const embed_u8 *msg)
         // ordering test then runs over whatever pair that leaves, and an inconsistent one falls back
         // to both defaults: "T1 MUST be earlier than T2, which, in turn, MUST be earlier than the
         // time at which the client's lease will expire."
-        embed_u32 want_t1 = ((o->has & DHCP4_HAS_T1) != 0u) ? o->t1_s : t1;
-        embed_u32 want_t2 = ((o->has & DHCP4_HAS_T2) != 0u) ? o->t2_s : t2;
+        embed_u32 want_t1 = ((o->has & DHCP4_HAS_T1) != 0u) ? o->t1.word : t1;
+        embed_u32 want_t2 = ((o->has & DHCP4_HAS_T2) != 0u) ? o->t2.word : t2;
         if ((want_t1 < want_t2) && (want_t2 < lease))
         {
             t1 = want_t1;
@@ -1089,14 +1103,14 @@ static void dhcp4_lease(embed_u8 *work, const Dhcp4Opts *o, const embed_u8 *msg)
 // RFC 8925 sec 3.2: "and MUST ignore that option in packets received from DHCPv4 servers."
 static embed_u32 dhcp4_v6only_wait(const Dhcp4Ctx *ctx, const Dhcp4Opts *o)
 {
-    if (!ctx->cfg->v6only || ((o->has & DHCP4_HAS_V6ONLY) == 0u) || (o->v6only_len != 4u))
+    if (!ctx->cfg->v6only || ((o->has & DHCP4_HAS_V6ONLY) == 0u) || (o->v6only.len != 4u))
     {
         return 0u;
     }
     // sec 3.2: "If the IPv6-Only Preferred option returned by the server contains a value greater than
     // or equal to MIN_V6ONLY_WAIT, the client SHOULD set the V6ONLY_WAIT timer to that value.
     // Otherwise, the client SHOULD set the V6ONLY_WAIT timer to MIN_V6ONLY_WAIT."
-    return (o->v6only_s >= IDEMIP_DHCP4_V6ONLY_WAIT_MIN_S) ? o->v6only_s : IDEMIP_DHCP4_V6ONLY_WAIT_MIN_S;
+    return (o->v6only.word >= IDEMIP_DHCP4_V6ONLY_WAIT_MIN_S) ? o->v6only.word : IDEMIP_DHCP4_V6ONLY_WAIT_MIN_S;
 }
 
 // sec 3.2: "The client SHOULD stop the DHCPv4 configuration process for V6ONLY_WAIT seconds or until a
@@ -1148,7 +1162,7 @@ static embed_bool dhcp4_offer(embed_u8 *work, const Dhcp4Opts *o, const embed_u8
     dhcp4_adopt(work, o);
     if ((o->has & DHCP4_HAS_LEASE) != 0u)
     {
-        ctx->lease_s = o->lease_s; // RFC 2132 sec 9.2: the lease "it is willing to offer"
+        ctx->lease_s = o->lease.word; // RFC 2132 sec 9.2: the lease "it is willing to offer"
     }
     // Explicit cast narrows the read to its width.
     ctx->offered_ip = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + IDEMIP_DHCP4_MSG_OFF_YIADDR,
@@ -1208,7 +1222,7 @@ static embed_bool dhcp4_nonce_missing(const Dhcp4Ctx *ctx, const Dhcp4Opts *o)
         return EMBED_FALSE;
     }
 #if IDEMIP_ENABLE_DHCP4_RAPID_COMMIT
-    if (dhcp4_is_rapid(ctx, o) && (o->server_id != ctx->server_id))
+    if (dhcp4_is_rapid(ctx, o) && (o->server_id.word != ctx->server_id))
     {
         return EMBED_FALSE;
     }
@@ -1557,8 +1571,8 @@ static embed_word dhcp4_need(const IdemIpDhcp4Cfg *cfg)
 {
     embed_word widest = (embed_word)IDEMIP_DHCP4_FIXED_LEN + (embed_word)DHCP4_OPTS_MAX;
 #if IDEMIP_ENABLE_DHCP4_CLIENT_ID
-    // Explicit cast narrows a sum of the options, each 257 octets at most.
-    widest = (embed_word)(widest + ((embed_word)DHCP4_CLIENT_ID_HEAD + (embed_word)cfg->duid_len));
+    widest += DHCP4_CLIENT_ID_HEAD;
+    widest += cfg->duid_len;
 #endif
 #if IDEMIP_ENABLE_DHCP4_FQDN
     widest += dhcp4_fqdn_span(cfg);

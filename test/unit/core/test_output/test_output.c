@@ -259,7 +259,7 @@ static void set_flags(embed_u8 index, embed_u16 set, embed_u16 clear)
 
 static void set_addr(embed_u8 index, embed_u32 addr, embed_u32 mask, embed_u32 gw)
 {
-    IDEMIP_NETIF_IO(netif_mem)->addr4_args = (NetifAddr4Args){.addr = addr, .mask = mask, .gw = gw, .index = index};
+    IDEMIP_NETIF_IO(netif_mem)->addr4_args = (NetifAddr4Args){.addr = addr, .netmask = mask, .gw = gw, .index = index};
     Netif.set_addr4(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(netif_mem)->status);
 }
@@ -287,7 +287,7 @@ static void learn(embed_u32 ip, const embed_u8 *mac, embed_u8 netif)
 static void route_add(embed_u32 dst, embed_u32 mask, embed_u32 gw, embed_u8 netif)
 {
     IDEMIP_IP4_ROUTE_IO(route_mem)->add_args = (Ip4RouteAddArgs){
-        .dst = dst, .mask = mask, .gw = gw, .netif = netif, .flags = (embed_u8)IDEMIP_IP4_ROUTE_F_GATEWAY};
+        .dst = dst, .netmask = mask, .gw = gw, .netif = netif, .flags = (embed_u8)IDEMIP_IP4_ROUTE_F_GATEWAY};
     Ip4Route.add(route_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(route_mem)->status);
 }
