@@ -15,6 +15,10 @@
 
 EMBED_BEGIN_DECLS
 
+// RFC 8201 sec 4: "If a node receives a Packet Too Big message reporting a next-hop MTU that is less than the IPv6
+// minimum link MTU, it must discard it."
+// RFC 8201 sec 4: "A node must not reduce its estimate of the Path MTU below the IPv6 minimum link MTU on receipt of a
+// Packet Too Big message."
 const uint8_t *idemip_pmtu6_destination(const uint8_t *msg, size_t len)
 {
     // RFC 8021 sec 4: "IPv6 nodes should therefore be updated to ignore ICMPv6 PTB error messages" with an MTU below
@@ -52,6 +56,9 @@ const uint8_t *idemip_pmtu6_destination(const uint8_t *msg, size_t len)
     return idemip_ip6_dst(quote);
 }
 
+// RFC 8201 sec 4: "When a node receives a Packet Too Big message, it must reduce its estimate of the PMTU for the
+// relevant path, based on the value of the MTU field in the message."
+// RFC 8201 sec 6: "must not raise its estimate of the PMTU based on a Packet Too Big message"
 uint16_t idemip_pmtu6_estimate(const uint8_t *msg, uint16_t held)
 {
     // RFC 8201 sec 4: "A node must not increase its estimate of the Path MTU in response to the contents of a Packet

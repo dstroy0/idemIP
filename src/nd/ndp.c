@@ -362,6 +362,9 @@ static embed_bool ndp_member(uint8_t *work, const uint8_t *group, embed_bool joi
 // RFC 4861 sec 7.2.1: "When a multicast-capable interface becomes enabled, the node MUST join the all-nodes multicast
 // address on that interface, as well as the solicited-node multicast address corresponding to each of the IP addresses
 // assigned to the interface."
+//
+// RFC 4862 sec 5.4.2: "an interface MUST receive and process datagrams sent to the all-nodes multicast address or
+// solicited-node multicast address of the tentative address during the delay period."
 static embed_bool ndp_join(uint8_t *work, uint8_t index)
 {
     NdpRow *const row = NDP_ROW_AT(work, index);
@@ -765,6 +768,8 @@ static void ndp_drop_all(uint8_t *work)
 // and IDGEN_DELAY, and RFC 8981 sec 3.4 has one for a temporary address. The number of tries has a limit.
 //
 // RFC 8981 sec 3.4: "the host is unable to generate a unique temporary address, the host MUST log a system error"
+//
+// RFC 4862 sec 5.4.5: "the node SHOULD log a system management error."
 static void ndp_duplicate(uint8_t *work, uint8_t index, embed_bool disable)
 {
     const NdpCtx *const ctx = NDP_CTX(work);
@@ -838,6 +843,10 @@ static embed_bool ndp_tested(uint8_t *work, uint8_t index)
 // RFC 8504 sec 6.3: "Duplicate Address Detection MUST be performed on all unicast addresses prior to assigning them to
 // an interface, regardless of whether they are obtained through stateless autoconfiguration, DHCPv6, or manual
 // configuration"
+//
+// RFC 4862 sec 5.4: "Each individual unicast address SHOULD be tested for uniqueness."
+// RFC 4862 sec 5.4: "this kind of 'optimization' is NOT RECOMMENDED, and new implementations MUST NOT do that
+// optimization."
 static embed_bool ndp_test(uint8_t *work, uint8_t index, embed_bool delay)
 {
     const NdpCtx *const ctx = NDP_CTX(work);
@@ -1188,6 +1197,8 @@ static void ndp_autonomous(uint8_t *work, const NdpMake *make)
 // of the prefix, and RFC 9762 the P flag.
 //
 // RFC 8504 sec 5.4: "Hosts MUST support Prefix Discovery."
+// RFC 4862 sec 5.5: "Creation of global addresses as described in this section SHOULD be locally configurable."
+// RFC 4862 sec 5.5: "However, the processing described below MUST be enabled by default."
 static void ndp_prefix(uint8_t *work, const uint8_t *option, const uint8_t *router, embed_bool delay,
                        embed_bool optimistic)
 {
@@ -1245,7 +1256,7 @@ static void ndp_prefix(uint8_t *work, const uint8_t *option, const uint8_t *rout
 #endif
     // RFC 4862 sec 5.5.3 (d): "If the sum of the prefix length and interface identifier length does not equal 128 bits,
     // the Prefix Information option MUST be ignored."
-    if (view.autonomous && nd->prefix_args.prefix_len == NDP_PREFIX_BITS)
+    if (view.autonomous && !NDP_CTX(work)->cfg.no_autoconf && nd->prefix_args.prefix_len == NDP_PREFIX_BITS)
     {
         const NdpMake make = {.prefix = option + IDEMIP_ICMP6_ND_OPT_OFF_PREFIX,
                               .valid_s = view.valid_s,
@@ -1550,6 +1561,9 @@ static void ndp_reply(uint8_t *work, uint8_t index, const uint8_t *asker, embed_
 // RFC 4861 sec 7.2.3: "If the Source Address is the unspecified address, the node MUST NOT create or update the
 // Neighbor Cache entry."
 // RFC 8504 sec 5.4: "all nodes MUST respond to unicast Neighbor Solicitation (NS) messages."
+//
+// RFC 4862 sec 5.4.1: "A node MUST silently discard any Neighbor Solicitation or Advertisement message that does not
+// pass the validity checks specified in [RFC4861]."
 static embed_bool ndp_solicited(uint8_t *work, const NdpInputArgs *args)
 {
     static const uint8_t groups[IDEMIP_IP6_ADDR_LEN] = {0xFFu, 0x02u, [11] = 0x01u, [12] = 0xFFu};
@@ -1603,6 +1617,9 @@ static embed_bool ndp_solicited(uint8_t *work, const NdpInputArgs *args)
 //
 // RFC 4861 sec 4.4: "The Target Address MUST NOT be a multicast address."
 // RFC 4861 sec 7.2.5: "If no entry exists, the advertisement SHOULD be silently discarded."
+//
+// RFC 4862 sec 5.4.1: "A node MUST silently discard any Neighbor Solicitation or Advertisement message that does not
+// pass the validity checks specified in [RFC4861]."
 static embed_bool ndp_advertised(uint8_t *work, const NdpInputArgs *args)
 {
     const NdpBindArgs *const cfg = &NDP_CTX(work)->cfg;

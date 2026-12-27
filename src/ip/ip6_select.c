@@ -172,6 +172,10 @@ static const Ip6SelectDefaultRow ip6_select_default_policy[IDEMIP_IP6_SELECT_DEF
  * them; the two sections conflict on that one form, and sec 3.2 is the one sec 10.2's own example
  * follows, ordering 2001:db8:1::1 ahead of 198.51.100.121 by "prefer matching scope" only because
  * the candidate 169.254.13.78 is link-local rather than global.
+ *
+ * RFC 6724 sec 3.2: "For this purpose, IPv4 addresses MUST be represented as IPv4-mapped addresses [RFC4291]."
+ * RFC 6724 sec 3.3: "For the purposes of this document, these addresses MUST be treated as having global scope."
+ * RFC 6724 sec 3.4: "The loopback address MUST be treated as having link-local scope (Section 4 of [RFC4007])"
  */
 static IdemIpIp6Scope ip6_select_scope(const uint8_t *addr)
 {
@@ -194,6 +198,27 @@ static IdemIpIp6Scope ip6_select_scope(const uint8_t *addr)
 static embed_bool ip6_select_is_v4(const uint8_t *addr)
 {
     return (idemip_ip6_addr_type(addr) == IDEMIP_IP6_TYPE_V4_MAPPED) ? EMBED_TRUE : EMBED_FALSE;
+}
+
+// Whether RFC 6724 sec 3 has the address as preferred at all times. Each of these comes from no Router Advertisement,
+// so it has no lifetime of RFC 4862. ::/96 has the IPv4-compatible addresses and the loopback address, 64:ff9b::/96 the
+// IPv4-converted ones of RFC 6052, and 0200::/7 the NSAP ones.
+static embed_bool ip6_select_is_lasting(const uint8_t *addr)
+{
+    static const struct
+    {
+        uint8_t prefix[IDEMIP_IP6_ADDR_LEN];
+        uint8_t len;
+    } lasting[] = {
+        {{0u}, 96u}, {{[10] = 0xFFu, [11] = 0xFFu}, 96u}, {{0x00u, 0x64u, 0xFFu, 0x9Bu}, 96u}, {{0x02u}, 7u}};
+    for (size_t i = 0u; i < sizeof lasting / sizeof lasting[0]; i++)
+    {
+        if (idemip_ip6_addr_prefix_eq(addr, lasting[i].prefix, lasting[i].len))
+        {
+            return EMBED_TRUE;
+        }
+    }
+    return EMBED_FALSE;
 }
 
 /**
@@ -432,6 +457,9 @@ static embed_bool ip6_select_public_first(uint8_t *work)
  *
  * RFC 8504 sec 6.6: "The rules specified in the Default Address Selection for IPv6 document [RFC6724] MUST be
  * implemented. [RFC8028] updates Rule 5.5 from [RFC6724]; implementations SHOULD implement this rule."
+ *
+ * RFC 6724 sec 5: "provides an 'equal to' result for the two addresses, the remaining rules MUST be applied (in order)
+ * to just those addresses that are tied to break the tie."
  */
 static int ip6_select_cmp_source(uint8_t *work, uint8_t ia, uint8_t ib, const uint8_t *d, uint32_t d_zone,
                                  uint8_t d_netif, uint8_t *rule)
@@ -814,6 +842,10 @@ static uint8_t ip6_select_row_put(uint8_t *work, const Ip6SelectPolicyArgs *a)
 // A row whose prefix and length already sit in the table is overwritten, so a caller reconfigures
 // one of sec 2.1's defaults rather than adding a second row that shadows it. A table with no free
 // row is ERR: nothing frees one on a later tick, so the same call would fail the same way.
+//
+// RFC 6724 sec 2: "The policy override consists of the following set of state, which SHOULD be configurable"
+// RFC 6724 sec 2.1: "IPv6 implementations SHOULD support configurable address selection via a mechanism at least as
+// powerful as the policy tables defined here."
 void idemip_ip6_select_policy_set(uint8_t *work)
 {
     if (!work)
@@ -835,10 +867,32 @@ void idemip_ip6_select_policy_set(uint8_t *work)
     }
 }
 
+#if IDEMIP_ENABLE_IP6_KNOWN_LOCAL
+// Whether the table has a row of this prefix and this length, with whatever values.
+static embed_bool ip6_select_is_configured(uint8_t *work, const uint8_t *prefix, uint8_t len)
+{
+    for (uint8_t i = 0u; i < IP6_SELECT_POLICIES; i++)
+    {
+        const Ip6SelectPolicy *const row = IP6_SELECT_POLICY_AT(work, i);
+        if (row->used && row->prefix_len == len && idemip_ip6_addr_prefix_eq(row->prefix, prefix, len))
+        {
+            return EMBED_TRUE;
+        }
+    }
+    return EMBED_FALSE;
+}
+#endif
+
 // RFC 10076 sec 3.3. Rule 1 ignores what a SNAC router advertised. Rule 3 takes a route of /40 or longer, and "RIOs for
 // shorter prefixes MUST NOT be used". Rules 4 and 5 take the /48 of another prefix or of an address, when it is "not
 // already in the node's known-local ULA list". The order of the calls has no effect on a lookup: two rows that cover
 // one address have the same precedence and the same label. A full table is ERR, as for policy_set.
+//
+// RFC 6724 sec 2.1: "Any such rows automatically added by the implementation as a result of address acquisition MUST
+// NOT override a row for the same prefix configured via other means."
+//
+// RFC 6724 sec 2.1: "An implementation SHOULD provide a means (the Automatic Row Additions flag) for an administrator
+// to disable automatic row additions."
 void idemip_ip6_select_known_local_add(uint8_t *work)
 {
     if (!work)
@@ -870,6 +924,11 @@ void idemip_ip6_select_known_local_add(uint8_t *work)
             io->status = IDEMIP_OK;
             return;
         }
+    }
+    if (ip6_select_is_configured(work, a->prefix, len))
+    {
+        io->status = IDEMIP_OK;
+        return;
     }
     const Ip6SelectPolicyArgs row = {.prefix = a->prefix,
                                      .zone = IDEMIP_IP6_ZONE_DEFAULT,
@@ -995,6 +1054,13 @@ void idemip_ip6_select_dest_clear(uint8_t *work)
 // RFC 6724 sec 4: "In any case, multicast addresses and the unspecified address MUST NOT be included
 // in a candidate set." Both are ERR, since no later call makes either eligible. A full candidate set
 // is ERR for the same reason: only clear empties it.
+//
+// RFC 6724 sec 3.2: "IPv4 addresses MUST be treated as having 'preferred' (in the RFC 4862 sense) configuration
+// status." RFC 6724 sec 3.3: "IPv4-compatible, IPv4-mapped, and IPv4-converted addresses MUST be treated as having
+// 'preferred' (in the RFC 4862 sense) configuration status." RFC 6724 sec 3.4: "The loopback address MUST be treated as
+// having link-local scope (Section 4 of [RFC4007]) and 'preferred' (in the RFC 4862 sense) configuration status." RFC
+// 6724 sec 3.4: "NSAP addresses and other addresses with as-yet-undefined format prefixes MUST be treated as having
+// global scope and 'preferred' (in the RFC 4862) configuration status."
 void idemip_ip6_select_source_add(uint8_t *work)
 {
     if (!work)
@@ -1019,7 +1085,7 @@ void idemip_ip6_select_source_add(uint8_t *work)
     EMBED_CALL(proxim.read, ProximusCfg, .dst = src->addr, .at = addr, .size = IDEMIP_IP6_ADDR_LEN);
     src->zone = io->source_args.zone;
     src->netif = io->source_args.netif;
-    src->deprecated = io->source_args.deprecated;
+    src->deprecated = (embed_bool)(io->source_args.deprecated && !ip6_select_is_lasting(addr));
     src->temporary = io->source_args.temporary;
     src->home = io->source_args.home;
     src->care_of = io->source_args.care_of;

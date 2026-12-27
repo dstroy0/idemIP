@@ -1442,6 +1442,14 @@ void test_a_packet_with_no_next_header_has_no_answer(void)
 // RFC 8504 sec 5.7.1: "'Path MTU Discovery for IP version 6' [RFC8201] SHOULD be supported."
 // RFC 8504 sec 5.7.1: "Path MTU Discovery relies on ICMPv6 Packet Too Big (PTB) to determine the MTU of the path (and
 // thus these MUST NOT be filtered, as per the recommendation in [RFC4890])."
+//
+// RFC 8201 sec 4: "When a node receives a Packet Too Big message, it must reduce its estimate of the PMTU for the
+// relevant path, based on the value of the MTU field in the message."
+// RFC 8201 sec 4: "After receiving a Packet Too Big message, a node must attempt to avoid eliciting more such messages
+// in the near future."
+// RFC 8201 sec 4: "The node must reduce the size of the packets it is sending along the path."
+// RFC 8201 sec 4: "nodes using Path MTU Discovery must detect decreases in PMTU as fast as possible."
+// RFC 8201 sec 5.2: "a node must associate a PMTU value with some local representation of a path."
 void test_a_packet_too_big_lowers_the_path(void)
 {
     static const Addr6 other = G6(0x77u, 0x10u);
@@ -1523,6 +1531,11 @@ void test_the_last_packet_too_big_starts_the_clock_again(void)
 }
 
 // A neighbor behind a proxy (RFC 4389 sec 4.1), and a group (RFC 8201 sec 3).
+//
+// RFC 8201 sec 3: "Path MTU Discovery must be performed even in cases where a node 'thinks' a destination is attached
+// to the same link as itself, as it might have a PMTU lower than the link MTU."
+// RFC 8201 sec 5.2: "The local representation of the 'path' to a multicast destination must represent a potentially
+// large set of paths."
 void test_a_packet_too_big_without_a_router(void)
 {
     static const Addr6 group = MC6(5u, 0x99u);

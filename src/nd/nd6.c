@@ -1543,6 +1543,7 @@ static uint8_t nd6_destination_add(uint8_t *work, const uint8_t *dst, const uint
     return index;
 }
 
+// RFC 8201 sec 5.2: "a node must associate a PMTU value with some local representation of a path."
 void idemip_nd6_dest_set(uint8_t *work)
 {
     if (!work)
@@ -2672,6 +2673,9 @@ static void nd6_report_params(uint8_t *work)
 // variable to the received value."
 // RFC 4861 sec 6.3.4: "If the new value differs from the previous value, the host SHOULD re-compute a new random
 // ReachableTime value."
+//
+// RFC 4862 sec 5.6: "if there is no security difference, the most recently obtained values SHOULD have precedence over
+// information learned earlier."
 void idemip_nd6_params_set(uint8_t *work)
 {
     if (!work)
@@ -3066,6 +3070,10 @@ static void nd6_sweep(uint8_t *work)
     io->status = (expired != 0u || reported) ? IDEMIP_OK : IDEMIP_BUSY;
 }
 
+// RFC 8201 sec 4: "because the likelihood is that the PMTU will not have increased, this must be done at infrequent
+// intervals."
+// RFC 8201 sec 4: "An attempt to detect an increase (by sending a packet larger than the current estimate) must not be
+// done less than 5 minutes after a Packet Too Big message has been received for the given path."
 void idemip_nd6_tick(uint8_t *work)
 {
     if (!work)

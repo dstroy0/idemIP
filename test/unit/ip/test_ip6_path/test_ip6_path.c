@@ -534,6 +534,21 @@ void test_an_interface_without_neighbor_discovery_has_groups_alone(void)
 
 // RFC 6724 sec 4 and sec 5, and RFC 4862 sec 5.4 for an address that is not assigned yet. RFC 4429 sec 2.1 has an
 // Optimistic Address as a deprecated one.
+//
+// RFC 4862 sec 5.5.4: "A deprecated address SHOULD continue to be used as a source address in existing communications,
+// but SHOULD NOT be used to initiate new communications if an alternate (non-deprecated) address of sufficient scope
+// can easily be used instead."
+// RFC 4862 sec 5.5.4: "An invalid address MUST NOT be used as a source address in outgoing communications and MUST NOT
+// be recognized as a destination on a receiving interface."
+//
+// RFC 6724 sec 1: "The selection rules specified in this document MUST NOT be construed to override an application or
+// upper layer's explicit choice of a legal destination or source address."
+// RFC 6724 sec 4: "if the application or upper layer specifies a source address that is not in the candidate set for
+// the destination, then the network layer MUST treat this as an error."
+// RFC 6724 sec 4: "If the application or upper layer specifies a source address that is in the candidate set for the
+// destination, then the network layer MUST respect that choice."
+// RFC 6724 sec 4: "It is RECOMMENDED that the candidate source addresses be the set of unicast addresses assigned to
+// the interface that will be used to send to the destination (the 'outgoing' interface)."
 void test_the_source_is_an_assigned_address_of_the_interface(void)
 {
     static const Addr6 peer = G6(0u, 9u);
@@ -561,6 +576,9 @@ void test_the_source_is_an_assigned_address_of_the_interface(void)
     expect(IDEMIP_PATH_UNICAST, 0u, g_own[0], peer);
 #endif
     TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_SOURCE, ask(peer, g_far, ANY));
+    // An address whose valid lifetime ended is out of the table.
+    drop_addr(0u, g_own[0]);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_SOURCE, ask(peer, g_own[0], ANY));
 }
 
 // RFC 4291 sec 2.5.2 has the unspecified address as the source of a host that learns its own. RFC 3590 sec 3 sends an

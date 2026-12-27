@@ -411,6 +411,13 @@ void test_sec2_1_a_zone_qualified_row_answers_only_its_own_zone(void)
 
 // sec 2.1 makes the table configurable, "It is important that implementations provide a way to
 // change the default policies". A row already in the table is overwritten rather than shadowed.
+//
+// RFC 6724 sec 2: "The policy override consists of the following set of state, which SHOULD be configurable"
+// RFC 6724 sec 2.1: "IPv6 implementations SHOULD support configurable address selection via a mechanism at least as
+// powerful as the policy tables defined here."
+//
+// RFC 6724 sec 6: "To find the attributes of an IPv4 address in the policy table, the IPv4 address MUST be represented
+// as an IPv4-mapped address."
 void test_sec2_1_a_row_can_be_reconfigured(void)
 {
     Ip6Select.clear(work_a);
@@ -534,6 +541,58 @@ void test_sec3_1_and_3_4_ipv6_scopes(void)
     q->addr = A(0xFD00u, 0, 0, 0, 0, 0, 0, 1u);
     Ip6Select.scope_of(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_SCOPE_GLOBAL, IDEMIP_IP6_SELECT_IO(work_a)->scope);
+}
+
+// Rule 3 finds no deprecated address among these, whatever the caller says, so rule 8 decides each pair.
+//
+// RFC 6724 sec 3.2: "IPv4 addresses MUST be treated as having 'preferred' (in the RFC 4862 sense) configuration
+// status." RFC 6724 sec 3.3: "IPv4-compatible, IPv4-mapped, and IPv4-converted addresses MUST be treated as having
+// 'preferred' (in the RFC 4862 sense) configuration status." RFC 6724 sec 3.4: "The loopback address MUST be treated as
+// having link-local scope (Section 4 of [RFC4007]) and 'preferred' (in the RFC 4862 sense) configuration status." RFC
+// 6724 sec 3.4: "NSAP addresses and other addresses with as-yet-undefined format prefixes MUST be treated as having
+// global scope and 'preferred' (in the RFC 4862) configuration status."
+//
+// RFC 6724 sec 3.3: "For the purposes of this document, these addresses MUST be treated as having global scope."
+void test_sec3_an_address_with_no_lifetime_is_always_preferred(void)
+{
+    const struct
+    {
+        const uint8_t *flagged;
+        const uint8_t *other;
+        const uint8_t *dest;
+        IdemIpIp6Scope scope;
+    } pairs[] = {
+        {V4(192u, 0u, 2u, 2u), V4(198u, 51u, 100u, 2u), V4(192u, 0u, 2u, 9u), IDEMIP_IP6_SCOPE_GLOBAL},
+        {A(0, 0, 0, 0, 0, 0, 0xC000u, 0x0202u), A(0, 0, 0, 1u, 0, 0, 0xC000u, 2u), A(0, 0, 0, 0, 0, 0, 0xC000u, 9u),
+         IDEMIP_IP6_SCOPE_GLOBAL},
+        {A(0x64u, 0xFF9Bu, 0, 0, 0, 0, 0xC000u, 0x0202u), A(0x64u, 0xFF9Bu, 1u, 0, 0, 0, 0, 2u),
+         A(0x64u, 0xFF9Bu, 0, 0, 0, 0, 0xC000u, 9u), IDEMIP_IP6_SCOPE_GLOBAL},
+        {A(0x0247u, 0, 0, 0, 0, 0, 0, 2u), A(0x0300u, 0, 0, 0, 0, 0, 0, 2u), A(0x0247u, 0, 0, 0, 0, 0, 0, 9u),
+         IDEMIP_IP6_SCOPE_GLOBAL},
+        {A(0, 0, 0, 0, 0, 0, 0, 1u), A(0xFE80u, 0, 0, 0, 0, 0, 0, 2u), A(0xFE80u, 0, 0, 0, 0, 0, 0, 9u),
+         IDEMIP_IP6_SCOPE_LINK_LOCAL},
+    };
+    Ip6SelectIo *const io = IDEMIP_IP6_SELECT_IO(work_a);
+    for (size_t i = 0u; i < sizeof pairs / sizeof pairs[0]; i++)
+    {
+        Ip6Select.clear(work_a);
+        src_add(work_a, pairs[i].flagged, 0u, 1, 0, 0, 0, 0);
+        src(work_a, pairs[i].other);
+        io->query_args.addr = pairs[i].dest;
+        Ip6Select.source_select(work_a);
+        TEST_ASSERT_TRUE(io->found);
+        TEST_ASSERT_NOT_EQUAL_UINT8_MESSAGE(3u, io->rule, "rule 3 found a deprecated address");
+        io->query_args.addr = pairs[i].flagged;
+        Ip6Select.scope_of(work_a);
+        TEST_ASSERT_EQUAL_INT(pairs[i].scope, io->scope);
+    }
+    // An address of a prefix has its lifetime, and rule 3 holds for it.
+    Ip6Select.clear(work_a);
+    src_add(work_a, A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u), 0u, 1, 0, 0, 0, 0);
+    src(work_a, A(0x2001u, 0x0DB8u, 2u, 0, 0, 0, 0, 2u));
+    io->query_args.addr = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 9u);
+    Ip6Select.source_select(work_a);
+    TEST_ASSERT_EQUAL_UINT8(3u, io->rule);
 }
 
 // --- RFC 6724 sec 4, the candidate set ---------------------------------------
@@ -812,6 +871,9 @@ void test_a_sort_has_the_preference_of_its_application(void)
 // sec 10.1, fifth: "Destination: 2001:db8:1::1 / Candidate Source Addresses: 2001:db8:1::2 or
 // 2001:db8:3::2 / Result: 2001:db8:1:::2 (longest matching prefix)". The printed result carries a
 // third colon; the candidate it names is 2001:db8:1::2.
+//
+// RFC 6724 sec 5: "provides an 'equal to' result for the two addresses, the remaining rules MUST be applied (in order)
+// to just those addresses that are tied to break the tie."
 void test_rule8_use_longest_matching_prefix(void)
 {
     Ip6Select.clear(work_a);
@@ -2139,6 +2201,30 @@ void test_rfc10076_routes_and_prefixes_of_an_advertisement(void)
     local_is(work_a, A(0xFD03u, 0x0303u, 0x0303u, 0x0200u, 0, 0, 0, 1u), 0, "a route of /56 is not a /48");
 }
 
+// The administrator has a row for the prefix that an advertisement then gives, with other values.
+//
+// RFC 6724 sec 2.1: "Any such rows automatically added by the implementation as a result of address acquisition MUST
+// NOT override a row for the same prefix configured via other means."
+void test_a_row_of_an_advertisement_overrides_no_row_of_the_administrator(void)
+{
+    Ip6Select.clear(work_a);
+    Ip6SelectIo *const io = IDEMIP_IP6_SELECT_IO(work_a);
+    io->policy_args = (Ip6SelectPolicyArgs){
+        .prefix = A(0xFD04u, 0x0404u, 0x0404u, 0, 0, 0, 0, 0), .prefix_len = 48u, .precedence = 7u, .label = 8u};
+    Ip6Select.policy_set(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    const uint8_t rows = io->policies;
+    // A route inside the /48 comes first, so the longest match of the prefix is not the row of the administrator.
+    local_add(work_a, A(0xFD04u, 0x0404u, 0x0404u, 0x0100u, 0, 0, 0, 0), 56u, 1, 0);
+    local_add(work_a, A(0xFD04u, 0x0404u, 0x0404u, 0x0101u, 0, 0, 0, 0), 64u, 0, 0);
+    local_add(work_a, A(0xFD04u, 0x0404u, 0x0404u, 0, 0, 0, 0, 0), 48u, 1, 0);
+    src(work_a, A(0xFD04u, 0x0404u, 0x0404u, 5u, 0, 0, 0, 2u));
+    TEST_ASSERT_EQUAL_UINT8(rows + (IDEMIP_ENABLE_IP6_KNOWN_LOCAL ? 1u : 0u), io->policies);
+    lookup(work_a, A(0xFD04u, 0x0404u, 0x0404u, 9u, 0, 0, 0, 1u));
+    TEST_ASSERT_EQUAL_UINT8(7u, io->precedence);
+    TEST_ASSERT_EQUAL_UINT8(8u, io->label);
+}
+
 // Rule 4 adds a PIO only when it is "not already in the node's known-local ULA list", and a repeat takes no row.
 void test_rfc10076_a_prefix_that_the_list_covers_takes_no_row(void)
 {
@@ -2167,7 +2253,11 @@ void test_rfc10076_a_prefix_after_a_longer_route_still_makes_a_48(void)
     local_is(work_a, A(0xFD03u, 0x0303u, 0x0303u, 0xFFFFu, 0, 0, 0, 1u), 1, "the /56 route hid the /48");
 }
 
-// "a mechanism SHOULD be supported to administratively toggle the behavior off and on", and it "MUST default to on".
+// RFC 10076 sec 3.3: "a mechanism SHOULD be supported to administratively toggle the behavior off and on", and it "MUST
+// default to on".
+//
+// RFC 6724 sec 2.1: "An implementation SHOULD provide a means (the Automatic Row Additions flag) for an administrator
+// to disable automatic row additions."
 void test_rfc10076_the_administrator_can_turn_the_known_locals_off(void)
 {
     IDEMIP_IP6_SELECT_IO(work_a)->known_local_off = EMBED_TRUE;

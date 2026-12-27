@@ -88,6 +88,8 @@ typedef struct
  * They need @c iid
  * @var NdpBindArgs::temporary_rule_count the number of them
  * @var NdpBindArgs::optimistic an address of a prefix is in use during its test (RFC 4429)
+ * @var NdpBindArgs::no_autoconf the prefixes of the routers make no address (RFC 4862 sec 5.5). The link-local address
+ *                              stays, and so do the prefix list and the addresses of @c assign and of DHCPv6
  * @var NdpBindArgs::no_nat64_query the interface sends no DNS query for the NAT64 prefixes (RFC 7050 sec 6). The
  * servers of the resolver are those of the node, so an interface in a network of its own has this set
  * @var NdpBindArgs::router     the interface advertises. Its Neighbor Advertisements have the Router flag, and it takes
@@ -128,6 +130,7 @@ typedef struct
     uint8_t index;
     embed_bool temporary;
     embed_bool optimistic;
+    embed_bool no_autoconf;
 #if IDEMIP_RUNS_NAT64_DNS
     embed_bool no_nat64_query;
 #endif

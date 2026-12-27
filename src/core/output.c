@@ -2254,6 +2254,10 @@ void idemip_output_send6(uint8_t *work)
     }
 }
 
+// RFC 8201 sec 4: "After receiving a Packet Too Big message, a node must attempt to avoid eliciting more such messages
+// in the near future."
+// RFC 8201 sec 4: "The node must reduce the size of the packets it is sending along the path."
+// RFC 8201 sec 4: "nodes using Path MTU Discovery must detect decreases in PMTU as fast as possible."
 void idemip_output_icmp6(uint8_t *work)
 {
     if (!work)

@@ -345,9 +345,9 @@ dl.io dd { margin:2px 0 0; color:var(--muted); font-size:.9rem; }
 <!-- docsgen:stats -->
 <div class="stat"><b>85,864</b><span>bytes of .bss</span><em>IDEMIP_TOTAL_BORROW, at the counts in idemip_config.h</em></div>
 <div class="stat"><b>0</b><span>heap allocations</span><em>there is no <code>&lt;stdlib.h&gt;</code> anywhere in <code>src/</code></em></div>
-<div class="stat"><b>130</b><span>translation units</span><em>153 headers, 127,941 lines</em></div>
-<div class="stat"><b>159,018</b><span>lines of test</span><em>against 127,941 lines of library</em></div>
-<div class="stat"><b>147</b><span>CTest suites</span><em>5,265 cases</em></div>
+<div class="stat"><b>130</b><span>translation units</span><em>153 headers, 128,087 lines</em></div>
+<div class="stat"><b>159,334</b><span>lines of test</span><em>against 128,087 lines of library</em></div>
+<div class="stat"><b>147</b><span>CTest suites</span><em>5,273 cases</em></div>
 <div class="stat"><b>234</b><span>RFCs vendored</span><em>the text every rule is written against</em></div>
 <!-- /docsgen:stats -->
   </div>
@@ -1256,7 +1256,7 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
 <tr><td><code>test/integration/test_ip6_subnets_link</code></td><td class="n">26</td><td><span class="cc">IPV6</span><span class="cc">UDP</span><span class="cc">IP_OUTPUT</span><span class="cc">NDP</span><span class="cc">IP6_CONFIG</span><span class="cc">DHCP6_PD</span><span class="cc">ND6_ROUTER</span><span class="cc">IP6_SUBNETS</span><span class="cc">FORWARD</span></td></tr>
 <tr><td><code>test/integration/test_loopback</code></td><td class="n">49</td><td><span class="cc">IPV4</span><span class="cc">TCP</span><span class="cc">UDP</span></td></tr>
 <tr><td><code>test/integration/test_nat64_link</code></td><td class="n">13</td><td><span class="cc">IPV6</span><span class="cc">UDP</span><span class="cc">IP_OUTPUT</span><span class="cc">NDP</span><span class="cc">RESOLVER</span><span class="cc">NAT64</span><span class="cc">NAT64_DNS</span></td></tr>
-<tr><td><code>test/integration/test_ndp_link</code></td><td class="n">29</td><td><span class="cc">IPV6</span><span class="cc">IP_OUTPUT</span><span class="cc">NDP</span></td></tr>
+<tr><td><code>test/integration/test_ndp_link</code></td><td class="n">32</td><td><span class="cc">IPV6</span><span class="cc">IP_OUTPUT</span><span class="cc">NDP</span></td></tr>
 <tr><td><code>test/integration/test_resolver_link</code></td><td class="n">35</td><td><span class="cc">IPV4</span><span class="cc">UDP</span><span class="cc">IP_OUTPUT</span><span class="cc">IP4_CONFIG</span><span class="cc">RESOLVER</span></td></tr>
 <tr><td><code>test/integration/test_router_link</code></td><td class="n">31</td><td><span class="cc">IP_OUTPUT</span><span class="cc">FORWARD</span></td></tr>
 <tr><td><code>test/integration/test_security_host</code></td><td class="n">13</td><td><span class="cc">IPV4</span><span class="cc">IP4_SECURITY</span><span class="cc">IP_OUTPUT</span><span class="cc">IP4_CONFIG</span><span class="cc">TCP</span><span class="cc">UDP</span></td></tr>
@@ -1276,7 +1276,7 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
 <tr><td><code>test/unit/base/test_sha256</code></td><td class="n">14</td><td><span class="cc any">any build</span></td></tr>
 <tr><td><code>test/unit/base/test_shuffle</code></td><td class="n">2</td><td><span class="cc any">any build</span></td></tr>
 <tr><td><code>test/unit/base/test_span</code></td><td class="n">5</td><td><span class="cc any">any build</span></td></tr>
-<tr><td><code>test/unit/core/test_dispatch</code></td><td class="n">273</td><td><span class="cc">IPV4</span><span class="cc">IPV6</span><span class="cc">TCP</span><span class="cc">UDP</span></td></tr>
+<tr><td><code>test/unit/core/test_dispatch</code></td><td class="n">274</td><td><span class="cc">IPV4</span><span class="cc">IPV6</span><span class="cc">TCP</span><span class="cc">UDP</span></td></tr>
 <tr><td><code>test/unit/core/test_forward</code></td><td class="n">23</td><td><span class="cc">IP_OUTPUT</span><span class="cc">FORWARD</span></td></tr>
 <tr><td><code>test/unit/core/test_output</code></td><td class="n">85</td><td><span class="cc">IPV4</span><span class="cc">IP_OUTPUT</span></td></tr>
 <tr><td><code>test/unit/core/test_output6</code></td><td class="n">57</td><td><span class="cc">IPV6</span><span class="cc">IP_OUTPUT</span></td></tr>
@@ -1360,7 +1360,7 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
 <tr><td><code>test/unit/ip/test_ip6_packet</code></td><td class="n">6</td><td><span class="cc">IPV6</span></td></tr>
 <tr><td><code>test/unit/ip/test_ip6_path</code></td><td class="n">22</td><td><span class="cc">IPV6</span></td></tr>
 <tr><td><code>test/unit/ip/test_ip6_reass</code></td><td class="n">80</td><td><span class="cc">IPV6</span></td></tr>
-<tr><td><code>test/unit/ip/test_ip6_select</code></td><td class="n">99</td><td><span class="cc">IPV6</span></td></tr>
+<tr><td><code>test/unit/ip/test_ip6_select</code></td><td class="n">101</td><td><span class="cc">IPV6</span></td></tr>
 <tr><td><code>test/unit/ip/test_ipv4</code></td><td class="n">42</td><td><span class="cc">IPV4</span></td></tr>
 <tr><td><code>test/unit/ip/test_ipv6</code></td><td class="n">49</td><td><span class="cc">IPV6</span></td></tr>
 <tr><td><code>test/unit/mld/test_mld6</code></td><td class="n">100</td><td><span class="cc">IPV6</span></td></tr>
@@ -1389,7 +1389,7 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
 <tr><td><code>test/unit/tcp/test_tcp_isn</code></td><td class="n">51</td><td><span class="cc">TCP</span></td></tr>
 <tr><td><code>test/unit/tcp/test_tcp_out</code></td><td class="n">215</td><td><span class="cc">TCP</span><span class="cc">IPV4</span><span class="cc">IPV6</span></td></tr>
 <tr><td><code>test/unit/tcp/test_tcp_pcb</code></td><td class="n">118</td><td><span class="cc">TCP</span></td></tr>
-<tr><td><code>test/unit/tcp/test_tcp_send</code></td><td class="n">121</td><td><span class="cc">TCP</span><span class="cc">IPV4</span><span class="cc">IPV6</span><span class="cc">IP_OUTPUT</span></td></tr>
+<tr><td><code>test/unit/tcp/test_tcp_send</code></td><td class="n">123</td><td><span class="cc">TCP</span><span class="cc">IPV4</span><span class="cc">IPV6</span><span class="cc">IP_OUTPUT</span></td></tr>
 <tr><td><code>test/unit/tcp/test_tcp_time_wait</code></td><td class="n">16</td><td><span class="cc">TCP</span><span class="cc">IPV4</span><span class="cc">TCP_TIME_WAIT_REUSE</span></td></tr>
 <tr><td><code>test/unit/tcp/test_tcp_window</code></td><td class="n">23</td><td><span class="cc">TCP</span></td></tr>
 <tr><td><code>test/unit/udp/test_udp</code></td><td class="n">43</td><td><span class="cc">UDP</span></td></tr>
@@ -1398,7 +1398,7 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
 <tr><td><code>test/unit/udp/test_udp_pcb</code></td><td class="n">68</td><td><span class="cc">UDP</span></td></tr>
 <tr><td><code>test/unit/udp/test_udp_reass</code></td><td class="n">14</td><td><span class="cc">UDP</span><span class="cc">UDP_OPTIONS</span></td></tr>
 <tr><td><code>test/unit/udp/test_udplite</code></td><td class="n">36</td><td><span class="cc">UDP</span><span class="cc">IPV4</span><span class="cc">IPV6</span></td></tr>
-<tr class="total"><td>147 suites</td><td class="n">5,265</td><td></td></tr>
+<tr class="total"><td>147 suites</td><td class="n">5,273</td><td></td></tr>
 </tbody></table>
 <!-- /docsgen:suites -->
 </section>

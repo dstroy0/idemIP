@@ -467,6 +467,9 @@ void test_find_refuses_an_address_that_is_not_in_the_table(void)
 
 // sec 5.4: "An interface whose DupAddrDetectTransmits variable is set to zero does not perform
 // Duplicate Address Detection."
+//
+// RFC 4862 sec 5.1: "A node MUST allow the following autoconfiguration-related variable to be configured by system
+// management for each multicast-capable interface"
 void test_zero_transmits_skips_the_procedure(void)
 {
     bind_cfg(work_a, &g_cfg_off);

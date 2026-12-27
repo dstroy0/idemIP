@@ -3957,6 +3957,42 @@ static void seal_icmp6(uint8_t *f, size_t off, size_t msg_len, const uint8_t *sr
                .val = idemip_icmp6_cksum_compute(f + off, msg_len, src, dst), .width = MMGR_ENDIAN_16);
 }
 
+// RFC 4862 sec 5.5.4: "IP and higher layers (e.g., TCP, UDP) MUST continue to accept and process datagrams destined to
+// a deprecated address as normal since a deprecated address is still a valid address for the interface." RFC 4862
+// sec 5.5.4: "An invalid address MUST NOT be used as a source address in outgoing communications and MUST NOT be
+// recognized as a destination on a receiving interface."
+void test_a_deprecated_address_takes_datagrams_and_an_invalid_one_does_not(void)
+{
+    NetifIo *const ni = IDEMIP_NETIF_IO(netif_mem);
+    ni->now_ms = 0u;
+    ni->addr6_args = (NetifAddr6Args){
+        .addr = g_other_ip6, .preferred_s = 30u, .valid_s = 60u, .state = IDEMIP_NETIF_ADDR6_PREFERRED};
+    Netif.add_addr6(netif_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ni->status);
+    static const uint32_t at_ms[3] = {1000u, 31000u, 61000u};
+    for (unsigned i = 0u; i < 3u; i++)
+    {
+        ni->now_ms = at_ms[i];
+        Netif.tick(netif_mem);
+        const size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+        const size_t msg = build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_ECHO_REQUEST, g_remote_ip6, g_other_ip6,
+                                           IDEMIP_ICMP6_ECHO_HDR_LEN);
+        seal_icmp6(g_frame, msg, IDEMIP_ICMP6_ECHO_HDR_LEN, g_remote_ip6, g_other_ip6);
+        input(work_a, msg + IDEMIP_ICMP6_ECHO_HDR_LEN, 0u, IDEMIP_DISPATCH_DESC_NONE);
+        const DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
+        if (i < 2u)
+        {
+            TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, io->drop);
+            TEST_ASSERT_TRUE_MESSAGE((io->act & IDEMIP_DISPATCH_ACT_SEND) != 0u, "the request has no reply");
+        }
+        else
+        {
+            TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_DROP, io->act);
+            TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_IP_ADDRESS, io->drop);
+        }
+    }
+}
+
 // RFC 4861 sec 7.2.4 answers a Neighbor Solicitation for one of this node's addresses with a
 // Neighbor Advertisement, which nothing can do if the solicitation never leaves the receive path.
 void test_a_neighbor_solicitation_reaches_the_neighbor_discovery_module(void)

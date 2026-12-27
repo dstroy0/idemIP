@@ -2705,6 +2705,9 @@ void test_finding_an_unknown_destination_is_an_error(void)
 // CurHopLimit variable to the received value", the same for Reachable Time and Retrans Timer, and an
 // unspecified field "should be ignored and the host should continue using whatever value it is
 // already using".
+//
+// RFC 4862 sec 5.6: "if there is no security difference, the most recently obtained values SHOULD have precedence over
+// information learned earlier."
 void test_an_unspecified_field_leaves_the_host_variable_alone(void)
 {
     Nd6.clear(work_a);
@@ -2732,6 +2735,15 @@ void test_an_unspecified_field_leaves_the_host_variable_alone(void)
     TEST_ASSERT_EQUAL_UINT8(60u, io->cur_hop_limit);
     TEST_ASSERT_EQUAL_UINT32(2000u, io->retrans_ms);
     TEST_ASSERT_EQUAL_UINT32(1400u, io->link_mtu);
+
+    // A later value takes the place of the one before it.
+    io->params_args.cur_hop_limit = 50u;
+    io->params_args.retrans_timer_ms = 3000u;
+    io->params_args.link_mtu = 1450u;
+    Nd6.params_set(work_a);
+    TEST_ASSERT_EQUAL_UINT8(50u, io->cur_hop_limit);
+    TEST_ASSERT_EQUAL_UINT32(3000u, io->retrans_ms);
+    TEST_ASSERT_EQUAL_UINT32(1450u, io->link_mtu);
 }
 
 // RFC 4861 sec 6.3.2: ReachableTime "should be a uniformly distributed random value between
@@ -4381,6 +4393,9 @@ void test_a_read_of_the_host_variables_changes_none(void)
 
 // RFC 8201 sec 4: an attempt to detect an increase "must not be done less than 5 minutes after a Packet Too Big message
 // has been received for the given path", and sec 5.3 has the estimate end after 10 minutes. The next hop stays.
+//
+// RFC 8201 sec 4: "because the likelihood is that the PMTU will not have increased, this must be done at infrequent
+// intervals."
 void test_an_estimate_ends_after_its_time(void)
 {
     static const uint8_t dst[16] = {0x20u, 0x01u, 0x0Du, 0xB8u, [15] = 0x31u};

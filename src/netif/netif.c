@@ -262,6 +262,11 @@ static IdemIpMs netif_deadline(IdemIpMs now, uint32_t lifetime_s)
 // tentative one "is not considered 'assigned to an interface' in the traditional sense", and only
 // the sec 5.4.3 Target Address match may see it. RFC 4429 sec 1.3 makes an Optimistic one "assigned
 // to an interface and available for use".
+//
+// RFC 4862 sec 5.5.4: "IP and higher layers (e.g., TCP, UDP) MUST continue to accept and process datagrams destined to
+// a deprecated address as normal since a deprecated address is still a valid address for the interface."
+// RFC 4862 sec 5.5.4: "An invalid address MUST NOT be used as a source address in outgoing communications and MUST NOT
+// be recognized as a destination on a receiving interface."
 static embed_bool netif_addr6_assigned(uint8_t state, embed_bool tentative)
 {
     if (state == (uint8_t)IDEMIP_NETIF_ADDR6_PREFERRED || state == (uint8_t)IDEMIP_NETIF_ADDR6_DEPRECATED ||

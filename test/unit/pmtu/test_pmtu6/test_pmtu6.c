@@ -76,6 +76,9 @@ void test_a_message_that_says_nothing_of_a_path(void)
 
 // RFC 8201 sec 4: "If a node receives a Packet Too Big message reporting a next-hop MTU that is less than the IPv6
 // minimum link MTU, it must discard it." RFC 8021 sec 4 has the same rule.
+//
+// RFC 8201 sec 4: "A node must not reduce its estimate of the Path MTU below the IPv6 minimum link MTU on receipt of a
+// Packet Too Big message."
 void test_an_mtu_below_the_minimum_is_no_message(void)
 {
     size_t len = build(IDEMIP_ICMP6_PACKET_TOO_BIG, 0u, 1279u, IDEMIP_IP6_NH_UDP);
@@ -89,6 +92,8 @@ void test_an_mtu_below_the_minimum_is_no_message(void)
 
 // RFC 8201 sec 4: "A node must not increase its estimate of the Path MTU in response to the contents of a Packet Too
 // Big message."
+//
+// RFC 8201 sec 6: "must not raise its estimate of the PMTU based on a Packet Too Big message"
 void test_a_message_never_raises_the_estimate(void)
 {
     const uint32_t reported[] = {1400u, 1401u, 9000u, 0x10000u + 1300u, 0xFFFFFFFFu};

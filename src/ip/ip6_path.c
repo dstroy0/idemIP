@@ -61,6 +61,9 @@ static Nd6Io *path6_nd(const Ip6PathArgs *args, uint8_t netif)
 
 // The address of one place of an interface, or null. RFC 4862 sec 5.4 has a tentative address as not assigned, and sec
 // 5.4.5 a duplicate one as unusable.
+//
+// RFC 4862 sec 5.5.4: "An invalid address MUST NOT be used as a source address in outgoing communications and MUST NOT
+// be recognized as a destination on a receiving interface."
 static const uint8_t *path6_address(const Ip6PathArgs *args, uint8_t netif, uint8_t slot)
 {
     NetifIo *const nf = IDEMIP_NETIF_IO(args->netif);
@@ -122,6 +125,11 @@ static uint16_t path6_link_mtu(const Ip6PathArgs *args, uint8_t netif)
 // The estimate of RFC 8201 sec 5.2 for one destination from one source, or 0 with none.
 //
 // RFC 8504 sec 5.7.1: "'Path MTU Discovery for IP version 6' [RFC8201] SHOULD be supported."
+//
+// RFC 8201 sec 3: "Path MTU Discovery must be performed even in cases where a node 'thinks' a destination is attached
+// to the same link as itself, as it might have a PMTU lower than the link MTU."
+// RFC 8201 sec 5.2: "The local representation of the 'path' to a multicast destination must represent a potentially
+// large set of paths."
 static uint16_t path6_estimate(const Ip6PathArgs *args, uint8_t netif, const uint8_t *src)
 {
     if (args->forwarding || args->nd6[netif] == NULL)
@@ -273,6 +281,10 @@ static void path6_find(const Ip6PathArgs *args, uint8_t on, const uint8_t *src, 
 
 // The addresses of one interface as candidates. router is null for a destination on the link, and for an interface that
 // the packet does not go by. RFC 10076 sec 3.2 has rule 5.5 for each node: the source is of a prefix of that router.
+//
+// RFC 4862 sec 5.5.4: "A deprecated address SHOULD continue to be used as a source address in existing communications,
+// but SHOULD NOT be used to initiate new communications if an alternate (non-deprecated) address of sufficient scope
+// can easily be used instead."
 static void path6_candidates(const Ip6PathArgs *args, uint8_t netif, const uint8_t *router)
 {
     Ip6SelectIo *const select = IDEMIP_IP6_SELECT_IO(args->select);
@@ -312,7 +324,7 @@ void idemip_ip6_path_candidates(const Ip6PathArgs *args)
 }
 
 // RFC 6724 sec 4: "It is RECOMMENDED that the candidate source addresses be the set of unicast addresses assigned to
-// the interface that will be used to send to the destination (the "outgoing" interface). On routers, the candidate set
+// the interface that will be used to send to the destination (the 'outgoing' interface). On routers, the candidate set
 // MAY include unicast addresses assigned to any interface that forwards packets". Rule 5 of sec 5 has the outgoing
 // interface first, so a router takes another one where that interface has no address of the scope.
 //
@@ -429,6 +441,13 @@ static IdemIpPathError path6_choose_way(const Ip6PathArgs *args, uint8_t on, uin
 
 // The interface of a source address of this node, and the interface that the packet then goes out on. An unspecified
 // source goes to a group alone.
+//
+// RFC 6724 sec 1: "The selection rules specified in this document MUST NOT be construed to override an application or
+// upper layer's explicit choice of a legal destination or source address."
+// RFC 6724 sec 4: "if the application or upper layer specifies a source address that is not in the candidate set for
+// the destination, then the network layer MUST treat this as an error."
+// RFC 6724 sec 4: "If the application or upper layer specifies a source address that is in the candidate set for the
+// destination, then the network layer MUST respect that choice."
 static IdemIpPathError path6_home(const Ip6PathArgs *args, embed_bool group, uint8_t *on, uint8_t *home)
 {
     if (args->src == NULL)

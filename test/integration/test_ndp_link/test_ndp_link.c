@@ -130,6 +130,8 @@ void test_a_solicitation_that_comes_back_is_no_duplicate(void)
 // assigned to the interface."
 // RFC 8504 sec 6.3: "nodes follow the procedure in [RFC7217] to generate SLAAC-based addresses, rather than use
 // [RFC4862]."
+//
+// RFC 4862 sec 5.4.5: "the node SHOULD log a system management error."
 void test_a_duplicate_address_gets_a_new_identifier(void)
 {
     hosts_up(1u);
@@ -309,6 +311,9 @@ void test_the_owner_defends_its_address(void)
 // silently discarded:"
 // RFC 4861 sec 7.2.3: "If an entry does not already exist, the node SHOULD create a new one and set its reachability
 // state to STALE as specified in Section 7.3.3."
+//
+// RFC 4862 sec 5.4.1: "A node MUST silently discard any Neighbor Solicitation or Advertisement message that does not
+// pass the validity checks specified in [RFC4861]."
 void test_a_message_that_is_not_valid_changes_nothing(void)
 {
     static const Addr6 peer = {0xFEu, 0x80u, [15] = 0x77u};
@@ -564,6 +569,87 @@ void test_a_temporary_address_has_a_successor(void)
     }
     (void)path_to(0u, g_far);
     TEST_ASSERT_FALSE(idemip_bytes_eq(second, IDEMIP_OUTPUT_IO(g_host[0].u.output)->src6, IDEMIP_IP6_ADDR_LEN));
+}
+
+// RFC 4862 sec 5.5: "Creation of global addresses as described in this section SHOULD be locally configurable."
+// RFC 4862 sec 5.5: "However, the processing described below MUST be enabled by default."
+void test_a_host_can_make_no_address_of_a_prefix(void)
+{
+    for (unsigned off = 0u; off < 2u; off++)
+    {
+        setUp();
+        // The bind arguments that a caller leaves at zero have the creation on.
+        g_config[0].no_autoconf = (embed_bool)(off != 0u);
+        hosts_up(1u);
+        run_for(4000u);
+        advertise_prefix(2592000u, 604800u);
+        run_for(4000u);
+        TEST_ASSERT_EQUAL((embed_bool)(off == 0u), global(0u) != NULL);
+        TEST_ASSERT_NOT_NULL_MESSAGE(link_local(0u), "the link-local address does not come from a prefix");
+        // The prefix is still one of the link (RFC 4861 sec 6.3.4), so a host of it is its own next hop.
+        Addr6 peer;
+        keep(peer, g_net);
+        peer[15] = 0x99u;
+        (void)path_to(0u, peer);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(peer, IDEMIP_OUTPUT_IO(g_host[0].u.output)->next_hop6, IDEMIP_IP6_ADDR_LEN);
+    }
+}
+
+// The link-local address and the one of the prefix have the same identifier here, and each has its own test.
+//
+// RFC 4862 sec 5.4: "Each individual unicast address SHOULD be tested for uniqueness."
+// RFC 4862 sec 5.4: "this kind of 'optimization' is NOT RECOMMENDED, and new implementations MUST NOT do that
+// optimization."
+void test_two_addresses_of_one_identifier_have_a_test_each(void)
+{
+    g_config[0].iid = g_msg;
+    hosts_up(1u);
+    Addr6 first;
+    keep(first, icmp_of(next_test(0u)) + IDEMIP_ICMP6_OFF_NS_TARGET);
+    run_for(4000u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(first, link_local(0u), IDEMIP_IP6_ADDR_LEN);
+    advertise_prefix(2592000u, 604800u);
+    Addr6 second;
+    keep(second, icmp_of(next_test(1u)) + IDEMIP_ICMP6_OFF_NS_TARGET);
+    TEST_ASSERT_NULL_MESSAGE(global(0u), "the address is in use before its test ends");
+    run_for(4000u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(second, global(0u), IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_FALSE(idemip_bytes_eq(first, second, 8u));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(first + 8, second + 8, 8u);
+}
+
+// The delay of the first solicitation runs, and the host hears both groups of the address.
+//
+// RFC 4862 sec 5.4.2: "an interface MUST receive and process datagrams sent to the all-nodes multicast address or
+// solicited-node multicast address of the tentative address during the delay period."
+void test_a_tentative_address_hears_its_groups_before_its_first_solicitation(void)
+{
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        setUp();
+        hosts_up(1u);
+        run_for(1u);
+        const uint8_t *const tentative = address(0u, 0xFEu, IDEMIP_NETIF_ADDR6_TENTATIVE, 0u);
+        TEST_ASSERT_NOT_NULL(tentative);
+        TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, count(0u, (uint8_t)IDEMIP_ICMP6_NEIGHBOR_SOLICIT), "the delay is over");
+        Addr6 target;
+        Addr6 group;
+        keep(target, tentative);
+        idemip_ip6_addr_solicited(group, target);
+        if (i == 0u)
+        {
+            solicitation(target, NULL);
+            tell(g_unspecified, group);
+        }
+        else
+        {
+            answer(target, IDEMIP_ICMP6_NA_FLAG_O, g_mac[ROUTER]);
+            tell(target, g_all_nodes);
+        }
+        run_for(1u);
+        TEST_ASSERT_EQUAL_HEX8(IDEMIP_NDP_EV_DUPLICATE, events(0u));
+        TEST_ASSERT_EQUAL_UINT(0u, count(0u, (uint8_t)IDEMIP_ICMP6_NEIGHBOR_SOLICIT));
+    }
 }
 
 // RFC 6724 sec 5: "Implementations MUST provide a mechanism allowing an application to reverse the sense of this

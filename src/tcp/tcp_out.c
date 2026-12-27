@@ -4481,6 +4481,13 @@ static uint32_t tcp_out_headers(const TcpOutBuildArgs *a, const TcpOutWay *way)
 // RFC 8201 sec 5.4: "A packetization layer (e.g., TCP) must use the PMTU for the path(s) in use by a connection".
 // RFC 4821 sec 7.1: "the Packetization Layer SHOULD create packets of a size less than or equal to eff_pmtu."
 // RFC 4821 sec 8: "Packetization Layers SHOULD avoid sending messages that will require fragmentation"
+//
+// RFC 8201 sec 5.4: "it should not send segments that would result in packets larger than the PMTU, except to probe
+// during PMTU Discovery (this probe packet must not be fragmented to the PMTU)."
+//
+// RFC 8201 sec 5.4: "A TCP implementation must also store the Maximum Segment Size (MSS) value received from its peer,
+// which represents the EMTU_R, the largest packet that can be reassembled by the receiver, and must not send any
+// segment larger than this MSS, regardless of the PMTU."
 static void tcp_out_sizes(uint8_t *work, TcpOutWay *way)
 {
     const TcpOutIo *const io = TCP_OUT_IO(work);
@@ -4502,6 +4509,12 @@ static void tcp_out_sizes(uint8_t *work, TcpOutWay *way)
 
 // The path of the connection that is loaded. RFC 1122 sec 3.2.1.8 (c): with a source route, the segment goes to the
 // first hop.
+//
+// RFC 8201 sec 5.2: "The packetization layers must be notified about decreases in the PMTU."
+// RFC 8201 sec 5.2: "Any packetization layer instance (for example, a TCP connection) that is actively using the path
+// must be notified if the PMTU estimate is decreased."
+// RFC 8201 sec 5.2: "even if the Packet Too Big message contains an Original Packet Header that refers to a UDP packet,
+// the TCP layer must be notified if any of its connections use the given path."
 static embed_bool tcp_out_path(uint8_t *work, TcpOutWay *way)
 {
     uint8_t *const output = TCP_OUT_CTX(work)->units.output;

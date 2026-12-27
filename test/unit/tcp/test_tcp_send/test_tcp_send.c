@@ -3369,6 +3369,9 @@ static uint16_t after_a_black_hole(uint16_t low, uint16_t high)
 // including IP headers."
 // RFC 4821 sec 7.1: "the Packetization Layer SHOULD create packets of a size less than or equal to eff_pmtu."
 // RFC 4821 sec 8: "Packetization Layers SHOULD avoid sending messages that will require fragmentation"
+//
+// RFC 8201 sec 5.4: "it should not send segments that would result in packets larger than the PMTU, except to probe
+// during PMTU Discovery (this probe packet must not be fragmented to the PMTU)."
 void test_the_path_mtu_search_sends_a_probe(void)
 {
     const uint16_t pcb = after_a_black_hole(300u, 576u);
@@ -3834,8 +3837,8 @@ void test_a_fast_open_needs_a_place_for_its_data(void)
 
 // --- a path that got smaller ----------------------------------------------------------------------------
 
-// What a Datagram Too Big did to the table, and then the entry.
-static IdemIpStatus path_takes(uint16_t pcb, uint16_t mtu)
+// The path to the peer takes @p mtu octets, and no connection hears of it.
+static void path_is(uint16_t mtu)
 {
     Ip4RouteIo *const route = IDEMIP_IP4_ROUTE_IO(route_mem);
     route->now_ms = g_now;
@@ -3846,6 +3849,12 @@ static IdemIpStatus path_takes(uint16_t pcb, uint16_t mtu)
         .netif = 0u};
     Ip4Route.set_pmtu(route_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, route->status);
+}
+
+// What a Datagram Too Big did to the table, and then the entry.
+static IdemIpStatus path_takes(uint16_t pcb, uint16_t mtu)
+{
+    path_is(mtu);
     io()->run_args = (TcpOutRunArgs){.pcb = pcb, .now_ms = g_now};
     TcpOut.too_big(work);
     return io()->status;
@@ -4052,6 +4061,47 @@ void test_a_smaller_path_with_nothing_in_flight(void)
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, 360u));
         expect_data(0u, 0u, 360u, IDEMIP_TCP_ACK | IDEMIP_TCP_PSH);
     }
+}
+
+// The path takes a segment of the longest size here, and the peer takes 300 octets.
+//
+// RFC 8201 sec 5.4: "A TCP implementation must also store the Maximum Segment Size (MSS) value received from its peer,
+// which represents the EMTU_R, the largest packet that can be reassembled by the receiver, and must not send any
+// segment larger than this MSS, regardless of the PMTU."
+void test_no_segment_is_longer_than_the_peer_takes(void)
+{
+    const uint16_t pcb = established(0u, PEER_WINDOW);
+    (void)loaded(pcb);
+    table()->ctl.mss = 300u;
+    TcpPcb.store(pcb_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, 600u));
+    TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+    expect_data(0u, 0u, 300u, IDEMIP_TCP_ACK);
+    expect_data(1u, 300u, 300u, IDEMIP_TCP_ACK | IDEMIP_TCP_PSH);
+}
+
+// The message was about a datagram of UDP, so the path is lower and nobody told the connection. It reads the path ahead
+// of each segment that it makes, which the note of the section permits. The two versions have this step in common, and
+// a path of IPv4 can be shorter than the longest segment of this build.
+//
+// RFC 8201 sec 5.2: "Any packetization layer instance (for example, a TCP connection) that is actively using the path
+// must be notified if the PMTU estimate is decreased."
+// RFC 8201 sec 5.2: "even if the Packet Too Big message contains an Original Packet Header that refers to a UDP packet,
+// the TCP layer must be notified if any of its connections use the given path."
+// RFC 8201 sec 5.2: "The packetization layers must be notified about decreases in the PMTU."
+void test_a_connection_takes_the_lower_path_of_another_protocol(void)
+{
+    behind_a_gateway();
+    const uint16_t pcb = established(0u, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, SEG));
+    expect_data(0u, 0u, SEG, IDEMIP_TCP_ACK | IDEMIP_TCP_PSH);
+    acknowledge(SEG, PEER_WINDOW);
+    const unsigned before = g_logged;
+    path_is(400u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, SEG, 2u * 360u));
+    TEST_ASSERT_EQUAL_UINT(before + 2u, g_logged);
+    expect_data(before, SEG, 360u, IDEMIP_TCP_ACK);
+    expect_data(before + 1u, SEG + 360u, 360u, IDEMIP_TCP_ACK | IDEMIP_TCP_PSH);
 }
 
 // The segment waits where the send path has no place, and it goes with no end of the retransmission timer.

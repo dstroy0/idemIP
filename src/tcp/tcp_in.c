@@ -586,6 +586,10 @@ void idemip_tcp_in_closed(uint8_t *work)
 // RFC 9293 sec 3.7.1 sets the send MSS from the MSS Option of the SYN. MUST-15 gives the default where
 // the SYN carries none: 536 octets for IPv4 and 1220 octets for IPv6. An option value of zero names no
 // segment size. The default thus applies to it too.
+//
+// RFC 8201 sec 5.4: "A TCP implementation must also store the Maximum Segment Size (MSS) value received from its peer,
+// which represents the EMTU_R, the largest packet that can be reassembled by the receiver, and must not send any
+// segment larger than this MSS, regardless of the PMTU."
 static void tcp_in_take_mss(TcpInIo *io)
 {
     if ((io->opts.present & IDEMIP_TCP_IN_OPT_MSS) != 0u && io->opts.mss != 0u)
