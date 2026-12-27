@@ -355,6 +355,10 @@ void test_the_echo_reply_checksum_covers_the_pseudo_header(void)
 
 // sec 4.2: "The source address of an Echo Reply sent in response to a unicast Echo Request message
 // MUST be the same as the destination address of that Echo Request message."
+//
+// RFC 4443 sec 2.2: "If the node has more than one unicast address, it MUST choose the Source Address of the message as
+// follows"
+// RFC 4443 sec 2.2: "the Source Address of the reply MUST be that same address."
 void test_the_reply_to_a_unicast_request_takes_its_destination_as_the_source(void)
 {
     put_echo6(PEER6, HOST6, (uint8_t)IDEMIP_ICMP6_ECHO_REQUEST, 1u, 1u, 4u);

@@ -2694,18 +2694,18 @@ src/icmp/icmp6_in.c:ICMP6_IN_MULTICAST_TAG 0cf4cce75bee 2b603d0f39f8
 src/icmp/icmp6_in.c:icmp6_in_build_echo_reply dd68ded24646 46bb618de986
 src/icmp/icmp6_in.c:icmp6_in_cksum_ok 415c20a626d1 46bb618de986
 src/icmp/icmp6_in.c:icmp6_in_error_arrived 31fb1273f139 620461b557bd
-src/icmp/icmp6_in.c:icmp6_in_invoking_type 9fc0194a7dec 4c7bba4e3b53
+src/icmp/icmp6_in.c:icmp6_in_invoking_type 9fc0194a7dec 9e711ddfcd5e
 src/icmp/icmp6_in.c:icmp6_in_is_multicast 431f93b18291 bdfcfd49f998
 src/icmp/icmp6_in.c:icmp6_in_is_unspecified 322d4529d933 bdfcfd49f998
-src/icmp/icmp6_in.c:icmp6_in_mcast_exception 3f6208155f64 4c7bba4e3b53
+src/icmp/icmp6_in.c:icmp6_in_mcast_exception 3f6208155f64 9e711ddfcd5e
 src/icmp/icmp6_in.c:icmp6_in_quote_split 4e0626700fd1 620461b557bd
 src/icmp/icmp6_in.c:icmp6_in_redirect_ok d558a99a96b3 f0d790051cc0
 src/icmp/icmp6_in.c:icmp6_in_redirect_room af5db548d930 f40d0fd76f42
-src/icmp/icmp6_in.c:icmp6_in_refill 37335731d286 2e0449d8509f
+src/icmp/icmp6_in.c:icmp6_in_refill 37335731d286 b0252e40d158
 src/icmp/icmp6_in.c:icmp6_in_result_clear 2a989cfe1f2d a65add4dffa2
-src/icmp/icmp6_in.c:icmp6_in_suppressed 29cd74dc6e12 4c7bba4e3b53
-src/icmp/icmp6_in.c:icmp6_in_token 00bb02bb80a7 2e0449d8509f
-src/icmp/icmp6_in.c:idemip_icmp6_in_error c4281f494eaf 3b21a2418d04
+src/icmp/icmp6_in.c:icmp6_in_suppressed 29cd74dc6e12 9e711ddfcd5e
+src/icmp/icmp6_in.c:icmp6_in_token 00bb02bb80a7 b0252e40d158
+src/icmp/icmp6_in.c:idemip_icmp6_in_error c4281f494eaf 9af212a4dbf5
 src/icmp/icmp6_in.c:idemip_icmp6_in_recv bab4603186e1 46bb618de986
 src/icmp/icmp6_in.c:idemip_icmp6_in_redirect 0424132d4e42 f40d0fd76f42
 src/icmp/icmp6_in.h:IDEMIP_ICMP6_IN_ACT_DISCARD 28c19a78384a 4d8874a14171
@@ -4180,6 +4180,9 @@ src/udp/udplite.c:udplite_refuse 331f25b4604f -
 src/udp/udplite.c:udplite_report 85734af358b6 -
 
 [unreached]
+RFC4862-5.1-MUST-1
+RFC4862-5.4.2-MUST-2
+RFC6724-6-MUST-1
 
 [absent]
 

@@ -8620,6 +8620,9 @@ static void owed_refill(void)
 //
 // RFC 4443 sec 3.4: "it MUST discard the packet and SHOULD originate an ICMPv6 Parameter Problem message to the
 // packet's source, indicating the type and location of the problem."
+//
+// RFC 4443 sec 3.1: "A destination node SHOULD originate a Destination Unreachable message with Code 4 in response to a
+// packet for which the transport protocol (e.g., UDP) has no listener"
 void test_a_drop_sends_the_icmp_error_that_it_owes(void)
 {
 #if IDEMIP_ENABLE_ICMP_ERRORS
