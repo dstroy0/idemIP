@@ -761,13 +761,18 @@ static embed_bool rslv_is_bound(uint8_t *work, uint16_t port)
 // RFC 5452 sec 9.2: "Resolver implementations SHOULD provide means to avoid usage of certain ports."
 static uint16_t rslv_port(uint8_t *work)
 {
-    uint16_t port = 0u;
-    do
+    // The high half of a word, times the count of the ports, is below 2^32. So one draw gives a port of the range.
+    const uint32_t ports = 0x10000u - IDEMIP_DNS_SRC_PORT_MIN;
+    uint32_t at = ((rslv_random(work) >> 16) * ports) >> 16;
+    // Each step goes to the next port. The bindings have IDEMIP_UDP_PCBS ports at most, so one of the ports that the
+    // steps reach is free.
+    for (uint16_t step = 0u; step < IDEMIP_UDP_PCBS; step++)
     {
-        // Explicit cast narrows the word to the width of a port.
-        port = (uint16_t)rslv_random(work);
-    } while (port < IDEMIP_DNS_SRC_PORT_MIN || rslv_is_bound(work, port));
-    return port;
+        // Explicit cast narrows a port, which is below 2^16.
+        at += rslv_is_bound(work, (uint16_t)(IDEMIP_DNS_SRC_PORT_MIN + at)) ? 1u : 0u;
+        at = (at == ports) ? 0u : at;
+    }
+    return (uint16_t)(IDEMIP_DNS_SRC_PORT_MIN + at);
 }
 
 // --- the entries -------------------------------------------------------------------

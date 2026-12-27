@@ -415,6 +415,7 @@ python test/harness.py format                      clang-format over the changed
 python test/harness.py trace                       measure the traceability matrix and write its register
 python test/harness.py fuzz 60                     replay the seeds and the mutated inputs, then search for 60 seconds; needs clang
 python test/harness.py verify                      the machine code of each compiler, compared; needs Linux, gcc, clang and llvm-objdump
+python test/harness.py wcet                        the turns of each loop against its ceiling, and the time of each entry; needs Linux on x86-64
 python test/harness.py footprint                   the memory of each unit
 python test/harness.py docs                        the generated parts of docs/index.html
 python test/harness.py ci                          wait for the workflows of the last commit; needs gh
@@ -441,6 +442,7 @@ header and never wired to a caller is invisible to a green test run.
 | `tools/dev_env/marks.py`                     | a mark that takes code out of the coverage and has no reason, or hides nothing                                                                                                                                                                      |
 | `test/harness.py suites --strict`            | a case that a build does not run                                                                                                                                                                                                                    |
 | `tools/dev_env/rfc.py --audit`               | a quotation of a document that the document does not have                                                                                                                                                                                           |
+| `tools/dev_env/wcet.py --check`              | a loop of `src/` with no ceiling, a function that calls itself, and a row of `docs/wcet.tsv` or `docs/wcet.md` that is not what the source gives                                                                                                    |
 | `tools/dev_env/secrets_scan.py`              | a private key, a token of a service, a password, or a file that holds one                                                                                                                                                                           |
 | `tools/dev_env/tracematrix.py --check`       | a clause with no code or no test, and a function that changed while its test did not                                                                                                                                                                |
 | `tools/crypto/test_gen_crypto_vectors.py`    | a table of known answers that its file in `test/vectors` does not give                                                                                                                                                                              |
@@ -458,6 +460,21 @@ runs the vectors of NIST, of Project Wycheproof and of the RFCs. The coverage is
 [docs/threat-model.md](docs/threat-model.md) has the attacks, what stops each one, the case that shows it, and what nothing here stops.
 [docs/verification.md](docs/verification.md) has what DO-178C, DO-330, ISO 26262-8, IEC 61508-3 and NIST IR 8397 ask for
 about the code and the tools, the evidence for each, and what is open.
+
+### Timing and worst-case execution time
+
+[docs/wcet.md](docs/wcet.md) has the bound of each public entry, and [docs/wcet.tsv](docs/wcet.tsv) has the same rows for a program to
+read. The tool writes both from the source:
+
+- the guarantees of the architecture that make a bound possible: no recursion, no heap, no wait, and a ceiling on each loop
+- the symbolic cost of an entry, as a sum of products of the defines of `src/idemip_config.h`
+- each entry, with its worst-case path, the define or the class that bounds each loop inside it, and the worst time
+  that a test saw
+- the formulas for the use of the processor, the most frames of a link, and the time between two passes of the tick
+
+`harness.py wcet turns` counts the turns of each loop over every suite and the corpora of the fuzzer, and fails where a loop goes
+over its ceiling. `harness.py wcet times` measures each entry by `CLOCK_MONOTONIC`. CI runs both for each push. The times are the
+worst that the tests saw on one machine, and not a proven bound: a product measures its own target, and the document says how.
 
 ### The machine code obeys the RFCs
 

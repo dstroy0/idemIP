@@ -1,0 +1,43 @@
+# The bound of each public entry: docs/wcet.md.
+#
+# A person wrote the ceiling of each loop whose head does not have it, so it is a claim. One job counts the turns of each loop
+# over every suite and the corpora of the fuzzer, and fails where a loop goes over its ceiling. The other one measures each entry
+# by the monotonic clock, and fails where one takes ten times its time in docs/wcet.tsv.
+name: wcet
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+jobs:
+  bound:
+    name: ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [turns, times]
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          submodules: true # include/MMgr, which this tree tracks as a commit and not as files
+
+      - name: Install Ninja
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build
+
+      - name: Check that each loop has a ceiling, and that the tables are the ones of the source
+        run: |
+          python3 tools/dev_env/wcet.py --check
+          python3 test/wcet/wcet_test.py
+
+      - name: Compare the ${{ matrix.part }} of the programs with the tables
+        run: python3 test/harness.py wcet ${{ matrix.part }} --root ~/idemip_harness --runs 5
+
+      # The comparison says nothing when it cannot fail, so it gets a defect that it must stop at.
+      - name: Plant a defect
+        run: python3 test/build_proof.py wcet-${{ matrix.part }} build/all --tree ~/idemip_harness/${{ matrix.part == 'turns' && 'turns' || 'wcet' }}

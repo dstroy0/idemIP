@@ -47,6 +47,8 @@ CHECKS = (
     ("deadstate", ["tools/dev_env/deadstate.py"]),
     ("entries", ["test/unwired_entries.py"]),
     ("marks", ["tools/dev_env/marks.py"]),
+    ("wcet", ["tools/dev_env/wcet.py", "--check"]),
+    ("wcet cases", ["test/wcet/wcet_test.py"]),
     ("quotations", ["tools/dev_env/rfc.py", "--audit"]),
     ("secrets", ["tools/dev_env/secrets_scan.py"]),
     ("traceability", ["tools/dev_env/tracematrix.py", "--check"]),
@@ -443,6 +445,51 @@ def cmd_verify(a):
                           cwd=tree, check=False).returncode
 
 
+def cmd_wcet(a):
+    """The bound of each entry: the turns of each loop against its ceiling, and the time of each call by the monotonic clock."""
+    libs = libraries(a)
+    common = ["CMAKE_BUILD_TYPE=Release", "IDEMIP_LTO=OFF", "IDEMIP_CRYPTO_ALL=ON"]
+
+    def run(tree, *words):
+        return subprocess.run([sys.executable] + list(words), cwd=tree, check=False).returncode
+
+    if a.what in ("all", "turns"):
+        # RFC 6675 and its like do not run where a later method takes their place, so the loops need two builds.
+        trees = [copied(a, name) for name in ("turns", "turns2")]
+        jobs = max(1, (os.cpu_count() or 2) // 2)
+        if any(run(tree, "tools/dev_env/wcet_count.py", "plant") for tree in trees):
+            return 1
+
+        def count(tree, more):
+            flags = ["IDEMIP_WCET_COUNT=ON", "CMAKE_C_COMPILER=gcc", "CMAKE_C_FLAGS=-fcallgraph-info=su -fno-ipa-icf"]
+            done = build_one(os.path.basename(tree), common + flags + libs + more, tree, jobs, [], tested=False)
+            if done.passed and run(tree, "test/wcet/run.py", "turns", "build/all", "--jobs", str(jobs)):
+                return done._replace(passed=False, step="run")
+            return done
+
+        if not at_once(a, [lambda one=one: count(*one) for one in zip(trees, ([], OLDER))]):
+            return 1
+        # The calls of the compiler show that the tool sees each call of the source. The counters are in this source too.
+        if any([run(tree, "tools/dev_env/wcet.py", "--graph", "build/all/CMakeFiles/idemip.dir") for tree in trees]):
+            return 1
+        if run(trees[0], "tools/dev_env/wcet_count.py", "read", *[os.path.join(tree, "build", "all", "turns") for tree in trees]):
+            return 1
+    if a.what in ("all", "times"):
+        # The programs run after the build, and on a part of the processors, so that the runs are quiet.
+        tree = copied(a, "wcet")
+        if not report(build_one("wcet", common + ["IDEMIP_WCET=ON"] + libs, tree, os.cpu_count() or 2, [], tested=False)):
+            return 1
+        if run(tree, "test/wcet/run.py", "times", "build/all", "--runs", str(a.runs)):
+            return 1
+        if not a.write:
+            return run(tree, "tools/dev_env/wcet.py", "--against", "build/all/wcet")
+        if run(tree, "tools/dev_env/wcet.py", "--write", "--times", "build/all/wcet"):
+            return 1
+        for name in ("wcet.tsv", "wcet.md"):
+            shutil.copyfile(os.path.join(tree, "docs", name), os.path.join(ROOT, "docs", name))
+    return 0
+
+
 def cmd_footprint(a):
     tree = copied(a, "footprint")
     for count in (5, 2):
@@ -596,6 +643,10 @@ def add_commands(sub):
     p = command("verify", cmd_verify, "compare the behavior, the IR and the machine code of each compiler; needs Linux, gcc, clang and llvm-objdump")
     p.add_argument("--compiler", action="append", metavar="CC", help="one more compiler, with LTO and with none")
     p.add_argument("--no-compare", action="store_true", help="make the builds alone, for test/build_proof.py")
+    p = command("wcet", cmd_wcet, "the turns of each loop against its ceiling, and the time of each entry; needs Linux on x86-64")
+    p.add_argument("what", nargs="?", choices=("all", "turns", "times"), default="all")
+    p.add_argument("--runs", type=int, default=7, help="how many times each program runs")
+    p.add_argument("--write", action="store_true", help="put the times into docs/wcet.tsv and docs/wcet.md")
     command("footprint", cmd_footprint, "the memory of each unit, with 5 connections and with 2")
     p = command("docs", cmd_docs, "write the generated parts of docs/index.html from the build of `build all`")
     p.add_argument("--check", action="store_true", help="fail where the page is out of date")

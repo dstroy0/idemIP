@@ -1,0 +1,627 @@
+# idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+# SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
+#
+# The class and the ceiling of each loop of src/ whose head does not give one. tools/dev_env/wcet.py reads this file, and
+# docs/wcet.md has the classes. A line is: the function | the head of the loop | the class | the ceiling | the reason.
+#
+# A ceiling is an expression of C. `n` is a count of octets or entries that no define bounds, and the text behind the colon
+# is its value in the function. `all` counts the turns of the loop over one call of the function, and not over one entry of
+# the loop. `once` is a loop with one arm for each of its turns, so it makes each of its calls one time. A loop that changes
+# its head loses its line, so somebody reads the code again.
+#
+# A line with `size` for its head has the most octets that a call gives to a span, where the call computes them. The function
+# compares or tests so many octets. The build that counts the turns tests these too.
+
+[src/aes_cmac.c]
+idemip_aes_cmac_take | while left != 0u | caller | n / IDEMIP_AES_CMAC_LEN + 2 : len | the blocks of the text, and one for the part ahead of them and one for the part behind
+
+[src/checksum.c]
+cksum_accum | do i + sizeof(embed_word) <= c->len | caller | n / sizeof(embed_word) : c->len | a word each turn
+cksum_accum | while i + 1u < c->len | constant | sizeof(embed_word) / 2 | what is left behind the last word
+
+[src/common.c]
+span_zero | while i + sizeof(embed_word) <= c->n | caller | n / sizeof(embed_word) : c->n | a word each turn
+span_eq | while i + sizeof(embed_word) <= c->n | caller | n / sizeof(embed_word) : c->n | a word each turn
+
+[src/md5.c]
+idemip_md5_take | while left != 0u | caller | n / IDEMIP_MD5_BLOCK + 2 : len | the blocks of the text, and one for the part ahead of them and one for the part behind
+
+[src/scale.c]
+scale_digit | while left <= 0xFFFFu && (digit > 0xFFFFu || (digit * bottom) > ((left << 16) | next)) | constant | 2 | a digit is two too high at most, Knuth volume 2 sec 4.3.1
+idemip_scale | while (divisor & 0x80000000u) == 0u | constant | 31 | the bits of a word that is not zero
+
+[src/sha1.c]
+sha1_run | for size_t block = 0u; block < blocks; block++ | caller | n / IDEMIP_SHA1_BLOCK : blocks * IDEMIP_SHA1_BLOCK | the blocks of the text
+
+[src/sha256.c]
+sha256_run | for size_t block = 0u; block < blocks; block++ | caller | n / IDEMIP_SHA256_BLOCK : blocks * IDEMIP_SHA256_BLOCK | the blocks of the text
+
+[src/shuffle.c]
+idemip_shuffle_run | for uint32_t left = args->count; left > 1u; left-- | caller | n : args->count | each entry of the list one time
+
+[src/core/dispatch.c]
+d_ip6_first | for uint8_t slot = 0u; slot < (uint8_t)IDEMIP_IP6_ADDRESSES; slot++ | define | IDEMIP_IP6_ADDRESSES
+d_ip6_dest | for uint8_t slot = 0u; slot < (uint8_t)IDEMIP_IP6_ADDRESSES; slot++ | define | IDEMIP_IP6_ADDRESSES
+
+[src/core/output.c]
+out_go | while row->f.state == OUT_STATE_SEND && row->f.cast != IDEMIP_PATH_HOST | define | IDEMIP_OUTPUT_BYTES / 8 + 1 | each frame has eight octets of the datagram or more, and the last one ends the row
+out_turn | for uint8_t at = out_oldest(work, age); at != OUT_ROW_NONE; at = out_oldest(work, age) | define | IDEMIP_OUTPUT_DATAGRAMS | the age goes down each turn, and each row has one
+out_run | while moved | define | IDEMIP_OUTPUT_DATAGRAMS * (IDEMIP_OUTPUT_BYTES / 8 + 3) + IDEMIP_NETIF_COUNT + 1 | a turn sends a frame of a row, ends a row or sends the built frame of an interface
+out_rank4 | for uint8_t i = 0u; i < args->count; i++ | define | IDEMIP_DNS_ADDRESSES
+out_rank4 | for uint8_t i = 0u; i < args->count; i++ | define | IDEMIP_DNS_ADDRESSES
+out_rank6 | for uint8_t i = 0u; i < args->count; i++ | define | IDEMIP_DNS_ADDRESSES
+out_rank6 | for uint8_t i = 0u; i < args->count; i++ | define | IDEMIP_DNS_ADDRESSES
+
+[src/core/tick.c]
+t_service_ip6_config | for ; ctx->if_cursor < (uint8_t)IDEMIP_NETIF_COUNT; ctx->if_cursor++ | define | IDEMIP_NETIF_COUNT
+t_service_ip4_config | for ; ctx->if_cursor < (uint8_t)IDEMIP_NETIF_COUNT; ctx->if_cursor++ | define | IDEMIP_NETIF_COUNT
+t_service_ip6_reass | do IDEMIP_IP6_REASS_IO(ctx->ip6_reass)->status == IDEMIP_OK | define | IDEMIP_IP6_REASS_DATAGRAMS + 1 | each turn but the last ends a datagram
+idemip_tick_drain | while ctx->if_cursor < (uint8_t)IDEMIP_NETIF_COUNT | define | IDEMIP_NETIF_COUNT
+idemip_tick_service | while ctx->cursor <= (uint8_t)IDEMIP_TICK_UNIT_TIMEOUTS | define | once IDEMIP_TICK_UNIT_COUNT | each turn runs one unit
+idemip_tick_service | while ctx->if_cursor < (uint8_t)IDEMIP_NETIF_COUNT && !ran | define | IDEMIP_NETIF_COUNT
+idemip_tick_flush | while ctx->cursor < (uint8_t)IDEMIP_TICK_UNIT_COUNT | define | once IDEMIP_TICK_UNIT_COUNT | each turn runs one unit
+
+[src/core/timeouts.c]
+timeouts_link | while cur != TIMEOUTS_NONE && !timeouts_before(ins->deadline_ms, TIMEOUTS_AT(work, cur)->deadline_ms) | define | IDEMIP_TIMEOUTS | each entry is in the list one time
+timeouts_unlink | while prev != TIMEOUTS_NONE && TIMEOUTS_AT(work, prev)->next != i | define | IDEMIP_TIMEOUTS | each entry is in the list one time
+
+[src/crypto/mix.h]
+idemip_mix | for ; (len - at) >= sizeof(embed_word); at += sizeof(embed_word) | caller | n / sizeof(embed_word) : len | a word each turn
+idemip_mix | for ; at < len; at++ | constant | sizeof(embed_word) - 1 | what is left behind the last word
+idemip_mix_octet | for size_t at = 0u; at < len; at += sizeof(embed_word) | caller | n / sizeof(embed_word) + 1 : len | a word each turn
+
+[src/crypto/aead/aes_ccm.c]
+ccm_take | while at < len | caller | n / IDEMIP_AES_BLOCK + 2 : len | the blocks of the text, and one for the part ahead of them and one for the part behind
+
+[src/crypto/asymmetric/dh_group14.c]
+dh_secret | for uint32_t at = DH_WORDS; at > 0u; at-- | define | DH_WORDS
+
+[src/crypto/asymmetric/ecdsa_p256.c]
+ecdsa_number | while idemip_p256_scalar(set->curve.scalar, set->value) == 0u | chance | 1 | RFC 6979 sec 3.2 draws again for a number out of its range: 1 in 2^32 for each turn
+
+[src/crypto/asymmetric/ed25519.c]
+ed_reduce | for uint32_t top = ED_WIDE - 1u; top >= 32u; top-- | define | ED_WIDE - 32
+ed_base | for uint32_t left = ED_COLUMNS; left > 0u; left-- | define | ED_COLUMNS
+idemip_ed25519_verify | for uint32_t left = ED_ORDER_TOP + 1u; left > 0u; left-- | define | ED_ORDER_TOP + 1
+
+[src/crypto/asymmetric/fe25519.c]
+fe_square | for uint32_t at = row + 1u; at < FE_WORDS; at++ | define | FE_WORDS
+idemip_fe25519_square | for uint32_t turn = 1u; turn < count; turn++ | constant | 50 | the longest run of squares in an inversion
+
+[src/crypto/asymmetric/modn.c]
+idemip_modn_less | for uint32_t at = 0u; at < words; at++ | define | IDEMIP_RSA_BITS_MAX / 32
+idemip_modn_zero | for uint32_t at = 0u; at < words; at++ | define | IDEMIP_RSA_BITS_MAX / 32
+idemip_modn_take | for uint32_t at = 0u; at < words; at++ | define | IDEMIP_RSA_BITS_MAX / 32
+idemip_modn_once | for uint32_t at = 0u; at < modulus->words; at++ | define | IDEMIP_RSA_BITS_MAX / 32
+idemip_modn_add | for uint32_t at = 0u; at < modulus->words; at++ | define | IDEMIP_RSA_BITS_MAX / 32
+idemip_modn_sub | for uint32_t at = 0u; at < modulus->words; at++ | define | IDEMIP_RSA_BITS_MAX / 32
+idemip_modn_sub | for uint32_t at = 0u; at < modulus->words; at++ | define | IDEMIP_RSA_BITS_MAX / 32
+idemip_modn_mul | for uint32_t at = 0u; at < IDEMIP_MODN_WIDE(words); at++ | define | IDEMIP_RSA_BITS_MAX / 32 + 2
+idemip_modn_mul | for uint32_t row = 0u; row < words; row++ | define | IDEMIP_RSA_BITS_MAX / 32
+idemip_modn_mul | for uint32_t at = 0u; at < words; at++ | define | IDEMIP_RSA_BITS_MAX / 32
+idemip_modn_mul | for uint32_t at = 1u; at < words; at++ | define | IDEMIP_RSA_BITS_MAX / 32
+idemip_modn_mul | for uint32_t at = 0u; at < words; at++ | define | IDEMIP_RSA_BITS_MAX / 32
+modn_double | for uint32_t turn = 0u; turn < count; turn++ | define | IDEMIP_RSA_BITS_MAX / 32 + 32 | the words of the number, and the bits of one word
+idemip_modn_prepare | while ((value[words - 1u] << spare) >> 31) == 0u | constant | 31 | the bits of a word that is not zero
+idemip_modn_prepare | for uint32_t at = 0u; at < words; at++ | define | IDEMIP_RSA_BITS_MAX / 32
+idemip_modn_read | for uint32_t at = 0u; at < words; at++ | define | IDEMIP_RSA_BITS_MAX / 32
+idemip_modn_write | for ; left >= 4u; at++ | define | IDEMIP_RSA_BITS_MAX / 32
+idemip_modn_write | for uint32_t shift = 0u; left > 0u; shift += 8u | constant | 3 | the octets ahead of the first whole word
+idemip_modn_power | for uint32_t left = count * (32u / IDEMIP_MODN_WINDOW); left > 0u; left-- | define | IDEMIP_RSA_BITS_MAX / IDEMIP_MODN_WINDOW
+idemip_modn_public_power | for size_t bit = 0u; bit < (len << 3); bit++ | define | IDEMIP_RSA_BITS_MAX
+
+[src/crypto/asymmetric/p256.c]
+p256_run | for uint32_t at = 0u; at < count; at++ | table | 43 | the steps of P256_SUM, the longer one of the two lists
+p256_double | for uint32_t turn = 0u; turn < count; turn++ | define | P256_WINDOW
+idemip_p256_mul | for uint32_t low = 256u; low > 0u; | define | 256 / P256_WINDOW
+idemip_p256_mul_two | for uint32_t low = 256u; low > 0u; | constant | 128 | two bits of a number of 256 bits each turn
+
+[src/crypto/asymmetric/rsa.c]
+rsa_exponent | for uint32_t at = 0u; at < words; at++ | define | IDEMIP_RSA_BITS_MAX / 32
+rsa_mask | for uint32_t count = 0u; done < len; count++ | define | IDEMIP_RSA_LEN_MAX / IDEMIP_SHA256_LEN + 1 | a digest each turn, and the shortest one has 32 octets
+
+[src/crypto/asymmetric/x25519.c]
+x25519_ladder | for uint32_t left = X25519_BITS; left > 0u; left-- | define | X25519_BITS
+
+[src/crypto/cipher/aes.c]
+aes_split | for uint32_t at = 0u; at < count; at += 8u | constant | 4 | 32 octets, eight each turn
+aes_join | for uint32_t at = 0u; at < count; at += 8u | constant | 4 | 32 octets, eight each turn
+aes_cipher | for uint32_t round = 1u; round <= set->rounds; round++ | table | 14 | Nr of AES-256, FIPS 197 sec 5
+idemip_aes_key | for uint32_t round = back; round <= set->rounds; round++ | table | 14 | Nr of AES-256, FIPS 197 sec 5
+idemip_aes_encrypt | while left != 0u | caller | n / (2 * IDEMIP_AES_BLOCK) + 1 : blocks * IDEMIP_AES_BLOCK | two blocks each turn
+
+[src/crypto/cipher/aes_ctr.c]
+idemip_aes_ctr_crypt | while left != 0u | caller | n / AES_CTR_OCTETS + 1 : left | the blocks of the text
+idemip_aes_ctr_crypt | for size_t block = 0u; block < blocks; block++ | define | AES_CTR_OCTETS / IDEMIP_AES_BLOCK
+
+[src/crypto/cipher/chacha20.c]
+idemip_chacha20_key | for uint32_t word = 0u; word < (set->nonce_len >> 2); word++ | constant | 3 | the words of a nonce of 12 octets
+idemip_chacha20_crypt | while left != 0u | caller | n / IDEMIP_CHACHA20_BLOCK + 1 : len | the blocks of the text
+
+[src/crypto/hash/md4.c]
+idemip_md4_take | while left != 0u | caller | n / IDEMIP_MD4_BLOCK + 2 : len | the blocks of the text, and one for the part ahead of them and one for the part behind
+
+[src/crypto/hash/sha3.c]
+sha3_mix | while done < len | define | IDEMIP_SHAKE128_RATE / SHA3_LANE + 2 * (SHA3_LANE - 1) | the lanes of the longest rate, and single octets ahead and behind
+sha3_give | while done < len | define | IDEMIP_SHAKE128_RATE / SHA3_LANE + 2 * (SHA3_LANE - 1) | the lanes of the longest rate, and single octets ahead and behind
+idemip_sha3_take | while left != 0u | caller | n / 72 + 2 : len | the rate is 72 octets or more, for SHA3-512
+idemip_sha3_squeeze | while left != 0u | caller | n / 72 + 2 : len | the rate is 72 octets or more, for SHA3-512
+
+[src/crypto/hash/sha512.c]
+sha512_run | for size_t block = 0u; block < blocks; block++ | caller | n / IDEMIP_SHA512_BLOCK : blocks * IDEMIP_SHA512_BLOCK | the blocks of the text
+
+[src/crypto/kdf/hkdf.c]
+hkdf_blocks | while done < out_len | caller | n / 20 + 1 : out_len | a digest each turn, and the shortest one has 20 octets
+
+[src/crypto/kdf/kdf_counter.c]
+idemip_kdf_counter_derive | while done < out_len | caller | n / IDEMIP_SHA256_LEN + 1 : out_len | a digest each turn
+
+[src/crypto/mac/ghash.c]
+ghash_product | for uint32_t word = (2u * GHASH_WORDS) - 1u; word != 0u; word-- | define | 2 * GHASH_WORDS - 1
+idemip_ghash_take | while left >= IDEMIP_GHASH_BLOCK | caller | n / IDEMIP_GHASH_BLOCK : left | the blocks of the text
+idemip_ghash_take | for ; (left - at) >= 4u; at += 4u | constant | 3 | the words of a part of a block
+idemip_ghash_take | for ; at < left; at++ | constant | 3 | the octets of a part of a word
+
+[src/crypto/mac/poly1305.c]
+idemip_poly1305_take | while left != 0u | caller | n / IDEMIP_POLY1305_LEN + 2 : len | the blocks of the text, and one for the part ahead of them and one for the part behind
+
+[src/crypto/pqc/lms.c]
+lms_digest | for uint32_t index = 0u; index < ((8u * size) >> lms_power(bits)); index++ | table | 256 | the digits of 32 octets with one bit each, RFC 8554 sec 4.1
+lms_once | for uint32_t index = 0u; index < key->once->chains; index++ | table | 265 | p of LMOTS_SHA256_N32_W1, RFC 8554 sec 4.1
+lms_once | for uint32_t at = lms_digit(set->digest, index, key->once->bits); at < last; at++ | table | 255 | the steps of a chain with digits of eight bits
+lms_check | for uint32_t level = 0u; level < key->height; level++ | table | 25 | h of LMS_SHA256_M32_H25, RFC 8554 sec 5.1
+idemip_lms_verify_hss | for uint32_t level = 0u; level < below; level++ | define | IDEMIP_HSS_LEVELS_MAX
+
+[src/crypto/pqc/ml_dsa.c]
+dsa_transform | for uint32_t group = 0u; group < (1u << layer); group++ | define | all DSA_N - 1 | over all the layers together
+dsa_transform | for uint32_t at = start; at < start + len; at++ | define | all DSA_LAYERS * DSA_N / 2 | over all the layers together
+dsa_inverse | for uint32_t layer = DSA_LAYERS; layer > 0u; layer-- | define | DSA_LAYERS
+dsa_inverse | for uint32_t group = 0u; group < (1u << (layer - 1u)); group++ | define | all DSA_N - 1 | over all the layers together
+dsa_inverse | for uint32_t at = start; at < start + len; at++ | define | all DSA_LAYERS * DSA_N / 2 | over all the layers together
+dsa_matrix | while have < DSA_N | chance | 894 / IDEMIP_SHAKE128_RATE + 1 | 894 octets, FIPS 204 Appendix C Table 3: past them with a chance below 2^-256
+dsa_short | while have < DSA_N | chance | 481 / IDEMIP_SHAKE256_RATE + 1 | 481 octets, FIPS 204 Appendix C Table 3: past them with a chance below 2^-256
+dsa_challenge | for uint32_t at = DSA_N - param->ones; at < DSA_N; at++ | table | 60 | tau of ML-DSA-87, FIPS 204 sec 4 Table 1
+dsa_challenge | do set->part[0] > at | chance | all 221 | 221 octets, FIPS 204 Appendix C Table 3: past them with a chance below 2^-256
+dsa_row | for uint32_t column = 0u; column < param->columns; column++ | table | 7 | l of ML-DSA-87, FIPS 204 sec 4 Table 1
+dsa_make | for uint32_t column = 0u; column < param->columns; column++ | table | 7 | l of ML-DSA-87, FIPS 204 sec 4 Table 1
+dsa_make | for uint32_t row = 0u; row < param->rows; row++ | table | 8 | k of ML-DSA-87, FIPS 204 sec 4 Table 1
+dsa_check | for uint32_t column = 0u; column < param->columns; column++ | table | 7 | l of ML-DSA-87, FIPS 204 sec 4 Table 1
+dsa_check | for uint32_t row = 0u; row < param->rows; row++ | table | 8 | k of ML-DSA-87, FIPS 204 sec 4 Table 1
+dsa_commit | for uint32_t column = 0u; column < param->columns; column++ | table | 7 | l of ML-DSA-87, FIPS 204 sec 4 Table 1
+dsa_commit | for uint32_t row = 0u; row < param->rows; row++ | table | 8 | k of ML-DSA-87, FIPS 204 sec 4 Table 1
+dsa_commit | for uint32_t row = 0u; row < param->rows; row++ | table | 8 | k of ML-DSA-87, FIPS 204 sec 4 Table 1
+dsa_respond | for uint32_t column = 0u; column < param->columns; column++ | table | 7 | l of ML-DSA-87, FIPS 204 sec 4 Table 1
+dsa_attempt | for uint32_t row = 0u; row < param->rows; row++ | table | 8 | k of ML-DSA-87, FIPS 204 sec 4 Table 1
+dsa_attempt | for uint32_t row = 0u; row < param->rows; row++ | table | 8 | k of ML-DSA-87, FIPS 204 sec 4 Table 1
+dsa_sign | for uint32_t count = 0u; count + param->columns <= 65536u; count += param->columns | table | 65536 / 4 | the count of a mask has 16 bits, and an attempt takes l of them. FIPS 204 Appendix C has a chance below 2^-256 past 814
+dsa_secret_good | for uint32_t index = 0u; index < (uint32_t)param->rows + param->columns; index++ | table | 15 | k and l of ML-DSA-87
+dsa_hints_good | for uint32_t row = 0u; row < param->rows; row++ | table | 8 | k of ML-DSA-87, FIPS 204 sec 4 Table 1
+dsa_hints_good | for uint32_t at = index + 1u; at < end; at++ | table | all 80 | omega of ML-DSA-44, FIPS 204 sec 4 Table 1
+dsa_hints_good | for uint32_t at = index; at < param->hints; at++ | table | all 80 | omega of ML-DSA-44, FIPS 204 sec 4 Table 1
+dsa_verify_row | for uint32_t column = 0u; column < param->columns; column++ | table | 7 | l of ML-DSA-87, FIPS 204 sec 4 Table 1
+dsa_verify | for uint32_t column = 0u; column < param->columns; column++ | table | 7 | l of ML-DSA-87, FIPS 204 sec 4 Table 1
+dsa_verify | for uint32_t row = 0u; row < param->rows; row++ | table | 8 | k of ML-DSA-87, FIPS 204 sec 4 Table 1
+
+[src/crypto/pqc/ml_kem.c]
+kem_transform | for uint32_t group = 0u; group < (1u << layer); group++ | define | all KEM_N / 2 - 1 | over all the layers together
+kem_transform | for uint32_t at = start; at < start + len; at++ | define | all KEM_LAYERS * KEM_N / 2 | over all the layers together
+kem_inverse | for uint32_t layer = KEM_LAYERS; layer > 0u; layer-- | define | KEM_LAYERS
+kem_inverse | for uint32_t group = 0u; group < (1u << (layer - 1u)); group++ | define | all KEM_N / 2 - 1 | over all the layers together
+kem_inverse | for uint32_t at = start; at < start + len; at++ | define | all KEM_LAYERS * KEM_N / 2 | over all the layers together
+kem_pack | while have >= 8u | constant | 2 | a value of 12 bits and a rest below 8
+kem_unpack | while have < bits | constant | 2 | a value of 12 bits
+kem_matrix | while have < KEM_N | chance | 840 / IDEMIP_SHAKE128_RATE | 840 octets are 280 turns of FIPS 203 Appendix B: past them with a chance below 2^-261
+
+[src/crypto/pqc/slh_dsa.c]
+slh_digits | for uint32_t at = 0u; at < count; at++ | define | SLH_DIGITS_MAX
+slh_digits | while have < bits | table | 2 | a digit has 14 bits at most, FIPS 205 sec 11 Table 2
+slh_node_digits | for uint32_t at = 0u; at < count; at++ | define | 2 * SLH_N_MAX
+slh_chain | for uint32_t step = from; step < to; step++ | define | SLH_LAST_DIGIT
+slh_pair_public | for uint32_t chain = 0u; chain < count; chain++ | define | 2 * SLH_N_MAX + SLH_SUM_DIGITS
+slh_pair_sign | for uint32_t chain = 0u; chain < count; chain++ | define | 2 * SLH_N_MAX + SLH_SUM_DIGITS
+slh_pair_recover | for uint32_t chain = 0u; chain < count; chain++ | define | 2 * SLH_N_MAX + SLH_SUM_DIGITS
+slh_tree | for uint32_t leaf = 0u; leaf < (1u << height); leaf++ | define | 1 << SLH_HEIGHT_MAX
+slh_tree | while depth != 0u && set->heights[depth - 1u] == level | define | all 1 << SLH_HEIGHT_MAX | each turn makes one inner node of the tree
+slh_climb | for uint32_t level = 0u; level < height; level++ | define | SLH_HEIGHT_MAX
+slh_forest_sign | for uint32_t tree = 0u; tree < param->forest_trees; tree++ | table | 35 | k of SLH-DSA-256f, FIPS 205 sec 11 Table 2
+slh_forest_recover | for uint32_t tree = 0u; tree < param->forest_trees; tree++ | table | 35 | k of SLH-DSA-256f, FIPS 205 sec 11 Table 2
+slh_layers_sign | for uint32_t layer = 0u; layer < param->layers; layer++ | table | 22 | d of SLH-DSA-128f, FIPS 205 sec 11 Table 2
+slh_layers_verify | for uint32_t layer = 0u; layer < param->layers; layer++ | table | 22 | d of SLH-DSA-128f, FIPS 205 sec 11 Table 2
+slh_message_digest | for uint32_t have = 0u; have < param->digest_len; have += block | table | 2 | m has 49 octets at most, FIPS 205 sec 11 Table 2
+
+[src/crypto/pqc/sntrup761.c]
+snt_invert | for uint32_t bit = 1u << 12; bit > 0u; bit >>= 1 | constant | 13 | the bits of q
+snt_multiply | for uint32_t index = 0u; index <= at; index++ | define | SNT_P
+snt_multiply | for uint32_t index = at + 1u; index < SNT_P; index++ | define | SNT_P
+snt_reciprocal_small | for uint32_t at = SNT_PLANE - 1u; at > 0u; at-- | define | SNT_PLANE
+snt_reciprocal | for uint32_t at = 0u; at <= end; at++ | define | SNT_P + 1
+snt_reciprocal | for uint32_t at = 0u; at < end; at++ | define | SNT_P
+snt_reciprocal | for uint32_t at = (step < SNT_P) ? step : SNT_P; at > 0u; at-- | define | SNT_P
+snt_sort | for uint32_t part = SNT_TOP; part > 0u; part >>= 1 | constant | 10 | the powers of 2 up to SNT_TOP
+snt_sort | for uint32_t far = SNT_TOP; far >= part; far >>= 1 | constant | 10 | the powers of 2 up to SNT_TOP
+snt_sort | for uint32_t at = 0u; at < (SNT_P - apart); at++ | define | SNT_P
+snt_small_encode | for uint32_t index = at; index < (at + 4u) && index < SNT_P; index++ | constant | 4 | the values of one octet
+snt_shrink | while *modulus >= SNT_LIMIT | constant | 2 | a product of two moduli below 2^14 has 28 bits
+snt_encode | for uint32_t at = 0u; at < (len >> 1); at++ | define | all SNT_P | each level has half of the values of the one ahead
+snt_encode | for uint32_t bits = snt_shrink(&size); bits > 0u; bits -= 8u | constant | 2 | what snt_shrink takes off
+snt_decode | for uint32_t level = SNT_LEVELS; level > 0u; level-- | define | SNT_LEVELS
+snt_decode | for uint32_t at = len >> 1; at > 0u; at-- | define | all SNT_P | each level has half of the values of the one ahead
+snt_decode | for uint32_t index = 0u; (8u * index) < bits; index++ | constant | 2 | what snt_shrink takes off
+
+[src/crypto/random/entropy_source.c]
+entropy_samples | for size_t at = 0u; at < count; at++ | caller | n : count | the octets that the caller asks for
+
+[src/crypto/random/hmac_drbg.c]
+drbg_update | for uint32_t pass = 0u; pass < rounds; pass++ | constant | 2 | the two rounds of SP 800-90A sec 10.1.2.2
+idemip_hmac_drbg_generate | while done < len | caller | n / IDEMIP_SHA512_LEN + 1 : len | a digest each turn
+
+[src/dhcp/dhcp4.c]
+dhcp4_anonymous_ok | size idemip_bytes_eq cfg->hlen | define | IDEMIP_DHCP4_CHADDR_LEN | hlen is the octets of chaddr in use, RFC 2131 sec 2
+dhcp4_take | size idemip_bytes_eq cfg->hlen | define | IDEMIP_DHCP4_CHADDR_LEN | hlen is the octets of chaddr in use, RFC 2131 sec 2
+dhcp4_name_ok | while at < len | packet | n / 2 + 1 : len | each label has two octets or more, but for the root
+dhcp4_walk | while i < bytes | packet | n : bytes | a pad option has one octet
+dhcp4_walk | for size_t k = 0; k < olen; k++ | packet | all n : bytes | the octets of all the options together
+dhcp4_write | for uint8_t i = 0u; i < count; i++ | define | DHCP4_SENT_OPTIONS
+
+[src/dhcp/dhcp6.c]
+dhcp6_find | while at + IDEMIP_DHCP6_OPT_HDR_LEN <= len | packet | n / IDEMIP_DHCP6_OPT_HDR_LEN : len | each option has a header of four octets
+dhcp6_opts_ok | while at + IDEMIP_DHCP6_OPT_HDR_LEN <= len | packet | n / IDEMIP_DHCP6_OPT_HDR_LEN : len | each option has a header of four octets
+dhcp6_holds | for uint8_t at = dhcp6_slot_first(ia); at < dhcp6_slot_end(ia); at++ | define | DHCP6_LEASE_COUNT | the leases of one association are a part of the table
+dhcp6_put_exclude | for uint8_t at = 0u; at < octets; at++ | define | IDEMIP_IP6_ADDR_LEN
+dhcp6_put_ia | for uint8_t slot = dhcp6_slot_first(ia); leased && slot < dhcp6_slot_end(ia); slot++ | define | DHCP6_LEASE_COUNT | the leases of one association are a part of the table
+dhcp6_put_ia | for uint8_t slot = dhcp6_slot_first(ia); leased && slot < dhcp6_slot_end(ia); slot++ | define | DHCP6_LEASE_COUNT | the leases of one association are a part of the table
+dhcp6_put_oro | for uint8_t i = 0u; past != 0u && i < count; i++ | define | DHCP6_ORO_CODES
+dhcp6_write | for uint8_t i = 0u; i < count; i++ | define | DHCP6_SENT_OPTIONS
+dhcp6_publish | for uint8_t slot = dhcp6_slot_first(DHCP6_IA_PD); slot < dhcp6_slot_end(DHCP6_IA_PD); slot++ | define | DHCP6_LEASE_COUNT | the leases of one association are a part of the table
+dhcp6_publish | for uint8_t slot = dhcp6_slot_first(DHCP6_IA_PD); slot < dhcp6_slot_end(DHCP6_IA_PD); slot++ | define | DHCP6_LEASE_COUNT | the leases of one association are a part of the table
+dhcp6_name_ok | while at < len && name[at] != 0u && name[at] <= IDEMIP_DHCP6_LABEL_MAX | packet | n / 2 + 1 : len | each label has two octets or more, but for the root
+dhcp6_take_search | for size_t at = 0u; ok && at < dlen; | packet | n : dlen | each name has one octet or more
+dhcp6_ntp_source | while at + IDEMIP_DHCP6_OPT_HDR_LEN <= dlen | packet | n / IDEMIP_DHCP6_OPT_HDR_LEN : dlen | each option has a header of four octets
+dhcp6_take_ntp | while (d != NULL) && (io->ntp_count < IDEMIP_DHCP6_NTP_MAX) | packet | n / IDEMIP_DHCP6_OPT_HDR_LEN : olen | each option has a header of four octets
+dhcp6_ia_find | while data != NULL && (dlen < IDEMIP_DHCP6_IA_NA_FIXED_LEN || (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = data, .width = MMGR_ENDIAN_32) != iaid) | packet | n / IDEMIP_DHCP6_OPT_HDR_LEN : olen | each option has a header of four octets
+dhcp6_exclude_read | for uint32_t at = 0u; at + 1u < dlen; at++ | define | IDEMIP_IP6_ADDR_LEN
+dhcp6_lease_next | while data != NULL | packet | n / IDEMIP_DHCP6_OPT_HDR_LEN + 1 : view->len | each option has a header of four octets
+dhcp6_offer_count | while more && lease.valid_s == 0u | packet | n / IDEMIP_DHCP6_OPT_HDR_LEN + 1 : olen | each option has a header of four octets
+dhcp6_slot | for uint8_t at = dhcp6_slot_first(ia); at < dhcp6_slot_end(ia); at++ | define | DHCP6_LEASE_COUNT | the leases of one association are a part of the table
+dhcp6_take_ia | for uint8_t at = dhcp6_slot_first(ia); at < dhcp6_slot_end(ia); at++ | define | DHCP6_LEASE_COUNT | the leases of one association are a part of the table
+dhcp6_take_ia | while dhcp6_lease_next(&view, &lease) | packet | n / IDEMIP_DHCP6_OPT_HDR_LEN + 1 : view.len | each option has a header of four octets
+
+[src/dns/dns.c]
+dns_deref | while *off < len | define | IDEMIP_DNS_PTR_HOPS_MAX + 1
+dns_name_end | while off < len | define | IDEMIP_DNS_NAME_WIRE_MAX / 2 + 2 | each label has two octets or more, but for the root
+dns_name_eq_text | for ;; | define | IDEMIP_DNS_NAME_WIRE_MAX / 2 + 2 | each label has two octets or more, but for the root
+dns_name_eq_text | for uint8_t i = 0; i < n; i++ | define | all IDEMIP_DNS_NAME_WIRE_MAX | the labels of a name together
+dns_name_eq_wire | for ;; | define | IDEMIP_DNS_NAME_WIRE_MAX / 2 + 2 | each label has two octets or more, but for the root
+dns_name_eq_wire | for uint8_t i = 0; i < na; i++ | define | all IDEMIP_DNS_NAME_WIRE_MAX | the labels of a name together
+dns_text_wire_len | for ;; | define | IDEMIP_DNS_NAME_WIRE_MAX + 2 | a name that is too long ends the walk
+dns_name_read | while dns_deref(msg, len, &off, &hops) | define | IDEMIP_DNS_NAME_WIRE_MAX / 2 + 2 | each label has two octets or more, but for the root
+dns_name_read | for uint8_t i = 0u; i < count; i++ | define | all IDEMIP_DNS_NAME_WIRE_MAX | the labels of a name together
+dns_held_eq | while (k < DNS_NAME_BYTES) && (dns_fold((uint8_t)held[k]) == dns_fold((uint8_t)text[k])) | define | DNS_NAME_BYTES
+dns_cache_row | while j < IDEMIP_DNS_ENTRIES && (DNS_ENTRY_AT(work, j)->state == IDEMIP_DNS_ENTRY_FREE || DNS_ENTRY_AT(work, j)->type != type || !dns_held_eq(DNS_NAME_AT(work, DNS_ENTRY_NAME_IDX(j)), text)) | define | IDEMIP_DNS_ENTRIES
+dns_cache_absence | while (text < (DNS_NAME_BYTES - 1u)) && (name[text] != ) | define | DNS_NAME_BYTES
+dns_is_link_local | while at < len && dns_fold((uint8_t)name[end - len + at]) == (uint8_t)domain[at] | constant | 20 | the letters of 254.169.in-addr.arpa
+dns_own_id | while i < IDEMIP_DNS_QUERIES | define | IDEMIP_DNS_QUERIES * (IDEMIP_DNS_QUERIES + 1) | each question in flight can start the walk again one time
+dns_build_query | while k < text | define | IDEMIP_DNS_NAME_WIRE_MAX / 2 + 2 | each label has two octets or more, but for the root
+dns_build_query | while ((k + label) < text) && (name[k + label] != ) | define | all IDEMIP_DNS_NAME_WIRE_MAX | the labels of a name together
+dns_answers_read | for uint16_t n = 0; n < ancount; n++ | packet | n / (IDEMIP_DNS_RR_FIXED_LEN + 1) + 1 : len | each record has a name of one octet and ten more, and the first bad one ends the walk
+dns_opt_read | for uint32_t n = 0u; n < skip; n++ | packet | n / (IDEMIP_DNS_RR_FIXED_LEN + 1) + 1 : len | each record has a name of one octet and ten more, and the first bad one ends the walk
+dns_opt_read | for uint16_t n = 0u; n < arcount; n++ | packet | n / (IDEMIP_DNS_RR_FIXED_LEN + 1) + 1 : len | each record has a name of one octet and ten more, and the first bad one ends the walk
+dns_take | while (text < (DNS_NAME_BYTES - 1u)) && (name[text] != ) | define | DNS_NAME_BYTES
+
+[src/dns/resolver.c]
+idemip_resolver_udp_in | size idemip_bytes_eq rslv_width(args.ipv6) | define | IDEMIP_IP6_ADDR_LEN | 4 or 16
+rslv_is_repeated | size idemip_bytes_eq sizeof one->addr | define | IDEMIP_IP6_ADDR_LEN | the address of a server
+rslv_unchanged | size idemip_bytes_eq width | define | IDEMIP_IP6_ADDR_LEN | 4 or 16
+rslv_is_repeated | for uint8_t i = 0u; i < count; i++ | define | RSLV_ROWS
+rslv_read | while ctx->have >= IDEMIP_DNS_TCP_LEN_FIELD | define | IDEMIP_RESOLVER_STREAM_BYTES / IDEMIP_DNS_TCP_LEN_FIELD | each message has its two octets of length
+rslv_reverse4 | for size_t left = IDEMIP_DNS_A_RDLEN; left != 0u; left-- | define | IDEMIP_DNS_A_RDLEN
+rslv_reverse6 | for size_t left = IDEMIP_DNS_ADDR_LEN; left != 0u; left-- | define | IDEMIP_DNS_ADDR_LEN
+
+[src/icmp/icmp6_in.c]
+icmp6_in_refill | while elapsed >= (uint32_t)IDEMIP_ICMP6_ERR_TOKEN_MS && ctx->tokens < (uint8_t)IDEMIP_ICMP6_ERR_BUCKET | define | IDEMIP_ICMP6_ERR_BUCKET
+
+[src/icmp/icmp_ext.c]
+idemip_icmp_ext_valid | while at < ext_len | packet | n / IDEMIP_ICMP_EXT_OBJ_HDR_LEN : ext_len | each object has a header of four octets
+
+[src/icmp/icmp_in.c]
+icmp_in_refill | while elapsed >= (uint32_t)IDEMIP_ICMP4_ERR_TOKEN_MS && ctx->tokens < (uint8_t)IDEMIP_ICMP4_ERR_BUCKET | define | IDEMIP_ICMP4_ERR_BUCKET
+
+[src/icmp/icmp_probe.c]
+probe_parse | for size_t at = IDEMIP_ICMP_EXT_HDR_LEN; at < ext_len; at += (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = ext + at, .width = MMGR_ENDIAN_16) | packet | n / IDEMIP_ICMP_EXT_OBJ_HDR_LEN : ext_len | each object has a header of four octets
+probe_if_addr6 | for uint8_t slot = 0u; slot < (uint8_t)IDEMIP_IP6_ADDRESSES; slot++ | define | IDEMIP_IP6_ADDRESSES
+probe_local | for uint8_t index = 0u; index < (uint8_t)IDEMIP_NETIF_COUNT; index++ | define | IDEMIP_NETIF_COUNT
+
+[src/icmp/icmpv6.c]
+icmp6_nd_opts_ok | while at != len | packet | n / 8 + 1 : c->len | each option has eight octets or more
+icmp6_ra_flags_ext | while at != c->len | packet | n / 8 : c->len | each option has eight octets or more
+
+[src/icmp/irdp_host.c]
+irdp_host_left_behind | while at < IRDP_HOST_ROWS && (IRDP_HOST_AT(work, at)->told_addr == 0u || (irdp_host_usable(IRDP_HOST_AT(work, at)) && IRDP_HOST_AT(work, at)->told_addr == IRDP_HOST_AT(work, at)->addr)) | define | IRDP_HOST_ROWS
+irdp_host_untold | while at < IRDP_HOST_ROWS && (!irdp_host_usable(IRDP_HOST_AT(work, at)) || (IRDP_HOST_AT(work, at)->told_addr != 0u && IRDP_HOST_AT(work, at)->told_rank == irdp_host_rank(work, at))) | define | IRDP_HOST_ROWS
+irdp_host_is_neighbor | for uint8_t i = 0u; i < cfg->count; i++ | config | 255 | the count of the configuration has one octet
+idemip_irdp_host_receive | for uint8_t i = 0u; i < args->msg[IDEMIP_IRDP_OFF_COUNT]; i++ | packet | 255 | Num Addrs has one octet, RFC 1256 sec 3
+
+[src/icmp/irdp_router.c]
+irdp_cfg_ok | for uint8_t at = 0u; at < cfg->count; at++ | config | 255 | the count of the configuration has one octet
+irdp_next | while at < count && ((list[at].hidden && kind != IRDP_WITHDRAWAL) || !irdp_address_ok(&list[at])) | config | 255 | the count of the configuration has one octet
+irdp_is_neighbor | for uint8_t at = 0u; at < cfg->count && !found; at++ | config | 255 | the count of the configuration has one octet
+irdp_is_broadcast | for uint8_t at = 0u; at < cfg->count && !found; at++ | config | 255 | the count of the configuration has one octet
+idemip_irdp_router_build | while at < count && cap - len >= IDEMIP_IRDP_ENTRY_BYTES | config | 255 | the count of the configuration has one octet
+
+[src/igmp/igmp.c]
+igmp_row_of | for uint8_t i = 0u; i < n; i++ | define | IGMP_RTX_SOURCES | the longer one of the two lists of a group
+igmp_pick_count | for uint8_t i = 0u; i < n; i++ | define | IGMP_RTX_SOURCES | the longer one of the two lists of a group
+igmp_rtx_purge | for uint8_t k = 0u; k < g->rtx_count; k++ | define | IGMP_RTX_SOURCES | the longer one of the two lists of a group
+igmp_rtx_need | for uint8_t k = 0u; k < fresh_n; k++ | define | IDEMIP_IGMP_SOURCES
+igmp_rtx_need | for uint8_t k = 0u; k < g->src_count; k++ | define | IDEMIP_IGMP_SOURCES
+igmp_change_fire | for uint8_t k = 0u; k < g->rtx_count; k++ | define | IGMP_RTX_SOURCES | the longer one of the two lists of a group
+igmp_store | for uint8_t k = 0u; k < fresh_n; k++ | define | IDEMIP_IGMP_SOURCES
+igmp_listen_v3 | for uint8_t k = 0u; k < fresh_n; k++ | define | IDEMIP_IGMP_SOURCES
+igmp_listen_v3 | for uint8_t k = 0u; k < g->src_count; k++ | define | IDEMIP_IGMP_SOURCES
+igmp_same | for uint8_t k = 0u; k < n; k++ | define | IDEMIP_IGMP_SOURCES
+igmp_listen_to | for uint8_t k = 0u; k < nsrc; k++ | caller | 255 | the count of the call has one octet
+igmp_record | for uint16_t k = 0u; k < nsrc; k++ | packet | n / 4 : (size_t)nsrc * 4 | the sources of a query
+igmp_any_queried | for uint16_t k = 0u; k < nsrc; k++ | packet | n / 4 : (size_t)nsrc * 4 | the sources of a query
+igmp_rec_put | for uint8_t k = 0u; k < n; k++ | define | IGMP_RTX_SOURCES | the longer one of the two lists of a group
+igmp_write_general | for uint8_t i = ctx->cursor; i < IDEMIP_IGMP_GROUPS; i++ | define | IDEMIP_IGMP_GROUPS
+igmp_send | while held || igmp_hold(work) | define | 2 * IDEMIP_IGMP_GROUPS + 2 | each message has a record or more, and a group has two at most
+
+[src/ip/ip4_forward.c]
+ip4_forward_source_route | while i < n | define | IDEMIP_IP4_HDR_MAX - IDEMIP_IPV4_HDR_LEN | each option has one octet or more
+
+[src/ip/ip4_forward_options.c]
+ip4_forward_options_at | while option.at < len && area[option.at] == (uint8_t)IDEMIP_IP4_OPT_NOP | define | IDEMIP_IP4_HDR_MAX - IDEMIP_IPV4_HDR_LEN | each option has one octet or more
+idemip_ip4_forward_options_next | while option.len != 0u && !option.bad | define | IDEMIP_IP4_HDR_MAX - IDEMIP_IPV4_HDR_LEN | each option has one octet or more
+idemip_ip4_forward_options_update | while at.len != 0u && !at.bad | define | IDEMIP_IP4_HDR_MAX - IDEMIP_IPV4_HDR_LEN | each option has one octet or more
+ip4_forward_options_collect | for ; at.len != 0u && !at.bad; at = ip4_forward_options_at(area, len, at.at + at.len) | define | IDEMIP_IP4_HDR_MAX - IDEMIP_IPV4_HDR_LEN | each option has one octet or more
+idemip_ip4_forward_options_here | while step.found && ip4_forward_options_own(netif, step.address) | define | (IDEMIP_IP4_HDR_MAX - IDEMIP_IPV4_HDR_LEN) / 4 | each turn takes one address of the route
+idemip_ip4_forward_options_reply | while at.len != 0u && !at.bad | define | IDEMIP_IP4_HDR_MAX - IDEMIP_IPV4_HDR_LEN | each option has one octet or more
+
+[src/ip/ip4_frag.c]
+ip4_frag_copy_options | while i < hdr_len | define | IDEMIP_IP4_HDR_MAX - IDEMIP_IPV4_HDR_LEN | each option has one octet or more
+
+[src/ip/ip4_reass.c]
+ip4_reass_free_holes | while h != IP4_REASS_NONE | define | IDEMIP_IP4_REASS_HOLES | each row is in the list one time
+ip4_reass_fills | while h != IP4_REASS_NONE | define | IDEMIP_IP4_REASS_HOLES | each row is in the list one time
+ip4_reass_frag_link | while cur != IP4_REASS_NONE && IP4_REASS_FRAG_AT(work, cur)->off <= added->off | define | IDEMIP_IP4_REASS_FRAGS | each row is in the list one time
+ip4_reass_end | while f != IP4_REASS_NONE | define | IDEMIP_IP4_REASS_FRAGS | each row is in the list one time
+ip4_reass_holes | while h != IP4_REASS_NONE | define | IDEMIP_IP4_REASS_HOLES | each row is in the list one time
+ip4_reass_write | for uint8_t at = row->frag_head; at != IP4_REASS_NONE; at = IP4_REASS_FRAG_AT(work, at)->next | define | IDEMIP_IP4_REASS_FRAGS | each row is in the list one time
+
+[src/ip/ip4_security.c]
+ip4_security_find | while at < len && options[at] != (uint8_t)IDEMIP_IP4_OPT_EOL && found.fault == NULL | define | IDEMIP_IP4_HDR_MAX - IDEMIP_IPV4_HDR_LEN | each option has one octet or more
+ip4_security_formed | for uint8_t at = IP4_SECURITY_OFF_AUTHORITY; at < len; at++ | define | IDEMIP_IP4_HDR_MAX - IDEMIP_IPV4_HDR_LEN | each option has one octet or more
+ip4_security_in_set | for uint16_t i = 0u; i < set->count && !in; i++ | config | n : set->count | the terms of a label set of the application
+ip4_security_includes | do authority != 0u | define | IDEMIP_IP4_SECURITY_AUTHORITIES / 2048 + 1 | each set of the authorities that are assigned
+
+[src/ip/ip4_source_route.c]
+ip4_source_route_find | while at < len && options[at] != (uint8_t)IDEMIP_IP4_OPT_EOL | define | IDEMIP_IP4_HDR_MAX - IDEMIP_IPV4_HDR_LEN | each option has one octet or more
+ip4_source_route_bad_hop | while hop < route->count | define | IDEMIP_IP4_ROUTE_HOPS
+ip4_source_route_reversed | while left > first | define | IDEMIP_IP4_ROUTE_HOPS
+idemip_ip4_source_route_write | for uint8_t next = 1u; next < route->count; next++ | define | IDEMIP_IP4_ROUTE_HOPS
+
+[src/ip/ip6_frag.c]
+ip6_frag_walk | while idemip_ip6_nh_is_ext(nh) | packet | n / IDEMIP_IP6_EXT_UNIT + 1 : len | each extension header has eight octets or more
+
+[src/ip/ip6_options.c]
+ip6_options_header_over | while at < of->len && !over | packet | n : of->len | a Pad1 option has one octet
+idemip_ip6_options_over | while at < chain->offset && !over | packet | n / IDEMIP_IP6_EXT_UNIT : chain->offset | each extension header has eight octets or more
+
+[src/ip/ip6_packet.c]
+ip6_packet_chain | while at < args->ext_len | caller | n / IDEMIP_IP6_EXT_UNIT : args->ext_len | each extension header has eight octets or more
+
+[src/ip/ip6_path.c]
+path6_owner | for uint8_t slot = 0u; slot < IDEMIP_IP6_ADDRESSES && (on == PATH6_ANY || on == i); slot++ | define | IDEMIP_IP6_ADDRESSES
+
+[src/ip/ip6_reass.c]
+ip6_reass_free_holes | while i != IDEMIP_IP6_REASS_NONE | define | IDEMIP_IP6_REASS_HOLES | each row is in the list one time
+ip6_reass_scan | while cur != IDEMIP_IP6_REASS_NONE | define | IDEMIP_IP6_REASS_FRAGS | each row is in the list one time
+ip6_reass_carve | while cur != IDEMIP_IP6_REASS_NONE | define | IDEMIP_IP6_REASS_HOLES | each row is in the list one time
+ip6_reass_trim | while cur != IDEMIP_IP6_REASS_NONE | define | IDEMIP_IP6_REASS_HOLES | each row is in the list one time
+ip6_reass_write | for uint8_t at = dg->frag_head; at != IDEMIP_IP6_REASS_NONE; at = IP6_REASS_FRAG_AT(work, at)->next | define | IDEMIP_IP6_REASS_FRAGS | each row is in the list one time
+ip6_reass_write | while header < dg->hdr_len | packet | n / IDEMIP_IP6_EXT_UNIT : dg->hdr_len | each extension header has eight octets or more
+ip6_reass_past_end | while cur != IDEMIP_IP6_REASS_NONE | define | IDEMIP_IP6_REASS_FRAGS | each row is in the list one time
+
+[src/ip/ip6_select.c]
+ip6_select_is_lasting | for size_t i = 0u; i < sizeof lasting / sizeof lasting[0]; i++ | table | 4 | the rows of its table
+ip6_select_common_prefix | while (uint8_t)(x & 0x80u) == 0u | constant | 7 | the bits of an octet that is not zero
+ip6_select_local_source | for uint8_t i = 0u; i < count; i++ | define | IDEMIP_IP6_SELECT_SOURCES
+idemip_ip6_select_dest_sort | for uint8_t i = 0u; i < ctx->dests; i++ | define | IDEMIP_IP6_SELECT_DESTS
+idemip_ip6_select_dest_sort | for uint8_t i = 0u; i < ctx->dests; i++ | define | IDEMIP_IP6_SELECT_DESTS
+idemip_ip6_select_dest_sort | for uint8_t j = (uint8_t)(i + 1u); j < ctx->dests; j++ | define | IDEMIP_IP6_SELECT_DESTS
+
+[src/ip/ipv4.c]
+ip4_router_alert | while at < len | define | IDEMIP_IP4_HDR_MAX - IDEMIP_IPV4_HDR_LEN | each option has one octet or more
+
+[src/ip/ipv6.c]
+ip6_opts_refused | while at < last | packet | n : c->len | a Pad1 option has one octet
+ip6_opt_alert | while at < c->len | packet | n : c->len | a Pad1 option has one octet
+ip6_walk | while idemip_ip6_nh_is_ext(c.next_hdr) | packet | n / IDEMIP_IP6_EXT_UNIT + 1 : ctx->len | each extension header has eight octets or more
+
+[src/mld/mld6.c]
+mld6_row_of | for uint8_t i = 0u; i < n; i++ | define | MLD6_RTX_SOURCES | the longer one of the two lists of a group
+mld6_pick_count | for uint8_t i = 0u; i < n; i++ | define | MLD6_RTX_SOURCES | the longer one of the two lists of a group
+mld6_rtx_purge | for uint8_t k = 0u; k < g->rtx_count; k++ | define | MLD6_RTX_SOURCES | the longer one of the two lists of a group
+mld6_rtx_need | for uint8_t k = 0u; k < fresh_n; k++ | define | IDEMIP_MLD6_SOURCES
+mld6_rtx_need | for uint8_t k = 0u; k < g->src_count; k++ | define | IDEMIP_MLD6_SOURCES
+mld6_change_fire | for uint8_t k = 0u; k < g->rtx_count; k++ | define | MLD6_RTX_SOURCES | the longer one of the two lists of a group
+mld6_store | for uint8_t k = 0u; k < fresh_n; k++ | define | IDEMIP_MLD6_SOURCES
+mld6_listen_v2 | for uint8_t k = 0u; k < fresh_n; k++ | define | IDEMIP_MLD6_SOURCES
+mld6_listen_v2 | for uint8_t k = 0u; k < g->src_count; k++ | define | IDEMIP_MLD6_SOURCES
+mld6_same | for uint8_t k = 0u; k < n; k++ | define | IDEMIP_MLD6_SOURCES
+mld6_listen_to | for uint8_t k = 0u; k < nsrc; k++ | caller | 255 | the count of the call has one octet
+mld6_record | for uint16_t k = 0u; k < nsrc; k++ | packet | n / 16 : (size_t)nsrc * 16 | the sources of a query
+mld6_any_queried | for uint16_t k = 0u; k < nsrc; k++ | packet | n / 16 : (size_t)nsrc * 16 | the sources of a query
+mld6_rec_put | for uint8_t k = 0u; k < n; k++ | define | MLD6_RTX_SOURCES | the longer one of the two lists of a group
+mld6_write_general | for uint8_t i = ctx->cursor; i < IDEMIP_MLD6_GROUPS; i++ | define | IDEMIP_MLD6_GROUPS
+mld6_send | while held || mld6_hold(work) | define | 2 * IDEMIP_MLD6_GROUPS + 2 | each message has a record or more, and a group has two at most
+
+[src/nd/dad.c]
+dad_nonce_held | for uint8_t i = 0u; i < e->held; i++ | define | IDEMIP_DAD_NONCES
+
+[src/nd/dnssl.c]
+dnssl_count | while count < DNSSL_ENTRIES && DNSSL_AT(work, count)->len != 0u | define | DNSSL_ENTRIES
+dnssl_same | while at < len && EMBED_CALL(ascii.lower, AsciiCfg, .byte = name[at]) == EMBED_CALL(ascii.lower, AsciiCfg, .byte = other[at]) | define | IDEMIP_DNSSL_NAME_MAX
+dnssl_find | while at < count && (DNSSL_AT(work, at)->len != len || !dnssl_same(DNSSL_AT(work, at)->name, name, len)) | define | DNSSL_ENTRIES
+dnssl_delete | for uint8_t i = index; i + 1u < count; i++ | define | DNSSL_ENTRIES
+dnssl_open | for uint8_t i = count; i > at; i-- | define | DNSSL_ENTRIES
+dnssl_names | while at < bytes && option[at] != 0u | packet | n : bytes | each name has one octet or more
+idemip_dnssl_option_in | for size_t at = 0u; at < names; | packet | n : names | each name has one octet or more
+idemip_dnssl_tick | for uint8_t i = 0u; i < io->names; i++ | define | DNSSL_ENTRIES
+idemip_dnssl_wait | for uint8_t i = 0u; i < io->names; i++ | define | DNSSL_ENTRIES
+
+[src/nd/dnssl.h]
+idemip_dnssl_name_len | while at < most && name[at] != 0u && name[at] <= IDEMIP_DNSSL_LABEL_MAX | define | IDEMIP_DNSSL_NAME_MAX / 2 + 1 | each label has two octets or more
+
+[src/nd/iid.c]
+iid_generate | for uint8_t counter = io->gen_args.dad_counter; counter <= limit; counter++ | define | IID_STABLE_LIMIT + IID_TEMPORARY_LIMIT + 1 | the counter goes up to the limit of its kind
+
+[src/nd/nat64.c]
+nat64_wka_len | for uint32_t at = 0u; at + 4u <= IDEMIP_IP6_ADDR_LEN; at++ | define | IDEMIP_IP6_ADDR_LEN
+nat64_count | while count < NAT64_ENTRIES && NAT64_AT(work, count)->len != 0u | define | NAT64_ENTRIES
+nat64_find | for uint8_t at = 0u; at < count; at++ | define | NAT64_ENTRIES
+nat64_delete_at | for uint8_t at = index; (uint8_t)(at + 1u) < count; at++ | define | NAT64_ENTRIES
+nat64_keep_alone | for uint8_t at = nat64_count(work); at > 0u; at-- | define | NAT64_ENTRIES
+idemip_nat64_extract | for uint8_t at = 0u; at < io->prefixes; at++ | define | NAT64_ENTRIES
+idemip_nat64_tick | for uint8_t at = 0u; at < io->prefixes; at++ | define | NAT64_ENTRIES
+idemip_nat64_wait | for uint8_t at = 0u; at < count; at++ | define | NAT64_ENTRIES
+
+[src/nd/nd6.c]
+nd6_prefix_eq | size idemip_bytes_eq whole | define | IDEMIP_IP6_ADDR_LEN | a part of an address
+nd6_backoff_ms | for uint8_t step = 0u; step < power && timeout < ceiling; step++ | constant | 21 | three times more each turn, up to a word of 32 bits
+nd6_pending_link | while ND6_PENDING_AT(work, t)->next < ND6_PENDINGS | define | ND6_PENDINGS
+nd6_pending_unlink | while t < ND6_PENDINGS | define | ND6_PENDINGS
+nd6_router_round_robin | while i >= ND6_ROUTERS | constant | 1 | the cursor and the counter are each below ND6_ROUTERS
+
+[src/nd/ndp.c]
+ndp_make | while again | define | IDEMIP_IID_IDGEN_RETRIES + IDEMIP_SLAAC_TEMP_IDGEN_RETRIES + 1 | the counter goes up each turn, and no identifier comes past its limit
+ndp_may_be_temporary | for uint8_t i = 0u; i < cfg->temporary_rule_count; i++ | config | 255 | the count of the configuration has one octet
+ndp_rules_ok | for uint8_t i = 0u; i < cfg->temporary_rule_count; i++ | config | 255 | the count of the configuration has one octet
+ndp_option | for size_t at = header; at < args->len; at += idemip_icmp6_nd_opt_len(args->msg + at) | packet | n / 8 : args->len | each option has eight octets or more
+ndp_router_advert | for size_t at = IDEMIP_ICMP6_RA_HDR_LEN; at < args->len; at += idemip_icmp6_nd_opt_len(msg + at) | packet | n / 8 : args->len | each option has eight octets or more
+ndp_take_nat64 | for uint8_t i = 0u; i < dns->count; i++ | define | IDEMIP_DNS_ADDRESSES
+
+[src/nd/ra.c]
+ra_seconds | while rest >= 1000u | constant | 8 | each turn leaves less than one part in 1000 of a word of 64 bits
+ra_search_ok | for size_t at = 0u; ok && at < cfg->search_len; | define | IDEMIP_RA_OPTIONS_BYTES
+ra_code | while code < RA_CODES && ra_code_len[code] != len | define | RA_CODES
+ra_free_slot | while at < RA_SLOTS && RA_AT(work, at)->state != RA_FREE | define | RA_SLOTS
+ra_next_item | while at < RA_SLOTS && (RA_AT(work, at)->state == RA_FREE || (!all && RA_AT(work, at)->kind != IDEMIP_RA_ROUTE)) | define | RA_SLOTS
+ra_slla_units | while at < args->len && args->msg[at] != IDEMIP_ICMP6_ND_OPT_SLLA | packet | n / 8 : args->len | each option has eight octets or more
+idemip_ra_check | while at < args->len | packet | n / 8 : args->len | each option has eight octets or more
+idemip_ra_build | while slot < RA_SLOTS && ra_item_bytes(RA_AT(work, slot)) <= cap - len | define | RA_SLOTS
+
+[src/nd/rdnss.c]
+rdnss_count | while n < RDNSS_ENTRIES && RDNSS_AT(work, n)->used | define | RDNSS_ENTRIES
+rdnss_find_addr | for uint8_t i = 0; i < count; i++ | define | RDNSS_ENTRIES
+rdnss_delete_at | for uint8_t i = index; (uint8_t)(i + 1u) < count; i++ | define | RDNSS_ENTRIES
+rdnss_soonest | for uint8_t i = 0; i < count; i++ | define | RDNSS_ENTRIES
+rdnss_insert_at | for uint8_t i = count; i > index; i-- | define | RDNSS_ENTRIES
+idemip_rdnss_option_in | for uint8_t i = 0; i < addresses; i++ | packet | 127 | the Length of an option has one octet, and an address takes two of its units
+idemip_rdnss_option_in | for uint8_t i = 0; i < addresses; i++ | packet | 127 | the Length of an option has one octet, and an address takes two of its units
+idemip_rdnss_tick | for uint8_t i = 0; i < count; i++ | define | RDNSS_ENTRIES
+idemip_rdnss_wait | for uint8_t i = 0u; i < count; i++ | define | RDNSS_ENTRIES
+
+[src/netif/ip4_config.c]
+conf_servers | for uint8_t i = 0u; i < count; i++ | define | IDEMIP_DHCP4_DNS_MAX
+conf_route | for uint8_t i = 0u; i < ctx->route_count; i++ | define | IDEMIP_DHCP4_ROUTE_MAX
+conf_defaults | for IrdpHost.change(ctx->cfg.irdp_host); list->status == IDEMIP_OK; IrdpHost.change(ctx->cfg.irdp_host) | define | 2 * IDEMIP_IRDP_HOST_ROUTERS | a row says one time that a router went and one time that one came
+conf_advertised | for uint8_t i = 0u; i < count; i++ | config | 255 | the count of the configuration has one octet
+
+[src/netif/ip6_subnets.c]
+subs_step | while (set & ((uint32_t)1u << index)) == 0u | constant | 32 | the bits of a set that is not empty
+idemip_ip6_subnets_if_bind | while ((uint32_t)1u << bits) < ctx->numbers | constant | 8 | four bits of a word each turn
+idemip_ip6_subnets_learn | for uint8_t i = 0u; i < args->count; i++ | caller | 255 | the count of the call has one octet
+
+[src/netif/netif.c]
+netif_addr4_slot | while slot < IDEMIP_IP4_ADDRESSES && netif_addr4_at(work, index, slot).addr != addr | define | IDEMIP_IP4_ADDRESSES
+
+[src/pmtu/pmtu4.c]
+pmtu4_above | for uint8_t i = (uint8_t)IDEMIP_PMTU4_PLATEAUS; i-- > 0u; | define | IDEMIP_PMTU4_PLATEAUS
+
+[src/pmtu/pmtu6.c]
+idemip_pmtu6_destination | while idemip_ip6_nh_is_ext(type) && at + IDEMIP_IP6_EXT_UNIT <= quoted | packet | n / IDEMIP_IP6_EXT_UNIT : quoted | each extension header has eight octets or more
+
+[src/tcp/tcp.c]
+idemip_tcp_wnd_shift | while shift < (uint8_t)IDEMIP_TCP_WS_MAX && (wnd >> shift) > 0xFFFFu | define | IDEMIP_TCP_WS_MAX
+
+[src/tcp/tcp_ao.c]
+tcp_ao_matches | size idemip_bytes_eq tcp_ao_addr_len(pair->ip_version) | define | IDEMIP_TCP_AO_ADDR_BYTES | 4 or 16
+tcp_ao_overlaps | size idemip_bytes_eq tcp_ao_addr_len(a->ip_version) | define | IDEMIP_TCP_AO_ADDR_BYTES | 4 or 16
+tcp_ao_prefix_eq | size idemip_bytes_eq whole | define | IDEMIP_TCP_AO_ADDR_BYTES | a part of an address
+tcp_ao_scan | while at < hdr_len && seg[at] != IDEMIP_TCP_OPT_END | define | IDEMIP_TCP_OPTS_MAX | each option has one octet or more
+
+[src/tcp/tcp_in.c]
+idemip_tcp_in_parse | while idemip_tcp_opt_next(&w) | define | IDEMIP_TCP_OPTS_MAX | each option has one octet or more
+idemip_tcp_in_parse | for uint8_t b = 0u; b < io->opts.sack_blocks; b++ | define | IDEMIP_TCP_SACK_BLOCKS_MAX
+tcp_in_sacked_trim | while i < io->ctl.sacked_count | define | IDEMIP_TCP_SACK_RANGES
+tcp_in_sacked_add | while i < io->ctl.sacked_count | define | IDEMIP_TCP_SACK_RANGES
+tcp_in_sacked_add | for uint8_t k = 1u; k < slot; k++ | define | IDEMIP_TCP_SACK_RANGES
+tcp_in_sack_update | for uint8_t b = 0u; b < io->opts.sack_blocks; b++ | define | IDEMIP_TCP_SACK_BLOCKS_MAX
+tcp_in_sacked_octets | for uint8_t i = 0u; i < io->ctl.sacked_count; i++ | define | IDEMIP_TCP_SACK_RANGES
+idemip_tcp_accecn_option_plan | for uint8_t at = 0u; at < count; at++ | constant | 3 | the counters of RFC 9768 sec 3.2.3
+idemip_tcp_accecn_option_put | for uint8_t index = 0u; index < count; index++ | constant | 3 | the counters of RFC 9768 sec 3.2.3
+
+[src/tcp/tcp_out.c]
+tcp_out_rack_resent | while more | define | IDEMIP_TCP_RACK_SEGS + 1 | a segment can be split one time
+tcp_out_rack_segs_sacked | for uint8_t left = io->ctl.rack_count; left != 0u; left-- | define | IDEMIP_TCP_RACK_SEGS
+tcp_out_rack_rto | for uint8_t left = io->ctl.rack_count; left != 0u; left-- | define | IDEMIP_TCP_RACK_SEGS
+tcp_out_rack_rto | for uint8_t left = io->ctl.rack_count; left != 0u; left-- | define | IDEMIP_TCP_RACK_SEGS
+tcp_out_put_opts | for uint8_t i = 0u; i < blocks; i++ | define | IDEMIP_TCP_SACK_BLOCKS_MAX
+tcp_out_cubic_k | for uint32_t bit = 1u << 20; bit != 0u; bit >>= 1 | constant | 21 | the bits of the root
+tcp_out_board_load | for uint8_t i = 0u; i < ranges; i++ | define | IDEMIP_TCP_SACK_RANGES
+tcp_out_hole_end | for uint8_t i = 0u; i < board->count; i++ | define | IDEMIP_TCP_SACK_RANGES
+tcp_out_board_sacked | for uint8_t i = 0u; i < board->count; i++ | define | IDEMIP_TCP_SACK_RANGES
+tcp_out_lost | for uint8_t i = 0u; i < board->count; i++ | define | IDEMIP_TCP_SACK_RANGES
+tcp_out_pipe | while at < board->flight | define | IDEMIP_TCP_SACK_RANGES + 1 | a hole ahead of each range, and one behind the last
+tcp_out_sack_hole | while at < board->top | define | IDEMIP_TCP_SACK_RANGES + 1 | a hole ahead of each range, and one behind the last
+tcp_out_sack_rescue | while at < board->flight | define | IDEMIP_TCP_SACK_RANGES + 1 | a hole ahead of each range, and one behind the last
+tcp_out_lost_end | while at < board->top | define | IDEMIP_TCP_SACK_RANGES + 1 | a hole ahead of each range, and one behind the last
+tcp_out_rack_sacked_in | for uint8_t i = 0u; i < board->count; i++ | define | IDEMIP_TCP_SACK_RANGES
+tcp_out_rack_unsacked | for uint8_t i = 0u; i < board->count; i++ | define | IDEMIP_TCP_SACK_RANGES
+tcp_out_rack_inflight | for uint8_t left = io->ctl.rack_count; left != 0u; left-- | define | IDEMIP_TCP_RACK_SEGS
+tcp_out_rack_next | for uint8_t left = io->ctl.rack_count; left != 0u; left-- | define | IDEMIP_TCP_RACK_SEGS
+tcp_out_rack_min_rtt | for uint8_t left = io->ctl.rack_count; left != 0u; left-- | define | IDEMIP_TCP_RACK_SEGS
+tcp_out_rack_deliver | for uint8_t left = io->ctl.rack_count; left != 0u; left-- | define | IDEMIP_TCP_RACK_SEGS
+tcp_out_rack_deliver | while io->ctl.rack_count != 0u && (int32_t)(io->vars.snd_una - io->ctl.rack_seg_end[io->ctl.rack_head]) >= 0 | define | IDEMIP_TCP_RACK_SEGS
+tcp_out_rack_detect | for uint8_t left = io->ctl.rack_count; left != 0u; left-- | define | IDEMIP_TCP_RACK_SEGS
+tcp_out_tlp_probe | while walk != io->ctl.rack_tail | define | IDEMIP_TCP_RACK_SEGS
+tcp_out_accecn_option | for uint8_t left = blocks;; left-- | define | IDEMIP_TCP_SACK_BLOCKS_MAX + 1
+tcp_out_data_end | while at != IDEMIP_TCP_PCB_NONE | define | IDEMIP_TCP_SEGS | each row is in the list one time
+tcp_out_gather | while at != IDEMIP_TCP_PCB_NONE && done < len | define | IDEMIP_TCP_SEGS | each row is in the list one time
+tcp_out_release | while tp->info.unsent != IDEMIP_TCP_PCB_NONE | define | IDEMIP_TCP_SEGS | each row is in the list one time
+tcp_out_go_back | for uint8_t i = 0u; i < io->ctl.sacked_count; i++ | define | IDEMIP_TCP_SACK_RANGES
+tcp_out_rack_any_lost | for uint8_t i = 0u; i < io->ctl.rack_count; i++ | define | IDEMIP_TCP_RACK_SEGS
+tcp_out_push | while open && tcp_out_next(work, way, (embed_bool)(force && !any)) | caller | n + 2 : tcp_out_data_end(work) - io->vars.snd_una | each segment has one octet or more that the peer did not acknowledge, but for a FIN and an ACK
+tcp_out_rack_too_long | for uint8_t left = io->ctl.rack_count; left != 0u; left-- | define | IDEMIP_TCP_RACK_SEGS
+
+[src/tcp/tcp_pcb.c]
+tcp_pcb_addr_eq | size idemip_bytes_eq (size_t)n | define | IDEMIP_TCP_PCB_ADDR_BYTES | 4 or 16
+tcp_pcb_addr_unspecified | size idemip_bytes_zero (size_t)n | define | IDEMIP_TCP_PCB_ADDR_BYTES | 4 or 16
+tcp_pcb_oos_block | while cur != IDEMIP_TCP_PCB_NONE | define | IDEMIP_TCP_OOSEQ_SEGS | each row is in the list one time
+
+[src/udp/udp_options.c]
+udp_opt_walk | while walk->at < walk->limit | packet | n : walk->limit - walk->at | a NOP has one octet
+idemip_udp_options_crc32c | for size_t i = 0u; i < len; i++ | packet | n : len | one octet each turn
+
+[src/udp/udp_out.c]
+udp_out_run | while !last | caller | n / 8 + 1 : ctx->total | each fragment has eight octets or more, but for the last
+
+[src/udp/udp_reass.c]
+udp_reass_same | size idemip_bytes_eq addr_len | define | IDEMIP_IP6_ADDR_LEN | 4 or 16
+udp_reass_fit | for uint8_t at = 0u; at < row->ranges; at++ | define | IDEMIP_UDP_REASS_FRAGS
+
+[src/ip/ip6_addr.h]
+idemip_ip6_addr_leading_zero | size idemip_bytes_zero n | define | IDEMIP_IP6_ADDR_LEN | a part of an address
+idemip_ip6_addr_prefix_eq | size idemip_bytes_eq whole | define | IDEMIP_IP6_ADDR_LEN | a part of an address
+
+[src/nd/slaac.c]
+slaac_prefix_eq | size idemip_bytes_eq whole | define | IDEMIP_IP6_ADDR_LEN | a part of an address
+
+[src/raw/raw_pcb.c]
+raw_pcb_is_any | size idemip_bytes_zero len | define | IDEMIP_IP6_ADDR_LEN | 4 or 16
+raw_pcb_score | size idemip_bytes_eq len | define | IDEMIP_IP6_ADDR_LEN | 4 or 16
+
+[src/udp/udp_pcb.c]
+udp_pcb_addr_any | size idemip_bytes_zero (size_t)n | define | IDEMIP_UDP_PCB_ADDR_BYTES | 4 or 16
+udp_pcb_addr_eq | size idemip_bytes_eq (size_t)n | define | IDEMIP_UDP_PCB_ADDR_BYTES | 4 or 16

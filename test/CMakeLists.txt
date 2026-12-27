@@ -20,6 +20,34 @@ set(IDEMIP_UNITY_RB "${unity_SOURCE_DIR}/auto/generate_test_runner.rb")
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set(IDEMIP_HARNESS "${CMAKE_CURRENT_SOURCE_DIR}/harness.py")
 
+# The build that measures the time of each call. wrap.py reads the entries of the library, and writes one stub for each and
+# the options that send the calls to them. The linker reads the options from a file.
+if(IDEMIP_WCET)
+    set(IDEMIP_WCET_DIR "${CMAKE_BINARY_DIR}/wcet")
+    add_custom_command(
+        OUTPUT "${IDEMIP_WCET_DIR}/stubs.S" "${IDEMIP_WCET_DIR}/wrap.args" "${IDEMIP_WCET_DIR}/names.txt"
+        COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/wcet/wrap.py" "${CMAKE_NM}" $<TARGET_FILE:idemip>
+                "${CMAKE_SOURCE_DIR}/src" "${IDEMIP_WCET_DIR}"
+        DEPENDS idemip "${CMAKE_CURRENT_SOURCE_DIR}/wcet/wrap.py"
+        COMMENT "idemIP: writing a stub for each entry"
+        VERBATIM
+    )
+    foreach(kind IN ITEMS suite program)
+        add_library(idemip_wcet_${kind} OBJECT "${CMAKE_CURRENT_SOURCE_DIR}/wcet/wcet_hook.c" "${IDEMIP_WCET_DIR}/stubs.S")
+        target_include_directories(idemip_wcet_${kind} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${unity_SOURCE_DIR}/src")
+        target_link_libraries(idemip_wcet_${kind} PRIVATE idemip idemip_warnings)
+        target_compile_definitions(idemip_wcet_${kind} PRIVATE _POSIX_C_SOURCE=200809L)
+    endforeach()
+    target_compile_definitions(idemip_wcet_suite PRIVATE IDEMIP_WCET_UNITY=1)
+endif()
+function(idemip_time_the_calls target kind)
+    if(IDEMIP_WCET)
+        target_sources(${target} PRIVATE $<TARGET_OBJECTS:idemip_wcet_${kind}>)
+        target_link_options(${target} PRIVATE "LINKER:@${IDEMIP_WCET_DIR}/wrap.args")
+        set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${IDEMIP_WCET_DIR}/wrap.args")
+    endif()
+endfunction()
+
 # test/ is exempt from the src/ style rules, so a suite reads as plain host C.
 file(GLOB_RECURSE IDEMIP_SUITE_SOURCES CONFIGURE_DEPENDS
      "${CMAKE_CURRENT_SOURCE_DIR}/unit/*/test_*/test_*.c"
@@ -302,6 +330,11 @@ foreach(suite_src ${IDEMIP_SUITE_SOURCES})
         endforeach()
     endif()
 
+    # A suite of an accelerator has its own copy of the units that it tests, and a stub would take the one of the library.
+    if(NOT suite_name MATCHES "_engine$")
+        idemip_time_the_calls(${suite_name} suite)
+    endif()
+
     set_target_properties(${suite_name} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/test")
 
     add_test(NAME ${suite_name} COMMAND ${suite_name})
@@ -337,6 +370,7 @@ target_compile_definitions(fuzz_replay PRIVATE IDEMIP_FUZZ_STANDALONE=1)
 target_include_directories(fuzz_replay PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(fuzz_replay PRIVATE idemip idemip_warnings idemip_test_program idemip_host_hooks)
 add_dependencies(fuzz_replay fuzz_corpus_files)
+idemip_time_the_calls(fuzz_replay program)
 set_target_properties(fuzz_replay PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/test")
 add_test(NAME fuzz_corpus COMMAND ${CMAKE_COMMAND}
          -DIDEMIP_REPLAY=$<TARGET_FILE:fuzz_replay> -DIDEMIP_CORPUS=${IDEMIP_FUZZ_CORPUS}
@@ -359,6 +393,7 @@ target_compile_definitions(message_replay PRIVATE IDEMIP_FUZZ_STANDALONE=1)
 target_include_directories(message_replay PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(message_replay PRIVATE idemip idemip_warnings idemip_test_program idemip_host_hooks)
 add_dependencies(message_replay message_corpus_files)
+idemip_time_the_calls(message_replay program)
 set_target_properties(message_replay PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/test")
 add_test(NAME message_corpus COMMAND ${CMAKE_COMMAND}
          -DIDEMIP_REPLAY=$<TARGET_FILE:message_replay> -DIDEMIP_CORPUS=${IDEMIP_MESSAGE_CORPUS}

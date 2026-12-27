@@ -1,0 +1,20 @@
+// idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
+//
+// The counter that tools/dev_env/wcet_count.py puts into each loop of a copy of src/.
+//
+// test/ is exempt from the src/ style rules, so this reads as plain host C.
+
+#ifndef IDEMIP_TEST_WCET_WCET_TURNS_H
+#define IDEMIP_TEST_WCET_WCET_TURNS_H
+
+#include "src/idemip_config.h"
+
+// Loop @p loop is in its turn @p turns, and its ceiling is @p top.
+void wcet_turn(uint32_t loop, uint64_t turns, uint64_t top);
+
+// The size @p size of a span, whose ceiling is @p top. It has its number in the same row as a loop. The return is the
+// size.
+size_t wcet_size(uint32_t loop, uint64_t top, size_t size);
+
+#endif // IDEMIP_TEST_WCET_WCET_TURNS_H

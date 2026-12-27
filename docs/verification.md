@@ -38,7 +38,21 @@ The rows are the objectives of DO-178C Tables A-5 to A-7 that the code can answe
 | The compiler (DO-330, ISO 26262-8 11) | The builds of the compilers replay the same inputs and must do the same, and the code of Clang must be the one that its IR gives. A fault that each compiler has in the same way does not show | done |
 | Robust against input that is not valid (A-6 2 and 4) | Cases for each operand that is not valid, the sanitizers, the vectors that a peer forged in Project Wycheproof, and the fuzzer on the receive path and on each parser of a whole message                                                                                                       | in work |
 | Accurate: stack (A-5 6)                              | No function calls itself, and the deepest call has 3960 octets of stack: GCC, `-O2`, x86-64, with no driver and no interrupt. CI fails over 4096                                                                                                                                               | done    |
-| Accurate: time and overflow (A-5 6)                  | The undefined behavior sanitizer, and the determinism builds. `src/crypto` has no divide instruction. A bound of the time of each call is open                                                                                                                                                 | in work |
+| Accurate: time (A-5 6) | [Timing and worst-case execution time](wcet.md): a ceiling or a class for each loop, the symbolic bound of each entry, and the worst time that the tests saw. CI counts the turns of each loop against its ceiling, and measures each entry again. No target is measured, and no test makes each table full at the same time | in work |
+| Accurate: overflow (A-5 6) | The undefined behavior sanitizer, and the determinism builds. `src/crypto` has no divide instruction | done |
+
+### Timing
+
+DO-178C sec 6.3.4 f asks for the worst-case execution timing. [wcet.md](wcet.md) has two answers, and this is what each one proves:
+
+- **The bound in turns** comes from the source, and it holds for each target. `tools/dev_env/wcet.py --check` fails for a loop with
+  no ceiling and for a function that calls itself. A person wrote the ceiling of each loop whose head does not have it, so each of those is a claim. The job `turns`
+  puts a counter into each loop, and no loop goes over its ceiling in any suite or corpus. That is a test, and not a proof.
+- **The time** is a measurement by the monotonic clock. The job `times` measures each entry again, and it fails for one that takes
+  ten times its time in the table.
+
+What is open: the time on a target, a run with each table full at the same time, and the loops of MMgr, which are in the time and not
+in the turns.
 
 ### The code that no test reaches
 

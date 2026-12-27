@@ -11,7 +11,7 @@ after its own steps, so the compiler, the flags and the runner are the ones of t
     python test/build_proof.py sanitizers build/all --tree ~/idemip_harness/sanitizers
 
 The jobs are warnings, cases, runners, sanitizers, coverage, conditions, marks, objects, fuzz, verify-behavior,
-verify-ir, verify-code, vectors and each. A directory of a build is relative to the tree.
+verify-ir, verify-code, wcet-turns, wcet-times, vectors and each. A directory of a build is relative to the tree.
 This tool writes in the tree, so it needs a copy, or the checkout of CI.
 """
 import argparse
@@ -86,6 +86,15 @@ def swapped(name, old, new, ahead):
         assert text.count(old) == 1, (name, old, text.count(old))
         at = text.index("\n", text.rindex("#include ")) + 1
         return name, text[:at] + ahead + text[at:].replace(old, new)
+    return plant
+
+
+def once(name, old, new):
+    """The first place that has @p old gets @p new."""
+    def plant(tree):
+        text = tree.read(name)
+        assert old in text, (name, old)
+        return name, text.replace(old, new, 1)
     return plant
 
 
@@ -189,6 +198,20 @@ def jobs(tree):
             ("a divide in the cryptography", behind("src/crypto/pqc/ml_kem.c", "\nuint32_t idemip_planted(uint32_t secret, uint32_t by);\n"
              "uint32_t idemip_planted(uint32_t secret, uint32_t by)\n{\n    return secret % by;\n}\n"),
              r"idemip_planted: it divides, and src/crypto has no divide"),
+        ]),
+        # The tree has the counters, and the build beside it has the loops that this one does not run.
+        "wcet-turns": ([tree.make(), [sys.executable, "test/wcet/run.py", "turns", tree.build],
+                        [sys.executable, "tools/dev_env/wcet_count.py", "read", tree.build + "/turns", "../turns2/" + tree.build + "/turns"]], [
+            ("a ceiling below what a loop does", once("src/arp/arp_table.c", "(uint64_t)(IDEMIP_ARP_ENTRIES)", "(uint64_t)(2)"),
+             r"src/arp/arp_table\.c:\d+ \w+: \d+ turns in \w+\.turns, and the ceiling is 2"),
+            # The build beside this one has no RACK, so nothing else counts this loop.
+            ("a loop that no program enters", once("src/tcp/tcp_out.c", "while (more)\n    { wcet_turn(", "while (more)\n    { if (0) wcet_turn("),
+             r"src/tcp/tcp_out\.c:\d+ tcp_out_rack_resent: no program enters the loop"),
+        ]),
+        "wcet-times": ([tree.make(), [sys.executable, "test/wcet/run.py", "times", tree.build, "--runs", "3"],
+                        [sys.executable, "tools/dev_env/wcet.py", "--against", tree.build + "/wcet"]], [
+            ("an entry that got much slower", in_function("src/nd/nat64.c", "idemip_nat64_extract", "    volatile uint32_t planted = 0u;\n"
+             "    for (uint32_t i = 0u; i < 40000u; i++)\n    {\n        planted += i;\n    }\n"), r"Nat64\.extract took \d+ ns"),
         ]),
         "conditions": ([tree.make(SUITE), tree.test(), CONDITIONS + [tree.build]], [
             ("a condition with no effect of its own, on branches that are all taken", in_library(MASKED), 8),

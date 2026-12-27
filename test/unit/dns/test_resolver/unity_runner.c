@@ -29,6 +29,7 @@ extern void test_a_server_of_two_sources_has_one_place(void);
 extern void test_a_source_has_a_bound_and_the_table_has_one(void);
 extern void test_a_link_local_server_has_the_zone_of_its_interface(void);
 extern void test_a_question_does_not_have_the_port_of_a_binding(void);
+extern void test_the_ports_go_round_at_the_end_of_their_range(void);
 extern void test_each_question_has_its_own_port_and_id(void);
 extern void test_an_entry_with_no_borrow_does_nothing(void);
 extern void test_an_entry_before_its_bind_is_refused(void);
@@ -105,15 +106,16 @@ int main(void)
   run_test(test_a_server_of_two_sources_has_one_place, "test_a_server_of_two_sources_has_one_place", 193);
   run_test(test_a_source_has_a_bound_and_the_table_has_one, "test_a_source_has_a_bound_and_the_table_has_one", 206);
   run_test(test_a_link_local_server_has_the_zone_of_its_interface, "test_a_link_local_server_has_the_zone_of_its_interface", 225);
-  run_test(test_a_question_does_not_have_the_port_of_a_binding, "test_a_question_does_not_have_the_port_of_a_binding", 270);
-  run_test(test_each_question_has_its_own_port_and_id, "test_each_question_has_its_own_port_and_id", 301);
-  run_test(test_an_entry_with_no_borrow_does_nothing, "test_an_entry_with_no_borrow_does_nothing", 333);
-  run_test(test_an_entry_before_its_bind_is_refused, "test_an_entry_before_its_bind_is_refused", 348);
-  run_test(test_a_learn_with_a_bad_operand_is_refused, "test_a_learn_with_a_bad_operand_is_refused", 388);
-  run_test(test_a_name_that_is_no_name_is_refused, "test_a_name_that_is_no_name_is_refused", 410);
-  run_test(test_a_question_with_no_server_has_no_work, "test_a_question_with_no_server_has_no_work", 429);
-  run_test(test_a_tcb_of_another_unit_is_not_owned, "test_a_tcb_of_another_unit_is_not_owned", 445);
-  run_test(test_a_datagram_with_a_missing_part_is_refused, "test_a_datagram_with_a_missing_part_is_refused", 460);
+  run_test(test_a_question_does_not_have_the_port_of_a_binding, "test_a_question_does_not_have_the_port_of_a_binding", 293);
+  run_test(test_the_ports_go_round_at_the_end_of_their_range, "test_the_ports_go_round_at_the_end_of_their_range", 322);
+  run_test(test_each_question_has_its_own_port_and_id, "test_each_question_has_its_own_port_and_id", 347);
+  run_test(test_an_entry_with_no_borrow_does_nothing, "test_an_entry_with_no_borrow_does_nothing", 379);
+  run_test(test_an_entry_before_its_bind_is_refused, "test_an_entry_before_its_bind_is_refused", 394);
+  run_test(test_a_learn_with_a_bad_operand_is_refused, "test_a_learn_with_a_bad_operand_is_refused", 434);
+  run_test(test_a_name_that_is_no_name_is_refused, "test_a_name_that_is_no_name_is_refused", 456);
+  run_test(test_a_question_with_no_server_has_no_work, "test_a_question_with_no_server_has_no_work", 475);
+  run_test(test_a_tcb_of_another_unit_is_not_owned, "test_a_tcb_of_another_unit_is_not_owned", 491);
+  run_test(test_a_datagram_with_a_missing_part_is_refused, "test_a_datagram_with_a_missing_part_is_refused", 506);
 
   return UNITY_END();
 }

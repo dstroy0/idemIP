@@ -2667,15 +2667,15 @@ src/dns/resolver.c:rslv_close ef618e03bf7a ac1d28c30a95
 src/dns/resolver.c:rslv_connection 1f246a7ab256 fd4d5107322a
 src/dns/resolver.c:rslv_connections e167f709ffd2 fd4d5107322a
 src/dns/resolver.c:rslv_count 409d56f2d612 fa6e1d0e2fa4
-src/dns/resolver.c:rslv_is_bound 0a5964dc9529 8d8b3ebfbc10
+src/dns/resolver.c:rslv_is_bound 0a5964dc9529 eb58f2218e45
 src/dns/resolver.c:rslv_is_link_local 69d4c7a7d90e f2edb78459c3
 src/dns/resolver.c:rslv_is_repeated 712cd5c1c19a f2edb78459c3
 src/dns/resolver.c:rslv_is_same 4b15dd2fb1f3 04d9d1ace208
 src/dns/resolver.c:rslv_leave f079babf31a4 e8fedc07c210
 src/dns/resolver.c:rslv_open d4e231dc3a35 04d9d1ace208
 src/dns/resolver.c:rslv_path 7186e191e38f 04d9d1ace208
-src/dns/resolver.c:rslv_port 4eaa89756f5e 8d8b3ebfbc10
-src/dns/resolver.c:rslv_random d7ed48bd1f51 c00128277779
+src/dns/resolver.c:rslv_port ca4547c6f4a6 eb58f2218e45
+src/dns/resolver.c:rslv_random d7ed48bd1f51 546571781a8d
 src/dns/resolver.c:rslv_rank 95241d05e174 2dde7d9a5401
 src/dns/resolver.c:rslv_read b3fc8315b3bc b9ade4e89b88
 src/dns/resolver.c:rslv_reverse4 ec7c7346d0ec f218a37a0692
@@ -6917,6 +6917,7 @@ test_resolver.test_a_set_with_another_order_is_another_set
 test_resolver.test_a_tcb_of_another_unit_is_not_owned
 test_resolver.test_an_entry_before_its_bind_is_refused
 test_resolver.test_an_entry_with_no_borrow_does_nothing
+test_resolver.test_the_ports_go_round_at_the_end_of_their_range
 test_resolver.test_the_two_families_of_a_source_are_two_sets
 test_resolver_link.test_a_configuration_with_no_resolver_tells_nobody
 test_resolver_link.test_a_connection_of_the_application_is_news

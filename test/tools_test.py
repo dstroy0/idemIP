@@ -35,7 +35,7 @@ import tempfile
 import threading
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PARTS = ("src", "test", "tools", "docs/learn", "docs/threat-model.md", ".github", "CMakeLists.txt")
+PARTS = ("src", "test", "tools", "docs/learn", "docs/threat-model.md", "docs/wcet.md", "docs/wcet.tsv", ".github", "CMakeLists.txt")
 WORKERS = min(8, os.cpu_count() or 4)
 
 # @c elsewhere has the functions of a gate that another proof drives.
@@ -360,7 +360,67 @@ SECRETS = Gate(
      "It reads the files of this commit. GitHub scans the history, and stops a push that has a token of a service.",
      "A key that a document published is in test/vectors and in the suites, and it is no secret."])
 
-GATES = collections.OrderedDict([("guards", GUARDS), ("deadstate", DEADSTATE), ("counters", COUNTERS), ("entries", ENTRIES),
+LOOP = """
+uint32_t idemip_planted(uint32_t n);
+uint32_t idemip_planted(uint32_t n)
+{
+    uint32_t sum = 0u;
+    %s
+    {
+        sum += n;%s
+    }
+    return sum;
+}
+"""
+
+
+def loop(head, more=""):
+    return add("src/checksum.c", LOOP % (head, more))
+
+
+WCET = Gate(
+    ["tools/dev_env/wcet.py", "--check"], ["tools/dev_env/wcet.py", "tools/dev_env/wcet_code.py"],
+    [
+        Need("a loop with no ceiling", loop("while (sum < n)"), r"src/checksum\.c:\d+ idemip_planted: a loop with no ceiling"),
+        Need("a loop that ends at a NONE value", loop("for (uint32_t i = 0u; i != IDEMIP_PLANTED_NONE; i++)"), r"idemip_planted: a loop with no ceiling"),
+        Need("a loop whose body changes its counter", loop("for (uint32_t i = 0u; i < 4u; i++)", "\n        i -= sum;"),
+             r"idemip_planted: a loop with no ceiling"),
+        Need("a loop that changed its head", swap("src/arp/arp_table.c", "i < (uint8_t)IDEMIP_ARP_ENTRIES", "i < arp_rows()"),
+             r"src/arp/arp_table\.c:\d+ \w+: a loop with no ceiling"),
+        Need("a line of the register with no loop", add("tools/dev_env/wcet_loops.txt", "\n[src/checksum.c]\ngone | while one | constant | 3 | why\n"),
+             r"src/checksum\.c: gone has no such loop"),
+        Need("a line of the register for a loop whose head has the ceiling",
+             lambda tree: (loop("for (uint32_t i = 0u; i < 4u; i++)")(tree),
+                           add("tools/dev_env/wcet_loops.txt", "\n[src/checksum.c]\nidemip_planted | for uint32_t i = 0u; i < 4u; i++ | constant | 9 | why\n")(tree)),
+             r"idemip_planted has its ceiling in its head"),
+        Need("a class that is none", swap("tools/dev_env/wcet_loops.txt", " | caller | ", " | often | "), r"wcet_loops\.txt:\d+: not a function"),
+        Need("a loop that no define bounds, and no reason", add("tools/dev_env/wcet_loops.txt", "\n[src/checksum.c]\ngone | while one | packet | 3\n"),
+             r"needs its reason"),
+        Need("a define that is not there", everywhere("tools/dev_env/wcet_loops.txt", "| IDEMIP_DNS_ADDRESSES", "| IDEMIP_DNS_NOTHING"),
+             r"IDEMIP_DNS_NOTHING has no value"),
+        Need("two ceilings for two loops with one head", swap("tools/dev_env/wcet_loops.txt", "| IDEMIP_DNS_ADDRESSES", "| IDEMIP_DNS_ENTRIES"),
+             r"out_rank4 has two loops with one head and two ceilings"),
+        Need("a function that calls itself", swap("src/checksum.c", "cksum_accum(const ChecksumCtx *c)\n{", "cksum_accum(const ChecksumCtx *c)\n{\n    (void)cksum_accum(c);"),
+             r"a function calls itself: .*cksum_accum > cksum_accum"),
+        Need("a size that changed", swap("src/idemip_config.h", "#define IDEMIP_ARP_ENTRIES 10u", "#define IDEMIP_ARP_ENTRIES 11u"),
+             r"docs/wcet\.tsv is not what src/ gives"),
+        Need("a call that src/ has and the table has not", swap("src/arp/arp_table.c", "void idemip_arp_find(uint8_t *work)\n{",
+                                                                 "void idemip_arp_find(uint8_t *work)\n{\n    idemip_arp_tick(work);"),
+             r"docs/wcet\.tsv is not what src/ gives"),
+        Need("a function that goes to a macro by its name", swap("src/arp/arp_table.c", "void idemip_arp_find(uint8_t *work)\n{",
+                                                                 "void idemip_arp_find(uint8_t *work)\n{\n    EMBED_CALL(idemip_arp_tick, ArpCfg, .x = 1);"),
+             r"docs/wcet\.tsv is not what src/ gives"),
+        Need("a table of the document that a person changed", swap("docs/wcet.md", "| `ArpTable.find` |", "| `ArpTable.found` |"),
+             r"docs/wcet\.md is not what src/ gives"),
+        Need("a document with no marks", swap("docs/wcet.md", "<!-- begin: entries -->", ""), r"the marks of the generated part are not there"),
+    ],
+    ["It reads the text of the code, with each feature on and with no accelerator. Each arm of an if counts.",
+     "That a ceiling is true is a claim. `harness.py wcet turns` tests it over the suites and the corpora, and it is no proof.",
+     "The loops of MMgr are not in the turns. Their time is in what was measured.",
+     "The times of the TSV are of one machine, and this check does not measure."],
+    ("against", "times_of", "read_tsv", "machine_of", "product", "plus", "graph", "reach_of"))
+
+GATES = collections.OrderedDict([("wcet", WCET), ("guards", GUARDS), ("deadstate", DEADSTATE), ("counters", COUNTERS), ("entries", ENTRIES),
                                  ("suites", SUITES), ("quotations", QUOTATIONS), ("marks", MARKS),
                                  ("tables", TABLES), ("sources", SOURCES), ("secrets", SECRETS)])
 

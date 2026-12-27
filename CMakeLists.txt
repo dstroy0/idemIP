@@ -37,6 +37,19 @@ if(IDEMIP_COVERAGE)
     set(IDEMIP_CASE_SELECT ON)
 endif()
 
+# The time of each call of a public entry, by the monotonic clock. test/wcet/wcet.py runs the programs and reads the times.
+# The stubs of the calls are for x86-64 and ELF. LTO has no symbols that the linker can wrap.
+option(IDEMIP_WCET "Measure the time of each call of a public entry that a suite makes" OFF)
+if(IDEMIP_WCET)
+    if(NOT CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|amd64" OR WIN32 OR APPLE)
+        message(FATAL_ERROR "IDEMIP_WCET needs x86-64 and ELF: the stubs of the calls are for them")
+    endif()
+    enable_language(ASM)
+endif()
+
+# The counters of the loops. tools/dev_env/wcet_count.py puts them into the src/ of a copy, and this gives them their unit.
+option(IDEMIP_WCET_COUNT "Link the counters that tools/dev_env/wcet_count.py put into the loops of this copy" OFF)
+
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
 endif()
@@ -45,7 +58,7 @@ endif()
 # which it can at -Os, -O2 and with LTO. Release builds take all three.
 option(IDEMIP_LTO "Link-time optimization, which is what folds the namespace indirection" ON)
 
-if(IDEMIP_COVERAGE)
+if(IDEMIP_COVERAGE OR IDEMIP_WCET)
     set(IDEMIP_LTO OFF)
 endif()
 
@@ -594,6 +607,13 @@ add_library(idemip STATIC ${IDEMIP_SOURCES})
 
 # The tree includes itself as "src/...", so the repo root is the one include path.
 target_include_directories(idemip PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+
+if(IDEMIP_WCET_COUNT)
+    target_sources(idemip PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/test/wcet/wcet_turns.c")
+    set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/test/wcet/wcet_turns.c" PROPERTY COMPILE_DEFINITIONS _POSIX_C_SOURCE=200809L)
+    set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/test/wcet/wcet_turns.c" PROPERTY
+                 INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/test")
+endif()
 
 # idemIP takes every machine word whose width is a power of two, as MMgr and embedded_types do: 16, 32
 # or 64 bits. IDEMIP_WORD_BITS picks the word for the whole build, and the build links the MMgr

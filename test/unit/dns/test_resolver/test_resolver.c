@@ -264,6 +264,29 @@ static void first_question(uint16_t *port, uint16_t *id)
     *id = dns->xid;
 }
 
+// The port behind @p port in the range of a resolver.
+static uint16_t next_port(uint16_t port)
+{
+    return (port == 0xFFFFu) ? 1024u : (uint16_t)(port + 1u);
+}
+
+// Bind @p count bindings to the ports from @p port on.
+static void bind_ports(uint16_t port, uint16_t count)
+{
+    static const uint8_t any[WIDE] = {0u};
+    UdpPcbIo *const pcb = IDEMIP_UDP_PCB_IO(g_pcb);
+    for (uint16_t i = 0u; i < count; i++)
+    {
+        pcb->open_args = (UdpPcbOpenArgs){.ip_version = 6u};
+        UdpPcb.open(g_pcb);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, pcb->status);
+        pcb->bind_args = (UdpPcbAddrArgs){.ip = any, .index = pcb->index, .port = port};
+        UdpPcb.bind(g_pcb);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, pcb->status);
+        port = next_port(port);
+    }
+}
+
 // A question has a port of its own. One that an application is bound to would take the datagrams of that application.
 //
 // RFC 5452 sec 9.2: "Resolver implementations SHOULD provide means to avoid usage of certain ports."
@@ -277,23 +300,46 @@ void test_a_question_does_not_have_the_port_of_a_binding(void)
     unit_up();
     first_question(&port, &id);
     TEST_ASSERT_EQUAL_UINT16_MESSAGE(bound, port, "the same seed has the same port");
-    unit_up();
-    UdpPcbIo *const pcb = IDEMIP_UDP_PCB_IO(g_pcb);
-    static const uint8_t any[WIDE] = {0u};
-    pcb->open_args = (UdpPcbOpenArgs){.ip_version = 6u};
-    UdpPcb.open(g_pcb);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, pcb->status);
-    pcb->bind_args = (UdpPcbAddrArgs){.ip = any, .index = pcb->index, .port = bound};
-    UdpPcb.bind(g_pcb);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, pcb->status);
-    first_question(&port, &id);
-    TEST_ASSERT_NOT_EQUAL_UINT16(bound, port);
+    // The search has a bound: each step goes to the next port, and a full table of bindings leaves the one behind it.
+    uint16_t behind = bound;
+    for (uint16_t count = 1u; count <= IDEMIP_UDP_PCBS; count++)
+    {
+        unit_up();
+        bind_ports(bound, count);
+        behind = next_port(behind);
+        first_question(&port, &id);
+        TEST_ASSERT_EQUAL_UINT16_MESSAGE(behind, port, "the port behind the ones that are bound");
+    }
     // A unit that has no table of bindings has nothing to compare with.
     unit_up();
     io()->bind_args = (ResolverBindArgs){.dns = g_dns, .output = g_output, .retries = 3u};
     Resolver.bind(g_unit);
     first_question(&port, &id);
     TEST_ASSERT_EQUAL_UINT16(bound, port);
+}
+
+// The port behind the last one is the first one of the range. The search goes over the seeds up to a draw at the end.
+void test_the_ports_go_round_at_the_end_of_their_range(void)
+{
+    uint16_t port = 0u;
+    uint16_t id = 0u;
+    for (g_seed = 0u; g_seed < 200000u && port <= 0xFFFFu - IDEMIP_UDP_PCBS; g_seed++)
+    {
+        unit_up();
+        first_question(&port, &id);
+    }
+    TEST_ASSERT_GREATER_THAN_UINT16_MESSAGE(0xFFFFu - IDEMIP_UDP_PCBS, port, "no seed draws a port at the end");
+    g_seed--;
+    unit_up();
+    bind_ports(port, IDEMIP_UDP_PCBS);
+    uint16_t behind = port;
+    for (uint16_t i = 0u; i < IDEMIP_UDP_PCBS; i++)
+    {
+        behind = next_port(behind);
+    }
+    TEST_ASSERT_LESS_THAN_UINT16_MESSAGE(1024u + IDEMIP_UDP_PCBS, behind, "the case does not go round");
+    first_question(&port, &id);
+    TEST_ASSERT_EQUAL_UINT16(behind, port);
 }
 
 // RFC 5452 sec 9.2: "Use an unpredictable source port for outgoing queries from the range of available ports (53, or

@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+# idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+# SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
+"""Put a counter into each loop of src/, so that the programs of test/ prove the ceilings of docs/wcet.md.
+
+  wcet_count.py plant            write the counters into src/ of this tree, which must be a copy
+  wcet_count.py read <folder>... compare what the programs counted with the ceilings. A loop is entered where one folder has it
+
+Each loop counts its turns from its start, and it has the value of its ceiling from that moment. A loop with `all` in its
+ceiling counts over one call of its function. The program writes the most turns of each loop at its end, into the folder that
+IDEMIP_WCET_TURNS names. A loop that goes over its ceiling fails, and so does one that no program enters.
+"""
+import collections
+import glob
+import os
+import re
+import sys
+
+import wcet
+import wcet_code
+
+HOOK = "test/wcet/wcet_turns.h"
+INCLUDE = '#include "%s"\n' % HOOK
+
+
+def planted(code, ceilings):
+    """The new text of each file, and the loops in the order of their numbers."""
+    order, out = [], {}
+    for path, text in code.files.items():
+        with open(os.path.join(wcet.ROOT, path), encoding="utf-8", newline="") as handle:
+            raw = handle.read().replace("\r\n", "\n")
+        puts = []
+        for functions in [one for key, one in code.functions.items() if key[0] == path]:
+            for function in functions:
+                for loop in code.loops[(path, function.begin)]:
+                    number = len(order)
+                    order.append(loop)
+                    said = ceilings[(loop.path, loop.function, loop.head)]
+                    # A name of its own, because a function can have an n.
+                    top = "(uint64_t)(%s)" % re.sub(r"\bn\b", "wcet_n_%d" % number, said.ceiling)
+                    start = "uint64_t wcet_turns_%d = 0u; " % number
+                    if said.value:
+                        start += "const uint64_t wcet_n_%d = (uint64_t)(%s); " % (number, said.value)
+                    start += "const uint64_t wcet_top_%d = %s; " % (number, top)
+                    if said.mode == "all":
+                        # The count is of the call, so it starts with the function.
+                        puts.append((function.begin + 1, 0, " uint64_t wcet_turns_%d = 0u; " % number))
+                        start = start.replace("uint64_t wcet_turns_%d = 0u; " % number, "")
+                    puts.append((loop.begin, 1, "{ " + start))
+                    puts.append((loop.body + 1, 1, " wcet_turn(%du, ++wcet_turns_%d, wcet_top_%d); " % (number, number, number)))
+                    puts.append((loop.end, 0, " }"))
+        for at, order_of in [(one[1], one) for one in wcet.spans(code) if one[0].path == path]:
+            function, _, name, size = order_of
+            said = ceilings.get((path, function.name, "size %s %s" % (name, size)))
+            if said:
+                number = len(order)
+                order.append(wcet_code.Loop(path, function.name, "size %s %s" % (name, size), 1, function.text.count("\n", 0, at) + 1,
+                                            at, at, at, said.ceiling))
+                begin, end = wcet_code.argument_place(function.text, at, wcet.SIZED[name])
+                # The call gives its size through the counter, which gives the same number back.
+                puts.append((begin, 1, " wcet_size(%du, (uint64_t)(%s), " % (number, said.ceiling)))
+                puts.append((end, 0, ")"))
+        if puts:
+            for at, _, new in sorted(puts, key=lambda one: (one[0], one[1]), reverse=True):
+                raw = raw[:at] + new + raw[at:]
+            out[path] = INCLUDE + raw
+    return out, order
+
+
+def plant():
+    code = wcet_code.Code(wcet.ROOT)
+    ceilings, bad = wcet.ceilings(code, wcet.ROOT)
+    if bad:
+        print("\n".join(bad))
+        return 1
+    if any(INCLUDE in text for text in code.files.values()):
+        print("the counters are in this tree already")
+        return 1
+    texts, order = planted(code, ceilings)
+    for path, text in texts.items():
+        with open(os.path.join(wcet.ROOT, path), "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(text)
+    with open(os.path.join(wcet.ROOT, "build", "wcet_loops.tsv"), "w", encoding="utf-8", newline="\n") as handle:
+        for one in order:
+            said = ceilings[(one.path, one.function, one.head)]
+            handle.write("\t".join((one.path, one.function, str(one.line), one.head, said.kind, said.text)) + "\n")
+    print("%d loops have a counter" % len(order))
+    return 0
+
+
+def read(folders):
+    with open(os.path.join(wcet.ROOT, "build", "wcet_loops.tsv"), encoding="utf-8") as handle:
+        order = [line.rstrip("\n").split("\t") for line in handle]
+    most, over = collections.Counter(), {}
+    files = sorted(name for folder in folders for name in glob.glob(os.path.join(folder, "*.turns")))
+    for name in files:
+        with open(name, encoding="utf-8") as handle:
+            for line in handle:
+                number, turns, top = [int(one) for one in line.split()]
+                most[number] = max(most[number], turns)
+                if turns > top:
+                    over[number] = max(over.get(number, (0, 0, "")), (turns, top, os.path.basename(name)))
+    bad = 0
+    if not files:
+        print("no program counted a loop: IDEMIP_WCET_TURNS must name a folder")
+        return 1
+    for number, (turns, top, program) in sorted(over.items()):
+        path, function, line, head, kind, text = order[number]
+        # The ceiling of a loop of chance is a number that it passes only with a small chance.
+        bad += 1
+        print("%s:%s %s: %d turns in %s, and the ceiling is %d: %s (%s)" % (path, line, function, turns, program, top, text, kind))
+    unseen = [one for number, one in enumerate(order) if number not in most]
+    for path, function, line, head, _, _ in unseen:
+        print("%s:%s %s: no program enters the loop: %s" % (path, line, function, head[:100]))
+    print("%d loops, %d over their ceiling, %d not entered, %d programs" % (len(order), bad, len(unseen), len(files)))
+    return 1 if bad or unseen else 0
+
+
+if __name__ == "__main__":
+    words = sys.argv[1:]
+    if words == ["plant"]:
+        sys.exit(plant())
+    if len(words) >= 2 and words[0] == "read":
+        sys.exit(read(words[1:]))
+    sys.exit(__doc__)
