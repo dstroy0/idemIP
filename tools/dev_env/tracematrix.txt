@@ -4171,7 +4171,7 @@ src/tcp/tcp_out.c:tcp_out_accecn a767ebb94f71 5c9b94852aff
 src/tcp/tcp_out.c:tcp_out_accecn_ok 8d9839b980d3 8664b18c2cfc
 src/tcp/tcp_out.c:tcp_out_accecn_option cd4194439f28 8badeba8729d
 src/tcp/tcp_out.c:tcp_out_ack_sent cafdd9231840 6e1b944dbf79
-src/tcp/tcp_out.c:tcp_out_acked e9fdd080d1d3 a0dc7d2cf14d
+src/tcp/tcp_out.c:tcp_out_acked 9fd1af58cc5e a0dc7d2cf14d
 src/tcp/tcp_out.c:tcp_out_bare a6b13ea267c8 cd43c4c8382a
 src/tcp/tcp_out.c:tcp_out_board_load 9ab660262d95 99ef07d01e13
 src/tcp/tcp_out.c:tcp_out_board_sacked 8c5f70e6709d d4553212f053
@@ -4236,7 +4236,7 @@ src/tcp/tcp_out.c:tcp_out_probing f13774fd4ee9 4f007000f518
 src/tcp/tcp_out.c:tcp_out_prr_ack 7f0713b35ec6 66a5c37fe78a
 src/tcp/tcp_out.c:tcp_out_prr_begin 65bcae8c72d5 f47f94948a79
 src/tcp/tcp_out.c:tcp_out_prr_delta a113ab6be609 13ea17ab6425
-src/tcp/tcp_out.c:tcp_out_prr_step dd9f7d05ba78 8a9fc6802a2c
+src/tcp/tcp_out.c:tcp_out_prr_step dd9f7d05ba78 3d32a329e084
 src/tcp/tcp_out.c:tcp_out_prr_track 380705a1c9dc 496c3fa46f1b
 src/tcp/tcp_out.c:tcp_out_push 4a5e0fedf186 8bed7e6fea71
 src/tcp/tcp_out.c:tcp_out_put_opts 5e75354ebc25 6d5a7aee53f5

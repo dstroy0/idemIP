@@ -2311,12 +2311,14 @@ void test_with_sack_three_ranges_above_snd_una_start_loss_recovery_on_the_first_
     sack_conn(work_a);
     sacked(work_a, 0u, 2500u, 3600u);
     TcpCc.dupack(work_a);
-    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->res.loss.fast_rtx, "1100 SACKed octets above SND.UNA did not start loss recovery");
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->res.loss.fast_rtx,
+                             "1100 SACKed octets above SND.UNA did not start loss recovery");
 
     sack_conn(work_a);
     sacked(work_a, 0u, 2500u, 3500u);
     TcpCc.dupack(work_a);
-    TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->res.loss.fast_rtx, "1000 SACKed octets are not more than (DupThresh - 1) * SMSS");
+    TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->res.loss.fast_rtx,
+                              "1000 SACKed octets are not more than (DupThresh - 1) * SMSS");
 #endif
 }
 
@@ -2617,7 +2619,7 @@ void test_prr_paces_loss_recovery_by_the_octets_that_each_ack_delivers(void)
     TcpCc.recover(work_a);
     sacked(work_a, 0u, 2500u, 4500u);
     TcpCc.dupack(work_a);
-    TEST_ASSERT_TRUE(IO(work_a)->res.fast_rtx);
+    TEST_ASSERT_TRUE(IO(work_a)->res.loss.fast_rtx);
     TEST_ASSERT_EQUAL_UINT32(4000u, IO(work_a)->ctl.ssthresh);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(8000u, IO(work_a)->ctl.prr_recover_fs, "RecoverFS");
     TEST_ASSERT_EQUAL_UINT32(2000u, IO(work_a)->ctl.prr_delivered);
@@ -2628,19 +2630,19 @@ void test_prr_paces_loss_recovery_by_the_octets_that_each_ack_delivers(void)
     IO(work_a)->vars.snd_wnd = 20000u;
     IO(work_a)->send_args.queued = 1000u;
     TcpCc.sack_next(work_a);
-    TEST_ASSERT_EQUAL_UINT32(10000u, IO(work_a)->res.seg_seq);
-    TEST_ASSERT_EQUAL_UINT32(500u, IO(work_a)->res.seg_len);
+    TEST_ASSERT_EQUAL_UINT32(10000u, IO(work_a)->res.seg.seq);
+    TEST_ASSERT_EQUAL_UINT32(500u, IO(work_a)->res.seg.len);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(1000u, IO(work_a)->ctl.prr_out, "sec 6.3: \"prr_out += (data sent)\"");
     IO(work_a)->vars.snd_nxt = 10500u;
     TcpCc.sack_next(work_a);
-    TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->res.seg_len);
+    TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->res.seg.len);
     TEST_ASSERT_EQUAL_UINT32(1000u, IO(work_a)->ctl.prr_out);
 
     // 500 more octets SACKed: DIV_ROUND_UP (2500 * 4000, 8000) is 1250, so SndCnt is 250 over a pipe of
     // 6000. A second entry on the same ACK delivers no octet and changes nothing.
     sacked(work_a, 0u, 2500u, 5000u);
     TcpCc.dupack(work_a);
-    TEST_ASSERT_FALSE(IO(work_a)->res.fast_rtx);
+    TEST_ASSERT_FALSE(IO(work_a)->res.loss.fast_rtx);
     TEST_ASSERT_EQUAL_UINT32(2500u, IO(work_a)->ctl.prr_delivered);
     TEST_ASSERT_EQUAL_UINT32(6250u, IO(work_a)->ctl.cwnd);
     TcpCc.recover(work_a);
@@ -2788,7 +2790,7 @@ void test_prr_lets_the_first_ack_fill_the_pipe_to_ssthresh(void)
     TcpCc.recover(work_a);
     sacked(work_a, 0u, 2500u, 8000u);
     TcpCc.dupack(work_a);
-    TEST_ASSERT_TRUE(IO(work_a)->res.fast_rtx);
+    TEST_ASSERT_TRUE(IO(work_a)->res.loss.fast_rtx);
     TEST_ASSERT_EQUAL_UINT32(5500u, IO(work_a)->ctl.prr_delivered);
     TEST_ASSERT_EQUAL_UINT32(CC_CUT(8000u), IO(work_a)->ctl.cwnd);
 #endif
@@ -2810,7 +2812,7 @@ void test_prr_with_no_recoverfs_forces_one_segment_and_divides_by_nothing(void)
     sacked(work_a, 1u, 3500u, 4000u);
     sacked(work_a, 2u, 4500u, 5000u);
     TcpCc.dupack(work_a);
-    TEST_ASSERT_TRUE(IO(work_a)->res.fast_rtx);
+    TEST_ASSERT_TRUE(IO(work_a)->res.loss.fast_rtx);
     TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->ctl.prr_recover_fs);
     TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->ctl.prr_delivered);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(6500u, IO(work_a)->ctl.cwnd, "the pipe of 6000 and one forced SMSS");

@@ -5506,9 +5506,9 @@ static embed_bool tcp_out_acked(embed_u8 *work, const TcpOutWay *way, const TcpO
     if (sack && marked)
     {
         idemip_tcp_out_cc_dupack(work);
-        lost = io->res.fast_rtx;
-        lost_seq = io->res.seg_seq;
-        lost_len = io->res.seg_len;
+        lost = io->res.loss.fast_rtx;
+        lost_seq = io->res.seg.seq;
+        lost_len = io->res.seg.len;
     }
 #endif
     tcp_out_mark(io);
