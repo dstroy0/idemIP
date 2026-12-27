@@ -316,7 +316,7 @@ static IrdpHostIo *conf_routers(embed_u8 *work)
 static embed_bool conf_defaults(embed_u8 *work)
 {
     const ConfCtx *const ctx = CONF_CTX(work);
-    IrdpHostIo *const list = conf_routers(work);
+    const IrdpHostIo *const list = conf_routers(work);
     Ip4RouteIo *const table = IDEMIP_IP4_ROUTE_IO(ctx->cfg.ip4_route);
     embed_bool moved = EMBED_FALSE;
     for (IrdpHost.change(ctx->cfg.irdp_host); list->status == IDEMIP_OK; IrdpHost.change(ctx->cfg.irdp_host))
@@ -1504,10 +1504,10 @@ void idemip_ip4_config_assign(embed_u8 *work)
     {
         index = CONF_FIRST;
     }
-    for (embed_u8 i = CONF_MORE; i < CONF_ROWS && index == CONF_NONE && conf_places(work) + 1u < IDEMIP_IP4_ADDRESSES;
-         i++)
+    const embed_bool room = (embed_bool)(conf_places(work) + 1u < IDEMIP_IP4_ADDRESSES);
+    for (embed_u8 i = CONF_MORE; i < CONF_ROWS; i++)
     {
-        index = (CONF_ROW_AT(work, i)->state == CONF_FREE) ? i : index;
+        index = (index == CONF_NONE && room && CONF_ROW_AT(work, i)->state == CONF_FREE) ? i : index;
     }
     if (index == CONF_NONE)
     {

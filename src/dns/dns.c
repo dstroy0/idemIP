@@ -1628,15 +1628,13 @@ static void dns_answers_read(const embed_u8 *msg, embed_word len, embed_word at,
             {
                 const embed_u32 clamped = dns_ttl_clamp(rttl);
                 taken->ttl = (taken->count == 0u || clamped < taken->ttl) ? clamped : taken->ttl;
-                if (taken->count == taken->room)
-                {
-                    taken->more = EMBED_TRUE;
-                }
-                else if (dns_rdata_read(msg, len, rdata, rdlen, type,
-                                        taken->out + ((embed_word)taken->count * IDEMIP_DNS_ADDR_LEN)))
-                {
-                    taken->count++;
-                }
+                const embed_bool full = (embed_bool)(taken->count == taken->room);
+                const embed_bool read =
+                    (embed_bool)(!full &&
+                                 dns_rdata_read(msg, len, rdata, rdlen, type,
+                                                taken->out + ((embed_word)taken->count * IDEMIP_DNS_ADDR_LEN)));
+                taken->more = (embed_bool)(taken->more || full);
+                taken->count = (embed_u8)(taken->count + (read ? 1u : 0u));
             }
             else if ((rtype == (embed_u16)IDEMIP_DNS_TYPE_CNAME) && (taken->count == 0u) && (rdlen != 0u))
             {

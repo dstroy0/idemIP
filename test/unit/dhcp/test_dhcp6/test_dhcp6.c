@@ -625,7 +625,7 @@ void test_the_wait_ends_at_each_deadline(void)
     embed_u32 now = wait_out(work_a, 1000u);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, wait_in(work_a, now), "a message waits for its build");
     TEST_ASSERT_NOT_EQUAL_UINT(0u, build(work_a));
-    now = wait_out(work_a, now);
+    (void)wait_out(work_a, now);
     TEST_ASSERT_NOT_EQUAL_UINT(0u, build(work_a));
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP6_SOLICIT, io->msg_type);
 
@@ -725,10 +725,12 @@ void test_the_wait_tells_the_lifetimes_that_are_left(void)
 void test_the_wait_of_a_message_past_the_rate_limit(void)
 {
     embed_u32 until = 0u;
-    for (unsigned i = 0u; i < 2u * IDEMIP_DHCP6_RATE_BUCKET && until == 0u; i++)
+    unsigned i = 0u;
+    while (i < 2u * IDEMIP_DHCP6_RATE_BUCKET && until == 0u)
     {
         Dhcp6.stop(work_a);
         arm_start(work_a, &g_cfg_a, i);
+        i++;
         until = wait_in(work_a, 0u);
         if (until == 0u)
         {
@@ -2798,6 +2800,7 @@ void test_each_message_has_the_options_of_its_exchange(void)
         }
         if (each[i].leased)
         {
+            TEST_ASSERT_NOT_NULL(data);
             const embed_u8 *const address = data + IDEMIP_DHCP6_IA_NA_FIXED_LEN + IDEMIP_DHCP6_OPT_HDR_LEN;
             TEST_ASSERT_EQUAL_HEX8_ARRAY(g_lease, address, IDEMIP_IP6_ADDR_LEN);
             TEST_ASSERT_EQUAL_UINT32(0u, rd32(address + IDEMIP_IP6_ADDR_LEN));
@@ -4653,9 +4656,11 @@ void test_the_anonymous_solicit_comes_in_every_order(void)
         TEST_ASSERT_TRUE(build(work_a) != 0u);
         first[rd16(g_out + IDEMIP_DHCP6_MSG_OFF_OPTIONS)] = 1u;
         embed_word count = 0u;
-        for (embed_word at = IDEMIP_DHCP6_MSG_OFF_OPTIONS; at < g_out_len; count++)
+        embed_word at = IDEMIP_DHCP6_MSG_OFF_OPTIONS;
+        while (at < g_out_len)
         {
             at = (embed_word)(at + ((embed_word)IDEMIP_DHCP6_OPT_HDR_LEN + rd16(g_out + at + 2u)));
+            count++;
         }
         TEST_ASSERT_EQUAL_UINT(5u, count);
         const embed_u8 *const oro = out_opt(IDEMIP_DHCP6_OPT_ORO, &len);
@@ -5048,8 +5053,10 @@ void test_an_information_request_does_not_stop_the_lease(void)
     with_key(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, reconfigure(work_a, (embed_u8)IDEMIP_DHCP6_INFORMATION_REQUEST, 2u));
     embed_u32 now = 10000u;
-    for (unsigned steps = 0u; now < 110000u && steps < 100u; steps++)
+    unsigned steps = 0u;
+    while (now < 110000u && steps < 100u)
     {
+        steps++;
         TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_INFO_REQUESTING, IDEMIP_DHCP6_IO(work_a)->state);
         (void)build(work_a);
         now += wait_in(work_a, now);

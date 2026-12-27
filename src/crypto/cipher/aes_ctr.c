@@ -82,8 +82,8 @@ embed_bool idemip_aes_ctr_crypt(embed_u8 *work, embed_u8 *counter, embed_u32 wid
     // The octets of the counter in each half of its block.
     const embed_u32 low_width = (width < 8u) ? width : 8u;
     const embed_u32 high_width = width - low_width;
-    const embed_u64 low_mask = ~0ull >> (64u - (low_width << 3));
-    const embed_u64 high_mask = (high_width == 0u) ? 0u : (~0ull >> (64u - (high_width << 3)));
+    const embed_u64 low_mask = ~0ULL >> (64u - (low_width << 3));
+    const embed_u64 high_mask = (high_width == 0u) ? 0u : (~0ULL >> (64u - (high_width << 3)));
     embed_u64 high = EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = counter, .width = MMGR_ENDIAN_64);
     embed_u64 low = EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = counter + 8, .width = MMGR_ENDIAN_64);
     while (left != 0u)

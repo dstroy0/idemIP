@@ -69,10 +69,12 @@ static const Row ROWS[] = {
 
 void setUp(void)
 {
+    // Each case makes its own state.
 }
 
 void tearDown(void)
 {
+    // No case leaves a state behind it.
 }
 
 static void expect(const Row *row, const embed_u8 *msg, embed_word len, const char *text)

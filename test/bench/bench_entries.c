@@ -294,7 +294,7 @@ static const char *pattern_name(unsigned p)
     return n[p & 3u];
 }
 
-#define ITERS 200000ul
+#define ITERS 200000UL
 
 // The twenty points one entry is measured at: four distributions by five densities.
 #define POINTS 20u

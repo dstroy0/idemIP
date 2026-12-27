@@ -25,51 +25,53 @@ static embed_u64 g_words[(IDEMIP_HMAC_DRBG_WORK_BYTES + 7u) / 8u];
 
 void idemip_sha512_begin(embed_u8 *work)
 {
-    (void)work;
+    work[0] = 0u;
 }
 void idemip_sha512_begin384(embed_u8 *work)
 {
-    (void)work;
+    work[0] = 0u;
 }
 void idemip_sha512_begin512_224(embed_u8 *work)
 {
-    (void)work;
+    work[0] = 0u;
 }
 void idemip_sha512_begin512_256(embed_u8 *work)
 {
-    (void)work;
+    work[0] = 0u;
 }
 void idemip_sha512_take(embed_u8 *work, const embed_u8 *msg, embed_word len)
 {
-    (void)work;
+    work[0] = 0u;
     (void)msg;
     (void)len;
 }
 void idemip_sha512_hmac_begin(embed_u8 *work, const embed_u8 *key, embed_word len)
 {
-    (void)work;
+    work[0] = 0u;
     (void)key;
     (void)len;
 }
 void idemip_sha512_hmac_begin384(embed_u8 *work, const embed_u8 *key, embed_word len)
 {
-    (void)work;
+    work[0] = 0u;
     (void)key;
     (void)len;
 }
 const embed_u8 *idemip_sha512_finish(embed_u8 *work)
 {
+    work[0] = 0u;
     return work;
 }
 const embed_u8 *idemip_sha512_hmac_finish(embed_u8 *work)
 {
+    work[0] = 0u;
     return work;
 }
 
 static embed_u32 g_noise_count;
 static embed_bool noise(embed_u8 *samples, embed_word count)
 {
-    (void)samples;
+    samples[0] = 0u;
     g_noise_count += (embed_u32)count;
     return EMBED_FALSE;
 }

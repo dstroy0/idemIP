@@ -21,6 +21,7 @@ void setUp(void)
 }
 void tearDown(void)
 {
+    // No case leaves a state behind it.
 }
 
 #if IDEMIP_ENABLE_UDP_OPTIONS

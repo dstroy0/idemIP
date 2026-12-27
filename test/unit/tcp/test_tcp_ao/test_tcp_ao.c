@@ -24,6 +24,10 @@
 #include "support/borrows.h"
 #include <unity.h>
 
+#if IDEMIP_ENABLE_TCP_AO
+#include "rfc9235_packets.h"
+#endif
+
 // A canary follows the borrow, so a write past the map is visible.
 #define CANARY 0x5Au
 #define WORK_BYTES ((embed_word)(IDEMIP_TCP_AO_BORROW + 16))
@@ -101,8 +105,6 @@ void test_with_the_feature_off_a_check_passes_each_segment(void)
 }
 
 #if IDEMIP_ENABLE_TCP_AO
-
-#include "rfc9235_packets.h"
 
 #define CLIENT_ID 0x3Du // RFC 9235 sec 3.1.1
 #define SERVER_ID 0x54u

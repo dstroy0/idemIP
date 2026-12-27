@@ -802,6 +802,7 @@ static inline embed_u32 run_tick(embed_u8 at)
     Tick.open(tick);
     for (Tick.drain(tick); ti->status == IDEMIP_OK; Tick.drain(tick))
     {
+        // The head of the loop has each step.
     }
     for (Tick.service(tick); ti->status == IDEMIP_OK; Tick.service(tick))
     {

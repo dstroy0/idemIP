@@ -103,7 +103,7 @@ class Heads(unittest.TestCase):
 class Parsed(Tree):
     def test_the_loops_the_calls_and_the_pointers(self):
         code = wcet_code.Code(self.root)
-        self.assertEqual([one.head[:5] for one in code.all_loops()], ["for u", "for u", "while"])
+        self.assertEqual([one.head[:5] for one in code.all_loops()], ["for e", "for e", "while"])
         go = code.functions[("src/unit.c", "idemip_unit_go")][0]
         self.assertEqual([key[1] for _, key in code.calls(go)], ["inner", "idemip_unit_leaf"])
         self.assertEqual([name for _, name in code.pointers(go)], ["send"])

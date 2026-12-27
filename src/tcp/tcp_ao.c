@@ -290,7 +290,7 @@ static void tcp_ao_derive(embed_u8 *work, const TcpAoKey *key, const TcpAoSeen *
 // data. Without the options, the MAC skips each option but this one. The return is in the work region.
 static const embed_u8 *tcp_ao_mac(embed_u8 *work, const TcpAoKey *key, const TcpAoSeen *seen)
 {
-    const embed_word hdr_len = (embed_word)idemip_tcp_hdr_len(seen->seg);
+    const embed_word hdr_len = idemip_tcp_hdr_len(seen->seg);
     const embed_word mac_at = seen->option + IDEMIP_TCP_OPT_AO_OFF_MAC;
     const embed_word mac_end = seen->option + IDEMIP_TCP_OPT_AO_LEN;
     const embed_u8 alg = key->alg;
@@ -391,7 +391,7 @@ static TcpAoFound tcp_ao_scan(const embed_u8 *seg)
     TcpAoFound found;
     mmgr_buf_zero(&found, EMBED_SIZEOF(found));
     embed_bool md5 = EMBED_FALSE;
-    const embed_word hdr_len = (embed_word)idemip_tcp_hdr_len(seg);
+    const embed_word hdr_len = idemip_tcp_hdr_len(seg);
     embed_word at = IDEMIP_TCP_HDR_LEN;
     while (at < hdr_len && seg[at] != IDEMIP_TCP_OPT_END)
     {
@@ -436,7 +436,7 @@ static embed_bool tcp_ao_seg_ok(embed_u8 *work)
     {
         return EMBED_FALSE;
     }
-    const embed_word hdr_len = (embed_word)idemip_tcp_hdr_len(a->seg);
+    const embed_word hdr_len = idemip_tcp_hdr_len(a->seg);
     return (embed_bool)(hdr_len >= IDEMIP_TCP_HDR_LEN && hdr_len <= a->len);
 }
 

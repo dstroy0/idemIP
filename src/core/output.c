@@ -886,7 +886,7 @@ static void out_fragment(embed_u8 *work, embed_u8 index)
 // One row, as far as it goes now. True where a frame went into the ring or the row ended.
 static embed_bool out_go(embed_u8 *work, embed_u8 index)
 {
-    OutRow *const row = OUT_ROW_AT(work, index);
+    const OutRow *const row = OUT_ROW_AT(work, index);
     if (row->f.cast == IDEMIP_PATH_HOST)
     {
         return out_go_host(work, index);
@@ -966,13 +966,15 @@ static embed_bool out_turn(embed_u8 *work)
         }
     }
     embed_u32 age = 0xFFFFFFFFu;
-    for (embed_u8 at = out_oldest(work, age); at != OUT_ROW_NONE; at = out_oldest(work, age))
+    embed_u8 at = out_oldest(work, age);
+    while (at != OUT_ROW_NONE)
     {
         age = out_age(work, at);
         if (out_go(work, at))
         {
             return EMBED_TRUE;
         }
+        at = out_oldest(work, age);
     }
     return EMBED_FALSE;
 }
@@ -2747,7 +2749,7 @@ void idemip_output_wait(embed_u8 *work)
     {
         until = (OUT_IF_AT(work, i)->f.held_len != 0u) ? 0u : until;
     }
-    for (embed_u8 i = 0u; i < IDEMIP_OUTPUT_DATAGRAMS && until != 0u; i++)
+    for (embed_u8 i = 0u; i < IDEMIP_OUTPUT_DATAGRAMS; i++)
     {
         const OutRow *const row = OUT_ROW_AT(work, i);
         if (row->f.state == OUT_STATE_FREE)

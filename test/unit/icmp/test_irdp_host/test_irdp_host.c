@@ -461,6 +461,7 @@ void test_the_wait_ends_at_each_step(void)
     TEST_ASSERT_EQUAL_UINT32(0u, until(8000u));
     for (IrdpHost.change(work); IO->status == IDEMIP_OK; IrdpHost.change(work))
     {
+        // The head of the loop has each step.
     }
     TEST_ASSERT_EQUAL_UINT32(10000u, until(8000u));
     TEST_ASSERT_EQUAL_UINT32(1u, until(17999u));

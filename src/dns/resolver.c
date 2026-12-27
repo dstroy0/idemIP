@@ -209,12 +209,13 @@ static void rslv_arrange(embed_u8 *work)
     embed_u8 order[IDEMIP_DNS_SERVERS];
     embed_u8 count = 0u;
     Dns.forget_servers(ctx->cfg.dns);
-    for (embed_u8 place = 0u; place < RSLV_SOURCES * RSLV_ROWS && count < IDEMIP_DNS_SERVERS; place++)
+    for (embed_u8 place = 0u; place < RSLV_SOURCES * RSLV_ROWS; place++)
     {
         const embed_u8 source = (embed_u8)(place / RSLV_ROWS);
         const embed_u8 i = (embed_u8)(place - (source * RSLV_ROWS));
         const ResolverServer *const row = &ctx->servers[i];
-        if (!row->used || (embed_u8)row->source != source || rslv_is_repeated(ctx, order, count, i))
+        if (count == IDEMIP_DNS_SERVERS || !row->used || (embed_u8)row->source != source ||
+            rslv_is_repeated(ctx, order, count, i))
         {
             continue;
         }
@@ -411,7 +412,7 @@ static embed_bool rslv_connection(embed_u8 *work, embed_u16 pcb)
     }
     else if (ctx->hold[pcb] == RSLV_BREAKS || over)
     {
-        TcpOutIo *const out = rslv_run(work, pcb);
+        const TcpOutIo *const out = rslv_run(work, pcb);
         TcpOut.abort(ctx->cfg.tcp_out);
         return (embed_bool)(out->status == IDEMIP_OK);
     }
@@ -858,10 +859,10 @@ void idemip_resolver_learn(embed_u8 *work)
             mmgr_buf_zero(&ctx->servers[i], EMBED_SIZEOF(ctx->servers[i]));
         }
     }
-    for (embed_u8 i = 0u; i < RSLV_ROWS && taken < count; i++)
+    for (embed_u8 i = 0u; i < RSLV_ROWS; i++)
     {
         ResolverServer *const row = &ctx->servers[i];
-        if (row->used)
+        if (row->used || taken == count)
         {
             continue;
         }

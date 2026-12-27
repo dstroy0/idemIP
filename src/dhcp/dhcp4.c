@@ -2374,7 +2374,7 @@ void idemip_dhcp4_stop(embed_u8 *work)
         return;
     }
     Dhcp4Io *io = DHCP4_IO(work);
-    Dhcp4Ctx *ctx = DHCP4_CTX(work);
+    const Dhcp4Ctx *ctx = DHCP4_CTX(work);
     if (ctx->cfg == EMBED_NULL)
     {
         io->status = IDEMIP_ERR;

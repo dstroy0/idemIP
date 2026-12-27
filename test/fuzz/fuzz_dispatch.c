@@ -45,6 +45,10 @@
 #include "support/borrows.h"
 #include "support/idemip_os.h"
 
+#ifdef IDEMIP_FUZZ_STANDALONE
+#include "fuzz/replay_main.h"
+#endif
+
 // The interface this node answers on. The addresses are RFC 5737 sec 3's TEST-NET-1 and RFC 3849's
 // documentation prefix, so nothing here names a host that exists.
 #define FUZZ_LOCAL_IP4 0xC0000201u // 192.0.2.1
@@ -171,9 +175,10 @@ static const embed_u8 g_isn_key[IDEMIP_TCP_ISN_SECRET_BYTES] = {0x5Au, 0xA5u, 0x
 static embed_u8 frame[FUZZ_FRAME_MAX + EMBED_SIZEOF(embed_word)];
 static embed_u8 out[FUZZ_FRAME_MAX + EMBED_SIZEOF(embed_word)];
 
-// Off under libFuzzer, which wants no output per input. The standalone replay turns it on with -v,
-// so a seed or a crash file can be read frame by frame without a debugger.
-static int fuzz_verbose;
+#ifndef IDEMIP_FUZZ_STANDALONE
+// The fuzzer of clang has no output for an input. The replay has this flag from replay_main.h.
+static const int fuzz_verbose = 0;
+#endif
 
 // A finding that is not a crash. The trap is what libFuzzer records, and the string is what the
 // crash report carries back.
@@ -519,7 +524,7 @@ static void fuzz_output_open(void)
     fuzz_buffers = 0u;
     fuzz_commits = 0u;
     idemip_test_borrow(&output_mem, OUTPUT_MEM_BYTES, idemip_owner_output);
-    idemip_test_borrow(&tx_dma_mem, (embed_word)(IDEMIP_DMA_BORROW), idemip_owner_dma);
+    idemip_test_borrow(&tx_dma_mem, IDEMIP_DMA_BORROW, idemip_owner_dma);
     idemip_test_borrow(&route_mem, (embed_word)(IDEMIP_IP4_ROUTE_BORROW), idemip_owner_ip4_route);
     idemip_test_borrow(&pmtu4_mem, (embed_word)(IDEMIP_PMTU4_BORROW), idemip_owner_pmtu4);
     Pmtu4.clear(pmtu4_mem);
@@ -551,7 +556,7 @@ static void fuzz_output_open(void)
 #endif
 #if IDEMIP_ENABLE_IPV6
     static const embed_u8 key6[64] = {8u, 9u, 10u};
-    idemip_test_borrow(&select_mem, (embed_word)(IDEMIP_IP6_SELECT_BORROW), idemip_owner_ip6_select);
+    idemip_test_borrow(&select_mem, IDEMIP_IP6_SELECT_BORROW, idemip_owner_ip6_select);
     idemip_test_borrow(&flow6_mem, (embed_word)(IDEMIP_FLOW6_BORROW), idemip_owner_flow6);
     idemip_test_borrow(&nd6_mem, (embed_word)(IDEMIP_ND6_BORROW), idemip_owner_nd6);
     Ip6Select.clear(select_mem);
@@ -1465,7 +1470,3 @@ int LLVMFuzzerTestOneInput(const embed_u8 *data, embed_size octets)
 #endif
     return 0;
 }
-
-#ifdef IDEMIP_FUZZ_STANDALONE
-#include "fuzz/replay_main.h"
-#endif

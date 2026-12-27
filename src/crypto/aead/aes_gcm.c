@@ -23,13 +23,13 @@ EMBED_BEGIN_DECLS
 #define GCM_TEXT_MAX 0xFFFFFFFE0u
 
 // SP 800-38D sec 5.2.1, the longest associated data: 2^64 - 1 bits, in whole octets.
-#define GCM_AAD_MAX (~0ull >> 3)
+#define GCM_AAD_MAX (~0ULL >> 3)
 
 // The length of the text of a record that is over. It is past each length that a record can have.
-#define GCM_OVER (~0ull)
+#define GCM_OVER (~0ULL)
 
 // The length of the associated data of a record whose tag is right. It is past GCM_AAD_MAX.
-#define GCM_RIGHT (~0ull)
+#define GCM_RIGHT (~0ULL)
 
 // The working set. No array here has automatic storage duration, so all of it is the caller's.
 typedef struct

@@ -639,6 +639,7 @@ static inline embed_u32 run_tick(embed_u8 at)
     Tick.open(tick);
     for (Tick.drain(tick); ti->status == IDEMIP_OK; Tick.drain(tick))
     {
+        // The head of the loop has each step.
     }
     for (Tick.service(tick); ti->status == IDEMIP_OK; Tick.service(tick))
     {
@@ -658,6 +659,18 @@ static inline embed_u32 run_tick(embed_u8 at)
     return ti->until_ms;
 }
 
+// The frame @p one to each host that it is for.
+static inline void deliver_one(const Packet *one)
+{
+    for (embed_u8 at = 0u; at < g_hosts; at++)
+    {
+        if ((one->to & (1u << at)) != 0u)
+        {
+            take_frame(at, one);
+        }
+    }
+}
+
 static inline void deliver_wire(void)
 {
     while (g_wired != 0u)
@@ -671,13 +684,7 @@ static inline void deliver_wire(void)
         g_wired = 0u;
         for (unsigned i = 0u; i < count; i++)
         {
-            for (embed_u8 at = 0u; at < g_hosts; at++)
-            {
-                if ((now[i].to & (1u << at)) != 0u)
-                {
-                    take_frame(at, &now[i]);
-                }
-            }
+            deliver_one(&now[i]);
         }
     }
 }

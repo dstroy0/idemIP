@@ -43,6 +43,7 @@ void setUp(void)
 
 void tearDown(void)
 {
+    // No case leaves a state behind it.
 }
 
 static void fill(embed_u8 *out, embed_u32 count, embed_word len)

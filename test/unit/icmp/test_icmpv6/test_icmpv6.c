@@ -460,13 +460,13 @@ void test_rfc9777_sec51_query_fields_and_their_codes(void)
     static const struct
     {
         embed_u16 code;
-        embed_u32 ms;
+        embed_u32 delay_ms;
     } codes[] = {{0u, 0u}, {10000u, 10000u}, {32767u, 32767u}, {0x8000u, 0x1000u << 3}, {0xFFFFu, 0x1FFFu << 10}};
     for (embed_word i = 0u; i < EMBED_SIZEOF(codes) / EMBED_SIZEOF(codes[0]); i++)
     {
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + IDEMIP_ICMP6_OFF_MLD_MAX_RESP, .val = codes[i].code,
                    .width = MMGR_ENDIAN_16);
-        TEST_ASSERT_EQUAL_UINT32(codes[i].ms, idemip_icmp6_mld2_max_resp_ms(msg));
+        TEST_ASSERT_EQUAL_UINT32(codes[i].delay_ms, idemip_icmp6_mld2_max_resp_ms(msg));
     }
 
     // The QQIC: below 128 it is the interval in seconds, and from it the code is exp and mant.

@@ -150,12 +150,12 @@ def jobs(tree):
             ["%s/fuzz_dispatch" % tree.build] + (seeds(tree, "fuzz_corpus") or ["no seed"])]
     return {
         "warnings": ([tree.make("idemip")], [
-            ("a value that a conversion can cut", behind(LIBRARY, "\nuint8_t idemip_planted(embed_u32 word);\n"
+            ("a value that a conversion can cut", behind(LIBRARY, "\nembed_u8 idemip_planted(embed_u32 word);\n"
              "embed_u8 idemip_planted(embed_u32 word)\n{\n    return word;\n}\n"), r"error:.*\[-Werror=conversion\]"),
-            ("a local with the name of an outer one", behind(LIBRARY, "\nuint32_t idemip_planted(embed_u32 word);\n"
+            ("a local with the name of an outer one", behind(LIBRARY, "\nembed_u32 idemip_planted(embed_u32 word);\n"
              "embed_u32 idemip_planted(embed_u32 word)\n{\n    {\n        const embed_u32 word = 1u;\n        (void)word;\n    }\n    return word;\n}\n"),
              r"error:.*-Werror=shadow"),
-            ("a function with no prototype", behind(LIBRARY, "\nuint32_t idemip_planted(void)\n{\n    return 1u;\n}\n"),
+            ("a function with no prototype", behind(LIBRARY, "\nembed_u32 idemip_planted(void)\n{\n    return 1u;\n}\n"),
              r"error:.*-Werror=missing-prototypes"),
         ]),
         "cases": (suite, [
@@ -174,7 +174,7 @@ def jobs(tree):
             ("a read at an odd address", in_library(ALIGN), r"runtime error: load of misaligned address"),
         ]),
         "coverage": ([tree.make(SUITE), tree.test(), COVERAGE + [tree.build]], [
-            ("a function that no case calls", behind(LIBRARY, "\nuint32_t idemip_planted(embed_u32 word);\n"
+            ("a function that no case calls", behind(LIBRARY, "\nembed_u32 idemip_planted(embed_u32 word);\n"
              "embed_u32 idemip_planted(embed_u32 word)\n{\n    return word + 1u;\n}\n"), 2),
             ("a condition that no case has true", in_library("    static volatile embed_u32 never = 0u;\n    never = (never != 0u) ? 0u : never;\n"),
              4),
@@ -182,20 +182,20 @@ def jobs(tree):
         "objects": ([tree.make("idemip"), [sys.executable, "tools/dev_env/objects.py", tree.build]], [
             ("a call of a function that nobody named", behind(LIBRARY, "\nint planted_outside(int one);\nint idemip_planted(int one);\n"
              "int idemip_planted(int one)\n{\n    return planted_outside(one) + 1;\n}\n"), r"planted_outside: the object code needs it"),
-            ("a function that calls itself by way of another", behind(LIBRARY, "\nuint32_t idemip_one(embed_u32 n);\nuint32_t idemip_two(embed_u32 n);\n"
+            ("a function that calls itself by way of another", behind(LIBRARY, "\nembed_u32 idemip_one(embed_u32 n);\nembed_u32 idemip_two(embed_u32 n);\n"
              "__attribute__((noinline)) embed_u32 idemip_one(embed_u32 n)\n{\n    return (n == 0u) ? 1u : idemip_two(n - 1u) * 3u;\n}\n"
              "__attribute__((noinline)) embed_u32 idemip_two(embed_u32 n)\n{\n    return (n == 0u) ? 2u : idemip_one(n - 1u) + 5u;\n}\n"),
              r"a function calls itself: (?:idemip_one > idemip_two|idemip_two > idemip_one)"),
-            ("a frame over the limit", behind(LIBRARY, "\nuint32_t idemip_planted(embed_u32 n);\nuint32_t idemip_planted(embed_u32 n)\n{\n"
+            ("a frame over the limit", behind(LIBRARY, "\nembed_u32 idemip_planted(embed_u32 n);\nembed_u32 idemip_planted(embed_u32 n)\n{\n"
              "    volatile embed_u8 big[5000];\n    big[n % 5000u] = 1u;\n    return big[(n + 1u) % 5000u];\n}\n"),
              r"octets of stack, and the limit is"),
-            ("a frame that only the run knows", behind(LIBRARY, "\nuint32_t idemip_planted(embed_u32 n);\nuint32_t idemip_planted(embed_u32 n)\n{\n"
+            ("a frame that only the run knows", behind(LIBRARY, "\nembed_u32 idemip_planted(embed_u32 n);\nembed_u32 idemip_planted(embed_u32 n)\n{\n"
              "    volatile embed_u8 *const some = __builtin_alloca(n);\n    some[0] = 1u;\n    return some[n - 1u];\n}\n"),
              r"idemip_planted: only the run knows its stack"),
-            ("a call through a pointer", behind(LIBRARY, "\nuint32_t idemip_planted(embed_u32 (*way)(embed_u32));\n"
+            ("a call through a pointer", behind(LIBRARY, "\nembed_u32 idemip_planted(embed_u32 (*way)(embed_u32));\n"
              "embed_u32 idemip_planted(embed_u32 (*way)(embed_u32))\n{\n    return way(1u) + 1u;\n}\n"),
              r"idemip_planted: it calls through a pointer"),
-            ("a divide in the cryptography", behind("src/crypto/pqc/ml_kem.c", "\nuint32_t idemip_planted(embed_u32 secret, embed_u32 by);\n"
+            ("a divide in the cryptography", behind("src/crypto/pqc/ml_kem.c", "\nembed_u32 idemip_planted(embed_u32 secret, embed_u32 by);\n"
              "embed_u32 idemip_planted(embed_u32 secret, embed_u32 by)\n{\n    return secret % by;\n}\n"),
              r"idemip_planted: it divides, and src/crypto has no divide"),
         ]),
@@ -239,9 +239,9 @@ def jobs(tree):
              r"gcc and gcc-m32 differ in fuzz_replay"),
         ]),
         "verify-ir": (verify_steps(tree, "ir"), [
-            ("a function that the link of an LTO build does not have", behind(LIBRARY, "\n#ifndef NDEBUG\nuint32_t idemip_planted(void);\n"
+            ("a function that the link of an LTO build does not have", behind(LIBRARY, "\n#ifndef NDEBUG\nembed_u32 idemip_planted(void);\n"
              "embed_u32 idemip_planted(void)\n{\n    return 1u;\n}\n#endif\n"), r"clang-lto: the image does not define idemip_planted"),
-            ("an object that its IR does not give", behind(LIBRARY, "\nuint32_t idemip_planted(void);\nuint32_t idemip_planted(void)\n{\n"
+            ("an object that its IR does not give", behind(LIBRARY, "\nembed_u32 idemip_planted(void);\nembed_u32 idemip_planted(void)\n{\n"
              "    return ((embed_u32)__TIME__[4] << 16) | ((embed_u32)__TIME__[6] << 8) | (embed_u32)__TIME__[7];\n}\n"),
              r"src/checksum\.c:idemip_planted has other instructions from its IR"),
         ]),
@@ -256,7 +256,7 @@ def jobs(tree):
         "each": ([[sys.executable, "tools/dev_env/eachoff.py", tree.build, "-G", "Ninja", "--only", "IDEMIP_ENABLE_TCP_DSACK"]], [
             ("a call of a function that the build has with a feature alone",
              behind("src/tcp/tcp.c", "\n#if IDEMIP_ENABLE_TCP_DSACK\nstatic embed_u32 planted(void)\n{\n    return 1u;\n}\n#endif\n"
-                                     "embed_u32 idemip_planted(void);\nuint32_t idemip_planted(void)\n{\n    return planted();\n}\n"),
+                                     "embed_u32 idemip_planted(void);\nembed_u32 idemip_planted(void)\n{\n    return planted();\n}\n"),
              r"IDEMIP_ENABLE_TCP_DSACK off: src/tcp/tcp\.c"),
         ]),
     }

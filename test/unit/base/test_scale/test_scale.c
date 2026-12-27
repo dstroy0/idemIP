@@ -22,7 +22,7 @@ static void scales(embed_u32 value, embed_u32 by, embed_u32 over, embed_u32 rest
     const embed_u64 whole = ((embed_u64)value * by) + rest;
     embed_u32 left = rest;
     const embed_u32 got = idemip_scale(value, by, over, &left);
-    if ((whole / over) > 0xFFFFFFFFull)
+    if ((whole / over) > 0xFFFFFFFFULL)
     {
         TEST_ASSERT_EQUAL_HEX32_MESSAGE(0xFFFFFFFFu, got, "a quotient past 32 bits is the largest one");
         TEST_ASSERT_EQUAL_HEX32_MESSAGE(0u, left, "and it has no remainder");

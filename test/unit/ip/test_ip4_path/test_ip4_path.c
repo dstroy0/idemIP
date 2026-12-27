@@ -71,6 +71,7 @@ void setUp(void)
 
 void tearDown(void)
 {
+    // No case leaves a state behind it.
 }
 
 void test_operands_that_no_path_can_have(void)

@@ -115,7 +115,7 @@ typedef struct
     embed_u8 local_ip[IDEMIP_TCP_PCB_ADDR_BYTES];
     embed_u8 remote_ip[IDEMIP_TCP_PCB_ADDR_BYTES];
     embed_u8 cookie[IDEMIP_TCP_FASTOPEN_COOKIE_MAX];
-    embed_u32 ms;
+    embed_u32 since_ms;
     embed_u16 mss;
     embed_u16 remote_port;
     embed_u8 cookie_len;
@@ -1868,7 +1868,7 @@ static embed_u16 tcp_pcb_fastopen_slot(embed_u8 *work, embed_u8 n, embed_bool of
         {
             return i;
         }
-        const embed_u32 age = now_ms - e->ms;
+        const embed_u32 age = now_ms - e->since_ms;
         if (age > oldest_age)
         {
             oldest = i;
@@ -1888,7 +1888,7 @@ static TcpPcbFastOpenFields *tcp_pcb_fastopen_write(embed_u8 *work, embed_u16 i,
     tcp_pcb_addr_set(e->local_ip, a->local_ip, n);
     tcp_pcb_addr_set(e->remote_ip, a->remote_ip, n);
     e->ip_version = a->ip_version;
-    e->ms = a->now_ms;
+    e->since_ms = a->now_ms;
     e->off = off;
     e->in_use = EMBED_TRUE;
     return e;
@@ -1968,7 +1968,8 @@ void idemip_tcp_pcb_fastopen_get(embed_u8 *work)
     const embed_u16 off = tcp_pcb_fastopen_find(work, n, EMBED_TRUE);
     if (off != IDEMIP_TCP_PCB_NONE)
     {
-        if (io->fastopen_args.now_ms - TCP_PCB_FASTOPEN_AT(work, off)->f.ms < (embed_u32)IDEMIP_TCP_FASTOPEN_OFF_MS)
+        if (io->fastopen_args.now_ms - TCP_PCB_FASTOPEN_AT(work, off)->f.since_ms <
+            (embed_u32)IDEMIP_TCP_FASTOPEN_OFF_MS)
         {
             io->fastopen.off = EMBED_TRUE;
         }

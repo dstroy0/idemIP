@@ -268,7 +268,7 @@ static embed_u32 kem_unpack(KemPoly *poly, const embed_u8 *in, embed_u32 bits)
         hold >>= bits;
         have -= bits;
         below &= (value - KEM_Q) >> 31;
-        poly->value[at] = kem_once((bits == KEM_FULL) ? value : (((value * KEM_Q) + (1u << (bits - 1u))) >> bits));
+        poly->value[at] = kem_once((bits == KEM_FULL) ? value : (((value * KEM_Q) + ((1u << bits) >> 1)) >> bits));
     }
     return below;
 }
@@ -299,6 +299,24 @@ static void kem_expand(KemWork *set, const embed_u8 *behind, embed_word len)
     (void)sha3.squeeze(KEM_SPONGE(set), set->noise, KEM_SEED_LEN);
 }
 
+// The four samples of @p four that are less than q, from the place @p have on. The return is the count of the
+// coefficients.
+static embed_u32 kem_samples(KemPoly *out, embed_u64 four, embed_u32 have)
+{
+    for (embed_u32 shift = 0u; shift < 48u; shift += KEM_FULL)
+    {
+        // Explicit cast narrows to the low 32 bits, and the mask leaves the 12 of a sample.
+        const embed_u32 value = (embed_u32)(four >> shift) & 0xFFFu;
+        if (value < KEM_Q && have < KEM_N)
+        {
+            // Explicit cast narrows a number that is less than q.
+            out->value[have] = (embed_u16)value;
+            have++;
+        }
+    }
+    return have;
+}
+
 // The entry of the matrix for the two last octets of the seed goes to the part. The octets come in blocks of the rate,
 // which is a multiple of 3. The count of the blocks has no limit.
 //
@@ -322,21 +340,11 @@ static void kem_matrix(KemWork *set, const embed_u8 *rho, embed_u32 first, embed
         (void)sha3.squeeze(KEM_SPONGE(set), set->octets, IDEMIP_SHAKE128_RATE);
         // A read has eight octets, and six of them are four samples. The array is longer than the block, so the last
         // read is in it.
-        for (embed_u32 at = 0u; at < IDEMIP_SHAKE128_RATE && have < KEM_N; at += 6u)
+        for (embed_u32 at = 0u; at < IDEMIP_SHAKE128_RATE; at += 6u)
         {
             const embed_u64 four =
                 EMBED_CALL(parva_extremitas.rd, EndianCfg, .src = set->octets + at, .width = MMGR_ENDIAN_64);
-            for (embed_u32 shift = 0u; shift < 48u; shift += KEM_FULL)
-            {
-                // Explicit cast narrows to the low 32 bits, and the mask leaves the 12 of a sample.
-                const embed_u32 value = (embed_u32)(four >> shift) & 0xFFFu;
-                if (value < KEM_Q && have < KEM_N)
-                {
-                    // Explicit cast narrows a number that is less than q.
-                    set->part.value[have] = (embed_u16)value;
-                    have++;
-                }
-            }
+            have = kem_samples(&set->part, four, have);
         }
     }
 }

@@ -309,8 +309,9 @@ class Drift(unittest.TestCase):
         self.assertEqual(self.matrix(self.BODY).problems(), [])
 
     def test_a_review_of_a_thing_that_is_not_there_fails(self):
+        matrix = self.matrix()
         with self.assertRaises(SystemExit):
-            self.matrix().review("src/unit.c:nothing")
+            matrix.review("src/unit.c:nothing")
 
     def test_a_change_with_its_evidence_fails_until_it_is_recorded(self):
         test = TEST.replace("call();", "call(1);")

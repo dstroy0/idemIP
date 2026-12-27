@@ -93,7 +93,7 @@ static embed_u32 counted(IdemIpStatsCounter id)
 {
     IDEMIP_STATS_IO(u.stats)->ctr_args.id = id;
     Stats.read(u.stats);
-    return (embed_u32)IDEMIP_STATS_IO(u.stats)->value;
+    return IDEMIP_STATS_IO(u.stats)->value;
 }
 
 static IdemIpOutputError say(const OutputSend4Args *args)

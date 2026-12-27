@@ -16,6 +16,7 @@ void setUp(void)
 
 void tearDown(void)
 {
+    // No case leaves a state behind it.
 }
 
 // --- the subnets -----------------------------------------------------------------
@@ -451,7 +452,7 @@ void test_a_router_makes_its_private_prefix(void)
     {
         EMBED_CALL(memor.set, MemoriaCfg, .dst = made, .val = 0xA5, .bytes = EMBED_SIZEOF(made));
         subnets()->generate_args = (Ip6SubnetsGenerateArgs){
-            .time = 0x0123456789ABCDEFull + (i & 1u), .mac = macs[i >> 1], .scratch = work, .prefix = made};
+            .time = 0x0123456789ABCDEFULL + (i & 1u), .mac = macs[i >> 1], .scratch = work, .prefix = made};
         Ip6Subnets.generate(g_node[0].subnets);
 #if IDEMIP_ENABLE_IP6_LOCAL_PREFIX
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, subnets()->status);

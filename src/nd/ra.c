@@ -904,7 +904,7 @@ void idemip_ra_edge(embed_u8 *work)
     {
         return;
     }
-    RaIo *const io = RA_IO(work);
+    const RaIo *const io = RA_IO(work);
     RaCtx *const ctx = RA_CTX(work);
     (void)ra_now(work);
     const embed_u16 before = ra_router_s(work);
@@ -985,7 +985,7 @@ void idemip_ra_solicit(embed_u8 *work)
     {
         return;
     }
-    RaIo *const io = RA_IO(work);
+    const RaIo *const io = RA_IO(work);
     RaCtx *const ctx = RA_CTX(work);
     const RaMsgArgs *const args = &io->msg_args;
     // sec 6.1.1: "If the IP source address is the unspecified address, there is no source link-layer address option in

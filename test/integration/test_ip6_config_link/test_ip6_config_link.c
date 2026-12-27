@@ -60,6 +60,7 @@ void setUp(void)
 
 void tearDown(void)
 {
+    // No case leaves a state behind it.
 }
 
 // --- the server ----------------------------------------------------------------

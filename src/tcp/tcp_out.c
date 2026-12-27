@@ -320,7 +320,7 @@ static embed_bool tcp_out_rack_recovering(const TcpOutIo *io)
 // RFC 8985 sec 4: "RACK DSACK-based reordering window adaptation is RECOMMENDED but is not required."
 static embed_u32 tcp_out_rack_reo_wnd(TcpOutIo *io, embed_bool dsack)
 {
-    // "If RACK.dsack_round is not None AND SND.UNA >= RACK.dsack_round: RACK.dsack_round = None"
+    // The round of the last DSACK ends where SND.UNA gets to its end.
     if ((io->ctl.rack_flags & IDEMIP_TCP_RACK_DSACK_ROUND) != 0u &&
         (embed_i32)(io->vars.snd_una - io->ctl.rack_dsack_round) >= 0)
     {
@@ -333,7 +333,7 @@ static embed_u32 tcp_out_rack_reo_wnd(TcpOutIo *io, embed_bool dsack)
                                                : (io->ctl.rack_flags & ~IDEMIP_TCP_RACK_RECOVERY));
     if ((io->ctl.rack_flags & IDEMIP_TCP_RACK_DSACK_ROUND) == 0u && dsack)
     {
-        // "RACK.dsack_round = SND.NXT RACK.reo_wnd_mult += 1 RACK.reo_wnd_persist = 16"
+        // A new round starts and goes to SND.NXT. The window has one more quarter of min_RTT, for 16 recoveries.
         io->ctl.rack_dsack_round = io->vars.snd_nxt;
         io->ctl.rack_flags |= (embed_u8)IDEMIP_TCP_RACK_DSACK_ROUND;
         if (io->ctl.rack_reo_mult < 0xFFu)
@@ -344,7 +344,7 @@ static embed_u32 tcp_out_rack_reo_wnd(TcpOutIo *io, embed_bool dsack)
     }
     else if (exiting)
     {
-        // "RACK.reo_wnd_persist -= 1 If RACK.reo_wnd_persist <= 0: RACK.reo_wnd_mult = 1"
+        // The end of a recovery counts, and after the last one the window has its first width again.
         if (io->ctl.rack_reo_persist != 0u)
         {
             io->ctl.rack_reo_persist--;
@@ -398,7 +398,7 @@ static embed_bool tcp_out_tlp_arm(TcpOutIo *io)
             pto += (embed_u64)IDEMIP_TCP_TLP_MAX_ACK_DELAY_MS;
         }
     }
-    // "If Now() + PTO > TCP_RTO_expiration(): PTO = TCP_RTO_expiration() - Now()"
+    // The probe does not come after the retransmission timer.
     const embed_u32 rto_at = (io->ctl.rtx_deadline != TCP_OUT_RTX_OFF) ? io->ctl.rtx_deadline : tcp_out_rto_at(io, now);
     const embed_i32 until = (embed_i32)(rto_at - now);
     embed_u32 wait = 0u; // an RTO that is due already takes the PTO with it
@@ -440,8 +440,7 @@ static void tcp_out_rack_rto(TcpOutIo *io)
     slot = io->ctl.rack_head;
     for (embed_u8 left = io->ctl.rack_count; left != 0u; left--)
     {
-        // "If SEG.SEQ == SND.UNA OR Segment.xmit_ts + RACK.rtt + RACK.reo_wnd - Now() <= 0: Segment.lost =
-        // TRUE"
+        // The first segment is lost, and so is each one whose time and reordering window are over.
         if (slot == io->ctl.rack_head || (embed_u64)(now - io->ctl.rack_seg_ts[slot]) >= wait)
         {
             io->ctl.rack_seg_flags[slot] |= (embed_u8)IDEMIP_TCP_RACK_SEG_LOST;
@@ -714,7 +713,7 @@ static void tcp_out_pmtu_hold(TcpOutIo *io, embed_bool timeout)
     // Explicit cast narrows the wait, which the test before it holds below 2^31 for the sequence test
     // of pmtu_probe
     io->ctl.pmtu_deadline =
-        tcp_out_deadline(io->timer_args.now_ms, (wait < 0x7FFFFFFFull) ? (embed_u32)wait : 0x7FFFFFFFu);
+        tcp_out_deadline(io->timer_args.now_ms, (wait < 0x7FFFFFFFULL) ? (embed_u32)wait : 0x7FFFFFFFu);
 }
 
 // RFC 4821 sec 4: "Whenever the MTU is reduced (e.g., when processing ICMP PTB messages), the congestion state variable
@@ -962,13 +961,10 @@ void idemip_tcp_out_build(embed_u8 *work)
     {
         (void)tcp_out_put_opts(h + IDEMIP_TCP_OFF_OPTIONS, a, &io->ctl, opts);
     }
-    if (a->len != 0u)
+    // The send machine gathers its data in place.
+    if (a->len != 0u && a->data != h + hdr)
     {
-        // The send machine gathers its data in place.
-        if (a->data != h + hdr)
-        {
-            EMBED_CALL(proxim.read, ProximusCfg, .dst = h + hdr, .at = a->data, .size = (embed_word)a->len);
-        }
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = h + hdr, .at = a->data, .size = (embed_word)a->len);
     }
 
     embed_u32 sum = 0u;
@@ -1061,7 +1057,7 @@ void idemip_tcp_out_send(embed_u8 *work)
     {
         const embed_u64 limit = (embed_u64)cwnd + ((embed_u64)io->ctl.dupacks * (embed_u64)io->send_args.eff_snd_mss);
         // Explicit cast narrows the limit, which the test before it holds at or below 0xFFFFFFFF
-        cwnd = (limit > 0xFFFFFFFFull) ? 0xFFFFFFFFu : (embed_u32)limit;
+        cwnd = (limit > 0xFFFFFFFFULL) ? 0xFFFFFFFFu : (embed_u32)limit;
     }
 
     embed_u32 flight = tcp_out_from(io->vars.snd_nxt, io->vars.snd_una);
@@ -1760,7 +1756,7 @@ static void tcp_out_hystart_ack(TcpOutIo *io, embed_u32 acked)
     {
         return;
     }
-    // "RttThresh = max(MIN_RTT_THRESH, min(lastRoundMinRTT / MIN_RTT_DIVISOR, MAX_RTT_THRESH))"
+    // RFC 9406 sec 4.2: a part of the smallest round-trip time of the last round, between the two bounds.
     embed_u32 thresh = last / (embed_u32)IDEMIP_TCP_HYSTART_MIN_RTT_DIVISOR;
     thresh = (thresh > (embed_u32)IDEMIP_TCP_HYSTART_MAX_RTT_THRESH_MS)
                  ? (embed_u32)IDEMIP_TCP_HYSTART_MAX_RTT_THRESH_MS
@@ -2224,7 +2220,7 @@ static void tcp_out_prr_step(TcpOutIo *io, embed_u32 delivered, embed_u32 inflig
     // "cwnd = inflight + SndCnt", held to the 32-bit window.
     const embed_u64 cwnd = (embed_u64)inflight + snd_cnt;
     // Explicit cast narrows the window, which the test before it holds at or below 0xFFFFFFFF.
-    io->ctl.cwnd = (cwnd > 0xFFFFFFFFull) ? 0xFFFFFFFFu : (embed_u32)cwnd;
+    io->ctl.cwnd = (cwnd > 0xFFFFFFFFULL) ? 0xFFFFFFFFu : (embed_u32)cwnd;
 }
 
 // RFC 9937 sec 6.1 at the start of a recovery, then sec 6.2 on the ACK that starts it. RecoverFS is
@@ -2511,8 +2507,8 @@ static void tcp_out_rack_deliver(TcpOutIo *io, const TcpOutBoard *board, embed_u
             {
                 io->ctl.rack_flags |= (embed_u8)IDEMIP_TCP_RACK_REORDERING;
             }
-            // Step 2: "If Segment.retransmitted is TRUE: If ACK.ts_option.echo_reply < Segment.xmit_ts:
-            // Continue If rtt < RACK.min_rtt: Continue"
+            // Step 2: a retransmitted segment gives no time where the ACK can be for the first copy. The echo of the
+            // timestamp is then before the retransmission, or the time is less than the smallest one.
             const embed_bool resent = ((marks & IDEMIP_TCP_RACK_SEG_RETRANS) != 0u) ? EMBED_TRUE : EMBED_FALSE;
             const embed_bool stale =
                 (io->rack_args.ts && (embed_i32)(io->rack_args.tsecr - ts) < 0) ||
@@ -2539,8 +2535,7 @@ static void tcp_out_rack_deliver(TcpOutIo *io, const TcpOutBoard *board, embed_u
     {
         return;
     }
-    // "RACK.rtt = rtt If RACK_sent_after(Segment.xmit_ts, Segment.end_seq RACK.xmit_ts, RACK.end_seq):
-    // RACK.xmit_ts = Segment.xmit_ts RACK.end_seq = Segment.end_seq"
+    // The round-trip time is the one of the latest segment, and that segment becomes the reference.
     io->ctl.rack_rtt = now - best_ts;
     if ((io->ctl.rack_flags & IDEMIP_TCP_RACK_SEEN) == 0u ||
         tcp_out_rack_after(best_ts, best_end, io->ctl.rack_xmit_ts, io->ctl.rack_end_seq))
@@ -2592,7 +2587,7 @@ static embed_u32 tcp_out_rack_detect(TcpOutIo *io, embed_bool dsack, embed_u8 *m
     }
     // Explicit cast narrows the timeout, which RACK.rtt and a window of at most SRTT hold below 2^33,
     // and the clamp holds below 2^32.
-    return (timeout > 0xFFFFFFFFull) ? 0xFFFFFFFFu : (embed_u32)timeout;
+    return (timeout > 0xFFFFFFFFULL) ? 0xFFFFFFFFu : (embed_u32)timeout;
 }
 
 // RFC 8985 sec 7.4.2, TLP_process_ack (ACK), on SND.UNA after the ACK.
@@ -2607,27 +2602,22 @@ static void tcp_out_tlp_ack(TcpOutIo *io)
         return;
     }
     embed_bool done = EMBED_TRUE;
-    if ((io->ctl.rack_flags & IDEMIP_TCP_RACK_TLP_RETRANS) == 0u)
+    // A probe of new data repairs no loss, and a DSACK of the probe says that both copies came. Each one ends the
+    // episode.
+    const embed_bool both = (embed_bool)((io->ctl.rack_flags & IDEMIP_TCP_RACK_TLP_RETRANS) == 0u ||
+                                         (io->rack_args.dsack && io->rack_args.dsack_right == io->ctl.tlp_end_seq));
+    if (!both && (embed_i32)(io->vars.snd_una - io->ctl.tlp_end_seq) > 0)
     {
-        // "If not TLP.is_retrans: TLP.end_seq = None /* TLP of new data delivered */"
-    }
-    else if (io->rack_args.dsack && io->rack_args.dsack_right == io->ctl.tlp_end_seq)
-    {
-        // "Else if ACK has a DSACK option matching TLP.end_seq: TLP.end_seq = None /* Case 1, above */"
-    }
-    else if ((embed_i32)(io->vars.snd_una - io->ctl.tlp_end_seq) > 0)
-    {
-        // "Else If ACK's ack. number > TLP.end_seq: TLP.end_seq = None /* Repaired the single loss */
-        // (Invoke congestion control to react to the loss event the probe has repaired)". The sender
-        // "SHOULD invoke a congestion control response equivalent to a fast recovery": the ssthresh of a
+        // The probe repaired a loss: "Invoke congestion control to react to the loss event the probe has repaired". The
+        // sender "SHOULD invoke a congestion control response equivalent to a fast recovery": the ssthresh of a
         // congestion event, and cwnd no larger than ssthresh, where that recovery ends.
         (void)tcp_out_cc_cut(io);
         io->ctl.cwnd = (io->ctl.cwnd < io->ctl.ssthresh) ? io->ctl.cwnd : io->ctl.ssthresh;
         tcp_out_cwr_owed(io);
     }
-    else
+    else if (!both)
     {
-        // "Else If ACK is a DupAck without any SACK option: TLP.end_seq = None /* Case 2, above */"
+        // A duplicate ACK with no SACK option says that both copies came.
         done = io->rack_args.dupack;
     }
     if (done)
@@ -4697,7 +4687,7 @@ static embed_bool tcp_out_fastopen_option(embed_u8 *work, embed_u32 now_ms)
     {
         return EMBED_FALSE;
     }
-    TcpPcbIo *const tp = tcp_out_fastopen_path(work, now_ms);
+    const TcpPcbIo *const tp = tcp_out_fastopen_path(work, now_ms);
     TcpPcb.fastopen_get(TCP_OUT_CTX(work)->units.tcp_pcb);
     const TcpPcbFastOpenInfo *const known = &tp->fastopen;
     a->fastopen_cookie = known->cookie;
@@ -6457,7 +6447,7 @@ void idemip_tcp_out_wait(embed_u8 *work)
     }
     const embed_u32 now = io->run_args.now_ms;
     embed_u32 until = IDEMIP_TIMEOUT_FOREVER;
-    for (embed_u16 i = 0u; i < (embed_u16)IDEMIP_TCP_PCBS && until != 0u; i++)
+    for (embed_u16 i = 0u; i < (embed_u16)IDEMIP_TCP_PCBS; i++)
     {
         const embed_u32 one = tcp_out_until(work, i, now);
         until = (one < until) ? one : until;

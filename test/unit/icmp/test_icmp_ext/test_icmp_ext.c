@@ -29,6 +29,7 @@ void setUp(void)
 
 void tearDown(void)
 {
+    // No case leaves a state behind it.
 }
 
 // An extension header at @p at: @p version in the top four bits, the Reserved bits zero, and the

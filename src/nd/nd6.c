@@ -527,11 +527,13 @@ static embed_u32 nd6_backoff_ms(const Nd6Ctx *ctx, embed_u8 probes)
     // Explicit cast narrows the difference, which the caller holds between 1 and 255.
     const embed_u8 power = (embed_u8)(probes - (embed_u8)IDEMIP_ND6_MAX_UNICAST_SOLICIT);
     embed_u32 timeout = retrans;
-    for (embed_u8 step = 0u; step < power && timeout < ceiling; step++)
+    embed_u8 step = 0u;
+    while (step < power && timeout < ceiling)
     {
         timeout = (timeout > (ceiling / (embed_u32)IDEMIP_ND6_BACKOFF_MULTIPLE))
                       ? ceiling
                       : timeout * (embed_u32)IDEMIP_ND6_BACKOFF_MULTIPLE;
+        step++;
     }
     return timeout;
 }
@@ -982,7 +984,7 @@ static embed_u8 nd6_router_take(embed_u8 *work, const embed_u8 *addr)
 // the route is new or its preference changes, since either can move a destination to it.
 static void nd6_router_refresh(embed_u8 *work, embed_u8 ri, embed_bool fresh, embed_u8 rank, embed_u32 lifetime_s)
 {
-    Nd6Ctx *ctx = ND6_CTX(work);
+    const Nd6Ctx *ctx = ND6_CTX(work);
     Nd6Router *r = ND6_ROUTER_AT(work, ri);
     const embed_bool changed = (embed_bool)(fresh || r->rank != rank);
     r->rank = rank;

@@ -251,7 +251,7 @@ static embed_bool netif_addr6_barred(const embed_u8 *addr, embed_u16 flags)
 // represents infinity", which never expires. Every other value the field can hold is a finite number
 // of seconds, which the millisecond clock reaches all of. The deadline is taken once, here, so the
 // sweep that reads it scales nothing.
-#define NETIF_DEADLINE_NEVER 0xFFFFFFFFFFFFFFFFull
+#define NETIF_DEADLINE_NEVER 0xFFFFFFFFFFFFFFFFULL
 
 static IdemIpMs netif_deadline(IdemIpMs now, embed_u32 lifetime_s)
 {

@@ -50,6 +50,7 @@ void setUp(void)
 
 void tearDown(void)
 {
+    // No case leaves a state behind it.
 }
 
 // A header to HERE with @p len octets of options, which End of Option List fills to 32 bits.

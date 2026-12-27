@@ -145,9 +145,11 @@ static void run_tick(void)
     }
     for (Tick.service(g_tick); ti->status == IDEMIP_OK; Tick.service(g_tick))
     {
+        // The head of the loop has each step.
     }
     for (Tick.flush(g_tick); ti->status == IDEMIP_OK; Tick.flush(g_tick))
     {
+        // The head of the loop has each step.
     }
 }
 

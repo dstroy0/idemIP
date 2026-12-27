@@ -39,7 +39,7 @@ EMBED_INLINE void idemip_mix(embed_u8 *out, const embed_u8 *left, const embed_u8
 EMBED_INLINE void idemip_mix_octet(embed_u8 *block, embed_u8 octet, embed_word len)
 {
     // All ones over 255 is a word with a 1 in each octet, so the product has the octet in each place.
-    const embed_word each = ((embed_word) ~(embed_word)0u / 255u) * octet;
+    const embed_word each = (MMGR_WORD_MAX / 255u) * octet;
     for (embed_word at = 0u; at < len; at += EMBED_SIZEOF(embed_word))
     {
         const embed_word word = EMBED_CALL(proxim.load, ProximusCfg, .at = block + at);

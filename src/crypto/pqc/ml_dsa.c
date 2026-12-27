@@ -385,7 +385,7 @@ static void dsa_unpack(DsaPoly *poly, const embed_u8 *in, embed_u32 bits, embed_
     {
         if (have < bits)
         {
-            hold |= (embed_u64)EMBED_CALL(parva_extremitas.rd, EndianCfg, .src = in, .width = MMGR_ENDIAN_32) << have;
+            hold |= EMBED_CALL(parva_extremitas.rd, EndianCfg, .src = in, .width = MMGR_ENDIAN_32) << have;
             in += 4;
             have += 32u;
         }
@@ -449,6 +449,23 @@ static void dsa_end(embed_u8 *sponge, embed_u8 *out, embed_word len)
     (void)sha3.squeeze(sponge, out, len);
 }
 
+// The two samples of @p both that are less than q, from the place @p have on. The return is the count of the
+// coefficients.
+static embed_u32 dsa_samples(DsaPoly *out, embed_u64 both, embed_u32 have)
+{
+    for (embed_u32 shift = 0u; shift < 48u; shift += 24u)
+    {
+        // Explicit cast narrows to the low 32 bits, and the mask leaves the 23 of a sample.
+        const embed_u32 value = (embed_u32)(both >> shift) & 0x7FFFFFu;
+        if (value < DSA_Q && have < DSA_N)
+        {
+            out->value[have] = value;
+            have++;
+        }
+    }
+    return have;
+}
+
 // An entry of the matrix, as a transform. The octets come in blocks of the rate, which is a multiple of 3. The count of
 // the blocks has no limit.
 //
@@ -468,20 +485,11 @@ static void dsa_matrix(DsaWork *set, const embed_u8 *rho, embed_u32 row, embed_u
         (void)sha3.squeeze(DSA_SPONGE(set), set->part, IDEMIP_SHAKE128_RATE);
         // A read has eight octets, and six of them are two samples. The array is longer than the block, so the last
         // read is in it.
-        for (embed_u32 at = 0u; at < IDEMIP_SHAKE128_RATE && have < DSA_N; at += 6u)
+        for (embed_u32 at = 0u; at < IDEMIP_SHAKE128_RATE; at += 6u)
         {
             const embed_u64 both =
                 EMBED_CALL(parva_extremitas.rd, EndianCfg, .src = set->part + at, .width = MMGR_ENDIAN_64);
-            for (embed_u32 shift = 0u; shift < 48u; shift += 24u)
-            {
-                // Explicit cast narrows to the low 32 bits, and the mask leaves the 23 of a sample.
-                const embed_u32 value = (embed_u32)(both >> shift) & 0x7FFFFFu;
-                if (value < DSA_Q && have < DSA_N)
-                {
-                    out->value[have] = value;
-                    have++;
-                }
-            }
+            have = dsa_samples(out, both, have);
         }
     }
 }
@@ -515,10 +523,12 @@ static void dsa_short(DsaWork *set, const DsaSet *param, embed_u32 index, DsaPol
     while (have < DSA_N)
     {
         (void)sha3.squeeze(DSA_SPONGE(set), set->part, IDEMIP_SHAKE256_RATE);
-        for (embed_u32 at = 0u; at < (2u * IDEMIP_SHAKE256_RATE) && have < DSA_N; at++)
+        embed_u32 at = 0u;
+        while (at < (2u * IDEMIP_SHAKE256_RATE) && have < DSA_N)
         {
             const embed_u32 octet = set->part[at >> 1];
             have = dsa_small(param, ((at & 1u) == 0u) ? (octet & 15u) : (octet >> 4), out, have);
+            at++;
         }
     }
 }
@@ -815,8 +825,10 @@ static embed_u32 dsa_verdict(const DsaPoly *poly, embed_u32 bound)
 //
 // FIPS 204 sec 7.6 Algorithm 46 steps 1 to 4.
 static embed_u32 dsa_respond(DsaWork *set, const DsaSet *param, const embed_u8 *secret, embed_u32 count,
-                             const DsaPoly *challenge, DsaPoly *mask, DsaPoly *entry, embed_u8 *signature)
+                             DsaPoly *challenge, embed_u8 *signature)
 {
+    DsaPoly *const mask = challenge + 1;
+    DsaPoly *const entry = challenge + 2;
     for (embed_u32 column = 0u; column < param->columns; column++)
     {
         (void)dsa_secret(param, secret, column, entry);
@@ -857,9 +869,10 @@ static embed_u32 dsa_low_good(DsaWork *set, const DsaSet *param, const embed_u8 
 // good here. Thus the hints are public: they come from the response, the challenge and t.
 //
 // FIPS 204 sec 7.4 Algorithm 39 steps 1 to 3.
-static embed_u32 dsa_hint(DsaWork *set, const DsaSet *param, const embed_u8 *secret, embed_u32 row,
-                          const DsaPoly *challenge, DsaPoly *entry, embed_u8 *list, embed_u32 count)
+static embed_u32 dsa_hint(const DsaWork *set, const DsaSet *param, const embed_u8 *secret, embed_u32 row,
+                          DsaPoly *challenge, embed_u8 *list, embed_u32 count)
 {
+    DsaPoly *const entry = challenge + 2;
     const embed_u32 failed = (embed_u32)param->hints + 1u;
     const DsaPoly *const commit = &set->poly[row];
     dsa_unpack(entry, dsa_at_t0(param, secret, row), DSA_DROP, DSA_T0_TOP);
@@ -898,7 +911,7 @@ static embed_u32 dsa_attempt(DsaWork *set, const DsaSet *param, const embed_u8 *
     DsaPoly *const entry = challenge + 2;
     dsa_commit(set, param, secret, count, mask, entry);
     dsa_challenge(set, param, set->commit, challenge);
-    if (dsa_respond(set, param, secret, count, challenge, mask, entry, signature) == 0u)
+    if (dsa_respond(set, param, secret, count, challenge, signature) == 0u)
     {
         return 0u;
     }
@@ -914,7 +927,7 @@ static embed_u32 dsa_attempt(DsaWork *set, const DsaSet *param, const embed_u8 *
     embed_u32 hints = 0u;
     for (embed_u32 row = 0u; row < param->rows; row++)
     {
-        hints = dsa_hint(set, param, secret, row, challenge, entry, list, hints);
+        hints = dsa_hint(set, param, secret, row, challenge, list, hints);
         if (hints > param->hints)
         {
             return 0u;
@@ -1027,8 +1040,9 @@ static embed_bool dsa_hints_good(const DsaSet *param, const embed_u8 *list)
 
 // A row of the commitment that the signature gives. The high parts with their hints go to @p sum.
 static void dsa_verify_row(DsaWork *set, const DsaSet *param, const embed_u8 *key, const embed_u8 *signature,
-                           embed_u32 row, const DsaPoly *challenge, const embed_u8 *place, const embed_u8 *end)
+                           embed_u32 row, const embed_u8 *place, const embed_u8 *end)
 {
+    const DsaPoly *const challenge = &set->poly[3];
     DsaPoly *const sum = &set->poly[0];
     DsaPoly *const entry = &set->poly[1];
     DsaPoly *const other = &set->poly[2];
@@ -1090,7 +1104,7 @@ static embed_bool dsa_verify(DsaWork *set, const DsaSet *param, const embed_u8 *
     for (embed_u32 row = 0u; row < param->rows; row++)
     {
         const embed_u8 *const end = list + list[param->hints + row];
-        dsa_verify_row(set, param, key, signature, row, challenge, place, end);
+        dsa_verify_row(set, param, key, signature, row, place, end);
         dsa_pack(set->part, &set->poly[0], param->high_bits, 0u);
         (void)sha3.take(DSA_HASH(set), set->part, (embed_word)32u * param->high_bits);
         place = end;

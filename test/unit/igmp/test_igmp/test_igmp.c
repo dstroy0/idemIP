@@ -2720,7 +2720,8 @@ static embed_u32 wait_at(embed_u32 now_ms)
 static unsigned from_wait_to_wait(embed_u32 now_ms)
 {
     unsigned fired = 0u;
-    for (embed_u32 until = wait_at(now_ms); until != IDEMIP_TIMEOUT_FOREVER; until = wait_at(now_ms))
+    embed_u32 until = wait_at(now_ms);
+    while (until != IDEMIP_TIMEOUT_FOREVER)
     {
         TEST_ASSERT_LESS_THAN_UINT_MESSAGE(40u, fired, "the timers do not end");
         if (until != 0u)
@@ -2733,6 +2734,7 @@ static unsigned from_wait_to_wait(embed_u32 now_ms)
         tick_at(work_a, now_ms);
         TEST_ASSERT_NOT_EQUAL_UINT8_MESSAGE(0u, IDEMIP_IGMP_IO(work_a)->expired, "the wait ended and no timer was due");
         fired++;
+        until = wait_at(now_ms);
     }
     return fired;
 }

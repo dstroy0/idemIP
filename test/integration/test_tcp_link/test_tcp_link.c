@@ -646,6 +646,7 @@ static void run_tick(Host *h)
     Tick.open(h->u.tick);
     for (Tick.drain(h->u.tick); ti->status == IDEMIP_OK; Tick.drain(h->u.tick))
     {
+        // The head of the loop has each step.
     }
     unsigned steps = 0u;
     for (Tick.service(h->u.tick); ti->status == IDEMIP_OK; Tick.service(h->u.tick))
@@ -684,7 +685,7 @@ static void step(embed_u8 at)
     run_tick(h);
 }
 
-static embed_bool is_over(Host *h)
+static embed_bool is_over(const Host *h)
 {
     return (embed_bool)(h->conn != IDEMIP_TCP_PCB_NONE && load(h)->state == IDEMIP_TCP_STATE_CLOSED);
 }
@@ -849,7 +850,7 @@ static void run(const Run *r)
     }
     for (embed_u8 at = 0u; at < 2u; at++)
     {
-        Host *const h = &g_host[at];
+        const Host *const h = &g_host[at];
         const embed_u32 other = (at == SERVER || r->both) ? TOTAL : 0u;
         TEST_ASSERT_EQUAL_UINT32_MESSAGE(other, h->got, "the stream is not whole");
         TEST_ASSERT_FALSE_MESSAGE(h->reset, "a reset came");
@@ -875,6 +876,7 @@ void setUp(void)
 
 void tearDown(void)
 {
+    // No case leaves a state behind it.
 }
 
 // --- the runs ------------------------------------------------------------------------------

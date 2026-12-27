@@ -657,7 +657,9 @@ static void dhcp6_put_exclude(embed_u8 *to, const Dhcp6Lease *lease)
     {
         const embed_u32 past = (embed_u32)first + at + 1u;
         const embed_u32 next = (past < IDEMIP_IP6_ADDR_LEN) ? lease->excluded[past] : 0u;
-        const embed_u32 both = ((embed_u32)lease->excluded[past - 1u] << 8u) | next;
+        // The excluded prefix has 128 bits at most, so the place is in the address. The mask says the same thing.
+        const embed_u32 here = lease->excluded[(past - 1u) & (IDEMIP_IP6_ADDR_LEN - 1u)];
+        const embed_u32 both = (here << 8u) | next;
         // Explicit cast narrows to the octet that starts at the bit of the delegated length.
         to[IDEMIP_DHCP6_OPT_OFF_DATA + 1u + at] = (embed_u8)(both >> (8u - shift));
     }
@@ -1032,15 +1034,12 @@ static embed_word dhcp6_write(embed_u8 *work, embed_u8 type, embed_u8 *out, embe
 #if IDEMIP_ENABLE_DHCP6_RECONFIGURE
     wants_server = wants_server || (ctx->answers && type == (embed_u8)IDEMIP_DHCP6_INFORMATION_REQUEST);
 #endif
-    if (wants_server)
+    // sec 18.2.2 and sec 18.2.4 reach REQUESTING and RENEWING only through an Advertise or a Reply
+    // whose Server Identifier was recorded, and sec 18.2.7 and sec 18.2.8 refuse a Release or a
+    // Decline without one, so this holds a case the state machine does not produce, and it is not measured.
+    if (wants_server && ctx->server_duid_len == 0u) // GCOVR_EXCL_BR_LINE
     {
-        // sec 18.2.2 and sec 18.2.4 reach REQUESTING and RENEWING only through an Advertise or a Reply
-        // whose Server Identifier was recorded, and sec 18.2.7 and sec 18.2.8 refuse a Release or a
-        // Decline without one, so this holds a case the state machine does not produce, and it is not measured.
-        if (ctx->server_duid_len == 0u) // GCOVR_EXCL_BR_LINE
-        {
-            return 0u; // GCOVR_EXCL_LINE
-        }
+        return 0u; // GCOVR_EXCL_LINE
     }
     dhcp6_add(codes, &count, IDEMIP_DHCP6_OPT_SERVERID, wants_server);
     // sec 21.2, the client's own DUID. A MUST in every exchange sec 18.2 names but the
@@ -1119,7 +1118,7 @@ static void dhcp6_publish(embed_u8 *work)
     for (embed_u8 slot = dhcp6_slot_first(DHCP6_IA_PD); slot < dhcp6_slot_end(DHCP6_IA_PD); slot++)
     {
         const Dhcp6Lease *const lease = &ctx->lease[slot];
-        if (lease->ended)
+        if (lease->ended && count < IDEMIP_DHCP6_PD_MAX)
         {
             dhcp6_publish_prefix(&io->prefixes[count], lease);
             count++;

@@ -265,7 +265,7 @@ static const embed_u8 RSA_INFO[RSA_INFO_LEN] = {0x30u, 0x31u, 0x30u, 0x0Du, 0x06
 //
 // RFC 8017 sec B.1: "Exception: When formatting the DigestInfoValue in EMSA-PKCS1-v1_5 (see Section 9.2), the
 // parameters field associated with id-sha1, id-sha224, id-sha256, id-sha384, id-sha512, id-sha512/224, and
-// id-sha512/256 shall have a value of type EMBED_NULL."
+// id-sha512/256 shall have a value of type NULL."
 static void rsa_pkcs1_encode(const RsaWork *set, embed_word digest, embed_u8 *out, embed_word len)
 {
     // Explicit cast narrows the pad: the modulus has more octets than the digest and its information.
@@ -352,7 +352,8 @@ static void rsa_mask(RsaWork *set, embed_word digest, const embed_u8 *seed, cons
                      embed_word len)
 {
     embed_word done = 0u;
-    for (embed_u32 count = 0u; done < len; count++)
+    embed_u32 count = 0u;
+    while (done < len)
     {
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = set->field, .val = count, .width = MMGR_ENDIAN_32);
         rsa_hash_begin(set, digest);
@@ -362,6 +363,7 @@ static void rsa_mask(RsaWork *set, embed_word digest, const embed_u8 *seed, cons
         const embed_word now = (left < digest) ? left : digest;
         idemip_mix(out + done, in + done, rsa_hash_finish(set, digest), now);
         done += now;
+        count++;
     }
 }
 

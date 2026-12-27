@@ -184,16 +184,16 @@ void test_the_published_offsets_are_ordered_and_do_not_overlap(void)
 {
     TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_NETIF_OFF_IO);
     TEST_ASSERT_TRUE(IDEMIP_NETIF_OFF_IO + EMBED_SIZEOF(NetifIo) <= (embed_word)IDEMIP_NETIF_OFF_CTX);
-    TEST_ASSERT_TRUE((embed_word)IDEMIP_NETIF_OFF_CTX < (embed_word)IDEMIP_NETIF_OFF_TAB);
-    TEST_ASSERT_EQUAL_UINT((embed_word)IDEMIP_NETIF_OFF_TAB + (IDEMIP_NETIF_COUNT << IDEMIP_NETIF_ENTRY_SHIFT),
+    TEST_ASSERT_TRUE((embed_word)IDEMIP_NETIF_OFF_CTX < IDEMIP_NETIF_OFF_TAB);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_NETIF_OFF_TAB + (IDEMIP_NETIF_COUNT << IDEMIP_NETIF_ENTRY_SHIFT),
                            (embed_word)IDEMIP_NETIF_OFF_ADDR6);
     TEST_ASSERT_EQUAL_UINT((embed_word)IDEMIP_NETIF_OFF_ADDR6 +
                                ((IDEMIP_NETIF_COUNT * IDEMIP_IP6_ADDRESSES) << IDEMIP_NETIF_ADDR6_ENTRY_SHIFT),
                            (embed_word)IDEMIP_NETIF_OFF_ADDR4);
     TEST_ASSERT_TRUE((embed_word)IDEMIP_NETIF_OFF_ADDR4 +
                          ((IDEMIP_NETIF_COUNT * (IDEMIP_IP4_ADDRESSES - 1u)) << IDEMIP_NETIF_ADDR4_ENTRY_SHIFT) <=
-                     (embed_word)IDEMIP_NETIF_OFF_END);
-    TEST_ASSERT_TRUE((embed_word)IDEMIP_NETIF_OFF_END <= (embed_word)IDEMIP_NETIF_BORROW);
+                     IDEMIP_NETIF_OFF_END);
+    TEST_ASSERT_TRUE(IDEMIP_NETIF_OFF_END <= (embed_word)IDEMIP_NETIF_BORROW);
 }
 
 // A table starts at the end of the context, and entry i sits at i << SHIFT from it, so both tables
@@ -201,7 +201,7 @@ void test_the_published_offsets_are_ordered_and_do_not_overlap(void)
 void test_both_tables_start_aligned(void)
 {
     TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_NETIF_OFF_ADDR4 & (IDEMIP_ALIGN - 1u));
-    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_NETIF_OFF_TAB & (IDEMIP_ALIGN - 1u));
+    TEST_ASSERT_EQUAL_UINT(0u, IDEMIP_NETIF_OFF_TAB & (IDEMIP_ALIGN - 1u));
     TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_NETIF_OFF_ADDR6 & (IDEMIP_ALIGN - 1u));
 }
 
@@ -220,7 +220,7 @@ void test_clear_zeroes_the_table_regions(void)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work_a, .val = 0xFF, .bytes = IDEMIP_NETIF_BORROW);
     Netif.clear(work_a);
-    for (embed_word i = (embed_word)IDEMIP_NETIF_OFF_TAB; i < (embed_word)IDEMIP_NETIF_OFF_END; i++)
+    for (embed_word i = IDEMIP_NETIF_OFF_TAB; i < IDEMIP_NETIF_OFF_END; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0u, work_a[i], "clear left a table byte set");
     }
@@ -241,7 +241,7 @@ void test_clear_reaches_one_borrow_only(void)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work_b, .val = 0xFF, .bytes = IDEMIP_NETIF_BORROW);
     Netif.clear(work_a);
-    for (embed_word i = (embed_word)IDEMIP_NETIF_OFF_TAB; i < (embed_word)IDEMIP_NETIF_OFF_END; i++)
+    for (embed_word i = IDEMIP_NETIF_OFF_TAB; i < IDEMIP_NETIF_OFF_END; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFFu, work_b[i], "clear on one borrow reached another");
     }

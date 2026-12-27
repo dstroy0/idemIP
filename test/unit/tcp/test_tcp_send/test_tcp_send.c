@@ -555,12 +555,15 @@ static void flush(void)
     Tick.open(tick_mem);
     for (Tick.drain(tick_mem); ti->status == IDEMIP_OK; Tick.drain(tick_mem))
     {
+        // The head of the loop has each step.
     }
     for (Tick.service(tick_mem); ti->status == IDEMIP_OK; Tick.service(tick_mem))
     {
+        // The head of the loop has each step.
     }
     for (Tick.flush(tick_mem); ti->status == IDEMIP_OK; Tick.flush(tick_mem))
     {
+        // The head of the loop has each step.
     }
 }
 
@@ -976,6 +979,7 @@ void test_an_ack_has_the_blocks_above_a_hole(void)
     }
     for (Dispatch.tcp_deliver(dispatch_mem); dispatch()->status == IDEMIP_OK; Dispatch.tcp_deliver(dispatch_mem))
     {
+        // The head of the loop has each step.
     }
     flush();
     TEST_ASSERT_EQUAL_UINT(5u, g_logged);
@@ -1047,6 +1051,7 @@ typedef struct
 // behind it. @return the last segment that went.
 static Sent after_ranges(const Range *came, unsigned count)
 {
+    TEST_ASSERT_TRUE(count != 0u);
     dispatch()->if_args = (DispatchIfArgs){.index = 0u}; // the queue holds a frame of no ring
     Dispatch.if_bind(dispatch_mem);
     for (unsigned i = 0u; i < count; i++)
@@ -1057,6 +1062,7 @@ static Sent after_ranges(const Range *came, unsigned count)
         dispatch()->tcp_args.pcb = 0u;
         for (Dispatch.tcp_deliver(dispatch_mem); dispatch()->status == IDEMIP_OK; Dispatch.tcp_deliver(dispatch_mem))
         {
+            // The head of the loop has each step.
         }
         flush();
     }
@@ -1617,6 +1623,7 @@ static void tick_at(embed_u32 now_ms)
     Tick.open(tick_mem);
     for (Tick.drain(tick_mem); ti->status == IDEMIP_OK; Tick.drain(tick_mem))
     {
+        // The head of the loop has each step.
     }
     unsigned steps = 0u;
     for (Tick.service(tick_mem); ti->status == IDEMIP_OK; Tick.service(tick_mem))
@@ -2041,14 +2048,16 @@ void test_a_cookie_request_gets_its_cookie(void)
     // Without the key, and then without the generator, a SYN,ACK goes with no cookie.
     TcpIsn.reset(isn_mem);
     owe_the_syn_ack(pcb);
-    tick_at((loaded(pcb), table()->ctl.rtx_deadline));
+    loaded(pcb);
+    tick_at(table()->ctl.rtx_deadline);
     const Sent keyless = sent(2u);
     TEST_ASSERT_EQUAL_HEX8(0u, options_of(&keyless).present & IDEMIP_TCP_IN_OPT_FASTOPEN);
     io()->bind_args.tcp_isn = EMBED_NULL;
     TcpOut.bind(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
     owe_the_syn_ack(pcb);
-    tick_at((loaded(pcb), table()->ctl.rtx_deadline));
+    loaded(pcb);
+    tick_at(table()->ctl.rtx_deadline);
     const Sent alone = sent(3u);
     TEST_ASSERT_EQUAL_HEX8(0u, options_of(&alone).present & IDEMIP_TCP_IN_OPT_FASTOPEN);
     tcp_up();
@@ -3210,7 +3219,8 @@ void test_the_window_opens_when_the_application_takes_its_data(void)
     const embed_u16 pcb = opening();
     io()->run_args.rcv_wnd = 100u;
     TcpOut.connect(work);
-    g_first = (loaded(pcb), table()->vars.iss + 1u);
+    loaded(pcb);
+    g_first = table()->vars.iss + 1u;
     receive_with(
         (TcpOutBuildArgs){.seq = IRS, .ack = g_first, .flags = IDEMIP_TCP_SYN | IDEMIP_TCP_ACK, .wnd = PEER_WINDOW},
         0u);
@@ -3244,7 +3254,8 @@ void test_the_open_window_waits_for_its_place(void)
     const embed_u16 pcb = opening();
     io()->run_args.rcv_wnd = 60u;
     TcpOut.connect(work);
-    g_first = (loaded(pcb), table()->vars.iss + 1u);
+    loaded(pcb);
+    g_first = table()->vars.iss + 1u;
     receive_with(
         (TcpOutBuildArgs){.seq = IRS, .ack = g_first, .flags = IDEMIP_TCP_SYN | IDEMIP_TCP_ACK, .wnd = PEER_WINDOW},
         0u);

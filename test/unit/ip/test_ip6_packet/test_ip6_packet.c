@@ -63,6 +63,7 @@ void setUp(void)
 
 void tearDown(void)
 {
+    // No case leaves a state behind it.
 }
 
 // RFC 8200 sec 3, field by field.

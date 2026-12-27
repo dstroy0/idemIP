@@ -1611,7 +1611,7 @@ static void d_tcp_ended(embed_u8 *work, IdemIpTcpState from)
 // RFC 9293 sec 3.9.2.1 MUST-53: the return route of a segment goes to the TCB, which holds the rules for it.
 static void d_tcp_route(embed_u8 *work, embed_u16 pcb)
 {
-    DispatchIo *const io = D_IO(work);
+    const DispatchIo *const io = D_IO(work);
     if (io->return_route.count == 0u)
     {
         return;
@@ -3198,9 +3198,10 @@ static void d_path4(embed_u8 *work, const embed_u8 *ip4)
         (embed_bool)(ic->type == (embed_u8)IDEMIP_ICMP_REDIRECT || ic->type == (embed_u8)IDEMIP_ICMP_ECHO_REPLY);
     if (ic->type == (embed_u8)IDEMIP_ICMP_DEST_UNREACHABLE && ic->code == (embed_u8)IDEMIP_ICMP_DU_FRAG_NEEDED)
     {
-        about = EMBED_TRUE;
 #if IDEMIP_ENABLE_TCP && IDEMIP_ENABLE_TCP_ICMP
         about = (embed_bool)(ic->proto != (embed_u8)IDEMIP_IP4_PROTO_TCP || io->tcp_icmp == IDEMIP_TCP_ICMP_TOO_BIG);
+#else
+        about = EMBED_TRUE;
 #endif
     }
 #if IDEMIP_ENABLE_IP4_SECURITY
@@ -3479,7 +3480,7 @@ static void d_icmp4(embed_u8 *work, const embed_u8 *ip4, embed_word total_len)
 // RFC 9776 sec 4.1.10: "but MUST otherwise ignore those additional octets."
 static embed_bool d_igmp_query(embed_u8 *work, const embed_u8 *ip4, const embed_u8 *msg, embed_u32 group)
 {
-    DispatchIo *io = D_IO(work);
+    const DispatchIo *io = D_IO(work);
     IgmpQueryArgs *q = &IDEMIP_IGMP_IO(D_CTX(work)->igmp)->query_args;
     const embed_u8 max_resp = msg[IDEMIP_IGMP_OFF_MAX_RESP];
     q->v3 = (embed_bool)(io->payload_len >= IDEMIP_IGMP_V3_QUERY_LEN);

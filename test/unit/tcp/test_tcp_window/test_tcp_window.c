@@ -70,6 +70,7 @@ void setUp(void)
 
 void tearDown(void)
 {
+    // No case leaves a state behind it.
 }
 
 // An ACK of the peer goes through tcp_in: it acknowledges @p ack and offers @p wnd.

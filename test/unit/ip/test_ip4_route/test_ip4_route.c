@@ -998,7 +998,7 @@ void test_forwarding_does_not_take_the_path_of_a_redirect(void)
 // RFC 1812 sec 5.2.7.2: "when a router is not acting as a router, it MUST comply with the behavior required of a host."
 void test_a_redirect_keeps_the_host_route_that_forwarding_takes(void)
 {
-    Ip4RouteIo *const io = IDEMIP_IP4_ROUTE_IO(work_a);
+    const Ip4RouteIo *const io = IDEMIP_IP4_ROUTE_IO(work_a);
     lan_and_default(work_a);
     const embed_u8 given = add_row(work_a, IP_10_144_2_5, M32, GW_192_168_1_1, IDEMIP_IP4_ROUTE_F_GATEWAY, 1u, 0u, 7u);
     redirect(work_a, IP_10_144_2_5, GW_192_168_1_9);

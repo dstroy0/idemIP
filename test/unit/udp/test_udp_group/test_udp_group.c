@@ -355,7 +355,7 @@ void test_a_list_longer_than_the_one_of_the_interface_is_refused(void)
         begin(&g_family[i]);
         embed_u8 list[(embed_word)IDEMIP_UDP_GROUP_SOURCE_BYTES + ADDR];
         mmgr_buf_zero(list, EMBED_SIZEOF(list));
-        const unsigned n = (unsigned)g_f->room + 1u;
+        const unsigned n = g_f->room + 1u;
         for (unsigned k = 0u; k < n && ((embed_word)k + 1u) * g_f->len <= EMBED_SIZEOF(list); k++)
         {
             EMBED_CALL(memor.cpy, MemoriaCfg, .dst = list + ((embed_word)k * g_f->len), .src = g_f->src[0],

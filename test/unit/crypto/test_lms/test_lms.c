@@ -32,10 +32,12 @@ static embed_word g_signature_len;
 
 void setUp(void)
 {
+    // Each case makes its own state.
 }
 
 void tearDown(void)
 {
+    // No case leaves a state behind it.
 }
 
 // The octets of a text in parts. The return is their number.

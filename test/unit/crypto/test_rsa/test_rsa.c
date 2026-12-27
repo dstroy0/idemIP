@@ -426,7 +426,7 @@ static embed_bool count_up(embed_u8 *out, embed_word len)
 //
 // RFC 8017 sec B.1: "Exception: When formatting the DigestInfoValue in EMSA-PKCS1-v1_5 (see Section 9.2), the
 // parameters field associated with id-sha1, id-sha224, id-sha256, id-sha384, id-sha512, id-sha512/224, and
-// id-sha512/256 shall have a value of type EMBED_NULL."
+// id-sha512/256 shall have a value of type NULL."
 //
 // FIPS 186-5 sec 5.1: "Approved hash functions shall be used during the generation of key pairs and digital
 // signatures."

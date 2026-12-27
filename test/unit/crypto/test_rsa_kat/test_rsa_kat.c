@@ -53,9 +53,11 @@ EMBED_ALIGN(IDEMIP_ALIGN) static embed_u8 g_work[IDEMIP_RSA_SIGN_BYTES];
 
 void setUp(void)
 {
+    // Each case makes its own state.
 }
 void tearDown(void)
 {
+    // No case leaves a state behind it.
 }
 
 static embed_u8 nib(char c)

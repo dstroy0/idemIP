@@ -5,11 +5,19 @@
  * @file replay_main.h
  * @brief The main function of a fuzz harness with no fuzzer: it replays the files of its command line.
  *
- * A harness includes this file last, and only where IDEMIP_FUZZ_STANDALONE is defined.
+ * A harness includes this file only where IDEMIP_FUZZ_STANDALONE is defined.
  */
 
 #ifndef IDEMIP_TEST_FUZZ_REPLAY_MAIN_H
 #define IDEMIP_TEST_FUZZ_REPLAY_MAIN_H
+
+#include "support/idemip_os.h"
+
+/** @brief The entry of the harness, which the fuzzer of clang calls by this name. */
+int LLVMFuzzerTestOneInput(const embed_u8 *data, embed_size octets);
+
+/** @brief Whether the replay writes each input. The option -v sets it. */
+static int fuzz_verbose;
 
 // The same harness with no fuzzer behind it: it replays the files it is handed and reports the
 // first one that does not come back. That is what makes the corpus a regression suite rather than

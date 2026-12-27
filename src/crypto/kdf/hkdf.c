@@ -132,10 +132,10 @@ static embed_word hkdf_text(const char *text)
     return EMBED_CALL(cellul.len, CatenaFinitaCfg, .src = text, .cap = HKDF_TEXT_MAX + 1u);
 }
 
-// RFC 5869 sec 2.3: "T(1) = HMAC-Hash(PRK, T(0) | info | 0x01)", and T(0) is empty. The info is that of the caller, or
-// the HkdfLabel of @p label where @p label is there.
-static embed_bool hkdf_blocks(HkdfWork *set, embed_word digest, const embed_u8 *prk, const embed_u8 *info,
-                              embed_word info_len, const HkdfLabel *label, embed_u8 *out, embed_word out_len)
+// RFC 5869 sec 2.3: "T(1) = HMAC-Hash(PRK, T(0) | info | 0x01)", and T(0) is empty. The secret of @p label is the PRK.
+// The info is the HkdfLabel, or the context alone where @p label has no text.
+static embed_bool hkdf_blocks(HkdfWork *set, embed_word digest, const HkdfLabel *label, embed_u8 *out,
+                              embed_word out_len)
 {
     if (!hkdf_has(digest) || out_len > (HKDF_BLOCKS_MAX * digest))
     {
@@ -147,9 +147,9 @@ static embed_bool hkdf_blocks(HkdfWork *set, embed_word digest, const embed_u8 *
     {
         const embed_word left = out_len - done;
         const embed_word now = (left < digest) ? left : digest;
-        hkdf_begin(set, digest, prk, digest);
+        hkdf_begin(set, digest, label->secret, digest);
         hkdf_take(set, digest, set->block, (count == 1u) ? 0u : digest);
-        if (label != EMBED_NULL)
+        if (label->label != EMBED_NULL)
         {
             // Explicit cast narrows the length, which is 255 digests at most.
             EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = set->field, .val = (embed_u16)out_len,
@@ -161,7 +161,7 @@ static embed_bool hkdf_blocks(HkdfWork *set, embed_word digest, const embed_u8 *
         }
         else
         {
-            hkdf_take(set, digest, info, info_len);
+            hkdf_take(set, digest, label->context, label->context_len);
         }
         // Explicit cast narrows the counter, which is 255 at most.
         set->field[3] = (embed_u8)count;
@@ -177,7 +177,8 @@ static embed_bool hkdf_blocks(HkdfWork *set, embed_word digest, const embed_u8 *
 embed_bool idemip_hkdf_expand(embed_u8 *work, embed_word digest, const embed_u8 *prk, const embed_u8 *info,
                               embed_word info_len, embed_u8 *out, embed_word out_len)
 {
-    return hkdf_blocks(HKDF_WORK(work), digest, prk, info, info_len, EMBED_NULL, out, out_len);
+    const HkdfLabel plain = {.secret = prk, .context = info, .context_len = info_len};
+    return hkdf_blocks(HKDF_WORK(work), digest, &plain, out, out_len);
 }
 
 // RFC 8446 sec 7.1: the info of HKDF-Expand is the HkdfLabel. The label with its prefix and the context have 255 octets
@@ -189,7 +190,7 @@ embed_bool idemip_hkdf_expand_label(embed_u8 *work, embed_word digest, const Hkd
     {
         return EMBED_FALSE;
     }
-    return hkdf_blocks(HKDF_WORK(work), digest, label->secret, EMBED_NULL, 0u, label, out, out_len);
+    return hkdf_blocks(HKDF_WORK(work), digest, label, out, out_len);
 }
 
 EMBED_END_DECLS

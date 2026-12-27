@@ -180,7 +180,7 @@ static struct
     embed_bool blames; // a router says that the host of the server is not there, and it is
 } g_tcp;
 
-static void speak(Call *c, embed_u8 flags, embed_u32 seq, const embed_u8 *data, embed_word len)
+static void speak(const Call *c, embed_u8 flags, embed_u32 seq, const embed_u8 *data, embed_word len)
 {
     static embed_u8 frame[FRAME];
     EMBED_CALL(memor.set, MemoriaCfg, .dst = frame, .val = 0, .bytes = EMBED_SIZEOF(frame));
@@ -596,6 +596,7 @@ static void asked_for(const Question *q, const char *want)
         text[at + count] = '.';
         at = (embed_word)(at + (count + 1u));
     }
+    TEST_ASSERT_TRUE_MESSAGE(at != 0u, "the question has no name");
     text[at - 1u] = '\0';
     TEST_ASSERT_EQUAL_STRING(want, text);
 }

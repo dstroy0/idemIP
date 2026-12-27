@@ -206,9 +206,9 @@ typedef struct
     embed_word key_len;
     const embed_u8 *text;
     embed_word text_len;
-    const embed_u8 *sha256;
-    const embed_u8 *sha384;
-    const embed_u8 *sha512;
+    const embed_u8 *mac_sha256;
+    const embed_u8 *mac_sha384;
+    const embed_u8 *mac_sha512;
     embed_word cut;
 } HmacCase;
 

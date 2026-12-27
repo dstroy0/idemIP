@@ -6996,7 +6996,7 @@ void test_a_valid_cookie_delivers_the_data_of_the_syn_and_acknowledges_it(void)
     TEST_ASSERT_EQUAL_UINT8(0u, io->fastopen_len);
     const embed_u16 pcb = io->pcb;
     TEST_ASSERT_TRUE((fo_flags(pcb) & IDEMIP_TCP_CTL_FASTOPEN) != 0u);
-    TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
+    const TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
     TEST_ASSERT_EQUAL_UINT32(106u, tp->vars.rcv_nxt);
 }
 
@@ -8948,7 +8948,7 @@ void test_a_reassembly_timeout_with_no_whole_datagram_is_refused(void)
 void test_a_packet_with_too_many_options_is_silently_discarded(void)
 {
 #if IDEMIP_ENABLE_IPV6 && IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_IP6_OPTION_LIMITS
-    DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
+    const DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
     (void)bind_udp6(4001u);
     for (embed_u32 extra = 0u; extra < 2u; extra++)
     {

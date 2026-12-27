@@ -379,6 +379,17 @@ static embed_bool snt_random_small(SntWork *set, RandomOctets random, embed_i8 *
     return EMBED_TRUE;
 }
 
+// Put the word at @p low and the one @p apart words behind it in sequence. With 0 they are one word, which stays.
+static void snt_order(embed_u32 *low, embed_u32 apart)
+{
+    const embed_u32 first = low[0];
+    const embed_u32 other = low[apart];
+    // Explicit cast keeps the high word: all ones where the second one is below the first one.
+    const embed_u32 change = (first ^ other) & (embed_u32)(((embed_u64)other - first) >> 32);
+    low[0] = first ^ change;
+    low[apart] = other ^ change;
+}
+
 // Put the words in sequence, the smallest one first. The time and the addresses depend on the count alone.
 //
 // This is the network of Batcher: Knuth, The Art of Computer Programming, volume 3, sec 5.2.2, Algorithm M.
@@ -393,15 +404,7 @@ static void snt_sort(embed_u32 *keys)
             for (embed_u32 at = 0u; at < (SNT_P - apart); at++)
             {
                 // The two places are public.
-                if ((at & part) == want)
-                {
-                    const embed_u32 low = keys[at];
-                    const embed_u32 high = keys[at + apart];
-                    // Explicit cast keeps the high word: all ones where the second one is below the first one.
-                    const embed_u32 change = (low ^ high) & (embed_u32)(((embed_u64)high - low) >> 32);
-                    keys[at] = low ^ change;
-                    keys[at + apart] = high ^ change;
-                }
+                snt_order(keys + at, ((at & part) == want) ? apart : 0u);
             }
             want = part;
             apart = far - part;
@@ -658,13 +661,15 @@ static void snt_hide(SntWork *set, const embed_u8 *key, const embed_u8 *cache, c
 static embed_bool snt_draw(SntWork *set, RandomOctets random, embed_i8 *top, embed_i8 *inverse, embed_i8 *bottom)
 {
     embed_bool found = EMBED_FALSE;
-    for (embed_u32 attempt = 0u; attempt < SNT_ATTEMPTS && !found; attempt++)
+    embed_u32 attempt = 0u;
+    while (attempt < SNT_ATTEMPTS && !found)
     {
         if (!snt_random_small(set, random, top))
         {
             return EMBED_FALSE;
         }
         found = snt_reciprocal_small(set, top, inverse);
+        attempt++;
     }
     return (embed_bool)(found && snt_random_short(set, random, bottom));
 }

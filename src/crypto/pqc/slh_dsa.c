@@ -887,7 +887,7 @@ embed_bool idemip_slh_dsa_generate(embed_u8 *work, embed_u32 set, RandomOctets r
 // currently held."
 embed_bool idemip_slh_dsa_check(embed_u8 *work, embed_u32 set, const embed_u8 *secret, embed_word secret_len)
 {
-    SlhWork *const own = SLH_WORK(work);
+    const SlhWork *const own = SLH_WORK(work);
     const SlhSet *const param = slh_param(set);
     if (param == EMBED_NULL || secret_len != param->sizes.secret_len)
     {

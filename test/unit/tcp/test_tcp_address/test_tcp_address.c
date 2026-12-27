@@ -162,6 +162,7 @@ void setUp(void)
 
 void tearDown(void)
 {
+    // No case leaves a state behind it.
 }
 
 static void put_segment(embed_u8 *seg, embed_u16 port, embed_u8 flags)

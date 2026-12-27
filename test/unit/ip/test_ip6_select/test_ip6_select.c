@@ -2371,7 +2371,7 @@ void test_a_dest_clear_drops_the_destinations_alone(void)
 {
     const embed_u8 *const own = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
     const embed_u8 *const peer = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u);
-    Ip6SelectIo *const io = IDEMIP_IP6_SELECT_IO(work_a);
+    const Ip6SelectIo *const io = IDEMIP_IP6_SELECT_IO(work_a);
     Ip6Select.dest_clear(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "no clear ran on the borrow");
     Ip6Select.clear(work_a);

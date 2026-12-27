@@ -266,7 +266,7 @@ void test_hmac_finish_after_a_plain_begin_stays_in_the_working_set(void)
 {
     for (embed_word i = 0u; i < EMBED_SIZEOF(g_words) / EMBED_SIZEOF(g_words[0]); i++)
     {
-        g_words[i] = 0x0001000100010001ull;
+        g_words[i] = 0x0001000100010001ULL;
     }
     sha512.begin(WORK);
     sha512.take(WORK, (const embed_u8 *)TEST1, 3u);
@@ -286,7 +286,7 @@ void test_hmac_sha512_gives_the_macs_of_rfc_4231(void)
         const HmacCase *const one = &HMAC_CASES[i];
         sha512.hmac_begin(WORK, one->key, one->key_len);
         sha512.take(WORK, one->text, one->text_len);
-        TEST_ASSERT_EQUAL_HEX8_ARRAY(one->sha512, sha512.hmac_finish(WORK), one->cut ? one->cut : 64u);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(one->mac_sha512, sha512.hmac_finish(WORK), one->cut ? one->cut : 64u);
     }
 }
 
@@ -338,7 +338,7 @@ void test_hmac_sha512_takes_its_text_in_parts(void)
         sha512.take(WORK, one->text, cut);
         (void)sha512.hmac_finish(WORK);
         sha512.take(WORK, one->text + cut, one->text_len - cut);
-        TEST_ASSERT_EQUAL_HEX8_ARRAY(one->sha512, sha512.hmac_finish(WORK), 64u);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(one->mac_sha512, sha512.hmac_finish(WORK), 64u);
     }
 }
 
@@ -353,7 +353,7 @@ void test_hmac_sha384_gives_the_macs_of_rfc_4231(void)
         const HmacCase *const one = &HMAC_CASES[i];
         sha512.hmac_begin384(WORK, one->key, one->key_len);
         sha512.take(WORK, one->text, one->text_len);
-        TEST_ASSERT_EQUAL_HEX8_ARRAY(one->sha384, sha512.hmac_finish(WORK), one->cut ? one->cut : 48u);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(one->mac_sha384, sha512.hmac_finish(WORK), one->cut ? one->cut : 48u);
     }
 }
 
@@ -405,6 +405,6 @@ void test_hmac_sha384_takes_its_text_in_parts(void)
         sha512.take(WORK, one->text, cut);
         (void)sha512.hmac_finish(WORK);
         sha512.take(WORK, one->text + cut, one->text_len - cut);
-        TEST_ASSERT_EQUAL_HEX8_ARRAY(one->sha384, sha512.hmac_finish(WORK), 48u);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(one->mac_sha384, sha512.hmac_finish(WORK), 48u);
     }
 }

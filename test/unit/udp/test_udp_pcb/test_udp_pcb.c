@@ -1602,7 +1602,7 @@ static IdemIpStatus set_zero_modes(embed_u8 *w, embed_u16 index, embed_bool zero
 void test_a_binding_opens_with_both_zero_checksum_modes_off(void)
 {
     UdpPcb.clear(work_a);
-    UdpPcbIo *io = IDEMIP_UDP_PCB_IO(work_a);
+    const UdpPcbIo *io = IDEMIP_UDP_PCB_IO(work_a);
     const embed_u16 i = open_binding(work_a, 6u, EMBED_FALSE);
     load_ok(work_a, i);
     TEST_ASSERT_FALSE(io->info.zero_cksum_tx);
@@ -1614,7 +1614,7 @@ void test_a_binding_opens_with_both_zero_checksum_modes_off(void)
 void test_set_opts_enables_both_zero_checksum_modes_on_an_ipv6_binding(void)
 {
     UdpPcb.clear(work_a);
-    UdpPcbIo *io = IDEMIP_UDP_PCB_IO(work_a);
+    const UdpPcbIo *io = IDEMIP_UDP_PCB_IO(work_a);
     const embed_u16 i = open_binding(work_a, 6u, EMBED_FALSE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ENABLE_UDP_ZERO_CKSUM ? IDEMIP_OK : IDEMIP_ERR,
                           set_zero_modes(work_a, i, EMBED_TRUE, EMBED_TRUE));
@@ -1634,7 +1634,7 @@ void test_set_opts_enables_both_zero_checksum_modes_on_an_ipv6_binding(void)
 void test_set_opts_takes_only_the_transmission_mode_on_an_ipv4_binding(void)
 {
     UdpPcb.clear(work_a);
-    UdpPcbIo *io = IDEMIP_UDP_PCB_IO(work_a);
+    const UdpPcbIo *io = IDEMIP_UDP_PCB_IO(work_a);
     const embed_u16 i = open_binding(work_a, 4u, EMBED_FALSE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ENABLE_UDP_ZERO_CKSUM ? IDEMIP_OK : IDEMIP_ERR,
                           set_zero_modes(work_a, i, EMBED_TRUE, EMBED_FALSE));
@@ -1649,7 +1649,7 @@ void test_set_opts_takes_only_the_transmission_mode_on_an_ipv4_binding(void)
 void test_set_opts_refuses_a_zero_checksum_mode_on_a_udp_lite_binding(void)
 {
     UdpPcb.clear(work_a);
-    UdpPcbIo *io = IDEMIP_UDP_PCB_IO(work_a);
+    const UdpPcbIo *io = IDEMIP_UDP_PCB_IO(work_a);
     const embed_u16 i = open_binding(work_a, 6u, EMBED_TRUE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, set_zero_modes(work_a, i, EMBED_TRUE, EMBED_FALSE));
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, set_zero_modes(work_a, i, EMBED_FALSE, EMBED_TRUE));

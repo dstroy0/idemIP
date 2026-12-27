@@ -323,10 +323,12 @@ void test_the_ports_go_round_at_the_end_of_their_range(void)
 {
     embed_u16 port = 0u;
     embed_u16 id = 0u;
-    for (g_seed = 0u; g_seed < 200000u && port <= 0xFFFFu - IDEMIP_UDP_PCBS; g_seed++)
+    g_seed = 0u;
+    while (g_seed < 200000u && port <= 0xFFFFu - IDEMIP_UDP_PCBS)
     {
         unit_up();
         first_question(&port, &id);
+        g_seed++;
     }
     TEST_ASSERT_GREATER_THAN_UINT16_MESSAGE(0xFFFFu - IDEMIP_UDP_PCBS, port, "no seed draws a port at the end");
     g_seed--;

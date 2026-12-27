@@ -97,12 +97,14 @@ class Read(unittest.TestCase):
             self.failures(whole, skip=["LDT"])  # nothing is left to run
 
     def test_a_message_that_is_not_whole_octets_is_refused(self):
+        whole = hash_file(len=23)
         with self.assertRaises(SystemExit):
-            self.failures(hash_file(len=23))
+            self.failures(whole)
 
     def test_a_message_whose_length_disagrees_is_refused(self):
+        whole = hash_file(len=32)
         with self.assertRaises(SystemExit):
-            self.failures(hash_file(len=32))
+            self.failures(whole)
 
 
 class Monte(unittest.TestCase):
@@ -199,8 +201,9 @@ class TextForm(unittest.TestCase):
         found = acvp.checks(acvp.read_rsp("SHAKE128VariableOut.rsp", text), set())
         self.assertEqual(acvp.run("acvp_shake128", found, engine), (1, []))
         self.assertEqual(len(acvp.run("acvp_shake128", found, lambda *a: engine(*a[:4], 200))[1]), 1)
+        wrong = text.replace("Outputlen = 40", "Outputlen = 48")
         with self.assertRaises(SystemExit):
-            acvp.read_rsp("SHAKE128VariableOut.rsp", text.replace("Outputlen = 40", "Outputlen = 48"))
+            acvp.read_rsp("SHAKE128VariableOut.rsp", wrong)
 
     def test_each_message(self):
         text = "#  CAVS 11.0\n[L = 20]\n\nLen = 0\nMsg = 00\nMD = %s\n\nLen = 24\nMsg = 616263\nMD = %s\n" % (
@@ -239,12 +242,14 @@ class Manifest(unittest.TestCase):
         self.assertEqual(set(manifest.skips["one.json"]), {"LDT"})
 
     def test_a_skip_has_a_reason(self):
+        wrong = (MANIFEST % ("a" * 64)).replace(" the entry takes a message in one piece", "")
         with self.assertRaises(SystemExit):
-            acvp.read_manifest((MANIFEST % ("a" * 64)).replace(" the entry takes a message in one piece", ""))
+            acvp.read_manifest(wrong)
 
     def test_a_file_that_no_entry_runs_is_refused(self):
+        wrong = (MANIFEST % ("a" * 64)).replace("acvp_sha256 one.json", "")
         with self.assertRaises(SystemExit):
-            acvp.read_manifest((MANIFEST % ("a" * 64)).replace("acvp_sha256 one.json", ""))
+            acvp.read_manifest(wrong)
 
     def test_the_digest_of_a_file_must_agree(self):
         with self.assertRaises(SystemExit):

@@ -36,6 +36,10 @@
 #include "support/borrows.h"
 #include "support/idemip_os.h"
 
+#ifdef IDEMIP_FUZZ_STANDALONE
+#include "fuzz/replay_main.h"
+#endif
+
 #define FUZZ_CANARY 0xA5u
 #define FUZZ_TAIL 64u         // the canary octets behind a borrow
 #define FUZZ_PIECE_MAX 50000u // more than the longest signature
@@ -50,10 +54,6 @@ static embed_u8 fuzz_second[FUZZ_PIECE_MAX];
 static embed_u8 fuzz_third[FUZZ_PIECE_MAX];
 static embed_u8 fuzz_fourth[FUZZ_PIECE_MAX];
 static embed_u8 *const fuzz_room[] = {fuzz_first, fuzz_second, fuzz_third, fuzz_fourth};
-
-#ifdef IDEMIP_FUZZ_STANDALONE
-static int fuzz_verbose;
-#endif
 
 #define FUZZ_CHECK(cond, why)                                                                                          \
     do                                                                                                                 \
@@ -405,21 +405,23 @@ static embed_bool fuzz_random(embed_u8 *out, embed_word len)
 #if IDEMIP_ENABLE_ED25519
 static embed_bool fuzz_ed25519(embed_u8 *work, const FuzzPeer *peer, embed_u8 *out)
 {
-    (void)out;
-    return (
-        embed_bool)(peer->key.len == IDEMIP_ED25519_KEY_LEN && peer->signature.len == IDEMIP_ED25519_SIG_LEN &&
-                    ed25519.verify(work, peer->key.octets, peer->text.octets, peer->text.len, peer->signature.octets));
+    // The verdict is in the answer too, so the compare of the two runs reads it.
+    out[0] =
+        (embed_bool)(peer->key.len == IDEMIP_ED25519_KEY_LEN && peer->signature.len == IDEMIP_ED25519_SIG_LEN &&
+                     ed25519.verify(work, peer->key.octets, peer->text.octets, peer->text.len, peer->signature.octets));
+    return out[0];
 }
 #endif
 
 #if IDEMIP_ENABLE_ECDSA_P256
 static embed_bool fuzz_ecdsa(embed_u8 *work, const FuzzPeer *peer, embed_u8 *out)
 {
-    (void)out;
-    return (embed_bool)(peer->key.len == IDEMIP_ECDSA_P256_PUBLIC_LEN &&
-                        peer->signature.len == IDEMIP_ECDSA_P256_SIG_LEN &&
-                        ecdsa_p256.verify(work, peer->key.octets, peer->text.octets, peer->text.len,
-                                          peer->signature.octets));
+    // The verdict is in the answer too, so the compare of the two runs reads it.
+    out[0] = (embed_bool)(peer->key.len == IDEMIP_ECDSA_P256_PUBLIC_LEN &&
+                          peer->signature.len == IDEMIP_ECDSA_P256_SIG_LEN &&
+                          ecdsa_p256.verify(work, peer->key.octets, peer->text.octets, peer->text.len,
+                                            peer->signature.octets));
+    return out[0];
 }
 #endif
 
@@ -436,57 +438,61 @@ static embed_bool fuzz_ecdh(embed_u8 *work, const FuzzPeer *peer, embed_u8 *out)
 static embed_bool fuzz_rsa(embed_u8 *work, const FuzzPeer *peer, embed_u8 *out)
 {
     static const embed_u8 digests[4] = {32u, 48u, 64u, 20u};
-    (void)out;
     const RsaKey key = {.modulus = peer->key.octets,
                         .modulus_len = peer->key.len,
                         .exponent = peer->more.octets,
                         .exponent_len = peer->more.len};
     const RsaMessage message = {
         .text = peer->text.octets, .len = peer->text.len, .digest = digests[(peer->how >> 1) & 3u]};
-    return ((peer->how & 1u) != 0u)
-               ? rsa.pss_verify(work, &key, &message, peer->signature.octets, peer->signature.len)
-               : rsa.pkcs1_verify(work, &key, &message, peer->signature.octets, peer->signature.len);
+    // The verdict is in the answer too, so the compare of the two runs reads it.
+    out[0] = ((peer->how & 1u) != 0u)
+                 ? rsa.pss_verify(work, &key, &message, peer->signature.octets, peer->signature.len)
+                 : rsa.pkcs1_verify(work, &key, &message, peer->signature.octets, peer->signature.len);
+    return out[0];
 }
 #endif
 
 #if IDEMIP_ENABLE_LMS
 static embed_bool fuzz_lms(embed_u8 *work, const FuzzPeer *peer, embed_u8 *out)
 {
-    (void)out;
-    return ((peer->how & 1u) != 0u) ? lms.verify_hss(work, peer->key.octets, peer->key.len, peer->text.octets,
-                                                     peer->text.len, peer->signature.octets, peer->signature.len)
-                                    : lms.verify(work, peer->key.octets, peer->key.len, peer->text.octets,
-                                                 peer->text.len, peer->signature.octets, peer->signature.len);
+    // The verdict is in the answer too, so the compare of the two runs reads it.
+    out[0] = ((peer->how & 1u) != 0u) ? lms.verify_hss(work, peer->key.octets, peer->key.len, peer->text.octets,
+                                                       peer->text.len, peer->signature.octets, peer->signature.len)
+                                      : lms.verify(work, peer->key.octets, peer->key.len, peer->text.octets,
+                                                   peer->text.len, peer->signature.octets, peer->signature.len);
+    return out[0];
 }
 #endif
 
 #if IDEMIP_ENABLE_ML_DSA
 static embed_bool fuzz_ml_dsa(embed_u8 *work, const FuzzPeer *peer, embed_u8 *out)
 {
-    (void)out;
     const MlDsaMessage message = {.octets = peer->text.octets,
                                   .len = peer->text.len,
                                   .context = peer->more.octets,
                                   .context_len = peer->more.len,
                                   .form = (peer->how >> 2) & 1u,
                                   .hash = peer->how >> 4};
-    return ml_dsa.verify(work, peer->how & 3u, peer->key.octets, peer->key.len, &message, peer->signature.octets,
-                         peer->signature.len);
+    // The verdict is in the answer too, so the compare of the two runs reads it.
+    out[0] = ml_dsa.verify(work, peer->how & 3u, peer->key.octets, peer->key.len, &message, peer->signature.octets,
+                           peer->signature.len);
+    return out[0];
 }
 #endif
 
 #if IDEMIP_ENABLE_SLH_DSA
 static embed_bool fuzz_slh_dsa(embed_u8 *work, const FuzzPeer *peer, embed_u8 *out)
 {
-    (void)out;
     const SlhDsaMessage message = {.octets = peer->text.octets,
                                    .len = peer->text.len,
                                    .context = peer->more.octets,
                                    .context_len = peer->more.len,
                                    .form = (peer->how >> 4) & 1u,
                                    .hash = peer->how >> 5};
-    return slh_dsa.verify(work, peer->how & 15u, peer->key.octets, peer->key.len, &message, peer->signature.octets,
-                          peer->signature.len);
+    // The verdict is in the answer too, so the compare of the two runs reads it.
+    out[0] = slh_dsa.verify(work, peer->how & 15u, peer->key.octets, peer->key.len, &message, peer->signature.octets,
+                            peer->signature.len);
+    return out[0];
 }
 #endif
 
@@ -664,7 +670,3 @@ int LLVMFuzzerTestOneInput(const embed_u8 *data, embed_size octets)
 #endif
     return 0;
 }
-
-#ifdef IDEMIP_FUZZ_STANDALONE
-#include "fuzz/replay_main.h"
-#endif

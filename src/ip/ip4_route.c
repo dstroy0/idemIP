@@ -376,7 +376,7 @@ static embed_u8 ip4_route_best(embed_u8 *work, const Ip4RouteQuery *query, Ip4Ro
 // What the table knows of one gateway.
 typedef struct
 {
-    embed_u32 ms;
+    embed_u32 since_ms;
     embed_u8 state;
     embed_u8 probes;
 } Ip4RouteGateway;
@@ -395,15 +395,15 @@ static Ip4RouteGateway ip4_route_gateway_get(embed_u8 *work, embed_u32 gw, embed
         const Ip4RouteEntry *const e = IP4_ROUTE_AT(work, i);
         if (ip4_route_through(e, gw, netif))
         {
-            return (Ip4RouteGateway){.ms = e->gw_ms, .state = e->gw_state, .probes = e->gw_probes};
+            return (Ip4RouteGateway){.since_ms = e->gw_ms, .state = e->gw_state, .probes = e->gw_probes};
         }
     }
-    return (Ip4RouteGateway){.ms = IP4_ROUTE_IO(work)->now_ms, .state = IP4_ROUTE_GW_ALIVE};
+    return (Ip4RouteGateway){.since_ms = IP4_ROUTE_IO(work)->now_ms, .state = IP4_ROUTE_GW_ALIVE};
 }
 
 static void ip4_route_gateway_put(Ip4RouteEntry *e, const Ip4RouteGateway *gateway)
 {
-    e->gw_ms = gateway->ms;
+    e->gw_ms = gateway->since_ms;
     e->gw_state = gateway->state;
     e->gw_probes = gateway->probes;
 }
@@ -455,7 +455,7 @@ static embed_u8 ip4_route_watch(embed_u8 *work, embed_u8 row, const Ip4RouteQuer
     if (e->gw_state == IP4_ROUTE_GW_PROBING && e->gw_probes >= IDEMIP_IP4_GATEWAY_PROBES &&
         ip4_route_probe_due(e, io->now_ms))
     {
-        const Ip4RouteGateway dead = {.ms = io->now_ms, .state = IP4_ROUTE_GW_DEAD};
+        const Ip4RouteGateway dead = {.since_ms = io->now_ms, .state = IP4_ROUTE_GW_DEAD};
         (void)ip4_route_gateway_set(work, e->gw, e->netif, &dead);
         taken = ip4_route_best(work, query, EMBED_NULL);
         e = IP4_ROUTE_AT(work, taken);
@@ -788,7 +788,7 @@ void idemip_ip4_route_redirect(embed_u8 *work)
         return;
     }
 #if IDEMIP_ENABLE_IP4_DEAD_GATEWAY
-    const Ip4RouteGateway good = {.ms = io->now_ms, .state = IP4_ROUTE_GW_ALIVE};
+    const Ip4RouteGateway good = {.since_ms = io->now_ms, .state = IP4_ROUTE_GW_ALIVE};
     (void)ip4_route_gateway_set(work, c->gw, c->netif, &good);
 #endif
     if ((c->flags & (embed_u8)IDEMIP_IP4_ROUTE_F_STATIC) != 0u &&
@@ -1045,15 +1045,16 @@ void idemip_ip4_route_advise(embed_u8 *work)
     Ip4RouteGateway gateway = ip4_route_gateway_get(work, args->gw, args->netif);
     if (args->advice == IDEMIP_IP4_ADVICE_GOOD)
     {
-        gateway = (Ip4RouteGateway){.ms = io->now_ms, .state = IP4_ROUTE_GW_ALIVE};
+        gateway = (Ip4RouteGateway){.since_ms = io->now_ms, .state = IP4_ROUTE_GW_ALIVE};
     }
     else if (args->advice == IDEMIP_IP4_ADVICE_BAD)
     {
-        gateway.ms = (gateway.state == IP4_ROUTE_GW_ALIVE) ? io->now_ms - IDEMIP_IP4_GATEWAY_REROUTE_MS : gateway.ms;
+        gateway.since_ms =
+            (gateway.state == IP4_ROUTE_GW_ALIVE) ? io->now_ms - IDEMIP_IP4_GATEWAY_REROUTE_MS : gateway.since_ms;
     }
     else
     {
-        gateway.ms = io->now_ms;
+        gateway.since_ms = io->now_ms;
         if (gateway.state != IP4_ROUTE_GW_DEAD)
         {
             gateway.state = IP4_ROUTE_GW_PROBING;
@@ -1143,7 +1144,7 @@ void idemip_ip4_route_set_link(embed_u8 *work)
     }
     Ip4RouteCtx *const ctx = IP4_ROUTE_CTX(work);
     const embed_u32 bit = 1u << args->netif;
-    const Ip4RouteGateway fresh = {.ms = io->now_ms, .state = IP4_ROUTE_GW_ALIVE};
+    const Ip4RouteGateway fresh = {.since_ms = io->now_ms, .state = IP4_ROUTE_GW_ALIVE};
     io->status = IDEMIP_OK;
     if (((ctx->down & bit) == 0u) == (args->up != EMBED_FALSE))
     {

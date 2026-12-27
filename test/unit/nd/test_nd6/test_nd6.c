@@ -487,7 +487,7 @@ void test_a_full_destination_cache_gives_up_the_one_that_is_oldest(void)
     at(work_a, start);
     const embed_u8 nb = nb_set(work_a, g_addr_a, g_lladdr, IDEMIP_ND6_REACHABLE, T, T, T);
     io->dest_args = (Nd6DestArgs){.next_hop = g_addr_a, .neighbor = nb};
-    for (unsigned i = 0; i < (unsigned)IDEMIP_ND6_NUM_DESTINATIONS; i++)
+    for (unsigned i = 0; i < IDEMIP_ND6_NUM_DESTINATIONS; i++)
     {
         at(work_a, start + i);
         io->dest_args.dst = nth(i);
@@ -499,11 +499,11 @@ void test_a_full_destination_cache_gives_up_the_one_that_is_oldest(void)
     Nd6.dest_find(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
 
-    io->dest_args.dst = nth((unsigned)IDEMIP_ND6_NUM_DESTINATIONS);
+    io->dest_args.dst = nth(IDEMIP_ND6_NUM_DESTINATIONS);
     Nd6.dest_set(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     TEST_ASSERT_EQUAL_UINT16_MESSAGE(0u, io->pmtu, "the new entry has nothing of the old one");
-    for (unsigned i = 0; i <= (unsigned)IDEMIP_ND6_NUM_DESTINATIONS; i++)
+    for (unsigned i = 0; i <= IDEMIP_ND6_NUM_DESTINATIONS; i++)
     {
         io->dest_args.dst = nth(i);
         Nd6.dest_find(work_a);
@@ -688,10 +688,10 @@ static IdemIpStatus pop(embed_u8 *w, embed_u8 neighbor)
 void test_a_full_neighbor_cache_gives_up_the_stale_one_that_is_oldest(void)
 {
     Nd6.clear(work_a);
-    Nd6Io *const io = IDEMIP_ND6_IO(work_a);
+    const Nd6Io *const io = IDEMIP_ND6_IO(work_a);
     // When each STALE entry became so. The place of an entry says nothing about its age.
     static const embed_u32 since[5] = {995u, 990u, 980u, 970u, 999u};
-    for (unsigned i = 0; i < (unsigned)IDEMIP_ND6_NUM_NEIGHBORS; i++)
+    for (unsigned i = 0; i < IDEMIP_ND6_NUM_NEIGHBORS; i++)
     {
         at(work_a, (i < 5u) ? since[i] : 1000u);
         (void)nb_set(work_a, nth(i), g_lladdr, (i < 5u) ? IDEMIP_ND6_STALE : IDEMIP_ND6_REACHABLE, F, F, T);
@@ -3746,7 +3746,7 @@ void test_router_solicitations_go_past_max_rtr_solicitations_only_by_rfc_7559(vo
     Nd6.clear(work_a);
     rs_start(work_a, 0u, 0u, T);
     embed_u32 now = 0u;
-    for (unsigned k = 0u; k < (unsigned)IDEMIP_ND6_MAX_RTR_SOLICITATIONS; k++)
+    for (unsigned k = 0u; k < IDEMIP_ND6_MAX_RTR_SOLICITATIONS; k++)
     {
         if (k != 0u)
         {

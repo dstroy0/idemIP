@@ -1943,7 +1943,7 @@ void test_a_message_with_no_reader_is_refused(void)
     static embed_u8 msg[IDEMIP_IRDP_HDR_LEN + IDEMIP_IRDP_ENTRY_BYTES];
     static const struct
     {
-        const embed_u8 *msg;
+        const embed_u8 *given;
         embed_word len;
         embed_u8 type;
         embed_bool router;
@@ -1963,7 +1963,7 @@ void test_a_message_with_no_reader_is_refused(void)
             discovery_up(EMBED_FALSE, EMBED_FALSE, EMBED_FALSE);
         }
         msg[0] = rows[i].type;
-        conf()->router_args = (Ip4ConfigRouterArgs){.msg = rows[i].msg, .len = rows[i].len, .now_ms = g_now};
+        conf()->router_args = (Ip4ConfigRouterArgs){.msg = rows[i].given, .len = rows[i].len, .now_ms = g_now};
         Ip4Config.router_in(u.conf);
         TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, conf()->status);
     }

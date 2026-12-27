@@ -270,10 +270,12 @@ static void each_version(void (*run)(void))
 
 void setUp(void)
 {
+    // Each case makes its own state.
 }
 
 void tearDown(void)
 {
+    // No case leaves a state behind it.
 }
 
 // The user data, which is different for each length.
@@ -312,7 +314,7 @@ static void refused(const UdpOutSendArgs *args, IdemIpOutputError error)
 static embed_u8 g_frame[IDEMIP_ETH_FRAME_MAX];
 static embed_bool arrive(void)
 {
-    LoopifIo *const loop = IDEMIP_LOOPIF_IO(loopif_mem);
+    const LoopifIo *const loop = IDEMIP_LOOPIF_IO(loopif_mem);
     Loopif.claim(loopif_mem);
     if (loop->status != IDEMIP_OK)
     {
@@ -861,7 +863,8 @@ static void run_operands(void)
 
     // A binding to an address sends from it.
     UdpPcbIo *const up = IDEMIP_UDP_PCB_IO(udp_mem);
-    up->bind_args = (UdpPcbAddrArgs){.ip = own(), .index = args.pcb = opened(0u, EMBED_FALSE), .port = FROM + 2u};
+    args.pcb = opened(0u, EMBED_FALSE);
+    up->bind_args = (UdpPcbAddrArgs){.ip = own(), .index = args.pcb, .port = FROM + 2u};
     UdpPcb.bind(udp_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, up->status);
     args.dst = own();

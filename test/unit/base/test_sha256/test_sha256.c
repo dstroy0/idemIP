@@ -265,7 +265,7 @@ void test_hmac_sha256_gives_the_macs_of_rfc_4231(void)
         const HmacCase *const one = &HMAC_CASES[i];
         sha256.hmac_begin(STREAM, one->key, one->key_len);
         sha256.take(STREAM, one->text, one->text_len);
-        TEST_ASSERT_EQUAL_HEX8_ARRAY(one->sha256, sha256.hmac_finish(STREAM), one->cut ? one->cut : 32u);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(one->mac_sha256, sha256.hmac_finish(STREAM), one->cut ? one->cut : 32u);
     }
 }
 
@@ -317,6 +317,6 @@ void test_hmac_sha256_takes_its_text_in_parts(void)
         sha256.take(STREAM, one->text, cut);
         (void)sha256.hmac_finish(STREAM);
         sha256.take(STREAM, one->text + cut, one->text_len - cut);
-        TEST_ASSERT_EQUAL_HEX8_ARRAY(one->sha256, sha256.hmac_finish(STREAM), 32u);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(one->mac_sha256, sha256.hmac_finish(STREAM), 32u);
     }
 }

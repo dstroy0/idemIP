@@ -24,6 +24,7 @@ void setUp(void)
 
 void tearDown(void)
 {
+    // No case leaves a state behind it.
 }
 
 // A message with a quoted IPv6 header, and its octets.

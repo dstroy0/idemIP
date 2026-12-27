@@ -239,7 +239,10 @@ void test_an_option_with_a_fault_changes_nothing(void)
         {
             // Four labels of 63 octets and the root are 257 octets.
             EMBED_CALL(memor.set, MemoriaCfg, .dst = large, .val = 'x', .bytes = 256u);
-            large[0] = large[64] = large[128] = large[192] = 63u;
+            large[0] = 63u;
+            large[64] = 63u;
+            large[128] = 63u;
+            large[192] = 63u;
             large[256] = 0u;
             add(large, 257u);
         }

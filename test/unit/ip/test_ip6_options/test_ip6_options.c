@@ -33,6 +33,7 @@ void setUp(void)
 
 void tearDown(void)
 {
+    // No case leaves a state behind it.
 }
 
 // One options header at the end of the packet. The octets that @p len leaves of the last eight are options of Pad1.

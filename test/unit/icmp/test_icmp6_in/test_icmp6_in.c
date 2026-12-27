@@ -1518,9 +1518,9 @@ void test_a_redirect_that_a_router_does_not_send(void)
 {
 #if IDEMIP_ENABLE_FORWARD
     put_victim6(PEER6, HOST6);
-    Icmp6InIo *io = load_redirect(IFADDR6, EMBED_NULL);
+    (void)load_redirect(IFADDR6, EMBED_NULL);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, redirect(), "the target is a global address of a router");
-    io = load_redirect(BETTER_LL, EMBED_NULL);
+    Icmp6InIo *io = load_redirect(BETTER_LL, EMBED_NULL);
     io->redirect_args.src = IFADDR6;
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, redirect(), "sec 4.5 has a link-local source address");
     io = load_redirect(BETTER_LL, EMBED_NULL);

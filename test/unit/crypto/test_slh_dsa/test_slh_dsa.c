@@ -38,6 +38,7 @@ void setUp(void)
 
 void tearDown(void)
 {
+    // No case leaves a state behind it.
 }
 
 static void fill(embed_u8 *out, embed_u32 count, embed_word len)
@@ -307,6 +308,7 @@ void test_a_changed_signature(void)
     const SlhDsaMessage message = sign_row(9u);
     const embed_u32 set = ROWS[9].set;
     const SlhDsaSizes *const sizes = slh_dsa.sizes(set);
+    TEST_ASSERT_TRUE(sizes->signature_len != 0u);
     for (embed_u32 at = 0u; at < sizes->signature_len; at += 1201u)
     {
         g_signature[at] ^= 0x10u;

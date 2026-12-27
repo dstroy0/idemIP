@@ -871,7 +871,7 @@ void test_an_unbound_interface_ends_what_waits_for_it(void)
 void test_a_datagram_to_this_host_stays_in_it(void)
 {
     static const embed_u32 own[] = {0x7F000001u, 0x7F010203u, IP0, IP1};
-    LoopifIo *const loop = IDEMIP_LOOPIF_IO(loopif_mem);
+    const LoopifIo *const loop = IDEMIP_LOOPIF_IO(loopif_mem);
     for (embed_word i = 0u; i < EMBED_SIZEOF(own) / EMBED_SIZEOF(own[0]); i++)
     {
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(own[i], 40u));
@@ -2516,7 +2516,7 @@ static embed_u8 *igmp_mem;
 
 static IgmpIo *group_up(void)
 {
-    idemip_test_borrow(&igmp_mem, (embed_word)(IDEMIP_IGMP_BORROW), idemip_owner_igmp);
+    idemip_test_borrow(&igmp_mem, IDEMIP_IGMP_BORROW, idemip_owner_igmp);
     Igmp.clear(igmp_mem);
     IgmpIo *const ig = IDEMIP_IGMP_IO(igmp_mem);
     ig->bind_args.output = work;

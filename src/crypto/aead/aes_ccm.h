@@ -36,7 +36,7 @@ EMBED_BEGIN_DECLS
 
 /** @brief SP 800-38C sec 5.1, the most calls of the block cipher with one key. The count of them is in the first eight
  * octets of the working set. */
-#define IDEMIP_AES_CCM_CALLS_MAX (1ull << 61)
+#define IDEMIP_AES_CCM_CALLS_MAX (1ULL << 61)
 
 /** @brief SP 800-38C sec A.2.2, the length in front of the associated data: two octets, 0xFFFE and four, or 0xFFFF and
  * eight. @p aad_len is not zero.

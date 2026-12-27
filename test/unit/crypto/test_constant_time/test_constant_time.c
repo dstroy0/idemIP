@@ -735,14 +735,14 @@ void test_the_time_of_hmac_sha2_shows_no_secret(void)
         const embed_u8 *const text = secret(g_text, one->text, one->text_len);
         sha256.hmac_begin(SET, key, one->key_len);
         sha256.take(SET, text, one->text_len);
-        expect(one->sha256, sha256.hmac_finish(SET), one->cut ? one->cut : IDEMIP_SHA256_LEN);
+        expect(one->mac_sha256, sha256.hmac_finish(SET), one->cut ? one->cut : IDEMIP_SHA256_LEN);
 #if IDEMIP_ENABLE_SHA512
         sha512.hmac_begin384(SET, key, one->key_len);
         sha512.take(SET, text, one->text_len);
-        expect(one->sha384, sha512.hmac_finish(SET), one->cut ? one->cut : IDEMIP_SHA384_LEN);
+        expect(one->mac_sha384, sha512.hmac_finish(SET), one->cut ? one->cut : IDEMIP_SHA384_LEN);
         sha512.hmac_begin(SET, key, one->key_len);
         sha512.take(SET, text, one->text_len);
-        expect(one->sha512, sha512.hmac_finish(SET), one->cut ? one->cut : IDEMIP_SHA512_LEN);
+        expect(one->mac_sha512, sha512.hmac_finish(SET), one->cut ? one->cut : IDEMIP_SHA512_LEN);
 #endif
     }
 }

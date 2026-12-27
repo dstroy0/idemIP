@@ -365,7 +365,7 @@ static void solicitation(unsigned index, embed_u8 netif, const embed_u8 *mac, co
 // The packet that waits in the loopback interface, or null.
 static const embed_u8 *looped(void)
 {
-    LoopifIo *const loop = IDEMIP_LOOPIF_IO(loopif_mem);
+    const LoopifIo *const loop = IDEMIP_LOOPIF_IO(loopif_mem);
     Loopif.claim(loopif_mem);
     if (loop->status != IDEMIP_OK)
     {
@@ -1856,9 +1856,11 @@ void test_a_listener_sends_its_reports(void)
     Tick.open(tick_mem);
     for (Tick.drain(tick_mem); ti->status == IDEMIP_OK; Tick.drain(tick_mem))
     {
+        // The head of the loop has each step.
     }
     for (Tick.service(tick_mem); ti->status == IDEMIP_OK; Tick.service(tick_mem))
     {
+        // The head of the loop has each step.
     }
     TEST_ASSERT_EQUAL_UINT(IDEMIP_MLD6_ROBUSTNESS, g_logged);
     (void)expect_mld(IDEMIP_MLD6_ROBUSTNESS - 1u, 0u, g_ll[0], g_mld_routers, IDEMIP_ICMP6_MLD2_REPORT, 28u);
@@ -2158,9 +2160,11 @@ void test_a_tick_resolves_and_sends(void)
         }
         for (Tick.service(tick_mem); ti->status == IDEMIP_OK; Tick.service(tick_mem))
         {
+            // The head of the loop has each step.
         }
         for (Tick.flush(tick_mem); ti->status == IDEMIP_OK; Tick.flush(tick_mem))
         {
+            // The head of the loop has each step.
         }
     }
     TEST_ASSERT_EQUAL_UINT_MESSAGE(4u, looped_frames, "a group copy, a packet to this host, and their replies");
@@ -2178,6 +2182,7 @@ void test_a_tick_resolves_and_sends(void)
     Tick.open(tick_mem);
     for (Tick.drain(tick_mem); ti->status == IDEMIP_OK; Tick.drain(tick_mem))
     {
+        // The head of the loop has each step.
     }
     Tick.service(tick_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_TICK_UNIT_ND6, ti->unit);
@@ -2191,6 +2196,7 @@ void test_a_tick_resolves_and_sends(void)
     Tick.open(tick_mem);
     for (Tick.drain(tick_mem); ti->status == IDEMIP_OK; Tick.drain(tick_mem))
     {
+        // The head of the loop has each step.
     }
     Tick.service(tick_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_TICK_UNIT_ND6, ti->unit);

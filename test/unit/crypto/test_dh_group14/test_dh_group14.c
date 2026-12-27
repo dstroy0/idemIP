@@ -139,10 +139,12 @@ static void number(embed_u8 *out, const char *hex, int change)
 {
     from_hex(out, hex);
     int carry = change;
-    for (embed_word at = LEN; carry != 0; at--)
+    embed_word at = LEN;
+    while (carry != 0)
     {
-        carry += out[at - 1u];
-        out[at - 1u] = (embed_u8)(carry & 0xFF);
+        at--;
+        carry += out[at];
+        out[at] = (embed_u8)(carry & 0xFF);
         carry = (carry - (carry & 0xFF)) / 256;
     }
 }

@@ -88,14 +88,15 @@ static void engine_mul(embed_u32 *out, const embed_u32 *left, const embed_u32 *r
     }
     // The sum is less than two times the modulus. All ones less a number is its negative less 1.
     embed_bool more = (embed_bool)(top != 0u);
-    for (embed_u32 at = words; !more && at > 0u; at--)
+    if (!more)
     {
-        if (sum[at - 1u] != modulus->value[at - 1u])
+        // The highest word that is not the same decides, and two equal numbers have the difference 0.
+        embed_u32 high = words - 1u;
+        while (high > 0u && sum[high] == modulus->value[high])
         {
-            more = (embed_bool)(sum[at - 1u] > modulus->value[at - 1u]);
-            break;
+            high--;
         }
-        more = (embed_bool)(at == 1u);
+        more = (embed_bool)(sum[high] >= modulus->value[high]);
     }
     embed_u64 borrow = 0u;
     for (embed_u32 at = 0u; at < words; at++)

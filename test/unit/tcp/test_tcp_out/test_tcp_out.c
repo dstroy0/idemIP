@@ -4592,7 +4592,7 @@ void test_a_duplicate_ack_of_the_probe_ends_the_episode_with_no_response(void)
     TEST_ASSERT_EQUAL_UINT32(65535u, IO(work_a)->ctl.ssthresh);
 }
 
-// "Else If ACK's ack. number > TLP.end_seq: TLP.end_seq = None /* Repaired the single loss */". The
+// The ACK is past the probe and has no sign of both copies, so the probe repaired a loss. The
 // sender "SHOULD invoke a congestion control response equivalent to a fast recovery", and owes CWR.
 //
 // RFC 8985 sec 7.4.2: "it MUST assume that the original data segment, the TLP retransmission, or a corresponding ACK

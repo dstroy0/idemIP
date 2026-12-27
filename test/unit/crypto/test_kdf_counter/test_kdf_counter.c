@@ -82,7 +82,7 @@ void test_what_the_kdf_refuses(void)
     embed_u8 out[1] = {9u};
     TEST_ASSERT_FALSE(kdf_counter.derive(WORK, key, EMBED_SIZEOF(key), key, 1u, out, 0u));
 #if EMBED_WORD_BITS > 32
-    TEST_ASSERT_FALSE(kdf_counter.derive(WORK, key, EMBED_SIZEOF(key), key, 1u, out, (0xFFFFFFFFull * 32u) + 1u));
+    TEST_ASSERT_FALSE(kdf_counter.derive(WORK, key, EMBED_SIZEOF(key), key, 1u, out, (0xFFFFFFFFULL * 32u) + 1u));
 #endif
     TEST_ASSERT_EQUAL_HEX8(9u, out[0]);
 }

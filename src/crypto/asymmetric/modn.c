@@ -264,18 +264,21 @@ void idemip_modn_write(embed_u8 *out, embed_word len, const embed_u32 *in)
 {
     embed_word left = len;
     embed_u32 at = 0u;
-    for (; left >= 4u; at++)
+    while (left >= 4u)
     {
         // Explicit cast narrows a rest that the loop holds at 4 or more.
         left = (embed_word)(left - 4u);
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + left, .val = in[at], .width = MMGR_ENDIAN_32);
+        at++;
     }
     // The octets in front of the first whole word.
-    for (embed_u32 shift = 0u; left > 0u; shift += 8u)
+    embed_u32 shift = 0u;
+    while (left > 0u)
     {
         left--;
         // Explicit cast keeps the low octet.
         out[left] = (embed_u8)(in[at] >> shift);
+        shift += 8u;
     }
 }
 

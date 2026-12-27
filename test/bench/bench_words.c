@@ -244,7 +244,7 @@ static embed_u8 g_a[BUF_MAX + 16u];
 // resolution, and short enough that the whole sweep finishes.
 static unsigned long iters_for(embed_word n)
 {
-    return (n <= 32u) ? 8000000ul : ((n <= 128u) ? 2000000ul : 200000ul);
+    return (n <= 32u) ? 8000000UL : ((n <= 128u) ? 2000000UL : 200000UL);
 }
 
 // ---------------------------------------------------------------------------
@@ -267,7 +267,7 @@ static unsigned long iters_for(embed_word n)
     do                                                                                                                 \
     {                                                                                                                  \
         double cy_ = 0.0;                                                                                              \
-        BENCH_TIME_CYCLES(cy_, 20000000ul, {                                                                           \
+        BENCH_TIME_CYCLES(cy_, 20000000UL, {                                                                           \
             const embed_word r_ = (embed_word)(bench_i_ & ((MAXR) - 1u));                                              \
             const embed_u64 v_ = (embed_u64)FN(g_a + r_, r_);                                                          \
             BENCH_KEEP(v_);                                                                                            \

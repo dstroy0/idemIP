@@ -46,7 +46,7 @@ d_ip6_dest | for embed_u8 slot = 0u; slot < (embed_u8)IDEMIP_IP6_ADDRESSES; slot
 
 [src/core/output.c]
 out_go | while row->f.state == OUT_STATE_SEND && row->f.cast != IDEMIP_PATH_HOST | define | IDEMIP_OUTPUT_BYTES / 8 + 1 | each frame has eight octets of the datagram or more, and the last one ends the row
-out_turn | for embed_u8 at = out_oldest(work, age); at != OUT_ROW_NONE; at = out_oldest(work, age) | define | IDEMIP_OUTPUT_DATAGRAMS | the age goes down each turn, and each row has one
+out_turn | while at != OUT_ROW_NONE | define | IDEMIP_OUTPUT_DATAGRAMS | the age goes down each turn, and each row has one
 out_run | while moved | define | IDEMIP_OUTPUT_DATAGRAMS * (IDEMIP_OUTPUT_BYTES / 8 + 3) + IDEMIP_NETIF_COUNT + 1 | a turn sends a frame of a row, ends a row or sends the built frame of an interface
 out_rank4 | for embed_u8 i = 0u; i < args->count; i++ | define | IDEMIP_DNS_ADDRESSES
 out_rank4 | for embed_u8 i = 0u; i < args->count; i++ | define | IDEMIP_DNS_ADDRESSES
@@ -106,8 +106,8 @@ modn_double | for embed_u32 turn = 0u; turn < count; turn++ | define | IDEMIP_RS
 idemip_modn_prepare | while ((value[words - 1u] << spare) >> 31) == 0u | constant | 31 | the bits of a word that is not zero
 idemip_modn_prepare | for embed_u32 at = 0u; at < words; at++ | define | IDEMIP_RSA_BITS_MAX / 32
 idemip_modn_read | for embed_u32 at = 0u; at < words; at++ | define | IDEMIP_RSA_BITS_MAX / 32
-idemip_modn_write | for ; left >= 4u; at++ | define | IDEMIP_RSA_BITS_MAX / 32
-idemip_modn_write | for embed_u32 shift = 0u; left > 0u; shift += 8u | constant | 3 | the octets ahead of the first whole word
+idemip_modn_write | while left >= 4u | define | IDEMIP_RSA_BITS_MAX / 32
+idemip_modn_write | while left > 0u | constant | 3 | the octets ahead of the first whole word
 idemip_modn_power | for embed_u32 left = count * (32u / IDEMIP_MODN_WINDOW); left > 0u; left-- | define | IDEMIP_RSA_BITS_MAX / IDEMIP_MODN_WINDOW
 idemip_modn_public_power | for embed_word bit = 0u; bit < (len << 3); bit++ | define | IDEMIP_RSA_BITS_MAX
 
@@ -119,7 +119,7 @@ idemip_p256_mul_two | for embed_u32 low = 256u; low > 0u; | constant | 128 | two
 
 [src/crypto/asymmetric/rsa.c]
 rsa_exponent | for embed_u32 at = 0u; at < words; at++ | define | IDEMIP_RSA_BITS_MAX / 32
-rsa_mask | for embed_u32 count = 0u; done < len; count++ | define | IDEMIP_RSA_LEN_MAX / IDEMIP_SHA256_LEN + 1 | a digest each turn, and the shortest one has 32 octets
+rsa_mask | while done < len | define | IDEMIP_RSA_LEN_MAX / IDEMIP_SHA256_LEN + 1 | a digest each turn, and the shortest one has 32 octets
 
 [src/crypto/asymmetric/x25519.c]
 x25519_ladder | for embed_u32 left = X25519_BITS; left > 0u; left-- | define | X25519_BITS
@@ -180,6 +180,7 @@ dsa_inverse | for embed_u32 layer = DSA_LAYERS; layer > 0u; layer-- | define | D
 dsa_inverse | for embed_u32 group = 0u; group < (1u << (layer - 1u)); group++ | define | all DSA_N - 1 | over all the layers together
 dsa_inverse | for embed_u32 at = start; at < start + len; at++ | define | all DSA_LAYERS * DSA_N / 2 | over all the layers together
 dsa_matrix | while have < DSA_N | chance | 894 / IDEMIP_SHAKE128_RATE + 1 | 894 octets, FIPS 204 Appendix C Table 3: past them with a chance below 2^-256
+dsa_short | while at < (2u * IDEMIP_SHAKE256_RATE) && have < DSA_N | define | 2 * IDEMIP_SHAKE256_RATE | two numbers of four bits in each octet of a block
 dsa_short | while have < DSA_N | chance | 481 / IDEMIP_SHAKE256_RATE + 1 | 481 octets, FIPS 204 Appendix C Table 3: past them with a chance below 2^-256
 dsa_challenge | for embed_u32 at = DSA_N - param->ones; at < DSA_N; at++ | table | 60 | tau of ML-DSA-87, FIPS 204 sec 4 Table 1
 dsa_challenge | do set->part[0] > at | chance | all 221 | 221 octets, FIPS 204 Appendix C Table 3: past them with a chance below 2^-256
@@ -231,6 +232,7 @@ slh_layers_verify | for embed_u32 layer = 0u; layer < param->layers; layer++ | t
 slh_message_digest | for embed_u32 have = 0u; have < param->digest_len; have += block | table | 2 | m has 49 octets at most, FIPS 205 sec 11 Table 2
 
 [src/crypto/pqc/sntrup761.c]
+snt_draw | while attempt < SNT_ATTEMPTS && !found | define | SNT_ATTEMPTS
 snt_invert | for embed_u32 bit = 1u << 12; bit > 0u; bit >>= 1 | constant | 13 | the bits of q
 snt_multiply | for embed_u32 index = 0u; index <= at; index++ | define | SNT_P
 snt_multiply | for embed_u32 index = at + 1u; index < SNT_P; index++ | define | SNT_P
@@ -489,7 +491,7 @@ idemip_nat64_wait | for embed_u8 at = 0u; at < count; at++ | define | NAT64_ENTR
 
 [src/nd/nd6.c]
 nd6_prefix_eq | size idemip_bytes_eq whole | define | IDEMIP_IP6_ADDR_LEN | a part of an address
-nd6_backoff_ms | for embed_u8 step = 0u; step < power && timeout < ceiling; step++ | constant | 21 | three times more each turn, up to a word of 32 bits
+nd6_backoff_ms | while step < power && timeout < ceiling | constant | 21 | three times more each turn, up to a word of 32 bits
 nd6_pending_link | while ND6_PENDING_AT(work, t)->next < ND6_PENDINGS | define | ND6_PENDINGS
 nd6_pending_unlink | while t < ND6_PENDINGS | define | ND6_PENDINGS
 nd6_router_round_robin | while i >= ND6_ROUTERS | constant | 1 | the cursor and the counter are each below ND6_ROUTERS
@@ -533,7 +535,7 @@ conf_advertised | for embed_u8 i = 0u; i < count; i++ | config | 255 | the count
 conf6_associate | for embed_u8 i = 0u; i < count; i++ | table | IDEMIP_DHCP6_PD_MAX | the prefixes that the client has and the ones that a Reply ended are in one table
 
 [src/netif/ip6_subnets.c]
-subs_step | while (set & ((embed_u32)1u << index)) == 0u | constant | 32 | the bits of a set that is not empty
+subs_step | while index + 1u < IDEMIP_NETIF_COUNT && (set & ((embed_u32)1u << index)) == 0u | define | IDEMIP_NETIF_COUNT | the interfaces of a set that is not empty
 idemip_ip6_subnets_if_bind | while ((embed_u32)1u << bits) < ctx->numbers | constant | 8 | four bits of a word each turn
 idemip_ip6_subnets_learn | for embed_u8 i = 0u; i < args->count; i++ | caller | 255 | the count of the call has one octet
 

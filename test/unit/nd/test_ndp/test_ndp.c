@@ -1767,9 +1767,11 @@ void test_a_subnet_with_no_room_is_busy(void)
     run_for(4000u);
     keep(other, g_net2);
     IdemIpStatus status = IDEMIP_OK;
-    for (other[5] = 1u; status == IDEMIP_OK; other[5]++)
+    other[5] = 1u;
+    while (status == IDEMIP_OK)
     {
         status = subnet(EMBED_NULL, other, 3600u);
+        other[5]++;
     }
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, subnet(g_net2, EMBED_NULL, 3600u), "no room in the messages");
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, subnet(EMBED_NULL, g_net2, 3600u), "no room in the messages");

@@ -108,9 +108,11 @@ EMBED_ALIGN(IDEMIP_ALIGN) static embed_u8 g_work[4096];
 
 void setUp(void)
 {
+    // Each case makes its own state.
 }
 void tearDown(void)
 {
+    // No case leaves a state behind it.
 }
 
 static embed_u8 nib(char c)
@@ -163,7 +165,10 @@ static void run_hmac(const KatMac *rows, embed_word n, embed_bool is512)
     for (embed_word i = 0; i < n; i++)
     {
         const KatMac *v = &rows[i];
-        embed_u8 key[MAXB], msg[MAXB], want[64], got[64];
+        embed_u8 key[MAXB];
+        embed_u8 msg[MAXB];
+        embed_u8 want[64];
+        embed_u8 got[64];
         embed_word klen = unhex(v->key, key);
         embed_word mlen = unhex(v->msg, msg);
         embed_word wlen = unhex(v->tag, want);
@@ -215,8 +220,14 @@ void test_aes128gcm(void)
     for (embed_word i = 0; i < ROWS(KAT_AES128GCM); i++)
     {
         const KatAead *v = &KAT_AES128GCM[i];
-        embed_u8 key[16], iv[12], aad[MAXB], pt[MAXB], ct[MAXB], tag[16];
-        embed_u8 sealed[MAXB + 16], opened[MAXB];
+        embed_u8 key[16];
+        embed_u8 iv[12];
+        embed_u8 aad[MAXB];
+        embed_u8 pt[MAXB];
+        embed_u8 ct[MAXB];
+        embed_u8 tag[16];
+        embed_u8 sealed[MAXB + 16];
+        embed_u8 opened[MAXB];
         unhex(v->key, key);
         unhex(v->iv, iv);
         embed_word alen = unhex(v->aad, aad);
@@ -283,7 +294,10 @@ void test_x25519(void)
     for (embed_word i = 0; i < ROWS(KAT_X25519); i++)
     {
         const KatX25519 *v = &KAT_X25519[i];
-        embed_u8 pub[32], priv[32], want[32], got[32];
+        embed_u8 pub[32];
+        embed_u8 priv[32];
+        embed_u8 want[32];
+        embed_u8 got[32];
         unhex(v->pub, pub);
         unhex(v->priv, priv);
         TEST_ASSERT_EQUAL_UINT_MESSAGE(32u, (unsigned)unhex(v->shared, want), v->shared);
@@ -305,7 +319,9 @@ void test_ed25519_verify(void)
     for (embed_word i = 0; i < ROWS(KAT_ED25519); i++)
     {
         const KatEd25519 *v = &KAT_ED25519[i];
-        embed_u8 pub[32], msg[MAXB], sig[MAXB];
+        embed_u8 pub[32];
+        embed_u8 msg[MAXB];
+        embed_u8 sig[MAXB];
         unhex(v->pub, pub);
         embed_word mlen = unhex(v->msg, msg);
         embed_word slen = unhex(v->sig, sig);
@@ -322,7 +338,12 @@ void test_ed25519_sign(void)
     for (embed_word i = 0; i < ROWS(KAT_ED25519_SIGN); i++)
     {
         const KatEd25519Sign *v = &KAT_ED25519_SIGN[i];
-        embed_u8 seed[32], want_pub[32], msg[MAXB], want_sig[64], got_pub[32], got_sig[64];
+        embed_u8 seed[32];
+        embed_u8 want_pub[32];
+        embed_u8 msg[MAXB];
+        embed_u8 want_sig[64];
+        embed_u8 got_pub[32];
+        embed_u8 got_sig[64];
         unhex(v->seed, seed);
         unhex(v->pub, want_pub);
         unhex(v->sig, want_sig);
@@ -341,7 +362,10 @@ void test_hkdf_extract(void)
     for (embed_word i = 0; i < ROWS(KAT_HKDF); i++)
     {
         const KatHkdf *v = &KAT_HKDF[i];
-        embed_u8 salt[MAXB], ikm[MAXB], want[32], got[32];
+        embed_u8 salt[MAXB];
+        embed_u8 ikm[MAXB];
+        embed_u8 want[32];
+        embed_u8 got[32];
         embed_word slen = unhex(v->salt, salt);
         embed_word ilen = unhex(v->ikm, ikm);
         unhex(v->prk, want);
@@ -357,7 +381,10 @@ void test_hkdf_expand(void)
     for (embed_word i = 0; i < ROWS(KAT_HKDF); i++)
     {
         const KatHkdf *v = &KAT_HKDF[i];
-        embed_u8 prk[32], info[MAXB], want[MAXB], got[MAXB];
+        embed_u8 prk[32];
+        embed_u8 info[MAXB];
+        embed_u8 want[MAXB];
+        embed_u8 got[MAXB];
         unhex(v->prk, prk);
         embed_word ilen = unhex(v->info, info);
         embed_word wlen = unhex(v->okm, want);
@@ -390,7 +417,10 @@ void test_chacha20_block(void)
     for (embed_word i = 0; i < ROWS(KAT_CHACHA20); i++)
     {
         const KatChacha *v = &KAT_CHACHA20[i];
-        embed_u8 key[32], nonce[12], want[64], got[64];
+        embed_u8 key[32];
+        embed_u8 nonce[12];
+        embed_u8 want[64];
+        embed_u8 got[64];
         unhex(v->key, key);
         unhex(v->nonce, nonce);
         unhex(v->keystream, want);
@@ -406,7 +436,9 @@ void test_poly1305(void)
     for (embed_word i = 0; i < ROWS(KAT_POLY1305); i++)
     {
         const KatPoly *v = &KAT_POLY1305[i];
-        embed_u8 key[32], msg[MAXB], want[16];
+        embed_u8 key[32];
+        embed_u8 msg[MAXB];
+        embed_u8 want[16];
         unhex(v->key, key);
         embed_word mlen = unhex(v->msg, msg);
         unhex(v->tag, want);

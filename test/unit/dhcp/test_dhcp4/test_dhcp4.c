@@ -1388,7 +1388,7 @@ void test_a_reply_with_another_client_identifier_is_discarded(void)
         "one octet past the DUID was taken",       "a DUID one octet short was taken",
         "an empty client identifier was taken",
     };
-    for (int r = 0; r < (int)ROW_COUNT; r++)
+    for (int r = 0; r < ROW_COUNT; r++)
     {
         embed_u8 v[IDEMIP_DHCP4_CLIENT_ID_OFF_DUID + EMBED_SIZEOF(g_duid) + 1u];
         embed_u8 len = client_id_of(v, (r == ROW_OTHER_IAID) ? IAID_B : IAID_A);
@@ -1855,7 +1855,7 @@ static void nak_in(void)
 // uninitialized". Neither has a wait, so the deadline of a message that no longer goes out holds nothing back.
 void test_a_client_that_lost_its_lease_starts_again_at_once(void)
 {
-    Dhcp4Io *const io = IDEMIP_DHCP4_IO(work_a);
+    const Dhcp4Io *const io = IDEMIP_DHCP4_IO(work_a);
     for (unsigned way = 0u; way < 4u; way++)
     {
         Dhcp4.clear(work_a);
@@ -1951,7 +1951,7 @@ void test_the_wait_ends_at_each_deadline(void)
     offer_in(work_a, 1000u);
     TEST_ASSERT_EQUAL_UINT32(0u, wait_in(now));
     build_ok(work_a);
-    now = wait_out(now);
+    (void)wait_out(now);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_REQUESTING, IDEMIP_DHCP4_IO(work_a)->state);
 
     // The lease of 1000 seconds has T1 at 500, T2 at 875 and its end at 1000.

@@ -634,7 +634,7 @@ static void ip6_reass_file(embed_u8 *work)
         // packet that cannot be reassembled. sec 4.5's disposition for that is the one it gives
         // overlap: "reassembly of that packet must be abandoned and all the fragments that have been
         // received for that packet must be discarded, and no ICMP error messages should be sent."
-        Ip6ReassDatagram *dg = IP6_REASS_DATAGRAM_AT(work, d);
+        const Ip6ReassDatagram *dg = IP6_REASS_DATAGRAM_AT(work, d);
         embed_bool inconsistent = EMBED_FALSE;
         //
         // Sec 4.5 fixes the length at the last fragment, and two fragments cannot fix it twice. A second

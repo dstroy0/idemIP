@@ -528,7 +528,7 @@ static embed_bool subs_step(embed_u8 *work)
     }
     const embed_u32 set = subs_can(ctx, row);
     embed_u8 index = 0u;
-    while ((set & ((embed_u32)1u << index)) == 0u)
+    while (index + 1u < IDEMIP_NETIF_COUNT && (set & ((embed_u32)1u << index)) == 0u)
     {
         index++;
     }
