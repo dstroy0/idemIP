@@ -80,6 +80,7 @@ def plant():
     for path, text in texts.items():
         with open(os.path.join(wcet.ROOT, path), "w", encoding="utf-8", newline="\n") as handle:
             handle.write(text)
+    os.makedirs(os.path.join(wcet.ROOT, "build"), exist_ok=True)
     with open(os.path.join(wcet.ROOT, "build", "wcet_loops.tsv"), "w", encoding="utf-8", newline="\n") as handle:
         for one in order:
             said = ceilings[(one.path, one.function, one.head)]

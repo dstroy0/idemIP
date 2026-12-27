@@ -329,6 +329,8 @@ ELSEWHERE = {
     "tools/dev_env/tracemutate.py": "test/tracematrix_test.py, and each file passes with no fault before it has one",
     "tools/dev_env/eachoff.py": "test/harness_test.py",
     "tools/dev_env/objects.py": "`test/build_proof.py objects`, with a defect of each kind in the library and each function empty in turn",
+    "test/wcet/wcet_test.py": "it has the cases of the tools behind docs/wcet.md, and `test/build_proof.py wcet-turns` and wcet-times plant "
+                              "a defect into the programs",
     "test/verify/verify_test.py": "it has the cases of test/verify/verify.py, and `test/build_proof.py verify-behavior`, verify-ir and verify-code "
                                  "plant a defect of each kind",
     "test/build_proof.py": "it is the proof of the builds, and each job of CI runs its part of it",
@@ -626,7 +628,11 @@ def prove(only):
         copies = Copies(base)
 
         def clean(name):
-            code, text = run(copies.mine(), chosen[name])
+            tree = copies.mine()
+            try:
+                code, text = run(tree, chosen[name])
+            finally:
+                copies.back(tree)  # a gate can write files, and the next one must not read them
             return "" if code == 0 else "%s: it fails with no defect:\n%s" % (name, "\n".join(text.splitlines()[-8:]))
 
         bad += [one for one in pool.map(clean, chosen) if one]
