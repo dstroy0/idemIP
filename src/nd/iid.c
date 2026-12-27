@@ -105,7 +105,7 @@ static embed_bool iid_is_reserved(const embed_u8 *iid)
 // --- F() -------------------------------------------------------------------
 
 // The parameters are in range: a prefix of 0 to 128 bits, a Net_Iface of 1 to its bound, and a
-// Network_ID of 0 to its bound, which a EMBED_NULL pointer gives only at zero.
+// Network_ID of 0 to its bound, which an EMBED_NULL pointer gives only at zero.
 static embed_bool iid_args_ok(const IidGenArgs *a)
 {
     return (embed_bool)(a->prefix != EMBED_NULL && a->prefix_len <= IID_ADDR_BITS && a->net_iface != EMBED_NULL &&

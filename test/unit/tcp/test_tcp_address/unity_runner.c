@@ -84,15 +84,15 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/tcp/test_tcp_address/test_tcp_address.c");
-  run_test(test_a_connection_of_a_link_local_peer_has_a_pin, "test_a_connection_of_a_link_local_peer_has_a_pin", 270);
-  run_test(test_a_segment_between_two_hosts_gets_its_answer, "test_a_segment_between_two_hosts_gets_its_answer", 284);
-  run_test(test_a_segment_to_an_ipv4_broadcast_or_multicast_address_is_silent, "test_a_segment_to_an_ipv4_broadcast_or_multicast_address_is_silent", 298);
-  run_test(test_a_segment_to_an_ipv6_multicast_address_is_silent, "test_a_segment_to_an_ipv6_multicast_address_is_silent", 318);
-  run_test(test_a_segment_after_a_broadcast_gets_its_answer, "test_a_segment_after_a_broadcast_gets_its_answer", 337);
-  run_test(test_a_segment_from_an_ipv4_address_that_names_no_peer_is_silent, "test_a_segment_from_an_ipv4_address_that_names_no_peer_is_silent", 351);
-  run_test(test_a_segment_from_an_ipv6_address_that_names_no_peer_is_silent, "test_a_segment_from_an_ipv6_address_that_names_no_peer_is_silent", 367);
-  run_test(test_a_segment_from_the_address_of_this_host_is_silent_on_a_wire, "test_a_segment_from_the_address_of_this_host_is_silent_on_a_wire", 382);
-  run_test(test_a_link_layer_broadcast_of_a_datagram_to_one_host_is_silent, "test_a_link_layer_broadcast_of_a_datagram_to_one_host_is_silent", 403);
+  run_test(test_a_connection_of_a_link_local_peer_has_a_pin, "test_a_connection_of_a_link_local_peer_has_a_pin", 271);
+  run_test(test_a_segment_between_two_hosts_gets_its_answer, "test_a_segment_between_two_hosts_gets_its_answer", 285);
+  run_test(test_a_segment_to_an_ipv4_broadcast_or_multicast_address_is_silent, "test_a_segment_to_an_ipv4_broadcast_or_multicast_address_is_silent", 299);
+  run_test(test_a_segment_to_an_ipv6_multicast_address_is_silent, "test_a_segment_to_an_ipv6_multicast_address_is_silent", 319);
+  run_test(test_a_segment_after_a_broadcast_gets_its_answer, "test_a_segment_after_a_broadcast_gets_its_answer", 338);
+  run_test(test_a_segment_from_an_ipv4_address_that_names_no_peer_is_silent, "test_a_segment_from_an_ipv4_address_that_names_no_peer_is_silent", 352);
+  run_test(test_a_segment_from_an_ipv6_address_that_names_no_peer_is_silent, "test_a_segment_from_an_ipv6_address_that_names_no_peer_is_silent", 368);
+  run_test(test_a_segment_from_the_address_of_this_host_is_silent_on_a_wire, "test_a_segment_from_the_address_of_this_host_is_silent_on_a_wire", 383);
+  run_test(test_a_link_layer_broadcast_of_a_datagram_to_one_host_is_silent, "test_a_link_layer_broadcast_of_a_datagram_to_one_host_is_silent", 404);
 
   return UNITY_END();
 }

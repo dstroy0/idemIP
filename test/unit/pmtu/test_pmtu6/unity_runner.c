@@ -78,13 +78,13 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/pmtu/test_pmtu6/test_pmtu6.c");
-  run_test(test_the_path_of_a_message, "test_the_path_of_a_message", 55);
-  run_test(test_a_message_that_says_nothing_of_a_path, "test_a_message_that_says_nothing_of_a_path", 66);
-  run_test(test_an_mtu_below_the_minimum_is_no_message, "test_an_mtu_below_the_minimum_is_no_message", 82);
-  run_test(test_a_message_never_raises_the_estimate, "test_a_message_never_raises_the_estimate", 97);
-  run_test(test_a_routing_header_can_name_the_path, "test_a_routing_header_can_name_the_path", 110);
-  run_test(test_a_routing_header_behind_another_header, "test_a_routing_header_behind_another_header", 122);
-  run_test(test_a_quote_that_stops_in_a_header, "test_a_quote_that_stops_in_a_header", 142);
+  run_test(test_the_path_of_a_message, "test_the_path_of_a_message", 56);
+  run_test(test_a_message_that_says_nothing_of_a_path, "test_a_message_that_says_nothing_of_a_path", 67);
+  run_test(test_an_mtu_below_the_minimum_is_no_message, "test_an_mtu_below_the_minimum_is_no_message", 83);
+  run_test(test_a_message_never_raises_the_estimate, "test_a_message_never_raises_the_estimate", 98);
+  run_test(test_a_routing_header_can_name_the_path, "test_a_routing_header_can_name_the_path", 111);
+  run_test(test_a_routing_header_behind_another_header, "test_a_routing_header_behind_another_header", 123);
+  run_test(test_a_quote_that_stops_in_a_header, "test_a_quote_that_stops_in_a_header", 143);
 
   return UNITY_END();
 }

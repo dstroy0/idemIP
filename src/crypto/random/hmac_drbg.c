@@ -135,12 +135,8 @@ static void drbg_fresh(DrbgWork *set)
     set->state = HMAC_DRBG_SEEDED;
 }
 
-// The octets of an input are no more than SP 800-90A sec 10.1 Table 2 has. A embed_word of 32 bits does not have that
-// limit.
-static embed_bool drbg_long(embed_u64 len)
-{
-    return (embed_bool)(len > IDEMIP_HMAC_DRBG_INPUT_MAX);
-}
+// Whether an input has more octets than SP 800-90A sec 10.1 Table 2 permits.
+#define DRBG_LONG(len_) IDEMIP_WORD_PAST_32(len_, IDEMIP_HMAC_DRBG_INPUT_MAX)
 
 // SP 800-90A sec 9.4 step 2: no octet of the internal state stays. The address of the personalization string does.
 static void drbg_clear(embed_u8 *work, embed_u32 state)
@@ -214,8 +210,8 @@ embed_bool idemip_hmac_drbg_instantiate(embed_u8 *work, const HmacDrbgInput *inp
 {
     DrbgWork *const set = DRBG_WORK(work);
     if (set->state == HMAC_DRBG_ERROR || input->entropy_len < IDEMIP_HMAC_DRBG_ENTROPY_MIN ||
-        input->nonce_len < IDEMIP_HMAC_DRBG_NONCE_MIN || drbg_long(input->entropy_len) || drbg_long(input->nonce_len) ||
-        drbg_long(input->more_len))
+        input->nonce_len < IDEMIP_HMAC_DRBG_NONCE_MIN || DRBG_LONG(input->entropy_len) || DRBG_LONG(input->nonce_len) ||
+        DRBG_LONG(input->more_len))
     {
         return EMBED_FALSE;
     }
@@ -247,7 +243,7 @@ embed_bool idemip_hmac_drbg_reseed(embed_u8 *work, const HmacDrbgInput *input)
 {
     DrbgWork *const set = DRBG_WORK(work);
     if (set->state != HMAC_DRBG_SEEDED || input->entropy_len < IDEMIP_HMAC_DRBG_ENTROPY_MIN || input->nonce_len != 0u ||
-        drbg_long(input->entropy_len) || drbg_long(input->more_len))
+        DRBG_LONG(input->entropy_len) || DRBG_LONG(input->more_len))
     {
         return EMBED_FALSE;
     }
@@ -311,7 +307,7 @@ embed_bool idemip_hmac_drbg_generate(embed_u8 *work, const embed_u8 *more, embed
     DrbgWork *const set = DRBG_WORK(work);
     const HmacDrbgInput input = {.more = more, .more_len = more_len};
     if (set->state != HMAC_DRBG_SEEDED || drbg_spent(set) || len == 0u ||
-        IDEMIP_WORD_PAST(len, IDEMIP_HMAC_DRBG_REQUEST_MAX) || drbg_long(more_len))
+        IDEMIP_WORD_PAST(len, IDEMIP_HMAC_DRBG_REQUEST_MAX) || DRBG_LONG(more_len))
     {
         return EMBED_FALSE;
     }

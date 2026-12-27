@@ -86,19 +86,19 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/crypto/test_lms/test_lms.c");
-  run_test(test_the_signatures_of_the_documents, "test_the_signatures_of_the_documents", 78);
-  run_test(test_the_signatures_of_nist, "test_the_signatures_of_nist", 87);
-  run_test(test_each_type, "test_each_type", 278);
-  run_test(test_a_leaf_behind_the_tree, "test_a_leaf_behind_the_tree", 304);
-  run_test(test_a_changed_signature, "test_a_changed_signature", 322);
-  run_test(test_a_changed_message_or_key, "test_a_changed_message_or_key", 349);
-  run_test(test_a_wrong_length, "test_a_wrong_length", 371);
-  run_test(test_a_signature_that_ends_in_the_next_key, "test_a_signature_that_ends_in_the_next_key", 399);
-  run_test(test_unknown_types, "test_unknown_types", 413);
-  run_test(test_a_one_time_type_that_the_key_does_not_have, "test_a_one_time_type_that_the_key_does_not_have", 437);
-  run_test(test_each_count_of_levels, "test_each_count_of_levels", 491);
-  run_test(test_two_hash_functions_in_one_tree, "test_two_hash_functions_in_one_tree", 512);
-  run_test(test_a_signed_key_with_an_unknown_type, "test_a_signed_key_with_an_unknown_type", 527);
+  run_test(test_the_signatures_of_the_documents, "test_the_signatures_of_the_documents", 80);
+  run_test(test_the_signatures_of_nist, "test_the_signatures_of_nist", 89);
+  run_test(test_each_type, "test_each_type", 280);
+  run_test(test_a_leaf_behind_the_tree, "test_a_leaf_behind_the_tree", 306);
+  run_test(test_a_changed_signature, "test_a_changed_signature", 324);
+  run_test(test_a_changed_message_or_key, "test_a_changed_message_or_key", 351);
+  run_test(test_a_wrong_length, "test_a_wrong_length", 373);
+  run_test(test_a_signature_that_ends_in_the_next_key, "test_a_signature_that_ends_in_the_next_key", 401);
+  run_test(test_unknown_types, "test_unknown_types", 415);
+  run_test(test_a_one_time_type_that_the_key_does_not_have, "test_a_one_time_type_that_the_key_does_not_have", 439);
+  run_test(test_each_count_of_levels, "test_each_count_of_levels", 493);
+  run_test(test_two_hash_functions_in_one_tree, "test_two_hash_functions_in_one_tree", 514);
+  run_test(test_a_signed_key_with_an_unknown_type, "test_a_signed_key_with_an_unknown_type", 529);
 
   return UNITY_END();
 }

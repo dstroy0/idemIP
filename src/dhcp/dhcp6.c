@@ -1118,7 +1118,9 @@ static void dhcp6_publish(embed_u8 *work)
     for (embed_u8 slot = dhcp6_slot_first(DHCP6_IA_PD); slot < dhcp6_slot_end(DHCP6_IA_PD); slot++)
     {
         const Dhcp6Lease *const lease = &ctx->lease[slot];
-        if (lease->ended && count < IDEMIP_DHCP6_PD_MAX)
+        // Not measured on the count: a lease that ended has no valid lifetime, so each slot goes in one time. The test
+        // is written because the count is an index.
+        if (lease->ended && count < IDEMIP_DHCP6_PD_MAX) // GCOVR_EXCL_BR_LINE
         {
             dhcp6_publish_prefix(&io->prefixes[count], lease);
             count++;

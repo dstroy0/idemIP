@@ -851,7 +851,7 @@ static embed_u8 nd6_router_lookup(embed_u8 *work, const embed_u8 *addr)
 static const embed_u8 nd6_unspecified[IDEMIP_IP6_ADDR_LEN] = {0u};
 #endif
 
-// The Destination Cache entry of a pair. RFC 8028 sec 3.4 adds the source to the key, and a EMBED_NULL
+// The Destination Cache entry of a pair. RFC 8028 sec 3.4 adds the source to the key, and an EMBED_NULL
 // source is the unspecified address. A build without the feature keys on the destination alone.
 static embed_bool nd6_dest_is(const Nd6Destination *d, const embed_u8 *dst, const embed_u8 *src)
 {
@@ -868,7 +868,7 @@ static embed_bool nd6_dest_is(const Nd6Destination *d, const embed_u8 *dst, cons
 }
 
 // RFC 8028 sec 3.2: whether a router is one of the "Routers that have advertised the prefix" which
-// holds the source. A EMBED_NULL source has no prefix, and a build without the feature keeps no record.
+// holds the source. An EMBED_NULL source has no prefix, and a build without the feature keeps no record.
 //
 // RFC 8504 sec 5.10: "Hosts that may be deployed in such multihomed environments SHOULD follow the guidance given in
 // [RFC8028]."

@@ -326,7 +326,7 @@ EMBED_ENUM_BYTE(IdemIpDhcp4FqdnUpdate,
  *                                automatically use the same DUID for DHCPv4 and DHCPv6", and
  *                                "DHCPv4 clients that support more than one network interface SHOULD
  *                                use the same DUID on every interface." With
- *                                IDEMIP_ENABLE_DHCP4_CLIENT_ID set, bind refuses a EMBED_NULL one.
+ *                                IDEMIP_ENABLE_DHCP4_CLIENT_ID set, bind refuses an EMBED_NULL one.
  * @var IdemIpDhcp4Cfg::iaid      the RFC 3315 sec 10 IAID ahead of the DUID. RFC 4361 sec 6.1:
  *                                "DHCPv4 clients that support more than one network interface SHOULD
  *                                use a different IAID on each interface."

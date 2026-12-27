@@ -37,7 +37,7 @@ embed_bool idemip_kdf_counter_derive(embed_u8 *work, const embed_u8 *key, embed_
 {
     KdfCounterWork *const set = (KdfCounterWork *)(void *)work;
     embed_u8 *const hmac = (embed_u8 *)(void *)set->hmac;
-    if (out_len == 0u || (((embed_u64)out_len - 1u) / IDEMIP_SHA256_LEN) >= 0xFFFFFFFFu)
+    if (out_len == 0u || IDEMIP_WORD_PAST_32(out_len, 0xFFFFFFFFULL * IDEMIP_SHA256_LEN))
     {
         return EMBED_FALSE;
     }

@@ -100,9 +100,9 @@ int main(void)
   run_test(test_a_configured_router_keeps_its_values, "test_a_configured_router_keeps_its_values", 388);
   run_test(test_a_configured_router_comes_in_front_of_the_others, "test_a_configured_router_comes_in_front_of_the_others", 425);
   run_test(test_the_wait_ends_at_each_step, "test_the_wait_ends_at_each_step", 446);
-  run_test(test_a_router_goes_with_the_address_that_it_is_a_neighbor_of, "test_a_router_goes_with_the_address_that_it_is_a_neighbor_of", 476);
-  run_test(test_the_list_goes_to_the_routing_table, "test_the_list_goes_to_the_routing_table", 501);
-  run_test(test_a_host_gets_its_first_address_after_the_bind, "test_a_host_gets_its_first_address_after_the_bind", 535);
+  run_test(test_a_router_goes_with_the_address_that_it_is_a_neighbor_of, "test_a_router_goes_with_the_address_that_it_is_a_neighbor_of", 477);
+  run_test(test_the_list_goes_to_the_routing_table, "test_the_list_goes_to_the_routing_table", 502);
+  run_test(test_a_host_gets_its_first_address_after_the_bind, "test_a_host_gets_its_first_address_after_the_bind", 536);
 
   return UNITY_END();
 }

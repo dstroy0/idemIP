@@ -525,7 +525,7 @@ typedef struct
  * @var Nd6Ns::router_any       OK where the Default Router List has a router, and BUSY where it has none
  * @var Nd6Ns::router_select    next-hop determination for an off-link destination by RFC 4191 sec
  *                              3.2: the longest route that matches, the preference as the tie-breaker,
- *                              and a reachable router over one that is not. With a EMBED_NULL
+ *                              and a reachable router over one that is not. With an EMBED_NULL
  *                              destination only the default routers take part. With no reachable
  *                              router it falls back to sec 6.3.6's round robin over the default
  *                              routers, and with no route at all it is ERR. With

@@ -527,10 +527,12 @@ static embed_bool subs_step(embed_u8 *work)
         return EMBED_FALSE;
     }
     const embed_u32 set = subs_can(ctx, row);
+    // The first interface of the set, which is not empty.
     embed_u8 index = 0u;
-    while (index + 1u < IDEMIP_NETIF_COUNT && (set & ((embed_u32)1u << index)) == 0u)
+    for (embed_u8 i = IDEMIP_NETIF_COUNT; i > 0u; i--)
     {
-        index++;
+        // Explicit cast narrows a place of the table.
+        index = ((set & ((embed_u32)1u << (i - 1u))) != 0u) ? (embed_u8)(i - 1u) : index;
     }
     const embed_bool room = subs_give(work, row, index);
     if (!room)

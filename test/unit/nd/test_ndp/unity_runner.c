@@ -185,15 +185,15 @@ int main(void)
   run_test(test_a_tick_without_the_unit_asks_for_no_router, "test_a_tick_without_the_unit_asks_for_no_router", 1649);
   run_test(test_a_subnet_has_a_prefix_or_a_route, "test_a_subnet_has_a_prefix_or_a_route", 1724);
   run_test(test_a_subnet_with_no_room_is_busy, "test_a_subnet_with_no_room_is_busy", 1761);
-  run_test(test_a_subnet_whose_address_is_a_duplicate, "test_a_subnet_whose_address_is_a_duplicate", 1816);
-  run_test(test_a_subnet_with_no_identifier, "test_a_subnet_with_no_identifier", 1838);
-  run_test(test_a_host_does_not_advertise, "test_a_host_does_not_advertise", 1859);
-  run_test(test_the_first_message_waits_for_the_link_local_address, "test_the_first_message_waits_for_the_link_local_address", 1884);
-  run_test(test_a_full_ring_does_not_lose_an_advertisement, "test_a_full_ring_does_not_lose_an_advertisement", 1904);
-  run_test(test_a_router_advertises_again_when_its_link_comes_back, "test_a_router_advertises_again_when_its_link_comes_back", 1928);
-  run_test(test_the_group_of_the_routers_waits_for_the_ring, "test_the_group_of_the_routers_waits_for_the_ring", 1952);
-  run_test(test_a_router_with_a_configuration_that_is_not_valid_is_silent, "test_a_router_with_a_configuration_that_is_not_valid_is_silent", 1974);
-  run_test(test_a_message_that_is_due_goes_out, "test_a_message_that_is_due_goes_out", 1991);
+  run_test(test_a_subnet_whose_address_is_a_duplicate, "test_a_subnet_whose_address_is_a_duplicate", 1818);
+  run_test(test_a_subnet_with_no_identifier, "test_a_subnet_with_no_identifier", 1840);
+  run_test(test_a_host_does_not_advertise, "test_a_host_does_not_advertise", 1861);
+  run_test(test_the_first_message_waits_for_the_link_local_address, "test_the_first_message_waits_for_the_link_local_address", 1886);
+  run_test(test_a_full_ring_does_not_lose_an_advertisement, "test_a_full_ring_does_not_lose_an_advertisement", 1906);
+  run_test(test_a_router_advertises_again_when_its_link_comes_back, "test_a_router_advertises_again_when_its_link_comes_back", 1930);
+  run_test(test_the_group_of_the_routers_waits_for_the_ring, "test_the_group_of_the_routers_waits_for_the_ring", 1954);
+  run_test(test_a_router_with_a_configuration_that_is_not_valid_is_silent, "test_a_router_with_a_configuration_that_is_not_valid_is_silent", 1976);
+  run_test(test_a_message_that_is_due_goes_out, "test_a_message_that_is_due_goes_out", 1993);
 
   return UNITY_END();
 }

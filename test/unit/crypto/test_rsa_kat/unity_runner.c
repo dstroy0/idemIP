@@ -83,17 +83,17 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/crypto/test_rsa_kat/test_rsa_kat.c");
-  run_test(test_rsa_verify_sha256_wycheproof, "test_rsa_verify_sha256_wycheproof", 146);
-  run_test(test_rsa_verify_sha512_wycheproof, "test_rsa_verify_sha512_wycheproof", 151);
-  run_test(test_the_tables_have_a_small_exponent, "test_the_tables_have_a_small_exponent", 157);
-  run_test(test_rsa_verify_pss_sha256_openssl, "test_rsa_verify_pss_sha256_openssl", 169);
-  run_test(test_the_two_padding_modes_do_not_accept_each_other, "test_the_two_padding_modes_do_not_accept_each_other", 175);
-  run_test(test_rsa_verify_rejects_the_wrong_digest, "test_rsa_verify_rejects_the_wrong_digest", 205);
-  run_test(test_rsa_verify_rejects_a_tampered_message, "test_rsa_verify_rejects_a_tampered_message", 225);
-  run_test(test_rsa_verify_rejects_a_signature_at_or_above_the_modulus, "test_rsa_verify_rejects_a_signature_at_or_above_the_modulus", 246);
-  run_test(test_rsa_verify_refuses_a_signature_of_another_length, "test_rsa_verify_refuses_a_signature_of_another_length", 284);
-  run_test(test_rsa_sign_matches_openssl, "test_rsa_sign_matches_openssl", 299);
-  run_test(test_vector_tables_are_populated, "test_vector_tables_are_populated", 329);
+  run_test(test_rsa_verify_sha256_wycheproof, "test_rsa_verify_sha256_wycheproof", 148);
+  run_test(test_rsa_verify_sha512_wycheproof, "test_rsa_verify_sha512_wycheproof", 153);
+  run_test(test_the_tables_have_a_small_exponent, "test_the_tables_have_a_small_exponent", 159);
+  run_test(test_rsa_verify_pss_sha256_openssl, "test_rsa_verify_pss_sha256_openssl", 171);
+  run_test(test_the_two_padding_modes_do_not_accept_each_other, "test_the_two_padding_modes_do_not_accept_each_other", 177);
+  run_test(test_rsa_verify_rejects_the_wrong_digest, "test_rsa_verify_rejects_the_wrong_digest", 207);
+  run_test(test_rsa_verify_rejects_a_tampered_message, "test_rsa_verify_rejects_a_tampered_message", 227);
+  run_test(test_rsa_verify_rejects_a_signature_at_or_above_the_modulus, "test_rsa_verify_rejects_a_signature_at_or_above_the_modulus", 248);
+  run_test(test_rsa_verify_refuses_a_signature_of_another_length, "test_rsa_verify_refuses_a_signature_of_another_length", 286);
+  run_test(test_rsa_sign_matches_openssl, "test_rsa_sign_matches_openssl", 301);
+  run_test(test_vector_tables_are_populated, "test_vector_tables_are_populated", 331);
 
   return UNITY_END();
 }

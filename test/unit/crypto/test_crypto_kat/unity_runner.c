@@ -90,19 +90,19 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/crypto/test_crypto_kat/test_crypto_kat.c");
-  run_test(test_hmac_sha256, "test_hmac_sha256", 198);
-  run_test(test_hmac_sha512, "test_hmac_sha512", 203);
-  run_test(test_aes128gcm, "test_aes128gcm", 213);
-  run_test(test_aes128gcm_counter_carry, "test_aes128gcm_counter_carry", 257);
-  run_test(test_x25519, "test_x25519", 281);
-  run_test(test_ed25519_verify, "test_ed25519_verify", 303);
-  run_test(test_ed25519_sign, "test_ed25519_sign", 320);
-  run_test(test_hkdf_extract, "test_hkdf_extract", 339);
-  run_test(test_hkdf_expand, "test_hkdf_expand", 355);
-  run_test(test_hkdf_expand_length_bound, "test_hkdf_expand_length_bound", 372);
-  run_test(test_chacha20_block, "test_chacha20_block", 388);
-  run_test(test_poly1305, "test_poly1305", 404);
-  run_test(test_vector_tables_are_populated, "test_vector_tables_are_populated", 421);
+  run_test(test_hmac_sha256, "test_hmac_sha256", 203);
+  run_test(test_hmac_sha512, "test_hmac_sha512", 208);
+  run_test(test_aes128gcm, "test_aes128gcm", 218);
+  run_test(test_aes128gcm_counter_carry, "test_aes128gcm_counter_carry", 268);
+  run_test(test_x25519, "test_x25519", 292);
+  run_test(test_ed25519_verify, "test_ed25519_verify", 317);
+  run_test(test_ed25519_sign, "test_ed25519_sign", 336);
+  run_test(test_hkdf_extract, "test_hkdf_extract", 360);
+  run_test(test_hkdf_expand, "test_hkdf_expand", 379);
+  run_test(test_hkdf_expand_length_bound, "test_hkdf_expand_length_bound", 399);
+  run_test(test_chacha20_block, "test_chacha20_block", 415);
+  run_test(test_poly1305, "test_poly1305", 434);
+  run_test(test_vector_tables_are_populated, "test_vector_tables_are_populated", 453);
 
   return UNITY_END();
 }

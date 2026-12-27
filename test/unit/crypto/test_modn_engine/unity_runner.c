@@ -78,10 +78,10 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/crypto/test_modn_engine/test_modn_engine.c");
-  run_test(test_group_14_takes_its_products_from_the_engine, "test_group_14_takes_its_products_from_the_engine", 135);
-  run_test(test_rsa_takes_its_products_from_the_engine, "test_rsa_takes_its_products_from_the_engine", 155);
-  run_test(test_p256_takes_its_products_from_the_engine, "test_p256_takes_its_products_from_the_engine", 191);
-  run_test(test_a_fault_of_the_engine_gives_no_signature, "test_a_fault_of_the_engine_gives_no_signature", 219);
+  run_test(test_group_14_takes_its_products_from_the_engine, "test_group_14_takes_its_products_from_the_engine", 136);
+  run_test(test_rsa_takes_its_products_from_the_engine, "test_rsa_takes_its_products_from_the_engine", 156);
+  run_test(test_p256_takes_its_products_from_the_engine, "test_p256_takes_its_products_from_the_engine", 192);
+  run_test(test_a_fault_of_the_engine_gives_no_signature, "test_a_fault_of_the_engine_gives_no_signature", 220);
 
   return UNITY_END();
 }

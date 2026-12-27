@@ -81,14 +81,14 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/ip/test_ip4_path/test_ip4_path.c");
-  run_test(test_operands_that_no_path_can_have, "test_operands_that_no_path_can_have", 76);
-  run_test(test_a_neighbor_is_its_own_next_hop_and_a_far_host_is_not, "test_a_neighbor_is_its_own_next_hop_and_a_far_host_is_not", 96);
-  run_test(test_no_datagram_goes_to_the_address_of_a_network, "test_no_datagram_goes_to_the_address_of_a_network", 117);
-  run_test(test_the_loopback_record_is_no_link, "test_the_loopback_record_is_no_link", 131);
-  run_test(test_an_interface_with_a_second_address_alone, "test_an_interface_with_a_second_address_alone", 149);
-  run_test(test_a_datagram_of_another_host_takes_the_longest_prefix, "test_a_datagram_of_another_host_takes_the_longest_prefix", 222);
-  run_test(test_a_datagram_of_another_host_with_no_route, "test_a_datagram_of_another_host_with_no_route", 256);
-  run_test(test_a_source_address_has_its_way_back, "test_a_source_address_has_its_way_back", 298);
+  run_test(test_operands_that_no_path_can_have, "test_operands_that_no_path_can_have", 77);
+  run_test(test_a_neighbor_is_its_own_next_hop_and_a_far_host_is_not, "test_a_neighbor_is_its_own_next_hop_and_a_far_host_is_not", 97);
+  run_test(test_no_datagram_goes_to_the_address_of_a_network, "test_no_datagram_goes_to_the_address_of_a_network", 118);
+  run_test(test_the_loopback_record_is_no_link, "test_the_loopback_record_is_no_link", 132);
+  run_test(test_an_interface_with_a_second_address_alone, "test_an_interface_with_a_second_address_alone", 150);
+  run_test(test_a_datagram_of_another_host_takes_the_longest_prefix, "test_a_datagram_of_another_host_takes_the_longest_prefix", 223);
+  run_test(test_a_datagram_of_another_host_with_no_route, "test_a_datagram_of_another_host_with_no_route", 257);
+  run_test(test_a_source_address_has_its_way_back, "test_a_source_address_has_its_way_back", 299);
 
   return UNITY_END();
 }

@@ -74,10 +74,10 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/crypto/test_dh_group14/test_dh_group14.c");
-  run_test(test_the_public_number_and_the_shared_secret, "test_the_public_number_and_the_shared_secret", 151);
-  run_test(test_a_public_number_out_of_its_range_is_refused, "test_a_public_number_out_of_its_range_is_refused", 170);
-  run_test(test_a_secret_number_out_of_its_range_is_refused, "test_a_secret_number_out_of_its_range_is_refused", 190);
-  run_test(test_a_secret_number_with_few_bits_is_refused, "test_a_secret_number_with_few_bits_is_refused", 215);
+  run_test(test_the_public_number_and_the_shared_secret, "test_the_public_number_and_the_shared_secret", 153);
+  run_test(test_a_public_number_out_of_its_range_is_refused, "test_a_public_number_out_of_its_range_is_refused", 172);
+  run_test(test_a_secret_number_out_of_its_range_is_refused, "test_a_secret_number_out_of_its_range_is_refused", 192);
+  run_test(test_a_secret_number_with_few_bits_is_refused, "test_a_secret_number_with_few_bits_is_refused", 217);
 
   return UNITY_END();
 }

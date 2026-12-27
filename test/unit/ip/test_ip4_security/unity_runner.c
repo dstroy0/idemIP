@@ -84,20 +84,20 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/ip/test_ip4_security/test_ip4_security.c");
-  run_test(test_a_label_in_range_is_read, "test_a_label_in_range_is_read", 93);
-  run_test(test_the_field_of_the_authorities_can_have_more_octets, "test_the_field_of_the_authorities_can_have_more_octets", 111);
-  run_test(test_an_option_that_is_not_well_formed_is_an_error, "test_an_option_that_is_not_well_formed_is_an_error", 125);
-  run_test(test_each_level_that_the_table_does_not_name_is_an_error, "test_each_level_that_the_table_does_not_name_is_an_error", 144);
-  run_test(test_a_label_past_the_port_is_out_of_range, "test_a_label_past_the_port_is_out_of_range", 161);
-  run_test(test_a_datagram_with_no_label, "test_a_datagram_with_no_label", 175);
-  run_test(test_an_extended_option_is_an_error, "test_an_extended_option_is_an_error", 192);
-  run_test(test_what_a_port_can_send, "test_what_a_port_can_send", 201);
-  run_test(test_the_parameters_of_a_port_agree_with_the_system, "test_the_parameters_of_a_port_agree_with_the_system", 219);
-  run_test(test_the_labels_of_a_port_are_ones_that_it_can_use, "test_the_labels_of_a_port_are_ones_that_it_can_use", 259);
-  run_test(test_the_option_goes_first_in_the_header, "test_the_option_goes_first_in_the_header", 286);
-  run_test(test_a_flag_of_the_second_octet_makes_the_field_longer, "test_a_flag_of_the_second_octet_makes_the_field_longer", 306);
-  run_test(test_a_header_with_no_room_stays_as_it_was, "test_a_header_with_no_room_stays_as_it_was", 316);
-  run_test(test_the_options_of_a_caller_can_hold_a_label, "test_the_options_of_a_caller_can_hold_a_label", 334);
+  run_test(test_a_label_in_range_is_read, "test_a_label_in_range_is_read", 94);
+  run_test(test_the_field_of_the_authorities_can_have_more_octets, "test_the_field_of_the_authorities_can_have_more_octets", 112);
+  run_test(test_an_option_that_is_not_well_formed_is_an_error, "test_an_option_that_is_not_well_formed_is_an_error", 126);
+  run_test(test_each_level_that_the_table_does_not_name_is_an_error, "test_each_level_that_the_table_does_not_name_is_an_error", 145);
+  run_test(test_a_label_past_the_port_is_out_of_range, "test_a_label_past_the_port_is_out_of_range", 162);
+  run_test(test_a_datagram_with_no_label, "test_a_datagram_with_no_label", 176);
+  run_test(test_an_extended_option_is_an_error, "test_an_extended_option_is_an_error", 193);
+  run_test(test_what_a_port_can_send, "test_what_a_port_can_send", 202);
+  run_test(test_the_parameters_of_a_port_agree_with_the_system, "test_the_parameters_of_a_port_agree_with_the_system", 220);
+  run_test(test_the_labels_of_a_port_are_ones_that_it_can_use, "test_the_labels_of_a_port_are_ones_that_it_can_use", 260);
+  run_test(test_the_option_goes_first_in_the_header, "test_the_option_goes_first_in_the_header", 287);
+  run_test(test_a_flag_of_the_second_octet_makes_the_field_longer, "test_a_flag_of_the_second_octet_makes_the_field_longer", 307);
+  run_test(test_a_header_with_no_room_stays_as_it_was, "test_a_header_with_no_room_stays_as_it_was", 317);
+  run_test(test_the_options_of_a_caller_can_hold_a_label, "test_the_options_of_a_caller_can_hold_a_label", 335);
 
   return UNITY_END();
 }

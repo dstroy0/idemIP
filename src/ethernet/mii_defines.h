@@ -35,7 +35,7 @@
  * this file changes with the data path.
  *
  * A register value arrives as a 16-bit word from a management read, not as bytes in a frame, so
- * every accessor here takes a embed_u16 and none of them reads memory.
+ * every accessor here takes an embed_u16 and none of them reads memory.
  */
 
 #ifndef IDEMIP_MII_DEFINES_H

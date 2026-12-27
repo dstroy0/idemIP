@@ -271,7 +271,7 @@ int main(void)
   run_test(test_rfc9777_an_older_query_is_reported_for_the_log, "test_rfc9777_an_older_query_is_reported_for_the_log", 2324);
   run_test(test_rfc9777_the_host_compatibility_mode_can_be_disabled, "test_rfc9777_the_host_compatibility_mode_can_be_disabled", 2344);
   run_test(test_rfc4604_an_older_report_does_not_suppress_the_record_of_a_channel, "test_rfc4604_an_older_report_does_not_suppress_the_record_of_a_channel", 2365);
-  run_test(test_the_wait_reaches_each_timer, "test_the_wait_reaches_each_timer", 2415);
+  run_test(test_the_wait_reaches_each_timer, "test_the_wait_reaches_each_timer", 2417);
 
   return UNITY_END();
 }

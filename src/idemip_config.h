@@ -166,6 +166,14 @@ EMBED_STATIC_ASSERT((MMGR_ALIGN_BYTES % IDEMIP_CACHE_LINE_BYTES) == 0u,
 #define IDEMIP_WORD_PAST(value_, most_) EMBED_FALSE
 #endif
 
+/** @brief Whether the embed_word @p value_ is more than @p most_, which has more than 32 bits. A word of 32 bits or
+ * less has no such value. */
+#if EMBED_WORD_BITS > 32
+#define IDEMIP_WORD_PAST_32(value_, most_) ((value_) > (most_))
+#else
+#define IDEMIP_WORD_PAST_32(value_, most_) EMBED_FALSE
+#endif
+
 // ---------------------------------------------------------------------------
 // Link
 // ---------------------------------------------------------------------------

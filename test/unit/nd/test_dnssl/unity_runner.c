@@ -84,7 +84,7 @@ int main(void)
   run_test(test_a_full_list_loses_the_name_that_expires_first, "test_a_full_list_loses_the_name_that_expires_first", 168);
   run_test(test_a_name_ends_with_its_lifetime, "test_a_name_ends_with_its_lifetime", 199);
   run_test(test_an_option_with_a_fault_changes_nothing, "test_an_option_with_a_fault_changes_nothing", 220);
-  run_test(test_a_call_with_a_missing_part_is_refused, "test_a_call_with_a_missing_part_is_refused", 287);
+  run_test(test_a_call_with_a_missing_part_is_refused, "test_a_call_with_a_missing_part_is_refused", 290);
 
   return UNITY_END();
 }

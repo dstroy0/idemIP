@@ -77,12 +77,12 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/ip/test_ip6_packet/test_ip6_packet.c");
-  run_test(test_a_packet_with_no_extension_header, "test_a_packet_with_no_extension_header", 69);
-  run_test(test_a_packet_with_extension_headers, "test_a_packet_with_extension_headers", 90);
-  run_test(test_operands_that_make_no_packet, "test_operands_that_make_no_packet", 107);
-  run_test(test_extension_headers_that_make_no_packet, "test_extension_headers_that_make_no_packet", 120);
-  run_test(test_the_flow_label_is_the_one_of_the_flow, "test_the_flow_label_is_the_one_of_the_flow", 152);
-  run_test(test_the_length_of_the_upper_layer_header, "test_the_length_of_the_upper_layer_header", 181);
+  run_test(test_a_packet_with_no_extension_header, "test_a_packet_with_no_extension_header", 70);
+  run_test(test_a_packet_with_extension_headers, "test_a_packet_with_extension_headers", 91);
+  run_test(test_operands_that_make_no_packet, "test_operands_that_make_no_packet", 108);
+  run_test(test_extension_headers_that_make_no_packet, "test_extension_headers_that_make_no_packet", 121);
+  run_test(test_the_flow_label_is_the_one_of_the_flow, "test_the_flow_label_is_the_one_of_the_flow", 153);
+  run_test(test_the_length_of_the_upper_layer_header, "test_the_length_of_the_upper_layer_header", 182);
 
   return UNITY_END();
 }

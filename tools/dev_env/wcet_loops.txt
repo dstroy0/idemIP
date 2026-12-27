@@ -535,7 +535,7 @@ conf_advertised | for embed_u8 i = 0u; i < count; i++ | config | 255 | the count
 conf6_associate | for embed_u8 i = 0u; i < count; i++ | table | IDEMIP_DHCP6_PD_MAX | the prefixes that the client has and the ones that a Reply ended are in one table
 
 [src/netif/ip6_subnets.c]
-subs_step | while index + 1u < IDEMIP_NETIF_COUNT && (set & ((embed_u32)1u << index)) == 0u | define | IDEMIP_NETIF_COUNT | the interfaces of a set that is not empty
+subs_step | for embed_u8 i = IDEMIP_NETIF_COUNT; i > 0u; i-- | define | IDEMIP_NETIF_COUNT
 idemip_ip6_subnets_if_bind | while ((embed_u32)1u << bits) < ctx->numbers | constant | 8 | four bits of a word each turn
 idemip_ip6_subnets_learn | for embed_u8 i = 0u; i < args->count; i++ | caller | 255 | the count of the call has one octet
 

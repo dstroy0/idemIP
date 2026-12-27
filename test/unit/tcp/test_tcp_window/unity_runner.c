@@ -102,37 +102,37 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/tcp/test_tcp_window/test_tcp_window.c");
-  run_test(test_r2_does_not_close_a_connection_whose_peer_answers_with_a_zero_window, "test_r2_does_not_close_a_connection_whose_peer_answers_with_a_zero_window", 97);
-  run_test(test_r2_closes_a_connection_with_an_open_window_or_a_silent_peer, "test_r2_closes_a_connection_with_an_open_window_or_a_silent_peer", 114);
+  run_test(test_r2_does_not_close_a_connection_whose_peer_answers_with_a_zero_window, "test_r2_does_not_close_a_connection_whose_peer_answers_with_a_zero_window", 98);
+  run_test(test_r2_closes_a_connection_with_an_open_window_or_a_silent_peer, "test_r2_closes_a_connection_with_an_open_window_or_a_silent_peer", 115);
 #if (IDEMIP_ENABLE_TCP_PERSIST)
-  run_test(test_the_first_probe_is_one_new_octet_after_the_retransmission_timeout, "test_the_first_probe_is_one_new_octet_after_the_retransmission_timeout", 154);
-  run_test(test_a_probe_before_any_measurement_waits_for_the_initial_timeout, "test_a_probe_before_any_measurement_waits_for_the_initial_timeout", 174);
-  run_test(test_the_probes_back_off_and_send_the_same_octet_again, "test_the_probes_back_off_and_send_the_same_octet_again", 185);
-  run_test(test_an_answer_keeps_the_connection_and_silence_ends_it, "test_an_answer_keeps_the_connection_and_silence_ends_it", 214);
-  run_test(test_a_window_that_shrinks_to_zero_hands_the_flight_to_the_probes_and_back, "test_a_window_that_shrinks_to_zero_hands_the_flight_to_the_probes_and_back", 256);
-  run_test(test_a_window_that_opens_keeps_a_timer_that_runs, "test_a_window_that_opens_keeps_a_timer_that_runs", 286);
-  run_test(test_an_answer_does_not_move_the_deadline_of_the_next_probe, "test_an_answer_does_not_move_the_deadline_of_the_next_probe", 297);
-  run_test(test_a_connection_that_is_not_open_probes_nothing, "test_a_connection_that_is_not_open_probes_nothing", 308);
-  run_test(test_an_expiry_that_the_window_overtook_sends_nothing, "test_an_expiry_that_the_window_overtook_sends_nothing", 327);
+  run_test(test_the_first_probe_is_one_new_octet_after_the_retransmission_timeout, "test_the_first_probe_is_one_new_octet_after_the_retransmission_timeout", 155);
+  run_test(test_a_probe_before_any_measurement_waits_for_the_initial_timeout, "test_a_probe_before_any_measurement_waits_for_the_initial_timeout", 175);
+  run_test(test_the_probes_back_off_and_send_the_same_octet_again, "test_the_probes_back_off_and_send_the_same_octet_again", 186);
+  run_test(test_an_answer_keeps_the_connection_and_silence_ends_it, "test_an_answer_keeps_the_connection_and_silence_ends_it", 215);
+  run_test(test_a_window_that_shrinks_to_zero_hands_the_flight_to_the_probes_and_back, "test_a_window_that_shrinks_to_zero_hands_the_flight_to_the_probes_and_back", 257);
+  run_test(test_a_window_that_opens_keeps_a_timer_that_runs, "test_a_window_that_opens_keeps_a_timer_that_runs", 287);
+  run_test(test_an_answer_does_not_move_the_deadline_of_the_next_probe, "test_an_answer_does_not_move_the_deadline_of_the_next_probe", 298);
+  run_test(test_a_connection_that_is_not_open_probes_nothing, "test_a_connection_that_is_not_open_probes_nothing", 309);
+  run_test(test_an_expiry_that_the_window_overtook_sends_nothing, "test_an_expiry_that_the_window_overtook_sends_nothing", 328);
 #endif
 #if (IDEMIP_ENABLE_TCP_PERSIST) && (IDEMIP_ENABLE_TCP_RACK)
-  run_test(test_the_probes_and_the_rack_timers_do_not_run_together, "test_the_probes_and_the_rack_timers_do_not_run_together", 348);
+  run_test(test_the_probes_and_the_rack_timers_do_not_run_together, "test_the_probes_and_the_rack_timers_do_not_run_together", 349);
 #endif
 #if (IDEMIP_ENABLE_TCP_PERSIST)
-  run_test(test_the_override_timeout_ends_the_deadlock_of_a_small_window, "test_the_override_timeout_ends_the_deadlock_of_a_small_window", 380);
-  run_test(test_a_lost_window_update_does_not_hang_the_connection, "test_a_lost_window_update_does_not_hang_the_connection", 404);
+  run_test(test_the_override_timeout_ends_the_deadlock_of_a_small_window, "test_the_override_timeout_ends_the_deadlock_of_a_small_window", 381);
+  run_test(test_a_lost_window_update_does_not_hang_the_connection, "test_a_lost_window_update_does_not_hang_the_connection", 405);
 #endif
-  run_test(test_a_build_without_the_persist_timer_refuses_its_entries, "test_a_build_without_the_persist_timer_refuses_its_entries", 436);
+  run_test(test_a_build_without_the_persist_timer_refuses_its_entries, "test_a_build_without_the_persist_timer_refuses_its_entries", 437);
 #if (IDEMIP_ENABLE_TCP_RCV_SWS)
-  run_test(test_the_right_edge_moves_only_by_a_segment_or_half_of_the_buffer, "test_the_right_edge_moves_only_by_a_segment_or_half_of_the_buffer", 463);
-  run_test(test_the_window_update_is_an_acknowledgment, "test_the_window_update_is_an_acknowledgment", 495);
-  run_test(test_a_delayed_acknowledgment_carries_the_new_window, "test_a_delayed_acknowledgment_carries_the_new_window", 512);
-  run_test(test_a_buffer_that_gets_smaller_does_not_shrink_the_window, "test_a_buffer_that_gets_smaller_does_not_shrink_the_window", 522);
-  run_test(test_only_a_state_that_receives_data_sends_an_update, "test_only_a_state_that_receives_data_sends_an_update", 534);
-  run_test(test_the_window_stays_within_what_the_field_can_offer, "test_the_window_stays_within_what_the_field_can_offer", 552);
-  run_test(test_operands_that_no_buffer_has_are_refused, "test_operands_that_no_buffer_has_are_refused", 565);
+  run_test(test_the_right_edge_moves_only_by_a_segment_or_half_of_the_buffer, "test_the_right_edge_moves_only_by_a_segment_or_half_of_the_buffer", 464);
+  run_test(test_the_window_update_is_an_acknowledgment, "test_the_window_update_is_an_acknowledgment", 496);
+  run_test(test_a_delayed_acknowledgment_carries_the_new_window, "test_a_delayed_acknowledgment_carries_the_new_window", 513);
+  run_test(test_a_buffer_that_gets_smaller_does_not_shrink_the_window, "test_a_buffer_that_gets_smaller_does_not_shrink_the_window", 523);
+  run_test(test_only_a_state_that_receives_data_sends_an_update, "test_only_a_state_that_receives_data_sends_an_update", 535);
+  run_test(test_the_window_stays_within_what_the_field_can_offer, "test_the_window_stays_within_what_the_field_can_offer", 553);
+  run_test(test_operands_that_no_buffer_has_are_refused, "test_operands_that_no_buffer_has_are_refused", 566);
 #endif
-  run_test(test_a_build_without_the_receiver_rule_refuses_its_entry, "test_a_build_without_the_receiver_rule_refuses_its_entry", 578);
+  run_test(test_a_build_without_the_receiver_rule_refuses_its_entry, "test_a_build_without_the_receiver_rule_refuses_its_entry", 579);
 
   return UNITY_END();
 }

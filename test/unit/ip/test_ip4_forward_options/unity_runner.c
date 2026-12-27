@@ -93,26 +93,26 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/ip/test_ip4_forward_options/test_ip4_forward_options.c");
-  run_test(test_the_next_step_of_a_route_is_the_address_at_the_pointer, "test_the_next_step_of_a_route_is_the_address_at_the_pointer", 111);
-  run_test(test_a_source_route_takes_its_next_step, "test_a_source_route_takes_its_next_step", 139);
-  run_test(test_a_step_to_this_router_is_one_that_it_takes_at_once, "test_a_step_to_this_router_is_one_that_it_takes_at_once", 152);
-  run_test(test_a_route_through_another_host_does_not_change, "test_a_route_through_another_host_does_not_change", 174);
-  run_test(test_record_route_takes_the_address_of_the_outgoing_interface, "test_record_route_takes_the_address_of_the_outgoing_interface", 189);
-  run_test(test_a_timestamp_goes_in_and_a_full_area_counts_an_overflow, "test_a_timestamp_goes_in_and_a_full_area_counts_an_overflow", 206);
-  run_test(test_a_timestamp_with_the_address_of_the_router, "test_a_timestamp_with_the_address_of_the_router", 221);
-  run_test(test_a_timestamp_for_an_address_that_the_sender_chose, "test_a_timestamp_for_an_address_that_the_sender_chose", 231);
-  run_test(test_an_option_that_the_router_does_not_know_does_not_change, "test_an_option_that_the_router_does_not_know_does_not_change", 266);
-  run_test(test_three_options_in_one_datagram, "test_three_options_in_one_datagram", 280);
-  run_test(test_a_link_local_address_is_a_host, "test_a_link_local_address_is_a_host", 297);
-  run_test(test_each_error_names_its_octet, "test_each_error_names_its_octet", 311);
-  run_test(test_each_option_has_its_own_rule, "test_each_option_has_its_own_rule", 359);
-  run_test(test_a_reply_has_the_record_with_this_host_in_it, "test_a_reply_has_the_record_with_this_host_in_it", 437);
-  run_test(test_a_reply_has_both_options_and_no_other, "test_a_reply_has_both_options_and_no_other", 453);
-  run_test(test_a_full_option_goes_back_whole, "test_a_full_option_goes_back_whole", 466);
-  run_test(test_an_area_in_error_gives_the_reply_no_option, "test_an_area_in_error_gives_the_reply_no_option", 482);
-  run_test(test_a_rule_leaves_an_option_out_of_the_reply, "test_a_rule_leaves_an_option_out_of_the_reply", 503);
-  run_test(test_the_options_go_behind_the_return_route, "test_the_options_go_behind_the_return_route", 521);
-  run_test(test_a_reply_with_no_room_stays_as_it_was, "test_a_reply_with_no_room_stays_as_it_was", 548);
+  run_test(test_the_next_step_of_a_route_is_the_address_at_the_pointer, "test_the_next_step_of_a_route_is_the_address_at_the_pointer", 112);
+  run_test(test_a_source_route_takes_its_next_step, "test_a_source_route_takes_its_next_step", 140);
+  run_test(test_a_step_to_this_router_is_one_that_it_takes_at_once, "test_a_step_to_this_router_is_one_that_it_takes_at_once", 153);
+  run_test(test_a_route_through_another_host_does_not_change, "test_a_route_through_another_host_does_not_change", 175);
+  run_test(test_record_route_takes_the_address_of_the_outgoing_interface, "test_record_route_takes_the_address_of_the_outgoing_interface", 190);
+  run_test(test_a_timestamp_goes_in_and_a_full_area_counts_an_overflow, "test_a_timestamp_goes_in_and_a_full_area_counts_an_overflow", 207);
+  run_test(test_a_timestamp_with_the_address_of_the_router, "test_a_timestamp_with_the_address_of_the_router", 222);
+  run_test(test_a_timestamp_for_an_address_that_the_sender_chose, "test_a_timestamp_for_an_address_that_the_sender_chose", 232);
+  run_test(test_an_option_that_the_router_does_not_know_does_not_change, "test_an_option_that_the_router_does_not_know_does_not_change", 267);
+  run_test(test_three_options_in_one_datagram, "test_three_options_in_one_datagram", 281);
+  run_test(test_a_link_local_address_is_a_host, "test_a_link_local_address_is_a_host", 298);
+  run_test(test_each_error_names_its_octet, "test_each_error_names_its_octet", 312);
+  run_test(test_each_option_has_its_own_rule, "test_each_option_has_its_own_rule", 360);
+  run_test(test_a_reply_has_the_record_with_this_host_in_it, "test_a_reply_has_the_record_with_this_host_in_it", 438);
+  run_test(test_a_reply_has_both_options_and_no_other, "test_a_reply_has_both_options_and_no_other", 454);
+  run_test(test_a_full_option_goes_back_whole, "test_a_full_option_goes_back_whole", 467);
+  run_test(test_an_area_in_error_gives_the_reply_no_option, "test_an_area_in_error_gives_the_reply_no_option", 483);
+  run_test(test_a_rule_leaves_an_option_out_of_the_reply, "test_a_rule_leaves_an_option_out_of_the_reply", 504);
+  run_test(test_the_options_go_behind_the_return_route, "test_the_options_go_behind_the_return_route", 522);
+  run_test(test_a_reply_with_no_room_stays_as_it_was, "test_a_reply_with_no_room_stays_as_it_was", 549);
 
   return UNITY_END();
 }

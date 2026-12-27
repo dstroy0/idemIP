@@ -138,7 +138,8 @@ static const embed_u8 *rsa_hash_finish(RsaWork *set, embed_word digest)
 // 2^125 octets, which no length here gets to. RFC 8017 sec 9.2 step 1.
 static embed_bool rsa_digest(RsaWork *set, const RsaMessage *message)
 {
-    if (!rsa_has(message->digest) || (message->digest == IDEMIP_SHA256_LEN && ((embed_u64)message->len >> 61) != 0u))
+    if (!rsa_has(message->digest) ||
+        (message->digest == IDEMIP_SHA256_LEN && IDEMIP_WORD_PAST_32(message->len, 0x1FFFFFFFFFFFFFFFULL)))
     {
         return EMBED_FALSE;
     }
