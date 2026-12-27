@@ -219,10 +219,17 @@ static embed_bool udp_pcb_pins_overlap(uint8_t a, uint8_t b)
     return (a == 0u || b == 0u || a == b) ? EMBED_TRUE : EMBED_FALSE;
 }
 
+// Whether each of two bindings lets the other one have its endpoint.
+static embed_bool udp_pcb_both_share(const UdpPcbFields *one, const UdpPcbFields *other)
+{
+    return (embed_bool)((one->flags & other->flags & IDEMIP_UDP_PCB_FLAG_SHARED) != 0u);
+}
+
 // True when an open entry other than @p skip already carries the identity a bind of @p port with
 // operand @p a would give entry @p e: the same version, the same one of UDP and UDP-Lite, the same RFC 768 Source Port
 // on the same address in the same zone, an overlapping interface, and the same Destination Port and address. Two
-// entries carrying it rank the same in a find, so nothing separates them and the second is refused.
+// entries carrying it rank the same in a find, so nothing separates them and the second is refused. Two that share are
+// in one group, where each one gets the datagram.
 // A Source Port of zero is RFC 768's "not used", so an entry no bind has named collides with none.
 static embed_bool udp_pcb_bind_taken(uint8_t *work, uint16_t skip, const UdpPcbFields *e, const UdpPcbAddrArgs *a,
                                      uint16_t port)
@@ -232,7 +239,7 @@ static embed_bool udp_pcb_bind_taken(uint8_t *work, uint16_t skip, const UdpPcbF
     {
         const UdpPcbFields *o = &UDP_PCB_AT(work, i)->f;
         if (i == skip || !o->in_use || o->ip_version != e->ip_version || o->lite != e->lite || o->local_port != port ||
-            o->connected != e->connected)
+            o->connected != e->connected || udp_pcb_both_share(o, e))
         {
             continue;
         }
@@ -263,7 +270,7 @@ static embed_bool udp_pcb_connect_taken(uint8_t *work, uint16_t skip, const UdpP
     {
         const UdpPcbFields *o = &UDP_PCB_AT(work, i)->f;
         if (i == skip || !o->in_use || o->ip_version != e->ip_version || o->lite != e->lite ||
-            o->local_port != e->local_port || !o->connected || o->remote_port != a->port)
+            o->local_port != e->local_port || !o->connected || o->remote_port != a->port || udp_pcb_both_share(o, e))
         {
             continue;
         }
@@ -334,6 +341,8 @@ static embed_bool udp_pcb_cov_admits(const UdpPcbFields *f, uint16_t cov)
 // An entry whose Source Port is still zero is not bound, RFC 768 reading that value as "not used",
 // and is passed over.
 //
+// With each, the first entry from a place on that admits the datagram takes it, and no rank counts.
+//
 // RFC 3828 sec 5: "Since UDP-Lite has been assigned its own IP protocol identifier, there is no need to consider this
 // possibility of delivery of a UDP-Lite packet to an unsuspecting UDP port." So a binding of the other protocol is
 // none.
@@ -347,6 +356,10 @@ static uint16_t udp_pcb_match(uint8_t *work)
     for (uint16_t i = 0u; i < (uint16_t)IDEMIP_UDP_PCBS; i++)
     {
         const UdpPcbFields *f = &UDP_PCB_AT(work, i)->f;
+        if (a->each && (i < a->from || best != IDEMIP_UDP_PCB_NONE))
+        {
+            continue;
+        }
         if (!f->in_use || f->ip_version != a->ip_version || (f->lite ? 1u : 0u) != (a->lite ? 1u : 0u) ||
             f->local_port == (uint16_t)IDEMIP_UDP_PCB_PORT_ANY || f->local_port != a->local_port)
         {

@@ -38,6 +38,7 @@
 #if IDEMIP_ENABLE_UDP
 #include "src/udp/udp.h"
 #include "src/udp/udp_defines.h"
+#include "src/udp/udp_group.h"
 #include "src/udp/udp_options.h"
 #include "src/udp/udp_reass.h"
 #endif
@@ -55,6 +56,38 @@
 #endif
 
 EMBED_BEGIN_DECLS
+
+#if IDEMIP_ENABLE_UDP
+
+// Who has the datagram of a walk so far: nobody, a reassembler that waits for the rest of it, or a binding that got it.
+enum
+{
+    D_UDP_TOLD_NOBODY = 0,
+    D_UDP_TOLD_A_PART,
+    D_UDP_TOLD_ALL,
+};
+
+// What the delivery of one datagram to its bindings needs. The two addresses are in the frame, or in the buffer of a
+// datagram that came in fragments, and the next input ends both.
+typedef struct
+{
+    const uint8_t *local_ip;
+    const uint8_t *remote_ip;
+#if IDEMIP_ENABLE_UDP_OPTIONS
+    IdemIpUdpOptionsVerdict verdict;
+#endif
+    uint16_t cov;
+    uint16_t next; ///< the next binding of the group, or IDEMIP_UDP_PCB_NONE
+    uint8_t ip_version;
+    uint8_t sum_kind;
+    uint8_t told;
+    embed_bool lite;
+#if IDEMIP_RUNS_UDP_GROUPS
+    embed_bool group;
+#endif
+} DispatchUdp;
+
+#endif // IDEMIP_ENABLE_UDP
 
 // The one definition, private to this TU. The bound borrows are copied out of the operand block, so a
 // later call does not read an operand some other caller overwrote.
@@ -110,6 +143,10 @@ typedef struct
 #if IDEMIP_ENABLE_UDP
     uint8_t *udp_pcb;
     uint8_t *udplite;
+#if IDEMIP_RUNS_UDP_GROUPS
+    uint8_t *udp_group;
+#endif
+    DispatchUdp udp;
 #endif
 #if IDEMIP_ENABLE_TCP
     uint8_t *tcp_pcb;
@@ -1194,15 +1231,153 @@ static embed_bool d_udp_options(uint8_t *work, uint16_t pcb, const uint8_t *loca
     return d_udp_has(&io->udp_options, up->info.need);
 }
 
-// A datagram that its options drop. No ICMP error goes back for one (RFC 9868 sec 11.4).
+// A datagram that its options drop. No ICMP error goes back for one (RFC 9868 sec 11.4). It is one error where no
+// binding took it, and another binding of its group can still do so.
 static void d_udp_refused(uint8_t *work)
 {
-    D_IO(work)->udp = NULL;
+    DispatchIo *const io = D_IO(work);
+    io->udp = NULL;
     d_drop(work, IDEMIP_DISPATCH_DROP_UDP_OPTIONS);
-    d_bump(work, IDEMIP_STAT_UDP_IN_ERRORS);
+    if ((io->act & IDEMIP_DISPATCH_ACT_MORE) == 0u && D_CTX(work)->udp.told == D_UDP_TOLD_NOBODY)
+    {
+        d_bump(work, IDEMIP_STAT_UDP_IN_ERRORS);
+    }
 }
 
 #endif // IDEMIP_ENABLE_UDP_OPTIONS
+
+#if IDEMIP_RUNS_UDP_GROUPS
+
+// Whether the datagram goes to each binding of a group.
+static embed_bool d_udp_is_group(uint8_t *work)
+{
+    const DispatchUdp *const to = &D_CTX(work)->udp;
+    if (D_CTX(work)->udp_group == NULL)
+    {
+        return EMBED_FALSE;
+    }
+#if IDEMIP_ENABLE_IPV4
+    if (to->ip_version == IDEMIP_IP4_VERSION)
+    {
+        // Explicit cast narrows the read to its width.
+        return idemip_ip4_addr_is_mcast(
+            (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = to->local_ip, .width = MMGR_ENDIAN_32));
+    }
+#endif
+#if IDEMIP_ENABLE_IPV6
+    return (embed_bool)(idemip_ip6_addr_type(to->local_ip) == IDEMIP_IP6_TYPE_MULTICAST);
+#else
+    return EMBED_FALSE;
+#endif
+}
+
+// Whether the binding @p pcb takes the datagram to its group: its filter has the source, and it takes the checksum.
+//
+// RFC 9776 sec 3.2: "if a packet arrives on interface i, destined to multicast address m, with source address a, it
+// will be delivered on socket s1 but not on socket s2." RFC 4607 sec 4.2: "It MUST NOT be delivered to other sockets."
+// RFC 4607 sec 1: "Hosts, routers, applications, and protocols that use these addresses MUST comply with the policies
+// outlined in this document."
+// RFC 4607 sec 6: "the IP module MUST filter packets it receives from the link layer before delivering them to the
+// socket layer."
+static embed_bool d_udp_group_takes(uint8_t *work, uint16_t pcb)
+{
+    const DispatchUdp *const to = &D_CTX(work)->udp;
+    uint8_t *const unit = D_CTX(work)->udp_group;
+    IDEMIP_UDP_GROUP_IO(unit)->takes_args = (UdpGroupTakesArgs){.group = to->local_ip,
+                                                                .source = to->remote_ip,
+                                                                .pcb = pcb,
+                                                                .netif = D_IO(work)->netif,
+                                                                .ip_version = to->ip_version};
+    UdpGroup.takes(unit);
+#if IDEMIP_ENABLE_UDP_ZERO_CKSUM
+    if (to->sum_kind == (uint8_t)D_UDP_SUM_ZERO6 && !d_udp_zero_rx(work, pcb))
+    {
+        return EMBED_FALSE;
+    }
+#endif
+    return IDEMIP_UDP_GROUP_IO(unit)->taken;
+}
+
+#endif // IDEMIP_RUNS_UDP_GROUPS
+
+// The binding that gets the datagram of the context, or IDEMIP_UDP_PCB_NONE. For a host it is the one that matches
+// best. For a group it is the first one from @p from on that is in the group.
+static uint16_t d_udp_binding(uint8_t *work, uint16_t from)
+{
+    const DispatchUdp *const to = &D_CTX(work)->udp;
+    const uint8_t *const udp = D_IO(work)->frame + D_IO(work)->payload_off;
+    uint8_t *const table = D_CTX(work)->udp_pcb;
+    UdpPcbIo *const up = IDEMIP_UDP_PCB_IO(table);
+    up->find_args = (UdpPcbFindArgs){.local_ip = to->local_ip,
+                                     .remote_ip = to->remote_ip,
+                                     .local_port = idemip_udp_dst_port(udp),
+                                     .remote_port = idemip_udp_src_port(udp),
+                                     .cksum_len = to->cov,
+                                     .from = from,
+                                     .ip_version = to->ip_version,
+                                     .netif = D_IO(work)->netif,
+                                     .lite = to->lite};
+#if IDEMIP_RUNS_UDP_GROUPS
+    up->find_args.each = to->group;
+#endif
+    UdpPcb.find(table);
+    uint16_t pcb = up->index;
+#if IDEMIP_RUNS_UDP_GROUPS
+    // Each turn goes past one binding.
+    while (to->group && pcb != IDEMIP_UDP_PCB_NONE && !d_udp_group_takes(work, pcb))
+    {
+        up->find_args.from = (uint16_t)(pcb + 1u);
+        UdpPcb.find(table);
+        pcb = up->index;
+    }
+#endif
+    return pcb;
+}
+
+// The datagram of the context, to the binding @p pcb. Where another one of its group takes it too, the call says so.
+//
+// RFC 4607 sec 4.2: "An incoming datagram destined to an SSM address MUST be delivered by the IP module to all sockets
+// that have indicated (via Subscribe) a desire to receive data that matches the datagram's source address, destination
+// address, and arriving interface."
+// RFC 4607 sec 4.1: "Host operating systems SHOULD provide a way for a host to determine both the source and the
+// destination address to which a datagram was sent."
+static void d_udp_give(uint8_t *work, uint16_t pcb)
+{
+    DispatchIo *const io = D_IO(work);
+    DispatchUdp *const to = &D_CTX(work)->udp;
+#if IDEMIP_RUNS_UDP_GROUPS
+    // Explicit cast narrows the index, which is below IDEMIP_UDP_PCBS.
+    to->next = to->group ? d_udp_binding(work, (uint16_t)(pcb + 1u)) : IDEMIP_UDP_PCB_NONE;
+    io->act |= (to->next != IDEMIP_UDP_PCB_NONE) ? IDEMIP_DISPATCH_ACT_MORE : 0u;
+#endif
+#if IDEMIP_ENABLE_UDP_OPTIONS
+    if (!to->lite)
+    {
+        if (!d_udp_options(work, pcb, to->local_ip, to->remote_ip, to->ip_version, to->verdict))
+        {
+            d_udp_refused(work);
+            return;
+        }
+        // RFC 9868 sec 11.4: "Individual UDP fragments MUST NOT be forwarded to the user."
+        if (io->udp == NULL)
+        {
+            to->told = (to->told == D_UDP_TOLD_NOBODY) ? D_UDP_TOLD_A_PART : to->told;
+            return;
+        }
+    }
+#else
+    io->udp = to->lite ? NULL : io->frame + io->payload_off;
+#endif
+    io->pcb_kind = IDEMIP_DISPATCH_PCB_UDP;
+    io->pcb = pcb;
+    io->act |= IDEMIP_DISPATCH_ACT_DELIVER;
+    // RFC 4113 sec 3 counts the datagrams, so one that goes to more than one binding counts one time.
+    if (to->told != D_UDP_TOLD_ALL)
+    {
+        d_bump(work, IDEMIP_STAT_UDP_IN_DATAGRAMS);
+    }
+    to->told = D_UDP_TOLD_ALL;
+}
 
 // RFC 1122 sec 4.1.3.2: "UDP MUST pass any IP option that it receives from the IP layer transparently to the
 // application layer."
@@ -1325,58 +1500,39 @@ static void d_udp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
         d_bump(work, IDEMIP_STAT_UDP_NO_PORTS);
         return;
     }
-    UdpPcbIo *up = IDEMIP_UDP_PCB_IO(ctx->udp_pcb);
-    up->find_args.local_ip = local_ip;
-    up->find_args.remote_ip = remote_ip;
-    up->find_args.local_port = idemip_udp_dst_port(udp);
-    up->find_args.remote_port = idemip_udp_src_port(udp);
-    up->find_args.cksum_len = cov;
-    up->find_args.lite = lite;
-    up->find_args.ip_version = ip_version;
-    up->find_args.local_zone = 0u;
-    up->find_args.remote_zone = 0u;
-    up->find_args.netif = io->netif;
-    UdpPcb.find(ctx->udp_pcb);
+    ctx->udp = (DispatchUdp){.local_ip = local_ip,
+                             .remote_ip = remote_ip,
+                             .cov = cov,
+                             .next = IDEMIP_UDP_PCB_NONE,
+                             .ip_version = ip_version,
+                             .sum_kind = sum_kind,
+                             .lite = lite};
+#if IDEMIP_ENABLE_UDP_OPTIONS
+    ctx->udp.verdict = verdict;
+#endif
+#if IDEMIP_RUNS_UDP_GROUPS
+    ctx->udp.group = d_udp_is_group(work);
+#endif
+    const uint16_t pcb = d_udp_binding(work, 0u);
 #if IDEMIP_ENABLE_UDP_ZERO_CKSUM
     // A zero Checksum over IPv6 with no binding that enabled it is the default discard of RFC 6936 sec
     // 4 item 5, the same udpInErrors as a sum that fails. The node never verified such a datagram, so
     // no Port Unreachable goes back for one that matched no binding.
-    if (sum_kind == (uint8_t)D_UDP_SUM_ZERO6 && (up->status != IDEMIP_OK || !d_udp_zero_rx(work, up->index)))
+    if (sum_kind == (uint8_t)D_UDP_SUM_ZERO6 && (pcb == IDEMIP_UDP_PCB_NONE || !d_udp_zero_rx(work, pcb)))
     {
         d_drop(work, IDEMIP_DISPATCH_DROP_CKSUM);
         d_bump(work, IDEMIP_STAT_UDP_IN_ERRORS);
         return;
     }
 #endif
-    if (up->status != IDEMIP_OK)
+    if (pcb == IDEMIP_UDP_PCB_NONE)
     {
         d_owe_port(work, ip_version);
         d_drop(work, IDEMIP_DISPATCH_DROP_NO_PCB);
         d_bump(work, IDEMIP_STAT_UDP_NO_PORTS);
         return;
     }
-    const uint16_t pcb = up->index;
-#if IDEMIP_ENABLE_UDP_OPTIONS
-    if (!lite)
-    {
-        if (!d_udp_options(work, pcb, local_ip, remote_ip, ip_version, verdict))
-        {
-            d_udp_refused(work);
-            return;
-        }
-        // RFC 9868 sec 11.4: "Individual UDP fragments MUST NOT be forwarded to the user."
-        if (io->udp == NULL)
-        {
-            return;
-        }
-    }
-#else
-    io->udp = lite ? NULL : udp;
-#endif
-    io->pcb_kind = IDEMIP_DISPATCH_PCB_UDP;
-    io->pcb = pcb;
-    io->act |= IDEMIP_DISPATCH_ACT_DELIVER;
-    d_bump(work, IDEMIP_STAT_UDP_IN_DATAGRAMS);
+    d_udp_give(work, pcb);
 }
 
 #endif // IDEMIP_ENABLE_UDP
@@ -5144,6 +5300,9 @@ void idemip_dispatch_bind(uint8_t *work)
 #if IDEMIP_ENABLE_UDP
     ctx->udp_pcb = b->udp_pcb;
     ctx->udplite = b->udplite;
+#if IDEMIP_RUNS_UDP_GROUPS
+    ctx->udp_group = b->udp_group;
+#endif
 #endif
 #if IDEMIP_ENABLE_TCP
     ctx->tcp_pcb = b->tcp_pcb;
@@ -5828,6 +5987,46 @@ void idemip_dispatch_input(uint8_t *work)
     D_CTX(work)->counted = EMBED_FALSE;
     io->input_args.copy = EMBED_FALSE;
 }
+
+#if IDEMIP_RUNS_UDP_GROUPS
+
+// The datagram of the last call, to the next binding of its group. The results of the walk stay, and the ones of the
+// delivery are of this binding. The options are read again, because a binding that took a fragment wrote over them.
+void idemip_dispatch_udp_next(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    DispatchIo *const io = D_IO(work);
+    const embed_bool more = (embed_bool)(d_ready(work) && (io->act & IDEMIP_DISPATCH_ACT_MORE) != 0u);
+    io->status = IDEMIP_ERR;
+    io->act = 0u;
+    if (!more)
+    {
+        return;
+    }
+    io->drop = IDEMIP_DISPATCH_DROP_NONE;
+    io->pcb_kind = IDEMIP_DISPATCH_PCB_NONE;
+    io->pcb = 0u;
+    io->out_len = 0u;
+    io->udp = NULL;
+#if IDEMIP_ENABLE_UDP_OPTIONS
+    mmgr_buf_zero(&io->udp_options, sizeof io->udp_options);
+    mmgr_buf_zero(&io->udp_fragment_options, sizeof io->udp_fragment_options);
+    io->udp_tsval_min = 0u;
+    io->udp_tsecr_min = 0u;
+    if (!D_CTX(work)->udp.lite)
+    {
+        const UdpOptionsReadArgs again = {.udp = io->frame + io->payload_off, .len = io->payload_len};
+        (void)udp_options.read(&again, &io->udp_options);
+    }
+#endif
+    d_udp_give(work, D_CTX(work)->udp.next);
+    io->status = IDEMIP_OK;
+}
+
+#endif
 
 #if IDEMIP_ENABLE_TCP
 

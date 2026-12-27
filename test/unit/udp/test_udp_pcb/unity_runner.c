@@ -81,6 +81,8 @@ extern void test_set_opts_refuses_a_zero_checksum_mode_on_a_udp_lite_binding(voi
 extern void test_a_binding_keeps_what_it_does_with_options(void);
 #endif
 extern void test_udp_and_udp_lite_have_ports_of_their_own(void);
+extern void test_two_bindings_share_a_port_where_both_say_so(void);
+extern void test_a_find_gives_each_binding_in_turn(void);
 
 
 /*=======Mock Management=====*/
@@ -212,6 +214,8 @@ int main(void)
   run_test(test_a_binding_keeps_what_it_does_with_options, "test_a_binding_keeps_what_it_does_with_options", 1694);
 #endif
   run_test(test_udp_and_udp_lite_have_ports_of_their_own, "test_udp_and_udp_lite_have_ports_of_their_own", 1736);
+  run_test(test_two_bindings_share_a_port_where_both_say_so, "test_two_bindings_share_a_port_where_both_say_so", 1787);
+  run_test(test_a_find_gives_each_binding_in_turn, "test_a_find_gives_each_binding_in_turn", 1822);
 
   return UNITY_END();
 }

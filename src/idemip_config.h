@@ -2091,6 +2091,39 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
 #define IDEMIP_UDP_REASS_MAXAGE_MS 60000u
 #endif
 
+/**
+ * @brief The groups of each UDP binding (RFC 9776 sec 3.1, RFC 9777 sec 4.1, RFC 4607 sec 4.2): 1 on, 0 off.
+ *
+ * src/udp/udp_group.h has a record for each binding, group and interface, and makes the record of the interface from
+ * them. A datagram to a group then goes to each binding that takes it from its source, and to no other. With 0, or with
+ * @c DispatchBindArgs::udp_group at null, it goes to the one binding that matches best.
+ */
+#ifndef IDEMIP_ENABLE_UDP_GROUPS
+#define IDEMIP_ENABLE_UDP_GROUPS 1
+#endif
+/** @brief The build has the groups of each UDP binding. */
+#define IDEMIP_RUNS_UDP_GROUPS                                                                                         \
+    (IDEMIP_ENABLE_UDP && (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6) && IDEMIP_ENABLE_UDP_GROUPS)
+
+/** @brief The records of all the UDP bindings: one for each binding, group and interface. */
+#ifndef IDEMIP_UDP_GROUP_RECORDS
+#define IDEMIP_UDP_GROUP_RECORDS 8u
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_UDP_GROUP_RECORDS >= 1u && IDEMIP_UDP_GROUP_RECORDS <= 254u,
+                    "IDEMIP_UDP_GROUP_RECORDS must be 1 to 254: a row index is one octet, and 255 names none");
+
+/**
+ * @brief The octets of the source list of one record. An IPv4 source has 4 of them and an IPv6 one 16.
+ *
+ * RFC 9776 sec 2 has 64 sources as the least limit of a list, which is the default for IPv4.
+ */
+#ifndef IDEMIP_UDP_GROUP_SOURCE_BYTES
+#define IDEMIP_UDP_GROUP_SOURCE_BYTES 256u
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_UDP_GROUP_SOURCE_BYTES >= 16u && IDEMIP_UDP_GROUP_SOURCE_BYTES <= 1020u &&
+                        (IDEMIP_UDP_GROUP_SOURCE_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
+                    "IDEMIP_UDP_GROUP_SOURCE_BYTES must be 16 to 1020, and a multiple of IDEMIP_ALIGN");
+
 /** @brief Raw IP protocol bindings (RFC 1122 sec 3.2). */
 #ifndef IDEMIP_RAW_PCBS
 #define IDEMIP_RAW_PCBS 2u
@@ -3987,6 +4020,25 @@ EMBED_STATIC_ASSERT(IDEMIP_MLD6_REPORT_BYTES >= 48u + (32u * IDEMIP_MLD6_SOURCES
 #define IDEMIP_UDP_OUT_BORROW                                                                                          \
     (IDEMIP_RUNS_UDP_OUTPUT * (IDEMIP_UDP_OUT_CTX_BYTES + IDEMIP_UDP_OUT_PERMUTE_BYTES + IDEMIP_UDP_OUT_FRAME_ROOM))
 
+// --- udp_group: RFC 9776 sec 3.1, RFC 9777 sec 4.1 -----------------------------------------------
+// Spans the operand block and the context together.
+#ifndef IDEMIP_UDP_GROUP_CTX_BYTES
+#define IDEMIP_UDP_GROUP_CTX_BYTES 160u
+#endif
+// The source list of one interface record, which igmp.c or mld6.c copies.
+#define IDEMIP_UDP_GROUP_UNION_BYTES                                                                                   \
+    IDEMIP_ROUND_UP(((IDEMIP_IGMP_SOURCES * 4u) > (IDEMIP_MLD6_SOURCES * 16u)) ? (IDEMIP_IGMP_SOURCES * 4u)            \
+                                                                               : (IDEMIP_MLD6_SOURCES * 16u),          \
+                    IDEMIP_ALIGN)
+// A record is its group, its binding and its counts, and then its sources.
+#ifndef IDEMIP_UDP_GROUP_ROW_BYTES
+#define IDEMIP_UDP_GROUP_ROW_BYTES 24u
+#endif
+#define IDEMIP_UDP_GROUP_STRIDE (IDEMIP_UDP_GROUP_ROW_BYTES + IDEMIP_UDP_GROUP_SOURCE_BYTES)
+#define IDEMIP_UDP_GROUP_BORROW                                                                                        \
+    (IDEMIP_RUNS_UDP_GROUPS * (IDEMIP_UDP_GROUP_CTX_BYTES + IDEMIP_UDP_GROUP_UNION_BYTES +                             \
+                               (IDEMIP_UDP_GROUP_RECORDS * IDEMIP_UDP_GROUP_STRIDE)))
+
 // --- udp_reass: RFC 9868 sec 11.4, PER SOCKET THAT TAKES FRAGMENTS --------------------------------
 // Spans the operand block and the context together: 120 and 4 octets on a target with 8-octet pointers.
 #ifndef IDEMIP_UDP_REASS_CTX_BYTES
@@ -4346,12 +4398,13 @@ EMBED_STATIC_ASSERT(IDEMIP_IP6_SUBNETS_PREFIXES >= 1u && IDEMIP_IP6_SUBNETS_PREF
 // of the block. IDEMIP_ENABLE_TCP_AO adds its borrow to both, and the parameters of a reply with no TCB.
 // IDEMIP_ENABLE_IP4_SOURCE_ROUTE adds the return route of a datagram. IDEMIP_ENABLE_ICMP_PROBE adds its borrow to both.
 // IDEMIP_ENABLE_IP_OUTPUT does too, and so does IDEMIP_ENABLE_FORWARD. IDEMIP_ENABLE_UDP_OPTIONS adds the options of a
-// datagram and of its fragments.
+// datagram and of its fragments. IDEMIP_ENABLE_UDP has the datagram that goes to its bindings, and the groups of the
+// bindings add their borrow to both.
 #ifndef IDEMIP_DISPATCH_CTX_BYTES
 #define IDEMIP_DISPATCH_CTX_BYTES                                                                                      \
     (576u + (16u * IDEMIP_RUNS_RESOLVER) + (48u * IDEMIP_ENABLE_TCP_AO) +                                              \
      (8u * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP4_SECURITY) +                                                          \
-     (IDEMIP_ENABLE_UDP * (8u + (104u * IDEMIP_ENABLE_UDP_OPTIONS))) +                                                 \
+     (IDEMIP_ENABLE_UDP * (40u + (104u * IDEMIP_ENABLE_UDP_OPTIONS))) + (16u * IDEMIP_RUNS_UDP_GROUPS) +               \
      (40u * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP4_SOURCE_ROUTE) + (16u * IDEMIP_ENABLE_ICMP_PROBE) +                  \
      ((32u + (32u * IDEMIP_ENABLE_FORWARD)) * (IDEMIP_ENABLE_IPV4 | IDEMIP_ENABLE_IPV6) * IDEMIP_ENABLE_IP_OUTPUT))
 #endif
@@ -4612,7 +4665,7 @@ EMBED_STATIC_ASSERT((IDEMIP_PMTU4_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
      IDEMIP_VLAN_BORROW + IDEMIP_ETHIP6_BORROW + IDEMIP_DNS_BORROW + IDEMIP_RESOLVER_BORROW + IDEMIP_TIMEOUTS_BORROW + \
      IDEMIP_TICK_BORROW + IDEMIP_DISPATCH_BORROW + IDEMIP_OUTPUT_BORROW + IDEMIP_STATS_BORROW + IDEMIP_IID_BORROW +    \
      IDEMIP_FLOW6_BORROW + IDEMIP_IP6_IDENT_BORROW + IDEMIP_FORWARD_BORROW + IDEMIP_IP6_SUBNETS_BORROW +               \
-     IDEMIP_UDP_OUT_BORROW)
+     IDEMIP_UDP_OUT_BORROW + IDEMIP_UDP_GROUP_BORROW)
 
 /**
  * @brief Every octet of .bss a full build takes, so the footprint is one number a reader can see.
@@ -4681,7 +4734,7 @@ EMBED_STATIC_ASSERT(
       IDEMIP_TICK_CTX_BYTES | IDEMIP_DISPATCH_CTX_BYTES | IDEMIP_OUTPUT_CTX_BYTES | IDEMIP_STATS_CTX_BYTES |
       IDEMIP_IID_CTX_BYTES | IDEMIP_IID_BLOCK_BYTES | IDEMIP_FLOW6_CTX_BYTES | IDEMIP_FLOW6_BLOCK_BYTES |
       IDEMIP_IP4_IDENT_CTX_BYTES | IDEMIP_IP6_IDENT_CTX_BYTES | IDEMIP_UDP_OUT_CTX_BYTES |
-      IDEMIP_UDP_OUT_PERMUTE_BYTES) &
+      IDEMIP_UDP_OUT_PERMUTE_BYTES | IDEMIP_UDP_GROUP_CTX_BYTES | IDEMIP_UDP_GROUP_ROW_BYTES) &
      (IDEMIP_ALIGN - 1u)) == 0u,
     "every IDEMIP_*_CTX_BYTES must be a multiple of IDEMIP_ALIGN: a table starts at the end of its context");
 

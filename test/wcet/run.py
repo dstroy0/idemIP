@@ -15,6 +15,7 @@ fails. The programs are the suites, and the replay of the two corpora of the fuz
 import argparse
 import concurrent.futures
 import glob
+import json
 import os
 import platform
 import re
@@ -30,12 +31,17 @@ LEAST_RUNS = 3
 LONG = 45  # seconds for all the runs of one program
 
 
+def suites_of(listing):
+    """The name and the program of each suite that a build has, from the listing of ctest. A folder can have old programs too.
+    A suite of an accelerator has its own copy of the units, with no stub."""
+    found = {one["name"]: one["command"][0] for one in json.loads(listing)["tests"] if one.get("command")}
+    return [(name, [path]) for name, path in sorted(found.items()) if name.startswith("test_") and not name.endswith("_engine")]
+
+
 def programs(build):
-    """The name and the command of each program. A suite of an accelerator has its own copy of the units, with no stub."""
-    out = []
-    for path in sorted(glob.glob(os.path.join(build, "test", "test_*"))):
-        if os.access(path, os.X_OK) and os.path.isfile(path) and not path.endswith("_engine"):
-            out.append((os.path.basename(path), [path]))
+    """The name and the command of each program."""
+    done = subprocess.run(["ctest", "--test-dir", build, "--show-only=json-v1"], stdout=subprocess.PIPE, check=True)
+    out = suites_of(done.stdout.decode())
     for name, corpus in (("fuzz_replay", "fuzz_corpus"), ("message_replay", "message_corpus")):
         path, seeds = os.path.join(build, "test", name), sorted(glob.glob(os.path.join(build, corpus, "*.bin")))
         if os.path.isfile(path) and seeds:

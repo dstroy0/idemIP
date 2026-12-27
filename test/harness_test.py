@@ -363,5 +363,35 @@ class Layout(unittest.TestCase):
         self.assertEqual(hb.without_layout(old, new), "int a;   // x\nkeep\nint c;\n")
 
 
+
+class Options(unittest.TestCase):
+    LISTS = ('option(IDEMIP_ENABLE_SHA3 "FIPS 202" ${IDEMIP_CRYPTO_ALL})\nadd_child_option(IDEMIP_ENABLE_LMS "RFC 8554" ${IDEMIP_CRYPTO_ALL}\n'
+             'option(IDEMIP_ENABLE_TIME_DETERMINISM "Enable time determinism" OFF)\n')
+
+    def test_an_option_that_cmake_forgot(self):
+        cache = "IDEMIP_ENABLE_SHA3:BOOL=OFF\nIDEMIP_ENABLE_LMS:BOOL=ON\nIDEMIP_ENABLE_TIME_DETERMINISM:BOOL=OFF\n"
+        every = ["IDEMIP_CRYPTO_ALL=ON"]
+        self.assertEqual(hb.lost(cache, every, self.LISTS), ["IDEMIP_ENABLE_SHA3"])
+        self.assertEqual(hb.lost(cache, every + ["IDEMIP_ENABLE_SHA3=OFF"], self.LISTS), [])
+        self.assertEqual(hb.lost(cache, [], self.LISTS), [])
+        self.assertEqual(hb.lost(cache.replace("OFF", "ON"), every, self.LISTS), [])
+
+    def test_a_tree_that_lost_an_option_begins_again(self):
+        with tempfile.TemporaryDirectory() as tree:
+            os.makedirs(os.path.join(tree, "build", "all"))
+            with open(os.path.join(tree, "CMakeLists.txt"), "w", encoding="utf-8") as handle:
+                handle.write(self.LISTS)
+            # The first run finds the folder with an old file in it, and says that an option is off.
+            code = ("import os; new = not os.path.isdir('build/all'); os.makedirs('build/all', exist_ok=True); "
+                    "open('build/all/CMakeCache.txt', 'w').write('IDEMIP_ENABLE_SHA3:BOOL=%s\\n' % ('ON' if new else 'OFF'))")
+            log = os.path.join(tree, "build", "log")
+            self.assertEqual(hb.configured([sys.executable, "-c", code], ["IDEMIP_CRYPTO_ALL=ON"], tree, "build/all", log), 0)
+            self.assertIn("=ON", hb.text_of(os.path.join(tree, "build", "all", "CMakeCache.txt")))
+
+    def test_the_compiler_has_its_path(self):
+        whole = hb.whole_names(["CMAKE_C_COMPILER=" + os.path.basename(sys.executable), "CMAKE_C_COMPILER=no-such-compiler", "A=B"])
+        self.assertEqual(whole[1:], ["CMAKE_C_COMPILER=no-such-compiler", "A=B"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -373,6 +373,7 @@
 #include "src/tcp/tcp_out.h"     // RFC 9293 sec 3.7, sec 3.8
 #include "src/tcp/tcp_pcb.h"     // RFC 9293 sec 3.3.1 Transmission Control Blocks
 #include "src/udp/udp.h"         // RFC 768 header
+#include "src/udp/udp_group.h"   // RFC 9776 sec 3.1, RFC 9777 sec 4.1
 #include "src/udp/udp_options.h" // RFC 9868
 #include "src/udp/udp_out.h"     // RFC 768, RFC 9868 sec 11.4
 #include "src/udp/udp_pcb.h"     // RFC 768 bindings

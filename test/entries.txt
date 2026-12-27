@@ -59,6 +59,7 @@ TcpOut bind clear
 TcpPcb clear
 Tick bind clear if_bind
 Timeouts clear
+UdpGroup bind clear
 UdpLite clear
 UdpOut bind clear
 UdpPcb bind clear
@@ -68,11 +69,10 @@ Vlan clear
 [the application calls it]
 Dnssl get
 IcmpProbe request
-Igmp listen
 Ip4Config advertise assign cease inform release remove request
 Ip6Config release request
 Ip6Subnets generate
-Mld6 listen resend
+Mld6 resend
 Nat64 extract synth
 Ra start stop
 RawPcb close connect disconnect open set_opts
@@ -81,6 +81,7 @@ Stats icmp_read if_read read
 TcpAo add info open remove select
 TcpPcb listen opt unlisten
 Tick drain flush open service wait
+UdpGroup drop listen
 UdpOut resume send
 UdpPcb close connect disconnect open set_options set_opts
 

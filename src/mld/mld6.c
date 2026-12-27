@@ -616,6 +616,9 @@ static void mld6_listen_v1(uint8_t *work, uint8_t index, embed_bool was, embed_b
 // list change gives each source of the difference a counter of [Robustness Variable]. A list with no
 // room for them is BUSY, and the record does not change: the room comes back as counters reach zero.
 // A group RFC 9777 sec 6 sends nothing for changes its record alone.
+//
+// RFC 4607 sec 4.2: "A host that supports the SSM service model MUST implement the host portion of [IGMPv3] for IPv4
+// and [MLDv2] for IPv6."
 static void mld6_listen_v2(uint8_t *work, uint8_t index, IdemIpMld6Mode mode, const Mld6Row *fresh, uint8_t fresh_n)
 {
     Mld6Io *io = MLD6_IO(work);

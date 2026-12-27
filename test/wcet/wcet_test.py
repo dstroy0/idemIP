@@ -266,6 +266,13 @@ class Counters(Tree):
         self.assertEqual(self.read(None)[0], 1)
 
 
+class Programs(unittest.TestCase):
+    def test_the_programs_are_the_ones_of_the_build(self):
+        listing = '{"tests": [{"name": "test_b", "command": ["/b/test_b"]}, {"name": "test_a", "command": ["/b/test_a"]}, ' \
+                  '{"name": "test_aes_engine", "command": ["/b/x"]}, {"name": "fuzz_corpus", "command": ["cmake"]}, {"name": "test_c"}]}'
+        self.assertEqual(run.suites_of(listing), [("test_a", ["/b/test_a"]), ("test_b", ["/b/test_b"])])
+
+
 class Stubs(unittest.TestCase):
     def test_the_entries_of_a_listing(self):
         listing = "checksum.o:\n0000 T idemip_cksum\n0010 t cksum_accum\n0020 D idemip_table\n     U mmgr_memor_cpy\n0030 T other\n"

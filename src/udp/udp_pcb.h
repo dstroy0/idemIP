@@ -71,6 +71,15 @@ typedef struct
 } UdpPcbOpenArgs;
 
 /**
+ * @brief A flag of a binding: its port and its address can be the ones of another binding that has this flag too.
+ *
+ * Two applications in one group have one port (RFC 4607 sec 4.2). Set the flag with a set_opts ahead of the bind and of
+ * the connect. A datagram to one host still goes to one binding: of the ones that match best, the one with the lowest
+ * index. The library reads this bit alone, and each other bit of the flags is the caller's.
+ */
+#define IDEMIP_UDP_PCB_FLAG_SHARED 0x80u
+
+/**
  * @brief What a bind and a connect take: one address and port of the RFC 768 pair.
  *
  * @var UdpPcbAddrArgs::ip    IDEMIP_UDP_PCB_ADDR_BYTES octets in the caller's storage, the first
@@ -128,8 +137,8 @@ typedef struct
  *                                  datagram", which "should default to 1"
  * @var UdpPcbOptArgs::mcast_pin    RFC 1112 sec 6.1: "which network interface is be used for the
  *                                  multicast transmission", as a pin. 0 for the default
- * @var UdpPcbOptArgs::flags        the binding's option bits, one of them the RFC 1112 sec 6.1
- *                                  inhibit on looping a multicast datagram back
+ * @var UdpPcbOptArgs::flags        the binding's option bits: IDEMIP_UDP_PCB_FLAG_SHARED, and the caller's own, one of
+ * them the RFC 1112 sec 6.1 inhibit on looping a multicast datagram back
  * @var UdpPcbOptArgs::zero_cksum_tx RFC 6936 sec 4 item 3: the binding may send "datagrams with a
  *                                  zero UDP checksum". RFC 1122 sec 4.1.3.4 gives the same control
  *                                  over IPv4. The mode permits a zero Checksum and never requires
@@ -199,6 +208,9 @@ typedef struct
  * @var UdpPcbFindArgs::local_zone  the RFC 4007 sec 6 zone index of the destination
  * @var UdpPcbFindArgs::remote_zone the zone index of the source
  * @var UdpPcbFindArgs::netif       the interface it arrived on
+ * @var UdpPcbFindArgs::from        the first binding that the search looks at, with @c each
+ * @var UdpPcbFindArgs::each        give the first binding from @c from on that admits the datagram, and not the one
+ * that matches best. A datagram to a group goes to more than one binding
  */
 typedef struct
 {
@@ -210,8 +222,10 @@ typedef struct
     uint8_t ip_version;
     uint8_t local_zone;
     uint8_t remote_zone;
+    uint16_t from;
     uint8_t netif;
     embed_bool lite;
+    embed_bool each;
 } UdpPcbFindArgs;
 
 /**
@@ -321,8 +335,9 @@ typedef struct
 // operand block and the context growing does not move an entry.
 
 #define IDEMIP_UDP_PCB_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_UDP_PCB_OFF_CTX (IDEMIP_UDP_PCB_OFF_IO + IDEMIP_ROUND_UP(sizeof(UdpPcbIo), IDEMIP_ALIGN)) ///< the running context
-#define IDEMIP_UDP_PCB_OFF_TAB IDEMIP_UDP_PCB_CTX_BYTES ///< IDEMIP_UDP_PCBS entries follow
+#define IDEMIP_UDP_PCB_OFF_CTX                                                                                         \
+    (IDEMIP_UDP_PCB_OFF_IO + IDEMIP_ROUND_UP(sizeof(UdpPcbIo), IDEMIP_ALIGN)) ///< the running context
+#define IDEMIP_UDP_PCB_OFF_TAB IDEMIP_UDP_PCB_CTX_BYTES                       ///< IDEMIP_UDP_PCBS entries follow
 
 /** @brief The operand block, at its offset in the caller's borrow. */
 #define IDEMIP_UDP_PCB_IO(w) ((UdpPcbIo *)(void *)((w) + IDEMIP_UDP_PCB_OFF_IO))

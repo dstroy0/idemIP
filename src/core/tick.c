@@ -66,6 +66,7 @@ typedef struct
     embed_bool loop_out; // the last of them is still claimed, for the caller to read
     uint8_t rx_desc;     // the receive buffer that the last drain step took, for the caller to read
     uint8_t rx_netif;    // its interface, or IDEMIP_DISPATCH_NETIF_NONE
+    uint16_t more_len;   // the octets of a frame that another binding of a group gets at the next step, or 0
 #if IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_UDP_OPTIONS
     uint8_t *udp_pcb;
 #endif
@@ -244,6 +245,13 @@ static void t_time_exceeded(uint8_t *work)
 
 // --- phase 1, drain --------------------------------------------------------
 
+// Whether the next step has the same frame, for another binding of its group.
+static void t_more(uint8_t *work, uint16_t len)
+{
+    TickCtx *const ctx = T_CTX(work);
+    ctx->more_len = ((IDEMIP_DISPATCH_IO(ctx->dispatch)->act & IDEMIP_DISPATCH_ACT_MORE) != 0u) ? len : 0u;
+}
+
 // One frame of an interface, to the receive path.
 static void t_dispatch(uint8_t *work, const uint8_t *frame, uint16_t len, uint8_t netif, uint16_t desc)
 {
@@ -265,7 +273,29 @@ static void t_dispatch(uint8_t *work, const uint8_t *frame, uint16_t len, uint8_
     io->desc = desc;
     io->len = len;
     io->frames = (uint16_t)(io->frames + 1u);
+    t_more(work, len);
 }
+
+#if IDEMIP_RUNS_UDP_GROUPS
+// The datagram of the last step, to the next binding of its group. The frame stays where it is for that.
+static embed_bool t_drain_more(uint8_t *work)
+{
+    const TickCtx *const ctx = T_CTX(work);
+    TickIo *const io = T_IO(work);
+    const uint16_t len = ctx->more_len;
+    if (len == 0u)
+    {
+        return EMBED_FALSE;
+    }
+    Dispatch.udp_next(ctx->dispatch);
+    const DispatchIo *const di = IDEMIP_DISPATCH_IO(ctx->dispatch);
+    io->netif = di->netif;
+    io->desc = di->desc;
+    io->len = len;
+    t_more(work, len);
+    return EMBED_TRUE;
+}
+#endif
 
 // The buffer that the last step took from a ring goes back now, the caller having had the call between
 // the two to read it. A pin of a unit keeps it out of the ring past this.
@@ -998,6 +1028,7 @@ void idemip_tick_open(uint8_t *work)
     ctx->rand = io->open_args.rand;
     t_drop_loop(ctx);
     t_drop_rx(work);
+    ctx->more_len = 0u;
     ctx->loop_taken = 0u;
     ctx->phase = (uint8_t)IDEMIP_TICK_PHASE_DRAIN;
     ctx->cursor = (uint8_t)IDEMIP_TICK_UNIT_ARP;
@@ -1039,6 +1070,13 @@ void idemip_tick_drain(uint8_t *work)
         return; // out of its phase, which no retry changes
     }
     t_reset(io);
+#if IDEMIP_RUNS_UDP_GROUPS
+    if (t_drain_more(work))
+    {
+        io->status = IDEMIP_OK;
+        return;
+    }
+#endif
     t_drop_loop(ctx);
     t_drop_rx(work);
     while (ctx->if_cursor < (uint8_t)IDEMIP_NETIF_COUNT)

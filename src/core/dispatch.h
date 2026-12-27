@@ -157,6 +157,14 @@ EMBED_BEGIN_DECLS
 #define IDEMIP_DISPATCH_ACT_PROBE (1u << 9)
 
 /**
+ * @brief Another binding takes this datagram to a group, and @ref DispatchNs::udp_next gives it to that one.
+ *
+ * It comes with a delivery, and also with a datagram that the options of this binding drop: each binding has its own
+ * rules.
+ */
+#define IDEMIP_DISPATCH_ACT_MORE (1u << 10)
+
+/**
  * @brief Why a frame went no further, and which counter took it.
  *
  * The four link-layer reasons count at the interface, by RFC 2863 sec 6. A frame past them is a delivery there. The
@@ -308,6 +316,9 @@ EMBED_ENUM_BYTE(IdemIpDispatchPcb,
  * @var DispatchBindArgs::forward  the forwarding path of a router, with IDEMIP_ENABLE_FORWARD. It gets each datagram
  * for another host. Null for a host, which drops such a datagram (RFC 1122 sec 3.2.1.3)
  * @var DispatchBindArgs::udp_pcb  the RFC 768 bindings
+ * @var DispatchBindArgs::udp_group the groups of each UDP binding, or null. With it, a datagram to a group goes to each
+ * binding whose filter takes its source, one after the other, and to no other binding. Without it, it goes to the one
+ * binding that matches best
  * @var DispatchBindArgs::udplite  the RFC 3828 partial-coverage checksum, which reads the Checksum
  *                                 Coverage a protocol 136 datagram carries where RFC 768 carries a
  *                                 Length
@@ -360,6 +371,9 @@ typedef struct
 #endif
 #if IDEMIP_ENABLE_UDP
     uint8_t *udp_pcb;
+#if IDEMIP_RUNS_UDP_GROUPS
+    uint8_t *udp_group;
+#endif
     uint8_t *udplite;
 #endif
 #if IDEMIP_ENABLE_TCP
@@ -710,6 +724,9 @@ typedef struct
  *                              @ref DispatchInputArgs::frame (RFC 1122 sec 3.3.2, RFC 8200 sec 4.5). It reports
  *                              IDEMIP_DISPATCH_ACT_SEND where a message goes. ERR where the frame has no whole
  *                              datagram
+ * @var DispatchNs::udp_next    give the datagram of the last call to the next binding of its group. It changes the
+ *                              results of the delivery alone: the action, the drop, the binding, the datagram and its
+ *                              options. ERR where the last call had no IDEMIP_DISPATCH_ACT_MORE
  * @var DispatchNs::tcp_deliver take the next held out-of-order segment RCV.NXT has reached, deliver
  *                              it, advance RCV.NXT over it and unpin its descriptor. BUSY when the
  *                              queue holds nothing RCV.NXT has reached, which a later segment
@@ -733,6 +750,9 @@ typedef struct
     void (*const undelivered)(uint8_t *work);
 #endif
 #endif
+#if IDEMIP_RUNS_UDP_GROUPS
+    void (*const udp_next)(uint8_t *work);
+#endif
 #if IDEMIP_ENABLE_TCP
     void (*const tcp_deliver)(uint8_t *work);
     void (*const tcp_ack)(uint8_t *work);
@@ -753,6 +773,9 @@ void idemip_dispatch_time_exceeded(uint8_t *work);
 #if IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_FORWARD
 void idemip_dispatch_undelivered(uint8_t *work);
 #endif
+#endif
+#if IDEMIP_RUNS_UDP_GROUPS
+void idemip_dispatch_udp_next(uint8_t *work);
 #endif
 #if IDEMIP_ENABLE_TCP
 void idemip_dispatch_tcp_deliver(uint8_t *work);
@@ -781,6 +804,9 @@ EMBED_TABLE_STORAGE DispatchNs Dispatch EMBED_UNUSED = {
 #if IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_FORWARD
     .undelivered = idemip_dispatch_undelivered,
 #endif
+#endif
+#if IDEMIP_RUNS_UDP_GROUPS
+    .udp_next = idemip_dispatch_udp_next,
 #endif
 #if IDEMIP_ENABLE_TCP
     .tcp_deliver = idemip_dispatch_tcp_deliver,

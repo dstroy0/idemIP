@@ -1767,3 +1767,85 @@ void test_udp_and_udp_lite_have_ports_of_their_own(void)
     UdpPcb.find(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
 }
+
+static void share(uint16_t index, uint8_t flags)
+{
+    IDEMIP_UDP_PCB_IO(work_a)->opt_args = (UdpPcbOptArgs){.index = index, .flags = flags, .ttl = 1u, .mcast_ttl = 1u};
+    UdpPcb.set_opts(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_UDP_PCB_IO(work_a)->status);
+}
+
+static IdemIpStatus bind_again(uint16_t index)
+{
+    IDEMIP_UDP_PCB_IO(work_a)->bind_args = (UdpPcbAddrArgs){.ip = g_local, .index = index, .port = 4001u};
+    UdpPcb.bind(work_a);
+    return IDEMIP_UDP_PCB_IO(work_a)->status;
+}
+
+// RFC 4607 sec 4.2 has "all sockets that have indicated (via Subscribe) a desire", so two of them can have one port.
+// Both must say so, and a datagram to a host goes to the lower one of them.
+void test_two_bindings_share_a_port_where_both_say_so(void)
+{
+    UdpPcb.clear(work_a);
+    UdpPcbIo *const io = IDEMIP_UDP_PCB_IO(work_a);
+    const uint16_t first = open_binding(work_a, 4u, EMBED_FALSE);
+    const uint16_t second = open_binding(work_a, 4u, EMBED_FALSE);
+    const uint16_t third = open_binding(work_a, 4u, EMBED_FALSE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, bind_again(first));
+    share(second, IDEMIP_UDP_PCB_FLAG_SHARED);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, bind_again(second), "the first one does not share");
+    // The other bits of the flags are the caller's.
+    share(first, (uint8_t)~IDEMIP_UDP_PCB_FLAG_SHARED);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, bind_again(second));
+    share(first, IDEMIP_UDP_PCB_FLAG_SHARED);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, bind_again(second));
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, bind_again(third), "the third one does not share");
+    io->find_args = (UdpPcbFindArgs){
+        .local_ip = g_local, .remote_ip = g_remote, .local_port = 4001u, .remote_port = 9u, .ip_version = 4u};
+    UdpPcb.find(work_a);
+    TEST_ASSERT_EQUAL_UINT16(first, io->index);
+
+    // Both can take the datagrams of one sender.
+    for (uint8_t sharing = 0u; sharing < 2u; sharing++)
+    {
+        share(second, sharing ? IDEMIP_UDP_PCB_FLAG_SHARED : 0u);
+        io->connect_args = (UdpPcbAddrArgs){.ip = g_remote, .index = first, .port = 9u};
+        UdpPcb.connect(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+        io->connect_args.index = second;
+        UdpPcb.connect(work_a);
+        TEST_ASSERT_EQUAL_INT(sharing ? IDEMIP_OK : IDEMIP_ERR, io->status);
+    }
+}
+
+// With each, a find goes over the bindings that admit a datagram in the order of the table, and it ranks none.
+void test_a_find_gives_each_binding_in_turn(void)
+{
+    static const uint8_t any[16] = {0u};
+    UdpPcb.clear(work_a);
+    UdpPcbIo *const io = IDEMIP_UDP_PCB_IO(work_a);
+    const uint16_t wild = open_binding(work_a, 4u, EMBED_FALSE);
+    bind_ok(work_a, wild, any, 4001u, 0u, 0u);
+    const uint16_t other = open_binding(work_a, 4u, EMBED_FALSE);
+    bind_ok(work_a, other, g_local, 4002u, 0u, 0u);
+    const uint16_t exact = open_binding(work_a, 4u, EMBED_FALSE);
+    bind_ok(work_a, exact, g_local, 4001u, 0u, 0u);
+    io->find_args = (UdpPcbFindArgs){
+        .local_ip = g_local, .remote_ip = g_remote, .local_port = 4001u, .remote_port = 9u, .ip_version = 4u};
+    UdpPcb.find(work_a);
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(exact, io->index, "a find with no each gives the best one");
+    io->find_args.each = EMBED_TRUE;
+    UdpPcb.find(work_a);
+    TEST_ASSERT_EQUAL_UINT16(wild, io->index);
+    io->find_args.from = (uint16_t)(wild + 1u);
+    UdpPcb.find(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    TEST_ASSERT_EQUAL_UINT16(exact, io->index);
+    io->find_args.from = (uint16_t)(exact + 1u);
+    UdpPcb.find(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_UDP_PCB_NONE, io->index);
+    io->find_args.from = 0xFFFFu;
+    UdpPcb.find(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
+}

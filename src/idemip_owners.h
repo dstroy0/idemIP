@@ -48,6 +48,7 @@
     macro_(idemip_owner_icmp_probe, "idemip.icmp_probe") \
     macro_(idemip_owner_raw_pcb, "idemip.raw_pcb") \
     macro_(idemip_owner_udp_pcb, "idemip.udp_pcb") \
+    macro_(idemip_owner_udp_group, "idemip.udp_group") \
     macro_(idemip_owner_udplite, "idemip.udplite") \
     macro_(idemip_owner_udp_reass, "idemip.udp_reass") \
     macro_(idemip_owner_udp_out, "idemip.udp_out") \

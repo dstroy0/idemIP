@@ -39,6 +39,7 @@
 #include "src/ip/ipv6_defines.h"
 #include "src/tcp/tcp_defines.h"
 #include "src/udp/udp_defines.h"
+#include "src/udp/udp_group.h"
 #include "src/udp/udp_options.h"
 #include "src/udp/udp_reass.h"
 #include "support/borrows.h"
@@ -9199,3 +9200,360 @@ void test_an_unsafe_option_in_a_udp_fragment_drops_the_datagram(void)
     udp_dropped(udp_arrives(one_fragment(whole, 16u, 16u, IDEMIP_UDP_HDR_LEN + 32u, 0u)));
 }
 #endif
+
+// --- a datagram to a group, to each binding -------------------------------------------------------
+
+#if IDEMIP_ENABLE_UDP_GROUPS
+
+#define GROUP4 0xE8010203u
+#define GROUP4_ANY 0xE1010203u // RFC 4607 sec 4.1 has EXCLUDE mode for no group of 232/8
+#define GROUP_PORT 5004u
+
+static uint8_t *udp_group_mem;
+static const uint8_t g_group6[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x3E, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x80, 0, 0, 0x05};
+
+// The unit of the groups goes into the receive path, with the tables that the suite has.
+static void group_unit(void)
+{
+    if (udp_group_mem == NULL)
+    {
+        idemip_test_borrow(&udp_group_mem, IDEMIP_UDP_GROUP_BORROW, idemip_owner_udp_group);
+    }
+    UdpGroup.clear(udp_group_mem);
+    IDEMIP_UDP_GROUP_IO(udp_group_mem)->bind_args = (UdpGroupBindArgs){.igmp = igmp_mem, .mld6 = mld6_mem};
+    UdpGroup.bind(udp_group_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_UDP_GROUP_IO(udp_group_mem)->status);
+    IDEMIP_DISPATCH_IO(work_a)->bind_args.udp_group = udp_group_mem;
+    Dispatch.bind(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DISPATCH_IO(work_a)->status);
+}
+
+// A binding to each address at the port of the group. It is in no group yet.
+static uint16_t group_socket_of(uint8_t ip_version, embed_bool lite, embed_bool zero_cksum_rx)
+{
+    static const uint8_t any[IDEMIP_IP6_ADDR_LEN] = {0u};
+    UdpPcbIo *const up = IDEMIP_UDP_PCB_IO(udp_mem);
+    up->open_args.ip_version = ip_version;
+    up->open_args.lite = lite;
+    UdpPcb.open(udp_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, up->status);
+    const uint16_t pcb = up->index;
+    // Each binding shares the port with the others.
+    up->opt_args = (UdpPcbOptArgs){.index = pcb,
+                                   .flags = IDEMIP_UDP_PCB_FLAG_SHARED,
+                                   .ttl = 1u,
+                                   .mcast_ttl = 1u,
+                                   .zero_cksum_rx = zero_cksum_rx,
+                                   .cksum_len_rx = (uint16_t)(lite ? IDEMIP_UDPLITE_COV_MIN : IDEMIP_UDPLITE_COV_ALL)};
+    UdpPcb.set_opts(udp_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, up->status);
+    up->bind_args = (UdpPcbAddrArgs){.ip = any, .index = pcb, .port = GROUP_PORT};
+    UdpPcb.bind(udp_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, up->status);
+    return pcb;
+}
+
+static uint16_t group_socket(void)
+{
+    return group_socket_of(4u, EMBED_FALSE, EMBED_FALSE);
+}
+
+static void group_listen4_to(uint32_t to, uint16_t pcb, IdemIpUdpGroupMode mode, uint32_t source)
+{
+    uint8_t group[4];
+    uint8_t from[4];
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = group, .val = to, .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = from, .val = source, .width = MMGR_ENDIAN_32);
+    IDEMIP_UDP_GROUP_IO(udp_group_mem)->listen_args = (UdpGroupListenArgs){
+        .group = group, .sources = from, .pcb = pcb, .nsrc = 1u, .ip_version = 4u, .mode = mode, .rand = 1u};
+    UdpGroup.listen(udp_group_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_UDP_GROUP_IO(udp_group_mem)->status);
+}
+
+static void group_listen4(uint16_t pcb, IdemIpUdpGroupMode mode, uint32_t source)
+{
+    group_listen4_to(GROUP4, pcb, mode, source);
+}
+
+static const DispatchIo *group_datagram4_to(uint32_t to, uint32_t source)
+{
+    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_UDP, source, to, IDEMIP_UDP_HDR_LEN + 8u, 0u);
+    const size_t end = build_udp(g_frame, off, 4000u, GROUP_PORT, 8u);
+    seal_udp4(g_frame, off, source, to);
+    input(work_a, end, 0u, 3u);
+    return IDEMIP_DISPATCH_IO(work_a);
+}
+
+static const DispatchIo *group_datagram4(uint32_t source)
+{
+    return group_datagram4_to(GROUP4, source);
+}
+
+static void group_listen6(uint16_t pcb, const uint8_t *source)
+{
+    IDEMIP_UDP_GROUP_IO(udp_group_mem)->listen_args = (UdpGroupListenArgs){.group = g_group6,
+                                                                           .sources = source,
+                                                                           .pcb = pcb,
+                                                                           .nsrc = 1u,
+                                                                           .ip_version = 6u,
+                                                                           .mode = IDEMIP_UDP_GROUP_INCLUDE,
+                                                                           .rand = 1u};
+    UdpGroup.listen(udp_group_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_UDP_GROUP_IO(udp_group_mem)->status);
+}
+
+static void group_datagram6(embed_bool lite, embed_bool sealed)
+{
+    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    off = build_ip6(g_frame, off, (uint8_t)(lite ? IDEMIP_UDPLITE_PROTO : IDEMIP_IP6_NH_UDP), g_remote_ip6, g_group6,
+                    IDEMIP_UDP_HDR_LEN + 8u);
+    const size_t end = build_udp(g_frame, off, 4000u, GROUP_PORT, 8u);
+    if (lite)
+    {
+        UdpLiteIo *const ul = IDEMIP_UDPLITE_IO(udplite_mem);
+        ul->build_args = (UdpLiteBuildArgs){.dgram = g_frame + off,
+                                            .src = g_remote_ip6,
+                                            .dst = g_group6,
+                                            .ip_payload_len = IDEMIP_UDP_HDR_LEN + 8u,
+                                            .src_port = 4000u,
+                                            .dst_port = GROUP_PORT,
+                                            .ip_version = 6u};
+        UdpLite.build(udplite_mem);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ul->status);
+    }
+    else if (sealed)
+    {
+        seal_udp6(g_frame, off, g_remote_ip6, g_group6);
+    }
+    else
+    {
+        idemip_udp_set_cksum(g_frame + off, 0u);
+    }
+    input(work_a, end, 0u, 3u);
+}
+
+static void group_given(uint16_t pcb, embed_bool more)
+{
+    const DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_DELIVER | (more ? IDEMIP_DISPATCH_ACT_MORE : 0u), io->act);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_UDP, io->pcb_kind);
+    TEST_ASSERT_EQUAL_UINT16(pcb, io->pcb);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, io->drop);
+    TEST_ASSERT_EQUAL_PTR(g_frame, io->frame);
+    TEST_ASSERT_EQUAL_UINT16(3u, io->desc);
+    // The application reads the source and the destination from the IP header.
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ETH_HDR_LEN, io->ip_off);
+}
+
+// RFC 9776 sec 3.2: "if a packet arrives on interface i, destined to multicast address m, with source address a, it
+// will be delivered on socket s1 but not on socket s2."
+//
+// RFC 4607 sec 4.2: "An incoming datagram destined to an SSM address MUST be delivered by the IP module to all sockets
+// that have indicated (via Subscribe) a desire to receive data that matches the datagram's source address, destination
+// address, and arriving interface."
+// RFC 4607 sec 4.2: "It MUST NOT be delivered to other sockets."
+// RFC 4607 sec 1: "Hosts, routers, applications, and protocols that use these addresses MUST comply with the policies
+// outlined in this document."
+// RFC 4607 sec 4.1: "Host operating systems SHOULD provide a way for a host to determine both the source and the
+// destination address to which a datagram was sent."
+// RFC 4607 sec 6: "the IP module MUST filter packets it receives from the link layer before delivering them to the
+// socket layer."
+void test_a_group_datagram_reaches_each_binding_that_takes_its_source(void)
+{
+    group_unit();
+    const uint16_t first = group_socket();
+    const uint16_t other = group_socket();
+    const uint16_t third = group_socket();
+    const uint16_t none = group_socket();
+    group_listen4(first, IDEMIP_UDP_GROUP_INCLUDE, REMOTE_IP4);
+    group_listen4(other, IDEMIP_UDP_GROUP_INCLUDE, OTHER_IP4);
+    group_listen4(third, IDEMIP_UDP_GROUP_INCLUDE, REMOTE_IP4);
+    (void)none;
+
+    (void)group_datagram4(REMOTE_IP4);
+    group_given(first, EMBED_TRUE);
+    Dispatch.udp_next(work_a);
+    group_given(third, EMBED_FALSE);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(1u, ctr(IDEMIP_STAT_UDP_IN_DATAGRAMS), "one datagram counts one time");
+    Dispatch.udp_next(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DISPATCH_IO(work_a)->status, "nobody else takes it");
+    // No borrow, and one that no clear made ready.
+    Dispatch.udp_next(NULL);
+    static uint8_t *raw;
+    if (raw == NULL)
+    {
+        idemip_test_borrow(&raw, IDEMIP_DISPATCH_BORROW, idemip_owner_dispatch);
+    }
+    mmgr_buf_zero(raw, IDEMIP_DISPATCH_BORROW);
+    IDEMIP_DISPATCH_IO(raw)->act = IDEMIP_DISPATCH_ACT_MORE;
+    Dispatch.udp_next(raw);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DISPATCH_IO(raw)->status);
+
+    (void)group_datagram4(OTHER_IP4);
+    group_given(other, EMBED_FALSE);
+    TEST_ASSERT_EQUAL_UINT32(2u, ctr(IDEMIP_STAT_UDP_IN_DATAGRAMS));
+}
+
+// A source that no binding takes: the interface has the group for another source, and the datagram ends with no error.
+void test_a_group_datagram_that_no_binding_takes(void)
+{
+    group_unit();
+    const uint16_t pcb = group_socket();
+    group_listen4_to(GROUP4_ANY, pcb, IDEMIP_UDP_GROUP_EXCLUDE, REMOTE_IP4);
+    const DispatchIo *io = group_datagram4_to(GROUP4_ANY, REMOTE_IP4);
+    TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_DROP, io->act);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NO_PCB, io->drop);
+    TEST_ASSERT_EQUAL_size_t_MESSAGE(0u, io->out_len, "RFC 1122 sec 3.2.2 has no error about a group");
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_UDP_NO_PORTS));
+    (void)group_datagram4_to(GROUP4_ANY, OTHER_IP4);
+    group_given(pcb, EMBED_FALSE);
+}
+
+// The datagram of a host goes to one binding, also where two share its port. A path with no unit of the groups gives a
+// datagram to a group to one binding too.
+void test_one_binding_has_the_datagram_of_a_host(void)
+{
+    group_unit();
+    const uint16_t first = group_socket();
+    (void)group_socket();
+    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, LOCAL_IP4, IDEMIP_UDP_HDR_LEN + 8u, 0u);
+    const size_t end = build_udp(g_frame, off, 4000u, GROUP_PORT, 8u);
+    seal_udp4(g_frame, off, REMOTE_IP4, LOCAL_IP4);
+    input(work_a, end, 0u, 3u);
+    group_given(first, EMBED_FALSE);
+
+    group_listen4(first, IDEMIP_UDP_GROUP_INCLUDE, REMOTE_IP4);
+    IDEMIP_DISPATCH_IO(work_a)->bind_args.udp_group = NULL;
+    Dispatch.bind(work_a);
+    (void)group_datagram4(REMOTE_IP4);
+    group_given(first, EMBED_FALSE);
+}
+
+// RFC 6936 sec 4 item 5 lets a datagram with a zero checksum go only to a binding that asked for it, and each binding
+// of a group asks for itself.
+void test_each_binding_of_a_group_has_its_own_rule_for_a_zero_checksum(void)
+{
+    group_unit();
+    const uint16_t strict = group_socket_of(6u, EMBED_FALSE, EMBED_FALSE);
+    const uint16_t open = group_socket_of(6u, EMBED_FALSE, EMBED_TRUE);
+    group_listen6(strict, g_remote_ip6);
+    group_listen6(open, g_remote_ip6);
+    group_datagram6(EMBED_FALSE, EMBED_TRUE);
+    group_given(strict, EMBED_TRUE);
+    Dispatch.udp_next(work_a);
+    group_given(open, EMBED_FALSE);
+#if IDEMIP_ENABLE_UDP_ZERO_CKSUM
+    group_datagram6(EMBED_FALSE, EMBED_FALSE);
+    group_given(open, EMBED_FALSE);
+#endif
+}
+
+// UDP-Lite has the groups too, and its ports are not the ones of UDP.
+void test_a_group_datagram_of_udp_lite(void)
+{
+    group_unit();
+    (void)group_socket_of(6u, EMBED_FALSE, EMBED_FALSE);
+    const uint16_t first = group_socket_of(6u, EMBED_TRUE, EMBED_FALSE);
+    const uint16_t second = group_socket_of(6u, EMBED_TRUE, EMBED_FALSE);
+    group_listen6(first, g_remote_ip6);
+    group_listen6(second, g_remote_ip6);
+    group_datagram6(EMBED_TRUE, EMBED_TRUE);
+    group_given(first, EMBED_TRUE);
+    TEST_ASSERT_NULL(IDEMIP_DISPATCH_IO(work_a)->udp);
+    Dispatch.udp_next(work_a);
+    group_given(second, EMBED_FALSE);
+}
+
+#if IDEMIP_ENABLE_UDP_OPTIONS
+
+static const DispatchIo *group_arrives(size_t len)
+{
+    const size_t at = (size_t)IDEMIP_ETH_HDR_LEN + IDEMIP_IPV4_HDR_LEN;
+    idemip_udp_build(g_frame + at, 4000u, GROUP_PORT, idemip_udp_len(g_frame + at));
+    seal_udp4(g_frame, at, REMOTE_IP4, GROUP4);
+    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, GROUP4, len, 0u);
+    input(work_a, off + len, 0u, 3u);
+    return IDEMIP_DISPATCH_IO(work_a);
+}
+
+// Each binding has its own rules for the options of RFC 9868. A binding that refuses the datagram keeps it from no
+// other one, and the datagram is in udpInErrors only where each binding refuses it.
+void test_the_options_of_a_group_datagram_are_for_each_binding(void)
+{
+    group_unit();
+    const uint16_t first = group_socket();
+    const uint16_t second = group_socket();
+    group_listen4(first, IDEMIP_UDP_GROUP_INCLUDE, REMOTE_IP4);
+    group_listen4(second, IDEMIP_UDP_GROUP_INCLUDE, REMOTE_IP4);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, set_options(first, NULL, IDEMIP_UDP_HAS_APC, 0u, EMBED_FALSE));
+    static const UdpOptions set = {.present = IDEMIP_UDP_HAS_RES, .res = 7u};
+    size_t len = with_options(8u, (UdpOptionsBuildArgs){.set = &set});
+    const DispatchIo *io = group_arrives(len);
+    TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_DROP | IDEMIP_DISPATCH_ACT_MORE, io->act);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_UDP_OPTIONS, io->drop);
+    TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_UDP_IN_ERRORS));
+    Dispatch.udp_next(work_a);
+    group_given(second, EMBED_FALSE);
+    TEST_ASSERT_EQUAL_HEX32(7u, io->udp_options.res);
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_UDP_IN_DATAGRAMS));
+    TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_UDP_IN_ERRORS));
+
+    // The first one takes it now, and the second one alone refuses it.
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, set_options(first, NULL, 0u, 0u, EMBED_FALSE));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, set_options(second, NULL, IDEMIP_UDP_HAS_APC, 0u, EMBED_FALSE));
+    (void)group_arrives(len);
+    group_given(first, EMBED_TRUE);
+    Dispatch.udp_next(work_a);
+    TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_DROP, io->act);
+    TEST_ASSERT_EQUAL_UINT32(2u, ctr(IDEMIP_STAT_UDP_IN_DATAGRAMS));
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, ctr(IDEMIP_STAT_UDP_IN_ERRORS), "one binding took the datagram");
+
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, set_options(first, NULL, IDEMIP_UDP_HAS_APC, 0u, EMBED_FALSE));
+    (void)group_arrives(len);
+    Dispatch.udp_next(work_a);
+    TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_DROP, io->act);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(1u, ctr(IDEMIP_STAT_UDP_IN_ERRORS), "a datagram that nobody took is one error");
+}
+
+// RFC 9868 sec 11.4 has a space of its own for the fragments of each binding, so each one makes the datagram whole
+// itself.
+void test_each_binding_of_a_group_makes_a_fragmented_datagram_whole(void)
+{
+    static uint8_t whole[64];
+    group_unit();
+    const uint16_t first = group_socket();
+    const uint16_t second = group_socket();
+    group_listen4(first, IDEMIP_UDP_GROUP_INCLUDE, REMOTE_IP4);
+    group_listen4(second, IDEMIP_UDP_GROUP_INCLUDE, REMOTE_IP4);
+    static uint8_t *other;
+    if (other == NULL)
+    {
+        idemip_test_borrow(&other, IDEMIP_UDP_REASS_BORROW, idemip_owner_udp_reass);
+    }
+    UdpReass.clear(g_udp_reass);
+    UdpReass.clear(other);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, set_options(first, g_udp_reass, 0u, 0u, EMBED_FALSE));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, set_options(second, other, 0u, 0u, EMBED_FALSE));
+    fill_bytes(whole, 0x3C, sizeof whole);
+    const DispatchIo *io = group_arrives(one_fragment(whole, 0u, 16u, 0u, 0u));
+    TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_MORE, io->act);
+    Dispatch.udp_next(work_a);
+    TEST_ASSERT_EQUAL_HEX32(0u, io->act);
+    TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_UDP_IN_DATAGRAMS));
+    (void)group_arrives(one_fragment(whole, 16u, 16u, IDEMIP_UDP_HDR_LEN + 32u, 0u));
+    group_given(first, EMBED_TRUE);
+    TEST_ASSERT_EQUAL_MEMORY(whole + IDEMIP_UDP_HDR_LEN, io->udp + IDEMIP_UDP_HDR_LEN, 32u);
+    Dispatch.udp_next(work_a);
+    group_given(second, EMBED_FALSE);
+    TEST_ASSERT_EQUAL_MEMORY(whole + IDEMIP_UDP_HDR_LEN, io->udp + IDEMIP_UDP_HDR_LEN, 32u);
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_UDP_IN_DATAGRAMS));
+    TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_UDP_IN_ERRORS));
+}
+
+#endif
+
+#endif // IDEMIP_ENABLE_UDP_GROUPS

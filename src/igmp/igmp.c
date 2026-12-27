@@ -613,6 +613,9 @@ static void igmp_listen_old(uint8_t *work, uint8_t index, embed_bool was, embed_
 // starts empty. A source list change gives each source of the difference a counter of [Robustness
 // Variable]. A state with no room for them is BUSY, and the record does not change: the room comes
 // back as counters reach zero.
+//
+// RFC 4607 sec 4.2: "A host that supports the SSM service model MUST implement the host portion of [IGMPv3] for IPv4
+// and [MLDv2] for IPv6."
 static void igmp_listen_v3(uint8_t *work, uint8_t index, IdemIpIgmpMode mode, const uint32_t *fresh, uint8_t fresh_n)
 {
     IgmpIo *io = IGMP_IO(work);

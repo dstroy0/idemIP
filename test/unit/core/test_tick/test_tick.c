@@ -30,6 +30,7 @@
 #include "src/ip/ipv6_defines.h"
 #include "src/tcp/tcp_defines.h"
 #include "src/udp/udp_defines.h"
+#include "src/udp/udp_group.h"
 #include "src/udp/udp_pcb.h"
 #include "src/udp/udp_reass.h"
 #include "support/borrows.h"
@@ -2185,4 +2186,104 @@ void test_a_tick_ends_the_old_udp_fragments_of_each_binding(void)
     UdpReass.wait(reass);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(IDEMIP_TIMEOUT_FOREVER, held->until_ms, "the row is still there");
 }
+#endif
+
+#if IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_UDP_GROUPS && IDEMIP_ENABLE_IPV4
+
+#define TICK_GROUP 0xE8010203u
+#define TICK_GROUP_PORT 5004u
+
+// One datagram to the group in a receive buffer. A zero checksum is no checksum, RFC 768.
+static uint16_t fill_group(unsigned slot)
+{
+    const uint16_t len = fill_ip4(slot, TICK_GROUP, 0u);
+    uint8_t *const ip = rx_buf_at(slot) + IDEMIP_ETH_OFF_PAYLOAD;
+    ip[IDEMIP_IP4_OFF_PROTO] = IDEMIP_IP4_PROTO_UDP;
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ip + IDEMIP_IP4_OFF_CKSUM, .val = 0u, .width = MMGR_ENDIAN_16);
+    const uint16_t sum = idemip_cksum(ip, IDEMIP_IPV4_HDR_LEN);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ip + IDEMIP_IP4_OFF_CKSUM, .val = sum, .width = MMGR_ENDIAN_16);
+    idemip_udp_build(ip + IDEMIP_IPV4_HDR_LEN, 4000u, TICK_GROUP_PORT, TICK_TEST_DATA);
+    idemip_udp_set_cksum(ip + IDEMIP_IPV4_HDR_LEN, 0u);
+    return len;
+}
+
+// Each binding of a group has a step of its own, and the frame stays in its buffer until the last one read it.
+void test_the_frame_of_a_group_stays_for_each_binding(void)
+{
+    static uint8_t *udp_mem;
+    static uint8_t *group_mem;
+    static const uint8_t any[4] = {0u};
+    static const uint8_t group[4] = {0xE8u, 1u, 2u, 3u};
+    uint8_t source[4];
+    uint16_t pcb[2];
+    idemip_test_borrow(&udp_mem, IDEMIP_UDP_PCB_BORROW, idemip_owner_udp_pcb);
+    idemip_test_borrow(&group_mem, IDEMIP_UDP_GROUP_BORROW, idemip_owner_udp_group);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = source, .val = REMOTE_IP4, .width = MMGR_ENDIAN_32);
+    UdpPcb.clear(udp_mem);
+    UdpGroup.clear(group_mem);
+    IDEMIP_UDP_GROUP_IO(group_mem)->bind_args.igmp = igmp_mem;
+    UdpGroup.bind(group_mem);
+    UdpPcbIo *const up = IDEMIP_UDP_PCB_IO(udp_mem);
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        up->open_args = (UdpPcbOpenArgs){.ip_version = 4u};
+        UdpPcb.open(udp_mem);
+        pcb[i] = up->index;
+        up->opt_args =
+            (UdpPcbOptArgs){.index = pcb[i], .flags = IDEMIP_UDP_PCB_FLAG_SHARED, .ttl = 1u, .mcast_ttl = 1u};
+        UdpPcb.set_opts(udp_mem);
+        up->bind_args = (UdpPcbAddrArgs){.ip = any, .index = pcb[i], .port = TICK_GROUP_PORT};
+        UdpPcb.bind(udp_mem);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, up->status);
+        IDEMIP_UDP_GROUP_IO(group_mem)->listen_args = (UdpGroupListenArgs){.group = group,
+                                                                           .sources = source,
+                                                                           .pcb = pcb[i],
+                                                                           .nsrc = 1u,
+                                                                           .ip_version = 4u,
+                                                                           .mode = IDEMIP_UDP_GROUP_INCLUDE,
+                                                                           .rand = 1u};
+        UdpGroup.listen(group_mem);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_UDP_GROUP_IO(group_mem)->status);
+    }
+    DispatchIo *const di = IDEMIP_DISPATCH_IO(dispatch_mem);
+    di->bind_args.udp_pcb = udp_mem;
+    di->bind_args.udp_group = group_mem;
+    Dispatch.bind(dispatch_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, di->status);
+
+    const TickIo *const io = IDEMIP_TICK_IO(work_a);
+    for (unsigned stops = 0u; stops < 2u; stops++)
+    {
+        const int before = g_released;
+        const uint16_t len = fill_group(0u);
+        engine_queue(0u, len);
+        open_tick(work_a, 1000u);
+        for (unsigned i = 0u; i < 2u - stops; i++)
+        {
+            Tick.drain(work_a);
+            TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+            TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_DELIVER | ((i == 0u) ? IDEMIP_DISPATCH_ACT_MORE : 0u), di->act);
+            TEST_ASSERT_EQUAL_UINT16(pcb[i], di->pcb);
+            TEST_ASSERT_EQUAL_UINT16_MESSAGE(1u, io->frames, "a frame counts one time");
+            TEST_ASSERT_EQUAL_UINT8(0u, io->netif);
+            TEST_ASSERT_EQUAL_UINT16(0u, io->desc);
+            TEST_ASSERT_EQUAL_UINT16(len, io->len);
+            TEST_ASSERT_EQUAL_INT_MESSAGE(before, g_released, "the engine has the buffer that a binding still reads");
+        }
+        if (stops == 0u)
+        {
+            Tick.drain(work_a);
+            TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, io->status);
+        }
+        else
+        {
+            // A new tick ends the turn of the bindings that did not get the datagram.
+            open_tick(work_a, 1001u);
+            Tick.drain(work_a);
+            TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, io->status);
+        }
+        TEST_ASSERT_EQUAL_INT(before + 1, g_released);
+    }
+}
+
 #endif

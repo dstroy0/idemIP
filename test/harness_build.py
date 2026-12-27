@@ -157,6 +157,35 @@ def logged(command, where, log):
         return subprocess.run(command, cwd=where, stdout=handle, stderr=subprocess.STDOUT, check=False).returncode
 
 
+CRYPTO = re.compile(r'(?:option|add_child_option)\((IDEMIP_ENABLE_\w+) "[^"]*" \$\{IDEMIP_CRYPTO_ALL\}')
+
+
+def lost(cache, defines, options):
+    """The options that a build asked for and does not have. CMake forgets them, with no word, where the name of the compiler
+    is not the one of its cache: it begins again, and each option gets its default ahead of the value of the command."""
+    if "IDEMIP_CRYPTO_ALL=ON" not in defines:
+        return []
+    asked = {one.split("=")[0] for one in defines}
+    off = set(re.findall(r"^(IDEMIP_ENABLE_\w+):BOOL=OFF", cache, re.M))
+    return sorted((off & set(CRYPTO.findall(options))) - asked)
+
+
+def whole_names(defines):
+    """The definitions with the path of the compiler, which is what the cache of CMake has for it."""
+    head = "CMAKE_C_COMPILER="
+    return [head + (shutil.which(one[len(head):]) or one[len(head):]) if one.startswith(head) else one for one in defines]
+
+
+def configured(command, defines, tree, out, log):
+    """The exit code of the configure. A tree that lost an option goes away, and the configure begins with nothing."""
+    code = logged(command, tree, log)
+    cache = os.path.join(tree, out, "CMakeCache.txt")
+    if code == 0 and os.path.isfile(cache) and lost(text_of(cache), defines, text_of(os.path.join(tree, "CMakeLists.txt"))):
+        shutil.rmtree(os.path.join(tree, out))
+        code = logged(command, tree, log)
+    return code
+
+
 def build_one(name, defines, tree, jobs, suites, out="build/all", tested=True):
     """Configure, build and test one set in @p tree. The first step that fails ends the set.
 
@@ -167,6 +196,7 @@ def build_one(name, defines, tree, jobs, suites, out="build/all", tested=True):
     os.makedirs(os.path.dirname(log), exist_ok=True)
     with open(log, "w", encoding="utf-8"):
         pass
+    defines = whole_names(defines)
     configure = ["cmake", "-S", ".", "-B", out, "-G", "Ninja"] + ["-D" + one for one in defines]
     build = ["cmake", "--build", out, "-j", str(jobs)]
     keep_on = ["--", "-k", "0"]
@@ -177,7 +207,7 @@ def build_one(name, defines, tree, jobs, suites, out="build/all", tested=True):
     step = ""
     steps = (("configure", configure), ("build", build + keep_on), ("test", test))
     for step, command in steps[:2] if suites is None or not tested else steps:
-        if logged(command, tree, log) != 0:
+        if (configured(command, defines, tree, out, log) if step == "configure" else logged(command, tree, log)) != 0:
             lines = reasons(text_of(log)) or text_of(log).splitlines()[-15:]
             return Result(name, False, step, lines[-25:] + ["log: " + log], time.monotonic() - begin)
     return Result(name, True, step, [one for one in reasons(text_of(log)) if "tests passed" in one], time.monotonic() - begin)

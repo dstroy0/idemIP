@@ -315,8 +315,9 @@ typedef struct
  *                      report the milliseconds to the earliest deadline of that list
  * @var TickNs::drain   take one frame off a receive ring, or off the loopback interface, and dispatch it. A frame of
  * the loopback interface has no descriptor. The frame of a step is the caller's to read until the next drain or open,
- * and its buffer goes back to the engine then. BUSY once every
- * ring is empty, which moves the phase on.
+ * and its buffer goes back to the engine then. Where a datagram to a group has more than one binding, each binding has
+ * a step of its own with the same frame, and @ref TickIo::frames counts it at the first one alone. BUSY once every ring
+ * is empty, which moves the phase on.
  * @var TickNs::service run one step of one service's tick, in the dependency order above. BUSY once
  *                      the order is through.
  * @var TickNs::flush   take one piece of deferred work: a frame a resolver released, a descriptor a
