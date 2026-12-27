@@ -3016,9 +3016,10 @@ EMBED_STATIC_ASSERT(IDEMIP_IP4_CONFIG_LOCAL_WAIT_MS < 0x80000000u && IDEMIP_IP4_
 /**
  * @brief The data segments that RACK-TLP tracks on one connection, 2 to 255.
  *
- * RFC 8985 sec 4: "For each data segment sent, the sender MUST store its most recent transmission
- * time". Each segment takes ten octets of the TCB. A connection with every slot in use sends no new
- * data until an acknowledgment frees one.
+ * RFC 8985 sec 4 has the sender keep the time of the last transmission of each data segment. The clock
+ * has units of 1 ms, so it is as fine as the section asks where the minimum RTT is above 4 ms. Each
+ * segment takes ten octets of the TCB. A connection with every slot in use sends no new data until an
+ * acknowledgment frees one.
  */
 #ifndef IDEMIP_TCP_RACK_SEGS
 #define IDEMIP_TCP_RACK_SEGS 16u
@@ -3806,7 +3807,7 @@ EMBED_STATIC_ASSERT((IDEMIP_NAT64_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
 #ifndef IDEMIP_PD_PREFERRED_ENTRY_SHIFT
 #define IDEMIP_PD_PREFERRED_ENTRY_SHIFT 5u
 #endif
-// Spans the operand block and the context together: 40 and 12 octets on a target with 8-octet pointers.
+// Spans the operand block and the context together: 40 and 16 octets on a target with 8-octet pointers.
 #ifndef IDEMIP_PD_PREFERRED_CTX_BYTES
 #define IDEMIP_PD_PREFERRED_CTX_BYTES 56u
 #endif

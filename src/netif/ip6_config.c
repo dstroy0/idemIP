@@ -15,6 +15,7 @@
 
 #include "src/core/output.h"
 #include "src/dns/resolver.h"
+#include "src/ip/ip6_addr.h"
 #include "src/ip/ipv6.h"
 #include "src/ms.h"
 #include "src/nd/nd6.h"
@@ -247,19 +248,26 @@ static uint8_t conf6_named_prefixes(const Dhcp6Io *dhcp)
 #endif
 }
 
-// The length of the prefix that the client asks for, where a person gave none.
+// RFC 4862 sec 5.5.3 (d) has an identifier of 64 bits behind the prefix of an address.
+#define CONF6_SLAAC_BITS 64u
+
+// The length of the prefix that the client asks for: the one of a person, else the one that the interfaces of the node
+// need, else the one of one link.
 //
 // RFC 7084 sec 4.2: "and SHOULD be configurable to ask for more."
+// RFC 9762 sec 7.1: "it MUST use the prefix length hint (Section 18.2.4 of [RFC8415]) to request a prefix that is short
+// enough to form addresses via SLAAC."
 static uint8_t conf6_hint(uint8_t *work)
 {
     const Ip6ConfigBindArgs *const cfg = &CONF6_CTX(work)->cfg;
+    uint8_t hint = cfg->cfg->pd_hint_len;
 #if IDEMIP_RUNS_IP6_SUBNETS
-    if (cfg->cfg->pd_hint_len == 0u && cfg->subnets != NULL)
+    if (hint == 0u && cfg->subnets != NULL)
     {
-        return IDEMIP_IP6_SUBNETS_IO(cfg->subnets)->hint_len;
+        hint = IDEMIP_IP6_SUBNETS_IO(cfg->subnets)->hint_len;
     }
 #endif
-    return cfg->cfg->pd_hint_len;
+    return (hint == 0u || hint > CONF6_SLAAC_BITS) ? (uint8_t)CONF6_SLAAC_BITS : hint;
 }
 
 // A router has a prefix with the P flag. RFC 9762 sec 7.1: "the client SHOULD start requesting prefixes via DHCPv6
@@ -275,6 +283,20 @@ static embed_bool conf6_listed(uint8_t *work)
 #endif
 }
 
+// Each prefix of the routers has the P flag, so the addresses of this node come from its own prefix. RFC 9762 sec 7.1:
+// the client "MAY continue to use addresses that are already configured."
+//
+// RFC 9762 sec 7.1: "the client SHOULD NOT request individual IPv6 addresses from DHCPv6"
+static embed_bool conf6_delegates_all(uint8_t *work)
+{
+#if IDEMIP_ENABLE_DHCP6_PD && IDEMIP_ENABLE_PD_PREFERRED
+    return (embed_bool)(conf6_listed(work) && !IDEMIP_PD_PREFERRED_IO(conf6_interface(work)->pd_preferred)->plain);
+#else
+    (void)work;
+    return EMBED_FALSE;
+#endif
+}
+
 // RFC 4861 sec 4.2 has the M flag and the O flag. The terms are flags, so the bitwise form is the same truth with no
 // branch for each one.
 //
@@ -283,12 +305,16 @@ static embed_bool conf6_listed(uint8_t *work)
 // are set to 1 in a received Router Advertisement (RA) message."
 // RFC 7084 sec 4.2: "When the router is attached to the WAN interface link, it MUST act as an IPv6 host for the
 // purposes of stateless [RFC4862] or stateful [RFC3315] interface address assignment."
+// RFC 9762 sec 7.3: "The absence of any PIOs with the P bit does not carry any kind of signal to the opposite and MUST
+// NOT be processed to mean that DHCPv6-PD is absent."
+// RFC 9762 sec 7.3: "MUST NOT disable DHCPv6-PD on the absence of PIOs with the P bit set."
 static Conf6Want conf6_want(uint8_t *work)
 {
     const Ip6ConfigBindArgs *const cfg = &CONF6_CTX(work)->cfg;
     uint8_t *const cache = conf6_interface(work)->nd6;
     Nd6.params_get(cache);
-    const unsigned managed = IDEMIP_ND6_IO(cache)->managed ? 1u : 0u;
+    const unsigned managed = (IDEMIP_ND6_IO(cache)->managed && !conf6_delegates_all(work)) ? 1u : 0u;
+    const unsigned flagged = IDEMIP_ND6_IO(cache)->managed ? 1u : 0u;
     const unsigned always = cfg->always ? 1u : 0u;
     const unsigned stateless = cfg->cfg->stateless ? 1u : 0u;
     const unsigned delegation = cfg->cfg->prefix_delegation ? 1u : 0u;
@@ -296,7 +322,7 @@ static Conf6Want conf6_want(uint8_t *work)
     const unsigned listed = conf6_listed(work) ? 1u : 0u;
     const unsigned other = IDEMIP_ND6_IO(cache)->other ? 1u : 0u;
     return (Conf6Want){.address = (embed_bool)(((managed | (always & ~stateless)) & ~only & 1u) != 0u),
-                       .prefix = (embed_bool)((listed | (delegation & (managed | other | always))) != 0u),
+                       .prefix = (embed_bool)((listed | (delegation & (flagged | other | always))) != 0u),
                        .other = (embed_bool)((other | (always & stateless)) != 0u)};
 }
 
@@ -528,6 +554,8 @@ static Conf6Step conf6_choose_refresh(uint8_t *work)
 //
 // RFC 9915 sec 18.2.12: "the client SHOULD initiate one of the Renew/Reply, Confirm/ Reply, or
 // Information-request/Reply exchanges."
+// RFC 9762 sec 7.1: "the client MUST consider this to be a change in configuration information as described in Section
+// 18.2.12 of [RFC8415]."
 static Conf6Step conf6_choose_list(uint8_t *work)
 {
     const Conf6Ctx *const ctx = CONF6_CTX(work);
@@ -618,10 +646,19 @@ static void conf6_begin_client(uint8_t *work)
     conf6_start(work);
 }
 
-// The client asks for both associations. RFC 9915 sec 18.2.4 has a Renew ask for one with no lease.
+// The client asks for both associations. RFC 9915 sec 18.2.4 has a Renew ask for one with no lease. A client that has
+// no offer yet starts again with what it wants now, so its Solicit has no association that it does not want.
+//
+// RFC 9762 sec 7.1: "it SHOULD NOT include any IA_NA options in Solicit messages [RFC8415]."
 static void conf6_widen(uint8_t *work)
 {
     Conf6Ctx *const ctx = CONF6_CTX(work);
+    if (conf6_client(work)->state == IDEMIP_DHCP6_SOLICITING)
+    {
+        Dhcp6.stop(ctx->cfg.dhcp6);
+        conf6_begin_client(work);
+        return;
+    }
     ctx->mode.prefix_only = EMBED_FALSE;
     ctx->mode.prefix_delegation = EMBED_TRUE;
     ctx->mode.pd_hint_len = conf6_hint(work);
@@ -708,6 +745,9 @@ static void conf6_down(uint8_t *work)
 
 // The link can be a new one. RFC 9915 sec 18.2.12 has the exchange for a client with leases. One that has none yet
 // starts again, because the server that made an offer can be on the last link.
+//
+// RFC 9096 sec 3: "CE routers SHOULD NOT automatically send DHCPv6-PD RELEASE messages upon restart events."
+// RFC 9096 sec 3.1: "CE routers SHOULD NOT automatically send DHCPv6-PD RELEASE messages upon restart events."
 static void conf6_up(uint8_t *work)
 {
     Conf6Ctx *const ctx = CONF6_CTX(work);
@@ -890,6 +930,40 @@ void idemip_ip6_config_request(uint8_t *work)
     }
 }
 
+// The prefixes of a Reply are those of its sender, for rule 5.5 of RFC 6724 sec 5. Another sender of the same prefix
+// has its own row. A table with no room leaves the rule with no word on the prefix.
+//
+// RFC 9762 sec 8: "it SHOULD associate each prefix with the link-local address of the DHCPv6 server or relay from which
+// it received the REPLY packet."
+// RFC 9762 sec 8: "the host SHOULD associate that prefix with all of these addresses."
+static void conf6_associate(uint8_t *work, const uint8_t *from)
+{
+#if IDEMIP_ENABLE_DHCP6_PD && IDEMIP_ENABLE_ND6_SOURCE_ROUTER
+    const Dhcp6Io *const dhcp = conf6_client(work);
+    uint8_t *const cache = conf6_interface(work)->nd6;
+    Nd6Io *const nd = IDEMIP_ND6_IO(cache);
+    const uint8_t count = conf6_named_prefixes(dhcp);
+    if (idemip_ip6_addr_type(from) != IDEMIP_IP6_TYPE_LINK_LOCAL)
+    {
+        return;
+    }
+    nd->tick_args.now_ms = CONF6_CTX(work)->now_ms;
+    for (uint8_t i = 0u; i < count; i++)
+    {
+        const Dhcp6Prefix *const prefix = &dhcp->prefixes[i];
+        nd->prefix_args = (Nd6PrefixArgs){.router = from,
+                                          .prefix = prefix->prefix,
+                                          .lifetime_s = prefix->valid_s,
+                                          .preferred_s = prefix->preferred_s,
+                                          .prefix_len = prefix->len};
+        Nd6.router_prefix_set(cache);
+    }
+#else
+    (void)work;
+    (void)from;
+#endif
+}
+
 // RFC 9915 sec 18.2.10: "the client SHOULD make use of that updated value as soon as possible for its configuration
 // information."
 //
@@ -921,6 +995,10 @@ void idemip_ip6_config_dhcp_in(uint8_t *work)
         ctx->fresh = EMBED_TRUE;
         conf6_servers(work, dhcp->dns, dhcp->dns_count);
         conf6_tell(work, IDEMIP_IP6_CONFIG_EV_LEASE);
+    }
+    if (dhcp->configured)
+    {
+        conf6_associate(work, args->src);
     }
     conf6_subnets(work, conf6_named_prefixes(dhcp), dhcp->configured);
     (void)conf6_follow(work);

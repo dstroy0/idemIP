@@ -36,6 +36,8 @@ static struct
     embed_bool key;      // a Reply has the key for a Reconfigure
     embed_bool stranger; // no address of a Confirm is of this link
     unsigned heard[IDEMIP_DHCP6_RELAY_REPL + 1u];
+    uint8_t hint;        // the prefix-length that the last Solicit asked for
+    const uint8_t *from; // the address that the Replies come from, or null for the router
     uint8_t request[FRAME];
     size_t request_len;
     uint8_t reply[FRAME];
@@ -102,16 +104,17 @@ static void give_reply(uint16_t sum)
     uint8_t *const udp = ip + IDEMIP_IPV6_HDR_LEN;
     const uint16_t len = (uint16_t)(IDEMIP_UDP_HDR_LEN + g_server.reply_len);
     const uint8_t *const dst = link_local(0u);
+    const uint8_t *const src = (g_server.from != NULL) ? g_server.from : g_router;
     TEST_ASSERT_NOT_NULL(dst);
     idemip_eth_build(frame, g_mac[0], g_mac[ROUTER], (uint16_t)IDEMIP_ETHERTYPE_IPV6);
     const IdemIpIp6BuildArgs header = {
-        .src = g_router, .dst = dst, .payload_len = len, .next_hdr = IDEMIP_UDP_PROTO, .hop_limit = 64u};
+        .src = src, .dst = dst, .payload_len = len, .next_hdr = IDEMIP_UDP_PROTO, .hop_limit = 64u};
     idemip_ip6_build(ip, &header);
     udp_write.build(udp, IDEMIP_DHCP6_PORT_SERVER, IDEMIP_DHCP6_PORT_CLIENT, len);
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = udp + IDEMIP_UDP_HDR_LEN, .src = g_server.reply,
                .bytes = g_server.reply_len);
     uint32_t pseudo_sum = 0u;
-    TEST_ASSERT_TRUE(pseudo.accum6(&pseudo_sum, IDEMIP_UDP_PROTO, g_router, dst, len));
+    TEST_ASSERT_TRUE(pseudo.accum6(&pseudo_sum, IDEMIP_UDP_PROTO, src, dst, len));
     idemip_udp_set_cksum(udp, (uint16_t)(idemip_cksum_final(idemip_cksum_accum(pseudo_sum, udp, len)) + sum));
     put_on_wire(ROUTER, frame, (size_t)IDEMIP_ETH_HDR_LEN + IDEMIP_IPV6_HDR_LEN + len);
 }
@@ -211,6 +214,14 @@ static void serve(const uint8_t *frame)
                .bytes = g_server.request_len);
     const uint8_t type = g_server.request[0];
     g_server.heard[type]++;
+    const uint8_t *const wanted = (type == IDEMIP_DHCP6_SOLICIT) ? asked(IDEMIP_DHCP6_OPT_IA_PD) : NULL;
+    if (wanted != NULL)
+    {
+        // Explicit cast narrows the read to its width.
+        const uint16_t octets =
+            (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = wanted + 2u, .width = MMGR_ENDIAN_16);
+        g_server.hint = (octets > 12u) ? wanted[(2u * IDEMIP_DHCP6_OPT_HDR_LEN) + 12u + 8u] : 0u;
+    }
     if (g_server.silent)
     {
         return;
@@ -779,6 +790,12 @@ void test_a_change_of_the_prefixes_waits_for_the_exchange(void)
 // --- the prefixes ---------------------------------------------------------------------
 
 // A router that asks for a prefix by its configuration does that with no word of another router (RFC 9762 sec 7.3).
+//
+// RFC 9762 sec 7.3: "The absence of any PIOs with the P bit does not carry any kind of signal to the opposite and MUST
+// NOT be processed to mean that DHCPv6-PD is absent."
+// RFC 9762 sec 7.3: "MUST NOT disable DHCPv6-PD on the absence of PIOs with the P bit set."
+// RFC 9096 sec 3: "CE routers SHOULD NOT automatically send DHCPv6-PD RELEASE messages upon restart events."
+// RFC 9096 sec 3.1: "CE routers SHOULD NOT automatically send DHCPv6-PD RELEASE messages upon restart events."
 void test_a_node_can_ask_for_a_prefix_by_its_configuration(void)
 {
 #if IDEMIP_ENABLE_DHCP6_PD
@@ -801,6 +818,7 @@ void test_a_node_can_ask_for_a_prefix_by_its_configuration(void)
     run_for(8000u);
     TEST_ASSERT_EQUAL_UINT(1u, heard(IDEMIP_DHCP6_REBIND));
     TEST_ASSERT_EQUAL_UINT(0u, heard(IDEMIP_DHCP6_CONFIRM));
+    TEST_ASSERT_EQUAL_UINT(0u, heard(IDEMIP_DHCP6_RELEASE));
     TEST_ASSERT_NOT_NULL(global(0u));
     // The lifetimes of the prefix end with no server.
     (void)news();
@@ -905,6 +923,9 @@ void test_a_router_with_the_o_flag_starts_the_delegation(void)
 //
 // RFC 9915 sec 17.2: "it SHOULD be sent on the interface associated with the upstream router"
 // RFC 8504 sec 6.2: "Nodes SHOULD support the capability to be assigned a prefix per host as documented in [RFC8273]."
+// RFC 9762 sec 7.1: "it MUST use the prefix length hint (Section 18.2.4 of [RFC8415]) to request a prefix that is short
+// enough to form addresses via SLAAC."
+// RFC 9762 sec 7.1: "the client SHOULD NOT request individual IPv6 addresses from DHCPv6"
 void test_a_router_with_the_p_flag_gives_a_prefix(void)
 {
 #if IDEMIP_ENABLE_DHCP6_PD && IDEMIP_ENABLE_PD_PREFERRED
@@ -915,6 +936,7 @@ void test_a_router_with_the_p_flag_gives_a_prefix(void)
     router_has(0u, 1u, (uint8_t)(PREFIX_LA | P_FLAG), LIFE);
     run_for(6000u);
     TEST_ASSERT_EQUAL_UINT8(1u, client()->prefix_count);
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(64u, g_server.hint, "a prefix that is short enough for SLAAC");
     TEST_ASSERT_NULL(asked(IDEMIP_DHCP6_OPT_IA_NA));
     TEST_ASSERT_NULL(global(0u));
     TEST_ASSERT_EQUAL_UINT(0u, heard(IDEMIP_DHCP6_REBIND));
@@ -934,14 +956,58 @@ void test_a_router_with_the_p_flag_gives_a_prefix(void)
     router_has(0u, 1u, (uint8_t)(PREFIX_LA | P_FLAG), LIFE);
     run_for(6000u);
     TEST_ASSERT_EQUAL_UINT(3u, heard(IDEMIP_DHCP6_REBIND));
-    // Another router has the M flag. The client asks for an address too, and it keeps its prefix.
+    // The M flag is no reason to ask for an address while each prefix has the P flag.
     const unsigned solicits = heard(IDEMIP_DHCP6_SOLICIT);
     router_says(IDEMIP_ICMP6_RA_FLAG_M);
+    run_for(6000u);
+    TEST_ASSERT_EQUAL_UINT(0u, heard(IDEMIP_DHCP6_RENEW));
+    TEST_ASSERT_NULL(global(0u));
+    // A prefix comes with no P flag. The client asks for an address too, and it keeps its prefix.
+    router_has(IDEMIP_ICMP6_RA_FLAG_M, 3u, IDEMIP_ICMP6_ND_PREFIX_FLAG_L, LIFE);
     run_for(6000u);
     TEST_ASSERT_EQUAL_UINT(1u, heard(IDEMIP_DHCP6_RENEW));
     TEST_ASSERT_EQUAL_UINT(solicits, heard(IDEMIP_DHCP6_SOLICIT));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_server.addr, global(0u), IDEMIP_IP6_ADDR_LEN);
     TEST_ASSERT_EQUAL_UINT8(1u, client()->prefix_count);
+#endif
+}
+
+#if IDEMIP_ENABLE_DHCP6_PD && IDEMIP_ENABLE_PD_PREFERRED && IDEMIP_ENABLE_ND6_SOURCE_ROUTER
+// Whether the prefix of the server is one of @p from.
+static embed_bool gave(const uint8_t *from)
+{
+    static const Addr6 addr = {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 0x66u, [15] = 1u};
+    uint8_t *const cache = IDEMIP_NDP_IO(g_host[0].u.ndp)->bind_args.nd6;
+    Nd6Io *const nd = IDEMIP_ND6_IO(cache);
+    nd->tick_args.now_ms = g_now;
+    nd->prefix_args = (Nd6PrefixArgs){.router = from, .prefix = addr};
+    Nd6.router_prefix_find(cache);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nd->status);
+    return nd->advertised;
+}
+#endif
+
+// RFC 9762 sec 8: "When receiving multiple REPLYs carrying the same prefix from distinct link-local addresses, the host
+// SHOULD associate that prefix with all of these addresses." An address that is not link-local is none of a router.
+void test_a_prefix_belongs_to_each_sender_of_a_reply(void)
+{
+#if IDEMIP_ENABLE_DHCP6_PD && IDEMIP_ENABLE_PD_PREFERRED && IDEMIP_ENABLE_ND6_SOURCE_ROUTER
+    static const Addr6 senders[2] = {{0xFEu, 0x80u, [15] = 0xB1u}, {0x20u, 0x01u, 0x0Du, 0xB8u, [15] = 0xB2u}};
+    g_config[0].pd_preferred = g_msg;
+    host_with(&g_plain, EMBED_FALSE);
+    router_has(0u, 1u, (uint8_t)(PREFIX_LA | P_FLAG), LIFE);
+    run_for(6000u);
+    TEST_ASSERT_TRUE(gave(g_router));
+    for (uint8_t i = 0u; i < 2u; i++)
+    {
+        TEST_ASSERT_FALSE(gave(senders[i]));
+        g_server.from = senders[i];
+        router_has(0u, (uint8_t)(i + 2u), (uint8_t)(PREFIX_LA | P_FLAG), LIFE);
+        run_for(6000u);
+        TEST_ASSERT_EQUAL_UINT((unsigned)i + 1u, heard(IDEMIP_DHCP6_REBIND));
+        TEST_ASSERT_EQUAL_INT(i == 0u, gave(senders[i]));
+        TEST_ASSERT_TRUE(gave(g_router));
+    }
 #endif
 }
 
@@ -959,23 +1025,40 @@ void test_a_client_with_an_address_takes_a_prefix_later(void)
 #endif
 }
 
-// The P flag comes while the client has no lease yet, and the Solicit then asks for both.
-void test_a_client_with_no_lease_asks_for_both(void)
+// The P flag comes while the client has no lease yet. The Solicit then asks for both where another prefix has no P
+// flag, and for a prefix alone where each one has it.
+//
+// RFC 9762 sec 7.1: "it SHOULD NOT include any IA_NA options in Solicit messages [RFC8415]."
+void test_a_client_with_no_lease_asks_for_what_the_prefixes_say(void)
 {
 #if IDEMIP_ENABLE_DHCP6_PD && IDEMIP_ENABLE_PD_PREFERRED
-    g_config[0].pd_preferred = g_msg;
-    g_server.silent = EMBED_TRUE;
-    host_with(&g_plain, EMBED_FALSE);
-    router_says(IDEMIP_ICMP6_RA_FLAG_M);
-    run_for(3000u);
-    router_has(IDEMIP_ICMP6_RA_FLAG_M, 1u, (uint8_t)(PREFIX_LA | P_FLAG), LIFE);
-    run_for(1000u);
-    g_server.silent = EMBED_FALSE;
-    run_for(30000u);
-    TEST_ASSERT_EQUAL_UINT8(1u, client()->prefix_count);
-    TEST_ASSERT_NOT_NULL(global(0u));
-    TEST_ASSERT_EQUAL_UINT(0u, heard(IDEMIP_DHCP6_RENEW));
-    TEST_ASSERT_EQUAL_UINT(0u, heard(IDEMIP_DHCP6_REBIND));
+    for (unsigned plain = 0u; plain < 2u; plain++)
+    {
+        setUp();
+        g_config[0].pd_preferred = g_msg;
+        g_server.silent = EMBED_TRUE;
+        host_with(&g_plain, EMBED_FALSE);
+        router_says(IDEMIP_ICMP6_RA_FLAG_M);
+        run_for(3000u);
+        TEST_ASSERT_NOT_NULL(asked(IDEMIP_DHCP6_OPT_IA_NA));
+        router_has(IDEMIP_ICMP6_RA_FLAG_M, 1u, (uint8_t)(PREFIX_LA | P_FLAG), LIFE);
+        if (plain != 0u)
+        {
+            router_has(IDEMIP_ICMP6_RA_FLAG_M, 3u, IDEMIP_ICMP6_ND_PREFIX_FLAG_L, LIFE);
+        }
+        run_for(1000u);
+        // The client has no prefix yet, so a change of the list starts no Rebind.
+        router_has(IDEMIP_ICMP6_RA_FLAG_M, 2u, (uint8_t)(PREFIX_LA | P_FLAG), LIFE);
+        run_for(1000u);
+        g_server.silent = EMBED_FALSE;
+        run_for(30000u);
+        TEST_ASSERT_EQUAL_UINT8(1u, client()->prefix_count);
+        TEST_ASSERT_EQUAL_UINT8(64u, g_server.hint);
+        TEST_ASSERT_EQUAL_INT(plain != 0u, asked(IDEMIP_DHCP6_OPT_IA_NA) != NULL);
+        TEST_ASSERT_EQUAL_INT(plain != 0u, global(0u) != NULL);
+        TEST_ASSERT_EQUAL_UINT(0u, heard(IDEMIP_DHCP6_RENEW));
+        TEST_ASSERT_EQUAL_UINT(0u, heard(IDEMIP_DHCP6_REBIND));
+    }
 #endif
 }
 

@@ -50,6 +50,9 @@ typedef struct
  * @var PdPreferredIo::status      what the call reports: OK, BUSY, or ERR
  * @var PdPreferredIo::until_ms    what wait reports
  * @var PdPreferredIo::prefixes    the prefixes that the list holds
+ * @var PdPreferredIo::plain       a prefix with no P flag is in use, at the last option or tick. With this clear and a
+ *                                 prefix in the list, "all PIOs processed by the client have the P bit set", and the
+ *                                 client "SHOULD NOT request individual IPv6 addresses from DHCPv6" (RFC 9762 sec 7.1)
  * @var PdPreferredIo::ignored     the option says nothing to the list
  * @var PdPreferredIo::changed     the call added a prefix to the list or removed one. A client that holds a delegated
  *                                 prefix "MUST perform a REBIND, unless the list is now empty": that is
@@ -68,6 +71,7 @@ typedef struct
     uint32_t until_ms;
     IdemIpStatus status;
     uint8_t prefixes;
+    embed_bool plain;
     embed_bool ignored;
     embed_bool changed;
     embed_bool started;
@@ -104,7 +108,8 @@ typedef struct
  * RFC 9762 sec 7.3: a list with no prefix has no meaning. A client that runs prefix delegation by its configuration or
  * by default "MUST NOT disable DHCPv6-PD on the absence of PIOs with the P bit set".
  *
- * The other rules of the section are for the caller:
+ * The other rules of the section are for the caller, and src/netif/ip6_config.h, src/nd/ndp.h and
+ * src/netif/ip6_subnets.h have them:
  * - @c IdemIpDhcp6Cfg::pd_hint_len is not 0, and it is short enough for the addresses of SLAAC (sec 7.1).
  * - @c SlaacPrefixArgs::pd_preferred is raised for an option with the P flag (sec 7.1 and sec 9.2).
  * - A delegated prefix that is too long for SLAAC is ignored (sec 7.2).

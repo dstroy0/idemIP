@@ -91,11 +91,11 @@ int main(void)
   run_test(test_a_network_with_no_nat64_has_one_question, "test_a_network_with_no_nat64_has_one_question", 296);
   run_test(test_an_answer_with_another_address_gives_no_prefix, "test_an_answer_with_another_address_gives_no_prefix", 318);
   run_test(test_a_silent_server_has_the_question_again, "test_a_silent_server_has_the_question_again", 330);
-  run_test(test_the_prefix_of_a_router_needs_no_question, "test_the_prefix_of_a_router_needs_no_question", 344);
-  run_test(test_a_new_link_has_a_new_question, "test_a_new_link_has_a_new_question", 379);
-  run_test(test_a_host_that_is_told_so_asks_nothing, "test_a_host_that_is_told_so_asks_nothing", 387);
-  run_test(test_a_host_with_no_server_does_not_ask, "test_a_host_with_no_server_does_not_ask", 397);
-  run_test(test_the_question_of_the_application_stays, "test_the_question_of_the_application_stays", 416);
+  run_test(test_the_prefix_of_a_router_needs_no_question, "test_the_prefix_of_a_router_needs_no_question", 346);
+  run_test(test_a_new_link_has_a_new_question, "test_a_new_link_has_a_new_question", 381);
+  run_test(test_a_host_that_is_told_so_asks_nothing, "test_a_host_that_is_told_so_asks_nothing", 389);
+  run_test(test_a_host_with_no_server_does_not_ask, "test_a_host_with_no_server_does_not_ask", 399);
+  run_test(test_the_question_of_the_application_stays, "test_the_question_of_the_application_stays", 418);
 
   return UNITY_END();
 }

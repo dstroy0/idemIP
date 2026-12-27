@@ -3260,6 +3260,8 @@ static size_t build_ip6_dstopts(uint8_t *f, size_t off, uint8_t opt_type)
 // This library recognizes only the two padding options sec 4.2 says "must be recognized by all IPv6
 // implementations", so every other type takes its own action bits. Nothing walked the options at all,
 // so all four behaved as 00 and the packet was delivered whatever it carried.
+//
+// RFC 9673 sec 5.1: "Hosts SHOULD process the Hop-by-Hop Options header in received packets."
 void test_an_option_the_node_refuses_discards_the_packet(void)
 {
     static const uint8_t discarding[] = {

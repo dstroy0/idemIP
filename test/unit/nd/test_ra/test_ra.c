@@ -666,6 +666,12 @@ void test_the_wait_ends_with_the_next_message(void)
 // the sender and ignored by the receiver."
 // RFC 7084 sec 4.3: "The IPv6 CE router MUST support providing DNS information in the Router Advertisement Recursive
 // DNS Server (RDNSS) and DNS Search List options."
+// RFC 8781 sec 4: "The sender MUST set the length to 2."
+// RFC 8781 sec 4.1: "Router vendors SHOULD allow administrators to specify nonzero lifetime values that are not
+// divisible by 8."
+// RFC 8781 sec 4.1: "the router SHOULD round the provided value up to the nearest integer that is divisible by 8 and
+// smaller than 65536"
+// RFC 8781 sec 4.1: "is less than 8, then the Scaled Lifetime field SHOULD be set to 1."
 void test_each_kind_of_item_goes_out_as_its_option(void)
 {
     static const uint8_t long_route[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 0, 0xAB, 0xFF, 0xFF};
@@ -687,6 +693,7 @@ void test_each_kind_of_item_goes_out_as_its_option(void)
         {.prefix = server, .valid_s = 400u, .kind = IDEMIP_RA_DNS},
         {.prefix = g_pfx[1], .valid_s = 9u, .kind = IDEMIP_RA_NAT64, .len = 64u},
         {.prefix = g_pfx[1], .valid_s = IDEMIP_RA_INFINITY, .kind = IDEMIP_RA_NAT64, .len = 96u},
+        {.prefix = g_pfx[0], .valid_s = 1u, .kind = IDEMIP_RA_NAT64, .len = 96u},
     };
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, bind(&g_cfg));
     for (size_t i = 0u; i < sizeof args / sizeof args[0]; i++)
@@ -741,6 +748,10 @@ void test_each_kind_of_item_goes_out_as_its_option(void)
     TEST_ASSERT_EQUAL_HEX16(
         65528u, (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = opt + 2, .width = MMGR_ENDIAN_16));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_pfx[1], opt + 4, 12u);
+    // A lifetime below 8 seconds has the Scaled Lifetime 1.
+    TEST_ASSERT_EQUAL_HEX16(1u << 3u, (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                           .src = out_opt(IDEMIP_NAT64_OPT_TYPE, 2u) + 2,
+                                                           .width = MMGR_ENDIAN_16));
 }
 
 // Sec 6.2.3: "multiple advertisements can be sent, each containing a subset of the options." Together they have each
@@ -827,6 +838,19 @@ static void expect_lifetimes(uint32_t now_ms, uint32_t valid, uint32_t preferred
 
 // Sec 3.3: the lifetimes "MUST NOT span past the remaining preferred and valid lifetimes" of the delegated prefix, and
 // sec 3.4 holds them to ND_VALID_LIMIT and ND_PREFERRED_LIMIT. At its end the prefix leaves the messages.
+//
+// RFC 9096 sec 3: "CE routers MUST NOT advertise prefixes via SLAAC or assign addresses or delegate prefixes via DHCPv6
+// on the LAN side using lifetimes that exceed the remaining lifetimes of the corresponding prefixes learned on the WAN
+// side via DHCPv6-PD."
+// RFC 9096 sec 3: "CE routers SHOULD advertise capped SLAAC option lifetimes"
+// RFC 9096 sec 3.3: "advertised in PIOs by the CE router MUST be dynamically adjusted such that they never span past
+// the remaining preferred and valid lifetimes of the corresponding prefixes delegated via DHCPv6-PD on the WAN side."
+// RFC 9096 sec 3.4: "CE routers SHOULD override the default lifetime values of Neighbor Discovery options that depend
+// in any way on changes in the prefix employed for address configuration on the LAN side"
+// RFC 9096 sec 3.4: "CE routers SHOULD also set the PIO"
+// RFC 9096 sec 3.4: "SHOULD be set to the lesser of the longest remaining valid lifetime of a prefix (leased via DHCPv6
+// on the WAN side) and ND_VALID_LIMIT"
+// RFC 9096 sec 3.4: "CE routers SHOULD use shorter values for the"
 void test_the_lifetimes_of_a_delegated_prefix_run_down(void)
 {
     g_cfg.valid_max_s = IDEMIP_RA_VALID_LIMIT_S;
@@ -856,6 +880,10 @@ void test_the_lifetimes_of_a_delegated_prefix_run_down(void)
 }
 
 // Sec 3.5: a stale prefix goes out with both lifetimes at 0 and its flags as they were, until no host can hold it.
+//
+// RFC 9096 sec 3: "CE routers MUST signal stale configuration information as specified in Section 3.5."
+// RFC 9096 sec 3.5: "MUST be performed for at least the"
+// RFC 9096 sec 3.5: "The CE router MUST advertise this information with unsolicited Router Advertisement messages"
 void test_a_stale_prefix_goes_out_until_no_host_holds_it(void)
 {
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, bind(&g_cfg));
@@ -1006,6 +1034,9 @@ void test_a_check_compares_the_lifetimes_of_a_prefix(void)
 }
 
 // RFC 8781 sec 5.2, for a router that has a NAT64 prefix.
+//
+// RFC 8781 sec 5.2: "Routers SHOULD inspect valid PREF64 options received on a given link and verify the consistency."
+// RFC 8781 sec 5.2: "Routers SHOULD check and compare the following information"
 void test_a_check_compares_the_nat64_prefixes(void)
 {
     RaItemArgs args = {.prefix = g_pfx[0], .valid_s = 800u, .kind = IDEMIP_RA_NAT64, .len = 96u};
@@ -1039,6 +1070,10 @@ void test_a_check_compares_the_nat64_prefixes(void)
 
 // RFC 9762 sec 6: "Routers SHOULD set the P flag to zero by default", and "Routers MUST allow the P flag to be
 // configured separately from the A flag". sec 5 puts it at 0x10, after the L, A and R flags.
+//
+// RFC 9762 sec 6: "and SHOULD allow the operator to set the P flag value for any given prefix advertised in a PIO."
+// RFC 9762 sec 6: "enabling or disabling the P flag MUST NOT trigger automatic changes in the A flag value set by the
+// router."
 void test_rfc9762_the_p_flag_is_separate_from_the_a_flag(void)
 {
     const uint8_t p_flag = IDEMIP_ENABLE_PD_PREFERRED ? IDEMIP_ICMP6_ND_PREFIX_FLAG_P : 0u;

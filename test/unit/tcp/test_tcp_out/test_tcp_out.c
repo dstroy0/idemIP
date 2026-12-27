@@ -2378,6 +2378,12 @@ void test_with_sack_a_new_loss_recovery_waits_until_highack_reaches_recoverypoin
 // "An incoming cumulative ACK for a sequence number greater than RecoveryPoint signals the end of loss
 // recovery". Without RFC 9937 the window keeps the value of step (4.2) through the whole phase. RFC
 // 9937 sec 6.4 sets it to ssthresh at the end.
+//
+// RFC 6675 sec 5: "Once a TCP is in the loss recovery phase, the following procedure MUST be used for each arriving
+// ACK"
+// RFC 6675 sec 5: "signals the end of loss recovery, and the loss recovery phase MUST be terminated."
+// RFC 6675 sec 5: "Any information contained in the scoreboard for sequence numbers greater than the new value of
+// HighACK SHOULD NOT be cleared when leaving the loss recovery phase."
 void test_with_sack_a_cumulative_ack_past_recoverypoint_ends_loss_recovery_and_keeps_cwnd(void)
 {
 #if IDEMIP_ENABLE_TCP_RACK
@@ -2402,11 +2408,17 @@ void test_with_sack_a_cumulative_ack_past_recoverypoint_ends_loss_recovery_and_k
     TEST_ASSERT_EQUAL_UINT32((IDEMIP_ENABLE_TCP_PRR && !IDEMIP_ENABLE_TCP_CUBIC) ? 5424u : CC_CUT(8000u),
                              IO(work_a)->ctl.cwnd);
 
+    // A range of new data above RecoveryPoint stays.
     IO(work_a)->vars.snd_una = 10000u;
+    IO(work_a)->vars.snd_nxt = 12000u;
+    sacked(work_a, 0u, 11000u, 11500u);
     TcpOut.cc_recover(work_a);
     TEST_ASSERT_TRUE_MESSAGE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) == 0u,
                              "an ACK past RecoveryPoint did not end loss recovery");
     TEST_ASSERT_EQUAL_UINT32(CC_CUT(8000u), IO(work_a)->ctl.cwnd);
+    TEST_ASSERT_EQUAL_UINT8(1u, IO(work_a)->ctl.sacked_count);
+    TEST_ASSERT_EQUAL_UINT32(11000u, IO(work_a)->ctl.sacked_left[0]);
+    TEST_ASSERT_EQUAL_UINT32(11500u, IO(work_a)->ctl.sacked_right[0]);
 #endif
 }
 
@@ -2472,6 +2484,21 @@ void test_sack_next_out_of_loss_recovery_sends_new_data_while_cwnd_less_pipe_all
 // (C) in loss recovery, NextSeg () in the order of its rules. Rule (1) takes the lost hole above
 // HighRxt, rule (2) new data, and rule (3) a hole that is not lost. (C.2) moves HighRxt past each
 // retransmission, so SetPipe () counts it and NextSeg () goes on to the next hole.
+//
+// RFC 6675 sec 4: "MUST set the "pipe" variable to an estimate of the number of octets that are currently in transit
+// between the TCP sender and the TCP receiver."
+// RFC 6675 sec 4: "NextSeg () MUST return the sequence number range of the next segment that is to be transmitted"
+// RFC 6675 sec 4: "the sequence range of one segment of up to SMSS octets starting with S2 MUST be returned."
+// RFC 6675 sec 4: "the sequence range of one segment of up to SMSS octets of previously unsent data starting with
+// sequence number HighData+1 MUST be returned."
+// RFC 6675 sec 4: "then one segment of up to SMSS octets starting with S3 SHOULD be returned."
+// RFC 6675 sec 4: "If the conditions for each of (1), (2), (3), and (4) are not met, then NextSeg () MUST indicate
+// failure, and no segment is returned."
+// RFC 6675 sec 5: "the sender SHOULD transmit one or more segments as follows"
+// RFC 6675 sec 5: "The scoreboard MUST be queried via NextSeg () for the sequence number range of the next segment to
+// transmit"
+// RFC 6675 sec 5: "HighRxt MUST be set to the highest sequence number of the retransmitted segment"
+// RFC 6675 sec 9: "Rule (3) of NextSeg() has been changed from MAY to SHOULD"
 void test_sack_next_in_loss_recovery_takes_nextseg_rules_1_2_and_3_in_order(void)
 {
 #if IDEMIP_ENABLE_TCP_RACK
@@ -2826,12 +2853,16 @@ void test_prr_holds_back_a_sender_ahead_of_its_share_and_bounds_cwnd(void)
 //
 // RFC 2018 sec 5.1: "when a retransmit timeout occurs the data sender MUST ignore prior SACK information in determining
 // which data to retransmit."
+// RFC 6675 sec 5.1: "Additionally, a TCP sender MUST"
+// RFC 6675 sec 5.1: "RecoveryPoint MUST be set to HighData."
+// RFC 6675 sec 5.1: "the new value of RecoveryPoint MUST be preserved"
 void test_a_retransmission_timeout_expunges_the_scoreboard(void)
 {
     sack_conn(work_a);
     sacked(work_a, 0u, 2500u, 3000u);
     IO(work_a)->ctl.flags |= (uint16_t)(IDEMIP_TCP_CTL_RECOVERY | IDEMIP_TCP_CTL_RESCUE_SET);
     TcpOut.rtx_expire(work_a);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(9999u, IO(work_a)->ctl.recover, "RecoveryPoint is not HighData");
     TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->ctl.sacked_count);
     TEST_ASSERT_EQUAL_UINT16((uint16_t)(IDEMIP_TCP_CTL_SACK_OK | IDEMIP_TCP_CTL_RECOVER_SET), IO(work_a)->ctl.flags);
 }
@@ -2969,6 +3000,7 @@ void test_an_acknowledged_full_sized_packet_is_an_implicit_probe_and_convergence
 // satisfied before sending a probe."
 // RFC 4821 sec 7.4: "the sender SHOULD have enough data queued and sufficient receiver window to send the probe plus at
 // least Tcprexmtthresh"
+// RFC 8900 sec 6.2: "Software libraries SHOULD include provision for PLPMTUD for each supported transport protocol."
 void test_a_probe_goes_only_when_each_rfc_4821_precondition_holds(void)
 {
     upward_conn(work_a);
@@ -3940,6 +3972,9 @@ void test_rack_leaves_a_connection_without_sack_alone(void)
 // sec 6.1: "Upon transmitting a new segment ... record the time in Segment.xmit_ts and set
 // Segment.lost to FALSE." sec 7.2 starts the PTO after new data: 2*SRTT, and TLP.max_ack_delay of 200
 // more with one segment in flight. The RTO stops. A segment past octets that went out unrecorded is ERR.
+//
+// RFC 8985 sec 8: "When arming a RACK reordering timer or TLP PTO timer, the sender SHOULD cancel any other pending
+// timers."
 void test_rack_sent_records_each_segment_and_starts_the_pto(void)
 {
     rack_conn(work_a);
@@ -4031,6 +4066,10 @@ static void hole_flight(uint8_t *w)
 // reordering was seen and one segment is SACKed, so the window is RACK.min_RTT/4, 45. The two segments
 // sent before RACK.segment wait, the later one until 1010 + 180 + 45. The fourth went after it. New data
 // starts no PTO while a segment is SACKed.
+//
+// RFC 8985 sec 3.3.2: "Otherwise, the reordering window SHOULD start from a small fraction of the round-trip time or
+// zero if no round-trip time estimate is available."
+// RFC 8985 sec 6.2: "For timely loss detection, it is RECOMMENDED that the sender install a reordering timer."
 void test_a_sack_arms_the_reordering_timer_for_the_segments_sent_before_it(void)
 {
     hole_flight(work_a);
@@ -4057,6 +4096,8 @@ void test_a_sack_arms_the_reordering_timer_for_the_segments_sent_before_it(void)
 // retransmit of the first segment, with the ssthresh of a congestion event. RFC 9937 sets cwnd to the
 // inflight of 500 and the forced SMSS. Without RFC 9937, RFC 6675 step (4.2) sets cwnd to ssthresh. The
 // RTO takes over, and CWR is owed.
+//
+// RFC 8985 sec 1: "it is RECOMMENDED as an alternative to that earlier approach."
 void test_the_reordering_timer_marks_the_late_segments_lost_and_starts_recovery(void)
 {
     hole_flight(work_a);
@@ -4086,6 +4127,9 @@ void test_the_reordering_timer_marks_the_late_segments_lost_and_starts_recovery(
 // so step 2 takes no RTT from it. sack_next gives the second lost segment once cwnd less inflight
 // allows. The second retransmission comes back at 1600, and the fourth segment, sent at 1030, is lost
 // too. A loss in the same recovery takes no second response.
+//
+// RFC 8985 sec 9.3: "A segment marked as lost by RACK-TLP MUST NOT be retransmitted until congestion control deems this
+// appropriate."
 void test_a_recovery_retransmits_what_rack_marked_lost_as_cwnd_allows(void)
 {
     hole_flight(work_a);
@@ -4221,6 +4265,9 @@ void test_a_segment_delivered_below_rack_fack_shows_reordering(void)
 // RACK.dsack_round = SND.NXT RACK.reo_wnd_mult += 1 RACK.reo_wnd_persist = 16". A second D-SACK in
 // the round changes nothing, and one after SND.UNA passes the round opens the next. The multiplier
 // stops at 255.
+//
+// RFC 8985 sec 3.3.2: "The RACK reordering window SHOULD adaptively increase"
+// RFC 8985 sec 4: "RACK DSACK-based reordering window adaptation is RECOMMENDED but is not required."
 void test_a_dsack_widens_the_reordering_window_once_in_each_round(void)
 {
     rack_conn(work_a);
@@ -4263,6 +4310,9 @@ void test_the_widened_window_resets_after_the_recoveries_that_it_persists_for(vo
 // "If RACK.reordering_seen is FALSE: ... Else if RACK.segs_sacked >= DupThresh: Return 0". Three SACKed
 // segments leave no window, so the two before them are lost at once, and the fast retransmit goes with
 // the ACK.
+//
+// RFC 8985 sec 3.3.2: "The reordering window SHOULD be set to zero if no reordering has been observed on the connection
+// so far"
 void test_three_sacked_segments_leave_no_reordering_window(void)
 {
     rack_conn(work_a);
@@ -4277,10 +4327,24 @@ void test_three_sacked_segments_leave_no_reordering_window(void)
     TEST_ASSERT_EQUAL_UINT32(4499u, IO(work_a)->ctl.recover);
     TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_TIMER_NONE, IO(work_a)->ctl.rack_timer);
     TEST_ASSERT_EQUAL_UINT32(2200u, IO(work_a)->ctl.rtx_deadline);
+
+    // With reordering seen, the window is a quarter of the minimum RTT of 160, and the second segment has 10 ms more.
+    rack_conn(work_a);
+    rack_flight(work_a, 5u, 1000u, 10u);
+    IO(work_a)->ctl.rack_flags |= (uint8_t)IDEMIP_TCP_RACK_REORDERING;
+    sacked(work_a, 0u, 3000u, 4500u);
+    rack_ack_at(work_a, 2000u, 1200u);
+    TEST_ASSERT_TRUE(SEG_HAS(work_a, 0u, IDEMIP_TCP_RACK_SEG_LOST));
+    TEST_ASSERT_FALSE(SEG_HAS(work_a, 1u, IDEMIP_TCP_RACK_SEG_LOST));
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_TIMER_REO, IO(work_a)->ctl.rack_timer);
+    TEST_ASSERT_EQUAL_UINT32(1210u, IO(work_a)->ctl.rack_deadline);
 }
 
 // RACK.reo_wnd is "min(RACK.reo_wnd_mult * RACK.min_RTT / 4, SRTT)". A measurement above RACK.min_RTT
 // inside its window leaves it.
+//
+// RFC 8985 sec 3.3.2: "The RACK reordering window MUST be bounded"
+// RFC 8985 sec 3.3.2: "this bound SHOULD be SRTT."
 void test_srtt_caps_the_reordering_window(void)
 {
     rack_conn(work_a);
@@ -4400,6 +4464,11 @@ void test_a_valid_retransmission_is_rack_segment(void)
 // transmission or the start of the connection". With none, the PTO sends no probe, and "the sender
 // MUST re-arm the RTO timer, not the PTO timer, if the FlightSize is not zero". With no segment in the
 // table there is no probe, and with nothing in flight no RTO.
+//
+// RFC 8985 sec 7.3: "the sender MUST check whether both of the following conditions are met before sending a loss
+// probe"
+// RFC 8985 sec 7.3: "then the sender MUST skip sending a loss probe"
+// RFC 8985 sec 7.3: "MUST proceed to re-arm the RTO timer, as specified at the end of this section."
 void test_a_pto_with_no_rtt_measurement_sends_no_probe(void)
 {
     rack_conn(work_a);
@@ -4428,6 +4497,11 @@ void test_a_pto_with_no_rtt_measurement_sends_no_probe(void)
 // window allows". The PTO after the ACK, with one segment in flight, is 2*SRTT + TLP.max_ack_delay. The
 // entry records the probe. A second probe waits for the first: "there is no other previous loss probe
 // still in flight". The ACK of the probe ends the episode: "If not TLP.is_retrans: TLP.end_seq = None".
+//
+// RFC 8985 sec 7.3: "The sender MUST follow the RACK transmission procedures"
+// RFC 8985 sec 7.3: "the sender MUST check whether both of the following conditions are met before sending a loss
+// probe"
+// RFC 8985 sec 7.3: "then the sender MUST skip sending a loss probe"
 void test_a_pto_sends_new_data_as_the_loss_probe(void)
 {
     rack_conn(work_a);
@@ -4520,6 +4594,9 @@ void test_a_duplicate_ack_of_the_probe_ends_the_episode_with_no_response(void)
 
 // "Else If ACK's ack. number > TLP.end_seq: TLP.end_seq = None /* Repaired the single loss */". The
 // sender "SHOULD invoke a congestion control response equivalent to a fast recovery", and owes CWR.
+//
+// RFC 8985 sec 7.4.2: "it MUST assume that the original data segment, the TLP retransmission, or a corresponding ACK
+// was lost for congestion control purposes."
 void test_an_ack_past_the_probe_with_no_sign_of_both_copies_reduces_cwnd(void)
 {
     probe_retransmission(work_a);
@@ -4845,6 +4922,9 @@ static void rack_prr_recovery(uint8_t *w)
 // passed out. At or below it, "SndCnt = MAX(prr_delivered - prr_out, DeliveredData)", "SndCnt += SMSS"
 // on a SafeACK, and "SndCnt = MIN(ssthresh - inflight, SndCnt)". A RecoverFS of 0 takes the second
 // rule, and cwnd holds to 32 bits.
+//
+// RFC 8985 sec 9.3: "is RECOMMENDED for the specific congestion control actions taken upon the losses detected by RACK-
+// TLP."
 void test_rack_paces_its_recovery_with_prr(void)
 {
     rack_prr_recovery(work_a);

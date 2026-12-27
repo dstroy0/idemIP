@@ -29,6 +29,7 @@ void tearDown(void)
 // RFC 7084 sec 4.3: "An IPv6 CE router MUST advertise itself as a router for the delegated prefix(es)"
 // RFC 7084 sec 4.3: "the Prefix Information option's A and L flags MUST be set to 1 by default."
 // RFC 7084 sec 4.3: "The IPv6 CE router MUST make each LAN interface an advertising interface according to [RFC4861]."
+// RFC 9762 sec 7.2: "the client SHOULD accept it, allocate one or more longer prefixes suitable for SLAAC"
 void test_a_delegated_prefix_gives_the_link_its_subnet(void)
 {
     delegated();
@@ -111,11 +112,47 @@ void test_the_router_uses_the_address_of_its_delegated_prefix(void)
     TEST_ASSERT_EQUAL_UINT(1u, answers);
 }
 
+// RFC 9762 sec 7.5 and sec 8: an address of a delegated prefix counts for the link that the prefix came by, and the
+// prefix is one of the router that sent the Reply. So a packet through that router has it as its source (RFC 6724 sec 5
+// rule 5.5), and the address of the server for the link has no such prefix. A packet to the host keeps the address of
+// its own link.
+//
+// RFC 9762 sec 7.5: "it SHOULD treat those addresses as if they were assigned to the interface on which the prefix was
+// received."
+// RFC 9762 sec 8: "it SHOULD associate each prefix with the link-local address of the DHCPv6 server or relay from which
+// it received the REPLY packet."
+void test_a_delegated_prefix_belongs_to_the_router_that_gave_it(void)
+{
+#if IDEMIP_ENABLE_ND6_SOURCE_ROUTER
+    static const Addr6 link = {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 0x55u};
+    delegated();
+    TEST_ASSERT_NOT_NULL(address(WAN, link, EMBED_FALSE));
+    Addr6 host;
+    copy_addr(host, address(HOST, g_first, EMBED_FALSE));
+    Addr6 ours;
+    copy_addr(ours, address(LAN, g_first, EMBED_FALSE));
+    OutputIo *const out = IDEMIP_OUTPUT_IO(g_node[0].output);
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        out->now_ms = g_now;
+        out->path6_args = (OutputPath6Args){.dst = (i == 0u) ? g_far : host, .netif = IDEMIP_OUTPUT_NETIF_ANY};
+        Output.path6(g_node[0].output);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
+        TEST_ASSERT_EQUAL_UINT8((i == 0u) ? index_of(WAN) : index_of(LAN), out->netif);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(ours, out->src6, IDEMIP_IP6_ADDR_LEN);
+    }
+#else
+    TEST_IGNORE_MESSAGE("the build keeps no prefix of a router");
+#endif
+}
+
 // RFC 7084 sec 4.2 WPD-5: "the next hop for the prefix(es) delegated to the CE router should be the null destination."
 // The provider and the host each get an error, and no packet goes back to where it came from.
 //
 // RFC 7084 sec 4.2: "The IPv6 CE router SHOULD send an ICMPv6 Destination Unreachable message in accordance with
 // Section 3.1 of [RFC4443] back to the source of the packet, if the packet is to be dropped due to this rule."
+// RFC 9762 sec 7.2: "The client MUST NOT send or forward packets with destination addresses within a delegated prefix
+// to the interface that it obtained the prefix on"
 void test_the_rest_of_a_delegated_prefix_has_no_route(void)
 {
     delegated();
@@ -195,6 +232,8 @@ void test_an_excluded_prefix_is_on_no_link_of_the_router(void)
 
 // RFC 7084 sec 4.2 WPD-3: "If the delegated prefix is too small to address all of its interfaces, the IPv6 CE router
 // SHOULD log a system management error."
+//
+// RFC 9762 sec 7.2: "If the delegated prefix is too long to be used for SLAAC, the client MUST ignore it"
 void test_a_prefix_that_is_too_small_is_news(void)
 {
     g_server.prefix[0].len = 72u;
@@ -249,6 +288,7 @@ void test_a_prefix_of_64_bits_is_the_subnet(void)
 // preferred and valid lifetimes, respectively, for the delegated prefix at any time."
 // RFC 9915 sec 18.2.10.1: "the preferred and valid lifetimes of those addresses MUST be no longer than the remaining
 // preferred and valid lifetimes, respectively, for the delegated prefix at any time."
+// RFC 9096 sec 3.3: "the advertised preferred and valid lifetimes MUST NOT exceed the"
 void test_the_lifetimes_run_down_with_the_prefix(void)
 {
     g_server.prefix[0].valid_s = 7000u;
@@ -570,6 +610,9 @@ void test_a_prefix_waits_for_the_interface(void)
 }
 
 // Another node has the address of the router in the subnet. RFC 7217 sec 6 has the next identifier for it.
+//
+// RFC 9762 sec 7.2: "it MUST act as though the addresses were assigned to that interface for the purposes of Neighbor
+// Discovery and Duplicate Address Detection."
 void test_the_address_of_the_router_has_a_test(void)
 {
     g_lone = EMBED_TRUE;
@@ -683,6 +726,7 @@ void test_the_table_of_the_prefixes_has_a_bound(void)
 //
 // RFC 7084 sec 4.2: "it MUST ask for a prefix large enough to assign one /64 for each of its interfaces, rounded up to
 // the nearest nibble"
+// RFC 9762 sec 7.2: "That interface MUST NOT be the interface the prefix is obtained from."
 void test_the_hint_has_room_for_each_interface(void)
 {
     nodes_up();
@@ -713,6 +757,11 @@ void test_a_person_can_ask_for_a_larger_prefix(void)
     g_client.pd_hint_len = 48u;
     delegated();
     TEST_ASSERT_EQUAL_UINT8(48u, g_server.asked_len);
+    // RFC 9762 sec 7.1: the prefix of the hint is short enough for SLAAC, whatever a person asks for.
+    setUp();
+    g_client.pd_hint_len = 80u;
+    delegated();
+    TEST_ASSERT_EQUAL_UINT8(64u, g_server.asked_len);
 }
 
 void test_a_call_with_a_missing_part_is_refused(void)

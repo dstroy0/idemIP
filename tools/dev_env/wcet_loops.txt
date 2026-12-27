@@ -529,6 +529,9 @@ conf_route | for uint8_t i = 0u; i < ctx->route_count; i++ | define | IDEMIP_DHC
 conf_defaults | for IrdpHost.change(ctx->cfg.irdp_host); list->status == IDEMIP_OK; IrdpHost.change(ctx->cfg.irdp_host) | define | 2 * IDEMIP_IRDP_HOST_ROUTERS | a row says one time that a router went and one time that one came
 conf_advertised | for uint8_t i = 0u; i < count; i++ | config | 255 | the count of the configuration has one octet
 
+[src/netif/ip6_config.c]
+conf6_associate | for uint8_t i = 0u; i < count; i++ | table | IDEMIP_DHCP6_PD_MAX | the prefixes that the client has and the ones that a Reply ended are in one table
+
 [src/netif/ip6_subnets.c]
 subs_step | while (set & ((uint32_t)1u << index)) == 0u | constant | 32 | the bits of a set that is not empty
 idemip_ip6_subnets_if_bind | while ((uint32_t)1u << bits) < ctx->numbers | constant | 8 | four bits of a word each turn

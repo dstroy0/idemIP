@@ -727,6 +727,9 @@ void test_query_takes_any_id_in_the_full_range(void)
 
 // RFC 7766 sec 6.2.1: "clients MUST NOT reuse the DNS Message ID of an in-flight query on that connection in order to
 // avoid Message ID collisions." The caller draws each ID, and a draw can give the one of a question that is out.
+//
+// RFC 1035 sec 7.1: "Since a resolver must be able to multiplex multiple requests if it is to perform its function
+// efficiently"
 void test_two_questions_that_are_out_have_two_ids(void)
 {
     static const char *const names[] = {"a.example", "b.example", "c.example", "d.example"};
@@ -759,6 +762,9 @@ void test_two_questions_that_are_out_have_two_ids(void)
 
 // RFC 1035 sec 2.3.4 size limits: "labels 63 octets or less". A 64 octet label cannot be encoded,
 // since sec 4.1.4 spends the two high bits of a length octet on the pointer form.
+//
+// RFC 1035 sec 2.3.1: "Labels must be 63 characters or less."
+// RFC 1035 sec 3.1: "The high order two bits of every length octet must be zero"
 void test_query_refuses_a_label_past_sixty_three_octets(void)
 {
     static char big[80];
@@ -977,6 +983,7 @@ void test_query_is_busy_when_every_slot_is_taken(void)
 //
 // RFC 1123 sec 6.1.2.2: "if the requestor is only interested in Internet data types, QCLASS=IN MUST be used."
 // RFC 1123 sec 6.1.2.3: "Unused fields in a query or response message MUST be zero."
+// RFC 1035 sec 2.3: "he must observe these conventions in ALL behavior observed from other hosts."
 void test_build_writes_the_header_and_question_the_rfc_prints(void)
 {
     uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
@@ -1324,6 +1331,8 @@ void test_a_response_to_a_question_not_yet_sent_is_refused(void)
 
 // The figure prints "1  1|                20" as a pointer to the name at 20, so a record's owner
 // written as a pointer at the echoed QNAME is that name.
+//
+// RFC 1035 sec 4.1.4: "the label must begin with two zero bits because labels are restricted to 63 octets or less."
 void test_a_pointer_at_the_question_name_is_followed(void)
 {
     uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
@@ -1930,6 +1939,9 @@ void test_a_second_answer_replaces_the_cached_one_rather_than_joining_it(void)
 }
 
 // A cached answer is matched case insensitively (sec 2.3.3), and only for the type it was given.
+//
+// RFC 1035 sec 3.1: "Name servers and resolvers must compare labels in a case-insensitive manner (i.e., A=a), assuming
+// ASCII with zero parity."
 void test_lookup_matches_the_name_case_insensitively_and_the_type_exactly(void)
 {
     uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
@@ -1951,8 +1963,29 @@ void test_lookup_matches_the_name_case_insensitively_and_the_type_exactly(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_DNS_IO(work_a)->status);
 }
 
+// Sec 3.1: "Non-alphabetic codes must match exactly." The code before A and the one after Z have no other case. Sec
+// 2.3.3 has the question go out in the case that the caller gave.
+//
+// RFC 1035 sec 2.3.3: "Loss of case sensitive data must be minimized."
+// RFC 1035 sec 3.1: "Non-alphabetic codes must match exactly."
+void test_a_name_keeps_its_case_and_no_other_code_has_one(void)
+{
+    static const char *const other[] = {"a`Z{.com", "a@Z[.com", "A@z[.COM"};
+    const uint8_t slot = ask(work_a, "a@Z[.com", IDEMIP_DNS_TYPE_A);
+    put_on_the_wire(work_a, slot);
+    TEST_ASSERT_EQUAL_MEMORY("a@Z[", g_out + OFF_QNAME + 1u, 4);
+    for (size_t i = 0u; i < sizeof other / sizeof other[0]; i++)
+    {
+        look(work_a, other[i], IDEMIP_DNS_TYPE_A);
+        TEST_ASSERT_EQUAL_UINT8((i == 0u) ? IDEMIP_DNS_QUERIES : slot, IDEMIP_DNS_IO(work_a)->query);
+    }
+}
+
 // A name nobody has asked about is BUSY with no question named, and one being worked on is BUSY with
 // its slot named, which is how a caller tells the two apart.
+//
+// RFC 1035 sec 7.1: "This structure keeps track of the state of a request if it must wait for answers from foreign name
+// servers."
 void test_lookup_names_the_question_working_on_the_name(void)
 {
     bind_ok(work_a, &g_cfg);
@@ -2805,6 +2838,7 @@ void test_a_timed_out_question_goes_to_the_other_server_first(void)
 // rather than asked forever.
 //
 // RFC 1123 sec 6.1.3.3: "and MUST impose finite bounds on the resources consumed to respond to a single request."
+// RFC 1035 sec 7.1: "The amount of work which a resolver will do in response to a client request must be limited"
 void test_the_retries_run_out(void)
 {
     uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
@@ -3712,6 +3746,8 @@ void test_a_question_that_gave_up_returns_a_soft_error(void)
 
 // RFC 1035 sec 4.2.1 asks for a "minimum retransmission interval" of "2-5 seconds", so the deadline a
 // build arms is inside that window.
+//
+// RFC 1035 sec 7.2: "in this case an expected round trip time of 5-10 seconds should be the worst case"
 void test_the_retransmission_interval_is_inside_the_rfc_window(void)
 {
     TEST_ASSERT_TRUE(IDEMIP_DNS_RETRY_MS >= 2000u);

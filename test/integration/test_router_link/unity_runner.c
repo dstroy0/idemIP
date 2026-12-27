@@ -48,6 +48,7 @@ extern void test_an_ipv6_neighbor_that_does_not_answer_is_unreachable(void);
 extern void test_an_ipv6_host_does_not_forward(void);
 extern void test_a_packet_for_a_tentative_address_of_the_router_does_not_go_on(void);
 extern void test_a_malformed_extension_header_does_not_stop_a_packet(void);
+extern void test_a_hop_by_hop_option_does_not_stop_a_packet(void);
 extern void test_the_entry_with_no_borrow_does_nothing(void);
 
 
@@ -139,8 +140,9 @@ int main(void)
   run_test(test_an_ipv6_neighbor_that_does_not_answer_is_unreachable, "test_an_ipv6_neighbor_that_does_not_answer_is_unreachable", 1179);
   run_test(test_an_ipv6_host_does_not_forward, "test_an_ipv6_host_does_not_forward", 1213);
   run_test(test_a_packet_for_a_tentative_address_of_the_router_does_not_go_on, "test_a_packet_for_a_tentative_address_of_the_router_does_not_go_on", 1234);
-  run_test(test_a_malformed_extension_header_does_not_stop_a_packet, "test_a_malformed_extension_header_does_not_stop_a_packet", 1264);
-  run_test(test_the_entry_with_no_borrow_does_nothing, "test_the_entry_with_no_borrow_does_nothing", 1288);
+  run_test(test_a_malformed_extension_header_does_not_stop_a_packet, "test_a_malformed_extension_header_does_not_stop_a_packet", 1265);
+  run_test(test_a_hop_by_hop_option_does_not_stop_a_packet, "test_a_hop_by_hop_option_does_not_stop_a_packet", 1300);
+  run_test(test_the_entry_with_no_borrow_does_nothing, "test_the_entry_with_no_borrow_does_nothing", 1325);
 
   return UNITY_END();
 }

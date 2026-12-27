@@ -1261,6 +1261,7 @@ void test_a_packet_for_a_tentative_address_of_the_router_does_not_go_on(void)
 //
 // RFC 8504 sec 5.2: "any forwarding node along an IPv6 packet's path, which forwards the packet for any reason, SHOULD
 // do so regardless of any extension headers that are present."
+// RFC 9673 sec 5.2: "and it SHOULD skip the remaining options using the"
 void test_a_malformed_extension_header_does_not_stop_a_packet(void)
 {
 #if IDEMIP_ENABLE_IPV6
@@ -1274,6 +1275,42 @@ void test_a_malformed_extension_header_does_not_stop_a_packet(void)
         header[0] = IDEMIP_IP6_NH_UDP;
         header[2] = IDEMIP_IP6_OPT_PADN;
         header[3] = 200u; // an option that runs past its header
+        arrive(0u, ip, 48u);
+        went_on();
+        TEST_ASSERT_EQUAL_MEMORY(header, r_sent(i, 1u, r_host_mac[1]) + IDEMIP_IPV6_HDR_LEN, 8u);
+    }
+    TEST_ASSERT_EQUAL_UINT32(0u, r_count(IDEMIP_STAT_IP6_IN_HDR_ERRORS));
+#else
+    TEST_IGNORE_MESSAGE("IPv6 is off");
+#endif
+}
+
+// RFC 9673 sec 5.2: a router that cannot process an option treats it as one whose action bits are 00, whatever they
+// are. Sec 5.2.1 has the same for a Router Alert of a protocol that the router has no interest in.
+//
+// RFC 9673 sec 5.1: "it MUST forward the packet normally based on the remaining Extension Header(s) after the Hop-by-
+// Hop Options header."
+// RFC 9673 sec 5.2: "it SHOULD behave in the same way specified for an unrecognized Option Type when the action bits
+// are set to"
+// RFC 9673 sec 5.2: "so that if a router is unable to process a specific Hop- by-Hop option (or is not configured to do
+// so), it SHOULD behave in the same way"
+// RFC 9673 sec 8: "Instead, it SHOULD behave in the same way specified for an unrecognized Option Type"
+// RFC 9673 sec 5.2.1: "the router implementation SHOULD forward this packet subject to all normal policies and
+// forwarding rules."
+void test_a_hop_by_hop_option_does_not_stop_a_packet(void)
+{
+#if IDEMIP_ENABLE_IPV6
+    static const uint8_t types[] = {0x3Eu, 0x7Eu, 0xBEu, 0xFEu, IDEMIP_IP6_OPT_ROUTER_ALERT};
+    for (unsigned i = 0u; i < sizeof types; i++)
+    {
+        uint8_t *const ip = r_packet6(r6_host[0], r6_host[1], 8u);
+        uint8_t *const header = ip + IDEMIP_IPV6_HDR_LEN;
+        ip[IDEMIP_IP6_OFF_NEXT_HDR] = IDEMIP_IP6_NH_HOPOPT;
+        mmgr_buf_zero(header, 8u);
+        header[0] = IDEMIP_IP6_NH_UDP;
+        header[2] = types[i];
+        header[3] = IDEMIP_IP6_OPT_ROUTER_ALERT_LEN;
+        header[6] = IDEMIP_IP6_OPT_PADN;
         arrive(0u, ip, 48u);
         went_on();
         TEST_ASSERT_EQUAL_MEMORY(header, r_sent(i, 1u, r_host_mac[1]) + IDEMIP_IPV6_HDR_LEN, 8u);

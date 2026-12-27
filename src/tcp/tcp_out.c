@@ -308,6 +308,15 @@ static embed_bool tcp_out_rack_recovering(const TcpOutIo *io)
 // RFC 8985 sec 6.2 step 4, RACK_update_reo_wnd (). @p dsack tells whether the latest ACK carried a
 // D-SACK block. The window is "min(RACK.reo_wnd_mult * RACK.min_RTT / 4, SRTT)", and zero without a
 // measurement of either.
+//
+// RFC 8985 sec 3.3.2: "The reordering window SHOULD be set to zero if no reordering has been observed on the connection
+// so far"
+// RFC 8985 sec 3.3.2: "Otherwise, the reordering window SHOULD start from a small fraction of the round-trip time or
+// zero if no round-trip time estimate is available."
+// RFC 8985 sec 3.3.2: "The RACK reordering window SHOULD adaptively increase"
+// RFC 8985 sec 3.3.2: "The RACK reordering window MUST be bounded"
+// RFC 8985 sec 3.3.2: "this bound SHOULD be SRTT."
+// RFC 8985 sec 4: "RACK DSACK-based reordering window adaptation is RECOMMENDED but is not required."
 static uint32_t tcp_out_rack_reo_wnd(TcpOutIo *io, embed_bool dsack)
 {
     // "If RACK.dsack_round is not None AND SND.UNA >= RACK.dsack_round: RACK.dsack_round = None"
@@ -1578,6 +1587,9 @@ static void tcp_out_cubic_ack(TcpOutIo *io, uint32_t acked)
 // which data to retransmit."
 // RFC 4821 sec 7.1: "if an "implicit probe" is lost, it MUST NOT be treated as a probe failure as a true probe would
 // be."
+// RFC 6675 sec 5.1: "Additionally, a TCP sender MUST"
+// RFC 6675 sec 5.1: "the new value of RecoveryPoint MUST be preserved"
+// RFC 6675 sec 5.1: "the loss recovery algorithm outlined in this document MUST be terminated."
 void idemip_tcp_out_rtx_expire(uint8_t *work)
 {
     if (!work)
@@ -1984,6 +1996,9 @@ static uint32_t tcp_out_rxt_end(const TcpOutIo *io)
 // SetPipe (): "After initializing pipe to zero, the following steps are taken for each octet 'S1' in
 // the sequence space between HighACK and HighData that has not been SACKed: (a) If IsLost (S1) returns
 // false: Pipe is incremented by 1 octet. ... (b) If S1 <= HighRxt: Pipe is incremented by 1 octet."
+//
+// RFC 6675 sec 4: "MUST set the "pipe" variable to an estimate of the number of octets that are currently in transit
+// between the TCP sender and the TCP receiver."
 static uint32_t tcp_out_pipe(const TcpOutBoard *board, uint32_t rxt_end, uint32_t smss)
 {
     uint32_t pipe = 0u;
@@ -2008,6 +2023,10 @@ static uint32_t tcp_out_pipe(const TcpOutBoard *board, uint32_t rxt_end, uint32_
 // NextSeg () rules (1) and (3): the lowest unSACKed octet above HighRxt and below the highest SACKed
 // octet, IsLost under rule (1) only. The segment stays inside its hole, so it carries no SACKed octet.
 // (C.2): "HighRxt MUST be set to the highest sequence number of the retransmitted segment".
+//
+// RFC 6675 sec 4: "the sequence range of one segment of up to SMSS octets starting with S2 MUST be returned."
+// RFC 6675 sec 4: "then one segment of up to SMSS octets starting with S3 SHOULD be returned."
+// RFC 6675 sec 9: "Rule (3) of NextSeg() has been changed from MAY to SHOULD"
 static embed_bool tcp_out_sack_hole(TcpOutIo *io, const TcpOutBoard *board, uint32_t smss, embed_bool lost_only)
 {
     const uint32_t rxt_end = tcp_out_rxt_end(io);
@@ -2158,6 +2177,8 @@ static uint32_t tcp_out_prr_track(TcpOutIo *io, const TcpOutBoard *board)
 //
 // RFC 5681 sec 4.3: "the number of segments transmitted in each RTT MUST be no more than half the number of outstanding
 // segments when the loss was detected."
+// RFC 8985 sec 9.3: "is RECOMMENDED for the specific congestion control actions taken upon the losses detected by RACK-
+// TLP."
 static void tcp_out_prr_step(TcpOutIo *io, uint32_t delivered, uint32_t inflight, embed_bool safe)
 {
     const uint64_t smss = (uint64_t)io->timer_args.smss;
@@ -2568,6 +2589,9 @@ static uint32_t tcp_out_rack_detect(TcpOutIo *io, embed_bool dsack, uint8_t *mar
 }
 
 // RFC 8985 sec 7.4.2, TLP_process_ack (ACK), on SND.UNA after the ACK.
+//
+// RFC 8985 sec 7.4.2: "it MUST assume that the original data segment, the TLP retransmission, or a corresponding ACK
+// was lost for congestion control purposes."
 static void tcp_out_tlp_ack(TcpOutIo *io)
 {
     // "If TLP.end_seq is not None AND ACK's ack. number >= TLP.end_seq:"
@@ -2664,6 +2688,8 @@ static void tcp_out_rack_respond(TcpOutIo *io, const TcpOutBoard *board, uint8_t
 // "cumulatively acknowledges new data", or a PTO that runs already. Else the RTO, while data is
 // outstanding. sec 8: "When arming a RACK reordering timer or TLP PTO timer, the sender SHOULD cancel
 // any other pending timers."
+//
+// RFC 8985 sec 6.2: "For timely loss detection, it is RECOMMENDED that the sender install a reordering timer."
 static void tcp_out_rack_arm(TcpOutIo *io, uint32_t timeout, embed_bool acked)
 {
     const uint32_t now = io->timer_args.now_ms;
@@ -2695,6 +2721,12 @@ static void tcp_out_rack_arm(TcpOutIo *io, uint32_t timeout, embed_bool acked)
 // one "exists and fits the peer receive window limit" and a slot of the table is free, else "the
 // highest-sequence Segment sent". The entry records the probe: the sender "MUST follow the RACK
 // transmission procedures" of sec 6.1 "upon sending either a retransmission or a new data loss probe."
+//
+// RFC 8985 sec 7.3: "the sender MUST check whether both of the following conditions are met before sending a loss
+// probe"
+// RFC 8985 sec 7.3: "then the sender MUST skip sending a loss probe"
+// RFC 8985 sec 7.3: "the sender SHOULD transmit a previously unsent data segment, if one exists and the receive window
+// allows"
 static void tcp_out_tlp_probe(TcpOutIo *io)
 {
     if ((io->ctl.rack_flags & IDEMIP_TCP_RACK_TLP) != 0u || (io->ctl.rack_flags & IDEMIP_TCP_RACK_RTT_SAMPLE) == 0u ||
@@ -2861,6 +2893,8 @@ void idemip_tcp_out_rack_ack(uint8_t *work)
 // PTO runs TLP_send_probe (). sec 7.3: "After attempting to send a loss probe, regardless of whether a
 // loss probe was sent, the sender MUST re-arm the RTO timer, not the PTO timer, if the FlightSize is not
 // zero."
+//
+// RFC 8985 sec 7.3: "MUST proceed to re-arm the RTO timer, as specified at the end of this section."
 void idemip_tcp_out_rack_expire(uint8_t *work)
 {
     if (!work)
@@ -3027,6 +3061,11 @@ static void tcp_out_recover_follow(TcpOutIo *io)
 // RFC 5681 sec 3.2: "When the next ACK arrives that acknowledges previously unacknowledged data, a TCP MUST set cwnd to
 // ssthresh"
 // RFC 5681 sec 4.3: "cwnd MUST be set to no more than ssthresh"
+// RFC 6675 sec 5: "Once a TCP is in the loss recovery phase, the following procedure MUST be used for each arriving
+// ACK"
+// RFC 6675 sec 5: "signals the end of loss recovery, and the loss recovery phase MUST be terminated."
+// RFC 6675 sec 5: "Any information contained in the scoreboard for sequence numbers greater than the new value of
+// HighACK SHOULD NOT be cleared when leaving the loss recovery phase."
 void idemip_tcp_out_cc_recover(uint8_t *work)
 {
     if (!work)
@@ -3101,6 +3140,9 @@ void idemip_tcp_out_cc_recover(uint8_t *work)
 //
 // RFC 5681 sec 3.2: "a sender using SACK [RFC2018] MUST NOT send new data unless the incoming duplicate acknowledgment
 // contains new SACK information."
+// RFC 6675 sec 4: "NextSeg () MUST return the sequence number range of the next segment that is to be transmitted"
+// RFC 6675 sec 4: "If the conditions for each of (1), (2), (3), and (4) are not met, then NextSeg () MUST indicate
+// failure, and no segment is returned."
 void idemip_tcp_out_sack_next(uint8_t *work)
 {
     if (!work)
@@ -3222,6 +3264,7 @@ void idemip_tcp_out_pmtu_init(uint8_t *work)
 // including IP headers."
 // RFC 4821 sec 7.4: "the timely loss detection algorithms in most protocols have pre-conditions that SHOULD be
 // satisfied before sending a probe."
+// RFC 8900 sec 6.2: "Software libraries SHOULD include provision for PLPMTUD for each supported transport protocol."
 void idemip_tcp_out_pmtu_probe(uint8_t *work)
 {
     if (!work)
@@ -4917,6 +4960,8 @@ static void tcp_out_gather(uint8_t *work, uint8_t *to, uint32_t seq, uint32_t le
 //
 // RFC 2018 sec 8: "the sender MUST NOT discard data before it is acknowledged by the Acknowledgment Number field in the
 // TCP header."
+// RFC 6675 sec 4: "SACKed data MUST NOT be removed from the TCP's retransmission buffer until the data is cumulatively
+// acknowledged"
 static void tcp_out_release(uint8_t *work, embed_bool every)
 {
     const uint32_t una = TCP_OUT_IO(work)->vars.snd_una;
@@ -5131,6 +5176,11 @@ static uint32_t tcp_out_queued(uint8_t *work)
 // RFC 5681 sec 3.1 after a retransmission timeout: the lost octets go again in slow start, "to increase the window from
 // 1 full-sized segment to the new value of ssthresh". The next range is in the result block. False where the window
 // holds it back, or where no octet is left, and the bit is then off.
+//
+// RFC 6675 sec 5.1: "a SACK TCP sender SHOULD utilize all SACK information made available during the loss recovery
+// following an RTO."
+// RFC 6675 sec 5.1: "a TCP sender SHOULD use this SACK information when determining what data should be sent in each
+// segment following an RTO."
 static embed_bool tcp_out_go_back(TcpOutIo *io, uint32_t smss)
 {
     const uint32_t end = io->ctl.recover + 1u;

@@ -232,6 +232,9 @@ static void path6_keep(const Ip6PathArgs *args, const uint8_t *src, const Path6W
 // to the CE router but not in the set of prefixes assigned by the CE router to the LAN must be dropped." So no way to a
 // router beyond the link that the prefix came by is one, and no default router is one. A route that a router behind
 // another interface has is a part of the LAN.
+//
+// RFC 9762 sec 7.2: "The client MUST NOT send or forward packets with destination addresses within a delegated prefix
+// to the interface that it obtained the prefix on"
 static embed_bool path6_is_null(const Ip6PathArgs *args, const Path6Way *way)
 {
 #if IDEMIP_RUNS_IP6_SUBNETS
@@ -279,13 +282,38 @@ static void path6_find(const Ip6PathArgs *args, uint8_t on, const uint8_t *src, 
 
 // --- the source ----------------------------------------------------------------
 
-// The addresses of one interface as candidates. router is null for a destination on the link, and for an interface that
-// the packet does not go by. RFC 10076 sec 3.2 has rule 5.5 for each node: the source is of a prefix of that router.
+// The interface that an address counts for, where the packet goes out by @p out. An address of a delegated prefix
+// counts for the link that the prefix came by, and for the one that has it. A node with no subnets has the candidates
+// of one interface alone, so @p netif is then @p out.
+//
+// RFC 9762 sec 7.5: "it SHOULD treat those addresses as if they were assigned to the interface on which the prefix was
+// received."
+static uint8_t path6_link_of(const Ip6PathArgs *args, uint8_t netif, uint8_t out, const uint8_t *addr)
+{
+#if IDEMIP_RUNS_IP6_SUBNETS
+    if (netif != out)
+    {
+        Ip6SubnetsIo *const io = IDEMIP_IP6_SUBNETS_IO(args->subnets);
+        io->find_args.addr = addr;
+        Ip6Subnets.find(args->subnets);
+        return (io->live && io->netif == out) ? out : netif;
+    }
+#else
+    (void)args;
+    (void)out;
+    (void)addr;
+#endif
+    return netif;
+}
+
+// The addresses of one interface as candidates, for a packet that goes out by @p out. router is null for a destination
+// on the link, and for one with no interface yet. RFC 10076 sec 3.2 has rule 5.5 for each node: the source is of a
+// prefix of that router.
 //
 // RFC 4862 sec 5.5.4: "A deprecated address SHOULD continue to be used as a source address in existing communications,
 // but SHOULD NOT be used to initiate new communications if an alternate (non-deprecated) address of sufficient scope
 // can easily be used instead."
-static void path6_candidates(const Ip6PathArgs *args, uint8_t netif, const uint8_t *router)
+static void path6_candidates(const Ip6PathArgs *args, uint8_t netif, uint8_t out, const uint8_t *router)
 {
     Ip6SelectIo *const select = IDEMIP_IP6_SELECT_IO(args->select);
     for (uint8_t slot = 0u; slot < IDEMIP_IP6_ADDRESSES; slot++)
@@ -299,16 +327,17 @@ static void path6_candidates(const Ip6PathArgs *args, uint8_t netif, const uint8
         const embed_bool deprecated =
             (embed_bool)(IDEMIP_NETIF_IO(args->netif)->addr6_state != IDEMIP_NETIF_ADDR6_PREFERRED);
         const embed_bool temporary = IDEMIP_NETIF_IO(args->netif)->addr6_temporary;
+        const uint8_t link = path6_link_of(args, netif, out, addr);
         embed_bool assigned = EMBED_FALSE;
-        if (router != NULL)
+        if (router != NULL && link == out)
         {
-            Nd6Io *const nd = path6_nd(args, netif);
+            Nd6Io *const nd = path6_nd(args, out);
             nd->prefix_args = (Nd6PrefixArgs){.router = router, .prefix = addr};
-            Nd6.router_prefix_find(args->nd6[netif]);
+            Nd6.router_prefix_find(args->nd6[out]);
             assigned = nd->advertised;
         }
         select->source_args = (Ip6SelectSourceArgs){
-            .addr = addr, .netif = netif, .deprecated = deprecated, .temporary = temporary, .next_hop = assigned};
+            .addr = addr, .netif = link, .deprecated = deprecated, .temporary = temporary, .next_hop = assigned};
         Ip6Select.source_add(args->select);
     }
 }
@@ -319,7 +348,7 @@ void idemip_ip6_path_candidates(const Ip6PathArgs *args)
     Ip6Select.source_clear(args->select);
     for (uint8_t i = 0u; i < IDEMIP_NETIF_COUNT; i++)
     {
-        path6_candidates(args, i, NULL);
+        path6_candidates(args, i, i, NULL);
     }
 }
 
@@ -334,13 +363,13 @@ static embed_bool path6_source(const Ip6PathArgs *args, uint8_t netif, const uin
 {
     Ip6SelectIo *const select = IDEMIP_IP6_SELECT_IO(args->select);
     Ip6Select.source_clear(args->select);
-    path6_candidates(args, netif, router);
+    path6_candidates(args, netif, netif, router);
 #if IDEMIP_RUNS_IP6_SUBNETS
     for (uint8_t i = 0u; i < IDEMIP_NETIF_COUNT && args->subnets != NULL; i++)
     {
         if (i != netif)
         {
-            path6_candidates(args, i, NULL);
+            path6_candidates(args, i, netif, router);
         }
     }
 #endif

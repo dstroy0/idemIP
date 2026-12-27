@@ -171,6 +171,12 @@ void test_a_null_operand_is_refused(void)
 
 // Table 1: one IPv4 address behind a prefix of each length. The codes are those of RFC 8781 sec 4, so the option gives
 // the prefix, the synth gives the address, and the extract gives the IPv4 address back.
+//
+// RFC 6052 sec 2.2: "These bits MUST be set to zero."
+// RFC 6052 sec 2.2: "the 4 octets of the address may be separated by the reserved octet "u", whose 8 bits MUST be set
+// to zero."
+// RFC 6052 sec 3.3: "IPv4-translatable and IPv4-converted IPv6 addresses MUST be constructed as specified in Section
+// 2.2."
 void test_each_prefix_length_gives_the_address_of_rfc_6052_table_1(void)
 {
     static const uint8_t prefix[6][IDEMIP_IP6_ADDR_LEN] = {{0x20, 0x01, 0x0D, 0xB8, 0x01, 0x22, 0x03, 0x44},
@@ -229,10 +235,42 @@ void test_the_well_known_prefix_takes_global_addresses_alone(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
 }
 
+// Sec 2.2: the bits of the suffix "are reserved for future extensions". A bit there changes nothing for the receiver,
+// for each prefix that leaves a suffix.
+//
+// RFC 6052 sec 2.2: "These bits are reserved for future extensions and SHOULD be set to zero."
+// RFC 6052 sec 2.2: "SHOULD ignore the bits' value and proceed as if the bits' value were zero."
+void test_the_bits_of_a_suffix_are_ignored(void)
+{
+    static const uint8_t prefix[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8};
+    static const uint8_t first[] = {13u, 12u, 11u, 10u, 9u}; // of the suffix, for the codes 1 to 5
+    for (uint8_t i = 0u; i < sizeof first; i++)
+    {
+        uint8_t addr[IDEMIP_IP6_ADDR_LEN];
+        Nat64.clear(work_a);
+        // Explicit cast narrows the code, 5 at most.
+        option_in(work_a, prefix, (uint8_t)(i + 1u), 800u, 0u);
+        synth(work_a, 0u, IP4_DOC);
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = addr, .at = IO(work_a)->addr, .size = sizeof addr);
+        for (uint8_t at = first[i]; at < IDEMIP_IP6_ADDR_LEN; at++)
+        {
+            TEST_ASSERT_EQUAL_HEX8_MESSAGE(0u, addr[at], "the suffix of an address that goes out is not zero");
+            addr[at] = 0xFFu;
+        }
+        extract(work_a, addr);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+        TEST_ASSERT_EQUAL_HEX32(IP4_DOC, IO(work_a)->ip4);
+    }
+}
+
 // An address of another prefix and one with a bit in the octet "u" are not synthetic. Of two prefixes that an address
 // has, the longer one is its own.
 //
 // RFC 7050 sec 3: "a node SHOULD use all of them when determining whether other received IPv6 addresses are synthetic."
+// RFC 8781 sec 5: "SHOULD follow the recommendations given in Section 3 of [RFC7050], limited to the NAT64 prefixes
+// that have a nonzero lifetime."
+// RFC 8781 sec 5.1: "SHOULD follow the recommendations given in Section 3 of [RFC7050], limited to the NAT64 prefixes
+// that have a nonzero lifetime."
 void test_extract_takes_the_longest_prefix_that_the_address_has(void)
 {
     uint8_t addr[IDEMIP_IP6_ADDR_LEN];
@@ -259,6 +297,11 @@ void test_extract_takes_the_longest_prefix_that_the_address_has(void)
 // Sec 4: the receiver "MUST ignore the PREF64 option if the Length field value is not 2" and for a Prefix Length Code
 // past
 // 5. A prefix that makes no unicast address, and one with a bit in the octet "u", are not usable either.
+//
+// RFC 6052 sec 2.2: "When using a /96 Network-Specific Prefix, the administrators MUST ensure that the bits 64 to 71
+// are set to zero."
+// RFC 8781 sec 4: "The receiver MUST ignore the PREF64 option if the Prefix Length Code field is not set to one of
+// those values."
 void test_an_unusable_option_is_ignored(void)
 {
     static const uint8_t none[IDEMIP_IP6_ADDR_LEN] = {0};
@@ -288,6 +331,9 @@ void test_an_unusable_option_is_ignored(void)
 
 // Sec 4.1: the lifetime is in units of 8 seconds, 65528 seconds at most. A second option starts it again, and one with
 // a lifetime of 0 takes the prefix out.
+//
+// RFC 8781 sec 4.1: "The receiver MUST multiply the Scaled Lifetime value by 8"
+// RFC 8781 sec 4.1: "A lifetime of 0 indicates that the prefix SHOULD NOT be used anymore."
 void test_the_lifetime_of_a_prefix_runs_and_ends(void)
 {
     option_in(work_a, g_prefix, 0u, 65528u, 0u);
@@ -452,6 +498,8 @@ void test_the_last_record_of_an_answer_ends_the_answer_before_it(void)
 }
 
 // RFC 8781 sec 5.1: hosts "SHOULD select one source of information only", and the option comes before the name.
+//
+// RFC 8781 sec 5.1: "The RECOMMENDED order is"
 void test_the_prefix_of_a_router_comes_before_that_of_a_record(void)
 {
     aaaa_in(work_a, g_record, 60u, 0u);

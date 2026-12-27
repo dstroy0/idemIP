@@ -7,8 +7,13 @@
  *
  * ndp.h has the addresses of the interface and hears the routers, and dhcp6.h has the exchanges of RFC 9915. This unit
  * runs the client. A router with the M flag starts it for an address, one with the O flag for the other configuration
- * (RFC 4861 sec 4.2), and one with the P flag for a prefix (RFC 9762 sec 7.1). It hears each DHCPv6 message from
- * dispatch, and each tick. It sends each message that the client owes through output.
+ * (RFC 4861 sec 4.2), and one with the P flag for a prefix (RFC 9762 sec 7.1). While each prefix of the routers has the
+ * P flag, the M flag starts no request for an address. It hears each DHCPv6 message from dispatch, and each tick. It
+ * sends each message that the client owes through output.
+ *
+ * The hint for the length of a prefix is 64 at most, because RFC 9762 sec 7.1 has the client ask for a prefix that is
+ * short enough for SLAAC. Each prefix of a Reply goes to nd6.h as one of its sender, for the source address of a packet
+ * (RFC 9762 sec 8).
  *
  * An address of a lease goes to ndp.h, which tests it (RFC 9915 sec 18.2.10.1). One that another node has goes back to
  * the server in a Decline (sec 18.2.8). When the interface comes up again, the client asks if the leases still suit the
@@ -46,7 +51,7 @@ EMBED_BEGIN_DECLS
  * @var Ip6ConfigBindArgs::resolver the stub resolver, or null. It gets the servers of each Reply (RFC 3646 sec 3)
  * @var Ip6ConfigBindArgs::subnets  the delegated prefixes of the node (ip6_subnets.h), or null. It gets those of each
  *                                  Reply. A @c cfg with no length for the hint then asks for one that has room
- *                                  for each interface (RFC 7084 sec 4.2 WPD-2)
+ *                                  for each interface (RFC 7084 sec 4.2 WPD-2), and without them for one of 64 bits
  * @var Ip6ConfigBindArgs::always the client runs with no word of a router. RFC 9762 sec 7.3 has a node that asks for
  *                                prefixes by its configuration do that with no P flag too
  */

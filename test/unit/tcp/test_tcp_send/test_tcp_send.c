@@ -2720,6 +2720,8 @@ void test_the_answers_to_probes_are_no_duplicate_acks(void)
 //
 // RFC 2018 sec 8: "the sender MUST NOT discard data before it is acknowledged by the Acknowledgment Number field in the
 // TCP header."
+// RFC 6675 sec 4: "SACKed data MUST NOT be removed from the TCP's retransmission buffer until the data is cumulatively
+// acknowledged"
 void test_the_sack_blocks_name_the_lost_segment(void)
 {
     const uint16_t pcb = established(IDEMIP_TCP_OUT_OPT_SACK_PERM, PEER_WINDOW);
@@ -2756,6 +2758,41 @@ void test_the_sack_blocks_name_the_lost_segment(void)
     TEST_ASSERT_EQUAL_UINT(5u, g_logged);
     TEST_ASSERT_EQUAL_UINT32(IDEMIP_TCP_TIMER_OFF, loaded(pcb)->rtx_deadline);
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_TCP_PCB_NONE, table()->info.unsent);
+}
+
+// RFC 6675 sec 5.1: after a timeout, the blocks of the ACKs name what the peer has, and only the rest goes again.
+//
+// RFC 6675 sec 5.1: "a SACK TCP sender SHOULD utilize all SACK information made available during the loss recovery
+// following an RTO."
+// RFC 6675 sec 5.1: "Update () SHOULD continue to be used appropriately upon receipt of ACKs."
+// RFC 6675 sec 5.1: "a TCP sender SHOULD use this SACK information when determining what data should be sent in each
+// segment following an RTO."
+void test_the_blocks_after_a_timeout_name_what_does_not_go_again(void)
+{
+    const uint16_t pcb = established(IDEMIP_TCP_OUT_OPT_SACK_PERM, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, 4u * SEG));
+#if IDEMIP_ENABLE_TCP_RACK
+    tick_at(loaded(pcb)->rack_deadline); // the loss probe
+#endif
+    tick_at(loaded(pcb)->rtx_deadline);
+    const unsigned first = g_logged;
+    expect_data(first - 1u, 0u, SEG, IDEMIP_TCP_ACK);
+    TcpPcbCtl *const theirs = &IDEMIP_TCP_OUT_IO(peer_mem)->ctl;
+    theirs->sack_left[0] = g_first + (2u * SEG);
+    theirs->sack_right[0] = g_first + (3u * SEG);
+    receive_with((TcpOutBuildArgs){.seq = IRS + 1u,
+                                   .ack = g_first + SEG,
+                                   .flags = IDEMIP_TCP_ACK,
+                                   .wnd = PEER_WINDOW,
+                                   .sack_blocks = 1u,
+                                   .opts = IDEMIP_TCP_OUT_OPT_SACK},
+                 0u);
+    acknowledge(3u * SEG, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_UINT(first + 2u, g_logged);
+    expect_data(first, SEG, SEG, IDEMIP_TCP_ACK);
+    expect_data(first + 1u, 3u * SEG, SEG, IDEMIP_TCP_ACK | IDEMIP_TCP_PSH);
+    acknowledge(4u * SEG, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TCP_TIMER_OFF, loaded(pcb)->rtx_deadline);
 }
 
 // RFC 9293 sec 3.7.1: "for each segment sent, the sender should adjust the data length accordingly". A SACK option

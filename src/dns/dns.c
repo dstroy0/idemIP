@@ -169,6 +169,9 @@ static embed_bool dns_reached(uint32_t now_ms, uint32_t deadline_ms)
 
 // RFC 1035 sec 3.1: labels are compared "in a case-insensitive manner (i.e., A=a), assuming ASCII
 // with zero parity. Non-alphabetic codes must match exactly."
+//
+// RFC 1035 sec 3.1: "Name servers and resolvers must compare labels in a case-insensitive manner (i.e., A=a), assuming
+// ASCII with zero parity."
 static uint8_t dns_fold(uint8_t c)
 {
     return (uint8_t)(((c >= (uint8_t)'A') && (c <= (uint8_t)'Z')) ? (c + 0x20u) : c);
@@ -225,6 +228,8 @@ static embed_bool dns_deref(const uint8_t *msg, size_t len, size_t *off, size_t 
  *
  * The encoding a name occupies ends at its zero octet or at the second octet of its sec 4.1.4
  * pointer, so this walk never follows one and the offset only rises.
+ *
+ * RFC 1035 sec 4.1.4: "the label must begin with two zero bits because labels are restricted to 63 octets or less."
  */
 static embed_bool dns_name_end(const uint8_t *msg, size_t len, size_t off, size_t *out_end)
 {
@@ -400,6 +405,10 @@ static embed_bool dns_name_eq_wire(const uint8_t *msg, size_t len, size_t a, siz
  * RFC 2181 sec 11: "The length of any one label is limited to between 1 and 63 octets. A full domain
  * name is limited to 255 octets (including the separators)." An empty label, a label past
  * IDEMIP_DNS_LABEL_MAX, and an encoding past IDEMIP_DNS_NAME_WIRE_MAX are each refused.
+ *
+ * RFC 1035 sec 2.3.1: "Labels must be 63 characters or less."
+ *
+ * RFC 1035 sec 3.1: "The high order two bits of every length octet must be zero"
  */
 static embed_bool dns_text_wire_len(const char *text, size_t *out_wire, size_t *out_text)
 {
@@ -463,6 +472,8 @@ static embed_bool dns_text_wire_len(const char *text, size_t *out_wire, size_t *
 
 // Put the dotted form in a name region, terminator included. The caller measured it first, so it
 // fits.
+//
+// RFC 1035 sec 2.3.3: "Loss of case sensitive data must be minimized."
 static void dns_name_store(uint8_t *work, size_t idx, const char *text, size_t text_len)
 {
     char *dst = DNS_NAME_AT(work, idx);
@@ -546,6 +557,9 @@ static embed_bool dns_held_eq(const char *held, const char *text)
 }
 
 // The question asking about this name for this type, whatever state it is in, or IDEMIP_DNS_QUERIES.
+//
+// RFC 1035 sec 7.1: "This structure keeps track of the state of a request if it must wait for answers from foreign name
+// servers."
 static uint8_t dns_query_find(uint8_t *work, const char *text, uint16_t type)
 {
     for (uint8_t i = 0; i < IDEMIP_DNS_QUERIES; i++)
@@ -802,6 +816,7 @@ static void dns_cache_failure(uint8_t *work, const DnsQuery *q)
 // RFC 1123 sec 6.1.3.3: "and MUST impose finite bounds on the resources consumed to respond to a single request."
 // RFC 1123 sec 6.1.3.7: "DNS name servers and resolvers MUST continue to provide service for the reachable part of the
 // name space, while giving temporary failures for the rest."
+// RFC 1035 sec 7.1: "The amount of work which a resolver will do in response to a client request must be limited"
 static void dns_advance(uint8_t *work, DnsQuery *q)
 {
     const DnsCtx *ctx = DNS_CTX(work);
@@ -982,6 +997,8 @@ static uint16_t dns_own_id(uint8_t *work, uint16_t drawn)
 //
 // RFC 1123 sec 6.1.3.1: "A name resolver SHOULD be able to multiplex concurrent requests if the host supports
 // concurrent processes."
+// RFC 1035 sec 7.1: "Since a resolver must be able to multiplex multiple requests if it is to perform its function
+// efficiently"
 static void dns_query_register(uint8_t *work)
 {
     DnsIo *io = DNS_IO(work);
@@ -1245,6 +1262,10 @@ void idemip_dns_lookup(uint8_t *work)
  * an EDNS transaction in the absence of previous knowledge about the destination server."
  *
  * RFC 7050 sec 3: "a node MUST set the 'Checking Disabled (CD)' bit to zero"
+ *
+ * RFC 1035 sec 2.3: "he must observe these conventions in ALL behavior observed from other hosts."
+ *
+ * RFC 1035 sec 7.2: "in this case an expected round trip time of 5-10 seconds should be the worst case"
  */
 static void dns_build_query(uint8_t *work)
 {

@@ -13,6 +13,7 @@
 #include "endian/endian.h"
 #include "src/ip/ip6_addr.h"
 #include "src/nd/pd_preferred.h"
+#include "src/scale.h"
 
 EMBED_BEGIN_DECLS
 
@@ -37,6 +38,7 @@ typedef struct
     uint32_t ready;
     uint32_t tick_ms;
     uint32_t tick_hi;
+    uint32_t plain_end_s; ///< the second of that clock when the last prefix with no P flag ends
 } PdPreferredCtx;
 
 IDEMIP_ASSERT_REGION(IDEMIP_PD_PREFERRED_OFF_CTX, sizeof(PdPreferredCtx), IDEMIP_PD_PREFERRED_OFF_ENTRIES,
@@ -111,6 +113,25 @@ static embed_bool pd_preferred_begin(uint8_t *work)
     return EMBED_TRUE;
 }
 
+static IdemIpMs pd_preferred_now(uint8_t *work, uint32_t now_ms)
+{
+    PdPreferredCtx *const ctx = PD_PREFERRED_CTX(work);
+    return idemip_ms_extend(&ctx->tick_ms, &ctx->tick_hi, now_ms);
+}
+
+// RFC 9762 sec 7.1: "if all PIOs processed by the client have the P bit set, the client SHOULD NOT request individual
+// IPv6 addresses from DHCPv6". One time has the end of each prefix with no P flag, so a shorter lifetime does not bring
+// it back, and the client then asks for an address longer than it has to. A lifetime of infinity stops at the last
+// second that the count has, after 136 years.
+static void pd_preferred_plain(uint8_t *work, IdemIpMs now, uint32_t preferred_s)
+{
+    PdPreferredCtx *const ctx = PD_PREFERRED_CTX(work);
+    const uint32_t now_s = idemip_ms_to_s(now);
+    const uint32_t end_s = idemip_sum(now_s, preferred_s);
+    ctx->plain_end_s = (end_s > ctx->plain_end_s) ? end_s : ctx->plain_end_s;
+    PD_PREFERRED_IO(work)->plain = (embed_bool)(now_s < ctx->plain_end_s);
+}
+
 // The end of a call that changed the list, against the count that it began with.
 static void pd_preferred_publish(uint8_t *work)
 {
@@ -133,12 +154,15 @@ void idemip_pd_preferred_clear(uint8_t *work)
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work + IDEMIP_PD_PREFERRED_OFF_CTX, .val = 0,
                .bytes = PD_PREFERRED_STATE_BYTES);
     PD_PREFERRED_CTX(work)->ready = PD_PREFERRED_READY;
+    PD_PREFERRED_IO(work)->plain = EMBED_FALSE;
     PD_PREFERRED_IO(work)->status = IDEMIP_OK;
 }
 
 // RFC 9762 sec 7.1. "any PIO containing the link-local prefix MUST be ignored". An option with a zero preferred
 // lifetime removes its prefix, whatever its P flag is. Another option needs the P flag to add a prefix or to refresh
 // one.
+//
+// RFC 9762 sec 7.1: "the client MUST keep a list of every prefix that was received from a PIO with the P flag set"
 void idemip_pd_preferred_option_in(uint8_t *work)
 {
     if (!work || !pd_preferred_begin(work))
@@ -165,8 +189,13 @@ void idemip_pd_preferred_option_in(uint8_t *work)
         magna_extremitas.rd, EndianCfg, .src = opt + IDEMIP_ICMP6_ND_OPT_OFF_PREFERRED, .width = MMGR_ENDIAN_32);
     const embed_bool flag =
         (embed_bool)((opt[IDEMIP_ICMP6_ND_OPT_OFF_PREFIX_FLAGS] & IDEMIP_ICMP6_ND_PREFIX_FLAG_P) != 0u);
-    if (len > PD_PREFERRED_LEN_MAX || idemip_ip6_addr_type(prefix) == IDEMIP_IP6_TYPE_LINK_LOCAL ||
-        (!flag && preferred_s != 0u))
+    if (len > PD_PREFERRED_LEN_MAX || idemip_ip6_addr_type(prefix) == IDEMIP_IP6_TYPE_LINK_LOCAL)
+    {
+        return;
+    }
+    const IdemIpMs now = pd_preferred_now(work, io->option_args.now_ms);
+    pd_preferred_plain(work, now, flag ? 0u : preferred_s);
+    if (!flag && preferred_s != 0u)
     {
         return;
     }
@@ -188,8 +217,6 @@ void idemip_pd_preferred_option_in(uint8_t *work)
         io->status = IDEMIP_BUSY; // a slot is free again when a preferred lifetime ends
         return;
     }
-    const IdemIpMs now =
-        idemip_ms_extend(&PD_PREFERRED_CTX(work)->tick_ms, &PD_PREFERRED_CTX(work)->tick_hi, io->option_args.now_ms);
     PdPreferredEntry *const entry = PD_PREFERRED_AT(work, index);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = entry->prefix, .at = prefix, .size = IDEMIP_IP6_ADDR_LEN);
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &entry->end_at,
@@ -209,8 +236,8 @@ void idemip_pd_preferred_tick(uint8_t *work)
         return;
     }
     PdPreferredIo *const io = PD_PREFERRED_IO(work);
-    const IdemIpMs now =
-        idemip_ms_extend(&PD_PREFERRED_CTX(work)->tick_ms, &PD_PREFERRED_CTX(work)->tick_hi, io->tick_args.now_ms);
+    const IdemIpMs now = pd_preferred_now(work, io->tick_args.now_ms);
+    pd_preferred_plain(work, now, 0u);
     for (uint8_t at = 0u; at < PD_PREFERRED_ENTRIES; at++)
     {
         PdPreferredEntry *const entry = PD_PREFERRED_AT(work, at);

@@ -1196,6 +1196,10 @@ static void ndp_autonomous(uint8_t *work, const NdpMake *make)
 // RFC 8504 sec 5.4: "Hosts MUST support Prefix Discovery."
 // RFC 4862 sec 5.5: "Creation of global addresses as described in this section SHOULD be locally configurable."
 // RFC 4862 sec 5.5: "However, the processing described below MUST be enabled by default."
+// RFC 9762 sec 7.1: "Clients that do not support DHCPv6 prefix delegation MUST ignore the P flag."
+// RFC 9762 sec 7.1: "the client SHOULD prefer to form addresses from the delegated prefix instead of using individual
+// addresses in the on-link prefix(es)."
+// RFC 9762 sec 7.1: "the client SHOULD NOT use SLAAC to obtain IPv6 addresses from PIOs with the P and A bits set."
 static void ndp_prefix(uint8_t *work, const uint8_t *option, const uint8_t *router, embed_bool delay,
                        embed_bool optimistic)
 {
@@ -1303,6 +1307,7 @@ static void ndp_servers(uint8_t *work)
 //
 // RFC 8106 sec 1.2: "Hosts conforming to this specification MUST extract DNS information from RA messages, unless
 // static DNS configuration has been specified by the user."
+// RFC 8781 sec 5.1: "The host SHOULD treat the PREF64 as being specific to the network interface it was received on."
 static void ndp_option_in(uint8_t *work, const uint8_t *option, const uint8_t *router)
 {
     const NdpCtx *const ctx = NDP_CTX(work);
@@ -1474,6 +1479,7 @@ static void ndp_neighbor(uint8_t *work, const Nd6NeighborArgs *says, embed_bool 
 // RFC 4861 sec 8.3: "If the Target Address is not the same as the Destination Address, the host MUST set IsRouter to
 // TRUE for the target."
 // RFC 8504 sec 5.4: "Hosts SHOULD support the processing of Redirect functionality."
+// RFC 9762 sec 7.4: "hosts supporting the P flag SHOULD process redirects unless configured otherwise."
 static embed_bool ndp_redirect(uint8_t *work, const NdpInputArgs *args)
 {
     const NdpBindArgs *const cfg = &NDP_CTX(work)->cfg;
@@ -2320,6 +2326,9 @@ static void ndp_make_anycast(uint8_t *work, uint8_t index, const NdpMake *make)
 }
 
 // One of the two addresses of the interface in a subnet. 0 where a table has no room for it, or 1.
+//
+// RFC 9762 sec 7.2: "it MUST act as though the addresses were assigned to that interface for the purposes of Neighbor
+// Discovery and Duplicate Address Detection."
 static unsigned ndp_subnet_address(uint8_t *work, const NdpMake *make, embed_bool anycast)
 {
     const uint8_t there = ndp_subnet_row(work, make->prefix, anycast);

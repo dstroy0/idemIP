@@ -2874,6 +2874,10 @@ static void sack_seg(uint8_t *w, uint32_t ack, uint8_t blocks, const uint32_t *e
 // a new octet makes the ACK an RFC 6675 sec 2 duplicate acknowledgment.
 //
 // RFC 2018 sec 5: "the data sender SHOULD record the selective acknowledgment for future reference."
+// RFC 6675 sec 5: "Upon the receipt of any ACK containing SACK information, the scoreboard MUST be updated via the
+// Update () routine."
+// RFC 6675 sec 5: "Upon receipt of an ACK that does not cover RecoveryPoint, the following actions MUST be taken"
+// RFC 8985 sec 4: "the sender MUST keep SACK scoreboard information on a per-connection basis"
 void test_a_sack_block_marks_the_scoreboard_and_reports_new_information(void)
 {
     sack_conn(work_a);

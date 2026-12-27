@@ -1032,6 +1032,11 @@ void test_the_application_hears_of_the_servers_and_the_flags(void)
 
 // RFC 9762 sec 7.1: a node that uses prefix delegation makes no address of a prefix with the P flag. One that does not
 // ignores the flag.
+//
+// RFC 9762 sec 7.1: "Clients that do not support DHCPv6 prefix delegation MUST ignore the P flag."
+// RFC 9762 sec 7.1: "the client SHOULD prefer to form addresses from the delegated prefix instead of using individual
+// addresses in the on-link prefix(es)."
+// RFC 9762 sec 7.1: "the client SHOULD NOT use SLAAC to obtain IPv6 addresses from PIOs with the P and A bits set."
 void test_a_prefix_for_delegation_gives_no_address(void)
 {
 #if IDEMIP_ENABLE_PD_PREFERRED
@@ -1057,6 +1062,7 @@ void test_a_prefix_for_delegation_gives_no_address(void)
 // RFC 4861 sec 8.3: a Redirect of the first hop changes the next hop of its destination.
 //
 // RFC 8504 sec 5.4: "Hosts SHOULD support the processing of Redirect functionality."
+// RFC 9762 sec 7.4: "hosts supporting the P flag SHOULD process redirects unless configured otherwise."
 void test_a_redirect_changes_the_next_hop(void)
 {
     static const Addr6 better = {0xFEu, 0x80u, [15] = 0xA1u};

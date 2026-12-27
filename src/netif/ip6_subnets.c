@@ -134,6 +134,7 @@ static IdemIpMs subs_end_of(const SubsCtx *ctx, uint32_t life_s)
 // preferred and valid lifetimes, respectively, for the delegated prefix at any time."
 // RFC 9915 sec 18.2.10.1: "the advertised preferred and valid lifetimes MUST NOT exceed the corresponding remaining
 // lifetimes of the delegated prefix."
+// RFC 9096 sec 3.3: "the advertised preferred and valid lifetimes MUST NOT exceed the"
 static uint32_t subs_left(const SubsCtx *ctx, const embed_stored_u64 *at)
 {
     const IdemIpMs now = subs_get(&ctx->now_ms);
@@ -153,6 +154,8 @@ static embed_bool subs_serves(const SubsPort *port)
 }
 
 // The interfaces that a prefix is for. The link that the prefix came by gets none of it.
+//
+// RFC 9762 sec 7.2: "That interface MUST NOT be the interface the prefix is obtained from."
 static uint32_t subs_ports(const SubsCtx *ctx, const SubsPrefix *row)
 {
     uint32_t set = 0u;
@@ -251,6 +254,8 @@ static uint64_t subs_last(uint8_t len)
 //
 // RFC 7084 sec 4.2: "The IPv6 CE router MUST be prepared to accept a delegated prefix size different from what is given
 // in the hint."
+// RFC 9762 sec 7.2: "If the delegated prefix is too long to be used for SLAAC, the client MUST ignore it"
+// RFC 9762 sec 7.2: "the client SHOULD accept it, allocate one or more longer prefixes suitable for SLAAC"
 static embed_bool subs_make(const SubsPrefix *row, uint8_t number, uint8_t *subnet)
 {
     const uint64_t last = subs_last(row->is.len);

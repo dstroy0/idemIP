@@ -1403,6 +1403,11 @@ static void tcp_in_dsack(TcpInIo *io)
 // with SACK keeps the scoreboard.
 //
 // RFC 2018 sec 5: "the data sender SHOULD record the selective acknowledgment for future reference."
+// RFC 6675 sec 5: "Upon the receipt of any ACK containing SACK information, the scoreboard MUST be updated via the
+// Update () routine."
+// RFC 6675 sec 5: "Upon receipt of an ACK that does not cover RecoveryPoint, the following actions MUST be taken"
+// RFC 6675 sec 5.1: "Update () SHOULD continue to be used appropriately upon receipt of ACKs."
+// RFC 8985 sec 4: "the sender MUST keep SACK scoreboard information on a per-connection basis"
 static void tcp_in_sack_update(TcpInIo *io)
 {
     if ((io->ctl.flags & IDEMIP_TCP_CTL_SACK_OK) == 0u)

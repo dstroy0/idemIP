@@ -341,6 +341,8 @@ void test_a_silent_server_has_the_question_again(void)
 }
 
 // A router that gives a prefix needs no question. The question goes when that prefix ends.
+//
+// RFC 8781 sec 5.1: "The host SHOULD treat the PREF64 as being specific to the network interface it was received on."
 void test_the_prefix_of_a_router_needs_no_question(void)
 {
     hosts_up(1u);

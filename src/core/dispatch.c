@@ -4916,6 +4916,7 @@ static void d_owe_chain(uint8_t *work, const IdemIpIp6Chain *chain)
 // RFC 8504 sec 5.4: "Nodes MUST silently ignore any of these messages on receipt if fragmented."
 // RFC 7084 sec 4.2: "As a router, the IPv6 CE router MUST follow the weak host (Weak End System) model [RFC1122]."
 // RFC 8200 sec 4.7: "those octets must be ignored and passed on unchanged if the packet is forwarded."
+// RFC 9673 sec 5.1: "Hosts SHOULD process the Hop-by-Hop Options header in received packets."
 static embed_bool d_ip6_local(uint8_t *work, const uint8_t *ip6, size_t total_len)
 {
     DispatchIo *io = D_IO(work);
@@ -5063,6 +5064,18 @@ static embed_bool d_ip6_off(uint8_t *work)
 // do so regardless of any extension headers that are present."
 //
 // RFC 8200 sec 5: "the node must be able to accept packets as large as that link's MTU."
+// RFC 9673 sec 5.1: "it MUST forward the packet normally based on the remaining Extension Header(s) after the Hop-by-
+// Hop Options header."
+// RFC 9673 sec 5.1: "A router MUST NOT drop a packet solely because it contains an Extension Header carrying Hop-by-Hop
+// options."
+// RFC 9673 sec 5.2: "it SHOULD behave in the same way specified for an unrecognized Option Type when the action bits
+// are set to"
+// RFC 9673 sec 5.2: "and it SHOULD skip the remaining options using the"
+// RFC 9673 sec 5.2: "so that if a router is unable to process a specific Hop- by-Hop option (or is not configured to do
+// so), it SHOULD behave in the same way"
+// RFC 9673 sec 8: "Instead, it SHOULD behave in the same way specified for an unrecognized Option Type"
+// RFC 9673 sec 5.2.1: "the router implementation SHOULD forward this packet subject to all normal policies and
+// forwarding rules."
 static void d_ip6(uint8_t *work, const uint8_t *ip6, size_t avail)
 {
     DispatchIo *io = D_IO(work);

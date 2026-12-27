@@ -418,6 +418,19 @@ static uint8_t ra_free_slot(uint8_t *work)
 
 // What a message says of a lifetime now. RFC 9096 sec 3.3: the lifetimes "MUST NOT span past the remaining preferred
 // and valid lifetimes of the corresponding DHCPv6-PD prefixes", so the seconds round down. sec 3.4 gives the limit.
+//
+// RFC 9096 sec 3: "CE routers MUST NOT advertise prefixes via SLAAC or assign addresses or delegate prefixes via DHCPv6
+// on the LAN side using lifetimes that exceed the remaining lifetimes of the corresponding prefixes learned on the WAN
+// side via DHCPv6-PD."
+// RFC 9096 sec 3: "CE routers SHOULD advertise capped SLAAC option lifetimes"
+// RFC 9096 sec 3.3: "advertised in PIOs by the CE router MUST be dynamically adjusted such that they never span past
+// the remaining preferred and valid lifetimes of the corresponding prefixes delegated via DHCPv6-PD on the WAN side."
+// RFC 9096 sec 3.4: "CE routers SHOULD override the default lifetime values of Neighbor Discovery options that depend
+// in any way on changes in the prefix employed for address configuration on the LAN side"
+// RFC 9096 sec 3.4: "CE routers SHOULD also set the PIO"
+// RFC 9096 sec 3.4: "SHOULD be set to the lesser of the longest remaining valid lifetime of a prefix (leased via DHCPv6
+// on the WAN side) and ND_VALID_LIMIT"
+// RFC 9096 sec 3.4: "CE routers SHOULD use shorter values for the"
 static uint32_t ra_left_s(const RaItem *item, uint32_t seconds, const embed_stored_u64 *ends, uint32_t limit_s,
                           IdemIpMs now)
 {
@@ -490,6 +503,10 @@ static size_t ra_item_bytes(const RaItem *item)
 // the sender and ignored by the receiver."
 // RFC 7084 sec 4.3: "The IPv6 CE router MUST support providing DNS information in the Router Advertisement Recursive
 // DNS Server (RDNSS) and DNS Search List options."
+// RFC 8781 sec 4: "The sender MUST set the length to 2."
+// RFC 8781 sec 4.1: "Router vendors SHOULD allow administrators to specify nonzero lifetime values that are not
+// divisible by 8."
+// RFC 8781 sec 4.1: "is less than 8, then the Scaled Lifetime field SHOULD be set to 1."
 static void ra_item_write(const RaCtx *ctx, RaItem *item, uint8_t *opt)
 {
     const size_t bytes = ra_item_bytes(item);
@@ -721,6 +738,12 @@ static embed_bool ra_item_ok(const RaItemArgs *args)
     }
 }
 
+// RFC 9762 sec 6: "Routers SHOULD set the P flag to zero by default"
+//
+// RFC 9762 sec 6: "and SHOULD allow the operator to set the P flag value for any given prefix advertised in a PIO."
+// RFC 9762 sec 6: "Routers MUST allow the P flag to be configured separately from the A flag."
+// RFC 9762 sec 6: "enabling or disabling the P flag MUST NOT trigger automatic changes in the A flag value set by the
+// router."
 static uint8_t ra_item_flags(const RaItemArgs *args)
 {
     if (args->kind == IDEMIP_RA_PREFIX)
@@ -742,6 +765,9 @@ static uint8_t ra_item_flags(const RaItemArgs *args)
 // An item goes stale. RFC 9096 sec 3.5: a stale prefix "MUST be advertised with PIOs that have the "Valid Lifetime" and
 // the "Preferred Lifetime" set to 0 and the "A" and "L" bits unchanged", "for at least the "Valid Lifetime" previously
 // employed for such prefixes."
+//
+// RFC 9096 sec 3: "CE routers MUST signal stale configuration information as specified in Section 3.5."
+// RFC 9096 sec 3.5: "MUST be performed for at least the"
 static void ra_go_stale(uint8_t *work, RaItem *item, const RaItemArgs *args)
 {
     const RaCtx *const ctx = RA_CTX(work);
@@ -760,6 +786,7 @@ static void ra_go_stale(uint8_t *work, RaItem *item, const RaItemArgs *args)
     item->state = RA_STALE;
 }
 
+// RFC 9096 sec 3.5: "The CE router MUST advertise this information with unsolicited Router Advertisement messages"
 void idemip_ra_item_set(uint8_t *work)
 {
     if (!ra_begin(work))
@@ -1054,6 +1081,7 @@ static uint32_t ra_check_option(uint8_t *work, const uint8_t *opt, size_t bytes)
     return 0u;
 }
 
+// RFC 8781 sec 5.2: "Routers SHOULD inspect valid PREF64 options received on a given link and verify the consistency."
 void idemip_ra_check(uint8_t *work)
 {
     if (!ra_begin(work))

@@ -129,6 +129,31 @@ void test_an_option_without_the_flag_adds_nothing(void)
     expect(IDEMIP_OK, 0u, 1, 0, 1);
 }
 
+// RFC 9762 sec 7.1 has a rule for a client where "all PIOs processed by the client have the P bit set". A prefix with
+// no P flag is in use until the longest preferred lifetime of one ends. The link-local prefix has no word on it.
+void test_a_prefix_without_the_flag_is_in_use_until_its_end(void)
+{
+    static const uint8_t local[IDEMIP_IP6_ADDR_LEN] = {0xFEu, 0x80u};
+    option_in(g_one, 64u, P_FLAG, 6000u, 0u);
+    TEST_ASSERT_FALSE(IO(work_a)->plain);
+    option_in(local, 64u, L_AND_A, 600u, 0u);
+    TEST_ASSERT_FALSE(IO(work_a)->plain);
+    option_in(g_two, 64u, L_AND_A, 600u, 0u);
+    TEST_ASSERT_TRUE(IO(work_a)->plain);
+    option_in(g_two, 64u, L_AND_A, 60u, 1000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, tick(599999u));
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->plain, "a shorter lifetime took the place of a longer one");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, tick(600000u));
+    TEST_ASSERT_FALSE(IO(work_a)->plain);
+    TEST_ASSERT_EQUAL_UINT8(1u, IO(work_a)->prefixes);
+
+    option_in(g_two, 64u, 0u, 0xFFFFFFFFu, 600000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tick(0x70000000u));
+    TEST_ASSERT_TRUE(IO(work_a)->plain);
+    PdPreferred.clear(work_a);
+    TEST_ASSERT_FALSE(IO(work_a)->plain);
+}
+
 // RFC 9762 sec 7.1: "When a prefix's preferred lifetime becomes zero, either because the preferred lifetime expires"
 // or by an option. The prefixes that expire at one time are one change, since each change is a Rebind.
 void test_a_preferred_lifetime_that_ends_removes_the_prefix(void)

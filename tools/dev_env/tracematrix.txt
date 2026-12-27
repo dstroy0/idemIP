@@ -845,6 +845,29 @@ RFC4607-4.3-SHOULD-1 301be9b2 the application selects the address of its channel
 RFC4607-4.3-SHOULD-2 e6e972ba.1 the application selects the address of its channel, and the library sends to the one that it gives
 RFC4607-4.3-SHOULD-3 e6e972ba.2 the application selects the address of its channel, and the library sends to the one that it gives
 RFC4607-4.3-SHOULD-4 0347c1da the application selects the address of its channel, and the library sends to the one that it gives
+RFC8781-4.1-SHOULD-1 ac730893 the caller gives the Router Lifetime of its configuration
+RFC8781-4.1-SHOULD-3 5a114a4e the caller gives the lifetime of each prefix
+RFC8781-5.2-SHOULD-2 171ad9fa the caller has the log
+RFC1035-2.3.1-MUST-1 5b8db004 the application gives the name, and RFC 2181 sec 11 has the DNS take each octet in a label
+RFC1035-2.3.1-MUST-2 0673a73d the application gives the name, and RFC 2181 sec 11 has the DNS take each octet in a label
+RFC8900-4.2-SHOULD-1 81e3b7ae an application selects the size of its datagram, and the library gives it the MTU of the path
+RFC8900-4.2-SHOULD-2 a3051492 an application selects the size of its datagram, and the library gives it the MTU of the path
+RFC8900-4.2-SHOULD-3 013a6265 an application selects the size of its datagram, and the library gives it the MTU of the path
+RFC8900-4.2-SHOULD-4 4fc40795 an application selects the size of its datagram, and the library gives it the MTU of the path
+RFC8900-6.1-SHOULD-4 4b1eeac9 an application selects the size of its datagram, and the library gives it the MTU of the path
+RFC9762-5-SHOULD-1 886f86cd the caller sets IdemIpRaCfg::managed and IdemIpRaCfg::other of its router
+RFC9096-3-MUST-1 adbb54da the caller gives the IAID of each association
+RFC9096-3.2-MUST-1 4112c60f the caller gives the IAID of each association
+RFC9096-3.3-MUST-3 58c98399 a DHCPv6 server is an application, and a UDP binding of idemIP gives it its messages
+RFC9096-3.3-MUST-4 d46ab34a a DHCPv6 server is an application, and a UDP binding of idemIP gives it its messages
+RFC9096-3.4-SHOULD-2 d85e4ab7 the caller gives the Router Lifetime of its configuration
+RFC9096-3.4-SHOULD-5 205a03b1 a DHCPv6 server is an application, and a UDP binding of idemIP gives it its messages
+RFC9096-3.4-SHOULD-6 57d3f8a4 a DHCPv6 server is an application, and a UDP binding of idemIP gives it its messages
+RFC9096-3.5-SHOULD-1 e5fc0824 the caller has the storage, and it gives a prefix from before a restart with RaItemArgs::hold_s
+RFC9096-3.5-SHOULD-2 48ea6b0d a DHCPv6 server is an application, and a UDP binding of idemIP gives it its messages
+RFC9096-3.5-MUST-5 dd0d4aef a DHCPv6 server is an application, and a UDP binding of idemIP gives it its messages
+RFC9096-3.5-MUST-6 0ce48db6 a DHCPv6 server is an application, and a UDP binding of idemIP gives it its messages
+RFC9096-3.5-MUST-7 3ecf2946 a DHCPv6 server is an application, and a UDP binding of idemIP gives it its messages
 
 [not-applicable]
 RFC3396-4-MUST-2 791c60ec the client puts no option in the sname field or in the file field, so no option goes in two of them
@@ -1785,6 +1808,58 @@ RFC4607-7.4-SHOULD-1 9bf22fb6 the forwarding of the library drops each datagram 
 RFC4607-7.4-SHOULD-2 9d26a881 the forwarding of the library drops each datagram to a group, and it runs no multicast routing, so it has no such state
 RFC4607-8-MUST-1 26277377 the forwarding of the library drops each datagram to a group, and it runs no multicast routing, so it has no such state
 RFC4607-9-MUST-1 85fd3253 it is a rule for IANA
+RFC6052-3.1-MUST-2 686dedff.1 the library has no IPv4/IPv6 translator. It makes and reads the addresses of one
+RFC6052-3.1-MUST-3 686dedff.2 the library has no IPv4/IPv6 translator. It makes and reads the addresses of one
+RFC6052-3.1-SHOULD-1 d482c9fb it is a rule for the operator of a network or of a server
+RFC6052-3.1-SHOULD-2 db655411 it is a rule for the operator of a network or of a server
+RFC6052-3.2-SHOULD-1 d92423c9 it is a rule for the operator of a network or of a server
+RFC6052-3.2-MUST-1 f72f2b20 it is a rule for the operator of a network or of a server
+RFC6052-3.2-MUST-2 1d64034a it is a rule for the operator of a network or of a server
+RFC6052-3.2-SHOULD-2 3b471e6a it is a rule for the operator of a network or of a server
+RFC6052-3.2-MUST-3 f32c9d75 it is a rule for the operator of a network or of a server
+RFC6052-3.2-MUST-4 7d90cf9a it is a rule for the operator of a network or of a server
+RFC6052-3.3-SHOULD-1 9fbc2801 it is a rule for the operator of a network or of a server
+RFC6052-3.3-MUST-2 db0c1ea7 it is a rule for the operator of a network or of a server
+RFC6052-3.3-SHOULD-2 8ef128bb it is a rule for the operator of a network or of a server
+RFC6052-3.3-SHOULD-3 9908e2ec.1 it is a rule for the operator of a network or of a server
+RFC6052-3.3-SHOULD-4 9908e2ec.2 it is a rule for the operator of a network or of a server
+RFC6052-3.3-SHOULD-5 a03564cf it is a rule for the operator of a network or of a server
+RFC6052-3.4-SHOULD-1 772296f8 it is a rule for the operator of a network or of a server
+RFC6052-3.4-MUST-1 3998aef0 it is a rule for the operator of a network or of a server
+RFC6052-3.4-MUST-2 9c174551 it is a rule for the operator of a network or of a server
+RFC8781-5.1-MUST-1 ea217c90 the library has no provisioning domains
+RFC8781-5.2-MUST-1 726b6a0f the library has no provisioning domains
+RFC1035-3.4.2-MUST-1 781b0e8f the resolver does not ask for a WKS record
+RFC1035-3.5-MUST-1 9e2c2daa the routing takes no value from the DNS
+RFC1035-3.6-MUST-1 63278a95 it is a rule for the numbers of the types and the classes
+RFC1035-4.2-MUST-1 9309c362 the library is a stub resolver and has no zone
+RFC1035-7.1-MUST-2 ff7962d2 the library is a stub resolver and has no zone
+RFC1035-7.3-MUST-1 d131351a the resolver takes no round trip time from a response
+RFC8900-3.5-MUST-1 ad4cb9a0 the library has one next hop for a packet, and it does not divide a load over paths
+RFC8900-3.5-SHOULD-1 d6b910f6 the library has one next hop for a packet, and it does not divide a load over paths
+RFC8900-6.1-SHOULD-1 bad4347b it is a rule for the design of a protocol above this library
+RFC8900-6.1-SHOULD-2 e59a1790 it is a rule for the design of a protocol above this library
+RFC8900-6.1-SHOULD-3 3e19d959 it is a rule for the design of a protocol above this library
+RFC8900-6.3-SHOULD-1 47a32dc9 the library is no middlebox. Its fragments have the behavior of RFC 791 and of RFC 8200
+RFC8900-6.3-MUST-1 f4b0de67 the library is no middlebox. Its fragments have the behavior of RFC 791 and of RFC 8200
+RFC8900-6.4-SHOULD-1 69e07f2e the library has one next hop for a packet, and it does not divide a load over paths
+RFC8900-6.4-SHOULD-2 9be2d50f the library has one next hop for a packet, and it does not divide a load over paths
+RFC8900-6.5-MUST-1 9735c155 it is a rule for the operator of a network or of a server
+RFC8900-6.5-MUST-2 f12d2828 it is a rule for the operator of a network or of a server
+RFC8900-6.5-MUST-3 bae9302d it is a rule for the operator of a network or of a server
+RFC8900-6.5-SHOULD-1 ef89c0f1 it is a rule for the operator of a network or of a server
+RFC9673-5.1-SHOULD-1 066702ad a router of the library reads no Hop-by-Hop option of a packet that it sends on
+RFC9673-5.1-SHOULD-2 a9f3ad10 a router of the library reads no Hop-by-Hop option of a packet that it sends on
+RFC9673-5.1-MUST-3 8ee1cf45 a host of the library processes the header
+RFC9673-5.2-SHOULD-1 7bf3cd58 the one option that the library sends is the Router Alert, which RFC 9777 sec 5 has in each message of MLD
+RFC9673-5.2-SHOULD-2 1956fbe1 a router of the library reads no Hop-by-Hop option of a packet that it sends on
+RFC9673-5.2-SHOULD-3 b6709522 a router of the library reads no Hop-by-Hop option of a packet that it sends on
+RFC9673-5.2.1-SHOULD-1 01c18be3.1 a router of the library does not look at the Router Alert of a packet that it sends on
+RFC9673-5.2.1-MUST-1 01c18be3.2 a router of the library does not look at the Router Alert of a packet that it sends on
+RFC9673-5.2.1-SHOULD-2 911d233d a router of the library does not look at the Router Alert of a packet that it sends on
+RFC9673-5.2.1-SHOULD-3 ab40811a a router of the library does not look at the Router Alert of a packet that it sends on
+RFC9673-5.2.2-SHOULD-1 4902ed2d a router of the library reads no Hop-by-Hop option of a packet that it sends on
+RFC9673-8-SHOULD-1 e40f143f a router of the library reads no Hop-by-Hop option of a packet that it sends on
 
 [deviation]
 RFC1122-3.3.3-SHOULD-1 8121e79d the first estimate is the MTU of the first hop, as RFC 1191 sec 3 has it, and RFC 1191 sec 1 says that 576 octets waste resources
@@ -1829,6 +1904,7 @@ RFC7126-4.3.5-MUST-1 e914fea1.2 the default is to process the option, and the do
 RFC7126-4.4.5-MUST-1 e914fea1.2 the default is to process the option, and the documentation of IdemIpIp4OptionRule says so
 RFC7126-4.5.5-MUST-1 e914fea1.2 the default is to process the option, and the documentation of IdemIpIp4OptionRule says so
 RFC7126-4.7.5-SHOULD-1 ee7c56f8 RFC 1812 sec 5.3.13 has a router process the option, so the default does that, and the caller can set the drop
+RFC8985-4-MUST-3 77f9edf4 the clock of the library has units of 1 ms, so it is finer than the rule where the minimum RTT is above 4 ms, and below that it is not
 
 [review]
 src/acd/acd.c:acd_abandon 3b9e8da51263 3306ffe8c8e0
@@ -1887,28 +1963,28 @@ src/checksum.c:cksum_fold_word 2914edddef89 768c1887d441
 src/common_defines.h:IDEMIP_IPV4_DEFAULT_SEND_MSS 5eca20954fab b9ade4e89b88
 src/common_defines.h:IDEMIP_IPV4_MIN_MTU 52a3f72ee584 26a9071da830
 src/common_defines.h:IDEMIP_IPV6_MIN_REASSEMBLY 1a8d89a11ecc a7fa1af9ebbc
-src/core/dispatch.c:D_DHCP6_CLIENT_PORT f2b63a911b46 af445f2836c7
+src/core/dispatch.c:D_DHCP6_CLIENT_PORT f2b63a911b46 e952b5eaae76
 src/core/dispatch.c:D_UDP_SUM_OK d31906386ea2 dfbae168100d
-src/core/dispatch.c:d_add 6e31beb6ff00 9285fe6a53fa
-src/core/dispatch.c:d_answer e3f5a04dfab4 cf765a3383e8
+src/core/dispatch.c:d_add 6e31beb6ff00 dfb39e06a24b
+src/core/dispatch.c:d_answer e3f5a04dfab4 a8d92c879a77
 src/core/dispatch.c:d_arp 67d9f0c5bc5b d46159bca7a7
-src/core/dispatch.c:d_bump decac6909706 9285fe6a53fa
-src/core/dispatch.c:d_counts 7cc6e0227689 9285fe6a53fa
-src/core/dispatch.c:d_dhcp 31f8e2af59c3 cf765a3383e8
-src/core/dispatch.c:d_dhcp6 c914febb869a cf765a3383e8
-src/core/dispatch.c:d_dhcp6_unit 762e0c4cf570 cf765a3383e8
-src/core/dispatch.c:d_dhcp_to 89db783a8ee5 cf765a3383e8
-src/core/dispatch.c:d_dhcp_unit 989ca3eb01b7 cf765a3383e8
-src/core/dispatch.c:d_drop d13b7fd192e2 a8c55a7ece6e
+src/core/dispatch.c:d_bump decac6909706 dfb39e06a24b
+src/core/dispatch.c:d_counts 7cc6e0227689 dfb39e06a24b
+src/core/dispatch.c:d_dhcp 31f8e2af59c3 a8d92c879a77
+src/core/dispatch.c:d_dhcp6 c914febb869a a8d92c879a77
+src/core/dispatch.c:d_dhcp6_unit 762e0c4cf570 a8d92c879a77
+src/core/dispatch.c:d_dhcp_to 89db783a8ee5 a8d92c879a77
+src/core/dispatch.c:d_dhcp_unit 989ca3eb01b7 a8d92c879a77
+src/core/dispatch.c:d_drop d13b7fd192e2 b32d31fad1c6
 src/core/dispatch.c:d_error_about 3c7d2f812ee5 ef912d1076cf
-src/core/dispatch.c:d_forward 01ca8408a9e1 c9ed82392168
+src/core/dispatch.c:d_forward 01ca8408a9e1 d889f8987740
 src/core/dispatch.c:d_icmp4 ba48865a3b0f e7d58290fbb5
 src/core/dispatch.c:d_icmp4_peer 57d926f53c65 e7d58290fbb5
-src/core/dispatch.c:d_icmp6 20fa4af98a6d e4ea2be018a5
-src/core/dispatch.c:d_icmp6_nd fb2498cbd786 dcc46eb7f0b2
-src/core/dispatch.c:d_icmp_out 8dbd2e08c903 60a4746682b5
-src/core/dispatch.c:d_icmp_probe 4433d8c6053c 3ac03077509a
-src/core/dispatch.c:d_icmp_type ca45c76bb519 e4521949d2b3
+src/core/dispatch.c:d_icmp6 20fa4af98a6d ec994f700620
+src/core/dispatch.c:d_icmp6_nd fb2498cbd786 bc10c3fe51ca
+src/core/dispatch.c:d_icmp_out 8dbd2e08c903 30c9372594c0
+src/core/dispatch.c:d_icmp_probe 4433d8c6053c 307424852999
+src/core/dispatch.c:d_icmp_type ca45c76bb519 a15d98e86d7b
 src/core/dispatch.c:d_if_bump fa2bc14bb154 8c8b944a3716
 src/core/dispatch.c:d_if_drop 3912d5ca5402 8c8b944a3716
 src/core/dispatch.c:d_igmp e7e03999ac41 05b18b3ce0ca
@@ -1924,50 +2000,50 @@ src/core/dispatch.c:d_ip4_security 3071bd290d3f 8760b2e523ea
 src/core/dispatch.c:d_ip4_source_route 9299a021794c 7e41a6c0d3e0
 src/core/dispatch.c:d_ip4_src_invalid bbac7fc04631 5f3e7273e844
 src/core/dispatch.c:d_ip4_truncated 9d9f9eed8773 d86616a495bd
-src/core/dispatch.c:d_ip6 d62bd3c1beb6 a7ebbc0983b9
-src/core/dispatch.c:d_ip6_answer a3ed5b0f5767 96ffd739dd73
-src/core/dispatch.c:d_ip6_dest 17e7f42bd387 327eab94b13e
-src/core/dispatch.c:d_ip6_first 8e9918b44d5c 3116861e4687
-src/core/dispatch.c:d_ip6_frag 5d359fe6bb08 05e909af242c
-src/core/dispatch.c:d_ip6_local 2405d69b8893 b2dc5e4f9f38
-src/core/dispatch.c:d_ip6_off 1fe03fd75447 a7ebbc0983b9
-src/core/dispatch.c:d_ip6_own 9005de89f80f 96ffd739dd73
-src/core/dispatch.c:d_ip6_src_invalid 2b7231186ec0 6f0f76c4d57f
-src/core/dispatch.c:d_ip_ctr 5b5f7fb7d348 18e5a95ac47b
-src/core/dispatch.c:d_ip_deliver 3f240b7a5188 ba11c72a54a1
-src/core/dispatch.c:d_ip_unbound d0cbe20335f1 ba11c72a54a1
+src/core/dispatch.c:d_ip6 d62bd3c1beb6 27a793d02221
+src/core/dispatch.c:d_ip6_answer a3ed5b0f5767 f075f3df5a57
+src/core/dispatch.c:d_ip6_dest 17e7f42bd387 714fd2f45fc5
+src/core/dispatch.c:d_ip6_first 8e9918b44d5c 8c6c6c3920c1
+src/core/dispatch.c:d_ip6_frag 5d359fe6bb08 7c3bbf0442d6
+src/core/dispatch.c:d_ip6_local 2405d69b8893 cd64afce336e
+src/core/dispatch.c:d_ip6_off 1fe03fd75447 27a793d02221
+src/core/dispatch.c:d_ip6_own 9005de89f80f f075f3df5a57
+src/core/dispatch.c:d_ip6_src_invalid 2b7231186ec0 262813e1d877
+src/core/dispatch.c:d_ip_ctr 5b5f7fb7d348 5403ab8665a5
+src/core/dispatch.c:d_ip_deliver 3f240b7a5188 aaf9cc1e42d9
+src/core/dispatch.c:d_ip_unbound d0cbe20335f1 aaf9cc1e42d9
 src/core/dispatch.c:d_irdp 2f8d213af404 e7d58290fbb5
 src/core/dispatch.c:d_irdp_reads 14bee3b06123 e7d58290fbb5
-src/core/dispatch.c:d_is_ended 772e8e6e2f5c a0f2cf3ffee7
+src/core/dispatch.c:d_is_ended 772e8e6e2f5c b9f7400f8b85
 src/core/dispatch.c:d_is_forwarded 74c6b538ee2c 924dc65d6f09
-src/core/dispatch.c:d_is_resolvers dbbe99a43d48 0adecdb6e209
+src/core/dispatch.c:d_is_resolvers dbbe99a43d48 6763e2070b36
 src/core/dispatch.c:d_label_room aac6a859b485 924dc65d6f09
-src/core/dispatch.c:d_labelled 106c11d9b16e 94bf2ba689f9
+src/core/dispatch.c:d_labelled 106c11d9b16e fabee11e9a1d
 src/core/dispatch.c:d_link e6559aff9661 8c8b944a3716
-src/core/dispatch.c:d_mld 382dcb9224f5 9baddede7d46
-src/core/dispatch.c:d_ndp 89f275b9be2d dcc46eb7f0b2
-src/core/dispatch.c:d_netif_get 606eed971026 df0821ffd1e8
-src/core/dispatch.c:d_netif_near 9784699e75c2 0dff719d3c11
-src/core/dispatch.c:d_no_buffer 449d910ead7e 3ac03077509a
-src/core/dispatch.c:d_on_loopback 03aea91f839b c864695b8754
-src/core/dispatch.c:d_owe 27781bab1be9 9de31128a862
-src/core/dispatch.c:d_owe_chain 933978f76ee0 38f5e4f7650d
+src/core/dispatch.c:d_mld 382dcb9224f5 fb72e915879c
+src/core/dispatch.c:d_ndp 89f275b9be2d bc10c3fe51ca
+src/core/dispatch.c:d_netif_get 606eed971026 4a34caf63a11
+src/core/dispatch.c:d_netif_near 9784699e75c2 d70ca347e9e9
+src/core/dispatch.c:d_no_buffer 449d910ead7e 307424852999
+src/core/dispatch.c:d_on_loopback 03aea91f839b 48b380ece753
+src/core/dispatch.c:d_owe 27781bab1be9 226493479ba5
+src/core/dispatch.c:d_owe_chain 933978f76ee0 8c236abcb8f2
 src/core/dispatch.c:d_owe_cut 6a671667f5b3 d86616a495bd
-src/core/dispatch.c:d_owe_fragment d2b175243672 2f540b5d946c
-src/core/dispatch.c:d_owe_port d90250797cee 6c48d6803b1f
-src/core/dispatch.c:d_owe_protocol 2a8fa09ffd6e 0d1fb34457f1
+src/core/dispatch.c:d_owe_fragment d2b175243672 46c68021b693
+src/core/dispatch.c:d_owe_port d90250797cee 1dc1a828ec60
+src/core/dispatch.c:d_owe_protocol 2a8fa09ffd6e 7d601eec7b69
 src/core/dispatch.c:d_owed_done 1ae9c110f9bd 434e60e16426
 src/core/dispatch.c:d_owed_switch 532c20b4051c 84c24fd54002
 src/core/dispatch.c:d_path4 401d178425a6 e7d58290fbb5
-src/core/dispatch.c:d_path6 854e78277270 d62a57a03041
-src/core/dispatch.c:d_pin 29b483dc1804 bc30c06226c3
+src/core/dispatch.c:d_path6 854e78277270 ab8b37e85f16
+src/core/dispatch.c:d_pin 29b483dc1804 53a2b0608239
 src/core/dispatch.c:d_quote_label bf1408a9e97b e7d58290fbb5
-src/core/dispatch.c:d_raw b08c846bb89c d9b4d1b5bf80
+src/core/dispatch.c:d_raw b08c846bb89c 4f27479ffb7d
 src/core/dispatch.c:d_ready 816d4f375504 5c00e4896f19
 src/core/dispatch.c:d_reset f153add3ad69 5c00e4896f19
-src/core/dispatch.c:d_resolver 5b2edd35ec4c cf765a3383e8
+src/core/dispatch.c:d_resolver 5b2edd35ec4c a8d92c879a77
 src/core/dispatch.c:d_retained 66ff3ddf9b3b ef912d1076cf
-src/core/dispatch.c:d_security_port 7af5cdb72ea0 2c06069d3e5d
+src/core/dispatch.c:d_security_port 7af5cdb72ea0 89523a67e735
 src/core/dispatch.c:d_send 99dcbaf2a8e0 ef912d1076cf
 src/core/dispatch.c:d_send4 f9413ae6e87e 4f4c0c35514e
 src/core/dispatch.c:d_send6 322983c39b53 ea94ba734af5
@@ -1977,46 +2053,46 @@ src/core/dispatch.c:d_send_owed6 b32190f945c0 ef912d1076cf
 src/core/dispatch.c:d_send_redirect6 5ebcdcae9812 045053a06c24
 src/core/dispatch.c:d_seq_from 5663cf5279c4 b9ade4e89b88
 src/core/dispatch.c:d_takes_directed 486083d97ec9 fc12070a01e0
-src/core/dispatch.c:d_tcp f76e0618732d ca6929211e06
-src/core/dispatch.c:d_tcp_answer 113d1c16b29e ca6929211e06
-src/core/dispatch.c:d_tcp_ao_check 38bb37bb8a14 8dcf1be06fa0
-src/core/dispatch.c:d_tcp_arrive 89d4bf1d12f8 94bf2ba689f9
-src/core/dispatch.c:d_tcp_cookie_id bffe4593b02b ca6929211e06
-src/core/dispatch.c:d_tcp_cookie_open c98610641266 ca6929211e06
-src/core/dispatch.c:d_tcp_cookie_reply adac73ca91f4 ca6929211e06
-src/core/dispatch.c:d_tcp_duplicate d6e98500600d ca6929211e06
-src/core/dispatch.c:d_tcp_ended 44669492fc99 94bf2ba689f9
-src/core/dispatch.c:d_tcp_fastopen_syn b5d1e2443122 090da33acb0b
-src/core/dispatch.c:d_tcp_fastopen_synack fc8d74266825 ca6929211e06
-src/core/dispatch.c:d_tcp_hold 234ed957870a 0adecdb6e209
-src/core/dispatch.c:d_tcp_icmp d68a1d256d6f 8b63540bf016
-src/core/dispatch.c:d_tcp_label c05409fe1e54 ca6929211e06
-src/core/dispatch.c:d_tcp_listener b84425e77daa ca6929211e06
-src/core/dispatch.c:d_tcp_load_in a62c920e3a8f 94bf2ba689f9
-src/core/dispatch.c:d_tcp_no_place bdb6b4cfc8af cd2a2f4fd66d
-src/core/dispatch.c:d_tcp_pin eabe96126a07 ca6929211e06
-src/core/dispatch.c:d_tcp_recycle 1f0812d87de5 ca6929211e06
-src/core/dispatch.c:d_tcp_reply 6806ccc2651f cd2a2f4fd66d
-src/core/dispatch.c:d_tcp_route 18bda10cf24a ca6929211e06
-src/core/dispatch.c:d_tcp_send 0e3b57c53935 cd2a2f4fd66d
-src/core/dispatch.c:d_tcp_src_invalid 1ea838cd1a12 ca6929211e06
-src/core/dispatch.c:d_tcp_store 6c41667d3b71 94bf2ba689f9
-src/core/dispatch.c:d_tcp_time_wait_reopens fccbc4e9403d ca6929211e06
-src/core/dispatch.c:d_tcp_too_big 47f090bf9db7 3ac03077509a
-src/core/dispatch.c:d_udp 08798d88562f cf765a3383e8
-src/core/dispatch.c:d_udp_binding 57befddbab64 5b7bb2655141
-src/core/dispatch.c:d_udp_cksum_kind 5fb7ab1cfa1a 12dd2648094f
-src/core/dispatch.c:d_udp_fragment 7644d3ea192e 02a052b0f68c
-src/core/dispatch.c:d_udp_give 42ff5cc847e5 5b7bb2655141
-src/core/dispatch.c:d_udp_group_takes 9bed15aeb15b 5b7bb2655141
-src/core/dispatch.c:d_udp_has 8e55dbbf1fda 02a052b0f68c
-src/core/dispatch.c:d_udp_is_group a57f9e940f25 cf765a3383e8
-src/core/dispatch.c:d_udp_options 33640e859739 02a052b0f68c
-src/core/dispatch.c:d_udp_refused 038ed4ec756d 5b7bb2655141
-src/core/dispatch.c:d_udp_zero_rx de418d55b831 9e811eb00e28
-src/core/dispatch.c:d_unpin 110a1f0cade1 bc30c06226c3
-src/core/dispatch.c:d_whole 0ff1db6c12df df619fd33fb7
-src/core/dispatch.c:d_zone6 34a64585b50a a0f2cf3ffee7
+src/core/dispatch.c:d_tcp f76e0618732d 0016cd5c353c
+src/core/dispatch.c:d_tcp_answer 113d1c16b29e 0016cd5c353c
+src/core/dispatch.c:d_tcp_ao_check 38bb37bb8a14 a6aa46e48613
+src/core/dispatch.c:d_tcp_arrive 89d4bf1d12f8 fabee11e9a1d
+src/core/dispatch.c:d_tcp_cookie_id bffe4593b02b 0016cd5c353c
+src/core/dispatch.c:d_tcp_cookie_open c98610641266 0016cd5c353c
+src/core/dispatch.c:d_tcp_cookie_reply adac73ca91f4 0016cd5c353c
+src/core/dispatch.c:d_tcp_duplicate d6e98500600d 0016cd5c353c
+src/core/dispatch.c:d_tcp_ended 44669492fc99 fabee11e9a1d
+src/core/dispatch.c:d_tcp_fastopen_syn b5d1e2443122 b2b56913f6a4
+src/core/dispatch.c:d_tcp_fastopen_synack fc8d74266825 0016cd5c353c
+src/core/dispatch.c:d_tcp_hold 234ed957870a 6763e2070b36
+src/core/dispatch.c:d_tcp_icmp d68a1d256d6f 1a5f20495764
+src/core/dispatch.c:d_tcp_label c05409fe1e54 0016cd5c353c
+src/core/dispatch.c:d_tcp_listener b84425e77daa 0016cd5c353c
+src/core/dispatch.c:d_tcp_load_in a62c920e3a8f fabee11e9a1d
+src/core/dispatch.c:d_tcp_no_place bdb6b4cfc8af 2f3de52da685
+src/core/dispatch.c:d_tcp_pin eabe96126a07 0016cd5c353c
+src/core/dispatch.c:d_tcp_recycle 1f0812d87de5 0016cd5c353c
+src/core/dispatch.c:d_tcp_reply 6806ccc2651f 2f3de52da685
+src/core/dispatch.c:d_tcp_route 18bda10cf24a 0016cd5c353c
+src/core/dispatch.c:d_tcp_send 0e3b57c53935 2f3de52da685
+src/core/dispatch.c:d_tcp_src_invalid 1ea838cd1a12 0016cd5c353c
+src/core/dispatch.c:d_tcp_store 6c41667d3b71 fabee11e9a1d
+src/core/dispatch.c:d_tcp_time_wait_reopens fccbc4e9403d 0016cd5c353c
+src/core/dispatch.c:d_tcp_too_big 47f090bf9db7 307424852999
+src/core/dispatch.c:d_udp 08798d88562f a8d92c879a77
+src/core/dispatch.c:d_udp_binding 57befddbab64 68c8f7481f33
+src/core/dispatch.c:d_udp_cksum_kind 5fb7ab1cfa1a 4a568b5cddb9
+src/core/dispatch.c:d_udp_fragment 7644d3ea192e 2baa13cc8a9d
+src/core/dispatch.c:d_udp_give 42ff5cc847e5 68c8f7481f33
+src/core/dispatch.c:d_udp_group_takes 9bed15aeb15b 68c8f7481f33
+src/core/dispatch.c:d_udp_has 8e55dbbf1fda 2baa13cc8a9d
+src/core/dispatch.c:d_udp_is_group a57f9e940f25 a8d92c879a77
+src/core/dispatch.c:d_udp_options 33640e859739 2baa13cc8a9d
+src/core/dispatch.c:d_udp_refused 038ed4ec756d 68c8f7481f33
+src/core/dispatch.c:d_udp_zero_rx de418d55b831 e2ccda3cc51a
+src/core/dispatch.c:d_unpin 110a1f0cade1 53a2b0608239
+src/core/dispatch.c:d_whole 0ff1db6c12df 9a03da595b7f
+src/core/dispatch.c:d_zone6 34a64585b50a b9f7400f8b85
 src/core/dispatch.c:idemip_dispatch_tcp_ack c49ae4beec30 b9ade4e89b88
 src/core/dispatch.c:idemip_dispatch_tcp_deliver 5883867ef841 b9ade4e89b88
 src/core/dispatch.c:idemip_dispatch_undelivered 633acbf3fee1 ef912d1076cf
@@ -2525,68 +2601,68 @@ src/dhcp/dhcp4.h:IDEMIP_DHCP4_RENEW_MIN_MS f195cc28c192 ac8414934783
 src/dhcp/dhcp4.h:IDEMIP_DHCP4_RETRY_BASE_MS fe11b179654e c19fcd8b8554
 src/dhcp/dhcp4.h:IDEMIP_DHCP4_START_DELAY_MIN_MS 0b8a705b8139 1c4612e7d74d
 src/dhcp/dhcp4.h:IDEMIP_DHCP4_V6ONLY_WAIT_MIN_S 6f8d894273e7 64c80d16504b
-src/dhcp/dhcp6.c:dhcp6_add 244657259070 9429575b883c
-src/dhcp/dhcp6.c:dhcp6_anonymous c815df9ca4ab 73645f90f012
+src/dhcp/dhcp6.c:dhcp6_add 244657259070 1e9d162d8cc7
+src/dhcp/dhcp6.c:dhcp6_anonymous c815df9ca4ab 387196b876bb
 src/dhcp/dhcp6.c:dhcp6_arm_again 9f00fa4047e2 e6f8fbc7644e
 src/dhcp/dhcp6.c:dhcp6_arm_first 3f37e165524e 73a0302910b5
-src/dhcp/dhcp6.c:dhcp6_arm_times e0db31dc038e b1133500457c
+src/dhcp/dhcp6.c:dhcp6_arm_times e0db31dc038e 865ca57ba127
 src/dhcp/dhcp6.c:dhcp6_asked bdaa8ba5bf6f a10f5e72a2b3
 src/dhcp/dhcp6.c:dhcp6_auth f59a16e1db69 fca2373528f3
-src/dhcp/dhcp6.c:dhcp6_begin a36c29fceab3 861144947624
-src/dhcp/dhcp6.c:dhcp6_begin_now 390289b4463c 79654aae1b75
-src/dhcp/dhcp6.c:dhcp6_carries 68170df55bca 60fc9de0fb16
-src/dhcp/dhcp6.c:dhcp6_choose_times f500691f9124 b1133500457c
+src/dhcp/dhcp6.c:dhcp6_begin a36c29fceab3 ff9b2db7d960
+src/dhcp/dhcp6.c:dhcp6_begin_now 390289b4463c 8842fa27da4a
+src/dhcp/dhcp6.c:dhcp6_carries 68170df55bca 85a40f02fa69
+src/dhcp/dhcp6.c:dhcp6_choose_times f500691f9124 865ca57ba127
 src/dhcp/dhcp6.c:dhcp6_client_id_matches 3e98c5e103c3 3c938d3c57ae
-src/dhcp/dhcp6.c:dhcp6_deadline 96deb7878760 b1133500457c
+src/dhcp/dhcp6.c:dhcp6_deadline 96deb7878760 865ca57ba127
 src/dhcp/dhcp6.c:dhcp6_digest_ok 07925f5e6f52 a10f5e72a2b3
-src/dhcp/dhcp6.c:dhcp6_draw 7ff259042b7c b042b76ec938
+src/dhcp/dhcp6.c:dhcp6_draw 7ff259042b7c a33ab3915c0f
 src/dhcp/dhcp6.c:dhcp6_drop_config 604f97c39c4e ac264db6f681
 src/dhcp/dhcp6.c:dhcp6_drop_key 3761422f539f 62e3576e1ce0
 src/dhcp/dhcp6.c:dhcp6_drop_leases 24ce48638bcd c78d2d1cfbb6
 src/dhcp/dhcp6.c:dhcp6_drop_unnamed 7144cd2b3026 5e2c813eec2e
-src/dhcp/dhcp6.c:dhcp6_elapsed_cs faf6043fbce8 ecc7cc184f5f
+src/dhcp/dhcp6.c:dhcp6_elapsed_cs faf6043fbce8 f87f3f23bfbe
 src/dhcp/dhcp6.c:dhcp6_enter_bound 616302053924 7c3760e76eb3
 src/dhcp/dhcp6.c:dhcp6_enter_declined 31c4efea8768 94b65fa10fd0
 src/dhcp/dhcp6.c:dhcp6_enter_idle 3c2f03754163 449274cf9d4f
 src/dhcp/dhcp6.c:dhcp6_exchange_failed 99cac0adee7b cf4358665698
-src/dhcp/dhcp6.c:dhcp6_exclude_octets 8b0aa7e49b20 ea3b783479b8
-src/dhcp/dhcp6.c:dhcp6_exclude_read d7b1a6016b16 80d6f9b37347
+src/dhcp/dhcp6.c:dhcp6_exclude_octets 8b0aa7e49b20 a3def102a068
+src/dhcp/dhcp6.c:dhcp6_exclude_read d7b1a6016b16 48a50429f788
 src/dhcp/dhcp6.c:dhcp6_expire 520f45134c2c 73a0302910b5
-src/dhcp/dhcp6.c:dhcp6_find c686a5e9dd52 e4e775509491
+src/dhcp/dhcp6.c:dhcp6_find c686a5e9dd52 6e2f93e1a7aa
 src/dhcp/dhcp6.c:dhcp6_first_rt 8c5697047241 86d7e6b80978
 src/dhcp/dhcp6.c:dhcp6_forget_lease efe3c7814cfd 4a70335e0965
-src/dhcp/dhcp6.c:dhcp6_holds daf22d8bec45 bdd5dc1c1368
-src/dhcp/dhcp6.c:dhcp6_holds_any 27d4b69ad3cd 35706011ac9d
-src/dhcp/dhcp6.c:dhcp6_ia_find e5f4129eb51c 67b8ad5c228b
+src/dhcp/dhcp6.c:dhcp6_holds daf22d8bec45 7b21fe9f3efb
+src/dhcp/dhcp6.c:dhcp6_holds_any 27d4b69ad3cd d42d8fba65a7
+src/dhcp/dhcp6.c:dhcp6_ia_find e5f4129eb51c 7b7bbb148e5a
 src/dhcp/dhcp6.c:dhcp6_informs 50d3efed24ec 73a0302910b5
 src/dhcp/dhcp6.c:dhcp6_irt_ms db0098ddd0cb 73a0302910b5
 src/dhcp/dhcp6.c:dhcp6_is_server 62446d803605 89483fad4e79
-src/dhcp/dhcp6.c:dhcp6_lease_fixed 113724e928a9 304757ea0b46
-src/dhcp/dhcp6.c:dhcp6_lease_next 21bcf91ba53a 67b8ad5c228b
-src/dhcp/dhcp6.c:dhcp6_lease_octets 92d9fb4c2ee8 ea3b783479b8
-src/dhcp/dhcp6.c:dhcp6_lease_read e1e251e74a4b 9f51aeba3833
-src/dhcp/dhcp6.c:dhcp6_mask 78a310466470 80d6f9b37347
-src/dhcp/dhcp6.c:dhcp6_max_delay_ms 271dd689a1ac 09298d03fd13
+src/dhcp/dhcp6.c:dhcp6_lease_fixed 113724e928a9 66994cfe8836
+src/dhcp/dhcp6.c:dhcp6_lease_next 21bcf91ba53a 7b7bbb148e5a
+src/dhcp/dhcp6.c:dhcp6_lease_octets 92d9fb4c2ee8 a3def102a068
+src/dhcp/dhcp6.c:dhcp6_lease_read e1e251e74a4b ee1d189e6866
+src/dhcp/dhcp6.c:dhcp6_mask 78a310466470 48a50429f788
+src/dhcp/dhcp6.c:dhcp6_max_delay_ms 271dd689a1ac 3c1fe9bf9392
 src/dhcp/dhcp6.c:dhcp6_mrc b2a4dbceb4c7 1306cdd56f2b
 src/dhcp/dhcp6.c:dhcp6_mrd_spent ebe8ea7c239a 73a0302910b5
 src/dhcp/dhcp6.c:dhcp6_mrt_ms ac34be14b195 e6f8fbc7644e
 src/dhcp/dhcp6.c:dhcp6_msg_for 340ef1c71393 e6f8fbc7644e
 src/dhcp/dhcp6.c:dhcp6_name_ok c8f7416cbd7d 33e974fe1cdd
-src/dhcp/dhcp6.c:dhcp6_names_client 6d13e6b15909 f87734b2012b
+src/dhcp/dhcp6.c:dhcp6_names_client 6d13e6b15909 1e25b624dabc
 src/dhcp/dhcp6.c:dhcp6_next_rt 3ee9d2e8ba83 e6f8fbc7644e
 src/dhcp/dhcp6.c:dhcp6_ntp_source 3009c054e8d4 0dcdc3ee0efb
 src/dhcp/dhcp6.c:dhcp6_offer_count a27d4f389e3d cdd90231f5b7
 src/dhcp/dhcp6.c:dhcp6_opts_ok 8521aa5d5f73 0dcdc3ee0efb
-src/dhcp/dhcp6.c:dhcp6_pace 4303a58a0429 ce9a66ac1b0f
-src/dhcp/dhcp6.c:dhcp6_publish 813ad273309a 370c16648d68
-src/dhcp/dhcp6.c:dhcp6_publish_prefix 4a2f4600b1db 370c16648d68
-src/dhcp/dhcp6.c:dhcp6_put 649b8a4c524e 2bae67f5bfa1
-src/dhcp/dhcp6.c:dhcp6_put_code 7986848230c3 a1fddbc07f31
-src/dhcp/dhcp6.c:dhcp6_put_elapsed 8e748000f816 ecc7cc184f5f
-src/dhcp/dhcp6.c:dhcp6_put_exclude 667f99cde222 ea3b783479b8
-src/dhcp/dhcp6.c:dhcp6_put_ia 457c5b624e67 ea3b783479b8
-src/dhcp/dhcp6.c:dhcp6_put_lease 4be32c220128 ea3b783479b8
-src/dhcp/dhcp6.c:dhcp6_put_oro 5102369a999a 9429575b883c
+src/dhcp/dhcp6.c:dhcp6_pace 4303a58a0429 72e2f9bdca9e
+src/dhcp/dhcp6.c:dhcp6_publish 813ad273309a eb1304903bd9
+src/dhcp/dhcp6.c:dhcp6_publish_prefix 4a2f4600b1db eb1304903bd9
+src/dhcp/dhcp6.c:dhcp6_put 649b8a4c524e e36f2de20d1c
+src/dhcp/dhcp6.c:dhcp6_put_code 7986848230c3 abdb610e17f6
+src/dhcp/dhcp6.c:dhcp6_put_elapsed 8e748000f816 f87f3f23bfbe
+src/dhcp/dhcp6.c:dhcp6_put_exclude 667f99cde222 a3def102a068
+src/dhcp/dhcp6.c:dhcp6_put_ia 457c5b624e67 a3def102a068
+src/dhcp/dhcp6.c:dhcp6_put_lease 4be32c220128 a3def102a068
+src/dhcp/dhcp6.c:dhcp6_put_oro 5102369a999a 1e9d162d8cc7
 src/dhcp/dhcp6.c:dhcp6_rand_apply c763850fae9f 0b8401cdc0b0
 src/dhcp/dhcp6.c:dhcp6_rand_mag 0252666db3ef 0b8401cdc0b0
 src/dhcp/dhcp6.c:dhcp6_rate_ok 20646193a051 a907eb49268e
@@ -2594,16 +2670,16 @@ src/dhcp/dhcp6.c:dhcp6_reached 94167442527a 530329934325
 src/dhcp/dhcp6.c:dhcp6_reconfigure 5c5fe1b1cda9 a10f5e72a2b3
 src/dhcp/dhcp6.c:dhcp6_replay_ok 66251ccd76b6 fca2373528f3
 src/dhcp/dhcp6.c:dhcp6_replay_set c036c4e5be1a fca2373528f3
-src/dhcp/dhcp6.c:dhcp6_shuffle bc438281d35e 9429575b883c
-src/dhcp/dhcp6.c:dhcp6_slot f81348613cc7 11caec1761ea
-src/dhcp/dhcp6.c:dhcp6_slot_end 1d195bff187d ad6e463f7475
-src/dhcp/dhcp6.c:dhcp6_slot_first 65ed0827ed95 ad6e463f7475
-src/dhcp/dhcp6.c:dhcp6_status_of e26217595c76 9f51aeba3833
-src/dhcp/dhcp6.c:dhcp6_subnet_octets ee836641bbeb 8daab089f53e
+src/dhcp/dhcp6.c:dhcp6_shuffle bc438281d35e 1e9d162d8cc7
+src/dhcp/dhcp6.c:dhcp6_slot f81348613cc7 5ca21c3ec034
+src/dhcp/dhcp6.c:dhcp6_slot_end 1d195bff187d 15fed20a49d1
+src/dhcp/dhcp6.c:dhcp6_slot_first 65ed0827ed95 15fed20a49d1
+src/dhcp/dhcp6.c:dhcp6_status_of e26217595c76 ee1d189e6866
+src/dhcp/dhcp6.c:dhcp6_subnet_octets ee836641bbeb 021242599de9
 src/dhcp/dhcp6.c:dhcp6_take_advertise bcdb1e7586c7 c5fe372d3819
 src/dhcp/dhcp6.c:dhcp6_take_config 24be971d69fa 5e2c813eec2e
 src/dhcp/dhcp6.c:dhcp6_take_dns 745c79f391e6 5e2c813eec2e
-src/dhcp/dhcp6.c:dhcp6_take_ia 0b1e2f1cd640 11caec1761ea
+src/dhcp/dhcp6.c:dhcp6_take_ia 0b1e2f1cd640 5ca21c3ec034
 src/dhcp/dhcp6.c:dhcp6_take_info_refresh 2537ac1c93bc b45e9b3a48c5
 src/dhcp/dhcp6.c:dhcp6_take_key 932e8d5042af a22004cdc311
 src/dhcp/dhcp6.c:dhcp6_take_max_rt c5b8dced08c2 822767a2acc5
@@ -2613,23 +2689,23 @@ src/dhcp/dhcp6.c:dhcp6_take_search 98cc90203c02 bc97d7db9a21
 src/dhcp/dhcp6.c:dhcp6_take_server b379ddf70797 c5fe372d3819
 src/dhcp/dhcp6.c:dhcp6_take_server_duid 75279532805d 6e69cd33b36d
 src/dhcp/dhcp6.c:dhcp6_time_due 14d34e73b3eb 530329934325
-src/dhcp/dhcp6.c:dhcp6_time_s b24cf9d1ad3c 370c16648d68
-src/dhcp/dhcp6.c:dhcp6_timed e6bb484e6712 8384c8f0a0fa
-src/dhcp/dhcp6.c:dhcp6_wants d3ab3935ce4d 6af02ea94db3
-src/dhcp/dhcp6.c:dhcp6_write 4b7d726424fe a1fddbc07f31
+src/dhcp/dhcp6.c:dhcp6_time_s b24cf9d1ad3c eb1304903bd9
+src/dhcp/dhcp6.c:dhcp6_timed e6bb484e6712 70e9b31cb85e
+src/dhcp/dhcp6.c:dhcp6_wants d3ab3935ce4d fe919ddfecfc
+src/dhcp/dhcp6.c:dhcp6_write 4b7d726424fe abdb610e17f6
 src/dhcp/dhcp6.c:idemip_dhcp6_bind 6c0b4b03eaf0 48c2c1062823
-src/dhcp/dhcp6.c:idemip_dhcp6_confirm f0719dda5017 7555e28c7dad
+src/dhcp/dhcp6.c:idemip_dhcp6_confirm f0719dda5017 0d3eb7d9a9d5
 src/dhcp/dhcp6.c:idemip_dhcp6_hold b8dcd7161380 f86026101044
 src/dhcp/dhcp6.c:idemip_dhcp6_input 0bd3be6849cc aff2c9b5fba3
-src/dhcp/dhcp6.c:idemip_dhcp6_refresh f548d934f61a 79654aae1b75
+src/dhcp/dhcp6.c:idemip_dhcp6_refresh f548d934f61a 8842fa27da4a
 src/dhcp/dhcp6.c:idemip_dhcp6_release 9517c3184813 89023a3b5378
-src/dhcp/dhcp6.c:idemip_dhcp6_start 49e8ca49f113 4bdca043549d
+src/dhcp/dhcp6.c:idemip_dhcp6_start 49e8ca49f113 0fb7d83dc4e5
 src/dhcp/dhcp6.c:idemip_dhcp6_tick 2b4dfbfddee9 73a0302910b5
 src/dhcp/dhcp6.h:IDEMIP_DHCP6_MAX_RT_MIN_S f1df339939e3 06109c2459a7
-src/dhcp/dhcp6.h:IDEMIP_DHCP6_PORT_CLIENT 967f60aa3537 af445f2836c7
+src/dhcp/dhcp6.h:IDEMIP_DHCP6_PORT_CLIENT 967f60aa3537 e952b5eaae76
 src/dns/dns.c:dns_advance 8cc91689bf9f 54e2a4e252f0
 src/dns/dns.c:dns_answers_read 2d9f45459a05 dd6d39e313e8
-src/dns/dns.c:dns_build_query 24713ed73e9a 81de797bb006
+src/dns/dns.c:dns_build_query 24713ed73e9a ed15f0644a83
 src/dns/dns.c:dns_cache_absence c935646c7872 6fb5a423a013
 src/dns/dns.c:dns_cache_failure 7fe95bd63b61 fdd4d83e18f4
 src/dns/dns.c:dns_cache_find b1f0ef08fada ec7fd7514090
@@ -2637,36 +2713,36 @@ src/dns/dns.c:dns_cache_row c8816ab6aa05 56420dfe03e4
 src/dns/dns.c:dns_cache_slot c6d0be4e12bc 56420dfe03e4
 src/dns/dns.c:dns_deref 55d1c2d80a81 5a425bfb15ab
 src/dns/dns.c:dns_ends 73b3de3011ac 54e2a4e252f0
-src/dns/dns.c:dns_fold e5f2a4d65ffa d1ee33127a05
-src/dns/dns.c:dns_has_ended 8af97aa4535c 12d5affb1cac
-src/dns/dns.c:dns_held_eq e60f7f26353b ff44503e7308
-src/dns/dns.c:dns_is_link_local 1d528b06c7c7 b8f5e10db983
+src/dns/dns.c:dns_fold e5f2a4d65ffa c8f261e73eb0
+src/dns/dns.c:dns_has_ended 8af97aa4535c f91b1a40e26f
+src/dns/dns.c:dns_held_eq e60f7f26353b 119f8ab63ab3
+src/dns/dns.c:dns_is_link_local 1d528b06c7c7 c569d68fd994
 src/dns/dns.c:dns_lookup_cached 1124be6717e1 2e0a3701b046
 src/dns/dns.c:dns_lookup_ended 36718091771a 2e0a3701b046
 src/dns/dns.c:dns_match c2fddf0dbdc5 eeba7edfe2e8
-src/dns/dns.c:dns_name_end 66ee442a1a3c d8fd2ca54e18
+src/dns/dns.c:dns_name_end 66ee442a1a3c 19b24ef9e287
 src/dns/dns.c:dns_name_eq_text 6b4ebe7eadf2 eeba7edfe2e8
 src/dns/dns.c:dns_name_eq_wire 4004457c6ca3 dd6d39e313e8
 src/dns/dns.c:dns_name_read 60f7bfa025c0 dd6d39e313e8
-src/dns/dns.c:dns_name_store b206fbae78cc c1cfe6985b7a
+src/dns/dns.c:dns_name_store b206fbae78cc 26ee228d52f7
 src/dns/dns.c:dns_opt_read da1c00c78884 9935d3185343
 src/dns/dns.c:dns_own_id 8617cf01dbd3 c569d68fd994
 src/dns/dns.c:dns_pointed_read ccec8510c603 dd6d39e313e8
-src/dns/dns.c:dns_query_find 60dca6edef22 12d5affb1cac
-src/dns/dns.c:dns_query_free d6e0fc360170 12d5affb1cac
-src/dns/dns.c:dns_query_register d7e379cb6dfb b8f5e10db983
+src/dns/dns.c:dns_query_find 60dca6edef22 0c74fca3fa56
+src/dns/dns.c:dns_query_free d6e0fc360170 f91b1a40e26f
+src/dns/dns.c:dns_query_register d7e379cb6dfb c569d68fd994
 src/dns/dns.c:dns_rdata_read d9437af75bf3 dd6d39e313e8
 src/dns/dns.c:dns_rdlen_ok feaefee3ad12 dd6d39e313e8
-src/dns/dns.c:dns_reached f6a82513c44a ff44503e7308
-src/dns/dns.c:dns_reclaim f64b884d4ae2 b8f5e10db983
+src/dns/dns.c:dns_reached f6a82513c44a f97e7966daa2
+src/dns/dns.c:dns_reclaim f64b884d4ae2 c569d68fd994
 src/dns/dns.c:dns_record_skip a5e9daa2227f 9935d3185343
 src/dns/dns.c:dns_report 1db4b9ad0c0c 8d6424adc9c7
-src/dns/dns.c:dns_server_used_from 453ce5014f1a 08eb281aa27b
+src/dns/dns.c:dns_server_used_from 453ce5014f1a 1214d900f123
 src/dns/dns.c:dns_take f438a8cd6841 b9805cb89352
-src/dns/dns.c:dns_text_row 52f33d95a2d1 b8f5e10db983
-src/dns/dns.c:dns_text_wire_len e6cc9f2fb5db b842739c5690
+src/dns/dns.c:dns_text_row 52f33d95a2d1 c569d68fd994
+src/dns/dns.c:dns_text_wire_len e6cc9f2fb5db a4a06b9f936e
 src/dns/dns.c:dns_ttl_clamp 9b6cd629d970 dd6d39e313e8
-src/dns/dns.c:dns_type_ok caa943c0542e b8f5e10db983
+src/dns/dns.c:dns_type_ok caa943c0542e c569d68fd994
 src/dns/dns.c:idemip_dns_input d0543a258695 9f73c448947d
 src/dns/dns.h:IDEMIP_DNS_FAIL_TTL_S 263ccc83b043 2cf109139ca9
 src/dns/dns.h:IDEMIP_DNS_RETRY_MAX_MS c3ec1c0597b5 ae85f5ebd80d
@@ -2719,19 +2795,19 @@ src/icmp/icmp6_in.c:icmp6_in_build_echo_reply dd68ded24646 46bb618de986
 src/icmp/icmp6_in.c:icmp6_in_cksum_ok 415c20a626d1 46bb618de986
 src/icmp/icmp6_in.c:icmp6_in_error_arrived 31fb1273f139 620461b557bd
 src/icmp/icmp6_in.c:icmp6_in_invoking_type 9fc0194a7dec 9e711ddfcd5e
-src/icmp/icmp6_in.c:icmp6_in_is_multicast 431f93b18291 bdfcfd49f998
-src/icmp/icmp6_in.c:icmp6_in_is_unspecified 322d4529d933 bdfcfd49f998
+src/icmp/icmp6_in.c:icmp6_in_is_multicast 431f93b18291 dc89384bf9e5
+src/icmp/icmp6_in.c:icmp6_in_is_unspecified 322d4529d933 dc89384bf9e5
 src/icmp/icmp6_in.c:icmp6_in_mcast_exception 3f6208155f64 9e711ddfcd5e
 src/icmp/icmp6_in.c:icmp6_in_quote_split 4e0626700fd1 620461b557bd
-src/icmp/icmp6_in.c:icmp6_in_redirect_ok d558a99a96b3 f0d790051cc0
-src/icmp/icmp6_in.c:icmp6_in_redirect_room af5db548d930 f40d0fd76f42
-src/icmp/icmp6_in.c:icmp6_in_refill 37335731d286 b0252e40d158
-src/icmp/icmp6_in.c:icmp6_in_result_clear 2a989cfe1f2d a65add4dffa2
+src/icmp/icmp6_in.c:icmp6_in_redirect_ok d558a99a96b3 da76283490f5
+src/icmp/icmp6_in.c:icmp6_in_redirect_room af5db548d930 5430c86fa6ee
+src/icmp/icmp6_in.c:icmp6_in_refill 37335731d286 7e11203be90c
+src/icmp/icmp6_in.c:icmp6_in_result_clear 2a989cfe1f2d bf264c1b069e
 src/icmp/icmp6_in.c:icmp6_in_suppressed 29cd74dc6e12 9e711ddfcd5e
-src/icmp/icmp6_in.c:icmp6_in_token 00bb02bb80a7 b0252e40d158
+src/icmp/icmp6_in.c:icmp6_in_token 00bb02bb80a7 7e11203be90c
 src/icmp/icmp6_in.c:idemip_icmp6_in_error c4281f494eaf 9af212a4dbf5
 src/icmp/icmp6_in.c:idemip_icmp6_in_recv bab4603186e1 46bb618de986
-src/icmp/icmp6_in.c:idemip_icmp6_in_redirect 0424132d4e42 f40d0fd76f42
+src/icmp/icmp6_in.c:idemip_icmp6_in_redirect 0424132d4e42 5430c86fa6ee
 src/icmp/icmp6_in.h:IDEMIP_ICMP6_IN_ACT_DISCARD 28c19a78384a 4d8874a14171
 src/icmp/icmp6_in.h:IDEMIP_ICMP6_IN_ACT_USER 66c48fc63db9 90cd150cd5ae
 src/icmp/icmp6_in.h:IDEMIP_ICMP6_IN_SUPPRESS_NONE aed8228bee45 05a36a017052
@@ -2865,7 +2941,7 @@ src/idemip_config.h:IDEMIP_ENABLE_TCP_DSACK 1750d5955fc7 aef81c606b11
 src/idemip_config.h:IDEMIP_ENABLE_TCP_FASTOPEN 6b9f8e844b1d 182a247f9c18
 src/idemip_config.h:IDEMIP_ENABLE_TCP_HYSTART 006db16c6131 -
 src/idemip_config.h:IDEMIP_ENABLE_TCP_PERSIST 7595100d6d79 b9ade4e89b88
-src/idemip_config.h:IDEMIP_ENABLE_TCP_RACK d5088d210ab9 ccb34a072f8a
+src/idemip_config.h:IDEMIP_ENABLE_TCP_RACK d5088d210ab9 d0f7a7136523
 src/idemip_config.h:IDEMIP_ENABLE_TCP_RCV_SWS 4c8d3489aa8f b9ade4e89b88
 src/idemip_config.h:IDEMIP_ENABLE_TCP_TS_OFFSET b118fddbc360 55d06868e51d
 src/idemip_config.h:IDEMIP_ENABLE_TCP_URGENT b7456280f09e b9ade4e89b88
@@ -2880,7 +2956,7 @@ src/idemip_config.h:IDEMIP_IGMP_SSM_GROUP cfd5be960b6c -
 src/idemip_config.h:IDEMIP_IID_SECRET_BYTES 74665a104458 693715b14c2a
 src/idemip_config.h:IDEMIP_IP4_CONFIG_LOCAL_KEEP_MS 0c46d2d1583d 9c10ca58c9da
 src/idemip_config.h:IDEMIP_IP4_REASS_FRAGS 3fe00add9979 26a9071da830
-src/idemip_config.h:IDEMIP_IP6_CONFIG_REFRESH_MS 54aac831210a 6199acb10b18
+src/idemip_config.h:IDEMIP_IP6_CONFIG_REFRESH_MS 54aac831210a a1d8b7e6a8dc
 src/idemip_config.h:IDEMIP_IP6_OPT_COUNT_MAX b8d6d58d0b8d d70392a7b992
 src/idemip_config.h:IDEMIP_IP6_OPT_HEADER_MAX ed9777da6353 8db975e2ae25
 src/idemip_config.h:IDEMIP_IP6_OPT_KNOWN_ONLY 40ca72197bba 2c1ca60b92d1
@@ -2924,7 +3000,6 @@ src/idemip_config.h:IDEMIP_TCP_PLPMTU_LOW 577801a7b378 de59f0a91c2e
 src/idemip_config.h:IDEMIP_TCP_PLPMTU_RAISE_MS 2f8770ce39e7 b2f23f9d623a
 src/idemip_config.h:IDEMIP_TCP_R1 81c875c3912c b9ade4e89b88
 src/idemip_config.h:IDEMIP_TCP_RACK_MIN_RTT_WIN_MS 716f127c854d 6c75875ee126
-src/idemip_config.h:IDEMIP_TCP_RACK_SEGS ae6dda420022 -
 src/idemip_config.h:IDEMIP_TCP_RTO_INIT_MS 00be0879759a 7fa0d14e136c
 src/idemip_config.h:IDEMIP_TCP_RTO_K_SHIFT 4ccb815aadad e8a71f81163e
 src/idemip_config.h:IDEMIP_TCP_RTO_MIN_MS de6d9ab1d8ec 7212a5f8a4b2
@@ -3159,7 +3234,7 @@ src/ip/ip6_packet.c:ip6_packet_seal 7bffcc6e39d6 06c213bcaf3f
 src/ip/ip6_path.c:idemip_ip6_path_choose d9f033021627 fdb1cdc796d6
 src/ip/ip6_path.c:path6_address c9529d3abfc9 145ff883f467
 src/ip/ip6_path.c:path6_cached 97b76bbde653 fdb1cdc796d6
-src/ip/ip6_path.c:path6_candidates 21118f04d9b6 eb7d6cd4c3dc
+src/ip/ip6_path.c:path6_candidates 940b4f574a29 eb7d6cd4c3dc
 src/ip/ip6_path.c:path6_choose_way ed461ab03e43 fdb1cdc796d6
 src/ip/ip6_path.c:path6_copy dada4d4641d0 eb7d6cd4c3dc
 src/ip/ip6_path.c:path6_estimate 31d7118b6bdb 38f0156eeb56
@@ -3167,13 +3242,14 @@ src/ip/ip6_path.c:path6_find 9e579f8578a8 fdb1cdc796d6
 src/ip/ip6_path.c:path6_first ba94fd6fb517 fdb1cdc796d6
 src/ip/ip6_path.c:path6_home c5532da60a23 185cad04b251
 src/ip/ip6_path.c:path6_host 44ac84bb5d91 fdb1cdc796d6
-src/ip/ip6_path.c:path6_is_null 5d938053cd70 fdb1cdc796d6
+src/ip/ip6_path.c:path6_is_null 5d938053cd70 49c4b578f321
 src/ip/ip6_path.c:path6_keep 976f1f79ad6c fdb1cdc796d6
 src/ip/ip6_path.c:path6_link_mtu 6708c4b201e6 fdb1cdc796d6
+src/ip/ip6_path.c:path6_link_of 87c2a8213dd8 e4dd13b2ac1e
 src/ip/ip6_path.c:path6_lower 5e31f3be3846 fdb1cdc796d6
 src/ip/ip6_path.c:path6_nd b812efed185c 3ca7fb4b0756
 src/ip/ip6_path.c:path6_owner 36f0b7715f69 185cad04b251
-src/ip/ip6_path.c:path6_source 301bcbc580b2 eb7d6cd4c3dc
+src/ip/ip6_path.c:path6_source a9448b947d82 eb7d6cd4c3dc
 src/ip/ip6_path.c:path6_way c7dfb636a751 fdb1cdc796d6
 src/ip/ip6_reass.c:idemip_ip6_reass_tick 4bfda89b18ae baec9577743e
 src/ip/ip6_reass.c:ip6_reass_abandon 09d18182dcf2 8d0adf45938e
@@ -3339,28 +3415,28 @@ src/nd/iid.c:iid_is_reserved faf88ba97986 2b52eeab9f90
 src/nd/iid.c:iid_lay 8181059ad2c2 8004b062ab06
 src/nd/iid.c:iid_lay_counted 82ebf4baddee 8004b062ab06
 src/nd/iid.c:iid_ready 74664263fc4d 2a0b1c1936bb
-src/nd/nat64.c:idemip_nat64_aaaa_in 7cc7ca47a456 f97be830bd1f
-src/nd/nat64.c:idemip_nat64_extract b7501279cc6a 74b09e64a4e7
-src/nd/nat64.c:idemip_nat64_option_in 67ebf5dac857 034e1c4f3017
-src/nd/nat64.c:idemip_nat64_synth be291576101d 4551e2eefb2d
+src/nd/nat64.c:idemip_nat64_aaaa_in 7cc7ca47a456 8e4edbd36f2c
+src/nd/nat64.c:idemip_nat64_extract b7501279cc6a ab9a020cd33b
+src/nd/nat64.c:idemip_nat64_option_in 67ebf5dac857 1235ff6a8f4f
+src/nd/nat64.c:idemip_nat64_synth be291576101d 10e80e3b77c1
 src/nd/nat64.c:idemip_nat64_tick 188f6a42edd3 b72a73696295
-src/nd/nat64.c:nat64_apply 965ffdc8c9d2 5c9f5d4376c8
-src/nd/nat64.c:nat64_begin 191babb5e9b1 bebd80a4c2ac
-src/nd/nat64.c:nat64_clear_results 4ec9bdbc5947 bebd80a4c2ac
-src/nd/nat64.c:nat64_count 1fa177addbbe bebd80a4c2ac
-src/nd/nat64.c:nat64_delete_at 4169296b9d20 5c9f5d4376c8
-src/nd/nat64.c:nat64_expire_at bf9fe71ce5b1 bebd80a4c2ac
-src/nd/nat64.c:nat64_find 87f4054e2eaa 5c9f5d4376c8
-src/nd/nat64.c:nat64_ip4_of fb3e4c72e1de 4be208061dab
-src/nd/nat64.c:nat64_keep_alone d1302f6613e6 f97be830bd1f
-src/nd/nat64.c:nat64_now 4c0b7c30ed0b 5c9f5d4376c8
-src/nd/nat64.c:nat64_octet 7e1c5183cf10 6cfaeef11598
-src/nd/nat64.c:nat64_pair_ok 31daf1aba22d c69e40b8e030
-src/nd/nat64.c:nat64_prefix_take de624f51a493 af2c36cc87cd
-src/nd/nat64.c:nat64_publish 0268d8c524be bebd80a4c2ac
-src/nd/nat64.c:nat64_ready 72bbd23eb528 bebd80a4c2ac
-src/nd/nat64.c:nat64_soonest e2c36f03f455 5c9f5d4376c8
-src/nd/nat64.c:nat64_wka_len cf1a6f57d67c dc40e19ae748
+src/nd/nat64.c:nat64_apply 965ffdc8c9d2 4390913f683f
+src/nd/nat64.c:nat64_begin 191babb5e9b1 793342582ba8
+src/nd/nat64.c:nat64_clear_results 4ec9bdbc5947 793342582ba8
+src/nd/nat64.c:nat64_count 1fa177addbbe 793342582ba8
+src/nd/nat64.c:nat64_delete_at 4169296b9d20 4390913f683f
+src/nd/nat64.c:nat64_expire_at bf9fe71ce5b1 793342582ba8
+src/nd/nat64.c:nat64_find 87f4054e2eaa 4390913f683f
+src/nd/nat64.c:nat64_ip4_of fb3e4c72e1de a9194a2cc187
+src/nd/nat64.c:nat64_keep_alone d1302f6613e6 8e4edbd36f2c
+src/nd/nat64.c:nat64_now 4c0b7c30ed0b 4390913f683f
+src/nd/nat64.c:nat64_octet 7e1c5183cf10 d02080205d9f
+src/nd/nat64.c:nat64_pair_ok 31daf1aba22d a0cfb233fb6e
+src/nd/nat64.c:nat64_prefix_take de624f51a493 72a83feeba3a
+src/nd/nat64.c:nat64_publish 0268d8c524be 793342582ba8
+src/nd/nat64.c:nat64_ready 72bbd23eb528 793342582ba8
+src/nd/nat64.c:nat64_soonest e2c36f03f455 4390913f683f
+src/nd/nat64.c:nat64_wka_len cf1a6f57d67c f3782282755f
 src/nd/nd6.c:ND6_KEY_ADVERTISED_SHIFT aa46eb17d8aa 3a20b8dbfd7b
 src/nd/nd6.c:ND6_LEVEL_SUSPECT f0c5fa319ba3 8e44e1ad150b
 src/nd/nd6.c:ND6_RETRANS_SHIFT fcbbe67e197c 9017e8183258
@@ -3374,14 +3450,14 @@ src/nd/nd6.c:idemip_nd6_prefix_set fb5ac7926597 4b54df8a5bd7
 src/nd/nd6.c:idemip_nd6_redirect 0bf4da52dc7f fb41cf54fd19
 src/nd/nd6.c:idemip_nd6_route_set 5f431ec59fd5 cf2f065708f8
 src/nd/nd6.c:idemip_nd6_router_select 29c1cb5396fc a500cc781dd1
-src/nd/nd6.c:idemip_nd6_router_set 148adefefddc bf17cc815398
+src/nd/nd6.c:idemip_nd6_router_set 148adefefddc 20f645508aa0
 src/nd/nd6.c:idemip_nd6_solicit_start 35ad45527082 07899271b554
 src/nd/nd6.c:idemip_nd6_tick 721a00f7d01f 0173030d8b06
-src/nd/nd6.c:nd6_addr_eq 946c1909adfa 672bbb244e2a
-src/nd/nd6.c:nd6_arm 30c1a7bdb290 64b5cb9cccdd
+src/nd/nd6.c:nd6_addr_eq 946c1909adfa 00e98a7b69c5
+src/nd/nd6.c:nd6_arm 30c1a7bdb290 7f72ce003a19
 src/nd/nd6.c:nd6_backoff_ms 8a27d3198cc9 58c44c14a77f
 src/nd/nd6.c:nd6_base_reachable_ms b56dc842dd11 606275bea9f0
-src/nd/nd6.c:nd6_create_neighbor f7de3225beef 9a1efd37ce5e
+src/nd/nd6.c:nd6_create_neighbor f7de3225beef 178e54187b79
 src/nd/nd6.c:nd6_cur_hop_limit dc2757f52ee0 538c8da0d0ca
 src/nd/nd6.c:nd6_default_route 7b2481558700 cf2f065708f8
 src/nd/nd6.c:nd6_dest_is ceb912215564 a9d3b7c846d3
@@ -3390,34 +3466,34 @@ src/nd/nd6.c:nd6_destination_slot 919336d802d9 a9d3b7c846d3
 src/nd/nd6.c:nd6_draw_reachable d6d69c5618fe f2e5ec7ca837
 src/nd/nd6.c:nd6_draw_solicit_delay dc1cc13091f0 3e8c1a3591f9
 src/nd/nd6.c:nd6_drop_destinations_from 0117cc143d91 c8d2ce4bcc0e
-src/nd/nd6.c:nd6_drop_destinations_under c33f2d7ad964 ed288aa46139
-src/nd/nd6.c:nd6_drop_destinations_via 7a00770c7988 d7e66c341461
+src/nd/nd6.c:nd6_drop_destinations_under c33f2d7ad964 9a3a106857b6
+src/nd/nd6.c:nd6_drop_destinations_via 7a00770c7988 67df2e3c6c8a
 src/nd/nd6.c:nd6_drop_route 46dcac327d2d 9b68566632bd
-src/nd/nd6.c:nd6_drop_router ba8752184a74 e4b45278847c
+src/nd/nd6.c:nd6_drop_router ba8752184a74 c20cddbbfc17
 src/nd/nd6.c:nd6_drop_router_of 85182a2d57a0 5fe5efe266bc
 src/nd/nd6.c:nd6_due 94b7f9840653 33e6c0593571
-src/nd/nd6.c:nd6_free_neighbor 36771aee6f42 3c64e357ab09
+src/nd/nd6.c:nd6_free_neighbor 36771aee6f42 a32029429e4a
 src/nd/nd6.c:nd6_has_timer cb977984f82d 606275bea9f0
-src/nd/nd6.c:nd6_is_link_local a15f272d2aa9 62d3f2d1d9f2
+src/nd/nd6.c:nd6_is_link_local a15f272d2aa9 77092f5a8f45
 src/nd/nd6.c:nd6_is_multicast 1578af283b30 031e3c401b96
-src/nd/nd6.c:nd6_lifetime_ms a639d9d76604 9b6a3d31ee92
+src/nd/nd6.c:nd6_lifetime_ms a639d9d76604 1a7acfea267f
 src/nd/nd6.c:nd6_link_mtu bf2b4080dc9d 538c8da0d0ca
-src/nd/nd6.c:nd6_neighbor_lookup f11e4806a9b0 59921a21b4df
-src/nd/nd6.c:nd6_neighbor_slot a13f1a9ad5bb 9a1efd37ce5e
-src/nd/nd6.c:nd6_oldest_stale 299d96f84b36 9a1efd37ce5e
+src/nd/nd6.c:nd6_neighbor_lookup f11e4806a9b0 0be168961b7f
+src/nd/nd6.c:nd6_neighbor_slot a13f1a9ad5bb 178e54187b79
+src/nd/nd6.c:nd6_oldest_stale 299d96f84b36 178e54187b79
 src/nd/nd6.c:nd6_on_link e91281c3c5d1 031e3c401b96
 src/nd/nd6.c:nd6_pending_link 515e25adaa4e f9e82bca1e1c
 src/nd/nd6.c:nd6_pending_unlink e31b716e1bff a5abf921b9ba
 src/nd/nd6.c:nd6_pick b4d319bebcb9 9f8409b3013e
-src/nd/nd6.c:nd6_prefix_eq 5610cb6e3f1b e331dcb68895
+src/nd/nd6.c:nd6_prefix_eq 5610cb6e3f1b 4efd499c0aa1
 src/nd/nd6.c:nd6_probe_due f293b2452309 844d679d6c98
 src/nd/nd6.c:nd6_rand_term e79380d785bb 90f4fa40af63
-src/nd/nd6.c:nd6_rank 1bbcec678709 03c8c86f2d1f
-src/nd/nd6.c:nd6_reachable_ms 2cecda4769bf 769015ef4072
+src/nd/nd6.c:nd6_rank 1bbcec678709 9cc740730512
+src/nd/nd6.c:nd6_reachable_ms 2cecda4769bf 1a58e6b9df88
 src/nd/nd6.c:nd6_redirect_entry 6f0283eeeb68 031e3c401b96
 src/nd/nd6.c:nd6_release_pending f4acc0a90cb7 a5abf921b9ba
 src/nd/nd6.c:nd6_remaining b1a7af1d255b 606275bea9f0
-src/nd/nd6.c:nd6_report_neighbor c41407ba79f7 7433f889d713
+src/nd/nd6.c:nd6_report_neighbor c41407ba79f7 ffe912b42d01
 src/nd/nd6.c:nd6_report_params 5d5f1c6d22e3 538c8da0d0ca
 src/nd/nd6.c:nd6_retrans_ms 2552dcb167c4 3c7528aa9278
 src/nd/nd6.c:nd6_route_key 55b22fa5fbe7 a1c2ebef0454
@@ -3426,10 +3502,10 @@ src/nd/nd6.c:nd6_route_prefix c83a957fd7ee 38eb65040488
 src/nd/nd6.c:nd6_route_search 40c04f87b838 9f8409b3013e
 src/nd/nd6.c:nd6_router_advertised ae3d6f83226a d42c65faf9c5
 src/nd/nd6.c:nd6_router_level 84f9300339dd a40952697050
-src/nd/nd6.c:nd6_router_lookup f459b2ebc20d f2c6c208627c
-src/nd/nd6.c:nd6_router_refresh 7a549e3a4e04 720bcb88df3a
+src/nd/nd6.c:nd6_router_lookup f459b2ebc20d 17629faf7221
+src/nd/nd6.c:nd6_router_refresh 7a549e3a4e04 0696ad6cfc3a
 src/nd/nd6.c:nd6_router_round_robin 53426f834f02 1310011a1206
-src/nd/nd6.c:nd6_router_take 11a069634c4b 720bcb88df3a
+src/nd/nd6.c:nd6_router_take 11a069634c4b 0696ad6cfc3a
 src/nd/nd6.c:nd6_set_neighbor 034c826801c5 5fe5efe266bc
 src/nd/nd6.c:nd6_share_level 429eadde58b3 8bb516a4e735
 src/nd/nd6.c:nd6_share_mix 498c6b5dcd91 00016d426ec4
@@ -3442,56 +3518,57 @@ src/nd/nd6.h:IDEMIP_ND6_ROUTER_PROBE_MS ca58c4f97aa3 837c92053e3b
 src/nd/ndp.c:idemip_ndp_assign 46cf0e8f867d b5a5db0b6cef
 src/nd/ndp.c:idemip_ndp_bind 4476c03b9b18 eb37904e6e60
 src/nd/ndp.c:idemip_ndp_input 1acb5ef7ec42 9549c3c0beb1
-src/nd/ndp.c:idemip_ndp_solicit 094b82b093dd 4042474ea535
-src/nd/ndp.c:ndp_active 55ee181cabf9 24e862b6d5bc
-src/nd/ndp.c:ndp_advert 6c64c70bc188 a63a2a5fb79f
+src/nd/ndp.c:idemip_ndp_solicit 094b82b093dd f7dfb5fdc8f3
+src/nd/ndp.c:ndp_active 55ee181cabf9 4c08c3fb3ef4
+src/nd/ndp.c:ndp_advert 6c64c70bc188 b97a338e7590
 src/nd/ndp.c:ndp_advertise 043c620b3fee cbaa0086d2eb
 src/nd/ndp.c:ndp_advertised 8d3889b2d48e 92bc4d6f030b
 src/nd/ndp.c:ndp_age 17244045e936 d83726b4ab99
 src/nd/ndp.c:ndp_age_lists ad625ecb45ff 67333522f65b
 src/nd/ndp.c:ndp_ask_nat64 9701624640a6 994adf6ceeef
-src/nd/ndp.c:ndp_autonomous 2f840d2c2ed6 314fc879cbd8
-src/nd/ndp.c:ndp_begin 8297f35bd5c8 01cae96e973a
-src/nd/ndp.c:ndp_cache c9006c86d221 6cdabebaf9fc
+src/nd/ndp.c:ndp_autonomous 2f840d2c2ed6 924c3f350f71
+src/nd/ndp.c:ndp_begin 8297f35bd5c8 1770fa3f1016
+src/nd/ndp.c:ndp_cache c9006c86d221 a480b8e9b450
 src/nd/ndp.c:ndp_compare 8d922cbe276f c60f87aa38b1
-src/nd/ndp.c:ndp_copy 530e5193fa84 2e8fb5afa316
+src/nd/ndp.c:ndp_copy 530e5193fa84 c9f2e4c14b38
 src/nd/ndp.c:ndp_disable 9cf337453c4d 5023595fe18b
 src/nd/ndp.c:ndp_draw 9c6c892fb6b7 7e11651147c0
 src/nd/ndp.c:ndp_drop_all 0d432253f9e1 dbe95ae06a8d
 src/nd/ndp.c:ndp_drop_temporaries b5e491eb4fac eedd908dfe31
 src/nd/ndp.c:ndp_duplicate b1dd642e75c7 dbe95ae06a8d
-src/nd/ndp.c:ndp_end c48d5c1715c6 e577ccdb94cb
+src/nd/ndp.c:ndp_end c48d5c1715c6 2e7f8ea5b892
 src/nd/ndp.c:ndp_find 00a86ae60469 4177318e93b7
-src/nd/ndp.c:ndp_give c702b50c39f9 6463b1760637
+src/nd/ndp.c:ndp_give c702b50c39f9 4d742fda63bd
 src/nd/ndp.c:ndp_group_due 24bd8e659762 d88ebf542fb2
-src/nd/ndp.c:ndp_identify 8918a79c3294 ee52f62a56ea
-src/nd/ndp.c:ndp_interface 8c75784c1bd0 c787fb504476
-src/nd/ndp.c:ndp_join 9f439890964d 6b2a8ffff5e2
-src/nd/ndp.c:ndp_keep f13286b72797 a20180f2247e
-src/nd/ndp.c:ndp_leave b64064546a3d a287a021ea2f
-src/nd/ndp.c:ndp_left e7f9e5438adb 5a57d93951c0
-src/nd/ndp.c:ndp_list 264ac3506aa0 0e3287edcd15
+src/nd/ndp.c:ndp_identify 8918a79c3294 015bdd8250c8
+src/nd/ndp.c:ndp_interface 8c75784c1bd0 d8b657feef38
+src/nd/ndp.c:ndp_join 9f439890964d ebf2bb5ed038
+src/nd/ndp.c:ndp_keep f13286b72797 a284d4077d16
+src/nd/ndp.c:ndp_leave b64064546a3d f344a35d06c0
+src/nd/ndp.c:ndp_left e7f9e5438adb 13cd54f424db
+src/nd/ndp.c:ndp_list 264ac3506aa0 51a552b7c861
 src/nd/ndp.c:ndp_lladdr e8ba4b4e82d2 f7df31645bdf
-src/nd/ndp.c:ndp_make cf809b6b705e 0e3287edcd15
-src/nd/ndp.c:ndp_make_subnet fdc6b41b199a 0e3287edcd15
-src/nd/ndp.c:ndp_may_be_temporary 29206fb85f02 8c6d66f13253
-src/nd/ndp.c:ndp_member 143bcb3b12d4 afaf9e97c378
+src/nd/ndp.c:ndp_make cf809b6b705e 51a552b7c861
+src/nd/ndp.c:ndp_make_anycast ce44df6222b0 601645e5186c
+src/nd/ndp.c:ndp_make_subnet fdc6b41b199a 51a552b7c861
+src/nd/ndp.c:ndp_may_be_temporary 29206fb85f02 9439f2f832f3
+src/nd/ndp.c:ndp_member 143bcb3b12d4 abd4d4d29c97
 src/nd/ndp.c:ndp_neighbor 0a747219865c 644bdbe317f5
 src/nd/ndp.c:ndp_offer dbf06f56e341 2128ad1cceb7
 src/nd/ndp.c:ndp_option 8834079f0d89 bca6b2c8a3ab
-src/nd/ndp.c:ndp_option_in 92329f440e50 e18ebdc9c537
-src/nd/ndp.c:ndp_option_mac 4696bd6923fd a63a2a5fb79f
-src/nd/ndp.c:ndp_own 19b36fb8c4d5 126135de5375
-src/nd/ndp.c:ndp_post 23ca0b76a743 9e21bb163e0c
-src/nd/ndp.c:ndp_prefix 79948aa89a8c 314fc879cbd8
-src/nd/ndp.c:ndp_probe 63da6f046995 9e21bb163e0c
-src/nd/ndp.c:ndp_quit c61efbfd0010 e577ccdb94cb
-src/nd/ndp.c:ndp_ra 64e26e184498 4db65c636eff
-src/nd/ndp.c:ndp_ra_announce fdf850777527 8df0a3105efe
+src/nd/ndp.c:ndp_option_in 92329f440e50 2cf6310d7a11
+src/nd/ndp.c:ndp_option_mac 4696bd6923fd b97a338e7590
+src/nd/ndp.c:ndp_own 19b36fb8c4d5 999d418dc01a
+src/nd/ndp.c:ndp_post 23ca0b76a743 daefa4c94814
+src/nd/ndp.c:ndp_prefix 79948aa89a8c 924c3f350f71
+src/nd/ndp.c:ndp_probe 63da6f046995 daefa4c94814
+src/nd/ndp.c:ndp_quit c61efbfd0010 2e7f8ea5b892
+src/nd/ndp.c:ndp_ra 64e26e184498 83590bf6577e
+src/nd/ndp.c:ndp_ra_announce fdf850777527 546e54b7e731
 src/nd/ndp.c:ndp_ra_hear e48cf1eafbaf 7d3d6d6dba75
-src/nd/ndp.c:ndp_random bcb691b91514 ff3625416f98
+src/nd/ndp.c:ndp_random bcb691b91514 aca0ab3c17d6
 src/nd/ndp.c:ndp_redirect 2406c00efd43 39fa507aaaa9
-src/nd/ndp.c:ndp_refresh d820e038e8a1 e42b228a74f1
+src/nd/ndp.c:ndp_refresh d820e038e8a1 896548421154
 src/nd/ndp.c:ndp_reply 577e2b781a1b 04d03d395d5b
 src/nd/ndp.c:ndp_retry 983e573cb8e3 e450c1729fc3
 src/nd/ndp.c:ndp_router_advert 1fad8781780c 81f6f6395600
@@ -3499,82 +3576,88 @@ src/nd/ndp.c:ndp_router_solicited c37fe8e8f631 a78419788770
 src/nd/ndp.c:ndp_routers 277abaeb4606 1c1259d09181
 src/nd/ndp.c:ndp_routers_due f1fd349dfa82 69c90e09f4e5
 src/nd/ndp.c:ndp_rules_ok d6724cadc4e8 eb37904e6e60
-src/nd/ndp.c:ndp_same 2e109670329b 8bed55f47aed
-src/nd/ndp.c:ndp_send d6be9c741877 a20180f2247e
-src/nd/ndp.c:ndp_servers c584db5fa4f1 f57b01906939
-src/nd/ndp.c:ndp_show 7fa6766b088a 8df0a3105efe
-src/nd/ndp.c:ndp_slaac 4439f602c0fe e577ccdb94cb
+src/nd/ndp.c:ndp_same 2e109670329b e634edb16587
+src/nd/ndp.c:ndp_send d6be9c741877 a284d4077d16
+src/nd/ndp.c:ndp_servers c584db5fa4f1 81b30d1d394c
+src/nd/ndp.c:ndp_show 7fa6766b088a 546e54b7e731
+src/nd/ndp.c:ndp_slaac 4439f602c0fe 2e7f8ea5b892
 src/nd/ndp.c:ndp_solicited ec880c26f137 ed00c5eb9ef8
-src/nd/ndp.c:ndp_spare 9ca21e156ac1 d7144d4b77f8
-src/nd/ndp.c:ndp_stable 1ed80623c9d9 314fc879cbd8
+src/nd/ndp.c:ndp_spare 9ca21e156ac1 cc92c124ee28
+src/nd/ndp.c:ndp_stable 1ed80623c9d9 924c3f350f71
+src/nd/ndp.c:ndp_subnet_address 2ce12a24622e 601645e5186c
+src/nd/ndp.c:ndp_subnet_row ebab9751aa6a 601645e5186c
 src/nd/ndp.c:ndp_take_nat64 dd84b1b8a395 c8e25979e8a0
-src/nd/ndp.c:ndp_tell 800155c90fd2 6a14c9195061
-src/nd/ndp.c:ndp_temporary 96cc6a421d85 becbe2d217f0
-src/nd/ndp.c:ndp_test f07052bd36c4 8df0a3105efe
-src/nd/ndp.c:ndp_tested 45d8f7f7a985 8df0a3105efe
-src/nd/ndp.c:ndp_timed 57000432d4e4 8df0a3105efe
+src/nd/ndp.c:ndp_tell 800155c90fd2 bb4dba0d7229
+src/nd/ndp.c:ndp_temporary 96cc6a421d85 0f9570832316
+src/nd/ndp.c:ndp_test f07052bd36c4 546e54b7e731
+src/nd/ndp.c:ndp_tested 45d8f7f7a985 546e54b7e731
+src/nd/ndp.c:ndp_timed 57000432d4e4 546e54b7e731
 src/nd/ndp.c:ndp_variables 6743d748aa43 d08efcf81c3d
 src/nd/ndp.c:ndp_wants_nat64 0c57f637c1c7 50c22bf56ffe
-src/nd/pd_preferred.c:idemip_pd_preferred_option_in b5582842fb26 a628f6b46da9
-src/nd/pd_preferred.c:idemip_pd_preferred_tick 68297c10377a 7b7fc74e3df8
+src/nd/pd_preferred.c:idemip_pd_preferred_option_in 3f03dfc460d8 1fa8da5552be
+src/nd/pd_preferred.c:idemip_pd_preferred_tick fb64726a93d9 7b7fc74e3df8
 src/nd/pd_preferred.c:pd_preferred_begin e0ebddf634bb 4d513869d24b
 src/nd/pd_preferred.c:pd_preferred_count d74fa052ee6a 4d513869d24b
-src/nd/pd_preferred.c:pd_preferred_find 2361e7f52a86 a628f6b46da9
+src/nd/pd_preferred.c:pd_preferred_find 2361e7f52a86 1fa8da5552be
+src/nd/pd_preferred.c:pd_preferred_now 26d5e0912054 4d513869d24b
+src/nd/pd_preferred.c:pd_preferred_plain 3c51dd8e1a46 43e816f43fd0
 src/nd/pd_preferred.c:pd_preferred_publish d4f422c0ccc9 4d513869d24b
 src/nd/ra.c:idemip_ra_bind 79132ece0609 200ea792cd6c
-src/nd/ra.c:idemip_ra_build 093f9b58d34e 63f445318c02
-src/nd/ra.c:idemip_ra_check 7f61aec46cd3 350ef83b8f39
+src/nd/ra.c:idemip_ra_build 093f9b58d34e 87c5d06b2855
+src/nd/ra.c:idemip_ra_check 7f61aec46cd3 d6c4aa0b377f
 src/nd/ra.c:idemip_ra_edge deb6c1da8140 9a46744202c4
+src/nd/ra.c:idemip_ra_item_set e3efb3cb4740 001e81fc2d0e
 src/nd/ra.c:idemip_ra_solicit b1be54acf911 3e9dee38a26e
 src/nd/ra.c:idemip_ra_stop 7d2070b40d0f 182dd6e51186
 src/nd/ra.c:idemip_ra_tick c5d8935155ff a2ed7ecd60b4
 src/nd/ra.c:ra_answer_begin 39b4a0578913 a2ed7ecd60b4
-src/nd/ra.c:ra_answer_end 4aa4af5de6a6 4871f232bc99
-src/nd/ra.c:ra_answer_find 3260d8a99d9f 2747c5edab10
-src/nd/ra.c:ra_answer_first 1cea557b5a32 d0650c97af86
+src/nd/ra.c:ra_answer_end 4aa4af5de6a6 4a78b4e1977d
+src/nd/ra.c:ra_answer_find 3260d8a99d9f 753983fb4e3b
+src/nd/ra.c:ra_answer_first 1cea557b5a32 0ff3c4fc8dbe
 src/nd/ra.c:ra_answer_take ea178a3ba381 3e9dee38a26e
 src/nd/ra.c:ra_answers_clear f8c6893bb0db 351bb41f612f
-src/nd/ra.c:ra_apart 791ff6094812 026e57c37691
-src/nd/ra.c:ra_begin c00edf649b3d d0650c97af86
-src/nd/ra.c:ra_cfg_ok 57379c2d0df3 57752005b386
-src/nd/ra.c:ra_check_option 8af33991dec0 026e57c37691
-src/nd/ra.c:ra_code 7c30c7488451 c21449aebd48
-src/nd/ra.c:ra_differ 93e597726392 5b89155eb2c7
-src/nd/ra.c:ra_draw 712ad58f1957 f22871abc0af
-src/nd/ra.c:ra_dst 1f9e17f2915d 4871f232bc99
-src/nd/ra.c:ra_expire 0fc7d89e0776 a2ed7ecd60b4
-src/nd/ra.c:ra_find ab1d50127137 026e57c37691
-src/nd/ra.c:ra_flags 2b3d36c8391f 937233e7c4f7
-src/nd/ra.c:ra_get e5ceaafe8634 760f6e87e502
-src/nd/ra.c:ra_go_stale b1e29e4064a5 2094a6b710c1
+src/nd/ra.c:ra_apart 791ff6094812 7b9b2f568ad4
+src/nd/ra.c:ra_begin c00edf649b3d 0ff3c4fc8dbe
+src/nd/ra.c:ra_cfg_ok 57379c2d0df3 98e008e640e6
+src/nd/ra.c:ra_check_option 8af33991dec0 7b9b2f568ad4
+src/nd/ra.c:ra_code 7c30c7488451 d7b0177b06ed
+src/nd/ra.c:ra_differ 93e597726392 7f2ae93b5b6f
+src/nd/ra.c:ra_draw 712ad58f1957 b2f973daecf6
+src/nd/ra.c:ra_dst 1f9e17f2915d 4a78b4e1977d
+src/nd/ra.c:ra_expire 0fc7d89e0776 dcb5eb9f771b
+src/nd/ra.c:ra_find ab1d50127137 b04494850105
+src/nd/ra.c:ra_flags 2b3d36c8391f c026cadd07c6
+src/nd/ra.c:ra_free_slot c7441c97021b 001e81fc2d0e
+src/nd/ra.c:ra_get e5ceaafe8634 68fb4594443e
+src/nd/ra.c:ra_go_stale b1e29e4064a5 f9e17911f671
 src/nd/ra.c:ra_group_from e21a24c06861 442b51432def
-src/nd/ra.c:ra_head_bytes 7ecccf934556 63f445318c02
-src/nd/ra.c:ra_head_write 8dc4a7a3b817 63f445318c02
-src/nd/ra.c:ra_hurry 53c5b946f812 9a46744202c4
-src/nd/ra.c:ra_interval_ms 8d043669c196 3055d991a073
-src/nd/ra.c:ra_item_bytes 79d8102a7478 cd79fa803e79
-src/nd/ra.c:ra_item_flags e7103ccf999e 2094a6b710c1
-src/nd/ra.c:ra_item_ok 26caa8bc1207 9f0451b8f64d
-src/nd/ra.c:ra_item_write dff5d7b818b8 cd79fa803e79
-src/nd/ra.c:ra_left_s a25dc418abde e69c81c9deee
-src/nd/ra.c:ra_link_local cd1ec6ec77e9 e91cee2b5427
-src/nd/ra.c:ra_mask e4762ce38f80 026e57c37691
-src/nd/ra.c:ra_max_interval_s 6c6fde367389 1f19ab363c82
-src/nd/ra.c:ra_min_interval_s d531cb6657cb 3055d991a073
-src/nd/ra.c:ra_msg_ok 81de10fc95fa 00955e2d291b
-src/nd/ra.c:ra_next_item cac859f2337e 2d70b8deeb7d
-src/nd/ra.c:ra_now 1e0caff173c5 274f659deaeb
-src/nd/ra.c:ra_preferred_s f66eb60de6e3 da843c652e11
-src/nd/ra.c:ra_publish b6185045f0b5 d0650c97af86
+src/nd/ra.c:ra_head_bytes 7ecccf934556 87c5d06b2855
+src/nd/ra.c:ra_head_write 8dc4a7a3b817 87c5d06b2855
+src/nd/ra.c:ra_hurry 53c5b946f812 0033ea428850
+src/nd/ra.c:ra_interval_ms 8d043669c196 45ca6979f4e7
+src/nd/ra.c:ra_item_bytes 79d8102a7478 5b835feadc87
+src/nd/ra.c:ra_item_flags e7103ccf999e 6c53cfb85f04
+src/nd/ra.c:ra_item_ok 26caa8bc1207 329835b4149a
+src/nd/ra.c:ra_item_write dff5d7b818b8 5b835feadc87
+src/nd/ra.c:ra_left_s a25dc418abde 89d2ffaf23e3
+src/nd/ra.c:ra_link_local cd1ec6ec77e9 f541173e064a
+src/nd/ra.c:ra_mask e4762ce38f80 b04494850105
+src/nd/ra.c:ra_max_interval_s 6c6fde367389 e7073524e5f6
+src/nd/ra.c:ra_min_interval_s d531cb6657cb 45ca6979f4e7
+src/nd/ra.c:ra_msg_ok 81de10fc95fa 8a912f0b8e83
+src/nd/ra.c:ra_next_item cac859f2337e f18cbe1e1935
+src/nd/ra.c:ra_now 1e0caff173c5 708833104d4f
+src/nd/ra.c:ra_preferred_s f66eb60de6e3 e0f9d8b05b3c
+src/nd/ra.c:ra_publish b6185045f0b5 0ff3c4fc8dbe
 src/nd/ra.c:ra_publish_due 01b849d3f451 a2ed7ecd60b4
-src/nd/ra.c:ra_router_s 3ded62eb37ff 31c4051efdd8
-src/nd/ra.c:ra_search_bytes 0985a91306d7 c8ec111b5f7c
-src/nd/ra.c:ra_search_ok 1fdcf594269e b8b155db0f2e
-src/nd/ra.c:ra_search_write 56a6a715574e c6e9cde52059
-src/nd/ra.c:ra_seconds f3856cae6fb0 e69c81c9deee
-src/nd/ra.c:ra_set f276586338ae dcbc5db4e93f
+src/nd/ra.c:ra_router_s 3ded62eb37ff 54446b400d3c
+src/nd/ra.c:ra_search_bytes 0985a91306d7 b2e0a1afade3
+src/nd/ra.c:ra_search_ok 1fdcf594269e c644061fda73
+src/nd/ra.c:ra_search_write 56a6a715574e ae37b31eda7d
+src/nd/ra.c:ra_seconds f3856cae6fb0 89d2ffaf23e3
+src/nd/ra.c:ra_set f276586338ae 7ac5d29252ca
 src/nd/ra.c:ra_slla_units 675da32cc953 3e9dee38a26e
-src/nd/ra.c:ra_valid_s 5318ba46ced5 da843c652e11
+src/nd/ra.c:ra_valid_s 5318ba46ced5 e0f9d8b05b3c
 src/nd/rdnss.c:idemip_rdnss_option_in 4b4cd89036a8 66db224f61ab
 src/nd/rdnss.c:rdnss_addr_eq 458c4cc85cfa bbc0393b5cdc
 src/nd/rdnss.c:rdnss_apply 2e82b950a890 bbc0393b5cdc
@@ -3674,45 +3757,47 @@ src/netif/ip4_config.c:conf_write ab8b11b43321 0124794f51ee
 src/netif/ip4_config.c:idemip_ip4_config_assign 64603e4b1e27 cfc1a119e663
 src/netif/ip4_config.c:idemip_ip4_config_bind a2200119f6ae 943af240bab7
 src/netif/ip4_config.c:idemip_ip4_config_router_in 82d8d0ee36b0 bc9278c6ce36
-src/netif/ip6_config.c:conf6_ask ec02a19cf80e f05466eed051
-src/netif/ip6_config.c:conf6_begin 0151086fdfef c66bb688def0
-src/netif/ip6_config.c:conf6_begin_client 0fd7988b7374 f05466eed051
-src/netif/ip6_config.c:conf6_build 50a8d51059e9 f05466eed051
-src/netif/ip6_config.c:conf6_choose abdf6c1f1fc8 f05466eed051
-src/netif/ip6_config.c:conf6_choose_list c46502efb204 c50ec982d8ca
-src/netif/ip6_config.c:conf6_choose_refresh dbb0b43dd654 f769d3307201
-src/netif/ip6_config.c:conf6_client b5f221cabc3b f934dd3303ee
-src/netif/ip6_config.c:conf6_confirm e88d9bfc441c e9cd4183a41b
-src/netif/ip6_config.c:conf6_decline 9c221c3ef10e f05466eed051
-src/netif/ip6_config.c:conf6_do 2ccb3b42fed7 f05466eed051
-src/netif/ip6_config.c:conf6_down 56ac512a889c f05466eed051
-src/netif/ip6_config.c:conf6_follow 3884a7e09ced 366877914b66
-src/netif/ip6_config.c:conf6_give d2ca0690ac62 a713b7e125b4
-src/netif/ip6_config.c:conf6_hint cb2ea1668f65 a6a5d296f259
-src/netif/ip6_config.c:conf6_in c3e955de80c0 002ea730c13d
-src/netif/ip6_config.c:conf6_interface 2b7e5697ddae 8214d09f9f44
-src/netif/ip6_config.c:conf6_listed a8a4d02e67e4 9eeff5fab830
-src/netif/ip6_config.c:conf6_local 996c043cb30a 44f078820641
-src/netif/ip6_config.c:conf6_moved f368ecc300d9 49257eee71fa
-src/netif/ip6_config.c:conf6_named_prefixes 40f1cef312a1 11647a809f31
-src/netif/ip6_config.c:conf6_note dc0151704386 e9cd4183a41b
-src/netif/ip6_config.c:conf6_prefixes c3ee619c5a87 f9a5d537dde3
-src/netif/ip6_config.c:conf6_random e0836e3cf195 f05466eed051
-src/netif/ip6_config.c:conf6_recent 3692f6c9362d f769d3307201
-src/netif/ip6_config.c:conf6_send f80386f0e169 f05466eed051
-src/netif/ip6_config.c:conf6_servers 94b36f1c8065 c66bb688def0
-src/netif/ip6_config.c:conf6_start 418ea96cd054 f05466eed051
-src/netif/ip6_config.c:conf6_step 4b059b8b0994 f05466eed051
-src/netif/ip6_config.c:conf6_subnets beccf195601a ca0751619de3
-src/netif/ip6_config.c:conf6_sync 5a33747f470f 0ee5fdec15ad
-src/netif/ip6_config.c:conf6_take 4712c2015467 ca0751619de3
-src/netif/ip6_config.c:conf6_tell 080ba25b0bbe a713b7e125b4
-src/netif/ip6_config.c:conf6_up b4374ec8a680 f05466eed051
-src/netif/ip6_config.c:conf6_want a9d00be95cb2 50d60043e7bd
-src/netif/ip6_config.c:conf6_widen 0157d8139e89 f05466eed051
-src/netif/ip6_config.c:idemip_ip6_config_dhcp_in e597cbc1620a 11647a809f31
-src/netif/ip6_config.c:idemip_ip6_config_release dc39c0a768cc 20ee5d4e3ebf
-src/netif/ip6_config.c:idemip_ip6_config_tick 62a9763f3841 f05466eed051
+src/netif/ip6_config.c:conf6_ask ec02a19cf80e 38c8831eb438
+src/netif/ip6_config.c:conf6_associate 20fe8754f4e1 b84762cb59fc
+src/netif/ip6_config.c:conf6_begin 0151086fdfef f4f63dc707e2
+src/netif/ip6_config.c:conf6_begin_client 0fd7988b7374 d3cd9c1ba15f
+src/netif/ip6_config.c:conf6_build 50a8d51059e9 38c8831eb438
+src/netif/ip6_config.c:conf6_choose abdf6c1f1fc8 38c8831eb438
+src/netif/ip6_config.c:conf6_choose_list c46502efb204 a19635aa5ca1
+src/netif/ip6_config.c:conf6_choose_refresh dbb0b43dd654 8c72120a9da0
+src/netif/ip6_config.c:conf6_client b5f221cabc3b 342c05c65d14
+src/netif/ip6_config.c:conf6_confirm e88d9bfc441c 307a0d6665fe
+src/netif/ip6_config.c:conf6_decline 9c221c3ef10e 38c8831eb438
+src/netif/ip6_config.c:conf6_delegates_all d329c6f67054 478e308f3e26
+src/netif/ip6_config.c:conf6_do 2ccb3b42fed7 38c8831eb438
+src/netif/ip6_config.c:conf6_down 56ac512a889c 38c8831eb438
+src/netif/ip6_config.c:conf6_follow 3884a7e09ced 8cd9d0cf2fd2
+src/netif/ip6_config.c:conf6_give d2ca0690ac62 e727d264ca04
+src/netif/ip6_config.c:conf6_hint 218c18bd6b0f 8a4ebbda1bc8
+src/netif/ip6_config.c:conf6_in c3e955de80c0 550ae46bb1b9
+src/netif/ip6_config.c:conf6_interface 2b7e5697ddae 64cdd85eed0f
+src/netif/ip6_config.c:conf6_listed a8a4d02e67e4 4133ca6a76cf
+src/netif/ip6_config.c:conf6_local 996c043cb30a 5531eb5405cf
+src/netif/ip6_config.c:conf6_moved f368ecc300d9 060988a9b17c
+src/netif/ip6_config.c:conf6_named_prefixes 40f1cef312a1 b84762cb59fc
+src/netif/ip6_config.c:conf6_note dc0151704386 307a0d6665fe
+src/netif/ip6_config.c:conf6_prefixes c3ee619c5a87 5ac95daf637d
+src/netif/ip6_config.c:conf6_random e0836e3cf195 677c4fd9e351
+src/netif/ip6_config.c:conf6_recent 3692f6c9362d 8c72120a9da0
+src/netif/ip6_config.c:conf6_send f80386f0e169 38c8831eb438
+src/netif/ip6_config.c:conf6_servers 94b36f1c8065 f4f63dc707e2
+src/netif/ip6_config.c:conf6_start 418ea96cd054 677c4fd9e351
+src/netif/ip6_config.c:conf6_step 4b059b8b0994 38c8831eb438
+src/netif/ip6_config.c:conf6_subnets beccf195601a d346de4ab8f6
+src/netif/ip6_config.c:conf6_sync 5a33747f470f 3e99a5149f10
+src/netif/ip6_config.c:conf6_take 4712c2015467 d346de4ab8f6
+src/netif/ip6_config.c:conf6_tell 080ba25b0bbe e727d264ca04
+src/netif/ip6_config.c:conf6_up b4374ec8a680 f6f26054a579
+src/netif/ip6_config.c:conf6_want ed9a9121dcd7 478e308f3e26
+src/netif/ip6_config.c:conf6_widen d3aaf7ad7591 d3cd9c1ba15f
+src/netif/ip6_config.c:idemip_ip6_config_dhcp_in 467185876ed6 d56c7d88da53
+src/netif/ip6_config.c:idemip_ip6_config_release dc39c0a768cc c601ad651aca
+src/netif/ip6_config.c:idemip_ip6_config_tick 62a9763f3841 38c8831eb438
 src/netif/ip6_subnets.c:idemip_ip6_subnets_generate fe6b8348f5fb e6439d2e13e5
 src/netif/ip6_subnets.c:idemip_ip6_subnets_if_bind 1577d7b72f89 b95a5896e3cc
 src/netif/ip6_subnets.c:idemip_ip6_subnets_learn 71ff1ae257b7 ceb9607ad8ea
@@ -3729,7 +3814,7 @@ src/netif/ip6_subnets.c:subs_make 6f55ef777325 d79b510170e5
 src/netif/ip6_subnets.c:subs_mask 151046f4d1b5 ceb9607ad8ea
 src/netif/ip6_subnets.c:subs_open d7b9aba3a42b 9a46744202c4
 src/netif/ip6_subnets.c:subs_place 58004b2c8cab ceb9607ad8ea
-src/netif/ip6_subnets.c:subs_ports 4cd556c3c03e 87cd3b39ab80
+src/netif/ip6_subnets.c:subs_ports 4cd556c3c03e bdaa81d8f9db
 src/netif/ip6_subnets.c:subs_read ea1163a6197f ceb9607ad8ea
 src/netif/ip6_subnets.c:subs_serves 842d67e90b61 bdaa81d8f9db
 src/netif/ip6_subnets.c:subs_set d0f506b8842e ceb9607ad8ea
@@ -3894,7 +3979,7 @@ src/tcp/tcp_in.c:idemip_tcp_time_wait_reopens ec098f11aab3 ba6bf5fbc51d
 src/tcp/tcp_in.c:tcp_icmp_class f83e13c02cb1 1cbf94112840
 src/tcp/tcp_in.c:tcp_icmp_class4 bd97db84a9ab 1cbf94112840
 src/tcp/tcp_in.c:tcp_icmp_class6 e010e645ccc0 1cbf94112840
-src/tcp/tcp_in.c:tcp_in_above_una 8af22a19e920 ddacad9a0cdf
+src/tcp/tcp_in.c:tcp_in_above_una 8af22a19e920 103d01b0b5e8
 src/tcp/tcp_in.c:tcp_in_accecn_option e7e664273341 50810c0187a3
 src/tcp/tcp_in.c:tcp_in_ack_in_range 87f1b84e8e48 f46d4996ffe0
 src/tcp/tcp_in.c:tcp_in_ack_new 2b5059c6f04d 80dc35ad051c
@@ -3907,7 +3992,7 @@ src/tcp/tcp_in.c:tcp_in_check_rst 6deab44d9b30 034815755c8f
 src/tcp/tcp_in.c:tcp_in_check_syn f7a9aa57e1c0 32c548ba58e5
 src/tcp/tcp_in.c:tcp_in_check_text 61a18b18dec0 4b6b6c10d923
 src/tcp/tcp_in.c:tcp_in_check_urg dc544ddbf646 4b6b6c10d923
-src/tcp/tcp_in.c:tcp_in_dsack d73abcccd4e4 8e0040bfaf6f
+src/tcp/tcp_in.c:tcp_in_dsack d73abcccd4e4 e6917b9546e4
 src/tcp/tcp_in.c:tcp_in_duplicate ba6969aad19a 57252084f48b
 src/tcp/tcp_in.c:tcp_in_echo 4cd59b8c2977 b57898621220
 src/tcp/tcp_in.c:tcp_in_ecn_again 98ecb155958a de8a473ce4d3
@@ -3929,11 +4014,11 @@ src/tcp/tcp_in.c:tcp_in_put_counted 5586d77f2185 c9fce615f5c8
 src/tcp/tcp_in.c:tcp_in_put_refusal 14d73be3caac 9da6cc6c882e
 src/tcp/tcp_in.c:tcp_in_result_clear ff5398485e67 d46c5d966813
 src/tcp/tcp_in.c:tcp_in_rst_in_window e6c3775bef4b 034815755c8f
-src/tcp/tcp_in.c:tcp_in_sack_update 9dc029d865d5 ddacad9a0cdf
-src/tcp/tcp_in.c:tcp_in_sacked_add 0ee9c67c3576 ddacad9a0cdf
-src/tcp/tcp_in.c:tcp_in_sacked_drop 11958cf76ec9 ddacad9a0cdf
+src/tcp/tcp_in.c:tcp_in_sack_update 9dc029d865d5 103d01b0b5e8
+src/tcp/tcp_in.c:tcp_in_sacked_add 0ee9c67c3576 103d01b0b5e8
+src/tcp/tcp_in.c:tcp_in_sacked_drop 11958cf76ec9 103d01b0b5e8
 src/tcp/tcp_in.c:tcp_in_sacked_octets 27aeeb703f23 9da6cc6c882e
-src/tcp/tcp_in.c:tcp_in_sacked_trim 5235b340bed3 ddacad9a0cdf
+src/tcp/tcp_in.c:tcp_in_sacked_trim 5235b340bed3 103d01b0b5e8
 src/tcp/tcp_in.c:tcp_in_seg_acceptable 2027b9568c0e 208a940b5199
 src/tcp/tcp_in.c:tcp_in_syn_ack 907ec6c12369 15aa77b69714
 src/tcp/tcp_in.c:tcp_in_take_irs 8cf87cc7013a c845211eb41c
@@ -3960,7 +4045,7 @@ src/tcp/tcp_out.c:idemip_tcp_out_cc_ack a51dc2fd2cad f4e5efcc239f
 src/tcp/tcp_out.c:idemip_tcp_out_cc_dupack bfcfa3bd331b 6ff94bc1aff3
 src/tcp/tcp_out.c:idemip_tcp_out_cc_ecn 00d3c04314ff 5a890380c1fe
 src/tcp/tcp_out.c:idemip_tcp_out_cc_init d12728bdd457 14953ca0ce8d
-src/tcp/tcp_out.c:idemip_tcp_out_cc_recover 7a8f13020331 f77aec4761b0
+src/tcp/tcp_out.c:idemip_tcp_out_cc_recover 7a8f13020331 a3bb47b843aa
 src/tcp/tcp_out.c:idemip_tcp_out_connect 377f27cd6483 f9e9731eae93
 src/tcp/tcp_out.c:idemip_tcp_out_delack_expire dcb5ab34c178 b9ade4e89b88
 src/tcp/tcp_out.c:idemip_tcp_out_ecn 1c7bd1f775b2 72dc50338725
@@ -3978,8 +4063,8 @@ src/tcp/tcp_out.c:idemip_tcp_out_rack_sent 60e76950d1cd e0266c4cfaf6
 src/tcp/tcp_out.c:idemip_tcp_out_rst 4728aa9f1801 b9ade4e89b88
 src/tcp/tcp_out.c:idemip_tcp_out_rtt c94ce8c86881 554352177bc9
 src/tcp/tcp_out.c:idemip_tcp_out_rtx_arm b8c346aea95a 10b6df2627c0
-src/tcp/tcp_out.c:idemip_tcp_out_rtx_expire 82a4735d48e7 af5c3ce0be66
-src/tcp/tcp_out.c:idemip_tcp_out_sack_next 9f62e1e399b5 179f21b1cd73
+src/tcp/tcp_out.c:idemip_tcp_out_rtx_expire 82a4735d48e7 1b37e9d6cfd0
+src/tcp/tcp_out.c:idemip_tcp_out_sack_next 9f62e1e399b5 cec47f56e012
 src/tcp/tcp_out.c:idemip_tcp_out_send 1425357f7a94 a2333a0ce107
 src/tcp/tcp_out.c:idemip_tcp_out_taken 7fa03fb61918 b9ade4e89b88
 src/tcp/tcp_out.c:idemip_tcp_out_too_big 54214a1c3b54 c093452b0248
@@ -3992,19 +4077,19 @@ src/tcp/tcp_out.c:tcp_out_accecn_option 4a7fae704edc 8af120c7cad9
 src/tcp/tcp_out.c:tcp_out_ack_sent c3a6ac706583 21f4066e9f2d
 src/tcp/tcp_out.c:tcp_out_acked 59b3267f2be5 e3180878ef58
 src/tcp/tcp_out.c:tcp_out_bare e6e96d62a145 e5c5024c116f
-src/tcp/tcp_out.c:tcp_out_board_load ce08f5549139 fcd604a45c30
-src/tcp/tcp_out.c:tcp_out_board_sacked 298b9a67f1ab f9338a71d74e
+src/tcp/tcp_out.c:tcp_out_board_load ce08f5549139 dbd5e3c19151
+src/tcp/tcp_out.c:tcp_out_board_sacked 298b9a67f1ab fd830415b39d
 src/tcp/tcp_out.c:tcp_out_bump 330cc7bf3f55 a3bcaa21af0b
-src/tcp/tcp_out.c:tcp_out_cc_cut d987c21d75d5 4ad9c0ff9cfd
+src/tcp/tcp_out.c:tcp_out_cc_cut d987c21d75d5 5232ae215b58
 src/tcp/tcp_out.c:tcp_out_cc_lost 850bca5cc34e 10791f54fd3b
 src/tcp/tcp_out.c:tcp_out_cube 6dec8d193c70 f4e5efcc239f
 src/tcp/tcp_out.c:tcp_out_cubic_ack 72ee8070324d f4e5efcc239f
 src/tcp/tcp_out.c:tcp_out_cubic_epoch 8d90e285a8af f4e5efcc239f
 src/tcp/tcp_out.c:tcp_out_cubic_k 3c18acac5b3c f4e5efcc239f
 src/tcp/tcp_out.c:tcp_out_cubic_past 137aafd94ae7 f4e5efcc239f
-src/tcp/tcp_out.c:tcp_out_cwr_owed 4ff1bf2a0d3f 9ea87b94620d
+src/tcp/tcp_out.c:tcp_out_cwr_owed 4ff1bf2a0d3f 9e93108971d2
 src/tcp/tcp_out.c:tcp_out_data_end 7066ca78f1f1 db2939826cdd
-src/tcp/tcp_out.c:tcp_out_deadline f8972a0e7a6c 36830628b76a
+src/tcp/tcp_out.c:tcp_out_deadline f8972a0e7a6c 64bcfc55ac35
 src/tcp/tcp_out.c:tcp_out_due 3cbde4fd72bc 2aedc9f4ff2d
 src/tcp/tcp_out.c:tcp_out_echo 5577ab561ebf 99533a0cf8d2
 src/tcp/tcp_out.c:tcp_out_emit 5ce3f6dc1438 a3bcaa21af0b
@@ -4017,11 +4102,11 @@ src/tcp/tcp_out.c:tcp_out_fastopen_option 2a4df35246b7 dbc414c0e3cc
 src/tcp/tcp_out.c:tcp_out_fastopen_path 4a95db7d1fd9 df816fcdaf32
 src/tcp/tcp_out.c:tcp_out_first_ack d8e95d27f084 e5c5024c116f
 src/tcp/tcp_out.c:tcp_out_fit 70fa358d8fac ea8717ebc168
-src/tcp/tcp_out.c:tcp_out_from 034cce63450e 5e8fac34f2ba
+src/tcp/tcp_out.c:tcp_out_from 034cce63450e a2b2192d8912
 src/tcp/tcp_out.c:tcp_out_gather 0f7163f1f63f bacc9d4b1245
-src/tcp/tcp_out.c:tcp_out_go_back 0f7bb9f8d72a ea8717ebc168
+src/tcp/tcp_out.c:tcp_out_go_back 0f7bb9f8d72a 42f5e3d8cf71
 src/tcp/tcp_out.c:tcp_out_headers 8e13c21d73ce 71abb2a2717b
-src/tcp/tcp_out.c:tcp_out_hole_end 79f29ef57f3f e4b19a3f0bc1
+src/tcp/tcp_out.c:tcp_out_hole_end 79f29ef57f3f fbee9d6ffd1f
 src/tcp/tcp_out.c:tcp_out_hystart_ack 945456a1ab63 f4e5efcc239f
 src/tcp/tcp_out.c:tcp_out_hystart_round bb5ded1ca8d5 49fb5c38993a
 src/tcp/tcp_out.c:tcp_out_isn_pair 226b6989a90d 4a8cea4bf37c
@@ -4030,8 +4115,8 @@ src/tcp/tcp_out.c:tcp_out_kinds cc1738d21b7e c145808197d1
 src/tcp/tcp_out.c:tcp_out_load f3005293423b 29660ccffcc8
 src/tcp/tcp_out.c:tcp_out_local d4d99d0989fd b6cdc21c9795
 src/tcp/tcp_out.c:tcp_out_local_ends ebcca6264e51 b6cdc21c9795
-src/tcp/tcp_out.c:tcp_out_lost d43ac8d2a717 e942abe89d85
-src/tcp/tcp_out.c:tcp_out_lost_end 4d7068651e27 e3854aa22d18
+src/tcp/tcp_out.c:tcp_out_lost d43ac8d2a717 06c50281beab
+src/tcp/tcp_out.c:tcp_out_lost_end 4d7068651e27 e4ec3cd01d29
 src/tcp/tcp_out.c:tcp_out_mark 98f314362e25 0bb0e6968621
 src/tcp/tcp_out.c:tcp_out_mss_option 6aca196f778d 74147ec23b4e
 src/tcp/tcp_out.c:tcp_out_next 23cf233b99fa ea8717ebc168
@@ -4042,58 +4127,58 @@ src/tcp/tcp_out.c:tcp_out_path dcef38697006 f96cb3218e1f
 src/tcp/tcp_out.c:tcp_out_persist 983e98892a55 242c512eeadc
 src/tcp/tcp_out.c:tcp_out_persist_set adf6b94149bb b9ade4e89b88
 src/tcp/tcp_out.c:tcp_out_persist_want 0a11de070b69 b9ade4e89b88
-src/tcp/tcp_out.c:tcp_out_pipe 7c40786af8f7 e942abe89d85
-src/tcp/tcp_out.c:tcp_out_pmtu_black_hole ea22587f34f9 af5c3ce0be66
-src/tcp/tcp_out.c:tcp_out_pmtu_converged f93b40e28815 9ecd840bcf8a
-src/tcp/tcp_out.c:tcp_out_pmtu_hold de740216f471 97053a756b72
-src/tcp/tcp_out.c:tcp_out_pmtu_lost 3b797aa6f75c 00c7f88f094e
-src/tcp/tcp_out.c:tcp_out_pmtu_low 7baaa382d30e 2a00e5e1d3a3
-src/tcp/tcp_out.c:tcp_out_pmtu_lower 778822bfd119 bbe4d1bcebca
-src/tcp/tcp_out.c:tcp_out_pmtu_raise_arm 951fb1460766 cb47a03fceee
-src/tcp/tcp_out.c:tcp_out_pmtu_verify 924a808237ae 97053a756b72
-src/tcp/tcp_out.c:tcp_out_probing f0234b7c24ac d8e9e4c98fe1
-src/tcp/tcp_out.c:tcp_out_prr_ack 1bd06ff400f8 e3854aa22d18
+src/tcp/tcp_out.c:tcp_out_pipe 7c40786af8f7 06c50281beab
+src/tcp/tcp_out.c:tcp_out_pmtu_black_hole ea22587f34f9 1b37e9d6cfd0
+src/tcp/tcp_out.c:tcp_out_pmtu_converged f93b40e28815 e01046d06854
+src/tcp/tcp_out.c:tcp_out_pmtu_hold de740216f471 c2a6dc8caf26
+src/tcp/tcp_out.c:tcp_out_pmtu_lost 3b797aa6f75c 53355eb2cf61
+src/tcp/tcp_out.c:tcp_out_pmtu_low 7baaa382d30e 9cc0eace5549
+src/tcp/tcp_out.c:tcp_out_pmtu_lower 778822bfd119 e5025f156b1f
+src/tcp/tcp_out.c:tcp_out_pmtu_raise_arm 951fb1460766 034d2c81a188
+src/tcp/tcp_out.c:tcp_out_pmtu_verify 924a808237ae c2a6dc8caf26
+src/tcp/tcp_out.c:tcp_out_probing f0234b7c24ac c0abbad19f37
+src/tcp/tcp_out.c:tcp_out_prr_ack 1bd06ff400f8 e4ec3cd01d29
 src/tcp/tcp_out.c:tcp_out_prr_begin 509cfb4a73ee fdb1c580eaf5
-src/tcp/tcp_out.c:tcp_out_prr_delta b8e3b280458e 0a8113b7836d
-src/tcp/tcp_out.c:tcp_out_prr_step dc7a27b37023 7c6ee142f614
-src/tcp/tcp_out.c:tcp_out_prr_track 4228d4773a63 26bd865680c9
+src/tcp/tcp_out.c:tcp_out_prr_delta b8e3b280458e 810a55b86787
+src/tcp/tcp_out.c:tcp_out_prr_step dc7a27b37023 278faef6d1a9
+src/tcp/tcp_out.c:tcp_out_prr_track 4228d4773a63 2fe71219ff60
 src/tcp/tcp_out.c:tcp_out_push 163352fdbc01 ea8717ebc168
 src/tcp/tcp_out.c:tcp_out_put_opts 3f8db828481e 86137b0a4c8c
 src/tcp/tcp_out.c:tcp_out_queued e0d63469b67e 2c98eb10cac4
 src/tcp/tcp_out.c:tcp_out_quiet 5493556e8d7b 6df456d7793a
 src/tcp/tcp_out.c:tcp_out_rack_after fec7bd1d172c ea1b97ca1533
 src/tcp/tcp_out.c:tcp_out_rack_any_lost 8dbfb354f60f ea8717ebc168
-src/tcp/tcp_out.c:tcp_out_rack_append cb5b3a281c70 55b2b25e318f
-src/tcp/tcp_out.c:tcp_out_rack_arm c1a68f107d26 e46341b0b39c
-src/tcp/tcp_out.c:tcp_out_rack_begin 760373b9db5a 41c288f8b9f6
+src/tcp/tcp_out.c:tcp_out_rack_append cb5b3a281c70 b0f78e5fb9c9
+src/tcp/tcp_out.c:tcp_out_rack_arm c1a68f107d26 402681899a94
+src/tcp/tcp_out.c:tcp_out_rack_begin 760373b9db5a a01618a491e0
 src/tcp/tcp_out.c:tcp_out_rack_detect 31099482c6e0 ea1b97ca1533
-src/tcp/tcp_out.c:tcp_out_rack_free 66fade10bef2 55b2b25e318f
-src/tcp/tcp_out.c:tcp_out_rack_full 0da90ecc1e78 8ee14b58adbc
-src/tcp/tcp_out.c:tcp_out_rack_inflight c9ec9ecce4da 4df92f66f256
-src/tcp/tcp_out.c:tcp_out_rack_next 127b2ee0c8f4 4df92f66f256
-src/tcp/tcp_out.c:tcp_out_rack_off bade284dd42a 4df92f66f256
-src/tcp/tcp_out.c:tcp_out_rack_on d62e9e19ce92 3cd5f42fdb30
-src/tcp/tcp_out.c:tcp_out_rack_recovering caed41efc517 b4631a0663b2
-src/tcp/tcp_out.c:tcp_out_rack_reo_wnd 3e0e83e78781 27c38744f0a1
-src/tcp/tcp_out.c:tcp_out_rack_resent 0a643398b593 55b2b25e318f
+src/tcp/tcp_out.c:tcp_out_rack_free 66fade10bef2 b0f78e5fb9c9
+src/tcp/tcp_out.c:tcp_out_rack_full 0da90ecc1e78 89d2e0f418ca
+src/tcp/tcp_out.c:tcp_out_rack_inflight c9ec9ecce4da 1a11e6f7e2e9
+src/tcp/tcp_out.c:tcp_out_rack_next 127b2ee0c8f4 1a11e6f7e2e9
+src/tcp/tcp_out.c:tcp_out_rack_off bade284dd42a 1a11e6f7e2e9
+src/tcp/tcp_out.c:tcp_out_rack_on d62e9e19ce92 e161afe26680
+src/tcp/tcp_out.c:tcp_out_rack_recovering caed41efc517 241df1205ade
+src/tcp/tcp_out.c:tcp_out_rack_reo_wnd 3e0e83e78781 d6b7d86100ac
+src/tcp/tcp_out.c:tcp_out_rack_resent 0a643398b593 b0f78e5fb9c9
 src/tcp/tcp_out.c:tcp_out_rack_respond ef72cf710e0d 8650ed34848f
-src/tcp/tcp_out.c:tcp_out_rack_rto 4e826652f358 b39775d12f29
-src/tcp/tcp_out.c:tcp_out_rack_sacked_in f7043de7593a 4df92f66f256
-src/tcp/tcp_out.c:tcp_out_rack_segs_sacked 4444235e84c6 6ed55d7845f3
-src/tcp/tcp_out.c:tcp_out_rack_split e91a26dfb6ae 55b2b25e318f
+src/tcp/tcp_out.c:tcp_out_rack_rto 4e826652f358 df09c1d24ea1
+src/tcp/tcp_out.c:tcp_out_rack_sacked_in f7043de7593a 1a11e6f7e2e9
+src/tcp/tcp_out.c:tcp_out_rack_segs_sacked 4444235e84c6 9e96150cc3d2
+src/tcp/tcp_out.c:tcp_out_rack_split e91a26dfb6ae b0f78e5fb9c9
 src/tcp/tcp_out.c:tcp_out_rack_too_long 7e9366fc50bd 88d1fa58dd20
-src/tcp/tcp_out.c:tcp_out_rack_unsacked cace1405ae90 4df92f66f256
+src/tcp/tcp_out.c:tcp_out_rack_unsacked cace1405ae90 1a11e6f7e2e9
 src/tcp/tcp_out.c:tcp_out_range c741c3d3b69d ea8717ebc168
-src/tcp/tcp_out.c:tcp_out_recover_follow 28935c8a4164 f77aec4761b0
+src/tcp/tcp_out.c:tcp_out_recover_follow 28935c8a4164 a3bb47b843aa
 src/tcp/tcp_out.c:tcp_out_release c9422cb9a110 f35426bc1ad6
 src/tcp/tcp_out.c:tcp_out_reset_stamp da27b2048bf2 06af4a277b38
-src/tcp/tcp_out.c:tcp_out_rto_at e5f1328f16c1 e46341b0b39c
-src/tcp/tcp_out.c:tcp_out_rto_bound 5db5de9f96fc 8a77a5aa6ecc
-src/tcp/tcp_out.c:tcp_out_rxt_end 7c66799e7331 e942abe89d85
+src/tcp/tcp_out.c:tcp_out_rto_at e5f1328f16c1 402681899a94
+src/tcp/tcp_out.c:tcp_out_rto_bound 5db5de9f96fc 6ef0f05602a6
+src/tcp/tcp_out.c:tcp_out_rxt_end 7c66799e7331 06c50281beab
 src/tcp/tcp_out.c:tcp_out_sack_dupack 85016f59cbc5 9b1c14186a53
-src/tcp/tcp_out.c:tcp_out_sack_hole afb4242fc87b 179f21b1cd73
-src/tcp/tcp_out.c:tcp_out_sack_rescue 6d4a9f7606e3 7379efb1ff1a
-src/tcp/tcp_out.c:tcp_out_sack_unsent 33f000faed72 179f21b1cd73
+src/tcp/tcp_out.c:tcp_out_sack_hole afb4242fc87b cec47f56e012
+src/tcp/tcp_out.c:tcp_out_sack_rescue 6d4a9f7606e3 907196d0e755
+src/tcp/tcp_out.c:tcp_out_sack_unsent 33f000faed72 cec47f56e012
 src/tcp/tcp_out.c:tcp_out_send_lost e73010b3a34a 2aedc9f4ff2d
 src/tcp/tcp_out.c:tcp_out_sends 03a67d4c9e72 ea8717ebc168
 src/tcp/tcp_out.c:tcp_out_shrunk 2dafac4ee4d3 88d1fa58dd20
@@ -4106,8 +4191,8 @@ src/tcp/tcp_out.c:tcp_out_syn_send c577196ef022 f9e9731eae93
 src/tcp/tcp_out.c:tcp_out_timed_out 408dc5232530 6df456d7793a
 src/tcp/tcp_out.c:tcp_out_timers b01121ca166f 2aedc9f4ff2d
 src/tcp/tcp_out.c:tcp_out_tlp_ack ae607e0d2e7e 4998821b2f96
-src/tcp/tcp_out.c:tcp_out_tlp_arm 185d7d43a046 e46341b0b39c
-src/tcp/tcp_out.c:tcp_out_tlp_probe 8f2a75a1f1ea 3a9480781b62
+src/tcp/tcp_out.c:tcp_out_tlp_arm 185d7d43a046 402681899a94
+src/tcp/tcp_out.c:tcp_out_tlp_probe 8f2a75a1f1ea 6baa2b2ad8f9
 src/tcp/tcp_out.c:tcp_out_ts_offset 1f028360cd0a 4a8cea4bf37c
 src/tcp/tcp_out.c:tcp_out_went 97701dbf2126 ea8717ebc168
 src/tcp/tcp_out.c:tcp_out_window_cut 186c735e0e1c 5a890380c1fe
@@ -5027,7 +5112,6 @@ test_dns.test_a_name_running_past_the_message_is_refused
 test_dns.test_a_name_written_with_its_root_separator_builds_the_same_question
 test_dns.test_a_pointer_at_an_interior_label_yields_that_suffix
 test_dns.test_a_pointer_at_itself_is_refused
-test_dns.test_a_pointer_at_the_question_name_is_followed
 test_dns.test_a_pointer_that_does_not_go_backwards_is_refused
 test_dns.test_a_ptr_answer_with_no_host_name_is_none
 test_dns.test_a_ptr_question_that_nobody_reads_gives_its_place_back
@@ -5092,12 +5176,9 @@ test_dns.test_every_published_offset_is_aligned
 test_dns.test_flush_drops_a_cached_answer
 test_dns.test_flush_empties_the_cache_alone
 test_dns.test_input_on_the_same_bytes_repeats
-test_dns.test_lookup_matches_the_name_case_insensitively_and_the_type_exactly
-test_dns.test_lookup_names_the_question_working_on_the_name
 test_dns.test_query_coalesces_a_question_already_outstanding
 test_dns.test_query_is_busy_when_every_slot_is_taken
 test_dns.test_query_matches_a_held_name_case_insensitively
-test_dns.test_query_refuses_a_label_past_sixty_three_octets
 test_dns.test_query_refuses_a_name_past_the_wire_limit
 test_dns.test_query_refuses_a_type_it_cannot_ask
 test_dns.test_query_refuses_an_empty_label
@@ -5120,7 +5201,6 @@ test_dns.test_the_name_table_holds_one_name_per_question_and_answer
 test_dns.test_the_ptr_questions_share_their_places
 test_dns.test_the_published_offsets_abut_and_fill_the_borrow
 test_dns.test_the_rcodes_are_as_the_rfc_prints_them
-test_dns.test_the_retransmission_interval_is_inside_the_rfc_window
 test_dns.test_the_type_and_class_values_are_as_the_rfc_prints_them
 test_dns.test_the_wait_ends_when_a_question_moves
 test_dns.test_two_borrows_share_no_byte
@@ -5816,7 +5896,6 @@ test_ip6_addr.test_uncleared_borrow_refuses_work
 test_ip6_config_link.test_a_change_of_the_prefixes_waits_for_the_exchange
 test_ip6_config_link.test_a_client_on_hold_asks_for_an_address
 test_ip6_config_link.test_a_client_with_an_address_takes_a_prefix_later
-test_ip6_config_link.test_a_client_with_no_lease_asks_for_both
 test_ip6_config_link.test_a_client_with_no_lease_goes_on_after_the_link
 test_ip6_config_link.test_a_client_with_no_resolver_tells_nobody
 test_ip6_config_link.test_a_link_that_comes_back_with_no_p_flag_has_a_rebind
@@ -6088,7 +6167,6 @@ test_ip6_subnets_link.test_a_prefix_of_a_person_opens_the_way
 test_ip6_subnets_link.test_a_prefix_waits_for_the_interface
 test_ip6_subnets_link.test_a_subnet_can_be_deprecated
 test_ip6_subnets_link.test_a_table_with_no_room_has_another_try
-test_ip6_subnets_link.test_the_address_of_the_router_has_a_test
 test_ip6_subnets_link.test_the_subnet_comes_back_with_the_interface
 test_ip6_subnets_link.test_the_table_of_the_prefixes_has_a_bound
 test_ipv4.test_a_built_header_checks_out_over_itself
@@ -6435,17 +6513,14 @@ test_nat64.test_a_full_list_gives_up_the_prefix_that_expires_first
 test_nat64.test_a_null_operand_is_refused
 test_nat64.test_an_option_that_repeats_the_list_changes_nothing
 test_nat64.test_an_uncleared_borrow_is_refused
-test_nat64.test_each_prefix_length_gives_the_address_of_rfc_6052_table_1
 test_nat64.test_every_entry_survives_a_null_borrow
 test_nat64.test_the_last_record_of_an_answer_ends_the_answer_before_it
-test_nat64.test_the_lifetime_of_a_prefix_runs_and_ends
 test_nat64.test_the_map_is_ordered_aligned_and_in_the_borrow
 test_nat64.test_the_wait_ends_with_a_prefix
 test_nat64_link.test_a_host_with_no_server_does_not_ask
 test_nat64_link.test_a_new_link_has_a_new_question
 test_nat64_link.test_an_answer_with_another_address_gives_no_prefix
 test_nat64_link.test_the_next_answer_takes_the_place_of_the_last
-test_nat64_link.test_the_prefix_of_a_router_needs_no_question
 test_nat64_link.test_the_question_of_the_application_stays
 test_nd6.test_a_change_to_the_record_sends_the_sources_under_the_prefix_back_to_next_hop_determination
 test_nd6.test_a_created_entry_takes_the_state_the_caller_names
@@ -6603,7 +6678,6 @@ test_ndp.test_the_next_identifier_waits_for_the_ring
 test_ndp.test_two_duplicates_of_one_prefix_both_come_back
 test_ndp_link.test_a_duplicate_hardware_address_turns_the_interface_off
 test_ndp_link.test_a_full_ring_does_not_lose_the_test
-test_ndp_link.test_a_prefix_for_delegation_gives_no_address
 test_ndp_link.test_a_router_configures_nothing_from_another_router
 test_ndp_link.test_a_test_of_the_same_address_by_another_node_is_a_duplicate
 test_ndp_link.test_an_advertisement_that_is_not_valid_configures_nothing
@@ -6775,6 +6849,7 @@ test_output6.test_the_last_packet_too_big_starts_the_clock_again
 test_output6.test_the_two_versions_have_the_rows_in_common
 test_pd_preferred.test_a_borrow_that_is_not_cleared_and_a_null_operand_are_refused
 test_pd_preferred.test_a_full_list_stays_as_it_is
+test_pd_preferred.test_a_prefix_without_the_flag_is_in_use_until_its_end
 test_pd_preferred.test_an_infinite_lifetime_outlasts_the_wrap_of_the_clock
 test_pd_preferred.test_an_option_that_is_not_a_prefix_information_option_is_ignored
 test_pd_preferred.test_the_wait_ends_with_the_first_lifetime
@@ -6843,12 +6918,10 @@ test_prehash.test_the_identifier_and_the_digest_of_each_hash
 test_prehash.test_the_strength_of_each_hash
 test_ra.test_a_buffer_with_no_room_for_the_first_options_is_refused
 test_ra.test_a_change_goes_out_soon
-test_ra.test_a_check_compares_the_nat64_prefixes
 test_ra.test_a_message_with_a_configuration_that_is_not_valid_does_not_go
 test_ra.test_a_new_lifetime_alone_does_not_hurry_a_message
 test_ra.test_a_router_that_stops_tells_its_hosts
 test_ra.test_a_stale_prefix_from_before_a_restart_goes_out
-test_ra.test_a_stale_prefix_goes_out_until_no_host_holds_it
 test_ra.test_every_entry_refuses_a_null_and_an_unbound_borrow
 test_ra.test_rfc7772_a_multicast_answers_each_host_that_waits
 test_ra.test_rfc7772_a_router_that_stops_tells_a_host_with_a_unicast_answer
@@ -7420,7 +7493,6 @@ test_tcp_out.test_a_cookie_request_is_a_fast_open_option_of_length_2
 test_tcp_out.test_a_cumulative_ack_delivers_the_segments_below_it
 test_tcp_out.test_a_delayed_acknowledgment_timer_with_nothing_that_waits_sends_nothing
 test_tcp_out.test_a_dsack_of_the_probe_ends_the_episode_with_no_response
-test_tcp_out.test_a_dsack_widens_the_reordering_window_once_in_each_round
 test_tcp_out.test_a_duplicate_ack_keeps_the_pto_deadline
 test_tcp_out.test_a_duplicate_ack_of_the_probe_ends_the_episode_with_no_response
 test_tcp_out.test_a_fast_open_cookie_past_the_option_space_is_refused
@@ -7434,11 +7506,9 @@ test_tcp_out.test_a_partial_retransmission_with_no_free_slot_marks_the_whole_seg
 test_tcp_out.test_a_probe_goes_only_in_the_three_idle_states
 test_tcp_out.test_a_push_with_nothing_queued_sends_nothing
 test_tcp_out.test_a_rack_timer_stands_in_for_the_rto
-test_tcp_out.test_a_recovery_retransmits_what_rack_marked_lost_as_cwnd_allows
 test_tcp_out.test_a_reset_built_onto_the_wire_reads_back
 test_tcp_out.test_a_reset_carries_no_ecn_mark
 test_tcp_out.test_a_retransmission_timeout_ends_fast_recovery
-test_tcp_out.test_a_sack_arms_the_reordering_timer_for_the_segments_sent_before_it
 test_tcp_out.test_a_sack_option_with_no_blocks_is_not_written
 test_tcp_out.test_a_scoreboard_range_outside_the_flight_does_not_count
 test_tcp_out.test_a_segment_already_retransmitted_holds_ssthresh_constant
@@ -7492,22 +7562,18 @@ test_tcp_out.test_prr_lets_the_first_ack_fill_the_pipe_to_ssthresh
 test_tcp_out.test_prr_paces_a_cubic_recovery_by_the_octets_that_each_ack_delivers
 test_tcp_out.test_prr_takes_crb_below_ssthresh_and_ssrb_on_a_safe_ack
 test_tcp_out.test_prr_with_no_recoverfs_forces_one_segment_and_divides_by_nothing
-test_tcp_out.test_rack_paces_its_recovery_with_prr
 test_tcp_out.test_rack_prr_below_ssthresh_takes_what_was_delivered
 test_tcp_out.test_rack_prr_holds_a_quotient_past_32_bits
 test_tcp_out.test_rack_recover_fs_is_zero_where_the_scoreboard_holds_the_flight
-test_tcp_out.test_rack_sent_records_each_segment_and_starts_the_pto
 test_tcp_out.test_recover_stays_until_an_ack_covers_more_than_it
 test_tcp_out.test_rtx_stop_turns_the_timer_off_and_rtx_restart_restarts_it
 test_tcp_out.test_rule_3_sends_at_half_the_largest_window_ever_seen
 test_tcp_out.test_rule_4_the_override_timeout_sends_what_is_there
-test_tcp_out.test_sack_next_in_loss_recovery_takes_nextseg_rules_1_2_and_3_in_order
 test_tcp_out.test_sack_next_refuses_a_connection_without_sack_and_a_zero_segment_size
 test_tcp_out.test_segments_of_one_millisecond_order_by_sequence
 test_tcp_out.test_send_leaves_limited_transmit_to_sack_next_on_a_connection_with_sack
 test_tcp_out.test_send_refuses_a_zero_maximum_segment_size
 test_tcp_out.test_slow_start_resists_the_ack_division_of_rfc_5681_section_3_1
-test_tcp_out.test_srtt_caps_the_reordering_window
 test_tcp_out.test_the_acknowledgment_is_the_challenge_ack_tcp_in_asks_for
 test_tcp_out.test_the_authentication_option_leaves_room_for_one_sack_block
 test_tcp_out.test_the_build_refuses_a_segment_with_no_address_at_either_end
@@ -7522,7 +7588,6 @@ test_tcp_out.test_the_probe_falls_back_to_the_last_segment
 test_tcp_out.test_the_published_offsets_are_ordered_and_do_not_overlap
 test_tcp_out.test_the_rack_entries_need_their_build_feature
 test_tcp_out.test_the_reordering_timeout_holds_to_32_bits
-test_tcp_out.test_the_reordering_timer_marks_the_late_segments_lost_and_starts_recovery
 test_tcp_out.test_the_reordering_timer_waits_for_the_segment_sent_last
 test_tcp_out.test_the_reset_for_a_segment_without_an_ack_takes_sequence_zero
 test_tcp_out.test_the_reset_of_figure_10_takes_its_sequence_from_the_ack_field
@@ -7532,7 +7597,6 @@ test_tcp_out.test_the_same_operands_on_two_borrows_decide_alike
 test_tcp_out.test_the_third_duplicate_ack_that_does_not_cover_recover_is_not_a_fast_retransmit
 test_tcp_out.test_the_usable_window_is_the_offered_window_less_what_is_in_flight
 test_tcp_out.test_the_widened_window_resets_after_the_recoveries_that_it_persists_for
-test_tcp_out.test_three_sacked_segments_leave_no_reordering_window
 test_tcp_out.test_two_borrows_share_no_byte
 test_tcp_out.test_with_sack_three_ranges_above_snd_una_start_loss_recovery_on_the_first_duplicate
 test_tcp_pcb.test_a_bound_listener_is_matched_before_an_unspecified_one
@@ -8064,25 +8128,6 @@ RFC1034-3.5-MUST-2 0673a73d
 RFC1034-3.5-MUST-3 c9d3dcfd
 RFC1034-3.7.2-MUST-1 51d5854b
 RFC1034-5.3.2-MUST-1 8d121503
-RFC1035-2.3-MUST-1 dc99cc18
-RFC1035-2.3.1-MUST-1 5b8db004
-RFC1035-2.3.1-MUST-2 0673a73d
-RFC1035-2.3.1-MUST-3 c9d3dcfd
-RFC1035-2.3.3-MUST-1 f55d2e33
-RFC1035-3.1-MUST-1 eb47b4ea
-RFC1035-3.1-MUST-2 a6052934
-RFC1035-3.1-MUST-3 1c5dcc02
-RFC1035-3.4.2-MUST-1 781b0e8f
-RFC1035-3.5-MUST-1 9e2c2daa
-RFC1035-3.6-MUST-1 63278a95
-RFC1035-4.1.4-MUST-1 d54d6870
-RFC1035-4.2-MUST-1 9309c362
-RFC1035-7.1-MUST-1 58a66b6a
-RFC1035-7.1-MUST-2 ff7962d2
-RFC1035-7.1-MUST-3 9e7b4c12
-RFC1035-7.1-MUST-4 6f8ef64b
-RFC1035-7.2-MUST-1 a36d97e0
-RFC1035-7.3-MUST-1 d131351a
 RFC1042-0-MUST-1 9e174e41
 RFC1042-0-MUST-2 13e6f084
 RFC1042-0-MUST-3 0991e13a
@@ -8575,31 +8620,6 @@ RFC5961-6-SHOULD-1 5764c593.1
 RFC5961-6-SHOULD-2 5764c593.2
 RFC5961-7-SHOULD-2 1fed9125
 RFC5961-7-SHOULD-3 f7a807c3
-RFC6052-2.2-MUST-1 b21ac2ab
-RFC6052-2.2-MUST-2 aa519e33
-RFC6052-2.2-MUST-3 24d3968b
-RFC6052-2.2-SHOULD-1 e33088e0
-RFC6052-2.2-SHOULD-2 c651e513
-RFC6052-3.1-MUST-2 686dedff.1
-RFC6052-3.1-MUST-3 686dedff.2
-RFC6052-3.1-SHOULD-1 d482c9fb
-RFC6052-3.1-SHOULD-2 db655411
-RFC6052-3.2-SHOULD-1 d92423c9
-RFC6052-3.2-MUST-1 f72f2b20
-RFC6052-3.2-MUST-2 1d64034a
-RFC6052-3.2-SHOULD-2 3b471e6a
-RFC6052-3.2-MUST-3 f32c9d75
-RFC6052-3.2-MUST-4 7d90cf9a
-RFC6052-3.3-SHOULD-1 9fbc2801
-RFC6052-3.3-MUST-1 ab5737fd
-RFC6052-3.3-MUST-2 db0c1ea7
-RFC6052-3.3-SHOULD-2 8ef128bb
-RFC6052-3.3-SHOULD-3 9908e2ec.1
-RFC6052-3.3-SHOULD-4 9908e2ec.2
-RFC6052-3.3-SHOULD-5 a03564cf
-RFC6052-3.4-SHOULD-1 772296f8
-RFC6052-3.4-MUST-1 3998aef0
-RFC6052-3.4-MUST-2 9c174551
 RFC6056-3.2-SHOULD-1 35279a96
 RFC6056-3.2-SHOULD-2 3948e8d0
 RFC6056-4-SHOULD-1 a9b8155d
@@ -8683,29 +8703,6 @@ RFC6633-5-MUST-2 acda0d21
 RFC6633-6-MUST-1 e61ba384
 RFC6633-7-MUST-1 37c3ee2f
 RFC6633-8-MUST-1 f00ba59f.1
-RFC6675-4-MUST-1 2bbb9614
-RFC6675-4-MUST-2 05601fd0
-RFC6675-4-MUST-3 b6a5e4a4.1
-RFC6675-4-MUST-4 b6a5e4a4.2
-RFC6675-4-MUST-5 031a9b04
-RFC6675-4-SHOULD-2 7c3fee0d
-RFC6675-4-MUST-8 ac304e59
-RFC6675-5-MUST-1 9f80a88d
-RFC6675-5-MUST-4 98b1d689.1
-RFC6675-5-MUST-5 98b1d689.2
-RFC6675-5-SHOULD-1 4f8ddb87
-RFC6675-5-MUST-6 5fc8e98e
-RFC6675-5-SHOULD-2 b795bade.1
-RFC6675-5-MUST-7 b795bade.2
-RFC6675-5-MUST-8 3692cf87
-RFC6675-5.1-MUST-1 8e92e35c.2
-RFC6675-5.1-SHOULD-2 506b457c
-RFC6675-5.1-MUST-2 98425f80
-RFC6675-5.1-MUST-3 2a8ad5a9.1
-RFC6675-5.1-MUST-4 2a8ad5a9.2
-RFC6675-5.1-SHOULD-3 b6dad80d
-RFC6675-5.1-SHOULD-4 8069fd07
-RFC6675-9-SHOULD-1 092c78a3
 RFC6704-3-MUST-1 462025af
 RFC6704-3.1.1-SHOULD-1 f9943f87
 RFC6704-3.1.1-MUST-1 990e9871
@@ -8884,88 +8881,6 @@ RFC8273-5-MUST-4 cd294ad5
 RFC8273-7-SHOULD-1 86540d36
 RFC8319-3-MUST-1 cb34cc5c
 RFC8439-4-MUST-2 4502dc0c
-RFC8781-4-MUST-1 98d141a5
-RFC8781-4-MUST-3 923358f6
-RFC8781-4.1-MUST-1 858b99ec
-RFC8781-4.1-SHOULD-1 ac730893
-RFC8781-4.1-SHOULD-2 54506822
-RFC8781-4.1-SHOULD-3 5a114a4e
-RFC8781-4.1-SHOULD-4 ba6eb1e6
-RFC8781-4.1-SHOULD-5 bd939dd7
-RFC8781-4.1-SHOULD-6 05b81c8e
-RFC8781-5-SHOULD-1 14a7ee89
-RFC8781-5.1-SHOULD-1 81c8aeb3
-RFC8781-5.1-SHOULD-2 2ed6c129
-RFC8781-5.1-SHOULD-3 bd1171e8
-RFC8781-5.1-SHOULD-4 aac9670a
-RFC8781-5.1-MUST-1 ea217c90
-RFC8781-5.2-SHOULD-1 d74adadd
-RFC8781-5.2-SHOULD-2 171ad9fa
-RFC8781-5.2-SHOULD-3 93b499c0
-RFC8781-5.2-MUST-1 726b6a0f
-RFC8900-3.5-MUST-1 ad4cb9a0
-RFC8900-3.5-SHOULD-1 d6b910f6
-RFC8900-4.2-SHOULD-1 81e3b7ae
-RFC8900-4.2-SHOULD-2 a3051492
-RFC8900-4.2-SHOULD-3 013a6265
-RFC8900-4.2-SHOULD-4 4fc40795
-RFC8900-6.1-SHOULD-1 bad4347b
-RFC8900-6.1-SHOULD-2 e59a1790
-RFC8900-6.1-SHOULD-3 3e19d959
-RFC8900-6.1-SHOULD-4 4b1eeac9
-RFC8900-6.2-SHOULD-1 898e8123
-RFC8900-6.3-SHOULD-1 47a32dc9
-RFC8900-6.3-MUST-1 f4b0de67
-RFC8900-6.4-SHOULD-1 69e07f2e
-RFC8900-6.4-SHOULD-2 9be2d50f
-RFC8900-6.5-MUST-1 9735c155
-RFC8900-6.5-MUST-2 f12d2828
-RFC8900-6.5-MUST-3 bae9302d
-RFC8900-6.5-SHOULD-1 ef89c0f1
-RFC8985-1-SHOULD-1 652450e5
-RFC8985-3.3.2-SHOULD-1 f817d899
-RFC8985-3.3.2-SHOULD-2 ea089048
-RFC8985-3.3.2-SHOULD-3 bdd55a49
-RFC8985-3.3.2-MUST-1 e89971f9.1
-RFC8985-3.3.2-SHOULD-4 e89971f9.2
-RFC8985-4-MUST-2 935eb368.2
-RFC8985-4-MUST-3 77f9edf4
-RFC8985-4-SHOULD-1 d861ecbb
-RFC8985-6.2-SHOULD-2 01417766
-RFC8985-7.3-MUST-1 417f2a59
-RFC8985-7.3-MUST-2 99c7807d.1
-RFC8985-7.3-MUST-3 99c7807d.2
-RFC8985-7.3-SHOULD-1 170b0b54
-RFC8985-7.3-MUST-4 f5a24400
-RFC8985-7.4.2-MUST-1 cd53cc1a
-RFC8985-8-SHOULD-1 d749fc70
-RFC8985-9.3-MUST-1 8c42d8f5
-RFC8985-9.3-SHOULD-1 871663f8
-RFC9096-3-SHOULD-1 4cbf35c1
-RFC9096-3-MUST-1 adbb54da
-RFC9096-3-MUST-2 9988724f
-RFC9096-3-MUST-3 cb620075
-RFC9096-3-SHOULD-2 2a9a7a55
-RFC9096-3.1-SHOULD-1 e78e11ac
-RFC9096-3.2-MUST-1 4112c60f
-RFC9096-3.3-MUST-2 cbf45e98
-RFC9096-3.3-MUST-3 58c98399
-RFC9096-3.3-MUST-4 d46ab34a
-RFC9096-3.3-MUST-5 045140b7
-RFC9096-3.4-SHOULD-1 3a28e07a
-RFC9096-3.4-SHOULD-2 d85e4ab7
-RFC9096-3.4-SHOULD-3 2a33fb66
-RFC9096-3.4-SHOULD-4 9ffdc5de
-RFC9096-3.4-SHOULD-5 205a03b1
-RFC9096-3.4-SHOULD-6 57d3f8a4
-RFC9096-3.4-SHOULD-7 4d1f89a0
-RFC9096-3.5-SHOULD-1 e5fc0824
-RFC9096-3.5-MUST-2 aaf5bc4d.2
-RFC9096-3.5-MUST-3 607ce142
-RFC9096-3.5-SHOULD-2 48ea6b0d
-RFC9096-3.5-MUST-5 dd0d4aef
-RFC9096-3.5-MUST-6 0ce48db6
-RFC9096-3.5-MUST-7 3ecf2946
 RFC9131-1-SHOULD-1 c697fc3c
 RFC9131-2-MUST-1 6132bb85
 RFC9131-4.2-SHOULD-1 c697fc3c
@@ -9011,50 +8926,6 @@ RFC9438-4.9.2-SHOULD-1 8a02776d
 RFC9438-4.10-SHOULD-1 a3f44e81
 RFC9438-5.1-SHOULD-1 bade1ca5
 RFC9438-5.1-SHOULD-2 9abaf6ef
-RFC9673-5.1-SHOULD-1 066702ad
-RFC9673-5.1-SHOULD-2 a9f3ad10
-RFC9673-5.1-MUST-1 64ece701
-RFC9673-5.1-MUST-2 27447b8a
-RFC9673-5.1-SHOULD-3 55c5be8c
-RFC9673-5.1-MUST-3 8ee1cf45
-RFC9673-5.2-SHOULD-1 7bf3cd58
-RFC9673-5.2-SHOULD-2 1956fbe1
-RFC9673-5.2-SHOULD-3 b6709522
-RFC9673-5.2-SHOULD-4 fd344ddd.1
-RFC9673-5.2-SHOULD-5 fd344ddd.2
-RFC9673-5.2-SHOULD-6 453ca4e0
-RFC9673-5.2.1-SHOULD-1 01c18be3.1
-RFC9673-5.2.1-MUST-1 01c18be3.2
-RFC9673-5.2.1-SHOULD-2 911d233d
-RFC9673-5.2.1-SHOULD-3 ab40811a
-RFC9673-5.2.1-SHOULD-4 4692d442
-RFC9673-5.2.2-SHOULD-1 4902ed2d
-RFC9673-8-SHOULD-1 e40f143f
-RFC9673-8-SHOULD-2 79528e4e
-RFC9762-5-SHOULD-1 886f86cd
-RFC9762-6-SHOULD-1 38756ee2.1
-RFC9762-6-SHOULD-2 38756ee2.2
-RFC9762-6-MUST-1 d0c42b14
-RFC9762-6-MUST-2 e6221442
-RFC9762-7.1-MUST-1 a11db46d
-RFC9762-7.1-MUST-3 68c3616d
-RFC9762-7.1-MUST-5 2ab55763
-RFC9762-7.1-MUST-7 7507d707
-RFC9762-7.1-SHOULD-3 3f4b0d2f
-RFC9762-7.1-SHOULD-4 0172bf4f
-RFC9762-7.1-SHOULD-5 4dc74de9.1
-RFC9762-7.1-SHOULD-6 4dc74de9.2
-RFC9762-7.2-MUST-1 f3ef5ae7
-RFC9762-7.2-SHOULD-1 8eafc982
-RFC9762-7.2-MUST-2 dcefd661
-RFC9762-7.2-MUST-3 365a62fb
-RFC9762-7.2-MUST-4 84338260
-RFC9762-7.3-MUST-1 1c504f4a
-RFC9762-7.3-MUST-2 d43d05c9
-RFC9762-7.4-SHOULD-1 82061850
-RFC9762-7.5-SHOULD-1 d7e86c42
-RFC9762-8-SHOULD-1 8f959572
-RFC9762-8-SHOULD-2 4f7a33ce
 RFC9937-3-MUST-1 20517631
 RFC9937-3-MUST-2 0d47a13e
 RFC9937-5-SHOULD-1 d13bce7c

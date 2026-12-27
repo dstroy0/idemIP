@@ -141,6 +141,9 @@ static embed_bool nat64_pair_ok(const uint8_t *prefix, uint8_t len, uint32_t ip4
 
 // The prefix of @p len bits that an address starts with, with zeros behind it. False for one that cannot make a unicast
 // address: all zeros, or the FF00::/8 of RFC 4291 sec 2.7. RFC 6052 sec 2.2 has the octet "u" zero for a /96 also.
+//
+// RFC 6052 sec 2.2: "When using a /96 Network-Specific Prefix, the administrators MUST ensure that the bits 64 to 71
+// are set to zero."
 static embed_bool nat64_prefix_take(uint8_t *prefix, const uint8_t *from, uint8_t len)
 {
     const size_t whole = (size_t)len >> 3u;
@@ -286,6 +289,7 @@ static embed_bool nat64_begin(uint8_t *work)
 //
 // RFC 7050 sec 3: "The node SHALL cache the replies it receives during the Pref64::/n discovery procedure, and it
 // SHOULD repeat the discovery process ten seconds before the TTL"
+// RFC 8781 sec 5.1: "hosts SHOULD select one source of information only."
 static void nat64_apply(uint8_t *work, const uint8_t *prefix, uint8_t len, uint32_t lifetime_s, embed_bool from_dns,
                         IdemIpMs now)
 {
@@ -399,6 +403,7 @@ void idemip_nat64_option_in(uint8_t *work)
 // other well-known IPv4 address."
 //
 // RFC 2181 sec 5.4 has the records of a new answer take the place of the old ones, and none of the two sets is a merge.
+// RFC 8781 sec 5.1: "The RECOMMENDED order is"
 void idemip_nat64_aaaa_in(uint8_t *work)
 {
     if (!work || !nat64_begin(work))
@@ -452,6 +457,10 @@ void idemip_nat64_get(uint8_t *work)
 //
 // RFC 7050 sec 3: "a node SHALL use that Pref64::/n for both local synthesis and for detecting synthesis done by the
 // DNS64 server on the network."
+// RFC 6052 sec 2.2: "These bits MUST be set to zero."
+// RFC 6052 sec 2.2: "These bits are reserved for future extensions and SHOULD be set to zero."
+// RFC 6052 sec 3.3: "IPv4-translatable and IPv4-converted IPv6 addresses MUST be constructed as specified in Section
+// 2.2."
 void idemip_nat64_synth(uint8_t *work)
 {
     if (!work || !nat64_begin(work))
@@ -482,6 +491,11 @@ void idemip_nat64_synth(uint8_t *work)
 // longest prefix that the address has is the one, as in a route. RFC 6052 sec 2.2 has the receiver ignore the suffix.
 //
 // RFC 7050 sec 3: "a node SHOULD use all of them when determining whether other received IPv6 addresses are synthetic."
+// RFC 6052 sec 2.2: "SHOULD ignore the bits' value and proceed as if the bits' value were zero."
+// RFC 8781 sec 5: "SHOULD follow the recommendations given in Section 3 of [RFC7050], limited to the NAT64 prefixes
+// that have a nonzero lifetime."
+// RFC 8781 sec 5.1: "SHOULD follow the recommendations given in Section 3 of [RFC7050], limited to the NAT64 prefixes
+// that have a nonzero lifetime."
 void idemip_nat64_extract(uint8_t *work)
 {
     if (!work || !nat64_begin(work))

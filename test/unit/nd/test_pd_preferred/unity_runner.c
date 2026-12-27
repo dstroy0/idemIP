@@ -13,6 +13,7 @@ extern void setUp(void);
 extern void tearDown(void);
 extern void test_the_list_starts_and_stops_the_client(void);
 extern void test_an_option_without_the_flag_adds_nothing(void);
+extern void test_a_prefix_without_the_flag_is_in_use_until_its_end(void);
 extern void test_a_preferred_lifetime_that_ends_removes_the_prefix(void);
 extern void test_an_infinite_lifetime_outlasts_the_wrap_of_the_clock(void);
 extern void test_the_prefix_field_is_read_at_its_length(void);
@@ -83,13 +84,14 @@ int main(void)
   UnityBegin("test/unit/nd/test_pd_preferred/test_pd_preferred.c");
   run_test(test_the_list_starts_and_stops_the_client, "test_the_list_starts_and_stops_the_client", 94);
   run_test(test_an_option_without_the_flag_adds_nothing, "test_an_option_without_the_flag_adds_nothing", 115);
-  run_test(test_a_preferred_lifetime_that_ends_removes_the_prefix, "test_a_preferred_lifetime_that_ends_removes_the_prefix", 134);
-  run_test(test_an_infinite_lifetime_outlasts_the_wrap_of_the_clock, "test_an_infinite_lifetime_outlasts_the_wrap_of_the_clock", 153);
-  run_test(test_the_prefix_field_is_read_at_its_length, "test_the_prefix_field_is_read_at_its_length", 167);
-  run_test(test_an_option_that_is_not_a_prefix_information_option_is_ignored, "test_an_option_that_is_not_a_prefix_information_option_is_ignored", 188);
-  run_test(test_a_full_list_stays_as_it_is, "test_a_full_list_stays_as_it_is", 206);
-  run_test(test_a_borrow_that_is_not_cleared_and_a_null_operand_are_refused, "test_a_borrow_that_is_not_cleared_and_a_null_operand_are_refused", 225);
-  run_test(test_the_wait_ends_with_the_first_lifetime, "test_the_wait_ends_with_the_first_lifetime", 251);
+  run_test(test_a_prefix_without_the_flag_is_in_use_until_its_end, "test_a_prefix_without_the_flag_is_in_use_until_its_end", 134);
+  run_test(test_a_preferred_lifetime_that_ends_removes_the_prefix, "test_a_preferred_lifetime_that_ends_removes_the_prefix", 159);
+  run_test(test_an_infinite_lifetime_outlasts_the_wrap_of_the_clock, "test_an_infinite_lifetime_outlasts_the_wrap_of_the_clock", 178);
+  run_test(test_the_prefix_field_is_read_at_its_length, "test_the_prefix_field_is_read_at_its_length", 192);
+  run_test(test_an_option_that_is_not_a_prefix_information_option_is_ignored, "test_an_option_that_is_not_a_prefix_information_option_is_ignored", 213);
+  run_test(test_a_full_list_stays_as_it_is, "test_a_full_list_stays_as_it_is", 231);
+  run_test(test_a_borrow_that_is_not_cleared_and_a_null_operand_are_refused, "test_a_borrow_that_is_not_cleared_and_a_null_operand_are_refused", 250);
+  run_test(test_the_wait_ends_with_the_first_lifetime, "test_the_wait_ends_with_the_first_lifetime", 276);
 
   return UNITY_END();
 }
