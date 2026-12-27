@@ -87,7 +87,9 @@ def counts_of(build, root, name, wanted):
                     files.append(at)
         entered = set()
         if files:
-            done = subprocess.run(["gcov", "--json-format", "--stdout"] + files, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True, cwd=prefix)
+            done = subprocess.run(["gcov", "--json-format", "--stdout"] + files, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False, cwd=prefix)
+            if done.returncode:
+                raise SystemExit("gcov ends with %d for %s in %s: %s" % (done.returncode, name, build, done.stderr.decode("utf-8", "replace")[-400:]))
             for line in done.stdout.splitlines():
                 if line.strip():
                     entered |= functions_in(json.loads(line), root)

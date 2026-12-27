@@ -635,7 +635,14 @@ void test_a_tentative_address_hears_its_groups_before_its_first_solicitation(voi
         Addr6 target;
         Addr6 group;
         keep(target, tentative);
+        // The group of another address is none of this host, so the same message there says nothing.
         idemip_ip6_addr_solicited(group, target);
+        group[15] ^= 0xFFu;
+        solicitation(target, NULL);
+        tell(g_unspecified, group);
+        run_for(1u);
+        TEST_ASSERT_EQUAL_HEX8(0u, events(0u));
+        group[15] ^= 0xFFu;
         if (i == 0u)
         {
             solicitation(target, NULL);

@@ -266,12 +266,12 @@ int main(void)
   run_test(test_rfc10076_a_prefix_that_the_list_covers_takes_no_row, "test_rfc10076_a_prefix_that_the_list_covers_takes_no_row", 2229);
   run_test(test_rfc10076_a_prefix_after_a_longer_route_still_makes_a_48, "test_rfc10076_a_prefix_after_a_longer_route_still_makes_a_48", 2248);
   run_test(test_rfc10076_the_administrator_can_turn_the_known_locals_off, "test_rfc10076_the_administrator_can_turn_the_known_locals_off", 2261);
-  run_test(test_rfc10076_the_entry_refuses_what_no_retry_mends, "test_rfc10076_the_entry_refuses_what_no_retry_mends", 2275);
-  run_test(test_rfc10076_sec5_3_known_local_ula_over_gua, "test_rfc10076_sec5_3_known_local_ula_over_gua", 2304);
-  run_test(test_rfc10076_sec5_4_and_5_5_ula_against_ipv4, "test_rfc10076_sec5_4_and_5_5_ula_against_ipv4", 2332);
-  run_test(test_no_entry_ever_reports_busy, "test_no_entry_ever_reports_busy", 2353);
-  run_test(test_a_dest_clear_drops_the_destinations_alone, "test_a_dest_clear_drops_the_destinations_alone", 2367);
-  run_test(test_a_source_clear_drops_the_candidates_alone, "test_a_source_clear_drops_the_candidates_alone", 2390);
+  run_test(test_rfc10076_the_entry_refuses_what_no_retry_mends, "test_rfc10076_the_entry_refuses_what_no_retry_mends", 2278);
+  run_test(test_rfc10076_sec5_3_known_local_ula_over_gua, "test_rfc10076_sec5_3_known_local_ula_over_gua", 2307);
+  run_test(test_rfc10076_sec5_4_and_5_5_ula_against_ipv4, "test_rfc10076_sec5_4_and_5_5_ula_against_ipv4", 2335);
+  run_test(test_no_entry_ever_reports_busy, "test_no_entry_ever_reports_busy", 2356);
+  run_test(test_a_dest_clear_drops_the_destinations_alone, "test_a_dest_clear_drops_the_destinations_alone", 2370);
+  run_test(test_a_source_clear_drops_the_candidates_alone, "test_a_source_clear_drops_the_candidates_alone", 2393);
 
   return UNITY_END();
 }

@@ -4167,6 +4167,9 @@ static const uint8_t *d_ip6_answer(uint8_t *work, const uint8_t *ip6)
 // that address; a unicast address of some other node is a valid address elsewhere and forwards. RFC
 // 9777 sec 4.2 lets a group's record take only the sources of its INCLUDE list, so mld6 hears the
 // Source Address too.
+//
+// RFC 4862 sec 5.4.2: "an interface MUST receive and process datagrams sent to the all-nodes multicast address or
+// solicited-node multicast address of the tentative address during the delay period."
 static DispatchDest d_ip6_dest(uint8_t *work, const uint8_t *dst, const uint8_t *src)
 {
     DispatchCtx *ctx = D_CTX(work);

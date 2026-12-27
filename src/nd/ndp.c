@@ -362,9 +362,6 @@ static embed_bool ndp_member(uint8_t *work, const uint8_t *group, embed_bool joi
 // RFC 4861 sec 7.2.1: "When a multicast-capable interface becomes enabled, the node MUST join the all-nodes multicast
 // address on that interface, as well as the solicited-node multicast address corresponding to each of the IP addresses
 // assigned to the interface."
-//
-// RFC 4862 sec 5.4.2: "an interface MUST receive and process datagrams sent to the all-nodes multicast address or
-// solicited-node multicast address of the tentative address during the delay period."
 static embed_bool ndp_join(uint8_t *work, uint8_t index)
 {
     NdpRow *const row = NDP_ROW_AT(work, index);

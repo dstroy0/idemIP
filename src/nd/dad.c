@@ -516,6 +516,9 @@ void idemip_dad_clear(uint8_t *work)
 }
 
 // sec 5.1's node configuration variables, which the caller holds in rodata.
+//
+// RFC 4862 sec 5.1: "A node MUST allow the following autoconfiguration-related variable to be configured by system
+// management for each multicast-capable interface"
 void idemip_dad_bind(uint8_t *work)
 {
     if (!work)

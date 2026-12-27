@@ -738,20 +738,20 @@ int main(void)
 #endif
   run_test(test_the_router_discovery_messages_go_to_the_caller, "test_the_router_discovery_messages_go_to_the_caller", 8225);
   run_test(test_an_interface_can_ignore_each_echo_request, "test_an_interface_can_ignore_each_echo_request", 8277);
-  run_test(test_a_drop_sends_the_icmp_error_that_it_owes, "test_a_drop_sends_the_icmp_error_that_it_owes", 8623);
-  run_test(test_an_interface_can_send_no_destination_unreachable, "test_an_interface_can_send_no_destination_unreachable", 8665);
-  run_test(test_an_icmp_error_with_no_transmit_buffer_counts_as_not_sent, "test_an_icmp_error_with_no_transmit_buffer_counts_as_not_sent", 8687);
-  run_test(test_the_icmp_errors_have_a_rate_limit, "test_the_icmp_errors_have_a_rate_limit", 8717);
-  run_test(test_a_reassembly_timeout_has_a_time_exceeded, "test_a_reassembly_timeout_has_a_time_exceeded", 8758);
-  run_test(test_an_icmp_error_needs_its_unit_and_an_address, "test_an_icmp_error_needs_its_unit_and_an_address", 8800);
-  run_test(test_a_reassembly_timeout_with_no_whole_datagram_is_refused, "test_a_reassembly_timeout_with_no_whole_datagram_is_refused", 8842);
-  run_test(test_a_packet_with_too_many_options_is_silently_discarded, "test_a_packet_with_too_many_options_is_silently_discarded", 8890);
+  run_test(test_a_drop_sends_the_icmp_error_that_it_owes, "test_a_drop_sends_the_icmp_error_that_it_owes", 8626);
+  run_test(test_an_interface_can_send_no_destination_unreachable, "test_an_interface_can_send_no_destination_unreachable", 8668);
+  run_test(test_an_icmp_error_with_no_transmit_buffer_counts_as_not_sent, "test_an_icmp_error_with_no_transmit_buffer_counts_as_not_sent", 8690);
+  run_test(test_the_icmp_errors_have_a_rate_limit, "test_the_icmp_errors_have_a_rate_limit", 8720);
+  run_test(test_a_reassembly_timeout_has_a_time_exceeded, "test_a_reassembly_timeout_has_a_time_exceeded", 8761);
+  run_test(test_an_icmp_error_needs_its_unit_and_an_address, "test_an_icmp_error_needs_its_unit_and_an_address", 8803);
+  run_test(test_a_reassembly_timeout_with_no_whole_datagram_is_refused, "test_a_reassembly_timeout_with_no_whole_datagram_is_refused", 8845);
+  run_test(test_a_packet_with_too_many_options_is_silently_discarded, "test_a_packet_with_too_many_options_is_silently_discarded", 8893);
 #if (IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_UDP_OPTIONS && IDEMIP_ENABLE_IPV4)
-  run_test(test_the_options_of_a_datagram_go_to_its_user, "test_the_options_of_a_datagram_go_to_its_user", 8988);
-  run_test(test_an_unsafe_option_drops_the_datagram, "test_an_unsafe_option_drops_the_datagram", 9039);
-  run_test(test_a_binding_can_need_or_refuse_options, "test_a_binding_can_need_or_refuse_options", 9063);
-  run_test(test_a_datagram_in_udp_fragments_reaches_its_user, "test_a_datagram_in_udp_fragments_reaches_its_user", 9114);
-  run_test(test_an_unsafe_option_in_a_udp_fragment_drops_the_datagram, "test_an_unsafe_option_in_a_udp_fragment_drops_the_datagram", 9180);
+  run_test(test_the_options_of_a_datagram_go_to_its_user, "test_the_options_of_a_datagram_go_to_its_user", 8991);
+  run_test(test_an_unsafe_option_drops_the_datagram, "test_an_unsafe_option_drops_the_datagram", 9042);
+  run_test(test_a_binding_can_need_or_refuse_options, "test_a_binding_can_need_or_refuse_options", 9066);
+  run_test(test_a_datagram_in_udp_fragments_reaches_its_user, "test_a_datagram_in_udp_fragments_reaches_its_user", 9117);
+  run_test(test_an_unsafe_option_in_a_udp_fragment_drops_the_datagram, "test_an_unsafe_option_in_a_udp_fragment_drops_the_datagram", 9183);
 #endif
 
   return UNITY_END();

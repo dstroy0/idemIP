@@ -705,6 +705,20 @@ static void dhcp4_octet(Dhcp4Opts *o, uint8_t code, uint8_t octet)
 //
 // RFC 2131 sec 4.1: "Any individual option in the 'options', 'sname' and 'file' fields MUST be entirely contained in
 // that field."
+//
+// RFC 3396 sec 1: "DHCP protocol agents MUST use this method whenever they receive a DHCP packet containing more than
+// one occurrence of a certain type of option."
+// RFC 3396 sec 4: "the agent MUST concatenate these separate instances of the same option in the way that we specify
+// here."
+// RFC 3396 sec 4: "an implementation which supports any concatenation-requiring option MUST be capable of concatenating
+// received options for both concatenation-requiring and non-concatenation-requiring options."
+// RFC 3396 sec 7: "When a decoding agent is scanning an incoming DHCP packet's option buffer and finds two or more
+// options with the same option code, it MUST consider them to be split portions of an option as described in the
+// preceding section."
+// RFC 3396 sec 7: "it MUST treat the contents of that option as a single option, and the contents MUST be reassembled
+// in the order that was described above under encoding agent behavior."
+// RFC 3396 sec 7: "the decoding agent MUST reassemble the split option parts into a single object, and MUST NOT treat
+// each split portion of the option as a separate object."
 static embed_bool dhcp4_walk(const uint8_t *base, size_t bytes, Dhcp4Opts *o, embed_bool options_field)
 {
     size_t i = 0;
@@ -805,6 +819,8 @@ static embed_bool dhcp4_whole(const Dhcp4Opts *o)
 // 'option overload' options may be interpreted. The 'file' field MUST be interpreted next (if the
 // 'option overload' option indicates that the 'file' field contains DHCP options), followed by the
 // 'sname' field." RFC 3396 sec 5 gives the same order to "the aggregate option buffer".
+//
+// RFC 3396 sec 5: "the buffers MUST appear in the locations in the DHCP packet described in RFC 2131 [3]."
 static embed_bool dhcp4_parse(const uint8_t *msg, size_t len, Dhcp4Opts *o, Dhcp4Io *io, const IdemIpDhcp4Cfg *cfg)
 {
     mmgr_buf_zero(o, sizeof *o);
@@ -1472,6 +1488,21 @@ static size_t dhcp4_opt_octets(uint8_t *out, size_t at, uint8_t code, const void
 // RFC 4702 sec 2.1: "If the 'N' bit is 1, the 'S' bit MUST be 0."
 // RFC 4702 sec 3.3: "in the option MUST be 1, and the 'O' and 'N' bits MUST be 0."
 // RFC 4702 sec 3.4: "in the option MUST be 1, and the 'S' and 'O' bits MUST be 0."
+//
+// RFC 3396 sec 1: "We specify here the ordering that MUST be used by DHCP protocol agents when sending options with
+// more than 255 bytes."
+// RFC 3396 sec 1: "This method also MUST be used for splitting options that are shorter than 255 bytes, if for some
+// reason the encoding agent needs to do so."
+// RFC 3396 sec 4: "In this case, the encoding agent MUST follow the algorithm specified here."
+// RFC 3396 sec 4: "A DHCP protocol agent SHOULD NOT split an option as described in this document unless it has no
+// choice, or it knows that its peer can properly handle split options."
+// RFC 3396 sec 6: "The split portions of the option MUST be stored in the aggregate option buffer in sequential order -
+// the first split portion MUST be stored first in the aggregate option buffer, then the second portion, and so on."
+// RFC 3396 sec 6: "Each split portion of an option MUST be stored in the aggregate option buffer as if it were a normal
+// variable-length option as described in RFC 2132 [4]."
+// RFC 3396 sec 6: "The length fields of each split portion of the option MUST add up to the total length of the option
+// data."
+// RFC 3396 sec 6: "For any given option being split, the option code field in each split portion MUST be the same."
 static size_t dhcp4_opt_fqdn(uint8_t *out, size_t at, const IdemIpDhcp4Cfg *cfg)
 {
     const size_t name_max = DHCP4_OPT_DATA_MAX - IDEMIP_DHCP4_FQDN_HEAD;

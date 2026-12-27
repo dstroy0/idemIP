@@ -2269,6 +2269,9 @@ void test_rfc10076_the_administrator_can_turn_the_known_locals_off(void)
     local_is(work_a, A(0xFD12u, 0x3456u, 0x789Au, 2u, 0, 0, 0, 1u), 0, "the switch is off");
     IDEMIP_IP6_SELECT_IO(work_a)->known_local_off = EMBED_FALSE;
     local_is(work_a, A(0xFD12u, 0x3456u, 0x789Au, 2u, 0, 0, 0, 1u), 1, "the switch is on again");
+    local_add(work_a, A(0xFD02u, 0x0202u, 0x0202u, 0, 0, 0, 0, 0), 64u, 0, 0);
+    TEST_ASSERT_EQUAL_UINT8(rows + (IDEMIP_ENABLE_IP6_KNOWN_LOCAL ? 1u : 0u), IDEMIP_IP6_SELECT_IO(work_a)->policies);
+    local_is(work_a, A(0xFD02u, 0x0202u, 0x0202u, 7u, 0, 0, 0, 1u), 1, "the prefix has its row");
 }
 
 // What no retry mends is ERR: no prefix, a length past an address, a table before clear, and a table with no row left.

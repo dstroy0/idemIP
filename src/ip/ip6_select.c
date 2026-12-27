@@ -943,6 +943,8 @@ void idemip_ip6_select_known_local_add(uint8_t *work)
 #endif
 }
 
+// RFC 6724 sec 6: "To find the attributes of an IPv4 address in the policy table, the IPv4 address MUST be represented
+// as an IPv4-mapped address."
 void idemip_ip6_select_policy_lookup(uint8_t *work)
 {
     if (!work)

@@ -678,6 +678,19 @@ class OneCase(unittest.TestCase):
         # The vectors run a rotation more than 2^32 times, which gcovr takes for a fault of gcov.
         self.assertIn("--gcov-suspicious-hits-threshold=0", run.call_args.args[0])
 
+    def test_a_gcov_that_stops_has_the_case_and_its_reason_in_the_error(self):
+        with tempfile.TemporaryDirectory() as build:
+            def ran(_, name, extra, __):
+                os.makedirs(extra["GCOV_PREFIX"])
+                open(os.path.join(extra["GCOV_PREFIX"], "unit.c.gcda"), "wb").close()
+                return "passed", ""
+
+            told = subprocess.CompletedProcess([], 3, b"", b"a reason\n")
+            with mock.patch.object(tracecover, "run_case", ran), mock.patch.object(tracecover.os, "symlink"):
+                with mock.patch.object(tracecover.subprocess, "run", return_value=told):
+                    with self.assertRaisesRegex(SystemExit, "3 for test_a.case.*a reason"):
+                        tracecover.counts_of(build, ".", "test_a.case", {"header": True, "files": set()})
+
     def test_the_report_of_gcovr(self):
         told = subprocess.CompletedProcess([], 0, b'{"files": []}', b"")
         with mock.patch.object(tracecover.subprocess, "run", return_value=told):

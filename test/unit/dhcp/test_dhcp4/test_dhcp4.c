@@ -601,6 +601,9 @@ void test_an_option_of_the_wrong_length_discards_the_message(void)
 // can assume that when it receives two options of the same type, it should concatenate them." Two
 // whole copies of a fixed option join into twice its length, which RFC 2132 does not allow, so the
 // message is discarded. A rogue copy cannot take the place of the first.
+//
+// RFC 3396 sec 7: "the decoding agent MUST reassemble the split option parts into a single object, and MUST NOT treat
+// each split portion of the option as a separate object."
 void test_two_whole_copies_of_a_fixed_option_discard_the_message(void)
 {
     static const struct
@@ -641,6 +644,21 @@ void test_two_whole_copies_of_a_fixed_option_discard_the_message(void)
 
 // RFC 3396 sec 6: "Options can be split on any octet boundary", and the parts join in the order they
 // appear. A list split inside an address, or into an empty part, is still the one list.
+//
+// RFC 3396 sec 1: "DHCP protocol agents MUST use this method whenever they receive a DHCP packet containing more than
+// one occurrence of a certain type of option."
+// RFC 3396 sec 4: "the agent MUST concatenate these separate instances of the same option in the way that we specify
+// here."
+// RFC 3396 sec 4: "an implementation which supports any concatenation-requiring option MUST be capable of concatenating
+// received options for both concatenation-requiring and non-concatenation-requiring options."
+// RFC 3396 sec 7: "When a decoding agent is scanning an incoming DHCP packet's option buffer and finds two or more
+// options with the same option code, it MUST consider them to be split portions of an option as described in the
+// preceding section."
+// RFC 3396 sec 7: "it MUST treat the contents of that option as a single option, and the contents MUST be reassembled
+// in the order that was described above under encoding agent behavior."
+//
+// RFC 3396 sec 7: "the decoding agent MUST reassemble the split option parts into a single object, and MUST NOT treat
+// each split portion of the option as a separate object."
 void test_a_list_split_into_parts_is_joined_into_one(void)
 {
     static const uint8_t empty[1] = {0u};
@@ -746,6 +764,9 @@ void test_an_option_running_off_the_end_of_the_area_discards_the_message(void)
 //
 // RFC 2131 sec 4.1: "Any individual option in the 'options', 'sname' and 'file' fields MUST be entirely contained in
 // that field."
+//
+// RFC 3396 sec 5: "Options MUST NOT be stored in the aggregate option buffer in such a way that they cross either
+// boundary between the three fields in the aggregate buffer."
 void test_an_option_running_off_the_end_of_an_overloaded_field_discards_the_message(void)
 {
     static const struct
@@ -2545,6 +2566,69 @@ void test_options_overloaded_into_file_and_sname_are_read(void)
     TEST_ASSERT_EQUAL_UINT32(600u, IDEMIP_DHCP4_IO(work_a)->lease_s);
 }
 
+// The list has 12 octets: 5 in 'options', 5 in 'file' and 2 in 'sname'. The aggregate buffer has the fields in that
+// order, which is not their order in the message.
+//
+// RFC 3396 sec 5: "the buffers MUST appear in the locations in the DHCP packet described in RFC 2131 [3]."
+void test_a_list_split_over_the_three_fields_is_joined_in_their_order(void)
+{
+    uint8_t dns[12];
+    put32(dns, IP_DNS1);
+    put32(dns + 4, IP_DNS2);
+    put32(dns + 8, IP_ROUTER);
+    to_selecting(work_a);
+    msg_begin(XID_A, IP_OFFER, (uint8_t)IDEMIP_DHCP4_OFFER, g_mac_a);
+    const uint8_t both = 3u;
+    msg_opt(IDEMIP_DHCP4_OPT_OVERLOAD, 1u, &both);
+    msg_opt32(IDEMIP_DHCP4_OPT_SERVER_ID, IP_SERVER);
+    msg_opt(IDEMIP_DHCP4_OPT_DNS_SERVER, 5u, dns);
+    msg_end();
+    static const size_t field[2] = {IDEMIP_DHCP4_MSG_OFF_FILE, IDEMIP_DHCP4_MSG_OFF_SNAME};
+    static const uint8_t part[2][2] = {{5u, 5u}, {10u, 2u}}; // the first octet of the part, and its length
+    for (size_t i = 0u; i < 2u; i++)
+    {
+        uint8_t *const at = g_msg + field[i];
+        at[0] = IDEMIP_DHCP4_OPT_DNS_SERVER;
+        at[1] = part[i][1];
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = at + 2, .at = dns + part[i][0], .size = part[i][1]);
+        at[2u + part[i][1]] = IDEMIP_DHCP4_OPT_END;
+    }
+    feed(work_a);
+    const Dhcp4Io *const io = IDEMIP_DHCP4_IO(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    TEST_ASSERT_EQUAL_UINT16(3u, io->dns_count);
+    TEST_ASSERT_EQUAL_HEX32(IP_DNS1, io->dns[0]);
+    TEST_ASSERT_EQUAL_HEX32(IP_DNS2, io->dns[1]);
+}
+
+// With no overload option, the two fields have the names of BOOTP, and an octet there that looks like an option is
+// none.
+//
+// RFC 3396 sec 5: "If the encoding agent does not choose to use either or both of these two fields, then they MUST NOT
+// be considered part of the aggregate option buffer in that case."
+void test_a_field_that_no_overload_names_has_no_option(void)
+{
+    uint8_t dns[4];
+    put32(dns, IP_DNS1);
+    to_selecting(work_a);
+    msg_begin(XID_A, IP_OFFER, (uint8_t)IDEMIP_DHCP4_OFFER, g_mac_a);
+    msg_opt32(IDEMIP_DHCP4_OPT_SERVER_ID, IP_SERVER);
+    msg_opt(IDEMIP_DHCP4_OPT_DNS_SERVER, 4u, dns);
+    msg_end();
+    static const size_t field[2] = {IDEMIP_DHCP4_MSG_OFF_FILE, IDEMIP_DHCP4_MSG_OFF_SNAME};
+    for (size_t i = 0u; i < 2u; i++)
+    {
+        g_msg[field[i]] = IDEMIP_DHCP4_OPT_DNS_SERVER;
+        g_msg[field[i] + 1u] = 4u;
+        put32(g_msg + field[i] + 2u, IP_DNS2);
+    }
+    feed(work_a);
+    const Dhcp4Io *const io = IDEMIP_DHCP4_IO(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    TEST_ASSERT_EQUAL_UINT16(1u, io->dns_count);
+    TEST_ASSERT_EQUAL_HEX32(IP_DNS1, io->dns[0]);
+}
+
 // RFC 2132 sec 9.3: "Legal values for this option are:" 1, 2 and 3, so anything else is not that
 // option.
 void test_an_illegal_overload_value_is_discarded(void)
@@ -3615,6 +3699,21 @@ void test_the_flags_follow_who_updates_the_dns(void)
 
 // RFC 3396 sec 4: an option longer than 255 octets goes in more than one instance, in order. The 3 octets ahead of a
 // name of 254 octets take it past that. A 3-octet DUID leaves room for the message under 548 octets.
+//
+// RFC 3396 sec 1: "We specify here the ordering that MUST be used by DHCP protocol agents when sending options with
+// more than 255 bytes."
+// RFC 3396 sec 1: "This method also MUST be used for splitting options that are shorter than 255 bytes, if for some
+// reason the encoding agent needs to do so."
+// RFC 3396 sec 4: "In this case, the encoding agent MUST follow the algorithm specified here."
+// RFC 3396 sec 4: "A DHCP protocol agent SHOULD NOT split an option as described in this document unless it has no
+// choice, or it knows that its peer can properly handle split options."
+// RFC 3396 sec 6: "The split portions of the option MUST be stored in the aggregate option buffer in sequential order -
+// the first split portion MUST be stored first in the aggregate option buffer, then the second portion, and so on."
+// RFC 3396 sec 6: "Each split portion of an option MUST be stored in the aggregate option buffer as if it were a normal
+// variable-length option as described in RFC 2132 [4]."
+// RFC 3396 sec 6: "The length fields of each split portion of the option MUST add up to the total length of the option
+// data."
+// RFC 3396 sec 6: "For any given option being split, the option code field in each split portion MUST be the same."
 void test_a_long_name_goes_in_two_instances(void)
 {
     static uint8_t name[254];
