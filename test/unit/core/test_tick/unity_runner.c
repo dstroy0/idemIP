@@ -39,6 +39,7 @@ extern void test_an_expired_deadline_is_reported_with_its_unit(void);
 extern void test_a_deadline_across_the_wrap_is_still_ahead(void);
 extern void test_an_empty_ring_drains_busy(void);
 extern void test_a_frame_is_dispatched_and_its_descriptor_returned(void);
+extern void test_a_delivered_frame_stays_until_the_next_step(void);
 extern void test_a_tick_hands_the_random_word_it_opened_with_to_every_frame_it_drains(void);
 extern void test_a_retained_frame_keeps_its_descriptor_out_of_the_ring(void);
 extern void test_an_expired_datagram_returns_every_descriptor_it_pinned(void);
@@ -156,44 +157,45 @@ int main(void)
   run_test(test_a_deadline_across_the_wrap_is_still_ahead, "test_a_deadline_across_the_wrap_is_still_ahead", 749);
   run_test(test_an_empty_ring_drains_busy, "test_an_empty_ring_drains_busy", 767);
   run_test(test_a_frame_is_dispatched_and_its_descriptor_returned, "test_a_frame_is_dispatched_and_its_descriptor_returned", 777);
-  run_test(test_a_tick_hands_the_random_word_it_opened_with_to_every_frame_it_drains, "test_a_tick_hands_the_random_word_it_opened_with_to_every_frame_it_drains", 807);
-  run_test(test_a_retained_frame_keeps_its_descriptor_out_of_the_ring, "test_a_retained_frame_keeps_its_descriptor_out_of_the_ring", 825);
-  run_test(test_an_expired_datagram_returns_every_descriptor_it_pinned, "test_an_expired_datagram_returns_every_descriptor_it_pinned", 844);
-  run_test(test_a_fragment_the_reassembly_table_cannot_hold_gives_its_descriptor_back, "test_a_fragment_the_reassembly_table_cannot_hold_gives_its_descriptor_back", 886);
-  run_test(test_the_ring_still_receives_after_a_retained_frame_is_released, "test_the_ring_still_receives_after_a_retained_frame_is_released", 920);
-  run_test(test_a_completed_datagram_returns_its_descriptors, "test_a_completed_datagram_returns_its_descriptors", 948);
+  run_test(test_a_delivered_frame_stays_until_the_next_step, "test_a_delivered_frame_stays_until_the_next_step", 805);
+  run_test(test_a_tick_hands_the_random_word_it_opened_with_to_every_frame_it_drains, "test_a_tick_hands_the_random_word_it_opened_with_to_every_frame_it_drains", 842);
+  run_test(test_a_retained_frame_keeps_its_descriptor_out_of_the_ring, "test_a_retained_frame_keeps_its_descriptor_out_of_the_ring", 860);
+  run_test(test_an_expired_datagram_returns_every_descriptor_it_pinned, "test_an_expired_datagram_returns_every_descriptor_it_pinned", 879);
+  run_test(test_a_fragment_the_reassembly_table_cannot_hold_gives_its_descriptor_back, "test_a_fragment_the_reassembly_table_cannot_hold_gives_its_descriptor_back", 921);
+  run_test(test_the_ring_still_receives_after_a_retained_frame_is_released, "test_the_ring_still_receives_after_a_retained_frame_is_released", 957);
+  run_test(test_a_completed_datagram_returns_its_descriptors, "test_a_completed_datagram_returns_its_descriptors", 985);
 #if (IDEMIP_ENABLE_IPV6)
-  run_test(test_an_expired_ipv6_datagram_returns_every_descriptor_it_pinned, "test_an_expired_ipv6_datagram_returns_every_descriptor_it_pinned", 1030);
-  run_test(test_an_expired_ipv6_datagram_returns_the_descriptors_of_every_fragment, "test_an_expired_ipv6_datagram_returns_the_descriptors_of_every_fragment", 1069);
-  run_test(test_a_completed_ipv6_datagram_returns_its_descriptors, "test_a_completed_ipv6_datagram_returns_its_descriptors", 1099);
-  run_test(test_the_service_phase_ages_an_address_of_the_caller, "test_the_service_phase_ages_an_address_of_the_caller", 1132);
-  run_test(test_the_service_phase_runs_the_mld_report_delay_down, "test_the_service_phase_runs_the_mld_report_delay_down", 1162);
+  run_test(test_an_expired_ipv6_datagram_returns_every_descriptor_it_pinned, "test_an_expired_ipv6_datagram_returns_every_descriptor_it_pinned", 1067);
+  run_test(test_an_expired_ipv6_datagram_returns_the_descriptors_of_every_fragment, "test_an_expired_ipv6_datagram_returns_the_descriptors_of_every_fragment", 1106);
+  run_test(test_a_completed_ipv6_datagram_returns_its_descriptors, "test_a_completed_ipv6_datagram_returns_its_descriptors", 1136);
+  run_test(test_the_service_phase_ages_an_address_of_the_caller, "test_the_service_phase_ages_an_address_of_the_caller", 1169);
+  run_test(test_the_service_phase_runs_the_mld_report_delay_down, "test_the_service_phase_runs_the_mld_report_delay_down", 1199);
 #endif
-  run_test(test_the_drain_takes_every_waiting_frame, "test_the_drain_takes_every_waiting_frame", 1196);
-  run_test(test_the_drain_takes_a_frame_addressed_to_our_directed_broadcast, "test_the_drain_takes_a_frame_addressed_to_our_directed_broadcast", 1216);
-  run_test(test_the_drain_reads_a_tagged_frame_behind_its_tag, "test_the_drain_reads_a_tagged_frame_behind_its_tag", 1252);
-  run_test(test_the_drain_discards_a_wire_frame_addressed_to_the_loopback_range, "test_the_drain_discards_a_wire_frame_addressed_to_the_loopback_range", 1306);
-  run_test(test_a_resolved_hold_is_reported_and_unpinned_one_step_later, "test_a_resolved_hold_is_reported_and_unpinned_one_step_later", 1343);
-  run_test(test_the_service_phase_hands_neighbor_discovery_the_random_word, "test_the_service_phase_hands_neighbor_discovery_the_random_word", 1404);
-  run_test(test_a_frame_waiting_on_neighbor_discovery_comes_back_from_the_service_phase, "test_a_frame_waiting_on_neighbor_discovery_comes_back_from_the_service_phase", 1427);
+  run_test(test_the_drain_takes_every_waiting_frame, "test_the_drain_takes_every_waiting_frame", 1233);
+  run_test(test_the_drain_takes_a_frame_addressed_to_our_directed_broadcast, "test_the_drain_takes_a_frame_addressed_to_our_directed_broadcast", 1253);
+  run_test(test_the_drain_reads_a_tagged_frame_behind_its_tag, "test_the_drain_reads_a_tagged_frame_behind_its_tag", 1289);
+  run_test(test_the_drain_discards_a_wire_frame_addressed_to_the_loopback_range, "test_the_drain_discards_a_wire_frame_addressed_to_the_loopback_range", 1343);
+  run_test(test_a_resolved_hold_is_reported_and_unpinned_one_step_later, "test_a_resolved_hold_is_reported_and_unpinned_one_step_later", 1380);
+  run_test(test_the_service_phase_hands_neighbor_discovery_the_random_word, "test_the_service_phase_hands_neighbor_discovery_the_random_word", 1441);
+  run_test(test_a_frame_waiting_on_neighbor_discovery_comes_back_from_the_service_phase, "test_a_frame_waiting_on_neighbor_discovery_comes_back_from_the_service_phase", 1464);
 #if (IDEMIP_ENABLE_TCP)
-  run_test(test_the_flush_phase_sends_the_acknowledgment_the_batch_aggregated, "test_the_flush_phase_sends_the_acknowledgment_the_batch_aggregated", 1495);
+  run_test(test_the_flush_phase_sends_the_acknowledgment_the_batch_aggregated, "test_the_flush_phase_sends_the_acknowledgment_the_batch_aggregated", 1532);
 #endif
-  run_test(test_the_flush_phase_reports_its_units_in_order, "test_the_flush_phase_reports_its_units_in_order", 1585);
-  run_test(test_an_expired_ipv4_datagram_is_reported_for_a_time_exceeded, "test_an_expired_ipv4_datagram_is_reported_for_a_time_exceeded", 1648);
-  run_test(test_an_abandoned_ipv6_datagram_is_reported_for_a_time_exceeded, "test_an_abandoned_ipv6_datagram_is_reported_for_a_time_exceeded", 1700);
-  run_test(test_a_reassembly_timeout_sends_one_time_exceeded, "test_a_reassembly_timeout_sends_one_time_exceeded", 1772);
-  run_test(test_an_interface_with_no_ring_is_stepped_over, "test_an_interface_with_no_ring_is_stepped_over", 1844);
+  run_test(test_the_flush_phase_reports_its_units_in_order, "test_the_flush_phase_reports_its_units_in_order", 1622);
+  run_test(test_an_expired_ipv4_datagram_is_reported_for_a_time_exceeded, "test_an_expired_ipv4_datagram_is_reported_for_a_time_exceeded", 1685);
+  run_test(test_an_abandoned_ipv6_datagram_is_reported_for_a_time_exceeded, "test_an_abandoned_ipv6_datagram_is_reported_for_a_time_exceeded", 1737);
+  run_test(test_a_reassembly_timeout_sends_one_time_exceeded, "test_a_reassembly_timeout_sends_one_time_exceeded", 1809);
+  run_test(test_an_interface_with_no_ring_is_stepped_over, "test_an_interface_with_no_ring_is_stepped_over", 1881);
 #if (IDEMIP_ENABLE_IPV4)
-  run_test(test_a_descriptor_from_the_second_interface_goes_back_to_it, "test_a_descriptor_from_the_second_interface_goes_back_to_it", 1872);
-  run_test(test_a_descriptor_handle_round_trips, "test_a_descriptor_handle_round_trips", 1963);
+  run_test(test_a_descriptor_from_the_second_interface_goes_back_to_it, "test_a_descriptor_from_the_second_interface_goes_back_to_it", 1909);
+  run_test(test_a_descriptor_handle_round_trips, "test_a_descriptor_handle_round_trips", 2000);
 #endif
-  run_test(test_an_unbound_service_is_skipped, "test_an_unbound_service_is_skipped", 1980);
-  run_test(test_the_wait_is_the_first_of_the_units, "test_the_wait_is_the_first_of_the_units", 2031);
-  run_test(test_the_wait_has_the_units_of_ipv6, "test_the_wait_has_the_units_of_ipv6", 2076);
-  run_test(test_an_open_tick_has_no_wait, "test_an_open_tick_has_no_wait", 2096);
+  run_test(test_an_unbound_service_is_skipped, "test_an_unbound_service_is_skipped", 2017);
+  run_test(test_the_wait_is_the_first_of_the_units, "test_the_wait_is_the_first_of_the_units", 2068);
+  run_test(test_the_wait_has_the_units_of_ipv6, "test_the_wait_has_the_units_of_ipv6", 2113);
+  run_test(test_an_open_tick_has_no_wait, "test_an_open_tick_has_no_wait", 2133);
 #if (IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_UDP_OPTIONS && IDEMIP_ENABLE_IPV4)
-  run_test(test_a_tick_ends_the_old_udp_fragments_of_each_binding, "test_a_tick_ends_the_old_udp_fragments_of_each_binding", 2111);
+  run_test(test_a_tick_ends_the_old_udp_fragments_of_each_binding, "test_a_tick_ends_the_old_udp_fragments_of_each_binding", 2148);
 #endif
 
   return UNITY_END();

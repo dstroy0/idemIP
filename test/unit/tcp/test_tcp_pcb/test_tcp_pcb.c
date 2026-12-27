@@ -2446,6 +2446,10 @@ void test_a_segment_freed_from_the_tail_of_a_longer_queue_leaves_the_rest_linked
 // re-threaded around it the same way the send queue is.
 void test_a_held_segment_freed_from_the_middle_leaves_the_queue_linked(void)
 {
+    if (IDEMIP_TCP_OOSEQ_SEGS < 4u)
+    {
+        TEST_IGNORE_MESSAGE("the build holds fewer segments than the case needs");
+    }
     TcpPcb.clear(work_a);
     uint16_t pcb = open_pcb(work_a);
     uint16_t got[3];
@@ -2558,6 +2562,10 @@ void test_a_close_frees_every_segment_the_connection_queued(void)
 // processing is done in SEG.SEQ order." Held segments arriving out of order are linked in that order.
 void test_held_segments_are_linked_in_seg_seq_order(void)
 {
+    if (IDEMIP_TCP_OOSEQ_SEGS < 4u)
+    {
+        TEST_IGNORE_MESSAGE("the build holds fewer segments than the case needs");
+    }
     TcpPcb.clear(work_a);
     uint16_t pcb = open_pcb(work_a);
     IO(work_a)->pcb_args.index = pcb;
@@ -2605,6 +2613,10 @@ void test_held_segments_are_linked_in_seg_seq_order(void)
 // 0x00000040 follows one at 0xFFFFFFC0.
 void test_held_segments_order_across_the_sequence_space_wrap(void)
 {
+    if (IDEMIP_TCP_OOSEQ_SEGS < 4u)
+    {
+        TEST_IGNORE_MESSAGE("the build holds fewer segments than the case needs");
+    }
     TcpPcb.clear(work_a);
     uint16_t pcb = open_pcb(work_a);
     IO(work_a)->pcb_args.index = pcb;
@@ -2647,6 +2659,10 @@ void test_held_segments_order_across_the_sequence_space_wrap(void)
 // data is 100 to 200 in two segments, and 300 to 350.
 void test_the_first_held_octets_of_a_range(void)
 {
+    if (IDEMIP_TCP_OOSEQ_SEGS < 4u)
+    {
+        TEST_IGNORE_MESSAGE("the build holds fewer segments than the case needs");
+    }
     static const uint32_t held[3][2] = {{100u, 50u}, {150u, 50u}, {300u, 50u}};
     static const struct
     {

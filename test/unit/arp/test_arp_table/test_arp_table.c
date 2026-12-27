@@ -890,6 +890,10 @@ void test_a_held_frame_comes_back_when_the_reply_resolves_its_address(void)
 // its order.
 void test_holds_on_one_row_come_back_in_the_order_they_went_on(void)
 {
+    if (IDEMIP_ARP_PENDING < 4u)
+    {
+        TEST_IGNORE_MESSAGE("the build holds fewer frames than the case needs");
+    }
     ready_at(work_a, 1000u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, queue_at(work_a, 1000u, IPA_Y, 21u, 64u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, queue_at(work_a, 1100u, IPA_Y, 22u, 65u));
@@ -988,6 +992,10 @@ void test_a_flush_hands_back_the_descriptors_the_row_held(void)
 // or its hold expired, so no pin outlives this unit's own bound (PLAN sec 3.5).
 void test_every_pinned_descriptor_comes_back_exactly_once(void)
 {
+    if (IDEMIP_ARP_PENDING < 4u)
+    {
+        TEST_IGNORE_MESSAGE("the build holds fewer frames than the case needs");
+    }
     ready_at(work_a, 1000u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, queue_at(work_a, 1000u, IPA_Y, 51u, 64u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, queue_at(work_a, 1000u, IPA_Y, 52u, 65u));

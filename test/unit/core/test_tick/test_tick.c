@@ -790,13 +790,48 @@ void test_a_frame_is_dispatched_and_its_descriptor_returned(void)
     Stats.read(stats_mem);
     TEST_ASSERT_EQUAL_UINT32(1u, IDEMIP_STATS_IO(stats_mem)->value);
 
-    // And the descriptor went back to the engine, nothing having pinned it.
+    // Nothing pinned it, so the descriptor goes back to the engine at the next step.
     Dma.pinned(dma_mem);
     TEST_ASSERT_EQUAL_UINT16(0u, IDEMIP_DMA_IO(dma_mem)->pinned);
-    TEST_ASSERT_EQUAL_INT(1, g_released);
 
     Tick.drain(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_TICK_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_INT(1, g_released);
+}
+
+// The caller reads the frame of a step after the call returns. The engine must not have its buffer in that time, or a
+// later frame goes over the one that the caller reads. A step that ends the drain gives the last buffer back, and so
+// does the next tick where the caller stops ahead of that step.
+void test_a_delivered_frame_stays_until_the_next_step(void)
+{
+    for (unsigned stops = 0u; stops < 2u; stops++)
+    {
+        const int before = g_released;
+        const uint16_t len = fill_ip4(0u, LOCAL_IP4, 0u);
+        engine_queue(0u, len);
+        engine_queue(1u, fill_ip4(1u, LOCAL_IP4, 0u));
+        open_tick(work_a, 1000u);
+        Tick.drain(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_TICK_IO(work_a)->status);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(before, g_released, "the engine has the buffer that the caller reads");
+        IDEMIP_DMA_IO(dma_mem)->desc_args.index = 0u;
+        Dma.frame(dma_mem);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DMA_IO(dma_mem)->status);
+        TEST_ASSERT_EQUAL_PTR(IDEMIP_DISPATCH_IO(dispatch_mem)->frame, IDEMIP_DMA_IO(dma_mem)->buf);
+        Tick.drain(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_TICK_IO(work_a)->status);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(before + 1, g_released, "the first buffer goes back at the second step");
+        if (stops != 0u)
+        {
+            open_tick(work_a, 1001u);
+        }
+        else
+        {
+            Tick.drain(work_a);
+            TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_TICK_IO(work_a)->status);
+        }
+        TEST_ASSERT_EQUAL_INT(before + 2, g_released);
+    }
 }
 
 // A tick opens with two words and hands both to every frame it drains. The clock is the one every
@@ -908,6 +943,8 @@ void test_a_fragment_the_reassembly_table_cannot_hold_gives_its_descriptor_back(
     Dma.pinned(dma_mem);
     TEST_ASSERT_EQUAL_UINT16_MESSAGE((uint16_t)IDEMIP_IP4_REASS_DATAGRAMS, IDEMIP_DMA_IO(dma_mem)->pinned,
                                      "the refused fragment kept a descriptor pinned");
+    Tick.drain(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_TICK_IO(work_a)->status);
     TEST_ASSERT_EQUAL_INT_MESSAGE(released + 1, g_released,
                                   "the refused fragment's descriptor never went back to the ring");
 }

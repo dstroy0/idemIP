@@ -994,6 +994,10 @@ void test_the_sweep_frees_a_destination_whose_next_hop_was_deleted(void)
 // meets the tail first. The list has to be re-threaded around it rather than truncated at it.
 void test_a_queued_frame_released_from_the_middle_of_its_list_leaves_the_rest_threaded(void)
 {
+    if (IDEMIP_ND6_PENDING < 4u)
+    {
+        TEST_IGNORE_MESSAGE("the build holds fewer frames than the case needs");
+    }
     Nd6.clear(work_a);
     at(work_a, 0u);
     const uint8_t ni = nb_set(work_a, g_addr_a, NULL, IDEMIP_ND6_INCOMPLETE, F, F, F);

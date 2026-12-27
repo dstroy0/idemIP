@@ -353,8 +353,8 @@ computed them over `idemip_config.h`. It is run, never remembered. At the defaul
 
 ```
 = IDEMIP_SHARED_BORROW         59288
-= IDEMIP_PER_NETIF_BORROW      13288  x 2
-  IDEMIP_TOTAL_BORROW          85864
+= IDEMIP_PER_NETIF_BORROW      14056  x 2
+  IDEMIP_TOTAL_BORROW          87400
 ```
 
 The driver's frame buffers are the driver's and are in no borrow, so that total does not count
@@ -368,12 +368,18 @@ it. These are preprocessor definitions rather than CMake options:
 cmake -S . -B ../build -G Ninja -DCMAKE_C_FLAGS=-DIDEMIP_TCP_PCBS=2
 ```
 
-which takes the total above to 82552. The total has `IDEMIP_OUTPUT_DATAGRAMS` buffers of `IDEMIP_OUTPUT_BYTES`, 2 of
+which takes the total above to 84088. The total has `IDEMIP_OUTPUT_DATAGRAMS` buffers of `IDEMIP_OUTPUT_BYTES`, 2 of
 1500 octets, for the datagrams on their way out, and one buffer of `IDEMIP_REASS_BYTES`, 1500 octets, for
 a datagram that came in fragments. RFC 8200 sec 5 allows no less for IPv6, and RFC 1122 sec 3.3.2 no less
 than 576 for IPv4. Each borrow is a formula over the counts, never a number, and
 each unit's `.c` carries `EMBED_STATIC_ASSERT(sizeof(<Unit>Ctx) <= IDEMIP_<UNIT>_CTX_BYTES)`, so a
 context that outgrows its budget fails the build naming the macro to raise.
+
+Each receive buffer has a lock, a loculus of the ring of MMgr, so a frame stays in its buffer until the program takes the
+next one from `Tick.drain`. `MMGR_RING_LOCULI` is the number of locks, and it must not be below `IDEMIP_RX_DESCRIPTORS`.
+The size of each `mmgr_ring` in the program follows it, so MMgr, idemIP and the program must have one value. The CMake
+variable of that name sets it: 64, or 32 with a machine word of 16 bits, which has no more. A program that builds the
+sources of MMgr itself sets it for them too.
 
 ## Tests
 

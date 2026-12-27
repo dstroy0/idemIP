@@ -5,6 +5,9 @@
  * @file dma.c
  * @brief One interface's descriptor rings, and the pin count on each receive descriptor.
  *
+ * MMgr's ring has the locks of the receive buffers, and this file has who holds each one: the tick, and the units that
+ * pin it. A buffer goes back to the engine when nobody does.
+ *
  * The context is this file's. Every entry is a function of the one pointer it is handed: the operand
  * block, the context and both rings are regions of that borrow, at compile-time offsets, and no entry
  * reads or writes a byte outside it. Two borrows therefore share nothing, and the same call on the
@@ -22,52 +25,62 @@ EMBED_BEGIN_DECLS
 // that were never cleared are refused rather than read as a ring.
 #define DMA_READY 0x444D4131u
 
-// The one definition, private to this TU. Each index is masked to a ring position, both counts being
-// powers of two, and each names where the next walk over its ring starts.
+// The one definition, private to this TU. Each index of the transmit ring is masked to a position,
+// its count being a power of two, and names where the next walk over the ring starts.
 typedef struct
 {
     const IdemIpPhyDriver *drv;
-    uint32_t ready;   // DMA_READY once clear has run
-    uint32_t rx_head; // one past the receive descriptor last taken
-    uint32_t tx_head; // one past the transmit descriptor last handed out
-    uint32_t tx_tail; // transmit descriptors taken back from the engine
-    uint16_t pinned;  // receive descriptors pinned, bounded by IDEMIP_MAX_PINNED_FRAMES
+    const uint8_t *rx_base; // the first receive buffer
+    uint32_t ready;         // DMA_READY once clear has run
+    uint32_t tx_head;       // one past the transmit descriptor last handed out
+    uint32_t tx_tail;       // transmit descriptors taken back from the engine
+    uint16_t pinned;        // receive descriptors pinned, bounded by IDEMIP_MAX_PINNED_FRAMES
 } DmaCtx;
 
 // Where this unit's context sits, as a compile-time fact: on the alignment, and inside what
 // holds it. common.h's IDEMIP_ASSERT_REGION states both.
 IDEMIP_ASSERT_REGION(IDEMIP_DMA_OFF_CTX, sizeof(DmaCtx), IDEMIP_DMA_OFF_END, "dma's context");
 
-// One descriptor. buf is the driver's frame buffer, len the octets in it, flags the IdemIpDmaFlag
-// set, and pins the retaining units holding it.
+// One transmit descriptor. buf is the driver's frame buffer, len the octets in it, and flags the
+// IdemIpDmaFlag set.
 typedef struct
 {
     uint8_t *buf;
     uint16_t len;
     uint16_t flags;
-    uint8_t pins;
-    uint8_t pad[(1u << IDEMIP_DMA_DESC_ENTRY_SHIFT) - (sizeof(uint8_t *) + (2u * 2u) + 1u)];
+    uint8_t pad[(1u << IDEMIP_DMA_DESC_ENTRY_SHIFT) - (sizeof(uint8_t *) + (2u * 2u))];
 } DmaDesc;
+
+// Who has a receive buffer: the units that pin it, and the tick between a take and its post. The
+// loculus of the buffer is held as long as one of them does.
+typedef struct
+{
+    uint8_t pins;
+    uint8_t taken;
+} DmaHold;
+
+EMBED_STATIC_ASSERT(sizeof(DmaHold) * IDEMIP_RX_DESCRIPTORS <= IDEMIP_DMA_HOLD_BYTES,
+                    "IDEMIP_DMA_HOLD_BYTES is short of one DmaHold for each receive buffer");
 
 EMBED_STATIC_ASSERT(
     sizeof(DmaDesc) == (1u << IDEMIP_DMA_DESC_ENTRY_SHIFT),
     "a DmaDesc is not 1 << IDEMIP_DMA_DESC_ENTRY_SHIFT octets wide - raise the shift in idemip_config.h");
 
-// The caller's borrow, split: the operand block, the context, the receive ring, then the transmit
-// ring. dma.h publishes the offsets; the asserts below prove the span covers them and that each ring
-// starts aligned before anything runs.
+// The caller's borrow, split: the operand block, the context, the ring of MMgr, who has each receive
+// buffer, then the transmit ring. dma.h publishes the offsets; the asserts below prove the span covers them and that
+// each ring starts aligned before anything runs.
 EMBED_STATIC_ASSERT(IDEMIP_DMA_OFF_CTX + sizeof(DmaCtx) <= IDEMIP_DMA_CTX_BYTES,
                     "IDEMIP_DMA_CTX_BYTES is short of the operand block and the context - raise it in idemip_config.h");
 EMBED_STATIC_ASSERT(IDEMIP_DMA_OFF_END <= IDEMIP_DMA_BORROW,
                     "IDEMIP_DMA_BORROW is short of the operand block, the context and both rings - raise "
                     "IDEMIP_DMA_CTX_BYTES in idemip_config.h");
-EMBED_STATIC_ASSERT(((IDEMIP_DMA_OFF_RX | IDEMIP_DMA_OFF_TX) & (IDEMIP_ALIGN - 1u)) == 0u,
-                    "a ring does not start on IDEMIP_ALIGN: descriptor i sits at (i << SHIFT) from it");
+EMBED_STATIC_ASSERT(((IDEMIP_DMA_OFF_RING | IDEMIP_DMA_OFF_RX | IDEMIP_DMA_OFF_TX) & (IDEMIP_ALIGN - 1u)) == 0u,
+                    "a ring does not start on IDEMIP_ALIGN");
 
 // A pin count is one octet, so the descriptors every retaining unit can hold at once has to fit in
 // one.
 EMBED_STATIC_ASSERT(IDEMIP_MAX_PINNED_FRAMES <= 0xFFu,
-                    "IDEMIP_MAX_PINNED_FRAMES exceeds a one-octet pin count: widen DmaDesc::pins");
+                    "IDEMIP_MAX_PINNED_FRAMES exceeds a one-octet pin count: widen DmaHold::pins");
 
 // A descriptor index is the one octet of DmaDescArgs::index, and the entries refuse the first index
 // past a ring, so both counts and the count itself have to fit in one.
@@ -80,51 +93,91 @@ EMBED_STATIC_ASSERT(IDEMIP_DMA_FRAME_MAX <= 0xFFFFu, "a frame is longer than the
 EMBED_STATIC_ASSERT(IDEMIP_ETH_FRAME_MAX <= IDEMIP_DMA_FRAME_MAX,
                     "tx_post admits a length past the buffer tx_take claimed: raise IDEMIP_DMA_FRAME_MAX");
 
-// A ring position is the low bits of a monotone count, both counts being powers of two.
-#define DMA_RX_MASK ((uint32_t)IDEMIP_RX_DESCRIPTORS - 1u)
+// A ring position is the low bits of a monotone count, the count of the ring being a power of two.
 #define DMA_TX_MASK ((uint32_t)IDEMIP_TX_DESCRIPTORS - 1u)
 
 // The regions, at their offsets in the caller's borrow.
 #define DMA_IO(w) IDEMIP_DMA_IO(w)
 #define DMA_CTX(w) ((DmaCtx *)(void *)((w) + IDEMIP_DMA_OFF_CTX))
-#define DMA_AT(w, off, i) ((DmaDesc *)(void *)((w) + (off) + ((size_t)(i) << IDEMIP_DMA_DESC_ENTRY_SHIFT)))
-#define DMA_RX_AT(w, i) DMA_AT(w, IDEMIP_DMA_OFF_RX, i)
-#define DMA_TX_AT(w, i) DMA_AT(w, IDEMIP_DMA_OFF_TX, i)
+#define DMA_RING(w) ((mmgr_ring *)(void *)((w) + IDEMIP_DMA_OFF_RING))
+#define DMA_HOLD_AT(w, i) ((DmaHold *)(void *)((w) + IDEMIP_DMA_OFF_RX + ((size_t)(i) * sizeof(DmaHold))))
+#define DMA_TX_AT(w, i) ((DmaDesc *)(void *)((w) + IDEMIP_DMA_OFF_TX + ((size_t)(i) << IDEMIP_DMA_DESC_ENTRY_SHIFT)))
 
 // --- the statics -----------------------------------------------------------
 
-// The descriptor of the ring at @p off whose buffer is @p addr, or @p count when no descriptor in it
-// was pointed at that address. bind gave descriptor i the address base + i strides, so the address
-// the driver hands back names the descriptor. The walk starts at @p start, where the last one left
-// off, is bounded by the count and wraps with a mask.
-static uint32_t dma_slot_of(uint8_t *work, size_t off, uint32_t count, uint32_t start, const uint8_t *addr)
+// The transmit descriptor whose buffer is @p addr, or IDEMIP_TX_DESCRIPTORS when none was pointed at
+// that address. The walk starts at @p start, where the last one left off, is bounded by the count and
+// wraps with a mask.
+static uint32_t dma_tx_slot(uint8_t *work, uint32_t start, const uint8_t *addr)
 {
-    for (uint32_t n = 0u; n < count; n++)
+    for (uint32_t n = 0u; n < (uint32_t)IDEMIP_TX_DESCRIPTORS; n++)
     {
-        uint32_t i = (start + n) & (count - 1u);
-        if (DMA_AT(work, off, i)->buf == addr)
+        uint32_t i = (start + n) & DMA_TX_MASK;
+        if (DMA_TX_AT(work, i)->buf == addr)
         {
             return i;
         }
     }
-    return count;
+    return (uint32_t)IDEMIP_TX_DESCRIPTORS;
 }
 
-// Hands one receive descriptor back to the engine: the driver's release, then the length, then the
-// ownership store, which is the order PLAN sec 3.5 states for the fields and the OWN bit.
-static void dma_rx_give_back(uint8_t *work, DmaDesc *d)
+// The receive buffer that starts at @p addr, or IDEMIP_RX_DESCRIPTORS for an address that none starts at.
+static size_t dma_rx_slot(const DmaCtx *ctx, const uint8_t *addr)
 {
-    const DmaCtx *ctx = DMA_CTX(work);
-    ctx->drv->rx_release(d->buf);
-    d->len = 0u;
-    d->flags = (uint16_t)IDEMIP_DMA_FLAG_OWN;
+    const uintptr_t base = (uintptr_t)ctx->rx_base;
+    const uintptr_t at = (uintptr_t)addr;
+    const size_t slot = (at >= base) ? (size_t)((at - base) / IDEMIP_DMA_BUF_STRIDE) : (size_t)IDEMIP_RX_DESCRIPTORS;
+    const embed_bool starts =
+        (embed_bool)(slot < (size_t)IDEMIP_RX_DESCRIPTORS && (slot * IDEMIP_DMA_BUF_STRIDE) == at - base);
+    return starts ? slot : (size_t)IDEMIP_RX_DESCRIPTORS;
+}
+
+// What the flags say of a receive buffer: the tick has it, a unit alone has it, or the engine has it.
+static uint16_t dma_rx_flags(const DmaHold *hold)
+{
+    if (hold->taken != 0u)
+    {
+        return (uint16_t)((uint16_t)IDEMIP_DMA_FLAG_HELD | (uint16_t)IDEMIP_DMA_FLAG_LAST);
+    }
+    return (hold->pins != 0u) ? (uint16_t)IDEMIP_DMA_FLAG_LAST : (uint16_t)IDEMIP_DMA_FLAG_OWN;
+}
+
+// Gives the buffer back to the engine where nobody has it any more. The lock ends ahead of the
+// release, so a frame that the engine puts there at once finds the loculus free.
+static void dma_rx_settle(uint8_t *work, size_t index)
+{
+    const DmaHold *const hold = DMA_HOLD_AT(work, index);
+    if (hold->taken != 0u || hold->pins != 0u)
+    {
+        return;
+    }
+    const uint8_t *const buf =
+        EMBED_CALL(anularis.loculus_keepout, AnularisCfg, .ring = DMA_RING(work), .index = index)->buf;
+    EMBED_CALL(anularis.loculus_drop, AnularisCfg, .ring = DMA_RING(work), .index = index);
+    DMA_CTX(work)->drv->rx_release(buf);
+}
+
+// The frame of a buffer that this side has, as its loculus recorded it at the take.
+static void dma_rx_report(uint8_t *work, size_t index)
+{
+    DmaIo *const io = DMA_IO(work);
+    const mmgr_ring_span *const frame =
+        EMBED_CALL(anularis.loculus_keepout, AnularisCfg, .ring = DMA_RING(work), .index = index);
+    const DmaHold *const hold = DMA_HOLD_AT(work, index);
+    io->buf = frame->buf;
+    // Explicit cast narrows the length, which rx_take holds at IDEMIP_DMA_FRAME_MAX or less.
+    io->len = (uint16_t)frame->bytes;
+    // Explicit cast narrows the index, which the asserts above hold in one octet.
+    io->index = (uint8_t)index;
+    io->flags = dma_rx_flags(hold);
+    io->pins = hold->pins;
+    io->pinned = DMA_CTX(work)->pinned;
 }
 
 // --- the entries -----------------------------------------------------------
 
-// Zeroes the context and both rings, then stamps the context. A zeroed descriptor holds a null
-// buffer, no flags and no pins, which is the state every other entry reads as the engine not owning
-// it. The operand block is the caller's and is left alone.
+// Zeroes the context and both rings, then stamps the context. A zeroed ring has no loculus free, so a
+// take ahead of the bind is refused. The operand block is the caller's and is left alone.
 void idemip_dma_clear(uint8_t *work)
 {
     if (!work)
@@ -168,27 +221,23 @@ void idemip_dma_bind(uint8_t *work)
     }
 
     // PLAN sec 3.5: descriptor i points at its base plus i strides of IDEMIP_DMA_BUF_STRIDE. A
-    // receive descriptor is the engine's from here, a transmit descriptor is this side's.
-    for (uint32_t i = 0u; i < (uint32_t)IDEMIP_RX_DESCRIPTORS; i++)
-    {
-        DmaDesc *d = DMA_RX_AT(work, i);
-        d->buf = io->bind_args.rx_base + ((size_t)i * IDEMIP_DMA_BUF_STRIDE);
-        d->len = 0u;
-        d->flags = (uint16_t)IDEMIP_DMA_FLAG_OWN;
-        d->pins = 0u;
-    }
+    // receive buffer is the engine's from here, a transmit descriptor is this side's. The init refuses
+    // a size alone, and idemip_config.h holds each one.
+    (void)EMBED_CALL(anularis.init, AnularisCfg, .ring = DMA_RING(work), .buf = io->bind_args.rx_base,
+                     .capacity = (size_t)IDEMIP_RX_DESCRIPTORS * IDEMIP_DMA_BUF_STRIDE,
+                     .segment_count = IDEMIP_RX_DESCRIPTORS, .segment_bytes = IDEMIP_DMA_BUF_STRIDE);
+    mmgr_buf_zero(work + IDEMIP_DMA_OFF_RX, IDEMIP_DMA_HOLD_BYTES);
     for (uint32_t i = 0u; i < (uint32_t)IDEMIP_TX_DESCRIPTORS; i++)
     {
         DmaDesc *d = DMA_TX_AT(work, i);
         d->buf = io->bind_args.tx_base + ((size_t)i * IDEMIP_DMA_BUF_STRIDE);
         d->len = 0u;
         d->flags = 0u;
-        d->pins = 0u;
     }
 
     DmaCtx *ctx = DMA_CTX(work);
     ctx->drv = io->bind_args.drv;
-    ctx->rx_head = 0u;
+    ctx->rx_base = io->bind_args.rx_base;
     ctx->tx_head = 0u;
     ctx->tx_tail = 0u;
     ctx->pinned = 0u;
@@ -217,7 +266,7 @@ void idemip_dma_rx_take(uint8_t *work)
     {
         return;
     }
-    DmaCtx *ctx = DMA_CTX(work);
+    const DmaCtx *const ctx = DMA_CTX(work);
     const uint8_t *frame = NULL;
     size_t len = ctx->drv->rx_claim(&frame);
     if (len == 0u || frame == NULL)
@@ -231,30 +280,18 @@ void idemip_dma_rx_take(uint8_t *work)
         io->flags = (uint16_t)IDEMIP_DMA_FLAG_ERR;
         return;
     }
-    uint32_t slot =
-        dma_slot_of(work, IDEMIP_DMA_OFF_RX, (uint32_t)IDEMIP_RX_DESCRIPTORS, ctx->rx_head & DMA_RX_MASK, frame);
-    if (slot >= (uint32_t)IDEMIP_RX_DESCRIPTORS)
-    {
-        return;
-    }
-    DmaDesc *d = DMA_RX_AT(work, slot);
-    // A descriptor this side holds or a unit pinned was never given back, so a frame in its buffer
-    // would be written over a retained one. The claim stays with the engine rather than releasing a
-    // descriptor that is still out.
-    if ((d->flags & (uint16_t)IDEMIP_DMA_FLAG_OWN) == 0u)
+    // A buffer this side still has was never given back, so a frame in it would be written over a
+    // retained one. Its loculus is held, and the hold is refused. An address that no buffer starts at
+    // names no loculus, and is refused too. The claim stays with the engine in both cases.
+    const size_t slot = dma_rx_slot(ctx, frame);
+    if (!EMBED_CALL(anularis.loculus_hold, AnularisCfg, .ring = DMA_RING(work), .src = frame, .bytes = len,
+                    .index = slot))
     {
         return;
     }
     ctx->drv->cache_invalidate(frame, len);
-    d->len = (uint16_t)len;
-    d->flags = (uint16_t)((uint16_t)IDEMIP_DMA_FLAG_HELD | (uint16_t)IDEMIP_DMA_FLAG_LAST);
-    ctx->rx_head = slot + 1u;
-    io->buf = d->buf;
-    io->len = d->len;
-    io->flags = d->flags;
-    io->pins = d->pins;
-    io->index = (uint8_t)slot;
-    io->pinned = ctx->pinned;
+    DMA_HOLD_AT(work, slot)->taken = 1u;
+    dma_rx_report(work, slot);
     io->status = IDEMIP_OK;
 }
 
@@ -273,22 +310,16 @@ void idemip_dma_rx_post(uint8_t *work)
     {
         return;
     }
-    DmaDesc *d = DMA_RX_AT(work, io->desc_args.index);
-    if ((d->flags & (uint16_t)IDEMIP_DMA_FLAG_HELD) == 0u)
+    DmaHold *const hold = DMA_HOLD_AT(work, io->desc_args.index);
+    if (hold->taken == 0u)
     {
         return;
     }
-    if (d->pins > 0u)
-    {
-        d->flags = (uint16_t)(d->flags & (uint16_t)~(uint16_t)IDEMIP_DMA_FLAG_HELD);
-    }
-    else
-    {
-        dma_rx_give_back(work, d);
-    }
+    hold->taken = 0u;
+    dma_rx_settle(work, io->desc_args.index);
     io->index = io->desc_args.index;
-    io->flags = d->flags;
-    io->pins = d->pins;
+    io->flags = dma_rx_flags(hold);
+    io->pins = hold->pins;
     io->pinned = DMA_CTX(work)->pinned;
     io->buf = NULL;
     io->len = 0u;
@@ -312,9 +343,9 @@ void idemip_dma_pin(uint8_t *work)
         return;
     }
     DmaCtx *ctx = DMA_CTX(work);
-    DmaDesc *d = DMA_RX_AT(work, io->desc_args.index);
+    DmaHold *const hold = DMA_HOLD_AT(work, io->desc_args.index);
     io->pinned = ctx->pinned;
-    if ((d->flags & (uint16_t)IDEMIP_DMA_FLAG_HELD) == 0u && d->pins == 0u)
+    if (hold->taken == 0u && hold->pins == 0u)
     {
         return;
     }
@@ -322,20 +353,15 @@ void idemip_dma_pin(uint8_t *work)
     // cannot starve. The count is held anyway, and a pin past it is refused rather than believed.
     if (ctx->pinned >= IDEMIP_MAX_PINNED_FRAMES)
     {
-        io->pins = d->pins;
+        io->pins = hold->pins;
         io->status = IDEMIP_BUSY;
         return;
     }
-    d->pins++;
+    hold->pins++;
     ctx->pinned++;
     // A unit that keeps a descriptor names it by index alone. The pin thus reports the frame, and a
     // caller reaches the octets that the unit keeps.
-    io->buf = d->buf;
-    io->len = d->len;
-    io->index = io->desc_args.index;
-    io->flags = d->flags;
-    io->pins = d->pins;
-    io->pinned = ctx->pinned;
+    dma_rx_report(work, io->desc_args.index);
     io->status = IDEMIP_OK;
 }
 
@@ -355,21 +381,18 @@ void idemip_dma_unpin(uint8_t *work)
         return;
     }
     DmaCtx *ctx = DMA_CTX(work);
-    DmaDesc *d = DMA_RX_AT(work, io->desc_args.index);
+    DmaHold *const hold = DMA_HOLD_AT(work, io->desc_args.index);
     io->pinned = ctx->pinned;
-    if (d->pins == 0u)
+    if (hold->pins == 0u)
     {
         return;
     }
-    d->pins--;
+    hold->pins--;
     ctx->pinned--;
-    if (d->pins == 0u && (d->flags & (uint16_t)IDEMIP_DMA_FLAG_HELD) == 0u)
-    {
-        dma_rx_give_back(work, d);
-    }
+    dma_rx_settle(work, io->desc_args.index);
     io->index = io->desc_args.index;
-    io->flags = d->flags;
-    io->pins = d->pins;
+    io->flags = dma_rx_flags(hold);
+    io->pins = hold->pins;
     io->pinned = ctx->pinned;
     io->status = IDEMIP_OK;
 }
@@ -402,8 +425,7 @@ void idemip_dma_tx_take(uint8_t *work)
         io->status = IDEMIP_BUSY;
         return;
     }
-    uint32_t slot =
-        dma_slot_of(work, IDEMIP_DMA_OFF_TX, (uint32_t)IDEMIP_TX_DESCRIPTORS, ctx->tx_head & DMA_TX_MASK, buf);
+    uint32_t slot = dma_tx_slot(work, ctx->tx_head & DMA_TX_MASK, buf);
     if (slot >= (uint32_t)IDEMIP_TX_DESCRIPTORS)
     {
         return;
@@ -524,16 +546,11 @@ void idemip_dma_frame(uint8_t *work)
     {
         return;
     }
-    const DmaDesc *const desc = DMA_RX_AT(work, io->desc_args.index);
-    if ((desc->flags & (uint16_t)IDEMIP_DMA_FLAG_HELD) == 0u && desc->pins == 0u)
+    if (dma_rx_flags(DMA_HOLD_AT(work, io->desc_args.index)) == (uint16_t)IDEMIP_DMA_FLAG_OWN)
     {
         return;
     }
-    io->buf = desc->buf;
-    io->len = desc->len;
-    io->index = io->desc_args.index;
-    io->flags = desc->flags;
-    io->pins = desc->pins;
+    dma_rx_report(work, io->desc_args.index);
     io->status = IDEMIP_OK;
 }
 

@@ -196,6 +196,18 @@ class Copy(unittest.TestCase):
             self.assertEqual(hb.runners_back(target, source), ["test/unit/test_a/unity_runner.c"])
             self.assertEqual(read(source, "test/unit/test_a/unity_runner.c"), "new")
 
+    def test_a_runner_goes_with_its_suite(self):
+        with tempfile.TemporaryDirectory() as work:
+            source, target = os.path.join(work, "a"), os.path.join(work, "b")
+            write(source, "test/unit/test_a/test_a.c", "x")
+            for suite in ("test_a", "test_gone"):
+                write(target, "test/unit/%s/unity_runner.c" % suite, "of the build")
+            os.makedirs(os.path.join(source, "test/unit/test_gone"))  # git leaves no empty folder, but a copy can
+            hb.mirror(source, target)
+            self.assertTrue(os.path.exists(os.path.join(target, "test/unit/test_a/unity_runner.c")))
+            self.assertFalse(os.path.exists(os.path.join(target, "test/unit/test_gone/unity_runner.c")))
+            self.assertEqual(hb.runners_back(target, source), ["test/unit/test_a/unity_runner.c"])
+
     def test_a_copy_into_its_own_source_is_refused(self):
         with tempfile.TemporaryDirectory() as work:
             write(work, "src/one.c", "x")

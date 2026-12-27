@@ -6,10 +6,12 @@
  * @brief The descriptor rings, and the pin protocol that keeps a retained receive buffer out of the
  *        engine's hands.
  *
- * One ring pair belongs to one MAC, so one borrow is one interface's rings. A descriptor carries the
- * address of a frame buffer the DRIVER owns, the octets in it, the ownership and status flags, and
- * the pin count. No frame octet is in this borrow: the buffers are reached through the addresses
- * bind was handed.
+ * One ring pair belongs to one MAC, so one borrow is one interface's rings. No frame octet is in this
+ * borrow: the buffers are the DRIVER's, reached through the addresses bind was handed.
+ *
+ * The receive side is a ring of MMgr over the receive buffers. Segment i is buffer i, and loculus i is
+ * its lock. A take holds the loculus, which records the frame and its length, and a second take of the
+ * same buffer is refused. The last post or unpin drops it, in any order.
  *
  * Receive is take, then either post or pin. A unit that holds a frame past dispatch pins the
  * descriptor, and the descriptor returns to the engine when the last pin is dropped. Every retaining
@@ -114,9 +116,9 @@ typedef struct
 
 #define IDEMIP_DMA_OFF_IO 0u ///< the operand and result block
 #define IDEMIP_DMA_OFF_CTX IDEMIP_ROUND_UP(IDEMIP_DMA_OFF_IO + sizeof(DmaIo), IDEMIP_ALIGN)
-#define IDEMIP_DMA_OFF_RX IDEMIP_DMA_CTX_BYTES ///< IDEMIP_RX_DESCRIPTORS entries
-#define IDEMIP_DMA_OFF_TX                                                                                              \
-    (IDEMIP_DMA_OFF_RX + (IDEMIP_RX_DESCRIPTORS << IDEMIP_DMA_DESC_ENTRY_SHIFT)) ///< IDEMIP_TX_DESCRIPTORS entries
+#define IDEMIP_DMA_OFF_RING IDEMIP_DMA_CTX_BYTES                        ///< the mmgr_ring over the receive buffers
+#define IDEMIP_DMA_OFF_RX (IDEMIP_DMA_OFF_RING + IDEMIP_DMA_RING_BYTES) ///< who has each receive buffer
+#define IDEMIP_DMA_OFF_TX (IDEMIP_DMA_OFF_RX + IDEMIP_DMA_HOLD_BYTES)   ///< IDEMIP_TX_DESCRIPTORS entries
 #define IDEMIP_DMA_OFF_END (IDEMIP_DMA_OFF_TX + (IDEMIP_TX_DESCRIPTORS << IDEMIP_DMA_DESC_ENTRY_SHIFT))
 
 /** @brief The operand block, at its offset in the caller's borrow. */

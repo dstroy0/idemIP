@@ -1923,7 +1923,7 @@ src/core/dispatch.c:d_irdp 2f8d213af404 e7d58290fbb5
 src/core/dispatch.c:d_irdp_reads 14bee3b06123 e7d58290fbb5
 src/core/dispatch.c:d_is_ended 772e8e6e2f5c a0f2cf3ffee7
 src/core/dispatch.c:d_is_forwarded 74c6b538ee2c 924dc65d6f09
-src/core/dispatch.c:d_is_resolvers dbbe99a43d48 6efb2e7f4b4c
+src/core/dispatch.c:d_is_resolvers dbbe99a43d48 0adecdb6e209
 src/core/dispatch.c:d_label_room aac6a859b485 924dc65d6f09
 src/core/dispatch.c:d_labelled 106c11d9b16e 94bf2ba689f9
 src/core/dispatch.c:d_link e6559aff9661 8c8b944a3716
@@ -1943,7 +1943,7 @@ src/core/dispatch.c:d_owed_done 1ae9c110f9bd 434e60e16426
 src/core/dispatch.c:d_owed_switch 532c20b4051c 84c24fd54002
 src/core/dispatch.c:d_path4 401d178425a6 e7d58290fbb5
 src/core/dispatch.c:d_path6 854e78277270 d62a57a03041
-src/core/dispatch.c:d_pin 29b483dc1804 694bbae646f9
+src/core/dispatch.c:d_pin 29b483dc1804 bc30c06226c3
 src/core/dispatch.c:d_quote_label bf1408a9e97b e7d58290fbb5
 src/core/dispatch.c:d_raw b08c846bb89c d9b4d1b5bf80
 src/core/dispatch.c:d_ready 816d4f375504 5c00e4896f19
@@ -1971,7 +1971,7 @@ src/core/dispatch.c:d_tcp_duplicate d6e98500600d ca6929211e06
 src/core/dispatch.c:d_tcp_ended 44669492fc99 94bf2ba689f9
 src/core/dispatch.c:d_tcp_fastopen_syn b5d1e2443122 090da33acb0b
 src/core/dispatch.c:d_tcp_fastopen_synack fc8d74266825 ca6929211e06
-src/core/dispatch.c:d_tcp_hold 234ed957870a 6efb2e7f4b4c
+src/core/dispatch.c:d_tcp_hold 234ed957870a 0adecdb6e209
 src/core/dispatch.c:d_tcp_icmp d68a1d256d6f 8b63540bf016
 src/core/dispatch.c:d_tcp_label c05409fe1e54 ca6929211e06
 src/core/dispatch.c:d_tcp_listener b84425e77daa ca6929211e06
@@ -1993,7 +1993,7 @@ src/core/dispatch.c:d_udp_has 8e55dbbf1fda 6c2f450d4d20
 src/core/dispatch.c:d_udp_options 33640e859739 6c2f450d4d20
 src/core/dispatch.c:d_udp_refused 0324a81e7e3b 1e8e58fdf32c
 src/core/dispatch.c:d_udp_zero_rx de418d55b831 4b48c03e57bf
-src/core/dispatch.c:d_unpin 110a1f0cade1 694bbae646f9
+src/core/dispatch.c:d_unpin 110a1f0cade1 bc30c06226c3
 src/core/dispatch.c:d_whole 0ff1db6c12df df619fd33fb7
 src/core/dispatch.c:d_zone6 34a64585b50a a0f2cf3ffee7
 src/core/dispatch.c:idemip_dispatch_tcp_ack c49ae4beec30 b9ade4e89b88
@@ -4005,7 +4005,7 @@ src/tcp/tcp_out.c:tcp_out_hystart_ack 945456a1ab63 f4e5efcc239f
 src/tcp/tcp_out.c:tcp_out_hystart_round bb5ded1ca8d5 49fb5c38993a
 src/tcp/tcp_out.c:tcp_out_isn_pair 226b6989a90d 4a8cea4bf37c
 src/tcp/tcp_out.c:tcp_out_iw 6290a318b84c a61722a0099d
-src/tcp/tcp_out.c:tcp_out_kinds cc1738d21b7e 939c84d4f48c
+src/tcp/tcp_out.c:tcp_out_kinds cc1738d21b7e c145808197d1
 src/tcp/tcp_out.c:tcp_out_load f3005293423b 29660ccffcc8
 src/tcp/tcp_out.c:tcp_out_local d4d99d0989fd b6cdc21c9795
 src/tcp/tcp_out.c:tcp_out_local_ends ebcca6264e51 b6cdc21c9795
@@ -4016,7 +4016,7 @@ src/tcp/tcp_out.c:tcp_out_mss_option 6aca196f778d 74147ec23b4e
 src/tcp/tcp_out.c:tcp_out_next 23cf233b99fa ea8717ebc168
 src/tcp/tcp_out.c:tcp_out_options 0208d8ddf3b8 294a9c79cc5a
 src/tcp/tcp_out.c:tcp_out_opts_len 7c184c54b32f d001203d55bd
-src/tcp/tcp_out.c:tcp_out_opts_octets 99855d961b25 754a212475c3
+src/tcp/tcp_out.c:tcp_out_opts_octets 99855d961b25 98e6305f58ab
 src/tcp/tcp_out.c:tcp_out_path dcef38697006 f96cb3218e1f
 src/tcp/tcp_out.c:tcp_out_persist 983e98892a55 242c512eeadc
 src/tcp/tcp_out.c:tcp_out_persist_set adf6b94149bb b9ade4e89b88
@@ -4938,6 +4938,7 @@ test_dma.test_clear_leaves_the_operands_alone
 test_dma.test_clear_reaches_one_borrow_only
 test_dma.test_clear_reports_ok
 test_dma.test_clear_zeroes_both_rings
+test_dma.test_each_buffer_of_the_ring_has_its_own_lock
 test_dma.test_each_release_names_its_buffer_out_of_order
 test_dma.test_every_entry_is_present
 test_dma.test_every_entry_survives_a_null_borrow
@@ -7705,6 +7706,7 @@ test_tick.test_a_completed_datagram_returns_its_descriptors
 test_tick.test_a_completed_ipv6_datagram_returns_its_descriptors
 test_tick.test_a_deadline_across_the_wrap_is_still_ahead
 test_tick.test_a_deadline_ahead_is_reported_as_the_wait
+test_tick.test_a_delivered_frame_stays_until_the_next_step
 test_tick.test_a_descriptor_from_the_second_interface_goes_back_to_it
 test_tick.test_a_descriptor_handle_round_trips
 test_tick.test_a_fragment_the_reassembly_table_cannot_hold_gives_its_descriptor_back

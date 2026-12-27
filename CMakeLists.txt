@@ -303,6 +303,21 @@ endif()
 # because the mem entries are code that the sanitizers and the coverage counters must see.
 add_subdirectory(deps)
 
+# The machine word. Its uses come after the library, and the count of the locks below needs it here.
+set(IDEMIP_WORD_BITS "32" CACHE STRING "The machine word idemIP builds at, in bits: 16, 32 or 64")
+set_property(CACHE IDEMIP_WORD_BITS PROPERTY STRINGS 16 32 64)
+
+# The locks of one MMgr ring. Each receive buffer has one, so this is IDEMIP_RX_DESCRIPTORS or more. The size of a ring
+# follows it, so MMgr, idemIP and the program must have one value. The definition is of the directory and goes ahead of
+# MMgr for that reason, and the library gives it to each target that links it.
+if(IDEMIP_WORD_BITS STREQUAL "16")
+    set(IDEMIP_RING_LOCULI_DEFAULT 32)
+else()
+    set(IDEMIP_RING_LOCULI_DEFAULT 64)
+endif()
+set(MMGR_RING_LOCULI ${IDEMIP_RING_LOCULI_DEFAULT} CACHE STRING "The locks of one MMgr ring, one for each receive buffer")
+add_compile_definitions(MMGR_RING_LOCULI=${MMGR_RING_LOCULI})
+
 # The MMgr checkout. The default is the include/MMgr submodule. A project that carries idemIP beside its
 # own MMgr gives that checkout here, and FETCHCONTENT_SOURCE_DIR_EMBEDDED_TYPES gives its embedded_types.
 # The suites then run against the code that the project builds.
@@ -586,8 +601,7 @@ target_include_directories(idemip PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 #
 # PUBLIC on all three, because a suite compiles src/idemip_config.h too. The include paths and the
 # word must get to the suite as well as to the library.
-set(IDEMIP_WORD_BITS "32" CACHE STRING "The machine word idemIP builds at, in bits: 16, 32 or 64")
-set_property(CACHE IDEMIP_WORD_BITS PROPERTY STRINGS 16 32 64)
+target_compile_definitions(idemip PUBLIC MMGR_RING_LOCULI=${MMGR_RING_LOCULI})
 if(IDEMIP_WORD_BITS STREQUAL "16")
     target_compile_definitions(idemip PUBLIC EMBED_WORD_BITS=16)
     target_link_libraries(idemip PUBLIC embedded_types::embedded_types mmgr_word16)

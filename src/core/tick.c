@@ -64,6 +64,8 @@ typedef struct
     uint8_t if_cursor;
     uint8_t loop_taken;  // frames of the loopback interface that this tick took
     embed_bool loop_out; // the last of them is still claimed, for the caller to read
+    uint8_t rx_desc;     // the receive buffer that the last drain step took, for the caller to read
+    uint8_t rx_netif;    // its interface, or IDEMIP_DISPATCH_NETIF_NONE
 #if IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_UDP_OPTIONS
     uint8_t *udp_pcb;
 #endif
@@ -265,11 +267,30 @@ static void t_dispatch(uint8_t *work, const uint8_t *frame, uint16_t len, uint8_
     io->frames = (uint16_t)(io->frames + 1u);
 }
 
-// One frame off one ring, dispatched. A frame a retaining unit pinned stays out of the ring; every
-// other one goes straight back.
+// The buffer that the last step took from a ring goes back now, the caller having had the call between
+// the two to read it. A pin of a unit keeps it out of the ring past this.
+static void t_drop_rx(uint8_t *work)
+{
+    TickCtx *const ctx = T_CTX(work);
+    const uint8_t netif = ctx->rx_netif;
+    ctx->rx_netif = IDEMIP_DISPATCH_NETIF_NONE;
+    if (netif == IDEMIP_DISPATCH_NETIF_NONE)
+    {
+        return;
+    }
+    uint8_t *const dma = T_IF_AT(work, netif)->f.dma;
+    // Not measured on the ring: the step took the buffer from it. The caller can bind the interface with no ring since.
+    if (dma != NULL) // GCOVR_EXCL_BR_LINE
+    {
+        IDEMIP_DMA_IO(dma)->desc_args.index = ctx->rx_desc;
+        Dma.rx_post(dma);
+    }
+}
+
+// One frame off one ring, dispatched. Its buffer stays this side's until the next step.
 static embed_bool t_drain_one(uint8_t *work, uint8_t netif)
 {
-    const TickCtx *const ctx = T_CTX(work);
+    TickCtx *const ctx = T_CTX(work);
     TickIfRow *row = T_IF_AT(work, netif);
     // An interface with no ring, and a tick with no dispatch to hand a frame to.
     if (row->f.dma == NULL || ctx->dispatch == NULL)
@@ -285,13 +306,9 @@ static embed_bool t_drain_one(uint8_t *work, uint8_t netif)
     {
         return EMBED_FALSE;
     }
-    const uint8_t desc = dm->index;
-    t_dispatch(work, dm->buf, dm->len, netif, desc);
-
-    // Each descriptor that a take took is posted, retained or not. The post ends the claim of this step, and a pin
-    // keeps the descriptor out of the ring. The last unpin gives it back only where the post was before it.
-    IDEMIP_DMA_IO(row->f.dma)->desc_args.index = desc;
-    Dma.rx_post(row->f.dma);
+    ctx->rx_desc = dm->index;
+    ctx->rx_netif = netif;
+    t_dispatch(work, dm->buf, dm->len, netif, dm->index);
     return EMBED_TRUE;
 }
 
@@ -871,6 +888,7 @@ void idemip_tick_clear(uint8_t *work)
     TickCtx *ctx = T_CTX(work);
     ctx->hold_desc = IDEMIP_DISPATCH_DESC_NONE;
     ctx->hold_netif = IDEMIP_DISPATCH_NETIF_NONE;
+    ctx->rx_netif = IDEMIP_DISPATCH_NETIF_NONE;
     ctx->phase = (uint8_t)IDEMIP_TICK_PHASE_IDLE;
     ctx->ready = TICK_READY;
     TickIo *io = T_IO(work);
@@ -921,6 +939,7 @@ void idemip_tick_bind(uint8_t *work)
     ctx->tcp_out = b->tcp_out;
 #endif
     t_drop_loop(ctx);
+    t_drop_rx(work);
     ctx->netif = b->netif;
     ctx->loopif = b->loopif;
 #if IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_UDP_OPTIONS
@@ -978,6 +997,7 @@ void idemip_tick_open(uint8_t *work)
     ctx->now_ms = io->open_args.now_ms;
     ctx->rand = io->open_args.rand;
     t_drop_loop(ctx);
+    t_drop_rx(work);
     ctx->loop_taken = 0u;
     ctx->phase = (uint8_t)IDEMIP_TICK_PHASE_DRAIN;
     ctx->cursor = (uint8_t)IDEMIP_TICK_UNIT_ARP;
@@ -1020,6 +1040,7 @@ void idemip_tick_drain(uint8_t *work)
     }
     t_reset(io);
     t_drop_loop(ctx);
+    t_drop_rx(work);
     while (ctx->if_cursor < (uint8_t)IDEMIP_NETIF_COUNT)
     {
         if (t_drain_one(work, ctx->if_cursor))

@@ -62,6 +62,7 @@
 // call shape, the truth value and the word. The headers of embedded_types give the fixed widths, size_t,
 // NULL and offsetof.
 #include "locus_carcerum/locus_carcerum.h"
+#include "memoria_anularis/memoria_anularis.h"
 #include "memoria_operor/memoria_operor.h"
 #include "proximus_operor/proximus_operor.h"
 
@@ -165,11 +166,15 @@ EMBED_STATIC_ASSERT((MMGR_ALIGN_BYTES % IDEMIP_CACHE_LINE_BYTES) == 0u,
  * @brief Receive descriptors in the DMA ring.
  *
  * Bounded below by IDEMIP_MAX_PINNED_FRAMES, which the assert at the foot of this file checks: the
- * ring has to outlast every retaining unit being full at once. A power of two, so the ring index
- * is a mask.
+ * ring has to outlast every retaining unit being full at once. A power of two, as the segments of
+ * the ring are.
+ *
+ * Each one has a loculus of MMgr's ring as its lock, so MMGR_RING_LOCULI must not be below it. MMgr has two words of
+ * locks at most. That is 64 with a word of 32 bits and 32 with a word of 16 bits, and the default follows it. So do the
+ * defaults of the tables that hold a frame.
  */
 #ifndef IDEMIP_RX_DESCRIPTORS
-#define IDEMIP_RX_DESCRIPTORS 64u
+#define IDEMIP_RX_DESCRIPTORS ((EMBED_WORD_BITS == 16) ? 32u : 64u)
 #endif
 
 /** @brief Transmit descriptors in the DMA ring. */
@@ -233,7 +238,7 @@ EMBED_STATIC_ASSERT((MMGR_ALIGN_BYTES % IDEMIP_CACHE_LINE_BYTES) == 0u,
 
 /** @brief Frames held pending address resolution. Each pins a receive descriptor. */
 #ifndef IDEMIP_ARP_PENDING
-#define IDEMIP_ARP_PENDING 4u
+#define IDEMIP_ARP_PENDING ((EMBED_WORD_BITS == 16) ? 2u : 4u)
 #endif
 
 /**
@@ -627,7 +632,7 @@ EMBED_STATIC_ASSERT(IDEMIP_IGMP_ROBUSTNESS >= 1u && IDEMIP_IGMP_ROBUSTNESS <= 7u
 
 /** @brief Frames held pending neighbor resolution. Each pins a receive descriptor. */
 #ifndef IDEMIP_ND6_PENDING
-#define IDEMIP_ND6_PENDING 4u
+#define IDEMIP_ND6_PENDING ((EMBED_WORD_BITS == 16) ? 2u : 4u)
 #endif
 
 /** @brief Milliseconds between two sweeps of the neighbor cache. */
@@ -637,7 +642,7 @@ EMBED_STATIC_ASSERT(IDEMIP_IGMP_ROBUSTNESS >= 1u && IDEMIP_IGMP_ROBUSTNESS <= 7u
 
 /** @brief Fragments held during IPv6 reassembly. Each pins a receive descriptor. */
 #ifndef IDEMIP_IP6_REASS_FRAGS
-#define IDEMIP_IP6_REASS_FRAGS 8u
+#define IDEMIP_IP6_REASS_FRAGS ((EMBED_WORD_BITS == 16) ? 4u : 8u)
 #endif
 
 /** @brief Datagrams reassembled at once (RFC 8200 sec 4.5). */
@@ -1230,7 +1235,7 @@ EMBED_STATIC_ASSERT(IDEMIP_ICMP6_ERR_BUCKET != 0u,
 
 /** @brief Out-of-order segments held per connection. Each pins a receive descriptor. */
 #ifndef IDEMIP_TCP_OOSEQ_SEGS
-#define IDEMIP_TCP_OOSEQ_SEGS 4u
+#define IDEMIP_TCP_OOSEQ_SEGS ((EMBED_WORD_BITS == 16) ? 2u : 4u)
 #endif
 
 /** @brief The Maximum Segment Size that this host sends (RFC 9293 sec 3.7.1). */
@@ -3292,10 +3297,11 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_FASTOPEN_OFF_MS >= 1u && IDEMIP_TCP_FASTOPEN_OFF_
 #define IDEMIP_LOOPIF_BORROW (IDEMIP_LOOPIF_CTX_BYTES + (IDEMIP_LOOPIF_FRAMES << IDEMIP_LOOPIF_FRAME_SHIFT))
 
 // --- dma: PER INTERFACE --------------------------------------------------------------------------
-// One descriptor ring belongs to one MAC, so this borrow is per interface. An entry holds the
-// address of the frame buffer the driver owns, the length, the ownership and status flags, and the
-// pin count that keeps a retained receive buffer out of the engine's hands. The buffers themselves
-// are the driver's, reached through phy.h's claim entries, so no frame octet is in this borrow.
+// One ring pair belongs to one MAC, so this borrow is per interface. The receive side is a ring of
+// MMgr, with a loculus for each buffer, and two octets for each: its pins, and whether the tick has
+// it. A transmit entry holds the address of the frame buffer, the length and the flags. The buffers
+// themselves are the driver's, reached through phy.h's claim entries, so no frame octet is in this
+// borrow.
 #ifndef IDEMIP_DMA_DESC_ENTRY_SHIFT
 #define IDEMIP_DMA_DESC_ENTRY_SHIFT 4u
 #endif
@@ -3304,9 +3310,15 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_FASTOPEN_OFF_MS >= 1u && IDEMIP_TCP_FASTOPEN_OFF_
 #ifndef IDEMIP_DMA_CTX_BYTES
 #define IDEMIP_DMA_CTX_BYTES 96u
 #endif
+#define IDEMIP_DMA_RING_BYTES IDEMIP_ROUND_UP(sizeof(mmgr_ring), IDEMIP_ALIGN)
+#define IDEMIP_DMA_HOLD_BYTES IDEMIP_ROUND_UP(IDEMIP_RX_DESCRIPTORS * 2u, IDEMIP_ALIGN)
 #define IDEMIP_DMA_BORROW                                                                                              \
-    (IDEMIP_DMA_CTX_BYTES + (IDEMIP_RX_DESCRIPTORS << IDEMIP_DMA_DESC_ENTRY_SHIFT) +                                   \
+    (IDEMIP_DMA_CTX_BYTES + IDEMIP_DMA_RING_BYTES + IDEMIP_DMA_HOLD_BYTES +                                            \
      (IDEMIP_TX_DESCRIPTORS << IDEMIP_DMA_DESC_ENTRY_SHIFT))
+EMBED_STATIC_ASSERT(
+    MMGR_RING_LOCULI >= IDEMIP_RX_DESCRIPTORS,
+    "MMGR_RING_LOCULI is below IDEMIP_RX_DESCRIPTORS, and each receive buffer needs a lock: set it for the "
+    "whole program, MMgr too, or lower IDEMIP_RX_DESCRIPTORS");
 
 // --- vlan: IEEE 802.1Q C-Tag, corroborated in RFC 6325 sec 4.1 and RFC 7042 App B.2 --------------
 // vlan holds no table, so this region is the whole borrow and carries the operand block of vlan.h as
@@ -4634,9 +4646,10 @@ EMBED_STATIC_ASSERT((IDEMIP_PMTU4_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
     (IDEMIP_IP4_REASS_FRAGS + IDEMIP_IP6_REASS_FRAGS + (IDEMIP_TCP_PCBS * IDEMIP_TCP_OOSEQ_SEGS) +                     \
      IDEMIP_ARP_PENDING + IDEMIP_ND6_PENDING)
 
-EMBED_STATIC_ASSERT(IDEMIP_RX_DESCRIPTORS > IDEMIP_MAX_PINNED_FRAMES,
+// The tick holds one more, the frame that the caller reads, and the engine needs one to fill.
+EMBED_STATIC_ASSERT(IDEMIP_RX_DESCRIPTORS > IDEMIP_MAX_PINNED_FRAMES + 1u,
                     "the receive ring starves when every retaining unit is full: raise IDEMIP_RX_DESCRIPTORS above "
-                    "IDEMIP_MAX_PINNED_FRAMES, or lower a retention count");
+                    "IDEMIP_MAX_PINNED_FRAMES by two, or lower a retention count");
 
 EMBED_STATIC_ASSERT((IDEMIP_CACHE_LINE_BYTES & (IDEMIP_CACHE_LINE_BYTES - 1u)) == 0u,
                     "IDEMIP_CACHE_LINE_BYTES must be a power of two: a buffer stride rounds up to it with a mask");

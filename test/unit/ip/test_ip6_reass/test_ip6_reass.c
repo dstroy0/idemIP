@@ -481,6 +481,10 @@ void test_two_fragments_in_order_reassemble(void)
 // goes is the middle.
 void test_a_hole_is_taken_out_of_the_middle_of_the_list(void)
 {
+    if (IDEMIP_IP6_REASS_FRAGS < 8u)
+    {
+        TEST_IGNORE_MESSAGE("the build holds fewer fragments than the case needs");
+    }
     ready();
 
     // 8..15, which breaks the opening hole into 0..7 and 16..infinity.
@@ -531,6 +535,10 @@ void test_two_fragments_out_of_order_reassemble(void)
 // fragment then closes both.
 void test_a_fragment_splits_a_hole_in_two(void)
 {
+    if (IDEMIP_IP6_REASS_FRAGS < 8u)
+    {
+        TEST_IGNORE_MESSAGE("the build holds fewer fragments than the case needs");
+    }
     ready();
     feed_plain(work_a, 5u, 0u, 1, IDEMIP_IP6_NH_UDP, 8u, 1000u, 1u);
     feed_plain(work_a, 5u, 32u, 0, IDEMIP_IP6_NH_UDP, 8u, 1001u, 2u);
@@ -1373,6 +1381,10 @@ void test_a_sweep_of_an_empty_table_is_busy(void)
 // fragment lands on a later tick.
 void test_a_full_datagram_table_reports_busy(void)
 {
+    if (IDEMIP_IP6_REASS_FRAGS < 8u)
+    {
+        TEST_IGNORE_MESSAGE("the build holds fewer fragments than the case needs");
+    }
     ready();
     for (uint32_t i = 0; i < IDEMIP_IP6_REASS_DATAGRAMS; i++)
     {
@@ -1420,6 +1432,10 @@ void test_a_full_fragment_table_reports_busy(void)
 // added after the reclaim could not all land.
 void test_a_busy_input_leaks_no_fragment_entry(void)
 {
+    if (IDEMIP_IP6_REASS_FRAGS < 8u)
+    {
+        TEST_IGNORE_MESSAGE("the build holds fewer fragments than the case needs");
+    }
     ready();
     for (uint32_t i = 0; i < IDEMIP_IP6_REASS_DATAGRAMS; i++)
     {

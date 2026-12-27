@@ -314,7 +314,8 @@ typedef struct
  * @var TickNs::open    open a tick at @ref TickOpenArgs::now_ms, advance the deadline list to it, and
  *                      report the milliseconds to the earliest deadline of that list
  * @var TickNs::drain   take one frame off a receive ring, or off the loopback interface, and dispatch it. A frame of
- * the loopback interface has no descriptor, and it is where the step reports it until the next step. BUSY once every
+ * the loopback interface has no descriptor. The frame of a step is the caller's to read until the next drain or open,
+ * and its buffer goes back to the engine then. BUSY once every
  * ring is empty, which moves the phase on.
  * @var TickNs::service run one step of one service's tick, in the dependency order above. BUSY once
  *                      the order is through.

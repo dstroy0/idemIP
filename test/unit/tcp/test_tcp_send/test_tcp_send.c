@@ -938,6 +938,10 @@ static void expect_block(const Sent *got, unsigned index, uint32_t left, uint32_
 // RFC 2018 sec 4: "each of these "duplicate" ACKs SHOULD bear a SACK option."
 void test_an_ack_has_the_blocks_above_a_hole(void)
 {
+    if (IDEMIP_TCP_OOSEQ_SEGS < 4u)
+    {
+        TEST_IGNORE_MESSAGE("the build holds fewer segments than the case needs");
+    }
     static const struct
     {
         uint32_t seq;
@@ -1141,6 +1145,10 @@ void test_the_first_old_part_of_a_segment_is_reported(void)
 
 void test_the_first_held_part_of_a_segment_is_reported(void)
 {
+    if (IDEMIP_TCP_OOSEQ_SEGS < 4u)
+    {
+        TEST_IGNORE_MESSAGE("the build holds fewer segments than the case needs");
+    }
     run_example(5u);
 }
 

@@ -121,6 +121,11 @@ def mirror(source, target):
         list(pool.map(copy, sorted(wanted)))
     for name in files_of(target) - wanted:
         os.remove(os.path.join(target, name))
+    # files_of leaves the runners out, because a build writes them. One whose suite is gone has no file beside it.
+    for where, _, names in os.walk(os.path.join(target, "test")):
+        suite = os.path.join(source, os.path.relpath(where, target))
+        if RUNNER in names and not (os.path.isdir(suite) and os.listdir(suite)):
+            os.remove(os.path.join(where, RUNNER))
 
 
 def runners_back(copy, source):

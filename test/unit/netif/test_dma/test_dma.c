@@ -355,17 +355,17 @@ void test_the_published_offsets_are_ordered_and_do_not_overlap(void)
 {
     TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_DMA_OFF_IO);
     TEST_ASSERT_TRUE(IDEMIP_DMA_OFF_IO + sizeof(DmaIo) <= (size_t)IDEMIP_DMA_OFF_CTX);
-    TEST_ASSERT_TRUE((size_t)IDEMIP_DMA_OFF_CTX < (size_t)IDEMIP_DMA_OFF_RX);
-    TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_DMA_OFF_RX + (IDEMIP_RX_DESCRIPTORS << IDEMIP_DMA_DESC_ENTRY_SHIFT),
-                             (size_t)IDEMIP_DMA_OFF_TX);
+    TEST_ASSERT_TRUE((size_t)IDEMIP_DMA_OFF_CTX < (size_t)IDEMIP_DMA_OFF_RING);
+    TEST_ASSERT_TRUE((size_t)IDEMIP_DMA_OFF_RING + sizeof(mmgr_ring) <= (size_t)IDEMIP_DMA_OFF_RX);
+    TEST_ASSERT_TRUE((size_t)IDEMIP_DMA_OFF_RX + (IDEMIP_RX_DESCRIPTORS * 2u) <= (size_t)IDEMIP_DMA_OFF_TX);
     TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_DMA_OFF_TX + (IDEMIP_TX_DESCRIPTORS << IDEMIP_DMA_DESC_ENTRY_SHIFT),
                              (size_t)IDEMIP_DMA_OFF_END);
     TEST_ASSERT_TRUE((size_t)IDEMIP_DMA_OFF_END <= (size_t)IDEMIP_DMA_BORROW);
 }
 
-// Descriptor i sits at i << IDEMIP_DMA_DESC_ENTRY_SHIFT from its ring, so both rings start aligned.
 void test_both_rings_start_aligned(void)
 {
+    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_DMA_OFF_RING & (IDEMIP_ALIGN - 1u));
     TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_DMA_OFF_RX & (IDEMIP_ALIGN - 1u));
     TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_DMA_OFF_TX & (IDEMIP_ALIGN - 1u));
 }
@@ -376,7 +376,8 @@ void test_the_ring_counts_hold_the_pin_bound(void)
 {
     TEST_ASSERT_EQUAL_size_t(0u, IDEMIP_RX_DESCRIPTORS & (IDEMIP_RX_DESCRIPTORS - 1u));
     TEST_ASSERT_EQUAL_size_t(0u, IDEMIP_TX_DESCRIPTORS & (IDEMIP_TX_DESCRIPTORS - 1u));
-    TEST_ASSERT_TRUE(IDEMIP_RX_DESCRIPTORS > IDEMIP_MAX_PINNED_FRAMES);
+    TEST_ASSERT_TRUE(IDEMIP_RX_DESCRIPTORS > IDEMIP_MAX_PINNED_FRAMES + 1u);
+    TEST_ASSERT_TRUE_MESSAGE(MMGR_RING_LOCULI >= IDEMIP_RX_DESCRIPTORS, "a receive buffer has no lock");
 }
 
 // A buffer spans whole cache lines, because invalidating a partial line discards whatever shares it.
@@ -801,6 +802,40 @@ void test_rx_take_refuses_a_refill_of_a_descriptor_this_side_holds(void)
     Dma.rx_take(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DMA_IO(work_a)->status);
     TEST_ASSERT_EQUAL_INT(0, g_released);
+}
+
+// Each buffer has a lock of its own, in each word of the locks, and the locks end in another order than they began.
+void test_each_buffer_of_the_ring_has_its_own_lock(void)
+{
+    bind_ok(work_a);
+    for (unsigned i = 0u; i < IDEMIP_RX_DESCRIPTORS; i++)
+    {
+        engine_fill(i, 64u, (uint8_t)i);
+        Dma.rx_take(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DMA_IO(work_a)->status);
+        TEST_ASSERT_EQUAL_PTR(rx_buf_at(i), IDEMIP_DMA_IO(work_a)->buf);
+    }
+    for (unsigned n = 0u; n < IDEMIP_RX_DESCRIPTORS; n++)
+    {
+        const unsigned i = (n * 5u) & (IDEMIP_RX_DESCRIPTORS - 1u);
+        engine_fill(i, 64u, (uint8_t)i);
+        Dma.rx_take(work_a);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DMA_IO(work_a)->status, "a buffer in use was taken again");
+        post_rx(work_a, (uint8_t)i);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DMA_IO(work_a)->status);
+        TEST_ASSERT_EQUAL_PTR(rx_buf_at(i), g_released_frame);
+        TEST_ASSERT_EQUAL_INT((int)n + 1, g_released);
+    }
+    // An address inside a buffer names none, and neither does one ahead of the first buffer.
+    const uint8_t *const nowhere[2] = {rx_buf_at(1u) + 1, (const uint8_t *)(uintptr_t)1u};
+    for (unsigned k = 0u; k < 2u; k++)
+    {
+        g_eng_addr = nowhere[k];
+        engine_fill(0u, 64u, 0u);
+        Dma.rx_take(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DMA_IO(work_a)->status);
+    }
+    g_eng_addr = NULL;
 }
 
 // --- the pin protocol --------------------------------------------------------
