@@ -18,9 +18,9 @@ EMBED_BEGIN_DECLS
 // more objects." The header carries Version 2, and its Checksum holds unless it is zero: "An all-zero
 // value means that no checksum was transmitted." Each object Length counts "the object header and
 // object payload", and the objects end where the structure ends.
-embed_bool idemip_icmp_ext_valid(const uint8_t *ext, size_t ext_len)
+embed_bool idemip_icmp_ext_valid(const embed_u8 *ext, embed_word ext_len)
 {
-    if (ext_len < (size_t)IDEMIP_ICMP_EXT_HDR_LEN + IDEMIP_ICMP_EXT_OBJ_HDR_LEN)
+    if (ext_len < (embed_word)IDEMIP_ICMP_EXT_HDR_LEN + IDEMIP_ICMP_EXT_OBJ_HDR_LEN)
     {
         return EMBED_FALSE;
     }
@@ -29,25 +29,25 @@ embed_bool idemip_icmp_ext_valid(const uint8_t *ext, size_t ext_len)
         return EMBED_FALSE;
     }
     // Explicit cast narrows the read to its width.
-    if ((uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = ext + IDEMIP_ICMP_EXT_OFF_CKSUM,
-                             .width = MMGR_ENDIAN_16) != 0u &&
+    if ((embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = ext + IDEMIP_ICMP_EXT_OFF_CKSUM,
+                              .width = MMGR_ENDIAN_16) != 0u &&
         !idemip_cksum_valid(ext, ext_len))
     {
         return EMBED_FALSE;
     }
     // Each pass of the loop reads one object header, so the loop steps an object at a time.
-    size_t at = (size_t)IDEMIP_ICMP_EXT_HDR_LEN;
+    embed_word at = (embed_word)IDEMIP_ICMP_EXT_HDR_LEN;
     while (at < ext_len)
     {
-        const size_t left = ext_len - at;
-        if (left < (size_t)IDEMIP_ICMP_EXT_OBJ_HDR_LEN)
+        const embed_word left = ext_len - at;
+        if (left < (embed_word)IDEMIP_ICMP_EXT_OBJ_HDR_LEN)
         {
             return EMBED_FALSE;
         }
         // Explicit cast widens the 16-bit Length to the width of the octet count.
-        const size_t obj_len =
-            (size_t)(uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = ext + at, .width = MMGR_ENDIAN_16);
-        if (obj_len < (size_t)IDEMIP_ICMP_EXT_OBJ_HDR_LEN || (obj_len % IDEMIP_ICMP_EXT_OBJ_UNIT) != 0u ||
+        const embed_word obj_len =
+            (embed_word)(embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = ext + at, .width = MMGR_ENDIAN_16);
+        if (obj_len < (embed_word)IDEMIP_ICMP_EXT_OBJ_HDR_LEN || (obj_len % IDEMIP_ICMP_EXT_OBJ_UNIT) != 0u ||
             obj_len > left)
         {
             return EMBED_FALSE;
@@ -62,7 +62,7 @@ embed_bool idemip_icmp_ext_valid(const uint8_t *ext, size_t ext_len)
 // "Improperly specified length attributes and other syntax problems may result in buffer overruns."
 // A field that fills the body carries no structure behind it. A structure behind a field shorter
 // than IDEMIP_ICMP_EXT_QUOTE_MIN, or one that fails its checks, refuses the whole message.
-IdemIpIcmpExtSplit idemip_icmp_ext_split(const uint8_t *body, size_t body_len, size_t field_len)
+IdemIpIcmpExtSplit idemip_icmp_ext_split(const embed_u8 *body, embed_word body_len, embed_word field_len)
 {
     IdemIpIcmpExtSplit split = {.quote_len = 0u, .ext_len = 0u, .ok = EMBED_FALSE};
     if (field_len == 0u)
@@ -75,9 +75,9 @@ IdemIpIcmpExtSplit idemip_icmp_ext_split(const uint8_t *body, size_t body_len, s
     {
         return split;
     }
-    const size_t ext_len = body_len - field_len;
+    const embed_word ext_len = body_len - field_len;
     if (ext_len != 0u &&
-        (field_len < (size_t)IDEMIP_ICMP_EXT_QUOTE_MIN || !idemip_icmp_ext_valid(body + field_len, ext_len)))
+        (field_len < (embed_word)IDEMIP_ICMP_EXT_QUOTE_MIN || !idemip_icmp_ext_valid(body + field_len, ext_len)))
     {
         return split;
     }

@@ -35,7 +35,7 @@
  * this file changes with the data path.
  *
  * A register value arrives as a 16-bit word from a management read, not as bytes in a frame, so
- * every accessor here takes a uint16_t and none of them reads memory.
+ * every accessor here takes a embed_u16 and none of them reads memory.
  */
 
 #ifndef IDEMIP_MII_DEFINES_H
@@ -87,21 +87,21 @@ EMBED_STATIC_ASSERT(IDEMIP_MII_REG_MAX == (1u << 5), "the register address field
 // BMCR_SPEED(x) masking both bits. Both bits set is not a rate either source names.
 
 #define IDEMIP_BMCR_SPEED_MASK (IDEMIP_BMCR_SPEED_1000 | IDEMIP_BMCR_SPEED_100) ///< the whole field
-#define IDEMIP_BMCR_SPEED_SEL_10 0u                       ///< both bits clear
-#define IDEMIP_BMCR_SPEED_SEL_100 IDEMIP_BMCR_SPEED_100   ///< LSB alone
-#define IDEMIP_BMCR_SPEED_SEL_1000 IDEMIP_BMCR_SPEED_1000 ///< MSB alone
+#define IDEMIP_BMCR_SPEED_SEL_10 0u                                             ///< both bits clear
+#define IDEMIP_BMCR_SPEED_SEL_100 IDEMIP_BMCR_SPEED_100                         ///< LSB alone
+#define IDEMIP_BMCR_SPEED_SEL_1000 IDEMIP_BMCR_SPEED_1000                       ///< MSB alone
 
 // ---------------------------------------------------------------------------
 // Basic Mode Status, register 1 (Clause 22.2.4.2)
 // ---------------------------------------------------------------------------
 
-#define IDEMIP_BMSR_100BASE_T4 (1u << 15)      ///< 100BASE-T4 able.
-#define IDEMIP_BMSR_100BASE_TX_FD (1u << 14)   ///< 100BASE-X full duplex able.
-#define IDEMIP_BMSR_100BASE_TX_HD (1u << 13)   ///< 100BASE-X half duplex able.
-#define IDEMIP_BMSR_10BASE_T_FD (1u << 12)     ///< 10 Mb/s full duplex able.
-#define IDEMIP_BMSR_10BASE_T_HD (1u << 11)     ///< 10 Mb/s half duplex able.
-#define IDEMIP_BMSR_100BASE_T2_FD (1u << 10)   ///< 100BASE-T2 full duplex able.
-#define IDEMIP_BMSR_100BASE_T2_HD (1u << 9)    ///< 100BASE-T2 half duplex able.
+#define IDEMIP_BMSR_100BASE_T4 (1u << 15)    ///< 100BASE-T4 able.
+#define IDEMIP_BMSR_100BASE_TX_FD (1u << 14) ///< 100BASE-X full duplex able.
+#define IDEMIP_BMSR_100BASE_TX_HD (1u << 13) ///< 100BASE-X half duplex able.
+#define IDEMIP_BMSR_10BASE_T_FD (1u << 12)   ///< 10 Mb/s full duplex able.
+#define IDEMIP_BMSR_10BASE_T_HD (1u << 11)   ///< 10 Mb/s half duplex able.
+#define IDEMIP_BMSR_100BASE_T2_FD (1u << 10) ///< 100BASE-T2 full duplex able.
+#define IDEMIP_BMSR_100BASE_T2_HD (1u << 9)  ///< 100BASE-T2 half duplex able.
 // Bit 8 is also set by every PHY able to run above 100 Mb/s, per the note at B mii.h BMSR_EXTSTAT,
 // so a rate resolved from the base page alone is incomplete while it is set.
 #define IDEMIP_BMSR_EXT_STATUS (1u << 8) ///< Extended status in register 15.
@@ -195,8 +195,8 @@ EMBED_STATIC_ASSERT(IDEMIP_ANAR_SELECTOR_802_3 == (IDEMIP_ANAR_SELECTOR_802_3 & 
 // so a caller assigns one into phy.h's IdemIpPhySpeed without a table. phy.h includes this header,
 // so that enum cannot be named here.
 
-#define IDEMIP_MII_SPEED_NONE 0u ///< no rate resolved
-#define IDEMIP_MII_SPEED_10 10u  ///< 10BASE-T
+#define IDEMIP_MII_SPEED_NONE 0u  ///< no rate resolved
+#define IDEMIP_MII_SPEED_10 10u   ///< 10BASE-T
 #define IDEMIP_MII_SPEED_100 100u ///< 100BASE-TX or 100BASE-T4
 
 #endif // IDEMIP_MII_DEFINES_H

@@ -17,13 +17,13 @@
 
 #define BODY_CAP 512u
 
-static uint8_t body[BODY_CAP];
+static embed_u8 body[BODY_CAP];
 
 void setUp(void)
 {
-    for (size_t i = 0u; i < BODY_CAP; i++)
+    for (embed_word i = 0u; i < BODY_CAP; i++)
     {
-        body[i] = (uint8_t)(0x40u + (i & 0x3Fu));
+        body[i] = (embed_u8)(0x40u + (i & 0x3Fu));
     }
 }
 
@@ -33,16 +33,16 @@ void tearDown(void)
 
 // An extension header at @p at: @p version in the top four bits, the Reserved bits zero, and the
 // Checksum zero.
-static void put_ext_hdr(size_t at, uint8_t version)
+static void put_ext_hdr(embed_word at, embed_u8 version)
 {
-    body[at] = (uint8_t)(version << IDEMIP_ICMP_EXT_VERSION_SHIFT);
+    body[at] = (embed_u8)(version << IDEMIP_ICMP_EXT_VERSION_SHIFT);
     body[at + 1u] = 0u;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = body + at + IDEMIP_ICMP_EXT_OFF_CKSUM, .val = 0u,
                .width = MMGR_ENDIAN_16);
 }
 
 // An object header at @p at whose Length is @p len, Class-Num 1, C-Type 1.
-static void put_obj(size_t at, uint16_t len)
+static void put_obj(embed_word at, embed_u16 len)
 {
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = body + at, .val = len, .width = MMGR_ENDIAN_16);
     body[at + 2u] = 1u;
@@ -50,7 +50,7 @@ static void put_obj(size_t at, uint16_t len)
 }
 
 // The Checksum of the structure at @p at, @p len octets, over the structure with the field zero.
-static void seal(size_t at, size_t len)
+static void seal(embed_word at, embed_word len)
 {
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = body + at + IDEMIP_ICMP_EXT_OFF_CKSUM, .val = 0u,
                .width = MMGR_ENDIAN_16);
@@ -61,15 +61,15 @@ static void seal(size_t at, size_t len)
 static void assert_refused(IdemIpIcmpExtSplit split)
 {
     TEST_ASSERT_FALSE(split.ok);
-    TEST_ASSERT_EQUAL_size_t(0u, split.quote_len);
-    TEST_ASSERT_EQUAL_size_t(0u, split.ext_len);
+    TEST_ASSERT_EQUAL_UINT(0u, split.quote_len);
+    TEST_ASSERT_EQUAL_UINT(0u, split.ext_len);
 }
 
-static void assert_split(IdemIpIcmpExtSplit split, size_t quote_len, size_t ext_len)
+static void assert_split(IdemIpIcmpExtSplit split, embed_word quote_len, embed_word ext_len)
 {
     TEST_ASSERT_TRUE(split.ok);
-    TEST_ASSERT_EQUAL_size_t(quote_len, split.quote_len);
-    TEST_ASSERT_EQUAL_size_t(ext_len, split.ext_len);
+    TEST_ASSERT_EQUAL_UINT(quote_len, split.quote_len);
+    TEST_ASSERT_EQUAL_UINT(ext_len, split.ext_len);
 }
 
 // --- sec 5.4 and sec 5.5 -----------------------------------------------------

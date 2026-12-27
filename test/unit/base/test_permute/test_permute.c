@@ -21,14 +21,14 @@ void tearDown(void)
 }
 
 // The work region, on a word of eight octets so it is aligned.
-static uint64_t g_words[(IDEMIP_PERMUTE_WORK_BYTES + 7u) / 8u];
-#define WORK ((uint8_t *)(void *)g_words)
+static embed_u64 g_words[(IDEMIP_PERMUTE_WORK_BYTES + 7u) / 8u];
+#define WORK ((embed_u8 *)(void *)g_words)
 
-static const uint8_t g_key[IDEMIP_PERMUTE_KEY_BYTES] = {0x40u, 0x41u, 0x42u, 0x43u, 0x44u, 0x45u, 0x46u, 0x47u,
-                                                        0x48u, 0x49u, 0x4Au, 0x4Bu, 0x4Cu, 0x4Du, 0x4Eu, 0x4Fu};
-static const uint8_t g_other_key[IDEMIP_PERMUTE_KEY_BYTES] = {0x50u};
+static const embed_u8 g_key[IDEMIP_PERMUTE_KEY_BYTES] = {0x40u, 0x41u, 0x42u, 0x43u, 0x44u, 0x45u, 0x46u, 0x47u,
+                                                         0x48u, 0x49u, 0x4Au, 0x4Bu, 0x4Cu, 0x4Du, 0x4Eu, 0x4Fu};
+static const embed_u8 g_other_key[IDEMIP_PERMUTE_KEY_BYTES] = {0x50u};
 
-static uint32_t place(const uint8_t *key, uint32_t tweak, uint32_t value, uint8_t width)
+static embed_u32 place(const embed_u8 *key, embed_u32 tweak, embed_u32 value, embed_u8 width)
 {
     const IdemIpPermuteArgs args = {.work = WORK, .key = key, .tweak = tweak, .value = value, .width = width};
     return permute.forward(&args);
@@ -46,14 +46,14 @@ void test_the_places_match_the_independent_model(void)
 // Each value of a width has its own place below 2^width, for an even width and an odd one.
 void test_each_value_has_its_own_place(void)
 {
-    static uint8_t taken[1u << 13];
-    for (uint8_t width = 2u; width <= 13u; width++)
+    static embed_u8 taken[1u << 13];
+    for (embed_u8 width = 2u; width <= 13u; width++)
     {
-        const uint32_t count = 1u << width;
-        EMBED_CALL(memor.set, MemoriaCfg, .dst = taken, .val = 0, .bytes = sizeof(taken));
-        for (uint32_t value = 0u; value < count; value++)
+        const embed_u32 count = 1u << width;
+        EMBED_CALL(memor.set, MemoriaCfg, .dst = taken, .val = 0, .bytes = EMBED_SIZEOF(taken));
+        for (embed_u32 value = 0u; value < count; value++)
         {
-            const uint32_t at = place(g_key, 3u, value, width);
+            const embed_u32 at = place(g_key, 3u, value, width);
             TEST_ASSERT_LESS_THAN_UINT32(count, at);
             TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, taken[at], "two values have one place");
             taken[at] = 1u;
@@ -64,11 +64,11 @@ void test_each_value_has_its_own_place(void)
 // SP 800-38G Appendix C: another tweak is another permutation, and so is another key.
 void test_the_key_and_the_tweak_each_select_the_permutation(void)
 {
-    uint32_t same_tweak = 0u;
-    uint32_t same_key = 0u;
-    for (uint32_t value = 0u; value < 1024u; value++)
+    embed_u32 same_tweak = 0u;
+    embed_u32 same_key = 0u;
+    for (embed_u32 value = 0u; value < 1024u; value++)
     {
-        const uint32_t at = place(g_key, 1u, value, 12u);
+        const embed_u32 at = place(g_key, 1u, value, 12u);
         same_tweak += (at == place(g_key, 2u, value, 12u)) ? 1u : 0u;
         same_key += (at == place(g_other_key, 1u, value, 12u)) ? 1u : 0u;
     }

@@ -49,34 +49,34 @@ EMBED_BEGIN_DECLS
 // One option of an area.
 typedef struct
 {
-    size_t at;      // its first octet
-    size_t len;     // the octets that it has. Zero is the end of the list.
+    embed_word at;  // its first octet
+    embed_word len; // the octets that it has. Zero is the end of the list.
     embed_bool bad; // no option can have the length at @c at
 } Ip4ForwardOption;
 
 // The option at @p at or after it. No Operation is a gap between two options.
 //
 // RFC 791 sec 3.2: "each internet module must be able to parse every option"
-static Ip4ForwardOption ip4_forward_options_at(const uint8_t *area, size_t len, size_t at)
+static Ip4ForwardOption ip4_forward_options_at(const embed_u8 *area, embed_word len, embed_word at)
 {
     Ip4ForwardOption option = {.at = at};
-    while (option.at < len && area[option.at] == (uint8_t)IDEMIP_IP4_OPT_NOP)
+    while (option.at < len && area[option.at] == (embed_u8)IDEMIP_IP4_OPT_NOP)
     {
         option.at++;
     }
-    if (option.at >= len || area[option.at] == (uint8_t)IDEMIP_IP4_OPT_EOL)
+    if (option.at >= len || area[option.at] == (embed_u8)IDEMIP_IP4_OPT_EOL)
     {
         return option;
     }
-    const size_t left = len - option.at;
+    const embed_word left = len - option.at;
     option.len = (left < IDEMIP_IP4_OPT_TLV_MIN) ? 0u : area[option.at + IP4_FORWARD_OPTIONS_OFF_LEN];
     option.bad = (embed_bool)(option.len < IDEMIP_IP4_OPT_TLV_MIN || option.len > left);
     return option;
 }
 
-static embed_bool ip4_forward_options_is_route(uint8_t type)
+static embed_bool ip4_forward_options_is_route(embed_u8 type)
 {
-    return (embed_bool)(type == (uint8_t)IDEMIP_IP4_OPT_LSRR || type == (uint8_t)IDEMIP_IP4_OPT_SSRR);
+    return (embed_bool)(type == (embed_u8)IDEMIP_IP4_OPT_LSRR || type == (embed_u8)IDEMIP_IP4_OPT_SSRR);
 }
 
 // The three tests of RFC 6274 sec 3.13.2.3, which its sec 3.13.2.5 has for Record Route too. Returns the octet of the
@@ -84,7 +84,7 @@ static embed_bool ip4_forward_options_is_route(uint8_t type)
 //
 // RFC 1812 sec 5.2.4.1: "it SHOULD discard the packet and reply with an ICMP Parameter Problem message whose pointer
 // points at the beginning of the second source route option."
-static uint8_t ip4_forward_options_route_error(const uint8_t *option)
+static embed_u8 ip4_forward_options_route_error(const embed_u8 *option)
 {
     if (option[IP4_FORWARD_OPTIONS_OFF_LEN] < IP4_FORWARD_OPTIONS_ROUTE_LEN_MIN ||
         (option[IP4_FORWARD_OPTIONS_OFF_LEN] & 3u) != 3u)
@@ -100,21 +100,21 @@ static uint8_t ip4_forward_options_route_error(const uint8_t *option)
 }
 
 // RFC 791 sec 3.1: an option is full, and a source route is empty, "If the pointer is greater than the length".
-static embed_bool ip4_forward_options_full(const uint8_t *option)
+static embed_bool ip4_forward_options_full(const embed_u8 *option)
 {
     return (embed_bool)(option[IP4_FORWARD_OPTIONS_OFF_PTR] > option[IP4_FORWARD_OPTIONS_OFF_LEN]);
 }
 
 // The octets at the pointer. The pointer counts from one.
-static uint8_t *ip4_forward_options_slot(uint8_t *option)
+static embed_u8 *ip4_forward_options_slot(embed_u8 *option)
 {
     return option + option[IP4_FORWARD_OPTIONS_OFF_PTR] - 1u;
 }
 
-static void ip4_forward_options_advance(uint8_t *option, uint8_t octets)
+static void ip4_forward_options_advance(embed_u8 *option, embed_u8 octets)
 {
     // Explicit cast narrows the pointer, which the 40 octets of the area hold at 41
-    option[IP4_FORWARD_OPTIONS_OFF_PTR] = (uint8_t)(option[IP4_FORWARD_OPTIONS_OFF_PTR] + octets);
+    option[IP4_FORWARD_OPTIONS_OFF_PTR] = (embed_u8)(option[IP4_FORWARD_OPTIONS_OFF_PTR] + octets);
 }
 
 // RFC 791 sec 3.1: "the next address in the source route replaces the address in the destination address field, and the
@@ -122,23 +122,23 @@ static void ip4_forward_options_advance(uint8_t *option, uint8_t octets)
 // error, and zero for none.
 //
 // RFC 1812 sec 5.3.13.4: "A router MUST implement support for source route options in forwarded packets."
-static uint8_t ip4_forward_options_route(const Ip4OptionUpdateArgs *args, uint8_t *option, uint32_t *dst)
+static embed_u8 ip4_forward_options_route(const Ip4OptionUpdateArgs *args, embed_u8 *option, embed_u32 *dst)
 {
-    const uint8_t error = ip4_forward_options_route_error(option);
+    const embed_u8 error = ip4_forward_options_route_error(option);
     if (error != 0u || !args->here || ip4_forward_options_full(option))
     {
         return error;
     }
-    uint8_t *const slot = ip4_forward_options_slot(option);
+    embed_u8 *const slot = ip4_forward_options_slot(option);
     // Explicit cast narrows the read to its width.
-    const uint32_t next = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = slot, .width = MMGR_ENDIAN_32);
+    const embed_u32 next = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = slot, .width = MMGR_ENDIAN_32);
     // One datagram to a broadcast or multicast address would go to each host of a network. RFC 1122 sec 3.2.1.3 has the
     // other forms that name no host.
     const IdemIpIp4AddrType type = idemip_ip4_addr_type(next);
     if (type != IDEMIP_IP4_TYPE_UNICAST && type != IDEMIP_IP4_TYPE_LINK_LOCAL)
     {
         // Explicit cast narrows the offset, which the pointer holds below 40
-        return (uint8_t)(option[IP4_FORWARD_OPTIONS_OFF_PTR] - 1u);
+        return (embed_u8)(option[IP4_FORWARD_OPTIONS_OFF_PTR] - 1u);
     }
     *dst = next;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = slot, .val = args->out_addr, .width = MMGR_ENDIAN_32);
@@ -155,9 +155,9 @@ static uint8_t ip4_forward_options_route(const Ip4OptionUpdateArgs *args, uint8_
 // logical interface on which the packet is being sent."
 // RFC 1812 sec 5.2.1: "the address inserted MUST be the address of the logical interface on which the packet is sent"
 // RFC 1812 sec 5.3.13.5: "Routers MUST support the Record Route option in forwarded packets."
-static uint8_t ip4_forward_options_record(const Ip4OptionUpdateArgs *args, uint8_t *option)
+static embed_u8 ip4_forward_options_record(const Ip4OptionUpdateArgs *args, embed_u8 *option)
 {
-    const uint8_t error = ip4_forward_options_route_error(option);
+    const embed_u8 error = ip4_forward_options_route_error(option);
     if (error == 0u && !ip4_forward_options_full(option))
     {
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ip4_forward_options_slot(option), .val = args->out_addr,
@@ -171,9 +171,9 @@ static uint8_t ip4_forward_options_record(const Ip4OptionUpdateArgs *args, uint8
 //
 // RFC 1812 sec 5.3.13.6: "the router MUST add its timestamp if the next prespecified address matches any of the
 // router's IP addresses."
-static embed_bool ip4_forward_options_own(uint8_t *netif, uint32_t address)
+static embed_bool ip4_forward_options_own(embed_u8 *netif, embed_u32 address)
 {
-    if (netif == NULL)
+    if (netif == EMBED_NULL)
     {
         return EMBED_FALSE;
     }
@@ -189,22 +189,22 @@ static embed_bool ip4_forward_options_own(uint8_t *netif, uint32_t address)
 // current timestamp to that option"
 // RFC 1812 sec 4.2.2.1: "If space is not present, the router MUST increment the Overflow Count in the option."
 // RFC 1812 sec 5.3.13.6: "Routers MUST support the timestamp option in forwarded packets."
-static uint8_t ip4_forward_options_stamp(const Ip4OptionUpdateArgs *args, uint8_t *option)
+static embed_u8 ip4_forward_options_stamp(const Ip4OptionUpdateArgs *args, embed_u8 *option)
 {
     if (option[IP4_FORWARD_OPTIONS_OFF_LEN] < IP4_FORWARD_OPTIONS_STAMP_LEN_MIN)
     {
         return IP4_FORWARD_OPTIONS_OFF_LEN;
     }
-    const uint8_t flag = option[IP4_FORWARD_OPTIONS_OFF_FLAG] & IP4_FORWARD_OPTIONS_FLAG_MASK;
+    const embed_u8 flag = option[IP4_FORWARD_OPTIONS_OFF_FLAG] & IP4_FORWARD_OPTIONS_FLAG_MASK;
     if (flag != IP4_FORWARD_OPTIONS_FLAG_ALONE && flag != IP4_FORWARD_OPTIONS_FLAG_ADDRESS &&
         flag != IP4_FORWARD_OPTIONS_FLAG_CHOSEN)
     {
         return IP4_FORWARD_OPTIONS_OFF_FLAG;
     }
     // A timestamp has four octets, and a pair of address and timestamp has eight.
-    const uint8_t entry = (flag == IP4_FORWARD_OPTIONS_FLAG_ALONE) ? IP4_FORWARD_OPTIONS_ADDRESS
-                                                                   : (uint8_t)(IP4_FORWARD_OPTIONS_ADDRESS << 1);
-    const uint8_t pointer = option[IP4_FORWARD_OPTIONS_OFF_PTR];
+    const embed_u8 entry = (flag == IP4_FORWARD_OPTIONS_FLAG_ALONE) ? IP4_FORWARD_OPTIONS_ADDRESS
+                                                                    : (embed_u8)(IP4_FORWARD_OPTIONS_ADDRESS << 1);
+    const embed_u8 pointer = option[IP4_FORWARD_OPTIONS_OFF_PTR];
     if (pointer < IP4_FORWARD_OPTIONS_STAMP_PTR_MIN ||
         ((pointer - IP4_FORWARD_OPTIONS_STAMP_PTR_MIN) & (entry - 1u)) != 0u)
     {
@@ -219,19 +219,19 @@ static uint8_t ip4_forward_options_stamp(const Ip4OptionUpdateArgs *args, uint8_
         }
         // Explicit cast narrows the sum, which the test before it holds at 0xFF
         option[IP4_FORWARD_OPTIONS_OFF_FLAG] =
-            (uint8_t)(option[IP4_FORWARD_OPTIONS_OFF_FLAG] + IP4_FORWARD_OPTIONS_OVERFLOW_ONE);
+            (embed_u8)(option[IP4_FORWARD_OPTIONS_OFF_FLAG] + IP4_FORWARD_OPTIONS_OVERFLOW_ONE);
         return 0u;
     }
     // "If there is some room but not enough room for a full timestamp to be inserted", the datagram is in error.
-    if ((uint32_t)pointer + entry > (uint32_t)option[IP4_FORWARD_OPTIONS_OFF_LEN] + 1u)
+    if ((embed_u32)pointer + entry > (embed_u32)option[IP4_FORWARD_OPTIONS_OFF_LEN] + 1u)
     {
         return IP4_FORWARD_OPTIONS_OFF_LEN;
     }
     // Explicit cast narrows the read to its width.
-    uint8_t *const slot = ip4_forward_options_slot(option);
+    embed_u8 *const slot = ip4_forward_options_slot(option);
     if (flag == IP4_FORWARD_OPTIONS_FLAG_CHOSEN &&
         !ip4_forward_options_own(
-            args->netif, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = slot, .width = MMGR_ENDIAN_32)))
+            args->netif, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = slot, .width = MMGR_ENDIAN_32)))
     {
         return 0u;
     }
@@ -245,14 +245,14 @@ static uint8_t ip4_forward_options_stamp(const Ip4OptionUpdateArgs *args, uint8_
     return 0u;
 }
 
-Ip4RouteStep idemip_ip4_forward_options_next(const uint8_t *hdr)
+Ip4RouteStep idemip_ip4_forward_options_next(const embed_u8 *hdr)
 {
-    const uint8_t *const area = idemip_ip4_options(hdr);
-    const size_t len = idemip_ip4_options_len(hdr);
+    const embed_u8 *const area = idemip_ip4_options(hdr);
+    const embed_word len = idemip_ip4_options_len(hdr);
     Ip4ForwardOption option = ip4_forward_options_at(area, len, 0u);
     while (option.len != 0u && !option.bad)
     {
-        const uint8_t *const route = area + option.at;
+        const embed_u8 *const route = area + option.at;
         if (ip4_forward_options_is_route(route[0]))
         {
             if (ip4_forward_options_route_error(route) != 0u || ip4_forward_options_full(route))
@@ -260,11 +260,11 @@ Ip4RouteStep idemip_ip4_forward_options_next(const uint8_t *hdr)
                 break;
             }
             // Explicit cast narrows the read to its width.
-            return (Ip4RouteStep){.address = (uint32_t)EMBED_CALL(
+            return (Ip4RouteStep){.address = (embed_u32)EMBED_CALL(
                                       magna_extremitas.rd, EndianCfg,
                                       .src = route + route[IP4_FORWARD_OPTIONS_OFF_PTR] - 1u, .width = MMGR_ENDIAN_32),
                                   .found = EMBED_TRUE,
-                                  .strict = (embed_bool)(route[0] == (uint8_t)IDEMIP_IP4_OPT_SSRR)};
+                                  .strict = (embed_bool)(route[0] == (embed_u8)IDEMIP_IP4_OPT_SSRR)};
         }
         option = ip4_forward_options_at(area, len, option.at + option.len);
     }
@@ -275,10 +275,10 @@ Ip4RouteStep idemip_ip4_forward_options_next(const uint8_t *hdr)
 //
 // RFC 1812 sec 4.3.3.5: "A router MUST generate a Parameter Problem message for any error not specifically covered by
 // another ICMP message."
-static Ip4OptionUpdate ip4_forward_options_problem(size_t at)
+static Ip4OptionUpdate ip4_forward_options_problem(embed_word at)
 {
     // Explicit cast narrows the offset, which the longest header holds below 60
-    return (Ip4OptionUpdate){.result = IDEMIP_IP4_OPTIONS_PROBLEM, .pointer = (uint8_t)(IDEMIP_IPV4_HDR_LEN + at)};
+    return (Ip4OptionUpdate){.result = IDEMIP_IP4_OPTIONS_PROBLEM, .pointer = (embed_u8)(IDEMIP_IPV4_HDR_LEN + at)};
 }
 
 // RFC 791 sec 3.1: "They must be implemented by all IP modules (host and gateways)."
@@ -313,20 +313,20 @@ static Ip4OptionUpdate ip4_forward_options_problem(size_t at)
 Ip4OptionUpdate idemip_ip4_forward_options_update(const Ip4OptionUpdateArgs *args)
 {
     // The work is on a copy, so a datagram in error keeps the header that its Parameter Problem quotes.
-    uint8_t area[IP4_FORWARD_OPTIONS_AREA];
-    const size_t len = idemip_ip4_options_len(args->hdr);
+    embed_u8 area[IP4_FORWARD_OPTIONS_AREA];
+    const embed_word len = idemip_ip4_options_len(args->hdr);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = area, .at = idemip_ip4_options(args->hdr), .size = len);
-    uint32_t dst = idemip_ip4_dst(args->hdr);
+    embed_u32 dst = idemip_ip4_dst(args->hdr);
     embed_bool routed = EMBED_FALSE;
     embed_bool recorded = EMBED_FALSE;
     embed_bool stamped = EMBED_FALSE;
     Ip4ForwardOption at = ip4_forward_options_at(area, len, 0u);
     while (at.len != 0u && !at.bad)
     {
-        uint8_t *const option = area + at.at;
+        embed_u8 *const option = area + at.at;
         const embed_bool is_route = ip4_forward_options_is_route(option[0]);
-        const embed_bool is_record = (embed_bool)(option[0] == (uint8_t)IDEMIP_IP4_OPT_RR);
-        const embed_bool is_stamp = (embed_bool)(option[0] == (uint8_t)IDEMIP_IP4_OPT_TS);
+        const embed_bool is_record = (embed_bool)(option[0] == (embed_u8)IDEMIP_IP4_OPT_RR);
+        const embed_bool is_stamp = (embed_bool)(option[0] == (embed_u8)IDEMIP_IP4_OPT_TS);
         const IdemIpIp4OptionRule rule = is_route    ? args->source_route
                                          : is_record ? args->record_route
                                          : is_stamp  ? args->timestamps
@@ -343,9 +343,9 @@ Ip4OptionUpdate idemip_ip4_forward_options_update(const Ip4OptionUpdateArgs *arg
             {
                 return ip4_forward_options_problem(at.at);
             }
-            const uint8_t error = is_route    ? ip4_forward_options_route(args, option, &dst)
-                                  : is_record ? ip4_forward_options_record(args, option)
-                                              : ip4_forward_options_stamp(args, option);
+            const embed_u8 error = is_route    ? ip4_forward_options_route(args, option, &dst)
+                                   : is_record ? ip4_forward_options_record(args, option)
+                                               : ip4_forward_options_stamp(args, option);
             if (error != 0u)
             {
                 return ip4_forward_options_problem(at.at + error);
@@ -371,22 +371,22 @@ Ip4OptionUpdate idemip_ip4_forward_options_update(const Ip4OptionUpdateArgs *arg
 // zero, so End of Option List fills the last 32 bits. Returns the octets, and zero for none or for an area in error.
 //
 // RFC 791 sec 3.1: "They must be implemented by all IP modules (host and gateways)."
-static size_t ip4_forward_options_collect(const Ip4OptionReplyArgs *args, uint8_t *out)
+static embed_word ip4_forward_options_collect(const Ip4OptionReplyArgs *args, embed_u8 *out)
 {
-    const uint8_t *const area = idemip_ip4_options(args->request);
-    const size_t len = idemip_ip4_options_len(args->request);
+    const embed_u8 *const area = idemip_ip4_options(args->request);
+    const embed_word len = idemip_ip4_options_len(args->request);
     const Ip4OptionUpdateArgs here = {.netif = args->netif, .out_addr = args->addr, .timestamp = args->timestamp};
     embed_bool recorded = EMBED_FALSE;
     embed_bool stamped = EMBED_FALSE;
-    size_t used = 0u;
+    embed_word used = 0u;
     Ip4ForwardOption at = ip4_forward_options_at(area, len, 0u);
     for (; at.len != 0u && !at.bad; at = ip4_forward_options_at(area, len, at.at + at.len))
     {
-        const uint8_t type = area[at.at];
+        const embed_u8 type = area[at.at];
         const embed_bool is_record =
-            (embed_bool)(type == (uint8_t)IDEMIP_IP4_OPT_RR && args->record_route == IDEMIP_IP4_OPTION_PROCESS);
+            (embed_bool)(type == (embed_u8)IDEMIP_IP4_OPT_RR && args->record_route == IDEMIP_IP4_OPTION_PROCESS);
         const embed_bool is_stamp =
-            (embed_bool)(type == (uint8_t)IDEMIP_IP4_OPT_TS && args->timestamps == IDEMIP_IP4_OPTION_PROCESS);
+            (embed_bool)(type == (embed_u8)IDEMIP_IP4_OPT_TS && args->timestamps == IDEMIP_IP4_OPTION_PROCESS);
         if (!is_record && !is_stamp)
         {
             continue;
@@ -396,9 +396,9 @@ static size_t ip4_forward_options_collect(const Ip4OptionReplyArgs *args, uint8_
         {
             return 0u;
         }
-        uint8_t *const option = out + used;
+        embed_u8 *const option = out + used;
         EMBED_CALL(memor.cpy, MemoriaCfg, .dst = option, .src = area + at.at, .bytes = at.len);
-        const uint8_t error =
+        const embed_u8 error =
             is_record ? ip4_forward_options_record(&here, option) : ip4_forward_options_stamp(&here, option);
         if (error != 0u)
         {
@@ -412,7 +412,7 @@ static size_t ip4_forward_options_collect(const Ip4OptionReplyArgs *args, uint8_
 }
 
 // An option in error stops the steps, and the step that it stops at is the answer.
-Ip4RouteStep idemip_ip4_forward_options_here(uint8_t *hdr, uint8_t *netif)
+Ip4RouteStep idemip_ip4_forward_options_here(embed_u8 *hdr, embed_u8 *netif)
 {
     Ip4RouteStep step = idemip_ip4_forward_options_next(hdr);
     while (step.found && ip4_forward_options_own(netif, step.address))
@@ -431,11 +431,11 @@ Ip4RouteStep idemip_ip4_forward_options_here(uint8_t *hdr, uint8_t *netif)
     return step;
 }
 
-size_t idemip_ip4_forward_options_reply_len(const uint8_t *request)
+embed_word idemip_ip4_forward_options_reply_len(const embed_u8 *request)
 {
     // No address and no clock changes the length of an option.
-    uint8_t options[IP4_FORWARD_OPTIONS_AREA];
-    mmgr_buf_zero(options, sizeof options);
+    embed_u8 options[IP4_FORWARD_OPTIONS_AREA];
+    mmgr_buf_zero(options, EMBED_SIZEOF(options));
     const Ip4OptionReplyArgs args = {.request = request};
     return ip4_forward_options_collect(&args, options);
 }
@@ -445,15 +445,16 @@ size_t idemip_ip4_forward_options_reply_len(const uint8_t *request)
 //
 // RFC 1812 sec 4.3.3.6: "this option (these options) SHOULD be updated to include the current router and included in
 // the IP header of the Echo Reply message, without truncation."
-size_t idemip_ip4_forward_options_reply(const Ip4OptionReplyArgs *args)
+embed_word idemip_ip4_forward_options_reply(const Ip4OptionReplyArgs *args)
 {
-    uint8_t options[IP4_FORWARD_OPTIONS_AREA];
-    mmgr_buf_zero(options, sizeof options);
-    uint8_t *const hdr = args->hdr;
-    const size_t hdr_len = idemip_ip4_hdr_len(hdr);
-    const size_t area_len = idemip_ip4_options_len(hdr);
-    const size_t grown = ip4_forward_options_collect(args, options);
-    const size_t total = (size_t)idemip_ip4_total_len(hdr) + grown;
+    embed_u8 options[IP4_FORWARD_OPTIONS_AREA];
+    mmgr_buf_zero(options, EMBED_SIZEOF(options));
+    embed_u8 *const hdr = args->hdr;
+    const embed_word hdr_len = idemip_ip4_hdr_len(hdr);
+    const embed_word area_len = idemip_ip4_options_len(hdr);
+    const embed_word grown = ip4_forward_options_collect(args, options);
+    // The sum can pass 65535. Explicit cast changes the width of the options, 40 octets at most.
+    const embed_u32 total = idemip_ip4_total_len(hdr) + (embed_u32)grown;
     // The walk to the end of the options that the reply has. Where it stops before the end of the header, no host would
     // read an option behind them.
     Ip4ForwardOption at = ip4_forward_options_at(idemip_ip4_options(hdr), area_len, 0u);
@@ -467,8 +468,8 @@ size_t idemip_ip4_forward_options_reply(const Ip4OptionReplyArgs *args)
     }
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = hdr + hdr_len, .src = options, .bytes = grown);
     // Explicit casts narrow the two lengths, which the test above holds at 15 words and at 65535 octets
-    idemip_ip4_set_ver_ihl(hdr, (uint8_t)((hdr_len + grown) >> IDEMIP_IP4_IHL_SHIFT));
-    idemip_ip4_set_total_len(hdr, (uint16_t)total);
+    idemip_ip4_set_ver_ihl(hdr, (embed_u8)((hdr_len + grown) >> IDEMIP_IP4_IHL_SHIFT));
+    idemip_ip4_set_total_len(hdr, (embed_u16)total);
     idemip_ip4_recksum(hdr);
     return grown;
 }

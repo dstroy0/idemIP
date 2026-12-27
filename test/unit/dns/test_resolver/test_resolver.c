@@ -30,11 +30,11 @@
 #define WIDE 16u
 #define NAME "host.example"
 
-static uint8_t *g_dns;
-static uint8_t *g_output;
-static uint8_t *g_pcb;
-static uint8_t *g_unit;
-static uint32_t g_seed;
+static embed_u8 *g_dns;
+static embed_u8 *g_output;
+static embed_u8 *g_pcb;
+static embed_u8 *g_unit;
+static embed_u32 g_seed;
 
 static ResolverIo *io(void)
 {
@@ -68,15 +68,15 @@ void tearDown(void)
 }
 
 // Servers of 16 octets. The last octet of each one is a mark of @p marks, and the rest is 2001:db8::.
-static IdemIpStatus learn(IdemIpResolverSource source, uint8_t netif, const char *marks)
+static IdemIpStatus learn(IdemIpResolverSource source, embed_u8 netif, const char *marks)
 {
-    static uint8_t addrs[12][WIDE];
-    uint8_t count = 0u;
+    static embed_u8 addrs[12][WIDE];
+    embed_u8 count = 0u;
     for (; marks[count] != '\0'; count++)
     {
         EMBED_CALL(memor.set, MemoriaCfg, .dst = addrs[count], .val = 0, .bytes = WIDE);
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = addrs[count], .val = 0x20010DB8u, .width = MMGR_ENDIAN_32);
-        addrs[count][15] = (uint8_t)marks[count];
+        addrs[count][15] = (embed_u8)marks[count];
     }
     io()->learn_args =
         (ResolverLearnArgs){.addrs = addrs[0], .count = count, .netif = netif, .source = source, .ipv6 = EMBED_TRUE};
@@ -88,17 +88,17 @@ static IdemIpStatus learn(IdemIpResolverSource source, uint8_t netif, const char
 static const char *order(void)
 {
     static char marks[IDEMIP_DNS_SERVERS + 1u];
-    static uint8_t datagram[300];
+    static embed_u8 datagram[300];
     DnsIo *const dns = IDEMIP_DNS_IO(g_dns);
     unsigned count = 0u;
     dns->now_ms = 0u;
     dns->query_args = (DnsQueryArgs){.name = "order.example", .type = IDEMIP_DNS_TYPE_A, .xid = 1u, .src_port = 2000u};
     Dns.query(g_dns);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, dns->status);
-    const uint8_t query = dns->query;
+    const embed_u8 query = dns->query;
     for (; count < IDEMIP_DNS_SERVERS; count++)
     {
-        dns->build_args = (DnsBuildArgs){.out = datagram, .cap = sizeof datagram, .query = query};
+        dns->build_args = (DnsBuildArgs){.out = datagram, .cap = EMBED_SIZEOF(datagram), .query = query};
         Dns.build(g_dns);
         if (dns->status != IDEMIP_OK || (count != 0u && marks[0] == (char)dns->dst[15]))
         {
@@ -162,7 +162,7 @@ void test_a_new_set_takes_the_place_of_the_old_one(void)
 // The two families of one source are two sets, and an IPv4 address has 4 octets.
 void test_the_two_families_of_a_source_are_two_sets(void)
 {
-    static const uint8_t four[] = {192u, 0u, 2u, 53u};
+    static const embed_u8 four[] = {192u, 0u, 2u, 53u};
     unit_up();
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, learn(IDEMIP_RESOLVER_DHCP, 0u, "d"));
     io()->learn_args = (ResolverLearnArgs){.addrs = four, .count = 1u, .source = IDEMIP_RESOLVER_DHCP};
@@ -224,10 +224,10 @@ void test_a_source_has_a_bound_and_the_table_has_one(void)
 // use the corresponding link."
 void test_a_link_local_server_has_the_zone_of_its_interface(void)
 {
-    static const uint8_t near[WIDE] = {0xFEu, 0x80u, [15] = 1u};
-    static const uint8_t others[2][WIDE] = {{0xFEu, 0xC0u, [15] = 1u}, {0x20u, 0x80u, [15] = 1u}};
-    static uint8_t datagram[300];
-    const uint8_t last = (uint8_t)(IDEMIP_NETIF_COUNT - 1u);
+    static const embed_u8 near[WIDE] = {0xFEu, 0x80u, [15] = 1u};
+    static const embed_u8 others[2][WIDE] = {{0xFEu, 0xC0u, [15] = 1u}, {0x20u, 0x80u, [15] = 1u}};
+    static embed_u8 datagram[300];
+    const embed_u8 last = (embed_u8)(IDEMIP_NETIF_COUNT - 1u);
     DnsIo *const dns = IDEMIP_DNS_IO(g_dns);
     for (unsigned i = 0u; i < 3u; i++)
     {
@@ -240,7 +240,7 @@ void test_a_link_local_server_has_the_zone_of_its_interface(void)
         Resolver.learn(g_unit);
         dns->query_args = (DnsQueryArgs){.name = NAME, .type = IDEMIP_DNS_TYPE_A, .xid = 1u, .src_port = 2000u};
         Dns.query(g_dns);
-        dns->build_args = (DnsBuildArgs){.out = datagram, .cap = sizeof datagram, .query = dns->query};
+        dns->build_args = (DnsBuildArgs){.out = datagram, .cap = EMBED_SIZEOF(datagram), .query = dns->query};
         Dns.build(g_dns);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, dns->status);
         TEST_ASSERT_EQUAL_UINT32((i == 0u) ? last + 1u : 0u, dns->dst_zone);
@@ -251,13 +251,13 @@ void test_a_link_local_server_has_the_zone_of_its_interface(void)
 // --- the ports and the identifiers ----------------------------------------------
 
 // The port and the ID of the one question of a unit with this seed.
-static void first_question(uint16_t *port, uint16_t *id)
+static void first_question(embed_u16 *port, embed_u16 *id)
 {
-    static uint8_t datagram[300];
+    static embed_u8 datagram[300];
     DnsIo *const dns = IDEMIP_DNS_IO(g_dns);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, resolve(NAME));
     (void)learn(IDEMIP_RESOLVER_FIXED, 0u, "f");
-    dns->build_args = (DnsBuildArgs){.out = datagram, .cap = sizeof datagram, .query = 0u};
+    dns->build_args = (DnsBuildArgs){.out = datagram, .cap = EMBED_SIZEOF(datagram), .query = 0u};
     Dns.build(g_dns);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, dns->status);
     *port = dns->src_port;
@@ -265,17 +265,17 @@ static void first_question(uint16_t *port, uint16_t *id)
 }
 
 // The port behind @p port in the range of a resolver.
-static uint16_t next_port(uint16_t port)
+static embed_u16 next_port(embed_u16 port)
 {
-    return (port == 0xFFFFu) ? 1024u : (uint16_t)(port + 1u);
+    return (port == 0xFFFFu) ? 1024u : (embed_u16)(port + 1u);
 }
 
 // Bind @p count bindings to the ports from @p port on.
-static void bind_ports(uint16_t port, uint16_t count)
+static void bind_ports(embed_u16 port, embed_u16 count)
 {
-    static const uint8_t any[WIDE] = {0u};
+    static const embed_u8 any[WIDE] = {0u};
     UdpPcbIo *const pcb = IDEMIP_UDP_PCB_IO(g_pcb);
-    for (uint16_t i = 0u; i < count; i++)
+    for (embed_u16 i = 0u; i < count; i++)
     {
         pcb->open_args = (UdpPcbOpenArgs){.ip_version = 6u};
         UdpPcb.open(g_pcb);
@@ -292,17 +292,17 @@ static void bind_ports(uint16_t port, uint16_t count)
 // RFC 5452 sec 9.2: "Resolver implementations SHOULD provide means to avoid usage of certain ports."
 void test_a_question_does_not_have_the_port_of_a_binding(void)
 {
-    uint16_t port = 0u;
-    uint16_t id = 0u;
+    embed_u16 port = 0u;
+    embed_u16 id = 0u;
     unit_up();
     first_question(&port, &id);
-    const uint16_t bound = port;
+    const embed_u16 bound = port;
     unit_up();
     first_question(&port, &id);
     TEST_ASSERT_EQUAL_UINT16_MESSAGE(bound, port, "the same seed has the same port");
     // The search has a bound: each step goes to the next port, and a full table of bindings leaves the one behind it.
-    uint16_t behind = bound;
-    for (uint16_t count = 1u; count <= IDEMIP_UDP_PCBS; count++)
+    embed_u16 behind = bound;
+    for (embed_u16 count = 1u; count <= IDEMIP_UDP_PCBS; count++)
     {
         unit_up();
         bind_ports(bound, count);
@@ -321,8 +321,8 @@ void test_a_question_does_not_have_the_port_of_a_binding(void)
 // The port behind the last one is the first one of the range. The search goes over the seeds up to a draw at the end.
 void test_the_ports_go_round_at_the_end_of_their_range(void)
 {
-    uint16_t port = 0u;
-    uint16_t id = 0u;
+    embed_u16 port = 0u;
+    embed_u16 id = 0u;
     for (g_seed = 0u; g_seed < 200000u && port <= 0xFFFFu - IDEMIP_UDP_PCBS; g_seed++)
     {
         unit_up();
@@ -332,8 +332,8 @@ void test_the_ports_go_round_at_the_end_of_their_range(void)
     g_seed--;
     unit_up();
     bind_ports(port, IDEMIP_UDP_PCBS);
-    uint16_t behind = port;
-    for (uint16_t i = 0u; i < IDEMIP_UDP_PCBS; i++)
+    embed_u16 behind = port;
+    for (embed_u16 i = 0u; i < IDEMIP_UDP_PCBS; i++)
     {
         behind = next_port(behind);
     }
@@ -350,8 +350,8 @@ void test_each_question_has_its_own_port_and_id(void)
     {
         QUESTIONS = 400
     };
-    static uint16_t ports[QUESTIONS];
-    static uint16_t ids[QUESTIONS];
+    static embed_u16 ports[QUESTIONS];
+    static embed_u16 ids[QUESTIONS];
     unsigned same_port = 0u;
     unsigned same_id = 0u;
     unsigned high = 0u;
@@ -378,22 +378,22 @@ void test_each_question_has_its_own_port_and_id(void)
 
 void test_an_entry_with_no_borrow_does_nothing(void)
 {
-    Resolver.clear(NULL);
-    Resolver.bind(NULL);
-    Resolver.learn(NULL);
-    Resolver.resolve(NULL);
-    Resolver.udp_in(NULL);
-    Resolver.owns(NULL);
-    Resolver.tcp_in(NULL);
-    Resolver.tick(NULL);
-    Resolver.wait(NULL);
+    Resolver.clear(EMBED_NULL);
+    Resolver.bind(EMBED_NULL);
+    Resolver.learn(EMBED_NULL);
+    Resolver.resolve(EMBED_NULL);
+    Resolver.udp_in(EMBED_NULL);
+    Resolver.owns(EMBED_NULL);
+    Resolver.tcp_in(EMBED_NULL);
+    Resolver.tick(EMBED_NULL);
+    Resolver.wait(EMBED_NULL);
     unit_up();
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, learn(IDEMIP_RESOLVER_FIXED, 0u, "f"), "a bound unit takes the call");
 }
 
 void test_an_entry_before_its_bind_is_refused(void)
 {
-    static const uint8_t octets[WIDE] = {0u};
+    static const embed_u8 octets[WIDE] = {0u};
     EMBED_CALL(memor.set, MemoriaCfg, .dst = g_unit, .val = 0, .bytes = IDEMIP_RESOLVER_BORROW);
     io()->bind_args = (ResolverBindArgs){.dns = g_dns, .output = g_output};
     Resolver.bind(g_unit);
@@ -433,7 +433,7 @@ void test_an_entry_before_its_bind_is_refused(void)
 
 void test_a_learn_with_a_bad_operand_is_refused(void)
 {
-    static const uint8_t octets[WIDE] = {0x20u};
+    static const embed_u8 octets[WIDE] = {0x20u};
     unit_up();
     io()->learn_args = (ResolverLearnArgs){.count = 1u, .ipv6 = EMBED_TRUE};
     Resolver.learn(g_unit);
@@ -458,7 +458,7 @@ void test_a_name_that_is_no_name_is_refused(void)
     static const char *const names[] = {"a.example", "b.example", "c.example", "d.example", "e.example",
                                         "f.example", "g.example", "h.example", "i.example"};
     unit_up();
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, resolve(NULL));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, resolve(EMBED_NULL));
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, resolve("a..example"));
     TEST_ASSERT_FALSE(io()->failed);
     for (unsigned i = 0u; i < IDEMIP_DNS_QUERIES && i < 8u; i++)
@@ -490,9 +490,9 @@ void test_a_question_with_no_server_has_no_work(void)
 // A unit with no connection has no TCB, and the octets of another one are not for it.
 void test_a_tcb_of_another_unit_is_not_owned(void)
 {
-    static const uint8_t octets[WIDE] = {0u};
+    static const embed_u8 octets[WIDE] = {0u};
     unit_up();
-    const uint16_t pcbs[] = {0u, 0xFFFFu};
+    const embed_u16 pcbs[] = {0u, 0xFFFFu};
     for (unsigned i = 0u; i < 2u; i++)
     {
         io()->tcp_args = (ResolverTcpArgs){.data = octets, .pcb = pcbs[i], .len = 1u};
@@ -505,7 +505,7 @@ void test_a_tcb_of_another_unit_is_not_owned(void)
 
 void test_a_datagram_with_a_missing_part_is_refused(void)
 {
-    static const uint8_t octets[WIDE] = {0u};
+    static const embed_u8 octets[WIDE] = {0u};
     unit_up();
     const ResolverUdpArgs bad[3] = {
         {.src = octets, .dst = octets}, {.udp = octets, .dst = octets}, {.udp = octets, .src = octets}};

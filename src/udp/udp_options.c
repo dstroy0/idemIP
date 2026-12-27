@@ -31,13 +31,13 @@ EMBED_BEGIN_DECLS
 // Where one walk over the options is. Offsets count from the UDP header.
 typedef struct
 {
-    const uint8_t *udp;
+    const embed_u8 *udp;
     UdpOptions *out;
-    size_t at;        ///< the option
-    size_t limit;     ///< the end of the options, which a FRAG option moves to the start of its data
-    size_t total;     ///< the end of the IP payload
-    size_t len;       ///< the octets of the option
-    size_t head;      ///< its Kind and its Length
+    embed_word at;    ///< the option
+    embed_word limit; ///< the end of the options, which a FRAG option moves to the start of its data
+    embed_word total; ///< the end of the IP payload
+    embed_word len;   ///< the octets of the option
+    embed_word head;  ///< its Kind and its Length
     embed_bool whole; ///< the datagram has user data, or came from fragments, so it is no fragment
 } UdpOptWalk;
 
@@ -62,8 +62,8 @@ EMBED_ENUM_BYTE(UdpOptStep,
 // have been beyond the surplus area) SHOULD be silently ignored"
 static embed_bool udp_opt_length(UdpOptWalk *walk)
 {
-    const uint8_t *opt = walk->udp + walk->at;
-    const size_t room = walk->limit - walk->at;
+    const embed_u8 *opt = walk->udp + walk->at;
+    const embed_word room = walk->limit - walk->at;
     walk->head = UDP_OPT_HDR_LEN;
     if (room < UDP_OPT_HDR_LEN)
     {
@@ -78,8 +78,8 @@ static embed_bool udp_opt_length(UdpOptWalk *walk)
             return EMBED_FALSE;
         }
         // Explicit cast narrows the read to its width.
-        walk->len =
-            (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = opt + UDP_OPT_HDR_LEN, .width = MMGR_ENDIAN_16);
+        walk->len = (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = opt + UDP_OPT_HDR_LEN,
+                                          .width = MMGR_ENDIAN_16);
     }
     return (embed_bool)(walk->len >= walk->head && walk->len <= room);
 }
@@ -95,7 +95,7 @@ static embed_bool udp_opt_length(UdpOptWalk *walk)
 // received MUST be sent to the user."
 static UdpOptStep udp_opt_frag(UdpOptWalk *walk)
 {
-    const uint8_t *opt = walk->udp + walk->at;
+    const embed_u8 *opt = walk->udp + walk->at;
     UdpOptions *out = walk->out;
     if (walk->whole || (out->present & IDEMIP_UDP_HAS_FRAG) != 0u)
     {
@@ -107,32 +107,33 @@ static UdpOptStep udp_opt_frag(UdpOptWalk *walk)
         return UDP_OPT_UNSAFE;
     }
     // Explicit cast narrows the read to its width.
-    const size_t start = (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = opt + 2u, .width = MMGR_ENDIAN_16);
+    const embed_word start =
+        (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = opt + 2u, .width = MMGR_ENDIAN_16);
     if (start < walk->at + walk->len || start > walk->total)
     {
         return UDP_OPT_MALFORMED;
     }
     // Explicit cast narrows the read to its width.
-    const uint16_t offset =
-        (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = opt + 8u, .width = MMGR_ENDIAN_16);
+    const embed_u16 offset =
+        (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = opt + 8u, .width = MMGR_ENDIAN_16);
     // Explicit cast narrows the read to its width.
-    const uint16_t rdos =
-        last ? (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = opt + 10u, .width = MMGR_ENDIAN_16) : 0u;
+    const embed_u16 rdos =
+        last ? (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = opt + 10u, .width = MMGR_ENDIAN_16) : 0u;
     // The original datagram ends with the data of its terminal fragment, and its user data ends at the RDOS or before.
-    if (last && (rdos < IDEMIP_UDP_HDR_LEN || rdos > IDEMIP_UDP_HDR_LEN + (size_t)offset + (walk->total - start)))
+    if (last && (rdos < IDEMIP_UDP_HDR_LEN || rdos > IDEMIP_UDP_HDR_LEN + (embed_word)offset + (walk->total - start)))
     {
         return UDP_OPT_MALFORMED;
     }
     walk->limit = start;
-    out->present |= (uint16_t)IDEMIP_UDP_HAS_FRAG;
+    out->present |= (embed_u16)IDEMIP_UDP_HAS_FRAG;
     // Explicit cast narrows the read to its width.
-    out->frag_id = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = opt + 4u, .width = MMGR_ENDIAN_32);
+    out->frag_id = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = opt + 4u, .width = MMGR_ENDIAN_32);
     out->frag_offset = offset;
     out->frag_last = last;
     out->rdos = rdos;
     // Explicit casts narrow two offsets in one IP payload, which has 16 bits.
-    out->frag_start = (uint16_t)start;
-    out->frag_len = (uint16_t)(walk->total - start);
+    out->frag_start = (embed_u16)start;
+    out->frag_len = (embed_u16)(walk->total - start);
     return UDP_OPT_NEXT;
 }
 
@@ -143,24 +144,25 @@ static UdpOptStep udp_opt_frag(UdpOptWalk *walk)
 // indication of APC Option checksum failure."
 static void udp_opt_apc(const UdpOptWalk *walk)
 {
-    const uint8_t *opt = walk->udp + walk->at;
-    const size_t data = (size_t)idemip_udp_len(walk->udp) - IDEMIP_UDP_HDR_LEN;
+    const embed_u8 *opt = walk->udp + walk->at;
+    // Explicit cast narrows the data: the length of UDP has the header in it.
+    const embed_word data = (embed_word)((embed_word)idemip_udp_len(walk->udp) - IDEMIP_UDP_HDR_LEN);
     walk->out->apc_failed = EMBED_TRUE;
     if (walk->head == UDP_OPT_HDR_LEN && walk->len == IDEMIP_UDP_OPT_LEN_APC)
     {
         // Explicit cast narrows the read to its width.
-        const uint32_t crc = idemip_udp_options_crc32c(walk->udp + IDEMIP_UDP_HDR_LEN, data);
+        const embed_u32 crc = idemip_udp_options_crc32c(walk->udp + IDEMIP_UDP_HDR_LEN, data);
         walk->out->apc_failed =
-            (embed_bool)(crc != (uint32_t)EMBED_CALL(parva_extremitas.rd, EndianCfg, .src = opt + UDP_OPT_HDR_LEN,
-                                                     .width = MMGR_ENDIAN_32));
+            (embed_bool)(crc != (embed_u32)EMBED_CALL(parva_extremitas.rd, EndianCfg, .src = opt + UDP_OPT_HDR_LEN,
+                                                      .width = MMGR_ENDIAN_32));
     }
 }
 
 // The one Length that each option has, and its bit. Zero for a kind that this library does not know.
 typedef struct
 {
-    uint8_t len;
-    uint8_t has;
+    embed_u8 len;
+    embed_u8 has;
 } UdpOptKind;
 
 static const UdpOptKind s_udp_opt_kinds[IDEMIP_UDP_OPT_TIME + 1u] = {
@@ -173,34 +175,34 @@ static const UdpOptKind s_udp_opt_kinds[IDEMIP_UDP_OPT_TIME + 1u] = {
 };
 
 // The value of a known option whose Length is the one of its kind.
-static void udp_opt_value(const UdpOptWalk *walk, uint8_t kind)
+static void udp_opt_value(const UdpOptWalk *walk, embed_u8 kind)
 {
-    const uint8_t *value = walk->udp + walk->at + UDP_OPT_HDR_LEN;
+    const embed_u8 *value = walk->udp + walk->at + UDP_OPT_HDR_LEN;
     UdpOptions *out = walk->out;
     switch (kind)
     {
     // Explicit cast narrows the read to its width.
     case IDEMIP_UDP_OPT_MDS:
-        out->mds = (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = value, .width = MMGR_ENDIAN_16);
+        out->mds = (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = value, .width = MMGR_ENDIAN_16);
         break;
     // Explicit cast narrows the read to its width.
     case IDEMIP_UDP_OPT_MRDS:
-        out->mrds = (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = value, .width = MMGR_ENDIAN_16);
+        out->mrds = (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = value, .width = MMGR_ENDIAN_16);
         out->mrds_segs = value[2];
         break;
     // Explicit cast narrows the read to its width.
     case IDEMIP_UDP_OPT_REQ:
-        out->req = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = value, .width = MMGR_ENDIAN_32);
+        out->req = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = value, .width = MMGR_ENDIAN_32);
         break;
     // Explicit cast narrows the read to its width.
     case IDEMIP_UDP_OPT_RES:
-        out->res = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = value, .width = MMGR_ENDIAN_32);
+        out->res = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = value, .width = MMGR_ENDIAN_32);
         break;
     // Explicit cast narrows the read to its width.
     default:
-        out->tsval = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = value, .width = MMGR_ENDIAN_32);
+        out->tsval = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = value, .width = MMGR_ENDIAN_32);
         // Explicit cast narrows the read to its width.
-        out->tsecr = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = value + 4u, .width = MMGR_ENDIAN_32);
+        out->tsecr = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = value + 4u, .width = MMGR_ENDIAN_32);
         break;
     }
 }
@@ -224,7 +226,7 @@ static void udp_opt_value(const UdpOptWalk *walk, uint8_t kind)
 // APC)."
 static UdpOptStep udp_opt_one(UdpOptWalk *walk)
 {
-    const uint8_t kind = walk->udp[walk->at];
+    const embed_u8 kind = walk->udp[walk->at];
     UdpOptions *out = walk->out;
     if (!udp_opt_length(walk))
     {
@@ -246,10 +248,10 @@ static UdpOptStep udp_opt_one(UdpOptWalk *walk)
         }
         if ((out->present & IDEMIP_UDP_HAS_EXP) == 0u)
         {
-            out->present |= (uint16_t)IDEMIP_UDP_HAS_EXP;
+            out->present |= (embed_u16)IDEMIP_UDP_HAS_EXP;
             // Explicit casts narrow an offset and a length in one IP payload, which has 16 bits.
-            out->exp_off = (uint16_t)walk->at;
-            out->exp_len = (uint16_t)walk->len;
+            out->exp_off = (embed_u16)walk->at;
+            out->exp_len = (embed_u16)walk->len;
         }
         return UDP_OPT_NEXT;
     }
@@ -295,11 +297,11 @@ static UdpOptStep udp_opt_one(UdpOptWalk *walk)
 // RFC 9868 sec 25.3: "SHOULD also limit processing of TLVs, in number of non-padding options, total length, or both."
 static UdpOptStep udp_opt_walk(UdpOptWalk *walk)
 {
-    size_t nops = 0u;
-    size_t count = 0u;
+    embed_word nops = 0u;
+    embed_word count = 0u;
     while (walk->at < walk->limit)
     {
-        const uint8_t kind = walk->udp[walk->at];
+        const embed_u8 kind = walk->udp[walk->at];
         if (kind == IDEMIP_UDP_OPT_EOL)
         {
             // RFC 9868 sec 11.1: a receiver that finds "that they are not all set to zero, it MUST silently discard the
@@ -346,16 +348,16 @@ static UdpOptStep udp_opt_walk(UdpOptWalk *walk)
 // layer or upper layer protocol/service), both for the packet and for the fragment set, except for FRAG, NOP, and EOL"
 IdemIpUdpOptionsVerdict idemip_udp_options_read(const UdpOptionsReadArgs *args, UdpOptions *out)
 {
-    mmgr_buf_zero(out, sizeof *out);
-    const uint8_t *udp = args->udp;
-    const size_t end = idemip_udp_len(udp);
+    mmgr_buf_zero(out, EMBED_SIZEOF(*out));
+    const embed_u8 *udp = args->udp;
+    const embed_word end = idemip_udp_len(udp);
     if (end >= args->len)
     {
         return IDEMIP_UDP_OPTIONS_NONE;
     }
     // RFC 9868 sec 8: the OCS is at the first 2-byte boundary, and "Option area bytes used for alignment before the OCS
     // MUST be zero."
-    const size_t ocs = end + (end & 1u);
+    const embed_word ocs = end + (end & 1u);
     if (args->len < ocs + UDP_OPT_OCS_LEN || !idemip_bytes_zero(udp + end, ocs - end))
     {
         return IDEMIP_UDP_OPTIONS_IGNORED;
@@ -363,10 +365,10 @@ IdemIpUdpOptionsVerdict idemip_udp_options_read(const UdpOptionsReadArgs *args, 
     // Sec 14: an OCS that fails, and a zero one with a UDP checksum, have the options ignored. The sum has the length
     // of the area in it. Explicit cast narrows that length, which one IP payload holds in 16 bits.
     const embed_bool good =
-        ((uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = udp + ocs, .width = MMGR_ENDIAN_16) == 0u)
+        ((embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = udp + ocs, .width = MMGR_ENDIAN_16) == 0u)
             ? (embed_bool)!idemip_udp_cksum_present(udp)
             : (embed_bool)(idemip_cksum_final(
-                               idemip_cksum_accum((uint32_t)(args->len - end), udp + ocs, args->len - ocs)) == 0u);
+                               idemip_cksum_accum((embed_u32)(args->len - end), udp + ocs, args->len - ocs)) == 0u);
     if (!good)
     {
         return IDEMIP_UDP_OPTIONS_IGNORED;
@@ -382,14 +384,14 @@ IdemIpUdpOptionsVerdict idemip_udp_options_read(const UdpOptionsReadArgs *args, 
     const embed_bool frag = (embed_bool)((out->present & IDEMIP_UDP_HAS_FRAG) != 0u);
     if (step == UDP_OPT_MALFORMED)
     {
-        mmgr_buf_zero(out, sizeof *out);
+        mmgr_buf_zero(out, EMBED_SIZEOF(*out));
         return IDEMIP_UDP_OPTIONS_IGNORED;
     }
     if (step == UDP_OPT_UNSAFE)
     {
         // The reassembler needs the Identification to drop the datagram, and nothing else.
-        const uint32_t frag_id = out->frag_id;
-        mmgr_buf_zero(out, sizeof *out);
+        const embed_u32 frag_id = out->frag_id;
+        mmgr_buf_zero(out, EMBED_SIZEOF(*out));
         if (frag)
         {
             out->present = IDEMIP_UDP_HAS_FRAG;
@@ -401,7 +403,7 @@ IdemIpUdpOptionsVerdict idemip_udp_options_read(const UdpOptionsReadArgs *args, 
     {
         // Sec 11.3: the APC is "useful only per-datagram, because fragments have no UDP user data". Sec 11.4 has such
         // an option treated as an unknown one.
-        out->present &= (uint16_t)~IDEMIP_UDP_HAS_APC;
+        out->present &= (embed_u16)~IDEMIP_UDP_HAS_APC;
         out->apc_failed = EMBED_FALSE;
         return IDEMIP_UDP_OPTIONS_FRAGMENT;
     }
@@ -409,16 +411,19 @@ IdemIpUdpOptionsVerdict idemip_udp_options_read(const UdpOptionsReadArgs *args, 
 }
 
 // The octets that the options of @p set take, without the OCS.
-size_t idemip_udp_options_size(const UdpOptions *set)
+embed_word idemip_udp_options_size(const UdpOptions *set)
 {
-    size_t size = 0u;
+    embed_word size = 0u;
     if ((set->present & IDEMIP_UDP_HAS_FRAG) != 0u)
     {
-        size += set->frag_last ? IDEMIP_UDP_OPT_LEN_FRAG_LAST : IDEMIP_UDP_OPT_LEN_FRAG;
+        // Explicit cast narrows a sum of the options, 80 octets at most.
+        size = (embed_word)(size + (set->frag_last ? IDEMIP_UDP_OPT_LEN_FRAG_LAST : IDEMIP_UDP_OPT_LEN_FRAG));
     }
-    for (uint8_t kind = IDEMIP_UDP_OPT_APC; kind <= IDEMIP_UDP_OPT_TIME; kind++)
+    for (embed_u8 kind = IDEMIP_UDP_OPT_APC; kind <= IDEMIP_UDP_OPT_TIME; kind++)
     {
-        size += ((set->present & s_udp_opt_kinds[kind].has) != 0u) ? s_udp_opt_kinds[kind].len : 0u;
+        // Explicit cast narrows a sum of the options, 80 octets at most.
+        size =
+            (embed_word)(size + (((set->present & s_udp_opt_kinds[kind].has) != 0u) ? s_udp_opt_kinds[kind].len : 0u));
     }
     return size;
 }
@@ -432,9 +437,9 @@ size_t idemip_udp_options_size(const UdpOptions *set)
 // FRAG, MDS, MRDS, REQ, and RES."
 // RFC 9868 sec 10: "Options other than OCS, AUTH, and UENC MUST NOT include fields whose values depend on the contents
 // of the surplus area."
-static void udp_opt_put(uint8_t *opt, uint8_t kind, const UdpOptions *set, uint32_t crc)
+static void udp_opt_put(embed_u8 *opt, embed_u8 kind, const UdpOptions *set, embed_u32 crc)
 {
-    uint8_t *value = opt + UDP_OPT_HDR_LEN;
+    embed_u8 *value = opt + UDP_OPT_HDR_LEN;
     opt[0] = kind;
     opt[1] = s_udp_opt_kinds[kind].len;
     switch (kind)
@@ -480,24 +485,24 @@ static void udp_opt_put(uint8_t *opt, uint8_t kind, const UdpOptions *set, uint3
 // RFC 9868 sec 11.4: "When FRAG is present, the UDP user data MUST be empty."
 // RFC 9868 sec 25.2: "Such implementations SHOULD return options in an order not related to their sequence in the
 // received packet."
-size_t idemip_udp_options_build(const UdpOptionsBuildArgs *args)
+embed_word idemip_udp_options_build(const UdpOptionsBuildArgs *args)
 {
-    uint8_t *udp = args->udp;
+    embed_u8 *udp = args->udp;
     UdpOptions set = *args->set;
-    const size_t end = idemip_udp_len(udp);
+    const embed_word end = idemip_udp_len(udp);
     const embed_bool frag = (embed_bool)((set.present & IDEMIP_UDP_HAS_FRAG) != 0u);
     if (frag)
     {
         // RFC 9868 sec 11.4: "When FRAG is present, the UDP user data MUST be empty." The APC has no user data there.
         if (end != IDEMIP_UDP_HDR_LEN ||
             (set.frag_last && (set.rdos < IDEMIP_UDP_HDR_LEN ||
-                               set.rdos > IDEMIP_UDP_HDR_LEN + (size_t)set.frag_offset + args->frag_len)))
+                               set.rdos > IDEMIP_UDP_HDR_LEN + (embed_word)set.frag_offset + args->frag_len)))
         {
             return 0u;
         }
-        set.present &= (uint16_t)~IDEMIP_UDP_HAS_APC;
+        set.present &= (embed_u16)~IDEMIP_UDP_HAS_APC;
     }
-    const size_t size = idemip_udp_options_size(&set);
+    const embed_word size = idemip_udp_options_size(&set);
     if (size == 0u && args->min_len <= end)
     {
         return end;
@@ -507,28 +512,32 @@ size_t idemip_udp_options_build(const UdpOptionsBuildArgs *args)
     {
         return 0u;
     }
-    const size_t ocs = end + (end & 1u);
-    const size_t behind = ocs + UDP_OPT_OCS_LEN + size;
-    size_t total = behind + (frag ? args->frag_len : 0u);
-    if (!frag && args->min_len > total)
-    {
-        total = args->min_len;
-    }
-    if (total > args->cap || total > UINT16_MAX)
+    // A length of the caller can be any number of the word. Thus each one is held against the room that is left, and no
+    // sum comes before its test.
+    const embed_word most = (args->cap < 0xFFFFu) ? args->cap : 0xFFFFu;
+    // Explicit cast narrows the octet of alignment, the OCS and the options, 83 octets at most.
+    const embed_word used = (embed_word)((end & 1u) + UDP_OPT_OCS_LEN + size);
+    const embed_word more = frag ? args->frag_len : 0u;
+    if (end > most || used > most - end || more > most - end - used || (!frag && args->min_len > most))
     {
         return 0u;
     }
+    // Explicit casts narrow the offsets, which the test above holds at 65535 or less.
+    const embed_word ocs = (embed_word)(end + (end & 1u));
+    const embed_word behind = (embed_word)(end + used);
+    const embed_word whole = (embed_word)(behind + more);
+    const embed_word total = (!frag && args->min_len > whole) ? args->min_len : whole;
 
     // The zeros are the octet of alignment, the OCS that the sum starts with, EOL and the octets behind it.
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = udp + end, .val = 0, .bytes = (frag ? behind : total) - end);
-    uint8_t *opt = udp + ocs + UDP_OPT_OCS_LEN;
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = udp + end, .val = 0, .bytes = (embed_word)((frag ? behind : total) - end));
+    embed_u8 *opt = udp + ocs + UDP_OPT_OCS_LEN;
     if (frag)
     {
         // "When FRAG is present, it SHOULD come as early as possible in the UDP Options list."
-        opt[0] = (uint8_t)IDEMIP_UDP_OPT_FRAG;
-        opt[1] = (uint8_t)(set.frag_last ? IDEMIP_UDP_OPT_LEN_FRAG_LAST : IDEMIP_UDP_OPT_LEN_FRAG);
+        opt[0] = (embed_u8)IDEMIP_UDP_OPT_FRAG;
+        opt[1] = (embed_u8)(set.frag_last ? IDEMIP_UDP_OPT_LEN_FRAG_LAST : IDEMIP_UDP_OPT_LEN_FRAG);
         // Explicit cast narrows an offset that the test above holds at 16 bits.
-        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = opt + 2u, .val = (uint16_t)behind, .width = MMGR_ENDIAN_16);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = opt + 2u, .val = (embed_u16)behind, .width = MMGR_ENDIAN_16);
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = opt + 4u, .val = set.frag_id, .width = MMGR_ENDIAN_32);
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = opt + 8u, .val = set.frag_offset, .width = MMGR_ENDIAN_16);
         if (set.frag_last)
@@ -538,11 +547,12 @@ size_t idemip_udp_options_build(const UdpOptionsBuildArgs *args)
         opt += opt[1];
         EMBED_CALL(memor.cpy, MemoriaCfg, .dst = udp + behind, .src = args->frag_data, .bytes = args->frag_len);
     }
-    const uint32_t crc = ((set.present & IDEMIP_UDP_HAS_APC) != 0u)
-                             ? idemip_udp_options_crc32c(udp + IDEMIP_UDP_HDR_LEN, end - IDEMIP_UDP_HDR_LEN)
-                             : 0u;
+    const embed_u32 crc =
+        ((set.present & IDEMIP_UDP_HAS_APC) != 0u)
+            ? idemip_udp_options_crc32c(udp + IDEMIP_UDP_HDR_LEN, (embed_word)(end - IDEMIP_UDP_HDR_LEN))
+            : 0u;
     // Sec 10 has the options that each receiver supports ahead of the others, and the order of the kinds does that.
-    for (uint8_t kind = IDEMIP_UDP_OPT_APC; kind <= IDEMIP_UDP_OPT_TIME; kind++)
+    for (embed_u8 kind = IDEMIP_UDP_OPT_APC; kind <= IDEMIP_UDP_OPT_TIME; kind++)
     {
         if ((set.present & s_udp_opt_kinds[kind].has) != 0u)
         {
@@ -553,23 +563,24 @@ size_t idemip_udp_options_build(const UdpOptionsBuildArgs *args)
     if (!args->no_ocs)
     {
         // Explicit cast narrows the length of the area, which the test above holds at 16 bits.
-        const uint16_t sum = idemip_cksum_final(idemip_cksum_accum((uint32_t)(total - end), udp + ocs, total - ocs));
-        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = udp + ocs, .val = (sum == 0u) ? (uint16_t)0xFFFFu : sum,
+        const embed_u16 sum =
+            idemip_cksum_final(idemip_cksum_accum((embed_u32)(total - end), udp + ocs, (embed_word)(total - ocs)));
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = udp + ocs, .val = (sum == 0u) ? (embed_u16)0xFFFFu : sum,
                    .width = MMGR_ENDIAN_16);
     }
     return total;
 }
 
 // The CRC32c polynomial 0x11EDC6F41 of RFC 7143 sec 13.1, with its bits reversed, for four bits at a time.
-static const uint32_t s_udp_opt_crc[16] = {
+static const embed_u32 s_udp_opt_crc[16] = {
     0x00000000u, 0x105EC76Fu, 0x20BD8EDEu, 0x30E349B1u, 0x417B1DBCu, 0x5125DAD3u, 0x61C69362u, 0x7198540Du,
     0x82F63B78u, 0x92A8FC17u, 0xA24BB5A6u, 0xB21572C9u, 0xC38D26C4u, 0xD3D3E1ABu, 0xE330A81Au, 0xF36E6F75u,
 };
 
-uint32_t idemip_udp_options_crc32c(const uint8_t *data, size_t len)
+embed_u32 idemip_udp_options_crc32c(const embed_u8 *data, embed_word len)
 {
-    uint32_t crc = 0xFFFFFFFFu;
-    for (size_t i = 0u; i < len; i++)
+    embed_u32 crc = 0xFFFFFFFFu;
+    for (embed_word i = 0u; i < len; i++)
     {
         crc ^= data[i];
         crc = (crc >> 4) ^ s_udp_opt_crc[crc & 15u];
@@ -582,23 +593,23 @@ uint32_t idemip_udp_options_crc32c(const uint8_t *data, size_t len)
 
 IdemIpUdpOptionsVerdict idemip_udp_options_read(const UdpOptionsReadArgs *args, UdpOptions *out)
 {
-    mmgr_buf_zero(out, sizeof *out);
-    return ((size_t)idemip_udp_len(args->udp) >= args->len) ? IDEMIP_UDP_OPTIONS_NONE : IDEMIP_UDP_OPTIONS_IGNORED;
+    mmgr_buf_zero(out, EMBED_SIZEOF(*out));
+    return ((embed_word)idemip_udp_len(args->udp) >= args->len) ? IDEMIP_UDP_OPTIONS_NONE : IDEMIP_UDP_OPTIONS_IGNORED;
 }
 
-size_t idemip_udp_options_build(const UdpOptionsBuildArgs *args)
+embed_word idemip_udp_options_build(const UdpOptionsBuildArgs *args)
 {
     (void)args;
     return 0u;
 }
 
-size_t idemip_udp_options_size(const UdpOptions *set)
+embed_word idemip_udp_options_size(const UdpOptions *set)
 {
     (void)set;
     return 0u;
 }
 
-uint32_t idemip_udp_options_crc32c(const uint8_t *data, size_t len)
+embed_u32 idemip_udp_options_crc32c(const embed_u8 *data, embed_word len)
 {
     (void)data;
     (void)len;

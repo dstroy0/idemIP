@@ -84,7 +84,7 @@ int main(void)
   run_test(test_the_random_octets, "test_the_random_octets", 355);
   run_test(test_a_message_that_is_not_permitted, "test_a_message_that_is_not_permitted", 388);
   run_test(test_an_unknown_set_and_a_wrong_length, "test_an_unknown_set_and_a_wrong_length", 415);
-  run_test(test_the_largest_sizes, "test_the_largest_sizes", 441);
+  run_test(test_the_largest_sizes, "test_the_largest_sizes", 444);
 
   return UNITY_END();
 }

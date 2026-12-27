@@ -62,18 +62,18 @@ EMBED_ENUM_BYTE(IdemIpArpState,
  */
 typedef struct
 {
-    uint32_t spa;       ///< ar$spa, the sender protocol address
-    const uint8_t *sha; ///< ar$sha, IDEMIP_ARP_HLN_ETHERNET bytes
-    uint16_t pro;       ///< ar$pro, the protocol address space the pair is keyed in
-    uint8_t netif;      ///< the interface index the packet arrived on
+    embed_u32 spa;       ///< ar$spa, the sender protocol address
+    const embed_u8 *sha; ///< ar$sha, IDEMIP_ARP_HLN_ETHERNET bytes
+    embed_u16 pro;       ///< ar$pro, the protocol address space the pair is keyed in
+    embed_u8 netif;      ///< the interface index the packet arrived on
 } ArpAddArgs;
 
 /** @brief What find takes: the <protocol type, protocol address> pair RFC 826 keys the table on, and its link. */
 typedef struct
 {
-    uint32_t spa;
-    uint16_t pro;
-    uint8_t netif;
+    embed_u32 spa;
+    embed_u16 pro;
+    embed_u8 netif;
 } ArpFindArgs;
 
 /**
@@ -84,15 +84,15 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t spa;
-    uint16_t pro;
-    uint8_t netif;
+    embed_u32 spa;
+    embed_u16 pro;
+    embed_u8 netif;
 } ArpRemoveArgs;
 
 /** @brief What get takes: the place of a row, below IDEMIP_ARP_ENTRIES. */
 typedef struct
 {
-    uint8_t index;
+    embed_u8 index;
 } ArpGetArgs;
 
 /**
@@ -103,9 +103,9 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *packet; ///< IDEMIP_ARP_LEN bytes, the payload behind the Ethernet header
-    uint32_t local_pa;     ///< this end's protocol address, what ar$tpa is tested against
-    uint8_t netif;         ///< the interface index the packet arrived on
+    const embed_u8 *packet; ///< IDEMIP_ARP_LEN bytes, the payload behind the Ethernet header
+    embed_u32 local_pa;     ///< this end's protocol address, what ar$tpa is tested against
+    embed_u8 netif;         ///< the interface index the packet arrived on
 } ArpInputArgs;
 
 /**
@@ -116,17 +116,17 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t ip;   ///< the protocol address being resolved
-    uint16_t desc; ///< the pinned receive descriptor
-    uint16_t len;  ///< octets of frame in it
-    uint8_t netif; ///< the interface that the frame goes out on, and each REQUEST with it
+    embed_u32 ip;   ///< the protocol address being resolved
+    embed_u16 desc; ///< the pinned receive descriptor
+    embed_u16 len;  ///< octets of frame in it
+    embed_u8 netif; ///< the interface that the frame goes out on, and each REQUEST with it
 } ArpQueueArgs;
 
 /** @brief What resolve takes: the address of the next hop, and the interface that it is on. */
 typedef struct
 {
-    uint32_t ip;
-    uint8_t netif;
+    embed_u32 ip;
+    embed_u8 netif;
 } ArpResolveArgs;
 
 /**
@@ -176,17 +176,17 @@ typedef struct
     ArpQueueArgs queue_args;
     ArpResolveArgs resolve_args;
 
-    uint32_t now_ms;
-    uint32_t until_ms;
+    embed_u32 now_ms;
+    embed_u32 until_ms;
 
-    const uint8_t *mac;
-    uint32_t ip;
-    uint16_t desc;
-    uint16_t len;
+    const embed_u8 *mac;
+    embed_u32 ip;
+    embed_u16 desc;
+    embed_u16 len;
     IdemIpStatus status;
     IdemIpArpState state;
-    uint8_t index;
-    uint8_t netif;
+    embed_u8 index;
+    embed_u8 netif;
     embed_bool merged;
     embed_bool reply_owed;
     embed_bool conflict;
@@ -203,7 +203,7 @@ typedef struct
 #define IDEMIP_ARP_OFF_IO 0u
 
 /** @brief The private context, right behind the operand block. */
-#define IDEMIP_ARP_OFF_CTX (IDEMIP_ARP_OFF_IO + IDEMIP_ROUND_UP(sizeof(ArpTableIo), IDEMIP_ALIGN))
+#define IDEMIP_ARP_OFF_CTX (IDEMIP_ARP_OFF_IO + IDEMIP_ROUND_UP(EMBED_SIZEOF(ArpTableIo), IDEMIP_ALIGN))
 
 /** @brief IDEMIP_ARP_ENTRIES rows, one RFC 826 triplet each, at the end of the head region. */
 #define IDEMIP_ARP_OFF_TAB IDEMIP_ARP_CTX_BYTES
@@ -252,8 +252,8 @@ EMBED_STATIC_ASSERT(IDEMIP_ARP_PENDING < IDEMIP_ARP_INDEX_NONE,
  *                           pair: calling find again cannot put one there, so the caller queues the
  *                           frame, which opens the row and starts the REQUESTs.
  * @var ArpTableNs::get      one row by its place: its address, its state, its interface, and its hardware address into
- *                           @ref ArpTableIo::mac, which is NULL while the row waits for one. It does not change the age
- *                           of the row. ERR for a free row.
+ *                           @ref ArpTableIo::mac, which is EMBED_NULL while the row waits for one. It does not change
+ * the age of the row. ERR for a free row.
  * @var ArpTableNs::remove   drop the row holding a pair. Whatever it held becomes reclaimable, so
  *                           tick hands each pinned descriptor back.
  * @var ArpTableNs::input    the RFC 826 "Packet Reception" algorithm over one received payload: the
@@ -278,33 +278,33 @@ EMBED_STATIC_ASSERT(IDEMIP_ARP_PENDING < IDEMIP_ARP_INDEX_NONE,
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const add)(uint8_t *work);
-    void (*const find)(uint8_t *work);
-    void (*const get)(uint8_t *work);
-    void (*const remove)(uint8_t *work);
-    void (*const input)(uint8_t *work);
-    void (*const queue)(uint8_t *work);
-    void (*const resolve)(uint8_t *work);
-    void (*const dequeue)(uint8_t *work);
-    void (*const tick)(uint8_t *work);
-    void (*const wait)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const add)(embed_u8 *work);
+    void (*const find)(embed_u8 *work);
+    void (*const get)(embed_u8 *work);
+    void (*const remove)(embed_u8 *work);
+    void (*const input)(embed_u8 *work);
+    void (*const queue)(embed_u8 *work);
+    void (*const resolve)(embed_u8 *work);
+    void (*const dequeue)(embed_u8 *work);
+    void (*const tick)(embed_u8 *work);
+    void (*const wait)(embed_u8 *work);
 } ArpTableNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
 // entry reads is an operand in the block at offset zero, or a region of the borrow
 // at a fixed offset.
-void idemip_arp_clear(uint8_t *work);
-void idemip_arp_add(uint8_t *work);
-void idemip_arp_find(uint8_t *work);
-void idemip_arp_get(uint8_t *work);
-void idemip_arp_remove(uint8_t *work);
-void idemip_arp_input(uint8_t *work);
-void idemip_arp_queue(uint8_t *work);
-void idemip_arp_resolve(uint8_t *work);
-void idemip_arp_dequeue(uint8_t *work);
-void idemip_arp_tick(uint8_t *work);
-void idemip_arp_wait(uint8_t *work);
+void idemip_arp_clear(embed_u8 *work);
+void idemip_arp_add(embed_u8 *work);
+void idemip_arp_find(embed_u8 *work);
+void idemip_arp_get(embed_u8 *work);
+void idemip_arp_remove(embed_u8 *work);
+void idemip_arp_input(embed_u8 *work);
+void idemip_arp_queue(embed_u8 *work);
+void idemip_arp_resolve(embed_u8 *work);
+void idemip_arp_dequeue(embed_u8 *work);
+void idemip_arp_tick(embed_u8 *work);
+void idemip_arp_wait(embed_u8 *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.

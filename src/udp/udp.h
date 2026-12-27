@@ -29,24 +29,24 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    uint16_t (*src_port)(const uint8_t *h);
-    uint16_t (*dst_port)(const uint8_t *h);
-    uint16_t (*len)(const uint8_t *h);
-    uint16_t (*cksum)(const uint8_t *h);
-    embed_bool (*len_valid)(const uint8_t *h);
-    uint16_t (*payload_len)(const uint8_t *h);
-    embed_bool (*cksum_present)(const uint8_t *h);
+    embed_u16 (*src_port)(const embed_u8 *h);
+    embed_u16 (*dst_port)(const embed_u8 *h);
+    embed_u16 (*len)(const embed_u8 *h);
+    embed_u16 (*cksum)(const embed_u8 *h);
+    embed_bool (*len_valid)(const embed_u8 *h);
+    embed_u16 (*payload_len)(const embed_u8 *h);
+    embed_bool (*cksum_present)(const embed_u8 *h);
 } UdpReadNs;
 EMBED_TABLE_LAYOUT(UdpReadNs, src_port, dst_port, len, cksum, len_valid, payload_len, cksum_present);
 
 /** @brief Writing the four fields into the caller's bytes. */
 typedef struct
 {
-    void (*set_src_port)(uint8_t *h, uint16_t port);
-    void (*set_dst_port)(uint8_t *h, uint16_t port);
-    void (*set_len)(uint8_t *h, uint16_t len);
-    void (*set_cksum)(uint8_t *h, uint16_t cksum);
-    void (*build)(uint8_t *h, uint16_t src_port, uint16_t dst_port, uint16_t len);
+    void (*set_src_port)(embed_u8 *h, embed_u16 port);
+    void (*set_dst_port)(embed_u8 *h, embed_u16 port);
+    void (*set_len)(embed_u8 *h, embed_u16 len);
+    void (*set_cksum)(embed_u8 *h, embed_u16 cksum);
+    void (*build)(embed_u8 *h, embed_u16 src_port, embed_u16 dst_port, embed_u16 len);
 } UdpWriteNs;
 EMBED_TABLE_LAYOUT(UdpWriteNs, set_src_port, set_dst_port, set_len, set_cksum, build);
 
@@ -57,24 +57,24 @@ EMBED_TABLE_LAYOUT(UdpWriteNs, set_src_port, set_dst_port, set_len, set_cksum, b
  */
 typedef struct
 {
-    uint32_t (*pseudo_accum)(uint32_t sum, uint32_t src, uint32_t dst, uint16_t udp_len, uint8_t proto);
-    uint16_t (*compute)(const uint8_t *h, size_t len, uint32_t src, uint32_t dst);
-    void (*write)(uint8_t *h, size_t len, uint32_t src, uint32_t dst);
-    embed_bool (*valid)(const uint8_t *h, size_t len, uint32_t src, uint32_t dst);
+    embed_u32 (*pseudo_accum)(embed_u32 sum, embed_u32 src, embed_u32 dst, embed_u16 udp_len, embed_u8 proto);
+    embed_u16 (*compute)(const embed_u8 *h, embed_word len, embed_u32 src, embed_u32 dst);
+    void (*write)(embed_u8 *h, embed_word len, embed_u32 src, embed_u32 dst);
+    embed_bool (*valid)(const embed_u8 *h, embed_word len, embed_u32 src, embed_u32 dst);
 } UdpCksumNs;
 EMBED_TABLE_LAYOUT(UdpCksumNs, pseudo_accum, compute, write, valid);
 
 /** @brief UDP-Lite, RFC 3828: Length becomes Checksum Coverage, and the sum spans only that. */
 typedef struct
 {
-    uint16_t (*cov)(const uint8_t *h);
-    void (*set_cov)(uint8_t *h, uint16_t cov);
-    void (*build)(uint8_t *h, uint16_t src_port, uint16_t dst_port, uint16_t cov);
-    size_t (*cov_bytes)(uint16_t cov, uint16_t ip_payload_len);
-    embed_bool (*cov_valid)(uint16_t cov, uint16_t ip_payload_len);
-    uint16_t (*compute)(const uint8_t *h, uint16_t cov, uint16_t ip_payload_len, uint32_t src, uint32_t dst);
-    void (*write)(uint8_t *h, uint16_t cov, uint16_t ip_payload_len, uint32_t src, uint32_t dst);
-    embed_bool (*valid)(const uint8_t *h, uint16_t cov, uint16_t ip_payload_len, uint32_t src, uint32_t dst);
+    embed_u16 (*cov)(const embed_u8 *h);
+    void (*set_cov)(embed_u8 *h, embed_u16 cov);
+    void (*build)(embed_u8 *h, embed_u16 src_port, embed_u16 dst_port, embed_u16 cov);
+    embed_word (*cov_bytes)(embed_u16 cov, embed_u16 ip_payload_len);
+    embed_bool (*cov_valid)(embed_u16 cov, embed_u16 ip_payload_len);
+    embed_u16 (*compute)(const embed_u8 *h, embed_u16 cov, embed_u16 ip_payload_len, embed_u32 src, embed_u32 dst);
+    void (*write)(embed_u8 *h, embed_u16 cov, embed_u16 ip_payload_len, embed_u32 src, embed_u32 dst);
+    embed_bool (*valid)(const embed_u8 *h, embed_u16 cov, embed_u16 ip_payload_len, embed_u32 src, embed_u32 dst);
 } UdpLiteWireNs;
 EMBED_TABLE_LAYOUT(UdpLiteWireNs, cov, set_cov, build, cov_bytes, cov_valid, compute, write, valid);
 
@@ -82,35 +82,35 @@ EMBED_TABLE_LAYOUT(UdpLiteWireNs, cov, set_cov, build, cov_bytes, cov_valid, com
  *  @brief Nameable so a static const table can name them, and for no other reason. The tables are
  *         still the whole surface: call through them.
  *  @{ */
-uint16_t idemip_udp_src_port(const uint8_t *h);
-uint16_t idemip_udp_dst_port(const uint8_t *h);
-uint16_t idemip_udp_len(const uint8_t *h);
-uint16_t idemip_udp_cksum(const uint8_t *h);
-embed_bool idemip_udp_len_valid(const uint8_t *h);
-uint16_t idemip_udp_payload_len(const uint8_t *h);
-embed_bool idemip_udp_cksum_present(const uint8_t *h);
+embed_u16 idemip_udp_src_port(const embed_u8 *h);
+embed_u16 idemip_udp_dst_port(const embed_u8 *h);
+embed_u16 idemip_udp_len(const embed_u8 *h);
+embed_u16 idemip_udp_cksum(const embed_u8 *h);
+embed_bool idemip_udp_len_valid(const embed_u8 *h);
+embed_u16 idemip_udp_payload_len(const embed_u8 *h);
+embed_bool idemip_udp_cksum_present(const embed_u8 *h);
 
-void idemip_udp_set_src_port(uint8_t *h, uint16_t port);
-void idemip_udp_set_dst_port(uint8_t *h, uint16_t port);
-void idemip_udp_set_len(uint8_t *h, uint16_t len);
-void idemip_udp_set_cksum(uint8_t *h, uint16_t cksum);
-void idemip_udp_build(uint8_t *h, uint16_t src_port, uint16_t dst_port, uint16_t len);
+void idemip_udp_set_src_port(embed_u8 *h, embed_u16 port);
+void idemip_udp_set_dst_port(embed_u8 *h, embed_u16 port);
+void idemip_udp_set_len(embed_u8 *h, embed_u16 len);
+void idemip_udp_set_cksum(embed_u8 *h, embed_u16 cksum);
+void idemip_udp_build(embed_u8 *h, embed_u16 src_port, embed_u16 dst_port, embed_u16 len);
 
-uint32_t idemip_udp_pseudo_accum(uint32_t sum, uint32_t src, uint32_t dst, uint16_t udp_len, uint8_t proto);
-uint16_t idemip_udp_cksum_compute(const uint8_t *h, size_t len, uint32_t src, uint32_t dst);
-void idemip_udp_cksum_write(uint8_t *h, size_t len, uint32_t src, uint32_t dst);
-embed_bool idemip_udp_cksum_valid(const uint8_t *h, size_t len, uint32_t src, uint32_t dst);
+embed_u32 idemip_udp_pseudo_accum(embed_u32 sum, embed_u32 src, embed_u32 dst, embed_u16 udp_len, embed_u8 proto);
+embed_u16 idemip_udp_cksum_compute(const embed_u8 *h, embed_word len, embed_u32 src, embed_u32 dst);
+void idemip_udp_cksum_write(embed_u8 *h, embed_word len, embed_u32 src, embed_u32 dst);
+embed_bool idemip_udp_cksum_valid(const embed_u8 *h, embed_word len, embed_u32 src, embed_u32 dst);
 
-uint16_t idemip_udplite_cov(const uint8_t *h);
-void idemip_udplite_set_cov(uint8_t *h, uint16_t cov);
-void idemip_udplite_build(uint8_t *h, uint16_t src_port, uint16_t dst_port, uint16_t cov);
-size_t idemip_udplite_cov_bytes(uint16_t cov, uint16_t ip_payload_len);
-embed_bool idemip_udplite_cov_valid(uint16_t cov, uint16_t ip_payload_len);
-uint16_t idemip_udplite_cksum_compute(const uint8_t *h, uint16_t cov, uint16_t ip_payload_len, uint32_t src,
-                                      uint32_t dst);
-void idemip_udplite_cksum_write(uint8_t *h, uint16_t cov, uint16_t ip_payload_len, uint32_t src, uint32_t dst);
-embed_bool idemip_udplite_cksum_valid(const uint8_t *h, uint16_t cov, uint16_t ip_payload_len, uint32_t src,
-                                      uint32_t dst);
+embed_u16 idemip_udplite_cov(const embed_u8 *h);
+void idemip_udplite_set_cov(embed_u8 *h, embed_u16 cov);
+void idemip_udplite_build(embed_u8 *h, embed_u16 src_port, embed_u16 dst_port, embed_u16 cov);
+embed_word idemip_udplite_cov_bytes(embed_u16 cov, embed_u16 ip_payload_len);
+embed_bool idemip_udplite_cov_valid(embed_u16 cov, embed_u16 ip_payload_len);
+embed_u16 idemip_udplite_cksum_compute(const embed_u8 *h, embed_u16 cov, embed_u16 ip_payload_len, embed_u32 src,
+                                       embed_u32 dst);
+void idemip_udplite_cksum_write(embed_u8 *h, embed_u16 cov, embed_u16 ip_payload_len, embed_u32 src, embed_u32 dst);
+embed_bool idemip_udplite_cksum_valid(const embed_u8 *h, embed_u16 cov, embed_u16 ip_payload_len, embed_u32 src,
+                                      embed_u32 dst);
 /** @} */
 
 /**

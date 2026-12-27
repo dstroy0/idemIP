@@ -43,9 +43,9 @@ EMBED_BEGIN_DECLS
  * RFC 1812 sec 2.2.5.1: "The <Subnet-number> bits SHOULD be contiguous and fall between the <Network-number> and the
  * <Host-number> fields."
  */
-EMBED_INLINE embed_bool idemip_netif_mask_ok(uint32_t addr_mask)
+EMBED_INLINE embed_bool idemip_netif_mask_ok(embed_u32 addr_mask)
 {
-    const uint32_t host = ~addr_mask;
+    const embed_u32 host = ~addr_mask;
     return (embed_bool)(addr_mask == 0u || (addr_mask >= 0xFF000000u && (host & (host + 1u)) == 0u));
 }
 
@@ -68,9 +68,9 @@ EMBED_ENUM_BYTE(IdemIpNetifFlag, IDEMIP_NETIF_FLAG_UP = 0x0001, IDEMIP_NETIF_FLA
 
 /** @brief Every flag a caller may set, so a reserved bit is refused rather than stored. */
 #define IDEMIP_NETIF_FLAG_MASK                                                                                         \
-    ((uint16_t)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP | IDEMIP_NETIF_FLAG_BROADCAST |                       \
-                IDEMIP_NETIF_FLAG_LOOPBACK | IDEMIP_NETIF_FLAG_MULTICAST | IDEMIP_NETIF_FLAG_ETHARP |                  \
-                IDEMIP_NETIF_FLAG_IP6_OFF))
+    ((embed_u16)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP | IDEMIP_NETIF_FLAG_BROADCAST |                      \
+                 IDEMIP_NETIF_FLAG_LOOPBACK | IDEMIP_NETIF_FLAG_MULTICAST | IDEMIP_NETIF_FLAG_ETHARP |                 \
+                 IDEMIP_NETIF_FLAG_IP6_OFF))
 
 /**
  * @brief Which header's checksum the MAC computes, so this stack does not.
@@ -86,9 +86,9 @@ EMBED_ENUM_BYTE(IdemIpNetifChksum, IDEMIP_NETIF_CHKSUM_IP4 = 0x0001, IDEMIP_NETI
 
 /** @brief Every offload bit a caller may set. */
 #define IDEMIP_NETIF_CHKSUM_MASK                                                                                       \
-    ((uint16_t)(IDEMIP_NETIF_CHKSUM_IP4 | IDEMIP_NETIF_CHKSUM_UDP4 | IDEMIP_NETIF_CHKSUM_TCP4 |                        \
-                IDEMIP_NETIF_CHKSUM_ICMP4 | IDEMIP_NETIF_CHKSUM_UDP6 | IDEMIP_NETIF_CHKSUM_TCP6 |                      \
-                IDEMIP_NETIF_CHKSUM_ICMP6))
+    ((embed_u16)(IDEMIP_NETIF_CHKSUM_IP4 | IDEMIP_NETIF_CHKSUM_UDP4 | IDEMIP_NETIF_CHKSUM_TCP4 |                       \
+                 IDEMIP_NETIF_CHKSUM_ICMP4 | IDEMIP_NETIF_CHKSUM_UDP6 | IDEMIP_NETIF_CHKSUM_TCP6 |                     \
+                 IDEMIP_NETIF_CHKSUM_ICMP6))
 
 /**
  * @brief What an address on an interface is, in the RFC 4862 sec 2 words.
@@ -140,10 +140,10 @@ EMBED_ENUM_BYTE(IdemIpNetifAddr6State, IDEMIP_NETIF_ADDR6_INVALID = 0, IDEMIP_NE
  */
 typedef struct
 {
-    uint8_t *phy;
-    const uint8_t *hwaddr;
-    uint16_t mtu;
-    uint8_t index;
+    embed_u8 *phy;
+    const embed_u8 *hwaddr;
+    embed_u16 mtu;
+    embed_u8 index;
 } NetifBindArgs;
 
 /**
@@ -157,11 +157,11 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t addr;
-    uint32_t mask;
-    uint32_t gw;
-    uint8_t index;
-    uint8_t slot;
+    embed_u32 addr;
+    embed_u32 mask;
+    embed_u32 gw;
+    embed_u8 index;
+    embed_u8 slot;
 } NetifAddr4Args;
 
 /**
@@ -180,11 +180,11 @@ typedef struct
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
     const Ip4SecurityPort *security;
 #endif
-    uint16_t mtu;
-    uint16_t set;
-    uint16_t clear;
-    uint16_t chksum;
-    uint8_t index;
+    embed_u16 mtu;
+    embed_u16 set;
+    embed_u16 clear;
+    embed_u16 chksum;
+    embed_u8 index;
 } NetifIfArgs;
 
 /**
@@ -196,8 +196,8 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t dst;
-    uint8_t index;
+    embed_u32 dst;
+    embed_u8 index;
 } NetifRouteArgs;
 
 #if IDEMIP_ENABLE_IPV6
@@ -224,12 +224,12 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *addr;
-    uint32_t preferred_s;
-    uint32_t valid_s;
+    const embed_u8 *addr;
+    embed_u32 preferred_s;
+    embed_u32 valid_s;
     IdemIpNetifAddr6State state;
-    uint8_t index;
-    uint8_t slot;
+    embed_u8 index;
+    embed_u8 slot;
     embed_bool tentative;
     embed_bool temporary;
 } NetifAddr6Args;
@@ -287,30 +287,30 @@ typedef struct
     NetifAddr6Args addr6_args;
 #endif
 
-    uint32_t now_ms;
+    embed_u32 now_ms;
     IdemIpStatus status;
-    uint32_t until_ms;
-    uint8_t *phy;
-    const uint8_t *hwaddr;
+    embed_u32 until_ms;
+    embed_u8 *phy;
+    const embed_u8 *hwaddr;
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
     const Ip4SecurityPort *security;
 #endif
-    uint32_t addr;
-    uint32_t mask;
-    uint32_t gw;
-    uint16_t mtu;
-    uint16_t mtu6;
-    uint16_t flags;
-    uint16_t chksum;
-    uint8_t index;
+    embed_u32 addr;
+    embed_u32 mask;
+    embed_u32 gw;
+    embed_u16 mtu;
+    embed_u16 mtu6;
+    embed_u16 flags;
+    embed_u16 chksum;
+    embed_u8 index;
     embed_bool local;
 #if IDEMIP_ENABLE_IPV6
-    const uint8_t *addr6;
-    uint32_t preferred_s;
-    uint32_t valid_s;
+    const embed_u8 *addr6;
+    embed_u32 preferred_s;
+    embed_u32 valid_s;
     IdemIpNetifAddr6State addr6_state;
-    uint8_t slot;
-    uint8_t aged;
+    embed_u8 slot;
+    embed_u8 aged;
     embed_bool addr6_temporary;
 #endif
 } NetifIo;
@@ -324,7 +324,7 @@ typedef struct
 // move.
 
 #define IDEMIP_NETIF_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_NETIF_OFF_CTX IDEMIP_ROUND_UP(IDEMIP_NETIF_OFF_IO + sizeof(NetifIo), IDEMIP_ALIGN)
+#define IDEMIP_NETIF_OFF_CTX IDEMIP_ROUND_UP(IDEMIP_NETIF_OFF_IO + EMBED_SIZEOF(NetifIo), IDEMIP_ALIGN)
 #define IDEMIP_NETIF_OFF_TAB IDEMIP_NETIF_CTX_BYTES ///< IDEMIP_NETIF_COUNT entries
 #define IDEMIP_NETIF_OFF_ADDR6                                                                                         \
     (IDEMIP_NETIF_OFF_TAB + (IDEMIP_NETIF_COUNT << IDEMIP_NETIF_ENTRY_SHIFT)) ///< IDEMIP_IP6_ADDRESSES per interface
@@ -401,60 +401,60 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const bind)(uint8_t *work);
-    void (*const unbind)(uint8_t *work);
-    void (*const set_addr4)(uint8_t *work);
-    void (*const set_mtu)(uint8_t *work);
-    void (*const set_flags)(uint8_t *work);
-    void (*const set_offload)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const bind)(embed_u8 *work);
+    void (*const unbind)(embed_u8 *work);
+    void (*const set_addr4)(embed_u8 *work);
+    void (*const set_mtu)(embed_u8 *work);
+    void (*const set_flags)(embed_u8 *work);
+    void (*const set_offload)(embed_u8 *work);
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
-    void (*const set_security)(uint8_t *work);
+    void (*const set_security)(embed_u8 *work);
 #endif
-    void (*const get)(uint8_t *work);
-    void (*const find4)(uint8_t *work);
-    void (*const local4)(uint8_t *work);
-    void (*const near4)(uint8_t *work);
-    void (*const add_addr4)(uint8_t *work);
-    void (*const remove_addr4)(uint8_t *work);
-    void (*const get_addr4)(uint8_t *work);
+    void (*const get)(embed_u8 *work);
+    void (*const find4)(embed_u8 *work);
+    void (*const local4)(embed_u8 *work);
+    void (*const near4)(embed_u8 *work);
+    void (*const add_addr4)(embed_u8 *work);
+    void (*const remove_addr4)(embed_u8 *work);
+    void (*const get_addr4)(embed_u8 *work);
 #if IDEMIP_ENABLE_IPV6
-    void (*const add_addr6)(uint8_t *work);
-    void (*const remove_addr6)(uint8_t *work);
-    void (*const find_addr6)(uint8_t *work);
-    void (*const get_addr6)(uint8_t *work);
-    void (*const tick)(uint8_t *work);
-    void (*const wait)(uint8_t *work);
+    void (*const add_addr6)(embed_u8 *work);
+    void (*const remove_addr6)(embed_u8 *work);
+    void (*const find_addr6)(embed_u8 *work);
+    void (*const get_addr6)(embed_u8 *work);
+    void (*const tick)(embed_u8 *work);
+    void (*const wait)(embed_u8 *work);
 #endif
 } NetifNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
 // entry reads is an operand in the block at offset zero, or a region of the borrow
 // at a fixed offset.
-void idemip_netif_clear(uint8_t *work);
-void idemip_netif_bind(uint8_t *work);
-void idemip_netif_unbind(uint8_t *work);
-void idemip_netif_set_addr4(uint8_t *work);
-void idemip_netif_set_mtu(uint8_t *work);
-void idemip_netif_set_flags(uint8_t *work);
-void idemip_netif_set_offload(uint8_t *work);
+void idemip_netif_clear(embed_u8 *work);
+void idemip_netif_bind(embed_u8 *work);
+void idemip_netif_unbind(embed_u8 *work);
+void idemip_netif_set_addr4(embed_u8 *work);
+void idemip_netif_set_mtu(embed_u8 *work);
+void idemip_netif_set_flags(embed_u8 *work);
+void idemip_netif_set_offload(embed_u8 *work);
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
-void idemip_netif_set_security(uint8_t *work);
+void idemip_netif_set_security(embed_u8 *work);
 #endif
-void idemip_netif_get(uint8_t *work);
-void idemip_netif_find4(uint8_t *work);
-void idemip_netif_local4(uint8_t *work);
-void idemip_netif_near4(uint8_t *work);
-void idemip_netif_add_addr4(uint8_t *work);
-void idemip_netif_remove_addr4(uint8_t *work);
-void idemip_netif_get_addr4(uint8_t *work);
+void idemip_netif_get(embed_u8 *work);
+void idemip_netif_find4(embed_u8 *work);
+void idemip_netif_local4(embed_u8 *work);
+void idemip_netif_near4(embed_u8 *work);
+void idemip_netif_add_addr4(embed_u8 *work);
+void idemip_netif_remove_addr4(embed_u8 *work);
+void idemip_netif_get_addr4(embed_u8 *work);
 #if IDEMIP_ENABLE_IPV6
-void idemip_netif_add_addr6(uint8_t *work);
-void idemip_netif_remove_addr6(uint8_t *work);
-void idemip_netif_find_addr6(uint8_t *work);
-void idemip_netif_get_addr6(uint8_t *work);
-void idemip_netif_tick(uint8_t *work);
-void idemip_netif_wait(uint8_t *work);
+void idemip_netif_add_addr6(embed_u8 *work);
+void idemip_netif_remove_addr6(embed_u8 *work);
+void idemip_netif_find_addr6(embed_u8 *work);
+void idemip_netif_get_addr6(embed_u8 *work);
+void idemip_netif_tick(embed_u8 *work);
+void idemip_netif_wait(embed_u8 *work);
 #endif
 
 /**

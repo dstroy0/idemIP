@@ -31,17 +31,17 @@ EMBED_STATIC_ASSERT(IDEMIP_NETIF_COUNT < IDEMIP_PATH_NETIF_ANY, "IDEMIP_PATH_NET
 #define PATH4_LOOPBACK_MASK 0xFF000000u
 
 // The interface that has the address, or IDEMIP_PATH_NETIF_ANY.
-uint8_t idemip_ip4_path_owner(uint8_t *netif, uint32_t addr)
+embed_u8 idemip_ip4_path_owner(embed_u8 *netif, embed_u32 addr)
 {
     IDEMIP_NETIF_IO(netif)->route_args.dst = addr;
     Netif.find4(netif);
     return (IDEMIP_NETIF_IO(netif)->status == IDEMIP_OK) ? IDEMIP_NETIF_IO(netif)->index
-                                                         : (uint8_t)IDEMIP_PATH_NETIF_ANY;
+                                                         : (embed_u8)IDEMIP_PATH_NETIF_ANY;
 }
 
-static const NetifIo *path4_netif(const Ip4PathArgs *ask, uint8_t index)
+static const NetifIo *path4_netif(const Ip4PathArgs *ask, embed_u8 index)
 {
-    uint8_t *const netif = ask->netif;
+    embed_u8 *const netif = ask->netif;
     IDEMIP_NETIF_IO(netif)->if_args.index = index;
     Netif.get(netif);
     return IDEMIP_NETIF_IO(netif);
@@ -49,9 +49,9 @@ static const NetifIo *path4_netif(const Ip4PathArgs *ask, uint8_t index)
 
 // The same record, with the address of the interface that has @p peer on its network. An interface can have more than
 // one address, and the longest mask decides between two that have the peer.
-static const NetifIo *path4_near(const Ip4PathArgs *ask, uint8_t index, uint32_t peer)
+static const NetifIo *path4_near(const Ip4PathArgs *ask, embed_u8 index, embed_u32 peer)
 {
-    uint8_t *const netif = ask->netif;
+    embed_u8 *const netif = ask->netif;
     IDEMIP_NETIF_IO(netif)->route_args = (NetifRouteArgs){.dst = peer, .index = index};
     Netif.near4(netif);
     return IDEMIP_NETIF_IO(netif);
@@ -63,11 +63,11 @@ static const NetifIo *path4_near(const Ip4PathArgs *ask, uint8_t index, uint32_t
 // interface is available to send packets or not"
 static embed_bool path4_usable(const NetifIo *nf)
 {
-    const uint16_t up = (uint16_t)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP);
-    return (embed_bool)(nf->status == IDEMIP_OK && (nf->flags & (up | (uint16_t)IDEMIP_NETIF_FLAG_LOOPBACK)) == up);
+    const embed_u16 up = (embed_u16)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP);
+    return (embed_bool)(nf->status == IDEMIP_OK && (nf->flags & (up | (embed_u16)IDEMIP_NETIF_FLAG_LOOPBACK)) == up);
 }
 
-static embed_bool path4_link_local(uint32_t addr)
+static embed_bool path4_link_local(embed_u32 addr)
 {
     return (embed_bool)((addr & PATH4_LINK_LOCAL_MASK) == PATH4_LINK_LOCAL);
 }
@@ -75,10 +75,10 @@ static embed_bool path4_link_local(uint32_t addr)
 // What one pass over the interfaces finds for a destination.
 typedef struct
 {
-    uint32_t mask;       // the address mask of connected
-    uint8_t connected;   // the interface on the network of the destination
-    uint8_t first;       // the one for a datagram that needs no network: a group, or the limited broadcast
-    uint8_t gated;       // the one with a gateway of its own, or with nothing but the link to send on
+    embed_u32 mask;      // the address mask of connected
+    embed_u8 connected;  // the interface on the network of the destination
+    embed_u8 first;      // the one for a datagram that needs no network: a group, or the limited broadcast
+    embed_u8 gated;      // the one with a gateway of its own, or with nothing but the link to send on
     embed_bool directed; // the destination is a broadcast address of connected
     embed_bool network;  // it is the obsolete one, with a host part of zero
 } Path4Scan;
@@ -93,13 +93,13 @@ typedef struct
 // RFC 1122 sec 3.3.1.1: "The host IP layer MUST operate correctly in a minimal network environment, and in particular,
 // when there are no gateways."
 // RFC 1812 sec 4.2.1: "They MUST also implement its mandatory extensions"
-static void path4_scan(const Ip4PathArgs *ask, uint8_t home, Path4Scan *scan)
+static void path4_scan(const Ip4PathArgs *ask, embed_u8 home, Path4Scan *scan)
 {
-    uint8_t *const ip4_addr = ask->ip4_addr;
-    *scan = (Path4Scan){.connected = (uint8_t)IDEMIP_PATH_NETIF_ANY,
-                        .first = (uint8_t)IDEMIP_PATH_NETIF_ANY,
-                        .gated = (uint8_t)IDEMIP_PATH_NETIF_ANY};
-    for (uint8_t i = 0u; i < IDEMIP_NETIF_COUNT; i++)
+    embed_u8 *const ip4_addr = ask->ip4_addr;
+    *scan = (Path4Scan){.connected = (embed_u8)IDEMIP_PATH_NETIF_ANY,
+                        .first = (embed_u8)IDEMIP_PATH_NETIF_ANY,
+                        .gated = (embed_u8)IDEMIP_PATH_NETIF_ANY};
+    for (embed_u8 i = 0u; i < IDEMIP_NETIF_COUNT; i++)
     {
         const NetifIo *const nf = path4_near(ask, i, ask->dst);
         if ((ask->on != IDEMIP_PATH_NETIF_ANY && ask->on != i) || !path4_usable(nf))
@@ -141,10 +141,10 @@ static void path4_scan(const Ip4PathArgs *ask, uint8_t home, Path4Scan *scan)
 // other one, so a Redirect, a path MTU and the detection of a dead gateway hold for it too.
 Ip4RouteIo *idemip_ip4_path_table(const Ip4PathArgs *ask)
 {
-    uint8_t *const table = ask->ip4_route;
+    embed_u8 *const table = ask->ip4_route;
     Ip4RouteIo *const route = IDEMIP_IP4_ROUTE_IO(table);
     route->now_ms = ask->now_ms;
-    for (uint8_t i = 0u; i < IDEMIP_NETIF_COUNT; i++)
+    for (embed_u8 i = 0u; i < IDEMIP_NETIF_COUNT; i++)
     {
         const NetifIo *const nf = path4_near(ask, i, ask->dst);
         const embed_bool up = path4_usable(nf);
@@ -161,10 +161,10 @@ Ip4RouteIo *idemip_ip4_path_table(const Ip4PathArgs *ask)
 
 // RFC 1122 sec 3.3.1.2: the gateway of a destination, with the path MTU of RFC 1191. sec 3.3.4.2 has the source address
 // in the choice, which home is the interface of.
-static void path4_gateway(const Ip4PathArgs *ask, uint8_t home, const Path4Scan *scan, Ip4Path *path)
+static void path4_gateway(const Ip4PathArgs *ask, embed_u8 home, const Path4Scan *scan, Ip4Path *path)
 {
-    uint8_t *const table = ask->ip4_route;
-    if (table != NULL)
+    embed_u8 *const table = ask->ip4_route;
+    if (table != EMBED_NULL)
     {
         Ip4RouteIo *const route = idemip_ip4_path_table(ask);
         route->lookup_args = (Ip4RouteLookupArgs){.dst = ask->dst, .tos = ask->tos, .netif = home};
@@ -204,7 +204,7 @@ static void path4_gateway(const Ip4PathArgs *ask, uint8_t home, const Path4Scan 
 // RFC 1812 sec 4.2.3.1: "This option SHOULD default to not generating them."
 // RFC 3927 sec 2.6.2: "This MUST be done whether the interface is configured with a Link-Local or a routable IPv4
 // address."
-static IdemIpPathError path4_link_path(const Ip4PathArgs *ask, uint8_t home, Ip4Path *path)
+static IdemIpPathError path4_link_path(const Ip4PathArgs *ask, embed_u8 home, Ip4Path *path)
 {
     Path4Scan scan;
     path4_scan(ask, home, &scan);
@@ -261,12 +261,12 @@ static IdemIpPathError path4_link_path(const Ip4PathArgs *ask, uint8_t home, Ip4
 // corresponding to the outgoing interface."
 IdemIpPathError idemip_ip4_path_choose(const Ip4PathArgs *ask, Ip4Path *path)
 {
-    if (ask == NULL || path == NULL)
+    if (ask == EMBED_NULL || path == EMBED_NULL)
     {
         return IDEMIP_PATH_ERR_ARGS;
     }
-    *path = (Ip4Path){.src = ask->src, .next_hop = ask->dst, .netif = (uint8_t)IDEMIP_PATH_NETIF_ANY};
-    if (ask->netif == NULL || ask->ip4_addr == NULL ||
+    *path = (Ip4Path){.src = ask->src, .next_hop = ask->dst, .netif = (embed_u8)IDEMIP_PATH_NETIF_ANY};
+    if (ask->netif == EMBED_NULL || ask->ip4_addr == EMBED_NULL ||
         (ask->on != IDEMIP_PATH_NETIF_ANY && ask->on >= IDEMIP_NETIF_COUNT))
     {
         return IDEMIP_PATH_ERR_ARGS;
@@ -279,14 +279,14 @@ IdemIpPathError idemip_ip4_path_choose(const Ip4PathArgs *ask, Ip4Path *path)
     {
         return IDEMIP_PATH_ERR_DESTINATION;
     }
-    const uint8_t home =
-        (ask->src == 0u) ? (uint8_t)IDEMIP_PATH_NETIF_ANY : idemip_ip4_path_owner(ask->netif, ask->src);
+    const embed_u8 home =
+        (ask->src == 0u) ? (embed_u8)IDEMIP_PATH_NETIF_ANY : idemip_ip4_path_owner(ask->netif, ask->src);
     const embed_bool foreign = (embed_bool)(ask->src != 0u && home == IDEMIP_PATH_NETIF_ANY);
     if (kind->type == IDEMIP_IP4_TYPE_LOOPBACK || idemip_ip4_path_owner(ask->netif, ask->dst) != IDEMIP_PATH_NETIF_ANY)
     {
         path->cast = IDEMIP_PATH_HOST;
         path->src = (ask->src == 0u) ? ask->dst : ask->src;
-        if (ask->loopif == NULL)
+        if (ask->loopif == EMBED_NULL)
         {
             return IDEMIP_PATH_ERR_NO_ROUTE;
         }
@@ -326,8 +326,8 @@ IdemIpPathError idemip_ip4_path_choose(const Ip4PathArgs *ask, Ip4Path *path)
     }
 
     // RFC 1122 sec 3.3.4.3: "a corresponding source address may be chosen", and a gateway is on the network of one.
-    const uint32_t gateway = path4_netif(ask, path->netif)->gw;
-    const uint32_t first = path4_netif(ask, path->netif)->addr;
+    const embed_u32 gateway = path4_netif(ask, path->netif)->gw;
+    const embed_u32 first = path4_netif(ask, path->netif)->addr;
     const NetifIo *const nf = path4_near(ask, path->netif, (path->next_hop != 0u) ? path->next_hop : gateway);
     if (path->src == 0u)
     {
@@ -366,19 +366,19 @@ IdemIpPathError idemip_ip4_path_choose(const Ip4PathArgs *ask, Ip4Path *path)
 //
 // RFC 1812 sec 5.2.4.2: "the following algorithm MUST be used to determine if the Immediate Destination is directly
 // accessible"
-static embed_bool path4_is_connected(const Path4Scan *scan, uint8_t plen)
+static embed_bool path4_is_connected(const Path4Scan *scan, embed_u8 plen)
 {
     return (embed_bool)(scan->connected != IDEMIP_PATH_NETIF_ANY && idemip_ip4_addr_mask_ones(scan->mask) >= plen);
 }
 
 IdemIpPathError idemip_ip4_path_forward(const Ip4PathArgs *ask, Ip4Path *path)
 {
-    if (ask == NULL || path == NULL)
+    if (ask == EMBED_NULL || path == EMBED_NULL)
     {
         return IDEMIP_PATH_ERR_ARGS;
     }
-    *path = (Ip4Path){.src = ask->src, .next_hop = ask->dst, .netif = (uint8_t)IDEMIP_PATH_NETIF_ANY};
-    if (ask->netif == NULL || ask->ip4_addr == NULL || ask->ip4_route == NULL)
+    *path = (Ip4Path){.src = ask->src, .next_hop = ask->dst, .netif = (embed_u8)IDEMIP_PATH_NETIF_ANY};
+    if (ask->netif == EMBED_NULL || ask->ip4_addr == EMBED_NULL || ask->ip4_route == EMBED_NULL)
     {
         return IDEMIP_PATH_ERR_ARGS;
     }
@@ -388,9 +388,9 @@ IdemIpPathError idemip_ip4_path_forward(const Ip4PathArgs *ask, Ip4Path *path)
         return IDEMIP_PATH_ERR_NO_ROUTE;
     }
     Ip4PathArgs each = *ask;
-    each.on = (uint8_t)IDEMIP_PATH_NETIF_ANY;
+    each.on = (embed_u8)IDEMIP_PATH_NETIF_ANY;
     Path4Scan scan;
-    path4_scan(&each, (uint8_t)IDEMIP_PATH_NETIF_ANY, &scan);
+    path4_scan(&each, (embed_u8)IDEMIP_PATH_NETIF_ANY, &scan);
     Ip4RouteIo *const route = idemip_ip4_path_table(ask);
     route->lookup_args = (Ip4RouteLookupArgs){.dst = ask->dst, .tos = ask->tos, .forwarding = EMBED_TRUE};
     Ip4Route.lookup(ask->ip4_route);
@@ -424,9 +424,9 @@ embed_bool idemip_ip4_path_source_ok(const Ip4PathArgs *ask, IdemIpIp4ReversePat
 {
     Ip4PathArgs back = *ask;
     back.dst = ask->src;
-    back.on = (uint8_t)IDEMIP_PATH_NETIF_ANY;
+    back.on = (embed_u8)IDEMIP_PATH_NETIF_ANY;
     Path4Scan scan;
-    path4_scan(&back, (uint8_t)IDEMIP_PATH_NETIF_ANY, &scan);
+    path4_scan(&back, (embed_u8)IDEMIP_PATH_NETIF_ANY, &scan);
     Ip4RouteIo *const route = idemip_ip4_path_table(ask);
     route->reverse_path_args =
         (Ip4RouteReversePathArgs){.src = ask->src, .netif = ask->on, .tos = ask->tos, .method = method};

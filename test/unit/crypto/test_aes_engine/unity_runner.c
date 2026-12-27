@@ -74,9 +74,9 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/crypto/test_aes_engine/test_aes_engine.c");
-  run_test(test_the_cipher_is_that_of_the_engine, "test_the_cipher_is_that_of_the_engine", 129);
-  run_test(test_the_cmac_takes_its_blocks_from_the_engine, "test_the_cmac_takes_its_blocks_from_the_engine", 160);
-  run_test(test_the_counter_mode_gives_the_engine_runs_of_blocks, "test_the_counter_mode_gives_the_engine_runs_of_blocks", 180);
+  run_test(test_the_cipher_is_that_of_the_engine, "test_the_cipher_is_that_of_the_engine", 131);
+  run_test(test_the_cmac_takes_its_blocks_from_the_engine, "test_the_cmac_takes_its_blocks_from_the_engine", 162);
+  run_test(test_the_counter_mode_gives_the_engine_runs_of_blocks, "test_the_counter_mode_gives_the_engine_runs_of_blocks", 182);
 
   return UNITY_END();
 }

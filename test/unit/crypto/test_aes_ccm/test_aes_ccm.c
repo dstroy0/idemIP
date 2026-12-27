@@ -25,8 +25,8 @@ void tearDown(void)
 #define SWEEP_MAX 100u
 
 // The working set, on eight octets so its words are aligned.
-static uint64_t g_words[(IDEMIP_AES_CCM_WORK_BYTES + 7u) / 8u];
-#define WORK ((uint8_t *)(void *)g_words)
+static embed_u64 g_words[(IDEMIP_AES_CCM_WORK_BYTES + 7u) / 8u];
+#define WORK ((embed_u8 *)(void *)g_words)
 
 typedef struct
 {
@@ -40,25 +40,25 @@ typedef struct
 
 static void expect(const AeadVector *vector)
 {
-    uint8_t key[32];
-    uint8_t nonce[16];
-    uint8_t aad[32u];
-    uint8_t plain[64];
-    uint8_t cipher[64];
-    uint8_t want[16];
-    uint8_t out[65];
-    uint8_t tag[16];
-    const size_t key_len = from_hex(key, vector->key);
+    embed_u8 key[32];
+    embed_u8 nonce[16];
+    embed_u8 aad[32u];
+    embed_u8 plain[64];
+    embed_u8 cipher[64];
+    embed_u8 want[16];
+    embed_u8 out[65];
+    embed_u8 tag[16];
+    const embed_word key_len = from_hex(key, vector->key);
     AeadRecord record = {.nonce = nonce, .aad = aad, .in = plain, .out = out};
     record.nonce_len = from_hex(nonce, vector->nonce);
     record.aad_len = from_hex(aad, vector->aad);
     record.len = from_hex(plain, vector->plain);
     from_hex(cipher, vector->cipher);
     from_hex(want, vector->tag);
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = out, .val = 0xEE, .bytes = sizeof out);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = out, .val = 0xEE, .bytes = EMBED_SIZEOF(out));
     TEST_ASSERT_TRUE(aes_ccm.key(WORK, key, key_len));
     TEST_ASSERT_TRUE(aes_ccm.seal(WORK, &record, tag));
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(want, tag, sizeof tag);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(want, tag, EMBED_SIZEOF(tag));
     TEST_ASSERT_EQUAL_HEX8(0xEEu, out[record.len]);
     if (record.len != 0u)
     {
@@ -75,49 +75,49 @@ static void expect(const AeadVector *vector)
 
 // Each length of a text up to SWEEP_MAX, with associated data of 0 to 39 octets. The digest is over each ciphertext and
 // tag, and OpenSSL gave the same one.
-static void expect_sweep(size_t key_len, const uint8_t *want)
+static void expect_sweep(embed_word key_len, const embed_u8 *want)
 {
-    static uint64_t hash_words[(IDEMIP_SHA256_STREAM_BYTES + 7u) / 8u];
-    uint8_t *const hash = (uint8_t *)(void *)hash_words;
-    uint8_t key[32];
-    for (size_t at = 0u; at < sizeof key; at++)
+    static embed_u64 hash_words[(IDEMIP_SHA256_STREAM_BYTES + 7u) / 8u];
+    embed_u8 *const hash = (embed_u8 *)(void *)hash_words;
+    embed_u8 key[32];
+    for (embed_word at = 0u; at < EMBED_SIZEOF(key); at++)
     {
-        key[at] = (uint8_t)((at * 7u) + 1u);
+        key[at] = (embed_u8)((at * 7u) + 1u);
     }
     TEST_ASSERT_TRUE(aes_ccm.key(WORK, key, key_len));
     sha256.begin(hash);
-    for (size_t len = 0u; len <= SWEEP_MAX; len++)
+    for (embed_word len = 0u; len <= SWEEP_MAX; len++)
     {
-        uint8_t nonce[16];
-        uint8_t aad[40];
-        uint8_t text[SWEEP_MAX + 1u];
-        uint8_t tag[16];
+        embed_u8 nonce[16];
+        embed_u8 aad[40];
+        embed_u8 text[SWEEP_MAX + 1u];
+        embed_u8 tag[16];
         const AeadRecord record = {.nonce = nonce,
                                    .nonce_len = 7u + (len % 7u),
                                    .aad = aad,
-                                   .aad_len = (len * 7u) % 40u,
+                                   .aad_len = (embed_u16)((len * 7u) % 40u),
                                    .in = text,
                                    .len = len,
                                    .out = text};
-        for (size_t at = 0u; at < sizeof nonce; at++)
+        for (embed_word at = 0u; at < EMBED_SIZEOF(nonce); at++)
         {
-            nonce[at] = (uint8_t)((at * 5u) + len);
+            nonce[at] = (embed_u8)((at * 5u) + len);
         }
-        for (size_t at = 0u; at < sizeof aad; at++)
+        for (embed_word at = 0u; at < EMBED_SIZEOF(aad); at++)
         {
-            aad[at] = (uint8_t)((at * 17u) + (len * 3u));
+            aad[at] = (embed_u8)((at * 17u) + (len * 3u));
         }
-        for (size_t at = 0u; at < len; at++)
+        for (embed_word at = 0u; at < len; at++)
         {
-            text[at] = (uint8_t)((at * 31u) + len);
+            text[at] = (embed_u8)((at * 31u) + len);
         }
         TEST_ASSERT_TRUE(aes_ccm.seal(WORK, &record, tag));
         sha256.take(hash, text, len);
-        sha256.take(hash, tag, sizeof tag);
+        sha256.take(hash, tag, EMBED_SIZEOF(tag));
         TEST_ASSERT_EQUAL(len != 0u, aes_ccm.open(WORK, &record, tag));
-        for (size_t at = 0u; at < len; at++)
+        for (embed_word at = 0u; at < len; at++)
         {
-            TEST_ASSERT_EQUAL_HEX8((uint8_t)((at * 31u) + len), text[at]);
+            TEST_ASSERT_EQUAL_HEX8((embed_u8)((at * 31u) + len), text[at]);
         }
     }
     TEST_ASSERT_EQUAL_HEX8_ARRAY(want, sha256.finish(hash), IDEMIP_SHA256_LEN);
@@ -135,11 +135,11 @@ static const AeadVector VECTORS[4] = {
      "e7f8581c6f1bf83f6b126b0ce45f1b12"},
 };
 
-static const uint8_t SWEEP_128[32] = {
+static const embed_u8 SWEEP_128[32] = {
     0x56, 0xeb, 0x08, 0x17, 0x2b, 0xf6, 0x7a, 0xe2, 0x2f, 0x87, 0x12, 0x5a, 0xa7, 0xce, 0x97, 0x04,
     0xf5, 0xdd, 0x20, 0xae, 0xb3, 0xcb, 0x3d, 0x18, 0x54, 0xa8, 0xcc, 0x41, 0x6d, 0x1c, 0x2a, 0xe2,
 };
-static const uint8_t SWEEP_256[32] = {
+static const embed_u8 SWEEP_256[32] = {
     0xae, 0x5a, 0x05, 0x2d, 0x8a, 0x31, 0x6b, 0x67, 0x68, 0x62, 0x9f, 0xf4, 0x05, 0x36, 0xde, 0x05,
     0x03, 0xf4, 0xb9, 0x7b, 0xc5, 0x9b, 0xda, 0x90, 0x1c, 0xdf, 0xc4, 0x4d, 0xc1, 0xec, 0x6a, 0xb2,
 };
@@ -157,7 +157,7 @@ static const uint8_t SWEEP_256[32] = {
 // than 32 shall be valid." SP 800-38C sec B.2: "a value of Tlen that is less than 64 shall not be used".
 void test_the_operands_of_the_examples(void)
 {
-    for (size_t row = 0u; row < sizeof VECTORS / sizeof VECTORS[0]; row++)
+    for (embed_word row = 0u; row < EMBED_SIZEOF(VECTORS) / EMBED_SIZEOF(VECTORS[0]); row++)
     {
         expect(&VECTORS[row]);
     }
@@ -167,42 +167,43 @@ void test_the_operands_of_the_examples(void)
 // SP 800-38C sec A.2.2: from 65280 octets, the length of the associated data goes in six octets and not in two.
 void test_long_associated_data(void)
 {
-    static const size_t lengths[3] = {0xFEFFu, 0xFF00u, 0x10001u};
+    static const embed_u32 lengths[3] = {0xFEFFu, 0xFF00u, 0x10001u};
     static const char *const sealed[3] = {"f82b3965672f612e5a4dbad42fa9d1b914d5f4",
                                           "f82b3910502b4ad3a20a99dd13b5b6beeaf897",
                                           "f82b39f91f7b6970be013d38dade53f89a72c5"};
-    static uint8_t aad[0x10001];
-    uint8_t key[16];
-    uint8_t nonce[12];
-    for (size_t at = 0u; at < sizeof aad; at++)
+    const embed_u32 rows = (EMBED_WORD_BITS > 16) ? 3u : 2u; // a word of 16 bits does not have the last length
+    static embed_u8 aad[0x10001];
+    embed_u8 key[16];
+    embed_u8 nonce[12];
+    for (embed_u32 at = 0u; at < EMBED_SIZEOF(aad); at++)
     {
-        aad[at] = (uint8_t)(at * 3u);
+        aad[at] = (embed_u8)(at * 3u);
     }
-    for (size_t at = 0u; at < sizeof key; at++)
+    for (embed_word at = 0u; at < EMBED_SIZEOF(key); at++)
     {
-        key[at] = (uint8_t)((at * 7u) + 1u);
+        key[at] = (embed_u8)((at * 7u) + 1u);
     }
-    for (size_t at = 0u; at < sizeof nonce; at++)
+    for (embed_word at = 0u; at < EMBED_SIZEOF(nonce); at++)
     {
-        nonce[at] = (uint8_t)at;
+        nonce[at] = (embed_u8)at;
     }
-    TEST_ASSERT_TRUE(aes_ccm.key(WORK, key, sizeof key));
-    for (size_t row = 0u; row < 3u; row++)
+    TEST_ASSERT_TRUE(aes_ccm.key(WORK, key, EMBED_SIZEOF(key)));
+    for (embed_u32 row = 0u; row < rows; row++)
     {
-        uint8_t text[3] = {1u, 2u, 3u};
-        uint8_t want[19];
-        uint8_t tag[16];
+        embed_u8 text[3] = {1u, 2u, 3u};
+        embed_u8 want[19];
+        embed_u8 tag[16];
         const AeadRecord record = {.nonce = nonce,
-                                   .nonce_len = sizeof nonce,
+                                   .nonce_len = EMBED_SIZEOF(nonce),
                                    .aad = aad,
-                                   .aad_len = lengths[row],
+                                   .aad_len = (embed_word)lengths[row],
                                    .in = text,
-                                   .len = sizeof text,
+                                   .len = EMBED_SIZEOF(text),
                                    .out = text};
         from_hex(want, sealed[row]);
         TEST_ASSERT_TRUE(aes_ccm.seal(WORK, &record, tag));
-        TEST_ASSERT_EQUAL_HEX8_ARRAY(want, text, sizeof text);
-        TEST_ASSERT_EQUAL_HEX8_ARRAY(want + 3, tag, sizeof tag);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(want, text, EMBED_SIZEOF(text));
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(want + 3, tag, EMBED_SIZEOF(tag));
     }
 }
 
@@ -221,24 +222,24 @@ void test_each_length_gives_the_values_of_openssl(void)
 // RFC 5116 sec 2.1: "partially encrypted or partially decrypted data MUST NOT be returned".
 void test_a_record_that_is_not_right_does_not_open(void)
 {
-    static const uint8_t key[16] = {1u, 2u, 3u};
-    uint8_t nonce[12] = {4u, 5u};
-    uint8_t aad[20] = {6u};
-    uint8_t cipher[33] = {7u};
-    uint8_t plain[33];
-    uint8_t tag[16];
+    static const embed_u8 key[16] = {1u, 2u, 3u};
+    embed_u8 nonce[12] = {4u, 5u};
+    embed_u8 aad[20] = {6u};
+    embed_u8 cipher[33] = {7u};
+    embed_u8 plain[33];
+    embed_u8 tag[16];
     AeadRecord record = {
         .nonce = nonce, .nonce_len = 12u, .aad = aad, .aad_len = 20u, .in = cipher, .len = 33u, .out = cipher};
-    TEST_ASSERT_TRUE(aes_ccm.key(WORK, key, sizeof key));
+    TEST_ASSERT_TRUE(aes_ccm.key(WORK, key, EMBED_SIZEOF(key)));
     TEST_ASSERT_TRUE(aes_ccm.seal(WORK, &record, tag));
     record.out = plain;
-    for (size_t bit = 0u; bit < 128u; bit++)
+    for (embed_word bit = 0u; bit < 128u; bit++)
     {
-        EMBED_CALL(memor.set, MemoriaCfg, .dst = plain, .val = 0x5A, .bytes = sizeof plain);
-        tag[bit / 8u] ^= (uint8_t)(1u << (bit % 8u));
+        EMBED_CALL(memor.set, MemoriaCfg, .dst = plain, .val = 0x5A, .bytes = EMBED_SIZEOF(plain));
+        tag[bit / 8u] ^= (embed_u8)(1u << (bit % 8u));
         TEST_ASSERT_FALSE(aes_ccm.open(WORK, &record, tag));
-        TEST_ASSERT_EACH_EQUAL_HEX8(0u, plain, sizeof plain);
-        tag[bit / 8u] ^= (uint8_t)(1u << (bit % 8u));
+        TEST_ASSERT_EACH_EQUAL_HEX8(0u, plain, EMBED_SIZEOF(plain));
+        tag[bit / 8u] ^= (embed_u8)(1u << (bit % 8u));
     }
     nonce[11] ^= 1u;
     TEST_ASSERT_FALSE(aes_ccm.open(WORK, &record, tag));
@@ -259,11 +260,11 @@ void test_a_record_that_is_not_right_does_not_open(void)
     TEST_ASSERT_EQUAL_HEX8(7u, plain[0]);
 }
 
-static void expect_refused(size_t nonce_len, size_t aad_len, size_t len)
+static void expect_refused(embed_word nonce_len, embed_word aad_len, embed_word len)
 {
-    static const uint8_t nonce[16] = {0u};
-    uint8_t text[4] = {1u, 2u, 3u, 4u};
-    uint8_t tag[16] = {9u};
+    static const embed_u8 nonce[16] = {0u};
+    embed_u8 text[4] = {1u, 2u, 3u, 4u};
+    embed_u8 tag[16] = {9u};
     const AeadRecord record = {
         .nonce = nonce, .nonce_len = nonce_len, .aad = text, .aad_len = aad_len, .in = text, .len = len, .out = text};
     TEST_ASSERT_FALSE(aes_ccm.seal(WORK, &record, tag));
@@ -280,14 +281,14 @@ static void expect_refused(size_t nonce_len, size_t aad_len, size_t len)
 // octets, in six or in ten.
 void test_the_length_in_front_of_the_associated_data(void)
 {
-    static const uint64_t lengths[6] = {1u, 0xFEFFu, 0xFF00u, 0xFFFFFFFFu, 0x100000000u, 0xFFFFFFFFFFFFFFFFu};
+    static const embed_u64 lengths[6] = {1u, 0xFEFFu, 0xFF00u, 0xFFFFFFFFu, 0x100000000u, 0xFFFFFFFFFFFFFFFFu};
     static const char *const heads[6] = {
         "0001", "feff", "fffe0000ff00", "fffeffffffff", "ffff0000000100000000", "ffffffffffffffffffff"};
-    for (size_t row = 0u; row < 6u; row++)
+    for (embed_word row = 0u; row < 6u; row++)
     {
-        uint8_t want[10];
-        uint8_t out[10];
-        const size_t len = from_hex(want, heads[row]);
+        embed_u8 want[10];
+        embed_u8 out[10];
+        const embed_word len = from_hex(want, heads[row]);
         TEST_ASSERT_EQUAL(len, idemip_aes_ccm_aad_head(out, lengths[row]));
         TEST_ASSERT_EQUAL_HEX8_ARRAY(want, out, len);
     }
@@ -298,25 +299,25 @@ void test_the_length_in_front_of_the_associated_data(void)
 // The count is in the first eight octets of the working set, and a new key starts it again.
 void test_a_key_has_a_last_call(void)
 {
-    static const uint8_t key[16] = {0u};
-    static const uint8_t nonce[12] = {0u};
-    uint8_t text[1] = {7u};
-    uint8_t tag[16];
+    static const embed_u8 key[16] = {0u};
+    static const embed_u8 nonce[12] = {0u};
+    embed_u8 text[1] = {7u};
+    embed_u8 tag[16];
     const AeadRecord record = {.nonce = nonce,
-                               .nonce_len = sizeof nonce,
+                               .nonce_len = EMBED_SIZEOF(nonce),
                                .aad = text,
                                .aad_len = 0u,
                                .in = text,
-                               .len = sizeof text,
+                               .len = EMBED_SIZEOF(text),
                                .out = text};
-    TEST_ASSERT_TRUE(aes_ccm.key(WORK, key, sizeof key));
+    TEST_ASSERT_TRUE(aes_ccm.key(WORK, key, EMBED_SIZEOF(key)));
     g_words[0] = IDEMIP_AES_CCM_CALLS_MAX - 7u;
     TEST_ASSERT_TRUE(aes_ccm.seal(WORK, &record, tag));
-    const uint8_t sealed = text[0];
+    const embed_u8 sealed = text[0];
     TEST_ASSERT_FALSE(aes_ccm.open(WORK, &record, tag));
     TEST_ASSERT_FALSE(aes_ccm.seal(WORK, &record, tag));
     TEST_ASSERT_EQUAL_HEX8(sealed, text[0]);
-    TEST_ASSERT_TRUE(aes_ccm.key(WORK, key, sizeof key));
+    TEST_ASSERT_TRUE(aes_ccm.key(WORK, key, EMBED_SIZEOF(key)));
     TEST_ASSERT_TRUE(aes_ccm.open(WORK, &record, tag));
     TEST_ASSERT_EQUAL_HEX8(7u, text[0]);
 }
@@ -326,23 +327,23 @@ void test_a_key_has_a_last_call(void)
 // seal.
 void test_a_tag_alone_does_not_open(void)
 {
-    static const uint8_t key[16] = {0u};
-    static const uint8_t nonce[12] = {0u};
-    static const uint8_t aad[4] = {1u, 2u, 3u, 4u};
-    uint8_t text[1] = {7u};
-    uint8_t tag[16];
+    static const embed_u8 key[16] = {0u};
+    static const embed_u8 nonce[12] = {0u};
+    static const embed_u8 aad[4] = {1u, 2u, 3u, 4u};
+    embed_u8 text[1] = {7u};
+    embed_u8 tag[16];
     AeadRecord record = {.nonce = nonce,
-                         .nonce_len = sizeof nonce,
+                         .nonce_len = EMBED_SIZEOF(nonce),
                          .aad = aad,
-                         .aad_len = sizeof aad,
+                         .aad_len = EMBED_SIZEOF(aad),
                          .in = text,
                          .len = 0u,
                          .out = text};
-    TEST_ASSERT_TRUE(aes_ccm.key(WORK, key, sizeof key));
+    TEST_ASSERT_TRUE(aes_ccm.key(WORK, key, EMBED_SIZEOF(key)));
     TEST_ASSERT_TRUE(aes_ccm.seal(WORK, &record, tag));
     TEST_ASSERT_FALSE(aes_ccm.open(WORK, &record, tag));
     TEST_ASSERT_EQUAL_HEX8(7u, text[0]);
-    record.len = sizeof text;
+    record.len = EMBED_SIZEOF(text);
     TEST_ASSERT_TRUE(aes_ccm.seal(WORK, &record, tag));
     TEST_ASSERT_TRUE(aes_ccm.open(WORK, &record, tag));
     TEST_ASSERT_EQUAL_HEX8(7u, text[0]);
@@ -354,12 +355,14 @@ void test_a_tag_alone_does_not_open(void)
 // RFC 5116 sec 2.1: "it MUST return an error code and it MUST NOT output any other information".
 void test_a_record_that_ccm_does_not_have(void)
 {
-    static const uint8_t key[16] = {0u};
-    TEST_ASSERT_TRUE(aes_ccm.key(WORK, key, sizeof key));
+    static const embed_u8 key[16] = {0u};
+    TEST_ASSERT_TRUE(aes_ccm.key(WORK, key, EMBED_SIZEOF(key)));
     expect_refused(6u, 0u, 4u);
     expect_refused(14u, 0u, 4u);
+#if EMBED_WORD_BITS > 16
     expect_refused(13u, 0u, 0x10000u);
     expect_refused(12u, 0u, 0x1000000u);
+#endif
 }
 
 // RFC 5116 sec 2.1: "For each AEAD algorithm, the length of K MUST be fixed."
@@ -368,7 +371,7 @@ void test_a_record_that_ccm_does_not_have(void)
 // particular data format for the keys provided as input."
 void test_a_key_of_another_length_is_a_refusal(void)
 {
-    static const uint8_t key[33] = {0u};
+    static const embed_u8 key[33] = {0u};
     TEST_ASSERT_FALSE(aes_ccm.key(WORK, key, 24u));
     TEST_ASSERT_FALSE(aes_ccm.key(WORK, key, 33u));
     TEST_ASSERT_TRUE(aes_ccm.key(WORK, key, 32u));

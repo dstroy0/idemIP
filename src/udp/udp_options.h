@@ -93,21 +93,21 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    uint32_t req;
-    uint32_t res;
-    uint32_t tsval;
-    uint32_t tsecr;
-    uint32_t frag_id;
-    uint16_t present;
-    uint16_t mds;
-    uint16_t mrds;
-    uint16_t exp_off;
-    uint16_t exp_len;
-    uint16_t frag_offset;
-    uint16_t rdos;
-    uint16_t frag_start;
-    uint16_t frag_len;
-    uint8_t mrds_segs;
+    embed_u32 req;
+    embed_u32 res;
+    embed_u32 tsval;
+    embed_u32 tsecr;
+    embed_u32 frag_id;
+    embed_u16 present;
+    embed_u16 mds;
+    embed_u16 mrds;
+    embed_u16 exp_off;
+    embed_u16 exp_len;
+    embed_u16 frag_offset;
+    embed_u16 rdos;
+    embed_u16 frag_start;
+    embed_u16 frag_len;
+    embed_u8 mrds_segs;
     embed_bool frag_last;
     embed_bool apc_failed;
     embed_bool nop_run;
@@ -142,8 +142,8 @@ EMBED_ENUM_BYTE(IdemIpUdpOptionsVerdict,
  */
 typedef struct
 {
-    const uint8_t *udp;
-    size_t len;
+    const embed_u8 *udp;
+    embed_word len;
     embed_bool reassembled;
 } UdpOptionsReadArgs;
 
@@ -163,12 +163,12 @@ typedef struct
  */
 typedef struct
 {
-    uint8_t *udp;
-    size_t cap;
+    embed_u8 *udp;
+    embed_word cap;
     const UdpOptions *set;
-    const uint8_t *frag_data;
-    size_t frag_len;
-    size_t min_len;
+    const embed_u8 *frag_data;
+    embed_word frag_len;
+    embed_word min_len;
     embed_bool no_ocs;
 } UdpOptionsBuildArgs;
 
@@ -186,9 +186,9 @@ typedef struct
 typedef struct
 {
     IdemIpUdpOptionsVerdict (*read)(const UdpOptionsReadArgs *args, UdpOptions *out);
-    size_t (*build)(const UdpOptionsBuildArgs *args);
-    size_t (*size)(const UdpOptions *set);
-    uint32_t (*crc32c)(const uint8_t *data, size_t len);
+    embed_word (*build)(const UdpOptionsBuildArgs *args);
+    embed_word (*size)(const UdpOptions *set);
+    embed_u32 (*crc32c)(const embed_u8 *data, embed_word len);
 } UdpOptionsNs;
 EMBED_TABLE_LAYOUT(UdpOptionsNs, read, build, size, crc32c);
 
@@ -209,10 +209,10 @@ IdemIpUdpOptionsVerdict idemip_udp_options_read(const UdpOptionsReadArgs *args, 
  * @return The octets of the IP payload. Zero when they do not fit, for a FRAG option on a datagram with user data, for
  * a terminal fragment whose RDOS is not in the original datagram, and for @c no_ocs with a UDP checksum.
  */
-size_t idemip_udp_options_build(const UdpOptionsBuildArgs *args);
+embed_word idemip_udp_options_build(const UdpOptionsBuildArgs *args);
 
 /** @brief The octets that the options of @p set take in a datagram, with no OCS and no alignment ahead of them. */
-size_t idemip_udp_options_size(const UdpOptions *set);
+embed_word idemip_udp_options_size(const UdpOptions *set);
 
 /**
  * @brief The CRC32c of RFC 9868 sec 11.3, "as used for iSCSI".
@@ -221,7 +221,7 @@ size_t idemip_udp_options_size(const UdpOptions *set);
  * @param len  their count
  * @return The CRC as a number. The option has its low octet first, which is the order of RFC 7143 sec A.4.
  */
-uint32_t idemip_udp_options_crc32c(const uint8_t *data, size_t len);
+embed_u32 idemip_udp_options_crc32c(const embed_u8 *data, embed_word len);
 
 EMBED_TABLE_STORAGE UdpOptionsNs udp_options EMBED_UNUSED = {
     .read = idemip_udp_options_read,

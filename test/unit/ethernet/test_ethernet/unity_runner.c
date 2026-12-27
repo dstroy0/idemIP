@@ -92,16 +92,16 @@ int main(void)
   run_test(test_header_is_two_addresses_then_a_type_code, "test_header_is_two_addresses_then_a_type_code", 97);
   run_test(test_addresses_are_read_in_place, "test_addresses_are_read_in_place", 109);
   run_test(test_type_code_reads_the_same_at_any_frame_address, "test_type_code_reads_the_same_at_any_frame_address", 122);
-  run_test(test_build_writes_exactly_the_header, "test_build_writes_exactly_the_header", 135);
-  run_test(test_build_then_parse_round_trips, "test_build_then_parse_round_trips", 144);
-  run_test(test_broadcast_address_is_all_ones, "test_broadcast_address_is_all_ones", 156);
-  run_test(test_a_broadcast_destination_is_recognized_in_a_frame, "test_a_broadcast_destination_is_recognized_in_a_frame", 175);
-  run_test(test_min_payload_is_46_octets, "test_min_payload_is_46_octets", 185);
-  run_test(test_max_payload_is_1500_octets, "test_max_payload_is_1500_octets", 199);
-  run_test(test_pad_zeroes_the_shortfall, "test_pad_zeroes_the_shortfall", 208);
-  run_test(test_a_full_length_payload_is_not_padded, "test_a_full_length_payload_is_not_padded", 229);
-  run_test(test_payload_follows_the_header, "test_payload_follows_the_header", 246);
-  run_test(test_the_snap_header_is_read_octet_by_octet, "test_the_snap_header_is_read_octet_by_octet", 257);
+  run_test(test_build_writes_exactly_the_header, "test_build_writes_exactly_the_header", 136);
+  run_test(test_build_then_parse_round_trips, "test_build_then_parse_round_trips", 145);
+  run_test(test_broadcast_address_is_all_ones, "test_broadcast_address_is_all_ones", 157);
+  run_test(test_a_broadcast_destination_is_recognized_in_a_frame, "test_a_broadcast_destination_is_recognized_in_a_frame", 176);
+  run_test(test_min_payload_is_46_octets, "test_min_payload_is_46_octets", 186);
+  run_test(test_max_payload_is_1500_octets, "test_max_payload_is_1500_octets", 200);
+  run_test(test_pad_zeroes_the_shortfall, "test_pad_zeroes_the_shortfall", 209);
+  run_test(test_a_full_length_payload_is_not_padded, "test_a_full_length_payload_is_not_padded", 230);
+  run_test(test_payload_follows_the_header, "test_payload_follows_the_header", 247);
+  run_test(test_the_snap_header_is_read_octet_by_octet, "test_the_snap_header_is_read_octet_by_octet", 258);
 
   return UNITY_END();
 }

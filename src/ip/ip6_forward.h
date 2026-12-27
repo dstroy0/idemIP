@@ -118,12 +118,12 @@ EMBED_ENUM_BYTE(IdemIpIp6ForwardReason, IDEMIP_IP6_FORWARD_R_OK = 0, IDEMIP_IP6_
  */
 typedef struct
 {
-    const uint8_t *hdr;
-    size_t len;
-    const uint8_t *next_hop;
-    uint16_t out_mtu;
-    uint8_t in_netif;
-    uint8_t out_netif;
+    const embed_u8 *hdr;
+    embed_word len;
+    const embed_u8 *next_hop;
+    embed_u16 out_mtu;
+    embed_u8 in_netif;
+    embed_u8 out_netif;
     embed_bool routed;
     embed_bool ll_multicast;
     embed_bool ll_broadcast;
@@ -159,16 +159,16 @@ typedef struct
 {
     Ip6ForwardArgs fwd_args;
 
-    const uint8_t *next_hop;
-    const uint8_t *redirect_target;
-    uint32_t mtu;
+    const embed_u8 *next_hop;
+    const embed_u8 *redirect_target;
+    embed_u32 mtu;
     IdemIpStatus status;
     IdemIpIp6ForwardAction action;
     IdemIpIp6ForwardReason reason;
-    uint8_t hop_limit;
-    uint8_t netif;
-    uint8_t icmp_type;
-    uint8_t icmp_code;
+    embed_u8 hop_limit;
+    embed_u8 netif;
+    embed_u8 icmp_type;
+    embed_u8 icmp_code;
     embed_bool icmp;
     embed_bool redirect;
 } Ip6ForwardIo;
@@ -182,7 +182,7 @@ typedef struct
 
 #define IDEMIP_IP6_FORWARD_OFF_IO 0u ///< the operand and result block
 #define IDEMIP_IP6_FORWARD_OFF_CTX                                                                                     \
-    IDEMIP_ROUND_UP(IDEMIP_IP6_FORWARD_OFF_IO + sizeof(Ip6ForwardIo), IDEMIP_ALIGN) ///< the mark
+    IDEMIP_ROUND_UP(IDEMIP_IP6_FORWARD_OFF_IO + EMBED_SIZEOF(Ip6ForwardIo), IDEMIP_ALIGN) ///< the mark
 
 /** @brief The operand block, at its offset in the caller's borrow. */
 #define IDEMIP_IP6_FORWARD_IO(w) ((Ip6ForwardIo *)(void *)((w) + IDEMIP_IP6_FORWARD_OFF_IO))
@@ -221,15 +221,15 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const decide)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const decide)(embed_u8 *work);
 } Ip6ForwardNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
 // entry reads is an operand in the block at offset zero, or a region of the borrow
 // at a fixed offset.
-void idemip_ip6_forward_clear(uint8_t *work);
-void idemip_ip6_forward_decide(uint8_t *work);
+void idemip_ip6_forward_clear(embed_u8 *work);
+void idemip_ip6_forward_decide(embed_u8 *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.

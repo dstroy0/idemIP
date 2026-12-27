@@ -16,8 +16,8 @@
 #ifndef IDEMIP_PHY_H
 #define IDEMIP_PHY_H
 
-#include "src/ethernet/mii.h"
 #include "src/ethernet/ethernet_defines.h"
+#include "src/ethernet/mii.h"
 
 #if IDEMIP_ENABLE_ETHERNET
 
@@ -35,9 +35,9 @@ typedef enum IDEMIP_ENUM_PACKED
 /** @brief What the link reports about itself. */
 typedef struct
 {
-    IdemIpPhySpeed speed;    ///< negotiated rate; NONE while the link is down
-    embed_bool full_duplex;  ///< true when the link negotiated full duplex
-    embed_bool up;           ///< true once the link is usable
+    IdemIpPhySpeed speed;   ///< negotiated rate; NONE while the link is down
+    embed_bool full_duplex; ///< true when the link negotiated full duplex
+    embed_bool up;          ///< true once the link is usable
 } IdemIpPhyLink;
 
 /**
@@ -64,43 +64,43 @@ typedef struct
 typedef struct
 {
     IdemIpPhyLink (*link)(void);
-    const uint8_t *(*mac)(void);
+    const embed_u8 *(*mac)(void);
 
-    size_t (*rx_claim)(const uint8_t **frame);
+    embed_word (*rx_claim)(const embed_u8 **frame);
     void (*rx_open)(void);
-    void (*rx_release)(const uint8_t *frame);
-    uint8_t *(*tx_claim)(size_t len);
-    embed_bool (*tx_commit)(size_t len);
+    void (*rx_release)(const embed_u8 *frame);
+    embed_u8 *(*tx_claim)(embed_word len);
+    embed_bool (*tx_commit)(embed_word len);
 
     // No-ops on a part without a data cache. Both are required: a null one is refused at bind
     // rather than tested on every frame.
-    void (*cache_invalidate)(const void *p, size_t len);
-    void (*cache_clean)(const void *p, size_t len);
+    void (*cache_invalidate)(const void *p, embed_word len);
+    void (*cache_clean)(const void *p, embed_word len);
 
     // Clause 22 management. The driver owns the MDC/MDIO timing, this layer owns what the
     // registers mean. Both address fields are 5 bits on the wire.
-    embed_bool (*mdio_read)(uint8_t phy_addr, uint8_t reg, uint16_t *out);
-    embed_bool (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);
+    embed_bool (*mdio_read)(embed_u8 phy_addr, embed_u8 reg, embed_u16 *out);
+    embed_bool (*mdio_write)(embed_u8 phy_addr, embed_u8 reg, embed_u16 val);
 } IdemIpPhyDriver;
 
 /** @brief What bind takes. */
 typedef struct
 {
     const IdemIpPhyDriver *drv;
-    uint8_t addr; ///< the Clause 22 management address, 0 through 31
+    embed_u8 addr; ///< the Clause 22 management address, 0 through 31
 } PhyBindArgs;
 
 /** @brief What a transmit claim takes. */
 typedef struct
 {
-    size_t len;
+    embed_word len;
 } PhyTxArgs;
 
 /** @brief What a register access takes. */
 typedef struct
 {
-    uint8_t reg;
-    uint16_t val; ///< what write sends; unread by read
+    embed_u8 reg;
+    embed_u16 val; ///< what write sends; unread by read
 } PhyRegArgs;
 
 /**
@@ -130,11 +130,11 @@ typedef struct
 
     IdemIpStatus status;
     IdemIpPhyLink link;
-    const uint8_t *mac;
-    const uint8_t *frame;
-    size_t len;
-    uint8_t *tx;
-    uint16_t reg;
+    const embed_u8 *mac;
+    const embed_u8 *frame;
+    embed_word len;
+    embed_u8 *tx;
+    embed_u16 reg;
 } PhyIo;
 
 // ---------------------------------------------------------------------------
@@ -144,7 +144,7 @@ typedef struct
 // compile-time offset, so nothing is derived at runtime.
 
 #define IDEMIP_PHY_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_PHY_OFF_CTX (IDEMIP_PHY_OFF_IO + IDEMIP_ROUND_UP(sizeof(PhyIo), IDEMIP_ALIGN))
+#define IDEMIP_PHY_OFF_CTX (IDEMIP_PHY_OFF_IO + IDEMIP_ROUND_UP(EMBED_SIZEOF(PhyIo), IDEMIP_ALIGN))
 
 /** @brief The operand block, at its offset in the caller's borrow. */
 #define IDEMIP_PHY_IO(w) ((PhyIo *)(void *)((w) + IDEMIP_PHY_OFF_IO))
@@ -184,27 +184,27 @@ typedef struct
  */
 typedef struct
 {
-    void (*const bind)(uint8_t *work);
-    void (*const poll_link)(uint8_t *work);
-    void (*const rx_claim)(uint8_t *work);
-    void (*const rx_release)(uint8_t *work);
-    void (*const tx_claim)(uint8_t *work);
-    void (*const tx_commit)(uint8_t *work);
-    void (*const mdio_read)(uint8_t *work);
-    void (*const mdio_write)(uint8_t *work);
+    void (*const bind)(embed_u8 *work);
+    void (*const poll_link)(embed_u8 *work);
+    void (*const rx_claim)(embed_u8 *work);
+    void (*const rx_release)(embed_u8 *work);
+    void (*const tx_claim)(embed_u8 *work);
+    void (*const tx_commit)(embed_u8 *work);
+    void (*const mdio_read)(embed_u8 *work);
+    void (*const mdio_write)(embed_u8 *work);
 } PhyNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
 // entry reads is an operand in the block at offset zero, or a region of the borrow
 // at a fixed offset.
-void idemip_phy_bind(uint8_t *work);
-void idemip_phy_poll_link(uint8_t *work);
-void idemip_phy_rx_claim(uint8_t *work);
-void idemip_phy_rx_release(uint8_t *work);
-void idemip_phy_tx_claim(uint8_t *work);
-void idemip_phy_tx_commit(uint8_t *work);
-void idemip_phy_mdio_read(uint8_t *work);
-void idemip_phy_mdio_write(uint8_t *work);
+void idemip_phy_bind(embed_u8 *work);
+void idemip_phy_poll_link(embed_u8 *work);
+void idemip_phy_rx_claim(embed_u8 *work);
+void idemip_phy_rx_release(embed_u8 *work);
+void idemip_phy_tx_claim(embed_u8 *work);
+void idemip_phy_tx_commit(embed_u8 *work);
+void idemip_phy_mdio_read(embed_u8 *work);
+void idemip_phy_mdio_write(embed_u8 *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.

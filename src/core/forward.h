@@ -47,16 +47,16 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    uint8_t *stats;
-    uint8_t *netif;
-    uint8_t *output;
+    embed_u8 *stats;
+    embed_u8 *netif;
+    embed_u8 *output;
 #if IDEMIP_ENABLE_IPV4
-    uint8_t *ip4_addr;
-    uint8_t *ip4_route;
-    uint8_t *ip4_forward;
+    embed_u8 *ip4_addr;
+    embed_u8 *ip4_route;
+    embed_u8 *ip4_forward;
 #endif
 #if IDEMIP_ENABLE_IPV6
-    uint8_t *ip6_forward;
+    embed_u8 *ip6_forward;
 #endif
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
     IdemIpIp4OptionRule source_route;
@@ -81,7 +81,7 @@ typedef struct
 typedef struct
 {
 #if IDEMIP_ENABLE_IPV6
-    uint8_t *nd6;
+    embed_u8 *nd6;
 #endif
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_REVERSE_PATH
     embed_bool check_source;
@@ -90,7 +90,7 @@ typedef struct
 #if IDEMIP_ENABLE_IPV6 && IDEMIP_ENABLE_IP6_REVERSE_PATH
     embed_bool check_source6;
 #endif
-    uint8_t index;
+    embed_u8 index;
 } ForwardIfArgs;
 
 /**
@@ -105,10 +105,10 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *datagram;
-    const uint8_t *link_dst;
-    uint32_t now_ms;
-    uint8_t netif;
+    const embed_u8 *datagram;
+    const embed_u8 *link_dst;
+    embed_u32 now_ms;
+    embed_u8 netif;
     embed_bool source_routed;
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
     Ip4SecurityLabel label;
@@ -136,13 +136,13 @@ typedef struct
     ForwardInputArgs input_args;
 
 #if IDEMIP_ENABLE_IPV6
-    const uint8_t *owed_target;
-    const uint8_t *owed_target_ll;
+    const embed_u8 *owed_target;
+    const embed_u8 *owed_target_ll;
 #endif
-    uint32_t owed_word;
+    embed_u32 owed_word;
     IdemIpStatus status;
-    uint8_t owed_type;
-    uint8_t owed_code;
+    embed_u8 owed_type;
+    embed_u8 owed_code;
     embed_bool owed;
 } ForwardIo;
 
@@ -151,9 +151,10 @@ typedef struct
 // ---------------------------------------------------------------------------
 
 #define IDEMIP_FORWARD_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_FORWARD_OFF_CTX IDEMIP_ROUND_UP(IDEMIP_FORWARD_OFF_IO + sizeof(ForwardIo), IDEMIP_ALIGN)
+#define IDEMIP_FORWARD_OFF_CTX IDEMIP_ROUND_UP(IDEMIP_FORWARD_OFF_IO + EMBED_SIZEOF(ForwardIo), IDEMIP_ALIGN)
 #define IDEMIP_FORWARD_OFF_IFS IDEMIP_FORWARD_CTX_BYTES ///< what if_bind took
-#define IDEMIP_FORWARD_OFF_END (IDEMIP_FORWARD_OFF_IFS + ((size_t)IDEMIP_NETIF_COUNT << IDEMIP_FORWARD_IF_ENTRY_SHIFT))
+#define IDEMIP_FORWARD_OFF_END                                                                                         \
+    (IDEMIP_FORWARD_OFF_IFS + ((embed_word)IDEMIP_NETIF_COUNT << IDEMIP_FORWARD_IF_ENTRY_SHIFT))
 
 /** @brief The operand block, at its offset in the caller's borrow. */
 #define IDEMIP_FORWARD_IO(w) ((ForwardIo *)(void *)((w) + IDEMIP_FORWARD_OFF_IO))
@@ -176,16 +177,16 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const bind)(uint8_t *work);
-    void (*const if_bind)(uint8_t *work);
-    void (*const input)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const bind)(embed_u8 *work);
+    void (*const if_bind)(embed_u8 *work);
+    void (*const input)(embed_u8 *work);
 } ForwardNs;
 
-void idemip_forward_clear(uint8_t *work);
-void idemip_forward_bind(uint8_t *work);
-void idemip_forward_if_bind(uint8_t *work);
-void idemip_forward_input(uint8_t *work);
+void idemip_forward_clear(embed_u8 *work);
+void idemip_forward_bind(embed_u8 *work);
+void idemip_forward_if_bind(embed_u8 *work);
+void idemip_forward_input(embed_u8 *work);
 
 /** @brief The one symbol this module exports. Immutable, so it costs no RAM. */
 EMBED_TABLE_STORAGE ForwardNs Forward EMBED_UNUSED = {.clear = idemip_forward_clear,

@@ -20,32 +20,32 @@ void tearDown(void)
 }
 
 // The working set, on a word so the planes are aligned.
-static uint64_t g_words[(IDEMIP_AES_CMAC_WORK_BYTES + 7u) / 8u];
-#define WORK ((uint8_t *)(void *)g_words)
+static embed_u64 g_words[(IDEMIP_AES_CMAC_WORK_BYTES + 7u) / 8u];
+#define WORK ((embed_u8 *)(void *)g_words)
 
 // One octet of a value that the document prints as hexadecimal text.
-static uint8_t hex_octet(const char *hex, size_t at)
+static embed_u8 hex_octet(const char *hex, embed_word at)
 {
-    uint8_t value = 0u;
-    for (size_t digit = 0u; digit < 2u; digit++)
+    embed_u8 value = 0u;
+    for (embed_word digit = 0u; digit < 2u; digit++)
     {
         const char glyph = hex[(at * 2u) + digit];
-        value = (uint8_t)((value << 4) | (uint8_t)((glyph <= '9') ? (glyph - '0') : (glyph - 'a' + 10)));
+        value = (embed_u8)((value << 4) | (embed_u8)((glyph <= '9') ? (glyph - '0') : (glyph - 'a' + 10)));
     }
     return value;
 }
 
-static void expect_hex(const char *hex, const uint8_t *got, size_t len)
+static void expect_hex(const char *hex, const embed_u8 *got, embed_word len)
 {
-    for (size_t at = 0u; at < len; at++)
+    for (embed_word at = 0u; at < len; at++)
     {
         TEST_ASSERT_EQUAL_HEX8(hex_octet(hex, at), got[at]);
     }
 }
 
-static void from_hex(uint8_t *out, const char *hex, size_t len)
+static void from_hex(embed_u8 *out, const char *hex, embed_word len)
 {
-    for (size_t at = 0u; at < len; at++)
+    for (embed_word at = 0u; at < len; at++)
     {
         out[at] = hex_octet(hex, at);
     }
@@ -53,7 +53,7 @@ static void from_hex(uint8_t *out, const char *hex, size_t len)
 
 typedef struct
 {
-    size_t len;
+    embed_word len;
     const char *mac;
 } CmacVector;
 
@@ -72,19 +72,19 @@ static const CmacVector g_rfc4493[4] = {
 // do not change its MAC. The key is the one that FIPS 197 sec A.1 expands.
 void test_rfc4493_sec4_the_four_examples(void)
 {
-    uint8_t key[16];
-    uint8_t msg[64];
-    from_hex(key, RFC4493_KEY, sizeof key);
-    from_hex(msg, RFC4493_MSG, sizeof msg);
-    for (size_t i = 0u; i < 4u; i++)
+    embed_u8 key[16];
+    embed_u8 msg[64];
+    from_hex(key, RFC4493_KEY, EMBED_SIZEOF(key));
+    from_hex(msg, RFC4493_MSG, EMBED_SIZEOF(msg));
+    for (embed_word i = 0u; i < 4u; i++)
     {
-        for (size_t part = 1u; part <= 64u; part++)
+        for (embed_word part = 1u; part <= 64u; part++)
         {
-            const size_t len = g_rfc4493[i].len;
+            const embed_word len = g_rfc4493[i].len;
             aes_cmac.begin(WORK, key);
-            for (size_t at = 0u; at < len; at += part)
+            for (embed_word at = 0u; at < len; at += part)
             {
-                aes_cmac.take(WORK, msg + at, (part < len - at) ? part : (len - at));
+                aes_cmac.take(WORK, msg + at, (embed_word)((part < len - at) ? part : (len - at)));
             }
             expect_hex(g_rfc4493[i].mac, aes_cmac.finish(WORK), IDEMIP_AES_CMAC_LEN);
         }
@@ -101,17 +101,17 @@ static const CmacVector g_openssl[7] = {
 
 void test_other_keys_and_lengths_match_openssl(void)
 {
-    static uint8_t msg[1000];
-    uint8_t key[16];
-    for (size_t at = 0u; at < sizeof msg; at++)
+    static embed_u8 msg[1000];
+    embed_u8 key[16];
+    for (embed_word at = 0u; at < EMBED_SIZEOF(msg); at++)
     {
-        msg[at] = (uint8_t)((at * 7u) + 3u);
+        msg[at] = (embed_u8)((at * 7u) + 3u);
     }
-    for (size_t i = 0u; i < 7u; i++)
+    for (embed_word i = 0u; i < 7u; i++)
     {
-        for (size_t at = 0u; at < sizeof key; at++)
+        for (embed_word at = 0u; at < EMBED_SIZEOF(key); at++)
         {
-            key[at] = (uint8_t)((g_openssl[i].len * 13u) + (at * 29u));
+            key[at] = (embed_u8)((g_openssl[i].len * 13u) + (at * 29u));
         }
         aes_cmac.begin(WORK, key);
         aes_cmac.take(WORK, msg, g_openssl[i].len);

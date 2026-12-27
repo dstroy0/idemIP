@@ -21,11 +21,11 @@ typedef struct
     IdemIpTcpAoAlg alg;
     embed_bool skip_options;
     embed_bool from_server;
-    uint8_t ip_version;
-    uint32_t client_isn;
-    uint32_t server_isn;
-    uint16_t len;
-    uint8_t packet[176];
+    embed_u8 ip_version;
+    embed_u32 client_isn;
+    embed_u32 server_isn;
+    embed_u16 len;
+    embed_u8 packet[176];
 } AoPacket;
 
 static const AoPacket g_packets[] = {

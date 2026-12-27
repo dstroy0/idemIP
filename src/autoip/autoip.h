@@ -71,9 +71,9 @@ EMBED_ENUM_BYTE(IdemIpAutoIpState,
  */
 typedef struct
 {
-    const uint8_t *mac;
-    uint32_t rand;
-    uint32_t now_ms;
+    const embed_u8 *mac;
+    embed_u32 rand;
+    embed_u32 now_ms;
 } AutoIpStartArgs;
 
 /**
@@ -88,15 +88,15 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t rand;
-    uint32_t now_ms;
+    embed_u32 rand;
+    embed_u32 now_ms;
 } AutoIpConflictArgs;
 
 /** @brief What a sweep takes: the millisecond clock every deadline is compared against. */
 typedef struct
 {
-    uint32_t now_ms;
-    uint32_t rand;
+    embed_u32 now_ms;
+    embed_u32 rand;
 } AutoIpTickArgs;
 
 /**
@@ -123,12 +123,12 @@ typedef struct
     AutoIpConflictArgs conflict_args;
     AutoIpTickArgs tick_args;
 
-    uint32_t ipaddr;
-    uint32_t netmask;
-    uint32_t deadline_ms;
+    embed_u32 ipaddr;
+    embed_u32 netmask;
+    embed_u32 deadline_ms;
     IdemIpStatus status;
     IdemIpAutoIpState state;
-    uint8_t tried;
+    embed_u8 tried;
     embed_bool claim;
 } AutoIpIo;
 
@@ -143,7 +143,7 @@ typedef struct
 // block and the context together, the way IDEMIP_PHY_BORROW covers both.
 
 #define IDEMIP_AUTOIP_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_AUTOIP_OFF_CTX (IDEMIP_AUTOIP_OFF_IO + IDEMIP_ROUND_UP(sizeof(AutoIpIo), IDEMIP_ALIGN))
+#define IDEMIP_AUTOIP_OFF_CTX (IDEMIP_AUTOIP_OFF_IO + IDEMIP_ROUND_UP(EMBED_SIZEOF(AutoIpIo), IDEMIP_ALIGN))
 #define IDEMIP_AUTOIP_OFF_END (IDEMIP_AUTOIP_OFF_IO + IDEMIP_AUTOIP_CTX_BYTES)
 
 /** @brief The operand block, at its offset in the caller's borrow. */
@@ -182,23 +182,23 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const start)(uint8_t *work);
-    void (*const conflict)(uint8_t *work);
-    void (*const bound)(uint8_t *work);
-    void (*const stop)(uint8_t *work);
-    void (*const tick)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const start)(embed_u8 *work);
+    void (*const conflict)(embed_u8 *work);
+    void (*const bound)(embed_u8 *work);
+    void (*const stop)(embed_u8 *work);
+    void (*const tick)(embed_u8 *work);
 } AutoIpNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
 // entry reads is an operand in the block at offset zero, or a region of the borrow
 // at a fixed offset.
-void idemip_autoip_clear(uint8_t *work);
-void idemip_autoip_start(uint8_t *work);
-void idemip_autoip_conflict(uint8_t *work);
-void idemip_autoip_bound(uint8_t *work);
-void idemip_autoip_stop(uint8_t *work);
-void idemip_autoip_tick(uint8_t *work);
+void idemip_autoip_clear(embed_u8 *work);
+void idemip_autoip_start(embed_u8 *work);
+void idemip_autoip_conflict(embed_u8 *work);
+void idemip_autoip_bound(embed_u8 *work);
+void idemip_autoip_stop(embed_u8 *work);
+void idemip_autoip_tick(embed_u8 *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.

@@ -23,7 +23,7 @@ typedef struct
 {
     IdemIpClock *clk;      /**< The clock a call writes. */
     const IdemIpClock *ro; /**< The clock a reading is taken from. */
-    uint32_t now_ms;       /**< The caller's millisecond reading. */
+    embed_u32 now_ms;      /**< The caller's millisecond reading. */
 } ClockCtx;
 
 /**
@@ -58,13 +58,13 @@ EMBED_INLINE void clock_open(const ClockCtx *c)
 }
 
 /** @brief now(): the caller's latest millisecond reading, verbatim. Wraps; not the epoch. */
-EMBED_INLINE uint32_t clock_now(const ClockCtx *c)
+EMBED_INLINE embed_u32 clock_now(const ClockCtx *c)
 {
     return c->ro->reading;
 }
 
 /** @brief stamp(): the reading that this pass opened on. */
-EMBED_INLINE uint32_t clock_stamp(const ClockCtx *c)
+EMBED_INLINE embed_u32 clock_stamp(const ClockCtx *c)
 {
     return c->ro->stamp;
 }
@@ -77,7 +77,7 @@ EMBED_INLINE uint32_t clock_stamp(const ClockCtx *c)
  * Both are readings of the caller, and the difference is unsigned, so a wrap between them
  * subtracts out.
  */
-EMBED_INLINE uint32_t clock_elapsed(const ClockCtx *c)
+EMBED_INLINE embed_u32 clock_elapsed(const ClockCtx *c)
 {
     return (c->ro->reading - c->ro->stamp);
 }
@@ -96,7 +96,7 @@ EMBED_INLINE IdemIpMs clock_epoch(const ClockCtx *c)
    every call from another translation unit is a load of the table, a load of the entry, and an
    indirect call it cannot see through. */
 
-IdemIpMs idemip_clock_refresh(IdemIpClock *c, uint32_t now_ms)
+IdemIpMs idemip_clock_refresh(IdemIpClock *c, embed_u32 now_ms)
 {
     return EMBED_CALL(clock_refresh, ClockCtx, .clk = c, .now_ms = now_ms);
 }
@@ -106,17 +106,17 @@ void idemip_clock_open(IdemIpClock *c)
     EMBED_CALL(clock_open, ClockCtx, .clk = c);
 }
 
-uint32_t idemip_clock_now(const IdemIpClock *c)
+embed_u32 idemip_clock_now(const IdemIpClock *c)
 {
     return EMBED_CALL(clock_now, ClockCtx, .ro = c);
 }
 
-uint32_t idemip_clock_stamp(const IdemIpClock *c)
+embed_u32 idemip_clock_stamp(const IdemIpClock *c)
 {
     return EMBED_CALL(clock_stamp, ClockCtx, .ro = c);
 }
 
-uint32_t idemip_clock_elapsed(const IdemIpClock *c)
+embed_u32 idemip_clock_elapsed(const IdemIpClock *c)
 {
     return EMBED_CALL(clock_elapsed, ClockCtx, .ro = c);
 }

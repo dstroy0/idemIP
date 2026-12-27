@@ -32,21 +32,21 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    uint16_t id;
-    uint16_t src_port;
-    uint16_t type;
-    uint16_t qclass;
-    uint32_t deadline_ms;
-    uint8_t server;
-    uint8_t retries;
-    uint8_t name; ///< the name region this question asked about
+    embed_u16 id;
+    embed_u16 src_port;
+    embed_u16 type;
+    embed_u16 qclass;
+    embed_u32 deadline_ms;
+    embed_u8 server;
+    embed_u8 retries;
+    embed_u8 name; ///< the name region this question asked about
     IdemIpDnsQueryState state;
     /** The RFC 1035 sec 4.1.1 RCODE the last response to it carried, with the RFC 6891 sec 6.1.3
      *  EXTENDED-RCODE above it. */
-    uint16_t rcode;
+    embed_u16 rcode;
     /** RFC 5452 sec 9.1 matches a response's "Destination address against query source address", so
      *  the address the question's datagram left from is kept here for that comparison. */
-    uint8_t local[IDEMIP_DNS_ADDR_LEN];
+    embed_u8 local[IDEMIP_DNS_ADDR_LEN];
     embed_bool local_set;
     /** RFC 1123 sec 6.1.3.3 (2): the tries ran out with no response at all, as against a question a
      *  server answered with NXDOMAIN or with no record of the type. */
@@ -62,72 +62,72 @@ typedef struct
     /** RFC 1035 sec 4.1.3 has an answer with a TTL of zero for the transaction in progress alone. The question holds it
      *  for one lookup. */
     embed_bool once;
-    uint8_t row;   ///< with type PTR, the place of the name in its answer
-    uint8_t count; ///< the addresses in the row of this question
+    embed_u8 row;   ///< with type PTR, the place of the name in its answer
+    embed_u8 count; ///< the addresses in the row of this question
     embed_bool more;
-    uint8_t pad[21];
+    embed_u8 pad[21];
 } DnsQuery;
 
 // One cached answer: the count of its addresses, the RFC 1035 sec 4.1.3 TTL it was given, and the deadline that TTL
 // runs out at.
 typedef struct
 {
-    uint32_t expire_ms;
-    uint32_t ttl_s;
-    uint16_t type;
-    uint8_t name;
+    embed_u32 expire_ms;
+    embed_u32 ttl_s;
+    embed_u16 type;
+    embed_u8 name;
     IdemIpDnsEntryState state;
     embed_bool ipv6;
-    uint8_t rcode; ///< the sec 4.1.1 RCODE a negative entry holds, zero for the no-record case
-    uint8_t count;
+    embed_u8 rcode; ///< the sec 4.1.1 RCODE a negative entry holds, zero for the no-record case
+    embed_u8 count;
     embed_bool more;
-    uint8_t pad[16];
+    embed_u8 pad[16];
 } DnsEntry;
 
 // What the answer section gives: @p room places of IDEMIP_DNS_ADDR_LEN octets at @p out, or one name.
 typedef struct
 {
-    uint8_t *out;
-    uint32_t ttl;
-    uint8_t room;
-    uint8_t count;
+    embed_u8 *out;
+    embed_u32 ttl;
+    embed_u8 room;
+    embed_u8 count;
     embed_bool more;
 } DnsTaken;
 
 // One server, from DHCP option 6, RFC 3646 sec 3, or RFC 8106 RDNSS.
 typedef struct
 {
-    uint8_t addr[IDEMIP_DNS_ADDR_LEN];
-    uint32_t zone;
-    uint16_t port;
+    embed_u8 addr[IDEMIP_DNS_ADDR_LEN];
+    embed_u32 zone;
+    embed_u16 port;
     embed_bool ipv6;
     embed_bool used;
-    uint8_t pad[8];
+    embed_u8 pad[8];
 } DnsServer;
 
 // The running context, outside every table.
 typedef struct
 {
     const IdemIpDnsCfg *cfg;
-    uint8_t first; ///< the server that answered last, or 0 after a change of the table
+    embed_u8 first; ///< the server that answered last, or 0 after a change of the table
 } DnsCtx;
 
 // Where this unit's context sits, as a compile-time fact: on the alignment, and inside what
 // holds it. common.h's IDEMIP_ASSERT_REGION states both.
-IDEMIP_ASSERT_REGION(IDEMIP_DNS_OFF_CTX, sizeof(DnsCtx), IDEMIP_DNS_OFF_ENTRIES, "dns's context");
+IDEMIP_ASSERT_REGION(IDEMIP_DNS_OFF_CTX, EMBED_SIZEOF(DnsCtx), IDEMIP_DNS_OFF_ENTRIES, "dns's context");
 
 // An index is a shift, so every entry width is a power of two and the struct is padded to it.
-EMBED_STATIC_ASSERT(sizeof(DnsQuery) == (1u << IDEMIP_DNS_QUERY_ENTRY_SHIFT),
+EMBED_STATIC_ASSERT(EMBED_SIZEOF(DnsQuery) == (1u << IDEMIP_DNS_QUERY_ENTRY_SHIFT),
                     "DnsQuery is not 1 << IDEMIP_DNS_QUERY_ENTRY_SHIFT wide: pad it, or raise the shift");
-EMBED_STATIC_ASSERT(sizeof(DnsEntry) == (1u << IDEMIP_DNS_ENTRY_SHIFT),
+EMBED_STATIC_ASSERT(EMBED_SIZEOF(DnsEntry) == (1u << IDEMIP_DNS_ENTRY_SHIFT),
                     "DnsEntry is not 1 << IDEMIP_DNS_ENTRY_SHIFT wide: pad it, or raise the shift");
-EMBED_STATIC_ASSERT(sizeof(DnsServer) == (1u << IDEMIP_DNS_SERVER_ENTRY_SHIFT),
+EMBED_STATIC_ASSERT(EMBED_SIZEOF(DnsServer) == (1u << IDEMIP_DNS_SERVER_ENTRY_SHIFT),
                     "DnsServer is not 1 << IDEMIP_DNS_SERVER_ENTRY_SHIFT wide: pad it, or raise the shift");
 
 // The caller's borrow, split: the operand block and the context in the first IDEMIP_DNS_CTX_BYTES
 // octets, then the four tables. dns.h publishes the offsets; the asserts below prove the span covers
 // them before anything runs.
-EMBED_STATIC_ASSERT(IDEMIP_DNS_OFF_CTX + sizeof(DnsCtx) <= IDEMIP_DNS_CTX_BYTES,
+EMBED_STATIC_ASSERT(IDEMIP_DNS_OFF_CTX + EMBED_SIZEOF(DnsCtx) <= IDEMIP_DNS_CTX_BYTES,
                     "IDEMIP_DNS_CTX_BYTES is short of the operand block and the context - raise it in idemip_config.h");
 EMBED_STATIC_ASSERT(IDEMIP_DNS_OFF_END <= IDEMIP_DNS_BORROW,
                     "IDEMIP_DNS_BORROW is short of the context region and the four tables");
@@ -139,30 +139,30 @@ EMBED_STATIC_ASSERT(((IDEMIP_DNS_OFF_CTX | IDEMIP_DNS_OFF_QUERIES | IDEMIP_DNS_O
 // The regions, at their offsets in the caller's borrow.
 #define DNS_CTX(w) ((DnsCtx *)(void *)((w) + IDEMIP_DNS_OFF_CTX))
 #define DNS_QUERY_AT(w, i)                                                                                             \
-    ((DnsQuery *)(void *)((w) + IDEMIP_DNS_OFF_QUERIES + ((size_t)(i) << IDEMIP_DNS_QUERY_ENTRY_SHIFT)))
+    ((DnsQuery *)(void *)((w) + IDEMIP_DNS_OFF_QUERIES + ((embed_word)(i) << IDEMIP_DNS_QUERY_ENTRY_SHIFT)))
 #define DNS_ENTRY_AT(w, i)                                                                                             \
-    ((DnsEntry *)(void *)((w) + IDEMIP_DNS_OFF_ENTRIES + ((size_t)(i) << IDEMIP_DNS_ENTRY_SHIFT)))
-#define DNS_NAME_AT(w, i) ((char *)(void *)((w) + IDEMIP_DNS_OFF_NAMES + ((size_t)(i) << IDEMIP_DNS_NAME_SHIFT)))
+    ((DnsEntry *)(void *)((w) + IDEMIP_DNS_OFF_ENTRIES + ((embed_word)(i) << IDEMIP_DNS_ENTRY_SHIFT)))
+#define DNS_NAME_AT(w, i) ((char *)(void *)((w) + IDEMIP_DNS_OFF_NAMES + ((embed_word)(i) << IDEMIP_DNS_NAME_SHIFT)))
 #define DNS_SERVER_AT(w, i)                                                                                            \
-    ((DnsServer *)(void *)((w) + IDEMIP_DNS_OFF_SERVERS + ((size_t)(i) << IDEMIP_DNS_SERVER_ENTRY_SHIFT)))
-#define DNS_TEXT_AT(w, i) ((char *)(void *)((w) + IDEMIP_DNS_OFF_TEXTS + ((size_t)(i) << IDEMIP_DNS_NAME_SHIFT)))
-#define DNS_ROW_BYTES ((size_t)IDEMIP_DNS_ADDRESSES * IDEMIP_DNS_ADDR_LEN)
-#define DNS_ADDRS_AT(w, i) ((w) + IDEMIP_DNS_OFF_ADDRS + ((size_t)(i) * DNS_ROW_BYTES))
+    ((DnsServer *)(void *)((w) + IDEMIP_DNS_OFF_SERVERS + ((embed_word)(i) << IDEMIP_DNS_SERVER_ENTRY_SHIFT)))
+#define DNS_TEXT_AT(w, i) ((char *)(void *)((w) + IDEMIP_DNS_OFF_TEXTS + ((embed_word)(i) << IDEMIP_DNS_NAME_SHIFT)))
+#define DNS_ROW_BYTES ((embed_word)IDEMIP_DNS_ADDRESSES * IDEMIP_DNS_ADDR_LEN)
+#define DNS_ADDRS_AT(w, i) ((w) + IDEMIP_DNS_OFF_ADDRS + ((embed_word)(i) * DNS_ROW_BYTES))
 #define DNS_IO(w) IDEMIP_DNS_IO(w)
 
 // Octets one name region spans.
-#define DNS_NAME_BYTES ((size_t)1u << IDEMIP_DNS_NAME_SHIFT)
+#define DNS_NAME_BYTES ((embed_word)1u << IDEMIP_DNS_NAME_SHIFT)
 
 // The name region a cached answer owns: query i owns name i, answer j owns name IDEMIP_DNS_QUERIES + j.
-#define DNS_ENTRY_NAME_IDX(j) ((size_t)IDEMIP_DNS_QUERIES + (size_t)(j))
+#define DNS_ENTRY_NAME_IDX(j) ((embed_word)IDEMIP_DNS_QUERIES + (embed_word)(j))
 
 // --- the clock -------------------------------------------------------------
 
 // A deadline is a millisecond count that wraps, so the comparison is on the signed difference and
 // holds across the wrap (PLAN sec 5.2).
-static embed_bool dns_reached(uint32_t now_ms, uint32_t deadline_ms)
+static embed_bool dns_reached(embed_u32 now_ms, embed_u32 deadline_ms)
 {
-    return ((int32_t)(now_ms - deadline_ms) >= 0) ? EMBED_TRUE : EMBED_FALSE;
+    return ((embed_i32)(now_ms - deadline_ms) >= 0) ? EMBED_TRUE : EMBED_FALSE;
 }
 
 // --- names -----------------------------------------------------------------
@@ -172,9 +172,9 @@ static embed_bool dns_reached(uint32_t now_ms, uint32_t deadline_ms)
 //
 // RFC 1035 sec 3.1: "Name servers and resolvers must compare labels in a case-insensitive manner (i.e., A=a), assuming
 // ASCII with zero parity."
-static uint8_t dns_fold(uint8_t c)
+static embed_u8 dns_fold(embed_u8 c)
 {
-    return (uint8_t)(((c >= (uint8_t)'A') && (c <= (uint8_t)'Z')) ? (c + 0x20u) : c);
+    return (embed_u8)(((c >= (embed_u8)'A') && (c <= (embed_u8)'Z')) ? (c + 0x20u) : c);
 }
 
 /**
@@ -185,12 +185,12 @@ static uint8_t dns_fold(uint8_t c)
  * one. IDEMIP_DNS_PTR_HOPS_MAX bounds the count as well, which is what holds when a caller resumes
  * the walk at a higher offset after a label.
  */
-static embed_bool dns_deref(const uint8_t *msg, size_t len, size_t *off, size_t *hops)
+static embed_bool dns_deref(const embed_u8 *msg, embed_word len, embed_word *off, embed_word *hops)
 {
     // The exit arm is not measured, for the reason written at the return below it.
     while (*off < len) // GCOVR_EXCL_BR_LINE
     {
-        uint8_t n = msg[*off];
+        embed_u8 n = msg[*off];
         if ((n & IDEMIP_DNS_LABEL_PTR) != IDEMIP_DNS_LABEL_PTR)
         {
             return EMBED_TRUE;
@@ -208,9 +208,9 @@ static embed_bool dns_deref(const uint8_t *msg, size_t len, size_t *off, size_t 
             return EMBED_FALSE; // GCOVR_EXCL_LINE
         }
         // Explicit cast narrows the read to its width.
-        size_t next =
-            (size_t)((uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + *off, .width = MMGR_ENDIAN_16) &
-                     IDEMIP_DNS_LABEL_PTR_MASK);
+        embed_word next = (embed_word)((embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + *off,
+                                                             .width = MMGR_ENDIAN_16) &
+                                       IDEMIP_DNS_LABEL_PTR_MASK);
         if (next >= *off)
         {
             return EMBED_FALSE;
@@ -231,12 +231,12 @@ static embed_bool dns_deref(const uint8_t *msg, size_t len, size_t *off, size_t 
  *
  * RFC 1035 sec 4.1.4: "the label must begin with two zero bits because labels are restricted to 63 octets or less."
  */
-static embed_bool dns_name_end(const uint8_t *msg, size_t len, size_t off, size_t *out_end)
+static embed_bool dns_name_end(const embed_u8 *msg, embed_word len, embed_word off, embed_word *out_end)
 {
-    size_t spent = 0;
+    embed_word spent = 0;
     while (off < len)
     {
-        uint8_t n = msg[off];
+        embed_u8 n = msg[off];
         if ((n & IDEMIP_DNS_LABEL_PTR) == IDEMIP_DNS_LABEL_PTR)
         {
             if ((off + 2u) > len)
@@ -255,11 +255,12 @@ static embed_bool dns_name_end(const uint8_t *msg, size_t len, size_t off, size_
             *out_end = off + 1u;
             return EMBED_TRUE;
         }
-        if ((off + 1u + (size_t)n) > len)
+        if ((off + 1u + (embed_word)n) > len)
         {
             return EMBED_FALSE;
         }
-        spent += 1u + (size_t)n;
+        // Explicit cast narrows a count that the bound of a name holds.
+        spent = (embed_word)(spent + (1u + (embed_word)n));
         // sec 3.1 bounds a name at 255 octets counting every "label octets and label length octets",
         // and "every domain name ends with the null label of the root", whose length octet is one of
         // them. The root octet is consumed above without being counted, so it is added here.
@@ -267,7 +268,8 @@ static embed_bool dns_name_end(const uint8_t *msg, size_t len, size_t off, size_
         {
             return EMBED_FALSE;
         }
-        off += 1u + (size_t)n;
+        // Explicit cast narrows an offset that the test above holds in the message.
+        off = (embed_word)(off + (1u + (embed_word)n));
     }
     return EMBED_FALSE;
 }
@@ -278,10 +280,10 @@ static embed_bool dns_name_end(const uint8_t *msg, size_t len, size_t off, size_
  * Case is folded per sec 2.3.3 and the sec 4.1.4 pointers are followed. The octets a name spends and
  * the hops it takes are both bounded, so the walk ends whatever the message holds.
  */
-static embed_bool dns_name_eq_text(const uint8_t *msg, size_t len, size_t off, const char *text)
+static embed_bool dns_name_eq_text(const embed_u8 *msg, embed_word len, embed_word off, const char *text)
 {
-    size_t hops = 0;
-    size_t spent = 0;
+    embed_word hops = 0;
+    embed_word spent = 0;
     const char *t = text;
     for (;;)
     {
@@ -289,7 +291,7 @@ static embed_bool dns_name_eq_text(const uint8_t *msg, size_t len, size_t off, c
         {
             return EMBED_FALSE;
         }
-        uint8_t n = msg[off];
+        embed_u8 n = msg[off];
         if (n > IDEMIP_DNS_LABEL_MAX)
         {
             return EMBED_FALSE;
@@ -304,7 +306,7 @@ static embed_bool dns_name_eq_text(const uint8_t *msg, size_t len, size_t off, c
             // written as that separator and a caller may hand one over.
             return (embed_bool)((*t == '\0') || ((*t == '.') && (t[1] == '\0'))); // GCOVR_EXCL_BR_LINE
         }
-        if ((off + 1u + (size_t)n) > len)
+        if ((off + 1u + (embed_word)n) > len)
         {
             return EMBED_FALSE;
         }
@@ -313,18 +315,19 @@ static embed_bool dns_name_eq_text(const uint8_t *msg, size_t len, size_t off, c
         // before it was stored, so it spans at most IDEMIP_DNS_NAME_TEXT_MAX octets, and a message
         // name that runs past this bound while still matching that form octet for octet cannot
         // exist. The test is written because the walk is over a caller's octets.
-        spent += 1u + (size_t)n;
+        // Explicit cast narrows a count that the bound of a name holds.
+        spent = (embed_word)(spent + (1u + (embed_word)n));
         if ((spent + 1u) > IDEMIP_DNS_NAME_WIRE_MAX) // GCOVR_EXCL_BR_LINE
         {
             return EMBED_FALSE; // GCOVR_EXCL_LINE
         }
-        for (uint8_t i = 0; i < n; i++)
+        for (embed_u8 i = 0; i < n; i++)
         {
             if (*t == '\0')
             {
                 return EMBED_FALSE; // a label octet may itself be zero, so the terminator is tested first
             }
-            if (dns_fold(msg[off + 1u + (size_t)i]) != dns_fold((uint8_t)*t))
+            if (dns_fold(msg[off + 1u + (embed_word)i]) != dns_fold((embed_u8)*t))
             {
                 return EMBED_FALSE;
             }
@@ -338,7 +341,8 @@ static embed_bool dns_name_eq_text(const uint8_t *msg, size_t len, size_t off, c
         {
             return EMBED_FALSE;
         }
-        off += 1u + (size_t)n;
+        // Explicit cast narrows an offset that the test above holds in the message.
+        off = (embed_word)(off + (1u + (embed_word)n));
     }
 }
 
@@ -348,18 +352,18 @@ static embed_bool dns_name_eq_text(const uint8_t *msg, size_t len, size_t off, c
  * This is what an answer record's owner NAME is checked against, so a record for a name nobody asked
  * about cannot reach the cache (RFC 5452 sec 6).
  */
-static embed_bool dns_name_eq_wire(const uint8_t *msg, size_t len, size_t a, size_t b)
+static embed_bool dns_name_eq_wire(const embed_u8 *msg, embed_word len, embed_word a, embed_word b)
 {
-    size_t hops_a = 0;
-    size_t hops_b = 0;
-    size_t spent = 0;
+    embed_word hops_a = 0;
+    embed_word hops_b = 0;
+    embed_word spent = 0;
     for (;;)
     {
         if (!dns_deref(msg, len, &a, &hops_a) || !dns_deref(msg, len, &b, &hops_b))
         {
             return EMBED_FALSE;
         }
-        uint8_t na = msg[a];
+        embed_u8 na = msg[a];
         if (na != msg[b])
         {
             return EMBED_FALSE;
@@ -378,24 +382,27 @@ static embed_bool dns_name_eq_wire(const uint8_t *msg, size_t len, size_t a, siz
         {
             return EMBED_FALSE; // GCOVR_EXCL_LINE
         }
-        if (((a + 1u + (size_t)na) > len) || ((b + 1u + (size_t)na) > len)) // GCOVR_EXCL_BR_LINE
+        if (((a + 1u + (embed_word)na) > len) || ((b + 1u + (embed_word)na) > len)) // GCOVR_EXCL_BR_LINE
         {
             return EMBED_FALSE; // GCOVR_EXCL_LINE
         }
-        spent += 1u + (size_t)na;
+        // Explicit cast narrows a count that the bound of a name holds.
+        spent = (embed_word)(spent + (1u + (embed_word)na));
         if ((spent + 1u) > IDEMIP_DNS_NAME_WIRE_MAX) // GCOVR_EXCL_BR_LINE
         {
             return EMBED_FALSE; // GCOVR_EXCL_LINE
         }
-        for (uint8_t i = 0; i < na; i++)
+        for (embed_u8 i = 0; i < na; i++)
         {
-            if (dns_fold(msg[a + 1u + (size_t)i]) != dns_fold(msg[b + 1u + (size_t)i]))
+            if (dns_fold(msg[a + 1u + (embed_word)i]) != dns_fold(msg[b + 1u + (embed_word)i]))
             {
                 return EMBED_FALSE;
             }
         }
-        a += 1u + (size_t)na;
-        b += 1u + (size_t)na;
+        // Explicit cast narrows an offset that the test above holds in the message.
+        a = (embed_word)(a + (1u + (embed_word)na));
+        // Explicit cast narrows an offset that the test above holds in the message.
+        b = (embed_word)(b + (1u + (embed_word)na));
     }
 }
 
@@ -410,12 +417,12 @@ static embed_bool dns_name_eq_wire(const uint8_t *msg, size_t len, size_t a, siz
  *
  * RFC 1035 sec 3.1: "The high order two bits of every length octet must be zero"
  */
-static embed_bool dns_text_wire_len(const char *text, size_t *out_wire, size_t *out_text)
+static embed_bool dns_text_wire_len(const char *text, embed_word *out_wire, embed_word *out_text)
 {
-    size_t wire = 1u; // the root octet the encoding ends with
-    size_t at = 0;
-    size_t label = 0;
-    if (text == NULL || text[0] == '\0')
+    embed_word wire = 1u; // the root octet the encoding ends with
+    embed_word at = 0;
+    embed_word label = 0;
+    if (text == EMBED_NULL || text[0] == '\0')
     {
         return EMBED_FALSE;
     }
@@ -441,7 +448,8 @@ static embed_bool dns_text_wire_len(const char *text, size_t *out_wire, size_t *
         // reached at the same name the IDEMIP_DNS_NAME_TEXT_MAX test above reaches one character
         // earlier. It is written because sec 3.1 states the bound on the encoding, and this is where
         // the encoding is counted.
-        wire += 1u + label;
+        // Explicit cast narrows a count that the bound of a name holds.
+        wire = (embed_word)(wire + (1u + label));
         if (wire > IDEMIP_DNS_NAME_WIRE_MAX) // GCOVR_EXCL_BR_LINE
         {
             return EMBED_FALSE; // GCOVR_EXCL_LINE
@@ -457,13 +465,13 @@ static embed_bool dns_text_wire_len(const char *text, size_t *out_wire, size_t *
             break; // the separator standing for the root, which the encoding's zero octet is
         }
     }
-    if (out_wire != NULL)
+    if (out_wire != EMBED_NULL)
     {
         *out_wire = wire;
     }
     // Not measured on the empty arm: both callers want the text length, and it is the wire length
     // one of them has no use for. Each is written as its own request so a caller takes what it needs.
-    if (out_text != NULL) // GCOVR_EXCL_BR_LINE
+    if (out_text != EMBED_NULL) // GCOVR_EXCL_BR_LINE
     {
         *out_text = at;
     }
@@ -474,7 +482,7 @@ static embed_bool dns_text_wire_len(const char *text, size_t *out_wire, size_t *
 // fits.
 //
 // RFC 1035 sec 2.3.3: "Loss of case sensitive data must be minimized."
-static void dns_name_store(uint8_t *work, size_t idx, const char *text, size_t text_len)
+static void dns_name_store(embed_u8 *work, embed_word idx, const char *text, embed_word text_len)
 {
     char *dst = DNS_NAME_AT(work, idx);
     mmgr_buf_zero(dst, DNS_NAME_BYTES);
@@ -485,13 +493,13 @@ static void dns_name_store(uint8_t *work, size_t idx, const char *text, size_t t
 // The name at @p off as a dotted form with a terminator, which @p out has IDEMIP_DNS_NAME_MAX octets for. An octet that
 // a dotted form cannot show is no part of a host name: a separator inside a label, a space, a control, a backslash, or
 // one past ASCII. A name with one, and the root alone, is FALSE. RFC 1035 sec 4.1.4 has the pointers.
-static embed_bool dns_name_read(const uint8_t *msg, size_t len, size_t off, char *out)
+static embed_bool dns_name_read(const embed_u8 *msg, embed_word len, embed_word off, char *out)
 {
-    size_t hops = 0;
-    size_t spent = 0;
+    embed_word hops = 0;
+    embed_word spent = 0;
     while (dns_deref(msg, len, &off, &hops))
     {
-        const uint8_t count = msg[off];
+        const embed_u8 count = msg[off];
         if (count == 0u)
         {
             if (spent == 0u)
@@ -501,15 +509,15 @@ static embed_bool dns_name_read(const uint8_t *msg, size_t len, size_t off, char
             out[spent - 1u] = '\0'; // the separator behind the last label
             return EMBED_TRUE;
         }
-        if (count > IDEMIP_DNS_LABEL_MAX || (off + 1u + (size_t)count) > len ||
-            (spent + (size_t)count) > IDEMIP_DNS_NAME_TEXT_MAX)
+        if (count > IDEMIP_DNS_LABEL_MAX || (off + 1u + (embed_word)count) > len ||
+            (spent + (embed_word)count) > IDEMIP_DNS_NAME_TEXT_MAX)
         {
             return EMBED_FALSE;
         }
-        for (uint8_t i = 0u; i < count; i++)
+        for (embed_u8 i = 0u; i < count; i++)
         {
-            const uint8_t octet = msg[off + 1u + i];
-            if (octet <= (uint8_t)' ' || octet > (uint8_t)'~' || octet == (uint8_t)'.' || octet == (uint8_t)'\\')
+            const embed_u8 octet = msg[off + 1u + i];
+            if (octet <= (embed_u8)' ' || octet > (embed_u8)'~' || octet == (embed_u8)'.' || octet == (embed_u8)'\\')
             {
                 return EMBED_FALSE;
             }
@@ -519,16 +527,17 @@ static embed_bool dns_name_read(const uint8_t *msg, size_t len, size_t off, char
         }
         out[spent] = '.';
         spent++;
-        off += 1u + (size_t)count;
+        // Explicit cast narrows an offset that the test above holds in the message.
+        off = (embed_word)(off + (1u + (embed_word)count));
     }
     return EMBED_FALSE;
 }
 
 // The RDATA of a PTR record. RFC 1035 sec 3.3.12: it is "A <domain-name> which points to some location in the domain
 // name space." So the name ends where the RDATA does.
-static embed_bool dns_pointed_read(const uint8_t *msg, size_t len, size_t rdata, size_t rdlen, char *out)
+static embed_bool dns_pointed_read(const embed_u8 *msg, embed_word len, embed_word rdata, embed_word rdlen, char *out)
 {
-    size_t end = 0;
+    embed_word end = 0;
     return (embed_bool)(dns_name_end(msg, len, rdata, &end) && end == rdata + rdlen &&
                         dns_name_read(msg, len, rdata, out));
 }
@@ -540,12 +549,12 @@ static embed_bool dns_pointed_read(const uint8_t *msg, size_t len, size_t rdata,
 // caller's string that never terminates inside it simply does not match.
 static embed_bool dns_held_eq(const char *held, const char *text)
 {
-    size_t k = 0;
+    embed_word k = 0;
     // Not measured on the bound: a held name was measured before it was stored, so it spans at most
     // IDEMIP_DNS_NAME_TEXT_MAX octets and its terminator stands inside the region. The bound is
     // written because the region is fixed and the caller's string handed in against it is not.
     while ((k < DNS_NAME_BYTES) && // GCOVR_EXCL_BR_LINE
-           (dns_fold((uint8_t)held[k]) == dns_fold((uint8_t)text[k])))
+           (dns_fold((embed_u8)held[k]) == dns_fold((embed_u8)text[k])))
     {
         if (text[k] == '\0')
         {
@@ -560,9 +569,9 @@ static embed_bool dns_held_eq(const char *held, const char *text)
 //
 // RFC 1035 sec 7.1: "This structure keeps track of the state of a request if it must wait for answers from foreign name
 // servers."
-static uint8_t dns_query_find(uint8_t *work, const char *text, uint16_t type)
+static embed_u8 dns_query_find(embed_u8 *work, const char *text, embed_u16 type)
 {
-    for (uint8_t i = 0; i < IDEMIP_DNS_QUERIES; i++)
+    for (embed_u8 i = 0; i < IDEMIP_DNS_QUERIES; i++)
     {
         const DnsQuery *q = DNS_QUERY_AT(work, i);
         if (q->state == IDEMIP_DNS_QUERY_FREE || q->type != type)
@@ -574,21 +583,21 @@ static uint8_t dns_query_find(uint8_t *work, const char *text, uint16_t type)
             return i;
         }
     }
-    return (uint8_t)IDEMIP_DNS_QUERIES;
+    return (embed_u8)IDEMIP_DNS_QUERIES;
 }
 
 #if IDEMIP_ENABLE_DNS_PTR
 // The place for the name of the PTR question in @p slot, or IDEMIP_DNS_PTRS where the other questions have each one.
-static uint8_t dns_text_row(uint8_t *work, uint8_t slot)
+static embed_u8 dns_text_row(embed_u8 *work, embed_u8 slot)
 {
-    for (uint8_t row = 0u; row < IDEMIP_DNS_PTRS; row++)
+    for (embed_u8 row = 0u; row < IDEMIP_DNS_PTRS; row++)
     {
         embed_bool held = EMBED_FALSE;
-        for (uint8_t i = 0u; i < IDEMIP_DNS_QUERIES; i++)
+        for (embed_u8 i = 0u; i < IDEMIP_DNS_QUERIES; i++)
         {
             const DnsQuery *const q = DNS_QUERY_AT(work, i);
             // Not measured: with one place, which is the default, no question has another one.
-            const embed_bool other = (embed_bool)(i != slot && q->type == (uint16_t)IDEMIP_DNS_TYPE_PTR);
+            const embed_bool other = (embed_bool)(i != slot && q->type == (embed_u16)IDEMIP_DNS_TYPE_PTR);
             held |= (embed_bool)(other && q->row == row); // GCOVR_EXCL_BR_LINE
         }
         if (!held)
@@ -596,22 +605,22 @@ static uint8_t dns_text_row(uint8_t *work, uint8_t slot)
             return row;
         }
     }
-    return (uint8_t)IDEMIP_DNS_PTRS;
+    return (embed_u8)IDEMIP_DNS_PTRS;
 }
 #endif
 
 // Whether this resolver asks for records of @p type.
-static embed_bool dns_type_ok(uint16_t type)
+static embed_bool dns_type_ok(embed_u16 type)
 {
-    return (embed_bool)(type == (uint16_t)IDEMIP_DNS_TYPE_A || type == (uint16_t)IDEMIP_DNS_TYPE_AAAA ||
-                        (IDEMIP_ENABLE_DNS_PTR && type == (uint16_t)IDEMIP_DNS_TYPE_PTR));
+    return (embed_bool)(type == (embed_u16)IDEMIP_DNS_TYPE_A || type == (embed_u16)IDEMIP_DNS_TYPE_AAAA ||
+                        (IDEMIP_ENABLE_DNS_PTR && type == (embed_u16)IDEMIP_DNS_TYPE_PTR));
 }
 
 // One question slot and the name region it owns, back to the free state.
-static void dns_query_free(uint8_t *work, uint8_t i)
+static void dns_query_free(embed_u8 *work, embed_u8 i)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = DNS_NAME_AT(work, i), .val = 0, .bytes = DNS_NAME_BYTES);
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = DNS_QUERY_AT(work, i), .val = 0, .bytes = sizeof(DnsQuery));
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = DNS_QUERY_AT(work, i), .val = 0, .bytes = EMBED_SIZEOF(DnsQuery));
 }
 
 // Whether the question has its end, and its caller did not look it up yet.
@@ -621,16 +630,16 @@ static embed_bool dns_has_ended(const DnsQuery *q)
 }
 
 // The end of a question. Its deadline is now the one of the lookup.
-static void dns_ends(uint8_t *work, DnsQuery *q, IdemIpDnsQueryState state)
+static void dns_ends(embed_u8 *work, DnsQuery *q, IdemIpDnsQueryState state)
 {
     q->state = state;
     q->deadline_ms = DNS_IO(work)->now_ms + IDEMIP_DNS_UNREAD_MS;
 }
 
 // The slots of the ends that no caller came back for.
-static void dns_reclaim(uint8_t *work)
+static void dns_reclaim(embed_u8 *work)
 {
-    for (uint8_t i = 0u; i < IDEMIP_DNS_QUERIES; i++)
+    for (embed_u8 i = 0u; i < IDEMIP_DNS_QUERIES; i++)
     {
         const DnsQuery *const q = DNS_QUERY_AT(work, i);
         if (dns_has_ended(q) && dns_reached(DNS_IO(work)->now_ms, q->deadline_ms))
@@ -644,9 +653,9 @@ static void dns_reclaim(uint8_t *work)
 //
 // RFC 1123 sec 6.1.3.1: "Stub resolvers MAY implement caching if they choose, but if so, MUST timeout cached
 // information."
-static uint8_t dns_cache_find(uint8_t *work, const char *text, uint16_t type, uint32_t now_ms)
+static embed_u8 dns_cache_find(embed_u8 *work, const char *text, embed_u16 type, embed_u32 now_ms)
 {
-    for (uint8_t j = 0; j < IDEMIP_DNS_ENTRIES; j++)
+    for (embed_u8 j = 0; j < IDEMIP_DNS_ENTRIES; j++)
     {
         const DnsEntry *e = DNS_ENTRY_AT(work, j);
         if (e->state == IDEMIP_DNS_ENTRY_FREE || e->type != type || dns_reached(now_ms, e->expire_ms))
@@ -658,7 +667,7 @@ static uint8_t dns_cache_find(uint8_t *work, const char *text, uint16_t type, ui
             return j;
         }
     }
-    return (uint8_t)IDEMIP_DNS_ENTRIES;
+    return (embed_u8)IDEMIP_DNS_ENTRIES;
 }
 
 /**
@@ -669,9 +678,9 @@ static uint8_t dns_cache_find(uint8_t *work, const char *text, uint16_t type, ui
  * taken. Failing that it is a free slot, and failing that the answer closest to expiry.
  */
 // The entry of a name and a type, with its time over or not, or IDEMIP_DNS_ENTRIES for none.
-static uint8_t dns_cache_row(uint8_t *work, const char *text, uint16_t type)
+static embed_u8 dns_cache_row(embed_u8 *work, const char *text, embed_u16 type)
 {
-    uint8_t j = 0u;
+    embed_u8 j = 0u;
     while (j < IDEMIP_DNS_ENTRIES &&
            (DNS_ENTRY_AT(work, j)->state == IDEMIP_DNS_ENTRY_FREE || DNS_ENTRY_AT(work, j)->type != type ||
             !dns_held_eq(DNS_NAME_AT(work, DNS_ENTRY_NAME_IDX(j)), text)))
@@ -686,22 +695,22 @@ static uint8_t dns_cache_row(uint8_t *work, const char *text, uint16_t type)
 //
 // RFC 9520 sec 5: "Resolvers SHOULD implement measures to protect themselves and bound the amount of memory devoted to
 // caching resolution failures."
-static uint8_t dns_cache_slot(uint8_t *work, const char *text, uint16_t type, uint32_t now_ms)
+static embed_u8 dns_cache_slot(embed_u8 *work, const char *text, embed_u16 type, embed_u32 now_ms)
 {
-    const uint8_t same = dns_cache_row(work, text, type);
+    const embed_u8 same = dns_cache_row(work, text, type);
     if (same < IDEMIP_DNS_ENTRIES)
     {
         return same;
     }
-    uint8_t oldest = 0;
-    for (uint8_t j = 0; j < IDEMIP_DNS_ENTRIES; j++)
+    embed_u8 oldest = 0;
+    for (embed_u8 j = 0; j < IDEMIP_DNS_ENTRIES; j++)
     {
         const DnsEntry *e = DNS_ENTRY_AT(work, j);
         if (e->state == IDEMIP_DNS_ENTRY_FREE || dns_reached(now_ms, e->expire_ms))
         {
             return j;
         }
-        if ((int32_t)(e->expire_ms - DNS_ENTRY_AT(work, oldest)->expire_ms) < 0)
+        if ((embed_i32)(e->expire_ms - DNS_ENTRY_AT(work, oldest)->expire_ms) < 0)
         {
             oldest = j;
         }
@@ -716,42 +725,42 @@ static uint8_t dns_cache_slot(uint8_t *work, const char *text, uint16_t type, ui
 //
 // RFC 1123 sec 6.1.3.3: "All DNS name servers and resolvers SHOULD cache negative responses that indicate the specified
 // name, or data of the specified type, does not exist"
-static void dns_cache_absence(uint8_t *work, const DnsQuery *q, IdemIpDnsEntryState state, uint32_t ttl_s)
+static void dns_cache_absence(embed_u8 *work, const DnsQuery *q, IdemIpDnsEntryState state, embed_u32 ttl_s)
 {
-    const uint32_t now_ms = DNS_IO(work)->now_ms;
+    const embed_u32 now_ms = DNS_IO(work)->now_ms;
     const char *name = DNS_NAME_AT(work, q->name);
-    uint8_t j = dns_cache_slot(work, name, q->type, now_ms);
+    embed_u8 j = dns_cache_slot(work, name, q->type, now_ms);
     DnsEntry *e = DNS_ENTRY_AT(work, j);
-    size_t text = 0;
+    embed_word text = 0;
     // Not measured on the bound, for the reason written at dns_held_eq.
     while ((text < (DNS_NAME_BYTES - 1u)) && (name[text] != '\0')) // GCOVR_EXCL_BR_LINE
     {
         text++;
     }
-    mmgr_buf_zero(e, sizeof *e);
+    mmgr_buf_zero(e, EMBED_SIZEOF(*e));
     e->expire_ms = now_ms + (ttl_s * IDEMIP_DNS_MS_PER_S);
     e->ttl_s = ttl_s;
     e->type = q->type;
-    e->name = (uint8_t)DNS_ENTRY_NAME_IDX(j);
+    e->name = (embed_u8)DNS_ENTRY_NAME_IDX(j);
     e->state = state;
     // Explicit cast narrows the RCODE to the octet that an entry has for it.
-    e->rcode = (uint8_t)q->rcode;
+    e->rcode = (embed_u8)q->rcode;
     dns_name_store(work, DNS_ENTRY_NAME_IDX(j), name, text);
 }
 
 // The next server at or after @p from that set_server filled, or IDEMIP_DNS_SERVERS when the table
 // is empty.
-static uint8_t dns_server_used_from(uint8_t *work, uint8_t from)
+static embed_u8 dns_server_used_from(embed_u8 *work, embed_u8 from)
 {
-    for (uint8_t k = 0; k < IDEMIP_DNS_SERVERS; k++)
+    for (embed_u8 k = 0; k < IDEMIP_DNS_SERVERS; k++)
     {
-        uint8_t i = (uint8_t)((from + k) & (uint8_t)(IDEMIP_DNS_SERVERS - 1u));
+        embed_u8 i = (embed_u8)((from + k) & (embed_u8)(IDEMIP_DNS_SERVERS - 1u));
         if (DNS_SERVER_AT(work, i)->used)
         {
             return i;
         }
     }
-    return (uint8_t)IDEMIP_DNS_SERVERS;
+    return (embed_u8)IDEMIP_DNS_SERVERS;
 }
 
 EMBED_STATIC_ASSERT((IDEMIP_DNS_SERVERS & (IDEMIP_DNS_SERVERS - 1u)) == 0u,
@@ -765,13 +774,13 @@ EMBED_STATIC_ASSERT((IDEMIP_DNS_SERVERS & (IDEMIP_DNS_SERVERS - 1u)) == 0u,
  * set as if the entire value received was zero". A larger value than the ceiling becomes the ceiling,
  * which the same section permits.
  */
-static uint32_t dns_ttl_clamp(uint32_t raw)
+static embed_u32 dns_ttl_clamp(embed_u32 raw)
 {
     if ((raw & IDEMIP_DNS_TTL_SIGN) != 0u)
     {
         return 0u;
     }
-    return (raw > IDEMIP_DNS_TTL_MAX_S) ? (uint32_t)IDEMIP_DNS_TTL_MAX_S : raw;
+    return (raw > IDEMIP_DNS_TTL_MAX_S) ? (embed_u32)IDEMIP_DNS_TTL_MAX_S : raw;
 }
 
 /**
@@ -791,10 +800,10 @@ static uint32_t dns_ttl_clamp(uint32_t raw)
 //
 // RFC 9520 sec 3.2: "Resolvers MUST cache resolution failures for at least 1 second."
 // RFC 9520 sec 3.2: "The minimum cache duration SHOULD be configurable by the operator."
-static void dns_cache_failure(uint8_t *work, const DnsQuery *q)
+static void dns_cache_failure(embed_u8 *work, const DnsQuery *q)
 {
-    const uint8_t row = dns_cache_row(work, DNS_NAME_AT(work, q->name), q->type);
-    uint32_t ttl_s = IDEMIP_DNS_FAIL_TTL_S;
+    const embed_u8 row = dns_cache_row(work, DNS_NAME_AT(work, q->name), q->type);
+    embed_u32 ttl_s = IDEMIP_DNS_FAIL_TTL_S;
     if (row < IDEMIP_DNS_ENTRIES)
     {
         const DnsEntry *const e = DNS_ENTRY_AT(work, row);
@@ -817,10 +826,10 @@ static void dns_cache_failure(uint8_t *work, const DnsQuery *q)
 // RFC 1123 sec 6.1.3.7: "DNS name servers and resolvers MUST continue to provide service for the reachable part of the
 // name space, while giving temporary failures for the rest."
 // RFC 1035 sec 7.1: "The amount of work which a resolver will do in response to a client request must be limited"
-static void dns_advance(uint8_t *work, DnsQuery *q)
+static void dns_advance(embed_u8 *work, DnsQuery *q)
 {
     const DnsCtx *ctx = DNS_CTX(work);
-    uint8_t next = dns_server_used_from(work, (uint8_t)((q->server + 1u) & (uint8_t)(IDEMIP_DNS_SERVERS - 1u)));
+    embed_u8 next = dns_server_used_from(work, (embed_u8)((q->server + 1u) & (embed_u8)(IDEMIP_DNS_SERVERS - 1u)));
     // The table can lose its servers while the question is out. A build then waits for one.
     if ((next >= IDEMIP_DNS_SERVERS) || (next <= q->server))
     {
@@ -847,7 +856,7 @@ static void dns_advance(uint8_t *work, DnsQuery *q)
 
 // Every byte of the borrow, the operand block included, which leaves every query and every cached
 // answer at state zero: free.
-void idemip_dns_clear(uint8_t *work)
+void idemip_dns_clear(embed_u8 *work)
 {
     if (!work)
     {
@@ -857,7 +866,7 @@ void idemip_dns_clear(uint8_t *work)
     DNS_IO(work)->status = IDEMIP_OK;
 }
 
-void idemip_dns_bind(uint8_t *work)
+void idemip_dns_bind(embed_u8 *work)
 {
     if (!work)
     {
@@ -866,7 +875,8 @@ void idemip_dns_bind(uint8_t *work)
     DnsIo *io = DNS_IO(work);
     io->status = IDEMIP_ERR;
     const IdemIpDnsCfg *cfg = io->bind_args.cfg;
-    if (cfg == NULL || cfg->netif >= IDEMIP_NETIF_COUNT || cfg->retries == 0u || cfg->retries > IDEMIP_DNS_TRIES_MAX)
+    if (cfg == EMBED_NULL || cfg->netif >= IDEMIP_NETIF_COUNT || cfg->retries == 0u ||
+        cfg->retries > IDEMIP_DNS_TRIES_MAX)
     {
         return;
     }
@@ -877,21 +887,21 @@ void idemip_dns_bind(uint8_t *work)
 }
 
 // A failure is a result of the servers that the table had, so a change of the table ends each one.
-static void dns_forget_failures(uint8_t *work)
+static void dns_forget_failures(embed_u8 *work)
 {
-    for (uint8_t j = 0u; j < IDEMIP_DNS_ENTRIES; j++)
+    for (embed_u8 j = 0u; j < IDEMIP_DNS_ENTRIES; j++)
     {
         DnsEntry *const e = DNS_ENTRY_AT(work, j);
         if (e->state == IDEMIP_DNS_ENTRY_FAILED)
         {
-            mmgr_buf_zero(e, sizeof *e);
+            mmgr_buf_zero(e, EMBED_SIZEOF(*e));
         }
     }
 }
 
 // An IPv4 server occupies the first IDEMIP_DNS_A_RDLEN octets of the entry and an IPv6 one all
 // IDEMIP_DNS_ADDR_LEN of them, so the entry is zeroed first and the rest of it stays zero.
-void idemip_dns_set_server(uint8_t *work)
+void idemip_dns_set_server(embed_u8 *work)
 {
     if (!work)
     {
@@ -900,21 +910,21 @@ void idemip_dns_set_server(uint8_t *work)
     DnsIo *io = DNS_IO(work);
     DnsCtx *ctx = DNS_CTX(work);
     io->status = IDEMIP_ERR;
-    if (ctx->cfg == NULL)
+    if (ctx->cfg == EMBED_NULL)
     {
         return;
     }
     const DnsServerArgs *a = &io->server_args;
-    if (a->addr == NULL || a->index >= IDEMIP_DNS_SERVERS)
+    if (a->addr == EMBED_NULL || a->index >= IDEMIP_DNS_SERVERS)
     {
         return;
     }
     DnsServer *s = DNS_SERVER_AT(work, a->index);
-    mmgr_buf_zero(s, sizeof *s);
+    mmgr_buf_zero(s, EMBED_SIZEOF(*s));
     EMBED_CALL(proxim.read, ProximusCfg, .dst = s->addr, .at = a->addr,
-               .size = a->ipv6 ? (size_t)IDEMIP_DNS_ADDR_LEN : (size_t)IDEMIP_DNS_A_RDLEN);
+               .size = a->ipv6 ? (embed_word)IDEMIP_DNS_ADDR_LEN : (embed_word)IDEMIP_DNS_A_RDLEN);
     s->zone = a->zone;
-    s->port = (uint16_t)((a->port != 0u) ? a->port : IDEMIP_DNS_PORT);
+    s->port = (embed_u16)((a->port != 0u) ? a->port : IDEMIP_DNS_PORT);
     s->ipv6 = a->ipv6;
     s->used = EMBED_TRUE;
     ctx->first = 0u;
@@ -922,7 +932,7 @@ void idemip_dns_set_server(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
-void idemip_dns_forget_servers(uint8_t *work)
+void idemip_dns_forget_servers(embed_u8 *work)
 {
     if (!work)
     {
@@ -930,12 +940,12 @@ void idemip_dns_forget_servers(uint8_t *work)
     }
     DnsIo *const io = DNS_IO(work);
     io->status = IDEMIP_ERR;
-    if (DNS_CTX(work)->cfg == NULL)
+    if (DNS_CTX(work)->cfg == EMBED_NULL)
     {
         return;
     }
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work + IDEMIP_DNS_OFF_SERVERS, .val = 0,
-               .bytes = (size_t)IDEMIP_DNS_SERVERS << IDEMIP_DNS_SERVER_ENTRY_SHIFT);
+               .bytes = (embed_word)IDEMIP_DNS_SERVERS << IDEMIP_DNS_SERVER_ENTRY_SHIFT);
     DNS_CTX(work)->first = 0u;
     dns_forget_failures(work);
     io->status = IDEMIP_OK;
@@ -950,22 +960,23 @@ void idemip_dns_forget_servers(uint8_t *work)
  * A slot whose exchange finished is asked again with the new ID and port.
  */
 // Whether a name is one of the link-local addresses of IPv4. @p text is its length, and a dot can be the last octet.
-static embed_bool dns_is_link_local(const char *name, size_t text)
+static embed_bool dns_is_link_local(const char *name, embed_word text)
 {
     static const char domain[] = "254.169.in-addr.arpa";
-    const size_t len = sizeof domain - 1u;
+    const embed_word len = EMBED_SIZEOF(domain) - 1u;
     if (text < len)
     {
         return EMBED_FALSE;
     }
-    const size_t end = text - ((name[text - 1u] == '.') ? 1u : 0u);
+    // Explicit cast narrows a length of 1 or more less one point.
+    const embed_word end = (embed_word)(text - ((name[text - 1u] == '.') ? 1u : 0u));
     if (end < len || (end > len && name[end - len - 1u] != '.'))
     {
         return EMBED_FALSE;
     }
-    size_t at = 0u;
+    embed_word at = 0u;
     // Explicit casts read each letter as an octet.
-    while (at < len && dns_fold((uint8_t)name[end - len + at]) == (uint8_t)domain[at])
+    while (at < len && dns_fold((embed_u8)name[end - len + at]) == (embed_u8)domain[at])
     {
         at++;
     }
@@ -976,18 +987,18 @@ static embed_bool dns_is_link_local(const char *name, size_t text)
 //
 // RFC 7766 sec 6.2.1: "clients MUST NOT reuse the DNS Message ID of an in-flight query on that connection in order to
 // avoid Message ID collisions."
-static uint16_t dns_own_id(uint8_t *work, uint16_t drawn)
+static embed_u16 dns_own_id(embed_u8 *work, embed_u16 drawn)
 {
-    uint16_t id = drawn;
-    uint8_t i = 0u;
+    embed_u16 id = drawn;
+    embed_u8 i = 0u;
     while (i < IDEMIP_DNS_QUERIES)
     {
         const DnsQuery *const q = DNS_QUERY_AT(work, i);
         const embed_bool out = (embed_bool)(q->state == IDEMIP_DNS_QUERY_NEW || q->state == IDEMIP_DNS_QUERY_SENT);
         const embed_bool taken = (embed_bool)(out && q->id == id);
         // Explicit casts keep the ID in its 16 bits and the index in its 8. A new ID starts the walk again.
-        id = (uint16_t)(taken ? id + 1u : id);
-        i = (uint8_t)(taken ? 0u : i + 1u);
+        id = (embed_u16)(taken ? id + 1u : id);
+        i = (embed_u8)(taken ? 0u : i + 1u);
     }
     return id;
 }
@@ -999,26 +1010,26 @@ static uint16_t dns_own_id(uint8_t *work, uint16_t drawn)
 // concurrent processes."
 // RFC 1035 sec 7.1: "Since a resolver must be able to multiplex multiple requests if it is to perform its function
 // efficiently"
-static void dns_query_register(uint8_t *work)
+static void dns_query_register(embed_u8 *work)
 {
     DnsIo *io = DNS_IO(work);
     const DnsCtx *ctx = DNS_CTX(work);
     const DnsQueryArgs *a = &io->query_args;
-    size_t text = 0;
+    embed_word text = 0;
 
-    io->query = (uint8_t)IDEMIP_DNS_QUERIES;
+    io->query = (embed_u8)IDEMIP_DNS_QUERIES;
     if (!dns_type_ok(a->type))
     {
         io->status = IDEMIP_ERR;
         return;
     }
     // RFC 5452 sec 9.2: a source port comes "from the range of available ports (53, or 1024 and above)".
-    if ((a->src_port != (uint16_t)IDEMIP_DNS_PORT) && (a->src_port < IDEMIP_DNS_SRC_PORT_MIN))
+    if ((a->src_port != (embed_u16)IDEMIP_DNS_PORT) && (a->src_port < IDEMIP_DNS_SRC_PORT_MIN))
     {
         io->status = IDEMIP_ERR;
         return;
     }
-    if (!dns_text_wire_len(a->name, NULL, &text))
+    if (!dns_text_wire_len(a->name, EMBED_NULL, &text))
     {
         io->status = IDEMIP_ERR;
         return;
@@ -1032,7 +1043,7 @@ static void dns_query_register(uint8_t *work)
     }
 
     dns_reclaim(work);
-    uint8_t slot = dns_query_find(work, a->name, a->type);
+    embed_u8 slot = dns_query_find(work, a->name, a->type);
     if (slot < IDEMIP_DNS_QUERIES)
     {
         const DnsQuery *held = DNS_QUERY_AT(work, slot);
@@ -1047,7 +1058,7 @@ static void dns_query_register(uint8_t *work)
     }
     else
     {
-        for (uint8_t i = 0; i < IDEMIP_DNS_QUERIES; i++)
+        for (embed_u8 i = 0; i < IDEMIP_DNS_QUERIES; i++)
         {
             if (DNS_QUERY_AT(work, i)->state == IDEMIP_DNS_QUERY_FREE)
             {
@@ -1063,9 +1074,9 @@ static void dns_query_register(uint8_t *work)
         io->status = IDEMIP_BUSY;
         return;
     }
-    uint8_t row = 0u;
+    embed_u8 row = 0u;
 #if IDEMIP_ENABLE_DNS_PTR
-    if (a->type == (uint16_t)IDEMIP_DNS_TYPE_PTR)
+    if (a->type == (embed_u16)IDEMIP_DNS_TYPE_PTR)
     {
         row = dns_text_row(work, slot);
         if (row >= IDEMIP_DNS_PTRS)
@@ -1077,12 +1088,12 @@ static void dns_query_register(uint8_t *work)
 #endif
 
     DnsQuery *q = DNS_QUERY_AT(work, slot);
-    mmgr_buf_zero(q, sizeof *q);
+    mmgr_buf_zero(q, EMBED_SIZEOF(*q));
     q->row = row;
     q->id = dns_own_id(work, a->xid);
     q->src_port = a->src_port;
     q->type = a->type;
-    q->qclass = (uint16_t)IDEMIP_DNS_CLASS_IN;
+    q->qclass = (embed_u16)IDEMIP_DNS_CLASS_IN;
     q->name = slot;
     q->server = ctx->first;
     q->state = IDEMIP_DNS_QUERY_NEW;
@@ -1094,7 +1105,7 @@ static void dns_query_register(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
-void idemip_dns_query(uint8_t *work)
+void idemip_dns_query(embed_u8 *work)
 {
     if (!work)
     {
@@ -1102,7 +1113,7 @@ void idemip_dns_query(uint8_t *work)
     }
     DnsIo *io = DNS_IO(work);
     const DnsCtx *ctx = DNS_CTX(work);
-    if (ctx->cfg == NULL)
+    if (ctx->cfg == EMBED_NULL)
     {
         io->status = IDEMIP_ERR;
         return;
@@ -1111,17 +1122,17 @@ void idemip_dns_query(uint8_t *work)
 }
 
 // Report a row of addresses, which has one or more.
-static void dns_report(DnsIo *io, const uint8_t *row, uint8_t count, embed_bool more)
+static void dns_report(DnsIo *io, const embed_u8 *row, embed_u8 count, embed_bool more)
 {
     io->addrs = row;
     io->count = count;
     io->more = more;
-    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = io->addr, .src = row, .bytes = sizeof io->addr);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = io->addr, .src = row, .bytes = EMBED_SIZEOF(io->addr));
 }
 
 // The question of a lookup. One that has its end gives its slot back. Where the cache has no answer, the end itself is
 // the result: an answer for one transaction, or no record of the type. An answer that left the cache since is none.
-static void dns_lookup_ended(uint8_t *work, uint8_t query, embed_bool cached)
+static void dns_lookup_ended(embed_u8 *work, embed_u8 query, embed_bool cached)
 {
     DnsIo *const io = DNS_IO(work);
     const DnsQuery *const q = DNS_QUERY_AT(work, query);
@@ -1140,8 +1151,8 @@ static void dns_lookup_ended(uint8_t *work, uint8_t query, embed_bool cached)
             dns_report(io, DNS_ADDRS_AT(work, query), q->count, q->more);
         }
         io->type = q->type;
-        io->ipv6 = (embed_bool)(q->type == (uint16_t)IDEMIP_DNS_TYPE_AAAA);
-        io->text = (q->type == (uint16_t)IDEMIP_DNS_TYPE_PTR) ? DNS_TEXT_AT(work, q->row) : NULL;
+        io->ipv6 = (embed_bool)(q->type == (embed_u16)IDEMIP_DNS_TYPE_AAAA);
+        io->text = (q->type == (embed_u16)IDEMIP_DNS_TYPE_PTR) ? DNS_TEXT_AT(work, q->row) : EMBED_NULL;
         io->status = IDEMIP_OK;
     }
     dns_query_free(work, query);
@@ -1153,30 +1164,30 @@ static void dns_lookup_ended(uint8_t *work, uint8_t query, embed_bool cached)
 //
 // RFC 9520 sec 3.2: "the resolver MUST NOT send any corresponding outgoing queries until after the cache entries
 // expire."
-static void dns_lookup_cached(uint8_t *work)
+static void dns_lookup_cached(embed_u8 *work)
 {
     DnsIo *io = DNS_IO(work);
     const DnsLookupArgs *a = &io->lookup_args;
 
-    mmgr_buf_zero(io->addr, sizeof io->addr);
+    mmgr_buf_zero(io->addr, EMBED_SIZEOF(io->addr));
     io->ipv6 = EMBED_FALSE;
     io->type = 0u;
     io->ttl_s = 0u;
     io->rcode = 0u;
     io->failed = EMBED_FALSE;
-    io->text = NULL;
-    io->addrs = NULL;
+    io->text = EMBED_NULL;
+    io->addrs = EMBED_NULL;
     io->count = 0u;
     io->more = EMBED_FALSE;
-    io->query = (uint8_t)IDEMIP_DNS_QUERIES;
+    io->query = (embed_u8)IDEMIP_DNS_QUERIES;
     io->status = IDEMIP_ERR;
-    if (a->name == NULL || a->name[0] == '\0')
+    if (a->name == EMBED_NULL || a->name[0] == '\0')
     {
         return;
     }
     io->status = IDEMIP_BUSY;
 
-    uint8_t pending = dns_query_find(work, a->name, a->type);
+    embed_u8 pending = dns_query_find(work, a->name, a->type);
     if (pending < IDEMIP_DNS_QUERIES)
     {
         io->query = pending;
@@ -1194,7 +1205,7 @@ static void dns_lookup_cached(uint8_t *work)
         }
     }
 
-    uint8_t j = dns_cache_find(work, a->name, a->type, io->now_ms);
+    embed_u8 j = dns_cache_find(work, a->name, a->type, io->now_ms);
     embed_bool usable = (embed_bool)!a->fresh;
     if (pending < IDEMIP_DNS_QUERIES)
     {
@@ -1224,7 +1235,7 @@ static void dns_lookup_cached(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
-void idemip_dns_lookup(uint8_t *work)
+void idemip_dns_lookup(embed_u8 *work)
 {
     if (!work)
     {
@@ -1232,7 +1243,7 @@ void idemip_dns_lookup(uint8_t *work)
     }
     DnsIo *io = DNS_IO(work);
     const DnsCtx *ctx = DNS_CTX(work);
-    if (ctx->cfg == NULL)
+    if (ctx->cfg == EMBED_NULL)
     {
         io->status = IDEMIP_ERR;
         return;
@@ -1267,12 +1278,12 @@ void idemip_dns_lookup(uint8_t *work)
  *
  * RFC 1035 sec 7.2: "in this case an expected round trip time of 5-10 seconds should be the worst case"
  */
-static void dns_build_query(uint8_t *work)
+static void dns_build_query(embed_u8 *work)
 {
     DnsIo *io = DNS_IO(work);
     const DnsBuildArgs *a = &io->build_args;
 
-    if (a->out == NULL || a->query >= IDEMIP_DNS_QUERIES)
+    if (a->out == EMBED_NULL || a->query >= IDEMIP_DNS_QUERIES)
     {
         io->status = IDEMIP_ERR;
         return;
@@ -1283,7 +1294,7 @@ static void dns_build_query(uint8_t *work)
         io->status = IDEMIP_ERR;
         return;
     }
-    uint8_t si = dns_server_used_from(work, q->server);
+    embed_u8 si = dns_server_used_from(work, q->server);
     if (si >= IDEMIP_DNS_SERVERS || (q->tcp && io->tcp_busy))
     {
         // DHCP option 6 or an RFC 8106 RDNSS option may still fill the table, so an empty one is BUSY. So is a
@@ -1297,8 +1308,8 @@ static void dns_build_query(uint8_t *work)
     // written from, and it is not measured: dns_query_register makes the same call on the caller's
     // name and refuses a slot to anything it turns down, so a stored name has already passed it.
     const char *name = DNS_NAME_AT(work, a->query);
-    size_t wire = 0;
-    size_t text = 0;
+    embed_word wire = 0;
+    embed_word text = 0;
     if (!dns_text_wire_len(name, &wire, &text)) // GCOVR_EXCL_BR_LINE
     {
         // GCOVR_EXCL_START
@@ -1308,13 +1319,14 @@ static void dns_build_query(uint8_t *work)
     }
     // RFC 6891 sec 6.1.1: the OPT record goes in "the additional data section of a request".
     const embed_bool edns = (embed_bool)(IDEMIP_ENABLE_DNS_EDNS && !q->plain);
-    size_t need =
-        (size_t)IDEMIP_DNS_HDR_LEN + wire + (size_t)IDEMIP_DNS_QFIXED_LEN + (edns ? (size_t)IDEMIP_DNS_OPT_LEN : 0u);
+    // Explicit cast narrows the octets of a question, 282 at most.
+    embed_word need = (embed_word)((embed_u32)IDEMIP_DNS_HDR_LEN + wire + (embed_word)IDEMIP_DNS_QFIXED_LEN +
+                                   (edns ? IDEMIP_DNS_OPT_LEN : 0u));
     // Not measured on the second: sec 3.1 bounds a name at IDEMIP_DNS_NAME_WIRE_MAX octets, so the
     // largest question this can need is 282 and sec 4.2.1's 512 is not reachable from here. It is
     // written because the question is what the datagram carries and sec 4.2.1's bound is on that.
     // Over TCP, sec 4.2.2 puts the length field in front of the message.
-    const size_t frame = q->tcp ? (size_t)IDEMIP_DNS_TCP_LEN_FIELD : 0u;
+    const embed_word frame = q->tcp ? (embed_word)IDEMIP_DNS_TCP_LEN_FIELD : 0u;
     if ((a->cap < frame + need) || (need > IDEMIP_DNS_MSG_MAX)) // GCOVR_EXCL_BR_LINE
     {
         io->status = IDEMIP_ERR;
@@ -1323,14 +1335,14 @@ static void dns_build_query(uint8_t *work)
     if (q->tcp)
     {
         // Explicit cast narrows the length, which the bound above holds under IDEMIP_DNS_MSG_MAX.
-        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = a->out, .val = (uint16_t)need, .width = MMGR_ENDIAN_16);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = a->out, .val = (embed_u16)need, .width = MMGR_ENDIAN_16);
     }
 
-    uint8_t *out = a->out + frame;
+    embed_u8 *out = a->out + frame;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + IDEMIP_DNS_HDR_OFF_ID, .val = q->id,
                .width = MMGR_ENDIAN_16);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + IDEMIP_DNS_HDR_OFF_FLAGS,
-               .val = (uint16_t)(((uint16_t)IDEMIP_DNS_OPCODE_QUERY << IDEMIP_DNS_OPCODE_SHIFT) | IDEMIP_DNS_FLAG_RD),
+               .val = (embed_u16)(((embed_u16)IDEMIP_DNS_OPCODE_QUERY << IDEMIP_DNS_OPCODE_SHIFT) | IDEMIP_DNS_FLAG_RD),
                .width = MMGR_ENDIAN_16);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + IDEMIP_DNS_HDR_OFF_QDCOUNT, .val = 1u,
                .width = MMGR_ENDIAN_16);
@@ -1343,11 +1355,11 @@ static void dns_build_query(uint8_t *work)
 
     // sec 4.1.2 QNAME: "each label consists of a length octet followed by that number of octets", and
     // "The domain name terminates with the zero length octet for the null label of the root."
-    size_t at = IDEMIP_DNS_HDR_LEN;
-    size_t k = 0;
+    embed_word at = IDEMIP_DNS_HDR_LEN;
+    embed_word k = 0;
     while (k < text)
     {
-        size_t label = 0;
+        embed_word label = 0;
         while (((k + label) < text) && (name[k + label] != '.'))
         {
             label++;
@@ -1360,9 +1372,10 @@ static void dns_build_query(uint8_t *work)
         {
             break; // GCOVR_EXCL_LINE
         }
-        out[at] = (uint8_t)label;
+        out[at] = (embed_u8)label;
         EMBED_CALL(proxim.read, ProximusCfg, .dst = out + at + 1u, .at = name + k, .size = label);
-        at += 1u + label;
+        // Explicit cast narrows an offset in a question of 282 octets at most.
+        at = (embed_word)(at + (1u + label));
         k += label;
         // Not measured on the second: the label above ran to the separator or to the end of the
         // dotted form, so a walk that has not finished stands on a separator. It is written because
@@ -1388,11 +1401,11 @@ static void dns_build_query(uint8_t *work)
         out[at] = 0u;
         at++;
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + at + IDEMIP_DNS_RR_OFF_TYPE,
-                   .val = (uint16_t)IDEMIP_DNS_TYPE_OPT, .width = MMGR_ENDIAN_16);
+                   .val = (embed_u16)IDEMIP_DNS_TYPE_OPT, .width = MMGR_ENDIAN_16);
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + at + IDEMIP_DNS_RR_OFF_CLASS,
-                   .val = (uint16_t)IDEMIP_DNS_EDNS_UDP_SIZE, .width = MMGR_ENDIAN_16);
+                   .val = (embed_u16)IDEMIP_DNS_EDNS_UDP_SIZE, .width = MMGR_ENDIAN_16);
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + at + IDEMIP_DNS_RR_OFF_TTL,
-                   .val = (uint32_t)IDEMIP_DNS_EDNS_VERSION << 16, .width = MMGR_ENDIAN_32);
+                   .val = (embed_u32)IDEMIP_DNS_EDNS_VERSION << 16, .width = MMGR_ENDIAN_32);
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + at + IDEMIP_DNS_RR_OFF_RDLENGTH, .val = 0u,
                    .width = MMGR_ENDIAN_16);
         at += IDEMIP_DNS_RR_FIXED_LEN;
@@ -1403,7 +1416,7 @@ static void dns_build_query(uint8_t *work)
     io->len = frame + at;
     io->tcp = q->tcp;
     io->edns = edns;
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = io->dst, .at = s->addr, .size = sizeof io->dst);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = io->dst, .at = s->addr, .size = EMBED_SIZEOF(io->dst));
     io->dst_zone = s->zone;
     io->dst_port = s->port;
     io->ipv6 = s->ipv6;
@@ -1415,10 +1428,10 @@ static void dns_build_query(uint8_t *work)
     // RFC 5452 sec 9.1 matches a response's destination against this, so it is recorded as the
     // datagram leaves rather than looked up when one arrives.
     q->local_set = EMBED_FALSE;
-    if (a->src != NULL)
+    if (a->src != EMBED_NULL)
     {
         EMBED_CALL(proxim.read, ProximusCfg, .dst = q->local, .at = a->src,
-                   .size = s->ipv6 ? (size_t)IDEMIP_DNS_ADDR_LEN : (size_t)IDEMIP_DNS_A_RDLEN);
+                   .size = s->ipv6 ? (embed_word)IDEMIP_DNS_ADDR_LEN : (embed_word)IDEMIP_DNS_A_RDLEN);
         q->local_set = EMBED_TRUE;
     }
 
@@ -1426,11 +1439,11 @@ static void dns_build_query(uint8_t *work)
     // RFC 1123 sec 6.1.3.3 (5): "the retry interval SHOULD be constrained by an exponential backoff
     // algorithm, and SHOULD also have upper and lower bounds." The interval doubles with each try, and dns.h has the
     // interval of the last one within IDEMIP_DNS_RETRY_MAX_MS.
-    q->deadline_ms = io->now_ms + ((uint32_t)IDEMIP_DNS_RETRY_MS << q->retries);
+    q->deadline_ms = io->now_ms + ((embed_u32)IDEMIP_DNS_RETRY_MS << q->retries);
     io->status = IDEMIP_OK;
 }
 
-void idemip_dns_build(uint8_t *work)
+void idemip_dns_build(embed_u8 *work)
 {
     if (!work)
     {
@@ -1441,7 +1454,7 @@ void idemip_dns_build(uint8_t *work)
     io->len = 0;
     io->tcp = EMBED_FALSE;
     io->edns = EMBED_FALSE;
-    if (ctx->cfg == NULL)
+    if (ctx->cfg == EMBED_NULL)
     {
         io->status = IDEMIP_ERR;
         return;
@@ -1466,15 +1479,15 @@ void idemip_dns_build(uint8_t *work)
  * RFC 7766 sec 7: "Stub and recursive resolvers MUST be able to process responses that arrive in a different order than
  * that in which the requests were sent, regardless of the transport protocol in use."
  */
-static uint8_t dns_match(uint8_t *work, const uint8_t *msg, size_t len)
+static embed_u8 dns_match(embed_u8 *work, const embed_u8 *msg, embed_word len)
 {
     const DnsIo *io = DNS_IO(work);
     const DnsInputArgs *a = &io->input_args;
     // Explicit cast narrows the read to its width.
-    uint16_t id = (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + IDEMIP_DNS_HDR_OFF_ID,
-                                       .width = MMGR_ENDIAN_16);
+    embed_u16 id = (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + IDEMIP_DNS_HDR_OFF_ID,
+                                         .width = MMGR_ENDIAN_16);
 
-    for (uint8_t i = 0; i < IDEMIP_DNS_QUERIES; i++)
+    for (embed_u8 i = 0; i < IDEMIP_DNS_QUERIES; i++)
     {
         const DnsQuery *q = DNS_QUERY_AT(work, i);
         if (q->state != IDEMIP_DNS_QUERY_SENT || q->id != id || q->tcp != a->tcp ||
@@ -1495,19 +1508,19 @@ static uint8_t dns_match(uint8_t *work, const uint8_t *msg, size_t len)
         {
             continue;
         }
-        size_t alen = a->ipv6 ? (size_t)IDEMIP_DNS_ADDR_LEN : (size_t)IDEMIP_DNS_A_RDLEN;
+        embed_word alen = a->ipv6 ? (embed_word)IDEMIP_DNS_ADDR_LEN : (embed_word)IDEMIP_DNS_A_RDLEN;
         if (!idemip_bytes_eq(s->addr, a->src, alen))
         {
             continue;
         }
         // sec 9.1: "Destination address against query source address". A datagram addressed to
         // another of this host's addresses answers no question this host asked.
-        if (q->local_set && a->dst != NULL && !idemip_bytes_eq(q->local, a->dst, alen))
+        if (q->local_set && a->dst != EMBED_NULL && !idemip_bytes_eq(q->local, a->dst, alen))
         {
             continue;
         }
         // The echoed question: its QNAME, then the QTYPE and QCLASS behind it (sec 4.1.2).
-        size_t qend = 0;
+        embed_word qend = 0;
         if (!dns_name_eq_text(msg, len, IDEMIP_DNS_HDR_LEN, DNS_NAME_AT(work, i)))
         {
             continue;
@@ -1521,35 +1534,35 @@ static uint8_t dns_match(uint8_t *work, const uint8_t *msg, size_t len)
             continue;
         }
         // Explicit cast narrows the read to its width.
-        if (((uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + qend + IDEMIP_DNS_RR_OFF_TYPE,
-                                  .width = MMGR_ENDIAN_16) != q->type) ||
-            ((uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + qend + IDEMIP_DNS_RR_OFF_CLASS,
-                                  .width = MMGR_ENDIAN_16) != q->qclass))
+        if (((embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + qend + IDEMIP_DNS_RR_OFF_TYPE,
+                                   .width = MMGR_ENDIAN_16) != q->type) ||
+            ((embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + qend + IDEMIP_DNS_RR_OFF_CLASS,
+                                   .width = MMGR_ENDIAN_16) != q->qclass))
         {
             continue;
         }
         return i;
     }
-    return (uint8_t)IDEMIP_DNS_QUERIES;
+    return (embed_u8)IDEMIP_DNS_QUERIES;
 }
 
 // Whether the RDATA of a record of @p type can have @p rdlen octets.
-static embed_bool dns_rdlen_ok(uint16_t type, size_t rdlen)
+static embed_bool dns_rdlen_ok(embed_u16 type, embed_word rdlen)
 {
-    if (type == (uint16_t)IDEMIP_DNS_TYPE_PTR)
+    if (type == (embed_u16)IDEMIP_DNS_TYPE_PTR)
     {
         return (embed_bool)(rdlen != 0u);
     }
-    return (embed_bool)(rdlen == ((type == (uint16_t)IDEMIP_DNS_TYPE_AAAA) ? (size_t)IDEMIP_DNS_AAAA_RDLEN
-                                                                           : (size_t)IDEMIP_DNS_A_RDLEN));
+    return (embed_bool)(rdlen == ((type == (embed_u16)IDEMIP_DNS_TYPE_AAAA) ? (embed_word)IDEMIP_DNS_AAAA_RDLEN
+                                                                            : (embed_word)IDEMIP_DNS_A_RDLEN));
 }
 
 // The answer of one record, to @p out. FALSE for a PTR record whose name is no host name.
-static embed_bool dns_rdata_read(const uint8_t *msg, size_t len, size_t rdata, size_t rdlen, uint16_t type,
-                                 uint8_t *out)
+static embed_bool dns_rdata_read(const embed_u8 *msg, embed_word len, embed_word rdata, embed_word rdlen,
+                                 embed_u16 type, embed_u8 *out)
 {
 #if IDEMIP_ENABLE_DNS_PTR
-    if (type == (uint16_t)IDEMIP_DNS_TYPE_PTR)
+    if (type == (embed_u16)IDEMIP_DNS_TYPE_PTR)
     {
         return dns_pointed_read(msg, len, rdata, rdlen, (char *)out);
     }
@@ -1575,15 +1588,15 @@ static embed_bool dns_rdata_read(const uint8_t *msg, size_t len, size_t rdata, s
  * RFC 1123 sec 6.1.4.2: "the basic interface MUST support a request for all information of a specific type and class
  * associated with a specific name,"
  */
-static void dns_answers_read(const uint8_t *msg, size_t len, size_t at, uint16_t ancount, uint16_t type,
+static void dns_answers_read(const embed_u8 *msg, embed_word len, embed_word at, embed_u16 ancount, embed_u16 type,
                              DnsTaken *taken)
 {
-    size_t interest = IDEMIP_DNS_HDR_LEN;
+    embed_word interest = IDEMIP_DNS_HDR_LEN;
 
-    for (uint16_t n = 0; n < ancount; n++)
+    for (embed_u16 n = 0; n < ancount; n++)
     {
-        size_t owner = at;
-        size_t fixed = 0;
+        embed_word owner = at;
+        embed_word fixed = 0;
         // Not measured: dns_opt_read went over each record to its end before this. The test is written because each
         // offset below comes from the message.
         if (!dns_name_end(msg, len, owner, &fixed) || ((fixed + IDEMIP_DNS_RR_FIXED_LEN) > len)) // GCOVR_EXCL_BR_LINE
@@ -1591,41 +1604,41 @@ static void dns_answers_read(const uint8_t *msg, size_t len, size_t at, uint16_t
             return; // GCOVR_EXCL_LINE
         }
         // Explicit cast narrows the read to its width.
-        uint16_t rtype = (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
-                                              .src = msg + fixed + IDEMIP_DNS_RR_OFF_TYPE, .width = MMGR_ENDIAN_16);
+        embed_u16 rtype = (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                .src = msg + fixed + IDEMIP_DNS_RR_OFF_TYPE, .width = MMGR_ENDIAN_16);
         // Explicit cast narrows the read to its width.
-        uint16_t rclass = (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
-                                               .src = msg + fixed + IDEMIP_DNS_RR_OFF_CLASS, .width = MMGR_ENDIAN_16);
+        embed_u16 rclass = (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                 .src = msg + fixed + IDEMIP_DNS_RR_OFF_CLASS, .width = MMGR_ENDIAN_16);
         // Explicit cast narrows the read to its width.
-        uint32_t rttl = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + fixed + IDEMIP_DNS_RR_OFF_TTL,
-                                             .width = MMGR_ENDIAN_32);
+        embed_u32 rttl = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                               .src = msg + fixed + IDEMIP_DNS_RR_OFF_TTL, .width = MMGR_ENDIAN_32);
         // Explicit cast narrows the read to its width.
-        size_t rdlen = (size_t)(uint16_t)EMBED_CALL(
+        embed_word rdlen = (embed_word)(embed_u16)EMBED_CALL(
             magna_extremitas.rd, EndianCfg, .src = msg + fixed + IDEMIP_DNS_RR_OFF_RDLENGTH, .width = MMGR_ENDIAN_16);
-        size_t rdata = fixed + IDEMIP_DNS_RR_FIXED_LEN;
+        embed_word rdata = fixed + IDEMIP_DNS_RR_FIXED_LEN;
         if ((rdata + rdlen) > len) // GCOVR_EXCL_BR_LINE
         {
             return; // GCOVR_EXCL_LINE
         }
         at = rdata + rdlen;
 
-        if ((rclass == (uint16_t)IDEMIP_DNS_CLASS_IN) && dns_name_eq_wire(msg, len, owner, interest))
+        if ((rclass == (embed_u16)IDEMIP_DNS_CLASS_IN) && dns_name_eq_wire(msg, len, owner, interest))
         {
             if (rtype == type && dns_rdlen_ok(type, rdlen))
             {
-                const uint32_t clamped = dns_ttl_clamp(rttl);
+                const embed_u32 clamped = dns_ttl_clamp(rttl);
                 taken->ttl = (taken->count == 0u || clamped < taken->ttl) ? clamped : taken->ttl;
                 if (taken->count == taken->room)
                 {
                     taken->more = EMBED_TRUE;
                 }
                 else if (dns_rdata_read(msg, len, rdata, rdlen, type,
-                                        taken->out + ((size_t)taken->count * IDEMIP_DNS_ADDR_LEN)))
+                                        taken->out + ((embed_word)taken->count * IDEMIP_DNS_ADDR_LEN)))
                 {
                     taken->count++;
                 }
             }
-            else if ((rtype == (uint16_t)IDEMIP_DNS_TYPE_CNAME) && (taken->count == 0u) && (rdlen != 0u))
+            else if ((rtype == (embed_u16)IDEMIP_DNS_TYPE_CNAME) && (taken->count == 0u) && (rdlen != 0u))
             {
                 interest = rdata; // sec 3.3.1: the RDATA of a CNAME is one domain name
             }
@@ -1635,22 +1648,24 @@ static void dns_answers_read(const uint8_t *msg, size_t len, size_t at, uint16_t
 
 // Steps over the RFC 1035 sec 4.1.3 record at @p at, and reports the offset of its fixed fields. A
 // record that runs past the message is FALSE.
-static embed_bool dns_record_skip(const uint8_t *msg, size_t len, size_t *at, size_t *fixed)
+static embed_bool dns_record_skip(const embed_u8 *msg, embed_word len, embed_word *at, embed_word *fixed)
 {
     if (!dns_name_end(msg, len, *at, fixed) || ((*fixed + IDEMIP_DNS_RR_FIXED_LEN) > len))
     {
         return EMBED_FALSE;
     }
-    // Explicit cast narrows the read to its width.
-    const size_t end =
-        *fixed + IDEMIP_DNS_RR_FIXED_LEN +
-        (size_t)(uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + *fixed + IDEMIP_DNS_RR_OFF_RDLENGTH,
-                                     .width = MMGR_ENDIAN_16);
+    // The length has 16 bits, so the end of the record can pass 65535. Explicit casts change the width of the offset,
+    // and narrow the read to its width.
+    const embed_u32 end =
+        (embed_u32)*fixed + IDEMIP_DNS_RR_FIXED_LEN +
+        (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + *fixed + IDEMIP_DNS_RR_OFF_RDLENGTH,
+                              .width = MMGR_ENDIAN_16);
     if (end > len)
     {
         return EMBED_FALSE;
     }
-    *at = end;
+    // Explicit cast narrows an offset that the test above holds in the message.
+    *at = (embed_word)end;
     return EMBED_TRUE;
 }
 
@@ -1665,29 +1680,29 @@ static embed_bool dns_record_skip(const uint8_t *msg, size_t len, size_t *at, si
  *
  * RFC 6891 sec 6.1.2: "Any OPTION-CODE values not understood by a responder or requestor MUST be ignored."
  */
-static embed_bool dns_opt_read(const uint8_t *msg, size_t len, size_t at, uint32_t skip, uint16_t arcount, uint8_t *ext,
-                               embed_bool *seen)
+static embed_bool dns_opt_read(const embed_u8 *msg, embed_word len, embed_word at, embed_u32 skip, embed_u16 arcount,
+                               embed_u8 *ext, embed_bool *seen)
 {
-    size_t fixed = 0;
+    embed_word fixed = 0;
     *ext = 0u;
     *seen = EMBED_FALSE;
-    for (uint32_t n = 0u; n < skip; n++)
+    for (embed_u32 n = 0u; n < skip; n++)
     {
         if (!dns_record_skip(msg, len, &at, &fixed))
         {
             return EMBED_FALSE;
         }
     }
-    for (uint16_t n = 0u; n < arcount; n++)
+    for (embed_u16 n = 0u; n < arcount; n++)
     {
-        const size_t owner = at;
+        const embed_word owner = at;
         if (!dns_record_skip(msg, len, &at, &fixed))
         {
             return EMBED_FALSE;
         }
         // Explicit cast narrows the read to its width.
-        if ((uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + fixed + IDEMIP_DNS_RR_OFF_TYPE,
-                                 .width = MMGR_ENDIAN_16) != (uint16_t)IDEMIP_DNS_TYPE_OPT)
+        if ((embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + fixed + IDEMIP_DNS_RR_OFF_TYPE,
+                                  .width = MMGR_ENDIAN_16) != (embed_u16)IDEMIP_DNS_TYPE_OPT)
         {
             continue;
         }
@@ -1717,29 +1732,29 @@ static embed_bool dns_opt_read(const uint8_t *msg, size_t len, size_t at, uint32
  *
  * RFC 6891 sec 7: "fall back gracefully to unextended DNS when needed."
  */
-static void dns_take(uint8_t *work)
+static void dns_take(embed_u8 *work)
 {
     DnsIo *io = DNS_IO(work);
     const DnsInputArgs *a = &io->input_args;
-    const uint8_t *msg = a->msg;
-    size_t len = a->len;
+    const embed_u8 *msg = a->msg;
+    embed_word len = a->len;
 
-    mmgr_buf_zero(io->addr, sizeof io->addr);
+    mmgr_buf_zero(io->addr, EMBED_SIZEOF(io->addr));
     io->ipv6 = EMBED_FALSE;
     io->type = 0u;
     io->ttl_s = 0u;
     io->answers = 0u;
     io->rcode = 0u;
-    io->query = (uint8_t)IDEMIP_DNS_QUERIES;
+    io->query = (embed_u8)IDEMIP_DNS_QUERIES;
     io->len = 0u;
     io->tcp = a->tcp;
     io->edns = EMBED_FALSE;
-    io->addrs = NULL;
+    io->addrs = EMBED_NULL;
     io->count = 0u;
     io->more = EMBED_FALSE;
     io->status = IDEMIP_ERR;
 
-    if ((msg == NULL) || (a->src == NULL))
+    if ((msg == EMBED_NULL) || (a->src == EMBED_NULL))
     {
         return;
     }
@@ -1750,31 +1765,32 @@ static void dns_take(uint8_t *work)
     if (a->tcp)
     {
         // Explicit cast narrows the read to its width.
-        if ((len < (size_t)IDEMIP_DNS_TCP_LEN_FIELD) ||
-            (len <
-             (size_t)IDEMIP_DNS_TCP_LEN_FIELD +
-                 (size_t)(uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg, .width = MMGR_ENDIAN_16)))
+        if ((len < (embed_word)IDEMIP_DNS_TCP_LEN_FIELD) ||
+            (len < (embed_word)IDEMIP_DNS_TCP_LEN_FIELD + (embed_word)(embed_u16)EMBED_CALL(magna_extremitas.rd,
+                                                                                            EndianCfg, .src = msg,
+                                                                                            .width = MMGR_ENDIAN_16)))
         {
             io->status = IDEMIP_BUSY;
             return;
         }
         // Explicit cast narrows the read to its width.
-        len = (size_t)(uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg, .width = MMGR_ENDIAN_16);
+        len = (embed_word)(embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg, .width = MMGR_ENDIAN_16);
         msg += IDEMIP_DNS_TCP_LEN_FIELD;
-        io->len = (size_t)IDEMIP_DNS_TCP_LEN_FIELD + len;
+        io->len = (embed_word)IDEMIP_DNS_TCP_LEN_FIELD + len;
     }
     // The shortest response is a header, a root QNAME and its fixed fields, and sec 4.2.1 restricts a
     // UDP message to 512 octets. RFC 6891 sec 6.2.3 lets a question that advertises a larger payload
     // take a response of that size, and the question it answers is checked below. A TCP message has
     // the 65535 octets its length field can give.
-    const size_t udp_max = IDEMIP_ENABLE_DNS_EDNS ? (size_t)IDEMIP_DNS_EDNS_UDP_SIZE : (size_t)IDEMIP_DNS_MSG_MAX;
-    if ((len < ((size_t)IDEMIP_DNS_HDR_LEN + 1u + IDEMIP_DNS_QFIXED_LEN)) || (!a->tcp && (len > udp_max)))
+    const embed_word udp_max =
+        IDEMIP_ENABLE_DNS_EDNS ? (embed_word)IDEMIP_DNS_EDNS_UDP_SIZE : (embed_word)IDEMIP_DNS_MSG_MAX;
+    if ((len < ((embed_word)IDEMIP_DNS_HDR_LEN + 1u + IDEMIP_DNS_QFIXED_LEN)) || (!a->tcp && (len > udp_max)))
     {
         return;
     }
     // Explicit cast narrows the read to its width.
-    uint16_t flags = (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + IDEMIP_DNS_HDR_OFF_FLAGS,
-                                          .width = MMGR_ENDIAN_16);
+    embed_u16 flags = (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + IDEMIP_DNS_HDR_OFF_FLAGS,
+                                            .width = MMGR_ENDIAN_16);
     if ((flags & IDEMIP_DNS_FLAG_QR) == 0u)
     {
         return; // sec 4.1.1 QR: a query, not a response
@@ -1784,13 +1800,13 @@ static void dns_take(uint8_t *work)
         return;
     }
     // Explicit cast narrows the read to its width.
-    if ((uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + IDEMIP_DNS_HDR_OFF_QDCOUNT,
-                             .width = MMGR_ENDIAN_16) != 1u)
+    if ((embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + IDEMIP_DNS_HDR_OFF_QDCOUNT,
+                              .width = MMGR_ENDIAN_16) != 1u)
     {
         return; // one question was asked, so one is echoed
     }
 
-    uint8_t i = dns_match(work, msg, len);
+    embed_u8 i = dns_match(work, msg, len);
     if (i >= IDEMIP_DNS_QUERIES)
     {
         return;
@@ -1805,8 +1821,8 @@ static void dns_take(uint8_t *work)
     io->xid = q->id;
     io->src_port = q->src_port;
     // Explicit cast narrows the read to its width.
-    io->answers = (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + IDEMIP_DNS_HDR_OFF_ANCOUNT,
-                                       .width = MMGR_ENDIAN_16);
+    io->answers = (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + IDEMIP_DNS_HDR_OFF_ANCOUNT,
+                                        .width = MMGR_ENDIAN_16);
 
     // RFC 2181 sec 9: a client that receives a reply with TC set "should ignore that response, and
     // query again, using a mechanism, such as a TCP connection, that will permit larger replies". RFC
@@ -1834,7 +1850,7 @@ static void dns_take(uint8_t *work)
     // moved to the next question when it failed, so the name ends inside the message by the time the
     // answers are read. It is written because the offset it reports is where the answer section
     // starts, and an offset from a walk that the call did not check is a guess.
-    size_t at = 0;
+    embed_word at = 0;
     if (!dns_name_end(msg, len, IDEMIP_DNS_HDR_LEN, &at)) // GCOVR_EXCL_BR_LINE
     {
         return; // GCOVR_EXCL_LINE
@@ -1842,21 +1858,22 @@ static void dns_take(uint8_t *work)
     // Explicit cast narrows the read to its width.
     at += IDEMIP_DNS_QFIXED_LEN;
 
-    uint16_t rcode = (uint16_t)(flags & IDEMIP_DNS_FLAG_RCODE);
-    uint8_t ext = 0u;
+    embed_u16 rcode = (embed_u16)(flags & IDEMIP_DNS_FLAG_RCODE);
+    embed_u8 ext = 0u;
     embed_bool seen = EMBED_FALSE;
     // Explicit cast narrows the read to its width.
-    const uint32_t skip = (uint32_t)io->answers + (uint32_t)(uint16_t)EMBED_CALL(
-                                                      magna_extremitas.rd, EndianCfg,
-                                                      .src = msg + IDEMIP_DNS_HDR_OFF_NSCOUNT, .width = MMGR_ENDIAN_16);
+    const embed_u32 skip =
+        (embed_u32)io->answers + (embed_u32)(embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                                  .src = msg + IDEMIP_DNS_HDR_OFF_NSCOUNT,
+                                                                  .width = MMGR_ENDIAN_16);
     if (!dns_opt_read(msg, len, at, skip,
-                      (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + IDEMIP_DNS_HDR_OFF_ARCOUNT,
-                                           .width = MMGR_ENDIAN_16),
+                      (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + IDEMIP_DNS_HDR_OFF_ARCOUNT,
+                                            .width = MMGR_ENDIAN_16),
                       &ext, &seen))
     {
         // A malformed response changes no question, as a forgery does not. To end the question here would report that
         // the name has no record, and the message does not say that.
-        io->query = (uint8_t)IDEMIP_DNS_QUERIES;
+        io->query = (embed_u8)IDEMIP_DNS_QUERIES;
         io->answers = 0u;
         return;
     }
@@ -1866,7 +1883,7 @@ static void dns_take(uint8_t *work)
         // this document MUST respond with a return code (RCODE) of FORMERR to messages containing an
         // OPT record in the additional section and MUST NOT include an OPT record in the response."
         // sec 6.2.2 then lets the question go again without one, to the same server.
-        if (!seen && rcode == (uint16_t)IDEMIP_DNS_RCODE_FORMAT_ERR)
+        if (!seen && rcode == (embed_u16)IDEMIP_DNS_RCODE_FORMAT_ERR)
         {
             io->answers = 0u;
             io->rcode = rcode;
@@ -1876,18 +1893,18 @@ static void dns_take(uint8_t *work)
             io->status = IDEMIP_OK;
             return;
         }
-        rcode = (uint16_t)(rcode | ((uint16_t)ext << IDEMIP_DNS_RCODE_BITS));
+        rcode = (embed_u16)(rcode | ((embed_u16)ext << IDEMIP_DNS_RCODE_BITS));
         io->edns = seen;
     }
     io->rcode = rcode;
     q->rcode = rcode;
-    if (rcode != (uint16_t)IDEMIP_DNS_RCODE_NO_ERROR)
+    if (rcode != (embed_u16)IDEMIP_DNS_RCODE_NO_ERROR)
     {
         io->answers = 0u;
         // sec 4.1.1 says a Name Error is "Meaningful only for responses from an authoritative name
         // server", and a stub resolver asking a recursive one has nowhere better to go, so it is final.
         // Any other RCODE is a fault of the server asked, so sec 4.2.1's "try other servers" applies.
-        if (rcode == (uint16_t)IDEMIP_DNS_RCODE_NAME_ERR)
+        if (rcode == (embed_u16)IDEMIP_DNS_RCODE_NAME_ERR)
         {
             DNS_CTX(work)->first = q->server;
             dns_ends(work, q, IDEMIP_DNS_QUERY_FAILED);
@@ -1902,10 +1919,10 @@ static void dns_take(uint8_t *work)
     }
 
     DNS_CTX(work)->first = q->server;
-    const embed_bool pointer = (embed_bool)(q->type == (uint16_t)IDEMIP_DNS_TYPE_PTR);
-    uint8_t *const row = DNS_ADDRS_AT(work, i);
-    DnsTaken taken = {.out = pointer ? (uint8_t *)(void *)DNS_TEXT_AT(work, q->row) : row,
-                      .room = pointer ? 1u : (uint8_t)IDEMIP_DNS_ADDRESSES};
+    const embed_bool pointer = (embed_bool)(q->type == (embed_u16)IDEMIP_DNS_TYPE_PTR);
+    embed_u8 *const row = DNS_ADDRS_AT(work, i);
+    DnsTaken taken = {.out = pointer ? (embed_u8 *)(void *)DNS_TEXT_AT(work, q->row) : row,
+                      .room = pointer ? 1u : (embed_u8)IDEMIP_DNS_ADDRESSES};
     mmgr_buf_zero(row, DNS_ROW_BYTES);
     dns_answers_read(msg, len, at, io->answers, q->type, &taken);
     if (taken.count == 0u)
@@ -1921,7 +1938,7 @@ static void dns_take(uint8_t *work)
     }
 
     io->type = q->type;
-    io->ipv6 = (embed_bool)((q->type == (uint16_t)IDEMIP_DNS_TYPE_AAAA) ? EMBED_TRUE : EMBED_FALSE);
+    io->ipv6 = (embed_bool)((q->type == (embed_u16)IDEMIP_DNS_TYPE_AAAA) ? EMBED_TRUE : EMBED_FALSE);
     io->ttl_s = taken.ttl;
     io->more = taken.more;
     if (!pointer)
@@ -1939,15 +1956,15 @@ static void dns_take(uint8_t *work)
     if (!q->once)
     {
         const char *name = DNS_NAME_AT(work, i);
-        uint8_t j = dns_cache_slot(work, name, q->type, io->now_ms);
+        embed_u8 j = dns_cache_slot(work, name, q->type, io->now_ms);
         DnsEntry *e = DNS_ENTRY_AT(work, j);
-        size_t text = 0;
+        embed_word text = 0;
         // Not measured on the bound, for the reason written at dns_held_eq.
         while ((text < (DNS_NAME_BYTES - 1u)) && (name[text] != '\0')) // GCOVR_EXCL_BR_LINE
         {
             text++;
         }
-        mmgr_buf_zero(e, sizeof *e);
+        mmgr_buf_zero(e, EMBED_SIZEOF(*e));
         EMBED_CALL(memor.cpy, MemoriaCfg, .dst = DNS_ADDRS_AT(work, DNS_ENTRY_NAME_IDX(j)), .src = row,
                    .bytes = DNS_ROW_BYTES);
         e->count = taken.count;
@@ -1955,7 +1972,7 @@ static void dns_take(uint8_t *work)
         e->expire_ms = io->now_ms + (taken.ttl * IDEMIP_DNS_MS_PER_S);
         e->ttl_s = taken.ttl;
         e->type = q->type;
-        e->name = (uint8_t)DNS_ENTRY_NAME_IDX(j);
+        e->name = (embed_u8)DNS_ENTRY_NAME_IDX(j);
         e->state = IDEMIP_DNS_ENTRY_VALID;
         e->ipv6 = io->ipv6;
         dns_name_store(work, DNS_ENTRY_NAME_IDX(j), name, text);
@@ -1963,7 +1980,7 @@ static void dns_take(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
-void idemip_dns_input(uint8_t *work)
+void idemip_dns_input(embed_u8 *work)
 {
     if (!work)
     {
@@ -1971,7 +1988,7 @@ void idemip_dns_input(uint8_t *work)
     }
     DnsIo *io = DNS_IO(work);
     const DnsCtx *ctx = DNS_CTX(work);
-    if (ctx->cfg == NULL)
+    if (ctx->cfg == EMBED_NULL)
     {
         io->status = IDEMIP_ERR;
         return;
@@ -1981,12 +1998,12 @@ void idemip_dns_input(uint8_t *work)
 
 // Run the retry deadlines and the sec 4.1.3 TTLs. A question past its deadline moves on the way
 // dns_advance describes; a cached answer past its TTL frees its slot and its name region.
-static void dns_sweep(uint8_t *work)
+static void dns_sweep(embed_u8 *work)
 {
     DnsIo *io = DNS_IO(work);
-    const uint32_t now = io->now_ms;
+    const embed_u32 now = io->now_ms;
 
-    for (uint8_t i = 0; i < IDEMIP_DNS_QUERIES; i++)
+    for (embed_u8 i = 0; i < IDEMIP_DNS_QUERIES; i++)
     {
         DnsQuery *q = DNS_QUERY_AT(work, i);
         if (q->state != IDEMIP_DNS_QUERY_SENT || !dns_reached(now, q->deadline_ms))
@@ -1996,7 +2013,7 @@ static void dns_sweep(uint8_t *work)
         dns_advance(work, q);
     }
 
-    for (uint8_t j = 0; j < IDEMIP_DNS_ENTRIES; j++)
+    for (embed_u8 j = 0; j < IDEMIP_DNS_ENTRIES; j++)
     {
         DnsEntry *e = DNS_ENTRY_AT(work, j);
         if (e->state != IDEMIP_DNS_ENTRY_VALID || !dns_reached(now, e->expire_ms))
@@ -2005,12 +2022,12 @@ static void dns_sweep(uint8_t *work)
         }
         EMBED_CALL(memor.set, MemoriaCfg, .dst = DNS_NAME_AT(work, DNS_ENTRY_NAME_IDX(j)), .val = 0,
                    .bytes = DNS_NAME_BYTES);
-        mmgr_buf_zero(e, sizeof *e);
+        mmgr_buf_zero(e, EMBED_SIZEOF(*e));
     }
     io->status = IDEMIP_OK;
 }
 
-void idemip_dns_tick(uint8_t *work)
+void idemip_dns_tick(embed_u8 *work)
 {
     if (!work)
     {
@@ -2018,7 +2035,7 @@ void idemip_dns_tick(uint8_t *work)
     }
     DnsIo *io = DNS_IO(work);
     const DnsCtx *ctx = DNS_CTX(work);
-    if (ctx->cfg == NULL)
+    if (ctx->cfg == EMBED_NULL)
     {
         io->status = IDEMIP_ERR;
         return;
@@ -2026,7 +2043,7 @@ void idemip_dns_tick(uint8_t *work)
     dns_sweep(work);
 }
 
-void idemip_dns_wait(uint8_t *work)
+void idemip_dns_wait(embed_u8 *work)
 {
     if (!work)
     {
@@ -2035,13 +2052,13 @@ void idemip_dns_wait(uint8_t *work)
     DnsIo *const io = DNS_IO(work);
     io->status = IDEMIP_ERR;
     io->until_ms = IDEMIP_TIMEOUT_FOREVER;
-    if (DNS_CTX(work)->cfg == NULL)
+    if (DNS_CTX(work)->cfg == EMBED_NULL)
     {
         return;
     }
     io->status = IDEMIP_OK;
     const embed_bool served = (embed_bool)(dns_server_used_from(work, 0u) < IDEMIP_DNS_SERVERS);
-    for (uint8_t i = 0u; i < IDEMIP_DNS_QUERIES; i++)
+    for (embed_u8 i = 0u; i < IDEMIP_DNS_QUERIES; i++)
     {
         const DnsQuery *const q = DNS_QUERY_AT(work, i);
         if (q->state == IDEMIP_DNS_QUERY_NEW && served && !(q->tcp && io->tcp_busy))
@@ -2055,16 +2072,16 @@ void idemip_dns_wait(uint8_t *work)
     }
 }
 
-void idemip_dns_fail(uint8_t *work)
+void idemip_dns_fail(embed_u8 *work)
 {
     if (!work)
     {
         return;
     }
     DnsIo *const io = DNS_IO(work);
-    const uint8_t query = io->cancel_args.query;
+    const embed_u8 query = io->cancel_args.query;
     io->status = IDEMIP_ERR;
-    if (DNS_CTX(work)->cfg == NULL || query >= IDEMIP_DNS_QUERIES ||
+    if (DNS_CTX(work)->cfg == EMBED_NULL || query >= IDEMIP_DNS_QUERIES ||
         DNS_QUERY_AT(work, query)->state != IDEMIP_DNS_QUERY_SENT)
     {
         return;
@@ -2075,7 +2092,7 @@ void idemip_dns_fail(uint8_t *work)
 
 // A slot holding no question has nothing to drop, and asking again cannot change that, so it is ERR
 // rather than BUSY.
-void idemip_dns_cancel(uint8_t *work)
+void idemip_dns_cancel(embed_u8 *work)
 {
     if (!work)
     {
@@ -2084,7 +2101,7 @@ void idemip_dns_cancel(uint8_t *work)
     DnsIo *io = DNS_IO(work);
     const DnsCtx *ctx = DNS_CTX(work);
     io->status = IDEMIP_ERR;
-    if (ctx->cfg == NULL || io->cancel_args.query >= IDEMIP_DNS_QUERIES)
+    if (ctx->cfg == EMBED_NULL || io->cancel_args.query >= IDEMIP_DNS_QUERIES)
     {
         return;
     }
@@ -2099,7 +2116,7 @@ void idemip_dns_cancel(uint8_t *work)
 
 // The answer table and the name regions the answers own, which are the ones at and above
 // IDEMIP_DNS_QUERIES. The questions and the servers are left as they are.
-void idemip_dns_flush(uint8_t *work)
+void idemip_dns_flush(embed_u8 *work)
 {
     if (!work)
     {
@@ -2108,14 +2125,14 @@ void idemip_dns_flush(uint8_t *work)
     DnsIo *io = DNS_IO(work);
     const DnsCtx *ctx = DNS_CTX(work);
     io->status = IDEMIP_ERR;
-    if (ctx->cfg == NULL)
+    if (ctx->cfg == EMBED_NULL)
     {
         return;
     }
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work + IDEMIP_DNS_OFF_ENTRIES, .val = 0,
-               .bytes = (size_t)IDEMIP_DNS_ENTRIES << IDEMIP_DNS_ENTRY_SHIFT);
+               .bytes = (embed_word)IDEMIP_DNS_ENTRIES << IDEMIP_DNS_ENTRY_SHIFT);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = DNS_NAME_AT(work, IDEMIP_DNS_QUERIES), .val = 0,
-               .bytes = (size_t)IDEMIP_DNS_ENTRIES << IDEMIP_DNS_NAME_SHIFT);
+               .bytes = (embed_word)IDEMIP_DNS_ENTRIES << IDEMIP_DNS_NAME_SHIFT);
     io->status = IDEMIP_OK;
 }
 

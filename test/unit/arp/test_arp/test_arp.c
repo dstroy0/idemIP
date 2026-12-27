@@ -17,8 +17,8 @@
 #include <unity.h>
 
 // The RFC's symbols, bound. EA is a 48-bit Ethernet address, IPA a 32-bit DOD Internet address.
-static const uint8_t EA_X[6] = {0x02, 0x1A, 0x2B, 0x3C, 0x4D, 0x5E};
-static const uint8_t EA_Y[6] = {0x02, 0xAA, 0xBB, 0xCC, 0xDD, 0xEE};
+static const embed_u8 EA_X[6] = {0x02, 0x1A, 0x2B, 0x3C, 0x4D, 0x5E};
+static const embed_u8 EA_Y[6] = {0x02, 0xAA, 0xBB, 0xCC, 0xDD, 0xEE};
 #define IPA_X 0x0A000001u // 10.0.0.1
 #define IPA_Y 0x0A000002u // 10.0.0.2
 #define ET_IP 0x0800u     // ether_type$DOD_INTERNET
@@ -26,7 +26,7 @@ static const uint8_t EA_Y[6] = {0x02, 0xAA, 0xBB, 0xCC, 0xDD, 0xEE};
 // X's request, field by field per RFC 826 "Packet format" and the values "An Example" gives:
 // ar$hrd ares_hrd$Ethernet, ar$pro ET(IP), ar$hln length(EA(X)), ar$pln length(IPA(X)),
 // ar$op ares_op$REQUEST, ar$sha EA(X), ar$spa IPA(X), ar$tha don't care, ar$tpa IPA(Y).
-static const uint8_t REQ[28] = {
+static const embed_u8 REQ[28] = {
     0x00, 0x01,                         // ar$hrd = 1
     0x08, 0x00,                         // ar$pro = ET(IP)
     0x06,                               // ar$hln = 6
@@ -39,7 +39,7 @@ static const uint8_t REQ[28] = {
 };
 
 // Y's reply: the sender fields hold Y's own addresses, the target fields hold X's.
-static const uint8_t REP[28] = {
+static const embed_u8 REP[28] = {
     0x00, 0x01,                         // ar$hrd = 1
     0x08, 0x00,                         // ar$pro = ET(IP)
     0x06,                               // ar$hln = 6
@@ -54,18 +54,18 @@ static const uint8_t REP[28] = {
 // The caller's bytes, with a canary past the payload so a build that writes long is visible.
 #define CANARY 0x5Au
 #define PAD 8u
-static uint8_t buf[IDEMIP_ARP_LEN + PAD];
-static uint8_t alt[IDEMIP_ARP_LEN + PAD];
+static embed_u8 buf[IDEMIP_ARP_LEN + PAD];
+static embed_u8 alt[IDEMIP_ARP_LEN + PAD];
 
-static void arm(uint8_t *p)
+static void arm(embed_u8 *p)
 {
     fill_bytes(p, 0xC3, IDEMIP_ARP_LEN);
     fill_bytes(p + IDEMIP_ARP_LEN, CANARY, PAD);
 }
 
-static void check_canary(const uint8_t *p)
+static void check_canary(const embed_u8 *p)
 {
-    for (size_t i = IDEMIP_ARP_LEN; i < IDEMIP_ARP_LEN + PAD; i++)
+    for (embed_word i = IDEMIP_ARP_LEN; i < IDEMIP_ARP_LEN + PAD; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, p[i], "a write landed past IDEMIP_ARP_LEN");
     }
@@ -287,8 +287,8 @@ void test_build_request_carries_a_zero_sender_protocol_address(void)
 // frame.
 void test_a_padded_frame_still_parses(void)
 {
-    uint8_t padded[IDEMIP_ETH_MIN_PAYLOAD];
-    mmgr_buf_zero(padded, sizeof padded);
+    embed_u8 padded[IDEMIP_ETH_MIN_PAYLOAD];
+    mmgr_buf_zero(padded, EMBED_SIZEOF(padded));
     EMBED_CALL(proxim.read, ProximusCfg, .dst = padded, .at = REQ, .size = IDEMIP_ARP_LEN);
     TEST_ASSERT_TRUE(IDEMIP_ARP_LEN < IDEMIP_ETH_MIN_PAYLOAD);
     TEST_ASSERT_TRUE(idemip_arp_is_ethernet_ipv4(padded));
@@ -305,6 +305,6 @@ void test_a_build_writes_exactly_the_payload(void)
     check_canary(buf);
     idemip_arp_build_reply(alt, EA_Y, IPA_Y, EA_X, IPA_X);
     check_canary(alt);
-    TEST_ASSERT_EQUAL_UINT(IDEMIP_ARP_LEN, sizeof REQ);
-    TEST_ASSERT_EQUAL_UINT(sizeof REQ, sizeof REP);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_ARP_LEN, EMBED_SIZEOF(REQ));
+    TEST_ASSERT_EQUAL_UINT(EMBED_SIZEOF(REQ), EMBED_SIZEOF(REP));
 }

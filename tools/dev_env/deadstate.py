@@ -128,7 +128,7 @@ def uses(text, field):
     """(writes, reads) over every `->field` in the file.
 
     A read on the right of an assignment to the same field OF THE SAME OBJECT is not a read.
-    `ctx->groups = (uint8_t)(ctx->groups + 1u)` names the field twice and consults it exactly as
+    `ctx->groups = (embed_u8)(ctx->groups + 1u)` names the field twice and consults it exactly as
     much as `ctx->groups = 0u` does: the value goes back where it came from and nothing downstream
     asks. A counter kept that way is the same dead state as a field written once, and it hides
     behind its own increment - which is how igmp's membership count sat here unreported.

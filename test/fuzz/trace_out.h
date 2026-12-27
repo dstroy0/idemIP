@@ -20,7 +20,7 @@
 
 static int fuzz_traced;
 
-static inline void fuzz_trace_octets(const char *name, size_t name_len, const uint8_t *octets, size_t len)
+static inline void fuzz_trace_octets(const char *name, embed_word name_len, const embed_u8 *octets, embed_word len)
 {
     static const char digit[] = "0123456789abcdef";
     static char line[256];
@@ -28,19 +28,19 @@ static inline void fuzz_trace_octets(const char *name, size_t name_len, const ui
     {
         return;
     }
-    size_t at = 0u;
+    embed_word at = 0u;
     for (; at < name_len; at++)
     {
         line[at] = name[at];
     }
     line[at] = ' ';
     at++;
-    for (size_t index = 0u; index < len; index++)
+    for (embed_word index = 0u; index < len; index++)
     {
         line[at] = digit[octets[index] >> 4];
         line[at + 1u] = digit[octets[index] & 15u];
         at += 2u;
-        if (at > sizeof line - 4u)
+        if (at > EMBED_SIZEOF(line) - 4u)
         {
             (void)idemip_os_write(IDEMIP_OS_OUT, line, at);
             at = 0u;
@@ -50,15 +50,16 @@ static inline void fuzz_trace_octets(const char *name, size_t name_len, const ui
     (void)idemip_os_write(IDEMIP_OS_OUT, line, at + 1u);
 }
 
-static inline void fuzz_trace_value(const char *name, size_t name_len, uint32_t value)
+static inline void fuzz_trace_value(const char *name, embed_word name_len, embed_u32 value)
 {
     // Explicit casts narrow each octet of the word
-    const uint8_t octets[4] = {(uint8_t)(value >> 24), (uint8_t)(value >> 16), (uint8_t)(value >> 8), (uint8_t)value};
-    fuzz_trace_octets(name, name_len, octets, sizeof octets);
+    const embed_u8 octets[4] = {(embed_u8)(value >> 24), (embed_u8)(value >> 16), (embed_u8)(value >> 8),
+                                (embed_u8)value};
+    fuzz_trace_octets(name, name_len, octets, EMBED_SIZEOF(octets));
 }
 
-#define FUZZ_TRACE(name_, octets_, len_) fuzz_trace_octets((name_), sizeof(name_) - 1u, (octets_), (len_))
-#define FUZZ_VALUE(name_, value_) fuzz_trace_value((name_), sizeof(name_) - 1u, (uint32_t)(value_))
+#define FUZZ_TRACE(name_, octets_, len_) fuzz_trace_octets((name_), EMBED_SIZEOF(name_) - 1u, (octets_), (len_))
+#define FUZZ_VALUE(name_, value_) fuzz_trace_value((name_), EMBED_SIZEOF(name_) - 1u, (embed_u32)(value_))
 
 #else
 

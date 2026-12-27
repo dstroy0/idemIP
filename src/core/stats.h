@@ -157,24 +157,24 @@ EMBED_ENUM_BYTE(IdemIpStatsIfCounter,
 typedef struct
 {
     IdemIpStatsCounter id;
-    uint32_t value; ///< what bump adds and what set assigns; unread by read
+    embed_u32 value; ///< what bump adds and what set assigns; unread by read
 } StatsCtrArgs;
 
 /** @brief What a per-interface counter access takes. */
 typedef struct
 {
-    uint8_t netif; ///< the interface, below IDEMIP_NETIF_COUNT
+    embed_u8 netif; ///< the interface, below IDEMIP_NETIF_COUNT
     IdemIpStatsIfCounter id;
-    uint32_t value; ///< what if_bump adds and what if_set assigns; unread by if_read
+    embed_u32 value; ///< what if_bump adds and what if_set assigns; unread by if_read
 } StatsIfArgs;
 
 /** @brief What an access to a counter of ICMP messages takes: one row of icmpMsgStatsTable, and one way. */
 typedef struct
 {
-    uint32_t value;     ///< what icmp_bump adds; unread by icmp_read
-    uint8_t ip_version; ///< 4 or 6
-    uint8_t type;       ///< the ICMP type field, of any value
-    embed_bool out;     ///< icmpMsgStatsOutPkts, and not icmpMsgStatsInPkts
+    embed_u32 value;     ///< what icmp_bump adds; unread by icmp_read
+    embed_u8 ip_version; ///< 4 or 6
+    embed_u8 type;       ///< the ICMP type field, of any value
+    embed_bool out;      ///< icmpMsgStatsOutPkts, and not icmpMsgStatsInPkts
 } StatsIcmpArgs;
 
 /**
@@ -198,8 +198,8 @@ typedef struct
     StatsIcmpArgs icmp_args;
 
     IdemIpStatus status;
-    uint32_t value;
-    uint32_t value_high;
+    embed_u32 value;
+    embed_u32 value_high;
 } StatsIo;
 
 // ---------------------------------------------------------------------------
@@ -219,11 +219,11 @@ typedef struct
 #define IDEMIP_STATS_CTR_SHIFT (2u + IDEMIP_ENABLE_STATS_HC)
 
 #define IDEMIP_STATS_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_STATS_OFF_CTR IDEMIP_ROUND_UP(IDEMIP_STATS_OFF_IO + sizeof(StatsIo), IDEMIP_ALIGN)
+#define IDEMIP_STATS_OFF_CTR IDEMIP_ROUND_UP(IDEMIP_STATS_OFF_IO + EMBED_SIZEOF(StatsIo), IDEMIP_ALIGN)
 // With counters of four octets, the block lands on IDEMIP_ALIGN only when that
 // count is even. Rounded, because what follows it is a context an entry addresses as a struct.
 #define IDEMIP_STATS_OFF_CTX                                                                                           \
-    IDEMIP_ROUND_UP(IDEMIP_STATS_OFF_CTR + ((size_t)IDEMIP_STAT_COUNT << IDEMIP_STATS_CTR_SHIFT), IDEMIP_ALIGN)
+    IDEMIP_ROUND_UP(IDEMIP_STATS_OFF_CTR + ((embed_word)IDEMIP_STAT_COUNT << IDEMIP_STATS_CTR_SHIFT), IDEMIP_ALIGN)
 #define IDEMIP_STATS_OFF_IF                                                                                            \
     IDEMIP_STATS_CTX_BYTES ///< IDEMIP_NETIF_COUNT entries, 1 << IDEMIP_STATS_IF_ENTRY_SHIFT each
 /** @brief The ICMP table: for each version, the 256 types that came and the 256 that went, four octets each. */
@@ -269,28 +269,28 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const bump)(uint8_t *work);
-    void (*const set)(uint8_t *work);
-    void (*const read)(uint8_t *work);
-    void (*const if_bump)(uint8_t *work);
-    void (*const if_set)(uint8_t *work);
-    void (*const if_read)(uint8_t *work);
-    void (*const icmp_bump)(uint8_t *work);
-    void (*const icmp_read)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const bump)(embed_u8 *work);
+    void (*const set)(embed_u8 *work);
+    void (*const read)(embed_u8 *work);
+    void (*const if_bump)(embed_u8 *work);
+    void (*const if_set)(embed_u8 *work);
+    void (*const if_read)(embed_u8 *work);
+    void (*const icmp_bump)(embed_u8 *work);
+    void (*const icmp_read)(embed_u8 *work);
 } StatsNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an entry reads is an
 // operand in the block at IDEMIP_STATS_OFF_IO, or a region of the borrow at a fixed offset.
-void idemip_stats_clear(uint8_t *work);
-void idemip_stats_bump(uint8_t *work);
-void idemip_stats_set(uint8_t *work);
-void idemip_stats_read(uint8_t *work);
-void idemip_stats_if_bump(uint8_t *work);
-void idemip_stats_if_set(uint8_t *work);
-void idemip_stats_if_read(uint8_t *work);
-void idemip_stats_icmp_bump(uint8_t *work);
-void idemip_stats_icmp_read(uint8_t *work);
+void idemip_stats_clear(embed_u8 *work);
+void idemip_stats_bump(embed_u8 *work);
+void idemip_stats_set(embed_u8 *work);
+void idemip_stats_read(embed_u8 *work);
+void idemip_stats_if_bump(embed_u8 *work);
+void idemip_stats_if_set(embed_u8 *work);
+void idemip_stats_if_read(embed_u8 *work);
+void idemip_stats_icmp_bump(embed_u8 *work);
+void idemip_stats_icmp_read(embed_u8 *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.

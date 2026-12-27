@@ -68,7 +68,7 @@ EMBED_ENUM_BYTE(IdemIpDadState,
  */
 typedef struct
 {
-    uint8_t transmits;
+    embed_u8 transmits;
     embed_bool loopback;
 } IdemIpDadCfg;
 
@@ -101,10 +101,10 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *addr;
-    uint32_t retrans_ms;
-    uint32_t rand;
-    uint32_t now_ms;
+    const embed_u8 *addr;
+    embed_u32 retrans_ms;
+    embed_u32 rand;
+    embed_u32 now_ms;
     embed_bool delay;
     embed_bool hw_derived;
     /** RFC 4862 sec 5.4: "Duplicate Address Detection MUST NOT be performed on anycast addresses
@@ -124,7 +124,7 @@ typedef struct
 /** @brief What a call keyed on an address takes. */
 typedef struct
 {
-    const uint8_t *addr; ///< IDEMIP_IP6_ADDR_LEN octets
+    const embed_u8 *addr; ///< IDEMIP_IP6_ADDR_LEN octets
 } DadAddrArgs;
 
 /**
@@ -132,7 +132,7 @@ typedef struct
  *
  * @var DadNsInArgs::target       the solicitation's Target Address, IDEMIP_IP6_ADDR_LEN octets
  * @var DadNsInArgs::nonce        the Nonce field of the solicitation's RFC 3971 sec 5.3.2 Nonce option,
- *                                or NULL when it carries none. RFC 7527 sec 4.2 "compares the nonce
+ *                                or EMBED_NULL when it carries none. RFC 7527 sec 4.2 "compares the nonce
  *                                included in the message, with any stored nonce on the receiving
  *                                interface".
  * @var DadNsInArgs::nonce_len    the octets of @ref DadNsInArgs::nonce
@@ -142,9 +142,9 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *target;
-    const uint8_t *nonce;
-    uint8_t nonce_len;
+    const embed_u8 *target;
+    const embed_u8 *nonce;
+    embed_u8 nonce_len;
     embed_bool unspecified;
 } DadNsInArgs;
 
@@ -155,7 +155,7 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *target;
+    const embed_u8 *target;
 } DadNaInArgs;
 
 /**
@@ -170,8 +170,8 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *nonce;
-    uint32_t now_ms;
+    const embed_u8 *nonce;
+    embed_u32 now_ms;
 } DadTickArgs;
 
 /**
@@ -208,7 +208,7 @@ typedef struct
  *                         the Nonce field the solicitation of @ref DadIo::send_ns carries, in an RFC
  *                         3971 sec 5.3.2 Nonce option of type IDEMIP_ICMP6_ND_OPT_NONCE. RFC 7527 sec
  *                         4.1: the sender "MUST include the nonce in the Nonce option included in the
- *                         NS(DAD)". NULL on every other call.
+ *                         NS(DAD)". EMBED_NULL on every other call.
  * @var DadIo::looped      the solicitation of ns_in carried a nonce this entry sent, so it is this
  *                         node's own come back. RFC 7527 sec 4.2: "If a match is found, the node SHOULD
  *                         log a system management message, SHOULD update any statistics counter, and
@@ -251,16 +251,16 @@ typedef struct
     DadNaInArgs na_in_args;
     DadTickArgs tick_args;
 
-    const uint8_t *target;
-    const uint8_t *nonce;
+    const embed_u8 *target;
+    const embed_u8 *nonce;
     embed_stored_u64 deadline;
-    uint32_t until_ms;
-    uint8_t solicited[IDEMIP_IP6_ADDR_LEN];
+    embed_u32 until_ms;
+    embed_u8 solicited[IDEMIP_IP6_ADDR_LEN];
     IdemIpStatus status;
-    uint8_t entry;
+    embed_u8 entry;
     IdemIpDadState state;
-    uint8_t sent;
-    uint8_t received;
+    embed_u8 sent;
+    embed_u8 received;
     embed_bool join;
     embed_bool send_ns;
     embed_bool looped;
@@ -283,7 +283,7 @@ typedef struct
 // covers both, so the table starts at a constant that no growth in either moves.
 
 #define IDEMIP_DAD_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_DAD_OFF_CTX (IDEMIP_DAD_OFF_IO + IDEMIP_ROUND_UP(sizeof(DadIo), IDEMIP_ALIGN))
+#define IDEMIP_DAD_OFF_CTX (IDEMIP_DAD_OFF_IO + IDEMIP_ROUND_UP(EMBED_SIZEOF(DadIo), IDEMIP_ALIGN))
 #define IDEMIP_DAD_OFF_ENTRIES (IDEMIP_DAD_OFF_IO + IDEMIP_DAD_CTX_BYTES)
 #define IDEMIP_DAD_OFF_END (IDEMIP_DAD_OFF_ENTRIES + (IDEMIP_IP6_ADDRESSES << IDEMIP_DAD_ENTRY_SHIFT))
 
@@ -337,31 +337,31 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const bind)(uint8_t *work);
-    void (*const start)(uint8_t *work);
-    void (*const stop)(uint8_t *work);
-    void (*const find)(uint8_t *work);
-    void (*const ns_in)(uint8_t *work);
-    void (*const na_in)(uint8_t *work);
-    void (*const unsent)(uint8_t *work);
-    void (*const tick)(uint8_t *work);
-    void (*const wait)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const bind)(embed_u8 *work);
+    void (*const start)(embed_u8 *work);
+    void (*const stop)(embed_u8 *work);
+    void (*const find)(embed_u8 *work);
+    void (*const ns_in)(embed_u8 *work);
+    void (*const na_in)(embed_u8 *work);
+    void (*const unsent)(embed_u8 *work);
+    void (*const tick)(embed_u8 *work);
+    void (*const wait)(embed_u8 *work);
 } DadNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
 // entry reads is an operand in the block at offset zero, or a region of the borrow
 // at a fixed offset.
-void idemip_dad_clear(uint8_t *work);
-void idemip_dad_bind(uint8_t *work);
-void idemip_dad_start(uint8_t *work);
-void idemip_dad_stop(uint8_t *work);
-void idemip_dad_find(uint8_t *work);
-void idemip_dad_ns_in(uint8_t *work);
-void idemip_dad_na_in(uint8_t *work);
-void idemip_dad_unsent(uint8_t *work);
-void idemip_dad_tick(uint8_t *work);
-void idemip_dad_wait(uint8_t *work);
+void idemip_dad_clear(embed_u8 *work);
+void idemip_dad_bind(embed_u8 *work);
+void idemip_dad_start(embed_u8 *work);
+void idemip_dad_stop(embed_u8 *work);
+void idemip_dad_find(embed_u8 *work);
+void idemip_dad_ns_in(embed_u8 *work);
+void idemip_dad_na_in(embed_u8 *work);
+void idemip_dad_unsent(embed_u8 *work);
+void idemip_dad_tick(embed_u8 *work);
+void idemip_dad_wait(embed_u8 *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.

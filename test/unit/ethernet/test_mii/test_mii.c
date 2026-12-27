@@ -19,8 +19,8 @@
 #include "src/ethernet/mii.h"
 #include "src/ethernet/phy.h"
 
-#include <unity.h>
 #include "src/ethernet/mii_defines.h"
+#include <unity.h>
 
 void setUp(void)
 {
@@ -84,12 +84,12 @@ void test_bmcr_bits_match_both_sources(void)
 // source, L calling them BMCR_RESV 0x003f.
 void test_bmcr_names_no_bit_the_sources_call_reserved(void)
 {
-    uint16_t named = (uint16_t)(IDEMIP_BMCR_RESET | IDEMIP_BMCR_LOOPBACK | IDEMIP_BMCR_SPEED_100 |
-                               IDEMIP_BMCR_ANEG_ENABLE | IDEMIP_BMCR_POWER_DOWN | IDEMIP_BMCR_ISOLATE |
-                               IDEMIP_BMCR_ANEG_RESTART | IDEMIP_BMCR_FULL_DUPLEX | IDEMIP_BMCR_COLLISION_TEST |
-                               IDEMIP_BMCR_SPEED_1000);
+    embed_u16 named =
+        (embed_u16)(IDEMIP_BMCR_RESET | IDEMIP_BMCR_LOOPBACK | IDEMIP_BMCR_SPEED_100 | IDEMIP_BMCR_ANEG_ENABLE |
+                    IDEMIP_BMCR_POWER_DOWN | IDEMIP_BMCR_ISOLATE | IDEMIP_BMCR_ANEG_RESTART | IDEMIP_BMCR_FULL_DUPLEX |
+                    IDEMIP_BMCR_COLLISION_TEST | IDEMIP_BMCR_SPEED_1000);
     TEST_ASSERT_EQUAL_HEX16(0xFFC0, named);
-    TEST_ASSERT_EQUAL_HEX16(0x0000, (uint16_t)(named & 0x003Fu));
+    TEST_ASSERT_EQUAL_HEX16(0x0000, (embed_u16)(named & 0x003Fu));
 }
 
 // L BMCR_SPEED10 0x0000, BMCR_SPEED100 0x2000, BMCR_SPEED1000 0x0040; B BMCR_S10, BMCR_S100,
@@ -133,15 +133,15 @@ void test_bmsr_bits_match_both_sources(void)
 void test_bmsr_preamble_suppression_is_bit_six_only(void)
 {
     TEST_ASSERT_EQUAL_HEX16(0x0040, IDEMIP_BMSR_MF_PREAMBLE_SUPP);
-    TEST_ASSERT_EQUAL_HEX16(0x0000, (uint16_t)(IDEMIP_BMSR_MF_PREAMBLE_SUPP & 0x0080u));
+    TEST_ASSERT_EQUAL_HEX16(0x0000, (embed_u16)(IDEMIP_BMSR_MF_PREAMBLE_SUPP & 0x0080u));
 }
 
 // B BMSR_MEDIAMASK is the seven ability bits, 15:9.
 void test_bmsr_ability_bits_are_the_top_seven(void)
 {
-    uint16_t media = (uint16_t)(IDEMIP_BMSR_100BASE_T4 | IDEMIP_BMSR_100BASE_TX_FD | IDEMIP_BMSR_100BASE_TX_HD |
-                                IDEMIP_BMSR_10BASE_T_FD | IDEMIP_BMSR_10BASE_T_HD | IDEMIP_BMSR_100BASE_T2_FD |
-                                IDEMIP_BMSR_100BASE_T2_HD);
+    embed_u16 media = (embed_u16)(IDEMIP_BMSR_100BASE_T4 | IDEMIP_BMSR_100BASE_TX_FD | IDEMIP_BMSR_100BASE_TX_HD |
+                                  IDEMIP_BMSR_10BASE_T_FD | IDEMIP_BMSR_10BASE_T_HD | IDEMIP_BMSR_100BASE_T2_FD |
+                                  IDEMIP_BMSR_100BASE_T2_HD);
     TEST_ASSERT_EQUAL_HEX16(0xFE00, media);
 }
 
@@ -165,8 +165,8 @@ void test_the_two_t2_ability_bits_have_no_base_page_bit(void)
     TEST_ASSERT_EQUAL_HEX16(0x0008, IDEMIP_BMSR_100BASE_T2_HD >> 6);
     TEST_ASSERT_TRUE((IDEMIP_BMSR_100BASE_T2_FD >> 6) & IDEMIP_MII_SELECTOR_MASK);
     TEST_ASSERT_TRUE((IDEMIP_BMSR_100BASE_T2_HD >> 6) & IDEMIP_MII_SELECTOR_MASK);
-    TEST_ASSERT_EQUAL_HEX16(0x0000, (uint16_t)((IDEMIP_BMSR_100BASE_T2_FD >> 6) & IDEMIP_MII_TECH_MASK));
-    TEST_ASSERT_EQUAL_HEX16(0x0000, (uint16_t)((IDEMIP_BMSR_100BASE_T2_HD >> 6) & IDEMIP_MII_TECH_MASK));
+    TEST_ASSERT_EQUAL_HEX16(0x0000, (embed_u16)((IDEMIP_BMSR_100BASE_T2_FD >> 6) & IDEMIP_MII_TECH_MASK));
+    TEST_ASSERT_EQUAL_HEX16(0x0000, (embed_u16)((IDEMIP_BMSR_100BASE_T2_HD >> 6) & IDEMIP_MII_TECH_MASK));
 }
 
 // --- register 4, Auto-Negotiation Advertisement ------------------------------
@@ -205,7 +205,7 @@ void test_anar_pause_is_a_two_bit_field(void)
 void test_tech_ability_field_is_bits_nine_through_five(void)
 {
     TEST_ASSERT_EQUAL_HEX16(0x03E0, IDEMIP_MII_TECH_MASK);
-    TEST_ASSERT_EQUAL_HEX16(0x0000, (uint16_t)(IDEMIP_MII_TECH_MASK & IDEMIP_MII_SELECTOR_MASK));
+    TEST_ASSERT_EQUAL_HEX16(0x0000, (embed_u16)(IDEMIP_MII_TECH_MASK & IDEMIP_MII_SELECTOR_MASK));
 }
 
 // --- register 5, Auto-Negotiation Link Partner Ability -----------------------
@@ -251,9 +251,9 @@ void test_register_five_holds_register_four_bit_positions(void)
 // five abilities, next page and ack set. 0xFFE1 with bit 12 clear, since neither source names it.
 void test_anlpar_decode_of_a_fully_able_partner(void)
 {
-    uint16_t anlpar = (uint16_t)(IDEMIP_ANLPAR_NEXT_PAGE | IDEMIP_ANLPAR_ACK | IDEMIP_ANLPAR_REMOTE_FAULT |
-                                 IDEMIP_ANLPAR_PAUSE_ASYM | IDEMIP_ANLPAR_PAUSE | IDEMIP_MII_TECH_MASK |
-                                 IDEMIP_ANAR_SELECTOR_802_3);
+    embed_u16 anlpar =
+        (embed_u16)(IDEMIP_ANLPAR_NEXT_PAGE | IDEMIP_ANLPAR_ACK | IDEMIP_ANLPAR_REMOTE_FAULT |
+                    IDEMIP_ANLPAR_PAUSE_ASYM | IDEMIP_ANLPAR_PAUSE | IDEMIP_MII_TECH_MASK | IDEMIP_ANAR_SELECTOR_802_3);
     IdemIpMiiPartner p = idemip_mii_anlpar_decode(anlpar);
 
     TEST_ASSERT_EQUAL_HEX16(0xEFE1, anlpar);
@@ -316,10 +316,10 @@ void test_selector_takes_only_the_low_five_bits(void)
 // taking "value of MII ANAR and'd with ANLPAR".
 void test_common_ability_is_the_and_of_the_two_words(void)
 {
-    uint16_t anar = (uint16_t)(IDEMIP_ANAR_100BASE_TX_FD | IDEMIP_ANAR_10BASE_T_FD | IDEMIP_ANAR_10BASE_T_HD |
-                               IDEMIP_ANAR_SELECTOR_802_3);
-    uint16_t anlpar = (uint16_t)(IDEMIP_ANLPAR_100BASE_TX_HD | IDEMIP_ANLPAR_10BASE_T_HD | IDEMIP_ANLPAR_ACK |
+    embed_u16 anar = (embed_u16)(IDEMIP_ANAR_100BASE_TX_FD | IDEMIP_ANAR_10BASE_T_FD | IDEMIP_ANAR_10BASE_T_HD |
                                  IDEMIP_ANAR_SELECTOR_802_3);
+    embed_u16 anlpar = (embed_u16)(IDEMIP_ANLPAR_100BASE_TX_HD | IDEMIP_ANLPAR_10BASE_T_HD | IDEMIP_ANLPAR_ACK |
+                                   IDEMIP_ANAR_SELECTOR_802_3);
 
     TEST_ASSERT_EQUAL_HEX16(IDEMIP_ANAR_10BASE_T_HD, idemip_mii_common_tech(anar, anlpar));
 }
@@ -328,8 +328,8 @@ void test_common_ability_is_the_and_of_the_two_words(void)
 // for a technology both ends offered.
 void test_common_ability_ignores_everything_outside_bits_nine_through_five(void)
 {
-    uint16_t both = (uint16_t)(IDEMIP_ANAR_NEXT_PAGE | IDEMIP_ANAR_ACK | IDEMIP_ANAR_REMOTE_FAULT |
-                               IDEMIP_ANAR_PAUSE_ASYM | IDEMIP_ANAR_PAUSE | IDEMIP_ANAR_SELECTOR_802_3);
+    embed_u16 both = (embed_u16)(IDEMIP_ANAR_NEXT_PAGE | IDEMIP_ANAR_ACK | IDEMIP_ANAR_REMOTE_FAULT |
+                                 IDEMIP_ANAR_PAUSE_ASYM | IDEMIP_ANAR_PAUSE | IDEMIP_ANAR_SELECTOR_802_3);
     TEST_ASSERT_EQUAL_HEX16(0x0000, idemip_mii_common_tech(both, both));
 }
 
@@ -352,8 +352,8 @@ void test_resolve_picks_hundred_full_first(void)
 // R places 100BASE-T4 next, above 100BASE-TX half duplex, and gives it half duplex.
 void test_resolve_picks_t4_over_hundred_half(void)
 {
-    uint16_t common = (uint16_t)(IDEMIP_ANAR_100BASE_T4 | IDEMIP_ANAR_100BASE_TX_HD | IDEMIP_ANAR_10BASE_T_FD |
-                                 IDEMIP_ANAR_10BASE_T_HD);
+    embed_u16 common = (embed_u16)(IDEMIP_ANAR_100BASE_T4 | IDEMIP_ANAR_100BASE_TX_HD | IDEMIP_ANAR_10BASE_T_FD |
+                                   IDEMIP_ANAR_10BASE_T_HD);
     IdemIpMiiResolved r = idemip_mii_resolve(BMSR_NEGOTIATED_LINK, common, common);
 
     TEST_ASSERT_EQUAL_HEX16(IDEMIP_ANAR_100BASE_T4, r.tech);
@@ -363,7 +363,7 @@ void test_resolve_picks_t4_over_hundred_half(void)
 
 void test_resolve_picks_hundred_half_over_ten(void)
 {
-    uint16_t common = (uint16_t)(IDEMIP_ANAR_100BASE_TX_HD | IDEMIP_ANAR_10BASE_T_FD | IDEMIP_ANAR_10BASE_T_HD);
+    embed_u16 common = (embed_u16)(IDEMIP_ANAR_100BASE_TX_HD | IDEMIP_ANAR_10BASE_T_FD | IDEMIP_ANAR_10BASE_T_HD);
     IdemIpMiiResolved r = idemip_mii_resolve(BMSR_NEGOTIATED_LINK, common, common);
 
     TEST_ASSERT_EQUAL_HEX16(IDEMIP_ANAR_100BASE_TX_HD, r.tech);
@@ -373,7 +373,7 @@ void test_resolve_picks_hundred_half_over_ten(void)
 
 void test_resolve_picks_ten_full_over_ten_half(void)
 {
-    uint16_t common = (uint16_t)(IDEMIP_ANAR_10BASE_T_FD | IDEMIP_ANAR_10BASE_T_HD);
+    embed_u16 common = (embed_u16)(IDEMIP_ANAR_10BASE_T_FD | IDEMIP_ANAR_10BASE_T_HD);
     IdemIpMiiResolved r = idemip_mii_resolve(BMSR_NEGOTIATED_LINK, common, common);
 
     TEST_ASSERT_EQUAL_HEX16(IDEMIP_ANAR_10BASE_T_FD, r.tech);
@@ -383,8 +383,7 @@ void test_resolve_picks_ten_full_over_ten_half(void)
 
 void test_resolve_falls_to_ten_half(void)
 {
-    IdemIpMiiResolved r =
-        idemip_mii_resolve(BMSR_NEGOTIATED_LINK, IDEMIP_ANAR_10BASE_T_HD, IDEMIP_ANLPAR_10BASE_T_HD);
+    IdemIpMiiResolved r = idemip_mii_resolve(BMSR_NEGOTIATED_LINK, IDEMIP_ANAR_10BASE_T_HD, IDEMIP_ANLPAR_10BASE_T_HD);
 
     TEST_ASSERT_EQUAL_HEX16(IDEMIP_ANAR_10BASE_T_HD, r.tech);
     TEST_ASSERT_EQUAL_UINT16(10u, r.speed_mbps);
@@ -394,8 +393,8 @@ void test_resolve_falls_to_ten_half(void)
 // The whole point of the AND: a 100 Mb/s partner and a 10 Mb/s node run at 10.
 void test_resolve_is_bounded_by_the_weaker_end(void)
 {
-    uint16_t anar = (uint16_t)(IDEMIP_ANAR_10BASE_T_FD | IDEMIP_ANAR_10BASE_T_HD);
-    uint16_t anlpar = IDEMIP_MII_TECH_MASK;
+    embed_u16 anar = (embed_u16)(IDEMIP_ANAR_10BASE_T_FD | IDEMIP_ANAR_10BASE_T_HD);
+    embed_u16 anlpar = IDEMIP_MII_TECH_MASK;
     IdemIpMiiResolved r = idemip_mii_resolve(BMSR_NEGOTIATED_LINK, anar, anlpar);
 
     TEST_ASSERT_EQUAL_HEX16(IDEMIP_ANAR_10BASE_T_FD, r.tech);
@@ -420,8 +419,8 @@ void test_resolve_reports_no_rate_when_the_ends_share_nothing(void)
 // `(bmsr & BMSR_ACOMP) == 0`.
 void test_resolve_reports_no_rate_while_negotiation_is_unfinished(void)
 {
-    IdemIpMiiResolved r = idemip_mii_resolve(IDEMIP_BMSR_LINK_UP | IDEMIP_BMSR_ANEG_ABLE, IDEMIP_MII_TECH_MASK,
-                                             IDEMIP_MII_TECH_MASK);
+    IdemIpMiiResolved r =
+        idemip_mii_resolve(IDEMIP_BMSR_LINK_UP | IDEMIP_BMSR_ANEG_ABLE, IDEMIP_MII_TECH_MASK, IDEMIP_MII_TECH_MASK);
 
     TEST_ASSERT_EQUAL_HEX16(0x0000, r.tech);
     TEST_ASSERT_EQUAL_UINT16(0u, r.speed_mbps);
@@ -434,8 +433,8 @@ void test_resolve_reports_no_rate_while_negotiation_is_unfinished(void)
 // link is down.
 void test_resolve_reports_no_rate_while_the_link_is_down(void)
 {
-    IdemIpMiiResolved r =
-        idemip_mii_resolve(IDEMIP_BMSR_ANEG_COMPLETE | IDEMIP_BMSR_ANEG_ABLE, IDEMIP_MII_TECH_MASK, IDEMIP_MII_TECH_MASK);
+    IdemIpMiiResolved r = idemip_mii_resolve(IDEMIP_BMSR_ANEG_COMPLETE | IDEMIP_BMSR_ANEG_ABLE, IDEMIP_MII_TECH_MASK,
+                                             IDEMIP_MII_TECH_MASK);
 
     TEST_ASSERT_EQUAL_HEX16(0x0000, r.tech);
     TEST_ASSERT_EQUAL_UINT16(0u, r.speed_mbps);
@@ -447,8 +446,8 @@ void test_resolve_reports_no_rate_while_the_link_is_down(void)
 // swallowed: the base page carries no bit for those rates and the resolved 100 is a floor.
 void test_resolve_reports_that_the_base_page_is_not_the_whole_story(void)
 {
-    IdemIpMiiResolved r = idemip_mii_resolve(BMSR_NEGOTIATED_LINK | IDEMIP_BMSR_EXT_STATUS, IDEMIP_MII_TECH_MASK,
-                                             IDEMIP_MII_TECH_MASK);
+    IdemIpMiiResolved r =
+        idemip_mii_resolve(BMSR_NEGOTIATED_LINK | IDEMIP_BMSR_EXT_STATUS, IDEMIP_MII_TECH_MASK, IDEMIP_MII_TECH_MASK);
 
     TEST_ASSERT_TRUE(r.ext_status);
     TEST_ASSERT_EQUAL_UINT16(100u, r.speed_mbps);

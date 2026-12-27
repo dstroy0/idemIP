@@ -113,9 +113,9 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    const uint8_t *addr;
-    uint32_t zone;
-    uint8_t netif;
+    const embed_u8 *addr;
+    embed_u32 zone;
+    embed_u8 netif;
     embed_bool deprecated;
     embed_bool temporary;
     embed_bool home;
@@ -139,9 +139,9 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *addr;
-    uint32_t zone;
-    uint8_t netif;
+    const embed_u8 *addr;
+    embed_u32 zone;
+    embed_u8 netif;
     embed_bool unreachable;
     embed_bool encapsulated;
 } Ip6SelectDestArgs;
@@ -160,11 +160,11 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *prefix;
-    uint32_t zone;
-    uint8_t prefix_len;
-    uint8_t precedence;
-    uint8_t label;
+    const embed_u8 *prefix;
+    embed_u32 zone;
+    embed_u8 prefix_len;
+    embed_u8 precedence;
+    embed_u8 label;
 } Ip6SelectPolicyArgs;
 
 /**
@@ -182,8 +182,8 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *prefix;
-    uint8_t prefix_len;
+    const embed_u8 *prefix;
+    embed_u8 prefix_len;
     embed_bool route;
     embed_bool snac;
 } Ip6SelectLocalArgs;
@@ -201,11 +201,11 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *addr;
-    const uint8_t *peer;
-    uint32_t zone;
-    uint8_t netif;
-    uint8_t index;
+    const embed_u8 *addr;
+    const embed_u8 *peer;
+    embed_u32 zone;
+    embed_u8 netif;
+    embed_u8 index;
 #if IDEMIP_ENABLE_IP6_SOURCE_PREFERENCE
     IdemIpIp6Prefer prefer;
 #endif
@@ -262,20 +262,20 @@ typedef struct
 #endif
 
     IdemIpStatus status;
-    const uint8_t *source;
-    const uint8_t *dest;
-    uint32_t source_zone;
-    uint32_t dest_zone;
-    uint8_t sources;
-    uint8_t dests;
-    uint8_t policies;
-    uint8_t index;
-    uint8_t rule;
-    uint8_t precedence;
-    uint8_t label;
-    uint8_t prefix_len;
-    uint8_t common;
-    uint8_t netif;
+    const embed_u8 *source;
+    const embed_u8 *dest;
+    embed_u32 source_zone;
+    embed_u32 dest_zone;
+    embed_u8 sources;
+    embed_u8 dests;
+    embed_u8 policies;
+    embed_u8 index;
+    embed_u8 rule;
+    embed_u8 precedence;
+    embed_u8 label;
+    embed_u8 prefix_len;
+    embed_u8 common;
+    embed_u8 netif;
     IdemIpIp6Scope scope;
     embed_bool found;
     embed_bool sorted;
@@ -292,7 +292,7 @@ typedef struct
 // IDEMIP_PHY_BORROW covers both, so the tables start at a constant that no growth in either moves.
 
 #define IDEMIP_IP6_SELECT_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_IP6_SELECT_OFF_CTX (IDEMIP_IP6_SELECT_OFF_IO + IDEMIP_ROUND_UP(sizeof(Ip6SelectIo), IDEMIP_ALIGN))
+#define IDEMIP_IP6_SELECT_OFF_CTX (IDEMIP_IP6_SELECT_OFF_IO + IDEMIP_ROUND_UP(EMBED_SIZEOF(Ip6SelectIo), IDEMIP_ALIGN))
 #define IDEMIP_IP6_SELECT_OFF_SOURCES (IDEMIP_IP6_SELECT_OFF_IO + IDEMIP_IP6_SELECT_CTX_BYTES)
 #define IDEMIP_IP6_SELECT_OFF_DESTS                                                                                    \
     (IDEMIP_IP6_SELECT_OFF_SOURCES + (IDEMIP_IP6_SELECT_SOURCES << IDEMIP_IP6_SELECT_SOURCE_ENTRY_SHIFT))
@@ -352,37 +352,37 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const policy_set)(uint8_t *work);
-    void (*const known_local_add)(uint8_t *work);
-    void (*const policy_lookup)(uint8_t *work);
-    void (*const scope_of)(uint8_t *work);
-    void (*const common_prefix)(uint8_t *work);
-    void (*const source_clear)(uint8_t *work);
-    void (*const dest_clear)(uint8_t *work);
-    void (*const source_add)(uint8_t *work);
-    void (*const dest_add)(uint8_t *work);
-    void (*const source_select)(uint8_t *work);
-    void (*const dest_sort)(uint8_t *work);
-    void (*const dest_at)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const policy_set)(embed_u8 *work);
+    void (*const known_local_add)(embed_u8 *work);
+    void (*const policy_lookup)(embed_u8 *work);
+    void (*const scope_of)(embed_u8 *work);
+    void (*const common_prefix)(embed_u8 *work);
+    void (*const source_clear)(embed_u8 *work);
+    void (*const dest_clear)(embed_u8 *work);
+    void (*const source_add)(embed_u8 *work);
+    void (*const dest_add)(embed_u8 *work);
+    void (*const source_select)(embed_u8 *work);
+    void (*const dest_sort)(embed_u8 *work);
+    void (*const dest_at)(embed_u8 *work);
 } Ip6SelectNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
 // entry reads is an operand in the block at offset zero, or a region of the borrow
 // at a fixed offset.
-void idemip_ip6_select_clear(uint8_t *work);
-void idemip_ip6_select_policy_set(uint8_t *work);
-void idemip_ip6_select_known_local_add(uint8_t *work);
-void idemip_ip6_select_policy_lookup(uint8_t *work);
-void idemip_ip6_select_scope_of(uint8_t *work);
-void idemip_ip6_select_common_prefix_entry(uint8_t *work);
-void idemip_ip6_select_source_clear(uint8_t *work);
-void idemip_ip6_select_dest_clear(uint8_t *work);
-void idemip_ip6_select_source_add(uint8_t *work);
-void idemip_ip6_select_dest_add(uint8_t *work);
-void idemip_ip6_select_source_select(uint8_t *work);
-void idemip_ip6_select_dest_sort(uint8_t *work);
-void idemip_ip6_select_dest_at(uint8_t *work);
+void idemip_ip6_select_clear(embed_u8 *work);
+void idemip_ip6_select_policy_set(embed_u8 *work);
+void idemip_ip6_select_known_local_add(embed_u8 *work);
+void idemip_ip6_select_policy_lookup(embed_u8 *work);
+void idemip_ip6_select_scope_of(embed_u8 *work);
+void idemip_ip6_select_common_prefix_entry(embed_u8 *work);
+void idemip_ip6_select_source_clear(embed_u8 *work);
+void idemip_ip6_select_dest_clear(embed_u8 *work);
+void idemip_ip6_select_source_add(embed_u8 *work);
+void idemip_ip6_select_dest_add(embed_u8 *work);
+void idemip_ip6_select_source_select(embed_u8 *work);
+void idemip_ip6_select_dest_sort(embed_u8 *work);
+void idemip_ip6_select_dest_at(embed_u8 *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.

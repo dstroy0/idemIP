@@ -62,9 +62,9 @@ EMBED_ENUM_BYTE(IdemIpTimeoutFlag, IDEMIP_TIMEOUT_FLAG_NONE = 0,
 /** @brief What arming a deadline takes. */
 typedef struct
 {
-    uint32_t deadline_ms;    ///< the millisecond the deadline expires at
+    embed_u32 deadline_ms;   ///< the millisecond the deadline expires at
     IdemIpTimeoutUnit unit;  ///< whose tick runs the work
-    uint8_t arg;             ///< index into that unit's own table
+    embed_u8 arg;            ///< index into that unit's own table
     IdemIpTimeoutFlag flags; ///< IDEMIP_TIMEOUT_FLAG_* bits the slot keeps
 } TimeoutArmArgs;
 
@@ -72,13 +72,13 @@ typedef struct
 typedef struct
 {
     IdemIpTimeoutUnit unit;
-    uint8_t arg;
+    embed_u8 arg;
 } TimeoutCancelArgs;
 
 /** @brief What a tick takes. */
 typedef struct
 {
-    uint32_t now_ms; ///< the caller's monotonic millisecond count
+    embed_u32 now_ms; ///< the caller's monotonic millisecond count
 } TimeoutTickArgs;
 
 /**
@@ -106,10 +106,10 @@ typedef struct
 
     IdemIpStatus status;
     IdemIpTimeoutUnit unit;
-    uint8_t arg;
-    uint8_t armed;
-    uint32_t deadline_ms;
-    uint32_t until_ms;
+    embed_u8 arg;
+    embed_u8 armed;
+    embed_u32 deadline_ms;
+    embed_u32 until_ms;
 } TimeoutsIo;
 
 // ---------------------------------------------------------------------------
@@ -121,7 +121,7 @@ typedef struct
 // land before it and the table's own offset is a literal.
 
 #define IDEMIP_TIMEOUTS_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_TIMEOUTS_OFF_CTX IDEMIP_ROUND_UP(IDEMIP_TIMEOUTS_OFF_IO + sizeof(TimeoutsIo), IDEMIP_ALIGN)
+#define IDEMIP_TIMEOUTS_OFF_CTX IDEMIP_ROUND_UP(IDEMIP_TIMEOUTS_OFF_IO + EMBED_SIZEOF(TimeoutsIo), IDEMIP_ALIGN)
 #define IDEMIP_TIMEOUTS_OFF_TAB                                                                                        \
     IDEMIP_TIMEOUTS_CTX_BYTES ///< IDEMIP_TIMEOUTS slots, 1 << IDEMIP_TIMEOUT_ENTRY_SHIFT each
 
@@ -166,21 +166,21 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const arm)(uint8_t *work);
-    void (*const cancel)(uint8_t *work);
-    void (*const tick)(uint8_t *work);
-    void (*const expire)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const arm)(embed_u8 *work);
+    void (*const cancel)(embed_u8 *work);
+    void (*const tick)(embed_u8 *work);
+    void (*const expire)(embed_u8 *work);
 } TimeoutsNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
 // entry reads is an operand in the block at offset zero, or a region of the borrow
 // at a fixed offset.
-void idemip_timeouts_clear(uint8_t *work);
-void idemip_timeouts_arm(uint8_t *work);
-void idemip_timeouts_cancel(uint8_t *work);
-void idemip_timeouts_tick(uint8_t *work);
-void idemip_timeouts_expire(uint8_t *work);
+void idemip_timeouts_clear(embed_u8 *work);
+void idemip_timeouts_arm(embed_u8 *work);
+void idemip_timeouts_cancel(embed_u8 *work);
+void idemip_timeouts_tick(embed_u8 *work);
+void idemip_timeouts_expire(embed_u8 *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.

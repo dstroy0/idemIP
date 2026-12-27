@@ -51,7 +51,7 @@ EMBED_ENUM_BYTE(IdemIpIp4OptionResult,
  */
 typedef struct
 {
-    uint32_t address;
+    embed_u32 address;
     embed_bool found;
     embed_bool strict;
 } Ip4RouteStep;
@@ -60,7 +60,7 @@ typedef struct
  * @brief What an update takes.
  *
  * @var Ip4OptionUpdateArgs::hdr          a header that @ref idemip_ip4_verify passed. The update writes it.
- * @var Ip4OptionUpdateArgs::netif        the interface table, for the addresses of this router. NULL has none.
+ * @var Ip4OptionUpdateArgs::netif        the interface table, for the addresses of this router. EMBED_NULL has none.
  * @var Ip4OptionUpdateArgs::out_addr     the address of the interface that the datagram leaves by, host order. RFC 791
  *                                        sec 3.1: "as known in the environment into which this datagram is being
  *                                        forwarded".
@@ -74,10 +74,10 @@ typedef struct
  */
 typedef struct
 {
-    uint8_t *hdr;
-    uint8_t *netif;
-    uint32_t out_addr;
-    uint32_t timestamp;
+    embed_u8 *hdr;
+    embed_u8 *netif;
+    embed_u32 out_addr;
+    embed_u32 timestamp;
     embed_bool here;
     IdemIpIp4OptionRule source_route;
     IdemIpIp4OptionRule record_route;
@@ -93,7 +93,7 @@ typedef struct
 typedef struct
 {
     IdemIpIp4OptionResult result;
-    uint8_t pointer;
+    embed_u8 pointer;
 } Ip4OptionUpdate;
 
 /**
@@ -105,7 +105,7 @@ typedef struct
  *                                       ip4_source_route.write put there. The payload starts
  *                                       @ref Ip4ForwardOptionsNs::reply_len octets behind it, and the reply fills the
  *                                       gap.
- * @var Ip4OptionReplyArgs::netif        the interface table, for the addresses of this host. NULL has none.
+ * @var Ip4OptionReplyArgs::netif        the interface table, for the addresses of this host. EMBED_NULL has none.
  * @var Ip4OptionReplyArgs::addr         the Source Address of the reply, host order. The options record it.
  * @var Ip4OptionReplyArgs::timestamp    as @ref Ip4OptionUpdateArgs::timestamp, for the arrival of the request
  * @var Ip4OptionReplyArgs::record_route the rule for Record Route. A rule that is not PROCESS leaves the option out.
@@ -113,11 +113,11 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *request;
-    uint8_t *hdr;
-    uint8_t *netif;
-    uint32_t addr;
-    uint32_t timestamp;
+    const embed_u8 *request;
+    embed_u8 *hdr;
+    embed_u8 *netif;
+    embed_u32 addr;
+    embed_u32 timestamp;
     IdemIpIp4OptionRule record_route;
     IdemIpIp4OptionRule timestamps;
 } Ip4OptionReplyArgs;
@@ -125,11 +125,11 @@ typedef struct
 /** @brief Dispatch table. A caller finds an entry by its offset, and the line below asserts the layout. */
 typedef struct
 {
-    Ip4RouteStep (*next)(const uint8_t *hdr);
-    Ip4RouteStep (*here)(uint8_t *hdr, uint8_t *netif);
+    Ip4RouteStep (*next)(const embed_u8 *hdr);
+    Ip4RouteStep (*here)(embed_u8 *hdr, embed_u8 *netif);
     Ip4OptionUpdate (*update)(const Ip4OptionUpdateArgs *args);
-    size_t (*reply_len)(const uint8_t *request);
-    size_t (*reply)(const Ip4OptionReplyArgs *args);
+    embed_word (*reply_len)(const embed_u8 *request);
+    embed_word (*reply)(const Ip4OptionReplyArgs *args);
 } Ip4ForwardOptionsNs;
 EMBED_TABLE_LAYOUT(Ip4ForwardOptionsNs, next, here, update, reply_len, reply);
 
@@ -139,7 +139,7 @@ EMBED_TABLE_LAYOUT(Ip4ForwardOptionsNs, next, here, update, reply_len, reply);
  * @param hdr a header that @ref idemip_ip4_verify passed
  * @return The step. RFC 1812 sec 5.2.4.1 has it as "the next IP Destination Address".
  */
-Ip4RouteStep idemip_ip4_forward_options_next(const uint8_t *hdr);
+Ip4RouteStep idemip_ip4_forward_options_next(const embed_u8 *hdr);
 
 /**
  * @brief Take each step of a source route whose next host is this router again, and compute the checksum again.
@@ -151,7 +151,7 @@ Ip4RouteStep idemip_ip4_forward_options_next(const uint8_t *hdr);
  * @param netif the interface table, for the addresses of this router
  * @return The step to the first other host. With no such step, the datagram is for this router.
  */
-Ip4RouteStep idemip_ip4_forward_options_here(uint8_t *hdr, uint8_t *netif);
+Ip4RouteStep idemip_ip4_forward_options_here(embed_u8 *hdr, embed_u8 *netif);
 
 /**
  * @brief Take the step of a source route, record this router in each option, and compute the checksum again.
@@ -168,7 +168,7 @@ Ip4OptionUpdate idemip_ip4_forward_options_update(const Ip4OptionUpdateArgs *arg
  * @param request the header of the request
  * @return A multiple of four. Zero where the request has neither option, or where its option area is in error.
  */
-size_t idemip_ip4_forward_options_reply_len(const uint8_t *request);
+embed_word idemip_ip4_forward_options_reply_len(const embed_u8 *request);
 
 /**
  * @brief Put the recorded options of an Echo Request in the header of its reply, with this host in each of them, and
@@ -178,7 +178,7 @@ size_t idemip_ip4_forward_options_reply_len(const uint8_t *request);
  * @return The octets that the header grew by. Zero where there is nothing to put in it, where the option area of the
  *         request is in error, or where the reply has no room. The reply then stays as it was.
  */
-size_t idemip_ip4_forward_options_reply(const Ip4OptionReplyArgs *args);
+embed_word idemip_ip4_forward_options_reply(const Ip4OptionReplyArgs *args);
 
 EMBED_TABLE_STORAGE Ip4ForwardOptionsNs ip4_forward_options EMBED_UNUSED = {
     .next = idemip_ip4_forward_options_next,

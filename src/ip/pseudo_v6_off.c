@@ -25,11 +25,11 @@ EMBED_BEGIN_DECLS
 /** @brief One accumulate that has no form in this build. */
 typedef struct
 {
-    uint32_t *sum;      /**< The running sum, left as it was. */
-    const uint8_t *src; /**< Source address, unread. */
-    const uint8_t *dst; /**< Destination address, unread. */
-    uint32_t upper_len; /**< The Upper-Layer Packet Length, unread. */
-    uint8_t proto;      /**< The Next Header value, unread. */
+    embed_u32 *sum;      /**< The running sum, left as it was. */
+    const embed_u8 *src; /**< Source address, unread. */
+    const embed_u8 *dst; /**< Destination address, unread. */
+    embed_u32 upper_len; /**< The Upper-Layer Packet Length, unread. */
+    embed_u8 proto;      /**< The Next Header value, unread. */
 } Pseudo6Ctx;
 
 /**
@@ -49,8 +49,8 @@ EMBED_INLINE embed_bool pseudo6_accum(const Pseudo6Ctx *c)
 /* The namespace is a table of function pointers with the caller's argument lists in their types,
    so this is what it points at. It builds the context and hands it to the body above. */
 
-embed_bool idemip_pseudo6_accum(uint32_t *sum, uint8_t proto, const uint8_t *src, const uint8_t *dst,
-                                uint32_t upper_len)
+embed_bool idemip_pseudo6_accum(embed_u32 *sum, embed_u8 proto, const embed_u8 *src, const embed_u8 *dst,
+                                embed_u32 upper_len)
 {
     return EMBED_CALL(pseudo6_accum, Pseudo6Ctx, .sum = sum, .proto = proto, .src = src, .dst = dst,
                       .upper_len = upper_len);

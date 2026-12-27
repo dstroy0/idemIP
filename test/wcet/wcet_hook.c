@@ -31,17 +31,17 @@
 
 typedef struct
 {
-    uint32_t ns;
-    uint16_t entry;
-    uint16_t in_case;
+    embed_u32 ns;
+    embed_u16 entry;
+    embed_u16 in_case;
 } Call;
 
 // One row of the summary, which wcet.py reads.
 typedef struct
 {
-    uint32_t entry;
-    uint32_t calls;
-    uint32_t ns;
+    embed_u32 entry;
+    embed_u32 calls;
+    embed_u32 ns;
     char in_case[CASE_BYTES];
 } Row;
 
@@ -50,38 +50,38 @@ static Call g_before[CALLS_MAX];
 static Row g_rows[ENTRIES_MAX];
 static const char *g_cases[CASES_MAX];
 static void *g_return[NESTED_MAX];
-static uint32_t g_count;
-static uint32_t g_case;
-static uint32_t g_depth;
-static uint32_t g_each[ENTRIES_MAX]; // the calls of an entry in the case that g_each_in has
-static uint32_t g_each_in[ENTRIES_MAX];
+static embed_u32 g_count;
+static embed_u32 g_case;
+static embed_u32 g_depth;
+static embed_u32 g_each[ENTRIES_MAX]; // the calls of an entry in the case that g_each_in has
+static embed_u32 g_each_in[ENTRIES_MAX];
 static embed_bool g_nested;
 static embed_bool g_timed[NESTED_MAX];
-static uint32_t g_entry[NESTED_MAX];
+static embed_u32 g_entry[NESTED_MAX];
 static double g_begin[NESTED_MAX];
 
 // One octet for each entry, which wrap.py writes: 1 for an entry of a unit, whose one operand is the borrow.
-extern const uint8_t wcet_is_unit[];
+extern const embed_u8 wcet_is_unit[];
 
 // A stub reads one of these, and it goes to its entry with no call of the hook where the value is not 0. The first one
 // is for the entries of the units, and the second one for each other function.
-extern uint32_t wcet_skip_unit;
-extern uint32_t wcet_skip_other;
-uint32_t wcet_skip_unit;
-uint32_t wcet_skip_other;
+extern embed_u32 wcet_skip_unit;
+extern embed_u32 wcet_skip_other;
+embed_u32 wcet_skip_unit;
+embed_u32 wcet_skip_other;
 
-static void wcet_depth(uint32_t depth)
+static void wcet_depth(embed_u32 depth)
 {
     g_depth = depth;
     wcet_skip_other = depth;
     wcet_skip_unit = g_nested ? 0u : depth;
 }
 
-void wcet_enter(uint32_t entry, void *back);
+void wcet_enter(embed_u32 entry, void *back);
 void *wcet_leave(void);
 
 // Whether a call has a time: it is of the kind of this run, and its entry has not had the most of them in this case.
-static embed_bool wcet_counts(uint32_t entry)
+static embed_bool wcet_counts(embed_u32 entry)
 {
     if (g_nested ? (g_depth == 0u || wcet_is_unit[entry] == 0u) : (g_depth != 0u))
     {
@@ -103,13 +103,13 @@ static embed_bool wcet_counts(uint32_t entry)
     return (embed_bool)(g_each[entry] <= EACH_MAX);
 }
 
-void wcet_enter(uint32_t entry, void *back)
+void wcet_enter(embed_u32 entry, void *back)
 {
     if (g_depth >= NESTED_MAX || g_count >= CALLS_MAX || entry >= ENTRIES_MAX)
     {
         idemip_os_crash();
     }
-    const uint32_t at = g_depth;
+    const embed_u32 at = g_depth;
     g_return[at] = back;
     g_timed[at] = wcet_counts(entry);
     wcet_depth(at + 1u);
@@ -122,13 +122,13 @@ void wcet_enter(uint32_t entry, void *back)
 
 void *wcet_leave(void)
 {
-    const uint32_t at = g_depth - 1u;
+    const embed_u32 at = g_depth - 1u;
     if (g_timed[at])
     {
         const double ns = (idemip_os_monotonic_seconds() - g_begin[at]) * 1e9;
-        g_calls[g_count].ns = (ns < 4294967295.0) ? (uint32_t)(ns + 0.5) : 0xFFFFFFFFu;
-        g_calls[g_count].entry = (uint16_t)g_entry[at];
-        g_calls[g_count].in_case = (uint16_t)g_case;
+        g_calls[g_count].ns = (ns < 4294967295.0) ? (embed_u32)(ns + 0.5) : 0xFFFFFFFFu;
+        g_calls[g_count].entry = (embed_u16)g_entry[at];
+        g_calls[g_count].in_case = (embed_u16)g_case;
         g_count++;
     }
     wcet_depth(at);
@@ -139,13 +139,13 @@ __attribute__((constructor)) static void wcet_begin(void)
 {
     static const char variable[32] = "IDEMIP_WCET_NESTED";
     char value[8];
-    g_nested = (embed_bool)(idemip_os_variable(variable, value, sizeof value) > 0);
+    g_nested = (embed_bool)(idemip_os_variable(variable, value, EMBED_SIZEOF(value)) > 0);
 }
 
-static void file_name(char *out, size_t cap, const char *base, const char *end)
+static void file_name(char *out, embed_word cap, const char *base, const char *end)
 {
-    const size_t first = EMBED_CALL(cellul.len, CatenaFinitaCfg, .src = base, .cap = cap);
-    const size_t second = EMBED_CALL(cellul.len, CatenaFinitaCfg, .src = end, .cap = cap);
+    const embed_word first = EMBED_CALL(cellul.len, CatenaFinitaCfg, .src = base, .cap = cap);
+    const embed_word second = EMBED_CALL(cellul.len, CatenaFinitaCfg, .src = end, .cap = cap);
     if (first + second >= cap)
     {
         idemip_os_crash();
@@ -155,10 +155,10 @@ static void file_name(char *out, size_t cap, const char *base, const char *end)
     out[first + second] = '\0';
 }
 
-static void put_file(const char *name, const void *what, uint32_t len)
+static void put_file(const char *name, const void *what, embed_u32 len)
 {
-    const intptr_t out = idemip_os_open(name, IDEMIP_OS_WRITE);
-    if (out < 0 || idemip_os_file_write(out, what, len) != (int32_t)len)
+    const IdemIpOsHandle out = idemip_os_open(name, IDEMIP_OS_WRITE);
+    if (out < 0 || idemip_os_file_write(out, what, len) != (embed_i32)len)
     {
         idemip_os_crash();
     }
@@ -172,26 +172,26 @@ __attribute__((destructor)) static void wcet_end(void)
     static const char variable[32] = "IDEMIP_WCET_OUT";
     char base[512];
     char name[528];
-    if (idemip_os_variable(variable, base, sizeof base) <= 0)
+    if (idemip_os_variable(variable, base, EMBED_SIZEOF(base)) <= 0)
     {
         return;
     }
-    file_name(name, sizeof name, base, ".calls");
-    const uint32_t len = g_count * (uint32_t)sizeof(Call);
-    const intptr_t in = idemip_os_open(name, IDEMIP_OS_READ);
-    uint32_t same = 1u;
+    file_name(name, EMBED_SIZEOF(name), base, ".calls");
+    const embed_u32 len = g_count * (embed_u32)EMBED_SIZEOF(Call);
+    const IdemIpOsHandle in = idemip_os_open(name, IDEMIP_OS_READ);
+    embed_u32 same = 1u;
     if (in >= 0)
     {
-        same = (idemip_os_size(in) == (int64_t)len && idemip_os_read(in, g_before, len) == (int32_t)len) ? 1u : 0u;
+        same = (idemip_os_size(in) == (embed_i64)len && idemip_os_read(in, g_before, len) == (embed_i32)len) ? 1u : 0u;
         idemip_os_close(in);
-        for (uint32_t i = 0u; same != 0u && i < g_count; i++)
+        for (embed_u32 i = 0u; same != 0u && i < g_count; i++)
         {
             same = (g_before[i].entry == g_calls[i].entry) ? 1u : 0u;
             g_calls[i].ns = (g_before[i].ns < g_calls[i].ns) ? g_before[i].ns : g_calls[i].ns;
         }
     }
-    uint32_t rows = 0u;
-    for (uint32_t i = 0u; same != 0u && i < g_count; i++)
+    embed_u32 rows = 0u;
+    for (embed_u32 i = 0u; same != 0u && i < g_count; i++)
     {
         Row *const row = &g_rows[g_calls[i].entry];
         row->calls++;
@@ -199,10 +199,10 @@ __attribute__((destructor)) static void wcet_end(void)
         {
             row->ns = g_calls[i].ns;
             const char *const from = g_cases[g_calls[i].in_case];
-            file_name(row->in_case, sizeof row->in_case, (from != NULL) ? from : "", "");
+            file_name(row->in_case, EMBED_SIZEOF(row->in_case), (from != EMBED_NULL) ? from : "", "");
         }
     }
-    for (uint32_t i = 0u; i < ENTRIES_MAX; i++)
+    for (embed_u32 i = 0u; i < ENTRIES_MAX; i++)
     {
         if (g_rows[i].calls != 0u)
         {
@@ -217,6 +217,6 @@ __attribute__((destructor)) static void wcet_end(void)
         rows = 1u;
     }
     put_file(name, g_calls, len);
-    file_name(name, sizeof name, base, ".rows");
-    put_file(name, g_rows, rows * (uint32_t)sizeof(Row));
+    file_name(name, EMBED_SIZEOF(name), base, ".rows");
+    put_file(name, g_rows, rows * (embed_u32)EMBED_SIZEOF(Row));
 }

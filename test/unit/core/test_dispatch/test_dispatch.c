@@ -49,72 +49,72 @@
 // The borrow, the caller's. Two of them, because the borrow is the instance. A canary follows each
 // so a write past the map is visible.
 #define CANARY 0x5Au
-#define WORK_A_BYTES ((size_t)(IDEMIP_DISPATCH_BORROW + 16))
-static uint8_t *work_a;
-#define WORK_B_BYTES ((size_t)(IDEMIP_DISPATCH_BORROW + 16))
-static uint8_t *work_b;
+#define WORK_A_BYTES ((embed_word)(IDEMIP_DISPATCH_BORROW + 16))
+static embed_u8 *work_a;
+#define WORK_B_BYTES ((embed_word)(IDEMIP_DISPATCH_BORROW + 16))
+static embed_u8 *work_b;
 
 // Every borrow the path calls into, each the caller's own.
-#define STATS_MEM_BYTES ((size_t)(IDEMIP_STATS_BORROW))
-static uint8_t *stats_mem;
-#define NETIF_MEM_BYTES ((size_t)(IDEMIP_NETIF_BORROW))
-static uint8_t *netif_mem;
-#define LOOPIF_MEM_BYTES ((size_t)(IDEMIP_LOOPIF_BORROW))
-static uint8_t *loopif_mem;
-#define VLAN_MEM_BYTES ((size_t)(IDEMIP_VLAN_BORROW))
-static uint8_t *vlan_mem;
-#define ARP_MEM_BYTES ((size_t)(IDEMIP_ARP_BORROW))
-static uint8_t *arp_mem;
-#define IP4_ADDR_MEM_BYTES ((size_t)(IDEMIP_IP4_ADDR_BORROW))
-static uint8_t *ip4_addr_mem;
-#define IP4_REASS_MEM_BYTES ((size_t)(IDEMIP_IP4_REASS_BORROW))
-static uint8_t *ip4_reass_mem;
-#define ICMP_IN_MEM_BYTES ((size_t)(IDEMIP_ICMP_IN_BORROW))
-static uint8_t *icmp_in_mem;
-#define IGMP_MEM_BYTES ((size_t)(IDEMIP_IGMP_BORROW))
-static uint8_t *igmp_mem;
+#define STATS_MEM_BYTES ((embed_word)(IDEMIP_STATS_BORROW))
+static embed_u8 *stats_mem;
+#define NETIF_MEM_BYTES ((embed_word)(IDEMIP_NETIF_BORROW))
+static embed_u8 *netif_mem;
+#define LOOPIF_MEM_BYTES ((embed_word)(IDEMIP_LOOPIF_BORROW))
+static embed_u8 *loopif_mem;
+#define VLAN_MEM_BYTES ((embed_word)(IDEMIP_VLAN_BORROW))
+static embed_u8 *vlan_mem;
+#define ARP_MEM_BYTES ((embed_word)(IDEMIP_ARP_BORROW))
+static embed_u8 *arp_mem;
+#define IP4_ADDR_MEM_BYTES ((embed_word)(IDEMIP_IP4_ADDR_BORROW))
+static embed_u8 *ip4_addr_mem;
+#define IP4_REASS_MEM_BYTES ((embed_word)(IDEMIP_IP4_REASS_BORROW))
+static embed_u8 *ip4_reass_mem;
+#define ICMP_IN_MEM_BYTES ((embed_word)(IDEMIP_ICMP_IN_BORROW))
+static embed_u8 *icmp_in_mem;
+#define IGMP_MEM_BYTES ((embed_word)(IDEMIP_IGMP_BORROW))
+static embed_u8 *igmp_mem;
 #if IDEMIP_ENABLE_IPV6
-#define IP6_ADDR_MEM_BYTES ((size_t)(IDEMIP_IP6_ADDR_BORROW))
-static uint8_t *ip6_addr_mem;
-#define IP6_REASS_MEM_BYTES ((size_t)(IDEMIP_IP6_REASS_BORROW))
-static uint8_t *ip6_reass_mem;
-#define ICMP6_IN_MEM_BYTES ((size_t)(IDEMIP_ICMP6_IN_BORROW))
-static uint8_t *icmp6_in_mem;
-#define MLD6_MEM_BYTES ((size_t)(IDEMIP_MLD6_BORROW))
-static uint8_t *mld6_mem;
+#define IP6_ADDR_MEM_BYTES ((embed_word)(IDEMIP_IP6_ADDR_BORROW))
+static embed_u8 *ip6_addr_mem;
+#define IP6_REASS_MEM_BYTES ((embed_word)(IDEMIP_IP6_REASS_BORROW))
+static embed_u8 *ip6_reass_mem;
+#define ICMP6_IN_MEM_BYTES ((embed_word)(IDEMIP_ICMP6_IN_BORROW))
+static embed_u8 *icmp6_in_mem;
+#define MLD6_MEM_BYTES ((embed_word)(IDEMIP_MLD6_BORROW))
+static embed_u8 *mld6_mem;
 #endif
-#define RAW_MEM_BYTES ((size_t)(IDEMIP_RAW_PCB_BORROW))
-static uint8_t *raw_mem;
+#define RAW_MEM_BYTES ((embed_word)(IDEMIP_RAW_PCB_BORROW))
+static embed_u8 *raw_mem;
 #if IDEMIP_ENABLE_UDP
-#define UDP_MEM_BYTES ((size_t)(IDEMIP_UDP_PCB_BORROW))
-static uint8_t *udp_mem;
+#define UDP_MEM_BYTES ((embed_word)(IDEMIP_UDP_PCB_BORROW))
+static embed_u8 *udp_mem;
 #if IDEMIP_ENABLE_UDP_OPTIONS
-static uint8_t *g_udp_reass;
+static embed_u8 *g_udp_reass;
 #endif
-#define UDPLITE_MEM_BYTES ((size_t)(IDEMIP_UDPLITE_BORROW))
-static uint8_t *udplite_mem;
+#define UDPLITE_MEM_BYTES ((embed_word)(IDEMIP_UDPLITE_BORROW))
+static embed_u8 *udplite_mem;
 #endif
 #if IDEMIP_ENABLE_TCP
-#define TCP_PCB_MEM_BYTES ((size_t)(IDEMIP_TCP_PCB_BORROW))
-static uint8_t *tcp_pcb_mem;
-#define TCP_IN_MEM_BYTES ((size_t)(IDEMIP_TCP_IN_BORROW))
-static uint8_t *tcp_in_mem;
-#define TCP_ISN_MEM_BYTES ((size_t)(IDEMIP_TCP_ISN_BORROW))
-static uint8_t *tcp_isn_mem;
+#define TCP_PCB_MEM_BYTES ((embed_word)(IDEMIP_TCP_PCB_BORROW))
+static embed_u8 *tcp_pcb_mem;
+#define TCP_IN_MEM_BYTES ((embed_word)(IDEMIP_TCP_IN_BORROW))
+static embed_u8 *tcp_in_mem;
+#define TCP_ISN_MEM_BYTES ((embed_word)(IDEMIP_TCP_ISN_BORROW))
+static embed_u8 *tcp_isn_mem;
 #if IDEMIP_ENABLE_TCP_AO
-#define TCP_AO_MEM_BYTES ((size_t)(IDEMIP_TCP_AO_BORROW))
-static uint8_t *tcp_ao_mem;
-static uint8_t *tcp_ao_peer_mem;
+#define TCP_AO_MEM_BYTES ((embed_word)(IDEMIP_TCP_AO_BORROW))
+static embed_u8 *tcp_ao_mem;
+static embed_u8 *tcp_ao_peer_mem;
 #endif
 // The suite seeds the generator of the ISS with this RFC 6528 sec 3 secret. Any value serves.
-static const uint8_t g_isn_key[IDEMIP_TCP_ISN_SECRET_BYTES] = {0x5Au, 0xA5u, 0x3Cu, 0xC3u};
+static const embed_u8 g_isn_key[IDEMIP_TCP_ISN_SECRET_BYTES] = {0x5Au, 0xA5u, 0x3Cu, 0xC3u};
 #endif
-#define PHY_MEM_BYTES ((size_t)(IDEMIP_PHY_BORROW))
-static uint8_t *phy_mem;
+#define PHY_MEM_BYTES ((embed_word)(IDEMIP_PHY_BORROW))
+static embed_u8 *phy_mem;
 
 // The caller's frame and its transmit buffer.
-static uint8_t g_frame[256];
-static uint8_t g_out[256];
+static embed_u8 g_frame[256];
+static embed_u8 g_out[256];
 
 // RFC 5737 sec 3: 192.0.2.0/24 is "TEST-NET-1 ... for use in documentation".
 #define LOCAL_IP4 0xC0000201u
@@ -122,42 +122,44 @@ static uint8_t g_out[256];
 #define OTHER_IP4 0xC6336409u
 #define NETMASK4 0xFFFFFF00u
 
-static const uint8_t g_local_mac[IDEMIP_MAC_LEN] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x01};
-static const uint8_t g_remote_mac[IDEMIP_MAC_LEN] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x09};
-static const uint8_t g_bcast_mac[IDEMIP_MAC_LEN] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+static const embed_u8 g_local_mac[IDEMIP_MAC_LEN] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x01};
+static const embed_u8 g_remote_mac[IDEMIP_MAC_LEN] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x09};
+static const embed_u8 g_bcast_mac[IDEMIP_MAC_LEN] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 
 #if IDEMIP_ENABLE_IPV6
 // RFC 3849: 2001:DB8::/32 is "for use in documentation".
-static const uint8_t g_ip6_any[IDEMIP_IP6_ADDR_LEN] = {0};
-static const uint8_t g_local_ip6[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
-static const uint8_t g_remote_ip6[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 0,
-                                                          0,    0,    0,    0,    0, 0, 0, 0x09};
+static const embed_u8 g_ip6_any[IDEMIP_IP6_ADDR_LEN] = {0};
+static const embed_u8 g_local_ip6[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 0,
+                                                          0,    0,    0,    0,    0, 0, 0, 0x01};
+static const embed_u8 g_remote_ip6[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 0,
+                                                           0,    0,    0,    0,    0, 0, 0, 0x09};
 // The same remote at link-local scope. RFC 2710 sec 5 makes an MLD Query or Report valid only from
 // a link-local source.
-static const uint8_t g_remote_ll6[IDEMIP_IP6_ADDR_LEN] = {0xFE, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x09};
-static const uint8_t g_other_ip6[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x77};
-static const uint8_t g_lo6[IDEMIP_IP6_ADDR_LEN] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
+static const embed_u8 g_remote_ll6[IDEMIP_IP6_ADDR_LEN] = {0xFE, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x09};
+static const embed_u8 g_other_ip6[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 0,
+                                                          0,    0,    0,    0,    0, 0, 0, 0x77};
+static const embed_u8 g_lo6[IDEMIP_IP6_ADDR_LEN] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
 #endif
 
 #define VID_OURS 100u
 #define VID_THEIRS 200u
 
-static void arm(uint8_t *w, size_t cap)
+static void arm(embed_u8 *w, embed_word cap)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w, .val = 0, .bytes = cap);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w + IDEMIP_DISPATCH_BORROW, .val = CANARY,
-               .bytes = cap - IDEMIP_DISPATCH_BORROW);
+               .bytes = (embed_word)(cap - IDEMIP_DISPATCH_BORROW));
 }
 
-static void check_canary(const uint8_t *w, size_t cap)
+static void check_canary(const embed_u8 *w, embed_word cap)
 {
-    for (size_t i = IDEMIP_DISPATCH_BORROW; i < cap; i++)
+    for (embed_word i = IDEMIP_DISPATCH_BORROW; i < cap; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, w[i], "a write landed past IDEMIP_DISPATCH_BORROW");
     }
 }
 
-static void bind_all(uint8_t *w)
+static void bind_all(embed_u8 *w)
 {
     DispatchIo *io = IDEMIP_DISPATCH_IO(w);
     io->bind_args.stats = stats_mem;
@@ -192,29 +194,29 @@ static void bind_all(uint8_t *w)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
 }
 
-static void if_untagged(uint8_t *w, uint8_t index)
+static void if_untagged(embed_u8 *w, embed_u8 index)
 {
     DispatchIo *io = IDEMIP_DISPATCH_IO(w);
     io->if_args.index = index;
-    io->if_args.dma = NULL;
+    io->if_args.dma = EMBED_NULL;
     io->if_args.vid = 0u;
     io->if_args.tagged = EMBED_FALSE;
     Dispatch.if_bind(w);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
 }
 
-static void if_tagged(uint8_t *w, uint8_t index, uint16_t vid)
+static void if_tagged(embed_u8 *w, embed_u8 index, embed_u16 vid)
 {
     DispatchIo *io = IDEMIP_DISPATCH_IO(w);
     io->if_args.index = index;
-    io->if_args.dma = NULL;
+    io->if_args.dma = EMBED_NULL;
     io->if_args.vid = vid;
     io->if_args.tagged = EMBED_TRUE;
     Dispatch.if_bind(w);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
 }
 
-static uint32_t if_ctr(uint8_t netif, IdemIpStatsIfCounter id)
+static embed_u32 if_ctr(embed_u8 netif, IdemIpStatsIfCounter id)
 {
     IDEMIP_STATS_IO(stats_mem)->if_args.netif = netif;
     IDEMIP_STATS_IO(stats_mem)->if_args.id = id;
@@ -222,7 +224,7 @@ static uint32_t if_ctr(uint8_t netif, IdemIpStatsIfCounter id)
     return (IDEMIP_STATS_IO(stats_mem)->status == IDEMIP_OK) ? IDEMIP_STATS_IO(stats_mem)->value : 0xFFFFFFFFu;
 }
 
-static uint32_t ctr(IdemIpStatsCounter id)
+static embed_u32 ctr(IdemIpStatsCounter id)
 {
     IDEMIP_STATS_IO(stats_mem)->ctr_args.id = id;
     Stats.read(stats_mem);
@@ -230,9 +232,9 @@ static uint32_t ctr(IdemIpStatsCounter id)
 }
 
 // A count of messages by their type, which a build without the table does not keep.
-#define TYPED(n) ((uint32_t)(n) * IDEMIP_ENABLE_ICMP_MSG_STATS)
+#define TYPED(n) ((embed_u32)(n) * IDEMIP_ENABLE_ICMP_MSG_STATS)
 
-static uint32_t icmp_ctr(uint8_t ip_version, uint8_t type, embed_bool out)
+static embed_u32 icmp_ctr(embed_u8 ip_version, embed_u8 type, embed_bool out)
 {
     IDEMIP_STATS_IO(stats_mem)->icmp_args.ip_version = ip_version;
     IDEMIP_STATS_IO(stats_mem)->icmp_args.type = type;
@@ -243,26 +245,26 @@ static uint32_t icmp_ctr(uint8_t ip_version, uint8_t type, embed_bool out)
                : 0xFFFFFFFFu;
 }
 
-static uint32_t icmp_in(uint8_t ip_version, uint8_t type)
+static embed_u32 icmp_in(embed_u8 ip_version, embed_u8 type)
 {
     return icmp_ctr(ip_version, type, EMBED_FALSE);
 }
 
-static uint32_t icmp_out(uint8_t ip_version, uint8_t type)
+static embed_u32 icmp_out(embed_u8 ip_version, embed_u8 type)
 {
     return icmp_ctr(ip_version, type, EMBED_TRUE);
 }
 
 #if IDEMIP_ENABLE_UDP
-static uint16_t bind_udp4(uint16_t port)
+static embed_u16 bind_udp4(embed_u16 port)
 {
     UdpPcbIo *up = IDEMIP_UDP_PCB_IO(udp_mem);
     up->open_args.ip_version = 4u;
     up->open_args.lite = EMBED_FALSE;
     UdpPcb.open(udp_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, up->status);
-    uint16_t pcb = up->index;
-    static uint8_t local[4];
+    embed_u16 pcb = up->index;
+    static embed_u8 local[4];
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = local, .val = LOCAL_IP4, .width = MMGR_ENDIAN_32);
     up->bind_args.index = pcb;
     up->bind_args.ip = local;
@@ -275,14 +277,14 @@ static uint16_t bind_udp4(uint16_t port)
 }
 
 #if IDEMIP_ENABLE_IPV6
-static uint16_t bind_udp6(uint16_t port)
+static embed_u16 bind_udp6(embed_u16 port)
 {
     UdpPcbIo *up = IDEMIP_UDP_PCB_IO(udp_mem);
     up->open_args.ip_version = 6u;
     up->open_args.lite = EMBED_FALSE;
     UdpPcb.open(udp_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, up->status);
-    uint16_t pcb = up->index;
+    embed_u16 pcb = up->index;
     up->bind_args.index = pcb;
     up->bind_args.ip = g_local_ip6;
     up->bind_args.port = port;
@@ -320,7 +322,7 @@ static void wire_units(void)
     TcpIn.clear(tcp_in_mem);
     TcpIsn.reset(tcp_isn_mem);
     IDEMIP_TCP_ISN_IO(tcp_isn_mem)->seed_args.key = g_isn_key;
-    IDEMIP_TCP_ISN_IO(tcp_isn_mem)->seed_args.key_len = sizeof g_isn_key;
+    IDEMIP_TCP_ISN_IO(tcp_isn_mem)->seed_args.key_len = EMBED_SIZEOF(g_isn_key);
     IDEMIP_TCP_ISN_IO(tcp_isn_mem)->seed_args.base = 0u;
     TcpIsn.seed(tcp_isn_mem);
 #if IDEMIP_ENABLE_TCP_AO
@@ -353,8 +355,8 @@ static void wire_units(void)
     Netif.set_addr4(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ni->status);
     ni->if_args.index = 0u;
-    ni->if_args.set = (uint16_t)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP | IDEMIP_NETIF_FLAG_BROADCAST |
-                                 IDEMIP_NETIF_FLAG_ETHARP);
+    ni->if_args.set = (embed_u16)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP | IDEMIP_NETIF_FLAG_BROADCAST |
+                                  IDEMIP_NETIF_FLAG_ETHARP);
     ni->if_args.clear = 0u;
     Netif.set_flags(netif_mem);
 #if IDEMIP_ENABLE_IPV6
@@ -370,13 +372,13 @@ static void wire_units(void)
 
 // --- frame building ----------------------------------------------------------
 
-static size_t build_eth(uint8_t *f, const uint8_t *dst, uint16_t type)
+static embed_word build_eth(embed_u8 *f, const embed_u8 *dst, embed_u16 type)
 {
     idemip_eth_build(f, dst, g_remote_mac, type);
     return IDEMIP_ETH_OFF_PAYLOAD;
 }
 
-static size_t build_eth_tagged(uint8_t *f, const uint8_t *dst, uint16_t type, uint16_t vid)
+static embed_word build_eth_tagged(embed_u8 *f, const embed_u8 *dst, embed_u16 type, embed_u16 vid)
 {
     idemip_eth_build(f, dst, g_remote_mac, type);
     IDEMIP_VLAN_IO(vlan_mem)->build_args.frame = f;
@@ -390,20 +392,20 @@ static size_t build_eth_tagged(uint8_t *f, const uint8_t *dst, uint16_t type, ui
 
 // A tag the build entry refuses to write, because RFC 6325 sec 4.1.1 reserves it. A switch that is
 // broken or an attacker still puts it on the wire, so the suite writes the octets by hand.
-static size_t build_eth_tagged_raw(uint8_t *f, const uint8_t *dst, uint16_t type, uint16_t tci)
+static embed_word build_eth_tagged_raw(embed_u8 *f, const embed_u8 *dst, embed_u16 type, embed_u16 tci)
 {
-    idemip_eth_build(f, dst, g_remote_mac, (uint16_t)IDEMIP_VLAN_TPID);
+    idemip_eth_build(f, dst, g_remote_mac, (embed_u16)IDEMIP_VLAN_TPID);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = f + IDEMIP_VLAN_OFF_TCI, .val = tci, .width = MMGR_ENDIAN_16);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = f + IDEMIP_VLAN_OFF_TYPE, .val = type, .width = MMGR_ENDIAN_16);
     return IDEMIP_VLAN_OFF_PAYLOAD;
 }
 
-static size_t build_ip4(uint8_t *f, size_t off, uint8_t proto, uint32_t src, uint32_t dst, size_t payload_len,
-                        uint16_t flags_frag)
+static embed_word build_ip4(embed_u8 *f, embed_word off, embed_u8 proto, embed_u32 src, embed_u32 dst,
+                            embed_word payload_len, embed_u16 flags_frag)
 {
     IdemIpIp4Fields fields;
     fields = (IdemIpIp4Fields){0};
-    fields.total_len = (uint16_t)(IDEMIP_IP4_HDR_BYTES(IDEMIP_IP4_IHL_MIN) + payload_len);
+    fields.total_len = (embed_u16)(IDEMIP_IP4_HDR_BYTES(IDEMIP_IP4_IHL_MIN) + payload_len);
     fields.id = 0x1234u;
     fields.flags_frag = flags_frag;
     fields.ttl = 64u;
@@ -415,38 +417,38 @@ static size_t build_ip4(uint8_t *f, size_t off, uint8_t proto, uint32_t src, uin
 }
 
 #if IDEMIP_ENABLE_UDP
-static size_t build_udp(uint8_t *f, size_t off, uint16_t sport, uint16_t dport, size_t data_len)
+static embed_word build_udp(embed_u8 *f, embed_word off, embed_u16 sport, embed_u16 dport, embed_word data_len)
 {
-    idemip_udp_build(f + off, sport, dport, (uint16_t)(IDEMIP_UDP_HDR_LEN + data_len));
+    idemip_udp_build(f + off, sport, dport, (embed_u16)(IDEMIP_UDP_HDR_LEN + data_len));
     fill_bytes(f + off + IDEMIP_UDP_HDR_LEN, 0xAB, data_len);
-    return off + IDEMIP_UDP_HDR_LEN + data_len;
+    return (embed_word)(off + IDEMIP_UDP_HDR_LEN + data_len);
 }
 
 // The checksum over the pseudo-header RFC 768 prefixes, written into the datagram already at off.
 // Left zero, an IPv4 datagram still arrives (RFC 768's "no checksum" encoding) but an IPv6 one must
 // not (RFC 8200 sec 8.1), so a frame built without this tests less than it appears to.
-static void seal_udp4(uint8_t *f, size_t off, uint32_t src, uint32_t dst)
+static void seal_udp4(embed_u8 *f, embed_word off, embed_u32 src, embed_u32 dst)
 {
-    uint8_t *u = f + off;
-    size_t len = (size_t)idemip_udp_len(u);
+    embed_u8 *u = f + off;
+    embed_word len = (embed_word)idemip_udp_len(u);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = u + IDEMIP_UDP_OFF_CKSUM, .val = 0u, .width = MMGR_ENDIAN_16);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = u + IDEMIP_UDP_OFF_CKSUM,
                .val = idemip_udp_cksum_compute(u, len, src, dst), .width = MMGR_ENDIAN_16);
 }
 
-static void seal_udp6(uint8_t *f, size_t off, const uint8_t *src, const uint8_t *dst)
+static void seal_udp6(embed_u8 *f, embed_word off, const embed_u8 *src, const embed_u8 *dst)
 {
-    uint8_t *u = f + off;
-    size_t len = (size_t)idemip_udp_len(u);
+    embed_u8 *u = f + off;
+    embed_word len = (embed_word)idemip_udp_len(u);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = u + IDEMIP_UDP_OFF_CKSUM, .val = 0u, .width = MMGR_ENDIAN_16);
-    uint32_t sum = idemip_ip6_pseudo_accum(0u, src, dst, (uint32_t)len, IDEMIP_IP6_NH_UDP);
-    uint16_t c = idemip_cksum_final(idemip_cksum_accum(sum, u, len));
+    embed_u32 sum = idemip_ip6_pseudo_accum(0u, src, dst, (embed_u32)len, IDEMIP_IP6_NH_UDP);
+    embed_u16 c = idemip_cksum_final(idemip_cksum_accum(sum, u, len));
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = u + IDEMIP_UDP_OFF_CKSUM,
-               .val = (c == 0u) ? (uint16_t)IDEMIP_UDP_CKSUM_ZERO_AS : c, .width = MMGR_ENDIAN_16);
+               .val = (c == 0u) ? (embed_u16)IDEMIP_UDP_CKSUM_ZERO_AS : c, .width = MMGR_ENDIAN_16);
 }
 #endif
 
-static size_t build_icmp_echo(uint8_t *f, size_t off, size_t data_len)
+static embed_word build_icmp_echo(embed_u8 *f, embed_word off, embed_word data_len)
 {
     f[off + IDEMIP_ICMP_OFF_TYPE] = IDEMIP_ICMP_ECHO;
     f[off + 1u] = 0u;
@@ -454,7 +456,7 @@ static size_t build_icmp_echo(uint8_t *f, size_t off, size_t data_len)
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = f + off + 4u, .val = 0x0AAAu, .width = MMGR_ENDIAN_16);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = f + off + 6u, .val = 0x0001u, .width = MMGR_ENDIAN_16);
     fill_bytes(f + off + IDEMIP_ICMP_ECHO_HDR_LEN, 0x77, data_len);
-    size_t len = IDEMIP_ICMP_ECHO_HDR_LEN + data_len;
+    embed_word len = IDEMIP_ICMP_ECHO_HDR_LEN + data_len;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = f + off + 2u, .val = idemip_cksum(f + off, len),
                .width = MMGR_ENDIAN_16);
     return off + len;
@@ -463,35 +465,35 @@ static size_t build_icmp_echo(uint8_t *f, size_t off, size_t data_len)
 // One RFC 792 error message: the eight-octet header the five error types share, then the "Internet
 // Header + 64 bits of Original Data Datagram" that RFC 1122 sec 3.2.2's demux reads out of it.
 // @p gateway is the Redirect's own field, and is the unused word for the other four.
-static size_t build_icmp_error(uint8_t *f, size_t off, uint8_t type, uint32_t gateway)
+static embed_word build_icmp_error(embed_u8 *f, embed_word off, embed_u8 type, embed_u32 gateway)
 {
     mmgr_buf_zero(f + off, IDEMIP_ICMP_ERR_HDR_LEN);
     f[off + IDEMIP_ICMP_OFF_TYPE] = type;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = f + off + 4u, .val = gateway, .width = MMGR_ENDIAN_32);
-    const size_t quoted =
+    const embed_word quoted =
         build_ip4(f, off + IDEMIP_ICMP_OFF_QUOTE, IDEMIP_IP4_PROTO_UDP, LOCAL_IP4, REMOTE_IP4, 8u, 0u);
     mmgr_buf_zero(f + quoted, 8u);
-    const size_t len = (quoted + 8u) - off;
+    const embed_word len = (embed_word)((quoted + 8u) - off);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = f + off + 2u, .val = idemip_cksum(f + off, len),
                .width = MMGR_ENDIAN_16);
     return off + len;
 }
 
-static size_t build_ip4_echo(uint8_t *f, size_t off, uint32_t src, uint32_t dst)
+static embed_word build_ip4_echo(embed_u8 *f, embed_word off, embed_u32 src, embed_u32 dst)
 {
-    size_t ip = off;
+    embed_word ip = off;
     off = build_ip4(f, off, IDEMIP_IP4_PROTO_ICMP, src, dst, IDEMIP_ICMP_ECHO_HDR_LEN + 4u, 0u);
-    size_t end = build_icmp_echo(f, off, 4u);
-    idemip_ip4_set_total_len(f + ip, (uint16_t)(end - ip));
+    embed_word end = build_icmp_echo(f, off, 4u);
+    idemip_ip4_set_total_len(f + ip, (embed_u16)(end - ip));
     idemip_ip4_recksum(f + ip);
     return end;
 }
 
 #if IDEMIP_ENABLE_IPV6
-static size_t build_echo6_frame(void);
+static embed_word build_echo6_frame(void);
 #endif
 
-static size_t build_arp(uint8_t *f, size_t off, uint16_t op, uint32_t tpa)
+static embed_word build_arp(embed_u8 *f, embed_word off, embed_u16 op, embed_u32 tpa)
 {
     if (op == IDEMIP_ARP_OP_REQUEST)
     {
@@ -505,14 +507,14 @@ static size_t build_arp(uint8_t *f, size_t off, uint16_t op, uint32_t tpa)
 }
 
 #if IDEMIP_ENABLE_IPV6
-static size_t build_ip6(uint8_t *f, size_t off, uint8_t next_hdr, const uint8_t *src, const uint8_t *dst,
-                        size_t payload_len)
+static embed_word build_ip6(embed_u8 *f, embed_word off, embed_u8 next_hdr, const embed_u8 *src, const embed_u8 *dst,
+                            embed_word payload_len)
 {
     IdemIpIp6BuildArgs a;
     a = (IdemIpIp6BuildArgs){0};
     a.src = src;
     a.dst = dst;
-    a.payload_len = (uint16_t)payload_len;
+    a.payload_len = (embed_u16)payload_len;
     a.next_hdr = next_hdr;
     a.hop_limit = 64u;
     idemip_ip6_build(f + off, &a);
@@ -524,10 +526,10 @@ static size_t build_ip6(uint8_t *f, size_t off, uint8_t next_hdr, const uint8_t 
 // and deliberately large in its high half, since that is the half a draw scales by: a path that
 // reached for the clock instead would come out at the bottom of its range rather than here.
 #define DISPATCH_TEST_RAND 0x5A5A0000u
-static uint32_t g_rand = DISPATCH_TEST_RAND;
+static embed_u32 g_rand = DISPATCH_TEST_RAND;
 
 // The datagrams of one IP version that reached an end in dispatch, by the ends of stats.h.
-static uint32_t ended(uint8_t ip_version)
+static embed_u32 ended(embed_u8 ip_version)
 {
     static const IdemIpStatsCounter ends[][2] = {
         {IDEMIP_STAT_IP4_IN_HDR_ERRORS, IDEMIP_STAT_IP6_IN_HDR_ERRORS},
@@ -538,8 +540,8 @@ static uint32_t ended(uint8_t ip_version)
         {IDEMIP_STAT_IP4_IN_DELIVERS, IDEMIP_STAT_IP6_IN_DELIVERS},
         {IDEMIP_STAT_IP4_REASM_REQDS, IDEMIP_STAT_IP6_REASM_REQDS},
     };
-    uint32_t sum = 0u;
-    for (size_t i = 0u; i < sizeof ends / sizeof ends[0]; i++)
+    embed_u32 sum = 0u;
+    for (embed_word i = 0u; i < EMBED_SIZEOF(ends) / EMBED_SIZEOF(ends[0]); i++)
     {
         sum += ctr(ends[i][(ip_version == 6u) ? 1u : 0u]);
     }
@@ -547,13 +549,13 @@ static uint32_t ended(uint8_t ip_version)
 }
 
 // The frames of one interface that counted, by RFC 3635 sec 3.2.6.
-static uint32_t if_ended(uint8_t netif)
+static embed_u32 if_ended(embed_u8 netif)
 {
     static const IdemIpStatsIfCounter ends[] = {IDEMIP_STAT_IF_IN_UCAST_PKTS,     IDEMIP_STAT_IF_IN_MULTICAST_PKTS,
                                                 IDEMIP_STAT_IF_IN_BROADCAST_PKTS, IDEMIP_STAT_IF_IN_DISCARDS,
                                                 IDEMIP_STAT_IF_IN_ERRORS,         IDEMIP_STAT_IF_IN_UNKNOWN_PROTOS};
-    uint32_t sum = 0u;
-    for (size_t i = 0u; i < sizeof ends / sizeof ends[0]; i++)
+    embed_u32 sum = 0u;
+    for (embed_word i = 0u; i < EMBED_SIZEOF(ends) / EMBED_SIZEOF(ends[0]); i++)
     {
         sum += if_ctr(netif, ends[i]);
     }
@@ -566,16 +568,16 @@ static embed_bool g_no_counters = EMBED_FALSE;
 // Give one frame to dispatch. RFC 4293 sec 3.2.3 has a Case diagram, where each datagram leaves at one place. So each
 // frame of this suite reaches one end, or goes to the caller to forward. A BUSY frame comes again. The interface counts
 // each frame one time also.
-static void input(uint8_t *w, size_t len, uint8_t netif, uint16_t desc)
+static void input(embed_u8 *w, embed_word len, embed_u8 netif, embed_u16 desc)
 {
     DispatchIo *io = IDEMIP_DISPATCH_IO(w);
-    const uint32_t open4 = ctr(IDEMIP_STAT_IP4_IN_RECEIVES) - ended(4u);
-    const uint32_t open6 = ctr(IDEMIP_STAT_IP6_IN_RECEIVES) - ended(6u);
-    const uint32_t frames = if_ended(netif);
+    const embed_u32 open4 = ctr(IDEMIP_STAT_IP4_IN_RECEIVES) - ended(4u);
+    const embed_u32 open6 = ctr(IDEMIP_STAT_IP6_IN_RECEIVES) - ended(6u);
+    const embed_u32 frames = if_ended(netif);
     io->input_args.frame = g_frame;
     io->input_args.len = len;
     io->input_args.out = g_out;
-    io->input_args.out_cap = sizeof g_out;
+    io->input_args.out_cap = EMBED_SIZEOF(g_out);
     io->input_args.now_ms = 1000u;
     io->input_args.rand = g_rand;
     io->input_args.desc = desc;
@@ -588,8 +590,8 @@ static void input(uint8_t *w, size_t len, uint8_t netif, uint16_t desc)
     }
     if (io->status != IDEMIP_BUSY && !g_no_counters)
     {
-        const uint32_t still4 = ctr(IDEMIP_STAT_IP4_IN_RECEIVES) - ended(4u) - open4;
-        const uint32_t still6 = ctr(IDEMIP_STAT_IP6_IN_RECEIVES) - ended(6u) - open6;
+        const embed_u32 still4 = ctr(IDEMIP_STAT_IP4_IN_RECEIVES) - ended(4u) - open4;
+        const embed_u32 still6 = ctr(IDEMIP_STAT_IP6_IN_RECEIVES) - ended(6u) - open6;
         TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, still4, "an IPv4 datagram did not reach one end");
         TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, still6, "an IPv6 datagram did not reach one end");
     }
@@ -636,8 +638,8 @@ void setUp(void)
     g_rand = DISPATCH_TEST_RAND;
     arm(work_a, WORK_A_BYTES);
     arm(work_b, WORK_B_BYTES);
-    mmgr_buf_zero(g_frame, sizeof g_frame);
-    mmgr_buf_zero(g_out, sizeof g_out);
+    mmgr_buf_zero(g_frame, EMBED_SIZEOF(g_frame));
+    mmgr_buf_zero(g_out, EMBED_SIZEOF(g_out));
     EMBED_CALL(memor.set, MemoriaCfg, .dst = phy_mem, .val = 0, .bytes = PHY_MEM_BYTES);
     wire_units();
     Dispatch.clear(work_a);
@@ -657,15 +659,15 @@ void tearDown(void)
 // Nothing to report into, so nothing is written and nothing faults.
 void test_every_entry_survives_a_null_borrow(void)
 {
-    Dispatch.clear(NULL);
-    Dispatch.bind(NULL);
-    Dispatch.if_bind(NULL);
-    Dispatch.if_get(NULL);
-    Dispatch.input(NULL);
+    Dispatch.clear(EMBED_NULL);
+    Dispatch.bind(EMBED_NULL);
+    Dispatch.if_bind(EMBED_NULL);
+    Dispatch.if_get(EMBED_NULL);
+    Dispatch.input(EMBED_NULL);
 #if IDEMIP_ENABLE_TCP
-    Dispatch.tcp_deliver(NULL);
-    Dispatch.tcp_ack(NULL);
-    Dispatch.wait(NULL);
+    Dispatch.tcp_deliver(EMBED_NULL);
+    Dispatch.tcp_ack(EMBED_NULL);
+    Dispatch.wait(EMBED_NULL);
 #endif
     TEST_PASS();
 }
@@ -673,8 +675,8 @@ void test_every_entry_survives_a_null_borrow(void)
 // A zeroed borrow is not this module's until clear has marked it, so every entry refuses one.
 void test_every_entry_refuses_an_uncleared_borrow(void)
 {
-    static _Alignas(8) uint8_t raw[IDEMIP_DISPATCH_BORROW];
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = raw, .val = 0, .bytes = sizeof raw);
+    static _Alignas(8) embed_u8 raw[IDEMIP_DISPATCH_BORROW];
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = raw, .val = 0, .bytes = EMBED_SIZEOF(raw));
     Dispatch.bind(raw);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DISPATCH_IO(raw)->status);
     Dispatch.if_bind(raw);
@@ -723,7 +725,7 @@ void test_a_call_is_a_function_of_its_borrow_alone(void)
 
     IDEMIP_DISPATCH_IO(work_a)->if_args.index = 0u;
     Dispatch.if_get(work_a);
-    uint16_t first = IDEMIP_DISPATCH_IO(work_a)->vid;
+    embed_u16 first = IDEMIP_DISPATCH_IO(work_a)->vid;
     IDEMIP_DISPATCH_IO(work_b)->if_args.index = 0u;
     Dispatch.if_get(work_b);
     IDEMIP_DISPATCH_IO(work_a)->if_args.index = 0u;
@@ -735,8 +737,8 @@ void test_a_call_is_a_function_of_its_borrow_alone(void)
 // order, none overlaps the one before it, and the last ends inside the borrow.
 void test_the_published_offsets_are_ordered_and_fit(void)
 {
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_DISPATCH_OFF_IO);
-    TEST_ASSERT_TRUE(IDEMIP_DISPATCH_OFF_CTX >= sizeof(DispatchIo));
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_DISPATCH_OFF_IO);
+    TEST_ASSERT_TRUE(IDEMIP_DISPATCH_OFF_CTX >= EMBED_SIZEOF(DispatchIo));
     TEST_ASSERT_TRUE(IDEMIP_DISPATCH_OFF_IF >= IDEMIP_DISPATCH_OFF_CTX);
     TEST_ASSERT_TRUE(IDEMIP_DISPATCH_OFF_PCB > IDEMIP_DISPATCH_OFF_IF);
     TEST_ASSERT_TRUE(IDEMIP_DISPATCH_OFF_END > IDEMIP_DISPATCH_OFF_PCB);
@@ -746,7 +748,7 @@ void test_the_published_offsets_are_ordered_and_fit(void)
 void test_input_refuses_a_null_frame_and_a_bad_interface(void)
 {
     DispatchIo *io = IDEMIP_DISPATCH_IO(work_a);
-    io->input_args.frame = NULL;
+    io->input_args.frame = EMBED_NULL;
     io->input_args.len = 64u;
     io->input_args.netif = 0u;
     Dispatch.input(work_a);
@@ -758,7 +760,7 @@ void test_input_refuses_a_null_frame_and_a_bad_interface(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
 
     io->input_args.len = 64u;
-    io->input_args.netif = (uint8_t)IDEMIP_NETIF_COUNT;
+    io->input_args.netif = (embed_u8)IDEMIP_NETIF_COUNT;
     Dispatch.input(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
 }
@@ -770,7 +772,7 @@ void test_input_refuses_a_null_frame_and_a_bad_interface(void)
 // octets in received invalid frames". The loopback interface has no FCS.
 void test_a_valid_frame_counts_its_octets_with_the_fcs(void)
 {
-    const size_t off = build_eth(g_frame, g_local_mac, 0x9999u);
+    const embed_word off = build_eth(g_frame, g_local_mac, 0x9999u);
     input(work_a, off + 46u, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_UINT32(64u, if_ctr(0u, IDEMIP_STAT_IF_IN_OCTETS));
     input(work_a, IDEMIP_ETH_HDR_LEN - 1u, 0u, IDEMIP_DISPATCH_DESC_NONE);
@@ -779,12 +781,12 @@ void test_a_valid_frame_counts_its_octets_with_the_fcs(void)
 
     if_untagged(work_a, 1u);
     input(work_a, off + 46u, 1u, IDEMIP_DISPATCH_DESC_NONE);
-    const uint32_t wire = if_ctr(1u, IDEMIP_STAT_IF_IN_OCTETS);
+    const embed_u32 wire = if_ctr(1u, IDEMIP_STAT_IF_IN_OCTETS);
     IDEMIP_NETIF_IO(netif_mem)->if_args.index = 1u;
     Netif.get(netif_mem);
     const embed_bool loopback =
         (embed_bool)(IDEMIP_NETIF_IO(netif_mem)->status == IDEMIP_OK &&
-                     (IDEMIP_NETIF_IO(netif_mem)->flags & (uint16_t)IDEMIP_NETIF_FLAG_LOOPBACK) != 0u);
+                     (IDEMIP_NETIF_IO(netif_mem)->flags & (embed_u16)IDEMIP_NETIF_FLAG_LOOPBACK) != 0u);
     TEST_ASSERT_EQUAL_UINT32(loopback ? 60u : 64u, wire);
 }
 
@@ -792,18 +794,18 @@ void test_a_valid_frame_counts_its_octets_with_the_fcs(void)
 // address. A frame with a fault in its IP header came through the interface, so it is a delivery there.
 void test_the_mac_address_picks_the_packet_counter(void)
 {
-    static const uint8_t group[IDEMIP_MAC_LEN] = {0x01, 0x00, 0x5E, 0x00, 0x00, 0x01};
-    const uint8_t *const to[] = {g_local_mac, group, g_bcast_mac};
+    static const embed_u8 group[IDEMIP_MAC_LEN] = {0x01, 0x00, 0x5E, 0x00, 0x00, 0x01};
+    const embed_u8 *const to[] = {g_local_mac, group, g_bcast_mac};
     static const IdemIpStatsIfCounter id[] = {IDEMIP_STAT_IF_IN_UCAST_PKTS, IDEMIP_STAT_IF_IN_MULTICAST_PKTS,
                                               IDEMIP_STAT_IF_IN_BROADCAST_PKTS};
-    for (size_t i = 0u; i < 3u; i++)
+    for (embed_word i = 0u; i < 3u; i++)
     {
-        const size_t off = build_eth(g_frame, to[i], (uint16_t)IDEMIP_ETHERTYPE_IPV4);
-        const size_t end = build_ip4_echo(g_frame, off, REMOTE_IP4, LOCAL_IP4);
+        const embed_word off = build_eth(g_frame, to[i], (embed_u16)IDEMIP_ETHERTYPE_IPV4);
+        const embed_word end = build_ip4_echo(g_frame, off, REMOTE_IP4, LOCAL_IP4);
         g_frame[off + 8u] ^= 0xFFu;
         input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
         TEST_ASSERT_EQUAL_UINT32(1u, if_ctr(0u, id[i]));
-        TEST_ASSERT_EQUAL_UINT32((uint32_t)i + 1u, ctr(IDEMIP_STAT_IP4_IN_HDR_ERRORS));
+        TEST_ASSERT_EQUAL_UINT32((embed_u32)i + 1u, ctr(IDEMIP_STAT_IP4_IN_HDR_ERRORS));
     }
     TEST_ASSERT_EQUAL_UINT32(0u, if_ctr(0u, IDEMIP_STAT_IF_IN_ERRORS));
 }
@@ -815,16 +817,16 @@ void test_a_frame_that_comes_again_after_busy_counts_once(void)
     DispatchIo *io = IDEMIP_DISPATCH_IO(work_a);
     for (int kind = 0; kind < 3; kind++)
     {
-        size_t end = 0u;
-        const uint8_t version = (kind == 2) ? 6u : 4u;
+        embed_word end = 0u;
+        const embed_u8 version = (kind == 2) ? 6u : 4u;
         if (kind == 0)
         {
-            end = build_arp(g_frame, build_eth(g_frame, g_bcast_mac, (uint16_t)IDEMIP_ETHERTYPE_ARP),
+            end = build_arp(g_frame, build_eth(g_frame, g_bcast_mac, (embed_u16)IDEMIP_ETHERTYPE_ARP),
                             IDEMIP_ARP_OP_REQUEST, LOCAL_IP4);
         }
         else if (kind == 1)
         {
-            end = build_ip4_echo(g_frame, build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4), REMOTE_IP4,
+            end = build_ip4_echo(g_frame, build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4), REMOTE_IP4,
                                  LOCAL_IP4);
         }
         else
@@ -835,11 +837,11 @@ void test_a_frame_that_comes_again_after_busy_counts_once(void)
             break;
 #endif
         }
-        const uint32_t frames = if_ended(0u);
-        const uint32_t octets = if_ctr(0u, IDEMIP_STAT_IF_IN_OCTETS);
-        const uint32_t ip = ctr(IDEMIP_STAT_IP4_IN_RECEIVES) + ctr(IDEMIP_STAT_IP6_IN_RECEIVES);
-        const uint32_t done = ended(version);
-        const uint32_t icmp = ctr(IDEMIP_STAT_ICMP4_IN_MSGS) + ctr(IDEMIP_STAT_ICMP6_IN_MSGS);
+        const embed_u32 frames = if_ended(0u);
+        const embed_u32 octets = if_ctr(0u, IDEMIP_STAT_IF_IN_OCTETS);
+        const embed_u32 ip = ctr(IDEMIP_STAT_IP4_IN_RECEIVES) + ctr(IDEMIP_STAT_IP6_IN_RECEIVES);
+        const embed_u32 done = ended(version);
+        const embed_u32 icmp = ctr(IDEMIP_STAT_ICMP4_IN_MSGS) + ctr(IDEMIP_STAT_ICMP6_IN_MSGS);
         io->input_args.frame = g_frame;
         io->input_args.len = end;
         io->input_args.netif = 0u;
@@ -847,8 +849,8 @@ void test_a_frame_that_comes_again_after_busy_counts_once(void)
         // The first call and one retry find no buffer.
         for (int turn = 0; turn < 3; turn++)
         {
-            io->input_args.out = (turn < 2) ? NULL : g_out;
-            io->input_args.out_cap = (turn < 2) ? 0u : sizeof g_out;
+            io->input_args.out = (turn < 2) ? EMBED_NULL : g_out;
+            io->input_args.out_cap = (turn < 2) ? 0u : EMBED_SIZEOF(g_out);
             io->input_args.again = (turn > 0) ? EMBED_TRUE : EMBED_FALSE;
             Dispatch.input(work_a);
             TEST_ASSERT_EQUAL_INT((turn < 2) ? IDEMIP_BUSY : IDEMIP_OK, io->status);
@@ -856,8 +858,8 @@ void test_a_frame_that_comes_again_after_busy_counts_once(void)
         }
         TEST_ASSERT_TRUE((io->act & IDEMIP_DISPATCH_ACT_SEND) != 0u);
         TEST_ASSERT_EQUAL_UINT32(frames + 1u, if_ended(0u));
-        TEST_ASSERT_EQUAL_UINT32(octets + (uint32_t)end + 4u, if_ctr(0u, IDEMIP_STAT_IF_IN_OCTETS));
-        const uint32_t one = (kind == 0) ? 0u : 1u;
+        TEST_ASSERT_EQUAL_UINT32(octets + (embed_u32)end + 4u, if_ctr(0u, IDEMIP_STAT_IF_IN_OCTETS));
+        const embed_u32 one = (kind == 0) ? 0u : 1u;
         TEST_ASSERT_EQUAL_UINT32(ip + one, ctr(IDEMIP_STAT_IP4_IN_RECEIVES) + ctr(IDEMIP_STAT_IP6_IN_RECEIVES));
         TEST_ASSERT_EQUAL_UINT32(done + one, ended(version));
         TEST_ASSERT_EQUAL_UINT32(icmp + one, ctr(IDEMIP_STAT_ICMP4_IN_MSGS) + ctr(IDEMIP_STAT_ICMP6_IN_MSGS));
@@ -878,7 +880,7 @@ void test_a_short_frame_is_an_error_not_a_discard(void)
 // is shorter than the header it claims. It is also ifInErrors.
 void test_a_frame_cut_inside_its_vlan_tag_is_short(void)
 {
-    idemip_eth_build(g_frame, g_local_mac, g_remote_mac, (uint16_t)IDEMIP_VLAN_TPID);
+    idemip_eth_build(g_frame, g_local_mac, g_remote_mac, (embed_u16)IDEMIP_VLAN_TPID);
     input(work_a, IDEMIP_VLAN_HDR_LEN - 1u, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_SHORT, IDEMIP_DISPATCH_IO(work_a)->drop);
     TEST_ASSERT_EQUAL_UINT32(1u, if_ctr(0u, IDEMIP_STAT_IF_IN_ERRORS));
@@ -889,7 +891,7 @@ void test_a_frame_cut_inside_its_vlan_tag_is_short(void)
 // unsupported protocol". The frame is intact, so it is neither an error nor a discard.
 void test_an_unhandled_ethertype_counts_unknown_protos(void)
 {
-    size_t off = build_eth(g_frame, g_local_mac, 0x88CCu);
+    embed_word off = build_eth(g_frame, g_local_mac, 0x88CCu);
     input(work_a, off + 46u, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_ETHERTYPE, IDEMIP_DISPATCH_IO(work_a)->drop);
     TEST_ASSERT_EQUAL_UINT32(1u, if_ctr(0u, IDEMIP_STAT_IF_IN_UNKNOWN_PROTOS));
@@ -902,8 +904,8 @@ void test_an_unhandled_ethertype_counts_unknown_protos(void)
 // An untagged interface accepts every frame.
 void test_an_untagged_interface_accepts_an_untagged_frame(void)
 {
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
-    size_t end = build_ip4_echo(g_frame, off, REMOTE_IP4, LOCAL_IP4);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
+    embed_word end = build_ip4_echo(g_frame, off, REMOTE_IP4, LOCAL_IP4);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_FALSE(IDEMIP_DISPATCH_IO(work_a)->tagged);
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u);
@@ -913,22 +915,22 @@ void test_an_untagged_interface_accepts_an_untagged_frame(void)
 // An untagged interface accepts a tagged frame too, and reads the payload behind the tag.
 void test_an_untagged_interface_accepts_a_tagged_frame(void)
 {
-    size_t off = build_eth_tagged(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4, VID_THEIRS);
-    size_t end = build_ip4_echo(g_frame, off, REMOTE_IP4, LOCAL_IP4);
+    embed_word off = build_eth_tagged(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4, VID_THEIRS);
+    embed_word end = build_ip4_echo(g_frame, off, REMOTE_IP4, LOCAL_IP4);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_TRUE(IDEMIP_DISPATCH_IO(work_a)->tagged);
     TEST_ASSERT_EQUAL_UINT16(VID_THEIRS, IDEMIP_DISPATCH_IO(work_a)->vid);
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u);
     TEST_ASSERT_EQUAL_UINT32(0u, if_ctr(0u, IDEMIP_STAT_IF_IN_DISCARDS));
-    TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_VLAN_OFF_PAYLOAD, IDEMIP_DISPATCH_IO(work_a)->ip_off);
+    TEST_ASSERT_EQUAL_UINT((embed_word)IDEMIP_VLAN_OFF_PAYLOAD, IDEMIP_DISPATCH_IO(work_a)->ip_off);
 }
 
 // A tagged interface accepts its own VLAN ID.
 void test_a_tagged_interface_accepts_its_own_vid(void)
 {
     if_tagged(work_a, 0u, VID_OURS);
-    size_t off = build_eth_tagged(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4, VID_OURS);
-    size_t end = build_ip4_echo(g_frame, off, REMOTE_IP4, LOCAL_IP4);
+    embed_word off = build_eth_tagged(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4, VID_OURS);
+    embed_word end = build_ip4_echo(g_frame, off, REMOTE_IP4, LOCAL_IP4);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, IDEMIP_DISPATCH_IO(work_a)->drop);
     TEST_ASSERT_EQUAL_UINT32(0u, if_ctr(0u, IDEMIP_STAT_IF_IN_DISCARDS));
@@ -939,8 +941,8 @@ void test_a_tagged_interface_accepts_its_own_vid(void)
 void test_a_tagged_interface_discards_another_vid(void)
 {
     if_tagged(work_a, 0u, VID_OURS);
-    size_t off = build_eth_tagged(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4, VID_THEIRS);
-    size_t end = build_ip4_echo(g_frame, off, REMOTE_IP4, LOCAL_IP4);
+    embed_word off = build_eth_tagged(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4, VID_THEIRS);
+    embed_word end = build_ip4_echo(g_frame, off, REMOTE_IP4, LOCAL_IP4);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_VLAN_POLICY, IDEMIP_DISPATCH_IO(work_a)->drop);
     TEST_ASSERT_EQUAL_UINT32(1u, if_ctr(0u, IDEMIP_STAT_IF_IN_DISCARDS));
@@ -957,8 +959,8 @@ void test_a_policy_drop_records_the_offending_vid(void)
     Dispatch.if_get(work_a);
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_DISPATCH_VID_NONE, IDEMIP_DISPATCH_IO(work_a)->last_vid);
 
-    size_t off = build_eth_tagged(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4, VID_THEIRS);
-    size_t end = build_ip4_echo(g_frame, off, REMOTE_IP4, LOCAL_IP4);
+    embed_word off = build_eth_tagged(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4, VID_THEIRS);
+    embed_word end = build_ip4_echo(g_frame, off, REMOTE_IP4, LOCAL_IP4);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
     IDEMIP_DISPATCH_IO(work_a)->if_args.index = 0u;
@@ -966,7 +968,7 @@ void test_a_policy_drop_records_the_offending_vid(void)
     TEST_ASSERT_EQUAL_UINT16(VID_THEIRS, IDEMIP_DISPATCH_IO(work_a)->last_vid);
 
     // A second drop on another VLAN assigns, and does not accumulate.
-    off = build_eth_tagged(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4, 300u);
+    off = build_eth_tagged(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4, 300u);
     end = build_ip4_echo(g_frame, off, REMOTE_IP4, LOCAL_IP4);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     IDEMIP_DISPATCH_IO(work_a)->if_args.index = 0u;
@@ -980,8 +982,8 @@ void test_a_policy_drop_records_the_offending_vid(void)
 void test_a_discarded_priority_tagged_frame_records_zero_not_the_sentinel(void)
 {
     if_tagged(work_a, 0u, VID_OURS);
-    size_t off = build_eth_tagged(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4, IDEMIP_VLAN_VID_NULL);
-    size_t end = build_ip4_echo(g_frame, off, REMOTE_IP4, LOCAL_IP4);
+    embed_word off = build_eth_tagged(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4, IDEMIP_VLAN_VID_NULL);
+    embed_word end = build_ip4_echo(g_frame, off, REMOTE_IP4, LOCAL_IP4);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_VLAN_POLICY, IDEMIP_DISPATCH_IO(work_a)->drop);
@@ -997,9 +999,9 @@ void test_a_discarded_priority_tagged_frame_records_zero_not_the_sentinel(void)
 void test_the_reserved_vid_is_an_error_not_a_policy_discard(void)
 {
     if_tagged(work_a, 0u, VID_OURS);
-    size_t off =
-        build_eth_tagged_raw(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4, (uint16_t)IDEMIP_VLAN_VID_RESERVED);
-    size_t end = build_ip4_echo(g_frame, off, REMOTE_IP4, LOCAL_IP4);
+    embed_word off = build_eth_tagged_raw(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4,
+                                          (embed_u16)IDEMIP_VLAN_VID_RESERVED);
+    embed_word end = build_ip4_echo(g_frame, off, REMOTE_IP4, LOCAL_IP4);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_VLAN_RESERVED, IDEMIP_DISPATCH_IO(work_a)->drop);
     TEST_ASSERT_EQUAL_UINT32(1u, if_ctr(0u, IDEMIP_STAT_IF_IN_ERRORS));
@@ -1010,9 +1012,9 @@ void test_the_reserved_vid_is_an_error_not_a_policy_discard(void)
 // this interface is configured.
 void test_the_reserved_vid_is_refused_on_an_untagged_interface(void)
 {
-    size_t off =
-        build_eth_tagged_raw(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4, (uint16_t)IDEMIP_VLAN_VID_RESERVED);
-    size_t end = build_ip4_echo(g_frame, off, REMOTE_IP4, LOCAL_IP4);
+    embed_word off = build_eth_tagged_raw(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4,
+                                          (embed_u16)IDEMIP_VLAN_VID_RESERVED);
+    embed_word end = build_ip4_echo(g_frame, off, REMOTE_IP4, LOCAL_IP4);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_VLAN_RESERVED, IDEMIP_DISPATCH_IO(work_a)->drop);
     TEST_ASSERT_EQUAL_UINT32(1u, if_ctr(0u, IDEMIP_STAT_IF_IN_ERRORS));
@@ -1028,10 +1030,10 @@ void test_if_bind_refuses_a_membership_outside_the_usable_range(void)
     io->if_args.vid = IDEMIP_VLAN_VID_NULL;
     Dispatch.if_bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
-    io->if_args.vid = (uint16_t)IDEMIP_VLAN_VID_RESERVED;
+    io->if_args.vid = (embed_u16)IDEMIP_VLAN_VID_RESERVED;
     Dispatch.if_bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
-    io->if_args.vid = (uint16_t)IDEMIP_VLAN_VID_LAST;
+    io->if_args.vid = (embed_u16)IDEMIP_VLAN_VID_LAST;
     Dispatch.if_bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
 }
@@ -1039,7 +1041,7 @@ void test_if_bind_refuses_a_membership_outside_the_usable_range(void)
 void test_if_bind_and_if_get_refuse_an_index_past_the_table(void)
 {
     DispatchIo *io = IDEMIP_DISPATCH_IO(work_a);
-    io->if_args.index = (uint8_t)IDEMIP_NETIF_COUNT;
+    io->if_args.index = (embed_u8)IDEMIP_NETIF_COUNT;
     io->if_args.tagged = EMBED_FALSE;
     Dispatch.if_bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
@@ -1050,7 +1052,7 @@ void test_if_bind_and_if_get_refuse_an_index_past_the_table(void)
 // clear leaves every row saying nothing has been discarded, which is 4095 and never 0.
 void test_clear_sets_every_row_to_the_sentinel(void)
 {
-    for (uint8_t i = 0u; i < (uint8_t)IDEMIP_NETIF_COUNT; i++)
+    for (embed_u8 i = 0u; i < (embed_u8)IDEMIP_NETIF_COUNT; i++)
     {
         IDEMIP_DISPATCH_IO(work_a)->if_args.index = i;
         Dispatch.if_get(work_a);
@@ -1071,10 +1073,10 @@ void test_clear_sets_every_row_to_the_sentinel(void)
 // RFC 1812 sec 5.2.2: "it MUST be silently discarded, and the error SHOULD be logged."
 void test_a_bad_ipv4_checksum_is_a_header_error(void)
 {
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
-    size_t ip = off;
-    size_t end = build_ip4_echo(g_frame, off, REMOTE_IP4, LOCAL_IP4);
-    idemip_ip4_set_cksum(g_frame + ip, (uint16_t)(idemip_ip4_cksum(g_frame + ip) ^ 0xFFFFu));
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
+    embed_word ip = off;
+    embed_word end = build_ip4_echo(g_frame, off, REMOTE_IP4, LOCAL_IP4);
+    idemip_ip4_set_cksum(g_frame + ip, (embed_u16)(idemip_ip4_cksum(g_frame + ip) ^ 0xFFFFu));
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_IP_HEADER, IDEMIP_DISPATCH_IO(work_a)->drop);
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP4_IN_HDR_ERRORS));
@@ -1091,8 +1093,8 @@ void test_a_bad_ipv4_checksum_is_a_header_error(void)
 // contents of the silently discarded datagram, and SHOULD count datagrams discarded."
 void test_a_host_drops_a_datagram_for_another_one(void)
 {
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
-    size_t end = build_ip4_echo(g_frame, off, REMOTE_IP4, OTHER_IP4);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
+    embed_word end = build_ip4_echo(g_frame, off, REMOTE_IP4, OTHER_IP4);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_DROP, IDEMIP_DISPATCH_IO(work_a)->act);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_IP_ADDRESS, IDEMIP_DISPATCH_IO(work_a)->drop);
@@ -1107,8 +1109,8 @@ void test_a_host_drops_a_datagram_for_another_one(void)
 // RFC 1812 sec 4.2.3.1: "A router MUST receive limited broadcasts."
 void test_the_limited_broadcast_is_local(void)
 {
-    size_t off = build_eth(g_frame, g_bcast_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
-    size_t end = build_ip4_echo(g_frame, off, REMOTE_IP4, 0xFFFFFFFFu);
+    embed_word off = build_eth(g_frame, g_bcast_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
+    embed_word end = build_ip4_echo(g_frame, off, REMOTE_IP4, 0xFFFFFFFFu);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_FORWARD) == 0u);
     // The address is one of this host, and ICMP gives no answer to an Echo Request to a broadcast address.
@@ -1120,15 +1122,15 @@ void test_the_limited_broadcast_is_local(void)
 // recognize this address as well as its own."
 void test_the_directed_broadcast_of_our_subnet_is_local(void)
 {
-    size_t off = build_eth(g_frame, g_bcast_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
-    size_t end = build_ip4_echo(g_frame, off, REMOTE_IP4, LOCAL_IP4 | ~NETMASK4);
+    embed_word off = build_eth(g_frame, g_bcast_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
+    embed_word end = build_ip4_echo(g_frame, off, REMOTE_IP4, LOCAL_IP4 | ~NETMASK4);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_FORWARD) == 0u);
     // The address is one of this host, and ICMP gives no answer to an Echo Request to a broadcast address.
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NO_PCB, IDEMIP_DISPATCH_IO(work_a)->drop);
 
     // Another host of the subnet is not this one, so the address check drops the datagram.
-    off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     end = build_ip4_echo(g_frame, off, REMOTE_IP4, LOCAL_IP4 ^ 0x40u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_IP_ADDRESS, IDEMIP_DISPATCH_IO(work_a)->drop);
@@ -1166,20 +1168,20 @@ void test_ipv4_octets_groups_and_truncation_count_as_rfc_4293_has_them(void)
 {
     static const struct
     {
-        uint32_t dst;
-        uint32_t mcast;
-        uint32_t bcast;
+        embed_u32 dst;
+        embed_u32 mcast;
+        embed_u32 bcast;
     } rows[] = {{LOCAL_IP4, 0u, 0u}, {0xE0000105u, 1u, 0u}, {0xFFFFFFFFu, 0u, 1u}, {0xC00002FFu, 0u, 1u}};
-    const size_t ip = IDEMIP_ETH_HDR_LEN;
-    uint32_t octets = 0u;
-    uint32_t mcast = 0u;
-    uint32_t bcast = 0u;
-    size_t end = 0u;
-    for (size_t row = 0u; row < sizeof rows / sizeof rows[0]; row++)
+    const embed_word ip = IDEMIP_ETH_HDR_LEN;
+    embed_u32 octets = 0u;
+    embed_u32 mcast = 0u;
+    embed_u32 bcast = 0u;
+    embed_word end = 0u;
+    for (embed_word row = 0u; row < EMBED_SIZEOF(rows) / EMBED_SIZEOF(rows[0]); row++)
     {
-        const size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+        const embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
         end = build_ip4_echo(g_frame, off, REMOTE_IP4, rows[row].dst);
-        const uint32_t total = idemip_ip4_total_len(g_frame + ip);
+        const embed_u32 total = idemip_ip4_total_len(g_frame + ip);
         input(work_a, end + 6u, 0u, IDEMIP_DISPATCH_DESC_NONE);
         octets += total;
         mcast += rows[row].mcast;
@@ -1191,13 +1193,13 @@ void test_ipv4_octets_groups_and_truncation_count_as_rfc_4293_has_them(void)
     }
 
     // The frame stops one octet before the end of the datagram, then inside the header.
-    const size_t cut[] = {end - 1u, ip + IDEMIP_IPV4_HDR_LEN - 1u};
-    for (size_t i = 0u; i < 2u; i++)
+    const embed_word cut[] = {(embed_u16)((embed_u16)end - 1u), ip + IDEMIP_IPV4_HDR_LEN - 1u};
+    for (embed_word i = 0u; i < 2u; i++)
     {
         input(work_a, cut[i], 0u, IDEMIP_DISPATCH_DESC_NONE);
-        octets += (uint32_t)(cut[i] - ip);
+        octets += (embed_u32)(cut[i] - ip);
         TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_IP_HEADER, IDEMIP_DISPATCH_IO(work_a)->drop);
-        TEST_ASSERT_EQUAL_UINT32((uint32_t)i + 1u, ctr(IDEMIP_STAT_IP4_IN_TRUNCATED_PKTS));
+        TEST_ASSERT_EQUAL_UINT32((embed_u32)i + 1u, ctr(IDEMIP_STAT_IP4_IN_TRUNCATED_PKTS));
         TEST_ASSERT_EQUAL_UINT32(octets, ctr(IDEMIP_STAT_IP4_IN_OCTETS));
     }
     // A header of 60 octets in a frame with 20 of them.
@@ -1207,10 +1209,10 @@ void test_ipv4_octets_groups_and_truncation_count_as_rfc_4293_has_them(void)
     TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_IP4_IN_HDR_ERRORS));
 
     // A Version of 5, an IHL of 4, a Total Length below the header, and a bad checksum on a cut datagram.
-    static const uint8_t first[] = {0x55u, 0x44u, 0x45u, 0x45u};
-    for (size_t i = 0u; i < sizeof first; i++)
+    static const embed_u8 first[] = {0x55u, 0x44u, 0x45u, 0x45u};
+    for (embed_word i = 0u; i < EMBED_SIZEOF(first); i++)
     {
-        const size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+        const embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
         end = build_ip4_echo(g_frame, off, REMOTE_IP4, LOCAL_IP4);
         g_frame[ip] = first[i];
         if (i == 2u)
@@ -1225,8 +1227,8 @@ void test_ipv4_octets_groups_and_truncation_count_as_rfc_4293_has_them(void)
         {
             g_frame[ip + 8u] ^= 0xFFu;
         }
-        input(work_a, (i == 3u) ? (end - 1u) : end, 0u, IDEMIP_DISPATCH_DESC_NONE);
-        TEST_ASSERT_EQUAL_UINT32((uint32_t)i + 1u, ctr(IDEMIP_STAT_IP4_IN_HDR_ERRORS));
+        input(work_a, (embed_word)((i == 3u) ? (end - 1u) : end), 0u, IDEMIP_DISPATCH_DESC_NONE);
+        TEST_ASSERT_EQUAL_UINT32((embed_u32)i + 1u, ctr(IDEMIP_STAT_IP4_IN_HDR_ERRORS));
         TEST_ASSERT_EQUAL_UINT32(3u, ctr(IDEMIP_STAT_IP4_IN_TRUNCATED_PKTS));
     }
 }
@@ -1234,8 +1236,8 @@ void test_ipv4_octets_groups_and_truncation_count_as_rfc_4293_has_them(void)
 // A class D group this node never joined is not this host's, and RFC 4293 ipSystemStatsInAddrErrors counts it.
 void test_a_group_we_never_joined_is_an_address_error(void)
 {
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
-    size_t end = build_ip4_echo(g_frame, off, REMOTE_IP4, 0xE0000105u);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
+    embed_word end = build_ip4_echo(g_frame, off, REMOTE_IP4, 0xE0000105u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_IP_ADDRESS, IDEMIP_DISPATCH_IO(work_a)->drop);
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP4_IN_ADDR_ERRORS));
@@ -1246,11 +1248,11 @@ void test_a_group_we_never_joined_is_an_address_error(void)
 // (5) passes the encapsulated message to the appropriate transport-layer protocol module.
 void test_a_bound_udp_port_takes_the_datagram(void)
 {
-    uint16_t pcb = bind_udp4(4001u);
+    embed_u16 pcb = bind_udp4(4001u);
 
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, LOCAL_IP4, IDEMIP_UDP_HDR_LEN + 4u, 0u);
-    size_t end = build_udp(g_frame, off, 4000u, 4001u, 4u);
+    embed_word end = build_udp(g_frame, off, 4000u, 4001u, 4u);
     seal_udp4(g_frame, off, REMOTE_IP4, LOCAL_IP4);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
@@ -1272,14 +1274,14 @@ void test_a_loopback_interface_carries_the_address_loopif_owns(void)
 {
     NetifIo *ni = IDEMIP_NETIF_IO(netif_mem);
     ni->if_args.index = 0u;
-    ni->if_args.set = (uint16_t)IDEMIP_NETIF_FLAG_LOOPBACK;
+    ni->if_args.set = (embed_u16)IDEMIP_NETIF_FLAG_LOOPBACK;
     ni->if_args.clear = 0u;
     Netif.set_flags(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ni->status);
 
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, 0x7F000001u, IDEMIP_UDP_HDR_LEN, 0u);
-    size_t end = build_udp(g_frame, off, 4000u, 4001u, 0u);
+    embed_word end = build_udp(g_frame, off, 4000u, 4001u, 0u);
     seal_udp4(g_frame, off, REMOTE_IP4, 0x7F000001u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
@@ -1295,17 +1297,17 @@ void test_a_loopback_interface_carries_the_address_loopif_owns(void)
 // it back and the interface table is what recognizes it.
 void test_an_address_outside_the_loopback_block_is_not_loopifs_to_own(void)
 {
-    uint16_t pcb = bind_udp4(4001u);
+    embed_u16 pcb = bind_udp4(4001u);
     NetifIo *ni = IDEMIP_NETIF_IO(netif_mem);
     ni->if_args.index = 0u;
-    ni->if_args.set = (uint16_t)IDEMIP_NETIF_FLAG_LOOPBACK;
+    ni->if_args.set = (embed_u16)IDEMIP_NETIF_FLAG_LOOPBACK;
     ni->if_args.clear = 0u;
     Netif.set_flags(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ni->status);
 
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, LOCAL_IP4, IDEMIP_UDP_HDR_LEN, 0u);
-    size_t end = build_udp(g_frame, off, 4000u, 4001u, 0u);
+    embed_word end = build_udp(g_frame, off, 4000u, 4001u, 0u);
     seal_udp4(g_frame, off, REMOTE_IP4, LOCAL_IP4);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
@@ -1323,15 +1325,15 @@ void test_an_ipv6_address_the_loopback_interface_does_not_own_is_not_ours(void)
 {
     NetifIo *ni = IDEMIP_NETIF_IO(netif_mem);
     ni->if_args.index = 0u;
-    ni->if_args.set = (uint16_t)IDEMIP_NETIF_FLAG_LOOPBACK;
+    ni->if_args.set = (embed_u16)IDEMIP_NETIF_FLAG_LOOPBACK;
     ni->if_args.clear = 0u;
     Netif.set_flags(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ni->status);
 
     // A global address the loopback interface was not bound to, arriving on it.
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
     off = build_ip6(g_frame, off, IDEMIP_IP6_NH_UDP, g_remote_ip6, g_other_ip6, IDEMIP_UDP_HDR_LEN);
-    size_t end = build_udp(g_frame, off, 4000u, 4001u, 0u);
+    embed_word end = build_udp(g_frame, off, 4000u, 4001u, 0u);
     seal_udp6(g_frame, off, g_remote_ip6, g_other_ip6);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
@@ -1363,8 +1365,8 @@ void test_a_frame_shorter_than_an_ethernet_header_is_an_error_not_an_unknown_pro
 // reassembler as any other fragment does rather than being matched against sec 5's list.
 void test_a_fragment_with_no_octet_after_its_header_is_not_matched_against_the_type_list(void)
 {
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    const size_t fh = off + IDEMIP_IPV6_HDR_LEN;
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    const embed_word fh = off + IDEMIP_IPV6_HDR_LEN;
     (void)build_ip6(g_frame, off, IDEMIP_IP6_NH_FRAGMENT, g_remote_ip6, g_local_ip6, IDEMIP_IP6_FRAG_HDR_LEN);
     idemip_ip6_frag_build(g_frame + fh, IDEMIP_IP6_NH_ICMPV6, 0u, EMBED_TRUE, 0x12345678u);
 
@@ -1379,9 +1381,9 @@ void test_a_fragment_with_no_octet_after_its_header_is_not_matched_against_the_t
 // udpNoPorts is what counts it.
 void test_an_unbound_udp_port_counts_no_ports(void)
 {
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, LOCAL_IP4, IDEMIP_UDP_HDR_LEN, 0u);
-    size_t end = build_udp(g_frame, off, 4000u, 4001u, 0u);
+    embed_word end = build_udp(g_frame, off, 4000u, 4001u, 0u);
     seal_udp4(g_frame, off, REMOTE_IP4, LOCAL_IP4);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NO_PCB, IDEMIP_DISPATCH_IO(work_a)->drop);
@@ -1398,18 +1400,18 @@ void test_an_unbound_udp_port_counts_no_ports(void)
 // RFC 1812 sec 4.2.2.11: "As with any datagram a router discards, the datagram discard SHOULD be counted."
 void test_a_datagram_whose_source_address_is_barred_is_discarded(void)
 {
-    static const uint32_t barred[] = {
+    static const embed_u32 barred[] = {
         0xFFFFFFFFu, // case (c), the limited broadcast
         0xE0000001u, // 224.0.0.1, "not a broadcast or multicast address"
         0x7F000001u, // case (g), 127.0.0.1 arriving on a wire
         0xC00002FFu, // case (e), 192.0.2.255, this interface's own directed broadcast
     };
     (void)bind_udp4(4001u);
-    for (size_t i = 0u; i < (sizeof barred / sizeof barred[0]); i++)
+    for (embed_word i = 0u; i < (EMBED_SIZEOF(barred) / EMBED_SIZEOF(barred[0])); i++)
     {
-        size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+        embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
         off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_UDP, barred[i], LOCAL_IP4, IDEMIP_UDP_HDR_LEN + 4u, 0u);
-        size_t end = build_udp(g_frame, off, 4000u, 4001u, 4u);
+        embed_word end = build_udp(g_frame, off, 4000u, 4001u, 4u);
         seal_udp4(g_frame, off, barred[i], LOCAL_IP4);
         input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_DROP_IP_SOURCE, IDEMIP_DISPATCH_IO(work_a)->drop,
@@ -1430,10 +1432,10 @@ void test_a_datagram_whose_source_address_is_barred_is_discarded(void)
 // router MUST accept it."
 void test_the_unspecified_source_an_address_request_carries_still_arrives(void)
 {
-    uint16_t pcb = bind_udp4(68u);
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    embed_u16 pcb = bind_udp4(68u);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_UDP, 0u, LOCAL_IP4, IDEMIP_UDP_HDR_LEN + 4u, 0u);
-    size_t end = build_udp(g_frame, off, 67u, 68u, 4u);
+    embed_word end = build_udp(g_frame, off, 67u, 68u, 4u);
     seal_udp4(g_frame, off, 0u, LOCAL_IP4);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_DROP_NONE, IDEMIP_DISPATCH_IO(work_a)->drop,
@@ -1449,9 +1451,9 @@ void test_the_unspecified_source_an_address_request_carries_still_arrives(void)
 
 // One RFC 2236 sec 2 message at off, checksum sealed over all eight octets (sec 2.3, no
 // pseudo-header).
-static size_t build_igmp(uint8_t *f, size_t off, uint8_t type, uint8_t max_resp, uint32_t group)
+static embed_word build_igmp(embed_u8 *f, embed_word off, embed_u8 type, embed_u8 max_resp, embed_u32 group)
 {
-    uint8_t *m = f + off;
+    embed_u8 *m = f + off;
     m[IDEMIP_IGMP_OFF_TYPE] = type;
     m[IDEMIP_IGMP_OFF_MAX_RESP] = max_resp;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = m + IDEMIP_IGMP_OFF_CKSUM, .val = 0u, .width = MMGR_ENDIAN_16);
@@ -1463,13 +1465,13 @@ static size_t build_igmp(uint8_t *f, size_t off, uint8_t type, uint8_t max_resp,
 
 // An IPv4 header at off with the RFC 2113 Router Alert in its one option word, which RFC 9776 sec 9.1
 // has a host ask of every IGMPv2 and IGMPv3 Query.
-static size_t build_ip4_ra(uint8_t *f, size_t off, uint32_t dst, size_t payload_len)
+static embed_word build_ip4_ra(embed_u8 *f, embed_word off, embed_u32 dst, embed_word payload_len)
 {
-    const size_t end = build_ip4(f, off, IDEMIP_IGMP_IP_PROTO, REMOTE_IP4, dst, payload_len + 4u, 0u);
-    uint8_t *h = f + off;
-    idemip_ip4_set_ver_ihl(h, (uint8_t)(IDEMIP_IP4_IHL_MIN + 1u));
-    h[end - off] = (uint8_t)IDEMIP_IP4_OPT_RA;
-    h[end - off + 1u] = (uint8_t)IDEMIP_IP4_OPT_RA_LEN;
+    const embed_word end = build_ip4(f, off, IDEMIP_IGMP_IP_PROTO, REMOTE_IP4, dst, payload_len + 4u, 0u);
+    embed_u8 *h = f + off;
+    idemip_ip4_set_ver_ihl(h, (embed_u8)(IDEMIP_IP4_IHL_MIN + 1u));
+    h[end - off] = (embed_u8)IDEMIP_IP4_OPT_RA;
+    h[end - off + 1u] = (embed_u8)IDEMIP_IP4_OPT_RA_LEN;
     h[end - off + 2u] = 0u;
     h[end - off + 3u] = 0u;
     idemip_ip4_recksum(h);
@@ -1480,14 +1482,14 @@ static size_t build_ip4_ra(uint8_t *f, size_t off, uint32_t dst, size_t payload_
 // sec 7.2.1 IGMPv2 mode.
 static void igmp_v2_general_query(void)
 {
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4_ra(g_frame, off, IDEMIP_IGMP_ALL_SYSTEMS, IDEMIP_IGMP_MSG_LEN);
-    const size_t end = build_igmp(g_frame, off, (uint8_t)IDEMIP_IGMP_TYPE_QUERY, 100u, 0u);
+    const embed_word end = build_igmp(g_frame, off, (embed_u8)IDEMIP_IGMP_TYPE_QUERY, 100u, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u);
 }
 
-static void join_group(uint32_t group)
+static void join_group(embed_u32 group)
 {
     IgmpIo *ig = IDEMIP_IGMP_IO(igmp_mem);
     ig->group_args.group = group;
@@ -1503,9 +1505,9 @@ void test_an_igmp_query_with_a_good_checksum_is_processed(void)
 {
     join_group(0xE0000102u);
 
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4_ra(g_frame, off, 0xE0000102u, IDEMIP_IGMP_MSG_LEN);
-    size_t end = build_igmp(g_frame, off, (uint8_t)IDEMIP_IGMP_TYPE_QUERY, 100u, 0xE0000102u);
+    embed_word end = build_igmp(g_frame, off, (embed_u8)IDEMIP_IGMP_TYPE_QUERY, 100u, 0xE0000102u);
 
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, IDEMIP_DISPATCH_IO(work_a)->drop);
@@ -1519,24 +1521,24 @@ void test_an_igmp_query_the_rfc_9776_security_rules_ignore_reaches_no_table(void
 {
     join_group(0xE0000102u);
 
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, IDEMIP_IGMP_IP_PROTO, REMOTE_IP4, 0xE0000102u, IDEMIP_IGMP_MSG_LEN, 0u);
-    size_t end = build_igmp(g_frame, off, (uint8_t)IDEMIP_IGMP_TYPE_QUERY, 100u, 0xE0000102u);
+    embed_word end = build_igmp(g_frame, off, (embed_u8)IDEMIP_IGMP_TYPE_QUERY, 100u, 0xE0000102u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_DROP_NONE, IDEMIP_DISPATCH_IO(work_a)->drop, "silently ignored");
     TEST_ASSERT_FALSE_MESSAGE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u,
                               "an IGMPv2 Query with no Router Alert reached the table");
 
-    off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, IDEMIP_IGMP_IP_PROTO, REMOTE_IP4, IDEMIP_IGMP_ALL_SYSTEMS, IDEMIP_IGMP_MSG_LEN, 0u);
-    end = build_igmp(g_frame, off, (uint8_t)IDEMIP_IGMP_TYPE_QUERY, 0u, 0u);
+    end = build_igmp(g_frame, off, (embed_u8)IDEMIP_IGMP_TYPE_QUERY, 0u, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_TRUE_MESSAGE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u,
                              "an IGMPv1 Query needs no Router Alert");
 
-    off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4_ra(g_frame, off, 0xE0000102u, IDEMIP_IGMP_MSG_LEN);
-    end = build_igmp(g_frame, off, (uint8_t)IDEMIP_IGMP_TYPE_QUERY, 100u, 0u);
+    end = build_igmp(g_frame, off, (embed_u8)IDEMIP_IGMP_TYPE_QUERY, 100u, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_FALSE_MESSAGE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u,
                               "a General Query to a group other than 224.0.0.1 reached the table");
@@ -1547,12 +1549,12 @@ void test_an_igmp_query_the_rfc_9776_security_rules_ignore_reaches_no_table(void
 void test_an_igmp_query_of_ten_octets_is_silently_ignored(void)
 {
     join_group(0xE0000102u);
-    const size_t msg_len = IDEMIP_IGMP_MSG_LEN + 2u;
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    const embed_word msg_len = IDEMIP_IGMP_MSG_LEN + 2u;
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4_ra(g_frame, off, 0xE0000102u, msg_len);
-    uint8_t *m = g_frame + off;
+    embed_u8 *m = g_frame + off;
     mmgr_buf_zero(m, msg_len);
-    m[IDEMIP_IGMP_OFF_TYPE] = (uint8_t)IDEMIP_IGMP_TYPE_QUERY;
+    m[IDEMIP_IGMP_OFF_TYPE] = (embed_u8)IDEMIP_IGMP_TYPE_QUERY;
     m[IDEMIP_IGMP_OFF_MAX_RESP] = 100u;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = m + IDEMIP_IGMP_OFF_GROUP, .val = 0xE0000102u,
                .width = MMGR_ENDIAN_32);
@@ -1574,7 +1576,7 @@ void test_an_igmp_query_of_ten_octets_is_silently_ignored(void)
 // The value comes out of DispatchInputArgs::rand and never out of now_ms. A monotonic count is not a
 // random value: it is the same on every host with the same uptime, and it never decreases. igmp_draw
 // scales by its high half, which moves once every 65.536 seconds.
-static uint32_t igmp_deadline(uint32_t group)
+static embed_u32 igmp_deadline(embed_u32 group)
 {
     IgmpIo *ig = IDEMIP_IGMP_IO(igmp_mem);
     ig->group_args.group = group;
@@ -1586,7 +1588,7 @@ static uint32_t igmp_deadline(uint32_t group)
 
 // Another host's Report puts the membership in sec 6's Idle Member state, so the next Query arms a
 // fresh timer rather than deciding whether to shorten a running one.
-static int igmp_state(uint32_t group)
+static int igmp_state(embed_u32 group)
 {
     IgmpIo *ig = IDEMIP_IGMP_IO(igmp_mem);
     ig->group_args.group = group;
@@ -1596,7 +1598,7 @@ static int igmp_state(uint32_t group)
     return (int)ig->state;
 }
 
-static void quiet_group(uint32_t group)
+static void quiet_group(embed_u32 group)
 {
     IgmpIo *ig = IDEMIP_IGMP_IO(igmp_mem);
     ig->report_args.group = group;
@@ -1607,27 +1609,27 @@ static void quiet_group(uint32_t group)
 
 void test_the_igmp_report_delay_is_drawn_from_the_random_word_and_not_the_clock(void)
 {
-    const uint32_t group = 0xE0000102u;
-    const uint32_t max_resp_ms = 100u * IDEMIP_IGMP_MAX_RESP_UNIT_MS; // sec 2.2, in units of 1/10 s
+    const embed_u32 group = 0xE0000102u;
+    const embed_u32 max_resp_ms = 100u * IDEMIP_IGMP_MAX_RESP_UNIT_MS; // sec 2.2, in units of 1/10 s
 
     join_group(group);
     igmp_v2_general_query();
 
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4_ra(g_frame, off, group, IDEMIP_IGMP_MSG_LEN);
-    const size_t end = build_igmp(g_frame, off, (uint8_t)IDEMIP_IGMP_TYPE_QUERY, 100u, group);
+    const embed_word end = build_igmp(g_frame, off, (embed_u8)IDEMIP_IGMP_TYPE_QUERY, 100u, group);
 
     // Two Queries, one clock, two words. input() holds now_ms at 1000 for every case in this file,
     // so anything the clock decided would be equal across the pair.
     quiet_group(group);
     g_rand = 0x20000000u;
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
-    const uint32_t low = igmp_deadline(group);
+    const embed_u32 low = igmp_deadline(group);
 
     quiet_group(group);
     g_rand = 0xC0000000u;
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
-    const uint32_t high = igmp_deadline(group);
+    const embed_u32 high = igmp_deadline(group);
 
     TEST_ASSERT_TRUE_MESSAGE(low != high, "one clock and two random words drew the same delay: the draw is not "
                                           "reading the word");
@@ -1644,22 +1646,23 @@ void test_the_igmp_report_delay_is_drawn_from_the_random_word_and_not_the_clock(
 
 // One RFC 9776 sec 4.1 Query at off: the Max Resp Code, the Group Address, a QRV of 2, a QQIC of 125,
 // the Number of Sources, and the sources that follow it, with the checksum over the whole message.
-static size_t build_igmp_v3(uint8_t *f, size_t off, uint32_t group, uint16_t nsrc, const uint32_t *sources,
-                            uint8_t carried)
+static embed_word build_igmp_v3(embed_u8 *f, embed_word off, embed_u32 group, embed_u16 nsrc, const embed_u32 *sources,
+                                embed_u8 carried)
 {
-    uint8_t *m = f + off;
-    const size_t len = (size_t)IDEMIP_IGMP_V3_QUERY_LEN + ((size_t)carried * IDEMIP_IGMP_ADDR_LEN);
+    embed_u8 *m = f + off;
+    const embed_word len =
+        (embed_word)((embed_word)IDEMIP_IGMP_V3_QUERY_LEN + ((embed_word)carried * IDEMIP_IGMP_ADDR_LEN));
     mmgr_buf_zero(m, len);
-    m[IDEMIP_IGMP_OFF_TYPE] = (uint8_t)IDEMIP_IGMP_TYPE_QUERY;
+    m[IDEMIP_IGMP_OFF_TYPE] = (embed_u8)IDEMIP_IGMP_TYPE_QUERY;
     m[IDEMIP_IGMP_OFF_MAX_RESP] = 10u;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = m + IDEMIP_IGMP_OFF_GROUP, .val = group, .width = MMGR_ENDIAN_32);
     m[IDEMIP_IGMP_OFF_QRV] = 2u;
     m[IDEMIP_IGMP_OFF_QQIC] = 125u;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = m + IDEMIP_IGMP_OFF_NSRC, .val = nsrc, .width = MMGR_ENDIAN_16);
-    for (uint8_t i = 0u; i < carried; i++)
+    for (embed_u8 i = 0u; i < carried; i++)
     {
         EMBED_CALL(magna_extremitas.wr, EndianCfg,
-                   .dst = m + IDEMIP_IGMP_OFF_SOURCES + ((size_t)i * IDEMIP_IGMP_ADDR_LEN), .val = sources[i],
+                   .dst = m + IDEMIP_IGMP_OFF_SOURCES + ((embed_word)i * IDEMIP_IGMP_ADDR_LEN), .val = sources[i],
                    .width = MMGR_ENDIAN_32);
     }
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = m + IDEMIP_IGMP_OFF_CKSUM, .val = idemip_cksum(m, len),
@@ -1674,19 +1677,19 @@ static size_t build_igmp_v3(uint8_t *f, size_t off, uint32_t group, uint16_t nsr
 // RFC 9776 sec 4.1.10: "but MUST otherwise ignore those additional octets."
 void test_octets_past_an_igmpv3_query_count_in_the_sum_alone(void)
 {
-    const uint32_t group = 0xE0000102u;
-    const uint32_t extra = 0x0A000001u;
+    const embed_u32 group = 0xE0000102u;
+    const embed_u32 extra = 0x0A000001u;
     join_group(group);
-    for (uint8_t damage = 0u; damage < 2u; damage++)
+    for (embed_u8 damage = 0u; damage < 2u; damage++)
     {
-        size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+        embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
         off = build_ip4_ra(g_frame, off, group, IDEMIP_IGMP_V3_QUERY_LEN + IDEMIP_IGMP_ADDR_LEN);
-        const size_t end = build_igmp_v3(g_frame, off, group, 0u, &extra, 1u);
+        const embed_word end = build_igmp_v3(g_frame, off, group, 0u, &extra, 1u);
         g_frame[end - 1u] ^= damage;
         input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
         TEST_ASSERT_EQUAL_INT((damage != 0u) ? IDEMIP_DISPATCH_DROP_CKSUM : IDEMIP_DISPATCH_DROP_NONE,
                               IDEMIP_DISPATCH_IO(work_a)->drop);
-        const uint32_t deadline = igmp_deadline(group);
+        const embed_u32 deadline = igmp_deadline(group);
         TEST_ASSERT_TRUE_MESSAGE(deadline > 1000u && deadline <= 2000u, "outside (0, Max Resp Time]");
     }
 }
@@ -1696,21 +1699,21 @@ void test_octets_past_an_igmpv3_query_count_in_the_sum_alone(void)
 // message, and it drops.
 void test_an_igmpv3_query_reaches_the_table_with_its_sources(void)
 {
-    const uint32_t group = 0xE0000102u;
-    const uint32_t source = 0x0A000001u;
+    const embed_u32 group = 0xE0000102u;
+    const embed_u32 source = 0x0A000001u;
     join_group(group);
 
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4_ra(g_frame, off, group, IDEMIP_IGMP_V3_QUERY_LEN + IDEMIP_IGMP_ADDR_LEN);
-    size_t end = build_igmp_v3(g_frame, off, group, 1u, &source, 1u);
+    embed_word end = build_igmp_v3(g_frame, off, group, 1u, &source, 1u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, IDEMIP_DISPATCH_IO(work_a)->drop);
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u);
-    const uint32_t deadline = igmp_deadline(group);
+    const embed_u32 deadline = igmp_deadline(group);
     TEST_ASSERT_TRUE_MESSAGE(deadline > 1000u && deadline <= 2000u, "outside (0, Max Resp Time]");
     TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_V3, IDEMIP_IGMP_IO(igmp_mem)->version);
 
-    off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4_ra(g_frame, off, group, IDEMIP_IGMP_V3_QUERY_LEN);
     end = build_igmp_v3(g_frame, off, group, 1u, &source, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
@@ -1723,8 +1726,8 @@ void test_an_igmpv3_query_reaches_the_table_with_its_sources(void)
 // Source Address is what the group table tests.
 void test_a_group_datagram_from_a_source_the_include_list_lacks_is_not_ours(void)
 {
-    const uint32_t group = 0xE0000102u;
-    const uint32_t source = 0x0A000009u;
+    const embed_u32 group = 0xE0000102u;
+    const embed_u32 source = 0x0A000009u;
     IgmpIo *ig = IDEMIP_IGMP_IO(igmp_mem);
     ig->group_args.group = group;
     ig->group_args.netif = 0u;
@@ -1734,15 +1737,15 @@ void test_a_group_datagram_from_a_source_the_include_list_lacks_is_not_ours(void
     Igmp.listen(igmp_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ig->status);
 
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, group, IDEMIP_UDP_HDR_LEN, 0u);
-    size_t end = build_udp(g_frame, off, 4000u, 4001u, 0u);
+    embed_word end = build_udp(g_frame, off, 4000u, 4001u, 0u);
     seal_udp4(g_frame, off, REMOTE_IP4, group);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_DROP_IP_ADDRESS, IDEMIP_DISPATCH_IO(work_a)->drop,
                                   "a source the INCLUDE list does not name was taken");
 
-    off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_UDP, source, group, IDEMIP_UDP_HDR_LEN, 0u);
     end = build_udp(g_frame, off, 4000u, 4001u, 0u);
     seal_udp4(g_frame, off, source, group);
@@ -1764,11 +1767,11 @@ void test_an_igmp_message_longer_than_eight_octets_sums_over_the_whole_payload(v
     // A Version 2 Report of twelve octets, the extra four sec 2.5 has a recognized Type ignore, with
     // the sum over all of them the way sec 2.3 requires. A Query of twelve octets is an IGMPv3 Query
     // by RFC 9776 sec 7.1, so a Report carries the case.
-    const size_t msg_len = IDEMIP_IGMP_MSG_LEN + 4u;
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    const embed_word msg_len = IDEMIP_IGMP_MSG_LEN + 4u;
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, IDEMIP_IGMP_IP_PROTO, REMOTE_IP4, 0xE0000102u, msg_len, 0u);
-    uint8_t *m = g_frame + off;
-    m[IDEMIP_IGMP_OFF_TYPE] = (uint8_t)IDEMIP_IGMP_TYPE_REPORT_V2;
+    embed_u8 *m = g_frame + off;
+    m[IDEMIP_IGMP_OFF_TYPE] = (embed_u8)IDEMIP_IGMP_TYPE_REPORT_V2;
     m[IDEMIP_IGMP_OFF_MAX_RESP] = 0u;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = m + IDEMIP_IGMP_OFF_CKSUM, .val = 0u, .width = MMGR_ENDIAN_16);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = m + IDEMIP_IGMP_OFF_GROUP, .val = 0xE0000102u,
@@ -1797,15 +1800,15 @@ void test_an_igmp_message_longer_than_eight_octets_sums_over_the_whole_payload(v
 void test_an_unrecognized_igmp_type_is_silently_ignored(void)
 {
     join_group(0xE0000102u);
-    const uint32_t unknown = ctr(IDEMIP_STAT_IP4_IN_UNKNOWN_PROTOS);
+    const embed_u32 unknown = ctr(IDEMIP_STAT_IP4_IN_UNKNOWN_PROTOS);
 
     // IGMPv2 Leave Group, which this build does not act on, and IGMPv3 Membership Report.
-    const uint8_t types[2] = {0x17u, 0x22u};
+    const embed_u8 types[2] = {0x17u, 0x22u};
     for (int i = 0; i < 2; i++)
     {
-        size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+        embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
         off = build_ip4(g_frame, off, IDEMIP_IGMP_IP_PROTO, REMOTE_IP4, 0xE0000102u, IDEMIP_IGMP_MSG_LEN, 0u);
-        size_t end = build_igmp(g_frame, off, types[i], 0u, 0xE0000102u);
+        embed_word end = build_igmp(g_frame, off, types[i], 0u, 0xE0000102u);
         input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_DROP_NONE, IDEMIP_DISPATCH_IO(work_a)->drop,
                                       "silently ignored means no drop reason");
@@ -1820,9 +1823,9 @@ void test_an_unrecognized_igmp_type_is_silently_ignored(void)
 // contains any of the addresses (unicast or multicast) assigned to the interface on which the Report arrives."
 void test_an_older_report_to_each_address_of_the_interface_counts(void)
 {
-    static const uint32_t to[] = {LOCAL_IP4, IDEMIP_IGMP_ALL_SYSTEMS, 0xE0000102u};
-    static const uint8_t types[] = {(uint8_t)IDEMIP_IGMP_TYPE_REPORT_V1, (uint8_t)IDEMIP_IGMP_TYPE_REPORT_V2};
-    for (size_t i = 0u; i < (sizeof to / sizeof to[0]) * sizeof types; i++)
+    static const embed_u32 to[] = {LOCAL_IP4, IDEMIP_IGMP_ALL_SYSTEMS, 0xE0000102u};
+    static const embed_u8 types[] = {(embed_u8)IDEMIP_IGMP_TYPE_REPORT_V1, (embed_u8)IDEMIP_IGMP_TYPE_REPORT_V2};
+    for (embed_word i = 0u; i < (EMBED_SIZEOF(to) / EMBED_SIZEOF(to[0])) * EMBED_SIZEOF(types); i++)
     {
         wire_units();
         Dispatch.clear(work_a);
@@ -1830,17 +1833,18 @@ void test_an_older_report_to_each_address_of_the_interface_counts(void)
         if_untagged(work_a, 0u);
         join_group(0xE0000102u);
 
-        mmgr_buf_zero(g_frame, sizeof g_frame);
-        size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+        mmgr_buf_zero(g_frame, EMBED_SIZEOF(g_frame));
+        embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
         off = build_ip4_ra(g_frame, off, IDEMIP_IGMP_ALL_SYSTEMS, IDEMIP_IGMP_MSG_LEN);
-        size_t end = build_igmp(g_frame, off, (uint8_t)IDEMIP_IGMP_TYPE_QUERY, 100u, 0u);
+        embed_word end = build_igmp(g_frame, off, (embed_u8)IDEMIP_IGMP_TYPE_QUERY, 100u, 0u);
         input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
         TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_DELAYING_MEMBER, igmp_state(0xE0000102u));
 
-        mmgr_buf_zero(g_frame, sizeof g_frame);
-        off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
-        off = build_ip4(g_frame, off, IDEMIP_IGMP_IP_PROTO, REMOTE_IP4, to[i / sizeof types], IDEMIP_IGMP_MSG_LEN, 0u);
-        end = build_igmp(g_frame, off, types[i % sizeof types], 0u, 0xE0000102u);
+        mmgr_buf_zero(g_frame, EMBED_SIZEOF(g_frame));
+        off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
+        off = build_ip4(g_frame, off, IDEMIP_IGMP_IP_PROTO, REMOTE_IP4, to[i / EMBED_SIZEOF(types)],
+                        IDEMIP_IGMP_MSG_LEN, 0u);
+        end = build_igmp(g_frame, off, types[i % EMBED_SIZEOF(types)], 0u, 0xE0000102u);
         input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
         TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_IDLE_MEMBER, igmp_state(0xE0000102u));
     }
@@ -1851,8 +1855,8 @@ void test_an_older_report_to_each_address_of_the_interface_counts(void)
 void test_a_general_query_to_the_address_of_the_host_counts(void)
 {
     // The Max Resp Code of an IGMPv1 Query is zero, and that of an IGMPv2 Query is not.
-    static const uint8_t codes[] = {0u, 100u};
-    for (size_t i = 0u; i < sizeof codes; i++)
+    static const embed_u8 codes[] = {0u, 100u};
+    for (embed_word i = 0u; i < EMBED_SIZEOF(codes); i++)
     {
         wire_units();
         Dispatch.clear(work_a);
@@ -1860,10 +1864,10 @@ void test_a_general_query_to_the_address_of_the_host_counts(void)
         if_untagged(work_a, 0u);
         join_group(0xE0000102u);
 
-        mmgr_buf_zero(g_frame, sizeof g_frame);
-        size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+        mmgr_buf_zero(g_frame, EMBED_SIZEOF(g_frame));
+        embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
         off = build_ip4_ra(g_frame, off, LOCAL_IP4, IDEMIP_IGMP_MSG_LEN);
-        const size_t end = build_igmp(g_frame, off, (uint8_t)IDEMIP_IGMP_TYPE_QUERY, codes[i], 0u);
+        const embed_word end = build_igmp(g_frame, off, (embed_u8)IDEMIP_IGMP_TYPE_QUERY, codes[i], 0u);
         input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
         TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_DELAYING_MEMBER, igmp_state(0xE0000102u));
     }
@@ -1880,7 +1884,7 @@ void test_a_general_query_to_the_address_of_the_host_counts(void)
 // with previous versions of IGMP"
 void test_an_igmp_report_from_another_host_reaches_the_group_table(void)
 {
-    static const uint8_t reports[2] = {(uint8_t)IDEMIP_IGMP_TYPE_REPORT_V1, (uint8_t)IDEMIP_IGMP_TYPE_REPORT_V2};
+    static const embed_u8 reports[2] = {(embed_u8)IDEMIP_IGMP_TYPE_REPORT_V1, (embed_u8)IDEMIP_IGMP_TYPE_REPORT_V2};
     for (int i = 0; i < 2; i++)
     {
         wire_units();
@@ -1890,17 +1894,17 @@ void test_an_igmp_report_from_another_host_reaches_the_group_table(void)
         join_group(0xE0000102u);
 
         // A General Query arms this host's own delayed Report for the group.
-        mmgr_buf_zero(g_frame, sizeof g_frame);
-        size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+        mmgr_buf_zero(g_frame, EMBED_SIZEOF(g_frame));
+        embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
         off = build_ip4_ra(g_frame, off, IDEMIP_IGMP_ALL_SYSTEMS, IDEMIP_IGMP_MSG_LEN);
-        size_t end = build_igmp(g_frame, off, (uint8_t)IDEMIP_IGMP_TYPE_QUERY, 100u, 0u);
+        embed_word end = build_igmp(g_frame, off, (embed_u8)IDEMIP_IGMP_TYPE_QUERY, 100u, 0u);
         input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_IGMP_DELAYING_MEMBER, igmp_state(0xE0000102u),
                                       "the General Query did not arm a delayed Report");
 
         // Another host's Report for the same group, which withdraws it.
-        mmgr_buf_zero(g_frame, sizeof g_frame);
-        off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+        mmgr_buf_zero(g_frame, EMBED_SIZEOF(g_frame));
+        off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
         off = build_ip4(g_frame, off, IDEMIP_IGMP_IP_PROTO, REMOTE_IP4, 0xE0000102u, IDEMIP_IGMP_MSG_LEN, 0u);
         end = build_igmp(g_frame, off, reports[i], 0u, 0xE0000102u);
         input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
@@ -1918,7 +1922,7 @@ void test_an_igmp_report_from_another_host_reaches_the_group_table(void)
 void test_an_igmp_message_shorter_than_its_header_is_refused(void)
 {
     join_group(0xE0000102u);
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, IDEMIP_IGMP_IP_PROTO, REMOTE_IP4, 0xE0000102u, IDEMIP_IGMP_MSG_LEN - 4u, 0u);
     mmgr_buf_zero(g_frame + off, IDEMIP_IGMP_MSG_LEN - 4u);
     input(work_a, off + (IDEMIP_IGMP_MSG_LEN - 4u), 0u, IDEMIP_DISPATCH_DESC_NONE);
@@ -1936,14 +1940,14 @@ void test_an_igmp_message_shorter_than_its_header_is_refused(void)
 // one minimum Ethernet frame, because that is the smallest thing that can go out.
 void test_an_echo_request_with_no_room_for_the_reply_is_busy(void)
 {
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
-    size_t end = build_ip4_echo(g_frame, off, REMOTE_IP4, LOCAL_IP4);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
+    embed_word end = build_ip4_echo(g_frame, off, REMOTE_IP4, LOCAL_IP4);
 
     DispatchIo *io = IDEMIP_DISPATCH_IO(work_a);
     io->input_args.frame = g_frame;
     io->input_args.len = end;
     io->input_args.out = g_out;
-    io->input_args.out_cap = (size_t)IDEMIP_ETH_FRAME_MIN - 1u;
+    io->input_args.out_cap = (embed_word)IDEMIP_ETH_FRAME_MIN - 1u;
     io->input_args.now_ms = 1000u;
     io->input_args.rand = g_rand;
     io->input_args.desc = IDEMIP_DISPATCH_DESC_NONE;
@@ -1968,8 +1972,8 @@ void test_an_rfc_1042_encapsulated_datagram_is_received(void)
     up->open_args.ip_version = 4u;
     up->open_args.lite = EMBED_FALSE;
     UdpPcb.open(udp_mem);
-    uint8_t local[IDEMIP_UDP_PCB_ADDR_BYTES];
-    mmgr_buf_zero(local, sizeof local);
+    embed_u8 local[IDEMIP_UDP_PCB_ADDR_BYTES];
+    mmgr_buf_zero(local, EMBED_SIZEOF(local));
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = local, .val = LOCAL_IP4, .width = MMGR_ENDIAN_32);
     up->bind_args.index = up->index;
     up->bind_args.ip = local;
@@ -1980,24 +1984,24 @@ void test_an_rfc_1042_encapsulated_datagram_is_received(void)
 
     // The two octets at offset 12 hold an 802.3 Length rather than a type code, so the LLC and SNAP
     // headers follow and the EtherType is read from behind them.
-    idemip_eth_build(g_frame, g_local_mac, g_remote_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
-    uint8_t *llc = g_frame + IDEMIP_ETH_OFF_PAYLOAD;
-    llc[IDEMIP_LLC_OFF_DSAP] = (uint8_t)IDEMIP_LLC_SAP_SNAP;
-    llc[IDEMIP_LLC_OFF_SSAP] = (uint8_t)IDEMIP_LLC_SAP_SNAP;
-    llc[IDEMIP_LLC_OFF_CONTROL] = (uint8_t)IDEMIP_LLC_CONTROL_UI;
+    idemip_eth_build(g_frame, g_local_mac, g_remote_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
+    embed_u8 *llc = g_frame + IDEMIP_ETH_OFF_PAYLOAD;
+    llc[IDEMIP_LLC_OFF_DSAP] = (embed_u8)IDEMIP_LLC_SAP_SNAP;
+    llc[IDEMIP_LLC_OFF_SSAP] = (embed_u8)IDEMIP_LLC_SAP_SNAP;
+    llc[IDEMIP_LLC_OFF_CONTROL] = (embed_u8)IDEMIP_LLC_CONTROL_UI;
     llc[IDEMIP_LLC_OFF_ORG] = 0u;
     llc[IDEMIP_LLC_OFF_ORG + 1u] = 0u;
     llc[IDEMIP_LLC_OFF_ORG + 2u] = 0u;
-    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = llc + IDEMIP_LLC_OFF_TYPE, .val = (uint16_t)IDEMIP_ETHERTYPE_IPV4,
-               .width = MMGR_ENDIAN_16);
-    size_t off = IDEMIP_ETH_OFF_PAYLOAD + IDEMIP_LLC_SNAP_LEN;
-    size_t ip = off;
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = llc + IDEMIP_LLC_OFF_TYPE,
+               .val = (embed_u16)IDEMIP_ETHERTYPE_IPV4, .width = MMGR_ENDIAN_16);
+    embed_word off = IDEMIP_ETH_OFF_PAYLOAD + IDEMIP_LLC_SNAP_LEN;
+    embed_word ip = off;
     off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, LOCAL_IP4, IDEMIP_UDP_HDR_LEN, 0u);
-    size_t end = build_udp(g_frame, off, 4000u, 4001u, 0u);
+    embed_word end = build_udp(g_frame, off, 4000u, 4001u, 0u);
     seal_udp4(g_frame, off, REMOTE_IP4, LOCAL_IP4);
     // The Length field the 802.3 frame carries, which is what separates it from an RFC 894 frame.
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + IDEMIP_ETH_OFF_TYPE,
-               .val = (uint16_t)(end - IDEMIP_ETH_OFF_PAYLOAD), .width = MMGR_ENDIAN_16);
+               .val = (embed_u16)(end - IDEMIP_ETH_OFF_PAYLOAD), .width = MMGR_ENDIAN_16);
     (void)ip;
 
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
@@ -2006,7 +2010,7 @@ void test_an_rfc_1042_encapsulated_datagram_is_received(void)
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u);
 
     // A Length in the type position with no SNAP header behind it is not ours.
-    idemip_eth_build(g_frame, g_local_mac, g_remote_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    idemip_eth_build(g_frame, g_local_mac, g_remote_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + IDEMIP_ETH_OFF_TYPE, .val = 0x002Eu,
                .width = MMGR_ENDIAN_16);
     fill_bytes(g_frame + IDEMIP_ETH_OFF_PAYLOAD, 0x11, 0x2Eu);
@@ -2024,15 +2028,15 @@ void test_an_igmp_query_with_a_bad_checksum_is_discarded(void)
     // Explicit cast narrows the read to its width.
     join_group(0xE0000102u);
 
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, IDEMIP_IGMP_IP_PROTO, REMOTE_IP4, 0xE0000102u, IDEMIP_IGMP_MSG_LEN, 0u);
-    size_t end = build_igmp(g_frame, off, (uint8_t)IDEMIP_IGMP_TYPE_QUERY, 100u, 0xE0000102u);
-    EMBED_CALL(
-        magna_extremitas.wr, EndianCfg, .dst = g_frame + off + IDEMIP_IGMP_OFF_CKSUM,
-        .val = (uint16_t)((uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
-                                               .src = g_frame + off + IDEMIP_IGMP_OFF_CKSUM, .width = MMGR_ENDIAN_16) ^
-                          0x5A5Au),
-        .width = MMGR_ENDIAN_16);
+    embed_word end = build_igmp(g_frame, off, (embed_u8)IDEMIP_IGMP_TYPE_QUERY, 100u, 0xE0000102u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + off + IDEMIP_IGMP_OFF_CKSUM,
+               .val = (embed_u16)((embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                        .src = g_frame + off + IDEMIP_IGMP_OFF_CKSUM,
+                                                        .width = MMGR_ENDIAN_16) ^
+                                  0x5A5Au),
+               .width = MMGR_ENDIAN_16);
 
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_CKSUM, IDEMIP_DISPATCH_IO(work_a)->drop);
@@ -2051,9 +2055,9 @@ void test_the_all_hosts_group_is_this_node_s_whether_or_not_it_joined_one(void)
 {
     join_group(0xE0000102u);
 
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4_ra(g_frame, off, IDEMIP_IGMP_ALL_SYSTEMS, IDEMIP_IGMP_MSG_LEN);
-    size_t end = build_igmp(g_frame, off, (uint8_t)IDEMIP_IGMP_TYPE_QUERY, 100u, 0u); // group zero: General
+    embed_word end = build_igmp(g_frame, off, (embed_u8)IDEMIP_IGMP_TYPE_QUERY, 100u, 0u); // group zero: General
 
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_DROP_NONE, IDEMIP_DISPATCH_IO(work_a)->drop,
@@ -2062,9 +2066,9 @@ void test_the_all_hosts_group_is_this_node_s_whether_or_not_it_joined_one(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_GROUP, IDEMIP_DISPATCH_IO(work_a)->pcb_kind);
 
     // A group that this node did not join is not its own.
-    off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4_ra(g_frame, off, 0xE0000103u, IDEMIP_IGMP_MSG_LEN);
-    end = build_igmp(g_frame, off, (uint8_t)IDEMIP_IGMP_TYPE_QUERY, 100u, 0xE0000103u);
+    end = build_igmp(g_frame, off, (embed_u8)IDEMIP_IGMP_TYPE_QUERY, 100u, 0xE0000103u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) == 0u);
 }
@@ -2077,9 +2081,9 @@ void test_an_igmp_report_with_a_bad_checksum_is_discarded(void)
 {
     join_group(0xE0000102u);
 
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, IDEMIP_IGMP_IP_PROTO, REMOTE_IP4, 0xE0000102u, IDEMIP_IGMP_MSG_LEN, 0u);
-    size_t end = build_igmp(g_frame, off, (uint8_t)IDEMIP_IGMP_TYPE_REPORT_V2, 0u, 0xE0000102u);
+    embed_word end = build_igmp(g_frame, off, (embed_u8)IDEMIP_IGMP_TYPE_REPORT_V2, 0u, 0xE0000102u);
     g_frame[off + IDEMIP_IGMP_OFF_CKSUM] ^= 0xFFu;
 
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
@@ -2095,16 +2099,16 @@ void test_an_igmp_report_with_a_bad_checksum_is_discarded(void)
 // RFC 1122 sec 4.1.3.4: "A host MUST implement the facility to generate and validate UDP checksums."
 void test_a_bad_udp_checksum_is_discarded(void)
 {
-    uint16_t pcb = bind_udp4(4001u);
+    embed_u16 pcb = bind_udp4(4001u);
     (void)pcb;
 
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, LOCAL_IP4, IDEMIP_UDP_HDR_LEN + 4u, 0u);
-    size_t end = build_udp(g_frame, off, 4000u, 4001u, 4u);
+    embed_word end = build_udp(g_frame, off, 4000u, 4001u, 4u);
     seal_udp4(g_frame, off, REMOTE_IP4, LOCAL_IP4);
     // One bit of the sealed sum, so the field is non-zero and wrong.
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + off + IDEMIP_UDP_OFF_CKSUM,
-               .val = (uint16_t)(idemip_udp_cksum(g_frame + off) ^ 0x0001u), .width = MMGR_ENDIAN_16);
+               .val = (embed_u16)(idemip_udp_cksum(g_frame + off) ^ 0x0001u), .width = MMGR_ENDIAN_16);
 
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_CKSUM, IDEMIP_DISPATCH_IO(work_a)->drop);
@@ -2116,12 +2120,12 @@ void test_a_bad_udp_checksum_is_discarded(void)
 // that over IPv4. The exemption is the reason the check above tests a NON-ZERO wrong sum.
 void test_a_zero_udp_checksum_is_accepted_over_ipv4(void)
 {
-    uint16_t pcb = bind_udp4(4001u);
+    embed_u16 pcb = bind_udp4(4001u);
     (void)pcb;
 
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, LOCAL_IP4, IDEMIP_UDP_HDR_LEN, 0u);
-    size_t end = build_udp(g_frame, off, 4000u, 4001u, 0u);
+    embed_word end = build_udp(g_frame, off, 4000u, 4001u, 0u);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + off + IDEMIP_UDP_OFF_CKSUM, .val = 0u,
                .width = MMGR_ENDIAN_16);
 
@@ -2136,7 +2140,7 @@ void test_a_zero_udp_checksum_is_accepted_over_ipv4(void)
 // the octets arrived.
 void test_a_udp_datagram_shorter_than_its_header_is_an_error(void)
 {
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, LOCAL_IP4, IDEMIP_UDP_HDR_LEN - 4u, 0u);
     mmgr_buf_zero(g_frame + off, IDEMIP_UDP_HDR_LEN - 4u);
     input(work_a, off + (IDEMIP_UDP_HDR_LEN - 4u), 0u, IDEMIP_DISPATCH_DESC_NONE);
@@ -2156,12 +2160,12 @@ void test_a_udp_datagram_shorter_than_its_header_is_an_error(void)
 // RFC 9868 sec 10: "Datagrams with length values outside this range MUST be silently dropped as invalid and logged."
 void test_a_udp_length_past_the_ip_payload_is_an_error(void)
 {
-    uint16_t pcb = bind_udp4(4001u);
+    embed_u16 pcb = bind_udp4(4001u);
     (void)pcb;
 
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, LOCAL_IP4, IDEMIP_UDP_HDR_LEN, 0u);
-    size_t end = build_udp(g_frame, off, 4000u, 4001u, 0u);
+    embed_word end = build_udp(g_frame, off, 4000u, 4001u, 0u);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + off + IDEMIP_UDP_OFF_LEN, .val = 4000u,
                .width = MMGR_ENDIAN_16);
 
@@ -2178,15 +2182,15 @@ void test_a_udp_length_past_the_ip_payload_is_an_error(void)
 // takes that option, so a request would be dropped before any delivery is counted.
 void test_a_broadcast_delivery_counts_as_broadcast(void)
 {
-    size_t off = build_eth(g_frame, g_bcast_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
-    size_t ip = off;
+    embed_word off = build_eth(g_frame, g_bcast_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
+    embed_word ip = off;
     off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_ICMP, REMOTE_IP4, 0xFFFFFFFFu, IDEMIP_ICMP_ECHO_HDR_LEN + 4u, 0u);
-    size_t end = build_icmp_echo(g_frame, off, 4u);
+    embed_word end = build_icmp_echo(g_frame, off, 4u);
     g_frame[off + IDEMIP_ICMP_OFF_TYPE] = IDEMIP_ICMP_ECHO_REPLY;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + off + 2u, .val = 0u, .width = MMGR_ENDIAN_16);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + off + 2u,
                .val = idemip_cksum(g_frame + off, IDEMIP_ICMP_ECHO_HDR_LEN + 4u), .width = MMGR_ENDIAN_16);
-    idemip_ip4_set_total_len(g_frame + ip, (uint16_t)(end - ip));
+    idemip_ip4_set_total_len(g_frame + ip, (embed_u16)(end - ip));
     idemip_ip4_recksum(g_frame + ip);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_UINT32(1u, if_ctr(0u, IDEMIP_STAT_IF_IN_BROADCAST_PKTS));
@@ -2197,11 +2201,11 @@ void test_a_broadcast_delivery_counts_as_broadcast(void)
 // includes all those counted by icmpStatsInErrors." The icmpMsgStatsTable counts the same message by its type.
 void test_an_icmp_echo_counts_itself_by_message_and_by_type(void)
 {
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
-    size_t ip = off;
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
+    embed_word ip = off;
     off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_ICMP, REMOTE_IP4, LOCAL_IP4, IDEMIP_ICMP_ECHO_HDR_LEN + 4u, 0u);
-    size_t end = build_icmp_echo(g_frame, off, 4u);
-    idemip_ip4_set_total_len(g_frame + ip, (uint16_t)(end - ip));
+    embed_word end = build_icmp_echo(g_frame, off, 4u);
+    idemip_ip4_set_total_len(g_frame + ip, (embed_u16)(end - ip));
     idemip_ip4_recksum(g_frame + ip);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
@@ -2224,30 +2228,30 @@ void test_each_icmp_error_type_counts_itself_by_type(void)
 {
     static const struct
     {
-        uint8_t type;
+        embed_u8 type;
         const char *name;
     } rows[] = {
-        {(uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE, "Destination Unreachable"},
-        {(uint8_t)IDEMIP_ICMP_SOURCE_QUENCH, "Source Quench"},
-        {(uint8_t)IDEMIP_ICMP_REDIRECT, "Redirect"},
-        {(uint8_t)IDEMIP_ICMP_TIME_EXCEEDED, "Time Exceeded"},
-        {(uint8_t)IDEMIP_ICMP_PARAMETER_PROBLEM, "Parameter Problem"},
+        {(embed_u8)IDEMIP_ICMP_DEST_UNREACHABLE, "Destination Unreachable"},
+        {(embed_u8)IDEMIP_ICMP_SOURCE_QUENCH, "Source Quench"},
+        {(embed_u8)IDEMIP_ICMP_REDIRECT, "Redirect"},
+        {(embed_u8)IDEMIP_ICMP_TIME_EXCEEDED, "Time Exceeded"},
+        {(embed_u8)IDEMIP_ICMP_PARAMETER_PROBLEM, "Parameter Problem"},
     };
 
-    for (size_t r = 0; r < sizeof rows / sizeof rows[0]; r++)
+    for (embed_word r = 0; r < EMBED_SIZEOF(rows) / EMBED_SIZEOF(rows[0]); r++)
     {
         // Each row starts from the state setUp built, so the counts below are this message's alone.
         wire_units();
         Dispatch.clear(work_a);
         bind_all(work_a);
         if_untagged(work_a, 0u);
-        mmgr_buf_zero(g_frame, sizeof g_frame);
+        mmgr_buf_zero(g_frame, EMBED_SIZEOF(g_frame));
 
-        size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
-        const size_t ip = off;
+        embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
+        const embed_word ip = off;
         off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_ICMP, REMOTE_IP4, LOCAL_IP4, 0u, 0u);
-        const size_t end = build_icmp_error(g_frame, off, rows[r].type, REMOTE_IP4);
-        idemip_ip4_set_total_len(g_frame + ip, (uint16_t)(end - ip));
+        const embed_word end = build_icmp_error(g_frame, off, rows[r].type, REMOTE_IP4);
+        idemip_ip4_set_total_len(g_frame + ip, (embed_u16)(end - ip));
         idemip_ip4_recksum(g_frame + ip);
         input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
@@ -2266,26 +2270,26 @@ void test_a_timestamp_is_discarded_without_counting_as_an_error(void)
 {
     static const struct
     {
-        uint8_t type;
+        embed_u8 type;
         const char *name;
     } rows[] = {
-        {(uint8_t)IDEMIP_ICMP_TIMESTAMP, "Timestamp"},
-        {(uint8_t)IDEMIP_ICMP_TIMESTAMP_REPLY, "Timestamp Reply"},
+        {(embed_u8)IDEMIP_ICMP_TIMESTAMP, "Timestamp"},
+        {(embed_u8)IDEMIP_ICMP_TIMESTAMP_REPLY, "Timestamp Reply"},
     };
 
-    for (size_t r = 0; r < sizeof rows / sizeof rows[0]; r++)
+    for (embed_word r = 0; r < EMBED_SIZEOF(rows) / EMBED_SIZEOF(rows[0]); r++)
     {
         wire_units();
         Dispatch.clear(work_a);
         bind_all(work_a);
         if_untagged(work_a, 0u);
-        mmgr_buf_zero(g_frame, sizeof g_frame);
+        mmgr_buf_zero(g_frame, EMBED_SIZEOF(g_frame));
 
         // RFC 792's Timestamp: type, code and checksum, an Identifier and a Sequence Number, then the
         // three timestamps. Twenty octets and a checksum that holds, so neither length nor checksum is
         // what stops it - the Type is, which is the whole point of the two assertions below.
-        size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
-        const size_t ip = off;
+        embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
+        const embed_word ip = off;
         off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_ICMP, REMOTE_IP4, LOCAL_IP4, 20u, 0u);
         mmgr_buf_zero(g_frame + off, 20u);
         g_frame[off + IDEMIP_ICMP_OFF_TYPE] = rows[r].type;
@@ -2293,8 +2297,8 @@ void test_a_timestamp_is_discarded_without_counting_as_an_error(void)
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + off + 6u, .val = 0x0001u, .width = MMGR_ENDIAN_16);
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + off + 2u, .val = idemip_cksum(g_frame + off, 20u),
                    .width = MMGR_ENDIAN_16);
-        const size_t end = off + 20u;
-        idemip_ip4_set_total_len(g_frame + ip, (uint16_t)(end - ip));
+        const embed_word end = off + 20u;
+        idemip_ip4_set_total_len(g_frame + ip, (embed_u16)(end - ip));
         idemip_ip4_recksum(g_frame + ip);
         input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
@@ -2311,8 +2315,8 @@ void test_a_timestamp_is_discarded_without_counting_as_an_error(void)
 // ACT_SEND does not tell the caller whether the octets are an ARP reply, an Echo Reply or a TCP reset.
 void test_the_echo_reply_this_path_builds_takes_its_two_out_counters(void)
 {
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
-    size_t end = build_ip4_echo(g_frame, off, REMOTE_IP4, LOCAL_IP4);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
+    embed_word end = build_ip4_echo(g_frame, off, REMOTE_IP4, LOCAL_IP4);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
     TEST_ASSERT_TRUE_MESSAGE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_SEND) != 0u,
@@ -2323,15 +2327,15 @@ void test_the_echo_reply_this_path_builds_takes_its_two_out_counters(void)
 
     // An Echo Reply arriving is an ICMPv4 message this path does not answer, so the two stay where
     // they are: the counters attach to what dispatch built and not to what it saw.
-    off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
-    size_t ip = off;
+    off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
+    embed_word ip = off;
     off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_ICMP, REMOTE_IP4, LOCAL_IP4, IDEMIP_ICMP_ECHO_HDR_LEN + 4u, 0u);
     end = build_icmp_echo(g_frame, off, 4u);
     g_frame[off + IDEMIP_ICMP_OFF_TYPE] = IDEMIP_ICMP_ECHO_REPLY;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + off + 2u, .val = 0u, .width = MMGR_ENDIAN_16);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + off + 2u,
                .val = idemip_cksum(g_frame + off, IDEMIP_ICMP_ECHO_HDR_LEN + 4u), .width = MMGR_ENDIAN_16);
-    idemip_ip4_set_total_len(g_frame + ip, (uint16_t)(end - ip));
+    idemip_ip4_set_total_len(g_frame + ip, (embed_u16)(end - ip));
     idemip_ip4_recksum(g_frame + ip);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
@@ -2345,16 +2349,16 @@ void test_the_echo_reply_this_path_builds_takes_its_two_out_counters(void)
 void test_an_icmp_message_with_a_bad_checksum_counts_as_an_error(void)
 {
     // Explicit cast narrows the read to its width.
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
-    size_t ip = off;
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
+    embed_word ip = off;
     off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_ICMP, REMOTE_IP4, LOCAL_IP4, IDEMIP_ICMP_ECHO_HDR_LEN + 4u, 0u);
-    size_t end = build_icmp_echo(g_frame, off, 4u);
+    embed_word end = build_icmp_echo(g_frame, off, 4u);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + off + 2u,
-               .val = (uint16_t)((uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_frame + off + 2u,
-                                                      .width = MMGR_ENDIAN_16) ^
-                                 0x5A5Au),
+               .val = (embed_u16)((embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_frame + off + 2u,
+                                                        .width = MMGR_ENDIAN_16) ^
+                                  0x5A5Au),
                .width = MMGR_ENDIAN_16);
-    idemip_ip4_set_total_len(g_frame + ip, (uint16_t)(end - ip));
+    idemip_ip4_set_total_len(g_frame + ip, (embed_u16)(end - ip));
     idemip_ip4_recksum(g_frame + ip);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
@@ -2375,15 +2379,15 @@ void test_an_icmp_message_with_a_bad_checksum_counts_as_an_error(void)
 // nowhere. Every one of them was delivered.
 void test_an_icmp_message_of_unknown_type_is_discarded(void)
 {
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
-    size_t ip = off;
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
+    embed_word ip = off;
     off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_ICMP, REMOTE_IP4, LOCAL_IP4, IDEMIP_ICMP_ECHO_HDR_LEN + 4u, 0u);
-    size_t end = build_icmp_echo(g_frame, off, 4u);
+    embed_word end = build_icmp_echo(g_frame, off, 4u);
     g_frame[off + IDEMIP_ICMP_OFF_TYPE] = 200u; // no type RFC 792 assigns
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + off + 2u, .val = 0u, .width = MMGR_ENDIAN_16);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + off + 2u,
                .val = idemip_cksum(g_frame + off, IDEMIP_ICMP_ECHO_HDR_LEN + 4u), .width = MMGR_ENDIAN_16);
-    idemip_ip4_set_total_len(g_frame + ip, (uint16_t)(end - ip));
+    idemip_ip4_set_total_len(g_frame + ip, (embed_u16)(end - ip));
     idemip_ip4_recksum(g_frame + ip);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
@@ -2402,15 +2406,15 @@ void test_an_icmp_message_of_unknown_type_is_discarded(void)
 // tells it from the unknown type above, which RFC 1122 sec 3.2.2 discards SILENTLY and is no error.
 void test_an_icmp_message_too_short_for_its_type_is_an_error(void)
 {
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
-    size_t ip = off;
-    const size_t len = (size_t)IDEMIP_ICMP_ECHO_HDR_LEN - 2u; // through the Identifier, and no more
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
+    embed_word ip = off;
+    const embed_word len = (embed_word)IDEMIP_ICMP_ECHO_HDR_LEN - 2u; // through the Identifier, and no more
     off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_ICMP, REMOTE_IP4, LOCAL_IP4, len, 0u);
     mmgr_buf_zero(g_frame + off, len);
     g_frame[off + IDEMIP_ICMP_OFF_TYPE] = IDEMIP_ICMP_ECHO;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + off + 2u, .val = idemip_cksum(g_frame + off, len),
                .width = MMGR_ENDIAN_16);
-    idemip_ip4_set_total_len(g_frame + ip, (uint16_t)(off + len - ip));
+    idemip_ip4_set_total_len(g_frame + ip, (embed_u16)(off + len - ip));
     idemip_ip4_recksum(g_frame + ip);
     input(work_a, off + len, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
@@ -2428,7 +2432,7 @@ void test_an_icmp_message_too_short_for_its_type_is_an_error(void)
 // A protocol nothing here claims and no raw binding takes: ipSystemStatsInUnknownProtos.
 void test_an_unclaimed_ip_protocol_counts_unknown_protos(void)
 {
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, 253u, REMOTE_IP4, LOCAL_IP4, 8u, 0u);
     input(work_a, off + 8u, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_IP_PROTO, IDEMIP_DISPATCH_IO(work_a)->drop);
@@ -2443,10 +2447,10 @@ void test_an_unclaimed_ip_protocol_counts_unknown_protos(void)
 // RFC 8200 sec 4.7: "those octets must be ignored and passed on unchanged if the packet is forwarded."
 void test_a_packet_with_no_next_header_ends_there(void)
 {
-    for (size_t len = 0u; len <= 8u; len += 8u)
+    for (embed_word len = 0u; len <= 8u; len += 8u)
     {
-        size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-        off = build_ip6(g_frame, off, (uint8_t)IDEMIP_IP6_NH_NONE, g_remote_ip6, g_local_ip6, len);
+        embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+        off = build_ip6(g_frame, off, (embed_u8)IDEMIP_IP6_NH_NONE, g_remote_ip6, g_local_ip6, len);
         EMBED_CALL(memor.set, MemoriaCfg, .dst = g_frame + off, .val = 0xA5u, .bytes = 8u);
         input(work_a, off + len, 0u, IDEMIP_DISPATCH_DESC_NONE);
         TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, IDEMIP_DISPATCH_IO(work_a)->drop);
@@ -2460,7 +2464,7 @@ void test_a_packet_with_no_next_header_ends_there(void)
 // answers for both families, and only the IPv4 half was ever named, so nothing said which it reached.
 void test_an_unclaimed_ipv6_next_header_counts_unknown_protos(void)
 {
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
     off = build_ip6(g_frame, off, 253u, g_remote_ip6, g_local_ip6, 8u); // RFC 3692 leaves 253 to testing
     mmgr_buf_zero(g_frame + off, 8u);
     input(work_a, off + 8u, 0u, IDEMIP_DISPATCH_DESC_NONE);
@@ -2484,7 +2488,7 @@ void test_a_raw_ipv6_binding_with_ipv6_checksum_verifies_the_received_checksum(v
     rp->open_args.proto = 253u; // RFC 3692 leaves 253 to testing, so no built-in module claims it
     RawPcb.open(raw_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rp->status);
-    const uint16_t pcb = rp->index;
+    const embed_u16 pcb = rp->index;
     rp->bind_args.index = pcb;
     rp->bind_args.ip = g_local_ip6;
     rp->bind_args.zone = 0u;
@@ -2500,7 +2504,7 @@ void test_a_raw_ipv6_binding_with_ipv6_checksum_verifies_the_received_checksum(v
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rp->status);
 
     // Eight octets of payload whose 16-bit field at offset 2 holds a wrong sum.
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
     off = build_ip6(g_frame, off, 253u, g_remote_ip6, g_local_ip6, 8u);
     fill_bytes(g_frame + off, 0x5A, 8u);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + off + 2u, .val = 0x0000u, .width = MMGR_ENDIAN_16);
@@ -2510,11 +2514,11 @@ void test_a_raw_ipv6_binding_with_ipv6_checksum_verifies_the_received_checksum(v
     TEST_ASSERT_BITS_LOW(IDEMIP_DISPATCH_ACT_DELIVER, IDEMIP_DISPATCH_IO(work_a)->act);
 
     // The same payload with the sum RFC 8200 sec 8.1's pseudo-header makes correct.
-    off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
     off = build_ip6(g_frame, off, 253u, g_remote_ip6, g_local_ip6, 8u);
     fill_bytes(g_frame + off, 0x5A, 8u);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + off + 2u, .val = 0x0000u, .width = MMGR_ENDIAN_16);
-    uint32_t sum = 0u;
+    embed_u32 sum = 0u;
     TEST_ASSERT_TRUE(idemip_pseudo_accum(&sum, 6u, 253u, g_remote_ip6, g_local_ip6, 8u));
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + off + 2u,
                .val = idemip_cksum_final(idemip_cksum_accum(sum, g_frame + off, 8u)), .width = MMGR_ENDIAN_16);
@@ -2529,7 +2533,7 @@ void test_a_raw_ipv6_binding_with_ipv6_checksum_verifies_the_received_checksum(v
     rp->opt_args.cksum_offset = -1;
     RawPcb.set_opts(raw_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rp->status);
-    off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
     off = build_ip6(g_frame, off, 253u, g_remote_ip6, g_local_ip6, 8u);
     fill_bytes(g_frame + off, 0x5A, 8u);
     input(work_a, off + 8u, 0u, IDEMIP_DISPATCH_DESC_NONE);
@@ -2546,8 +2550,8 @@ static void bind_raw4(void)
     rp->open_args.proto = 253u;
     RawPcb.open(raw_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rp->status);
-    uint16_t pcb = rp->index;
-    uint8_t local[4];
+    embed_u16 pcb = rp->index;
+    embed_u8 local[4];
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = local, .val = LOCAL_IP4, .width = MMGR_ENDIAN_32);
     rp->bind_args.index = pcb;
     rp->bind_args.ip = local;
@@ -2562,7 +2566,7 @@ static void bind_raw4(void)
 void test_a_raw_binding_takes_an_unclaimed_protocol(void)
 {
     bind_raw4();
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, 253u, REMOTE_IP4, LOCAL_IP4, 8u, 0u);
     input(work_a, off + 8u, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_RAW, IDEMIP_DISPATCH_IO(work_a)->pcb_kind);
@@ -2592,17 +2596,17 @@ void test_a_raw_binding_takes_an_unclaimed_protocol(void)
 // RFC 1812 sec 5.2.1: "when a packet is delivered locally to the router, its IP header MUST NOT be modified in any way"
 void test_a_datagram_for_this_host_goes_up_with_its_header(void)
 {
-    static const uint8_t ttl[3] = {0u, 1u, 255u};
+    static const embed_u8 ttl[3] = {0u, 1u, 255u};
     // A Stream Identifier, an option of an unknown type, and the end of the list.
-    static const uint8_t options[8] = {136u, 4u, 0x12u, 0x34u, 0x5Eu, 3u, 0x77u, 0u};
+    static const embed_u8 options[8] = {136u, 4u, 0x12u, 0x34u, 0x5Eu, 3u, 0x77u, 0u};
     bind_raw4();
     for (unsigned i = 0u; i < 3u; i++)
     {
-        const size_t ip = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
-        (void)build_ip4(g_frame, ip, 253u, REMOTE_IP4, LOCAL_IP4, sizeof options + 8u, 0u);
+        const embed_word ip = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
+        (void)build_ip4(g_frame, ip, 253u, REMOTE_IP4, LOCAL_IP4, EMBED_SIZEOF(options) + 8u, 0u);
         EMBED_CALL(memor.cpy, MemoriaCfg, .dst = g_frame + ip + IDEMIP_IPV4_HDR_LEN, .src = options,
-                   .bytes = sizeof options);
-        fill_bytes(g_frame + ip + IDEMIP_IPV4_HDR_LEN + sizeof options, 0x5A, 8u);
+                   .bytes = EMBED_SIZEOF(options));
+        fill_bytes(g_frame + ip + IDEMIP_IPV4_HDR_LEN + EMBED_SIZEOF(options), 0x5A, 8u);
         idemip_ip4_set_ver_ihl(g_frame + ip, 7u);
         idemip_ip4_set_ttl(g_frame + ip, ttl[i]);
         idemip_ip4_set_tos(g_frame + ip, 0x10u);
@@ -2611,13 +2615,13 @@ void test_a_datagram_for_this_host_goes_up_with_its_header(void)
         const DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_RAW, io->pcb_kind);
         TEST_ASSERT_BITS_HIGH(IDEMIP_DISPATCH_ACT_DELIVER, io->act);
-        const uint8_t *const up = io->frame + io->ip_off;
+        const embed_u8 *const up = io->frame + io->ip_off;
         TEST_ASSERT_EQUAL_UINT8(ttl[i], idemip_ip4_ttl(up));
         TEST_ASSERT_EQUAL_HEX8(0x10u, idemip_ip4_tos(up));
         TEST_ASSERT_EQUAL_HEX32(LOCAL_IP4, idemip_ip4_dst(up));
         TEST_ASSERT_EQUAL_UINT8(0u, io->netif);
-        TEST_ASSERT_EQUAL_HEX8_ARRAY(options, up + IDEMIP_IPV4_HDR_LEN, sizeof options);
-        TEST_ASSERT_EQUAL_size_t(io->ip_off + 28u, io->payload_off);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(options, up + IDEMIP_IPV4_HDR_LEN, EMBED_SIZEOF(options));
+        TEST_ASSERT_EQUAL_UINT(io->ip_off + 28u, io->payload_off);
     }
 }
 
@@ -2630,35 +2634,36 @@ void test_a_datagram_for_this_host_goes_up_with_its_header(void)
 void test_a_udp_datagram_goes_up_with_its_header(void)
 {
 #if IDEMIP_ENABLE_UDP
-    static const uint8_t options[4] = {0x5Eu, 3u, 0x77u, 0u};
-    static const uint32_t to[2] = {LOCAL_IP4, 0xFFFFFFFFu};
-    const uint16_t pcb = bind_udp4(4001u);
+    static const embed_u8 options[4] = {0x5Eu, 3u, 0x77u, 0u};
+    static const embed_u32 to[2] = {LOCAL_IP4, 0xFFFFFFFFu};
+    const embed_u16 pcb = bind_udp4(4001u);
     // The socket has each address of this host, and so the broadcast address too.
-    static const uint8_t any[4] = {0u};
+    static const embed_u8 any[4] = {0u};
     IDEMIP_UDP_PCB_IO(udp_mem)->bind_args.ip = any;
     UdpPcb.bind(udp_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_UDP_PCB_IO(udp_mem)->status);
     for (unsigned i = 0u; i < 2u; i++)
     {
-        const size_t ip = build_eth(g_frame, (i == 0u) ? g_local_mac : g_bcast_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
-        const size_t udp = ip + IDEMIP_IPV4_HDR_LEN + sizeof options;
-        (void)build_ip4(g_frame, ip, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, to[i], sizeof options + IDEMIP_UDP_HDR_LEN + 4u,
-                        0u);
+        const embed_word ip =
+            build_eth(g_frame, (i == 0u) ? g_local_mac : g_bcast_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
+        const embed_word udp = (embed_word)((embed_word)ip + IDEMIP_IPV4_HDR_LEN + EMBED_SIZEOF(options));
+        (void)build_ip4(g_frame, ip, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, to[i],
+                        EMBED_SIZEOF(options) + IDEMIP_UDP_HDR_LEN + 4u, 0u);
         EMBED_CALL(memor.cpy, MemoriaCfg, .dst = g_frame + ip + IDEMIP_IPV4_HDR_LEN, .src = options,
-                   .bytes = sizeof options);
+                   .bytes = EMBED_SIZEOF(options));
         idemip_ip4_set_ver_ihl(g_frame + ip, 6u);
         idemip_ip4_recksum(g_frame + ip);
-        const size_t end = build_udp(g_frame, udp, 4000u, 4001u, 4u);
+        const embed_word end = build_udp(g_frame, udp, 4000u, 4001u, 4u);
         seal_udp4(g_frame, udp, REMOTE_IP4, to[i]);
         input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
         const DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
         TEST_ASSERT_BITS_HIGH(IDEMIP_DISPATCH_ACT_DELIVER, io->act);
         TEST_ASSERT_EQUAL_UINT16(pcb, io->pcb);
-        const uint8_t *const up = io->frame + io->ip_off;
+        const embed_u8 *const up = io->frame + io->ip_off;
         TEST_ASSERT_EQUAL_HEX32(to[i], idemip_ip4_dst(up));
         TEST_ASSERT_EQUAL_UINT8(0u, io->netif);
-        TEST_ASSERT_EQUAL_HEX8_ARRAY(options, up + IDEMIP_IPV4_HDR_LEN, sizeof options);
-        TEST_ASSERT_EQUAL_size_t(udp, io->payload_off);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(options, up + IDEMIP_IPV4_HDR_LEN, EMBED_SIZEOF(options));
+        TEST_ASSERT_EQUAL_UINT(udp, io->payload_off);
     }
 #endif
 }
@@ -2674,7 +2679,7 @@ void test_a_datagram_to_one_host_in_a_broadcast_frame_is_discarded(void)
     bind_raw4();
     for (unsigned i = 0u; i < 2u; i++)
     {
-        size_t off = build_eth(g_frame, (i == 0u) ? g_bcast_mac : g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+        embed_word off = build_eth(g_frame, (i == 0u) ? g_bcast_mac : g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
         off = build_ip4(g_frame, off, 253u, REMOTE_IP4, LOCAL_IP4, 8u, 0u);
         input(work_a, off + 8u, 0u, IDEMIP_DISPATCH_DESC_NONE);
         TEST_ASSERT_EQUAL_HEX32((i == 0u) ? IDEMIP_DISPATCH_ACT_DROP : IDEMIP_DISPATCH_ACT_DELIVER,
@@ -2691,11 +2696,11 @@ void test_a_datagram_to_one_host_in_a_broadcast_frame_is_discarded(void)
 void test_an_echo_request_builds_a_reply(void)
 {
     // Explicit cast narrows the read to its width.
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
-    size_t ip = off;
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
+    embed_word ip = off;
     off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_ICMP, REMOTE_IP4, LOCAL_IP4, IDEMIP_ICMP_ECHO_HDR_LEN + 8u, 0u);
-    size_t end = build_icmp_echo(g_frame, off, 8u);
-    idemip_ip4_set_total_len(g_frame + ip, (uint16_t)(end - ip));
+    embed_word end = build_icmp_echo(g_frame, off, 8u);
+    idemip_ip4_set_total_len(g_frame + ip, (embed_u16)(end - ip));
     idemip_ip4_recksum(g_frame + ip);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DISPATCH_IO(work_a)->status);
@@ -2714,28 +2719,28 @@ void test_an_echo_request_builds_a_reply(void)
     // RFC 1122 sec 3.2.2.6: the reply's Source Address is the request's specific-destination address.
     TEST_ASSERT_EQUAL_UINT32(LOCAL_IP4, ic->src);
     TEST_ASSERT_EQUAL_UINT32(REMOTE_IP4, ic->dst);
-    TEST_ASSERT_EQUAL_UINT16(ic->id, (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
-                                                          .src = g_out + IDEMIP_ICMP_OFF_ID, .width = MMGR_ENDIAN_16));
+    TEST_ASSERT_EQUAL_UINT16(ic->id, (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                           .src = g_out + IDEMIP_ICMP_OFF_ID, .width = MMGR_ENDIAN_16));
     TEST_ASSERT_EQUAL_UINT16(ic->seq,
-                             (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_out + IDEMIP_ICMP_OFF_SEQ,
-                                                  .width = MMGR_ENDIAN_16));
+                             (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_out + IDEMIP_ICMP_OFF_SEQ,
+                                                   .width = MMGR_ENDIAN_16));
 }
 
 // A reply with nowhere to be built is BUSY, not ERR: a transmit buffer frees on a later tick and the
 // same frame dispatched then answers. Reported as ERR the caller would give up on a healthy stack.
 void test_a_reply_with_no_transmit_buffer_is_busy(void)
 {
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
-    size_t ip = off;
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
+    embed_word ip = off;
     off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_ICMP, REMOTE_IP4, LOCAL_IP4, IDEMIP_ICMP_ECHO_HDR_LEN + 8u, 0u);
-    size_t end = build_icmp_echo(g_frame, off, 8u);
-    idemip_ip4_set_total_len(g_frame + ip, (uint16_t)(end - ip));
+    embed_word end = build_icmp_echo(g_frame, off, 8u);
+    idemip_ip4_set_total_len(g_frame + ip, (embed_u16)(end - ip));
     idemip_ip4_recksum(g_frame + ip);
 
     DispatchIo *io = IDEMIP_DISPATCH_IO(work_a);
     io->input_args.frame = g_frame;
     io->input_args.len = end;
-    io->input_args.out = NULL;
+    io->input_args.out = EMBED_NULL;
     io->input_args.out_cap = 0u;
     io->input_args.now_ms = 1000u;
     io->input_args.desc = IDEMIP_DISPATCH_DESC_NONE;
@@ -2754,13 +2759,13 @@ void test_a_reply_with_no_transmit_buffer_is_busy(void)
 // requests appropriately."
 void test_an_arp_request_for_us_builds_a_reply(void)
 {
-    size_t off = build_eth(g_frame, g_bcast_mac, (uint16_t)IDEMIP_ETHERTYPE_ARP);
-    size_t end = build_arp(g_frame, off, IDEMIP_ARP_OP_REQUEST, LOCAL_IP4);
+    embed_word off = build_eth(g_frame, g_bcast_mac, (embed_u16)IDEMIP_ETHERTYPE_ARP);
+    embed_word end = build_arp(g_frame, off, IDEMIP_ARP_OP_REQUEST, LOCAL_IP4);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DISPATCH_IO(work_a)->status);
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_SEND) != 0u);
-    TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_ETH_FRAME_MIN, IDEMIP_DISPATCH_IO(work_a)->out_len);
-    TEST_ASSERT_EQUAL_UINT16((uint16_t)IDEMIP_ETHERTYPE_ARP, idemip_eth_type(g_out));
+    TEST_ASSERT_EQUAL_UINT((embed_word)IDEMIP_ETH_FRAME_MIN, IDEMIP_DISPATCH_IO(work_a)->out_len);
+    TEST_ASSERT_EQUAL_UINT16((embed_u16)IDEMIP_ETHERTYPE_ARP, idemip_eth_type(g_out));
     TEST_ASSERT_TRUE(idemip_arp_is_reply(g_out + IDEMIP_ETH_OFF_PAYLOAD));
     TEST_ASSERT_EQUAL_UINT32(LOCAL_IP4, idemip_arp_spa(g_out + IDEMIP_ETH_OFF_PAYLOAD));
     TEST_ASSERT_EQUAL_UINT32(REMOTE_IP4, idemip_arp_tpa(g_out + IDEMIP_ETH_OFF_PAYLOAD));
@@ -2776,12 +2781,12 @@ void test_an_arp_request_for_us_builds_a_reply(void)
 // 169.254/16 prefix."
 void test_an_arp_reply_from_a_link_local_address_goes_to_the_whole_link(void)
 {
-    const uint32_t own = 0xA9FE0105u;
+    const embed_u32 own = 0xA9FE0105u;
     IDEMIP_NETIF_IO(netif_mem)->addr4_args = (NetifAddr4Args){.addr = own, .mask = 0xFFFF0000u, .index = 0u};
     Netif.set_addr4(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(netif_mem)->status);
-    size_t off = build_eth(g_frame, g_bcast_mac, (uint16_t)IDEMIP_ETHERTYPE_ARP);
-    size_t end = build_arp(g_frame, off, IDEMIP_ARP_OP_REQUEST, own);
+    embed_word off = build_eth(g_frame, g_bcast_mac, (embed_u16)IDEMIP_ETHERTYPE_ARP);
+    embed_word end = build_arp(g_frame, off, IDEMIP_ARP_OP_REQUEST, own);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_SEND) != 0u);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(g_bcast_mac, idemip_eth_dst(g_out), IDEMIP_MAC_LEN);
@@ -2799,11 +2804,11 @@ void test_an_arp_reply_from_a_link_local_address_goes_to_the_whole_link(void)
 // 169.254/16 prefix."
 void test_an_arp_request_for_someone_else_neither_answers_nor_is_learned(void)
 {
-    size_t off = build_eth(g_frame, g_bcast_mac, (uint16_t)IDEMIP_ETHERTYPE_ARP);
-    size_t end = build_arp(g_frame, off, IDEMIP_ARP_OP_REQUEST, OTHER_IP4);
+    embed_word off = build_eth(g_frame, g_bcast_mac, (embed_u16)IDEMIP_ETHERTYPE_ARP);
+    embed_word end = build_arp(g_frame, off, IDEMIP_ARP_OP_REQUEST, OTHER_IP4);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_SEND) == 0u);
-    IDEMIP_ARP_IO(arp_mem)->find_args.pro = (uint16_t)IDEMIP_ARP_PRO_IPV4;
+    IDEMIP_ARP_IO(arp_mem)->find_args.pro = (embed_u16)IDEMIP_ARP_PRO_IPV4;
     IDEMIP_ARP_IO(arp_mem)->find_args.spa = REMOTE_IP4;
     ArpTable.find(arp_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ARP_IO(arp_mem)->status);
@@ -2812,10 +2817,10 @@ void test_an_arp_request_for_someone_else_neither_answers_nor_is_learned(void)
 // The same REQUEST addressed to us is answered, and the sender's triplet IS added.
 void test_an_arp_request_for_us_is_learned(void)
 {
-    size_t off = build_eth(g_frame, g_bcast_mac, (uint16_t)IDEMIP_ETHERTYPE_ARP);
-    size_t end = build_arp(g_frame, off, IDEMIP_ARP_OP_REQUEST, LOCAL_IP4);
+    embed_word off = build_eth(g_frame, g_bcast_mac, (embed_u16)IDEMIP_ETHERTYPE_ARP);
+    embed_word end = build_arp(g_frame, off, IDEMIP_ARP_OP_REQUEST, LOCAL_IP4);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
-    IDEMIP_ARP_IO(arp_mem)->find_args.pro = (uint16_t)IDEMIP_ARP_PRO_IPV4;
+    IDEMIP_ARP_IO(arp_mem)->find_args.pro = (embed_u16)IDEMIP_ARP_PRO_IPV4;
     IDEMIP_ARP_IO(arp_mem)->find_args.spa = REMOTE_IP4;
     ArpTable.find(arp_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ARP_IO(arp_mem)->status);
@@ -2827,32 +2832,32 @@ void test_an_arp_reply_on_a_tagged_interface_carries_the_tag(void)
 {
     // Explicit cast narrows the read to its width.
     if_tagged(work_a, 0u, VID_OURS);
-    size_t off = build_eth_tagged(g_frame, g_bcast_mac, (uint16_t)IDEMIP_ETHERTYPE_ARP, VID_OURS);
-    size_t end = build_arp(g_frame, off, IDEMIP_ARP_OP_REQUEST, LOCAL_IP4);
+    embed_word off = build_eth_tagged(g_frame, g_bcast_mac, (embed_u16)IDEMIP_ETHERTYPE_ARP, VID_OURS);
+    embed_word end = build_arp(g_frame, off, IDEMIP_ARP_OP_REQUEST, LOCAL_IP4);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_SEND) != 0u);
-    TEST_ASSERT_EQUAL_UINT16((uint16_t)IDEMIP_VLAN_TPID,
-                             (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_out + IDEMIP_VLAN_OFF_TPID,
-                                                  .width = MMGR_ENDIAN_16));
+    TEST_ASSERT_EQUAL_UINT16((embed_u16)IDEMIP_VLAN_TPID,
+                             (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_out + IDEMIP_VLAN_OFF_TPID,
+                                                   .width = MMGR_ENDIAN_16));
     TEST_ASSERT_EQUAL_UINT16(
-        VID_OURS, (uint16_t)((uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_out + IDEMIP_VLAN_OFF_TCI,
-                                                  .width = MMGR_ENDIAN_16) &
-                             IDEMIP_VLAN_VID_MASK));
-    TEST_ASSERT_EQUAL_UINT16((uint16_t)IDEMIP_ETHERTYPE_ARP,
-                             (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_out + IDEMIP_VLAN_OFF_TYPE,
-                                                  .width = MMGR_ENDIAN_16));
+        VID_OURS, (embed_u16)((embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_out + IDEMIP_VLAN_OFF_TCI,
+                                                    .width = MMGR_ENDIAN_16) &
+                              IDEMIP_VLAN_VID_MASK));
+    TEST_ASSERT_EQUAL_UINT16((embed_u16)IDEMIP_ETHERTYPE_ARP,
+                             (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_out + IDEMIP_VLAN_OFF_TYPE,
+                                                   .width = MMGR_ENDIAN_16));
     TEST_ASSERT_TRUE(idemip_arp_is_reply(g_out + IDEMIP_VLAN_OFF_PAYLOAD));
 }
 
 // A REPLY owed with no transmit buffer is BUSY for the same reason an ICMP reply is.
 void test_an_arp_reply_with_no_transmit_buffer_is_busy(void)
 {
-    size_t off = build_eth(g_frame, g_bcast_mac, (uint16_t)IDEMIP_ETHERTYPE_ARP);
-    size_t end = build_arp(g_frame, off, IDEMIP_ARP_OP_REQUEST, LOCAL_IP4);
+    embed_word off = build_eth(g_frame, g_bcast_mac, (embed_u16)IDEMIP_ETHERTYPE_ARP);
+    embed_word end = build_arp(g_frame, off, IDEMIP_ARP_OP_REQUEST, LOCAL_IP4);
     DispatchIo *io = IDEMIP_DISPATCH_IO(work_a);
     io->input_args.frame = g_frame;
     io->input_args.len = end;
-    io->input_args.out = NULL;
+    io->input_args.out = EMBED_NULL;
     io->input_args.out_cap = 0u;
     io->input_args.now_ms = 1000u;
     io->input_args.desc = IDEMIP_DISPATCH_DESC_NONE;
@@ -2867,8 +2872,8 @@ void test_an_arp_reply_with_no_transmit_buffer_is_busy(void)
 // of the four is over, with nothing learned from it and nothing answered.
 void test_an_arp_packet_of_another_hardware_type_is_read_by_nothing(void)
 {
-    size_t off = build_eth(g_frame, g_bcast_mac, (uint16_t)IDEMIP_ETHERTYPE_ARP);
-    size_t end = build_arp(g_frame, off, IDEMIP_ARP_OP_REQUEST, LOCAL_IP4);
+    embed_word off = build_eth(g_frame, g_bcast_mac, (embed_u16)IDEMIP_ETHERTYPE_ARP);
+    embed_word end = build_arp(g_frame, off, IDEMIP_ARP_OP_REQUEST, LOCAL_IP4);
     // ar$hrd 6 is IEEE 802 networks, which this table does not answer for; 1 is Ethernet.
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + off + IDEMIP_ARP_OFF_HRD, .val = 6u,
                .width = MMGR_ENDIAN_16);
@@ -2885,7 +2890,7 @@ void test_an_arp_packet_of_another_hardware_type_is_read_by_nothing(void)
 // An ARP payload shorter than RFC 826's twenty-eight octets is a malformed frame.
 void test_a_short_arp_packet_is_an_error(void)
 {
-    size_t off = build_eth(g_frame, g_bcast_mac, (uint16_t)IDEMIP_ETHERTYPE_ARP);
+    embed_word off = build_eth(g_frame, g_bcast_mac, (embed_u16)IDEMIP_ETHERTYPE_ARP);
     input(work_a, off + 10u, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_SHORT, IDEMIP_DISPATCH_IO(work_a)->drop);
     TEST_ASSERT_EQUAL_UINT32(0u, if_ctr(0u, IDEMIP_STAT_IF_IN_ERRORS));
@@ -2897,7 +2902,7 @@ void test_a_short_arp_packet_is_an_error(void)
 // fragment is discarded rather than a pointer into a buffer the engine may recycle being kept.
 void test_a_fragment_with_no_descriptor_is_discarded(void)
 {
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, LOCAL_IP4, 8u, IDEMIP_IP4_FLAG_MF);
     input(work_a, off + 8u, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NO_DESC, IDEMIP_DISPATCH_IO(work_a)->drop);
@@ -2912,7 +2917,7 @@ void test_a_fragment_with_no_descriptor_is_discarded(void)
 // row is HOLDING and hands on nothing, and the frame it lies in must not go back to the ring.
 void test_a_fragment_the_reassembler_kept_pins_its_descriptor(void)
 {
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, LOCAL_IP4, 8u, IDEMIP_IP4_FLAG_MF);
     input(work_a, off + 8u, 0u, IP4_FRAG_DESC);
 
@@ -2938,13 +2943,13 @@ void test_a_fragment_the_reassembler_kept_pins_its_descriptor(void)
 void test_a_fragment_the_reassembler_refuses_counts_a_reassembly_failure(void)
 {
     // The last fragment first, one unit in, which fixes the datagram's end at 16.
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, LOCAL_IP4, 8u, 1u);
     input(work_a, off + 8u, 0u, IP4_FRAG_DESC);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, IDEMIP_DISPATCH_IO(work_a)->drop);
 
     // A fragment ending at 24, past the 16 the one above fixed.
-    off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, LOCAL_IP4, 8u, 2u | IDEMIP_IP4_FLAG_MF);
     input(work_a, off + 8u, 0u, IP4_FRAG_DESC + 1u);
 
@@ -2960,13 +2965,13 @@ void test_a_fragment_the_reassembler_refuses_counts_a_reassembly_failure(void)
 
 // One frame at @p frame into the receive path. A held fragment stays in its own buffer until the reassembler lets it
 // go, so two fragments of one datagram never share one.
-static void input_at(const uint8_t *frame, size_t len, uint16_t desc)
+static void input_at(const embed_u8 *frame, embed_word len, embed_u16 desc)
 {
     DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
     io->input_args.frame = frame;
     io->input_args.len = len;
     io->input_args.out = g_out;
-    io->input_args.out_cap = sizeof g_out;
+    io->input_args.out_cap = EMBED_SIZEOF(g_out);
     io->input_args.now_ms = 1000u;
     io->input_args.rand = g_rand;
     io->input_args.desc = desc;
@@ -2986,23 +2991,23 @@ static void input_at(const uint8_t *frame, size_t len, uint16_t desc)
 void test_a_datagram_in_fragments_reaches_its_socket(void)
 {
 #if IDEMIP_ENABLE_UDP
-    static uint8_t first[128];
-    static uint8_t last[128];
+    static embed_u8 first[128];
+    static embed_u8 last[128];
     (void)bind_udp4(4001u);
     // One UDP datagram of 8 + 16 octets, cut after 16.
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, LOCAL_IP4, 24u, 0u);
     (void)build_udp(g_frame, off, 4000u, 4001u, 16u);
-    for (uint8_t i = 0u; i < 16u; i++)
+    for (embed_u8 i = 0u; i < 16u; i++)
     {
-        g_frame[off + IDEMIP_UDP_HDR_LEN + i] = (uint8_t)(0xA0u + i);
+        g_frame[off + IDEMIP_UDP_HDR_LEN + i] = (embed_u8)(0xA0u + i);
     }
-    size_t at = build_eth(first, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    embed_word at = build_eth(first, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     at = build_ip4(first, at, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, LOCAL_IP4, 16u, IDEMIP_IP4_FLAG_MF);
     idemip_ip4_set_tos(first + IDEMIP_ETH_HDR_LEN, IDEMIP_ECN_ECT0);
     idemip_ip4_recksum(first + IDEMIP_ETH_HDR_LEN);
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = first + at, .src = g_frame + off, .bytes = 16u);
-    (void)build_eth(last, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    (void)build_eth(last, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     (void)build_ip4(last, IDEMIP_ETH_HDR_LEN, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, LOCAL_IP4, 8u, 2u);
     idemip_ip4_set_tos(last + IDEMIP_ETH_HDR_LEN, IDEMIP_ECN_CE);
     idemip_ip4_recksum(last + IDEMIP_ETH_HDR_LEN);
@@ -3016,9 +3021,9 @@ void test_a_datagram_in_fragments_reaches_its_socket(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, io->drop);
     TEST_ASSERT_TRUE_MESSAGE((io->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u, "the whole datagram reached no socket");
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_UDP, io->pcb_kind);
-    TEST_ASSERT_EQUAL_size_t(24u, io->payload_len);
+    TEST_ASSERT_EQUAL_UINT(24u, io->payload_len);
     TEST_ASSERT_NOT_NULL(io->frame);
-    const uint8_t *const ip4 = io->frame + io->ip_off;
+    const embed_u8 *const ip4 = io->frame + io->ip_off;
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_IPV4_HDR_LEN + 24u, idemip_ip4_total_len(ip4));
     TEST_ASSERT_FALSE(idemip_ip4_is_fragment(ip4));
     TEST_ASSERT_TRUE_MESSAGE(idemip_ip4_cksum_ok(ip4), "the header of the whole datagram has a bad checksum");
@@ -3033,14 +3038,14 @@ void test_a_datagram_in_fragments_reaches_its_socket(void)
 // descriptor comes back. Its handle has the interface in the high octet, so the right ring takes the buffer back.
 void test_the_last_fragment_completes_the_datagram(void)
 {
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, LOCAL_IP4, 8u, IDEMIP_IP4_FLAG_MF);
     input(work_a, off + 8u, 0u, IP4_FRAG_DESC);
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_REASSEMBLED) == 0u);
 
     // Offset 1 is one eight-octet unit in, which is where the first fragment's data ended.
-    static uint8_t last[64];
-    (void)build_eth(last, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    static embed_u8 last[64];
+    (void)build_eth(last, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     (void)build_ip4(last, IDEMIP_ETH_HDR_LEN, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, LOCAL_IP4, 8u, 1u);
     input_at(last, off + 8u, IP4_FRAG_DESC + 1u);
 
@@ -3051,7 +3056,7 @@ void test_the_last_fragment_completes_the_datagram(void)
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP4_REASM_OKS));
 
     const Ip4ReassIo *re = IDEMIP_IP4_REASS_IO(ip4_reass_mem);
-    for (uint16_t i = 0u; i < 2u; i++)
+    for (embed_u16 i = 0u; i < 2u; i++)
     {
         Ip4Reass.reclaim(ip4_reass_mem);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, re->status);
@@ -3083,9 +3088,9 @@ void test_an_ipv6_packet_for_our_address_is_delivered(void)
     UdpPcb.bind(udp_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, up->status);
 
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
     off = build_ip6(g_frame, off, IDEMIP_IP6_NH_UDP, g_remote_ip6, g_local_ip6, IDEMIP_UDP_HDR_LEN);
-    size_t end = build_udp(g_frame, off, 4000u, 4001u, 0u);
+    embed_word end = build_udp(g_frame, off, 4000u, 4001u, 0u);
     seal_udp6(g_frame, off, g_remote_ip6, g_local_ip6);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u);
@@ -3096,14 +3101,14 @@ void test_an_ipv6_packet_for_our_address_is_delivered(void)
 
 // A Fragment header at Fragment Offset zero with M clear, ahead of an ICMPv6 message of @p type.
 // That is an atomic fragment: RFC 8200 sec 4.5 says it "does not need any further reassembly".
-static size_t build_ip6_atomic_icmp6(uint8_t *f, size_t off, uint8_t type)
+static embed_word build_ip6_atomic_icmp6(embed_u8 *f, embed_word off, embed_u8 type)
 {
-    const size_t fh = off + IDEMIP_IPV6_HDR_LEN;
-    const size_t msg_len = 8u;
+    const embed_word fh = off + IDEMIP_IPV6_HDR_LEN;
+    const embed_word msg_len = 8u;
     (void)build_ip6(f, off, IDEMIP_IP6_NH_FRAGMENT, g_remote_ip6, g_local_ip6, IDEMIP_IP6_FRAG_HDR_LEN + msg_len);
     idemip_ip6_frag_build(f + fh, IDEMIP_IP6_NH_ICMPV6, 0u, EMBED_FALSE, 0x12345678u);
-    const size_t m = fh + IDEMIP_IP6_FRAG_HDR_LEN;
-    for (size_t i = 0u; i < msg_len; i++)
+    const embed_word m = fh + IDEMIP_IP6_FRAG_HDR_LEN;
+    for (embed_word i = 0u; i < msg_len; i++)
     {
         f[m + i] = 0u;
     }
@@ -3118,11 +3123,11 @@ static size_t build_ip6_atomic_icmp6(uint8_t *f, size_t off, uint8_t type)
 // RFC 8504 sec 5.4: "Nodes MUST silently ignore any of these messages on receipt if fragmented."
 void test_a_fragmented_neighbor_discovery_message_is_ignored(void)
 {
-    static const uint8_t nd_types[] = {133u, 134u, 135u, 136u, 137u};
-    for (size_t i = 0u; i < sizeof nd_types; i++)
+    static const embed_u8 nd_types[] = {133u, 134u, 135u, 136u, 137u};
+    for (embed_word i = 0u; i < EMBED_SIZEOF(nd_types); i++)
     {
-        size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-        size_t end = build_ip6_atomic_icmp6(g_frame, off, nd_types[i]);
+        embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+        embed_word end = build_ip6_atomic_icmp6(g_frame, off, nd_types[i]);
         input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_DROP_IP6_FRAG_ND, IDEMIP_DISPATCH_IO(work_a)->drop,
                                       "a fragmented Neighbor Discovery message was processed");
@@ -3133,8 +3138,8 @@ void test_a_fragmented_neighbor_discovery_message_is_ignored(void)
 // The same shape carrying an ICMPv6 type RFC 6980 does not name reaches the reassembler as usual.
 void test_a_fragmented_echo_request_is_not_ignored(void)
 {
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    size_t end = build_ip6_atomic_icmp6(g_frame, off, 128u); // Echo Request
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    embed_word end = build_ip6_atomic_icmp6(g_frame, off, 128u); // Echo Request
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_NOT_EQUAL_INT(IDEMIP_DISPATCH_DROP_IP6_FRAG_ND, IDEMIP_DISPATCH_IO(work_a)->drop);
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP6_REASM_REQDS));
@@ -3149,9 +3154,9 @@ void test_a_fragmented_echo_request_is_not_ignored(void)
 // headers".
 void test_a_second_hop_by_hop_header_is_a_header_error(void)
 {
-    const size_t hop1 = IDEMIP_ETH_HDR_LEN + IDEMIP_IPV6_HDR_LEN;
-    const size_t hop2 = hop1 + IDEMIP_IP6_EXT_UNIT;
-    const size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    const embed_word hop1 = IDEMIP_ETH_HDR_LEN + IDEMIP_IPV6_HDR_LEN;
+    const embed_word hop2 = hop1 + IDEMIP_IP6_EXT_UNIT;
+    const embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
     (void)build_ip6(g_frame, off, IDEMIP_IP6_NH_HOPOPT, g_remote_ip6, g_local_ip6, IDEMIP_IP6_EXT_UNIT * 2u);
 
     // Two Hop-by-Hop headers of one unit each, the first naming the second, the second naming UDP.
@@ -3175,15 +3180,15 @@ void test_a_second_hop_by_hop_header_is_a_header_error(void)
 
 // A Routing header carrying @p segs_left, ahead of an eight-octet UDP header. The Routing Type is 43,
 // which no allocation names and this library executes none of either way.
-static size_t build_ip6_routing(uint8_t *f, size_t off, uint8_t segs_left)
+static embed_word build_ip6_routing(embed_u8 *f, embed_word off, embed_u8 segs_left)
 {
-    const size_t rt = off + IDEMIP_IPV6_HDR_LEN;
+    const embed_word rt = off + IDEMIP_IPV6_HDR_LEN;
     (void)build_ip6(f, off, IDEMIP_IP6_NH_ROUTING, g_remote_ip6, g_local_ip6, IDEMIP_IP6_EXT_UNIT + IDEMIP_UDP_HDR_LEN);
     f[rt + IDEMIP_IP6_EXT_OFF_NEXT_HDR] = IDEMIP_IP6_NH_UDP;
     f[rt + IDEMIP_IP6_EXT_OFF_LEN] = 0u; // 8 octets, the header alone
     f[rt + IDEMIP_IP6_RT_OFF_TYPE] = 43u;
     f[rt + IDEMIP_IP6_RT_OFF_SEGS_LEFT] = segs_left;
-    for (size_t i = 4u; i < IDEMIP_IP6_EXT_UNIT; i++)
+    for (embed_word i = 4u; i < IDEMIP_IP6_EXT_UNIT; i++)
     {
         f[rt + i] = 0u;
     }
@@ -3204,9 +3209,9 @@ static size_t build_ip6_routing(uint8_t *f, size_t off, uint8_t segs_left)
 void test_a_routing_header_with_segments_left_is_discarded(void)
 {
     (void)bind_udp6(4001u);
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    size_t udp_off = build_ip6_routing(g_frame, off, 1u);
-    size_t end = build_udp(g_frame, udp_off, 4000u, 4001u, 0u);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    embed_word udp_off = build_ip6_routing(g_frame, off, 1u);
+    embed_word end = build_udp(g_frame, udp_off, 4000u, 4001u, 0u);
     seal_udp6(g_frame, udp_off, g_remote_ip6, g_local_ip6);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
@@ -3214,7 +3219,7 @@ void test_a_routing_header_with_segments_left_is_discarded(void)
                                   "a Routing header this node cannot execute was stepped over");
     TEST_ASSERT_FALSE(IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER);
     // "pointing to the unrecognized Routing Type", which is the third octet of that header
-    TEST_ASSERT_EQUAL_UINT16_MESSAGE((uint16_t)(IDEMIP_IPV6_HDR_LEN + IDEMIP_IP6_RT_OFF_TYPE),
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE((embed_u16)(IDEMIP_IPV6_HDR_LEN + IDEMIP_IP6_RT_OFF_TYPE),
                                      IDEMIP_DISPATCH_IO(work_a)->err_ptr,
                                      "the Pointer a Parameter Problem would carry is wrong");
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP6_IN_HDR_ERRORS));
@@ -3224,10 +3229,10 @@ void test_a_routing_header_with_segments_left_is_discarded(void)
 // header in the packet, whose type is identified by the Next Header field in the Routing header."
 void test_a_routing_header_with_no_segments_left_is_ignored(void)
 {
-    uint16_t pcb = bind_udp6(4001u);
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    size_t udp_off = build_ip6_routing(g_frame, off, 0u);
-    size_t end = build_udp(g_frame, udp_off, 4000u, 4001u, 0u);
+    embed_u16 pcb = bind_udp6(4001u);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    embed_word udp_off = build_ip6_routing(g_frame, off, 0u);
+    embed_word end = build_udp(g_frame, udp_off, 4000u, 4001u, 0u);
     seal_udp6(g_frame, udp_off, g_remote_ip6, g_local_ip6);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
@@ -3239,9 +3244,9 @@ void test_a_routing_header_with_no_segments_left_is_ignored(void)
 
 // A Destination Options header carrying one option of @p opt_type padded out to eight octets, ahead
 // of an eight-octet UDP header.
-static size_t build_ip6_dstopts(uint8_t *f, size_t off, uint8_t opt_type)
+static embed_word build_ip6_dstopts(embed_u8 *f, embed_word off, embed_u8 opt_type)
 {
-    const size_t dh = off + IDEMIP_IPV6_HDR_LEN;
+    const embed_word dh = off + IDEMIP_IPV6_HDR_LEN;
     (void)build_ip6(f, off, IDEMIP_IP6_NH_DSTOPTS, g_remote_ip6, g_local_ip6, IDEMIP_IP6_EXT_UNIT + IDEMIP_UDP_HDR_LEN);
     f[dh + IDEMIP_IP6_EXT_OFF_NEXT_HDR] = IDEMIP_IP6_NH_UDP;
     f[dh + IDEMIP_IP6_EXT_OFF_LEN] = 0u; // 8 octets, the header alone
@@ -3268,17 +3273,17 @@ static size_t build_ip6_dstopts(uint8_t *f, size_t off, uint8_t opt_type)
 // RFC 9673 sec 5.1: "Hosts SHOULD process the Hop-by-Hop Options header in received packets."
 void test_an_option_the_node_refuses_discards_the_packet(void)
 {
-    static const uint8_t discarding[] = {
-        (uint8_t)(IDEMIP_IP6_OPT_ACT_DISCARD | 0x1Fu),      // 01
-        (uint8_t)(IDEMIP_IP6_OPT_ACT_DISCARD_ICMP | 0x1Fu), // 10
-        (uint8_t)(IDEMIP_IP6_OPT_ACT_DISCARD_UNI | 0x1Fu),  // 11
+    static const embed_u8 discarding[] = {
+        (embed_u8)(IDEMIP_IP6_OPT_ACT_DISCARD | 0x1Fu),      // 01
+        (embed_u8)(IDEMIP_IP6_OPT_ACT_DISCARD_ICMP | 0x1Fu), // 10
+        (embed_u8)(IDEMIP_IP6_OPT_ACT_DISCARD_UNI | 0x1Fu),  // 11
     };
     (void)bind_udp6(4001u);
-    for (size_t i = 0u; i < (sizeof discarding / sizeof discarding[0]); i++)
+    for (embed_word i = 0u; i < (EMBED_SIZEOF(discarding) / EMBED_SIZEOF(discarding[0])); i++)
     {
-        size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-        size_t udp_off = build_ip6_dstopts(g_frame, off, discarding[i]);
-        size_t end = build_udp(g_frame, udp_off, 4000u, 4001u, 0u);
+        embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+        embed_word udp_off = build_ip6_dstopts(g_frame, off, discarding[i]);
+        embed_word end = build_udp(g_frame, udp_off, 4000u, 4001u, 0u);
         seal_udp6(g_frame, udp_off, g_remote_ip6, g_local_ip6);
         input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
@@ -3286,7 +3291,7 @@ void test_an_option_the_node_refuses_discards_the_packet(void)
                                       "an option whose action bits discard was skipped over");
         TEST_ASSERT_FALSE(IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER);
         // "pointing to the unrecognized Option Type", which is two octets into the header
-        TEST_ASSERT_EQUAL_UINT16((uint16_t)(IDEMIP_IPV6_HDR_LEN + 2u), IDEMIP_DISPATCH_IO(work_a)->err_ptr);
+        TEST_ASSERT_EQUAL_UINT16((embed_u16)(IDEMIP_IPV6_HDR_LEN + 2u), IDEMIP_DISPATCH_IO(work_a)->err_ptr);
     }
 }
 
@@ -3296,10 +3301,10 @@ void test_an_option_the_node_refuses_discards_the_packet(void)
 // RFC 8504 sec 5.2: "Any unrecognized extension headers or options MUST be processed as described in RFC 8200."
 void test_an_unrecognized_option_that_says_skip_is_skipped(void)
 {
-    uint16_t pcb = bind_udp6(4001u);
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    size_t udp_off = build_ip6_dstopts(g_frame, off, (uint8_t)(IDEMIP_IP6_OPT_ACT_SKIP | 0x05u));
-    size_t end = build_udp(g_frame, udp_off, 4000u, 4001u, 0u);
+    embed_u16 pcb = bind_udp6(4001u);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    embed_word udp_off = build_ip6_dstopts(g_frame, off, (embed_u8)(IDEMIP_IP6_OPT_ACT_SKIP | 0x05u));
+    embed_word end = build_udp(g_frame, udp_off, 4000u, 4001u, 0u);
     seal_udp6(g_frame, udp_off, g_remote_ip6, g_local_ip6);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
@@ -3318,14 +3323,14 @@ void test_a_loopback_interface_carries_the_ipv6_address_loopif_owns(void)
 {
     NetifIo *ni = IDEMIP_NETIF_IO(netif_mem);
     ni->if_args.index = 0u;
-    ni->if_args.set = (uint16_t)IDEMIP_NETIF_FLAG_LOOPBACK;
+    ni->if_args.set = (embed_u16)IDEMIP_NETIF_FLAG_LOOPBACK;
     ni->if_args.clear = 0u;
     Netif.set_flags(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ni->status);
 
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
     off = build_ip6(g_frame, off, IDEMIP_IP6_NH_UDP, g_remote_ip6, g_lo6, IDEMIP_UDP_HDR_LEN);
-    size_t end = build_udp(g_frame, off, 4000u, 4001u, 0u);
+    embed_word end = build_udp(g_frame, off, 4000u, 4001u, 0u);
     seal_udp6(g_frame, off, g_remote_ip6, g_lo6);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
@@ -3346,7 +3351,7 @@ void test_a_loopback_interface_carries_the_ipv6_address_loopif_owns(void)
 // unknown types must be silently discarded."
 void test_an_icmpv6_message_of_unknown_type_is_discarded(void)
 {
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
     off = build_ip6(g_frame, off, IDEMIP_IP6_NH_ICMPV6, g_remote_ip6, g_local_ip6, IDEMIP_ICMP6_ECHO_HDR_LEN);
     g_frame[off + IDEMIP_ICMP6_OFF_TYPE] = 200u; // informational, and no type RFC 4443 assigns
     g_frame[off + IDEMIP_ICMP6_OFF_CODE] = 0u;
@@ -3354,8 +3359,8 @@ void test_an_icmpv6_message_of_unknown_type_is_discarded(void)
                .width = MMGR_ENDIAN_16);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + off + 4u, .val = 0u, .width = MMGR_ENDIAN_16);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + off + 6u, .val = 0u, .width = MMGR_ENDIAN_16);
-    uint32_t sum = idemip_ip6_pseudo_accum(0u, g_remote_ip6, g_local_ip6, (uint32_t)IDEMIP_ICMP6_ECHO_HDR_LEN,
-                                           IDEMIP_IP6_NH_ICMPV6);
+    embed_u32 sum = idemip_ip6_pseudo_accum(0u, g_remote_ip6, g_local_ip6, (embed_u32)IDEMIP_ICMP6_ECHO_HDR_LEN,
+                                            IDEMIP_IP6_NH_ICMPV6);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + off + IDEMIP_ICMP6_OFF_CKSUM,
                .val = idemip_cksum_final(idemip_cksum_accum(sum, g_frame + off, IDEMIP_ICMP6_ECHO_HDR_LEN)),
                .width = MMGR_ENDIAN_16);
@@ -3394,8 +3399,8 @@ void test_an_icmpv6_message_of_unknown_type_is_discarded(void)
 // cases above reach for.
 void test_an_icmpv6_error_of_unknown_type_is_passed_up_and_counted_once(void)
 {
-    const size_t msg_len = (size_t)IDEMIP_ICMP6_ERR_HDR_LEN + IDEMIP_IP6_OFF_PAYLOAD + IDEMIP_UDP_HDR_LEN;
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    const embed_word msg_len = (embed_word)IDEMIP_ICMP6_ERR_HDR_LEN + IDEMIP_IP6_OFF_PAYLOAD + IDEMIP_UDP_HDR_LEN;
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
     off = build_ip6(g_frame, off, IDEMIP_IP6_NH_ICMPV6, g_remote_ip6, g_local_ip6, msg_len);
     mmgr_buf_zero(g_frame + off, msg_len);
     g_frame[off + IDEMIP_ICMP6_OFF_TYPE] = 100u;
@@ -3404,7 +3409,7 @@ void test_an_icmpv6_error_of_unknown_type_is_passed_up_and_counted_once(void)
     // body that stops short of one is a different case: icmp6_in calls that a length error.
     (void)build_ip6(g_frame, off + IDEMIP_ICMP6_ERR_HDR_LEN, IDEMIP_IP6_NH_UDP, g_local_ip6, g_remote_ip6,
                     IDEMIP_UDP_HDR_LEN);
-    uint32_t sum = idemip_ip6_pseudo_accum(0u, g_remote_ip6, g_local_ip6, (uint32_t)msg_len, IDEMIP_IP6_NH_ICMPV6);
+    embed_u32 sum = idemip_ip6_pseudo_accum(0u, g_remote_ip6, g_local_ip6, (embed_u32)msg_len, IDEMIP_IP6_NH_ICMPV6);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + off + IDEMIP_ICMP6_OFF_CKSUM,
                .val = idemip_cksum_final(idemip_cksum_accum(sum, g_frame + off, msg_len)), .width = MMGR_ENDIAN_16);
     input(work_a, off + msg_len, 0u, IDEMIP_DISPATCH_DESC_NONE);
@@ -3428,7 +3433,7 @@ void test_an_icmpv6_error_of_unknown_type_is_passed_up_and_counted_once(void)
 // An eight-octet ICMPv6 Echo message of @p type, 128 being a Request and 129 a Reply, carrying
 // RFC 4443 sec 2.3's checksum over the pseudo-header. The message is the whole payload, so the IPv6
 // Payload Length is its own length.
-static size_t build_ip6_echo6(uint8_t *f, size_t off, uint8_t type)
+static embed_word build_ip6_echo6(embed_u8 *f, embed_word off, embed_u8 type)
 {
     off = build_ip6(f, off, IDEMIP_IP6_NH_ICMPV6, g_remote_ip6, g_local_ip6, IDEMIP_ICMP6_ECHO_HDR_LEN);
     f[off + IDEMIP_ICMP6_OFF_TYPE] = type;
@@ -3437,25 +3442,25 @@ static size_t build_ip6_echo6(uint8_t *f, size_t off, uint8_t type)
                .width = MMGR_ENDIAN_16);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = f + off + 4u, .val = 0x0AAAu, .width = MMGR_ENDIAN_16);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = f + off + 6u, .val = 0x0001u, .width = MMGR_ENDIAN_16);
-    uint32_t sum = idemip_ip6_pseudo_accum(0u, g_remote_ip6, g_local_ip6, (uint32_t)IDEMIP_ICMP6_ECHO_HDR_LEN,
-                                           IDEMIP_IP6_NH_ICMPV6);
+    embed_u32 sum = idemip_ip6_pseudo_accum(0u, g_remote_ip6, g_local_ip6, (embed_u32)IDEMIP_ICMP6_ECHO_HDR_LEN,
+                                            IDEMIP_IP6_NH_ICMPV6);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = f + off + IDEMIP_ICMP6_OFF_CKSUM,
                .val = idemip_cksum_final(idemip_cksum_accum(sum, f + off, IDEMIP_ICMP6_ECHO_HDR_LEN)),
                .width = MMGR_ENDIAN_16);
     return off + IDEMIP_ICMP6_ECHO_HDR_LEN;
 }
 
-static size_t build_echo6_frame(void)
+static embed_word build_echo6_frame(void)
 {
-    return build_ip6_echo6(g_frame, build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6),
+    return build_ip6_echo6(g_frame, build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6),
                            IDEMIP_ICMP6_ECHO_REQUEST);
 }
 
 // RFC 4293 sec 5 has a row for each IP version in both ICMP tables, so the ICMPv6 message does not count for ICMPv4.
 void test_the_icmpv6_echo_reply_this_path_builds_takes_its_two_out_counters(void)
 {
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    size_t end = build_ip6_echo6(g_frame, off, IDEMIP_ICMP6_ECHO_REQUEST);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    embed_word end = build_ip6_echo6(g_frame, off, IDEMIP_ICMP6_ECHO_REQUEST);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
     TEST_ASSERT_TRUE_MESSAGE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_SEND) != 0u,
@@ -3466,7 +3471,7 @@ void test_the_icmpv6_echo_reply_this_path_builds_takes_its_two_out_counters(void
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, ctr(IDEMIP_STAT_ICMP4_OUT_MSGS), "an ICMPv6 message counted for ICMPv4");
 
     // An Echo Reply arriving is answered by nothing, so neither counter moves for it.
-    off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
     end = build_ip6_echo6(g_frame, off, IDEMIP_ICMP6_ECHO_REPLY);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
@@ -3489,8 +3494,8 @@ void test_the_icmpv6_echo_reply_this_path_builds_takes_its_two_out_counters(void
 // RFC 9777 sec 5.2.2: "When a packet is received, the checksum MUST be verified before processing it."
 void test_an_icmpv6_message_whose_checksum_does_not_hold_is_an_error(void)
 {
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    size_t end = build_ip6_echo6(g_frame, off, IDEMIP_ICMP6_ECHO_REQUEST);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    embed_word end = build_ip6_echo6(g_frame, off, IDEMIP_ICMP6_ECHO_REQUEST);
     g_frame[end - 1u] ^= 0xFFu; // an octet of the message the sum covers
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
@@ -3509,7 +3514,7 @@ void test_an_icmpv6_message_whose_checksum_does_not_hold_is_an_error(void)
 // a Neighbor Discovery message from the rest, and there is no Type to read.
 void test_an_icmpv6_message_shorter_than_its_own_header_is_an_error(void)
 {
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
     off = build_ip6(g_frame, off, IDEMIP_IP6_NH_ICMPV6, g_remote_ip6, g_local_ip6, 2u);
     mmgr_buf_zero(g_frame + off, 2u);
     input(work_a, off + 2u, 0u, IDEMIP_DISPATCH_DESC_NONE);
@@ -3525,14 +3530,14 @@ void test_an_icmpv6_message_shorter_than_its_own_header_is_an_error(void)
 // Ethernet frame, because that is the smallest thing that can go out.
 void test_an_icmpv6_echo_request_with_no_room_for_the_reply_is_busy(void)
 {
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    size_t end = build_ip6_echo6(g_frame, off, IDEMIP_ICMP6_ECHO_REQUEST);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    embed_word end = build_ip6_echo6(g_frame, off, IDEMIP_ICMP6_ECHO_REQUEST);
 
     DispatchIo *io = IDEMIP_DISPATCH_IO(work_a);
     io->input_args.frame = g_frame;
     io->input_args.len = end;
     io->input_args.out = g_out;
-    io->input_args.out_cap = (size_t)IDEMIP_ETH_FRAME_MIN - 1u;
+    io->input_args.out_cap = (embed_word)IDEMIP_ETH_FRAME_MIN - 1u;
     io->input_args.now_ms = 1000u;
     io->input_args.rand = g_rand;
     io->input_args.desc = IDEMIP_DISPATCH_DESC_NONE;
@@ -3566,9 +3571,9 @@ void test_a_zero_udp_checksum_is_discarded_over_ipv6(void)
     up->bind_args.pin = 0u;
     UdpPcb.bind(udp_mem);
 
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
     off = build_ip6(g_frame, off, IDEMIP_IP6_NH_UDP, g_remote_ip6, g_local_ip6, IDEMIP_UDP_HDR_LEN);
-    size_t end = build_udp(g_frame, off, 4000u, 4001u, 0u);
+    embed_word end = build_udp(g_frame, off, 4000u, 4001u, 0u);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + off + IDEMIP_UDP_OFF_CKSUM, .val = 0u,
                .width = MMGR_ENDIAN_16);
 
@@ -3591,12 +3596,12 @@ void test_a_bad_udp_checksum_is_discarded_over_ipv6(void)
     up->bind_args.pin = 0u;
     UdpPcb.bind(udp_mem);
 
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
     off = build_ip6(g_frame, off, IDEMIP_IP6_NH_UDP, g_remote_ip6, g_local_ip6, IDEMIP_UDP_HDR_LEN);
-    size_t end = build_udp(g_frame, off, 4000u, 4001u, 0u);
+    embed_word end = build_udp(g_frame, off, 4000u, 4001u, 0u);
     seal_udp6(g_frame, off, g_remote_ip6, g_local_ip6);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + off + IDEMIP_UDP_OFF_CKSUM,
-               .val = (uint16_t)(idemip_udp_cksum(g_frame + off) ^ 0x0001u), .width = MMGR_ENDIAN_16);
+               .val = (embed_u16)(idemip_udp_cksum(g_frame + off) ^ 0x0001u), .width = MMGR_ENDIAN_16);
 
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_CKSUM, IDEMIP_DISPATCH_IO(work_a)->drop);
@@ -3611,7 +3616,7 @@ static void bind_udp6_zero_rx(void)
     up->open_args.ip_version = 6u;
     up->open_args.lite = EMBED_FALSE;
     UdpPcb.open(udp_mem);
-    const uint16_t index = up->index;
+    const embed_u16 index = up->index;
     up->bind_args.index = index;
     up->bind_args.ip = g_local_ip6;
     up->bind_args.port = 4001u;
@@ -3645,9 +3650,9 @@ void test_a_zero_udp_checksum_reaches_an_ipv6_binding_that_enabled_it(void)
 {
     bind_udp6_zero_rx();
 
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
     off = build_ip6(g_frame, off, IDEMIP_IP6_NH_UDP, g_remote_ip6, g_local_ip6, IDEMIP_UDP_HDR_LEN);
-    size_t end = build_udp(g_frame, off, 4000u, 4001u, 0u);
+    embed_word end = build_udp(g_frame, off, 4000u, 4001u, 0u);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + off + IDEMIP_UDP_OFF_CKSUM, .val = 0u,
                .width = MMGR_ENDIAN_16);
 
@@ -3672,13 +3677,13 @@ void test_a_nonzero_udp_checksum_still_has_to_hold_on_a_zero_checksum_binding(vo
 {
     bind_udp6_zero_rx();
 
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
     off = build_ip6(g_frame, off, IDEMIP_IP6_NH_UDP, g_remote_ip6, g_local_ip6, IDEMIP_UDP_HDR_LEN);
-    size_t end = build_udp(g_frame, off, 4000u, 4001u, 0u);
+    embed_word end = build_udp(g_frame, off, 4000u, 4001u, 0u);
     seal_udp6(g_frame, off, g_remote_ip6, g_local_ip6);
-    const uint16_t good = idemip_udp_cksum(g_frame + off);
+    const embed_u16 good = idemip_udp_cksum(g_frame + off);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + off + IDEMIP_UDP_OFF_CKSUM,
-               .val = (uint16_t)(good ^ 0x0001u), .width = MMGR_ENDIAN_16);
+               .val = (embed_u16)(good ^ 0x0001u), .width = MMGR_ENDIAN_16);
 
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_CKSUM, IDEMIP_DISPATCH_IO(work_a)->drop);
@@ -3695,9 +3700,9 @@ void test_a_nonzero_udp_checksum_still_has_to_hold_on_a_zero_checksum_binding(vo
 // it, so it counts as a checksum error and draws no RFC 1122 sec 4.1.3.1 Port Unreachable.
 void test_a_zero_udp_checksum_to_no_ipv6_binding_is_a_checksum_discard(void)
 {
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
     off = build_ip6(g_frame, off, IDEMIP_IP6_NH_UDP, g_remote_ip6, g_local_ip6, IDEMIP_UDP_HDR_LEN);
-    size_t end = build_udp(g_frame, off, 4000u, 4009u, 0u);
+    embed_word end = build_udp(g_frame, off, 4000u, 4009u, 0u);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + off + IDEMIP_UDP_OFF_CKSUM, .val = 0u,
                .width = MMGR_ENDIAN_16);
 
@@ -3711,9 +3716,9 @@ void test_a_zero_udp_checksum_to_no_ipv6_binding_is_a_checksum_discard(void)
 
 void test_a_host_drops_an_ipv6_packet_for_another_one(void)
 {
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
     off = build_ip6(g_frame, off, IDEMIP_IP6_NH_UDP, g_remote_ip6, g_other_ip6, IDEMIP_UDP_HDR_LEN);
-    size_t end = build_udp(g_frame, off, 4000u, 4001u, 0u);
+    embed_word end = build_udp(g_frame, off, 4000u, 4001u, 0u);
     seal_udp6(g_frame, off, g_remote_ip6, g_other_ip6);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_DROP, IDEMIP_DISPATCH_IO(work_a)->act);
@@ -3731,9 +3736,9 @@ void test_a_packet_for_a_tentative_address_is_dropped(void)
                                       .state = IDEMIP_NETIF_ADDR6_TENTATIVE};
     Netif.add_addr6(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ni->status);
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
     off = build_ip6(g_frame, off, IDEMIP_IP6_NH_UDP, g_remote_ip6, g_other_ip6, IDEMIP_UDP_HDR_LEN);
-    const size_t end = build_udp(g_frame, off, 4000u, 4001u, 0u);
+    const embed_word end = build_udp(g_frame, off, 4000u, 4001u, 0u);
     seal_udp6(g_frame, off, g_remote_ip6, g_other_ip6);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     const DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
@@ -3745,14 +3750,14 @@ void test_a_packet_for_a_tentative_address_is_dropped(void)
 // A header that only the destination reads is an error in a packet for this node alone.
 void test_a_malformed_extension_header_is_an_error_of_a_packet_for_this_node(void)
 {
-    static const uint8_t headers[] = {IDEMIP_IP6_NH_HOPOPT, IDEMIP_IP6_NH_DSTOPTS};
-    for (size_t i = 0u; i < sizeof headers; i++)
+    static const embed_u8 headers[] = {IDEMIP_IP6_NH_HOPOPT, IDEMIP_IP6_NH_DSTOPTS};
+    for (embed_word i = 0u; i < EMBED_SIZEOF(headers); i++)
     {
         for (int local = 0; local < 2; local++)
         {
-            const size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-            const size_t at = build_ip6(g_frame, off, headers[i], g_remote_ip6, local ? g_local_ip6 : g_other_ip6,
-                                        IDEMIP_IP6_EXT_UNIT);
+            const embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+            const embed_word at = build_ip6(g_frame, off, headers[i], g_remote_ip6, local ? g_local_ip6 : g_other_ip6,
+                                            IDEMIP_IP6_EXT_UNIT);
             mmgr_buf_zero(g_frame + at, IDEMIP_IP6_EXT_UNIT);
             g_frame[at + IDEMIP_IP6_EXT_OFF_NEXT_HDR] = IDEMIP_IP6_NH_UDP;
             g_frame[at + 2u] = IDEMIP_IP6_OPT_PADN;
@@ -3770,10 +3775,10 @@ void test_a_malformed_extension_header_is_an_error_of_a_packet_for_this_node(voi
 // group here is all-nodes, and the frame has the address of this interface.
 void test_a_multicast_packet_in_a_unicast_frame_is_not_dropped(void)
 {
-    static const uint8_t all_nodes[IDEMIP_IP6_ADDR_LEN] = {0xFFu, 0x02u, 0u, 0u, 0u, 0u, 0u, 0u,
-                                                           0u,    0u,    0u, 0u, 0u, 0u, 0u, 0x01u};
-    const size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    const size_t at = build_ip6(g_frame, off, 253u, g_remote_ip6, all_nodes, 8u);
+    static const embed_u8 all_nodes[IDEMIP_IP6_ADDR_LEN] = {0xFFu, 0x02u, 0u, 0u, 0u, 0u, 0u, 0u,
+                                                            0u,    0u,    0u, 0u, 0u, 0u, 0u, 0x01u};
+    const embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    const embed_word at = build_ip6(g_frame, off, 253u, g_remote_ip6, all_nodes, 8u);
     mmgr_buf_zero(g_frame + at, 8u);
     input(work_a, at + 8u, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_NOT_EQUAL_INT(IDEMIP_DISPATCH_DROP_IP_ADDRESS, IDEMIP_DISPATCH_IO(work_a)->drop);
@@ -3787,16 +3792,21 @@ void test_a_multicast_packet_in_a_unicast_frame_is_not_dropped(void)
 // exceeded". The header here has no fault, and the payload that it names is missing.
 void test_an_ipv6_payload_length_past_the_frame_is_a_truncated_packet(void)
 {
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    size_t ip = off;
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    embed_word ip = off;
     off = build_ip6(g_frame, off, IDEMIP_IP6_NH_UDP, g_remote_ip6, g_local_ip6, IDEMIP_UDP_HDR_LEN);
-    size_t end = build_udp(g_frame, off, 4000u, 4001u, 0u);
+    embed_word end = build_udp(g_frame, off, 4000u, 4001u, 0u);
     seal_udp6(g_frame, off, g_remote_ip6, g_local_ip6);
-    idemip_ip6_set_payload_len(g_frame + ip, 4000u);
-    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_IP_HEADER, IDEMIP_DISPATCH_IO(work_a)->drop);
-    TEST_ASSERT_EQUAL_UINT32_MESSAGE(1u, ctr(IDEMIP_STAT_IP6_IN_TRUNCATED_PKTS),
-                                     "ipSystemStatsInTruncatedPkts counted nothing");
+    // With the header, the second length passes 65535.
+    static const embed_u16 lens[] = {4000u, 0xFFE8u};
+    for (embed_u32 i = 0u; i < 2u; i++)
+    {
+        idemip_ip6_set_payload_len(g_frame + ip, lens[i]);
+        input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_IP_HEADER, IDEMIP_DISPATCH_IO(work_a)->drop);
+        TEST_ASSERT_EQUAL_UINT32_MESSAGE(i + 1u, ctr(IDEMIP_STAT_IP6_IN_TRUNCATED_PKTS),
+                                         "ipSystemStatsInTruncatedPkts counted nothing");
+    }
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, ctr(IDEMIP_STAT_IP6_IN_HDR_ERRORS),
                                      "a truncated frame was counted as a header error");
 }
@@ -3807,15 +3817,15 @@ void test_an_ipv6_payload_length_past_the_frame_is_a_truncated_packet(void)
 // RFC 4293 sec 5: "Octets from datagrams counted in ipSystemStatsInMcastPkts MUST be counted here."
 void test_ipv6_octets_count_as_rfc_4293_has_them(void)
 {
-    const size_t ip = IDEMIP_ETH_HDR_LEN;
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    size_t end = build_ip6_echo6(g_frame, off, IDEMIP_ICMP6_ECHO_REQUEST);
-    const uint32_t total = (uint32_t)(end - ip);
+    const embed_word ip = IDEMIP_ETH_HDR_LEN;
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    embed_word end = build_ip6_echo6(g_frame, off, IDEMIP_ICMP6_ECHO_REQUEST);
+    const embed_u32 total = (embed_u32)(end - ip);
     input(work_a, end + 6u, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_UINT32(total, ctr(IDEMIP_STAT_IP6_IN_OCTETS));
     TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_IP6_IN_MCAST_OCTETS));
 
-    input(work_a, end - 1u, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    input(work_a, (embed_word)(end - 1u), 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_UINT32((2u * total) - 1u, ctr(IDEMIP_STAT_IP6_IN_OCTETS));
     input(work_a, ip + 5u, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_UINT32((2u * total) + 4u, ctr(IDEMIP_STAT_IP6_IN_OCTETS));
@@ -3830,12 +3840,12 @@ void test_ipv6_octets_count_as_rfc_4293_has_them(void)
 // misstates, so nothing here was truncated.
 void test_an_ipv6_version_that_is_not_six_is_a_header_error(void)
 {
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    size_t ip = off;
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    embed_word ip = off;
     off = build_ip6(g_frame, off, IDEMIP_IP6_NH_UDP, g_remote_ip6, g_local_ip6, IDEMIP_UDP_HDR_LEN);
-    size_t end = build_udp(g_frame, off, 4000u, 4001u, 0u);
+    embed_word end = build_udp(g_frame, off, 4000u, 4001u, 0u);
     seal_udp6(g_frame, off, g_remote_ip6, g_local_ip6);
-    g_frame[ip] = (uint8_t)((g_frame[ip] & 0x0Fu) | 0x40u);
+    g_frame[ip] = (embed_u8)((g_frame[ip] & 0x0Fu) | 0x40u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_IP_HEADER, IDEMIP_DISPATCH_IO(work_a)->drop);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(1u, ctr(IDEMIP_STAT_IP6_IN_HDR_ERRORS),
@@ -3848,9 +3858,9 @@ void test_an_ipv6_version_that_is_not_six_is_a_header_error(void)
 // Version to disagree with and nothing but the length to report.
 void test_a_frame_too_short_for_the_ipv6_header_is_a_truncated_packet(void)
 {
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
     (void)build_ip6(g_frame, off, IDEMIP_IP6_NH_UDP, g_remote_ip6, g_local_ip6, 0u);
-    input(work_a, off + (size_t)IDEMIP_IPV6_HDR_LEN - 1u, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    input(work_a, off + (embed_word)IDEMIP_IPV6_HDR_LEN - 1u, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_IP_HEADER, IDEMIP_DISPATCH_IO(work_a)->drop);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(1u, ctr(IDEMIP_STAT_IP6_IN_TRUNCATED_PKTS),
                                      "ipSystemStatsInTruncatedPkts counted nothing");
@@ -3862,17 +3872,17 @@ void test_a_frame_too_short_for_the_ipv6_header_is_a_truncated_packet(void)
 // counted before the destination decides anything. A unicast packet is not counted by it at all.
 void test_a_multicast_destination_counts_an_ipv6_multicast_arrival(void)
 {
-    static const uint8_t unjoined[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x42};
+    static const embed_u8 unjoined[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x42};
 
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
     off = build_ip6(g_frame, off, IDEMIP_IP6_NH_UDP, g_remote_ip6, unjoined, IDEMIP_UDP_HDR_LEN);
-    size_t end = build_udp(g_frame, off, 4000u, 4001u, 0u);
+    embed_word end = build_udp(g_frame, off, 4000u, 4001u, 0u);
     seal_udp6(g_frame, off, g_remote_ip6, unjoined);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(1u, ctr(IDEMIP_STAT_IP6_IN_MCAST_PKTS),
                                      "ipSystemStatsInMcastPkts counted nothing for a group not joined");
 
-    off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
     off = build_ip6(g_frame, off, IDEMIP_IP6_NH_UDP, g_remote_ip6, g_local_ip6, IDEMIP_UDP_HDR_LEN);
     end = build_udp(g_frame, off, 4000u, 4001u, 0u);
     seal_udp6(g_frame, off, g_remote_ip6, g_local_ip6);
@@ -3900,12 +3910,12 @@ void test_the_solicited_node_address_of_our_own_is_local(void)
     up->bind_args.pin = 0u;
     UdpPcb.bind(udp_mem);
 
-    uint8_t solicited[IDEMIP_IP6_ADDR_LEN];
+    embed_u8 solicited[IDEMIP_IP6_ADDR_LEN];
     idemip_ip6_addr_solicited(solicited, g_local_ip6);
 
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
     off = build_ip6(g_frame, off, IDEMIP_IP6_NH_UDP, g_remote_ip6, solicited, IDEMIP_UDP_HDR_LEN);
-    size_t end = build_udp(g_frame, off, 4000u, 4001u, 0u);
+    embed_word end = build_udp(g_frame, off, 4000u, 4001u, 0u);
     seal_udp6(g_frame, off, g_remote_ip6, solicited);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_TRUE_MESSAGE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u,
@@ -3913,11 +3923,11 @@ void test_the_solicited_node_address_of_our_own_is_local(void)
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_FORWARD) == 0u);
 
     // The solicited-node address of an address this node does not hold is not.
-    uint8_t other[IDEMIP_IP6_ADDR_LEN];
+    embed_u8 other[IDEMIP_IP6_ADDR_LEN];
     EMBED_CALL(proxim.read, ProximusCfg, .dst = other, .at = g_local_ip6, .size = IDEMIP_IP6_ADDR_LEN);
-    other[IDEMIP_IP6_ADDR_LEN - 1u] = (uint8_t)(other[IDEMIP_IP6_ADDR_LEN - 1u] ^ 0x5Au);
+    other[IDEMIP_IP6_ADDR_LEN - 1u] = (embed_u8)(other[IDEMIP_IP6_ADDR_LEN - 1u] ^ 0x5Au);
     idemip_ip6_addr_solicited(solicited, other);
-    off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
     off = build_ip6(g_frame, off, IDEMIP_IP6_NH_UDP, g_remote_ip6, solicited, IDEMIP_UDP_HDR_LEN);
     end = build_udp(g_frame, off, 4000u, 4001u, 0u);
     seal_udp6(g_frame, off, g_remote_ip6, solicited);
@@ -3933,10 +3943,10 @@ void test_the_solicited_node_address_of_our_own_is_local(void)
 // is what it already does for an RFC 826 packet and acd.
 
 // The ICMPv6 header of a message with a zeroed body, at the offset the body starts.
-static size_t build_icmp6_msg(uint8_t *f, size_t off, uint8_t type, const uint8_t *src, const uint8_t *dst,
-                              size_t msg_len)
+static embed_word build_icmp6_msg(embed_u8 *f, embed_word off, embed_u8 type, const embed_u8 *src, const embed_u8 *dst,
+                                  embed_word msg_len)
 {
-    size_t ip = off;
+    embed_word ip = off;
     // RFC 2710 sec 3: "All MLD messages described in this document are sent with a link-local IPv6
     // Source Address, an IPv6 Hop Limit of 1, and an IPv6 Router Alert option [RTR-ALERT] in a
     // Hop-by-Hop Options header." RFC 9777 sec 5 says the same of MLDv2. The header here is eight
@@ -3975,7 +3985,7 @@ static size_t build_icmp6_msg(uint8_t *f, size_t off, uint8_t type, const uint8_
     return off;
 }
 
-static void seal_icmp6(uint8_t *f, size_t off, size_t msg_len, const uint8_t *src, const uint8_t *dst)
+static void seal_icmp6(embed_u8 *f, embed_word off, embed_word msg_len, const embed_u8 *src, const embed_u8 *dst)
 {
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = f + off + IDEMIP_ICMP6_OFF_CKSUM, .val = 0u,
                .width = MMGR_ENDIAN_16);
@@ -3995,14 +4005,14 @@ void test_a_deprecated_address_takes_datagrams_and_an_invalid_one_does_not(void)
         .addr = g_other_ip6, .preferred_s = 30u, .valid_s = 60u, .state = IDEMIP_NETIF_ADDR6_PREFERRED};
     Netif.add_addr6(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ni->status);
-    static const uint32_t at_ms[3] = {1000u, 31000u, 61000u};
+    static const embed_u32 at_ms[3] = {1000u, 31000u, 61000u};
     for (unsigned i = 0u; i < 3u; i++)
     {
         ni->now_ms = at_ms[i];
         Netif.tick(netif_mem);
-        const size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-        const size_t msg = build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_ECHO_REQUEST, g_remote_ip6, g_other_ip6,
-                                           IDEMIP_ICMP6_ECHO_HDR_LEN);
+        const embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+        const embed_word msg = build_icmp6_msg(g_frame, off, (embed_u8)IDEMIP_ICMP6_ECHO_REQUEST, g_remote_ip6,
+                                               g_other_ip6, IDEMIP_ICMP6_ECHO_HDR_LEN);
         seal_icmp6(g_frame, msg, IDEMIP_ICMP6_ECHO_HDR_LEN, g_remote_ip6, g_other_ip6);
         input(work_a, msg + IDEMIP_ICMP6_ECHO_HDR_LEN, 0u, IDEMIP_DISPATCH_DESC_NONE);
         const DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
@@ -4023,12 +4033,12 @@ void test_a_deprecated_address_takes_datagrams_and_an_invalid_one_does_not(void)
 // Neighbor Advertisement, which nothing can do if the solicitation never leaves the receive path.
 void test_a_neighbor_solicitation_reaches_the_neighbor_discovery_module(void)
 {
-    uint8_t solicited[IDEMIP_IP6_ADDR_LEN];
+    embed_u8 solicited[IDEMIP_IP6_ADDR_LEN];
     idemip_ip6_addr_solicited(solicited, g_local_ip6);
 
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    size_t msg = build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_NEIGHBOR_SOLICIT, g_remote_ip6, solicited,
-                                 IDEMIP_ICMP6_NS_HDR_LEN);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    embed_word msg = build_icmp6_msg(g_frame, off, (embed_u8)IDEMIP_ICMP6_NEIGHBOR_SOLICIT, g_remote_ip6, solicited,
+                                     IDEMIP_ICMP6_NS_HDR_LEN);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = g_frame + msg + IDEMIP_ICMP6_OFF_NS_TARGET, .at = g_local_ip6,
                .size = IDEMIP_IP6_ADDR_LEN);
     seal_icmp6(g_frame, msg, IDEMIP_ICMP6_NS_HDR_LEN, g_remote_ip6, solicited);
@@ -4050,23 +4060,23 @@ void test_a_neighbor_solicitation_reaches_the_neighbor_discovery_module(void)
     // "formed by taking the low-order 24 bits of an address ... and appending those bits to the
     // prefix FF02:0:0:0:0:1:FF00::/104". Dispatch walks the interface's addresses and compares each
     // one's against the destination, so this unit is the whole of that decision.
-    static const uint8_t prefix[13] = {0xFF, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01, 0xFF};
+    static const embed_u8 prefix[13] = {0xFF, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01, 0xFF};
     Ip6AddrIo *i6 = IDEMIP_IP6_ADDR_IO(ip6_addr_mem);
     i6->solicited_args.addr = g_local_ip6;
     Ip6Addr.solicited(ip6_addr_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, i6->status);
     TEST_ASSERT_EQUAL_UINT8_ARRAY_MESSAGE(solicited, i6->solicited, IDEMIP_IP6_ADDR_LEN,
                                           "the address the case addressed is not this node's solicited-node one");
-    TEST_ASSERT_EQUAL_UINT8_ARRAY(prefix, i6->solicited, sizeof prefix);
-    TEST_ASSERT_EQUAL_UINT8_ARRAY(g_local_ip6 + IDEMIP_IP6_ADDR_LEN - 3u, i6->solicited + sizeof prefix, 3u);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(prefix, i6->solicited, EMBED_SIZEOF(prefix));
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(g_local_ip6 + IDEMIP_IP6_ADDR_LEN - 3u, i6->solicited + EMBED_SIZEOF(prefix), 3u);
 }
 
 // RFC 4861 sec 4.4, the reply to the above, which sec 7.2.5 feeds to the Neighbor Cache.
 void test_a_neighbor_advertisement_reaches_the_neighbor_discovery_module(void)
 {
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    size_t msg = build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_NEIGHBOR_ADVERT, g_remote_ip6, g_local_ip6,
-                                 IDEMIP_ICMP6_NA_HDR_LEN);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    embed_word msg = build_icmp6_msg(g_frame, off, (embed_u8)IDEMIP_ICMP6_NEIGHBOR_ADVERT, g_remote_ip6, g_local_ip6,
+                                     IDEMIP_ICMP6_NA_HDR_LEN);
     g_frame[msg + IDEMIP_ICMP6_OFF_NA_FLAGS] = IDEMIP_ICMP6_NA_FLAG_S | IDEMIP_ICMP6_NA_FLAG_O;
     EMBED_CALL(proxim.read, ProximusCfg, .dst = g_frame + msg + IDEMIP_ICMP6_OFF_NA_TARGET, .at = g_remote_ip6,
                .size = IDEMIP_IP6_ADDR_LEN);
@@ -4083,15 +4093,16 @@ void test_a_neighbor_advertisement_reaches_the_neighbor_discovery_module(void)
 // Prefix Information sec 4.6.2 defines, so the message is built with one.
 void test_a_router_advertisement_carrying_a_prefix_option_reaches_the_module(void)
 {
-    size_t opt = (size_t)IDEMIP_ICMP6_ND_OPT_PREFIX_LEN << IDEMIP_ICMP6_ND_OPT_UNIT_SHIFT;
-    size_t len = (size_t)IDEMIP_ICMP6_RA_HDR_LEN + opt;
+    embed_word opt = (embed_word)IDEMIP_ICMP6_ND_OPT_PREFIX_LEN << IDEMIP_ICMP6_ND_OPT_UNIT_SHIFT;
+    embed_word len = (embed_word)IDEMIP_ICMP6_RA_HDR_LEN + opt;
 
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    size_t msg = build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_ROUTER_ADVERT, g_remote_ip6, g_local_ip6, len);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    embed_word msg =
+        build_icmp6_msg(g_frame, off, (embed_u8)IDEMIP_ICMP6_ROUTER_ADVERT, g_remote_ip6, g_local_ip6, len);
     g_frame[msg + IDEMIP_ICMP6_OFF_RA_CUR_HOP] = 64u;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + msg + IDEMIP_ICMP6_OFF_RA_LIFETIME, .val = 1800u,
                .width = MMGR_ENDIAN_16);
-    uint8_t *o = g_frame + msg + IDEMIP_ICMP6_RA_HDR_LEN;
+    embed_u8 *o = g_frame + msg + IDEMIP_ICMP6_RA_HDR_LEN;
     o[IDEMIP_ICMP6_ND_OPT_OFF_TYPE] = IDEMIP_ICMP6_ND_OPT_PREFIX;
     o[IDEMIP_ICMP6_ND_OPT_OFF_LEN] = IDEMIP_ICMP6_ND_OPT_PREFIX_LEN;
     o[IDEMIP_ICMP6_ND_OPT_OFF_PREFIX_LEN] = 64u;
@@ -4112,9 +4123,9 @@ void test_a_router_advertisement_carrying_a_prefix_option_reaches_the_module(voi
 // General Query.
 void test_an_mld_query_reaches_the_group_module(void)
 {
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    size_t msg = build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_MLD_QUERY, g_remote_ll6, g_local_ip6,
-                                 IDEMIP_ICMP6_MLD_MSG_LEN);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    embed_word msg = build_icmp6_msg(g_frame, off, (embed_u8)IDEMIP_ICMP6_MLD_QUERY, g_remote_ll6, g_local_ip6,
+                                     IDEMIP_ICMP6_MLD_MSG_LEN);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + msg + IDEMIP_ICMP6_OFF_MLD_MAX_RESP, .val = 10000u,
                .width = MMGR_ENDIAN_16);
     seal_icmp6(g_frame, msg, IDEMIP_ICMP6_MLD_MSG_LEN, g_remote_ll6, g_local_ip6);
@@ -4128,11 +4139,12 @@ void test_an_mld_query_reaches_the_group_module(void)
 }
 
 // A Query to this node from a link-local source, msg_len octets long, sealed. Returns its end.
-static size_t build_mld_query(size_t msg_len, uint16_t nsrc)
+static embed_word build_mld_query(embed_word msg_len, embed_u16 nsrc)
 {
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    size_t msg = build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_MLD_QUERY, g_remote_ll6, g_local_ip6, msg_len);
-    if (msg_len >= (size_t)IDEMIP_ICMP6_MLD2_QUERY_LEN)
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    embed_word msg =
+        build_icmp6_msg(g_frame, off, (embed_u8)IDEMIP_ICMP6_MLD_QUERY, g_remote_ll6, g_local_ip6, msg_len);
+    if (msg_len >= (embed_word)IDEMIP_ICMP6_MLD2_QUERY_LEN)
     {
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + msg + IDEMIP_ICMP6_OFF_MLD2_NSRC, .val = nsrc,
                    .width = MMGR_ENDIAN_16);
@@ -4147,10 +4159,10 @@ static size_t build_mld_query(size_t msg_len, uint16_t nsrc)
 // these checks fail, the packet is dropped."
 void test_an_mld_query_without_hop_limit_1_or_a_router_alert_is_dropped(void)
 {
-    const size_t ip = IDEMIP_ETH_HDR_LEN;
-    const size_t hbh = ip + IDEMIP_IPV6_HDR_LEN;
+    const embed_word ip = IDEMIP_ETH_HDR_LEN;
+    const embed_word hbh = ip + IDEMIP_IPV6_HDR_LEN;
 
-    size_t end = build_mld_query(IDEMIP_ICMP6_MLD_MSG_LEN, 0u);
+    embed_word end = build_mld_query(IDEMIP_ICMP6_MLD_MSG_LEN, 0u);
     idemip_ip6_set_hop_limit(g_frame + ip, 2u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_DROP_IP_HEADER, IDEMIP_DISPATCH_IO(work_a)->drop,
@@ -4169,9 +4181,9 @@ void test_an_mld_query_without_hop_limit_1_or_a_router_alert_is_dropped(void)
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) == 0u);
 
     // sec 6.2 puts the checks on a Query alone, so a Report with no Router Alert still reaches the table.
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    size_t msg = build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_MLD_REPORT, g_remote_ll6, g_local_ip6,
-                                 IDEMIP_ICMP6_MLD_MSG_LEN);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    embed_word msg = build_icmp6_msg(g_frame, off, (embed_u8)IDEMIP_ICMP6_MLD_REPORT, g_remote_ll6, g_local_ip6,
+                                     IDEMIP_ICMP6_MLD_MSG_LEN);
     g_frame[hbh + 2u] = IDEMIP_IP6_OPT_PADN;
     seal_icmp6(g_frame, msg, IDEMIP_ICMP6_MLD_MSG_LEN, g_remote_ll6, g_local_ip6);
     input(work_a, msg + IDEMIP_ICMP6_MLD_MSG_LEN, 0u, IDEMIP_DISPATCH_DESC_NONE);
@@ -4184,7 +4196,7 @@ void test_an_mld_query_without_hop_limit_1_or_a_router_alert_is_dropped(void)
 // shorter than they need is short too.
 void test_an_mld_query_of_a_length_rfc_9777_does_not_define_is_ignored(void)
 {
-    size_t end = build_mld_query(26u, 0u);
+    embed_word end = build_mld_query(26u, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_DROP_SHORT, IDEMIP_DISPATCH_IO(work_a)->drop,
                                   "a Query of length 26 octets was taken");
@@ -4195,7 +4207,7 @@ void test_an_mld_query_of_a_length_rfc_9777_does_not_define_is_ignored(void)
                                   "a Query short of the source it names was taken");
     TEST_ASSERT_EQUAL_UINT32(2u, ctr(IDEMIP_STAT_ICMP6_IN_ERRORS));
 
-    end = build_mld_query((size_t)IDEMIP_ICMP6_MLD2_QUERY_LEN + IDEMIP_IP6_ADDR_LEN, 1u);
+    end = build_mld_query((embed_word)IDEMIP_ICMP6_MLD2_QUERY_LEN + IDEMIP_IP6_ADDR_LEN, 1u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, IDEMIP_DISPATCH_IO(work_a)->drop);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_GROUP, IDEMIP_DISPATCH_IO(work_a)->pcb_kind);
@@ -4215,16 +4227,16 @@ void test_an_mld_query_of_a_length_rfc_9777_does_not_define_is_ignored(void)
 // RFC 4890 sec 4.3.3: "Link-local multicast receiver notification messages (must have link- local source address)"
 void test_an_mld_query_or_report_from_a_source_that_is_not_link_local_is_dropped(void)
 {
-    static const uint8_t unspecified[IDEMIP_IP6_ADDR_LEN] = {0};
-    const uint8_t *const sources[2] = {g_remote_ip6, unspecified};
-    const uint8_t types[2] = {(uint8_t)IDEMIP_ICMP6_MLD_QUERY, (uint8_t)IDEMIP_ICMP6_MLD_REPORT};
+    static const embed_u8 unspecified[IDEMIP_IP6_ADDR_LEN] = {0};
+    const embed_u8 *const sources[2] = {g_remote_ip6, unspecified};
+    const embed_u8 types[2] = {(embed_u8)IDEMIP_ICMP6_MLD_QUERY, (embed_u8)IDEMIP_ICMP6_MLD_REPORT};
 
-    for (size_t s = 0u; s < 2u; s++)
+    for (embed_word s = 0u; s < 2u; s++)
     {
-        for (size_t t = 0u; t < 2u; t++)
+        for (embed_word t = 0u; t < 2u; t++)
         {
-            size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-            size_t msg = build_icmp6_msg(g_frame, off, types[t], sources[s], g_local_ip6, IDEMIP_ICMP6_MLD_MSG_LEN);
+            embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+            embed_word msg = build_icmp6_msg(g_frame, off, types[t], sources[s], g_local_ip6, IDEMIP_ICMP6_MLD_MSG_LEN);
             seal_icmp6(g_frame, msg, IDEMIP_ICMP6_MLD_MSG_LEN, sources[s], g_local_ip6);
             input(work_a, msg + IDEMIP_ICMP6_MLD_MSG_LEN, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
@@ -4234,9 +4246,9 @@ void test_an_mld_query_or_report_from_a_source_that_is_not_link_local_is_dropped
         }
     }
 
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    size_t msg = build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_MLD_DONE, g_remote_ip6, g_local_ip6,
-                                 IDEMIP_ICMP6_MLD_MSG_LEN);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    embed_word msg = build_icmp6_msg(g_frame, off, (embed_u8)IDEMIP_ICMP6_MLD_DONE, g_remote_ip6, g_local_ip6,
+                                     IDEMIP_ICMP6_MLD_MSG_LEN);
     seal_icmp6(g_frame, msg, IDEMIP_ICMP6_MLD_MSG_LEN, g_remote_ip6, g_local_ip6);
     input(work_a, msg + IDEMIP_ICMP6_MLD_MSG_LEN, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, IDEMIP_DISPATCH_IO(work_a)->drop);
@@ -4246,31 +4258,31 @@ void test_an_mld_query_or_report_from_a_source_that_is_not_link_local_is_dropped
 // dispatch counts them on that path.
 void test_every_neighbor_discovery_and_listener_type_counts_by_its_type(void)
 {
-    uint8_t solicited[IDEMIP_IP6_ADDR_LEN];
+    embed_u8 solicited[IDEMIP_IP6_ADDR_LEN];
     idemip_ip6_addr_solicited(solicited, g_local_ip6);
 
     static const struct
     {
-        uint8_t type;
-        size_t len;
+        embed_u8 type;
+        embed_word len;
     } table[] = {
-        {(uint8_t)IDEMIP_ICMP6_ROUTER_SOLICIT, (size_t)IDEMIP_ICMP6_RS_HDR_LEN},
-        {(uint8_t)IDEMIP_ICMP6_ROUTER_ADVERT, (size_t)IDEMIP_ICMP6_RA_HDR_LEN},
-        {(uint8_t)IDEMIP_ICMP6_NEIGHBOR_SOLICIT, (size_t)IDEMIP_ICMP6_NS_HDR_LEN},
-        {(uint8_t)IDEMIP_ICMP6_NEIGHBOR_ADVERT, (size_t)IDEMIP_ICMP6_NA_HDR_LEN},
-        {(uint8_t)IDEMIP_ICMP6_REDIRECT, (size_t)IDEMIP_ICMP6_RD_HDR_LEN},
-        {(uint8_t)IDEMIP_ICMP6_MLD_QUERY, (size_t)IDEMIP_ICMP6_MLD_MSG_LEN},
-        {(uint8_t)IDEMIP_ICMP6_MLD_REPORT, (size_t)IDEMIP_ICMP6_MLD_MSG_LEN},
-        {(uint8_t)IDEMIP_ICMP6_MLD_DONE, (size_t)IDEMIP_ICMP6_MLD_MSG_LEN},
+        {(embed_u8)IDEMIP_ICMP6_ROUTER_SOLICIT, (embed_word)IDEMIP_ICMP6_RS_HDR_LEN},
+        {(embed_u8)IDEMIP_ICMP6_ROUTER_ADVERT, (embed_word)IDEMIP_ICMP6_RA_HDR_LEN},
+        {(embed_u8)IDEMIP_ICMP6_NEIGHBOR_SOLICIT, (embed_word)IDEMIP_ICMP6_NS_HDR_LEN},
+        {(embed_u8)IDEMIP_ICMP6_NEIGHBOR_ADVERT, (embed_word)IDEMIP_ICMP6_NA_HDR_LEN},
+        {(embed_u8)IDEMIP_ICMP6_REDIRECT, (embed_word)IDEMIP_ICMP6_RD_HDR_LEN},
+        {(embed_u8)IDEMIP_ICMP6_MLD_QUERY, (embed_word)IDEMIP_ICMP6_MLD_MSG_LEN},
+        {(embed_u8)IDEMIP_ICMP6_MLD_REPORT, (embed_word)IDEMIP_ICMP6_MLD_MSG_LEN},
+        {(embed_u8)IDEMIP_ICMP6_MLD_DONE, (embed_word)IDEMIP_ICMP6_MLD_MSG_LEN},
     };
 
-    for (size_t i = 0u; i < sizeof table / sizeof table[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(table) / EMBED_SIZEOF(table[0]); i++)
     {
-        const uint8_t *dst = (table[i].type == (uint8_t)IDEMIP_ICMP6_NEIGHBOR_SOLICIT) ? solicited : g_local_ip6;
-        const uint8_t *src = idemip_icmp6_is_mld(table[i].type) ? g_remote_ll6 : g_remote_ip6;
-        size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-        size_t msg = build_icmp6_msg(g_frame, off, table[i].type, src, dst, table[i].len);
-        if (table[i].type == (uint8_t)IDEMIP_ICMP6_NEIGHBOR_SOLICIT)
+        const embed_u8 *dst = (table[i].type == (embed_u8)IDEMIP_ICMP6_NEIGHBOR_SOLICIT) ? solicited : g_local_ip6;
+        const embed_u8 *src = idemip_icmp6_is_mld(table[i].type) ? g_remote_ll6 : g_remote_ip6;
+        embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+        embed_word msg = build_icmp6_msg(g_frame, off, table[i].type, src, dst, table[i].len);
+        if (table[i].type == (embed_u8)IDEMIP_ICMP6_NEIGHBOR_SOLICIT)
         {
             EMBED_CALL(proxim.read, ProximusCfg, .dst = g_frame + msg + IDEMIP_ICMP6_OFF_NS_TARGET, .at = g_local_ip6,
                        .size = IDEMIP_IP6_ADDR_LEN);
@@ -4290,17 +4302,17 @@ void test_every_neighbor_discovery_and_listener_type_counts_by_its_type(void)
 // RFC 4443 sec 3.2 Packet Too Big, which RFC 8201 Path MTU Discovery runs on, counts by its type (RFC 4293 sec 5).
 void test_a_packet_too_big_counts_by_its_type(void)
 {
-    const size_t quoted = (size_t)IDEMIP_IPV6_HDR_LEN + (size_t)IDEMIP_UDP_HDR_LEN;
-    const size_t msg_len = (size_t)IDEMIP_ICMP6_ERR_HDR_LEN + quoted;
+    const embed_word quoted = (embed_word)IDEMIP_IPV6_HDR_LEN + (embed_word)IDEMIP_UDP_HDR_LEN;
+    const embed_word msg_len = (embed_word)IDEMIP_ICMP6_ERR_HDR_LEN + quoted;
 
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    size_t msg =
-        build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_PACKET_TOO_BIG, g_remote_ip6, g_local_ip6, msg_len);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    embed_word msg =
+        build_icmp6_msg(g_frame, off, (embed_u8)IDEMIP_ICMP6_PACKET_TOO_BIG, g_remote_ip6, g_local_ip6, msg_len);
     // sec 3.2's MTU field, and the invoking packet the error quotes: a datagram this node sent.
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + msg + IDEMIP_ICMP6_OFF_MTU, .val = 1280u,
                .width = MMGR_ENDIAN_32);
-    size_t q = build_ip6(g_frame, msg + IDEMIP_ICMP6_ERR_HDR_LEN, IDEMIP_IP6_NH_UDP, g_local_ip6, g_remote_ip6,
-                         IDEMIP_UDP_HDR_LEN);
+    embed_word q = build_ip6(g_frame, msg + IDEMIP_ICMP6_ERR_HDR_LEN, IDEMIP_IP6_NH_UDP, g_local_ip6, g_remote_ip6,
+                             IDEMIP_UDP_HDR_LEN);
     (void)build_udp(g_frame, q, 4000u, 4001u, 0u);
     seal_icmp6(g_frame, msg, msg_len, g_remote_ip6, g_local_ip6);
     input(work_a, msg + msg_len, 0u, IDEMIP_DISPATCH_DESC_NONE);
@@ -4320,28 +4332,28 @@ void test_the_remaining_icmp6_error_types_count_by_their_types(void)
 {
     static const struct
     {
-        uint8_t type;
+        embed_u8 type;
         const char *name;
     } rows[] = {
-        {(uint8_t)IDEMIP_ICMP6_TIME_EXCEEDED, "Time Exceeded"},
-        {(uint8_t)IDEMIP_ICMP6_PARAMETER_PROBLEM, "Parameter Problem"},
+        {(embed_u8)IDEMIP_ICMP6_TIME_EXCEEDED, "Time Exceeded"},
+        {(embed_u8)IDEMIP_ICMP6_PARAMETER_PROBLEM, "Parameter Problem"},
     };
 
-    for (size_t r = 0; r < sizeof rows / sizeof rows[0]; r++)
+    for (embed_word r = 0; r < EMBED_SIZEOF(rows) / EMBED_SIZEOF(rows[0]); r++)
     {
         // Each row starts from the state setUp built, so the counts below are this message's alone.
         wire_units();
         Dispatch.clear(work_a);
         bind_all(work_a);
         if_untagged(work_a, 0u);
-        mmgr_buf_zero(g_frame, sizeof g_frame);
+        mmgr_buf_zero(g_frame, EMBED_SIZEOF(g_frame));
 
-        const size_t quoted = (size_t)IDEMIP_IPV6_HDR_LEN + (size_t)IDEMIP_UDP_HDR_LEN;
-        const size_t msg_len = (size_t)IDEMIP_ICMP6_ERR_HDR_LEN + quoted;
-        const size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-        const size_t msg = build_icmp6_msg(g_frame, off, rows[r].type, g_remote_ip6, g_local_ip6, msg_len);
-        const size_t q = build_ip6(g_frame, msg + IDEMIP_ICMP6_ERR_HDR_LEN, IDEMIP_IP6_NH_UDP, g_local_ip6,
-                                   g_remote_ip6, IDEMIP_UDP_HDR_LEN);
+        const embed_word quoted = (embed_word)IDEMIP_IPV6_HDR_LEN + (embed_word)IDEMIP_UDP_HDR_LEN;
+        const embed_word msg_len = (embed_word)IDEMIP_ICMP6_ERR_HDR_LEN + quoted;
+        const embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+        const embed_word msg = build_icmp6_msg(g_frame, off, rows[r].type, g_remote_ip6, g_local_ip6, msg_len);
+        const embed_word q = build_ip6(g_frame, msg + IDEMIP_ICMP6_ERR_HDR_LEN, IDEMIP_IP6_NH_UDP, g_local_ip6,
+                                       g_remote_ip6, IDEMIP_UDP_HDR_LEN);
         (void)build_udp(g_frame, q, 4000u, 4001u, 0u);
         seal_icmp6(g_frame, msg, msg_len, g_remote_ip6, g_local_ip6);
         input(work_a, msg + msg_len, 0u, IDEMIP_DISPATCH_DESC_NONE);
@@ -4357,15 +4369,15 @@ void test_the_remaining_icmp6_error_types_count_by_their_types(void)
 // but the one of its type.
 void test_a_prohibited_destination_unreachable_counts_by_its_type(void)
 {
-    const size_t quoted = (size_t)IDEMIP_IPV6_HDR_LEN + (size_t)IDEMIP_UDP_HDR_LEN;
-    const size_t msg_len = (size_t)IDEMIP_ICMP6_ERR_HDR_LEN + quoted;
+    const embed_word quoted = (embed_word)IDEMIP_IPV6_HDR_LEN + (embed_word)IDEMIP_UDP_HDR_LEN;
+    const embed_word msg_len = (embed_word)IDEMIP_ICMP6_ERR_HDR_LEN + quoted;
 
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    size_t msg =
-        build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, g_remote_ip6, g_local_ip6, msg_len);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    embed_word msg =
+        build_icmp6_msg(g_frame, off, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, g_remote_ip6, g_local_ip6, msg_len);
     g_frame[msg + IDEMIP_ICMP6_OFF_CODE] = IDEMIP_ICMP6_DU_PROHIBITED;
-    size_t q = build_ip6(g_frame, msg + IDEMIP_ICMP6_ERR_HDR_LEN, IDEMIP_IP6_NH_UDP, g_local_ip6, g_remote_ip6,
-                         IDEMIP_UDP_HDR_LEN);
+    embed_word q = build_ip6(g_frame, msg + IDEMIP_ICMP6_ERR_HDR_LEN, IDEMIP_IP6_NH_UDP, g_local_ip6, g_remote_ip6,
+                             IDEMIP_UDP_HDR_LEN);
     (void)build_udp(g_frame, q, 4000u, 4001u, 0u);
     seal_icmp6(g_frame, msg, msg_len, g_remote_ip6, g_local_ip6);
     input(work_a, msg + msg_len, 0u, IDEMIP_DISPATCH_DESC_NONE);
@@ -4380,16 +4392,16 @@ void test_a_prohibited_destination_unreachable_counts_by_its_type(void)
 // Solicitation must pass. icmp6_in keeps this for the types it answers, and these do not go through it.
 void test_a_neighbor_solicitation_with_a_bad_checksum_is_discarded(void)
 {
-    uint8_t solicited[IDEMIP_IP6_ADDR_LEN];
+    embed_u8 solicited[IDEMIP_IP6_ADDR_LEN];
     idemip_ip6_addr_solicited(solicited, g_local_ip6);
 
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    size_t msg = build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_NEIGHBOR_SOLICIT, g_remote_ip6, solicited,
-                                 IDEMIP_ICMP6_NS_HDR_LEN);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    embed_word msg = build_icmp6_msg(g_frame, off, (embed_u8)IDEMIP_ICMP6_NEIGHBOR_SOLICIT, g_remote_ip6, solicited,
+                                     IDEMIP_ICMP6_NS_HDR_LEN);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = g_frame + msg + IDEMIP_ICMP6_OFF_NS_TARGET, .at = g_local_ip6,
                .size = IDEMIP_IP6_ADDR_LEN);
     seal_icmp6(g_frame, msg, IDEMIP_ICMP6_NS_HDR_LEN, g_remote_ip6, solicited);
-    g_frame[msg + IDEMIP_ICMP6_OFF_CKSUM] = (uint8_t)(g_frame[msg + IDEMIP_ICMP6_OFF_CKSUM] ^ 0xFFu);
+    g_frame[msg + IDEMIP_ICMP6_OFF_CKSUM] = (embed_u8)(g_frame[msg + IDEMIP_ICMP6_OFF_CKSUM] ^ 0xFFu);
     input(work_a, msg + IDEMIP_ICMP6_NS_HDR_LEN, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_CKSUM, IDEMIP_DISPATCH_IO(work_a)->drop);
@@ -4404,12 +4416,13 @@ void test_a_neighbor_solicitation_with_a_bad_checksum_is_discarded(void)
 // on as though the field were there.
 void test_a_neighbor_solicitation_without_its_target_address_is_discarded(void)
 {
-    size_t len = (size_t)IDEMIP_ICMP6_OFF_NS_TARGET;
-    uint8_t solicited[IDEMIP_IP6_ADDR_LEN];
+    embed_word len = (embed_word)IDEMIP_ICMP6_OFF_NS_TARGET;
+    embed_u8 solicited[IDEMIP_IP6_ADDR_LEN];
     idemip_ip6_addr_solicited(solicited, g_local_ip6);
 
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    size_t msg = build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_NEIGHBOR_SOLICIT, g_remote_ip6, solicited, len);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    embed_word msg =
+        build_icmp6_msg(g_frame, off, (embed_u8)IDEMIP_ICMP6_NEIGHBOR_SOLICIT, g_remote_ip6, solicited, len);
     seal_icmp6(g_frame, msg, len, g_remote_ip6, solicited);
     input(work_a, msg + len, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
@@ -4430,9 +4443,9 @@ void test_a_neighbor_solicitation_without_its_target_address_is_discarded(void)
 // informational type, which is discarded silently and is no error.
 void test_an_icmpv6_message_too_short_for_its_type_is_an_error(void)
 {
-    const size_t len = (size_t)IDEMIP_ICMP6_ECHO_HDR_LEN - 2u;
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    size_t msg = build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_ECHO_REQUEST, g_remote_ip6, g_local_ip6, len);
+    const embed_word len = (embed_word)IDEMIP_ICMP6_ECHO_HDR_LEN - 2u;
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    embed_word msg = build_icmp6_msg(g_frame, off, (embed_u8)IDEMIP_ICMP6_ECHO_REQUEST, g_remote_ip6, g_local_ip6, len);
     seal_icmp6(g_frame, msg, len, g_remote_ip6, g_local_ip6);
     input(work_a, msg + len, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
@@ -4459,13 +4472,13 @@ void test_an_icmpv6_message_too_short_for_its_type_is_an_error(void)
 // RFC 4890 sec 4.3.3: "Address Configuration and Router Selection messages (must be received with hop limit = 255)"
 void test_a_neighbor_solicitation_from_off_link_is_discarded(void)
 {
-    uint8_t solicited[IDEMIP_IP6_ADDR_LEN];
+    embed_u8 solicited[IDEMIP_IP6_ADDR_LEN];
     idemip_ip6_addr_solicited(solicited, g_local_ip6);
 
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    size_t ip = off;
-    size_t msg = build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_NEIGHBOR_SOLICIT, g_remote_ip6, solicited,
-                                 IDEMIP_ICMP6_NS_HDR_LEN);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    embed_word ip = off;
+    embed_word msg = build_icmp6_msg(g_frame, off, (embed_u8)IDEMIP_ICMP6_NEIGHBOR_SOLICIT, g_remote_ip6, solicited,
+                                     IDEMIP_ICMP6_NS_HDR_LEN);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = g_frame + msg + IDEMIP_ICMP6_OFF_NS_TARGET, .at = g_local_ip6,
                .size = IDEMIP_IP6_ADDR_LEN);
     seal_icmp6(g_frame, msg, IDEMIP_ICMP6_NS_HDR_LEN, g_remote_ip6, solicited);
@@ -4488,11 +4501,11 @@ void test_a_neighbor_solicitation_from_off_link_is_discarded(void)
 // redirect traffic. sec 6.1.2 and sec 8.1 each state it in their own list.
 void test_a_router_advertisement_from_off_link_is_discarded(void)
 {
-    static const uint8_t all_nodes[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    size_t ip = off;
-    size_t msg = build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_ROUTER_ADVERT, g_remote_ip6, all_nodes,
-                                 IDEMIP_ICMP6_RA_HDR_LEN);
+    static const embed_u8 all_nodes[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    embed_word ip = off;
+    embed_word msg = build_icmp6_msg(g_frame, off, (embed_u8)IDEMIP_ICMP6_ROUTER_ADVERT, g_remote_ip6, all_nodes,
+                                     IDEMIP_ICMP6_RA_HDR_LEN);
     seal_icmp6(g_frame, msg, IDEMIP_ICMP6_RA_HDR_LEN, g_remote_ip6, all_nodes);
     idemip_ip6_set_hop_limit(g_frame + ip, 64u);
     input(work_a, msg + IDEMIP_ICMP6_RA_HDR_LEN, 0u, IDEMIP_DISPATCH_DESC_NONE);
@@ -4506,12 +4519,12 @@ void test_a_router_advertisement_from_off_link_is_discarded(void)
 // message whose Code the RFC never assigns a meaning.
 void test_a_neighbor_solicitation_with_a_nonzero_code_is_discarded(void)
 {
-    uint8_t solicited[IDEMIP_IP6_ADDR_LEN];
+    embed_u8 solicited[IDEMIP_IP6_ADDR_LEN];
     idemip_ip6_addr_solicited(solicited, g_local_ip6);
 
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    size_t msg = build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_NEIGHBOR_SOLICIT, g_remote_ip6, solicited,
-                                 IDEMIP_ICMP6_NS_HDR_LEN);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    embed_word msg = build_icmp6_msg(g_frame, off, (embed_u8)IDEMIP_ICMP6_NEIGHBOR_SOLICIT, g_remote_ip6, solicited,
+                                     IDEMIP_ICMP6_NS_HDR_LEN);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = g_frame + msg + IDEMIP_ICMP6_OFF_NS_TARGET, .at = g_local_ip6,
                .size = IDEMIP_IP6_ADDR_LEN);
     g_frame[msg + IDEMIP_ICMP6_OFF_CODE] = 1u;
@@ -4525,15 +4538,16 @@ void test_a_neighbor_solicitation_with_a_nonzero_code_is_discarded(void)
 // zero." A zero Length also never advances an option walk, so this is what stops one.
 void test_an_nd_option_of_length_zero_discards_the_packet(void)
 {
-    size_t len = (size_t)IDEMIP_ICMP6_NS_HDR_LEN + 8u;
-    uint8_t solicited[IDEMIP_IP6_ADDR_LEN];
+    embed_word len = (embed_word)IDEMIP_ICMP6_NS_HDR_LEN + 8u;
+    embed_u8 solicited[IDEMIP_IP6_ADDR_LEN];
     idemip_ip6_addr_solicited(solicited, g_local_ip6);
 
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    size_t msg = build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_NEIGHBOR_SOLICIT, g_remote_ip6, solicited, len);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    embed_word msg =
+        build_icmp6_msg(g_frame, off, (embed_u8)IDEMIP_ICMP6_NEIGHBOR_SOLICIT, g_remote_ip6, solicited, len);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = g_frame + msg + IDEMIP_ICMP6_OFF_NS_TARGET, .at = g_local_ip6,
                .size = IDEMIP_IP6_ADDR_LEN);
-    uint8_t *o = g_frame + msg + IDEMIP_ICMP6_NS_HDR_LEN;
+    embed_u8 *o = g_frame + msg + IDEMIP_ICMP6_NS_HDR_LEN;
     o[IDEMIP_ICMP6_ND_OPT_OFF_TYPE] = IDEMIP_ICMP6_ND_OPT_SLLA;
     o[IDEMIP_ICMP6_ND_OPT_OFF_LEN] = 0u;
     seal_icmp6(g_frame, msg, len, g_remote_ip6, solicited);
@@ -4549,11 +4563,11 @@ void test_an_nd_option_of_length_zero_discards_the_packet(void)
 // one, so a node that does not recognize it never sees a router.
 void test_the_all_nodes_address_identifies_this_host(void)
 {
-    static const uint8_t all_nodes[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
+    static const embed_u8 all_nodes[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
 
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    size_t msg = build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_ROUTER_ADVERT, g_remote_ip6, all_nodes,
-                                 IDEMIP_ICMP6_RA_HDR_LEN);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    embed_word msg = build_icmp6_msg(g_frame, off, (embed_u8)IDEMIP_ICMP6_ROUTER_ADVERT, g_remote_ip6, all_nodes,
+                                     IDEMIP_ICMP6_RA_HDR_LEN);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + msg + IDEMIP_ICMP6_OFF_RA_LIFETIME, .val = 1800u,
                .width = MMGR_ENDIAN_16);
     seal_icmp6(g_frame, msg, IDEMIP_ICMP6_RA_HDR_LEN, g_remote_ip6, all_nodes);
@@ -4569,17 +4583,17 @@ void test_the_all_nodes_address_identifies_this_host(void)
 // discards it from another node, so it names this host on the loopback interface alone.
 void test_the_interface_local_all_nodes_address_identifies_this_host_on_loopback(void)
 {
-    static const uint8_t all_nodes[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x01, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
+    static const embed_u8 all_nodes[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x01, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
     NetifIo *ni = IDEMIP_NETIF_IO(netif_mem);
     ni->if_args.index = 0u;
-    ni->if_args.set = (uint16_t)IDEMIP_NETIF_FLAG_LOOPBACK;
+    ni->if_args.set = (embed_u16)IDEMIP_NETIF_FLAG_LOOPBACK;
     ni->if_args.clear = 0u;
     Netif.set_flags(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ni->status);
 
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    size_t msg = build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_MLD_QUERY, g_remote_ll6, all_nodes,
-                                 IDEMIP_ICMP6_MLD_MSG_LEN);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    embed_word msg = build_icmp6_msg(g_frame, off, (embed_u8)IDEMIP_ICMP6_MLD_QUERY, g_remote_ll6, all_nodes,
+                                     IDEMIP_ICMP6_MLD_MSG_LEN);
     seal_icmp6(g_frame, msg, IDEMIP_ICMP6_MLD_MSG_LEN, g_remote_ll6, all_nodes);
     input(work_a, msg + IDEMIP_ICMP6_MLD_MSG_LEN, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
@@ -4591,12 +4605,12 @@ void test_the_interface_local_all_nodes_address_identifies_this_host_on_loopback
 // 1 that another node sent. Each is the all-nodes group but for its scope.
 void test_a_multicast_scope_that_no_wire_carries_is_dropped(void)
 {
-    for (uint8_t scop = 0u; scop < 2u; scop++)
+    for (embed_u8 scop = 0u; scop < 2u; scop++)
     {
-        const uint8_t group[IDEMIP_IP6_ADDR_LEN] = {0xFF, scop, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
-        size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-        size_t msg = build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_MLD_QUERY, g_remote_ll6, group,
-                                     IDEMIP_ICMP6_MLD_MSG_LEN);
+        const embed_u8 group[IDEMIP_IP6_ADDR_LEN] = {0xFF, scop, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
+        embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+        embed_word msg = build_icmp6_msg(g_frame, off, (embed_u8)IDEMIP_ICMP6_MLD_QUERY, g_remote_ll6, group,
+                                         IDEMIP_ICMP6_MLD_MSG_LEN);
         seal_icmp6(g_frame, msg, IDEMIP_ICMP6_MLD_MSG_LEN, g_remote_ll6, group);
         input(work_a, msg + IDEMIP_ICMP6_MLD_MSG_LEN, 0u, IDEMIP_DISPATCH_DESC_NONE);
         TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_IP_ADDRESS, IDEMIP_DISPATCH_IO(work_a)->drop);
@@ -4607,11 +4621,11 @@ void test_a_multicast_scope_that_no_wire_carries_is_dropped(void)
 // A multicast address the node did not join and sec 2.8 does not require is still not this host's.
 void test_a_multicast_group_this_node_never_joined_is_not_local(void)
 {
-    static const uint8_t other[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x09};
+    static const embed_u8 other[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x09};
 
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    size_t msg =
-        build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_MLD_QUERY, g_remote_ip6, other, IDEMIP_ICMP6_MLD_MSG_LEN);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    embed_word msg =
+        build_icmp6_msg(g_frame, off, (embed_u8)IDEMIP_ICMP6_MLD_QUERY, g_remote_ip6, other, IDEMIP_ICMP6_MLD_MSG_LEN);
     seal_icmp6(g_frame, msg, IDEMIP_ICMP6_MLD_MSG_LEN, g_remote_ip6, other);
     input(work_a, msg + IDEMIP_ICMP6_MLD_MSG_LEN, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
@@ -4629,12 +4643,12 @@ void test_a_multicast_group_this_node_never_joined_is_not_local(void)
 // A unicast address of another node is an address error for a host too.
 void test_a_host_drops_an_echo_request_for_another_one(void)
 {
-    static const uint8_t elsewhere[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0, 0, 0,    0,
-                                                           0,    0,    0,    0,    0, 0, 0x77, 0x77};
+    static const embed_u8 elsewhere[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0, 0, 0,    0,
+                                                            0,    0,    0,    0,    0, 0, 0x77, 0x77};
 
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    size_t msg = build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_ECHO_REQUEST, g_remote_ip6, elsewhere,
-                                 IDEMIP_ICMP6_ECHO_HDR_LEN);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    embed_word msg = build_icmp6_msg(g_frame, off, (embed_u8)IDEMIP_ICMP6_ECHO_REQUEST, g_remote_ip6, elsewhere,
+                                     IDEMIP_ICMP6_ECHO_HDR_LEN);
     seal_icmp6(g_frame, msg, IDEMIP_ICMP6_ECHO_HDR_LEN, g_remote_ip6, elsewhere);
     input(work_a, msg + IDEMIP_ICMP6_ECHO_HDR_LEN, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
@@ -4648,7 +4662,7 @@ void test_a_host_drops_an_echo_request_for_another_one(void)
 // tells this destination from the address above it.
 void test_a_multicast_group_this_node_joined_is_local(void)
 {
-    static const uint8_t joined[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x09};
+    static const embed_u8 joined[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x09};
 
     Mld6Io *ml = IDEMIP_MLD6_IO(mld6_mem);
     ml->group_args.group = joined;
@@ -4657,9 +4671,9 @@ void test_a_multicast_group_this_node_joined_is_local(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ml->status);
     TEST_ASSERT_TRUE_MESSAGE(ml->send_v2, "RFC 9777 sec 6.1: a join sends a State Change Report");
 
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    size_t msg =
-        build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_MLD_QUERY, g_remote_ll6, joined, IDEMIP_ICMP6_MLD_MSG_LEN);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    embed_word msg =
+        build_icmp6_msg(g_frame, off, (embed_u8)IDEMIP_ICMP6_MLD_QUERY, g_remote_ll6, joined, IDEMIP_ICMP6_MLD_MSG_LEN);
     seal_icmp6(g_frame, msg, IDEMIP_ICMP6_MLD_MSG_LEN, g_remote_ll6, joined);
     input(work_a, msg + IDEMIP_ICMP6_MLD_MSG_LEN, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
@@ -4687,11 +4701,11 @@ void test_a_multicast_group_this_node_joined_is_local(void)
 }
 
 // One MLD message of @p type about @p group, from another node to @p dst. @p more octets of zeros follow an MLDv1 one.
-static void mld_message(uint8_t type, const uint8_t *dst, const uint8_t *group, size_t more, uint16_t max_resp)
+static void mld_message(embed_u8 type, const embed_u8 *dst, const embed_u8 *group, embed_word more, embed_u16 max_resp)
 {
-    const size_t len = (size_t)IDEMIP_ICMP6_MLD_MSG_LEN + more;
-    const size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    const size_t msg = build_icmp6_msg(g_frame, off, type, g_remote_ll6, dst, len);
+    const embed_word len = (embed_word)IDEMIP_ICMP6_MLD_MSG_LEN + more;
+    const embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    const embed_word msg = build_icmp6_msg(g_frame, off, type, g_remote_ll6, dst, len);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + msg + IDEMIP_ICMP6_OFF_MLD_MAX_RESP, .val = max_resp,
                .width = MMGR_ENDIAN_16);
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = g_frame + msg + IDEMIP_ICMP6_OFF_MLD_GROUP, .src = group,
@@ -4702,9 +4716,9 @@ static void mld_message(uint8_t type, const uint8_t *dst, const uint8_t *group, 
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u);
 }
 
-static const uint8_t g_joined6[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x09};
-static const uint8_t g_nodes6[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
-static const uint8_t g_zero6[IDEMIP_IP6_ADDR_LEN] = {0};
+static const embed_u8 g_joined6[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x09};
+static const embed_u8 g_nodes6[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
+static const embed_u8 g_zero6[IDEMIP_IP6_ADDR_LEN] = {0};
 
 static const Mld6Io *joined6(void)
 {
@@ -4727,27 +4741,27 @@ static void join6(void)
 // gives.
 void test_an_mld_query_sets_the_timer_of_a_group(void)
 {
-    static const uint8_t other6[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x0A};
+    static const embed_u8 other6[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x0A};
     join6();
     TEST_ASSERT_FALSE(joined6()->v1);
     g_rand = 0x12345678u;
-    mld_message((uint8_t)IDEMIP_ICMP6_MLD_QUERY, g_nodes6, g_zero6, 0u, 10000u);
+    mld_message((embed_u8)IDEMIP_ICMP6_MLD_QUERY, g_nodes6, g_zero6, 0u, 10000u);
     TEST_ASSERT_TRUE_MESSAGE(joined6()->v1, "the group table did not hear of the Query");
     TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_DELAYING_LISTENER, joined6()->state);
-    const uint32_t delay = joined6()->deadline_ms - 1000u;
+    const embed_u32 delay = joined6()->deadline_ms - 1000u;
     TEST_ASSERT_TRUE(delay <= 10000u);
     // The same Query with another random word has another delay.
     Mld6.clear(mld6_mem);
     join6();
     g_rand = 0x9ABCDEF1u;
-    mld_message((uint8_t)IDEMIP_ICMP6_MLD_QUERY, g_nodes6, g_zero6, 0u, 10000u);
+    mld_message((embed_u8)IDEMIP_ICMP6_MLD_QUERY, g_nodes6, g_zero6, 0u, 10000u);
     TEST_ASSERT_NOT_EQUAL_UINT32(delay, joined6()->deadline_ms - 1000u);
     TEST_ASSERT_TRUE(joined6()->deadline_ms - 1000u <= 10000u);
     // A Query about another group says nothing of this one, and a Query about the group itself has a shorter time.
-    const uint32_t before = joined6()->deadline_ms;
-    mld_message((uint8_t)IDEMIP_ICMP6_MLD_QUERY, g_nodes6, other6, 0u, 1u);
+    const embed_u32 before = joined6()->deadline_ms;
+    mld_message((embed_u8)IDEMIP_ICMP6_MLD_QUERY, g_nodes6, other6, 0u, 1u);
     TEST_ASSERT_EQUAL_UINT32(before, joined6()->deadline_ms);
-    mld_message((uint8_t)IDEMIP_ICMP6_MLD_QUERY, g_joined6, g_joined6, 0u, 1u);
+    mld_message((embed_u8)IDEMIP_ICMP6_MLD_QUERY, g_joined6, g_joined6, 0u, 1u);
     TEST_ASSERT_TRUE(joined6()->deadline_ms - 1000u <= 1u);
 }
 
@@ -4766,8 +4780,8 @@ void test_an_mldv2_query_makes_a_report_due(void)
     ml->tick_args.now_ms = 1000u;
     Mld6.wait(mld6_mem);
     TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, ml->until_ms);
-    mld_message((uint8_t)IDEMIP_ICMP6_MLD_QUERY, g_nodes6, g_zero6,
-                (size_t)IDEMIP_ICMP6_MLD2_QUERY_LEN - IDEMIP_ICMP6_MLD_MSG_LEN, 5000u);
+    mld_message((embed_u8)IDEMIP_ICMP6_MLD_QUERY, g_nodes6, g_zero6,
+                (embed_word)IDEMIP_ICMP6_MLD2_QUERY_LEN - IDEMIP_ICMP6_MLD_MSG_LEN, 5000u);
     TEST_ASSERT_FALSE(joined6()->v1);
     ml->tick_args.now_ms = 1000u;
     Mld6.wait(mld6_mem);
@@ -4781,10 +4795,10 @@ void test_an_mldv2_query_makes_a_report_due(void)
 void test_an_mld_message_to_the_address_of_the_host_counts(void)
 {
     join6();
-    mld_message((uint8_t)IDEMIP_ICMP6_MLD_QUERY, g_local_ip6, g_zero6, 0u, 10000u);
+    mld_message((embed_u8)IDEMIP_ICMP6_MLD_QUERY, g_local_ip6, g_zero6, 0u, 10000u);
     TEST_ASSERT_TRUE_MESSAGE(joined6()->v1, "the group table did not hear of the Query");
     TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_DELAYING_LISTENER, joined6()->state);
-    mld_message((uint8_t)IDEMIP_ICMP6_MLD_REPORT, g_local_ip6, g_joined6, 0u, 0u);
+    mld_message((embed_u8)IDEMIP_ICMP6_MLD_REPORT, g_local_ip6, g_joined6, 0u, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_IDLE_LISTENER, joined6()->state);
 }
 
@@ -4795,7 +4809,7 @@ void test_an_mld_message_to_the_address_of_the_host_counts(void)
 // RFC 9777 sec 5.1.12: "but MUST otherwise ignore those additional octets."
 void test_octets_past_an_mldv2_query_count_in_the_sum_alone(void)
 {
-    const size_t len = (size_t)IDEMIP_ICMP6_MLD2_QUERY_LEN + 8u;
+    const embed_word len = (embed_word)IDEMIP_ICMP6_MLD2_QUERY_LEN + 8u;
     join6();
     // The Reports of the join itself go first.
     Mld6Io *const ml = IDEMIP_MLD6_IO(mld6_mem);
@@ -4806,9 +4820,10 @@ void test_octets_past_an_mldv2_query_count_in_the_sum_alone(void)
     }
     for (unsigned turn = 0u; turn < 2u; turn++)
     {
-        const uint8_t damage = (turn == 0u) ? 1u : 0u;
-        const size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-        const size_t msg = build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_MLD_QUERY, g_remote_ll6, g_nodes6, len);
+        const embed_u8 damage = (turn == 0u) ? 1u : 0u;
+        const embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+        const embed_word msg =
+            build_icmp6_msg(g_frame, off, (embed_u8)IDEMIP_ICMP6_MLD_QUERY, g_remote_ll6, g_nodes6, len);
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + msg + IDEMIP_ICMP6_OFF_MLD_MAX_RESP, .val = 5000u,
                    .width = MMGR_ENDIAN_16);
         EMBED_CALL(memor.set, MemoriaCfg, .dst = g_frame + msg + len - 8u, .val = 0xA5u, .bytes = 8u);
@@ -4829,27 +4844,28 @@ void test_octets_past_an_mldv2_query_count_in_the_sum_alone(void)
 void test_an_mld_report_of_another_node_stops_the_timer(void)
 {
     join6();
-    mld_message((uint8_t)IDEMIP_ICMP6_MLD_QUERY, g_nodes6, g_zero6, 0u, 10000u);
+    mld_message((embed_u8)IDEMIP_ICMP6_MLD_QUERY, g_nodes6, g_zero6, 0u, 10000u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_DELAYING_LISTENER, joined6()->state);
     // A Done is for a router, and changes nothing here.
-    mld_message((uint8_t)IDEMIP_ICMP6_MLD_DONE, g_nodes6, g_joined6, 0u, 0u);
+    mld_message((embed_u8)IDEMIP_ICMP6_MLD_DONE, g_nodes6, g_joined6, 0u, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_DELAYING_LISTENER, joined6()->state);
-    mld_message((uint8_t)IDEMIP_ICMP6_MLD_REPORT, g_joined6, g_joined6, 0u, 0u);
+    mld_message((embed_u8)IDEMIP_ICMP6_MLD_REPORT, g_joined6, g_joined6, 0u, 0u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_MLD6_IDLE_LISTENER, joined6()->state, "the Report did not stop the timer");
 }
 
 // The same walk, over an option whose Length reaches past the octets the message carries.
 void test_an_nd_option_running_past_the_message_discards_the_packet(void)
 {
-    size_t len = (size_t)IDEMIP_ICMP6_NS_HDR_LEN + 8u;
-    uint8_t solicited[IDEMIP_IP6_ADDR_LEN];
+    embed_word len = (embed_word)IDEMIP_ICMP6_NS_HDR_LEN + 8u;
+    embed_u8 solicited[IDEMIP_IP6_ADDR_LEN];
     idemip_ip6_addr_solicited(solicited, g_local_ip6);
 
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    size_t msg = build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_NEIGHBOR_SOLICIT, g_remote_ip6, solicited, len);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    embed_word msg =
+        build_icmp6_msg(g_frame, off, (embed_u8)IDEMIP_ICMP6_NEIGHBOR_SOLICIT, g_remote_ip6, solicited, len);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = g_frame + msg + IDEMIP_ICMP6_OFF_NS_TARGET, .at = g_local_ip6,
                .size = IDEMIP_IP6_ADDR_LEN);
-    uint8_t *o = g_frame + msg + IDEMIP_ICMP6_NS_HDR_LEN;
+    embed_u8 *o = g_frame + msg + IDEMIP_ICMP6_NS_HDR_LEN;
     o[IDEMIP_ICMP6_ND_OPT_OFF_TYPE] = IDEMIP_ICMP6_ND_OPT_SLLA;
     o[IDEMIP_ICMP6_ND_OPT_OFF_LEN] = 2u; // 16 octets, and 8 arrived
     seal_icmp6(g_frame, msg, len, g_remote_ip6, solicited);
@@ -4869,26 +4885,26 @@ void test_an_nd_option_running_past_the_message_discards_the_packet(void)
 // fragment's part of the Fragmentable Part.
 typedef struct
 {
-    uint8_t *f;
-    size_t off;
-    const uint8_t *src;
-    const uint8_t *dst;
-    uint8_t next_hdr;
-    uint16_t frag_off;
+    embed_u8 *f;
+    embed_word off;
+    const embed_u8 *src;
+    const embed_u8 *dst;
+    embed_u8 next_hdr;
+    embed_u16 frag_off;
     embed_bool more;
-    uint32_t ident;
-    size_t data_len;
+    embed_u32 ident;
+    embed_word data_len;
 } BuildIp6FragmentArgs;
 
-static size_t build_ip6_fragment_ctx(const BuildIp6FragmentArgs *args)
+static embed_word build_ip6_fragment_ctx(const BuildIp6FragmentArgs *args)
 {
     // The operand block is read-only, so where the flat form advanced its own `off` parameter this
     // walks a local from it.
-    const size_t off = build_ip6(args->f, args->off, IDEMIP_IP6_NH_FRAGMENT, args->src, args->dst,
-                                 (size_t)IDEMIP_IP6_FRAG_HDR_LEN + args->data_len);
+    const embed_word off = build_ip6(args->f, args->off, IDEMIP_IP6_NH_FRAGMENT, args->src, args->dst,
+                                     (embed_word)IDEMIP_IP6_FRAG_HDR_LEN + args->data_len);
     idemip_ip6_frag_build(args->f + off, args->next_hdr, args->frag_off, args->more, args->ident);
     fill_bytes(args->f + off + IDEMIP_IP6_FRAG_HDR_LEN, 0x5C, args->data_len);
-    return off + IDEMIP_IP6_FRAG_HDR_LEN + args->data_len;
+    return (embed_word)(off + IDEMIP_IP6_FRAG_HDR_LEN + args->data_len);
 }
 
 #define build_ip6_fragment(...) EMBED_CALL(build_ip6_fragment_ctx, BuildIp6FragmentArgs, __VA_ARGS__)
@@ -4899,8 +4915,8 @@ static size_t build_ip6_fragment_ctx(const BuildIp6FragmentArgs *args)
 // A fragment the reassembler kept is a frame the caller must not hand back to the ring.
 void test_an_ipv6_fragment_the_reassembler_kept_pins_its_descriptor(void)
 {
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    size_t end =
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    embed_word end =
         build_ip6_fragment(g_frame, off, g_remote_ip6, g_local_ip6, IDEMIP_IP6_NH_UDP, 0u, EMBED_TRUE, FRAG_IDENT, 8u);
     input(work_a, end, 0u, FRAG_DESC);
 
@@ -4922,14 +4938,14 @@ void test_an_ipv6_fragment_the_reassembler_kept_pins_its_descriptor(void)
 // handle, with the interface in the high octet.
 void test_the_last_ipv6_fragment_completes_the_datagram(void)
 {
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    size_t end =
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    embed_word end =
         build_ip6_fragment(g_frame, off, g_remote_ip6, g_local_ip6, IDEMIP_IP6_NH_UDP, 0u, EMBED_TRUE, FRAG_IDENT, 8u);
     input(work_a, end, 0u, FRAG_DESC);
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_REASSEMBLED) == 0u);
 
-    static uint8_t last[96];
-    (void)build_eth(last, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    static embed_u8 last[96];
+    (void)build_eth(last, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
     end = build_ip6_fragment(last, off, g_remote_ip6, g_local_ip6, IDEMIP_IP6_NH_UDP, 8u, EMBED_FALSE, FRAG_IDENT, 8u);
     input_at(last, end, FRAG_DESC + 1u);
 
@@ -4940,7 +4956,7 @@ void test_the_last_ipv6_fragment_completes_the_datagram(void)
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP6_REASM_OKS));
 
     const Ip6ReassIo *re = IDEMIP_IP6_REASS_IO(ip6_reass_mem);
-    for (uint16_t i = 0u; i < 2u; i++)
+    for (embed_u16 i = 0u; i < 2u; i++)
     {
         Ip6Reass.reclaim(ip6_reass_mem);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, re->status);
@@ -4957,15 +4973,15 @@ void test_the_last_ipv6_fragment_completes_the_datagram(void)
 // it cannot be held, and it ends as a fragment with no descriptor does.
 void test_a_whole_packet_that_is_a_fragment_again_is_not_held(void)
 {
-    static uint8_t first[160];
-    static uint8_t last[160];
-    const size_t at = build_eth(first, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    const size_t first_end = build_ip6_fragment(first, at, g_remote_ip6, g_local_ip6, IDEMIP_IP6_NH_FRAGMENT, 0u,
-                                                EMBED_TRUE, FRAG_IDENT, 16u);
+    static embed_u8 first[160];
+    static embed_u8 last[160];
+    const embed_word at = build_eth(first, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    const embed_word first_end = build_ip6_fragment(first, at, g_remote_ip6, g_local_ip6, IDEMIP_IP6_NH_FRAGMENT, 0u,
+                                                    EMBED_TRUE, FRAG_IDENT, 16u);
     idemip_ip6_frag_build(first + first_end - 16u, IDEMIP_IP6_NH_UDP, 0u, EMBED_TRUE, FRAG_IDENT + 1u);
-    (void)build_eth(last, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    const size_t last_end = build_ip6_fragment(last, at, g_remote_ip6, g_local_ip6, IDEMIP_IP6_NH_FRAGMENT, 16u,
-                                               EMBED_FALSE, FRAG_IDENT, 8u);
+    (void)build_eth(last, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    const embed_word last_end = build_ip6_fragment(last, at, g_remote_ip6, g_local_ip6, IDEMIP_IP6_NH_FRAGMENT, 16u,
+                                                   EMBED_FALSE, FRAG_IDENT, 8u);
     const DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
     input_at(first, first_end, FRAG_DESC);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, io->drop);
@@ -4976,7 +4992,7 @@ void test_a_whole_packet_that_is_a_fragment_again_is_not_held(void)
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP6_REASM_FAILS));
 
     // The two descriptors of the outer packet are the only ones that come back.
-    for (uint16_t i = 0u; i < 2u; i++)
+    for (embed_u16 i = 0u; i < 2u; i++)
     {
         Ip6Reass.reclaim(ip6_reass_mem);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_REASS_IO(ip6_reass_mem)->status);
@@ -4994,17 +5010,17 @@ void test_a_whole_packet_that_is_a_fragment_again_is_not_held(void)
 // fragment must not come again: the message counts as one that ICMP did not send, and nothing stays pinned.
 void test_an_echo_request_in_fragments_is_answered(void)
 {
-    static uint8_t parts[2][160];
+    static embed_u8 parts[2][160];
     DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
-    for (uint32_t turn = 0u; turn < 4u; turn++)
+    for (embed_u32 turn = 0u; turn < 4u; turn++)
     {
         const embed_bool v6 = (embed_bool)((turn & 1u) != 0u);
         const embed_bool room = (embed_bool)(turn < 2u);
         const IdemIpStatsCounter errors = v6 ? IDEMIP_STAT_ICMP6_OUT_ERRORS : IDEMIP_STAT_ICMP4_OUT_ERRORS;
         const IdemIpStatsCounter delivers = v6 ? IDEMIP_STAT_IP6_IN_DELIVERS : IDEMIP_STAT_IP4_IN_DELIVERS;
-        const uint32_t delivered = ctr(delivers);
-        size_t end;
-        size_t message;
+        const embed_u32 delivered = ctr(delivers);
+        embed_word end;
+        embed_word message;
         if (v6)
         {
             // The request of the suite has no data, so it gets eight octets of it.
@@ -5013,29 +5029,30 @@ void test_an_echo_request_in_fragments_is_answered(void)
             mmgr_buf_zero(g_frame + end - 8u, 8u);
             EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + message + IDEMIP_ICMP6_OFF_CKSUM, .val = 0u,
                        .width = MMGR_ENDIAN_16);
-            const uint32_t sum =
-                idemip_ip6_pseudo_accum(0u, g_remote_ip6, g_local_ip6, (uint32_t)(end - message), IDEMIP_IP6_NH_ICMPV6);
+            const embed_u32 sum = idemip_ip6_pseudo_accum(0u, g_remote_ip6, g_local_ip6, (embed_u32)(end - message),
+                                                          IDEMIP_IP6_NH_ICMPV6);
             EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + message + IDEMIP_ICMP6_OFF_CKSUM,
                        .val = idemip_cksum_final(idemip_cksum_accum(sum, g_frame + message, end - message)),
                        .width = MMGR_ENDIAN_16);
         }
         else
         {
-            end = build_ip4_echo(g_frame, build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4), REMOTE_IP4,
+            end = build_ip4_echo(g_frame, build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4), REMOTE_IP4,
                                  LOCAL_IP4);
             message = IDEMIP_ETH_HDR_LEN + IDEMIP_IPV4_HDR_LEN;
         }
-        const size_t len = end - message;
-        TEST_ASSERT_GREATER_THAN_size_t(8u, len);
-        for (uint16_t i = 0u; i < 2u; i++)
+        const embed_word len = end - message;
+        TEST_ASSERT_GREATER_THAN_UINT(8u, len);
+        for (embed_u16 i = 0u; i < 2u; i++)
         {
-            const size_t from = (size_t)i * 8u;
-            const size_t part = (i == 0u) ? 8u : len - 8u;
-            uint8_t *const frame = parts[i];
-            size_t at = build_eth(frame, g_local_mac, (uint16_t)(v6 ? IDEMIP_ETHERTYPE_IPV6 : IDEMIP_ETHERTYPE_IPV4));
+            const embed_word from = (embed_word)i * 8u;
+            const embed_word part = (embed_word)((i == 0u) ? 8u : len - 8u);
+            embed_u8 *const frame = parts[i];
+            embed_word at =
+                build_eth(frame, g_local_mac, (embed_u16)(v6 ? IDEMIP_ETHERTYPE_IPV6 : IDEMIP_ETHERTYPE_IPV4));
             if (v6)
             {
-                at = build_ip6_fragment(frame, at, g_remote_ip6, g_local_ip6, IDEMIP_IP6_NH_ICMPV6, (uint16_t)from,
+                at = build_ip6_fragment(frame, at, g_remote_ip6, g_local_ip6, IDEMIP_IP6_NH_ICMPV6, (embed_u16)from,
                                         (embed_bool)(i == 0u), FRAG_IDENT + turn, part) -
                      part;
             }
@@ -5047,11 +5064,11 @@ void test_an_echo_request_in_fragments_is_answered(void)
             EMBED_CALL(memor.cpy, MemoriaCfg, .dst = frame + at, .src = g_frame + message + from, .bytes = part);
             io->input_args = (DispatchInputArgs){.frame = frame,
                                                  .len = at + part,
-                                                 .out = room ? g_out : NULL,
-                                                 .out_cap = room ? sizeof g_out : 0u,
+                                                 .out = room ? g_out : EMBED_NULL,
+                                                 .out_cap = room ? EMBED_SIZEOF(g_out) : 0u,
                                                  .now_ms = 1000u,
                                                  .rand = g_rand,
-                                                 .desc = (uint16_t)(FRAG_DESC + i)};
+                                                 .desc = (embed_u16)(FRAG_DESC + i)};
             Dispatch.input(work_a);
             TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
         }
@@ -5062,9 +5079,9 @@ void test_an_echo_request_in_fragments_is_answered(void)
         TEST_ASSERT_EQUAL(room, (io->act & IDEMIP_DISPATCH_ACT_SEND) != 0u);
         if (room)
         {
-            TEST_ASSERT_EQUAL_size_t(len, io->out_len);
+            TEST_ASSERT_EQUAL_UINT(len, io->out_len);
         }
-        for (uint32_t i = 0u; i < 2u; i++)
+        for (embed_u32 i = 0u; i < 2u; i++)
         {
             Ip4Reass.reclaim(ip4_reass_mem);
             Ip6Reass.reclaim(ip6_reass_mem);
@@ -5081,30 +5098,30 @@ void test_an_echo_request_in_fragments_is_answered(void)
 void test_a_packet_of_1500_octets_comes_whole_out_of_its_fragments(void)
 {
 #if IDEMIP_ENABLE_UDP
-    static uint8_t whole[IDEMIP_REASS_BYTES + 1u];
-    static uint8_t part[2][IDEMIP_ETH_HDR_LEN + 1500u];
-    const size_t first = 1232u;
+    static embed_u8 whole[IDEMIP_REASS_BYTES + 1u];
+    static embed_u8 part[2][IDEMIP_ETH_HDR_LEN + 1500u];
+    const embed_word first = 1232u;
     (void)bind_udp6(4001u);
     const DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
-    for (size_t more = 0u; more < 2u; more++)
+    for (embed_word more = 0u; more < 2u; more++)
     {
-        const size_t len = IDEMIP_REASS_BYTES - IDEMIP_IPV6_HDR_LEN + more;
-        for (size_t i = 0u; i < len; i++)
+        const embed_word len = IDEMIP_REASS_BYTES - IDEMIP_IPV6_HDR_LEN + more;
+        for (embed_word i = 0u; i < len; i++)
         {
             // Explicit cast narrows a pattern that differs between two octets that are near.
-            whole[i] = (uint8_t)((i * 7u) + (i >> 8));
+            whole[i] = (embed_u8)((i * 7u) + (i >> 8));
         }
-        (void)build_udp(whole, 0u, 4000u, 4001u, len - IDEMIP_UDP_HDR_LEN);
+        (void)build_udp(whole, 0u, 4000u, 4001u, (embed_word)(len - IDEMIP_UDP_HDR_LEN));
         seal_udp6(whole, 0u, g_remote_ip6, g_local_ip6);
-        const size_t rest = len - first;
-        size_t end[2];
-        for (size_t i = 0u; i < 2u; i++)
+        const embed_word rest = len - first;
+        embed_word end[2];
+        for (embed_word i = 0u; i < 2u; i++)
         {
-            const size_t at = build_eth(part[i], g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-            const size_t octets = (i == 0u) ? first : rest;
+            const embed_word at = build_eth(part[i], g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+            const embed_word octets = (i == 0u) ? first : rest;
             end[i] = build_ip6_fragment(part[i], at, g_remote_ip6, g_local_ip6, IDEMIP_IP6_NH_UDP,
-                                        (i == 0u) ? 0u : (uint16_t)first, (embed_bool)(i == 0u),
-                                        FRAG_IDENT + (uint32_t)more, octets);
+                                        (i == 0u) ? 0u : (embed_u16)first, (embed_bool)(i == 0u),
+                                        FRAG_IDENT + (embed_u32)more, octets);
             EMBED_CALL(memor.cpy, MemoriaCfg, .dst = part[i] + end[i] - octets, .src = whole + ((i == 0u) ? 0u : first),
                        .bytes = octets);
         }
@@ -5113,7 +5130,7 @@ void test_a_packet_of_1500_octets_comes_whole_out_of_its_fragments(void)
         TEST_ASSERT_EQUAL_INT(more == 0u, (io->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u);
         if (more == 0u)
         {
-            TEST_ASSERT_EQUAL_size_t(len, io->payload_len);
+            TEST_ASSERT_EQUAL_UINT(len, io->payload_len);
             TEST_ASSERT_EQUAL_MEMORY(whole, io->frame + io->payload_off, len);
         }
     }
@@ -5130,24 +5147,24 @@ void test_a_packet_of_1500_octets_comes_whole_out_of_its_fragments(void)
 void test_an_ipv6_packet_in_fragments_reaches_its_socket(void)
 {
 #if IDEMIP_ENABLE_UDP
-    static uint8_t first[160];
-    static uint8_t last[160];
+    static embed_u8 first[160];
+    static embed_u8 last[160];
     (void)bind_udp6(4001u);
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
     off = build_ip6(g_frame, off, IDEMIP_IP6_NH_UDP, g_remote_ip6, g_local_ip6, 24u);
     (void)build_udp(g_frame, off, 4000u, 4001u, 16u);
-    for (uint8_t i = 0u; i < 16u; i++)
+    for (embed_u8 i = 0u; i < 16u; i++)
     {
-        g_frame[off + IDEMIP_UDP_HDR_LEN + i] = (uint8_t)(0xB0u + i);
+        g_frame[off + IDEMIP_UDP_HDR_LEN + i] = (embed_u8)(0xB0u + i);
     }
     seal_udp6(g_frame, off, g_remote_ip6, g_local_ip6);
 
-    const size_t at = build_eth(first, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    const size_t first_end =
+    const embed_word at = build_eth(first, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    const embed_word first_end =
         build_ip6_fragment(first, at, g_remote_ip6, g_local_ip6, IDEMIP_IP6_NH_UDP, 0u, EMBED_TRUE, FRAG_IDENT, 16u);
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = first + first_end - 16u, .src = g_frame + off, .bytes = 16u);
-    (void)build_eth(last, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    const size_t last_end =
+    (void)build_eth(last, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    const embed_word last_end =
         build_ip6_fragment(last, at, g_remote_ip6, g_local_ip6, IDEMIP_IP6_NH_UDP, 16u, EMBED_FALSE, FRAG_IDENT, 8u);
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = last + last_end - 8u, .src = g_frame + off + 16u, .bytes = 8u);
 
@@ -5159,12 +5176,12 @@ void test_an_ipv6_packet_in_fragments_reaches_its_socket(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, io->drop);
     TEST_ASSERT_TRUE_MESSAGE((io->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u, "the whole packet reached no socket");
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_UDP, io->pcb_kind);
-    TEST_ASSERT_EQUAL_size_t(24u, io->payload_len);
+    TEST_ASSERT_EQUAL_UINT(24u, io->payload_len);
     TEST_ASSERT_NOT_NULL(io->frame);
-    const uint8_t *const ip6 = io->frame + io->ip_off;
+    const embed_u8 *const ip6 = io->frame + io->ip_off;
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP6_NH_UDP, idemip_ip6_next_hdr(ip6));
     TEST_ASSERT_EQUAL_UINT16(24u, idemip_ip6_payload_len(ip6));
-    TEST_ASSERT_EQUAL_size_t(io->ip_off + IDEMIP_IPV6_HDR_LEN, io->payload_off);
+    TEST_ASSERT_EQUAL_UINT(io->ip_off + IDEMIP_IPV6_HDR_LEN, io->payload_off);
     TEST_ASSERT_EQUAL_MEMORY(g_frame + off, io->frame + io->payload_off, 24u);
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP6_REASM_OKS));
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP6_IN_DELIVERS));
@@ -5175,8 +5192,8 @@ void test_an_ipv6_packet_in_fragments_reaches_its_socket(void)
 // cannot be retained, so the fragment goes rather than a pointer into a recycled buffer being kept.
 void test_an_ipv6_fragment_with_no_descriptor_is_discarded(void)
 {
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    size_t end =
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    embed_word end =
         build_ip6_fragment(g_frame, off, g_remote_ip6, g_local_ip6, IDEMIP_IP6_NH_UDP, 0u, EMBED_TRUE, FRAG_IDENT, 8u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
@@ -5195,13 +5212,13 @@ void test_an_ipv6_fragment_with_no_descriptor_is_discarded(void)
 // same contradiction, and RFC 4293 puts the refusal in ipSystemStatsReasmFails, not InDiscards.
 void test_an_ipv6_fragment_the_reassembler_refuses_counts_a_reassembly_failure(void)
 {
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    size_t end =
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    embed_word end =
         build_ip6_fragment(g_frame, off, g_remote_ip6, g_local_ip6, IDEMIP_IP6_NH_UDP, 8u, EMBED_FALSE, FRAG_IDENT, 8u);
     input(work_a, end, 0u, FRAG_DESC);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, IDEMIP_DISPATCH_IO(work_a)->drop);
 
-    off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
     end =
         build_ip6_fragment(g_frame, off, g_remote_ip6, g_local_ip6, IDEMIP_IP6_NH_UDP, 16u, EMBED_TRUE, FRAG_IDENT, 8u);
     input(work_a, end, 0u, FRAG_DESC + 1u);
@@ -5221,12 +5238,12 @@ void test_an_ipv6_fragment_the_reassembler_refuses_counts_a_reassembly_failure(v
 
 #if IDEMIP_ENABLE_TCP
 
-static uint16_t listen_with_backlog(uint16_t port, uint8_t backlog)
+static embed_u16 listen_with_backlog(embed_u16 port, embed_u8 backlog)
 {
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
     // Static, because the TCP borrow keeps this address after the call returns.
-    static uint8_t local[IDEMIP_TCP_PCB_ADDR_BYTES];
-    mmgr_buf_zero(local, sizeof local);
+    static embed_u8 local[IDEMIP_TCP_PCB_ADDR_BYTES];
+    mmgr_buf_zero(local, EMBED_SIZEOF(local));
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = local, .val = LOCAL_IP4, .width = MMGR_ENDIAN_32);
     tp->listen_args.ip = local;
     tp->listen_args.port = port;
@@ -5240,18 +5257,18 @@ static uint16_t listen_with_backlog(uint16_t port, uint8_t backlog)
     return tp->index;
 }
 
-static uint16_t listen_on(uint16_t port)
+static embed_u16 listen_on(embed_u16 port)
 {
     return listen_with_backlog(port, 2u);
 }
 
-static size_t build_tcp4(uint8_t *f, uint16_t sport, uint16_t dport, uint32_t seq, uint32_t ack, uint8_t flags,
-                         size_t data_len)
+static embed_word build_tcp4(embed_u8 *f, embed_u16 sport, embed_u16 dport, embed_u32 seq, embed_u32 ack,
+                             embed_u8 flags, embed_word data_len)
 {
-    size_t off = build_eth(f, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
-    size_t ip = off;
+    embed_word off = build_eth(f, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
+    embed_word ip = off;
     off = build_ip4(f, off, IDEMIP_IP4_PROTO_TCP, REMOTE_IP4, LOCAL_IP4, IDEMIP_TCP_HDR_LEN + data_len, 0u);
-    uint8_t *seg = f + off;
+    embed_u8 *seg = f + off;
     mmgr_buf_zero(seg, IDEMIP_TCP_HDR_LEN);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_SRC_PORT, .val = sport,
                .width = MMGR_ENDIAN_16);
@@ -5260,9 +5277,9 @@ static size_t build_tcp4(uint8_t *f, uint16_t sport, uint16_t dport, uint32_t se
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_SEQ, .val = seq, .width = MMGR_ENDIAN_32);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_ACK, .val = ack, .width = MMGR_ENDIAN_32);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_OFFS_FLAGS,
-               .val = (uint16_t)(((uint16_t)IDEMIP_TCP_DOFF_MIN << IDEMIP_TCP_DOFF_SHIFT) | flags),
+               .val = (embed_u16)(((embed_u16)IDEMIP_TCP_DOFF_MIN << IDEMIP_TCP_DOFF_SHIFT) | flags),
                .width = MMGR_ENDIAN_16);
-    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_WINDOW, .val = (uint16_t)IDEMIP_TCP_WND,
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_WINDOW, .val = (embed_u16)IDEMIP_TCP_WND,
                .width = MMGR_ENDIAN_16);
     fill_bytes(seg + IDEMIP_TCP_HDR_LEN, 0x5A, data_len);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_CKSUM, .val = 0u, .width = MMGR_ENDIAN_16);
@@ -5270,9 +5287,9 @@ static size_t build_tcp4(uint8_t *f, uint16_t sport, uint16_t dport, uint32_t se
                .val = idemip_tcp_cksum_compute(seg, IDEMIP_TCP_HDR_LEN + data_len, REMOTE_IP4, LOCAL_IP4),
                .width = MMGR_ENDIAN_16);
     idemip_ip4_set_total_len(f + ip,
-                             (uint16_t)(IDEMIP_IP4_HDR_BYTES(IDEMIP_IP4_IHL_MIN) + IDEMIP_TCP_HDR_LEN + data_len));
+                             (embed_u16)(IDEMIP_IP4_HDR_BYTES(IDEMIP_IP4_IHL_MIN) + IDEMIP_TCP_HDR_LEN + data_len));
     idemip_ip4_recksum(f + ip);
-    return off + IDEMIP_TCP_HDR_LEN + data_len;
+    return (embed_word)(off + IDEMIP_TCP_HDR_LEN + data_len);
 }
 
 // RFC 9293 sec 3.10.7.2 LISTEN STATE, first check: "An incoming RST segment could not be valid since
@@ -5284,13 +5301,13 @@ void test_a_bare_rst_at_a_listener_creates_no_tcb(void)
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
     listen_on(5001u);
 
-    size_t end = build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, (uint8_t)IDEMIP_TCP_RST, 0u);
+    embed_word end = build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, (embed_u8)IDEMIP_TCP_RST, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_PCB_NONE, IDEMIP_DISPATCH_IO(work_a)->pcb_kind,
                                   "a RST at a listener must not take a TCB");
 
     // The four-tuple is still free, so a genuine SYN from the same peer reaches SYN-RECEIVED.
-    end = build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u);
+    end = build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, (embed_u8)IDEMIP_TCP_SYN, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_PCB_TCP, IDEMIP_DISPATCH_IO(work_a)->pcb_kind,
                                   "the RST left a phantom TCB shadowing the listener");
@@ -5307,8 +5324,8 @@ void test_a_bare_rst_at_a_listener_creates_no_tcb(void)
 // exchange sec 3.10.7.1 is written to stop. tcpOutRsts is what shows the difference.
 void test_a_reset_that_belongs_to_no_connection_is_not_answered_with_another(void)
 {
-    const uint32_t rsts = ctr(IDEMIP_STAT_TCP_OUT_RSTS);
-    size_t end = build_tcp4(g_frame, 5000u, 5999u, 100u, 0u, (uint8_t)IDEMIP_TCP_RST, 0u);
+    const embed_u32 rsts = ctr(IDEMIP_STAT_TCP_OUT_RSTS);
+    embed_word end = build_tcp4(g_frame, 5000u, 5999u, 100u, 0u, (embed_u8)IDEMIP_TCP_RST, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_PCB_NONE, IDEMIP_DISPATCH_IO(work_a)->pcb_kind,
                                   "a reset to a port nothing listens on took a connection");
@@ -5337,10 +5354,10 @@ static void fill_the_table(void)
 }
 
 // The free entries of the table. Each count takes them, and the case ends after it.
-static uint16_t free_entries(void)
+static embed_u16 free_entries(void)
 {
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
-    uint16_t free_left = 0u;
+    embed_u16 free_left = 0u;
     for (;;)
     {
         tp->open_args.ip_version = 4u;
@@ -5356,13 +5373,13 @@ static uint16_t free_entries(void)
 
 // The SYN that finds no room: no TCB, no tcpPassiveOpens and no reset, and a SYN,ACK with a cookie as its ISS (RFC
 // 4987 sec 3.6). @return the cookie.
-static uint32_t expect_a_cookie(uint32_t opens, uint32_t rsts)
+static embed_u32 expect_a_cookie(embed_u32 opens, embed_u32 rsts)
 {
     const DispatchIo *io = IDEMIP_DISPATCH_IO(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_PCB_NONE, io->pcb_kind, "a SYN with no room took a control block");
     TEST_ASSERT_TRUE((io->act & IDEMIP_DISPATCH_ACT_TCP) != 0u);
     TEST_ASSERT_EQUAL_UINT32(IDEMIP_TCP_IN_ACT_ACK, io->tcp_act);
-    TEST_ASSERT_EQUAL_UINT16((uint16_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK), io->reply.flags);
+    TEST_ASSERT_EQUAL_UINT16((embed_u16)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK), io->reply.flags);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(101u, io->reply.ack, "the SYN,ACK does not acknowledge the SYN");
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(opens, ctr(IDEMIP_STAT_TCP_PASSIVE_OPENS),
                                      "nothing transitioned to SYN-RECEIVED, so nothing is a passive open");
@@ -5384,8 +5401,8 @@ void test_a_syn_with_no_control_block_left_gets_a_cookie(void)
     listen_on(5001u);
     fill_the_table();
 
-    const uint32_t fails = ctr(IDEMIP_STAT_TCP_ATTEMPT_FAILS);
-    size_t end = build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u);
+    const embed_u32 fails = ctr(IDEMIP_STAT_TCP_ATTEMPT_FAILS);
+    embed_word end = build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, (embed_u8)IDEMIP_TCP_SYN, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     (void)expect_a_cookie(ctr(IDEMIP_STAT_TCP_PASSIVE_OPENS), ctr(IDEMIP_STAT_TCP_OUT_RSTS));
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(fails, ctr(IDEMIP_STAT_TCP_ATTEMPT_FAILS),
@@ -5398,12 +5415,12 @@ void test_a_cookie_ack_with_no_control_block_drops_without_a_reset(void)
 {
     listen_on(5001u);
     fill_the_table();
-    size_t end = build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u);
+    embed_word end = build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, (embed_u8)IDEMIP_TCP_SYN, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
-    const uint32_t cookie = expect_a_cookie(ctr(IDEMIP_STAT_TCP_PASSIVE_OPENS), ctr(IDEMIP_STAT_TCP_OUT_RSTS));
+    const embed_u32 cookie = expect_a_cookie(ctr(IDEMIP_STAT_TCP_PASSIVE_OPENS), ctr(IDEMIP_STAT_TCP_OUT_RSTS));
 
-    const uint32_t rsts = ctr(IDEMIP_STAT_TCP_OUT_RSTS);
-    end = build_tcp4(g_frame, 5000u, 5001u, 101u, cookie + 1u, (uint8_t)IDEMIP_TCP_ACK, 0u);
+    const embed_u32 rsts = ctr(IDEMIP_STAT_TCP_OUT_RSTS);
+    end = build_tcp4(g_frame, 5000u, 5001u, 101u, cookie + 1u, (embed_u8)IDEMIP_TCP_ACK, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_NONE, IDEMIP_DISPATCH_IO(work_a)->pcb_kind);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NO_PCB, IDEMIP_DISPATCH_IO(work_a)->drop);
@@ -5418,20 +5435,20 @@ void test_a_cookie_ack_with_no_control_block_drops_without_a_reset(void)
 void test_a_cookie_ack_past_a_full_backlog_recycles_the_oldest_half_open_connection(void)
 {
     listen_on(5001u);
-    for (uint16_t port = 5000u; port < 5002u; port++)
+    for (embed_u16 port = 5000u; port < 5002u; port++)
     {
-        size_t end = build_tcp4(g_frame, port, 5001u, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u);
+        embed_word end = build_tcp4(g_frame, port, 5001u, 100u, 0u, (embed_u8)IDEMIP_TCP_SYN, 0u);
         input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_PCB_TCP, IDEMIP_DISPATCH_IO(work_a)->pcb_kind,
                                       "a SYN within the backlog was refused");
     }
 
-    const uint32_t opens = ctr(IDEMIP_STAT_TCP_PASSIVE_OPENS);
-    size_t end = build_tcp4(g_frame, 5002u, 5001u, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u);
+    const embed_u32 opens = ctr(IDEMIP_STAT_TCP_PASSIVE_OPENS);
+    embed_word end = build_tcp4(g_frame, 5002u, 5001u, 100u, 0u, (embed_u8)IDEMIP_TCP_SYN, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
-    const uint32_t cookie = expect_a_cookie(opens, ctr(IDEMIP_STAT_TCP_OUT_RSTS));
+    const embed_u32 cookie = expect_a_cookie(opens, ctr(IDEMIP_STAT_TCP_OUT_RSTS));
 
-    end = build_tcp4(g_frame, 5002u, 5001u, 101u, cookie + 1u, (uint8_t)IDEMIP_TCP_ACK, 0u);
+    end = build_tcp4(g_frame, 5002u, 5001u, 101u, cookie + 1u, (embed_u8)IDEMIP_TCP_ACK, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_PCB_TCP, IDEMIP_DISPATCH_IO(work_a)->pcb_kind,
                                   "a valid cookie opened no connection");
@@ -5439,7 +5456,7 @@ void test_a_cookie_ack_past_a_full_backlog_recycles_the_oldest_half_open_connect
                              "the ACK of the cookie did not complete the handshake");
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(opens + 1u, ctr(IDEMIP_STAT_TCP_PASSIVE_OPENS),
                                      "the connection of the cookie is one passive open");
-    TEST_ASSERT_EQUAL_UINT16_MESSAGE((uint16_t)(IDEMIP_TCP_PCBS - 2u), free_entries(),
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE((embed_u16)(IDEMIP_TCP_PCBS - 2u), free_entries(),
                                      "the recycle or the refused SYN left a TCB behind");
 }
 
@@ -5449,30 +5466,30 @@ void test_a_cookie_does_not_open_a_connection_for_another_segment(void)
 {
     listen_on(5001u);
     fill_the_table();
-    size_t end = build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u);
+    embed_word end = build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, (embed_u8)IDEMIP_TCP_SYN, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
-    const uint32_t cookie = expect_a_cookie(ctr(IDEMIP_STAT_TCP_PASSIVE_OPENS), ctr(IDEMIP_STAT_TCP_OUT_RSTS));
+    const embed_u32 cookie = expect_a_cookie(ctr(IDEMIP_STAT_TCP_PASSIVE_OPENS), ctr(IDEMIP_STAT_TCP_OUT_RSTS));
 
-    end = build_tcp4(g_frame, 5003u, 5001u, 101u, cookie + 1u, (uint8_t)IDEMIP_TCP_ACK, 0u);
+    end = build_tcp4(g_frame, 5003u, 5001u, 101u, cookie + 1u, (embed_u8)IDEMIP_TCP_ACK, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_TRUE_MESSAGE((IDEMIP_DISPATCH_IO(work_a)->tcp_act & IDEMIP_TCP_IN_ACT_RST) != 0u,
                              "a cookie from another port opened a connection");
-    end = build_tcp4(g_frame, 5000u, 5001u, 500u, cookie + 1u, (uint8_t)IDEMIP_TCP_ACK, 0u);
+    end = build_tcp4(g_frame, 5000u, 5001u, 500u, cookie + 1u, (embed_u8)IDEMIP_TCP_ACK, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_TRUE_MESSAGE((IDEMIP_DISPATCH_IO(work_a)->tcp_act & IDEMIP_TCP_IN_ACT_RST) != 0u,
                              "a cookie for another sequence number opened a connection");
 }
 
 // A SYN to port 5001 from @p sport with an MSS option of @p mss. @return the end of the frame.
-static size_t build_syn4_with_mss(uint8_t *f, uint16_t sport, uint16_t mss)
+static embed_word build_syn4_with_mss(embed_u8 *f, embed_u16 sport, embed_u16 mss)
 {
-    const size_t end = build_tcp4(f, sport, 5001u, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, IDEMIP_TCP_OPT_MSS_LEN);
-    uint8_t *seg = f + end - IDEMIP_TCP_HDR_LEN - IDEMIP_TCP_OPT_MSS_LEN;
+    const embed_word end = build_tcp4(f, sport, 5001u, 100u, 0u, (embed_u8)IDEMIP_TCP_SYN, IDEMIP_TCP_OPT_MSS_LEN);
+    embed_u8 *seg = f + end - IDEMIP_TCP_HDR_LEN - IDEMIP_TCP_OPT_MSS_LEN;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_OFFS_FLAGS,
-               .val = (uint16_t)(((uint16_t)(IDEMIP_TCP_DOFF_MIN + 1u) << IDEMIP_TCP_DOFF_SHIFT) | IDEMIP_TCP_SYN),
+               .val = (embed_u16)(((embed_u16)(IDEMIP_TCP_DOFF_MIN + 1u) << IDEMIP_TCP_DOFF_SHIFT) | IDEMIP_TCP_SYN),
                .width = MMGR_ENDIAN_16);
-    seg[IDEMIP_TCP_HDR_LEN + IDEMIP_TCP_OPT_OFF_KIND] = (uint8_t)IDEMIP_TCP_OPT_MSS;
-    seg[IDEMIP_TCP_HDR_LEN + IDEMIP_TCP_OPT_OFF_LEN] = (uint8_t)IDEMIP_TCP_OPT_MSS_LEN;
+    seg[IDEMIP_TCP_HDR_LEN + IDEMIP_TCP_OPT_OFF_KIND] = (embed_u8)IDEMIP_TCP_OPT_MSS;
+    seg[IDEMIP_TCP_HDR_LEN + IDEMIP_TCP_OPT_OFF_LEN] = (embed_u8)IDEMIP_TCP_OPT_MSS_LEN;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_HDR_LEN + IDEMIP_TCP_OPT_OFF_DATA, .val = mss,
                .width = MMGR_ENDIAN_16);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_CKSUM, .val = 0u, .width = MMGR_ENDIAN_16);
@@ -5489,15 +5506,15 @@ void test_a_cookie_ack_opens_a_free_control_block_with_the_mss_of_its_syn(void)
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
     listen_on(5001u);
     fill_the_table();
-    const uint32_t opens = ctr(IDEMIP_STAT_TCP_PASSIVE_OPENS);
-    size_t end = build_syn4_with_mss(g_frame, 5000u, 1460u);
+    const embed_u32 opens = ctr(IDEMIP_STAT_TCP_PASSIVE_OPENS);
+    embed_word end = build_syn4_with_mss(g_frame, 5000u, 1460u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
-    const uint32_t cookie = expect_a_cookie(opens, ctr(IDEMIP_STAT_TCP_OUT_RSTS));
+    const embed_u32 cookie = expect_a_cookie(opens, ctr(IDEMIP_STAT_TCP_OUT_RSTS));
 
     tp->pcb_args.index = 0u;
     TcpPcb.close(tcp_pcb_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
-    end = build_tcp4(g_frame, 5000u, 5001u, 101u, cookie + 1u, (uint8_t)IDEMIP_TCP_ACK, 0u);
+    end = build_tcp4(g_frame, 5000u, 5001u, 101u, cookie + 1u, (embed_u8)IDEMIP_TCP_ACK, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_PCB_TCP, IDEMIP_DISPATCH_IO(work_a)->pcb_kind,
                                   "a valid cookie opened no connection");
@@ -5513,7 +5530,7 @@ void test_a_cookie_ack_opens_a_free_control_block_with_the_mss_of_its_syn(void)
 }
 
 // Write the retransmission count and the timer deadline of the TCB at @p pcb.
-static void age_tcb(uint16_t pcb, uint8_t nrtx, uint32_t deadline)
+static void age_tcb(embed_u16 pcb, embed_u8 nrtx, embed_u32 deadline)
 {
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
     tp->pcb_args.index = pcb;
@@ -5526,9 +5543,9 @@ static void age_tcb(uint16_t pcb, uint8_t nrtx, uint32_t deadline)
 }
 
 // The SYN that arrives on @p dport from @p sport opens a half-open TCB. @return its index.
-static uint16_t half_open(uint16_t sport, uint16_t dport)
+static embed_u16 half_open(embed_u16 sport, embed_u16 dport)
 {
-    const size_t end = build_tcp4(g_frame, sport, dport, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u);
+    const embed_word end = build_tcp4(g_frame, sport, dport, 100u, 0u, (embed_u8)IDEMIP_TCP_SYN, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_TCP, IDEMIP_DISPATCH_IO(work_a)->pcb_kind);
     return IDEMIP_DISPATCH_IO(work_a)->pcb;
@@ -5542,10 +5559,10 @@ void test_a_cookie_ack_with_no_free_control_block_recycles_the_oldest_of_any_lis
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
     listen_on(5001u);
     listen_on(5002u);
-    const uint16_t first = half_open(5000u, 5001u);
-    const uint16_t earliest = half_open(5001u, 5001u);
-    const uint16_t retried = half_open(6000u, 5002u);
-    const uint16_t last = half_open(6001u, 5002u);
+    const embed_u16 first = half_open(5000u, 5001u);
+    const embed_u16 earliest = half_open(5001u, 5001u);
+    const embed_u16 retried = half_open(6000u, 5002u);
+    const embed_u16 last = half_open(6001u, 5002u);
     TEST_ASSERT_TRUE_MESSAGE(first < earliest && earliest < retried && retried < last,
                              "the table did not give the lowest free entry");
     age_tcb(first, 0u, 5000u);
@@ -5555,7 +5572,7 @@ void test_a_cookie_ack_with_no_free_control_block_recycles_the_oldest_of_any_lis
     tp->open_args.ip_version = 4u;
     TcpPcb.open(tcp_pcb_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
-    const uint16_t simultaneous = tp->index;
+    const embed_u16 simultaneous = tp->index;
     tp->pcb_args.index = simultaneous;
     TcpPcb.load(tcp_pcb_mem);
     tp->state = IDEMIP_TCP_STATE_SYN_RECEIVED;
@@ -5563,18 +5580,18 @@ void test_a_cookie_ack_with_no_free_control_block_recycles_the_oldest_of_any_lis
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
     fill_the_table();
 
-    size_t end = build_tcp4(g_frame, 5002u, 5001u, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u);
+    embed_word end = build_tcp4(g_frame, 5002u, 5001u, 100u, 0u, (embed_u8)IDEMIP_TCP_SYN, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
-    const uint32_t cookie = expect_a_cookie(ctr(IDEMIP_STAT_TCP_PASSIVE_OPENS), ctr(IDEMIP_STAT_TCP_OUT_RSTS));
-    end = build_tcp4(g_frame, 5002u, 5001u, 101u, cookie + 1u, (uint8_t)IDEMIP_TCP_ACK, 0u);
+    const embed_u32 cookie = expect_a_cookie(ctr(IDEMIP_STAT_TCP_PASSIVE_OPENS), ctr(IDEMIP_STAT_TCP_OUT_RSTS));
+    end = build_tcp4(g_frame, 5002u, 5001u, 101u, cookie + 1u, (embed_u8)IDEMIP_TCP_ACK, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_PCB_TCP, IDEMIP_DISPATCH_IO(work_a)->pcb_kind,
                                   "a valid cookie opened no connection");
     TEST_ASSERT_EQUAL_UINT16_MESSAGE(retried, IDEMIP_DISPATCH_IO(work_a)->pcb,
                                      "the TCB with the most retransmissions did not go first");
 
-    const uint16_t kept[] = {first, last, simultaneous};
-    for (size_t i = 0u; i < sizeof kept / sizeof kept[0]; i++)
+    const embed_u16 kept[] = {first, last, simultaneous};
+    for (embed_word i = 0u; i < EMBED_SIZEOF(kept) / EMBED_SIZEOF(kept[0]); i++)
     {
         tp->pcb_args.index = kept[i];
         TcpPcb.load(tcp_pcb_mem);
@@ -5592,7 +5609,7 @@ void test_a_cookie_ack_with_no_free_control_block_recycles_the_oldest_of_any_lis
 void test_a_cookie_ack_past_a_backlog_smaller_than_its_half_open_connections_drops(void)
 {
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
-    const uint16_t listener = listen_on(5001u);
+    const embed_u16 listener = listen_on(5001u);
     (void)half_open(5000u, 5001u);
     (void)half_open(5001u, 5001u);
     tp->pcb_args.index = listener;
@@ -5600,18 +5617,18 @@ void test_a_cookie_ack_past_a_backlog_smaller_than_its_half_open_connections_dro
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
     TEST_ASSERT_EQUAL_UINT16(listener, listen_with_backlog(5001u, 1u));
 
-    const uint32_t opens = ctr(IDEMIP_STAT_TCP_PASSIVE_OPENS);
-    size_t end = build_tcp4(g_frame, 5002u, 5001u, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u);
+    const embed_u32 opens = ctr(IDEMIP_STAT_TCP_PASSIVE_OPENS);
+    embed_word end = build_tcp4(g_frame, 5002u, 5001u, 100u, 0u, (embed_u8)IDEMIP_TCP_SYN, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
-    const uint32_t cookie = expect_a_cookie(opens, ctr(IDEMIP_STAT_TCP_OUT_RSTS));
-    const uint32_t rsts = ctr(IDEMIP_STAT_TCP_OUT_RSTS);
-    end = build_tcp4(g_frame, 5002u, 5001u, 101u, cookie + 1u, (uint8_t)IDEMIP_TCP_ACK, 0u);
+    const embed_u32 cookie = expect_a_cookie(opens, ctr(IDEMIP_STAT_TCP_OUT_RSTS));
+    const embed_u32 rsts = ctr(IDEMIP_STAT_TCP_OUT_RSTS);
+    end = build_tcp4(g_frame, 5002u, 5001u, 101u, cookie + 1u, (embed_u8)IDEMIP_TCP_ACK, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_NONE, IDEMIP_DISPATCH_IO(work_a)->pcb_kind);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NO_PCB, IDEMIP_DISPATCH_IO(work_a)->drop);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(rsts, ctr(IDEMIP_STAT_TCP_OUT_RSTS), "a complete handshake was reset");
     TEST_ASSERT_EQUAL_UINT32(opens, ctr(IDEMIP_STAT_TCP_PASSIVE_OPENS));
-    TEST_ASSERT_EQUAL_UINT16_MESSAGE((uint16_t)(IDEMIP_TCP_PCBS - 1u), free_entries(),
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE((embed_u16)(IDEMIP_TCP_PCBS - 1u), free_entries(),
                                      "the TCB of the cookie or the recycled TCB stayed");
 }
 
@@ -5622,9 +5639,9 @@ void test_a_cookie_ack_past_a_backlog_smaller_than_its_half_open_connections_dro
 void test_a_bare_ack_at_a_listener_resets_without_a_passive_open(void)
 {
     listen_on(5001u);
-    const uint32_t opens = ctr(IDEMIP_STAT_TCP_PASSIVE_OPENS);
+    const embed_u32 opens = ctr(IDEMIP_STAT_TCP_PASSIVE_OPENS);
 
-    size_t end = build_tcp4(g_frame, 5000u, 5001u, 100u, 200u, (uint8_t)IDEMIP_TCP_ACK, 0u);
+    embed_word end = build_tcp4(g_frame, 5000u, 5001u, 100u, 200u, (embed_u8)IDEMIP_TCP_ACK, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_NONE, IDEMIP_DISPATCH_IO(work_a)->pcb_kind);
@@ -5639,7 +5656,7 @@ void test_a_bare_ack_at_a_listener_resets_without_a_passive_open(void)
 void test_a_syn_at_a_listener_is_the_one_passive_open(void)
 {
     listen_on(5001u);
-    size_t end = build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u);
+    embed_word end = build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, (embed_u8)IDEMIP_TCP_SYN, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_TCP, IDEMIP_DISPATCH_IO(work_a)->pcb_kind);
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_TCP_PASSIVE_OPENS));
@@ -5649,7 +5666,7 @@ void test_a_syn_at_a_listener_is_the_one_passive_open(void)
 // sec 3.10.7.1: "An incoming segment not containing a RST causes a RST to be sent in response."
 void test_a_reset_sent_for_a_segment_with_no_tcb_is_counted(void)
 {
-    size_t end = build_tcp4(g_frame, 5000u, 5999u, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u);
+    embed_word end = build_tcp4(g_frame, 5000u, 5999u, 100u, 0u, (embed_u8)IDEMIP_TCP_SYN, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->tcp_act & IDEMIP_TCP_IN_ACT_RST) != 0u);
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_TCP_OUT_RSTS));
@@ -5659,7 +5676,7 @@ void test_a_reset_sent_for_a_segment_with_no_tcb_is_counted(void)
 // error." A payload shorter than the fixed header is one of those.
 void test_tcp_in_segs_counts_a_segment_shorter_than_the_header(void)
 {
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_TCP, REMOTE_IP4, LOCAL_IP4, 12u, 0u);
     mmgr_buf_zero(g_frame + off, 12u);
     input(work_a, off + 12u, 0u, IDEMIP_DISPATCH_DESC_NONE);
@@ -5673,7 +5690,7 @@ void test_tcp_in_segs_counts_a_segment_shorter_than_the_header(void)
 // segment is answered with a reset and reaches no pcb.
 void test_a_segment_with_no_tcb_reaches_the_closed_state(void)
 {
-    size_t end = build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, IDEMIP_TCP_SYN, 0u);
+    embed_word end = build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, IDEMIP_TCP_SYN, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_TCP) != 0u);
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->tcp_act & IDEMIP_TCP_IN_ACT_RST) != 0u);
@@ -5693,18 +5710,18 @@ void test_a_segment_with_no_tcb_reaches_the_closed_state(void)
     TEST_ASSERT_TRUE((ti->res.act & IDEMIP_TCP_IN_ACT_RST) != 0u);
     TEST_ASSERT_EQUAL_UINT32(0u, ti->reply.seq);
     TEST_ASSERT_EQUAL_UINT32(101u, ti->reply.ack);
-    TEST_ASSERT_EQUAL_UINT16((uint16_t)(IDEMIP_TCP_RST | IDEMIP_TCP_ACK), ti->reply.flags);
+    TEST_ASSERT_EQUAL_UINT16((embed_u16)(IDEMIP_TCP_RST | IDEMIP_TCP_ACK), ti->reply.flags);
 }
 
 // RFC 9293 sec 3.10.7.2 LISTEN STATE: a SYN to a listener creates the connection, which sec 3.5
 // (MUST-11) records the listener on.
 void test_a_syn_to_a_listener_creates_the_connection(void)
 {
-    uint16_t listener = listen_on(5001u);
-    size_t end = build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, IDEMIP_TCP_SYN, 0u);
+    embed_u16 listener = listen_on(5001u);
+    embed_word end = build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, IDEMIP_TCP_SYN, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_TCP, IDEMIP_DISPATCH_IO(work_a)->pcb_kind);
-    uint16_t pcb = IDEMIP_DISPATCH_IO(work_a)->pcb;
+    embed_u16 pcb = IDEMIP_DISPATCH_IO(work_a)->pcb;
     TEST_ASSERT_NOT_EQUAL_UINT16(IDEMIP_TCP_PCB_NONE, pcb);
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_TCP_PASSIVE_OPENS));
 
@@ -5721,7 +5738,7 @@ void test_a_syn_to_a_listener_creates_the_connection(void)
 void test_a_passive_open_takes_the_window_of_its_listener(void)
 {
     (void)listen_on(5001u);
-    size_t end = build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, IDEMIP_TCP_SYN, 0u);
+    embed_word end = build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, IDEMIP_TCP_SYN, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_TCP, IDEMIP_DISPATCH_IO(work_a)->pcb_kind);
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
@@ -5736,7 +5753,7 @@ void test_a_passive_open_takes_the_window_of_its_listener(void)
 void test_a_passive_open_keeps_the_r2_thresholds_of_its_tcb(void)
 {
     (void)listen_on(5001u);
-    size_t end = build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, IDEMIP_TCP_SYN, 0u);
+    embed_word end = build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, IDEMIP_TCP_SYN, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_TCP, IDEMIP_DISPATCH_IO(work_a)->pcb_kind);
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
@@ -5753,19 +5770,19 @@ void test_each_passive_open_draws_its_own_iss(void)
 {
     (void)listen_on(5001u);
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
-    size_t end = build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, IDEMIP_TCP_SYN, 0u);
+    embed_word end = build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, IDEMIP_TCP_SYN, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_TCP, IDEMIP_DISPATCH_IO(work_a)->pcb_kind);
-    const uint32_t first_reply = IDEMIP_DISPATCH_IO(work_a)->reply.seq;
+    const embed_u32 first_reply = IDEMIP_DISPATCH_IO(work_a)->reply.seq;
     tp->pcb_args.index = IDEMIP_DISPATCH_IO(work_a)->pcb;
     TcpPcb.load(tcp_pcb_mem);
-    const uint32_t first = tp->vars.iss;
+    const embed_u32 first = tp->vars.iss;
     TEST_ASSERT_EQUAL_UINT32(first, first_reply);
 
     end = build_tcp4(g_frame, 5002u, 5001u, 700u, 0u, IDEMIP_TCP_SYN, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_TCP, IDEMIP_DISPATCH_IO(work_a)->pcb_kind);
-    const uint32_t second_reply = IDEMIP_DISPATCH_IO(work_a)->reply.seq;
+    const embed_u32 second_reply = IDEMIP_DISPATCH_IO(work_a)->reply.seq;
     tp->pcb_args.index = IDEMIP_DISPATCH_IO(work_a)->pcb;
     TcpPcb.load(tcp_pcb_mem);
     TEST_ASSERT_EQUAL_UINT32(tp->vars.iss, second_reply);
@@ -5776,10 +5793,10 @@ void test_each_passive_open_draws_its_own_iss(void)
 void test_a_passive_open_without_an_iss_generator_is_dropped(void)
 {
     (void)listen_on(5001u);
-    IDEMIP_DISPATCH_IO(work_a)->bind_args.tcp_isn = NULL;
+    IDEMIP_DISPATCH_IO(work_a)->bind_args.tcp_isn = EMBED_NULL;
     Dispatch.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DISPATCH_IO(work_a)->status);
-    size_t end = build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, IDEMIP_TCP_SYN, 0u);
+    embed_word end = build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, IDEMIP_TCP_SYN, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_NONE, IDEMIP_DISPATCH_IO(work_a)->pcb_kind);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_UNBOUND, IDEMIP_DISPATCH_IO(work_a)->drop);
@@ -5793,7 +5810,7 @@ void test_a_passive_open_with_an_unseeded_iss_generator_is_dropped(void)
 {
     (void)listen_on(5001u);
     TcpIsn.reset(tcp_isn_mem);
-    size_t end = build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, IDEMIP_TCP_SYN, 0u);
+    embed_word end = build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, IDEMIP_TCP_SYN, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_NONE, IDEMIP_DISPATCH_IO(work_a)->pcb_kind);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_UNBOUND, IDEMIP_DISPATCH_IO(work_a)->drop);
@@ -5805,14 +5822,14 @@ void test_a_passive_open_with_an_unseeded_iss_generator_is_dropped(void)
 void test_the_second_segment_finds_the_connection(void)
 {
     (void)listen_on(5001u);
-    size_t end = build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, IDEMIP_TCP_SYN, 0u);
+    embed_word end = build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, IDEMIP_TCP_SYN, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
-    uint16_t pcb = IDEMIP_DISPATCH_IO(work_a)->pcb;
+    embed_u16 pcb = IDEMIP_DISPATCH_IO(work_a)->pcb;
 
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
     tp->pcb_args.index = pcb;
     TcpPcb.load(tcp_pcb_mem);
-    uint32_t iss = tp->vars.iss;
+    embed_u32 iss = tp->vars.iss;
 
     end = build_tcp4(g_frame, 5000u, 5001u, 101u, iss + 1u, IDEMIP_TCP_ACK, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
@@ -5827,17 +5844,17 @@ void test_the_second_segment_finds_the_connection(void)
 //
 // RFC 9293 sec 3.3.1 has RCV.WND come from the receive buffer the user's OPEN supplied. The listener
 // of listen_on supplies IDEMIP_TCP_WND, and the connection starts with it.
-static uint16_t establish(void)
+static embed_u16 establish(void)
 {
     (void)listen_on(5001u);
-    size_t end = build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, IDEMIP_TCP_SYN, 0u);
+    embed_word end = build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, IDEMIP_TCP_SYN, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
-    uint16_t pcb = IDEMIP_DISPATCH_IO(work_a)->pcb;
+    embed_u16 pcb = IDEMIP_DISPATCH_IO(work_a)->pcb;
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
     tp->pcb_args.index = pcb;
     TcpPcb.load(tcp_pcb_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
-    uint32_t iss = tp->vars.iss;
+    embed_u32 iss = tp->vars.iss;
     end = build_tcp4(g_frame, 5000u, 5001u, 101u, iss + 1u, IDEMIP_TCP_ACK, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     return pcb;
@@ -5850,22 +5867,22 @@ static uint16_t establish(void)
 // An active open: a TCB of its own, bound to the local half and connected to the remote one. sec 3.3.2
 // starts it in CLOSED, and tcp_pcb only accepts the transitions sec 3.3.2 draws, so CLOSED is where it
 // stays until the caller moves it to SYN-SENT - which is the one legal step from there.
-static uint16_t active_open(uint16_t local_port, uint16_t remote_port)
+static embed_u16 active_open(embed_u16 local_port, embed_u16 remote_port)
 {
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
     // Static, because the TCP borrow keeps this address after the call returns.
-    static uint8_t local[IDEMIP_TCP_PCB_ADDR_BYTES];
+    static embed_u8 local[IDEMIP_TCP_PCB_ADDR_BYTES];
     // Static, because the TCP borrow keeps this address after the call returns.
-    static uint8_t remote[IDEMIP_TCP_PCB_ADDR_BYTES];
-    mmgr_buf_zero(local, sizeof local);
-    mmgr_buf_zero(remote, sizeof remote);
+    static embed_u8 remote[IDEMIP_TCP_PCB_ADDR_BYTES];
+    mmgr_buf_zero(local, EMBED_SIZEOF(local));
+    mmgr_buf_zero(remote, EMBED_SIZEOF(remote));
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = local, .val = LOCAL_IP4, .width = MMGR_ENDIAN_32);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = remote, .val = REMOTE_IP4, .width = MMGR_ENDIAN_32);
 
     tp->open_args.ip_version = 4u;
     TcpPcb.open(tcp_pcb_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
-    uint16_t pcb = tp->index;
+    embed_u16 pcb = tp->index;
 
     tp->bind_args.index = pcb;
     tp->bind_args.ip = local;
@@ -5885,7 +5902,7 @@ static uint16_t active_open(uint16_t local_port, uint16_t remote_port)
     return pcb;
 }
 
-static void to_syn_sent(uint16_t pcb)
+static void to_syn_sent(embed_u16 pcb)
 {
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
     tp->pcb_args.index = pcb;
@@ -5901,9 +5918,9 @@ static void to_syn_sent(uint16_t pcb)
 // send it." The acknowledgment of a batch is no SYN,ACK, and a peer that is still in SYN-SENT drops it.
 void test_a_syn_in_syn_sent_draws_a_syn_ack_at_once(void)
 {
-    const uint16_t pcb = active_open(5001u, 5000u);
+    const embed_u16 pcb = active_open(5001u, 5000u);
     to_syn_sent(pcb);
-    const size_t end = build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u);
+    const embed_word end = build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, (embed_u8)IDEMIP_TCP_SYN, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     const DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
     TEST_ASSERT_TRUE((io->tcp_act & IDEMIP_TCP_IN_ACT_ACK) != 0u);
@@ -5916,14 +5933,14 @@ void test_a_syn_in_syn_sent_draws_a_syn_ack_at_once(void)
 // built, put back into SYN-SENT so the arriving SYN-ACK meets the entry sec 3.10.7.3 names.
 void test_a_segment_for_a_pcb_in_syn_sent_takes_the_syn_sent_entry(void)
 {
-    uint16_t pcb = active_open(5001u, 5000u);
+    embed_u16 pcb = active_open(5001u, 5000u);
     to_syn_sent(pcb);
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
     tp->pcb_args.index = pcb;
     TcpPcb.load(tcp_pcb_mem);
-    uint32_t iss = tp->vars.iss;
+    embed_u32 iss = tp->vars.iss;
 
-    size_t end = build_tcp4(g_frame, 5000u, 5001u, 300u, iss + 1u, IDEMIP_TCP_SYN | IDEMIP_TCP_ACK, 0u);
+    embed_word end = build_tcp4(g_frame, 5000u, 5001u, 300u, iss + 1u, IDEMIP_TCP_SYN | IDEMIP_TCP_ACK, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_PCB_TCP, IDEMIP_DISPATCH_IO(work_a)->pcb_kind,
@@ -5937,9 +5954,9 @@ void test_a_segment_for_a_pcb_in_syn_sent_takes_the_syn_sent_entry(void)
 void test_a_segment_for_a_pcb_in_closed_answers_with_a_reset(void)
 {
     (void)active_open(5001u, 5000u); // opened, bound and connected, and still in sec 3.3.2's CLOSED
-    const uint32_t rsts = ctr(IDEMIP_STAT_TCP_OUT_RSTS);
+    const embed_u32 rsts = ctr(IDEMIP_STAT_TCP_OUT_RSTS);
 
-    size_t end = build_tcp4(g_frame, 5000u, 5001u, 400u, 900u, IDEMIP_TCP_ACK, 4u);
+    embed_word end = build_tcp4(g_frame, 5000u, 5001u, 400u, 900u, IDEMIP_TCP_ACK, 4u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(rsts + 1u, ctr(IDEMIP_STAT_TCP_OUT_RSTS),
@@ -5950,7 +5967,7 @@ void test_a_segment_for_a_pcb_in_closed_answers_with_a_reset(void)
 
 // An active connection in @p state, one step of RFC 9293 sec 3.3.2 at a time, with one octet in flight. @return its
 // index.
-static uint16_t connection_in(IdemIpTcpState state, uint16_t remote_port)
+static embed_u16 connection_in(IdemIpTcpState state, embed_u16 remote_port)
 {
     static const IdemIpTcpState before[] = {
         [IDEMIP_TCP_STATE_SYN_RECEIVED] = IDEMIP_TCP_STATE_SYN_SENT,
@@ -5963,12 +5980,12 @@ static uint16_t connection_in(IdemIpTcpState state, uint16_t remote_port)
         [IDEMIP_TCP_STATE_TIME_WAIT] = IDEMIP_TCP_STATE_CLOSING,
     };
     IdemIpTcpState steps[IDEMIP_TCP_STATE_TIME_WAIT];
-    size_t count = 0u;
+    embed_word count = 0u;
     for (IdemIpTcpState at = state; at != IDEMIP_TCP_STATE_SYN_SENT; at = before[at])
     {
         steps[count++] = at;
     }
-    const uint16_t pcb = active_open(5001u, remote_port);
+    const embed_u16 pcb = active_open(5001u, remote_port);
     to_syn_sent(pcb);
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
     tp->pcb_args.index = pcb;
@@ -5997,8 +6014,8 @@ void test_a_reset_counts_by_the_state_that_it_ends(void)
     static const struct
     {
         IdemIpTcpState state;
-        uint32_t fails;
-        uint32_t resets;
+        embed_u32 fails;
+        embed_u32 resets;
     } cases[] = {
         {IDEMIP_TCP_STATE_SYN_SENT, 1u, 0u},    {IDEMIP_TCP_STATE_SYN_RECEIVED, 1u, 0u},
         {IDEMIP_TCP_STATE_ESTABLISHED, 0u, 1u}, {IDEMIP_TCP_STATE_FIN_WAIT_1, 0u, 0u},
@@ -6007,13 +6024,13 @@ void test_a_reset_counts_by_the_state_that_it_ends(void)
         {IDEMIP_TCP_STATE_TIME_WAIT, 0u, 0u},
     };
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
-    for (size_t i = 0u; i < sizeof cases / sizeof cases[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(cases) / EMBED_SIZEOF(cases[0]); i++)
     {
-        const uint16_t port = (uint16_t)(6000u + i);
-        const uint16_t pcb = connection_in(cases[i].state, port);
-        const uint32_t fails = ctr(IDEMIP_STAT_TCP_ATTEMPT_FAILS);
-        const uint32_t resets = ctr(IDEMIP_STAT_TCP_ESTAB_RESETS);
-        const size_t end = build_tcp4(g_frame, port, 5001u, 300u, 1001u, IDEMIP_TCP_RST | IDEMIP_TCP_ACK, 0u);
+        const embed_u16 port = (embed_u16)(6000u + i);
+        const embed_u16 pcb = connection_in(cases[i].state, port);
+        const embed_u32 fails = ctr(IDEMIP_STAT_TCP_ATTEMPT_FAILS);
+        const embed_u32 resets = ctr(IDEMIP_STAT_TCP_ESTAB_RESETS);
+        const embed_word end = build_tcp4(g_frame, port, 5001u, 300u, 1001u, IDEMIP_TCP_RST | IDEMIP_TCP_ACK, 0u);
         input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
         tp->pcb_args.index = pcb;
         TcpPcb.load(tcp_pcb_mem);
@@ -6033,15 +6050,15 @@ void test_a_passive_connection_that_goes_back_to_listen_is_a_failed_attempt(void
 {
     listen_on(5001u);
     (void)half_open(5000u, 5001u);
-    input(work_a, build_tcp4(g_frame, 5000u, 5001u, 102u, 0u, (uint8_t)IDEMIP_TCP_RST, 0u), 0u,
+    input(work_a, build_tcp4(g_frame, 5000u, 5001u, 102u, 0u, (embed_u8)IDEMIP_TCP_RST, 0u), 0u,
           IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, ctr(IDEMIP_STAT_TCP_ATTEMPT_FAILS), "a challenge ended the connection");
-    input(work_a, build_tcp4(g_frame, 5000u, 5001u, 101u, 0u, (uint8_t)IDEMIP_TCP_RST, 0u), 0u,
+    input(work_a, build_tcp4(g_frame, 5000u, 5001u, 101u, 0u, (embed_u8)IDEMIP_TCP_RST, 0u), 0u,
           IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->tcp_act & IDEMIP_TCP_IN_ACT_LISTEN) != 0u);
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_TCP_ATTEMPT_FAILS));
     (void)half_open(5002u, 5001u);
-    input(work_a, build_tcp4(g_frame, 5002u, 5001u, 101u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u), 0u,
+    input(work_a, build_tcp4(g_frame, 5002u, 5001u, 101u, 0u, (embed_u8)IDEMIP_TCP_SYN, 0u), 0u,
           IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->tcp_act & IDEMIP_TCP_IN_ACT_LISTEN) != 0u);
     TEST_ASSERT_EQUAL_UINT32(2u, ctr(IDEMIP_STAT_TCP_ATTEMPT_FAILS));
@@ -6067,19 +6084,19 @@ void test_an_orderly_close_counts_no_reset(void)
 
 // The parameters of the peer, for each segment that it signs.
 static TcpPcbAo g_peer;
-static uint32_t g_peer_irs;
+static embed_u32 g_peer_irs;
 
 // One key at each end of the pair. The peer's is in a borrow of its own.
 static void ao_keys(void)
 {
-    static const uint8_t secret[] = {'k', 'e', 'y'};
-    static uint8_t local[4];
-    static uint8_t remote[4];
+    static const embed_u8 secret[] = {'k', 'e', 'y'};
+    static embed_u8 local[4];
+    static embed_u8 remote[4];
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = local, .val = LOCAL_IP4, .width = MMGR_ENDIAN_32);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = remote, .val = REMOTE_IP4, .width = MMGR_ENDIAN_32);
     TcpAoIo *ao = IDEMIP_TCP_AO_IO(tcp_ao_mem);
     ao->key_args = (TcpAoKeyArgs){.key = secret,
-                                  .key_len = sizeof secret,
+                                  .key_len = EMBED_SIZEOF(secret),
                                   .remote_ip = remote,
                                   .remote_bits = 32u,
                                   .ip_version = 4u,
@@ -6089,7 +6106,7 @@ static void ao_keys(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ao->status);
     ao = IDEMIP_TCP_AO_IO(tcp_ao_peer_mem);
     ao->key_args = (TcpAoKeyArgs){.key = secret,
-                                  .key_len = sizeof secret,
+                                  .key_len = EMBED_SIZEOF(secret),
                                   .remote_ip = local,
                                   .remote_bits = 32u,
                                   .ip_version = 4u,
@@ -6102,19 +6119,19 @@ static void ao_keys(void)
 }
 
 // A segment of the peer with the option, signed with the ISN 100 that its SYN has.
-static size_t build_ao4(uint32_t seq, uint32_t ack, uint8_t flags, size_t data_len)
+static embed_word build_ao4(embed_u32 seq, embed_u32 ack, embed_u8 flags, embed_word data_len)
 {
-    static uint8_t local[4];
-    static uint8_t remote[4];
+    static embed_u8 local[4];
+    static embed_u8 remote[4];
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = local, .val = LOCAL_IP4, .width = MMGR_ENDIAN_32);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = remote, .val = REMOTE_IP4, .width = MMGR_ENDIAN_32);
-    const size_t end = build_tcp4(g_frame, 5000u, 5001u, seq, ack, flags, IDEMIP_TCP_OPT_AO_LEN + data_len);
-    uint8_t *seg = g_frame + end - (IDEMIP_TCP_HDR_LEN + IDEMIP_TCP_OPT_AO_LEN + data_len);
+    const embed_word end = build_tcp4(g_frame, 5000u, 5001u, seq, ack, flags, IDEMIP_TCP_OPT_AO_LEN + data_len);
+    embed_u8 *seg = g_frame + end - (IDEMIP_TCP_HDR_LEN + IDEMIP_TCP_OPT_AO_LEN + data_len);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_OFFS_FLAGS,
-               .val = (uint16_t)(((uint16_t)(IDEMIP_TCP_DOFF_MIN + 4u) << IDEMIP_TCP_DOFF_SHIFT) | flags),
+               .val = (embed_u16)(((embed_u16)(IDEMIP_TCP_DOFF_MIN + 4u) << IDEMIP_TCP_DOFF_SHIFT) | flags),
                .width = MMGR_ENDIAN_16);
-    seg[IDEMIP_TCP_HDR_LEN + IDEMIP_TCP_OPT_OFF_KIND] = (uint8_t)IDEMIP_TCP_OPT_AO;
-    seg[IDEMIP_TCP_HDR_LEN + IDEMIP_TCP_OPT_OFF_LEN] = (uint8_t)IDEMIP_TCP_OPT_AO_LEN;
+    seg[IDEMIP_TCP_HDR_LEN + IDEMIP_TCP_OPT_OFF_KIND] = (embed_u8)IDEMIP_TCP_OPT_AO;
+    seg[IDEMIP_TCP_HDR_LEN + IDEMIP_TCP_OPT_OFF_LEN] = (embed_u8)IDEMIP_TCP_OPT_AO_LEN;
     TcpAoIo *ao = IDEMIP_TCP_AO_IO(tcp_ao_peer_mem);
     ao->seg_args = (TcpAoSegArgs){.seg = seg,
                                   .state = &g_peer,
@@ -6130,10 +6147,10 @@ static size_t build_ao4(uint32_t seq, uint32_t ack, uint8_t flags, size_t data_l
 }
 
 // The segment in g_frame is dropped with nothing sent, and the TCB stays as it was.
-static void expect_an_ao_drop(size_t end)
+static void expect_an_ao_drop(embed_word end)
 {
-    const uint32_t errs = ctr(IDEMIP_STAT_TCP_IN_ERRS);
-    const uint32_t rsts = ctr(IDEMIP_STAT_TCP_OUT_RSTS);
+    const embed_u32 errs = ctr(IDEMIP_STAT_TCP_IN_ERRS);
+    const embed_u32 rsts = ctr(IDEMIP_STAT_TCP_OUT_RSTS);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_TCP_AO, IDEMIP_DISPATCH_IO(work_a)->drop);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_TCP,
@@ -6142,7 +6159,7 @@ static void expect_an_ao_drop(size_t end)
     TEST_ASSERT_EQUAL_UINT32(rsts, ctr(IDEMIP_STAT_TCP_OUT_RSTS));
 }
 
-static void ao_load(uint16_t pcb)
+static void ao_load(embed_u16 pcb)
 {
     IDEMIP_TCP_PCB_IO(tcp_pcb_mem)->pcb_args.index = pcb;
     TcpPcb.load(tcp_pcb_mem);
@@ -6161,10 +6178,10 @@ void test_a_connection_with_the_option_takes_signed_segments_alone(void)
     const DispatchIo *io = IDEMIP_DISPATCH_IO(work_a);
     ao_keys();
     listen_on(5001u);
-    input(work_a, build_ao4(100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u), 0u, IDEMIP_DISPATCH_DESC_NONE);
+    input(work_a, build_ao4(100u, 0u, (embed_u8)IDEMIP_TCP_SYN, 0u), 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_TCP, io->pcb_kind);
     TEST_ASSERT_FALSE_MESSAGE(io->reply_ao.on, "the TCB has the parameters of its SYN,ACK");
-    const uint16_t pcb = io->pcb;
+    const embed_u16 pcb = io->pcb;
     ao_load(pcb);
     TEST_ASSERT_TRUE(tp->ctl.ao.on);
     TEST_ASSERT_EQUAL_UINT8(AO_LOCAL_ID, tp->ctl.ao.send_id);
@@ -6172,24 +6189,24 @@ void test_a_connection_with_the_option_takes_signed_segments_alone(void)
     TEST_ASSERT_EQUAL_UINT32(100u, tp->ctl.ao.rcv_seq);
     g_peer_irs = tp->vars.iss;
 
-    expect_an_ao_drop(build_tcp4(g_frame, 5000u, 5001u, 101u, g_peer_irs + 1u, (uint8_t)IDEMIP_TCP_ACK, 0u));
+    expect_an_ao_drop(build_tcp4(g_frame, 5000u, 5001u, 101u, g_peer_irs + 1u, (embed_u8)IDEMIP_TCP_ACK, 0u));
     ao_load(pcb);
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_SYN_RECEIVED, tp->state);
-    input(work_a, build_ao4(101u, g_peer_irs + 1u, (uint8_t)IDEMIP_TCP_ACK, 0u), 0u, IDEMIP_DISPATCH_DESC_NONE);
+    input(work_a, build_ao4(101u, g_peer_irs + 1u, (embed_u8)IDEMIP_TCP_ACK, 0u), 0u, IDEMIP_DISPATCH_DESC_NONE);
     ao_load(pcb);
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_ESTABLISHED, tp->state);
 
-    expect_an_ao_drop(build_tcp4(g_frame, 5000u, 5001u, 101u, 0u, (uint8_t)IDEMIP_TCP_RST, 0u));
-    expect_an_ao_drop(build_tcp4(g_frame, 5000u, 5001u, 101u, g_peer_irs + 1u, (uint8_t)IDEMIP_TCP_ACK, 4u));
+    expect_an_ao_drop(build_tcp4(g_frame, 5000u, 5001u, 101u, 0u, (embed_u8)IDEMIP_TCP_RST, 0u));
+    expect_an_ao_drop(build_tcp4(g_frame, 5000u, 5001u, 101u, g_peer_irs + 1u, (embed_u8)IDEMIP_TCP_ACK, 4u));
     ao_load(pcb);
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_ESTABLISHED, tp->state);
     TEST_ASSERT_EQUAL_UINT32(101u, tp->vars.rcv_nxt);
 
-    input(work_a, build_ao4(101u, g_peer_irs + 1u, (uint8_t)IDEMIP_TCP_ACK, 4u), 0u, IDEMIP_DISPATCH_DESC_NONE);
+    input(work_a, build_ao4(101u, g_peer_irs + 1u, (embed_u8)IDEMIP_TCP_ACK, 4u), 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_TRUE((io->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u);
     TEST_ASSERT_EQUAL_UINT16(4u, io->text_len);
     TEST_ASSERT_EQUAL_HEX8(0x5Au, g_frame[io->text_off]);
-    input(work_a, build_ao4(105u, 0u, (uint8_t)IDEMIP_TCP_RST, 0u), 0u, IDEMIP_DISPATCH_DESC_NONE);
+    input(work_a, build_ao4(105u, 0u, (embed_u8)IDEMIP_TCP_RST, 0u), 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, io->drop);
     TEST_ASSERT_TRUE_MESSAGE((io->tcp_act & IDEMIP_TCP_IN_ACT_RESET) != 0u, "a signed reset did not reset");
 }
@@ -6200,8 +6217,8 @@ void test_a_syn_without_the_option_a_key_asks_for_is_dropped(void)
 {
     ao_keys();
     listen_on(5001u);
-    const uint32_t opens = ctr(IDEMIP_STAT_TCP_PASSIVE_OPENS);
-    expect_an_ao_drop(build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u));
+    const embed_u32 opens = ctr(IDEMIP_STAT_TCP_PASSIVE_OPENS);
+    expect_an_ao_drop(build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, (embed_u8)IDEMIP_TCP_SYN, 0u));
     TEST_ASSERT_EQUAL_UINT32(opens, ctr(IDEMIP_STAT_TCP_PASSIVE_OPENS));
 }
 
@@ -6214,7 +6231,7 @@ void test_a_cookie_keeps_the_option_of_its_connection(void)
     ao_keys();
     listen_on(5001u);
     fill_the_table();
-    input(work_a, build_ao4(100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u), 0u, IDEMIP_DISPATCH_DESC_NONE);
+    input(work_a, build_ao4(100u, 0u, (embed_u8)IDEMIP_TCP_SYN, 0u), 0u, IDEMIP_DISPATCH_DESC_NONE);
     g_peer_irs = expect_a_cookie(ctr(IDEMIP_STAT_TCP_PASSIVE_OPENS), ctr(IDEMIP_STAT_TCP_OUT_RSTS));
     TEST_ASSERT_TRUE(io->reply_ao.on);
     TEST_ASSERT_EQUAL_UINT8(AO_LOCAL_ID, io->reply_ao.send_id);
@@ -6222,7 +6239,7 @@ void test_a_cookie_keeps_the_option_of_its_connection(void)
 
     tp->pcb_args.index = 0u;
     TcpPcb.close(tcp_pcb_mem);
-    input(work_a, build_ao4(101u, g_peer_irs + 1u, (uint8_t)IDEMIP_TCP_ACK, 0u), 0u, IDEMIP_DISPATCH_DESC_NONE);
+    input(work_a, build_ao4(101u, g_peer_irs + 1u, (embed_u8)IDEMIP_TCP_ACK, 0u), 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_TCP, io->pcb_kind);
     TEST_ASSERT_FALSE(io->reply_ao.on);
     ao_load(io->pcb);
@@ -6238,7 +6255,7 @@ void test_a_reset_with_no_connection_goes_without_the_option(void)
 {
     const DispatchIo *io = IDEMIP_DISPATCH_IO(work_a);
     ao_keys();
-    input(work_a, build_ao4(100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u), 0u, IDEMIP_DISPATCH_DESC_NONE);
+    input(work_a, build_ao4(100u, 0u, (embed_u8)IDEMIP_TCP_SYN, 0u), 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_TRUE((io->tcp_act & IDEMIP_TCP_IN_ACT_RST) != 0u);
     TEST_ASSERT_FALSE(io->reply_ao.on);
 }
@@ -6248,7 +6265,7 @@ void test_an_active_open_with_the_option_takes_a_signed_syn_ack(void)
 {
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
     ao_keys();
-    const uint16_t pcb = active_open(5001u, 5000u);
+    const embed_u16 pcb = active_open(5001u, 5000u);
     to_syn_sent(pcb);
     ao_load(pcb);
     TcpAoIo *ao = IDEMIP_TCP_AO_IO(tcp_ao_mem);
@@ -6268,7 +6285,7 @@ void test_an_active_open_with_the_option_takes_a_signed_syn_ack(void)
     TcpPcb.store(tcp_pcb_mem);
     g_peer_irs = 700u;
 
-    const uint8_t flags = (uint8_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK);
+    const embed_u8 flags = (embed_u8)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK);
     expect_an_ao_drop(build_tcp4(g_frame, 5000u, 5001u, 100u, 701u, flags, 0u));
     input(work_a, build_ao4(100u, 701u, flags, 0u), 0u, IDEMIP_DISPATCH_DESC_NONE);
     ao_load(pcb);
@@ -6281,22 +6298,22 @@ void test_without_the_keys_a_connection_with_the_option_takes_nothing(void)
 {
     ao_keys();
     listen_on(5001u);
-    input(work_a, build_ao4(100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u), 0u, IDEMIP_DISPATCH_DESC_NONE);
-    const uint16_t pcb = IDEMIP_DISPATCH_IO(work_a)->pcb;
+    input(work_a, build_ao4(100u, 0u, (embed_u8)IDEMIP_TCP_SYN, 0u), 0u, IDEMIP_DISPATCH_DESC_NONE);
+    const embed_u16 pcb = IDEMIP_DISPATCH_IO(work_a)->pcb;
     ao_load(pcb);
     g_peer_irs = IDEMIP_TCP_PCB_IO(tcp_pcb_mem)->vars.iss;
-    IDEMIP_DISPATCH_IO(work_a)->bind_args.tcp_ao = NULL;
+    IDEMIP_DISPATCH_IO(work_a)->bind_args.tcp_ao = EMBED_NULL;
     Dispatch.bind(work_a);
-    expect_an_ao_drop(build_ao4(101u, g_peer_irs + 1u, (uint8_t)IDEMIP_TCP_ACK, 0u));
+    expect_an_ao_drop(build_ao4(101u, g_peer_irs + 1u, (embed_u8)IDEMIP_TCP_ACK, 0u));
 
     // A SYN from another port starts a connection without the option, and the rest of it comes without a check.
-    size_t end = build_tcp4(g_frame, 5002u, 5001u, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u);
+    embed_word end = build_tcp4(g_frame, 5002u, 5001u, 100u, 0u, (embed_u8)IDEMIP_TCP_SYN, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_TCP, IDEMIP_DISPATCH_IO(work_a)->pcb_kind);
     ao_load(IDEMIP_DISPATCH_IO(work_a)->pcb);
     TEST_ASSERT_FALSE(IDEMIP_TCP_PCB_IO(tcp_pcb_mem)->ctl.ao.on);
     end = build_tcp4(g_frame, 5002u, 5001u, 101u, IDEMIP_TCP_PCB_IO(tcp_pcb_mem)->vars.iss + 1u,
-                     (uint8_t)IDEMIP_TCP_ACK, 0u);
+                     (embed_u8)IDEMIP_TCP_ACK, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->tcp_act & IDEMIP_TCP_IN_ACT_ESTABLISHED) != 0u);
 }
@@ -6308,13 +6325,13 @@ void test_without_the_keys_a_connection_with_the_option_takes_nothing(void)
 // of in-order data waits for the sec 3.8.6.3 delayed ACK, and the second earns the acknowledgment.
 void test_an_ordinary_acknowledgment_is_aggregated_and_not_reported(void)
 {
-    uint16_t pcb = establish();
+    embed_u16 pcb = establish();
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
     tp->pcb_args.index = pcb;
     TcpPcb.load(tcp_pcb_mem);
-    uint32_t iss = tp->vars.iss;
+    embed_u32 iss = tp->vars.iss;
 
-    size_t end = build_tcp4(g_frame, 5000u, 5001u, 101u, iss + 1u, (uint8_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_PSH), 4u);
+    embed_word end = build_tcp4(g_frame, 5000u, 5001u, 101u, iss + 1u, (embed_u8)(IDEMIP_TCP_ACK | IDEMIP_TCP_PSH), 4u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     const DispatchIo *io = IDEMIP_DISPATCH_IO(work_a);
     TEST_ASSERT_TRUE((io->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u);
@@ -6322,7 +6339,7 @@ void test_an_ordinary_acknowledgment_is_aggregated_and_not_reported(void)
                              "the first segment did not wait for the delayed ACK");
     TEST_ASSERT_TRUE((io->act & IDEMIP_DISPATCH_ACT_ACK_OWED) == 0u);
 
-    end = build_tcp4(g_frame, 5000u, 5001u, 105u, iss + 1u, (uint8_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_PSH), 4u);
+    end = build_tcp4(g_frame, 5000u, 5001u, 105u, iss + 1u, (embed_u8)(IDEMIP_TCP_ACK | IDEMIP_TCP_PSH), 4u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_TRUE((io->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u);
     TEST_ASSERT_TRUE_MESSAGE((io->act & IDEMIP_DISPATCH_ACT_ACK_OWED) != 0u,
@@ -6335,20 +6352,20 @@ void test_an_ordinary_acknowledgment_is_aggregated_and_not_reported(void)
 // acknowledgment, and that one carries the RCV.NXT the second left behind.
 void test_two_segments_earn_one_acknowledgment(void)
 {
-    uint16_t pcb = establish();
+    embed_u16 pcb = establish();
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
     tp->pcb_args.index = pcb;
     TcpPcb.load(tcp_pcb_mem);
-    uint32_t iss = tp->vars.iss;
+    embed_u32 iss = tp->vars.iss;
 
-    size_t end = build_tcp4(g_frame, 5000u, 5001u, 101u, iss + 1u, IDEMIP_TCP_ACK, 4u);
+    embed_word end = build_tcp4(g_frame, 5000u, 5001u, 101u, iss + 1u, IDEMIP_TCP_ACK, 4u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     end = build_tcp4(g_frame, 5000u, 5001u, 105u, iss + 1u, IDEMIP_TCP_ACK, 4u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
     tp->pcb_args.index = pcb;
     TcpPcb.load(tcp_pcb_mem);
-    uint32_t rcv_nxt = tp->vars.rcv_nxt;
+    embed_u32 rcv_nxt = tp->vars.rcv_nxt;
     TEST_ASSERT_EQUAL_UINT32(109u, rcv_nxt);
 
     const DispatchIo *io = IDEMIP_DISPATCH_IO(work_a);
@@ -6359,7 +6376,7 @@ void test_two_segments_earn_one_acknowledgment(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     TEST_ASSERT_EQUAL_UINT16(pcb, io->pcb);
     TEST_ASSERT_EQUAL_UINT32(rcv_nxt, io->reply.ack);
-    TEST_ASSERT_EQUAL_UINT16((uint16_t)IDEMIP_TCP_ACK, io->reply.flags);
+    TEST_ASSERT_EQUAL_UINT16((embed_u16)IDEMIP_TCP_ACK, io->reply.flags);
 
     // One per connection per batch: the second call has nothing left to take.
     Dispatch.tcp_ack(work_a);
@@ -6370,9 +6387,9 @@ void test_two_segments_earn_one_acknowledgment(void)
 
 // RFC 3168 sec 5: the ECN field is the two low-order bits of the IPv4 TOS octet. This writes it into
 // the datagram that build_tcp4 left in g_frame, with the header checksum again.
-static void set_ecn4(uint8_t ecn)
+static void set_ecn4(embed_u8 ecn)
 {
-    uint8_t *const ip = g_frame + IDEMIP_ETH_OFF_PAYLOAD;
+    embed_u8 *const ip = g_frame + IDEMIP_ETH_OFF_PAYLOAD;
     idemip_ip4_set_tos(ip, ecn);
     idemip_ip4_recksum(ip);
 }
@@ -6388,24 +6405,24 @@ void test_an_ecn_listener_answers_with_ecn_and_echoes_ce_from_the_ipv4_tos_octet
     (void)listen_on(5001u);
     tp->listen_args.ecn = EMBED_FALSE;
 
-    size_t end =
-        build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, (uint8_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ECE | IDEMIP_TCP_CWR), 0u);
+    embed_word end =
+        build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, (embed_u8)(IDEMIP_TCP_SYN | IDEMIP_TCP_ECE | IDEMIP_TCP_CWR), 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_TCP, io->pcb_kind);
-    TEST_ASSERT_EQUAL_HEX16((uint16_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK | IDEMIP_TCP_ECE), io->reply.flags);
-    const uint16_t pcb = io->pcb;
+    TEST_ASSERT_EQUAL_HEX16((embed_u16)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK | IDEMIP_TCP_ECE), io->reply.flags);
+    const embed_u16 pcb = io->pcb;
     tp->pcb_args.index = pcb;
     TcpPcb.load(tcp_pcb_mem);
     TEST_ASSERT_TRUE((tp->ctl.flags & IDEMIP_TCP_CTL_ECN_OK) != 0u);
-    const uint32_t iss = tp->vars.iss;
+    const embed_u32 iss = tp->vars.iss;
 
-    end = build_tcp4(g_frame, 5000u, 5001u, 101u, iss + 1u, (uint8_t)IDEMIP_TCP_ACK, 0u);
+    end = build_tcp4(g_frame, 5000u, 5001u, 101u, iss + 1u, (embed_u8)IDEMIP_TCP_ACK, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
-    end = build_tcp4(g_frame, 5000u, 5001u, 101u, iss + 1u, (uint8_t)IDEMIP_TCP_ACK, 4u);
-    set_ecn4((uint8_t)IDEMIP_ECN_CE);
+    end = build_tcp4(g_frame, 5000u, 5001u, 101u, iss + 1u, (embed_u8)IDEMIP_TCP_ACK, 4u);
+    set_ecn4((embed_u8)IDEMIP_ECN_CE);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
-    end = build_tcp4(g_frame, 5000u, 5001u, 105u, iss + 1u, (uint8_t)IDEMIP_TCP_ACK, 4u);
-    set_ecn4((uint8_t)IDEMIP_ECN_ECT0);
+    end = build_tcp4(g_frame, 5000u, 5001u, 105u, iss + 1u, (embed_u8)IDEMIP_TCP_ACK, 4u);
+    set_ecn4((embed_u8)IDEMIP_ECN_ECT0);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     tp->pcb_args.index = pcb;
     TcpPcb.load(tcp_pcb_mem);
@@ -6413,7 +6430,7 @@ void test_an_ecn_listener_answers_with_ecn_and_echoes_ce_from_the_ipv4_tos_octet
 
     Dispatch.tcp_ack(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
-    TEST_ASSERT_EQUAL_HEX16((uint16_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_ECE), io->reply.flags);
+    TEST_ASSERT_EQUAL_HEX16((embed_u16)(IDEMIP_TCP_ACK | IDEMIP_TCP_ECE), io->reply.flags);
 }
 
 // A listener whose passive OPEN does not take part sends no ECN-setup SYN-ACK. Sec 6.1.1: "Otherwise,
@@ -6421,11 +6438,11 @@ void test_an_ecn_listener_answers_with_ecn_and_echoes_ce_from_the_ipv4_tos_octet
 void test_a_listener_without_ecn_answers_an_ecn_setup_syn_with_a_plain_syn_ack(void)
 {
     (void)listen_on(5001u);
-    size_t end =
-        build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, (uint8_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ECE | IDEMIP_TCP_CWR), 0u);
+    embed_word end =
+        build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, (embed_u8)(IDEMIP_TCP_SYN | IDEMIP_TCP_ECE | IDEMIP_TCP_CWR), 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_TCP, IDEMIP_DISPATCH_IO(work_a)->pcb_kind);
-    TEST_ASSERT_EQUAL_HEX16((uint16_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK), IDEMIP_DISPATCH_IO(work_a)->reply.flags);
+    TEST_ASSERT_EQUAL_HEX16((embed_u16)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK), IDEMIP_DISPATCH_IO(work_a)->reply.flags);
 }
 
 // The third segment waits for the sec 3.8.6.3 delayed ACK, but the acknowledgment of the batch carries
@@ -6433,15 +6450,15 @@ void test_a_listener_without_ecn_answers_an_ecn_setup_syn_with_a_plain_syn_ack(v
 // 7323 sec 4.3 is that RCV.NXT.
 void test_the_acknowledgment_of_the_batch_carries_the_delayed_acknowledgment_too(void)
 {
-    uint16_t pcb = establish();
+    embed_u16 pcb = establish();
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
     tp->pcb_args.index = pcb;
     TcpPcb.load(tcp_pcb_mem);
-    uint32_t iss = tp->vars.iss;
+    embed_u32 iss = tp->vars.iss;
 
-    for (uint32_t seq = 101u; seq < 113u; seq += 4u)
+    for (embed_u32 seq = 101u; seq < 113u; seq += 4u)
     {
-        size_t end = build_tcp4(g_frame, 5000u, 5001u, seq, iss + 1u, IDEMIP_TCP_ACK, 4u);
+        embed_word end = build_tcp4(g_frame, 5000u, 5001u, seq, iss + 1u, IDEMIP_TCP_ACK, 4u);
         input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     }
     TEST_ASSERT_TRUE_MESSAGE((IDEMIP_DISPATCH_IO(work_a)->tcp_act & IDEMIP_TCP_IN_ACT_DELACK) != 0u,
@@ -6456,7 +6473,7 @@ void test_the_acknowledgment_of_the_batch_carries_the_delayed_acknowledgment_too
     tp->pcb_args.index = pcb;
     TcpPcb.load(tcp_pcb_mem);
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, tp->ctl.ack_segs, "a delayed acknowledgment still waits after the flush");
-    TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_TCP_TIMER_OFF, tp->ctl.ack_deadline);
+    TEST_ASSERT_EQUAL_UINT32((embed_u32)IDEMIP_TCP_TIMER_OFF, tp->ctl.ack_deadline);
     TEST_ASSERT_EQUAL_UINT32(113u, tp->ctl.last_ack_sent);
 }
 
@@ -6467,14 +6484,14 @@ void test_the_acknowledgment_of_the_batch_carries_the_delayed_acknowledgment_too
 // block that has been reused. Nothing is owed after that, which is BUSY.
 void test_an_acknowledgment_owed_by_a_connection_that_closed_is_not_sent(void)
 {
-    uint16_t pcb = establish();
+    embed_u16 pcb = establish();
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
     tp->pcb_args.index = pcb;
     TcpPcb.load(tcp_pcb_mem);
-    uint32_t iss = tp->vars.iss;
+    embed_u32 iss = tp->vars.iss;
 
     // Two segments of four octets. The second earns the acknowledgment MUST-58 aggregates.
-    size_t end = build_tcp4(g_frame, 5000u, 5001u, 101u, iss + 1u, IDEMIP_TCP_ACK, 4u);
+    embed_word end = build_tcp4(g_frame, 5000u, 5001u, 101u, iss + 1u, IDEMIP_TCP_ACK, 4u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     end = build_tcp4(g_frame, 5000u, 5001u, 105u, iss + 1u, IDEMIP_TCP_ACK, 4u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
@@ -6502,7 +6519,7 @@ void test_an_acknowledgment_owed_by_a_connection_that_closed_is_not_sent(void)
 // longer in use reports ERR rather than reading the entry as though it were still a connection.
 void test_a_delivery_asked_for_against_a_closed_connection_is_refused(void)
 {
-    uint16_t pcb = establish();
+    embed_u16 pcb = establish();
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
     tp->pcb_args.index = pcb;
     TcpPcb.close(tcp_pcb_mem);
@@ -6527,14 +6544,14 @@ void test_an_ack_flush_with_nothing_owed_is_busy(void)
 // out-of-order queue instead of being dropped.
 void test_a_segment_ahead_of_the_window_is_held(void)
 {
-    uint16_t pcb = establish();
+    embed_u16 pcb = establish();
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
     tp->pcb_args.index = pcb;
     TcpPcb.load(tcp_pcb_mem);
-    uint32_t iss = tp->vars.iss;
+    embed_u32 iss = tp->vars.iss;
 
     // Sequence 105 with RCV.NXT at 101 leaves a four-octet gap in front of it.
-    size_t end = build_tcp4(g_frame, 5000u, 5001u, 105u, iss + 1u, IDEMIP_TCP_ACK, 4u);
+    embed_word end = build_tcp4(g_frame, 5000u, 5001u, 105u, iss + 1u, IDEMIP_TCP_ACK, 4u);
     input(work_a, end, 0u, 3u);
     const DispatchIo *io = IDEMIP_DISPATCH_IO(work_a);
     TEST_ASSERT_TRUE_MESSAGE((io->tcp_act & IDEMIP_TCP_IN_ACT_HOLD) != 0u,
@@ -6558,13 +6575,13 @@ void test_a_segment_ahead_of_the_window_is_held(void)
 // is what a SHOULD leaves open.
 void test_a_segment_ahead_of_the_window_with_no_descriptor_is_not_held(void)
 {
-    uint16_t pcb = establish();
+    embed_u16 pcb = establish();
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
     tp->pcb_args.index = pcb;
     TcpPcb.load(tcp_pcb_mem);
-    uint32_t iss = tp->vars.iss;
+    embed_u32 iss = tp->vars.iss;
 
-    size_t end = build_tcp4(g_frame, 5000u, 5001u, 105u, iss + 1u, IDEMIP_TCP_ACK, 4u);
+    embed_word end = build_tcp4(g_frame, 5000u, 5001u, 105u, iss + 1u, IDEMIP_TCP_ACK, 4u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
     const DispatchIo *io = IDEMIP_DISPATCH_IO(work_a);
@@ -6582,23 +6599,24 @@ void test_a_segment_ahead_of_the_window_with_no_descriptor_is_not_held(void)
 // writes over it, so the queue does not take it.
 void test_a_segment_in_fragments_ahead_of_the_window_is_not_held(void)
 {
-    static uint8_t parts[2][128];
-    const uint16_t pcb = establish();
+    static embed_u8 parts[2][128];
+    const embed_u16 pcb = establish();
     TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
     tp->pcb_args.index = pcb;
     TcpPcb.load(tcp_pcb_mem);
-    const size_t end = build_tcp4(g_frame, 5000u, 5001u, 105u, tp->vars.iss + 1u, IDEMIP_TCP_ACK, 4u);
-    const size_t at = IDEMIP_ETH_HDR_LEN + IDEMIP_IPV4_HDR_LEN;
-    TEST_ASSERT_EQUAL_size_t(at + 24u, end);
+    const embed_word end = build_tcp4(g_frame, 5000u, 5001u, 105u, tp->vars.iss + 1u, IDEMIP_TCP_ACK, 4u);
+    const embed_word at = IDEMIP_ETH_HDR_LEN + IDEMIP_IPV4_HDR_LEN;
+    TEST_ASSERT_EQUAL_UINT(at + 24u, end);
     const DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
-    for (uint16_t i = 0u; i < 2u; i++)
+    for (embed_u16 i = 0u; i < 2u; i++)
     {
-        const size_t len = (i == 0u) ? 16u : 8u;
-        (void)build_eth(parts[i], g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+        const embed_word len = (i == 0u) ? 16u : 8u;
+        (void)build_eth(parts[i], g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
         (void)build_ip4(parts[i], IDEMIP_ETH_HDR_LEN, IDEMIP_IP4_PROTO_TCP, REMOTE_IP4, LOCAL_IP4, len,
                         (i == 0u) ? IDEMIP_IP4_FLAG_MF : 2u);
-        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = parts[i] + at, .src = g_frame + at + (size_t)i * 16u, .bytes = len);
-        input_at(parts[i], at + len, (uint16_t)(3u + i));
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = parts[i] + at, .src = g_frame + at + (embed_word)i * 16u,
+                   .bytes = len);
+        input_at(parts[i], at + len, (embed_u16)(3u + i));
     }
     TEST_ASSERT_TRUE((io->act & IDEMIP_DISPATCH_ACT_REASSEMBLED) != 0u);
     TEST_ASSERT_TRUE_MESSAGE((io->tcp_act & IDEMIP_TCP_IN_ACT_HOLD) != 0u, "the segment did not reach its connection");
@@ -6612,24 +6630,24 @@ void test_a_segment_in_fragments_ahead_of_the_window_is_not_held(void)
 // row that does not exist.
 void test_a_segment_ahead_of_a_full_out_of_order_queue_is_dropped(void)
 {
-    uint16_t pcb = establish();
+    embed_u16 pcb = establish();
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
     tp->pcb_args.index = pcb;
     TcpPcb.load(tcp_pcb_mem);
-    uint32_t iss = tp->vars.iss;
+    embed_u32 iss = tp->vars.iss;
 
     // Four segments, each above RCV.NXT and each in its own descriptor, fill the queue.
-    for (uint16_t i = 0u; i < (uint16_t)IDEMIP_TCP_OOSEQ_SEGS; i++)
+    for (embed_u16 i = 0u; i < (embed_u16)IDEMIP_TCP_OOSEQ_SEGS; i++)
     {
-        size_t end = build_tcp4(g_frame, 5000u, 5001u, 105u + (uint32_t)(i * 8u), iss + 1u, IDEMIP_TCP_ACK, 4u);
-        input(work_a, end, 0u, (uint16_t)(3u + i));
+        embed_word end = build_tcp4(g_frame, 5000u, 5001u, 105u + (embed_u32)(i * 8u), iss + 1u, IDEMIP_TCP_ACK, 4u);
+        input(work_a, end, 0u, (embed_u16)(3u + i));
         TEST_ASSERT_TRUE_MESSAGE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_PINNED) != 0u,
                                  "a segment the queue had room for was not held");
     }
 
-    const uint32_t past_end = 105u + (uint32_t)(IDEMIP_TCP_OOSEQ_SEGS * 8u);
-    size_t end = build_tcp4(g_frame, 5000u, 5001u, past_end, iss + 1u, IDEMIP_TCP_ACK, 4u);
-    input(work_a, end, 0u, (uint16_t)(3u + IDEMIP_TCP_OOSEQ_SEGS));
+    const embed_u32 past_end = 105u + (embed_u32)(IDEMIP_TCP_OOSEQ_SEGS * 8u);
+    embed_word end = build_tcp4(g_frame, 5000u, 5001u, past_end, iss + 1u, IDEMIP_TCP_ACK, 4u);
+    input(work_a, end, 0u, (embed_u16)(3u + IDEMIP_TCP_OOSEQ_SEGS));
     TEST_ASSERT_TRUE_MESSAGE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_PINNED) == 0u,
                              "a segment the queue had no room for was left holding a descriptor");
 }
@@ -6637,13 +6655,13 @@ void test_a_segment_ahead_of_a_full_out_of_order_queue_is_dropped(void)
 // JOIN 2: nothing re-delivers a held segment until RCV.NXT reaches it, and BUSY is what says so.
 void test_a_held_segment_waits_until_rcv_nxt_reaches_it(void)
 {
-    uint16_t pcb = establish();
+    embed_u16 pcb = establish();
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
     tp->pcb_args.index = pcb;
     TcpPcb.load(tcp_pcb_mem);
-    uint32_t iss = tp->vars.iss;
+    embed_u32 iss = tp->vars.iss;
 
-    size_t end = build_tcp4(g_frame, 5000u, 5001u, 105u, iss + 1u, IDEMIP_TCP_ACK, 4u);
+    embed_word end = build_tcp4(g_frame, 5000u, 5001u, 105u, iss + 1u, IDEMIP_TCP_ACK, 4u);
     input(work_a, end, 0u, 3u);
 
     IDEMIP_DISPATCH_IO(work_a)->tcp_args.pcb = pcb;
@@ -6655,14 +6673,14 @@ void test_a_held_segment_waits_until_rcv_nxt_reaches_it(void)
 // JOIN 2: once the gap is filled, the held segment is delivered and RCV.NXT advances over it.
 void test_a_held_segment_is_redelivered_once_the_gap_is_filled(void)
 {
-    uint16_t pcb = establish();
+    embed_u16 pcb = establish();
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
     tp->pcb_args.index = pcb;
     TcpPcb.load(tcp_pcb_mem);
-    uint32_t iss = tp->vars.iss;
+    embed_u32 iss = tp->vars.iss;
 
     // The segment at 105 is held; the one at 101 fills the gap and takes RCV.NXT to 105.
-    size_t end = build_tcp4(g_frame, 5000u, 5001u, 105u, iss + 1u, IDEMIP_TCP_ACK, 4u);
+    embed_word end = build_tcp4(g_frame, 5000u, 5001u, 105u, iss + 1u, IDEMIP_TCP_ACK, 4u);
     input(work_a, end, 0u, 3u);
     end = build_tcp4(g_frame, 5000u, 5001u, 101u, iss + 1u, IDEMIP_TCP_ACK, 4u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
@@ -6695,13 +6713,13 @@ void test_a_held_segment_is_redelivered_once_the_gap_is_filled(void)
 // in-order segment does.
 void test_a_redelivery_owes_the_aggregate_acknowledgment(void)
 {
-    uint16_t pcb = establish();
+    embed_u16 pcb = establish();
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
     tp->pcb_args.index = pcb;
     TcpPcb.load(tcp_pcb_mem);
-    uint32_t iss = tp->vars.iss;
+    embed_u32 iss = tp->vars.iss;
 
-    size_t end = build_tcp4(g_frame, 5000u, 5001u, 105u, iss + 1u, IDEMIP_TCP_ACK, 4u);
+    embed_word end = build_tcp4(g_frame, 5000u, 5001u, 105u, iss + 1u, IDEMIP_TCP_ACK, 4u);
     input(work_a, end, 0u, 3u);
     end = build_tcp4(g_frame, 5000u, 5001u, 101u, iss + 1u, IDEMIP_TCP_ACK, 4u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
@@ -6728,13 +6746,13 @@ void test_a_redelivery_owes_the_aggregate_acknowledgment(void)
 // on past the octets that RCV.NXT passed.
 void test_the_text_of_a_delivery_is_named_from_the_frame(void)
 {
-    uint16_t pcb = establish();
+    embed_u16 pcb = establish();
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
     tp->pcb_args.index = pcb;
     TcpPcb.load(tcp_pcb_mem);
-    uint32_t iss = tp->vars.iss;
+    embed_u32 iss = tp->vars.iss;
 
-    size_t end = build_tcp4(g_frame, 5000u, 5001u, 101u, iss + 1u, IDEMIP_TCP_ACK, 4u);
+    embed_word end = build_tcp4(g_frame, 5000u, 5001u, 101u, iss + 1u, IDEMIP_TCP_ACK, 4u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     const DispatchIo *io = IDEMIP_DISPATCH_IO(work_a);
     TEST_ASSERT_TRUE((io->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u);
@@ -6754,14 +6772,14 @@ void test_the_text_of_a_delivery_is_named_from_the_frame(void)
 // the delivery does not let it go up.
 void test_a_redelivery_names_its_text_from_the_frame_and_spends_the_window(void)
 {
-    uint16_t pcb = establish();
+    embed_u16 pcb = establish();
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
     tp->pcb_args.index = pcb;
     TcpPcb.load(tcp_pcb_mem);
-    uint32_t iss = tp->vars.iss;
-    const uint32_t right_edge = tp->vars.rcv_nxt + tp->vars.rcv_wnd;
+    embed_u32 iss = tp->vars.iss;
+    const embed_u32 right_edge = tp->vars.rcv_nxt + tp->vars.rcv_wnd;
 
-    size_t end = build_tcp4(g_frame, 5000u, 5001u, 105u, iss + 1u, IDEMIP_TCP_ACK, 4u);
+    embed_word end = build_tcp4(g_frame, 5000u, 5001u, 105u, iss + 1u, IDEMIP_TCP_ACK, 4u);
     input(work_a, end, 0u, 3u);
     end = build_tcp4(g_frame, 5000u, 5001u, 101u, iss + 1u, IDEMIP_TCP_ACK, 4u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
@@ -6784,13 +6802,13 @@ void test_a_redelivery_names_its_text_from_the_frame_and_spends_the_window(void)
 // The delivery takes only what the window holds, and the sender sends the rest again.
 void test_a_redelivery_takes_no_more_than_the_window(void)
 {
-    uint16_t pcb = establish();
+    embed_u16 pcb = establish();
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
     tp->pcb_args.index = pcb;
     TcpPcb.load(tcp_pcb_mem);
-    uint32_t iss = tp->vars.iss;
+    embed_u32 iss = tp->vars.iss;
 
-    size_t end = build_tcp4(g_frame, 5000u, 5001u, 105u, iss + 1u, IDEMIP_TCP_ACK, 4u);
+    embed_word end = build_tcp4(g_frame, 5000u, 5001u, 105u, iss + 1u, IDEMIP_TCP_ACK, 4u);
     input(work_a, end, 0u, 3u);
     // The window keeps six octets: four for the gap and two for the queued segment.
     tp->pcb_args.index = pcb;
@@ -6816,7 +6834,7 @@ void test_a_redelivery_takes_no_more_than_the_window(void)
 
 void test_tcp_deliver_refuses_a_pcb_past_the_table(void)
 {
-    IDEMIP_DISPATCH_IO(work_a)->tcp_args.pcb = (uint16_t)IDEMIP_TCP_PCBS;
+    IDEMIP_DISPATCH_IO(work_a)->tcp_args.pcb = (embed_u16)IDEMIP_TCP_PCBS;
     Dispatch.tcp_deliver(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DISPATCH_IO(work_a)->status);
 }
@@ -6824,7 +6842,7 @@ void test_tcp_deliver_refuses_a_pcb_past_the_table(void)
 // A segment shorter than the RFC 9293 sec 3.1 header is a malformed frame, and tcpInErrs counts it.
 void test_a_short_tcp_segment_is_an_error(void)
 {
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_TCP, REMOTE_IP4, LOCAL_IP4, 12u, 0u);
     input(work_a, off + 12u, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_SHORT, IDEMIP_DISPATCH_IO(work_a)->drop);
@@ -6836,16 +6854,16 @@ void test_a_short_tcp_segment_is_an_error(void)
 // aggregate of RFC 9293 sec 3.10.7.4 MUST-58 and must reach the caller on the call that earned it.
 void test_a_challenge_acknowledgment_is_not_aggregated(void)
 {
-    uint16_t pcb = establish();
+    embed_u16 pcb = establish();
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
     tp->pcb_args.index = pcb;
     TcpPcb.load(tcp_pcb_mem);
-    uint32_t iss = tp->vars.iss;
+    embed_u32 iss = tp->vars.iss;
 
     // Drain what the handshake owed, so what is left is this segment's own answer.
     Dispatch.tcp_ack(work_a);
 
-    size_t end = build_tcp4(g_frame, 5000u, 5001u, 101u, iss + 1u, (uint8_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK), 0u);
+    embed_word end = build_tcp4(g_frame, 5000u, 5001u, 101u, iss + 1u, (embed_u8)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK), 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     const DispatchIo *io = IDEMIP_DISPATCH_IO(work_a);
     TEST_ASSERT_TRUE_MESSAGE((io->tcp_act & IDEMIP_TCP_IN_ACT_CHALLENGE) != 0u,
@@ -6864,56 +6882,57 @@ void test_a_challenge_acknowledgment_is_not_aggregated(void)
 
 // A segment from @p sport to port 5001 with @p opts_len octets of options and @p data_len octets of data.
 // @return the end of the frame.
-static size_t build_tcp4_opts(uint16_t sport, uint32_t seq, uint32_t ack, uint8_t flags, const uint8_t *opts,
-                              uint8_t opts_len, size_t data_len)
+static embed_word build_tcp4_opts(embed_u16 sport, embed_u32 seq, embed_u32 ack, embed_u8 flags, const embed_u8 *opts,
+                                  embed_u8 opts_len, embed_word data_len)
 {
-    const size_t end = build_tcp4(g_frame, sport, 5001u, seq, ack, flags, (size_t)opts_len + data_len);
-    uint8_t *seg = g_frame + end - IDEMIP_TCP_HDR_LEN - opts_len - data_len;
+    const embed_word end = build_tcp4(g_frame, sport, 5001u, seq, ack, flags, (embed_word)opts_len + data_len);
+    embed_u8 *seg = g_frame + end - IDEMIP_TCP_HDR_LEN - opts_len - data_len;
     // Explicit cast narrows the words of the header, at most 10 for FO_OPTS_MAX octets of options.
-    const uint16_t doff = (uint16_t)(IDEMIP_TCP_DOFF_MIN + (opts_len >> 2));
+    const embed_u16 doff = (embed_u16)(IDEMIP_TCP_DOFF_MIN + (opts_len >> 2));
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_OFFS_FLAGS,
-               .val = (uint16_t)((doff << IDEMIP_TCP_DOFF_SHIFT) | flags), .width = MMGR_ENDIAN_16);
+               .val = (embed_u16)((doff << IDEMIP_TCP_DOFF_SHIFT) | flags), .width = MMGR_ENDIAN_16);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = seg + IDEMIP_TCP_HDR_LEN, .at = opts, .size = opts_len);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_CKSUM, .val = 0u, .width = MMGR_ENDIAN_16);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_CKSUM,
-               .val = idemip_tcp_cksum_compute(seg, IDEMIP_TCP_HDR_LEN + opts_len + data_len, REMOTE_IP4, LOCAL_IP4),
+               .val = idemip_tcp_cksum_compute(seg, (embed_word)(IDEMIP_TCP_HDR_LEN + opts_len + data_len), REMOTE_IP4,
+                                               LOCAL_IP4),
                .width = MMGR_ENDIAN_16);
     return end;
 }
 
 // The options of a SYN that carries a Fast Open option with @p cookie_len octets of @p cookie.
 // @return the octets of the options, a whole number of words.
-static uint8_t fo_opts(uint8_t *opts, const uint8_t *cookie, uint8_t cookie_len)
+static embed_u8 fo_opts(embed_u8 *opts, const embed_u8 *cookie, embed_u8 cookie_len)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = opts, .val = (int)IDEMIP_TCP_OPT_NOP, .bytes = FO_OPTS_MAX);
-    opts[0] = (uint8_t)IDEMIP_TCP_OPT_FASTOPEN;
+    opts[0] = (embed_u8)IDEMIP_TCP_OPT_FASTOPEN;
     // Explicit cast narrows the length of the option, at most 18.
-    opts[1] = (uint8_t)(IDEMIP_TCP_OPT_LEN_MIN + cookie_len);
+    opts[1] = (embed_u8)(IDEMIP_TCP_OPT_LEN_MIN + cookie_len);
     if (cookie_len != 0u)
     {
         EMBED_CALL(proxim.read, ProximusCfg, .dst = opts + 2u, .at = cookie, .size = cookie_len);
     }
     // Explicit cast narrows the octets of the options, at most FO_OPTS_MAX.
-    return (uint8_t)((IDEMIP_TCP_OPT_LEN_MIN + cookie_len + 3u) & ~3u);
+    return (embed_u8)((IDEMIP_TCP_OPT_LEN_MIN + cookie_len + 3u) & ~3u);
 }
 
 // A listener on 5001 with the FastOpenEnabled flag on, and room for every TCB of the build.
-static uint16_t fo_listen(void)
+static embed_u16 fo_listen(void)
 {
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
     tp->listen_args.fastopen = EMBED_TRUE;
-    const uint16_t listener = listen_with_backlog(5001u, (uint8_t)IDEMIP_TCP_PCBS);
+    const embed_u16 listener = listen_with_backlog(5001u, (embed_u8)IDEMIP_TCP_PCBS);
     tp->listen_args.fastopen = EMBED_FALSE;
     return listener;
 }
 
 // The cookie the listener gives a cookie request from @p sport, in @p cookie. The TCB of the request goes back.
 // @return the length of the cookie.
-static uint8_t fo_cookie(uint16_t sport, uint8_t *cookie)
+static embed_u8 fo_cookie(embed_u16 sport, embed_u8 *cookie)
 {
-    uint8_t opts[FO_OPTS_MAX];
-    const uint8_t opts_len = fo_opts(opts, NULL, 0u);
-    const size_t end = build_tcp4_opts(sport, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, opts, opts_len, 0u);
+    embed_u8 opts[FO_OPTS_MAX];
+    const embed_u8 opts_len = fo_opts(opts, EMBED_NULL, 0u);
+    const embed_word end = build_tcp4_opts(sport, 100u, 0u, (embed_u8)IDEMIP_TCP_SYN, opts, opts_len, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     const DispatchIo *io = IDEMIP_DISPATCH_IO(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_TCP, io->pcb_kind);
@@ -6927,16 +6946,16 @@ static uint8_t fo_cookie(uint16_t sport, uint8_t *cookie)
 }
 
 // A SYN from @p sport with @p cookie_len octets of @p cookie and five octets of data.
-static void fo_syn(uint16_t sport, const uint8_t *cookie, uint8_t cookie_len)
+static void fo_syn(embed_u16 sport, const embed_u8 *cookie, embed_u8 cookie_len)
 {
-    uint8_t opts[FO_OPTS_MAX];
-    const uint8_t opts_len = fo_opts(opts, cookie, cookie_len);
-    const size_t end = build_tcp4_opts(sport, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, opts, opts_len, 5u);
+    embed_u8 opts[FO_OPTS_MAX];
+    const embed_u8 opts_len = fo_opts(opts, cookie, cookie_len);
+    const embed_word end = build_tcp4_opts(sport, 100u, 0u, (embed_u8)IDEMIP_TCP_SYN, opts, opts_len, 5u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
 }
 
 // The ctl flags of the TCB at @p pcb.
-static uint16_t fo_flags(uint16_t pcb)
+static embed_u16 fo_flags(embed_u16 pcb)
 {
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
     tp->pcb_args.index = pcb;
@@ -6950,7 +6969,7 @@ static uint16_t fo_flags(uint16_t pcb)
 void test_a_fast_open_listener_answers_a_cookie_request_with_a_cookie(void)
 {
     (void)fo_listen();
-    uint8_t cookie[IDEMIP_TCP_FASTOPEN_COOKIE_MAX];
+    embed_u8 cookie[IDEMIP_TCP_FASTOPEN_COOKIE_MAX];
     (void)fo_cookie(5000u, cookie);
     const DispatchIo *io = IDEMIP_DISPATCH_IO(work_a);
     TEST_ASSERT_EQUAL_UINT32(101u, io->reply.ack);
@@ -6962,8 +6981,8 @@ void test_a_fast_open_listener_answers_a_cookie_request_with_a_cookie(void)
 void test_a_valid_cookie_delivers_the_data_of_the_syn_and_acknowledges_it(void)
 {
     (void)fo_listen();
-    uint8_t cookie[IDEMIP_TCP_FASTOPEN_COOKIE_MAX];
-    const uint8_t len = fo_cookie(5000u, cookie);
+    embed_u8 cookie[IDEMIP_TCP_FASTOPEN_COOKIE_MAX];
+    const embed_u8 len = fo_cookie(5000u, cookie);
     fo_syn(5002u, cookie, len);
     const DispatchIo *io = IDEMIP_DISPATCH_IO(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_TCP, io->pcb_kind);
@@ -6975,7 +6994,7 @@ void test_a_valid_cookie_delivers_the_data_of_the_syn_and_acknowledges_it(void)
         IDEMIP_ETH_OFF_PAYLOAD + IDEMIP_IP4_HDR_BYTES(IDEMIP_IP4_IHL_MIN) + IDEMIP_TCP_HDR_LEN + 12u, io->text_off);
     TEST_ASSERT_EQUAL_HEX8(0x5Au, g_frame[io->text_off]);
     TEST_ASSERT_EQUAL_UINT8(0u, io->fastopen_len);
-    const uint16_t pcb = io->pcb;
+    const embed_u16 pcb = io->pcb;
     TEST_ASSERT_TRUE((fo_flags(pcb) & IDEMIP_TCP_CTL_FASTOPEN) != 0u);
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
     TEST_ASSERT_EQUAL_UINT32(106u, tp->vars.rcv_nxt);
@@ -6987,11 +7006,11 @@ void test_a_valid_cookie_delivers_the_data_of_the_syn_and_acknowledges_it(void)
 void test_an_invalid_cookie_gets_a_new_cookie_and_its_data_is_not_taken(void)
 {
     (void)fo_listen();
-    uint8_t cookie[IDEMIP_TCP_FASTOPEN_COOKIE_MAX];
-    const uint8_t len = fo_cookie(5000u, cookie);
-    uint8_t wrong[IDEMIP_TCP_FASTOPEN_COOKIE_MAX];
+    embed_u8 cookie[IDEMIP_TCP_FASTOPEN_COOKIE_MAX];
+    const embed_u8 len = fo_cookie(5000u, cookie);
+    embed_u8 wrong[IDEMIP_TCP_FASTOPEN_COOKIE_MAX];
     EMBED_CALL(proxim.read, ProximusCfg, .dst = wrong, .at = cookie, .size = len);
-    wrong[0] = (uint8_t)(wrong[0] ^ 1u);
+    wrong[0] = (embed_u8)(wrong[0] ^ 1u);
     fo_syn(5002u, wrong, len);
     const DispatchIo *io = IDEMIP_DISPATCH_IO(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_TCP, io->pcb_kind);
@@ -7006,10 +7025,10 @@ void test_an_invalid_cookie_gets_a_new_cookie_and_its_data_is_not_taken(void)
 // cookie options." A SYN,ACK and a segment with no SYN are not requests either.
 void test_a_listener_with_fast_open_off_ignores_the_option(void)
 {
-    const uint16_t listener = listen_with_backlog(5001u, (uint8_t)IDEMIP_TCP_PCBS);
-    uint8_t opts[FO_OPTS_MAX];
-    const uint8_t opts_len = fo_opts(opts, NULL, 0u);
-    const size_t end = build_tcp4_opts(5000u, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, opts, opts_len, 5u);
+    const embed_u16 listener = listen_with_backlog(5001u, (embed_u8)IDEMIP_TCP_PCBS);
+    embed_u8 opts[FO_OPTS_MAX];
+    const embed_u8 opts_len = fo_opts(opts, EMBED_NULL, 0u);
+    const embed_word end = build_tcp4_opts(5000u, 100u, 0u, (embed_u8)IDEMIP_TCP_SYN, opts, opts_len, 5u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     const DispatchIo *io = IDEMIP_DISPATCH_IO(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_TCP, io->pcb_kind);
@@ -7023,7 +7042,7 @@ void test_a_listener_with_fast_open_off_ignores_the_option(void)
     TcpPcb.unlisten(tcp_pcb_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
     (void)fo_listen();
-    uint8_t cookie[IDEMIP_TCP_FASTOPEN_COOKIE_MAX];
+    embed_u8 cookie[IDEMIP_TCP_FASTOPEN_COOKIE_MAX];
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_TCP_FASTOPEN_COOKIE_BYTES, fo_cookie(5004u, cookie));
 }
 
@@ -7031,7 +7050,7 @@ void test_a_listener_with_fast_open_off_ignores_the_option(void)
 void test_a_syn_without_the_option_gets_no_cookie(void)
 {
     (void)fo_listen();
-    const size_t end = build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u);
+    const embed_word end = build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, (embed_u8)IDEMIP_TCP_SYN, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     const DispatchIo *io = IDEMIP_DISPATCH_IO(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_TCP, io->pcb_kind);
@@ -7042,9 +7061,10 @@ void test_a_syn_without_the_option_gets_no_cookie(void)
 void test_a_syn_ack_with_the_option_at_a_listener_gets_no_cookie(void)
 {
     (void)fo_listen();
-    uint8_t opts[FO_OPTS_MAX];
-    const uint8_t opts_len = fo_opts(opts, NULL, 0u);
-    const size_t end = build_tcp4_opts(5000u, 100u, 7u, (uint8_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK), opts, opts_len, 0u);
+    embed_u8 opts[FO_OPTS_MAX];
+    const embed_u8 opts_len = fo_opts(opts, EMBED_NULL, 0u);
+    const embed_word end =
+        build_tcp4_opts(5000u, 100u, 7u, (embed_u8)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK), opts, opts_len, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     const DispatchIo *io = IDEMIP_DISPATCH_IO(work_a);
     TEST_ASSERT_TRUE((io->tcp_act & IDEMIP_TCP_IN_ACT_RST) != 0u);
@@ -7059,11 +7079,11 @@ void test_a_listener_at_its_pending_limit_takes_no_fast_open(void)
     TEST_IGNORE_MESSAGE("IDEMIP_TCP_FASTOPEN_PENDING_MAX leaves no TCB for a SYN past the limit");
 #else
     (void)fo_listen();
-    uint8_t cookie[IDEMIP_TCP_FASTOPEN_COOKIE_MAX];
-    const uint8_t len = fo_cookie(5000u, cookie);
-    for (uint16_t port = 0u; port < (uint16_t)IDEMIP_TCP_FASTOPEN_PENDING_MAX; port++)
+    embed_u8 cookie[IDEMIP_TCP_FASTOPEN_COOKIE_MAX];
+    const embed_u8 len = fo_cookie(5000u, cookie);
+    for (embed_u16 port = 0u; port < (embed_u16)IDEMIP_TCP_FASTOPEN_PENDING_MAX; port++)
     {
-        fo_syn((uint16_t)(6000u + port), cookie, len);
+        fo_syn((embed_u16)(6000u + port), cookie, len);
         TEST_ASSERT_TRUE_MESSAGE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u,
                                  "a valid cookie below the limit did not fast open");
     }
@@ -7082,12 +7102,12 @@ void test_a_listener_at_its_pending_limit_takes_no_fast_open(void)
 void test_a_syn_cookie_reply_carries_no_fast_open_cookie(void)
 {
     (void)fo_listen();
-    uint8_t cookie[IDEMIP_TCP_FASTOPEN_COOKIE_MAX];
-    const uint8_t len = fo_cookie(5000u, cookie);
+    embed_u8 cookie[IDEMIP_TCP_FASTOPEN_COOKIE_MAX];
+    const embed_u8 len = fo_cookie(5000u, cookie);
     fill_the_table();
-    uint8_t opts[FO_OPTS_MAX];
-    const uint8_t opts_len = fo_opts(opts, NULL, 0u);
-    const size_t end = build_tcp4_opts(5000u, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, opts, opts_len, 0u);
+    embed_u8 opts[FO_OPTS_MAX];
+    const embed_u8 opts_len = fo_opts(opts, EMBED_NULL, 0u);
+    const embed_word end = build_tcp4_opts(5000u, 100u, 0u, (embed_u8)IDEMIP_TCP_SYN, opts, opts_len, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     (void)expect_a_cookie(ctr(IDEMIP_STAT_TCP_PASSIVE_OPENS), ctr(IDEMIP_STAT_TCP_OUT_RSTS));
     TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_DISPATCH_IO(work_a)->fastopen_len);
@@ -7101,7 +7121,7 @@ void test_a_syn_cookie_reply_carries_no_fast_open_cookie(void)
 
 // An active open in SYN-SENT whose SYN sent @p data_len octets of data, with the FastOpen flag of @p fastopen.
 // @return the ISS of the connection.
-static uint32_t fo_syn_sent(uint16_t pcb, uint32_t data_len, embed_bool fastopen)
+static embed_u32 fo_syn_sent(embed_u16 pcb, embed_u32 data_len, embed_bool fastopen)
 {
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
     tp->pcb_args.index = pcb;
@@ -7111,7 +7131,7 @@ static uint32_t fo_syn_sent(uint16_t pcb, uint32_t data_len, embed_bool fastopen
     tp->vars.iss = 9000u;
     tp->vars.snd_una = 9000u;
     tp->vars.snd_nxt = 9001u + data_len;
-    tp->ctl.flags = fastopen ? (uint16_t)IDEMIP_TCP_CTL_FASTOPEN : 0u;
+    tp->ctl.flags = fastopen ? (embed_u16)IDEMIP_TCP_CTL_FASTOPEN : 0u;
     tp->pcb_args.index = pcb;
     TcpPcb.store(tcp_pcb_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
@@ -7119,15 +7139,15 @@ static uint32_t fo_syn_sent(uint16_t pcb, uint32_t data_len, embed_bool fastopen
 }
 
 // The SYN-ACK from the server at port 5001 to the active open on 5000, with @p opts_len octets of options.
-static void fo_syn_ack(uint32_t ack, const uint8_t *opts, uint8_t opts_len)
+static void fo_syn_ack(embed_u32 ack, const embed_u8 *opts, embed_u8 opts_len)
 {
-    const size_t end =
-        build_tcp4_opts(5001u, 300u, ack, (uint8_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK), opts, opts_len, 0u);
+    const embed_word end =
+        build_tcp4_opts(5001u, 300u, ack, (embed_u8)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK), opts, opts_len, 0u);
     // The active open is on local port 5000, so the SYN-ACK goes there.
     EMBED_CALL(magna_extremitas.wr, EndianCfg,
                .dst = g_frame + end - opts_len - IDEMIP_TCP_HDR_LEN + IDEMIP_TCP_OFF_DST_PORT, .val = 5000u,
                .width = MMGR_ENDIAN_16);
-    uint8_t *seg = g_frame + end - opts_len - IDEMIP_TCP_HDR_LEN;
+    embed_u8 *seg = g_frame + end - opts_len - IDEMIP_TCP_HDR_LEN;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_CKSUM, .val = 0u, .width = MMGR_ENDIAN_16);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_CKSUM,
                .val = idemip_tcp_cksum_compute(seg, IDEMIP_TCP_HDR_LEN + opts_len, REMOTE_IP4, LOCAL_IP4),
@@ -7136,14 +7156,14 @@ static void fo_syn_ack(uint32_t ack, const uint8_t *opts, uint8_t opts_len)
 }
 
 // The cache entry of the path to the server at 5001, read at @p now_ms.
-static const TcpPcbFastOpenInfo *fo_cache(uint32_t now_ms)
+static const TcpPcbFastOpenInfo *fo_cache(embed_u32 now_ms)
 {
     // Static, because the operand block keeps these addresses.
-    static uint8_t local[IDEMIP_TCP_PCB_ADDR_BYTES];
+    static embed_u8 local[IDEMIP_TCP_PCB_ADDR_BYTES];
     // Static, because the operand block keeps these addresses.
-    static uint8_t remote[IDEMIP_TCP_PCB_ADDR_BYTES];
-    mmgr_buf_zero(local, sizeof local);
-    mmgr_buf_zero(remote, sizeof remote);
+    static embed_u8 remote[IDEMIP_TCP_PCB_ADDR_BYTES];
+    mmgr_buf_zero(local, EMBED_SIZEOF(local));
+    mmgr_buf_zero(remote, EMBED_SIZEOF(remote));
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = local, .val = LOCAL_IP4, .width = MMGR_ENDIAN_32);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = remote, .val = REMOTE_IP4, .width = MMGR_ENDIAN_32);
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
@@ -7162,15 +7182,15 @@ static const TcpPcbFastOpenInfo *fo_cache(uint32_t now_ms)
 // and MSS information in the cookie cache." A SYN-ACK that acknowledges the data of the SYN is no negative response.
 void test_a_syn_ack_with_a_cookie_and_an_mss_fills_the_cache(void)
 {
-    static const uint8_t cookie[8] = {0xC0u, 0xC1u, 0xC2u, 0xC3u, 0xC4u, 0xC5u, 0xC6u, 0xC7u};
-    const uint16_t pcb = active_open(5000u, 5001u);
-    const uint32_t iss = fo_syn_sent(pcb, 0u, EMBED_TRUE);
-    uint8_t opts[FO_OPTS_MAX];
-    const uint8_t fo_len = fo_opts(opts, cookie, 8u);
-    opts[fo_len + 0u] = (uint8_t)IDEMIP_TCP_OPT_MSS;
-    opts[fo_len + 1u] = (uint8_t)IDEMIP_TCP_OPT_MSS_LEN;
+    static const embed_u8 cookie[8] = {0xC0u, 0xC1u, 0xC2u, 0xC3u, 0xC4u, 0xC5u, 0xC6u, 0xC7u};
+    const embed_u16 pcb = active_open(5000u, 5001u);
+    const embed_u32 iss = fo_syn_sent(pcb, 0u, EMBED_TRUE);
+    embed_u8 opts[FO_OPTS_MAX];
+    const embed_u8 fo_len = fo_opts(opts, cookie, 8u);
+    opts[fo_len + 0u] = (embed_u8)IDEMIP_TCP_OPT_MSS;
+    opts[fo_len + 1u] = (embed_u8)IDEMIP_TCP_OPT_MSS_LEN;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = opts + fo_len + 2u, .val = 1400u, .width = MMGR_ENDIAN_16);
-    fo_syn_ack(iss + 1u, opts, (uint8_t)(fo_len + IDEMIP_TCP_OPT_MSS_LEN));
+    fo_syn_ack(iss + 1u, opts, (embed_u8)(fo_len + IDEMIP_TCP_OPT_MSS_LEN));
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->tcp_act & IDEMIP_TCP_IN_ACT_ESTABLISHED) != 0u);
 
     const TcpPcbFastOpenInfo *info = fo_cache(1000u);
@@ -7184,11 +7204,11 @@ void test_a_syn_ack_with_a_cookie_and_an_mss_fills_the_cache(void)
 // both.
 void test_a_syn_ack_without_a_cookie_keeps_the_cookie_of_the_cache(void)
 {
-    static const uint8_t cookie[4] = {0xD0u, 0xD1u, 0xD2u, 0xD3u};
-    uint16_t pcb = active_open(5000u, 5001u);
-    uint32_t iss = fo_syn_sent(pcb, 0u, EMBED_TRUE);
-    uint8_t opts[FO_OPTS_MAX];
-    uint8_t fo_len = fo_opts(opts, cookie, 4u);
+    static const embed_u8 cookie[4] = {0xD0u, 0xD1u, 0xD2u, 0xD3u};
+    embed_u16 pcb = active_open(5000u, 5001u);
+    embed_u32 iss = fo_syn_sent(pcb, 0u, EMBED_TRUE);
+    embed_u8 opts[FO_OPTS_MAX];
+    embed_u8 fo_len = fo_opts(opts, cookie, 4u);
     fo_syn_ack(iss + 1u, opts, fo_len);
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
     tp->pcb_args.index = pcb;
@@ -7196,8 +7216,8 @@ void test_a_syn_ack_without_a_cookie_keeps_the_cookie_of_the_cache(void)
 
     pcb = active_open(5000u, 5001u);
     iss = fo_syn_sent(pcb, 3u, EMBED_TRUE);
-    opts[0] = (uint8_t)IDEMIP_TCP_OPT_MSS;
-    opts[1] = (uint8_t)IDEMIP_TCP_OPT_MSS_LEN;
+    opts[0] = (embed_u8)IDEMIP_TCP_OPT_MSS;
+    opts[1] = (embed_u8)IDEMIP_TCP_OPT_MSS_LEN;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = opts + 2u, .val = 1200u, .width = MMGR_ENDIAN_16);
     fo_syn_ack(iss + 4u, opts, IDEMIP_TCP_OPT_MSS_LEN);
     const TcpPcbFastOpenInfo *info = fo_cache(1000u);
@@ -7210,7 +7230,7 @@ void test_a_syn_ack_without_a_cookie_keeps_the_cookie_of_the_cache(void)
 
     pcb = active_open(5000u, 5001u);
     iss = fo_syn_sent(pcb, 0u, EMBED_TRUE);
-    fo_syn_ack(iss + 1u, NULL, 0u);
+    fo_syn_ack(iss + 1u, EMBED_NULL, 0u);
     info = fo_cache(1000u);
     TEST_ASSERT_EQUAL_UINT8(4u, info->cookie_len);
     TEST_ASSERT_EQUAL_UINT16(1200u, info->mss);
@@ -7220,11 +7240,11 @@ void test_a_syn_ack_without_a_cookie_keeps_the_cookie_of_the_cache(void)
 // off, and the cookie of the SYN-ACK still goes in the cache.
 void test_a_syn_ack_that_leaves_the_data_unacknowledged_stops_the_path(void)
 {
-    static const uint8_t cookie[8] = {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u};
-    const uint16_t pcb = active_open(5000u, 5001u);
-    const uint32_t iss = fo_syn_sent(pcb, 5u, EMBED_TRUE);
-    uint8_t opts[FO_OPTS_MAX];
-    const uint8_t fo_len = fo_opts(opts, cookie, 8u);
+    static const embed_u8 cookie[8] = {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u};
+    const embed_u16 pcb = active_open(5000u, 5001u);
+    const embed_u32 iss = fo_syn_sent(pcb, 5u, EMBED_TRUE);
+    embed_u8 opts[FO_OPTS_MAX];
+    const embed_u8 fo_len = fo_opts(opts, cookie, 8u);
     fo_syn_ack(iss + 1u, opts, fo_len);
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->tcp_act & IDEMIP_TCP_IN_ACT_ESTABLISHED) != 0u);
     const TcpPcbFastOpenInfo *info = fo_cache(1000u);
@@ -7236,9 +7256,9 @@ void test_a_syn_ack_that_leaves_the_data_unacknowledged_stops_the_path(void)
 // requests". A request whose SYN-ACK has no cookie stops the path.
 void test_a_cookie_request_without_an_answer_stops_the_path(void)
 {
-    const uint16_t pcb = active_open(5000u, 5001u);
-    const uint32_t iss = fo_syn_sent(pcb, 0u, EMBED_TRUE);
-    fo_syn_ack(iss + 1u, NULL, 0u);
+    const embed_u16 pcb = active_open(5000u, 5001u);
+    const embed_u32 iss = fo_syn_sent(pcb, 0u, EMBED_TRUE);
+    fo_syn_ack(iss + 1u, EMBED_NULL, 0u);
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->tcp_act & IDEMIP_TCP_IN_ACT_ESTABLISHED) != 0u);
     const TcpPcbFastOpenInfo *info = fo_cache(1000u);
     TEST_ASSERT_TRUE(info->off);
@@ -7248,10 +7268,10 @@ void test_a_cookie_request_without_an_answer_stops_the_path(void)
 // A SYN-ACK with a Fast Open option of Length 2 carries no cookie, so it does not answer a cookie request either.
 void test_a_syn_ack_with_an_empty_fast_open_option_stops_the_path(void)
 {
-    const uint16_t pcb = active_open(5000u, 5001u);
-    const uint32_t iss = fo_syn_sent(pcb, 0u, EMBED_TRUE);
-    uint8_t opts[FO_OPTS_MAX];
-    const uint8_t fo_len = fo_opts(opts, NULL, 0u);
+    const embed_u16 pcb = active_open(5000u, 5001u);
+    const embed_u32 iss = fo_syn_sent(pcb, 0u, EMBED_TRUE);
+    embed_u8 opts[FO_OPTS_MAX];
+    const embed_u8 fo_len = fo_opts(opts, EMBED_NULL, 0u);
     fo_syn_ack(iss + 1u, opts, fo_len);
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->tcp_act & IDEMIP_TCP_IN_ACT_ESTABLISHED) != 0u);
     const TcpPcbFastOpenInfo *info = fo_cache(1000u);
@@ -7263,11 +7283,11 @@ void test_a_syn_ack_with_an_empty_fast_open_option_stops_the_path(void)
 // complete the handshake.
 void test_a_syn_ack_leaves_the_cache_alone_without_fast_open_or_without_the_handshake(void)
 {
-    static const uint8_t cookie[8] = {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u};
-    uint8_t opts[FO_OPTS_MAX];
-    const uint8_t fo_len = fo_opts(opts, cookie, 8u);
-    uint16_t pcb = active_open(5000u, 5001u);
-    uint32_t iss = fo_syn_sent(pcb, 0u, EMBED_FALSE);
+    static const embed_u8 cookie[8] = {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u};
+    embed_u8 opts[FO_OPTS_MAX];
+    const embed_u8 fo_len = fo_opts(opts, cookie, 8u);
+    embed_u16 pcb = active_open(5000u, 5001u);
+    embed_u32 iss = fo_syn_sent(pcb, 0u, EMBED_FALSE);
     fo_syn_ack(iss + 1u, opts, fo_len);
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->tcp_act & IDEMIP_TCP_IN_ACT_ESTABLISHED) != 0u);
     const TcpPcbFastOpenInfo *info = fo_cache(1000u);
@@ -7294,7 +7314,7 @@ void test_a_syn_ack_leaves_the_cache_alone_without_fast_open_or_without_the_hand
 // (Figure 2) conceptually prefixed to the TCP header. The pseudo-header is 96 bits for IPv4 and 320
 // bits for IPv6." The ports and sequence numbers are read the same way at either version; only the
 // octets the sum is taken over differ.
-static uint16_t listen_on6(uint16_t port)
+static embed_u16 listen_on6(embed_u16 port)
 {
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
     tp->listen_args.ip = g_local_ip6;
@@ -7309,13 +7329,13 @@ static uint16_t listen_on6(uint16_t port)
     return tp->index;
 }
 
-static size_t build_tcp6(uint8_t *f, uint16_t sport, uint16_t dport, uint32_t seq, uint32_t ack, uint8_t flags,
-                         size_t data_len)
+static embed_word build_tcp6(embed_u8 *f, embed_u16 sport, embed_u16 dport, embed_u32 seq, embed_u32 ack,
+                             embed_u8 flags, embed_word data_len)
 {
-    size_t off = build_eth(f, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    embed_word off = build_eth(f, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
     off = build_ip6(f, off, IDEMIP_IP6_NH_TCP, g_remote_ip6, g_local_ip6, IDEMIP_TCP_HDR_LEN + data_len);
-    uint8_t *seg = f + off;
-    const size_t len = (size_t)IDEMIP_TCP_HDR_LEN + data_len;
+    embed_u8 *seg = f + off;
+    const embed_word len = (embed_word)IDEMIP_TCP_HDR_LEN + data_len;
     mmgr_buf_zero(seg, IDEMIP_TCP_HDR_LEN);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_SRC_PORT, .val = sport,
                .width = MMGR_ENDIAN_16);
@@ -7324,13 +7344,13 @@ static size_t build_tcp6(uint8_t *f, uint16_t sport, uint16_t dport, uint32_t se
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_SEQ, .val = seq, .width = MMGR_ENDIAN_32);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_ACK, .val = ack, .width = MMGR_ENDIAN_32);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_OFFS_FLAGS,
-               .val = (uint16_t)(((uint16_t)IDEMIP_TCP_DOFF_MIN << IDEMIP_TCP_DOFF_SHIFT) | flags),
+               .val = (embed_u16)(((embed_u16)IDEMIP_TCP_DOFF_MIN << IDEMIP_TCP_DOFF_SHIFT) | flags),
                .width = MMGR_ENDIAN_16);
-    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_WINDOW, .val = (uint16_t)IDEMIP_TCP_WND,
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_WINDOW, .val = (embed_u16)IDEMIP_TCP_WND,
                .width = MMGR_ENDIAN_16);
     fill_bytes(seg + IDEMIP_TCP_HDR_LEN, 0x5A, data_len);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_CKSUM, .val = 0u, .width = MMGR_ENDIAN_16);
-    uint32_t sum = idemip_ip6_pseudo_accum(0u, g_remote_ip6, g_local_ip6, (uint32_t)len, IDEMIP_IP6_NH_TCP);
+    embed_u32 sum = idemip_ip6_pseudo_accum(0u, g_remote_ip6, g_local_ip6, (embed_u32)len, IDEMIP_IP6_NH_TCP);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_CKSUM,
                .val = idemip_cksum_final(idemip_cksum_accum(sum, seg, len)), .width = MMGR_ENDIAN_16);
     return off + len;
@@ -7342,7 +7362,7 @@ void test_a_syn_at_an_ipv6_listener_takes_a_connection(void)
 {
     listen_on6(5001u);
 
-    size_t end = build_tcp6(g_frame, 5000u, 5001u, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u);
+    embed_word end = build_tcp6(g_frame, 5000u, 5001u, 100u, 0u, (embed_u8)IDEMIP_TCP_SYN, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_PCB_TCP, IDEMIP_DISPATCH_IO(work_a)->pcb_kind,
                                   "a SYN over IPv6 reached no listener");
@@ -7364,24 +7384,24 @@ void test_a_ce_mark_in_the_ipv6_traffic_class_starts_the_echo(void)
     (void)listen_on6(5001u);
     tp->listen_args.ecn = EMBED_FALSE;
 
-    size_t end =
-        build_tcp6(g_frame, 5000u, 5001u, 100u, 0u, (uint8_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ECE | IDEMIP_TCP_CWR), 0u);
+    embed_word end =
+        build_tcp6(g_frame, 5000u, 5001u, 100u, 0u, (embed_u8)(IDEMIP_TCP_SYN | IDEMIP_TCP_ECE | IDEMIP_TCP_CWR), 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
-    const uint16_t pcb = IDEMIP_DISPATCH_IO(work_a)->pcb;
+    const embed_u16 pcb = IDEMIP_DISPATCH_IO(work_a)->pcb;
     tp->pcb_args.index = pcb;
     TcpPcb.load(tcp_pcb_mem);
-    const uint32_t iss = tp->vars.iss;
-    end = build_tcp6(g_frame, 5000u, 5001u, 101u, iss + 1u, (uint8_t)IDEMIP_TCP_ACK, 0u);
+    const embed_u32 iss = tp->vars.iss;
+    end = build_tcp6(g_frame, 5000u, 5001u, 101u, iss + 1u, (embed_u8)IDEMIP_TCP_ACK, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
-    end = build_tcp6(g_frame, 5000u, 5001u, 101u, iss + 1u, (uint8_t)IDEMIP_TCP_ACK, 4u);
+    end = build_tcp6(g_frame, 5000u, 5001u, 101u, iss + 1u, (embed_u8)IDEMIP_TCP_ACK, 4u);
     IdemIpIp6BuildArgs a = {0};
     a.src = g_remote_ip6;
     a.dst = g_local_ip6;
-    a.payload_len = (uint16_t)(IDEMIP_TCP_HDR_LEN + 4u);
+    a.payload_len = (embed_u16)(IDEMIP_TCP_HDR_LEN + 4u);
     a.next_hdr = IDEMIP_IP6_NH_TCP;
     a.hop_limit = 64u;
-    a.traffic_class = (uint8_t)IDEMIP_ECN_CE;
+    a.traffic_class = (embed_u8)IDEMIP_ECN_CE;
     idemip_ip6_build(g_frame + IDEMIP_ETH_OFF_PAYLOAD, &a);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     tp->pcb_args.index = pcb;
@@ -7403,7 +7423,7 @@ void test_a_tcp_segment_over_ipv6_with_a_bad_checksum_reaches_no_connection(void
 {
     listen_on6(5001u);
 
-    size_t end = build_tcp6(g_frame, 5000u, 5001u, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u);
+    embed_word end = build_tcp6(g_frame, 5000u, 5001u, 100u, 0u, (embed_u8)IDEMIP_TCP_SYN, 0u);
     g_frame[end - 1u] ^= 0xFFu; // an octet of the header the sum covers
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_PCB_NONE, IDEMIP_DISPATCH_IO(work_a)->pcb_kind,
@@ -7428,8 +7448,8 @@ void test_a_udp_lite_datagram_reaches_a_lite_binding(void)
     up->open_args.lite = EMBED_TRUE;
     UdpPcb.open(udp_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, up->status);
-    uint16_t pcb = up->index;
-    uint8_t local[4];
+    embed_u16 pcb = up->index;
+    embed_u8 local[4];
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = local, .val = LOCAL_IP4, .width = MMGR_ENDIAN_32);
     up->bind_args.index = pcb;
     up->bind_args.ip = local;
@@ -7439,8 +7459,8 @@ void test_a_udp_lite_datagram_reaches_a_lite_binding(void)
     UdpPcb.bind(udp_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, up->status);
     up->opt_args.index = pcb;
-    up->opt_args.cksum_len_tx = (uint16_t)IDEMIP_UDPLITE_COV_MIN;
-    up->opt_args.cksum_len_rx = (uint16_t)IDEMIP_UDPLITE_COV_MIN;
+    up->opt_args.cksum_len_tx = (embed_u16)IDEMIP_UDPLITE_COV_MIN;
+    up->opt_args.cksum_len_rx = (embed_u16)IDEMIP_UDPLITE_COV_MIN;
     up->opt_args.tos = 0u;
     up->opt_args.ttl = 64u;
     up->opt_args.mcast_ttl = 1u;
@@ -7451,18 +7471,18 @@ void test_a_udp_lite_datagram_reaches_a_lite_binding(void)
     UdpPcb.set_opts(udp_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, up->status);
 
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
-    size_t ip = off;
-    off = build_ip4(g_frame, off, (uint8_t)IDEMIP_UDPLITE_PROTO, REMOTE_IP4, LOCAL_IP4, IDEMIP_UDP_HDR_LEN + 4u, 0u);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
+    embed_word ip = off;
+    off = build_ip4(g_frame, off, (embed_u8)IDEMIP_UDPLITE_PROTO, REMOTE_IP4, LOCAL_IP4, IDEMIP_UDP_HDR_LEN + 4u, 0u);
     fill_bytes(g_frame + off + IDEMIP_UDP_HDR_LEN, 0xC3, 4u);
     UdpLiteIo *ul = IDEMIP_UDPLITE_IO(udplite_mem);
     ul->build_args.dgram = g_frame + off;
     ul->build_args.src = g_frame + ip + IDEMIP_IP4_OFF_SRC;
     ul->build_args.dst = g_frame + ip + IDEMIP_IP4_OFF_DST;
-    ul->build_args.ip_payload_len = (uint32_t)(IDEMIP_UDP_HDR_LEN + 4u);
+    ul->build_args.ip_payload_len = (embed_u32)(IDEMIP_UDP_HDR_LEN + 4u);
     ul->build_args.src_port = 4000u;
     ul->build_args.dst_port = 4001u;
-    ul->build_args.cov = (uint16_t)IDEMIP_UDPLITE_COV_MIN;
+    ul->build_args.cov = (embed_u16)IDEMIP_UDPLITE_COV_MIN;
     ul->build_args.ip_version = 4u;
     UdpLite.build(udplite_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ul->status);
@@ -7483,9 +7503,9 @@ void test_a_udp_lite_datagram_reaches_a_lite_binding(void)
 void test_a_udp_length_below_its_own_header_is_refused(void)
 {
     (void)bind_udp4(4001u);
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, LOCAL_IP4, IDEMIP_UDP_HDR_LEN + 4u, 0u);
-    size_t end = build_udp(g_frame, off, 4000u, 4001u, 4u);
+    embed_word end = build_udp(g_frame, off, 4000u, 4001u, 4u);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + off + IDEMIP_UDP_OFF_LEN, .val = 7u,
                .width = MMGR_ENDIAN_16); // one short of the header
     seal_udp4(g_frame, off, REMOTE_IP4, LOCAL_IP4);
@@ -7500,8 +7520,8 @@ void test_a_udp_length_below_its_own_header_is_refused(void)
 // UDP-Lite packet with a Checksum Coverage value of 1 to 7 MUST be discarded by the receiver."
 void test_a_udp_lite_datagram_with_an_illegal_coverage_is_discarded(void)
 {
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
-    off = build_ip4(g_frame, off, (uint8_t)IDEMIP_UDPLITE_PROTO, REMOTE_IP4, LOCAL_IP4, IDEMIP_UDP_HDR_LEN + 4u, 0u);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
+    off = build_ip4(g_frame, off, (embed_u8)IDEMIP_UDPLITE_PROTO, REMOTE_IP4, LOCAL_IP4, IDEMIP_UDP_HDR_LEN + 4u, 0u);
     idemip_udp_build(g_frame + off, 4000u, 4001u, 4u); // a coverage of 4, which sec 3.1 forbids
     fill_bytes(g_frame + off + IDEMIP_UDP_HDR_LEN, 0xC3, 4u);
     input(work_a, off + IDEMIP_UDP_HDR_LEN + 4u, 0u, IDEMIP_DISPATCH_DESC_NONE);
@@ -7522,8 +7542,8 @@ void test_a_udp_lite_coverage_of_zero_is_the_whole_packet(void)
     up->open_args.lite = EMBED_TRUE;
     UdpPcb.open(udp_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, up->status);
-    const uint16_t pcb = up->index;
-    uint8_t local[4];
+    const embed_u16 pcb = up->index;
+    embed_u8 local[4];
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = local, .val = LOCAL_IP4, .width = MMGR_ENDIAN_32);
     up->bind_args.index = pcb;
     up->bind_args.ip = local;
@@ -7533,16 +7553,16 @@ void test_a_udp_lite_coverage_of_zero_is_the_whole_packet(void)
     UdpPcb.bind(udp_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, up->status);
 
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
-    size_t ip = off;
-    off = build_ip4(g_frame, off, (uint8_t)IDEMIP_UDPLITE_PROTO, REMOTE_IP4, LOCAL_IP4, IDEMIP_UDP_HDR_LEN + 4u, 0u);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
+    embed_word ip = off;
+    off = build_ip4(g_frame, off, (embed_u8)IDEMIP_UDPLITE_PROTO, REMOTE_IP4, LOCAL_IP4, IDEMIP_UDP_HDR_LEN + 4u, 0u);
     fill_bytes(g_frame + off + IDEMIP_UDP_HDR_LEN, 0xC3, 4u);
 
     UdpLiteIo *ul = IDEMIP_UDPLITE_IO(udplite_mem);
     ul->build_args.dgram = g_frame + off;
     ul->build_args.src = g_frame + ip + IDEMIP_IP4_OFF_SRC;
     ul->build_args.dst = g_frame + ip + IDEMIP_IP4_OFF_DST;
-    ul->build_args.ip_payload_len = (uint32_t)(IDEMIP_UDP_HDR_LEN + 4u);
+    ul->build_args.ip_payload_len = (embed_u32)(IDEMIP_UDP_HDR_LEN + 4u);
     ul->build_args.src_port = 4000u;
     ul->build_args.dst_port = 4001u;
     ul->build_args.cov = 0u; // sec 3.1's zero, which is the whole packet
@@ -7562,19 +7582,19 @@ void test_a_udp_lite_coverage_of_zero_is_the_whole_packet(void)
 // sum that fails is DROP_CKSUM. Both are udpInErrors, so the counter alone cannot tell them apart.
 void test_a_udp_lite_datagram_with_a_bad_checksum_is_refused_as_a_checksum_fault(void)
 {
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
-    size_t ip = off;
-    off = build_ip4(g_frame, off, (uint8_t)IDEMIP_UDPLITE_PROTO, REMOTE_IP4, LOCAL_IP4, IDEMIP_UDP_HDR_LEN + 4u, 0u);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
+    embed_word ip = off;
+    off = build_ip4(g_frame, off, (embed_u8)IDEMIP_UDPLITE_PROTO, REMOTE_IP4, LOCAL_IP4, IDEMIP_UDP_HDR_LEN + 4u, 0u);
     fill_bytes(g_frame + off + IDEMIP_UDP_HDR_LEN, 0xC3, 4u);
 
     UdpLiteIo *ul = IDEMIP_UDPLITE_IO(udplite_mem);
     ul->build_args.dgram = g_frame + off;
     ul->build_args.src = g_frame + ip + IDEMIP_IP4_OFF_SRC;
     ul->build_args.dst = g_frame + ip + IDEMIP_IP4_OFF_DST;
-    ul->build_args.ip_payload_len = (uint32_t)(IDEMIP_UDP_HDR_LEN + 4u);
+    ul->build_args.ip_payload_len = (embed_u32)(IDEMIP_UDP_HDR_LEN + 4u);
     ul->build_args.src_port = 4000u;
     ul->build_args.dst_port = 4001u;
-    ul->build_args.cov = (uint16_t)IDEMIP_UDPLITE_COV_ALL; // the whole datagram, so the payload is covered
+    ul->build_args.cov = (embed_u16)IDEMIP_UDPLITE_COV_ALL; // the whole datagram, so the payload is covered
     ul->build_args.ip_version = 4u;
     UdpLite.build(udplite_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ul->status);
@@ -7603,7 +7623,7 @@ void test_a_udp_lite_datagram_over_ipv6_reaches_a_lite_binding(void)
     up->open_args.lite = EMBED_TRUE;
     UdpPcb.open(udp_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, up->status);
-    const uint16_t pcb = up->index;
+    const embed_u16 pcb = up->index;
     up->bind_args.index = pcb;
     up->bind_args.ip = g_local_ip6;
     up->bind_args.port = 4001u;
@@ -7612,8 +7632,8 @@ void test_a_udp_lite_datagram_over_ipv6_reaches_a_lite_binding(void)
     UdpPcb.bind(udp_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, up->status);
     up->opt_args.index = pcb;
-    up->opt_args.cksum_len_tx = (uint16_t)IDEMIP_UDPLITE_COV_MIN;
-    up->opt_args.cksum_len_rx = (uint16_t)IDEMIP_UDPLITE_COV_MIN;
+    up->opt_args.cksum_len_tx = (embed_u16)IDEMIP_UDPLITE_COV_MIN;
+    up->opt_args.cksum_len_rx = (embed_u16)IDEMIP_UDPLITE_COV_MIN;
     up->opt_args.tos = 0u;
     up->opt_args.ttl = 64u;
     up->opt_args.mcast_ttl = 1u;
@@ -7624,19 +7644,19 @@ void test_a_udp_lite_datagram_over_ipv6_reaches_a_lite_binding(void)
     UdpPcb.set_opts(udp_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, up->status);
 
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    size_t ip = off;
-    off = build_ip6(g_frame, off, (uint8_t)IDEMIP_UDPLITE_PROTO, g_remote_ip6, g_local_ip6, IDEMIP_UDP_HDR_LEN + 4u);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    embed_word ip = off;
+    off = build_ip6(g_frame, off, (embed_u8)IDEMIP_UDPLITE_PROTO, g_remote_ip6, g_local_ip6, IDEMIP_UDP_HDR_LEN + 4u);
     fill_bytes(g_frame + off + IDEMIP_UDP_HDR_LEN, 0xC3, 4u);
 
     UdpLiteIo *ul = IDEMIP_UDPLITE_IO(udplite_mem);
     ul->build_args.dgram = g_frame + off;
     ul->build_args.src = g_frame + ip + IDEMIP_IP6_OFF_SRC;
     ul->build_args.dst = g_frame + ip + IDEMIP_IP6_OFF_DST;
-    ul->build_args.ip_payload_len = (uint32_t)(IDEMIP_UDP_HDR_LEN + 4u);
+    ul->build_args.ip_payload_len = (embed_u32)(IDEMIP_UDP_HDR_LEN + 4u);
     ul->build_args.src_port = 4000u;
     ul->build_args.dst_port = 4001u;
-    ul->build_args.cov = (uint16_t)IDEMIP_UDPLITE_COV_MIN;
+    ul->build_args.cov = (embed_u16)IDEMIP_UDPLITE_COV_MIN;
     ul->build_args.ip_version = 6u;
     UdpLite.build(udplite_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ul->status);
@@ -7665,7 +7685,7 @@ void test_a_udp_lite_datagram_over_ipv6_reaches_a_lite_binding(void)
     do                                                                                                                 \
     {                                                                                                                  \
         bind_all(w);                                                                                                   \
-        IDEMIP_DISPATCH_IO(w)->bind_args.field = NULL;                                                                 \
+        IDEMIP_DISPATCH_IO(w)->bind_args.field = EMBED_NULL;                                                           \
         Dispatch.bind(w);                                                                                              \
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DISPATCH_IO(w)->status);                                               \
     } while (0)
@@ -7680,13 +7700,13 @@ void test_a_udp_lite_datagram_over_ipv6_reaches_a_lite_binding(void)
 void test_a_frame_with_no_stats_borrow_is_still_delivered(void)
 {
     g_no_counters = EMBED_TRUE;
-    uint16_t pcb = bind_udp4(4001u);
+    embed_u16 pcb = bind_udp4(4001u);
     BIND_WITHOUT(work_a, stats);
     if_untagged(work_a, 0u);
 
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, LOCAL_IP4, IDEMIP_UDP_HDR_LEN + 4u, 0u);
-    size_t end = build_udp(g_frame, off, 4000u, 4001u, 4u);
+    embed_word end = build_udp(g_frame, off, 4000u, 4001u, 4u);
     seal_udp4(g_frame, off, REMOTE_IP4, LOCAL_IP4);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
@@ -7696,8 +7716,8 @@ void test_a_frame_with_no_stats_borrow_is_still_delivered(void)
     TEST_ASSERT_EQUAL_UINT16(pcb, IDEMIP_DISPATCH_IO(work_a)->pcb);
 
     // An Echo counts by its type, and it gets its reply with no table for that.
-    mmgr_buf_zero(g_frame, sizeof g_frame);
-    off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    mmgr_buf_zero(g_frame, EMBED_SIZEOF(g_frame));
+    off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     end = build_ip4_echo(g_frame, off, REMOTE_IP4, LOCAL_IP4);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_SEND) != 0u);
@@ -7714,9 +7734,9 @@ void test_a_unicast_destination_with_no_netif_borrow_is_an_address_error(void)
     BIND_WITHOUT(work_a, netif);
     if_untagged(work_a, 0u);
 
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, LOCAL_IP4, IDEMIP_UDP_HDR_LEN, 0u);
-    size_t end = build_udp(g_frame, off, 4000u, 4001u, 0u);
+    embed_word end = build_udp(g_frame, off, 4000u, 4001u, 0u);
     seal_udp4(g_frame, off, REMOTE_IP4, LOCAL_IP4);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
@@ -7733,10 +7753,10 @@ void test_a_multicast_destination_with_no_igmp_borrow_is_not_ours(void)
     BIND_WITHOUT(work_a, igmp);
     if_untagged(work_a, 0u);
 
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     // 224.0.0.2, all-routers, which is a group and is not the one sec 7.2 joins for you.
     off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, 0xE0000002u, IDEMIP_UDP_HDR_LEN, 0u);
-    size_t end = build_udp(g_frame, off, 4000u, 4001u, 0u);
+    embed_word end = build_udp(g_frame, off, 4000u, 4001u, 0u);
     seal_udp4(g_frame, off, REMOTE_IP4, 0xE0000002u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
@@ -7753,8 +7773,8 @@ void test_an_arp_packet_with_no_netif_borrow_is_refused(void)
 {
     BIND_WITHOUT(work_a, netif);
     if_untagged(work_a, 0u);
-    size_t off = build_eth(g_frame, g_bcast_mac, (uint16_t)IDEMIP_ETHERTYPE_ARP);
-    size_t end = build_arp(g_frame, off, IDEMIP_ARP_OP_REQUEST, LOCAL_IP4);
+    embed_word off = build_eth(g_frame, g_bcast_mac, (embed_u16)IDEMIP_ETHERTYPE_ARP);
+    embed_word end = build_arp(g_frame, off, IDEMIP_ARP_OP_REQUEST, LOCAL_IP4);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     ASSERT_UNBOUND(work_a, "netif");
     TEST_ASSERT_FALSE_MESSAGE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_SEND) != 0u,
@@ -7771,9 +7791,9 @@ void test_a_loopback_destination_off_a_wire_is_dropped(void)
 {
     BIND_WITHOUT(work_a, loopif);
     if_untagged(work_a, 0u);
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
     off = build_ip6(g_frame, off, IDEMIP_IP6_NH_UDP, g_remote_ip6, g_lo6, IDEMIP_UDP_HDR_LEN);
-    size_t end = build_udp(g_frame, off, 4000u, 4001u, 0u);
+    embed_word end = build_udp(g_frame, off, 4000u, 4001u, 0u);
     seal_udp6(g_frame, off, g_remote_ip6, g_lo6);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
@@ -7794,11 +7814,11 @@ void test_a_multicast_destination_with_no_ip6_addr_borrow_is_not_ours(void)
     if_untagged(work_a, 0u);
     // ff02::1:ff00:99, a solicited-node address, and not one of the all-nodes pair sec 2.8 joins for
     // you.
-    static const uint8_t solicited[IDEMIP_IP6_ADDR_LEN] = {0xFFu, 0x02u, 0, 0,  0,     0, 0, 0,
-                                                           0,     0,     0, 1u, 0xFFu, 0, 0, 0x99u};
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    static const embed_u8 solicited[IDEMIP_IP6_ADDR_LEN] = {0xFFu, 0x02u, 0, 0,  0,     0, 0, 0,
+                                                            0,     0,     0, 1u, 0xFFu, 0, 0, 0x99u};
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
     off = build_ip6(g_frame, off, IDEMIP_IP6_NH_UDP, g_remote_ip6, solicited, IDEMIP_UDP_HDR_LEN);
-    size_t end = build_udp(g_frame, off, 4000u, 4001u, 0u);
+    embed_word end = build_udp(g_frame, off, 4000u, 4001u, 0u);
     seal_udp6(g_frame, off, g_remote_ip6, solicited);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
@@ -7817,12 +7837,12 @@ void test_a_multicast_destination_with_no_ip6_addr_borrow_is_not_ours(void)
 // that would be the directed broadcast under a mask is an ordinary source without one.
 void test_a_source_that_would_be_a_directed_broadcast_needs_a_mask_to_be_one(void)
 {
-    uint16_t pcb = bind_udp4(4001u);
+    embed_u16 pcb = bind_udp4(4001u);
 
     // The directed broadcast of 192.0.2.0/24, which the interface's own mask makes one.
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_UDP, 0xC00002FFu, LOCAL_IP4, IDEMIP_UDP_HDR_LEN, 0u);
-    size_t end = build_udp(g_frame, off, 4000u, 4001u, 0u);
+    embed_word end = build_udp(g_frame, off, 4000u, 4001u, 0u);
     seal_udp4(g_frame, off, 0xC00002FFu, LOCAL_IP4);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_DROP_IP_SOURCE, IDEMIP_DISPATCH_IO(work_a)->drop,
@@ -7838,7 +7858,7 @@ void test_a_source_that_would_be_a_directed_broadcast_needs_a_mask_to_be_one(voi
     Netif.set_addr4(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ni->status);
 
-    off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_UDP, 0xC00002FFu, LOCAL_IP4, IDEMIP_UDP_HDR_LEN, 0u);
     end = build_udp(g_frame, off, 4000u, 4001u, 0u);
     seal_udp4(g_frame, off, 0xC00002FFu, LOCAL_IP4);
@@ -7856,9 +7876,9 @@ void test_an_echo_request_at_a_build_with_no_netif_borrow_is_still_answered(void
     BIND_WITHOUT(work_a, netif);
     if_untagged(work_a, 0u);
 
-    size_t off = build_eth(g_frame, g_bcast_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    embed_word off = build_eth(g_frame, g_bcast_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     // A broadcast destination, which sec 3.2.1.3 makes this host's without asking the interface.
-    size_t end = build_ip4_echo(g_frame, off, REMOTE_IP4, 0xFFFFFFFFu);
+    embed_word end = build_ip4_echo(g_frame, off, REMOTE_IP4, 0xFFFFFFFFu);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_PCB_ICMP, IDEMIP_DISPATCH_IO(work_a)->pcb_kind,
                                   "the message did not reach icmp_in");
@@ -7873,9 +7893,9 @@ void test_an_ipv6_unicast_destination_with_no_netif_borrow_is_not_ours(void)
     BIND_WITHOUT(work_a, netif);
     if_untagged(work_a, 0u);
 
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
     off = build_ip6(g_frame, off, IDEMIP_IP6_NH_UDP, g_remote_ip6, g_local_ip6, IDEMIP_UDP_HDR_LEN);
-    size_t end = build_udp(g_frame, off, 4000u, 4001u, 0u);
+    embed_word end = build_udp(g_frame, off, 4000u, 4001u, 0u);
     seal_udp6(g_frame, off, g_remote_ip6, g_local_ip6);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
@@ -7890,12 +7910,12 @@ void test_an_mld_query_with_no_group_table_goes_to_the_caller(void)
     join6();
     BIND_WITHOUT(work_a, mld6);
     if_untagged(work_a, 0u);
-    mld_message((uint8_t)IDEMIP_ICMP6_MLD_QUERY, g_nodes6, g_zero6, 0u, 10000u);
+    mld_message((embed_u8)IDEMIP_ICMP6_MLD_QUERY, g_nodes6, g_zero6, 0u, 10000u);
     TEST_ASSERT_FALSE(joined6()->v1);
     bind_all(work_a);
     Dispatch.bind(work_a);
     if_untagged(work_a, 0u);
-    mld_message((uint8_t)IDEMIP_ICMP6_MLD_QUERY, g_nodes6, g_zero6, 0u, 10000u);
+    mld_message((embed_u8)IDEMIP_ICMP6_MLD_QUERY, g_nodes6, g_zero6, 0u, 10000u);
     TEST_ASSERT_TRUE(joined6()->v1);
 }
 
@@ -7908,11 +7928,11 @@ void test_an_ipv6_multicast_destination_with_no_mld6_borrow_is_not_ours(void)
     BIND_WITHOUT(work_a, mld6);
     if_untagged(work_a, 0u);
     // ff02::2, all-routers, which is a group and is not one sec 2.7.1 joins for you.
-    static const uint8_t all_routers[IDEMIP_IP6_ADDR_LEN] = {0xFFu, 0x02u, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2u};
+    static const embed_u8 all_routers[IDEMIP_IP6_ADDR_LEN] = {0xFFu, 0x02u, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2u};
 
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
     off = build_ip6(g_frame, off, IDEMIP_IP6_NH_UDP, g_remote_ip6, all_routers, IDEMIP_UDP_HDR_LEN);
-    size_t end = build_udp(g_frame, off, 4000u, 4001u, 0u);
+    embed_word end = build_udp(g_frame, off, 4000u, 4001u, 0u);
     seal_udp6(g_frame, off, g_remote_ip6, all_routers);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
@@ -7929,8 +7949,8 @@ void test_an_icmpv6_echo_request_at_a_build_with_no_netif_borrow_is_still_answer
     BIND_WITHOUT(work_a, netif);
     if_untagged(work_a, 0u);
     // The all-nodes group, which sec 2.8 makes this node's without asking the interface.
-    static const uint8_t all_nodes[IDEMIP_IP6_ADDR_LEN] = {0xFFu, 0x02u, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1u};
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    static const embed_u8 all_nodes[IDEMIP_IP6_ADDR_LEN] = {0xFFu, 0x02u, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1u};
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
     off = build_ip6(g_frame, off, IDEMIP_IP6_NH_ICMPV6, g_remote_ip6, all_nodes, IDEMIP_ICMP6_ECHO_HDR_LEN);
     g_frame[off + IDEMIP_ICMP6_OFF_TYPE] = IDEMIP_ICMP6_ECHO_REQUEST;
     g_frame[off + IDEMIP_ICMP6_OFF_CODE] = 0u;
@@ -7938,8 +7958,8 @@ void test_an_icmpv6_echo_request_at_a_build_with_no_netif_borrow_is_still_answer
                .width = MMGR_ENDIAN_16);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + off + 4u, .val = 0x0AAAu, .width = MMGR_ENDIAN_16);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + off + 6u, .val = 0x0001u, .width = MMGR_ENDIAN_16);
-    uint32_t sum =
-        idemip_ip6_pseudo_accum(0u, g_remote_ip6, all_nodes, (uint32_t)IDEMIP_ICMP6_ECHO_HDR_LEN, IDEMIP_IP6_NH_ICMPV6);
+    embed_u32 sum = idemip_ip6_pseudo_accum(0u, g_remote_ip6, all_nodes, (embed_u32)IDEMIP_ICMP6_ECHO_HDR_LEN,
+                                            IDEMIP_IP6_NH_ICMPV6);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + off + IDEMIP_ICMP6_OFF_CKSUM,
                .val = idemip_cksum_final(idemip_cksum_accum(sum, g_frame + off, IDEMIP_ICMP6_ECHO_HDR_LEN)),
                .width = MMGR_ENDIAN_16);
@@ -7976,13 +7996,13 @@ void test_a_delivery_at_a_build_with_no_tcp_pcb_borrow_is_refused(void)
 // buffer is free answers it. Both the ARP reply and the ICMPv6 reply are built into that buffer.
 void test_a_reply_with_no_transmit_buffer_at_all_is_busy(void)
 {
-    size_t off = build_eth(g_frame, g_bcast_mac, (uint16_t)IDEMIP_ETHERTYPE_ARP);
-    size_t end = build_arp(g_frame, off, IDEMIP_ARP_OP_REQUEST, LOCAL_IP4);
+    embed_word off = build_eth(g_frame, g_bcast_mac, (embed_u16)IDEMIP_ETHERTYPE_ARP);
+    embed_word end = build_arp(g_frame, off, IDEMIP_ARP_OP_REQUEST, LOCAL_IP4);
 
     DispatchIo *io = IDEMIP_DISPATCH_IO(work_a);
     io->input_args.frame = g_frame;
     io->input_args.len = end;
-    io->input_args.out = NULL;
+    io->input_args.out = EMBED_NULL;
     io->input_args.out_cap = 0u;
     io->input_args.now_ms = 1000u;
     io->input_args.rand = g_rand;
@@ -7994,11 +8014,11 @@ void test_a_reply_with_no_transmit_buffer_at_all_is_busy(void)
     TEST_ASSERT_FALSE((io->act & IDEMIP_DISPATCH_ACT_SEND) != 0u);
 
 #if IDEMIP_ENABLE_IPV6
-    off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
     end = build_ip6_echo6(g_frame, off, IDEMIP_ICMP6_ECHO_REQUEST);
     io->input_args.frame = g_frame;
     io->input_args.len = end;
-    io->input_args.out = NULL;
+    io->input_args.out = EMBED_NULL;
     io->input_args.out_cap = 0u;
     io->input_args.desc = IDEMIP_DISPATCH_DESC_NONE;
     io->input_args.netif = 0u;
@@ -8033,8 +8053,8 @@ void test_an_echo_request_is_answered_with_no_preferred_address_to_take(void)
     Netif.add_addr6(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ni->status);
 
-    static const uint8_t all_nodes[IDEMIP_IP6_ADDR_LEN] = {0xFFu, 0x02u, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1u};
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    static const embed_u8 all_nodes[IDEMIP_IP6_ADDR_LEN] = {0xFFu, 0x02u, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1u};
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
     off = build_ip6(g_frame, off, IDEMIP_IP6_NH_ICMPV6, g_remote_ip6, all_nodes, IDEMIP_ICMP6_ECHO_HDR_LEN);
     g_frame[off + IDEMIP_ICMP6_OFF_TYPE] = IDEMIP_ICMP6_ECHO_REQUEST;
     g_frame[off + IDEMIP_ICMP6_OFF_CODE] = 0u;
@@ -8042,8 +8062,8 @@ void test_an_echo_request_is_answered_with_no_preferred_address_to_take(void)
                .width = MMGR_ENDIAN_16);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + off + 4u, .val = 0x0AAAu, .width = MMGR_ENDIAN_16);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + off + 6u, .val = 0x0001u, .width = MMGR_ENDIAN_16);
-    uint32_t sum =
-        idemip_ip6_pseudo_accum(0u, g_remote_ip6, all_nodes, (uint32_t)IDEMIP_ICMP6_ECHO_HDR_LEN, IDEMIP_IP6_NH_ICMPV6);
+    embed_u32 sum = idemip_ip6_pseudo_accum(0u, g_remote_ip6, all_nodes, (embed_u32)IDEMIP_ICMP6_ECHO_HDR_LEN,
+                                            IDEMIP_IP6_NH_ICMPV6);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + off + IDEMIP_ICMP6_OFF_CKSUM,
                .val = idemip_cksum_final(idemip_cksum_accum(sum, g_frame + off, IDEMIP_ICMP6_ECHO_HDR_LEN)),
                .width = MMGR_ENDIAN_16);
@@ -8064,7 +8084,7 @@ void test_an_echo_request_is_answered_with_no_preferred_address_to_take(void)
 void test_an_802_3_length_field_with_no_snap_header_counts_unknown_protos(void)
 {
     // A type field of 46, which is inside 802.3's Length range, and payload that is not LLC/SNAP.
-    size_t off = build_eth(g_frame, g_local_mac, 46u);
+    embed_word off = build_eth(g_frame, g_local_mac, 46u);
     fill_bytes(g_frame + off, 0xEE, 46u);
     input(work_a, off + 46u, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_DROP_ETHERTYPE, IDEMIP_DISPATCH_IO(work_a)->drop,
@@ -8083,14 +8103,14 @@ void test_an_802_3_length_field_with_no_snap_header_counts_unknown_protos(void)
 // a delivery.
 void test_a_held_segment_rcv_nxt_has_passed_entirely_is_freed_without_a_delivery(void)
 {
-    uint16_t pcb = establish();
+    embed_u16 pcb = establish();
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
     tp->pcb_args.index = pcb;
     TcpPcb.load(tcp_pcb_mem);
-    uint32_t iss = tp->vars.iss;
+    embed_u32 iss = tp->vars.iss;
 
     // Four octets at 105, held because 101 through 104 are missing.
-    size_t end = build_tcp4(g_frame, 5000u, 5001u, 105u, iss + 1u, IDEMIP_TCP_ACK, 4u);
+    embed_word end = build_tcp4(g_frame, 5000u, 5001u, 105u, iss + 1u, IDEMIP_TCP_ACK, 4u);
     input(work_a, end, 0u, 3u);
     TEST_ASSERT_TRUE_MESSAGE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_PINNED) != 0u,
                              "the segment ahead of the window was not held");
@@ -8122,7 +8142,7 @@ void test_a_held_segment_rcv_nxt_has_passed_entirely_is_freed_without_a_delivery
 void test_a_frame_with_no_vlan_borrow_is_refused(void)
 {
     BIND_WITHOUT(work_a, vlan);
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, LOCAL_IP4, 8u, 0u);
     input(work_a, off + 8u, 0u, IDEMIP_DISPATCH_DESC_NONE);
     ASSERT_UNBOUND(work_a, "vlan");
@@ -8135,19 +8155,19 @@ void test_an_ipv4_frame_with_an_unbound_unit_is_refused(void)
     // RFC 826, which arp_table answers.
     BIND_WITHOUT(work_a, arp);
     if_untagged(work_a, 0u);
-    size_t off = build_eth(g_frame, g_bcast_mac, (uint16_t)IDEMIP_ETHERTYPE_ARP);
-    size_t end = build_arp(g_frame, off, IDEMIP_ARP_OP_REQUEST, LOCAL_IP4);
+    embed_word off = build_eth(g_frame, g_bcast_mac, (embed_u16)IDEMIP_ETHERTYPE_ARP);
+    embed_word end = build_arp(g_frame, off, IDEMIP_ARP_OP_REQUEST, LOCAL_IP4);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     ASSERT_UNBOUND(work_a, "arp");
 
     // RFC 792, which icmp_in answers.
     BIND_WITHOUT(work_a, icmp_in);
     if_untagged(work_a, 0u);
-    off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
-    size_t ip = off;
+    off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
+    embed_word ip = off;
     off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_ICMP, REMOTE_IP4, LOCAL_IP4, IDEMIP_ICMP_ECHO_HDR_LEN + 8u, 0u);
     end = build_icmp_echo(g_frame, off, 8u);
-    idemip_ip4_set_total_len(g_frame + ip, (uint16_t)(end - ip));
+    idemip_ip4_set_total_len(g_frame + ip, (embed_u16)(end - ip));
     idemip_ip4_recksum(g_frame + ip);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     ASSERT_UNBOUND(work_a, "icmp_in");
@@ -8155,16 +8175,16 @@ void test_an_ipv4_frame_with_an_unbound_unit_is_refused(void)
     // RFC 2236, addressed to the all-hosts group, which needs no table entry to be this host's.
     BIND_WITHOUT(work_a, igmp);
     if_untagged(work_a, 0u);
-    off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, IDEMIP_IGMP_IP_PROTO, REMOTE_IP4, IDEMIP_IGMP_ALL_SYSTEMS, IDEMIP_IGMP_MSG_LEN, 0u);
-    end = build_igmp(g_frame, off, (uint8_t)IDEMIP_IGMP_TYPE_QUERY, 100u, 0u);
+    end = build_igmp(g_frame, off, (embed_u8)IDEMIP_IGMP_TYPE_QUERY, 100u, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     ASSERT_UNBOUND(work_a, "igmp");
 
     // RFC 791 sec 3.2, which ip4_reass holds. A fragment reaches it before its descriptor matters.
     BIND_WITHOUT(work_a, ip4_reass);
     if_untagged(work_a, 0u);
-    off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, LOCAL_IP4, 8u, IDEMIP_IP4_FLAG_MF);
     input(work_a, off + 8u, 0u, IP4_FRAG_DESC);
     ASSERT_UNBOUND(work_a, "ip4_reass");
@@ -8179,9 +8199,9 @@ void test_an_ipv6_frame_with_an_unbound_unit_is_refused(void)
     // RFC 4443, which icmp6_in answers.
     BIND_WITHOUT(work_a, icmp6_in);
     if_untagged(work_a, 0u);
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    size_t msg = build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_ECHO_REQUEST, g_remote_ip6, g_local_ip6,
-                                 IDEMIP_ICMP6_ECHO_HDR_LEN);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    embed_word msg = build_icmp6_msg(g_frame, off, (embed_u8)IDEMIP_ICMP6_ECHO_REQUEST, g_remote_ip6, g_local_ip6,
+                                     IDEMIP_ICMP6_ECHO_HDR_LEN);
     seal_icmp6(g_frame, msg, IDEMIP_ICMP6_ECHO_HDR_LEN, g_remote_ip6, g_local_ip6);
     input(work_a, msg + IDEMIP_ICMP6_ECHO_HDR_LEN, 0u, IDEMIP_DISPATCH_DESC_NONE);
     ASSERT_UNBOUND(work_a, "icmp6_in");
@@ -8189,8 +8209,8 @@ void test_an_ipv6_frame_with_an_unbound_unit_is_refused(void)
     // RFC 8200 sec 4.5, which ip6_reass holds.
     BIND_WITHOUT(work_a, ip6_reass);
     if_untagged(work_a, 0u);
-    off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    size_t end =
+    off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    embed_word end =
         build_ip6_fragment(g_frame, off, g_remote_ip6, g_local_ip6, IDEMIP_IP6_NH_UDP, 0u, EMBED_TRUE, FRAG_IDENT, 8u);
     input(work_a, end, 0u, FRAG_DESC);
     ASSERT_UNBOUND(work_a, "ip6_reass");
@@ -8205,12 +8225,12 @@ void test_a_udp_datagram_with_an_unbound_unit_is_refused(void)
     // RFC 768, which udp_pcb holds the bindings for.
     BIND_WITHOUT(work_a, udp_pcb);
     if_untagged(work_a, 0u);
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
-    size_t ip = off;
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
+    embed_word ip = off;
     off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, LOCAL_IP4, IDEMIP_UDP_HDR_LEN + 4u, 0u);
-    size_t end = build_udp(g_frame, off, 4000u, 4001u, 4u);
+    embed_word end = build_udp(g_frame, off, 4000u, 4001u, 4u);
     seal_udp4(g_frame, off, REMOTE_IP4, LOCAL_IP4);
-    idemip_ip4_set_total_len(g_frame + ip, (uint16_t)(end - ip));
+    idemip_ip4_set_total_len(g_frame + ip, (embed_u16)(end - ip));
     idemip_ip4_recksum(g_frame + ip);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     ASSERT_UNBOUND(work_a, "udp_pcb");
@@ -8218,8 +8238,8 @@ void test_a_udp_datagram_with_an_unbound_unit_is_refused(void)
     // RFC 3828, which udplite reads the Checksum Coverage for.
     BIND_WITHOUT(work_a, udplite);
     if_untagged(work_a, 0u);
-    off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
-    off = build_ip4(g_frame, off, (uint8_t)IDEMIP_UDPLITE_PROTO, REMOTE_IP4, LOCAL_IP4, IDEMIP_UDP_HDR_LEN + 4u, 0u);
+    off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
+    off = build_ip4(g_frame, off, (embed_u8)IDEMIP_UDPLITE_PROTO, REMOTE_IP4, LOCAL_IP4, IDEMIP_UDP_HDR_LEN + 4u, 0u);
     idemip_udp_build(g_frame + off, 4000u, 4001u, 0u); // coverage 0, the whole datagram
     fill_bytes(g_frame + off + IDEMIP_UDP_HDR_LEN, 0xC3, 4u);
     input(work_a, off + IDEMIP_UDP_HDR_LEN + 4u, 0u, IDEMIP_DISPATCH_DESC_NONE);
@@ -8235,7 +8255,7 @@ void test_a_tcp_segment_with_an_unbound_unit_is_refused(void)
 {
     BIND_WITHOUT(work_a, tcp_in);
     if_untagged(work_a, 0u);
-    size_t end = build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, IDEMIP_TCP_SYN, 0u);
+    embed_word end = build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, IDEMIP_TCP_SYN, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     ASSERT_UNBOUND(work_a, "tcp_in");
 
@@ -8255,13 +8275,13 @@ void test_the_router_discovery_messages_go_to_the_caller(void)
 {
 #if IDEMIP_ENABLE_IRDP_ROUTER || IDEMIP_ENABLE_IRDP_HOST
     DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
-    for (uint32_t on = 0u; on < 2u; on++)
+    for (embed_u32 on = 0u; on < 2u; on++)
     {
         io->if_args = (DispatchIfArgs){.router_discovery = (embed_bool)on};
         Dispatch.if_bind(work_a);
-        for (uint8_t type = 8u; type <= 11u; type++)
+        for (embed_u8 type = 8u; type <= 11u; type++)
         {
-            size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+            embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
             off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_ICMP, REMOTE_IP4, LOCAL_IP4, 8u, 0u);
             mmgr_buf_zero(g_frame + off, 8u);
             g_frame[off] = type;
@@ -8278,8 +8298,8 @@ void test_the_router_discovery_messages_go_to_the_caller(void)
             {
                 TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_USER | IDEMIP_DISPATCH_ACT_DELIVER, io->act);
                 TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_ICMP, io->pcb_kind);
-                TEST_ASSERT_EQUAL_size_t(off, io->payload_off);
-                TEST_ASSERT_EQUAL_size_t(8u, io->payload_len);
+                TEST_ASSERT_EQUAL_UINT(off, io->payload_off);
+                TEST_ASSERT_EQUAL_UINT(8u, io->payload_len);
                 // The checksum comes first, and a bad one is an error of ICMP.
                 g_frame[off + 7u] ^= 1u;
                 input(work_a, off + 8u, 0u, IDEMIP_DISPATCH_DESC_NONE);
@@ -8288,7 +8308,7 @@ void test_the_router_discovery_messages_go_to_the_caller(void)
         }
     }
     // sec 4.2 has a solicitation valid with an IP Source Address of 0, from a host that has none yet.
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_ICMP, 0u, 0xFFFFFFFFu, 8u, 0u);
     mmgr_buf_zero(g_frame + off, 8u);
     g_frame[off] = 10u;
@@ -8307,14 +8327,14 @@ void test_an_interface_can_ignore_each_echo_request(void)
 {
 #if IDEMIP_ENABLE_IPV4
     DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
-    for (uint32_t on = 0u; on < 2u; on++)
+    for (embed_u32 on = 0u; on < 2u; on++)
     {
         io->if_args = (DispatchIfArgs){.ignore_echo = (embed_bool)on};
         Dispatch.if_bind(work_a);
-        size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+        embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
         off = build_ip4_echo(g_frame, off, REMOTE_IP4, LOCAL_IP4);
-        const uint32_t errors = ctr(IDEMIP_STAT_ICMP4_IN_ERRORS);
-        const uint32_t seen = ctr(IDEMIP_STAT_ICMP4_IN_MSGS);
+        const embed_u32 errors = ctr(IDEMIP_STAT_ICMP4_IN_ERRORS);
+        const embed_u32 seen = ctr(IDEMIP_STAT_ICMP4_IN_MSGS);
         input(work_a, off, 0u, IDEMIP_DISPATCH_DESC_NONE);
         TEST_ASSERT_EQUAL(on == 0u, (io->act & IDEMIP_DISPATCH_ACT_SEND) != 0u);
         TEST_ASSERT_EQUAL_UINT32(errors, ctr(IDEMIP_STAT_ICMP4_IN_ERRORS));
@@ -8329,42 +8349,42 @@ void test_an_interface_can_ignore_each_echo_request(void)
 // One frame that this host drops, and the ICMP error that it owes for it. A type of zero is no message.
 typedef struct
 {
-    size_t (*build)(void);
-    uint32_t word;
-    uint8_t ip_version;
-    uint8_t type;
-    uint8_t code;
+    embed_word (*build)(void);
+    embed_u32 word;
+    embed_u8 ip_version;
+    embed_u8 type;
+    embed_u8 code;
     const char *what;
 } OwedCase;
 
 #if IDEMIP_ENABLE_IPV4
-static size_t owed4(uint8_t proto, uint32_t dst, uint16_t frag)
+static embed_word owed4(embed_u8 proto, embed_u32 dst, embed_u16 frag)
 {
-    const size_t off = build_ip4(g_frame, build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4), proto,
-                                 REMOTE_IP4, dst, 16u, frag);
+    const embed_word off = build_ip4(g_frame, build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4), proto,
+                                     REMOTE_IP4, dst, 16u, frag);
     mmgr_buf_zero(g_frame + off, 16u);
     return off + 16u;
 }
 
-static size_t owed4_protocol(void)
+static embed_word owed4_protocol(void)
 {
     return owed4(253u, LOCAL_IP4, 0u);
 }
 
-static size_t owed4_group(void)
+static embed_word owed4_group(void)
 {
     return owed4(253u, 0xE0000001u, 0u);
 }
 
 // A source route, the pointer of which is @p pointer. RFC 791 sec 3.1 has 4 as the smallest one.
-static size_t owed4_route(uint8_t pointer)
+static embed_word owed4_route(embed_u8 pointer)
 {
-    const size_t eth = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    const embed_word eth = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     (void)build_ip4(g_frame, eth, 253u, REMOTE_IP4, LOCAL_IP4, 16u, 0u);
-    uint8_t *const ip4 = g_frame + eth;
+    embed_u8 *const ip4 = g_frame + eth;
     mmgr_buf_zero(ip4 + IDEMIP_IPV4_HDR_LEN, 24u);
-    ip4[20] = (uint8_t)IDEMIP_IP4_OPT_NOP;
-    ip4[21] = (uint8_t)IDEMIP_IP4_OPT_LSRR;
+    ip4[20] = (embed_u8)IDEMIP_IP4_OPT_NOP;
+    ip4[21] = (embed_u8)IDEMIP_IP4_OPT_LSRR;
     ip4[22] = 7u;
     ip4[23] = pointer;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ip4 + 24u, .val = REMOTE_IP4 + 1u, .width = MMGR_ENDIAN_32);
@@ -8374,13 +8394,13 @@ static size_t owed4_route(uint8_t pointer)
     return eth + 44u;
 }
 
-static size_t owed4_route_goes_on(void)
+static embed_word owed4_route_goes_on(void)
 {
     return owed4_route(4u);
 }
 
 #if IDEMIP_ENABLE_IP4_SOURCE_ROUTE
-static size_t owed4_route_bad(void)
+static embed_word owed4_route_bad(void)
 {
     return owed4_route(5u);
 }
@@ -8388,79 +8408,79 @@ static size_t owed4_route_bad(void)
 #endif
 
 #if IDEMIP_ENABLE_IPV6
-static size_t owed6(uint8_t next_hdr, const uint8_t *dst)
+static embed_word owed6(embed_u8 next_hdr, const embed_u8 *dst)
 {
-    const size_t off = build_ip6(g_frame, build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6), next_hdr,
-                                 g_remote_ip6, dst, 24u);
+    const embed_word off = build_ip6(g_frame, build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6),
+                                     next_hdr, g_remote_ip6, dst, 24u);
     mmgr_buf_zero(g_frame + off, 24u);
     return off + 24u;
 }
 
-static size_t owed6_protocol(void)
+static embed_word owed6_protocol(void)
 {
     return owed6(253u, g_local_ip6);
 }
 
-static size_t owed6_group(void)
+static embed_word owed6_group(void)
 {
-    static const uint8_t all_nodes[IDEMIP_IP6_ADDR_LEN] = {0xFFu, 0x02u, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1u};
+    static const embed_u8 all_nodes[IDEMIP_IP6_ADDR_LEN] = {0xFFu, 0x02u, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1u};
     return owed6(253u, all_nodes);
 }
 
 // Destination Options of eight octets with six of padding, then a header of the type @p next_hdr.
-static size_t owed6_after_options(uint8_t next_hdr)
+static embed_word owed6_after_options(embed_u8 next_hdr)
 {
-    const size_t end = owed6(IDEMIP_IP6_NH_DSTOPTS, g_local_ip6);
-    uint8_t *const options = g_frame + IDEMIP_ETH_HDR_LEN + IDEMIP_IPV6_HDR_LEN;
+    const embed_word end = owed6(IDEMIP_IP6_NH_DSTOPTS, g_local_ip6);
+    embed_u8 *const options = g_frame + IDEMIP_ETH_HDR_LEN + IDEMIP_IPV6_HDR_LEN;
     options[0] = next_hdr;
     options[2] = IDEMIP_IP6_OPT_PADN;
     options[3] = 4u;
     return end;
 }
 
-static size_t owed6_protocol_after_options(void)
+static embed_word owed6_protocol_after_options(void)
 {
     return owed6_after_options(253u);
 }
 
-static size_t owed6_zero_after_options(void)
+static embed_word owed6_zero_after_options(void)
 {
     return owed6_after_options(IDEMIP_IP6_NH_HOPOPT);
 }
 
-static size_t owed6_routing(void)
+static embed_word owed6_routing(void)
 {
-    (void)build_ip6_routing(g_frame, build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6), 1u);
-    return IDEMIP_ETH_HDR_LEN + IDEMIP_IPV6_HDR_LEN + (size_t)idemip_ip6_payload_len(g_frame + IDEMIP_ETH_HDR_LEN);
+    (void)build_ip6_routing(g_frame, build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6), 1u);
+    return IDEMIP_ETH_HDR_LEN + IDEMIP_IPV6_HDR_LEN + (embed_word)idemip_ip6_payload_len(g_frame + IDEMIP_ETH_HDR_LEN);
 }
 
-static size_t owed6_option(uint8_t action)
+static embed_word owed6_option(embed_u8 action)
 {
-    (void)build_ip6_dstopts(g_frame, build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6),
-                            (uint8_t)(action | 0x1Fu));
-    return IDEMIP_ETH_HDR_LEN + IDEMIP_IPV6_HDR_LEN + (size_t)idemip_ip6_payload_len(g_frame + IDEMIP_ETH_HDR_LEN);
+    (void)build_ip6_dstopts(g_frame, build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6),
+                            (embed_u8)(action | 0x1Fu));
+    return IDEMIP_ETH_HDR_LEN + IDEMIP_IPV6_HDR_LEN + (embed_word)idemip_ip6_payload_len(g_frame + IDEMIP_ETH_HDR_LEN);
 }
 
-static size_t owed6_option_discard(void)
+static embed_word owed6_option_discard(void)
 {
     return owed6_option(IDEMIP_IP6_OPT_ACT_DISCARD);
 }
 
-static size_t owed6_option_icmp(void)
+static embed_word owed6_option_icmp(void)
 {
     return owed6_option(IDEMIP_IP6_OPT_ACT_DISCARD_ICMP);
 }
 
-static size_t owed6_option_unicast(void)
+static embed_word owed6_option_unicast(void)
 {
     return owed6_option(IDEMIP_IP6_OPT_ACT_DISCARD_UNI);
 }
 
 // The same packet to a group, which RFC 8200 sec 4.2 has a message for with the action bits 10 alone.
-static size_t owed6_group_option(uint8_t action)
+static embed_word owed6_group_option(embed_u8 action)
 {
-    const size_t end = owed6_option(action);
-    uint8_t *const dst = g_frame + IDEMIP_ETH_HDR_LEN + IDEMIP_IP6_OFF_DST;
+    const embed_word end = owed6_option(action);
+    embed_u8 *const dst = g_frame + IDEMIP_ETH_HDR_LEN + IDEMIP_IP6_OFF_DST;
     mmgr_buf_zero(dst, IDEMIP_IP6_ADDR_LEN);
     dst[0] = 0xFFu;
     dst[1] = 0x02u;
@@ -8468,71 +8488,72 @@ static size_t owed6_group_option(uint8_t action)
     return end;
 }
 
-static size_t owed6_group_option_icmp(void)
+static embed_word owed6_group_option_icmp(void)
 {
     return owed6_group_option(IDEMIP_IP6_OPT_ACT_DISCARD_ICMP);
 }
 
-static size_t owed6_group_option_unicast(void)
+static embed_word owed6_group_option_unicast(void)
 {
     return owed6_group_option(IDEMIP_IP6_OPT_ACT_DISCARD_UNI);
 }
 
 // The Opt Data Len of the one option names more octets than the header has.
-static size_t owed6_option_malformed(void)
+static embed_word owed6_option_malformed(void)
 {
-    const size_t end = owed6_option(IDEMIP_IP6_OPT_ACT_SKIP);
+    const embed_word end = owed6_option(IDEMIP_IP6_OPT_ACT_SKIP);
     g_frame[IDEMIP_ETH_HDR_LEN + IDEMIP_IPV6_HDR_LEN + 3u] = 200u;
     return end;
 }
 
 // The Hdr Ext Len names more octets than the packet has.
-static size_t owed6_header_length(void)
+static embed_word owed6_header_length(void)
 {
-    const size_t end = owed6_option(IDEMIP_IP6_OPT_ACT_SKIP);
+    const embed_word end = owed6_option(IDEMIP_IP6_OPT_ACT_SKIP);
     g_frame[IDEMIP_ETH_HDR_LEN + IDEMIP_IPV6_HDR_LEN + 1u] = 9u;
     return end;
 }
 
 // The packet ends inside the header that its Next Header names.
-static size_t owed6_header_cut(void)
+static embed_word owed6_header_cut(void)
 {
-    const size_t end = owed6_option(IDEMIP_IP6_OPT_ACT_SKIP);
-    const uint16_t left = 4u;
+    const embed_word end = owed6_option(IDEMIP_IP6_OPT_ACT_SKIP);
+    const embed_u16 left = 4u;
     idemip_ip6_set_payload_len(g_frame + IDEMIP_ETH_HDR_LEN, left);
-    return end - (IDEMIP_IP6_EXT_UNIT + IDEMIP_UDP_HDR_LEN) + left;
+    return (embed_word)(end - (IDEMIP_IP6_EXT_UNIT + IDEMIP_UDP_HDR_LEN) + left);
 }
 
 // A fragment with a header of the type @p next_hdr behind the Fragment header.
-static size_t owed6_fragment(uint8_t next_hdr, uint16_t offset, size_t data)
+static embed_word owed6_fragment(embed_u8 next_hdr, embed_u16 offset, embed_word data)
 {
-    static uint32_t ident = 0x700u;
+    static embed_u32 ident = 0x700u;
     ident++;
-    const size_t end = build_ip6_fragment(g_frame, build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6),
-                                          g_remote_ip6, g_local_ip6, next_hdr, offset, EMBED_TRUE, ident, data);
+    const embed_word end =
+        build_ip6_fragment(g_frame, build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6), g_remote_ip6,
+                           g_local_ip6, next_hdr, offset, EMBED_TRUE, ident, data);
     mmgr_buf_zero(g_frame + end - data, data);
     return end;
 }
 
-static size_t owed6_fragment_length(void)
+static embed_word owed6_fragment_length(void)
 {
     return owed6_fragment(IDEMIP_IP6_NH_UDP, 0u, 12u);
 }
 
-static size_t owed6_fragment_offset(void)
+static embed_word owed6_fragment_offset(void)
 {
     return owed6_fragment(IDEMIP_IP6_NH_UDP, 65528u, 8u);
 }
 
-static size_t owed6_fragment_no_upper_layer(void)
+static embed_word owed6_fragment_no_upper_layer(void)
 {
     return owed6_fragment(IDEMIP_IP6_NH_UDP, 0u, 0u);
 }
 
 // A first fragment with all of its headers, and an option that runs past its own header.
-static size_t owed6_fragment_option(void)
+static embed_word owed6_fragment_option(void)
 {
-    const size_t end = owed6_fragment(IDEMIP_IP6_NH_DSTOPTS, 0u, 16u);
+    const embed_word end = owed6_fragment(IDEMIP_IP6_NH_DSTOPTS, 0u, 16u);
     g_frame[end - 16u] = IDEMIP_IP6_NH_UDP;
     g_frame[end - 14u] = IDEMIP_IP6_OPT_PADN;
     g_frame[end - 13u] = 200u;
@@ -8540,30 +8561,30 @@ static size_t owed6_fragment_option(void)
 }
 
 // The Destination Options of this fragment have 32 octets, and the fragment has eight of them.
-static size_t owed6_fragment_chain(void)
+static embed_word owed6_fragment_chain(void)
 {
-    const size_t end = owed6_fragment(IDEMIP_IP6_NH_DSTOPTS, 0u, 8u);
+    const embed_word end = owed6_fragment(IDEMIP_IP6_NH_DSTOPTS, 0u, 8u);
     g_frame[end - 7u] = 3u;
     return end;
 }
 #endif
 
 #if IDEMIP_ENABLE_UDP
-static size_t owed_port4(void)
+static embed_word owed_port4(void)
 {
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, LOCAL_IP4, IDEMIP_UDP_HDR_LEN, 0u);
-    const size_t end = build_udp(g_frame, off, 4000u, 4001u, 0u);
+    const embed_word end = build_udp(g_frame, off, 4000u, 4001u, 0u);
     seal_udp4(g_frame, off, REMOTE_IP4, LOCAL_IP4);
     return end;
 }
 
 #if IDEMIP_ENABLE_IPV6
-static size_t owed_port6(void)
+static embed_word owed_port6(void)
 {
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
     off = build_ip6(g_frame, off, IDEMIP_IP6_NH_UDP, g_remote_ip6, g_local_ip6, IDEMIP_UDP_HDR_LEN);
-    const size_t end = build_udp(g_frame, off, 4000u, 4001u, 0u);
+    const embed_word end = build_udp(g_frame, off, 4000u, 4001u, 0u);
     seal_udp6(g_frame, off, g_remote_ip6, g_local_ip6);
     return end;
 }
@@ -8623,7 +8644,7 @@ static const OwedCase g_owed[] = {
 #endif
 #endif
 };
-#define OWED_CASES (sizeof g_owed / sizeof g_owed[0])
+#define OWED_CASES (EMBED_SIZEOF(g_owed) / EMBED_SIZEOF(g_owed[0]))
 
 // The buckets of RFC 1812 sec 4.3.2.8 and RFC 4443 sec 2.4 (f) are full again.
 static void owed_refill(void)
@@ -8656,23 +8677,23 @@ void test_a_drop_sends_the_icmp_error_that_it_owes(void)
 {
 #if IDEMIP_ENABLE_ICMP_ERRORS
     const DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
-    for (size_t i = 0u; i < OWED_CASES; i++)
+    for (embed_word i = 0u; i < OWED_CASES; i++)
     {
         const OwedCase *const owed = &g_owed[i];
         const embed_bool v6 = (embed_bool)(owed->ip_version == 6u);
         const IdemIpStatsCounter sent = v6 ? IDEMIP_STAT_ICMP6_OUT_MSGS : IDEMIP_STAT_ICMP4_OUT_MSGS;
-        const uint32_t before = ctr(sent);
-        const uint32_t typed = icmp_out(owed->ip_version, owed->type);
+        const embed_u32 before = ctr(sent);
+        const embed_u32 typed = icmp_out(owed->ip_version, owed->type);
         owed_refill();
-        mmgr_buf_zero(g_out, sizeof g_out);
-        const size_t end = owed->build();
+        mmgr_buf_zero(g_out, EMBED_SIZEOF(g_out));
+        const embed_word end = owed->build();
         input(work_a, end, 0u, 5u);
         TEST_ASSERT_TRUE_MESSAGE((io->act & IDEMIP_DISPATCH_ACT_DROP) != 0u, owed->what);
         TEST_ASSERT_EQUAL_MESSAGE(owed->type != 0u, (io->act & IDEMIP_DISPATCH_ACT_SEND) != 0u, owed->what);
         TEST_ASSERT_EQUAL_UINT32_MESSAGE(before + ((owed->type != 0u) ? 1u : 0u), ctr(sent), owed->what);
         if (owed->type == 0u)
         {
-            TEST_ASSERT_EQUAL_size_t(0u, io->out_len);
+            TEST_ASSERT_EQUAL_UINT(0u, io->out_len);
             continue;
         }
         // Explicit cast narrows the read to its width.
@@ -8681,9 +8702,9 @@ void test_a_drop_sends_the_icmp_error_that_it_owes(void)
         TEST_ASSERT_EQUAL_UINT8_MESSAGE(owed->code, g_out[1], owed->what);
         TEST_ASSERT_EQUAL_HEX32_MESSAGE(
             owed->word,
-            (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_out + 4u, .width = MMGR_ENDIAN_32),
+            (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_out + 4u, .width = MMGR_ENDIAN_32),
             owed->what);
-        TEST_ASSERT_EQUAL_size_t_MESSAGE(8u + end - IDEMIP_ETH_HDR_LEN, io->out_len, owed->what);
+        TEST_ASSERT_EQUAL_UINT_MESSAGE(8u + end - IDEMIP_ETH_HDR_LEN, io->out_len, owed->what);
         TEST_ASSERT_EQUAL_MEMORY_MESSAGE(g_frame + IDEMIP_ETH_HDR_LEN, g_out + 8u, end - IDEMIP_ETH_HDR_LEN,
                                          owed->what);
     }
@@ -8700,11 +8721,11 @@ void test_an_interface_can_send_no_destination_unreachable(void)
     DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
     io->if_args = (DispatchIfArgs){.no_unreachable = EMBED_TRUE};
     Dispatch.if_bind(work_a);
-    for (size_t i = 0u; i < OWED_CASES; i++)
+    for (embed_word i = 0u; i < OWED_CASES; i++)
     {
         const OwedCase *const owed = &g_owed[i];
-        const uint8_t unreachable =
-            (owed->ip_version == 6u) ? IDEMIP_ICMP6_DEST_UNREACHABLE : (uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE;
+        const embed_u8 unreachable =
+            (owed->ip_version == 6u) ? IDEMIP_ICMP6_DEST_UNREACHABLE : (embed_u8)IDEMIP_ICMP_DEST_UNREACHABLE;
         const embed_bool goes = (embed_bool)(owed->type != 0u && owed->type != unreachable);
         owed_refill();
         input(work_a, owed->build(), 0u, 5u);
@@ -8720,18 +8741,18 @@ void test_an_icmp_error_with_no_transmit_buffer_counts_as_not_sent(void)
 {
 #if IDEMIP_ENABLE_ICMP_ERRORS
     DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
-    for (size_t i = 0u; i < OWED_CASES * 2u; i++)
+    for (embed_word i = 0u; i < OWED_CASES * 2u; i++)
     {
         const OwedCase *const owed = &g_owed[i / 2u];
         const embed_bool small = (embed_bool)((i & 1u) != 0u);
         const IdemIpStatsCounter lost =
             (owed->ip_version == 6u) ? IDEMIP_STAT_ICMP6_OUT_ERRORS : IDEMIP_STAT_ICMP4_OUT_ERRORS;
-        const uint32_t before = ctr(lost);
+        const embed_u32 before = ctr(lost);
         owed_refill();
-        const size_t end = owed->build();
+        const embed_word end = owed->build();
         io->input_args = (DispatchInputArgs){.frame = g_frame,
                                              .len = end,
-                                             .out = small ? g_out : NULL,
+                                             .out = small ? g_out : EMBED_NULL,
                                              .out_cap = small ? 8u : 0u,
                                              .now_ms = 1000u,
                                              .rand = g_rand,
@@ -8750,7 +8771,7 @@ void test_the_icmp_errors_have_a_rate_limit(void)
 {
 #if IDEMIP_ENABLE_ICMP_ERRORS
     const DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
-    for (size_t i = 0u; i < OWED_CASES; i++)
+    for (embed_word i = 0u; i < OWED_CASES; i++)
     {
         const OwedCase *const owed = &g_owed[i];
         if (owed->type == 0u)
@@ -8758,8 +8779,8 @@ void test_the_icmp_errors_have_a_rate_limit(void)
             continue;
         }
         owed_refill();
-        uint32_t sent = 0u;
-        for (uint32_t turn = 0u; turn < 300u; turn++)
+        embed_u32 sent = 0u;
+        for (embed_u32 turn = 0u; turn < 300u; turn++)
         {
             input(work_a, owed->build(), 0u, 5u);
             sent += ((io->act & IDEMIP_DISPATCH_ACT_SEND) != 0u) ? 1u : 0u;
@@ -8774,13 +8795,13 @@ void test_the_icmp_errors_have_a_rate_limit(void)
 
 #if IDEMIP_ENABLE_ICMP_ERRORS
 // One reassembly timeout about the @p len octets of g_frame.
-static void expire(size_t len)
+static void expire(embed_word len)
 {
     DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
     owed_refill();
-    mmgr_buf_zero(g_out, sizeof g_out);
-    io->input_args =
-        (DispatchInputArgs){.frame = g_frame, .len = len, .out = g_out, .out_cap = sizeof g_out, .now_ms = 1000u};
+    mmgr_buf_zero(g_out, EMBED_SIZEOF(g_out));
+    io->input_args = (DispatchInputArgs){
+        .frame = g_frame, .len = len, .out = g_out, .out_cap = EMBED_SIZEOF(g_out), .now_ms = 1000u};
     Dispatch.time_exceeded(work_a);
 }
 #endif
@@ -8792,14 +8813,14 @@ void test_a_reassembly_timeout_has_a_time_exceeded(void)
 #if IDEMIP_ENABLE_ICMP_ERRORS
     const DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
 #if IDEMIP_ENABLE_IPV4
-    size_t end = owed4(253u, LOCAL_IP4, IDEMIP_IP4_FLAG_MF);
+    embed_word end = owed4(253u, LOCAL_IP4, IDEMIP_IP4_FLAG_MF);
     expire(end);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_SEND, io->act);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, io->drop);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_TIME_EXCEEDED, g_out[0]);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_TE_REASSEMBLY, g_out[1]);
-    TEST_ASSERT_EQUAL_size_t(8u + end - IDEMIP_ETH_HDR_LEN, io->out_len);
+    TEST_ASSERT_EQUAL_UINT(8u + end - IDEMIP_ETH_HDR_LEN, io->out_len);
     TEST_ASSERT_EQUAL_HEX32(REMOTE_IP4, IDEMIP_ICMP_IN_IO(icmp_in_mem)->dst);
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_ICMP4_OUT_MSGS));
     TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_IP4_IN_RECEIVES));
@@ -8807,16 +8828,16 @@ void test_a_reassembly_timeout_has_a_time_exceeded(void)
     expire(end);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     TEST_ASSERT_EQUAL_HEX32_MESSAGE(0u, io->act, "RFC 1122 sec 3.2.2 has none about a later fragment");
-    TEST_ASSERT_EQUAL_size_t(0u, io->out_len);
+    TEST_ASSERT_EQUAL_UINT(0u, io->out_len);
 #endif
 #if IDEMIP_ENABLE_IPV6
-    const size_t end6 = owed6_fragment(253u, 0u, 16u);
+    const embed_word end6 = owed6_fragment(253u, 0u, 16u);
     expire(end6);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_SEND, io->act);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_TIME_EXCEEDED, g_out[0]);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_TE_REASSEMBLY, g_out[1]);
-    TEST_ASSERT_EQUAL_size_t(8u + end6 - IDEMIP_ETH_HDR_LEN, io->out_len);
+    TEST_ASSERT_EQUAL_UINT(8u + end6 - IDEMIP_ETH_HDR_LEN, io->out_len);
     TEST_ASSERT_EQUAL_MEMORY(g_remote_ip6, IDEMIP_ICMP6_IN_IO(icmp6_in_mem)->dst, IDEMIP_IP6_ADDR_LEN);
     TEST_ASSERT_EQUAL_MEMORY(g_local_ip6, IDEMIP_ICMP6_IN_IO(icmp6_in_mem)->src, IDEMIP_IP6_ADDR_LEN);
     g_frame[IDEMIP_ETH_HDR_LEN + IDEMIP_IP6_OFF_DST] = 0xFFu;
@@ -8834,7 +8855,7 @@ void test_an_icmp_error_needs_its_unit_and_an_address(void)
 #if IDEMIP_ENABLE_ICMP_ERRORS
     const DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
 #if IDEMIP_ENABLE_IPV4
-    const size_t end = owed4_protocol();
+    const embed_word end = owed4_protocol();
     BIND_WITHOUT(work_a, icmp_in);
     input(work_a, end, 0u, 5u);
     TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_DROP, io->act);
@@ -8847,7 +8868,7 @@ void test_an_icmp_error_needs_its_unit_and_an_address(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
 #endif
 #if IDEMIP_ENABLE_IPV6
-    const size_t end6 = owed6_group_option_icmp();
+    const embed_word end6 = owed6_group_option_icmp();
     BIND_WITHOUT(work_a, icmp6_in);
     input(work_a, end6, 0u, 5u);
     TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_DROP, io->act);
@@ -8855,7 +8876,7 @@ void test_an_icmp_error_needs_its_unit_and_an_address(void)
     input(work_a, end6, 0u, 5u);
     TEST_ASSERT_EQUAL_HEX32_MESSAGE(IDEMIP_DISPATCH_ACT_DROP, io->act, "a group, and no address to send from");
     TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_ICMP6_OUT_ERRORS));
-    const size_t whole = owed6_fragment(253u, 0u, 16u);
+    const embed_word whole = owed6_fragment(253u, 0u, 16u);
     expire(whole);
     TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_SEND, io->act);
     TEST_ASSERT_EQUAL_MEMORY(g_local_ip6, IDEMIP_ICMP6_IN_IO(icmp6_in_mem)->src, IDEMIP_IP6_ADDR_LEN);
@@ -8875,17 +8896,17 @@ void test_a_reassembly_timeout_with_no_whole_datagram_is_refused(void)
 {
 #if IDEMIP_ENABLE_ICMP_ERRORS
     DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
-    Dispatch.time_exceeded(NULL);
+    Dispatch.time_exceeded(EMBED_NULL);
 #if IDEMIP_ENABLE_IPV4
-    const size_t end = owed4(253u, LOCAL_IP4, IDEMIP_IP4_FLAG_MF);
-    for (size_t len = 0u; len < end; len++)
+    const embed_word end = owed4(253u, LOCAL_IP4, IDEMIP_IP4_FLAG_MF);
+    for (embed_word len = 0u; len < end; len++)
     {
         expire(len);
         TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
         TEST_ASSERT_EQUAL_HEX32(0u, io->act);
     }
     io->input_args.len = end;
-    io->input_args.frame = NULL;
+    io->input_args.frame = EMBED_NULL;
     Dispatch.time_exceeded(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
     io->input_args.frame = g_frame;
@@ -8894,8 +8915,13 @@ void test_a_reassembly_timeout_with_no_whole_datagram_is_refused(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
 #endif
 #if IDEMIP_ENABLE_IPV6
-    const size_t end6 = owed6_fragment(253u, 0u, 16u);
-    for (size_t len = 0u; len < end6; len++)
+    const embed_word end6 = owed6_fragment(253u, 0u, 16u);
+    const embed_u16 payload = idemip_ip6_payload_len(g_frame + IDEMIP_ETH_HDR_LEN);
+    idemip_ip6_set_payload_len(g_frame + IDEMIP_ETH_HDR_LEN, 0xFFFFu);
+    expire(end6);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "the header names 65575 octets");
+    idemip_ip6_set_payload_len(g_frame + IDEMIP_ETH_HDR_LEN, payload);
+    for (embed_word len = 0u; len < end6; len++)
     {
         expire(len);
         TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
@@ -8924,22 +8950,22 @@ void test_a_packet_with_too_many_options_is_silently_discarded(void)
 #if IDEMIP_ENABLE_IPV6 && IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_IP6_OPTION_LIMITS
     DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
     (void)bind_udp6(4001u);
-    for (uint32_t extra = 0u; extra < 2u; extra++)
+    for (embed_u32 extra = 0u; extra < 2u; extra++)
     {
-        const size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-        const size_t header = off + IDEMIP_IPV6_HDR_LEN;
+        const embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+        const embed_word header = off + IDEMIP_IPV6_HDR_LEN;
         (void)build_ip6(g_frame, off, IDEMIP_IP6_NH_DSTOPTS, g_remote_ip6, g_local_ip6, 24u + IDEMIP_UDP_HDR_LEN);
         g_frame[header] = IDEMIP_IP6_NH_UDP;
         g_frame[header + 1u] = 2u;
-        for (size_t i = 2u; i < 24u; i += 2u)
+        for (embed_word i = 2u; i < 24u; i += 2u)
         {
             g_frame[header + i] = (i < 18u) ? 0x1Eu : IDEMIP_IP6_OPT_PADN;
             g_frame[header + i + 1u] = 0u;
         }
         g_frame[header + 22u] = (extra != 0u) ? 0x9Eu : IDEMIP_IP6_OPT_PADN;
-        const size_t end = build_udp(g_frame, header + 24u, 4000u, 4001u, 0u);
+        const embed_word end = build_udp(g_frame, header + 24u, 4000u, 4001u, 0u);
         seal_udp6(g_frame, header + 24u, g_remote_ip6, g_local_ip6);
-        const uint32_t discards = ctr(IDEMIP_STAT_IP6_IN_DISCARDS);
+        const embed_u32 discards = ctr(IDEMIP_STAT_IP6_IN_DISCARDS);
         input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
         TEST_ASSERT_EQUAL_INT((extra != 0u) ? IDEMIP_DISPATCH_DROP_IP6_OPTION_LIMIT : IDEMIP_DISPATCH_DROP_NONE,
                               io->drop);
@@ -8955,7 +8981,7 @@ void test_a_packet_with_too_many_options_is_silently_discarded(void)
 // --- the options of UDP, RFC 9868 ----------------------------------------------
 
 // What the binding does with options.
-static IdemIpStatus set_options(uint16_t pcb, uint8_t *reass, uint8_t need, uint8_t need_frag, embed_bool refuse)
+static IdemIpStatus set_options(embed_u16 pcb, embed_u8 *reass, embed_u8 need, embed_u8 need_frag, embed_bool refuse)
 {
     IDEMIP_UDP_PCB_IO(udp_mem)->option_args =
         (UdpPcbOptionArgs){.reass = reass, .index = pcb, .need = need, .need_frag = need_frag, .refuse = refuse};
@@ -8964,28 +8990,28 @@ static IdemIpStatus set_options(uint16_t pcb, uint8_t *reass, uint8_t need, uint
 }
 
 // One datagram of @p data octets with the options of @p args behind it. The octets of its IP payload are the result.
-static size_t with_options(size_t data, UdpOptionsBuildArgs args)
+static embed_word with_options(embed_word data, UdpOptionsBuildArgs args)
 {
-    const size_t at = (size_t)IDEMIP_ETH_HDR_LEN + IDEMIP_IPV4_HDR_LEN;
+    const embed_word at = (embed_word)IDEMIP_ETH_HDR_LEN + IDEMIP_IPV4_HDR_LEN;
     (void)build_udp(g_frame, at, 4000u, 4001u, data);
     seal_udp4(g_frame, at, REMOTE_IP4, LOCAL_IP4);
     args.udp = g_frame + at;
-    args.cap = sizeof g_frame - at;
-    const size_t len = udp_options.build(&args);
+    args.cap = EMBED_SIZEOF(g_frame) - at;
+    const embed_word len = udp_options.build(&args);
     TEST_ASSERT_NOT_EQUAL(0u, len);
     return len;
 }
 
 // The arrival of that IP payload.
-static const DispatchIo *udp_arrives(size_t len)
+static const DispatchIo *udp_arrives(embed_word len)
 {
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, LOCAL_IP4, len, 0u);
     input(work_a, off + len, 0u, IDEMIP_DISPATCH_DESC_NONE);
     return IDEMIP_DISPATCH_IO(work_a);
 }
 
-static void udp_delivered(const DispatchIo *io, size_t data)
+static void udp_delivered(const DispatchIo *io, embed_word data)
 {
     TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_DELIVER, io->act);
     TEST_ASSERT_NOT_NULL(io->udp);
@@ -9022,7 +9048,7 @@ void test_the_options_of_a_datagram_go_to_its_user(void)
     static const UdpOptions set = {
         .present = IDEMIP_UDP_HAS_APC | IDEMIP_UDP_HAS_MDS | IDEMIP_UDP_HAS_REQ, .mds = 1472u, .req = 0x01020304u};
     (void)bind_udp4(4001u);
-    size_t len = with_options(5u, (UdpOptionsBuildArgs){.set = &set});
+    embed_word len = with_options(5u, (UdpOptionsBuildArgs){.set = &set});
     const DispatchIo *io = udp_arrives(len);
     udp_delivered(io, 5u);
     TEST_ASSERT_EQUAL_PTR(g_frame + io->payload_off, io->udp);
@@ -9048,16 +9074,16 @@ void test_the_options_of_a_datagram_go_to_its_user(void)
 }
 
 // The datagram of with_options with its first option as an UNSAFE one of six octets.
-static size_t unsafe_options(size_t data)
+static embed_word unsafe_options(embed_word data)
 {
     static const UdpOptions set = {.present = IDEMIP_UDP_HAS_REQ};
-    const size_t len = with_options(data, (UdpOptionsBuildArgs){.set = &set});
-    uint8_t *const udp = g_frame + IDEMIP_ETH_HDR_LEN + IDEMIP_IPV4_HDR_LEN;
-    const size_t end = idemip_udp_len(udp);
+    const embed_word len = with_options(data, (UdpOptionsBuildArgs){.set = &set});
+    embed_u8 *const udp = g_frame + IDEMIP_ETH_HDR_LEN + IDEMIP_IPV4_HDR_LEN;
+    const embed_word end = idemip_udp_len(udp);
     udp[end + 2u] = IDEMIP_UDP_OPT_UNSAFE;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = udp + end, .val = 0u, .width = MMGR_ENDIAN_16);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = udp + end,
-               .val = idemip_cksum_final(idemip_cksum_accum((uint32_t)(len - end), udp + end, len - end)),
+               .val = idemip_cksum_final(idemip_cksum_accum((embed_u32)(len - end), udp + end, len - end)),
                .width = MMGR_ENDIAN_16);
     return len;
 }
@@ -9097,23 +9123,23 @@ void test_a_binding_can_need_or_refuse_options(void)
     static const UdpOptions both = {.present = IDEMIP_UDP_HAS_APC | IDEMIP_UDP_HAS_MDS, .mds = 1472u};
     static const UdpOptions one = {.present = IDEMIP_UDP_HAS_MDS, .mds = 1472u};
     static const UdpOptions none = {0};
-    const uint16_t pcb = bind_udp4(4001u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, set_options(pcb, NULL, IDEMIP_UDP_HAS_APC, 0u, EMBED_FALSE));
+    const embed_u16 pcb = bind_udp4(4001u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, set_options(pcb, EMBED_NULL, IDEMIP_UDP_HAS_APC, 0u, EMBED_FALSE));
     udp_delivered(udp_arrives(with_options(4u, (UdpOptionsBuildArgs){.set = &both})), 4u);
     udp_dropped(udp_arrives(with_options(4u, (UdpOptionsBuildArgs){.set = &one})));
     udp_dropped(udp_arrives(with_options(4u, (UdpOptionsBuildArgs){.set = &none})));
     // An APC of other data is no APC for a binding that needs one. RFC 9868 sec 11.3 has it ignored in the others.
-    size_t len = with_options(4u, (UdpOptionsBuildArgs){.set = &both});
-    uint8_t *const udp = g_frame + IDEMIP_ETH_HDR_LEN + IDEMIP_IPV4_HDR_LEN;
+    embed_word len = with_options(4u, (UdpOptionsBuildArgs){.set = &both});
+    embed_u8 *const udp = g_frame + IDEMIP_ETH_HDR_LEN + IDEMIP_IPV4_HDR_LEN;
     udp[IDEMIP_UDP_HDR_LEN] ^= 1u;
-    seal_udp4(g_frame, (size_t)IDEMIP_ETH_HDR_LEN + IDEMIP_IPV4_HDR_LEN, REMOTE_IP4, LOCAL_IP4);
+    seal_udp4(g_frame, (embed_word)IDEMIP_ETH_HDR_LEN + IDEMIP_IPV4_HDR_LEN, REMOTE_IP4, LOCAL_IP4);
     udp_dropped(udp_arrives(len));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, set_options(pcb, NULL, 0u, 0u, EMBED_FALSE));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, set_options(pcb, EMBED_NULL, 0u, 0u, EMBED_FALSE));
     const DispatchIo *const io = udp_arrives(len);
     udp_delivered(io, 4u);
     TEST_ASSERT_TRUE(io->udp_options.apc_failed);
 
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, set_options(pcb, NULL, 0u, 0u, EMBED_TRUE));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, set_options(pcb, EMBED_NULL, 0u, 0u, EMBED_TRUE));
     udp_dropped(udp_arrives(with_options(4u, (UdpOptionsBuildArgs){.set = &one})));
     udp_delivered(udp_arrives(with_options(4u, (UdpOptionsBuildArgs){.set = &none})), 4u);
     udp_dropped(udp_arrives(unsafe_options(0u)));
@@ -9124,9 +9150,9 @@ void test_a_binding_can_need_or_refuse_options(void)
 }
 
 // One fragment of the datagram at @p whole, which has its UDP header.
-static size_t one_fragment(const uint8_t *whole, uint16_t from, uint16_t count, uint16_t rdos, uint16_t mds)
+static embed_word one_fragment(const embed_u8 *whole, embed_u16 from, embed_u16 count, embed_u16 rdos, embed_u16 mds)
 {
-    const UdpOptions set = {.present = (uint16_t)(IDEMIP_UDP_HAS_FRAG | ((mds != 0u) ? IDEMIP_UDP_HAS_MDS : 0u)),
+    const UdpOptions set = {.present = (embed_u16)(IDEMIP_UDP_HAS_FRAG | ((mds != 0u) ? IDEMIP_UDP_HAS_MDS : 0u)),
                             .mds = mds,
                             .frag_id = 77u,
                             .frag_offset = from,
@@ -9145,17 +9171,17 @@ static size_t one_fragment(const uint8_t *whole, uint16_t from, uint16_t count, 
 // layer or upper layer protocol/service), both for the packet and for the fragment set, except for FRAG, NOP, and EOL"
 void test_a_datagram_in_udp_fragments_reaches_its_user(void)
 {
-    static uint8_t whole[256];
+    static embed_u8 whole[256];
     static const UdpOptions set = {.present = IDEMIP_UDP_HAS_RES, .res = 0x0A0B0C0Du};
-    const uint16_t pcb = bind_udp4(4001u);
+    const embed_u16 pcb = bind_udp4(4001u);
     idemip_udp_build(whole, 4000u, 4001u, IDEMIP_UDP_HDR_LEN + 40u);
     fill_bytes(whole + IDEMIP_UDP_HDR_LEN, 0x3C, 40u);
-    const size_t len =
-        udp_options.build(&(UdpOptionsBuildArgs){.udp = whole, .cap = sizeof whole, .set = &set, .no_ocs = EMBED_TRUE});
+    const embed_word len = udp_options.build(
+        &(UdpOptionsBuildArgs){.udp = whole, .cap = EMBED_SIZEOF(whole), .set = &set, .no_ocs = EMBED_TRUE});
     TEST_ASSERT_NOT_EQUAL(0u, len);
     // Explicit casts narrow lengths below 256.
-    const uint16_t rest = (uint16_t)(len - IDEMIP_UDP_HDR_LEN - 24u);
-    const uint16_t rdos = IDEMIP_UDP_HDR_LEN + 40u;
+    const embed_u16 rest = (embed_u16)(len - IDEMIP_UDP_HDR_LEN - 24u);
+    const embed_u16 rdos = IDEMIP_UDP_HDR_LEN + 40u;
 
     // A binding with no reassembler takes no fragment.
     udp_dropped(udp_arrives(one_fragment(whole, 0u, 24u, 0u, 1400u)));
@@ -9211,18 +9237,19 @@ void test_a_datagram_in_udp_fragments_reaches_its_user(void)
 // appears outside the context of a fragment or reassembled fragments."
 void test_an_unsafe_option_in_a_udp_fragment_drops_the_datagram(void)
 {
-    static uint8_t whole[64];
-    const uint16_t pcb = bind_udp4(4001u);
+    static embed_u8 whole[64];
+    const embed_u16 pcb = bind_udp4(4001u);
     UdpReass.clear(g_udp_reass);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, set_options(pcb, g_udp_reass, 0u, 0u, EMBED_FALSE));
-    size_t len = one_fragment(whole, 0u, 16u, 0u, 1400u);
-    uint8_t *const udp = g_frame + IDEMIP_ETH_HDR_LEN + IDEMIP_IPV4_HDR_LEN;
+    embed_word len = one_fragment(whole, 0u, 16u, 0u, 1400u);
+    embed_u8 *const udp = g_frame + IDEMIP_ETH_HDR_LEN + IDEMIP_IPV4_HDR_LEN;
     udp[IDEMIP_UDP_HDR_LEN + 2u + IDEMIP_UDP_OPT_LEN_FRAG] = IDEMIP_UDP_OPT_UNSAFE;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = udp + IDEMIP_UDP_HDR_LEN, .val = 0u, .width = MMGR_ENDIAN_16);
-    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = udp + IDEMIP_UDP_HDR_LEN,
-               .val = idemip_cksum_final(idemip_cksum_accum((uint32_t)(len - IDEMIP_UDP_HDR_LEN),
-                                                            udp + IDEMIP_UDP_HDR_LEN, len - IDEMIP_UDP_HDR_LEN)),
-               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(
+        magna_extremitas.wr, EndianCfg, .dst = udp + IDEMIP_UDP_HDR_LEN,
+        .val = idemip_cksum_final(idemip_cksum_accum((embed_u32)(len - IDEMIP_UDP_HDR_LEN), udp + IDEMIP_UDP_HDR_LEN,
+                                                     (embed_word)(len - IDEMIP_UDP_HDR_LEN))),
+        .width = MMGR_ENDIAN_16);
     udp_dropped(udp_arrives(len));
     udp_dropped(udp_arrives(one_fragment(whole, 0u, 16u, 0u, 1400u)));
     udp_dropped(udp_arrives(one_fragment(whole, 16u, 16u, IDEMIP_UDP_HDR_LEN + 32u, 0u)));
@@ -9237,13 +9264,13 @@ void test_an_unsafe_option_in_a_udp_fragment_drops_the_datagram(void)
 #define GROUP4_ANY 0xE1010203u // RFC 4607 sec 4.1 has EXCLUDE mode for no group of 232/8
 #define GROUP_PORT 5004u
 
-static uint8_t *udp_group_mem;
-static const uint8_t g_group6[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x3E, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x80, 0, 0, 0x05};
+static embed_u8 *udp_group_mem;
+static const embed_u8 g_group6[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x3E, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x80, 0, 0, 0x05};
 
 // The unit of the groups goes into the receive path, with the tables that the suite has.
 static void group_unit(void)
 {
-    if (udp_group_mem == NULL)
+    if (udp_group_mem == EMBED_NULL)
     {
         idemip_test_borrow(&udp_group_mem, IDEMIP_UDP_GROUP_BORROW, idemip_owner_udp_group);
     }
@@ -9257,22 +9284,22 @@ static void group_unit(void)
 }
 
 // A binding to each address at the port of the group. It is in no group yet.
-static uint16_t group_socket_of(uint8_t ip_version, embed_bool lite, embed_bool zero_cksum_rx)
+static embed_u16 group_socket_of(embed_u8 ip_version, embed_bool lite, embed_bool zero_cksum_rx)
 {
-    static const uint8_t any[IDEMIP_IP6_ADDR_LEN] = {0u};
+    static const embed_u8 any[IDEMIP_IP6_ADDR_LEN] = {0u};
     UdpPcbIo *const up = IDEMIP_UDP_PCB_IO(udp_mem);
     up->open_args.ip_version = ip_version;
     up->open_args.lite = lite;
     UdpPcb.open(udp_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, up->status);
-    const uint16_t pcb = up->index;
+    const embed_u16 pcb = up->index;
     // Each binding shares the port with the others.
     up->opt_args = (UdpPcbOptArgs){.index = pcb,
                                    .flags = IDEMIP_UDP_PCB_FLAG_SHARED,
                                    .ttl = 1u,
                                    .mcast_ttl = 1u,
                                    .zero_cksum_rx = zero_cksum_rx,
-                                   .cksum_len_rx = (uint16_t)(lite ? IDEMIP_UDPLITE_COV_MIN : IDEMIP_UDPLITE_COV_ALL)};
+                                   .cksum_len_rx = (embed_u16)(lite ? IDEMIP_UDPLITE_COV_MIN : IDEMIP_UDPLITE_COV_ALL)};
     UdpPcb.set_opts(udp_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, up->status);
     up->bind_args = (UdpPcbAddrArgs){.ip = any, .index = pcb, .port = GROUP_PORT};
@@ -9281,15 +9308,15 @@ static uint16_t group_socket_of(uint8_t ip_version, embed_bool lite, embed_bool 
     return pcb;
 }
 
-static uint16_t group_socket(void)
+static embed_u16 group_socket(void)
 {
     return group_socket_of(4u, EMBED_FALSE, EMBED_FALSE);
 }
 
-static void group_listen4_to(uint32_t to, uint16_t pcb, IdemIpUdpGroupMode mode, uint32_t source)
+static void group_listen4_to(embed_u32 to, embed_u16 pcb, IdemIpUdpGroupMode mode, embed_u32 source)
 {
-    uint8_t group[4];
-    uint8_t from[4];
+    embed_u8 group[4];
+    embed_u8 from[4];
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = group, .val = to, .width = MMGR_ENDIAN_32);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = from, .val = source, .width = MMGR_ENDIAN_32);
     IDEMIP_UDP_GROUP_IO(udp_group_mem)->listen_args = (UdpGroupListenArgs){
@@ -9298,27 +9325,27 @@ static void group_listen4_to(uint32_t to, uint16_t pcb, IdemIpUdpGroupMode mode,
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_UDP_GROUP_IO(udp_group_mem)->status);
 }
 
-static void group_listen4(uint16_t pcb, IdemIpUdpGroupMode mode, uint32_t source)
+static void group_listen4(embed_u16 pcb, IdemIpUdpGroupMode mode, embed_u32 source)
 {
     group_listen4_to(GROUP4, pcb, mode, source);
 }
 
-static const DispatchIo *group_datagram4_to(uint32_t to, uint32_t source)
+static const DispatchIo *group_datagram4_to(embed_u32 to, embed_u32 source)
 {
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_UDP, source, to, IDEMIP_UDP_HDR_LEN + 8u, 0u);
-    const size_t end = build_udp(g_frame, off, 4000u, GROUP_PORT, 8u);
+    const embed_word end = build_udp(g_frame, off, 4000u, GROUP_PORT, 8u);
     seal_udp4(g_frame, off, source, to);
     input(work_a, end, 0u, 3u);
     return IDEMIP_DISPATCH_IO(work_a);
 }
 
-static const DispatchIo *group_datagram4(uint32_t source)
+static const DispatchIo *group_datagram4(embed_u32 source)
 {
     return group_datagram4_to(GROUP4, source);
 }
 
-static void group_listen6(uint16_t pcb, const uint8_t *source)
+static void group_listen6(embed_u16 pcb, const embed_u8 *source)
 {
     IDEMIP_UDP_GROUP_IO(udp_group_mem)->listen_args = (UdpGroupListenArgs){.group = g_group6,
                                                                            .sources = source,
@@ -9333,10 +9360,10 @@ static void group_listen6(uint16_t pcb, const uint8_t *source)
 
 static void group_datagram6(embed_bool lite, embed_bool sealed)
 {
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    off = build_ip6(g_frame, off, (uint8_t)(lite ? IDEMIP_UDPLITE_PROTO : IDEMIP_IP6_NH_UDP), g_remote_ip6, g_group6,
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    off = build_ip6(g_frame, off, (embed_u8)(lite ? IDEMIP_UDPLITE_PROTO : IDEMIP_IP6_NH_UDP), g_remote_ip6, g_group6,
                     IDEMIP_UDP_HDR_LEN + 8u);
-    const size_t end = build_udp(g_frame, off, 4000u, GROUP_PORT, 8u);
+    const embed_word end = build_udp(g_frame, off, 4000u, GROUP_PORT, 8u);
     if (lite)
     {
         UdpLiteIo *const ul = IDEMIP_UDPLITE_IO(udplite_mem);
@@ -9361,7 +9388,7 @@ static void group_datagram6(embed_bool lite, embed_bool sealed)
     input(work_a, end, 0u, 3u);
 }
 
-static void group_given(uint16_t pcb, embed_bool more)
+static void group_given(embed_u16 pcb, embed_bool more)
 {
     const DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
@@ -9391,10 +9418,10 @@ static void group_given(uint16_t pcb, embed_bool more)
 void test_a_group_datagram_reaches_each_binding_that_takes_its_source(void)
 {
     group_unit();
-    const uint16_t first = group_socket();
-    const uint16_t other = group_socket();
-    const uint16_t third = group_socket();
-    const uint16_t none = group_socket();
+    const embed_u16 first = group_socket();
+    const embed_u16 other = group_socket();
+    const embed_u16 third = group_socket();
+    const embed_u16 none = group_socket();
     group_listen4(first, IDEMIP_UDP_GROUP_INCLUDE, REMOTE_IP4);
     group_listen4(other, IDEMIP_UDP_GROUP_INCLUDE, OTHER_IP4);
     group_listen4(third, IDEMIP_UDP_GROUP_INCLUDE, REMOTE_IP4);
@@ -9408,9 +9435,9 @@ void test_a_group_datagram_reaches_each_binding_that_takes_its_source(void)
     Dispatch.udp_next(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DISPATCH_IO(work_a)->status, "nobody else takes it");
     // No borrow, and one that no clear made ready.
-    Dispatch.udp_next(NULL);
-    static uint8_t *raw;
-    if (raw == NULL)
+    Dispatch.udp_next(EMBED_NULL);
+    static embed_u8 *raw;
+    if (raw == EMBED_NULL)
     {
         idemip_test_borrow(&raw, IDEMIP_DISPATCH_BORROW, idemip_owner_dispatch);
     }
@@ -9428,12 +9455,12 @@ void test_a_group_datagram_reaches_each_binding_that_takes_its_source(void)
 void test_a_group_datagram_that_no_binding_takes(void)
 {
     group_unit();
-    const uint16_t pcb = group_socket();
+    const embed_u16 pcb = group_socket();
     group_listen4_to(GROUP4_ANY, pcb, IDEMIP_UDP_GROUP_EXCLUDE, REMOTE_IP4);
     const DispatchIo *io = group_datagram4_to(GROUP4_ANY, REMOTE_IP4);
     TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_DROP, io->act);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NO_PCB, io->drop);
-    TEST_ASSERT_EQUAL_size_t_MESSAGE(0u, io->out_len, "RFC 1122 sec 3.2.2 has no error about a group");
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, io->out_len, "RFC 1122 sec 3.2.2 has no error about a group");
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_UDP_NO_PORTS));
     (void)group_datagram4_to(GROUP4_ANY, OTHER_IP4);
     group_given(pcb, EMBED_FALSE);
@@ -9444,17 +9471,17 @@ void test_a_group_datagram_that_no_binding_takes(void)
 void test_one_binding_has_the_datagram_of_a_host(void)
 {
     group_unit();
-    const uint16_t first = group_socket();
+    const embed_u16 first = group_socket();
     (void)group_socket();
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, LOCAL_IP4, IDEMIP_UDP_HDR_LEN + 8u, 0u);
-    const size_t end = build_udp(g_frame, off, 4000u, GROUP_PORT, 8u);
+    const embed_word end = build_udp(g_frame, off, 4000u, GROUP_PORT, 8u);
     seal_udp4(g_frame, off, REMOTE_IP4, LOCAL_IP4);
     input(work_a, end, 0u, 3u);
     group_given(first, EMBED_FALSE);
 
     group_listen4(first, IDEMIP_UDP_GROUP_INCLUDE, REMOTE_IP4);
-    IDEMIP_DISPATCH_IO(work_a)->bind_args.udp_group = NULL;
+    IDEMIP_DISPATCH_IO(work_a)->bind_args.udp_group = EMBED_NULL;
     Dispatch.bind(work_a);
     (void)group_datagram4(REMOTE_IP4);
     group_given(first, EMBED_FALSE);
@@ -9465,8 +9492,8 @@ void test_one_binding_has_the_datagram_of_a_host(void)
 void test_each_binding_of_a_group_has_its_own_rule_for_a_zero_checksum(void)
 {
     group_unit();
-    const uint16_t strict = group_socket_of(6u, EMBED_FALSE, EMBED_FALSE);
-    const uint16_t open = group_socket_of(6u, EMBED_FALSE, EMBED_TRUE);
+    const embed_u16 strict = group_socket_of(6u, EMBED_FALSE, EMBED_FALSE);
+    const embed_u16 open = group_socket_of(6u, EMBED_FALSE, EMBED_TRUE);
     group_listen6(strict, g_remote_ip6);
     group_listen6(open, g_remote_ip6);
     group_datagram6(EMBED_FALSE, EMBED_TRUE);
@@ -9484,8 +9511,8 @@ void test_a_group_datagram_of_udp_lite(void)
 {
     group_unit();
     (void)group_socket_of(6u, EMBED_FALSE, EMBED_FALSE);
-    const uint16_t first = group_socket_of(6u, EMBED_TRUE, EMBED_FALSE);
-    const uint16_t second = group_socket_of(6u, EMBED_TRUE, EMBED_FALSE);
+    const embed_u16 first = group_socket_of(6u, EMBED_TRUE, EMBED_FALSE);
+    const embed_u16 second = group_socket_of(6u, EMBED_TRUE, EMBED_FALSE);
     group_listen6(first, g_remote_ip6);
     group_listen6(second, g_remote_ip6);
     group_datagram6(EMBED_TRUE, EMBED_TRUE);
@@ -9497,12 +9524,12 @@ void test_a_group_datagram_of_udp_lite(void)
 
 #if IDEMIP_ENABLE_UDP_OPTIONS
 
-static const DispatchIo *group_arrives(size_t len)
+static const DispatchIo *group_arrives(embed_word len)
 {
-    const size_t at = (size_t)IDEMIP_ETH_HDR_LEN + IDEMIP_IPV4_HDR_LEN;
+    const embed_word at = (embed_word)IDEMIP_ETH_HDR_LEN + IDEMIP_IPV4_HDR_LEN;
     idemip_udp_build(g_frame + at, 4000u, GROUP_PORT, idemip_udp_len(g_frame + at));
     seal_udp4(g_frame, at, REMOTE_IP4, GROUP4);
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, GROUP4, len, 0u);
     input(work_a, off + len, 0u, 3u);
     return IDEMIP_DISPATCH_IO(work_a);
@@ -9513,13 +9540,13 @@ static const DispatchIo *group_arrives(size_t len)
 void test_the_options_of_a_group_datagram_are_for_each_binding(void)
 {
     group_unit();
-    const uint16_t first = group_socket();
-    const uint16_t second = group_socket();
+    const embed_u16 first = group_socket();
+    const embed_u16 second = group_socket();
     group_listen4(first, IDEMIP_UDP_GROUP_INCLUDE, REMOTE_IP4);
     group_listen4(second, IDEMIP_UDP_GROUP_INCLUDE, REMOTE_IP4);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, set_options(first, NULL, IDEMIP_UDP_HAS_APC, 0u, EMBED_FALSE));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, set_options(first, EMBED_NULL, IDEMIP_UDP_HAS_APC, 0u, EMBED_FALSE));
     static const UdpOptions set = {.present = IDEMIP_UDP_HAS_RES, .res = 7u};
-    size_t len = with_options(8u, (UdpOptionsBuildArgs){.set = &set});
+    embed_word len = with_options(8u, (UdpOptionsBuildArgs){.set = &set});
     const DispatchIo *io = group_arrives(len);
     TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_DROP | IDEMIP_DISPATCH_ACT_MORE, io->act);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_UDP_OPTIONS, io->drop);
@@ -9531,8 +9558,8 @@ void test_the_options_of_a_group_datagram_are_for_each_binding(void)
     TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_UDP_IN_ERRORS));
 
     // The first one takes it now, and the second one alone refuses it.
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, set_options(first, NULL, 0u, 0u, EMBED_FALSE));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, set_options(second, NULL, IDEMIP_UDP_HAS_APC, 0u, EMBED_FALSE));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, set_options(first, EMBED_NULL, 0u, 0u, EMBED_FALSE));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, set_options(second, EMBED_NULL, IDEMIP_UDP_HAS_APC, 0u, EMBED_FALSE));
     (void)group_arrives(len);
     group_given(first, EMBED_TRUE);
     Dispatch.udp_next(work_a);
@@ -9540,7 +9567,7 @@ void test_the_options_of_a_group_datagram_are_for_each_binding(void)
     TEST_ASSERT_EQUAL_UINT32(2u, ctr(IDEMIP_STAT_UDP_IN_DATAGRAMS));
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, ctr(IDEMIP_STAT_UDP_IN_ERRORS), "one binding took the datagram");
 
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, set_options(first, NULL, IDEMIP_UDP_HAS_APC, 0u, EMBED_FALSE));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, set_options(first, EMBED_NULL, IDEMIP_UDP_HAS_APC, 0u, EMBED_FALSE));
     (void)group_arrives(len);
     Dispatch.udp_next(work_a);
     TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_DROP, io->act);
@@ -9551,14 +9578,14 @@ void test_the_options_of_a_group_datagram_are_for_each_binding(void)
 // itself.
 void test_each_binding_of_a_group_makes_a_fragmented_datagram_whole(void)
 {
-    static uint8_t whole[64];
+    static embed_u8 whole[64];
     group_unit();
-    const uint16_t first = group_socket();
-    const uint16_t second = group_socket();
+    const embed_u16 first = group_socket();
+    const embed_u16 second = group_socket();
     group_listen4(first, IDEMIP_UDP_GROUP_INCLUDE, REMOTE_IP4);
     group_listen4(second, IDEMIP_UDP_GROUP_INCLUDE, REMOTE_IP4);
-    static uint8_t *other;
-    if (other == NULL)
+    static embed_u8 *other;
+    if (other == EMBED_NULL)
     {
         idemip_test_borrow(&other, IDEMIP_UDP_REASS_BORROW, idemip_owner_udp_reass);
     }
@@ -9566,7 +9593,7 @@ void test_each_binding_of_a_group_makes_a_fragmented_datagram_whole(void)
     UdpReass.clear(other);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, set_options(first, g_udp_reass, 0u, 0u, EMBED_FALSE));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, set_options(second, other, 0u, 0u, EMBED_FALSE));
-    fill_bytes(whole, 0x3C, sizeof whole);
+    fill_bytes(whole, 0x3C, EMBED_SIZEOF(whole));
     const DispatchIo *io = group_arrives(one_fragment(whole, 0u, 16u, 0u, 0u));
     TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_MORE, io->act);
     Dispatch.udp_next(work_a);

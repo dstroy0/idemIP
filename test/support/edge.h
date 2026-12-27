@@ -28,82 +28,82 @@
 #define PORTS 3u
 #define LIFE 40000u // each lifetime of the server, in seconds, where a case has no other one
 
-typedef uint8_t Addr6[IDEMIP_IP6_ADDR_LEN];
+typedef embed_u8 Addr6[IDEMIP_IP6_ADDR_LEN];
 
 typedef struct
 {
-    uint8_t *nd;
-    uint8_t *dad;
-    uint8_t *slaac;
-    uint8_t *iid;
-    uint8_t *ndp;
-    uint8_t *dma;
-    uint8_t *ra;
+    embed_u8 *nd;
+    embed_u8 *dad;
+    embed_u8 *slaac;
+    embed_u8 *iid;
+    embed_u8 *ndp;
+    embed_u8 *dma;
+    embed_u8 *ra;
 } PortUnits;
 
 typedef struct
 {
-    uint8_t *stats;
-    uint8_t *netif;
-    uint8_t *loopif;
-    uint8_t *phy;
-    uint8_t *ip6_addr;
-    uint8_t *select6;
-    uint8_t *flow;
-    uint8_t *mld;
-    uint8_t *output;
-    uint8_t *raw;
-    uint8_t *vlan;
-    uint8_t *icmp6_in;
-    uint8_t *dispatch;
-    uint8_t *tick;
-    uint8_t *forward;
-    uint8_t *forward6;
-    uint8_t *subnets;
-    uint8_t *dhcp6;
-    uint8_t *conf;
+    embed_u8 *stats;
+    embed_u8 *netif;
+    embed_u8 *loopif;
+    embed_u8 *phy;
+    embed_u8 *ip6_addr;
+    embed_u8 *select6;
+    embed_u8 *flow;
+    embed_u8 *mld;
+    embed_u8 *output;
+    embed_u8 *raw;
+    embed_u8 *vlan;
+    embed_u8 *icmp6_in;
+    embed_u8 *dispatch;
+    embed_u8 *tick;
+    embed_u8 *forward;
+    embed_u8 *forward6;
+    embed_u8 *subnets;
+    embed_u8 *dhcp6;
+    embed_u8 *conf;
 #if IDEMIP_ENABLE_IPV4
-    uint8_t *arp;
-    uint8_t *ip4_addr;
+    embed_u8 *arp;
+    embed_u8 *ip4_addr;
 #if IDEMIP_ENABLE_IP4_IDENT
-    uint8_t *ident4;
+    embed_u8 *ident4;
 #endif
 #endif
 #if IDEMIP_ENABLE_IP6_IDENT
-    uint8_t *ident6;
+    embed_u8 *ident6;
 #endif
 } NodeUnits;
 
 typedef struct
 {
-    uint8_t bytes[FRAME];
-    size_t len;
-    uint32_t at;
-    uint8_t from;
+    embed_u8 bytes[FRAME];
+    embed_word len;
+    embed_u32 at;
+    embed_u8 from;
 } Packet;
 
 static NodeUnits g_node[2];
 static PortUnits g_port[PORTS];
-static uint8_t g_scratch[PORTS][IDEMIP_ETH_FRAME_MAX];
-static uint8_t g_in[FRAME];
+static embed_u8 g_scratch[PORTS][IDEMIP_ETH_FRAME_MAX];
+static embed_u8 g_in[FRAME];
 static Packet g_wire[WIRE];
 static unsigned g_wired;
 static Packet g_log[LOG];
 static unsigned g_logged;
-static uint32_t g_claims[PORTS];
-static uint32_t g_now;
-static uint32_t g_ticked;
-static uint32_t g_random;
+static embed_u32 g_claims[PORTS];
+static embed_u32 g_now;
+static embed_u32 g_ticked;
+static embed_u32 g_random;
 static unsigned g_got;    // packets of DATA that a node got
 static Addr6 g_got_from;  // the source of the last one
 static embed_bool g_lone; // the router has no uplink, and no client
 static IdemIpRaCfg g_advertised;
 static IdemIpDhcp6Cfg g_client;
 
-static const uint8_t g_mac[4][IDEMIP_MAC_LEN] = {{0x02u, 0u, 0u, 0u, 0u, 0x0Au},
-                                                 {0x02u, 0u, 0u, 0u, 0u, 0x0Bu},
-                                                 {0x02u, 0u, 0u, 0u, 0u, 0x0Cu},
-                                                 {0x02u, 0u, 0u, 0u, 0u, 0xA0u}};
+static const embed_u8 g_mac[4][IDEMIP_MAC_LEN] = {{0x02u, 0u, 0u, 0u, 0u, 0x0Au},
+                                                  {0x02u, 0u, 0u, 0u, 0u, 0x0Bu},
+                                                  {0x02u, 0u, 0u, 0u, 0u, 0x0Cu},
+                                                  {0x02u, 0u, 0u, 0u, 0u, 0xA0u}};
 static const Addr6 g_all_nodes = {0xFFu, 0x02u, [15] = 1u};
 static const Addr6 g_provider = {0xFEu, 0x80u, [15] = 0xA0u};
 // RFC 3849 has 2001:db8::/32 for documentation.
@@ -111,8 +111,8 @@ static const Addr6 g_far = {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 0u, 0u, 0x77u, [15] 
 static const Addr6 g_first = {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 0x66u};
 static const Addr6 g_second = {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 0x77u};
 static const Addr6 g_private = {0xFDu, 0x12u, 0x34u, 0x56u, 0x78u, 0x9Au};
-static const uint8_t g_duid[] = {0u, 3u, 0u, 1u, 0x02u, 0u, 0u, 0u, 0u, 0x0Au};
-static const uint8_t g_server_duid[] = {0u, 3u, 0u, 1u, 0x02u, 0u, 0u, 0u, 0u, 0xA0u};
+static const embed_u8 g_duid[] = {0u, 3u, 0u, 1u, 0x02u, 0u, 0u, 0u, 0u, 0x0Au};
+static const embed_u8 g_server_duid[] = {0u, 3u, 0u, 1u, 0x02u, 0u, 0u, 0u, 0u, 0xA0u};
 
 // What the server gives in each answer, and what it heard.
 static struct
@@ -122,12 +122,12 @@ static struct
     embed_bool silent;
     embed_bool no_address; // it gives prefixes alone
     unsigned heard[IDEMIP_DHCP6_RELAY_REPL + 1u];
-    uint8_t asked_len; // the prefix-length of the last hint
-    uint8_t reply[FRAME];
-    size_t reply_len;
+    embed_u8 asked_len; // the prefix-length of the last hint
+    embed_u8 reply[FRAME];
+    embed_word reply_len;
 } g_server;
 
-static inline uint32_t draw(void)
+static inline embed_u32 draw(void)
 {
     g_random ^= g_random << 13;
     g_random ^= g_random >> 17;
@@ -135,7 +135,7 @@ static inline uint32_t draw(void)
     return g_random;
 }
 
-static inline void copy_addr(uint8_t *out, const uint8_t *addr)
+static inline void copy_addr(embed_u8 *out, const embed_u8 *addr)
 {
     TEST_ASSERT_NOT_NULL_MESSAGE(addr, "the address is not there");
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = out, .src = addr, .bytes = IDEMIP_IP6_ADDR_LEN);
@@ -143,14 +143,15 @@ static inline void copy_addr(uint8_t *out, const uint8_t *addr)
 
 // --- the two links -----------------------------------------------------------
 
-static EMBED_ALIGN(IDEMIP_CACHE_LINE_BYTES) uint8_t g_rx_bufs[(size_t)IDEMIP_RX_DESCRIPTORS * IDEMIP_DMA_BUF_STRIDE];
-static EMBED_ALIGN(IDEMIP_CACHE_LINE_BYTES) uint8_t g_tx0[(size_t)IDEMIP_TX_DESCRIPTORS * IDEMIP_DMA_BUF_STRIDE];
-static EMBED_ALIGN(IDEMIP_CACHE_LINE_BYTES) uint8_t g_tx1[(size_t)IDEMIP_TX_DESCRIPTORS * IDEMIP_DMA_BUF_STRIDE];
-static EMBED_ALIGN(IDEMIP_CACHE_LINE_BYTES) uint8_t g_tx2[(size_t)IDEMIP_TX_DESCRIPTORS * IDEMIP_DMA_BUF_STRIDE];
+static EMBED_ALIGN(
+    IDEMIP_CACHE_LINE_BYTES) embed_u8 g_rx_bufs[(embed_word)IDEMIP_RX_DESCRIPTORS * IDEMIP_DMA_BUF_STRIDE];
+static EMBED_ALIGN(IDEMIP_CACHE_LINE_BYTES) embed_u8 g_tx0[(embed_word)IDEMIP_TX_DESCRIPTORS * IDEMIP_DMA_BUF_STRIDE];
+static EMBED_ALIGN(IDEMIP_CACHE_LINE_BYTES) embed_u8 g_tx1[(embed_word)IDEMIP_TX_DESCRIPTORS * IDEMIP_DMA_BUF_STRIDE];
+static EMBED_ALIGN(IDEMIP_CACHE_LINE_BYTES) embed_u8 g_tx2[(embed_word)IDEMIP_TX_DESCRIPTORS * IDEMIP_DMA_BUF_STRIDE];
 
-static inline void put_on_wire(uint8_t from, const uint8_t *frame, size_t len)
+static inline void put_on_wire(embed_u8 from, const embed_u8 *frame, embed_word len)
 {
-    TEST_ASSERT_LESS_OR_EQUAL_size_t(FRAME, len);
+    TEST_ASSERT_LESS_OR_EQUAL_UINT(FRAME, len);
     TEST_ASSERT_LESS_THAN_UINT_MESSAGE(WIRE, g_wired, "the link is full");
     Packet *const p = &g_wire[g_wired];
     g_wired++;
@@ -163,31 +164,31 @@ static inline void put_on_wire(uint8_t from, const uint8_t *frame, size_t len)
     g_logged++;
 }
 
-static inline uint8_t *tx_base(uint8_t port)
+static inline embed_u8 *tx_base(embed_u8 port)
 {
     return (port == WAN) ? g_tx0 : (port == LAN) ? g_tx1 : g_tx2;
 }
-static inline uint8_t *tx_buffer(uint8_t port, uint32_t claim)
+static inline embed_u8 *tx_buffer(embed_u8 port, embed_u32 claim)
 {
-    return tx_base(port) + ((size_t)(claim & (IDEMIP_TX_DESCRIPTORS - 1u)) * IDEMIP_DMA_BUF_STRIDE);
+    return tx_base(port) + ((embed_word)(claim & (IDEMIP_TX_DESCRIPTORS - 1u)) * IDEMIP_DMA_BUF_STRIDE);
 }
-static inline uint8_t *claim_on(uint8_t port, size_t len)
+static inline embed_u8 *claim_on(embed_u8 port, embed_word len)
 {
-    uint8_t *const buffer = tx_buffer(port, g_claims[port]);
+    embed_u8 *const buffer = tx_buffer(port, g_claims[port]);
     g_claims[port] += (len <= IDEMIP_DMA_BUF_STRIDE) ? 1u : 0u;
-    return (len <= IDEMIP_DMA_BUF_STRIDE) ? buffer : NULL;
+    return (len <= IDEMIP_DMA_BUF_STRIDE) ? buffer : EMBED_NULL;
 }
-static inline embed_bool commit_on(uint8_t port, size_t len)
+static inline embed_bool commit_on(embed_u8 port, embed_word len)
 {
     put_on_wire(port, tx_buffer(port, g_claims[port] - 1u), len);
     return EMBED_TRUE;
 }
 #define PORT_CALLS(port_)                                                                                              \
-    static inline uint8_t *claim_##port_(size_t len)                                                                   \
+    static inline embed_u8 *claim_##port_(embed_word len)                                                              \
     {                                                                                                                  \
         return claim_on(port_##u, len);                                                                                \
     }                                                                                                                  \
-    static inline embed_bool commit_##port_(size_t len)                                                                \
+    static inline embed_bool commit_##port_(embed_word len)                                                            \
     {                                                                                                                  \
         return commit_on(port_##u, len);                                                                               \
     }
@@ -200,11 +201,11 @@ static inline IdemIpPhyLink fake_link(void)
     const IdemIpPhyLink link = {IDEMIP_PHY_SPEED_100, 1u, 1u};
     return link;
 }
-static inline const uint8_t *fake_mac(void)
+static inline const embed_u8 *fake_mac(void)
 {
     return g_mac[0];
 }
-static inline size_t no_rx_claim(const uint8_t **frame)
+static inline embed_word no_rx_claim(const embed_u8 **frame)
 {
     (void)frame;
     return 0u;
@@ -213,23 +214,23 @@ static inline void fake_rx_open(void)
 {
     // The suite gives each frame to dispatch itself.
 }
-static inline void fake_rx_release(const uint8_t *frame)
+static inline void fake_rx_release(const embed_u8 *frame)
 {
     (void)frame;
 }
-static inline void fake_cache(const void *at, size_t len)
+static inline void fake_cache(const void *at, embed_word len)
 {
     (void)at;
     (void)len;
 }
-static inline embed_bool fake_mdio_read(uint8_t addr, uint8_t reg, uint16_t *out)
+static inline embed_bool fake_mdio_read(embed_u8 addr, embed_u8 reg, embed_u16 *out)
 {
     (void)addr;
     (void)reg;
     *out = 0u;
     return EMBED_TRUE;
 }
-static inline embed_bool fake_mdio_write(uint8_t addr, uint8_t reg, uint16_t val)
+static inline embed_bool fake_mdio_write(embed_u8 addr, embed_u8 reg, embed_u16 val)
 {
     (void)addr;
     (void)reg;
@@ -254,11 +255,11 @@ static const IdemIpPhyDriver g_drv[PORTS] = {PORT_DRIVER(0), PORT_DRIVER(1), POR
 
 // --- the nodes ---------------------------------------------------------------
 
-static inline uint8_t node_of(uint8_t port)
+static inline embed_u8 node_of(embed_u8 port)
 {
     return (port == HOST) ? 1u : 0u;
 }
-static inline uint8_t index_of(uint8_t port)
+static inline embed_u8 index_of(embed_u8 port)
 {
     return (port == LAN) ? 1u : 0u;
 }
@@ -315,7 +316,7 @@ static inline void borrow_port(PortUnits *p)
 
 static inline void send_path_up(const NodeUnits *n)
 {
-    static const uint8_t key[64] = {4u, 5u, 6u};
+    static const embed_u8 key[64] = {4u, 5u, 6u};
     Flow6.clear(n->flow);
     IDEMIP_FLOW6_IO(n->flow)->seed_args.key = key;
     Flow6.seed(n->flow);
@@ -349,7 +350,7 @@ static inline void send_path_up(const NodeUnits *n)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
 }
 
-static inline void node_up(uint8_t at)
+static inline void node_up(embed_u8 at)
 {
     const NodeUnits *const n = &g_node[at];
     Stats.clear(n->stats);
@@ -376,7 +377,7 @@ static inline void node_up(uint8_t at)
                                        .raw_pcb = n->raw,
                                        .output = n->output,
                                        .forward = n->forward};
-    if (n->forward != NULL)
+    if (n->forward != EMBED_NULL)
     {
         Ip6Forward.clear(n->forward6);
         Forward.clear(n->forward);
@@ -405,9 +406,9 @@ static inline Ip6SubnetsIo *subnets(void)
     return IDEMIP_IP6_SUBNETS_IO(g_node[0].subnets);
 }
 
-static inline void ndp_up(uint8_t port)
+static inline void ndp_up(embed_u8 port)
 {
-    static const uint8_t keys[PORTS][2][IDEMIP_IID_SECRET_BYTES] = {{{1u}, {2u}}, {{3u}, {4u}}, {{5u}, {6u}}};
+    static const embed_u8 keys[PORTS][2][IDEMIP_IID_SECRET_BYTES] = {{{1u}, {2u}}, {{3u}, {4u}}, {{5u}, {6u}}};
     const NodeUnits *const n = &g_node[node_of(port)];
     const PortUnits *const p = &g_port[port];
     Nd6.clear(p->nd);
@@ -431,7 +432,7 @@ static inline void ndp_up(uint8_t port)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NDP_IO(p->ndp)->status);
 }
 
-static inline void set_flags(uint8_t port, uint16_t set, uint16_t clear)
+static inline void set_flags(embed_u8 port, embed_u16 set, embed_u16 clear)
 {
     NetifIo *const nf = IDEMIP_NETIF_IO(g_node[node_of(port)].netif);
     nf->if_args = (NetifIfArgs){.set = set, .clear = clear, .index = index_of(port)};
@@ -439,11 +440,11 @@ static inline void set_flags(uint8_t port, uint16_t set, uint16_t clear)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nf->status);
 }
 
-static inline void port_up(uint8_t port, uint8_t *conf)
+static inline void port_up(embed_u8 port, embed_u8 *conf)
 {
     const NodeUnits *const n = &g_node[node_of(port)];
     const PortUnits *const p = &g_port[port];
-    const uint8_t index = index_of(port);
+    const embed_u8 index = index_of(port);
     Dma.clear(p->dma);
     IDEMIP_DMA_IO(p->dma)->bind_args =
         (DmaBindArgs){.drv = &g_drv[port], .rx_base = g_rx_bufs, .tx_base = tx_base(port)};
@@ -467,24 +468,24 @@ static inline void port_up(uint8_t port, uint8_t *conf)
                                .index = index};
     Tick.if_bind(n->tick);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ti->status);
-    if (n->forward != NULL)
+    if (n->forward != EMBED_NULL)
     {
         ForwardIo *const io = IDEMIP_FORWARD_IO(n->forward);
         io->if_args = (ForwardIfArgs){.nd6 = p->nd, .index = index};
         Forward.if_bind(n->forward);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     }
-    set_flags(port, (uint16_t)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP | IDEMIP_NETIF_FLAG_MULTICAST), 0u);
+    set_flags(port, (embed_u16)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP | IDEMIP_NETIF_FLAG_MULTICAST), 0u);
 }
 
-static inline void bind_subnets(uint8_t port, embed_bool uplink)
+static inline void bind_subnets(embed_u8 port, embed_bool uplink)
 {
     subnets()->if_args = (Ip6SubnetsIfArgs){.ndp = g_port[port].ndp, .uplink = uplink};
     Ip6Subnets.if_bind(g_node[0].subnets);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, subnets()->status);
 }
 
-static inline uint8_t *client_up(void)
+static inline embed_u8 *client_up(void)
 {
     const NodeUnits *const n = &g_node[0];
     Dhcp6.clear(n->dhcp6);
@@ -508,7 +509,7 @@ static inline void nodes_up(void)
 {
     node_up(0u);
     node_up(1u);
-    for (uint8_t port = 0u; port < PORTS; port++)
+    for (embed_u8 port = 0u; port < PORTS; port++)
     {
         const NodeUnits *const n = &g_node[node_of(port)];
         IDEMIP_NETIF_IO(n->netif)->bind_args =
@@ -519,7 +520,7 @@ static inline void nodes_up(void)
     advertised()->bind_args.cfg = &g_advertised;
     Ra.bind(g_port[LAN].ra);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, advertised()->status);
-    for (uint8_t port = 0u; port < PORTS; port++)
+    for (embed_u8 port = 0u; port < PORTS; port++)
     {
         ndp_up(port);
     }
@@ -529,9 +530,9 @@ static inline void nodes_up(void)
     {
         bind_subnets(WAN, EMBED_TRUE);
     }
-    port_up(WAN, g_lone ? NULL : client_up());
-    port_up(LAN, NULL);
-    port_up(HOST, NULL);
+    port_up(WAN, g_lone ? EMBED_NULL : client_up());
+    port_up(LAN, EMBED_NULL);
+    port_up(HOST, EMBED_NULL);
     (void)advertised();
     Ra.start(g_port[LAN].ra);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, advertised()->status);
@@ -550,8 +551,8 @@ static inline void edge_reset(void)
     g_advertised = (IdemIpRaCfg){
         .mac = g_mac[LAN], .lifetime_s = 1800u, .max_interval_s = 600u, .cur_hop = 64u, .other = EMBED_TRUE};
     g_client = (IdemIpDhcp6Cfg){
-        .duid = g_duid, .iaid = 7u, .pd_iaid = 9u, .duid_len = sizeof g_duid, .prefix_delegation = EMBED_TRUE};
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = &g_server, .val = 0, .bytes = sizeof g_server);
+        .duid = g_duid, .iaid = 7u, .pd_iaid = 9u, .duid_len = EMBED_SIZEOF(g_duid), .prefix_delegation = EMBED_TRUE};
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = &g_server, .val = 0, .bytes = EMBED_SIZEOF(g_server));
     g_server.prefix[0] = (Dhcp6Prefix){.preferred_s = LIFE, .valid_s = LIFE, .len = 56u};
     copy_addr(g_server.prefix[0].prefix, g_first);
     g_server.count = 1u;
@@ -568,48 +569,49 @@ static inline void edge_reset(void)
 
 // --- the provider --------------------------------------------------------------
 
-static inline const uint8_t *option_of(const uint8_t *msg, size_t len, uint16_t code)
+static inline const embed_u8 *option_of(const embed_u8 *msg, embed_word len, embed_u16 code)
 {
-    for (size_t at = IDEMIP_DHCP6_MSG_OFF_OPTIONS; at + IDEMIP_DHCP6_OPT_HDR_LEN <= len;)
+    for (embed_word at = IDEMIP_DHCP6_MSG_OFF_OPTIONS; at + IDEMIP_DHCP6_OPT_HDR_LEN <= len;)
     {
         // Explicit cast narrows the read to its width.
-        if ((uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + at, .width = MMGR_ENDIAN_16) == code)
+        if ((embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + at, .width = MMGR_ENDIAN_16) == code)
         {
             return msg + at;
         }
         // Explicit cast narrows the read to its width.
-        at += IDEMIP_DHCP6_OPT_HDR_LEN + (size_t)(uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
-                                                                      .src = msg + at + 2u, .width = MMGR_ENDIAN_16);
+        at = (embed_word)(at + IDEMIP_DHCP6_OPT_HDR_LEN +
+                          (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + at + 2u,
+                                                .width = MMGR_ENDIAN_16));
     }
-    return NULL;
+    return EMBED_NULL;
 }
 
-static inline uint8_t *put(uint16_t code, uint16_t len)
+static inline embed_u8 *put(embed_u16 code, embed_u16 len)
 {
-    uint8_t *const option = g_server.reply + g_server.reply_len;
+    embed_u8 *const option = g_server.reply + g_server.reply_len;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = option, .val = code, .width = MMGR_ENDIAN_16);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = option + 2u, .val = len, .width = MMGR_ENDIAN_16);
-    g_server.reply_len += IDEMIP_DHCP6_OPT_HDR_LEN + (size_t)len;
+    g_server.reply_len = (embed_word)(g_server.reply_len + (IDEMIP_DHCP6_OPT_HDR_LEN + (embed_word)len));
     return option + IDEMIP_DHCP6_OPT_HDR_LEN;
 }
 
-static inline void put_octets(uint16_t code, const uint8_t *from, uint16_t len)
+static inline void put_octets(embed_u16 code, const embed_u8 *from, embed_u16 len)
 {
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = put(code, len), .src = from, .bytes = len);
 }
 
 static inline void put_prefixes(void)
 {
-    const size_t start = g_server.reply_len;
-    uint8_t *const ia = put(IDEMIP_DHCP6_OPT_IA_PD, 12u);
+    const embed_word start = g_server.reply_len;
+    embed_u8 *const ia = put(IDEMIP_DHCP6_OPT_IA_PD, 12u);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ia, .val = g_client.pd_iaid, .width = MMGR_ENDIAN_32);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ia + 4u, .val = 0u, .width = MMGR_ENDIAN_32);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ia + 8u, .val = 0u, .width = MMGR_ENDIAN_32);
     for (unsigned i = 0u; i < g_server.count; i++)
     {
         const Dhcp6Prefix *const from = &g_server.prefix[i];
-        const size_t option = g_server.reply_len;
-        uint8_t *const at = put(IDEMIP_DHCP6_OPT_IAPREFIX, 25u);
+        const embed_word option = g_server.reply_len;
+        embed_u8 *const at = put(IDEMIP_DHCP6_OPT_IAPREFIX, 25u);
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = at, .val = from->preferred_s, .width = MMGR_ENDIAN_32);
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = at + 4u, .val = from->valid_s, .width = MMGR_ENDIAN_32);
         at[8] = from->len;
@@ -618,46 +620,46 @@ static inline void put_prefixes(void)
         if (from->excluded_len != 0u)
         {
             // Each case has whole octets on both sides of the subnet ID.
-            const uint8_t octets = (uint8_t)((from->excluded_len - from->len) >> 3);
-            uint8_t *const out = put(IDEMIP_DHCP6_OPT_PD_EXCLUDE, (uint16_t)(1u + octets));
+            const embed_u8 octets = (embed_u8)((from->excluded_len - from->len) >> 3);
+            embed_u8 *const out = put(IDEMIP_DHCP6_OPT_PD_EXCLUDE, (embed_u16)(1u + octets));
             out[0] = from->excluded_len;
             EMBED_CALL(memor.cpy, MemoriaCfg, .dst = out + 1u, .src = from->excluded + (from->len >> 3),
                        .bytes = octets);
         }
 #endif
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_server.reply + option + 2u,
-                   .val = (uint16_t)(g_server.reply_len - option - IDEMIP_DHCP6_OPT_HDR_LEN), .width = MMGR_ENDIAN_16);
+                   .val = (embed_u16)(g_server.reply_len - option - IDEMIP_DHCP6_OPT_HDR_LEN), .width = MMGR_ENDIAN_16);
     }
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_server.reply + start + 2u,
-               .val = (uint16_t)(g_server.reply_len - start - IDEMIP_DHCP6_OPT_HDR_LEN), .width = MMGR_ENDIAN_16);
+               .val = (embed_u16)(g_server.reply_len - start - IDEMIP_DHCP6_OPT_HDR_LEN), .width = MMGR_ENDIAN_16);
 }
 
 // A packet of the provider to the router. A null @p mac is the group of all nodes.
-static inline void provider_sends(const uint8_t *src, const uint8_t *dst, uint8_t proto, const uint8_t *data,
-                                  size_t len, uint8_t hop_limit)
+static inline void provider_sends(const embed_u8 *src, const embed_u8 *dst, embed_u8 proto, const embed_u8 *data,
+                                  embed_word len, embed_u8 hop_limit)
 {
-    static uint8_t frame[FRAME];
-    static const uint8_t group[IDEMIP_MAC_LEN] = {0x33u, 0x33u, 0u, 0u, 0u, 1u};
-    uint8_t *const ip = frame + IDEMIP_ETH_HDR_LEN;
-    idemip_eth_build(frame, (dst[0] == 0xFFu) ? group : g_mac[WAN], g_mac[PROVIDER], (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    static embed_u8 frame[FRAME];
+    static const embed_u8 group[IDEMIP_MAC_LEN] = {0x33u, 0x33u, 0u, 0u, 0u, 1u};
+    embed_u8 *const ip = frame + IDEMIP_ETH_HDR_LEN;
+    idemip_eth_build(frame, (dst[0] == 0xFFu) ? group : g_mac[WAN], g_mac[PROVIDER], (embed_u16)IDEMIP_ETHERTYPE_IPV6);
     const IdemIpIp6BuildArgs header = {
-        .src = src, .dst = dst, .payload_len = (uint16_t)len, .next_hdr = proto, .hop_limit = hop_limit};
+        .src = src, .dst = dst, .payload_len = (embed_u16)len, .next_hdr = proto, .hop_limit = hop_limit};
     idemip_ip6_build(ip, &header);
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = ip + IDEMIP_IPV6_HDR_LEN, .src = data, .bytes = len);
-    put_on_wire(PROVIDER, frame, (size_t)IDEMIP_ETH_HDR_LEN + IDEMIP_IPV6_HDR_LEN + len);
+    put_on_wire(PROVIDER, frame, (embed_word)IDEMIP_ETH_HDR_LEN + IDEMIP_IPV6_HDR_LEN + len);
 }
 
 // RFC 9915 sec 18.3: the server answers each message of the client with the prefixes of the case.
-static inline void serve(const uint8_t *ip)
+static inline void serve(const embed_u8 *ip)
 {
     // Explicit cast narrows the read to its width.
-    static uint8_t udp[FRAME];
-    const uint8_t *const msg = ip + IDEMIP_IPV6_HDR_LEN + IDEMIP_UDP_HDR_LEN;
-    const size_t len = (size_t)idemip_udp_len(ip + IDEMIP_IPV6_HDR_LEN) - IDEMIP_UDP_HDR_LEN;
+    static embed_u8 udp[FRAME];
+    const embed_u8 *const msg = ip + IDEMIP_IPV6_HDR_LEN + IDEMIP_UDP_HDR_LEN;
+    const embed_word len = (embed_word)((embed_word)idemip_udp_len(ip + IDEMIP_IPV6_HDR_LEN) - IDEMIP_UDP_HDR_LEN);
     g_server.heard[msg[0]]++;
-    const uint8_t *const ia = option_of(msg, len, IDEMIP_DHCP6_OPT_IA_PD);
-    if (msg[0] == IDEMIP_DHCP6_SOLICIT && ia != NULL &&
-        (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = ia + 2u, .width = MMGR_ENDIAN_16) > 12u)
+    const embed_u8 *const ia = option_of(msg, len, IDEMIP_DHCP6_OPT_IA_PD);
+    if (msg[0] == IDEMIP_DHCP6_SOLICIT && ia != EMBED_NULL &&
+        (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = ia + 2u, .width = MMGR_ENDIAN_16) > 12u)
     {
         g_server.asked_len = ia[IDEMIP_DHCP6_OPT_HDR_LEN + 12u + IDEMIP_DHCP6_OPT_HDR_LEN + 8u];
     }
@@ -666,19 +668,19 @@ static inline void serve(const uint8_t *ip)
         return;
     }
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = g_server.reply, .src = msg, .bytes = 4u);
-    g_server.reply[0] = (uint8_t)((msg[0] == IDEMIP_DHCP6_SOLICIT) ? IDEMIP_DHCP6_ADVERTISE : IDEMIP_DHCP6_REPLY);
+    g_server.reply[0] = (embed_u8)((msg[0] == IDEMIP_DHCP6_SOLICIT) ? IDEMIP_DHCP6_ADVERTISE : IDEMIP_DHCP6_REPLY);
     g_server.reply_len = 4u;
-    put_octets(IDEMIP_DHCP6_OPT_CLIENTID, g_duid, sizeof g_duid);
-    put_octets(IDEMIP_DHCP6_OPT_SERVERID, g_server_duid, sizeof g_server_duid);
+    put_octets(IDEMIP_DHCP6_OPT_CLIENTID, g_duid, EMBED_SIZEOF(g_duid));
+    put_octets(IDEMIP_DHCP6_OPT_SERVERID, g_server_duid, EMBED_SIZEOF(g_server_duid));
     if (msg[0] == IDEMIP_DHCP6_SOLICIT)
     {
         *put(IDEMIP_DHCP6_OPT_PREFERENCE, 1u) = 255u;
     }
-    const uint8_t *const na = option_of(msg, len, IDEMIP_DHCP6_OPT_IA_NA);
-    if (na != NULL && !g_server.no_address)
+    const embed_u8 *const na = option_of(msg, len, IDEMIP_DHCP6_OPT_IA_NA);
+    if (na != EMBED_NULL && !g_server.no_address)
     {
         static const Addr6 lease = {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 0x55u, [15] = 1u};
-        uint8_t *const at = put(IDEMIP_DHCP6_OPT_IA_NA, 40u);
+        embed_u8 *const at = put(IDEMIP_DHCP6_OPT_IA_NA, 40u);
         EMBED_CALL(memor.cpy, MemoriaCfg, .dst = at, .src = na + 4u, .bytes = 4u);
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = at + 4u, .val = 0u, .width = MMGR_ENDIAN_32);
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = at + 8u, .val = 0u, .width = MMGR_ENDIAN_32);
@@ -689,23 +691,23 @@ static inline void serve(const uint8_t *ip)
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = at + 32u, .val = LIFE, .width = MMGR_ENDIAN_32);
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = at + 36u, .val = LIFE, .width = MMGR_ENDIAN_32);
     }
-    if (ia != NULL)
+    if (ia != EMBED_NULL)
     {
         put_prefixes();
     }
-    const uint16_t udp_len = (uint16_t)(IDEMIP_UDP_HDR_LEN + g_server.reply_len);
+    const embed_u16 udp_len = (embed_u16)(IDEMIP_UDP_HDR_LEN + g_server.reply_len);
     udp_write.build(udp, IDEMIP_DHCP6_PORT_SERVER, IDEMIP_DHCP6_PORT_CLIENT, udp_len);
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = udp + IDEMIP_UDP_HDR_LEN, .src = g_server.reply,
                .bytes = g_server.reply_len);
-    uint32_t sum = 0u;
+    embed_u32 sum = 0u;
     TEST_ASSERT_TRUE(pseudo.accum6(&sum, IDEMIP_UDP_PROTO, g_provider, idemip_ip6_src(ip), udp_len));
     idemip_udp_set_cksum(udp, idemip_cksum_final(idemip_cksum_accum(sum, udp, udp_len)));
     provider_sends(g_provider, idemip_ip6_src(ip), IDEMIP_UDP_PROTO, udp, udp_len, 64u);
 }
 
-static inline void provider_hears(const uint8_t *frame)
+static inline void provider_hears(const embed_u8 *frame)
 {
-    const uint8_t *const ip = frame + IDEMIP_ETH_HDR_LEN;
+    const embed_u8 *const ip = frame + IDEMIP_ETH_HDR_LEN;
     if (idemip_eth_type(frame) == IDEMIP_ETHERTYPE_IPV6 && idemip_ip6_next_hdr(ip) == IDEMIP_UDP_PROTO)
     {
         serve(ip);
@@ -713,9 +715,9 @@ static inline void provider_hears(const uint8_t *frame)
 }
 
 // A Router Advertisement of the provider, with the M flag. RFC 7084 sec 4.2 WPD-4 has the router ask for a prefix then.
-static inline void provider_advertises(uint16_t lifetime_s)
+static inline void provider_advertises(embed_u16 lifetime_s)
 {
-    uint8_t msg[IDEMIP_ICMP6_RA_HDR_LEN + 8u] = {(uint8_t)IDEMIP_ICMP6_ROUTER_ADVERT};
+    embed_u8 msg[IDEMIP_ICMP6_RA_HDR_LEN + 8u] = {(embed_u8)IDEMIP_ICMP6_ROUTER_ADVERT};
     msg[IDEMIP_ICMP6_OFF_RA_CUR_HOP] = 64u;
     msg[IDEMIP_ICMP6_OFF_RA_FLAGS] = IDEMIP_ICMP6_RA_FLAG_M;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + IDEMIP_ICMP6_OFF_RA_LIFETIME, .val = lifetime_s,
@@ -725,13 +727,14 @@ static inline void provider_advertises(uint16_t lifetime_s)
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = msg + IDEMIP_ICMP6_RA_HDR_LEN + 2u, .src = g_mac[PROVIDER],
                .bytes = IDEMIP_MAC_LEN);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + IDEMIP_ICMP6_OFF_CKSUM,
-               .val = idemip_icmp6_cksum_compute(msg, sizeof msg, g_provider, g_all_nodes), .width = MMGR_ENDIAN_16);
-    provider_sends(g_provider, g_all_nodes, IDEMIP_IP6_NH_ICMPV6, msg, sizeof msg, 255u);
+               .val = idemip_icmp6_cksum_compute(msg, EMBED_SIZEOF(msg), g_provider, g_all_nodes),
+               .width = MMGR_ENDIAN_16);
+    provider_sends(g_provider, g_all_nodes, IDEMIP_IP6_NH_ICMPV6, msg, EMBED_SIZEOF(msg), 255u);
 }
 
 // --- the time --------------------------------------------------------------------
 
-static inline void take_frame(uint8_t port, const Packet *p)
+static inline void take_frame(embed_u8 port, const Packet *p)
 {
     const NodeUnits *const n = &g_node[node_of(port)];
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = g_in, .src = p->bytes, .bytes = p->len);
@@ -752,7 +755,7 @@ static inline void take_frame(uint8_t port, const Packet *p)
     }
 }
 
-static inline void deliver_to(uint8_t port, const Packet *p)
+static inline void deliver_to(embed_u8 port, const Packet *p)
 {
     if ((p->bytes[0] & 1u) != 0u || idemip_bytes_eq(p->bytes, g_mac[port], IDEMIP_MAC_LEN))
     {
@@ -786,14 +789,14 @@ static inline void deliver_wire(void)
 }
 
 // One tick. A node that sleeps for the wait misses nothing, and one whose wait ended has work.
-static inline uint32_t run_tick(uint8_t at)
+static inline embed_u32 run_tick(embed_u8 at)
 {
-    uint8_t *const tick = g_node[at].tick;
+    embed_u8 *const tick = g_node[at].tick;
     TickIo *const ti = IDEMIP_TICK_IO(tick);
     ti->open_args = (TickOpenArgs){.now_ms = g_now, .rand = draw()};
     Tick.wait(tick);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ti->status);
-    const uint32_t until = ti->until_ms;
+    const embed_u32 until = ti->until_ms;
     unsigned steps = 0u;
     int early = -1;
     Tick.open(tick);
@@ -816,16 +819,16 @@ static inline uint32_t run_tick(uint8_t at)
     return ti->until_ms;
 }
 
-static inline void run_for(uint32_t run_ms)
+static inline void run_for(embed_u32 run_ms)
 {
-    const uint32_t end = g_now + run_ms;
+    const embed_u32 end = g_now + run_ms;
     for (;;)
     {
         deliver_wire();
-        uint32_t next = (g_ticked == g_now) ? 1u : IDEMIP_TIMEOUT_FOREVER;
-        for (uint8_t at = 0u; at < 2u && g_ticked != g_now; at++)
+        embed_u32 next = (g_ticked == g_now) ? 1u : IDEMIP_TIMEOUT_FOREVER;
+        for (embed_u8 at = 0u; at < 2u && g_ticked != g_now; at++)
         {
-            const uint32_t until = run_tick(at);
+            const embed_u32 until = run_tick(at);
             next = (until < next) ? until : next;
         }
         g_ticked = g_now;
@@ -840,11 +843,11 @@ static inline void run_for(uint32_t run_ms)
 }
 
 // A long run, with an empty log at each hour of it.
-static inline void run_seconds(uint32_t seconds)
+static inline void run_seconds(embed_u32 seconds)
 {
-    for (uint32_t left = seconds; left != 0u;)
+    for (embed_u32 left = seconds; left != 0u;)
     {
-        const uint32_t part = (left < 3600u) ? left : 3600u;
+        const embed_u32 part = (left < 3600u) ? left : 3600u;
         g_logged = 0u;
         run_for(part * 1000u);
         left -= part;
@@ -853,13 +856,13 @@ static inline void run_seconds(uint32_t seconds)
 
 // --- what the suite reads ----------------------------------------------------
 
-static inline const uint8_t *ip_of(const Packet *p)
+static inline const embed_u8 *ip_of(const Packet *p)
 {
     return p->bytes + IDEMIP_ETH_HDR_LEN;
 }
 
 // The last message of a type from a port, or null.
-static inline const Packet *last(uint8_t from, uint8_t type)
+static inline const Packet *last(embed_u8 from, embed_u8 type)
 {
     for (unsigned i = g_logged; i != 0u; i--)
     {
@@ -870,55 +873,55 @@ static inline const Packet *last(uint8_t from, uint8_t type)
             return p;
         }
     }
-    return NULL;
+    return EMBED_NULL;
 }
 
 // The last Router Advertisement on the link of the host, from its Type octet.
-static inline const uint8_t *advert(void)
+static inline const embed_u8 *advert(void)
 {
-    const Packet *const p = last(LAN, (uint8_t)IDEMIP_ICMP6_ROUTER_ADVERT);
+    const Packet *const p = last(LAN, (embed_u8)IDEMIP_ICMP6_ROUTER_ADVERT);
     TEST_ASSERT_NOT_NULL_MESSAGE(p, "no Router Advertisement went out");
     return ip_of(p) + IDEMIP_IPV6_HDR_LEN;
 }
 
-static inline uint16_t router_lifetime(void)
+static inline embed_u16 router_lifetime(void)
 {
     return idemip_icmp6_ra_lifetime(advert());
 }
 
 // The option of the last advertisement that has a type and a prefix, or null.
-static inline const uint8_t *offer(uint8_t type, const uint8_t *prefix)
+static inline const embed_u8 *offer(embed_u8 type, const embed_u8 *prefix)
 {
-    const uint8_t *const msg = advert();
-    const size_t len = idemip_ip6_payload_len(msg - IDEMIP_IPV6_HDR_LEN);
-    const size_t off =
+    const embed_u8 *const msg = advert();
+    const embed_word len = idemip_ip6_payload_len(msg - IDEMIP_IPV6_HDR_LEN);
+    const embed_word off =
         (type == IDEMIP_ICMP6_ND_OPT_PREFIX) ? IDEMIP_ICMP6_ND_OPT_OFF_PREFIX : IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_PREFIX;
-    for (size_t at = IDEMIP_ICMP6_RA_HDR_LEN; at < len; at += idemip_icmp6_nd_opt_len(msg + at))
+    for (embed_word at = IDEMIP_ICMP6_RA_HDR_LEN; at < len; at += idemip_icmp6_nd_opt_len(msg + at))
     {
         if (msg[at] == type && idemip_bytes_eq(msg + at + off, prefix, 8u))
         {
             return msg + at;
         }
     }
-    return NULL;
+    return EMBED_NULL;
 }
 
-static inline uint32_t valid_of(const uint8_t *prefix)
+static inline embed_u32 valid_of(const embed_u8 *prefix)
 {
-    const uint8_t *const option = offer(IDEMIP_ICMP6_ND_OPT_PREFIX, prefix);
+    const embed_u8 *const option = offer(IDEMIP_ICMP6_ND_OPT_PREFIX, prefix);
     TEST_ASSERT_NOT_NULL_MESSAGE(option, "the prefix is not in the message");
     // Explicit cast narrows the read to its width.
-    return (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = option + IDEMIP_ICMP6_ND_OPT_OFF_VALID,
-                                .width = MMGR_ENDIAN_32);
+    return (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = option + IDEMIP_ICMP6_ND_OPT_OFF_VALID,
+                                 .width = MMGR_ENDIAN_32);
 }
 
 // An address of a port in the subnet of @p prefix, or null. An anycast address has no identifier.
-static inline const uint8_t *address(uint8_t port, const uint8_t *prefix, embed_bool anycast)
+static inline const embed_u8 *address(embed_u8 port, const embed_u8 *prefix, embed_bool anycast)
 {
     static Addr6 out;
-    static const uint8_t none[8] = {0u};
+    static const embed_u8 none[8] = {0u};
     NetifIo *const nf = IDEMIP_NETIF_IO(g_node[node_of(port)].netif);
-    for (uint8_t slot = 0u; slot < IDEMIP_IP6_ADDRESSES; slot++)
+    for (embed_u8 slot = 0u; slot < IDEMIP_IP6_ADDRESSES; slot++)
     {
         nf->addr6_args = (NetifAddr6Args){.index = index_of(port), .slot = slot};
         Netif.get_addr6(g_node[node_of(port)].netif);
@@ -929,11 +932,11 @@ static inline const uint8_t *address(uint8_t port, const uint8_t *prefix, embed_
             return out;
         }
     }
-    return NULL;
+    return EMBED_NULL;
 }
 
 // The subnet with the number @p which of a prefix.
-static inline const uint8_t *subnet(const uint8_t *prefix, uint8_t which)
+static inline const embed_u8 *subnet(const embed_u8 *prefix, embed_u8 which)
 {
     static Addr6 out;
     copy_addr(out, prefix);
@@ -941,9 +944,9 @@ static inline const uint8_t *subnet(const uint8_t *prefix, uint8_t which)
     return out;
 }
 
-static inline uint8_t news(void)
+static inline embed_u8 news(void)
 {
-    const uint8_t seen = subnets()->events;
+    const embed_u8 seen = subnets()->events;
     subnets()->events = 0u;
     return seen;
 }
@@ -963,25 +966,25 @@ static inline void delegated(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_BOUND, client()->state);
 }
 
-static inline IdemIpStatus host_sends(const uint8_t *dst, const uint8_t *src)
+static inline IdemIpStatus host_sends(const embed_u8 *dst, const embed_u8 *src)
 {
-    static const uint8_t payload[8] = {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u};
+    static const embed_u8 payload[8] = {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u};
     OutputIo *const out = IDEMIP_OUTPUT_IO(g_node[1].output);
     out->now_ms = g_now;
     out->send6_args = (OutputSend6Args){.payload = payload,
                                         .dst = dst,
                                         .src = src,
-                                        .payload_len = sizeof payload,
+                                        .payload_len = EMBED_SIZEOF(payload),
                                         .proto = DATA,
                                         .netif = IDEMIP_OUTPUT_NETIF_ANY};
     Output.send6(g_node[1].output);
     return out->status;
 }
 
-static inline void provider_data(const uint8_t *dst)
+static inline void provider_data(const embed_u8 *dst)
 {
-    static const uint8_t payload[8] = {8u, 7u, 6u, 5u, 4u, 3u, 2u, 1u};
-    provider_sends(g_far, dst, DATA, payload, sizeof payload, 64u);
+    static const embed_u8 payload[8] = {8u, 7u, 6u, 5u, 4u, 3u, 2u, 1u};
+    provider_sends(g_far, dst, DATA, payload, EMBED_SIZEOF(payload), 64u);
 }
 
 // Packets of DATA that the router sent to the provider.
@@ -996,9 +999,9 @@ static inline unsigned went_out(void)
 }
 
 // The Destination Unreachable of a code went to a port.
-static inline void unreachable(uint8_t port, uint8_t code)
+static inline void unreachable(embed_u8 port, embed_u8 code)
 {
-    const Packet *const p = last(port, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE);
+    const Packet *const p = last(port, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE);
     TEST_ASSERT_NOT_NULL_MESSAGE(p, "no error went back");
     TEST_ASSERT_EQUAL_UINT8(code, ip_of(p)[IDEMIP_IPV6_HDR_LEN + 1u]);
 }

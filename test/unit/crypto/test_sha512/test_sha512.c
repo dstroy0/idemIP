@@ -22,8 +22,8 @@ void tearDown(void)
 }
 
 // The working set, on eight octets, the alignment of its words.
-static uint64_t g_words[IDEMIP_SHA512_WORK_BYTES / 8u];
-#define WORK ((uint8_t *)(void *)g_words)
+static embed_u64 g_words[IDEMIP_SHA512_WORK_BYTES / 8u];
+#define WORK ((embed_u8 *)(void *)g_words)
 
 #define TEST1 "abc"
 #define TEST2                                                                                                          \
@@ -34,7 +34,7 @@ static uint64_t g_words[IDEMIP_SHA512_WORK_BYTES / 8u];
 #define TEST8 "\xa4\x1c\x49\x77\x79\xc0\x37\x5f\xf1\x0a\x7f\x4e\x08\x59\x17\x39"
 
 // RFC 6234 sec 8.5, the message of TEST10 of SHA-384: 227 octets.
-static const uint8_t TEST10[227] = {
+static const embed_u8 TEST10[227] = {
     0x39, 0x96, 0x69, 0xe2, 0x8f, 0x6b, 0x9c, 0x6d, 0xbc, 0xbb, 0x69, 0x12, 0xec, 0x10, 0xff, 0xcf, 0x74, 0x79, 0x03,
     0x49, 0xb7, 0xdc, 0x8f, 0xbe, 0x4a, 0x8e, 0x7b, 0x3b, 0x56, 0x21, 0xdb, 0x0f, 0x3e, 0x7d, 0xc8, 0x7f, 0x82, 0x32,
     0x64, 0xbb, 0xe4, 0x0d, 0x18, 0x11, 0xc9, 0xea, 0x20, 0x61, 0xe1, 0xc8, 0x4a, 0xd1, 0x0a, 0x23, 0xfa, 0xc1, 0x72,
@@ -49,127 +49,128 @@ static const uint8_t TEST10[227] = {
     0x72, 0x1d, 0xe5, 0x21, 0xe1, 0xb9, 0x9b, 0xa1, 0xbd, 0x55, 0x77, 0x40, 0x86, 0x42, 0x14, 0x7e, 0xd0, 0x96,
 };
 
-static const uint8_t SHA512_EMPTY[64] = {
+static const embed_u8 SHA512_EMPTY[64] = {
     0xcf, 0x83, 0xe1, 0x35, 0x7e, 0xef, 0xb8, 0xbd, 0xf1, 0x54, 0x28, 0x50, 0xd6, 0x6d, 0x80, 0x07,
     0xd6, 0x20, 0xe4, 0x05, 0x0b, 0x57, 0x15, 0xdc, 0x83, 0xf4, 0xa9, 0x21, 0xd3, 0x6c, 0xe9, 0xce,
     0x47, 0xd0, 0xd1, 0x3c, 0x5d, 0x85, 0xf2, 0xb0, 0xff, 0x83, 0x18, 0xd2, 0x87, 0x7e, 0xec, 0x2f,
     0x63, 0xb9, 0x31, 0xbd, 0x47, 0x41, 0x7a, 0x81, 0xa5, 0x38, 0x32, 0x7a, 0xf9, 0x27, 0xda, 0x3e,
 };
-static const uint8_t SHA512_TEST1[64] = {
+static const embed_u8 SHA512_TEST1[64] = {
     0xdd, 0xaf, 0x35, 0xa1, 0x93, 0x61, 0x7a, 0xba, 0xcc, 0x41, 0x73, 0x49, 0xae, 0x20, 0x41, 0x31,
     0x12, 0xe6, 0xfa, 0x4e, 0x89, 0xa9, 0x7e, 0xa2, 0x0a, 0x9e, 0xee, 0xe6, 0x4b, 0x55, 0xd3, 0x9a,
     0x21, 0x92, 0x99, 0x2a, 0x27, 0x4f, 0xc1, 0xa8, 0x36, 0xba, 0x3c, 0x23, 0xa3, 0xfe, 0xeb, 0xbd,
     0x45, 0x4d, 0x44, 0x23, 0x64, 0x3c, 0xe8, 0x0e, 0x2a, 0x9a, 0xc9, 0x4f, 0xa5, 0x4c, 0xa4, 0x9f,
 };
-static const uint8_t SHA512_TEST2[64] = {
+static const embed_u8 SHA512_TEST2[64] = {
     0x8e, 0x95, 0x9b, 0x75, 0xda, 0xe3, 0x13, 0xda, 0x8c, 0xf4, 0xf7, 0x28, 0x14, 0xfc, 0x14, 0x3f,
     0x8f, 0x77, 0x79, 0xc6, 0xeb, 0x9f, 0x7f, 0xa1, 0x72, 0x99, 0xae, 0xad, 0xb6, 0x88, 0x90, 0x18,
     0x50, 0x1d, 0x28, 0x9e, 0x49, 0x00, 0xf7, 0xe4, 0x33, 0x1b, 0x99, 0xde, 0xc4, 0xb5, 0x43, 0x3a,
     0xc7, 0xd3, 0x29, 0xee, 0xb6, 0xdd, 0x26, 0x54, 0x5e, 0x96, 0xe5, 0x5b, 0x87, 0x4b, 0xe9, 0x09,
 };
-static const uint8_t SHA512_TEST3[64] = {
+static const embed_u8 SHA512_TEST3[64] = {
     0xe7, 0x18, 0x48, 0x3d, 0x0c, 0xe7, 0x69, 0x64, 0x4e, 0x2e, 0x42, 0xc7, 0xbc, 0x15, 0xb4, 0x63,
     0x8e, 0x1f, 0x98, 0xb1, 0x3b, 0x20, 0x44, 0x28, 0x56, 0x32, 0xa8, 0x03, 0xaf, 0xa9, 0x73, 0xeb,
     0xde, 0x0f, 0xf2, 0x44, 0x87, 0x7e, 0xa6, 0x0a, 0x4c, 0xb0, 0x43, 0x2c, 0xe5, 0x77, 0xc3, 0x1b,
     0xeb, 0x00, 0x9c, 0x5c, 0x2c, 0x49, 0xaa, 0x2e, 0x4e, 0xad, 0xb2, 0x17, 0xad, 0x8c, 0xc0, 0x9b,
 };
-static const uint8_t SHA512_TEST4[64] = {
+static const embed_u8 SHA512_TEST4[64] = {
     0x89, 0xd0, 0x5b, 0xa6, 0x32, 0xc6, 0x99, 0xc3, 0x12, 0x31, 0xde, 0xd4, 0xff, 0xc1, 0x27, 0xd5,
     0xa8, 0x94, 0xda, 0xd4, 0x12, 0xc0, 0xe0, 0x24, 0xdb, 0x87, 0x2d, 0x1a, 0xbd, 0x2b, 0xa8, 0x14,
     0x1a, 0x0f, 0x85, 0x07, 0x2a, 0x9b, 0xe1, 0xe2, 0xaa, 0x04, 0xcf, 0x33, 0xc7, 0x65, 0xcb, 0x51,
     0x08, 0x13, 0xa3, 0x9c, 0xd5, 0xa8, 0x4c, 0x4a, 0xca, 0xa6, 0x4d, 0x3f, 0x3f, 0xb7, 0xba, 0xe9,
 };
-static const uint8_t SHA512_224_EMPTY[28] = {
+static const embed_u8 SHA512_224_EMPTY[28] = {
     0x6e, 0xd0, 0xdd, 0x02, 0x80, 0x6f, 0xa8, 0x9e, 0x25, 0xde, 0x06, 0x0c, 0x19, 0xd3,
     0xac, 0x86, 0xca, 0xbb, 0x87, 0xd6, 0xa0, 0xdd, 0xd0, 0x5c, 0x33, 0x3b, 0x84, 0xf4,
 };
-static const uint8_t SHA512_224_TEST1[28] = {
+static const embed_u8 SHA512_224_TEST1[28] = {
     0x46, 0x34, 0x27, 0x0f, 0x70, 0x7b, 0x6a, 0x54, 0xda, 0xae, 0x75, 0x30, 0x46, 0x08,
     0x42, 0xe2, 0x0e, 0x37, 0xed, 0x26, 0x5c, 0xee, 0xe9, 0xa4, 0x3e, 0x89, 0x24, 0xaa,
 };
-static const uint8_t SHA512_224_TEST2[28] = {
+static const embed_u8 SHA512_224_TEST2[28] = {
     0x23, 0xfe, 0xc5, 0xbb, 0x94, 0xd6, 0x0b, 0x23, 0x30, 0x81, 0x92, 0x64, 0x0b, 0x0c,
     0x45, 0x33, 0x35, 0xd6, 0x64, 0x73, 0x4f, 0xe4, 0x0e, 0x72, 0x68, 0x67, 0x4a, 0xf9,
 };
-static const uint8_t SHA512_224_TEST3[28] = {
+static const embed_u8 SHA512_224_TEST3[28] = {
     0x37, 0xab, 0x33, 0x1d, 0x76, 0xf0, 0xd3, 0x6d, 0xe4, 0x22, 0xbd, 0x0e, 0xde, 0xb2,
     0x2a, 0x28, 0xac, 0xcd, 0x48, 0x7b, 0x7a, 0x84, 0x53, 0xae, 0x96, 0x5d, 0xd2, 0x87,
 };
-static const uint8_t SHA512_224_TEST4[28] = {
+static const embed_u8 SHA512_224_TEST4[28] = {
     0x40, 0x63, 0x38, 0xc1, 0x63, 0xad, 0x81, 0xf5, 0x0d, 0x6b, 0x4c, 0x9b, 0xb4, 0x52,
     0x40, 0xc5, 0xd7, 0x06, 0xb4, 0x98, 0x86, 0x34, 0x04, 0xba, 0xb6, 0xb8, 0x49, 0x38,
 };
-static const uint8_t SHA512_256_EMPTY[32] = {
+static const embed_u8 SHA512_256_EMPTY[32] = {
     0xc6, 0x72, 0xb8, 0xd1, 0xef, 0x56, 0xed, 0x28, 0xab, 0x87, 0xc3, 0x62, 0x2c, 0x51, 0x14, 0x06,
     0x9b, 0xdd, 0x3a, 0xd7, 0xb8, 0xf9, 0x73, 0x74, 0x98, 0xd0, 0xc0, 0x1e, 0xce, 0xf0, 0x96, 0x7a,
 };
-static const uint8_t SHA512_256_TEST1[32] = {
+static const embed_u8 SHA512_256_TEST1[32] = {
     0x53, 0x04, 0x8e, 0x26, 0x81, 0x94, 0x1e, 0xf9, 0x9b, 0x2e, 0x29, 0xb7, 0x6b, 0x4c, 0x7d, 0xab,
     0xe4, 0xc2, 0xd0, 0xc6, 0x34, 0xfc, 0x6d, 0x46, 0xe0, 0xe2, 0xf1, 0x31, 0x07, 0xe7, 0xaf, 0x23,
 };
-static const uint8_t SHA512_256_TEST2[32] = {
+static const embed_u8 SHA512_256_TEST2[32] = {
     0x39, 0x28, 0xe1, 0x84, 0xfb, 0x86, 0x90, 0xf8, 0x40, 0xda, 0x39, 0x88, 0x12, 0x1d, 0x31, 0xbe,
     0x65, 0xcb, 0x9d, 0x3e, 0xf8, 0x3e, 0xe6, 0x14, 0x6f, 0xea, 0xc8, 0x61, 0xe1, 0x9b, 0x56, 0x3a,
 };
-static const uint8_t SHA512_256_TEST3[32] = {
+static const embed_u8 SHA512_256_TEST3[32] = {
     0x9a, 0x59, 0xa0, 0x52, 0x93, 0x01, 0x87, 0xa9, 0x70, 0x38, 0xca, 0xe6, 0x92, 0xf3, 0x07, 0x08,
     0xaa, 0x64, 0x91, 0x92, 0x3e, 0xf5, 0x19, 0x43, 0x94, 0xdc, 0x68, 0xd5, 0x6c, 0x74, 0xfb, 0x21,
 };
-static const uint8_t SHA512_256_TEST4[32] = {
+static const embed_u8 SHA512_256_TEST4[32] = {
     0xcf, 0x78, 0xe4, 0xba, 0x93, 0x5b, 0x4d, 0x9e, 0xb9, 0x10, 0x52, 0xae, 0xdd, 0xf8, 0xe2, 0xd6,
     0x06, 0xc5, 0x90, 0xf7, 0x08, 0x57, 0x36, 0x93, 0xea, 0x94, 0xbe, 0x82, 0x6a, 0x66, 0x6e, 0xe4,
 };
-static const uint8_t SHA384_TEST1[48] = {
+static const embed_u8 SHA384_TEST1[48] = {
     0xcb, 0x00, 0x75, 0x3f, 0x45, 0xa3, 0x5e, 0x8b, 0xb5, 0xa0, 0x3d, 0x69, 0x9a, 0xc6, 0x50, 0x07,
     0x27, 0x2c, 0x32, 0xab, 0x0e, 0xde, 0xd1, 0x63, 0x1a, 0x8b, 0x60, 0x5a, 0x43, 0xff, 0x5b, 0xed,
     0x80, 0x86, 0x07, 0x2b, 0xa1, 0xe7, 0xcc, 0x23, 0x58, 0xba, 0xec, 0xa1, 0x34, 0xc8, 0x25, 0xa7,
 };
-static const uint8_t SHA384_TEST2[48] = {
+static const embed_u8 SHA384_TEST2[48] = {
     0x09, 0x33, 0x0c, 0x33, 0xf7, 0x11, 0x47, 0xe8, 0x3d, 0x19, 0x2f, 0xc7, 0x82, 0xcd, 0x1b, 0x47,
     0x53, 0x11, 0x1b, 0x17, 0x3b, 0x3b, 0x05, 0xd2, 0x2f, 0xa0, 0x80, 0x86, 0xe3, 0xb0, 0xf7, 0x12,
     0xfc, 0xc7, 0xc7, 0x1a, 0x55, 0x7e, 0x2d, 0xb9, 0x66, 0xc3, 0xe9, 0xfa, 0x91, 0x74, 0x60, 0x39,
 };
-static const uint8_t SHA384_TEST6[48] = {
+static const embed_u8 SHA384_TEST6[48] = {
     0xbc, 0x80, 0x89, 0xa1, 0x90, 0x07, 0xc0, 0xb1, 0x41, 0x95, 0xf4, 0xec, 0xc7, 0x40, 0x94, 0xfe,
     0xc6, 0x4f, 0x01, 0xf9, 0x09, 0x29, 0x28, 0x2c, 0x2f, 0xb3, 0x92, 0x88, 0x15, 0x78, 0x20, 0x8a,
     0xd4, 0x66, 0x82, 0x8b, 0x1c, 0x6c, 0x28, 0x3d, 0x27, 0x22, 0xcf, 0x0a, 0xd1, 0xab, 0x69, 0x38,
 };
-static const uint8_t SHA384_TEST8[48] = {
+static const embed_u8 SHA384_TEST8[48] = {
     0xc9, 0xa6, 0x84, 0x43, 0xa0, 0x05, 0x81, 0x22, 0x56, 0xb8, 0xec, 0x76, 0xb0, 0x05, 0x16, 0xf0,
     0xdb, 0xb7, 0x4f, 0xab, 0x26, 0xd6, 0x65, 0x91, 0x3f, 0x19, 0x4b, 0x6f, 0xfb, 0x0e, 0x91, 0xea,
     0x99, 0x67, 0x56, 0x6b, 0x58, 0x10, 0x9c, 0xbc, 0x67, 0x5c, 0xc2, 0x08, 0xe4, 0xc8, 0x23, 0xf7,
 };
-static const uint8_t SHA384_TEST10[48] = {
+static const embed_u8 SHA384_TEST10[48] = {
     0x4f, 0x44, 0x0d, 0xb1, 0xe6, 0xed, 0xd2, 0x89, 0x9f, 0xa3, 0x35, 0xf0, 0x95, 0x15, 0xaa, 0x02,
     0x5e, 0xe1, 0x77, 0xa7, 0x9f, 0x4b, 0x4a, 0xaf, 0x38, 0xe4, 0x2b, 0x5c, 0x4d, 0xe6, 0x60, 0xf5,
     0xde, 0x8f, 0xb2, 0xa5, 0xb2, 0xfb, 0xd2, 0xa3, 0xcb, 0xff, 0xd2, 0x0c, 0xff, 0x12, 0x88, 0xc0,
 };
-static const uint8_t SHA384_TEST3[48] = {
+static const embed_u8 SHA384_TEST3[48] = {
     0x9d, 0x0e, 0x18, 0x09, 0x71, 0x64, 0x74, 0xcb, 0x08, 0x6e, 0x83, 0x4e, 0x31, 0x0a, 0x4a, 0x1c,
     0xed, 0x14, 0x9e, 0x9c, 0x00, 0xf2, 0x48, 0x52, 0x79, 0x72, 0xce, 0xc5, 0x70, 0x4c, 0x2a, 0x5b,
     0x07, 0xb8, 0xb3, 0xdc, 0x38, 0xec, 0xc4, 0xeb, 0xae, 0x97, 0xdd, 0xd8, 0x7f, 0x3d, 0x89, 0x85,
 };
-static const uint8_t SHA384_TEST4[48] = {
+static const embed_u8 SHA384_TEST4[48] = {
     0x2f, 0xc6, 0x4a, 0x4f, 0x50, 0x0d, 0xdb, 0x68, 0x28, 0xf6, 0xa3, 0x43, 0x0b, 0x8d, 0xd7, 0x2a,
     0x36, 0x8e, 0xb7, 0xf3, 0xa8, 0x32, 0x2a, 0x70, 0xbc, 0x84, 0x27, 0x5b, 0x9c, 0x0b, 0x3a, 0xb0,
     0x0d, 0x27, 0xa5, 0xcc, 0x3c, 0x2d, 0x22, 0x4a, 0xa6, 0xb6, 0x1a, 0x0d, 0x79, 0xfb, 0x45, 0x96,
 };
 
-typedef void (*Begin)(uint8_t *work);
+typedef void (*Begin)(embed_u8 *work);
 
 // The digest of a message in one part.
-static void expect(Begin begin, const void *msg, size_t len, const uint8_t *want, size_t digest)
+static void expect(Begin begin, const void *msg, embed_word len, const embed_u8 *want, embed_word digest)
 {
     begin(WORK);
-    sha512.take(WORK, (const uint8_t *)msg, len);
+    sha512.take(WORK, (const embed_u8 *)msg, len);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(want, sha512.finish(WORK), digest);
 }
 
 // The digest of the same part @p times times.
-static void expect_times(Begin begin, const uint8_t *part, size_t len, size_t times, const uint8_t *want, size_t digest)
+static void expect_times(Begin begin, const embed_u8 *part, embed_word len, embed_word times, const embed_u8 *want,
+                         embed_word digest)
 {
     begin(WORK);
-    for (size_t i = 0u; i < times; i++)
+    for (embed_word i = 0u; i < times; i++)
     {
         sha512.take(WORK, part, len);
     }
@@ -178,18 +179,18 @@ static void expect_times(Begin begin, const uint8_t *part, size_t len, size_t ti
 
 // The five messages that each hash here has: none, TEST1, TEST2, one million 'a', and TEST4, which is 64 octets ten
 // times.
-static void expect_five(Begin begin, const uint8_t *const *want, size_t digest)
+static void expect_five(Begin begin, const embed_u8 *const *want, embed_word digest)
 {
-    static uint8_t part[1000];
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = part, .val = 'a', .bytes = sizeof part);
-    if (want[0] != NULL)
+    static embed_u8 part[1000];
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = part, .val = 'a', .bytes = EMBED_SIZEOF(part));
+    if (want[0] != EMBED_NULL)
     {
         expect(begin, TEST1, 0u, want[0], digest);
     }
     expect(begin, TEST1, 3u, want[1], digest);
     expect(begin, TEST2, 112u, want[2], digest);
-    expect_times(begin, part, sizeof part, 1000u, want[3], digest);
-    expect_times(begin, (const uint8_t *)TEST4_PART, 64u, 10u, want[4], digest);
+    expect_times(begin, part, EMBED_SIZEOF(part), 1000u, want[3], digest);
+    expect_times(begin, (const embed_u8 *)TEST4_PART, 64u, 10u, want[4], digest);
 }
 
 // FIPS 180-4 sec 6.4.1 steps 1 and 2, and sec 6.4.2 steps 1 to 4. RFC 6234 sec 8.5, the SHA512 rows. The rows put the
@@ -198,7 +199,7 @@ static void expect_five(Begin begin, const uint8_t *const *want, size_t digest)
 // initial hash value, H(0), shall consist of the following eight 64-bit words".
 void test_sha512(void)
 {
-    const uint8_t *const want[5] = {SHA512_EMPTY, SHA512_TEST1, SHA512_TEST2, SHA512_TEST3, SHA512_TEST4};
+    const embed_u8 *const want[5] = {SHA512_EMPTY, SHA512_TEST1, SHA512_TEST2, SHA512_TEST3, SHA512_TEST4};
     expect_five(sha512.begin, want, IDEMIP_SHA512_LEN);
 }
 
@@ -208,19 +209,19 @@ void test_sha512(void)
 // RFC 6234 sec 8.5, the SHA384 rows, with the rows of 1, 16 and 227 octets.
 void test_sha384(void)
 {
-    const uint8_t *const want[5] = {NULL, SHA384_TEST1, SHA384_TEST2, SHA384_TEST3, SHA384_TEST4};
+    const embed_u8 *const want[5] = {EMBED_NULL, SHA384_TEST1, SHA384_TEST2, SHA384_TEST3, SHA384_TEST4};
     expect_five(sha512.begin384, want, IDEMIP_SHA384_LEN);
     expect(sha512.begin384, TEST6, 1u, SHA384_TEST6, IDEMIP_SHA384_LEN);
     expect(sha512.begin384, TEST8, 16u, SHA384_TEST8, IDEMIP_SHA384_LEN);
-    expect(sha512.begin384, TEST10, sizeof TEST10, SHA384_TEST10, IDEMIP_SHA384_LEN);
+    expect(sha512.begin384, TEST10, EMBED_SIZEOF(TEST10), SHA384_TEST10, IDEMIP_SHA384_LEN);
 }
 
 // FIPS 180-4 sec 6.6 steps 1 and 2: "The initial hash value, H(0), shall be set as specified in Sec. 5.3.6.1". Sec
 // 5.3.6: "For SHA-512/224, the initial hash value, H(0), shall consist of the following eight 64-bit words".
 void test_sha512_224(void)
 {
-    const uint8_t *const want[5] = {SHA512_224_EMPTY, SHA512_224_TEST1, SHA512_224_TEST2, SHA512_224_TEST3,
-                                    SHA512_224_TEST4};
+    const embed_u8 *const want[5] = {SHA512_224_EMPTY, SHA512_224_TEST1, SHA512_224_TEST2, SHA512_224_TEST3,
+                                     SHA512_224_TEST4};
     expect_five(sha512.begin512_224, want, IDEMIP_SHA512_224_LEN);
 }
 
@@ -228,8 +229,8 @@ void test_sha512_224(void)
 // 5.3.6: "For SHA-512/256, the initial hash value, H(0), shall consist of the following eight 64-bit words".
 void test_sha512_256(void)
 {
-    const uint8_t *const want[5] = {SHA512_256_EMPTY, SHA512_256_TEST1, SHA512_256_TEST2, SHA512_256_TEST3,
-                                    SHA512_256_TEST4};
+    const embed_u8 *const want[5] = {SHA512_256_EMPTY, SHA512_256_TEST1, SHA512_256_TEST2, SHA512_256_TEST3,
+                                     SHA512_256_TEST4};
     expect_five(sha512.begin512_256, want, IDEMIP_SHA512_256_LEN);
 }
 
@@ -237,12 +238,12 @@ void test_sha512_256(void)
 // block edge, on it and past it. A part of no octets changes nothing.
 void test_each_cut_of_a_message_gives_one_digest(void)
 {
-    for (size_t cut = 0u; cut <= sizeof TEST10; cut++)
+    for (embed_word cut = 0u; cut <= EMBED_SIZEOF(TEST10); cut++)
     {
         sha512.begin384(WORK);
         sha512.take(WORK, TEST10, cut);
         sha512.take(WORK, TEST10, 0u);
-        sha512.take(WORK, TEST10 + cut, sizeof TEST10 - cut);
+        sha512.take(WORK, TEST10 + cut, EMBED_SIZEOF(TEST10) - cut);
         TEST_ASSERT_EQUAL_HEX8_ARRAY(SHA384_TEST10, sha512.finish(WORK), IDEMIP_SHA384_LEN);
     }
 }
@@ -252,10 +253,10 @@ void test_each_cut_of_a_message_gives_one_digest(void)
 void test_finish_leaves_the_hash_open(void)
 {
     sha512.begin(WORK);
-    sha512.take(WORK, (const uint8_t *)TEST2, 3u);
+    sha512.take(WORK, (const embed_u8 *)TEST2, 3u);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(SHA512_TEST1, sha512.finish(WORK), IDEMIP_SHA512_LEN);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(SHA512_TEST1, sha512.finish(WORK), IDEMIP_SHA512_LEN);
-    sha512.take(WORK, (const uint8_t *)TEST2 + 3, 109u);
+    sha512.take(WORK, (const embed_u8 *)TEST2 + 3, 109u);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(SHA512_TEST2, sha512.finish(WORK), IDEMIP_SHA512_LEN);
 }
 
@@ -263,13 +264,13 @@ void test_finish_leaves_the_hash_open(void)
 // had before begin.
 void test_hmac_finish_after_a_plain_begin_stays_in_the_working_set(void)
 {
-    for (size_t i = 0u; i < sizeof g_words / sizeof g_words[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(g_words) / EMBED_SIZEOF(g_words[0]); i++)
     {
         g_words[i] = 0x0001000100010001ull;
     }
     sha512.begin(WORK);
-    sha512.take(WORK, (const uint8_t *)TEST1, 3u);
-    const uint8_t *const got = sha512.hmac_finish(WORK);
+    sha512.take(WORK, (const embed_u8 *)TEST1, 3u);
+    const embed_u8 *const got = sha512.hmac_finish(WORK);
     TEST_ASSERT_TRUE(got >= WORK && got + IDEMIP_SHA512_LEN <= WORK + IDEMIP_SHA512_WORK_BYTES);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(SHA512_TEST1, sha512.finish(WORK), IDEMIP_SHA512_LEN);
 }
@@ -280,7 +281,7 @@ void test_hmac_finish_after_a_plain_begin_stays_in_the_working_set(void)
 // MAC of 128 bits.
 void test_hmac_sha512_gives_the_macs_of_rfc_4231(void)
 {
-    for (size_t i = 0u; i < sizeof HMAC_CASES / sizeof HMAC_CASES[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(HMAC_CASES) / EMBED_SIZEOF(HMAC_CASES[0]); i++)
     {
         const HmacCase *const one = &HMAC_CASES[i];
         sha512.hmac_begin(WORK, one->key, one->key_len);
@@ -295,43 +296,43 @@ void test_hmac_sha512_gives_the_macs_of_rfc_4231(void)
 // digest of the key the key.
 void test_hmac_sha512_hashes_a_key_above_one_block(void)
 {
-    static uint8_t key[128u + 1u];
-    uint8_t want[64u];
-    uint8_t digest[64u];
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = key, .val = 0x5a, .bytes = sizeof key);
+    static embed_u8 key[128u + 1u];
+    embed_u8 want[64u];
+    embed_u8 digest[64u];
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = key, .val = 0x5a, .bytes = EMBED_SIZEOF(key));
     sha512.begin(WORK);
-    sha512.take(WORK, key, sizeof key);
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = digest, .at = sha512.finish(WORK), .size = sizeof digest);
+    sha512.take(WORK, key, EMBED_SIZEOF(key));
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = digest, .at = sha512.finish(WORK), .size = EMBED_SIZEOF(digest));
 
-    sha512.hmac_begin(WORK, digest, sizeof digest);
-    sha512.take(WORK, (const uint8_t *)"abc", 3u);
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = want, .at = sha512.hmac_finish(WORK), .size = sizeof want);
-    sha512.hmac_begin(WORK, key, sizeof key);
-    sha512.take(WORK, (const uint8_t *)"abc", 3u);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(want, sha512.hmac_finish(WORK), sizeof want);
+    sha512.hmac_begin(WORK, digest, EMBED_SIZEOF(digest));
+    sha512.take(WORK, (const embed_u8 *)"abc", 3u);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = want, .at = sha512.hmac_finish(WORK), .size = EMBED_SIZEOF(want));
+    sha512.hmac_begin(WORK, key, EMBED_SIZEOF(key));
+    sha512.take(WORK, (const embed_u8 *)"abc", 3u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(want, sha512.hmac_finish(WORK), EMBED_SIZEOF(want));
 
     // The key of one block: the inner and the outer hash of RFC 2104 sec 2, by hand.
-    uint8_t pad[128u];
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = pad, .val = 0x5a ^ 0x36, .bytes = sizeof pad);
+    embed_u8 pad[128u];
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = pad, .val = 0x5a ^ 0x36, .bytes = EMBED_SIZEOF(pad));
     sha512.begin(WORK);
-    sha512.take(WORK, pad, sizeof pad);
-    sha512.take(WORK, (const uint8_t *)"abc", 3u);
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = digest, .at = sha512.finish(WORK), .size = sizeof digest);
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = pad, .val = 0x5a ^ 0x5c, .bytes = sizeof pad);
+    sha512.take(WORK, pad, EMBED_SIZEOF(pad));
+    sha512.take(WORK, (const embed_u8 *)"abc", 3u);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = digest, .at = sha512.finish(WORK), .size = EMBED_SIZEOF(digest));
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = pad, .val = 0x5a ^ 0x5c, .bytes = EMBED_SIZEOF(pad));
     sha512.begin(WORK);
-    sha512.take(WORK, pad, sizeof pad);
-    sha512.take(WORK, digest, sizeof digest);
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = want, .at = sha512.finish(WORK), .size = sizeof want);
-    sha512.hmac_begin(WORK, key, sizeof pad);
-    sha512.take(WORK, (const uint8_t *)"abc", 3u);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(want, sha512.hmac_finish(WORK), sizeof want);
+    sha512.take(WORK, pad, EMBED_SIZEOF(pad));
+    sha512.take(WORK, digest, EMBED_SIZEOF(digest));
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = want, .at = sha512.finish(WORK), .size = EMBED_SIZEOF(want));
+    sha512.hmac_begin(WORK, key, EMBED_SIZEOF(pad));
+    sha512.take(WORK, (const embed_u8 *)"abc", 3u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(want, sha512.hmac_finish(WORK), EMBED_SIZEOF(want));
 }
 
 // The text in two parts gives the MAC of the text in one part, and hmac_finish leaves the MAC open.
 void test_hmac_sha512_takes_its_text_in_parts(void)
 {
     const HmacCase *const one = &HMAC_CASES[6];
-    for (size_t cut = 0u; cut <= one->text_len; cut++)
+    for (embed_word cut = 0u; cut <= one->text_len; cut++)
     {
         sha512.hmac_begin(WORK, one->key, one->key_len);
         sha512.take(WORK, one->text, cut);
@@ -347,7 +348,7 @@ void test_hmac_sha512_takes_its_text_in_parts(void)
 // MAC of 128 bits.
 void test_hmac_sha384_gives_the_macs_of_rfc_4231(void)
 {
-    for (size_t i = 0u; i < sizeof HMAC_CASES / sizeof HMAC_CASES[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(HMAC_CASES) / EMBED_SIZEOF(HMAC_CASES[0]); i++)
     {
         const HmacCase *const one = &HMAC_CASES[i];
         sha512.hmac_begin384(WORK, one->key, one->key_len);
@@ -362,43 +363,43 @@ void test_hmac_sha384_gives_the_macs_of_rfc_4231(void)
 // digest of the key the key.
 void test_hmac_sha384_hashes_a_key_above_one_block(void)
 {
-    static uint8_t key[128u + 1u];
-    uint8_t want[48u];
-    uint8_t digest[48u];
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = key, .val = 0x5a, .bytes = sizeof key);
+    static embed_u8 key[128u + 1u];
+    embed_u8 want[48u];
+    embed_u8 digest[48u];
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = key, .val = 0x5a, .bytes = EMBED_SIZEOF(key));
     sha512.begin384(WORK);
-    sha512.take(WORK, key, sizeof key);
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = digest, .at = sha512.finish(WORK), .size = sizeof digest);
+    sha512.take(WORK, key, EMBED_SIZEOF(key));
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = digest, .at = sha512.finish(WORK), .size = EMBED_SIZEOF(digest));
 
-    sha512.hmac_begin384(WORK, digest, sizeof digest);
-    sha512.take(WORK, (const uint8_t *)"abc", 3u);
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = want, .at = sha512.hmac_finish(WORK), .size = sizeof want);
-    sha512.hmac_begin384(WORK, key, sizeof key);
-    sha512.take(WORK, (const uint8_t *)"abc", 3u);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(want, sha512.hmac_finish(WORK), sizeof want);
+    sha512.hmac_begin384(WORK, digest, EMBED_SIZEOF(digest));
+    sha512.take(WORK, (const embed_u8 *)"abc", 3u);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = want, .at = sha512.hmac_finish(WORK), .size = EMBED_SIZEOF(want));
+    sha512.hmac_begin384(WORK, key, EMBED_SIZEOF(key));
+    sha512.take(WORK, (const embed_u8 *)"abc", 3u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(want, sha512.hmac_finish(WORK), EMBED_SIZEOF(want));
 
     // The key of one block: the inner and the outer hash of RFC 2104 sec 2, by hand.
-    uint8_t pad[128u];
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = pad, .val = 0x5a ^ 0x36, .bytes = sizeof pad);
+    embed_u8 pad[128u];
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = pad, .val = 0x5a ^ 0x36, .bytes = EMBED_SIZEOF(pad));
     sha512.begin384(WORK);
-    sha512.take(WORK, pad, sizeof pad);
-    sha512.take(WORK, (const uint8_t *)"abc", 3u);
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = digest, .at = sha512.finish(WORK), .size = sizeof digest);
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = pad, .val = 0x5a ^ 0x5c, .bytes = sizeof pad);
+    sha512.take(WORK, pad, EMBED_SIZEOF(pad));
+    sha512.take(WORK, (const embed_u8 *)"abc", 3u);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = digest, .at = sha512.finish(WORK), .size = EMBED_SIZEOF(digest));
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = pad, .val = 0x5a ^ 0x5c, .bytes = EMBED_SIZEOF(pad));
     sha512.begin384(WORK);
-    sha512.take(WORK, pad, sizeof pad);
-    sha512.take(WORK, digest, sizeof digest);
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = want, .at = sha512.finish(WORK), .size = sizeof want);
-    sha512.hmac_begin384(WORK, key, sizeof pad);
-    sha512.take(WORK, (const uint8_t *)"abc", 3u);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(want, sha512.hmac_finish(WORK), sizeof want);
+    sha512.take(WORK, pad, EMBED_SIZEOF(pad));
+    sha512.take(WORK, digest, EMBED_SIZEOF(digest));
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = want, .at = sha512.finish(WORK), .size = EMBED_SIZEOF(want));
+    sha512.hmac_begin384(WORK, key, EMBED_SIZEOF(pad));
+    sha512.take(WORK, (const embed_u8 *)"abc", 3u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(want, sha512.hmac_finish(WORK), EMBED_SIZEOF(want));
 }
 
 // The text in two parts gives the MAC of the text in one part, and hmac_finish leaves the MAC open.
 void test_hmac_sha384_takes_its_text_in_parts(void)
 {
     const HmacCase *const one = &HMAC_CASES[6];
-    for (size_t cut = 0u; cut <= one->text_len; cut++)
+    for (embed_word cut = 0u; cut <= one->text_len; cut++)
     {
         sha512.hmac_begin384(WORK, one->key, one->key_len);
         sha512.take(WORK, one->text, cut);

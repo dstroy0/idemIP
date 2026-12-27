@@ -18,9 +18,9 @@
 EMBED_BEGIN_DECLS
 
 /** @brief 1 where @p left and @p right are the same, and 0 where they are not. The two are less than 256. */
-EMBED_INLINE uint32_t idemip_same_octet(uint32_t left, uint32_t right)
+EMBED_INLINE embed_u32 idemip_same_octet(embed_u32 left, embed_u32 right)
 {
-    uint32_t differs = left ^ right;
+    embed_u32 differs = left ^ right;
     differs |= differs >> 4;
     differs |= differs >> 2;
     differs |= differs >> 1;

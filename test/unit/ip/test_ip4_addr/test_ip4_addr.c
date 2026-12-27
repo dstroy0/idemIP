@@ -20,26 +20,26 @@
 #include "support/borrows.h"
 #include <unity.h>
 
-#define IP4(a, b, c, d) (((uint32_t)(a) << 24) | ((uint32_t)(b) << 16) | ((uint32_t)(c) << 8) | (uint32_t)(d))
+#define IP4(a, b, c, d) (((embed_u32)(a) << 24) | ((embed_u32)(b) << 16) | ((embed_u32)(c) << 8) | (embed_u32)(d))
 
 // The borrow, the caller's. Two of them, because the borrow is the instance. A canary follows each
 // so a write past the map is visible.
 #define CANARY 0x5Au
-#define WORK_A_BYTES ((size_t)(IDEMIP_IP4_ADDR_BORROW + 16))
-static uint8_t *work_a;
-#define WORK_B_BYTES ((size_t)(IDEMIP_IP4_ADDR_BORROW + 16))
-static uint8_t *work_b;
+#define WORK_A_BYTES ((embed_word)(IDEMIP_IP4_ADDR_BORROW + 16))
+static embed_u8 *work_a;
+#define WORK_B_BYTES ((embed_word)(IDEMIP_IP4_ADDR_BORROW + 16))
+static embed_u8 *work_b;
 
-static void arm(uint8_t *w, size_t cap)
+static void arm(embed_u8 *w, embed_word cap)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w, .val = 0, .bytes = cap);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w + IDEMIP_IP4_ADDR_BORROW, .val = CANARY,
-               .bytes = cap - IDEMIP_IP4_ADDR_BORROW);
+               .bytes = (embed_word)(cap - IDEMIP_IP4_ADDR_BORROW));
 }
 
-static void check_canary(const uint8_t *w, size_t cap)
+static void check_canary(const embed_u8 *w, embed_word cap)
 {
-    for (size_t i = IDEMIP_IP4_ADDR_BORROW; i < cap; i++)
+    for (embed_word i = IDEMIP_IP4_ADDR_BORROW; i < cap; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, w[i], "a write landed past IDEMIP_IP4_ADDR_BORROW");
     }
@@ -59,14 +59,14 @@ void tearDown(void)
     check_canary(work_b, WORK_B_BYTES);
 }
 
-static void classify(uint8_t *w, uint32_t addr)
+static void classify(embed_u8 *w, embed_u32 addr)
 {
     IDEMIP_IP4_ADDR_IO(w)->classify_args.addr = addr;
     Ip4Addr.classify(w);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ADDR_IO(w)->status);
 }
 
-static void match(uint8_t *w, uint32_t addr, uint32_t net, uint32_t mask)
+static void match(embed_u8 *w, embed_u32 addr, embed_u32 net, embed_u32 mask)
 {
     IDEMIP_IP4_ADDR_IO(w)->match_args.addr = addr;
     IDEMIP_IP4_ADDR_IO(w)->match_args.net = net;
@@ -80,10 +80,10 @@ static void match(uint8_t *w, uint32_t addr, uint32_t net, uint32_t mask)
 // Nothing to report into, so nothing is written and nothing faults.
 void test_every_entry_survives_a_null_borrow(void)
 {
-    Ip4Addr.clear(NULL);
-    Ip4Addr.classify(NULL);
-    Ip4Addr.match(NULL);
-    Ip4Addr.mcast_mac(NULL);
+    Ip4Addr.clear(EMBED_NULL);
+    Ip4Addr.classify(EMBED_NULL);
+    Ip4Addr.match(EMBED_NULL);
+    Ip4Addr.mcast_mac(EMBED_NULL);
     TEST_PASS();
 }
 
@@ -116,7 +116,7 @@ void test_a_call_is_a_function_of_its_borrow_alone(void)
     IDEMIP_IP4_ADDR_IO(work_b)->mcast_args.group = IP4(239, 255, 255, 250);
 
     Ip4Addr.mcast_mac(work_a);
-    uint8_t first[IDEMIP_MAC_LEN];
+    embed_u8 first[IDEMIP_MAC_LEN];
     EMBED_CALL(proxim.read, ProximusCfg, .dst = first, .at = IDEMIP_IP4_ADDR_IO(work_a)->mac, .size = IDEMIP_MAC_LEN);
     Ip4Addr.mcast_mac(work_b);
     Ip4Addr.mcast_mac(work_a);
@@ -371,8 +371,8 @@ void test_the_address_of_a_network_is_no_host(void)
 {
     static const struct
     {
-        uint32_t addr;
-        uint32_t mask;
+        embed_u32 addr;
+        embed_u32 mask;
         embed_bool network;
     } rows[] = {{IP4(192, 0, 2, 0), IP4(255, 255, 255, 0), EMBED_TRUE},
                 {IP4(192, 0, 2, 64), IP4(255, 255, 255, 192), EMBED_TRUE},
@@ -381,7 +381,7 @@ void test_the_address_of_a_network_is_no_host(void)
                 {IP4(192, 0, 2, 0), IP4(255, 255, 255, 254), EMBED_FALSE},
                 {IP4(192, 0, 2, 0), IP4(255, 255, 255, 255), EMBED_FALSE}};
     Ip4Addr.clear(work_a);
-    for (size_t i = 0u; i < sizeof rows / sizeof rows[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(rows) / EMBED_SIZEOF(rows[0]); i++)
     {
         match(work_a, rows[i].addr, rows[i].addr | 1u, rows[i].mask);
         TEST_ASSERT_EQUAL_INT(rows[i].network, IDEMIP_IP4_ADDR_IO(work_a)->is_network);
@@ -425,7 +425,7 @@ void test_rfc1112_map_places_the_low_23_bits_under_01_00_5e(void)
     IDEMIP_IP4_ADDR_IO(work_a)->mcast_args.group = IP4(224, 0, 0, 1);
     Ip4Addr.mcast_mac(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ADDR_IO(work_a)->status);
-    static const uint8_t want[IDEMIP_MAC_LEN] = {0x01u, 0x00u, 0x5Eu, 0x00u, 0x00u, 0x01u};
+    static const embed_u8 want[IDEMIP_MAC_LEN] = {0x01u, 0x00u, 0x5Eu, 0x00u, 0x00u, 0x01u};
     TEST_ASSERT_EQUAL_UINT8_ARRAY(want, IDEMIP_IP4_ADDR_IO(work_a)->mac, IDEMIP_MAC_LEN);
 }
 
@@ -437,7 +437,7 @@ void test_rfc1112_map_keeps_the_24th_bit_clear(void)
     IDEMIP_IP4_ADDR_IO(work_a)->mcast_args.group = IP4(239, 255, 255, 255);
     Ip4Addr.mcast_mac(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ADDR_IO(work_a)->status);
-    static const uint8_t want[IDEMIP_MAC_LEN] = {0x01u, 0x00u, 0x5Eu, 0x7Fu, 0xFFu, 0xFFu};
+    static const embed_u8 want[IDEMIP_MAC_LEN] = {0x01u, 0x00u, 0x5Eu, 0x7Fu, 0xFFu, 0xFFu};
     TEST_ASSERT_EQUAL_UINT8_ARRAY(want, IDEMIP_IP4_ADDR_IO(work_a)->mac, IDEMIP_MAC_LEN);
 }
 
@@ -448,7 +448,7 @@ void test_rfc1112_map_aliases_groups_that_differ_above_23_bits(void)
     Ip4Addr.clear(work_a);
     IDEMIP_IP4_ADDR_IO(work_a)->mcast_args.group = IP4(224, 0, 0, 1);
     Ip4Addr.mcast_mac(work_a);
-    uint8_t first[IDEMIP_MAC_LEN];
+    embed_u8 first[IDEMIP_MAC_LEN];
     EMBED_CALL(proxim.read, ProximusCfg, .dst = first, .at = IDEMIP_IP4_ADDR_IO(work_a)->mac, .size = IDEMIP_MAC_LEN);
 
     // 224.128.0.1 and 225.0.0.1 differ from 224.0.0.1 only above the low 23 bits.
@@ -466,9 +466,9 @@ void test_rfc1112_map_aliases_groups_that_differ_above_23_bits(void)
 void test_map_refuses_an_address_outside_class_d(void)
 {
     Ip4Addr.clear(work_a);
-    static const uint32_t outside[] = {IP4(223, 255, 255, 255), IP4(240, 0, 0, 1), IP4(10, 0, 0, 1), IP4(0, 0, 0, 0),
-                                       IP4(255, 255, 255, 255)};
-    for (size_t i = 0; i < sizeof outside / sizeof outside[0]; i++)
+    static const embed_u32 outside[] = {IP4(223, 255, 255, 255), IP4(240, 0, 0, 1), IP4(10, 0, 0, 1), IP4(0, 0, 0, 0),
+                                        IP4(255, 255, 255, 255)};
+    for (embed_word i = 0; i < EMBED_SIZEOF(outside) / EMBED_SIZEOF(outside[0]); i++)
     {
         IDEMIP_IP4_ADDR_IO(work_a)->mcast_args.group = outside[i];
         Ip4Addr.mcast_mac(work_a);
@@ -476,7 +476,7 @@ void test_map_refuses_an_address_outside_class_d(void)
                                       "an address outside class D was mapped");
         TEST_ASSERT_NOT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_IP4_ADDR_IO(work_a)->status,
                                           "a refusal a retry cannot fix must not be BUSY");
-        static const uint8_t zero[IDEMIP_MAC_LEN] = {0u, 0u, 0u, 0u, 0u, 0u};
+        static const embed_u8 zero[IDEMIP_MAC_LEN] = {0u, 0u, 0u, 0u, 0u, 0u};
         TEST_ASSERT_EQUAL_UINT8_ARRAY(zero, IDEMIP_IP4_ADDR_IO(work_a)->mac, IDEMIP_MAC_LEN);
     }
 }

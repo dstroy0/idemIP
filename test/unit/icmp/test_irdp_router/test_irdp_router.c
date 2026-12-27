@@ -16,7 +16,7 @@
 #include <unity.h>
 
 #define CANARY 0x5Au
-#define WORK_BYTES ((size_t)(IDEMIP_IRDP_ROUTER_BORROW + 16u))
+#define WORK_BYTES ((embed_word)(IDEMIP_IRDP_ROUTER_BORROW + 16u))
 #define IO IDEMIP_IRDP_ROUTER_IO(work)
 #define LONGEST 0xFFFFFFFFu // the draw that gives the end of a range
 #define SHORTEST 0u         // and the one that gives its start
@@ -28,9 +28,9 @@
 #define STRANGER 0xCB007109u
 #define MASK24 0xFFFFFF00u
 
-static uint8_t *work;
-static uint8_t g_out[256];
-static uint8_t g_msg[16];
+static embed_u8 *work;
+static embed_u8 g_out[256];
+static embed_u8 g_msg[16];
 static IrdpRouterAddress g_addrs[4];
 static IrdpRouterCfg g_cfg;
 
@@ -39,7 +39,7 @@ void setUp(void)
     idemip_test_borrow(&work, WORK_BYTES, idemip_owner_irdp_router);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0u, .bytes = IDEMIP_IRDP_ROUTER_BORROW);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work + IDEMIP_IRDP_ROUTER_BORROW, .val = CANARY, .bytes = 16u);
-    mmgr_buf_zero(g_out, sizeof g_out);
+    mmgr_buf_zero(g_out, EMBED_SIZEOF(g_out));
     g_addrs[0] = (IrdpRouterAddress){.addr = ADDR_A, .mask = MASK24};
     g_addrs[1] = (IrdpRouterAddress){.addr = ADDR_B, .mask = MASK24, .preference = -5};
     g_addrs[2] = (IrdpRouterAddress){.addr = ADDR_B + 1u, .mask = MASK24, .preference = IDEMIP_IRDP_NOT_DEFAULT};
@@ -49,7 +49,7 @@ void setUp(void)
 
 void tearDown(void)
 {
-    for (size_t i = IDEMIP_IRDP_ROUTER_BORROW; i < WORK_BYTES; i++)
+    for (embed_word i = IDEMIP_IRDP_ROUTER_BORROW; i < WORK_BYTES; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, work[i], "a write landed past IDEMIP_IRDP_ROUTER_BORROW");
     }
@@ -64,14 +64,14 @@ static IdemIpStatus bind(void)
     return IO->status;
 }
 
-static IdemIpStatus at_time(void (*entry)(uint8_t *), uint32_t now_ms, uint32_t rand)
+static IdemIpStatus at_time(void (*entry)(embed_u8 *), embed_u32 now_ms, embed_u32 rand)
 {
     IO->time_args = (IrdpRouterTimeArgs){.now_ms = now_ms, .rand = rand};
     entry(work);
     return IO->status;
 }
 
-static IdemIpStatus build(size_t cap)
+static IdemIpStatus build(embed_word cap)
 {
     IO->build_args = (IrdpRouterBuildArgs){.out = g_out, .cap = cap};
     IrdpRouter.build(work);
@@ -79,41 +79,41 @@ static IdemIpStatus build(size_t cap)
 }
 
 // The first message goes out, and the interface is an advertising one at @p now.
-static void advertise(uint32_t now)
+static void advertise(embed_u32 now)
 {
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, bind());
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(IrdpRouter.start, now - 16000u, LONGEST));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(IrdpRouter.tick, now, LONGEST));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build(sizeof g_out));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build(EMBED_SIZEOF(g_out)));
     TEST_ASSERT_FALSE(IO->owed);
 }
 
-static void expect_message(uint8_t count, uint16_t lifetime)
+static void expect_message(embed_u8 count, embed_u16 lifetime)
 {
     // Explicit cast narrows the read to its width.
-    TEST_ASSERT_EQUAL_size_t(8u + (8u * count), IO->len);
+    TEST_ASSERT_EQUAL_UINT(8u + (8u * count), IO->len);
     TEST_ASSERT_EQUAL_HEX8(9u, g_out[0]);
     TEST_ASSERT_EQUAL_HEX8(0u, g_out[1]);
     TEST_ASSERT_TRUE(idemip_cksum_valid(g_out, IO->len));
     TEST_ASSERT_EQUAL_UINT8(count, g_out[4]);
     TEST_ASSERT_EQUAL_UINT8(2u, g_out[5]);
     TEST_ASSERT_EQUAL_UINT16(
-        lifetime, (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_out + 6u, .width = MMGR_ENDIAN_16));
+        lifetime, (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_out + 6u, .width = MMGR_ENDIAN_16));
 }
 
-static void expect_entry(size_t at, uint32_t addr, uint32_t preference)
+static void expect_entry(embed_word at, embed_u32 addr, embed_u32 preference)
 {
     // Explicit cast narrows the read to its width.
-    TEST_ASSERT_EQUAL_HEX32(addr, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_out + 8u + (8u * at),
-                                                       .width = MMGR_ENDIAN_32));
-    TEST_ASSERT_EQUAL_HEX32(preference, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
-                                                             .src = g_out + 12u + (8u * at), .width = MMGR_ENDIAN_32));
+    TEST_ASSERT_EQUAL_HEX32(addr, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_out + 8u + (8u * at),
+                                                        .width = MMGR_ENDIAN_32));
+    TEST_ASSERT_EQUAL_HEX32(preference, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                              .src = g_out + 12u + (8u * at), .width = MMGR_ENDIAN_32));
 }
 
-static IdemIpStatus solicit_as(uint8_t type, uint8_t code, size_t len, uint32_t src, uint32_t dst, uint32_t now,
-                               uint32_t rand)
+static IdemIpStatus solicit_as(embed_u8 type, embed_u8 code, embed_word len, embed_u32 src, embed_u32 dst,
+                               embed_u32 now, embed_u32 rand)
 {
-    mmgr_buf_zero(g_msg, sizeof g_msg);
+    mmgr_buf_zero(g_msg, EMBED_SIZEOF(g_msg));
     g_msg[0] = type;
     g_msg[1] = code;
     if (len >= 4u)
@@ -129,17 +129,17 @@ static IdemIpStatus solicit_as(uint8_t type, uint8_t code, size_t len, uint32_t 
 
 void test_an_entry_needs_a_borrow_with_a_bind(void)
 {
-    void (*const entries[])(uint8_t *) = {IrdpRouter.start, IrdpRouter.stop,  IrdpRouter.withdraw, IrdpRouter.solicit,
-                                          IrdpRouter.tick,  IrdpRouter.build, IrdpRouter.wait};
-    IrdpRouter.bind(NULL);
-    for (size_t i = 0u; i < sizeof entries / sizeof entries[0]; i++)
+    void (*const entries[])(embed_u8 *) = {IrdpRouter.start, IrdpRouter.stop,  IrdpRouter.withdraw, IrdpRouter.solicit,
+                                           IrdpRouter.tick,  IrdpRouter.build, IrdpRouter.wait};
+    IrdpRouter.bind(EMBED_NULL);
+    for (embed_word i = 0u; i < EMBED_SIZEOF(entries) / EMBED_SIZEOF(entries[0]); i++)
     {
-        entries[i](NULL);
+        entries[i](EMBED_NULL);
         IO->status = IDEMIP_OK;
         entries[i](work);
         TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO->status);
     }
-    IO->bind_args.cfg = NULL;
+    IO->bind_args.cfg = EMBED_NULL;
     IrdpRouter.bind(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO->status);
 }
@@ -153,9 +153,9 @@ void test_the_ranges_of_the_variables(void)
 {
     static const struct
     {
-        uint16_t max;
-        uint16_t min;
-        uint16_t lifetime;
+        embed_u16 max;
+        embed_u16 min;
+        embed_u16 lifetime;
         IdemIpStatus status;
     } cases[] = {
         {0u, 0u, 0u, IDEMIP_OK},       {3u, 0u, 0u, IDEMIP_ERR},    {4u, 3u, 4u, IDEMIP_OK},
@@ -164,7 +164,7 @@ void test_the_ranges_of_the_variables(void)
         {600u, 0u, 599u, IDEMIP_ERR},  {600u, 0u, 600u, IDEMIP_OK}, {600u, 0u, 9000u, IDEMIP_OK},
         {600u, 0u, 9001u, IDEMIP_ERR}, {0u, 601u, 0u, IDEMIP_ERR},  {0u, 0u, 599u, IDEMIP_ERR},
     };
-    for (size_t i = 0u; i < sizeof cases / sizeof cases[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(cases) / EMBED_SIZEOF(cases[0]); i++)
     {
         g_cfg.max_interval_s = cases[i].max;
         g_cfg.min_interval_s = cases[i].min;
@@ -180,14 +180,14 @@ void test_an_address_must_be_one_of_a_host(void)
         {.addr = 0u, .mask = MASK24},          {.addr = 0xE0000001u, .mask = MASK24},
         {.addr = 0x7F000001u, .mask = MASK24}, {.addr = 0xFFFFFFFFu, .mask = MASK24},
         {.addr = ADDR_A, .mask = 0u},          {.addr = ADDR_A, .mask = 0xFF00FF00u}};
-    for (size_t i = 0u; i < sizeof cases / sizeof cases[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(cases) / EMBED_SIZEOF(cases[0]); i++)
     {
         g_addrs[0] = cases[i];
         TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, bind());
     }
     g_addrs[0] = (IrdpRouterAddress){.addr = 0xA9FE0001u, .mask = 0xFFFF0000u};
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, bind());
-    g_cfg.addresses = NULL;
+    g_cfg.addresses = EMBED_NULL;
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, bind());
 }
 
@@ -239,9 +239,9 @@ void test_the_addresses_go_out_in_as_many_messages_as_they_need(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(IrdpRouter.tick, 16000u, LONGEST));
     TEST_ASSERT_TRUE(IO->owed);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, build(15u), "one address needs 16 octets");
-    TEST_ASSERT_EQUAL_size_t(0u, IO->len);
+    TEST_ASSERT_EQUAL_UINT(0u, IO->len);
     TEST_ASSERT_TRUE(IO->owed);
-    IO->build_args.out = NULL;
+    IO->build_args.out = EMBED_NULL;
     IrdpRouter.build(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO->status);
 
@@ -265,25 +265,25 @@ void test_the_interval_is_short_at_first_and_random_after(void)
 {
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, bind());
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(IrdpRouter.start, 1000u, SHORTEST));
-    uint32_t now = 1000u;
-    for (uint32_t sent = 0u; sent < 3u; sent++)
+    embed_u32 now = 1000u;
+    for (embed_u32 sent = 0u; sent < 3u; sent++)
     {
         TEST_ASSERT_EQUAL_UINT32(now + 16000u, IO->next_ms);
         TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, at_time(IrdpRouter.tick, now + 15999u, SHORTEST));
         now += 16000u;
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(IrdpRouter.tick, now, SHORTEST));
-        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build(sizeof g_out));
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build(EMBED_SIZEOF(g_out)));
     }
     // The default MinAdvertisementInterval is .75 of 600 seconds.
     TEST_ASSERT_EQUAL_UINT32(now + 450000u, IO->next_ms);
     now += 450000u;
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(IrdpRouter.tick, now, LONGEST));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build(sizeof g_out));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build(EMBED_SIZEOF(g_out)));
     TEST_ASSERT_EQUAL_UINT32(now + 600000u, IO->next_ms);
     now += 600000u;
     // "the actual randomly-chosen values should not be in units of whole seconds"
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(IrdpRouter.tick, now, 0x12345678u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build(sizeof g_out));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build(EMBED_SIZEOF(g_out)));
     TEST_ASSERT_NOT_EQUAL(0u, (IO->next_ms - now) % 1000u);
     TEST_ASSERT_TRUE(IO->next_ms - now > 450000u && IO->next_ms - now < 600000u);
 }
@@ -298,7 +298,7 @@ void test_a_short_interval_across_the_end_of_the_clock(void)
     TEST_ASSERT_EQUAL_UINT32(0xFFFFF000u + 8000u, IO->next_ms);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, at_time(IrdpRouter.tick, 0xFFFFFFFFu, SHORTEST));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(IrdpRouter.tick, 3904u, SHORTEST));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build(sizeof g_out));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build(EMBED_SIZEOF(g_out)));
     expect_message(1u, 24u);
     TEST_ASSERT_EQUAL_UINT32(8904u, IO->next_ms);
 }
@@ -313,18 +313,18 @@ void test_a_solicitation_that_is_not_valid_is_discarded(void)
 {
     static const struct
     {
-        uint8_t type;
-        uint8_t code;
-        size_t len;
-        uint32_t src;
+        embed_u8 type;
+        embed_u8 code;
+        embed_word len;
+        embed_u32 src;
         IdemIpStatus status;
     } cases[] = {{10u, 0u, 8u, PEER, IDEMIP_OK},      {10u, 0u, 8u, 0u, IDEMIP_OK},    {10u, 0u, 12u, PEER, IDEMIP_OK},
                  {9u, 0u, 8u, PEER, IDEMIP_ERR},      {10u, 1u, 8u, PEER, IDEMIP_ERR}, {10u, 0u, 7u, PEER, IDEMIP_ERR},
                  {10u, 0u, 8u, STRANGER, IDEMIP_ERR}, {10u, 0u, 0u, PEER, IDEMIP_ERR}};
-    for (size_t i = 0u; i < sizeof cases / sizeof cases[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(cases) / EMBED_SIZEOF(cases[0]); i++)
     {
         advertise(16000u);
-        const uint32_t before = IO->next_ms;
+        const embed_u32 before = IO->next_ms;
         TEST_ASSERT_EQUAL_INT(cases[i].status, solicit_as(cases[i].type, cases[i].code, cases[i].len, cases[i].src,
                                                           0xE0000002u, 17000u, SHORTEST));
         TEST_ASSERT_EQUAL_UINT32((cases[i].status == IDEMIP_OK) ? 17000u : before, IO->next_ms);
@@ -335,7 +335,7 @@ void test_a_solicitation_that_is_not_valid_is_discarded(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, solicit_as(10u, 0u, 8u, ADDR_B + 9u, 0xE0000002u, 17000u, SHORTEST));
     g_msg[5] ^= 1u;
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, at_time(IrdpRouter.solicit, 17000u, SHORTEST));
-    IO->solicit_args.msg = NULL;
+    IO->solicit_args.msg = EMBED_NULL;
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, at_time(IrdpRouter.solicit, 17000u, SHORTEST));
 }
 
@@ -353,7 +353,7 @@ void test_one_delayed_message_answers_each_solicitation(void)
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(19000u, IO->next_ms, "a later one does not move the message");
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, at_time(IrdpRouter.tick, 18999u, LONGEST));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(IrdpRouter.tick, 19000u, LONGEST));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build(sizeof g_out));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build(EMBED_SIZEOF(g_out)));
     TEST_ASSERT_EQUAL_HEX32(0xE0000001u, IO->dst);
     TEST_ASSERT_EQUAL_UINT32(35000u, IO->next_ms);
     TEST_ASSERT_FALSE(IO->mismatch);
@@ -367,11 +367,11 @@ void test_a_solicitation_by_broadcast_gets_its_answer_by_broadcast(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, solicit_as(10u, 0u, 8u, PEER, 0xFFFFFFFFu, 17000u, SHORTEST));
     TEST_ASSERT_TRUE(IO->mismatch);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(IrdpRouter.tick, 17000u, LONGEST));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build(sizeof g_out));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build(EMBED_SIZEOF(g_out)));
     TEST_ASSERT_EQUAL_HEX32(0xFFFFFFFFu, IO->dst);
     // The next message has the configured address again.
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(IrdpRouter.tick, 33000u, LONGEST));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build(sizeof g_out));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build(EMBED_SIZEOF(g_out)));
     TEST_ASSERT_EQUAL_HEX32(0xE0000001u, IO->dst);
 
     // The broadcast of a subnet is one too, and an interface that advertises by broadcast has no mismatch.
@@ -412,7 +412,7 @@ void test_a_stop_sends_one_message_with_no_lifetime(void)
     TEST_ASSERT_EQUAL_UINT32(36000u, IO->next_ms);
 }
 
-static uint32_t until(uint32_t now_ms)
+static embed_u32 until(embed_u32 now_ms)
 {
     IO->time_args = (IrdpRouterTimeArgs){.now_ms = now_ms};
     IrdpRouter.wait(work);
@@ -432,13 +432,13 @@ void test_the_wait_ends_when_a_tick_has_work(void)
     TEST_ASSERT_EQUAL_UINT32(0u, until(16001u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(IrdpRouter.tick, 16000u, LONGEST));
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, until(16000u), "a message waits for its build");
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build(sizeof g_out));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build(EMBED_SIZEOF(g_out)));
     TEST_ASSERT_EQUAL_UINT32(16000u, until(16000u));
     IO->withdraw_args = (IrdpRouterWithdrawArgs){.addresses = gone, .count = 1u};
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(IrdpRouter.withdraw, 16000u, LONGEST));
     TEST_ASSERT_EQUAL_UINT32(0u, until(16000u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(IrdpRouter.tick, 16000u, LONGEST));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build(sizeof g_out));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build(EMBED_SIZEOF(g_out)));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(IrdpRouter.stop, 16000u, LONGEST));
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, until(16000u), "the final message is due");
 }
@@ -450,7 +450,7 @@ void test_the_wait_ends_when_a_tick_has_work(void)
 // RFC 1256 sec 4.3: "the router must commence transmission of periodic advertisements on the new advertising interface"
 void test_the_first_address_that_comes_back_starts_the_timer(void)
 {
-    const uint32_t back = 0xC0000000u;
+    const embed_u32 back = 0xC0000000u;
     advertise(16000u);
     g_addrs[0].hidden = EMBED_TRUE;
     TEST_ASSERT_EQUAL_UINT32(0u, until(17000u));
@@ -461,12 +461,12 @@ void test_the_first_address_that_comes_back_starts_the_timer(void)
     g_addrs[0].hidden = EMBED_FALSE;
     TEST_ASSERT_EQUAL_UINT32(0u, until(back));
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, at_time(IrdpRouter.tick, back, LONGEST));
-    for (uint32_t i = 0u; i < IDEMIP_IRDP_INITIAL_COUNT; i++)
+    for (embed_u32 i = 0u; i < IDEMIP_IRDP_INITIAL_COUNT; i++)
     {
-        const uint32_t now = back + (i * 16000u);
+        const embed_u32 now = back + (i * 16000u);
         TEST_ASSERT_EQUAL_UINT32(16000u, until(now));
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(IrdpRouter.tick, now + 16000u, LONGEST));
-        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build(sizeof g_out));
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build(EMBED_SIZEOF(g_out)));
     }
     TEST_ASSERT_EQUAL_UINT32(600000u, until(back + 48000u));
 }
@@ -481,7 +481,7 @@ void test_a_stop_ends_a_message_that_waits(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build(16u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(IrdpRouter.stop, 16000u, LONGEST));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(IrdpRouter.tick, 16000u, LONGEST));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build(sizeof g_out));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build(EMBED_SIZEOF(g_out)));
     expect_message(2u, 0u);
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(IrdpRouter.start, 0u, LONGEST));
@@ -499,19 +499,19 @@ void test_a_withdrawn_address_goes_out_alone_with_no_lifetime(void)
     static const IrdpRouterAddress gone[] = {{.addr = ADDR_B, .mask = MASK24, .preference = -5, .hidden = EMBED_TRUE}};
     g_cfg.count = 2u;
     advertise(16000u);
-    const uint32_t next = IO->next_ms;
+    const embed_u32 next = IO->next_ms;
     g_addrs[1].hidden = EMBED_TRUE;
     IO->withdraw_args = (IrdpRouterWithdrawArgs){.addresses = gone, .count = 1u};
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(IrdpRouter.withdraw, 17000u, LONGEST));
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, at_time(IrdpRouter.withdraw, 17000u, LONGEST));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(IrdpRouter.tick, 17000u, LONGEST));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build(sizeof g_out));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build(EMBED_SIZEOF(g_out)));
     expect_message(1u, 0u);
     expect_entry(0u, ADDR_B, 0xFFFFFFFBu);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(next, IO->next_ms, "the message is not one of the timer");
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, at_time(IrdpRouter.tick, 17000u, LONGEST));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(IrdpRouter.tick, next, LONGEST));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build(sizeof g_out));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build(EMBED_SIZEOF(g_out)));
     expect_message(1u, 1800u);
     expect_entry(0u, ADDR_A, 0u);
 
@@ -528,7 +528,7 @@ void test_a_withdrawn_address_goes_out_alone_with_no_lifetime(void)
 
     IO->withdraw_args.count = 0u;
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, at_time(IrdpRouter.withdraw, next, LONGEST));
-    IO->withdraw_args = (IrdpRouterWithdrawArgs){.addresses = NULL, .count = 1u};
+    IO->withdraw_args = (IrdpRouterWithdrawArgs){.addresses = EMBED_NULL, .count = 1u};
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, at_time(IrdpRouter.withdraw, next, LONGEST));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, bind());
     IO->withdraw_args = (IrdpRouterWithdrawArgs){.addresses = gone, .count = 1u};
@@ -542,8 +542,8 @@ void test_a_message_with_no_address_left_does_not_go_out(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(IrdpRouter.start, 0u, LONGEST));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(IrdpRouter.tick, 16000u, LONGEST));
     g_addrs[0].hidden = EMBED_TRUE;
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, build(sizeof g_out));
-    TEST_ASSERT_EQUAL_size_t(0u, IO->len);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, build(EMBED_SIZEOF(g_out)));
+    TEST_ASSERT_EQUAL_UINT(0u, IO->len);
     TEST_ASSERT_FALSE(IO->owed);
     // The same for the final message.
     g_addrs[0].hidden = EMBED_FALSE;
@@ -564,7 +564,7 @@ void test_a_stop_keeps_a_withdrawal_that_waits(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(IrdpRouter.stop, 17000u, LONGEST));
     TEST_ASSERT_EQUAL_INT(IDEMIP_IRDP_CEASING, IO->state);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(IrdpRouter.tick, 17000u, LONGEST));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build(sizeof g_out));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build(EMBED_SIZEOF(g_out)));
     expect_message(1u, 0u);
     expect_entry(0u, ADDR_A, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, at_time(IrdpRouter.tick, 17000u, LONGEST));
@@ -579,7 +579,7 @@ void test_a_change_of_the_list_to_a_bad_address(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(IrdpRouter.start, 0u, LONGEST));
     g_addrs[0].addr = 0xE0000001u;
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(IrdpRouter.tick, 16000u, LONGEST));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build(sizeof g_out));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build(EMBED_SIZEOF(g_out)));
     expect_message(1u, 1800u);
     expect_entry(0u, ADDR_B, 0xFFFFFFFBu);
 

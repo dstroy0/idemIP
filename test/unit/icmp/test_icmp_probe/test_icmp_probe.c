@@ -29,41 +29,41 @@
 #define NO_REPLY 0xFFu
 #define UP_FLAGS (IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP)
 
-static const uint8_t g_ip4[2][4] = {{192u, 0u, 2u, 1u}, {198u, 51u, 100u, 1u}};
-static const uint8_t g_peer4[4] = {192u, 0u, 2u, 9u};
-static const uint8_t g_mac[2][6] = {{2u, 0u, 0u, 0u, 0u, 1u}, {2u, 0u, 0u, 0u, 0u, 2u}};
-static const uint8_t g_peer_mac[6] = {2u, 0u, 0u, 0u, 0u, 9u};
-static const uint8_t g_ip6[16] = {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u};
-static const uint8_t g_peer6[16] = {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 9u};
-static const uint8_t g_local6[16] = {0xFEu, 0x80u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u};
+static const embed_u8 g_ip4[2][4] = {{192u, 0u, 2u, 1u}, {198u, 51u, 100u, 1u}};
+static const embed_u8 g_peer4[4] = {192u, 0u, 2u, 9u};
+static const embed_u8 g_mac[2][6] = {{2u, 0u, 0u, 0u, 0u, 1u}, {2u, 0u, 0u, 0u, 0u, 2u}};
+static const embed_u8 g_peer_mac[6] = {2u, 0u, 0u, 0u, 0u, 9u};
+static const embed_u8 g_ip6[16] = {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u};
+static const embed_u8 g_peer6[16] = {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 9u};
+static const embed_u8 g_local6[16] = {0xFEu, 0x80u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u};
 
-static uint8_t *probe;
-static uint8_t *netif_mem;
-static uint8_t *arp_mem;
-static uint8_t *nd6_mem[2];
-static uint8_t *phy_mem;
-static uint8_t *work;
-static uint8_t *vlan_mem;
-static uint8_t *ip4_addr_mem;
-static uint8_t *ip6_addr_mem;
-static uint8_t *icmp_mem;
-static uint8_t *icmp6_mem;
-static uint8_t *stats_mem;
+static embed_u8 *probe;
+static embed_u8 *netif_mem;
+static embed_u8 *arp_mem;
+static embed_u8 *nd6_mem[2];
+static embed_u8 *phy_mem;
+static embed_u8 *work;
+static embed_u8 *vlan_mem;
+static embed_u8 *ip4_addr_mem;
+static embed_u8 *ip6_addr_mem;
+static embed_u8 *icmp_mem;
+static embed_u8 *icmp6_mem;
+static embed_u8 *stats_mem;
 
-static uint8_t g_msg[256];
-static size_t g_len;
-static uint8_t g_out[64];
-static uint32_t g_now;
+static embed_u8 g_msg[256];
+static embed_word g_len;
+static embed_u8 g_out[64];
+static embed_u32 g_now;
 
 // --- the node ----------------------------------------------------------------------
 
-static void flags_set(uint8_t index, uint16_t set, uint16_t clear)
+static void flags_set(embed_u8 index, embed_u16 set, embed_u16 clear)
 {
     IDEMIP_NETIF_IO(netif_mem)->if_args = (NetifIfArgs){.set = set, .clear = clear, .index = index};
     Netif.set_flags(netif_mem);
 }
 
-static void addr6_add(uint8_t index, const uint8_t *addr, IdemIpNetifAddr6State state)
+static void addr6_add(embed_u8 index, const embed_u8 *addr, IdemIpNetifAddr6State state)
 {
     NetifIo *const ni = IDEMIP_NETIF_IO(netif_mem);
     ni->addr6_args = (NetifAddr6Args){
@@ -73,17 +73,17 @@ static void addr6_add(uint8_t index, const uint8_t *addr, IdemIpNetifAddr6State 
 }
 
 // The name of an interface, from a text that the compiler measures.
-#define NAME_SET(index_, name_) name_set((index_), (name_), (uint8_t)(sizeof(name_) - 1u))
+#define NAME_SET(index_, name_) name_set((index_), (name_), (embed_u8)(EMBED_SIZEOF(name_) - 1u))
 
-static IdemIpStatus name_set(uint8_t index, const char *name, uint8_t len)
+static IdemIpStatus name_set(embed_u8 index, const char *name, embed_u8 len)
 {
     IDEMIP_ICMP_PROBE_IO(probe)->if_args =
-        (IcmpProbeIfArgs){.nd6 = nd6_mem[index], .name = (const uint8_t *)name, .name_len = len, .index = index};
+        (IcmpProbeIfArgs){.nd6 = nd6_mem[index], .name = (const embed_u8 *)name, .name_len = len, .index = index};
     IcmpProbe.if_set(probe);
     return IDEMIP_ICMP_PROBE_IO(probe)->status;
 }
 
-static IdemIpStatus permit(const uint8_t *prefix, uint8_t ip_version, uint8_t prefix_len, uint8_t allow)
+static IdemIpStatus permit(const embed_u8 *prefix, embed_u8 ip_version, embed_u8 prefix_len, embed_u8 allow)
 {
     IDEMIP_ICMP_PROBE_IO(probe)->permit_args =
         (IcmpProbePermitArgs){.prefix = prefix, .ip_version = ip_version, .prefix_len = prefix_len, .allow = allow};
@@ -125,7 +125,7 @@ void setUp(void)
     idemip_test_borrow(&phy_mem, IDEMIP_PHY_BORROW, idemip_owner_phy);
     ArpTable.clear(arp_mem);
     Netif.clear(netif_mem);
-    for (uint8_t i = 0u; i < 2u; i++)
+    for (embed_u8 i = 0u; i < 2u; i++)
     {
         idemip_test_borrow(&nd6_mem[i], IDEMIP_ND6_BORROW, idemip_owner_nd6);
         Nd6.clear(nd6_mem[i]);
@@ -135,7 +135,7 @@ void setUp(void)
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ni->status);
         // Explicit cast narrows the read to its width.
         ni->addr4_args = (NetifAddr4Args){
-            .addr = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_ip4[i], .width = MMGR_ENDIAN_32),
+            .addr = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_ip4[i], .width = MMGR_ENDIAN_32),
             .mask = 0xFFFFFF00u,
             .index = i};
         Netif.set_addr4(netif_mem);
@@ -155,19 +155,19 @@ void tearDown(void)
 // A request with an empty ICMP Extension Structure. The Reserved bits are set, which a receiver ignores.
 static void request_begin(embed_bool local)
 {
-    fill_bytes(g_msg, 0u, sizeof g_msg);
+    fill_bytes(g_msg, 0u, EMBED_SIZEOF(g_msg));
     g_msg[0] = IDEMIP_ICMP_EXT_ECHO;
     g_msg[1] = 77u; // "MUST be set to 0 and MUST be ignored upon receipt"
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + 4, .val = 0xABCDu, .width = MMGR_ENDIAN_16);
     g_msg[6] = 0x5Au;
-    g_msg[7] = (uint8_t)(0xFEu | (local ? 1u : 0u));
+    g_msg[7] = (embed_u8)(0xFEu | (local ? 1u : 0u));
     g_msg[8] = 0x20u;
     g_len = 12u;
 }
 
-static void object_add(uint8_t class_num, uint8_t c_type, const void *payload, size_t len)
+static void object_add(embed_u8 class_num, embed_u8 c_type, const void *payload, embed_word len)
 {
-    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + g_len, .val = (uint16_t)(4u + len),
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + g_len, .val = (embed_u16)(4u + len),
                .width = MMGR_ENDIAN_16);
     g_msg[g_len + 2u] = class_num;
     g_msg[g_len + 3u] = c_type;
@@ -175,19 +175,19 @@ static void object_add(uint8_t class_num, uint8_t c_type, const void *payload, s
     {
         EMBED_CALL(memor.cpy, MemoriaCfg, .dst = g_msg + g_len + 4u, .src = payload, .bytes = len);
     }
-    g_len += 4u + len;
+    g_len = (embed_word)(g_len + (4u + len));
 }
 
-static uint8_t hear_from(uint8_t ip_version, const uint8_t *src, uint8_t netif, embed_bool group)
+static embed_u8 hear_from(embed_u8 ip_version, const embed_u8 *src, embed_u8 netif, embed_bool group)
 {
     IcmpProbeIo *const io = IDEMIP_ICMP_PROBE_IO(probe);
-    fill_bytes(g_out, 0xEEu, sizeof g_out);
+    fill_bytes(g_out, 0xEEu, EMBED_SIZEOF(g_out));
     io->recv_args = (IcmpProbeRecvArgs){.msg = g_msg,
                                         .src = src,
                                         .dst = (ip_version == 4u) ? g_ip4[0] : g_ip6,
                                         .out = g_out,
                                         .len = g_len,
-                                        .out_cap = sizeof g_out,
+                                        .out_cap = EMBED_SIZEOF(g_out),
                                         .now_ms = g_now,
                                         .ip_version = ip_version,
                                         .netif = netif,
@@ -199,47 +199,47 @@ static uint8_t hear_from(uint8_t ip_version, const uint8_t *src, uint8_t netif, 
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xEEu, g_out[0], "a request with no reply wrote octets");
         return NO_REPLY;
     }
-    TEST_ASSERT_EQUAL_size_t(8u, io->out_len);
+    TEST_ASSERT_EQUAL_UINT(8u, io->out_len);
     TEST_ASSERT_EQUAL_HEX8(0xEEu, g_out[8]);
     TEST_ASSERT_EQUAL_UINT8(io->code, g_out[1]);
     return g_out[1];
 }
 
 // The Code of the reply to the message, or NO_REPLY. The clock goes on, so the rate limit has no part.
-static uint8_t hear(void)
+static embed_u8 hear(void)
 {
     g_now += 1000u;
     return hear_from(4u, g_peer4, 0u, EMBED_FALSE);
 }
 
-static uint8_t ask_name(const char *name, size_t len)
+static embed_u8 ask_name(const char *name, embed_word len)
 {
     request_begin(EMBED_TRUE);
     object_add(3u, IDEMIP_PROBE_BY_NAME, name, len);
     return hear();
 }
 
-static uint8_t ask_index(uint32_t index)
+static embed_u8 ask_index(embed_u32 index)
 {
-    uint8_t payload[4];
+    embed_u8 payload[4];
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = payload, .val = index, .width = MMGR_ENDIAN_32);
     request_begin(EMBED_TRUE);
-    object_add(3u, IDEMIP_PROBE_BY_INDEX, payload, sizeof payload);
+    object_add(3u, IDEMIP_PROBE_BY_INDEX, payload, EMBED_SIZEOF(payload));
     return hear();
 }
 
-static void address_request(embed_bool local, uint16_t afi, const uint8_t *addr, uint8_t len)
+static void address_request(embed_bool local, embed_u16 afi, const embed_u8 *addr, embed_u8 len)
 {
-    uint8_t payload[24] = {0u};
+    embed_u8 payload[24] = {0u};
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = payload, .val = afi, .width = MMGR_ENDIAN_16);
     payload[2] = len;
     payload[3] = 0xFFu; // "MUST be set to 0 and ignored upon receipt"
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = payload + 4, .src = addr, .bytes = len);
     request_begin(local);
-    object_add(3u, IDEMIP_PROBE_BY_ADDRESS, payload, 4u + ((len + 3u) & ~3u));
+    object_add(3u, IDEMIP_PROBE_BY_ADDRESS, payload, (embed_word)(4u + ((len + 3u) & ~3u)));
 }
 
-static uint8_t ask_address(embed_bool local, uint16_t afi, const uint8_t *addr, uint8_t len)
+static embed_u8 ask_address(embed_bool local, embed_u16 afi, const embed_u8 *addr, embed_u8 len)
 {
     address_request(local, afi, addr, len);
     return hear();
@@ -272,11 +272,12 @@ void test_a_node_answers_nothing_by_default(void)
 void test_a_source_has_only_the_queries_of_its_prefix(void)
 {
     options(EMBED_TRUE, EMBED_TRUE, EMBED_TRUE);
-    static const uint8_t allow[3] = {IDEMIP_ICMP_PROBE_ALLOW_NAME, IDEMIP_ICMP_PROBE_ALLOW_INDEX,
-                                     IDEMIP_ICMP_PROBE_ALLOW_ADDRESS};
-    for (uint8_t i = 0u; i < 3u; i++)
+    static const embed_u8 allow[3] = {IDEMIP_ICMP_PROBE_ALLOW_NAME, IDEMIP_ICMP_PROBE_ALLOW_INDEX,
+                                      IDEMIP_ICMP_PROBE_ALLOW_ADDRESS};
+    for (embed_u8 i = 0u; i < 3u; i++)
     {
-        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, permit(g_peer4, 4u, 32u, (uint8_t)(allow[i] | IDEMIP_ICMP_PROBE_ALLOW_LOCAL)));
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK,
+                              permit(g_peer4, 4u, 32u, (embed_u8)(allow[i] | IDEMIP_ICMP_PROBE_ALLOW_LOCAL)));
         TEST_ASSERT_EQUAL_UINT8((i == 0u) ? 0u : NO_REPLY, ask_name("eth0", 4u));
         TEST_ASSERT_EQUAL_UINT8((i == 1u) ? 0u : NO_REPLY, ask_index(1u));
         TEST_ASSERT_EQUAL_UINT8((i == 2u) ? 0u : NO_REPLY,
@@ -297,9 +298,9 @@ void test_a_source_has_only_the_queries_of_its_prefix(void)
 
 void test_a_permit_covers_the_bits_of_its_prefix(void)
 {
-    static const uint8_t near4[4] = {192u, 0u, 2u, 127u};
-    static const uint8_t far4[4] = {192u, 0u, 2u, 128u};
-    static const uint8_t far6[16] = {0x20u, 0x01u, 0x0Du, 0xB9u};
+    static const embed_u8 near4[4] = {192u, 0u, 2u, 127u};
+    static const embed_u8 far4[4] = {192u, 0u, 2u, 128u};
+    static const embed_u8 far6[16] = {0x20u, 0x01u, 0x0Du, 0xB9u};
     options(EMBED_TRUE, EMBED_TRUE, EMBED_FALSE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, permit(g_peer4, 4u, 25u, ALLOW_ALL));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, permit(g_peer6, 6u, 32u, ALLOW_ALL));
@@ -310,7 +311,7 @@ void test_a_permit_covers_the_bits_of_its_prefix(void)
     TEST_ASSERT_EQUAL_UINT8(0u, hear_from(6u, g_peer6, 0u, EMBED_FALSE));
     TEST_ASSERT_EQUAL_UINT8(NO_REPLY, hear_from(6u, far6, 0u, EMBED_FALSE));
     // A shorter prefix is another row, and a link-local source is a unicast address.
-    static const uint8_t link4[4] = {169u, 254u, 1u, 1u};
+    static const embed_u8 link4[4] = {169u, 254u, 1u, 1u};
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, permit(far4, 4u, 24u, ALLOW_ALL));
     TEST_ASSERT_EQUAL_UINT8(0u, hear_from(4u, far4, 0u, EMBED_FALSE));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, permit(far4, 4u, 24u, 0u));
@@ -325,8 +326,8 @@ void test_a_permit_covers_the_bits_of_its_prefix(void)
 
 void test_a_full_permit_table_refuses_a_new_prefix(void)
 {
-    uint8_t prefix[4] = {10u, 0u, 0u, 0u};
-    for (uint8_t i = 0u; i < IDEMIP_ICMP_PROBE_PERMITS; i++)
+    embed_u8 prefix[4] = {10u, 0u, 0u, 0u};
+    for (embed_u8 i = 0u; i < IDEMIP_ICMP_PROBE_PERMITS; i++)
     {
         prefix[1] = i;
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, permit(prefix, 4u, 16u, ALLOW_ALL));
@@ -340,24 +341,24 @@ void test_a_full_permit_table_refuses_a_new_prefix(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, permit(prefix, 4u, 33u, ALLOW_ALL));
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, permit(g_ip6, 6u, 129u, ALLOW_ALL));
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, permit(prefix, 5u, 16u, ALLOW_ALL));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, permit(NULL, 4u, 16u, ALLOW_ALL));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, permit(EMBED_NULL, 4u, 16u, ALLOW_ALL));
 }
 
 // Sec 4: a source that is not a unicast address and a destination that is a multicast one get no reply. "For each
 // interface, determine whether ICMP Echo Request messages are accepted."
 void test_an_address_or_an_interface_that_gets_no_reply(void)
 {
-    static const uint8_t bad4[][4] = {
+    static const embed_u8 bad4[][4] = {
         {0u, 0u, 0u, 0u}, {224u, 0u, 0u, 1u}, {255u, 255u, 255u, 255u}, {240u, 0u, 0u, 1u}};
-    static const uint8_t bad6[][16] = {{0u}, {0xFFu, 0x02u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u}};
+    static const embed_u8 bad6[][16] = {{0u}, {0xFFu, 0x02u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u}};
     allow_everything();
     request_begin(EMBED_TRUE);
     object_add(3u, IDEMIP_PROBE_BY_NAME, "eth0", 4u);
-    for (size_t i = 0u; i < sizeof bad4 / sizeof bad4[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(bad4) / EMBED_SIZEOF(bad4[0]); i++)
     {
         TEST_ASSERT_EQUAL_UINT8(NO_REPLY, hear_from(4u, bad4[i], 0u, EMBED_FALSE));
     }
-    for (size_t i = 0u; i < sizeof bad6 / sizeof bad6[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(bad6) / EMBED_SIZEOF(bad6[0]); i++)
     {
         TEST_ASSERT_EQUAL_UINT8(NO_REPLY, hear_from(6u, bad6[i], 0u, EMBED_FALSE));
     }
@@ -373,17 +374,17 @@ void test_an_address_or_an_interface_that_gets_no_reply(void)
 // messages." A source with no permit does not use the tokens of the others.
 void test_the_answers_have_a_rate_limit(void)
 {
-    static const uint8_t other[4] = {203u, 0u, 113u, 1u};
+    static const embed_u8 other[4] = {203u, 0u, 113u, 1u};
     options(EMBED_TRUE, EMBED_TRUE, EMBED_FALSE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, permit(g_peer4, 4u, 32u, ALLOW_ALL));
     request_begin(EMBED_TRUE);
     object_add(3u, IDEMIP_PROBE_BY_NAME, "eth0", 4u);
     g_now = 0xFFFFFFF0u; // the clock wraps in the middle
-    for (uint32_t i = 0u; i < 3u * IDEMIP_ICMP_PROBE_BUCKET; i++)
+    for (embed_u32 i = 0u; i < 3u * IDEMIP_ICMP_PROBE_BUCKET; i++)
     {
         TEST_ASSERT_EQUAL_UINT8(NO_REPLY, hear_from(4u, other, 0u, EMBED_FALSE));
     }
-    for (uint32_t i = 0u; i < IDEMIP_ICMP_PROBE_BUCKET; i++)
+    for (embed_u32 i = 0u; i < IDEMIP_ICMP_PROBE_BUCKET; i++)
     {
         TEST_ASSERT_EQUAL_UINT8(0u, hear_from(4u, g_peer4, 0u, EMBED_FALSE));
     }
@@ -394,7 +395,7 @@ void test_the_answers_have_a_rate_limit(void)
     TEST_ASSERT_EQUAL_UINT8(0u, hear_from(4u, g_peer4, 0u, EMBED_FALSE));
     TEST_ASSERT_EQUAL_UINT8(NO_REPLY, hear_from(4u, g_peer4, 0u, EMBED_FALSE));
     g_now += 100u * IDEMIP_ICMP_PROBE_BUCKET * IDEMIP_ICMP_PROBE_TOKEN_MS;
-    for (uint32_t i = 0u; i <= IDEMIP_ICMP_PROBE_BUCKET; i++)
+    for (embed_u32 i = 0u; i <= IDEMIP_ICMP_PROBE_BUCKET; i++)
     {
         TEST_ASSERT_EQUAL_UINT8((i < IDEMIP_ICMP_PROBE_BUCKET) ? 0u : NO_REPLY,
                                 hear_from(4u, g_peer4, 0u, EMBED_FALSE));
@@ -422,12 +423,12 @@ void test_the_reply_to_a_query_by_name(void)
     allow_everything();
     TEST_ASSERT_EQUAL_UINT8(0u, ask_name("eth0", 4u));
     // Explicit cast narrows the read to its width.
-    static const uint8_t want[] = {43u, 0u, 0u, 0u, 0xABu, 0xCDu, 0x5Au, 0x07u};
+    static const embed_u8 want[] = {43u, 0u, 0u, 0u, 0xABu, 0xCDu, 0x5Au, 0x07u};
     TEST_ASSERT_TRUE(idemip_cksum_valid(g_out, 8u));
-    TEST_ASSERT_TRUE((uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_out + 2, .width = MMGR_ENDIAN_16) !=
+    TEST_ASSERT_TRUE((embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_out + 2, .width = MMGR_ENDIAN_16) !=
                      0u);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_out + 2, .val = 0u, .width = MMGR_ENDIAN_16);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(want, g_out, sizeof want);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(want, g_out, EMBED_SIZEOF(want));
     // Sec 2.1 pads a name to 32 bits.
     TEST_ASSERT_EQUAL_UINT8(0u, ask_name("wlan0\0\0", 8u));
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_PROBE_NO_INTERFACE, ask_name("eth9", 4u));
@@ -437,7 +438,7 @@ void test_the_reply_to_a_query_by_name(void)
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(IDEMIP_ICMP_PROBE_NO_INTERFACE, ask_name("wlan", 4u), "the start of a name");
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_PROBE_NO_INTERFACE, ask_name("abcdefghijklmnopqrst", 20u));
     // An interface that lost its name has none, and an empty name finds none.
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, name_set(1u, NULL, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, name_set(1u, EMBED_NULL, 0u));
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_PROBE_NO_INTERFACE, ask_name("wlan0\0\0", 8u));
 }
 
@@ -460,7 +461,7 @@ void test_a_query_by_index(void)
 // RFC 8335 sec 2.1: "it MUST be padded with zeroes."
 void test_a_query_by_address(void)
 {
-    static const uint8_t none[16] = {9u, 9u, 9u, 9u};
+    static const embed_u8 none[16] = {9u, 9u, 9u, 9u};
     allow_everything();
     TEST_ASSERT_EQUAL_UINT8(0u, ask_address(EMBED_TRUE, IDEMIP_ICMP_PROBE_AFI_IP4, g_ip4[1], 4u));
     TEST_ASSERT_EQUAL_UINT8(0u, ask_address(EMBED_TRUE, IDEMIP_ICMP_PROBE_AFI_IP6, g_ip6, 16u));
@@ -480,13 +481,13 @@ void test_a_query_by_address(void)
                             ask_address(EMBED_TRUE, IDEMIP_ICMP_PROBE_AFI_IP6, g_local6, 16u));
     TEST_ASSERT_EQUAL_HEX8(0u, g_out[7]);
     // RFC 4862 sec 2: a tentative address "is not considered assigned to an interface in the traditional sense".
-    static const uint8_t tentative[16] = {0x20u, 0x01u, 0x0Du, 0xB8u, 7u};
+    static const embed_u8 tentative[16] = {0x20u, 0x01u, 0x0Du, 0xB8u, 7u};
     addr6_add(1u, tentative, IDEMIP_NETIF_ADDR6_TENTATIVE);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_PROBE_NO_INTERFACE,
                             ask_address(EMBED_TRUE, IDEMIP_ICMP_PROBE_AFI_IP6, tentative, 16u));
     // The section has a deprecated address assigned, and RFC 4429 sec 1.3 an optimistic one.
     static const IdemIpNetifAddr6State assigned[2] = {IDEMIP_NETIF_ADDR6_DEPRECATED, IDEMIP_NETIF_ADDR6_OPTIMISTIC};
-    for (size_t i = 0u; i < 2u; i++)
+    for (embed_word i = 0u; i < 2u; i++)
     {
         IDEMIP_NETIF_IO(netif_mem)->addr6_args = (NetifAddr6Args){.addr = tentative, .index = 1u};
         Netif.remove_addr6(netif_mem);
@@ -496,7 +497,7 @@ void test_a_query_by_address(void)
     // An interface with no IPv4 address does not match 0.0.0.0.
     IDEMIP_NETIF_IO(netif_mem)->addr4_args = (NetifAddr4Args){.index = 1u};
     Netif.set_addr4(netif_mem);
-    static const uint8_t zero[4] = {0u};
+    static const embed_u8 zero[4] = {0u};
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_PROBE_NO_INTERFACE,
                             ask_address(EMBED_TRUE, IDEMIP_ICMP_PROBE_AFI_IP4, zero, 4u));
 }
@@ -505,14 +506,15 @@ void test_a_query_by_address(void)
 void test_a_query_about_a_second_address(void)
 {
 #if IDEMIP_IP4_ADDRESSES > 1u
-    static const uint8_t second[4] = {198u, 18u, 0u, 1u};
+    static const embed_u8 second[4] = {198u, 18u, 0u, 1u};
     // Explicit cast narrows the read to its width.
-    const uint32_t addr = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = second, .width = MMGR_ENDIAN_32);
+    const embed_u32 addr =
+        (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = second, .width = MMGR_ENDIAN_32);
     allow_everything();
     IDEMIP_NETIF_IO(netif_mem)->addr4_args = (NetifAddr4Args){.index = 1u};
     Netif.set_addr4(netif_mem);
     TEST_ASSERT_EQUAL_UINT8(0u, ask_index(2u));
-    TEST_ASSERT_EQUAL_HEX8(0u, g_out[7] & (uint8_t)IDEMIP_ICMP_PROBE_RUNS_IP4);
+    TEST_ASSERT_EQUAL_HEX8(0u, g_out[7] & (embed_u8)IDEMIP_ICMP_PROBE_RUNS_IP4);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_PROBE_NO_INTERFACE,
                             ask_address(EMBED_TRUE, IDEMIP_ICMP_PROBE_AFI_IP4, second, 4u));
     IDEMIP_NETIF_IO(netif_mem)->addr4_args = (NetifAddr4Args){.addr = addr, .mask = 0xFFFFFF00u, .index = 1u};
@@ -520,7 +522,7 @@ void test_a_query_about_a_second_address(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(netif_mem)->status);
     TEST_ASSERT_EQUAL_UINT8(0u, ask_address(EMBED_TRUE, IDEMIP_ICMP_PROBE_AFI_IP4, second, 4u));
     TEST_ASSERT_EQUAL_UINT8(0u, ask_index(2u));
-    TEST_ASSERT_EQUAL_HEX8(IDEMIP_ICMP_PROBE_RUNS_IP4, g_out[7] & (uint8_t)IDEMIP_ICMP_PROBE_RUNS_IP4);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_ICMP_PROBE_RUNS_IP4, g_out[7] & (embed_u8)IDEMIP_ICMP_PROBE_RUNS_IP4);
 #else
     TEST_IGNORE_MESSAGE("an interface has one address in this build");
 #endif
@@ -542,8 +544,8 @@ void test_the_three_bits_of_an_interface(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(netif_mem)->status);
     TEST_ASSERT_EQUAL_UINT8(0u, ask_index(2u));
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_ICMP_PROBE_ACTIVE, g_out[7]);
-    static const uint16_t down[2] = {IDEMIP_NETIF_FLAG_UP, IDEMIP_NETIF_FLAG_LINK_UP};
-    for (uint8_t i = 0u; i < 2u; i++)
+    static const embed_u16 down[2] = {IDEMIP_NETIF_FLAG_UP, IDEMIP_NETIF_FLAG_LINK_UP};
+    for (embed_u8 i = 0u; i < 2u; i++)
     {
         flags_set(0u, UP_FLAGS, 0u);
         flags_set(0u, 0u, down[i]);
@@ -554,20 +556,20 @@ void test_the_three_bits_of_an_interface(void)
 
 // --- sec 4, a neighbor ----------------------------------------------------------------
 
-static void arp_add(const uint8_t *ip, const uint8_t *mac)
+static void arp_add(const embed_u8 *ip, const embed_u8 *mac)
 {
     ArpTableIo *const io = IDEMIP_ARP_IO(arp_mem);
     io->now_ms = g_now;
     // Explicit cast narrows the read to its width.
     io->add_args =
-        (ArpAddArgs){.spa = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = ip, .width = MMGR_ENDIAN_32),
+        (ArpAddArgs){.spa = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = ip, .width = MMGR_ENDIAN_32),
                      .sha = mac,
                      .pro = IDEMIP_ARP_PRO_IPV4};
     ArpTable.add(arp_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
 }
 
-static void nd6_add(uint8_t index, const uint8_t *ip, const uint8_t *mac, IdemIpNd6State state)
+static void nd6_add(embed_u8 index, const embed_u8 *ip, const embed_u8 *mac, IdemIpNd6State state)
 {
     Nd6Io *const io = IDEMIP_ND6_IO(nd6_mem[index]);
     io->neighbor_args = (Nd6NeighborArgs){.addr = ip, .lladdr = mac, .state = state};
@@ -579,7 +581,7 @@ static void nd6_add(uint8_t index, const uint8_t *ip, const uint8_t *mac, IdemIp
 // states, so a row that waits for its REPLY is Incomplete and a whole one is Reachable.
 void test_the_state_of_an_arp_row(void)
 {
-    static const uint8_t waits[4] = {192u, 0u, 2u, 77u};
+    static const embed_u8 waits[4] = {192u, 0u, 2u, 77u};
     allow_everything();
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_PROBE_NO_ENTRY,
                             ask_address(EMBED_FALSE, IDEMIP_ICMP_PROBE_AFI_IP4, g_peer4, 4u));
@@ -587,7 +589,7 @@ void test_the_state_of_an_arp_row(void)
     ArpTableIo *const io = IDEMIP_ARP_IO(arp_mem);
     // Explicit cast narrows the read to its width.
     io->queue_args = (ArpQueueArgs){
-        .ip = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = waits, .width = MMGR_ENDIAN_32),
+        .ip = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = waits, .width = MMGR_ENDIAN_32),
         .desc = 1u,
         .len = 60u};
     ArpTable.queue(arp_mem);
@@ -608,7 +610,7 @@ static void nd6_no_answer(void)
 {
     Nd6Io *const io = IDEMIP_ND6_IO(nd6_mem[1]);
     nd6_add(1u, g_peer6, g_peer_mac, IDEMIP_ND6_PROBE);
-    for (uint32_t i = 0u; i < 20u; i++)
+    for (embed_u32 i = 0u; i < 20u; i++)
     {
         io->tick_args.now_ms += 5000u;
         Nd6.tick(nd6_mem[1]);
@@ -632,10 +634,10 @@ void test_the_state_of_a_neighbor_cache_entry(void)
     allow_everything();
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_PROBE_NO_ENTRY,
                             ask_address(EMBED_FALSE, IDEMIP_ICMP_PROBE_AFI_IP6, g_peer6, 16u));
-    for (size_t i = 0u; i < sizeof cases / sizeof cases[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(cases) / EMBED_SIZEOF(cases[0]); i++)
     {
         Nd6.clear(nd6_mem[1]);
-        nd6_add(1u, g_peer6, (cases[i].nd6 == IDEMIP_ND6_INCOMPLETE) ? NULL : g_peer_mac, cases[i].nd6);
+        nd6_add(1u, g_peer6, (cases[i].nd6 == IDEMIP_ND6_INCOMPLETE) ? EMBED_NULL : g_peer_mac, cases[i].nd6);
         TEST_ASSERT_EQUAL_UINT8(0u, ask_address(EMBED_FALSE, IDEMIP_ICMP_PROBE_AFI_IP6, g_peer6, 16u));
         TEST_ASSERT_EQUAL_HEX8(cases[i].state << 5, g_out[7]);
     }
@@ -662,7 +664,7 @@ void test_a_neighbor_by_its_link_address(void)
     allow_everything();
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_PROBE_NO_ENTRY,
                             ask_address(EMBED_FALSE, IDEMIP_ICMP_PROBE_AFI_MAC48, g_peer_mac, 6u));
-    nd6_add(0u, g_local6, NULL, IDEMIP_ND6_INCOMPLETE);
+    nd6_add(0u, g_local6, EMBED_NULL, IDEMIP_ND6_INCOMPLETE);
     nd6_add(0u, g_peer6, g_peer_mac, IDEMIP_ND6_STALE);
     TEST_ASSERT_EQUAL_UINT8(0u, ask_address(EMBED_FALSE, IDEMIP_ICMP_PROBE_AFI_MAC48, g_peer_mac, 6u));
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_PROBE_STATE_STALE << 5, g_out[7]);
@@ -684,7 +686,7 @@ void test_a_neighbor_by_its_link_address(void)
 // RFC 8335 sec 3: "If Code is not equal to 0, this field MUST be set to 0 and ignored upon receipt."
 void test_a_malformed_query(void)
 {
-    static const uint8_t pad[8] = {0u, 6u, 6u, 0u, 1u, 2u, 3u, 4u};
+    static const embed_u8 pad[8] = {0u, 6u, 6u, 0u, 1u, 2u, 3u, 4u};
     allow_everything();
     // "does not include an ICMP Extension Structure"
     request_begin(EMBED_TRUE);
@@ -712,9 +714,9 @@ void test_a_malformed_query(void)
     // "The query is otherwise malformed."
     static const struct
     {
-        uint8_t c_type;
-        uint8_t len;
-        const uint8_t *payload;
+        embed_u8 c_type;
+        embed_u8 len;
+        const embed_u8 *payload;
     } bad[] = {
         {0u, 4u, pad},                      // a C-Type that sec 2.1 does not have
         {4u, 4u, pad},                      // another one
@@ -726,7 +728,7 @@ void test_a_malformed_query(void)
         {IDEMIP_PROBE_BY_ADDRESS, 4u, pad}, // an address past the object
         {IDEMIP_PROBE_BY_ADDRESS, 8u, pad}, // the same
     };
-    for (size_t i = 0u; i < sizeof bad / sizeof bad[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(bad) / EMBED_SIZEOF(bad[0]); i++)
     {
         request_begin(EMBED_TRUE);
         object_add(3u, bad[i].c_type, bad[i].payload, bad[i].len);
@@ -752,8 +754,8 @@ void test_the_extension_structure_of_a_query(void)
     allow_everything();
     request_begin(EMBED_TRUE);
     object_add(3u, IDEMIP_PROBE_BY_NAME, "eth0", 4u);
-    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + 10, .val = idemip_cksum(g_msg + 8, g_len - 8u),
-               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + 10,
+               .val = idemip_cksum(g_msg + 8, (embed_word)(g_len - 8u)), .width = MMGR_ENDIAN_16);
     TEST_ASSERT_EQUAL_UINT8(0u, hear());
     g_msg[10] ^= 1u;
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_PROBE_MALFORMED, hear());
@@ -782,12 +784,12 @@ void test_a_name_is_of_one_interface(void)
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, NAME_SET(0u, "eth0"), "an interface can keep its name");
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, NAME_SET(0u, "eth1"));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, NAME_SET(1u, "eth0"));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, name_set(0u, NULL, 0u));
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, name_set(1u, NULL, 0u), "two interfaces can have no name");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, name_set(0u, EMBED_NULL, 0u));
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, name_set(1u, EMBED_NULL, 0u), "two interfaces can have no name");
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, NAME_SET(0u, "0123456789abcdef"));
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, NAME_SET(0u, "0123456789abcdefg"));
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, NAME_SET(0u, ""));
-    IDEMIP_ICMP_PROBE_IO(probe)->if_args = (IcmpProbeIfArgs){.name = (const uint8_t *)"\0a", .name_len = 2u};
+    IDEMIP_ICMP_PROBE_IO(probe)->if_args = (IcmpProbeIfArgs){.name = (const embed_u8 *)"\0a", .name_len = 2u};
     IcmpProbe.if_set(probe);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ICMP_PROBE_IO(probe)->status);
     IDEMIP_ICMP_PROBE_IO(probe)->if_args = (IcmpProbeIfArgs){.index = IDEMIP_NETIF_COUNT};
@@ -807,27 +809,27 @@ void test_a_call_that_cannot_be_judged_is_refused(void)
     {
         io->recv_args = good;
         io->recv_args.now_ms += 1000u;
-        io->recv_args.msg = (i == 0) ? NULL : good.msg;
-        io->recv_args.src = (i == 1) ? NULL : good.src;
-        io->recv_args.dst = (i == 2) ? NULL : good.dst;
-        io->recv_args.out = (i == 3) ? NULL : good.out;
+        io->recv_args.msg = (i == 0) ? EMBED_NULL : good.msg;
+        io->recv_args.src = (i == 1) ? EMBED_NULL : good.src;
+        io->recv_args.dst = (i == 2) ? EMBED_NULL : good.dst;
+        io->recv_args.out = (i == 3) ? EMBED_NULL : good.out;
         io->recv_args.len = (i == 4) ? 7u : good.len;
         io->recv_args.out_cap = (i == 5) ? 7u : good.out_cap;
         io->recv_args.ip_version = (i == 6) ? 5u : 4u;
         IcmpProbe.recv(probe);
         TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
-        TEST_ASSERT_EQUAL_size_t(0u, io->out_len);
+        TEST_ASSERT_EQUAL_UINT(0u, io->out_len);
     }
-    void (*const entries[])(uint8_t *) = {IcmpProbe.bind,   IcmpProbe.if_set, IcmpProbe.set,
-                                          IcmpProbe.permit, IcmpProbe.recv,   IcmpProbe.request};
+    void (*const entries[])(embed_u8 *) = {IcmpProbe.bind,   IcmpProbe.if_set, IcmpProbe.set,
+                                           IcmpProbe.permit, IcmpProbe.recv,   IcmpProbe.request};
     mmgr_buf_zero(probe, IDEMIP_ICMP_PROBE_BORROW);
-    IcmpProbe.clear(NULL);
-    for (size_t i = 0u; i < sizeof entries / sizeof entries[0]; i++)
+    IcmpProbe.clear(EMBED_NULL);
+    for (embed_word i = 0u; i < EMBED_SIZEOF(entries) / EMBED_SIZEOF(entries[0]); i++)
     {
         io->status = IDEMIP_OK;
         entries[i](probe);
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "a borrow with no clear");
-        entries[i](NULL);
+        entries[i](EMBED_NULL);
     }
 }
 
@@ -857,7 +859,7 @@ void test_a_row_by_its_place(void)
     ArpTable.get(arp_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, arp->status);
     TEST_ASSERT_EQUAL_HEX32(
-        (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_peer4, .width = MMGR_ENDIAN_32), arp->ip);
+        (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_peer4, .width = MMGR_ENDIAN_32), arp->ip);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_peer_mac, arp->mac, 6u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ARP_STATE_STABLE, arp->state);
     arp->get_args.index++;
@@ -870,7 +872,7 @@ void test_a_row_by_its_place(void)
     arp->status = IDEMIP_OK;
     ArpTable.get(arp_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, arp->status);
-    ArpTable.get(NULL);
+    ArpTable.get(EMBED_NULL);
 
     Nd6Io *const nd = IDEMIP_ND6_IO(nd6_mem[0]);
     nd6_add(0u, g_peer6, g_peer_mac, IDEMIP_ND6_STALE);
@@ -889,7 +891,7 @@ void test_a_row_by_its_place(void)
     nd->status = IDEMIP_OK;
     Nd6.neighbor_get(nd6_mem[0]);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, nd->status);
-    Nd6.neighbor_get(NULL);
+    Nd6.neighbor_get(EMBED_NULL);
 }
 
 // --- a request of this node ---------------------------------------------------------------
@@ -910,7 +912,7 @@ void test_a_request_that_this_node_sends(void)
     allow_everything();
     arp_add(g_peer4, g_peer_mac);
     const IcmpProbeRequestArgs cases[] = {
-        {.target = (const uint8_t *)"wlan0", .target_len = 5u, .kind = IDEMIP_PROBE_BY_NAME, .local = EMBED_TRUE},
+        {.target = (const embed_u8 *)"wlan0", .target_len = 5u, .kind = IDEMIP_PROBE_BY_NAME, .local = EMBED_TRUE},
         {.if_index = 2u, .kind = IDEMIP_PROBE_BY_INDEX, .local = EMBED_TRUE},
         {.target = g_ip6,
          .target_len = 16u,
@@ -919,14 +921,14 @@ void test_a_request_that_this_node_sends(void)
          .local = EMBED_TRUE},
         {.target = g_peer_mac, .target_len = 6u, .afi = IDEMIP_ICMP_PROBE_AFI_802, .kind = IDEMIP_PROBE_BY_ADDRESS},
     };
-    static const size_t lens[] = {24u, 20u, 36u, 28u};
+    static const embed_word lens[] = {24u, 20u, 36u, 28u};
     IcmpProbeIo *const io = IDEMIP_ICMP_PROBE_IO(probe);
-    for (size_t i = 0u; i < 4u; i++)
+    for (embed_word i = 0u; i < 4u; i++)
     {
-        for (uint8_t version = 4u; version <= 6u; version += 2u)
+        for (embed_u8 version = 4u; version <= 6u; version += 2u)
         {
             // Explicit cast narrows the read to its width.
-            fill_bytes(g_msg, 0xEEu, sizeof g_msg);
+            fill_bytes(g_msg, 0xEEu, EMBED_SIZEOF(g_msg));
             io->request_args = cases[i];
             io->request_args.out = g_msg;
             io->request_args.out_cap = lens[i];
@@ -937,21 +939,21 @@ void test_a_request_that_this_node_sends(void)
             io->request_args.dst = g_ip6;
             IcmpProbe.request(probe);
             TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
-            TEST_ASSERT_EQUAL_size_t(lens[i], io->out_len);
+            TEST_ASSERT_EQUAL_UINT(lens[i], io->out_len);
             TEST_ASSERT_EQUAL_HEX8(0xEEu, g_msg[lens[i]]);
             TEST_ASSERT_EQUAL_UINT8((version == 4u) ? 42u : 160u, g_msg[0]);
             TEST_ASSERT_EQUAL_UINT8(0u, g_msg[1]);
             TEST_ASSERT_EQUAL_HEX8(cases[i].local ? 1u : 0u, g_msg[7]);
-            TEST_ASSERT_TRUE((uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_msg + 10,
-                                                  .width = MMGR_ENDIAN_16) != 0u &&
-                             idemip_cksum_valid(g_msg + 8, lens[i] - 8u));
+            TEST_ASSERT_TRUE((embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_msg + 10,
+                                                   .width = MMGR_ENDIAN_16) != 0u &&
+                             idemip_cksum_valid(g_msg + 8, (embed_word)(lens[i] - 8u)));
             if (version == 4u)
             {
                 TEST_ASSERT_TRUE(idemip_cksum_valid(g_msg, lens[i]));
             }
             else
             {
-                const uint16_t sum = idemip_icmp6_cksum(g_msg);
+                const embed_u16 sum = idemip_icmp6_cksum(g_msg);
                 EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + 2, .val = 0u, .width = MMGR_ENDIAN_16);
                 TEST_ASSERT_EQUAL_HEX16(idemip_icmp6_cksum_compute(g_msg, lens[i], g_peer6, g_ip6), sum);
             }
@@ -960,20 +962,20 @@ void test_a_request_that_this_node_sends(void)
             g_now += 1000u;
             TEST_ASSERT_EQUAL_UINT8(0u, hear_from(version, (version == 4u) ? g_peer4 : g_peer6, 0u, EMBED_FALSE));
             TEST_ASSERT_EQUAL_UINT8((version == 4u) ? 43u : 161u, g_out[0]);
-            TEST_ASSERT_EQUAL_HEX16(0x1234u, (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_out + 4,
-                                                                  .width = MMGR_ENDIAN_16));
+            TEST_ASSERT_EQUAL_HEX16(0x1234u, (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_out + 4,
+                                                                   .width = MMGR_ENDIAN_16));
             TEST_ASSERT_EQUAL_UINT8(9u, g_out[6]);
             if (version == 6u)
             {
-                const uint16_t sum = idemip_icmp6_cksum(g_out);
+                const embed_u16 sum = idemip_icmp6_cksum(g_out);
                 EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_out + 2, .val = 0u, .width = MMGR_ENDIAN_16);
                 TEST_ASSERT_EQUAL_HEX16(idemip_icmp6_cksum_compute(g_out, 8u, g_ip6, g_peer6), sum);
             }
             // One octet less has no place for it.
-            io->request_args.out_cap = lens[i] - 1u;
+            io->request_args.out_cap = (embed_word)((embed_word)lens[i] - 1u);
             IcmpProbe.request(probe);
             TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
-            TEST_ASSERT_EQUAL_size_t(0u, io->out_len);
+            TEST_ASSERT_EQUAL_UINT(0u, io->out_len);
         }
     }
 }
@@ -983,7 +985,7 @@ void test_a_request_that_no_node_may_send(void)
 {
     const IcmpProbeRequestArgs good = {.out = g_msg,
                                        .target = g_ip4[0],
-                                       .out_cap = sizeof g_msg,
+                                       .out_cap = EMBED_SIZEOF(g_msg),
                                        .target_len = 4u,
                                        .afi = IDEMIP_ICMP_PROBE_AFI_IP4,
                                        .kind = IDEMIP_PROBE_BY_ADDRESS,
@@ -995,9 +997,9 @@ void test_a_request_that_no_node_may_send(void)
         *args = good;
         args->kind = (i == 1) ? IDEMIP_PROBE_BY_NAME : (i == 2) ? IDEMIP_PROBE_BY_INDEX : args->kind;
         args->kind = (i == 3) ? (IdemIpProbeKind)0 : (i == 4) ? (IdemIpProbeKind)4 : args->kind;
-        args->target = (i == 5) ? NULL : args->target;
+        args->target = (i == 5) ? EMBED_NULL : args->target;
         args->target_len = (i == 6) ? 0u : args->target_len;
-        args->out = (i == 7) ? NULL : args->out;
+        args->out = (i == 7) ? EMBED_NULL : args->out;
         args->ip_version = (i == 8) ? 5u : (i == 9) ? 6u : 4u; // ICMPv6 needs the addresses of its checksum
         IcmpProbe.request(probe);
         TEST_ASSERT_EQUAL_INT((i == 0) ? IDEMIP_OK : IDEMIP_ERR, io->status);
@@ -1011,10 +1013,10 @@ void test_a_request_that_no_node_may_send(void)
 
 // --- the path of a frame --------------------------------------------------------------------
 
-static uint8_t g_frame[256];
-static uint8_t g_reply_frame[128];
+static embed_u8 g_frame[256];
+static embed_u8 g_reply_frame[128];
 
-static void dispatch_up(uint8_t *with)
+static void dispatch_up(embed_u8 *with)
 {
     idemip_test_borrow(&work, IDEMIP_DISPATCH_BORROW, idemip_owner_dispatch);
     idemip_test_borrow(&vlan_mem, IDEMIP_VLAN_BORROW, idemip_owner_vlan);
@@ -1047,26 +1049,26 @@ static void dispatch_up(uint8_t *with)
 }
 
 // The message in a frame for this node. Its type is of the version, and its checksum is good.
-static const DispatchIo *frame_in(uint8_t version, uint8_t type, const uint8_t *dst)
+static const DispatchIo *frame_in(embed_u8 version, embed_u8 type, const embed_u8 *dst)
 {
-    fill_bytes(g_frame, 0u, sizeof g_frame);
-    fill_bytes(g_reply_frame, 0u, sizeof g_reply_frame);
+    fill_bytes(g_frame, 0u, EMBED_SIZEOF(g_frame));
+    fill_bytes(g_reply_frame, 0u, EMBED_SIZEOF(g_reply_frame));
     idemip_eth_build(g_frame, g_mac[0], g_peer_mac,
-                     (uint16_t)((version == 4u) ? IDEMIP_ETHERTYPE_IPV4 : IDEMIP_ETHERTYPE_IPV6));
-    uint8_t *const ip = g_frame + IDEMIP_ETH_OFF_PAYLOAD;
-    const size_t hdr_len = (version == 4u) ? 20u : 40u;
+                     (embed_u16)((version == 4u) ? IDEMIP_ETHERTYPE_IPV4 : IDEMIP_ETHERTYPE_IPV6));
+    embed_u8 *const ip = g_frame + IDEMIP_ETH_OFF_PAYLOAD;
+    const embed_word hdr_len = (version == 4u) ? 20u : 40u;
     g_msg[0] = type;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + 2, .val = 0u, .width = MMGR_ENDIAN_16);
     if (version == 4u)
     {
         // Explicit cast narrows the read to its width.
         const IdemIpIp4Fields fields = {
-            .total_len = (uint16_t)(hdr_len + g_len),
+            .total_len = (embed_u16)(hdr_len + g_len),
             .id = 1u,
             .ttl = 64u,
             .proto = IDEMIP_IP4_PROTO_ICMP,
-            .src = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_peer4, .width = MMGR_ENDIAN_32),
-            .dst = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = dst, .width = MMGR_ENDIAN_32)};
+            .src = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_peer4, .width = MMGR_ENDIAN_32),
+            .dst = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = dst, .width = MMGR_ENDIAN_32)};
         idemip_ip4_build(ip, &fields);
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + 2, .val = idemip_cksum(g_msg, g_len),
                    .width = MMGR_ENDIAN_16);
@@ -1074,7 +1076,7 @@ static const DispatchIo *frame_in(uint8_t version, uint8_t type, const uint8_t *
     else
     {
         ip[0] = 0x60u;
-        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ip + 4, .val = (uint16_t)g_len, .width = MMGR_ENDIAN_16);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ip + 4, .val = (embed_u16)g_len, .width = MMGR_ENDIAN_16);
         ip[6] = 58u;
         ip[7] = 64u;
         EMBED_CALL(memor.cpy, MemoriaCfg, .dst = ip + 8, .src = g_peer6, .bytes = 16u);
@@ -1086,9 +1088,9 @@ static const DispatchIo *frame_in(uint8_t version, uint8_t type, const uint8_t *
     DispatchIo *const io = IDEMIP_DISPATCH_IO(work);
     g_now += 1000u;
     io->input_args = (DispatchInputArgs){.frame = g_frame,
-                                         .len = IDEMIP_ETH_OFF_PAYLOAD + hdr_len + g_len,
+                                         .len = (embed_u16)(IDEMIP_ETH_OFF_PAYLOAD + hdr_len + g_len),
                                          .out = g_reply_frame,
-                                         .out_cap = sizeof g_reply_frame,
+                                         .out_cap = EMBED_SIZEOF(g_reply_frame),
                                          .now_ms = g_now,
                                          .desc = IDEMIP_DISPATCH_DESC_NONE};
     Dispatch.input(work);
@@ -1096,7 +1098,7 @@ static const DispatchIo *frame_in(uint8_t version, uint8_t type, const uint8_t *
     return io;
 }
 
-static uint32_t type_count(uint8_t version, uint8_t type, embed_bool out)
+static embed_u32 type_count(embed_u8 version, embed_u8 type, embed_bool out)
 {
     IDEMIP_STATS_IO(stats_mem)->icmp_args = (StatsIcmpArgs){.ip_version = version, .type = type, .out = out};
     Stats.icmp_read(stats_mem);
@@ -1108,17 +1110,17 @@ void test_a_frame_with_a_request_gets_a_reply(void)
 {
     allow_everything();
     dispatch_up(probe);
-    for (uint8_t version = 4u; version <= 6u; version += 2u)
+    for (embed_u8 version = 4u; version <= 6u; version += 2u)
     {
-        const uint8_t *const dst = (version == 4u) ? g_ip4[0] : g_ip6;
-        const uint8_t ask = (version == 4u) ? IDEMIP_ICMP_EXT_ECHO : IDEMIP_ICMP6_EXT_ECHO;
+        const embed_u8 *const dst = (version == 4u) ? g_ip4[0] : g_ip6;
+        const embed_u8 ask = (version == 4u) ? IDEMIP_ICMP_EXT_ECHO : IDEMIP_ICMP6_EXT_ECHO;
         request_begin(EMBED_TRUE);
         object_add(3u, IDEMIP_PROBE_BY_NAME, "eth0", 4u);
         const DispatchIo *const io = frame_in(version, ask, dst);
         TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_SEND | IDEMIP_DISPATCH_ACT_PROBE | IDEMIP_DISPATCH_ACT_DELIVER,
                                 io->act);
         TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_ICMP, io->pcb_kind);
-        TEST_ASSERT_EQUAL_size_t(8u, io->out_len);
+        TEST_ASSERT_EQUAL_UINT(8u, io->out_len);
         TEST_ASSERT_EQUAL_UINT8(ask + 1u, g_reply_frame[0]);
         TEST_ASSERT_EQUAL_HEX8(0x07u, g_reply_frame[7]);
         if (version == 4u)
@@ -1127,14 +1129,14 @@ void test_a_frame_with_a_request_gets_a_reply(void)
         }
         else
         {
-            const uint16_t sum = idemip_icmp6_cksum(g_reply_frame);
+            const embed_u16 sum = idemip_icmp6_cksum(g_reply_frame);
             EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_reply_frame + 2, .val = 0u, .width = MMGR_ENDIAN_16);
             TEST_ASSERT_EQUAL_HEX16(idemip_icmp6_cksum_compute(g_reply_frame, 8u, g_ip6, g_peer6), sum);
         }
         TEST_ASSERT_EQUAL_UINT32(1u, type_count(version, ask, EMBED_FALSE) * IDEMIP_ENABLE_ICMP_MSG_STATS +
                                          !IDEMIP_ENABLE_ICMP_MSG_STATS);
         TEST_ASSERT_EQUAL_UINT32(1u,
-                                 type_count(version, (uint8_t)(ask + 1u), EMBED_TRUE) * IDEMIP_ENABLE_ICMP_MSG_STATS +
+                                 type_count(version, (embed_u8)(ask + 1u), EMBED_TRUE) * IDEMIP_ENABLE_ICMP_MSG_STATS +
                                      !IDEMIP_ENABLE_ICMP_MSG_STATS);
         // An echo of RFC 792 or RFC 4443 is not one of these replies.
         g_len = 12u;
@@ -1142,15 +1144,15 @@ void test_a_frame_with_a_request_gets_a_reply(void)
         TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_SEND | IDEMIP_DISPATCH_ACT_DELIVER, echo->act);
         // The answer to a request of this node goes to the user. One with no eight octets is not whole.
         g_len = 8u;
-        const DispatchIo *const answer = frame_in(version, (uint8_t)(ask + 1u), dst);
+        const DispatchIo *const answer = frame_in(version, (embed_u8)(ask + 1u), dst);
         TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_USER | IDEMIP_DISPATCH_ACT_DELIVER, answer->act);
         TEST_ASSERT_EQUAL_HEX8(ask + 1u, g_frame[answer->payload_off]);
-        TEST_ASSERT_EQUAL_size_t(8u, answer->payload_len);
+        TEST_ASSERT_EQUAL_UINT(8u, answer->payload_len);
         g_len = 8u;
-        const DispatchIo *const unknown = frame_in(version, (uint8_t)(ask + 2u), dst);
+        const DispatchIo *const unknown = frame_in(version, (embed_u8)(ask + 2u), dst);
         TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_DROP, unknown->act);
         TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NO_PCB, unknown->drop);
-        for (uint8_t type = ask; type <= ask + 1u; type++)
+        for (embed_u8 type = ask; type <= ask + 1u; type++)
         {
             g_len = 6u;
             const DispatchIo *const cut = frame_in(version, type, dst);
@@ -1163,21 +1165,21 @@ void test_a_frame_with_a_request_gets_a_reply(void)
 // "The node does not recognize ICMP Extended Echo Request messages", and a request that the policy refuses.
 void test_a_frame_with_a_request_that_gets_none(void)
 {
-    static const uint8_t subnet[4] = {192u, 0u, 2u, 255u};
+    static const embed_u8 subnet[4] = {192u, 0u, 2u, 255u};
     allow_everything();
     for (int i = 0; i < 3; i++)
     {
-        dispatch_up((i == 0) ? NULL : probe);
+        dispatch_up((i == 0) ? EMBED_NULL : probe);
         if (i == 2)
         {
             options(EMBED_FALSE, EMBED_TRUE, EMBED_TRUE);
         }
-        for (uint8_t version = 4u; version <= 6u; version += 2u)
+        for (embed_u8 version = 4u; version <= 6u; version += 2u)
         {
             request_begin(EMBED_TRUE);
             object_add(3u, IDEMIP_PROBE_BY_NAME, "eth0", 4u);
-            const uint8_t *const dst = (version == 4u) ? g_ip4[0] : g_ip6;
-            const uint8_t ask = (version == 4u) ? IDEMIP_ICMP_EXT_ECHO : IDEMIP_ICMP6_EXT_ECHO;
+            const embed_u8 *const dst = (version == 4u) ? g_ip4[0] : g_ip6;
+            const embed_u8 ask = (version == 4u) ? IDEMIP_ICMP_EXT_ECHO : IDEMIP_ICMP6_EXT_ECHO;
             const DispatchIo *io = frame_in(version, ask, (i == 1 && version == 4u) ? subnet : dst);
             if (i == 1 && version == 6u)
             {
@@ -1187,7 +1189,7 @@ void test_a_frame_with_a_request_that_gets_none(void)
             TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NO_PCB, io->drop);
             if (i == 0)
             {
-                io = frame_in(version, (uint8_t)(ask + 1u), dst);
+                io = frame_in(version, (embed_u8)(ask + 1u), dst);
                 TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_DROP, io->act);
             }
         }

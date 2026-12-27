@@ -14,21 +14,21 @@
 #include <unity.h>
 
 // The working sets, on eight octets so their words are aligned.
-static uint64_t g_work[IDEMIP_SLH_DSA_WORK_BYTES / 8u];
-static uint64_t g_sha256[(IDEMIP_SHA256_STREAM_BYTES + 7u) / 8u];
-#define WORK ((uint8_t *)(void *)g_work)
-#define SHA256 ((uint8_t *)(void *)g_sha256)
+static embed_u64 g_work[IDEMIP_SLH_DSA_WORK_BYTES / 8u];
+static embed_u64 g_sha256[(IDEMIP_SHA256_STREAM_BYTES + 7u) / 8u];
+#define WORK ((embed_u8 *)(void *)g_work)
+#define SHA256 ((embed_u8 *)(void *)g_sha256)
 
-static uint8_t g_key[IDEMIP_SLH_DSA_PUBLIC_MAX];
-static uint8_t g_secret[IDEMIP_SLH_DSA_SECRET_MAX];
-static uint8_t g_signature[IDEMIP_SLH_DSA_SIGNATURE_MAX];
-static uint8_t g_other[IDEMIP_SLH_DSA_SIGNATURE_MAX];
-static uint8_t g_message[512];
-static uint8_t g_context[256];
+static embed_u8 g_key[IDEMIP_SLH_DSA_PUBLIC_MAX];
+static embed_u8 g_secret[IDEMIP_SLH_DSA_SECRET_MAX];
+static embed_u8 g_signature[IDEMIP_SLH_DSA_SIGNATURE_MAX];
+static embed_u8 g_other[IDEMIP_SLH_DSA_SIGNATURE_MAX];
+static embed_u8 g_message[512];
+static embed_u8 g_context[256];
 
 // The number of the next draw, and the count of the draws that are left.
-static uint32_t g_draw;
-static uint32_t g_left;
+static embed_u32 g_draw;
+static embed_u32 g_left;
 
 void setUp(void)
 {
@@ -40,15 +40,15 @@ void tearDown(void)
 {
 }
 
-static void fill(uint8_t *out, uint32_t count, size_t len)
+static void fill(embed_u8 *out, embed_u32 count, embed_word len)
 {
-    for (uint32_t at = 0u; at < len; at++)
+    for (embed_u32 at = 0u; at < len; at++)
     {
-        out[at] = (uint8_t)((at * 5u) + (count * 31u) + ((at * count) >> 3));
+        out[at] = (embed_u8)((at * 5u) + (count * 31u) + ((at * count) >> 3));
     }
 }
 
-static embed_bool draw(uint8_t *out, size_t len)
+static embed_bool draw(embed_u8 *out, embed_word len)
 {
     if (g_left == 0u)
     {
@@ -60,26 +60,26 @@ static embed_bool draw(uint8_t *out, size_t len)
     return EMBED_TRUE;
 }
 
-static void set_octets(void *at, uint8_t value, size_t len)
+static void set_octets(void *at, embed_u8 value, embed_word len)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = at, .val = value, .bytes = len);
 }
 
 // The octets are all @p value.
-static embed_bool all(const uint8_t *at, uint8_t value, size_t len)
+static embed_bool all(const embed_u8 *at, embed_u8 value, embed_word len)
 {
-    uint8_t differs = 0u;
-    for (size_t index = 0u; index < len; index++)
+    embed_u8 differs = 0u;
+    for (embed_word index = 0u; index < len; index++)
     {
-        differs |= (uint8_t)(at[index] ^ value);
+        differs |= (embed_u8)(at[index] ^ value);
     }
     return (embed_bool)(differs == 0u);
 }
 
 // SHA-256 of the two keys and of @p signature_len octets of the signature.
-static void expect(const char *digest, const SlhDsaSizes *sizes, size_t signature_len)
+static void expect(const char *digest, const SlhDsaSizes *sizes, embed_word signature_len)
 {
-    uint8_t expected[32];
+    embed_u8 expected[32];
     (void)from_hex(expected, digest);
     sha256.begin(SHA256);
     sha256.take(SHA256, g_key, sizes->public_len);
@@ -125,10 +125,10 @@ static const char *const KEYS[IDEMIP_SLH_DSA_SETS] = {
 // currently held."
 void test_the_keys(void)
 {
-    for (uint32_t set = 0u; set < IDEMIP_SLH_DSA_SETS; set++)
+    for (embed_u32 set = 0u; set < IDEMIP_SLH_DSA_SETS; set++)
     {
         const SlhDsaSizes *const sizes = slh_dsa.sizes(set);
-        const uint32_t len = sizes->public_len / 2u;
+        const embed_u32 len = sizes->public_len / 2u;
         const embed_bool slow = (embed_bool)((set & 1u) == 0u);
         if (slow && set != IDEMIP_SLH_DSA_SHA2_128S && set != IDEMIP_SLH_DSA_SHAKE_256S)
         {
@@ -143,8 +143,8 @@ void test_the_keys(void)
             continue;
         }
         TEST_ASSERT_TRUE(slh_dsa.check(WORK, set, g_secret, sizes->secret_len));
-        const uint32_t places[] = {0u, 2u * len, (4u * len) - 1u};
-        for (uint32_t at = 0u; at < sizeof places / sizeof places[0]; at++)
+        const embed_u32 places[] = {0u, 2u * len, (4u * len) - 1u};
+        for (embed_u32 at = 0u; at < EMBED_SIZEOF(places) / EMBED_SIZEOF(places[0]); at++)
         {
             g_secret[places[at]] ^= 1u;
             TEST_ASSERT_FALSE(slh_dsa.check(WORK, set, g_secret, sizes->secret_len));
@@ -155,11 +155,11 @@ void test_the_keys(void)
 
 typedef struct
 {
-    uint32_t set;
-    uint32_t form;
-    uint32_t hash;
-    uint32_t len;
-    uint32_t context_len;
+    embed_u32 set;
+    embed_u32 form;
+    embed_u32 hash;
+    embed_u32 len;
+    embed_u32 context_len;
     const char *digest; ///< SHA-256 of the public key, the private key and the signature
 } Row;
 
@@ -179,19 +179,19 @@ static const Row ROWS[] = {
     {11u, 0u, 0u, 333u, 255u, "b14fed9611fbe1e22c87c8ea875c2b535d592cf822937e3783d9785610dd6bf4"},
     {11u, 1u, 12u, 60u, 7u, "84c728793f50475715847c4c3decaf5f6cae004ee503e6e2d96842bb0a87a2b3"},
 };
-#define ROW_COUNT (sizeof ROWS / sizeof ROWS[0])
+#define ROW_COUNT (EMBED_SIZEOF(ROWS) / EMBED_SIZEOF(ROWS[0]))
 
 // The key pair and the signature of a row. The draws of a row start at 6 * row.
-static SlhDsaMessage sign_row(uint32_t row)
+static SlhDsaMessage sign_row(embed_u32 row)
 {
     const Row *const one = &ROWS[row];
     const SlhDsaSizes *const sizes = slh_dsa.sizes(one->set);
-    fill(g_message, (6u * row) + 4u, one->len);
-    fill(g_context, (6u * row) + 5u, one->context_len);
+    fill(g_message, (6u * row) + 4u, (embed_word)one->len);
+    fill(g_context, (6u * row) + 5u, (embed_word)one->context_len);
     const SlhDsaMessage message = {.octets = g_message,
-                                   .len = one->len,
-                                   .context = (one->context_len != 0u) ? g_context : NULL,
-                                   .context_len = one->context_len,
+                                   .len = (embed_u16)one->len,
+                                   .context = (one->context_len != 0u) ? g_context : EMBED_NULL,
+                                   .context_len = (embed_u16)one->context_len,
                                    .form = one->form,
                                    .hash = one->hash};
     g_draw = 6u * row;
@@ -200,7 +200,7 @@ static SlhDsaMessage sign_row(uint32_t row)
     return message;
 }
 
-static embed_bool verify(uint32_t set, const SlhDsaMessage *message)
+static embed_bool verify(embed_u32 set, const SlhDsaMessage *message)
 {
     const SlhDsaSizes *const sizes = slh_dsa.sizes(set);
     const embed_bool good =
@@ -276,10 +276,10 @@ static embed_bool verify(uint32_t set, const SlhDsaMessage *message)
 // FIPS 205 sec 8.3 Algorithm 16 steps 1 to 11. FIPS 205 sec 8.4 Algorithm 17 steps 1 to 25.
 void test_the_signatures_agree_with_openssl(void)
 {
-    for (uint32_t row = 0u; row < ROW_COUNT; row++)
+    for (embed_u32 row = 0u; row < ROW_COUNT; row++)
     {
         const SlhDsaMessage message = sign_row(row);
-        const uint32_t set = ROWS[row].set;
+        const embed_u32 set = ROWS[row].set;
         const SlhDsaSizes *const sizes = slh_dsa.sizes(set);
         expect(ROWS[row].digest, sizes, sizes->signature_len);
         TEST_ASSERT_TRUE(verify(set, &message));
@@ -291,7 +291,7 @@ void test_the_signatures_agree_with_openssl(void)
         TEST_ASSERT_FALSE(verify(set, &other));
         other = message;
         other.context = g_message;
-        other.context_len = (message.context_len == 0u) ? 1u : (message.context_len - 1u);
+        other.context_len = (embed_word)((message.context_len == 0u) ? 1u : (message.context_len - 1u));
         TEST_ASSERT_FALSE(verify(set, &other));
         if (message.len != 0u)
         {
@@ -305,9 +305,9 @@ void test_the_signatures_agree_with_openssl(void)
 void test_a_changed_signature(void)
 {
     const SlhDsaMessage message = sign_row(9u);
-    const uint32_t set = ROWS[9].set;
+    const embed_u32 set = ROWS[9].set;
     const SlhDsaSizes *const sizes = slh_dsa.sizes(set);
-    for (uint32_t at = 0u; at < sizes->signature_len; at += 1201u)
+    for (embed_u32 at = 0u; at < sizes->signature_len; at += 1201u)
     {
         g_signature[at] ^= 0x10u;
         TEST_ASSERT_FALSE(verify(set, &message));
@@ -316,7 +316,7 @@ void test_a_changed_signature(void)
     g_signature[sizes->signature_len - 1u] ^= 1u;
     TEST_ASSERT_FALSE(verify(set, &message));
     g_signature[sizes->signature_len - 1u] ^= 1u;
-    for (uint32_t at = 0u; at < sizes->public_len; at += 7u)
+    for (embed_u32 at = 0u; at < sizes->public_len; at += 7u)
     {
         g_key[at] ^= 0x10u;
         TEST_ASSERT_FALSE(verify(set, &message));
@@ -355,42 +355,42 @@ void test_a_changed_signature(void)
 void test_the_random_octets(void)
 {
     const SlhDsaMessage message = sign_row(9u);
-    const uint32_t set = ROWS[9].set;
+    const embed_u32 set = ROWS[9].set;
     const SlhDsaSizes *const sizes = slh_dsa.sizes(set);
     TEST_ASSERT_TRUE(slh_dsa.sign(WORK, set, draw, g_secret, sizes->secret_len, &message, g_other));
     TEST_ASSERT_FALSE(span.eq(g_other, g_signature, sizes->signature_len));
 
     g_left = 0u;
-    set_octets(g_other, 0xA5u, sizeof g_other);
+    set_octets(g_other, 0xA5u, EMBED_SIZEOF(g_other));
     TEST_ASSERT_FALSE(slh_dsa.sign(WORK, set, draw, g_secret, sizes->secret_len, &message, g_other));
-    TEST_ASSERT_TRUE(all(g_other, 0xA5u, sizeof g_other));
-    set_octets(g_key, 0xA5u, sizeof g_key);
-    set_octets(g_secret, 0xA5u, sizeof g_secret);
-    for (uint32_t count = 0u; count < 3u; count++)
+    TEST_ASSERT_TRUE(all(g_other, 0xA5u, EMBED_SIZEOF(g_other)));
+    set_octets(g_key, 0xA5u, EMBED_SIZEOF(g_key));
+    set_octets(g_secret, 0xA5u, EMBED_SIZEOF(g_secret));
+    for (embed_u32 count = 0u; count < 3u; count++)
     {
         g_left = count;
         TEST_ASSERT_FALSE(slh_dsa.generate(WORK, set, draw, g_key, g_secret));
-        TEST_ASSERT_TRUE(all(g_key, 0xA5u, sizeof g_key));
-        TEST_ASSERT_TRUE(all(g_secret, 0xA5u, sizeof g_secret));
+        TEST_ASSERT_TRUE(all(g_key, 0xA5u, EMBED_SIZEOF(g_key)));
+        TEST_ASSERT_TRUE(all(g_secret, 0xA5u, EMBED_SIZEOF(g_secret)));
     }
 }
 
-static void refuse_message(uint32_t set, const SlhDsaMessage *message)
+static void refuse_message(embed_u32 set, const SlhDsaMessage *message)
 {
     const SlhDsaSizes *const sizes = slh_dsa.sizes(set);
-    set_octets(g_other, 0xA5u, sizeof g_other);
+    set_octets(g_other, 0xA5u, EMBED_SIZEOF(g_other));
     TEST_ASSERT_FALSE(slh_dsa.sign(WORK, set, draw, g_secret, sizes->secret_len, message, g_other));
-    TEST_ASSERT_TRUE(all(g_other, 0xA5u, sizeof g_other));
+    TEST_ASSERT_TRUE(all(g_other, 0xA5u, EMBED_SIZEOF(g_other)));
     TEST_ASSERT_FALSE(verify(set, message));
 }
 
 // An unknown form, a context that is too long, a hash that is weaker than the set, and a number that is no hash.
 void test_a_message_that_is_not_permitted(void)
 {
-    static const uint32_t sets[] = {IDEMIP_SLH_DSA_SHAKE_128F, IDEMIP_SLH_DSA_SHAKE_192F, IDEMIP_SLH_DSA_SHAKE_256F};
-    for (uint32_t at = 0u; at < sizeof sets / sizeof sets[0]; at++)
+    static const embed_u32 sets[] = {IDEMIP_SLH_DSA_SHAKE_128F, IDEMIP_SLH_DSA_SHAKE_192F, IDEMIP_SLH_DSA_SHAKE_256F};
+    for (embed_u32 at = 0u; at < EMBED_SIZEOF(sets) / EMBED_SIZEOF(sets[0]); at++)
     {
-        const uint32_t set = sets[at];
+        const embed_u32 set = sets[at];
         TEST_ASSERT_TRUE(slh_dsa.generate(WORK, set, draw, g_key, g_secret));
         SlhDsaMessage message = {.octets = g_message, .len = 9u, .context = g_context, .context_len = 256u};
         refuse_message(set, &message);
@@ -398,7 +398,7 @@ void test_a_message_that_is_not_permitted(void)
         message.form = IDEMIP_SLH_DSA_PREHASH + 1u;
         refuse_message(set, &message);
         message.form = IDEMIP_SLH_DSA_PREHASH;
-        for (uint32_t hash = 0u; hash <= IDEMIP_PREHASH_SHAKE256 + 1u; hash++)
+        for (embed_u32 hash = 0u; hash <= IDEMIP_PREHASH_SHAKE256 + 1u; hash++)
         {
             message.hash = hash;
             if (prehash.strength(hash) < 128u + (64u * at))
@@ -414,25 +414,28 @@ void test_a_message_that_is_not_permitted(void)
 // FIPS 205 sec 3.1: "implementations shall verify that the public key is 2n bytes in length."
 void test_an_unknown_set_and_a_wrong_length(void)
 {
-    const uint32_t none = IDEMIP_SLH_DSA_SETS;
+    const embed_u32 none = IDEMIP_SLH_DSA_SETS;
     const SlhDsaMessage message = sign_row(9u);
-    const uint32_t set = ROWS[9].set;
+    const embed_u32 set = ROWS[9].set;
     const SlhDsaSizes *const sizes = slh_dsa.sizes(set);
-    const size_t key_len = sizes->public_len;
-    const size_t secret_len = sizes->secret_len;
-    const size_t signature_len = sizes->signature_len;
+    const embed_word key_len = sizes->public_len;
+    const embed_word secret_len = sizes->secret_len;
+    const embed_word signature_len = sizes->signature_len;
     TEST_ASSERT_NULL(slh_dsa.sizes(none));
     TEST_ASSERT_FALSE(slh_dsa.generate(WORK, none, draw, g_key, g_secret));
     TEST_ASSERT_FALSE(slh_dsa.check(WORK, none, g_secret, secret_len));
     TEST_ASSERT_FALSE(slh_dsa.sign(WORK, none, draw, g_secret, secret_len, &message, g_signature));
     TEST_ASSERT_FALSE(slh_dsa.verify(WORK, none, g_key, key_len, &message, g_signature, signature_len));
-    for (uint32_t more = 0u; more < 2u; more++)
+    for (embed_u32 more = 0u; more < 2u; more++)
     {
-        const size_t change = (more == 0u) ? (size_t)0u - 1u : 1u;
-        TEST_ASSERT_FALSE(slh_dsa.check(WORK, set, g_secret, secret_len + change));
-        TEST_ASSERT_FALSE(slh_dsa.sign(WORK, set, draw, g_secret, secret_len + change, &message, g_signature));
-        TEST_ASSERT_FALSE(slh_dsa.verify(WORK, set, g_key, key_len + change, &message, g_signature, signature_len));
-        TEST_ASSERT_FALSE(slh_dsa.verify(WORK, set, g_key, key_len, &message, g_signature, signature_len + change));
+        const embed_u32 change = (more == 0u) ? 0xFFFFFFFFu : 1u; // one octet less, and one more
+        TEST_ASSERT_FALSE(slh_dsa.check(WORK, set, g_secret, (embed_word)(secret_len + change)));
+        TEST_ASSERT_FALSE(
+            slh_dsa.sign(WORK, set, draw, g_secret, (embed_word)(secret_len + change), &message, g_signature));
+        TEST_ASSERT_FALSE(
+            slh_dsa.verify(WORK, set, g_key, (embed_word)(key_len + change), &message, g_signature, signature_len));
+        TEST_ASSERT_FALSE(
+            slh_dsa.verify(WORK, set, g_key, key_len, &message, g_signature, (embed_word)(signature_len + change)));
     }
     TEST_ASSERT_TRUE(verify(set, &message));
 }
@@ -441,7 +444,7 @@ void test_an_unknown_set_and_a_wrong_length(void)
 void test_the_largest_sizes(void)
 {
     SlhDsaSizes most = {0u, 0u, 0u};
-    for (uint32_t set = 0u; set < IDEMIP_SLH_DSA_SETS; set++)
+    for (embed_u32 set = 0u; set < IDEMIP_SLH_DSA_SETS; set++)
     {
         const SlhDsaSizes *const sizes = slh_dsa.sizes(set);
         most.public_len = (sizes->public_len > most.public_len) ? sizes->public_len : most.public_len;

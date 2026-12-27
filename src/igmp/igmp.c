@@ -43,23 +43,23 @@ EMBED_BEGIN_DECLS
 // owed. refs is the RFC 1112 sec 7.2 reference count of the join calls that hold the (*,G) record.
 typedef struct
 {
-    uint32_t group;
-    uint32_t src[IDEMIP_IGMP_SOURCES];
-    uint32_t qsrc[IDEMIP_IGMP_QUERY_SOURCES];
-    uint32_t rtx_src[IGMP_RTX_SOURCES];
-    uint32_t deadline_ms;
-    uint32_t rtx_deadline_ms;
-    uint8_t rtx_cnt[IGMP_RTX_SOURCES];
+    embed_u32 group;
+    embed_u32 src[IDEMIP_IGMP_SOURCES];
+    embed_u32 qsrc[IDEMIP_IGMP_QUERY_SOURCES];
+    embed_u32 rtx_src[IGMP_RTX_SOURCES];
+    embed_u32 deadline_ms;
+    embed_u32 rtx_deadline_ms;
+    embed_u8 rtx_cnt[IGMP_RTX_SOURCES];
     IdemIpIgmpState state;
-    uint8_t netif;
+    embed_u8 netif;
     embed_bool last_reporter;
     embed_bool used;
     IdemIpIgmpMode mode;
-    uint8_t src_count;
-    uint8_t qsrc_count;
-    uint8_t rtx_count;
-    uint8_t fm_rtx;
-    uint8_t refs;
+    embed_u8 src_count;
+    embed_u8 qsrc_count;
+    embed_u8 rtx_count;
+    embed_u8 fm_rtx;
+    embed_u8 refs;
     embed_bool pending;
     embed_bool qsrc_on;
     embed_bool rtx_on;
@@ -68,7 +68,7 @@ typedef struct
 // Entry i sits at (i << SHIFT), so each entry is exactly that wide.
 typedef union {
     IgmpGroupFields f;
-    uint8_t raw[1u << IDEMIP_IGMP_ENTRY_SHIFT];
+    embed_u8 raw[1u << IDEMIP_IGMP_ENTRY_SHIFT];
 } IgmpGroup;
 
 // One interface. v1_on and v2_on are the RFC 9776 sec 7.2.1 IGMPv1 and IGMPv2 Querier Present timers,
@@ -76,10 +76,10 @@ typedef union {
 // interface timer. robustness is the QRV the last IGMPv3 Query gave, zero for none.
 typedef struct
 {
-    uint32_t gq_deadline_ms;
-    uint32_t v1_deadline_ms;
-    uint32_t v2_deadline_ms;
-    uint8_t robustness;
+    embed_u32 gq_deadline_ms;
+    embed_u32 v1_deadline_ms;
+    embed_u32 v2_deadline_ms;
+    embed_u8 robustness;
     embed_bool v1_on;
     embed_bool v2_on;
     embed_bool gq_on;
@@ -91,19 +91,19 @@ typedef struct
 // not hold.
 typedef struct
 {
-    uint32_t ready;
+    embed_u32 ready;
     IgmpLink link[IDEMIP_NETIF_COUNT];
-    uint8_t fired;
-    uint8_t fired_netif;
-    uint8_t fired_index;
-    uint8_t cursor;
+    embed_u8 fired;
+    embed_u8 fired_netif;
+    embed_u8 fired_index;
+    embed_u8 cursor;
     embed_bool fired_fm;
-    uint8_t pad[3];
+    embed_u8 pad[3];
 #if IDEMIP_ENABLE_IP_OUTPUT
-    uint8_t *output;    // the send path, or null
-    uint32_t held_dst;  // where the message in the report region goes
-    uint16_t held_len;  // its octets, or 0 where none waits
-    uint8_t held_netif; // the interface that it goes out on
+    embed_u8 *output;    // the send path, or null
+    embed_u32 held_dst;  // where the message in the report region goes
+    embed_u16 held_len;  // its octets, or 0 where none waits
+    embed_u8 held_netif; // the interface that it goes out on
 #endif
 } IgmpCtx;
 
@@ -115,19 +115,19 @@ typedef struct
 
 // Where this unit's context sits, as a compile-time fact: on the alignment, and inside what
 // holds it. common.h's IDEMIP_ASSERT_REGION states both.
-IDEMIP_ASSERT_REGION(IDEMIP_IGMP_OFF_CTX, sizeof(IgmpCtx), IDEMIP_IGMP_OFF_END, "igmp's context");
+IDEMIP_ASSERT_REGION(IDEMIP_IGMP_OFF_CTX, EMBED_SIZEOF(IgmpCtx), IDEMIP_IGMP_OFF_END, "igmp's context");
 
 // An index is (i << SHIFT), so each entry is exactly its width.
-EMBED_STATIC_ASSERT(sizeof(IgmpGroup) == (1u << IDEMIP_IGMP_ENTRY_SHIFT),
+EMBED_STATIC_ASSERT(EMBED_SIZEOF(IgmpGroup) == (1u << IDEMIP_IGMP_ENTRY_SHIFT),
                     "a group entry must be 1 << IDEMIP_IGMP_ENTRY_SHIFT wide");
-EMBED_STATIC_ASSERT(sizeof(IgmpGroupFields) <= sizeof(IgmpGroup),
+EMBED_STATIC_ASSERT(EMBED_SIZEOF(IgmpGroupFields) <= EMBED_SIZEOF(IgmpGroup),
                     "the RFC 9776 group fields outgrew one entry - raise IDEMIP_IGMP_ENTRY_SHIFT");
 
 // The caller's borrow, split: the operand block, the context, then the table. igmp.h publishes the
 // offsets; these two asserts prove the span covers them before anything runs. The first keeps the
 // context inside the region ahead of the group table, the second the whole map inside the borrow.
 EMBED_STATIC_ASSERT(
-    IDEMIP_IGMP_OFF_CTX + sizeof(IgmpCtx) <= IDEMIP_IGMP_OFF_GROUPS,
+    IDEMIP_IGMP_OFF_CTX + EMBED_SIZEOF(IgmpCtx) <= IDEMIP_IGMP_OFF_GROUPS,
     "IDEMIP_IGMP_CTX_BYTES is short of the operand block and the context - raise it in idemip_config.h");
 EMBED_STATIC_ASSERT(IDEMIP_IGMP_OFF_END <= IDEMIP_IGMP_BORROW,
                     "IDEMIP_IGMP_BORROW is short of the map - raise IDEMIP_IGMP_CTX_BYTES in idemip_config.h");
@@ -172,13 +172,13 @@ EMBED_STATIC_ASSERT(IDEMIP_IGMP_V3_REPORT_HDR + (2u * IDEMIP_IGMP_REC_HDR) +
 #define IGMP_IO(w) IDEMIP_IGMP_IO(w)
 #define IGMP_CTX(w) ((IgmpCtx *)(void *)((w) + IDEMIP_IGMP_OFF_CTX))
 #define IGMP_GROUP_AT(w, i)                                                                                            \
-    (&((IgmpGroup *)(void *)((w) + IDEMIP_IGMP_OFF_GROUPS + ((size_t)(i) << IDEMIP_IGMP_ENTRY_SHIFT)))->f)
+    (&((IgmpGroup *)(void *)((w) + IDEMIP_IGMP_OFF_GROUPS + ((embed_word)(i) << IDEMIP_IGMP_ENTRY_SHIFT)))->f)
 
 // Octets the context and the table span, which is what clear zeroes.
-#define IGMP_STATE_BYTES ((size_t)IDEMIP_IGMP_OFF_END - (size_t)IDEMIP_IGMP_OFF_CTX)
+#define IGMP_STATE_BYTES ((embed_word)IDEMIP_IGMP_OFF_END - (embed_word)IDEMIP_IGMP_OFF_CTX)
 
 // A borrow clear has not run on holds no mark, so every entry but clear refuses it.
-static embed_bool igmp_ready(uint8_t *work)
+static embed_bool igmp_ready(embed_u8 *work)
 {
     return (embed_bool)(IGMP_CTX(work)->ready == IGMP_READY);
 }
@@ -186,14 +186,14 @@ static embed_bool igmp_ready(uint8_t *work)
 // RFC 1112 sec 4: "Host groups are identified by class D IP addresses, i.e., those with '1110' as
 // their high-order four bits." RFC 9776 sec 5: "No IGMP messages are ever sent regarding the
 // all-systems multicast address", so no record holds it.
-static embed_bool igmp_group_ok(uint32_t group)
+static embed_bool igmp_group_ok(embed_u32 group)
 {
     return (embed_bool)((group & 0xF0000000u) == 0xE0000000u && group != IDEMIP_IGMP_ALL_SYSTEMS);
 }
 
 // RFC 9776 sec 4.2.10: "The Source Address [i] fields are a vector of n IP unicast addresses". Zero
 // names no host, and every address from 224.0.0.0 up is class D or class E.
-static embed_bool igmp_source_ok(uint32_t source)
+static embed_bool igmp_source_ok(embed_u32 source)
 {
     return (embed_bool)(source != 0u && source < 0xE0000000u);
 }
@@ -202,13 +202,13 @@ static embed_bool igmp_source_ok(uint32_t source)
 
 // True when deadline_ms is at or before now_ms. The difference is taken in the unsigned width and
 // tested against the half range, so a clock that wrapped past 0xFFFFFFFF still compares.
-static embed_bool igmp_passed(uint32_t now_ms, uint32_t deadline_ms)
+static embed_bool igmp_passed(embed_u32 now_ms, embed_u32 deadline_ms)
 {
     return (embed_bool)((now_ms - deadline_ms) < 0x80000000u);
 }
 
 // Milliseconds left on a running timer, zero once it has passed.
-static uint32_t igmp_remaining(uint32_t now_ms, uint32_t deadline_ms)
+static embed_u32 igmp_remaining(embed_u32 now_ms, embed_u32 deadline_ms)
 {
     return igmp_passed(now_ms, deadline_ms) ? 0u : (deadline_ms - now_ms);
 }
@@ -218,11 +218,11 @@ static uint32_t igmp_remaining(uint32_t now_ms, uint32_t deadline_ms)
 // zero is never drawn. Over a 16-bit bound an all-ones word gives max_ms, so the closed top is
 // reachable. No divide and no modulo. An IGMPv3 Query that an older mode reads can carry a bound past
 // 16 bits, so the product takes 64.
-static uint32_t igmp_draw(uint32_t rand, uint32_t max_ms)
+static embed_u32 igmp_draw(embed_u32 rand, embed_u32 max_ms)
 {
-    const uint64_t scaled = ((uint64_t)(rand >> 16) * max_ms) >> 16;
+    const embed_u64 scaled = ((embed_u64)(rand >> 16) * max_ms) >> 16;
     // Explicit cast narrows the scaled product, which is below max_ms and so fits 32 bits.
-    return (uint32_t)scaled + 1u;
+    return (embed_u32)scaled + 1u;
 }
 
 // Marsaglia, "Xorshift RNGs", Journal of Statistical Software 8(14) 2003, the (13, 17, 5) triple.
@@ -230,9 +230,9 @@ static uint32_t igmp_draw(uint32_t rand, uint32_t max_ms)
 // RFC 2236 sec 3's "Each timer is set to a different random value" holds across the memberships one
 // General Query arms. Zero is the fixed point of the recurrence, so a zero word steps from the module
 // mark instead.
-static uint32_t igmp_step(uint32_t x)
+static embed_u32 igmp_step(embed_u32 x)
 {
-    uint32_t v = (x == 0u) ? IGMP_READY : x;
+    embed_u32 v = (x == 0u) ? IGMP_READY : x;
     v ^= (v << 13);
     v ^= (v >> 17);
     v ^= (v << 5);
@@ -243,18 +243,18 @@ static uint32_t igmp_step(uint32_t x)
 // AND and never a divide. Each candidate advances the caller's word, so a candidate a draw rejected is
 // never the next draw's first candidate. After IGMP_DRAW_TRIES candidates land above the bound the
 // mask's top bit drops, whose result is at most (mask >> 1) and so at most max - 1.
-static uint32_t igmp_draw_mask(uint32_t *state, uint32_t max)
+static embed_u32 igmp_draw_mask(embed_u32 *state, embed_u32 max)
 {
-    uint32_t mask = max;
+    embed_u32 mask = max;
     mask |= mask >> 1;
     mask |= mask >> 2;
     mask |= mask >> 4;
     mask |= mask >> 8;
     mask |= mask >> 16;
-    for (uint8_t i = 0u; i < IGMP_DRAW_TRIES; i++)
+    for (embed_u8 i = 0u; i < IGMP_DRAW_TRIES; i++)
     {
         *state = igmp_step(*state);
-        const uint32_t d = *state & mask;
+        const embed_u32 d = *state & mask;
         if (d <= max)
         {
             return d;
@@ -265,7 +265,7 @@ static uint32_t igmp_draw_mask(uint32_t *state, uint32_t max)
 
 // RFC 9776 sec 5.1 and sec 5.2 draw "from the range (0, ...)". Over whole milliseconds that is 1
 // through max - 1. A bound under 2 holds no such value, so the bound itself stands.
-static uint32_t igmp_draw_open(uint32_t *state, uint32_t max)
+static embed_u32 igmp_draw_open(embed_u32 *state, embed_u32 max)
 {
     if (max < 2u)
     {
@@ -277,9 +277,9 @@ static uint32_t igmp_draw_open(uint32_t *state, uint32_t max)
 // --- source lists ----------------------------------------------------------
 
 // The row of a list that holds addr, or n when no row does.
-static uint8_t igmp_row_of(const uint32_t *rows, uint8_t n, uint32_t addr)
+static embed_u8 igmp_row_of(const embed_u32 *rows, embed_u8 n, embed_u32 addr)
 {
-    for (uint8_t i = 0u; i < n; i++)
+    for (embed_u8 i = 0u; i < n; i++)
     {
         if (rows[i] == addr)
         {
@@ -289,13 +289,13 @@ static uint8_t igmp_row_of(const uint32_t *rows, uint8_t n, uint32_t addr)
     return n;
 }
 
-static embed_bool igmp_has(const uint32_t *rows, uint8_t n, uint32_t addr)
+static embed_bool igmp_has(const embed_u32 *rows, embed_u8 n, embed_u32 addr)
 {
     return (igmp_row_of(rows, n, addr) < n) ? EMBED_TRUE : EMBED_FALSE;
 }
 
 // Whether a row passes the pick against the group's INCLUDE list.
-static embed_bool igmp_picked(const IgmpGroupFields *g, uint32_t addr, uint8_t pick)
+static embed_bool igmp_picked(const IgmpGroupFields *g, embed_u32 addr, embed_u8 pick)
 {
     if (pick == IGMP_PICK_ALL)
     {
@@ -306,10 +306,10 @@ static embed_bool igmp_picked(const IgmpGroupFields *g, uint32_t addr, uint8_t p
 }
 
 // The rows of a list that pass the pick.
-static uint8_t igmp_pick_count(const IgmpGroupFields *g, const uint32_t *rows, uint8_t n, uint8_t pick)
+static embed_u8 igmp_pick_count(const IgmpGroupFields *g, const embed_u32 *rows, embed_u8 n, embed_u8 pick)
 {
-    uint8_t count = 0u;
-    for (uint8_t i = 0u; i < n; i++)
+    embed_u8 count = 0u;
+    for (embed_u8 i = 0u; i < n; i++)
     {
         if (igmp_picked(g, rows[i], pick))
         {
@@ -330,9 +330,9 @@ static embed_bool igmp_listened(const IgmpGroupFields *g)
 
 // The entry a group holds on an interface, or IDEMIP_IGMP_NONE. RFC 9776 sec 3.2 keeps one record per
 // multicast address per interface.
-static uint8_t igmp_index_of(uint8_t *work, uint32_t group, uint8_t netif)
+static embed_u8 igmp_index_of(embed_u8 *work, embed_u32 group, embed_u8 netif)
 {
-    for (uint8_t i = 0u; i < IDEMIP_IGMP_GROUPS; i++)
+    for (embed_u8 i = 0u; i < IDEMIP_IGMP_GROUPS; i++)
     {
         const IgmpGroupFields *g = IGMP_GROUP_AT(work, i);
         if (g->used && g->group == group && g->netif == netif)
@@ -344,9 +344,9 @@ static uint8_t igmp_index_of(uint8_t *work, uint32_t group, uint8_t netif)
 }
 
 // The first entry no group holds, or IDEMIP_IGMP_NONE when the table is full.
-static uint8_t igmp_free_index(uint8_t *work)
+static embed_u8 igmp_free_index(embed_u8 *work)
 {
-    for (uint8_t i = 0u; i < IDEMIP_IGMP_GROUPS; i++)
+    for (embed_u8 i = 0u; i < IDEMIP_IGMP_GROUPS; i++)
     {
         if (!IGMP_GROUP_AT(work, i)->used)
         {
@@ -371,13 +371,13 @@ static IdemIpIgmpVersion igmp_version(const IgmpLink *l)
 }
 
 // The interface's [Robustness Variable]: the QRV the last Query gave, or the sec 8.1 default.
-static uint8_t igmp_robustness(const IgmpLink *l)
+static embed_u8 igmp_robustness(const IgmpLink *l)
 {
-    return (l->robustness != 0u) ? l->robustness : (uint8_t)IDEMIP_IGMP_ROBUSTNESS;
+    return (l->robustness != 0u) ? l->robustness : (embed_u8)IDEMIP_IGMP_ROBUSTNESS;
 }
 
 // Copies an entry into the result members.
-static void igmp_report_entry(uint8_t *work, uint8_t index)
+static void igmp_report_entry(embed_u8 *work, embed_u8 index)
 {
     IgmpIo *io = IGMP_IO(work);
     const IgmpGroupFields *g = IGMP_GROUP_AT(work, index);
@@ -432,12 +432,12 @@ static void igmp_result_clear(IgmpIo *io)
 // response and retransmission timers." Each group the interface holds a record for comes out in Idle
 // Member with its flag set, since the host reported it. An entry that only retransmitted a leave holds
 // nothing more, so it frees.
-static void igmp_cancel(uint8_t *work, uint8_t netif)
+static void igmp_cancel(embed_u8 *work, embed_u8 netif)
 {
     IgmpCtx *ctx = IGMP_CTX(work);
     ctx->link[netif].gq_on = EMBED_FALSE;
     ctx->fired = IGMP_FIRED_NONE;
-    for (uint8_t i = 0u; i < IDEMIP_IGMP_GROUPS; i++)
+    for (embed_u8 i = 0u; i < IDEMIP_IGMP_GROUPS; i++)
     {
         IgmpGroupFields *g = IGMP_GROUP_AT(work, i);
         if (!g->used || g->netif != netif)
@@ -464,8 +464,8 @@ static void igmp_cancel(uint8_t *work, uint8_t netif)
 // next report, because write reads the list of the report that took each counter to zero.
 static void igmp_rtx_purge(IgmpGroupFields *g)
 {
-    uint8_t kept = 0u;
-    for (uint8_t k = 0u; k < g->rtx_count; k++)
+    embed_u8 kept = 0u;
+    for (embed_u8 k = 0u; k < g->rtx_count; k++)
     {
         if (g->rtx_cnt[k] == 0u)
         {
@@ -479,9 +479,9 @@ static void igmp_rtx_purge(IgmpGroupFields *g)
 }
 
 // Gives a source retransmission state for [Robustness Variable] reports.
-static void igmp_rtx_set(IgmpGroupFields *g, uint32_t addr, uint8_t count)
+static void igmp_rtx_set(IgmpGroupFields *g, embed_u32 addr, embed_u8 count)
 {
-    const uint8_t k = igmp_row_of(g->rtx_src, g->rtx_count, addr);
+    const embed_u8 k = igmp_row_of(g->rtx_src, g->rtx_count, addr);
     if (k == g->rtx_count)
     {
         g->rtx_src[k] = addr;
@@ -492,17 +492,17 @@ static void igmp_rtx_set(IgmpGroupFields *g, uint32_t addr, uint8_t count)
 
 // The rows a source list change adds to the retransmission state: each source of the difference
 // between the old list and the new one that the state does not hold yet.
-static uint8_t igmp_rtx_need(const IgmpGroupFields *g, const uint32_t *fresh, uint8_t fresh_n)
+static embed_u8 igmp_rtx_need(const IgmpGroupFields *g, const embed_u32 *fresh, embed_u8 fresh_n)
 {
-    uint8_t need = 0u;
-    for (uint8_t k = 0u; k < fresh_n; k++)
+    embed_u8 need = 0u;
+    for (embed_u8 k = 0u; k < fresh_n; k++)
     {
         if (!igmp_has(g->src, g->src_count, fresh[k]) && !igmp_has(g->rtx_src, g->rtx_count, fresh[k]))
         {
             need++;
         }
     }
-    for (uint8_t k = 0u; k < g->src_count; k++)
+    for (embed_u8 k = 0u; k < g->src_count; k++)
     {
         if (!igmp_has(fresh, fresh_n, g->src[k]) && !igmp_has(g->rtx_src, g->rtx_count, g->src[k]))
         {
@@ -517,7 +517,7 @@ static uint8_t igmp_rtx_need(const IgmpGroupFields *g, const uint32_t *fresh, ui
 // records, and each listed source's counter drops by one. The next of the "[Robustness Variable] - 1
 // more times" goes "at intervals chosen at random from the range (0, [Unsolicited Report Interval])".
 // The caller has put a counter above zero.
-static void igmp_change_fire(uint8_t *work, uint8_t i, uint32_t now_ms, uint32_t *mixer)
+static void igmp_change_fire(embed_u8 *work, embed_u8 i, embed_u32 now_ms, embed_u32 *mixer)
 {
     IgmpCtx *ctx = IGMP_CTX(work);
     IgmpGroupFields *g = IGMP_GROUP_AT(work, i);
@@ -532,7 +532,7 @@ static void igmp_change_fire(uint8_t *work, uint8_t i, uint32_t now_ms, uint32_t
         g->fm_rtx--;
         again = (g->fm_rtx != 0u) ? EMBED_TRUE : EMBED_FALSE;
     }
-    for (uint8_t k = 0u; k < g->rtx_count; k++)
+    for (embed_u8 k = 0u; k < g->rtx_count; k++)
     {
         if (!ctx->fired_fm)
         {
@@ -546,7 +546,7 @@ static void igmp_change_fire(uint8_t *work, uint8_t i, uint32_t now_ms, uint32_t
     g->rtx_on = again;
     if (again)
     {
-        g->rtx_deadline_ms = now_ms + igmp_draw_open(mixer, (uint32_t)IDEMIP_IGMP_V3_UNSOLICITED_MS);
+        g->rtx_deadline_ms = now_ms + igmp_draw_open(mixer, (embed_u32)IDEMIP_IGMP_V3_UNSOLICITED_MS);
     }
     IGMP_IO(work)->send_v3 = EMBED_TRUE;
     IGMP_IO(work)->netif = g->netif;
@@ -555,10 +555,10 @@ static void igmp_change_fire(uint8_t *work, uint8_t i, uint32_t now_ms, uint32_t
 // --- listen ----------------------------------------------------------------
 
 // Puts the new record into the entry.
-static void igmp_store(IgmpGroupFields *g, IdemIpIgmpMode mode, const uint32_t *fresh, uint8_t fresh_n)
+static void igmp_store(IgmpGroupFields *g, IdemIpIgmpMode mode, const embed_u32 *fresh, embed_u8 fresh_n)
 {
     g->mode = mode;
-    for (uint8_t k = 0u; k < fresh_n; k++)
+    for (embed_u8 k = 0u; k < fresh_n; k++)
     {
         g->src[k] = fresh[k];
     }
@@ -572,7 +572,7 @@ static void igmp_store(IgmpGroupFields *g, IdemIpIgmpMode mode, const uint32_t *
 // interface state says the Querier is running IGMPv1". A change of the source list alone sends
 // nothing, since neither older version carries a source. RFC 9776 sec 7.2.1 picks the Report version:
 // "using only the IGMPv1 protocol" in IGMPv1 mode.
-static void igmp_listen_old(uint8_t *work, uint8_t index, embed_bool was, embed_bool want)
+static void igmp_listen_old(embed_u8 *work, embed_u8 index, embed_bool was, embed_bool want)
 {
     IgmpIo *io = IGMP_IO(work);
     IgmpGroupFields *g = IGMP_GROUP_AT(work, index);
@@ -581,7 +581,7 @@ static void igmp_listen_old(uint8_t *work, uint8_t index, embed_bool was, embed_
     {
         io->send_leave = (g->last_reporter && version == IDEMIP_IGMP_V2) ? EMBED_TRUE : EMBED_FALSE;
         igmp_report_entry(work, index);
-        EMBED_CALL(memor.set, MemoriaCfg, .dst = (uint8_t *)g, .val = 0, .bytes = sizeof(IgmpGroupFields));
+        EMBED_CALL(memor.set, MemoriaCfg, .dst = (embed_u8 *)g, .val = 0, .bytes = EMBED_SIZEOF(IgmpGroupFields));
         io->state = IDEMIP_IGMP_NON_MEMBER;
         io->deadline_ms = 0u;
         io->mode = IDEMIP_IGMP_INCLUDE;
@@ -616,7 +616,8 @@ static void igmp_listen_old(uint8_t *work, uint8_t index, embed_bool was, embed_
 //
 // RFC 4607 sec 4.2: "A host that supports the SSM service model MUST implement the host portion of [IGMPv3] for IPv4
 // and [MLDv2] for IPv6."
-static void igmp_listen_v3(uint8_t *work, uint8_t index, IdemIpIgmpMode mode, const uint32_t *fresh, uint8_t fresh_n)
+static void igmp_listen_v3(embed_u8 *work, embed_u8 index, IdemIpIgmpMode mode, const embed_u32 *fresh,
+                           embed_u8 fresh_n)
 {
     IgmpIo *io = IGMP_IO(work);
     IgmpGroupFields *g = IGMP_GROUP_AT(work, index);
@@ -624,7 +625,7 @@ static void igmp_listen_v3(uint8_t *work, uint8_t index, IdemIpIgmpMode mode, co
     const embed_bool want = (mode == IDEMIP_IGMP_EXCLUDE || fresh_n != 0u) ? EMBED_TRUE : EMBED_FALSE;
 
     igmp_rtx_purge(g);
-    const uint8_t r = igmp_robustness(l);
+    const embed_u8 r = igmp_robustness(l);
     if (g->mode != mode)
     {
         g->fm_rtx = r;
@@ -632,19 +633,19 @@ static void igmp_listen_v3(uint8_t *work, uint8_t index, IdemIpIgmpMode mode, co
     }
     else
     {
-        if ((uint32_t)g->rtx_count + igmp_rtx_need(g, fresh, fresh_n) > IGMP_RTX_SOURCES)
+        if ((embed_u32)g->rtx_count + igmp_rtx_need(g, fresh, fresh_n) > IGMP_RTX_SOURCES)
         {
             io->status = IDEMIP_BUSY;
             return;
         }
-        for (uint8_t k = 0u; k < fresh_n; k++)
+        for (embed_u8 k = 0u; k < fresh_n; k++)
         {
             if (!igmp_has(g->src, g->src_count, fresh[k]))
             {
                 igmp_rtx_set(g, fresh[k], r);
             }
         }
-        for (uint8_t k = 0u; k < g->src_count; k++)
+        for (embed_u8 k = 0u; k < g->src_count; k++)
         {
             if (!igmp_has(fresh, fresh_n, g->src[k]))
             {
@@ -659,7 +660,7 @@ static void igmp_listen_v3(uint8_t *work, uint8_t index, IdemIpIgmpMode mode, co
     {
         g->pending = EMBED_FALSE;
     }
-    uint32_t mixer = io->group_args.rand;
+    embed_u32 mixer = io->group_args.rand;
     igmp_change_fire(work, index, io->group_args.now_ms, &mixer);
     igmp_release(g);
     igmp_report_entry(work, index);
@@ -668,13 +669,13 @@ static void igmp_listen_v3(uint8_t *work, uint8_t index, IdemIpIgmpMode mode, co
 
 // Two lists hold the same set: the same count, and each row of one in the other. Neither holds a row
 // twice, so that is enough.
-static embed_bool igmp_same(const uint32_t *rows, uint8_t n, const uint32_t *other, uint8_t other_n)
+static embed_bool igmp_same(const embed_u32 *rows, embed_u8 n, const embed_u32 *other, embed_u8 other_n)
 {
     if (n != other_n)
     {
         return EMBED_FALSE;
     }
-    for (uint8_t k = 0u; k < n; k++)
+    for (embed_u8 k = 0u; k < n; k++)
     {
         if (!igmp_has(other, other_n, rows[k]))
         {
@@ -686,7 +687,7 @@ static embed_bool igmp_same(const uint32_t *rows, uint8_t n, const uint32_t *oth
 
 // RFC 4607 sec 1: "IPv4 addresses in the 232/8 (232.0.0.0 to 232.255.255.255) range are currently
 // designated as source-specific multicast (SSM) destination addresses". The knobs set the range.
-static embed_bool igmp_ssm(uint32_t group)
+static embed_bool igmp_ssm(embed_u32 group)
 {
 #if IDEMIP_ENABLE_SSM
     return (embed_bool)((group & IDEMIP_IGMP_SSM_MASK) == IDEMIP_IGMP_SSM_GROUP);
@@ -711,12 +712,12 @@ static embed_bool igmp_ssm(uint32_t group)
 // fall within the SSM address range"
 // RFC 9776 sec 4.2.13: "An SSM-aware host SHOULD NOT send a CHANGE_TO_EXCLUDE_MODE record type for multicast addresses
 // that fall within the SSM address range."
-static void igmp_listen_to(uint8_t *work, IdemIpIgmpMode mode, const uint32_t *sources, uint8_t nsrc)
+static void igmp_listen_to(embed_u8 *work, IdemIpIgmpMode mode, const embed_u32 *sources, embed_u8 nsrc)
 {
     IgmpIo *io = IGMP_IO(work);
     const IgmpCtx *ctx = IGMP_CTX(work);
     if (mode > IDEMIP_IGMP_EXCLUDE || (mode == IDEMIP_IGMP_EXCLUDE && nsrc != 0u) || nsrc > IDEMIP_IGMP_SOURCES ||
-        (nsrc != 0u && sources == NULL))
+        (nsrc != 0u && sources == EMBED_NULL))
     {
         return;
     }
@@ -724,9 +725,9 @@ static void igmp_listen_to(uint8_t *work, IdemIpIgmpMode mode, const uint32_t *s
     {
         return;
     }
-    uint32_t fresh[IDEMIP_IGMP_SOURCES];
-    uint8_t fresh_n = 0u;
-    for (uint8_t k = 0u; k < nsrc; k++)
+    embed_u32 fresh[IDEMIP_IGMP_SOURCES];
+    embed_u8 fresh_n = 0u;
+    for (embed_u8 k = 0u; k < nsrc; k++)
     {
         if (!igmp_source_ok(sources[k]))
         {
@@ -740,7 +741,7 @@ static void igmp_listen_to(uint8_t *work, IdemIpIgmpMode mode, const uint32_t *s
     }
     const embed_bool want = (mode == IDEMIP_IGMP_EXCLUDE || fresh_n != 0u) ? EMBED_TRUE : EMBED_FALSE;
 
-    uint8_t index = igmp_index_of(work, io->group_args.group, io->group_args.netif);
+    embed_u8 index = igmp_index_of(work, io->group_args.group, io->group_args.netif);
     if (index == IDEMIP_IGMP_NONE)
     {
         if (!want)
@@ -755,7 +756,7 @@ static void igmp_listen_to(uint8_t *work, IdemIpIgmpMode mode, const uint32_t *s
             return;
         }
         IgmpGroupFields *entry = IGMP_GROUP_AT(work, index);
-        EMBED_CALL(memor.set, MemoriaCfg, .dst = (uint8_t *)entry, .val = 0, .bytes = sizeof(IgmpGroupFields));
+        EMBED_CALL(memor.set, MemoriaCfg, .dst = (embed_u8 *)entry, .val = 0, .bytes = EMBED_SIZEOF(IgmpGroupFields));
         entry->group = io->group_args.group;
         entry->netif = io->group_args.netif;
         entry->used = EMBED_TRUE;
@@ -785,14 +786,14 @@ static void igmp_listen_to(uint8_t *work, IdemIpIgmpMode mode, const uint32_t *s
 // it is "IS_IN (B-A)", and RFC 5790 keeps A empty, so every queried source is kept. A list with no
 // room left degrades to the Group-Specific response, whose Current-State Record holds every source the
 // record wants. That is the sec 5.2 rule 4 response, and it is never short of one.
-static void igmp_record(IgmpGroupFields *g, const uint8_t *sources, uint16_t nsrc)
+static void igmp_record(IgmpGroupFields *g, const embed_u8 *sources, embed_u16 nsrc)
 {
-    for (uint16_t k = 0u; k < nsrc; k++)
+    for (embed_u16 k = 0u; k < nsrc; k++)
     {
         // Explicit cast narrows the read to its width.
-        const uint32_t s =
-            (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = sources + ((size_t)k * IDEMIP_IGMP_ADDR_LEN),
-                                 .width = MMGR_ENDIAN_32);
+        const embed_u32 s =
+            (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                  .src = sources + ((embed_word)k * IDEMIP_IGMP_ADDR_LEN), .width = MMGR_ENDIAN_32);
         if (g->mode == IDEMIP_IGMP_INCLUDE && !igmp_has(g->src, g->src_count, s))
         {
             continue;
@@ -813,9 +814,9 @@ static void igmp_record(IgmpGroupFields *g, const uint8_t *sources, uint16_t nsr
 }
 
 // Whether an interface holds a record that sec 5.2 has to report on.
-static embed_bool igmp_any_listened(uint8_t *work, uint8_t netif)
+static embed_bool igmp_any_listened(embed_u8 *work, embed_u8 netif)
 {
-    for (uint8_t i = 0u; i < IDEMIP_IGMP_GROUPS; i++)
+    for (embed_u8 i = 0u; i < IDEMIP_IGMP_GROUPS; i++)
     {
         const IgmpGroupFields *g = IGMP_GROUP_AT(work, i);
         if (g->netif == netif && igmp_listened(g))
@@ -827,15 +828,15 @@ static embed_bool igmp_any_listened(uint8_t *work, uint8_t netif)
 }
 
 // Whether a source of the Query is in the INCLUDE list of g.
-static embed_bool igmp_any_queried(const IgmpGroupFields *g, const uint8_t *sources, uint16_t nsrc)
+static embed_bool igmp_any_queried(const IgmpGroupFields *g, const embed_u8 *sources, embed_u16 nsrc)
 {
-    for (uint16_t k = 0u; k < nsrc; k++)
+    for (embed_u16 k = 0u; k < nsrc; k++)
     {
         // Explicit cast narrows the read to its width.
         if (igmp_has(g->src, g->src_count,
-                     (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
-                                          .src = sources + ((size_t)k * IDEMIP_IGMP_ADDR_LEN),
-                                          .width = MMGR_ENDIAN_32)))
+                     (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                           .src = sources + ((embed_word)k * IDEMIP_IGMP_ADDR_LEN),
+                                           .width = MMGR_ENDIAN_32)))
         {
             return EMBED_TRUE;
         }
@@ -851,12 +852,12 @@ static embed_bool igmp_any_queried(const IgmpGroupFields *g, const uint8_t *sour
 // less than the remaining value of the running timer". sec 6 ignores a Query "for memberships in the
 // Non-Member state", so a group the table does not hold is left alone rather than refused. The result
 // names the first entry the Query armed.
-static void igmp_query_old(uint8_t *work, uint32_t max_resp_ms)
+static void igmp_query_old(embed_u8 *work, embed_u32 max_resp_ms)
 {
     IgmpIo *io = IGMP_IO(work);
     const IgmpQueryArgs *q = &io->query_args;
-    uint32_t seed = q->rand;
-    for (uint8_t i = 0u; i < IDEMIP_IGMP_GROUPS; i++)
+    embed_u32 seed = q->rand;
+    for (embed_u8 i = 0u; i < IDEMIP_IGMP_GROUPS; i++)
     {
         IgmpGroupFields *g = IGMP_GROUP_AT(work, i);
         if (!igmp_listened(g) || g->netif != q->netif || (!q->general && g->group != q->group))
@@ -893,12 +894,12 @@ static void igmp_query_old(uint8_t *work, uint32_t max_resp_ms)
 // The delay applies "provided the system has state to report". A General Query with no record is OK
 // with nothing scheduled. A Group-Specific Query for a group with no record is OK with no entry, as in
 // the older modes, and one whose sources the INCLUDE list holds none of is OK with nothing scheduled.
-static void igmp_query_v3(uint8_t *work, uint32_t *mixer, uint32_t max_resp_ms)
+static void igmp_query_v3(embed_u8 *work, embed_u32 *mixer, embed_u32 max_resp_ms)
 {
     IgmpIo *io = IGMP_IO(work);
     IgmpLink *l = &IGMP_CTX(work)->link[io->query_args.netif];
     const IgmpQueryArgs *q = &io->query_args;
-    const uint32_t at = q->now_ms + igmp_draw_open(mixer, max_resp_ms);
+    const embed_u32 at = q->now_ms + igmp_draw_open(mixer, max_resp_ms);
     const embed_bool covered = (l->gq_on && !igmp_passed(l->gq_deadline_ms, at)) ? EMBED_TRUE : EMBED_FALSE;
     io->status = IDEMIP_OK;
     if (q->general)
@@ -910,7 +911,7 @@ static void igmp_query_v3(uint8_t *work, uint32_t *mixer, uint32_t max_resp_ms)
         }
         return;
     }
-    const uint8_t index = igmp_index_of(work, q->group, q->netif);
+    const embed_u8 index = igmp_index_of(work, q->group, q->netif);
     if (index == IDEMIP_IGMP_NONE || !igmp_listened(IGMP_GROUP_AT(work, index)))
     {
         return;
@@ -956,16 +957,16 @@ static void igmp_query_v3(uint8_t *work, uint32_t *mixer, uint32_t max_resp_ms)
 //
 // RFC 9776 sec 4.2.11: "implementations of IGMPv3 MUST NOT include any auxiliary data (i.e., MUST set the Aux Data Len
 // field to zero) in any transmitted Group Record"
-static size_t igmp_rec_put(uint8_t *p, uint8_t type, const IgmpGroupFields *g, const uint32_t *rows, uint8_t n,
-                           uint8_t pick)
+static embed_word igmp_rec_put(embed_u8 *p, embed_u8 type, const IgmpGroupFields *g, const embed_u32 *rows, embed_u8 n,
+                               embed_u8 pick)
 {
     p[IDEMIP_IGMP_OFF_REC_TYPE] = type;
     p[IDEMIP_IGMP_OFF_REC_AUX] = 0u;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = p + IDEMIP_IGMP_OFF_REC_ADDR, .val = g->group,
                .width = MMGR_ENDIAN_32);
-    size_t at = IDEMIP_IGMP_REC_HDR;
-    uint16_t count = 0u;
-    for (uint8_t k = 0u; k < n; k++)
+    embed_word at = IDEMIP_IGMP_REC_HDR;
+    embed_u16 count = 0u;
+    for (embed_u8 k = 0u; k < n; k++)
     {
         if (igmp_picked(g, rows[k], pick))
         {
@@ -980,20 +981,21 @@ static size_t igmp_rec_put(uint8_t *p, uint8_t type, const IgmpGroupFields *g, c
 }
 
 // The octets of one record with that many sources.
-static size_t igmp_rec_len(uint8_t sources)
+static embed_word igmp_rec_len(embed_u8 sources)
 {
-    return (size_t)IDEMIP_IGMP_REC_HDR + ((size_t)sources * IDEMIP_IGMP_ADDR_LEN);
+    // Explicit cast narrows a length of 1028 octets at most.
+    return (embed_word)((embed_word)IDEMIP_IGMP_REC_HDR + ((embed_word)sources * IDEMIP_IGMP_ADDR_LEN));
 }
 
 // sec 5.2 item 1 over one entry: "The Current-State Record carries the multicast address and its
 // associated filter mode (MODE_IS_INCLUDE or MODE_IS_EXCLUDE) and source list."
-static size_t igmp_current_put(uint8_t *p, const IgmpGroupFields *g)
+static embed_word igmp_current_put(embed_u8 *p, const IgmpGroupFields *g)
 {
     if (g->mode == IDEMIP_IGMP_INCLUDE)
     {
-        return igmp_rec_put(p, (uint8_t)IDEMIP_IGMP_IS_IN, g, g->src, g->src_count, IGMP_PICK_ALL);
+        return igmp_rec_put(p, (embed_u8)IDEMIP_IGMP_IS_IN, g, g->src, g->src_count, IGMP_PICK_ALL);
     }
-    return igmp_rec_put(p, (uint8_t)IDEMIP_IGMP_IS_EX, g, g->src, 0u, IGMP_PICK_ALL);
+    return igmp_rec_put(p, (embed_u8)IDEMIP_IGMP_IS_EX, g, g->src, 0u, IGMP_PICK_ALL);
 }
 
 // sec 5.2 item 1: "one Current-State Record is sent for each multicast address for which the specified
@@ -1001,18 +1003,18 @@ static size_t igmp_current_put(uint8_t *p, const IgmpGroupFields *g)
 // messages, to the extent possible". The records that do not fit wait for the next write. The timer
 // fires only when the interface has a record to report, and a mode change cancels the Report owed, so a
 // response always holds one.
-static void igmp_write_general(uint8_t *work, size_t *at, uint16_t *nrec)
+static void igmp_write_general(embed_u8 *work, embed_word *at, embed_u16 *nrec)
 {
     IgmpIo *io = IGMP_IO(work);
     IgmpCtx *ctx = IGMP_CTX(work);
-    for (uint8_t i = ctx->cursor; i < IDEMIP_IGMP_GROUPS; i++)
+    for (embed_u8 i = ctx->cursor; i < IDEMIP_IGMP_GROUPS; i++)
     {
         const IgmpGroupFields *g = IGMP_GROUP_AT(work, i);
         if (g->netif != ctx->fired_netif || !igmp_listened(g))
         {
             continue;
         }
-        const size_t len = igmp_rec_len((g->mode == IDEMIP_IGMP_INCLUDE) ? g->src_count : 0u);
+        const embed_word len = igmp_rec_len((g->mode == IDEMIP_IGMP_INCLUDE) ? g->src_count : 0u);
         if (*at + len > io->write_args.cap)
         {
             ctx->cursor = i;
@@ -1028,17 +1030,17 @@ static void igmp_write_general(uint8_t *work, size_t *at, uint16_t *nrec)
 // Record. With them it is "IS_IN (A*B)" in INCLUDE mode and "IS_IN (B-A)" in EXCLUDE mode, where RFC
 // 5790 keeps A empty. RFC 9776: "Finally, after any required Report messages have been generated, the source
 // lists associated with any reported groups are cleared."
-static size_t igmp_group_put(uint8_t *p, IgmpGroupFields *g)
+static embed_word igmp_group_put(embed_u8 *p, IgmpGroupFields *g)
 {
-    size_t len;
+    embed_word len;
     if (!g->qsrc_on)
     {
         len = igmp_current_put(p, g);
     }
     else
     {
-        const uint8_t pick = (g->mode == IDEMIP_IGMP_INCLUDE) ? IGMP_PICK_IN : IGMP_PICK_ALL;
-        len = igmp_rec_put(p, (uint8_t)IDEMIP_IGMP_IS_IN, g, g->qsrc, g->qsrc_count, pick);
+        const embed_u8 pick = (g->mode == IDEMIP_IGMP_INCLUDE) ? IGMP_PICK_IN : IGMP_PICK_ALL;
+        len = igmp_rec_put(p, (embed_u8)IDEMIP_IGMP_IS_IN, g, g->qsrc, g->qsrc_count, pick);
     }
     g->qsrc_on = EMBED_FALSE;
     g->qsrc_count = 0u;
@@ -1046,13 +1048,13 @@ static size_t igmp_group_put(uint8_t *p, IgmpGroupFields *g)
 }
 
 // The octets igmp_group_put writes.
-static size_t igmp_group_len(const IgmpGroupFields *g)
+static embed_word igmp_group_len(const IgmpGroupFields *g)
 {
     if (!g->qsrc_on)
     {
         return igmp_rec_len((g->mode == IDEMIP_IGMP_INCLUDE) ? g->src_count : 0u);
     }
-    const uint8_t pick = (g->mode == IDEMIP_IGMP_INCLUDE) ? IGMP_PICK_IN : IGMP_PICK_ALL;
+    const embed_u8 pick = (g->mode == IDEMIP_IGMP_INCLUDE) ? IGMP_PICK_IN : IGMP_PICK_ALL;
     return igmp_rec_len(igmp_pick_count(g, g->qsrc, g->qsrc_count, pick));
 }
 
@@ -1061,45 +1063,46 @@ static size_t igmp_group_len(const IgmpGroupFields *g)
 // interface state that must be blocked" in EXCLUDE mode, which RFC 5790 keeps empty. Otherwise "an
 // ALLOW and a BLOCK record are included", and "If the computed source list for either an ALLOW or a
 // BLOCK record is empty, that record is omitted". It returns the records it wrote.
-static uint16_t igmp_change_put(uint8_t *p, const IgmpGroupFields *g, embed_bool fm, size_t *len)
+static embed_u16 igmp_change_put(embed_u8 *p, const IgmpGroupFields *g, embed_bool fm, embed_word *len)
 {
     if (fm)
     {
         if (g->mode == IDEMIP_IGMP_INCLUDE)
         {
-            *len = igmp_rec_put(p, (uint8_t)IDEMIP_IGMP_TO_IN, g, g->src, g->src_count, IGMP_PICK_ALL);
+            *len = igmp_rec_put(p, (embed_u8)IDEMIP_IGMP_TO_IN, g, g->src, g->src_count, IGMP_PICK_ALL);
         }
         else
         {
-            *len = igmp_rec_put(p, (uint8_t)IDEMIP_IGMP_TO_EX, g, g->src, 0u, IGMP_PICK_ALL);
+            *len = igmp_rec_put(p, (embed_u8)IDEMIP_IGMP_TO_EX, g, g->src, 0u, IGMP_PICK_ALL);
         }
         return 1u;
     }
-    uint16_t nrec = 0u;
+    embed_u16 nrec = 0u;
     *len = 0u;
     if (igmp_pick_count(g, g->rtx_src, g->rtx_count, IGMP_PICK_IN) != 0u)
     {
-        *len += igmp_rec_put(p, (uint8_t)IDEMIP_IGMP_ALLOW, g, g->rtx_src, g->rtx_count, IGMP_PICK_IN);
+        *len += igmp_rec_put(p, (embed_u8)IDEMIP_IGMP_ALLOW, g, g->rtx_src, g->rtx_count, IGMP_PICK_IN);
         nrec++;
     }
     if (igmp_pick_count(g, g->rtx_src, g->rtx_count, IGMP_PICK_OUT) != 0u)
     {
-        *len += igmp_rec_put(p + *len, (uint8_t)IDEMIP_IGMP_BLOCK, g, g->rtx_src, g->rtx_count, IGMP_PICK_OUT);
+        *len += igmp_rec_put(p + *len, (embed_u8)IDEMIP_IGMP_BLOCK, g, g->rtx_src, g->rtx_count, IGMP_PICK_OUT);
         nrec++;
     }
     return nrec;
 }
 
 // The octets igmp_change_put writes: one record per kind of row, and a row each.
-static size_t igmp_change_len(const IgmpGroupFields *g, embed_bool fm)
+static embed_word igmp_change_len(const IgmpGroupFields *g, embed_bool fm)
 {
     if (fm)
     {
         return igmp_rec_len((g->mode == IDEMIP_IGMP_INCLUDE) ? g->src_count : 0u);
     }
-    const uint8_t in = igmp_pick_count(g, g->rtx_src, g->rtx_count, IGMP_PICK_IN);
-    const uint8_t out = igmp_pick_count(g, g->rtx_src, g->rtx_count, IGMP_PICK_OUT);
-    return ((in != 0u) ? igmp_rec_len(in) : 0u) + ((out != 0u) ? igmp_rec_len(out) : 0u);
+    const embed_u8 in = igmp_pick_count(g, g->rtx_src, g->rtx_count, IGMP_PICK_IN);
+    const embed_u8 out = igmp_pick_count(g, g->rtx_src, g->rtx_count, IGMP_PICK_OUT);
+    // Explicit cast narrows a length of 2056 octets at most.
+    return (embed_word)(((in != 0u) ? igmp_rec_len(in) : 0u) + ((out != 0u) ? igmp_rec_len(out) : 0u));
 }
 
 // --- the entries -----------------------------------------------------------
@@ -1117,7 +1120,7 @@ static size_t igmp_change_len(const IgmpGroupFields *g, embed_bool fm)
 // with previous versions of IGMP"
 // RFC 9776 sec 4.2.12: "When sending a Report, an IGMPv3 implementation MUST NOT include additional octets beyond the
 // last Group Record."
-void idemip_igmp_write(uint8_t *work)
+void idemip_igmp_write(embed_u8 *work)
 {
     if (!work)
     {
@@ -1129,14 +1132,14 @@ void idemip_igmp_write(uint8_t *work)
     io->out_len = 0u;
     io->more = EMBED_FALSE;
     io->dest = 0u;
-    if (!igmp_ready(work) || ctx->fired == IGMP_FIRED_NONE || io->write_args.out == NULL ||
-        io->write_args.cap < (size_t)IDEMIP_IGMP_V3_REPORT_HDR)
+    if (!igmp_ready(work) || ctx->fired == IGMP_FIRED_NONE || io->write_args.out == EMBED_NULL ||
+        io->write_args.cap < (embed_word)IDEMIP_IGMP_V3_REPORT_HDR)
     {
         return;
     }
-    uint8_t *out = io->write_args.out;
-    size_t at = IDEMIP_IGMP_V3_REPORT_HDR;
-    uint16_t nrec = 0u;
+    embed_u8 *out = io->write_args.out;
+    embed_word at = IDEMIP_IGMP_V3_REPORT_HDR;
+    embed_u16 nrec = 0u;
     if (ctx->fired == IGMP_FIRED_GENERAL)
     {
         igmp_write_general(work, &at, &nrec);
@@ -1150,7 +1153,7 @@ void idemip_igmp_write(uint8_t *work)
     {
         IgmpGroupFields *g = IGMP_GROUP_AT(work, ctx->fired_index);
         const embed_bool group = (ctx->fired == IGMP_FIRED_GROUP) ? EMBED_TRUE : EMBED_FALSE;
-        const size_t len = group ? igmp_group_len(g) : igmp_change_len(g, ctx->fired_fm);
+        const embed_word len = group ? igmp_group_len(g) : igmp_change_len(g, ctx->fired_fm);
         if (at + len > io->write_args.cap)
         {
             return;
@@ -1162,7 +1165,7 @@ void idemip_igmp_write(uint8_t *work)
         }
         else
         {
-            size_t put = 0u;
+            embed_word put = 0u;
             nrec = igmp_change_put(out + at, g, ctx->fired_fm, &put);
             at += put;
         }
@@ -1173,7 +1176,7 @@ void idemip_igmp_write(uint8_t *work)
     }
     io->netif = ctx->fired_netif;
     io->status = IDEMIP_OK;
-    out[IDEMIP_IGMP_OFF_TYPE] = (uint8_t)IDEMIP_IGMP_TYPE_REPORT_V3;
+    out[IDEMIP_IGMP_OFF_TYPE] = (embed_u8)IDEMIP_IGMP_TYPE_REPORT_V3;
     out[IDEMIP_IGMP_OFF_MAX_RESP] = 0u;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + IDEMIP_IGMP_OFF_CKSUM, .val = 0u, .width = MMGR_ENDIAN_16);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + IDEMIP_IGMP_OFF_V3_RESERVED, .val = 0u,
@@ -1190,15 +1193,15 @@ void idemip_igmp_write(uint8_t *work)
 
 // The next message that is owed, into the report region: the IGMPv1 or IGMPv2 one that the last call decided, or the
 // next part of an IGMPv3 one. False where none is.
-static embed_bool igmp_hold(uint8_t *work)
+static embed_bool igmp_hold(embed_u8 *work)
 {
     IgmpIo *const io = IGMP_IO(work);
     IgmpCtx *const ctx = IGMP_CTX(work);
-    uint8_t *const out = work + IDEMIP_IGMP_OFF_REPORT;
+    embed_u8 *const out = work + IDEMIP_IGMP_OFF_REPORT;
     if (io->send_report || io->send_leave)
     {
         const IdemIpIgmpType report = io->report_v1 ? IDEMIP_IGMP_TYPE_REPORT_V1 : IDEMIP_IGMP_TYPE_REPORT_V2;
-        out[IDEMIP_IGMP_OFF_TYPE] = (uint8_t)(io->send_leave ? IDEMIP_IGMP_TYPE_LEAVE : report);
+        out[IDEMIP_IGMP_OFF_TYPE] = (embed_u8)(io->send_leave ? IDEMIP_IGMP_TYPE_LEAVE : report);
         out[IDEMIP_IGMP_OFF_MAX_RESP] = 0u;
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + IDEMIP_IGMP_OFF_CKSUM, .val = 0u,
                    .width = MMGR_ENDIAN_16);
@@ -1206,7 +1209,7 @@ static embed_bool igmp_hold(uint8_t *work)
                    .width = MMGR_ENDIAN_32);
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + IDEMIP_IGMP_OFF_CKSUM,
                    .val = idemip_cksum(out, IDEMIP_IGMP_MSG_LEN), .width = MMGR_ENDIAN_16);
-        ctx->held_len = (uint16_t)IDEMIP_IGMP_MSG_LEN;
+        ctx->held_len = (embed_u16)IDEMIP_IGMP_MSG_LEN;
         ctx->held_dst = io->send_leave ? IDEMIP_IGMP_ALL_ROUTERS : io->group;
         ctx->held_netif = io->netif;
         io->send_report = EMBED_FALSE;
@@ -1220,7 +1223,7 @@ static embed_bool igmp_hold(uint8_t *work)
     io->write_args = (IgmpWriteArgs){.out = out, .cap = IDEMIP_IGMP_REPORT_BYTES};
     idemip_igmp_write(work);
     // Explicit cast narrows the length, which IDEMIP_IGMP_REPORT_BYTES bounds at 552
-    ctx->held_len = (uint16_t)io->out_len;
+    ctx->held_len = (embed_u16)io->out_len;
     ctx->held_dst = io->dest;
     ctx->held_netif = io->netif;
     return EMBED_TRUE;
@@ -1232,20 +1235,20 @@ static embed_bool igmp_hold(uint8_t *work)
 //
 // RFC 2113 sec 2.1: "Copied flag: 1 (all fragments must carry the option)", with the value "0 - Router shall examine
 // packet".
-static void igmp_send(uint8_t *work, uint32_t now_ms)
+static void igmp_send(embed_u8 *work, embed_u32 now_ms)
 {
-    static const uint8_t alert[IDEMIP_IGMP_RA_LEN] = {(uint8_t)IDEMIP_IGMP_RA_TYPE, (uint8_t)IDEMIP_IGMP_RA_LEN,
-                                                      (uint8_t)(IDEMIP_IGMP_RA_VALUE >> 8),
-                                                      (uint8_t)IDEMIP_IGMP_RA_VALUE};
+    static const embed_u8 alert[IDEMIP_IGMP_RA_LEN] = {(embed_u8)IDEMIP_IGMP_RA_TYPE, (embed_u8)IDEMIP_IGMP_RA_LEN,
+                                                       (embed_u8)(IDEMIP_IGMP_RA_VALUE >> 8),
+                                                       (embed_u8)IDEMIP_IGMP_RA_VALUE};
     IgmpIo *const io = IGMP_IO(work);
     IgmpCtx *const ctx = IGMP_CTX(work);
-    if (ctx->output == NULL)
+    if (ctx->output == EMBED_NULL)
     {
         return;
     }
     OutputIo *const send = IDEMIP_OUTPUT_IO(ctx->output);
     IgmpIo result;
-    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &result, .src = io, .bytes = sizeof result);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &result, .src = io, .bytes = EMBED_SIZEOF(result));
     result.send_report = EMBED_FALSE;
     result.send_leave = EMBED_FALSE;
     result.send_v3 = EMBED_FALSE;
@@ -1258,7 +1261,7 @@ static void igmp_send(uint8_t *work, uint32_t now_ms)
                               .options = alert,
                               .dst = ctx->held_dst,
                               .payload_len = ctx->held_len,
-                              .options_len = sizeof alert,
+                              .options_len = EMBED_SIZEOF(alert),
                               .proto = IDEMIP_IGMP_IP_PROTO,
                               .tos = IDEMIP_IGMP_TOS,
                               .ttl = IDEMIP_IGMP_TTL,
@@ -1273,12 +1276,12 @@ static void igmp_send(uint8_t *work, uint32_t now_ms)
         ctx->held_len = 0u;
         held = EMBED_FALSE;
     }
-    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = io, .src = &result, .bytes = sizeof *io);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = io, .src = &result, .bytes = EMBED_SIZEOF(*io));
 }
 
 // The timers and each change of a membership wait for a message that waits, so none is lost and they keep their order.
 // True where one waits still.
-static embed_bool igmp_waits(uint8_t *work, uint32_t now_ms)
+static embed_bool igmp_waits(embed_u8 *work, embed_u32 now_ms)
 {
     if (IGMP_CTX(work)->held_len == 0u)
     {
@@ -1290,13 +1293,13 @@ static embed_bool igmp_waits(uint8_t *work, uint32_t now_ms)
 
 #else
 
-static void igmp_send(uint8_t *work, uint32_t now_ms)
+static void igmp_send(embed_u8 *work, embed_u32 now_ms)
 {
     (void)work;
     (void)now_ms;
 }
 
-static embed_bool igmp_waits(uint8_t *work, uint32_t now_ms)
+static embed_bool igmp_waits(embed_u8 *work, embed_u32 now_ms)
 {
     (void)work;
     (void)now_ms;
@@ -1309,7 +1312,7 @@ static embed_bool igmp_waits(uint8_t *work, uint32_t now_ms)
 // which "requires no storage in the host", and a zeroed interface runs no Querier Present timer, so it
 // is in the RFC 9776 sec 7.2.1 "IGMPv3 (default)" mode. The operand block is the caller's and is left
 // as it stands.
-void idemip_igmp_clear(uint8_t *work)
+void idemip_igmp_clear(embed_u8 *work)
 {
     if (!work)
     {
@@ -1320,7 +1323,7 @@ void idemip_igmp_clear(uint8_t *work)
     IGMP_IO(work)->status = IDEMIP_OK;
 }
 
-void idemip_igmp_bind(uint8_t *work)
+void idemip_igmp_bind(embed_u8 *work)
 {
     if (!work)
     {
@@ -1340,7 +1343,7 @@ void idemip_igmp_bind(uint8_t *work)
 
 // The common refusals of a membership call: an uncleared borrow, an address that is not a group a
 // record can hold, and an interface this build does not carry. No later call changes any of them.
-static embed_bool igmp_group_args_ok(uint8_t *work)
+static embed_bool igmp_group_args_ok(embed_u8 *work)
 {
     const IgmpGroupArgs *a = &IGMP_IO(work)->group_args;
     return (embed_bool)(igmp_ready(work) && igmp_group_ok(a->group) && a->netif < IDEMIP_NETIF_COUNT);
@@ -1353,7 +1356,7 @@ static embed_bool igmp_group_args_ok(uint8_t *work)
 //
 // RFC 1112 sec 7.1: "an upper-layer protocol must ask the IP module to join that group."
 // RFC 1112 sec 7.1: "Thus, the IP service interface must be extended to provide two new operations:"
-void idemip_igmp_join(uint8_t *work)
+void idemip_igmp_join(embed_u8 *work)
 {
     if (!work)
     {
@@ -1371,13 +1374,13 @@ void idemip_igmp_join(uint8_t *work)
         io->status = IDEMIP_BUSY;
         return;
     }
-    const uint8_t held = igmp_index_of(work, io->group_args.group, io->group_args.netif);
+    const embed_u8 held = igmp_index_of(work, io->group_args.group, io->group_args.netif);
     if (held != IDEMIP_IGMP_NONE && IGMP_GROUP_AT(work, held)->refs == IGMP_REFS_MAX)
     {
         io->status = IDEMIP_BUSY;
         return;
     }
-    igmp_listen_to(work, IDEMIP_IGMP_EXCLUDE, NULL, 0u);
+    igmp_listen_to(work, IDEMIP_IGMP_EXCLUDE, EMBED_NULL, 0u);
     if (io->status == IDEMIP_OK)
     {
         IGMP_GROUP_AT(work, io->index)->refs++;
@@ -1392,7 +1395,7 @@ void idemip_igmp_join(uint8_t *work)
 // only in Delaying Member and Idle Member, so a group with no record is ERR.
 //
 // RFC 1112 sec 7.1: "Thus, the IP service interface must be extended to provide two new operations:"
-void idemip_igmp_leave(uint8_t *work)
+void idemip_igmp_leave(embed_u8 *work)
 {
     if (!work)
     {
@@ -1405,7 +1408,7 @@ void idemip_igmp_leave(uint8_t *work)
     {
         return;
     }
-    const uint8_t index = igmp_index_of(work, io->group_args.group, io->group_args.netif);
+    const embed_u8 index = igmp_index_of(work, io->group_args.group, io->group_args.netif);
     if (index == IDEMIP_IGMP_NONE || !igmp_listened(IGMP_GROUP_AT(work, index)))
     {
         return;
@@ -1424,13 +1427,13 @@ void idemip_igmp_leave(uint8_t *work)
         return;
     }
     g->refs = 0u;
-    igmp_listen_to(work, IDEMIP_IGMP_INCLUDE, NULL, 0u);
+    igmp_listen_to(work, IDEMIP_IGMP_INCLUDE, EMBED_NULL, 0u);
     igmp_send(work, io->group_args.now_ms);
 }
 
 // The record @ref IgmpGroupArgs::mode and @ref IgmpGroupArgs::sources name, by igmp_listen_to. A listen
 // sets the record whole, so the reference count of earlier join calls no longer holds it.
-void idemip_igmp_listen(uint8_t *work)
+void idemip_igmp_listen(embed_u8 *work)
 {
     if (!work)
     {
@@ -1462,7 +1465,7 @@ void idemip_igmp_listen(uint8_t *work)
 //
 // RFC 1112 sec 7.2: "the IP module must be extended to maintain a list of host group memberships associated with each
 // network interface."
-void idemip_igmp_find(uint8_t *work)
+void idemip_igmp_find(embed_u8 *work)
 {
     if (!work)
     {
@@ -1475,7 +1478,7 @@ void idemip_igmp_find(uint8_t *work)
     {
         return;
     }
-    const uint8_t index = igmp_index_of(work, io->group_args.group, io->group_args.netif);
+    const embed_u8 index = igmp_index_of(work, io->group_args.group, io->group_args.netif);
     if (index == IDEMIP_IGMP_NONE)
     {
         return;
@@ -1530,7 +1533,7 @@ void idemip_igmp_find(uint8_t *work)
 // RFC 9776 sec 7.2.1: "This configuration option SHOULD be disabled by default."
 // RFC 9776 sec 7.2.1: "An SSM-aware host that receives an IGMPv1 Query, an IGMPv2 General Query, or an IGMPv2 Group
 // Specific Query for a multicast address in the SSM address range SHOULD log an error."
-void idemip_igmp_query_in(uint8_t *work)
+void idemip_igmp_query_in(embed_u8 *work)
 {
     if (!work)
     {
@@ -1546,8 +1549,8 @@ void idemip_igmp_query_in(uint8_t *work)
     {
         return;
     }
-    const uint32_t ceiling = q->v3 ? IGMP_V3_MAX_RESP_MS_MAX : IGMP_MAX_RESP_MS_MAX;
-    if (q->max_resp_ms > ceiling || (q->v3 && q->nsrc != 0u && q->sources == NULL))
+    const embed_u32 ceiling = q->v3 ? IGMP_V3_MAX_RESP_MS_MAX : IGMP_MAX_RESP_MS_MAX;
+    if (q->max_resp_ms > ceiling || (q->v3 && q->nsrc != 0u && q->sources == EMBED_NULL))
     {
         return;
     }
@@ -1558,9 +1561,9 @@ void idemip_igmp_query_in(uint8_t *work)
     }
     const IdemIpIgmpVersion before = igmp_version(l);
     const embed_bool v1 = (embed_bool)(q->v1 || (!q->v3 && q->max_resp_ms == 0u));
-    const uint32_t max_resp_ms = v1 ? IGMP_V1_MAX_RESP_MS : q->max_resp_ms;
-    const uint32_t older = q->now_ms + ((uint32_t)IDEMIP_IGMP_ROBUSTNESS * (uint32_t)IDEMIP_IGMP_QUERY_INTERVAL_MS) +
-                           (IGMP_OLDER_RESPONSES * max_resp_ms);
+    const embed_u32 max_resp_ms = v1 ? IGMP_V1_MAX_RESP_MS : q->max_resp_ms;
+    const embed_u32 older = q->now_ms + ((embed_u32)IDEMIP_IGMP_ROBUSTNESS * (embed_u32)IDEMIP_IGMP_QUERY_INTERVAL_MS) +
+                            (IGMP_OLDER_RESPONSES * max_resp_ms);
 #if IDEMIP_ENABLE_SSM
     const embed_bool compat = (embed_bool)!io->compat_off;
     io->ssm_older = (embed_bool)(!q->v3 && (q->general || igmp_ssm(q->group)));
@@ -1588,7 +1591,7 @@ void idemip_igmp_query_in(uint8_t *work)
     }
     else
     {
-        uint32_t mixer = q->rand;
+        embed_u32 mixer = q->rand;
         igmp_query_v3(work, &mixer, max_resp_ms);
     }
     io->version = after;
@@ -1604,7 +1607,7 @@ void idemip_igmp_query_in(uint8_t *work)
 // This one does not, since the Report carries no source.
 //
 // RFC 9776 sec 7.2.2: "SSM-aware hosts MUST NOT allow its IGMPv3 Membership Record to be suppressed."
-void idemip_igmp_report_in(uint8_t *work)
+void idemip_igmp_report_in(embed_u8 *work)
 {
     if (!work)
     {
@@ -1619,7 +1622,7 @@ void idemip_igmp_report_in(uint8_t *work)
         return;
     }
     io->status = IDEMIP_OK;
-    const uint8_t index = igmp_index_of(work, io->report_args.group, io->report_args.netif);
+    const embed_u8 index = igmp_index_of(work, io->report_args.group, io->report_args.netif);
     if (index == IDEMIP_IGMP_NONE || !igmp_listened(IGMP_GROUP_AT(work, index)))
     {
         return;
@@ -1661,15 +1664,15 @@ void idemip_igmp_report_in(uint8_t *work)
 // retransmission timer owes the next sec 5.1 State-Change Report. Each of the three sets send_v3.
 //
 // Nothing here blocks, so a sweep with no timer due is OK with expired zero, not BUSY.
-static void igmp_fire(uint8_t *work)
+static void igmp_fire(embed_u8 *work)
 {
     IgmpIo *io = IGMP_IO(work);
     IgmpCtx *ctx = IGMP_CTX(work);
-    const uint32_t now = io->tick_args.now_ms;
+    const embed_u32 now = io->tick_args.now_ms;
 
-    uint8_t kind = IGMP_DUE_NONE;
-    uint8_t which = 0u;
-    for (uint8_t n = 0u; n < (uint8_t)IDEMIP_NETIF_COUNT; n++)
+    embed_u8 kind = IGMP_DUE_NONE;
+    embed_u8 which = 0u;
+    for (embed_u8 n = 0u; n < (embed_u8)IDEMIP_NETIF_COUNT; n++)
     {
         const IgmpLink *l = &ctx->link[n];
         const embed_bool older =
@@ -1687,14 +1690,14 @@ static void igmp_fire(uint8_t *work)
             }
         }
     }
-    for (uint8_t i = 0u; i < IDEMIP_IGMP_GROUPS; i++)
+    for (embed_u8 i = 0u; i < IDEMIP_IGMP_GROUPS; i++)
     {
         const IgmpGroupFields *g = IGMP_GROUP_AT(work, i);
         if (!g->used)
         {
             continue;
         }
-        uint8_t due = IGMP_DUE_NONE;
+        embed_u8 due = IGMP_DUE_NONE;
         if (igmp_version(&ctx->link[g->netif]) != IDEMIP_IGMP_V3)
         {
             due = (g->state == IDEMIP_IGMP_DELAYING_MEMBER && igmp_passed(now, g->deadline_ms)) ? IGMP_DUE_OLD
@@ -1783,14 +1786,14 @@ static void igmp_fire(uint8_t *work)
     }
     else
     {
-        uint32_t mixer = io->tick_args.rand;
+        embed_u32 mixer = io->tick_args.rand;
         igmp_change_fire(work, which, now, &mixer);
         igmp_release(g);
     }
     igmp_report_entry(work, which);
 }
 
-void idemip_igmp_tick(uint8_t *work)
+void idemip_igmp_tick(embed_u8 *work)
 {
     if (!work)
     {
@@ -1811,7 +1814,7 @@ void idemip_igmp_tick(uint8_t *work)
     }
 }
 
-void idemip_igmp_wait(uint8_t *work)
+void idemip_igmp_wait(embed_u8 *work)
 {
     if (!work)
     {
@@ -1825,16 +1828,16 @@ void idemip_igmp_wait(uint8_t *work)
     {
         return;
     }
-    const uint32_t now = io->tick_args.now_ms;
-    uint32_t until = IDEMIP_TIMEOUT_FOREVER;
-    for (uint8_t i = 0u; i < (uint8_t)IDEMIP_NETIF_COUNT; i++)
+    const embed_u32 now = io->tick_args.now_ms;
+    embed_u32 until = IDEMIP_TIMEOUT_FOREVER;
+    for (embed_u8 i = 0u; i < (embed_u8)IDEMIP_NETIF_COUNT; i++)
     {
         const IgmpLink *const link = &ctx->link[i];
         until = link->v1_on ? ms.sooner(until, now, link->v1_deadline_ms) : until;
         until = link->v2_on ? ms.sooner(until, now, link->v2_deadline_ms) : until;
         until = link->gq_on ? ms.sooner(until, now, link->gq_deadline_ms) : until;
     }
-    for (uint8_t i = 0u; i < IDEMIP_IGMP_GROUPS; i++)
+    for (embed_u8 i = 0u; i < IDEMIP_IGMP_GROUPS; i++)
     {
         const IgmpGroupFields *const group = IGMP_GROUP_AT(work, i);
         if (!group->used)
@@ -1857,51 +1860,51 @@ void idemip_igmp_wait(uint8_t *work)
 
 // RFC 9776 sec 4.1.1: "If Max Resp Code < 128, Max Response Time = Max Resp Code". At or above it the code
 // is "|1| exp | mant |", and "Max Response Time = (mant | 0x10) << (exp + 3)", in units of 1/10 second.
-uint32_t idemip_igmp_msg_max_resp_ms(const uint8_t *m)
+embed_u32 idemip_igmp_msg_max_resp_ms(const embed_u8 *m)
 {
-    const uint32_t code = m[IDEMIP_IGMP_OFF_MAX_RESP];
+    const embed_u32 code = m[IDEMIP_IGMP_OFF_MAX_RESP];
     if (code < IDEMIP_IGMP_CODE_EXP)
     {
         return code * IDEMIP_IGMP_MAX_RESP_UNIT_MS;
     }
-    const uint32_t exp = (code >> 4) & 0x07u;
-    const uint32_t mant = code & 0x0Fu;
+    const embed_u32 exp = (code >> 4) & 0x07u;
+    const embed_u32 mant = code & 0x0Fu;
     return ((mant | 0x10u) << (exp + 3u)) * IDEMIP_IGMP_MAX_RESP_UNIT_MS;
 }
 
 // RFC 9776 sec 4.1.6: "If non-zero, the QRV field contains the [Robustness Variable] value used by the
 // querier".
-uint8_t idemip_igmp_msg_qrv(const uint8_t *m)
+embed_u8 idemip_igmp_msg_qrv(const embed_u8 *m)
 {
     // Explicit cast narrows the masked octet, which holds three bits.
-    return (uint8_t)(m[IDEMIP_IGMP_OFF_QRV] & IDEMIP_IGMP_QRV_MASK);
+    return (embed_u8)(m[IDEMIP_IGMP_OFF_QRV] & IDEMIP_IGMP_QRV_MASK);
 }
 
 // RFC 9776 sec 4.1.7: "If QQIC < 128, QQI = QQIC". At or above it the code is "|1| exp | mant |", and
 // "QQI = (mant | 0x10) << (exp + 3)", in seconds.
-uint32_t idemip_igmp_msg_qqi_s(const uint8_t *m)
+embed_u32 idemip_igmp_msg_qqi_s(const embed_u8 *m)
 {
-    const uint32_t code = m[IDEMIP_IGMP_OFF_QQIC];
+    const embed_u32 code = m[IDEMIP_IGMP_OFF_QQIC];
     if (code < IDEMIP_IGMP_CODE_EXP)
     {
         return code;
     }
-    const uint32_t exp = (code >> 4) & 0x07u;
-    const uint32_t mant = code & 0x0Fu;
+    const embed_u32 exp = (code >> 4) & 0x07u;
+    const embed_u32 mant = code & 0x0Fu;
     return (mant | 0x10u) << (exp + 3u);
 }
 
 // RFC 9776 sec 4.1.8: "The Number of Sources (N) field specifies how many source addresses are present
 // in the Query."
-uint16_t idemip_igmp_msg_nsrc(const uint8_t *m)
+embed_u16 idemip_igmp_msg_nsrc(const embed_u8 *m)
 {
     // Explicit cast narrows the read to its width.
-    return (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = m + IDEMIP_IGMP_OFF_NSRC,
-                                .width = MMGR_ENDIAN_16);
+    return (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = m + IDEMIP_IGMP_OFF_NSRC,
+                                 .width = MMGR_ENDIAN_16);
 }
 
 // RFC 9776 sec 4.1.9: the first Source Address, with the others behind it.
-const uint8_t *idemip_igmp_msg_sources(const uint8_t *m)
+const embed_u8 *idemip_igmp_msg_sources(const embed_u8 *m)
 {
     return m + IDEMIP_IGMP_OFF_SOURCES;
 }

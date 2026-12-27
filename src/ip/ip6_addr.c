@@ -28,11 +28,11 @@ typedef struct
 
 // Where this unit's context sits, as a compile-time fact: on the alignment, and inside what
 // holds it. common.h's IDEMIP_ASSERT_REGION states both.
-IDEMIP_ASSERT_REGION(IDEMIP_IP6_ADDR_OFF_CTX, sizeof(Ip6AddrCtx), IDEMIP_IP6_ADDR_OFF_END, "ip6_addr's context");
+IDEMIP_ASSERT_REGION(IDEMIP_IP6_ADDR_OFF_CTX, EMBED_SIZEOF(Ip6AddrCtx), IDEMIP_IP6_ADDR_OFF_END, "ip6_addr's context");
 
 // The caller's borrow, split: the operand block, then the context. ip6_addr.h publishes the
 // offsets; these two asserts prove the span covers them before anything runs.
-EMBED_STATIC_ASSERT(IDEMIP_IP6_ADDR_OFF_CTX + sizeof(Ip6AddrCtx) <= IDEMIP_IP6_ADDR_OFF_END,
+EMBED_STATIC_ASSERT(IDEMIP_IP6_ADDR_OFF_CTX + EMBED_SIZEOF(Ip6AddrCtx) <= IDEMIP_IP6_ADDR_OFF_END,
                     "IDEMIP_IP6_ADDR_CTX_BYTES is short of the operand block and the context - raise it in "
                     "idemip_config.h");
 EMBED_STATIC_ASSERT(IDEMIP_IP6_ADDR_OFF_END <= IDEMIP_IP6_ADDR_BORROW,
@@ -47,7 +47,7 @@ EMBED_STATIC_ASSERT(IDEMIP_IP6_ADDR_OFF_END <= IDEMIP_IP6_ADDR_BORROW,
 
 // --- the entries -----------------------------------------------------------
 
-void idemip_ip6_addr_clear(uint8_t *work)
+void idemip_ip6_addr_clear(embed_u8 *work)
 {
     if (!work)
     {
@@ -63,7 +63,7 @@ void idemip_ip6_addr_clear(uint8_t *work)
 //
 // RFC 8504 sec 6.1: "The IPv6 Addressing Architecture [RFC4291] MUST be supported."
 // RFC 8504 sec 6.1: "Implementations MUST also support the multicast flag updates documented in [RFC7371]."
-void idemip_ip6_addr_classify(uint8_t *work)
+void idemip_ip6_addr_classify(embed_u8 *work)
 {
     if (!work)
     {
@@ -74,8 +74,8 @@ void idemip_ip6_addr_classify(uint8_t *work)
     io->type = IDEMIP_IP6_TYPE_UNSPECIFIED;
     io->scope = IDEMIP_IP6_SCOPE_RESERVED;
     io->flags = 0u;
-    const uint8_t *addr = io->classify_args.addr;
-    if (!IP6_ADDR_CTX(work)->ready || addr == NULL)
+    const embed_u8 *addr = io->classify_args.addr;
+    if (!IP6_ADDR_CTX(work)->ready || addr == EMBED_NULL)
     {
         return;
     }
@@ -89,7 +89,7 @@ void idemip_ip6_addr_classify(uint8_t *work)
 // anycast)". A multicast address is neither, and sec 2.5.2 says of the unspecified address that "it
 // must never be assigned to any node", so neither has a solicited-node form. Both are ERR: no later
 // call gives them one.
-void idemip_ip6_addr_solicited_io(uint8_t *work)
+void idemip_ip6_addr_solicited_io(embed_u8 *work)
 {
     if (!work)
     {
@@ -98,8 +98,8 @@ void idemip_ip6_addr_solicited_io(uint8_t *work)
     Ip6AddrIo *io = IP6_ADDR_IO(work);
     io->status = IDEMIP_ERR;
     mmgr_buf_zero(io->solicited, IDEMIP_IP6_ADDR_LEN);
-    const uint8_t *addr = io->solicited_args.addr;
-    if (!IP6_ADDR_CTX(work)->ready || addr == NULL)
+    const embed_u8 *addr = io->solicited_args.addr;
+    if (!IP6_ADDR_CTX(work)->ready || addr == EMBED_NULL)
     {
         return;
     }
@@ -123,7 +123,7 @@ void idemip_ip6_addr_solicited_io(uint8_t *work)
 // RFC 4291 sec 2.7 drops a multicast scop of 0 outright, so that is ERR, and treats scop F "the same
 // as packets destined to a global (scop E)", so that takes the single global zone. The unspecified
 // address has no scope (RFC 4007 sec 4) and so no zone either.
-void idemip_ip6_addr_zone(uint8_t *work)
+void idemip_ip6_addr_zone(embed_u8 *work)
 {
     if (!work)
     {
@@ -133,8 +133,8 @@ void idemip_ip6_addr_zone(uint8_t *work)
     io->status = IDEMIP_ERR;
     io->zone = IDEMIP_IP6_ZONE_DEFAULT;
     io->zone_derived = EMBED_FALSE;
-    const uint8_t *addr = io->zone_args.addr;
-    if (!IP6_ADDR_CTX(work)->ready || addr == NULL)
+    const embed_u8 *addr = io->zone_args.addr;
+    if (!IP6_ADDR_CTX(work)->ready || addr == EMBED_NULL)
     {
         return;
     }
@@ -154,7 +154,7 @@ void idemip_ip6_addr_zone(uint8_t *work)
         // for each interface", and the same section reserves index zero: "the index value zero at
         // each scope SHOULD be reserved to mean 'use the default zone'". Interface zero is a real
         // interface here, so the derived index is biased off the reserved one.
-        io->zone = (uint32_t)io->zone_args.netif + 1u;
+        io->zone = (embed_u32)io->zone_args.netif + 1u;
         io->zone_derived = EMBED_TRUE;
         break;
     case IDEMIP_IP6_SCOPE_GLOBAL:
@@ -175,7 +175,7 @@ void idemip_ip6_addr_zone(uint8_t *work)
 // address fe80::1." So two equal non-global addresses name the same interface only when their zones
 // agree. sec 6 reserves index zero to "use the default zone", so a default index matches whatever
 // zone the other address names.
-void idemip_ip6_addr_match(uint8_t *work)
+void idemip_ip6_addr_match(embed_u8 *work)
 {
     if (!work)
     {
@@ -185,9 +185,10 @@ void idemip_ip6_addr_match(uint8_t *work)
     io->status = IDEMIP_ERR;
     io->equal = EMBED_FALSE;
     io->prefix_equal = EMBED_FALSE;
-    const uint8_t *a = io->match_args.a;
-    const uint8_t *b = io->match_args.b;
-    if (!IP6_ADDR_CTX(work)->ready || a == NULL || b == NULL || io->match_args.prefix_len > IDEMIP_IP6_ADDR_BITS)
+    const embed_u8 *a = io->match_args.a;
+    const embed_u8 *b = io->match_args.b;
+    if (!IP6_ADDR_CTX(work)->ready || a == EMBED_NULL || b == EMBED_NULL ||
+        io->match_args.prefix_len > IDEMIP_IP6_ADDR_BITS)
     {
         return;
     }

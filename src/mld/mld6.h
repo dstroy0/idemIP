@@ -90,14 +90,14 @@ EMBED_ENUM_BYTE(IdemIpMld6Mode,
  */
 typedef struct
 {
-    const uint8_t *group;
-    const uint8_t *sources;
-    const uint8_t *source;
-    uint32_t now_ms;
-    uint32_t rand;
-    uint8_t netif;
+    const embed_u8 *group;
+    const embed_u8 *sources;
+    const embed_u8 *source;
+    embed_u32 now_ms;
+    embed_u32 rand;
+    embed_u8 netif;
     IdemIpMld6Mode mode;
-    uint8_t nsrc;
+    embed_u8 nsrc;
     embed_bool done_always;
 } Mld6GroupArgs;
 
@@ -122,15 +122,15 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *group;
-    const uint8_t *sources;
-    uint32_t max_resp_ms;
-    uint32_t qqi_s;
-    uint32_t rand;
-    uint32_t now_ms;
-    uint16_t nsrc;
-    uint8_t netif;
-    uint8_t qrv;
+    const embed_u8 *group;
+    const embed_u8 *sources;
+    embed_u32 max_resp_ms;
+    embed_u32 qqi_s;
+    embed_u32 rand;
+    embed_u32 now_ms;
+    embed_u16 nsrc;
+    embed_u8 netif;
+    embed_u8 qrv;
     embed_bool general;
     embed_bool v2;
 } Mld6QueryArgs;
@@ -143,8 +143,8 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t now_ms;
-    uint32_t rand;
+    embed_u32 now_ms;
+    embed_u32 rand;
 } Mld6TickArgs;
 
 /**
@@ -157,8 +157,8 @@ typedef struct
  */
 typedef struct
 {
-    uint8_t *out;
-    size_t cap;
+    embed_u8 *out;
+    embed_word cap;
 } Mld6WriteArgs;
 
 /**
@@ -169,7 +169,7 @@ typedef struct
  */
 typedef struct
 {
-    uint8_t *output;
+    embed_u8 *output;
 } Mld6BindArgs;
 
 /**
@@ -220,17 +220,17 @@ typedef struct
     Mld6BindArgs bind_args;
 
     IdemIpStatus status;
-    uint32_t until_ms;
-    const uint8_t *group;
-    const uint8_t *dest;
-    size_t out_len;
-    uint32_t deadline_ms;
-    uint8_t index;
+    embed_u32 until_ms;
+    const embed_u8 *group;
+    const embed_u8 *dest;
+    embed_word out_len;
+    embed_u32 deadline_ms;
+    embed_u8 index;
     IdemIpMld6State state;
     IdemIpMld6Mode mode;
-    uint8_t nsrc;
-    uint8_t netif;
-    uint8_t expired;
+    embed_u8 nsrc;
+    embed_u8 netif;
+    embed_u8 expired;
     embed_bool last_reporter;
     embed_bool v1;
     embed_bool send_report;
@@ -252,7 +252,7 @@ typedef struct
 // covers both, so the table starts at a constant that no growth in either moves.
 
 #define IDEMIP_MLD6_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_MLD6_OFF_CTX (IDEMIP_MLD6_OFF_IO + IDEMIP_ROUND_UP(sizeof(Mld6Io), IDEMIP_ALIGN))
+#define IDEMIP_MLD6_OFF_CTX (IDEMIP_MLD6_OFF_IO + IDEMIP_ROUND_UP(EMBED_SIZEOF(Mld6Io), IDEMIP_ALIGN))
 #define IDEMIP_MLD6_OFF_GROUPS (IDEMIP_MLD6_OFF_IO + IDEMIP_MLD6_CTX_BYTES)
 #define IDEMIP_MLD6_OFF_REPORT (IDEMIP_MLD6_OFF_GROUPS + (IDEMIP_MLD6_GROUPS << IDEMIP_MLD6_ENTRY_SHIFT))
 #define IDEMIP_MLD6_OFF_END (IDEMIP_MLD6_OFF_REPORT + IDEMIP_MLD6_REPORT_ROOM)
@@ -308,35 +308,35 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const bind)(uint8_t *work);
-    void (*const join)(uint8_t *work);
-    void (*const leave)(uint8_t *work);
-    void (*const listen)(uint8_t *work);
-    void (*const find)(uint8_t *work);
-    void (*const query_in)(uint8_t *work);
-    void (*const report_in)(uint8_t *work);
-    void (*const tick)(uint8_t *work);
-    void (*const wait)(uint8_t *work);
-    void (*const write)(uint8_t *work);
-    void (*const resend)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const bind)(embed_u8 *work);
+    void (*const join)(embed_u8 *work);
+    void (*const leave)(embed_u8 *work);
+    void (*const listen)(embed_u8 *work);
+    void (*const find)(embed_u8 *work);
+    void (*const query_in)(embed_u8 *work);
+    void (*const report_in)(embed_u8 *work);
+    void (*const tick)(embed_u8 *work);
+    void (*const wait)(embed_u8 *work);
+    void (*const write)(embed_u8 *work);
+    void (*const resend)(embed_u8 *work);
 } Mld6Ns;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
 // entry reads is an operand in the block at offset zero, or a region of the borrow
 // at a fixed offset.
-void idemip_mld6_clear(uint8_t *work);
-void idemip_mld6_bind(uint8_t *work);
-void idemip_mld6_join(uint8_t *work);
-void idemip_mld6_leave(uint8_t *work);
-void idemip_mld6_listen(uint8_t *work);
-void idemip_mld6_find(uint8_t *work);
-void idemip_mld6_query_in(uint8_t *work);
-void idemip_mld6_report_in(uint8_t *work);
-void idemip_mld6_tick(uint8_t *work);
-void idemip_mld6_wait(uint8_t *work);
-void idemip_mld6_write(uint8_t *work);
-void idemip_mld6_resend(uint8_t *work);
+void idemip_mld6_clear(embed_u8 *work);
+void idemip_mld6_bind(embed_u8 *work);
+void idemip_mld6_join(embed_u8 *work);
+void idemip_mld6_leave(embed_u8 *work);
+void idemip_mld6_listen(embed_u8 *work);
+void idemip_mld6_find(embed_u8 *work);
+void idemip_mld6_query_in(embed_u8 *work);
+void idemip_mld6_report_in(embed_u8 *work);
+void idemip_mld6_tick(embed_u8 *work);
+void idemip_mld6_wait(embed_u8 *work);
+void idemip_mld6_write(embed_u8 *work);
+void idemip_mld6_resend(embed_u8 *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.

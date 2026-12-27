@@ -9,11 +9,11 @@
  * and each is a 32-bit count of something, which is one C type for all three: keeping them apart is
  * the whole point of this file.
  *
- *   now()     @ref idemip_clock_now, uint32_t. The caller's latest millisecond reading, verbatim.
+ *   now()     @ref idemip_clock_now, embed_u32. The caller's latest millisecond reading, verbatim.
  *             The only time value that crosses this library's surface, and not a clock: it wraps
  *             every 49.7 days. Read-only.
  *
- *   stamp()   @ref idemip_clock_stamp, uint32_t. The reading this pass entered on. Every function
+ *   stamp()   @ref idemip_clock_stamp, embed_u32. The reading this pass entered on. Every function
  *             running in one pass measures its pad from the same instant, so a pass has one stamp
  *             and not one per entry. Read-only.
  *
@@ -67,20 +67,20 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    uint32_t reading;
-    uint32_t hi;
-    uint32_t stamp;
-    uint32_t pad_to_word;
+    embed_u32 reading;
+    embed_u32 hi;
+    embed_u32 stamp;
+    embed_u32 pad_to_word;
 } IdemIpClock;
 
 /** @brief Dispatch table. Addressed by offset, so the layout is asserted below. */
 typedef struct
 {
-    IdemIpMs (*refresh)(IdemIpClock *c, uint32_t now_ms);
+    IdemIpMs (*refresh)(IdemIpClock *c, embed_u32 now_ms);
     void (*open)(IdemIpClock *c);
-    uint32_t (*now)(const IdemIpClock *c);
-    uint32_t (*stamp)(const IdemIpClock *c);
-    uint32_t (*elapsed)(const IdemIpClock *c);
+    embed_u32 (*now)(const IdemIpClock *c);
+    embed_u32 (*stamp)(const IdemIpClock *c);
+    embed_u32 (*elapsed)(const IdemIpClock *c);
     IdemIpMs (*epoch)(const IdemIpClock *c);
 } ClockNs;
 EMBED_TABLE_LAYOUT(ClockNs, refresh, open, now, stamp, elapsed, epoch);
@@ -89,11 +89,11 @@ EMBED_TABLE_LAYOUT(ClockNs, refresh, open, now, stamp, elapsed, epoch);
  *  @brief Nameable so a static const table can name them, and for no other reason. The table is
  *         still the whole surface: call through it.
  *  @{ */
-IdemIpMs idemip_clock_refresh(IdemIpClock *c, uint32_t now_ms);
+IdemIpMs idemip_clock_refresh(IdemIpClock *c, embed_u32 now_ms);
 void idemip_clock_open(IdemIpClock *c);
-uint32_t idemip_clock_now(const IdemIpClock *c);
-uint32_t idemip_clock_stamp(const IdemIpClock *c);
-uint32_t idemip_clock_elapsed(const IdemIpClock *c);
+embed_u32 idemip_clock_now(const IdemIpClock *c);
+embed_u32 idemip_clock_stamp(const IdemIpClock *c);
+embed_u32 idemip_clock_elapsed(const IdemIpClock *c);
 IdemIpMs idemip_clock_epoch(const IdemIpClock *c);
 /** @} */
 

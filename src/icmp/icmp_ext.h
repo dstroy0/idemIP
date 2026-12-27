@@ -59,16 +59,16 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    size_t quote_len;
-    size_t ext_len;
+    embed_word quote_len;
+    embed_word ext_len;
     embed_bool ok;
 } IdemIpIcmpExtSplit;
 
 /** @brief Dispatch table. Addressed by offset, so the layout is asserted below. */
 typedef struct
 {
-    IdemIpIcmpExtSplit (*split)(const uint8_t *body, size_t body_len, size_t field_len);
-    embed_bool (*valid)(const uint8_t *ext, size_t ext_len);
+    IdemIpIcmpExtSplit (*split)(const embed_u8 *body, embed_word body_len, embed_word field_len);
+    embed_bool (*valid)(const embed_u8 *ext, embed_word ext_len);
 } IcmpExtNs;
 EMBED_TABLE_LAYOUT(IcmpExtNs, split, valid);
 
@@ -86,7 +86,7 @@ EMBED_TABLE_LAYOUT(IcmpExtNs, split, valid);
  *                  is zero
  * @return The two lengths, or a refusal with @c ok clear.
  */
-IdemIpIcmpExtSplit idemip_icmp_ext_split(const uint8_t *body, size_t body_len, size_t field_len);
+IdemIpIcmpExtSplit idemip_icmp_ext_split(const embed_u8 *body, embed_word body_len, embed_word field_len);
 
 /**
  * @brief The checks of RFC 4884 sec 7 and sec 8 on one ICMP Extension Structure.
@@ -95,7 +95,7 @@ IdemIpIcmpExtSplit idemip_icmp_ext_split(const uint8_t *body, size_t body_len, s
  * @param ext_len the octets of the structure
  * @return True for version 2, a good checksum or none, and one or more objects that end where the structure ends.
  */
-embed_bool idemip_icmp_ext_valid(const uint8_t *ext, size_t ext_len);
+embed_bool idemip_icmp_ext_valid(const embed_u8 *ext, embed_word ext_len);
 /** @} */
 
 EMBED_TABLE_STORAGE IcmpExtNs icmp_ext EMBED_UNUSED = {

@@ -26,64 +26,64 @@ EMBED_BEGIN_DECLS
 /** @brief One header access. */
 typedef struct
 {
-    const uint8_t *h;         /**< The header a read takes its fields out of. */
-    uint8_t *w;               /**< The header a write puts them into. */
+    const embed_u8 *h;        /**< The header a read takes its fields out of. */
+    embed_u8 *w;              /**< The header a write puts them into. */
     const IdemIpIp4Fields *f; /**< The fields a build writes. */
-    size_t avail;             /**< Readable octets at the header, for the length checks. */
-    uint32_t addr;            /**< An address a write sends. */
-    uint32_t mask;            /**< A subnet mask the arithmetic reads. */
-    uint16_t v16;             /**< A 16-bit field a write sends. */
-    uint8_t v8;               /**< An 8-bit field a write sends. */
+    embed_word avail;         /**< Readable octets at the header, for the length checks. */
+    embed_u32 addr;           /**< An address a write sends. */
+    embed_u32 mask;           /**< A subnet mask the arithmetic reads. */
+    embed_u16 v16;            /**< A 16-bit field a write sends. */
+    embed_u8 v8;              /**< An 8-bit field a write sends. */
 } Ip4Ctx;
 
 // --- reading a field -------------------------------------------------------
 
 /** @brief Version, the high nibble of the first octet. */
-EMBED_INLINE uint8_t ip4_version(const Ip4Ctx *c)
+EMBED_INLINE embed_u8 ip4_version(const Ip4Ctx *c)
 {
-    return (uint8_t)((c->h[IDEMIP_IP4_OFF_VER_IHL] >> IDEMIP_IP4_VER_SHIFT) & IDEMIP_IP4_VER_MASK);
+    return (embed_u8)((c->h[IDEMIP_IP4_OFF_VER_IHL] >> IDEMIP_IP4_VER_SHIFT) & IDEMIP_IP4_VER_MASK);
 }
 
 /** @brief IHL in 32-bit words, the low nibble of the first octet. */
-EMBED_INLINE uint8_t ip4_ihl(const Ip4Ctx *c)
+EMBED_INLINE embed_u8 ip4_ihl(const Ip4Ctx *c)
 {
-    return (uint8_t)(c->h[IDEMIP_IP4_OFF_VER_IHL] & IDEMIP_IP4_IHL_MASK);
+    return (embed_u8)(c->h[IDEMIP_IP4_OFF_VER_IHL] & IDEMIP_IP4_IHL_MASK);
 }
 
 /** @brief Header octets: the IHL word count shifted up by two. */
-EMBED_INLINE size_t ip4_hdr_len(const Ip4Ctx *c)
+EMBED_INLINE embed_word ip4_hdr_len(const Ip4Ctx *c)
 {
     return IDEMIP_IP4_HDR_BYTES(ip4_ihl(c));
 }
 
 /** @brief Type of Service, the second octet. */
-EMBED_INLINE uint8_t ip4_tos(const Ip4Ctx *c)
+EMBED_INLINE embed_u8 ip4_tos(const Ip4Ctx *c)
 {
     return c->h[IDEMIP_IP4_OFF_TOS];
 }
 
 /** @brief Total Length: the whole datagram, header included. */
-EMBED_INLINE uint16_t ip4_total_len(const Ip4Ctx *c)
+EMBED_INLINE embed_u16 ip4_total_len(const Ip4Ctx *c)
 {
     // Explicit cast narrows the read to its width.
-    return (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_IP4_OFF_TOTAL_LEN,
-                                .width = MMGR_ENDIAN_16);
+    return (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_IP4_OFF_TOTAL_LEN,
+                                 .width = MMGR_ENDIAN_16);
 }
 
 /** @brief Identification, the value fragments of one datagram share. */
-EMBED_INLINE uint16_t ip4_id(const Ip4Ctx *c)
+EMBED_INLINE embed_u16 ip4_id(const Ip4Ctx *c)
 {
     // Explicit cast narrows the read to its width.
-    return (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_IP4_OFF_ID,
-                                .width = MMGR_ENDIAN_16);
+    return (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_IP4_OFF_ID,
+                                 .width = MMGR_ENDIAN_16);
 }
 
 /** @brief The three flags and the fragment offset, as one field. */
-EMBED_INLINE uint16_t ip4_flags_frag(const Ip4Ctx *c)
+EMBED_INLINE embed_u16 ip4_flags_frag(const Ip4Ctx *c)
 {
     // Explicit cast narrows the read to its width.
-    return (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_IP4_OFF_FLAGS_FRAG,
-                                .width = MMGR_ENDIAN_16);
+    return (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_IP4_OFF_FLAGS_FRAG,
+                                 .width = MMGR_ENDIAN_16);
 }
 
 /** @brief Flags bit 0, which RFC 791 sec 3.1 reserves and requires to be zero. */
@@ -105,15 +105,15 @@ EMBED_INLINE embed_bool ip4_mf(const Ip4Ctx *c)
 }
 
 /** @brief The 13-bit fragment offset field, in units of eight octets. */
-EMBED_INLINE uint16_t ip4_frag_units(const Ip4Ctx *c)
+EMBED_INLINE embed_u16 ip4_frag_units(const Ip4Ctx *c)
 {
-    return (uint16_t)(ip4_flags_frag(c) & IDEMIP_IP4_FRAG_OFF_MASK);
+    return (embed_u16)(ip4_flags_frag(c) & IDEMIP_IP4_FRAG_OFF_MASK);
 }
 
 /** @brief Fragment offset in bytes: the field counts units of eight octets. */
-EMBED_INLINE uint32_t ip4_frag_offset_bytes(const Ip4Ctx *c)
+EMBED_INLINE embed_u32 ip4_frag_offset_bytes(const Ip4Ctx *c)
 {
-    return (uint32_t)ip4_frag_units(c) << IDEMIP_IP4_FRAG_SHIFT;
+    return (embed_u32)ip4_frag_units(c) << IDEMIP_IP4_FRAG_SHIFT;
 }
 
 /**
@@ -128,57 +128,58 @@ EMBED_INLINE embed_bool ip4_is_fragment(const Ip4Ctx *c)
 }
 
 /** @brief Time to Live, decremented by every module that forwards the datagram. */
-EMBED_INLINE uint8_t ip4_ttl(const Ip4Ctx *c)
+EMBED_INLINE embed_u8 ip4_ttl(const Ip4Ctx *c)
 {
     return c->h[IDEMIP_IP4_OFF_TTL];
 }
 
 /** @brief Protocol carried in the data field. */
-EMBED_INLINE uint8_t ip4_proto(const Ip4Ctx *c)
+EMBED_INLINE embed_u8 ip4_proto(const Ip4Ctx *c)
 {
     return c->h[IDEMIP_IP4_OFF_PROTO];
 }
 
 /** @brief Header Checksum, as the sender left it. */
-EMBED_INLINE uint16_t ip4_cksum(const Ip4Ctx *c)
+EMBED_INLINE embed_u16 ip4_cksum(const Ip4Ctx *c)
 {
     // Explicit cast narrows the read to its width.
-    return (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_IP4_OFF_CKSUM,
-                                .width = MMGR_ENDIAN_16);
+    return (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_IP4_OFF_CKSUM,
+                                 .width = MMGR_ENDIAN_16);
 }
 
 /** @brief Source address. */
-EMBED_INLINE uint32_t ip4_src(const Ip4Ctx *c)
+EMBED_INLINE embed_u32 ip4_src(const Ip4Ctx *c)
 {
     // Explicit cast narrows the read to its width.
-    return (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_IP4_OFF_SRC,
-                                .width = MMGR_ENDIAN_32);
+    return (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_IP4_OFF_SRC,
+                                 .width = MMGR_ENDIAN_32);
 }
 
 /** @brief Destination address. */
-EMBED_INLINE uint32_t ip4_dst(const Ip4Ctx *c)
+EMBED_INLINE embed_u32 ip4_dst(const Ip4Ctx *c)
 {
     // Explicit cast narrows the read to its width.
-    return (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_IP4_OFF_DST,
-                                .width = MMGR_ENDIAN_32);
+    return (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_IP4_OFF_DST,
+                                 .width = MMGR_ENDIAN_32);
 }
 
 /** @brief Data octets: Total Length less the header. Reads a header a verify already accepted. */
-EMBED_INLINE uint16_t ip4_payload_len(const Ip4Ctx *c)
+EMBED_INLINE embed_u16 ip4_payload_len(const Ip4Ctx *c)
 {
-    return (uint16_t)(ip4_total_len(c) - (uint16_t)ip4_hdr_len(c));
+    return (embed_u16)(ip4_total_len(c) - (embed_u16)ip4_hdr_len(c));
 }
 
 /** @brief The option area, at offset 20. Empty when IHL is 5. */
-EMBED_INLINE const uint8_t *ip4_options(const Ip4Ctx *c)
+EMBED_INLINE const embed_u8 *ip4_options(const Ip4Ctx *c)
 {
     return c->h + IDEMIP_IP4_OFF_OPTIONS;
 }
 
 /** @brief Option octets: the header less its twenty fixed ones, padding included. */
-EMBED_INLINE size_t ip4_options_len(const Ip4Ctx *c)
+EMBED_INLINE embed_word ip4_options_len(const Ip4Ctx *c)
 {
-    return ip4_hdr_len(c) - IDEMIP_IPV4_HDR_LEN;
+    // Explicit cast narrows a length of 40 octets at most.
+    return (embed_word)(ip4_hdr_len(c) - IDEMIP_IPV4_HDR_LEN);
 }
 
 /**
@@ -191,17 +192,17 @@ EMBED_INLINE size_t ip4_options_len(const Ip4Ctx *c)
  */
 EMBED_INLINE embed_bool ip4_router_alert(const Ip4Ctx *c)
 {
-    const uint8_t *opt = ip4_options(c);
-    const size_t len = ip4_options_len(c);
-    size_t at = 0u;
+    const embed_u8 *opt = ip4_options(c);
+    const embed_word len = ip4_options_len(c);
+    embed_word at = 0u;
     while (at < len)
     {
-        const uint8_t type = opt[at];
-        if (type == (uint8_t)IDEMIP_IP4_OPT_EOL)
+        const embed_u8 type = opt[at];
+        if (type == (embed_u8)IDEMIP_IP4_OPT_EOL)
         {
             return EMBED_FALSE;
         }
-        if (type == (uint8_t)IDEMIP_IP4_OPT_NOP)
+        if (type == (embed_u8)IDEMIP_IP4_OPT_NOP)
         {
             at++;
             continue;
@@ -210,12 +211,12 @@ EMBED_INLINE embed_bool ip4_router_alert(const Ip4Ctx *c)
         {
             return EMBED_FALSE;
         }
-        const size_t opt_len = opt[at + 1u];
-        if (opt_len < (size_t)IDEMIP_IP4_OPT_TLV_MIN || at + opt_len > len)
+        const embed_word opt_len = opt[at + 1u];
+        if (opt_len < (embed_word)IDEMIP_IP4_OPT_TLV_MIN || at + opt_len > len)
         {
             return EMBED_FALSE;
         }
-        if (type == (uint8_t)IDEMIP_IP4_OPT_RA && opt_len == (size_t)IDEMIP_IP4_OPT_RA_LEN)
+        if (type == (embed_u8)IDEMIP_IP4_OPT_RA && opt_len == (embed_word)IDEMIP_IP4_OPT_RA_LEN)
         {
             return EMBED_TRUE;
         }
@@ -230,7 +231,7 @@ EMBED_INLINE embed_bool ip4_router_alert(const Ip4Ctx *c)
 EMBED_INLINE void ip4_set_ver_ihl(const Ip4Ctx *c)
 {
     c->w[IDEMIP_IP4_OFF_VER_IHL] =
-        (uint8_t)((IDEMIP_IP4_VERSION << IDEMIP_IP4_VER_SHIFT) | (c->v8 & IDEMIP_IP4_IHL_MASK));
+        (embed_u8)((IDEMIP_IP4_VERSION << IDEMIP_IP4_VER_SHIFT) | (c->v8 & IDEMIP_IP4_IHL_MASK));
 }
 
 /** @brief Type of Service. */
@@ -314,7 +315,7 @@ EMBED_INLINE void ip4_recksum(const Ip4Ctx *c)
  */
 EMBED_INLINE void ip4_build(const Ip4Ctx *c)
 {
-    idemip_ip4_set_ver_ihl(c->w, (uint8_t)IDEMIP_IP4_IHL_MIN);
+    idemip_ip4_set_ver_ihl(c->w, (embed_u8)IDEMIP_IP4_IHL_MIN);
     idemip_ip4_set_tos(c->w, c->f->tos);
     idemip_ip4_set_total_len(c->w, c->f->total_len);
     idemip_ip4_set_id(c->w, c->f->id);
@@ -337,7 +338,7 @@ EMBED_INLINE embed_bool ip4_version_ok(const Ip4Ctx *c)
 /** @brief RFC 791 sec 3.1: IHL is four bits and "the minimum value for a correct header is 5". */
 EMBED_INLINE embed_bool ip4_ihl_ok(const Ip4Ctx *c)
 {
-    const uint8_t ihl = ip4_ihl(c);
+    const embed_u8 ihl = ip4_ihl(c);
     // Not measured on the ceiling: the field is four bits, so ip4_ihl reports at most 15, which is
     // IDEMIP_IP4_IHL_MAX. It is written because the header length this reports on is what every
     // walk over the options is bounded by, and the two ends of sec 3.1's range are stated together
@@ -356,8 +357,8 @@ EMBED_INLINE embed_bool ip4_ihl_ok(const Ip4Ctx *c)
  */
 EMBED_INLINE embed_bool ip4_len_ok(const Ip4Ctx *c)
 {
-    const size_t hdr = ip4_hdr_len(c);
-    const size_t total = (size_t)ip4_total_len(c);
+    const embed_word hdr = ip4_hdr_len(c);
+    const embed_word total = (embed_word)ip4_total_len(c);
     return (embed_bool)(hdr <= c->avail && total >= hdr && total <= c->avail);
 }
 
@@ -401,14 +402,14 @@ EMBED_INLINE IdemIpStatus ip4_verify_all(const Ip4Ctx *c)
 // --- arithmetic over a subnet mask -----------------------------------------
 
 /** @brief Ones in the mask, folded in five steps. Shifts and masks only: no divide, no table. */
-EMBED_INLINE uint8_t ip4_mask_ones(const Ip4Ctx *c)
+EMBED_INLINE embed_u8 ip4_mask_ones(const Ip4Ctx *c)
 {
-    uint32_t n = c->mask - ((c->mask >> 1) & 0x55555555u);
+    embed_u32 n = c->mask - ((c->mask >> 1) & 0x55555555u);
     n = (n & 0x33333333u) + ((n >> 2) & 0x33333333u);
     n = (n + (n >> 4)) & 0x0F0F0F0Fu;
     n = n + (n >> 8);
     n = n + (n >> 16);
-    return (uint8_t)(n & 0x3Fu);
+    return (embed_u8)(n & 0x3Fu);
 }
 
 /**
@@ -420,199 +421,199 @@ EMBED_INLINE uint8_t ip4_mask_ones(const Ip4Ctx *c)
  */
 EMBED_INLINE embed_bool ip4_mask_contiguous(const Ip4Ctx *c)
 {
-    uint32_t host = (~c->mask) + 1u;
+    embed_u32 host = (~c->mask) + 1u;
     return ((host & (host - 1u)) == 0u) ? EMBED_TRUE : EMBED_FALSE;
 }
 
 /* The namespaces are tables of function pointers with the caller's argument lists in their types,
    so these are what they point at. Each builds the context and hands it to the body above. */
 
-uint8_t idemip_ip4_version(const uint8_t *h)
+embed_u8 idemip_ip4_version(const embed_u8 *h)
 {
     return EMBED_CALL(ip4_version, Ip4Ctx, .h = h);
 }
 
-uint8_t idemip_ip4_ihl(const uint8_t *h)
+embed_u8 idemip_ip4_ihl(const embed_u8 *h)
 {
     return EMBED_CALL(ip4_ihl, Ip4Ctx, .h = h);
 }
 
-size_t idemip_ip4_hdr_len(const uint8_t *h)
+embed_word idemip_ip4_hdr_len(const embed_u8 *h)
 {
     return EMBED_CALL(ip4_hdr_len, Ip4Ctx, .h = h);
 }
 
-uint8_t idemip_ip4_tos(const uint8_t *h)
+embed_u8 idemip_ip4_tos(const embed_u8 *h)
 {
     return EMBED_CALL(ip4_tos, Ip4Ctx, .h = h);
 }
 
-uint16_t idemip_ip4_total_len(const uint8_t *h)
+embed_u16 idemip_ip4_total_len(const embed_u8 *h)
 {
     return EMBED_CALL(ip4_total_len, Ip4Ctx, .h = h);
 }
 
-uint16_t idemip_ip4_id(const uint8_t *h)
+embed_u16 idemip_ip4_id(const embed_u8 *h)
 {
     return EMBED_CALL(ip4_id, Ip4Ctx, .h = h);
 }
 
-uint16_t idemip_ip4_flags_frag(const uint8_t *h)
+embed_u16 idemip_ip4_flags_frag(const embed_u8 *h)
 {
     return EMBED_CALL(ip4_flags_frag, Ip4Ctx, .h = h);
 }
 
-embed_bool idemip_ip4_reserved(const uint8_t *h)
+embed_bool idemip_ip4_reserved(const embed_u8 *h)
 {
     return EMBED_CALL(ip4_reserved, Ip4Ctx, .h = h);
 }
 
-embed_bool idemip_ip4_df(const uint8_t *h)
+embed_bool idemip_ip4_df(const embed_u8 *h)
 {
     return EMBED_CALL(ip4_df, Ip4Ctx, .h = h);
 }
 
-embed_bool idemip_ip4_mf(const uint8_t *h)
+embed_bool idemip_ip4_mf(const embed_u8 *h)
 {
     return EMBED_CALL(ip4_mf, Ip4Ctx, .h = h);
 }
 
-uint16_t idemip_ip4_frag_units(const uint8_t *h)
+embed_u16 idemip_ip4_frag_units(const embed_u8 *h)
 {
     return EMBED_CALL(ip4_frag_units, Ip4Ctx, .h = h);
 }
 
-uint32_t idemip_ip4_frag_offset_bytes(const uint8_t *h)
+embed_u32 idemip_ip4_frag_offset_bytes(const embed_u8 *h)
 {
     return EMBED_CALL(ip4_frag_offset_bytes, Ip4Ctx, .h = h);
 }
 
-embed_bool idemip_ip4_is_fragment(const uint8_t *h)
+embed_bool idemip_ip4_is_fragment(const embed_u8 *h)
 {
     return EMBED_CALL(ip4_is_fragment, Ip4Ctx, .h = h);
 }
 
-uint8_t idemip_ip4_ttl(const uint8_t *h)
+embed_u8 idemip_ip4_ttl(const embed_u8 *h)
 {
     return EMBED_CALL(ip4_ttl, Ip4Ctx, .h = h);
 }
 
-uint8_t idemip_ip4_proto(const uint8_t *h)
+embed_u8 idemip_ip4_proto(const embed_u8 *h)
 {
     return EMBED_CALL(ip4_proto, Ip4Ctx, .h = h);
 }
 
-uint16_t idemip_ip4_cksum(const uint8_t *h)
+embed_u16 idemip_ip4_cksum(const embed_u8 *h)
 {
     return EMBED_CALL(ip4_cksum, Ip4Ctx, .h = h);
 }
 
-uint32_t idemip_ip4_src(const uint8_t *h)
+embed_u32 idemip_ip4_src(const embed_u8 *h)
 {
     return EMBED_CALL(ip4_src, Ip4Ctx, .h = h);
 }
 
-uint32_t idemip_ip4_dst(const uint8_t *h)
+embed_u32 idemip_ip4_dst(const embed_u8 *h)
 {
     return EMBED_CALL(ip4_dst, Ip4Ctx, .h = h);
 }
 
-uint16_t idemip_ip4_payload_len(const uint8_t *h)
+embed_u16 idemip_ip4_payload_len(const embed_u8 *h)
 {
     return EMBED_CALL(ip4_payload_len, Ip4Ctx, .h = h);
 }
 
-const uint8_t *idemip_ip4_options(const uint8_t *h)
+const embed_u8 *idemip_ip4_options(const embed_u8 *h)
 {
     return EMBED_CALL(ip4_options, Ip4Ctx, .h = h);
 }
 
-size_t idemip_ip4_options_len(const uint8_t *h)
+embed_word idemip_ip4_options_len(const embed_u8 *h)
 {
     return EMBED_CALL(ip4_options_len, Ip4Ctx, .h = h);
 }
 
-embed_bool idemip_ip4_router_alert(const uint8_t *h)
+embed_bool idemip_ip4_router_alert(const embed_u8 *h)
 {
     return EMBED_CALL(ip4_router_alert, Ip4Ctx, .h = h);
 }
 
-void idemip_ip4_set_ver_ihl(uint8_t *h, uint8_t ihl)
+void idemip_ip4_set_ver_ihl(embed_u8 *h, embed_u8 ihl)
 {
     EMBED_CALL(ip4_set_ver_ihl, Ip4Ctx, .w = h, .v8 = ihl);
 }
 
-void idemip_ip4_set_tos(uint8_t *h, uint8_t tos)
+void idemip_ip4_set_tos(embed_u8 *h, embed_u8 tos)
 {
     EMBED_CALL(ip4_set_tos, Ip4Ctx, .w = h, .v8 = tos);
 }
 
-void idemip_ip4_set_total_len(uint8_t *h, uint16_t len)
+void idemip_ip4_set_total_len(embed_u8 *h, embed_u16 len)
 {
     EMBED_CALL(ip4_set_total_len, Ip4Ctx, .w = h, .v16 = len);
 }
 
-void idemip_ip4_set_id(uint8_t *h, uint16_t id)
+void idemip_ip4_set_id(embed_u8 *h, embed_u16 id)
 {
     EMBED_CALL(ip4_set_id, Ip4Ctx, .w = h, .v16 = id);
 }
 
-void idemip_ip4_set_flags_frag(uint8_t *h, uint16_t flags_frag)
+void idemip_ip4_set_flags_frag(embed_u8 *h, embed_u16 flags_frag)
 {
     EMBED_CALL(ip4_set_flags_frag, Ip4Ctx, .w = h, .v16 = flags_frag);
 }
 
-void idemip_ip4_set_ttl(uint8_t *h, uint8_t ttl)
+void idemip_ip4_set_ttl(embed_u8 *h, embed_u8 ttl)
 {
     EMBED_CALL(ip4_set_ttl, Ip4Ctx, .w = h, .v8 = ttl);
 }
 
-void idemip_ip4_set_proto(uint8_t *h, uint8_t proto)
+void idemip_ip4_set_proto(embed_u8 *h, embed_u8 proto)
 {
     EMBED_CALL(ip4_set_proto, Ip4Ctx, .w = h, .v8 = proto);
 }
 
-void idemip_ip4_set_cksum(uint8_t *h, uint16_t sum)
+void idemip_ip4_set_cksum(embed_u8 *h, embed_u16 sum)
 {
     EMBED_CALL(ip4_set_cksum, Ip4Ctx, .w = h, .v16 = sum);
 }
 
-void idemip_ip4_set_src(uint8_t *h, uint32_t addr)
+void idemip_ip4_set_src(embed_u8 *h, embed_u32 addr)
 {
     EMBED_CALL(ip4_set_src, Ip4Ctx, .w = h, .addr = addr);
 }
 
-void idemip_ip4_set_dst(uint8_t *h, uint32_t addr)
+void idemip_ip4_set_dst(embed_u8 *h, embed_u32 addr)
 {
     EMBED_CALL(ip4_set_dst, Ip4Ctx, .w = h, .addr = addr);
 }
 
-void idemip_ip4_recksum(uint8_t *h)
+void idemip_ip4_recksum(embed_u8 *h)
 {
     EMBED_CALL(ip4_recksum, Ip4Ctx, .w = h);
 }
 
-void idemip_ip4_build(uint8_t *h, const IdemIpIp4Fields *f)
+void idemip_ip4_build(embed_u8 *h, const IdemIpIp4Fields *f)
 {
     EMBED_CALL(ip4_build, Ip4Ctx, .w = h, .f = f);
 }
 
-embed_bool idemip_ip4_version_ok(const uint8_t *h)
+embed_bool idemip_ip4_version_ok(const embed_u8 *h)
 {
     return EMBED_CALL(ip4_version_ok, Ip4Ctx, .h = h);
 }
 
-embed_bool idemip_ip4_ihl_ok(const uint8_t *h)
+embed_bool idemip_ip4_ihl_ok(const embed_u8 *h)
 {
     return EMBED_CALL(ip4_ihl_ok, Ip4Ctx, .h = h);
 }
 
-embed_bool idemip_ip4_len_ok(const uint8_t *h, size_t avail)
+embed_bool idemip_ip4_len_ok(const embed_u8 *h, embed_word avail)
 {
     return EMBED_CALL(ip4_len_ok, Ip4Ctx, .h = h, .avail = avail);
 }
 
-embed_bool idemip_ip4_cksum_ok(const uint8_t *h)
+embed_bool idemip_ip4_cksum_ok(const embed_u8 *h)
 {
     return EMBED_CALL(ip4_cksum_ok, Ip4Ctx, .h = h);
 }
@@ -625,17 +626,17 @@ embed_bool idemip_ip4_cksum_ok(const uint8_t *h)
 // RFC 1812 sec 5.2.2: "Before a router can process any IP packet, it MUST perform a the following basic validity checks
 // on the packet's IP header to ensure that the header is meaningful."
 // RFC 1812 sec 5.2.2: "A router MUST NOT have a configuration option that allows disabling any of these tests."
-IdemIpStatus idemip_ip4_verify(const uint8_t *h, size_t avail)
+IdemIpStatus idemip_ip4_verify(const embed_u8 *h, embed_word avail)
 {
     return EMBED_CALL(ip4_verify_all, Ip4Ctx, .h = h, .avail = avail);
 }
 
-uint8_t idemip_ip4_addr_mask_ones(uint32_t mask)
+embed_u8 idemip_ip4_addr_mask_ones(embed_u32 mask)
 {
     return EMBED_CALL(ip4_mask_ones, Ip4Ctx, .mask = mask);
 }
 
-embed_bool idemip_ip4_addr_mask_contiguous(uint32_t mask)
+embed_bool idemip_ip4_addr_mask_contiguous(embed_u32 mask)
 {
     return EMBED_CALL(ip4_mask_contiguous, Ip4Ctx, .mask = mask);
 }

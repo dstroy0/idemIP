@@ -120,28 +120,28 @@ def behind(name, text):
 
 # The suites take each branch of this decision: n has the values 0 to 3 in turn. But the second condition is false only
 # where the third one is true, so no pair of runs shows its own effect. Branch coverage does not see it, and MC/DC does.
-MASKED = """    static const uint8_t third[4] = {0u, 1u, 1u, 0u};
-    static volatile uint32_t n = 0u;
-    static volatile uint32_t out = 0u;
+MASKED = """    static const embed_u8 third[4] = {0u, 1u, 1u, 0u};
+    static volatile embed_u32 n = 0u;
+    static volatile embed_u32 out = 0u;
     n = (n + 1u) & 3u;
-    const uint32_t now = n;
+    const embed_u32 now = n;
     if ((now >= 2u && now == 3u) || third[now] != 0u)
     {
         out = now;
     }
 """
 IDLE = """    // The next line is not measured.
-    static volatile uint32_t idle = 0u;
+    static volatile embed_u32 idle = 0u;
     idle = 1u; // GCOVR_EXCL_LINE
 """
 
 # Each job: the steps that it runs again, and (the defect, where it goes, what the job must say). gcovr says it with its exit
 # code, which is 2 for the lines, 4 for the branches and 8 for the conditions.
-ADDRESS = "    static volatile uint32_t at = 4u;\n    volatile uint8_t few[4] = {0u};\n    few[at] = 1u;\n"
-SIGNED = "    static volatile int32_t most = 0x7FFFFFFF;\n    most = most + 1;\n"
-SHIFT = "    static volatile uint32_t by = 32u;\n    static volatile uint32_t word = 1u;\n    word = word << by;\n"
-ALIGN = "    static const uint32_t words[2] = {1u, 2u};\n    static volatile uint32_t got;\n" \
-        "    got = *(const volatile uint32_t *)(const void *)((const uint8_t *)words + 1);\n"
+ADDRESS = "    static volatile embed_u32 at = 4u;\n    volatile embed_u8 few[4] = {0u};\n    few[at] = 1u;\n"
+SIGNED = "    static volatile embed_i32 most = 0x7FFFFFFF;\n    most = most + 1;\n"
+SHIFT = "    static volatile embed_u32 by = 32u;\n    static volatile embed_u32 word = 1u;\n    word = word << by;\n"
+ALIGN = "    static const embed_u32 words[2] = {1u, 2u};\n    static volatile embed_u32 got;\n" \
+        "    got = *(const volatile embed_u32 *)(const void *)((const embed_u8 *)words + 1);\n"
 
 
 def jobs(tree):
@@ -150,10 +150,10 @@ def jobs(tree):
             ["%s/fuzz_dispatch" % tree.build] + (seeds(tree, "fuzz_corpus") or ["no seed"])]
     return {
         "warnings": ([tree.make("idemip")], [
-            ("a value that a conversion can cut", behind(LIBRARY, "\nuint8_t idemip_planted(uint32_t word);\n"
-             "uint8_t idemip_planted(uint32_t word)\n{\n    return word;\n}\n"), r"error:.*\[-Werror=conversion\]"),
-            ("a local with the name of an outer one", behind(LIBRARY, "\nuint32_t idemip_planted(uint32_t word);\n"
-             "uint32_t idemip_planted(uint32_t word)\n{\n    {\n        const uint32_t word = 1u;\n        (void)word;\n    }\n    return word;\n}\n"),
+            ("a value that a conversion can cut", behind(LIBRARY, "\nuint8_t idemip_planted(embed_u32 word);\n"
+             "embed_u8 idemip_planted(embed_u32 word)\n{\n    return word;\n}\n"), r"error:.*\[-Werror=conversion\]"),
+            ("a local with the name of an outer one", behind(LIBRARY, "\nuint32_t idemip_planted(embed_u32 word);\n"
+             "embed_u32 idemip_planted(embed_u32 word)\n{\n    {\n        const embed_u32 word = 1u;\n        (void)word;\n    }\n    return word;\n}\n"),
              r"error:.*-Werror=shadow"),
             ("a function with no prototype", behind(LIBRARY, "\nuint32_t idemip_planted(void)\n{\n    return 1u;\n}\n"),
              r"error:.*-Werror=missing-prototypes"),
@@ -174,35 +174,35 @@ def jobs(tree):
             ("a read at an odd address", in_library(ALIGN), r"runtime error: load of misaligned address"),
         ]),
         "coverage": ([tree.make(SUITE), tree.test(), COVERAGE + [tree.build]], [
-            ("a function that no case calls", behind(LIBRARY, "\nuint32_t idemip_planted(uint32_t word);\n"
-             "uint32_t idemip_planted(uint32_t word)\n{\n    return word + 1u;\n}\n"), 2),
-            ("a condition that no case has true", in_library("    static volatile uint32_t never = 0u;\n    never = (never != 0u) ? 0u : never;\n"),
+            ("a function that no case calls", behind(LIBRARY, "\nuint32_t idemip_planted(embed_u32 word);\n"
+             "embed_u32 idemip_planted(embed_u32 word)\n{\n    return word + 1u;\n}\n"), 2),
+            ("a condition that no case has true", in_library("    static volatile embed_u32 never = 0u;\n    never = (never != 0u) ? 0u : never;\n"),
              4),
         ]),
         "objects": ([tree.make("idemip"), [sys.executable, "tools/dev_env/objects.py", tree.build]], [
             ("a call of a function that nobody named", behind(LIBRARY, "\nint planted_outside(int one);\nint idemip_planted(int one);\n"
              "int idemip_planted(int one)\n{\n    return planted_outside(one) + 1;\n}\n"), r"planted_outside: the object code needs it"),
-            ("a function that calls itself by way of another", behind(LIBRARY, "\nuint32_t idemip_one(uint32_t n);\nuint32_t idemip_two(uint32_t n);\n"
-             "__attribute__((noinline)) uint32_t idemip_one(uint32_t n)\n{\n    return (n == 0u) ? 1u : idemip_two(n - 1u) * 3u;\n}\n"
-             "__attribute__((noinline)) uint32_t idemip_two(uint32_t n)\n{\n    return (n == 0u) ? 2u : idemip_one(n - 1u) + 5u;\n}\n"),
+            ("a function that calls itself by way of another", behind(LIBRARY, "\nuint32_t idemip_one(embed_u32 n);\nuint32_t idemip_two(embed_u32 n);\n"
+             "__attribute__((noinline)) embed_u32 idemip_one(embed_u32 n)\n{\n    return (n == 0u) ? 1u : idemip_two(n - 1u) * 3u;\n}\n"
+             "__attribute__((noinline)) embed_u32 idemip_two(embed_u32 n)\n{\n    return (n == 0u) ? 2u : idemip_one(n - 1u) + 5u;\n}\n"),
              r"a function calls itself: (?:idemip_one > idemip_two|idemip_two > idemip_one)"),
-            ("a frame over the limit", behind(LIBRARY, "\nuint32_t idemip_planted(uint32_t n);\nuint32_t idemip_planted(uint32_t n)\n{\n"
-             "    volatile uint8_t big[5000];\n    big[n % 5000u] = 1u;\n    return big[(n + 1u) % 5000u];\n}\n"),
+            ("a frame over the limit", behind(LIBRARY, "\nuint32_t idemip_planted(embed_u32 n);\nuint32_t idemip_planted(embed_u32 n)\n{\n"
+             "    volatile embed_u8 big[5000];\n    big[n % 5000u] = 1u;\n    return big[(n + 1u) % 5000u];\n}\n"),
              r"octets of stack, and the limit is"),
-            ("a frame that only the run knows", behind(LIBRARY, "\nuint32_t idemip_planted(uint32_t n);\nuint32_t idemip_planted(uint32_t n)\n{\n"
-             "    volatile uint8_t *const some = __builtin_alloca(n);\n    some[0] = 1u;\n    return some[n - 1u];\n}\n"),
+            ("a frame that only the run knows", behind(LIBRARY, "\nuint32_t idemip_planted(embed_u32 n);\nuint32_t idemip_planted(embed_u32 n)\n{\n"
+             "    volatile embed_u8 *const some = __builtin_alloca(n);\n    some[0] = 1u;\n    return some[n - 1u];\n}\n"),
              r"idemip_planted: only the run knows its stack"),
-            ("a call through a pointer", behind(LIBRARY, "\nuint32_t idemip_planted(uint32_t (*way)(uint32_t));\n"
-             "uint32_t idemip_planted(uint32_t (*way)(uint32_t))\n{\n    return way(1u) + 1u;\n}\n"),
+            ("a call through a pointer", behind(LIBRARY, "\nuint32_t idemip_planted(embed_u32 (*way)(embed_u32));\n"
+             "embed_u32 idemip_planted(embed_u32 (*way)(embed_u32))\n{\n    return way(1u) + 1u;\n}\n"),
              r"idemip_planted: it calls through a pointer"),
-            ("a divide in the cryptography", behind("src/crypto/pqc/ml_kem.c", "\nuint32_t idemip_planted(uint32_t secret, uint32_t by);\n"
-             "uint32_t idemip_planted(uint32_t secret, uint32_t by)\n{\n    return secret % by;\n}\n"),
+            ("a divide in the cryptography", behind("src/crypto/pqc/ml_kem.c", "\nuint32_t idemip_planted(embed_u32 secret, embed_u32 by);\n"
+             "embed_u32 idemip_planted(embed_u32 secret, embed_u32 by)\n{\n    return secret % by;\n}\n"),
              r"idemip_planted: it divides, and src/crypto has no divide"),
         ]),
         # The tree has the counters, and the build beside it has the loops that this one does not run.
         "wcet-turns": ([tree.make(), [sys.executable, "test/wcet/run.py", "turns", tree.build],
                         [sys.executable, "tools/dev_env/wcet_count.py", "read", tree.build + "/turns", "../turns2/" + tree.build + "/turns"]], [
-            ("a ceiling below what a loop does", once("src/arp/arp_table.c", "(uint64_t)(IDEMIP_ARP_ENTRIES)", "(uint64_t)(2)"),
+            ("a ceiling below what a loop does", once("src/arp/arp_table.c", "(embed_u64)(IDEMIP_ARP_ENTRIES)", "(embed_u64)(2)"),
              r"src/arp/arp_table\.c:\d+ \w+: \d+ turns in \w+\.turns, and the ceiling is 2"),
             # The build beside this one has no RACK, so nothing else counts this loop.
             ("a loop that no program enters", once("src/tcp/tcp_out.c", "while (more)\n    { wcet_turn(", "while (more)\n    { if (0) wcet_turn("),
@@ -211,8 +211,8 @@ def jobs(tree):
         "wcet-times": ([tree.make(), [sys.executable, "test/wcet/run.py", "times", tree.build, "--runs", "3"],
                         [sys.executable, "tools/dev_env/wcet.py", "--against", tree.build + "/wcet"]], [
             # The least time that fails is 10 us, and a fast processor makes four turns or more in a nanosecond.
-            ("an entry that got much slower", in_function("src/nd/nat64.c", "idemip_nat64_extract", "    volatile uint32_t planted = 0u;\n"
-             "    for (uint32_t i = 0u; i < 2000000u; i++)\n    {\n        planted += i;\n    }\n"), r"Nat64\.extract took \d+ ns"),
+            ("an entry that got much slower", in_function("src/nd/nat64.c", "idemip_nat64_extract", "    volatile embed_u32 planted = 0u;\n"
+             "    for (embed_u32 i = 0u; i < 2000000u; i++)\n    {\n        planted += i;\n    }\n"), r"Nat64\.extract took \d+ ns"),
         ]),
         "conditions": ([tree.make(SUITE), tree.test(), CONDITIONS + [tree.build]], [
             ("a condition with no effect of its own, on branches that are all taken", in_library(MASKED), 8),
@@ -225,7 +225,7 @@ def jobs(tree):
             ("a write past an array that each frame reaches", in_library(ADDRESS), r"AddressSanitizer|out of bounds"),
             ("a signed sum that does not fit", in_library(SIGNED), r"runtime error: signed integer overflow"),
             ("a DHCPv4 parser that reads the octet behind its message", in_function("src/dhcp/dhcp4.c", "idemip_dhcp4_input",
-             "    static volatile uint8_t got;\n    got = IDEMIP_DHCP4_IO(work)->input_args.msg[IDEMIP_DHCP4_IO(work)->input_args.len];\n"),
+             "    static volatile embed_u8 got;\n    got = IDEMIP_DHCP4_IO(work)->input_args.msg[IDEMIP_DHCP4_IO(work)->input_args.len];\n"),
              r"AddressSanitizer: global-buffer-overflow"),
             ("a verifier whose verdict comes from the old octets of its working set", in_function("src/crypto/pqc/lms.c", "idemip_lms_verify",
              "    if (work[0] == 0xFFu)\n    {\n        return EMBED_TRUE;\n    }\n"),
@@ -233,16 +233,16 @@ def jobs(tree):
         ]),
         "verify-behavior": (verify_steps(tree, "behavior"), [
             ("a datagram that one compiler sends with another Time to Live", swapped("src/ip/ipv4.c", "c->f->ttl",
-             "(uint8_t)(c->f->ttl - PLANTED)", "#ifdef __clang__\n#define PLANTED 1u\n#else\n#define PLANTED 0u\n#endif\n"),
+             "(embed_u8)(c->f->ttl - PLANTED)", "#ifdef __clang__\n#define PLANTED 1u\n#else\n#define PLANTED 0u\n#endif\n"),
              r"gcc and clang differ in fuzz_replay, input \S+ step \w+\n    frame \w+\n    frame \w+"),
-            ("the same for a build of 32 bits", swapped("src/ip/ipv4.c", "c->f->ttl", "(uint8_t)(c->f->ttl - (sizeof(void *) == 4u))", ""),
+            ("the same for a build of 32 bits", swapped("src/ip/ipv4.c", "c->f->ttl", "(embed_u8)(c->f->ttl - (EMBED_SIZEOF(void *) == 4u))", ""),
              r"gcc and gcc-m32 differ in fuzz_replay"),
         ]),
         "verify-ir": (verify_steps(tree, "ir"), [
             ("a function that the link of an LTO build does not have", behind(LIBRARY, "\n#ifndef NDEBUG\nuint32_t idemip_planted(void);\n"
-             "uint32_t idemip_planted(void)\n{\n    return 1u;\n}\n#endif\n"), r"clang-lto: the image does not define idemip_planted"),
+             "embed_u32 idemip_planted(void)\n{\n    return 1u;\n}\n#endif\n"), r"clang-lto: the image does not define idemip_planted"),
             ("an object that its IR does not give", behind(LIBRARY, "\nuint32_t idemip_planted(void);\nuint32_t idemip_planted(void)\n{\n"
-             "    return ((uint32_t)__TIME__[4] << 16) | ((uint32_t)__TIME__[6] << 8) | (uint32_t)__TIME__[7];\n}\n"),
+             "    return ((embed_u32)__TIME__[4] << 16) | ((embed_u32)__TIME__[6] << 8) | (embed_u32)__TIME__[7];\n}\n"),
              r"src/checksum\.c:idemip_planted has other instructions from its IR"),
         ]),
         "verify-code": (verify_steps(tree, "code"), [
@@ -255,8 +255,8 @@ def jobs(tree):
                     [("a wrong answer in the table %s" % table, wrong_answers(name, table), r"\*\*\*Failed") for name, table in tables(tree)]),
         "each": ([[sys.executable, "tools/dev_env/eachoff.py", tree.build, "-G", "Ninja", "--only", "IDEMIP_ENABLE_TCP_DSACK"]], [
             ("a call of a function that the build has with a feature alone",
-             behind("src/tcp/tcp.c", "\n#if IDEMIP_ENABLE_TCP_DSACK\nstatic uint32_t planted(void)\n{\n    return 1u;\n}\n#endif\n"
-                                     "uint32_t idemip_planted(void);\nuint32_t idemip_planted(void)\n{\n    return planted();\n}\n"),
+             behind("src/tcp/tcp.c", "\n#if IDEMIP_ENABLE_TCP_DSACK\nstatic embed_u32 planted(void)\n{\n    return 1u;\n}\n#endif\n"
+                                     "embed_u32 idemip_planted(void);\nuint32_t idemip_planted(void)\n{\n    return planted();\n}\n"),
              r"IDEMIP_ENABLE_TCP_DSACK off: src/tcp/tcp\.c"),
         ]),
     }

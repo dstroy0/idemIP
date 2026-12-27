@@ -35,8 +35,8 @@ EMBED_BEGIN_DECLS
 /** @brief One address of this host on the interface, with its subnet mask, host order. */
 typedef struct
 {
-    uint32_t addr;
-    uint32_t mask;
+    embed_u32 addr;
+    embed_u32 mask;
 } IrdpHostAddress;
 
 /**
@@ -49,7 +49,7 @@ typedef struct
 typedef struct
 {
     const IrdpHostAddress *addresses;
-    uint8_t count;
+    embed_u8 count;
     embed_bool broadcast;
 } IrdpHostCfg;
 
@@ -62,8 +62,8 @@ typedef struct
 /** @brief What a start, a receive, a tick and a wait take: the clock, and a random word for a start. */
 typedef struct
 {
-    uint32_t now_ms;
-    uint32_t rand;
+    embed_u32 now_ms;
+    embed_u32 rand;
 } IrdpHostTimeArgs;
 
 /**
@@ -74,22 +74,22 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t addr;
-    int32_t preference;
+    embed_u32 addr;
+    embed_i32 preference;
 } IrdpHostRouterArgs;
 
 /** @brief What a receive takes: one ICMP message from its Type octet, and its octets from the IP length. */
 typedef struct
 {
-    const uint8_t *msg;
-    size_t len;
+    const embed_u8 *msg;
+    embed_word len;
 } IrdpHostReceiveArgs;
 
 /** @brief What a build takes: where the ICMP message goes, and the octets there. */
 typedef struct
 {
-    uint8_t *out;
-    size_t cap;
+    embed_u8 *out;
+    embed_word cap;
 } IrdpHostBuildArgs;
 
 /**
@@ -120,17 +120,17 @@ typedef struct
     IrdpHostReceiveArgs receive_args;
     IrdpHostBuildArgs build_args;
 
-    size_t len;
-    uint32_t next_ms;
-    uint32_t until_ms;
-    uint32_t dst;
-    uint32_t router;
+    embed_word len;
+    embed_u32 next_ms;
+    embed_u32 until_ms;
+    embed_u32 dst;
+    embed_u32 router;
     IdemIpStatus status;
-    uint8_t rank;
+    embed_u8 rank;
     embed_bool gone;
     embed_bool changed;
     embed_bool owed;
-    uint8_t left;
+    embed_u8 left;
 } IrdpHostIo;
 
 // ---------------------------------------------------------------------------
@@ -139,8 +139,8 @@ typedef struct
 
 #define IDEMIP_IRDP_HOST_OFF_IO 0u ///< the operand and result block
 #define IDEMIP_IRDP_HOST_OFF_CTX                                                                                       \
-    (IDEMIP_IRDP_HOST_OFF_IO + IDEMIP_ROUND_UP(sizeof(IrdpHostIo), IDEMIP_ALIGN)) ///< the timers
-#define IDEMIP_IRDP_HOST_OFF_LIST IDEMIP_IRDP_HOST_CTX_BYTES                      ///< the default router list
+    (IDEMIP_IRDP_HOST_OFF_IO + IDEMIP_ROUND_UP(EMBED_SIZEOF(IrdpHostIo), IDEMIP_ALIGN)) ///< the timers
+#define IDEMIP_IRDP_HOST_OFF_LIST IDEMIP_IRDP_HOST_CTX_BYTES                            ///< the default router list
 
 /** @brief The operand block, at its offset in the caller's borrow. */
 #define IDEMIP_IRDP_HOST_IO(w) ((IrdpHostIo *)(void *)((w) + IDEMIP_IRDP_HOST_OFF_IO))
@@ -178,30 +178,30 @@ typedef struct
  */
 typedef struct
 {
-    void (*const bind)(uint8_t *work);
-    void (*const start)(uint8_t *work);
-    void (*const stop)(uint8_t *work);
-    void (*const renumber)(uint8_t *work);
-    void (*const configure)(uint8_t *work);
-    void (*const forget)(uint8_t *work);
-    void (*const receive)(uint8_t *work);
-    void (*const tick)(uint8_t *work);
-    void (*const wait)(uint8_t *work);
-    void (*const build)(uint8_t *work);
-    void (*const change)(uint8_t *work);
+    void (*const bind)(embed_u8 *work);
+    void (*const start)(embed_u8 *work);
+    void (*const stop)(embed_u8 *work);
+    void (*const renumber)(embed_u8 *work);
+    void (*const configure)(embed_u8 *work);
+    void (*const forget)(embed_u8 *work);
+    void (*const receive)(embed_u8 *work);
+    void (*const tick)(embed_u8 *work);
+    void (*const wait)(embed_u8 *work);
+    void (*const build)(embed_u8 *work);
+    void (*const change)(embed_u8 *work);
 } IrdpHostNs;
 
-void idemip_irdp_host_bind(uint8_t *work);
-void idemip_irdp_host_start(uint8_t *work);
-void idemip_irdp_host_stop(uint8_t *work);
-void idemip_irdp_host_renumber(uint8_t *work);
-void idemip_irdp_host_configure(uint8_t *work);
-void idemip_irdp_host_forget(uint8_t *work);
-void idemip_irdp_host_receive(uint8_t *work);
-void idemip_irdp_host_tick(uint8_t *work);
-void idemip_irdp_host_wait(uint8_t *work);
-void idemip_irdp_host_build(uint8_t *work);
-void idemip_irdp_host_change(uint8_t *work);
+void idemip_irdp_host_bind(embed_u8 *work);
+void idemip_irdp_host_start(embed_u8 *work);
+void idemip_irdp_host_stop(embed_u8 *work);
+void idemip_irdp_host_renumber(embed_u8 *work);
+void idemip_irdp_host_configure(embed_u8 *work);
+void idemip_irdp_host_forget(embed_u8 *work);
+void idemip_irdp_host_receive(embed_u8 *work);
+void idemip_irdp_host_tick(embed_u8 *work);
+void idemip_irdp_host_wait(embed_u8 *work);
+void idemip_irdp_host_build(embed_u8 *work);
+void idemip_irdp_host_change(embed_u8 *work);
 
 /** @brief The one symbol this module exports. It is constant, so it costs no RAM. */
 EMBED_TABLE_STORAGE IrdpHostNs IrdpHost EMBED_UNUSED = {.bind = idemip_irdp_host_bind,

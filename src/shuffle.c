@@ -18,12 +18,12 @@ EMBED_BEGIN_DECLS
 // half of the word picks it, because the low bits of such a generator have short periods.
 void idemip_shuffle_run(const IdemIpShuffleArgs *args)
 {
-    uint32_t word = *args->word;
-    for (uint32_t left = args->count; left > 1u; left--)
+    embed_u32 word = *args->word;
+    for (embed_u32 left = args->count; left > 1u; left--)
     {
         word = (word * SHUFFLE_FACTOR) + SHUFFLE_ADDEND;
-        const uint32_t pick = ((word >> 16) * left) >> 16;
-        const uint8_t code = args->list[pick];
+        const embed_u32 pick = ((word >> 16) * left) >> 16;
+        const embed_u8 code = args->list[pick];
         args->list[pick] = args->list[left - 1u];
         args->list[left - 1u] = code;
     }

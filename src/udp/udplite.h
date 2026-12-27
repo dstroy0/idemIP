@@ -18,8 +18,8 @@
 #ifndef IDEMIP_UDPLITE_H
 #define IDEMIP_UDPLITE_H
 
-#include "src/udp/udp.h"
 #include "src/ip/ipv4_defines.h"
+#include "src/udp/udp.h"
 #include "src/udp/udp_defines.h"
 
 #if IDEMIP_ENABLE_UDP
@@ -77,11 +77,11 @@ EMBED_ENUM_BYTE(IdemIpUdpLiteReason, IDEMIP_UDPLITE_REASON_NONE = 0, IDEMIP_UDPL
  */
 typedef struct
 {
-    const uint8_t *dgram;
-    const uint8_t *src;
-    const uint8_t *dst;
-    uint32_t ip_payload_len;
-    uint8_t ip_version;
+    const embed_u8 *dgram;
+    const embed_u8 *src;
+    const embed_u8 *dst;
+    embed_u32 ip_payload_len;
+    embed_u8 ip_version;
 } UdpLiteCheckArgs;
 
 /**
@@ -107,14 +107,14 @@ typedef struct
  */
 typedef struct
 {
-    uint8_t *dgram;
-    const uint8_t *src;
-    const uint8_t *dst;
-    uint32_t ip_payload_len;
-    uint16_t src_port;
-    uint16_t dst_port;
-    uint16_t cov;
-    uint8_t ip_version;
+    embed_u8 *dgram;
+    const embed_u8 *src;
+    const embed_u8 *dst;
+    embed_u32 ip_payload_len;
+    embed_u16 src_port;
+    embed_u16 dst_port;
+    embed_u16 cov;
+    embed_u8 ip_version;
 } UdpLiteBuildArgs;
 
 /**
@@ -136,11 +136,11 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *payload;
-    uint32_t payload_len;
-    uint32_t cov_bytes;
-    uint16_t cov;
-    uint16_t cksum;
+    const embed_u8 *payload;
+    embed_u32 payload_len;
+    embed_u32 cov_bytes;
+    embed_u16 cov;
+    embed_u16 cksum;
     embed_bool covered;
 } UdpLiteResult;
 
@@ -174,8 +174,9 @@ typedef struct
 // compile-time offset, so nothing is derived at runtime. This unit holds no table, so the map is the
 // operand block and the context behind it.
 
-#define IDEMIP_UDPLITE_OFF_IO 0u                                             ///< the operand and result block
-#define IDEMIP_UDPLITE_OFF_CTX (IDEMIP_UDPLITE_OFF_IO + IDEMIP_ROUND_UP(sizeof(UdpLiteIo), IDEMIP_ALIGN))   ///< the running context
+#define IDEMIP_UDPLITE_OFF_IO 0u ///< the operand and result block
+#define IDEMIP_UDPLITE_OFF_CTX                                                                                         \
+    (IDEMIP_UDPLITE_OFF_IO + IDEMIP_ROUND_UP(EMBED_SIZEOF(UdpLiteIo), IDEMIP_ALIGN)) ///< the running context
 
 /** @brief The operand block, at its offset in the caller's borrow. */
 #define IDEMIP_UDPLITE_IO(w) ((UdpLiteIo *)(void *)((w) + IDEMIP_UDPLITE_OFF_IO))
@@ -218,19 +219,19 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const cover)(uint8_t *work);
-    void (*const check)(uint8_t *work);
-    void (*const build)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const cover)(embed_u8 *work);
+    void (*const check)(embed_u8 *work);
+    void (*const build)(embed_u8 *work);
 } UdpLiteNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
 // entry reads is an operand in the block at offset zero, or a region of the borrow
 // at a fixed offset.
-void idemip_udplite_clear(uint8_t *work);
-void idemip_udplite_cover(uint8_t *work);
-void idemip_udplite_check(uint8_t *work);
-void idemip_udplite_build_io(uint8_t *work);
+void idemip_udplite_clear(embed_u8 *work);
+void idemip_udplite_cover(embed_u8 *work);
+void idemip_udplite_check(embed_u8 *work);
+void idemip_udplite_build_io(embed_u8 *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.

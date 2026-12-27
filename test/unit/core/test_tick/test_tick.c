@@ -38,63 +38,63 @@
 #include <unity.h>
 
 #define CANARY 0x5Au
-#define WORK_A_BYTES ((size_t)(IDEMIP_TICK_BORROW + 16))
-static uint8_t *work_a;
-#define WORK_B_BYTES ((size_t)(IDEMIP_TICK_BORROW + 16))
-static uint8_t *work_b;
+#define WORK_A_BYTES ((embed_word)(IDEMIP_TICK_BORROW + 16))
+static embed_u8 *work_a;
+#define WORK_B_BYTES ((embed_word)(IDEMIP_TICK_BORROW + 16))
+static embed_u8 *work_b;
 
 // The borrows the scheduler drives, and the ones the receive path under it drives.
-#define DISPATCH_MEM_BYTES ((size_t)(IDEMIP_DISPATCH_BORROW))
-static uint8_t *dispatch_mem;
-#define TIMEOUTS_MEM_BYTES ((size_t)(IDEMIP_TIMEOUTS_BORROW))
-static uint8_t *timeouts_mem;
-#define STATS_MEM_BYTES ((size_t)(IDEMIP_STATS_BORROW))
-static uint8_t *stats_mem;
-#define NETIF_MEM_BYTES ((size_t)(IDEMIP_NETIF_BORROW))
-static uint8_t *netif_mem;
-#define LOOPIF_MEM_BYTES ((size_t)(IDEMIP_LOOPIF_BORROW))
-static uint8_t *loopif_mem;
-#define VLAN_MEM_BYTES ((size_t)(IDEMIP_VLAN_BORROW))
-static uint8_t *vlan_mem;
-#define ARP_MEM_BYTES ((size_t)(IDEMIP_ARP_BORROW))
-static uint8_t *arp_mem;
-#define IP4_ADDR_MEM_BYTES ((size_t)(IDEMIP_IP4_ADDR_BORROW))
-static uint8_t *ip4_addr_mem;
-#define IP4_REASS_MEM_BYTES ((size_t)(IDEMIP_IP4_REASS_BORROW))
-static uint8_t *ip4_reass_mem;
-#define ICMP_IN_MEM_BYTES ((size_t)(IDEMIP_ICMP_IN_BORROW))
-static uint8_t *icmp_in_mem;
+#define DISPATCH_MEM_BYTES ((embed_word)(IDEMIP_DISPATCH_BORROW))
+static embed_u8 *dispatch_mem;
+#define TIMEOUTS_MEM_BYTES ((embed_word)(IDEMIP_TIMEOUTS_BORROW))
+static embed_u8 *timeouts_mem;
+#define STATS_MEM_BYTES ((embed_word)(IDEMIP_STATS_BORROW))
+static embed_u8 *stats_mem;
+#define NETIF_MEM_BYTES ((embed_word)(IDEMIP_NETIF_BORROW))
+static embed_u8 *netif_mem;
+#define LOOPIF_MEM_BYTES ((embed_word)(IDEMIP_LOOPIF_BORROW))
+static embed_u8 *loopif_mem;
+#define VLAN_MEM_BYTES ((embed_word)(IDEMIP_VLAN_BORROW))
+static embed_u8 *vlan_mem;
+#define ARP_MEM_BYTES ((embed_word)(IDEMIP_ARP_BORROW))
+static embed_u8 *arp_mem;
+#define IP4_ADDR_MEM_BYTES ((embed_word)(IDEMIP_IP4_ADDR_BORROW))
+static embed_u8 *ip4_addr_mem;
+#define IP4_REASS_MEM_BYTES ((embed_word)(IDEMIP_IP4_REASS_BORROW))
+static embed_u8 *ip4_reass_mem;
+#define ICMP_IN_MEM_BYTES ((embed_word)(IDEMIP_ICMP_IN_BORROW))
+static embed_u8 *icmp_in_mem;
 #if IDEMIP_ENABLE_IPV6
-#define ICMP6_IN_MEM_BYTES ((size_t)(IDEMIP_ICMP6_IN_BORROW))
-static uint8_t *icmp6_in_mem;
+#define ICMP6_IN_MEM_BYTES ((embed_word)(IDEMIP_ICMP6_IN_BORROW))
+static embed_u8 *icmp6_in_mem;
 #endif
-#define IGMP_MEM_BYTES ((size_t)(IDEMIP_IGMP_BORROW))
-static uint8_t *igmp_mem;
+#define IGMP_MEM_BYTES ((embed_word)(IDEMIP_IGMP_BORROW))
+static embed_u8 *igmp_mem;
 #if IDEMIP_ENABLE_IPV6
-#define IP6_REASS_MEM_BYTES ((size_t)(IDEMIP_IP6_REASS_BORROW))
-static uint8_t *ip6_reass_mem;
-#define MLD6_MEM_BYTES ((size_t)(IDEMIP_MLD6_BORROW))
-static uint8_t *mld6_mem;
-#define ND6_MEM_BYTES ((size_t)(IDEMIP_ND6_BORROW))
-static uint8_t *nd6_mem;
+#define IP6_REASS_MEM_BYTES ((embed_word)(IDEMIP_IP6_REASS_BORROW))
+static embed_u8 *ip6_reass_mem;
+#define MLD6_MEM_BYTES ((embed_word)(IDEMIP_MLD6_BORROW))
+static embed_u8 *mld6_mem;
+#define ND6_MEM_BYTES ((embed_word)(IDEMIP_ND6_BORROW))
+static embed_u8 *nd6_mem;
 #if IDEMIP_ENABLE_TCP
-#define TCP_PCB_MEM_BYTES ((size_t)(IDEMIP_TCP_PCB_BORROW))
-static uint8_t *tcp_pcb_mem;
-#define TCP_IN_MEM_BYTES ((size_t)(IDEMIP_TCP_IN_BORROW))
-static uint8_t *tcp_in_mem;
-#define TCP_ISN_MEM_BYTES ((size_t)(IDEMIP_TCP_ISN_BORROW))
-static uint8_t *tcp_isn_mem;
+#define TCP_PCB_MEM_BYTES ((embed_word)(IDEMIP_TCP_PCB_BORROW))
+static embed_u8 *tcp_pcb_mem;
+#define TCP_IN_MEM_BYTES ((embed_word)(IDEMIP_TCP_IN_BORROW))
+static embed_u8 *tcp_in_mem;
+#define TCP_ISN_MEM_BYTES ((embed_word)(IDEMIP_TCP_ISN_BORROW))
+static embed_u8 *tcp_isn_mem;
 // The suite seeds the generator of the ISS with this RFC 6528 sec 3 secret. Any value serves.
-static const uint8_t g_isn_key[IDEMIP_TCP_ISN_SECRET_BYTES] = {0x5Au, 0xA5u, 0x3Cu, 0xC3u};
+static const embed_u8 g_isn_key[IDEMIP_TCP_ISN_SECRET_BYTES] = {0x5Au, 0xA5u, 0x3Cu, 0xC3u};
 #endif
 #endif
-#define DMA_MEM_BYTES ((size_t)(IDEMIP_DMA_BORROW))
-static uint8_t *dma_mem;
-#define DMA1_MEM_BYTES ((size_t)(IDEMIP_DMA_BORROW))
-static uint8_t *dma1_mem; // the second interface's ring
-#define PHY_MEM_BYTES ((size_t)(IDEMIP_PHY_BORROW))
-static uint8_t *phy_mem;
-static uint8_t out_buf[256];
+#define DMA_MEM_BYTES ((embed_word)(IDEMIP_DMA_BORROW))
+static embed_u8 *dma_mem;
+#define DMA1_MEM_BYTES ((embed_word)(IDEMIP_DMA_BORROW))
+static embed_u8 *dma1_mem; // the second interface's ring
+#define PHY_MEM_BYTES ((embed_word)(IDEMIP_PHY_BORROW))
+static embed_u8 *phy_mem;
+static embed_u8 out_buf[256];
 
 // The frame buffers are the DRIVER's storage, the way a board's driver owns them.
 ParsMemoriaeInternae(rx_bufs, IDEMIP_RX_DESCRIPTORS *IDEMIP_DMA_BUF_STRIDE);
@@ -104,25 +104,25 @@ ParsMemoriaeInternae(tx_bufs, IDEMIP_TX_DESCRIPTORS *IDEMIP_DMA_BUF_STRIDE);
 #define REMOTE_IP4 0xC0000209u
 #define NETMASK4 0xFFFFFF00u
 
-static const uint8_t g_local_mac[IDEMIP_MAC_LEN] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x01};
-static const uint8_t g_remote_mac[IDEMIP_MAC_LEN] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x09};
+static const embed_u8 g_local_mac[IDEMIP_MAC_LEN] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x01};
+static const embed_u8 g_remote_mac[IDEMIP_MAC_LEN] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x09};
 
 // --- the engine, which advances only when a case says so ---------------------
 
 #define ENGINE_Q 8u
 static unsigned g_eng_idx[ENGINE_Q];
-static uint16_t g_eng_len[ENGINE_Q];
+static embed_u16 g_eng_len[ENGINE_Q];
 static unsigned g_eng_head;
 static unsigned g_eng_tail;
 static int g_released;
 static int g_committed;
 
-static uint8_t *rx_buf_at(unsigned i)
+static embed_u8 *rx_buf_at(unsigned i)
 {
-    return mmgr_pars_storage_rx_bufs + ((size_t)i * IDEMIP_DMA_BUF_STRIDE);
+    return mmgr_pars_storage_rx_bufs + ((embed_word)i * IDEMIP_DMA_BUF_STRIDE);
 }
 
-static void engine_queue(unsigned i, uint16_t len)
+static void engine_queue(unsigned i, embed_u16 len)
 {
     g_eng_idx[g_eng_head & (ENGINE_Q - 1u)] = i;
     g_eng_len[g_eng_head & (ENGINE_Q - 1u)] = len;
@@ -134,11 +134,11 @@ static IdemIpPhyLink fake_link(void)
     IdemIpPhyLink l = {IDEMIP_PHY_SPEED_100, 1u, 1u};
     return l;
 }
-static const uint8_t *fake_mac(void)
+static const embed_u8 *fake_mac(void)
 {
     return g_local_mac;
 }
-static size_t fake_rx_claim(const uint8_t **frame)
+static embed_word fake_rx_claim(const embed_u8 **frame)
 {
     if (g_eng_tail == g_eng_head)
     {
@@ -153,39 +153,39 @@ static void fake_rx_open(void)
 {
     // The fake engine fills no frame during a pass, so a pass needs no bound.
 }
-static void fake_rx_release(const uint8_t *frame)
+static void fake_rx_release(const embed_u8 *frame)
 {
     (void)frame;
     g_released++;
 }
-static uint8_t *fake_tx_claim(size_t len)
+static embed_u8 *fake_tx_claim(embed_word len)
 {
-    return (len > IDEMIP_DMA_BUF_STRIDE) ? NULL : mmgr_pars_storage_tx_bufs;
+    return (len > IDEMIP_DMA_BUF_STRIDE) ? EMBED_NULL : mmgr_pars_storage_tx_bufs;
 }
-static embed_bool fake_tx_commit(size_t len)
+static embed_bool fake_tx_commit(embed_word len)
 {
     (void)len;
     g_committed++;
     return EMBED_TRUE;
 }
-static void fake_invalidate(const void *p, size_t len)
+static void fake_invalidate(const void *p, embed_word len)
 {
     (void)p;
     (void)len;
 }
-static void fake_clean(const void *p, size_t len)
+static void fake_clean(const void *p, embed_word len)
 {
     (void)p;
     (void)len;
 }
-static embed_bool fake_mdio_read(uint8_t addr, uint8_t reg, uint16_t *out)
+static embed_bool fake_mdio_read(embed_u8 addr, embed_u8 reg, embed_u16 *out)
 {
     (void)addr;
     (void)reg;
     *out = 0u;
     return EMBED_TRUE;
 }
-static embed_bool fake_mdio_write(uint8_t addr, uint8_t reg, uint16_t val)
+static embed_bool fake_mdio_write(embed_u8 addr, embed_u8 reg, embed_u16 val)
 {
     (void)addr;
     (void)reg;
@@ -207,15 +207,16 @@ static const IdemIpPhyDriver g_drv = {
     .mdio_write = fake_mdio_write,
 };
 
-static void arm(uint8_t *w, size_t cap)
+static void arm(embed_u8 *w, embed_word cap)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w, .val = 0, .bytes = cap);
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = w + IDEMIP_TICK_BORROW, .val = CANARY, .bytes = cap - IDEMIP_TICK_BORROW);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = w + IDEMIP_TICK_BORROW, .val = CANARY,
+               .bytes = (embed_word)(cap - IDEMIP_TICK_BORROW));
 }
 
-static void check_canary(const uint8_t *w, size_t cap)
+static void check_canary(const embed_u8 *w, embed_word cap)
 {
-    for (size_t i = IDEMIP_TICK_BORROW; i < cap; i++)
+    for (embed_word i = IDEMIP_TICK_BORROW; i < cap; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, w[i], "a write landed past IDEMIP_TICK_BORROW");
     }
@@ -242,7 +243,7 @@ static void wire_units(void)
     TcpIn.clear(tcp_in_mem);
     TcpIsn.reset(tcp_isn_mem);
     IDEMIP_TCP_ISN_IO(tcp_isn_mem)->seed_args.key = g_isn_key;
-    IDEMIP_TCP_ISN_IO(tcp_isn_mem)->seed_args.key_len = sizeof g_isn_key;
+    IDEMIP_TCP_ISN_IO(tcp_isn_mem)->seed_args.key_len = EMBED_SIZEOF(g_isn_key);
     IDEMIP_TCP_ISN_IO(tcp_isn_mem)->seed_args.base = 0u;
     TcpIsn.seed(tcp_isn_mem);
 #endif
@@ -302,7 +303,7 @@ static void wire_units(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, di->status);
 }
 
-static void bind_tick(uint8_t *w)
+static void bind_tick(embed_u8 *w)
 {
     TickIo *io = IDEMIP_TICK_IO(w);
     io->bind_args.dispatch = dispatch_mem;
@@ -325,7 +326,7 @@ static void bind_tick(uint8_t *w)
     io->if_args.nd6 = nd6_mem;
 #endif
     io->if_args.out = out_buf;
-    io->if_args.out_cap = sizeof out_buf;
+    io->if_args.out_cap = EMBED_SIZEOF(out_buf);
     Tick.if_bind(w);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
 }
@@ -333,7 +334,7 @@ static void bind_tick(uint8_t *w)
 // Runs one phase to exhaustion, capped. False when it kept reporting steps past any real count,
 // which is a phase whose cursor never advances.
 #define TICK_PHASE_STEP_MAX 64
-static embed_bool run_phase(uint8_t *w, void (*const phase)(uint8_t *work))
+static embed_bool run_phase(embed_u8 *w, void (*const phase)(embed_u8 *work))
 {
     for (int i = 0; i < TICK_PHASE_STEP_MAX; i++)
     {
@@ -348,9 +349,9 @@ static embed_bool run_phase(uint8_t *w, void (*const phase)(uint8_t *work))
 
 // The random word a tick opens with. Deliberately not derivable from the now_ms beside it, so a
 // path that reached for the clock instead reads a different value here.
-static uint32_t g_open_rand = 0xA5A5A5A5u;
+static embed_u32 g_open_rand = 0xA5A5A5A5u;
 
-static void open_tick(uint8_t *w, uint32_t now_ms)
+static void open_tick(embed_u8 *w, embed_u32 now_ms)
 {
     IDEMIP_TICK_IO(w)->open_args.now_ms = now_ms;
     IDEMIP_TICK_IO(w)->open_args.rand = g_open_rand;
@@ -371,16 +372,16 @@ static void open_tick(uint8_t *w, uint32_t now_ms)
 #define TICK_TEST_TTL 200u
 
 // The fixed bound the sweep runs on, in milliseconds.
-#define TICK_REASS_MS ((uint32_t)IDEMIP_IP_REASS_MAXAGE_S * 1000u)
+#define TICK_REASS_MS ((embed_u32)IDEMIP_IP_REASS_MAXAGE_S * 1000u)
 
-static uint16_t fill_ip4_id(unsigned slot, uint32_t dst, uint16_t flags_frag, uint16_t id)
+static embed_u16 fill_ip4_id(unsigned slot, embed_u32 dst, embed_u16 flags_frag, embed_u16 id)
 {
-    uint8_t *f = rx_buf_at(slot);
+    embed_u8 *f = rx_buf_at(slot);
     mmgr_buf_zero(f, IDEMIP_DMA_BUF_STRIDE);
-    idemip_eth_build(f, g_local_mac, g_remote_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    idemip_eth_build(f, g_local_mac, g_remote_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     IdemIpIp4Fields fields;
     fields = (IdemIpIp4Fields){0};
-    fields.total_len = (uint16_t)(IDEMIP_IP4_HDR_BYTES(IDEMIP_IP4_IHL_MIN) + TICK_TEST_DATA);
+    fields.total_len = (embed_u16)(IDEMIP_IP4_HDR_BYTES(IDEMIP_IP4_IHL_MIN) + TICK_TEST_DATA);
     fields.id = id;
     fields.flags_frag = flags_frag;
     fields.ttl = TICK_TEST_TTL;
@@ -389,35 +390,35 @@ static uint16_t fill_ip4_id(unsigned slot, uint32_t dst, uint16_t flags_frag, ui
     fields.dst = dst;
     idemip_ip4_build(f + IDEMIP_ETH_OFF_PAYLOAD, &fields);
     fill_bytes(f + IDEMIP_ETH_OFF_PAYLOAD + IDEMIP_IP4_HDR_BYTES(IDEMIP_IP4_IHL_MIN), 0x5A, TICK_TEST_DATA);
-    return (uint16_t)(IDEMIP_ETH_OFF_PAYLOAD + IDEMIP_IP4_HDR_BYTES(IDEMIP_IP4_IHL_MIN) + TICK_TEST_DATA);
+    return (embed_u16)(IDEMIP_ETH_OFF_PAYLOAD + IDEMIP_IP4_HDR_BYTES(IDEMIP_IP4_IHL_MIN) + TICK_TEST_DATA);
 }
 
 // RFC 791 sec 3.2 keys a datagram on "the source, destination, protocol, and identification fields",
 // so one identification is one row.
-static uint16_t fill_ip4(unsigned slot, uint32_t dst, uint16_t flags_frag)
+static embed_u16 fill_ip4(unsigned slot, embed_u32 dst, embed_u16 flags_frag)
 {
     return fill_ip4_id(slot, dst, flags_frag, 0x4242u);
 }
 
 #if IDEMIP_ENABLE_TCP
 // One TCP segment in a receive buffer, its checksum over the RFC 9293 sec 3.1 pseudo-header.
-static uint16_t fill_tcp(unsigned slot, uint32_t seq, uint32_t ack, uint8_t flags, uint16_t data_len)
+static embed_u16 fill_tcp(unsigned slot, embed_u32 seq, embed_u32 ack, embed_u8 flags, embed_u16 data_len)
 {
-    uint8_t *f = rx_buf_at(slot);
+    embed_u8 *f = rx_buf_at(slot);
     mmgr_buf_zero(f, IDEMIP_DMA_BUF_STRIDE);
-    idemip_eth_build(f, g_local_mac, g_remote_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    idemip_eth_build(f, g_local_mac, g_remote_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     IdemIpIp4Fields fields;
     fields = (IdemIpIp4Fields){0};
-    fields.total_len = (uint16_t)(IDEMIP_IP4_HDR_BYTES(IDEMIP_IP4_IHL_MIN) + IDEMIP_TCP_HDR_LEN + data_len);
+    fields.total_len = (embed_u16)(IDEMIP_IP4_HDR_BYTES(IDEMIP_IP4_IHL_MIN) + IDEMIP_TCP_HDR_LEN + data_len);
     fields.id = 0x4243u;
     fields.ttl = TICK_TEST_TTL;
     fields.proto = IDEMIP_IP4_PROTO_TCP;
     fields.src = REMOTE_IP4;
     fields.dst = LOCAL_IP4;
-    uint8_t *ip = f + IDEMIP_ETH_OFF_PAYLOAD;
+    embed_u8 *ip = f + IDEMIP_ETH_OFF_PAYLOAD;
     idemip_ip4_build(ip, &fields);
 
-    uint8_t *seg = ip + IDEMIP_IP4_HDR_BYTES(IDEMIP_IP4_IHL_MIN);
+    embed_u8 *seg = ip + IDEMIP_IP4_HDR_BYTES(IDEMIP_IP4_IHL_MIN);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_SRC_PORT, .val = 5000u,
                .width = MMGR_ENDIAN_16);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_DST_PORT, .val = 5001u,
@@ -425,17 +426,17 @@ static uint16_t fill_tcp(unsigned slot, uint32_t seq, uint32_t ack, uint8_t flag
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_SEQ, .val = seq, .width = MMGR_ENDIAN_32);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_ACK, .val = ack, .width = MMGR_ENDIAN_32);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_OFFS_FLAGS,
-               .val = (uint16_t)(((uint16_t)IDEMIP_TCP_DOFF_MIN << IDEMIP_TCP_DOFF_SHIFT) | flags),
+               .val = (embed_u16)(((embed_u16)IDEMIP_TCP_DOFF_MIN << IDEMIP_TCP_DOFF_SHIFT) | flags),
                .width = MMGR_ENDIAN_16);
-    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_WINDOW, .val = (uint16_t)IDEMIP_TCP_WND,
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_WINDOW, .val = (embed_u16)IDEMIP_TCP_WND,
                .width = MMGR_ENDIAN_16);
     fill_bytes(seg + IDEMIP_TCP_HDR_LEN, 0x5A, data_len);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_CKSUM, .val = 0u, .width = MMGR_ENDIAN_16);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_CKSUM,
-               .val = idemip_tcp_cksum_compute(seg, (size_t)IDEMIP_TCP_HDR_LEN + data_len, REMOTE_IP4, LOCAL_IP4),
+               .val = idemip_tcp_cksum_compute(seg, (embed_word)IDEMIP_TCP_HDR_LEN + data_len, REMOTE_IP4, LOCAL_IP4),
                .width = MMGR_ENDIAN_16);
-    return (uint16_t)(IDEMIP_ETH_OFF_PAYLOAD + IDEMIP_IP4_HDR_BYTES(IDEMIP_IP4_IHL_MIN) + IDEMIP_TCP_HDR_LEN +
-                      data_len);
+    return (embed_u16)(IDEMIP_ETH_OFF_PAYLOAD + IDEMIP_IP4_HDR_BYTES(IDEMIP_IP4_IHL_MIN) + IDEMIP_TCP_HDR_LEN +
+                       data_len);
 }
 #endif
 
@@ -473,10 +474,10 @@ void setUp(void)
     arm(work_a, WORK_A_BYTES);
     arm(work_b, WORK_B_BYTES);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = mmgr_pars_storage_rx_bufs, .val = 0,
-               .bytes = sizeof mmgr_pars_storage_rx_bufs);
+               .bytes = EMBED_SIZEOF(mmgr_pars_storage_rx_bufs));
     EMBED_CALL(memor.set, MemoriaCfg, .dst = mmgr_pars_storage_tx_bufs, .val = 0,
-               .bytes = sizeof mmgr_pars_storage_tx_bufs);
-    mmgr_buf_zero(out_buf, sizeof out_buf);
+               .bytes = EMBED_SIZEOF(mmgr_pars_storage_tx_bufs));
+    mmgr_buf_zero(out_buf, EMBED_SIZEOF(out_buf));
     EMBED_CALL(memor.set, MemoriaCfg, .dst = phy_mem, .val = 0, .bytes = PHY_MEM_BYTES);
     g_eng_head = 0u;
     g_eng_tail = 0u;
@@ -498,21 +499,21 @@ void tearDown(void)
 
 void test_every_entry_survives_a_null_borrow(void)
 {
-    Tick.clear(NULL);
-    Tick.bind(NULL);
-    Tick.if_bind(NULL);
-    Tick.open(NULL);
-    Tick.drain(NULL);
-    Tick.service(NULL);
-    Tick.flush(NULL);
-    Tick.wait(NULL);
+    Tick.clear(EMBED_NULL);
+    Tick.bind(EMBED_NULL);
+    Tick.if_bind(EMBED_NULL);
+    Tick.open(EMBED_NULL);
+    Tick.drain(EMBED_NULL);
+    Tick.service(EMBED_NULL);
+    Tick.flush(EMBED_NULL);
+    Tick.wait(EMBED_NULL);
     TEST_PASS();
 }
 
 void test_every_entry_refuses_an_uncleared_borrow(void)
 {
-    static _Alignas(8) uint8_t raw[IDEMIP_TICK_BORROW];
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = raw, .val = 0, .bytes = sizeof raw);
+    static _Alignas(8) embed_u8 raw[IDEMIP_TICK_BORROW];
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = raw, .val = 0, .bytes = EMBED_SIZEOF(raw));
     Tick.bind(raw);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_TICK_IO(raw)->status);
     Tick.if_bind(raw);
@@ -548,8 +549,8 @@ void test_two_borrows_share_no_byte(void)
 
 void test_the_published_offsets_are_ordered_and_fit(void)
 {
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_TICK_OFF_IO);
-    TEST_ASSERT_TRUE(IDEMIP_TICK_OFF_CTX >= sizeof(TickIo));
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_TICK_OFF_IO);
+    TEST_ASSERT_TRUE(IDEMIP_TICK_OFF_CTX >= EMBED_SIZEOF(TickIo));
     TEST_ASSERT_TRUE(IDEMIP_TICK_OFF_IF >= IDEMIP_TICK_OFF_CTX);
     TEST_ASSERT_TRUE(IDEMIP_TICK_OFF_END > IDEMIP_TICK_OFF_IF);
     TEST_ASSERT_TRUE(IDEMIP_TICK_OFF_END <= IDEMIP_TICK_BORROW);
@@ -557,7 +558,7 @@ void test_the_published_offsets_are_ordered_and_fit(void)
 
 void test_if_bind_refuses_an_index_past_the_table(void)
 {
-    IDEMIP_TICK_IO(work_a)->if_args.index = (uint8_t)IDEMIP_NETIF_COUNT;
+    IDEMIP_TICK_IO(work_a)->if_args.index = (embed_u8)IDEMIP_NETIF_COUNT;
     Tick.if_bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_TICK_IO(work_a)->status);
 }
@@ -777,7 +778,7 @@ void test_an_empty_ring_drains_busy(void)
 // it.
 void test_a_frame_is_dispatched_and_its_descriptor_returned(void)
 {
-    uint16_t len = fill_ip4(0u, LOCAL_IP4, 0u);
+    embed_u16 len = fill_ip4(0u, LOCAL_IP4, 0u);
     engine_queue(0u, len);
 
     open_tick(work_a, 1000u);
@@ -808,7 +809,7 @@ void test_a_delivered_frame_stays_until_the_next_step(void)
     for (unsigned stops = 0u; stops < 2u; stops++)
     {
         const int before = g_released;
-        const uint16_t len = fill_ip4(0u, LOCAL_IP4, 0u);
+        const embed_u16 len = fill_ip4(0u, LOCAL_IP4, 0u);
         engine_queue(0u, len);
         engine_queue(1u, fill_ip4(1u, LOCAL_IP4, 0u));
         open_tick(work_a, 1000u);
@@ -842,7 +843,7 @@ void test_a_delivered_frame_stays_until_the_next_step(void)
 // tick that carried only the clock would leave the receive path drawing from a monotonic counter.
 void test_a_tick_hands_the_random_word_it_opened_with_to_every_frame_it_drains(void)
 {
-    uint16_t len = fill_ip4(0u, LOCAL_IP4, 0u);
+    embed_u16 len = fill_ip4(0u, LOCAL_IP4, 0u);
     engine_queue(0u, len);
 
     g_open_rand = 0x3C69A17Bu;
@@ -860,7 +861,7 @@ void test_a_tick_hands_the_random_word_it_opened_with_to_every_frame_it_drains(v
 // descriptor must NOT go back to the ring, or the engine writes a later frame over a held one.
 void test_a_retained_frame_keeps_its_descriptor_out_of_the_ring(void)
 {
-    uint16_t len = fill_ip4(0u, LOCAL_IP4, (uint16_t)IDEMIP_IP4_FLAG_MF);
+    embed_u16 len = fill_ip4(0u, LOCAL_IP4, (embed_u16)IDEMIP_IP4_FLAG_MF);
     engine_queue(0u, len);
 
     open_tick(work_a, 1000u);
@@ -879,7 +880,7 @@ void test_a_retained_frame_keeps_its_descriptor_out_of_the_ring(void)
 // only through whole datagrams, so the sweep and the reclaim that follows it had never run.
 void test_an_expired_datagram_returns_every_descriptor_it_pinned(void)
 {
-    uint16_t len = fill_ip4(0u, LOCAL_IP4, IDEMIP_IP4_FLAG_MF);
+    embed_u16 len = fill_ip4(0u, LOCAL_IP4, IDEMIP_IP4_FLAG_MF);
     engine_queue(0u, len);
     open_tick(work_a, 1000u);
     Tick.drain(work_a);
@@ -923,18 +924,18 @@ void test_a_fragment_the_reassembly_table_cannot_hold_gives_its_descriptor_back(
 {
     for (unsigned i = 0; i < (unsigned)IDEMIP_IP4_REASS_DATAGRAMS; i++)
     {
-        uint16_t len = fill_ip4_id(i, LOCAL_IP4, IDEMIP_IP4_FLAG_MF, (uint16_t)(0x100u + i));
+        embed_u16 len = fill_ip4_id(i, LOCAL_IP4, IDEMIP_IP4_FLAG_MF, (embed_u16)(0x100u + i));
         engine_queue(i, len);
     }
     open_tick(work_a, 1000u);
     TEST_ASSERT_TRUE(run_phase(work_a, Tick.drain));
     Dma.pinned(dma_mem);
-    TEST_ASSERT_EQUAL_UINT16_MESSAGE((uint16_t)IDEMIP_IP4_REASS_DATAGRAMS, IDEMIP_DMA_IO(dma_mem)->pinned,
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE((embed_u16)IDEMIP_IP4_REASS_DATAGRAMS, IDEMIP_DMA_IO(dma_mem)->pinned,
                                      "the table did not take one row per identification");
 
     const int released = g_released;
     unsigned over = (unsigned)IDEMIP_IP4_REASS_DATAGRAMS;
-    uint16_t len = fill_ip4_id(over, LOCAL_IP4, IDEMIP_IP4_FLAG_MF, 0x200u);
+    embed_u16 len = fill_ip4_id(over, LOCAL_IP4, IDEMIP_IP4_FLAG_MF, 0x200u);
     engine_queue(over, len);
     open_tick(work_a, 1000u);
     Tick.drain(work_a);
@@ -942,7 +943,7 @@ void test_a_fragment_the_reassembly_table_cannot_hold_gives_its_descriptor_back(
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_DROP_REASS, IDEMIP_DISPATCH_IO(dispatch_mem)->drop,
                                   "a fragment with no row to go in was taken anyway");
     Dma.pinned(dma_mem);
-    TEST_ASSERT_EQUAL_UINT16_MESSAGE((uint16_t)IDEMIP_IP4_REASS_DATAGRAMS, IDEMIP_DMA_IO(dma_mem)->pinned,
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE((embed_u16)IDEMIP_IP4_REASS_DATAGRAMS, IDEMIP_DMA_IO(dma_mem)->pinned,
                                      "the refused fragment kept a descriptor pinned");
     Tick.drain(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_TICK_IO(work_a)->status);
@@ -957,7 +958,7 @@ void test_a_fragment_the_reassembly_table_cannot_hold_gives_its_descriptor_back(
 // engine, dropped, and counted nowhere.
 void test_the_ring_still_receives_after_a_retained_frame_is_released(void)
 {
-    uint16_t len = fill_ip4(0u, LOCAL_IP4, IDEMIP_IP4_FLAG_MF);
+    embed_u16 len = fill_ip4(0u, LOCAL_IP4, IDEMIP_IP4_FLAG_MF);
     engine_queue(0u, len);
     open_tick(work_a, 1000u);
     Tick.drain(work_a);
@@ -985,10 +986,10 @@ void test_the_ring_still_receives_after_a_retained_frame_is_released(void)
 // same tick gives the descriptors back.
 void test_a_completed_datagram_returns_its_descriptors(void)
 {
-    uint16_t len = fill_ip4(0u, LOCAL_IP4, IDEMIP_IP4_FLAG_MF);
+    embed_u16 len = fill_ip4(0u, LOCAL_IP4, IDEMIP_IP4_FLAG_MF);
     engine_queue(0u, len);
     // TICK_TEST_DATA octets in, which is where the first fragment's data ended, and MF clear.
-    len = fill_ip4(1u, LOCAL_IP4, (uint16_t)(TICK_TEST_DATA / 8u));
+    len = fill_ip4(1u, LOCAL_IP4, (embed_u16)(TICK_TEST_DATA / 8u));
     engine_queue(1u, len);
 
     open_tick(work_a, 1000u);
@@ -1023,9 +1024,9 @@ void test_a_completed_datagram_returns_its_descriptors(void)
 // never sent an IPv6 packet, so the loop that walks the fragments and unpins each had never run.
 
 // RFC 3849: 2001:DB8::/32 is "for use in documentation".
-static const uint8_t g_tick_ip6[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
-static const uint8_t g_tick_ip6_far[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0, 0, 0,    0,
-                                                            0,    0,    0,    0,    0, 0, 0x09, 0x09};
+static const embed_u8 g_tick_ip6[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
+static const embed_u8 g_tick_ip6_far[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0, 0, 0,    0,
+                                                             0,    0,    0,    0,    0, 0, 0x09, 0x09};
 
 static void give_the_interface_an_ipv6_address(void)
 {
@@ -1043,33 +1044,33 @@ static void give_the_interface_an_ipv6_address(void)
 
 // One IPv6 fragment into receive buffer @p slot. TICK_TEST_DATA is eight octets, so a fragment
 // carrying M is the multiple of 8 sec 4.5 requires of one.
-static uint16_t fill_ip6_fragment(unsigned slot, uint16_t frag_off, embed_bool more)
+static embed_u16 fill_ip6_fragment(unsigned slot, embed_u16 frag_off, embed_bool more)
 {
-    uint8_t *f = rx_buf_at(slot);
+    embed_u8 *f = rx_buf_at(slot);
     mmgr_buf_zero(f, IDEMIP_DMA_BUF_STRIDE);
-    idemip_eth_build(f, g_local_mac, g_remote_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    idemip_eth_build(f, g_local_mac, g_remote_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
 
-    uint8_t *ip = f + IDEMIP_ETH_OFF_PAYLOAD;
+    embed_u8 *ip = f + IDEMIP_ETH_OFF_PAYLOAD;
     IdemIpIp6BuildArgs a;
     a = (IdemIpIp6BuildArgs){0};
     a.src = g_tick_ip6_far;
     a.dst = g_tick_ip6;
-    a.payload_len = (uint16_t)(IDEMIP_IP6_FRAG_HDR_LEN + TICK_TEST_DATA);
+    a.payload_len = (embed_u16)(IDEMIP_IP6_FRAG_HDR_LEN + TICK_TEST_DATA);
     a.next_hdr = IDEMIP_IP6_NH_FRAGMENT;
     a.hop_limit = 64u;
     idemip_ip6_build(ip, &a);
 
-    uint8_t *fh = ip + IDEMIP_IPV6_HDR_LEN;
+    embed_u8 *fh = ip + IDEMIP_IPV6_HDR_LEN;
     idemip_ip6_frag_build(fh, TICK_TEST_PROTO, frag_off, more, 0x4242u);
     fill_bytes(fh + IDEMIP_IP6_FRAG_HDR_LEN, 0x5A, TICK_TEST_DATA);
-    return (uint16_t)(IDEMIP_ETH_OFF_PAYLOAD + IDEMIP_IPV6_HDR_LEN + IDEMIP_IP6_FRAG_HDR_LEN + TICK_TEST_DATA);
+    return (embed_u16)(IDEMIP_ETH_OFF_PAYLOAD + IDEMIP_IPV6_HDR_LEN + IDEMIP_IP6_FRAG_HDR_LEN + TICK_TEST_DATA);
 }
 
 void test_an_expired_ipv6_datagram_returns_every_descriptor_it_pinned(void)
 {
     give_the_interface_an_ipv6_address();
 
-    uint16_t len = fill_ip6_fragment(0u, 0u, EMBED_TRUE);
+    embed_u16 len = fill_ip6_fragment(0u, 0u, EMBED_TRUE);
     engine_queue(0u, len);
     open_tick(work_a, 1000u);
     Tick.drain(work_a);
@@ -1108,11 +1109,11 @@ void test_an_expired_ipv6_datagram_returns_the_descriptors_of_every_fragment(voi
 {
     give_the_interface_an_ipv6_address();
 
-    uint16_t len = fill_ip6_fragment(0u, 0u, EMBED_TRUE);
+    embed_u16 len = fill_ip6_fragment(0u, 0u, EMBED_TRUE);
     engine_queue(0u, len);
     // Offset 2 * TICK_TEST_DATA leaves a hole the missing middle fragment would fill, so the datagram
     // is held rather than completed.
-    len = fill_ip6_fragment(1u, (uint16_t)(TICK_TEST_DATA * 2u), EMBED_TRUE);
+    len = fill_ip6_fragment(1u, (embed_u16)(TICK_TEST_DATA * 2u), EMBED_TRUE);
     engine_queue(1u, len);
 
     open_tick(work_a, 1000u);
@@ -1138,7 +1139,7 @@ void test_a_completed_ipv6_datagram_returns_its_descriptors(void)
 {
     give_the_interface_an_ipv6_address();
 
-    uint16_t len = fill_ip6_fragment(0u, 0u, EMBED_TRUE);
+    embed_u16 len = fill_ip6_fragment(0u, 0u, EMBED_TRUE);
     engine_queue(0u, len);
     len = fill_ip6_fragment(1u, TICK_TEST_DATA, EMBED_FALSE);
     engine_queue(1u, len);
@@ -1171,7 +1172,7 @@ void test_the_service_phase_ages_an_address_of_the_caller(void)
 {
     NetifIo *const ni = IDEMIP_NETIF_IO(netif_mem);
     give_the_interface_an_ipv6_address();
-    static const uint32_t at[3] = {3600000u, 3601000u, 7201000u};
+    static const embed_u32 at[3] = {3600000u, 3601000u, 7201000u};
     for (unsigned i = 0u; i < 3u; i++)
     {
         open_tick(work_a, at[i]);
@@ -1199,7 +1200,7 @@ void test_the_service_phase_ages_an_address_of_the_caller(void)
 // nothing, so this case joins one.
 void test_the_service_phase_runs_the_mld_report_delay_down(void)
 {
-    static const uint8_t group[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x09};
+    static const embed_u8 group[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x09};
 
     Mld6Io *ml = IDEMIP_MLD6_IO(mld6_mem);
     ml->group_args.group = group;
@@ -1233,7 +1234,7 @@ void test_the_service_phase_runs_the_mld_report_delay_down(void)
 // Every ring is drained before the phase moves on, so two frames are two steps.
 void test_the_drain_takes_every_waiting_frame(void)
 {
-    uint16_t len = fill_ip4(0u, LOCAL_IP4, 0u);
+    embed_u16 len = fill_ip4(0u, LOCAL_IP4, 0u);
     engine_queue(0u, len);
     len = fill_ip4(1u, LOCAL_IP4, 0u);
     engine_queue(1u, len);
@@ -1253,7 +1254,7 @@ void test_the_drain_takes_every_waiting_frame(void)
 // route lookup answers on its own, so the drain had never reached the unit that knows this one.
 void test_the_drain_takes_a_frame_addressed_to_our_directed_broadcast(void)
 {
-    uint16_t len = fill_ip4(0u, LOCAL_IP4 | ~NETMASK4, 0u);
+    embed_u16 len = fill_ip4(0u, LOCAL_IP4 | ~NETMASK4, 0u);
     engine_queue(0u, len);
 
     open_tick(work_a, 1000u);
@@ -1289,12 +1290,12 @@ void test_the_drain_takes_a_frame_addressed_to_our_directed_broadcast(void)
 // the shifted offset, and the unit that finds that offset was bound and never questioned.
 void test_the_drain_reads_a_tagged_frame_behind_its_tag(void)
 {
-    uint8_t *f = rx_buf_at(0u);
+    embed_u8 *f = rx_buf_at(0u);
     mmgr_buf_zero(f, IDEMIP_DMA_BUF_STRIDE);
-    idemip_eth_build(f, g_local_mac, g_remote_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    idemip_eth_build(f, g_local_mac, g_remote_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     VlanIo *v = IDEMIP_VLAN_IO(vlan_mem);
     v->build_args.frame = f;
-    v->build_args.type = (uint16_t)IDEMIP_ETHERTYPE_IPV4;
+    v->build_args.type = (embed_u16)IDEMIP_ETHERTYPE_IPV4;
     v->tag_args.vid = 100u;
     v->tag_args.pcp = 0u;
     v->tag_args.dei = EMBED_FALSE;
@@ -1303,14 +1304,14 @@ void test_the_drain_reads_a_tagged_frame_behind_its_tag(void)
 
     IdemIpIp4Fields fields;
     fields = (IdemIpIp4Fields){0};
-    fields.total_len = (uint16_t)(IDEMIP_IP4_HDR_BYTES(IDEMIP_IP4_IHL_MIN) + TICK_TEST_DATA);
+    fields.total_len = (embed_u16)(IDEMIP_IP4_HDR_BYTES(IDEMIP_IP4_IHL_MIN) + TICK_TEST_DATA);
     fields.id = 0x4242u;
     fields.ttl = TICK_TEST_TTL;
     fields.proto = TICK_TEST_PROTO;
     fields.src = REMOTE_IP4;
     fields.dst = LOCAL_IP4;
     idemip_ip4_build(f + IDEMIP_VLAN_OFF_PAYLOAD, &fields);
-    uint16_t len = (uint16_t)(IDEMIP_VLAN_OFF_PAYLOAD + IDEMIP_IP4_HDR_BYTES(IDEMIP_IP4_IHL_MIN) + TICK_TEST_DATA);
+    embed_u16 len = (embed_u16)(IDEMIP_VLAN_OFF_PAYLOAD + IDEMIP_IP4_HDR_BYTES(IDEMIP_IP4_IHL_MIN) + TICK_TEST_DATA);
     engine_queue(0u, len);
 
     open_tick(work_a, 1000u);
@@ -1319,7 +1320,7 @@ void test_the_drain_reads_a_tagged_frame_behind_its_tag(void)
     const DispatchIo *di = IDEMIP_DISPATCH_IO(dispatch_mem);
     TEST_ASSERT_TRUE_MESSAGE(di->tagged, "the tag was not seen");
     TEST_ASSERT_EQUAL_UINT16(100u, di->vid);
-    TEST_ASSERT_EQUAL_UINT16((uint16_t)IDEMIP_ETHERTYPE_IPV4, di->type);
+    TEST_ASSERT_EQUAL_UINT16((embed_u16)IDEMIP_ETHERTYPE_IPV4, di->type);
     // The header was found behind the tag, so the datagram reached the protocol dispatch, which is
     // where TICK_TEST_PROTO stops. A payload read at the untagged offset lands in the tag itself and
     // reports a header error instead.
@@ -1333,7 +1334,7 @@ void test_the_drain_reads_a_tagged_frame_behind_its_tag(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, v->status);
     TEST_ASSERT_TRUE(v->tagged);
     TEST_ASSERT_EQUAL_UINT16(100u, v->vid);
-    TEST_ASSERT_EQUAL_UINT16((uint16_t)IDEMIP_VLAN_OFF_PAYLOAD, (uint16_t)v->payload_off);
+    TEST_ASSERT_EQUAL_UINT16((embed_u16)IDEMIP_VLAN_OFF_PAYLOAD, (embed_u16)v->payload_off);
     TEST_ASSERT_FALSE(v->vid_reserved);
 }
 
@@ -1343,7 +1344,7 @@ void test_the_drain_reads_a_tagged_frame_behind_its_tag(void)
 // loopback interface owns, and the drain discards it rather than delivering it to a transport.
 void test_the_drain_discards_a_wire_frame_addressed_to_the_loopback_range(void)
 {
-    uint16_t len = fill_ip4(0u, 0x7F000001u, 0u);
+    embed_u16 len = fill_ip4(0u, 0x7F000001u, 0u);
     engine_queue(0u, len);
 
     open_tick(work_a, 1000u);
@@ -1381,11 +1382,11 @@ void test_the_drain_discards_a_wire_frame_addressed_to_the_loopback_range(void)
 void test_a_resolved_hold_is_reported_and_unpinned_one_step_later(void)
 {
     // A frame in descriptor 2, pinned the way the receive path pins a retained one.
-    uint16_t len = fill_ip4(2u, LOCAL_IP4, 0u);
+    embed_u16 len = fill_ip4(2u, LOCAL_IP4, 0u);
     engine_queue(2u, len);
     Dma.rx_take(dma_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DMA_IO(dma_mem)->status);
-    uint8_t desc = IDEMIP_DMA_IO(dma_mem)->index;
+    embed_u8 desc = IDEMIP_DMA_IO(dma_mem)->index;
     IDEMIP_DMA_IO(dma_mem)->desc_args.index = desc;
     Dma.pin(dma_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DMA_IO(dma_mem)->status);
@@ -1400,7 +1401,7 @@ void test_a_resolved_hold_is_reported_and_unpinned_one_step_later(void)
 
     // The REPLY arrives, so the row goes stable and the hold is releasable.
     ar->now_ms = 1000u;
-    ar->add_args.pro = (uint16_t)IDEMIP_ARP_PRO_IPV4;
+    ar->add_args.pro = (embed_u16)IDEMIP_ARP_PRO_IPV4;
     ar->add_args.spa = REMOTE_IP4;
     ar->add_args.sha = g_remote_mac;
     ar->add_args.netif = 0u;
@@ -1467,28 +1468,29 @@ void test_a_frame_waiting_on_neighbor_discovery_comes_back_from_the_service_phas
     give_the_interface_an_ipv6_address();
 
     // A frame in a descriptor, pinned the way the send path pins one it is holding.
-    uint16_t len = fill_ip4(2u, LOCAL_IP4, 0u);
+    embed_u16 len = fill_ip4(2u, LOCAL_IP4, 0u);
     engine_queue(2u, len);
     Dma.rx_take(dma_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DMA_IO(dma_mem)->status);
-    const uint8_t desc = IDEMIP_DMA_IO(dma_mem)->index;
+    const embed_u8 desc = IDEMIP_DMA_IO(dma_mem)->index;
     IDEMIP_DMA_IO(dma_mem)->desc_args.index = desc;
     Dma.pin(dma_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DMA_IO(dma_mem)->status);
 
     // A neighbor whose address is still being resolved, with that frame queued behind it.
-    static const uint8_t unresolved[IDEMIP_IP6_ADDR_LEN] = {0xFEu, 0x80u, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x77u};
+    static const embed_u8 unresolved[IDEMIP_IP6_ADDR_LEN] = {0xFEu, 0x80u, 0, 0, 0, 0, 0, 0,
+                                                             0,     0,     0, 0, 0, 0, 0, 0x77u};
     Nd6Io *nd = IDEMIP_ND6_IO(nd6_mem);
     nd->tick_args.now_ms = 1000u;
     nd->neighbor_args.addr = unresolved;
-    nd->neighbor_args.lladdr = NULL;
+    nd->neighbor_args.lladdr = EMBED_NULL;
     nd->neighbor_args.state = IDEMIP_ND6_INCOMPLETE;
     nd->neighbor_args.is_router = EMBED_FALSE;
     nd->neighbor_args.solicited = EMBED_FALSE;
     nd->neighbor_args.override = EMBED_FALSE;
     Nd6.neighbor_set(nd6_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nd->status);
-    const uint8_t neighbor = nd->neighbor;
+    const embed_u8 neighbor = nd->neighbor;
 
     nd->pending_args.neighbor = neighbor;
     nd->pending_args.desc = IDEMIP_DISPATCH_DESC_HANDLE(0u, desc);
@@ -1535,8 +1537,8 @@ void test_the_flush_phase_sends_the_acknowledgment_the_batch_aggregated(void)
     // A listener, and the handshake that puts a connection behind it.
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
     // Static, because the TCP borrow keeps this address after the call returns.
-    static uint8_t local[IDEMIP_TCP_PCB_ADDR_BYTES];
-    mmgr_buf_zero(local, sizeof local);
+    static embed_u8 local[IDEMIP_TCP_PCB_ADDR_BYTES];
+    mmgr_buf_zero(local, EMBED_SIZEOF(local));
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = local, .val = LOCAL_IP4, .width = MMGR_ENDIAN_32);
     tp->listen_args.ip = local;
     tp->listen_args.port = 5001u;
@@ -1548,19 +1550,19 @@ void test_the_flush_phase_sends_the_acknowledgment_the_batch_aggregated(void)
     TcpPcb.listen(tcp_pcb_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
 
-    uint16_t len = fill_tcp(0u, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u);
+    embed_u16 len = fill_tcp(0u, 100u, 0u, (embed_u8)IDEMIP_TCP_SYN, 0u);
     engine_queue(0u, len);
     open_tick(work_a, 1000u);
     TEST_ASSERT_TRUE(run_phase(work_a, Tick.drain));
 
-    const uint16_t pcb = IDEMIP_DISPATCH_IO(dispatch_mem)->pcb;
+    const embed_u16 pcb = IDEMIP_DISPATCH_IO(dispatch_mem)->pcb;
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_PCB_TCP, IDEMIP_DISPATCH_IO(dispatch_mem)->pcb_kind,
                                   "the SYN reached no listener");
     tp->pcb_args.index = pcb;
     TcpPcb.load(tcp_pcb_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_SYN_RECEIVED, tp->state);
-    const uint32_t iss = tp->vars.iss;
+    const embed_u32 iss = tp->vars.iss;
     tp->vars.rcv_wnd = IDEMIP_TCP_WND;
     tp->pcb_args.index = pcb;
     TcpPcb.store(tcp_pcb_mem);
@@ -1568,11 +1570,11 @@ void test_the_flush_phase_sends_the_acknowledgment_the_batch_aggregated(void)
     // The handshake's acknowledgment, then two segments of four octets of text. The first waits for the
     // RFC 9293 sec 3.8.6.3 delayed ACK, and the second earns the aggregated acknowledgment the flush
     // phase takes.
-    len = fill_tcp(0u, 101u, iss + 1u, (uint8_t)IDEMIP_TCP_ACK, 0u);
+    len = fill_tcp(0u, 101u, iss + 1u, (embed_u8)IDEMIP_TCP_ACK, 0u);
     engine_queue(0u, len);
-    len = fill_tcp(1u, 101u, iss + 1u, (uint8_t)IDEMIP_TCP_ACK, 4u);
+    len = fill_tcp(1u, 101u, iss + 1u, (embed_u8)IDEMIP_TCP_ACK, 4u);
     engine_queue(1u, len);
-    len = fill_tcp(2u, 105u, iss + 1u, (uint8_t)IDEMIP_TCP_ACK, 4u);
+    len = fill_tcp(2u, 105u, iss + 1u, (embed_u8)IDEMIP_TCP_ACK, 4u);
     engine_queue(2u, len);
     open_tick(work_a, 1001u);
     TEST_ASSERT_TRUE(run_phase(work_a, Tick.drain));
@@ -1623,9 +1625,9 @@ void test_the_flush_phase_sends_the_acknowledgment_the_batch_aggregated(void)
 void test_the_flush_phase_reports_its_units_in_order(void)
 {
     give_the_interface_an_ipv6_address();
-    uint16_t len4 = fill_ip4(0u, LOCAL_IP4, IDEMIP_IP4_FLAG_MF);
+    embed_u16 len4 = fill_ip4(0u, LOCAL_IP4, IDEMIP_IP4_FLAG_MF);
     engine_queue(0u, len4);
-    uint16_t len6 = fill_ip6_fragment(1u, 0u, EMBED_TRUE);
+    embed_u16 len6 = fill_ip6_fragment(1u, 0u, EMBED_TRUE);
     engine_queue(1u, len6);
     open_tick(work_a, 1000u);
     while (Tick.drain(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
@@ -1635,7 +1637,7 @@ void test_the_flush_phase_reports_its_units_in_order(void)
     }
 
     // Past both fixed bounds, so both rows are reached by one sweep.
-    const uint32_t at = 1000u + TICK_REASS_MS + (uint32_t)IDEMIP_IP6_REASS_MAXAGE_MS;
+    const embed_u32 at = 1000u + TICK_REASS_MS + (embed_u32)IDEMIP_IP6_REASS_MAXAGE_MS;
     open_tick(work_a, at);
     while (Tick.drain(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
     {
@@ -1685,7 +1687,7 @@ void test_the_flush_phase_reports_its_units_in_order(void)
 // fragment with the octets it holds, still pinned, so that message can be built.
 void test_an_expired_ipv4_datagram_is_reported_for_a_time_exceeded(void)
 {
-    uint16_t len = fill_ip4(0u, LOCAL_IP4, IDEMIP_IP4_FLAG_MF);
+    embed_u16 len = fill_ip4(0u, LOCAL_IP4, IDEMIP_IP4_FLAG_MF);
     engine_queue(0u, len);
     open_tick(work_a, 1000u);
     while (Tick.drain(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
@@ -1738,7 +1740,7 @@ void test_an_expired_ipv4_datagram_is_reported_for_a_time_exceeded(void)
 void test_an_abandoned_ipv6_datagram_is_reported_for_a_time_exceeded(void)
 {
     give_the_interface_an_ipv6_address();
-    uint16_t len = fill_ip6_fragment(0u, 0u, EMBED_TRUE);
+    embed_u16 len = fill_ip6_fragment(0u, 0u, EMBED_TRUE);
     engine_queue(0u, len);
     open_tick(work_a, 1000u);
     while (Tick.drain(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
@@ -1747,7 +1749,7 @@ void test_an_abandoned_ipv6_datagram_is_reported_for_a_time_exceeded(void)
         // it dry.
     }
 
-    open_tick(work_a, 1000u + (uint32_t)IDEMIP_IP6_REASS_MAXAGE_MS);
+    open_tick(work_a, 1000u + (embed_u32)IDEMIP_IP6_REASS_MAXAGE_MS);
     while (Tick.drain(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
     {
         // The condition is the body: drain takes one frame per call and reports OK while it took one, so the loop runs
@@ -1784,15 +1786,15 @@ void test_an_abandoned_ipv6_datagram_is_reported_for_a_time_exceeded(void)
 
 // One tick at @p now_ms, and the octets of the last message that its flush steps built. @p sent takes how many there
 // were.
-static size_t whole_tick(uint32_t now_ms, uint32_t *sent)
+static embed_word whole_tick(embed_u32 now_ms, embed_u32 *sent)
 {
     const TickIo *const io = IDEMIP_TICK_IO(work_a);
-    size_t out_len = 0u;
+    embed_word out_len = 0u;
     *sent = 0u;
     open_tick(work_a, now_ms);
     TEST_ASSERT_TRUE(run_phase(work_a, Tick.drain));
     TEST_ASSERT_TRUE(run_phase(work_a, Tick.service));
-    for (uint32_t step = 0u; step < TICK_PHASE_STEP_MAX; step++)
+    for (embed_u32 step = 0u; step < TICK_PHASE_STEP_MAX; step++)
     {
         Tick.flush(work_a);
         if (io->status != IDEMIP_OK)
@@ -1809,44 +1811,44 @@ static size_t whole_tick(uint32_t now_ms, uint32_t *sent)
 // what is in its own transmit buffer, and each descriptor goes back.
 void test_a_reassembly_timeout_sends_one_time_exceeded(void)
 {
-    static const uint8_t orders[][2] = {{0u, 1u}, {1u, 0u}, {1u, 1u}};
-    uint32_t now = 1000u;
-    uint32_t sent = 0u;
+    static const embed_u8 orders[][2] = {{0u, 1u}, {1u, 0u}, {1u, 1u}};
+    embed_u32 now = 1000u;
+    embed_u32 sent = 0u;
     unsigned slot = 0u;
 #if IDEMIP_ENABLE_IPV6
     give_the_interface_an_ipv6_address();
 #endif
-    for (size_t i = 0u; i < 2u * (sizeof orders / sizeof orders[0]); i++)
+    for (embed_word i = 0u; i < 2u * (EMBED_SIZEOF(orders) / EMBED_SIZEOF(orders[0])); i++)
     {
         const embed_bool v6 = (embed_bool)((i & 1u) != 0u);
-        const uint8_t *const order = orders[i >> 1];
-        uint32_t age = TICK_REASS_MS;
-        size_t zero_len = 0u;
-        uint8_t quoted[256];
+        const embed_u8 *const order = orders[i >> 1];
+        embed_u32 age = TICK_REASS_MS;
+        embed_word zero_len = 0u;
+        embed_u8 quoted[256];
         if (v6 && !IDEMIP_ENABLE_IPV6)
         {
             continue;
         }
-        for (size_t part = 0u; part < 2u; part++)
+        for (embed_word part = 0u; part < 2u; part++)
         {
             const embed_bool twice = (embed_bool)(part == 1u && order[0] == order[1]);
-            const uint16_t units = (uint16_t)((order[part] + (twice ? 1u : 0u)) * (TICK_TEST_DATA >> 3));
-            uint16_t len = 0u;
+            const embed_u16 units = (embed_u16)((order[part] + (twice ? 1u : 0u)) * (TICK_TEST_DATA >> 3));
+            embed_u16 len = 0u;
 #if IDEMIP_ENABLE_IPV6
             if (v6)
             {
-                age = (uint32_t)IDEMIP_IP6_REASS_MAXAGE_MS;
-                len = fill_ip6_fragment(slot, (uint16_t)(units << 3), EMBED_TRUE);
+                age = (embed_u32)IDEMIP_IP6_REASS_MAXAGE_MS;
+                len = fill_ip6_fragment(slot, (embed_u16)(units << 3), EMBED_TRUE);
             }
 #endif
             if (!v6)
             {
-                len = fill_ip4(slot, LOCAL_IP4, (uint16_t)(IDEMIP_IP4_FLAG_MF | units));
+                len = fill_ip4(slot, LOCAL_IP4, (embed_u16)(IDEMIP_IP4_FLAG_MF | units));
             }
             if (units == 0u)
             {
-                zero_len = (size_t)len - IDEMIP_ETH_OFF_PAYLOAD;
-                TEST_ASSERT_TRUE(zero_len <= sizeof quoted);
+                zero_len = (embed_word)((embed_word)len - IDEMIP_ETH_OFF_PAYLOAD);
+                TEST_ASSERT_TRUE(zero_len <= EMBED_SIZEOF(quoted));
                 EMBED_CALL(memor.cpy, MemoriaCfg, .dst = quoted, .src = rx_buf_at(slot) + IDEMIP_ETH_OFF_PAYLOAD,
                            .bytes = zero_len);
             }
@@ -1856,7 +1858,7 @@ void test_a_reassembly_timeout_sends_one_time_exceeded(void)
         (void)whole_tick(now, &sent);
         TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, sent, "the timer is not done");
         now += age;
-        const size_t out_len = whole_tick(now, &sent);
+        const embed_word out_len = whole_tick(now, &sent);
         if (zero_len == 0u || !IDEMIP_ENABLE_ICMP_ERRORS)
         {
             TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, sent, "no fragment zero, no message");
@@ -1867,7 +1869,7 @@ void test_a_reassembly_timeout_sends_one_time_exceeded(void)
                 1u, sent,
                 v6 ? ((i > 1u) ? "RFC 8200 sec 4.5, fragment zero last" : "RFC 8200 sec 4.5, fragment zero first")
                    : ((i > 1u) ? "RFC 1122 sec 3.3.2, fragment zero last" : "RFC 1122 sec 3.3.2, fragment zero first"));
-            TEST_ASSERT_EQUAL_size_t(8u + zero_len, out_len);
+            TEST_ASSERT_EQUAL_UINT(8u + zero_len, out_len);
             TEST_ASSERT_EQUAL_UINT8(v6 ? 3u : 11u, out_buf[0]);
             TEST_ASSERT_EQUAL_UINT8(1u, out_buf[1]);
             TEST_ASSERT_EQUAL_MEMORY(quoted, out_buf + 8u, zero_len);
@@ -1882,11 +1884,11 @@ void test_a_reassembly_timeout_sends_one_time_exceeded(void)
 void test_an_interface_with_no_ring_is_stepped_over(void)
 {
     IDEMIP_TICK_IO(work_a)->if_args.index = 0u;
-    IDEMIP_TICK_IO(work_a)->if_args.dma = NULL;
+    IDEMIP_TICK_IO(work_a)->if_args.dma = EMBED_NULL;
 #if IDEMIP_ENABLE_IPV6
-    IDEMIP_TICK_IO(work_a)->if_args.nd6 = NULL;
+    IDEMIP_TICK_IO(work_a)->if_args.nd6 = EMBED_NULL;
 #endif
-    IDEMIP_TICK_IO(work_a)->if_args.out = NULL;
+    IDEMIP_TICK_IO(work_a)->if_args.out = EMBED_NULL;
     IDEMIP_TICK_IO(work_a)->if_args.out_cap = 0u;
     Tick.if_bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_TICK_IO(work_a)->status);
@@ -1924,7 +1926,7 @@ void test_a_descriptor_from_the_second_interface_goes_back_to_it(void)
     io->if_args.nd6 = nd6_mem;
 #endif
     io->if_args.out = out_buf;
-    io->if_args.out_cap = sizeof out_buf;
+    io->if_args.out_cap = EMBED_SIZEOF(out_buf);
     Tick.if_bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
 
@@ -1934,7 +1936,7 @@ void test_a_descriptor_from_the_second_interface_goes_back_to_it(void)
     engine_queue(3u, 64u);
     Dma.rx_take(dma1_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DMA_IO(dma1_mem)->status);
-    uint8_t held = IDEMIP_DMA_IO(dma1_mem)->index;
+    embed_u8 held = IDEMIP_DMA_IO(dma1_mem)->index;
     IDEMIP_DMA_IO(dma1_mem)->desc_args.index = held;
     Dma.pin(dma1_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DMA_IO(dma1_mem)->status);
@@ -1958,7 +1960,7 @@ void test_a_descriptor_from_the_second_interface_goes_back_to_it(void)
     // Run whole ticks until the service phase reports the timed-out hold, then one more step so the
     // deferred unpin lands (tick.h: the descriptor stays pinned until the step after the report).
     embed_bool reported = EMBED_FALSE;
-    for (uint32_t t = 1000u; t <= 1000u + (IDEMIP_ARP_MAXPENDING_S * 2000u); t += 1000u)
+    for (embed_u32 t = 1000u; t <= 1000u + (IDEMIP_ARP_MAXPENDING_S * 2000u); t += 1000u)
     {
         if (reported) // the answer is in hand; the counter above only bounds a corrupt list
         {
@@ -2000,13 +2002,13 @@ void test_a_descriptor_from_the_second_interface_goes_back_to_it(void)
 // distinguishable from descriptor zero on the last interface.
 void test_a_descriptor_handle_round_trips(void)
 {
-    for (uint8_t n = 0u; n < (uint8_t)IDEMIP_NETIF_COUNT; n++)
+    for (embed_u8 n = 0u; n < (embed_u8)IDEMIP_NETIF_COUNT; n++)
     {
-        for (uint16_t d = 0u; d < (uint16_t)IDEMIP_RX_DESCRIPTORS; d++)
+        for (embed_u16 d = 0u; d < (embed_u16)IDEMIP_RX_DESCRIPTORS; d++)
         {
-            uint16_t h = IDEMIP_DISPATCH_DESC_HANDLE(n, d);
+            embed_u16 h = IDEMIP_DISPATCH_DESC_HANDLE(n, d);
             TEST_ASSERT_EQUAL_UINT8(n, IDEMIP_DISPATCH_DESC_NETIF(h));
-            TEST_ASSERT_EQUAL_UINT8((uint8_t)d, IDEMIP_DISPATCH_DESC_INDEX(h));
+            TEST_ASSERT_EQUAL_UINT8((embed_u8)d, IDEMIP_DISPATCH_DESC_INDEX(h));
             TEST_ASSERT_TRUE(h != IDEMIP_DISPATCH_DESC_NONE);
         }
     }
@@ -2019,17 +2021,17 @@ void test_an_unbound_service_is_skipped(void)
 {
     Tick.clear(work_b);
     TickIo *io = IDEMIP_TICK_IO(work_b);
-    io->bind_args.dispatch = NULL;
-    io->bind_args.timeouts = NULL;
-    io->bind_args.stats = NULL;
-    io->bind_args.arp = NULL;
-    io->bind_args.ip4_reass = NULL;
-    io->bind_args.igmp = NULL;
+    io->bind_args.dispatch = EMBED_NULL;
+    io->bind_args.timeouts = EMBED_NULL;
+    io->bind_args.stats = EMBED_NULL;
+    io->bind_args.arp = EMBED_NULL;
+    io->bind_args.ip4_reass = EMBED_NULL;
+    io->bind_args.igmp = EMBED_NULL;
 #if IDEMIP_ENABLE_IPV6
-    io->bind_args.ip6_reass = NULL;
-    io->bind_args.mld6 = NULL;
+    io->bind_args.ip6_reass = EMBED_NULL;
+    io->bind_args.mld6 = EMBED_NULL;
 #endif
-    io->bind_args.netif = NULL;
+    io->bind_args.netif = EMBED_NULL;
     Tick.bind(work_b);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
 
@@ -2047,7 +2049,7 @@ void test_an_unbound_service_is_skipped(void)
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(IDEMIP_TIMEOUT_FOREVER, io->until_ms, "no unit has work");
 }
 
-static uint32_t wait_at(uint32_t now_ms)
+static embed_u32 wait_at(embed_u32 now_ms)
 {
     TickIo *const io = IDEMIP_TICK_IO(work_a);
     io->open_args.now_ms = now_ms;
@@ -2056,7 +2058,7 @@ static uint32_t wait_at(uint32_t now_ms)
     return io->until_ms;
 }
 
-static void run_tick(uint32_t now_ms)
+static void run_tick(embed_u32 now_ms)
 {
     open_tick(work_a, now_ms);
     TEST_ASSERT_TRUE(run_phase(work_a, Tick.drain));
@@ -2069,14 +2071,14 @@ static void run_tick(uint32_t now_ms)
 void test_the_wait_is_the_first_of_the_units(void)
 {
 #if IDEMIP_ENABLE_IPV6
-    const uint32_t quiet = IDEMIP_ND6_REACHABLE_REDRAW_MS;
+    const embed_u32 quiet = IDEMIP_ND6_REACHABLE_REDRAW_MS;
 #else
-    const uint32_t quiet = IDEMIP_TIMEOUT_FOREVER;
+    const embed_u32 quiet = IDEMIP_TIMEOUT_FOREVER;
 #endif
     run_tick(1000u);
     TEST_ASSERT_EQUAL_UINT32(quiet, wait_at(1000u));
 #if IDEMIP_ENABLE_IPV6
-    static const uint8_t own[IDEMIP_IP6_ADDR_LEN] = {0x20u, 0x01u, 0x0Du, 0xB8u, [15] = 0x44u};
+    static const embed_u8 own[IDEMIP_IP6_ADDR_LEN] = {0x20u, 0x01u, 0x0Du, 0xB8u, [15] = 0x44u};
     NetifIo *const ni = IDEMIP_NETIF_IO(netif_mem);
     ni->now_ms = 1000u;
     ni->addr6_args = (NetifAddr6Args){
@@ -2087,10 +2089,10 @@ void test_the_wait_is_the_first_of_the_units(void)
 #endif
     ArpTableIo *const ar = IDEMIP_ARP_IO(arp_mem);
     ar->now_ms = 1000u;
-    ar->add_args = (ArpAddArgs){.spa = REMOTE_IP4, .sha = g_remote_mac, .pro = (uint16_t)IDEMIP_ARP_PRO_IPV4};
+    ar->add_args = (ArpAddArgs){.spa = REMOTE_IP4, .sha = g_remote_mac, .pro = (embed_u16)IDEMIP_ARP_PRO_IPV4};
     ArpTable.add(arp_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ar->status);
-    TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_ARP_MAXAGE_S * 1000u, wait_at(1000u));
+    TEST_ASSERT_EQUAL_UINT32((embed_u32)IDEMIP_ARP_MAXAGE_S * 1000u, wait_at(1000u));
     engine_queue(0u, fill_ip4(0u, LOCAL_IP4, IDEMIP_IP4_FLAG_MF));
     run_tick(1000u);
     TEST_ASSERT_EQUAL_UINT32(TICK_REASS_MS, wait_at(1000u));
@@ -2099,7 +2101,7 @@ void test_the_wait_is_the_first_of_the_units(void)
     ig->group_args = (IgmpGroupArgs){.group = 0xEFFFFFFAu, .now_ms = 1000u, .rand = 77u, .netif = 0u};
     Igmp.join(igmp_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ig->status);
-    const uint32_t report = wait_at(1000u);
+    const embed_u32 report = wait_at(1000u);
     TEST_ASSERT_LESS_OR_EQUAL_UINT32(IDEMIP_IGMP_V3_UNSOLICITED_MS, report);
     TEST_ASSERT_GREATER_THAN_UINT32(2u, report);
     TimeoutsIo *const to = IDEMIP_TIMEOUTS_IO(timeouts_mem);
@@ -2114,7 +2116,7 @@ void test_the_wait_is_the_first_of_the_units(void)
 void test_the_wait_has_the_units_of_ipv6(void)
 {
 #if IDEMIP_ENABLE_IPV6
-    static const uint8_t group[IDEMIP_IP6_ADDR_LEN] = {0xFFu, 0x02u, [15] = 0x09u};
+    static const embed_u8 group[IDEMIP_IP6_ADDR_LEN] = {0xFFu, 0x02u, [15] = 0x09u};
     give_the_interface_an_ipv6_address();
     run_tick(1000u);
     engine_queue(0u, fill_ip6_fragment(0u, 0u, EMBED_TRUE));
@@ -2148,10 +2150,10 @@ void test_an_open_tick_has_no_wait(void)
 // RFC 9868 sec 11.4: "UDP reassembly expiration MUST NOT generate an ICMP error."
 void test_a_tick_ends_the_old_udp_fragments_of_each_binding(void)
 {
-    static uint8_t *udp_mem;
-    static uint8_t *reass;
-    static const uint8_t addr[4] = {192u, 0u, 2u, 1u};
-    static const uint8_t udp[IDEMIP_UDP_HDR_LEN] = {0u};
+    static embed_u8 *udp_mem;
+    static embed_u8 *reass;
+    static const embed_u8 addr[4] = {192u, 0u, 2u, 1u};
+    static const embed_u8 udp[IDEMIP_UDP_HDR_LEN] = {0u};
     static const UdpOptions part = {.present = IDEMIP_UDP_HAS_FRAG, .frag_len = 4u};
     idemip_test_borrow(&udp_mem, IDEMIP_UDP_PCB_BORROW, idemip_owner_udp_pcb);
     idemip_test_borrow(&reass, IDEMIP_UDP_REASS_BORROW, idemip_owner_udp_reass);
@@ -2194,13 +2196,13 @@ void test_a_tick_ends_the_old_udp_fragments_of_each_binding(void)
 #define TICK_GROUP_PORT 5004u
 
 // One datagram to the group in a receive buffer. A zero checksum is no checksum, RFC 768.
-static uint16_t fill_group(unsigned slot)
+static embed_u16 fill_group(unsigned slot)
 {
-    const uint16_t len = fill_ip4(slot, TICK_GROUP, 0u);
-    uint8_t *const ip = rx_buf_at(slot) + IDEMIP_ETH_OFF_PAYLOAD;
+    const embed_u16 len = fill_ip4(slot, TICK_GROUP, 0u);
+    embed_u8 *const ip = rx_buf_at(slot) + IDEMIP_ETH_OFF_PAYLOAD;
     ip[IDEMIP_IP4_OFF_PROTO] = IDEMIP_IP4_PROTO_UDP;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ip + IDEMIP_IP4_OFF_CKSUM, .val = 0u, .width = MMGR_ENDIAN_16);
-    const uint16_t sum = idemip_cksum(ip, IDEMIP_IPV4_HDR_LEN);
+    const embed_u16 sum = idemip_cksum(ip, IDEMIP_IPV4_HDR_LEN);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ip + IDEMIP_IP4_OFF_CKSUM, .val = sum, .width = MMGR_ENDIAN_16);
     idemip_udp_build(ip + IDEMIP_IPV4_HDR_LEN, 4000u, TICK_GROUP_PORT, TICK_TEST_DATA);
     idemip_udp_set_cksum(ip + IDEMIP_IPV4_HDR_LEN, 0u);
@@ -2210,12 +2212,12 @@ static uint16_t fill_group(unsigned slot)
 // Each binding of a group has a step of its own, and the frame stays in its buffer until the last one read it.
 void test_the_frame_of_a_group_stays_for_each_binding(void)
 {
-    static uint8_t *udp_mem;
-    static uint8_t *group_mem;
-    static const uint8_t any[4] = {0u};
-    static const uint8_t group[4] = {0xE8u, 1u, 2u, 3u};
-    uint8_t source[4];
-    uint16_t pcb[2];
+    static embed_u8 *udp_mem;
+    static embed_u8 *group_mem;
+    static const embed_u8 any[4] = {0u};
+    static const embed_u8 group[4] = {0xE8u, 1u, 2u, 3u};
+    embed_u8 source[4];
+    embed_u16 pcb[2];
     idemip_test_borrow(&udp_mem, IDEMIP_UDP_PCB_BORROW, idemip_owner_udp_pcb);
     idemip_test_borrow(&group_mem, IDEMIP_UDP_GROUP_BORROW, idemip_owner_udp_group);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = source, .val = REMOTE_IP4, .width = MMGR_ENDIAN_32);
@@ -2255,7 +2257,7 @@ void test_the_frame_of_a_group_stays_for_each_binding(void)
     for (unsigned stops = 0u; stops < 2u; stops++)
     {
         const int before = g_released;
-        const uint16_t len = fill_group(0u);
+        const embed_u16 len = fill_group(0u);
         engine_queue(0u, len);
         open_tick(work_a, 1000u);
         for (unsigned i = 0u; i < 2u - stops; i++)

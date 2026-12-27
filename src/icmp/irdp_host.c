@@ -22,37 +22,38 @@ EMBED_BEGIN_DECLS
 // One place in the list.
 typedef struct
 {
-    uint32_t addr;      // 0 for a free place
-    uint32_t told_addr; // the router of this place that the caller has a route for, or 0
-    int32_t preference;
-    uint32_t start_ms; // when its timer started
-    uint16_t lifetime_s;
-    uint8_t told_rank; // the metric of that route
+    embed_u32 addr;      // 0 for a free place
+    embed_u32 told_addr; // the router of this place that the caller has a route for, or 0
+    embed_i32 preference;
+    embed_u32 start_ms; // when its timer started
+    embed_u16 lifetime_s;
+    embed_u8 told_rank; // the metric of that route
     embed_bool configured;
-    uint8_t pad[(1u << IDEMIP_IRDP_HOST_ENTRY_SHIFT) - ((4u * 4u) + 3u + sizeof(embed_bool))];
+    embed_u8 pad[(1u << IDEMIP_IRDP_HOST_ENTRY_SHIFT) - ((4u * 4u) + 3u + EMBED_SIZEOF(embed_bool))];
 } IrdpHostRow;
 
 typedef struct
 {
-    const IrdpHostCfg *cfg; // NULL in a borrow with no bind
-    uint32_t now_ms;
-    uint32_t next_ms; // when the next solicitation is due
-    uint8_t left;     // the solicitations still to send
-    embed_bool on;    // PerformRouterDiscovery
+    const IrdpHostCfg *cfg; // EMBED_NULL in a borrow with no bind
+    embed_u32 now_ms;
+    embed_u32 next_ms; // when the next solicitation is due
+    embed_u8 left;     // the solicitations still to send
+    embed_bool on;     // PerformRouterDiscovery
     embed_bool owed;
 } IrdpHostCtx;
 
-IDEMIP_ASSERT_REGION(IDEMIP_IRDP_HOST_OFF_CTX, sizeof(IrdpHostCtx), IDEMIP_IRDP_HOST_OFF_LIST, "irdp_host's context");
+IDEMIP_ASSERT_REGION(IDEMIP_IRDP_HOST_OFF_CTX, EMBED_SIZEOF(IrdpHostCtx), IDEMIP_IRDP_HOST_OFF_LIST,
+                     "irdp_host's context");
 EMBED_STATIC_ASSERT((IDEMIP_IRDP_HOST_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
                     "IDEMIP_IRDP_HOST_CTX_BYTES must be a multiple of IDEMIP_ALIGN: the list starts at its end");
-EMBED_STATIC_ASSERT(sizeof(IrdpHostRow) == (1u << IDEMIP_IRDP_HOST_ENTRY_SHIFT),
+EMBED_STATIC_ASSERT(EMBED_SIZEOF(IrdpHostRow) == (1u << IDEMIP_IRDP_HOST_ENTRY_SHIFT),
                     "an entry must be 1 << IDEMIP_IRDP_HOST_ENTRY_SHIFT wide");
 
 #define IRDP_HOST_IO(w) IDEMIP_IRDP_HOST_IO(w)
 #define IRDP_HOST_CTX(w) ((IrdpHostCtx *)(void *)((w) + IDEMIP_IRDP_HOST_OFF_CTX))
 #define IRDP_HOST_AT(w, i)                                                                                             \
-    ((IrdpHostRow *)(void *)((w) + IDEMIP_IRDP_HOST_OFF_LIST + ((size_t)(i) << IDEMIP_IRDP_HOST_ENTRY_SHIFT)))
-#define IRDP_HOST_ROWS ((uint8_t)IDEMIP_IRDP_HOST_ROUTERS)
+    ((IrdpHostRow *)(void *)((w) + IDEMIP_IRDP_HOST_OFF_LIST + ((embed_word)(i) << IDEMIP_IRDP_HOST_ENTRY_SHIFT)))
+#define IRDP_HOST_ROWS ((embed_u8)IDEMIP_IRDP_HOST_ROUTERS)
 
 #define IRDP_HOST_MASK_31 0xFFFFFFFEu // RFC 3021 sec 2.1: a subnet with this mask has no broadcast address
 #define IRDP_HOST_HALF_CLOCK 0x80000000u
@@ -68,11 +69,11 @@ static embed_bool irdp_host_usable(const IrdpHostRow *row)
 // How many routers are better than the one at @p at. The first of two with the same preference level is the better one.
 //
 // RFC 1256 sec 2: "it is expected to choose from those router addresses that have the highest preference level"
-static uint8_t irdp_host_rank(uint8_t *work, uint8_t at)
+static embed_u8 irdp_host_rank(embed_u8 *work, embed_u8 at)
 {
-    const int32_t preference = IRDP_HOST_AT(work, at)->preference;
-    uint8_t rank = 0u;
-    for (uint8_t i = 0u; i < IRDP_HOST_ROWS; i++)
+    const embed_i32 preference = IRDP_HOST_AT(work, at)->preference;
+    embed_u8 rank = 0u;
+    for (embed_u8 i = 0u; i < IRDP_HOST_ROWS; i++)
     {
         const IrdpHostRow *const row = IRDP_HOST_AT(work, i);
         if (irdp_host_usable(row) && (row->preference > preference || (row->preference == preference && i < at)))
@@ -83,9 +84,9 @@ static uint8_t irdp_host_rank(uint8_t *work, uint8_t at)
     return rank;
 }
 
-static IrdpHostRow *irdp_host_find(uint8_t *work, uint32_t addr)
+static IrdpHostRow *irdp_host_find(embed_u8 *work, embed_u32 addr)
 {
-    for (uint8_t i = 0u; i < IRDP_HOST_ROWS; i++)
+    for (embed_u8 i = 0u; i < IRDP_HOST_ROWS; i++)
     {
         IrdpHostRow *const row = IRDP_HOST_AT(work, i);
         if (row->addr == addr)
@@ -93,17 +94,17 @@ static IrdpHostRow *irdp_host_find(uint8_t *work, uint32_t addr)
             return row;
         }
     }
-    return NULL;
+    return EMBED_NULL;
 }
 
-// The worst router that came by an advertisement, or NULL when each one is configured.
-static IrdpHostRow *irdp_host_worst(uint8_t *work)
+// The worst router that came by an advertisement, or EMBED_NULL when each one is configured.
+static IrdpHostRow *irdp_host_worst(embed_u8 *work)
 {
-    IrdpHostRow *worst = NULL;
-    for (uint8_t i = 0u; i < IRDP_HOST_ROWS; i++)
+    IrdpHostRow *worst = EMBED_NULL;
+    for (embed_u8 i = 0u; i < IRDP_HOST_ROWS; i++)
     {
         IrdpHostRow *const row = IRDP_HOST_AT(work, i);
-        if (!row->configured && (worst == NULL || row->preference <= worst->preference))
+        if (!row->configured && (worst == EMBED_NULL || row->preference <= worst->preference))
         {
             worst = row;
         }
@@ -112,9 +113,9 @@ static IrdpHostRow *irdp_host_worst(uint8_t *work)
 }
 
 // The place that has a route which the list does not have any more.
-static uint8_t irdp_host_left_behind(uint8_t *work)
+static embed_u8 irdp_host_left_behind(embed_u8 *work)
 {
-    uint8_t at = 0u;
+    embed_u8 at = 0u;
     while (at < IRDP_HOST_ROWS && (IRDP_HOST_AT(work, at)->told_addr == 0u ||
                                    (irdp_host_usable(IRDP_HOST_AT(work, at)) &&
                                     IRDP_HOST_AT(work, at)->told_addr == IRDP_HOST_AT(work, at)->addr)))
@@ -125,9 +126,9 @@ static uint8_t irdp_host_left_behind(uint8_t *work)
 }
 
 // The place whose router has no route, or a route with another metric.
-static uint8_t irdp_host_untold(uint8_t *work)
+static embed_u8 irdp_host_untold(embed_u8 *work)
 {
-    uint8_t at = 0u;
+    embed_u8 at = 0u;
     while (at < IRDP_HOST_ROWS &&
            (!irdp_host_usable(IRDP_HOST_AT(work, at)) ||
             (IRDP_HOST_AT(work, at)->told_addr != 0u && IRDP_HOST_AT(work, at)->told_rank == irdp_host_rank(work, at))))
@@ -140,7 +141,7 @@ static uint8_t irdp_host_untold(uint8_t *work)
 // --- the calls --------------------------------------------------------------------------
 
 // Each call ends here, so the results are the ones of the list and the timer.
-static void irdp_host_report(uint8_t *work, IdemIpStatus status)
+static void irdp_host_report(embed_u8 *work, IdemIpStatus status)
 {
     IrdpHostIo *const io = IRDP_HOST_IO(work);
     const IrdpHostCtx *const ctx = IRDP_HOST_CTX(work);
@@ -152,7 +153,7 @@ static void irdp_host_report(uint8_t *work, IdemIpStatus status)
 }
 
 // The start of each call but bind. False where no bind gave the borrow a configuration.
-static embed_bool irdp_host_begin(uint8_t *work)
+static embed_bool irdp_host_begin(embed_u8 *work)
 {
     IrdpHostIo *const io = IRDP_HOST_IO(work);
     io->status = IDEMIP_ERR;
@@ -160,34 +161,34 @@ static embed_bool irdp_host_begin(uint8_t *work)
     io->router = 0u;
     io->rank = 0u;
     io->gone = EMBED_FALSE;
-    return (embed_bool)(IRDP_HOST_CTX(work)->cfg != NULL);
+    return (embed_bool)(IRDP_HOST_CTX(work)->cfg != EMBED_NULL);
 }
 
 // RFC 1256 sec 5.1: "A host that implements the ICMP router discovery messages must allow for the following variables
 // to be configured by system management;"
-void idemip_irdp_host_bind(uint8_t *work)
+void idemip_irdp_host_bind(embed_u8 *work)
 {
     if (!work)
     {
         return;
     }
     const IrdpHostCfg *const cfg = IRDP_HOST_IO(work)->bind_args.cfg;
-    const embed_bool ok = (embed_bool)(cfg != NULL && (cfg->count == 0u || cfg->addresses != NULL));
+    const embed_bool ok = (embed_bool)(cfg != EMBED_NULL && (cfg->count == 0u || cfg->addresses != EMBED_NULL));
     mmgr_buf_zero(work + IDEMIP_IRDP_HOST_OFF_CTX, IDEMIP_IRDP_HOST_BORROW - IDEMIP_IRDP_HOST_OFF_CTX);
-    IRDP_HOST_CTX(work)->cfg = ok ? cfg : NULL;
+    IRDP_HOST_CTX(work)->cfg = ok ? cfg : EMBED_NULL;
     (void)irdp_host_begin(work);
     irdp_host_report(work, ok ? IDEMIP_OK : IDEMIP_ERR);
 }
 
 // A value from 0 to @p range. The product of two 32-bit numbers fits 64 bits.
-static uint32_t irdp_host_draw(uint32_t rand, uint32_t range)
+static embed_u32 irdp_host_draw(embed_u32 rand, embed_u32 range)
 {
     // Explicit casts widen for the product, and narrow its high half.
-    return (uint32_t)(((uint64_t)rand * ((uint64_t)range + 1u)) >> 32u);
+    return (embed_u32)(((embed_u64)rand * ((embed_u64)range + 1u)) >> 32u);
 }
 
 // sec 5.3: a host "should delay that transmission for a random amount of time between 0 and MAX_SOLICITATION_DELAY."
-void idemip_irdp_host_start(uint8_t *work)
+void idemip_irdp_host_start(embed_u8 *work)
 {
     if (!work || !irdp_host_begin(work))
     {
@@ -197,7 +198,7 @@ void idemip_irdp_host_start(uint8_t *work)
     const IrdpHostTimeArgs *const args = &IRDP_HOST_IO(work)->time_args;
     ctx->on = EMBED_TRUE;
     ctx->owed = EMBED_FALSE;
-    ctx->left = (uint8_t)IDEMIP_IRDP_SOLICITATIONS;
+    ctx->left = (embed_u8)IDEMIP_IRDP_SOLICITATIONS;
     ctx->next_ms = args->now_ms + irdp_host_draw(args->rand, IDEMIP_IRDP_SOLICITATION_DELAY_MS);
     irdp_host_report(work, IDEMIP_OK);
 }
@@ -210,7 +211,7 @@ static void irdp_host_desist(IrdpHostCtx *ctx)
     ctx->owed = EMBED_FALSE;
 }
 
-void idemip_irdp_host_stop(uint8_t *work)
+void idemip_irdp_host_stop(embed_u8 *work)
 {
     if (!work || !irdp_host_begin(work))
     {
@@ -222,7 +223,7 @@ void idemip_irdp_host_stop(uint8_t *work)
 }
 
 // An address that one node can have.
-static embed_bool irdp_host_is_node(uint32_t addr)
+static embed_bool irdp_host_is_node(embed_u32 addr)
 {
     const IdemIpIp4AddrType type = idemip_ip4_addr_type(addr);
     return (embed_bool)(type == IDEMIP_IP4_TYPE_UNICAST || type == IDEMIP_IP4_TYPE_LINK_LOCAL);
@@ -241,7 +242,7 @@ static void irdp_host_put(IrdpHostRow *row, const IrdpHostRow *next)
 // RFC 1122 sec 3.3.1.6 (3): "A list of default gateways, with a preference level" that a person can enter.
 //
 // RFC 1256 sec 5.1: "each host implementation must support a configurable list of default router addresses."
-void idemip_irdp_host_configure(uint8_t *work)
+void idemip_irdp_host_configure(embed_u8 *work)
 {
     if (!work || !irdp_host_begin(work))
     {
@@ -254,9 +255,9 @@ void idemip_irdp_host_configure(uint8_t *work)
         return;
     }
     IrdpHostRow *row = irdp_host_find(work, args->addr);
-    row = (row != NULL) ? row : irdp_host_find(work, 0u);
-    row = (row != NULL) ? row : irdp_host_worst(work);
-    if (row == NULL)
+    row = (row != EMBED_NULL) ? row : irdp_host_find(work, 0u);
+    row = (row != EMBED_NULL) ? row : irdp_host_worst(work);
+    if (row == EMBED_NULL)
     {
         irdp_host_report(work, IDEMIP_BUSY); // each place has a configured router, and a forget frees one
         return;
@@ -265,14 +266,14 @@ void idemip_irdp_host_configure(uint8_t *work)
     irdp_host_report(work, IDEMIP_OK);
 }
 
-void idemip_irdp_host_forget(uint8_t *work)
+void idemip_irdp_host_forget(embed_u8 *work)
 {
     if (!work || !irdp_host_begin(work))
     {
         return;
     }
     IrdpHostRow *const row = irdp_host_find(work, IRDP_HOST_IO(work)->router_args.addr);
-    const embed_bool found = (embed_bool)(row != NULL && row->configured);
+    const embed_bool found = (embed_bool)(row != EMBED_NULL && row->configured);
     if (found)
     {
         irdp_host_put(row, &(IrdpHostRow){0});
@@ -288,12 +289,12 @@ void idemip_irdp_host_forget(uint8_t *work)
 // following validity checks:"
 static embed_bool irdp_host_valid(const IrdpHostReceiveArgs *args)
 {
-    const uint8_t *const msg = args->msg;
-    if (msg == NULL || args->len < IDEMIP_IRDP_HDR_LEN)
+    const embed_u8 *const msg = args->msg;
+    if (msg == EMBED_NULL || args->len < IDEMIP_IRDP_HDR_LEN)
     {
         return EMBED_FALSE;
     }
-    const size_t entry = (size_t)msg[IDEMIP_IRDP_OFF_WORDS] << 2;
+    const embed_word entry = (embed_word)msg[IDEMIP_IRDP_OFF_WORDS] << 2;
     return (embed_bool)(msg[0] == IDEMIP_IRDP_ADVERTISEMENT && msg[1] == 0u && msg[IDEMIP_IRDP_OFF_COUNT] >= 1u &&
                         msg[IDEMIP_IRDP_OFF_WORDS] >= IDEMIP_IRDP_ENTRY_WORDS &&
                         args->len >= IDEMIP_IRDP_HDR_LEN + (msg[IDEMIP_IRDP_OFF_COUNT] * entry) &&
@@ -303,13 +304,13 @@ static embed_bool irdp_host_valid(const IrdpHostReceiveArgs *args)
 // RFC 1256 sec 5.3 has the host ignore each address that does "not match one of the host's own addresses on the arrival
 // interface, under the subnet mask associated with that address". An address of this host is not another node, and nor
 // are the two of the subnet itself (RFC 1122 sec 3.2.1.3).
-static embed_bool irdp_host_is_neighbor(const IrdpHostCfg *cfg, uint32_t addr)
+static embed_bool irdp_host_is_neighbor(const IrdpHostCfg *cfg, embed_u32 addr)
 {
     embed_bool found = EMBED_FALSE;
-    for (uint8_t i = 0u; i < cfg->count; i++)
+    for (embed_u8 i = 0u; i < cfg->count; i++)
     {
         const IrdpHostAddress *const own = &cfg->addresses[i];
-        const uint32_t host = addr & ~own->mask;
+        const embed_u32 host = addr & ~own->mask;
         const embed_bool subnet = (embed_bool)(own->mask < IRDP_HOST_MASK_31 && (host == 0u || host == ~own->mask));
         if (own->addr == addr)
         {
@@ -323,13 +324,13 @@ static embed_bool irdp_host_is_neighbor(const IrdpHostCfg *cfg, uint32_t addr)
     return (embed_bool)(found && irdp_host_is_node(addr));
 }
 
-void idemip_irdp_host_renumber(uint8_t *work)
+void idemip_irdp_host_renumber(embed_u8 *work)
 {
     if (!work || !irdp_host_begin(work))
     {
         return;
     }
-    for (uint8_t i = 0u; i < IRDP_HOST_ROWS; i++)
+    for (embed_u8 i = 0u; i < IRDP_HOST_ROWS; i++)
     {
         IrdpHostRow *const row = IRDP_HOST_AT(work, i);
         if (!row->configured && !irdp_host_is_neighbor(IRDP_HOST_CTX(work)->cfg, row->addr))
@@ -342,26 +343,26 @@ void idemip_irdp_host_renumber(uint8_t *work)
 
 // One neighbor of an advertisement, by the three rules of sec 5.3. A Lifetime of 0 is a timer that is over, and a
 // router with the lowest preference level "may be omitted from the default router list".
-static void irdp_host_learn(uint8_t *work, const IrdpHostRow *next)
+static void irdp_host_learn(embed_u8 *work, const IrdpHostRow *next)
 {
     IrdpHostRow *row = irdp_host_find(work, next->addr);
-    if (row != NULL && row->configured)
+    if (row != EMBED_NULL && row->configured)
     {
         return;
     }
     if (next->lifetime_s == 0u || !irdp_host_usable(next))
     {
-        if (row != NULL)
+        if (row != EMBED_NULL)
         {
             irdp_host_put(row, &(IrdpHostRow){0});
         }
         return;
     }
-    row = (row != NULL) ? row : irdp_host_find(work, 0u);
-    if (row == NULL)
+    row = (row != EMBED_NULL) ? row : irdp_host_find(work, 0u);
+    if (row == EMBED_NULL)
     {
         row = irdp_host_worst(work);
-        if (row == NULL || row->preference >= next->preference)
+        if (row == EMBED_NULL || row->preference >= next->preference)
         {
             return;
         }
@@ -369,7 +370,7 @@ static void irdp_host_learn(uint8_t *work, const IrdpHostRow *next)
     irdp_host_put(row, next);
 }
 
-void idemip_irdp_host_receive(uint8_t *work)
+void idemip_irdp_host_receive(embed_u8 *work)
 {
     if (!work || !irdp_host_begin(work))
     {
@@ -388,17 +389,17 @@ void idemip_irdp_host_receive(uint8_t *work)
         irdp_host_report(work, IDEMIP_BUSY);
         return;
     }
-    const uint8_t *entry = args->msg + IDEMIP_IRDP_HDR_LEN;
-    for (uint8_t i = 0u; i < args->msg[IDEMIP_IRDP_OFF_COUNT]; i++)
+    const embed_u8 *entry = args->msg + IDEMIP_IRDP_HDR_LEN;
+    for (embed_u8 i = 0u; i < args->msg[IDEMIP_IRDP_OFF_COUNT]; i++)
     {
         // Explicit cast keeps the bits: the field is "a 32-bit, signed, twos-complement integer"
         const IrdpHostRow next = {
-            .addr = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = entry, .width = MMGR_ENDIAN_32),
-            .preference = (int32_t)(uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = entry + 4u,
-                                                        .width = MMGR_ENDIAN_32),
+            .addr = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = entry, .width = MMGR_ENDIAN_32),
+            .preference = (embed_i32)(embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = entry + 4u,
+                                                           .width = MMGR_ENDIAN_32),
             .start_ms = IRDP_HOST_IO(work)->time_args.now_ms,
-            .lifetime_s = (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
-                                               .src = args->msg + IDEMIP_IRDP_OFF_LIFETIME, .width = MMGR_ENDIAN_16)};
+            .lifetime_s = (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                .src = args->msg + IDEMIP_IRDP_OFF_LIFETIME, .width = MMGR_ENDIAN_16)};
         if (irdp_host_is_neighbor(ctx->cfg, next.addr))
         {
             irdp_host_learn(work, &next);
@@ -407,7 +408,7 @@ void idemip_irdp_host_receive(uint8_t *work)
                 irdp_host_desist(ctx);
             }
         }
-        entry += (size_t)args->msg[IDEMIP_IRDP_OFF_WORDS] << 2;
+        entry += (embed_word)args->msg[IDEMIP_IRDP_OFF_WORDS] << 2;
     }
     irdp_host_report(work, IDEMIP_OK);
 }
@@ -416,7 +417,7 @@ void idemip_irdp_host_receive(uint8_t *work)
 
 // RFC 1256 sec 2: "the host may retransmit the solicitation a small number of times, but then must desist from sending
 // any more solicitations."
-void idemip_irdp_host_tick(uint8_t *work)
+void idemip_irdp_host_tick(embed_u8 *work)
 {
     if (!work || !irdp_host_begin(work))
     {
@@ -424,7 +425,7 @@ void idemip_irdp_host_tick(uint8_t *work)
     }
     IrdpHostCtx *const ctx = IRDP_HOST_CTX(work);
     ctx->now_ms = IRDP_HOST_IO(work)->time_args.now_ms;
-    for (uint8_t i = 0u; i < IRDP_HOST_ROWS; i++)
+    for (embed_u8 i = 0u; i < IRDP_HOST_ROWS; i++)
     {
         IrdpHostRow *const row = IRDP_HOST_AT(work, i);
         if (row->addr != 0u && !row->configured && (ctx->now_ms - row->start_ms) >= row->lifetime_s * 1000u)
@@ -440,7 +441,7 @@ void idemip_irdp_host_tick(uint8_t *work)
 }
 
 // sec 3, the Router Solicitation: a Type, a Code, a checksum and four octets of zero.
-void idemip_irdp_host_wait(uint8_t *work)
+void idemip_irdp_host_wait(embed_u8 *work)
 {
     if (!work || !irdp_host_begin(work))
     {
@@ -448,14 +449,14 @@ void idemip_irdp_host_wait(uint8_t *work)
     }
     IrdpHostIo *const io = IRDP_HOST_IO(work);
     const IrdpHostCtx *const ctx = IRDP_HOST_CTX(work);
-    const uint32_t now = io->time_args.now_ms;
+    const embed_u32 now = io->time_args.now_ms;
     irdp_host_report(work, IDEMIP_OK);
     io->until_ms = (io->changed || ctx->owed) ? 0u : IDEMIP_TIMEOUT_FOREVER;
     if (ctx->left != 0u)
     {
         io->until_ms = ms.sooner(io->until_ms, now, ctx->next_ms);
     }
-    for (uint8_t i = 0u; i < IRDP_HOST_ROWS; i++)
+    for (embed_u8 i = 0u; i < IRDP_HOST_ROWS; i++)
     {
         const IrdpHostRow *const row = IRDP_HOST_AT(work, i);
         if (row->addr != 0u && !row->configured)
@@ -465,7 +466,7 @@ void idemip_irdp_host_wait(uint8_t *work)
     }
 }
 
-void idemip_irdp_host_build(uint8_t *work)
+void idemip_irdp_host_build(embed_u8 *work)
 {
     if (!work || !irdp_host_begin(work))
     {
@@ -473,14 +474,14 @@ void idemip_irdp_host_build(uint8_t *work)
     }
     IrdpHostIo *const io = IRDP_HOST_IO(work);
     IrdpHostCtx *const ctx = IRDP_HOST_CTX(work);
-    uint8_t *const out = io->build_args.out;
-    if (!ctx->owed || out == NULL || io->build_args.cap < IDEMIP_IRDP_HDR_LEN)
+    embed_u8 *const out = io->build_args.out;
+    if (!ctx->owed || out == EMBED_NULL || io->build_args.cap < IDEMIP_IRDP_HDR_LEN)
     {
         irdp_host_report(work, IDEMIP_ERR);
         return;
     }
     mmgr_buf_zero(out, IDEMIP_IRDP_HDR_LEN);
-    out[0] = (uint8_t)IDEMIP_IRDP_SOLICITATION;
+    out[0] = (embed_u8)IDEMIP_IRDP_SOLICITATION;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + 2u, .val = idemip_cksum(out, IDEMIP_IRDP_HDR_LEN),
                .width = MMGR_ENDIAN_16);
     io->len = IDEMIP_IRDP_HDR_LEN;
@@ -492,15 +493,15 @@ void idemip_irdp_host_build(uint8_t *work)
 }
 
 // A router that left goes first. The same address can be in another place, and its row must not go after it came.
-void idemip_irdp_host_change(uint8_t *work)
+void idemip_irdp_host_change(embed_u8 *work)
 {
     if (!work || !irdp_host_begin(work))
     {
         return;
     }
     IrdpHostIo *const io = IRDP_HOST_IO(work);
-    const uint8_t behind = irdp_host_left_behind(work);
-    const uint8_t untold = irdp_host_untold(work);
+    const embed_u8 behind = irdp_host_left_behind(work);
+    const embed_u8 untold = irdp_host_untold(work);
     if (behind < IRDP_HOST_ROWS)
     {
         IrdpHostRow *const row = IRDP_HOST_AT(work, behind);

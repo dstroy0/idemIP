@@ -68,9 +68,9 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_ISN_TICKS_PER_MS * 4u == 1000u,
  */
 typedef struct
 {
-    const uint8_t *key;
-    size_t key_len;
-    uint32_t base;
+    const embed_u8 *key;
+    embed_word key_len;
+    embed_u32 base;
 } TcpIsnSeedArgs;
 
 /**
@@ -87,12 +87,12 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *local_ip;
-    const uint8_t *remote_ip;
-    uint32_t now_ms;
-    uint16_t local_port;
-    uint16_t remote_port;
-    uint8_t ip_version;
+    const embed_u8 *local_ip;
+    const embed_u8 *remote_ip;
+    embed_u32 now_ms;
+    embed_u16 local_port;
+    embed_u16 remote_port;
+    embed_u8 ip_version;
 } TcpIsnGenArgs;
 
 /**
@@ -125,9 +125,9 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t irs;
-    uint32_t value;
-    uint16_t mss;
+    embed_u32 irs;
+    embed_u32 value;
+    embed_u16 mss;
 } TcpIsnCookieArgs;
 
 #if IDEMIP_ENABLE_TCP_FASTOPEN
@@ -145,8 +145,8 @@ typedef struct
  */
 typedef struct
 {
-    uint8_t cookie[IDEMIP_TCP_FASTOPEN_COOKIE_MAX];
-    uint8_t cookie_len;
+    embed_u8 cookie[IDEMIP_TCP_FASTOPEN_COOKIE_MAX];
+    embed_u8 cookie_len;
 } TcpIsnFastOpenArgs;
 
 #endif // IDEMIP_ENABLE_TCP_FASTOPEN
@@ -178,8 +178,8 @@ typedef struct
 #endif
 
     IdemIpStatus status;
-    uint32_t isn;
-    uint32_t ts_offset;
+    embed_u32 isn;
+    embed_u32 ts_offset;
 } TcpIsnIo;
 
 // ---------------------------------------------------------------------------
@@ -192,7 +192,7 @@ typedef struct
 
 #define IDEMIP_TCP_ISN_OFF_IO 0u ///< the operand and result block
 #define IDEMIP_TCP_ISN_OFF_CTX                                                                                         \
-    (IDEMIP_TCP_ISN_OFF_IO + IDEMIP_ROUND_UP(sizeof(TcpIsnIo), IDEMIP_ALIGN)) ///< the secret key and M's base
+    (IDEMIP_TCP_ISN_OFF_IO + IDEMIP_ROUND_UP(EMBED_SIZEOF(TcpIsnIo), IDEMIP_ALIGN)) ///< the secret key and M's base
 
 /**
  * @brief The connection-id the PRF is fed, IDEMIP_TCP_ISN_BLOCK_BYTES octets.
@@ -217,7 +217,7 @@ typedef struct
  *
  *   TcpIsn.reset(work);
  *   IDEMIP_TCP_ISN_IO(work)->seed_args.key = my_secret;
- *   IDEMIP_TCP_ISN_IO(work)->seed_args.key_len = sizeof my_secret;
+ *   IDEMIP_TCP_ISN_IO(work)->seed_args.key_len = EMBED_SIZEOF(my_secret);
  *   TcpIsn.seed(work);
  *   IDEMIP_TCP_ISN_IO(work)->gen_args.local_ip = src;
  *   TcpIsn.generate(work);
@@ -260,27 +260,27 @@ typedef struct
  */
 typedef struct
 {
-    void (*const reset)(uint8_t *work);
-    void (*const seed)(uint8_t *work);
-    void (*const generate)(uint8_t *work);
-    void (*const cookie)(uint8_t *work);
-    void (*const cookie_check)(uint8_t *work);
-    void (*const fastopen_cookie)(uint8_t *work);
-    void (*const fastopen_check)(uint8_t *work);
-    void (*const ts_offset)(uint8_t *work);
+    void (*const reset)(embed_u8 *work);
+    void (*const seed)(embed_u8 *work);
+    void (*const generate)(embed_u8 *work);
+    void (*const cookie)(embed_u8 *work);
+    void (*const cookie_check)(embed_u8 *work);
+    void (*const fastopen_cookie)(embed_u8 *work);
+    void (*const fastopen_check)(embed_u8 *work);
+    void (*const ts_offset)(embed_u8 *work);
 } TcpIsnNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
 // entry reads is an operand in the block at offset zero, or a region of the borrow
 // at a fixed offset.
-void idemip_tcp_isn_reset(uint8_t *work);
-void idemip_tcp_isn_seed(uint8_t *work);
-void idemip_tcp_isn_generate(uint8_t *work);
-void idemip_tcp_isn_cookie(uint8_t *work);
-void idemip_tcp_isn_cookie_check(uint8_t *work);
-void idemip_tcp_isn_fastopen_cookie(uint8_t *work);
-void idemip_tcp_isn_fastopen_check(uint8_t *work);
-void idemip_tcp_isn_ts_offset(uint8_t *work);
+void idemip_tcp_isn_reset(embed_u8 *work);
+void idemip_tcp_isn_seed(embed_u8 *work);
+void idemip_tcp_isn_generate(embed_u8 *work);
+void idemip_tcp_isn_cookie(embed_u8 *work);
+void idemip_tcp_isn_cookie_check(embed_u8 *work);
+void idemip_tcp_isn_fastopen_cookie(embed_u8 *work);
+void idemip_tcp_isn_fastopen_check(embed_u8 *work);
+void idemip_tcp_isn_ts_offset(embed_u8 *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.

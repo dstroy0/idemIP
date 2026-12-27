@@ -24,26 +24,26 @@ EMBED_BEGIN_DECLS
 typedef struct
 {
     embed_stored_u64 end_at; ///< when its preferred lifetime ends
-    uint8_t prefix[IDEMIP_IP6_ADDR_LEN];
-    uint8_t len;
+    embed_u8 prefix[IDEMIP_IP6_ADDR_LEN];
+    embed_u8 len;
     embed_bool used;
     embed_bool infinite; ///< the lifetime has no end
-    uint8_t pad[(1u << IDEMIP_PD_PREFERRED_ENTRY_SHIFT) -
-                (sizeof(IdemIpMs) + IDEMIP_IP6_ADDR_LEN + 1u + (2u * sizeof(embed_bool)))];
+    embed_u8 pad[(1u << IDEMIP_PD_PREFERRED_ENTRY_SHIFT) -
+                 (EMBED_SIZEOF(IdemIpMs) + IDEMIP_IP6_ADDR_LEN + 1u + (2u * EMBED_SIZEOF(embed_bool)))];
 } PdPreferredEntry;
 
 // The mark, and the two readings that carry the caller's 32-bit clock across its wrap.
 typedef struct
 {
-    uint32_t ready;
-    uint32_t tick_ms;
-    uint32_t tick_hi;
-    uint32_t plain_end_s; ///< the second of that clock when the last prefix with no P flag ends
+    embed_u32 ready;
+    embed_u32 tick_ms;
+    embed_u32 tick_hi;
+    embed_u32 plain_end_s; ///< the second of that clock when the last prefix with no P flag ends
 } PdPreferredCtx;
 
-IDEMIP_ASSERT_REGION(IDEMIP_PD_PREFERRED_OFF_CTX, sizeof(PdPreferredCtx), IDEMIP_PD_PREFERRED_OFF_ENTRIES,
+IDEMIP_ASSERT_REGION(IDEMIP_PD_PREFERRED_OFF_CTX, EMBED_SIZEOF(PdPreferredCtx), IDEMIP_PD_PREFERRED_OFF_ENTRIES,
                      "pd_preferred's context");
-EMBED_STATIC_ASSERT(sizeof(PdPreferredEntry) == (1u << IDEMIP_PD_PREFERRED_ENTRY_SHIFT),
+EMBED_STATIC_ASSERT(EMBED_SIZEOF(PdPreferredEntry) == (1u << IDEMIP_PD_PREFERRED_ENTRY_SHIFT),
                     "a prefix entry must be 1 << IDEMIP_PD_PREFERRED_ENTRY_SHIFT wide");
 EMBED_STATIC_ASSERT(IDEMIP_PD_PREFERRED_OFF_END <= IDEMIP_PD_PREFERRED_BORROW,
                     "IDEMIP_PD_PREFERRED_BORROW is short of the map - raise IDEMIP_PD_PREFERRED_CTX_BYTES");
@@ -53,20 +53,20 @@ EMBED_STATIC_ASSERT(IDEMIP_PD_PREFERRED_OFF_END <= IDEMIP_PD_PREFERRED_BORROW,
 #define PD_PREFERRED_CTX(w) ((PdPreferredCtx *)(void *)((w) + IDEMIP_PD_PREFERRED_OFF_CTX))
 #define PD_PREFERRED_AT(w, i)                                                                                          \
     ((PdPreferredEntry *)(void *)((w) + IDEMIP_PD_PREFERRED_OFF_ENTRIES +                                              \
-                                  ((size_t)(i) << IDEMIP_PD_PREFERRED_ENTRY_SHIFT)))
-#define PD_PREFERRED_STATE_BYTES ((size_t)IDEMIP_PD_PREFERRED_OFF_END - (size_t)IDEMIP_PD_PREFERRED_OFF_CTX)
-#define PD_PREFERRED_ENTRIES ((uint8_t)IDEMIP_PD_PREFERRED_PREFIXES)
-#define PD_PREFERRED_NONE ((uint8_t)0xFFu)
-#define PD_PREFERRED_OPT_BYTES ((size_t)IDEMIP_ICMP6_ND_OPT_PREFIX_LEN << 3u)
+                                  ((embed_word)(i) << IDEMIP_PD_PREFERRED_ENTRY_SHIFT)))
+#define PD_PREFERRED_STATE_BYTES ((embed_word)IDEMIP_PD_PREFERRED_OFF_END - (embed_word)IDEMIP_PD_PREFERRED_OFF_CTX)
+#define PD_PREFERRED_ENTRIES ((embed_u8)IDEMIP_PD_PREFERRED_PREFIXES)
+#define PD_PREFERRED_NONE ((embed_u8)0xFFu)
+#define PD_PREFERRED_OPT_BYTES ((embed_word)IDEMIP_ICMP6_ND_OPT_PREFIX_LEN << 3u)
 #define PD_PREFERRED_LEN_MAX 128u
 
 // RFC 4861 sec 4.6.2: "A value of all one bits (0xffffffff) represents infinity."
 #define PD_PREFERRED_INFINITE 0xFFFFFFFFu
 
-static uint8_t pd_preferred_count(uint8_t *work)
+static embed_u8 pd_preferred_count(embed_u8 *work)
 {
-    uint8_t count = 0u;
-    for (uint8_t at = 0u; at < PD_PREFERRED_ENTRIES; at++)
+    embed_u8 count = 0u;
+    for (embed_u8 at = 0u; at < PD_PREFERRED_ENTRIES; at++)
     {
         if (PD_PREFERRED_AT(work, at)->used)
         {
@@ -77,10 +77,10 @@ static uint8_t pd_preferred_count(uint8_t *work)
 }
 
 // The slot of a prefix, or PD_PREFERRED_NONE. @p spare gets a slot that holds none, or PD_PREFERRED_NONE.
-static uint8_t pd_preferred_find(uint8_t *work, const uint8_t *prefix, uint8_t len, uint8_t *spare)
+static embed_u8 pd_preferred_find(embed_u8 *work, const embed_u8 *prefix, embed_u8 len, embed_u8 *spare)
 {
     *spare = PD_PREFERRED_NONE;
-    for (uint8_t at = 0u; at < PD_PREFERRED_ENTRIES; at++)
+    for (embed_u8 at = 0u; at < PD_PREFERRED_ENTRIES; at++)
     {
         const PdPreferredEntry *const entry = PD_PREFERRED_AT(work, at);
         if (!entry->used)
@@ -96,7 +96,7 @@ static uint8_t pd_preferred_find(uint8_t *work, const uint8_t *prefix, uint8_t l
 }
 
 // The start of a call: the results at zero, and the status at ERR. False for a borrow with no clear.
-static embed_bool pd_preferred_begin(uint8_t *work)
+static embed_bool pd_preferred_begin(embed_u8 *work)
 {
     PdPreferredIo *const io = PD_PREFERRED_IO(work);
     io->status = IDEMIP_ERR;
@@ -113,7 +113,7 @@ static embed_bool pd_preferred_begin(uint8_t *work)
     return EMBED_TRUE;
 }
 
-static IdemIpMs pd_preferred_now(uint8_t *work, uint32_t now_ms)
+static IdemIpMs pd_preferred_now(embed_u8 *work, embed_u32 now_ms)
 {
     PdPreferredCtx *const ctx = PD_PREFERRED_CTX(work);
     return idemip_ms_extend(&ctx->tick_ms, &ctx->tick_hi, now_ms);
@@ -123,20 +123,20 @@ static IdemIpMs pd_preferred_now(uint8_t *work, uint32_t now_ms)
 // IPv6 addresses from DHCPv6". One time has the end of each prefix with no P flag, so a shorter lifetime does not bring
 // it back, and the client then asks for an address longer than it has to. A lifetime of infinity stops at the last
 // second that the count has, after 136 years.
-static void pd_preferred_plain(uint8_t *work, IdemIpMs now, uint32_t preferred_s)
+static void pd_preferred_plain(embed_u8 *work, IdemIpMs now, embed_u32 preferred_s)
 {
     PdPreferredCtx *const ctx = PD_PREFERRED_CTX(work);
-    const uint32_t now_s = idemip_ms_to_s(now);
-    const uint32_t end_s = idemip_sum(now_s, preferred_s);
+    const embed_u32 now_s = idemip_ms_to_s(now);
+    const embed_u32 end_s = idemip_sum(now_s, preferred_s);
     ctx->plain_end_s = (end_s > ctx->plain_end_s) ? end_s : ctx->plain_end_s;
     PD_PREFERRED_IO(work)->plain = (embed_bool)(now_s < ctx->plain_end_s);
 }
 
 // The end of a call that changed the list, against the count that it began with.
-static void pd_preferred_publish(uint8_t *work)
+static void pd_preferred_publish(embed_u8 *work)
 {
     PdPreferredIo *const io = PD_PREFERRED_IO(work);
-    const uint8_t before = io->prefixes;
+    const embed_u8 before = io->prefixes;
     io->prefixes = pd_preferred_count(work);
     io->changed = (embed_bool)(io->prefixes != before);
     io->started = (embed_bool)(before == 0u && io->prefixes != 0u);
@@ -145,7 +145,7 @@ static void pd_preferred_publish(uint8_t *work)
 
 // --- the entry points --------------------------------------------------------
 
-void idemip_pd_preferred_clear(uint8_t *work)
+void idemip_pd_preferred_clear(embed_u8 *work)
 {
     if (!work)
     {
@@ -163,15 +163,15 @@ void idemip_pd_preferred_clear(uint8_t *work)
 // one.
 //
 // RFC 9762 sec 7.1: "the client MUST keep a list of every prefix that was received from a PIO with the P flag set"
-void idemip_pd_preferred_option_in(uint8_t *work)
+void idemip_pd_preferred_option_in(embed_u8 *work)
 {
     if (!work || !pd_preferred_begin(work))
     {
         return;
     }
     PdPreferredIo *const io = PD_PREFERRED_IO(work);
-    const uint8_t *const opt = io->option_args.option;
-    if (opt == NULL)
+    const embed_u8 *const opt = io->option_args.option;
+    if (opt == EMBED_NULL)
     {
         return;
     }
@@ -182,10 +182,10 @@ void idemip_pd_preferred_option_in(uint8_t *work)
     {
         return;
     }
-    const uint8_t *const prefix = opt + IDEMIP_ICMP6_ND_OPT_OFF_PREFIX;
-    const uint8_t len = opt[IDEMIP_ICMP6_ND_OPT_OFF_PREFIX_LEN];
+    const embed_u8 *const prefix = opt + IDEMIP_ICMP6_ND_OPT_OFF_PREFIX;
+    const embed_u8 len = opt[IDEMIP_ICMP6_ND_OPT_OFF_PREFIX_LEN];
     // Explicit cast narrows the read to its width.
-    const uint32_t preferred_s = (uint32_t)EMBED_CALL(
+    const embed_u32 preferred_s = (embed_u32)EMBED_CALL(
         magna_extremitas.rd, EndianCfg, .src = opt + IDEMIP_ICMP6_ND_OPT_OFF_PREFERRED, .width = MMGR_ENDIAN_32);
     const embed_bool flag =
         (embed_bool)((opt[IDEMIP_ICMP6_ND_OPT_OFF_PREFIX_FLAGS] & IDEMIP_ICMP6_ND_PREFIX_FLAG_P) != 0u);
@@ -200,8 +200,8 @@ void idemip_pd_preferred_option_in(uint8_t *work)
         return;
     }
     io->ignored = EMBED_FALSE;
-    uint8_t spare = PD_PREFERRED_NONE;
-    uint8_t index = pd_preferred_find(work, prefix, len, &spare);
+    embed_u8 spare = PD_PREFERRED_NONE;
+    embed_u8 index = pd_preferred_find(work, prefix, len, &spare);
     if (preferred_s == 0u)
     {
         if (index != PD_PREFERRED_NONE)
@@ -229,7 +229,7 @@ void idemip_pd_preferred_option_in(uint8_t *work)
 
 // RFC 9762 sec 7.1: the prefix goes when "the preferred lifetime expires". One tick takes each expired one, so that the
 // prefixes of one advertisement give one Rebind.
-void idemip_pd_preferred_tick(uint8_t *work)
+void idemip_pd_preferred_tick(embed_u8 *work)
 {
     if (!work || !pd_preferred_begin(work))
     {
@@ -238,7 +238,7 @@ void idemip_pd_preferred_tick(uint8_t *work)
     PdPreferredIo *const io = PD_PREFERRED_IO(work);
     const IdemIpMs now = pd_preferred_now(work, io->tick_args.now_ms);
     pd_preferred_plain(work, now, 0u);
-    for (uint8_t at = 0u; at < PD_PREFERRED_ENTRIES; at++)
+    for (embed_u8 at = 0u; at < PD_PREFERRED_ENTRIES; at++)
     {
         PdPreferredEntry *const entry = PD_PREFERRED_AT(work, at);
         const IdemIpMs end_at = EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &entry->end_at);
@@ -251,7 +251,7 @@ void idemip_pd_preferred_tick(uint8_t *work)
     io->status = io->changed ? IDEMIP_OK : IDEMIP_BUSY;
 }
 
-void idemip_pd_preferred_wait(uint8_t *work)
+void idemip_pd_preferred_wait(embed_u8 *work)
 {
     if (!work)
     {
@@ -264,10 +264,10 @@ void idemip_pd_preferred_wait(uint8_t *work)
     {
         return;
     }
-    uint32_t last = PD_PREFERRED_CTX(work)->tick_ms;
-    uint32_t high = PD_PREFERRED_CTX(work)->tick_hi;
+    embed_u32 last = PD_PREFERRED_CTX(work)->tick_ms;
+    embed_u32 high = PD_PREFERRED_CTX(work)->tick_hi;
     const IdemIpMs now = idemip_ms_extend(&last, &high, io->tick_args.now_ms);
-    for (uint8_t at = 0u; at < PD_PREFERRED_ENTRIES; at++)
+    for (embed_u8 at = 0u; at < PD_PREFERRED_ENTRIES; at++)
     {
         const PdPreferredEntry *const entry = PD_PREFERRED_AT(work, at);
         if (entry->used && !entry->infinite)

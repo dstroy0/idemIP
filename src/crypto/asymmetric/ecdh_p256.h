@@ -29,7 +29,7 @@ EMBED_BEGIN_DECLS
 #define IDEMIP_ECDH_P256_PUBLIC_LEN IDEMIP_P256_PUBLIC_LEN
 
 /** @brief Octets of the working set. It must start on IDEMIP_ALIGN, because it has words. */
-#define IDEMIP_ECDH_P256_WORK_BYTES (sizeof(P256Work))
+#define IDEMIP_ECDH_P256_WORK_BYTES (EMBED_SIZEOF(P256Work))
 
 /**
  * @brief Dispatch table. The assert below holds its layout.
@@ -46,17 +46,17 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    embed_bool (*generate)(uint8_t *work, RandomOctets random, uint8_t *secret, uint8_t *out);
-    embed_bool (*public_key)(uint8_t *work, const uint8_t *secret, uint8_t *out);
-    embed_bool (*shared)(uint8_t *work, const uint8_t *secret, const uint8_t *peer, uint8_t *out);
+    embed_bool (*generate)(embed_u8 *work, RandomOctets random, embed_u8 *secret, embed_u8 *out);
+    embed_bool (*public_key)(embed_u8 *work, const embed_u8 *secret, embed_u8 *out);
+    embed_bool (*shared)(embed_u8 *work, const embed_u8 *secret, const embed_u8 *peer, embed_u8 *out);
 } EcdhP256Ns;
 EMBED_TABLE_LAYOUT(EcdhP256Ns, generate, public_key, shared);
 
 /** @name The entries the table points at.
  *  @{ */
-embed_bool idemip_ecdh_p256_generate(uint8_t *work, RandomOctets random, uint8_t *secret, uint8_t *out);
-embed_bool idemip_ecdh_p256_public_key(uint8_t *work, const uint8_t *secret, uint8_t *out);
-embed_bool idemip_ecdh_p256_shared(uint8_t *work, const uint8_t *secret, const uint8_t *peer, uint8_t *out);
+embed_bool idemip_ecdh_p256_generate(embed_u8 *work, RandomOctets random, embed_u8 *secret, embed_u8 *out);
+embed_bool idemip_ecdh_p256_public_key(embed_u8 *work, const embed_u8 *secret, embed_u8 *out);
+embed_bool idemip_ecdh_p256_shared(embed_u8 *work, const embed_u8 *secret, const embed_u8 *peer, embed_u8 *out);
 /** @} */
 
 EMBED_TABLE_STORAGE EcdhP256Ns ecdh_p256 EMBED_UNUSED = {

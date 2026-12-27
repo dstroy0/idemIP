@@ -43,18 +43,18 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    void (*begin)(uint8_t *work, const uint8_t *key);
-    void (*take)(uint8_t *work, const uint8_t *msg, size_t len);
-    const uint8_t *(*finish)(uint8_t *work);
+    void (*begin)(embed_u8 *work, const embed_u8 *key);
+    void (*take)(embed_u8 *work, const embed_u8 *msg, embed_word len);
+    const embed_u8 *(*finish)(embed_u8 *work);
 } AesCmacNs;
 EMBED_TABLE_LAYOUT(AesCmacNs, begin, take, finish);
 
 /** @name The entries the table points at.
  *  @brief Nameable so a static const table can name them, and for no other reason. The table is the surface.
  *  @{ */
-void idemip_aes_cmac_begin(uint8_t *work, const uint8_t *key);
-void idemip_aes_cmac_take(uint8_t *work, const uint8_t *msg, size_t len);
-const uint8_t *idemip_aes_cmac_finish(uint8_t *work);
+void idemip_aes_cmac_begin(embed_u8 *work, const embed_u8 *key);
+void idemip_aes_cmac_take(embed_u8 *work, const embed_u8 *msg, embed_word len);
+const embed_u8 *idemip_aes_cmac_finish(embed_u8 *work);
 /** @} */
 
 EMBED_TABLE_STORAGE AesCmacNs aes_cmac EMBED_UNUSED = {

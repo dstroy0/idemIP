@@ -27,15 +27,15 @@
 
 #if IDEMIP_REVEAL_FOLLOWED
 // The interface of the sanitizer, which the compiler links.
-void __msan_poison(const volatile void *at, size_t size);
-void __msan_unpoison(const volatile void *at, size_t size);
-intptr_t __msan_test_shadow(const volatile void *at, size_t size);
+void __msan_poison(const volatile void *at, embed_word size);
+void __msan_unpoison(const volatile void *at, embed_word size);
+__INTPTR_TYPE__ __msan_test_shadow(const volatile void *at, embed_word size);
 #endif
 
 EMBED_BEGIN_DECLS
 
 /** @brief The @p size octets at @p at are public. */
-EMBED_INLINE void idemip_reveal(const volatile void *at, size_t size)
+EMBED_INLINE void idemip_reveal(const volatile void *at, embed_word size)
 {
 #if IDEMIP_REVEAL_FOLLOWED
     __msan_unpoison(at, size);
@@ -51,7 +51,8 @@ EMBED_INLINE void idemip_reveal(const volatile void *at, size_t size)
  * MemorySanitizer does not carry a mark into the high part of a product. A modular product has that part alone, and
  * it gives its mark on here.
  */
-EMBED_INLINE void idemip_follow(const volatile void *to, size_t size, const volatile void *from, size_t from_size)
+EMBED_INLINE void idemip_follow(const volatile void *to, embed_word size, const volatile void *from,
+                                embed_word from_size)
 {
 #if IDEMIP_REVEAL_FOLLOWED
     if (__msan_test_shadow(from, from_size) >= 0)

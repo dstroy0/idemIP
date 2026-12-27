@@ -51,16 +51,17 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    embed_bool (*public_key)(uint8_t *work, const uint8_t *secret, size_t secret_len, uint8_t *out);
-    embed_bool (*shared)(uint8_t *work, const uint8_t *secret, size_t secret_len, const uint8_t *peer, uint8_t *out);
+    embed_bool (*public_key)(embed_u8 *work, const embed_u8 *secret, embed_word secret_len, embed_u8 *out);
+    embed_bool (*shared)(embed_u8 *work, const embed_u8 *secret, embed_word secret_len, const embed_u8 *peer,
+                         embed_u8 *out);
 } DhGroup14Ns;
 EMBED_TABLE_LAYOUT(DhGroup14Ns, public_key, shared);
 
 /** @name The entries the table points at.
  *  @{ */
-embed_bool idemip_dh_group14_public_key(uint8_t *work, const uint8_t *secret, size_t secret_len, uint8_t *out);
-embed_bool idemip_dh_group14_shared(uint8_t *work, const uint8_t *secret, size_t secret_len, const uint8_t *peer,
-                                    uint8_t *out);
+embed_bool idemip_dh_group14_public_key(embed_u8 *work, const embed_u8 *secret, embed_word secret_len, embed_u8 *out);
+embed_bool idemip_dh_group14_shared(embed_u8 *work, const embed_u8 *secret, embed_word secret_len, const embed_u8 *peer,
+                                    embed_u8 *out);
 /** @} */
 
 EMBED_TABLE_STORAGE DhGroup14Ns dh_group14 EMBED_UNUSED = {

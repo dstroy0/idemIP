@@ -46,7 +46,7 @@
 #include "support/fill_bytes.h"
 
 #if !defined(__GNUC__) && !defined(__clang__)
-volatile uint64_t idemip_bench_sink;
+volatile embed_u64 idemip_bench_sink;
 #endif
 
 // ---------------------------------------------------------------------------
@@ -56,43 +56,43 @@ volatile uint64_t idemip_bench_sink;
 // constant width per word, an or or an xor to fold it, and one masked word for the tail.
 
 #define SPAN_ON(NAME, WORD, BIG)                                                                                       \
-    static inline WORD NAME##_tail(const uint8_t *p, size_t r)                                                         \
+    static inline WORD NAME##_tail(const embed_u8 *p, embed_word r)                                                    \
     {                                                                                                                  \
         WORD w;                                                                                                        \
-        EMBED_CALL(proxim.read, ProximusCfg, .dst = &w, .at = p, .size = sizeof w);                                    \
-        const WORD high = (WORD)(((WORD)1u << (8u * (sizeof(WORD) - r - 1u))) << 8u);                                  \
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = &w, .at = p, .size = EMBED_SIZEOF(w));                             \
+        const WORD high = (WORD)(((WORD)1u << (8u * (EMBED_SIZEOF(WORD) - r - 1u))) << 8u);                            \
         const WORD low = (WORD)((WORD)1u << (8u * r));                                                                 \
         const WORD mask = (BIG) ? (WORD) ~(WORD)(high - 1u) : (WORD)(low - 1u);                                        \
         return (WORD)(w & mask);                                                                                       \
     }                                                                                                                  \
-    static inline int NAME##_zero(const uint8_t *p, size_t n)                                                          \
+    static inline int NAME##_zero(const embed_u8 *p, embed_word n)                                                     \
     {                                                                                                                  \
         WORD any = 0u;                                                                                                 \
-        size_t i = 0u;                                                                                                 \
-        while (i + sizeof(WORD) <= n)                                                                                  \
+        embed_word i = 0u;                                                                                             \
+        while (i + EMBED_SIZEOF(WORD) <= n)                                                                            \
         {                                                                                                              \
             WORD w;                                                                                                    \
-            EMBED_CALL(proxim.read, ProximusCfg, .dst = &w, .at = p + i, .size = sizeof w);                            \
+            EMBED_CALL(proxim.read, ProximusCfg, .dst = &w, .at = p + i, .size = EMBED_SIZEOF(w));                     \
             any |= w;                                                                                                  \
-            i += sizeof w;                                                                                             \
+            i += EMBED_SIZEOF(w);                                                                                      \
         }                                                                                                              \
         any |= NAME##_tail(p + i, n - i);                                                                              \
         return any == 0u;                                                                                              \
     }
 
-SPAN_ON(w16le, uint16_t, 0)
-SPAN_ON(w32le, uint32_t, 0)
-SPAN_ON(w64le, uint64_t, 0)
-SPAN_ON(w16be, uint16_t, 1)
-SPAN_ON(w32be, uint32_t, 1)
-SPAN_ON(w64be, uint64_t, 1)
+SPAN_ON(w16le, embed_u16, 0)
+SPAN_ON(w32le, embed_u32, 0)
+SPAN_ON(w64le, embed_u64, 0)
+SPAN_ON(w16be, embed_u16, 1)
+SPAN_ON(w32be, embed_u32, 1)
+SPAN_ON(w64be, embed_u64, 1)
 
 // The one octet-at-a-time form the helpers replaced, as the floor every width is measured against.
 // It is the only row here that can exit early, so it is the only one whose cost should move with
 // where the set bits are.
-static inline int byte_zero(const uint8_t *p, size_t n)
+static inline int byte_zero(const embed_u8 *p, embed_word n)
 {
-    for (size_t i = 0; i < n; i++)
+    for (embed_word i = 0; i < n; i++)
     {
         if (p[i] != 0u)
         {
@@ -103,7 +103,7 @@ static inline int byte_zero(const uint8_t *p, size_t n)
 }
 
 // Nothing at all, so the loop and its counter can be taken off every row above.
-static inline int nop_zero(const uint8_t *p, size_t n)
+static inline int nop_zero(const embed_u8 *p, embed_word n)
 {
     (void)p;
     return (int)(n & 1u);
@@ -120,21 +120,21 @@ static inline int nop_zero(const uint8_t *p, size_t n)
 
 static int masks_agree(void)
 {
-    uint8_t buf[8];
-    uint8_t rev[8];
-    for (size_t i = 0; i < sizeof buf; i++)
+    embed_u8 buf[8];
+    embed_u8 rev[8];
+    for (embed_word i = 0; i < EMBED_SIZEOF(buf); i++)
     {
-        buf[i] = (uint8_t)(0xA0u + i);
+        buf[i] = (embed_u8)(0xA0u + i);
     }
-    for (size_t i = 0; i < sizeof rev; i++)
+    for (embed_word i = 0; i < EMBED_SIZEOF(rev); i++)
     {
-        rev[i] = buf[(sizeof rev) - 1u - i];
+        rev[i] = buf[(EMBED_SIZEOF(rev)) - 1u - i];
     }
-    for (size_t r = 0; r < 8u; r++)
+    for (embed_word r = 0; r < 8u; r++)
     {
-        const uint64_t lo = w64le_tail(buf, r);
-        const uint64_t hi = w64be_tail(rev, r);
-        uint64_t hi_swapped = 0u;
+        const embed_u64 lo = w64le_tail(buf, r);
+        const embed_u64 hi = w64be_tail(rev, r);
+        embed_u64 hi_swapped = 0u;
         for (unsigned b = 0; b < 8u; b++)
         {
             hi_swapped |= ((hi >> (8u * b)) & 0xFFu) << (8u * (7u - b));
@@ -175,10 +175,10 @@ static const char *dist_name(unsigned d)
 
 // @p bits set out of @p n * 8, arranged as @p d says. Deterministic: no clock and no rand, so two
 // runs of this bench compare.
-static void fill(uint8_t *p, size_t n, size_t bits, unsigned d)
+static void fill(embed_u8 *p, embed_word n, embed_word bits, unsigned d)
 {
     mmgr_buf_zero(p, n + 16u); // the tail reads out to a word past the span
-    const size_t total = n * 8u;
+    const embed_word total = n * 8u;
     if (bits > total)
     {
         bits = total;
@@ -190,35 +190,35 @@ static void fill(uint8_t *p, size_t n, size_t bits, unsigned d)
     switch (d)
     {
     case DIST_CLUSTERED:
-        for (size_t i = 0; i < bits; i++)
+        for (embed_word i = 0; i < bits; i++)
         {
-            p[i >> 3] |= (uint8_t)(1u << (i & 7u));
+            p[i >> 3] |= (embed_u8)(1u << (i & 7u));
         }
         break;
     case DIST_SPREAD:
-        for (size_t i = 0; i < bits; i++)
+        for (embed_word i = 0; i < bits; i++)
         {
-            const size_t at = ((i * total) / bits) % total;
-            p[at >> 3] |= (uint8_t)(1u << (at & 7u));
+            const embed_word at = ((i * total) / bits) % total;
+            p[at >> 3] |= (embed_u8)(1u << (at & 7u));
         }
         break;
     case DIST_EDGES:
-        for (size_t i = 0; i < bits; i++)
+        for (embed_word i = 0; i < bits; i++)
         {
-            const size_t at = ((i & 1u) ? (total - 1u - (i >> 1)) : (i >> 1)) % total;
-            p[at >> 3] |= (uint8_t)(1u << (at & 7u));
+            const embed_word at = ((i & 1u) ? (total - 1u - (i >> 1)) : (i >> 1)) % total;
+            p[at >> 3] |= (embed_u8)(1u << (at & 7u));
         }
         break;
     default: {
-        uint32_t s = 0x9E3779B9u;
-        size_t placed = 0;
+        embed_u32 s = 0x9E3779B9u;
+        embed_word placed = 0;
         while (placed < bits)
         {
-            s = (uint32_t)(s * 1664525u + 1013904223u);
-            const size_t at = (size_t)(s >> 8) % total;
-            if ((p[at >> 3] & (uint8_t)(1u << (at & 7u))) == 0u)
+            s = (embed_u32)(s * 1664525u + 1013904223u);
+            const embed_word at = (embed_word)(s >> 8) % total;
+            if ((p[at >> 3] & (embed_u8)(1u << (at & 7u))) == 0u)
             {
-                p[at >> 3] |= (uint8_t)(1u << (at & 7u));
+                p[at >> 3] |= (embed_u8)(1u << (at & 7u));
                 placed++;
             }
         }
@@ -234,15 +234,15 @@ static void fill(uint8_t *p, size_t n, size_t bits, unsigned d)
 // The span widths this stack asks for. 4 is RFC 1122 sec 3.2.1.3 (a)'s "{ 0, 0 }", 6 an Ethernet
 // address, 15 and 16 RFC 4291's ::1 and its addresses, 20 an option-free IPv4 header, 40 an IPv6
 // one, and the rest reach well past the knee so the curve has somewhere to flatten.
-static const size_t g_spans[] = {4u, 6u, 8u, 15u, 16u, 20u, 32u, 40u, 64u, 128u, 576u, 1500u};
-#define SPANS (sizeof g_spans / sizeof g_spans[0])
+static const embed_word g_spans[] = {4u, 6u, 8u, 15u, 16u, 20u, 32u, 40u, 64u, 128u, 576u, 1500u};
+#define SPANS (EMBED_SIZEOF(g_spans) / EMBED_SIZEOF(g_spans[0]))
 
 #define BUF_MAX 1536u
-static uint8_t g_a[BUF_MAX + 16u];
+static embed_u8 g_a[BUF_MAX + 16u];
 
 // Long enough that even the widest word over the shortest span runs well above the clock's
 // resolution, and short enough that the whole sweep finishes.
-static unsigned long iters_for(size_t n)
+static unsigned long iters_for(embed_word n)
 {
     return (n <= 32u) ? 8000000ul : ((n <= 128u) ? 2000000ul : 200000ul);
 }
@@ -268,20 +268,20 @@ static unsigned long iters_for(size_t n)
     {                                                                                                                  \
         double cy_ = 0.0;                                                                                              \
         BENCH_TIME_CYCLES(cy_, 20000000ul, {                                                                           \
-            const size_t r_ = (size_t)(bench_i_ & ((MAXR) - 1u));                                                      \
-            const uint64_t v_ = (uint64_t)FN(g_a + r_, r_);                                                            \
+            const embed_word r_ = (embed_word)(bench_i_ & ((MAXR) - 1u));                                              \
+            const embed_u64 v_ = (embed_u64)FN(g_a + r_, r_);                                                          \
             BENCH_KEEP(v_);                                                                                            \
         });                                                                                                            \
         (void)IDEMIP_OS_PRINT(IDEMIP_OS_OUT,                                                                           \
                               TEXT_SPEC(TEXT_LIT("tail," LABEL ","), MMGR_U32, TEXT_LIT(","), TEXT_FIX(4u),            \
                                         TEXT_LIT(","), TEXT_FIX(4u), TEXT_LIT("\n")),                                  \
-                              MMGR_VU32((uint32_t)(MAXR)), MMGR_VFIX(cy_),                                             \
+                              MMGR_VU32((embed_u32)(MAXR)), MMGR_VFIX(cy_),                                            \
                               MMGR_VFIX(cy_ / bench_cycles_per_s() * 1e9));                                            \
     } while (0)
 
 static void tails(void)
 {
-    fill_bytes(g_a, 0xA5u, sizeof g_a);
+    fill_bytes(g_a, 0xA5u, EMBED_SIZEOF(g_a));
     (void)IDEMIP_OS_SAY(IDEMIP_OS_OUT, "# the tail alone: one load and one mask, at each remainder\n");
     (void)IDEMIP_OS_SAY(IDEMIP_OS_OUT, "kind,arm,remainders_walked,cycles_per_call,ns_per_call\n");
     TAIL_SWEEP("w64le", w64le_tail, 8u);
@@ -307,9 +307,9 @@ static double g_best[POINTS];
 #define SWEEP(LABEL, WORD_BITS, BIG, FN)                                                                               \
     do                                                                                                                 \
     {                                                                                                                  \
-        for (size_t si_ = 0; si_ < SPANS; si_++)                                                                       \
+        for (embed_word si_ = 0; si_ < SPANS; si_++)                                                                   \
         {                                                                                                              \
-            const size_t n_ = g_spans[si_];                                                                            \
+            const embed_word n_ = g_spans[si_];                                                                        \
             const unsigned long it_ = iters_for(n_);                                                                   \
             for (unsigned k_ = 0; k_ < POINTS; k_++)                                                                   \
             {                                                                                                          \
@@ -321,7 +321,7 @@ static double g_best[POINTS];
                 {                                                                                                      \
                     fill(g_a, n_, (n_ * 8u * ((k_ % 5u) * 25u)) / 100u, k_ / 5u);                                      \
                     BENCH_CLOBBER();                                                                                   \
-                    const uint64_t c0_ = bench_cycles();                                                               \
+                    const embed_u64 c0_ = bench_cycles();                                                              \
                     for (unsigned long i_ = 0; i_ < it_; i_++)                                                         \
                     {                                                                                                  \
                         BENCH_CLOBBER();                                                                               \
@@ -342,7 +342,7 @@ static double g_best[POINTS];
                     TEXT_SPEC(TEXT_LIT(LABEL ","), MMGR_U32, TEXT_LIT(","), MMGR_U32, TEXT_LIT(","), MMGR_U64,         \
                               TEXT_LIT(","), MMGR_U32, TEXT_LIT(","), MMGR_STR, TEXT_LIT(","), TEXT_FIX(4u),           \
                               TEXT_LIT(","), TEXT_FIX(4u), TEXT_LIT(","), TEXT_FIX(4u), TEXT_LIT("\n")),               \
-                    MMGR_VU32((uint32_t)(WORD_BITS)), MMGR_VU32((uint32_t)(BIG)), MMGR_VU64(n_),                       \
+                    MMGR_VU32((embed_u32)(WORD_BITS)), MMGR_VU32((embed_u32)(BIG)), MMGR_VU64(n_),                     \
                     MMGR_VU32((k_ % 5u) * 25u), MMGR_VSTR(dist_name(k_ / 5u)), MMGR_VFIX(g_best[k_]),                  \
                     MMGR_VFIX(g_best[k_] / bench_cycles_per_s() * 1e9), MMGR_VFIX(g_best[k_] / (double)n_));           \
             }                                                                                                          \
@@ -361,7 +361,7 @@ int main(void)
     (void)IDEMIP_OS_PRINT(IDEMIP_OS_OUT,
                           TEXT_SPEC(TEXT_LIT("# host word = "), MMGR_U64,
                                     TEXT_LIT(" bits; vectorizer OFF, so a row models a word and not this host\n")),
-                          MMGR_VU64(sizeof(void *) * 8u));
+                          MMGR_VU64(EMBED_SIZEOF(void *) * 8u));
     tails();
 
     (void)IDEMIP_OS_SAY(

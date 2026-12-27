@@ -14,16 +14,16 @@
 #include <unity.h>
 
 // The working sets, on eight octets so their words are aligned.
-static uint64_t g_work[IDEMIP_SNTRUP761_WORK_BYTES / 8u];
-static uint64_t g_hash[(IDEMIP_SHA256_STREAM_BYTES + 7u) / 8u];
-#define WORK ((uint8_t *)(void *)g_work)
-#define HASH ((uint8_t *)(void *)g_hash)
+static embed_u64 g_work[IDEMIP_SNTRUP761_WORK_BYTES / 8u];
+static embed_u64 g_hash[(IDEMIP_SHA256_STREAM_BYTES + 7u) / 8u];
+#define WORK ((embed_u8 *)(void *)g_work)
+#define HASH ((embed_u8 *)(void *)g_hash)
 
-static uint8_t g_key[IDEMIP_SNTRUP761_PUBLIC_LEN];
-static uint8_t g_secret[IDEMIP_SNTRUP761_SECRET_LEN];
-static uint8_t g_cipher[IDEMIP_SNTRUP761_CIPHER_LEN];
-static uint8_t g_shared[IDEMIP_SNTRUP761_SHARED_LEN];
-static uint8_t g_again[IDEMIP_SNTRUP761_SHARED_LEN];
+static embed_u8 g_key[IDEMIP_SNTRUP761_PUBLIC_LEN];
+static embed_u8 g_secret[IDEMIP_SNTRUP761_SECRET_LEN];
+static embed_u8 g_cipher[IDEMIP_SNTRUP761_CIPHER_LEN];
+static embed_u8 g_shared[IDEMIP_SNTRUP761_SHARED_LEN];
+static embed_u8 g_again[IDEMIP_SNTRUP761_SHARED_LEN];
 
 static const char VECTOR_SECRET[] =
     "45965152969695555969954564519694158659115251594551a55659580929656211a5495995944414945565465146594958544669015451"
@@ -82,9 +82,9 @@ static const char VECTOR_SHARED[] = "285d79c660db8928613826dac9d2eb1ebb6fea88854
 
 // The state of the source, the count of the draws that are left, and the count of the first draws that give a
 // polynomial with zeros alone.
-static uint32_t g_state;
-static uint32_t g_left;
-static uint32_t g_zeros;
+static embed_u32 g_state;
+static embed_u32 g_left;
+static embed_u32 g_zeros;
 
 void setUp(void)
 {
@@ -97,16 +97,16 @@ void tearDown(void)
 {
 }
 
-static void fill(uint8_t *out, size_t len)
+static void fill(embed_u8 *out, embed_word len)
 {
-    for (size_t at = 0u; at < len; at++)
+    for (embed_word at = 0u; at < len; at++)
     {
         g_state = (g_state * 1103515245u) + 12345u;
-        out[at] = (uint8_t)(g_state >> 16);
+        out[at] = (embed_u8)(g_state >> 16);
     }
 }
 
-static embed_bool draw(uint8_t *out, size_t len)
+static embed_bool draw(embed_u8 *out, embed_word len)
 {
     if (g_left == 0u)
     {
@@ -117,47 +117,47 @@ static embed_bool draw(uint8_t *out, size_t len)
     if (g_zeros > 0u)
     {
         g_zeros--;
-        for (size_t at = 0u; at < len; at++)
+        for (embed_word at = 0u; at < len; at++)
         {
             // A word of 0x20000000 gives the coefficient 0.
-            out[at] = (uint8_t)(((at & 3u) == 3u) ? 0x20u : 0u);
+            out[at] = (embed_u8)(((at & 3u) == 3u) ? 0x20u : 0u);
         }
     }
     return EMBED_TRUE;
 }
 
-static void set_octets(void *at, uint8_t value, size_t len)
+static void set_octets(void *at, embed_u8 value, embed_word len)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = at, .val = value, .bytes = len);
 }
 
-static embed_bool all(const uint8_t *at, uint8_t value, size_t len)
+static embed_bool all(const embed_u8 *at, embed_u8 value, embed_word len)
 {
-    uint8_t differs = 0u;
-    for (size_t index = 0u; index < len; index++)
+    embed_u8 differs = 0u;
+    for (embed_word index = 0u; index < len; index++)
     {
-        differs |= (uint8_t)(at[index] ^ value);
+        differs |= (embed_u8)(at[index] ^ value);
     }
     return (embed_bool)(differs == 0u);
 }
 
 static embed_bool encaps(void)
 {
-    return sntrup761.encaps(WORK, draw, g_key, sizeof g_key, g_cipher, g_shared);
+    return sntrup761.encaps(WORK, draw, g_key, EMBED_SIZEOF(g_key), g_cipher, g_shared);
 }
 
 static embed_bool decaps(void)
 {
-    return sntrup761.decaps(WORK, g_secret, sizeof g_secret, g_cipher, sizeof g_cipher, g_again);
+    return sntrup761.decaps(WORK, g_secret, EMBED_SIZEOF(g_secret), g_cipher, EMBED_SIZEOF(g_cipher), g_again);
 }
 
 void test_the_vector_of_openssh(void)
 {
-    TEST_ASSERT_EQUAL_size_t(sizeof g_secret, from_hex(g_secret, VECTOR_SECRET));
-    TEST_ASSERT_EQUAL_size_t(sizeof g_cipher, from_hex(g_cipher, VECTOR_CIPHER));
-    TEST_ASSERT_EQUAL_size_t(sizeof g_shared, from_hex(g_shared, VECTOR_SHARED));
+    TEST_ASSERT_EQUAL_UINT(EMBED_SIZEOF(g_secret), from_hex(g_secret, VECTOR_SECRET));
+    TEST_ASSERT_EQUAL_UINT(EMBED_SIZEOF(g_cipher), from_hex(g_cipher, VECTOR_CIPHER));
+    TEST_ASSERT_EQUAL_UINT(EMBED_SIZEOF(g_shared), from_hex(g_shared, VECTOR_SHARED));
     TEST_ASSERT_TRUE(decaps());
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_shared, g_again, sizeof g_shared);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_shared, g_again, EMBED_SIZEOF(g_shared));
 }
 
 // Each digest has a key pair, a ciphertext and the shared secrets of the two sides. Then come the shared secrets of a
@@ -180,60 +180,60 @@ static const char *const DIGESTS[] = {
 
 void test_the_octets_of_the_reference(void)
 {
-    for (uint32_t row = 0u; row < (sizeof DIGESTS / sizeof DIGESTS[0]); row++)
+    for (embed_u32 row = 0u; row < (EMBED_SIZEOF(DIGESTS) / EMBED_SIZEOF(DIGESTS[0])); row++)
     {
-        uint8_t digest[IDEMIP_SHA256_LEN];
+        embed_u8 digest[IDEMIP_SHA256_LEN];
         g_state = 0xA5A5F00Du + (row * 7919u);
         sha256.begin(HASH);
         TEST_ASSERT_TRUE(sntrup761.generate(WORK, draw, g_key, g_secret));
-        sha256.take(HASH, g_key, sizeof g_key);
-        sha256.take(HASH, g_secret, sizeof g_secret);
+        sha256.take(HASH, g_key, EMBED_SIZEOF(g_key));
+        sha256.take(HASH, g_secret, EMBED_SIZEOF(g_secret));
         if ((row % 3u) == 2u)
         {
-            fill(g_key, sizeof g_key);
+            fill(g_key, EMBED_SIZEOF(g_key));
         }
         TEST_ASSERT_TRUE(encaps());
-        sha256.take(HASH, g_cipher, sizeof g_cipher);
-        sha256.take(HASH, g_shared, sizeof g_shared);
+        sha256.take(HASH, g_cipher, EMBED_SIZEOF(g_cipher));
+        sha256.take(HASH, g_shared, EMBED_SIZEOF(g_shared));
         TEST_ASSERT_TRUE(decaps());
-        TEST_ASSERT_EQUAL((row % 3u) != 2u, span.eq(g_shared, g_again, sizeof g_shared));
-        sha256.take(HASH, g_again, sizeof g_again);
-        fill(g_cipher, sizeof g_cipher);
+        TEST_ASSERT_EQUAL((row % 3u) != 2u, span.eq(g_shared, g_again, EMBED_SIZEOF(g_shared)));
+        sha256.take(HASH, g_again, EMBED_SIZEOF(g_again));
+        fill(g_cipher, EMBED_SIZEOF(g_cipher));
         TEST_ASSERT_TRUE(decaps());
-        sha256.take(HASH, g_again, sizeof g_again);
+        sha256.take(HASH, g_again, EMBED_SIZEOF(g_again));
         fill(g_secret, IDEMIP_SNTRUP761_SECRET_AT_PUBLIC);
         TEST_ASSERT_TRUE(decaps());
-        sha256.take(HASH, g_again, sizeof g_again);
+        sha256.take(HASH, g_again, EMBED_SIZEOF(g_again));
         from_hex(digest, DIGESTS[row]);
-        TEST_ASSERT_EQUAL_HEX8_ARRAY(digest, sha256.finish(HASH), sizeof digest);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(digest, sha256.finish(HASH), EMBED_SIZEOF(digest));
     }
 }
 
 void test_the_key_in_the_private_key(void)
 {
     TEST_ASSERT_TRUE(sntrup761.generate(WORK, draw, g_key, g_secret));
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_key, g_secret + IDEMIP_SNTRUP761_SECRET_AT_PUBLIC, sizeof g_key);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_key, g_secret + IDEMIP_SNTRUP761_SECRET_AT_PUBLIC, EMBED_SIZEOF(g_key));
 }
 
 // A change of each part of the ciphertext gives a different secret, and it is the same one each time.
 void test_a_changed_ciphertext(void)
 {
-    static const size_t PLACES[] = {0u, 500u, 1006u, 1007u, IDEMIP_SNTRUP761_CIPHER_LEN - 1u};
+    static const embed_word PLACES[] = {0u, 500u, 1006u, 1007u, IDEMIP_SNTRUP761_CIPHER_LEN - 1u};
     TEST_ASSERT_TRUE(sntrup761.generate(WORK, draw, g_key, g_secret));
     TEST_ASSERT_TRUE(encaps());
-    for (size_t row = 0u; row < (sizeof PLACES / sizeof PLACES[0]); row++)
+    for (embed_word row = 0u; row < (EMBED_SIZEOF(PLACES) / EMBED_SIZEOF(PLACES[0])); row++)
     {
-        uint8_t first[IDEMIP_SNTRUP761_SHARED_LEN];
+        embed_u8 first[IDEMIP_SNTRUP761_SHARED_LEN];
         g_cipher[PLACES[row]] ^= 1u;
         TEST_ASSERT_TRUE(decaps());
-        TEST_ASSERT_FALSE(span.eq(g_shared, g_again, sizeof g_shared));
-        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = first, .src = g_again, .bytes = sizeof first);
+        TEST_ASSERT_FALSE(span.eq(g_shared, g_again, EMBED_SIZEOF(g_shared)));
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = first, .src = g_again, .bytes = EMBED_SIZEOF(first));
         TEST_ASSERT_TRUE(decaps());
-        TEST_ASSERT_EQUAL_HEX8_ARRAY(first, g_again, sizeof first);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(first, g_again, EMBED_SIZEOF(first));
         g_cipher[PLACES[row]] ^= 1u;
     }
     TEST_ASSERT_TRUE(decaps());
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_shared, g_again, sizeof g_shared);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_shared, g_again, EMBED_SIZEOF(g_shared));
 }
 
 // The polynomial with zeros alone has no inverse, so the next one takes its place.
@@ -244,44 +244,44 @@ void test_a_polynomial_with_no_inverse(void)
     TEST_ASSERT_EQUAL_UINT32(0u, g_zeros);
     TEST_ASSERT_TRUE(encaps());
     TEST_ASSERT_TRUE(decaps());
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_shared, g_again, sizeof g_shared);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_shared, g_again, EMBED_SIZEOF(g_shared));
     g_zeros = 16u;
-    set_octets(g_key, 0xA5u, sizeof g_key);
-    set_octets(g_secret, 0xA5u, sizeof g_secret);
+    set_octets(g_key, 0xA5u, EMBED_SIZEOF(g_key));
+    set_octets(g_secret, 0xA5u, EMBED_SIZEOF(g_secret));
     TEST_ASSERT_FALSE(sntrup761.generate(WORK, draw, g_key, g_secret));
-    TEST_ASSERT_TRUE(all(g_key, 0xA5u, sizeof g_key));
-    TEST_ASSERT_TRUE(all(g_secret, 0xA5u, sizeof g_secret));
+    TEST_ASSERT_TRUE(all(g_key, 0xA5u, EMBED_SIZEOF(g_key)));
+    TEST_ASSERT_TRUE(all(g_secret, 0xA5u, EMBED_SIZEOF(g_secret)));
 }
 
 void test_a_source_with_no_octets(void)
 {
-    set_octets(g_key, 0xA5u, sizeof g_key);
-    set_octets(g_secret, 0xA5u, sizeof g_secret);
-    set_octets(g_cipher, 0xA5u, sizeof g_cipher);
-    set_octets(g_shared, 0xA5u, sizeof g_shared);
-    for (uint32_t draws = 0u; draws < 3u; draws++)
+    set_octets(g_key, 0xA5u, EMBED_SIZEOF(g_key));
+    set_octets(g_secret, 0xA5u, EMBED_SIZEOF(g_secret));
+    set_octets(g_cipher, 0xA5u, EMBED_SIZEOF(g_cipher));
+    set_octets(g_shared, 0xA5u, EMBED_SIZEOF(g_shared));
+    for (embed_u32 draws = 0u; draws < 3u; draws++)
     {
         g_left = draws;
         TEST_ASSERT_FALSE(sntrup761.generate(WORK, draw, g_key, g_secret));
     }
     g_left = 0u;
     TEST_ASSERT_FALSE(encaps());
-    TEST_ASSERT_TRUE(all(g_key, 0xA5u, sizeof g_key));
-    TEST_ASSERT_TRUE(all(g_secret, 0xA5u, sizeof g_secret));
-    TEST_ASSERT_TRUE(all(g_cipher, 0xA5u, sizeof g_cipher));
-    TEST_ASSERT_TRUE(all(g_shared, 0xA5u, sizeof g_shared));
+    TEST_ASSERT_TRUE(all(g_key, 0xA5u, EMBED_SIZEOF(g_key)));
+    TEST_ASSERT_TRUE(all(g_secret, 0xA5u, EMBED_SIZEOF(g_secret)));
+    TEST_ASSERT_TRUE(all(g_cipher, 0xA5u, EMBED_SIZEOF(g_cipher)));
+    TEST_ASSERT_TRUE(all(g_shared, 0xA5u, EMBED_SIZEOF(g_shared)));
 }
 
 void test_a_wrong_length(void)
 {
-    set_octets(g_shared, 0xA5u, sizeof g_shared);
-    for (size_t change = 0u; change < 3u; change += 2u)
+    set_octets(g_shared, 0xA5u, EMBED_SIZEOF(g_shared));
+    for (embed_word change = 0u; change < 3u; change += 2u)
     {
-        TEST_ASSERT_FALSE(sntrup761.encaps(WORK, draw, g_key, sizeof g_key - 1u + change, g_cipher, g_shared));
-        TEST_ASSERT_FALSE(
-            sntrup761.decaps(WORK, g_secret, sizeof g_secret - 1u + change, g_cipher, sizeof g_cipher, g_shared));
-        TEST_ASSERT_FALSE(
-            sntrup761.decaps(WORK, g_secret, sizeof g_secret, g_cipher, sizeof g_cipher - 1u + change, g_shared));
+        TEST_ASSERT_FALSE(sntrup761.encaps(WORK, draw, g_key, EMBED_SIZEOF(g_key) - 1u + change, g_cipher, g_shared));
+        TEST_ASSERT_FALSE(sntrup761.decaps(WORK, g_secret, EMBED_SIZEOF(g_secret) - 1u + change, g_cipher,
+                                           EMBED_SIZEOF(g_cipher), g_shared));
+        TEST_ASSERT_FALSE(sntrup761.decaps(WORK, g_secret, EMBED_SIZEOF(g_secret), g_cipher,
+                                           EMBED_SIZEOF(g_cipher) - 1u + change, g_shared));
     }
-    TEST_ASSERT_TRUE(all(g_shared, 0xA5u, sizeof g_shared));
+    TEST_ASSERT_TRUE(all(g_shared, 0xA5u, EMBED_SIZEOF(g_shared)));
 }

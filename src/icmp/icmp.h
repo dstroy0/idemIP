@@ -33,19 +33,19 @@ EMBED_ENUM_BYTE(IdemIpIcmpType,
 /** @brief Reading a received message, and the checksum RFC 792 covers it with. */
 typedef struct
 {
-    uint8_t (*type)(const uint8_t *m);
-    uint8_t (*code)(const uint8_t *m);
-    uint16_t (*cksum)(const uint8_t *m);
-    uint16_t (*id)(const uint8_t *m);
-    uint16_t (*seq)(const uint8_t *m);
-    uint8_t (*pointer)(const uint8_t *m);
-    uint32_t (*gateway)(const uint8_t *m);
-    uint32_t (*orig_ts)(const uint8_t *m);
-    uint32_t (*recv_ts)(const uint8_t *m);
-    uint32_t (*xmit_ts)(const uint8_t *m);
-    const uint8_t *(*quote)(const uint8_t *m);
-    embed_bool (*is_error)(const uint8_t *m);
-    uint16_t (*cksum_compute)(const uint8_t *m, size_t len);
+    embed_u8 (*type)(const embed_u8 *m);
+    embed_u8 (*code)(const embed_u8 *m);
+    embed_u16 (*cksum)(const embed_u8 *m);
+    embed_u16 (*id)(const embed_u8 *m);
+    embed_u16 (*seq)(const embed_u8 *m);
+    embed_u8 (*pointer)(const embed_u8 *m);
+    embed_u32 (*gateway)(const embed_u8 *m);
+    embed_u32 (*orig_ts)(const embed_u8 *m);
+    embed_u32 (*recv_ts)(const embed_u8 *m);
+    embed_u32 (*xmit_ts)(const embed_u8 *m);
+    const embed_u8 *(*quote)(const embed_u8 *m);
+    embed_bool (*is_error)(const embed_u8 *m);
+    embed_u16 (*cksum_compute)(const embed_u8 *m, embed_word len);
 } IcmpReadNs;
 EMBED_TABLE_LAYOUT(IcmpReadNs, type, code, cksum, id, seq, pointer, gateway, orig_ts, recv_ts, xmit_ts, quote, is_error,
                    cksum_compute);
@@ -59,13 +59,13 @@ EMBED_TABLE_LAYOUT(IcmpReadNs, type, code, cksum, id, seq, pointer, gateway, ori
  */
 typedef struct
 {
-    void (*echo)(uint8_t *m, uint8_t type, uint16_t id, uint16_t seq, size_t len);
-    void (*echo_reply)(uint8_t *m, size_t len);
-    void (*error)(uint8_t *m, uint8_t type, uint8_t code, uint32_t word, size_t len);
-    void (*dest_unreachable)(uint8_t *m, uint8_t code, size_t len);
-    void (*time_exceeded)(uint8_t *m, uint8_t code, size_t len);
-    void (*parameter_problem)(uint8_t *m, uint8_t code, uint8_t pointer, size_t len);
-    size_t (*err_len)(const uint8_t *ip);
+    void (*echo)(embed_u8 *m, embed_u8 type, embed_u16 id, embed_u16 seq, embed_word len);
+    void (*echo_reply)(embed_u8 *m, embed_word len);
+    void (*error)(embed_u8 *m, embed_u8 type, embed_u8 code, embed_u32 word, embed_word len);
+    void (*dest_unreachable)(embed_u8 *m, embed_u8 code, embed_word len);
+    void (*time_exceeded)(embed_u8 *m, embed_u8 code, embed_word len);
+    void (*parameter_problem)(embed_u8 *m, embed_u8 code, embed_u8 pointer, embed_word len);
+    embed_word (*err_len)(const embed_u8 *ip);
 } IcmpBuildNs;
 EMBED_TABLE_LAYOUT(IcmpBuildNs, echo, echo_reply, error, dest_unreachable, time_exceeded, parameter_problem, err_len);
 
@@ -73,27 +73,27 @@ EMBED_TABLE_LAYOUT(IcmpBuildNs, echo, echo_reply, error, dest_unreachable, time_
  *  @brief Nameable so a static const table can name them, and for no other reason. The tables are
  *         still the whole surface: call through them.
  *  @{ */
-uint8_t idemip_icmp_type(const uint8_t *m);
-uint8_t idemip_icmp_code(const uint8_t *m);
-uint16_t idemip_icmp_cksum(const uint8_t *m);
-uint16_t idemip_icmp_id(const uint8_t *m);
-uint16_t idemip_icmp_seq(const uint8_t *m);
-uint8_t idemip_icmp_pointer(const uint8_t *m);
-uint32_t idemip_icmp_gateway(const uint8_t *m);
-uint32_t idemip_icmp_orig_ts(const uint8_t *m);
-uint32_t idemip_icmp_recv_ts(const uint8_t *m);
-uint32_t idemip_icmp_xmit_ts(const uint8_t *m);
-const uint8_t *idemip_icmp_quote(const uint8_t *m);
-embed_bool idemip_icmp_is_error(const uint8_t *m);
-uint16_t idemip_icmp_cksum_compute(const uint8_t *m, size_t len);
+embed_u8 idemip_icmp_type(const embed_u8 *m);
+embed_u8 idemip_icmp_code(const embed_u8 *m);
+embed_u16 idemip_icmp_cksum(const embed_u8 *m);
+embed_u16 idemip_icmp_id(const embed_u8 *m);
+embed_u16 idemip_icmp_seq(const embed_u8 *m);
+embed_u8 idemip_icmp_pointer(const embed_u8 *m);
+embed_u32 idemip_icmp_gateway(const embed_u8 *m);
+embed_u32 idemip_icmp_orig_ts(const embed_u8 *m);
+embed_u32 idemip_icmp_recv_ts(const embed_u8 *m);
+embed_u32 idemip_icmp_xmit_ts(const embed_u8 *m);
+const embed_u8 *idemip_icmp_quote(const embed_u8 *m);
+embed_bool idemip_icmp_is_error(const embed_u8 *m);
+embed_u16 idemip_icmp_cksum_compute(const embed_u8 *m, embed_word len);
 
-void idemip_icmp_build_echo(uint8_t *m, uint8_t type, uint16_t id, uint16_t seq, size_t len);
-void idemip_icmp_echo_reply(uint8_t *m, size_t len);
-void idemip_icmp_build_error(uint8_t *m, uint8_t type, uint8_t code, uint32_t word, size_t len);
-void idemip_icmp_build_dest_unreachable(uint8_t *m, uint8_t code, size_t len);
-void idemip_icmp_build_time_exceeded(uint8_t *m, uint8_t code, size_t len);
-void idemip_icmp_build_parameter_problem(uint8_t *m, uint8_t code, uint8_t pointer, size_t len);
-size_t idemip_icmp_err_len(const uint8_t *ip);
+void idemip_icmp_build_echo(embed_u8 *m, embed_u8 type, embed_u16 id, embed_u16 seq, embed_word len);
+void idemip_icmp_echo_reply(embed_u8 *m, embed_word len);
+void idemip_icmp_build_error(embed_u8 *m, embed_u8 type, embed_u8 code, embed_u32 word, embed_word len);
+void idemip_icmp_build_dest_unreachable(embed_u8 *m, embed_u8 code, embed_word len);
+void idemip_icmp_build_time_exceeded(embed_u8 *m, embed_u8 code, embed_word len);
+void idemip_icmp_build_parameter_problem(embed_u8 *m, embed_u8 code, embed_u8 pointer, embed_word len);
+embed_word idemip_icmp_err_len(const embed_u8 *ip);
 /** @} */
 
 /**

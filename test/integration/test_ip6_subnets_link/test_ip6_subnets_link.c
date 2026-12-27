@@ -35,12 +35,12 @@ void test_a_delegated_prefix_gives_the_link_its_subnet(void)
     delegated();
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_IP6_SUBNETS_EV_CHANGED, news());
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(64u, g_server.asked_len, "WPD-2 has room for one interface");
-    const uint8_t *const option = offer(IDEMIP_ICMP6_ND_OPT_PREFIX, g_first);
+    const embed_u8 *const option = offer(IDEMIP_ICMP6_ND_OPT_PREFIX, g_first);
     TEST_ASSERT_NOT_NULL(option);
     TEST_ASSERT_EQUAL_UINT8(64u, option[IDEMIP_ICMP6_ND_OPT_OFF_PREFIX_LEN]);
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_ICMP6_ND_PREFIX_FLAG_L | IDEMIP_ICMP6_ND_PREFIX_FLAG_A,
                            option[IDEMIP_ICMP6_ND_OPT_OFF_PREFIX_FLAGS]);
-    const uint8_t *const route = offer(IDEMIP_ICMP6_ND_OPT_ROUTE_INFO, g_first);
+    const embed_u8 *const route = offer(IDEMIP_ICMP6_ND_OPT_ROUTE_INFO, g_first);
     TEST_ASSERT_NOT_NULL_MESSAGE(route, "L-3 has the whole prefix in a Route Information option");
     TEST_ASSERT_EQUAL_UINT8(56u, route[IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_PREFIX_LEN]);
     TEST_ASSERT_NOT_NULL(address(LAN, g_first, EMBED_FALSE));
@@ -48,7 +48,7 @@ void test_a_delegated_prefix_gives_the_link_its_subnet(void)
     TEST_ASSERT_NULL_MESSAGE(address(WAN, g_first, EMBED_FALSE), "the link of the provider gets none");
     Addr6 host;
     copy_addr(host, address(HOST, g_first, EMBED_FALSE));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, host_sends(g_far, NULL));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, host_sends(g_far, EMBED_NULL));
     run_for(2000u);
     TEST_ASSERT_EQUAL_UINT(1u, went_out());
     provider_data(host);
@@ -68,7 +68,7 @@ void test_a_delegated_prefix_gives_the_link_its_subnet(void)
 // messages, even if the message does not contain any addresses"
 void test_the_router_uses_the_address_of_its_delegated_prefix(void)
 {
-    static const uint8_t payload[8] = {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u};
+    static const embed_u8 payload[8] = {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u};
     static const Addr6 link = {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 0x55u};
     g_server.no_address = EMBED_TRUE;
     delegated();
@@ -80,7 +80,7 @@ void test_the_router_uses_the_address_of_its_delegated_prefix(void)
     out->now_ms = g_now;
     out->send6_args = (OutputSend6Args){.payload = payload,
                                         .dst = g_far,
-                                        .payload_len = sizeof payload,
+                                        .payload_len = EMBED_SIZEOF(payload),
                                         .proto = DATA,
                                         .netif = IDEMIP_OUTPUT_NETIF_ANY};
     Output.send6(g_node[0].output);
@@ -101,9 +101,9 @@ void test_the_router_uses_the_address_of_its_delegated_prefix(void)
     unsigned answers = 0u;
     for (unsigned i = 0u; i < g_logged; i++)
     {
-        const uint8_t *const ip = ip_of(&g_log[i]);
+        const embed_u8 *const ip = ip_of(&g_log[i]);
         answers += (g_log[i].from == WAN && idemip_ip6_next_hdr(ip) == IDEMIP_IP6_NH_ICMPV6 &&
-                    ip[IDEMIP_IPV6_HDR_LEN] == (uint8_t)IDEMIP_ICMP6_PARAMETER_PROBLEM &&
+                    ip[IDEMIP_IPV6_HDR_LEN] == (embed_u8)IDEMIP_ICMP6_PARAMETER_PROBLEM &&
                     idemip_bytes_eq(idemip_ip6_src(ip), ours, IDEMIP_IP6_ADDR_LEN) &&
                     idemip_bytes_eq(idemip_ip6_dst(ip), g_far, IDEMIP_IP6_ADDR_LEN))
                        ? 1u
@@ -165,7 +165,7 @@ void test_the_rest_of_a_delegated_prefix_has_no_route(void)
     TEST_ASSERT_EQUAL_UINT(0u, went_out());
     unreachable(WAN, IDEMIP_ICMP6_DU_NO_ROUTE);
     g_logged = 0u;
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, host_sends(dst, NULL));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, host_sends(dst, EMBED_NULL));
     run_for(2000u);
     TEST_ASSERT_EQUAL_UINT(0u, went_out());
     unreachable(LAN, IDEMIP_ICMP6_DU_NO_ROUTE);
@@ -179,22 +179,22 @@ void test_the_rest_of_a_delegated_prefix_has_no_route(void)
     Output.path6(g_node[0].output);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
     // RFC 4191 sec 2.3: a router says that it is a way there. One of the LAN is, and one of the provider is a loop.
-    for (uint8_t port = LAN + 1u; port != WAN; port--)
+    for (embed_u8 port = LAN + 1u; port != WAN; port--)
     {
-        uint8_t *const cache = g_port[port - 1u].nd;
+        embed_u8 *const cache = g_port[port - 1u].nd;
         Nd6Io *const nd = IDEMIP_ND6_IO(cache);
         nd->tick_args.now_ms = g_now;
-        uint8_t option[16] = {IDEMIP_ICMP6_ND_OPT_ROUTE_INFO, 2u};
+        embed_u8 option[16] = {IDEMIP_ICMP6_ND_OPT_ROUTE_INFO, 2u};
         option[IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_PREFIX_LEN] = 64u;
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = option + IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_LIFETIME, .val = 1800u,
                    .width = MMGR_ENDIAN_32);
         EMBED_CALL(memor.cpy, MemoriaCfg, .dst = option + IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_PREFIX,
                    .src = subnet(g_first, 5u), .bytes = 8u);
-        nd->route_args = (Nd6RouteArgs){.router = g_provider, .option = option, .len = sizeof option};
+        nd->route_args = (Nd6RouteArgs){.router = g_provider, .option = option, .len = EMBED_SIZEOF(option)};
         Nd6.route_set(cache);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nd->status);
         out->path6_args =
-            (OutputPath6Args){.dst = dst, .src = address(LAN, g_first, EMBED_FALSE), .netif = (uint8_t)(port - 1u)};
+            (OutputPath6Args){.dst = dst, .src = address(LAN, g_first, EMBED_FALSE), .netif = (embed_u8)(port - 1u)};
         Output.path6(g_node[0].output);
         TEST_ASSERT_EQUAL_INT((port - 1u == LAN) ? IDEMIP_OK : IDEMIP_ERR, out->status);
     }
@@ -214,7 +214,7 @@ void test_an_excluded_prefix_is_on_no_link_of_the_router(void)
     Addr6 dst;
     copy_addr(dst, g_first);
     dst[15] = 7u;
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, host_sends(dst, NULL));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, host_sends(dst, EMBED_NULL));
     run_for(2000u);
     TEST_ASSERT_EQUAL_UINT(1u, went_out());
     // One behind the subnet of the interface changes nothing for it.
@@ -261,12 +261,12 @@ void test_a_person_can_clear_each_flag_of_the_prefix(void)
         run_for(4000u);
         provider_advertises(65000u);
         run_for(30000u);
-        const uint8_t *const option = offer(IDEMIP_ICMP6_ND_OPT_PREFIX, g_first);
+        const embed_u8 *const option = offer(IDEMIP_ICMP6_ND_OPT_PREFIX, g_first);
         TEST_ASSERT_NOT_NULL(option);
         TEST_ASSERT_EQUAL_HEX8((off_link ? 0u : IDEMIP_ICMP6_ND_PREFIX_FLAG_L) |
                                    (manual ? 0u : IDEMIP_ICMP6_ND_PREFIX_FLAG_A),
                                option[IDEMIP_ICMP6_ND_OPT_OFF_PREFIX_FLAGS]);
-        TEST_ASSERT_EQUAL_INT(manual, address(HOST, g_first, EMBED_FALSE) == NULL);
+        TEST_ASSERT_EQUAL_INT(manual, address(HOST, g_first, EMBED_FALSE) == EMBED_NULL);
     }
 }
 
@@ -294,11 +294,11 @@ void test_the_lifetimes_run_down_with_the_prefix(void)
     g_server.prefix[0].valid_s = 7000u;
     g_server.prefix[0].preferred_s = 6000u;
     delegated();
-    const uint32_t since = g_now;
+    const embed_u32 since = g_now;
     g_server.silent = EMBED_TRUE;
     TEST_ASSERT_LESS_OR_EQUAL_UINT32(7000u, valid_of(g_first));
     run_seconds(3600u);
-    const uint32_t spent = (g_now - since) / 1000u;
+    const embed_u32 spent = (g_now - since) / 1000u;
     TEST_ASSERT_LESS_OR_EQUAL_UINT32(7000u - spent + 600u, valid_of(g_first));
     run_seconds(3600u);
     TEST_ASSERT_NULL(address(LAN, g_first, EMBED_FALSE));
@@ -417,7 +417,7 @@ void test_a_router_with_no_prefix_is_no_default_router(void)
 
 // A person gives the router its prefixes. RFC 7084 sec 4.3 ULA-5 has no default router "whenever all of its configured
 // and delegated prefixes are ULA prefixes."
-static void fixed(const uint8_t *prefix, uint32_t valid_s, embed_bool renewed)
+static void fixed(const embed_u8 *prefix, embed_u32 valid_s, embed_bool renewed)
 {
     static Dhcp6Prefix one;
     one = (Dhcp6Prefix){.preferred_s = IDEMIP_DHCP6_INFINITY, .valid_s = valid_s, .len = 48u};
@@ -437,28 +437,28 @@ static void fixed(const uint8_t *prefix, uint32_t valid_s, embed_bool renewed)
 // RFC 7084 sec 4.3: "The IPv6 CE router SHOULD be capable of generating a ULA prefix [RFC4193]."
 void test_a_router_makes_its_private_prefix(void)
 {
-    static uint64_t scratch[(IDEMIP_SHA1_WORK_BYTES + 7u) / 8u];
-    static const uint8_t macs[2][IDEMIP_MAC_LEN] = {{0x00u, 0x11u, 0x22u, 0x33u, 0x44u, 0x55u},
-                                                    {0x00u, 0x11u, 0x22u, 0x33u, 0x44u, 0x56u}};
+    static embed_u64 scratch[(IDEMIP_SHA1_WORK_BYTES + 7u) / 8u];
+    static const embed_u8 macs[2][IDEMIP_MAC_LEN] = {{0x00u, 0x11u, 0x22u, 0x33u, 0x44u, 0x55u},
+                                                     {0x00u, 0x11u, 0x22u, 0x33u, 0x44u, 0x56u}};
     static const Addr6 want[3] = {{0xFDu, 0x21u, 0x3Cu, 0x43u, 0xF3u, 0x49u},
                                   {0xFDu, 0x0Du, 0x48u, 0xD5u, 0xACu, 0x58u},
                                   {0xFDu, 0x9Eu, 0xF2u, 0x02u, 0x8Cu, 0x90u}};
-    uint8_t *const work = (uint8_t *)(void *)scratch;
+    embed_u8 *const work = (embed_u8 *)(void *)scratch;
     Addr6 made;
     g_lone = EMBED_TRUE;
     nodes_up();
     for (unsigned i = 0u; i < 3u; i++)
     {
-        EMBED_CALL(memor.set, MemoriaCfg, .dst = made, .val = 0xA5, .bytes = sizeof made);
+        EMBED_CALL(memor.set, MemoriaCfg, .dst = made, .val = 0xA5, .bytes = EMBED_SIZEOF(made));
         subnets()->generate_args = (Ip6SubnetsGenerateArgs){
             .time = 0x0123456789ABCDEFull + (i & 1u), .mac = macs[i >> 1], .scratch = work, .prefix = made};
         Ip6Subnets.generate(g_node[0].subnets);
 #if IDEMIP_ENABLE_IP6_LOCAL_PREFIX
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, subnets()->status);
-        TEST_ASSERT_EQUAL_HEX8_ARRAY(want[i], made, sizeof made);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(want[i], made, EMBED_SIZEOF(made));
 #else
         TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, subnets()->status);
-        TEST_ASSERT_EACH_EQUAL_HEX8(0xA5u, made, sizeof made);
+        TEST_ASSERT_EACH_EQUAL_HEX8(0xA5u, made, EMBED_SIZEOF(made));
 #endif
     }
     fixed(want[2], IDEMIP_DHCP6_INFINITY, EMBED_TRUE);
@@ -466,8 +466,9 @@ void test_a_router_makes_its_private_prefix(void)
     TEST_ASSERT_NOT_NULL(address(HOST, want[2], EMBED_FALSE));
     for (unsigned i = 0u; i < 3u; i++)
     {
-        subnets()->generate_args = (Ip6SubnetsGenerateArgs){
-            .mac = (i == 0u) ? NULL : macs[0], .scratch = (i == 1u) ? NULL : work, .prefix = (i == 2u) ? NULL : made};
+        subnets()->generate_args = (Ip6SubnetsGenerateArgs){.mac = (i == 0u) ? EMBED_NULL : macs[0],
+                                                            .scratch = (i == 1u) ? EMBED_NULL : work,
+                                                            .prefix = (i == 2u) ? EMBED_NULL : made};
         Ip6Subnets.generate(g_node[0].subnets);
         TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, subnets()->status);
     }
@@ -504,13 +505,13 @@ void test_no_packet_goes_between_the_links_before_the_prefix(void)
 void test_a_prefix_of_a_person_opens_the_way(void)
 {
     nodes_up();
-    const uint8_t sides[][3] = {{WAN, LAN, IDEMIP_ERR},
-                                {LAN, WAN, IDEMIP_ERR},
-                                {LAN, LAN, IDEMIP_OK},
-                                {WAN, WAN, IDEMIP_OK},
-                                {IDEMIP_NETIF_COUNT, LAN, IDEMIP_ERR},
-                                {LAN, IDEMIP_NETIF_COUNT, IDEMIP_ERR}};
-    for (unsigned i = 0u; i < sizeof sides / sizeof sides[0]; i++)
+    const embed_u8 sides[][3] = {{WAN, LAN, IDEMIP_ERR},
+                                 {LAN, WAN, IDEMIP_ERR},
+                                 {LAN, LAN, IDEMIP_OK},
+                                 {WAN, WAN, IDEMIP_OK},
+                                 {IDEMIP_NETIF_COUNT, LAN, IDEMIP_ERR},
+                                 {LAN, IDEMIP_NETIF_COUNT, IDEMIP_ERR}};
+    for (unsigned i = 0u; i < EMBED_SIZEOF(sides) / EMBED_SIZEOF(sides[0]); i++)
     {
         subnets()->pass_args = (Ip6SubnetsPassArgs){.from = sides[i][0], .to = sides[i][1]};
         Ip6Subnets.passes(g_node[0].subnets);
@@ -566,9 +567,9 @@ void test_a_subnet_can_be_deprecated(void)
     run_for(20000u);
     TEST_ASSERT_NOT_NULL(address(LAN, g_first, EMBED_FALSE));
     run_for(200000u);
-    set_flags(LAN, 0u, (uint16_t)IDEMIP_NETIF_FLAG_UP);
+    set_flags(LAN, 0u, (embed_u16)IDEMIP_NETIF_FLAG_UP);
     run_for(10u);
-    set_flags(LAN, (uint16_t)IDEMIP_NETIF_FLAG_UP, 0u);
+    set_flags(LAN, (embed_u16)IDEMIP_NETIF_FLAG_UP, 0u);
     run_for(20000u);
     TEST_ASSERT_NULL(address(LAN, g_first, EMBED_FALSE));
     TEST_ASSERT_NOT_EQUAL_UINT32(0u, valid_of(g_first));
@@ -578,10 +579,10 @@ void test_a_subnet_can_be_deprecated(void)
 void test_the_subnet_comes_back_with_the_interface(void)
 {
     delegated();
-    set_flags(LAN, 0u, (uint16_t)IDEMIP_NETIF_FLAG_UP);
+    set_flags(LAN, 0u, (embed_u16)IDEMIP_NETIF_FLAG_UP);
     run_for(1000u);
     TEST_ASSERT_NULL(address(LAN, g_first, EMBED_FALSE));
-    set_flags(LAN, (uint16_t)IDEMIP_NETIF_FLAG_UP, 0u);
+    set_flags(LAN, (embed_u16)IDEMIP_NETIF_FLAG_UP, 0u);
     run_for(5000u);
     TEST_ASSERT_NOT_NULL(address(LAN, g_first, EMBED_FALSE));
     TEST_ASSERT_NOT_NULL(address(LAN, g_first, EMBED_TRUE));
@@ -592,18 +593,18 @@ void test_a_prefix_waits_for_the_interface(void)
 {
     g_lone = EMBED_TRUE;
     nodes_up();
-    set_flags(LAN, 0u, (uint16_t)IDEMIP_NETIF_FLAG_UP);
+    set_flags(LAN, 0u, (embed_u16)IDEMIP_NETIF_FLAG_UP);
     fixed(g_first, LIFE, EMBED_TRUE);
     run_for(20000u);
     TEST_ASSERT_NULL(address(LAN, g_first, EMBED_FALSE));
-    set_flags(LAN, (uint16_t)IDEMIP_NETIF_FLAG_UP, 0u);
+    set_flags(LAN, (embed_u16)IDEMIP_NETIF_FLAG_UP, 0u);
     run_for(20000u);
     TEST_ASSERT_NOT_NULL(address(LAN, g_first, EMBED_FALSE));
-    set_flags(LAN, 0u, (uint16_t)IDEMIP_NETIF_FLAG_UP);
+    set_flags(LAN, 0u, (embed_u16)IDEMIP_NETIF_FLAG_UP);
     fixed(g_second, LIFE, EMBED_TRUE);
     run_for(1000u);
     g_logged = 0u;
-    set_flags(LAN, (uint16_t)IDEMIP_NETIF_FLAG_UP, 0u);
+    set_flags(LAN, (embed_u16)IDEMIP_NETIF_FLAG_UP, 0u);
     run_for(20000u);
     TEST_ASSERT_EQUAL_UINT32(0u, valid_of(g_first));
     TEST_ASSERT_NOT_NULL(address(LAN, g_second, EMBED_FALSE));
@@ -620,7 +621,7 @@ void test_the_address_of_the_router_has_a_test(void)
     run_for(4000u);
     fixed(g_first, LIFE, EMBED_TRUE);
     run_for(5u);
-    const Packet *const probe = last(LAN, (uint8_t)IDEMIP_ICMP6_NEIGHBOR_SOLICIT);
+    const Packet *const probe = last(LAN, (embed_u8)IDEMIP_ICMP6_NEIGHBOR_SOLICIT);
     TEST_ASSERT_NOT_NULL(probe);
     Addr6 taken;
     copy_addr(taken, ip_of(probe) + IDEMIP_IPV6_HDR_LEN + IDEMIP_ICMP6_OFF_NS_TARGET);
@@ -634,7 +635,7 @@ void test_the_address_of_the_router_has_a_test(void)
     run_for(1u);
     fixed(g_first, LIFE, EMBED_TRUE);
     run_for(20000u);
-    const uint8_t *const own = address(LAN, g_first, EMBED_FALSE);
+    const embed_u8 *const own = address(LAN, g_first, EMBED_FALSE);
     TEST_ASSERT_NOT_NULL(own);
 }
 
@@ -647,7 +648,7 @@ void test_a_table_with_no_room_has_another_try(void)
     NdpIo *const io = IDEMIP_NDP_IO(g_port[LAN].ndp);
     Addr6 mine;
     copy_addr(mine, g_second);
-    for (uint8_t i = 1u; i < IDEMIP_IP6_ADDRESSES; i++)
+    for (embed_u8 i = 1u; i < IDEMIP_IP6_ADDRESSES; i++)
     {
         mine[15] = i;
         io->addr_args = (NdpAddrArgs){.addr = mine, .preferred_s = LIFE, .valid_s = LIFE, .now_ms = g_now};
@@ -659,7 +660,7 @@ void test_a_table_with_no_room_has_another_try(void)
     TEST_ASSERT_BITS_HIGH(IDEMIP_IP6_SUBNETS_EV_FULL, news());
     TEST_ASSERT_NULL(address(LAN, g_first, EMBED_FALSE));
     TEST_ASSERT_NOT_EQUAL_UINT32_MESSAGE(0u, valid_of(g_first), "the hosts have their prefix");
-    for (uint8_t i = 1u; i < IDEMIP_IP6_ADDRESSES; i++)
+    for (embed_u8 i = 1u; i < IDEMIP_IP6_ADDRESSES; i++)
     {
         mine[15] = i;
         io->addr_args = (NdpAddrArgs){.addr = mine, .now_ms = g_now};
@@ -673,9 +674,9 @@ void test_a_table_with_no_room_has_another_try(void)
 
 // --- the table ------------------------------------------------------------------------------------
 
-static void fill(Dhcp6Prefix *many, uint8_t which)
+static void fill(Dhcp6Prefix *many, embed_u8 which)
 {
-    for (uint8_t i = 0u; i <= IDEMIP_IP6_SUBNETS_PREFIXES; i++)
+    for (embed_u8 i = 0u; i <= IDEMIP_IP6_SUBNETS_PREFIXES; i++)
     {
         many[i] = (Dhcp6Prefix){.preferred_s = LIFE, .valid_s = LIFE, .len = 56u};
         copy_addr(many[i].prefix, g_first);
@@ -685,7 +686,7 @@ static void fill(Dhcp6Prefix *many, uint8_t which)
 }
 
 // The person gives the first @p count prefixes. True where the table has no place for one of them.
-static embed_bool is_full(const Dhcp6Prefix *many, uint8_t count)
+static embed_bool is_full(const Dhcp6Prefix *many, embed_u8 count)
 {
     subnets()->learn_args = (Ip6SubnetsLearnArgs){
         .prefixes = many, .now_ms = g_now, .count = count, .netif = IDEMIP_IP6_SUBNETS_FIXED, .renewed = EMBED_TRUE};
@@ -766,14 +767,14 @@ void test_a_person_can_ask_for_a_larger_prefix(void)
 
 void test_a_call_with_a_missing_part_is_refused(void)
 {
-    uint8_t *const unit = g_node[0].subnets;
+    embed_u8 *const unit = g_node[0].subnets;
     Ip6SubnetsIo *const io = subnets();
-    void (*const each[])(uint8_t *) = {Ip6Subnets.if_bind, Ip6Subnets.generate, Ip6Subnets.learn, Ip6Subnets.find,
-                                       Ip6Subnets.passes,  Ip6Subnets.tick,     Ip6Subnets.wait};
-    Ip6Subnets.clear(NULL);
-    for (unsigned i = 0u; i < sizeof each / sizeof each[0]; i++)
+    void (*const each[])(embed_u8 *) = {Ip6Subnets.if_bind, Ip6Subnets.generate, Ip6Subnets.learn, Ip6Subnets.find,
+                                        Ip6Subnets.passes,  Ip6Subnets.tick,     Ip6Subnets.wait};
+    Ip6Subnets.clear(EMBED_NULL);
+    for (unsigned i = 0u; i < EMBED_SIZEOF(each) / EMBED_SIZEOF(each[0]); i++)
     {
-        each[i](NULL);
+        each[i](EMBED_NULL);
         EMBED_CALL(memor.set, MemoriaCfg, .dst = unit, .val = 0, .bytes = IDEMIP_IP6_SUBNETS_BORROW);
         io->status = IDEMIP_OK;
         each[i](unit);
@@ -782,7 +783,7 @@ void test_a_call_with_a_missing_part_is_refused(void)
     TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, io->until_ms);
     Ip6Subnets.clear(unit);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
-    io->if_args.ndp = NULL;
+    io->if_args.ndp = EMBED_NULL;
     Ip6Subnets.if_bind(unit);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "no interface");
     NdpIo *const ndp = IDEMIP_NDP_IO(g_port[LAN].ndp);
@@ -799,10 +800,10 @@ void test_a_call_with_a_missing_part_is_refused(void)
     io->learn_args = (Ip6SubnetsLearnArgs){.count = 0u};
     Ip6Subnets.learn(unit);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, io->status, "a source with none");
-    io->find_args.addr = NULL;
+    io->find_args.addr = EMBED_NULL;
     Ip6Subnets.find(unit);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "no address");
-    const uint8_t lens[2] = {0u, 129u};
+    const embed_u8 lens[2] = {0u, 129u};
     for (unsigned i = 0u; i < 2u; i++)
     {
         const Dhcp6Prefix bad = {.valid_s = 1u, .len = lens[i]};

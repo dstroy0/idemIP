@@ -23,30 +23,31 @@
 // The borrow, the caller's. Two of them, because the borrow is the instance. A canary follows each so a
 // write past the map is visible.
 #define CANARY 0x5Au
-#define WORK_A_BYTES ((size_t)(IDEMIP_IGMP_BORROW + 16))
-static uint8_t *work_a;
-#define WORK_B_BYTES ((size_t)(IDEMIP_IGMP_BORROW + 16))
-static uint8_t *work_b;
+#define WORK_A_BYTES ((embed_word)(IDEMIP_IGMP_BORROW + 16))
+static embed_u8 *work_a;
+#define WORK_B_BYTES ((embed_word)(IDEMIP_IGMP_BORROW + 16))
+static embed_u8 *work_b;
 
 // The span clear owns: the context and the group table.
-#define STATE_OFF ((size_t)IDEMIP_IGMP_OFF_CTX)
-#define TABLE_OFF ((size_t)IDEMIP_IGMP_OFF_GROUPS)
-#define STATE_END ((size_t)IDEMIP_IGMP_OFF_END)
+#define STATE_OFF ((embed_word)IDEMIP_IGMP_OFF_CTX)
+#define TABLE_OFF ((embed_word)IDEMIP_IGMP_OFF_GROUPS)
+#define STATE_END ((embed_word)IDEMIP_IGMP_OFF_END)
 
 // Two class D addresses (RFC 1112 sec 4), and the all-systems group RFC 2236 sec 3 excludes from the
 // memberships a host reports.
 #define GROUP_A 0xE0000009u
 #define GROUP_B 0xEFFFFFFAu
 
-static void arm(uint8_t *w, size_t cap)
+static void arm(embed_u8 *w, embed_word cap)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w, .val = 0, .bytes = cap);
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = w + IDEMIP_IGMP_BORROW, .val = CANARY, .bytes = cap - IDEMIP_IGMP_BORROW);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = w + IDEMIP_IGMP_BORROW, .val = CANARY,
+               .bytes = (embed_word)(cap - IDEMIP_IGMP_BORROW));
 }
 
-static void check_canary(const uint8_t *w, size_t cap)
+static void check_canary(const embed_u8 *w, embed_word cap)
 {
-    for (size_t i = IDEMIP_IGMP_BORROW; i < cap; i++)
+    for (embed_word i = IDEMIP_IGMP_BORROW; i < cap; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, w[i], "a write landed past IDEMIP_IGMP_BORROW");
     }
@@ -67,7 +68,7 @@ void tearDown(void)
 }
 
 // Every entry, in namespace order, so a new one added to IgmpNs is added here too.
-static void call_every_entry(uint8_t *w)
+static void call_every_entry(embed_u8 *w)
 {
     Igmp.clear(w);
     Igmp.join(w);
@@ -80,7 +81,7 @@ static void call_every_entry(uint8_t *w)
     Igmp.write(w);
 }
 
-static void arm_group(uint8_t *w, uint32_t group, uint8_t netif)
+static void arm_group(embed_u8 *w, embed_u32 group, embed_u8 netif)
 {
     IDEMIP_IGMP_IO(w)->group_args.group = group;
     IDEMIP_IGMP_IO(w)->group_args.netif = netif;
@@ -90,7 +91,7 @@ static void arm_group(uint8_t *w, uint32_t group, uint8_t netif)
 
 // --- the borrow --------------------------------------------------------------
 
-static void join_at(uint8_t *w, uint32_t group, uint8_t netif, uint32_t now_ms, uint32_t rand)
+static void join_at(embed_u8 *w, embed_u32 group, embed_u8 netif, embed_u32 now_ms, embed_u32 rand)
 {
     IDEMIP_IGMP_IO(w)->group_args.group = group;
     IDEMIP_IGMP_IO(w)->group_args.netif = netif;
@@ -99,13 +100,13 @@ static void join_at(uint8_t *w, uint32_t group, uint8_t netif, uint32_t now_ms, 
     Igmp.join(w);
 }
 
-static void join_ok(uint8_t *w, uint32_t group, uint8_t netif, uint32_t now_ms, uint32_t rand)
+static void join_ok(embed_u8 *w, embed_u32 group, embed_u8 netif, embed_u32 now_ms, embed_u32 rand)
 {
     join_at(w, group, netif, now_ms, rand);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_IGMP_IO(w)->status, "a join of a free group was refused");
 }
 
-static void leave_at(uint8_t *w, uint32_t group, uint8_t netif)
+static void leave_at(embed_u8 *w, embed_u32 group, embed_u8 netif)
 {
     IDEMIP_IGMP_IO(w)->group_args.group = group;
     IDEMIP_IGMP_IO(w)->group_args.netif = netif;
@@ -114,18 +115,18 @@ static void leave_at(uint8_t *w, uint32_t group, uint8_t netif)
 
 typedef struct
 {
-    uint8_t *w;
-    uint8_t netif;
+    embed_u8 *w;
+    embed_u8 netif;
     embed_bool general;
-    uint32_t group;
-    uint32_t max_resp_ms;
-    uint32_t now_ms;
-    uint32_t rand;
+    embed_u32 group;
+    embed_u32 max_resp_ms;
+    embed_u32 now_ms;
+    embed_u32 rand;
     embed_bool v1;
     embed_bool v3;
-    uint8_t qrv;
-    uint16_t nsrc;
-    const uint8_t *sources;
+    embed_u8 qrv;
+    embed_u16 nsrc;
+    const embed_u8 *sources;
 } QueryAtArgs;
 
 static void query_at_ctx(const QueryAtArgs *args)
@@ -150,10 +151,10 @@ static void query_at_ctx(const QueryAtArgs *args)
 // IGMPv2 General Query sets. The table holds no group yet, so the Query arms nothing. The timer runs to
 // IDEMIP_IGMP_ROBUSTNESS times the Query Interval plus ten times the Max Response Time, 350 seconds at the
 // defaults, which outlasts every clock the RFC 2236 cases tick to.
-static void clear_v2(uint8_t *w)
+static void clear_v2(embed_u8 *w)
 {
     Igmp.clear(w);
-    for (uint8_t n = 0u; n < 2u; n++)
+    for (embed_u8 n = 0u; n < 2u; n++)
     {
         query_at(.w = w, .netif = n, .general = EMBED_TRUE, .group = 0u, .max_resp_ms = 10000u, .now_ms = 0u,
                  .rand = 0u, .v1 = EMBED_FALSE);
@@ -162,21 +163,21 @@ static void clear_v2(uint8_t *w)
     }
 }
 
-static void report_at(uint8_t *w, uint32_t group, uint8_t netif)
+static void report_at(embed_u8 *w, embed_u32 group, embed_u8 netif)
 {
     IDEMIP_IGMP_IO(w)->report_args.group = group;
     IDEMIP_IGMP_IO(w)->report_args.netif = netif;
     Igmp.report_in(w);
 }
 
-static void tick_at(uint8_t *w, uint32_t now_ms)
+static void tick_at(embed_u8 *w, embed_u32 now_ms)
 {
     IDEMIP_IGMP_IO(w)->tick_args.now_ms = now_ms;
     Igmp.tick(w);
 }
 
 // find, with the entry it reported left in the operand block for the caller to read.
-static void find_at(uint8_t *w, uint32_t group, uint8_t netif)
+static void find_at(embed_u8 *w, embed_u32 group, embed_u8 netif)
 {
     IDEMIP_IGMP_IO(w)->group_args.group = group;
     IDEMIP_IGMP_IO(w)->group_args.netif = netif;
@@ -184,14 +185,14 @@ static void find_at(uint8_t *w, uint32_t group, uint8_t netif)
     Igmp.find(w);
 }
 
-static uint32_t deadline_of(uint8_t *w, uint32_t group, uint8_t netif)
+static embed_u32 deadline_of(embed_u8 *w, embed_u32 group, embed_u8 netif)
 {
     find_at(w, group, netif);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_IGMP_IO(w)->status, "find could not reach a joined group");
     return IDEMIP_IGMP_IO(w)->deadline_ms;
 }
 
-static IdemIpIgmpState state_of(uint8_t *w, uint32_t group, uint8_t netif)
+static IdemIpIgmpState state_of(embed_u8 *w, embed_u32 group, embed_u8 netif)
 {
     find_at(w, group, netif);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_IGMP_IO(w)->status, "find could not reach a joined group");
@@ -199,7 +200,7 @@ static IdemIpIgmpState state_of(uint8_t *w, uint32_t group, uint8_t netif)
 }
 
 // Drive a Delaying Member to Idle Member by letting its report delay timer fire.
-static void run_timer_out(uint8_t *w, uint32_t now_ms)
+static void run_timer_out(embed_u8 *w, embed_u32 now_ms)
 {
     tick_at(w, now_ms);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(w)->status);
@@ -208,7 +209,7 @@ static void run_timer_out(uint8_t *w, uint32_t now_ms)
 // Nothing to report into, so nothing is written and nothing faults.
 void test_every_entry_survives_a_null_borrow(void)
 {
-    call_every_entry(NULL);
+    call_every_entry(EMBED_NULL);
     TEST_PASS();
 }
 
@@ -249,7 +250,7 @@ void test_clear_on_one_borrow_leaves_the_other_untouched(void)
 
     Igmp.clear(work_a);
 
-    for (size_t i = STATE_OFF; i < STATE_END; i++)
+    for (embed_word i = STATE_OFF; i < STATE_END; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xC3u, work_b[i], "clear on one borrow wrote into another");
     }
@@ -266,9 +267,9 @@ void test_a_call_is_a_function_of_its_borrow_alone(void)
 
     find_at(work_a, GROUP_A, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
-    const uint8_t index = IDEMIP_IGMP_IO(work_a)->index;
-    const uint32_t group = IDEMIP_IGMP_IO(work_a)->group;
-    const uint32_t deadline = IDEMIP_IGMP_IO(work_a)->deadline_ms;
+    const embed_u8 index = IDEMIP_IGMP_IO(work_a)->index;
+    const embed_u32 group = IDEMIP_IGMP_IO(work_a)->group;
+    const embed_u32 deadline = IDEMIP_IGMP_IO(work_a)->deadline_ms;
     const IdemIpIgmpState state = IDEMIP_IGMP_IO(work_a)->state;
 
     // A whole join and a whole tick on the other borrow, both of which write its table and context.
@@ -340,22 +341,22 @@ void test_no_entry_leaves_a_stale_send_leave_behind(void)
 // the context region ends, so nothing overlaps and nothing is unreachable.
 void test_the_published_offsets_are_ordered_and_do_not_overlap(void)
 {
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_IGMP_OFF_IO);
-    TEST_ASSERT_TRUE_MESSAGE(STATE_OFF >= sizeof(IgmpIo), "the context starts inside the operand block");
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_IGMP_OFF_IO);
+    TEST_ASSERT_TRUE_MESSAGE(STATE_OFF >= EMBED_SIZEOF(IgmpIo), "the context starts inside the operand block");
     TEST_ASSERT_TRUE_MESSAGE(TABLE_OFF >= STATE_OFF, "the group table starts before the context");
-    TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_IGMP_CTX_BYTES, TABLE_OFF);
-    TEST_ASSERT_EQUAL_size_t(TABLE_OFF + ((size_t)IDEMIP_IGMP_GROUPS << IDEMIP_IGMP_ENTRY_SHIFT),
-                             (size_t)IDEMIP_IGMP_OFF_REPORT);
-    TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_IGMP_OFF_REPORT + IDEMIP_IGMP_REPORT_ROOM, STATE_END);
-    TEST_ASSERT_TRUE_MESSAGE(STATE_END <= (size_t)IDEMIP_IGMP_BORROW, "the map runs past IDEMIP_IGMP_BORROW");
+    TEST_ASSERT_EQUAL_UINT((embed_word)IDEMIP_IGMP_CTX_BYTES, TABLE_OFF);
+    TEST_ASSERT_EQUAL_UINT(TABLE_OFF + ((embed_word)IDEMIP_IGMP_GROUPS << IDEMIP_IGMP_ENTRY_SHIFT),
+                           (embed_word)IDEMIP_IGMP_OFF_REPORT);
+    TEST_ASSERT_EQUAL_UINT((embed_word)IDEMIP_IGMP_OFF_REPORT + IDEMIP_IGMP_REPORT_ROOM, STATE_END);
+    TEST_ASSERT_TRUE_MESSAGE(STATE_END <= (embed_word)IDEMIP_IGMP_BORROW, "the map runs past IDEMIP_IGMP_BORROW");
 }
 
 // The table starts at the end of the context region, so a misaligned offset would misalign every entry
 // behind it.
 void test_every_published_offset_is_aligned(void)
 {
-    TEST_ASSERT_EQUAL_size_t(0u, STATE_OFF & (IDEMIP_ALIGN - 1u));
-    TEST_ASSERT_EQUAL_size_t(0u, TABLE_OFF & (IDEMIP_ALIGN - 1u));
+    TEST_ASSERT_EQUAL_UINT(0u, STATE_OFF & (IDEMIP_ALIGN - 1u));
+    TEST_ASSERT_EQUAL_UINT(0u, TABLE_OFF & (IDEMIP_ALIGN - 1u));
     TEST_ASSERT_TRUE_MESSAGE((1u << IDEMIP_IGMP_ENTRY_SHIFT) >= IDEMIP_ALIGN,
                              "an entry narrower than IDEMIP_ALIGN misaligns the entry behind it");
 }
@@ -363,8 +364,8 @@ void test_every_published_offset_is_aligned(void)
 // The operand block is reached at its published offset and nowhere else.
 void test_the_io_macro_reaches_the_operand_block(void)
 {
-    TEST_ASSERT_EQUAL_PTR(work_a + IDEMIP_IGMP_OFF_IO, (uint8_t *)IDEMIP_IGMP_IO(work_a));
-    TEST_ASSERT_EQUAL_PTR(work_b + IDEMIP_IGMP_OFF_IO, (uint8_t *)IDEMIP_IGMP_IO(work_b));
+    TEST_ASSERT_EQUAL_PTR(work_a + IDEMIP_IGMP_OFF_IO, (embed_u8 *)IDEMIP_IGMP_IO(work_a));
+    TEST_ASSERT_EQUAL_PTR(work_b + IDEMIP_IGMP_OFF_IO, (embed_u8 *)IDEMIP_IGMP_IO(work_b));
 }
 
 // --- clear -------------------------------------------------------------------
@@ -381,7 +382,7 @@ void test_clear_zeroes_the_table(void)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work_a, .val = 0xFF, .bytes = IDEMIP_IGMP_BORROW);
     Igmp.clear(work_a);
-    for (size_t i = TABLE_OFF; i < STATE_END; i++)
+    for (embed_word i = TABLE_OFF; i < STATE_END; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x00u, work_a[i], "clear left a table byte set");
     }
@@ -393,8 +394,8 @@ void test_clear_zeroes_the_context_apart_from_the_mark(void)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work_a, .val = 0xFF, .bytes = IDEMIP_IGMP_BORROW);
     Igmp.clear(work_a);
-    size_t set = 0;
-    for (size_t i = STATE_OFF; i < TABLE_OFF; i++)
+    embed_word set = 0;
+    for (embed_word i = STATE_OFF; i < TABLE_OFF; i++)
     {
         if (work_a[i] != 0x00u)
         {
@@ -505,7 +506,7 @@ void test_the_all_systems_group_is_never_a_membership(void)
 void test_a_membership_needs_an_interface_this_build_carries(void)
 {
     Igmp.clear(work_a);
-    arm_group(work_a, GROUP_A, (uint8_t)IDEMIP_NETIF_COUNT);
+    arm_group(work_a, GROUP_A, (embed_u8)IDEMIP_NETIF_COUNT);
     Igmp.join(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IGMP_IO(work_a)->status);
 }
@@ -609,7 +610,7 @@ void test_the_three_host_states_are_distinct_and_one_octet(void)
     TEST_ASSERT_EQUAL_INT(0, IDEMIP_IGMP_NON_MEMBER);
     TEST_ASSERT_EQUAL_INT(1, IDEMIP_IGMP_DELAYING_MEMBER);
     TEST_ASSERT_EQUAL_INT(2, IDEMIP_IGMP_IDLE_MEMBER);
-    TEST_ASSERT_EQUAL_size_t(1u, sizeof(IdemIpIgmpState));
+    TEST_ASSERT_EQUAL_UINT(1u, EMBED_SIZEOF(IdemIpIgmpState));
 }
 
 // The index a result member carries is one octet, so the table may not be as wide as the value that
@@ -684,7 +685,7 @@ void test_join_arms_the_timer_inside_the_unsolicited_report_interval(void)
 {
     clear_v2(work_a);
     join_ok(work_a, GROUP_A, 0u, 5000u, 0x8000000u);
-    uint32_t deadline = IDEMIP_IGMP_IO(work_a)->deadline_ms;
+    embed_u32 deadline = IDEMIP_IGMP_IO(work_a)->deadline_ms;
     TEST_ASSERT_GREATER_THAN_UINT32(5000u, deadline);
     TEST_ASSERT_LESS_OR_EQUAL_UINT32(5000u + IDEMIP_IGMP_UNSOLICITED_REPORT_MS, deadline);
 }
@@ -700,8 +701,8 @@ void test_a_second_join_of_the_same_group_takes_a_reference(void)
 {
     clear_v2(work_a);
     join_ok(work_a, GROUP_A, 0u, 0u, 0u);
-    uint8_t index = IDEMIP_IGMP_IO(work_a)->index;
-    uint32_t deadline = IDEMIP_IGMP_IO(work_a)->deadline_ms;
+    embed_u8 index = IDEMIP_IGMP_IO(work_a)->index;
+    embed_u32 deadline = IDEMIP_IGMP_IO(work_a)->deadline_ms;
     IdemIpIgmpState state = IDEMIP_IGMP_IO(work_a)->state;
 
     join_at(work_a, GROUP_A, 0u, 5000u, 0xFFFFFFFFu);
@@ -741,9 +742,9 @@ void test_the_same_group_on_two_interfaces_is_two_memberships(void)
 {
     clear_v2(work_a);
     join_ok(work_a, GROUP_A, 0u, 0u, 0xFFFFFFFFu);
-    uint8_t first = IDEMIP_IGMP_IO(work_a)->index;
+    embed_u8 first = IDEMIP_IGMP_IO(work_a)->index;
     join_ok(work_a, GROUP_A, 1u, 0u, 0u);
-    uint8_t second = IDEMIP_IGMP_IO(work_a)->index;
+    embed_u8 second = IDEMIP_IGMP_IO(work_a)->index;
 
     TEST_ASSERT_NOT_EQUAL_UINT8(first, second);
     TEST_ASSERT_EQUAL_UINT32(IDEMIP_IGMP_UNSOLICITED_REPORT_MS, deadline_of(work_a, GROUP_A, 0u));
@@ -755,7 +756,7 @@ void test_the_same_group_on_two_interfaces_is_two_memberships(void)
 void test_a_full_table_is_busy_and_a_leave_makes_the_retry_succeed(void)
 {
     clear_v2(work_a);
-    for (uint32_t i = 0u; i < IDEMIP_IGMP_GROUPS; i++)
+    for (embed_u32 i = 0u; i < IDEMIP_IGMP_GROUPS; i++)
     {
         join_ok(work_a, GROUP_C + i, 0u, 0u, 0u);
     }
@@ -795,13 +796,13 @@ void test_the_delay_draw_never_yields_zero(void)
 // interval are actually produced. This walks the whole 16-bit word the draw reads.
 void test_the_delay_draw_covers_the_interval_and_leaves_it_at_neither_end(void)
 {
-    uint32_t low = 0xFFFFFFFFu;
-    uint32_t high = 0u;
+    embed_u32 low = 0xFFFFFFFFu;
+    embed_u32 high = 0u;
     clear_v2(work_a);
-    for (uint32_t hi = 0u; hi <= 0xFFFFu; hi++)
+    for (embed_u32 hi = 0u; hi <= 0xFFFFu; hi++)
     {
         join_ok(work_a, GROUP_A, 0u, 0u, hi << 16);
-        uint32_t drawn = IDEMIP_IGMP_IO(work_a)->deadline_ms;
+        embed_u32 drawn = IDEMIP_IGMP_IO(work_a)->deadline_ms;
         TEST_ASSERT_GREATER_THAN_UINT32(0u, drawn);
         TEST_ASSERT_LESS_OR_EQUAL_UINT32(IDEMIP_IGMP_UNSOLICITED_REPORT_MS, drawn);
         low = (drawn < low) ? drawn : low;
@@ -866,18 +867,18 @@ void test_a_group_specific_query_arms_only_the_group_it_names(void)
 // does. This walks the whole word the first armed timer reads, at the sec 8.3 default of 10 seconds.
 void test_a_query_draws_over_the_whole_max_response_time(void)
 {
-    uint32_t low = 0xFFFFFFFFu;
-    uint32_t high = 0u;
+    embed_u32 low = 0xFFFFFFFFu;
+    embed_u32 high = 0u;
     clear_v2(work_a);
     join_ok(work_a, GROUP_A, 0u, 0u, 0u);
-    for (uint32_t hi = 0u; hi <= 0xFFFFu; hi++)
+    for (embed_u32 hi = 0u; hi <= 0xFFFFu; hi++)
     {
         report_at(work_a, GROUP_A, 0u); // another host's Report returns it to Idle Member
         TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_IDLE_MEMBER, IDEMIP_IGMP_IO(work_a)->state);
         query_at(.w = work_a, .netif = 0u, .general = EMBED_FALSE, .group = GROUP_A, .max_resp_ms = MAXRESP_10S,
                  .now_ms = 4000u, .rand = hi << 16, .v1 = EMBED_FALSE);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
-        uint32_t drawn = deadline_of(work_a, GROUP_A, 0u) - 4000u;
+        embed_u32 drawn = deadline_of(work_a, GROUP_A, 0u) - 4000u;
         TEST_ASSERT_GREATER_THAN_UINT32(0u, drawn);
         TEST_ASSERT_LESS_OR_EQUAL_UINT32(MAXRESP_10S, drawn);
         low = (drawn < low) ? drawn : low;
@@ -982,7 +983,7 @@ void test_a_max_response_time_wider_than_the_field_can_carry_is_refused(void)
 void test_a_query_needs_an_interface_this_build_carries(void)
 {
     clear_v2(work_a);
-    query_at(.w = work_a, .netif = (uint8_t)IDEMIP_NETIF_COUNT, .general = EMBED_TRUE, .group = 0u,
+    query_at(.w = work_a, .netif = (embed_u8)IDEMIP_NETIF_COUNT, .general = EMBED_TRUE, .group = 0u,
              .max_resp_ms = MAXRESP_10S, .now_ms = 0u, .rand = 1u, .v1 = EMBED_FALSE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IGMP_IO(work_a)->status);
 }
@@ -1263,12 +1264,12 @@ void test_a_sweep_counts_every_due_timer_and_hands_out_one_report_per_call(void)
     join_ok(work_a, GROUP_B, 0u, 0u, 0u);
     join_ok(work_a, GROUP_C, 0u, 0u, 0u);
 
-    uint32_t seen[3] = {0u, 0u, 0u};
-    for (uint32_t n = 0u; n < 3u; n++)
+    embed_u32 seen[3] = {0u, 0u, 0u};
+    for (embed_u32 n = 0u; n < 3u; n++)
     {
         tick_at(work_a, 10u);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
-        TEST_ASSERT_EQUAL_UINT8_MESSAGE((uint8_t)(3u - n), IDEMIP_IGMP_IO(work_a)->expired,
+        TEST_ASSERT_EQUAL_UINT8_MESSAGE((embed_u8)(3u - n), IDEMIP_IGMP_IO(work_a)->expired,
                                         "expired must count every timer this sweep found due");
         TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->send_report);
         seen[n] = IDEMIP_IGMP_IO(work_a)->group;
@@ -1288,11 +1289,11 @@ void test_a_sweep_counts_every_due_timer_and_hands_out_one_report_per_call(void)
 // still in the future before the wrap and due after it.
 void test_a_deadline_the_clock_wrapped_past_still_fires_once(void)
 {
-    const uint32_t start = 0xFFFFF000u;
+    const embed_u32 start = 0xFFFFF000u;
     clear_v2(work_a);
     join_ok(work_a, GROUP_A, 0u, start, 0xFFFFFFFFu);
-    const uint32_t deadline = deadline_of(work_a, GROUP_A, 0u);
-    TEST_ASSERT_EQUAL_UINT32_MESSAGE((uint32_t)(start + IDEMIP_IGMP_UNSOLICITED_REPORT_MS), deadline,
+    const embed_u32 deadline = deadline_of(work_a, GROUP_A, 0u);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE((embed_u32)(start + IDEMIP_IGMP_UNSOLICITED_REPORT_MS), deadline,
                                      "the deadline must be the wrapped sum");
     TEST_ASSERT_TRUE_MESSAGE(deadline < start, "this case needs a deadline the wrap carried past zero");
 
@@ -1428,7 +1429,7 @@ void test_the_group_entries_refuse_an_interface_past_the_table(void)
 {
     clear_v2(work_a);
 
-    arm_group(work_a, GROUP_A, (uint8_t)IDEMIP_NETIF_COUNT);
+    arm_group(work_a, GROUP_A, (embed_u8)IDEMIP_NETIF_COUNT);
     Igmp.leave(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_IGMP_IO(work_a)->status,
                                   "a leave took an interface past the table");
@@ -1437,7 +1438,7 @@ void test_the_group_entries_refuse_an_interface_past_the_table(void)
                                   "a lookup took an interface past the table");
 
     IDEMIP_IGMP_IO(work_a)->report_args.group = GROUP_A;
-    IDEMIP_IGMP_IO(work_a)->report_args.netif = (uint8_t)IDEMIP_NETIF_COUNT;
+    IDEMIP_IGMP_IO(work_a)->report_args.netif = (embed_u8)IDEMIP_NETIF_COUNT;
     Igmp.report_in(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_IGMP_IO(work_a)->status,
                                   "a report took an interface past the table");
@@ -1459,7 +1460,7 @@ void test_the_count_of_what_joined_a_group_holds_at_the_top_of_its_width(void)
 {
     clear_v2(work_a);
 
-    for (uint32_t k = 0; k < 255u; k++)
+    for (embed_u32 k = 0; k < 255u; k++)
     {
         join_at(work_a, GROUP_A, 0u, 1000u, 0x1234u);
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status, "a join of a held group was refused");
@@ -1494,12 +1495,12 @@ void test_a_report_about_an_address_that_is_no_group_is_refused(void)
 #define SRC_5 0x0A000005u
 
 // A list of @p count sources that follow @p first.
-static void sources_from(uint32_t *list, uint32_t first, size_t count)
+static void sources_from(embed_u32 *list, embed_u32 first, embed_word count)
 {
-    for (size_t i = 0u; i < count; i++)
+    for (embed_word i = 0u; i < count; i++)
     {
         // Explicit cast narrows the index, which the count of a list bounds.
-        list[i] = first + (uint32_t)i;
+        list[i] = first + (embed_u32)i;
     }
 }
 
@@ -1507,8 +1508,8 @@ static void sources_from(uint32_t *list, uint32_t first, size_t count)
 // mant of 15 and an exp of 7, in milliseconds.
 #define MAXRESP_V3_WIDEST (((0x0Fu | 0x10u) << 10u) * IDEMIP_IGMP_MAX_RESP_UNIT_MS)
 
-static void listen_at(uint8_t *w, uint32_t group, uint8_t netif, IdemIpIgmpMode mode, const uint32_t *sources,
-                      uint8_t nsrc)
+static void listen_at(embed_u8 *w, embed_u32 group, embed_u8 netif, IdemIpIgmpMode mode, const embed_u32 *sources,
+                      embed_u8 nsrc)
 {
     IDEMIP_IGMP_IO(w)->group_args.group = group;
     IDEMIP_IGMP_IO(w)->group_args.netif = netif;
@@ -1520,14 +1521,14 @@ static void listen_at(uint8_t *w, uint32_t group, uint8_t netif, IdemIpIgmpMode 
     Igmp.listen(w);
 }
 
-static void write_into(uint8_t *w, uint8_t *out, size_t cap)
+static void write_into(embed_u8 *w, embed_u8 *out, embed_word cap)
 {
     IDEMIP_IGMP_IO(w)->write_args.out = out;
     IDEMIP_IGMP_IO(w)->write_args.cap = cap;
     Igmp.write(w);
 }
 
-static void find_from(uint8_t *w, uint32_t group, uint8_t netif, uint32_t source)
+static void find_from(embed_u8 *w, embed_u32 group, embed_u8 netif, embed_u32 source)
 {
     IDEMIP_IGMP_IO(w)->group_args.group = group;
     IDEMIP_IGMP_IO(w)->group_args.netif = netif;
@@ -1536,29 +1537,30 @@ static void find_from(uint8_t *w, uint32_t group, uint8_t netif, uint32_t source
 }
 
 // One sec 4.2.5 Group Record at p: its type, its Number of Sources, and its Multicast Address.
-static void check_record(const uint8_t *p, IdemIpIgmpRecord type, uint16_t nsrc, uint32_t group)
+static void check_record(const embed_u8 *p, IdemIpIgmpRecord type, embed_u16 nsrc, embed_u32 group)
 {
     // Explicit cast narrows the read to its width.
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)type, p[IDEMIP_IGMP_OFF_REC_TYPE]);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)type, p[IDEMIP_IGMP_OFF_REC_TYPE]);
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, p[IDEMIP_IGMP_OFF_REC_AUX], "sec 4.2.7 sets Aux Data Len to zero");
-    TEST_ASSERT_EQUAL_UINT16(nsrc, (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
-                                                        .src = p + IDEMIP_IGMP_OFF_REC_NSRC, .width = MMGR_ENDIAN_16));
-    TEST_ASSERT_EQUAL_HEX32(group, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
-                                                        .src = p + IDEMIP_IGMP_OFF_REC_ADDR, .width = MMGR_ENDIAN_32));
+    TEST_ASSERT_EQUAL_UINT16(nsrc, (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                         .src = p + IDEMIP_IGMP_OFF_REC_NSRC, .width = MMGR_ENDIAN_16));
+    TEST_ASSERT_EQUAL_HEX32(group, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                         .src = p + IDEMIP_IGMP_OFF_REC_ADDR, .width = MMGR_ENDIAN_32));
 }
 
 // The Report header write puts down: "Type = 0x22", the Reserved octets zero, the Number of Group
 // Records, and a Checksum over the whole message.
-static void check_report(const uint8_t *out, size_t len, uint16_t nrec)
+static void check_report(const embed_u8 *out, embed_word len, embed_u16 nrec)
 {
     // Explicit cast narrows the read to its width.
     TEST_ASSERT_EQUAL_HEX8(0x22u, out[IDEMIP_IGMP_OFF_TYPE]);
     TEST_ASSERT_EQUAL_HEX8(0u, out[IDEMIP_IGMP_OFF_MAX_RESP]);
     TEST_ASSERT_EQUAL_HEX16(0u,
-                            (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
-                                                 .src = out + IDEMIP_IGMP_OFF_V3_RESERVED, .width = MMGR_ENDIAN_16));
-    TEST_ASSERT_EQUAL_UINT16(nrec, (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
-                                                        .src = out + IDEMIP_IGMP_OFF_V3_NREC, .width = MMGR_ENDIAN_16));
+                            (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                  .src = out + IDEMIP_IGMP_OFF_V3_RESERVED, .width = MMGR_ENDIAN_16));
+    TEST_ASSERT_EQUAL_UINT16(nrec,
+                             (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = out + IDEMIP_IGMP_OFF_V3_NREC,
+                                                   .width = MMGR_ENDIAN_16));
     TEST_ASSERT_TRUE_MESSAGE(idemip_cksum_valid(out, len), "sec 4.2.2: the checksum covers the whole message");
 }
 
@@ -1580,17 +1582,17 @@ void test_a_v3_join_sends_a_to_ex_state_change_report(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_EXCLUDE, IDEMIP_IGMP_IO(work_a)->mode);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_IDLE_MEMBER, IDEMIP_IGMP_IO(work_a)->state);
 
-    uint8_t out[64];
-    write_into(work_a, out, sizeof out);
+    embed_u8 out[64];
+    write_into(work_a, out, EMBED_SIZEOF(out));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_size_t(16u, IDEMIP_IGMP_IO(work_a)->out_len);
+    TEST_ASSERT_EQUAL_UINT(16u, IDEMIP_IGMP_IO(work_a)->out_len);
     TEST_ASSERT_EQUAL_HEX32(IDEMIP_IGMP_V3_ROUTERS, IDEMIP_IGMP_IO(work_a)->dest);
     TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_IGMP_IO(work_a)->netif);
     TEST_ASSERT_FALSE(IDEMIP_IGMP_IO(work_a)->more);
     check_report(out, 16u, 1u);
     check_record(out + 8, IDEMIP_IGMP_TO_EX, 0u, GROUP_A);
 
-    write_into(work_a, out, sizeof out);
+    write_into(work_a, out, EMBED_SIZEOF(out));
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_IGMP_IO(work_a)->status, "the Report was owed once");
 }
 
@@ -1609,8 +1611,8 @@ void test_a_state_change_report_goes_robustness_times(void)
     TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_IGMP_IO(work_a)->expired);
     TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->send_v3);
 
-    uint8_t out[64];
-    write_into(work_a, out, sizeof out);
+    embed_u8 out[64];
+    write_into(work_a, out, EMBED_SIZEOF(out));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
     check_record(out + 8, IDEMIP_IGMP_TO_EX, 0u, GROUP_A);
 
@@ -1622,7 +1624,7 @@ void test_a_state_change_report_goes_robustness_times(void)
 // "TO_IN (B)" with B empty. The entry keeps its bytes until the retransmission goes, and then it frees.
 void test_a_v3_leave_sends_to_in_and_frees_the_entry_after_its_retransmission(void)
 {
-    uint8_t out[64];
+    embed_u8 out[64];
     Igmp.clear(work_a);
     join_ok(work_a, GROUP_A, 0u, 0u, 0u);
     tick_at(work_a, 5000u);
@@ -1633,7 +1635,7 @@ void test_a_v3_leave_sends_to_in_and_frees_the_entry_after_its_retransmission(vo
     TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->send_v3);
     TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IGMP_IO(work_a)->send_leave, "IGMPv3 mode sends no Leave Group");
     TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_NON_MEMBER, IDEMIP_IGMP_IO(work_a)->state);
-    write_into(work_a, out, sizeof out);
+    write_into(work_a, out, EMBED_SIZEOF(out));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
     check_report(out, IDEMIP_IGMP_IO(work_a)->out_len, 1u);
     check_record(out + 8, IDEMIP_IGMP_TO_IN, 0u, GROUP_A);
@@ -1662,22 +1664,22 @@ void test_a_v3_leave_sends_to_in_and_frees_the_entry_after_its_retransmission(vo
 void test_an_include_listen_sends_allow_for_its_sources(void)
 {
     // Explicit cast narrows the read to its width.
-    const uint32_t both[2] = {SRC_1, SRC_2};
-    uint8_t out[64];
+    const embed_u32 both[2] = {SRC_1, SRC_2};
+    embed_u8 out[64];
     Igmp.clear(work_a);
     listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, both, 2u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
     TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->send_v3);
     TEST_ASSERT_EQUAL_UINT8(2u, IDEMIP_IGMP_IO(work_a)->nsrc);
 
-    write_into(work_a, out, sizeof out);
-    TEST_ASSERT_EQUAL_size_t(24u, IDEMIP_IGMP_IO(work_a)->out_len);
+    write_into(work_a, out, EMBED_SIZEOF(out));
+    TEST_ASSERT_EQUAL_UINT(24u, IDEMIP_IGMP_IO(work_a)->out_len);
     check_report(out, 24u, 1u);
     check_record(out + 8, IDEMIP_IGMP_ALLOW, 2u, GROUP_A);
     TEST_ASSERT_EQUAL_HEX32(
-        SRC_1, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = out + 16, .width = MMGR_ENDIAN_32));
+        SRC_1, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = out + 16, .width = MMGR_ENDIAN_32));
     TEST_ASSERT_EQUAL_HEX32(
-        SRC_2, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = out + 20, .width = MMGR_ENDIAN_32));
+        SRC_2, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = out + 20, .width = MMGR_ENDIAN_32));
 }
 
 // INCLUDE {S1} to INCLUDE {S2} is "ALLOW (B-A), BLOCK (A-B)": ALLOW {S2} and BLOCK {S1}. A source with
@@ -1685,30 +1687,30 @@ void test_an_include_listen_sends_allow_for_its_sources(void)
 // State-Change reports have been sent".
 void test_a_source_list_change_sends_allow_and_block(void)
 {
-    const uint32_t one[1] = {SRC_1};
+    const embed_u32 one[1] = {SRC_1};
     // Explicit cast narrows the read to its width.
-    const uint32_t two[1] = {SRC_2};
-    uint8_t out[64];
+    const embed_u32 two[1] = {SRC_2};
+    embed_u8 out[64];
     Igmp.clear(work_a);
     listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, one, 1u);
     listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, two, 1u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
 
-    write_into(work_a, out, sizeof out);
-    TEST_ASSERT_EQUAL_size_t(32u, IDEMIP_IGMP_IO(work_a)->out_len);
+    write_into(work_a, out, EMBED_SIZEOF(out));
+    TEST_ASSERT_EQUAL_UINT(32u, IDEMIP_IGMP_IO(work_a)->out_len);
     check_report(out, 32u, 2u);
     check_record(out + 8, IDEMIP_IGMP_ALLOW, 1u, GROUP_A);
     TEST_ASSERT_EQUAL_HEX32(
-        SRC_2, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = out + 16, .width = MMGR_ENDIAN_32));
+        SRC_2, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = out + 16, .width = MMGR_ENDIAN_32));
     check_record(out + 20, IDEMIP_IGMP_BLOCK, 1u, GROUP_A);
     TEST_ASSERT_EQUAL_HEX32(
-        SRC_1, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = out + 28, .width = MMGR_ENDIAN_32));
+        SRC_1, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = out + 28, .width = MMGR_ENDIAN_32));
 
     // The retransmission carries both again, and then the state is spent.
     tick_at(work_a, IDEMIP_IGMP_V3_UNSOLICITED_MS);
     TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->send_v3);
-    write_into(work_a, out, sizeof out);
-    TEST_ASSERT_EQUAL_size_t(32u, IDEMIP_IGMP_IO(work_a)->out_len);
+    write_into(work_a, out, EMBED_SIZEOF(out));
+    TEST_ASSERT_EQUAL_UINT(32u, IDEMIP_IGMP_IO(work_a)->out_len);
     tick_at(work_a, 100000u);
     TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_IGMP_IO(work_a)->expired);
 }
@@ -1717,9 +1719,9 @@ void test_a_source_list_change_sends_allow_and_block(void)
 // comes back as the counters reach zero.
 void test_a_change_with_no_retransmission_room_is_busy_until_the_state_is_spent(void)
 {
-    uint32_t first[IDEMIP_IGMP_SOURCES];
-    uint32_t second[IDEMIP_IGMP_SOURCES];
-    const uint32_t third[1] = {SRC_5};
+    embed_u32 first[IDEMIP_IGMP_SOURCES];
+    embed_u32 second[IDEMIP_IGMP_SOURCES];
+    const embed_u32 third[1] = {SRC_5};
     sources_from(first, 0x0A000100u, IDEMIP_IGMP_SOURCES);
     sources_from(second, 0x0A000200u, IDEMIP_IGMP_SOURCES);
     Igmp.clear(work_a);
@@ -1748,17 +1750,17 @@ void test_a_change_with_no_retransmission_room_is_busy_until_the_state_is_spent(
 void test_a_list_has_room_for_64_sources(void)
 {
     // Explicit cast narrows the read to its width.
-    uint32_t list[64];
-    uint8_t out[552];
+    embed_u32 list[64];
+    embed_u8 out[552];
     Igmp.clear(work_a);
     sources_from(list, 0x0A000100u, 64u);
     listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, list, 64u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
-    write_into(work_a, out, sizeof out);
-    TEST_ASSERT_EQUAL_size_t(8u + 8u + 256u, IDEMIP_IGMP_IO(work_a)->out_len);
+    write_into(work_a, out, EMBED_SIZEOF(out));
+    TEST_ASSERT_EQUAL_UINT(8u + 8u + 256u, IDEMIP_IGMP_IO(work_a)->out_len);
     check_record(out + 8, IDEMIP_IGMP_ALLOW, 64u, GROUP_A);
-    TEST_ASSERT_EQUAL_HEX32(0x0A00013Fu, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
-                                                              .src = out + 8u + 8u + 252u, .width = MMGR_ENDIAN_32));
+    TEST_ASSERT_EQUAL_HEX32(0x0A00013Fu, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                               .src = out + 8u + 8u + 252u, .width = MMGR_ENDIAN_32));
     find_from(work_a, GROUP_A, 0u, 0x0A00013Fu);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
 
@@ -1767,8 +1769,8 @@ void test_a_list_has_room_for_64_sources(void)
     sources_from(list, 0x0A000200u, 64u);
     listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, list, 64u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
-    write_into(work_a, out, sizeof out);
-    TEST_ASSERT_EQUAL_size_t(8u + (2u * (8u + 256u)), IDEMIP_IGMP_IO(work_a)->out_len);
+    write_into(work_a, out, EMBED_SIZEOF(out));
+    TEST_ASSERT_EQUAL_UINT(8u + (2u * (8u + 256u)), IDEMIP_IGMP_IO(work_a)->out_len);
 }
 
 // RFC 5790 sec 3.1 keeps EXCLUDE "for excluding null source-lists". RFC 9776 sec 3.2: "If system
@@ -1779,10 +1781,10 @@ void test_a_list_has_room_for_64_sources(void)
 // return an error."
 void test_a_listen_the_rfcs_do_not_allow_is_refused(void)
 {
-    const uint32_t one[1] = {SRC_1};
-    uint32_t past[IDEMIP_IGMP_SOURCES + 1u];
-    const uint32_t group[1] = {GROUP_B};
-    const uint32_t zero[1] = {0u};
+    const embed_u32 one[1] = {SRC_1};
+    embed_u32 past[IDEMIP_IGMP_SOURCES + 1u];
+    const embed_u32 group[1] = {GROUP_B};
+    const embed_u32 zero[1] = {0u};
     sources_from(past, SRC_1, IDEMIP_IGMP_SOURCES + 1u);
     Igmp.clear(work_a);
 
@@ -1790,15 +1792,15 @@ void test_a_listen_the_rfcs_do_not_allow_is_refused(void)
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_IGMP_IO(work_a)->status, "EXCLUDE with a source");
     listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, past, IDEMIP_IGMP_SOURCES + 1u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_IGMP_IO(work_a)->status, "a list past IDEMIP_IGMP_SOURCES");
-    listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, NULL, 1u);
+    listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, EMBED_NULL, 1u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_IGMP_IO(work_a)->status, "a count with no list");
     listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, group, 1u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_IGMP_IO(work_a)->status, "a multicast source");
     listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, zero, 1u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_IGMP_IO(work_a)->status, "a zero source");
-    listen_at(work_a, GROUP_A, 0u, (IdemIpIgmpMode)2, NULL, 0u);
+    listen_at(work_a, GROUP_A, 0u, (IdemIpIgmpMode)2, EMBED_NULL, 0u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_IGMP_IO(work_a)->status, "a mode past EXCLUDE");
-    listen_at(work_a, IDEMIP_IGMP_ALL_SYSTEMS, 0u, IDEMIP_IGMP_EXCLUDE, NULL, 0u);
+    listen_at(work_a, IDEMIP_IGMP_ALL_SYSTEMS, 0u, IDEMIP_IGMP_EXCLUDE, EMBED_NULL, 0u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_IGMP_IO(work_a)->status, "the all-systems group");
 
     find_at(work_a, GROUP_A, 0u);
@@ -1814,7 +1816,7 @@ void test_a_listen_the_rfcs_do_not_allow_is_refused(void)
 // "non-existent" state already, so it is OK with no entry.
 void test_a_listen_that_changes_nothing_sends_nothing(void)
 {
-    const uint32_t twice[2] = {SRC_1, SRC_1};
+    const embed_u32 twice[2] = {SRC_1, SRC_1};
     Igmp.clear(work_a);
     listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, twice, 2u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
@@ -1824,7 +1826,7 @@ void test_a_listen_that_changes_nothing_sends_nothing(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
     TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IGMP_IO(work_a)->send_v3, "an unchanged record sent a report");
 
-    listen_at(work_a, GROUP_B, 0u, IDEMIP_IGMP_INCLUDE, NULL, 0u);
+    listen_at(work_a, GROUP_B, 0u, IDEMIP_IGMP_INCLUDE, EMBED_NULL, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IGMP_NONE, IDEMIP_IGMP_IO(work_a)->index);
     TEST_ASSERT_FALSE(IDEMIP_IGMP_IO(work_a)->send_v3);
@@ -1833,9 +1835,9 @@ void test_a_listen_that_changes_nothing_sends_nothing(void)
 // A new record on a full table is BUSY, as a join is.
 void test_a_listen_on_a_full_table_is_busy(void)
 {
-    const uint32_t one[1] = {SRC_1};
+    const embed_u32 one[1] = {SRC_1};
     Igmp.clear(work_a);
-    for (uint32_t i = 0u; i < IDEMIP_IGMP_GROUPS; i++)
+    for (embed_u32 i = 0u; i < IDEMIP_IGMP_GROUPS; i++)
     {
         join_ok(work_a, GROUP_C + i, 0u, 0u, 0u);
     }
@@ -1847,7 +1849,7 @@ void test_a_listen_on_a_full_table_is_busy(void)
 // takes every source. A zero source tests nothing.
 void test_find_tests_a_source_against_the_include_list(void)
 {
-    const uint32_t one[1] = {SRC_1};
+    const embed_u32 one[1] = {SRC_1};
     Igmp.clear(work_a);
     listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, one, 1u);
     join_ok(work_a, GROUP_B, 0u, 0u, 0u);
@@ -1866,25 +1868,25 @@ void test_find_tests_a_source_against_the_include_list(void)
 // "TO_EX (B)". A listen sets the record whole, so a leave after it deletes the record at once.
 void test_a_join_over_an_include_record_and_a_listen_over_a_join(void)
 {
-    const uint32_t one[1] = {SRC_1};
-    uint8_t out[64];
+    const embed_u32 one[1] = {SRC_1};
+    embed_u8 out[64];
     Igmp.clear(work_a);
     listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, one, 1u);
-    write_into(work_a, out, sizeof out);
+    write_into(work_a, out, EMBED_SIZEOF(out));
     join_ok(work_a, GROUP_A, 0u, 0u, 0u);
     TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->send_v3);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_EXCLUDE, IDEMIP_IGMP_IO(work_a)->mode);
-    write_into(work_a, out, sizeof out);
+    write_into(work_a, out, EMBED_SIZEOF(out));
     check_record(out + 8, IDEMIP_IGMP_TO_EX, 0u, GROUP_A);
 
     join_ok(work_a, GROUP_A, 0u, 0u, 0u);
-    listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_EXCLUDE, NULL, 0u);
+    listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_EXCLUDE, EMBED_NULL, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
     leave_at(work_a, GROUP_A, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_IGMP_NON_MEMBER, IDEMIP_IGMP_IO(work_a)->state,
                                   "a listen left the count of two joins standing");
-    write_into(work_a, out, sizeof out);
+    write_into(work_a, out, EMBED_SIZEOF(out));
     check_record(out + 8, IDEMIP_IGMP_TO_IN, 0u, GROUP_A);
 }
 
@@ -1892,17 +1894,17 @@ void test_a_join_over_an_include_record_and_a_listen_over_a_join(void)
 void test_exclude_to_include_sends_to_in_with_the_list(void)
 {
     // Explicit cast narrows the read to its width.
-    const uint32_t one[1] = {SRC_1};
-    uint8_t out[64];
+    const embed_u32 one[1] = {SRC_1};
+    embed_u8 out[64];
     Igmp.clear(work_a);
     join_ok(work_a, GROUP_A, 0u, 0u, 0u);
     listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, one, 1u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
-    write_into(work_a, out, sizeof out);
-    TEST_ASSERT_EQUAL_size_t(20u, IDEMIP_IGMP_IO(work_a)->out_len);
+    write_into(work_a, out, EMBED_SIZEOF(out));
+    TEST_ASSERT_EQUAL_UINT(20u, IDEMIP_IGMP_IO(work_a)->out_len);
     check_record(out + 8, IDEMIP_IGMP_TO_IN, 1u, GROUP_A);
     TEST_ASSERT_EQUAL_HEX32(
-        SRC_1, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = out + 16, .width = MMGR_ENDIAN_32));
+        SRC_1, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = out + 16, .width = MMGR_ENDIAN_32));
 }
 
 // --- sec 5.2, reception of a Query -----------------------------------------
@@ -1914,8 +1916,8 @@ void test_exclude_to_include_sends_to_in_with_the_list(void)
 void test_a_v3_general_query_reports_every_record_of_its_interface(void)
 {
     // Explicit cast narrows the read to its width.
-    const uint32_t one[1] = {SRC_1};
-    uint8_t out[64];
+    const embed_u32 one[1] = {SRC_1};
+    embed_u8 out[64];
     Igmp.clear(work_a);
     join_ok(work_a, GROUP_A, 0u, 0u, 0u);
     listen_at(work_a, GROUP_B, 0u, IDEMIP_IGMP_INCLUDE, one, 1u);
@@ -1932,14 +1934,14 @@ void test_a_v3_general_query_reports_every_record_of_its_interface(void)
     tick_at(work_a, 60000u + MAXRESP_10S);
     TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_IGMP_IO(work_a)->expired);
     TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->send_v3);
-    write_into(work_a, out, sizeof out);
+    write_into(work_a, out, EMBED_SIZEOF(out));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_size_t(8u + 8u + 12u, IDEMIP_IGMP_IO(work_a)->out_len);
+    TEST_ASSERT_EQUAL_UINT(8u + 8u + 12u, IDEMIP_IGMP_IO(work_a)->out_len);
     check_report(out, 28u, 2u);
     check_record(out + 8, IDEMIP_IGMP_IS_EX, 0u, GROUP_A);
     check_record(out + 16, IDEMIP_IGMP_IS_IN, 1u, GROUP_B);
     TEST_ASSERT_EQUAL_HEX32(
-        SRC_1, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = out + 24, .width = MMGR_ENDIAN_32));
+        SRC_1, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = out + 24, .width = MMGR_ENDIAN_32));
 }
 
 // sec 5.2 item 1: "Multiple Current-State Records are packed into individual Report messages, to the
@@ -1947,7 +1949,7 @@ void test_a_v3_general_query_reports_every_record_of_its_interface(void)
 // write carries on. A buffer that holds none is ERR.
 void test_a_general_query_response_spans_reports_that_one_buffer_does_not_hold(void)
 {
-    uint8_t out[64];
+    embed_u8 out[64];
     Igmp.clear(work_a);
     join_ok(work_a, GROUP_A, 0u, 0u, 0u);
     join_ok(work_a, GROUP_B, 0u, 0u, 0u);
@@ -2019,7 +2021,7 @@ void test_a_sooner_general_query_response_covers_a_later_query(void)
 // expiry sends "a single Current-State Record", the group's filter mode and source list.
 void test_a_v3_group_specific_query_reports_the_one_record(void)
 {
-    uint8_t out[64];
+    embed_u8 out[64];
     Igmp.clear(work_a);
     join_ok(work_a, GROUP_A, 0u, 0u, 0u);
     join_ok(work_a, GROUP_B, 0u, 0u, 0u);
@@ -2032,8 +2034,8 @@ void test_a_v3_group_specific_query_reports_the_one_record(void)
     tick_at(work_a, 60000u + MAXRESP_1S);
     TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->send_v3);
     TEST_ASSERT_EQUAL_HEX32(GROUP_B, IDEMIP_IGMP_IO(work_a)->group);
-    write_into(work_a, out, sizeof out);
-    TEST_ASSERT_EQUAL_size_t(16u, IDEMIP_IGMP_IO(work_a)->out_len);
+    write_into(work_a, out, EMBED_SIZEOF(out));
+    TEST_ASSERT_EQUAL_UINT(16u, IDEMIP_IGMP_IO(work_a)->out_len);
     check_record(out + 8, IDEMIP_IGMP_IS_EX, 0u, GROUP_B);
 }
 
@@ -2043,9 +2045,9 @@ void test_a_v3_group_specific_query_reports_the_one_record(void)
 void test_a_source_specific_query_on_include_reports_the_intersection(void)
 {
     // Explicit cast narrows the read to its width.
-    const uint32_t both[2] = {SRC_1, SRC_2};
-    uint8_t queried[8];
-    uint8_t out[64];
+    const embed_u32 both[2] = {SRC_1, SRC_2};
+    embed_u8 queried[8];
+    embed_u8 out[64];
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = queried, .val = SRC_2, .width = MMGR_ENDIAN_32);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = queried + 4, .val = SRC_5, .width = MMGR_ENDIAN_32);
     Igmp.clear(work_a);
@@ -2056,11 +2058,11 @@ void test_a_source_specific_query_on_include_reports_the_intersection(void)
              .sources = queried);
     tick_at(work_a, 60000u + MAXRESP_1S);
     TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->send_v3);
-    write_into(work_a, out, sizeof out);
-    TEST_ASSERT_EQUAL_size_t(20u, IDEMIP_IGMP_IO(work_a)->out_len);
+    write_into(work_a, out, EMBED_SIZEOF(out));
+    TEST_ASSERT_EQUAL_UINT(20u, IDEMIP_IGMP_IO(work_a)->out_len);
     check_record(out + 8, IDEMIP_IGMP_IS_IN, 1u, GROUP_A);
     TEST_ASSERT_EQUAL_HEX32(
-        SRC_2, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = out + 16, .width = MMGR_ENDIAN_32));
+        SRC_2, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = out + 16, .width = MMGR_ENDIAN_32));
 
     query_at(.w = work_a, .group = GROUP_A, .max_resp_ms = MAXRESP_1S, .now_ms = 70000u, .v3 = EMBED_TRUE, .nsrc = 1u,
              .sources = queried + 4);
@@ -2073,8 +2075,8 @@ void test_a_source_specific_query_on_include_reports_the_intersection(void)
 // goes in the record.
 void test_a_source_specific_query_on_exclude_reports_every_queried_source(void)
 {
-    uint8_t queried[8];
-    uint8_t out[64];
+    embed_u8 queried[8];
+    embed_u8 out[64];
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = queried, .val = SRC_3, .width = MMGR_ENDIAN_32);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = queried + 4, .val = SRC_4, .width = MMGR_ENDIAN_32);
     Igmp.clear(work_a);
@@ -2084,8 +2086,8 @@ void test_a_source_specific_query_on_exclude_reports_every_queried_source(void)
     query_at(.w = work_a, .group = GROUP_A, .max_resp_ms = MAXRESP_1S, .now_ms = 60000u, .v3 = EMBED_TRUE, .nsrc = 2u,
              .sources = queried);
     tick_at(work_a, 60000u + MAXRESP_1S);
-    write_into(work_a, out, sizeof out);
-    TEST_ASSERT_EQUAL_size_t(24u, IDEMIP_IGMP_IO(work_a)->out_len);
+    write_into(work_a, out, EMBED_SIZEOF(out));
+    TEST_ASSERT_EQUAL_UINT(24u, IDEMIP_IGMP_IO(work_a)->out_len);
     check_record(out + 8, IDEMIP_IGMP_IS_IN, 2u, GROUP_A);
 }
 
@@ -2095,9 +2097,9 @@ void test_a_source_specific_query_on_exclude_reports_every_queried_source(void)
 // the whole record.
 void test_pending_source_queries_merge_and_a_group_query_clears_the_list(void)
 {
-    uint8_t queried[4u * (IDEMIP_IGMP_QUERY_SOURCES + 1u)];
-    uint8_t out[64];
-    for (uint32_t i = 0u; i <= IDEMIP_IGMP_QUERY_SOURCES; i++)
+    embed_u8 queried[4u * (IDEMIP_IGMP_QUERY_SOURCES + 1u)];
+    embed_u8 out[64];
+    for (embed_u32 i = 0u; i <= IDEMIP_IGMP_QUERY_SOURCES; i++)
     {
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = queried + (4u * i), .val = SRC_3 + i,
                    .width = MMGR_ENDIAN_32);
@@ -2112,7 +2114,7 @@ void test_pending_source_queries_merge_and_a_group_query_clears_the_list(void)
              .sources = queried + 4);
     tick_at(work_a, 60000u + MAXRESP_1S);
     TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->send_v3, "the earlier delay did not win");
-    write_into(work_a, out, sizeof out);
+    write_into(work_a, out, EMBED_SIZEOF(out));
     check_record(out + 8, IDEMIP_IGMP_IS_IN, 2u, GROUP_A);
 
     // A source queried twice is recorded once. A second Query that arrives after the pending deadline
@@ -2123,14 +2125,14 @@ void test_pending_source_queries_merge_and_a_group_query_clears_the_list(void)
              .sources = queried);
     tick_at(work_a, 66000u);
     TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->send_v3, "a passed deadline was moved later");
-    write_into(work_a, out, sizeof out);
+    write_into(work_a, out, EMBED_SIZEOF(out));
     check_record(out + 8, IDEMIP_IGMP_IS_IN, 1u, GROUP_A);
 
     // One queried source past the bound overflows the recorded list, which then reports the whole record.
     query_at(.w = work_a, .group = GROUP_A, .max_resp_ms = MAXRESP_1S, .now_ms = 70000u, .v3 = EMBED_TRUE,
              .nsrc = IDEMIP_IGMP_QUERY_SOURCES + 1u, .sources = queried);
     tick_at(work_a, 70000u + MAXRESP_1S);
-    write_into(work_a, out, sizeof out);
+    write_into(work_a, out, EMBED_SIZEOF(out));
     check_record(out + 8, IDEMIP_IGMP_IS_EX, 0u, GROUP_A);
 
     // A source query, then a Group-Specific Query, then another source query: the cleared list stays
@@ -2143,7 +2145,7 @@ void test_pending_source_queries_merge_and_a_group_query_clears_the_list(void)
              .sources = queried + 4);
     tick_at(work_a, 80000u + MAXRESP_1S);
     TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->send_v3);
-    write_into(work_a, out, sizeof out);
+    write_into(work_a, out, EMBED_SIZEOF(out));
     check_record(out + 8, IDEMIP_IGMP_IS_EX, 0u, GROUP_A);
 }
 
@@ -2151,9 +2153,9 @@ void test_pending_source_queries_merge_and_a_group_query_clears_the_list(void)
 // then has an empty IS_IN, and "no response is sent".
 void test_a_source_response_that_comes_out_empty_sends_nothing(void)
 {
-    const uint32_t one[1] = {SRC_1};
-    const uint32_t two[1] = {SRC_2};
-    uint8_t queried[4];
+    const embed_u32 one[1] = {SRC_1};
+    const embed_u32 two[1] = {SRC_2};
+    embed_u8 queried[4];
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = queried, .val = SRC_1, .width = MMGR_ENDIAN_32);
     Igmp.clear(work_a);
     listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, one, 1u);
@@ -2294,10 +2296,10 @@ void test_a_mode_change_cancels_every_pending_response(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_V2, IDEMIP_IGMP_IO(work_a)->version);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_DELAYING_MEMBER, state_of(work_a, GROUP_A, 0u));
 
-    uint8_t out[64];
-    write_into(work_a, out, sizeof out);
+    embed_u8 out[64];
+    write_into(work_a, out, EMBED_SIZEOF(out));
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_IGMP_IO(work_a)->status, "a cancelled Report was still owed");
-    for (uint32_t i = 0u; i < IDEMIP_IGMP_GROUPS - 1u; i++)
+    for (embed_u32 i = 0u; i < IDEMIP_IGMP_GROUPS - 1u; i++)
     {
         join_ok(work_a, GROUP_C + i, 0u, 0u, 0u);
     }
@@ -2316,8 +2318,8 @@ void test_a_mode_change_cancels_every_pending_response(void)
 // RFC 9776 sec 7.2.1: "This configuration option SHOULD be disabled by default."
 void test_the_igmpv2_mode_runs_igmpv2_over_every_query_and_listen(void)
 {
-    const uint32_t one[1] = {SRC_1};
-    const uint32_t two[1] = {SRC_2};
+    const embed_u32 one[1] = {SRC_1};
+    const embed_u32 two[1] = {SRC_2};
     clear_v2(work_a);
     listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, one, 1u);
     TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->send_report);
@@ -2333,11 +2335,11 @@ void test_the_igmpv2_mode_runs_igmpv2_over_every_query_and_listen(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_IGMP_V2, IDEMIP_IGMP_IO(work_a)->version,
                                   "an IGMPv3 Query sets no Querier Present timer");
-    const uint32_t deadline = deadline_of(work_a, GROUP_A, 0u);
+    const embed_u32 deadline = deadline_of(work_a, GROUP_A, 0u);
     TEST_ASSERT_GREATER_THAN_UINT32(1000u + MAXRESP_WIDEST, deadline);
     TEST_ASSERT_LESS_OR_EQUAL_UINT32(1000u + MAXRESP_V3_WIDEST, deadline);
 
-    listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, NULL, 0u);
+    listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, EMBED_NULL, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
     TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IGMP_IO(work_a)->send_leave, "the flag was clear, so no Leave");
     find_at(work_a, GROUP_A, 0u);
@@ -2370,9 +2372,9 @@ void test_an_older_report_does_not_suppress_an_igmpv3_response(void)
 // {S1} to {S1, S2} owes only S2.
 void test_a_source_the_retransmission_state_holds_needs_no_more_room(void)
 {
-    const uint32_t one[1] = {SRC_1};
-    const uint32_t two[1] = {SRC_2};
-    const uint32_t both[2] = {SRC_1, SRC_2};
+    const embed_u32 one[1] = {SRC_1};
+    const embed_u32 two[1] = {SRC_2};
+    const embed_u32 both[2] = {SRC_1, SRC_2};
     Igmp.clear(work_a);
     listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, one, 1u);
     listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, two, 1u);
@@ -2388,22 +2390,22 @@ void test_a_source_the_retransmission_state_holds_needs_no_more_room(void)
 // empty, that record is omitted".
 void test_a_change_that_only_drops_sources_sends_only_block(void)
 {
-    const uint32_t both[2] = {SRC_1, SRC_2};
+    const embed_u32 both[2] = {SRC_1, SRC_2};
     // Explicit cast narrows the read to its width.
-    const uint32_t one[1] = {SRC_1};
-    uint8_t out[64];
+    const embed_u32 one[1] = {SRC_1};
+    embed_u8 out[64];
     Igmp.clear(work_a);
     listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, both, 2u);
     tick_at(work_a, 50000u);
     listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, one, 1u);
     write_into(work_a, out, 16u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_IGMP_IO(work_a)->status, "the BLOCK record did not fit 16");
-    write_into(work_a, out, sizeof out);
-    TEST_ASSERT_EQUAL_size_t(20u, IDEMIP_IGMP_IO(work_a)->out_len);
+    write_into(work_a, out, EMBED_SIZEOF(out));
+    TEST_ASSERT_EQUAL_UINT(20u, IDEMIP_IGMP_IO(work_a)->out_len);
     check_report(out, 20u, 1u);
     check_record(out + 8, IDEMIP_IGMP_BLOCK, 1u, GROUP_A);
     TEST_ASSERT_EQUAL_HEX32(
-        SRC_2, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = out + 16, .width = MMGR_ENDIAN_32));
+        SRC_2, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = out + 16, .width = MMGR_ENDIAN_32));
 }
 
 // sec 5.1: a filter mode change owes Filter-Mode-Change records, and while it does, each report states
@@ -2411,31 +2413,31 @@ void test_a_change_that_only_drops_sources_sends_only_block(void)
 // Filter-Mode-Change records go.
 void test_a_source_change_during_a_filter_mode_change_waits_for_it(void)
 {
-    const uint32_t one[1] = {SRC_1};
+    const embed_u32 one[1] = {SRC_1};
     // Explicit cast narrows the read to its width.
-    const uint32_t two[1] = {SRC_2};
-    uint8_t out[64];
+    const embed_u32 two[1] = {SRC_2};
+    embed_u8 out[64];
     Igmp.clear(work_a);
     join_ok(work_a, GROUP_A, 0u, 0u, 0u);
     tick_at(work_a, 50000u);
     listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, one, 1u);
     listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, two, 1u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
-    write_into(work_a, out, sizeof out);
+    write_into(work_a, out, EMBED_SIZEOF(out));
     check_record(out + 8, IDEMIP_IGMP_TO_IN, 1u, GROUP_A);
     TEST_ASSERT_EQUAL_HEX32(
-        SRC_2, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = out + 16, .width = MMGR_ENDIAN_32));
+        SRC_2, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = out + 16, .width = MMGR_ENDIAN_32));
 
     // The Filter-Mode-Change records are spent, so the source counters run their full count of two.
     tick_at(work_a, 60000u);
     TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->send_v3);
-    write_into(work_a, out, sizeof out);
+    write_into(work_a, out, EMBED_SIZEOF(out));
     check_record(out + 8, IDEMIP_IGMP_ALLOW, 1u, GROUP_A);
     TEST_ASSERT_EQUAL_HEX32(
-        SRC_2, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = out + 16, .width = MMGR_ENDIAN_32));
+        SRC_2, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = out + 16, .width = MMGR_ENDIAN_32));
     check_record(out + 20, IDEMIP_IGMP_BLOCK, 1u, GROUP_A);
     TEST_ASSERT_EQUAL_HEX32(
-        SRC_1, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = out + 28, .width = MMGR_ENDIAN_32));
+        SRC_1, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = out + 28, .width = MMGR_ENDIAN_32));
     tick_at(work_a, 70000u);
     TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->send_v3, "the source counters did not wait");
     tick_at(work_a, 80000u);
@@ -2518,7 +2520,7 @@ void test_a_passed_igmpv2_timer_is_kept_by_a_later_query(void)
 {
     clear_v2(work_a);
     join_ok(work_a, GROUP_A, 0u, 0u, 0u);
-    const uint32_t deadline = deadline_of(work_a, GROUP_A, 0u);
+    const embed_u32 deadline = deadline_of(work_a, GROUP_A, 0u);
     query_at(.w = work_a, .general = EMBED_TRUE, .max_resp_ms = MAXRESP_1S, .now_ms = 20000u, .rand = 7u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT32(deadline, deadline_of(work_a, GROUP_A, 0u));
@@ -2530,14 +2532,14 @@ void test_a_passed_igmpv2_timer_is_kept_by_a_later_query(void)
 // nothing changes, so a retry with room writes the same Report.
 void test_a_write_without_room_is_refused_and_the_retry_writes_it(void)
 {
-    const uint32_t both[2] = {SRC_1, SRC_2};
-    uint8_t out[64];
+    const embed_u32 both[2] = {SRC_1, SRC_2};
+    embed_u8 out[64];
     Igmp.clear(work_a);
-    write_into(work_a, out, sizeof out);
+    write_into(work_a, out, EMBED_SIZEOF(out));
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IGMP_IO(work_a)->status);
 
     listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, both, 2u);
-    write_into(work_a, NULL, sizeof out);
+    write_into(work_a, EMBED_NULL, EMBED_SIZEOF(out));
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IGMP_IO(work_a)->status);
     write_into(work_a, out, 7u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IGMP_IO(work_a)->status);
@@ -2573,21 +2575,21 @@ void test_a_write_without_room_is_refused_and_the_retry_writes_it(void)
 // that fall within the SSM address range."
 void test_rfc4604_a_listen_with_no_source_is_refused_in_the_ssm_range(void)
 {
-    static const uint32_t in_range[] = {0xE8000001u, SSM_GROUP, 0xE8FFFFFFu};
-    static const uint32_t outside[] = {0xE7FFFFFFu, 0xE9000000u};
-    static const uint32_t sources[] = {SRC_1};
+    static const embed_u32 in_range[] = {0xE8000001u, SSM_GROUP, 0xE8FFFFFFu};
+    static const embed_u32 outside[] = {0xE7FFFFFFu, 0xE9000000u};
+    static const embed_u32 sources[] = {SRC_1};
     const IdemIpStatus want = IDEMIP_ENABLE_SSM ? IDEMIP_ERR : IDEMIP_OK;
-    for (size_t i = 0u; i < sizeof in_range / sizeof in_range[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(in_range) / EMBED_SIZEOF(in_range[0]); i++)
     {
         Igmp.clear(work_a);
         join_at(work_a, in_range[i], 0u, 0u, 1u);
         TEST_ASSERT_EQUAL_INT_MESSAGE(want, IDEMIP_IGMP_IO(work_a)->status, "a join with no source");
         TEST_ASSERT_EQUAL_INT(!IDEMIP_ENABLE_SSM, IDEMIP_IGMP_IO(work_a)->send_v3);
         Igmp.clear(work_a);
-        listen_at(work_a, in_range[i], 0u, IDEMIP_IGMP_EXCLUDE, NULL, 0u);
+        listen_at(work_a, in_range[i], 0u, IDEMIP_IGMP_EXCLUDE, EMBED_NULL, 0u);
         TEST_ASSERT_EQUAL_INT_MESSAGE(want, IDEMIP_IGMP_IO(work_a)->status, "a listen in EXCLUDE mode");
     }
-    for (size_t i = 0u; i < sizeof outside / sizeof outside[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(outside) / EMBED_SIZEOF(outside[0]); i++)
     {
         Igmp.clear(work_a);
         join_ok(work_a, outside[i], 0u, 0u, 1u);
@@ -2634,18 +2636,18 @@ void test_rfc9776_an_older_query_is_reported_for_the_log(void)
 // keeps the option.
 void test_rfc9776_the_host_compatibility_mode_can_be_disabled(void)
 {
-    static const uint32_t sources[] = {SRC_1};
-    uint8_t out[64];
+    static const embed_u32 sources[] = {SRC_1};
+    embed_u8 out[64];
     IDEMIP_IGMP_IO(work_a)->compat_off = EMBED_TRUE;
     Igmp.clear(work_a);
     listen_at(work_a, SSM_GROUP, 0u, IDEMIP_IGMP_INCLUDE, sources, 1u);
-    for (uint32_t now_ms = 0u; now_ms < 50000u; now_ms += 10000u)
+    for (embed_u32 now_ms = 0u; now_ms < 50000u; now_ms += 10000u)
     {
         tick_at(work_a, now_ms);
     }
     for (int v1 = 0; v1 < 2; v1++)
     {
-        const uint32_t now_ms = 60000u + ((uint32_t)v1 * 60000u);
+        const embed_u32 now_ms = 60000u + ((embed_u32)v1 * 60000u);
         query_at(.w = work_a, .general = EMBED_TRUE, .max_resp_ms = v1 ? 0u : MAXRESP_10S, .now_ms = now_ms,
                  .rand = 0x1234567u, .v1 = (embed_bool)v1);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
@@ -2654,7 +2656,7 @@ void test_rfc9776_the_host_compatibility_mode_can_be_disabled(void)
         TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->ssm_older);
         tick_at(work_a, now_ms + MAXRESP_10S);
         TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->send_v3, "no IGMPv3 response");
-        write_into(work_a, out, sizeof out);
+        write_into(work_a, out, EMBED_SIZEOF(out));
         check_report(out, IDEMIP_IGMP_IO(work_a)->out_len, 1u);
         check_record(out + 8, IDEMIP_IGMP_IS_IN, 1u, SSM_GROUP);
 #else
@@ -2669,11 +2671,11 @@ void test_rfc9776_the_host_compatibility_mode_can_be_disabled(void)
 // the host answer the older Query for the group.
 void test_rfc4604_an_older_report_does_not_suppress_the_record_of_a_channel(void)
 {
-    static const uint32_t sources[] = {SRC_1};
-    uint8_t out[64];
+    static const embed_u32 sources[] = {SRC_1};
+    embed_u8 out[64];
     Igmp.clear(work_a);
     listen_at(work_a, SSM_GROUP, 0u, IDEMIP_IGMP_INCLUDE, sources, 1u);
-    for (uint32_t now_ms = 0u; now_ms < 50000u; now_ms += 10000u)
+    for (embed_u32 now_ms = 0u; now_ms < 50000u; now_ms += 10000u)
     {
         tick_at(work_a, now_ms);
     }
@@ -2681,7 +2683,7 @@ void test_rfc4604_an_older_report_does_not_suppress_the_record_of_a_channel(void
     report_at(work_a, SSM_GROUP, 0u);
     tick_at(work_a, 60000u + MAXRESP_1S);
     TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->send_v3, "the older Report suppressed the record");
-    write_into(work_a, out, sizeof out);
+    write_into(work_a, out, EMBED_SIZEOF(out));
     check_record(out + 8, IDEMIP_IGMP_IS_IN, 1u, SSM_GROUP);
 }
 
@@ -2692,7 +2694,7 @@ void test_rfc4604_an_older_report_does_not_suppress_the_record_of_a_channel(void
 // low three bits.
 void test_the_query_fields_decode_as_sec_4_1_prints(void)
 {
-    uint8_t m[16] = {0x11u, 100u, 0u, 0u, 0u, 0u, 0u, 0u, 0xFAu, 125u, 0x00u, 0x01u, 10u, 0u, 0u, 1u};
+    embed_u8 m[16] = {0x11u, 100u, 0u, 0u, 0u, 0u, 0u, 0u, 0xFAu, 125u, 0x00u, 0x01u, 10u, 0u, 0u, 1u};
     TEST_ASSERT_EQUAL_UINT32(10000u, IgmpMsg.max_resp_ms(m));
     TEST_ASSERT_EQUAL_UINT8(2u, IgmpMsg.qrv(m));
     TEST_ASSERT_EQUAL_UINT32(125u, IgmpMsg.qqi_s(m));
@@ -2705,7 +2707,7 @@ void test_the_query_fields_decode_as_sec_4_1_prints(void)
     TEST_ASSERT_EQUAL_UINT32(0x10u << 3, IgmpMsg.qqi_s(m));
 }
 
-static uint32_t wait_at(uint32_t now_ms)
+static embed_u32 wait_at(embed_u32 now_ms)
 {
     IDEMIP_IGMP_IO(work_a)->tick_args.now_ms = now_ms;
     Igmp.wait(work_a);
@@ -2715,10 +2717,10 @@ static uint32_t wait_at(uint32_t now_ms)
 
 // Go from wait to wait until no timer runs. A tick one millisecond before the end of a wait finds nothing, and the tick
 // at its end does. @return the timers that fired
-static unsigned from_wait_to_wait(uint32_t now_ms)
+static unsigned from_wait_to_wait(embed_u32 now_ms)
 {
     unsigned fired = 0u;
-    for (uint32_t until = wait_at(now_ms); until != IDEMIP_TIMEOUT_FOREVER; until = wait_at(now_ms))
+    for (embed_u32 until = wait_at(now_ms); until != IDEMIP_TIMEOUT_FOREVER; until = wait_at(now_ms))
     {
         TEST_ASSERT_LESS_THAN_UINT_MESSAGE(40u, fired, "the timers do not end");
         if (until != 0u)
@@ -2738,7 +2740,7 @@ static unsigned from_wait_to_wait(uint32_t now_ms)
 // The timers of RFC 9776 sec 5.1, sec 5.2 and sec 7.2.1, and the delay of RFC 2236 sec 3: the wait names each one.
 void test_the_wait_reaches_each_timer(void)
 {
-    Igmp.wait(NULL);
+    Igmp.wait(EMBED_NULL);
     Igmp.wait(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_IGMP_IO(work_a)->status, "no clear ran");
     Igmp.clear(work_a);

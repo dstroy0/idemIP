@@ -21,7 +21,7 @@ int UnityTestMatches(void)
 {
     // cellul loads the last word of a text whole, so these two have room for it. Unity has the name of the case, and
     // the load of its last word stays in the aligned word that has its end.
-    static const char variable[sizeof("IDEMIP_CASE") + MMGR_SWAR_BYTES - 1u] = "IDEMIP_CASE";
+    static const char variable[EMBED_SIZEOF("IDEMIP_CASE") + MMGR_SWAR_BYTES - 1u] = "IDEMIP_CASE";
     static char wanted[NAME_MAX_BYTES + MMGR_SWAR_BYTES];
     if (idemip_os_variable(variable, wanted, NAME_MAX_BYTES) < 0)
     {

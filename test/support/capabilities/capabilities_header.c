@@ -6,13 +6,15 @@
 
 #include "src/idemip_config.h"
 
-#if !defined(IDEMIP_ENABLE_ETHERNET) || !defined(IDEMIP_ENABLE_IPV4) || !defined(IDEMIP_ENABLE_IPV6) ||               \
+#if !defined(IDEMIP_ENABLE_ETHERNET) || !defined(IDEMIP_ENABLE_IPV4) || !defined(IDEMIP_ENABLE_IPV6) ||                \
     !defined(IDEMIP_ENABLE_TCP) || !defined(IDEMIP_ENABLE_UDP)
 #error "idemip_config.h did not read idemip_capabilities.h"
 #endif
 
-_Static_assert(IDEMIP_ENABLE_IPV4 == 1 && IDEMIP_ENABLE_IPV6 == 0, "the IP capabilities are not the ones the header gives");
-_Static_assert(IDEMIP_ENABLE_TCP == 1 && IDEMIP_ENABLE_UDP == 0, "the transport capabilities are not the ones the header gives");
+_Static_assert(IDEMIP_ENABLE_IPV4 == 1 && IDEMIP_ENABLE_IPV6 == 0,
+               "the IP capabilities are not the ones the header gives");
+_Static_assert(IDEMIP_ENABLE_TCP == 1 && IDEMIP_ENABLE_UDP == 0,
+               "the transport capabilities are not the ones the header gives");
 
 // One object. The translation unit is thus not empty.
 const unsigned idemip_capabilities_header_timeouts = IDEMIP_TIMEOUTS;

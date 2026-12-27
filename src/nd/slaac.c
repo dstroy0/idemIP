@@ -36,41 +36,41 @@ typedef struct
     embed_stored_u64 valid_at;
     embed_stored_u64 preferred_at;
     embed_stored_u64 created_at;
-    uint8_t addr[IDEMIP_IP6_ADDR_LEN];
-    uint32_t desync_s;
-    uint8_t prefix_len;
+    embed_u8 addr[IDEMIP_IP6_ADDR_LEN];
+    embed_u32 desync_s;
+    embed_u8 prefix_len;
     IdemIpSlaacAddrState state;
     embed_bool valid_infinite;
     embed_bool preferred_infinite;
     embed_bool used;
     embed_bool temporary;
     embed_bool regen;
-    uint8_t pad[(1u << IDEMIP_SLAAC_ENTRY_SHIFT) -
-                ((3u * sizeof(IdemIpMs)) + IDEMIP_IP6_ADDR_LEN + 4u + 2u + (5u * sizeof(embed_bool)))];
+    embed_u8 pad[(1u << IDEMIP_SLAAC_ENTRY_SHIFT) -
+                 ((3u * EMBED_SIZEOF(IdemIpMs)) + IDEMIP_IP6_ADDR_LEN + 4u + 2u + (5u * EMBED_SIZEOF(embed_bool)))];
 } SlaacEntry;
 
 // The running context: the mark clear leaves, and the two readings that carry the caller's 32-bit
 // millisecond clock across its wrap onto the one every deadline sits on.
 typedef struct
 {
-    uint32_t ready;
-    uint32_t tick_ms;
-    uint32_t tick_hi;
+    embed_u32 ready;
+    embed_u32 tick_ms;
+    embed_u32 tick_hi;
 } SlaacCtx;
 
 // Where this unit's context sits, as a compile-time fact: on the alignment, and inside what
 // holds it. common.h's IDEMIP_ASSERT_REGION states both.
-IDEMIP_ASSERT_REGION(IDEMIP_SLAAC_OFF_CTX, sizeof(SlaacCtx), IDEMIP_SLAAC_OFF_ENTRIES, "slaac's context");
+IDEMIP_ASSERT_REGION(IDEMIP_SLAAC_OFF_CTX, EMBED_SIZEOF(SlaacCtx), IDEMIP_SLAAC_OFF_ENTRIES, "slaac's context");
 
 // An index is (i << SHIFT), so each entry is exactly its width.
-EMBED_STATIC_ASSERT(sizeof(SlaacEntry) == (1u << IDEMIP_SLAAC_ENTRY_SHIFT),
+EMBED_STATIC_ASSERT(EMBED_SIZEOF(SlaacEntry) == (1u << IDEMIP_SLAAC_ENTRY_SHIFT),
                     "a SLAAC entry must be 1 << IDEMIP_SLAAC_ENTRY_SHIFT wide");
 
 // The caller's borrow, split: the operand block, the context, then the list. slaac.h publishes the
 // offsets; these two asserts prove the span covers them before anything runs. The first keeps the
 // context inside the region ahead of the list, the second the whole map inside the borrow.
 EMBED_STATIC_ASSERT(
-    IDEMIP_SLAAC_OFF_CTX + sizeof(SlaacCtx) <= IDEMIP_SLAAC_OFF_ENTRIES,
+    IDEMIP_SLAAC_OFF_CTX + EMBED_SIZEOF(SlaacCtx) <= IDEMIP_SLAAC_OFF_ENTRIES,
     "IDEMIP_SLAAC_CTX_BYTES is short of the operand block and the context - raise it in idemip_config.h");
 EMBED_STATIC_ASSERT(IDEMIP_SLAAC_OFF_END <= IDEMIP_SLAAC_BORROW,
                     "IDEMIP_SLAAC_BORROW is short of the map - raise IDEMIP_SLAAC_CTX_BYTES in idemip_config.h");
@@ -82,13 +82,13 @@ EMBED_STATIC_ASSERT(IDEMIP_SLAAC_ADDR_FREE == 0, "IDEMIP_SLAAC_ADDR_FREE must be
 #define SLAAC_IO(w) IDEMIP_SLAAC_IO(w)
 #define SLAAC_CTX(w) ((SlaacCtx *)(void *)((w) + IDEMIP_SLAAC_OFF_CTX))
 #define SLAAC_AT(w, i)                                                                                                 \
-    ((SlaacEntry *)(void *)((w) + IDEMIP_SLAAC_OFF_ENTRIES + ((size_t)(i) << IDEMIP_SLAAC_ENTRY_SHIFT)))
+    ((SlaacEntry *)(void *)((w) + IDEMIP_SLAAC_OFF_ENTRIES + ((embed_word)(i) << IDEMIP_SLAAC_ENTRY_SHIFT)))
 
 // Octets the context and the list span, which is what clear zeroes.
-#define SLAAC_STATE_BYTES ((size_t)IDEMIP_SLAAC_OFF_END - (size_t)IDEMIP_SLAAC_OFF_CTX)
+#define SLAAC_STATE_BYTES ((embed_word)IDEMIP_SLAAC_OFF_END - (embed_word)IDEMIP_SLAAC_OFF_CTX)
 
 // The count as the octet an index is compared against.
-#define SLAAC_ENTRIES ((uint8_t)IDEMIP_IP6_ADDRESSES)
+#define SLAAC_ENTRIES ((embed_u8)IDEMIP_IP6_ADDRESSES)
 
 // A deadline is one absolute millisecond on the 64-bit clock, so every finite value RFC 4861 sec
 // 4.6.2's 32-bit seconds fields can name is representable and none is held at a bound.
@@ -102,36 +102,36 @@ EMBED_STATIC_ASSERT(IDEMIP_SLAAC_ADDR_FREE == 0, "IDEMIP_SLAAC_ADDR_FREE must be
 #define SLAAC_ADDR_BITS 128u
 
 // A borrow clear has not run on holds no mark, so every entry but clear refuses it.
-static embed_bool slaac_ready(uint8_t *work)
+static embed_bool slaac_ready(embed_u8 *work)
 {
     return (embed_bool)(SLAAC_CTX(work)->ready == SLAAC_READY);
 }
 
 // --- addresses -------------------------------------------------------------
 
-static embed_bool slaac_addr_eq(const uint8_t *a, const uint8_t *b)
+static embed_bool slaac_addr_eq(const embed_u8 *a, const embed_u8 *b)
 {
     return (idemip_bytes_eq(a, b, IDEMIP_IP6_ADDR_LEN));
 }
 
 // sec 5.5.3 (d): "equal" over the first @p len bits. The (len >> 3) whole octets compare exactly, and
 // the remaining (len & 7) bits compare under a mask of that many leading bits.
-static embed_bool slaac_prefix_eq(const uint8_t *a, const uint8_t *b, uint8_t len)
+static embed_bool slaac_prefix_eq(const embed_u8 *a, const embed_u8 *b, embed_u8 len)
 {
-    size_t whole = (size_t)(len >> 3);
-    uint8_t bits = (uint8_t)(len & 7u);
+    embed_word whole = (embed_word)(len >> 3);
+    embed_u8 bits = (embed_u8)(len & 7u);
     if (whole != 0u && !idemip_bytes_eq(a, b, whole))
     {
         return EMBED_FALSE;
     }
     if (bits != 0u)
     {
-        uint8_t mask = (uint8_t)(0xFFu << (8u - bits));
+        embed_u8 mask = (embed_u8)(0xFFu << (8u - bits));
         // Not measured on the equal arm: the only length in the list that is not whole octets is the
         // link-local prefix's ten bits, and a prefix equal to that one over those bits is the
         // link-local prefix - which sec 5.5.3 (b) has already silently ignored before the list is
         // walked. It is written because the walk compares whatever length it is handed.
-        if ((uint8_t)((a[whole] ^ b[whole]) & mask) != 0u) // GCOVR_EXCL_BR_LINE
+        if ((embed_u8)((a[whole] ^ b[whole]) & mask) != 0u) // GCOVR_EXCL_BR_LINE
         {
             return EMBED_FALSE;
         }
@@ -140,23 +140,23 @@ static embed_bool slaac_prefix_eq(const uint8_t *a, const uint8_t *b, uint8_t le
 }
 
 // RFC 4291 sec 2.5.6: the first ten bits of a link-local address are 1111111010.
-static embed_bool slaac_is_link_local(const uint8_t *addr)
+static embed_bool slaac_is_link_local(const embed_u8 *addr)
 {
-    return (embed_bool)(addr[0] == 0xFEu && (uint8_t)(addr[1] & 0xC0u) == 0x80u);
+    return (embed_bool)(addr[0] == 0xFEu && (embed_u8)(addr[1] & 0xC0u) == 0x80u);
 }
 
 // sec 5.3 step 3 and sec 5.5.3 (d): "the right-most N bits of the address are replaced by the
 // interface identifier". N arrives in octets, so the identifier lands at (16 - (N >> 3)).
-static void slaac_place_iid(uint8_t *out, const uint8_t *iid, uint8_t iid_bits)
+static void slaac_place_iid(embed_u8 *out, const embed_u8 *iid, embed_u8 iid_bits)
 {
-    size_t octets = (size_t)(iid_bits >> 3);
+    embed_word octets = (embed_word)(iid_bits >> 3);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = out + (IDEMIP_IP6_ADDR_LEN - octets), .at = iid, .size = octets);
 }
 
 // The left-most bits are the link-local prefix that RFC 4291 sec 2.5.6 gives as FE80::/10. RFC 4862 sec 5.3: "the
 // bits in the address to the right of the link-local prefix are set to all zeroes", and the
 // right-most N bits are the interface identifier.
-static void slaac_form_link_local(uint8_t *out, const uint8_t *iid, uint8_t iid_bits)
+static void slaac_form_link_local(embed_u8 *out, const embed_u8 *iid, embed_u8 iid_bits)
 {
     mmgr_buf_zero(out, IDEMIP_IP6_ADDR_LEN);
     out[0] = 0xFEu;
@@ -166,11 +166,11 @@ static void slaac_form_link_local(uint8_t *out, const uint8_t *iid, uint8_t iid_
 
 // sec 5.5.3 (d): the link prefix over 128 - N bits, then the interface identifier over N. The sum is
 // exactly 128, checked by the caller, so the prefix octets and the identifier octets meet with no gap.
-static void slaac_form_global(uint8_t *out, const uint8_t *prefix, uint8_t prefix_len, const uint8_t *iid,
-                              uint8_t iid_bits)
+static void slaac_form_global(embed_u8 *out, const embed_u8 *prefix, embed_u8 prefix_len, const embed_u8 *iid,
+                              embed_u8 iid_bits)
 {
     mmgr_buf_zero(out, IDEMIP_IP6_ADDR_LEN);
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = out, .at = prefix, .size = (size_t)(prefix_len >> 3));
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = out, .at = prefix, .size = (embed_word)(prefix_len >> 3));
     slaac_place_iid(out, iid, iid_bits);
 }
 
@@ -178,12 +178,12 @@ static void slaac_form_global(uint8_t *out, const uint8_t *prefix, uint8_t prefi
 // fails and manual configuration is required." The identifier arrives as whole octets, so a length
 // that is not a multiple of eight cannot be laid into an address held as octets. RFC 2464 sec 4 fixes
 // N at 64 for Ethernet, and this stack's link layer is Ethernet II.
-static embed_bool slaac_iid_ok(const uint8_t *iid, uint8_t iid_bits, uint8_t prefix_len)
+static embed_bool slaac_iid_ok(const embed_u8 *iid, embed_u8 iid_bits, embed_u8 prefix_len)
 {
     // The identifier is whole octets and the two lengths sum to 128 at most, so the octets of the two fit in the
     // address.
-    return (embed_bool)(iid != NULL && iid_bits != 0u && (uint8_t)(iid_bits & 7u) == 0u &&
-                        (uint32_t)prefix_len + (uint32_t)iid_bits <= SLAAC_ADDR_BITS);
+    return (embed_bool)(iid != EMBED_NULL && iid_bits != 0u && (embed_u8)(iid_bits & 7u) == 0u &&
+                        (embed_u32)prefix_len + (embed_u32)iid_bits <= SLAAC_ADDR_BITS);
 }
 
 // --- the clock -------------------------------------------------------------
@@ -203,9 +203,9 @@ static IdemIpMs slaac_remaining(IdemIpMs now, IdemIpMs deadline)
 
 // --- the list --------------------------------------------------------------
 
-static uint8_t slaac_find_addr(uint8_t *work, const uint8_t *addr)
+static embed_u8 slaac_find_addr(embed_u8 *work, const embed_u8 *addr)
 {
-    for (uint8_t i = 0; i < SLAAC_ENTRIES; i++)
+    for (embed_u8 i = 0; i < SLAAC_ENTRIES; i++)
     {
         const SlaacEntry *e = SLAAC_AT(work, i);
         if (e->used && slaac_addr_eq(e->addr, addr))
@@ -213,11 +213,11 @@ static uint8_t slaac_find_addr(uint8_t *work, const uint8_t *addr)
             return i;
         }
     }
-    return (uint8_t)IDEMIP_SLAAC_NONE;
+    return (embed_u8)IDEMIP_SLAAC_NONE;
 }
 
 // An entry holds an address on the prefix: the same prefix length and the same leading bits.
-static embed_bool slaac_on_prefix(const SlaacEntry *e, const uint8_t *prefix, uint8_t prefix_len)
+static embed_bool slaac_on_prefix(const SlaacEntry *e, const embed_u8 *prefix, embed_u8 prefix_len)
 {
     return (embed_bool)(e->used && e->prefix_len == prefix_len && slaac_prefix_eq(e->addr, prefix, prefix_len));
 }
@@ -226,9 +226,9 @@ static embed_bool slaac_on_prefix(const SlaacEntry *e, const uint8_t *prefix, ui
 // already in the list", which is the same prefix length and the same leading bits. That is the
 // stable address of the prefix. The temporary addresses on it follow it, and RFC 8981 sec 3.4 step 1
 // adjusts them separately.
-static uint8_t slaac_find_prefix(uint8_t *work, const uint8_t *prefix, uint8_t prefix_len)
+static embed_u8 slaac_find_prefix(embed_u8 *work, const embed_u8 *prefix, embed_u8 prefix_len)
 {
-    for (uint8_t i = 0; i < SLAAC_ENTRIES; i++)
+    for (embed_u8 i = 0; i < SLAAC_ENTRIES; i++)
     {
         const SlaacEntry *e = SLAAC_AT(work, i);
         if (!e->temporary && slaac_on_prefix(e, prefix, prefix_len))
@@ -236,14 +236,14 @@ static uint8_t slaac_find_prefix(uint8_t *work, const uint8_t *prefix, uint8_t p
             return i;
         }
     }
-    return (uint8_t)IDEMIP_SLAAC_NONE;
+    return (embed_u8)IDEMIP_SLAAC_NONE;
 }
 
 // RFC 8981 sec 3.5: "at most one temporary address per prefix should be in a nondeprecated state at
 // any given time on a given interface". This finds that one.
-static embed_bool slaac_has_preferred_temporary(uint8_t *work, const uint8_t *prefix, uint8_t prefix_len)
+static embed_bool slaac_has_preferred_temporary(embed_u8 *work, const embed_u8 *prefix, embed_u8 prefix_len)
 {
-    for (uint8_t i = 0; i < SLAAC_ENTRIES; i++)
+    for (embed_u8 i = 0; i < SLAAC_ENTRIES; i++)
     {
         const SlaacEntry *e = SLAAC_AT(work, i);
         if (e->temporary && e->state == IDEMIP_SLAAC_ADDR_PREFERRED && slaac_on_prefix(e, prefix, prefix_len))
@@ -254,22 +254,22 @@ static embed_bool slaac_has_preferred_temporary(uint8_t *work, const uint8_t *pr
     return EMBED_FALSE;
 }
 
-static uint8_t slaac_free_slot(uint8_t *work)
+static embed_u8 slaac_free_slot(embed_u8 *work)
 {
-    for (uint8_t i = 0; i < SLAAC_ENTRIES; i++)
+    for (embed_u8 i = 0; i < SLAAC_ENTRIES; i++)
     {
         if (!SLAAC_AT(work, i)->used)
         {
             return i;
         }
     }
-    return (uint8_t)IDEMIP_SLAAC_NONE;
+    return (embed_u8)IDEMIP_SLAAC_NONE;
 }
 
-static uint8_t slaac_count(uint8_t *work)
+static embed_u8 slaac_count(embed_u8 *work)
 {
-    uint8_t n = 0u;
-    for (uint8_t i = 0; i < SLAAC_ENTRIES; i++)
+    embed_u8 n = 0u;
+    for (embed_u8 i = 0; i < SLAAC_ENTRIES; i++)
     {
         if (SLAAC_AT(work, i)->used)
         {
@@ -283,10 +283,10 @@ static uint8_t slaac_count(uint8_t *work)
 // did.
 static void slaac_clear_results(SlaacIo *io)
 {
-    mmgr_buf_zero(io->addr, sizeof io->addr);
+    mmgr_buf_zero(io->addr, EMBED_SIZEOF(io->addr));
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &io->valid_at, .count = 0u);
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &io->preferred_at, .count = 0u);
-    io->entry = (uint8_t)IDEMIP_SLAAC_NONE;
+    io->entry = (embed_u8)IDEMIP_SLAAC_NONE;
     io->state = IDEMIP_SLAAC_ADDR_FREE;
     io->prefix_len = 0u;
     io->addresses = 0u;
@@ -305,7 +305,7 @@ static void slaac_clear_results(SlaacIo *io)
 
 // One entry, into the result members of the operand block. The address is copied rather than pointed
 // at, so an invalidated one is still readable after its slot is freed.
-static void slaac_publish(uint8_t *work, uint8_t index)
+static void slaac_publish(embed_u8 *work, embed_u8 index)
 {
     SlaacIo *io = SLAAC_IO(work);
     const SlaacEntry *e = SLAAC_AT(work, index);
@@ -329,7 +329,7 @@ static void slaac_publish(uint8_t *work, uint8_t index)
 // Lifetime in the received Prefix Information option, regardless of whether the valid lifetime is also
 // reset or ignored". A preferred lifetime of zero deprecates the address at once, sec 5.5.4 making an
 // address deprecated "when its preferred lifetime expires".
-static void slaac_set_preferred(SlaacEntry *e, IdemIpMs now, uint32_t preferred_s)
+static void slaac_set_preferred(SlaacEntry *e, IdemIpMs now, embed_u32 preferred_s)
 {
     e->preferred_infinite = (embed_bool)(preferred_s == IDEMIP_SLAAC_LIFETIME_INFINITE);
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &e->preferred_at,
@@ -337,7 +337,7 @@ static void slaac_set_preferred(SlaacEntry *e, IdemIpMs now, uint32_t preferred_
     e->state = (preferred_s != 0u) ? IDEMIP_SLAAC_ADDR_PREFERRED : IDEMIP_SLAAC_ADDR_DEPRECATED;
 }
 
-static void slaac_set_valid(SlaacEntry *e, IdemIpMs now, uint32_t valid_s)
+static void slaac_set_valid(SlaacEntry *e, IdemIpMs now, embed_u32 valid_s)
 {
     e->valid_infinite = (embed_bool)(valid_s == IDEMIP_SLAAC_LIFETIME_INFINITE);
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &e->valid_at,
@@ -361,7 +361,8 @@ static void slaac_set_valid(SlaacEntry *e, IdemIpMs now, uint32_t valid_s)
  * RemainingLifetime is neither less than the received lifetime nor at or under 2 hours, so it takes
  * rule 1 or rule 3.
  */
-static void slaac_two_hour_rule(uint8_t *work, SlaacEntry *e, IdemIpMs now, uint32_t valid_s, embed_bool authenticated)
+static void slaac_two_hour_rule(embed_u8 *work, SlaacEntry *e, IdemIpMs now, embed_u32 valid_s,
+                                embed_bool authenticated)
 {
     SlaacIo *io = SLAAC_IO(work);
     embed_bool received_infinite = (embed_bool)(valid_s == IDEMIP_SLAAC_LIFETIME_INFINITE);
@@ -437,10 +438,10 @@ static void slaac_cap(SlaacEntry *e, IdemIpMs now)
 // RFC 8981 sec 3.4 step 1: "Process the Prefix Information option as specified in [RFC4862],
 // adjusting the lifetimes of existing temporary addresses". Each temporary address on the prefix takes
 // the option as sec 5.5.3 (e) gives it, then the bound of step 2.
-static void slaac_adjust_temporaries(uint8_t *work, IdemIpMs now)
+static void slaac_adjust_temporaries(embed_u8 *work, IdemIpMs now)
 {
     const SlaacPrefixArgs *a = &SLAAC_IO(work)->prefix_args;
-    for (uint8_t i = 0; i < SLAAC_ENTRIES; i++)
+    for (embed_u8 i = 0; i < SLAAC_ENTRIES; i++)
     {
         SlaacEntry *e = SLAAC_AT(work, i);
         if (!e->temporary || !slaac_on_prefix(e, a->prefix, a->prefix_len))
@@ -469,7 +470,7 @@ static IdemIpMs slaac_lower(embed_bool infinite, IdemIpMs now, IdemIpMs deadline
 
 // The context and the list, zeroed, then the mark. A zeroed slot is IDEMIP_SLAAC_ADDR_FREE and holds
 // no address. The operand block is the caller's and is left as it stands.
-void idemip_slaac_clear(uint8_t *work)
+void idemip_slaac_clear(embed_u8 *work)
 {
     if (!work)
     {
@@ -483,7 +484,7 @@ void idemip_slaac_clear(uint8_t *work)
 // sec 5.3: "A node forms a link-local address whenever an interface becomes enabled", and that
 // address "has an infinite preferred and valid lifetime; it is never timed out". An address already in
 // the list is reported rather than added twice.
-void idemip_slaac_link_local(uint8_t *work)
+void idemip_slaac_link_local(embed_u8 *work)
 {
     if (!work)
     {
@@ -498,15 +499,15 @@ void idemip_slaac_link_local(uint8_t *work)
         return;
     }
     slaac_form_link_local(io->addr, io->link_local_args.iid, io->link_local_args.iid_bits);
-    uint8_t index = slaac_find_addr(work, io->addr);
-    if (index != (uint8_t)IDEMIP_SLAAC_NONE)
+    embed_u8 index = slaac_find_addr(work, io->addr);
+    if (index != (embed_u8)IDEMIP_SLAAC_NONE)
     {
         slaac_publish(work, index);
         io->status = IDEMIP_OK;
         return;
     }
     index = slaac_free_slot(work);
-    if (index == (uint8_t)IDEMIP_SLAAC_NONE)
+    if (index == (embed_u8)IDEMIP_SLAAC_NONE)
     {
         io->status = IDEMIP_BUSY;
         return;
@@ -529,7 +530,7 @@ void idemip_slaac_link_local(uint8_t *work)
 // RFC 7084 sec 4.2: "The IPv6 CE router MUST support Stateless Address Autoconfiguration (SLAAC) [RFC4862]."
 // RFC 8981 sec 3.4: "carrying a prefix for the purposes of address autoconfiguration (i.e., the A bit is set), the host
 // MUST perform the following steps"
-void idemip_slaac_prefix_in(uint8_t *work)
+void idemip_slaac_prefix_in(embed_u8 *work)
 {
     if (!work)
     {
@@ -543,7 +544,7 @@ void idemip_slaac_prefix_in(uint8_t *work)
     const IdemIpMs now = idemip_ms_extend(&SLAAC_CTX(work)->tick_ms, &SLAAC_CTX(work)->tick_hi, a->now_ms);
     // RFC 4861 sec 4.6.2 puts Prefix Length "from 0 to 128", so anything above is not a field this
     // unit can match or form on.
-    if (!slaac_ready(work) || a->prefix == NULL || a->prefix_len > SLAAC_ADDR_BITS)
+    if (!slaac_ready(work) || a->prefix == EMBED_NULL || a->prefix_len > SLAAC_ADDR_BITS)
     {
         return;
     }
@@ -566,13 +567,13 @@ void idemip_slaac_prefix_in(uint8_t *work)
         return;
     }
 
-    uint8_t index = slaac_find_prefix(work, a->prefix, a->prefix_len);
-    if (index == (uint8_t)IDEMIP_SLAAC_NONE)
+    embed_u8 index = slaac_find_prefix(work, a->prefix, a->prefix_len);
+    if (index == (embed_u8)IDEMIP_SLAAC_NONE)
     {
         // (d) forms an address when the prefix is not one already in the list "and if the Valid
         // Lifetime is not 0". "If the sum of the prefix length and interface identifier length does
         // not equal 128 bits, the Prefix Information option MUST be ignored."
-        if (a->valid_s == 0u || (uint32_t)a->prefix_len + (uint32_t)a->iid_bits != SLAAC_ADDR_BITS)
+        if (a->valid_s == 0u || (embed_u32)a->prefix_len + (embed_u32)a->iid_bits != SLAAC_ADDR_BITS)
         {
             io->ignored = EMBED_TRUE;
             io->addresses = slaac_count(work);
@@ -586,8 +587,8 @@ void idemip_slaac_prefix_in(uint8_t *work)
         slaac_form_global(io->addr, a->prefix, a->prefix_len, a->iid, a->iid_bits);
         // "If an address is formed successfully and the address is not yet in the list, the host adds
         // it to the list", so one already there is reported and not added twice.
-        uint8_t held = slaac_find_addr(work, io->addr);
-        if (held != (uint8_t)IDEMIP_SLAAC_NONE)
+        embed_u8 held = slaac_find_addr(work, io->addr);
+        if (held != (embed_u8)IDEMIP_SLAAC_NONE)
         {
             slaac_publish(work, held);
             io->status = IDEMIP_OK;
@@ -595,8 +596,8 @@ void idemip_slaac_prefix_in(uint8_t *work)
         }
         // A full list frees a slot when a valid lifetime expires or the caller removes an address, so
         // this is a retry and not a fault.
-        uint8_t slot = slaac_free_slot(work);
-        if (slot == (uint8_t)IDEMIP_SLAAC_NONE)
+        embed_u8 slot = slaac_free_slot(work);
+        if (slot == (embed_u8)IDEMIP_SLAAC_NONE)
         {
             io->status = IDEMIP_BUSY;
             return;
@@ -630,7 +631,7 @@ void idemip_slaac_prefix_in(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
-void idemip_slaac_find(uint8_t *work)
+void idemip_slaac_find(embed_u8 *work)
 {
     if (!work)
     {
@@ -639,12 +640,12 @@ void idemip_slaac_find(uint8_t *work)
     SlaacIo *io = SLAAC_IO(work);
     io->status = IDEMIP_ERR;
     slaac_clear_results(io);
-    if (!slaac_ready(work) || io->addr_args.addr == NULL)
+    if (!slaac_ready(work) || io->addr_args.addr == EMBED_NULL)
     {
         return;
     }
-    uint8_t index = slaac_find_addr(work, io->addr_args.addr);
-    if (index == (uint8_t)IDEMIP_SLAAC_NONE)
+    embed_u8 index = slaac_find_addr(work, io->addr_args.addr);
+    if (index == (embed_u8)IDEMIP_SLAAC_NONE)
     {
         return;
     }
@@ -652,7 +653,7 @@ void idemip_slaac_find(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
-void idemip_slaac_get(uint8_t *work)
+void idemip_slaac_get(embed_u8 *work)
 {
     if (!work)
     {
@@ -671,7 +672,7 @@ void idemip_slaac_get(uint8_t *work)
 
 // sec 5.5.4: an address "becomes invalid when its valid lifetime expires", and an invalid address is
 // "an address that is not assigned to any interface", so its slot is freed.
-void idemip_slaac_remove(uint8_t *work)
+void idemip_slaac_remove(embed_u8 *work)
 {
     if (!work)
     {
@@ -680,17 +681,17 @@ void idemip_slaac_remove(uint8_t *work)
     SlaacIo *io = SLAAC_IO(work);
     io->status = IDEMIP_ERR;
     slaac_clear_results(io);
-    if (!slaac_ready(work) || io->addr_args.addr == NULL)
+    if (!slaac_ready(work) || io->addr_args.addr == EMBED_NULL)
     {
         return;
     }
-    uint8_t index = slaac_find_addr(work, io->addr_args.addr);
-    if (index == (uint8_t)IDEMIP_SLAAC_NONE)
+    embed_u8 index = slaac_find_addr(work, io->addr_args.addr);
+    if (index == (embed_u8)IDEMIP_SLAAC_NONE)
     {
         return;
     }
     slaac_publish(work, index);
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = SLAAC_AT(work, index), .val = 0, .bytes = sizeof(SlaacEntry));
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = SLAAC_AT(work, index), .val = 0, .bytes = EMBED_SIZEOF(SlaacEntry));
     io->addresses = slaac_count(work);
     io->status = IDEMIP_OK;
 }
@@ -702,7 +703,7 @@ void idemip_slaac_remove(uint8_t *work)
 // Nothing due reports BUSY, since the same call on a later tick fires one.
 //
 // RFC 8981 sec 3.5: "a new temporary address SHOULD be regenerated slightly before its predecessor is deprecated."
-void idemip_slaac_tick(uint8_t *work)
+void idemip_slaac_tick(embed_u8 *work)
 {
     if (!work)
     {
@@ -716,7 +717,7 @@ void idemip_slaac_tick(uint8_t *work)
         return;
     }
     const IdemIpMs now = idemip_ms_extend(&SLAAC_CTX(work)->tick_ms, &SLAAC_CTX(work)->tick_hi, io->tick_args.now_ms);
-    for (uint8_t i = 0; i < SLAAC_ENTRIES; i++)
+    for (embed_u8 i = 0; i < SLAAC_ENTRIES; i++)
     {
         SlaacEntry *e = SLAAC_AT(work, i);
         if (!e->used)
@@ -727,7 +728,7 @@ void idemip_slaac_tick(uint8_t *work)
             slaac_due(now, EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &e->valid_at)))
         {
             slaac_publish(work, i);
-            mmgr_buf_zero(e, sizeof *e);
+            mmgr_buf_zero(e, EMBED_SIZEOF(*e));
             io->addresses = slaac_count(work);
             io->invalidated = EMBED_TRUE;
             io->status = IDEMIP_OK;
@@ -770,7 +771,7 @@ void idemip_slaac_tick(uint8_t *work)
 //
 // RFC 8981 sec 3.4: "DESYNC_FACTOR MUST be computed and associated with the newly created address,"
 // RFC 8981 sec 3.4: "the address lifetime values MUST be derived from the corresponding prefix as follows:"
-void idemip_slaac_temporary_in(uint8_t *work)
+void idemip_slaac_temporary_in(embed_u8 *work)
 {
     if (!work)
     {
@@ -782,15 +783,16 @@ void idemip_slaac_temporary_in(uint8_t *work)
     const SlaacPrefixArgs *a = &io->prefix_args;
     const IdemIpMs now = idemip_ms_extend(&SLAAC_CTX(work)->tick_ms, &SLAAC_CTX(work)->tick_hi, a->now_ms);
     // The prefix and the identifier sum to the whole address, as sec 5.5.3 (d) of RFC 4862 requires.
-    if (!slaac_ready(work) || a->prefix == NULL || (uint32_t)a->prefix_len + (uint32_t)a->iid_bits != SLAAC_ADDR_BITS ||
+    if (!slaac_ready(work) || a->prefix == EMBED_NULL ||
+        (embed_u32)a->prefix_len + (embed_u32)a->iid_bits != SLAAC_ADDR_BITS ||
         !slaac_iid_ok(a->iid, a->iid_bits, a->prefix_len))
     {
         return;
     }
     // RFC 8981 sec 3.2 assumes "an implementation can determine the prefix from which it was
     // generated". The lifetimes of the prefix are its stable address's, so a prefix with none is ERR.
-    const uint8_t index = slaac_find_prefix(work, a->prefix, a->prefix_len);
-    if (index == (uint8_t)IDEMIP_SLAAC_NONE)
+    const embed_u8 index = slaac_find_prefix(work, a->prefix, a->prefix_len);
+    if (index == (embed_u8)IDEMIP_SLAAC_NONE)
     {
         return;
     }
@@ -798,7 +800,7 @@ void idemip_slaac_temporary_in(uint8_t *work)
     // sec 3.8: DESYNC_FACTOR is "A random value within the range 0 - MAX_DESYNC_FACTOR". The word scales
     // onto that range by a multiply and a shift.
     // Explicit cast narrows the top half of the product, which is MAX_DESYNC_S at most.
-    const uint32_t desync_s = (uint32_t)(((uint64_t)a->rand * ((uint64_t)IDEMIP_SLAAC_MAX_DESYNC_S + 1u)) >> 32u);
+    const embed_u32 desync_s = (embed_u32)(((embed_u64)a->rand * ((embed_u64)IDEMIP_SLAAC_MAX_DESYNC_S + 1u)) >> 32u);
     const IdemIpMs valid_ms = slaac_lower(stable->valid_infinite, now, slaac_at(&stable->valid_at),
                                           idemip_ms_from_s(IDEMIP_SLAAC_TEMP_VALID_S));
     const IdemIpMs preferred_ms = slaac_lower(stable->preferred_infinite, now, slaac_at(&stable->preferred_at),
@@ -816,20 +818,20 @@ void idemip_slaac_temporary_in(uint8_t *work)
     // RFC 8981 sec 3.3.1 step 3 compares the identifier "against those IIDs already employed in an
     // address of the same network interface and the same network prefix". One already in the list is
     // ERR with its entry named, and the caller draws another.
-    const uint8_t held = slaac_find_addr(work, io->addr);
-    if (held != (uint8_t)IDEMIP_SLAAC_NONE)
+    const embed_u8 held = slaac_find_addr(work, io->addr);
+    if (held != (embed_u8)IDEMIP_SLAAC_NONE)
     {
         slaac_publish(work, held);
         return;
     }
-    const uint8_t slot = slaac_free_slot(work);
-    if (slot == (uint8_t)IDEMIP_SLAAC_NONE)
+    const embed_u8 slot = slaac_free_slot(work);
+    if (slot == (embed_u8)IDEMIP_SLAAC_NONE)
     {
         io->status = IDEMIP_BUSY;
         return;
     }
     SlaacEntry *e = SLAAC_AT(work, slot);
-    mmgr_buf_zero(e, sizeof *e);
+    mmgr_buf_zero(e, EMBED_SIZEOF(*e));
     EMBED_CALL(proxim.read, ProximusCfg, .dst = e->addr, .at = io->addr, .size = IDEMIP_IP6_ADDR_LEN);
     e->prefix_len = a->prefix_len;
     e->used = EMBED_TRUE;
@@ -847,7 +849,7 @@ void idemip_slaac_temporary_in(uint8_t *work)
 // RFC 8981 sec 3.6: "when an interface connects to a new (different) link, existing temporary addresses
 // for the corresponding interface MUST be removed, and new temporary addresses MUST be generated for
 // use on the new link". This is the removal. The stable addresses stay.
-void idemip_slaac_drop_temporaries(uint8_t *work)
+void idemip_slaac_drop_temporaries(embed_u8 *work)
 {
     if (!work)
     {
@@ -860,12 +862,12 @@ void idemip_slaac_drop_temporaries(uint8_t *work)
     {
         return;
     }
-    for (uint8_t i = 0; i < SLAAC_ENTRIES; i++)
+    for (embed_u8 i = 0; i < SLAAC_ENTRIES; i++)
     {
         SlaacEntry *e = SLAAC_AT(work, i);
         if (e->temporary)
         {
-            mmgr_buf_zero(e, sizeof *e);
+            mmgr_buf_zero(e, EMBED_SIZEOF(*e));
         }
     }
     io->addresses = slaac_count(work);
@@ -873,7 +875,7 @@ void idemip_slaac_drop_temporaries(uint8_t *work)
 }
 
 // The three tests of the tick, each at its time.
-void idemip_slaac_wait(uint8_t *work)
+void idemip_slaac_wait(embed_u8 *work)
 {
     if (!work)
     {
@@ -886,10 +888,10 @@ void idemip_slaac_wait(uint8_t *work)
     {
         return;
     }
-    uint32_t last = SLAAC_CTX(work)->tick_ms;
-    uint32_t high = SLAAC_CTX(work)->tick_hi;
+    embed_u32 last = SLAAC_CTX(work)->tick_ms;
+    embed_u32 high = SLAAC_CTX(work)->tick_hi;
     const IdemIpMs now = idemip_ms_extend(&last, &high, io->tick_args.now_ms);
-    for (uint8_t i = 0u; i < SLAAC_ENTRIES; i++)
+    for (embed_u8 i = 0u; i < SLAAC_ENTRIES; i++)
     {
         const SlaacEntry *const e = SLAAC_AT(work, i);
         if (!e->used)

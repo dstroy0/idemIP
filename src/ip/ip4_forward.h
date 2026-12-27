@@ -117,7 +117,7 @@ EMBED_ENUM_BYTE(IdemIpIp4ForwardReason, IDEMIP_IP4_FORWARD_R_OK = 0, IDEMIP_IP4_
 #define IDEMIP_IP4_FORWARD_P_DIRECTED (1u << 1)
 
 /** @brief Every switch a caller may set, so a reserved bit is refused rather than stored. */
-#define IDEMIP_IP4_FORWARD_P_MASK ((uint8_t)(IDEMIP_IP4_FORWARD_P_MARTIAN | IDEMIP_IP4_FORWARD_P_DIRECTED))
+#define IDEMIP_IP4_FORWARD_P_MASK ((embed_u8)(IDEMIP_IP4_FORWARD_P_MARTIAN | IDEMIP_IP4_FORWARD_P_DIRECTED))
 
 /** @brief No ICMP is owed. @ref Ip4ForwardIo::icmp_type reads this whenever @c icmp is false. */
 #define IDEMIP_IP4_FORWARD_ICMP_NONE 0xFFu
@@ -160,17 +160,17 @@ EMBED_ENUM_BYTE(IdemIpIp4ForwardReason, IDEMIP_IP4_FORWARD_R_OK = 0, IDEMIP_IP4_
  */
 typedef struct
 {
-    const uint8_t *hdr;
-    size_t len;
-    uint32_t next_hop;
-    uint32_t in_addr;
-    uint32_t in_mask;
-    uint32_t out_addr;
-    uint32_t out_mask;
-    uint16_t out_mtu;
-    uint8_t in_netif;
-    uint8_t out_netif;
-    uint8_t grown;
+    const embed_u8 *hdr;
+    embed_word len;
+    embed_u32 next_hop;
+    embed_u32 in_addr;
+    embed_u32 in_mask;
+    embed_u32 out_addr;
+    embed_u32 out_mask;
+    embed_u16 out_mtu;
+    embed_u8 in_netif;
+    embed_u8 out_netif;
+    embed_u8 grown;
     embed_bool routed;
     embed_bool direct;
     embed_bool tos_blocked;
@@ -189,8 +189,8 @@ typedef struct
  */
 typedef struct
 {
-    uint8_t set;
-    uint8_t clear;
+    embed_u8 set;
+    embed_u8 clear;
 } Ip4ForwardPolicyArgs;
 
 /**
@@ -225,18 +225,18 @@ typedef struct
     Ip4ForwardArgs fwd_args;
     Ip4ForwardPolicyArgs policy_args;
 
-    uint32_t next_hop;
-    uint32_t redirect_gw;
-    uint16_t mtu;
+    embed_u32 next_hop;
+    embed_u32 redirect_gw;
+    embed_u16 mtu;
     IdemIpStatus status;
     IdemIpIp4ForwardAction action;
     IdemIpIp4ForwardReason reason;
-    uint8_t ttl;
-    uint8_t netif;
-    uint8_t icmp_type;
-    uint8_t icmp_code;
-    uint8_t icmp_ptr;
-    uint8_t policy;
+    embed_u8 ttl;
+    embed_u8 netif;
+    embed_u8 icmp_type;
+    embed_u8 icmp_code;
+    embed_u8 icmp_ptr;
+    embed_u8 policy;
     embed_bool icmp;
     embed_bool fragment;
     embed_bool redirect;
@@ -251,7 +251,7 @@ typedef struct
 
 #define IDEMIP_IP4_FORWARD_OFF_IO 0u ///< the operand and result block
 #define IDEMIP_IP4_FORWARD_OFF_CTX                                                                                     \
-    IDEMIP_ROUND_UP(IDEMIP_IP4_FORWARD_OFF_IO + sizeof(Ip4ForwardIo), IDEMIP_ALIGN) ///< the switches
+    IDEMIP_ROUND_UP(IDEMIP_IP4_FORWARD_OFF_IO + EMBED_SIZEOF(Ip4ForwardIo), IDEMIP_ALIGN) ///< the switches
 
 /** @brief The operand block, at its offset in the caller's borrow. */
 #define IDEMIP_IP4_FORWARD_IO(w) ((Ip4ForwardIo *)(void *)((w) + IDEMIP_IP4_FORWARD_OFF_IO))
@@ -292,17 +292,17 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const set_policy)(uint8_t *work);
-    void (*const decide)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const set_policy)(embed_u8 *work);
+    void (*const decide)(embed_u8 *work);
 } Ip4ForwardNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
 // entry reads is an operand in the block at offset zero, or a region of the borrow
 // at a fixed offset.
-void idemip_ip4_forward_clear(uint8_t *work);
-void idemip_ip4_forward_set_policy(uint8_t *work);
-void idemip_ip4_forward_decide(uint8_t *work);
+void idemip_ip4_forward_clear(embed_u8 *work);
+void idemip_ip4_forward_set_policy(embed_u8 *work);
+void idemip_ip4_forward_decide(embed_u8 *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.

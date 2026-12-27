@@ -23,64 +23,65 @@
 // The borrow, the caller's. Two of them, because the borrow is the instance. A canary follows each
 // so a write past the map is visible.
 #define CANARY 0x5Au
-#define WORK_A_BYTES ((size_t)(IDEMIP_PMTU4_BORROW + 16))
-static uint8_t *work_a;
-#define WORK_B_BYTES ((size_t)(IDEMIP_PMTU4_BORROW + 16))
-static uint8_t *work_b;
+#define WORK_A_BYTES ((embed_word)(IDEMIP_PMTU4_BORROW + 16))
+static embed_u8 *work_a;
+#define WORK_B_BYTES ((embed_word)(IDEMIP_PMTU4_BORROW + 16))
+static embed_u8 *work_b;
 
 // RFC 1191 Table 7-1, the Plateau column as printed, largest first. The suite carries its own copy
 // so a change to the module's table has to be made twice to go unnoticed.
-static const uint16_t table_7_1[] = {65535u, 32000u, 17914u, 8166u, 4352u, 2002u, 1492u, 1006u, 508u, 296u, 68u};
-#define TABLE_ROWS (sizeof table_7_1 / sizeof table_7_1[0])
+static const embed_u16 table_7_1[] = {65535u, 32000u, 17914u, 8166u, 4352u, 2002u, 1492u, 1006u, 508u, 296u, 68u};
+#define TABLE_ROWS (EMBED_SIZEOF(table_7_1) / EMBED_SIZEOF(table_7_1[0]))
 
 // A Datagram Too Big: RFC 792 Type 3 Code 4, the sec 4 unused word carrying the Next-Hop MTU in its
 // low half, then the internet header of the datagram that was too big.
-static uint8_t g_msg[64];
+static embed_u8 g_msg[64];
 
-static void put16(uint8_t *p, uint16_t v)
+static void put16(embed_u8 *p, embed_u16 v)
 {
-    p[0] = (uint8_t)(v >> 8);
-    p[1] = (uint8_t)(v & 0xFFu);
+    p[0] = (embed_u8)(v >> 8);
+    p[1] = (embed_u8)(v & 0xFFu);
 }
 
 // type, code, the whole unused word, then a quoted header of ihl words carrying dst, tos and total.
-static size_t build(uint8_t type, uint8_t code, uint32_t unused, uint8_t ihl, uint8_t tos, uint16_t total, uint32_t dst)
+static embed_word build(embed_u8 type, embed_u8 code, embed_u32 unused, embed_u8 ihl, embed_u8 tos, embed_u16 total,
+                        embed_u32 dst)
 {
-    mmgr_buf_zero(g_msg, sizeof g_msg);
+    mmgr_buf_zero(g_msg, EMBED_SIZEOF(g_msg));
     g_msg[0] = type;
     g_msg[1] = code;
     put16(g_msg + 2, 0u); // checksum, not this module's
-    put16(g_msg + 4, (uint16_t)(unused >> 16));
-    put16(g_msg + 6, (uint16_t)(unused & 0xFFFFu));
-    uint8_t *q = g_msg + 8;
-    q[0] = (uint8_t)(0x40u | (ihl & 0x0Fu));
+    put16(g_msg + 4, (embed_u16)(unused >> 16));
+    put16(g_msg + 6, (embed_u16)(unused & 0xFFFFu));
+    embed_u8 *q = g_msg + 8;
+    q[0] = (embed_u8)(0x40u | (ihl & 0x0Fu));
     q[1] = tos;
     put16(q + 2, total);
     q[9] = 1u; // protocol ICMP, unread here
-    q[16] = (uint8_t)(dst >> 24);
-    q[17] = (uint8_t)(dst >> 16);
-    q[18] = (uint8_t)(dst >> 8);
-    q[19] = (uint8_t)(dst & 0xFFu);
-    return (size_t)8u + ((size_t)ihl * 4u);
+    q[16] = (embed_u8)(dst >> 24);
+    q[17] = (embed_u8)(dst >> 16);
+    q[18] = (embed_u8)(dst >> 8);
+    q[19] = (embed_u8)(dst & 0xFFu);
+    return (embed_word)((embed_word)8u + ((embed_word)ihl * 4u));
 }
 
 // The common case: a modified router (sec 4) reporting its next-hop MTU for a 20-octet-header
 // datagram of `total` octets bound for 10.0.0.1.
-static size_t datagram_too_big(uint16_t next_hop_mtu, uint16_t total)
+static embed_word datagram_too_big(embed_u16 next_hop_mtu, embed_u16 total)
 {
-    return build(3u, 4u, (uint32_t)next_hop_mtu, 5u, 0u, total, 0x0A000001u);
+    return build(3u, 4u, (embed_u32)next_hop_mtu, 5u, 0u, total, 0x0A000001u);
 }
 
-static void arm(uint8_t *w, size_t cap)
+static void arm(embed_u8 *w, embed_word cap)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w, .val = 0, .bytes = cap);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w + IDEMIP_PMTU4_BORROW, .val = CANARY,
-               .bytes = cap - IDEMIP_PMTU4_BORROW);
+               .bytes = (embed_word)(cap - IDEMIP_PMTU4_BORROW));
 }
 
-static void check_canary(const uint8_t *w, size_t cap)
+static void check_canary(const embed_u8 *w, embed_word cap)
 {
-    for (size_t i = IDEMIP_PMTU4_BORROW; i < cap; i++)
+    for (embed_word i = IDEMIP_PMTU4_BORROW; i < cap; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, w[i], "a write landed past IDEMIP_PMTU4_BORROW");
     }
@@ -92,7 +93,7 @@ void setUp(void)
     idemip_test_borrow(&work_b, WORK_B_BYTES, idemip_owner_pmtu4);
     arm(work_a, WORK_A_BYTES);
     arm(work_b, WORK_B_BYTES);
-    mmgr_buf_zero(g_msg, sizeof g_msg);
+    mmgr_buf_zero(g_msg, EMBED_SIZEOF(g_msg));
 }
 
 void tearDown(void)
@@ -101,13 +102,13 @@ void tearDown(void)
     check_canary(work_b, WORK_B_BYTES);
 }
 
-static void ready(uint8_t *w)
+static void ready(embed_u8 *w)
 {
     Pmtu4.clear(w);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_PMTU4_IO(w)->status);
 }
 
-static uint16_t below(uint8_t *w, uint16_t size)
+static embed_u16 below(embed_u8 *w, embed_u16 size)
 {
     IDEMIP_PMTU4_IO(w)->plateau_args.size = size;
     Pmtu4.plateau_below(w);
@@ -119,11 +120,11 @@ static uint16_t below(uint8_t *w, uint16_t size)
 // Nothing to report into, so nothing is written and nothing faults.
 void test_every_entry_survives_a_null_borrow(void)
 {
-    Pmtu4.clear(NULL);
-    Pmtu4.too_big(NULL);
-    Pmtu4.plateau_below(NULL);
-    Pmtu4.plateau_above(NULL);
-    Pmtu4.age(NULL);
+    Pmtu4.clear(EMBED_NULL);
+    Pmtu4.too_big(EMBED_NULL);
+    Pmtu4.plateau_below(EMBED_NULL);
+    Pmtu4.plateau_above(EMBED_NULL);
+    Pmtu4.age(EMBED_NULL);
     TEST_PASS();
 }
 
@@ -169,10 +170,10 @@ void test_a_call_is_a_function_of_its_borrow_alone(void)
     IDEMIP_PMTU4_IO(work_b)->plateau_args.size = 300u;
 
     Pmtu4.plateau_below(work_a);
-    uint16_t first = IDEMIP_PMTU4_IO(work_a)->mtu;
+    embed_u16 first = IDEMIP_PMTU4_IO(work_a)->mtu;
     Pmtu4.plateau_below(work_b);
     Pmtu4.plateau_below(work_a);
-    uint16_t second = IDEMIP_PMTU4_IO(work_a)->mtu;
+    embed_u16 second = IDEMIP_PMTU4_IO(work_a)->mtu;
 
     TEST_ASSERT_EQUAL_UINT16(4352u, first);
     TEST_ASSERT_EQUAL_UINT16(first, second);
@@ -187,9 +188,9 @@ void test_a_call_is_a_function_of_its_borrow_alone(void)
 void test_every_row_of_table_7_1_is_searched(void)
 {
     ready(work_a);
-    for (size_t i = 1; i < TABLE_ROWS; i++)
+    for (embed_word i = 1; i < TABLE_ROWS; i++)
     {
-        TEST_ASSERT_EQUAL_UINT16_MESSAGE(table_7_1[i], below(work_a, (uint16_t)(table_7_1[i] + 1u)),
+        TEST_ASSERT_EQUAL_UINT16_MESSAGE(table_7_1[i], below(work_a, (embed_u16)(table_7_1[i] + 1u)),
                                          "a plateau of RFC 1191 Table 7-1 is missing or out of order");
     }
     TEST_ASSERT_EQUAL_UINT16_MESSAGE(table_7_1[1], below(work_a, 65535u),
@@ -201,7 +202,7 @@ void test_every_row_of_table_7_1_is_searched(void)
 void test_a_length_on_a_row_steps_to_the_row_below(void)
 {
     ready(work_a);
-    for (size_t i = 0; i + 1 < TABLE_ROWS; i++)
+    for (embed_word i = 0; i + 1u < TABLE_ROWS; i++)
     {
         TEST_ASSERT_EQUAL_UINT16_MESSAGE(table_7_1[i + 1], below(work_a, table_7_1[i]),
                                          "the search did not step to the next plateau down");
@@ -228,10 +229,10 @@ void test_no_plateau_lies_below_the_last_row(void)
 void test_fddi_reaches_ethernet_in_two_searches(void)
 {
     ready(work_a);
-    uint16_t first = below(work_a, 4352u);
+    embed_u16 first = below(work_a, 4352u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_PMTU4_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT16(2002u, first);
-    uint16_t second = below(work_a, first);
+    embed_u16 second = below(work_a, first);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_PMTU4_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT16(1492u, second);
     TEST_ASSERT_TRUE_MESSAGE(second <= 1500u, "two searches did not reach the RFC 894 Ethernet MTU");
@@ -241,7 +242,7 @@ void test_fddi_reaches_ethernet_in_two_searches(void)
 void test_the_raise_steps_up_the_table(void)
 {
     ready(work_a);
-    for (size_t i = TABLE_ROWS; i-- > 1;)
+    for (embed_word i = TABLE_ROWS; i-- > 1;)
     {
         IDEMIP_PMTU4_IO(work_a)->plateau_args.size = table_7_1[i];
         IDEMIP_PMTU4_IO(work_a)->plateau_args.first_hop_mtu = 0u;
@@ -377,12 +378,13 @@ void test_a_message_without_a_whole_quoted_header_is_refused(void)
     IDEMIP_PMTU4_IO(work_a)->too_big_args.held = 1500u;
 
     (void)datagram_too_big(1006u, 1500u);
-    IDEMIP_PMTU4_IO(work_a)->too_big_args.len = (size_t)IDEMIP_PMTU4_MSG_MIN - 1u;
+    IDEMIP_PMTU4_IO(work_a)->too_big_args.len = (embed_word)IDEMIP_PMTU4_MSG_MIN - 1u;
     Pmtu4.too_big(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_PMTU4_IO(work_a)->status);
 
     // An IHL of 8 words needs 32 quoted octets, and only 20 are here.
-    IDEMIP_PMTU4_IO(work_a)->too_big_args.len = build(3u, 4u, 1006u, 8u, 0u, 1500u, 0x0A000001u) - 12u;
+    IDEMIP_PMTU4_IO(work_a)->too_big_args.len =
+        (embed_word)((embed_word)build(3u, 4u, 1006u, 8u, 0u, 1500u, 0x0A000001u) - 12u);
     Pmtu4.too_big(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_PMTU4_IO(work_a)->status);
 
@@ -532,11 +534,11 @@ void test_the_raise_waits_out_the_interval(void)
     IDEMIP_PMTU4_IO(work_a)->age_args.stamp_ms = 1000u;
     IDEMIP_PMTU4_IO(work_a)->age_args.first_hop_mtu = 1500u;
 
-    IDEMIP_PMTU4_IO(work_a)->now_ms = 1000u + (uint32_t)IDEMIP_PMTU4_INCREASE_MS - 1u;
+    IDEMIP_PMTU4_IO(work_a)->now_ms = 1000u + (embed_u32)IDEMIP_PMTU4_INCREASE_MS - 1u;
     Pmtu4.age(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_PMTU4_IO(work_a)->status);
 
-    IDEMIP_PMTU4_IO(work_a)->now_ms = 1000u + (uint32_t)IDEMIP_PMTU4_INCREASE_MS;
+    IDEMIP_PMTU4_IO(work_a)->now_ms = 1000u + (embed_u32)IDEMIP_PMTU4_INCREASE_MS;
     Pmtu4.age(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_PMTU4_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT16(1492u, IDEMIP_PMTU4_IO(work_a)->mtu);
@@ -550,7 +552,7 @@ void test_the_raise_climbs_to_the_first_hop_mtu(void)
     IDEMIP_PMTU4_IO(work_a)->age_args.pmtu = 1006u;
     IDEMIP_PMTU4_IO(work_a)->age_args.stamp_ms = 0u;
     IDEMIP_PMTU4_IO(work_a)->age_args.first_hop_mtu = 1500u;
-    IDEMIP_PMTU4_IO(work_a)->now_ms = (uint32_t)IDEMIP_PMTU4_INCREASE_MS;
+    IDEMIP_PMTU4_IO(work_a)->now_ms = (embed_u32)IDEMIP_PMTU4_INCREASE_MS;
     Pmtu4.age(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_PMTU4_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT16(1492u, IDEMIP_PMTU4_IO(work_a)->mtu);
@@ -558,7 +560,7 @@ void test_the_raise_climbs_to_the_first_hop_mtu(void)
     // sec 3 puts a minute between successive raises, so the next climb waits out that interval.
     IDEMIP_PMTU4_IO(work_a)->age_args.pmtu = 1492u;
     IDEMIP_PMTU4_IO(work_a)->age_args.raise_ms = IDEMIP_PMTU4_IO(work_a)->now_ms;
-    IDEMIP_PMTU4_IO(work_a)->now_ms += (uint32_t)IDEMIP_PMTU4_RAISE_MS;
+    IDEMIP_PMTU4_IO(work_a)->now_ms += (embed_u32)IDEMIP_PMTU4_RAISE_MS;
     Pmtu4.age(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_PMTU4_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT16(1500u, IDEMIP_PMTU4_IO(work_a)->mtu);
@@ -567,7 +569,7 @@ void test_the_raise_climbs_to_the_first_hop_mtu(void)
     // room for another climb.
     IDEMIP_PMTU4_IO(work_a)->age_args.pmtu = 1500u;
     IDEMIP_PMTU4_IO(work_a)->age_args.raise_ms = IDEMIP_PMTU4_IO(work_a)->now_ms;
-    IDEMIP_PMTU4_IO(work_a)->now_ms += (uint32_t)IDEMIP_PMTU4_RAISE_MS;
+    IDEMIP_PMTU4_IO(work_a)->now_ms += (embed_u32)IDEMIP_PMTU4_RAISE_MS;
     Pmtu4.age(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_PMTU4_IO(work_a)->status);
 }
@@ -580,7 +582,7 @@ void test_a_second_raise_inside_the_interval_is_refused(void)
     IDEMIP_PMTU4_IO(work_a)->age_args.pmtu = 1006u;
     IDEMIP_PMTU4_IO(work_a)->age_args.stamp_ms = 0u;
     IDEMIP_PMTU4_IO(work_a)->age_args.first_hop_mtu = 1500u;
-    IDEMIP_PMTU4_IO(work_a)->now_ms = (uint32_t)IDEMIP_PMTU4_INCREASE_MS;
+    IDEMIP_PMTU4_IO(work_a)->now_ms = (embed_u32)IDEMIP_PMTU4_INCREASE_MS;
     Pmtu4.age(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_PMTU4_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT16(1492u, IDEMIP_PMTU4_IO(work_a)->mtu);
@@ -593,10 +595,11 @@ void test_a_second_raise_inside_the_interval_is_refused(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_PMTU4_IO(work_a)->status);
 
     // One millisecond short of the interval, still refused; at it, allowed.
-    IDEMIP_PMTU4_IO(work_a)->now_ms = IDEMIP_PMTU4_IO(work_a)->age_args.raise_ms + (uint32_t)IDEMIP_PMTU4_RAISE_MS - 1u;
+    IDEMIP_PMTU4_IO(work_a)->now_ms =
+        IDEMIP_PMTU4_IO(work_a)->age_args.raise_ms + (embed_u32)IDEMIP_PMTU4_RAISE_MS - 1u;
     Pmtu4.age(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_PMTU4_IO(work_a)->status);
-    IDEMIP_PMTU4_IO(work_a)->now_ms = IDEMIP_PMTU4_IO(work_a)->age_args.raise_ms + (uint32_t)IDEMIP_PMTU4_RAISE_MS;
+    IDEMIP_PMTU4_IO(work_a)->now_ms = IDEMIP_PMTU4_IO(work_a)->age_args.raise_ms + (embed_u32)IDEMIP_PMTU4_RAISE_MS;
     Pmtu4.age(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_PMTU4_IO(work_a)->status);
 }
@@ -609,7 +612,7 @@ void test_a_first_hop_below_68_is_refused(void)
     IDEMIP_PMTU4_IO(work_a)->age_args.pmtu = 296u;
     IDEMIP_PMTU4_IO(work_a)->age_args.stamp_ms = 0u;
     IDEMIP_PMTU4_IO(work_a)->age_args.first_hop_mtu = 67u;
-    IDEMIP_PMTU4_IO(work_a)->now_ms = (uint32_t)IDEMIP_PMTU4_INCREASE_MS;
+    IDEMIP_PMTU4_IO(work_a)->now_ms = (embed_u32)IDEMIP_PMTU4_INCREASE_MS;
     Pmtu4.age(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_PMTU4_IO(work_a)->status);
 }
@@ -622,7 +625,7 @@ void test_the_interval_survives_a_clock_wrap(void)
     IDEMIP_PMTU4_IO(work_a)->age_args.pmtu = 1006u;
     IDEMIP_PMTU4_IO(work_a)->age_args.stamp_ms = 0xFFFFFFFFu - 1000u;
     IDEMIP_PMTU4_IO(work_a)->age_args.first_hop_mtu = 1500u;
-    IDEMIP_PMTU4_IO(work_a)->now_ms = (uint32_t)(0xFFFFFFFFu - 1000u + (uint32_t)IDEMIP_PMTU4_INCREASE_MS);
+    IDEMIP_PMTU4_IO(work_a)->now_ms = (embed_u32)(0xFFFFFFFFu - 1000u + (embed_u32)IDEMIP_PMTU4_INCREASE_MS);
     Pmtu4.age(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_PMTU4_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT16(1492u, IDEMIP_PMTU4_IO(work_a)->mtu);
@@ -636,8 +639,8 @@ void test_the_same_message_repeats(void)
     IDEMIP_PMTU4_IO(work_a)->too_big_args.len = datagram_too_big(0u, 8166u);
     IDEMIP_PMTU4_IO(work_a)->too_big_args.held = 17914u;
     Pmtu4.too_big(work_a);
-    uint16_t first = IDEMIP_PMTU4_IO(work_a)->mtu;
-    uint32_t dst = IDEMIP_PMTU4_IO(work_a)->dst;
+    embed_u16 first = IDEMIP_PMTU4_IO(work_a)->mtu;
+    embed_u32 dst = IDEMIP_PMTU4_IO(work_a)->dst;
     Pmtu4.too_big(work_a);
     TEST_ASSERT_EQUAL_UINT16(first, IDEMIP_PMTU4_IO(work_a)->mtu);
     TEST_ASSERT_EQUAL_HEX32(dst, IDEMIP_PMTU4_IO(work_a)->dst);
@@ -654,7 +657,7 @@ void test_a_message_is_read_against_the_estimate_already_held(void)
 {
     ready(work_a);
 
-    IDEMIP_PMTU4_IO(work_a)->too_big_args.msg = NULL;
+    IDEMIP_PMTU4_IO(work_a)->too_big_args.msg = EMBED_NULL;
     IDEMIP_PMTU4_IO(work_a)->too_big_args.len = 64u;
     IDEMIP_PMTU4_IO(work_a)->too_big_args.first_hop_mtu = 1500u;
     IDEMIP_PMTU4_IO(work_a)->too_big_args.held = 0u;
@@ -764,7 +767,7 @@ void test_a_size_above_the_last_plateau_is_held_to_the_first_hop(void)
     IDEMIP_PMTU4_IO(work_a)->age_args.first_hop_mtu = 1500u;
     IDEMIP_PMTU4_IO(work_a)->age_args.raise_ms = 0u;
     IDEMIP_PMTU4_IO(work_a)->age_args.stamp_ms = 0u;
-    IDEMIP_PMTU4_IO(work_a)->now_ms = (uint32_t)IDEMIP_PMTU4_INCREASE_MS + 1u;
+    IDEMIP_PMTU4_IO(work_a)->now_ms = (embed_u32)IDEMIP_PMTU4_INCREASE_MS + 1u;
     Pmtu4.age(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_PMTU4_IO(work_a)->status,
                                   "an estimate already past the first hop was raised anyway");

@@ -41,17 +41,17 @@
 
 // 192.168.0.1 and 192.168.0.2, the addresses every IPv4 vector was summed with. Four octets, which
 // is the width RFC 791 sec 3.1 gives an address.
-static const uint8_t src4[4] = {192, 168, 0, 1};
-static const uint8_t dst4[4] = {192, 168, 0, 2};
+static const embed_u8 src4[4] = {192, 168, 0, 1};
+static const embed_u8 dst4[4] = {192, 168, 0, 2};
 
 // 2001:db8::1 and 2001:db8::2, the RFC 3849 documentation prefix. Sixteen octets (RFC 4291 sec 2).
-static const uint8_t src6[16] = {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
-static const uint8_t dst6[16] = {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02};
+static const embed_u8 src6[16] = {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
+static const embed_u8 dst6[16] = {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02};
 
 // RFC 3828 figure 1: Source Port, Destination Port, Checksum Coverage, Checksum, then the payload.
 // Sixteen payload octets follow the eight-octet header, so the IP payload is 24.
-static const uint8_t v_lite[] = {0xAB, 0xCD, 0x10, 0x00, 0x00, 0x08, 0x00, 0x00, 0x10, 0x11, 0x12, 0x13,
-                                 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1A, 0x1B, 0x1C, 0x1D, 0x1E, 0x1F};
+static const embed_u8 v_lite[] = {0xAB, 0xCD, 0x10, 0x00, 0x00, 0x08, 0x00, 0x00, 0x10, 0x11, 0x12, 0x13,
+                                  0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1A, 0x1B, 0x1C, 0x1D, 0x1E, 0x1F};
 #define V_IPL 24u
 #define V_SRC_PORT 0xABCDu
 #define V_DST_PORT 0x1000u
@@ -72,37 +72,37 @@ static const uint8_t v_lite[] = {0xAB, 0xCD, 0x10, 0x00, 0x00, 0x08, 0x00, 0x00,
 #define V6_COV8_IPL32_CKSUM 0xE80Cu
 
 // RFC 1071 sec 3's printed example.
-static const uint8_t v_rfc1071[8] = {0x00, 0x01, 0xf2, 0x03, 0xf4, 0xf5, 0xf6, 0xf7};
+static const embed_u8 v_rfc1071[8] = {0x00, 0x01, 0xf2, 0x03, 0xf4, 0xf5, 0xf6, 0xf7};
 
 // --- the borrow --------------------------------------------------------------
 // Two of them, because the borrow is the instance. A canary follows each so a write past the map is
 // visible.
 
 #define CANARY 0x5Au
-#define WORK_A_BYTES ((size_t)(IDEMIP_UDPLITE_BORROW + 16))
-static uint8_t *work_a;
-#define WORK_B_BYTES ((size_t)(IDEMIP_UDPLITE_BORROW + 16))
-static uint8_t *work_b;
+#define WORK_A_BYTES ((embed_word)(IDEMIP_UDPLITE_BORROW + 16))
+static embed_u8 *work_a;
+#define WORK_B_BYTES ((embed_word)(IDEMIP_UDPLITE_BORROW + 16))
+static embed_u8 *work_b;
 
 // The datagram buffers, the caller's, outside the borrow. A canary follows each.
-static uint8_t buf[64];
-static uint8_t buf_b[64];
+static embed_u8 buf[64];
+static embed_u8 buf_b[64];
 
 // RFC 3828 sec 3.5: the Checksum Coverage field is 16 bits, so a Jumbogram is covered whole only
 // through the zero value. 66000 octets is past what that field can name.
 #define JUMBO_IPL 66000u
-static uint8_t jumbo[JUMBO_IPL + 16u];
+static embed_u8 jumbo[JUMBO_IPL + 16u];
 
-static void arm_work(uint8_t *w, size_t cap)
+static void arm_work(embed_u8 *w, embed_word cap)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w, .val = 0, .bytes = cap);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w + IDEMIP_UDPLITE_BORROW, .val = CANARY,
-               .bytes = cap - IDEMIP_UDPLITE_BORROW);
+               .bytes = (embed_word)(cap - IDEMIP_UDPLITE_BORROW));
 }
 
-static void check_work_canary(const uint8_t *w, size_t cap)
+static void check_work_canary(const embed_u8 *w, embed_word cap)
 {
-    for (size_t i = IDEMIP_UDPLITE_BORROW; i < cap; i++)
+    for (embed_word i = IDEMIP_UDPLITE_BORROW; i < cap; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, w[i], "a write landed past IDEMIP_UDPLITE_BORROW");
     }
@@ -114,10 +114,10 @@ void setUp(void)
     idemip_test_borrow(&work_b, WORK_B_BYTES, idemip_owner_udplite);
     arm_work(work_a, WORK_A_BYTES);
     arm_work(work_b, WORK_B_BYTES);
-    fill_bytes(buf, CANARY, sizeof buf);
-    fill_bytes(buf_b, CANARY, sizeof buf_b);
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_lite, .size = sizeof v_lite);
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf_b, .at = v_lite, .size = sizeof v_lite);
+    fill_bytes(buf, CANARY, EMBED_SIZEOF(buf));
+    fill_bytes(buf_b, CANARY, EMBED_SIZEOF(buf_b));
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_lite, .size = EMBED_SIZEOF(v_lite));
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf_b, .at = v_lite, .size = EMBED_SIZEOF(v_lite));
 }
 
 void tearDown(void)
@@ -128,14 +128,14 @@ void tearDown(void)
 
 // --- helpers -----------------------------------------------------------------
 
-static void ready(uint8_t *w)
+static void ready(embed_u8 *w)
 {
     UdpLite.clear(w);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_UDPLITE_IO(w)->status);
 }
 
 // Fill check_args for an IPv4 datagram at d.
-static void set_check4(uint8_t *w, const uint8_t *d, uint32_t ipl)
+static void set_check4(embed_u8 *w, const embed_u8 *d, embed_u32 ipl)
 {
     IDEMIP_UDPLITE_IO(w)->check_args.dgram = d;
     IDEMIP_UDPLITE_IO(w)->check_args.src = src4;
@@ -144,7 +144,7 @@ static void set_check4(uint8_t *w, const uint8_t *d, uint32_t ipl)
     IDEMIP_UDPLITE_IO(w)->check_args.ip_version = 4u;
 }
 
-static void set_check6(uint8_t *w, const uint8_t *d, uint32_t ipl)
+static void set_check6(embed_u8 *w, const embed_u8 *d, embed_u32 ipl)
 {
     IDEMIP_UDPLITE_IO(w)->check_args.dgram = d;
     IDEMIP_UDPLITE_IO(w)->check_args.src = src6;
@@ -153,7 +153,7 @@ static void set_check6(uint8_t *w, const uint8_t *d, uint32_t ipl)
     IDEMIP_UDPLITE_IO(w)->check_args.ip_version = 6u;
 }
 
-static void set_build(uint8_t *w, uint8_t *d, uint32_t ipl, uint16_t cov, uint8_t version)
+static void set_build(embed_u8 *w, embed_u8 *d, embed_u32 ipl, embed_u16 cov, embed_u8 version)
 {
     IDEMIP_UDPLITE_IO(w)->build_args.dgram = d;
     IDEMIP_UDPLITE_IO(w)->build_args.src = (version == 6u) ? src6 : src4;
@@ -165,7 +165,7 @@ static void set_build(uint8_t *w, uint8_t *d, uint32_t ipl, uint16_t cov, uint8_
     IDEMIP_UDPLITE_IO(w)->build_args.ip_version = version;
 }
 
-static uint16_t build_v4(uint8_t *w, uint8_t *d, uint32_t ipl, uint16_t cov)
+static embed_u16 build_v4(embed_u8 *w, embed_u8 *d, embed_u32 ipl, embed_u16 cov)
 {
     set_build(w, d, ipl, cov, 4u);
     UdpLite.build(w);
@@ -173,7 +173,7 @@ static uint16_t build_v4(uint8_t *w, uint8_t *d, uint32_t ipl, uint16_t cov)
     return IDEMIP_UDPLITE_IO(w)->res.cksum;
 }
 
-static uint16_t build_v6(uint8_t *w, uint8_t *d, uint32_t ipl, uint16_t cov)
+static embed_u16 build_v6(embed_u8 *w, embed_u8 *d, embed_u32 ipl, embed_u16 cov)
 {
     set_build(w, d, ipl, cov, 6u);
     UdpLite.build(w);
@@ -186,10 +186,10 @@ static uint16_t build_v6(uint8_t *w, uint8_t *d, uint32_t ipl, uint16_t cov)
 // Nothing to report into, so nothing is written and nothing faults.
 void test_every_entry_survives_a_null_borrow(void)
 {
-    UdpLite.clear(NULL);
-    UdpLite.cover(NULL);
-    UdpLite.check(NULL);
-    UdpLite.build(NULL);
+    UdpLite.clear(EMBED_NULL);
+    UdpLite.cover(EMBED_NULL);
+    UdpLite.check(EMBED_NULL);
+    UdpLite.build(EMBED_NULL);
     TEST_PASS();
 }
 
@@ -261,7 +261,7 @@ void test_a_call_is_a_function_of_its_borrow_alone(void)
     set_check6(work_b, buf_b, V_IPL);
 
     UdpLite.check(work_a);
-    uint16_t first = IDEMIP_UDPLITE_IO(work_a)->res.cksum;
+    embed_u16 first = IDEMIP_UDPLITE_IO(work_a)->res.cksum;
     IdemIpStatus first_status = IDEMIP_UDPLITE_IO(work_a)->status;
     UdpLite.check(work_b);
     UdpLite.check(work_a);
@@ -280,8 +280,8 @@ void test_check_repeats_on_the_same_bytes(void)
     (void)build_v4(work_a, buf, V_IPL, 12u);
     set_check4(work_a, buf, V_IPL);
     UdpLite.check(work_a);
-    uint16_t c1 = IDEMIP_UDPLITE_IO(work_a)->res.cksum;
-    uint32_t s1 = IDEMIP_UDPLITE_IO(work_a)->res.cov_bytes;
+    embed_u16 c1 = IDEMIP_UDPLITE_IO(work_a)->res.cksum;
+    embed_u32 s1 = IDEMIP_UDPLITE_IO(work_a)->res.cov_bytes;
     UdpLite.check(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_UDPLITE_IO(work_a)->status);
     TEST_ASSERT_EQUAL_HEX16(c1, IDEMIP_UDPLITE_IO(work_a)->res.cksum);
@@ -308,7 +308,7 @@ void test_coverage_of_zero_covers_the_entire_packet(void)
 void test_coverage_one_to_seven_is_discarded(void)
 {
     ready(work_a);
-    for (uint16_t cov = 1u; cov < IDEMIP_UDPLITE_COV_MIN; cov++)
+    for (embed_u16 cov = 1u; cov < IDEMIP_UDPLITE_COV_MIN; cov++)
     {
         idemip_udplite_set_cov(buf, cov);
         set_check4(work_a, buf, V_IPL);
@@ -339,7 +339,7 @@ void test_coverage_of_eight_is_the_smallest_one_kept(void)
 void test_coverage_past_the_ip_length_is_discarded(void)
 {
     ready(work_a);
-    idemip_udplite_set_cov(buf, (uint16_t)(V_IPL + 1u));
+    idemip_udplite_set_cov(buf, (embed_u16)(V_IPL + 1u));
     set_check4(work_a, buf, V_IPL);
     UdpLite.cover(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_UDPLITE_IO(work_a)->status);
@@ -356,7 +356,7 @@ void test_coverage_past_the_ip_length_is_discarded(void)
 void test_an_ip_payload_under_the_header_is_discarded(void)
 {
     ready(work_a);
-    for (uint32_t ipl = 0u; ipl < IDEMIP_UDPLITE_HDR_LEN; ipl++)
+    for (embed_u32 ipl = 0u; ipl < IDEMIP_UDPLITE_HDR_LEN; ipl++)
     {
         idemip_udplite_set_cov(buf, IDEMIP_UDPLITE_COV_ALL);
         set_check4(work_a, buf, ipl);
@@ -392,14 +392,14 @@ void test_an_ip_payload_of_exactly_the_header_is_kept(void)
 void test_coverage_equal_to_the_ip_length_covers_the_whole_packet(void)
 {
     ready(work_a);
-    idemip_udplite_set_cov(buf, (uint16_t)V_IPL);
+    idemip_udplite_set_cov(buf, (embed_u16)V_IPL);
     set_check4(work_a, buf, V_IPL);
     UdpLite.cover(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_UDPLITE_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT32(V_IPL, IDEMIP_UDPLITE_IO(work_a)->res.cov_bytes);
     TEST_ASSERT_TRUE(IDEMIP_UDPLITE_IO(work_a)->res.covered);
 
-    TEST_ASSERT_EQUAL_HEX16(V4_COV24_CKSUM, build_v4(work_a, buf, V_IPL, (uint16_t)V_IPL));
+    TEST_ASSERT_EQUAL_HEX16(V4_COV24_CKSUM, build_v4(work_a, buf, V_IPL, (embed_u16)V_IPL));
     TEST_ASSERT_EQUAL_HEX16(V4_COV0_CKSUM, build_v4(work_a, buf, V_IPL, IDEMIP_UDPLITE_COV_ALL));
 }
 
@@ -424,8 +424,8 @@ void test_cover_runs_no_sum_and_needs_no_addresses(void)
     idemip_udplite_set_cov(buf, 12u);
     idemip_udp_set_cksum(buf, 0xDEADu);
     IDEMIP_UDPLITE_IO(work_a)->check_args.dgram = buf;
-    IDEMIP_UDPLITE_IO(work_a)->check_args.src = NULL;
-    IDEMIP_UDPLITE_IO(work_a)->check_args.dst = NULL;
+    IDEMIP_UDPLITE_IO(work_a)->check_args.src = EMBED_NULL;
+    IDEMIP_UDPLITE_IO(work_a)->check_args.dst = EMBED_NULL;
     IDEMIP_UDPLITE_IO(work_a)->check_args.ip_payload_len = V_IPL;
     IDEMIP_UDPLITE_IO(work_a)->check_args.ip_version = 0u;
     UdpLite.cover(work_a);
@@ -446,8 +446,8 @@ void test_cover_runs_no_sum_and_needs_no_addresses(void)
 // case below rests on: the checksum is that sum complemented.
 void test_rfc_1071_prints_the_one_worked_sum(void)
 {
-    uint16_t c = idemip_cksum(v_rfc1071, sizeof v_rfc1071);
-    TEST_ASSERT_EQUAL_HEX16(0xDDF2u, (uint16_t)~c);
+    embed_u16 c = idemip_cksum(v_rfc1071, EMBED_SIZEOF(v_rfc1071));
+    TEST_ASSERT_EQUAL_HEX16(0xDDF2u, (embed_u16)~c);
     TEST_ASSERT_EQUAL_HEX16(0x220Du, c);
 }
 
@@ -455,24 +455,24 @@ void test_build_matches_the_independent_ipv4_vectors(void)
 {
     ready(work_a);
     TEST_ASSERT_EQUAL_HEX16(V4_COV0_CKSUM, build_v4(work_a, buf, V_IPL, IDEMIP_UDPLITE_COV_ALL));
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_lite, .size = sizeof v_lite);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_lite, .size = EMBED_SIZEOF(v_lite));
     TEST_ASSERT_EQUAL_HEX16(V4_COV8_CKSUM, build_v4(work_a, buf, V_IPL, 8u));
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_lite, .size = sizeof v_lite);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_lite, .size = EMBED_SIZEOF(v_lite));
     TEST_ASSERT_EQUAL_HEX16(V4_COV12_CKSUM, build_v4(work_a, buf, V_IPL, 12u));
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_lite, .size = sizeof v_lite);
-    TEST_ASSERT_EQUAL_HEX16(V4_COV24_CKSUM, build_v4(work_a, buf, V_IPL, (uint16_t)V_IPL));
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_lite, .size = EMBED_SIZEOF(v_lite));
+    TEST_ASSERT_EQUAL_HEX16(V4_COV24_CKSUM, build_v4(work_a, buf, V_IPL, (embed_u16)V_IPL));
 }
 
 void test_build_matches_the_independent_ipv6_vectors(void)
 {
     ready(work_a);
     TEST_ASSERT_EQUAL_HEX16(V6_COV0_CKSUM, build_v6(work_a, buf, V_IPL, IDEMIP_UDPLITE_COV_ALL));
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_lite, .size = sizeof v_lite);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_lite, .size = EMBED_SIZEOF(v_lite));
     TEST_ASSERT_EQUAL_HEX16(V6_COV8_CKSUM, build_v6(work_a, buf, V_IPL, 8u));
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_lite, .size = sizeof v_lite);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_lite, .size = EMBED_SIZEOF(v_lite));
     TEST_ASSERT_EQUAL_HEX16(V6_COV12_CKSUM, build_v6(work_a, buf, V_IPL, 12u));
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_lite, .size = sizeof v_lite);
-    TEST_ASSERT_EQUAL_HEX16(V6_COV24_CKSUM, build_v6(work_a, buf, V_IPL, (uint16_t)V_IPL));
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_lite, .size = EMBED_SIZEOF(v_lite));
+    TEST_ASSERT_EQUAL_HEX16(V6_COV24_CKSUM, build_v6(work_a, buf, V_IPL, (embed_u16)V_IPL));
 }
 
 // THE SUBTLETY. RFC 3828 sec 3.2: "The value of the Length field of the pseudo header is not taken
@@ -482,9 +482,9 @@ void test_build_matches_the_independent_ipv6_vectors(void)
 void test_the_pseudo_header_length_is_the_ip_payload_not_the_coverage(void)
 {
     ready(work_a);
-    uint16_t at24 = build_v4(work_a, buf, V_IPL, 8u);
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_lite, .size = sizeof v_lite);
-    uint16_t at32 = build_v4(work_a, buf, 32u, 8u);
+    embed_u16 at24 = build_v4(work_a, buf, V_IPL, 8u);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_lite, .size = EMBED_SIZEOF(v_lite));
+    embed_u16 at32 = build_v4(work_a, buf, 32u, 8u);
 
     TEST_ASSERT_EQUAL_HEX16(V4_COV8_CKSUM, at24);
     TEST_ASSERT_EQUAL_HEX16(V4_COV8_IPL32_CKSUM, at32);
@@ -493,19 +493,19 @@ void test_the_pseudo_header_length_is_the_ip_payload_not_the_coverage(void)
 
     // The two differ by exactly the eight octets the length moved, in one's complement: the sum
     // before complementing rose by 8, so the complement fell by 8.
-    TEST_ASSERT_EQUAL_HEX16((uint16_t)(at24 - 8u), at32);
+    TEST_ASSERT_EQUAL_HEX16((embed_u16)(at24 - 8u), at32);
 }
 
 void test_the_pseudo_header_length_is_the_ip_payload_over_ipv6_too(void)
 {
     ready(work_a);
-    uint16_t at24 = build_v6(work_a, buf, V_IPL, 8u);
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_lite, .size = sizeof v_lite);
-    uint16_t at32 = build_v6(work_a, buf, 32u, 8u);
+    embed_u16 at24 = build_v6(work_a, buf, V_IPL, 8u);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_lite, .size = EMBED_SIZEOF(v_lite));
+    embed_u16 at32 = build_v6(work_a, buf, 32u, 8u);
 
     TEST_ASSERT_EQUAL_HEX16(V6_COV8_CKSUM, at24);
     TEST_ASSERT_EQUAL_HEX16(V6_COV8_IPL32_CKSUM, at32);
-    TEST_ASSERT_EQUAL_HEX16((uint16_t)(at24 - 8u), at32);
+    TEST_ASSERT_EQUAL_HEX16((embed_u16)(at24 - 8u), at32);
 }
 
 // The same reading from the receive side: a datagram built at one IP payload length does not verify
@@ -534,7 +534,7 @@ void test_the_pseudo_header_protocol_is_one_hundred_thirty_six(void)
 
     // An RFC 768 datagram: the same eight-octet header, Length 24 where UDP-Lite reads Coverage 24,
     // summed over the whole datagram with protocol 17.
-    idemip_udp_build(buf, V_SRC_PORT, V_DST_PORT, (uint16_t)V_IPL);
+    idemip_udp_build(buf, V_SRC_PORT, V_DST_PORT, (embed_u16)V_IPL);
     idemip_udp_cksum_write(buf, V_IPL, 0xC0A80001u, 0xC0A80002u);
     TEST_ASSERT_TRUE(idemip_udp_cksum_valid(buf, V_IPL, 0xC0A80001u, 0xC0A80002u));
 
@@ -548,17 +548,17 @@ void test_the_pseudo_header_protocol_is_one_hundred_thirty_six(void)
 void test_check_accepts_what_build_wrote(void)
 {
     ready(work_a);
-    static const uint16_t covs[4] = {IDEMIP_UDPLITE_COV_ALL, 8u, 12u, (uint16_t)V_IPL};
-    for (size_t i = 0; i < 4; i++)
+    static const embed_u16 covs[4] = {IDEMIP_UDPLITE_COV_ALL, 8u, 12u, (embed_u16)V_IPL};
+    for (embed_word i = 0; i < 4; i++)
     {
-        EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_lite, .size = sizeof v_lite);
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_lite, .size = EMBED_SIZEOF(v_lite));
         (void)build_v4(work_a, buf, V_IPL, covs[i]);
         set_check4(work_a, buf, V_IPL);
         UdpLite.check(work_a);
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_UDPLITE_IO(work_a)->status, "an IPv4 round trip failed");
         TEST_ASSERT_EQUAL_UINT16(covs[i], IDEMIP_UDPLITE_IO(work_a)->res.cov);
 
-        EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_lite, .size = sizeof v_lite);
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_lite, .size = EMBED_SIZEOF(v_lite));
         (void)build_v6(work_a, buf, V_IPL, covs[i]);
         set_check6(work_a, buf, V_IPL);
         UdpLite.check(work_a);
@@ -574,18 +574,18 @@ void test_a_flip_inside_the_coverage_is_caught_and_one_past_it_is_delivered(void
     ready(work_a);
     (void)build_v4(work_a, buf, V_IPL, 12u);
 
-    for (size_t i = 0; i < 12u; i++)
+    for (embed_word i = 0; i < 12u; i++)
     {
-        EMBED_CALL(proxim.read, ProximusCfg, .dst = buf_b, .at = buf, .size = sizeof v_lite);
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = buf_b, .at = buf, .size = EMBED_SIZEOF(v_lite));
         buf_b[i] ^= 0x01u;
         set_check4(work_a, buf_b, V_IPL);
         UdpLite.check(work_a);
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_UDPLITE_IO(work_a)->status,
                                       "a flipped bit inside the coverage still verified");
     }
-    for (size_t i = 12u; i < sizeof v_lite; i++)
+    for (embed_word i = 12u; i < EMBED_SIZEOF(v_lite); i++)
     {
-        EMBED_CALL(proxim.read, ProximusCfg, .dst = buf_b, .at = buf, .size = sizeof v_lite);
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = buf_b, .at = buf, .size = EMBED_SIZEOF(v_lite));
         buf_b[i] ^= 0x01u;
         set_check4(work_a, buf_b, V_IPL);
         UdpLite.check(work_a);
@@ -649,7 +649,7 @@ void test_check_reports_how_far_the_coverage_reaches(void)
     TEST_ASSERT_EQUAL_UINT32(12u, IDEMIP_UDPLITE_IO(work_a)->res.cov_bytes);
     TEST_ASSERT_FALSE(IDEMIP_UDPLITE_IO(work_a)->res.covered);
 
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_lite, .size = sizeof v_lite);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_lite, .size = EMBED_SIZEOF(v_lite));
     (void)build_v4(work_a, buf, V_IPL, IDEMIP_UDPLITE_COV_ALL);
     set_check4(work_a, buf, V_IPL);
     UdpLite.check(work_a);
@@ -667,8 +667,8 @@ void test_build_writes_the_header_and_no_payload_octet(void)
     TEST_ASSERT_EQUAL_UINT16(12u, idemip_udplite_cov(buf));
     TEST_ASSERT_EQUAL_HEX16(V4_COV12_CKSUM, idemip_udp_cksum(buf));
     TEST_ASSERT_EQUAL_UINT8_ARRAY(v_lite + IDEMIP_UDPLITE_HDR_LEN, buf + IDEMIP_UDPLITE_HDR_LEN,
-                                  sizeof v_lite - IDEMIP_UDPLITE_HDR_LEN);
-    TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, buf[sizeof v_lite], "a build wrote past the IP payload");
+                                  EMBED_SIZEOF(v_lite) - IDEMIP_UDPLITE_HDR_LEN);
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, buf[EMBED_SIZEOF(v_lite)], "a build wrote past the IP payload");
 }
 
 // --- refusals: every one is ERR, none is BUSY --------------------------------
@@ -703,14 +703,14 @@ void test_no_refusal_is_ever_busy(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_UDPLITE_IO(work_a)->status);
 
     // a null datagram
-    IDEMIP_UDPLITE_IO(work_a)->check_args.dgram = NULL;
+    IDEMIP_UDPLITE_IO(work_a)->check_args.dgram = EMBED_NULL;
     UdpLite.check(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_UDPLITE_IO(work_a)->status);
     UdpLite.cover(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_UDPLITE_IO(work_a)->status);
 
     // a null buffer on the build side
-    set_build(work_a, NULL, V_IPL, 8u, 4u);
+    set_build(work_a, EMBED_NULL, V_IPL, 8u, 4u);
     UdpLite.build(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_UDPLITE_IO(work_a)->status);
     TEST_ASSERT_EQUAL_INT(IDEMIP_UDPLITE_REASON_ARG, IDEMIP_UDPLITE_IO(work_a)->reason);
@@ -721,8 +721,8 @@ void test_no_refusal_is_ever_busy(void)
 void test_a_version_that_names_no_pseudo_header_is_refused(void)
 {
     ready(work_a);
-    static const uint8_t bad[4] = {0u, 1u, 5u, 7u};
-    for (size_t i = 0; i < sizeof bad; i++)
+    static const embed_u8 bad[4] = {0u, 1u, 5u, 7u};
+    for (embed_word i = 0; i < EMBED_SIZEOF(bad); i++)
     {
         set_check4(work_a, buf, V_IPL);
         IDEMIP_UDPLITE_IO(work_a)->check_args.ip_version = bad[i];
@@ -744,7 +744,7 @@ void test_a_refused_build_leaves_the_datagram_alone(void)
     UdpLite.build(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_UDPLITE_IO(work_a)->status);
     TEST_ASSERT_EQUAL_INT(IDEMIP_UDPLITE_REASON_COV_ILLEGAL, IDEMIP_UDPLITE_IO(work_a)->reason);
-    TEST_ASSERT_EQUAL_UINT8_ARRAY(v_lite, buf, sizeof v_lite);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(v_lite, buf, EMBED_SIZEOF(v_lite));
 }
 
 // RFC 791 sec 3.1 Total Length is 16 bits, so an IPv4 payload past 65535 cannot exist and the
@@ -768,9 +768,18 @@ void test_an_ipv4_payload_past_the_total_length_field_is_refused(void)
 void test_a_jumbogram_is_covered_whole_only_through_the_zero_value(void)
 {
     ready(work_a);
-    fill_bytes(jumbo, 0x5Au, sizeof jumbo);
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = jumbo, .at = v_lite, .size = sizeof v_lite);
+    fill_long(jumbo, 0x5Au, EMBED_SIZEOF(jumbo));
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = jumbo, .at = v_lite, .size = EMBED_SIZEOF(v_lite));
 
+#if EMBED_WORD_BITS == 16
+    // The sum takes its length in an embed_word, so a word of 16 bits does not cover the whole of a Jumbogram.
+    jumbo[IDEMIP_UDPLITE_OFF_COV] = 0u;
+    jumbo[IDEMIP_UDPLITE_OFF_COV + 1u] = 0u;
+    set_check6(work_a, jumbo, JUMBO_IPL);
+    UdpLite.check(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_UDPLITE_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_UDPLITE_REASON_ARG, IDEMIP_UDPLITE_IO(work_a)->reason);
+#else
     // Zero covers all 66000 octets.
     (void)build_v6(work_a, jumbo, JUMBO_IPL, IDEMIP_UDPLITE_COV_ALL);
     TEST_ASSERT_EQUAL_UINT32(JUMBO_IPL, IDEMIP_UDPLITE_IO(work_a)->res.cov_bytes);
@@ -779,6 +788,7 @@ void test_a_jumbogram_is_covered_whole_only_through_the_zero_value(void)
     UdpLite.check(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_UDPLITE_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT32(JUMBO_IPL - IDEMIP_UDPLITE_HDR_LEN, IDEMIP_UDPLITE_IO(work_a)->res.payload_len);
+#endif
 
     // The widest value the field can name is 65535, which leaves the tail uncovered.
     (void)build_v6(work_a, jumbo, JUMBO_IPL, 0xFFFFu);
@@ -807,10 +817,10 @@ void test_a_jumbogram_is_covered_whole_only_through_the_zero_value(void)
 void test_the_borrow_map_is_compile_time(void)
 {
     TEST_ASSERT_EQUAL_UINT(0u, IDEMIP_UDPLITE_OFF_IO);
-    TEST_ASSERT_EQUAL_size_t(sizeof(UdpLiteIo), IDEMIP_UDPLITE_OFF_CTX);
+    TEST_ASSERT_EQUAL_UINT(EMBED_SIZEOF(UdpLiteIo), IDEMIP_UDPLITE_OFF_CTX);
     TEST_ASSERT_TRUE_MESSAGE(IDEMIP_UDPLITE_OFF_CTX < IDEMIP_UDPLITE_BORROW,
                              "the operand block filled the whole borrow, leaving no context");
-    TEST_ASSERT_EQUAL_PTR(work_a, (uint8_t *)IDEMIP_UDPLITE_IO(work_a));
+    TEST_ASSERT_EQUAL_PTR(work_a, (embed_u8 *)IDEMIP_UDPLITE_IO(work_a));
 }
 
 // Each entry works over a datagram the caller holds and the two addresses RFC 3828 sec 3.1's
@@ -820,25 +830,25 @@ void test_the_entries_refuse_a_call_that_names_no_datagram_or_no_address(void)
     ready(work_a);
 
     set_check4(work_a, buf, V_IPL);
-    IDEMIP_UDPLITE_IO(work_a)->check_args.src = NULL;
+    IDEMIP_UDPLITE_IO(work_a)->check_args.src = EMBED_NULL;
     UdpLite.check(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_UDPLITE_IO(work_a)->status,
                                   "a checksum was taken with no source address");
 
     set_check4(work_a, buf, V_IPL);
-    IDEMIP_UDPLITE_IO(work_a)->check_args.dst = NULL;
+    IDEMIP_UDPLITE_IO(work_a)->check_args.dst = EMBED_NULL;
     UdpLite.check(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_UDPLITE_IO(work_a)->status,
                                   "a checksum was taken with no destination address");
 
     set_build(work_a, buf, V_IPL, 8u, 4u);
-    IDEMIP_UDPLITE_IO(work_a)->build_args.src = NULL;
+    IDEMIP_UDPLITE_IO(work_a)->build_args.src = EMBED_NULL;
     UdpLite.build(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_UDPLITE_IO(work_a)->status,
                                   "a datagram was built with no source address");
 
     set_build(work_a, buf, V_IPL, 8u, 4u);
-    IDEMIP_UDPLITE_IO(work_a)->build_args.dst = NULL;
+    IDEMIP_UDPLITE_IO(work_a)->build_args.dst = EMBED_NULL;
     UdpLite.build(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_UDPLITE_IO(work_a)->status,
                                   "a datagram was built with no destination address");
@@ -850,7 +860,7 @@ void test_a_packet_shorter_than_its_own_header_carries_no_coverage(void)
 {
     ready(work_a);
     set_check4(work_a, buf, V_IPL);
-    IDEMIP_UDPLITE_IO(work_a)->check_args.ip_payload_len = (uint32_t)IDEMIP_UDPLITE_COV_MIN - 1u;
+    IDEMIP_UDPLITE_IO(work_a)->check_args.ip_payload_len = (embed_u32)IDEMIP_UDPLITE_COV_MIN - 1u;
     UdpLite.check(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_UDPLITE_IO(work_a)->status);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_UDPLITE_REASON_SHORT, IDEMIP_UDPLITE_IO(work_a)->reason,

@@ -36,26 +36,26 @@ EMBED_STATIC_ASSERT(IDEMIP_RSA_LEN_MIN >= (2u * IDEMIP_RSA_DIGEST_MAX) + 2u,
 typedef struct
 {
     ModnModulus modulus;
-    uint32_t hash[IDEMIP_RSA_HASH_BYTES / 4u];
-    uint32_t number[RSA_WORDS]; ///< n
-    uint32_t square[RSA_WORDS]; ///< R^2 modulo n
-    uint32_t base[RSA_WORDS];   ///< the number that goes to the power
-    uint32_t power[RSA_WORDS];  ///< the public exponent, and then the result
-    uint32_t wide[IDEMIP_MODN_WIDE(RSA_WORDS)];
-    uint8_t encoded[IDEMIP_RSA_LEN_MAX];   ///< EM
-    uint8_t expected[IDEMIP_RSA_LEN_MAX];  ///< EM', or DB
-    uint8_t digest[IDEMIP_RSA_DIGEST_MAX]; ///< the digest of the message, and then H'
-    uint8_t field[RSA_ZEROS];              ///< the zeros of M', and the counter of MGF1
-    uint32_t exponent[RSA_WORDS];          ///< d
-    uint32_t table[IDEMIP_MODN_TABLE(RSA_WORDS)];
+    embed_u32 hash[IDEMIP_RSA_HASH_BYTES / 4u];
+    embed_u32 number[RSA_WORDS]; ///< n
+    embed_u32 square[RSA_WORDS]; ///< R^2 modulo n
+    embed_u32 base[RSA_WORDS];   ///< the number that goes to the power
+    embed_u32 power[RSA_WORDS];  ///< the public exponent, and then the result
+    embed_u32 wide[IDEMIP_MODN_WIDE(RSA_WORDS)];
+    embed_u8 encoded[IDEMIP_RSA_LEN_MAX];   ///< EM
+    embed_u8 expected[IDEMIP_RSA_LEN_MAX];  ///< EM', or DB
+    embed_u8 digest[IDEMIP_RSA_DIGEST_MAX]; ///< the digest of the message, and then H'
+    embed_u8 field[RSA_ZEROS];              ///< the zeros of M', and the counter of MGF1
+    embed_u32 exponent[RSA_WORDS];          ///< d
+    embed_u32 table[IDEMIP_MODN_TABLE(RSA_WORDS)];
 } RsaWork;
-EMBED_STATIC_ASSERT(sizeof(RsaWork) == IDEMIP_RSA_SIGN_BYTES,
+EMBED_STATIC_ASSERT(EMBED_SIZEOF(RsaWork) == IDEMIP_RSA_SIGN_BYTES,
                     "IDEMIP_RSA_SIGN_BYTES must span the modulus, the hash, the numbers, the messages and the table");
-EMBED_STATIC_ASSERT(offsetof(RsaWork, exponent) == IDEMIP_RSA_VERIFY_BYTES,
+EMBED_STATIC_ASSERT(EMBED_OFFSETOF(RsaWork, exponent) == IDEMIP_RSA_VERIFY_BYTES,
                     "IDEMIP_RSA_VERIFY_BYTES must span the members in front of the private exponent");
 
 #define RSA_WORK(w) ((RsaWork *)(void *)(w))
-#define RSA_HASH(set) ((uint8_t *)(void *)(set)->hash)
+#define RSA_HASH(set) ((embed_u8 *)(void *)(set)->hash)
 
 // --- the hash of the message ------------------------------------------------
 
@@ -68,12 +68,12 @@ EMBED_STATIC_ASSERT(offsetof(RsaWork, exponent) == IDEMIP_RSA_VERIFY_BYTES,
 // RSASSA-PKCS-v1.5, only approved hash functions shall be used."
 //
 // RFC 8017 sec B.1: "512/224, and SHA-512/256 are RECOMMENDED." and "are RECOMMENDED for new applications".
-static embed_bool rsa_has(size_t digest)
+static embed_bool rsa_has(embed_word digest)
 {
     return (embed_bool)(digest == IDEMIP_SHA256_LEN || digest == IDEMIP_SHA384_LEN || digest == IDEMIP_SHA512_LEN);
 }
 
-static void rsa_hash_begin(RsaWork *set, size_t digest)
+static void rsa_hash_begin(RsaWork *set, embed_word digest)
 {
     if (digest == IDEMIP_SHA256_LEN)
     {
@@ -89,7 +89,7 @@ static void rsa_hash_begin(RsaWork *set, size_t digest)
     }
 }
 
-static void rsa_hash_take(RsaWork *set, size_t digest, const uint8_t *text, size_t len)
+static void rsa_hash_take(RsaWork *set, embed_word digest, const embed_u8 *text, embed_word len)
 {
     if (digest == IDEMIP_SHA256_LEN)
     {
@@ -99,31 +99,31 @@ static void rsa_hash_take(RsaWork *set, size_t digest, const uint8_t *text, size
     sha512.take(RSA_HASH(set), text, len);
 }
 
-static const uint8_t *rsa_hash_finish(RsaWork *set, size_t digest)
+static const embed_u8 *rsa_hash_finish(RsaWork *set, embed_word digest)
 {
     return (digest == IDEMIP_SHA256_LEN) ? sha256.finish(RSA_HASH(set)) : sha512.finish(RSA_HASH(set));
 }
 
 #else // SHA-256 alone
 
-static embed_bool rsa_has(size_t digest)
+static embed_bool rsa_has(embed_word digest)
 {
     return (embed_bool)(digest == IDEMIP_SHA256_LEN);
 }
 
-static void rsa_hash_begin(RsaWork *set, size_t digest)
+static void rsa_hash_begin(RsaWork *set, embed_word digest)
 {
     (void)digest;
     sha256.begin(RSA_HASH(set));
 }
 
-static void rsa_hash_take(RsaWork *set, size_t digest, const uint8_t *text, size_t len)
+static void rsa_hash_take(RsaWork *set, embed_word digest, const embed_u8 *text, embed_word len)
 {
     (void)digest;
     sha256.take(RSA_HASH(set), text, len);
 }
 
-static const uint8_t *rsa_hash_finish(RsaWork *set, size_t digest)
+static const embed_u8 *rsa_hash_finish(RsaWork *set, embed_word digest)
 {
     (void)digest;
     return sha256.finish(RSA_HASH(set));
@@ -138,7 +138,7 @@ static const uint8_t *rsa_hash_finish(RsaWork *set, size_t digest)
 // 2^125 octets, which no length here gets to. RFC 8017 sec 9.2 step 1.
 static embed_bool rsa_digest(RsaWork *set, const RsaMessage *message)
 {
-    if (!rsa_has(message->digest) || (message->digest == IDEMIP_SHA256_LEN && ((uint64_t)message->len >> 61) != 0u))
+    if (!rsa_has(message->digest) || (message->digest == IDEMIP_SHA256_LEN && ((embed_u64)message->len >> 61) != 0u))
     {
         return EMBED_FALSE;
     }
@@ -155,7 +155,7 @@ static embed_bool rsa_digest(RsaWork *set, const RsaMessage *message)
 //
 // FIPS 186-5 sec 5.1 has a modulus of 2048 bits or more, with an even count of them. RFC 8017 sec 3.1: "In a valid RSA
 // public key, the RSA modulus n is a product of u distinct odd primes", so it is odd.
-static embed_bool rsa_key(RsaWork *set, const RsaKey *key, uint32_t *exponent)
+static embed_bool rsa_key(RsaWork *set, const RsaKey *key, embed_u32 *exponent)
 {
     if (key->modulus_len < IDEMIP_RSA_LEN_MIN || key->modulus_len > IDEMIP_RSA_LEN_MAX ||
         key->exponent_len > key->modulus_len)
@@ -163,19 +163,19 @@ static embed_bool rsa_key(RsaWork *set, const RsaKey *key, uint32_t *exponent)
         return EMBED_FALSE;
     }
     // Explicit cast narrows the count of the words, which is IDEMIP_MODN_WORDS_MAX at most.
-    const uint32_t words = (uint32_t)((key->modulus_len + 3u) >> 2);
+    const embed_u32 words = (embed_u32)((key->modulus_len + 3u) >> 2);
     idemip_modn_read(set->number, words, key->modulus, key->modulus_len);
     if (!idemip_modn_prepare(&set->modulus, set->number, set->square, words, set->wide))
     {
         return EMBED_FALSE;
     }
     idemip_modn_read(exponent, words, key->exponent, key->exponent_len);
-    const uint32_t bits = set->modulus.bits;
+    const embed_u32 bits = set->modulus.bits;
     return (embed_bool)(bits >= RSA_BITS_MIN && (bits & 1u) == 0u && ((bits + 7u) >> 3) == key->modulus_len);
 }
 
 // The bits of the word @p at of a number that are the bit @p low of the number or a higher one.
-static uint32_t rsa_from(uint32_t at, uint32_t low)
+static embed_u32 rsa_from(embed_u32 at, embed_u32 low)
 {
     if (at < (low >> 5))
     {
@@ -185,11 +185,11 @@ static uint32_t rsa_from(uint32_t at, uint32_t low)
 }
 
 // 1 where the exponent is odd and from 2^low + 1 to 2^high - 1. The two limits are no secrets.
-static uint32_t rsa_exponent(const uint32_t *exponent, uint32_t words, uint32_t low, uint32_t high)
+static embed_u32 rsa_exponent(const embed_u32 *exponent, embed_u32 words, embed_u32 low, embed_u32 high)
 {
-    uint32_t in = 0u;
-    uint32_t above = 0u;
-    for (uint32_t at = 0u; at < words; at++)
+    embed_u32 in = 0u;
+    embed_u32 above = 0u;
+    for (embed_u32 at = 0u; at < words; at++)
     {
         in |= exponent[at] & rsa_from(at, low);
         above |= exponent[at] & rsa_from(at, high);
@@ -204,7 +204,7 @@ static uint32_t rsa_exponent(const uint32_t *exponent, uint32_t words, uint32_t 
 //
 // FIPS 186-5 sec 5.4: "(e) The exponent e shall be an odd, positive integer such that 2". The limits are 2^16 and
 // 2^256, and a modulus is more than each of them.
-static embed_bool rsa_open(RsaWork *set, const RsaKey *key, const uint8_t *sig, size_t sig_len)
+static embed_bool rsa_open(RsaWork *set, const RsaKey *key, const embed_u8 *sig, embed_word sig_len)
 {
     if (sig_len != key->modulus_len || !rsa_key(set, key, set->power))
     {
@@ -233,10 +233,10 @@ static embed_bool rsa_secret(RsaWork *set, const RsaKey *key)
     {
         return EMBED_FALSE;
     }
-    const uint32_t words = set->modulus.words;
-    const uint32_t good = rsa_exponent(set->exponent, words, set->modulus.bits >> 1, words << 5) &
-                          idemip_modn_less(set->exponent, set->number, words);
-    idemip_reveal(&good, sizeof good);
+    const embed_u32 words = set->modulus.words;
+    const embed_u32 good = rsa_exponent(set->exponent, words, set->modulus.bits >> 1, words << 5) &
+                           idemip_modn_less(set->exponent, set->number, words);
+    idemip_reveal(&good, EMBED_SIZEOF(good));
     return (embed_bool)(good != 0u);
 }
 
@@ -244,7 +244,7 @@ static embed_bool rsa_secret(RsaWork *set, const RsaKey *key)
 // than 2^(bits - 1).
 //
 // RFC 8017 sec 5.2.1 steps 1 to 3.
-static void rsa_raise(RsaWork *set, uint8_t *out, size_t len)
+static void rsa_raise(RsaWork *set, embed_u8 *out, embed_word len)
 {
     const ModnModulus *const modulus = &set->modulus;
     idemip_modn_read(set->base, modulus->words, set->encoded, len);
@@ -258,31 +258,32 @@ static void rsa_raise(RsaWork *set, uint8_t *out, size_t len)
 
 // RFC 8017 sec 9.2 note 1: the DigestInfo of SHA-256 in front of its digest. That of SHA-384 and that of SHA-512 have
 // other values in three octets: the two lengths, and the last number of the object identifier.
-static const uint8_t RSA_INFO[RSA_INFO_LEN] = {0x30u, 0x31u, 0x30u, 0x0Du, 0x06u, 0x09u, 0x60u, 0x86u, 0x48u, 0x01u,
-                                               0x65u, 0x03u, 0x04u, 0x02u, 0x01u, 0x05u, 0x00u, 0x04u, 0x20u};
+static const embed_u8 RSA_INFO[RSA_INFO_LEN] = {0x30u, 0x31u, 0x30u, 0x0Du, 0x06u, 0x09u, 0x60u, 0x86u, 0x48u, 0x01u,
+                                                0x65u, 0x03u, 0x04u, 0x02u, 0x01u, 0x05u, 0x00u, 0x04u, 0x20u};
 
 // The encoded message of the digest, at @p out. RFC 8017 sec 9.2 steps 2 to 6. Each modulus has the octets of step 3.
 //
 // RFC 8017 sec B.1: "Exception: When formatting the DigestInfoValue in EMSA-PKCS1-v1_5 (see Section 9.2), the
 // parameters field associated with id-sha1, id-sha224, id-sha256, id-sha384, id-sha512, id-sha512/224, and
-// id-sha512/256 shall have a value of type NULL."
-static void rsa_pkcs1_encode(const RsaWork *set, size_t digest, uint8_t *out, size_t len)
+// id-sha512/256 shall have a value of type EMBED_NULL."
+static void rsa_pkcs1_encode(const RsaWork *set, embed_word digest, embed_u8 *out, embed_word len)
 {
-    const size_t info = len - digest - RSA_INFO_LEN;
+    // Explicit cast narrows the pad: the modulus has more octets than the digest and its information.
+    const embed_word info = (embed_word)(len - digest - RSA_INFO_LEN);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = out, .val = 0xFF, .bytes = info);
     out[0] = 0x00u;
     out[1] = 0x01u;
     out[info - 1u] = 0x00u;
     EMBED_CALL(proxim.read, ProximusCfg, .dst = out + info, .at = RSA_INFO, .size = RSA_INFO_LEN);
     // Explicit casts narrow three values that are 0x51 at most.
-    out[info + 1u] = (uint8_t)(0x11u + digest);
-    out[info + 14u] = (uint8_t)((digest >> 4) - 1u);
-    out[info + 18u] = (uint8_t)digest;
+    out[info + 1u] = (embed_u8)(0x11u + digest);
+    out[info + 14u] = (embed_u8)((digest >> 4) - 1u);
+    out[info + 18u] = (embed_u8)digest;
     EMBED_CALL(proxim.read, ProximusCfg, .dst = out + info + RSA_INFO_LEN, .at = set->digest, .size = digest);
 }
 
 // RFC 8017 sec 8.2.1 steps 1 to 3.
-embed_bool idemip_rsa_pkcs1_sign(uint8_t *work, const RsaKey *key, const RsaMessage *message, uint8_t *out)
+embed_bool idemip_rsa_pkcs1_sign(embed_u8 *work, const RsaKey *key, const RsaMessage *message, embed_u8 *out)
 {
     RsaWork *const set = RSA_WORK(work);
     if (!rsa_digest(set, message))
@@ -301,7 +302,8 @@ embed_bool idemip_rsa_pkcs1_sign(uint8_t *work, const RsaKey *key, const RsaMess
 }
 
 // The digest of the message and the signature opened to EM. The return is EMBED_FALSE where one of them is not valid.
-static embed_bool rsa_take(RsaWork *set, const RsaKey *key, const RsaMessage *message, const uint8_t *sig, size_t len)
+static embed_bool rsa_take(RsaWork *set, const RsaKey *key, const RsaMessage *message, const embed_u8 *sig,
+                           embed_word len)
 {
     if (!rsa_digest(set, message))
     {
@@ -323,8 +325,8 @@ static embed_bool rsa_take(RsaWork *set, const RsaKey *key, const RsaMessage *me
 // digest value that is extracted from DigestInfo shall be determined and verified" and "Only upon successful
 // verification of both the algorithm identifier and the length of the digest value shall the extracted digest value be
 // used". An identifier or a length that is not the right one makes other octets.
-embed_bool idemip_rsa_pkcs1_verify(uint8_t *work, const RsaKey *key, const RsaMessage *message, const uint8_t *sig,
-                                   size_t sig_len)
+embed_bool idemip_rsa_pkcs1_verify(embed_u8 *work, const RsaKey *key, const RsaMessage *message, const embed_u8 *sig,
+                                   embed_word sig_len)
 {
     RsaWork *const set = RSA_WORK(work);
     if (!rsa_take(set, key, message, sig, sig_len))
@@ -346,17 +348,18 @@ embed_bool idemip_rsa_pkcs1_verify(uint8_t *work, const RsaKey *key, const RsaMe
 // RFC 8017 sec 8.1: "it is RECOMMENDED that the EMSA-PSS mask generation function be based on the same hash function."
 //
 // RFC 8017 sec 9.1: "it is RECOMMENDED that the hash function be the same as the one that is applied to the message".
-static void rsa_mask(RsaWork *set, size_t digest, const uint8_t *seed, const uint8_t *in, uint8_t *out, size_t len)
+static void rsa_mask(RsaWork *set, embed_word digest, const embed_u8 *seed, const embed_u8 *in, embed_u8 *out,
+                     embed_word len)
 {
-    size_t done = 0u;
-    for (uint32_t count = 0u; done < len; count++)
+    embed_word done = 0u;
+    for (embed_u32 count = 0u; done < len; count++)
     {
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = set->field, .val = count, .width = MMGR_ENDIAN_32);
         rsa_hash_begin(set, digest);
         rsa_hash_take(set, digest, seed, digest);
         rsa_hash_take(set, digest, set->field, 4u);
-        const size_t left = len - done;
-        const size_t now = (left < digest) ? left : digest;
+        const embed_word left = len - done;
+        const embed_word now = (left < digest) ? left : digest;
         idemip_mix(out + done, in + done, rsa_hash_finish(set, digest), now);
         done += now;
     }
@@ -365,9 +368,9 @@ static void rsa_mask(RsaWork *set, size_t digest, const uint8_t *seed, const uin
 // The digest of M', at the return: eight zero octets, the digest of the message, and the salt.
 //
 // RFC 8017 sec 9.1.1 steps 5 to 6. RFC 8017 sec 9.1.2 steps 12 to 13.
-static const uint8_t *rsa_salted(RsaWork *set, size_t digest, const uint8_t *salt)
+static const embed_u8 *rsa_salted(RsaWork *set, embed_word digest, const embed_u8 *salt)
 {
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = set->field, .val = 0, .bytes = (size_t)RSA_ZEROS);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = set->field, .val = 0, .bytes = (embed_word)RSA_ZEROS);
     rsa_hash_begin(set, digest);
     rsa_hash_take(set, digest, set->field, RSA_ZEROS);
     rsa_hash_take(set, digest, set->digest, digest);
@@ -377,10 +380,10 @@ static const uint8_t *rsa_salted(RsaWork *set, size_t digest, const uint8_t *sal
 
 // The bits that the first octet of EM can have. EM has one bit less than the modulus, and the modulus has an even count
 // of them. Thus EM has the octets of the modulus, and one to seven of its first bits are zeros.
-static uint8_t rsa_used(const RsaWork *set, size_t len)
+static embed_u8 rsa_used(const RsaWork *set, embed_word len)
 {
     // Explicit casts narrow a count that is 7 at most, and the promoted mask back to an octet.
-    return (uint8_t)(0xFFu >> (uint32_t)(((len << 3) + 1u) - set->modulus.bits));
+    return (embed_u8)(0xFFu >> (embed_u32)(((len << 3) + 1u) - set->modulus.bits));
 }
 
 // The encoded message of the digest, with a salt from the source. The return is EMBED_FALSE where the source has none.
@@ -389,12 +392,13 @@ static uint8_t rsa_used(const RsaWork *set, size_t len)
 //
 // FIPS 186-5 sec 5.4: "(g) For RSASSA-PSS, the length (in bytes) of the salt (sLen) shall satisfy". The salt has the
 // octets of the digest.
-static embed_bool rsa_pss_encode(RsaWork *set, size_t digest, RandomOctets random, size_t len)
+static embed_bool rsa_pss_encode(RsaWork *set, embed_word digest, RandomOctets random, embed_word len)
 {
-    const size_t db_len = len - digest - 1u;
-    uint8_t *const db = set->expected;
-    uint8_t *const salt = db + db_len - digest;
-    uint8_t *const seed = set->encoded + db_len;
+    // Explicit cast narrows the data block: the modulus has more octets than the digest.
+    const embed_word db_len = (embed_word)(len - digest - 1u);
+    embed_u8 *const db = set->expected;
+    embed_u8 *const salt = db + db_len - digest;
+    embed_u8 *const seed = set->encoded + db_len;
     EMBED_CALL(memor.set, MemoriaCfg, .dst = db, .val = 0, .bytes = db_len - digest);
     db[db_len - digest - 1u] = 0x01u;
     if (!random(salt, digest))
@@ -414,8 +418,8 @@ static embed_bool rsa_pss_encode(RsaWork *set, size_t digest, RandomOctets rando
 // 800-90A".
 //
 // RFC 8017 sec 8: "RSASSA-PSS is REQUIRED in new applications."
-embed_bool idemip_rsa_pss_sign(uint8_t *work, const RsaKey *key, const RsaMessage *message, RandomOctets random,
-                               uint8_t *out)
+embed_bool idemip_rsa_pss_sign(embed_u8 *work, const RsaKey *key, const RsaMessage *message, RandomOctets random,
+                               embed_u8 *out)
 {
     RsaWork *const set = RSA_WORK(work);
     if (!rsa_digest(set, message))
@@ -441,23 +445,25 @@ embed_bool idemip_rsa_pss_sign(uint8_t *work, const RsaKey *key, const RsaMessag
 // has the octets of the digest, and a longer or a shorter one is refused.
 //
 // FIPS 186-5 sec 5.4: "nonzero byte (which should be 0x01) in the recovered DB".
-static embed_bool rsa_pss_consistent(RsaWork *set, size_t digest, size_t len)
+static embed_bool rsa_pss_consistent(RsaWork *set, embed_word digest, embed_word len)
 {
-    const uint8_t *const encoded = set->encoded;
-    const size_t db_len = len - digest - 1u;
-    const uint8_t used = rsa_used(set, len);
-    if (encoded[len - 1u] != 0xBCu || (encoded[0] & (uint8_t)~used) != 0u)
+    const embed_u8 *const encoded = set->encoded;
+    // Explicit cast narrows the data block: the modulus has more octets than the digest.
+    const embed_word db_len = (embed_word)(len - digest - 1u);
+    const embed_u8 used = rsa_used(set, len);
+    if (encoded[len - 1u] != 0xBCu || (encoded[0] & (embed_u8)~used) != 0u)
     {
         return EMBED_FALSE;
     }
-    uint8_t *const db = set->expected;
+    embed_u8 *const db = set->expected;
     rsa_mask(set, digest, encoded + db_len, encoded, db, db_len);
     db[0] &= used;
     // The octets in front of the salt are zeros and then 0x01. With the last one changed by 0x01 each of them is zero,
     // and thus each one is the same as the one behind it.
-    const size_t salt = db_len - digest;
+    const embed_word salt = db_len - digest;
     db[salt - 1u] ^= 0x01u;
-    if (db[0] != 0u || !span.eq(db, db + 1u, salt - 1u))
+    // Explicit cast narrows the pad, which the length of the modulus bounds.
+    if (db[0] != 0u || !span.eq(db, db + 1u, (embed_word)(salt - 1u)))
     {
         return EMBED_FALSE;
     }
@@ -465,8 +471,8 @@ static embed_bool rsa_pss_consistent(RsaWork *set, size_t digest, size_t len)
 }
 
 // RFC 8017 sec 8.1.2 steps 1 to 4.
-embed_bool idemip_rsa_pss_verify(uint8_t *work, const RsaKey *key, const RsaMessage *message, const uint8_t *sig,
-                                 size_t sig_len)
+embed_bool idemip_rsa_pss_verify(embed_u8 *work, const RsaKey *key, const RsaMessage *message, const embed_u8 *sig,
+                                 embed_word sig_len)
 {
     RsaWork *const set = RSA_WORK(work);
     return (embed_bool)(rsa_take(set, key, message, sig, sig_len) && rsa_pss_consistent(set, message->digest, sig_len));

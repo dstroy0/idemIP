@@ -93,36 +93,36 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    uint8_t *buf;
-    const uint8_t *data;
-    const uint8_t *local_ip;
-    const uint8_t *remote_ip;
+    embed_u8 *buf;
+    const embed_u8 *data;
+    const embed_u8 *local_ip;
+    const embed_u8 *remote_ip;
 #if IDEMIP_ENABLE_TCP_FASTOPEN
-    const uint8_t *fastopen_cookie;
+    const embed_u8 *fastopen_cookie;
 #endif
-    uint32_t seq;
-    uint32_t ack;
-    uint32_t wnd;
-    uint32_t tsval;
-    uint32_t tsecr;
-    uint16_t cap;
-    uint16_t len;
-    uint16_t up;
-    uint16_t mss;
-    uint16_t local_port;
-    uint16_t remote_port;
-    uint16_t opts;
-    uint16_t flags;
-    uint8_t ws;
-    uint8_t rcv_scale;
-    uint8_t sack_blocks;
-    uint8_t ip_version;
+    embed_u32 seq;
+    embed_u32 ack;
+    embed_u32 wnd;
+    embed_u32 tsval;
+    embed_u32 tsecr;
+    embed_u16 cap;
+    embed_u16 len;
+    embed_u16 up;
+    embed_u16 mss;
+    embed_u16 local_port;
+    embed_u16 remote_port;
+    embed_u16 opts;
+    embed_u16 flags;
+    embed_u8 ws;
+    embed_u8 rcv_scale;
+    embed_u8 sack_blocks;
+    embed_u8 ip_version;
 #if IDEMIP_ENABLE_TCP_FASTOPEN
-    uint8_t fastopen_len;
+    embed_u8 fastopen_len;
 #endif
 #if IDEMIP_ENABLE_TCP_ACCECN
-    uint8_t accecn_kind;
-    uint8_t accecn_len;
+    embed_u8 accecn_kind;
+    embed_u8 accecn_len;
 #endif
 } TcpOutBuildArgs;
 
@@ -144,9 +144,9 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t queued;
-    uint32_t eff_snd_mss;
-    uint32_t now_ms;
+    embed_u32 queued;
+    embed_u32 eff_snd_mss;
+    embed_u32 now_ms;
     embed_bool push;
     embed_bool nodelay;
     embed_bool force;
@@ -171,11 +171,11 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t now_ms;
-    uint32_t sample_ms;
-    uint32_t flight;
-    uint32_t acked;
-    uint32_t smss;
+    embed_u32 now_ms;
+    embed_u32 sample_ms;
+    embed_u32 flight;
+    embed_u32 acked;
+    embed_u32 smss;
     embed_bool resent;
     embed_bool stamped;
 } TcpOutTimerArgs;
@@ -193,9 +193,9 @@ typedef struct
  */
 typedef struct
 {
-    uint16_t mtu;
-    uint16_t overhead;
-    uint8_t ip_version;
+    embed_u16 mtu;
+    embed_u16 overhead;
+    embed_u8 ip_version;
 } TcpOutPmtuArgs;
 
 /**
@@ -218,13 +218,13 @@ typedef struct
  */
 typedef struct
 {
-    uint16_t send_mss;
-    uint16_t mms_s;
-    uint16_t emtu_r;
-    uint16_t opts;
-    uint16_t ip_opts_len;
-    uint8_t sack_blocks;
-    uint8_t ip_version;
+    embed_u16 send_mss;
+    embed_u16 mms_s;
+    embed_u16 emtu_r;
+    embed_u16 opts;
+    embed_u16 ip_opts_len;
+    embed_u8 sack_blocks;
+    embed_u8 ip_version;
 } TcpOutMssArgs;
 
 /**
@@ -238,9 +238,9 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t rcv_buff;
-    uint32_t rcv_user;
-    uint32_t eff_snd_mss;
+    embed_u32 rcv_buff;
+    embed_u32 rcv_user;
+    embed_u32 eff_snd_mss;
 } TcpOutWndArgs;
 
 /**
@@ -260,11 +260,11 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t seq;
-    uint32_t len;
-    uint32_t tsecr;
-    uint32_t dsack_left;
-    uint32_t dsack_right;
+    embed_u32 seq;
+    embed_u32 len;
+    embed_u32 tsecr;
+    embed_u32 dsack_left;
+    embed_u32 dsack_right;
     embed_bool ts;
     embed_bool dsack;
     embed_bool dupack;
@@ -280,10 +280,10 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t seq;
-    uint32_t ack;
-    uint32_t len;
-    uint8_t flags;
+    embed_u32 seq;
+    embed_u32 ack;
+    embed_u32 len;
+    embed_u8 flags;
 } TcpOutSegArgs;
 
 /**
@@ -298,13 +298,13 @@ typedef struct
  */
 typedef struct
 {
-    uint8_t *stats;
-    uint8_t *netif;
-    uint8_t *output;
-    uint8_t *tcp_pcb;
-    uint8_t *tcp_isn;
+    embed_u8 *stats;
+    embed_u8 *netif;
+    embed_u8 *output;
+    embed_u8 *tcp_pcb;
+    embed_u8 *tcp_isn;
 #if IDEMIP_ENABLE_TCP_AO
-    uint8_t *tcp_ao;
+    embed_u8 *tcp_ao;
 #endif
 } TcpOutBindArgs;
 
@@ -332,25 +332,25 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *local_ip;
-    const uint8_t *remote_ip;
+    const embed_u8 *local_ip;
+    const embed_u8 *remote_ip;
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
     const Ip4SourceRoute *route;
 #endif
 #if IDEMIP_ENABLE_TCP_AO
     const TcpPcbAo *ao;
 #endif
-    uint32_t seq;
-    uint32_t ack;
-    uint32_t wnd;
-    uint32_t now_ms;
-    uint32_t tsecr;
-    uint16_t pcb;
-    uint16_t local_port;
-    uint16_t remote_port;
-    uint16_t flags;
-    uint8_t ip_version;
-    uint8_t netif;
+    embed_u32 seq;
+    embed_u32 ack;
+    embed_u32 wnd;
+    embed_u32 now_ms;
+    embed_u32 tsecr;
+    embed_u16 pcb;
+    embed_u16 local_port;
+    embed_u16 remote_port;
+    embed_u16 flags;
+    embed_u8 ip_version;
+    embed_u8 netif;
     embed_bool ts;
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
     Ip4SecurityLabel label;
@@ -387,17 +387,17 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *data;
-    uint32_t act;
-    uint32_t acked;
-    uint32_t tsecr;
-    uint32_t dsack_left;
-    uint32_t dsack_right;
-    uint32_t rcv_wnd;
-    uint32_t now_ms;
-    uint16_t pcb;
-    uint16_t len;
-    uint16_t flags;
+    const embed_u8 *data;
+    embed_u32 act;
+    embed_u32 acked;
+    embed_u32 tsecr;
+    embed_u32 dsack_left;
+    embed_u32 dsack_right;
+    embed_u32 rcv_wnd;
+    embed_u32 now_ms;
+    embed_u16 pcb;
+    embed_u16 len;
+    embed_u16 flags;
     embed_bool ts;
     embed_bool sack;
     embed_bool urgent;
@@ -425,9 +425,9 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t seq;
-    uint32_t ack;
-    uint16_t flags;
+    embed_u32 seq;
+    embed_u32 ack;
+    embed_u16 flags;
 } TcpOutReply;
 
 /**
@@ -492,15 +492,15 @@ typedef struct
  */
 typedef struct
 {
-    uint16_t built;
-    uint16_t hdr_len;
-    uint16_t eff_snd_mss;
-    uint16_t mss_option;
-    uint32_t usable;
-    uint32_t send_len;
-    uint32_t seg_seq;
-    uint32_t seg_len;
-    uint32_t pipe;
+    embed_u16 built;
+    embed_u16 hdr_len;
+    embed_u16 eff_snd_mss;
+    embed_u16 mss_option;
+    embed_u32 usable;
+    embed_u32 send_len;
+    embed_u32 seg_seq;
+    embed_u32 seg_len;
+    embed_u32 pipe;
     embed_bool seg_new;
     embed_bool probe;
     embed_bool r1;
@@ -517,7 +517,7 @@ typedef struct
     embed_bool sws_override;
     embed_bool wnd_update;
     embed_bool carried;
-    uint8_t ecn;
+    embed_u8 ecn;
 } TcpOutResult;
 
 /**
@@ -567,11 +567,11 @@ typedef struct
     IdemIpTcpState state;
 
     IdemIpStatus status;
-    uint32_t until_ms;
+    embed_u32 until_ms;
     TcpOutReply reply;
     TcpOutResult res;
-    uint16_t pcb;
-    uint8_t events;
+    embed_u16 pcb;
+    embed_u8 events;
 } TcpOutIo;
 
 // ---------------------------------------------------------------------------
@@ -582,8 +582,8 @@ typedef struct
 
 #define IDEMIP_TCP_OUT_OFF_IO 0u ///< the operand and result block
 #define IDEMIP_TCP_OUT_OFF_CTX                                                                                         \
-    (IDEMIP_TCP_OUT_OFF_IO + IDEMIP_ROUND_UP(sizeof(TcpOutIo), IDEMIP_ALIGN)) ///< the running context
-#define IDEMIP_TCP_OUT_OFF_SEG IDEMIP_TCP_OUT_CTX_BYTES                       ///< the segment that a send builds
+    (IDEMIP_TCP_OUT_OFF_IO + IDEMIP_ROUND_UP(EMBED_SIZEOF(TcpOutIo), IDEMIP_ALIGN)) ///< the running context
+#define IDEMIP_TCP_OUT_OFF_SEG IDEMIP_TCP_OUT_CTX_BYTES                             ///< the segment that a send builds
 
 /** @brief The operand block, at its offset in the caller's borrow. */
 #define IDEMIP_TCP_OUT_IO(w) ((TcpOutIo *)(void *)((w) + IDEMIP_TCP_OUT_OFF_IO))
@@ -743,99 +743,99 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const bind)(uint8_t *work);
-    void (*const reply)(uint8_t *work);
-    void (*const connect)(uint8_t *work);
-    void (*const write)(uint8_t *work);
-    void (*const taken)(uint8_t *work);
-    void (*const close)(uint8_t *work);
-    void (*const abort)(uint8_t *work);
-    void (*const arrive)(uint8_t *work);
-    void (*const too_big)(uint8_t *work);
-    void (*const tick)(uint8_t *work);
-    void (*const wait)(uint8_t *work);
-    void (*const build)(uint8_t *work);
-    void (*const send)(uint8_t *work);
-    void (*const ack)(uint8_t *work);
-    void (*const rst)(uint8_t *work);
-    void (*const rtt)(uint8_t *work);
-    void (*const rtx_arm)(uint8_t *work);
-    void (*const rtx_stop)(uint8_t *work);
-    void (*const rtx_restart)(uint8_t *work);
-    void (*const rtx_expire)(uint8_t *work);
-    void (*const cc_init)(uint8_t *work);
-    void (*const cc_ack)(uint8_t *work);
-    void (*const cc_dupack)(uint8_t *work);
-    void (*const cc_recover)(uint8_t *work);
-    void (*const sack_next)(uint8_t *work);
-    void (*const pmtu_init)(uint8_t *work);
-    void (*const pmtu_probe)(uint8_t *work);
-    void (*const pmtu_acked)(uint8_t *work);
-    void (*const pmtu_ptb)(uint8_t *work);
-    void (*const pmtu_expire)(uint8_t *work);
-    void (*const keep_arm)(uint8_t *work);
-    void (*const keep_expire)(uint8_t *work);
-    void (*const delack_expire)(uint8_t *work);
-    void (*const persist_arm)(uint8_t *work);
-    void (*const persist_expire)(uint8_t *work);
-    void (*const wnd_open)(uint8_t *work);
-    void (*const ecn)(uint8_t *work);
-    void (*const urgent)(uint8_t *work);
-    void (*const cc_ecn)(uint8_t *work);
-    void (*const mss)(uint8_t *work);
-    void (*const rack_sent)(uint8_t *work);
-    void (*const rack_ack)(uint8_t *work);
-    void (*const rack_expire)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const bind)(embed_u8 *work);
+    void (*const reply)(embed_u8 *work);
+    void (*const connect)(embed_u8 *work);
+    void (*const write)(embed_u8 *work);
+    void (*const taken)(embed_u8 *work);
+    void (*const close)(embed_u8 *work);
+    void (*const abort)(embed_u8 *work);
+    void (*const arrive)(embed_u8 *work);
+    void (*const too_big)(embed_u8 *work);
+    void (*const tick)(embed_u8 *work);
+    void (*const wait)(embed_u8 *work);
+    void (*const build)(embed_u8 *work);
+    void (*const send)(embed_u8 *work);
+    void (*const ack)(embed_u8 *work);
+    void (*const rst)(embed_u8 *work);
+    void (*const rtt)(embed_u8 *work);
+    void (*const rtx_arm)(embed_u8 *work);
+    void (*const rtx_stop)(embed_u8 *work);
+    void (*const rtx_restart)(embed_u8 *work);
+    void (*const rtx_expire)(embed_u8 *work);
+    void (*const cc_init)(embed_u8 *work);
+    void (*const cc_ack)(embed_u8 *work);
+    void (*const cc_dupack)(embed_u8 *work);
+    void (*const cc_recover)(embed_u8 *work);
+    void (*const sack_next)(embed_u8 *work);
+    void (*const pmtu_init)(embed_u8 *work);
+    void (*const pmtu_probe)(embed_u8 *work);
+    void (*const pmtu_acked)(embed_u8 *work);
+    void (*const pmtu_ptb)(embed_u8 *work);
+    void (*const pmtu_expire)(embed_u8 *work);
+    void (*const keep_arm)(embed_u8 *work);
+    void (*const keep_expire)(embed_u8 *work);
+    void (*const delack_expire)(embed_u8 *work);
+    void (*const persist_arm)(embed_u8 *work);
+    void (*const persist_expire)(embed_u8 *work);
+    void (*const wnd_open)(embed_u8 *work);
+    void (*const ecn)(embed_u8 *work);
+    void (*const urgent)(embed_u8 *work);
+    void (*const cc_ecn)(embed_u8 *work);
+    void (*const mss)(embed_u8 *work);
+    void (*const rack_sent)(embed_u8 *work);
+    void (*const rack_ack)(embed_u8 *work);
+    void (*const rack_expire)(embed_u8 *work);
 } TcpOutNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
 // entry reads is an operand in the block at offset zero, or a region of the borrow
 // at a fixed offset.
-void idemip_tcp_out_clear(uint8_t *work);
-void idemip_tcp_out_bind(uint8_t *work);
-void idemip_tcp_out_reply(uint8_t *work);
-void idemip_tcp_out_connect(uint8_t *work);
-void idemip_tcp_out_write(uint8_t *work);
-void idemip_tcp_out_taken(uint8_t *work);
-void idemip_tcp_out_close(uint8_t *work);
-void idemip_tcp_out_abort(uint8_t *work);
-void idemip_tcp_out_arrive(uint8_t *work);
-void idemip_tcp_out_too_big(uint8_t *work);
-void idemip_tcp_out_tick(uint8_t *work);
-void idemip_tcp_out_wait(uint8_t *work);
-void idemip_tcp_out_build(uint8_t *work);
-void idemip_tcp_out_send(uint8_t *work);
-void idemip_tcp_out_ack(uint8_t *work);
-void idemip_tcp_out_rst(uint8_t *work);
-void idemip_tcp_out_rtt(uint8_t *work);
-void idemip_tcp_out_rtx_arm(uint8_t *work);
-void idemip_tcp_out_rtx_stop(uint8_t *work);
-void idemip_tcp_out_rtx_restart(uint8_t *work);
-void idemip_tcp_out_rtx_expire(uint8_t *work);
-void idemip_tcp_out_cc_init(uint8_t *work);
-void idemip_tcp_out_cc_ack(uint8_t *work);
-void idemip_tcp_out_cc_dupack(uint8_t *work);
-void idemip_tcp_out_cc_recover(uint8_t *work);
-void idemip_tcp_out_sack_next(uint8_t *work);
-void idemip_tcp_out_pmtu_init(uint8_t *work);
-void idemip_tcp_out_pmtu_probe(uint8_t *work);
-void idemip_tcp_out_pmtu_acked(uint8_t *work);
-void idemip_tcp_out_pmtu_ptb(uint8_t *work);
-void idemip_tcp_out_pmtu_expire(uint8_t *work);
-void idemip_tcp_out_keep_arm(uint8_t *work);
-void idemip_tcp_out_keep_expire(uint8_t *work);
-void idemip_tcp_out_delack_expire(uint8_t *work);
-void idemip_tcp_out_persist_arm(uint8_t *work);
-void idemip_tcp_out_persist_expire(uint8_t *work);
-void idemip_tcp_out_wnd_open(uint8_t *work);
-void idemip_tcp_out_ecn(uint8_t *work);
-void idemip_tcp_out_urgent(uint8_t *work);
-void idemip_tcp_out_cc_ecn(uint8_t *work);
-void idemip_tcp_out_mss(uint8_t *work);
-void idemip_tcp_out_rack_sent(uint8_t *work);
-void idemip_tcp_out_rack_ack(uint8_t *work);
-void idemip_tcp_out_rack_expire(uint8_t *work);
+void idemip_tcp_out_clear(embed_u8 *work);
+void idemip_tcp_out_bind(embed_u8 *work);
+void idemip_tcp_out_reply(embed_u8 *work);
+void idemip_tcp_out_connect(embed_u8 *work);
+void idemip_tcp_out_write(embed_u8 *work);
+void idemip_tcp_out_taken(embed_u8 *work);
+void idemip_tcp_out_close(embed_u8 *work);
+void idemip_tcp_out_abort(embed_u8 *work);
+void idemip_tcp_out_arrive(embed_u8 *work);
+void idemip_tcp_out_too_big(embed_u8 *work);
+void idemip_tcp_out_tick(embed_u8 *work);
+void idemip_tcp_out_wait(embed_u8 *work);
+void idemip_tcp_out_build(embed_u8 *work);
+void idemip_tcp_out_send(embed_u8 *work);
+void idemip_tcp_out_ack(embed_u8 *work);
+void idemip_tcp_out_rst(embed_u8 *work);
+void idemip_tcp_out_rtt(embed_u8 *work);
+void idemip_tcp_out_rtx_arm(embed_u8 *work);
+void idemip_tcp_out_rtx_stop(embed_u8 *work);
+void idemip_tcp_out_rtx_restart(embed_u8 *work);
+void idemip_tcp_out_rtx_expire(embed_u8 *work);
+void idemip_tcp_out_cc_init(embed_u8 *work);
+void idemip_tcp_out_cc_ack(embed_u8 *work);
+void idemip_tcp_out_cc_dupack(embed_u8 *work);
+void idemip_tcp_out_cc_recover(embed_u8 *work);
+void idemip_tcp_out_sack_next(embed_u8 *work);
+void idemip_tcp_out_pmtu_init(embed_u8 *work);
+void idemip_tcp_out_pmtu_probe(embed_u8 *work);
+void idemip_tcp_out_pmtu_acked(embed_u8 *work);
+void idemip_tcp_out_pmtu_ptb(embed_u8 *work);
+void idemip_tcp_out_pmtu_expire(embed_u8 *work);
+void idemip_tcp_out_keep_arm(embed_u8 *work);
+void idemip_tcp_out_keep_expire(embed_u8 *work);
+void idemip_tcp_out_delack_expire(embed_u8 *work);
+void idemip_tcp_out_persist_arm(embed_u8 *work);
+void idemip_tcp_out_persist_expire(embed_u8 *work);
+void idemip_tcp_out_wnd_open(embed_u8 *work);
+void idemip_tcp_out_ecn(embed_u8 *work);
+void idemip_tcp_out_urgent(embed_u8 *work);
+void idemip_tcp_out_cc_ecn(embed_u8 *work);
+void idemip_tcp_out_mss(embed_u8 *work);
+void idemip_tcp_out_rack_sent(embed_u8 *work);
+void idemip_tcp_out_rack_ack(embed_u8 *work);
+void idemip_tcp_out_rack_expire(embed_u8 *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.

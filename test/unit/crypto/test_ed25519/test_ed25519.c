@@ -21,18 +21,18 @@ void tearDown(void)
     // Nothing to release: this suite holds no allocation, only file-scope storage.
 }
 
-static uint64_t g_hash_words[(IDEMIP_SHA256_STREAM_BYTES + 7u) / 8u];
-#define HASH ((uint8_t *)(void *)g_hash_words)
+static embed_u64 g_hash_words[(IDEMIP_SHA256_STREAM_BYTES + 7u) / 8u];
+#define HASH ((embed_u8 *)(void *)g_hash_words)
 
 // The working set, on eight octets so its words are aligned.
-static uint64_t g_words[(IDEMIP_ED25519_WORK_BYTES + 7u) / 8u];
-#define WORK ((uint8_t *)(void *)g_words)
+static embed_u64 g_words[(IDEMIP_ED25519_WORK_BYTES + 7u) / 8u];
+#define WORK ((embed_u8 *)(void *)g_words)
 
-static void fill(uint8_t *out, size_t len, uint32_t step, uint32_t start)
+static void fill(embed_u8 *out, embed_word len, embed_u32 step, embed_u32 start)
 {
-    for (size_t at = 0u; at < len; at++)
+    for (embed_word at = 0u; at < len; at++)
     {
-        out[at] = (uint8_t)((at * step) + start);
+        out[at] = (embed_u8)((at * step) + start);
     }
 }
 
@@ -90,7 +90,7 @@ static const char *const NO_POINT[5] = {
 };
 // RFC 8032 sec 5.1, the number L.
 static const char ORDER[] = "edd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010";
-static const uint8_t SWEEP[32] = {
+static const embed_u8 SWEEP[32] = {
     0x47, 0x55, 0x7d, 0x42, 0x96, 0xf6, 0xaa, 0x3e, 0x50, 0x57, 0xba, 0x09, 0xde, 0xde, 0x4a, 0x72,
     0x22, 0xca, 0x14, 0x1a, 0x10, 0x3f, 0x21, 0x6d, 0xbb, 0xec, 0xcf, 0xfd, 0x8e, 0x3c, 0x75, 0x3e,
 };
@@ -114,21 +114,21 @@ static const uint8_t SWEEP[32] = {
 // FIPS 186-5 sec 7.1: "H shall be one of the following".
 void test_the_vectors_of_rfc_8032(void)
 {
-    for (size_t row = 0u; row < 5u; row++)
+    for (embed_word row = 0u; row < 5u; row++)
     {
-        static uint8_t message[1024];
-        uint8_t seed[32];
-        uint8_t key[32];
-        uint8_t want[64];
-        uint8_t out[64];
+        static embed_u8 message[1024];
+        embed_u8 seed[32];
+        embed_u8 key[32];
+        embed_u8 want[64];
+        embed_u8 out[64];
         from_hex(seed, VECTORS[row][0]);
         from_hex(key, VECTORS[row][1]);
         from_hex(want, VECTORS[row][3]);
-        const size_t len = from_hex(message, VECTORS[row][2]);
+        const embed_word len = from_hex(message, VECTORS[row][2]);
         ed25519.public_key(WORK, seed, out);
-        TEST_ASSERT_EQUAL_HEX8_ARRAY(key, out, sizeof key);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(key, out, EMBED_SIZEOF(key));
         ed25519.sign(WORK, seed, message, len, out);
-        TEST_ASSERT_EQUAL_HEX8_ARRAY(want, out, sizeof want);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(want, out, EMBED_SIZEOF(want));
         TEST_ASSERT_TRUE(ed25519.verify(WORK, key, message, len, want));
     }
 }
@@ -136,72 +136,72 @@ void test_the_vectors_of_rfc_8032(void)
 void test_the_values_of_openssl(void)
 {
     sha256.begin(HASH);
-    for (uint32_t len = 0u; len < 150u; len++)
+    for (embed_u32 len = 0u; len < 150u; len++)
     {
-        uint8_t message[150];
-        uint8_t seed[32];
-        uint8_t key[32];
-        uint8_t sig[64];
-        fill(seed, sizeof seed, 7u, len);
-        fill(message, len, 31u, len);
+        embed_u8 message[150];
+        embed_u8 seed[32];
+        embed_u8 key[32];
+        embed_u8 sig[64];
+        fill(seed, EMBED_SIZEOF(seed), 7u, len);
+        fill(message, (embed_word)len, 31u, len);
         ed25519.public_key(WORK, seed, key);
-        ed25519.sign(WORK, seed, message, len, sig);
-        sha256.take(HASH, key, sizeof key);
-        sha256.take(HASH, sig, sizeof sig);
-        TEST_ASSERT_TRUE(ed25519.verify(WORK, key, message, len, sig));
+        ed25519.sign(WORK, seed, message, (embed_word)len, sig);
+        sha256.take(HASH, key, EMBED_SIZEOF(key));
+        sha256.take(HASH, sig, EMBED_SIZEOF(sig));
+        TEST_ASSERT_TRUE(ed25519.verify(WORK, key, message, (embed_word)len, sig));
         message[len / 2u] ^= 1u;
-        TEST_ASSERT_EQUAL(len == 0u, ed25519.verify(WORK, key, message, len, sig));
+        TEST_ASSERT_EQUAL(len == 0u, ed25519.verify(WORK, key, message, (embed_word)len, sig));
     }
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(SWEEP, sha256.finish(HASH), sizeof SWEEP);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(SWEEP, sha256.finish(HASH), EMBED_SIZEOF(SWEEP));
 }
 
 // RFC 8032 sec 5.1.7 step 1. Each bit of the signature and of the public key.
 void test_a_signature_that_is_not_right(void)
 {
-    uint8_t seed[32];
-    uint8_t key[32];
-    uint8_t sig[64];
-    fill(seed, sizeof seed, 7u, 1u);
+    embed_u8 seed[32];
+    embed_u8 key[32];
+    embed_u8 sig[64];
+    fill(seed, EMBED_SIZEOF(seed), 7u, 1u);
     ed25519.public_key(WORK, seed, key);
-    ed25519.sign(WORK, seed, seed, sizeof seed, sig);
-    for (uint32_t bit = 0u; bit < 512u; bit++)
+    ed25519.sign(WORK, seed, seed, EMBED_SIZEOF(seed), sig);
+    for (embed_u32 bit = 0u; bit < 512u; bit++)
     {
-        sig[bit / 8u] ^= (uint8_t)(1u << (bit % 8u));
-        TEST_ASSERT_FALSE(ed25519.verify(WORK, key, seed, sizeof seed, sig));
-        sig[bit / 8u] ^= (uint8_t)(1u << (bit % 8u));
+        sig[bit / 8u] ^= (embed_u8)(1u << (bit % 8u));
+        TEST_ASSERT_FALSE(ed25519.verify(WORK, key, seed, EMBED_SIZEOF(seed), sig));
+        sig[bit / 8u] ^= (embed_u8)(1u << (bit % 8u));
     }
-    for (uint32_t bit = 0u; bit < 256u; bit++)
+    for (embed_u32 bit = 0u; bit < 256u; bit++)
     {
-        key[bit / 8u] ^= (uint8_t)(1u << (bit % 8u));
-        TEST_ASSERT_FALSE(ed25519.verify(WORK, key, seed, sizeof seed, sig));
-        key[bit / 8u] ^= (uint8_t)(1u << (bit % 8u));
+        key[bit / 8u] ^= (embed_u8)(1u << (bit % 8u));
+        TEST_ASSERT_FALSE(ed25519.verify(WORK, key, seed, EMBED_SIZEOF(seed), sig));
+        key[bit / 8u] ^= (embed_u8)(1u << (bit % 8u));
     }
-    TEST_ASSERT_TRUE(ed25519.verify(WORK, key, seed, sizeof seed, sig));
+    TEST_ASSERT_TRUE(ed25519.verify(WORK, key, seed, EMBED_SIZEOF(seed), sig));
 }
 
 // RFC 8032 sec 5.1.7 step 1: the number S is less than L. The number S + L gives the same point, so the entry must look
 // at the range.
 void test_a_number_s_that_is_not_in_its_range(void)
 {
-    uint8_t seed[32];
-    uint8_t key[32];
-    uint8_t sig[64];
-    uint8_t order[32];
-    fill(seed, sizeof seed, 7u, 1u);
+    embed_u8 seed[32];
+    embed_u8 key[32];
+    embed_u8 sig[64];
+    embed_u8 order[32];
+    fill(seed, EMBED_SIZEOF(seed), 7u, 1u);
     from_hex(order, ORDER);
     ed25519.public_key(WORK, seed, key);
-    ed25519.sign(WORK, seed, seed, sizeof seed, sig);
-    uint32_t carry = 0u;
-    for (uint32_t at = 0u; at < 32u; at++)
+    ed25519.sign(WORK, seed, seed, EMBED_SIZEOF(seed), sig);
+    embed_u32 carry = 0u;
+    for (embed_u32 at = 0u; at < 32u; at++)
     {
-        carry += (uint32_t)sig[32u + at] + order[at];
-        sig[32u + at] = (uint8_t)carry;
+        carry += (embed_u32)sig[32u + at] + order[at];
+        sig[32u + at] = (embed_u8)carry;
         carry >>= 8;
     }
     TEST_ASSERT_EQUAL_UINT32(0u, carry);
-    TEST_ASSERT_FALSE(ed25519.verify(WORK, key, seed, sizeof seed, sig));
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = sig + 32, .at = order, .size = sizeof order);
-    TEST_ASSERT_FALSE(ed25519.verify(WORK, key, seed, sizeof seed, sig));
+    TEST_ASSERT_FALSE(ed25519.verify(WORK, key, seed, EMBED_SIZEOF(seed), sig));
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = sig + 32, .at = order, .size = EMBED_SIZEOF(order));
+    TEST_ASSERT_FALSE(ed25519.verify(WORK, key, seed, EMBED_SIZEOF(seed), sig));
 }
 
 // FIPS 186-5 sec 7.3 steps 1 to 3.
@@ -210,12 +210,12 @@ void test_a_number_s_that_is_not_in_its_range(void)
 // neutral point and S is 0.
 void test_a_public_key_that_is_no_point(void)
 {
-    uint8_t key[32] = {1u};
-    uint8_t sig[64] = {1u};
-    TEST_ASSERT_TRUE(ed25519.verify(WORK, key, key, sizeof key, sig));
-    for (size_t row = 0u; row < sizeof NO_POINT / sizeof NO_POINT[0]; row++)
+    embed_u8 key[32] = {1u};
+    embed_u8 sig[64] = {1u};
+    TEST_ASSERT_TRUE(ed25519.verify(WORK, key, key, EMBED_SIZEOF(key), sig));
+    for (embed_word row = 0u; row < EMBED_SIZEOF(NO_POINT) / EMBED_SIZEOF(NO_POINT[0]); row++)
     {
         from_hex(key, NO_POINT[row]);
-        TEST_ASSERT_FALSE(ed25519.verify(WORK, key, key, sizeof key, sig));
+        TEST_ASSERT_FALSE(ed25519.verify(WORK, key, key, EMBED_SIZEOF(key), sig));
     }
 }

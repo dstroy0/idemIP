@@ -20,7 +20,7 @@ EMBED_BEGIN_DECLS
 #define DH_WORDS (IDEMIP_DH_GROUP14_LEN / 4u)
 
 // RFC 3526 sec 3, the prime p = 2^2048 - 2^1984 - 1 + 2^64 * { [2^1918 pi] + 124476 }, with the low word first.
-static const uint32_t DH_PRIME[DH_WORDS] = {
+static const embed_u32 DH_PRIME[DH_WORDS] = {
     0xFFFFFFFFu, 0xFFFFFFFFu, 0x8AACAA68u, 0x15728E5Au, 0x98FA0510u, 0x15D22618u, 0xEA956AE5u, 0x3995497Cu,
     0x95581718u, 0xDE2BCBF6u, 0x6F4C52C9u, 0xB5C55DF0u, 0xEC07A28Fu, 0x9B2783A2u, 0x180E8603u, 0xE39E772Cu,
     0x2E36CE3Bu, 0x32905E46u, 0xCA18217Cu, 0xF1746C08u, 0x4ABC9804u, 0x670C354Eu, 0x7096966Du, 0x9ED52907u,
@@ -32,7 +32,7 @@ static const uint32_t DH_PRIME[DH_WORDS] = {
 };
 
 // 2^4096 modulo the prime.
-static const uint32_t DH_SQUARE[DH_WORDS] = {
+static const embed_u32 DH_SQUARE[DH_WORDS] = {
     0x125FB664u, 0x477122CEu, 0x9B38D313u, 0xB03548FBu, 0x6FD412C1u, 0x4C2153FFu, 0x873F9BC6u, 0x2A092B50u,
     0xFCB7F5F9u, 0xBBC71629u, 0x36BD84E7u, 0x4BEC06E1u, 0x6B020CB1u, 0x27BA725Au, 0xED939EEBu, 0xF8115426u,
     0x8A0E30D9u, 0x4BC1B187u, 0x258633FFu, 0x5620820Eu, 0x785A3071u, 0x074ED6ABu, 0x81F1CB61u, 0xF228105Fu,
@@ -50,20 +50,20 @@ static const ModnModulus DH_MODULUS = {
 // The working set. No array here has automatic storage duration, so all of it is the caller's.
 typedef struct
 {
-    uint32_t secret[DH_WORDS];
-    uint32_t base[DH_WORDS];  ///< the number that goes to the power
-    uint32_t power[DH_WORDS]; ///< the result, and a limit of a range in front of it
-    uint32_t table[IDEMIP_MODN_TABLE(DH_WORDS)];
-    uint32_t wide[IDEMIP_MODN_WIDE(DH_WORDS)];
+    embed_u32 secret[DH_WORDS];
+    embed_u32 base[DH_WORDS];  ///< the number that goes to the power
+    embed_u32 power[DH_WORDS]; ///< the result, and a limit of a range in front of it
+    embed_u32 table[IDEMIP_MODN_TABLE(DH_WORDS)];
+    embed_u32 wide[IDEMIP_MODN_WIDE(DH_WORDS)];
 } DhWork;
-EMBED_STATIC_ASSERT(sizeof(DhWork) == IDEMIP_DH_GROUP14_WORK_BYTES,
+EMBED_STATIC_ASSERT(EMBED_SIZEOF(DhWork) == IDEMIP_DH_GROUP14_WORK_BYTES,
                     "IDEMIP_DH_GROUP14_WORK_BYTES must span the numbers, the table and the scratch");
 
 #define DH_WORK(w) ((DhWork *)(void *)(w))
 
 // RFC 8268 sec 4: "DH Public Key values MUST be checked and both conditions: 1 < e < p-1 1 < f < p-1 MUST be true."
 // The scratch gets p - 1. The return is 1 where the number is in the range.
-static uint32_t dh_permitted(const uint32_t *number, uint32_t *scratch)
+static embed_u32 dh_permitted(const embed_u32 *number, embed_u32 *scratch)
 {
     idemip_modn_take(scratch, DH_PRIME, 1u, DH_WORDS);
     scratch[0] -= 1u;
@@ -75,7 +75,7 @@ static uint32_t dh_permitted(const uint32_t *number, uint32_t *scratch)
 //
 // RFC 3526 sec 1: "The exponent size used in the Diffie-Hellman must be selected so that it matches other parts of the
 // system."
-static uint32_t dh_secret(DhWork *set, const uint8_t *secret, size_t len)
+static embed_u32 dh_secret(DhWork *set, const embed_u8 *secret, embed_word len)
 {
     if (len < IDEMIP_DH_GROUP14_SECRET_MIN || len > IDEMIP_DH_GROUP14_LEN)
     {
@@ -83,15 +83,15 @@ static uint32_t dh_secret(DhWork *set, const uint8_t *secret, size_t len)
     }
     idemip_modn_read(set->secret, DH_WORDS, secret, len);
     // The prime is odd, so half of it without its low bit is q.
-    uint32_t above = 0u;
-    for (uint32_t at = DH_WORDS; at > 0u; at--)
+    embed_u32 above = 0u;
+    for (embed_u32 at = DH_WORDS; at > 0u; at--)
     {
         set->power[at - 1u] = (DH_PRIME[at - 1u] >> 1) | (above << 31);
         above = DH_PRIME[at - 1u];
     }
-    const uint32_t good =
+    const embed_u32 good =
         idemip_modn_less(idemip_modn_one, set->secret, DH_WORDS) & idemip_modn_less(set->secret, set->power, DH_WORDS);
-    idemip_reveal(&good, sizeof good);
+    idemip_reveal(&good, EMBED_SIZEOF(good));
     return good;
 }
 
@@ -100,23 +100,23 @@ static uint32_t dh_secret(DhWork *set, const uint8_t *secret, size_t len)
 // an accelerator does not go to the peer.
 //
 // RFC 8268 sec 4: "Values not within these bounds MUST NOT be sent or accepted by either side."
-static embed_bool dh_power(DhWork *set, size_t len, uint8_t *out)
+static embed_bool dh_power(DhWork *set, embed_word len, embed_u8 *out)
 {
     idemip_modn_begin();
     idemip_modn_enter(set->base, set->base, &DH_MODULUS, set->wide);
     // Explicit cast narrows the count of the words, which is 64 at most.
-    idemip_modn_power(set->power, set->base, set->secret, (uint32_t)((len + 3u) >> 2), &DH_MODULUS, set->table,
+    idemip_modn_power(set->power, set->base, set->secret, (embed_u32)((len + 3u) >> 2), &DH_MODULUS, set->table,
                       set->wide);
     idemip_modn_leave(set->power, set->power, &DH_MODULUS, set->wide);
     idemip_modn_end();
     idemip_modn_write(out, IDEMIP_DH_GROUP14_LEN, set->power);
     // The caller ends the exchange on this verdict, so it is public.
-    const uint32_t good = dh_permitted(set->power, set->base);
-    idemip_reveal(&good, sizeof good);
+    const embed_u32 good = dh_permitted(set->power, set->base);
+    idemip_reveal(&good, EMBED_SIZEOF(good));
     return (embed_bool)(good != 0u);
 }
 
-embed_bool idemip_dh_group14_public_key(uint8_t *work, const uint8_t *secret, size_t secret_len, uint8_t *out)
+embed_bool idemip_dh_group14_public_key(embed_u8 *work, const embed_u8 *secret, embed_word secret_len, embed_u8 *out)
 {
     DhWork *const set = DH_WORK(work);
     if (dh_secret(set, secret, secret_len) == 0u)
@@ -129,8 +129,8 @@ embed_bool idemip_dh_group14_public_key(uint8_t *work, const uint8_t *secret, si
 }
 
 // RFC 8268 sec 4: "If either one of these conditions is violated, then the key exchange fails."
-embed_bool idemip_dh_group14_shared(uint8_t *work, const uint8_t *secret, size_t secret_len, const uint8_t *peer,
-                                    uint8_t *out)
+embed_bool idemip_dh_group14_shared(embed_u8 *work, const embed_u8 *secret, embed_word secret_len, const embed_u8 *peer,
+                                    embed_u8 *out)
 {
     DhWork *const set = DH_WORK(work);
     if (dh_secret(set, secret, secret_len) == 0u)

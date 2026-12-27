@@ -37,18 +37,18 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    const uint8_t *payload;
-    const uint8_t *ext;
-    const uint8_t *src;
-    const uint8_t *dst;
-    uint8_t *flow6;
-    uint32_t flow_label;
-    uint16_t payload_len;
-    uint8_t ext_len;
-    uint8_t ext_type;
-    uint8_t proto;
-    uint8_t traffic_class;
-    uint8_t hop_limit;
+    const embed_u8 *payload;
+    const embed_u8 *ext;
+    const embed_u8 *src;
+    const embed_u8 *dst;
+    embed_u8 *flow6;
+    embed_u32 flow_label;
+    embed_u16 payload_len;
+    embed_u8 ext_len;
+    embed_u8 ext_type;
+    embed_u8 proto;
+    embed_u8 traffic_class;
+    embed_u8 hop_limit;
 } Ip6PacketArgs;
 
 /**
@@ -70,19 +70,19 @@ typedef struct
 typedef struct
 {
     embed_bool (*const valid)(const Ip6PacketArgs *args);
-    uint16_t (*const upper_len)(const Ip6PacketArgs *args);
-    void (*const build)(const Ip6PacketArgs *args, uint8_t *out);
-    embed_bool (*const unreachable)(uint8_t *packet, size_t len);
-    size_t (*const solicitation)(uint8_t *out, const uint8_t *src, const uint8_t *target, const uint8_t *hwaddr,
-                                 embed_bool probe);
+    embed_u16 (*const upper_len)(const Ip6PacketArgs *args);
+    void (*const build)(const Ip6PacketArgs *args, embed_u8 *out);
+    embed_bool (*const unreachable)(embed_u8 *packet, embed_word len);
+    embed_word (*const solicitation)(embed_u8 *out, const embed_u8 *src, const embed_u8 *target, const embed_u8 *hwaddr,
+                                     embed_bool probe);
 } Ip6PacketNs;
 
 embed_bool idemip_ip6_packet_valid(const Ip6PacketArgs *args);
-uint16_t idemip_ip6_packet_upper_len(const Ip6PacketArgs *args);
-void idemip_ip6_packet_build(const Ip6PacketArgs *args, uint8_t *out);
-embed_bool idemip_ip6_packet_unreachable(uint8_t *packet, size_t len);
-size_t idemip_ip6_packet_solicitation(uint8_t *out, const uint8_t *src, const uint8_t *target, const uint8_t *hwaddr,
-                                      embed_bool probe);
+embed_u16 idemip_ip6_packet_upper_len(const Ip6PacketArgs *args);
+void idemip_ip6_packet_build(const Ip6PacketArgs *args, embed_u8 *out);
+embed_bool idemip_ip6_packet_unreachable(embed_u8 *packet, embed_word len);
+embed_word idemip_ip6_packet_solicitation(embed_u8 *out, const embed_u8 *src, const embed_u8 *target,
+                                          const embed_u8 *hwaddr, embed_bool probe);
 
 /** @brief The one symbol this module exports. Immutable, so it costs no RAM. */
 EMBED_TABLE_STORAGE Ip6PacketNs ip6_packet EMBED_UNUSED = {.valid = idemip_ip6_packet_valid,

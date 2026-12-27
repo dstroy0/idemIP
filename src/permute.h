@@ -45,11 +45,11 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    uint8_t *work;
-    const uint8_t *key;
-    uint32_t tweak;
-    uint32_t value;
-    uint8_t width;
+    embed_u8 *work;
+    const embed_u8 *key;
+    embed_u32 tweak;
+    embed_u32 value;
+    embed_u8 width;
 } IdemIpPermuteArgs;
 
 /**
@@ -59,14 +59,14 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t (*forward)(const IdemIpPermuteArgs *args);
+    embed_u32 (*forward)(const IdemIpPermuteArgs *args);
 } IdemIpPermuteNs;
 EMBED_TABLE_LAYOUT(IdemIpPermuteNs, forward);
 
 /** @name The entry the table points at.
  *  @brief Nameable so a static const table can name it, and for no other reason. The table is the surface.
  *  @{ */
-uint32_t idemip_permute_forward(const IdemIpPermuteArgs *args);
+embed_u32 idemip_permute_forward(const IdemIpPermuteArgs *args);
 /** @} */
 
 EMBED_TABLE_STORAGE IdemIpPermuteNs permute EMBED_UNUSED = {.forward = idemip_permute_forward};

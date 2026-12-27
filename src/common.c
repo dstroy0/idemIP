@@ -16,32 +16,33 @@
 
 EMBED_BEGIN_DECLS
 
-EMBED_STATIC_ASSERT((sizeof(IdemIpMs) % sizeof(embed_word)) == 0u,
+EMBED_STATIC_ASSERT((EMBED_SIZEOF(IdemIpMs) % EMBED_SIZEOF(embed_word)) == 0u,
                     "IdemIpMs must be a whole number of embed_word, so an access is a plain load or store");
 
 // A unit puts one of these at the head of its context, so what follows it starts where this ends: a
 // width that is not a whole number of the system's word puts the next region off the word and turns
 // every access to it into a split load. Even, and a whole number of words.
-EMBED_STATIC_ASSERT((sizeof(IdemIpClock) & 1u) == 0u, "IdemIpClock must be an even number of octets");
-EMBED_STATIC_ASSERT((sizeof(IdemIpClock) % sizeof(embed_word)) == 0u,
+EMBED_STATIC_ASSERT((EMBED_SIZEOF(IdemIpClock) & 1u) == 0u, "IdemIpClock must be an even number of octets");
+EMBED_STATIC_ASSERT((EMBED_SIZEOF(IdemIpClock) % EMBED_SIZEOF(embed_word)) == 0u,
                     "IdemIpClock must be a whole number of embed_word, so the region behind it starts on a word");
 
 EMBED_STATIC_ASSERT((EMBED_WORD_BITS & (EMBED_WORD_BITS - 1u)) == 0u, "EMBED_WORD_BITS must be a power of two");
-EMBED_STATIC_ASSERT(sizeof(embed_word) * 8u == EMBED_WORD_BITS, "embed_word must be EMBED_WORD_BITS wide");
+EMBED_STATIC_ASSERT(EMBED_SIZEOF(embed_word) * 8u == EMBED_WORD_BITS, "embed_word must be EMBED_WORD_BITS wide");
 
 // Every borrow is taken at IDEMIP_ALIGN and every region inside one starts on a multiple of it, so a
 // word laid in a borrow is aligned for its own width only while the borrow's alignment covers it.
 // The two are set apart - IDEMIP_ALIGN in idemip_config.h, the word from the target's pointer width -
 // so a target that widened one past the other would otherwise under-align every one of them silently.
-EMBED_STATIC_ASSERT(IDEMIP_ALIGN >= sizeof(embed_word), "IDEMIP_ALIGN must cover embed_word: a borrow holds words");
+EMBED_STATIC_ASSERT(IDEMIP_ALIGN >= EMBED_SIZEOF(embed_word),
+                    "IDEMIP_ALIGN must cover embed_word: a borrow holds words");
 EMBED_STATIC_ASSERT((IDEMIP_ALIGN & (IDEMIP_ALIGN - 1u)) == 0u, "IDEMIP_ALIGN must be a power of two");
 
 /** @brief One span question. */
 typedef struct
 {
-    const uint8_t *p; /**< The span, or the first of two. */
-    const uint8_t *q; /**< The second span, comparing. */
-    size_t n;         /**< Octets of it, or the octets of a tail a word does not reach. */
+    const embed_u8 *p; /**< The span, or the first of two. */
+    const embed_u8 *q; /**< The second span, comparing. */
+    embed_word n;      /**< Octets of it, or the octets of a tail a word does not reach. */
 } SpanCtx;
 
 /**
@@ -76,11 +77,11 @@ EMBED_INLINE embed_word span_tail(const SpanCtx *c)
 EMBED_INLINE embed_bool span_zero(const SpanCtx *c)
 {
     embed_word any = 0u;
-    size_t i = 0u;
-    while (i + sizeof(embed_word) <= c->n)
+    embed_word i = 0u;
+    while (i + EMBED_SIZEOF(embed_word) <= c->n)
     {
         any |= EMBED_CALL(proxim.load, ProximusCfg, .at = c->p + i);
-        i += sizeof(embed_word);
+        i += EMBED_SIZEOF(embed_word);
     }
     any |= idemip_span_tail(c->p + i, c->n - i);
     return (embed_bool)(any == 0u);
@@ -97,13 +98,13 @@ EMBED_INLINE embed_bool span_zero(const SpanCtx *c)
 EMBED_INLINE embed_bool span_eq(const SpanCtx *c)
 {
     embed_word diff = 0u;
-    size_t i = 0u;
-    while (i + sizeof(embed_word) <= c->n)
+    embed_word i = 0u;
+    while (i + EMBED_SIZEOF(embed_word) <= c->n)
     {
         const embed_word u = EMBED_CALL(proxim.load, ProximusCfg, .at = c->p + i);
         const embed_word v = EMBED_CALL(proxim.load, ProximusCfg, .at = c->q + i);
         diff |= (u ^ v);
-        i += sizeof(embed_word);
+        i += EMBED_SIZEOF(embed_word);
     }
     // The same tail on both spans. Each is masked to the same octets before they are differenced, so
     // the octets past the span are zero on both sides and cancel, and a difference inside it cannot
@@ -115,17 +116,17 @@ EMBED_INLINE embed_bool span_eq(const SpanCtx *c)
 /* The namespace is a table of function pointers with the caller's argument lists in their types,
    so these are what it points at. Each builds the context and hands it to the body above. */
 
-embed_word idemip_span_tail(const uint8_t *p, size_t r)
+embed_word idemip_span_tail(const embed_u8 *p, embed_word r)
 {
     return EMBED_CALL(span_tail, SpanCtx, .p = p, .n = r);
 }
 
-embed_bool idemip_bytes_zero(const uint8_t *p, size_t n)
+embed_bool idemip_bytes_zero(const embed_u8 *p, embed_word n)
 {
     return EMBED_CALL(span_zero, SpanCtx, .p = p, .n = n);
 }
 
-embed_bool idemip_bytes_eq(const uint8_t *a, const uint8_t *b, size_t n)
+embed_bool idemip_bytes_eq(const embed_u8 *a, const embed_u8 *b, embed_word n)
 {
     return EMBED_CALL(span_eq, SpanCtx, .p = a, .q = b, .n = n);
 }

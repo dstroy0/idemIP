@@ -79,11 +79,11 @@ EMBED_ENUM_BYTE(IdemIpIp6FragError,
  */
 typedef struct
 {
-    const uint8_t *pkt;
-    size_t len;
-    uint32_t ident;
-    uint16_t mtu;
-    uint16_t upper_hdr_len;
+    const embed_u8 *pkt;
+    embed_word len;
+    embed_u32 ident;
+    embed_u16 mtu;
+    embed_u16 upper_hdr_len;
 } Ip6FragBeginArgs;
 
 /**
@@ -94,8 +94,8 @@ typedef struct
  */
 typedef struct
 {
-    uint8_t *out;
-    size_t cap;
+    embed_u8 *out;
+    embed_word cap;
 } Ip6FragNextArgs;
 
 /**
@@ -128,13 +128,13 @@ typedef struct
     IdemIpIp6FragError err;
     embed_bool split;
     embed_bool more;
-    uint16_t index;
-    uint16_t offset;
-    uint16_t len;
-    uint16_t hdr_len;
-    uint16_t data_len;
-    uint16_t unfrag_len;
-    uint8_t next_hdr;
+    embed_u16 index;
+    embed_u16 offset;
+    embed_u16 len;
+    embed_u16 hdr_len;
+    embed_u16 data_len;
+    embed_u16 unfrag_len;
+    embed_u8 next_hdr;
 } Ip6FragIo;
 
 // ---------------------------------------------------------------------------
@@ -145,7 +145,7 @@ typedef struct
 // block and the context are the whole borrow.
 
 #define IDEMIP_IP6_FRAG_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_IP6_FRAG_OFF_CTX (IDEMIP_IP6_FRAG_OFF_IO + IDEMIP_ROUND_UP(sizeof(Ip6FragIo), IDEMIP_ALIGN))
+#define IDEMIP_IP6_FRAG_OFF_CTX (IDEMIP_IP6_FRAG_OFF_IO + IDEMIP_ROUND_UP(EMBED_SIZEOF(Ip6FragIo), IDEMIP_ALIGN))
 
 /** @brief The operand block, at its offset in the caller's borrow. */
 #define IDEMIP_IP6_FRAG_IO(w) ((Ip6FragIo *)(void *)((w) + IDEMIP_IP6_FRAG_OFF_IO))
@@ -170,7 +170,7 @@ EMBED_STATIC_ASSERT(IDEMIP_IP6_FRAG_OFF_MASK >= (IDEMIP_IP6_PAYLOAD_MAX & ~(IDEM
  *   IDEMIP_IP6_FRAG_IO(work)->begin_args.ident = ident;
  *   Ip6Frag.begin(work);
  *   IDEMIP_IP6_FRAG_IO(work)->next_args.out = buf;
- *   IDEMIP_IP6_FRAG_IO(work)->next_args.cap = sizeof buf;
+ *   IDEMIP_IP6_FRAG_IO(work)->next_args.cap = EMBED_SIZEOF(buf);
  *   while (Ip6Frag.next(work), IDEMIP_IP6_FRAG_IO(work)->status == IDEMIP_OK) { send(buf, io->len); }
  *
  * @c work is IDEMIP_IP6_FRAG_BORROW bytes the CALLER took, at an address it knows. It is
@@ -200,17 +200,17 @@ EMBED_STATIC_ASSERT(IDEMIP_IP6_FRAG_OFF_MASK >= (IDEMIP_IP6_PAYLOAD_MAX & ~(IDEM
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const begin)(uint8_t *work);
-    void (*const next)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const begin)(embed_u8 *work);
+    void (*const next)(embed_u8 *work);
 } Ip6FragNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
 // entry reads is an operand in the block at offset zero, or a region of the borrow
 // at a fixed offset.
-void idemip_ip6_frag_clear(uint8_t *work);
-void idemip_ip6_frag_begin(uint8_t *work);
-void idemip_ip6_frag_next(uint8_t *work);
+void idemip_ip6_frag_clear(embed_u8 *work);
+void idemip_ip6_frag_begin(embed_u8 *work);
+void idemip_ip6_frag_next(embed_u8 *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.

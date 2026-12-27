@@ -23,18 +23,18 @@ void tearDown(void)
 }
 
 // The working set, on eight octets so its words are aligned.
-static uint64_t g_words[(IDEMIP_CHACHA20_WORK_BYTES + 7u) / 8u];
-#define WORK ((uint8_t *)(void *)g_words)
+static embed_u64 g_words[(IDEMIP_CHACHA20_WORK_BYTES + 7u) / 8u];
+#define WORK ((embed_u8 *)(void *)g_words)
 
-static void fill(uint8_t *out, size_t len, uint32_t step, uint32_t start)
+static void fill(embed_u8 *out, embed_word len, embed_u32 step, embed_u32 start)
 {
-    for (size_t at = 0u; at < len; at++)
+    for (embed_word at = 0u; at < len; at++)
     {
-        out[at] = (uint8_t)((at * step) + start);
+        out[at] = (embed_u8)((at * step) + start);
     }
 }
 
-static const uint8_t SUN[114] = {
+static const embed_u8 SUN[114] = {
     0x6e, 0x2e, 0x35, 0x9a, 0x25, 0x68, 0xf9, 0x80, 0x41, 0xba, 0x07, 0x28, 0xdd, 0x0d, 0x69, 0x81, 0xe9, 0x7e, 0x7a,
     0xec, 0x1d, 0x43, 0x60, 0xc2, 0x0a, 0x27, 0xaf, 0xcc, 0xfd, 0x9f, 0xae, 0x0b, 0xf9, 0x1b, 0x65, 0xc5, 0x52, 0x47,
     0x33, 0xab, 0x8f, 0x59, 0x3d, 0xab, 0xcd, 0x62, 0xb3, 0x57, 0x16, 0x39, 0xd6, 0x24, 0xe6, 0x51, 0x52, 0xab, 0x8f,
@@ -42,17 +42,17 @@ static const uint8_t SUN[114] = {
     0x8a, 0x22, 0xb6, 0x5e, 0x52, 0xbc, 0x51, 0x4d, 0x16, 0xcc, 0xf8, 0x06, 0x81, 0x8c, 0xe9, 0x1a, 0xb7, 0x79, 0x37,
     0x36, 0x5a, 0xf9, 0x0b, 0xbf, 0x74, 0xa3, 0x5b, 0xe6, 0xb4, 0x0b, 0x8e, 0xed, 0xf2, 0x78, 0x5e, 0x42, 0x87, 0x4d,
 };
-static const uint8_t BLOCK[64] = {
+static const embed_u8 BLOCK[64] = {
     0x10, 0xf1, 0xe7, 0xe4, 0xd1, 0x3b, 0x59, 0x15, 0x50, 0x0f, 0xdd, 0x1f, 0xa3, 0x20, 0x71, 0xc4,
     0xc7, 0xd1, 0xf4, 0xc7, 0x33, 0xc0, 0x68, 0x03, 0x04, 0x22, 0xaa, 0x9a, 0xc3, 0xd4, 0x6c, 0x4e,
     0xd2, 0x82, 0x64, 0x46, 0x07, 0x9f, 0xaa, 0x09, 0x14, 0xc2, 0xd7, 0x05, 0xd9, 0x8b, 0x02, 0xa2,
     0xb5, 0x12, 0x9c, 0xd1, 0xde, 0x16, 0x4e, 0xb9, 0xcb, 0xd0, 0x83, 0xe8, 0xa2, 0x50, 0x3c, 0x4e,
 };
-static const uint8_t SWEEP[32] = {
+static const embed_u8 SWEEP[32] = {
     0x38, 0x66, 0x90, 0xa8, 0x9d, 0xa4, 0xfc, 0x76, 0x9c, 0x44, 0x57, 0xed, 0xb1, 0xf5, 0x2c, 0xff,
     0xde, 0x61, 0x49, 0x4d, 0xcf, 0x97, 0x44, 0xc6, 0x59, 0x93, 0x41, 0x6e, 0xe4, 0xa0, 0xde, 0x2c,
 };
-static const uint8_t WIDE[128] = {
+static const embed_u8 WIDE[128] = {
     0xf3, 0x01, 0x79, 0x9c, 0x58, 0x84, 0x54, 0xc4, 0x4a, 0xf2, 0x97, 0xc9, 0x2e, 0x29, 0x3c, 0xe6, 0xf4, 0x0d, 0x55,
     0x93, 0x78, 0x8a, 0x64, 0xbb, 0xaf, 0x86, 0x2d, 0x0d, 0x74, 0xa8, 0xdf, 0x16, 0x0f, 0x1c, 0x93, 0x2a, 0xcb, 0xe8,
     0x32, 0xbf, 0x08, 0xf1, 0x92, 0x0d, 0xb1, 0x54, 0xe7, 0xed, 0x9d, 0x04, 0xb7, 0x00, 0x83, 0xf3, 0xa5, 0x87, 0xac,
@@ -61,7 +61,7 @@ static const uint8_t WIDE[128] = {
     0x14, 0x94, 0x88, 0x40, 0xde, 0x58, 0x7e, 0x4c, 0x53, 0x54, 0xe8, 0x3b, 0xb3, 0x66, 0x6b, 0x6d, 0xf5, 0x16, 0xea,
     0x5d, 0xe0, 0x3f, 0xfa, 0x32, 0x8a, 0x05, 0xf3, 0x63, 0xc0, 0xa7, 0x8c, 0xc2, 0x20,
 };
-static const uint8_t LAST[64] = {
+static const embed_u8 LAST[64] = {
     0x6d, 0x29, 0xda, 0x5b, 0xd1, 0x6a, 0x47, 0x29, 0x10, 0xe8, 0xc0, 0xbd, 0xb4, 0x7e, 0xdf, 0xc8,
     0x49, 0x9c, 0x32, 0x22, 0xcc, 0x16, 0x8d, 0x37, 0x21, 0x74, 0x7f, 0xc2, 0xb2, 0x12, 0x66, 0xd9,
     0xf1, 0x5c, 0x83, 0x39, 0xf1, 0x0f, 0x35, 0x4d, 0x16, 0xcc, 0x9b, 0x8e, 0x11, 0x8e, 0xb1, 0x82,
@@ -76,72 +76,72 @@ static const uint8_t LAST[64] = {
 // round.
 void test_the_vectors_of_rfc_8439(void)
 {
-    uint8_t key[32];
-    uint8_t nonce[12];
-    uint8_t out[sizeof SUN];
-    fill(key, sizeof key, 1u, 0u);
+    embed_u8 key[32];
+    embed_u8 nonce[12];
+    embed_u8 out[EMBED_SIZEOF(SUN)];
+    fill(key, EMBED_SIZEOF(key), 1u, 0u);
     from_hex(nonce, "000000090000004a00000000");
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = out, .val = 0, .bytes = sizeof out);
-    TEST_ASSERT_TRUE(chacha20.key(WORK, key, nonce, sizeof nonce));
-    TEST_ASSERT_TRUE(chacha20.crypt(WORK, 1u, out, out, sizeof BLOCK));
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(BLOCK, out, sizeof BLOCK);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = out, .val = 0, .bytes = EMBED_SIZEOF(out));
+    TEST_ASSERT_TRUE(chacha20.key(WORK, key, nonce, EMBED_SIZEOF(nonce)));
+    TEST_ASSERT_TRUE(chacha20.crypt(WORK, 1u, out, out, EMBED_SIZEOF(BLOCK)));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(BLOCK, out, EMBED_SIZEOF(BLOCK));
 
     from_hex(nonce, "000000000000004a00000000");
-    TEST_ASSERT_TRUE(chacha20.key(WORK, key, nonce, sizeof nonce));
-    TEST_ASSERT_TRUE(chacha20.crypt(WORK, 1u, (const uint8_t *)SUNSCREEN, out, sizeof SUN));
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(SUN, out, sizeof SUN);
-    TEST_ASSERT_TRUE(chacha20.crypt(WORK, 1u, out, out, sizeof SUN));
-    TEST_ASSERT_EQUAL_HEX8_ARRAY((const uint8_t *)SUNSCREEN, out, sizeof SUN);
+    TEST_ASSERT_TRUE(chacha20.key(WORK, key, nonce, EMBED_SIZEOF(nonce)));
+    TEST_ASSERT_TRUE(chacha20.crypt(WORK, 1u, (const embed_u8 *)SUNSCREEN, out, EMBED_SIZEOF(SUN)));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(SUN, out, EMBED_SIZEOF(SUN));
+    TEST_ASSERT_TRUE(chacha20.crypt(WORK, 1u, out, out, EMBED_SIZEOF(SUN)));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY((const embed_u8 *)SUNSCREEN, out, EMBED_SIZEOF(SUN));
 }
 
 // Each length up to 200 octets, with the counter at the length. No call writes past its octets.
 void test_each_length_gives_the_values_of_openssl(void)
 {
-    static uint64_t hash_words[(IDEMIP_SHA256_STREAM_BYTES + 7u) / 8u];
-    uint8_t *const hash = (uint8_t *)(void *)hash_words;
-    uint8_t key[32];
-    fill(key, sizeof key, 7u, 1u);
+    static embed_u64 hash_words[(IDEMIP_SHA256_STREAM_BYTES + 7u) / 8u];
+    embed_u8 *const hash = (embed_u8 *)(void *)hash_words;
+    embed_u8 key[32];
+    fill(key, EMBED_SIZEOF(key), 7u, 1u);
     sha256.begin(hash);
-    for (size_t len = 0u; len <= 200u; len++)
+    for (embed_word len = 0u; len <= 200u; len++)
     {
-        uint8_t nonce[12];
-        uint8_t text[201];
-        fill(nonce, sizeof nonce, 5u, (uint32_t)len);
-        fill(text, len, 31u, (uint32_t)len);
+        embed_u8 nonce[12];
+        embed_u8 text[201];
+        fill(nonce, EMBED_SIZEOF(nonce), 5u, (embed_u32)len);
+        fill(text, len, 31u, (embed_u32)len);
         text[len] = 0xEEu;
-        TEST_ASSERT_TRUE(chacha20.key(WORK, key, nonce, sizeof nonce));
+        TEST_ASSERT_TRUE(chacha20.key(WORK, key, nonce, EMBED_SIZEOF(nonce)));
         TEST_ASSERT_TRUE(chacha20.crypt(WORK, len, text, text, len));
         TEST_ASSERT_EQUAL_HEX8(0xEEu, text[len]);
         sha256.take(hash, text, len);
     }
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(SWEEP, sha256.finish(hash), sizeof SWEEP);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(SWEEP, sha256.finish(hash), EMBED_SIZEOF(SWEEP));
 }
 
 // A counter of 32 bits has no block behind 2^32 - 1, and one of 64 bits goes on.
 void test_the_end_of_each_counter(void)
 {
-    uint8_t key[32];
-    uint8_t nonce[12];
-    uint8_t out[sizeof WIDE] = {0u};
-    fill(key, sizeof key, 1u, 0u);
+    embed_u8 key[32];
+    embed_u8 nonce[12];
+    embed_u8 out[EMBED_SIZEOF(WIDE)] = {0u};
+    fill(key, EMBED_SIZEOF(key), 1u, 0u);
     from_hex(nonce, "000000000000004a00000000");
-    TEST_ASSERT_TRUE(chacha20.key(WORK, key, nonce, sizeof nonce));
+    TEST_ASSERT_TRUE(chacha20.key(WORK, key, nonce, EMBED_SIZEOF(nonce)));
     TEST_ASSERT_FALSE(chacha20.crypt(WORK, 0xFFFFFFFFu, out, out, 65u));
     TEST_ASSERT_FALSE(chacha20.crypt(WORK, 0x100000000u, out, out, 1u));
-    TEST_ASSERT_EACH_EQUAL_HEX8(0u, out, sizeof out);
+    TEST_ASSERT_EACH_EQUAL_HEX8(0u, out, EMBED_SIZEOF(out));
     TEST_ASSERT_TRUE(chacha20.crypt(WORK, 0xFFFFFFFFu, out, out, 64u));
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(LAST, out, sizeof LAST);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(LAST, out, EMBED_SIZEOF(LAST));
 
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = out, .val = 0, .bytes = sizeof out);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = out, .val = 0, .bytes = EMBED_SIZEOF(out));
     fill(nonce, 8u, 3u, 9u);
     TEST_ASSERT_TRUE(chacha20.key(WORK, key, nonce, 8u));
-    TEST_ASSERT_TRUE(chacha20.crypt(WORK, 0xFFFFFFFFu, out, out, sizeof out));
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(WIDE, out, sizeof WIDE);
+    TEST_ASSERT_TRUE(chacha20.crypt(WORK, 0xFFFFFFFFu, out, out, EMBED_SIZEOF(out)));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(WIDE, out, EMBED_SIZEOF(WIDE));
 }
 
 void test_a_nonce_of_another_length_is_a_refusal(void)
 {
-    static const uint8_t zeros[32] = {0u};
+    static const embed_u8 zeros[32] = {0u};
     TEST_ASSERT_FALSE(chacha20.key(WORK, zeros, zeros, 11u));
     TEST_ASSERT_FALSE(chacha20.key(WORK, zeros, zeros, 24u));
     TEST_ASSERT_TRUE(chacha20.key(WORK, zeros, zeros, 12u));

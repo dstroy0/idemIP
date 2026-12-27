@@ -23,14 +23,14 @@ void tearDown(void)
     // Nothing to release: this suite holds no allocation, only file-scope storage.
 }
 
-static uint64_t g_hash_words[(IDEMIP_SHA256_STREAM_BYTES + 7u) / 8u];
-#define HASH ((uint8_t *)(void *)g_hash_words)
+static embed_u64 g_hash_words[(IDEMIP_SHA256_STREAM_BYTES + 7u) / 8u];
+#define HASH ((embed_u8 *)(void *)g_hash_words)
 
 #define WORDS IDEMIP_MODN_WORDS_MAX
 
 typedef struct
 {
-    size_t len;
+    embed_word len;
     const char *modulus;
     const char *value[8];
 } Row;
@@ -601,46 +601,46 @@ static const Row ROWS[15] = {
       "11f5746fd7fe73c72bb311fe84f432769c5dedf588d72c8dfdef02a645f64da1cb75fefa14b1667e786a992310f42ce01c74"
       "5aa06b6fdc74ea527dea6696"}},
 };
-static const uint8_t SWEEP[32] = {
+static const embed_u8 SWEEP[32] = {
     0xd8, 0xb4, 0x6f, 0xb2, 0x1c, 0x58, 0xac, 0x15, 0x48, 0xc4, 0xee, 0xa9, 0x2a, 0xbf, 0x8f, 0x0c,
     0x14, 0xc3, 0x73, 0xdc, 0x73, 0x25, 0xa0, 0xec, 0x68, 0x54, 0x64, 0x2b, 0x24, 0x6c, 0x21, 0x5d,
 };
 
-static uint32_t g_modulus[WORDS];
-static uint32_t g_square[WORDS];
-static uint32_t g_left[WORDS];
-static uint32_t g_right[WORDS];
-static uint32_t g_out[WORDS];
-static uint32_t g_table[IDEMIP_MODN_TABLE(WORDS)];
-static uint32_t g_wide[IDEMIP_MODN_WIDE(WORDS)];
+static embed_u32 g_modulus[WORDS];
+static embed_u32 g_square[WORDS];
+static embed_u32 g_left[WORDS];
+static embed_u32 g_right[WORDS];
+static embed_u32 g_out[WORDS];
+static embed_u32 g_table[IDEMIP_MODN_TABLE(WORDS)];
+static embed_u32 g_wide[IDEMIP_MODN_WIDE(WORDS)];
 static ModnModulus g_set;
 
-static void take(const uint32_t *number, size_t len)
+static void take(const embed_u32 *number, embed_word len)
 {
-    uint8_t octets[4u * WORDS];
+    embed_u8 octets[4u * WORDS];
     idemip_modn_write(octets, len, number);
     sha256.take(HASH, octets, len);
 }
 
-static void load(uint32_t *out, const char *hex)
+static void load(embed_u32 *out, const char *hex)
 {
-    uint8_t octets[4u * WORDS];
-    const size_t len = from_hex(octets, hex);
-    idemip_modn_read(out, (uint32_t)((len + 3u) / 4u), octets, len);
+    embed_u8 octets[4u * WORDS];
+    const embed_word len = from_hex(octets, hex);
+    idemip_modn_read(out, (embed_u32)((len + 3u) / 4u), octets, len);
 }
 
 // The product of two numbers through their forms.
-static void product(uint32_t *out, const uint32_t *left, const uint32_t *right)
+static void product(embed_u32 *out, const embed_u32 *left, const embed_u32 *right)
 {
     idemip_modn_enter(out, left, &g_set, g_wide);
     idemip_modn_mul(out, out, right, &g_set, g_wide);
 }
 
-static void pairs(const Row *row, uint32_t words)
+static void pairs(const Row *row, embed_u32 words)
 {
-    for (size_t one = 0u; one < 8u; one++)
+    for (embed_word one = 0u; one < 8u; one++)
     {
-        for (size_t two = 0u; two < 8u; two++)
+        for (embed_word two = 0u; two < 8u; two++)
         {
             load(g_left, row->value[one]);
             load(g_right, row->value[two]);
@@ -650,9 +650,9 @@ static void pairs(const Row *row, uint32_t words)
             take(g_out, row->len);
             product(g_out, g_left, g_right);
             take(g_out, row->len);
-            const uint8_t flags[2] = {(uint8_t)idemip_modn_less(g_left, g_right, words),
-                                      (uint8_t)idemip_modn_zero(g_left, words)};
-            sha256.take(HASH, flags, sizeof flags);
+            const embed_u8 flags[2] = {(embed_u8)idemip_modn_less(g_left, g_right, words),
+                                       (embed_u8)idemip_modn_zero(g_left, words)};
+            sha256.take(HASH, flags, EMBED_SIZEOF(flags));
         }
     }
 }
@@ -660,8 +660,8 @@ static void pairs(const Row *row, uint32_t words)
 // The secret power with the two low words of the number 6 as its exponent, and the public power 65537.
 static void powers(const Row *row)
 {
-    static const uint8_t f4[4] = {0x00u, 0x01u, 0x00u, 0x01u};
-    for (size_t one = 4u; one < 8u; one++)
+    static const embed_u8 f4[4] = {0x00u, 0x01u, 0x00u, 0x01u};
+    for (embed_word one = 4u; one < 8u; one++)
     {
         load(g_left, row->value[one]);
         load(g_right, row->value[6]);
@@ -669,7 +669,7 @@ static void powers(const Row *row)
         idemip_modn_power(g_out, g_left, g_right, 2u, &g_set, g_table, g_wide);
         idemip_modn_leave(g_out, g_out, &g_set, g_wide);
         take(g_out, row->len);
-        idemip_modn_public_power(g_out, g_left, f4, sizeof f4, &g_set, g_wide);
+        idemip_modn_public_power(g_out, g_left, f4, EMBED_SIZEOF(f4), &g_set, g_wide);
         idemip_modn_leave(g_out, g_out, &g_set, g_wide);
         take(g_out, row->len);
     }
@@ -679,28 +679,28 @@ void test_each_modulus_gives_the_values_of_plain_integers(void)
 {
     sha256.begin(HASH);
     idemip_modn_begin();
-    for (size_t at = 0u; at < sizeof ROWS / sizeof ROWS[0]; at++)
+    for (embed_word at = 0u; at < EMBED_SIZEOF(ROWS) / EMBED_SIZEOF(ROWS[0]); at++)
     {
         const Row *const row = &ROWS[at];
-        const uint32_t words = (uint32_t)((row->len + 3u) / 4u);
+        const embed_u32 words = (embed_u32)((row->len + 3u) / 4u);
         load(g_modulus, row->modulus);
         TEST_ASSERT_TRUE(idemip_modn_prepare(&g_set, g_modulus, g_square, words, g_wide));
         TEST_ASSERT_EQUAL_UINT32(words, g_set.words);
-        const uint32_t facts[2] = {g_set.bits, g_set.inverse};
-        uint8_t octets[8];
-        idemip_modn_write(octets, sizeof octets, facts);
-        sha256.take(HASH, octets, sizeof octets);
+        const embed_u32 facts[2] = {g_set.bits, g_set.inverse};
+        embed_u8 octets[8];
+        idemip_modn_write(octets, EMBED_SIZEOF(octets), facts);
+        sha256.take(HASH, octets, EMBED_SIZEOF(octets));
         take(g_square, row->len);
         pairs(row, words);
         powers(row);
     }
     idemip_modn_end();
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(SWEEP, sha256.finish(HASH), sizeof SWEEP);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(SWEEP, sha256.finish(HASH), EMBED_SIZEOF(SWEEP));
 }
 
 void test_an_even_number_and_a_number_with_a_zero_word_are_no_modulus(void)
 {
-    uint32_t number[8] = {2u, 0u, 0u, 0u, 0u, 0u, 0u, 1u};
+    embed_u32 number[8] = {2u, 0u, 0u, 0u, 0u, 0u, 0u, 1u};
     TEST_ASSERT_FALSE(idemip_modn_prepare(&g_set, number, g_square, 8u, g_wide));
     number[0] = 3u;
     TEST_ASSERT_TRUE(idemip_modn_prepare(&g_set, number, g_square, 8u, g_wide));
@@ -718,29 +718,29 @@ void test_an_even_number_and_a_number_with_a_zero_word_are_no_modulus(void)
 // FIPS 186-5 sec B.2.2: "the bits bi shall satisfy".
 void test_the_octets_of_a_number(void)
 {
-    static const uint8_t octets[7] = {0x01u, 0x02u, 0x03u, 0x04u, 0x05u, 0x06u, 0x07u};
-    uint32_t number[3] = {9u, 9u, 9u};
-    uint8_t out[7];
-    idemip_modn_read(number, 3u, octets, sizeof octets);
+    static const embed_u8 octets[7] = {0x01u, 0x02u, 0x03u, 0x04u, 0x05u, 0x06u, 0x07u};
+    embed_u32 number[3] = {9u, 9u, 9u};
+    embed_u8 out[7];
+    idemip_modn_read(number, 3u, octets, EMBED_SIZEOF(octets));
     TEST_ASSERT_EQUAL_HEX32(0x04050607u, number[0]);
     TEST_ASSERT_EQUAL_HEX32(0x00010203u, number[1]);
     TEST_ASSERT_EQUAL_HEX32(0u, number[2]);
-    for (size_t len = 0u; len <= sizeof octets; len++)
+    for (embed_word len = 0u; len <= EMBED_SIZEOF(octets); len++)
     {
-        EMBED_CALL(memor.set, MemoriaCfg, .dst = out, .val = 0xEE, .bytes = sizeof out);
+        EMBED_CALL(memor.set, MemoriaCfg, .dst = out, .val = 0xEE, .bytes = EMBED_SIZEOF(out));
         idemip_modn_write(out, len, number);
-        for (size_t at = 0u; at < sizeof out; at++)
+        for (embed_word at = 0u; at < EMBED_SIZEOF(out); at++)
         {
-            TEST_ASSERT_EQUAL_HEX8((at < len) ? octets[sizeof octets - len + at] : 0xEEu, out[at]);
+            TEST_ASSERT_EQUAL_HEX8((at < len) ? octets[EMBED_SIZEOF(octets) - len + at] : 0xEEu, out[at]);
         }
     }
 }
 
 void test_the_take_and_the_subtract_of_the_modulus(void)
 {
-    static const uint32_t modulus[2] = {0xFFFFFFFBu, 0xFFFFFFFFu};
+    static const embed_u32 modulus[2] = {0xFFFFFFFBu, 0xFFFFFFFFu};
     const ModnModulus set = {.value = modulus, .square = modulus, .inverse = 0u, .words = 2u, .bits = 64u};
-    uint32_t number[2] = {0xFFFFFFFAu, 0xFFFFFFFFu};
+    embed_u32 number[2] = {0xFFFFFFFAu, 0xFFFFFFFFu};
     idemip_modn_once(number, 0u, &set);
     TEST_ASSERT_EQUAL_HEX32(0xFFFFFFFAu, number[0]);
     number[0] = 0xFFFFFFFCu;

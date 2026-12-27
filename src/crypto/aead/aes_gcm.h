@@ -48,22 +48,22 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    embed_bool (*begin)(uint8_t *work, const AeadRecord *record);
-    embed_bool (*take)(uint8_t *work, const uint8_t *in, size_t len);
-    embed_bool (*check)(uint8_t *work, const uint8_t *tag);
-    embed_bool (*part)(uint8_t *work, const uint8_t *in, uint8_t *out, size_t len);
+    embed_bool (*begin)(embed_u8 *work, const AeadRecord *record);
+    embed_bool (*take)(embed_u8 *work, const embed_u8 *in, embed_word len);
+    embed_bool (*check)(embed_u8 *work, const embed_u8 *tag);
+    embed_bool (*part)(embed_u8 *work, const embed_u8 *in, embed_u8 *out, embed_word len);
 } AesGcmPartsNs;
 EMBED_TABLE_LAYOUT(AesGcmPartsNs, begin, take, check, part);
 
 /** @name The entries the table points at.
  *  @{ */
-embed_bool idemip_aes_gcm_key(uint8_t *work, const uint8_t *key, size_t len);
-embed_bool idemip_aes_gcm_seal(uint8_t *work, const AeadRecord *record, uint8_t *tag);
-embed_bool idemip_aes_gcm_open(uint8_t *work, const AeadRecord *record, const uint8_t *tag);
-embed_bool idemip_aes_gcm_begin(uint8_t *work, const AeadRecord *record);
-embed_bool idemip_aes_gcm_take(uint8_t *work, const uint8_t *in, size_t len);
-embed_bool idemip_aes_gcm_check(uint8_t *work, const uint8_t *tag);
-embed_bool idemip_aes_gcm_part(uint8_t *work, const uint8_t *in, uint8_t *out, size_t len);
+embed_bool idemip_aes_gcm_key(embed_u8 *work, const embed_u8 *key, embed_word len);
+embed_bool idemip_aes_gcm_seal(embed_u8 *work, const AeadRecord *record, embed_u8 *tag);
+embed_bool idemip_aes_gcm_open(embed_u8 *work, const AeadRecord *record, const embed_u8 *tag);
+embed_bool idemip_aes_gcm_begin(embed_u8 *work, const AeadRecord *record);
+embed_bool idemip_aes_gcm_take(embed_u8 *work, const embed_u8 *in, embed_word len);
+embed_bool idemip_aes_gcm_check(embed_u8 *work, const embed_u8 *tag);
+embed_bool idemip_aes_gcm_part(embed_u8 *work, const embed_u8 *in, embed_u8 *out, embed_word len);
 /** @} */
 
 EMBED_TABLE_STORAGE AeadNs aes_gcm EMBED_UNUSED = {

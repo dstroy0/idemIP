@@ -115,34 +115,34 @@ EMBED_ENUM_BYTE(IdemIpTickUnit, IDEMIP_TICK_UNIT_NONE = 0,
  */
 typedef struct
 {
-    uint8_t *dispatch;
-    uint8_t *timeouts;
-    uint8_t *stats;
+    embed_u8 *dispatch;
+    embed_u8 *timeouts;
+    embed_u8 *stats;
 #if IDEMIP_ENABLE_IPV4
-    uint8_t *arp;
-    uint8_t *ip4_reass;
-    uint8_t *igmp;
+    embed_u8 *arp;
+    embed_u8 *ip4_reass;
+    embed_u8 *igmp;
 #endif
 #if IDEMIP_ENABLE_IPV6
-    uint8_t *ip6_reass;
-    uint8_t *mld6;
+    embed_u8 *ip6_reass;
+    embed_u8 *mld6;
 #endif
 #if (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6) && IDEMIP_ENABLE_IP_OUTPUT
-    uint8_t *output;
+    embed_u8 *output;
 #endif
-    uint8_t *netif;
-    uint8_t *loopif;
+    embed_u8 *netif;
+    embed_u8 *loopif;
 #if IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_UDP_OPTIONS
-    uint8_t *udp_pcb;
+    embed_u8 *udp_pcb;
 #endif
 #if IDEMIP_ENABLE_TCP && IDEMIP_ENABLE_IP_OUTPUT
-    uint8_t *tcp_out; ///< the send unit of TCP, or null, and no timer of TCP then runs
+    embed_u8 *tcp_out; ///< the send unit of TCP, or null, and no timer of TCP then runs
 #endif
 #if IDEMIP_RUNS_RESOLVER
-    uint8_t *resolver; ///< the stub resolver, or null
+    embed_u8 *resolver; ///< the stub resolver, or null
 #endif
 #if IDEMIP_RUNS_IP6_SUBNETS
-    uint8_t *ip6_subnets; ///< the delegated prefixes of a router, or null
+    embed_u8 *ip6_subnets; ///< the delegated prefixes of a router, or null
 #endif
 } TickBindArgs;
 
@@ -165,22 +165,22 @@ typedef struct
  */
 typedef struct
 {
-    uint8_t *dma;
+    embed_u8 *dma;
 #if IDEMIP_ENABLE_IPV6
-    uint8_t *nd6;
+    embed_u8 *nd6;
 #endif
 #if IDEMIP_ENABLE_IPV6 && IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_NDP
-    uint8_t *ndp;
+    embed_u8 *ndp;
 #endif
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_IP4_CONFIG
-    uint8_t *ip4_config;
+    embed_u8 *ip4_config;
 #endif
 #if IDEMIP_RUNS_IP6_CONFIG
-    uint8_t *ip6_config;
+    embed_u8 *ip6_config;
 #endif
-    uint8_t *out;
-    size_t out_cap;
-    uint8_t index;
+    embed_u8 *out;
+    embed_word out_cap;
+    embed_u8 index;
 } TickIfArgs;
 
 /**
@@ -193,8 +193,8 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t now_ms; ///< the caller's monotonic millisecond count
-    uint32_t rand;   ///< a random word, handed to every frame this tick drains
+    embed_u32 now_ms; ///< the caller's monotonic millisecond count
+    embed_u32 rand;   ///< a random word, handed to every frame this tick drains
 } TickOpenArgs;
 
 /**
@@ -249,18 +249,18 @@ typedef struct
     IdemIpTickPhase phase;
     IdemIpTickUnit unit;
     IdemIpTimeoutUnit timeout_unit;
-    uint8_t timeout_arg;
-    uint8_t netif;
-    uint16_t desc;
-    uint16_t len;
-    size_t out_len;
-    uint32_t ip;
-    uint32_t until_ms;
-    uint16_t frames;
-    uint16_t steps;
+    embed_u8 timeout_arg;
+    embed_u8 netif;
+    embed_u16 desc;
+    embed_u16 len;
+    embed_word out_len;
+    embed_u32 ip;
+    embed_u32 until_ms;
+    embed_u16 frames;
+    embed_u16 steps;
 #if IDEMIP_ENABLE_TCP && IDEMIP_ENABLE_IP_OUTPUT
-    uint16_t tcp_pcb;
-    uint8_t tcp_events;
+    embed_u16 tcp_pcb;
+    embed_u8 tcp_events;
 #endif
     embed_bool reasm_timeout;
 } TickIo;
@@ -273,7 +273,7 @@ typedef struct
 // IDEMIP_TICK_CTX_BYTES ahead of the table, so the table does not move when either grows.
 
 #define IDEMIP_TICK_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_TICK_OFF_CTX IDEMIP_ROUND_UP(IDEMIP_TICK_OFF_IO + sizeof(TickIo), IDEMIP_ALIGN)
+#define IDEMIP_TICK_OFF_CTX IDEMIP_ROUND_UP(IDEMIP_TICK_OFF_IO + EMBED_SIZEOF(TickIo), IDEMIP_ALIGN)
 #define IDEMIP_TICK_OFF_IF IDEMIP_TICK_CTX_BYTES ///< IDEMIP_NETIF_COUNT interface rows
 #define IDEMIP_TICK_OFF_END (IDEMIP_TICK_OFF_IF + (IDEMIP_NETIF_COUNT << IDEMIP_TICK_IF_ENTRY_SHIFT))
 
@@ -330,27 +330,27 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const bind)(uint8_t *work);
-    void (*const if_bind)(uint8_t *work);
-    void (*const open)(uint8_t *work);
-    void (*const drain)(uint8_t *work);
-    void (*const service)(uint8_t *work);
-    void (*const flush)(uint8_t *work);
-    void (*const wait)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const bind)(embed_u8 *work);
+    void (*const if_bind)(embed_u8 *work);
+    void (*const open)(embed_u8 *work);
+    void (*const drain)(embed_u8 *work);
+    void (*const service)(embed_u8 *work);
+    void (*const flush)(embed_u8 *work);
+    void (*const wait)(embed_u8 *work);
 } TickNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
 // entry reads is an operand in the block at offset zero, or a region of the borrow
 // at a fixed offset.
-void idemip_tick_clear(uint8_t *work);
-void idemip_tick_bind(uint8_t *work);
-void idemip_tick_if_bind(uint8_t *work);
-void idemip_tick_open(uint8_t *work);
-void idemip_tick_drain(uint8_t *work);
-void idemip_tick_service(uint8_t *work);
-void idemip_tick_flush(uint8_t *work);
-void idemip_tick_wait(uint8_t *work);
+void idemip_tick_clear(embed_u8 *work);
+void idemip_tick_bind(embed_u8 *work);
+void idemip_tick_if_bind(embed_u8 *work);
+void idemip_tick_open(embed_u8 *work);
+void idemip_tick_drain(embed_u8 *work);
+void idemip_tick_service(embed_u8 *work);
+void idemip_tick_flush(embed_u8 *work);
+void idemip_tick_wait(embed_u8 *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.

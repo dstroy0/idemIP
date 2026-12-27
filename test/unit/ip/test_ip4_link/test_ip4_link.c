@@ -12,7 +12,7 @@
 #include <unity.h>
 
 #define CANARY 0x5Au
-#define WORK_BYTES ((size_t)(IDEMIP_IP4_ROUTE_BORROW + 16u))
+#define WORK_BYTES ((embed_word)(IDEMIP_IP4_ROUTE_BORROW + 16u))
 #define IO IDEMIP_IP4_ROUTE_IO(work)
 
 // RFC 5737 sec 3 has these addresses for documentation.
@@ -21,9 +21,9 @@
 #define FAR 0xCB007109u
 #define MASK24 0xFFFFFF00u
 
-static uint8_t *work;
+static embed_u8 *work;
 
-static void add(uint32_t dst, uint32_t mask, uint32_t gw, uint8_t netif, uint16_t metric)
+static void add(embed_u32 dst, embed_u32 mask, embed_u32 gw, embed_u8 netif, embed_u16 metric)
 {
     IO->add_args = (Ip4RouteAddArgs){.dst = dst, .mask = mask, .gw = gw, .metric = metric, .netif = netif};
     IO->add_args.flags = (gw != 0u) ? IDEMIP_IP4_ROUTE_F_GATEWAY : 0u;
@@ -45,13 +45,13 @@ void setUp(void)
 
 void tearDown(void)
 {
-    for (size_t i = IDEMIP_IP4_ROUTE_BORROW; i < WORK_BYTES; i++)
+    for (embed_word i = IDEMIP_IP4_ROUTE_BORROW; i < WORK_BYTES; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, work[i], "a write landed past IDEMIP_IP4_ROUTE_BORROW");
     }
 }
 
-static IdemIpStatus link_is(uint8_t netif, embed_bool up)
+static IdemIpStatus link_is(embed_u8 netif, embed_bool up)
 {
     IO->link_args = (Ip4RouteLinkArgs){.netif = netif, .up = up};
     Ip4Route.set_link(work);
@@ -59,7 +59,7 @@ static IdemIpStatus link_is(uint8_t netif, embed_bool up)
 }
 
 // The next hop of @p dst, or 0 for none.
-static uint32_t hop(uint32_t dst)
+static embed_u32 hop(embed_u32 dst)
 {
     IO->lookup_args = (Ip4RouteLookupArgs){.dst = dst};
     Ip4Route.lookup(work);
@@ -125,7 +125,7 @@ void test_a_row_of_the_caller_replaces_one_that_the_table_made(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, link_is(0u, EMBED_FALSE));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, link_is(0u, EMBED_TRUE));
     TEST_ASSERT_EQUAL_HEX32(GW_A, hop(FAR));
-    const uint8_t row = IO->index;
+    const embed_u8 row = IO->index;
     TEST_ASSERT_EQUAL_HEX32(GW_A, hop(FAR + 1u));
     TEST_ASSERT_NOT_EQUAL_UINT8(row, IO->index);
 }
@@ -161,7 +161,7 @@ void test_a_link_that_comes_back_raises_its_dead_gateways(void)
 #if IDEMIP_ENABLE_IP4_DEAD_GATEWAY
     IO->now_ms = 0u;
     IO->advise_args = (Ip4RouteAdviseArgs){.gw = GW_A, .advice = IDEMIP_IP4_ADVICE_PROBED};
-    for (uint32_t sent = 0u; sent < IDEMIP_IP4_GATEWAY_PROBES; sent++)
+    for (embed_u32 sent = 0u; sent < IDEMIP_IP4_GATEWAY_PROBES; sent++)
     {
         Ip4Route.advise(work);
     }
@@ -184,11 +184,11 @@ void test_a_link_that_comes_back_raises_its_dead_gateways(void)
 
 void test_a_link_that_the_table_cannot_take(void)
 {
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, link_is((uint8_t)IDEMIP_NETIF_COUNT, EMBED_FALSE));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, link_is((embed_u8)IDEMIP_NETIF_COUNT, EMBED_FALSE));
     // A row can have an interface that this build does not count, and its link stays up.
     add(FAR, 0xFFFFFFFFu, GW_A, 200u, 0u);
     TEST_ASSERT_EQUAL_HEX32(GW_A, hop(FAR));
     mmgr_buf_zero(work, IDEMIP_IP4_ROUTE_BORROW);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, link_is(0u, EMBED_FALSE), "a borrow with no clear");
-    Ip4Route.set_link(NULL);
+    Ip4Route.set_link(EMBED_NULL);
 }

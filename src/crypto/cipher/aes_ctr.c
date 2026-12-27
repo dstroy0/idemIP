@@ -21,32 +21,32 @@ EMBED_BEGIN_DECLS
 // The working set. No array here has automatic storage duration, so all of it is the caller's.
 typedef struct
 {
-    uint32_t cipher[IDEMIP_AES_WORK_BYTES / 4u]; ///< the expanded key and the state of the cipher
-    uint8_t stream[AES_CTR_OCTETS];              ///< the counter blocks of one run, and then their key stream
+    embed_u32 cipher[IDEMIP_AES_WORK_BYTES / 4u]; ///< the expanded key and the state of the cipher
+    embed_u8 stream[AES_CTR_OCTETS];              ///< the counter blocks of one run, and then their key stream
 } AesCtrWork;
-EMBED_STATIC_ASSERT(sizeof(AesCtrWork) == IDEMIP_AES_CTR_WORK_BYTES,
+EMBED_STATIC_ASSERT(EMBED_SIZEOF(AesCtrWork) == IDEMIP_AES_CTR_WORK_BYTES,
                     "IDEMIP_AES_CTR_WORK_BYTES must span the cipher and the blocks of one run");
 
 #define AES_CTR_WORK(w) ((AesCtrWork *)(void *)(w))
-#define AES_CIPHER(set) ((uint8_t *)(void *)(set)->cipher)
+#define AES_CIPHER(set) ((embed_u8 *)(void *)(set)->cipher)
 
 // SP 800-38D sec 6.2 and SP 800-38A sec B.1, the standard incrementing function: add 1 to the octets of the counter,
 // which the two masks name. The carry comes from the bits of the sum, so the time does not depend on the value.
-static void aes_ctr_step(uint64_t *high, uint64_t *low, uint64_t high_mask, uint64_t low_mask)
+static void aes_ctr_step(embed_u64 *high, embed_u64 *low, embed_u64 high_mask, embed_u64 low_mask)
 {
-    const uint64_t sum = *low + 1u;
+    const embed_u64 sum = *low + 1u;
     // The high bit of the low half goes from 1 to 0 only where the half was all ones.
-    const uint64_t carry = (*low & ~sum) >> 63;
+    const embed_u64 carry = (*low & ~sum) >> 63;
     *low = (*low & ~low_mask) | (sum & low_mask);
     *high = (*high & ~high_mask) | ((*high + carry) & high_mask);
 }
 
-embed_bool idemip_aes_ctr_key(uint8_t *work, const uint8_t *key, size_t len)
+embed_bool idemip_aes_ctr_key(embed_u8 *work, const embed_u8 *key, embed_word len)
 {
     return aes.key(AES_CIPHER(AES_CTR_WORK(work)), key, len);
 }
 
-void idemip_aes_ctr_encrypt(uint8_t *work, const uint8_t *in, uint8_t *out)
+void idemip_aes_ctr_encrypt(embed_u8 *work, const embed_u8 *in, embed_u8 *out)
 {
     aes.encrypt(AES_CIPHER(AES_CTR_WORK(work)), in, out, 1u);
 }
@@ -62,14 +62,14 @@ void idemip_aes_ctr_encrypt(uint8_t *work, const uint8_t *in, uint8_t *out)
 // SP 800-38A sec 6.5: the cipher of each counter block is the key stream, and the last block uses the first octets of
 // its own.
 // SP 800-38A sec F.5.1, SP 800-38A sec F.5.2, SP 800-38A sec F.5.5 and SP 800-38A sec F.5.6 have examples of it.
-embed_bool idemip_aes_ctr_crypt(uint8_t *work, uint8_t *counter, uint32_t width, const uint8_t *in, uint8_t *out,
-                                size_t len)
+embed_bool idemip_aes_ctr_crypt(embed_u8 *work, embed_u8 *counter, embed_u32 width, const embed_u8 *in, embed_u8 *out,
+                                embed_word len)
 {
     AesCtrWork *const set = AES_CTR_WORK(work);
-    const uint8_t *from = in;
-    uint8_t *to = out;
-    size_t left = len;
-    const uint64_t total = ((uint64_t)len / IDEMIP_AES_BLOCK) + (((len % IDEMIP_AES_BLOCK) != 0u) ? 1u : 0u);
+    const embed_u8 *from = in;
+    embed_u8 *to = out;
+    embed_word left = len;
+    const embed_u64 total = ((embed_u64)len / IDEMIP_AES_BLOCK) + (((len % IDEMIP_AES_BLOCK) != 0u) ? 1u : 0u);
     if (width < 8u && (total >> (width << 3)) != 0u)
     {
         return EMBED_FALSE;
@@ -80,17 +80,18 @@ embed_bool idemip_aes_ctr_crypt(uint8_t *work, uint8_t *counter, uint32_t width,
         return EMBED_TRUE;
     }
     // The octets of the counter in each half of its block.
-    const uint32_t low_width = (width < 8u) ? width : 8u;
-    const uint32_t high_width = width - low_width;
-    const uint64_t low_mask = ~0ull >> (64u - (low_width << 3));
-    const uint64_t high_mask = (high_width == 0u) ? 0u : (~0ull >> (64u - (high_width << 3)));
-    uint64_t high = EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = counter, .width = MMGR_ENDIAN_64);
-    uint64_t low = EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = counter + 8, .width = MMGR_ENDIAN_64);
+    const embed_u32 low_width = (width < 8u) ? width : 8u;
+    const embed_u32 high_width = width - low_width;
+    const embed_u64 low_mask = ~0ull >> (64u - (low_width << 3));
+    const embed_u64 high_mask = (high_width == 0u) ? 0u : (~0ull >> (64u - (high_width << 3)));
+    embed_u64 high = EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = counter, .width = MMGR_ENDIAN_64);
+    embed_u64 low = EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = counter + 8, .width = MMGR_ENDIAN_64);
     while (left != 0u)
     {
-        const size_t now = (left < AES_CTR_OCTETS) ? left : AES_CTR_OCTETS;
-        const size_t blocks = (now + IDEMIP_AES_BLOCK - 1u) / IDEMIP_AES_BLOCK;
-        for (size_t block = 0u; block < blocks; block++)
+        const embed_word now = (left < AES_CTR_OCTETS) ? left : AES_CTR_OCTETS;
+        // Explicit cast narrows the blocks of one round.
+        const embed_word blocks = (embed_word)((now + IDEMIP_AES_BLOCK - 1u) / IDEMIP_AES_BLOCK);
+        for (embed_word block = 0u; block < blocks; block++)
         {
             EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = set->stream + (block * IDEMIP_AES_BLOCK), .val = high,
                        .width = MMGR_ENDIAN_64);

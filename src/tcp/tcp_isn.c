@@ -30,15 +30,15 @@ EMBED_BEGIN_DECLS
 // so a reseed leaves M rising across a key change.
 typedef struct
 {
-    uint32_t ready;
-    uint32_t base;
-    uint8_t secret[IDEMIP_TCP_ISN_SECRET_BYTES];
+    embed_u32 ready;
+    embed_u32 base;
+    embed_u8 secret[IDEMIP_TCP_ISN_SECRET_BYTES];
     embed_bool keyed;
 } TcpIsnCtx;
 
 // Where this unit's context sits, as a compile-time fact: on the alignment, and inside what
 // holds it. common.h's IDEMIP_ASSERT_REGION states both.
-IDEMIP_ASSERT_REGION(IDEMIP_TCP_ISN_OFF_CTX, sizeof(TcpIsnCtx), IDEMIP_TCP_ISN_BORROW, "tcp_isn's context");
+IDEMIP_ASSERT_REGION(IDEMIP_TCP_ISN_OFF_CTX, EMBED_SIZEOF(TcpIsnCtx), IDEMIP_TCP_ISN_BORROW, "tcp_isn's context");
 
 // The mark reset leaves.
 #define TCP_ISN_READY 0x54494E31u
@@ -47,7 +47,7 @@ IDEMIP_ASSERT_REGION(IDEMIP_TCP_ISN_OFF_CTX, sizeof(TcpIsnCtx), IDEMIP_TCP_ISN_B
 // working set. tcp_isn.h publishes the offsets; the asserts below prove the span covers them before
 // anything runs.
 EMBED_STATIC_ASSERT(
-    IDEMIP_TCP_ISN_OFF_CTX + sizeof(TcpIsnCtx) <= IDEMIP_TCP_ISN_CTX_BYTES,
+    IDEMIP_TCP_ISN_OFF_CTX + EMBED_SIZEOF(TcpIsnCtx) <= IDEMIP_TCP_ISN_CTX_BYTES,
     "IDEMIP_TCP_ISN_CTX_BYTES is short of the operand block and the context - raise it in idemip_config.h");
 EMBED_STATIC_ASSERT(
     IDEMIP_TCP_ISN_OFF_HASH + IDEMIP_TCP_ISN_HASH_BYTES <= IDEMIP_TCP_ISN_BORROW,
@@ -62,8 +62,8 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_ISN_BLOCK_BYTES >= (2u * IDEMIP_TCP_ISN_ADDR_BYTE
 // The regions, at their offsets in the caller's borrow.
 #define TCP_ISN_CTX(w) ((TcpIsnCtx *)(void *)((w) + IDEMIP_TCP_ISN_OFF_CTX))
 #define TCP_ISN_IO(w) IDEMIP_TCP_ISN_IO(w)
-#define TCP_ISN_BLOCK(w) ((uint8_t *)((w) + IDEMIP_TCP_ISN_OFF_BLOCK))
-#define TCP_ISN_HASH(w) ((uint8_t *)((w) + IDEMIP_TCP_ISN_OFF_HASH))
+#define TCP_ISN_BLOCK(w) ((embed_u8 *)((w) + IDEMIP_TCP_ISN_OFF_BLOCK))
+#define TCP_ISN_HASH(w) ((embed_u8 *)((w) + IDEMIP_TCP_ISN_OFF_HASH))
 
 // ---------------------------------------------------------------------------
 // The PRF: FIPS 180-4 SHA-256, working out of the borrow
@@ -76,7 +76,7 @@ EMBED_STATIC_ASSERT((IDEMIP_TCP_ISN_OFF_HASH & (IDEMIP_ALIGN - 1u)) == 0u,
                     "the working set must start on IDEMIP_ALIGN: the state and the schedule are read as words");
 
 // Digest @p len octets of the connection-id block.
-static void tcp_isn_prf(uint8_t *work, size_t len)
+static void tcp_isn_prf(embed_u8 *work, embed_word len)
 {
     sha256.digest(TCP_ISN_HASH(work), TCP_ISN_BLOCK(work), len);
 }
@@ -87,7 +87,7 @@ static void tcp_isn_prf(uint8_t *work, size_t len)
 
 // RFC 791 sec 3.1's Source Address is four octets, RFC 8200 sec 3's is sixteen. Any other version is
 // not an address this generator can read, so 0 and the call is refused.
-static size_t tcp_isn_addr_len(uint8_t ip_version)
+static embed_word tcp_isn_addr_len(embed_u8 ip_version)
 {
     if (ip_version == 4u)
     {
@@ -95,7 +95,7 @@ static size_t tcp_isn_addr_len(uint8_t ip_version)
     }
     if (ip_version == 6u)
     {
-        return (size_t)IDEMIP_TCP_ISN_ADDR_BYTES;
+        return (embed_word)IDEMIP_TCP_ISN_ADDR_BYTES;
     }
     return 0u;
 }
@@ -105,12 +105,12 @@ static size_t tcp_isn_addr_len(uint8_t ip_version)
 // sec 3.1 puts on the wire. The two families span different lengths, and FIPS 180-4 sec 5.1.1 digests
 // the length with the message, so a four-octet pair and a sixteen-octet pair sharing leading octets
 // still reach different digests.
-static size_t tcp_isn_lay(uint8_t *work, size_t addr_len)
+static embed_word tcp_isn_lay(embed_u8 *work, embed_word addr_len)
 {
     const TcpIsnIo *io = TCP_ISN_IO(work);
     const TcpIsnCtx *ctx = TCP_ISN_CTX(work);
-    uint8_t *blk = TCP_ISN_BLOCK(work);
-    size_t at = 0u;
+    embed_u8 *blk = TCP_ISN_BLOCK(work);
+    embed_word at = 0u;
 
     EMBED_CALL(proxim.read, ProximusCfg, .dst = blk + at, .at = io->gen_args.local_ip, .size = addr_len);
     at += addr_len;
@@ -123,8 +123,8 @@ static size_t tcp_isn_lay(uint8_t *work, size_t addr_len)
                .width = MMGR_ENDIAN_16);
     at += 2u;
     EMBED_CALL(proxim.read, ProximusCfg, .dst = blk + at, .at = ctx->secret,
-               .size = (size_t)IDEMIP_TCP_ISN_SECRET_BYTES);
-    at += (size_t)IDEMIP_TCP_ISN_SECRET_BYTES;
+               .size = (embed_word)IDEMIP_TCP_ISN_SECRET_BYTES);
+    at += (embed_word)IDEMIP_TCP_ISN_SECRET_BYTES;
     return at;
 }
 
@@ -135,13 +135,14 @@ static size_t tcp_isn_lay(uint8_t *work, size_t addr_len)
 // digest, which after the feed-forward of FIPS 180-4 sec 6.2.2 is H(0) itself.
 //
 // The key makes F() impossible to compute from the outside (RFC 9293 MUST-9).
-static uint32_t tcp_isn_derive(uint8_t *work, size_t addr_len)
+static embed_u32 tcp_isn_derive(embed_u8 *work, embed_word addr_len)
 {
-    size_t len = tcp_isn_lay(work, addr_len);
+    embed_word len = tcp_isn_lay(work, addr_len);
     tcp_isn_prf(work, len);
 
-    uint32_t f = sha256.word(TCP_ISN_HASH(work), 0u);
-    uint32_t m = TCP_ISN_CTX(work)->base + (TCP_ISN_IO(work)->gen_args.now_ms * (uint32_t)IDEMIP_TCP_ISN_TICKS_PER_MS);
+    embed_u32 f = sha256.word(TCP_ISN_HASH(work), 0u);
+    embed_u32 m =
+        TCP_ISN_CTX(work)->base + (TCP_ISN_IO(work)->gen_args.now_ms * (embed_u32)IDEMIP_TCP_ISN_TICKS_PER_MS);
     return m + f;
 }
 
@@ -155,7 +156,7 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_ISN_BLOCK_BYTES >=
                     "the connection-id block is short of the connection-id, the key, the counter, the IRS and the MSS "
                     "index of a SYN cookie");
 
-static const uint16_t tcp_isn_cookie_mss[IDEMIP_TCP_COOKIE_MSS_COUNT] = IDEMIP_TCP_COOKIE_MSS_TABLE;
+static const embed_u16 tcp_isn_cookie_mss[IDEMIP_TCP_COOKIE_MSS_COUNT] = IDEMIP_TCP_COOKIE_MSS_TABLE;
 
 #define TCP_ISN_COOKIE_MAC_MASK 0x00FFFFFFu ///< the bottom 24 bits
 #define TCP_ISN_COOKIE_MSS_SHIFT 24u        ///< the next 3 bits
@@ -164,10 +165,10 @@ static const uint16_t tcp_isn_cookie_mss[IDEMIP_TCP_COOKIE_MSS_COUNT] = IDEMIP_T
 
 // The bottom 24 bits of a cookie: the PRF over the connection-id and the key, then the counter @p t, the IRS and the
 // MSS index @p mss_index.
-static uint32_t tcp_isn_cookie_mac(uint8_t *work, size_t addr_len, uint32_t t, uint32_t irs, uint8_t mss_index)
+static embed_u32 tcp_isn_cookie_mac(embed_u8 *work, embed_word addr_len, embed_u32 t, embed_u32 irs, embed_u8 mss_index)
 {
-    size_t len = tcp_isn_lay(work, addr_len);
-    uint8_t *blk = TCP_ISN_BLOCK(work);
+    embed_word len = tcp_isn_lay(work, addr_len);
+    embed_u8 *blk = TCP_ISN_BLOCK(work);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = blk + len, .val = t, .width = MMGR_ENDIAN_32);
     len += 4u;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = blk + len, .val = irs, .width = MMGR_ENDIAN_32);
@@ -175,16 +176,16 @@ static uint32_t tcp_isn_cookie_mac(uint8_t *work, size_t addr_len, uint32_t t, u
     blk[len] = mss_index;
     len += 1u;
     tcp_isn_prf(work, len);
-    const uint32_t mac = sha256.word(TCP_ISN_HASH(work), 0u) & TCP_ISN_COOKIE_MAC_MASK;
+    const embed_u32 mac = sha256.word(TCP_ISN_HASH(work), 0u) & TCP_ISN_COOKIE_MAC_MASK;
     return mac;
 }
 
 // The length of the addresses of a cookie call, or 0 where the generator cannot take the call.
-static size_t tcp_isn_cookie_ready(const uint8_t *work)
+static embed_word tcp_isn_cookie_ready(const embed_u8 *work)
 {
     const TcpIsnIo *io = TCP_ISN_IO(work);
-    if (TCP_ISN_CTX(work)->ready != TCP_ISN_READY || !TCP_ISN_CTX(work)->keyed || io->gen_args.local_ip == NULL ||
-        io->gen_args.remote_ip == NULL)
+    if (TCP_ISN_CTX(work)->ready != TCP_ISN_READY || !TCP_ISN_CTX(work)->keyed || io->gen_args.local_ip == EMBED_NULL ||
+        io->gen_args.remote_ip == EMBED_NULL)
     {
         return 0u;
     }
@@ -197,7 +198,7 @@ static size_t tcp_isn_cookie_ready(const uint8_t *work)
 // IDEMIP_TCP_ISN_OFF_CTX to the end of the borrow, so one store covers them all and no octet of a
 // former key survives. The operand block is the caller's and is left as it was found, except for the
 // members a call reports through.
-void idemip_tcp_isn_reset(uint8_t *work)
+void idemip_tcp_isn_reset(embed_u8 *work)
 {
     if (!work)
     {
@@ -205,13 +206,13 @@ void idemip_tcp_isn_reset(uint8_t *work)
     }
     TcpIsnIo *io = TCP_ISN_IO(work);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work + IDEMIP_TCP_ISN_OFF_CTX, .val = 0,
-               .bytes = (size_t)IDEMIP_TCP_ISN_BORROW - IDEMIP_TCP_ISN_OFF_CTX);
+               .bytes = (embed_word)IDEMIP_TCP_ISN_BORROW - IDEMIP_TCP_ISN_OFF_CTX);
     TCP_ISN_CTX(work)->ready = TCP_ISN_READY;
     io->isn = 0u;
     io->status = IDEMIP_OK;
 }
 
-void idemip_tcp_isn_seed(uint8_t *work)
+void idemip_tcp_isn_seed(embed_u8 *work)
 {
     if (!work)
     {
@@ -219,7 +220,7 @@ void idemip_tcp_isn_seed(uint8_t *work)
     }
     TcpIsnIo *io = TCP_ISN_IO(work);
     io->status = IDEMIP_ERR;
-    if (TCP_ISN_CTX(work)->ready != TCP_ISN_READY || io->seed_args.key == NULL ||
+    if (TCP_ISN_CTX(work)->ready != TCP_ISN_READY || io->seed_args.key == EMBED_NULL ||
         io->seed_args.key_len < IDEMIP_TCP_ISN_SECRET_BYTES)
     {
         return;
@@ -230,7 +231,7 @@ void idemip_tcp_isn_seed(uint8_t *work)
     // above: the same operands can never produce a key, so a retry cannot succeed.
     TcpIsnCtx *ctx = TCP_ISN_CTX(work);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = ctx->secret, .at = io->seed_args.key,
-               .size = (size_t)IDEMIP_TCP_ISN_SECRET_BYTES);
+               .size = (embed_word)IDEMIP_TCP_ISN_SECRET_BYTES);
     ctx->base = io->seed_args.base;
     ctx->keyed = EMBED_TRUE;
     io->status = IDEMIP_OK;
@@ -239,7 +240,7 @@ void idemip_tcp_isn_seed(uint8_t *work)
 // RFC 6528 sec 3's ISN = M + F(localip, localport, remoteip, remoteport, secretkey). Nothing here
 // waits on anything, so there is no BUSY: the PRF runs to completion on the operands it was given,
 // and every refusal above is a state or an operand the same call can never fix.
-void idemip_tcp_isn_generate(uint8_t *work)
+void idemip_tcp_isn_generate(embed_u8 *work)
 {
     if (!work)
     {
@@ -248,12 +249,12 @@ void idemip_tcp_isn_generate(uint8_t *work)
     TcpIsnIo *io = TCP_ISN_IO(work);
     io->status = IDEMIP_ERR;
     io->isn = 0u;
-    if (TCP_ISN_CTX(work)->ready != TCP_ISN_READY || !TCP_ISN_CTX(work)->keyed || io->gen_args.local_ip == NULL ||
-        io->gen_args.remote_ip == NULL)
+    if (TCP_ISN_CTX(work)->ready != TCP_ISN_READY || !TCP_ISN_CTX(work)->keyed || io->gen_args.local_ip == EMBED_NULL ||
+        io->gen_args.remote_ip == EMBED_NULL)
     {
         return;
     }
-    size_t addr_len = tcp_isn_addr_len(io->gen_args.ip_version);
+    embed_word addr_len = tcp_isn_addr_len(io->gen_args.ip_version);
     if (addr_len == 0u)
     {
         return;
@@ -265,7 +266,7 @@ void idemip_tcp_isn_generate(uint8_t *work)
 // RFC 4987 Appendix A: the top 5 bits are the counter, the next 3 bits name an MSS, and the bottom 24 bits are the MAC.
 // The MSS is the largest value of the table that is not above the MSS of the client. A client with no MSS option has
 // the default of 536 (RFC 9293 sec 3.7.1), which is the first value.
-void idemip_tcp_isn_cookie(uint8_t *work)
+void idemip_tcp_isn_cookie(embed_u8 *work)
 {
     if (!work)
     {
@@ -274,29 +275,29 @@ void idemip_tcp_isn_cookie(uint8_t *work)
     TcpIsnIo *io = TCP_ISN_IO(work);
     io->status = IDEMIP_ERR;
     io->cookie_args.value = 0u;
-    const size_t addr_len = tcp_isn_cookie_ready(work);
+    const embed_word addr_len = tcp_isn_cookie_ready(work);
     if (addr_len == 0u)
     {
         return;
     }
-    uint8_t mss_index = 0u;
-    for (uint8_t i = 1u; i < IDEMIP_TCP_COOKIE_MSS_COUNT; i++)
+    embed_u8 mss_index = 0u;
+    for (embed_u8 i = 1u; i < IDEMIP_TCP_COOKIE_MSS_COUNT; i++)
     {
         if (tcp_isn_cookie_mss[i] <= io->cookie_args.mss)
         {
             mss_index = i;
         }
     }
-    const uint32_t t = io->gen_args.now_ms >> IDEMIP_TCP_COOKIE_TIME_SHIFT;
-    const uint32_t mac = tcp_isn_cookie_mac(work, addr_len, t, io->cookie_args.irs, mss_index);
+    const embed_u32 t = io->gen_args.now_ms >> IDEMIP_TCP_COOKIE_TIME_SHIFT;
+    const embed_u32 mac = tcp_isn_cookie_mac(work, addr_len, t, io->cookie_args.irs, mss_index);
     io->cookie_args.value = ((t & TCP_ISN_COOKIE_TIME_MASK) << TCP_ISN_COOKIE_TIME_SHIFT) |
-                            ((uint32_t)mss_index << TCP_ISN_COOKIE_MSS_SHIFT) | mac;
+                            ((embed_u32)mss_index << TCP_ISN_COOKIE_MSS_SHIFT) | mac;
     io->status = IDEMIP_OK;
 }
 
 // The counter of the cookie is the counter of now, or the one before it. The MAC over that counter, the IRS and the
 // MSS index of the cookie must be the bottom 24 bits of the cookie. Any other cookie is ERR, and gives no MSS.
-void idemip_tcp_isn_cookie_check(uint8_t *work)
+void idemip_tcp_isn_cookie_check(embed_u8 *work)
 {
     if (!work)
     {
@@ -304,19 +305,19 @@ void idemip_tcp_isn_cookie_check(uint8_t *work)
     }
     TcpIsnIo *io = TCP_ISN_IO(work);
     io->status = IDEMIP_ERR;
-    const uint32_t value = io->cookie_args.value;
+    const embed_u32 value = io->cookie_args.value;
     io->cookie_args.mss = 0u;
-    const size_t addr_len = tcp_isn_cookie_ready(work);
+    const embed_word addr_len = tcp_isn_cookie_ready(work);
     if (addr_len == 0u)
     {
         return;
     }
     // Explicit cast narrows the index, which the mask holds below IDEMIP_TCP_COOKIE_MSS_COUNT
-    const uint8_t mss_index = (uint8_t)((value >> TCP_ISN_COOKIE_MSS_SHIFT) & (IDEMIP_TCP_COOKIE_MSS_COUNT - 1u));
-    const uint32_t now_t = io->gen_args.now_ms >> IDEMIP_TCP_COOKIE_TIME_SHIFT;
-    for (uint32_t age = 0u; age < 2u; age++)
+    const embed_u8 mss_index = (embed_u8)((value >> TCP_ISN_COOKIE_MSS_SHIFT) & (IDEMIP_TCP_COOKIE_MSS_COUNT - 1u));
+    const embed_u32 now_t = io->gen_args.now_ms >> IDEMIP_TCP_COOKIE_TIME_SHIFT;
+    for (embed_u32 age = 0u; age < 2u; age++)
     {
-        const uint32_t t = now_t - age;
+        const embed_u32 t = now_t - age;
         if ((t & TCP_ISN_COOKIE_TIME_MASK) != (value >> TCP_ISN_COOKIE_TIME_SHIFT))
         {
             continue;
@@ -343,7 +344,7 @@ void idemip_tcp_isn_cookie_check(uint8_t *work)
 // source when generating the Timestamps option value"
 // RFC 7323 sec 7.1: "It is therefore RECOMMENDED to generate a random, per- connection offset to be used with the clock
 // source when generating the Timestamps option value"
-void idemip_tcp_isn_ts_offset(uint8_t *work)
+void idemip_tcp_isn_ts_offset(embed_u8 *work)
 {
     if (!work)
     {
@@ -353,15 +354,15 @@ void idemip_tcp_isn_ts_offset(uint8_t *work)
     io->status = IDEMIP_ERR;
     io->ts_offset = 0u;
 #if IDEMIP_ENABLE_TCP_TS_OFFSET
-    const size_t addr_len = tcp_isn_cookie_ready(work);
+    const embed_word addr_len = tcp_isn_cookie_ready(work);
     if (addr_len == 0u)
     {
         return;
     }
-    size_t len = tcp_isn_lay(work, addr_len);
-    uint8_t *blk = TCP_ISN_BLOCK(work);
-    blk[len] = (uint8_t)IDEMIP_TCP_OPT_TS;
-    blk[len + 1u] = (uint8_t)IDEMIP_TCP_OPT_TS_LEN;
+    embed_word len = tcp_isn_lay(work, addr_len);
+    embed_u8 *blk = TCP_ISN_BLOCK(work);
+    blk[len] = (embed_u8)IDEMIP_TCP_OPT_TS;
+    blk[len + 1u] = (embed_u8)IDEMIP_TCP_OPT_TS_LEN;
     len += 2u;
     tcp_isn_prf(work, len);
     io->ts_offset = sha256.word(TCP_ISN_HASH(work), 0u);
@@ -384,26 +385,26 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_ISN_BLOCK_BYTES >= IDEMIP_TCP_FASTOPEN_COOKIE_MAX
 // The MAC over the counter @p t, laid as the first IDEMIP_TCP_FASTOPEN_COOKIE_MAX octets of the block. sec 4.1.2:
 // "The cookie authenticates the client's (source) IP address of the SYN packet", which is remoteip here, and "can only
 // be generated by the server", which the key holds. The message is the tag, remoteip, localip, the key and @p t.
-static void tcp_isn_fastopen_mac(uint8_t *work, size_t addr_len, uint32_t t)
+static void tcp_isn_fastopen_mac(embed_u8 *work, embed_word addr_len, embed_u32 t)
 {
     const TcpIsnIo *io = TCP_ISN_IO(work);
-    uint8_t *blk = TCP_ISN_BLOCK(work);
-    size_t len = 0u;
-    blk[len] = (uint8_t)IDEMIP_TCP_OPT_FASTOPEN;
+    embed_u8 *blk = TCP_ISN_BLOCK(work);
+    embed_word len = 0u;
+    blk[len] = (embed_u8)IDEMIP_TCP_OPT_FASTOPEN;
     len += 1u;
     EMBED_CALL(proxim.read, ProximusCfg, .dst = blk + len, .at = io->gen_args.remote_ip, .size = addr_len);
     len += addr_len;
     EMBED_CALL(proxim.read, ProximusCfg, .dst = blk + len, .at = io->gen_args.local_ip, .size = addr_len);
     len += addr_len;
     EMBED_CALL(proxim.read, ProximusCfg, .dst = blk + len, .at = TCP_ISN_CTX(work)->secret,
-               .size = (size_t)IDEMIP_TCP_ISN_SECRET_BYTES);
-    len += (size_t)IDEMIP_TCP_ISN_SECRET_BYTES;
+               .size = (embed_word)IDEMIP_TCP_ISN_SECRET_BYTES);
+    len += (embed_word)IDEMIP_TCP_ISN_SECRET_BYTES;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = blk + len, .val = t, .width = MMGR_ENDIAN_32);
     len += 4u;
     tcp_isn_prf(work, len);
-    for (uint8_t word = 0u; word < (uint8_t)(IDEMIP_TCP_FASTOPEN_COOKIE_MAX / 4u); word++)
+    for (embed_u8 word = 0u; word < (embed_u8)(IDEMIP_TCP_FASTOPEN_COOKIE_MAX / 4u); word++)
     {
-        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = blk + ((size_t)word * 4u),
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = blk + ((embed_word)word * 4u),
                    .val = sha256.word(TCP_ISN_HASH(work), word), .width = MMGR_ENDIAN_32);
     }
 }
@@ -413,7 +414,7 @@ static void tcp_isn_fastopen_mac(uint8_t *work, size_t addr_len, uint32_t t)
 // sec 4.1.2 GetCookie(IP_Address), "returns a (new) cookie": the first IDEMIP_TCP_FASTOPEN_COOKIE_BYTES octets of the
 // MAC over the counter of now. sec 4.1.2 item 5 lets the cookie expire by "including a timestamp when generating the
 // cookie", and the counter is that timestamp.
-void idemip_tcp_isn_fastopen_cookie(uint8_t *work)
+void idemip_tcp_isn_fastopen_cookie(embed_u8 *work)
 {
     if (!work)
     {
@@ -422,16 +423,16 @@ void idemip_tcp_isn_fastopen_cookie(uint8_t *work)
     TcpIsnIo *io = TCP_ISN_IO(work);
     io->status = IDEMIP_ERR;
 #if IDEMIP_ENABLE_TCP_FASTOPEN
-    mmgr_buf_zero(&io->fastopen_args, sizeof io->fastopen_args);
-    const size_t addr_len = tcp_isn_cookie_ready(work);
+    mmgr_buf_zero(&io->fastopen_args, EMBED_SIZEOF(io->fastopen_args));
+    const embed_word addr_len = tcp_isn_cookie_ready(work);
     if (addr_len == 0u)
     {
         return;
     }
     tcp_isn_fastopen_mac(work, addr_len, io->gen_args.now_ms >> IDEMIP_TCP_FASTOPEN_TIME_SHIFT);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = io->fastopen_args.cookie, .at = TCP_ISN_BLOCK(work),
-               .size = (size_t)IDEMIP_TCP_FASTOPEN_COOKIE_BYTES);
-    io->fastopen_args.cookie_len = (uint8_t)IDEMIP_TCP_FASTOPEN_COOKIE_BYTES;
+               .size = (embed_word)IDEMIP_TCP_FASTOPEN_COOKIE_BYTES);
+    io->fastopen_args.cookie_len = (embed_u8)IDEMIP_TCP_FASTOPEN_COOKIE_BYTES;
     io->status = IDEMIP_OK;
 #endif
 }
@@ -440,7 +441,7 @@ void idemip_tcp_isn_fastopen_cookie(uint8_t *work)
 // authenticates the client IP address." sec 4.1.2: "the best validation process is to simply regenerate a valid
 // cookie and compare it against the incoming cookie." The counter of now and the one before it are each regenerated,
 // and the compare takes the same work wherever the two differ.
-void idemip_tcp_isn_fastopen_check(uint8_t *work)
+void idemip_tcp_isn_fastopen_check(embed_u8 *work)
 {
     if (!work)
     {
@@ -449,16 +450,17 @@ void idemip_tcp_isn_fastopen_check(uint8_t *work)
     TcpIsnIo *io = TCP_ISN_IO(work);
     io->status = IDEMIP_ERR;
 #if IDEMIP_ENABLE_TCP_FASTOPEN
-    const size_t addr_len = tcp_isn_cookie_ready(work);
-    if (addr_len == 0u || io->fastopen_args.cookie_len != (uint8_t)IDEMIP_TCP_FASTOPEN_COOKIE_BYTES)
+    const embed_word addr_len = tcp_isn_cookie_ready(work);
+    if (addr_len == 0u || io->fastopen_args.cookie_len != (embed_u8)IDEMIP_TCP_FASTOPEN_COOKIE_BYTES)
     {
         return;
     }
-    const uint32_t now_t = io->gen_args.now_ms >> IDEMIP_TCP_FASTOPEN_TIME_SHIFT;
-    for (uint32_t age = 0u; age < 2u; age++)
+    const embed_u32 now_t = io->gen_args.now_ms >> IDEMIP_TCP_FASTOPEN_TIME_SHIFT;
+    for (embed_u32 age = 0u; age < 2u; age++)
     {
         tcp_isn_fastopen_mac(work, addr_len, now_t - age);
-        if (idemip_bytes_eq(TCP_ISN_BLOCK(work), io->fastopen_args.cookie, (size_t)IDEMIP_TCP_FASTOPEN_COOKIE_BYTES))
+        if (idemip_bytes_eq(TCP_ISN_BLOCK(work), io->fastopen_args.cookie,
+                            (embed_word)IDEMIP_TCP_FASTOPEN_COOKIE_BYTES))
         {
             io->status = IDEMIP_OK;
         }

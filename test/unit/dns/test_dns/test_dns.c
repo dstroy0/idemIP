@@ -23,27 +23,28 @@
 #include <unity.h>
 
 #define CANARY 0x5Au
-#define WORK_A_BYTES ((size_t)(IDEMIP_DNS_BORROW + 16))
-static uint8_t *work_a;
-#define WORK_B_BYTES ((size_t)(IDEMIP_DNS_BORROW + 16))
-static uint8_t *work_b;
+#define WORK_A_BYTES ((embed_word)(IDEMIP_DNS_BORROW + 16))
+static embed_u8 *work_a;
+#define WORK_B_BYTES ((embed_word)(IDEMIP_DNS_BORROW + 16))
+static embed_u8 *work_b;
 
 static const IdemIpDnsCfg g_cfg = {.netif = 0u, .retries = 3u};
 static const IdemIpDnsCfg g_cfg_b = {.netif = 1u, .retries = 2u};
 
 // One server of each family. RFC 1035 sec 4.2.1 puts the service on port 53.
-static const uint8_t g_v4[4] = {192u, 0u, 2u, 53u};
-static const uint8_t g_v6[IDEMIP_DNS_ADDR_LEN] = {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x35};
+static const embed_u8 g_v4[4] = {192u, 0u, 2u, 53u};
+static const embed_u8 g_v6[IDEMIP_DNS_ADDR_LEN] = {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x35};
 
-static void arm(uint8_t *w, size_t cap)
+static void arm(embed_u8 *w, embed_word cap)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w, .val = 0, .bytes = cap);
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = w + IDEMIP_DNS_BORROW, .val = CANARY, .bytes = cap - IDEMIP_DNS_BORROW);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = w + IDEMIP_DNS_BORROW, .val = CANARY,
+               .bytes = (embed_word)(cap - IDEMIP_DNS_BORROW));
 }
 
-static void check_canary(const uint8_t *w, size_t cap)
+static void check_canary(const embed_u8 *w, embed_word cap)
 {
-    for (size_t i = IDEMIP_DNS_BORROW; i < cap; i++)
+    for (embed_word i = IDEMIP_DNS_BORROW; i < cap; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, w[i], "a write landed past IDEMIP_DNS_BORROW");
     }
@@ -53,7 +54,7 @@ static void check_canary(const uint8_t *w, size_t cap)
 // stays there for the calls between two ticks, which is exactly what the context clock used to do on
 // its own. The difference is that a caller can set it WITHOUT ticking, so a resolver that resolves
 // before its first tick no longer stamps everything against zero.
-static uint32_t g_now_ms;
+static embed_u32 g_now_ms;
 
 void setUp(void)
 {
@@ -70,7 +71,7 @@ void tearDown(void)
     check_canary(work_b, WORK_B_BYTES);
 }
 
-static void bind_ok(uint8_t *w, const IdemIpDnsCfg *cfg)
+static void bind_ok(embed_u8 *w, const IdemIpDnsCfg *cfg)
 {
     IDEMIP_DNS_IO(w)->bind_args.cfg = cfg;
     Dns.bind(w);
@@ -81,19 +82,19 @@ static void bind_ok(uint8_t *w, const IdemIpDnsCfg *cfg)
 
 void test_every_entry_survives_a_null_borrow(void)
 {
-    Dns.clear(NULL);
-    Dns.bind(NULL);
-    Dns.set_server(NULL);
-    Dns.query(NULL);
-    Dns.lookup(NULL);
-    Dns.build(NULL);
-    Dns.input(NULL);
-    Dns.tick(NULL);
-    Dns.cancel(NULL);
-    Dns.flush(NULL);
-    Dns.forget_servers(NULL);
-    Dns.wait(NULL);
-    Dns.fail(NULL);
+    Dns.clear(EMBED_NULL);
+    Dns.bind(EMBED_NULL);
+    Dns.set_server(EMBED_NULL);
+    Dns.query(EMBED_NULL);
+    Dns.lookup(EMBED_NULL);
+    Dns.build(EMBED_NULL);
+    Dns.input(EMBED_NULL);
+    Dns.tick(EMBED_NULL);
+    Dns.cancel(EMBED_NULL);
+    Dns.flush(EMBED_NULL);
+    Dns.forget_servers(EMBED_NULL);
+    Dns.wait(EMBED_NULL);
+    Dns.fail(EMBED_NULL);
     TEST_PASS();
 }
 
@@ -101,34 +102,34 @@ void test_every_entry_survives_a_null_borrow(void)
 // borrow. A gap wastes bytes and an overlap corrupts a neighbor.
 void test_the_published_offsets_abut_and_fill_the_borrow(void)
 {
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_DNS_OFF_IO);
-    TEST_ASSERT_TRUE(IDEMIP_DNS_OFF_IO + sizeof(DnsIo) <= IDEMIP_DNS_OFF_CTX);
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_DNS_OFF_IO);
+    TEST_ASSERT_TRUE(IDEMIP_DNS_OFF_IO + EMBED_SIZEOF(DnsIo) <= IDEMIP_DNS_OFF_CTX);
     TEST_ASSERT_TRUE(IDEMIP_DNS_OFF_CTX < IDEMIP_DNS_OFF_QUERIES);
 
-    TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_DNS_OFF_ENTRIES,
-                             (size_t)IDEMIP_DNS_OFF_QUERIES + (IDEMIP_DNS_QUERIES << IDEMIP_DNS_QUERY_ENTRY_SHIFT));
-    TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_DNS_OFF_NAMES,
-                             (size_t)IDEMIP_DNS_OFF_ENTRIES + (IDEMIP_DNS_ENTRIES << IDEMIP_DNS_ENTRY_SHIFT));
-    TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_DNS_OFF_SERVERS,
-                             (size_t)IDEMIP_DNS_OFF_NAMES + (IDEMIP_DNS_NAMES << IDEMIP_DNS_NAME_SHIFT));
-    TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_DNS_OFF_TEXTS,
-                             (size_t)IDEMIP_DNS_OFF_SERVERS + (IDEMIP_DNS_SERVERS << IDEMIP_DNS_SERVER_ENTRY_SHIFT));
-    TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_DNS_OFF_ADDRS,
-                             (size_t)IDEMIP_DNS_OFF_TEXTS +
-                                 ((IDEMIP_ENABLE_DNS_PTR * IDEMIP_DNS_PTRS) << IDEMIP_DNS_NAME_SHIFT));
-    TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_DNS_BORROW,
-                             (size_t)IDEMIP_DNS_OFF_ADDRS +
-                                 ((size_t)IDEMIP_DNS_NAMES * IDEMIP_DNS_ADDRESSES * IDEMIP_DNS_ADDR_LEN));
+    TEST_ASSERT_EQUAL_UINT((embed_word)IDEMIP_DNS_OFF_ENTRIES,
+                           (embed_word)IDEMIP_DNS_OFF_QUERIES + (IDEMIP_DNS_QUERIES << IDEMIP_DNS_QUERY_ENTRY_SHIFT));
+    TEST_ASSERT_EQUAL_UINT((embed_word)IDEMIP_DNS_OFF_NAMES,
+                           (embed_word)IDEMIP_DNS_OFF_ENTRIES + (IDEMIP_DNS_ENTRIES << IDEMIP_DNS_ENTRY_SHIFT));
+    TEST_ASSERT_EQUAL_UINT((embed_word)IDEMIP_DNS_OFF_SERVERS,
+                           (embed_word)IDEMIP_DNS_OFF_NAMES + (IDEMIP_DNS_NAMES << IDEMIP_DNS_NAME_SHIFT));
+    TEST_ASSERT_EQUAL_UINT((embed_word)IDEMIP_DNS_OFF_TEXTS,
+                           (embed_word)IDEMIP_DNS_OFF_SERVERS + (IDEMIP_DNS_SERVERS << IDEMIP_DNS_SERVER_ENTRY_SHIFT));
+    TEST_ASSERT_EQUAL_UINT((embed_word)IDEMIP_DNS_OFF_ADDRS,
+                           (embed_word)IDEMIP_DNS_OFF_TEXTS +
+                               ((IDEMIP_ENABLE_DNS_PTR * IDEMIP_DNS_PTRS) << IDEMIP_DNS_NAME_SHIFT));
+    TEST_ASSERT_EQUAL_UINT((embed_word)IDEMIP_DNS_BORROW,
+                           (embed_word)IDEMIP_DNS_OFF_ADDRS +
+                               ((embed_word)IDEMIP_DNS_NAMES * IDEMIP_DNS_ADDRESSES * IDEMIP_DNS_ADDR_LEN));
 }
 
 // Every region starts on IDEMIP_ALIGN, since a table entry is read through a struct pointer.
 void test_every_published_offset_is_aligned(void)
 {
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_DNS_OFF_CTX & 7u);
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_DNS_OFF_QUERIES & 7u);
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_DNS_OFF_ENTRIES & 7u);
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_DNS_OFF_NAMES & 7u);
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_DNS_OFF_SERVERS & 7u);
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_DNS_OFF_CTX & 7u);
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_DNS_OFF_QUERIES & 7u);
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_DNS_OFF_ENTRIES & 7u);
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_DNS_OFF_NAMES & 7u);
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_DNS_OFF_SERVERS & 7u);
 }
 
 // One name per question and one per cached answer, at fixed indices, so a name region is reached by a
@@ -153,13 +154,13 @@ void test_clear_zeroes_the_regions(void)
     Dns.clear(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
 
-    for (size_t i = IDEMIP_DNS_OFF_CTX; i < IDEMIP_DNS_BORROW; i++)
+    for (embed_word i = IDEMIP_DNS_OFF_CTX; i < IDEMIP_DNS_BORROW; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0u, work_a[i], "clear left a byte of a region set");
     }
     TEST_ASSERT_NULL(IDEMIP_DNS_IO(work_a)->bind_args.cfg);
     TEST_ASSERT_NULL(IDEMIP_DNS_IO(work_a)->query_args.name);
-    TEST_ASSERT_EQUAL_size_t(0u, IDEMIP_DNS_IO(work_a)->len);
+    TEST_ASSERT_EQUAL_UINT(0u, IDEMIP_DNS_IO(work_a)->len);
     TEST_ASSERT_EQUAL_UINT16(0u, IDEMIP_DNS_IO(work_a)->xid);
 }
 
@@ -169,7 +170,7 @@ void test_clear_touches_one_borrow_only(void)
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work_b, .val = 0xA5, .bytes = IDEMIP_DNS_BORROW);
     Dns.clear(work_a);
 
-    for (size_t i = 0; i < IDEMIP_DNS_BORROW; i++)
+    for (embed_word i = 0; i < IDEMIP_DNS_BORROW; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xA5u, work_b[i], "clearing one borrow wrote into the other");
     }
@@ -197,7 +198,7 @@ void test_two_borrows_share_no_byte(void)
     Dns.flush(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
 
-    for (size_t i = 0; i < IDEMIP_DNS_BORROW; i++)
+    for (embed_word i = 0; i < IDEMIP_DNS_BORROW; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0u, work_b[i], "work on one borrow reached the other");
     }
@@ -207,7 +208,7 @@ void test_a_call_is_a_function_of_its_borrow_alone(void)
 {
     bind_ok(work_a, &g_cfg);
 
-    IDEMIP_DNS_IO(work_b)->bind_args.cfg = NULL;
+    IDEMIP_DNS_IO(work_b)->bind_args.cfg = EMBED_NULL;
     Dns.bind(work_b);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_b)->status);
 
@@ -236,8 +237,8 @@ void test_unbound_borrow_refuses_work(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
     Dns.flush(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
-    void (*const more[])(uint8_t *) = {Dns.forget_servers, Dns.wait, Dns.fail};
-    for (size_t i = 0u; i < sizeof more / sizeof more[0]; i++)
+    void (*const more[])(embed_u8 *) = {Dns.forget_servers, Dns.wait, Dns.fail};
+    for (embed_word i = 0u; i < EMBED_SIZEOF(more) / EMBED_SIZEOF(more[0]); i++)
     {
         IDEMIP_DNS_IO(work_a)->status = IDEMIP_OK;
         more[i](work_a);
@@ -257,7 +258,7 @@ void test_clear_does_not_bind(void)
 
 void test_bind_refuses_an_unusable_cfg(void)
 {
-    IDEMIP_DNS_IO(work_a)->bind_args.cfg = NULL;
+    IDEMIP_DNS_IO(work_a)->bind_args.cfg = EMBED_NULL;
     Dns.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
 
@@ -275,7 +276,7 @@ void test_bind_refuses_an_unusable_cfg(void)
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status, "a cfg with a fourth try was accepted");
 
     bad = g_cfg;
-    bad.netif = (uint8_t)IDEMIP_NETIF_COUNT;
+    bad.netif = (embed_u8)IDEMIP_NETIF_COUNT;
     Dns.bind(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status,
                                   "an interface index past the count was accepted");
@@ -291,7 +292,7 @@ void test_bind_accepts_a_complete_cfg(void)
 void test_set_server_refuses_a_slot_outside_the_table(void)
 {
     bind_ok(work_a, &g_cfg);
-    IDEMIP_DNS_IO(work_a)->server_args.index = (uint8_t)IDEMIP_DNS_SERVERS;
+    IDEMIP_DNS_IO(work_a)->server_args.index = (embed_u8)IDEMIP_DNS_SERVERS;
     IDEMIP_DNS_IO(work_a)->server_args.addr = g_v4;
     Dns.set_server(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
@@ -301,7 +302,7 @@ void test_set_server_refuses_a_null_address(void)
 {
     bind_ok(work_a, &g_cfg);
     IDEMIP_DNS_IO(work_a)->server_args.index = 0u;
-    IDEMIP_DNS_IO(work_a)->server_args.addr = NULL;
+    IDEMIP_DNS_IO(work_a)->server_args.addr = EMBED_NULL;
     Dns.set_server(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
 }
@@ -318,7 +319,7 @@ void test_set_server_takes_both_families(void)
     Dns.set_server(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
 
-    IDEMIP_DNS_IO(work_a)->server_args.index = (uint8_t)(IDEMIP_DNS_SERVERS - 1u);
+    IDEMIP_DNS_IO(work_a)->server_args.index = (embed_u8)(IDEMIP_DNS_SERVERS - 1u);
     IDEMIP_DNS_IO(work_a)->server_args.addr = g_v6;
     IDEMIP_DNS_IO(work_a)->server_args.ipv6 = EMBED_TRUE;
     IDEMIP_DNS_IO(work_a)->server_args.zone = 1u;
@@ -330,9 +331,9 @@ void test_set_server_takes_both_families(void)
 void test_set_server_writes_inside_its_own_slot(void)
 {
     bind_ok(work_a, &g_cfg);
-    const size_t stride = (size_t)1u << IDEMIP_DNS_SERVER_ENTRY_SHIFT;
-    uint8_t *table = work_a + IDEMIP_DNS_OFF_SERVERS;
-    fill_bytes(table, 0xC3, (size_t)IDEMIP_DNS_SERVERS << IDEMIP_DNS_SERVER_ENTRY_SHIFT);
+    const embed_word stride = (embed_word)1u << IDEMIP_DNS_SERVER_ENTRY_SHIFT;
+    embed_u8 *table = work_a + IDEMIP_DNS_OFF_SERVERS;
+    fill_bytes(table, 0xC3, (embed_word)IDEMIP_DNS_SERVERS << IDEMIP_DNS_SERVER_ENTRY_SHIFT);
 
     IDEMIP_DNS_IO(work_a)->server_args.index = 0u;
     IDEMIP_DNS_IO(work_a)->server_args.addr = g_v6;
@@ -340,7 +341,7 @@ void test_set_server_writes_inside_its_own_slot(void)
     Dns.set_server(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
 
-    for (size_t i = stride; i < ((size_t)IDEMIP_DNS_SERVERS << IDEMIP_DNS_SERVER_ENTRY_SHIFT); i++)
+    for (embed_word i = stride; i < ((embed_word)IDEMIP_DNS_SERVERS << IDEMIP_DNS_SERVER_ENTRY_SHIFT); i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xC3u, table[i], "a server write reached the next slot");
     }
@@ -351,7 +352,7 @@ void test_set_server_writes_inside_its_own_slot(void)
 void test_cancel_refuses_a_slot_outside_the_table(void)
 {
     bind_ok(work_a, &g_cfg);
-    IDEMIP_DNS_IO(work_a)->cancel_args.query = (uint8_t)IDEMIP_DNS_QUERIES;
+    IDEMIP_DNS_IO(work_a)->cancel_args.query = (embed_u8)IDEMIP_DNS_QUERIES;
     Dns.cancel(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
 }
@@ -372,11 +373,11 @@ void test_flush_empties_the_cache_alone(void)
 {
     bind_ok(work_a, &g_cfg);
 
-    const size_t queries = (size_t)IDEMIP_DNS_QUERIES << IDEMIP_DNS_QUERY_ENTRY_SHIFT;
-    const size_t entries = (size_t)IDEMIP_DNS_ENTRIES << IDEMIP_DNS_ENTRY_SHIFT;
-    const size_t servers = (size_t)IDEMIP_DNS_SERVERS << IDEMIP_DNS_SERVER_ENTRY_SHIFT;
-    const size_t query_names = (size_t)IDEMIP_DNS_QUERIES << IDEMIP_DNS_NAME_SHIFT;
-    const size_t answer_names = (size_t)IDEMIP_DNS_ENTRIES << IDEMIP_DNS_NAME_SHIFT;
+    const embed_word queries = (embed_word)IDEMIP_DNS_QUERIES << IDEMIP_DNS_QUERY_ENTRY_SHIFT;
+    const embed_word entries = (embed_word)IDEMIP_DNS_ENTRIES << IDEMIP_DNS_ENTRY_SHIFT;
+    const embed_word servers = (embed_word)IDEMIP_DNS_SERVERS << IDEMIP_DNS_SERVER_ENTRY_SHIFT;
+    const embed_word query_names = (embed_word)IDEMIP_DNS_QUERIES << IDEMIP_DNS_NAME_SHIFT;
+    const embed_word answer_names = (embed_word)IDEMIP_DNS_ENTRIES << IDEMIP_DNS_NAME_SHIFT;
 
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work_a + IDEMIP_DNS_OFF_QUERIES, .val = 0xC3, .bytes = queries);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work_a + IDEMIP_DNS_OFF_ENTRIES, .val = 0xC3, .bytes = entries);
@@ -387,24 +388,24 @@ void test_flush_empties_the_cache_alone(void)
     Dns.flush(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
 
-    for (size_t i = 0; i < entries; i++)
+    for (embed_word i = 0; i < entries; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0u, work_a[IDEMIP_DNS_OFF_ENTRIES + i], "flush left a cached answer");
     }
-    for (size_t i = 0; i < answer_names; i++)
+    for (embed_word i = 0; i < answer_names; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0u, work_a[IDEMIP_DNS_OFF_NAMES + query_names + i],
                                        "flush left a cached answer's name");
     }
-    for (size_t i = 0; i < queries; i++)
+    for (embed_word i = 0; i < queries; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xC3u, work_a[IDEMIP_DNS_OFF_QUERIES + i], "flush dropped a question");
     }
-    for (size_t i = 0; i < query_names; i++)
+    for (embed_word i = 0; i < query_names; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xC3u, work_a[IDEMIP_DNS_OFF_NAMES + i], "flush dropped a question's name");
     }
-    for (size_t i = 0; i < servers; i++)
+    for (embed_word i = 0; i < servers; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xC3u, work_a[IDEMIP_DNS_OFF_SERVERS + i], "flush dropped a server");
     }
@@ -478,39 +479,39 @@ void test_the_rcodes_are_as_the_rfc_prints_them(void)
 #define OFF_QTYPE 25u
 #define OFF_AN 29u
 
-static uint8_t g_msg[600];
-static const uint8_t g_ans4[4] = {192u, 0u, 2u, 10u};
-static const uint8_t g_ans6[16] = {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x0a};
-static const uint8_t g_v4_other[4] = {198u, 51u, 100u, 53u};
+static embed_u8 g_msg[600];
+static const embed_u8 g_ans4[4] = {192u, 0u, 2u, 10u};
+static const embed_u8 g_ans6[16] = {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x0a};
+static const embed_u8 g_v4_other[4] = {198u, 51u, 100u, 53u};
 
-static size_t w16(uint8_t *p, size_t at, uint16_t v)
+static embed_word w16(embed_u8 *p, embed_word at, embed_u16 v)
 {
-    p[at] = (uint8_t)(v >> 8);
-    p[at + 1u] = (uint8_t)(v & 0xFFu);
+    p[at] = (embed_u8)(v >> 8);
+    p[at + 1u] = (embed_u8)(v & 0xFFu);
     return at + 2u;
 }
 
-static size_t w32(uint8_t *p, size_t at, uint32_t v)
+static embed_word w32(embed_u8 *p, embed_word at, embed_u32 v)
 {
-    p[at] = (uint8_t)(v >> 24);
-    p[at + 1u] = (uint8_t)((v >> 16) & 0xFFu);
-    p[at + 2u] = (uint8_t)((v >> 8) & 0xFFu);
-    p[at + 3u] = (uint8_t)(v & 0xFFu);
+    p[at] = (embed_u8)(v >> 24);
+    p[at + 1u] = (embed_u8)((v >> 16) & 0xFFu);
+    p[at + 2u] = (embed_u8)((v >> 8) & 0xFFu);
+    p[at + 3u] = (embed_u8)(v & 0xFFu);
     return at + 4u;
 }
 
 // RFC 1035 sec 4.1.2 QNAME form: a length octet, that many octets, and a zero octet for the root.
-static size_t wname(uint8_t *p, size_t at, const char *dotted)
+static embed_word wname(embed_u8 *p, embed_word at, const char *dotted)
 {
-    size_t k = 0;
+    embed_word k = 0;
     while (dotted[k] != '\0')
     {
-        size_t n = 0;
+        embed_word n = 0;
         while ((dotted[k + n] != '\0') && (dotted[k + n] != '.'))
         {
             n++;
         }
-        p[at++] = (uint8_t)n;
+        p[at++] = (embed_u8)n;
         EMBED_CALL(proxim.read, ProximusCfg, .dst = p + at, .at = dotted + k, .size = n);
         at += n;
         k += n;
@@ -524,20 +525,21 @@ static size_t wname(uint8_t *p, size_t at, const char *dotted)
 }
 
 // RFC 1035 sec 4.1.4: "| 1  1|                OFFSET                   |"
-static size_t wptr(uint8_t *p, size_t at, uint16_t target)
+static embed_word wptr(embed_u8 *p, embed_word at, embed_u16 target)
 {
-    p[at] = (uint8_t)(IDEMIP_DNS_LABEL_PTR | (uint8_t)(target >> 8));
-    p[at + 1u] = (uint8_t)(target & 0xFFu);
+    p[at] = (embed_u8)(IDEMIP_DNS_LABEL_PTR | (embed_u8)(target >> 8));
+    p[at + 1u] = (embed_u8)(target & 0xFFu);
     return at + 2u;
 }
 
 // RFC 1035 sec 4.1.3: TYPE, CLASS, TTL, RDLENGTH, RDATA behind a NAME the caller already wrote.
-static size_t wrr(uint8_t *p, size_t at, uint16_t type, uint16_t cls, uint32_t ttl, const uint8_t *rd, size_t rdlen)
+static embed_word wrr(embed_u8 *p, embed_word at, embed_u16 type, embed_u16 cls, embed_u32 ttl, const embed_u8 *rd,
+                      embed_word rdlen)
 {
     at = w16(p, at, type);
     at = w16(p, at, cls);
     at = w32(p, at, ttl);
-    at = w16(p, at, (uint16_t)rdlen);
+    at = w16(p, at, (embed_u16)rdlen);
     if (rdlen != 0u)
     {
         EMBED_CALL(proxim.read, ProximusCfg, .dst = p + at, .at = rd, .size = rdlen);
@@ -545,9 +547,9 @@ static size_t wrr(uint8_t *p, size_t at, uint16_t type, uint16_t cls, uint32_t t
     return at + rdlen;
 }
 
-static void mhdr(uint16_t id, uint16_t flags, uint16_t qd, uint16_t an)
+static void mhdr(embed_u16 id, embed_u16 flags, embed_u16 qd, embed_u16 an)
 {
-    mmgr_buf_zero(g_msg, sizeof g_msg);
+    mmgr_buf_zero(g_msg, EMBED_SIZEOF(g_msg));
     (void)w16(g_msg, IDEMIP_DNS_HDR_OFF_ID, id);
     (void)w16(g_msg, IDEMIP_DNS_HDR_OFF_FLAGS, flags);
     (void)w16(g_msg, IDEMIP_DNS_HDR_OFF_QDCOUNT, qd);
@@ -556,22 +558,23 @@ static void mhdr(uint16_t id, uint16_t flags, uint16_t qd, uint16_t an)
 
 // The whole of a well-formed response: header, echoed question, and one answer record whose owner is
 // a sec 4.1.4 pointer at the echoed QNAME, which is what a real server writes.
-static size_t good_response(const char *name, uint16_t type, uint32_t ttl, const uint8_t *rd, size_t rdlen)
+static embed_word good_response(const char *name, embed_u16 type, embed_u32 ttl, const embed_u8 *rd, embed_word rdlen)
 {
-    mhdr(XID, (uint16_t)(IDEMIP_DNS_FLAG_QR | IDEMIP_DNS_FLAG_RD | IDEMIP_DNS_FLAG_RA), 1u, 1u);
-    size_t at = wname(g_msg, IDEMIP_DNS_HDR_LEN, name);
+    mhdr(XID, (embed_u16)(IDEMIP_DNS_FLAG_QR | IDEMIP_DNS_FLAG_RD | IDEMIP_DNS_FLAG_RA), 1u, 1u);
+    embed_word at = wname(g_msg, IDEMIP_DNS_HDR_LEN, name);
     at = w16(g_msg, at, type);
     at = w16(g_msg, at, IDEMIP_DNS_CLASS_IN);
-    at = wptr(g_msg, at, (uint16_t)IDEMIP_DNS_HDR_LEN);
+    at = wptr(g_msg, at, (embed_u16)IDEMIP_DNS_HDR_LEN);
     return wrr(g_msg, at, type, IDEMIP_DNS_CLASS_IN, ttl, rd, rdlen);
 }
 
 // The two local addresses a host has on the bound interface, so RFC 5452 sec 9.1's "Destination
 // address against query source address" has something to tell apart.
-static const uint8_t g_local_a[4] = {192u, 0u, 2u, 10u};
-static const uint8_t g_local_b[4] = {192u, 0u, 2u, 11u};
+static const embed_u8 g_local_a[4] = {192u, 0u, 2u, 10u};
+static const embed_u8 g_local_b[4] = {192u, 0u, 2u, 11u};
 
-static void deliver_to(uint8_t *w, size_t len, const uint8_t *src, uint16_t sport, uint16_t dport, const uint8_t *dst)
+static void deliver_to(embed_u8 *w, embed_word len, const embed_u8 *src, embed_u16 sport, embed_u16 dport,
+                       const embed_u8 *dst)
 {
     IDEMIP_DNS_IO(w)->input_args.msg = g_msg;
     IDEMIP_DNS_IO(w)->input_args.len = len;
@@ -585,17 +588,17 @@ static void deliver_to(uint8_t *w, size_t len, const uint8_t *src, uint16_t spor
     Dns.input(w);
 }
 
-static void deliver(uint8_t *w, size_t len, const uint8_t *src, uint16_t sport, uint16_t dport)
+static void deliver(embed_u8 *w, embed_word len, const embed_u8 *src, embed_u16 sport, embed_u16 dport)
 {
-    deliver_to(w, len, src, sport, dport, NULL);
+    deliver_to(w, len, src, sport, dport, EMBED_NULL);
 }
 
-static void deliver_ok(uint8_t *w, size_t len)
+static void deliver_ok(embed_u8 *w, embed_word len)
 {
     deliver(w, len, g_v4, IDEMIP_DNS_PORT, SPORT);
 }
 
-static void server_at(uint8_t *w, uint8_t index, const uint8_t *addr)
+static void server_at(embed_u8 *w, embed_u8 index, const embed_u8 *addr)
 {
     IDEMIP_DNS_IO(w)->server_args.index = index;
     IDEMIP_DNS_IO(w)->server_args.addr = addr;
@@ -607,26 +610,26 @@ static void server_at(uint8_t *w, uint8_t index, const uint8_t *addr)
 }
 
 // bind, one server, one registered question about NAME for the given type.
-static uint8_t ask(uint8_t *w, const char *name, uint16_t type)
+static embed_u8 ask(embed_u8 *w, const char *name, embed_u16 type)
 {
     bind_ok(w, &g_cfg);
     server_at(w, 0u, g_v4);
     IDEMIP_DNS_IO(w)->query_args.name = name;
     IDEMIP_DNS_IO(w)->query_args.type = type;
-    IDEMIP_DNS_IO(w)->query_args.xid = (uint16_t)XID;
-    IDEMIP_DNS_IO(w)->query_args.src_port = (uint16_t)SPORT;
+    IDEMIP_DNS_IO(w)->query_args.xid = (embed_u16)XID;
+    IDEMIP_DNS_IO(w)->query_args.src_port = (embed_u16)SPORT;
     Dns.query(w);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(w)->status);
     return IDEMIP_DNS_IO(w)->query;
 }
 
-static uint8_t g_out[IDEMIP_DNS_MSG_MAX];
+static embed_u8 g_out[IDEMIP_DNS_MSG_MAX];
 
-static void put_on_the_wire_from(uint8_t *w, uint8_t slot, const uint8_t *src)
+static void put_on_the_wire_from(embed_u8 *w, embed_u8 slot, const embed_u8 *src)
 {
-    mmgr_buf_zero(g_out, sizeof g_out);
+    mmgr_buf_zero(g_out, EMBED_SIZEOF(g_out));
     IDEMIP_DNS_IO(w)->build_args.out = g_out;
-    IDEMIP_DNS_IO(w)->build_args.cap = sizeof g_out;
+    IDEMIP_DNS_IO(w)->build_args.cap = EMBED_SIZEOF(g_out);
     IDEMIP_DNS_IO(w)->build_args.query = slot;
     IDEMIP_DNS_IO(w)->build_args.src = src;
     IDEMIP_DNS_IO(w)->now_ms = g_now_ms;
@@ -634,23 +637,23 @@ static void put_on_the_wire_from(uint8_t *w, uint8_t slot, const uint8_t *src)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(w)->status);
 }
 
-static void put_on_the_wire(uint8_t *w, uint8_t slot)
+static void put_on_the_wire(embed_u8 *w, embed_u8 slot)
 {
-    put_on_the_wire_from(w, slot, NULL);
+    put_on_the_wire_from(w, slot, EMBED_NULL);
 }
 
 // The octets of the RFC 6891 sec 6.1.1 OPT record behind each question.
-#define OPT_TAIL ((size_t)(IDEMIP_ENABLE_DNS_EDNS ? IDEMIP_DNS_OPT_LEN : 0u))
+#define OPT_TAIL ((embed_word)(IDEMIP_ENABLE_DNS_EDNS ? IDEMIP_DNS_OPT_LEN : 0u))
 
 // RFC 6891 sec 7: a server without EDNS answers FORMERR with no OPT record, and the question about NAME
 // goes on the wire again without one. It then takes the RFC 1035 sec 4.2.1 path of 512 octets. With
 // IDEMIP_ENABLE_DNS_EDNS off, the question already has no OPT record.
-static void drop_opt(uint8_t *w, uint8_t slot)
+static void drop_opt(embed_u8 *w, embed_u8 slot)
 {
 #if IDEMIP_ENABLE_DNS_EDNS
-    const size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    const embed_word len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
     (void)w16(g_msg, IDEMIP_DNS_HDR_OFF_FLAGS,
-              (uint16_t)(IDEMIP_DNS_FLAG_QR | IDEMIP_DNS_FLAG_RD | IDEMIP_DNS_RCODE_FORMAT_ERR));
+              (embed_u16)(IDEMIP_DNS_FLAG_QR | IDEMIP_DNS_FLAG_RD | IDEMIP_DNS_RCODE_FORMAT_ERR));
     deliver_ok(w, len);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(w)->status);
     put_on_the_wire(w, slot);
@@ -659,7 +662,7 @@ static void drop_opt(uint8_t *w, uint8_t slot)
     TEST_ASSERT_FALSE(IDEMIP_DNS_IO(w)->edns);
 }
 
-static void run_tick(uint8_t *w, uint32_t now_ms)
+static void run_tick(embed_u8 *w, embed_u32 now_ms)
 {
     g_now_ms = now_ms;
     IDEMIP_DNS_IO(w)->now_ms = now_ms;
@@ -667,7 +670,7 @@ static void run_tick(uint8_t *w, uint32_t now_ms)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(w)->status);
 }
 
-static void look(uint8_t *w, const char *name, uint16_t type)
+static void look(embed_u8 *w, const char *name, embed_u16 type)
 {
     IDEMIP_DNS_IO(w)->lookup_args.name = name;
     IDEMIP_DNS_IO(w)->lookup_args.type = type;
@@ -686,18 +689,18 @@ void test_query_refuses_a_source_port_the_rfc_forbids(void)
     server_at(work_a, 0u, g_v4);
     IDEMIP_DNS_IO(work_a)->query_args.name = NAME;
     IDEMIP_DNS_IO(work_a)->query_args.type = IDEMIP_DNS_TYPE_A;
-    IDEMIP_DNS_IO(work_a)->query_args.xid = (uint16_t)XID;
+    IDEMIP_DNS_IO(work_a)->query_args.xid = (embed_u16)XID;
 
     IDEMIP_DNS_IO(work_a)->query_args.src_port = 0u;
     Dns.query(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
 
-    IDEMIP_DNS_IO(work_a)->query_args.src_port = (uint16_t)(IDEMIP_DNS_SRC_PORT_MIN - 1u);
+    IDEMIP_DNS_IO(work_a)->query_args.src_port = (embed_u16)(IDEMIP_DNS_SRC_PORT_MIN - 1u);
     Dns.query(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
 
     // The section names 53 itself as available, so it is taken.
-    IDEMIP_DNS_IO(work_a)->query_args.src_port = (uint16_t)IDEMIP_DNS_PORT;
+    IDEMIP_DNS_IO(work_a)->query_args.src_port = (embed_u16)IDEMIP_DNS_PORT;
     Dns.query(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
 }
@@ -710,7 +713,7 @@ void test_query_takes_any_id_in_the_full_range(void)
     server_at(work_a, 0u, g_v4);
     IDEMIP_DNS_IO(work_a)->query_args.name = NAME;
     IDEMIP_DNS_IO(work_a)->query_args.type = IDEMIP_DNS_TYPE_A;
-    IDEMIP_DNS_IO(work_a)->query_args.src_port = (uint16_t)SPORT;
+    IDEMIP_DNS_IO(work_a)->query_args.src_port = (embed_u16)SPORT;
 
     IDEMIP_DNS_IO(work_a)->query_args.xid = 0u;
     Dns.query(work_a);
@@ -733,19 +736,19 @@ void test_query_takes_any_id_in_the_full_range(void)
 void test_two_questions_that_are_out_have_two_ids(void)
 {
     static const char *const names[] = {"a.example", "b.example", "c.example", "d.example"};
-    uint16_t ids[4];
+    embed_u16 ids[4];
     bind_ok(work_a, &g_cfg);
     server_at(work_a, 0u, g_v4);
-    for (size_t i = 0u; i < 4u; i++)
+    for (embed_word i = 0u; i < 4u; i++)
     {
         IDEMIP_DNS_IO(work_a)->query_args.name = names[i];
         IDEMIP_DNS_IO(work_a)->query_args.type = IDEMIP_DNS_TYPE_A;
         IDEMIP_DNS_IO(work_a)->query_args.xid = 0xFFFFu;
-        IDEMIP_DNS_IO(work_a)->query_args.src_port = (uint16_t)(SPORT + i);
+        IDEMIP_DNS_IO(work_a)->query_args.src_port = (embed_u16)(SPORT + i);
         Dns.query(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
         ids[i] = IDEMIP_DNS_IO(work_a)->xid;
-        for (size_t j = 0u; j < i; j++)
+        for (embed_word j = 0u; j < i; j++)
         {
             TEST_ASSERT_TRUE_MESSAGE(ids[j] != ids[i], "two questions have one ID");
         }
@@ -776,8 +779,8 @@ void test_query_refuses_a_label_past_sixty_three_octets(void)
     server_at(work_a, 0u, g_v4);
     IDEMIP_DNS_IO(work_a)->query_args.name = big;
     IDEMIP_DNS_IO(work_a)->query_args.type = IDEMIP_DNS_TYPE_A;
-    IDEMIP_DNS_IO(work_a)->query_args.xid = (uint16_t)XID;
-    IDEMIP_DNS_IO(work_a)->query_args.src_port = (uint16_t)SPORT;
+    IDEMIP_DNS_IO(work_a)->query_args.xid = (embed_u16)XID;
+    IDEMIP_DNS_IO(work_a)->query_args.src_port = (embed_u16)SPORT;
     Dns.query(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
 
@@ -799,10 +802,10 @@ void test_query_refuses_a_name_past_the_wire_limit(void)
     server_at(work_a, 0u, g_v4);
     IDEMIP_DNS_IO(work_a)->query_args.name = big;
     IDEMIP_DNS_IO(work_a)->query_args.type = IDEMIP_DNS_TYPE_A;
-    IDEMIP_DNS_IO(work_a)->query_args.xid = (uint16_t)XID;
-    IDEMIP_DNS_IO(work_a)->query_args.src_port = (uint16_t)SPORT;
+    IDEMIP_DNS_IO(work_a)->query_args.xid = (embed_u16)XID;
+    IDEMIP_DNS_IO(work_a)->query_args.src_port = (embed_u16)SPORT;
 
-    fill_bytes(big, 'a', sizeof big);
+    fill_bytes(big, 'a', EMBED_SIZEOF(big));
     big[63] = '.';
     big[127] = '.';
     big[191] = '.';
@@ -826,8 +829,8 @@ void test_query_refuses_an_empty_label(void)
     bind_ok(work_a, &g_cfg);
     server_at(work_a, 0u, g_v4);
     IDEMIP_DNS_IO(work_a)->query_args.type = IDEMIP_DNS_TYPE_A;
-    IDEMIP_DNS_IO(work_a)->query_args.xid = (uint16_t)XID;
-    IDEMIP_DNS_IO(work_a)->query_args.src_port = (uint16_t)SPORT;
+    IDEMIP_DNS_IO(work_a)->query_args.xid = (embed_u16)XID;
+    IDEMIP_DNS_IO(work_a)->query_args.src_port = (embed_u16)SPORT;
 
     IDEMIP_DNS_IO(work_a)->query_args.name = "example..com";
     Dns.query(work_a);
@@ -841,7 +844,7 @@ void test_query_refuses_an_empty_label(void)
     Dns.query(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
 
-    IDEMIP_DNS_IO(work_a)->query_args.name = NULL;
+    IDEMIP_DNS_IO(work_a)->query_args.name = EMBED_NULL;
     Dns.query(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
 
@@ -870,15 +873,15 @@ void test_query_refuses_a_name_of_a_link_local_address(void)
         {"a.b.c.d.e.f.g.h.i.j.", EMBED_TRUE},
         {"254.169.in-addr.arpa.example", EMBED_TRUE},
     };
-    for (size_t i = 0u; i < sizeof names / sizeof names[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(names) / EMBED_SIZEOF(names[0]); i++)
     {
         Dns.clear(work_a);
         bind_ok(work_a, &g_cfg);
         server_at(work_a, 0u, g_v4);
         IDEMIP_DNS_IO(work_a)->query_args.name = names[i].name;
         IDEMIP_DNS_IO(work_a)->query_args.type = IDEMIP_DNS_TYPE_A;
-        IDEMIP_DNS_IO(work_a)->query_args.xid = (uint16_t)XID;
-        IDEMIP_DNS_IO(work_a)->query_args.src_port = (uint16_t)IDEMIP_DNS_PORT;
+        IDEMIP_DNS_IO(work_a)->query_args.xid = (embed_u16)XID;
+        IDEMIP_DNS_IO(work_a)->query_args.src_port = (embed_u16)IDEMIP_DNS_PORT;
         Dns.query(work_a);
         TEST_ASSERT_EQUAL_INT_MESSAGE(names[i].ok ? IDEMIP_OK : IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status,
                                       names[i].name);
@@ -892,8 +895,8 @@ void test_query_refuses_a_type_it_cannot_ask(void)
     bind_ok(work_a, &g_cfg);
     server_at(work_a, 0u, g_v4);
     IDEMIP_DNS_IO(work_a)->query_args.name = NAME;
-    IDEMIP_DNS_IO(work_a)->query_args.xid = (uint16_t)XID;
-    IDEMIP_DNS_IO(work_a)->query_args.src_port = (uint16_t)SPORT;
+    IDEMIP_DNS_IO(work_a)->query_args.xid = (embed_u16)XID;
+    IDEMIP_DNS_IO(work_a)->query_args.src_port = (embed_u16)SPORT;
 
     IDEMIP_DNS_IO(work_a)->query_args.type = IDEMIP_DNS_TYPE_TXT;
     Dns.query(work_a);
@@ -914,15 +917,15 @@ void test_query_refuses_a_type_it_cannot_ask(void)
 // the wire.
 void test_query_coalesces_a_question_already_outstanding(void)
 {
-    uint8_t first = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 first = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
 
     IDEMIP_DNS_IO(work_a)->query_args.xid = 0x9999u;
     IDEMIP_DNS_IO(work_a)->query_args.src_port = 0xD000u;
     Dns.query(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(first, IDEMIP_DNS_IO(work_a)->query, "an equivalent question took a second slot");
-    TEST_ASSERT_EQUAL_UINT16_MESSAGE((uint16_t)XID, IDEMIP_DNS_IO(work_a)->xid, "the ID on the wire was replaced");
-    TEST_ASSERT_EQUAL_UINT16((uint16_t)SPORT, IDEMIP_DNS_IO(work_a)->src_port);
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE((embed_u16)XID, IDEMIP_DNS_IO(work_a)->xid, "the ID on the wire was replaced");
+    TEST_ASSERT_EQUAL_UINT16((embed_u16)SPORT, IDEMIP_DNS_IO(work_a)->src_port);
 
     // The same name for the other type is a different question, so it takes its own slot.
     IDEMIP_DNS_IO(work_a)->query_args.type = IDEMIP_DNS_TYPE_AAAA;
@@ -937,7 +940,7 @@ void test_query_coalesces_a_question_already_outstanding(void)
 // are done in a case-insensitive manner", so a differently cased ask is the same question.
 void test_query_matches_a_held_name_case_insensitively(void)
 {
-    uint8_t first = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 first = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     IDEMIP_DNS_IO(work_a)->query_args.name = "EXAMPLE.COM";
     Dns.query(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
@@ -953,8 +956,8 @@ void test_query_is_busy_when_every_slot_is_taken(void)
     bind_ok(work_a, &g_cfg);
     server_at(work_a, 0u, g_v4);
     IDEMIP_DNS_IO(work_a)->query_args.type = IDEMIP_DNS_TYPE_A;
-    IDEMIP_DNS_IO(work_a)->query_args.xid = (uint16_t)XID;
-    IDEMIP_DNS_IO(work_a)->query_args.src_port = (uint16_t)SPORT;
+    IDEMIP_DNS_IO(work_a)->query_args.xid = (embed_u16)XID;
+    IDEMIP_DNS_IO(work_a)->query_args.src_port = (embed_u16)SPORT;
 
     for (unsigned i = 0; i < IDEMIP_DNS_QUERIES; i++)
     {
@@ -986,16 +989,16 @@ void test_query_is_busy_when_every_slot_is_taken(void)
 // RFC 1035 sec 2.3: "he must observe these conventions in ALL behavior observed from other hosts."
 void test_build_writes_the_header_and_question_the_rfc_prints(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
 
-    TEST_ASSERT_EQUAL_size_t(OFF_QTYPE + IDEMIP_DNS_QFIXED_LEN + OPT_TAIL, IDEMIP_DNS_IO(work_a)->len);
-    TEST_ASSERT_EQUAL_HEX16((uint16_t)XID, (uint16_t)((g_out[0] << 8) | g_out[1]));
-    TEST_ASSERT_EQUAL_HEX16(IDEMIP_DNS_FLAG_RD, (uint16_t)((g_out[2] << 8) | g_out[3]));
-    TEST_ASSERT_EQUAL_UINT16(1u, (uint16_t)((g_out[4] << 8) | g_out[5]));
-    TEST_ASSERT_EQUAL_UINT16(0u, (uint16_t)((g_out[6] << 8) | g_out[7]));
-    TEST_ASSERT_EQUAL_UINT16(0u, (uint16_t)((g_out[8] << 8) | g_out[9]));
-    TEST_ASSERT_EQUAL_UINT16(IDEMIP_ENABLE_DNS_EDNS, (uint16_t)((g_out[10] << 8) | g_out[11]));
+    TEST_ASSERT_EQUAL_UINT(OFF_QTYPE + IDEMIP_DNS_QFIXED_LEN + OPT_TAIL, IDEMIP_DNS_IO(work_a)->len);
+    TEST_ASSERT_EQUAL_HEX16((embed_u16)XID, (embed_u16)((g_out[0] << 8) | g_out[1]));
+    TEST_ASSERT_EQUAL_HEX16(IDEMIP_DNS_FLAG_RD, (embed_u16)((g_out[2] << 8) | g_out[3]));
+    TEST_ASSERT_EQUAL_UINT16(1u, (embed_u16)((g_out[4] << 8) | g_out[5]));
+    TEST_ASSERT_EQUAL_UINT16(0u, (embed_u16)((g_out[6] << 8) | g_out[7]));
+    TEST_ASSERT_EQUAL_UINT16(0u, (embed_u16)((g_out[8] << 8) | g_out[9]));
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_ENABLE_DNS_EDNS, (embed_u16)((g_out[10] << 8) | g_out[11]));
 
     // QNAME: "a length octet followed by that number of octets", ending at "the zero length octet for
     // the null label of the root".
@@ -1005,31 +1008,31 @@ void test_build_writes_the_header_and_question_the_rfc_prints(void)
     TEST_ASSERT_EQUAL_MEMORY("com", g_out + OFF_COM + 1u, 3);
     TEST_ASSERT_EQUAL_UINT8(0u, g_out[OFF_COM + 4u]);
 
-    TEST_ASSERT_EQUAL_UINT16(IDEMIP_DNS_TYPE_A, (uint16_t)((g_out[OFF_QTYPE] << 8) | g_out[OFF_QTYPE + 1u]));
-    TEST_ASSERT_EQUAL_UINT16(IDEMIP_DNS_CLASS_IN, (uint16_t)((g_out[OFF_QTYPE + 2u] << 8) | g_out[OFF_QTYPE + 3u]));
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_DNS_TYPE_A, (embed_u16)((g_out[OFF_QTYPE] << 8) | g_out[OFF_QTYPE + 1u]));
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_DNS_CLASS_IN, (embed_u16)((g_out[OFF_QTYPE + 2u] << 8) | g_out[OFF_QTYPE + 3u]));
 }
 
 // RFC 1035 sec 4.1.1 RD: "If RD is set, it directs the name server to pursue the query recursively."
 // A stub resolver gets no answer without it, and QR must be zero because this is a query.
 void test_build_asks_for_recursion_and_is_not_a_response(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_AAAA);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_AAAA);
     put_on_the_wire(work_a, slot);
-    uint16_t flags = (uint16_t)((g_out[2] << 8) | g_out[3]);
+    embed_u16 flags = (embed_u16)((g_out[2] << 8) | g_out[3]);
     TEST_ASSERT_TRUE((flags & IDEMIP_DNS_FLAG_RD) != 0u);
-    TEST_ASSERT_EQUAL_HEX16(0u, (uint16_t)(flags & IDEMIP_DNS_FLAG_QR));
-    TEST_ASSERT_EQUAL_HEX16(0u, (uint16_t)(flags & IDEMIP_DNS_FLAG_OPCODE));
-    TEST_ASSERT_EQUAL_HEX16(0u, (uint16_t)(flags & IDEMIP_DNS_FLAG_Z));
-    TEST_ASSERT_EQUAL_UINT16(IDEMIP_DNS_TYPE_AAAA, (uint16_t)((g_out[OFF_QTYPE] << 8) | g_out[OFF_QTYPE + 1u]));
+    TEST_ASSERT_EQUAL_HEX16(0u, (embed_u16)(flags & IDEMIP_DNS_FLAG_QR));
+    TEST_ASSERT_EQUAL_HEX16(0u, (embed_u16)(flags & IDEMIP_DNS_FLAG_OPCODE));
+    TEST_ASSERT_EQUAL_HEX16(0u, (embed_u16)(flags & IDEMIP_DNS_FLAG_Z));
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_DNS_TYPE_AAAA, (embed_u16)((g_out[OFF_QTYPE] << 8) | g_out[OFF_QTYPE + 1u]));
 }
 
 // The trailing separator is the root sec 4.1.2's zero octet already stands for, so both spellings
 // encode to the same octets.
 void test_build_encodes_a_trailing_separator_as_the_root_octet(void)
 {
-    uint8_t slot = ask(work_a, "example.com.", IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, "example.com.", IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
-    TEST_ASSERT_EQUAL_size_t(OFF_QTYPE + IDEMIP_DNS_QFIXED_LEN + OPT_TAIL, IDEMIP_DNS_IO(work_a)->len);
+    TEST_ASSERT_EQUAL_UINT(OFF_QTYPE + IDEMIP_DNS_QFIXED_LEN + OPT_TAIL, IDEMIP_DNS_IO(work_a)->len);
     TEST_ASSERT_EQUAL_UINT8(7u, g_out[OFF_QNAME]);
     TEST_ASSERT_EQUAL_UINT8(3u, g_out[OFF_COM]);
     TEST_ASSERT_EQUAL_UINT8(0u, g_out[OFF_COM + 4u]);
@@ -1038,17 +1041,17 @@ void test_build_encodes_a_trailing_separator_as_the_root_octet(void)
 // A buffer that cannot hold the message is a caller fault the same call will hit again, so it is ERR.
 void test_build_refuses_a_buffer_that_cannot_hold_the_question(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     IDEMIP_DNS_IO(work_a)->build_args.out = g_out;
     IDEMIP_DNS_IO(work_a)->build_args.query = slot;
 
     IDEMIP_DNS_IO(work_a)->build_args.cap = OFF_QTYPE + IDEMIP_DNS_QFIXED_LEN + OPT_TAIL - 1u;
     Dns.build(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_size_t(0u, IDEMIP_DNS_IO(work_a)->len);
+    TEST_ASSERT_EQUAL_UINT(0u, IDEMIP_DNS_IO(work_a)->len);
 
-    IDEMIP_DNS_IO(work_a)->build_args.out = NULL;
-    IDEMIP_DNS_IO(work_a)->build_args.cap = sizeof g_out;
+    IDEMIP_DNS_IO(work_a)->build_args.out = EMBED_NULL;
+    IDEMIP_DNS_IO(work_a)->build_args.cap = EMBED_SIZEOF(g_out);
     Dns.build(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
 
@@ -1066,21 +1069,21 @@ void test_build_is_busy_while_no_server_is_known(void)
     bind_ok(work_a, &g_cfg);
     IDEMIP_DNS_IO(work_a)->query_args.name = NAME;
     IDEMIP_DNS_IO(work_a)->query_args.type = IDEMIP_DNS_TYPE_A;
-    IDEMIP_DNS_IO(work_a)->query_args.xid = (uint16_t)XID;
-    IDEMIP_DNS_IO(work_a)->query_args.src_port = (uint16_t)SPORT;
+    IDEMIP_DNS_IO(work_a)->query_args.xid = (embed_u16)XID;
+    IDEMIP_DNS_IO(work_a)->query_args.src_port = (embed_u16)SPORT;
     Dns.query(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
-    uint8_t slot = IDEMIP_DNS_IO(work_a)->query;
+    embed_u8 slot = IDEMIP_DNS_IO(work_a)->query;
 
     IDEMIP_DNS_IO(work_a)->build_args.out = g_out;
-    IDEMIP_DNS_IO(work_a)->build_args.cap = sizeof g_out;
+    IDEMIP_DNS_IO(work_a)->build_args.cap = EMBED_SIZEOF(g_out);
     IDEMIP_DNS_IO(work_a)->build_args.query = slot;
     Dns.build(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_DNS_IO(work_a)->status);
 
     server_at(work_a, 0u, g_v4);
     IDEMIP_DNS_IO(work_a)->build_args.out = g_out;
-    IDEMIP_DNS_IO(work_a)->build_args.cap = sizeof g_out;
+    IDEMIP_DNS_IO(work_a)->build_args.cap = EMBED_SIZEOF(g_out);
     IDEMIP_DNS_IO(work_a)->build_args.query = slot;
     Dns.build(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
@@ -1090,11 +1093,11 @@ void test_build_is_busy_while_no_server_is_known(void)
 // a server was given no port of its own.
 void test_build_addresses_the_server_on_the_rfc_port(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_DNS_PORT, IDEMIP_DNS_IO(work_a)->dst_port);
-    TEST_ASSERT_EQUAL_UINT16((uint16_t)SPORT, IDEMIP_DNS_IO(work_a)->src_port);
-    TEST_ASSERT_EQUAL_UINT16((uint16_t)XID, IDEMIP_DNS_IO(work_a)->xid);
+    TEST_ASSERT_EQUAL_UINT16((embed_u16)SPORT, IDEMIP_DNS_IO(work_a)->src_port);
+    TEST_ASSERT_EQUAL_UINT16((embed_u16)XID, IDEMIP_DNS_IO(work_a)->xid);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(g_v4, IDEMIP_DNS_IO(work_a)->dst, 4);
     TEST_ASSERT_FALSE(IDEMIP_DNS_IO(work_a)->ipv6);
 }
@@ -1103,20 +1106,20 @@ void test_build_addresses_the_server_on_the_rfc_port(void)
 // one are all refused: the sweep is what returns a question to the sendable state.
 void test_build_refuses_a_slot_that_is_not_awaiting_the_wire(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
 
     IDEMIP_DNS_IO(work_a)->build_args.out = g_out;
-    IDEMIP_DNS_IO(work_a)->build_args.cap = sizeof g_out;
+    IDEMIP_DNS_IO(work_a)->build_args.cap = EMBED_SIZEOF(g_out);
     IDEMIP_DNS_IO(work_a)->build_args.query = slot;
     Dns.build(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status, "a question already sent was sent again");
 
-    IDEMIP_DNS_IO(work_a)->build_args.query = (uint8_t)(IDEMIP_DNS_QUERIES - 1u);
+    IDEMIP_DNS_IO(work_a)->build_args.query = (embed_u8)(IDEMIP_DNS_QUERIES - 1u);
     Dns.build(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status, "a free slot was sent");
 
-    IDEMIP_DNS_IO(work_a)->build_args.query = (uint8_t)IDEMIP_DNS_QUERIES;
+    IDEMIP_DNS_IO(work_a)->build_args.query = (embed_u8)IDEMIP_DNS_QUERIES;
     Dns.build(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
 }
@@ -1127,11 +1130,11 @@ void test_build_refuses_a_slot_that_is_not_awaiting_the_wire(void)
 // Query ID". A mismatch "MUST be considered invalid", and the question stays outstanding.
 void test_a_response_with_another_id_is_invalid(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
 
-    size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
-    (void)w16(g_msg, IDEMIP_DNS_HDR_OFF_ID, (uint16_t)(XID + 1u));
+    embed_word len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    (void)w16(g_msg, IDEMIP_DNS_HDR_OFF_ID, (embed_u16)(XID + 1u));
     deliver_ok(work_a, len);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
 
@@ -1139,7 +1142,7 @@ void test_a_response_with_another_id_is_invalid(void)
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_DNS_IO(work_a)->status, "a forged ID reached the cache");
 
     // The real ID is still accepted, so the forgery did not retire the question.
-    (void)w16(g_msg, IDEMIP_DNS_HDR_OFF_ID, (uint16_t)XID);
+    (void)w16(g_msg, IDEMIP_DNS_HDR_OFF_ID, (embed_u16)XID);
     deliver_ok(work_a, len);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
 }
@@ -1148,10 +1151,10 @@ void test_a_response_with_another_id_is_invalid(void)
 // asks from one of them; a response addressed to the other answers no question this host asked.
 void test_a_response_to_another_local_address_is_invalid(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire_from(work_a, slot, g_local_a);
 
-    size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    embed_word len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
     deliver_to(work_a, len, g_v4, IDEMIP_DNS_PORT, SPORT, g_local_b);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
 
@@ -1168,9 +1171,9 @@ void test_a_response_to_another_local_address_is_invalid(void)
 // the other five attributes still decide. The comparison is skipped rather than failed.
 void test_a_question_with_no_recorded_source_matches_on_the_rest(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
-    size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    embed_word len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
     deliver_to(work_a, len, g_v4, IDEMIP_DNS_PORT, SPORT, g_local_b);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
 }
@@ -1179,16 +1182,16 @@ void test_a_question_with_no_recorded_source_matches_on_the_rest(void)
 // the RFC 5452 sec 9.2 ID space, so a response to any other port is invalid.
 void test_a_response_to_another_port_is_invalid(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
-    size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    embed_word len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
 
-    deliver(work_a, len, g_v4, IDEMIP_DNS_PORT, (uint16_t)(SPORT + 1u));
+    deliver(work_a, len, g_v4, IDEMIP_DNS_PORT, (embed_u16)(SPORT + 1u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
     look(work_a, NAME, IDEMIP_DNS_TYPE_A);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_DNS_IO(work_a)->status, "a response to another port was cached");
 
-    deliver(work_a, len, g_v4, IDEMIP_DNS_PORT, (uint16_t)SPORT);
+    deliver(work_a, len, g_v4, IDEMIP_DNS_PORT, (embed_u16)SPORT);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
 }
 
@@ -1196,14 +1199,14 @@ void test_a_response_to_another_port_is_invalid(void)
 // question was sent to (RFC 1035 sec 4.2.1).
 void test_a_response_from_another_address_or_port_is_invalid(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
-    size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    embed_word len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
 
-    deliver(work_a, len, g_v4_other, IDEMIP_DNS_PORT, (uint16_t)SPORT);
+    deliver(work_a, len, g_v4_other, IDEMIP_DNS_PORT, (embed_u16)SPORT);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
 
-    deliver(work_a, len, g_v4, 5353u, (uint16_t)SPORT);
+    deliver(work_a, len, g_v4, 5353u, (embed_u16)SPORT);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
 
     look(work_a, NAME, IDEMIP_DNS_TYPE_A);
@@ -1216,10 +1219,10 @@ void test_a_response_from_another_address_or_port_is_invalid(void)
 // "Query name". The echoed sec 4.1.2 QNAME has to be the one asked about.
 void test_a_response_echoing_another_name_is_invalid(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
 
-    size_t len = good_response("example.net", IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    embed_word len = good_response("example.net", IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
     deliver_ok(work_a, len);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
 
@@ -1238,20 +1241,20 @@ void test_a_response_echoing_another_name_is_invalid(void)
 // "Query class and type".
 void test_a_response_echoing_another_class_or_type_is_invalid(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
-    size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    embed_word len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
 
-    (void)w16(g_msg, OFF_QTYPE, (uint16_t)IDEMIP_DNS_TYPE_AAAA);
+    (void)w16(g_msg, OFF_QTYPE, (embed_u16)IDEMIP_DNS_TYPE_AAAA);
     deliver_ok(work_a, len);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
 
-    (void)w16(g_msg, OFF_QTYPE, (uint16_t)IDEMIP_DNS_TYPE_A);
+    (void)w16(g_msg, OFF_QTYPE, (embed_u16)IDEMIP_DNS_TYPE_A);
     (void)w16(g_msg, OFF_QTYPE + 2u, 3u); // CH, not IN
     deliver_ok(work_a, len);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
 
-    (void)w16(g_msg, OFF_QTYPE + 2u, (uint16_t)IDEMIP_DNS_CLASS_IN);
+    (void)w16(g_msg, OFF_QTYPE + 2u, (embed_u16)IDEMIP_DNS_CLASS_IN);
     deliver_ok(work_a, len);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
 }
@@ -1260,9 +1263,9 @@ void test_a_response_echoing_another_class_or_type_is_invalid(void)
 // a resolver's port is not an answer to anything.
 void test_a_message_that_is_not_a_response_is_refused(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
-    size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    embed_word len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
 
     (void)w16(g_msg, IDEMIP_DNS_HDR_OFF_FLAGS, IDEMIP_DNS_FLAG_RD);
     deliver_ok(work_a, len);
@@ -1270,7 +1273,7 @@ void test_a_message_that_is_not_a_response_is_refused(void)
 
     // A non-zero sec 4.1.1 Opcode is not a standard query's answer either.
     (void)w16(g_msg, IDEMIP_DNS_HDR_OFF_FLAGS,
-              (uint16_t)(IDEMIP_DNS_FLAG_QR | (uint16_t)(1u << IDEMIP_DNS_OPCODE_SHIFT)));
+              (embed_u16)(IDEMIP_DNS_FLAG_QR | (embed_u16)(1u << IDEMIP_DNS_OPCODE_SHIFT)));
     deliver_ok(work_a, len);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
 }
@@ -1279,9 +1282,9 @@ void test_a_message_that_is_not_a_response_is_refused(void)
 // answer to it.
 void test_a_response_with_another_question_count_is_refused(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
-    size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    embed_word len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
 
     (void)w16(g_msg, IDEMIP_DNS_HDR_OFF_QDCOUNT, 0u);
     deliver_ok(work_a, len);
@@ -1296,10 +1299,10 @@ void test_a_response_with_another_question_count_is_refused(void)
 // is a header, a root QNAME and its sec 4.1.2 fixed fields. The question here carries no OPT record.
 void test_a_message_outside_the_rfc_length_bounds_is_refused(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
     drop_opt(work_a, slot);
-    size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    embed_word len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
 
     deliver_ok(work_a, IDEMIP_DNS_HDR_LEN + IDEMIP_DNS_QFIXED_LEN);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
@@ -1309,7 +1312,7 @@ void test_a_message_outside_the_rfc_length_bounds_is_refused(void)
 
     IDEMIP_DNS_IO(work_a)->input_args.msg = g_msg;
     IDEMIP_DNS_IO(work_a)->input_args.len = len;
-    IDEMIP_DNS_IO(work_a)->input_args.src = NULL;
+    IDEMIP_DNS_IO(work_a)->input_args.src = EMBED_NULL;
     Dns.input(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
 
@@ -1322,7 +1325,7 @@ void test_a_message_outside_the_rfc_length_bounds_is_refused(void)
 void test_a_response_to_a_question_not_yet_sent_is_refused(void)
 {
     (void)ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
-    size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    embed_word len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
     deliver_ok(work_a, len);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
 }
@@ -1335,10 +1338,10 @@ void test_a_response_to_a_question_not_yet_sent_is_refused(void)
 // RFC 1035 sec 4.1.4: "the label must begin with two zero bits because labels are restricted to 63 octets or less."
 void test_a_pointer_at_the_question_name_is_followed(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
 
-    size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    embed_word len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_DNS_LABEL_PTR, g_msg[OFF_AN]);
     TEST_ASSERT_EQUAL_HEX8(OFF_QNAME, g_msg[OFF_AN + 1u]);
 
@@ -1354,13 +1357,13 @@ void test_a_pointer_at_the_question_name_is_followed(void)
 // "example.com" inside the echoed QNAME.
 void test_a_label_sequence_ending_in_a_pointer_concatenates(void)
 {
-    uint8_t slot = ask(work_a, "www.example.com", IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, "www.example.com", IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
 
     // "www.example.com" at 12: 03 w w w at 12, 07 e..e at 16, 03 c o m at 24, 00 at 28.
-    mhdr(XID, (uint16_t)(IDEMIP_DNS_FLAG_QR | IDEMIP_DNS_FLAG_RD), 1u, 1u);
-    size_t at = wname(g_msg, IDEMIP_DNS_HDR_LEN, "www.example.com");
-    TEST_ASSERT_EQUAL_size_t(29u, at);
+    mhdr(XID, (embed_u16)(IDEMIP_DNS_FLAG_QR | IDEMIP_DNS_FLAG_RD), 1u, 1u);
+    embed_word at = wname(g_msg, IDEMIP_DNS_HDR_LEN, "www.example.com");
+    TEST_ASSERT_EQUAL_UINT(29u, at);
     TEST_ASSERT_EQUAL_UINT8(7u, g_msg[16]); // the "example" length octet the pointer will name
     at = w16(g_msg, at, IDEMIP_DNS_TYPE_A);
     at = w16(g_msg, at, IDEMIP_DNS_CLASS_IN);
@@ -1382,24 +1385,24 @@ void test_a_label_sequence_ending_in_a_pointer_concatenates(void)
 // names the "com" label inside it, and the A record whose owner is that same interior label answers.
 void test_a_pointer_at_an_interior_label_yields_that_suffix(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
 
-    mhdr(XID, (uint16_t)(IDEMIP_DNS_FLAG_QR | IDEMIP_DNS_FLAG_RD), 1u, 2u);
-    size_t at = wname(g_msg, IDEMIP_DNS_HDR_LEN, NAME);
+    mhdr(XID, (embed_u16)(IDEMIP_DNS_FLAG_QR | IDEMIP_DNS_FLAG_RD), 1u, 2u);
+    embed_word at = wname(g_msg, IDEMIP_DNS_HDR_LEN, NAME);
     TEST_ASSERT_EQUAL_UINT8(3u, g_msg[OFF_COM]); // the "com" length octet
     at = w16(g_msg, at, IDEMIP_DNS_TYPE_A);
     at = w16(g_msg, at, IDEMIP_DNS_CLASS_IN);
 
     // sec 3.3.1: a CNAME's RDATA is one domain name, written here as a pointer at "com".
-    at = wptr(g_msg, at, (uint16_t)OFF_QNAME);
+    at = wptr(g_msg, at, (embed_u16)OFF_QNAME);
     at = w16(g_msg, at, IDEMIP_DNS_TYPE_CNAME);
     at = w16(g_msg, at, IDEMIP_DNS_CLASS_IN);
     at = w32(g_msg, at, 60u);
     at = w16(g_msg, at, 2u);
-    at = wptr(g_msg, at, (uint16_t)OFF_COM);
+    at = wptr(g_msg, at, (embed_u16)OFF_COM);
 
-    at = wptr(g_msg, at, (uint16_t)OFF_COM);
+    at = wptr(g_msg, at, (embed_u16)OFF_COM);
     at = wrr(g_msg, at, IDEMIP_DNS_TYPE_A, IDEMIP_DNS_CLASS_IN, 90u, g_ans4, 4u);
 
     deliver_ok(work_a, at);
@@ -1416,11 +1419,11 @@ void test_a_pointer_at_an_interior_label_yields_that_suffix(void)
 // The walk has to end rather than chase it, and the record it named cannot become an answer.
 void test_a_pointer_at_itself_is_refused(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
 
-    size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
-    (void)wptr(g_msg, OFF_AN, (uint16_t)OFF_AN);
+    embed_word len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    (void)wptr(g_msg, OFF_AN, (embed_u16)OFF_AN);
     deliver_ok(work_a, len);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, IDEMIP_DNS_IO(work_a)->ttl_s, "a self naming owner produced an answer");
@@ -1436,13 +1439,13 @@ void test_a_pointer_at_itself_is_refused(void)
 // other is the loop a malicious response is built from.
 void test_a_forward_pointer_and_a_pointer_ring_are_refused(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
 
     // The ring in the echoed question first, where a match failure has to leave the question alone.
-    size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
-    (void)wptr(g_msg, OFF_QNAME, (uint16_t)(OFF_QNAME + 2u));
-    (void)wptr(g_msg, OFF_QNAME + 2u, (uint16_t)OFF_QNAME);
+    embed_word len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    (void)wptr(g_msg, OFF_QNAME, (embed_u16)(OFF_QNAME + 2u));
+    (void)wptr(g_msg, OFF_QNAME + 2u, (embed_u16)OFF_QNAME);
     deliver_ok(work_a, len);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
 
@@ -1456,8 +1459,8 @@ void test_a_forward_pointer_and_a_pointer_ring_are_refused(void)
     slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
     len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
-    (void)wptr(g_msg, OFF_AN, (uint16_t)(len + 4u));
-    (void)wptr(g_msg, len + 4u, (uint16_t)OFF_AN);
+    (void)wptr(g_msg, OFF_AN, (embed_u16)(len + 4u));
+    (void)wptr(g_msg, len + 4u, (embed_u16)OFF_AN);
     deliver_ok(work_a, len + 8u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
     look(work_a, NAME, IDEMIP_DNS_TYPE_A);
@@ -1469,10 +1472,10 @@ void test_a_forward_pointer_and_a_pointer_ring_are_refused(void)
 // bit set is neither a label nor a pointer.
 void test_a_reserved_length_octet_is_refused(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
 
-    size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    embed_word len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
     g_msg[OFF_QNAME] = 0x40u;
     deliver_ok(work_a, len);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
@@ -1487,10 +1490,10 @@ void test_a_reserved_length_octet_is_refused(void)
 // the caller gave.
 void test_a_name_running_past_the_message_is_refused(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
 
-    size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    embed_word len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
     g_msg[OFF_COM] = 63u; // "com" claims sixty three octets, and the message has three
     deliver_ok(work_a, len);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
@@ -1502,15 +1505,15 @@ void test_a_name_running_past_the_message_is_refused(void)
 // in the question only costs that slot its match. The encodings below are put on the ANSWER's owner
 // instead, where the walk has already agreed the question is the right one: the record is the thing
 // refused, and nothing is cached for the name that was asked.
-static void owner_is_unreadable_after_deliver(uint8_t *w, const char *why)
+static void owner_is_unreadable_after_deliver(embed_u8 *w, const char *why)
 {
     look(w, NAME, IDEMIP_DNS_TYPE_A);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_DNS_IO(w)->status, why);
 }
 
-static void owner_is_unreadable(uint8_t *w, const char *why)
+static void owner_is_unreadable(embed_u8 *w, const char *why)
 {
-    deliver_ok(w, (size_t)OFF_AN + 2u + (size_t)IDEMIP_DNS_RR_FIXED_LEN + 4u);
+    deliver_ok(w, (embed_word)OFF_AN + 2u + (embed_word)IDEMIP_DNS_RR_FIXED_LEN + 4u);
     look(w, NAME, IDEMIP_DNS_TYPE_A);
     TEST_ASSERT_NOT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_DNS_IO(w)->status, why);
 }
@@ -1522,11 +1525,11 @@ static void owner_is_unreadable(uint8_t *w, const char *why)
 // the record it owns is not an answer.
 void test_a_reserved_label_length_form_is_refused(void)
 {
-    static const uint8_t reserved[2] = {0x40u, 0x80u}; // the 01 and the 10 forms
+    static const embed_u8 reserved[2] = {0x40u, 0x80u}; // the 01 and the 10 forms
     for (int i = 0; i < 2; i++)
     {
         Dns.clear(work_a);
-        uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+        embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
         put_on_the_wire(work_a, slot);
         (void)good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
         g_msg[OFF_AN] = reserved[i];
@@ -1540,11 +1543,11 @@ void test_a_reserved_label_length_form_is_refused(void)
 // what makes that decidable in one pass.
 void test_a_pointer_that_does_not_go_backwards_is_refused(void)
 {
-    static const uint16_t targets[2] = {(uint16_t)OFF_AN, (uint16_t)(OFF_AN + 4u)};
+    static const embed_u16 targets[2] = {(embed_u16)OFF_AN, (embed_u16)(OFF_AN + 4u)};
     for (int i = 0; i < 2; i++)
     {
         Dns.clear(work_a);
-        uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+        embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
         put_on_the_wire(work_a, slot);
         (void)good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
         (void)wptr(g_msg, OFF_AN, targets[i]); // pointed at itself, and past itself
@@ -1557,16 +1560,16 @@ void test_a_pointer_that_does_not_go_backwards_is_refused(void)
 // owner that long is not one this walk will read to the end of.
 void test_an_owner_longer_than_the_wire_bound_is_refused(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
     (void)good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
 
-    size_t at = OFF_AN;
+    embed_word at = OFF_AN;
     for (int label = 0; label < 5; label++) // 5 * 64 = 320 octets, past sec 3.1's 255
     {
-        g_msg[at++] = (uint8_t)IDEMIP_DNS_LABEL_MAX;
-        fill_bytes(g_msg + at, 'a', (size_t)IDEMIP_DNS_LABEL_MAX);
-        at += (size_t)IDEMIP_DNS_LABEL_MAX;
+        g_msg[at++] = (embed_u8)IDEMIP_DNS_LABEL_MAX;
+        fill_bytes(g_msg + at, 'a', (embed_word)IDEMIP_DNS_LABEL_MAX);
+        at += (embed_word)IDEMIP_DNS_LABEL_MAX;
     }
     g_msg[at++] = 0u;
     at = wrr(g_msg, at, IDEMIP_DNS_TYPE_A, IDEMIP_DNS_CLASS_IN, 300u, g_ans4, 4u);
@@ -1581,10 +1584,10 @@ void test_an_owner_longer_than_the_wire_bound_is_refused(void)
 // length the caller gave.
 void test_an_owner_running_past_the_message_is_refused(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
     (void)good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
-    g_msg[OFF_AN] = (uint8_t)IDEMIP_DNS_LABEL_MAX; // claims sixty three octets the message has not got
+    g_msg[OFF_AN] = (embed_u8)IDEMIP_DNS_LABEL_MAX; // claims sixty three octets the message has not got
     owner_is_unreadable(work_a, "an owner running past the message was read anyway");
 }
 
@@ -1592,12 +1595,12 @@ void test_an_owner_running_past_the_message_is_refused(void)
 // question still reads, so the response is taken; the record whose owner is half a pointer is not.
 void test_an_owner_that_is_half_a_pointer_is_refused(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
     (void)good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
     g_msg[OFF_AN] = IDEMIP_DNS_LABEL_PTR;
 
-    deliver_ok(work_a, (size_t)OFF_AN + 1u); // the message ends on the pointer's first octet
+    deliver_ok(work_a, (embed_word)OFF_AN + 1u); // the message ends on the pointer's first octet
     owner_is_unreadable_after_deliver(work_a, "half a pointer was read as a whole one");
 }
 
@@ -1607,11 +1610,11 @@ void test_an_owner_that_is_half_a_pointer_is_refused(void)
 // query was intended", so a record whose owner is a name nobody asked about is not the answer.
 void test_a_record_owned_by_another_name_is_not_an_answer(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
 
-    mhdr(XID, (uint16_t)(IDEMIP_DNS_FLAG_QR | IDEMIP_DNS_FLAG_RD), 1u, 1u);
-    size_t at = wname(g_msg, IDEMIP_DNS_HDR_LEN, NAME);
+    mhdr(XID, (embed_u16)(IDEMIP_DNS_FLAG_QR | IDEMIP_DNS_FLAG_RD), 1u, 1u);
+    embed_word at = wname(g_msg, IDEMIP_DNS_HDR_LEN, NAME);
     at = w16(g_msg, at, IDEMIP_DNS_TYPE_A);
     at = w16(g_msg, at, IDEMIP_DNS_CLASS_IN);
     at = wname(g_msg, at, "attacker.example.net"); // the owner, in full rather than as a pointer
@@ -1629,10 +1632,10 @@ void test_a_record_owned_by_another_name_is_not_an_answer(void)
 // not the answer either.
 void test_a_record_of_another_class_is_not_an_answer(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
 
-    size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    embed_word len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
     (void)w16(g_msg, OFF_AN + 2u + IDEMIP_DNS_RR_OFF_CLASS, 3u); // CH
     deliver_ok(work_a, len);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
@@ -1645,10 +1648,10 @@ void test_a_record_of_another_class_is_not_an_answer(void)
 // so a record of the right type carrying another RDLENGTH is not an address.
 void test_a_record_of_the_wrong_rdlength_is_not_an_answer(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
 
-    size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans6, 16u);
+    embed_word len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans6, 16u);
     deliver_ok(work_a, len);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
     look(work_a, NAME, IDEMIP_DNS_TYPE_A);
@@ -1661,16 +1664,16 @@ void test_a_record_of_the_wrong_rdlength_is_not_an_answer(void)
 // message that cannot be read to its end, too. So the response changes no question.
 void test_an_ancount_past_the_message_reads_nothing_past_it(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
 
-    size_t len = 0u;
+    embed_word len = 0u;
 #if IDEMIP_ENABLE_DNS_EDNS
     len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
     (void)w16(g_msg, IDEMIP_DNS_HDR_OFF_ANCOUNT, 40u);
     deliver_ok(work_a, len);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_DNS_QUERIES, IDEMIP_DNS_IO(work_a)->query);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_DNS_QUERIES, IDEMIP_DNS_IO(work_a)->query);
 #endif
 
     drop_opt(work_a, slot);
@@ -1678,7 +1681,7 @@ void test_an_ancount_past_the_message_reads_nothing_past_it(void)
     (void)w16(g_msg, IDEMIP_DNS_HDR_OFF_ANCOUNT, 40u);
     deliver_ok(work_a, len);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_DNS_QUERIES, IDEMIP_DNS_IO(work_a)->query);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_DNS_QUERIES, IDEMIP_DNS_IO(work_a)->query);
     look(work_a, NAME, IDEMIP_DNS_TYPE_A);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_DNS_IO(work_a)->status, "the question goes on");
 }
@@ -1689,9 +1692,9 @@ void test_an_ancount_past_the_message_reads_nothing_past_it(void)
 // the seconds it may be cached for.
 void test_an_a_answer_is_four_octets_with_its_ttl(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
-    size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 3600u, g_ans4, 4u);
+    embed_word len = good_response(NAME, IDEMIP_DNS_TYPE_A, 3600u, g_ans4, 4u);
     deliver_ok(work_a, len);
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
@@ -1711,9 +1714,9 @@ void test_an_a_answer_is_four_octets_with_its_ttl(void)
 // with support for:"
 void test_an_aaaa_answer_is_sixteen_octets(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_AAAA);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_AAAA);
     put_on_the_wire(work_a, slot);
-    size_t len = good_response(NAME, IDEMIP_DNS_TYPE_AAAA, 1800u, g_ans6, 16u);
+    embed_word len = good_response(NAME, IDEMIP_DNS_TYPE_AAAA, 1800u, g_ans6, 16u);
     deliver_ok(work_a, len);
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
@@ -1734,9 +1737,9 @@ void test_an_aaaa_answer_is_sixteen_octets(void)
 // the client but do not cache it."
 void test_a_zero_ttl_answer_is_reported_and_not_cached(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
-    size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 0u, g_ans4, 4u);
+    embed_word len = good_response(NAME, IDEMIP_DNS_TYPE_A, 0u, g_ans4, 4u);
     deliver_ok(work_a, len);
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
@@ -1755,9 +1758,9 @@ void test_a_zero_ttl_answer_is_reported_and_not_cached(void)
 // as if the entire value received was zero." A clamp to the upper bound would break this.
 void test_a_ttl_with_the_sign_bit_set_is_taken_as_zero(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
-    size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 0x80000001u, g_ans4, 4u);
+    embed_word len = good_response(NAME, IDEMIP_DNS_TYPE_A, 0x80000001u, g_ans4, 4u);
     deliver_ok(work_a, len);
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
@@ -1771,9 +1774,9 @@ void test_a_ttl_with_the_sign_bit_set_is_taken_as_zero(void)
 // treat any larger values as if they were that upper bound."
 void test_a_ttl_past_the_ceiling_becomes_the_ceiling(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
-    size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, IDEMIP_DNS_TTL_MAX_S + 1000u, g_ans4, 4u);
+    embed_word len = good_response(NAME, IDEMIP_DNS_TYPE_A, IDEMIP_DNS_TTL_MAX_S + 1000u, g_ans4, 4u);
     deliver_ok(work_a, len);
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
@@ -1781,26 +1784,26 @@ void test_a_ttl_past_the_ceiling_becomes_the_ceiling(void)
 }
 
 // A response with @p count addresses, the last octet of each one its place.
-static size_t addresses(uint16_t type, uint32_t ttl, unsigned count)
+static embed_word addresses(embed_u16 type, embed_u32 ttl, unsigned count)
 {
-    static uint8_t message[1024];
-    const size_t rdlen = (type == IDEMIP_DNS_TYPE_AAAA) ? 16u : 4u;
-    uint8_t rdata[16];
-    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = rdata, .src = g_ans6, .bytes = sizeof rdata);
+    static embed_u8 message[1024];
+    const embed_word rdlen = (type == IDEMIP_DNS_TYPE_AAAA) ? 16u : 4u;
+    embed_u8 rdata[16];
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = rdata, .src = g_ans6, .bytes = EMBED_SIZEOF(rdata));
     // Explicit cast narrows the count, which is 20 at most.
-    mhdr(XID, (uint16_t)(IDEMIP_DNS_FLAG_QR | IDEMIP_DNS_FLAG_RD), 1u, (uint16_t)count);
-    size_t at = wname(g_msg, IDEMIP_DNS_HDR_LEN, NAME);
+    mhdr(XID, (embed_u16)(IDEMIP_DNS_FLAG_QR | IDEMIP_DNS_FLAG_RD), 1u, (embed_u16)count);
+    embed_word at = wname(g_msg, IDEMIP_DNS_HDR_LEN, NAME);
     at = w16(g_msg, at, type);
     at = w16(g_msg, at, IDEMIP_DNS_CLASS_IN);
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = message, .src = g_msg, .bytes = at);
     for (unsigned i = 0u; i < count; i++)
     {
-        rdata[rdlen - 1u] = (uint8_t)i;
-        at = wptr(message, at, (uint16_t)OFF_QNAME);
+        rdata[rdlen - 1u] = (embed_u8)i;
+        at = wptr(message, at, (embed_u16)OFF_QNAME);
         at = wrr(message, at, type, IDEMIP_DNS_CLASS_IN, ttl, rdata, rdlen);
     }
     IDEMIP_DNS_IO(work_a)->input_args = (DnsInputArgs){
-        .msg = message, .len = at, .src = g_v4, .src_port = IDEMIP_DNS_PORT, .dst_port = (uint16_t)SPORT};
+        .msg = message, .len = at, .src = g_v4, .src_port = IDEMIP_DNS_PORT, .dst_port = (embed_u16)SPORT};
     IDEMIP_DNS_IO(work_a)->now_ms = g_now_ms;
     Dns.input(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
@@ -1808,16 +1811,16 @@ static size_t addresses(uint16_t type, uint32_t ttl, unsigned count)
 }
 
 // The first @p count addresses of a lookup, in the order of the response.
-static void expect_addresses(uint16_t type, size_t rdlen, uint8_t count, embed_bool more)
+static void expect_addresses(embed_u16 type, embed_word rdlen, embed_u8 count, embed_bool more)
 {
     look(work_a, NAME, type);
     const DnsIo *const io = IDEMIP_DNS_IO(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     TEST_ASSERT_EQUAL_UINT8(count, io->count);
     TEST_ASSERT_EQUAL_INT(more, io->more);
-    for (uint8_t i = 0u; i < count; i++)
+    for (embed_u8 i = 0u; i < count; i++)
     {
-        const uint8_t *const row = io->addrs + ((size_t)i * IDEMIP_DNS_ADDR_LEN);
+        const embed_u8 *const row = io->addrs + ((embed_word)i * IDEMIP_DNS_ADDR_LEN);
         TEST_ASSERT_EQUAL_HEX8_ARRAY(g_ans6, row, rdlen - 1u);
         TEST_ASSERT_EQUAL_UINT8(i, row[rdlen - 1u]);
     }
@@ -1831,14 +1834,14 @@ static void expect_addresses(uint16_t type, size_t rdlen, uint8_t count, embed_b
 // associated with a specific name,"
 void test_a_lookup_gives_each_address_of_the_name(void)
 {
-    static const uint16_t types[] = {IDEMIP_DNS_TYPE_A, IDEMIP_DNS_TYPE_AAAA};
-    for (size_t t = 0u; t < sizeof types / sizeof types[0]; t++)
+    static const embed_u16 types[] = {IDEMIP_DNS_TYPE_A, IDEMIP_DNS_TYPE_AAAA};
+    for (embed_word t = 0u; t < EMBED_SIZEOF(types) / EMBED_SIZEOF(types[0]); t++)
     {
-        for (uint32_t ttl = 0u; ttl <= 300u; ttl += 300u)
+        for (embed_u32 ttl = 0u; ttl <= 300u; ttl += 300u)
         {
             Dns.clear(work_a);
             put_on_the_wire(work_a, ask(work_a, NAME, types[t]));
-            const size_t rdlen = addresses(types[t], ttl, IDEMIP_DNS_ADDRESSES);
+            const embed_word rdlen = addresses(types[t], ttl, IDEMIP_DNS_ADDRESSES);
             expect_addresses(types[t], rdlen, IDEMIP_DNS_ADDRESSES, EMBED_FALSE);
 
             // The caller knows that a name has more addresses than the table has room for.
@@ -1857,20 +1860,20 @@ void test_a_lookup_gives_each_address_of_the_name(void)
 // as if all TTLs in the RRSet had been set to the value of the lowest TTL in the RRSet."
 void test_the_lowest_ttl_of_an_rrset_is_the_one_held(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
 
-    static const uint8_t second[4] = {192u, 0u, 2u, 11u};
-    static const uint8_t third[4] = {192u, 0u, 2u, 12u};
-    mhdr(XID, (uint16_t)(IDEMIP_DNS_FLAG_QR | IDEMIP_DNS_FLAG_RD), 1u, 3u);
-    size_t at = wname(g_msg, IDEMIP_DNS_HDR_LEN, NAME);
+    static const embed_u8 second[4] = {192u, 0u, 2u, 11u};
+    static const embed_u8 third[4] = {192u, 0u, 2u, 12u};
+    mhdr(XID, (embed_u16)(IDEMIP_DNS_FLAG_QR | IDEMIP_DNS_FLAG_RD), 1u, 3u);
+    embed_word at = wname(g_msg, IDEMIP_DNS_HDR_LEN, NAME);
     at = w16(g_msg, at, IDEMIP_DNS_TYPE_A);
     at = w16(g_msg, at, IDEMIP_DNS_CLASS_IN);
-    at = wptr(g_msg, at, (uint16_t)OFF_QNAME);
+    at = wptr(g_msg, at, (embed_u16)OFF_QNAME);
     at = wrr(g_msg, at, IDEMIP_DNS_TYPE_A, IDEMIP_DNS_CLASS_IN, 900u, g_ans4, 4u);
-    at = wptr(g_msg, at, (uint16_t)OFF_QNAME);
+    at = wptr(g_msg, at, (embed_u16)OFF_QNAME);
     at = wrr(g_msg, at, IDEMIP_DNS_TYPE_A, IDEMIP_DNS_CLASS_IN, 30u, second, 4u);
-    at = wptr(g_msg, at, (uint16_t)OFF_QNAME);
+    at = wptr(g_msg, at, (embed_u16)OFF_QNAME);
     at = wrr(g_msg, at, IDEMIP_DNS_TYPE_A, IDEMIP_DNS_CLASS_IN, 600u, third, 4u);
 
     deliver_ok(work_a, at);
@@ -1886,9 +1889,9 @@ void test_the_lowest_ttl_of_an_rrset_is_the_one_held(void)
 // information."
 void test_an_answer_expires_at_its_ttl(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
-    size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 10u, g_ans4, 4u);
+    embed_word len = good_response(NAME, IDEMIP_DNS_TYPE_A, 10u, g_ans4, 4u);
     deliver_ok(work_a, len);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
 
@@ -1907,10 +1910,10 @@ void test_an_answer_expires_at_its_ttl(void)
 // currently in the cache". A second answer for the same name and type replaces the held one.
 void test_a_second_answer_replaces_the_cached_one_rather_than_joining_it(void)
 {
-    static const uint8_t later[4] = {192u, 0u, 2u, 99u};
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    static const embed_u8 later[4] = {192u, 0u, 2u, 99u};
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
-    size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    embed_word len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
     deliver_ok(work_a, len);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
 
@@ -1944,9 +1947,9 @@ void test_a_second_answer_replaces_the_cached_one_rather_than_joining_it(void)
 // ASCII with zero parity."
 void test_lookup_matches_the_name_case_insensitively_and_the_type_exactly(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
-    size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    embed_word len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
     deliver_ok(work_a, len);
 
     look(work_a, "ExAmPlE.CoM", IDEMIP_DNS_TYPE_A);
@@ -1971,10 +1974,10 @@ void test_lookup_matches_the_name_case_insensitively_and_the_type_exactly(void)
 void test_a_name_keeps_its_case_and_no_other_code_has_one(void)
 {
     static const char *const other[] = {"a`Z{.com", "a@Z[.com", "A@z[.COM"};
-    const uint8_t slot = ask(work_a, "a@Z[.com", IDEMIP_DNS_TYPE_A);
+    const embed_u8 slot = ask(work_a, "a@Z[.com", IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
     TEST_ASSERT_EQUAL_MEMORY("a@Z[", g_out + OFF_QNAME + 1u, 4);
-    for (size_t i = 0u; i < sizeof other / sizeof other[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(other) / EMBED_SIZEOF(other[0]); i++)
     {
         look(work_a, other[i], IDEMIP_DNS_TYPE_A);
         TEST_ASSERT_EQUAL_UINT8((i == 0u) ? IDEMIP_DNS_QUERIES : slot, IDEMIP_DNS_IO(work_a)->query);
@@ -1995,12 +1998,12 @@ void test_lookup_names_the_question_working_on_the_name(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_DNS_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_DNS_QUERIES, IDEMIP_DNS_IO(work_a)->query);
 
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     look(work_a, NAME, IDEMIP_DNS_TYPE_A);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_DNS_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT8(slot, IDEMIP_DNS_IO(work_a)->query);
 
-    look(work_a, NULL, IDEMIP_DNS_TYPE_A);
+    look(work_a, EMBED_NULL, IDEMIP_DNS_TYPE_A);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
 }
 
@@ -2012,10 +2015,10 @@ static IdemIpStatus looks_past_the_cache(void)
     return IDEMIP_DNS_IO(work_a)->status;
 }
 
-static uint8_t asks_again(void)
+static embed_u8 asks_again(void)
 {
     IDEMIP_DNS_IO(work_a)->query_args =
-        (DnsQueryArgs){.name = NAME, .type = IDEMIP_DNS_TYPE_A, .xid = (uint16_t)XID, .src_port = (uint16_t)SPORT};
+        (DnsQueryArgs){.name = NAME, .type = IDEMIP_DNS_TYPE_A, .xid = (embed_u16)XID, .src_port = (embed_u16)SPORT};
     Dns.query(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
     put_on_the_wire(work_a, IDEMIP_DNS_IO(work_a)->query);
@@ -2026,7 +2029,7 @@ static uint8_t asks_again(void)
 // other caller has the address of the cache until then.
 void test_a_fresh_lookup_looks_past_an_address_in_the_cache(void)
 {
-    static const uint8_t later[4] = {192u, 0u, 2u, 99u};
+    static const embed_u8 later[4] = {192u, 0u, 2u, 99u};
     put_on_the_wire(work_a, ask(work_a, NAME, IDEMIP_DNS_TYPE_A));
     deliver_ok(work_a, good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u));
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, looks_past_the_cache(), "the question has its end");
@@ -2034,7 +2037,7 @@ void test_a_fresh_lookup_looks_past_an_address_in_the_cache(void)
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_DNS_QUERIES, IDEMIP_DNS_IO(work_a)->query);
     TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_DNS_IO(work_a)->count);
 
-    const uint8_t slot = asks_again();
+    const embed_u8 slot = asks_again();
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, looks_past_the_cache());
     TEST_ASSERT_EQUAL_UINT8(slot, IDEMIP_DNS_IO(work_a)->query);
     look(work_a, NAME, IDEMIP_DNS_TYPE_A);
@@ -2050,7 +2053,7 @@ void test_a_fresh_lookup_looks_past_an_address_in_the_cache(void)
 // not.
 void test_a_fresh_lookup_has_the_result_of_its_question_alone(void)
 {
-    static const uint8_t later[4] = {192u, 0u, 2u, 99u};
+    static const embed_u8 later[4] = {192u, 0u, 2u, 99u};
     put_on_the_wire(work_a, ask(work_a, NAME, IDEMIP_DNS_TYPE_A));
     deliver_ok(work_a, good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, looks_past_the_cache());
@@ -2061,7 +2064,7 @@ void test_a_fresh_lookup_has_the_result_of_its_question_alone(void)
     TEST_ASSERT_EQUAL_UINT32(0u, IDEMIP_DNS_IO(work_a)->ttl_s);
 
     (void)asks_again();
-    const size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, later, 4u);
+    const embed_word len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, later, 4u);
     (void)w16(g_msg, IDEMIP_DNS_HDR_OFF_ANCOUNT, 0u);
     deliver_ok(work_a, len);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, looks_past_the_cache());
@@ -2074,8 +2077,8 @@ void test_a_fresh_lookup_has_the_result_of_its_question_alone(void)
 void test_a_fresh_lookup_keeps_to_the_time_of_a_name_error(void)
 {
     put_on_the_wire(work_a, ask(work_a, NAME, IDEMIP_DNS_TYPE_A));
-    const size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
-    (void)w16(g_msg, IDEMIP_DNS_HDR_OFF_FLAGS, (uint16_t)(0x8180u | IDEMIP_DNS_RCODE_NAME_ERR));
+    const embed_word len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    (void)w16(g_msg, IDEMIP_DNS_HDR_OFF_FLAGS, (embed_u16)(0x8180u | IDEMIP_DNS_RCODE_NAME_ERR));
     deliver_ok(work_a, len);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, looks_past_the_cache());
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_DNS_RCODE_NAME_ERR, IDEMIP_DNS_IO(work_a)->rcode);
@@ -2086,9 +2089,9 @@ void test_a_fresh_lookup_keeps_to_the_time_of_a_name_error(void)
 // flush empties the answers, so a name that was cached goes back to BUSY.
 void test_flush_drops_a_cached_answer(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
-    size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    embed_word len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
     deliver_ok(work_a, len);
     look(work_a, NAME, IDEMIP_DNS_TYPE_A);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
@@ -2114,15 +2117,15 @@ void test_a_name_error_retires_the_question(void)
     server_at(work_a, 1u, g_v4_other);
     IDEMIP_DNS_IO(work_a)->query_args.name = NAME;
     IDEMIP_DNS_IO(work_a)->query_args.type = IDEMIP_DNS_TYPE_A;
-    IDEMIP_DNS_IO(work_a)->query_args.xid = (uint16_t)XID;
-    IDEMIP_DNS_IO(work_a)->query_args.src_port = (uint16_t)SPORT;
+    IDEMIP_DNS_IO(work_a)->query_args.xid = (embed_u16)XID;
+    IDEMIP_DNS_IO(work_a)->query_args.src_port = (embed_u16)SPORT;
     Dns.query(work_a);
-    uint8_t slot = IDEMIP_DNS_IO(work_a)->query;
+    embed_u8 slot = IDEMIP_DNS_IO(work_a)->query;
     put_on_the_wire(work_a, slot);
 
-    size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    embed_word len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
     (void)w16(g_msg, IDEMIP_DNS_HDR_OFF_FLAGS,
-              (uint16_t)(IDEMIP_DNS_FLAG_QR | IDEMIP_DNS_FLAG_RD | IDEMIP_DNS_RCODE_NAME_ERR));
+              (embed_u16)(IDEMIP_DNS_FLAG_QR | IDEMIP_DNS_FLAG_RD | IDEMIP_DNS_RCODE_NAME_ERR));
     deliver_ok(work_a, len);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_DNS_RCODE_NAME_ERR, IDEMIP_DNS_IO(work_a)->rcode);
@@ -2130,7 +2133,7 @@ void test_a_name_error_retires_the_question(void)
 
     // Retired, so there is nothing left to put on the wire even with a second server to hand.
     IDEMIP_DNS_IO(work_a)->build_args.out = g_out;
-    IDEMIP_DNS_IO(work_a)->build_args.cap = sizeof g_out;
+    IDEMIP_DNS_IO(work_a)->build_args.cap = EMBED_SIZEOF(g_out);
     IDEMIP_DNS_IO(work_a)->build_args.query = slot;
     Dns.build(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
@@ -2140,7 +2143,7 @@ void test_a_name_error_retires_the_question(void)
     look(work_a, NAME, IDEMIP_DNS_TYPE_A);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_DNS_RCODE_NAME_ERR, IDEMIP_DNS_IO(work_a)->rcode);
-    TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_DNS_NEG_TTL_S, IDEMIP_DNS_IO(work_a)->ttl_s);
+    TEST_ASSERT_EQUAL_UINT32((embed_u32)IDEMIP_DNS_NEG_TTL_S, IDEMIP_DNS_IO(work_a)->ttl_s);
 }
 
 // RFC 1035 sec 4.1.1 RCODE 2 is a "Server failure - The name server was unable to process this query
@@ -2153,16 +2156,16 @@ void test_a_server_failure_moves_the_question_to_the_other_server(void)
     server_at(work_a, 1u, g_v4_other);
     IDEMIP_DNS_IO(work_a)->query_args.name = NAME;
     IDEMIP_DNS_IO(work_a)->query_args.type = IDEMIP_DNS_TYPE_A;
-    IDEMIP_DNS_IO(work_a)->query_args.xid = (uint16_t)XID;
-    IDEMIP_DNS_IO(work_a)->query_args.src_port = (uint16_t)SPORT;
+    IDEMIP_DNS_IO(work_a)->query_args.xid = (embed_u16)XID;
+    IDEMIP_DNS_IO(work_a)->query_args.src_port = (embed_u16)SPORT;
     Dns.query(work_a);
-    uint8_t slot = IDEMIP_DNS_IO(work_a)->query;
+    embed_u8 slot = IDEMIP_DNS_IO(work_a)->query;
     put_on_the_wire(work_a, slot);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(g_v4, IDEMIP_DNS_IO(work_a)->dst, 4);
 
-    size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    embed_word len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
     (void)w16(g_msg, IDEMIP_DNS_HDR_OFF_FLAGS,
-              (uint16_t)(IDEMIP_DNS_FLAG_QR | IDEMIP_DNS_FLAG_RD | IDEMIP_DNS_RCODE_SERVER_FAIL));
+              (embed_u16)(IDEMIP_DNS_FLAG_QR | IDEMIP_DNS_FLAG_RD | IDEMIP_DNS_RCODE_SERVER_FAIL));
     deliver_ok(work_a, len);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_DNS_RCODE_SERVER_FAIL, IDEMIP_DNS_IO(work_a)->rcode);
@@ -2176,18 +2179,18 @@ void test_a_server_failure_moves_the_question_to_the_other_server(void)
 
 // The octets a TCP connection delivers: RFC 1035 sec 4.2.2's "two byte length field which gives the
 // message length, excluding the two byte length field", then the message in g_msg.
-static uint8_t g_tcp[2u + sizeof g_msg + 8u];
+static embed_u8 g_tcp[2u + EMBED_SIZEOF(g_msg) + 8u];
 
-static size_t frame_tcp(size_t msg_len)
+static embed_word frame_tcp(embed_word msg_len)
 {
-    (void)w16(g_tcp, 0u, (uint16_t)msg_len);
+    (void)w16(g_tcp, 0u, (embed_u16)msg_len);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = g_tcp + 2u, .at = g_msg, .size = msg_len);
     return 2u + msg_len;
 }
 
 // A TCP connection to the server in g_v4 delivers len octets of g_tcp. The local port is the
 // connection's and not the question's, so it is one the question never named.
-static void deliver_tcp(uint8_t *w, size_t len)
+static void deliver_tcp(embed_u8 *w, embed_word len)
 {
     IDEMIP_DNS_IO(w)->input_args = (DnsInputArgs){
         .msg = g_tcp, .len = len, .src = g_v4, .src_port = IDEMIP_DNS_PORT, .dst_port = 0x1111u, .tcp = EMBED_TRUE};
@@ -2197,11 +2200,11 @@ static void deliver_tcp(uint8_t *w, size_t len)
 }
 
 // A TC response over UDP to the question about NAME.
-static void truncate_it(uint8_t *w)
+static void truncate_it(embed_u8 *w)
 {
-    size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    embed_word len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
     (void)w16(g_msg, IDEMIP_DNS_HDR_OFF_FLAGS,
-              (uint16_t)(IDEMIP_DNS_FLAG_QR | IDEMIP_DNS_FLAG_RD | IDEMIP_DNS_FLAG_TC));
+              (embed_u16)(IDEMIP_DNS_FLAG_QR | IDEMIP_DNS_FLAG_RD | IDEMIP_DNS_FLAG_TC));
     deliver_ok(w, len);
 }
 
@@ -2214,11 +2217,11 @@ static void truncate_it(uint8_t *w)
 // they are truncated is lost."
 void test_a_truncated_response_moves_the_question_to_tcp(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
     TEST_ASSERT_FALSE_MESSAGE(IDEMIP_DNS_IO(work_a)->tcp, "RFC 1123 sec 6.1.3.2 sends a UDP query first");
-    const size_t udp_len = IDEMIP_DNS_IO(work_a)->len;
-    uint8_t udp[64];
+    const embed_word udp_len = IDEMIP_DNS_IO(work_a)->len;
+    embed_u8 udp[64];
     EMBED_CALL(proxim.read, ProximusCfg, .dst = udp, .at = g_out, .size = udp_len);
 
     truncate_it(work_a);
@@ -2232,14 +2235,14 @@ void test_a_truncated_response_moves_the_question_to_tcp(void)
     // for, to the same server on its port.
     put_on_the_wire(work_a, slot);
     TEST_ASSERT_TRUE(IDEMIP_DNS_IO(work_a)->tcp);
-    TEST_ASSERT_EQUAL_size_t(2u + udp_len, IDEMIP_DNS_IO(work_a)->len);
-    TEST_ASSERT_EQUAL_UINT16(udp_len, (uint16_t)((g_out[0] << 8) | g_out[1]));
+    TEST_ASSERT_EQUAL_UINT(2u + udp_len, IDEMIP_DNS_IO(work_a)->len);
+    TEST_ASSERT_EQUAL_UINT16(udp_len, (embed_u16)((g_out[0] << 8) | g_out[1]));
     TEST_ASSERT_EQUAL_UINT8_ARRAY(udp, g_out + 2u, udp_len);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(g_v4, IDEMIP_DNS_IO(work_a)->dst, 4);
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_DNS_PORT, IDEMIP_DNS_IO(work_a)->dst_port);
 
     // A datagram now answers nothing: the question waits on the connection.
-    size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    embed_word len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
     deliver_ok(work_a, len);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status, "a UDP reply answered a TCP question");
 
@@ -2248,7 +2251,7 @@ void test_a_truncated_response_moves_the_question_to_tcp(void)
     deliver_tcp(work_a, frame_tcp(len));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
     TEST_ASSERT_TRUE(IDEMIP_DNS_IO(work_a)->tcp);
-    TEST_ASSERT_EQUAL_size_t(2u + len, IDEMIP_DNS_IO(work_a)->len);
+    TEST_ASSERT_EQUAL_UINT(2u + len, IDEMIP_DNS_IO(work_a)->len);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(g_ans4, IDEMIP_DNS_IO(work_a)->addr, 4);
     look(work_a, NAME, IDEMIP_DNS_TYPE_A);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
@@ -2259,42 +2262,42 @@ void test_a_truncated_response_moves_the_question_to_tcp(void)
 // message took, so the caller steps to the next one RFC 7766 sec 6.2.1.1 lets the server pipeline.
 void test_tcp_input_waits_for_the_whole_message_and_reports_what_it_took(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
     truncate_it(work_a);
     put_on_the_wire(work_a, slot);
 
-    size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
-    const size_t whole = frame_tcp(len);
+    embed_word len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    const embed_word whole = frame_tcp(len);
     deliver_tcp(work_a, 1u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_DNS_IO(work_a)->status, "half a length field was parsed");
-    deliver_tcp(work_a, whole - 1u);
+    deliver_tcp(work_a, (embed_word)(whole - 1u));
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_DNS_IO(work_a)->status, "a message short one octet was parsed");
-    TEST_ASSERT_EQUAL_size_t(0u, IDEMIP_DNS_IO(work_a)->len);
+    TEST_ASSERT_EQUAL_UINT(0u, IDEMIP_DNS_IO(work_a)->len);
 
     // The whole message, with the first octets of the next behind it.
     deliver_tcp(work_a, whole + 8u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_size_t(whole, IDEMIP_DNS_IO(work_a)->len);
+    TEST_ASSERT_EQUAL_UINT(whole, IDEMIP_DNS_IO(work_a)->len);
 
     // A message too short to be a response is refused, and still reports its octets.
     (void)w16(g_tcp, 0u, 5u);
     deliver_tcp(work_a, 7u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_size_t(7u, IDEMIP_DNS_IO(work_a)->len);
+    TEST_ASSERT_EQUAL_UINT(7u, IDEMIP_DNS_IO(work_a)->len);
 }
 
 // RFC 1035 sec 4.2.1 restricts a UDP message to 512 octets. RFC 2181 sec 9 says that TCP "will permit larger
 // replies". A response past 512 is taken over TCP.
 void test_a_tcp_response_may_be_larger_than_512_octets(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
     truncate_it(work_a);
     put_on_the_wire(work_a, slot);
 
     (void)good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
-    const size_t big = sizeof g_msg;
+    const embed_word big = EMBED_SIZEOF(g_msg);
     TEST_ASSERT_TRUE(big > IDEMIP_DNS_MSG_MAX);
     deliver_tcp(work_a, frame_tcp(big));
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status, "a 600-octet TCP response was refused");
@@ -2306,22 +2309,22 @@ void test_a_tcp_response_may_be_larger_than_512_octets(void)
 // address of a server". The question stays on TCP. A buffer short of the length field is ERR.
 void test_a_truncated_response_over_tcp_moves_to_the_next_server(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     server_at(work_a, 1u, g_v4_other);
     put_on_the_wire(work_a, slot);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(g_v4, IDEMIP_DNS_IO(work_a)->dst, 4);
     truncate_it(work_a);
     put_on_the_wire(work_a, slot);
-    const size_t framed = IDEMIP_DNS_IO(work_a)->len;
+    const embed_word framed = IDEMIP_DNS_IO(work_a)->len;
 
-    size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    embed_word len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
     (void)w16(g_msg, IDEMIP_DNS_HDR_OFF_FLAGS,
-              (uint16_t)(IDEMIP_DNS_FLAG_QR | IDEMIP_DNS_FLAG_RD | IDEMIP_DNS_FLAG_TC));
+              (embed_u16)(IDEMIP_DNS_FLAG_QR | IDEMIP_DNS_FLAG_RD | IDEMIP_DNS_FLAG_TC));
     deliver_tcp(work_a, frame_tcp(len));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
 
     IDEMIP_DNS_IO(work_a)->build_args.out = g_out;
-    IDEMIP_DNS_IO(work_a)->build_args.cap = framed - 1u;
+    IDEMIP_DNS_IO(work_a)->build_args.cap = (embed_word)((embed_word)framed - 1u);
     IDEMIP_DNS_IO(work_a)->build_args.query = slot;
     Dns.build(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status, "a buffer short of the frame took it");
@@ -2336,11 +2339,11 @@ void test_a_truncated_response_over_tcp_moves_to_the_next_server(void)
 // nothing is cached.
 void test_a_response_with_no_record_of_the_type_retires_the_question(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
 
-    mhdr(XID, (uint16_t)(IDEMIP_DNS_FLAG_QR | IDEMIP_DNS_FLAG_RD), 1u, 0u);
-    size_t at = wname(g_msg, IDEMIP_DNS_HDR_LEN, NAME);
+    mhdr(XID, (embed_u16)(IDEMIP_DNS_FLAG_QR | IDEMIP_DNS_FLAG_RD), 1u, 0u);
+    embed_word at = wname(g_msg, IDEMIP_DNS_HDR_LEN, NAME);
     at = w16(g_msg, at, IDEMIP_DNS_TYPE_A);
     at = w16(g_msg, at, IDEMIP_DNS_CLASS_IN);
 
@@ -2361,9 +2364,9 @@ void test_a_response_with_no_record_of_the_type_retires_the_question(void)
 void test_a_lookup_gives_the_slot_of_an_answer_back(void)
 {
     static const char *const names[] = {"a.example", "b.example", "c.example", "d.example", "e.example", "f.example"};
-    for (size_t i = 0u; i < sizeof names / sizeof names[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(names) / EMBED_SIZEOF(names[0]); i++)
     {
-        const uint8_t slot = ask(work_a, names[i], IDEMIP_DNS_TYPE_A);
+        const embed_u8 slot = ask(work_a, names[i], IDEMIP_DNS_TYPE_A);
         put_on_the_wire(work_a, slot);
         deliver_ok(work_a, good_response(names[i], IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u));
         look(work_a, names[i], IDEMIP_DNS_TYPE_A);
@@ -2375,7 +2378,7 @@ void test_a_lookup_gives_the_slot_of_an_answer_back(void)
 // again.
 void test_a_late_lookup_of_an_old_answer_asks_again(void)
 {
-    const uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    const embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
     deliver_ok(work_a, good_response(NAME, IDEMIP_DNS_TYPE_A, 1u, g_ans4, 4u));
     g_now_ms += 1000u;
@@ -2385,7 +2388,7 @@ void test_a_late_lookup_of_an_old_answer_asks_again(void)
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_DNS_QUERIES, IDEMIP_DNS_IO(work_a)->query);
 }
 
-static uint32_t until(uint32_t now_ms)
+static embed_u32 until(embed_u32 now_ms)
 {
     IDEMIP_DNS_IO(work_a)->now_ms = now_ms;
     Dns.wait(work_a);
@@ -2399,9 +2402,9 @@ void test_the_wait_ends_when_a_question_moves(void)
     bind_ok(work_a, &g_cfg);
     TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, until(0u));
     IDEMIP_DNS_IO(work_a)->query_args =
-        (DnsQueryArgs){.name = NAME, .type = IDEMIP_DNS_TYPE_A, .xid = (uint16_t)XID, .src_port = (uint16_t)SPORT};
+        (DnsQueryArgs){.name = NAME, .type = IDEMIP_DNS_TYPE_A, .xid = (embed_u16)XID, .src_port = (embed_u16)SPORT};
     Dns.query(work_a);
-    const uint8_t slot = IDEMIP_DNS_IO(work_a)->query;
+    const embed_u8 slot = IDEMIP_DNS_IO(work_a)->query;
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(IDEMIP_TIMEOUT_FOREVER, until(0u), "the question has no server");
     server_at(work_a, 0u, g_v4);
     TEST_ASSERT_EQUAL_UINT32(0u, until(0u));
@@ -2415,7 +2418,7 @@ void test_the_wait_ends_when_a_question_moves(void)
 // no change.
 void test_a_question_over_tcp_waits_for_room(void)
 {
-    const uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    const embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     DnsIo *const io = IDEMIP_DNS_IO(work_a);
     io->tcp_busy = EMBED_TRUE;
     TEST_ASSERT_EQUAL_UINT32(0u, until(0u));
@@ -2423,7 +2426,7 @@ void test_a_question_over_tcp_waits_for_room(void)
     truncate_it(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, until(0u));
-    io->build_args = (DnsBuildArgs){.out = g_out, .cap = sizeof g_out, .query = slot};
+    io->build_args = (DnsBuildArgs){.out = g_out, .cap = EMBED_SIZEOF(g_out), .query = slot};
     Dns.build(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, io->status);
     io->tcp_busy = EMBED_FALSE;
@@ -2435,7 +2438,7 @@ void test_a_question_over_tcp_waits_for_room(void)
 // A try that had no use moves the question at once.
 void test_a_try_that_fails_goes_to_the_next_server(void)
 {
-    const uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    const embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     server_at(work_a, 1u, g_v4_other);
     IDEMIP_DNS_IO(work_a)->cancel_args.query = slot;
     Dns.fail(work_a);
@@ -2446,7 +2449,7 @@ void test_a_try_that_fails_goes_to_the_next_server(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
     put_on_the_wire(work_a, slot);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(g_v4_other, IDEMIP_DNS_IO(work_a)->dst, 4);
-    IDEMIP_DNS_IO(work_a)->cancel_args.query = (uint8_t)IDEMIP_DNS_QUERIES;
+    IDEMIP_DNS_IO(work_a)->cancel_args.query = (embed_u8)IDEMIP_DNS_QUERIES;
     Dns.fail(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
 }
@@ -2458,9 +2461,9 @@ void test_the_first_server_has_each_question(void)
     static const char *const names[] = {"a.example", "b.example", "c.example"};
     (void)ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     server_at(work_a, 1u, g_v4_other);
-    for (size_t i = 0u; i < 2u; i++)
+    for (embed_word i = 0u; i < 2u; i++)
     {
-        const uint8_t slot = ask(work_a, names[i], IDEMIP_DNS_TYPE_A);
+        const embed_u8 slot = ask(work_a, names[i], IDEMIP_DNS_TYPE_A);
         put_on_the_wire(work_a, slot);
         TEST_ASSERT_EQUAL_UINT8_ARRAY(g_v4, IDEMIP_DNS_IO(work_a)->dst, 4);
     }
@@ -2469,11 +2472,11 @@ void test_the_first_server_has_each_question(void)
 // A question that is out when its server goes has no answer from there, and it goes to a server that comes.
 void test_a_table_with_no_server_keeps_the_questions(void)
 {
-    const uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    const embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
     Dns.forget_servers(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
-    const size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    const embed_word len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
     deliver_ok(work_a, len);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status, "the server is not one of this host");
     g_now_ms += IDEMIP_DNS_RETRY_MS;
@@ -2492,14 +2495,14 @@ void test_a_table_with_no_server_keeps_the_questions(void)
 // a UDP response of no more than that.
 void test_a_question_without_an_opt_record_takes_512_octets_at_most(void)
 {
-    const uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    const embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
     drop_opt(work_a, slot);
-    TEST_ASSERT_EQUAL_size_t(OFF_QTYPE + IDEMIP_DNS_QFIXED_LEN, IDEMIP_DNS_IO(work_a)->len);
+    TEST_ASSERT_EQUAL_UINT(OFF_QTYPE + IDEMIP_DNS_QFIXED_LEN, IDEMIP_DNS_IO(work_a)->len);
     TEST_ASSERT_EQUAL_UINT16(
-        0u, (uint16_t)((g_out[IDEMIP_DNS_HDR_OFF_ARCOUNT] << 8) | g_out[IDEMIP_DNS_HDR_OFF_ARCOUNT + 1u]));
+        0u, (embed_u16)((g_out[IDEMIP_DNS_HDR_OFF_ARCOUNT] << 8) | g_out[IDEMIP_DNS_HDR_OFF_ARCOUNT + 1u]));
 
-    const size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    const embed_word len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
     deliver_ok(work_a, IDEMIP_DNS_MSG_MAX + 1u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status, "a plain question took 513 octets");
     deliver_ok(work_a, len);
@@ -2511,31 +2514,31 @@ void test_a_question_without_an_opt_record_takes_512_octets_at_most(void)
 #if IDEMIP_ENABLE_DNS_EDNS
 
 // The question about NAME with an OPT record, on the wire to g_v4 and g_v4_other.
-static uint8_t ask_edns(uint8_t *w)
+static embed_u8 ask_edns(embed_u8 *w)
 {
     bind_ok(w, &g_cfg);
     server_at(w, 0u, g_v4);
     server_at(w, 1u, g_v4_other);
     IDEMIP_DNS_IO(w)->query_args.name = NAME;
     IDEMIP_DNS_IO(w)->query_args.type = IDEMIP_DNS_TYPE_A;
-    IDEMIP_DNS_IO(w)->query_args.xid = (uint16_t)XID;
-    IDEMIP_DNS_IO(w)->query_args.src_port = (uint16_t)SPORT;
+    IDEMIP_DNS_IO(w)->query_args.xid = (embed_u16)XID;
+    IDEMIP_DNS_IO(w)->query_args.src_port = (embed_u16)SPORT;
     Dns.query(w);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(w)->status);
-    const uint8_t slot = IDEMIP_DNS_IO(w)->query;
+    const embed_u8 slot = IDEMIP_DNS_IO(w)->query;
     put_on_the_wire(w, slot);
     return slot;
 }
 
 // RFC 6891 sec 6.1.2: an OPT record, NAME "MUST be 0 (root domain)", CLASS the payload size, TTL the
 // extended RCODE and flags, and no options.
-static size_t wopt(uint8_t *p, size_t at, uint16_t size, uint32_t ttl)
+static embed_word wopt(embed_u8 *p, embed_word at, embed_u16 size, embed_u32 ttl)
 {
     p[at] = 0u;
-    return wrr(p, at + 1u, IDEMIP_DNS_TYPE_OPT, size, ttl, NULL, 0u);
+    return wrr(p, at + 1u, IDEMIP_DNS_TYPE_OPT, size, ttl, EMBED_NULL, 0u);
 }
 
-static void counts(uint16_t ns, uint16_t ar)
+static void counts(embed_u16 ns, embed_u16 ar)
 {
     (void)w16(g_msg, IDEMIP_DNS_HDR_OFF_NSCOUNT, ns);
     (void)w16(g_msg, IDEMIP_DNS_HDR_OFF_ARCOUNT, ar);
@@ -2556,19 +2559,19 @@ static void counts(uint16_t ns, uint16_t ar)
 void test_a_question_carries_an_opt_record(void)
 {
     (void)ask_edns(work_a);
-    const size_t q = IDEMIP_DNS_HDR_LEN + 13u + IDEMIP_DNS_QFIXED_LEN;
+    const embed_word q = IDEMIP_DNS_HDR_LEN + 13u + IDEMIP_DNS_QFIXED_LEN;
     TEST_ASSERT_TRUE(IDEMIP_DNS_IO(work_a)->edns);
-    TEST_ASSERT_EQUAL_size_t(q + IDEMIP_DNS_OPT_LEN, IDEMIP_DNS_IO(work_a)->len);
+    TEST_ASSERT_EQUAL_UINT(q + IDEMIP_DNS_OPT_LEN, IDEMIP_DNS_IO(work_a)->len);
     TEST_ASSERT_EQUAL_UINT16(
-        1u, (uint16_t)((g_out[IDEMIP_DNS_HDR_OFF_ARCOUNT] << 8) | g_out[IDEMIP_DNS_HDR_OFF_ARCOUNT + 1u]));
+        1u, (embed_u16)((g_out[IDEMIP_DNS_HDR_OFF_ARCOUNT] << 8) | g_out[IDEMIP_DNS_HDR_OFF_ARCOUNT + 1u]));
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0u, g_out[q], "the OPT owner is not the root");
-    TEST_ASSERT_EQUAL_UINT16(IDEMIP_DNS_TYPE_OPT, (uint16_t)((g_out[q + 1u] << 8) | g_out[q + 2u]));
-    TEST_ASSERT_EQUAL_UINT16(IDEMIP_DNS_EDNS_UDP_SIZE, (uint16_t)((g_out[q + 3u] << 8) | g_out[q + 4u]));
-    const uint8_t zero[6] = {0u, 0u, 0u, 0u, 0u, 0u};
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_DNS_TYPE_OPT, (embed_u16)((g_out[q + 1u] << 8) | g_out[q + 2u]));
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_DNS_EDNS_UDP_SIZE, (embed_u16)((g_out[q + 3u] << 8) | g_out[q + 4u]));
+    const embed_u8 zero[6] = {0u, 0u, 0u, 0u, 0u, 0u};
     TEST_ASSERT_EQUAL_UINT8_ARRAY_MESSAGE(zero, g_out + q + 5u, 6u, "the TTL or RDLEN is not zero");
 
     // A server may answer without one, and the answer stands.
-    size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    embed_word len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
     deliver_ok(work_a, len);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
     TEST_ASSERT_FALSE(IDEMIP_DNS_IO(work_a)->edns);
@@ -2583,16 +2586,16 @@ void test_a_question_carries_an_opt_record(void)
 void test_a_response_with_an_opt_record_is_read_and_may_pass_512_octets(void)
 {
     (void)ask_edns(work_a);
-    size_t at = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
-    const uint8_t ns_rd[2] = {(uint8_t)(IDEMIP_DNS_LABEL_PTR | 0u), (uint8_t)OFF_COM};
-    at = wptr(g_msg, at, (uint16_t)OFF_COM);
-    at = wrr(g_msg, at, IDEMIP_DNS_TYPE_NS, IDEMIP_DNS_CLASS_IN, 300u, ns_rd, sizeof ns_rd);
-    at = wptr(g_msg, at, (uint16_t)OFF_QNAME);
+    embed_word at = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    const embed_u8 ns_rd[2] = {(embed_u8)(IDEMIP_DNS_LABEL_PTR | 0u), (embed_u8)OFF_COM};
+    at = wptr(g_msg, at, (embed_u16)OFF_COM);
+    at = wrr(g_msg, at, IDEMIP_DNS_TYPE_NS, IDEMIP_DNS_CLASS_IN, 300u, ns_rd, EMBED_SIZEOF(ns_rd));
+    at = wptr(g_msg, at, (embed_u16)OFF_QNAME);
     at = wrr(g_msg, at, IDEMIP_DNS_TYPE_A, IDEMIP_DNS_CLASS_IN, 300u, g_v4_other, 4u);
     (void)wopt(g_msg, at, 4096u, 0u);
     counts(1u, 2u);
 
-    deliver_ok(work_a, sizeof g_msg);
+    deliver_ok(work_a, EMBED_SIZEOF(g_msg));
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status, "a 600-octet EDNS response was refused");
     TEST_ASSERT_TRUE(IDEMIP_DNS_IO(work_a)->edns);
     TEST_ASSERT_EQUAL_UINT16(0u, IDEMIP_DNS_IO(work_a)->rcode);
@@ -2601,11 +2604,11 @@ void test_a_response_with_an_opt_record_is_read_and_may_pass_512_octets(void)
     // One octet past the advertised size, the response is refused.
     Dns.clear(work_a);
     (void)ask_edns(work_a);
-    static uint8_t big[IDEMIP_DNS_EDNS_UDP_SIZE + 1u];
+    static embed_u8 big[IDEMIP_DNS_EDNS_UDP_SIZE + 1u];
     (void)good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = big, .at = g_msg, .size = sizeof g_msg);
-    IDEMIP_DNS_IO(work_a)->input_args =
-        (DnsInputArgs){.msg = big, .len = sizeof big, .src = g_v4, .src_port = IDEMIP_DNS_PORT, .dst_port = SPORT};
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = big, .at = g_msg, .size = EMBED_SIZEOF(g_msg));
+    IDEMIP_DNS_IO(work_a)->input_args = (DnsInputArgs){
+        .msg = big, .len = EMBED_SIZEOF(big), .src = g_v4, .src_port = IDEMIP_DNS_PORT, .dst_port = SPORT};
     IDEMIP_DNS_IO(work_a)->now_ms = g_now_ms;
     Dns.input(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status,
@@ -2619,7 +2622,7 @@ void test_the_extended_rcode_stands_above_the_four_header_bits(void)
 {
     (void)ask_edns(work_a);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(g_v4, IDEMIP_DNS_IO(work_a)->dst, 4);
-    size_t at = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    embed_word at = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
     (void)wopt(g_msg, at, 4096u, 0x01000000u);
     counts(0u, 1u);
     deliver_ok(work_a, at + IDEMIP_DNS_OPT_LEN);
@@ -2631,7 +2634,7 @@ void test_the_extended_rcode_stands_above_the_four_header_bits(void)
 
     at = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
     (void)w16(g_msg, IDEMIP_DNS_HDR_OFF_FLAGS,
-              (uint16_t)(IDEMIP_DNS_FLAG_QR | IDEMIP_DNS_FLAG_RD | IDEMIP_DNS_RCODE_NAME_ERR));
+              (embed_u16)(IDEMIP_DNS_FLAG_QR | IDEMIP_DNS_FLAG_RD | IDEMIP_DNS_RCODE_NAME_ERR));
     (void)wopt(g_msg, at, 4096u, 0u);
     counts(0u, 1u);
     deliver(work_a, at + IDEMIP_DNS_OPT_LEN, g_v4_other, IDEMIP_DNS_PORT, SPORT);
@@ -2651,10 +2654,10 @@ void test_the_extended_rcode_stands_above_the_four_header_bits(void)
 // RFC 6891 sec 7: "fall back gracefully to unextended DNS when needed."
 void test_a_formerr_without_an_opt_record_sends_the_question_again_without_one(void)
 {
-    const uint8_t slot = ask_edns(work_a);
-    size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    const embed_u8 slot = ask_edns(work_a);
+    embed_word len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
     (void)w16(g_msg, IDEMIP_DNS_HDR_OFF_FLAGS,
-              (uint16_t)(IDEMIP_DNS_FLAG_QR | IDEMIP_DNS_FLAG_RD | IDEMIP_DNS_RCODE_FORMAT_ERR));
+              (embed_u16)(IDEMIP_DNS_FLAG_QR | IDEMIP_DNS_FLAG_RD | IDEMIP_DNS_RCODE_FORMAT_ERR));
     deliver_ok(work_a, len);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_DNS_RCODE_FORMAT_ERR, IDEMIP_DNS_IO(work_a)->rcode);
@@ -2664,7 +2667,7 @@ void test_a_formerr_without_an_opt_record_sends_the_question_again_without_one(v
     TEST_ASSERT_EQUAL_UINT8_ARRAY_MESSAGE(g_v4, IDEMIP_DNS_IO(work_a)->dst, 4, "the fallback went to another server");
 
     len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
-    deliver_ok(work_a, sizeof g_msg);
+    deliver_ok(work_a, EMBED_SIZEOF(g_msg));
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status,
                                   "a question without an OPT record took 600 octets");
     deliver_ok(work_a, len);
@@ -2672,10 +2675,10 @@ void test_a_formerr_without_an_opt_record_sends_the_question_again_without_one(v
     TEST_ASSERT_EQUAL_UINT8_ARRAY(g_ans4, IDEMIP_DNS_IO(work_a)->addr, 4);
 
     Dns.clear(work_a);
-    const uint8_t again = ask_edns(work_a);
-    size_t at = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    const embed_u8 again = ask_edns(work_a);
+    embed_word at = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
     (void)w16(g_msg, IDEMIP_DNS_HDR_OFF_FLAGS,
-              (uint16_t)(IDEMIP_DNS_FLAG_QR | IDEMIP_DNS_FLAG_RD | IDEMIP_DNS_RCODE_FORMAT_ERR));
+              (embed_u16)(IDEMIP_DNS_FLAG_QR | IDEMIP_DNS_FLAG_RD | IDEMIP_DNS_RCODE_FORMAT_ERR));
     (void)wopt(g_msg, at, 4096u, 0u);
     counts(0u, 1u);
     deliver_ok(work_a, at + IDEMIP_DNS_OPT_LEN);
@@ -2690,19 +2693,19 @@ void test_a_formerr_without_an_opt_record_sends_the_question_again_without_one(v
 // the root (sec 6.1.2), or a record that runs past the message.
 void test_a_malformed_opt_record_is_refused(void)
 {
-    const uint8_t slot = ask_edns(work_a);
-    size_t base = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    const embed_u8 slot = ask_edns(work_a);
+    embed_word base = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
 
-    size_t at = wopt(g_msg, base, 4096u, 0u);
+    embed_word at = wopt(g_msg, base, 4096u, 0u);
     at = wopt(g_msg, at, 4096u, 0u);
     counts(0u, 2u);
     deliver_ok(work_a, at);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status, "two OPT records were taken");
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_DNS_QUERIES, IDEMIP_DNS_IO(work_a)->query);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_DNS_QUERIES, IDEMIP_DNS_IO(work_a)->query);
 
     base = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
-    at = wptr(g_msg, base, (uint16_t)OFF_QNAME);
-    at = wrr(g_msg, at, IDEMIP_DNS_TYPE_OPT, 4096u, 0u, NULL, 0u);
+    at = wptr(g_msg, base, (embed_u16)OFF_QNAME);
+    at = wrr(g_msg, at, IDEMIP_DNS_TYPE_OPT, 4096u, 0u, EMBED_NULL, 0u);
     counts(0u, 1u);
     deliver_ok(work_a, at);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status, "an OPT record off the root was taken");
@@ -2726,7 +2729,11 @@ void test_a_malformed_opt_record_is_refused(void)
     deliver_ok(work_a, base + 5u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
     at = wopt(g_msg, base, 4096u, 0u);
-    (void)w16(g_msg, at - 2u, 4u);
+    (void)w16(g_msg, (embed_word)(at - 2u), 4u);
+    deliver_ok(work_a, at);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
+    // With a word of 16 bits, the end of this RDATA is not a number of the word.
+    (void)w16(g_msg, (embed_word)(at - 2u), 0xFFFFu);
     deliver_ok(work_a, at);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
 
@@ -2758,7 +2765,7 @@ void test_a_malformed_opt_record_is_refused(void)
 void test_a_question_sent_before_the_first_tick_is_not_already_overdue(void)
 {
     g_now_ms = DNS_TEST_BOOT_MS;
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
 
     // A hundred milliseconds later, well inside the retry interval. Nothing is due.
@@ -2767,9 +2774,9 @@ void test_a_question_sent_before_the_first_tick_is_not_already_overdue(void)
     // build is ERR unless the slot is IDEMIP_DNS_QUERY_NEW, so a question still on the wire refuses
     // it and one the sweep retried takes it.
     IDEMIP_DNS_IO(work_a)->build_args.out = g_out;
-    IDEMIP_DNS_IO(work_a)->build_args.cap = sizeof g_out;
+    IDEMIP_DNS_IO(work_a)->build_args.cap = EMBED_SIZEOF(g_out);
     IDEMIP_DNS_IO(work_a)->build_args.query = slot;
-    IDEMIP_DNS_IO(work_a)->build_args.src = NULL;
+    IDEMIP_DNS_IO(work_a)->build_args.src = EMBED_NULL;
     IDEMIP_DNS_IO(work_a)->now_ms = g_now_ms;
     Dns.build(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status,
@@ -2779,14 +2786,14 @@ void test_a_question_sent_before_the_first_tick_is_not_already_overdue(void)
 
 void test_an_answer_cached_before_the_first_tick_keeps_its_ttl(void)
 {
-    const uint8_t a[4] = {203u, 0u, 113u, 7u};
+    const embed_u8 a[4] = {203u, 0u, 113u, 7u};
 
     g_now_ms = DNS_TEST_BOOT_MS;
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
 
     // An hour to live, which is one second longer than the host has been up.
-    size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 3600u, a, sizeof a);
+    embed_word len = good_response(NAME, IDEMIP_DNS_TYPE_A, 3600u, a, EMBED_SIZEOF(a));
     deliver_ok(work_a, len);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
 
@@ -2796,7 +2803,7 @@ void test_an_answer_cached_before_the_first_tick_keeps_its_ttl(void)
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status,
                                   "an answer with an hour to live was swept 100 ms after it arrived: "
                                   "the TTL was stamped against a clock at zero");
-    TEST_ASSERT_EQUAL_UINT8_ARRAY(a, IDEMIP_DNS_IO(work_a)->addr, sizeof a);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(a, IDEMIP_DNS_IO(work_a)->addr, EMBED_SIZEOF(a));
 }
 
 // RFC 1035 sec 4.2.1: "The client should try other servers and server addresses before repeating a
@@ -2808,10 +2815,10 @@ void test_a_timed_out_question_goes_to_the_other_server_first(void)
     server_at(work_a, 1u, g_v4_other);
     IDEMIP_DNS_IO(work_a)->query_args.name = NAME;
     IDEMIP_DNS_IO(work_a)->query_args.type = IDEMIP_DNS_TYPE_A;
-    IDEMIP_DNS_IO(work_a)->query_args.xid = (uint16_t)XID;
-    IDEMIP_DNS_IO(work_a)->query_args.src_port = (uint16_t)SPORT;
+    IDEMIP_DNS_IO(work_a)->query_args.xid = (embed_u16)XID;
+    IDEMIP_DNS_IO(work_a)->query_args.src_port = (embed_u16)SPORT;
     Dns.query(work_a);
-    uint8_t slot = IDEMIP_DNS_IO(work_a)->query;
+    embed_u8 slot = IDEMIP_DNS_IO(work_a)->query;
 
     put_on_the_wire(work_a, slot);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(g_v4, IDEMIP_DNS_IO(work_a)->dst, 4);
@@ -2819,7 +2826,7 @@ void test_a_timed_out_question_goes_to_the_other_server_first(void)
     // A sweep before the deadline changes nothing, so the question is still on the wire.
     run_tick(work_a, IDEMIP_DNS_RETRY_MS - 1u);
     IDEMIP_DNS_IO(work_a)->build_args.out = g_out;
-    IDEMIP_DNS_IO(work_a)->build_args.cap = sizeof g_out;
+    IDEMIP_DNS_IO(work_a)->build_args.cap = EMBED_SIZEOF(g_out);
     IDEMIP_DNS_IO(work_a)->build_args.query = slot;
     Dns.build(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
@@ -2841,25 +2848,25 @@ void test_a_timed_out_question_goes_to_the_other_server_first(void)
 // RFC 1035 sec 7.1: "The amount of work which a resolver will do in response to a client request must be limited"
 void test_the_retries_run_out(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
-    uint32_t now = 0;
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u32 now = 0;
     // RFC 1123 sec 6.1.3.3 (5) backs the interval off per try, so the clock follows the deadline the
     // send stamped rather than a flat step.
-    uint32_t wait = (uint32_t)IDEMIP_DNS_RETRY_MS;
+    embed_u32 wait = (embed_u32)IDEMIP_DNS_RETRY_MS;
     for (unsigned k = 0; k < g_cfg.retries; k++)
     {
         put_on_the_wire(work_a, slot);
         now += wait;
         run_tick(work_a, now);
-        if (wait < (uint32_t)IDEMIP_DNS_RETRY_MAX_MS)
+        if (wait < (embed_u32)IDEMIP_DNS_RETRY_MAX_MS)
         {
             wait <<= 1;
         }
     }
     IDEMIP_DNS_IO(work_a)->build_args.out = g_out;
-    IDEMIP_DNS_IO(work_a)->build_args.cap = sizeof g_out;
+    IDEMIP_DNS_IO(work_a)->build_args.cap = EMBED_SIZEOF(g_out);
     IDEMIP_DNS_IO(work_a)->build_args.query = slot;
-    IDEMIP_DNS_IO(work_a)->build_args.src = NULL;
+    IDEMIP_DNS_IO(work_a)->build_args.src = EMBED_NULL;
     Dns.build(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status, "a question outlived its retries");
 
@@ -2883,32 +2890,32 @@ void test_the_retries_run_out(void)
 // communication bandwidth,"
 void test_the_retry_interval_backs_off(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
 
     // The first send is armed at the lower bound.
     put_on_the_wire(work_a, slot);
-    run_tick(work_a, (uint32_t)IDEMIP_DNS_RETRY_MS - 1u);
+    run_tick(work_a, (embed_u32)IDEMIP_DNS_RETRY_MS - 1u);
     IDEMIP_DNS_IO(work_a)->build_args.query = slot;
     IDEMIP_DNS_IO(work_a)->build_args.out = g_out;
-    IDEMIP_DNS_IO(work_a)->build_args.cap = sizeof g_out;
-    IDEMIP_DNS_IO(work_a)->build_args.src = NULL;
+    IDEMIP_DNS_IO(work_a)->build_args.cap = EMBED_SIZEOF(g_out);
+    IDEMIP_DNS_IO(work_a)->build_args.src = EMBED_NULL;
     Dns.build(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status, "a re-send went out early");
-    run_tick(work_a, (uint32_t)IDEMIP_DNS_RETRY_MS);
+    run_tick(work_a, (embed_u32)IDEMIP_DNS_RETRY_MS);
 
     // The second is armed at twice it, so a tick one interval on does not release a third.
-    const uint32_t sent = (uint32_t)IDEMIP_DNS_RETRY_MS;
+    const embed_u32 sent = (embed_u32)IDEMIP_DNS_RETRY_MS;
     put_on_the_wire(work_a, slot);
-    run_tick(work_a, sent + (uint32_t)IDEMIP_DNS_RETRY_MS);
+    run_tick(work_a, sent + (embed_u32)IDEMIP_DNS_RETRY_MS);
     IDEMIP_DNS_IO(work_a)->build_args.query = slot;
     IDEMIP_DNS_IO(work_a)->build_args.out = g_out;
-    IDEMIP_DNS_IO(work_a)->build_args.cap = sizeof g_out;
-    IDEMIP_DNS_IO(work_a)->build_args.src = NULL;
+    IDEMIP_DNS_IO(work_a)->build_args.cap = EMBED_SIZEOF(g_out);
+    IDEMIP_DNS_IO(work_a)->build_args.src = EMBED_NULL;
     Dns.build(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status, "the second interval did not double");
 
     // At twice the interval it is due.
-    run_tick(work_a, sent + (2u * (uint32_t)IDEMIP_DNS_RETRY_MS));
+    run_tick(work_a, sent + (2u * (embed_u32)IDEMIP_DNS_RETRY_MS));
     put_on_the_wire(work_a, slot);
 }
 
@@ -2921,7 +2928,7 @@ void test_a_question_name_at_the_wire_bound_is_built_and_one_past_it_is_not(void
     // fifth label is what the two cases differ in. The longest legal is 253 text octets.
     static char fits[IDEMIP_DNS_NAME_TEXT_MAX + 8];
     static char over[IDEMIP_DNS_NAME_TEXT_MAX + 8];
-    size_t at = 0u;
+    embed_word at = 0u;
     for (int lab = 0; lab < 3; lab++)
     {
         for (int i = 0; i < 63; i++)
@@ -2939,18 +2946,18 @@ void test_a_question_name_at_the_wire_bound_is_built_and_one_past_it_is_not(void
     over[at] = 'a'; // one octet more, and the wire form is 256
     over[at + 1u] = '\0';
 
-    uint8_t slot = ask(work_a, fits, IDEMIP_DNS_TYPE_A);
-    mmgr_buf_zero(g_out, sizeof g_out);
+    embed_u8 slot = ask(work_a, fits, IDEMIP_DNS_TYPE_A);
+    mmgr_buf_zero(g_out, EMBED_SIZEOF(g_out));
     IDEMIP_DNS_IO(work_a)->build_args.query = slot;
     IDEMIP_DNS_IO(work_a)->build_args.out = g_out;
-    IDEMIP_DNS_IO(work_a)->build_args.cap = sizeof g_out;
-    IDEMIP_DNS_IO(work_a)->build_args.src = NULL;
+    IDEMIP_DNS_IO(work_a)->build_args.cap = EMBED_SIZEOF(g_out);
+    IDEMIP_DNS_IO(work_a)->build_args.src = EMBED_NULL;
     IDEMIP_DNS_IO(work_a)->now_ms = g_now_ms;
     Dns.build(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status, "a name at the bound was refused");
-    TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_DNS_HDR_LEN + (size_t)IDEMIP_DNS_NAME_WIRE_MAX +
-                                 (size_t)IDEMIP_DNS_QFIXED_LEN + OPT_TAIL,
-                             IDEMIP_DNS_IO(work_a)->len);
+    TEST_ASSERT_EQUAL_UINT((embed_word)IDEMIP_DNS_HDR_LEN + (embed_word)IDEMIP_DNS_NAME_WIRE_MAX +
+                               (embed_word)IDEMIP_DNS_QFIXED_LEN + OPT_TAIL,
+                           IDEMIP_DNS_IO(work_a)->len);
 
     // One octet more and there is no question to register: the name is measured where it is taken in,
     // so nothing past the bound ever reaches a slot to be built from.
@@ -2959,8 +2966,8 @@ void test_a_question_name_at_the_wire_bound_is_built_and_one_past_it_is_not(void
     server_at(work_a, 0u, g_v4);
     IDEMIP_DNS_IO(work_a)->query_args.name = over;
     IDEMIP_DNS_IO(work_a)->query_args.type = IDEMIP_DNS_TYPE_A;
-    IDEMIP_DNS_IO(work_a)->query_args.xid = (uint16_t)XID;
-    IDEMIP_DNS_IO(work_a)->query_args.src_port = (uint16_t)SPORT;
+    IDEMIP_DNS_IO(work_a)->query_args.xid = (embed_u16)XID;
+    IDEMIP_DNS_IO(work_a)->query_args.src_port = (embed_u16)SPORT;
     Dns.query(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status, "a name past the bound was registered");
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_DNS_QUERIES, IDEMIP_DNS_IO(work_a)->query);
@@ -2970,12 +2977,12 @@ void test_a_question_name_at_the_wire_bound_is_built_and_one_past_it_is_not(void
 // writing what does fit: sec 4.1.2's QNAME and the QTYPE and QCLASS behind it are one question.
 void test_a_build_with_no_room_for_the_question_writes_nothing(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
-    fill_bytes(g_out, 0xEE, sizeof g_out);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    fill_bytes(g_out, 0xEE, EMBED_SIZEOF(g_out));
     IDEMIP_DNS_IO(work_a)->build_args.query = slot;
     IDEMIP_DNS_IO(work_a)->build_args.out = g_out;
-    IDEMIP_DNS_IO(work_a)->build_args.cap = (size_t)IDEMIP_DNS_HDR_LEN;
-    IDEMIP_DNS_IO(work_a)->build_args.src = NULL;
+    IDEMIP_DNS_IO(work_a)->build_args.cap = (embed_word)IDEMIP_DNS_HDR_LEN;
+    IDEMIP_DNS_IO(work_a)->build_args.src = EMBED_NULL;
     IDEMIP_DNS_IO(work_a)->now_ms = g_now_ms;
     Dns.build(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status, "a question was written past the cap");
@@ -2988,28 +2995,28 @@ void test_a_build_with_no_room_for_the_question_writes_nothing(void)
 // written to the wire as the same octets.
 void test_a_name_written_with_its_root_separator_builds_the_same_question(void)
 {
-    uint8_t slot = ask(work_a, NAME ".", IDEMIP_DNS_TYPE_A);
-    mmgr_buf_zero(g_out, sizeof g_out);
+    embed_u8 slot = ask(work_a, NAME ".", IDEMIP_DNS_TYPE_A);
+    mmgr_buf_zero(g_out, EMBED_SIZEOF(g_out));
     IDEMIP_DNS_IO(work_a)->build_args.query = slot;
     IDEMIP_DNS_IO(work_a)->build_args.out = g_out;
-    IDEMIP_DNS_IO(work_a)->build_args.cap = sizeof g_out;
-    IDEMIP_DNS_IO(work_a)->build_args.src = NULL;
+    IDEMIP_DNS_IO(work_a)->build_args.cap = EMBED_SIZEOF(g_out);
+    IDEMIP_DNS_IO(work_a)->build_args.src = EMBED_NULL;
     IDEMIP_DNS_IO(work_a)->now_ms = g_now_ms;
     Dns.build(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
 
-    static uint8_t expect[64];
-    const size_t end = wname(expect, 0u, NAME);
+    static embed_u8 expect[64];
+    const embed_word end = wname(expect, 0u, NAME);
     TEST_ASSERT_EQUAL_MEMORY_MESSAGE(expect, g_out + IDEMIP_DNS_HDR_LEN, end,
                                      "the trailing separator was written as a label of its own");
-    TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_DNS_HDR_LEN + end + (size_t)IDEMIP_DNS_QFIXED_LEN + OPT_TAIL,
-                             IDEMIP_DNS_IO(work_a)->len);
+    TEST_ASSERT_EQUAL_UINT((embed_word)IDEMIP_DNS_HDR_LEN + end + (embed_word)IDEMIP_DNS_QFIXED_LEN + OPT_TAIL,
+                           IDEMIP_DNS_IO(work_a)->len);
 
     // The response's question, written without the separator, still answers it: sec 3.1's root is the
     // zero octet either way, so the two dotted forms encode the same name. The answer is cached under
     // the text the caller registered, which is where a lookup for it finds it.
     (void)good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
-    deliver_ok(work_a, OFF_AN + 2u + (size_t)IDEMIP_DNS_RR_FIXED_LEN + 4u);
+    deliver_ok(work_a, OFF_AN + 2u + (embed_word)IDEMIP_DNS_RR_FIXED_LEN + 4u);
     look(work_a, NAME ".", IDEMIP_DNS_TYPE_A);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status,
                                   "the response's question did not match the name it was asked under");
@@ -3024,9 +3031,9 @@ void test_a_response_from_the_right_server_on_another_port_answers_nothing(void)
     (void)ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, 0u);
     (void)good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
-    const size_t len = OFF_AN + 2u + (size_t)IDEMIP_DNS_RR_FIXED_LEN + 4u;
+    const embed_word len = OFF_AN + 2u + (embed_word)IDEMIP_DNS_RR_FIXED_LEN + 4u;
 
-    deliver(work_a, len, g_v4, (uint16_t)(IDEMIP_DNS_PORT + 1u), SPORT);
+    deliver(work_a, len, g_v4, (embed_u16)(IDEMIP_DNS_PORT + 1u), SPORT);
     look(work_a, NAME, IDEMIP_DNS_TYPE_A);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_DNS_IO(work_a)->status,
                                   "a datagram from another port was taken as the answer");
@@ -3046,8 +3053,8 @@ void test_a_question_whose_name_does_not_encode_the_name_asked_about_answers_not
     static const struct
     {
         int trim;
-        uint8_t at;
-        uint8_t to;
+        embed_u8 at;
+        embed_u8 to;
         const char *why;
     } rows[] = {
         {1, 0u, 0u, "a question whose last label runs past the message answered it"},
@@ -3056,12 +3063,12 @@ void test_a_question_whose_name_does_not_encode_the_name_asked_about_answers_not
         {0, OFF_QNAME, 6u, "a question whose first label ends inside the name's answered it"},
     };
 
-    for (size_t r = 0u; r < (sizeof rows / sizeof rows[0]); r++)
+    for (embed_word r = 0u; r < (EMBED_SIZEOF(rows) / EMBED_SIZEOF(rows[0])); r++)
     {
         Dns.clear(work_a);
         (void)ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
         put_on_the_wire(work_a, 0u);
-        size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+        embed_word len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
         if (rows[r].trim != 0)
         {
             // The message ends inside the last label of the question.
@@ -3102,14 +3109,14 @@ void test_a_full_cache_gives_up_the_answer_closest_to_expiry(void)
 
         IDEMIP_DNS_IO(work_a)->query_args.name = names[i];
         IDEMIP_DNS_IO(work_a)->query_args.type = IDEMIP_DNS_TYPE_A;
-        IDEMIP_DNS_IO(work_a)->query_args.xid = (uint16_t)XID;
-        IDEMIP_DNS_IO(work_a)->query_args.src_port = (uint16_t)SPORT;
+        IDEMIP_DNS_IO(work_a)->query_args.xid = (embed_u16)XID;
+        IDEMIP_DNS_IO(work_a)->query_args.src_port = (embed_u16)SPORT;
         Dns.query(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
-        const uint8_t slot = IDEMIP_DNS_IO(work_a)->query;
+        const embed_u8 slot = IDEMIP_DNS_IO(work_a)->query;
         put_on_the_wire(work_a, slot);
 
-        const size_t len = good_response(names[i], IDEMIP_DNS_TYPE_A, 900u - (uint32_t)(i * 60u), g_ans4, 4u);
+        const embed_word len = good_response(names[i], IDEMIP_DNS_TYPE_A, 900u - (embed_u32)(i * 60u), g_ans4, 4u);
         deliver_ok(work_a, len);
         look(work_a, names[i], IDEMIP_DNS_TYPE_A);
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status, "the answer was not cached");
@@ -3134,7 +3141,7 @@ void test_a_response_ending_before_its_qtype_answers_nothing(void)
     put_on_the_wire(work_a, 0u);
     (void)good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
     // The QNAME ends at OFF_QTYPE; two octets past it is short of the four sec 4.1.2 needs.
-    deliver_ok(work_a, (size_t)OFF_QTYPE + 2u);
+    deliver_ok(work_a, (embed_word)OFF_QTYPE + 2u);
     look(work_a, NAME, IDEMIP_DNS_TYPE_A);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_DNS_IO(work_a)->status,
                                   "a datagram with no room for a QTYPE was taken as the answer");
@@ -3147,18 +3154,18 @@ void test_a_record_whose_rdlength_runs_past_the_message_ends_the_walk(void)
 {
     (void)ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, 0u);
-    size_t len = 0u;
+    embed_word len = 0u;
 #if IDEMIP_ENABLE_DNS_EDNS
     len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
-    (void)w16(g_msg, len - 4u - 2u, 200u);
+    (void)w16(g_msg, (embed_word)(len - 4u - 2u), 200u);
     deliver_ok(work_a, len);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_DNS_QUERIES, IDEMIP_DNS_IO(work_a)->query);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_DNS_QUERIES, IDEMIP_DNS_IO(work_a)->query);
 #endif
 
     drop_opt(work_a, 0u);
     len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
-    (void)w16(g_msg, len - 4u - 2u, 200u); // the RDLENGTH ahead of the four octets of RDATA
+    (void)w16(g_msg, (embed_word)(len - 4u - 2u), 200u); // the RDLENGTH ahead of the four octets of RDATA
     deliver_ok(work_a, len);
     look(work_a, NAME, IDEMIP_DNS_TYPE_A);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_DNS_IO(work_a)->status,
@@ -3178,16 +3185,16 @@ void test_a_record_whose_owner_differs_in_one_character_is_not_an_answer(void)
         (void)ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
         put_on_the_wire(work_a, 0u);
 
-        mhdr(XID, (uint16_t)(IDEMIP_DNS_FLAG_QR | IDEMIP_DNS_FLAG_RD | IDEMIP_DNS_FLAG_RA), 1u, 1u);
-        size_t at = wname(g_msg, IDEMIP_DNS_HDR_LEN, NAME);
+        mhdr(XID, (embed_u16)(IDEMIP_DNS_FLAG_QR | IDEMIP_DNS_FLAG_RD | IDEMIP_DNS_FLAG_RA), 1u, 1u);
+        embed_word at = wname(g_msg, IDEMIP_DNS_HDR_LEN, NAME);
         at = w16(g_msg, at, IDEMIP_DNS_TYPE_A);
         at = w16(g_msg, at, IDEMIP_DNS_CLASS_IN);
         // The owner in full rather than as a pointer, with the same two labels at the same two
         // lengths, and one character of the first either the question's or not.
-        const size_t owner = at;
+        const embed_word owner = at;
         at = wname(g_msg, at, NAME);
-        g_msg[owner + 7u] = (uint8_t)spell[k];
-        const size_t len = wrr(g_msg, at, IDEMIP_DNS_TYPE_A, IDEMIP_DNS_CLASS_IN, 300u, g_ans4, 4u);
+        g_msg[owner + 7u] = (embed_u8)spell[k];
+        const embed_word len = wrr(g_msg, at, IDEMIP_DNS_TYPE_A, IDEMIP_DNS_CLASS_IN, 300u, g_ans4, 4u);
 
         deliver_ok(work_a, len);
         look(work_a, NAME, IDEMIP_DNS_TYPE_A);
@@ -3202,7 +3209,7 @@ void test_a_record_whose_owner_differs_in_one_character_is_not_an_answer(void)
 // went out on it - not a second question and not a second ID.
 void test_a_second_ask_for_a_question_already_on_the_wire_is_the_same_question(void)
 {
-    const uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    const embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
 
     IDEMIP_DNS_IO(work_a)->query_args.name = NAME;
@@ -3212,9 +3219,9 @@ void test_a_second_ask_for_a_question_already_on_the_wire_is_the_same_question(v
     Dns.query(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT8(slot, IDEMIP_DNS_IO(work_a)->query);
-    TEST_ASSERT_EQUAL_UINT16_MESSAGE((uint16_t)XID, IDEMIP_DNS_IO(work_a)->xid,
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE((embed_u16)XID, IDEMIP_DNS_IO(work_a)->xid,
                                      "a second ask drew a second ID for a question already outstanding");
-    TEST_ASSERT_EQUAL_UINT16((uint16_t)SPORT, IDEMIP_DNS_IO(work_a)->src_port);
+    TEST_ASSERT_EQUAL_UINT16((embed_u16)SPORT, IDEMIP_DNS_IO(work_a)->src_port);
 }
 
 // RFC 5452 sec 9.1 lists what a response is matched on. A datagram carrying no message at all is
@@ -3223,16 +3230,16 @@ void test_a_second_ask_for_a_question_already_on_the_wire_is_the_same_question(v
 // address against query source address" with nothing to compare - which is not a mismatch.
 void test_a_response_is_matched_on_the_family_it_arrived_by(void)
 {
-    const uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    const embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire_from(work_a, slot, g_local_a);
-    const size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    const embed_word len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
 
-    IDEMIP_DNS_IO(work_a)->input_args.msg = NULL;
+    IDEMIP_DNS_IO(work_a)->input_args.msg = EMBED_NULL;
     IDEMIP_DNS_IO(work_a)->input_args.len = len;
     IDEMIP_DNS_IO(work_a)->input_args.src = g_v4;
     IDEMIP_DNS_IO(work_a)->input_args.dst = g_local_a;
     IDEMIP_DNS_IO(work_a)->input_args.src_port = IDEMIP_DNS_PORT;
-    IDEMIP_DNS_IO(work_a)->input_args.dst_port = (uint16_t)SPORT;
+    IDEMIP_DNS_IO(work_a)->input_args.dst_port = (embed_u16)SPORT;
     IDEMIP_DNS_IO(work_a)->input_args.ipv6 = EMBED_FALSE;
     IDEMIP_DNS_IO(work_a)->now_ms = g_now_ms;
     Dns.input(work_a);
@@ -3248,7 +3255,7 @@ void test_a_response_is_matched_on_the_family_it_arrived_by(void)
 
     // The same datagram over IPv4 with no destination named is taken: the question recorded the
     // address it went out from, and this caller did not say what the datagram arrived on.
-    deliver(work_a, len, g_v4, IDEMIP_DNS_PORT, (uint16_t)SPORT);
+    deliver(work_a, len, g_v4, IDEMIP_DNS_PORT, (embed_u16)SPORT);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
     TEST_ASSERT_EQUAL_MEMORY(g_ans4, IDEMIP_DNS_IO(work_a)->addr, 4u);
 }
@@ -3259,20 +3266,20 @@ void test_a_response_is_matched_on_the_family_it_arrived_by(void)
 // already found.
 void test_an_alias_with_no_name_and_an_alias_behind_the_address_move_nothing(void)
 {
-    const uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    const embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
 
-    uint8_t alias[32];
-    const size_t alias_len = wname(alias, 0, "canonical.example.com");
-    mhdr((uint16_t)XID, (uint16_t)(IDEMIP_DNS_FLAG_QR | IDEMIP_DNS_FLAG_RD | IDEMIP_DNS_FLAG_RA), 1u, 3u);
-    size_t at = wname(g_msg, IDEMIP_DNS_HDR_LEN, NAME);
+    embed_u8 alias[32];
+    const embed_word alias_len = wname(alias, 0, "canonical.example.com");
+    mhdr((embed_u16)XID, (embed_u16)(IDEMIP_DNS_FLAG_QR | IDEMIP_DNS_FLAG_RD | IDEMIP_DNS_FLAG_RA), 1u, 3u);
+    embed_word at = wname(g_msg, IDEMIP_DNS_HDR_LEN, NAME);
     at = w16(g_msg, at, IDEMIP_DNS_TYPE_A);
     at = w16(g_msg, at, IDEMIP_DNS_CLASS_IN);
-    at = wptr(g_msg, at, (uint16_t)IDEMIP_DNS_HDR_LEN);
+    at = wptr(g_msg, at, (embed_u16)IDEMIP_DNS_HDR_LEN);
     at = wrr(g_msg, at, IDEMIP_DNS_TYPE_CNAME, IDEMIP_DNS_CLASS_IN, 600u, alias, 0u);
-    at = wptr(g_msg, at, (uint16_t)IDEMIP_DNS_HDR_LEN);
+    at = wptr(g_msg, at, (embed_u16)IDEMIP_DNS_HDR_LEN);
     at = wrr(g_msg, at, IDEMIP_DNS_TYPE_A, IDEMIP_DNS_CLASS_IN, 300u, g_ans4, 4u);
-    at = wptr(g_msg, at, (uint16_t)IDEMIP_DNS_HDR_LEN);
+    at = wptr(g_msg, at, (embed_u16)IDEMIP_DNS_HDR_LEN);
     at = wrr(g_msg, at, IDEMIP_DNS_TYPE_CNAME, IDEMIP_DNS_CLASS_IN, 600u, alias, alias_len);
 
     deliver_ok(work_a, at);
@@ -3289,22 +3296,22 @@ void test_an_alias_with_no_name_and_an_alias_behind_the_address_move_nothing(voi
 // the query was intended" then holds every record behind it out: the exchange ends with no address.
 void test_a_record_behind_an_alias_that_names_nothing_readable_is_refused(void)
 {
-    const uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    const embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
 
-    mhdr((uint16_t)XID, (uint16_t)(IDEMIP_DNS_FLAG_QR | IDEMIP_DNS_FLAG_RD | IDEMIP_DNS_FLAG_RA), 1u, 2u);
-    size_t at = wname(g_msg, IDEMIP_DNS_HDR_LEN, NAME);
+    mhdr((embed_u16)XID, (embed_u16)(IDEMIP_DNS_FLAG_QR | IDEMIP_DNS_FLAG_RD | IDEMIP_DNS_FLAG_RA), 1u, 2u);
+    embed_word at = wname(g_msg, IDEMIP_DNS_HDR_LEN, NAME);
     at = w16(g_msg, at, IDEMIP_DNS_TYPE_A);
     at = w16(g_msg, at, IDEMIP_DNS_CLASS_IN);
 
     // The alias RDATA is a pointer at the far end of the message, which is not a prior occurrence of
     // anything and is where the walk over it stops.
-    uint8_t forward[2];
-    forward[0] = (uint8_t)(IDEMIP_DNS_LABEL_PTR | 0x00u);
+    embed_u8 forward[2];
+    forward[0] = (embed_u8)(IDEMIP_DNS_LABEL_PTR | 0x00u);
     forward[1] = 0xFFu;
-    at = wptr(g_msg, at, (uint16_t)IDEMIP_DNS_HDR_LEN);
-    at = wrr(g_msg, at, IDEMIP_DNS_TYPE_CNAME, IDEMIP_DNS_CLASS_IN, 600u, forward, sizeof forward);
-    at = wptr(g_msg, at, (uint16_t)IDEMIP_DNS_HDR_LEN);
+    at = wptr(g_msg, at, (embed_u16)IDEMIP_DNS_HDR_LEN);
+    at = wrr(g_msg, at, IDEMIP_DNS_TYPE_CNAME, IDEMIP_DNS_CLASS_IN, 600u, forward, EMBED_SIZEOF(forward));
+    at = wptr(g_msg, at, (embed_u16)IDEMIP_DNS_HDR_LEN);
     at = wrr(g_msg, at, IDEMIP_DNS_TYPE_A, IDEMIP_DNS_CLASS_IN, 300u, g_ans4, 4u);
 
     deliver_ok(work_a, at);
@@ -3328,14 +3335,14 @@ void test_an_echoed_name_that_stops_short_of_the_question_matches_nothing(void)
     {
         IDEMIP_DNS_IO(work_a)->query_args.name = (k == 0u) ? "examples.com" : "example.com";
         IDEMIP_DNS_IO(work_a)->query_args.type = IDEMIP_DNS_TYPE_A;
-        IDEMIP_DNS_IO(work_a)->query_args.xid = (uint16_t)XID;
-        IDEMIP_DNS_IO(work_a)->query_args.src_port = (uint16_t)SPORT;
+        IDEMIP_DNS_IO(work_a)->query_args.xid = (embed_u16)XID;
+        IDEMIP_DNS_IO(work_a)->query_args.src_port = (embed_u16)SPORT;
         Dns.query(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
         put_on_the_wire(work_a, IDEMIP_DNS_IO(work_a)->query);
     }
 
-    const size_t len = good_response("example", IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    const embed_word len = good_response("example", IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
     deliver_ok(work_a, len);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status,
                                   "an echo of a shorter name answered the question");
@@ -3345,8 +3352,8 @@ void test_an_echoed_name_that_stops_short_of_the_question_matches_nothing(void)
     server_at(work_b, 0u, g_v4);
     IDEMIP_DNS_IO(work_b)->query_args.name = "example.com.";
     IDEMIP_DNS_IO(work_b)->query_args.type = IDEMIP_DNS_TYPE_A;
-    IDEMIP_DNS_IO(work_b)->query_args.xid = (uint16_t)XID;
-    IDEMIP_DNS_IO(work_b)->query_args.src_port = (uint16_t)SPORT;
+    IDEMIP_DNS_IO(work_b)->query_args.xid = (embed_u16)XID;
+    IDEMIP_DNS_IO(work_b)->query_args.src_port = (embed_u16)SPORT;
     Dns.query(work_b);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_b)->status);
     put_on_the_wire(work_b, IDEMIP_DNS_IO(work_b)->query);
@@ -3362,7 +3369,7 @@ void test_an_echoed_name_that_stops_short_of_the_question_matches_nothing(void)
 // cache "should be discarded" once the interval is over, and nothing else is turned out for it.
 void test_a_spent_entry_answers_nothing_and_is_the_slot_the_next_answer_takes(void)
 {
-    const uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    const embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
     deliver_ok(work_a, good_response(NAME, IDEMIP_DNS_TYPE_A, 1u, g_ans4, 4u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
@@ -3379,8 +3386,8 @@ void test_a_spent_entry_answers_nothing_and_is_the_slot_the_next_answer_takes(vo
     // A second name, answered now. It takes the spent slot rather than one holding a live answer.
     IDEMIP_DNS_IO(work_a)->query_args.name = "other.example.com";
     IDEMIP_DNS_IO(work_a)->query_args.type = IDEMIP_DNS_TYPE_A;
-    IDEMIP_DNS_IO(work_a)->query_args.xid = (uint16_t)XID;
-    IDEMIP_DNS_IO(work_a)->query_args.src_port = (uint16_t)SPORT;
+    IDEMIP_DNS_IO(work_a)->query_args.xid = (embed_u16)XID;
+    IDEMIP_DNS_IO(work_a)->query_args.src_port = (embed_u16)SPORT;
     Dns.query(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
     put_on_the_wire(work_a, IDEMIP_DNS_IO(work_a)->query);
@@ -3397,7 +3404,7 @@ void test_a_spent_entry_answers_nothing_and_is_the_slot_the_next_answer_takes(vo
 // is over is not outstanding: sec 9.2's unpredictable ID and port are the ones the new ask names.
 void test_a_question_asked_again_after_its_answer_came_back_is_a_new_question(void)
 {
-    const uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    const embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
     deliver_ok(work_a, good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
@@ -3420,17 +3427,17 @@ void test_a_question_asked_again_after_its_answer_came_back_is_a_new_question(vo
 // address against query source address" against, and is matched on the other tests alone.
 void test_the_source_port_is_matched_and_a_query_with_no_local_address_takes_any_destination(void)
 {
-    const uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    const embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
-    const size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    const embed_word len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
 
-    deliver(work_a, len, g_v4, 5555u, (uint16_t)SPORT);
+    deliver(work_a, len, g_v4, 5555u, (embed_u16)SPORT);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status,
                                   "a datagram from a port the server was not asked on was taken");
 
     // The same datagram from the port the question went to, addressed to an address the question
     // never recorded, is taken: the send above named no source.
-    deliver_to(work_a, len, g_v4, IDEMIP_DNS_PORT, (uint16_t)SPORT, g_local_b);
+    deliver_to(work_a, len, g_v4, IDEMIP_DNS_PORT, (embed_u16)SPORT, g_local_b);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
     look(work_a, NAME, IDEMIP_DNS_TYPE_A);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
@@ -3443,25 +3450,25 @@ void test_the_source_port_is_matched_and_a_query_with_no_local_address_takes_any
 // a record that no reader gets to the end of, and it changes no question either.
 void test_a_message_ending_inside_its_own_fixed_fields_answers_nothing(void)
 {
-    const uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    const embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
 #if IDEMIP_ENABLE_DNS_EDNS
     (void)good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
-    deliver_ok(work_a, (size_t)OFF_AN + 2u + (size_t)IDEMIP_DNS_RR_FIXED_LEN - 1u);
+    deliver_ok(work_a, (embed_word)OFF_AN + 2u + (embed_word)IDEMIP_DNS_RR_FIXED_LEN - 1u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_DNS_QUERIES, IDEMIP_DNS_IO(work_a)->query);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_DNS_QUERIES, IDEMIP_DNS_IO(work_a)->query);
 #endif
 
     drop_opt(work_a, slot);
     (void)good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
 
     // One octet short of the echoed question's QTYPE and QCLASS.
-    deliver_ok(work_a, (size_t)OFF_AN - 1u);
+    deliver_ok(work_a, (embed_word)OFF_AN - 1u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status,
                                   "a message ending inside the echoed question was matched to it");
 
     // The answer's owner is a two-octet pointer, and the ten fixed octets behind it do not fit.
-    deliver_ok(work_a, (size_t)OFF_AN + 2u + (size_t)IDEMIP_DNS_RR_FIXED_LEN - 1u);
+    deliver_ok(work_a, (embed_word)OFF_AN + 2u + (embed_word)IDEMIP_DNS_RR_FIXED_LEN - 1u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, IDEMIP_DNS_IO(work_a)->ttl_s,
                                      "a record whose fixed fields ran off the end was read");
@@ -3478,20 +3485,20 @@ void test_a_message_ending_inside_its_own_fixed_fields_answers_nothing(void)
 // second record is taken because its owner is the name the first one gave.
 void test_an_alias_moves_the_name_the_address_is_read_from(void)
 {
-    const uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    const embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
 
-    mhdr((uint16_t)XID, (uint16_t)(IDEMIP_DNS_FLAG_QR | IDEMIP_DNS_FLAG_RD | IDEMIP_DNS_FLAG_RA), 1u, 2u);
-    size_t at = wname(g_msg, IDEMIP_DNS_HDR_LEN, NAME);
+    mhdr((embed_u16)XID, (embed_u16)(IDEMIP_DNS_FLAG_QR | IDEMIP_DNS_FLAG_RD | IDEMIP_DNS_FLAG_RA), 1u, 2u);
+    embed_word at = wname(g_msg, IDEMIP_DNS_HDR_LEN, NAME);
     at = w16(g_msg, at, IDEMIP_DNS_TYPE_A);
     at = w16(g_msg, at, IDEMIP_DNS_CLASS_IN);
 
-    uint8_t alias[32];
-    const size_t alias_len = wname(alias, 0, "canonical.example.com");
-    at = wptr(g_msg, at, (uint16_t)IDEMIP_DNS_HDR_LEN);
-    const size_t alias_at = at + (size_t)IDEMIP_DNS_RR_FIXED_LEN;
+    embed_u8 alias[32];
+    const embed_word alias_len = wname(alias, 0, "canonical.example.com");
+    at = wptr(g_msg, at, (embed_u16)IDEMIP_DNS_HDR_LEN);
+    const embed_word alias_at = at + (embed_word)IDEMIP_DNS_RR_FIXED_LEN;
     at = wrr(g_msg, at, IDEMIP_DNS_TYPE_CNAME, IDEMIP_DNS_CLASS_IN, 600u, alias, alias_len);
-    at = wptr(g_msg, at, (uint16_t)alias_at);
+    at = wptr(g_msg, at, (embed_u16)alias_at);
     at = wrr(g_msg, at, IDEMIP_DNS_TYPE_A, IDEMIP_DNS_CLASS_IN, 300u, g_ans4, 4u);
 
     deliver_ok(work_a, at);
@@ -3524,17 +3531,17 @@ void test_a_query_reaches_an_ipv6_server_on_the_port_it_was_given(void)
 
     IDEMIP_DNS_IO(work_a)->query_args.name = NAME;
     IDEMIP_DNS_IO(work_a)->query_args.type = IDEMIP_DNS_TYPE_AAAA;
-    IDEMIP_DNS_IO(work_a)->query_args.xid = (uint16_t)XID;
-    IDEMIP_DNS_IO(work_a)->query_args.src_port = (uint16_t)SPORT;
+    IDEMIP_DNS_IO(work_a)->query_args.xid = (embed_u16)XID;
+    IDEMIP_DNS_IO(work_a)->query_args.src_port = (embed_u16)SPORT;
     Dns.query(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
-    const uint8_t slot = IDEMIP_DNS_IO(work_a)->query;
+    const embed_u8 slot = IDEMIP_DNS_IO(work_a)->query;
 
     // The datagram goes out over IPv6, to the port the caller named, from an address of this host's.
-    mmgr_buf_zero(g_out, sizeof g_out);
+    mmgr_buf_zero(g_out, EMBED_SIZEOF(g_out));
     IDEMIP_DNS_IO(work_a)->build_args.query = slot;
     IDEMIP_DNS_IO(work_a)->build_args.out = g_out;
-    IDEMIP_DNS_IO(work_a)->build_args.cap = sizeof g_out;
+    IDEMIP_DNS_IO(work_a)->build_args.cap = EMBED_SIZEOF(g_out);
     IDEMIP_DNS_IO(work_a)->build_args.src = g_ans6;
     IDEMIP_DNS_IO(work_a)->now_ms = g_now_ms;
     Dns.build(work_a);
@@ -3546,11 +3553,11 @@ void test_a_query_reaches_an_ipv6_server_on_the_port_it_was_given(void)
     // The answer comes back the same way, and sec 9.1 matches it on all of that.
     (void)good_response(NAME, IDEMIP_DNS_TYPE_AAAA, 300u, g_ans6, 16u);
     IDEMIP_DNS_IO(work_a)->input_args.msg = g_msg;
-    IDEMIP_DNS_IO(work_a)->input_args.len = OFF_AN + 2u + (size_t)IDEMIP_DNS_RR_FIXED_LEN + 16u;
+    IDEMIP_DNS_IO(work_a)->input_args.len = OFF_AN + 2u + (embed_word)IDEMIP_DNS_RR_FIXED_LEN + 16u;
     IDEMIP_DNS_IO(work_a)->input_args.src = g_v6;
     IDEMIP_DNS_IO(work_a)->input_args.dst = g_ans6;
     IDEMIP_DNS_IO(work_a)->input_args.src_port = 5353u;
-    IDEMIP_DNS_IO(work_a)->input_args.dst_port = (uint16_t)SPORT;
+    IDEMIP_DNS_IO(work_a)->input_args.dst_port = (embed_u16)SPORT;
     IDEMIP_DNS_IO(work_a)->input_args.ipv6 = EMBED_TRUE;
     IDEMIP_DNS_IO(work_a)->now_ms = g_now_ms;
     Dns.input(work_a);
@@ -3574,8 +3581,8 @@ void test_the_entries_refuse_what_no_later_call_supplies(void)
 
     IDEMIP_DNS_IO(work_a)->query_args.name = "";
     IDEMIP_DNS_IO(work_a)->query_args.type = IDEMIP_DNS_TYPE_A;
-    IDEMIP_DNS_IO(work_a)->query_args.xid = (uint16_t)XID;
-    IDEMIP_DNS_IO(work_a)->query_args.src_port = (uint16_t)SPORT;
+    IDEMIP_DNS_IO(work_a)->query_args.xid = (embed_u16)XID;
+    IDEMIP_DNS_IO(work_a)->query_args.src_port = (embed_u16)SPORT;
     Dns.query(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status, "a question about nothing was registered");
 
@@ -3583,11 +3590,11 @@ void test_the_entries_refuse_what_no_later_call_supplies(void)
     put_on_the_wire(work_a, 0u);
     (void)good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
     IDEMIP_DNS_IO(work_a)->input_args.msg = g_msg;
-    IDEMIP_DNS_IO(work_a)->input_args.len = OFF_AN + 2u + (size_t)IDEMIP_DNS_RR_FIXED_LEN + 4u;
-    IDEMIP_DNS_IO(work_a)->input_args.src = NULL;
-    IDEMIP_DNS_IO(work_a)->input_args.dst = NULL;
+    IDEMIP_DNS_IO(work_a)->input_args.len = OFF_AN + 2u + (embed_word)IDEMIP_DNS_RR_FIXED_LEN + 4u;
+    IDEMIP_DNS_IO(work_a)->input_args.src = EMBED_NULL;
+    IDEMIP_DNS_IO(work_a)->input_args.dst = EMBED_NULL;
     IDEMIP_DNS_IO(work_a)->input_args.src_port = IDEMIP_DNS_PORT;
-    IDEMIP_DNS_IO(work_a)->input_args.dst_port = (uint16_t)SPORT;
+    IDEMIP_DNS_IO(work_a)->input_args.dst_port = (embed_u16)SPORT;
     IDEMIP_DNS_IO(work_a)->input_args.ipv6 = EMBED_FALSE;
     IDEMIP_DNS_IO(work_a)->now_ms = g_now_ms;
     Dns.input(work_a);
@@ -3596,20 +3603,20 @@ void test_the_entries_refuse_what_no_later_call_supplies(void)
 }
 
 // Ask at @p now_ms, and let each try run out. The result is the time of the failure.
-static uint32_t fails_from(uint32_t now_ms)
+static embed_u32 fails_from(embed_u32 now_ms)
 {
     g_now_ms = now_ms;
     IDEMIP_DNS_IO(work_a)->query_args.name = NAME;
     IDEMIP_DNS_IO(work_a)->query_args.type = IDEMIP_DNS_TYPE_A;
-    IDEMIP_DNS_IO(work_a)->query_args.xid = (uint16_t)XID;
-    IDEMIP_DNS_IO(work_a)->query_args.src_port = (uint16_t)SPORT;
+    IDEMIP_DNS_IO(work_a)->query_args.xid = (embed_u16)XID;
+    IDEMIP_DNS_IO(work_a)->query_args.src_port = (embed_u16)SPORT;
     Dns.query(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
-    const uint8_t slot = IDEMIP_DNS_IO(work_a)->query;
+    const embed_u8 slot = IDEMIP_DNS_IO(work_a)->query;
     for (unsigned k = 0u; k < g_cfg.retries; k++)
     {
         put_on_the_wire(work_a, slot);
-        run_tick(work_a, g_now_ms + ((uint32_t)IDEMIP_DNS_RETRY_MS << k));
+        run_tick(work_a, g_now_ms + ((embed_u32)IDEMIP_DNS_RETRY_MS << k));
     }
     look(work_a, NAME, IDEMIP_DNS_TYPE_A);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
@@ -3618,7 +3625,7 @@ static uint32_t fails_from(uint32_t now_ms)
 }
 
 // The state of a lookup at @p now_ms.
-static IdemIpStatus looks_at(uint32_t now_ms)
+static IdemIpStatus looks_at(embed_u32 now_ms)
 {
     g_now_ms = now_ms;
     look(work_a, NAME, IDEMIP_DNS_TYPE_A);
@@ -3641,8 +3648,8 @@ void test_a_failure_is_in_the_cache_for_a_longer_time_each_time(void)
 {
     bind_ok(work_a, &g_cfg);
     server_at(work_a, 0u, g_v4);
-    uint32_t hold = 5000u;
-    uint32_t at = 0u;
+    embed_u32 hold = 5000u;
+    embed_u32 at = 0u;
     for (unsigned k = 0u; k < 8u; k++)
     {
         at = fails_from(at);
@@ -3654,7 +3661,7 @@ void test_a_failure_is_in_the_cache_for_a_longer_time_each_time(void)
     TEST_ASSERT_EQUAL_UINT32(300000u, hold);
 
     // An answer ends the row of failures.
-    const uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    const embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
     deliver_ok(work_a, good_response(NAME, IDEMIP_DNS_TYPE_A, 10u, g_ans4, 4u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, looks_at(at));
@@ -3668,7 +3675,7 @@ void test_a_change_of_the_servers_ends_each_failure(void)
 {
     bind_ok(work_a, &g_cfg);
     server_at(work_a, 0u, g_v4);
-    uint32_t at = fails_from(0u);
+    embed_u32 at = fails_from(0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, looks_at(at));
     server_at(work_a, 1u, g_v4_other);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, looks_at(at));
@@ -3683,10 +3690,10 @@ void test_a_change_of_the_servers_ends_each_failure(void)
 // A caller can ask again while the answer is in the cache. A failure of that question takes no answer away.
 void test_a_failure_leaves_an_answer_in_the_cache(void)
 {
-    const uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    const embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
     deliver_ok(work_a, good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u));
-    const uint32_t at = fails_from(0u);
+    const embed_u32 at = fails_from(0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, looks_at(at));
 }
 
@@ -3694,13 +3701,13 @@ void test_a_failure_leaves_an_answer_in_the_cache(void)
 // the name has its own place.
 void test_a_failure_takes_the_place_of_an_old_answer(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
     deliver_ok(work_a, good_response(NAME, IDEMIP_DNS_TYPE_A, 10u, g_ans4, 4u));
     slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_AAAA);
     put_on_the_wire(work_a, slot);
     deliver_ok(work_a, good_response(NAME, IDEMIP_DNS_TYPE_AAAA, 300u, g_ans6, 16u));
-    const uint32_t at = fails_from(0u);
+    const embed_u32 at = fails_from(0u);
     TEST_ASSERT_TRUE(at > 10000u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, looks_at(at));
     look(work_a, NAME, IDEMIP_DNS_TYPE_AAAA);
@@ -3712,21 +3719,21 @@ void test_a_failure_takes_the_place_of_an_old_answer(void)
 // up is not the same result as one still in flight, and its slot goes back.
 void test_a_question_that_gave_up_returns_a_soft_error(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
 
     // While the question is outstanding the lookup is BUSY.
     look(work_a, NAME, IDEMIP_DNS_TYPE_A);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_DNS_IO(work_a)->status);
     TEST_ASSERT_FALSE(IDEMIP_DNS_IO(work_a)->failed);
 
-    uint32_t now = 0;
-    uint32_t wait = (uint32_t)IDEMIP_DNS_RETRY_MS;
+    embed_u32 now = 0;
+    embed_u32 wait = (embed_u32)IDEMIP_DNS_RETRY_MS;
     for (unsigned k = 0; k < g_cfg.retries; k++)
     {
         put_on_the_wire(work_a, slot);
         now += wait;
         run_tick(work_a, now);
-        if (wait < (uint32_t)IDEMIP_DNS_RETRY_MAX_MS)
+        if (wait < (embed_u32)IDEMIP_DNS_RETRY_MAX_MS)
         {
             wait <<= 1;
         }
@@ -3741,7 +3748,7 @@ void test_a_question_that_gave_up_returns_a_soft_error(void)
     look(work_a, NAME, IDEMIP_DNS_TYPE_A);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
     TEST_ASSERT_TRUE(IDEMIP_DNS_IO(work_a)->failed);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_DNS_QUERIES, IDEMIP_DNS_IO(work_a)->query);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_DNS_QUERIES, IDEMIP_DNS_IO(work_a)->query);
 }
 
 // RFC 1035 sec 4.2.1 asks for a "minimum retransmission interval" of "2-5 seconds", so the deadline a
@@ -3753,13 +3760,13 @@ void test_the_retransmission_interval_is_inside_the_rfc_window(void)
     TEST_ASSERT_TRUE(IDEMIP_DNS_RETRY_MS >= 2000u);
     TEST_ASSERT_TRUE(IDEMIP_DNS_RETRY_MS <= 5000u);
 
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     run_tick(work_a, 1000u);
     put_on_the_wire(work_a, slot);
 
     run_tick(work_a, 1000u + IDEMIP_DNS_RETRY_MS - 1u);
     IDEMIP_DNS_IO(work_a)->build_args.out = g_out;
-    IDEMIP_DNS_IO(work_a)->build_args.cap = sizeof g_out;
+    IDEMIP_DNS_IO(work_a)->build_args.cap = EMBED_SIZEOF(g_out);
     IDEMIP_DNS_IO(work_a)->build_args.query = slot;
     Dns.build(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
@@ -3772,13 +3779,13 @@ void test_the_retransmission_interval_is_inside_the_rfc_window(void)
 // it passed and not the one still ahead of it.
 void test_a_deadline_holds_across_the_millisecond_wrap(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     run_tick(work_a, 0xFFFFFFFFu - 100u);
     put_on_the_wire(work_a, slot);
 
     run_tick(work_a, 0xFFFFFFFFu - 50u); // still short of the deadline, past the wrap
     IDEMIP_DNS_IO(work_a)->build_args.out = g_out;
-    IDEMIP_DNS_IO(work_a)->build_args.cap = sizeof g_out;
+    IDEMIP_DNS_IO(work_a)->build_args.cap = EMBED_SIZEOF(g_out);
     IDEMIP_DNS_IO(work_a)->build_args.query = slot;
     Dns.build(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
@@ -3792,9 +3799,9 @@ void test_a_deadline_holds_across_the_millisecond_wrap(void)
 // query, build, input, lookup, on two borrows at once, since the borrow is the resolver.
 void test_the_exchange_runs_end_to_end_on_two_borrows_at_once(void)
 {
-    static const uint8_t b_answer[4] = {203u, 0u, 113u, 7u};
+    static const embed_u8 b_answer[4] = {203u, 0u, 113u, 7u};
 
-    uint8_t sa = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 sa = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     bind_ok(work_b, &g_cfg_b);
     server_at(work_b, 0u, g_v4_other);
     IDEMIP_DNS_IO(work_b)->query_args.name = "other.example.net";
@@ -3803,13 +3810,13 @@ void test_the_exchange_runs_end_to_end_on_two_borrows_at_once(void)
     IDEMIP_DNS_IO(work_b)->query_args.src_port = 0xD100u;
     Dns.query(work_b);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_b)->status);
-    uint8_t sb = IDEMIP_DNS_IO(work_b)->query;
+    embed_u8 sb = IDEMIP_DNS_IO(work_b)->query;
 
     put_on_the_wire(work_a, sa);
     put_on_the_wire(work_b, sb);
 
     // b's answer first, then a's: neither call may disturb the other borrow.
-    size_t len = good_response("other.example.net", IDEMIP_DNS_TYPE_A, 60u, b_answer, 4u);
+    embed_word len = good_response("other.example.net", IDEMIP_DNS_TYPE_A, 60u, b_answer, 4u);
     (void)w16(g_msg, IDEMIP_DNS_HDR_OFF_ID, 0xBEEFu);
     deliver(work_b, len, g_v4_other, IDEMIP_DNS_PORT, 0xD100u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_b)->status);
@@ -3837,15 +3844,15 @@ void test_the_exchange_runs_end_to_end_on_two_borrows_at_once(void)
 // thing however many times it is repeated.
 void test_input_on_the_same_bytes_repeats(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
-    size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    embed_word len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
 
     deliver_ok(work_a, len);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
-    uint8_t first[IDEMIP_DNS_ADDR_LEN];
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = first, .at = IDEMIP_DNS_IO(work_a)->addr, .size = sizeof first);
-    uint32_t first_ttl = IDEMIP_DNS_IO(work_a)->ttl_s;
+    embed_u8 first[IDEMIP_DNS_ADDR_LEN];
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = first, .at = IDEMIP_DNS_IO(work_a)->addr, .size = EMBED_SIZEOF(first));
+    embed_u32 first_ttl = IDEMIP_DNS_IO(work_a)->ttl_s;
 
     // The question is answered now, so the same bytes no longer match one that is on the wire.
     deliver_ok(work_a, len);
@@ -3865,14 +3872,14 @@ void test_input_on_the_same_bytes_repeats(void)
 // cancel drops the question and its name, so the response that was on its way matches nothing.
 void test_cancel_leaves_no_question_for_a_late_response(void)
 {
-    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
 
     IDEMIP_DNS_IO(work_a)->cancel_args.query = slot;
     Dns.cancel(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
 
-    size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    embed_word len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
     deliver_ok(work_a, len);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
     look(work_a, NAME, IDEMIP_DNS_TYPE_A);
@@ -3886,12 +3893,12 @@ void test_cancel_leaves_no_question_for_a_late_response(void)
 #define REVERSE "52.0.2.10.in-addr.arpa"
 
 // The result of a PTR question whose one answer has the RDATA @p rd.
-static void pointed(uint32_t ttl, const uint8_t *rd, size_t rdlen)
+static void pointed(embed_u32 ttl, const embed_u8 *rd, embed_word rdlen)
 {
     Dns.clear(work_a);
-    const uint8_t slot = ask(work_a, REVERSE, IDEMIP_DNS_TYPE_PTR);
+    const embed_u8 slot = ask(work_a, REVERSE, IDEMIP_DNS_TYPE_PTR);
     put_on_the_wire(work_a, slot);
-    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DNS_TYPE_PTR, g_out[IDEMIP_DNS_HDR_LEN + sizeof REVERSE + 2u]);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DNS_TYPE_PTR, g_out[IDEMIP_DNS_HDR_LEN + EMBED_SIZEOF(REVERSE) + 2u]);
     deliver_ok(work_a, good_response(REVERSE, IDEMIP_DNS_TYPE_PTR, ttl, rd, rdlen));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
     look(work_a, REVERSE, IDEMIP_DNS_TYPE_PTR);
@@ -3912,8 +3919,8 @@ static void points_to(const char *want)
 // with support for:"
 void test_a_ptr_answer_gives_a_name(void)
 {
-    uint8_t rd[IDEMIP_DNS_NAME_WIRE_MAX];
-    const size_t len = wname(rd, 0u, "Host-1_a.example.com");
+    embed_u8 rd[IDEMIP_DNS_NAME_WIRE_MAX];
+    const embed_word len = wname(rd, 0u, "Host-1_a.example.com");
     pointed(300u, rd, len);
     points_to("Host-1_a.example.com");
     look(work_a, REVERSE, IDEMIP_DNS_TYPE_PTR);
@@ -3923,8 +3930,8 @@ void test_a_ptr_answer_gives_a_name(void)
     pointed(0u, rd, len);
     points_to("Host-1_a.example.com");
     // RFC 1035 sec 4.1.4: "a sequence of labels ending with a pointer". This one is at arpa in the question.
-    static const uint8_t tail[] = {4u, 'h', 'o', 's', 't', 0xC0u, IDEMIP_DNS_HDR_LEN + 18u};
-    pointed(300u, tail, sizeof tail);
+    static const embed_u8 tail[] = {4u, 'h', 'o', 's', 't', 0xC0u, IDEMIP_DNS_HDR_LEN + 18u};
+    pointed(300u, tail, EMBED_SIZEOF(tail));
     points_to("host.arpa");
 }
 
@@ -3932,24 +3939,24 @@ void test_a_ptr_answer_gives_a_name(void)
 void test_the_longest_name_of_a_ptr_answer(void)
 {
     char longest[IDEMIP_DNS_NAME_TEXT_MAX + 1u];
-    uint8_t rd[IDEMIP_DNS_NAME_WIRE_MAX];
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = longest, .val = 'x', .bytes = sizeof longest - 1u);
+    embed_u8 rd[IDEMIP_DNS_NAME_WIRE_MAX];
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = longest, .val = 'x', .bytes = EMBED_SIZEOF(longest) - 1u);
     longest[63] = '.';
     longest[127] = '.';
     longest[191] = '.';
-    longest[sizeof longest - 1u] = '\0';
-    const size_t len = wname(rd, 0u, longest);
-    TEST_ASSERT_EQUAL_size_t(sizeof rd, len);
+    longest[EMBED_SIZEOF(longest) - 1u] = '\0';
+    const embed_word len = wname(rd, 0u, longest);
+    TEST_ASSERT_EQUAL_UINT(EMBED_SIZEOF(rd), len);
     pointed(300u, rd, len);
     points_to(longest);
     // A pointer makes a name longer than its own octets. The three labels have 192 of them, and the question has 22.
     // The last label of 38 octets fills the bound of 253, and one more is past it.
-    for (uint8_t last = 38u; last <= 39u; last++)
+    for (embed_u8 last = 38u; last <= 39u; last++)
     {
         rd[192] = last;
         rd[193u + last] = 0xC0u;
         rd[194u + last] = IDEMIP_DNS_HDR_LEN;
-        pointed(300u, rd, 195u + (size_t)last);
+        pointed(300u, rd, 195u + (embed_word)last);
         TEST_ASSERT_EQUAL_INT((last == 38u) ? IDEMIP_OK : IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
         rd[193u + last] = 'x';
         rd[194u + last] = 'x';
@@ -3959,9 +3966,9 @@ void test_the_longest_name_of_a_ptr_answer(void)
 // A record with no host name in it is no answer, and nothing of it comes to the caller.
 void test_a_ptr_answer_with_no_host_name_is_none(void)
 {
-    static const uint8_t wrong[] = {0u, 1u, ' ', '.', '\\', 0x7Fu, 0x80u, 0xFFu};
-    uint8_t rd[8] = {3u, 'a', 'b', 'c', 1u, 'd', 0u, 0u};
-    for (size_t i = 0u; i < sizeof wrong; i++)
+    static const embed_u8 wrong[] = {0u, 1u, ' ', '.', '\\', 0x7Fu, 0x80u, 0xFFu};
+    embed_u8 rd[8] = {3u, 'a', 'b', 'c', 1u, 'd', 0u, 0u};
+    for (embed_word i = 0u; i < EMBED_SIZEOF(wrong); i++)
     {
         rd[2] = wrong[i];
         pointed(300u, rd, 7u);
@@ -3978,37 +3985,37 @@ void test_a_ptr_answer_with_no_host_name_is_none(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
     pointed(300u, rd, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
-    static const uint8_t root[] = {0u};
-    pointed(300u, root, sizeof root);
+    static const embed_u8 root[] = {0u};
+    pointed(300u, root, EMBED_SIZEOF(root));
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
     // The pointer goes to the first octet of the TTL. One has the form 01, which RFC 1035 sec 4.1.4 reserves. The other
     // is the length of a label that is longer than the message.
-    static const uint8_t to_ttl[] = {0xC0u, IDEMIP_DNS_HDR_LEN + sizeof REVERSE + 1u + 4u + 2u + 4u};
-    pointed(0x40000000u, to_ttl, sizeof to_ttl);
+    static const embed_u8 to_ttl[] = {0xC0u, IDEMIP_DNS_HDR_LEN + EMBED_SIZEOF(REVERSE) + 1u + 4u + 2u + 4u};
+    pointed(0x40000000u, to_ttl, EMBED_SIZEOF(to_ttl));
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
-    pointed(0x3F000000u, to_ttl, sizeof to_ttl);
+    pointed(0x3F000000u, to_ttl, EMBED_SIZEOF(to_ttl));
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
     // This one goes to its own record, and a pointer goes back only.
-    static const uint8_t ahead[] = {0xC0u, 0xFFu};
-    pointed(300u, ahead, sizeof ahead);
+    static const embed_u8 ahead[] = {0xC0u, 0xFFu};
+    pointed(300u, ahead, EMBED_SIZEOF(ahead));
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
 }
 
 // The first record with a host name is the answer. A record of another type, and one with no such name, are none.
 void test_the_first_good_ptr_record_is_the_answer(void)
 {
-    static const uint8_t bad[] = {1u, ' ', 0u};
-    uint8_t rd[2][32];
-    const size_t one = wname(rd[0], 0u, "one.example");
-    const size_t two = wname(rd[1], 0u, "two.example");
-    const uint8_t slot = ask(work_a, REVERSE, IDEMIP_DNS_TYPE_PTR);
+    static const embed_u8 bad[] = {1u, ' ', 0u};
+    embed_u8 rd[2][32];
+    const embed_word one = wname(rd[0], 0u, "one.example");
+    const embed_word two = wname(rd[1], 0u, "two.example");
+    const embed_u8 slot = ask(work_a, REVERSE, IDEMIP_DNS_TYPE_PTR);
     put_on_the_wire(work_a, slot);
-    size_t at = good_response(REVERSE, IDEMIP_DNS_TYPE_PTR, 300u, bad, sizeof bad);
-    at = wptr(g_msg, at, (uint16_t)IDEMIP_DNS_HDR_LEN);
+    embed_word at = good_response(REVERSE, IDEMIP_DNS_TYPE_PTR, 300u, bad, EMBED_SIZEOF(bad));
+    at = wptr(g_msg, at, (embed_u16)IDEMIP_DNS_HDR_LEN);
     at = wrr(g_msg, at, IDEMIP_DNS_TYPE_A, IDEMIP_DNS_CLASS_IN, 300u, g_ans4, 4u);
-    at = wptr(g_msg, at, (uint16_t)IDEMIP_DNS_HDR_LEN);
+    at = wptr(g_msg, at, (embed_u16)IDEMIP_DNS_HDR_LEN);
     at = wrr(g_msg, at, IDEMIP_DNS_TYPE_PTR, IDEMIP_DNS_CLASS_IN, 300u, rd[0], one);
-    at = wptr(g_msg, at, (uint16_t)IDEMIP_DNS_HDR_LEN);
+    at = wptr(g_msg, at, (embed_u16)IDEMIP_DNS_HDR_LEN);
     at = wrr(g_msg, at, IDEMIP_DNS_TYPE_PTR, IDEMIP_DNS_CLASS_IN, 200u, rd[1], two);
     (void)w16(g_msg, IDEMIP_DNS_HDR_OFF_ANCOUNT, 4u);
     deliver_ok(work_a, at);
@@ -4024,7 +4031,7 @@ void test_the_ptr_questions_share_their_places(void)
     bind_ok(work_a, &g_cfg);
     server_at(work_a, 0u, g_v4);
     DnsQueryArgs *const args = &IDEMIP_DNS_IO(work_a)->query_args;
-    *args = (DnsQueryArgs){.type = IDEMIP_DNS_TYPE_PTR, .xid = (uint16_t)XID, .src_port = (uint16_t)SPORT};
+    *args = (DnsQueryArgs){.type = IDEMIP_DNS_TYPE_PTR, .xid = (embed_u16)XID, .src_port = (embed_u16)SPORT};
     for (unsigned i = 0u; i <= IDEMIP_DNS_PTRS; i++)
     {
         args->name = names[i];
@@ -4048,11 +4055,11 @@ void test_the_ptr_questions_share_their_places(void)
 // --- a caller that does not come back ------------------------------------------
 
 // A question about @p name of the type A, at the clock of the suite.
-static IdemIpStatus ask_more(const char *name, uint16_t type)
+static IdemIpStatus ask_more(const char *name, embed_u16 type)
 {
     IDEMIP_DNS_IO(work_a)->now_ms = g_now_ms;
     IDEMIP_DNS_IO(work_a)->query_args =
-        (DnsQueryArgs){.name = name, .type = type, .xid = (uint16_t)XID, .src_port = (uint16_t)SPORT};
+        (DnsQueryArgs){.name = name, .type = type, .xid = (embed_u16)XID, .src_port = (embed_u16)SPORT};
     Dns.query(work_a);
     return IDEMIP_DNS_IO(work_a)->status;
 }
@@ -4069,16 +4076,16 @@ void test_a_result_that_nobody_reads_gives_its_slot_back(void)
     {
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ask_more(names[i], IDEMIP_DNS_TYPE_A));
         put_on_the_wire(work_a, IDEMIP_DNS_IO(work_a)->query);
-        const size_t len = good_response(names[i], IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+        const embed_word len = good_response(names[i], IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
         if (i == 1u)
         {
             (void)w16(g_msg, IDEMIP_DNS_HDR_OFF_FLAGS,
-                      (uint16_t)(IDEMIP_DNS_FLAG_QR | IDEMIP_DNS_FLAG_RD | IDEMIP_DNS_RCODE_NAME_ERR));
+                      (embed_u16)(IDEMIP_DNS_FLAG_QR | IDEMIP_DNS_FLAG_RD | IDEMIP_DNS_RCODE_NAME_ERR));
             (void)w16(g_msg, IDEMIP_DNS_HDR_OFF_ANCOUNT, 0u);
         }
         if (i != 2u)
         {
-            deliver_ok(work_a, (i == 1u) ? len - 16u : len);
+            deliver_ok(work_a, (embed_word)((i == 1u) ? len - 16u : len));
         }
     }
     g_now_ms += IDEMIP_DNS_UNREAD_MS - 1u;
@@ -4105,10 +4112,10 @@ void test_a_ptr_question_that_nobody_reads_gives_its_place_back(void)
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ask_more(names[i], IDEMIP_DNS_TYPE_PTR));
     }
     unsigned sent = 0u;
-    IDEMIP_DNS_IO(work_a)->build_args = (DnsBuildArgs){.out = g_out, .cap = sizeof g_out};
+    IDEMIP_DNS_IO(work_a)->build_args = (DnsBuildArgs){.out = g_out, .cap = EMBED_SIZEOF(g_out)};
     for (unsigned i = 0u; i < 200u; i++)
     {
-        for (uint8_t slot = 0u; slot < IDEMIP_DNS_PTRS; slot++)
+        for (embed_u8 slot = 0u; slot < IDEMIP_DNS_PTRS; slot++)
         {
             IDEMIP_DNS_IO(work_a)->build_args.query = slot;
             Dns.build(work_a);

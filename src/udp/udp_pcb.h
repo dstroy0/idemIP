@@ -66,7 +66,7 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    uint8_t ip_version;
+    embed_u8 ip_version;
     embed_bool lite;
 } UdpPcbOpenArgs;
 
@@ -100,12 +100,12 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *ip;
-    uint32_t rand;
-    uint16_t index;
-    uint16_t port;
-    uint8_t zone;
-    uint8_t pin;
+    const embed_u8 *ip;
+    embed_u32 rand;
+    embed_u16 index;
+    embed_u16 port;
+    embed_u8 zone;
+    embed_u8 pin;
 } UdpPcbAddrArgs;
 
 /**
@@ -115,7 +115,7 @@ typedef struct
  */
 typedef struct
 {
-    uint16_t index;
+    embed_u16 index;
 } UdpPcbPcbArgs;
 
 /**
@@ -153,14 +153,14 @@ typedef struct
  */
 typedef struct
 {
-    uint16_t index;
-    uint16_t cksum_len_tx;
-    uint16_t cksum_len_rx;
-    uint8_t tos;
-    uint8_t ttl;
-    uint8_t mcast_ttl;
-    uint8_t mcast_pin;
-    uint8_t flags;
+    embed_u16 index;
+    embed_u16 cksum_len_tx;
+    embed_u16 cksum_len_rx;
+    embed_u8 tos;
+    embed_u8 ttl;
+    embed_u8 mcast_ttl;
+    embed_u8 mcast_pin;
+    embed_u8 flags;
     embed_bool zero_cksum_tx;
     embed_bool zero_cksum_rx;
 } UdpPcbOptArgs;
@@ -185,10 +185,10 @@ typedef struct
  */
 typedef struct
 {
-    uint8_t *reass;
-    uint16_t index;
-    uint8_t need;
-    uint8_t need_frag;
+    embed_u8 *reass;
+    embed_u16 index;
+    embed_u8 need;
+    embed_u8 need_frag;
     embed_bool refuse;
 } UdpPcbOptionArgs;
 #endif
@@ -214,16 +214,16 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *local_ip;
-    const uint8_t *remote_ip;
-    uint16_t local_port;
-    uint16_t remote_port;
-    uint16_t cksum_len;
-    uint8_t ip_version;
-    uint8_t local_zone;
-    uint8_t remote_zone;
-    uint16_t from;
-    uint8_t netif;
+    const embed_u8 *local_ip;
+    const embed_u8 *remote_ip;
+    embed_u16 local_port;
+    embed_u16 remote_port;
+    embed_u16 cksum_len;
+    embed_u8 ip_version;
+    embed_u8 local_zone;
+    embed_u8 remote_zone;
+    embed_u16 from;
+    embed_u8 netif;
     embed_bool lite;
     embed_bool each;
 } UdpPcbFindArgs;
@@ -260,30 +260,30 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *local_ip;
-    const uint8_t *remote_ip;
-    uint16_t local_port;
-    uint16_t remote_port;
-    uint16_t cksum_len_tx;
-    uint16_t cksum_len_rx;
-    uint8_t local_zone;
-    uint8_t remote_zone;
-    uint8_t pin;
-    uint8_t tos;
-    uint8_t ttl;
-    uint8_t mcast_ttl;
-    uint8_t mcast_pin;
-    uint8_t flags;
-    uint8_t ip_version;
+    const embed_u8 *local_ip;
+    const embed_u8 *remote_ip;
+    embed_u16 local_port;
+    embed_u16 remote_port;
+    embed_u16 cksum_len_tx;
+    embed_u16 cksum_len_rx;
+    embed_u8 local_zone;
+    embed_u8 remote_zone;
+    embed_u8 pin;
+    embed_u8 tos;
+    embed_u8 ttl;
+    embed_u8 mcast_ttl;
+    embed_u8 mcast_pin;
+    embed_u8 flags;
+    embed_u8 ip_version;
     embed_bool lite;
     embed_bool connected;
     embed_bool zero_cksum_tx;
     embed_bool zero_cksum_rx;
 #if IDEMIP_ENABLE_UDP_OPTIONS
     embed_bool refuse;
-    uint8_t need;
-    uint8_t need_frag;
-    uint8_t *reass;
+    embed_u8 need;
+    embed_u8 need_frag;
+    embed_u8 *reass;
 #endif
 } UdpPcbInfo;
 
@@ -321,8 +321,8 @@ typedef struct
     UdpPcbFindArgs find_args;
 
     IdemIpStatus status;
-    uint16_t index;
-    uint16_t port;
+    embed_u16 index;
+    embed_u16 port;
     UdpPcbInfo info;
 } UdpPcbIo;
 
@@ -336,8 +336,8 @@ typedef struct
 
 #define IDEMIP_UDP_PCB_OFF_IO 0u ///< the operand and result block
 #define IDEMIP_UDP_PCB_OFF_CTX                                                                                         \
-    (IDEMIP_UDP_PCB_OFF_IO + IDEMIP_ROUND_UP(sizeof(UdpPcbIo), IDEMIP_ALIGN)) ///< the running context
-#define IDEMIP_UDP_PCB_OFF_TAB IDEMIP_UDP_PCB_CTX_BYTES                       ///< IDEMIP_UDP_PCBS entries follow
+    (IDEMIP_UDP_PCB_OFF_IO + IDEMIP_ROUND_UP(EMBED_SIZEOF(UdpPcbIo), IDEMIP_ALIGN)) ///< the running context
+#define IDEMIP_UDP_PCB_OFF_TAB IDEMIP_UDP_PCB_CTX_BYTES                             ///< IDEMIP_UDP_PCBS entries follow
 
 /** @brief The operand block, at its offset in the caller's borrow. */
 #define IDEMIP_UDP_PCB_IO(w) ((UdpPcbIo *)(void *)((w) + IDEMIP_UDP_PCB_OFF_IO))
@@ -382,35 +382,35 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const open)(uint8_t *work);
-    void (*const close)(uint8_t *work);
-    void (*const bind)(uint8_t *work);
-    void (*const connect)(uint8_t *work);
-    void (*const disconnect)(uint8_t *work);
-    void (*const set_opts)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const open)(embed_u8 *work);
+    void (*const close)(embed_u8 *work);
+    void (*const bind)(embed_u8 *work);
+    void (*const connect)(embed_u8 *work);
+    void (*const disconnect)(embed_u8 *work);
+    void (*const set_opts)(embed_u8 *work);
 #if IDEMIP_ENABLE_UDP_OPTIONS
-    void (*const set_options)(uint8_t *work);
+    void (*const set_options)(embed_u8 *work);
 #endif
-    void (*const load)(uint8_t *work);
-    void (*const find)(uint8_t *work);
+    void (*const load)(embed_u8 *work);
+    void (*const find)(embed_u8 *work);
 } UdpPcbNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
 // entry reads is an operand in the block at offset zero, or a region of the borrow
 // at a fixed offset.
-void idemip_udp_pcb_clear(uint8_t *work);
-void idemip_udp_pcb_open(uint8_t *work);
-void idemip_udp_pcb_close(uint8_t *work);
-void idemip_udp_pcb_bind(uint8_t *work);
-void idemip_udp_pcb_connect(uint8_t *work);
-void idemip_udp_pcb_disconnect(uint8_t *work);
-void idemip_udp_pcb_set_opts(uint8_t *work);
+void idemip_udp_pcb_clear(embed_u8 *work);
+void idemip_udp_pcb_open(embed_u8 *work);
+void idemip_udp_pcb_close(embed_u8 *work);
+void idemip_udp_pcb_bind(embed_u8 *work);
+void idemip_udp_pcb_connect(embed_u8 *work);
+void idemip_udp_pcb_disconnect(embed_u8 *work);
+void idemip_udp_pcb_set_opts(embed_u8 *work);
 #if IDEMIP_ENABLE_UDP_OPTIONS
-void idemip_udp_pcb_set_options(uint8_t *work);
+void idemip_udp_pcb_set_options(embed_u8 *work);
 #endif
-void idemip_udp_pcb_load(uint8_t *work);
-void idemip_udp_pcb_find(uint8_t *work);
+void idemip_udp_pcb_load(embed_u8 *work);
+void idemip_udp_pcb_find(embed_u8 *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.

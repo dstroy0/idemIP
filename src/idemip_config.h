@@ -59,8 +59,8 @@
 // The memory entries in this tree are MMgr's, called by their own names. memor works on memory on
 // the grain of a word. proxim moves bytes at any address. locus_carcerum gives the borrows and
 // mmgr_buf_zero. Through mmgr.h they also bring the embedded_types names: the dispatch tables, the
-// call shape, the truth value and the word. The headers of embedded_types give the fixed widths, size_t,
-// NULL and offsetof.
+// call shape, the truth value, the fixed widths, the word and the null pointer. No file of this tree has a
+// name of the C library.
 #include "locus_carcerum/locus_carcerum.h"
 #include "memoria_anularis/memoria_anularis.h"
 #include "memoria_operor/memoria_operor.h"
@@ -148,7 +148,7 @@ EMBED_STATIC_ASSERT((MMGR_ALIGN_BYTES % IDEMIP_CACHE_LINE_BYTES) == 0u,
  *       64 bits can have a word of 32, and its cells of MMgr start on 8 bytes too.
  */
 #ifndef IDEMIP_ALIGN
-#if EMBED_WORD_BITS == 64 || UINTPTR_MAX > 0xFFFFFFFFu
+#if EMBED_WORD_BITS == 64 || __SIZEOF_POINTER__ > 4
 #define IDEMIP_ALIGN 8u
 #else
 #define IDEMIP_ALIGN 4u
@@ -156,7 +156,15 @@ EMBED_STATIC_ASSERT((MMGR_ALIGN_BYTES % IDEMIP_CACHE_LINE_BYTES) == 0u,
 #endif
 
 /** @brief Round @p n up to the next multiple of @p a, which must be a power of two. */
-#define IDEMIP_ROUND_UP(n, a) (((size_t)(n) + ((size_t)(a) - 1u)) & ~((size_t)(a) - 1u))
+#define IDEMIP_ROUND_UP(n, a) ((embed_word)(((embed_word)(n) + ((embed_word)(a) - 1u)) & ~((embed_word)(a) - 1u)))
+
+/** @brief Whether the embed_word @p value_ is more than @p most_, which is 65535 or more. A word of 16 bits has no such
+ * value. */
+#if EMBED_WORD_BITS > 16
+#define IDEMIP_WORD_PAST(value_, most_) ((value_) > (most_))
+#else
+#define IDEMIP_WORD_PAST(value_, most_) EMBED_FALSE
+#endif
 
 // ---------------------------------------------------------------------------
 // Link
@@ -315,22 +323,22 @@ EMBED_STATIC_ASSERT((MMGR_ALIGN_BYTES % IDEMIP_CACHE_LINE_BYTES) == 0u,
  *
  *   Aligned. The region starts on IDEMIP_ALIGN. A region off the word makes each access a split load
  *   on a target that permits one, and a fault on a target that does not. An offset of the form
- *   OFF_IO + sizeof(XIo) is on the word only when the operand block is a whole number of words. This
+ *   OFF_IO + EMBED_SIZEOF(XIo) is on the word only when the operand block is a whole number of words. This
  *   assertion holds each offset on the word, whatever the size of the block.
  *
  *   Contained. The region ends at or before the end of what holds it. A map that grows past its
  *   borrow fails at compile time, and does not write over the region after it.
  *
  * @param OFF   the offset of the region in the borrow
- * @param BYTES the width of the region, usually a sizeof
+ * @param BYTES the width of the region, usually an EMBED_SIZEOF
  * @param END   the first offset past what holds it: the context region, or the whole borrow
  * @param WHAT  a string that names the region, for the message
  */
 #define IDEMIP_ASSERT_REGION(OFF, BYTES, END, WHAT)                                                                    \
-    EMBED_STATIC_ASSERT(((size_t)(OFF) & (size_t)(IDEMIP_ALIGN - 1u)) == 0u,                                           \
+    EMBED_STATIC_ASSERT(((embed_u64)(OFF) & (embed_u64)(IDEMIP_ALIGN - 1u)) == 0u,                                     \
                         WHAT " must start on IDEMIP_ALIGN: a region off the word makes every access to it "            \
                              "a split load, and a fault where a split load is not permitted");                         \
-    EMBED_STATIC_ASSERT((size_t)(OFF) + (size_t)(BYTES) <= (size_t)(END),                                              \
+    EMBED_STATIC_ASSERT((embed_u64)(OFF) + (embed_u64)(BYTES) <= (embed_u64)(END),                                     \
                         WHAT " runs past what holds it - raise it in idemip_config.h")
 
 // ---------------------------------------------------------------------------
@@ -3272,12 +3280,12 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_FASTOPEN_OFF_MS >= 1u && IDEMIP_TCP_FASTOPEN_OFF_
  *
  *   IDEMIP_<UNIT>_CTX_BYTES        the running context, the region a unit keeps outside any table.
  *                                  A guess, kept generous. The unit's .c carries
- *                                  EMBED_STATIC_ASSERT(sizeof(<Unit>Ctx) <= IDEMIP_<UNIT>_CTX_BYTES), so a
+ *                                  EMBED_STATIC_ASSERT(EMBED_SIZEOF(<Unit>Ctx) <= IDEMIP_<UNIT>_CTX_BYTES), so a
  *                                  context that outgrows it fails the build naming this macro.
  *   IDEMIP_<UNIT>_<T>_ENTRY_SHIFT  the width of one entry in table T, as a shift. THE ENTRY STRUCT
  *                                  IN THE .c MUST BE PADDED TO 1 << SHIFT, and the .c must assert
- *                                  sizeof(entry) == (1u << SHIFT), so an index is (i << SHIFT) and
- *                                  never (i * sizeof). Each width below is the field list the RFC
+ *                                  EMBED_SIZEOF(entry) == (1u << SHIFT), so an index is (i << SHIFT) and
+ *                                  never (i * EMBED_SIZEOF). Each width below is the field list the RFC
  *                                  names, rounded up to a power of two.
  *   a count                        from the sections above, so capacity and footprint move together.
  *
@@ -3344,7 +3352,7 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_FASTOPEN_OFF_MS >= 1u && IDEMIP_TCP_FASTOPEN_OFF_
 #ifndef IDEMIP_DMA_CTX_BYTES
 #define IDEMIP_DMA_CTX_BYTES 96u
 #endif
-#define IDEMIP_DMA_RING_BYTES IDEMIP_ROUND_UP(sizeof(mmgr_ring), IDEMIP_ALIGN)
+#define IDEMIP_DMA_RING_BYTES IDEMIP_ROUND_UP(EMBED_SIZEOF(mmgr_ring), IDEMIP_ALIGN)
 #define IDEMIP_DMA_HOLD_BYTES IDEMIP_ROUND_UP(IDEMIP_RX_DESCRIPTORS * 2u, IDEMIP_ALIGN)
 #define IDEMIP_DMA_BORROW                                                                                              \
     (IDEMIP_DMA_CTX_BYTES + IDEMIP_DMA_RING_BYTES + IDEMIP_DMA_HOLD_BYTES +                                            \
@@ -3411,7 +3419,7 @@ EMBED_STATIC_ASSERT(
 // --- ip4_forward: RFC 1812 sec 5.2.1.2 -----------------------------------------------------------
 // No table: an RFC 1812 sec 5.2.1.2 decision is a function of one datagram and the route the caller
 // already looked up, so the borrow is the ip4_forward.h operand block and the sec 5.3.5.2 and sec
-// 5.3.7 switches. sizeof(Ip4ForwardIo) is 80 on a 64-bit host and the context is 8, so the assert in
+// 5.3.7 switches. EMBED_SIZEOF(Ip4ForwardIo) is 80 on a 64-bit host and the context is 8, so the assert in
 // ip4_forward.c holds at 128.
 #ifndef IDEMIP_IP4_FORWARD_CTX_BYTES
 #define IDEMIP_IP4_FORWARD_CTX_BYTES 128u
@@ -3448,7 +3456,7 @@ EMBED_STATIC_ASSERT(
 
 // --- ip4_frag: RFC 791 sec 3.2 -------------------------------------------------------------------
 // The RFC 791 sec 3.2 fragmentation procedure holds no table: the split it walks is one datagram's,
-// so the region is the operand block of ip4_frag.h and the cursor behind it. sizeof(Ip4FragIo) is 56
+// so the region is the operand block of ip4_frag.h and the cursor behind it. EMBED_SIZEOF(Ip4FragIo) is 56
 // on a target with 8-octet pointers, and the cursor is 40: where the datagram lies, the original and
 // the reduced header lengths step (9) computes, the "NFB*8" octets steps (3) and (4) size, and how
 // far the walk has come.
@@ -3480,7 +3488,7 @@ EMBED_STATIC_ASSERT(
 // and the conflicts counted against MAX_CONFLICTS.
 //
 // acd holds no table, so this region is the whole borrow and carries the operand block of acd.h as
-// well as the context: sizeof(AcdIo) is 64 on a target with 8-octet pointers and the context is 32,
+// well as the context: EMBED_SIZEOF(AcdIo) is 64 on a target with 8-octet pointers and the context is 32,
 // so the assert in acd.c holds at 128.
 #ifndef IDEMIP_ACD_CTX_BYTES
 #define IDEMIP_ACD_CTX_BYTES 128u
@@ -3492,7 +3500,7 @@ EMBED_STATIC_ASSERT(
 // defending is ACD's, in its own borrow.
 //
 // autoip holds no table either, so this region carries the operand block of autoip.h as well as the
-// context: sizeof(AutoIpIo) is 48 and the context is 20, so the assert in autoip.c holds at 96.
+// context: EMBED_SIZEOF(AutoIpIo) is 48 and the context is 20, so the assert in autoip.c holds at 96.
 #ifndef IDEMIP_AUTOIP_CTX_BYTES
 #define IDEMIP_AUTOIP_CTX_BYTES 96u
 #endif
@@ -3582,7 +3590,7 @@ EMBED_STATIC_ASSERT(IDEMIP_IGMP_REPORT_BYTES >= 24u + (8u * IDEMIP_IGMP_SOURCES)
 // packet at a time, so this unit holds no table either. The region is the operand block of ip6_frag.h
 // and the cursor behind it: where the packet lies, the octets the Per-Fragment headers span, the
 // Next Header field of the last of them, the Identification, and how far the walk has come.
-// sizeof(Ip6FragIo) is 64 on a target with 8-octet pointers, and the cursor is 40.
+// EMBED_SIZEOF(Ip6FragIo) is 64 on a target with 8-octet pointers, and the cursor is 40.
 #ifndef IDEMIP_IP6_FRAG_CTX_BYTES
 #define IDEMIP_IP6_FRAG_CTX_BYTES 128u
 #endif
@@ -3601,7 +3609,7 @@ EMBED_STATIC_ASSERT(IDEMIP_IGMP_REPORT_BYTES >= 24u + (8u * IDEMIP_IGMP_SOURCES)
 // --- ip6_forward: RFC 8200 sec 3, RFC 4861 sec 8 -------------------------------------------------
 // No table: an RFC 8200 sec 3 Hop Limit decision is a function of one packet and the route the caller
 // already looked up, so the borrow is the ip6_forward.h operand block and the mark clear leaves.
-// sizeof(Ip6ForwardIo) is 64 on a 64-bit host and the context is 4, so the assert in ip6_forward.c
+// EMBED_SIZEOF(Ip6ForwardIo) is 64 on a 64-bit host and the context is 4, so the assert in ip6_forward.c
 // holds at 128.
 #ifndef IDEMIP_IP6_FORWARD_CTX_BYTES
 #define IDEMIP_IP6_FORWARD_CTX_BYTES 128u
@@ -3706,7 +3714,7 @@ EMBED_STATIC_ASSERT(IDEMIP_IGMP_REPORT_BYTES >= 24u + (8u * IDEMIP_IGMP_SOURCES)
 #define IDEMIP_SLAAC_ENTRY_SHIFT 6u
 #endif
 // Spans the operand block and the context together: slaac.h puts SlaacIo at offset zero and the
-// context behind it, which is the mark clear leaves and the two clock readings. sizeof(SlaacIo) is 128
+// context behind it, which is the mark clear leaves and the two clock readings. EMBED_SIZEOF(SlaacIo) is 128
 // on a target with 8-octet pointers and the context is 12, so the assert in slaac.c holds at 144.
 #ifndef IDEMIP_SLAAC_CTX_BYTES
 #define IDEMIP_SLAAC_CTX_BYTES 152u
@@ -3716,7 +3724,7 @@ EMBED_STATIC_ASSERT(IDEMIP_IGMP_REPORT_BYTES >= 24u + (8u * IDEMIP_IGMP_SOURCES)
 // --- iid: RFC 7217 sec 5 and RFC 8981 sec 3.3.2, ONE PER HOST -------------------------------------
 // The two secret keys are the host's, and RFC 7217 sec 5's Net_Iface tells one interface from
 // another, so one generator serves every interface. iid.h puts IidIo at offset zero and the context
-// behind it, which holds the mark and the two keys. sizeof(IidIo) is 72 on a target with 8-octet
+// behind it, which holds the mark and the two keys. EMBED_SIZEOF(IidIo) is 72 on a target with 8-octet
 // pointers and the context is 40, so the assert in iid.c holds at 128.
 #ifndef IDEMIP_IID_CTX_BYTES
 #define IDEMIP_IID_CTX_BYTES 128u
@@ -3734,7 +3742,7 @@ EMBED_STATIC_ASSERT(IDEMIP_IGMP_REPORT_BYTES >= 24u + (8u * IDEMIP_IGMP_SOURCES)
 
 // --- flow6: RFC 6437 sec 3, ONE PER HOST ----------------------------------------------------------
 // One key labels every flow the host sources. flow6.h puts Flow6Io at offset zero and the context
-// behind it, which holds the mark and the key. sizeof(Flow6Io) is 40 on a target with 8-octet
+// behind it, which holds the mark and the key. EMBED_SIZEOF(Flow6Io) is 40 on a target with 8-octet
 // pointers and the context is 24, so the assert in flow6.c holds at 64.
 #ifndef IDEMIP_FLOW6_CTX_BYTES
 #define IDEMIP_FLOW6_CTX_BYTES 64u
@@ -3768,7 +3776,7 @@ EMBED_STATIC_ASSERT(IDEMIP_IGMP_REPORT_BYTES >= 24u + (8u * IDEMIP_IGMP_SOURCES)
 #define IDEMIP_RDNSS_ENTRY_SHIFT 5u
 #endif
 // Spans the operand block and the context together: rdnss.h puts RdnssIo at offset zero and the
-// context behind it, which is the mark clear leaves. sizeof(RdnssIo) is 80 on a target with 8-octet
+// context behind it, which is the mark clear leaves. EMBED_SIZEOF(RdnssIo) is 80 on a target with 8-octet
 // pointers and the context is 4, so the assert in rdnss.c holds at 96.
 #ifndef IDEMIP_RDNSS_CTX_BYTES
 #define IDEMIP_RDNSS_CTX_BYTES 112u
@@ -4370,7 +4378,7 @@ EMBED_STATIC_ASSERT(IDEMIP_IP6_SUBNETS_PREFIXES >= 1u && IDEMIP_IP6_SUBNETS_PREF
 #ifndef IDEMIP_TICK_IF_ENTRY_SHIFT
 #define IDEMIP_TICK_IF_ENTRY_SHIFT 6u
 #endif
-// The region ahead of the table carries the operand block as well as the context: sizeof(TickIo) is
+// The region ahead of the table carries the operand block as well as the context: EMBED_SIZEOF(TickIo) is
 // 176 on a target with 8-octet pointers and the context is 32, so the assert in tick.c holds at 256.
 #ifndef IDEMIP_TICK_CTX_BYTES
 #define IDEMIP_TICK_CTX_BYTES                                                                                          \
@@ -4388,7 +4396,7 @@ EMBED_STATIC_ASSERT(IDEMIP_IP6_SUBNETS_PREFIXES >= 1u && IDEMIP_IP6_SUBNETS_PREF
 // holds the RFC 9293 sec 3.10.7.4 MUST-58 aggregation bit and the interface the connection's held
 // segments were pinned on.
 #ifndef IDEMIP_DISPATCH_IF_ENTRY_SHIFT
-#define IDEMIP_DISPATCH_IF_ENTRY_SHIFT ((sizeof(void *) > 4u) ? 6u : 5u)
+#define IDEMIP_DISPATCH_IF_ENTRY_SHIFT ((EMBED_SIZEOF(void *) > 4u) ? 6u : 5u)
 #endif
 #ifndef IDEMIP_DISPATCH_PCB_ENTRY_SHIFT
 #define IDEMIP_DISPATCH_PCB_ENTRY_SHIFT 3u

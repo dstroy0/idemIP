@@ -12,7 +12,7 @@
 #include <unity.h>
 
 #define CANARY 0x5Au
-#define WORK_BYTES ((size_t)(IDEMIP_IP4_ROUTE_BORROW + 16u))
+#define WORK_BYTES ((embed_word)(IDEMIP_IP4_ROUTE_BORROW + 16u))
 #define IO IDEMIP_IP4_ROUTE_IO(work)
 
 // RFC 5737 sec 3 has these addresses for documentation.
@@ -26,9 +26,9 @@
 #define TRY IDEMIP_IP4_GATEWAY_PROBE_MS
 #define AGAIN IDEMIP_IP4_GATEWAY_RECHECK_MS
 
-static uint8_t *work;
+static embed_u8 *work;
 
-static void add(uint32_t dst, uint32_t mask, uint32_t gw, uint8_t netif, uint16_t metric)
+static void add(embed_u32 dst, embed_u32 mask, embed_u32 gw, embed_u8 netif, embed_u16 metric)
 {
     IO->add_args = (Ip4RouteAddArgs){.dst = dst, .mask = mask, .gw = gw, .metric = metric, .netif = netif};
     IO->add_args.flags = (gw != 0u) ? IDEMIP_IP4_ROUTE_F_GATEWAY : 0u;
@@ -50,14 +50,14 @@ void setUp(void)
 
 void tearDown(void)
 {
-    for (size_t i = IDEMIP_IP4_ROUTE_BORROW; i < WORK_BYTES; i++)
+    for (embed_word i = IDEMIP_IP4_ROUTE_BORROW; i < WORK_BYTES; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, work[i], "a write landed past IDEMIP_IP4_ROUTE_BORROW");
     }
 }
 
 // Where a datagram to @p dst goes at @p now.
-static uint32_t hop(uint32_t dst, uint32_t now)
+static embed_u32 hop(embed_u32 dst, embed_u32 now)
 {
     IO->now_ms = now;
     IO->lookup_args = (Ip4RouteLookupArgs){.dst = dst};
@@ -66,7 +66,7 @@ static uint32_t hop(uint32_t dst, uint32_t now)
     return IO->next_hop;
 }
 
-static IdemIpStatus advise(uint32_t gw, uint8_t netif, IdemIpIp4Advice advice, uint32_t now)
+static IdemIpStatus advise(embed_u32 gw, embed_u8 netif, IdemIpIp4Advice advice, embed_u32 now)
 {
     IO->now_ms = now;
     IO->advise_args = (Ip4RouteAdviseArgs){.gw = gw, .netif = netif, .advice = advice};
@@ -75,11 +75,11 @@ static IdemIpStatus advise(uint32_t gw, uint8_t netif, IdemIpIp4Advice advice, u
 }
 
 // The gateway answers none of its probes from @p now, and each lookup is one for @p dst. The time after it is returned.
-static uint32_t kill(uint32_t gw, uint32_t dst, uint32_t now)
+static embed_u32 kill(embed_u32 gw, embed_u32 dst, embed_u32 now)
 {
-    uint32_t at = now;
+    embed_u32 at = now;
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, advise(gw, 0u, IDEMIP_IP4_ADVICE_BAD, at));
-    for (uint32_t sent = 0u; sent < IDEMIP_IP4_GATEWAY_PROBES; sent++)
+    for (embed_u32 sent = 0u; sent < IDEMIP_IP4_GATEWAY_PROBES; sent++)
     {
         TEST_ASSERT_EQUAL_HEX32(gw, hop(dst, at));
         TEST_ASSERT_EQUAL_HEX32(gw, IO->probe);
@@ -125,7 +125,7 @@ void test_a_gateway_with_no_good_news_gets_a_probe(void)
 // that it is functioning."
 void test_a_gateway_that_answers_no_probe_is_dead(void)
 {
-    uint32_t now = kill(GW_A, FAR, 1000u);
+    embed_u32 now = kill(GW_A, FAR, 1000u);
     TEST_ASSERT_EQUAL_HEX32_MESSAGE(GW_A, hop(FAR, now - 1u), "the last probe has its time to answer");
     TEST_ASSERT_EQUAL_HEX32(0u, IO->probe);
     TEST_ASSERT_EQUAL_HEX32(GW_B, hop(FAR, now));
@@ -142,7 +142,7 @@ void test_a_gateway_that_answers_no_probe_is_dead(void)
 // RFC 1122 sec 3.2.2.1: "it MUST NOT be used as proof of a dead gateway"
 void test_advice_without_a_probe_ends_no_gateway(void)
 {
-    for (uint32_t at = 0u; at < 10u; at++)
+    for (embed_u32 at = 0u; at < 10u; at++)
     {
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, advise(GW_A, 0u, IDEMIP_IP4_ADVICE_BAD, at * TRY));
         TEST_ASSERT_EQUAL_HEX32(GW_A, hop(FAR, at * TRY));
@@ -154,7 +154,7 @@ void test_advice_without_a_probe_ends_no_gateway(void)
     TEST_ASSERT_EQUAL_HEX32(GW_A, hop(FAR, (11u * TRY) - 1u));
     TEST_ASSERT_EQUAL_HEX32(0u, IO->probe);
     // Each probe counts, also one that no lookup asked for.
-    for (uint32_t sent = 0u; sent < 300u; sent++)
+    for (embed_u32 sent = 0u; sent < 300u; sent++)
     {
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, advise(GW_A, 0u, IDEMIP_IP4_ADVICE_PROBED, 11u * TRY));
     }
@@ -166,7 +166,7 @@ void test_advice_without_a_probe_ends_no_gateway(void)
 // gateways slowly to detect when they return to service."
 void test_a_better_dead_gateway_gets_a_slow_probe(void)
 {
-    const uint32_t dead = kill(GW_A, FAR, 0u);
+    const embed_u32 dead = kill(GW_A, FAR, 0u);
     TEST_ASSERT_EQUAL_HEX32(GW_B, hop(FAR, dead));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, advise(GW_B, 0u, IDEMIP_IP4_ADVICE_GOOD, dead + AGAIN - 1u));
     TEST_ASSERT_EQUAL_HEX32(GW_B, hop(FAR, dead + AGAIN - 1u));
@@ -181,8 +181,8 @@ void test_a_better_dead_gateway_gets_a_slow_probe(void)
 
     // A dead gateway that is the worse one is not asked.
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, advise(GW_A, 0u, IDEMIP_IP4_ADVICE_GOOD, dead + AGAIN + TRY));
-    const uint32_t later = dead + AGAIN + TRY;
-    for (uint32_t sent = 0u; sent < IDEMIP_IP4_GATEWAY_PROBES; sent++)
+    const embed_u32 later = dead + AGAIN + TRY;
+    for (embed_u32 sent = 0u; sent < IDEMIP_IP4_GATEWAY_PROBES; sent++)
     {
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, advise(GW_B, 0u, IDEMIP_IP4_ADVICE_PROBED, later));
     }
@@ -193,9 +193,9 @@ void test_a_better_dead_gateway_gets_a_slow_probe(void)
 // With each gateway dead, a datagram still goes to the best one: there is no other way to learn that it came back.
 void test_the_best_gateway_stays_when_each_one_is_dead(void)
 {
-    const uint32_t first = kill(GW_A, FAR, 0u);
+    const embed_u32 first = kill(GW_A, FAR, 0u);
     TEST_ASSERT_EQUAL_HEX32(GW_B, hop(FAR, first));
-    const uint32_t second = kill(GW_B, FAR, first);
+    const embed_u32 second = kill(GW_B, FAR, first);
     TEST_ASSERT_EQUAL_HEX32(GW_A, hop(FAR, second));
     TEST_ASSERT_EQUAL_HEX32(0u, IO->probe);
     TEST_ASSERT_EQUAL_HEX32(GW_A, hop(FAR, first + AGAIN));
@@ -217,7 +217,7 @@ void test_each_row_of_a_dead_gateway_goes_to_another(void)
     TEST_ASSERT_EQUAL_UINT16(1400u, IO->pmtu);
 
     // The news comes by another destination.
-    const uint32_t dead = kill(GW_A, FAR + 1u, 0u);
+    const embed_u32 dead = kill(GW_A, FAR + 1u, 0u);
     TEST_ASSERT_EQUAL_HEX32(GW_B, hop(FAR + 1u, dead));
     TEST_ASSERT_EQUAL_HEX32(GW_B, hop(FAR, dead));
     TEST_ASSERT_EQUAL_UINT16_MESSAGE(0u, IO->pmtu, "the path MTU was one of the other path");
@@ -227,7 +227,7 @@ void test_each_row_of_a_dead_gateway_goes_to_another(void)
 // point back to one that is dead (sec 3.3.1.5). The dead one gets no traffic for it.
 void test_a_redirect_is_good_news_of_its_sender_alone(void)
 {
-    const uint32_t dead = kill(GW_A, FAR, 0u);
+    const embed_u32 dead = kill(GW_A, FAR, 0u);
     TEST_ASSERT_EQUAL_HEX32(GW_B, hop(FAR, dead));
     IO->now_ms = dead + TR;
     IO->redirect_args = (Ip4RouteRedirectArgs){.dst = FAR, .gw = GW_A, .src = GW_B};
@@ -255,7 +255,7 @@ void test_a_redirect_to_a_new_gateway_starts_its_timer(void)
 // A row that comes in after the news has the news, and the same address on another interface is another gateway.
 void test_a_new_row_knows_that_its_gateway_is_dead(void)
 {
-    const uint32_t dead = kill(GW_A, FAR, 0u);
+    const embed_u32 dead = kill(GW_A, FAR, 0u);
     TEST_ASSERT_EQUAL_HEX32(GW_B, hop(FAR, dead));
     // The DHCP client writes its default route again.
     add(0u, 0u, GW_A, 0u, 1u);
@@ -281,7 +281,7 @@ void test_a_dead_gateway_stays_where_the_others_have_no_type_of_service(void)
     add(0u, 0u, GW_A, 0u, 1u);
     IO->add_args = (Ip4RouteAddArgs){.gw = GW_B, .tos = 0x10u, .flags = IDEMIP_IP4_ROUTE_F_GATEWAY};
     Ip4Route.add(work);
-    const uint32_t dead = kill(GW_A, FAR, 0u);
+    const embed_u32 dead = kill(GW_A, FAR, 0u);
     TEST_ASSERT_EQUAL_HEX32(GW_A, hop(FAR, dead));
     TEST_ASSERT_EQUAL_HEX32(0u, IO->probe);
 }
@@ -294,5 +294,5 @@ void test_an_advice_that_the_table_cannot_take(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, advise(GW_A, 0u, (IdemIpIp4Advice)3u, 0u));
     mmgr_buf_zero(work, IDEMIP_IP4_ROUTE_BORROW);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, advise(GW_A, 0u, IDEMIP_IP4_ADVICE_GOOD, 0u), "a borrow with no clear");
-    Ip4Route.advise(NULL);
+    Ip4Route.advise(EMBED_NULL);
 }

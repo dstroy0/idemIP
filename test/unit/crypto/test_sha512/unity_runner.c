@@ -82,19 +82,19 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/crypto/test_sha512/test_sha512.c");
-  run_test(test_sha512, "test_sha512", 199);
-  run_test(test_sha384, "test_sha384", 209);
-  run_test(test_sha512_224, "test_sha512_224", 220);
-  run_test(test_sha512_256, "test_sha512_256", 229);
-  run_test(test_each_cut_of_a_message_gives_one_digest, "test_each_cut_of_a_message_gives_one_digest", 238);
-  run_test(test_finish_leaves_the_hash_open, "test_finish_leaves_the_hash_open", 252);
-  run_test(test_hmac_finish_after_a_plain_begin_stays_in_the_working_set, "test_hmac_finish_after_a_plain_begin_stays_in_the_working_set", 264);
-  run_test(test_hmac_sha512_gives_the_macs_of_rfc_4231, "test_hmac_sha512_gives_the_macs_of_rfc_4231", 281);
-  run_test(test_hmac_sha512_hashes_a_key_above_one_block, "test_hmac_sha512_hashes_a_key_above_one_block", 296);
-  run_test(test_hmac_sha512_takes_its_text_in_parts, "test_hmac_sha512_takes_its_text_in_parts", 331);
-  run_test(test_hmac_sha384_gives_the_macs_of_rfc_4231, "test_hmac_sha384_gives_the_macs_of_rfc_4231", 348);
-  run_test(test_hmac_sha384_hashes_a_key_above_one_block, "test_hmac_sha384_hashes_a_key_above_one_block", 363);
-  run_test(test_hmac_sha384_takes_its_text_in_parts, "test_hmac_sha384_takes_its_text_in_parts", 398);
+  run_test(test_sha512, "test_sha512", 200);
+  run_test(test_sha384, "test_sha384", 210);
+  run_test(test_sha512_224, "test_sha512_224", 221);
+  run_test(test_sha512_256, "test_sha512_256", 230);
+  run_test(test_each_cut_of_a_message_gives_one_digest, "test_each_cut_of_a_message_gives_one_digest", 239);
+  run_test(test_finish_leaves_the_hash_open, "test_finish_leaves_the_hash_open", 253);
+  run_test(test_hmac_finish_after_a_plain_begin_stays_in_the_working_set, "test_hmac_finish_after_a_plain_begin_stays_in_the_working_set", 265);
+  run_test(test_hmac_sha512_gives_the_macs_of_rfc_4231, "test_hmac_sha512_gives_the_macs_of_rfc_4231", 282);
+  run_test(test_hmac_sha512_hashes_a_key_above_one_block, "test_hmac_sha512_hashes_a_key_above_one_block", 297);
+  run_test(test_hmac_sha512_takes_its_text_in_parts, "test_hmac_sha512_takes_its_text_in_parts", 332);
+  run_test(test_hmac_sha384_gives_the_macs_of_rfc_4231, "test_hmac_sha384_gives_the_macs_of_rfc_4231", 349);
+  run_test(test_hmac_sha384_hashes_a_key_above_one_block, "test_hmac_sha384_hashes_a_key_above_one_block", 364);
+  run_test(test_hmac_sha384_takes_its_text_in_parts, "test_hmac_sha384_takes_its_text_in_parts", 399);
 
   return UNITY_END();
 }

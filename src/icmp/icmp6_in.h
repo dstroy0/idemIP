@@ -116,11 +116,11 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    const uint8_t *packet;
-    size_t len;
-    uint8_t *out;
-    size_t out_cap;
-    const uint8_t *if_addr;
+    const embed_u8 *packet;
+    embed_word len;
+    embed_u8 *out;
+    embed_word out_cap;
+    const embed_u8 *if_addr;
     embed_bool dst_anycast;
 } Icmp6InRecvArgs;
 
@@ -156,15 +156,15 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *invoking;
-    size_t len;
-    uint8_t *out;
-    size_t out_cap;
-    const uint8_t *if_addr;
-    uint32_t word;
-    uint32_t now_ms;
-    uint8_t type;
-    uint8_t code;
+    const embed_u8 *invoking;
+    embed_word len;
+    embed_u8 *out;
+    embed_word out_cap;
+    const embed_u8 *if_addr;
+    embed_u32 word;
+    embed_u32 now_ms;
+    embed_u8 type;
+    embed_u8 code;
     embed_bool link_mcast;
     embed_bool link_bcast;
     embed_bool src_anycast;
@@ -190,14 +190,14 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *packet;
-    size_t len;
-    uint8_t *out;
-    size_t out_cap;
-    const uint8_t *src;
-    const uint8_t *target;
-    const uint8_t *target_ll;
-    uint32_t now_ms;
+    const embed_u8 *packet;
+    embed_word len;
+    embed_u8 *out;
+    embed_word out_cap;
+    const embed_u8 *src;
+    const embed_u8 *target;
+    const embed_u8 *target_ll;
+    embed_u32 now_ms;
 } Icmp6InRedirectArgs;
 #endif
 
@@ -264,24 +264,24 @@ typedef struct
     Icmp6InRedirectArgs redirect_args;
 #endif
 
-    const uint8_t *src;
-    const uint8_t *dst;
-    size_t out_len;
-    size_t msg_off;
-    size_t msg_len;
-    size_t quote_len;
-    size_t ext_len;
-    uint32_t mtu;
-    uint32_t pointer;
-    uint16_t id;
-    uint16_t seq;
+    const embed_u8 *src;
+    const embed_u8 *dst;
+    embed_word out_len;
+    embed_word msg_off;
+    embed_word msg_len;
+    embed_word quote_len;
+    embed_word ext_len;
+    embed_u32 mtu;
+    embed_u32 pointer;
+    embed_u16 id;
+    embed_u16 seq;
     IdemIpStatus status;
-    uint8_t act;
-    uint8_t type;
-    uint8_t code;
-    uint8_t proto;
-    uint8_t suppress;
-    uint8_t tokens;
+    embed_u8 act;
+    embed_u8 type;
+    embed_u8 code;
+    embed_u8 proto;
+    embed_u8 suppress;
+    embed_u8 tokens;
     embed_bool cksum_ok;
     embed_bool bad_len;
     embed_bool truncated;
@@ -296,7 +296,7 @@ typedef struct
 
 #define IDEMIP_ICMP6_IN_OFF_IO 0u ///< the operand and result block
 #define IDEMIP_ICMP6_IN_OFF_CTX                                                                                        \
-    (IDEMIP_ICMP6_IN_OFF_IO + IDEMIP_ROUND_UP(sizeof(Icmp6InIo), IDEMIP_ALIGN)) ///< the running context
+    (IDEMIP_ICMP6_IN_OFF_IO + IDEMIP_ROUND_UP(EMBED_SIZEOF(Icmp6InIo), IDEMIP_ALIGN)) ///< the running context
 
 /** @brief The operand block, at its offset in the caller's borrow. */
 #define IDEMIP_ICMP6_IN_IO(w) ((Icmp6InIo *)(void *)((w) + IDEMIP_ICMP6_IN_OFF_IO))
@@ -338,22 +338,22 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const recv)(uint8_t *work);
-    void (*const error)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const recv)(embed_u8 *work);
+    void (*const error)(embed_u8 *work);
 #if IDEMIP_ENABLE_FORWARD
-    void (*const redirect)(uint8_t *work);
+    void (*const redirect)(embed_u8 *work);
 #endif
 } Icmp6InNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
 // entry reads is an operand in the block at offset zero, or a region of the borrow
 // at a fixed offset.
-void idemip_icmp6_in_clear(uint8_t *work);
-void idemip_icmp6_in_recv(uint8_t *work);
-void idemip_icmp6_in_error(uint8_t *work);
+void idemip_icmp6_in_clear(embed_u8 *work);
+void idemip_icmp6_in_recv(embed_u8 *work);
+void idemip_icmp6_in_error(embed_u8 *work);
 #if IDEMIP_ENABLE_FORWARD
-void idemip_icmp6_in_redirect(uint8_t *work);
+void idemip_icmp6_in_redirect(embed_u8 *work);
 #endif
 
 /**

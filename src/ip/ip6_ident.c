@@ -21,13 +21,14 @@ EMBED_BEGIN_DECLS
 // The one definition, private to this TU. A borrow without a clear carries no mark.
 typedef struct
 {
-    uint32_t ready;
-    uint32_t count;
-    uint8_t key[IDEMIP_PERMUTE_KEY_BYTES];
+    embed_u32 ready;
+    embed_u32 count;
+    embed_u8 key[IDEMIP_PERMUTE_KEY_BYTES];
     embed_bool keyed;
 } Ip6IdentCtx;
 
-IDEMIP_ASSERT_REGION(IDEMIP_IP6_IDENT_OFF_CTX, sizeof(Ip6IdentCtx), IDEMIP_IP6_IDENT_CTX_BYTES, "ip6_ident's context");
+IDEMIP_ASSERT_REGION(IDEMIP_IP6_IDENT_OFF_CTX, EMBED_SIZEOF(Ip6IdentCtx), IDEMIP_IP6_IDENT_CTX_BYTES,
+                     "ip6_ident's context");
 
 EMBED_STATIC_ASSERT(IDEMIP_PERMUTE_WORK_BYTES <= IDEMIP_IP6_IDENT_PERMUTE_BYTES,
                     "IDEMIP_IP6_IDENT_PERMUTE_BYTES is short of the work region of permute.h - raise it");
@@ -40,9 +41,9 @@ EMBED_STATIC_ASSERT((IDEMIP_IP6_IDENT_OFF_PERMUTE & (IDEMIP_ALIGN - 1u)) == 0u,
 #define IP6_IDENT_IO(w) IDEMIP_IP6_IDENT_IO(w)
 
 // Octets from the context to the end of the borrow, which clear zeroes.
-#define IP6_IDENT_STATE_BYTES ((size_t)IDEMIP_IP6_IDENT_BORROW - (size_t)IDEMIP_IP6_IDENT_OFF_CTX)
+#define IP6_IDENT_STATE_BYTES ((embed_word)IDEMIP_IP6_IDENT_BORROW - (embed_word)IDEMIP_IP6_IDENT_OFF_CTX)
 
-void idemip_ip6_ident_clear(uint8_t *work)
+void idemip_ip6_ident_clear(embed_u8 *work)
 {
     if (!work)
     {
@@ -54,7 +55,7 @@ void idemip_ip6_ident_clear(uint8_t *work)
     IP6_IDENT_IO(work)->status = IDEMIP_OK;
 }
 
-void idemip_ip6_ident_seed(uint8_t *work)
+void idemip_ip6_ident_seed(embed_u8 *work)
 {
     if (!work)
     {
@@ -63,11 +64,11 @@ void idemip_ip6_ident_seed(uint8_t *work)
     Ip6IdentIo *const io = IP6_IDENT_IO(work);
     Ip6IdentCtx *const ctx = IP6_IDENT_CTX(work);
     io->status = IDEMIP_ERR;
-    if (ctx->ready != IP6_IDENT_READY || io->key == NULL)
+    if (ctx->ready != IP6_IDENT_READY || io->key == EMBED_NULL)
     {
         return;
     }
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = ctx->key, .at = io->key, .size = (size_t)IDEMIP_PERMUTE_KEY_BYTES);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = ctx->key, .at = io->key, .size = (embed_word)IDEMIP_PERMUTE_KEY_BYTES);
     ctx->keyed = EMBED_TRUE;
     io->status = IDEMIP_OK;
 }
@@ -76,7 +77,7 @@ void idemip_ip6_ident_seed(uint8_t *work)
 //
 // RFC 8504 sec 5.1: "nodes SHOULD avoid using predictable Fragment Identification values in Fragment headers"
 // RFC 8200 sec 4.5: "The Identification must be different than that of any other fragmented packet sent recently*"
-void idemip_ip6_ident_take(uint8_t *work)
+void idemip_ip6_ident_take(embed_u8 *work)
 {
     if (!work)
     {

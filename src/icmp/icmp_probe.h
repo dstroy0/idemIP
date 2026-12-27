@@ -88,19 +88,19 @@ EMBED_ENUM_BYTE(IdemIpProbeKind, IDEMIP_PROBE_BY_NAME = 1, IDEMIP_PROBE_BY_INDEX
  * @brief The tables that an answer comes from.
  *
  * @var IcmpProbeBindArgs::netif the interface table. A request with no table gets No Such Interface.
- * @var IcmpProbeBindArgs::arp   the RFC 826 table, or NULL. Read with IDEMIP_ENABLE_IPV4 alone.
+ * @var IcmpProbeBindArgs::arp   the RFC 826 table, or EMBED_NULL. Read with IDEMIP_ENABLE_IPV4 alone.
  */
 typedef struct
 {
-    uint8_t *netif;
-    uint8_t *arp;
+    embed_u8 *netif;
+    embed_u8 *arp;
 } IcmpProbeBindArgs;
 
 /**
  * @brief One interface.
  *
- * @var IcmpProbeIfArgs::nd6      its Neighbor Cache, or NULL. Read with IDEMIP_ENABLE_IPV6 alone.
- * @var IcmpProbeIfArgs::name     its RFC 7223 name, copied in, or NULL for none
+ * @var IcmpProbeIfArgs::nd6      its Neighbor Cache, or EMBED_NULL. Read with IDEMIP_ENABLE_IPV6 alone.
+ * @var IcmpProbeIfArgs::name     its RFC 7223 name, copied in, or EMBED_NULL for none
  * @var IcmpProbeIfArgs::name_len the octets of the name, from 1 to IDEMIP_ICMP_PROBE_NAME_BYTES
  * @var IcmpProbeIfArgs::index    its place in the interface table
  * @var IcmpProbeIfArgs::refuse   RFC 8335 sec 8, "For each interface, determine whether ICMP Echo Request messages are
@@ -108,10 +108,10 @@ typedef struct
  */
 typedef struct
 {
-    uint8_t *nd6;
-    const uint8_t *name;
-    uint8_t name_len;
-    uint8_t index;
+    embed_u8 *nd6;
+    const embed_u8 *name;
+    embed_u8 name_len;
+    embed_u8 index;
     embed_bool refuse;
 } IcmpProbeIfArgs;
 
@@ -140,10 +140,10 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *prefix;
-    uint8_t ip_version;
-    uint8_t prefix_len;
-    uint8_t allow;
+    const embed_u8 *prefix;
+    embed_u8 ip_version;
+    embed_u8 prefix_len;
+    embed_u8 allow;
 } IcmpProbePermitArgs;
 
 /**
@@ -162,15 +162,15 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *msg;
-    const uint8_t *src;
-    const uint8_t *dst;
-    uint8_t *out;
-    size_t len;
-    size_t out_cap;
-    uint32_t now_ms;
-    uint8_t ip_version;
-    uint8_t netif;
+    const embed_u8 *msg;
+    const embed_u8 *src;
+    const embed_u8 *dst;
+    embed_u8 *out;
+    embed_word len;
+    embed_word out_cap;
+    embed_u32 now_ms;
+    embed_u8 ip_version;
+    embed_u8 netif;
     embed_bool group;
 } IcmpProbeRecvArgs;
 
@@ -193,18 +193,18 @@ typedef struct
  */
 typedef struct
 {
-    uint8_t *out;
-    const uint8_t *target;
-    const uint8_t *src;
-    const uint8_t *dst;
-    size_t out_cap;
-    uint32_t if_index;
-    uint16_t afi;
-    uint16_t id;
-    uint8_t seq;
-    uint8_t target_len;
+    embed_u8 *out;
+    const embed_u8 *target;
+    const embed_u8 *src;
+    const embed_u8 *dst;
+    embed_word out_cap;
+    embed_u32 if_index;
+    embed_u16 afi;
+    embed_u16 id;
+    embed_u8 seq;
+    embed_u8 target_len;
     IdemIpProbeKind kind;
-    uint8_t ip_version;
+    embed_u8 ip_version;
     embed_bool local;
 } IcmpProbeRequestArgs;
 
@@ -224,9 +224,9 @@ typedef struct
     IcmpProbeRecvArgs recv_args;
     IcmpProbeRequestArgs request_args;
 
-    size_t out_len;
+    embed_word out_len;
     IdemIpStatus status;
-    uint8_t code;
+    embed_u8 code;
 } IcmpProbeIo;
 
 // ---------------------------------------------------------------------------
@@ -235,7 +235,7 @@ typedef struct
 // IDEMIP_ICMP_PROBE_CTX_BYTES spans the operand block and the context together, so the two tables start at a constant.
 
 #define IDEMIP_ICMP_PROBE_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_ICMP_PROBE_OFF_CTX (IDEMIP_ICMP_PROBE_OFF_IO + IDEMIP_ROUND_UP(sizeof(IcmpProbeIo), IDEMIP_ALIGN))
+#define IDEMIP_ICMP_PROBE_OFF_CTX (IDEMIP_ICMP_PROBE_OFF_IO + IDEMIP_ROUND_UP(EMBED_SIZEOF(IcmpProbeIo), IDEMIP_ALIGN))
 #define IDEMIP_ICMP_PROBE_OFF_IFS (IDEMIP_ICMP_PROBE_OFF_IO + IDEMIP_ICMP_PROBE_CTX_BYTES)
 #define IDEMIP_ICMP_PROBE_OFF_PERMITS (IDEMIP_ICMP_PROBE_OFF_IFS + (IDEMIP_NETIF_COUNT * IDEMIP_ICMP_PROBE_IF_BYTES))
 
@@ -258,22 +258,22 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const bind)(uint8_t *work);
-    void (*const if_set)(uint8_t *work);
-    void (*const set)(uint8_t *work);
-    void (*const permit)(uint8_t *work);
-    void (*const recv)(uint8_t *work);
-    void (*const request)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const bind)(embed_u8 *work);
+    void (*const if_set)(embed_u8 *work);
+    void (*const set)(embed_u8 *work);
+    void (*const permit)(embed_u8 *work);
+    void (*const recv)(embed_u8 *work);
+    void (*const request)(embed_u8 *work);
 } IcmpProbeNs;
 
-void idemip_icmp_probe_clear(uint8_t *work);
-void idemip_icmp_probe_bind(uint8_t *work);
-void idemip_icmp_probe_if_set(uint8_t *work);
-void idemip_icmp_probe_set(uint8_t *work);
-void idemip_icmp_probe_permit(uint8_t *work);
-void idemip_icmp_probe_recv(uint8_t *work);
-void idemip_icmp_probe_request(uint8_t *work);
+void idemip_icmp_probe_clear(embed_u8 *work);
+void idemip_icmp_probe_bind(embed_u8 *work);
+void idemip_icmp_probe_if_set(embed_u8 *work);
+void idemip_icmp_probe_set(embed_u8 *work);
+void idemip_icmp_probe_permit(embed_u8 *work);
+void idemip_icmp_probe_recv(embed_u8 *work);
+void idemip_icmp_probe_request(embed_u8 *work);
 
 /** @brief The one symbol this module exports. It is constant, so it costs no RAM. */
 EMBED_TABLE_STORAGE IcmpProbeNs IcmpProbe EMBED_UNUSED = {.clear = idemip_icmp_probe_clear,

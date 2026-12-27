@@ -105,9 +105,9 @@ EMBED_BEGIN_DECLS
  * interface. IDEMIP_DISPATCH_DESC_NONE stays distinct because its high octet is
  * IDEMIP_DISPATCH_NETIF_NONE, which no interface index reaches.
  */
-#define IDEMIP_DISPATCH_DESC_HANDLE(netif, index) ((uint16_t)(((uint16_t)(netif) << 8) | (uint16_t)(index)))
-#define IDEMIP_DISPATCH_DESC_NETIF(handle) ((uint8_t)((handle) >> 8))
-#define IDEMIP_DISPATCH_DESC_INDEX(handle) ((uint8_t)((handle) & 0xFFu))
+#define IDEMIP_DISPATCH_DESC_HANDLE(netif, index) ((embed_u16)(((embed_u16)(netif) << 8) | (embed_u16)(index)))
+#define IDEMIP_DISPATCH_DESC_NETIF(handle) ((embed_u8)((handle) >> 8))
+#define IDEMIP_DISPATCH_DESC_INDEX(handle) ((embed_u8)((handle) & 0xFFu))
 
 /**
  * @brief The VLAN ID a per-interface row holds when no policy drop has happened since clear.
@@ -337,54 +337,54 @@ EMBED_ENUM_BYTE(IdemIpDispatchPcb,
  */
 typedef struct
 {
-    uint8_t *stats;
-    uint8_t *netif;
-    uint8_t *loopif;
-    uint8_t *vlan;
+    embed_u8 *stats;
+    embed_u8 *netif;
+    embed_u8 *loopif;
+    embed_u8 *vlan;
 #if IDEMIP_ENABLE_IPV4
-    uint8_t *arp;
-    uint8_t *ip4_addr;
-    uint8_t *ip4_reass;
-    uint8_t *icmp_in;
-    uint8_t *igmp;
+    embed_u8 *arp;
+    embed_u8 *ip4_addr;
+    embed_u8 *ip4_reass;
+    embed_u8 *icmp_in;
+    embed_u8 *igmp;
 #endif
 #if IDEMIP_ENABLE_IPV6
-    uint8_t *ip6_addr;
-    uint8_t *ip6_reass;
-    uint8_t *icmp6_in;
-    uint8_t *mld6;
+    embed_u8 *ip6_addr;
+    embed_u8 *ip6_reass;
+    embed_u8 *icmp6_in;
+    embed_u8 *mld6;
 #endif
 #if IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6
-    uint8_t *raw_pcb;
+    embed_u8 *raw_pcb;
 #if IDEMIP_ENABLE_ICMP_PROBE
-    uint8_t *icmp_probe;
+    embed_u8 *icmp_probe;
 #endif
 #endif
 #if (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6) && IDEMIP_ENABLE_IP_OUTPUT
-    uint8_t *output;
+    embed_u8 *output;
 #if IDEMIP_ENABLE_FORWARD
-    uint8_t *forward;
+    embed_u8 *forward;
 #endif
 #if IDEMIP_RUNS_RESOLVER
-    uint8_t *resolver;
+    embed_u8 *resolver;
 #endif
 #endif
 #if IDEMIP_ENABLE_UDP
-    uint8_t *udp_pcb;
+    embed_u8 *udp_pcb;
 #if IDEMIP_RUNS_UDP_GROUPS
-    uint8_t *udp_group;
+    embed_u8 *udp_group;
 #endif
-    uint8_t *udplite;
+    embed_u8 *udplite;
 #endif
 #if IDEMIP_ENABLE_TCP
-    uint8_t *tcp_pcb;
-    uint8_t *tcp_in;
-    uint8_t *tcp_isn;
+    embed_u8 *tcp_pcb;
+    embed_u8 *tcp_in;
+    embed_u8 *tcp_isn;
 #if IDEMIP_ENABLE_IP_OUTPUT
-    uint8_t *tcp_out;
+    embed_u8 *tcp_out;
 #endif
 #if IDEMIP_ENABLE_TCP_AO
-    uint8_t *tcp_ao;
+    embed_u8 *tcp_ao;
 #endif
 #endif
 } DispatchBindArgs;
@@ -432,17 +432,17 @@ typedef struct
  */
 typedef struct
 {
-    uint8_t *dma;
+    embed_u8 *dma;
 #if IDEMIP_ENABLE_IPV6 && IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_NDP
-    uint8_t *ndp;
+    embed_u8 *ndp;
 #endif
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_IP4_CONFIG
-    uint8_t *ip4_config;
+    embed_u8 *ip4_config;
 #endif
 #if IDEMIP_RUNS_IP6_CONFIG
-    uint8_t *ip6_config;
+    embed_u8 *ip6_config;
 #endif
-    uint16_t vid;
+    embed_u16 vid;
     embed_bool tagged;
     embed_bool no_unreachable;
     embed_bool no_redirect;
@@ -457,7 +457,7 @@ typedef struct
 #if IDEMIP_ENABLE_IPV4 && (IDEMIP_ENABLE_IRDP_ROUTER || IDEMIP_ENABLE_IRDP_HOST)
     embed_bool router_discovery;
 #endif
-    uint8_t index;
+    embed_u8 index;
 } DispatchIfArgs;
 
 /**
@@ -491,14 +491,14 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *frame;
-    size_t len;
-    uint8_t *out;
-    size_t out_cap;
-    uint32_t now_ms;
-    uint32_t rand;
-    uint16_t desc;
-    uint8_t netif;
+    const embed_u8 *frame;
+    embed_word len;
+    embed_u8 *out;
+    embed_word out_cap;
+    embed_u32 now_ms;
+    embed_u32 rand;
+    embed_u16 desc;
+    embed_u8 netif;
     embed_bool again;
     embed_bool copy;
 } DispatchInputArgs;
@@ -511,8 +511,8 @@ typedef struct
  */
 typedef struct
 {
-    uint16_t pcb;
-    uint32_t now_ms;
+    embed_u16 pcb;
+    embed_u32 now_ms;
 } DispatchTcpArgs;
 
 /**
@@ -597,28 +597,28 @@ typedef struct
     DispatchTcpArgs tcp_args;
 
     IdemIpStatus status;
-    uint32_t until_ms;
-    uint32_t act;
+    embed_u32 until_ms;
+    embed_u32 act;
     IdemIpDispatchDrop drop;
     IdemIpDispatchPcb pcb_kind;
-    uint16_t pcb;
-    uint16_t type;
-    uint16_t vid;
-    uint16_t last_vid;
-    uint8_t pcp;
+    embed_u16 pcb;
+    embed_u16 type;
+    embed_u16 vid;
+    embed_u16 last_vid;
+    embed_u8 pcp;
     embed_bool tagged;
 
-    const uint8_t *frame;
-    size_t ip_off;
-    size_t payload_off;
-    size_t payload_len;
-    size_t out_len;
-    uint8_t ip_version;
-    uint8_t proto;
-    uint8_t datagram;
-    uint8_t netif;
-    uint16_t desc;
-    uint16_t err_ptr;
+    const embed_u8 *frame;
+    embed_word ip_off;
+    embed_word payload_off;
+    embed_word payload_len;
+    embed_word out_len;
+    embed_u8 ip_version;
+    embed_u8 proto;
+    embed_u8 datagram;
+    embed_u8 netif;
+    embed_u16 desc;
+    embed_u16 err_ptr;
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
     Ip4SourceRoute return_route;
 #endif
@@ -627,11 +627,11 @@ typedef struct
 #endif
 
 #if IDEMIP_ENABLE_TCP
-    uint32_t tcp_act;
-    uint32_t text_seq;
-    uint32_t acked;
-    uint16_t text_off;
-    uint16_t text_len;
+    embed_u32 tcp_act;
+    embed_u32 text_seq;
+    embed_u32 acked;
+    embed_u16 text_off;
+    embed_u16 text_len;
     TcpInReply reply;
 #if IDEMIP_ENABLE_TCP_AO
     TcpPcbAo reply_ao;
@@ -640,20 +640,20 @@ typedef struct
     IdemIpTcpIcmpVerdict tcp_icmp;
 #endif
 #if IDEMIP_ENABLE_TCP_TIME_WAIT_REUSE
-    uint16_t reopened;
+    embed_u16 reopened;
 #endif
 #endif
 #if IDEMIP_ENABLE_TCP && IDEMIP_ENABLE_TCP_FASTOPEN
-    uint8_t fastopen_len;
-    uint8_t fastopen_cookie[IDEMIP_TCP_FASTOPEN_COOKIE_MAX];
+    embed_u8 fastopen_len;
+    embed_u8 fastopen_cookie[IDEMIP_TCP_FASTOPEN_COOKIE_MAX];
 #endif
 #if IDEMIP_ENABLE_UDP
-    const uint8_t *udp;
+    const embed_u8 *udp;
 #if IDEMIP_ENABLE_UDP_OPTIONS
     UdpOptions udp_options;
     UdpOptions udp_fragment_options;
-    uint32_t udp_tsval_min;
-    uint32_t udp_tsecr_min;
+    embed_u32 udp_tsval_min;
+    embed_u32 udp_tsecr_min;
 #endif
 #endif
 } DispatchIo;
@@ -666,7 +666,7 @@ typedef struct
 // IDEMIP_DISPATCH_CTX_BYTES ahead of the two tables, so neither table moves when either grows.
 
 #define IDEMIP_DISPATCH_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_DISPATCH_OFF_CTX IDEMIP_ROUND_UP(IDEMIP_DISPATCH_OFF_IO + sizeof(DispatchIo), IDEMIP_ALIGN)
+#define IDEMIP_DISPATCH_OFF_CTX IDEMIP_ROUND_UP(IDEMIP_DISPATCH_OFF_IO + EMBED_SIZEOF(DispatchIo), IDEMIP_ALIGN)
 #define IDEMIP_DISPATCH_OFF_IF IDEMIP_DISPATCH_CTX_BYTES ///< IDEMIP_NETIF_COUNT interface rows
 
 /** @brief IDEMIP_TCP_PCBS aggregation rows, one per Transmission Control Block. */
@@ -739,48 +739,48 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const bind)(uint8_t *work);
-    void (*const if_bind)(uint8_t *work);
-    void (*const if_get)(uint8_t *work);
-    void (*const input)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const bind)(embed_u8 *work);
+    void (*const if_bind)(embed_u8 *work);
+    void (*const if_get)(embed_u8 *work);
+    void (*const input)(embed_u8 *work);
 #if IDEMIP_ENABLE_ICMP_ERRORS && (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6)
-    void (*const time_exceeded)(uint8_t *work);
+    void (*const time_exceeded)(embed_u8 *work);
 #if IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_FORWARD
-    void (*const undelivered)(uint8_t *work);
+    void (*const undelivered)(embed_u8 *work);
 #endif
 #endif
 #if IDEMIP_RUNS_UDP_GROUPS
-    void (*const udp_next)(uint8_t *work);
+    void (*const udp_next)(embed_u8 *work);
 #endif
 #if IDEMIP_ENABLE_TCP
-    void (*const tcp_deliver)(uint8_t *work);
-    void (*const tcp_ack)(uint8_t *work);
-    void (*const wait)(uint8_t *work);
+    void (*const tcp_deliver)(embed_u8 *work);
+    void (*const tcp_ack)(embed_u8 *work);
+    void (*const wait)(embed_u8 *work);
 #endif
 } DispatchNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
 // entry reads is an operand in the block at offset zero, or a region of the borrow
 // at a fixed offset.
-void idemip_dispatch_clear(uint8_t *work);
-void idemip_dispatch_bind(uint8_t *work);
-void idemip_dispatch_if_bind(uint8_t *work);
-void idemip_dispatch_if_get(uint8_t *work);
-void idemip_dispatch_input(uint8_t *work);
+void idemip_dispatch_clear(embed_u8 *work);
+void idemip_dispatch_bind(embed_u8 *work);
+void idemip_dispatch_if_bind(embed_u8 *work);
+void idemip_dispatch_if_get(embed_u8 *work);
+void idemip_dispatch_input(embed_u8 *work);
 #if IDEMIP_ENABLE_ICMP_ERRORS && (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6)
-void idemip_dispatch_time_exceeded(uint8_t *work);
+void idemip_dispatch_time_exceeded(embed_u8 *work);
 #if IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_FORWARD
-void idemip_dispatch_undelivered(uint8_t *work);
+void idemip_dispatch_undelivered(embed_u8 *work);
 #endif
 #endif
 #if IDEMIP_RUNS_UDP_GROUPS
-void idemip_dispatch_udp_next(uint8_t *work);
+void idemip_dispatch_udp_next(embed_u8 *work);
 #endif
 #if IDEMIP_ENABLE_TCP
-void idemip_dispatch_tcp_deliver(uint8_t *work);
-void idemip_dispatch_tcp_ack(uint8_t *work);
-void idemip_dispatch_wait(uint8_t *work);
+void idemip_dispatch_tcp_deliver(embed_u8 *work);
+void idemip_dispatch_tcp_ack(embed_u8 *work);
+void idemip_dispatch_wait(embed_u8 *work);
 #endif
 
 /**

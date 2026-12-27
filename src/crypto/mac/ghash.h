@@ -41,19 +41,19 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    void (*key)(uint8_t *work, const uint8_t *subkey);
-    void (*begin)(uint8_t *work);
-    void (*take)(uint8_t *work, const uint8_t *data, size_t len);
-    void (*value)(const uint8_t *work, uint8_t *out);
+    void (*key)(embed_u8 *work, const embed_u8 *subkey);
+    void (*begin)(embed_u8 *work);
+    void (*take)(embed_u8 *work, const embed_u8 *data, embed_word len);
+    void (*value)(const embed_u8 *work, embed_u8 *out);
 } GhashNs;
 EMBED_TABLE_LAYOUT(GhashNs, key, begin, take, value);
 
 /** @name The entries the table points at.
  *  @{ */
-void idemip_ghash_key(uint8_t *work, const uint8_t *subkey);
-void idemip_ghash_begin(uint8_t *work);
-void idemip_ghash_take(uint8_t *work, const uint8_t *data, size_t len);
-void idemip_ghash_value(const uint8_t *work, uint8_t *out);
+void idemip_ghash_key(embed_u8 *work, const embed_u8 *subkey);
+void idemip_ghash_begin(embed_u8 *work);
+void idemip_ghash_take(embed_u8 *work, const embed_u8 *data, embed_word len);
+void idemip_ghash_value(const embed_u8 *work, embed_u8 *out);
 /** @} */
 
 EMBED_TABLE_STORAGE GhashNs ghash EMBED_UNUSED = {

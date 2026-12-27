@@ -25,36 +25,36 @@ EMBED_BEGIN_DECLS
 // The working set. No array here has automatic storage duration, so all of it is the caller's.
 typedef struct
 {
-    uint32_t state[CHACHA_WORDS];          ///< the constants, the key, the counter and the nonce
-    uint32_t round[CHACHA_WORDS];          ///< the state of the rounds
-    uint8_t stream[IDEMIP_CHACHA20_BLOCK]; ///< one block of the key stream
-    uint32_t nonce_len;                    ///< 12 or 8, which tells the length of the counter
-    uint32_t pad;
+    embed_u32 state[CHACHA_WORDS];          ///< the constants, the key, the counter and the nonce
+    embed_u32 round[CHACHA_WORDS];          ///< the state of the rounds
+    embed_u8 stream[IDEMIP_CHACHA20_BLOCK]; ///< one block of the key stream
+    embed_u32 nonce_len;                    ///< 12 or 8, which tells the length of the counter
+    embed_u32 pad;
 } ChachaWork;
-EMBED_STATIC_ASSERT(sizeof(ChachaWork) == IDEMIP_CHACHA20_WORK_BYTES,
+EMBED_STATIC_ASSERT(EMBED_SIZEOF(ChachaWork) == IDEMIP_CHACHA20_WORK_BYTES,
                     "IDEMIP_CHACHA20_WORK_BYTES must span the two states, the key stream and the length");
 
 #define CHACHA_WORK(w) ((ChachaWork *)(void *)(w))
 
 // A word with its low-order octet first, RFC 8439 sec 2.3.
-static uint32_t chacha_rd(const uint8_t *at)
+static embed_u32 chacha_rd(const embed_u8 *at)
 {
     // Explicit cast narrows the read to the 32 bits that MMGR_ENDIAN_32 reads.
-    return (uint32_t)EMBED_CALL(parva_extremitas.rd, EndianCfg, .src = at, .width = MMGR_ENDIAN_32);
+    return (embed_u32)EMBED_CALL(parva_extremitas.rd, EndianCfg, .src = at, .width = MMGR_ENDIAN_32);
 }
 
-static uint32_t chacha_rotl(uint32_t word, uint32_t count)
+static embed_u32 chacha_rotl(embed_u32 word, embed_u32 count)
 {
     return (word << count) | (word >> (32u - count));
 }
 
 // RFC 8439 sec 2.1, the quarter round over four words of the state.
-static void chacha_quarter(uint32_t *word, uint32_t at_a, uint32_t at_b, uint32_t at_c, uint32_t at_d)
+static void chacha_quarter(embed_u32 *word, embed_u32 at_a, embed_u32 at_b, embed_u32 at_c, embed_u32 at_d)
 {
-    uint32_t word_a = word[at_a];
-    uint32_t word_b = word[at_b];
-    uint32_t word_c = word[at_c];
-    uint32_t word_d = word[at_d];
+    embed_u32 word_a = word[at_a];
+    embed_u32 word_b = word[at_b];
+    embed_u32 word_c = word[at_c];
+    embed_u32 word_d = word[at_d];
     word_a += word_b;
     word_d = chacha_rotl(word_d ^ word_a, 16u);
     word_c += word_d;
@@ -72,8 +72,8 @@ static void chacha_quarter(uint32_t *word, uint32_t at_a, uint32_t at_b, uint32_
 // RFC 8439 sec 2.3, the block function: twenty rounds over a copy of the state, and the sum of the two.
 static void chacha_block(ChachaWork *set)
 {
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = set->round, .at = set->state, .size = sizeof set->round);
-    for (uint32_t turn = 0u; turn < CHACHA_DOUBLES; turn++)
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = set->round, .at = set->state, .size = EMBED_SIZEOF(set->round));
+    for (embed_u32 turn = 0u; turn < CHACHA_DOUBLES; turn++)
     {
         chacha_quarter(set->round, 0u, 4u, 8u, 12u);
         chacha_quarter(set->round, 1u, 5u, 9u, 13u);
@@ -84,7 +84,7 @@ static void chacha_block(ChachaWork *set)
         chacha_quarter(set->round, 2u, 7u, 8u, 13u);
         chacha_quarter(set->round, 3u, 4u, 9u, 14u);
     }
-    for (uint32_t word = 0u; word < CHACHA_WORDS; word++)
+    for (embed_u32 word = 0u; word < CHACHA_WORDS; word++)
     {
         EMBED_CALL(parva_extremitas.wr, EndianCfg, .dst = set->stream + (word << 2),
                    .val = set->round[word] + set->state[word], .width = MMGR_ENDIAN_32);
@@ -92,26 +92,26 @@ static void chacha_block(ChachaWork *set)
 }
 
 // RFC 8439 sec 2.3, the state: the four constants, the eight words of the key, the counter and the nonce.
-embed_bool idemip_chacha20_key(uint8_t *work, const uint8_t *key, const uint8_t *nonce, size_t nonce_len)
+embed_bool idemip_chacha20_key(embed_u8 *work, const embed_u8 *key, const embed_u8 *nonce, embed_word nonce_len)
 {
-    static const uint32_t constant[CHACHA_KEY_AT] = {0x61707865u, 0x3320646Eu, 0x79622D32u, 0x6B206574u};
+    static const embed_u32 constant[CHACHA_KEY_AT] = {0x61707865u, 0x3320646Eu, 0x79622D32u, 0x6B206574u};
     ChachaWork *const set = CHACHA_WORK(work);
     if (nonce_len != IDEMIP_CHACHA20_NONCE_LEN && nonce_len != IDEMIP_CHACHA20_NONCE64_LEN)
     {
         return EMBED_FALSE;
     }
-    for (uint32_t word = 0u; word < CHACHA_KEY_AT; word++)
+    for (embed_u32 word = 0u; word < CHACHA_KEY_AT; word++)
     {
         set->state[word] = constant[word];
     }
-    for (uint32_t word = 0u; word < (IDEMIP_CHACHA20_KEY_LEN >> 2); word++)
+    for (embed_u32 word = 0u; word < (IDEMIP_CHACHA20_KEY_LEN >> 2); word++)
     {
         set->state[CHACHA_KEY_AT + word] = chacha_rd(key + (word << 2));
     }
     // Explicit cast narrows the length, which is 12 or 8.
-    set->nonce_len = (uint32_t)nonce_len;
+    set->nonce_len = (embed_u32)nonce_len;
     // The nonce is at the end of the state, and the counter has the words in front of it.
-    for (uint32_t word = 0u; word < (set->nonce_len >> 2); word++)
+    for (embed_u32 word = 0u; word < (set->nonce_len >> 2); word++)
     {
         set->state[(CHACHA_WORDS - (set->nonce_len >> 2)) + word] = chacha_rd(nonce + (word << 2));
     }
@@ -120,28 +120,29 @@ embed_bool idemip_chacha20_key(uint8_t *work, const uint8_t *key, const uint8_t 
 
 // RFC 8439 sec 2.4. The counter goes up by one for each block, and the last block uses the first octets of its key
 // stream.
-embed_bool idemip_chacha20_crypt(uint8_t *work, uint64_t counter, const uint8_t *in, uint8_t *out, size_t len)
+embed_bool idemip_chacha20_crypt(embed_u8 *work, embed_u64 counter, const embed_u8 *in, embed_u8 *out, embed_word len)
 {
     ChachaWork *const set = CHACHA_WORK(work);
-    const uint64_t blocks = ((uint64_t)len / IDEMIP_CHACHA20_BLOCK) + (((len % IDEMIP_CHACHA20_BLOCK) != 0u) ? 1u : 0u);
+    const embed_u64 blocks =
+        ((embed_u64)len / IDEMIP_CHACHA20_BLOCK) + (((len % IDEMIP_CHACHA20_BLOCK) != 0u) ? 1u : 0u);
     const embed_bool narrow = (embed_bool)(set->nonce_len == IDEMIP_CHACHA20_NONCE_LEN);
     // The largest number of blocks in front of the wrap of a counter of 32 bits is 2^32 less the counter.
     if (narrow && (counter > 0xFFFFFFFFu || blocks > (0x100000000u - counter)))
     {
         return EMBED_FALSE;
     }
-    uint64_t count = counter;
-    const uint8_t *from = in;
-    uint8_t *to = out;
-    size_t left = len;
+    embed_u64 count = counter;
+    const embed_u8 *from = in;
+    embed_u8 *to = out;
+    embed_word left = len;
     while (left != 0u)
     {
-        const size_t now = (left < IDEMIP_CHACHA20_BLOCK) ? left : IDEMIP_CHACHA20_BLOCK;
+        const embed_word now = (left < IDEMIP_CHACHA20_BLOCK) ? left : IDEMIP_CHACHA20_BLOCK;
         // Explicit casts give each half of the counter to its word.
-        set->state[CHACHA_COUNT_AT] = (uint32_t)(count & 0xFFFFFFFFu);
+        set->state[CHACHA_COUNT_AT] = (embed_u32)(count & 0xFFFFFFFFu);
         if (!narrow)
         {
-            set->state[CHACHA_COUNT_AT + 1u] = (uint32_t)(count >> 32);
+            set->state[CHACHA_COUNT_AT + 1u] = (embed_u32)(count >> 32);
         }
         chacha_block(set);
         idemip_mix(to, from, set->stream, now);

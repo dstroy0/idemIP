@@ -22,95 +22,95 @@ EMBED_BEGIN_DECLS
 /** @brief One message access. */
 typedef struct
 {
-    const uint8_t *m; /**< The message a read takes its fields out of, or an internet header. */
-    uint8_t *w;       /**< The message a build writes into. */
-    size_t len;       /**< Octets the whole message occupies, which the checksum covers. */
-    uint32_t word;    /**< The 32 bits at IDEMIP_ICMP_OFF_UNUSED an error carries. */
-    uint16_t id;      /**< Identifier a build writes. */
-    uint16_t seq;     /**< Sequence Number a build writes. */
-    uint8_t type;     /**< Type a build writes. */
-    uint8_t code;     /**< Code a build writes. */
-    uint8_t pointer;  /**< The faulting octet a parameter problem reports. */
+    const embed_u8 *m; /**< The message a read takes its fields out of, or an internet header. */
+    embed_u8 *w;       /**< The message a build writes into. */
+    embed_word len;    /**< Octets the whole message occupies, which the checksum covers. */
+    embed_u32 word;    /**< The 32 bits at IDEMIP_ICMP_OFF_UNUSED an error carries. */
+    embed_u16 id;      /**< Identifier a build writes. */
+    embed_u16 seq;     /**< Sequence Number a build writes. */
+    embed_u8 type;     /**< Type a build writes. */
+    embed_u8 code;     /**< Code a build writes. */
+    embed_u8 pointer;  /**< The faulting octet a parameter problem reports. */
 } IcmpCtx;
 
 // --- reading a received message --------------------------------------------
 
 /** @brief Type. */
-EMBED_INLINE uint8_t icmp_type(const IcmpCtx *c)
+EMBED_INLINE embed_u8 icmp_type(const IcmpCtx *c)
 {
     return c->m[IDEMIP_ICMP_OFF_TYPE];
 }
 
 /** @brief Code; its meaning depends on the type. */
-EMBED_INLINE uint8_t icmp_code(const IcmpCtx *c)
+EMBED_INLINE embed_u8 icmp_code(const IcmpCtx *c)
 {
     return c->m[IDEMIP_ICMP_OFF_CODE];
 }
 
 /** @brief Checksum as carried. */
-EMBED_INLINE uint16_t icmp_cksum(const IcmpCtx *c)
+EMBED_INLINE embed_u16 icmp_cksum(const IcmpCtx *c)
 {
     // Explicit cast narrows the read to its width.
-    return (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->m + IDEMIP_ICMP_OFF_CKSUM,
-                                .width = MMGR_ENDIAN_16);
+    return (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->m + IDEMIP_ICMP_OFF_CKSUM,
+                                 .width = MMGR_ENDIAN_16);
 }
 
 /** @brief Identifier (echo and echo reply). */
-EMBED_INLINE uint16_t icmp_id(const IcmpCtx *c)
+EMBED_INLINE embed_u16 icmp_id(const IcmpCtx *c)
 {
     // Explicit cast narrows the read to its width.
-    return (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->m + IDEMIP_ICMP_OFF_ID,
-                                .width = MMGR_ENDIAN_16);
+    return (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->m + IDEMIP_ICMP_OFF_ID,
+                                 .width = MMGR_ENDIAN_16);
 }
 
 /** @brief Sequence Number (echo and echo reply). */
-EMBED_INLINE uint16_t icmp_seq(const IcmpCtx *c)
+EMBED_INLINE embed_u16 icmp_seq(const IcmpCtx *c)
 {
     // Explicit cast narrows the read to its width.
-    return (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->m + IDEMIP_ICMP_OFF_SEQ,
-                                .width = MMGR_ENDIAN_16);
+    return (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->m + IDEMIP_ICMP_OFF_SEQ,
+                                 .width = MMGR_ENDIAN_16);
 }
 
 /** @brief Pointer: the octet of the original header the fault was found at (parameter problem). */
-EMBED_INLINE uint8_t icmp_pointer(const IcmpCtx *c)
+EMBED_INLINE embed_u8 icmp_pointer(const IcmpCtx *c)
 {
     return c->m[IDEMIP_ICMP_OFF_POINTER];
 }
 
 /** @brief Gateway Internet Address (redirect). */
-EMBED_INLINE uint32_t icmp_gateway(const IcmpCtx *c)
+EMBED_INLINE embed_u32 icmp_gateway(const IcmpCtx *c)
 {
     // Explicit cast narrows the read to its width.
-    return (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->m + IDEMIP_ICMP_OFF_GATEWAY,
-                                .width = MMGR_ENDIAN_32);
+    return (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->m + IDEMIP_ICMP_OFF_GATEWAY,
+                                 .width = MMGR_ENDIAN_32);
 }
 
 /** @brief Originate Timestamp (timestamp and timestamp reply). */
-EMBED_INLINE uint32_t icmp_orig_ts(const IcmpCtx *c)
+EMBED_INLINE embed_u32 icmp_orig_ts(const IcmpCtx *c)
 {
     // Explicit cast narrows the read to its width.
-    return (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->m + IDEMIP_ICMP_OFF_ORIG_TS,
-                                .width = MMGR_ENDIAN_32);
+    return (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->m + IDEMIP_ICMP_OFF_ORIG_TS,
+                                 .width = MMGR_ENDIAN_32);
 }
 
 /** @brief Receive Timestamp (timestamp reply). */
-EMBED_INLINE uint32_t icmp_recv_ts(const IcmpCtx *c)
+EMBED_INLINE embed_u32 icmp_recv_ts(const IcmpCtx *c)
 {
     // Explicit cast narrows the read to its width.
-    return (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->m + IDEMIP_ICMP_OFF_RECV_TS,
-                                .width = MMGR_ENDIAN_32);
+    return (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->m + IDEMIP_ICMP_OFF_RECV_TS,
+                                 .width = MMGR_ENDIAN_32);
 }
 
 /** @brief Transmit Timestamp (timestamp reply). */
-EMBED_INLINE uint32_t icmp_xmit_ts(const IcmpCtx *c)
+EMBED_INLINE embed_u32 icmp_xmit_ts(const IcmpCtx *c)
 {
     // Explicit cast narrows the read to its width.
-    return (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->m + IDEMIP_ICMP_OFF_XMIT_TS,
-                                .width = MMGR_ENDIAN_32);
+    return (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->m + IDEMIP_ICMP_OFF_XMIT_TS,
+                                 .width = MMGR_ENDIAN_32);
 }
 
 /** @brief The quoted datagram an error message carries: its internet header, then its data. */
-EMBED_INLINE const uint8_t *icmp_quote(const IcmpCtx *c)
+EMBED_INLINE const embed_u8 *icmp_quote(const IcmpCtx *c)
 {
     return c->m + IDEMIP_ICMP_OFF_QUOTE;
 }
@@ -147,7 +147,7 @@ EMBED_INLINE embed_bool icmp_is_error(const IcmpCtx *c)
  *
  * No pseudo-header: unlike UDP and TCP, this covers the message alone.
  */
-EMBED_INLINE uint16_t icmp_cksum_compute(const IcmpCtx *c)
+EMBED_INLINE embed_u16 icmp_cksum_compute(const IcmpCtx *c)
 {
     return idemip_cksum(c->m, c->len);
 }
@@ -184,7 +184,7 @@ EMBED_INLINE void icmp_build_echo(const IcmpCtx *c)
  */
 EMBED_INLINE void icmp_echo_reply(const IcmpCtx *c)
 {
-    idemip_icmp_build_echo(c->w, (uint8_t)IDEMIP_ICMP_ECHO_REPLY, idemip_icmp_id(c->w), idemip_icmp_seq(c->w), c->len);
+    idemip_icmp_build_echo(c->w, (embed_u8)IDEMIP_ICMP_ECHO_REPLY, idemip_icmp_id(c->w), idemip_icmp_seq(c->w), c->len);
 }
 
 /**
@@ -215,7 +215,7 @@ EMBED_INLINE void icmp_build_error(const IcmpCtx *c)
  */
 EMBED_INLINE void icmp_dest_unreachable(const IcmpCtx *c)
 {
-    idemip_icmp_build_error(c->w, (uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE, c->code, 0u, c->len);
+    idemip_icmp_build_error(c->w, (embed_u8)IDEMIP_ICMP_DEST_UNREACHABLE, c->code, 0u, c->len);
 }
 
 /**
@@ -227,7 +227,7 @@ EMBED_INLINE void icmp_dest_unreachable(const IcmpCtx *c)
  */
 EMBED_INLINE void icmp_time_exceeded(const IcmpCtx *c)
 {
-    idemip_icmp_build_error(c->w, (uint8_t)IDEMIP_ICMP_TIME_EXCEEDED, c->code, 0u, c->len);
+    idemip_icmp_build_error(c->w, (embed_u8)IDEMIP_ICMP_TIME_EXCEEDED, c->code, 0u, c->len);
 }
 
 /**
@@ -238,8 +238,8 @@ EMBED_INLINE void icmp_time_exceeded(const IcmpCtx *c)
  */
 EMBED_INLINE void icmp_parameter_problem(const IcmpCtx *c)
 {
-    idemip_icmp_build_error(c->w, (uint8_t)IDEMIP_ICMP_PARAMETER_PROBLEM, c->code,
-                            (uint32_t)c->pointer << IDEMIP_ICMP_POINTER_SHIFT, c->len);
+    idemip_icmp_build_error(c->w, (embed_u8)IDEMIP_ICMP_PARAMETER_PROBLEM, c->code,
+                            (embed_u32)c->pointer << IDEMIP_ICMP_POINTER_SHIFT, c->len);
 }
 
 /**
@@ -248,110 +248,112 @@ EMBED_INLINE void icmp_parameter_problem(const IcmpCtx *c)
  * The error head, then the quoted header of IHL 32-bit words (RFC 791 sec 3.1), then eight octets of
  * its data.
  */
-EMBED_INLINE size_t icmp_err_len(const IcmpCtx *c)
+EMBED_INLINE embed_word icmp_err_len(const IcmpCtx *c)
 {
-    return (size_t)IDEMIP_ICMP_ERR_HDR_LEN + IDEMIP_IP4_HDR_BYTES(idemip_ip4_ihl(c->m)) + IDEMIP_ICMP_ERR_QUOTE_DATA;
+    // Explicit cast narrows a length of 76 octets at most.
+    return (embed_word)(IDEMIP_ICMP_ERR_HDR_LEN + ((embed_u32)idemip_ip4_ihl(c->m) << IDEMIP_IP4_IHL_SHIFT) +
+                        IDEMIP_ICMP_ERR_QUOTE_DATA);
 }
 
 /* The namespaces are tables of function pointers with the caller's argument lists in their types,
    so these are what they point at. Each builds the context and hands it to the body above. */
 
-uint8_t idemip_icmp_type(const uint8_t *m)
+embed_u8 idemip_icmp_type(const embed_u8 *m)
 {
     return EMBED_CALL(icmp_type, IcmpCtx, .m = m);
 }
 
-uint8_t idemip_icmp_code(const uint8_t *m)
+embed_u8 idemip_icmp_code(const embed_u8 *m)
 {
     return EMBED_CALL(icmp_code, IcmpCtx, .m = m);
 }
 
-uint16_t idemip_icmp_cksum(const uint8_t *m)
+embed_u16 idemip_icmp_cksum(const embed_u8 *m)
 {
     return EMBED_CALL(icmp_cksum, IcmpCtx, .m = m);
 }
 
-uint16_t idemip_icmp_id(const uint8_t *m)
+embed_u16 idemip_icmp_id(const embed_u8 *m)
 {
     return EMBED_CALL(icmp_id, IcmpCtx, .m = m);
 }
 
-uint16_t idemip_icmp_seq(const uint8_t *m)
+embed_u16 idemip_icmp_seq(const embed_u8 *m)
 {
     return EMBED_CALL(icmp_seq, IcmpCtx, .m = m);
 }
 
-uint8_t idemip_icmp_pointer(const uint8_t *m)
+embed_u8 idemip_icmp_pointer(const embed_u8 *m)
 {
     return EMBED_CALL(icmp_pointer, IcmpCtx, .m = m);
 }
 
-uint32_t idemip_icmp_gateway(const uint8_t *m)
+embed_u32 idemip_icmp_gateway(const embed_u8 *m)
 {
     return EMBED_CALL(icmp_gateway, IcmpCtx, .m = m);
 }
 
-uint32_t idemip_icmp_orig_ts(const uint8_t *m)
+embed_u32 idemip_icmp_orig_ts(const embed_u8 *m)
 {
     return EMBED_CALL(icmp_orig_ts, IcmpCtx, .m = m);
 }
 
-uint32_t idemip_icmp_recv_ts(const uint8_t *m)
+embed_u32 idemip_icmp_recv_ts(const embed_u8 *m)
 {
     return EMBED_CALL(icmp_recv_ts, IcmpCtx, .m = m);
 }
 
-uint32_t idemip_icmp_xmit_ts(const uint8_t *m)
+embed_u32 idemip_icmp_xmit_ts(const embed_u8 *m)
 {
     return EMBED_CALL(icmp_xmit_ts, IcmpCtx, .m = m);
 }
 
-const uint8_t *idemip_icmp_quote(const uint8_t *m)
+const embed_u8 *idemip_icmp_quote(const embed_u8 *m)
 {
     return EMBED_CALL(icmp_quote, IcmpCtx, .m = m);
 }
 
-embed_bool idemip_icmp_is_error(const uint8_t *m)
+embed_bool idemip_icmp_is_error(const embed_u8 *m)
 {
     return EMBED_CALL(icmp_is_error, IcmpCtx, .m = m);
 }
 
-uint16_t idemip_icmp_cksum_compute(const uint8_t *m, size_t len)
+embed_u16 idemip_icmp_cksum_compute(const embed_u8 *m, embed_word len)
 {
     return EMBED_CALL(icmp_cksum_compute, IcmpCtx, .m = m, .len = len);
 }
 
-void idemip_icmp_build_echo(uint8_t *m, uint8_t type, uint16_t id, uint16_t seq, size_t len)
+void idemip_icmp_build_echo(embed_u8 *m, embed_u8 type, embed_u16 id, embed_u16 seq, embed_word len)
 {
     EMBED_CALL(icmp_build_echo, IcmpCtx, .w = m, .type = type, .id = id, .seq = seq, .len = len);
 }
 
-void idemip_icmp_echo_reply(uint8_t *m, size_t len)
+void idemip_icmp_echo_reply(embed_u8 *m, embed_word len)
 {
     EMBED_CALL(icmp_echo_reply, IcmpCtx, .w = m, .len = len);
 }
 
-void idemip_icmp_build_error(uint8_t *m, uint8_t type, uint8_t code, uint32_t word, size_t len)
+void idemip_icmp_build_error(embed_u8 *m, embed_u8 type, embed_u8 code, embed_u32 word, embed_word len)
 {
     EMBED_CALL(icmp_build_error, IcmpCtx, .w = m, .type = type, .code = code, .word = word, .len = len);
 }
 
-void idemip_icmp_build_dest_unreachable(uint8_t *m, uint8_t code, size_t len)
+void idemip_icmp_build_dest_unreachable(embed_u8 *m, embed_u8 code, embed_word len)
 {
     EMBED_CALL(icmp_dest_unreachable, IcmpCtx, .w = m, .code = code, .len = len);
 }
 
-void idemip_icmp_build_time_exceeded(uint8_t *m, uint8_t code, size_t len)
+void idemip_icmp_build_time_exceeded(embed_u8 *m, embed_u8 code, embed_word len)
 {
     EMBED_CALL(icmp_time_exceeded, IcmpCtx, .w = m, .code = code, .len = len);
 }
 
-void idemip_icmp_build_parameter_problem(uint8_t *m, uint8_t code, uint8_t pointer, size_t len)
+void idemip_icmp_build_parameter_problem(embed_u8 *m, embed_u8 code, embed_u8 pointer, embed_word len)
 {
     EMBED_CALL(icmp_parameter_problem, IcmpCtx, .w = m, .code = code, .pointer = pointer, .len = len);
 }
 
-size_t idemip_icmp_err_len(const uint8_t *ip)
+embed_word idemip_icmp_err_len(const embed_u8 *ip)
 {
     return EMBED_CALL(icmp_err_len, IcmpCtx, .m = ip);
 }

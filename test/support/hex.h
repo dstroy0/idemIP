@@ -11,16 +11,16 @@
 #include "src/common.h"
 
 /** @brief The octets of the text @p hex, at @p out. The return is their number. */
-static inline size_t from_hex(uint8_t *out, const char *hex)
+static inline embed_word from_hex(embed_u8 *out, const char *hex)
 {
-    size_t at = 0u;
+    embed_word at = 0u;
     for (; hex[at * 2u] != '\0'; at++)
     {
-        uint8_t value = 0u;
-        for (size_t digit = 0u; digit < 2u; digit++)
+        embed_u8 value = 0u;
+        for (embed_word digit = 0u; digit < 2u; digit++)
         {
             const char glyph = hex[(at * 2u) + digit];
-            value = (uint8_t)((value << 4) | (uint8_t)((glyph <= '9') ? (glyph - '0') : (glyph - 'a' + 10)));
+            value = (embed_u8)((value << 4) | (embed_u8)((glyph <= '9') ? (glyph - '0') : (glyph - 'a' + 10)));
         }
         out[at] = value;
     }

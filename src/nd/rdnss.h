@@ -78,9 +78,9 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    const uint8_t *option;
-    size_t len;
-    uint32_t now_ms;
+    const embed_u8 *option;
+    embed_word len;
+    embed_u32 now_ms;
 } RdnssOptionArgs;
 
 /**
@@ -91,14 +91,14 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *addr;
-    uint8_t index;
+    const embed_u8 *addr;
+    embed_u8 index;
 } RdnssAddrArgs;
 
 /** @brief What a tick takes: the clock every Expiration-time is compared against. */
 typedef struct
 {
-    uint32_t now_ms;
+    embed_u32 now_ms;
 } RdnssTickArgs;
 
 /**
@@ -137,16 +137,16 @@ typedef struct
     RdnssTickArgs tick_args;
 
     embed_stored_u64 expire_at;
-    uint32_t lifetime_s;
-    uint32_t until_ms;
-    uint8_t addr[IDEMIP_IP6_ADDR_LEN];
+    embed_u32 lifetime_s;
+    embed_u32 until_ms;
+    embed_u8 addr[IDEMIP_IP6_ADDR_LEN];
     IdemIpStatus status;
-    uint8_t entry;
-    uint8_t servers;
-    uint8_t added;
-    uint8_t updated;
-    uint8_t deleted;
-    uint8_t evicted;
+    embed_u8 entry;
+    embed_u8 servers;
+    embed_u8 added;
+    embed_u8 updated;
+    embed_u8 deleted;
+    embed_u8 evicted;
     embed_bool expired;
     embed_bool ignored;
     embed_bool infinite;
@@ -163,7 +163,7 @@ typedef struct
 // covers both, so the table starts at a constant that no growth in either moves.
 
 #define IDEMIP_RDNSS_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_RDNSS_OFF_CTX (IDEMIP_RDNSS_OFF_IO + IDEMIP_ROUND_UP(sizeof(RdnssIo), IDEMIP_ALIGN))
+#define IDEMIP_RDNSS_OFF_CTX (IDEMIP_RDNSS_OFF_IO + IDEMIP_ROUND_UP(EMBED_SIZEOF(RdnssIo), IDEMIP_ALIGN))
 #define IDEMIP_RDNSS_OFF_ENTRIES (IDEMIP_RDNSS_OFF_IO + IDEMIP_RDNSS_CTX_BYTES)
 #define IDEMIP_RDNSS_OFF_END (IDEMIP_RDNSS_OFF_ENTRIES + (IDEMIP_RDNSS_SERVERS << IDEMIP_RDNSS_ENTRY_SHIFT))
 
@@ -217,25 +217,25 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const option_in)(uint8_t *work);
-    void (*const get)(uint8_t *work);
-    void (*const find)(uint8_t *work);
-    void (*const remove)(uint8_t *work);
-    void (*const tick)(uint8_t *work);
-    void (*const wait)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const option_in)(embed_u8 *work);
+    void (*const get)(embed_u8 *work);
+    void (*const find)(embed_u8 *work);
+    void (*const remove)(embed_u8 *work);
+    void (*const tick)(embed_u8 *work);
+    void (*const wait)(embed_u8 *work);
 } RdnssNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
 // entry reads is an operand in the block at offset zero, or a region of the borrow
 // at a fixed offset.
-void idemip_rdnss_clear(uint8_t *work);
-void idemip_rdnss_option_in(uint8_t *work);
-void idemip_rdnss_get(uint8_t *work);
-void idemip_rdnss_find(uint8_t *work);
-void idemip_rdnss_remove(uint8_t *work);
-void idemip_rdnss_tick(uint8_t *work);
-void idemip_rdnss_wait(uint8_t *work);
+void idemip_rdnss_clear(embed_u8 *work);
+void idemip_rdnss_option_in(embed_u8 *work);
+void idemip_rdnss_get(embed_u8 *work);
+void idemip_rdnss_find(embed_u8 *work);
+void idemip_rdnss_remove(embed_u8 *work);
+void idemip_rdnss_tick(embed_u8 *work);
+void idemip_rdnss_wait(embed_u8 *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.

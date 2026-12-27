@@ -73,24 +73,27 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    embed_bool (*begin)(uint8_t *work, uint32_t rate, uint8_t domain);
-    embed_bool (*take)(uint8_t *work, const uint8_t *msg, size_t len);
-    embed_bool (*close)(uint8_t *work);
-    embed_bool (*squeeze)(uint8_t *work, uint8_t *out, size_t len);
-    embed_bool (*digest)(uint8_t *work, const uint8_t *msg, size_t len, uint8_t *out, size_t digest_len);
-    embed_bool (*xof)(uint8_t *work, uint32_t rate, const uint8_t *msg, size_t len, uint8_t *out, size_t out_len);
+    embed_bool (*begin)(embed_u8 *work, embed_u32 rate, embed_u8 domain);
+    embed_bool (*take)(embed_u8 *work, const embed_u8 *msg, embed_word len);
+    embed_bool (*close)(embed_u8 *work);
+    embed_bool (*squeeze)(embed_u8 *work, embed_u8 *out, embed_word len);
+    embed_bool (*digest)(embed_u8 *work, const embed_u8 *msg, embed_word len, embed_u8 *out, embed_word digest_len);
+    embed_bool (*xof)(embed_u8 *work, embed_u32 rate, const embed_u8 *msg, embed_word len, embed_u8 *out,
+                      embed_word out_len);
 } Sha3Ns;
 EMBED_TABLE_LAYOUT(Sha3Ns, begin, take, close, squeeze, digest, xof);
 
 /** @name The entries the table points at.
  *  @brief Nameable so a static const table can name them, and for no other reason. The table is the surface.
  *  @{ */
-embed_bool idemip_sha3_begin(uint8_t *work, uint32_t rate, uint8_t domain);
-embed_bool idemip_sha3_take(uint8_t *work, const uint8_t *msg, size_t len);
-embed_bool idemip_sha3_close(uint8_t *work);
-embed_bool idemip_sha3_squeeze(uint8_t *work, uint8_t *out, size_t len);
-embed_bool idemip_sha3_digest(uint8_t *work, const uint8_t *msg, size_t len, uint8_t *out, size_t digest_len);
-embed_bool idemip_sha3_xof(uint8_t *work, uint32_t rate, const uint8_t *msg, size_t len, uint8_t *out, size_t out_len);
+embed_bool idemip_sha3_begin(embed_u8 *work, embed_u32 rate, embed_u8 domain);
+embed_bool idemip_sha3_take(embed_u8 *work, const embed_u8 *msg, embed_word len);
+embed_bool idemip_sha3_close(embed_u8 *work);
+embed_bool idemip_sha3_squeeze(embed_u8 *work, embed_u8 *out, embed_word len);
+embed_bool idemip_sha3_digest(embed_u8 *work, const embed_u8 *msg, embed_word len, embed_u8 *out,
+                              embed_word digest_len);
+embed_bool idemip_sha3_xof(embed_u8 *work, embed_u32 rate, const embed_u8 *msg, embed_word len, embed_u8 *out,
+                           embed_word out_len);
 /** @} */
 
 /**

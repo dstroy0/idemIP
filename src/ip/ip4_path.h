@@ -38,15 +38,15 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    uint8_t *netif;
-    uint8_t *loopif;
-    uint8_t *ip4_addr;
-    uint8_t *ip4_route;
-    uint32_t now_ms;
-    uint32_t dst;
-    uint32_t src;
-    uint8_t tos;
-    uint8_t on;
+    embed_u8 *netif;
+    embed_u8 *loopif;
+    embed_u8 *ip4_addr;
+    embed_u8 *ip4_route;
+    embed_u32 now_ms;
+    embed_u32 dst;
+    embed_u32 src;
+    embed_u8 tos;
+    embed_u8 on;
     embed_bool unnumbered;
 } Ip4PathArgs;
 
@@ -67,13 +67,13 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t src;
-    uint32_t next_hop;
-    uint32_t probe;
-    uint16_t mtu;
-    uint16_t link_mtu; ///< the MTU of the interface, which bounds a probe of the path MTU (RFC 4821 sec 9)
-    uint8_t probe_netif;
-    uint8_t netif;
+    embed_u32 src;
+    embed_u32 next_hop;
+    embed_u32 probe;
+    embed_u16 mtu;
+    embed_u16 link_mtu; ///< the MTU of the interface, which bounds a probe of the path MTU (RFC 4821 sec 9)
+    embed_u8 probe_netif;
+    embed_u8 netif;
     IdemIpPathCast cast;
     embed_bool routed;
     embed_bool direct;
@@ -100,7 +100,7 @@ typedef struct
     IdemIpPathError (*const forward)(const Ip4PathArgs *ask, Ip4Path *path);
     embed_bool (*const source_ok)(const Ip4PathArgs *ask, IdemIpIp4ReversePath method);
 #endif
-    uint8_t (*const owner)(uint8_t *netif, uint32_t addr);
+    embed_u8 (*const owner)(embed_u8 *netif, embed_u32 addr);
     Ip4RouteIo *(*const table)(const Ip4PathArgs *ask);
 } Ip4PathNs;
 
@@ -109,7 +109,7 @@ IdemIpPathError idemip_ip4_path_choose(const Ip4PathArgs *ask, Ip4Path *path);
 IdemIpPathError idemip_ip4_path_forward(const Ip4PathArgs *ask, Ip4Path *path);
 embed_bool idemip_ip4_path_source_ok(const Ip4PathArgs *ask, IdemIpIp4ReversePath method);
 #endif
-uint8_t idemip_ip4_path_owner(uint8_t *netif, uint32_t addr);
+embed_u8 idemip_ip4_path_owner(embed_u8 *netif, embed_u32 addr);
 Ip4RouteIo *idemip_ip4_path_table(const Ip4PathArgs *ask);
 
 /** @brief The one symbol this module exports. Immutable, so it costs no RAM. */

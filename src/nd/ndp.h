@@ -49,8 +49,8 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    const uint8_t *prefix;
-    uint8_t len;
+    const embed_u8 *prefix;
+    embed_u8 len;
     embed_bool allow;
 } NdpTemporaryRule;
 #endif
@@ -99,37 +99,37 @@ typedef struct
  */
 typedef struct
 {
-    uint8_t *netif;
-    uint8_t *nd6;
-    uint8_t *dad;
-    uint8_t *slaac;
-    uint8_t *output;
-    uint8_t *iid;
-    uint8_t *mld6;
-    uint8_t *rdnss;
+    embed_u8 *netif;
+    embed_u8 *nd6;
+    embed_u8 *dad;
+    embed_u8 *slaac;
+    embed_u8 *output;
+    embed_u8 *iid;
+    embed_u8 *mld6;
+    embed_u8 *rdnss;
 #if IDEMIP_RUNS_RESOLVER
-    uint8_t *resolver;
+    embed_u8 *resolver;
 #endif
 #if IDEMIP_ENABLE_DNSSL
-    uint8_t *dnssl;
+    embed_u8 *dnssl;
 #endif
 #if IDEMIP_ENABLE_NAT64
-    uint8_t *nat64;
+    embed_u8 *nat64;
 #endif
 #if IDEMIP_ENABLE_PD_PREFERRED
-    uint8_t *pd_preferred;
+    embed_u8 *pd_preferred;
 #endif
 #if IDEMIP_ENABLE_ND6_ROUTER
-    uint8_t *ra;
+    embed_u8 *ra;
 #endif
     const IdemIpDadCfg *dad_cfg;
-    const uint8_t *network_id;
+    const embed_u8 *network_id;
 #if IDEMIP_ENABLE_ND6_TEMPORARY_RULES
     const NdpTemporaryRule *temporary_rules;
-    uint8_t temporary_rule_count;
+    embed_u8 temporary_rule_count;
 #endif
-    uint8_t network_id_len;
-    uint8_t index;
+    embed_u8 network_id_len;
+    embed_u8 index;
     embed_bool temporary;
     embed_bool optimistic;
     embed_bool no_autoconf;
@@ -152,12 +152,12 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *src;
-    const uint8_t *dst;
-    const uint8_t *msg;
-    size_t len;
-    uint32_t now_ms;
-    uint32_t rand;
+    const embed_u8 *src;
+    const embed_u8 *dst;
+    const embed_u8 *msg;
+    embed_word len;
+    embed_u32 now_ms;
+    embed_u32 rand;
 } NdpInputArgs;
 
 /**
@@ -171,10 +171,10 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *addr;
-    uint32_t preferred_s;
-    uint32_t valid_s;
-    uint32_t now_ms;
+    const embed_u8 *addr;
+    embed_u32 preferred_s;
+    embed_u32 valid_s;
+    embed_u32 now_ms;
     embed_bool anycast;
 } NdpAddrArgs;
 
@@ -194,13 +194,13 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *prefix;
-    const uint8_t *route;
-    uint32_t valid_s;
-    uint32_t preferred_s;
-    uint32_t now_ms;
-    uint32_t rand;
-    uint8_t route_len;
+    const embed_u8 *prefix;
+    const embed_u8 *route;
+    embed_u32 valid_s;
+    embed_u32 preferred_s;
+    embed_u32 now_ms;
+    embed_u32 rand;
+    embed_u8 route_len;
     embed_bool off_link;
     embed_bool manual;
 } NdpSubnetArgs;
@@ -209,8 +209,8 @@ typedef struct
 /** @brief What a tick and a wait take. */
 typedef struct
 {
-    uint32_t now_ms; ///< the millisecond clock
-    uint32_t rand;   ///< a random word
+    embed_u32 now_ms; ///< the millisecond clock
+    embed_u32 rand;   ///< a random word
 } NdpTickArgs;
 
 /**
@@ -236,14 +236,14 @@ typedef struct
     NdpSubnetArgs subnet_args;
 #endif
 
-    uint32_t until_ms;
-    const uint8_t *found;
-    uint8_t duplicate[IDEMIP_IP6_ADDR_LEN];
+    embed_u32 until_ms;
+    const embed_u8 *found;
+    embed_u8 duplicate[IDEMIP_IP6_ADDR_LEN];
     IdemIpStatus status;
-    uint16_t events;
-    uint8_t links;
-    uint8_t delegates;
-    uint8_t runs;
+    embed_u16 events;
+    embed_u8 links;
+    embed_u8 delegates;
+    embed_u8 runs;
 } NdpIo;
 
 // ---------------------------------------------------------------------------
@@ -251,7 +251,7 @@ typedef struct
 // ---------------------------------------------------------------------------
 
 #define IDEMIP_NDP_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_NDP_OFF_CTX IDEMIP_ROUND_UP(IDEMIP_NDP_OFF_IO + sizeof(NdpIo), IDEMIP_ALIGN)
+#define IDEMIP_NDP_OFF_CTX IDEMIP_ROUND_UP(IDEMIP_NDP_OFF_IO + EMBED_SIZEOF(NdpIo), IDEMIP_ALIGN)
 #define IDEMIP_NDP_OFF_ROWS IDEMIP_NDP_CTX_BYTES ///< IDEMIP_IP6_ADDRESSES rows
 /** @brief The messages that found no room in the send path, IDEMIP_NDP_OWED of them. */
 #define IDEMIP_NDP_OFF_OWED (IDEMIP_NDP_OFF_ROWS + (IDEMIP_IP6_ADDRESSES << IDEMIP_NDP_ROW_ENTRY_SHIFT))
@@ -293,32 +293,32 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const bind)(uint8_t *work);
-    void (*const input)(uint8_t *work);
-    void (*const assign)(uint8_t *work);
-    void (*const remove)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const bind)(embed_u8 *work);
+    void (*const input)(embed_u8 *work);
+    void (*const assign)(embed_u8 *work);
+    void (*const remove)(embed_u8 *work);
 #if IDEMIP_ENABLE_ND6_ROUTER
-    void (*const subnet)(uint8_t *work);
+    void (*const subnet)(embed_u8 *work);
 #endif
-    void (*const find)(uint8_t *work);
-    void (*const solicit)(uint8_t *work);
-    void (*const tick)(uint8_t *work);
-    void (*const wait)(uint8_t *work);
+    void (*const find)(embed_u8 *work);
+    void (*const solicit)(embed_u8 *work);
+    void (*const tick)(embed_u8 *work);
+    void (*const wait)(embed_u8 *work);
 } NdpNs;
 
-void idemip_ndp_clear(uint8_t *work);
-void idemip_ndp_bind(uint8_t *work);
-void idemip_ndp_input(uint8_t *work);
-void idemip_ndp_assign(uint8_t *work);
-void idemip_ndp_remove(uint8_t *work);
+void idemip_ndp_clear(embed_u8 *work);
+void idemip_ndp_bind(embed_u8 *work);
+void idemip_ndp_input(embed_u8 *work);
+void idemip_ndp_assign(embed_u8 *work);
+void idemip_ndp_remove(embed_u8 *work);
 #if IDEMIP_ENABLE_ND6_ROUTER
-void idemip_ndp_subnet(uint8_t *work);
+void idemip_ndp_subnet(embed_u8 *work);
 #endif
-void idemip_ndp_find(uint8_t *work);
-void idemip_ndp_solicit(uint8_t *work);
-void idemip_ndp_tick(uint8_t *work);
-void idemip_ndp_wait(uint8_t *work);
+void idemip_ndp_find(embed_u8 *work);
+void idemip_ndp_solicit(embed_u8 *work);
+void idemip_ndp_tick(embed_u8 *work);
+void idemip_ndp_wait(embed_u8 *work);
 
 /** @brief The one symbol this module exports. Immutable, so it costs no RAM. */
 EMBED_TABLE_STORAGE NdpNs Ndp EMBED_UNUSED = {.clear = idemip_ndp_clear,

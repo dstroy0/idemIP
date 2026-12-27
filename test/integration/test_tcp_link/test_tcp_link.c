@@ -63,76 +63,76 @@
 
 typedef struct
 {
-    uint8_t *stats;
-    uint8_t *netif;
-    uint8_t *arp;
-    uint8_t *ip4_addr;
-    uint8_t *ip4_route;
-    uint8_t *pmtu4;
-    uint8_t *icmp_in;
-    uint8_t *ip6_addr;
-    uint8_t *select6;
-    uint8_t *flow;
-    uint8_t *nd;
-    uint8_t *dma;
-    uint8_t *phy;
-    uint8_t *output;
-    uint8_t *raw;
-    uint8_t *vlan;
-    uint8_t *pcb;
-    uint8_t *in;
-    uint8_t *isn;
-    uint8_t *dispatch;
-    uint8_t *tick;
-    uint8_t *tcp;
+    embed_u8 *stats;
+    embed_u8 *netif;
+    embed_u8 *arp;
+    embed_u8 *ip4_addr;
+    embed_u8 *ip4_route;
+    embed_u8 *pmtu4;
+    embed_u8 *icmp_in;
+    embed_u8 *ip6_addr;
+    embed_u8 *select6;
+    embed_u8 *flow;
+    embed_u8 *nd;
+    embed_u8 *dma;
+    embed_u8 *phy;
+    embed_u8 *output;
+    embed_u8 *raw;
+    embed_u8 *vlan;
+    embed_u8 *pcb;
+    embed_u8 *in;
+    embed_u8 *isn;
+    embed_u8 *dispatch;
+    embed_u8 *tick;
+    embed_u8 *tcp;
 #if IDEMIP_ENABLE_IP4_IDENT
-    uint8_t *ident4;
+    embed_u8 *ident4;
 #endif
 #if IDEMIP_ENABLE_IP6_IDENT
-    uint8_t *ident6;
+    embed_u8 *ident6;
 #endif
 } Units;
 
 typedef struct
 {
     Units u;
-    uint8_t slot[SLOTS][FRAME]; // two octets, then the frame
+    embed_u8 slot[SLOTS][FRAME]; // two octets, then the frame
     embed_bool held[SLOTS];
-    uint32_t written; // octets that the application wrote
-    uint32_t got;     // octets that it received
-    uint32_t owed;    // octets that it did not take yet
-    uint32_t base;    // the sequence number of the first octet that comes
-    uint32_t whole;   // the millisecond at which it had each octet
-    uint32_t first;   // the millisecond at which it had the first one
-    uint16_t conn;
-    uint8_t events;
+    embed_u32 written; // octets that the application wrote
+    embed_u32 got;     // octets that it received
+    embed_u32 owed;    // octets that it did not take yet
+    embed_u32 base;    // the sequence number of the first octet that comes
+    embed_u32 whole;   // the millisecond at which it had each octet
+    embed_u32 first;   // the millisecond at which it had the first one
+    embed_u16 conn;
+    embed_u8 events;
     embed_bool based; // base has its value
     embed_bool closed;
     embed_bool reset;
-    uint32_t slept; // the ticks before the end of a wait
+    embed_u32 slept; // the ticks before the end of a wait
 } Host;
 
 typedef struct
 {
-    uint8_t bytes[FRAME];
-    size_t len;
-    uint32_t due;
-    uint8_t to;
+    embed_u8 bytes[FRAME];
+    embed_word len;
+    embed_u32 due;
+    embed_u8 to;
     embed_bool used;
 } Packet;
 
 typedef struct
 {
-    uint32_t seed;
-    uint8_t loss;     // of 100 frames
-    uint8_t repeats;  // of 100 frames
-    uint8_t marks;    // of 100 frames with ECT, the ones that get CE
-    uint8_t delay;    // milliseconds
-    uint8_t jitter;   // milliseconds more at most
-    uint8_t refuse;   // the options that the client refuses
-    uint16_t hole;    // the link drops each longer IP packet, 0 for none
+    embed_u32 seed;
+    embed_u8 loss;    // of 100 frames
+    embed_u8 repeats; // of 100 frames
+    embed_u8 marks;   // of 100 frames with ECT, the ones that get CE
+    embed_u8 delay;   // milliseconds
+    embed_u8 jitter;  // milliseconds more at most
+    embed_u8 refuse;  // the options that the client refuses
+    embed_u16 hole;   // the link drops each longer IP packet, 0 for none
     embed_bool tells; // the link is a router, and it sends a Datagram Too Big for each packet that it drops
-    uint16_t window;  // the receive window of each host
+    embed_u16 window; // the receive window of each host
     embed_bool ecn;
     embed_bool nodelay;
     embed_bool slow; // the applications take their data late
@@ -144,25 +144,25 @@ typedef struct
 
 static Host g_host[2];
 static Packet g_wire[WIRE];
-static uint8_t g_text[TOTAL];
-static uint32_t g_claims[2]; // the transmit buffers that each host took
-static uint8_t g_scratch[IDEMIP_ETH_FRAME_MAX];
-static uint8_t g_at; // the host whose code runs now
-static uint32_t g_now;
-static uint32_t g_until; // the shorter wait of the two hosts
-static uint32_t g_random;
+static embed_u8 g_text[TOTAL];
+static embed_u32 g_claims[2]; // the transmit buffers that each host took
+static embed_u8 g_scratch[IDEMIP_ETH_FRAME_MAX];
+static embed_u8 g_at; // the host whose code runs now
+static embed_u32 g_now;
+static embed_u32 g_until; // the shorter wait of the two hosts
+static embed_u32 g_random;
 static const Run *g_run;
 
 ParsMemoriaeInternae(rx_bufs, IDEMIP_RX_DESCRIPTORS *IDEMIP_DMA_BUF_STRIDE);
 ParsMemoriaeInternae(client_tx, IDEMIP_TX_DESCRIPTORS *IDEMIP_DMA_BUF_STRIDE);
 ParsMemoriaeInternae(server_tx, IDEMIP_TX_DESCRIPTORS *IDEMIP_DMA_BUF_STRIDE);
 
-static const uint8_t g_mac[2][IDEMIP_MAC_LEN] = {{0x02, 0, 0, 0, 0, 0x0A}, {0x02, 0, 0, 0, 0, 0x0B}};
+static const embed_u8 g_mac[2][IDEMIP_MAC_LEN] = {{0x02, 0, 0, 0, 0, 0x0A}, {0x02, 0, 0, 0, 0, 0x0B}};
 // RFC 5737 has this network for documentation.
-static const uint8_t g_ip[2][IDEMIP_TCP_PCB_ADDR_BYTES] = {{192u, 0u, 2u, 1u}, {192u, 0u, 2u, 129u}};
+static const embed_u8 g_ip[2][IDEMIP_TCP_PCB_ADDR_BYTES] = {{192u, 0u, 2u, 1u}, {192u, 0u, 2u, 129u}};
 
 // xorshift, with the seed of the run
-static uint32_t draw(uint32_t below)
+static embed_u32 draw(embed_u32 below)
 {
     g_random ^= g_random << 13;
     g_random ^= g_random >> 17;
@@ -172,15 +172,15 @@ static uint32_t draw(uint32_t below)
 
 // --- the link ----------------------------------------------------------------------
 
-static void mark_ce(uint8_t *frame)
+static void mark_ce(embed_u8 *frame)
 {
-    uint8_t *const ip = frame + IDEMIP_ETH_HDR_LEN;
-    const uint8_t codepoint = (uint8_t)(ip[1] & IDEMIP_ECN_MASK);
+    embed_u8 *const ip = frame + IDEMIP_ETH_HDR_LEN;
+    const embed_u8 codepoint = (embed_u8)(ip[1] & IDEMIP_ECN_MASK);
     if (codepoint != IDEMIP_ECN_ECT0 && codepoint != IDEMIP_ECN_ECT1)
     {
         return;
     }
-    ip[1] |= (uint8_t)IDEMIP_ECN_CE;
+    ip[1] |= (embed_u8)IDEMIP_ECN_CE;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ip + IDEMIP_IP4_OFF_CKSUM, .val = 0u, .width = MMGR_ENDIAN_16);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ip + IDEMIP_IP4_OFF_CKSUM,
                .val = idemip_cksum_final(idemip_cksum_accum(0u, ip, idemip_ip4_hdr_len(ip))), .width = MMGR_ENDIAN_16);
@@ -189,25 +189,26 @@ static void mark_ce(uint8_t *frame)
 // With a mask of 25 bits each host has a network of its own, and the link is the gateway of each one.
 #define HALF_NET 0xFFFFFF80u
 
-static uint32_t gateway_of(uint8_t at)
+static embed_u32 gateway_of(embed_u8 at)
 {
     // Explicit cast narrows the read to its width.
-    return ((uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_ip[at], .width = MMGR_ENDIAN_32) & HALF_NET) |
+    return ((embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_ip[at], .width = MMGR_ENDIAN_32) &
+            HALF_NET) |
            0x7Eu;
 }
 
-static void put_on_wire(const uint8_t *frame, size_t len);
+static void put_on_wire(const embed_u8 *frame, embed_word len);
 
 // RFC 1191 sec 4: the Datagram Too Big of the packet in @p frame, with the MTU of the next hop in it. It has the header
 // and the first eight octets of the packet (RFC 792).
-static void tell_too_big(const uint8_t *frame)
+static void tell_too_big(const embed_u8 *frame)
 {
-    uint8_t reply[IDEMIP_ETH_HDR_LEN + 20u + 8u + 28u] = {0u};
+    embed_u8 reply[IDEMIP_ETH_HDR_LEN + 20u + 8u + 28u] = {0u};
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = reply, .src = g_mac[g_at], .bytes = IDEMIP_MAC_LEN);
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = reply + IDEMIP_MAC_LEN, .src = g_mac[1u - g_at], .bytes = IDEMIP_MAC_LEN);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = reply + (2u * IDEMIP_MAC_LEN),
-               .val = (uint16_t)IDEMIP_ETHERTYPE_IPV4, .width = MMGR_ENDIAN_16);
-    uint8_t *const ip = reply + IDEMIP_ETH_HDR_LEN;
+               .val = (embed_u16)IDEMIP_ETHERTYPE_IPV4, .width = MMGR_ENDIAN_16);
+    embed_u8 *const ip = reply + IDEMIP_ETH_HDR_LEN;
     ip[0] = 0x45u;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ip + 2u, .val = 20u + 8u + 28u, .width = MMGR_ENDIAN_16);
     ip[8] = 64u;
@@ -216,22 +217,22 @@ static void tell_too_big(const uint8_t *frame)
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = ip + 16u, .src = g_ip[g_at], .bytes = 4u);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ip + IDEMIP_IP4_OFF_CKSUM, .val = idemip_cksum(ip, 20u),
                .width = MMGR_ENDIAN_16);
-    uint8_t *const message = ip + 20u;
+    embed_u8 *const message = ip + 20u;
     message[0] = 3u;
     message[1] = 4u;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = message + 6u, .val = g_run->hole, .width = MMGR_ENDIAN_16);
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = message + 8u, .src = frame + IDEMIP_ETH_HDR_LEN, .bytes = 28u);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = message + 2u, .val = idemip_cksum(message, 8u + 28u),
                .width = MMGR_ENDIAN_16);
-    g_at = (uint8_t)(1u - g_at); // it comes from the other end of the link
-    put_on_wire(reply, sizeof reply);
-    g_at = (uint8_t)(1u - g_at);
+    g_at = (embed_u8)(1u - g_at); // it comes from the other end of the link
+    put_on_wire(reply, EMBED_SIZEOF(reply));
+    g_at = (embed_u8)(1u - g_at);
 }
 
-static void put_on_wire(const uint8_t *frame, size_t len)
+static void put_on_wire(const embed_u8 *frame, embed_word len)
 {
-    TEST_ASSERT_LESS_OR_EQUAL_size_t(FRAME - 2u, len);
-    if (g_run->hole != 0u && len > (size_t)IDEMIP_ETH_HDR_LEN + g_run->hole)
+    TEST_ASSERT_LESS_OR_EQUAL_UINT(FRAME - 2u, len);
+    if (g_run->hole != 0u && len > (embed_word)IDEMIP_ETH_HDR_LEN + g_run->hole)
     {
         if (g_run->tells)
         {
@@ -249,7 +250,7 @@ static void put_on_wire(const uint8_t *frame, size_t len)
         EMBED_CALL(memor.cpy, MemoriaCfg, .dst = p->bytes, .src = frame, .bytes = len);
         p->len = len;
         p->due = g_now + g_run->delay + ((g_run->jitter != 0u) ? draw(g_run->jitter + 1u) : 0u);
-        p->to = (uint8_t)(1u - g_at);
+        p->to = (embed_u8)(1u - g_at);
         p->used = EMBED_TRUE;
         if (draw(100u) < g_run->marks)
         {
@@ -261,7 +262,7 @@ static void put_on_wire(const uint8_t *frame, size_t len)
 }
 
 // The time to the next arrival, or @p until where that is sooner.
-static uint32_t wire_until(uint32_t until)
+static embed_u32 wire_until(embed_u32 until)
 {
     for (unsigned i = 0u; i < WIRE; i++)
     {
@@ -270,25 +271,25 @@ static uint32_t wire_until(uint32_t until)
     return until;
 }
 
-static uint8_t *tx_region(void)
+static embed_u8 *tx_region(void)
 {
     return (g_at == CLIENT) ? mmgr_pars_storage_client_tx : mmgr_pars_storage_server_tx;
 }
 // The buffer of the ring at @p claim.
-static uint8_t *tx_buffer(uint32_t claim)
+static embed_u8 *tx_buffer(embed_u32 claim)
 {
-    return tx_region() + ((size_t)(claim & (IDEMIP_TX_DESCRIPTORS - 1u)) * IDEMIP_DMA_BUF_STRIDE);
+    return tx_region() + ((embed_word)(claim & (IDEMIP_TX_DESCRIPTORS - 1u)) * IDEMIP_DMA_BUF_STRIDE);
 }
-static uint8_t *tx_claim(size_t len)
+static embed_u8 *tx_claim(embed_word len)
 {
-    TEST_ASSERT_LESS_OR_EQUAL_size_t(IDEMIP_DMA_BUF_STRIDE, len);
-    uint8_t *const buffer = tx_buffer(g_claims[g_at]);
+    TEST_ASSERT_LESS_OR_EQUAL_UINT(IDEMIP_DMA_BUF_STRIDE, len);
+    embed_u8 *const buffer = tx_buffer(g_claims[g_at]);
     g_claims[g_at]++;
     return buffer;
 }
-static embed_bool tx_commit(size_t len)
+static embed_bool tx_commit(embed_word len)
 {
-    const uint8_t *const frame = tx_buffer(g_claims[g_at] - 1u);
+    const embed_u8 *const frame = tx_buffer(g_claims[g_at] - 1u);
     if (draw(100u) >= g_run->loss)
     {
         put_on_wire(frame, len);
@@ -304,11 +305,11 @@ static IdemIpPhyLink fake_link(void)
     const IdemIpPhyLink link = {IDEMIP_PHY_SPEED_100, 1u, 1u};
     return link;
 }
-static const uint8_t *fake_mac(void)
+static const embed_u8 *fake_mac(void)
 {
     return g_mac[g_at];
 }
-static size_t no_rx_claim(const uint8_t **frame)
+static embed_word no_rx_claim(const embed_u8 **frame)
 {
     (void)frame;
     return 0u;
@@ -317,23 +318,23 @@ static void fake_rx_open(void)
 {
     // The suite gives each frame to dispatch itself.
 }
-static void fake_rx_release(const uint8_t *frame)
+static void fake_rx_release(const embed_u8 *frame)
 {
     (void)frame;
 }
-static void fake_cache(const void *at, size_t len)
+static void fake_cache(const void *at, embed_word len)
 {
     (void)at;
     (void)len;
 }
-static embed_bool fake_mdio_read(uint8_t addr, uint8_t reg, uint16_t *out)
+static embed_bool fake_mdio_read(embed_u8 addr, embed_u8 reg, embed_u16 *out)
 {
     (void)addr;
     (void)reg;
     *out = 0u;
     return EMBED_TRUE;
 }
-static embed_bool fake_mdio_write(uint8_t addr, uint8_t reg, uint16_t val)
+static embed_bool fake_mdio_write(embed_u8 addr, embed_u8 reg, embed_u16 val)
 {
     (void)addr;
     (void)reg;
@@ -388,7 +389,7 @@ static void borrow_all(Units *u)
 
 static void ip_up(const Units *u)
 {
-    static const uint8_t key[64] = {4u, 5u, 6u};
+    static const embed_u8 key[64] = {4u, 5u, 6u};
     Stats.clear(u->stats);
     Netif.clear(u->netif);
     ArpTable.clear(u->arp);
@@ -435,12 +436,12 @@ static void ip_up(const Units *u)
     Netif.bind(u->netif);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nf->status);
     nf->if_args.index = 0u;
-    nf->if_args.set = (uint16_t)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP);
+    nf->if_args.set = (embed_u16)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP);
     nf->if_args.clear = 0u;
     Netif.set_flags(u->netif);
     // Explicit cast narrows the read to its width.
     nf->addr4_args = (NetifAddr4Args){
-        .addr = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_ip[g_at], .width = MMGR_ENDIAN_32),
+        .addr = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_ip[g_at], .width = MMGR_ENDIAN_32),
         .mask = g_run->tells ? HALF_NET : 0xFFFFFF00u,
         .gw = g_run->tells ? gateway_of(g_at) : 0u,
         .index = 0u};
@@ -453,22 +454,22 @@ static void ip_up(const Units *u)
     IDEMIP_ARP_IO(u->arp)->add_args =
         // Explicit cast narrows the read to its width.
         (ArpAddArgs){.spa = g_run->tells ? gateway_of(g_at)
-                                         : (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_ip[1u - g_at],
-                                                                .width = MMGR_ENDIAN_32),
+                                         : (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_ip[1u - g_at],
+                                                                 .width = MMGR_ENDIAN_32),
                      .sha = g_mac[1u - g_at],
-                     .pro = (uint16_t)IDEMIP_ARP_PRO_IPV4};
+                     .pro = (embed_u16)IDEMIP_ARP_PRO_IPV4};
     ArpTable.add(u->arp);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ARP_IO(u->arp)->status);
 }
 
 static void tcp_up(const Units *u)
 {
-    static const uint8_t secret[2][IDEMIP_TCP_ISN_SECRET_BYTES] = {{1u, 2u}, {3u, 4u}};
+    static const embed_u8 secret[2][IDEMIP_TCP_ISN_SECRET_BYTES] = {{1u, 2u}, {3u, 4u}};
     TcpPcb.clear(u->pcb);
     TcpIn.clear(u->in);
     TcpIsn.reset(u->isn);
     IDEMIP_TCP_ISN_IO(u->isn)->seed_args = (TcpIsnSeedArgs){
-        .key = secret[g_at], .key_len = sizeof secret[0], .base = g_random}; // the ISS can be near a wrap
+        .key = secret[g_at], .key_len = EMBED_SIZEOF(secret[0]), .base = g_random}; // the ISS can be near a wrap
     TcpIsn.seed(u->isn);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_TCP_ISN_IO(u->isn)->status);
     TcpOut.clear(u->tcp);
@@ -504,7 +505,8 @@ static void tcp_up(const Units *u)
     ti->bind_args = (TickBindArgs){
         .dispatch = u->dispatch, .stats = u->stats, .output = u->output, .tcp_out = u->tcp, .netif = u->netif};
     Tick.bind(u->tick);
-    ti->if_args = (TickIfArgs){.dma = u->dma, .nd6 = u->nd, .out = g_scratch, .out_cap = sizeof g_scratch, .index = 0u};
+    ti->if_args =
+        (TickIfArgs){.dma = u->dma, .nd6 = u->nd, .out = g_scratch, .out_cap = EMBED_SIZEOF(g_scratch), .index = 0u};
     Tick.if_bind(u->tick);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ti->status);
 }
@@ -520,9 +522,9 @@ static TcpPcbIo *load(const Host *h)
 // --- the applications ------------------------------------------------------------------
 
 // The octets of the stream at @p seq are the ones that the peer wrote there, each one time.
-static void application_reads(Host *h, const uint8_t *text, uint32_t seq, uint16_t len)
+static void application_reads(Host *h, const embed_u8 *text, embed_u32 seq, embed_u16 len)
 {
-    const uint32_t offset = seq - h->base;
+    const embed_u32 offset = seq - h->base;
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(h->got, offset, "an octet came twice, or one is missing");
     TEST_ASSERT_LESS_OR_EQUAL_UINT32(TOTAL, offset + len);
     TEST_ASSERT_EQUAL_HEX8_ARRAY_MESSAGE(g_text + offset, text, len, "the data changed on the way");
@@ -542,19 +544,19 @@ static void application_runs(Host *h)
     // RFC 9293 sec 3.10.3 has an error for a RECEIVE in CLOSED. The octets are with the application already.
     if (h->owed != 0u && load(h)->state != IDEMIP_TCP_STATE_CLOSED && (!g_run->slow || draw(40u) == 0u))
     {
-        const uint32_t most = (h->owed < 0xFFFFu) ? h->owed : 0xFFFFu;
-        out->run_args = (TcpOutRunArgs){.pcb = h->conn, .len = (uint16_t)most, .now_ms = g_now};
+        const embed_u32 most = (h->owed < 0xFFFFu) ? h->owed : 0xFFFFu;
+        out->run_args = (TcpOutRunArgs){.pcb = h->conn, .len = (embed_u16)most, .now_ms = g_now};
         TcpOut.taken(h->u.tcp);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
         h->owed -= most;
     }
-    const uint32_t total = (g_at == CLIENT || g_run->both) ? TOTAL : 0u;
+    const embed_u32 total = (g_at == CLIENT || g_run->both) ? TOTAL : 0u;
     while (h->written < total)
     {
-        const uint32_t left = total - h->written;
-        const uint32_t size = 1u + draw(2000u);
+        const embed_u32 left = total - h->written;
+        const embed_u32 size = 1u + draw(2000u);
         out->run_args = (TcpOutRunArgs){.data = g_text + h->written,
-                                        .len = (uint16_t)((size < left) ? size : left),
+                                        .len = (embed_u16)((size < left) ? size : left),
                                         .pcb = h->conn,
                                         .now_ms = g_now};
         TcpOut.write(h->u.tcp);
@@ -588,15 +590,15 @@ static void take_frame(Host *h, const Packet *p)
         slot++;
     }
     TEST_ASSERT_LESS_THAN_UINT_MESSAGE(SLOTS, slot, "a receive buffer did not come back");
-    uint8_t *const frame = h->slot[slot] + 2;
+    embed_u8 *const frame = h->slot[slot] + 2;
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = frame, .src = p->bytes, .bytes = p->len);
     DispatchIo *const io = IDEMIP_DISPATCH_IO(h->u.dispatch);
     io->input_args = (DispatchInputArgs){.frame = frame,
                                          .len = p->len,
                                          .out = g_scratch,
-                                         .out_cap = sizeof g_scratch,
+                                         .out_cap = EMBED_SIZEOF(g_scratch),
                                          .now_ms = g_now,
-                                         .desc = (uint16_t)slot,
+                                         .desc = (embed_u16)slot,
                                          .netif = 0u};
     Dispatch.input(h->u.dispatch);
     h->held[slot] = (embed_bool)((io->act & IDEMIP_DISPATCH_ACT_PINNED) != 0u);
@@ -639,8 +641,8 @@ static void run_tick(Host *h)
     ti->open_args = (TickOpenArgs){.now_ms = g_now};
     Tick.wait(h->u.tick);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ti->status);
-    const uint32_t until = ti->until_ms;
-    const uint32_t claims = g_claims[g_at];
+    const embed_u32 until = ti->until_ms;
+    const embed_u32 claims = g_claims[g_at];
     Tick.open(h->u.tick);
     for (Tick.drain(h->u.tick); ti->status == IDEMIP_OK; Tick.drain(h->u.tick))
     {
@@ -665,14 +667,14 @@ static void run_tick(Host *h)
     g_until = (ti->until_ms < g_until) ? ti->until_ms : g_until;
 }
 
-static void step(uint8_t at)
+static void step(embed_u8 at)
 {
     Host *const h = &g_host[at];
     g_at = at;
     for (unsigned i = 0u; i < WIRE; i++)
     {
         // Explicit cast reads a distance on the clock as signed.
-        if (g_wire[i].used && g_wire[i].to == at && (int32_t)(g_now - g_wire[i].due) >= 0)
+        if (g_wire[i].used && g_wire[i].to == at && (embed_i32)(g_now - g_wire[i].due) >= 0)
         {
             g_wire[i].used = EMBED_FALSE;
             take_frame(h, &g_wire[i]);
@@ -767,7 +769,7 @@ static void open_both(void)
 }
 
 // The timer of RFC 8985, which a build with no RACK does not have.
-static uint32_t rack_timer(const TcpPcbCtl *ctl)
+static embed_u32 rack_timer(const TcpPcbCtl *ctl)
 {
 #if IDEMIP_ENABLE_TCP_RACK
     return ctl->rack_deadline;
@@ -781,7 +783,7 @@ static uint32_t rack_timer(const TcpPcbCtl *ctl)
 static void report(const Run *r)
 {
     char line[320];
-    for (uint8_t at = 0u; at < 2u; at++)
+    for (embed_u8 at = 0u; at < 2u; at++)
     {
         const Host *const h = &g_host[at];
         const TcpPcbIo *const tp = load(h);
@@ -794,14 +796,14 @@ static void report(const Run *r)
                       TEXT_LIT(" rcv "), MMGR_U32, TEXT_LIT(" cwnd "), MMGR_U32, TEXT_LIT(" tx "), TEXT_HEX(1u),
                       TEXT_LIT(" flags "), TEXT_HEX(1u), TEXT_LIT(" rtx "), MMGR_U32, TEXT_LIT(" rack "), MMGR_U32,
                       TEXT_LIT(" persist "), MMGR_U32, TEXT_LIT(" ack "), MMGR_U32, TEXT_LIT(" now "), MMGR_U32),
-            MMGR_VU32((uint32_t)(r->seed)), MMGR_VU32((uint32_t)(at)), MMGR_VU32((uint32_t)(tp->state)),
-            MMGR_VU32((uint32_t)(h->written)), MMGR_VU32((uint32_t)(h->got)), MMGR_VU32((uint32_t)(h->owed)),
-            MMGR_VU32((uint32_t)(v->snd_una - v->iss)), MMGR_VU32((uint32_t)(v->snd_nxt - v->iss)),
-            MMGR_VU32((uint32_t)(v->snd_wnd)), MMGR_VU32((uint32_t)(v->rcv_wnd)), MMGR_VU32((uint32_t)(tp->ctl.cwnd)),
-            MMGR_VHEX((uint64_t)(tp->ctl.tx)), MMGR_VHEX((uint64_t)(tp->ctl.flags)),
-            MMGR_VU32((uint32_t)(tp->ctl.rtx_deadline)), MMGR_VU32((uint32_t)(rack_timer(&tp->ctl))),
-            MMGR_VU32((uint32_t)(tp->ctl.persist_deadline)), MMGR_VU32((uint32_t)(tp->ctl.ack_deadline)),
-            MMGR_VU32((uint32_t)(g_now)));
+            MMGR_VU32((embed_u32)(r->seed)), MMGR_VU32((embed_u32)(at)), MMGR_VU32((embed_u32)(tp->state)),
+            MMGR_VU32((embed_u32)(h->written)), MMGR_VU32((embed_u32)(h->got)), MMGR_VU32((embed_u32)(h->owed)),
+            MMGR_VU32((embed_u32)(v->snd_una - v->iss)), MMGR_VU32((embed_u32)(v->snd_nxt - v->iss)),
+            MMGR_VU32((embed_u32)(v->snd_wnd)), MMGR_VU32((embed_u32)(v->rcv_wnd)),
+            MMGR_VU32((embed_u32)(tp->ctl.cwnd)), MMGR_VHEX((embed_u64)(tp->ctl.tx)),
+            MMGR_VHEX((embed_u64)(tp->ctl.flags)), MMGR_VU32((embed_u32)(tp->ctl.rtx_deadline)),
+            MMGR_VU32((embed_u32)(rack_timer(&tp->ctl))), MMGR_VU32((embed_u32)(tp->ctl.persist_deadline)),
+            MMGR_VU32((embed_u32)(tp->ctl.ack_deadline)), MMGR_VU32((embed_u32)(g_now)));
         TEST_MESSAGE(line);
     }
 }
@@ -816,13 +818,13 @@ static void run(const Run *r)
     {
         g_wire[i].used = EMBED_FALSE;
     }
-    for (uint8_t at = 0u; at < 2u; at++)
+    for (embed_u8 at = 0u; at < 2u; at++)
     {
         Host *const h = &g_host[at];
         g_at = at;
         g_claims[at] = 0u;
         const Units units = h->u;
-        EMBED_CALL(memor.set, MemoriaCfg, .dst = h, .val = 0, .bytes = sizeof *h);
+        EMBED_CALL(memor.set, MemoriaCfg, .dst = h, .val = 0, .bytes = EMBED_SIZEOF(*h));
         h->u = units;
         h->conn = IDEMIP_TCP_PCB_NONE;
         borrow_all(&h->u);
@@ -842,13 +844,13 @@ static void run(const Run *r)
         g_until = r->slow ? 1u : LIMIT;
         step(CLIENT);
         step(SERVER);
-        const uint32_t until = wire_until(g_until);
+        const embed_u32 until = wire_until(g_until);
         g_now += (until != 0u) ? until : 1u;
     }
-    for (uint8_t at = 0u; at < 2u; at++)
+    for (embed_u8 at = 0u; at < 2u; at++)
     {
         Host *const h = &g_host[at];
-        const uint32_t other = (at == SERVER || r->both) ? TOTAL : 0u;
+        const embed_u32 other = (at == SERVER || r->both) ? TOTAL : 0u;
         TEST_ASSERT_EQUAL_UINT32_MESSAGE(other, h->got, "the stream is not whole");
         TEST_ASSERT_FALSE_MESSAGE(h->reset, "a reset came");
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0u, h->events & IDEMIP_TCP_OUT_EV_TIMEOUT, "a timer ended the connection");
@@ -864,10 +866,10 @@ static void run(const Run *r)
 
 void setUp(void)
 {
-    for (size_t i = 0u; i < sizeof g_text; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(g_text); i++)
     {
         // Explicit cast narrows a pattern that differs between two octets that are near.
-        g_text[i] = (uint8_t)((i * 31u) ^ (i >> 7));
+        g_text[i] = (embed_u8)((i * 31u) ^ (i >> 7));
     }
 }
 
@@ -887,7 +889,7 @@ void tearDown(void)
 // The run @p r with each seed.
 static void run_seeds(Run r)
 {
-    for (uint32_t i = 1u; i <= SEEDS; i++)
+    for (embed_u32 i = 1u; i <= SEEDS; i++)
     {
         r.seed = i * 2654435761u;
         run(&r);
@@ -950,10 +952,10 @@ void test_a_black_hole(void)
 void test_a_router_that_names_its_mtu(void)
 {
 #if IDEMIP_ENABLE_TCP_ICMP
-    static const uint8_t refuse[2] = {0u, IDEMIP_TCP_REFUSE_SACK};
+    static const embed_u8 refuse[2] = {0u, IDEMIP_TCP_REFUSE_SACK};
     for (unsigned i = 0u; i < 2u; i++)
     {
-        for (uint32_t seed = 1u; seed <= SEEDS; seed++)
+        for (embed_u32 seed = 1u; seed <= SEEDS; seed++)
         {
             run(&(Run){.seed = seed * 2654435761u,
                        .delay = 10u,
@@ -976,15 +978,15 @@ void test_fast_open(void)
 {
 #if IDEMIP_ENABLE_TCP_FASTOPEN
     run(&(Run){.seed = 1u, .delay = 10u, .window = 0xFFFFu, .fast = EMBED_TRUE});
-    const uint32_t request = g_host[SERVER].first - START;
+    const embed_u32 request = g_host[SERVER].first - START;
     run(&(Run){.seed = 1u, .delay = 10u, .window = 0xFFFFu, .fast = EMBED_TRUE, .met = EMBED_TRUE});
-    const uint32_t cookie = g_host[SERVER].first - START;
+    const embed_u32 cookie = g_host[SERVER].first - START;
     run(&(Run){.seed = 1u, .delay = 10u, .window = 0xFFFFu, .fast = EMBED_TRUE, .met = EMBED_TRUE, .lost = EMBED_TRUE});
-    const uint32_t refused = g_host[SERVER].first - START;
+    const embed_u32 refused = g_host[SERVER].first - START;
     TEST_ASSERT_UINT32_WITHIN(2u, 10u, cookie);
     TEST_ASSERT_UINT32_WITHIN(4u, 30u, request);
     TEST_ASSERT_UINT32_WITHIN(4u, 30u, refused);
-    static const uint8_t refuse[2] = {0u, IDEMIP_TCP_REFUSE_SACK};
+    static const embed_u8 refuse[2] = {0u, IDEMIP_TCP_REFUSE_SACK};
     for (unsigned i = 0u; i < 8u; i++)
     {
         run_seeds((Run){.delay = 10u,

@@ -28,21 +28,21 @@
 // --- the borrow, the caller's ------------------------------------------------
 
 #define CANARY 0x5Au
-#define WORK_A_BYTES ((size_t)(IDEMIP_ICMP6_IN_BORROW + 16))
-static uint8_t *work_a;
-#define WORK_B_BYTES ((size_t)(IDEMIP_ICMP6_IN_BORROW + 16))
-static uint8_t *work_b;
+#define WORK_A_BYTES ((embed_word)(IDEMIP_ICMP6_IN_BORROW + 16))
+static embed_u8 *work_a;
+#define WORK_B_BYTES ((embed_word)(IDEMIP_ICMP6_IN_BORROW + 16))
+static embed_u8 *work_b;
 
-static void arm(uint8_t *w, size_t cap)
+static void arm(embed_u8 *w, embed_word cap)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w, .val = 0, .bytes = cap);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w + IDEMIP_ICMP6_IN_BORROW, .val = CANARY,
-               .bytes = cap - IDEMIP_ICMP6_IN_BORROW);
+               .bytes = (embed_word)(cap - IDEMIP_ICMP6_IN_BORROW));
 }
 
-static void check_canary(const uint8_t *w, size_t cap)
+static void check_canary(const embed_u8 *w, embed_word cap)
 {
-    for (size_t i = IDEMIP_ICMP6_IN_BORROW; i < cap; i++)
+    for (embed_word i = IDEMIP_ICMP6_IN_BORROW; i < cap; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, w[i], "a write landed past IDEMIP_ICMP6_IN_BORROW");
     }
@@ -51,25 +51,25 @@ static void check_canary(const uint8_t *w, size_t cap)
 // --- the wire ----------------------------------------------------------------
 // RFC 3849 reserves 2001:db8::/32 for documentation, so the unicast addresses come out of it.
 
-static const uint8_t HOST6[16] = {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x05};
-static const uint8_t PEER6[16] = {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
-static const uint8_t IFADDR6[16] = {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x09};
+static const embed_u8 HOST6[16] = {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x05};
+static const embed_u8 PEER6[16] = {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
+static const embed_u8 IFADDR6[16] = {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x09};
 // RFC 4291 sec 2.7.1 link-local all-nodes.
-static const uint8_t MCAST6[16] = {0xff, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
-static const uint8_t UNSPEC6[16] = {0};
+static const embed_u8 MCAST6[16] = {0xff, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
+static const embed_u8 UNSPEC6[16] = {0};
 
-static uint8_t pkt[1600];
-static size_t pkt_len;
-static uint8_t out[1600];
+static embed_u8 pkt[1600];
+static embed_word pkt_len;
+static embed_u8 out[1600];
 
 // One fixed header with the message already placed at pkt + IDEMIP_IPV6_HDR_LEN.
-static void put_ip6(const uint8_t *src, const uint8_t *dst, uint8_t nh, size_t payload)
+static void put_ip6(const embed_u8 *src, const embed_u8 *dst, embed_u8 nh, embed_word payload)
 {
     IdemIpIp6BuildArgs a;
     a = (IdemIpIp6BuildArgs){0};
     a.src = src;
     a.dst = dst;
-    a.payload_len = (uint16_t)payload;
+    a.payload_len = (embed_u16)payload;
     a.next_hdr = nh;
     a.hop_limit = 64u;
     idemip_ip6_build(pkt, &a);
@@ -77,9 +77,9 @@ static void put_ip6(const uint8_t *src, const uint8_t *dst, uint8_t nh, size_t p
 }
 
 // Seal an ICMPv6 message of @p len octets at pkt + IDEMIP_IPV6_HDR_LEN with the sec 2.3 checksum.
-static void seal(size_t len)
+static void seal(embed_word len)
 {
-    uint8_t *m = pkt + IDEMIP_IPV6_HDR_LEN;
+    embed_u8 *m = pkt + IDEMIP_IPV6_HDR_LEN;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = m + IDEMIP_ICMP6_OFF_CKSUM, .val = 0u, .width = MMGR_ENDIAN_16);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = m + IDEMIP_ICMP6_OFF_CKSUM,
                .val = idemip_icmp6_cksum_compute(m, len, idemip_ip6_src(pkt), idemip_ip6_dst(pkt)),
@@ -87,11 +87,11 @@ static void seal(size_t len)
 }
 
 // An RFC 4443 sec 4.1 Echo Request or sec 4.2 Echo Reply carrying @p data_len octets of 0xA5.
-static size_t put_echo6(const uint8_t *src, const uint8_t *dst, uint8_t type, uint16_t id, uint16_t seq,
-                        size_t data_len)
+static embed_word put_echo6(const embed_u8 *src, const embed_u8 *dst, embed_u8 type, embed_u16 id, embed_u16 seq,
+                            embed_word data_len)
 {
-    uint8_t *m = pkt + IDEMIP_IPV6_HDR_LEN;
-    const size_t len = IDEMIP_ICMP6_ECHO_HDR_LEN + data_len;
+    embed_u8 *m = pkt + IDEMIP_IPV6_HDR_LEN;
+    const embed_word len = IDEMIP_ICMP6_ECHO_HDR_LEN + data_len;
     idemip_icmp6_hdr_write(m, type, IDEMIP_ICMP6_CODE_ECHO);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = m + IDEMIP_ICMP6_OFF_ID, .val = id, .width = MMGR_ENDIAN_16);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = m + IDEMIP_ICMP6_OFF_SEQ, .val = seq, .width = MMGR_ENDIAN_16);
@@ -102,10 +102,10 @@ static size_t put_echo6(const uint8_t *src, const uint8_t *dst, uint8_t type, ui
 }
 
 // An arriving sec 3 error message whose body is a UDP packet, so sec 2.4 (d) retrieves 17.
-static size_t put_error6(uint8_t type, uint8_t code, uint32_t word)
+static embed_word put_error6(embed_u8 type, embed_u8 code, embed_u32 word)
 {
-    uint8_t *m = pkt + IDEMIP_IPV6_HDR_LEN;
-    uint8_t *body = m + IDEMIP_ICMP6_ERR_HDR_LEN;
+    embed_u8 *m = pkt + IDEMIP_IPV6_HDR_LEN;
+    embed_u8 *body = m + IDEMIP_ICMP6_ERR_HDR_LEN;
     IdemIpIp6BuildArgs a;
     a = (IdemIpIp6BuildArgs){0};
     a.src = HOST6;
@@ -115,7 +115,7 @@ static size_t put_error6(uint8_t type, uint8_t code, uint32_t word)
     a.hop_limit = 64u;
     idemip_ip6_build(body, &a);
     fill_bytes(body + IDEMIP_IPV6_HDR_LEN, 0x11, 8u);
-    const size_t len = IDEMIP_ICMP6_ERR_HDR_LEN + IDEMIP_IPV6_HDR_LEN + 8u;
+    const embed_word len = IDEMIP_ICMP6_ERR_HDR_LEN + IDEMIP_IPV6_HDR_LEN + 8u;
     idemip_icmp6_hdr_write(m, type, code);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = m + IDEMIP_ICMP6_OFF_BODY, .val = word, .width = MMGR_ENDIAN_32);
     put_ip6(PEER6, HOST6, IDEMIP_IP6_NH_ICMPV6, len);
@@ -124,32 +124,32 @@ static size_t put_error6(uint8_t type, uint8_t code, uint32_t word)
 }
 
 // A whole packet to originate an error about: a UDP one from PEER6 to HOST6.
-static void put_victim6(const uint8_t *src, const uint8_t *dst)
+static void put_victim6(const embed_u8 *src, const embed_u8 *dst)
 {
     fill_bytes(pkt + IDEMIP_IPV6_HDR_LEN, 0x33, 16u);
     put_ip6(src, dst, IDEMIP_IP6_NH_UDP, 16u);
 }
 
-static void load_recv(uint8_t *w)
+static void load_recv(embed_u8 *w)
 {
     Icmp6InIo *io = IDEMIP_ICMP6_IN_IO(w);
     io->recv_args.packet = pkt;
     io->recv_args.len = pkt_len;
     io->recv_args.out = out;
-    io->recv_args.out_cap = sizeof out;
+    io->recv_args.out_cap = EMBED_SIZEOF(out);
     io->recv_args.if_addr = IFADDR6;
     io->recv_args.dst_anycast = EMBED_FALSE;
 }
 
 // The invoking packet went to one of this node's own unicast addresses, which is RFC 4443 sec 2.2
 // (a). Every case sec 2.2 (b) lists is loaded with load_error_foreign below.
-static void load_error(uint8_t *w, uint8_t type, uint8_t code)
+static void load_error(embed_u8 *w, embed_u8 type, embed_u8 code)
 {
     Icmp6InIo *io = IDEMIP_ICMP6_IN_IO(w);
     io->err_args.invoking = pkt;
     io->err_args.len = pkt_len;
     io->err_args.out = out;
-    io->err_args.out_cap = sizeof out;
+    io->err_args.out_cap = EMBED_SIZEOF(out);
     io->err_args.if_addr = IFADDR6;
     io->err_args.word = 0u;
     io->err_args.now_ms = 0u;
@@ -163,15 +163,15 @@ static void load_error(uint8_t *w, uint8_t type, uint8_t code)
 
 // The invoking packet went somewhere sec 2.2 (b) covers: a multicast group, an anycast address the
 // node implements, or a unicast address that is not the node's at all.
-static void load_error_foreign(uint8_t *w, uint8_t type, uint8_t code)
+static void load_error_foreign(embed_u8 *w, embed_u8 type, embed_u8 code)
 {
     load_error(w, type, code);
     IDEMIP_ICMP6_IN_IO(w)->err_args.dst_local_unicast = EMBED_FALSE;
 }
 
-static uint8_t suppress_of(uint8_t *w)
+static embed_u8 suppress_of(embed_u8 *w)
 {
-    load_error(w, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
+    load_error(w, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
     Icmp6In.error(w);
     return IDEMIP_ICMP6_IN_IO(w)->suppress;
 }
@@ -182,8 +182,8 @@ void setUp(void)
     idemip_test_borrow(&work_b, WORK_B_BYTES, idemip_owner_icmp6_in);
     arm(work_a, WORK_A_BYTES);
     arm(work_b, WORK_B_BYTES);
-    mmgr_buf_zero(pkt, sizeof pkt);
-    mmgr_buf_zero(out, sizeof out);
+    mmgr_buf_zero(pkt, EMBED_SIZEOF(pkt));
+    mmgr_buf_zero(out, EMBED_SIZEOF(out));
     pkt_len = 0;
     Icmp6In.clear(work_a);
     Icmp6In.clear(work_b);
@@ -199,22 +199,22 @@ void tearDown(void)
 
 void test_every_entry_survives_a_null_borrow(void)
 {
-    Icmp6In.clear(NULL);
-    Icmp6In.recv(NULL);
-    Icmp6In.error(NULL);
+    Icmp6In.clear(EMBED_NULL);
+    Icmp6In.recv(EMBED_NULL);
+    Icmp6In.error(EMBED_NULL);
     TEST_PASS();
 }
 
 void test_uncleared_borrow_refuses_work(void)
 {
     arm(work_a, WORK_A_BYTES);
-    put_echo6(PEER6, HOST6, (uint8_t)IDEMIP_ICMP6_ECHO_REQUEST, 1u, 1u, 8u);
+    put_echo6(PEER6, HOST6, (embed_u8)IDEMIP_ICMP6_ECHO_REQUEST, 1u, 1u, 8u);
     load_recv(work_a);
     Icmp6In.recv(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ICMP6_IN_IO(work_a)->status);
 
     put_victim6(PEER6, HOST6);
-    load_error(work_a, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
+    load_error(work_a, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
     Icmp6In.error(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ICMP6_IN_IO(work_a)->status);
 }
@@ -224,7 +224,7 @@ void test_uncleared_borrow_refuses_work(void)
 void test_clear_fills_the_token_bucket(void)
 {
     put_victim6(PEER6, HOST6);
-    load_error(work_a, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
+    load_error(work_a, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
     Icmp6In.error(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ICMP6_IN_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_ERR_BUCKET - 1u, IDEMIP_ICMP6_IN_IO(work_a)->tokens);
@@ -237,7 +237,7 @@ void test_two_borrows_share_no_byte(void)
     TEST_ASSERT_EQUAL_PTR(HOST6, IDEMIP_ICMP6_IN_IO(work_a)->recv_args.if_addr);
     TEST_ASSERT_EQUAL_PTR(PEER6, IDEMIP_ICMP6_IN_IO(work_b)->recv_args.if_addr);
 
-    put_echo6(PEER6, HOST6, (uint8_t)IDEMIP_ICMP6_ECHO_REQUEST, 0x1234u, 7u, 8u);
+    put_echo6(PEER6, HOST6, (embed_u8)IDEMIP_ICMP6_ECHO_REQUEST, 0x1234u, 7u, 8u);
     load_recv(work_a);
     Icmp6In.recv(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ICMP6_IN_IO(work_a)->status);
@@ -255,31 +255,31 @@ void test_the_token_bucket_is_per_borrow(void)
     put_victim6(PEER6, HOST6);
     for (unsigned i = 0; i < IDEMIP_ICMP6_ERR_BUCKET; i++)
     {
-        load_error(work_a, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
+        load_error(work_a, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
         Icmp6In.error(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ICMP6_IN_IO(work_a)->status);
     }
-    load_error(work_a, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
+    load_error(work_a, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
     Icmp6In.error(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_ICMP6_IN_IO(work_a)->status);
 
-    load_error(work_b, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
+    load_error(work_b, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
     Icmp6In.error(work_b);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ICMP6_IN_IO(work_b)->status);
 }
 
 void test_a_call_is_a_function_of_its_borrow_alone(void)
 {
-    put_echo6(PEER6, HOST6, (uint8_t)IDEMIP_ICMP6_ECHO_REQUEST, 0xBEEFu, 3u, 16u);
+    put_echo6(PEER6, HOST6, (embed_u8)IDEMIP_ICMP6_ECHO_REQUEST, 0xBEEFu, 3u, 16u);
     load_recv(work_a);
     load_recv(work_b);
 
     Icmp6In.recv(work_a);
-    const size_t first = IDEMIP_ICMP6_IN_IO(work_a)->out_len;
-    const uint8_t *first_src = IDEMIP_ICMP6_IN_IO(work_a)->src;
+    const embed_word first = IDEMIP_ICMP6_IN_IO(work_a)->out_len;
+    const embed_u8 *first_src = IDEMIP_ICMP6_IN_IO(work_a)->src;
     Icmp6In.recv(work_b);
     Icmp6In.recv(work_a);
-    TEST_ASSERT_EQUAL_size_t(first, IDEMIP_ICMP6_IN_IO(work_a)->out_len);
+    TEST_ASSERT_EQUAL_UINT(first, IDEMIP_ICMP6_IN_IO(work_a)->out_len);
     TEST_ASSERT_EQUAL_PTR(first_src, IDEMIP_ICMP6_IN_IO(work_a)->src);
 }
 
@@ -293,14 +293,14 @@ void test_a_call_is_a_function_of_its_borrow_alone(void)
 // RFC 4443 sec 2: "MUST be fully implemented by every IPv6 node."
 void test_an_echo_request_is_answered_with_an_echo_reply(void)
 {
-    const size_t len = put_echo6(PEER6, HOST6, (uint8_t)IDEMIP_ICMP6_ECHO_REQUEST, 0x0102u, 0x0304u, 20u);
+    const embed_word len = put_echo6(PEER6, HOST6, (embed_u8)IDEMIP_ICMP6_ECHO_REQUEST, 0x0102u, 0x0304u, 20u);
     load_recv(work_a);
     Icmp6In.recv(work_a);
 
     const Icmp6InIo *io = IDEMIP_ICMP6_IN_IO(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     TEST_ASSERT_BITS_HIGH(IDEMIP_ICMP6_IN_ACT_REPLY, io->act);
-    TEST_ASSERT_EQUAL_size_t(len, io->out_len);
+    TEST_ASSERT_EQUAL_UINT(len, io->out_len);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_ECHO_REPLY, idemip_icmp6_type(out));
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_CODE_ECHO, idemip_icmp6_code(out));
     TEST_ASSERT_EQUAL_HEX16(0x0102u, idemip_icmp6_id(out));
@@ -311,7 +311,7 @@ void test_an_echo_request_is_answered_with_an_echo_reply(void)
 // unmodified in the ICMPv6 Echo Reply message."
 void test_the_echo_reply_returns_the_data_entirely_and_unmodified(void)
 {
-    put_echo6(PEER6, HOST6, (uint8_t)IDEMIP_ICMP6_ECHO_REQUEST, 1u, 1u, 64u);
+    put_echo6(PEER6, HOST6, (embed_u8)IDEMIP_ICMP6_ECHO_REQUEST, 1u, 1u, 64u);
     load_recv(work_a);
     Icmp6In.recv(work_a);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(pkt + IDEMIP_IPV6_HDR_LEN + IDEMIP_ICMP6_ECHO_HDR_LEN,
@@ -322,34 +322,34 @@ void test_the_echo_reply_returns_the_data_entirely_and_unmodified(void)
 // Request from there gets no reply.
 void test_an_echo_request_from_the_unspecified_address_is_discarded(void)
 {
-    put_echo6(UNSPEC6, HOST6, (uint8_t)IDEMIP_ICMP6_ECHO_REQUEST, 5u, 6u, 4u);
+    put_echo6(UNSPEC6, HOST6, (embed_u8)IDEMIP_ICMP6_ECHO_REQUEST, 5u, 6u, 4u);
     load_recv(work_a);
     Icmp6In.recv(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ICMP6_IN_IO(work_a)->status);
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_ICMP6_IN_ACT_DISCARD, IDEMIP_ICMP6_IN_IO(work_a)->act);
-    TEST_ASSERT_EQUAL_size_t(0u, IDEMIP_ICMP6_IN_IO(work_a)->out_len);
+    TEST_ASSERT_EQUAL_UINT(0u, IDEMIP_ICMP6_IN_IO(work_a)->out_len);
 }
 
 // sec 4.1: "Data: Zero or more octets of arbitrary data."
 void test_an_echo_request_with_no_data_is_answered(void)
 {
-    put_echo6(PEER6, HOST6, (uint8_t)IDEMIP_ICMP6_ECHO_REQUEST, 5u, 6u, 0u);
+    put_echo6(PEER6, HOST6, (embed_u8)IDEMIP_ICMP6_ECHO_REQUEST, 5u, 6u, 0u);
     load_recv(work_a);
     Icmp6In.recv(work_a);
     TEST_ASSERT_BITS_HIGH(IDEMIP_ICMP6_IN_ACT_REPLY, IDEMIP_ICMP6_IN_IO(work_a)->act);
-    TEST_ASSERT_EQUAL_size_t(IDEMIP_ICMP6_ECHO_HDR_LEN, IDEMIP_ICMP6_IN_IO(work_a)->out_len);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_ICMP6_ECHO_HDR_LEN, IDEMIP_ICMP6_IN_IO(work_a)->out_len);
 }
 
 // sec 2.3 prepends the RFC 8200 sec 8.1 pseudo-header, so the reply's checksum only verifies against
 // the addresses the reply will carry.
 void test_the_echo_reply_checksum_covers_the_pseudo_header(void)
 {
-    put_echo6(PEER6, HOST6, (uint8_t)IDEMIP_ICMP6_ECHO_REQUEST, 1u, 1u, 13u);
+    put_echo6(PEER6, HOST6, (embed_u8)IDEMIP_ICMP6_ECHO_REQUEST, 1u, 1u, 13u);
     load_recv(work_a);
     Icmp6In.recv(work_a);
 
     const Icmp6InIo *io = IDEMIP_ICMP6_IN_IO(work_a);
-    uint32_t sum = idemip_ip6_pseudo_accum(0u, io->src, io->dst, (uint32_t)io->out_len, IDEMIP_IP6_NH_ICMPV6);
+    embed_u32 sum = idemip_ip6_pseudo_accum(0u, io->src, io->dst, (embed_u32)io->out_len, IDEMIP_IP6_NH_ICMPV6);
     TEST_ASSERT_EQUAL_HEX16(0u, idemip_cksum_final(idemip_cksum_accum(sum, out, io->out_len)));
 }
 
@@ -361,7 +361,7 @@ void test_the_echo_reply_checksum_covers_the_pseudo_header(void)
 // RFC 4443 sec 2.2: "the Source Address of the reply MUST be that same address."
 void test_the_reply_to_a_unicast_request_takes_its_destination_as_the_source(void)
 {
-    put_echo6(PEER6, HOST6, (uint8_t)IDEMIP_ICMP6_ECHO_REQUEST, 1u, 1u, 4u);
+    put_echo6(PEER6, HOST6, (embed_u8)IDEMIP_ICMP6_ECHO_REQUEST, 1u, 1u, 4u);
     load_recv(work_a);
     Icmp6In.recv(work_a);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(HOST6, IDEMIP_ICMP6_IN_IO(work_a)->src, IDEMIP_IP6_ADDR_LEN);
@@ -373,7 +373,7 @@ void test_the_reply_to_a_unicast_request_takes_its_destination_as_the_source(voi
 // address belonging to the interface on which the Echo Request message was received."
 void test_a_multicast_echo_request_is_answered_from_the_interface_address(void)
 {
-    put_echo6(PEER6, MCAST6, (uint8_t)IDEMIP_ICMP6_ECHO_REQUEST, 1u, 1u, 4u);
+    put_echo6(PEER6, MCAST6, (embed_u8)IDEMIP_ICMP6_ECHO_REQUEST, 1u, 1u, 4u);
     load_recv(work_a);
     Icmp6In.recv(work_a);
     TEST_ASSERT_BITS_HIGH(IDEMIP_ICMP6_IN_ACT_REPLY, IDEMIP_ICMP6_IN_IO(work_a)->act);
@@ -382,7 +382,7 @@ void test_a_multicast_echo_request_is_answered_from_the_interface_address(void)
 
 void test_an_anycast_echo_request_is_answered_from_the_interface_address(void)
 {
-    put_echo6(PEER6, HOST6, (uint8_t)IDEMIP_ICMP6_ECHO_REQUEST, 1u, 1u, 4u);
+    put_echo6(PEER6, HOST6, (embed_u8)IDEMIP_ICMP6_ECHO_REQUEST, 1u, 1u, 4u);
     load_recv(work_a);
     IDEMIP_ICMP6_IN_IO(work_a)->recv_args.dst_anycast = EMBED_TRUE;
     Icmp6In.recv(work_a);
@@ -394,13 +394,13 @@ void test_an_anycast_echo_request_is_answered_from_the_interface_address(void)
 // message."
 void test_an_arriving_echo_reply_goes_to_the_user(void)
 {
-    put_echo6(PEER6, HOST6, (uint8_t)IDEMIP_ICMP6_ECHO_REPLY, 0x55AAu, 4u, 8u);
+    put_echo6(PEER6, HOST6, (embed_u8)IDEMIP_ICMP6_ECHO_REPLY, 0x55AAu, 4u, 8u);
     load_recv(work_a);
     Icmp6In.recv(work_a);
 
     const Icmp6InIo *io = IDEMIP_ICMP6_IN_IO(work_a);
     TEST_ASSERT_BITS_HIGH(IDEMIP_ICMP6_IN_ACT_USER, io->act);
-    TEST_ASSERT_EQUAL_size_t(0u, io->out_len);
+    TEST_ASSERT_EQUAL_UINT(0u, io->out_len);
     TEST_ASSERT_EQUAL_HEX16(0x55AAu, io->id);
 }
 
@@ -408,19 +408,19 @@ void test_an_arriving_echo_reply_goes_to_the_user(void)
 // no later call on the same operands succeeds.
 void test_recv_refuses_an_out_buffer_short_of_the_whole_reply(void)
 {
-    const size_t len = put_echo6(PEER6, HOST6, (uint8_t)IDEMIP_ICMP6_ECHO_REQUEST, 1u, 1u, 64u);
+    const embed_word len = put_echo6(PEER6, HOST6, (embed_u8)IDEMIP_ICMP6_ECHO_REQUEST, 1u, 1u, 64u);
     load_recv(work_a);
-    IDEMIP_ICMP6_IN_IO(work_a)->recv_args.out_cap = len - 1u;
+    IDEMIP_ICMP6_IN_IO(work_a)->recv_args.out_cap = (embed_word)((embed_word)len - 1u);
     Icmp6In.recv(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ICMP6_IN_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_size_t(0u, IDEMIP_ICMP6_IN_IO(work_a)->out_len);
+    TEST_ASSERT_EQUAL_UINT(0u, IDEMIP_ICMP6_IN_IO(work_a)->out_len);
 }
 
 // sec 2.3 covers the message and the pseudo-header, so a message that does not sum is not the one
 // that was sent.
 void test_a_bad_checksum_is_discarded(void)
 {
-    put_echo6(PEER6, HOST6, (uint8_t)IDEMIP_ICMP6_ECHO_REQUEST, 1u, 1u, 8u);
+    put_echo6(PEER6, HOST6, (embed_u8)IDEMIP_ICMP6_ECHO_REQUEST, 1u, 1u, 8u);
     pkt[IDEMIP_IPV6_HDR_LEN + IDEMIP_ICMP6_OFF_CKSUM] ^= 0xFFu;
     load_recv(work_a);
     Icmp6In.recv(work_a);
@@ -467,7 +467,7 @@ void test_an_error_message_of_unknown_type_reaches_the_upper_layer(void)
 // the relevant process can be identified"
 void test_destination_unreachable_reaches_the_upper_layer_protocol(void)
 {
-    put_error6((uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH, 0u);
+    put_error6((embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH, 0u);
     load_recv(work_a);
     Icmp6In.recv(work_a);
 
@@ -485,10 +485,10 @@ void test_destination_unreachable_reaches_the_upper_layer_protocol(void)
 // having ICMP-specific errors (bad ICMP checksums, bad length, etc.)".
 void test_an_error_whose_body_is_shorter_than_an_ipv6_header_is_a_length_error(void)
 {
-    uint8_t *m = pkt + IDEMIP_IPV6_HDR_LEN;
-    const size_t len = IDEMIP_ICMP6_ERR_HDR_LEN + 4u; // less of the invoking packet than a header
+    embed_u8 *m = pkt + IDEMIP_IPV6_HDR_LEN;
+    const embed_word len = IDEMIP_ICMP6_ERR_HDR_LEN + 4u; // less of the invoking packet than a header
     fill_bytes(m + IDEMIP_ICMP6_ERR_HDR_LEN, 0x60, 4u);
-    idemip_icmp6_hdr_write(m, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_NO_ROUTE);
+    idemip_icmp6_hdr_write(m, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_NO_ROUTE);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = m + IDEMIP_ICMP6_OFF_BODY, .val = 0u, .width = MMGR_ENDIAN_32);
     put_ip6(PEER6, HOST6, IDEMIP_IP6_NH_ICMPV6, len);
     seal(len);
@@ -507,8 +507,8 @@ void test_an_error_whose_body_is_shorter_than_an_ipv6_header_is_a_length_error(v
 void test_a_truncated_quote_is_dropped_without_being_counted_an_error(void)
 {
     // A Destination Options header whose Hdr Ext Len runs past the quote the message carries.
-    uint8_t *m = pkt + IDEMIP_IPV6_HDR_LEN;
-    uint8_t *body = m + IDEMIP_ICMP6_ERR_HDR_LEN;
+    embed_u8 *m = pkt + IDEMIP_IPV6_HDR_LEN;
+    embed_u8 *body = m + IDEMIP_ICMP6_ERR_HDR_LEN;
     mmgr_buf_zero(body, IDEMIP_IPV6_HDR_LEN + 8u);
     IdemIpIp6BuildArgs f;
     f = (IdemIpIp6BuildArgs){0};
@@ -520,8 +520,8 @@ void test_a_truncated_quote_is_dropped_without_being_counted_an_error(void)
     idemip_ip6_build(body, &f);
     body[IDEMIP_IPV6_HDR_LEN] = IDEMIP_IP6_NH_UDP;
     body[IDEMIP_IPV6_HDR_LEN + 1u] = 0xFFu; // 2048 octets, past what the quote carries
-    const size_t len = IDEMIP_ICMP6_ERR_HDR_LEN + IDEMIP_IPV6_HDR_LEN + 8u;
-    idemip_icmp6_hdr_write(m, (uint8_t)IDEMIP_ICMP6_PACKET_TOO_BIG, IDEMIP_ICMP6_CODE_PTB);
+    const embed_word len = IDEMIP_ICMP6_ERR_HDR_LEN + IDEMIP_IPV6_HDR_LEN + 8u;
+    idemip_icmp6_hdr_write(m, (embed_u8)IDEMIP_ICMP6_PACKET_TOO_BIG, IDEMIP_ICMP6_CODE_PTB);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = m + IDEMIP_ICMP6_OFF_BODY, .val = 1280u, .width = MMGR_ENDIAN_32);
     put_ip6(PEER6, HOST6, IDEMIP_IP6_NH_ICMPV6, len);
     seal(len);
@@ -540,7 +540,7 @@ void test_a_truncated_quote_is_dropped_without_being_counted_an_error(void)
     mmgr_buf_zero(body, IDEMIP_IPV6_HDR_LEN + 8u);
     f.next_hdr = IDEMIP_IP6_NH_NONE;
     idemip_ip6_build(body, &f);
-    idemip_icmp6_hdr_write(m, (uint8_t)IDEMIP_ICMP6_PACKET_TOO_BIG, IDEMIP_ICMP6_CODE_PTB);
+    idemip_icmp6_hdr_write(m, (embed_u8)IDEMIP_ICMP6_PACKET_TOO_BIG, IDEMIP_ICMP6_CODE_PTB);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = m + IDEMIP_ICMP6_OFF_BODY, .val = 1280u, .width = MMGR_ENDIAN_32);
     put_ip6(PEER6, HOST6, IDEMIP_IP6_NH_ICMPV6, len);
     seal(len);
@@ -555,7 +555,7 @@ void test_a_truncated_quote_is_dropped_without_being_counted_an_error(void)
 // upper-layer process if the relevant process can be identified (see Section 2.4, (d))."
 void test_time_exceeded_reaches_the_upper_layer_process(void)
 {
-    put_error6((uint8_t)IDEMIP_ICMP6_TIME_EXCEEDED, IDEMIP_ICMP6_TE_HOP_LIMIT, 0u);
+    put_error6((embed_u8)IDEMIP_ICMP6_TIME_EXCEEDED, IDEMIP_ICMP6_TE_HOP_LIMIT, 0u);
     load_recv(work_a);
     Icmp6In.recv(work_a);
 
@@ -563,14 +563,14 @@ void test_time_exceeded_reaches_the_upper_layer_process(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     TEST_ASSERT_BITS_HIGH(IDEMIP_ICMP6_IN_ACT_TRANSPORT, io->act);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP6_NH_UDP, io->proto);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_ICMP6_TIME_EXCEEDED, io->type);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_ICMP6_TIME_EXCEEDED, io->type);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_TE_HOP_LIMIT, io->code);
 }
 
 // sec 3.2: "MTU: The Maximum Transmission Unit of the next-hop link."
 void test_packet_too_big_reports_the_mtu(void)
 {
-    put_error6((uint8_t)IDEMIP_ICMP6_PACKET_TOO_BIG, IDEMIP_ICMP6_CODE_PTB, 1400u);
+    put_error6((embed_u8)IDEMIP_ICMP6_PACKET_TOO_BIG, IDEMIP_ICMP6_CODE_PTB, 1400u);
     load_recv(work_a);
     Icmp6In.recv(work_a);
     TEST_ASSERT_EQUAL_UINT32(1400u, IDEMIP_ICMP6_IN_IO(work_a)->mtu);
@@ -578,15 +578,15 @@ void test_packet_too_big_reports_the_mtu(void)
     TEST_ASSERT_BITS_HIGH(IDEMIP_ICMP6_IN_ACT_TRANSPORT, IDEMIP_ICMP6_IN_IO(work_a)->act);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP6_NH_UDP, IDEMIP_ICMP6_IN_IO(work_a)->proto);
     // RFC 4884 sec 4.6 defines no extension for a Packet Too Big, so its quote runs to the end.
-    TEST_ASSERT_EQUAL_size_t(IDEMIP_IPV6_HDR_LEN + 8u, IDEMIP_ICMP6_IN_IO(work_a)->quote_len);
-    TEST_ASSERT_EQUAL_size_t(0u, IDEMIP_ICMP6_IN_IO(work_a)->ext_len);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_IPV6_HDR_LEN + 8u, IDEMIP_ICMP6_IN_IO(work_a)->quote_len);
+    TEST_ASSERT_EQUAL_UINT(0u, IDEMIP_ICMP6_IN_IO(work_a)->ext_len);
 }
 
 // sec 3.4: "Pointer: Identifies the octet offset within the invoking packet where the error was
 // detected."
 void test_parameter_problem_reports_the_pointer(void)
 {
-    put_error6((uint8_t)IDEMIP_ICMP6_PARAMETER_PROBLEM, IDEMIP_ICMP6_PP_UNREC_NEXT_HDR, 40u);
+    put_error6((embed_u8)IDEMIP_ICMP6_PARAMETER_PROBLEM, IDEMIP_ICMP6_PP_UNREC_NEXT_HDR, 40u);
     load_recv(work_a);
     Icmp6In.recv(work_a);
     TEST_ASSERT_EQUAL_UINT32(40u, IDEMIP_ICMP6_IN_IO(work_a)->pointer);
@@ -599,14 +599,14 @@ void test_parameter_problem_reports_the_pointer(void)
 // packet is the corresponding upper-layer header", so the message is found behind the chain.
 void test_the_message_is_found_behind_an_extension_header(void)
 {
-    uint8_t *hop = pkt + IDEMIP_IPV6_HDR_LEN;
+    embed_u8 *hop = pkt + IDEMIP_IPV6_HDR_LEN;
     hop[0] = IDEMIP_IP6_NH_ICMPV6;
     hop[1] = 0u; // one 8-octet unit
     hop[2] = IDEMIP_IP6_OPT_PADN;
     hop[3] = 4u;
-    uint8_t *m = pkt + IDEMIP_IPV6_HDR_LEN + IDEMIP_IP6_EXT_UNIT;
-    const size_t msg_len = IDEMIP_ICMP6_ECHO_HDR_LEN + 8u;
-    idemip_icmp6_hdr_write(m, (uint8_t)IDEMIP_ICMP6_ECHO_REQUEST, IDEMIP_ICMP6_CODE_ECHO);
+    embed_u8 *m = pkt + IDEMIP_IPV6_HDR_LEN + IDEMIP_IP6_EXT_UNIT;
+    const embed_word msg_len = IDEMIP_ICMP6_ECHO_HDR_LEN + 8u;
+    idemip_icmp6_hdr_write(m, (embed_u8)IDEMIP_ICMP6_ECHO_REQUEST, IDEMIP_ICMP6_CODE_ECHO);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = m + IDEMIP_ICMP6_OFF_ID, .val = 0x77u, .width = MMGR_ENDIAN_16);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = m + IDEMIP_ICMP6_OFF_SEQ, .val = 0x88u, .width = MMGR_ENDIAN_16);
     fill_bytes(m + IDEMIP_ICMP6_ECHO_HDR_LEN, 0xA5, 8u);
@@ -620,16 +620,16 @@ void test_the_message_is_found_behind_an_extension_header(void)
 
     const Icmp6InIo *io = IDEMIP_ICMP6_IN_IO(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
-    TEST_ASSERT_EQUAL_size_t(IDEMIP_IPV6_HDR_LEN + IDEMIP_IP6_EXT_UNIT, io->msg_off);
-    TEST_ASSERT_EQUAL_size_t(msg_len, io->msg_len);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_IPV6_HDR_LEN + IDEMIP_IP6_EXT_UNIT, io->msg_off);
+    TEST_ASSERT_EQUAL_UINT(msg_len, io->msg_len);
     TEST_ASSERT_BITS_HIGH(IDEMIP_ICMP6_IN_ACT_REPLY, io->act);
     TEST_ASSERT_EQUAL_HEX16(0x77u, io->id);
 }
 
 void test_recv_refuses_a_packet_that_is_not_version_six(void)
 {
-    put_echo6(PEER6, HOST6, (uint8_t)IDEMIP_ICMP6_ECHO_REQUEST, 1u, 1u, 8u);
-    pkt[0] = (uint8_t)(pkt[0] & 0x0Fu); // version 0
+    put_echo6(PEER6, HOST6, (embed_u8)IDEMIP_ICMP6_ECHO_REQUEST, 1u, 1u, 8u);
+    pkt[0] = (embed_u8)(pkt[0] & 0x0Fu); // version 0
     load_recv(work_a);
     Icmp6In.recv(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ICMP6_IN_IO(work_a)->status);
@@ -645,14 +645,14 @@ void test_recv_refuses_a_packet_whose_next_header_is_not_icmpv6(void)
 
 void test_recv_refuses_a_null_packet_and_a_null_out(void)
 {
-    put_echo6(PEER6, HOST6, (uint8_t)IDEMIP_ICMP6_ECHO_REQUEST, 1u, 1u, 8u);
+    put_echo6(PEER6, HOST6, (embed_u8)IDEMIP_ICMP6_ECHO_REQUEST, 1u, 1u, 8u);
     load_recv(work_a);
-    IDEMIP_ICMP6_IN_IO(work_a)->recv_args.packet = NULL;
+    IDEMIP_ICMP6_IN_IO(work_a)->recv_args.packet = EMBED_NULL;
     Icmp6In.recv(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ICMP6_IN_IO(work_a)->status);
 
     load_recv(work_a);
-    IDEMIP_ICMP6_IN_IO(work_a)->recv_args.out = NULL;
+    IDEMIP_ICMP6_IN_IO(work_a)->recv_args.out = EMBED_NULL;
     Icmp6In.recv(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ICMP6_IN_IO(work_a)->status);
 }
@@ -660,8 +660,8 @@ void test_recv_refuses_a_null_packet_and_a_null_out(void)
 // A Payload Length naming more than the caller can read is a truncated packet, not a message.
 void test_recv_refuses_a_payload_length_past_the_readable_octets(void)
 {
-    put_echo6(PEER6, HOST6, (uint8_t)IDEMIP_ICMP6_ECHO_REQUEST, 1u, 1u, 8u);
-    idemip_ip6_set_payload_len(pkt, (uint16_t)(IDEMIP_ICMP6_ECHO_HDR_LEN + 200u));
+    put_echo6(PEER6, HOST6, (embed_u8)IDEMIP_ICMP6_ECHO_REQUEST, 1u, 1u, 8u);
+    idemip_ip6_set_payload_len(pkt, (embed_u16)(IDEMIP_ICMP6_ECHO_HDR_LEN + 200u));
     load_recv(work_a);
     Icmp6In.recv(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ICMP6_IN_IO(work_a)->status);
@@ -674,7 +674,7 @@ void test_recv_refuses_a_payload_length_past_the_readable_octets(void)
 void test_a_port_unreachable_is_built(void)
 {
     put_victim6(PEER6, HOST6);
-    load_error(work_a, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
+    load_error(work_a, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
     Icmp6In.error(work_a);
 
     const Icmp6InIo *io = IDEMIP_ICMP6_IN_IO(work_a);
@@ -682,7 +682,7 @@ void test_a_port_unreachable_is_built(void)
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_IN_SUPPRESS_NONE, io->suppress);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_DEST_UNREACHABLE, idemip_icmp6_type(out));
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_DU_PORT_UNREACH, idemip_icmp6_code(out));
-    TEST_ASSERT_EQUAL_size_t(IDEMIP_ICMP6_ERR_HDR_LEN + pkt_len, io->out_len);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_ICMP6_ERR_HDR_LEN + pkt_len, io->out_len);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(pkt, out + IDEMIP_ICMP6_ERR_HDR_LEN, pkt_len);
 }
 
@@ -695,7 +695,7 @@ void test_a_port_unreachable_is_built(void)
 void test_an_error_goes_back_to_the_invoking_source(void)
 {
     put_victim6(PEER6, HOST6);
-    load_error(work_a, (uint8_t)IDEMIP_ICMP6_TIME_EXCEEDED, IDEMIP_ICMP6_TE_REASSEMBLY);
+    load_error(work_a, (embed_u8)IDEMIP_ICMP6_TIME_EXCEEDED, IDEMIP_ICMP6_TE_REASSEMBLY);
     Icmp6In.error(work_a);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(PEER6, IDEMIP_ICMP6_IN_IO(work_a)->dst, IDEMIP_IP6_ADDR_LEN);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(HOST6, IDEMIP_ICMP6_IN_IO(work_a)->src, IDEMIP_IP6_ADDR_LEN);
@@ -711,10 +711,10 @@ void test_an_error_goes_back_to_the_invoking_source(void)
 // error the node originates puts that party's address on a packet they did not send.
 void test_an_error_for_a_destination_that_is_not_the_nodes_uses_the_interface_address(void)
 {
-    static const uint8_t elsewhere[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0x99,
-                                                           0,    0,    0,    0,    0, 0, 0, 0x77};
+    static const embed_u8 elsewhere[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0x99,
+                                                            0,    0,    0,    0,    0, 0, 0, 0x77};
     put_victim6(PEER6, elsewhere);
-    load_error_foreign(work_a, (uint8_t)IDEMIP_ICMP6_TIME_EXCEEDED, IDEMIP_ICMP6_TE_HOP_LIMIT);
+    load_error_foreign(work_a, (embed_u8)IDEMIP_ICMP6_TIME_EXCEEDED, IDEMIP_ICMP6_TE_HOP_LIMIT);
     Icmp6In.error(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ICMP6_IN_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(PEER6, IDEMIP_ICMP6_IN_IO(work_a)->dst, IDEMIP_IP6_ADDR_LEN);
@@ -727,9 +727,9 @@ void test_an_error_for_a_destination_that_is_not_the_nodes_uses_the_interface_ad
 // still bars it, because the Source Address must be a unicast address.
 void test_an_error_for_an_anycast_destination_uses_the_interface_address(void)
 {
-    static const uint8_t anycast[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+    static const embed_u8 anycast[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
     put_victim6(PEER6, anycast);
-    load_error_foreign(work_a, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_ADDR_UNREACH);
+    load_error_foreign(work_a, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_ADDR_UNREACH);
     Icmp6In.error(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ICMP6_IN_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT8_ARRAY_MESSAGE(IFADDR6, IDEMIP_ICMP6_IN_IO(work_a)->src, IDEMIP_IP6_ADDR_LEN,
@@ -740,11 +740,11 @@ void test_an_error_for_an_anycast_destination_uses_the_interface_address(void)
 void test_an_error_checksum_covers_the_pseudo_header(void)
 {
     put_victim6(PEER6, HOST6);
-    load_error(work_a, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_ADDR_UNREACH);
+    load_error(work_a, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_ADDR_UNREACH);
     Icmp6In.error(work_a);
 
     const Icmp6InIo *io = IDEMIP_ICMP6_IN_IO(work_a);
-    uint32_t sum = idemip_ip6_pseudo_accum(0u, io->src, io->dst, (uint32_t)io->out_len, IDEMIP_IP6_NH_ICMPV6);
+    embed_u32 sum = idemip_ip6_pseudo_accum(0u, io->src, io->dst, (embed_u32)io->out_len, IDEMIP_IP6_NH_ICMPV6);
     TEST_ASSERT_EQUAL_HEX16(0u, idemip_cksum_final(idemip_cksum_accum(sum, out, io->out_len)));
 }
 
@@ -755,21 +755,26 @@ void test_the_quote_is_clamped_to_the_minimum_ipv6_mtu(void)
 {
     fill_bytes(pkt + IDEMIP_IPV6_HDR_LEN, 0x33, 1400u);
     put_ip6(PEER6, HOST6, IDEMIP_IP6_NH_UDP, 1400u);
-    load_error(work_a, (uint8_t)IDEMIP_ICMP6_PACKET_TOO_BIG, IDEMIP_ICMP6_CODE_PTB);
+    load_error(work_a, (embed_u8)IDEMIP_ICMP6_PACKET_TOO_BIG, IDEMIP_ICMP6_CODE_PTB);
     IDEMIP_ICMP6_IN_IO(work_a)->err_args.word = 1280u;
     Icmp6In.error(work_a);
 
     const Icmp6InIo *io = IDEMIP_ICMP6_IN_IO(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
-    TEST_ASSERT_EQUAL_size_t(IDEMIP_ICMP6_ERR_HDR_LEN + IDEMIP_ICMP6_ERR_QUOTE_MAX, io->out_len);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_ICMP6_ERR_HDR_LEN + IDEMIP_ICMP6_ERR_QUOTE_MAX, io->out_len);
     TEST_ASSERT_TRUE(IDEMIP_IPV6_HDR_LEN + io->out_len <= IDEMIP_IPV6_MIN_MTU);
+    // With the header, this Payload Length passes 65535. The octets that arrived are then the bound.
+    idemip_ip6_set_payload_len(pkt, 0xFFFFu);
+    Icmp6In.error(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_ICMP6_ERR_HDR_LEN + IDEMIP_ICMP6_ERR_QUOTE_MAX, io->out_len);
 }
 
 // A type outside sec 3 is a bad argument rather than a suppression.
 void test_error_refuses_a_type_outside_section_three(void)
 {
     put_victim6(PEER6, HOST6);
-    load_error(work_a, (uint8_t)IDEMIP_ICMP6_ECHO_REQUEST, 0u);
+    load_error(work_a, (embed_u8)IDEMIP_ICMP6_ECHO_REQUEST, 0u);
     Icmp6In.error(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ICMP6_IN_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_IN_SUPPRESS_NONE, IDEMIP_ICMP6_IN_IO(work_a)->suppress);
@@ -778,23 +783,23 @@ void test_error_refuses_a_type_outside_section_three(void)
 void test_error_refuses_a_buffer_short_of_the_message(void)
 {
     put_victim6(PEER6, HOST6);
-    load_error(work_a, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
+    load_error(work_a, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
     IDEMIP_ICMP6_IN_IO(work_a)->err_args.out_cap = IDEMIP_ICMP6_ERR_HDR_LEN + 4u;
     Icmp6In.error(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ICMP6_IN_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_size_t(0u, IDEMIP_ICMP6_IN_IO(work_a)->out_len);
+    TEST_ASSERT_EQUAL_UINT(0u, IDEMIP_ICMP6_IN_IO(work_a)->out_len);
 }
 
 void test_error_refuses_a_null_invoking_packet_and_a_null_out(void)
 {
     put_victim6(PEER6, HOST6);
-    load_error(work_a, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
-    IDEMIP_ICMP6_IN_IO(work_a)->err_args.invoking = NULL;
+    load_error(work_a, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
+    IDEMIP_ICMP6_IN_IO(work_a)->err_args.invoking = EMBED_NULL;
     Icmp6In.error(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ICMP6_IN_IO(work_a)->status);
 
-    load_error(work_a, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
-    IDEMIP_ICMP6_IN_IO(work_a)->err_args.out = NULL;
+    load_error(work_a, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
+    IDEMIP_ICMP6_IN_IO(work_a)->err_args.out = EMBED_NULL;
     Icmp6In.error(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ICMP6_IN_IO(work_a)->status);
 }
@@ -804,17 +809,17 @@ void test_error_refuses_a_null_invoking_packet_and_a_null_out(void)
 // (e.1) "An ICMPv6 error message."
 void test_no_error_about_an_icmpv6_error_message(void)
 {
-    put_error6((uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_NO_ROUTE, 0u);
+    put_error6((embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_NO_ROUTE, 0u);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_IN_SUPPRESS_ERROR, suppress_of(work_a));
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ICMP6_IN_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_size_t(0u, IDEMIP_ICMP6_IN_IO(work_a)->out_len);
+    TEST_ASSERT_EQUAL_UINT(0u, IDEMIP_ICMP6_IN_IO(work_a)->out_len);
 }
 
 // sec 2.1 sorts the two classes by the high-order bit, so an informational message is not an error
 // and (e.1) does not reach it.
 void test_an_error_about_an_icmpv6_echo_request_is_allowed(void)
 {
-    put_echo6(PEER6, HOST6, (uint8_t)IDEMIP_ICMP6_ECHO_REQUEST, 1u, 1u, 8u);
+    put_echo6(PEER6, HOST6, (embed_u8)IDEMIP_ICMP6_ECHO_REQUEST, 1u, 1u, 8u);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_IN_SUPPRESS_NONE, suppress_of(work_a));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ICMP6_IN_IO(work_a)->status);
 }
@@ -838,7 +843,7 @@ void test_no_error_about_a_multicast_destination(void)
 void test_packet_too_big_is_allowed_to_a_multicast_destination(void)
 {
     put_victim6(PEER6, MCAST6);
-    load_error(work_a, (uint8_t)IDEMIP_ICMP6_PACKET_TOO_BIG, IDEMIP_ICMP6_CODE_PTB);
+    load_error(work_a, (embed_u8)IDEMIP_ICMP6_PACKET_TOO_BIG, IDEMIP_ICMP6_CODE_PTB);
     IDEMIP_ICMP6_IN_IO(work_a)->err_args.word = 1280u;
     Icmp6In.error(work_a);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_IN_SUPPRESS_NONE, IDEMIP_ICMP6_IN_IO(work_a)->suppress);
@@ -850,7 +855,7 @@ void test_packet_too_big_is_allowed_to_a_multicast_destination(void)
 void test_the_multicast_exception_sources_the_error_from_the_interface(void)
 {
     put_victim6(PEER6, MCAST6);
-    load_error(work_a, (uint8_t)IDEMIP_ICMP6_PACKET_TOO_BIG, IDEMIP_ICMP6_CODE_PTB);
+    load_error(work_a, (embed_u8)IDEMIP_ICMP6_PACKET_TOO_BIG, IDEMIP_ICMP6_CODE_PTB);
     IDEMIP_ICMP6_IN_IO(work_a)->err_args.word = 1280u;
     Icmp6In.error(work_a);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(IFADDR6, IDEMIP_ICMP6_IN_IO(work_a)->src, IDEMIP_IP6_ADDR_LEN);
@@ -858,9 +863,9 @@ void test_the_multicast_exception_sources_the_error_from_the_interface(void)
 
 // One hop-by-hop option whose Option Type carries the action bits @p action, and a Pointer naming its
 // Option Type octet, which is what (e.3) exception (2) reads.
-static void put_option_victim(const uint8_t *dst, uint8_t action)
+static void put_option_victim(const embed_u8 *dst, embed_u8 action)
 {
-    uint8_t *hop = pkt + IDEMIP_IPV6_HDR_LEN;
+    embed_u8 *hop = pkt + IDEMIP_IPV6_HDR_LEN;
     hop[0] = IDEMIP_IP6_NH_NONE;
     hop[1] = 0u;
     hop[2] = action;
@@ -874,7 +879,7 @@ static void put_option_victim(const uint8_t *dst, uint8_t action)
 void test_parameter_problem_code_two_is_allowed_for_an_option_typed_ten(void)
 {
     put_option_victim(MCAST6, IDEMIP_IP6_OPT_ACT_DISCARD_ICMP);
-    load_error(work_a, (uint8_t)IDEMIP_ICMP6_PARAMETER_PROBLEM, IDEMIP_ICMP6_PP_UNREC_OPTION);
+    load_error(work_a, (embed_u8)IDEMIP_ICMP6_PARAMETER_PROBLEM, IDEMIP_ICMP6_PP_UNREC_OPTION);
     IDEMIP_ICMP6_IN_IO(work_a)->err_args.word = IDEMIP_IPV6_HDR_LEN + 2u;
     Icmp6In.error(work_a);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_IN_SUPPRESS_NONE, IDEMIP_ICMP6_IN_IO(work_a)->suppress);
@@ -886,7 +891,7 @@ void test_parameter_problem_code_two_is_allowed_for_an_option_typed_ten(void)
 void test_parameter_problem_code_two_is_refused_for_an_option_typed_eleven(void)
 {
     put_option_victim(MCAST6, IDEMIP_IP6_OPT_ACT_DISCARD_UNI);
-    load_error(work_a, (uint8_t)IDEMIP_ICMP6_PARAMETER_PROBLEM, IDEMIP_ICMP6_PP_UNREC_OPTION);
+    load_error(work_a, (embed_u8)IDEMIP_ICMP6_PARAMETER_PROBLEM, IDEMIP_ICMP6_PP_UNREC_OPTION);
     IDEMIP_ICMP6_IN_IO(work_a)->err_args.word = IDEMIP_IPV6_HDR_LEN + 2u;
     Icmp6In.error(work_a);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_IN_SUPPRESS_DST_MCAST, IDEMIP_ICMP6_IN_IO(work_a)->suppress);
@@ -896,7 +901,7 @@ void test_parameter_problem_code_two_is_refused_for_an_option_typed_eleven(void)
 void test_parameter_problem_code_two_is_allowed_to_a_unicast_destination(void)
 {
     put_option_victim(HOST6, IDEMIP_IP6_OPT_ACT_DISCARD_UNI);
-    load_error(work_a, (uint8_t)IDEMIP_ICMP6_PARAMETER_PROBLEM, IDEMIP_ICMP6_PP_UNREC_OPTION);
+    load_error(work_a, (embed_u8)IDEMIP_ICMP6_PARAMETER_PROBLEM, IDEMIP_ICMP6_PP_UNREC_OPTION);
     IDEMIP_ICMP6_IN_IO(work_a)->err_args.word = IDEMIP_IPV6_HDR_LEN + 2u;
     Icmp6In.error(work_a);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_IN_SUPPRESS_NONE, IDEMIP_ICMP6_IN_IO(work_a)->suppress);
@@ -906,7 +911,7 @@ void test_parameter_problem_code_two_is_allowed_to_a_unicast_destination(void)
 void test_no_error_about_a_link_layer_multicast(void)
 {
     put_victim6(PEER6, HOST6);
-    load_error(work_a, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
+    load_error(work_a, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
     IDEMIP_ICMP6_IN_IO(work_a)->err_args.link_mcast = EMBED_TRUE;
     Icmp6In.error(work_a);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_IN_SUPPRESS_LINK_MCAST, IDEMIP_ICMP6_IN_IO(work_a)->suppress);
@@ -917,7 +922,7 @@ void test_no_error_about_a_link_layer_multicast(void)
 void test_no_error_about_a_link_layer_broadcast(void)
 {
     put_victim6(PEER6, HOST6);
-    load_error(work_a, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
+    load_error(work_a, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
     IDEMIP_ICMP6_IN_IO(work_a)->err_args.link_bcast = EMBED_TRUE;
     Icmp6In.error(work_a);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_IN_SUPPRESS_LINK_BCAST, IDEMIP_ICMP6_IN_IO(work_a)->suppress);
@@ -927,7 +932,7 @@ void test_no_error_about_a_link_layer_broadcast(void)
 void test_the_link_layer_exceptions_carry_from_e3(void)
 {
     put_victim6(PEER6, HOST6);
-    load_error(work_a, (uint8_t)IDEMIP_ICMP6_PACKET_TOO_BIG, IDEMIP_ICMP6_CODE_PTB);
+    load_error(work_a, (embed_u8)IDEMIP_ICMP6_PACKET_TOO_BIG, IDEMIP_ICMP6_CODE_PTB);
     IDEMIP_ICMP6_IN_IO(work_a)->err_args.word = 1280u;
     IDEMIP_ICMP6_IN_IO(work_a)->err_args.link_mcast = EMBED_TRUE;
     IDEMIP_ICMP6_IN_IO(work_a)->err_args.link_bcast = EMBED_TRUE;
@@ -954,7 +959,7 @@ void test_no_error_about_a_multicast_source(void)
 void test_no_error_about_a_known_anycast_source(void)
 {
     put_victim6(PEER6, HOST6);
-    load_error(work_a, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
+    load_error(work_a, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
     IDEMIP_ICMP6_IN_IO(work_a)->err_args.src_anycast = EMBED_TRUE;
     Icmp6In.error(work_a);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_IN_SUPPRESS_SRC, IDEMIP_ICMP6_IN_IO(work_a)->suppress);
@@ -966,8 +971,8 @@ void test_a_suppressed_error_never_becomes_ok_or_busy_on_a_retry(void)
     put_victim6(PEER6, MCAST6);
     for (int i = 0; i < 4; i++)
     {
-        load_error(work_a, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
-        IDEMIP_ICMP6_IN_IO(work_a)->err_args.now_ms = (uint32_t)(i * 1000);
+        load_error(work_a, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
+        IDEMIP_ICMP6_IN_IO(work_a)->err_args.now_ms = (embed_u32)(i * 1000);
         Icmp6In.error(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ICMP6_IN_IO(work_a)->status);
     }
@@ -977,7 +982,7 @@ void test_a_suppressed_error_never_becomes_ok_or_busy_on_a_retry(void)
 void test_a_suppressed_error_spends_no_token(void)
 {
     put_victim6(PEER6, MCAST6);
-    load_error(work_a, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
+    load_error(work_a, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
     Icmp6In.error(work_a);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_ERR_BUCKET, IDEMIP_ICMP6_IN_IO(work_a)->tokens);
 }
@@ -991,17 +996,17 @@ void test_the_bucket_allows_a_burst_of_b_and_then_reports_busy(void)
     put_victim6(PEER6, HOST6);
     for (unsigned i = 0; i < IDEMIP_ICMP6_ERR_BUCKET; i++)
     {
-        load_error(work_a, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
+        load_error(work_a, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
         Icmp6In.error(work_a);
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_ICMP6_IN_IO(work_a)->status,
                                       "the burst RFC 4443 sec 2.4 (f) allows was cut short");
     }
-    load_error(work_a, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
+    load_error(work_a, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
     Icmp6In.error(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_ICMP6_IN_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_IN_SUPPRESS_RATE, IDEMIP_ICMP6_IN_IO(work_a)->suppress);
     TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_ICMP6_IN_IO(work_a)->tokens);
-    TEST_ASSERT_EQUAL_size_t(0u, IDEMIP_ICMP6_IN_IO(work_a)->out_len);
+    TEST_ASSERT_EQUAL_UINT(0u, IDEMIP_ICMP6_IN_IO(work_a)->out_len);
 }
 
 // BUSY means a retry can succeed later, and the clock is what makes it so: one token lands every
@@ -1011,17 +1016,17 @@ void test_a_token_refills_and_the_retry_succeeds(void)
     put_victim6(PEER6, HOST6);
     for (unsigned i = 0; i <= IDEMIP_ICMP6_ERR_BUCKET; i++)
     {
-        load_error(work_a, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
+        load_error(work_a, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
         Icmp6In.error(work_a);
     }
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_ICMP6_IN_IO(work_a)->status);
 
-    load_error(work_a, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
+    load_error(work_a, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
     IDEMIP_ICMP6_IN_IO(work_a)->err_args.now_ms = IDEMIP_ICMP6_ERR_TOKEN_MS - 1u;
     Icmp6In.error(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_ICMP6_IN_IO(work_a)->status);
 
-    load_error(work_a, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
+    load_error(work_a, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
     IDEMIP_ICMP6_IN_IO(work_a)->err_args.now_ms = IDEMIP_ICMP6_ERR_TOKEN_MS;
     Icmp6In.error(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ICMP6_IN_IO(work_a)->status);
@@ -1033,10 +1038,10 @@ void test_a_long_gap_refills_the_bucket_to_b_and_no_further(void)
     put_victim6(PEER6, HOST6);
     for (unsigned i = 0; i <= IDEMIP_ICMP6_ERR_BUCKET; i++)
     {
-        load_error(work_a, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
+        load_error(work_a, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
         Icmp6In.error(work_a);
     }
-    load_error(work_a, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
+    load_error(work_a, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
     IDEMIP_ICMP6_IN_IO(work_a)->err_args.now_ms = 1000000u;
     Icmp6In.error(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ICMP6_IN_IO(work_a)->status);
@@ -1052,18 +1057,18 @@ void test_the_long_term_average_is_n_per_second(void)
     put_victim6(PEER6, HOST6);
     for (unsigned i = 0; i <= IDEMIP_ICMP6_ERR_BUCKET; i++)
     {
-        load_error(work_a, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
+        load_error(work_a, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
         Icmp6In.error(work_a);
     }
     // One token per interval, and no more than one.
     for (unsigned i = 1; i <= IDEMIP_ICMP6_ERR_BUCKET; i++)
     {
-        load_error(work_a, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
+        load_error(work_a, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
         IDEMIP_ICMP6_IN_IO(work_a)->err_args.now_ms = i * IDEMIP_ICMP6_ERR_TOKEN_MS;
         Icmp6In.error(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ICMP6_IN_IO(work_a)->status);
 
-        load_error(work_a, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
+        load_error(work_a, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
         IDEMIP_ICMP6_IN_IO(work_a)->err_args.now_ms = i * IDEMIP_ICMP6_ERR_TOKEN_MS;
         Icmp6In.error(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_ICMP6_IN_IO(work_a)->status);
@@ -1075,16 +1080,16 @@ void test_the_long_term_average_is_n_per_second(void)
 void test_a_built_error_repeats(void)
 {
     put_victim6(PEER6, HOST6);
-    load_error(work_a, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
+    load_error(work_a, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
     Icmp6In.error(work_a);
-    const size_t first = IDEMIP_ICMP6_IN_IO(work_a)->out_len;
-    uint8_t copy[128];
+    const embed_word first = IDEMIP_ICMP6_IN_IO(work_a)->out_len;
+    embed_u8 copy[128];
     EMBED_CALL(proxim.read, ProximusCfg, .dst = copy, .at = out, .size = first);
 
-    mmgr_buf_zero(out, sizeof out);
-    load_error(work_a, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
+    mmgr_buf_zero(out, EMBED_SIZEOF(out));
+    load_error(work_a, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
     Icmp6In.error(work_a);
-    TEST_ASSERT_EQUAL_size_t(first, IDEMIP_ICMP6_IN_IO(work_a)->out_len);
+    TEST_ASSERT_EQUAL_UINT(first, IDEMIP_ICMP6_IN_IO(work_a)->out_len);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(copy, out, first);
 }
 
@@ -1098,20 +1103,20 @@ void test_the_entries_refuse_a_call_that_names_no_packet_or_nowhere_to_put_one(v
     Icmp6In.clear(work_a);
     put_victim6(PEER6, HOST6);
 
-    load_error(work_a, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
-    IDEMIP_ICMP6_IN_IO(work_a)->err_args.out = NULL;
+    load_error(work_a, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
+    IDEMIP_ICMP6_IN_IO(work_a)->err_args.out = EMBED_NULL;
     Icmp6In.error(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_ICMP6_IN_IO(work_a)->status,
                                   "an error was built with nowhere to put it");
 
-    load_error(work_a, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
-    IDEMIP_ICMP6_IN_IO(work_a)->err_args.if_addr = NULL;
+    load_error(work_a, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
+    IDEMIP_ICMP6_IN_IO(work_a)->err_args.if_addr = EMBED_NULL;
     Icmp6In.error(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_ICMP6_IN_IO(work_a)->status,
                                   "an error was built with no address to send it from");
 
     load_recv(work_a);
-    IDEMIP_ICMP6_IN_IO(work_a)->recv_args.if_addr = NULL;
+    IDEMIP_ICMP6_IN_IO(work_a)->recv_args.if_addr = EMBED_NULL;
     Icmp6In.recv(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_ICMP6_IN_IO(work_a)->status,
                                   "a message was taken with no address to answer from");
@@ -1126,13 +1131,13 @@ void test_an_invoking_packet_that_is_not_ipv6_and_a_type_that_is_not_an_error(vo
     put_victim6(PEER6, HOST6);
     pkt[0] = 0x40u; // version 4 in an IPv6 header's first nibble
 
-    load_error(work_a, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
+    load_error(work_a, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
     Icmp6In.error(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_ICMP6_IN_IO(work_a)->status,
                                   "an error was built about a packet that is not IPv6");
 
     put_victim6(PEER6, HOST6);
-    load_error(work_a, (uint8_t)IDEMIP_ICMP6_ECHO_REQUEST, 0u);
+    load_error(work_a, (embed_u8)IDEMIP_ICMP6_ECHO_REQUEST, 0u);
     Icmp6In.error(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_ICMP6_IN_IO(work_a)->status,
                                   "a type sec 3 does not define was originated as an error");
@@ -1147,15 +1152,15 @@ void test_the_invoking_type_is_read_only_where_the_packet_carries_one(void)
     // A UDP packet: not an ICMPv6 message at all, so an error about it goes.
     Icmp6In.clear(work_a);
     put_victim6(PEER6, HOST6);
-    load_error(work_a, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
+    load_error(work_a, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
     Icmp6In.error(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ICMP6_IN_IO(work_a)->status);
 
     // An ICMPv6 packet with no room for the two octets its type and code stand in.
     Icmp6In.clear(work_a);
     put_ip6(PEER6, HOST6, IDEMIP_IP6_NH_ICMPV6, 1u);
-    pkt[IDEMIP_IPV6_HDR_LEN] = (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE;
-    load_error(work_a, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
+    pkt[IDEMIP_IPV6_HDR_LEN] = (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE;
+    load_error(work_a, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
     Icmp6In.error(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_ICMP6_IN_IO(work_a)->status,
                                   "a type was read out of a packet too short to carry one");
@@ -1163,16 +1168,16 @@ void test_the_invoking_type_is_read_only_where_the_packet_carries_one(void)
     // A first fragment of an ICMPv6 error: this one does carry the head, and sec 2.4 (e.1) refuses
     // the error about it.
     Icmp6In.clear(work_a);
-    uint8_t *frag = pkt + IDEMIP_IPV6_HDR_LEN;
+    embed_u8 *frag = pkt + IDEMIP_IPV6_HDR_LEN;
     mmgr_buf_zero(frag, IDEMIP_IP6_FRAG_HDR_LEN);
     frag[0] = IDEMIP_IP6_NH_ICMPV6;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = frag + 2u, .val = 0u,
                .width = MMGR_ENDIAN_16); // offset zero, more fragments clear
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = frag + 4u, .val = 0x1234u, .width = MMGR_ENDIAN_32);
-    frag[IDEMIP_IP6_FRAG_HDR_LEN] = (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE;
+    frag[IDEMIP_IP6_FRAG_HDR_LEN] = (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE;
     frag[IDEMIP_IP6_FRAG_HDR_LEN + 1u] = IDEMIP_ICMP6_DU_PORT_UNREACH;
     put_ip6(PEER6, HOST6, IDEMIP_IP6_NH_FRAGMENT, IDEMIP_IP6_FRAG_HDR_LEN + 8u);
-    load_error(work_a, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
+    load_error(work_a, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
     Icmp6In.error(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_ICMP6_IN_IO(work_a)->status,
                                   "an error was originated about an error in a first fragment");
@@ -1186,7 +1191,7 @@ void test_the_invoking_type_is_read_only_where_the_packet_carries_one(void)
                .width = MMGR_ENDIAN_16); // offset one unit on
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = frag + 4u, .val = 0x1234u, .width = MMGR_ENDIAN_32);
     put_ip6(PEER6, HOST6, IDEMIP_IP6_NH_FRAGMENT, IDEMIP_IP6_FRAG_HDR_LEN + 8u);
-    load_error(work_a, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
+    load_error(work_a, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
     Icmp6In.error(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_ICMP6_IN_IO(work_a)->status,
                                   "a later fragment was read for a head only the first one carries");
@@ -1201,18 +1206,25 @@ void test_the_unrecognized_option_exception_reads_the_octet_the_pointer_names(vo
     // The invoking packet went to a multicast group, so only sec 2.4 (e.3)'s exceptions answer.
     Icmp6In.clear(work_a);
     put_victim6(PEER6, MCAST6);
-    load_error_foreign(work_a, (uint8_t)IDEMIP_ICMP6_PARAMETER_PROBLEM, IDEMIP_ICMP6_PP_UNREC_OPTION);
-    IDEMIP_ICMP6_IN_IO(work_a)->err_args.word = 0xFFFFu; // past the packet altogether
-    Icmp6In.error(work_a);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_ICMP6_IN_IO(work_a)->status,
-                                  "a pointer past the packet was read as naming an option");
+    pkt[IDEMIP_IPV6_HDR_LEN] = 0x80u;
+    load_error_foreign(work_a, (embed_u8)IDEMIP_ICMP6_PARAMETER_PROBLEM, IDEMIP_ICMP6_PP_UNREC_OPTION);
+    // Each pointer is past the packet. The low 16 bits of the second one name an octet in it.
+    static const embed_u32 past[] = {0xFFFFu, 0x10000u + IDEMIP_IPV6_HDR_LEN};
+    for (embed_u32 i = 0u; i < 2u; i++)
+    {
+        IDEMIP_ICMP6_IN_IO(work_a)->err_args.word = past[i];
+        Icmp6In.error(work_a);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_ICMP6_IN_IO(work_a)->status,
+                                      "a pointer past the packet was read as naming an option");
+        TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_IN_SUPPRESS_DST_MCAST, IDEMIP_ICMP6_IN_IO(work_a)->suppress);
+    }
 
     // A pointer inside the packet, at an octet whose two high bits are not 10.
     Icmp6In.clear(work_a);
     put_victim6(PEER6, MCAST6);
     pkt[IDEMIP_IPV6_HDR_LEN] = 0x00u;
-    load_error_foreign(work_a, (uint8_t)IDEMIP_ICMP6_PARAMETER_PROBLEM, IDEMIP_ICMP6_PP_UNREC_OPTION);
-    IDEMIP_ICMP6_IN_IO(work_a)->err_args.word = (uint32_t)IDEMIP_IPV6_HDR_LEN;
+    load_error_foreign(work_a, (embed_u8)IDEMIP_ICMP6_PARAMETER_PROBLEM, IDEMIP_ICMP6_PP_UNREC_OPTION);
+    IDEMIP_ICMP6_IN_IO(work_a)->err_args.word = (embed_u32)IDEMIP_IPV6_HDR_LEN;
     Icmp6In.error(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_ICMP6_IN_IO(work_a)->status,
                                   "an option whose action bits are not 10 was taken as the exception");
@@ -1221,8 +1233,8 @@ void test_the_unrecognized_option_exception_reads_the_octet_the_pointer_names(vo
     Icmp6In.clear(work_a);
     put_victim6(PEER6, MCAST6);
     pkt[IDEMIP_IPV6_HDR_LEN] = IDEMIP_IP6_OPT_ACT_DISCARD_ICMP;
-    load_error_foreign(work_a, (uint8_t)IDEMIP_ICMP6_PARAMETER_PROBLEM, IDEMIP_ICMP6_PP_UNREC_OPTION);
-    IDEMIP_ICMP6_IN_IO(work_a)->err_args.word = (uint32_t)IDEMIP_IPV6_HDR_LEN;
+    load_error_foreign(work_a, (embed_u8)IDEMIP_ICMP6_PARAMETER_PROBLEM, IDEMIP_ICMP6_PP_UNREC_OPTION);
+    IDEMIP_ICMP6_IN_IO(work_a)->err_args.word = (embed_u32)IDEMIP_IPV6_HDR_LEN;
     Icmp6In.error(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_ICMP6_IN_IO(work_a)->status,
                                   "sec 2.4 (e.3)'s second exception was not taken");
@@ -1233,8 +1245,8 @@ void test_the_unrecognized_option_exception_reads_the_octet_the_pointer_names(vo
 void test_an_error_message_shorter_than_its_own_header_is_discarded(void)
 {
     Icmp6In.clear(work_a);
-    uint8_t *m = pkt + IDEMIP_IPV6_HDR_LEN;
-    idemip_icmp6_hdr_write(m, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
+    embed_u8 *m = pkt + IDEMIP_IPV6_HDR_LEN;
+    idemip_icmp6_hdr_write(m, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
     put_ip6(PEER6, HOST6, IDEMIP_IP6_NH_ICMPV6, IDEMIP_ICMP6_HDR_LEN);
     seal(IDEMIP_ICMP6_HDR_LEN);
     load_recv(work_a);
@@ -1260,7 +1272,7 @@ void test_a_header_chain_that_runs_off_the_end_names_no_upper_layer(void)
                                   "a message was read out of a chain that does not close");
 
     // The same packet as the invoking one: sec 2.4 (e.1) has no type to test, so the error goes.
-    load_error(work_a, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
+    load_error(work_a, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
     Icmp6In.error(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_ICMP6_IN_IO(work_a)->status,
                                   "a chain that does not close was read for a type");
@@ -1274,7 +1286,7 @@ void test_the_exception_is_the_code_it_names_and_the_types_are_the_four_sec_3_de
 {
     Icmp6In.clear(work_a);
     put_victim6(PEER6, MCAST6);
-    load_error_foreign(work_a, (uint8_t)IDEMIP_ICMP6_PARAMETER_PROBLEM, IDEMIP_ICMP6_PP_ERRONEOUS_HDR);
+    load_error_foreign(work_a, (embed_u8)IDEMIP_ICMP6_PARAMETER_PROBLEM, IDEMIP_ICMP6_PP_ERRONEOUS_HDR);
     Icmp6In.error(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_ICMP6_IN_IO(work_a)->status,
                                   "a Parameter Problem of another code was taken as the option exception");
@@ -1295,13 +1307,13 @@ void test_a_call_with_fewer_octets_than_a_header_is_refused(void)
     put_victim6(PEER6, HOST6);
 
     load_recv(work_a);
-    IDEMIP_ICMP6_IN_IO(work_a)->recv_args.len = (size_t)IDEMIP_IPV6_HDR_LEN - 1u;
+    IDEMIP_ICMP6_IN_IO(work_a)->recv_args.len = (embed_word)IDEMIP_IPV6_HDR_LEN - 1u;
     Icmp6In.recv(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_ICMP6_IN_IO(work_a)->status,
                                   "a packet shorter than a header was read");
 
-    load_error(work_a, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
-    IDEMIP_ICMP6_IN_IO(work_a)->err_args.len = (size_t)IDEMIP_IPV6_HDR_LEN - 1u;
+    load_error(work_a, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
+    IDEMIP_ICMP6_IN_IO(work_a)->err_args.len = (embed_word)IDEMIP_IPV6_HDR_LEN - 1u;
     Icmp6In.error(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_ICMP6_IN_IO(work_a)->status,
                                   "an error was built about a packet shorter than a header");
@@ -1314,15 +1326,15 @@ void test_the_token_bucket_refill_stops_at_the_top(void)
     Icmp6In.clear(work_a);
     put_victim6(PEER6, HOST6);
 
-    load_error(work_a, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
+    load_error(work_a, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
     IDEMIP_ICMP6_IN_IO(work_a)->err_args.now_ms = 0u;
     Icmp6In.error(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ICMP6_IN_IO(work_a)->status);
 
     // A gap long enough for two tokens, shorter than the one that refills the whole bucket: the one
     // that was spent comes back and the second has nowhere to go.
-    load_error(work_a, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
-    IDEMIP_ICMP6_IN_IO(work_a)->err_args.now_ms = 2u * (uint32_t)IDEMIP_ICMP6_ERR_TOKEN_MS;
+    load_error(work_a, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
+    IDEMIP_ICMP6_IN_IO(work_a)->err_args.now_ms = 2u * (embed_u32)IDEMIP_ICMP6_ERR_TOKEN_MS;
     Icmp6In.error(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_ICMP6_IN_IO(work_a)->status,
                                   "the token that was spent did not come back");
@@ -1333,24 +1345,24 @@ void test_the_token_bucket_refill_stops_at_the_top(void)
 // A received error of @p type whose length attribute is @p length. Its quoted packet field is
 // @p field_len octets: the UDP packet of put_error6, zero padded. Behind it lie @p ext_len octets of
 // an extension structure: a version 2 header with no checksum, and one object that fills the rest.
-static size_t put_extended6(uint8_t type, uint8_t length, size_t field_len, size_t ext_len)
+static embed_word put_extended6(embed_u8 type, embed_u8 length, embed_word field_len, embed_word ext_len)
 {
-    const size_t quoted = put_error6(type, 0u, 0u);
-    uint8_t *m = pkt + IDEMIP_IPV6_HDR_LEN;
-    mmgr_buf_zero(m + quoted, IDEMIP_ICMP6_ERR_HDR_LEN + field_len - quoted);
-    uint8_t *ext = m + IDEMIP_ICMP6_ERR_HDR_LEN + field_len;
+    const embed_word quoted = put_error6(type, 0u, 0u);
+    embed_u8 *m = pkt + IDEMIP_IPV6_HDR_LEN;
+    mmgr_buf_zero(m + quoted, (embed_word)(IDEMIP_ICMP6_ERR_HDR_LEN + field_len - quoted));
+    embed_u8 *ext = m + IDEMIP_ICMP6_ERR_HDR_LEN + field_len;
     if (ext_len != 0u)
     {
         mmgr_buf_zero(ext, 4u);
         ext[0] = 0x20u; // version 2 in the top four bits
-        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ext + 4u, .val = (uint16_t)(ext_len - 4u),
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ext + 4u, .val = (embed_u16)(ext_len - 4u),
                    .width = MMGR_ENDIAN_16);
         ext[6] = 1u; // Class-Num
         ext[7] = 1u; // C-Type
-        fill_bytes(ext + 8u, 0x77, ext_len - 8u);
+        fill_bytes(ext + 8u, 0x77, (embed_word)(ext_len - 8u));
     }
-    const size_t len = IDEMIP_ICMP6_ERR_HDR_LEN + field_len + ext_len;
-    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = m + IDEMIP_ICMP6_OFF_BODY, .val = (uint32_t)length << 24,
+    const embed_word len = (embed_word)(IDEMIP_ICMP6_ERR_HDR_LEN + field_len + ext_len);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = m + IDEMIP_ICMP6_OFF_BODY, .val = (embed_u32)length << 24,
                .width = MMGR_ENDIAN_32);
     put_ip6(PEER6, HOST6, IDEMIP_IP6_NH_ICMPV6, len);
     seal(len);
@@ -1362,22 +1374,22 @@ static size_t put_extended6(uint8_t type, uint8_t length, size_t field_len, size
 // as the quoted packet.
 void test_an_extended_destination_unreachable_reports_the_field_and_the_structure(void)
 {
-    put_extended6((uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, 16u, 128u, 12u);
+    put_extended6((embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, 16u, 128u, 12u);
     load_recv(work_a);
     Icmp6In.recv(work_a);
     const Icmp6InIo *io = IDEMIP_ICMP6_IN_IO(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     TEST_ASSERT_BITS_HIGH(IDEMIP_ICMP6_IN_ACT_TRANSPORT, io->act);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP6_NH_UDP, io->proto);
-    TEST_ASSERT_EQUAL_size_t(IDEMIP_ENABLE_ICMP_MULTIPART ? 128u : 140u, io->quote_len);
-    TEST_ASSERT_EQUAL_size_t(IDEMIP_ENABLE_ICMP_MULTIPART ? 12u : 0u, io->ext_len);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_ENABLE_ICMP_MULTIPART ? 128u : 140u, io->quote_len);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_ENABLE_ICMP_MULTIPART ? 12u : 0u, io->ext_len);
 }
 
 // sec 9: "Improperly specified length attributes and other syntax problems may result in buffer
 // overruns." A Time Exceeded whose length attribute runs past it is discarded.
 void test_a_length_attribute_past_the_message_is_discarded(void)
 {
-    put_extended6((uint8_t)IDEMIP_ICMP6_TIME_EXCEEDED, 17u, 128u, 0u);
+    put_extended6((embed_u8)IDEMIP_ICMP6_TIME_EXCEEDED, 17u, 128u, 0u);
     load_recv(work_a);
     Icmp6In.recv(work_a);
     const Icmp6InIo *io = IDEMIP_ICMP6_IN_IO(work_a);
@@ -1392,7 +1404,7 @@ void test_a_length_attribute_past_the_message_is_discarded(void)
 // carries zero there.
 void test_an_error_refuses_a_nonzero_unused_field(void)
 {
-    const uint8_t types[2] = {(uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, (uint8_t)IDEMIP_ICMP6_TIME_EXCEEDED};
+    const embed_u8 types[2] = {(embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, (embed_u8)IDEMIP_ICMP6_TIME_EXCEEDED};
     for (int i = 0; i < 2; i++)
     {
         put_victim6(PEER6, HOST6);
@@ -1407,17 +1419,17 @@ void test_an_error_refuses_a_nonzero_unused_field(void)
 // --- the Redirect of a router ------------------------------------------------
 
 #if IDEMIP_ENABLE_FORWARD
-static const uint8_t ROUTER_LL[16] = {0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02};
-static const uint8_t BETTER_LL[16] = {0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x03};
-static const uint8_t BETTER_MAC[IDEMIP_MAC_LEN] = {0x02, 0, 0, 0, 0, 3};
+static const embed_u8 ROUTER_LL[16] = {0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02};
+static const embed_u8 BETTER_LL[16] = {0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x03};
+static const embed_u8 BETTER_MAC[IDEMIP_MAC_LEN] = {0x02, 0, 0, 0, 0, 3};
 
-static Icmp6InIo *load_redirect(const uint8_t *target, const uint8_t *target_ll)
+static Icmp6InIo *load_redirect(const embed_u8 *target, const embed_u8 *target_ll)
 {
     Icmp6InIo *const io = IDEMIP_ICMP6_IN_IO(work_a);
     io->redirect_args = (Icmp6InRedirectArgs){.packet = pkt,
                                               .len = pkt_len,
                                               .out = out,
-                                              .out_cap = sizeof out,
+                                              .out_cap = EMBED_SIZEOF(out),
                                               .src = ROUTER_LL,
                                               .target = target,
                                               .target_ll = target_ll};
@@ -1426,7 +1438,7 @@ static Icmp6InIo *load_redirect(const uint8_t *target, const uint8_t *target_ll)
 
 static IdemIpStatus redirect(void)
 {
-    fill_bytes(out, 0xEE, sizeof out);
+    fill_bytes(out, 0xEE, EMBED_SIZEOF(out));
     Icmp6In.redirect(work_a);
     return IDEMIP_ICMP6_IN_IO(work_a)->status;
 }
@@ -1450,39 +1462,39 @@ void test_the_redirect_of_a_router(void)
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_REDIRECT, out[0]);
     TEST_ASSERT_EQUAL_UINT8(0u, out[1]);
     TEST_ASSERT_EQUAL_HEX32(0u,
-                            (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
-                                                 .src = out + IDEMIP_ICMP6_OFF_RD_RESERVED, .width = MMGR_ENDIAN_32));
+                            (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                  .src = out + IDEMIP_ICMP6_OFF_RD_RESERVED, .width = MMGR_ENDIAN_32));
     TEST_ASSERT_EQUAL_MEMORY(BETTER_LL, out + IDEMIP_ICMP6_OFF_RD_TARGET, 16u);
     TEST_ASSERT_EQUAL_MEMORY(HOST6, out + IDEMIP_ICMP6_OFF_RD_DEST, 16u);
-    const uint8_t *const lladdr = out + IDEMIP_ICMP6_RD_HDR_LEN;
+    const embed_u8 *const lladdr = out + IDEMIP_ICMP6_RD_HDR_LEN;
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_ND_OPT_TLLA, lladdr[0]);
     TEST_ASSERT_EQUAL_UINT8(1u, lladdr[1]);
     TEST_ASSERT_EQUAL_MEMORY(BETTER_MAC, lladdr + 2u, IDEMIP_MAC_LEN);
-    const uint8_t *const header = lladdr + 8u;
+    const embed_u8 *const header = lladdr + 8u;
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_ND_OPT_RD_HDR, header[0]);
     TEST_ASSERT_EQUAL_UINT8(8u, header[1]);
     TEST_ASSERT_EQUAL_HEX16(
-        0u, (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = header + 2u, .width = MMGR_ENDIAN_16));
+        0u, (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = header + 2u, .width = MMGR_ENDIAN_16));
     TEST_ASSERT_EQUAL_HEX32(
-        0u, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = header + 4u, .width = MMGR_ENDIAN_32));
+        0u, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = header + 4u, .width = MMGR_ENDIAN_32));
     TEST_ASSERT_EQUAL_MEMORY(pkt, header + 8u, 56u);
-    TEST_ASSERT_EQUAL_size_t(40u + 8u + 8u + 56u, io->out_len);
+    TEST_ASSERT_EQUAL_UINT(40u + 8u + 8u + 56u, io->out_len);
     TEST_ASSERT_EQUAL_PTR(ROUTER_LL, io->src);
     TEST_ASSERT_EQUAL_MEMORY(PEER6, io->dst, 16u);
-    TEST_ASSERT_TRUE(idemip_icmp6_nd_opts_ok(lladdr, io->out_len - 40u));
-    const uint16_t sum = idemip_icmp6_cksum(out);
+    TEST_ASSERT_TRUE(idemip_icmp6_nd_opts_ok(lladdr, (embed_word)(io->out_len - 40u)));
+    const embed_u16 sum = idemip_icmp6_cksum(out);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + IDEMIP_ICMP6_OFF_CKSUM, .val = 0u, .width = MMGR_ENDIAN_16);
     TEST_ASSERT_EQUAL_HEX16(sum, idemip_icmp6_cksum_compute(out, io->out_len, ROUTER_LL, PEER6));
 
     // A destination that is a neighbor is its own target. RFC 4861 sec 4.6 pads an option to 8 octets.
     fill_bytes(pkt + IDEMIP_IPV6_HDR_LEN, 0x44, 9u);
     put_ip6(PEER6, HOST6, IDEMIP_IP6_NH_UDP, 9u);
-    (void)load_redirect(HOST6, NULL);
+    (void)load_redirect(HOST6, EMBED_NULL);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, redirect());
     TEST_ASSERT_EQUAL_MEMORY(HOST6, out + IDEMIP_ICMP6_OFF_RD_TARGET, 16u);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_ND_OPT_RD_HDR, out[IDEMIP_ICMP6_RD_HDR_LEN]);
     TEST_ASSERT_EQUAL_UINT8(8u, out[IDEMIP_ICMP6_RD_HDR_LEN + 1u]);
-    TEST_ASSERT_EQUAL_size_t(40u + 8u + 56u, io->out_len);
+    TEST_ASSERT_EQUAL_UINT(40u + 8u + 56u, io->out_len);
     TEST_ASSERT_EQUAL_UINT8(0x44u, out[IDEMIP_ICMP6_RD_HDR_LEN + 8u + 48u]);
     TEST_ASSERT_EACH_EQUAL_UINT8(0u, out + IDEMIP_ICMP6_RD_HDR_LEN + 8u + 49u, 7u);
 
@@ -1490,7 +1502,11 @@ void test_the_redirect_of_a_router(void)
     put_ip6(PEER6, HOST6, IDEMIP_IP6_NH_UDP, 1400u);
     (void)load_redirect(BETTER_LL, BETTER_MAC);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, redirect());
-    TEST_ASSERT_EQUAL_size_t(IDEMIP_IPV6_MIN_MTU - IDEMIP_IPV6_HDR_LEN, io->out_len);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_IPV6_MIN_MTU - IDEMIP_IPV6_HDR_LEN, io->out_len);
+    // With the header, this Payload Length passes 65535.
+    idemip_ip6_set_payload_len(pkt, 0xFFFFu);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, redirect());
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_IPV6_MIN_MTU - IDEMIP_IPV6_HDR_LEN, io->out_len);
 #else
     TEST_IGNORE_MESSAGE("the build forwards nothing");
 #endif
@@ -1502,31 +1518,31 @@ void test_a_redirect_that_a_router_does_not_send(void)
 {
 #if IDEMIP_ENABLE_FORWARD
     put_victim6(PEER6, HOST6);
-    Icmp6InIo *io = load_redirect(IFADDR6, NULL);
+    Icmp6InIo *io = load_redirect(IFADDR6, EMBED_NULL);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, redirect(), "the target is a global address of a router");
-    io = load_redirect(BETTER_LL, NULL);
+    io = load_redirect(BETTER_LL, EMBED_NULL);
     io->redirect_args.src = IFADDR6;
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, redirect(), "sec 4.5 has a link-local source address");
-    io = load_redirect(BETTER_LL, NULL);
+    io = load_redirect(BETTER_LL, EMBED_NULL);
     io->redirect_args.out_cap = 40u + 8u + 39u;
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, redirect(), "no room for the header of the packet");
     io->redirect_args.out_cap = 40u;
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, redirect(), "no room for an option");
-    TEST_ASSERT_EACH_EQUAL_UINT8(0xEEu, out, sizeof out);
+    TEST_ASSERT_EACH_EQUAL_UINT8(0xEEu, out, EMBED_SIZEOF(out));
     io->redirect_args.out_cap = 40u + 8u + 47u;
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, redirect());
-    TEST_ASSERT_EQUAL_size_t(40u + 8u + 40u, io->out_len);
+    TEST_ASSERT_EQUAL_UINT(40u + 8u + 40u, io->out_len);
 
     put_victim6(PEER6, MCAST6);
-    (void)load_redirect(BETTER_LL, NULL);
+    (void)load_redirect(BETTER_LL, EMBED_NULL);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, redirect());
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_IN_SUPPRESS_DST_MCAST, io->suppress);
     put_victim6(UNSPEC6, HOST6);
-    (void)load_redirect(BETTER_LL, NULL);
+    (void)load_redirect(BETTER_LL, EMBED_NULL);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, redirect());
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_IN_SUPPRESS_SRC, io->suppress);
     put_victim6(MCAST6, HOST6);
-    (void)load_redirect(BETTER_LL, NULL);
+    (void)load_redirect(BETTER_LL, EMBED_NULL);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, redirect());
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_IN_SUPPRESS_SRC, io->suppress);
 
@@ -1534,20 +1550,20 @@ void test_a_redirect_that_a_router_does_not_send(void)
     static const Icmp6InRedirectArgs none;
     for (unsigned i = 0u; i < 6u; i++)
     {
-        io = load_redirect(BETTER_LL, NULL);
-        io->redirect_args.packet = (i == 0u) ? NULL : pkt;
-        io->redirect_args.out = (i == 1u) ? NULL : out;
-        io->redirect_args.src = (i == 2u) ? NULL : ROUTER_LL;
-        io->redirect_args.target = (i == 3u) ? NULL : BETTER_LL;
+        io = load_redirect(BETTER_LL, EMBED_NULL);
+        io->redirect_args.packet = (i == 0u) ? EMBED_NULL : pkt;
+        io->redirect_args.out = (i == 1u) ? EMBED_NULL : out;
+        io->redirect_args.src = (i == 2u) ? EMBED_NULL : ROUTER_LL;
+        io->redirect_args.target = (i == 3u) ? EMBED_NULL : BETTER_LL;
         io->redirect_args.len = (i == 4u) ? 39u : pkt_len;
         pkt[0] = (i == 5u) ? 0x40u : 0x60u;
         TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, redirect());
     }
     io->redirect_args = none;
     pkt[0] = 0x60u;
-    Icmp6In.redirect(NULL);
+    Icmp6In.redirect(EMBED_NULL);
     fill_bytes(work_a, 0u, IDEMIP_ICMP6_IN_BORROW);
-    (void)load_redirect(BETTER_LL, NULL);
+    (void)load_redirect(BETTER_LL, EMBED_NULL);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, redirect(), "no clear has run");
 #else
     TEST_IGNORE_MESSAGE("the build forwards nothing");
@@ -1559,14 +1575,14 @@ void test_the_redirects_of_a_router_have_a_rate(void)
 {
 #if IDEMIP_ENABLE_FORWARD
     put_victim6(PEER6, HOST6);
-    Icmp6InIo *const io = load_redirect(BETTER_LL, NULL);
+    Icmp6InIo *const io = load_redirect(BETTER_LL, EMBED_NULL);
     for (unsigned i = 0u; i < IDEMIP_ICMP6_ERR_BUCKET; i++)
     {
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, redirect());
     }
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, redirect());
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_IN_SUPPRESS_RATE, io->suppress);
-    TEST_ASSERT_EQUAL_size_t(0u, io->out_len);
+    TEST_ASSERT_EQUAL_UINT(0u, io->out_len);
     io->redirect_args.now_ms = IDEMIP_ICMP6_ERR_TOKEN_MS;
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, redirect());
 #else

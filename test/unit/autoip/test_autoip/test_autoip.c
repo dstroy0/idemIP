@@ -24,29 +24,29 @@
 // The borrow, the caller's. Two of them, because the borrow is the interface. A canary follows each so
 // a write past the map is visible.
 #define CANARY 0x5Au
-#define WORK_A_BYTES ((size_t)(IDEMIP_AUTOIP_BORROW + 16))
-static uint8_t *work_a;
-#define WORK_B_BYTES ((size_t)(IDEMIP_AUTOIP_BORROW + 16))
-static uint8_t *work_b;
+#define WORK_A_BYTES ((embed_word)(IDEMIP_AUTOIP_BORROW + 16))
+static embed_u8 *work_a;
+#define WORK_B_BYTES ((embed_word)(IDEMIP_AUTOIP_BORROW + 16))
+static embed_u8 *work_b;
 
 // The span clear owns: the context, behind the operand block.
-#define STATE_OFF ((size_t)IDEMIP_AUTOIP_OFF_CTX)
-#define STATE_END ((size_t)IDEMIP_AUTOIP_OFF_END)
+#define STATE_OFF ((embed_word)IDEMIP_AUTOIP_OFF_CTX)
+#define STATE_END ((embed_word)IDEMIP_AUTOIP_OFF_END)
 
 // RFC 3927 sec 2.1 seeds the draw from "persistent information that is different for each host, such
 // as its IEEE 802 MAC address".
-static const uint8_t g_mac[IDEMIP_ARP_HLN_ETHERNET] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x01};
+static const embed_u8 g_mac[IDEMIP_ARP_HLN_ETHERNET] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x01};
 
-static void arm(uint8_t *w, size_t cap)
+static void arm(embed_u8 *w, embed_word cap)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w, .val = 0, .bytes = cap);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w + IDEMIP_AUTOIP_BORROW, .val = CANARY,
-               .bytes = cap - IDEMIP_AUTOIP_BORROW);
+               .bytes = (embed_word)(cap - IDEMIP_AUTOIP_BORROW));
 }
 
-static void check_canary(const uint8_t *w, size_t cap)
+static void check_canary(const embed_u8 *w, embed_word cap)
 {
-    for (size_t i = IDEMIP_AUTOIP_BORROW; i < cap; i++)
+    for (embed_word i = IDEMIP_AUTOIP_BORROW; i < cap; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, w[i], "a write landed past IDEMIP_AUTOIP_BORROW");
     }
@@ -67,7 +67,7 @@ void tearDown(void)
 }
 
 // Every entry, in namespace order, so a new one added to AutoIpNs is added here too.
-static void call_every_entry(uint8_t *w)
+static void call_every_entry(embed_u8 *w)
 {
     AutoIp.clear(w);
     AutoIp.start(w);
@@ -77,7 +77,7 @@ static void call_every_entry(uint8_t *w)
     AutoIp.tick(w);
 }
 
-static void arm_start(uint8_t *w, uint32_t rand)
+static void arm_start(embed_u8 *w, embed_u32 rand)
 {
     IDEMIP_AUTOIP_IO(w)->start_args.mac = g_mac;
     IDEMIP_AUTOIP_IO(w)->start_args.rand = rand;
@@ -89,7 +89,7 @@ static void arm_start(uint8_t *w, uint32_t rand)
 // Nothing to report into, so nothing is written and nothing faults.
 void test_every_entry_survives_a_null_borrow(void)
 {
-    call_every_entry(NULL);
+    call_every_entry(EMBED_NULL);
     TEST_PASS();
 }
 
@@ -111,8 +111,8 @@ void test_two_borrows_share_no_byte(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_AUTOIP_IO(work_b)->status);
 
     // Two seeds draw two addresses, each published into its own borrow.
-    const uint32_t addr_a = IDEMIP_AUTOIP_IO(work_a)->ipaddr;
-    const uint32_t addr_b = IDEMIP_AUTOIP_IO(work_b)->ipaddr;
+    const embed_u32 addr_a = IDEMIP_AUTOIP_IO(work_a)->ipaddr;
+    const embed_u32 addr_b = IDEMIP_AUTOIP_IO(work_b)->ipaddr;
     TEST_ASSERT_TRUE_MESSAGE(addr_a != addr_b, "two seeds drew the same address");
 
     // A second start on one leaves the other's published address where it stood.
@@ -132,7 +132,7 @@ void test_clear_on_one_borrow_leaves_the_other_untouched(void)
 
     AutoIp.clear(work_a);
 
-    for (size_t i = STATE_OFF; i < STATE_END; i++)
+    for (embed_word i = STATE_OFF; i < STATE_END; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xC3u, work_b[i], "clear on one borrow wrote into another");
     }
@@ -164,26 +164,26 @@ void test_a_call_is_a_function_of_its_borrow_alone(void)
 // where the operand block ends, so nothing overlaps and nothing is unreachable.
 void test_the_published_offsets_are_ordered_and_do_not_overlap(void)
 {
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_AUTOIP_OFF_IO);
-    TEST_ASSERT_TRUE_MESSAGE(STATE_OFF >= sizeof(AutoIpIo), "the context starts inside the operand block");
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_AUTOIP_OFF_IO);
+    TEST_ASSERT_TRUE_MESSAGE(STATE_OFF >= EMBED_SIZEOF(AutoIpIo), "the context starts inside the operand block");
     TEST_ASSERT_TRUE_MESSAGE(STATE_END > STATE_OFF, "the context region has no room in it");
-    TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_AUTOIP_CTX_BYTES, STATE_END);
-    TEST_ASSERT_TRUE_MESSAGE(STATE_END <= (size_t)IDEMIP_AUTOIP_BORROW, "the map runs past IDEMIP_AUTOIP_BORROW");
+    TEST_ASSERT_EQUAL_UINT((embed_word)IDEMIP_AUTOIP_CTX_BYTES, STATE_END);
+    TEST_ASSERT_TRUE_MESSAGE(STATE_END <= (embed_word)IDEMIP_AUTOIP_BORROW, "the map runs past IDEMIP_AUTOIP_BORROW");
 }
 
 // The context is reached at a constant offset from the borrow the caller took at IDEMIP_ALIGN, so a
 // misaligned offset would misalign every word in it.
 void test_every_published_offset_is_aligned(void)
 {
-    TEST_ASSERT_EQUAL_size_t(0u, STATE_OFF & (IDEMIP_ALIGN - 1u));
-    TEST_ASSERT_EQUAL_size_t(0u, STATE_END & (IDEMIP_ALIGN - 1u));
+    TEST_ASSERT_EQUAL_UINT(0u, STATE_OFF & (IDEMIP_ALIGN - 1u));
+    TEST_ASSERT_EQUAL_UINT(0u, STATE_END & (IDEMIP_ALIGN - 1u));
 }
 
 // The operand block is reached at its published offset and nowhere else.
 void test_the_io_macro_reaches_the_operand_block(void)
 {
-    TEST_ASSERT_EQUAL_PTR(work_a + IDEMIP_AUTOIP_OFF_IO, (uint8_t *)IDEMIP_AUTOIP_IO(work_a));
-    TEST_ASSERT_EQUAL_PTR(work_b + IDEMIP_AUTOIP_OFF_IO, (uint8_t *)IDEMIP_AUTOIP_IO(work_b));
+    TEST_ASSERT_EQUAL_PTR(work_a + IDEMIP_AUTOIP_OFF_IO, (embed_u8 *)IDEMIP_AUTOIP_IO(work_a));
+    TEST_ASSERT_EQUAL_PTR(work_b + IDEMIP_AUTOIP_OFF_IO, (embed_u8 *)IDEMIP_AUTOIP_IO(work_b));
 }
 
 // --- clear -------------------------------------------------------------------
@@ -211,8 +211,8 @@ void test_clear_zeroes_the_context_apart_from_the_mark(void)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work_a, .val = 0xFF, .bytes = IDEMIP_AUTOIP_BORROW);
     AutoIp.clear(work_a);
-    size_t set = 0;
-    for (size_t i = STATE_OFF; i < STATE_END; i++)
+    embed_word set = 0;
+    for (embed_word i = STATE_OFF; i < STATE_END; i++)
     {
         if (work_a[i] != 0x00u)
         {
@@ -275,7 +275,7 @@ void test_start_refuses_no_hardware_address(void)
 {
     AutoIp.clear(work_a);
     arm_start(work_a, 0x1111u);
-    IDEMIP_AUTOIP_IO(work_a)->start_args.mac = NULL;
+    IDEMIP_AUTOIP_IO(work_a)->start_args.mac = EMBED_NULL;
     AutoIp.start(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_AUTOIP_IO(work_a)->status);
 }
@@ -319,7 +319,7 @@ void test_the_states_are_distinct_and_one_octet(void)
     TEST_ASSERT_EQUAL_INT(0, IDEMIP_AUTOIP_STATE_OFF);
     TEST_ASSERT_EQUAL_INT(1, IDEMIP_AUTOIP_STATE_CHECKING);
     TEST_ASSERT_EQUAL_INT(2, IDEMIP_AUTOIP_STATE_BOUND);
-    TEST_ASSERT_EQUAL_size_t(1u, sizeof(IdemIpAutoIpState));
+    TEST_ASSERT_EQUAL_UINT(1u, EMBED_SIZEOF(IdemIpAutoIpState));
 }
 
 // RFC 3927 sec 9 prints the same timing constants RFC 5227 sec 1.1 does, so this unit takes acd's and
@@ -344,11 +344,11 @@ void test_the_timing_constants_are_shared_with_rfc_5227(void)
 // =============================================================================
 
 // A second interface address, differing from g_mac in the last octet.
-static const uint8_t g_mac2[IDEMIP_ARP_HLN_ETHERNET] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x02};
+static const embed_u8 g_mac2[IDEMIP_ARP_HLN_ETHERNET] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x02};
 
 #define IO(w) IDEMIP_AUTOIP_IO(w)
 
-static void start_at(uint8_t *w, const uint8_t *mac, uint32_t rand, uint32_t now_ms)
+static void start_at(embed_u8 *w, const embed_u8 *mac, embed_u32 rand, embed_u32 now_ms)
 {
     IO(w)->start_args.mac = mac;
     IO(w)->start_args.rand = rand;
@@ -356,20 +356,20 @@ static void start_at(uint8_t *w, const uint8_t *mac, uint32_t rand, uint32_t now
     AutoIp.start(w);
 }
 
-static void fresh_start(uint8_t *w, const uint8_t *mac, uint32_t rand)
+static void fresh_start(embed_u8 *w, const embed_u8 *mac, embed_u32 rand)
 {
     AutoIp.clear(w);
     start_at(w, mac, rand, 1000u);
 }
 
-static void conflict_at(uint8_t *w, uint32_t rand, uint32_t now_ms)
+static void conflict_at(embed_u8 *w, embed_u32 rand, embed_u32 now_ms)
 {
     IO(w)->conflict_args.rand = rand;
     IO(w)->conflict_args.now_ms = now_ms;
     AutoIp.conflict(w);
 }
 
-static void tick_at(uint8_t *w, uint32_t now_ms, uint32_t rand)
+static void tick_at(embed_u8 *w, embed_u32 now_ms, embed_u32 rand)
 {
     IO(w)->tick_args.now_ms = now_ms;
     IO(w)->tick_args.rand = rand;
@@ -378,7 +378,7 @@ static void tick_at(uint8_t *w, uint32_t now_ms, uint32_t rand)
 
 // RFC 3927 sec 2.1: "a uniform distribution in the range from 169.254.1.0 to 169.254.254.255
 // inclusive", the first and last 256 of the prefix being reserved.
-static void assert_in_range(uint32_t addr)
+static void assert_in_range(embed_u32 addr)
 {
     TEST_ASSERT_TRUE_MESSAGE(addr >= IDEMIP_AUTOIP_FIRST, "a draw landed in the reserved first 256");
     TEST_ASSERT_TRUE_MESSAGE(addr <= IDEMIP_AUTOIP_LAST, "a draw landed in the reserved last 256");
@@ -405,13 +405,13 @@ void test_start_draws_a_candidate_and_asks_for_the_claim(void)
 // step of the generator may produce one. Every draw a start and eight conflicts take, over 512 seeds.
 void test_no_draw_lands_on_a_reserved_address(void)
 {
-    for (uint32_t r = 0; r < 512u; r++)
+    for (embed_u32 r = 0; r < 512u; r++)
     {
-        uint32_t seed = r * 2654435761u;
+        embed_u32 seed = r * 2654435761u;
         fresh_start(work_a, g_mac, seed);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
         assert_in_range(IO(work_a)->ipaddr);
-        for (uint32_t k = 0; k < 8u; k++)
+        for (embed_u32 k = 0; k < 8u; k++)
         {
             conflict_at(work_a, seed ^ k, 1000u);
             TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
@@ -428,7 +428,7 @@ void test_no_draw_lands_on_a_reserved_address(void)
 // range lands inside it, so neither branch can put an address in a reserved 256.
 void test_the_fold_span_lands_inside_the_reserved_range_bounds(void)
 {
-    const uint32_t addresses = IDEMIP_AUTOIP_LAST - IDEMIP_AUTOIP_FIRST + 1u;
+    const embed_u32 addresses = IDEMIP_AUTOIP_LAST - IDEMIP_AUTOIP_FIRST + 1u;
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(254u * 256u, addresses, "the fold does not step by the whole range");
 
     // The lowest address the low limb can hold is the prefix itself; raising it by the span must not
@@ -453,7 +453,7 @@ void test_the_fold_span_lands_inside_the_reserved_range_bounds(void)
 void test_a_conflict_draws_a_new_address(void)
 {
     fresh_start(work_a, g_mac, 0x0BADC0DEu);
-    uint32_t first = IO(work_a)->ipaddr;
+    embed_u32 first = IO(work_a)->ipaddr;
 
     conflict_at(work_a, 0x11111111u, 2000u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
@@ -478,8 +478,8 @@ void test_one_interface_draws_the_same_address_every_time(void)
 // generate the same sequence of numbers." Two interface addresses, the same word, four draws each.
 void test_two_interfaces_do_not_walk_the_same_sequence(void)
 {
-    uint32_t a[4];
-    uint32_t b[4];
+    embed_u32 a[4];
+    embed_u32 b[4];
     fresh_start(work_a, g_mac, 0xA5A5A5A5u);
     fresh_start(work_b, g_mac2, 0xA5A5A5A5u);
     a[0] = IO(work_a)->ipaddr;
@@ -506,15 +506,15 @@ void test_two_interfaces_do_not_walk_the_same_sequence(void)
 // one of the six changes the address selected.
 void test_every_octet_of_the_interface_address_reaches_the_draw(void)
 {
-    uint8_t mac[IDEMIP_ARP_HLN_ETHERNET];
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = mac, .at = g_mac, .size = sizeof mac);
+    embed_u8 mac[IDEMIP_ARP_HLN_ETHERNET];
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = mac, .at = g_mac, .size = EMBED_SIZEOF(mac));
     fresh_start(work_a, mac, 0x5EEDu);
-    uint32_t base = IO(work_a)->ipaddr;
+    embed_u32 base = IO(work_a)->ipaddr;
 
-    for (size_t i = 0; i < sizeof mac; i++)
+    for (embed_word i = 0; i < EMBED_SIZEOF(mac); i++)
     {
-        EMBED_CALL(proxim.read, ProximusCfg, .dst = mac, .at = g_mac, .size = sizeof mac);
-        mac[i] = (uint8_t)(mac[i] ^ 0x40u);
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = mac, .at = g_mac, .size = EMBED_SIZEOF(mac));
+        mac[i] = (embed_u8)(mac[i] ^ 0x40u);
         fresh_start(work_b, mac, 0x5EEDu);
         TEST_ASSERT_NOT_EQUAL_MESSAGE(base, IO(work_b)->ipaddr, "an octet of the interface address is not seeded in");
     }
@@ -525,7 +525,7 @@ void test_every_octet_of_the_interface_address_reaches_the_draw(void)
 void test_a_held_address_is_the_first_candidate_after_a_stop(void)
 {
     fresh_start(work_a, g_mac, 0xFEEDFACEu);
-    uint32_t first = IO(work_a)->ipaddr;
+    embed_u32 first = IO(work_a)->ipaddr;
     AutoIp.bound(work_a);
     AutoIp.stop(work_a);
 
@@ -543,7 +543,7 @@ void test_a_held_address_is_the_first_candidate_after_a_stop(void)
 void test_bound_configures_the_address_with_the_prefix_mask(void)
 {
     fresh_start(work_a, g_mac, 0x1234u);
-    uint32_t addr = IO(work_a)->ipaddr;
+    embed_u32 addr = IO(work_a)->ipaddr;
 
     AutoIp.bound(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
@@ -560,7 +560,7 @@ void test_a_conflict_on_a_bound_address_replaces_it(void)
 {
     fresh_start(work_a, g_mac, 0xC0FFEEu);
     AutoIp.bound(work_a);
-    uint32_t bound_addr = IO(work_a)->ipaddr;
+    embed_u32 bound_addr = IO(work_a)->ipaddr;
 
     conflict_at(work_a, 0x77u, 4000u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
@@ -593,7 +593,7 @@ void test_stop_leaves_no_address_on_the_interface(void)
 void test_max_conflicts_are_each_answered_at_once(void)
 {
     fresh_start(work_a, g_mac, 0x2222u);
-    for (uint32_t i = 0; i < IDEMIP_ACD_MAX_CONFLICTS; i++)
+    for (embed_u32 i = 0; i < IDEMIP_ACD_MAX_CONFLICTS; i++)
     {
         conflict_at(work_a, i, 1000u + i);
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IO(work_a)->status, "a conflict at or under MAX_CONFLICTS was held");
@@ -610,7 +610,7 @@ void test_max_conflicts_are_each_answered_at_once(void)
 void test_the_conflict_past_max_conflicts_is_rate_limited(void)
 {
     fresh_start(work_a, g_mac, 0x3333u);
-    for (uint32_t i = 0; i < IDEMIP_ACD_MAX_CONFLICTS; i++)
+    for (embed_u32 i = 0; i < IDEMIP_ACD_MAX_CONFLICTS; i++)
     {
         conflict_at(work_a, i, 1000u);
     }
@@ -626,7 +626,7 @@ void test_the_conflict_past_max_conflicts_is_rate_limited(void)
 void test_the_rate_limit_deadline_is_one_interval_in_milliseconds(void)
 {
     fresh_start(work_a, g_mac, 0x4444u);
-    for (uint32_t i = 0; i < IDEMIP_ACD_MAX_CONFLICTS; i++)
+    for (embed_u32 i = 0; i < IDEMIP_ACD_MAX_CONFLICTS; i++)
     {
         conflict_at(work_a, i, 1000u);
     }
@@ -639,13 +639,13 @@ void test_the_rate_limit_deadline_is_one_interval_in_milliseconds(void)
 void test_the_held_draw_is_released_at_the_deadline(void)
 {
     fresh_start(work_a, g_mac, 0x5555u);
-    for (uint32_t i = 0; i < IDEMIP_ACD_MAX_CONFLICTS; i++)
+    for (embed_u32 i = 0; i < IDEMIP_ACD_MAX_CONFLICTS; i++)
     {
         conflict_at(work_a, i, 1000u);
     }
-    uint32_t taken = IO(work_a)->ipaddr;
+    embed_u32 taken = IO(work_a)->ipaddr;
     conflict_at(work_a, 0u, 50000u);
-    uint32_t due = IO(work_a)->deadline_ms;
+    embed_u32 due = IO(work_a)->deadline_ms;
 
     tick_at(work_a, due - 1u, 0x77u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IO(work_a)->status, "the hold ended before RATE_LIMIT_INTERVAL");
@@ -664,7 +664,7 @@ void test_the_held_draw_is_released_at_the_deadline(void)
 void test_every_draw_past_max_conflicts_waits_an_interval(void)
 {
     fresh_start(work_a, g_mac, 0x6666u);
-    for (uint32_t i = 0; i < IDEMIP_ACD_MAX_CONFLICTS; i++)
+    for (embed_u32 i = 0; i < IDEMIP_ACD_MAX_CONFLICTS; i++)
     {
         conflict_at(work_a, i, 1000u);
     }
@@ -683,12 +683,12 @@ void test_every_draw_past_max_conflicts_waits_an_interval(void)
 void test_the_rate_limit_survives_a_clock_rollover(void)
 {
     fresh_start(work_a, g_mac, 0x7777u);
-    for (uint32_t i = 0; i < IDEMIP_ACD_MAX_CONFLICTS; i++)
+    for (embed_u32 i = 0; i < IDEMIP_ACD_MAX_CONFLICTS; i++)
     {
         conflict_at(work_a, i, 1000u);
     }
     conflict_at(work_a, 0u, 0xFFFFF000u);
-    uint32_t due = IO(work_a)->deadline_ms;
+    embed_u32 due = IO(work_a)->deadline_ms;
     TEST_ASSERT_TRUE_MESSAGE(due < 0xFFFFF000u, "the deadline did not roll over");
 
     tick_at(work_a, 0xFFFFF001u, 0u);
@@ -709,14 +709,14 @@ void test_the_rate_limit_survives_a_clock_rollover(void)
 void test_binding_the_address_starts_the_conflict_count_over(void)
 {
     fresh_start(work_a, g_mac, 0x8888u);
-    for (uint32_t i = 0; i < IDEMIP_ACD_MAX_CONFLICTS; i++)
+    for (embed_u32 i = 0; i < IDEMIP_ACD_MAX_CONFLICTS; i++)
     {
         conflict_at(work_a, i, 1000u);
     }
     AutoIp.bound(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
 
-    for (uint32_t i = 0; i < IDEMIP_ACD_MAX_CONFLICTS; i++)
+    for (embed_u32 i = 0; i < IDEMIP_ACD_MAX_CONFLICTS; i++)
     {
         conflict_at(work_a, i, 2000u);
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IO(work_a)->status, "the count did not start over at sec 2.4");
@@ -743,12 +743,12 @@ void test_a_conflict_and_a_bind_with_no_address_out_are_refused(void)
 void test_a_conflict_and_a_bind_inside_the_rate_limit_are_refused(void)
 {
     fresh_start(work_a, g_mac, 0x9999u);
-    for (uint32_t i = 0; i < IDEMIP_ACD_MAX_CONFLICTS; i++)
+    for (embed_u32 i = 0; i < IDEMIP_ACD_MAX_CONFLICTS; i++)
     {
         conflict_at(work_a, i, 1000u);
     }
     conflict_at(work_a, 0u, 50000u);
-    uint32_t due = IO(work_a)->deadline_ms;
+    embed_u32 due = IO(work_a)->deadline_ms;
 
     conflict_at(work_a, 0u, 50001u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
@@ -772,7 +772,7 @@ void test_a_conflict_and_a_bind_inside_the_rate_limit_are_refused(void)
 void test_a_second_start_asks_for_no_second_claim(void)
 {
     fresh_start(work_a, g_mac, 0xAAAAu);
-    uint32_t addr = IO(work_a)->ipaddr;
+    embed_u32 addr = IO(work_a)->ipaddr;
 
     start_at(work_a, g_mac, 0xBBBBu, 2000u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
@@ -786,7 +786,7 @@ void test_a_second_start_asks_for_no_second_claim(void)
 void test_a_start_inside_the_rate_limit_reports_busy(void)
 {
     fresh_start(work_a, g_mac, 0xCCCCu);
-    for (uint32_t i = 0; i < IDEMIP_ACD_MAX_CONFLICTS; i++)
+    for (embed_u32 i = 0; i < IDEMIP_ACD_MAX_CONFLICTS; i++)
     {
         conflict_at(work_a, i, 1000u);
     }
@@ -802,11 +802,11 @@ void test_a_start_inside_the_rate_limit_reports_busy(void)
 void test_a_start_after_a_stop_over_the_count_is_still_rate_limited(void)
 {
     fresh_start(work_a, g_mac, 0xDDDDu);
-    for (uint32_t i = 0; i < IDEMIP_ACD_MAX_CONFLICTS; i++)
+    for (embed_u32 i = 0; i < IDEMIP_ACD_MAX_CONFLICTS; i++)
     {
         conflict_at(work_a, i, 1000u);
     }
-    uint32_t taken = IO(work_a)->ipaddr;
+    embed_u32 taken = IO(work_a)->ipaddr;
     conflict_at(work_a, 0u, 50000u);
     AutoIp.stop(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
@@ -857,12 +857,12 @@ void test_a_tick_with_nothing_due_repeats(void)
 void test_a_tick_does_not_restart_a_stopped_interface(void)
 {
     fresh_start(work_a, g_mac, 0x1F1Fu);
-    for (uint32_t i = 0; i < IDEMIP_ACD_MAX_CONFLICTS; i++)
+    for (embed_u32 i = 0; i < IDEMIP_ACD_MAX_CONFLICTS; i++)
     {
         conflict_at(work_a, i, 1000u);
     }
     conflict_at(work_a, 0u, 50000u);
-    uint32_t due = IO(work_a)->deadline_ms;
+    embed_u32 due = IO(work_a)->deadline_ms;
     AutoIp.stop(work_a);
 
     tick_at(work_a, due + 1000u, 0u);
@@ -880,9 +880,9 @@ void test_a_conflict_storm_on_one_borrow_leaves_the_other_running(void)
 {
     fresh_start(work_a, g_mac, 0x2F2Fu);
     fresh_start(work_b, g_mac2, 0x3F3Fu);
-    uint32_t b_addr = IO(work_b)->ipaddr;
+    embed_u32 b_addr = IO(work_b)->ipaddr;
 
-    for (uint32_t i = 0; i < IDEMIP_ACD_MAX_CONFLICTS; i++)
+    for (embed_u32 i = 0; i < IDEMIP_ACD_MAX_CONFLICTS; i++)
     {
         conflict_at(work_a, i, 1000u);
     }
@@ -960,7 +960,7 @@ void test_a_draw_that_lands_on_the_address_already_held_is_drawn_again(void)
     arm_start(work_a, 1u);
     AutoIp.start(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_AUTOIP_IO(work_a)->status);
-    const uint32_t first = IDEMIP_AUTOIP_IO(work_a)->ipaddr;
+    const embed_u32 first = IDEMIP_AUTOIP_IO(work_a)->ipaddr;
 
     IDEMIP_AUTOIP_IO(work_a)->conflict_args.rand = 0x0001C350u;
     IDEMIP_AUTOIP_IO(work_a)->conflict_args.now_ms = 2000u;
@@ -979,7 +979,7 @@ void test_a_start_over_an_address_already_in_the_range_keeps_it(void)
     AutoIp.clear(work_a);
     arm_start(work_a, 1u);
     AutoIp.start(work_a);
-    const uint32_t first = IDEMIP_AUTOIP_IO(work_a)->ipaddr;
+    const embed_u32 first = IDEMIP_AUTOIP_IO(work_a)->ipaddr;
     AutoIp.bound(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_AUTOIP_IO(work_a)->status);
     AutoIp.stop(work_a);
@@ -1003,14 +1003,14 @@ void test_the_counts_hold_at_the_top_of_their_width(void)
     AutoIp.start(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_AUTOIP_IO(work_a)->status);
 
-    uint32_t now = 1000u;
-    for (uint32_t k = 0; k < 300u; k++)
+    embed_u32 now = 1000u;
+    for (embed_u32 k = 0; k < 300u; k++)
     {
         IDEMIP_AUTOIP_IO(work_a)->conflict_args.rand = k;
         IDEMIP_AUTOIP_IO(work_a)->conflict_args.now_ms = now;
         AutoIp.conflict(work_a);
 
-        now += (uint32_t)IDEMIP_ACD_RATE_LIMIT_INTERVAL_MS + 1u;
+        now += (embed_u32)IDEMIP_ACD_RATE_LIMIT_INTERVAL_MS + 1u;
         IDEMIP_AUTOIP_IO(work_a)->tick_args.rand = k;
         IDEMIP_AUTOIP_IO(work_a)->tick_args.now_ms = now;
         AutoIp.tick(work_a);

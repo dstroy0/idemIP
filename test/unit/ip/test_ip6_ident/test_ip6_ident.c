@@ -11,12 +11,12 @@
 #include <unity.h>
 
 #define CANARY 0x5Au
-#define WORK_BYTES ((size_t)(IDEMIP_IP6_IDENT_BORROW + 16))
-static uint8_t *work;
+#define WORK_BYTES ((embed_word)(IDEMIP_IP6_IDENT_BORROW + 16))
+static embed_u8 *work;
 
-static const uint8_t g_key[IDEMIP_PERMUTE_KEY_BYTES] = {0x40u, 0x41u, 0x42u, 0x43u, 0x44u, 0x45u, 0x46u, 0x47u,
-                                                        0x48u, 0x49u, 0x4Au, 0x4Bu, 0x4Cu, 0x4Du, 0x4Eu, 0x4Fu};
-static const uint8_t g_other_key[IDEMIP_PERMUTE_KEY_BYTES] = {0x50u};
+static const embed_u8 g_key[IDEMIP_PERMUTE_KEY_BYTES] = {0x40u, 0x41u, 0x42u, 0x43u, 0x44u, 0x45u, 0x46u, 0x47u,
+                                                         0x48u, 0x49u, 0x4Au, 0x4Bu, 0x4Cu, 0x4Du, 0x4Eu, 0x4Fu};
+static const embed_u8 g_other_key[IDEMIP_PERMUTE_KEY_BYTES] = {0x50u};
 
 void setUp(void)
 {
@@ -28,7 +28,7 @@ void setUp(void)
 
 void tearDown(void)
 {
-    for (size_t i = IDEMIP_IP6_IDENT_BORROW; i < WORK_BYTES; i++)
+    for (embed_word i = IDEMIP_IP6_IDENT_BORROW; i < WORK_BYTES; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, work[i], "a write landed past IDEMIP_IP6_IDENT_BORROW");
     }
@@ -39,21 +39,21 @@ static Ip6IdentIo *io(void)
     return IDEMIP_IP6_IDENT_IO(work);
 }
 
-static IdemIpStatus seed_with(const uint8_t *key)
+static IdemIpStatus seed_with(const embed_u8 *key)
 {
     io()->key = key;
     Ip6Ident.seed(work);
     return io()->status;
 }
 
-static uint32_t next_ident(void)
+static embed_u32 next_ident(void)
 {
     Ip6Ident.take(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
     return io()->ident;
 }
 
-static void start(const uint8_t *key)
+static void start(const embed_u8 *key)
 {
     Ip6Ident.clear(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
@@ -62,9 +62,9 @@ static void start(const uint8_t *key)
 
 void test_every_entry_survives_a_null_borrow(void)
 {
-    Ip6Ident.clear(NULL);
-    Ip6Ident.seed(NULL);
-    Ip6Ident.take(NULL);
+    Ip6Ident.clear(EMBED_NULL);
+    Ip6Ident.seed(EMBED_NULL);
+    Ip6Ident.take(EMBED_NULL);
 }
 
 void test_a_take_needs_a_cleared_seeded_borrow(void)
@@ -78,7 +78,7 @@ void test_a_take_needs_a_cleared_seeded_borrow(void)
     Ip6Ident.take(work);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io()->status, "a take ran with no key");
     TEST_ASSERT_EQUAL_UINT32(0u, io()->ident);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, seed_with(NULL));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, seed_with(EMBED_NULL));
 }
 
 // The counts 0 to 3, against the independent model.
@@ -97,12 +97,12 @@ void test_the_value_is_the_place_of_the_count(void)
 // RFC 8200 sec 4.5: "The Identification must be different than that of any other fragmented packet sent recently*"
 void test_no_value_comes_twice(void)
 {
-    static uint32_t seen[2048];
+    static embed_u32 seen[2048];
     start(g_key);
-    for (size_t n = 0u; n < 2048u; n++)
+    for (embed_word n = 0u; n < 2048u; n++)
     {
         seen[n] = next_ident();
-        for (size_t before = 0u; before < n; before++)
+        for (embed_word before = 0u; before < n; before++)
         {
             TEST_ASSERT_TRUE_MESSAGE(seen[before] != seen[n], "a value came twice");
         }
@@ -116,10 +116,10 @@ void test_no_value_comes_twice(void)
 void test_the_next_value_does_not_follow_from_the_last(void)
 {
     start(g_key);
-    uint32_t last = next_ident();
-    for (size_t n = 0u; n < 1000u; n++)
+    embed_u32 last = next_ident();
+    for (embed_word n = 0u; n < 1000u; n++)
     {
-        const uint32_t value = next_ident();
+        const embed_u32 value = next_ident();
         TEST_ASSERT_TRUE_MESSAGE(value - last > 1000u, "the step from one value to the next is small");
         last = value;
     }

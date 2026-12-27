@@ -20,31 +20,32 @@
 #include "src/common_defines.h"
 #include "src/ip/ipv6_defines.h"
 #include "support/borrows.h"
+#include "support/fill_bytes.h"
 #include <unity.h>
 
 // The borrow, the caller's. Two of them, because the borrow is the instance. A canary follows each
 // so a write past the map is visible.
 #define CANARY 0x5Au
-#define WORK_A_BYTES ((size_t)(IDEMIP_IP6_REASS_BORROW + 16))
-static uint8_t *work_a;
-#define WORK_B_BYTES ((size_t)(IDEMIP_IP6_REASS_BORROW + 16))
-static uint8_t *work_b;
+#define WORK_A_BYTES ((embed_word)(IDEMIP_IP6_REASS_BORROW + 16))
+static embed_u8 *work_a;
+#define WORK_B_BYTES ((embed_word)(IDEMIP_IP6_REASS_BORROW + 16))
+static embed_u8 *work_b;
 
 // The span clear owns: the context and the three tables.
-#define STATE_OFF ((size_t)IDEMIP_IP6_REASS_OFF_CTX)
-#define TABLE_OFF ((size_t)IDEMIP_IP6_REASS_OFF_DATAGRAMS)
-#define STATE_END ((size_t)IDEMIP_IP6_REASS_OFF_END)
+#define STATE_OFF ((embed_word)IDEMIP_IP6_REASS_OFF_CTX)
+#define TABLE_OFF ((embed_word)IDEMIP_IP6_REASS_OFF_DATAGRAMS)
+#define STATE_END ((embed_word)IDEMIP_IP6_REASS_OFF_END)
 
-static void arm(uint8_t *w, size_t cap)
+static void arm(embed_u8 *w, embed_word cap)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w, .val = 0, .bytes = cap);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w + IDEMIP_IP6_REASS_BORROW, .val = CANARY,
-               .bytes = cap - IDEMIP_IP6_REASS_BORROW);
+               .bytes = (embed_word)(cap - IDEMIP_IP6_REASS_BORROW));
 }
 
-static void check_canary(const uint8_t *w, size_t cap)
+static void check_canary(const embed_u8 *w, embed_word cap)
 {
-    for (size_t i = IDEMIP_IP6_REASS_BORROW; i < cap; i++)
+    for (embed_word i = IDEMIP_IP6_REASS_BORROW; i < cap; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, w[i], "a write landed past IDEMIP_IP6_REASS_BORROW");
     }
@@ -65,7 +66,7 @@ void tearDown(void)
 }
 
 // Every entry, in namespace order, so a new one added to Ip6ReassNs is added here too.
-static void call_every_entry(uint8_t *w)
+static void call_every_entry(embed_u8 *w)
 {
     Ip6Reass.clear(w);
     Ip6Reass.input(w);
@@ -78,7 +79,7 @@ static void call_every_entry(uint8_t *w)
 // Nothing to report into, so nothing is written and nothing faults.
 void test_every_entry_survives_a_null_borrow(void)
 {
-    call_every_entry(NULL);
+    call_every_entry(EMBED_NULL);
     TEST_PASS();
 }
 
@@ -109,7 +110,7 @@ void test_clear_on_one_borrow_leaves_the_other_untouched(void)
 
     Ip6Reass.clear(work_a);
 
-    for (size_t i = STATE_OFF; i < STATE_END; i++)
+    for (embed_word i = STATE_OFF; i < STATE_END; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xC3u, work_b[i], "clear on one borrow wrote into another");
     }
@@ -122,37 +123,39 @@ void test_clear_on_one_borrow_leaves_the_other_untouched(void)
 // where the one before it ends, so nothing overlaps and nothing is unreachable.
 void test_the_published_offsets_are_ordered_and_do_not_overlap(void)
 {
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_IP6_REASS_OFF_IO);
-    TEST_ASSERT_TRUE_MESSAGE((size_t)IDEMIP_IP6_REASS_OFF_CTX >= sizeof(Ip6ReassIo),
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_IP6_REASS_OFF_IO);
+    TEST_ASSERT_TRUE_MESSAGE((embed_word)IDEMIP_IP6_REASS_OFF_CTX >= EMBED_SIZEOF(Ip6ReassIo),
                              "the context starts inside the operand block");
-    TEST_ASSERT_TRUE_MESSAGE(TABLE_OFF >= (size_t)IDEMIP_IP6_REASS_OFF_CTX,
+    TEST_ASSERT_TRUE_MESSAGE(TABLE_OFF >= (embed_word)IDEMIP_IP6_REASS_OFF_CTX,
                              "the datagram table starts before the context");
-    TEST_ASSERT_EQUAL_size_t(TABLE_OFF + ((size_t)IDEMIP_IP6_REASS_DATAGRAMS << IDEMIP_IP6_REASS_DATAGRAM_ENTRY_SHIFT),
-                             (size_t)IDEMIP_IP6_REASS_OFF_FRAGS);
-    TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_IP6_REASS_OFF_FRAGS +
-                                 ((size_t)IDEMIP_IP6_REASS_FRAGS << IDEMIP_IP6_REASS_FRAG_ENTRY_SHIFT),
-                             (size_t)IDEMIP_IP6_REASS_OFF_HOLES);
-    TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_IP6_REASS_OFF_HOLES +
-                                 ((size_t)IDEMIP_IP6_REASS_HOLES << IDEMIP_IP6_REASS_HOLE_ENTRY_SHIFT),
-                             STATE_END);
-    TEST_ASSERT_TRUE_MESSAGE(STATE_END <= (size_t)IDEMIP_IP6_REASS_BORROW, "the map runs past IDEMIP_IP6_REASS_BORROW");
+    TEST_ASSERT_EQUAL_UINT(TABLE_OFF +
+                               ((embed_word)IDEMIP_IP6_REASS_DATAGRAMS << IDEMIP_IP6_REASS_DATAGRAM_ENTRY_SHIFT),
+                           (embed_word)IDEMIP_IP6_REASS_OFF_FRAGS);
+    TEST_ASSERT_EQUAL_UINT((embed_word)IDEMIP_IP6_REASS_OFF_FRAGS +
+                               ((embed_word)IDEMIP_IP6_REASS_FRAGS << IDEMIP_IP6_REASS_FRAG_ENTRY_SHIFT),
+                           (embed_word)IDEMIP_IP6_REASS_OFF_HOLES);
+    TEST_ASSERT_EQUAL_UINT((embed_word)IDEMIP_IP6_REASS_OFF_HOLES +
+                               ((embed_word)IDEMIP_IP6_REASS_HOLES << IDEMIP_IP6_REASS_HOLE_ENTRY_SHIFT),
+                           STATE_END);
+    TEST_ASSERT_TRUE_MESSAGE(STATE_END <= (embed_word)IDEMIP_IP6_REASS_BORROW,
+                             "the map runs past IDEMIP_IP6_REASS_BORROW");
 }
 
 // Every table starts at the end of the region before it, so a misaligned offset would misalign the
 // whole table behind it.
 void test_every_published_offset_is_aligned(void)
 {
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_IP6_REASS_OFF_CTX & (IDEMIP_ALIGN - 1u));
-    TEST_ASSERT_EQUAL_size_t(0u, TABLE_OFF & (IDEMIP_ALIGN - 1u));
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_IP6_REASS_OFF_FRAGS & (IDEMIP_ALIGN - 1u));
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_IP6_REASS_OFF_HOLES & (IDEMIP_ALIGN - 1u));
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_IP6_REASS_OFF_CTX & (IDEMIP_ALIGN - 1u));
+    TEST_ASSERT_EQUAL_UINT(0u, TABLE_OFF & (IDEMIP_ALIGN - 1u));
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_IP6_REASS_OFF_FRAGS & (IDEMIP_ALIGN - 1u));
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_IP6_REASS_OFF_HOLES & (IDEMIP_ALIGN - 1u));
 }
 
 // The operand block is reached at its published offset and nowhere else.
 void test_the_io_macro_reaches_the_operand_block(void)
 {
-    TEST_ASSERT_EQUAL_PTR(work_a + IDEMIP_IP6_REASS_OFF_IO, (uint8_t *)IDEMIP_IP6_REASS_IO(work_a));
-    TEST_ASSERT_EQUAL_PTR(work_b + IDEMIP_IP6_REASS_OFF_IO, (uint8_t *)IDEMIP_IP6_REASS_IO(work_b));
+    TEST_ASSERT_EQUAL_PTR(work_a + IDEMIP_IP6_REASS_OFF_IO, (embed_u8 *)IDEMIP_IP6_REASS_IO(work_a));
+    TEST_ASSERT_EQUAL_PTR(work_b + IDEMIP_IP6_REASS_OFF_IO, (embed_u8 *)IDEMIP_IP6_REASS_IO(work_b));
 }
 
 // --- clear -------------------------------------------------------------------
@@ -169,7 +172,7 @@ void test_clear_zeroes_the_tables(void)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work_a, .val = 0xFF, .bytes = IDEMIP_IP6_REASS_BORROW);
     Ip6Reass.clear(work_a);
-    for (size_t i = TABLE_OFF; i < STATE_END; i++)
+    for (embed_word i = TABLE_OFF; i < STATE_END; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x00u, work_a[i], "clear left a table byte set");
     }
@@ -181,15 +184,15 @@ void test_clear_zeroes_the_context_apart_from_the_cleared_mark(void)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work_a, .val = 0xFF, .bytes = IDEMIP_IP6_REASS_BORROW);
     Ip6Reass.clear(work_a);
-    size_t set = 0;
-    for (size_t i = STATE_OFF; i < TABLE_OFF; i++)
+    embed_word set = 0;
+    for (embed_word i = STATE_OFF; i < TABLE_OFF; i++)
     {
         if (work_a[i] != 0x00u)
         {
             set++;
         }
     }
-    TEST_ASSERT_EQUAL_size_t_MESSAGE(1u, set, "clear must zero the context apart from the cleared mark");
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(1u, set, "clear must zero the context apart from the cleared mark");
 }
 
 // The operand block is the caller's, so clear does not touch what the caller put there.
@@ -265,33 +268,34 @@ void test_the_reassembly_bound_is_the_rfc_8200_sixty_seconds(void)
 #define A_DST 0x30u
 #define B_SRC 0x21u
 
-static uint8_t addr_a_src[IDEMIP_IP6_ADDR_LEN];
-static uint8_t addr_a_dst[IDEMIP_IP6_ADDR_LEN];
-static uint8_t addr_b_src[IDEMIP_IP6_ADDR_LEN];
+static embed_u8 addr_a_src[IDEMIP_IP6_ADDR_LEN];
+static embed_u8 addr_a_dst[IDEMIP_IP6_ADDR_LEN];
+static embed_u8 addr_b_src[IDEMIP_IP6_ADDR_LEN];
 
 // One fragment packet, built where a test can hand its address to input. The reassembler reads a held fragment again
 // when the last one arrives, so each build takes the next buffer of the ring. The cap spans the widest RFC 8200 sec 3
 // Payload Length plus the fixed header, which the cases driving the 65,535 bound of sec 4.5 need in full.
 #define PKT_CAP (IDEMIP_IPV6_HDR_LEN + 65536u)
 #define PKT_SLOTS (IDEMIP_IP6_REASS_FRAGS + 2u)
-static uint8_t g_pkts[PKT_SLOTS][PKT_CAP];
-static size_t g_slot;
-static uint8_t *pkt = g_pkts[0];
+static embed_u8 g_pkts[PKT_SLOTS][PKT_CAP];
+static embed_word g_slot;
+static embed_u8 *pkt = g_pkts[0];
 
 // Where the whole packet goes, with a canary after the longest one, and the room that the reassembler is told of.
 #define WHOLE_CANARY 2048u
 #define WHOLE_MARK 0x5Au
-static uint8_t g_whole[PKT_CAP + WHOLE_CANARY];
-static size_t g_room = PKT_CAP;
+static embed_u8 g_whole[PKT_CAP + WHOLE_CANARY];
+#define ROOM_ALL ((embed_word)((EMBED_WORD_BITS > 16) ? PKT_CAP : 0xFFFFu)) // the room that a word can count
+static embed_word g_room = ROOM_ALL;
 
 // The octet at one place in the Fragmentable Part, so a fragment at the wrong place does not compare equal.
-static uint8_t octet_at(size_t place)
+static embed_u8 octet_at(embed_word place)
 {
     // Explicit cast narrows the value to one octet, which is the pattern.
-    return (uint8_t)(0xA0u + (place ^ (place >> 8)));
+    return (embed_u8)(0xA0u + (place ^ (place >> 8)));
 }
 
-static void fill_addr(uint8_t *a, uint8_t tag)
+static void fill_addr(embed_u8 *a, embed_u8 tag)
 {
     mmgr_buf_zero(a, IDEMIP_IP6_ADDR_LEN);
     a[0] = 0xFEu;
@@ -303,54 +307,54 @@ static void fill_addr(uint8_t *a, uint8_t tag)
 // octets of fragment data. Returns the octets written; the Fragment header sits at 40 + ext.
 typedef struct
 {
-    const uint8_t *src;
-    const uint8_t *dst;
-    uint32_t ident;
-    uint16_t off;
+    const embed_u8 *src;
+    const embed_u8 *dst;
+    embed_u32 ident;
+    embed_u16 off;
     int more;
-    uint8_t nh;
-    size_t ext;
-    size_t data;
+    embed_u8 nh;
+    embed_word ext;
+    embed_word data;
 } BuildFragArgs;
 
-static size_t build_frag_ctx(const BuildFragArgs *args)
+static embed_word build_frag_ctx(const BuildFragArgs *args)
 {
-    g_slot = (g_slot + 1u) % PKT_SLOTS;
+    g_slot = (embed_word)((g_slot + 1u) % PKT_SLOTS);
     pkt = g_pkts[g_slot];
-    mmgr_buf_zero(pkt, PKT_CAP);
+    fill_long(pkt, 0u, PKT_CAP);
     IdemIpIp6BuildArgs a;
     a.src = args->src;
     a.dst = args->dst;
     a.flow_label = 0u;
     a.traffic_class = 0u;
     a.hop_limit = 64u;
-    a.payload_len = (uint16_t)(args->ext + IDEMIP_IP6_FRAG_HDR_LEN + args->data);
+    a.payload_len = (embed_u16)(args->ext + IDEMIP_IP6_FRAG_HDR_LEN + args->data);
     a.next_hdr = (args->ext != 0u) ? IDEMIP_IP6_NH_DSTOPTS : IDEMIP_IP6_NH_FRAGMENT;
     idemip_ip6_build(pkt, &a);
     if (args->ext != 0u)
     {
         pkt[IDEMIP_IPV6_HDR_LEN + IDEMIP_IP6_EXT_OFF_NEXT_HDR] = IDEMIP_IP6_NH_FRAGMENT;
-        pkt[IDEMIP_IPV6_HDR_LEN + IDEMIP_IP6_EXT_OFF_LEN] = (uint8_t)((args->ext >> 3) - 1u);
+        pkt[IDEMIP_IPV6_HDR_LEN + IDEMIP_IP6_EXT_OFF_LEN] = (embed_u8)((args->ext >> 3) - 1u);
     }
     idemip_ip6_frag_build(pkt + IDEMIP_IPV6_HDR_LEN + args->ext, args->nh, args->off,
                           args->more ? EMBED_TRUE : EMBED_FALSE, args->ident);
-    for (size_t i = 0; i < args->data; i++)
+    for (embed_word i = 0; i < args->data; i++)
     {
-        pkt[IDEMIP_IPV6_HDR_LEN + args->ext + IDEMIP_IP6_FRAG_HDR_LEN + i] = octet_at((size_t)args->off + i);
+        pkt[IDEMIP_IPV6_HDR_LEN + args->ext + IDEMIP_IP6_FRAG_HDR_LEN + i] = octet_at((embed_word)args->off + i);
     }
-    return IDEMIP_IPV6_HDR_LEN + args->ext + IDEMIP_IP6_FRAG_HDR_LEN + args->data;
+    return (embed_word)(IDEMIP_IPV6_HDR_LEN + args->ext + IDEMIP_IP6_FRAG_HDR_LEN + args->data);
 }
 
 #define build_frag(...) EMBED_CALL(build_frag_ctx, BuildFragArgs, __VA_ARGS__)
 
-static void feed(uint8_t *w, size_t len, size_t frag_hdr, uint32_t now, uint16_t desc)
+static void feed(embed_u8 *w, embed_word len, embed_word frag_hdr, embed_u32 now, embed_u16 desc)
 {
     IDEMIP_IP6_REASS_IO(w)->input_args.pkt = pkt;
     IDEMIP_IP6_REASS_IO(w)->input_args.len = len;
     IDEMIP_IP6_REASS_IO(w)->input_args.frag_hdr = frag_hdr;
     IDEMIP_IP6_REASS_IO(w)->input_args.now_ms = now;
     IDEMIP_IP6_REASS_IO(w)->input_args.desc = desc;
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = g_whole, .val = WHOLE_MARK, .bytes = sizeof g_whole);
+    fill_long(g_whole, WHOLE_MARK, EMBED_SIZEOF(g_whole));
     IDEMIP_IP6_REASS_IO(w)->input_args.whole = g_whole;
     IDEMIP_IP6_REASS_IO(w)->input_args.whole_cap = g_room;
     Ip6Reass.input(w);
@@ -358,21 +362,22 @@ static void feed(uint8_t *w, size_t len, size_t frag_hdr, uint32_t now, uint16_t
 
 // The packet at g_whole: @p ext octets of Per-Fragment headers, @p next_hdr after them, @p part octets of Fragmentable
 // Part, and no octet after that.
-static void check_whole(size_t ext, uint8_t next_hdr, size_t part)
+static void check_whole(embed_word ext, embed_u8 next_hdr, embed_word part)
 {
-    const size_t start = IDEMIP_IPV6_HDR_LEN + ext;
+    const embed_word start = IDEMIP_IPV6_HDR_LEN + ext;
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP6_VERSION, idemip_ip6_version(g_whole));
-    TEST_ASSERT_EQUAL_size_t(ext + part, idemip_ip6_payload_len(g_whole));
+    TEST_ASSERT_EQUAL_UINT(ext + part, idemip_ip6_payload_len(g_whole));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(addr_a_src, idemip_ip6_src(g_whole), IDEMIP_IP6_ADDR_LEN);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(addr_a_dst, idemip_ip6_dst(g_whole), IDEMIP_IP6_ADDR_LEN);
-    const uint8_t last =
+    const embed_u8 last =
         (ext != 0u) ? g_whole[IDEMIP_IPV6_HDR_LEN + IDEMIP_IP6_EXT_OFF_NEXT_HDR] : idemip_ip6_next_hdr(g_whole);
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(next_hdr, last, "the last Per-Fragment header still names the Fragment header");
-    for (size_t i = 0u; i < part; i++)
+    for (embed_word i = 0u; i < part; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(octet_at(i), g_whole[start + i], "an octet is not at its place");
     }
-    for (size_t i = start + part; i < sizeof g_whole && i < start + part + 64u; i++)
+    const embed_u32 end = (embed_u32)start + (embed_u32)part;
+    for (embed_u32 i = end; i < EMBED_SIZEOF(g_whole) && i < end + 64u; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(WHOLE_MARK, g_whole[i], "a write went past the packet");
     }
@@ -381,19 +386,19 @@ static void check_whole(size_t ext, uint8_t next_hdr, size_t part)
 // A fragment with no per-fragment extension headers, which is where the Fragment header then sits.
 typedef struct
 {
-    uint8_t *w;
-    uint32_t ident;
-    uint16_t off;
+    embed_u8 *w;
+    embed_u32 ident;
+    embed_u16 off;
     int more;
-    uint8_t nh;
-    size_t data;
-    uint32_t now;
-    uint16_t desc;
+    embed_u8 nh;
+    embed_word data;
+    embed_u32 now;
+    embed_u16 desc;
 } FeedPlainArgs;
 
 static void feed_plain_ctx(const FeedPlainArgs *args)
 {
-    size_t len = build_frag(addr_a_src, addr_a_dst, args->ident, args->off, args->more, args->nh, 0u, args->data);
+    embed_word len = build_frag(addr_a_src, addr_a_dst, args->ident, args->off, args->more, args->nh, 0u, args->data);
     feed(args->w, len, IDEMIP_IPV6_HDR_LEN, args->now, args->desc);
 }
 
@@ -401,21 +406,21 @@ static void feed_plain_ctx(const FeedPlainArgs *args)
 
 static void ready(void)
 {
-    g_room = PKT_CAP;
+    g_room = ROOM_ALL;
     fill_addr(addr_a_src, A_SRC);
     fill_addr(addr_a_dst, A_DST);
     fill_addr(addr_b_src, B_SRC);
     Ip6Reass.clear(work_a);
 }
 
-static void tick_at(uint8_t *w, uint32_t now)
+static void tick_at(embed_u8 *w, embed_u32 now)
 {
     IDEMIP_IP6_REASS_IO(w)->tick_args.now_ms = now;
     Ip6Reass.tick(w);
 }
 
 // The next pinned descriptor of a packet that is done.
-static IdemIpStatus reclaim_one(uint8_t *w)
+static IdemIpStatus reclaim_one(embed_u8 *w)
 {
     Ip6Reass.reclaim(w);
     return IDEMIP_IP6_REASS_IO(w)->status;
@@ -591,18 +596,18 @@ void test_a_zero_length_last_fragment_closes_the_datagram(void)
 void test_the_reassembled_payload_length_is_the_sec_4_5_formula(void)
 {
     ready();
-    size_t len = build_frag(addr_a_src, addr_a_dst, 8u, 0u, 1, IDEMIP_IP6_NH_UDP, 8u, 8u);
-    uint16_t pl_first = idemip_ip6_payload_len(pkt);
-    uint16_t fl_first = 8u;
+    embed_word len = build_frag(addr_a_src, addr_a_dst, 8u, 0u, 1, IDEMIP_IP6_NH_UDP, 8u, 8u);
+    embed_u16 pl_first = idemip_ip6_payload_len(pkt);
+    embed_u16 fl_first = 8u;
     feed(work_a, len, IDEMIP_IPV6_HDR_LEN + 8u, 1000u, 1u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_REASS_IO(work_a)->status);
 
-    uint16_t fo_last = 1u; // the Fragment Offset field, in 8-octet units
-    uint16_t fl_last = 16u;
-    feed_plain(work_a, 8u, (uint16_t)(fo_last * 8u), 0, IDEMIP_IP6_NH_UDP, fl_last, 1001u, 2u);
+    embed_u16 fo_last = 1u; // the Fragment Offset field, in 8-octet units
+    embed_u16 fl_last = 16u;
+    feed_plain(work_a, 8u, (embed_u16)(fo_last * 8u), 0, IDEMIP_IP6_NH_UDP, fl_last, 1001u, 2u);
     TEST_ASSERT_TRUE(IDEMIP_IP6_REASS_IO(work_a)->complete);
 
-    uint16_t pl_orig = (uint16_t)(pl_first - fl_first - 8u + (8u * fo_last) + fl_last);
+    embed_u16 pl_orig = (embed_u16)(pl_first - fl_first - 8u + (8u * fo_last) + fl_last);
     TEST_ASSERT_EQUAL_UINT16(pl_orig, IDEMIP_IP6_REASS_IO(work_a)->total_len);
     TEST_ASSERT_EQUAL_UINT16(32u, IDEMIP_IP6_REASS_IO(work_a)->total_len);
     check_whole(8u, IDEMIP_IP6_NH_UDP, 24u);
@@ -666,7 +671,7 @@ void test_an_offset_and_length_past_the_payload_field_is_a_fragment_offset_probl
 void test_the_per_fragment_headers_count_toward_the_sixty_five_thousand_bound(void)
 {
     ready();
-    size_t len = build_frag(addr_a_src, addr_a_dst, 13u, 0u, 1, IDEMIP_IP6_NH_UDP, 16u, 8u);
+    embed_word len = build_frag(addr_a_src, addr_a_dst, 13u, 0u, 1, IDEMIP_IP6_NH_UDP, 16u, 8u);
     feed(work_a, len, IDEMIP_IPV6_HDR_LEN + 16u, 1000u, 1u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_REASS_IO(work_a)->status);
     feed_plain(work_a, 13u, 65520u, 0, IDEMIP_IP6_NH_UDP, 8u, 1001u, 2u);
@@ -678,12 +683,16 @@ void test_the_per_fragment_headers_count_toward_the_sixty_five_thousand_bound(vo
 // exactly 65528 and is taken, so the refusal above is the headers and not the offset.
 void test_the_same_offset_without_per_fragment_headers_is_taken(void)
 {
+#if EMBED_WORD_BITS > 16
     ready();
     feed_plain(work_a, 33u, 0u, 1, IDEMIP_IP6_NH_UDP, 8u, 1000u, 1u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_REASS_IO(work_a)->status);
     feed_plain(work_a, 33u, 65520u, 0, IDEMIP_IP6_NH_UDP, 8u, 1001u, 2u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_REASS_IO(work_a)->status);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_REASS_ERR_NONE, IDEMIP_IP6_REASS_IO(work_a)->err);
+#else
+    TEST_IGNORE_MESSAGE("no room of a word of 16 bits has the length of this packet");
+#endif
 }
 
 // The same bullet once more, on the offset-zero fragment. A fragment at a high offset that arrives before it is
@@ -691,11 +700,12 @@ void test_the_same_offset_without_per_fragment_headers_is_taken(void)
 // are 65536, so it is the offset-zero fragment that is discarded. sec 4.5 discards "that fragment" and not the packet.
 void test_a_first_fragment_that_takes_the_packet_past_the_payload_field_is_discarded(void)
 {
+#if EMBED_WORD_BITS > 16
     ready();
     feed_plain(work_a, 34u, 65504u, 0, IDEMIP_IP6_NH_UDP, 8u, 1000u, 1u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_REASS_IO(work_a)->status);
 
-    size_t len = build_frag(addr_a_src, addr_a_dst, 34u, 0u, 1, IDEMIP_IP6_NH_UDP, 24u, 65496u);
+    embed_word len = build_frag(addr_a_src, addr_a_dst, 34u, 0u, 1, IDEMIP_IP6_NH_UDP, 24u, 65496u);
     feed(work_a, len, IDEMIP_IPV6_HDR_LEN + 24u, 1001u, 2u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IP6_REASS_IO(work_a)->status);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_REASS_ERR_FRAG_OFFSET, IDEMIP_IP6_REASS_IO(work_a)->err);
@@ -709,25 +719,33 @@ void test_a_first_fragment_that_takes_the_packet_past_the_payload_field_is_disca
     TEST_ASSERT_TRUE(IDEMIP_IP6_REASS_IO(work_a)->complete);
     TEST_ASSERT_EQUAL_UINT8(3u, IDEMIP_IP6_REASS_IO(work_a)->frag_count);
     check_whole(16u, IDEMIP_IP6_NH_UDP, 65512u);
+#else
+    TEST_IGNORE_MESSAGE("no room of a word of 16 bits has the length of this packet");
+#endif
 }
 
 // RFC 8200 sec 5 lets a node limit the packet that it puts together, at 1500 octets or more. One at the limit
 // completes. One octet more is abandoned in each order of arrival, with no message, and no octet of it is written.
 void test_a_packet_longer_than_the_room_is_abandoned(void)
 {
+    // This fragment ends at 65552 octets of the packet, and the low 16 bits of that length are less than the room.
+    ready();
+    g_room = 1500u;
+    feed_plain(work_a, 36u, 65504u, 0, IDEMIP_IP6_NH_UDP, 8u, 1000u, 1u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IP6_REASS_IO(work_a)->status);
     for (int turn = 0; turn < 2; turn++)
     {
-        for (size_t over = 0u; over < 2u; over++)
+        for (embed_word over = 0u; over < 2u; over++)
         {
             ready();
             g_room = 1500u;
             for (int step = 0; step < 2; step++)
             {
                 const embed_bool first = (embed_bool)(step == turn);
-                const size_t len =
+                const embed_word len =
                     first ? build_frag(addr_a_src, addr_a_dst, 36u, 0u, 1, IDEMIP_IP6_NH_UDP, 16u, 1400u)
                           : build_frag(addr_a_src, addr_a_dst, 36u, 1400u, 0, IDEMIP_IP6_NH_UDP, 0u, 44u + over);
-                feed(work_a, len, IDEMIP_IPV6_HDR_LEN + (first ? 16u : 0u), 1000u, (uint16_t)step);
+                feed(work_a, len, IDEMIP_IPV6_HDR_LEN + (first ? 16u : 0u), 1000u, (embed_u16)step);
                 TEST_ASSERT_EQUAL_INT((over != 0u && step == 1) ? IDEMIP_ERR : IDEMIP_OK,
                                       IDEMIP_IP6_REASS_IO(work_a)->status);
             }
@@ -755,9 +773,9 @@ void test_the_room_is_measured_with_the_headers_that_are_written(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_REASS_IO(work_a)->status);
     feed_plain(work_a, 37u, 8u, 0, IDEMIP_IP6_NH_NONE, 1392u, 1000u, 2u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_REASS_IO(work_a)->status);
-    const size_t len = build_frag(addr_a_src, addr_a_dst, 37u, 0u, 1, IDEMIP_IP6_NH_NONE, 1024u, 8u);
+    const embed_word len = build_frag(addr_a_src, addr_a_dst, 37u, 0u, 1, IDEMIP_IP6_NH_NONE, 1024u, 8u);
     feed(work_a, len, IDEMIP_IPV6_HDR_LEN + 1024u, 1000u, 3u);
-    for (size_t i = g_room; i < sizeof g_whole; i++)
+    for (embed_u32 i = (embed_u32)g_room; i < EMBED_SIZEOF(g_whole); i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(WHOLE_MARK, g_whole[i], "a write went past the room of the caller");
     }
@@ -769,9 +787,9 @@ void test_the_room_is_measured_with_the_headers_that_are_written(void)
 void test_an_input_with_no_buffer_is_refused(void)
 {
     ready();
-    const size_t len = build_frag(addr_a_src, addr_a_dst, 38u, 0u, 1, IDEMIP_IP6_NH_UDP, 0u, 8u);
-    IDEMIP_IP6_REASS_IO(work_a)->input_args =
-        (Ip6ReassInputArgs){.pkt = pkt, .len = len, .frag_hdr = IDEMIP_IPV6_HDR_LEN, .whole = NULL, .whole_cap = 1500u};
+    const embed_word len = build_frag(addr_a_src, addr_a_dst, 38u, 0u, 1, IDEMIP_IP6_NH_UDP, 0u, 8u);
+    IDEMIP_IP6_REASS_IO(work_a)->input_args = (Ip6ReassInputArgs){
+        .pkt = pkt, .len = len, .frag_hdr = IDEMIP_IPV6_HDR_LEN, .whole = EMBED_NULL, .whole_cap = 1500u};
     Ip6Reass.input(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IP6_REASS_IO(work_a)->status);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, reclaim_one(work_a), "a refused fragment stayed pinned");
@@ -781,9 +799,10 @@ void test_an_input_with_no_buffer_is_refused(void)
 // exactly 65520 and reassemble, so the refusal above is the total and not the shape.
 void test_a_completed_packet_at_the_payload_field_is_taken(void)
 {
+#if EMBED_WORD_BITS > 16
     ready();
     feed_plain(work_a, 35u, 65504u, 0, IDEMIP_IP6_NH_UDP, 8u, 1000u, 1u);
-    size_t len = build_frag(addr_a_src, addr_a_dst, 35u, 0u, 1, IDEMIP_IP6_NH_UDP, 8u, 65496u);
+    embed_word len = build_frag(addr_a_src, addr_a_dst, 35u, 0u, 1, IDEMIP_IP6_NH_UDP, 8u, 65496u);
     feed(work_a, len, IDEMIP_IPV6_HDR_LEN + 8u, 1001u, 2u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_REASS_IO(work_a)->status);
     feed_plain(work_a, 35u, 65496u, 1, IDEMIP_IP6_NH_UDP, 8u, 1002u, 3u);
@@ -791,6 +810,9 @@ void test_a_completed_packet_at_the_payload_field_is_taken(void)
     TEST_ASSERT_TRUE(IDEMIP_IP6_REASS_IO(work_a)->complete);
     TEST_ASSERT_EQUAL_UINT16(65520u, IDEMIP_IP6_REASS_IO(work_a)->total_len);
     check_whole(8u, IDEMIP_IP6_NH_UDP, 65512u);
+#else
+    TEST_IGNORE_MESSAGE("no room of a word of 16 bits has the length of this packet");
+#endif
 }
 
 // sec 4.5: "If the first fragment does not include all headers through an Upper-Layer header, then
@@ -814,7 +836,7 @@ void test_a_first_fragment_without_its_upper_layer_header_is_a_header_chain_prob
 void test_a_first_fragment_whose_chain_runs_off_the_end_is_a_header_chain_problem(void)
 {
     ready();
-    size_t len = build_frag(addr_a_src, addr_a_dst, 15u, 0u, 1, IDEMIP_IP6_NH_DSTOPTS, 0u, 8u);
+    embed_word len = build_frag(addr_a_src, addr_a_dst, 15u, 0u, 1, IDEMIP_IP6_NH_DSTOPTS, 0u, 8u);
     pkt[IDEMIP_IPV6_HDR_LEN + IDEMIP_IP6_FRAG_HDR_LEN + IDEMIP_IP6_EXT_OFF_NEXT_HDR] = IDEMIP_IP6_NH_TCP;
     pkt[IDEMIP_IPV6_HDR_LEN + IDEMIP_IP6_FRAG_HDR_LEN + IDEMIP_IP6_EXT_OFF_LEN] = 3u; // 32 octets
     feed(work_a, len, IDEMIP_IPV6_HDR_LEN, 1000u, 1u);
@@ -845,9 +867,13 @@ void test_a_later_fragment_needs_no_upper_layer_header(void)
 // The places of this unit have 16 bits. A caller can have a longer buffer, and a header past them is no fragment.
 void test_a_fragment_header_past_the_places_of_the_unit_is_refused(void)
 {
+#if EMBED_WORD_BITS > 16
     ready();
     feed(work_a, 70000u, 0xFFF8u, 0u, 1u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IP6_REASS_IO(work_a)->status);
+#else
+    TEST_IGNORE_MESSAGE("a word of 16 bits has no such length");
+#endif
 }
 
 // sec 4.5: "If any of the fragments being reassembled overlap with any other fragments being
@@ -864,7 +890,7 @@ void test_overlapping_fragments_abandon_the_packet(void)
     ready();
     feed_plain(work_a, 18u, 0u, 1, IDEMIP_IP6_NH_UDP, 16u, 1000u, 1u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_REASS_IO(work_a)->status);
-    uint8_t d = IDEMIP_IP6_REASS_IO(work_a)->datagram;
+    embed_u8 d = IDEMIP_IP6_REASS_IO(work_a)->datagram;
     feed_plain(work_a, 18u, 8u, 0, IDEMIP_IP6_NH_UDP, 16u, 1001u, 2u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IP6_REASS_IO(work_a)->status);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_REASS_ERR_OVERLAP, IDEMIP_IP6_REASS_IO(work_a)->err);
@@ -892,7 +918,7 @@ void test_a_last_fragment_does_not_complete_a_packet_with_data_beyond_it(void)
     // 1000..1096, so the hole list becomes [0, 999] and [1096, infinity).
     feed_plain(work_a, 40u, 1000u, 1, IDEMIP_IP6_NH_UDP, 96u, 1000u, 1u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_REASS_IO(work_a)->status);
-    uint8_t d = IDEMIP_IP6_REASS_IO(work_a)->datagram;
+    embed_u8 d = IDEMIP_IP6_REASS_IO(work_a)->datagram;
 
     // 0..8, so the first hole becomes [8, 999] - finite, because 1000..1096 cut it.
     feed_plain(work_a, 40u, 0u, 1, IDEMIP_IP6_NH_UDP, 8u, 1001u, 2u);
@@ -958,7 +984,7 @@ void test_an_atomic_fragment_is_processed_independently_of_a_reassembly_it_match
     feed_plain(work_a, 44u, 0u, 1, IDEMIP_IP6_NH_UDP, 1000u, 1000u, 1u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_REASS_IO(work_a)->status);
     TEST_ASSERT_FALSE(IDEMIP_IP6_REASS_IO(work_a)->complete);
-    uint8_t held = IDEMIP_IP6_REASS_IO(work_a)->datagram;
+    embed_u8 held = IDEMIP_IP6_REASS_IO(work_a)->datagram;
 
     // The same {src, dst, ident}, offset zero, M zero: a whole datagram of its own.
     feed_plain(work_a, 44u, 0u, 0, IDEMIP_IP6_NH_UDP, 8u, 1001u, 2u);
@@ -1021,25 +1047,25 @@ void test_an_abandoned_packet_takes_no_more_fragments(void)
 void test_a_packet_that_is_given_up_keeps_no_hole(void)
 {
     ready();
-    for (uint32_t round = 0u; round < IDEMIP_IP6_REASS_DATAGRAMS - 1u; round++)
+    for (embed_u32 round = 0u; round < IDEMIP_IP6_REASS_DATAGRAMS - 1u; round++)
     {
-        for (uint32_t i = 0u; i < IDEMIP_IP6_REASS_FRAGS; i++)
+        for (embed_u32 i = 0u; i < IDEMIP_IP6_REASS_FRAGS; i++)
         {
-            feed_plain(work_a, 500u + round, (uint16_t)(8u + i * 16u), 1, IDEMIP_IP6_NH_UDP, 8u, 1000u, (uint16_t)i);
+            feed_plain(work_a, 500u + round, (embed_u16)(8u + i * 16u), 1, IDEMIP_IP6_NH_UDP, 8u, 1000u, (embed_u16)i);
             TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_IP6_REASS_IO(work_a)->status, "a fragment found no hole");
         }
         // Octets 8 to 23, of which the row holds the first half.
         feed_plain(work_a, 500u + round, 8u, 1, IDEMIP_IP6_NH_UDP, 16u, 1000u, 90u);
         TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_REASS_ERR_OVERLAP, IDEMIP_IP6_REASS_IO(work_a)->err);
-        for (uint32_t i = 0u; i < IDEMIP_IP6_REASS_FRAGS; i++)
+        for (embed_u32 i = 0u; i < IDEMIP_IP6_REASS_FRAGS; i++)
         {
             TEST_ASSERT_EQUAL_INT(IDEMIP_OK, reclaim_one(work_a));
         }
         TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, reclaim_one(work_a));
     }
-    for (uint32_t i = 0u; i < IDEMIP_IP6_REASS_FRAGS; i++)
+    for (embed_u32 i = 0u; i < IDEMIP_IP6_REASS_FRAGS; i++)
     {
-        feed_plain(work_a, 600u, (uint16_t)(8u + i * 16u), 1, IDEMIP_IP6_NH_UDP, 8u, 1000u, (uint16_t)i);
+        feed_plain(work_a, 600u, (embed_u16)(8u + i * 16u), 1, IDEMIP_IP6_NH_UDP, 8u, 1000u, (embed_u16)i);
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_IP6_REASS_IO(work_a)->status, "a fragment found no hole");
     }
 }
@@ -1070,7 +1096,7 @@ void test_an_exact_duplicate_is_dropped_and_the_packet_kept(void)
 {
     ready();
     feed_plain(work_a, 21u, 0u, 1, IDEMIP_IP6_NH_UDP, 8u, 1000u, 1u);
-    uint8_t d = IDEMIP_IP6_REASS_IO(work_a)->datagram;
+    embed_u8 d = IDEMIP_IP6_REASS_IO(work_a)->datagram;
     feed_plain(work_a, 21u, 0u, 1, IDEMIP_IP6_NH_UDP, 8u, 1001u, 2u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IP6_REASS_IO(work_a)->status);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_REASS_ERR_NONE, IDEMIP_IP6_REASS_IO(work_a)->err);
@@ -1100,7 +1126,7 @@ void test_a_different_identification_is_a_different_packet(void)
 {
     ready();
     feed_plain(work_a, 23u, 0u, 1, IDEMIP_IP6_NH_UDP, 8u, 1000u, 1u);
-    uint8_t d = IDEMIP_IP6_REASS_IO(work_a)->datagram;
+    embed_u8 d = IDEMIP_IP6_REASS_IO(work_a)->datagram;
     feed_plain(work_a, 24u, 8u, 0, IDEMIP_IP6_NH_UDP, 8u, 1001u, 2u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_REASS_IO(work_a)->status);
     TEST_ASSERT_NOT_EQUAL_UINT8(d, IDEMIP_IP6_REASS_IO(work_a)->datagram);
@@ -1111,8 +1137,8 @@ void test_a_different_source_address_is_a_different_packet(void)
 {
     ready();
     feed_plain(work_a, 25u, 0u, 1, IDEMIP_IP6_NH_UDP, 8u, 1000u, 1u);
-    uint8_t d = IDEMIP_IP6_REASS_IO(work_a)->datagram;
-    size_t len = build_frag(addr_b_src, addr_a_dst, 25u, 8u, 0, IDEMIP_IP6_NH_UDP, 0u, 8u);
+    embed_u8 d = IDEMIP_IP6_REASS_IO(work_a)->datagram;
+    embed_word len = build_frag(addr_b_src, addr_a_dst, 25u, 8u, 0, IDEMIP_IP6_NH_UDP, 0u, 8u);
     feed(work_a, len, IDEMIP_IPV6_HDR_LEN, 1001u, 2u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_REASS_IO(work_a)->status);
     TEST_ASSERT_NOT_EQUAL_UINT8(d, IDEMIP_IP6_REASS_IO(work_a)->datagram);
@@ -1123,8 +1149,8 @@ void test_a_different_destination_address_is_a_different_packet(void)
 {
     ready();
     feed_plain(work_a, 26u, 0u, 1, IDEMIP_IP6_NH_UDP, 8u, 1000u, 1u);
-    uint8_t d = IDEMIP_IP6_REASS_IO(work_a)->datagram;
-    size_t len = build_frag(addr_a_src, addr_b_src, 26u, 8u, 0, IDEMIP_IP6_NH_UDP, 0u, 8u);
+    embed_u8 d = IDEMIP_IP6_REASS_IO(work_a)->datagram;
+    embed_word len = build_frag(addr_a_src, addr_b_src, 26u, 8u, 0, IDEMIP_IP6_NH_UDP, 0u, 8u);
     feed(work_a, len, IDEMIP_IPV6_HDR_LEN, 1001u, 2u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_REASS_IO(work_a)->status);
     TEST_ASSERT_NOT_EQUAL_UINT8(d, IDEMIP_IP6_REASS_IO(work_a)->datagram);
@@ -1139,7 +1165,7 @@ void test_a_completed_packet_takes_no_more_fragments(void)
     ready();
     feed_plain(work_a, 27u, 0u, 0, IDEMIP_IP6_NH_UDP, 8u, 1000u, 1u);
     TEST_ASSERT_TRUE(IDEMIP_IP6_REASS_IO(work_a)->complete);
-    uint8_t d = IDEMIP_IP6_REASS_IO(work_a)->datagram;
+    embed_u8 d = IDEMIP_IP6_REASS_IO(work_a)->datagram;
     feed_plain(work_a, 27u, 8u, 1, IDEMIP_IP6_NH_UDP, 8u, 1001u, 2u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_REASS_IO(work_a)->status);
     TEST_ASSERT_NOT_EQUAL_UINT8(d, IDEMIP_IP6_REASS_IO(work_a)->datagram);
@@ -1158,11 +1184,11 @@ void test_the_whole_packet_and_its_descriptors_are_in_offset_order(void)
     feed_plain(work_a, 28u, 8u, 1, IDEMIP_IP6_NH_UDP, 8u, 1002u, 0x22u);
     TEST_ASSERT_TRUE(IDEMIP_IP6_REASS_IO(work_a)->complete);
     check_whole(0u, IDEMIP_IP6_NH_UDP, 21u);
-    const uint8_t d = IDEMIP_IP6_REASS_IO(work_a)->datagram;
+    const embed_u8 d = IDEMIP_IP6_REASS_IO(work_a)->datagram;
 
-    static const uint16_t descs[3] = {0x11u, 0x22u, 0x33u};
-    static const uint16_t lens[3] = {8u, 8u, 5u};
-    for (size_t i = 0u; i < 3u; i++)
+    static const embed_u16 descs[3] = {0x11u, 0x22u, 0x33u};
+    static const embed_u16 lens[3] = {8u, 8u, 5u};
+    for (embed_word i = 0u; i < 3u; i++)
     {
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, reclaim_one(work_a));
         TEST_ASSERT_EQUAL_HEX16(descs[i], IDEMIP_IP6_REASS_IO(work_a)->desc);
@@ -1180,7 +1206,7 @@ void test_the_whole_packet_has_the_headers_of_the_first_fragment(void)
 {
     ready();
     feed_plain(work_a, 30u, 8u, 0, IDEMIP_IP6_NH_TCP, 8u, 1000u, 1u);
-    const size_t len = build_frag(addr_a_src, addr_a_dst, 30u, 0u, 1, IDEMIP_IP6_NH_UDP, 16u, 8u);
+    const embed_word len = build_frag(addr_a_src, addr_a_dst, 30u, 0u, 1, IDEMIP_IP6_NH_UDP, 16u, 8u);
     pkt[IDEMIP_IP6_OFF_NEXT_HDR] = IDEMIP_IP6_NH_HOPOPT;
     pkt[IDEMIP_IPV6_HDR_LEN + IDEMIP_IP6_EXT_OFF_NEXT_HDR] = IDEMIP_IP6_NH_DSTOPTS;
     pkt[IDEMIP_IPV6_HDR_LEN + IDEMIP_IP6_EXT_OFF_LEN] = 0u;
@@ -1198,7 +1224,7 @@ void test_the_whole_packet_has_the_headers_of_the_first_fragment(void)
 void test_completed_packets_give_their_entries_back(void)
 {
     ready();
-    for (uint32_t round = 0; round < 4u; round++)
+    for (embed_u32 round = 0; round < 4u; round++)
     {
         feed_plain(work_a, 40u + round, 0u, 1, IDEMIP_IP6_NH_UDP, 8u, 1000u, 1u);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_REASS_IO(work_a)->status);
@@ -1206,7 +1232,7 @@ void test_completed_packets_give_their_entries_back(void)
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_REASS_IO(work_a)->status);
         feed_plain(work_a, 40u + round, 8u, 1, IDEMIP_IP6_NH_UDP, 8u, 1002u, 3u);
         TEST_ASSERT_TRUE(IDEMIP_IP6_REASS_IO(work_a)->complete);
-        for (uint32_t i = 0u; i < 3u; i++)
+        for (embed_u32 i = 0u; i < 3u; i++)
         {
             TEST_ASSERT_EQUAL_INT(IDEMIP_OK, reclaim_one(work_a));
         }
@@ -1225,7 +1251,7 @@ void test_a_timed_out_packet_with_its_first_fragment_is_answered_with_time_excee
     ready();
     feed_plain(work_a, 50u, 16u, 1, IDEMIP_IP6_NH_UDP, 8u, 1000u, 8u);
     feed_plain(work_a, 50u, 0u, 1, IDEMIP_IP6_NH_UDP, 8u, 1000u, 9u);
-    uint8_t d = IDEMIP_IP6_REASS_IO(work_a)->datagram;
+    embed_u8 d = IDEMIP_IP6_REASS_IO(work_a)->datagram;
     tick_at(work_a, 1000u + IDEMIP_IP6_REASS_MAXAGE_MS);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_REASS_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT8(d, IDEMIP_IP6_REASS_IO(work_a)->datagram);
@@ -1272,7 +1298,7 @@ void test_a_timed_out_packet_without_its_first_fragment_owes_no_icmp(void)
 {
     ready();
     feed_plain(work_a, 53u, 8u, 1, IDEMIP_IP6_NH_UDP, 8u, 1000u, 1u);
-    uint8_t d = IDEMIP_IP6_REASS_IO(work_a)->datagram;
+    embed_u8 d = IDEMIP_IP6_REASS_IO(work_a)->datagram;
     tick_at(work_a, 1000u + IDEMIP_IP6_REASS_MAXAGE_MS);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_REASS_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT8(d, IDEMIP_IP6_REASS_IO(work_a)->datagram);
@@ -1304,7 +1330,7 @@ void test_a_payload_length_short_of_the_fragment_header_is_refused(void)
 {
     ready();
     // Eight octets of per-fragment Destination Options ahead of the Fragment header.
-    size_t len = build_frag(addr_a_src, addr_a_dst, 56u, 0u, 1, IDEMIP_IP6_NH_UDP, 8u, 8u);
+    embed_word len = build_frag(addr_a_src, addr_a_dst, 56u, 0u, 1, IDEMIP_IP6_NH_UDP, 8u, 8u);
     // The Payload Length is 8 + 8 + 8; eight is short of the options and the header together.
     idemip_ip6_set_payload_len(pkt, 8u);
     feed(work_a, len, IDEMIP_IPV6_HDR_LEN + 8u, 1000u, 1u);
@@ -1319,7 +1345,7 @@ void test_a_timed_out_packet_takes_no_more_fragments(void)
 {
     ready();
     feed_plain(work_a, 54u, 0u, 1, IDEMIP_IP6_NH_UDP, 8u, 1000u, 1u);
-    uint8_t d = IDEMIP_IP6_REASS_IO(work_a)->datagram;
+    embed_u8 d = IDEMIP_IP6_REASS_IO(work_a)->datagram;
     tick_at(work_a, 1000u + IDEMIP_IP6_REASS_MAXAGE_MS);
     feed_plain(work_a, 54u, 8u, 0, IDEMIP_IP6_NH_UDP, 8u, 61001u, 2u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_REASS_IO(work_a)->status);
@@ -1334,7 +1360,7 @@ void test_a_sweep_names_each_expired_packet_in_turn(void)
     feed_plain(work_a, 61u, 0u, 1, IDEMIP_IP6_NH_UDP, 8u, 1000u, 1u);
     feed_plain(work_a, 62u, 0u, 1, IDEMIP_IP6_NH_UDP, 8u, 1000u, 2u);
     feed_plain(work_a, 63u, 0u, 1, IDEMIP_IP6_NH_UDP, 8u, 1000u, 3u);
-    for (uint8_t i = 0u; i < 3u; i++)
+    for (embed_u8 i = 0u; i < 3u; i++)
     {
         tick_at(work_a, 1000u + IDEMIP_IP6_REASS_MAXAGE_MS);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_REASS_IO(work_a)->status);
@@ -1343,7 +1369,7 @@ void test_a_sweep_names_each_expired_packet_in_turn(void)
     }
     tick_at(work_a, 1000u + IDEMIP_IP6_REASS_MAXAGE_MS);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_IP6_REASS_IO(work_a)->status);
-    for (uint8_t i = 0u; i < 3u; i++)
+    for (embed_u8 i = 0u; i < 3u; i++)
     {
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, reclaim_one(work_a));
         TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IP6_REASS_IO(work_a)->timed_out, "each packet owes a Time Exceeded of its own");
@@ -1356,7 +1382,7 @@ void test_a_sweep_names_each_expired_packet_in_turn(void)
 void test_the_bound_holds_across_a_clock_wrap(void)
 {
     ready();
-    uint32_t first = 0xFFFFFFFFu - 1000u; // the deadline lands 59000 ms past the wrap
+    embed_u32 first = 0xFFFFFFFFu - 1000u; // the deadline lands 59000 ms past the wrap
     feed_plain(work_a, 55u, 0u, 1, IDEMIP_IP6_NH_UDP, 8u, first, 1u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_REASS_IO(work_a)->status);
     tick_at(work_a, first + IDEMIP_IP6_REASS_MAXAGE_MS - 1u);
@@ -1386,9 +1412,9 @@ void test_a_full_datagram_table_reports_busy(void)
         TEST_IGNORE_MESSAGE("the build holds fewer fragments than the case needs");
     }
     ready();
-    for (uint32_t i = 0; i < IDEMIP_IP6_REASS_DATAGRAMS; i++)
+    for (embed_u32 i = 0; i < IDEMIP_IP6_REASS_DATAGRAMS; i++)
     {
-        feed_plain(work_a, 100u + i, 0u, 1, IDEMIP_IP6_NH_UDP, 8u, 1000u, (uint16_t)i);
+        feed_plain(work_a, 100u + i, 0u, 1, IDEMIP_IP6_NH_UDP, 8u, 1000u, (embed_u16)i);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_REASS_IO(work_a)->status);
     }
     feed_plain(work_a, 200u, 0u, 1, IDEMIP_IP6_NH_UDP, 8u, 1000u, 99u);
@@ -1400,9 +1426,9 @@ void test_a_full_datagram_table_reports_busy(void)
 void test_a_busy_fragment_lands_after_a_reclaim(void)
 {
     ready();
-    for (uint32_t i = 0; i < IDEMIP_IP6_REASS_DATAGRAMS; i++)
+    for (embed_u32 i = 0; i < IDEMIP_IP6_REASS_DATAGRAMS; i++)
     {
-        feed_plain(work_a, 100u + i, 0u, 1, IDEMIP_IP6_NH_UDP, 8u, 1000u, (uint16_t)i);
+        feed_plain(work_a, 100u + i, 0u, 1, IDEMIP_IP6_NH_UDP, 8u, 1000u, (embed_u16)i);
     }
     feed_plain(work_a, 200u, 0u, 1, IDEMIP_IP6_NH_UDP, 8u, 1000u, 99u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_IP6_REASS_IO(work_a)->status);
@@ -1417,13 +1443,13 @@ void test_a_busy_fragment_lands_after_a_reclaim(void)
 void test_a_full_fragment_table_reports_busy(void)
 {
     ready();
-    for (uint32_t i = 0; i < IDEMIP_IP6_REASS_FRAGS; i++)
+    for (embed_u32 i = 0; i < IDEMIP_IP6_REASS_FRAGS; i++)
     {
-        feed_plain(work_a, 300u, (uint16_t)(i * 8u), 1, IDEMIP_IP6_NH_UDP, 8u, 1000u, (uint16_t)i);
+        feed_plain(work_a, 300u, (embed_u16)(i * 8u), 1, IDEMIP_IP6_NH_UDP, 8u, 1000u, (embed_u16)i);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_REASS_IO(work_a)->status);
     }
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP6_REASS_FRAGS, IDEMIP_IP6_REASS_IO(work_a)->frag_count);
-    feed_plain(work_a, 300u, (uint16_t)(IDEMIP_IP6_REASS_FRAGS * 8u), 0, IDEMIP_IP6_NH_UDP, 8u, 1000u, 77u);
+    feed_plain(work_a, 300u, (embed_u16)(IDEMIP_IP6_REASS_FRAGS * 8u), 0, IDEMIP_IP6_NH_UDP, 8u, 1000u, 77u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_IP6_REASS_IO(work_a)->status);
 }
 
@@ -1437,21 +1463,21 @@ void test_a_busy_input_leaks_no_fragment_entry(void)
         TEST_IGNORE_MESSAGE("the build holds fewer fragments than the case needs");
     }
     ready();
-    for (uint32_t i = 0; i < IDEMIP_IP6_REASS_DATAGRAMS; i++)
+    for (embed_u32 i = 0; i < IDEMIP_IP6_REASS_DATAGRAMS; i++)
     {
-        feed_plain(work_a, 100u + i, 0u, 1, IDEMIP_IP6_NH_UDP, 8u, 1000u, (uint16_t)i);
+        feed_plain(work_a, 100u + i, 0u, 1, IDEMIP_IP6_NH_UDP, 8u, 1000u, (embed_u16)i);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_REASS_IO(work_a)->status);
     }
-    for (uint32_t i = 0; i < 4u; i++)
+    for (embed_u32 i = 0; i < 4u; i++)
     {
         feed_plain(work_a, 400u + i, 0u, 1, IDEMIP_IP6_NH_UDP, 8u, 1000u, 88u);
         TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_IP6_REASS_IO(work_a)->status);
     }
     tick_at(work_a, 1000u + IDEMIP_IP6_REASS_MAXAGE_MS);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, reclaim_one(work_a));
-    for (uint32_t i = 1u; i <= 4u; i++)
+    for (embed_u32 i = 1u; i <= 4u; i++)
     {
-        feed_plain(work_a, 101u, (uint16_t)(i * 8u), 1, IDEMIP_IP6_NH_UDP, 8u, 1000u, (uint16_t)i);
+        feed_plain(work_a, 101u, (embed_u16)(i * 8u), 1, IDEMIP_IP6_NH_UDP, 8u, 1000u, (embed_u16)i);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_REASS_IO(work_a)->status);
     }
     TEST_ASSERT_EQUAL_UINT8(5u, IDEMIP_IP6_REASS_IO(work_a)->frag_count);
@@ -1464,8 +1490,8 @@ void test_a_busy_input_leaks_no_fragment_entry(void)
 void test_a_fragment_header_outside_the_packet_is_refused(void)
 {
     ready();
-    size_t len = build_frag(addr_a_src, addr_a_dst, 60u, 0u, 1, IDEMIP_IP6_NH_UDP, 0u, 8u);
-    feed(work_a, len, len - 4u, 1000u, 1u);
+    embed_word len = build_frag(addr_a_src, addr_a_dst, 60u, 0u, 1, IDEMIP_IP6_NH_UDP, 0u, 8u);
+    feed(work_a, len, (embed_word)(len - 4u), 1000u, 1u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IP6_REASS_IO(work_a)->status);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_REASS_ERR_NONE, IDEMIP_IP6_REASS_IO(work_a)->err);
     feed(work_a, len, IDEMIP_IPV6_HDR_LEN - 8u, 1000u, 1u);
@@ -1477,8 +1503,8 @@ void test_a_fragment_header_outside_the_packet_is_refused(void)
 void test_a_payload_length_past_the_buffer_is_refused(void)
 {
     ready();
-    size_t len = build_frag(addr_a_src, addr_a_dst, 61u, 0u, 1, IDEMIP_IP6_NH_UDP, 0u, 8u);
-    idemip_ip6_set_payload_len(pkt, (uint16_t)(len - IDEMIP_IPV6_HDR_LEN + 8u));
+    embed_word len = build_frag(addr_a_src, addr_a_dst, 61u, 0u, 1, IDEMIP_IP6_NH_UDP, 0u, 8u);
+    idemip_ip6_set_payload_len(pkt, (embed_u16)(len - IDEMIP_IPV6_HDR_LEN + 8u));
     feed(work_a, len, IDEMIP_IPV6_HDR_LEN, 1000u, 1u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IP6_REASS_IO(work_a)->status);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_REASS_ERR_NONE, IDEMIP_IP6_REASS_IO(work_a)->err);
@@ -1488,7 +1514,7 @@ void test_a_payload_length_past_the_buffer_is_refused(void)
 void test_a_packet_shorter_than_the_fixed_header_is_refused(void)
 {
     ready();
-    size_t len = build_frag(addr_a_src, addr_a_dst, 62u, 0u, 1, IDEMIP_IP6_NH_UDP, 0u, 8u);
+    embed_word len = build_frag(addr_a_src, addr_a_dst, 62u, 0u, 1, IDEMIP_IP6_NH_UDP, 0u, 8u);
     (void)len;
     feed(work_a, IDEMIP_IPV6_HDR_LEN - 1u, IDEMIP_IPV6_HDR_LEN, 1000u, 1u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IP6_REASS_IO(work_a)->status);
@@ -1498,7 +1524,7 @@ void test_a_packet_shorter_than_the_fixed_header_is_refused(void)
 void test_a_null_packet_is_refused(void)
 {
     ready();
-    IDEMIP_IP6_REASS_IO(work_a)->input_args.pkt = NULL;
+    IDEMIP_IP6_REASS_IO(work_a)->input_args.pkt = EMBED_NULL;
     IDEMIP_IP6_REASS_IO(work_a)->input_args.len = 64u;
     IDEMIP_IP6_REASS_IO(work_a)->input_args.frag_hdr = IDEMIP_IPV6_HDR_LEN;
     Ip6Reass.input(work_a);
@@ -1517,7 +1543,7 @@ void test_two_borrows_reassemble_independently(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_REASS_IO(work_a)->status);
     TEST_ASSERT_FALSE(IDEMIP_IP6_REASS_IO(work_a)->complete);
 
-    size_t len = build_frag(addr_a_src, addr_a_dst, 70u, 8u, 0, IDEMIP_IP6_NH_UDP, 0u, 8u);
+    embed_word len = build_frag(addr_a_src, addr_a_dst, 70u, 8u, 0, IDEMIP_IP6_NH_UDP, 0u, 8u);
     feed(work_b, len, IDEMIP_IPV6_HDR_LEN, 1000u, 2u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_REASS_IO(work_b)->status);
     TEST_ASSERT_FALSE(IDEMIP_IP6_REASS_IO(work_b)->complete);
@@ -1533,12 +1559,12 @@ void test_two_borrows_reassemble_independently(void)
 // --- the ECN field, RFC 3168 sec 5.3 -------------------------------------------
 
 // Eight octets at @p off, whose Traffic Class has a DSCP and this ECN codepoint.
-static void feed_ecn(uint16_t off, int more, uint8_t ecn, uint16_t desc)
+static void feed_ecn(embed_u16 off, int more, embed_u8 ecn, embed_u16 desc)
 {
-    const uint8_t octet = (uint8_t)(0xB8u | ecn);
-    const size_t len = build_frag(addr_a_src, addr_a_dst, 90u, off, more, IDEMIP_IP6_NH_UDP, 0u, 8u);
-    pkt[0] = (uint8_t)(0x60u | (octet >> 4));
-    pkt[1] = (uint8_t)(octet << 4);
+    const embed_u8 octet = (embed_u8)(0xB8u | ecn);
+    const embed_word len = build_frag(addr_a_src, addr_a_dst, 90u, off, more, IDEMIP_IP6_NH_UDP, 0u, 8u);
+    pkt[0] = (embed_u8)(0x60u | (octet >> 4));
+    pkt[1] = (embed_u8)(octet << 4);
     feed(work_a, len, IDEMIP_IPV6_HDR_LEN, 1000u, desc);
 }
 
@@ -1556,10 +1582,10 @@ static void feed_ecn(uint16_t off, int more, uint8_t ecn, uint16_t desc)
 void test_rfc3168_the_ecn_field_of_two_fragments(void)
 {
     const Ip6ReassIo *const io = IDEMIP_IP6_REASS_IO(work_a);
-    for (uint8_t both = 0u; both < 32u; both++)
+    for (embed_u8 both = 0u; both < 32u; both++)
     {
-        const uint8_t first = both & IDEMIP_ECN_MASK;
-        const uint8_t last = (uint8_t)(both >> 2) & IDEMIP_ECN_MASK;
+        const embed_u8 first = both & IDEMIP_ECN_MASK;
+        const embed_u8 last = (embed_u8)(both >> 2) & IDEMIP_ECN_MASK;
         const embed_bool swapped = (embed_bool)(both >= 16u);
         const embed_bool ce = (embed_bool)(first == IDEMIP_ECN_CE || last == IDEMIP_ECN_CE);
         const embed_bool plain = (embed_bool)(first == IDEMIP_ECN_NOT_ECT || last == IDEMIP_ECN_NOT_ECT);
@@ -1608,7 +1634,7 @@ void test_rfc3168_only_a_held_fragment_counts(void)
     TEST_ASSERT_EQUAL_HEX8(0xB8u | IDEMIP_ECN_CE, idemip_ip6_traffic_class(g_whole));
 }
 
-static uint32_t wait_at(uint32_t now_ms)
+static embed_u32 wait_at(embed_u32 now_ms)
 {
     IDEMIP_IP6_REASS_IO(work_a)->tick_args.now_ms = now_ms;
     Ip6Reass.wait(work_a);
@@ -1620,14 +1646,14 @@ static uint32_t wait_at(uint32_t now_ms)
 // names that millisecond. The descriptors of an ended packet are due back at once.
 void test_the_wait_reaches_the_end_of_a_packet(void)
 {
-    Ip6Reass.wait(NULL);
+    Ip6Reass.wait(EMBED_NULL);
     Ip6Reass.wait(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_IP6_REASS_IO(work_a)->status, "no clear ran");
     ready();
     TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, wait_at(0u));
     feed_ecn(0u, 1, IDEMIP_ECN_ECT0, 1u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_REASS_IO(work_a)->status);
-    const uint32_t start = IDEMIP_IP6_REASS_IO(work_a)->input_args.now_ms;
+    const embed_u32 start = IDEMIP_IP6_REASS_IO(work_a)->input_args.now_ms;
     TEST_ASSERT_EQUAL_UINT32(60000u, wait_at(start));
     tick_at(work_a, start + 59999u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_IP6_REASS_IO(work_a)->status);

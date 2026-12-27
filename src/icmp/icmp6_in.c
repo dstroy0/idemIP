@@ -27,14 +27,14 @@ EMBED_BEGIN_DECLS
 // of the burst, and the millisecond the next token lands at.
 typedef struct
 {
-    uint32_t ready;
-    uint32_t refill_ms;
-    uint8_t tokens;
+    embed_u32 ready;
+    embed_u32 refill_ms;
+    embed_u8 tokens;
 } Icmp6InCtx;
 
 // Where this unit's context sits, as a compile-time fact: on the alignment, and inside what
 // holds it. common.h's IDEMIP_ASSERT_REGION states both.
-IDEMIP_ASSERT_REGION(IDEMIP_ICMP6_IN_OFF_CTX, sizeof(Icmp6InCtx), IDEMIP_ICMP6_IN_BORROW, "icmp6_in's context");
+IDEMIP_ASSERT_REGION(IDEMIP_ICMP6_IN_OFF_CTX, EMBED_SIZEOF(Icmp6InCtx), IDEMIP_ICMP6_IN_BORROW, "icmp6_in's context");
 
 // The mark clear leaves.
 #define ICMP6_IN_READY 0x49434D36u
@@ -42,7 +42,7 @@ IDEMIP_ASSERT_REGION(IDEMIP_ICMP6_IN_OFF_CTX, sizeof(Icmp6InCtx), IDEMIP_ICMP6_I
 // The caller's borrow, split: the operand block, then the context. icmp6_in.h publishes the offsets;
 // the assert below proves the span covers them before anything runs.
 EMBED_STATIC_ASSERT(
-    IDEMIP_ICMP6_IN_OFF_CTX + sizeof(Icmp6InCtx) <= IDEMIP_ICMP6_IN_BORROW,
+    IDEMIP_ICMP6_IN_OFF_CTX + EMBED_SIZEOF(Icmp6InCtx) <= IDEMIP_ICMP6_IN_BORROW,
     "IDEMIP_ICMP6_IN_BORROW is short of the operand block and the context - raise it in idemip_config.h");
 
 // The regions, at their offsets in the caller's borrow.
@@ -55,13 +55,13 @@ EMBED_STATIC_ASSERT(
 // multicast address."
 #define ICMP6_IN_MULTICAST_TAG 0xFFu
 
-static embed_bool icmp6_in_is_multicast(const uint8_t *addr)
+static embed_bool icmp6_in_is_multicast(const embed_u8 *addr)
 {
     return (addr[0] == ICMP6_IN_MULTICAST_TAG) ? EMBED_TRUE : EMBED_FALSE;
 }
 
 // RFC 4291 sec 2.5.2: "The address 0:0:0:0:0:0:0:0 is called the unspecified address."
-static embed_bool icmp6_in_is_unspecified(const uint8_t *addr)
+static embed_bool icmp6_in_is_unspecified(const embed_u8 *addr)
 {
     return idemip_bytes_zero(addr, IDEMIP_IP6_ADDR_LEN);
 }
@@ -70,10 +70,10 @@ static embed_bool icmp6_in_is_unspecified(const uint8_t *addr)
 
 // RFC 4443 sec 2.3 sums the message and the RFC 8200 sec 8.1 pseudo-header, and RFC 1071 sec 1 makes
 // a span carrying its own checksum sum to all ones, so the verify is that sum against zero.
-static embed_bool icmp6_in_cksum_ok(const uint8_t *p, const uint8_t *m, size_t len)
+static embed_bool icmp6_in_cksum_ok(const embed_u8 *p, const embed_u8 *m, embed_word len)
 {
-    uint32_t sum =
-        idemip_ip6_pseudo_accum(0u, idemip_ip6_src(p), idemip_ip6_dst(p), (uint32_t)len, IDEMIP_IP6_NH_ICMPV6);
+    embed_u32 sum =
+        idemip_ip6_pseudo_accum(0u, idemip_ip6_src(p), idemip_ip6_dst(p), (embed_u32)len, IDEMIP_IP6_NH_ICMPV6);
     return (idemip_cksum_final(idemip_cksum_accum(sum, m, len)) == 0u) ? EMBED_TRUE : EMBED_FALSE;
 }
 
@@ -84,36 +84,36 @@ static embed_bool icmp6_in_cksum_ok(const uint8_t *p, const uint8_t *m, size_t l
 // burst, as long as the long-term average is not exceeded." One token lands every
 // IDEMIP_ICMP6_ERR_TOKEN_MS, the count stops at IDEMIP_ICMP6_ERR_BUCKET, and a gap of a whole bucket
 // or more fills it in one step so the loop runs at most IDEMIP_ICMP6_ERR_BUCKET times.
-#define ICMP6_IN_BUCKET_MS ((uint32_t)IDEMIP_ICMP6_ERR_BUCKET * (uint32_t)IDEMIP_ICMP6_ERR_TOKEN_MS)
+#define ICMP6_IN_BUCKET_MS ((embed_u32)IDEMIP_ICMP6_ERR_BUCKET * (embed_u32)IDEMIP_ICMP6_ERR_TOKEN_MS)
 
 // RFC 4443 sec 2.4: "The rate-limiting parameters SHOULD be configurable."
-static void icmp6_in_refill(Icmp6InCtx *ctx, uint32_t now_ms)
+static void icmp6_in_refill(Icmp6InCtx *ctx, embed_u32 now_ms)
 {
-    if (ctx->tokens >= (uint8_t)IDEMIP_ICMP6_ERR_BUCKET)
+    if (ctx->tokens >= (embed_u8)IDEMIP_ICMP6_ERR_BUCKET)
     {
-        ctx->tokens = (uint8_t)IDEMIP_ICMP6_ERR_BUCKET;
+        ctx->tokens = (embed_u8)IDEMIP_ICMP6_ERR_BUCKET;
         ctx->refill_ms = now_ms;
         return;
     }
-    uint32_t elapsed = now_ms - ctx->refill_ms;
+    embed_u32 elapsed = now_ms - ctx->refill_ms;
     if (elapsed >= ICMP6_IN_BUCKET_MS)
     {
-        ctx->tokens = (uint8_t)IDEMIP_ICMP6_ERR_BUCKET;
+        ctx->tokens = (embed_u8)IDEMIP_ICMP6_ERR_BUCKET;
         ctx->refill_ms = now_ms;
         return;
     }
-    while (elapsed >= (uint32_t)IDEMIP_ICMP6_ERR_TOKEN_MS && ctx->tokens < (uint8_t)IDEMIP_ICMP6_ERR_BUCKET)
+    while (elapsed >= (embed_u32)IDEMIP_ICMP6_ERR_TOKEN_MS && ctx->tokens < (embed_u8)IDEMIP_ICMP6_ERR_BUCKET)
     {
-        ctx->tokens = (uint8_t)(ctx->tokens + 1u);
-        ctx->refill_ms += (uint32_t)IDEMIP_ICMP6_ERR_TOKEN_MS;
-        elapsed -= (uint32_t)IDEMIP_ICMP6_ERR_TOKEN_MS;
+        ctx->tokens = (embed_u8)(ctx->tokens + 1u);
+        ctx->refill_ms += (embed_u32)IDEMIP_ICMP6_ERR_TOKEN_MS;
+        elapsed -= (embed_u32)IDEMIP_ICMP6_ERR_TOKEN_MS;
     }
 }
 
 // RFC 4443 sec 2.4 (f): one token for one message. With none left the answer is BUSY, because the clock gives another.
 //
 // RFC 4443 sec 2.4: "an IPv6 node MUST limit the rate of ICMPv6 error messages it originates."
-static embed_bool icmp6_in_token(Icmp6InCtx *ctx, Icmp6InIo *io, uint32_t now_ms)
+static embed_bool icmp6_in_token(Icmp6InCtx *ctx, Icmp6InIo *io, embed_u32 now_ms)
 {
     icmp6_in_refill(ctx, now_ms);
     io->tokens = ctx->tokens;
@@ -123,7 +123,7 @@ static embed_bool icmp6_in_token(Icmp6InCtx *ctx, Icmp6InIo *io, uint32_t now_ms
         io->status = IDEMIP_BUSY;
         return EMBED_FALSE;
     }
-    ctx->tokens = (uint8_t)(ctx->tokens - 1u);
+    ctx->tokens = (embed_u8)(ctx->tokens - 1u);
     io->tokens = ctx->tokens;
     return EMBED_TRUE;
 }
@@ -132,7 +132,7 @@ static embed_bool icmp6_in_token(Icmp6InCtx *ctx, Icmp6InIo *io, uint32_t now_ms
 
 // The type at the head of the invoking packet's own ICMPv6 message, which (e.1) and (e.2) test. Only
 // the first fragment carries that head (RFC 8200 sec 4.5), so a later one reports none.
-static embed_bool icmp6_in_invoking_type(const uint8_t *p, size_t len, uint8_t *type)
+static embed_bool icmp6_in_invoking_type(const embed_u8 *p, embed_word len, embed_u8 *type)
 {
     const IdemIpIp6Chain c = idemip_ip6_walk(p, len);
     if (!c.ok || c.next_hdr != IDEMIP_IP6_NH_ICMPV6)
@@ -161,14 +161,14 @@ static embed_bool icmp6_in_invoking_type(const uint8_t *p, size_t len, uint8_t *
 // highest-order two bits set to 10)." The sec 3.4 Pointer "Identifies the octet offset within the
 // invoking packet where the error was detected", which for Code 2 is that Option Type octet. The
 // exceptions carry from (e.3) to (e.4) and (e.5).
-static embed_bool icmp6_in_mcast_exception(const Icmp6InErrArgs *a, size_t avail)
+static embed_bool icmp6_in_mcast_exception(const Icmp6InErrArgs *a, embed_word avail)
 {
-    if (a->type == (uint8_t)IDEMIP_ICMP6_PACKET_TOO_BIG)
+    if (a->type == (embed_u8)IDEMIP_ICMP6_PACKET_TOO_BIG)
     {
         return EMBED_TRUE;
     }
-    if (a->type == (uint8_t)IDEMIP_ICMP6_PARAMETER_PROBLEM && a->code == IDEMIP_ICMP6_PP_UNREC_OPTION &&
-        (size_t)a->word < avail && (a->invoking[a->word] & IDEMIP_IP6_OPT_ACT_MASK) == IDEMIP_IP6_OPT_ACT_DISCARD_ICMP)
+    if (a->type == (embed_u8)IDEMIP_ICMP6_PARAMETER_PROBLEM && a->code == IDEMIP_ICMP6_PP_UNREC_OPTION &&
+        a->word < avail && (a->invoking[a->word] & IDEMIP_IP6_OPT_ACT_MASK) == IDEMIP_IP6_OPT_ACT_DISCARD_ICMP)
     {
         return EMBED_TRUE;
     }
@@ -178,9 +178,9 @@ static embed_bool icmp6_in_mcast_exception(const Icmp6InErrArgs *a, size_t avail
 // The six rules of sec 2.4 (e), in the order it lists them. "NOTE: THE RESTRICTIONS UNDER (e) AND (f)
 // ABOVE TAKE PRECEDENCE OVER ANY REQUIREMENT ELSEWHERE IN THIS DOCUMENT FOR ORIGINATING ICMP ERROR
 // MESSAGES."
-static uint8_t icmp6_in_suppressed(const Icmp6InErrArgs *a, size_t avail)
+static embed_u8 icmp6_in_suppressed(const Icmp6InErrArgs *a, embed_word avail)
 {
-    uint8_t invoked = 0u;
+    embed_u8 invoked = 0u;
     if (icmp6_in_invoking_type(a->invoking, avail, &invoked))
     {
         // (e.1) "An ICMPv6 error message.", which sec 2.1 identifies "by a zero in the high-order bit"
@@ -213,7 +213,7 @@ static uint8_t icmp6_in_suppressed(const Icmp6InErrArgs *a, size_t avail)
     // (e.6) "A packet whose source address does not uniquely identify a single node -- e.g., the IPv6
     // Unspecified Address, an IPv6 multicast address, or an address known by the ICMP message
     // originator to be an IPv6 anycast address."
-    const uint8_t *src = idemip_ip6_src(a->invoking);
+    const embed_u8 *src = idemip_ip6_src(a->invoking);
     if (icmp6_in_is_unspecified(src) || icmp6_in_is_multicast(src) || a->src_anycast)
     {
         return IDEMIP_ICMP6_IN_SUPPRESS_SRC;
@@ -226,8 +226,8 @@ static uint8_t icmp6_in_suppressed(const Icmp6InErrArgs *a, size_t avail)
 // Everything a call reports, zeroed, so a refused call leaves no result of an earlier one behind.
 static void icmp6_in_result_clear(Icmp6InIo *io)
 {
-    io->src = NULL;
-    io->dst = NULL;
+    io->src = EMBED_NULL;
+    io->dst = EMBED_NULL;
     io->out_len = 0u;
     io->msg_off = 0u;
     io->msg_len = 0u;
@@ -251,13 +251,13 @@ static void icmp6_in_result_clear(Icmp6InIo *io)
 // IDEMIP_ENABLE_ICMP_MULTIPART, the RFC 4884 sec 4 length attribute of a Destination Unreachable or a
 // Time Exceeded bounds it, and an ICMP Extension Structure can follow it. RFC 4884 sec 4.6 defines no
 // extension for the other two types, "because these messages lack space for a length attribute."
-static embed_bool icmp6_in_quote_split(Icmp6InIo *io, const uint8_t *msg, size_t body_len)
+static embed_bool icmp6_in_quote_split(Icmp6InIo *io, const embed_u8 *msg, embed_word body_len)
 {
 #if IDEMIP_ENABLE_ICMP_MULTIPART
-    if (io->type == (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE || io->type == (uint8_t)IDEMIP_ICMP6_TIME_EXCEEDED)
+    if (io->type == (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE || io->type == (embed_u8)IDEMIP_ICMP6_TIME_EXCEEDED)
     {
         // Explicit cast widens the length octet to the width of the octet count.
-        const size_t field_len = (size_t)msg[IDEMIP_ICMP6_OFF_LENGTH] * IDEMIP_ICMP6_LENGTH_UNIT;
+        const embed_word field_len = (embed_word)msg[IDEMIP_ICMP6_OFF_LENGTH] * IDEMIP_ICMP6_LENGTH_UNIT;
         const IdemIpIcmpExtSplit split = icmp_ext.split(msg + IDEMIP_ICMP6_ERR_HDR_LEN, body_len, field_len);
         io->quote_len = split.quote_len;
         io->ext_len = split.ext_len;
@@ -282,31 +282,32 @@ static embed_bool icmp6_in_quote_split(Icmp6InIo *io, const uint8_t *msg, size_t
 // process can be identified"
 // RFC 4443 sec 3.4: "A node receiving this ICMPv6 message MUST notify the upper-layer process if the relevant process
 // can be identified"
-static void icmp6_in_error_arrived(Icmp6InIo *io, const uint8_t *msg, size_t msg_len)
+static void icmp6_in_error_arrived(Icmp6InIo *io, const embed_u8 *msg, embed_word msg_len)
 {
-    if (msg_len < (size_t)IDEMIP_ICMP6_ERR_HDR_LEN)
+    if (msg_len < (embed_word)IDEMIP_ICMP6_ERR_HDR_LEN)
     {
         io->bad_len = EMBED_TRUE;
-        io->act = (uint8_t)(io->act | IDEMIP_ICMP6_IN_ACT_DISCARD);
+        io->act = (embed_u8)(io->act | IDEMIP_ICMP6_IN_ACT_DISCARD);
         return;
     }
-    if (io->type == (uint8_t)IDEMIP_ICMP6_PACKET_TOO_BIG)
+    if (io->type == (embed_u8)IDEMIP_ICMP6_PACKET_TOO_BIG)
     {
         io->mtu = idemip_icmp6_mtu(msg);
     }
-    if (io->type == (uint8_t)IDEMIP_ICMP6_PARAMETER_PROBLEM)
+    if (io->type == (embed_u8)IDEMIP_ICMP6_PARAMETER_PROBLEM)
     {
         io->pointer = idemip_icmp6_pointer(msg);
     }
-    const uint8_t *body = msg + IDEMIP_ICMP6_ERR_HDR_LEN;
-    if (!icmp6_in_quote_split(io, msg, msg_len - IDEMIP_ICMP6_ERR_HDR_LEN))
+    const embed_u8 *body = msg + IDEMIP_ICMP6_ERR_HDR_LEN;
+    // Explicit cast narrows the body: the message has its header at least.
+    if (!icmp6_in_quote_split(io, msg, (embed_word)(msg_len - IDEMIP_ICMP6_ERR_HDR_LEN)))
     {
         io->bad_len = EMBED_TRUE;
-        io->act = (uint8_t)(io->act | IDEMIP_ICMP6_IN_ACT_DISCARD);
+        io->act = (embed_u8)(io->act | IDEMIP_ICMP6_IN_ACT_DISCARD);
         return;
     }
     // The walk stays inside the quote, and does not run on into an extension structure.
-    const size_t body_len = io->quote_len;
+    const embed_word body_len = io->quote_len;
     // A body shorter than an IPv6 header carries no quoted packet at all, which is a length error of
     // the message itself. Past that, RFC 4443 sec 2.4 (d) names the two outcomes below as ordinary: "In cases
     // where it is not possible to retrieve the upper-layer protocol type from the ICMPv6 message, the
@@ -316,50 +317,51 @@ static void icmp6_in_error_arrived(Icmp6InIo *io, const uint8_t *msg, size_t msg
     // limit." sec 2.4 (c) makes the quote "as much of invoking packet as possible", so a truncated one
     // is expected, and the RFC 4293 icmpStatsInErrors counter is over "ICMP-specific errors" of the
     // received message.
-    if (body_len < (size_t)IDEMIP_IP6_OFF_PAYLOAD)
+    if (body_len < (embed_word)IDEMIP_IP6_OFF_PAYLOAD)
     {
         io->bad_len = EMBED_TRUE;
-        io->act = (uint8_t)(io->act | IDEMIP_ICMP6_IN_ACT_DISCARD);
+        io->act = (embed_u8)(io->act | IDEMIP_ICMP6_IN_ACT_DISCARD);
         return;
     }
     const IdemIpIp6Chain c = idemip_ip6_walk(body, body_len);
     if (!c.ok || c.next_hdr == IDEMIP_IP6_NH_NONE)
     {
         io->truncated = EMBED_TRUE;
-        io->act = (uint8_t)(io->act | IDEMIP_ICMP6_IN_ACT_DISCARD);
+        io->act = (embed_u8)(io->act | IDEMIP_ICMP6_IN_ACT_DISCARD);
         return;
     }
     io->proto = c.next_hdr;
-    io->act = (uint8_t)(io->act | IDEMIP_ICMP6_IN_ACT_TRANSPORT);
+    io->act = (embed_u8)(io->act | IDEMIP_ICMP6_IN_ACT_TRANSPORT);
 }
 
 // RFC 4443 sec 4.2: Type 129, "The identifier from the invoking Echo Request message", its Sequence
 // Number, and "The data received in the ICMPv6 Echo Request message MUST be returned entirely and
 // unmodified". The request lies in the caller's receive storage, so the reply is built out of it
 // rather than over it, and sec 2.3's checksum is written last.
-static void icmp6_in_build_echo_reply(Icmp6InIo *io, const uint8_t *msg, size_t msg_len)
+static void icmp6_in_build_echo_reply(Icmp6InIo *io, const embed_u8 *msg, embed_word msg_len)
 {
-    const size_t data_len = msg_len - IDEMIP_ICMP6_ECHO_HDR_LEN;
-    const size_t n =
+    // Explicit cast narrows the data: the message has its header at least.
+    const embed_word data_len = (embed_word)(msg_len - IDEMIP_ICMP6_ECHO_HDR_LEN);
+    const embed_word n =
         idemip_icmp6_echo_reply_build(io->recv_args.out, io->id, io->seq, msg + IDEMIP_ICMP6_ECHO_HDR_LEN, data_len);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = io->recv_args.out + IDEMIP_ICMP6_OFF_CKSUM,
                .val = idemip_icmp6_cksum_compute(io->recv_args.out, n, io->src, io->dst), .width = MMGR_ENDIAN_16);
     io->out_len = n;
-    io->act = (uint8_t)(io->act | IDEMIP_ICMP6_IN_ACT_REPLY);
+    io->act = (embed_u8)(io->act | IDEMIP_ICMP6_IN_ACT_REPLY);
 }
 
 // --- the entries -----------------------------------------------------------
 
-void idemip_icmp6_in_clear(uint8_t *work)
+void idemip_icmp6_in_clear(embed_u8 *work)
 {
     if (!work)
     {
         return; // no borrow, so nowhere to report
     }
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0, .bytes = (size_t)IDEMIP_ICMP6_IN_BORROW);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0, .bytes = (embed_word)IDEMIP_ICMP6_IN_BORROW);
     Icmp6InCtx *ctx = ICMP6_IN_CTX(work);
     ctx->ready = ICMP6_IN_READY;
-    ctx->tokens = (uint8_t)IDEMIP_ICMP6_ERR_BUCKET; // sec 2.4 (f): a full bucket allows the first burst
+    ctx->tokens = (embed_u8)IDEMIP_ICMP6_ERR_BUCKET; // sec 2.4 (f): a full bucket allows the first burst
     ICMP6_IN_IO(work)->status = IDEMIP_OK;
 }
 
@@ -391,7 +393,7 @@ void idemip_icmp6_in_clear(uint8_t *work)
 // unknown types must be silently discarded."
 // RFC 4890 sec 4.4.5: "Note that the base ICMPv6 specification requires that received informational messages with
 // unknown types must be silently discarded."
-void idemip_icmp6_in_recv(uint8_t *work)
+void idemip_icmp6_in_recv(embed_u8 *work)
 {
     if (!work)
     {
@@ -405,7 +407,7 @@ void idemip_icmp6_in_recv(uint8_t *work)
         return;
     }
     const Icmp6InRecvArgs *a = &io->recv_args;
-    if (a->packet == NULL || a->out == NULL || a->if_addr == NULL || a->len < IDEMIP_IPV6_HDR_LEN)
+    if (a->packet == EMBED_NULL || a->out == EMBED_NULL || a->if_addr == EMBED_NULL || a->len < IDEMIP_IPV6_HDR_LEN)
     {
         return;
     }
@@ -418,13 +420,13 @@ void idemip_icmp6_in_recv(uint8_t *work)
     {
         return;
     }
-    const size_t msg_len = (size_t)idemip_ip6_upper_len(a->packet, &c);
+    const embed_word msg_len = (embed_word)idemip_ip6_upper_len(a->packet, &c);
     if (c.offset + msg_len > a->len)
     {
         return; // the Payload Length names more than the caller can read
     }
-    const uint8_t *msg = a->packet + c.offset;
-    const uint8_t *dst = idemip_ip6_dst(a->packet);
+    const embed_u8 *msg = a->packet + c.offset;
+    const embed_u8 *dst = idemip_ip6_dst(a->packet);
 
     io->msg_off = c.offset;
     io->msg_len = msg_len;
@@ -435,7 +437,7 @@ void idemip_icmp6_in_recv(uint8_t *work)
     io->dst = idemip_ip6_src(a->packet);
     io->status = IDEMIP_OK;
 
-    if (msg_len < (size_t)IDEMIP_ICMP6_HDR_LEN)
+    if (msg_len < (embed_word)IDEMIP_ICMP6_HDR_LEN)
     {
         io->bad_len = EMBED_TRUE;
         io->act = IDEMIP_ICMP6_IN_ACT_DISCARD;
@@ -456,12 +458,12 @@ void idemip_icmp6_in_recv(uint8_t *work)
         icmp6_in_error_arrived(io, msg, msg_len);
         return;
     }
-    if (io->type != (uint8_t)IDEMIP_ICMP6_ECHO_REQUEST && io->type != (uint8_t)IDEMIP_ICMP6_ECHO_REPLY)
+    if (io->type != (embed_u8)IDEMIP_ICMP6_ECHO_REQUEST && io->type != (embed_u8)IDEMIP_ICMP6_ECHO_REPLY)
     {
         io->act = IDEMIP_ICMP6_IN_ACT_DISCARD;
         return;
     }
-    if (msg_len < (size_t)IDEMIP_ICMP6_ECHO_HDR_LEN)
+    if (msg_len < (embed_word)IDEMIP_ICMP6_ECHO_HDR_LEN)
     {
         io->bad_len = EMBED_TRUE;
         io->act = IDEMIP_ICMP6_IN_ACT_DISCARD;
@@ -469,7 +471,7 @@ void idemip_icmp6_in_recv(uint8_t *work)
     }
     io->id = idemip_icmp6_id(msg);
     io->seq = idemip_icmp6_seq(msg);
-    if (io->type == (uint8_t)IDEMIP_ICMP6_ECHO_REPLY)
+    if (io->type == (embed_u8)IDEMIP_ICMP6_ECHO_REPLY)
     {
         io->act = IDEMIP_ICMP6_IN_ACT_USER;
         return;
@@ -496,7 +498,7 @@ void idemip_icmp6_in_recv(uint8_t *work)
 // (c): "Every ICMPv6 error message (type < 128) MUST include as much of the IPv6 offending (invoking)
 // packet (the packet that caused the error) as possible without making the error message packet
 // exceed the minimum IPv6 MTU".
-void idemip_icmp6_in_error(uint8_t *work)
+void idemip_icmp6_in_error(embed_u8 *work)
 {
     if (!work)
     {
@@ -512,7 +514,7 @@ void idemip_icmp6_in_error(uint8_t *work)
     }
     const Icmp6InErrArgs *a = &io->err_args;
     io->tokens = ctx->tokens;
-    if (a->invoking == NULL || a->out == NULL || a->if_addr == NULL || a->len < IDEMIP_IPV6_HDR_LEN)
+    if (a->invoking == EMBED_NULL || a->out == EMBED_NULL || a->if_addr == EMBED_NULL || a->len < IDEMIP_IPV6_HDR_LEN)
     {
         return;
     }
@@ -522,29 +524,30 @@ void idemip_icmp6_in_error(uint8_t *work)
     }
     io->type = a->type;
     io->code = a->code;
-    if (a->type < (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE || a->type > (uint8_t)IDEMIP_ICMP6_PARAMETER_PROBLEM)
+    if (a->type < (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE || a->type > (embed_u8)IDEMIP_ICMP6_PARAMETER_PROBLEM)
     {
         return; // not one of the four types sec 3 defines
     }
     // sec 3.1 and RFC 4443 sec 3.3 Unused: "It must be initialized to zero by the originator and ignored by the
     // receiver." The RFC 4884 sec 4 length attribute lies in it, and a message with no extension
     // structure carries zero there.
-    if ((a->type == (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE || a->type == (uint8_t)IDEMIP_ICMP6_TIME_EXCEEDED) &&
+    if ((a->type == (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE || a->type == (embed_u8)IDEMIP_ICMP6_TIME_EXCEEDED) &&
         a->word != 0u)
     {
         return;
     }
     // RFC 8200 sec 3 Payload Length bounds the packet, and a frame carrying padding behind it reads
     // longer, so the quote runs to whichever ends first.
-    const size_t pkt_len = (size_t)IDEMIP_IPV6_HDR_LEN + (size_t)idemip_ip6_payload_len(a->invoking);
-    const size_t avail = (pkt_len < a->len) ? pkt_len : a->len;
+    // The sum can pass 65535. Explicit cast narrows it where it is the smaller one.
+    const embed_u32 pkt_len = (embed_u32)IDEMIP_IPV6_HDR_LEN + idemip_ip6_payload_len(a->invoking);
+    const embed_word avail = (pkt_len < a->len) ? (embed_word)pkt_len : a->len;
     io->suppress = icmp6_in_suppressed(a, avail);
     if (io->suppress != IDEMIP_ICMP6_IN_SUPPRESS_NONE)
     {
         return; // the rule refused it, and no later call about this packet succeeds
     }
-    const size_t quote = idemip_icmp6_err_quote_len(avail);
-    const size_t out_len = (size_t)IDEMIP_ICMP6_ERR_HDR_LEN + quote;
+    const embed_word quote = idemip_icmp6_err_quote_len(avail);
+    const embed_word out_len = (embed_word)IDEMIP_ICMP6_ERR_HDR_LEN + quote;
     if (a->out_cap < out_len)
     {
         return;
@@ -561,7 +564,7 @@ void idemip_icmp6_in_error(uint8_t *work)
     // implemented by the node, or a unicast address that does not belong to the node" - and requires
     // "a unicast address belonging to the node", which is the interface's. A multicast destination is
     // never a node's unicast address, so it takes the interface's whatever the caller reports.
-    const uint8_t *dst = idemip_ip6_dst(a->invoking);
+    const embed_u8 *dst = idemip_ip6_dst(a->invoking);
     io->src = (a->dst_local_unicast && !icmp6_in_is_multicast(dst)) ? dst : a->if_addr;
     io->dst = idemip_ip6_src(a->invoking);
     io->out_len = idemip_icmp6_err_build(a->out, a->type, a->code, a->word, a->invoking, avail);
@@ -577,11 +580,12 @@ void idemip_icmp6_in_error(uint8_t *work)
 //
 // RFC 4861 sec 9: "The amount of data to include in the Redirected Header option MUST be limited so that the entire
 // redirect packet does not exceed the minimum MTU required to support IPv6 as specified in [IPv6]."
-static size_t icmp6_in_redirect_room(const Icmp6InRedirectArgs *a, size_t head)
+static embed_word icmp6_in_redirect_room(const Icmp6InRedirectArgs *a, embed_word head)
 {
-    const size_t message = (size_t)IDEMIP_IPV6_MIN_MTU - IDEMIP_IPV6_HDR_LEN;
-    const size_t most = (a->out_cap < message) ? a->out_cap : message;
-    return (most > head) ? ((most - head) & ~(size_t)7u) : 0u;
+    const embed_word message = (embed_word)IDEMIP_IPV6_MIN_MTU - IDEMIP_IPV6_HDR_LEN;
+    const embed_word most = (a->out_cap < message) ? a->out_cap : message;
+    // Explicit cast narrows a room of 1240 octets at most.
+    return (embed_word)((most > head) ? ((embed_u32)(most - head) & ~7u) : 0u);
 }
 
 // RFC 4861 sec 4.5: the source is "the link-local address assigned to the interface from which this message is sent".
@@ -589,8 +593,9 @@ static size_t icmp6_in_redirect_room(const Icmp6InRedirectArgs *a, size_t head)
 // the router's link-local address".
 static embed_bool icmp6_in_redirect_ok(const Icmp6InRedirectArgs *a)
 {
-    return (embed_bool)(a->packet != NULL && a->out != NULL && a->src != NULL && a->target != NULL &&
-                        a->len >= IDEMIP_IPV6_HDR_LEN && idemip_ip6_version(a->packet) == IDEMIP_IP6_VERSION &&
+    return (embed_bool)(a->packet != EMBED_NULL && a->out != EMBED_NULL && a->src != EMBED_NULL &&
+                        a->target != EMBED_NULL && a->len >= IDEMIP_IPV6_HDR_LEN &&
+                        idemip_ip6_version(a->packet) == IDEMIP_IP6_VERSION &&
                         idemip_ip6_addr_type(a->src) == IDEMIP_IP6_TYPE_LINK_LOCAL &&
                         (idemip_ip6_addr_type(a->target) == IDEMIP_IP6_TYPE_LINK_LOCAL ||
                          idemip_bytes_eq(a->target, idemip_ip6_dst(a->packet), IDEMIP_IP6_ADDR_LEN)));
@@ -602,7 +607,7 @@ static embed_bool icmp6_in_redirect_ok(const Icmp6InRedirectArgs *a)
 // RFC 4861 sec 4.6.3: "They MUST be initialized to zero by the sender and MUST be ignored by the receiver."
 // RFC 4861 sec 8.2: "A router MUST limit the rate at which Redirect messages are sent, in order to limit the bandwidth
 // and processing costs incurred by the Redirect messages"
-void idemip_icmp6_in_redirect(uint8_t *work)
+void idemip_icmp6_in_redirect(embed_u8 *work)
 {
     if (!work)
     {
@@ -616,8 +621,8 @@ void idemip_icmp6_in_redirect(uint8_t *work)
     {
         return;
     }
-    io->type = (uint8_t)IDEMIP_ICMP6_REDIRECT;
-    const uint8_t *const src = idemip_ip6_src(a->packet);
+    io->type = (embed_u8)IDEMIP_ICMP6_REDIRECT;
+    const embed_u8 *const src = idemip_ip6_src(a->packet);
     // RFC 4861 sec 8.2 has a neighbor as the source, and no group as the destination.
     if (icmp6_in_is_multicast(idemip_ip6_dst(a->packet)))
     {
@@ -629,41 +634,42 @@ void idemip_icmp6_in_redirect(uint8_t *work)
         io->suppress = IDEMIP_ICMP6_IN_SUPPRESS_SRC;
         return;
     }
-    const size_t unit = (size_t)1u << IDEMIP_ICMP6_ND_OPT_UNIT_SHIFT;
-    const size_t lladdr_len = (a->target_ll != NULL) ? unit : 0u;
-    const size_t head = (size_t)IDEMIP_ICMP6_RD_HDR_LEN + lladdr_len + IDEMIP_ICMP6_ND_OPT_OFF_RD_DATA;
-    const size_t room = icmp6_in_redirect_room(a, head);
+    const embed_word unit = (embed_word)1u << IDEMIP_ICMP6_ND_OPT_UNIT_SHIFT;
+    const embed_word lladdr_len = (a->target_ll != EMBED_NULL) ? unit : 0u;
+    const embed_word head = (embed_word)IDEMIP_ICMP6_RD_HDR_LEN + lladdr_len + IDEMIP_ICMP6_ND_OPT_OFF_RD_DATA;
+    const embed_word room = icmp6_in_redirect_room(a, head);
     if (room < IDEMIP_IPV6_HDR_LEN)
     {
         return;
     }
-    const size_t packet_len = (size_t)IDEMIP_IPV6_HDR_LEN + idemip_ip6_payload_len(a->packet);
-    const size_t avail = (packet_len < a->len) ? packet_len : a->len;
-    const size_t quote = (avail < room) ? avail : room;
-    const size_t data = (quote + unit - 1u) & ~(unit - 1u);
+    // The sum can pass 65535. Explicit cast narrows it where it is the smaller one.
+    const embed_u32 packet_len = (embed_u32)IDEMIP_IPV6_HDR_LEN + idemip_ip6_payload_len(a->packet);
+    const embed_word avail = (packet_len < a->len) ? (embed_word)packet_len : a->len;
+    const embed_word quote = (avail < room) ? avail : room;
+    const embed_word data = (quote + unit - 1u) & ~(unit - 1u);
     if (!icmp6_in_token(ICMP6_IN_CTX(work), io, a->now_ms))
     {
         return;
     }
     mmgr_buf_zero(a->out, head + data);
-    idemip_icmp6_hdr_write(a->out, (uint8_t)IDEMIP_ICMP6_REDIRECT, 0u);
+    idemip_icmp6_hdr_write(a->out, (embed_u8)IDEMIP_ICMP6_REDIRECT, 0u);
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = a->out + IDEMIP_ICMP6_OFF_RD_TARGET, .src = a->target,
                .bytes = IDEMIP_IP6_ADDR_LEN);
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = a->out + IDEMIP_ICMP6_OFF_RD_DEST, .src = idemip_ip6_dst(a->packet),
                .bytes = IDEMIP_IP6_ADDR_LEN);
-    if (a->target_ll != NULL)
+    if (a->target_ll != EMBED_NULL)
     {
-        uint8_t *const lladdr = a->out + IDEMIP_ICMP6_RD_HDR_LEN;
-        lladdr[IDEMIP_ICMP6_ND_OPT_OFF_TYPE] = (uint8_t)IDEMIP_ICMP6_ND_OPT_TLLA;
+        embed_u8 *const lladdr = a->out + IDEMIP_ICMP6_RD_HDR_LEN;
+        lladdr[IDEMIP_ICMP6_ND_OPT_OFF_TYPE] = (embed_u8)IDEMIP_ICMP6_ND_OPT_TLLA;
         lladdr[IDEMIP_ICMP6_ND_OPT_OFF_LEN] = 1u;
         EMBED_CALL(memor.cpy, MemoriaCfg, .dst = lladdr + IDEMIP_ICMP6_ND_OPT_OFF_LLADDR, .src = a->target_ll,
                    .bytes = IDEMIP_MAC_LEN);
     }
-    uint8_t *const redirected = a->out + IDEMIP_ICMP6_RD_HDR_LEN + lladdr_len;
-    redirected[IDEMIP_ICMP6_ND_OPT_OFF_TYPE] = (uint8_t)IDEMIP_ICMP6_ND_OPT_RD_HDR;
+    embed_u8 *const redirected = a->out + IDEMIP_ICMP6_RD_HDR_LEN + lladdr_len;
+    redirected[IDEMIP_ICMP6_ND_OPT_OFF_TYPE] = (embed_u8)IDEMIP_ICMP6_ND_OPT_RD_HDR;
     // Explicit cast narrows the count of 8 octets, which the minimum MTU bounds to 149
     redirected[IDEMIP_ICMP6_ND_OPT_OFF_LEN] =
-        (uint8_t)((IDEMIP_ICMP6_ND_OPT_OFF_RD_DATA + data) >> IDEMIP_ICMP6_ND_OPT_UNIT_SHIFT);
+        (embed_u8)((IDEMIP_ICMP6_ND_OPT_OFF_RD_DATA + data) >> IDEMIP_ICMP6_ND_OPT_UNIT_SHIFT);
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = redirected + IDEMIP_ICMP6_ND_OPT_OFF_RD_DATA, .src = a->packet,
                .bytes = quote);
     io->src = a->src;

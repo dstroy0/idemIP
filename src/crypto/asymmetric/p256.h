@@ -41,20 +41,20 @@ EMBED_BEGIN_DECLS
 /** @brief One point. */
 typedef struct
 {
-    uint32_t x[IDEMIP_P256_WORDS];
-    uint32_t y[IDEMIP_P256_WORDS];
-    uint32_t z[IDEMIP_P256_WORDS];
+    embed_u32 x[IDEMIP_P256_WORDS];
+    embed_u32 y[IDEMIP_P256_WORDS];
+    embed_u32 z[IDEMIP_P256_WORDS];
 } P256Point;
 
 /** @brief The working set of a call. */
 typedef struct
 {
     P256Point table[IDEMIP_P256_TABLE];
-    P256Point chosen;                                    ///< one point of the table
-    P256Point point;                                     ///< the point of the caller, and the result
-    uint32_t scalar[IDEMIP_P256_WORDS];                  ///< the secret of the caller
-    uint32_t slot[IDEMIP_P256_SLOTS][IDEMIP_P256_WORDS]; ///< the numbers of a formula
-    uint32_t wide[IDEMIP_MODN_WIDE(IDEMIP_P256_WORDS)];  ///< the scratch of a product
+    P256Point chosen;                                     ///< one point of the table
+    P256Point point;                                      ///< the point of the caller, and the result
+    embed_u32 scalar[IDEMIP_P256_WORDS];                  ///< the secret of the caller
+    embed_u32 slot[IDEMIP_P256_SLOTS][IDEMIP_P256_WORDS]; ///< the numbers of a formula
+    embed_u32 wide[IDEMIP_MODN_WIDE(IDEMIP_P256_WORDS)];  ///< the scratch of a product
 } P256Work;
 
 /** @brief The prime p of the field. */
@@ -64,22 +64,22 @@ extern const ModnModulus idemip_p256_prime;
 extern const ModnModulus idemip_p256_order;
 
 /** @brief Read a scalar of IDEMIP_P256_LEN octets. The return is 1 where it is from 1 to n - 1, and 0 where not. */
-uint32_t idemip_p256_scalar(uint32_t *out, const uint8_t *in);
+embed_u32 idemip_p256_scalar(embed_u32 *out, const embed_u8 *in);
 
 /**
  * @brief Read the public key at @p in to the point of the working set. The return is 1 for a point of the curve, and 0
  * for other octets.
  */
-uint32_t idemip_p256_read(P256Work *set, const uint8_t *in);
+embed_u32 idemip_p256_read(P256Work *set, const embed_u8 *in);
 
 /** @brief The point of the working set becomes @p scalar times itself. */
-void idemip_p256_mul(P256Work *set, const uint32_t *scalar);
+void idemip_p256_mul(P256Work *set, const embed_u32 *scalar);
 
 /**
  * @brief The point of the working set becomes @p left times the base point and @p right times itself. The scalars are
  * no secrets of a signature.
  */
-void idemip_p256_mul_two(P256Work *set, const uint32_t *left, const uint32_t *right);
+void idemip_p256_mul_two(P256Work *set, const embed_u32 *left, const embed_u32 *right);
 
 /** @brief The base point goes to the point of the working set. */
 void idemip_p256_base(P256Work *set);
@@ -88,23 +88,23 @@ void idemip_p256_base(P256Work *set);
  * @brief The plain coordinates of the point of the working set. The return is 1 where they are those of a point of the
  * curve, and 0 for the identity or after a fault of the arithmetic.
  */
-uint32_t idemip_p256_affine(P256Work *set, uint32_t *x, uint32_t *y);
+embed_u32 idemip_p256_affine(P256Work *set, embed_u32 *x, embed_u32 *y);
 
 /**
  * @brief Write the public key of the @p secret of IDEMIP_P256_LEN octets to @p out. The return is EMBED_FALSE where the
  * secret is not from 1 to n - 1.
  */
-embed_bool idemip_p256_public(P256Work *set, const uint8_t *secret, uint8_t *out);
+embed_bool idemip_p256_public(P256Work *set, const embed_u8 *secret, embed_u8 *out);
 
 /**
  * @brief Draw a new key: the secret of IDEMIP_P256_LEN octets goes to @p secret and its public key to @p out. The
  * return is EMBED_FALSE where the source has no octets, or where they give no key, which occurs one time in 2^32. The
  * two keys are zeros then.
  */
-embed_bool idemip_p256_generate(P256Work *set, RandomOctets random, uint8_t *secret, uint8_t *out);
+embed_bool idemip_p256_generate(P256Work *set, RandomOctets random, embed_u8 *secret, embed_u8 *out);
 
 /** @brief The inverse of the form @p in modulo @p modulus, which is a prime of the curve. @p out is not @p in. */
-void idemip_p256_inverse(uint32_t *out, const uint32_t *in, const ModnModulus *modulus, uint32_t *wide);
+void idemip_p256_inverse(embed_u32 *out, const embed_u32 *in, const ModnModulus *modulus, embed_u32 *wide);
 
 EMBED_END_DECLS
 

@@ -38,7 +38,7 @@ MMGR_OWNER_EXTERN(idemip_test_owner_node, "test.node")
  * @return      The cell's first byte [RETURNS OWNERSHIP].
  * @note A take the cellblock cannot meet stops the suite at once, as idemip_test_borrow does.
  */
-void *idemip_test_take(size_t bytes, const CellOwner *owner);
+void *idemip_test_take(embed_word bytes, const CellOwner *owner);
 
 /**
  * @brief Takes a cell of bytes bytes for the work of one call, on the temporary tier: the end of the pool.
@@ -46,7 +46,7 @@ void *idemip_test_take(size_t bytes, const CellOwner *owner);
  * @param owner The owner that counts the cell [BORROWS].
  * @return      The cell's first byte [RETURNS OWNERSHIP].
  */
-void *idemip_test_take_work(size_t bytes, const CellOwner *owner);
+void *idemip_test_take_work(embed_word bytes, const CellOwner *owner);
 
 /**
  * @brief Gives a cell of either tier back. The cellblock is a MMGR_MAXIMUM_SECURITY one, so the cell goes to zero.
@@ -63,6 +63,6 @@ void idemip_test_give(void *cell, const CellOwner *owner);
  * @note A take the cellblock cannot meet stops the suite at once, because every case after it would
  *       report on a borrow that is not there.
  */
-void idemip_test_borrow(uint8_t **slot, size_t bytes, const CellOwner *owner);
+void idemip_test_borrow(embed_u8 **slot, embed_word bytes, const CellOwner *owner);
 
 #endif // IDEMIP_TEST_BORROWS_H

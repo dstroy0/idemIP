@@ -24,30 +24,30 @@ EMBED_BEGIN_DECLS
 typedef struct
 {
     embed_stored_u64 lanes[SHA3_LANES]; ///< the state: lane x of plane y is at x + 5y
-    uint32_t rate;                      ///< octets of a block
-    uint32_t domain;                    ///< the suffix bits and the first bit of the padding
-    uint32_t place;                     ///< the next octet of the block to take or to give
-    uint32_t closed;                    ///< 1 after the padding, when the sponge gives output
+    embed_u32 rate;                     ///< octets of a block
+    embed_u32 domain;                   ///< the suffix bits and the first bit of the padding
+    embed_u32 place;                    ///< the next octet of the block to take or to give
+    embed_u32 closed;                   ///< 1 after the padding, when the sponge gives output
 } Sha3Work;
-EMBED_STATIC_ASSERT(sizeof(Sha3Work) == IDEMIP_SHA3_WORK_BYTES,
+EMBED_STATIC_ASSERT(EMBED_SIZEOF(Sha3Work) == IDEMIP_SHA3_WORK_BYTES,
                     "IDEMIP_SHA3_WORK_BYTES must span the state, the rate, the domain, the place and the phase");
 
 #define SHA3_WORK(w) ((Sha3Work *)(void *)(w))
 
 // The 64-bit number in a stored form. A cell of 32-bit words starts on four octets, and the stored form takes that
 // alignment.
-static uint64_t sha3_get(const embed_stored_u64 *stored)
+static embed_u64 sha3_get(const embed_stored_u64 *stored)
 {
     return EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = stored);
 }
 
-static void sha3_set(embed_stored_u64 *stored, uint64_t number)
+static void sha3_set(embed_stored_u64 *stored, embed_u64 number)
 {
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = stored, .count = number);
 }
 
 // The iota round constants of Keccak-f[1600]: the lanes RC of FIPS 202 sec 3.2.5 steps 1 to 4 for the 24 rounds.
-static const uint64_t sha3_iota[SHA3_ROUNDS] = {
+static const embed_u64 sha3_iota[SHA3_ROUNDS] = {
     0x0000000000000001ull, 0x0000000000008082ull, 0x800000000000808aull, 0x8000000080008000ull, 0x000000000000808bull,
     0x0000000080000001ull, 0x8000000080008081ull, 0x8000000000008009ull, 0x000000000000008aull, 0x0000000000000088ull,
     0x0000000080008009ull, 0x000000008000000aull, 0x000000008000808bull, 0x800000000000008bull, 0x8000000000008089ull,
@@ -113,19 +113,19 @@ static const uint64_t sha3_iota[SHA3_ROUNDS] = {
 
 // The lanes of plane plane_ of the state to_, from the sponge.
 #define SHA3_LOAD(to_, plane_, first_)                                                                                 \
-    uint64_t to_##plane_##a = sha3_get(&st[(first_)]);                                                                 \
-    uint64_t to_##plane_##e = sha3_get(&st[(first_) + 1u]);                                                            \
-    uint64_t to_##plane_##i = sha3_get(&st[(first_) + 2u]);                                                            \
-    uint64_t to_##plane_##o = sha3_get(&st[(first_) + 3u]);                                                            \
-    uint64_t to_##plane_##u = sha3_get(&st[(first_) + 4u])
+    embed_u64 to_##plane_##a = sha3_get(&st[(first_)]);                                                                \
+    embed_u64 to_##plane_##e = sha3_get(&st[(first_) + 1u]);                                                           \
+    embed_u64 to_##plane_##i = sha3_get(&st[(first_) + 2u]);                                                           \
+    embed_u64 to_##plane_##o = sha3_get(&st[(first_) + 3u]);                                                           \
+    embed_u64 to_##plane_##u = sha3_get(&st[(first_) + 4u])
 
 // The five lanes row_##a .. row_##u, one declaration for each lane.
 #define SHA3_DECLARE(row_)                                                                                             \
-    uint64_t row_##a;                                                                                                  \
-    uint64_t row_##e;                                                                                                  \
-    uint64_t row_##i;                                                                                                  \
-    uint64_t row_##o;                                                                                                  \
-    uint64_t row_##u
+    embed_u64 row_##a;                                                                                                 \
+    embed_u64 row_##e;                                                                                                 \
+    embed_u64 row_##i;                                                                                                 \
+    embed_u64 row_##o;                                                                                                 \
+    embed_u64 row_##u
 
 // The lanes of plane plane_ of the state from_, to the sponge.
 #define SHA3_STORE(from_, plane_, first_)                                                                              \
@@ -154,7 +154,7 @@ static void sha3_permute(embed_stored_u64 *st)
     SHA3_DECLARE(b_);
     SHA3_DECLARE(c_);
     SHA3_DECLARE(d_);
-    for (uint32_t round = 0u; round < SHA3_ROUNDS; round += 2u)
+    for (embed_u32 round = 0u; round < SHA3_ROUNDS; round += 2u)
     {
         SHA3_ROUND(a, e, sha3_iota[round]);
         SHA3_ROUND(e, a, sha3_iota[round + 1u]);
@@ -168,17 +168,17 @@ static void sha3_permute(embed_stored_u64 *st)
 
 // Add octets to the block with exclusive or. Octet p of the state is octet p mod 8 of lane p / 8, with the low-order
 // octet first (FIPS 202 sec 3.1.2 and sec B.1). A whole lane goes in one step.
-static void sha3_mix(Sha3Work *set, const uint8_t *from, uint32_t len)
+static void sha3_mix(Sha3Work *set, const embed_u8 *from, embed_u32 len)
 {
-    uint32_t done = 0u;
+    embed_u32 done = 0u;
     while (done < len)
     {
-        const uint32_t at = set->place + done;
+        const embed_u32 at = set->place + done;
         embed_stored_u64 *const lane = &set->lanes[at / SHA3_LANE];
-        const uint32_t shift = at % SHA3_LANE;
+        const embed_u32 shift = at % SHA3_LANE;
         if (shift == 0u && len - done >= SHA3_LANE)
         {
-            const uint64_t part =
+            const embed_u64 part =
                 EMBED_CALL(parva_extremitas.rd, EndianCfg, .src = from + done, .width = MMGR_ENDIAN_64);
             sha3_set(lane, sha3_get(lane) ^ part);
             done += SHA3_LANE;
@@ -186,21 +186,21 @@ static void sha3_mix(Sha3Work *set, const uint8_t *from, uint32_t len)
         else
         {
             // Explicit cast widens the octet to the lane before it moves to its place there.
-            sha3_set(lane, sha3_get(lane) ^ ((uint64_t)from[done] << (8u * shift)));
+            sha3_set(lane, sha3_get(lane) ^ ((embed_u64)from[done] << (8u * shift)));
             done++;
         }
     }
 }
 
 // Give octets of the block, in the order of FIPS 202 sec 3.1.3. A whole lane goes in one step.
-static void sha3_give(const Sha3Work *set, uint8_t *to, uint32_t len)
+static void sha3_give(const Sha3Work *set, embed_u8 *to, embed_u32 len)
 {
-    uint32_t done = 0u;
+    embed_u32 done = 0u;
     while (done < len)
     {
-        const uint32_t at = set->place + done;
-        const uint64_t lane = sha3_get(&set->lanes[at / SHA3_LANE]);
-        const uint32_t shift = at % SHA3_LANE;
+        const embed_u32 at = set->place + done;
+        const embed_u64 lane = sha3_get(&set->lanes[at / SHA3_LANE]);
+        const embed_u32 shift = at % SHA3_LANE;
         if (shift == 0u && len - done >= SHA3_LANE)
         {
             EMBED_CALL(parva_extremitas.wr, EndianCfg, .dst = to + done, .val = lane, .width = MMGR_ENDIAN_64);
@@ -209,30 +209,30 @@ static void sha3_give(const Sha3Work *set, uint8_t *to, uint32_t len)
         else
         {
             // Explicit cast keeps the low-order octet of the lane after the shift.
-            to[done] = (uint8_t)(lane >> (8u * shift));
+            to[done] = (embed_u8)(lane >> (8u * shift));
             done++;
         }
     }
 }
 
 // The octets of a call that the block still has room for.
-static uint32_t sha3_part(const Sha3Work *set, size_t left)
+static embed_u32 sha3_part(const Sha3Work *set, embed_word left)
 {
-    const uint32_t room = set->rate - set->place;
+    const embed_u32 room = set->rate - set->place;
     // Explicit cast narrows the count: it is below the room, which is below 200.
-    return (left < room) ? (uint32_t)left : room;
+    return (left < room) ? (embed_u32)left : room;
 }
 
 // FIPS 202 sec 4 steps 3 and 5, the start of SPONGE: the state is zero, and the capacity is the rest of its 200 octets.
 // FIPS 202 sec 5.2 gives this sponge for each capacity.
-embed_bool idemip_sha3_begin(uint8_t *work, uint32_t rate, uint8_t domain)
+embed_bool idemip_sha3_begin(embed_u8 *work, embed_u32 rate, embed_u8 domain)
 {
     Sha3Work *const set = SHA3_WORK(work);
     if (rate == 0u || rate >= IDEMIP_SHA3_STATE_BYTES || (rate % SHA3_LANE) != 0u)
     {
         return EMBED_FALSE;
     }
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = set, .val = 0, .bytes = sizeof(Sha3Work));
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = set, .val = 0, .bytes = EMBED_SIZEOF(Sha3Work));
     set->rate = rate;
     set->domain = domain;
     return EMBED_TRUE;
@@ -240,22 +240,23 @@ embed_bool idemip_sha3_begin(uint8_t *work, uint32_t rate, uint8_t domain)
 
 // FIPS 202 sec 4 steps 2, 4 and 6: each block goes into the state, and the permutation runs. A rate of 0 says that the
 // working set has no begin.
-embed_bool idemip_sha3_take(uint8_t *work, const uint8_t *msg, size_t len)
+embed_bool idemip_sha3_take(embed_u8 *work, const embed_u8 *msg, embed_word len)
 {
     Sha3Work *const set = SHA3_WORK(work);
-    const uint8_t *at = msg;
-    size_t left = len;
+    const embed_u8 *at = msg;
+    embed_word left = len;
     if (set->closed != 0u || set->rate == 0u)
     {
         return EMBED_FALSE;
     }
     while (left != 0u)
     {
-        const uint32_t part = sha3_part(set, left);
+        const embed_u32 part = sha3_part(set, left);
         sha3_mix(set, at, part);
         set->place += part;
         at += part;
-        left -= part;
+        // Explicit cast narrows the rest: a part is no longer than it.
+        left = (embed_word)(left - part);
         if (set->place == set->rate)
         {
             sha3_permute(set->lanes);
@@ -267,12 +268,12 @@ embed_bool idemip_sha3_take(uint8_t *work, const uint8_t *msg, size_t len)
 
 // FIPS 202 sec 4 step 1, sec 5.1 steps 1 and 2, and sec B.2: the domain with the first bit of the padding, zeros, and
 // the last bit of the padding in the last octet of the block. The two can go into the same octet.
-embed_bool idemip_sha3_close(uint8_t *work)
+embed_bool idemip_sha3_close(embed_u8 *work)
 {
     Sha3Work *const set = SHA3_WORK(work);
     // Explicit cast narrows the domain, which begin took as an octet.
-    const uint8_t domain = (uint8_t)set->domain;
-    const uint8_t last = 0x80u;
+    const embed_u8 domain = (embed_u8)set->domain;
+    const embed_u8 last = 0x80u;
     if (set->closed != 0u || set->rate == 0u)
     {
         return EMBED_FALSE;
@@ -287,11 +288,11 @@ embed_bool idemip_sha3_close(uint8_t *work)
 }
 
 // FIPS 202 sec 4 steps 7 to 10.
-embed_bool idemip_sha3_squeeze(uint8_t *work, uint8_t *out, size_t len)
+embed_bool idemip_sha3_squeeze(embed_u8 *work, embed_u8 *out, embed_word len)
 {
     Sha3Work *const set = SHA3_WORK(work);
-    uint8_t *to = out;
-    size_t left = len;
+    embed_u8 *to = out;
+    embed_word left = len;
     if (set->closed == 0u)
     {
         return EMBED_FALSE;
@@ -303,17 +304,18 @@ embed_bool idemip_sha3_squeeze(uint8_t *work, uint8_t *out, size_t len)
             sha3_permute(set->lanes);
             set->place = 0u;
         }
-        const uint32_t part = sha3_part(set, left);
+        const embed_u32 part = sha3_part(set, left);
         sha3_give(set, to, part);
         set->place += part;
         to += part;
-        left -= part;
+        // Explicit cast narrows the rest: a part is no longer than it.
+        left = (embed_word)(left - part);
     }
     return EMBED_TRUE;
 }
 
 // A message in one part. The caller gives a rate that begin takes, so no step here refuses.
-static void sha3_one(uint8_t *work, uint32_t rate, uint8_t domain, const uint8_t *msg, size_t len)
+static void sha3_one(embed_u8 *work, embed_u32 rate, embed_u8 domain, const embed_u8 *msg, embed_word len)
 {
     (void)idemip_sha3_begin(work, rate, domain);
     (void)idemip_sha3_take(work, msg, len);
@@ -321,7 +323,7 @@ static void sha3_one(uint8_t *work, uint32_t rate, uint8_t domain, const uint8_t
 }
 
 // FIPS 202 sec 6.1.
-embed_bool idemip_sha3_digest(uint8_t *work, const uint8_t *msg, size_t len, uint8_t *out, size_t digest_len)
+embed_bool idemip_sha3_digest(embed_u8 *work, const embed_u8 *msg, embed_word len, embed_u8 *out, embed_word digest_len)
 {
     if (digest_len != IDEMIP_SHA3_224_LEN && digest_len != IDEMIP_SHA3_256_LEN && digest_len != IDEMIP_SHA3_384_LEN &&
         digest_len != IDEMIP_SHA3_512_LEN)
@@ -329,12 +331,13 @@ embed_bool idemip_sha3_digest(uint8_t *work, const uint8_t *msg, size_t len, uin
         return EMBED_FALSE;
     }
     // Explicit cast narrows the length, which is one of the four of sec 6.1.
-    sha3_one(work, IDEMIP_SHA3_RATE((uint32_t)digest_len), IDEMIP_SHA3_DOMAIN, msg, len);
+    sha3_one(work, IDEMIP_SHA3_RATE((embed_u32)digest_len), IDEMIP_SHA3_DOMAIN, msg, len);
     return idemip_sha3_squeeze(work, out, digest_len);
 }
 
 // FIPS 202 sec 6.2.
-embed_bool idemip_sha3_xof(uint8_t *work, uint32_t rate, const uint8_t *msg, size_t len, uint8_t *out, size_t out_len)
+embed_bool idemip_sha3_xof(embed_u8 *work, embed_u32 rate, const embed_u8 *msg, embed_word len, embed_u8 *out,
+                           embed_word out_len)
 {
     if (rate != IDEMIP_SHAKE128_RATE && rate != IDEMIP_SHAKE256_RATE)
     {

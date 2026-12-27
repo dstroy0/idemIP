@@ -34,19 +34,19 @@
 #define CANARY 0x5Au
 #define PKT_USED 128u
 
-static uint8_t pkt[PKT_USED + 16u];
-static uint8_t built[IDEMIP_IPV6_HDR_LEN + 16u];
-static uint8_t fragbuf[IDEMIP_IP6_FRAG_HDR_LEN + 16u];
+static embed_u8 pkt[PKT_USED + 16u];
+static embed_u8 built[IDEMIP_IPV6_HDR_LEN + 16u];
+static embed_u8 fragbuf[IDEMIP_IP6_FRAG_HDR_LEN + 16u];
 
-static void arm(uint8_t *b, size_t used, size_t cap)
+static void arm(embed_u8 *b, embed_word used, embed_word cap)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = b, .val = 0, .bytes = used);
     fill_bytes(b + used, CANARY, cap - used);
 }
 
-static void check_canary(const uint8_t *b, size_t used, size_t cap)
+static void check_canary(const embed_u8 *b, embed_word used, embed_word cap)
 {
-    for (size_t i = used; i < cap; i++)
+    for (embed_word i = used; i < cap; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, b[i], "a write landed past the header");
     }
@@ -54,26 +54,26 @@ static void check_canary(const uint8_t *b, size_t used, size_t cap)
 
 void setUp(void)
 {
-    arm(pkt, PKT_USED, sizeof pkt);
-    arm(built, IDEMIP_IPV6_HDR_LEN, sizeof built);
-    arm(fragbuf, IDEMIP_IP6_FRAG_HDR_LEN, sizeof fragbuf);
+    arm(pkt, PKT_USED, EMBED_SIZEOF(pkt));
+    arm(built, IDEMIP_IPV6_HDR_LEN, EMBED_SIZEOF(built));
+    arm(fragbuf, IDEMIP_IP6_FRAG_HDR_LEN, EMBED_SIZEOF(fragbuf));
 }
 
 void tearDown(void)
 {
-    check_canary(pkt, PKT_USED, sizeof pkt);
-    check_canary(built, IDEMIP_IPV6_HDR_LEN, sizeof built);
-    check_canary(fragbuf, IDEMIP_IP6_FRAG_HDR_LEN, sizeof fragbuf);
+    check_canary(pkt, PKT_USED, EMBED_SIZEOF(pkt));
+    check_canary(built, IDEMIP_IPV6_HDR_LEN, EMBED_SIZEOF(built));
+    check_canary(fragbuf, IDEMIP_IP6_FRAG_HDR_LEN, EMBED_SIZEOF(fragbuf));
 }
 
 // --- the sec 3 header, octet by octet ----------------------------------------
 // Version 6, Traffic Class 2f, Flow Label 12345 pack into 62 f1 23 45. Payload Length 20, Next
 // Header 6 (TCP), Hop Limit 64, then the two addresses.
 
-static const uint8_t g_src[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
-static const uint8_t g_dst[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02};
+static const embed_u8 g_src[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
+static const embed_u8 g_dst[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02};
 
-static const uint8_t g_hdr[IDEMIP_IPV6_HDR_LEN] = {
+static const embed_u8 g_hdr[IDEMIP_IPV6_HDR_LEN] = {
     0x62, 0xf1, 0x23, 0x45,                                        // ver/tc/flow
     0x00, 0x14,                                                    // payload len
     0x06,                                                          // next header
@@ -83,9 +83,9 @@ static const uint8_t g_hdr[IDEMIP_IPV6_HDR_LEN] = {
 };
 
 // Lay the fixed header into pkt and return the offset of the payload.
-static size_t lay_hdr(uint8_t next_hdr, uint16_t payload_len)
+static embed_word lay_hdr(embed_u8 next_hdr, embed_u16 payload_len)
 {
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = pkt, .at = g_hdr, .size = sizeof g_hdr);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = pkt, .at = g_hdr, .size = EMBED_SIZEOF(g_hdr));
     pkt[IDEMIP_IP6_OFF_NEXT_HDR] = next_hdr;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = pkt + IDEMIP_IP6_OFF_PAYLOAD_LEN, .val = payload_len,
                .width = MMGR_ENDIAN_16);
@@ -94,7 +94,7 @@ static size_t lay_hdr(uint8_t next_hdr, uint16_t payload_len)
 
 // One 8-octet extension header carrying the common two octets: Next Header, Hdr Ext Len, then
 // whatever the variant puts in the remaining six.
-static void lay_ext(size_t at, uint8_t next_hdr, uint8_t hdr_ext_len)
+static void lay_ext(embed_word at, embed_u8 next_hdr, embed_u8 hdr_ext_len)
 {
     pkt[at + IDEMIP_IP6_EXT_OFF_NEXT_HDR] = next_hdr;
     pkt[at + IDEMIP_IP6_EXT_OFF_LEN] = hdr_ext_len;
@@ -132,10 +132,10 @@ void test_payload_length_excludes_the_fixed_header(void)
 // may read through a wider type. The same octets read the same at 0, 1 and 14.
 void test_every_field_reads_the_same_at_an_odd_offset(void)
 {
-    for (size_t at = 0u; at <= 14u; at += 7u)
+    for (embed_word at = 0u; at <= 14u; at += 7u)
     {
-        EMBED_CALL(proxim.read, ProximusCfg, .dst = pkt + at, .at = g_hdr, .size = sizeof g_hdr);
-        const uint8_t *h = pkt + at;
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = pkt + at, .at = g_hdr, .size = EMBED_SIZEOF(g_hdr));
+        const embed_u8 *h = pkt + at;
         TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP6_VERSION, idemip_ip6_version(h));
         TEST_ASSERT_EQUAL_HEX8(0x2fu, idemip_ip6_traffic_class(h));
         TEST_ASSERT_EQUAL_HEX32(0x12345u, idemip_ip6_flow_label(h));
@@ -194,7 +194,7 @@ void test_build_masks_each_packed_field_to_its_width(void)
     TEST_ASSERT_EQUAL_HEX8(0xFFu, idemip_ip6_traffic_class(built));
     TEST_ASSERT_EQUAL_HEX32(0x000FFFFFu, idemip_ip6_flow_label(built));
     TEST_ASSERT_EQUAL_HEX32(
-        0x6FFFFFFFu, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = built, .width = MMGR_ENDIAN_32));
+        0x6FFFFFFFu, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = built, .width = MMGR_ENDIAN_32));
 }
 
 void test_build_round_trips_through_the_accessors(void)
@@ -222,7 +222,7 @@ void test_build_round_trips_through_the_accessors(void)
 void test_the_field_writers_touch_only_their_own_field(void)
 {
     // Explicit cast narrows the read to its width.
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = built, .at = g_hdr, .size = sizeof g_hdr);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = built, .at = g_hdr, .size = EMBED_SIZEOF(g_hdr));
     idemip_ip6_set_payload_len(built, 1234u);
     idemip_ip6_set_next_hdr(built, IDEMIP_IP6_NH_FRAGMENT);
     idemip_ip6_set_hop_limit(built, 1u);
@@ -231,7 +231,7 @@ void test_the_field_writers_touch_only_their_own_field(void)
     TEST_ASSERT_EQUAL_UINT8(1u, idemip_ip6_hop_limit(built));
     // The first word and both addresses are untouched.
     TEST_ASSERT_EQUAL_HEX32(
-        0x62f12345u, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = built, .width = MMGR_ENDIAN_32));
+        0x62f12345u, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = built, .width = MMGR_ENDIAN_32));
     TEST_ASSERT_EQUAL_UINT8_ARRAY(g_src, idemip_ip6_src(built), IDEMIP_IP6_ADDR_LEN);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(g_dst, idemip_ip6_dst(built), IDEMIP_IP6_ADDR_LEN);
 }
@@ -273,20 +273,20 @@ void test_only_the_four_headers_this_document_specifies_are_extensions(void)
 // "in 8-octet units, not including the first 8 octets", so a field of zero is a header of eight.
 void test_hdr_ext_len_of_zero_is_eight_octets(void)
 {
-    TEST_ASSERT_EQUAL_size_t(8u, IDEMIP_IP6_EXT_BYTES(0u));
+    TEST_ASSERT_EQUAL_UINT(8u, IDEMIP_IP6_EXT_BYTES(0u));
     lay_ext(0u, IDEMIP_IP6_NH_TCP, 0u);
-    TEST_ASSERT_EQUAL_size_t(8u, idemip_ip6_ext_len(pkt));
+    TEST_ASSERT_EQUAL_UINT(8u, idemip_ip6_ext_len(pkt));
 }
 
 // Each further unit is eight more octets, the first eight still implied.
 void test_hdr_ext_len_counts_units_past_the_first_eight(void)
 {
-    TEST_ASSERT_EQUAL_size_t(16u, IDEMIP_IP6_EXT_BYTES(1u));
-    TEST_ASSERT_EQUAL_size_t(24u, IDEMIP_IP6_EXT_BYTES(2u));
-    TEST_ASSERT_EQUAL_size_t(2048u, IDEMIP_IP6_EXT_BYTES(255u));
-    TEST_ASSERT_EQUAL_size_t(2048u, IDEMIP_IP6_EXT_BYTES_MAX);
+    TEST_ASSERT_EQUAL_UINT(16u, IDEMIP_IP6_EXT_BYTES(1u));
+    TEST_ASSERT_EQUAL_UINT(24u, IDEMIP_IP6_EXT_BYTES(2u));
+    TEST_ASSERT_EQUAL_UINT(2048u, IDEMIP_IP6_EXT_BYTES(255u));
+    TEST_ASSERT_EQUAL_UINT(2048u, IDEMIP_IP6_EXT_BYTES_MAX);
     lay_ext(0u, IDEMIP_IP6_NH_UDP, 3u);
-    TEST_ASSERT_EQUAL_size_t(32u, idemip_ip6_ext_len(pkt));
+    TEST_ASSERT_EQUAL_UINT(32u, idemip_ip6_ext_len(pkt));
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP6_NH_UDP, idemip_ip6_ext_next_hdr(pkt));
 }
 
@@ -297,7 +297,7 @@ void test_pad1_is_one_octet_with_no_length(void)
 {
     pkt[0] = IDEMIP_IP6_OPT_PAD1;
     pkt[1] = 0xFFu; // whatever follows is the next option, never this one's length
-    TEST_ASSERT_EQUAL_size_t(1u, idemip_ip6_opt_len(pkt));
+    TEST_ASSERT_EQUAL_UINT(1u, idemip_ip6_opt_len(pkt));
 }
 
 // "For N octets of padding, the Opt Data Len field contains the value N-2", so the option occupies
@@ -306,11 +306,11 @@ void test_padn_occupies_its_length_plus_two(void)
 {
     pkt[0] = IDEMIP_IP6_OPT_PADN;
     pkt[1] = 4u;
-    TEST_ASSERT_EQUAL_size_t(6u, idemip_ip6_opt_len(pkt));
+    TEST_ASSERT_EQUAL_UINT(6u, idemip_ip6_opt_len(pkt));
     pkt[1] = 0u;
-    TEST_ASSERT_EQUAL_size_t(2u, idemip_ip6_opt_len(pkt));
+    TEST_ASSERT_EQUAL_UINT(2u, idemip_ip6_opt_len(pkt));
     pkt[1] = 255u;
-    TEST_ASSERT_EQUAL_size_t(257u, idemip_ip6_opt_len(pkt));
+    TEST_ASSERT_EQUAL_UINT(257u, idemip_ip6_opt_len(pkt));
 }
 
 // The highest-order 2 bits carry the four answers sec 4.2 tabulates, and the third-highest is the
@@ -331,24 +331,24 @@ void test_the_three_high_option_type_bits_decode_as_section_4_2_states(void)
     // carrying any other action stops the packet at the offending Option Type. The change-en-route
     // bit is not part of the decision, so setting it does not alter either answer.
     // PadN, then an option whose action bits are 00 and whose change-en-route bit is set.
-    static const uint8_t stream_skip[6] = {IDEMIP_IP6_OPT_PADN, 2u, 0u, 0u, IDEMIP_IP6_OPT_CHG_MASK, 0u};
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = pkt, .at = stream_skip, .size = sizeof stream_skip);
-    size_t bad = 0xFFFFu;
+    static const embed_u8 stream_skip[6] = {IDEMIP_IP6_OPT_PADN, 2u, 0u, 0u, IDEMIP_IP6_OPT_CHG_MASK, 0u};
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = pkt, .at = stream_skip, .size = EMBED_SIZEOF(stream_skip));
+    embed_word bad = 0xFFFFu;
     TEST_ASSERT_FALSE(idemip_ip6_opts_refused(pkt, 0u, 6u, &bad));
 
-    static const uint8_t acts[3] = {IDEMIP_IP6_OPT_ACT_DISCARD, IDEMIP_IP6_OPT_ACT_DISCARD_ICMP,
-                                    IDEMIP_IP6_OPT_ACT_DISCARD_UNI};
-    for (size_t i = 0; i < 3u; i++)
+    static const embed_u8 acts[3] = {IDEMIP_IP6_OPT_ACT_DISCARD, IDEMIP_IP6_OPT_ACT_DISCARD_ICMP,
+                                     IDEMIP_IP6_OPT_ACT_DISCARD_UNI};
+    for (embed_word i = 0; i < 3u; i++)
     {
         pkt[0] = IDEMIP_IP6_OPT_PADN;
         pkt[1] = 2u;
         pkt[2] = 0u;
         pkt[3] = 0u;
-        pkt[4] = (uint8_t)(acts[i] | IDEMIP_IP6_OPT_CHG_MASK | 0x0Au);
+        pkt[4] = (embed_u8)(acts[i] | IDEMIP_IP6_OPT_CHG_MASK | 0x0Au);
         pkt[5] = 0u;
         bad = 0xFFFFu;
         TEST_ASSERT_TRUE_MESSAGE(idemip_ip6_opts_refused(pkt, 0u, 6u, &bad), "an action above skip refuses");
-        TEST_ASSERT_EQUAL_size_t_MESSAGE(4u, bad, "the pointer names the unrecognized Option Type");
+        TEST_ASSERT_EQUAL_UINT_MESSAGE(4u, bad, "the pointer names the unrecognized Option Type");
     }
 }
 
@@ -385,7 +385,7 @@ void test_fragment_more_flag_is_the_low_bit(void)
 void test_fragment_reserved_bits_reach_neither_the_offset_nor_the_flag(void)
 {
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = pkt + IDEMIP_IP6_FRAG_OFF_OFFS_M,
-               .val = (uint16_t)(0x0578u | IDEMIP_IP6_FRAG_RES_MASK), .width = MMGR_ENDIAN_16);
+               .val = (embed_u16)(0x0578u | IDEMIP_IP6_FRAG_RES_MASK), .width = MMGR_ENDIAN_16);
     TEST_ASSERT_EQUAL_UINT16(1400u, idemip_ip6_frag_offset_bytes(pkt));
     TEST_ASSERT_FALSE(idemip_ip6_frag_more(pkt));
 }
@@ -409,9 +409,9 @@ void test_fragment_build_writes_the_first_fragment(void)
     idemip_ip6_frag_build(fragbuf, IDEMIP_IP6_NH_TCP, 0u, EMBED_TRUE, 0x01020304u);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP6_NH_TCP, fragbuf[IDEMIP_IP6_FRAG_OFF_NEXT_HDR]);
     TEST_ASSERT_EQUAL_HEX8(0u, fragbuf[IDEMIP_IP6_FRAG_OFF_RESERVED]);
-    TEST_ASSERT_EQUAL_HEX16(0x0001u,
-                            (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
-                                                 .src = fragbuf + IDEMIP_IP6_FRAG_OFF_OFFS_M, .width = MMGR_ENDIAN_16));
+    TEST_ASSERT_EQUAL_HEX16(0x0001u, (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                           .src = fragbuf + IDEMIP_IP6_FRAG_OFF_OFFS_M,
+                                                           .width = MMGR_ENDIAN_16));
     TEST_ASSERT_EQUAL_UINT16(0u, idemip_ip6_frag_offset_bytes(fragbuf));
     TEST_ASSERT_TRUE(idemip_ip6_frag_more(fragbuf));
     TEST_ASSERT_EQUAL_HEX32(0x01020304u, idemip_ip6_frag_ident(fragbuf));
@@ -423,15 +423,15 @@ void test_fragment_build_writes_the_last_fragment(void)
 {
     // Explicit cast narrows the read to its width.
     idemip_ip6_frag_build(fragbuf, IDEMIP_IP6_NH_UDP, 1400u, EMBED_FALSE, 0xA5A5A5A5u);
-    TEST_ASSERT_EQUAL_HEX16(0x0578u,
-                            (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
-                                                 .src = fragbuf + IDEMIP_IP6_FRAG_OFF_OFFS_M, .width = MMGR_ENDIAN_16));
+    TEST_ASSERT_EQUAL_HEX16(0x0578u, (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                           .src = fragbuf + IDEMIP_IP6_FRAG_OFF_OFFS_M,
+                                                           .width = MMGR_ENDIAN_16));
     TEST_ASSERT_EQUAL_UINT16(1400u, idemip_ip6_frag_offset_bytes(fragbuf));
     TEST_ASSERT_FALSE(idemip_ip6_frag_more(fragbuf));
     TEST_ASSERT_EQUAL_HEX8(
-        0u, (uint8_t)((uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = fragbuf + IDEMIP_IP6_FRAG_OFF_OFFS_M,
-                                           .width = MMGR_ENDIAN_16) &
-                      IDEMIP_IP6_FRAG_RES_MASK));
+        0u, (embed_u8)((embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                             .src = fragbuf + IDEMIP_IP6_FRAG_OFF_OFFS_M, .width = MMGR_ENDIAN_16) &
+                       IDEMIP_IP6_FRAG_RES_MASK));
     TEST_ASSERT_EQUAL_HEX32(0xA5A5A5A5u, idemip_ip6_frag_ident(fragbuf));
 }
 
@@ -440,9 +440,9 @@ void test_fragment_offset_field_reaches_65528(void)
 {
     // Explicit cast narrows the read to its width.
     idemip_ip6_frag_build(fragbuf, IDEMIP_IP6_NH_TCP, 65528u, EMBED_FALSE, 0u);
-    TEST_ASSERT_EQUAL_HEX16(0xFFF8u,
-                            (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
-                                                 .src = fragbuf + IDEMIP_IP6_FRAG_OFF_OFFS_M, .width = MMGR_ENDIAN_16));
+    TEST_ASSERT_EQUAL_HEX16(0xFFF8u, (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                           .src = fragbuf + IDEMIP_IP6_FRAG_OFF_OFFS_M,
+                                                           .width = MMGR_ENDIAN_16));
     TEST_ASSERT_EQUAL_UINT16(65528u, idemip_ip6_frag_offset_bytes(fragbuf));
 }
 
@@ -457,7 +457,7 @@ void test_routing_type_and_segments_left_sit_at_two_and_three(void)
     pkt[IDEMIP_IP6_RT_OFF_SEGS_LEFT] = 3u;
     TEST_ASSERT_EQUAL_UINT8(4u, idemip_ip6_rt_type(pkt));
     TEST_ASSERT_EQUAL_UINT8(3u, idemip_ip6_rt_segs_left(pkt));
-    TEST_ASSERT_EQUAL_size_t(16u, idemip_ip6_ext_len(pkt));
+    TEST_ASSERT_EQUAL_UINT(16u, idemip_ip6_ext_len(pkt));
 }
 
 // --- sec 4, the chain walk ---------------------------------------------------
@@ -469,26 +469,26 @@ void test_walk_with_no_extension_header_lands_on_the_upper_layer(void)
     lay_hdr(IDEMIP_IP6_NH_TCP, 20u);
     IdemIpIp6Chain c = idemip_ip6_walk(pkt, IDEMIP_IP6_OFF_PAYLOAD + 20u);
     TEST_ASSERT_TRUE(c.ok);
-    TEST_ASSERT_EQUAL_size_t(IDEMIP_IP6_OFF_PAYLOAD, c.offset);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_IP6_OFF_PAYLOAD, c.offset);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP6_NH_TCP, c.next_hdr);
     TEST_ASSERT_EQUAL_UINT16(0u, c.hops);
     TEST_ASSERT_FALSE(c.fragmented);
-    TEST_ASSERT_EQUAL_size_t(0u, idemip_ip6_chain_ext_bytes(&c));
+    TEST_ASSERT_EQUAL_UINT(0u, idemip_ip6_chain_ext_bytes(&c));
 }
 
 // The second illustration: IPv6 header (Next Header = Routing), Routing header (Next Header = TCP),
 // TCP. One 8-octet step.
 void test_walk_steps_over_a_routing_header(void)
 {
-    size_t at = lay_hdr(IDEMIP_IP6_NH_ROUTING, 28u);
+    embed_word at = lay_hdr(IDEMIP_IP6_NH_ROUTING, 28u);
     lay_ext(at, IDEMIP_IP6_NH_TCP, 0u);
     IdemIpIp6Chain c = idemip_ip6_walk(pkt, at + 28u);
     TEST_ASSERT_TRUE(c.ok);
-    TEST_ASSERT_EQUAL_size_t(48u, c.offset);
+    TEST_ASSERT_EQUAL_UINT(48u, c.offset);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP6_NH_TCP, c.next_hdr);
     TEST_ASSERT_EQUAL_UINT16(1u, c.hops);
     TEST_ASSERT_FALSE(c.fragmented);
-    TEST_ASSERT_EQUAL_size_t(8u, idemip_ip6_chain_ext_bytes(&c));
+    TEST_ASSERT_EQUAL_UINT(8u, idemip_ip6_chain_ext_bytes(&c));
 }
 
 // The third illustration: IPv6 header (Routing), Routing header (Fragment), Fragment header (TCP),
@@ -499,30 +499,30 @@ void test_walk_steps_over_a_routing_header(void)
 // header and process that header prior to processing all preceding ones."
 void test_walk_steps_over_routing_then_fragment(void)
 {
-    size_t at = lay_hdr(IDEMIP_IP6_NH_ROUTING, 36u);
+    embed_word at = lay_hdr(IDEMIP_IP6_NH_ROUTING, 36u);
     lay_ext(at, IDEMIP_IP6_NH_FRAGMENT, 0u);
     idemip_ip6_frag_build(pkt + at + 8u, IDEMIP_IP6_NH_TCP, 0u, EMBED_TRUE, 0x11223344u);
     IdemIpIp6Chain c = idemip_ip6_walk(pkt, at + 36u);
     TEST_ASSERT_TRUE(c.ok);
-    TEST_ASSERT_EQUAL_size_t(56u, c.offset);
+    TEST_ASSERT_EQUAL_UINT(56u, c.offset);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP6_NH_TCP, c.next_hdr);
     TEST_ASSERT_EQUAL_UINT16(2u, c.hops);
     TEST_ASSERT_TRUE(c.fragmented);
-    TEST_ASSERT_EQUAL_size_t(48u, c.frag_hdr);
+    TEST_ASSERT_EQUAL_UINT(48u, c.frag_hdr);
     TEST_ASSERT_EQUAL_HEX32(0x11223344u, idemip_ip6_frag_ident(pkt + c.frag_hdr));
-    TEST_ASSERT_EQUAL_size_t(16u, idemip_ip6_chain_ext_bytes(&c));
+    TEST_ASSERT_EQUAL_UINT(16u, idemip_ip6_chain_ext_bytes(&c));
 }
 
 // sec 4.5 puts Reserved where every other extension header puts Hdr Ext Len, so the walk must size
 // a Fragment header at eight from the standard. A Reserved of ff read as a length would claim 2048.
 void test_walk_sizes_a_fragment_header_at_eight_not_by_the_second_octet(void)
 {
-    size_t at = lay_hdr(IDEMIP_IP6_NH_FRAGMENT, 28u);
+    embed_word at = lay_hdr(IDEMIP_IP6_NH_FRAGMENT, 28u);
     idemip_ip6_frag_build(pkt + at, IDEMIP_IP6_NH_TCP, 0u, EMBED_TRUE, 0u);
     pkt[at + IDEMIP_IP6_FRAG_OFF_RESERVED] = 0xFFu;
     IdemIpIp6Chain c = idemip_ip6_walk(pkt, at + 28u);
     TEST_ASSERT_TRUE(c.ok);
-    TEST_ASSERT_EQUAL_size_t(48u, c.offset);
+    TEST_ASSERT_EQUAL_UINT(48u, c.offset);
     TEST_ASSERT_EQUAL_UINT16(1u, c.hops);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP6_NH_TCP, c.next_hdr);
 }
@@ -536,20 +536,20 @@ void test_walk_stops_at_a_fragment_header_carrying_a_non_zero_offset(void)
     // Next Header 60 on the Fragment header, then eight octets that would decode as a Destination
     // Options header with an option whose action bits are 10, "discard the packet and ... send an
     // ICMP Parameter Problem, Code 2".
-    size_t at = lay_hdr(IDEMIP_IP6_NH_FRAGMENT, 16u);
+    embed_word at = lay_hdr(IDEMIP_IP6_NH_FRAGMENT, 16u);
     idemip_ip6_frag_build(pkt + at, IDEMIP_IP6_NH_DSTOPTS, 8u, EMBED_FALSE, 0x55667788u);
     pkt[at + 8u] = 0x06u;
     pkt[at + 9u] = 0x00u;
     pkt[at + 10u] = 0x80u;
-    for (size_t i = 11u; i < 16u; i++)
+    for (embed_word i = 11u; i < 16u; i++)
     {
         pkt[at + i] = 0u;
     }
     IdemIpIp6Chain c = idemip_ip6_walk(pkt, at + 16u);
     TEST_ASSERT_TRUE_MESSAGE(c.ok, "the fragment is queued for reassembly, not refused");
     TEST_ASSERT_TRUE(c.fragmented);
-    TEST_ASSERT_EQUAL_size_t(at, c.frag_hdr);
-    TEST_ASSERT_EQUAL_size_t_MESSAGE(at + 8u, c.offset, "the walk ends one Fragment header past its start");
+    TEST_ASSERT_EQUAL_UINT(at, c.frag_hdr);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(at + 8u, c.offset, "the walk ends one Fragment header past its start");
     TEST_ASSERT_EQUAL_UINT16(1u, c.hops);
     TEST_ASSERT_FALSE_MESSAGE(c.refused, "fragment data is not an option stream");
     TEST_ASSERT_EQUAL_HEX32(0x55667788u, idemip_ip6_frag_ident(pkt + c.frag_hdr));
@@ -561,7 +561,7 @@ void test_walk_stops_at_a_fragment_header_carrying_a_non_zero_offset(void)
     pkt[at + 9u] = 0u;
     pkt[at + 10u] = IDEMIP_IP6_OPT_PADN;
     pkt[at + 11u] = 4u;
-    for (size_t i = 12u; i < 16u; i++)
+    for (embed_word i = 12u; i < 16u; i++)
     {
         pkt[at + i] = 0u;
     }
@@ -576,20 +576,20 @@ void test_walk_stops_at_a_fragment_header_carrying_a_non_zero_offset(void)
 // first one that the node processes first.
 void test_rfc8200_the_walk_reports_the_first_of_two_fragment_headers(void)
 {
-    static const uint8_t addr[IDEMIP_IP6_ADDR_LEN] = {0xFEu, 0x80u};
-    static uint8_t twice[IDEMIP_IPV6_HDR_LEN + 2u * IDEMIP_IP6_FRAG_HDR_LEN + 8u];
+    static const embed_u8 addr[IDEMIP_IP6_ADDR_LEN] = {0xFEu, 0x80u};
+    static embed_u8 twice[IDEMIP_IPV6_HDR_LEN + 2u * IDEMIP_IP6_FRAG_HDR_LEN + 8u];
     const IdemIpIp6BuildArgs args = {.src = addr,
                                      .dst = addr,
                                      .hop_limit = 64u,
-                                     .payload_len = (uint16_t)(sizeof twice - IDEMIP_IPV6_HDR_LEN),
+                                     .payload_len = (embed_u16)(EMBED_SIZEOF(twice) - IDEMIP_IPV6_HDR_LEN),
                                      .next_hdr = IDEMIP_IP6_NH_FRAGMENT};
     idemip_ip6_build(twice, &args);
-    uint8_t *const outer = twice + IDEMIP_IPV6_HDR_LEN;
+    embed_u8 *const outer = twice + IDEMIP_IPV6_HDR_LEN;
     idemip_ip6_frag_build(outer, IDEMIP_IP6_NH_FRAGMENT, 0u, EMBED_TRUE, 0x11111111u);
-    for (uint16_t offset = 0u; offset <= 8u; offset = (uint16_t)(offset + 8u))
+    for (embed_u16 offset = 0u; offset <= 8u; offset = (embed_u16)(offset + 8u))
     {
         idemip_ip6_frag_build(outer + IDEMIP_IP6_FRAG_HDR_LEN, IDEMIP_IP6_NH_UDP, offset, EMBED_TRUE, 0x22222222u);
-        const IdemIpIp6Chain chain = idemip_ip6_walk(twice, sizeof twice);
+        const IdemIpIp6Chain chain = idemip_ip6_walk(twice, EMBED_SIZEOF(twice));
         TEST_ASSERT_TRUE(chain.ok);
         TEST_ASSERT_TRUE(chain.fragmented);
         TEST_ASSERT_EQUAL_HEX32(0x11111111u, idemip_ip6_frag_ident(twice + chain.frag_hdr));
@@ -602,7 +602,7 @@ void test_rfc8200_the_walk_reports_the_first_of_two_fragment_headers(void)
 // Routing header above zero.
 void test_walk_records_a_routing_header_with_segments_left(void)
 {
-    size_t at = lay_hdr(IDEMIP_IP6_NH_ROUTING, 36u);
+    embed_word at = lay_hdr(IDEMIP_IP6_NH_ROUTING, 36u);
     lay_ext(at, IDEMIP_IP6_NH_ROUTING, 0u);
     pkt[at + IDEMIP_IP6_RT_OFF_TYPE] = 99u; // a Routing Type this library executes none of
     pkt[at + IDEMIP_IP6_RT_OFF_SEGS_LEFT] = 3u;
@@ -611,7 +611,7 @@ void test_walk_records_a_routing_header_with_segments_left(void)
     IdemIpIp6Chain c = idemip_ip6_walk(pkt, at + 36u);
     TEST_ASSERT_TRUE(c.ok);
     TEST_ASSERT_TRUE_MESSAGE(c.routed, "a non-zero Segments Left is what sec 4.4 acts on");
-    TEST_ASSERT_EQUAL_size_t_MESSAGE(at, c.routing_hdr, "the first such header is the one reported");
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(at, c.routing_hdr, "the first such header is the one reported");
     TEST_ASSERT_EQUAL_UINT8(3u, idemip_ip6_rt_segs_left(pkt + c.routing_hdr));
 
     // Segments Left zero: "ignore the Routing header and proceed to process the next header".
@@ -635,29 +635,29 @@ void test_walk_records_a_routing_header_with_segments_left(void)
 // and process that option prior to processing all preceding ones."
 void test_walk_refuses_an_option_whose_action_bits_are_not_skip(void)
 {
-    static const uint8_t act[3] = {0x40u, 0x80u, 0xC0u}; // 01, 10, 11
-    for (size_t i = 0; i < 3u; i++)
+    static const embed_u8 act[3] = {0x40u, 0x80u, 0xC0u}; // 01, 10, 11
+    for (embed_word i = 0; i < 3u; i++)
     {
-        size_t at = lay_hdr(IDEMIP_IP6_NH_DSTOPTS, 16u);
+        embed_word at = lay_hdr(IDEMIP_IP6_NH_DSTOPTS, 16u);
         lay_ext(at, IDEMIP_IP6_NH_TCP, 0u);
-        pkt[at + 2u] = (uint8_t)(act[i] | 0x1Fu); // an Option Type this library recognizes none of
+        pkt[at + 2u] = (embed_u8)(act[i] | 0x1Fu); // an Option Type this library recognizes none of
         pkt[at + 3u] = 4u;
-        for (size_t j = 4u; j < 8u; j++)
+        for (embed_word j = 4u; j < 8u; j++)
         {
             pkt[at + j] = 0u;
         }
         IdemIpIp6Chain c = idemip_ip6_walk(pkt, at + 16u);
         TEST_ASSERT_TRUE(c.ok);
         TEST_ASSERT_TRUE_MESSAGE(c.refused, "an action above 00 stops the packet");
-        TEST_ASSERT_EQUAL_size_t_MESSAGE(at + 2u, c.opt_hdr, "the pointer names the unrecognized Option Type");
+        TEST_ASSERT_EQUAL_UINT_MESSAGE(at + 2u, c.opt_hdr, "the pointer names the unrecognized Option Type");
     }
 
     // "00 - skip over this option and continue processing the header", which PadN carries.
-    size_t at = lay_hdr(IDEMIP_IP6_NH_DSTOPTS, 16u);
+    embed_word at = lay_hdr(IDEMIP_IP6_NH_DSTOPTS, 16u);
     lay_ext(at, IDEMIP_IP6_NH_TCP, 0u);
     pkt[at + 2u] = IDEMIP_IP6_OPT_PADN;
     pkt[at + 3u] = 4u;
-    for (size_t j = 4u; j < 8u; j++)
+    for (embed_word j = 4u; j < 8u; j++)
     {
         pkt[at + j] = 0u;
     }
@@ -672,7 +672,7 @@ void test_walk_refuses_an_option_whose_action_bits_are_not_skip(void)
     pkt[at + 3u] = 200u;
     c = idemip_ip6_walk(pkt, at + 16u);
     TEST_ASSERT_FALSE_MESSAGE(c.ok, "an option running past its header is malformed, not refused");
-    TEST_ASSERT_EQUAL_size_t_MESSAGE(at + 3u, c.fault, "RFC 4443 sec 3.4 points at the field, the Opt Data Len");
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(at + 3u, c.fault, "RFC 4443 sec 3.4 points at the field, the Opt Data Len");
 
     // An option with no octet left for its length has only its type to point at.
     at = lay_hdr(IDEMIP_IP6_NH_DSTOPTS, 16u);
@@ -682,7 +682,7 @@ void test_walk_refuses_an_option_whose_action_bits_are_not_skip(void)
     pkt[at + 7u] = IDEMIP_IP6_OPT_PADN;
     c = idemip_ip6_walk(pkt, at + 16u);
     TEST_ASSERT_FALSE(c.ok);
-    TEST_ASSERT_EQUAL_size_t(at + 7u, c.fault);
+    TEST_ASSERT_EQUAL_UINT(at + 7u, c.fault);
 }
 
 // sec 4.3: Hop-by-Hop Options is "identified by a Next Header value of 0 in the IPv6 header", and
@@ -691,24 +691,24 @@ void test_walk_refuses_an_option_whose_action_bits_are_not_skip(void)
 // RFC 8200 sec 4: "The Hop-by-Hop Options header, when present, must immediately follow the IPv6 header."
 void test_walk_steps_over_hop_by_hop_options_when_it_is_first(void)
 {
-    size_t at = lay_hdr(IDEMIP_IP6_NH_HOPOPT, 16u);
+    embed_word at = lay_hdr(IDEMIP_IP6_NH_HOPOPT, 16u);
     lay_ext(at, IDEMIP_IP6_NH_ICMPV6, 0u);
     pkt[at + 2u] = IDEMIP_IP6_OPT_PADN;
     pkt[at + 3u] = 4u;
     IdemIpIp6Chain c = idemip_ip6_walk(pkt, at + 16u);
     TEST_ASSERT_TRUE(c.ok);
-    TEST_ASSERT_EQUAL_size_t(48u, c.offset);
+    TEST_ASSERT_EQUAL_UINT(48u, c.offset);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP6_NH_ICMPV6, c.next_hdr);
     TEST_ASSERT_EQUAL_UINT16(1u, c.hops);
     TEST_ASSERT_FALSE_MESSAGE(c.alert, "a header of PadN alone holds no Router Alert");
 }
 
 // One eight-octet extension header of type nh after the IPv6 header, with these six option octets.
-static IdemIpIp6Chain walk_options(uint8_t nh, const uint8_t opts[6])
+static IdemIpIp6Chain walk_options(embed_u8 nh, const embed_u8 opts[6])
 {
-    size_t at = lay_hdr(nh, 16u);
+    embed_word at = lay_hdr(nh, 16u);
     lay_ext(at, IDEMIP_IP6_NH_ICMPV6, 0u);
-    for (size_t j = 0u; j < 6u; j++)
+    for (embed_word j = 0u; j < 6u; j++)
     {
         pkt[at + 2u + j] = opts[j];
     }
@@ -722,10 +722,10 @@ static IdemIpIp6Chain walk_options(uint8_t nh, const uint8_t opts[6])
 // header is not where sec 2.1 puts it.
 void test_walk_reports_a_router_alert_in_hop_by_hop_options(void)
 {
-    static const uint8_t alert[6] = {IDEMIP_IP6_OPT_ROUTER_ALERT, 2u, 0u, 0u, IDEMIP_IP6_OPT_PADN, 0u};
-    static const uint8_t after_pad1[6] = {IDEMIP_IP6_OPT_PAD1, IDEMIP_IP6_OPT_ROUTER_ALERT, 2u, 0u, 0u,
-                                          IDEMIP_IP6_OPT_PAD1};
-    static const uint8_t long_one[6] = {IDEMIP_IP6_OPT_ROUTER_ALERT, 4u, 0u, 0u, 0u, 0u};
+    static const embed_u8 alert[6] = {IDEMIP_IP6_OPT_ROUTER_ALERT, 2u, 0u, 0u, IDEMIP_IP6_OPT_PADN, 0u};
+    static const embed_u8 after_pad1[6] = {IDEMIP_IP6_OPT_PAD1, IDEMIP_IP6_OPT_ROUTER_ALERT, 2u, 0u, 0u,
+                                           IDEMIP_IP6_OPT_PAD1};
+    static const embed_u8 long_one[6] = {IDEMIP_IP6_OPT_ROUTER_ALERT, 4u, 0u, 0u, 0u, 0u};
 
     IdemIpIp6Chain c = walk_options(IDEMIP_IP6_NH_HOPOPT, alert);
     TEST_ASSERT_TRUE(c.ok);
@@ -749,13 +749,13 @@ void test_walk_reports_a_router_alert_in_hop_by_hop_options(void)
 // header other than an IPv6 header." The walk stops at the offending header rather than stepping it.
 void test_walk_refuses_hop_by_hop_options_below_the_ipv6_header(void)
 {
-    size_t at = lay_hdr(IDEMIP_IP6_NH_DSTOPTS, 36u);
+    embed_word at = lay_hdr(IDEMIP_IP6_NH_DSTOPTS, 36u);
     lay_ext(at, IDEMIP_IP6_NH_HOPOPT, 0u);
     lay_ext(at + 8u, IDEMIP_IP6_NH_TCP, 0u);
     IdemIpIp6Chain c = idemip_ip6_walk(pkt, at + 36u);
     TEST_ASSERT_FALSE(c.ok);
-    TEST_ASSERT_EQUAL_size_t_MESSAGE(at, c.fault, "the Next Header of zero is the fault");
-    TEST_ASSERT_EQUAL_size_t(48u, c.offset);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(at, c.fault, "the Next Header of zero is the fault");
+    TEST_ASSERT_EQUAL_UINT(48u, c.offset);
     TEST_ASSERT_EQUAL_UINT16(1u, c.hops);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP6_NH_HOPOPT, c.next_hdr);
 }
@@ -768,7 +768,7 @@ void test_walk_stops_at_no_next_header(void)
     IdemIpIp6Chain c = idemip_ip6_walk(pkt, IDEMIP_IP6_OFF_PAYLOAD);
     TEST_ASSERT_TRUE(c.ok);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP6_NH_NONE, c.next_hdr);
-    TEST_ASSERT_EQUAL_size_t(IDEMIP_IP6_OFF_PAYLOAD, c.offset);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_IP6_OFF_PAYLOAD, c.offset);
     TEST_ASSERT_EQUAL_UINT16(0u, c.hops);
 }
 
@@ -777,7 +777,7 @@ void test_walk_stops_at_no_next_header(void)
 // RFC 8504 sec 5.2: "An IPv6 node MUST be able to process these extension headers."
 void test_walk_steps_the_recommended_order(void)
 {
-    size_t at = lay_hdr(IDEMIP_IP6_NH_HOPOPT, 52u);
+    embed_word at = lay_hdr(IDEMIP_IP6_NH_HOPOPT, 52u);
     lay_ext(at, IDEMIP_IP6_NH_DSTOPTS, 0u);
     lay_ext(at + 8u, IDEMIP_IP6_NH_ROUTING, 0u);
     lay_ext(at + 16u, IDEMIP_IP6_NH_FRAGMENT, 0u);
@@ -785,34 +785,34 @@ void test_walk_steps_the_recommended_order(void)
     IdemIpIp6Chain c = idemip_ip6_walk(pkt, at + 52u);
     TEST_ASSERT_TRUE(c.ok);
     TEST_ASSERT_EQUAL_UINT16(4u, c.hops);
-    TEST_ASSERT_EQUAL_size_t(72u, c.offset);
-    TEST_ASSERT_EQUAL_size_t(64u, c.frag_hdr);
+    TEST_ASSERT_EQUAL_UINT(72u, c.offset);
+    TEST_ASSERT_EQUAL_UINT(64u, c.frag_hdr);
     TEST_ASSERT_TRUE(c.fragmented);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP6_NH_TCP, c.next_hdr);
-    TEST_ASSERT_EQUAL_size_t(32u, idemip_ip6_chain_ext_bytes(&c));
+    TEST_ASSERT_EQUAL_UINT(32u, idemip_ip6_chain_ext_bytes(&c));
 }
 
 // A span too short to hold the two octets an extension header begins with cannot be stepped.
 void test_walk_refuses_a_chain_truncated_inside_a_header(void)
 {
-    size_t at = lay_hdr(IDEMIP_IP6_NH_ROUTING, 8u);
+    embed_word at = lay_hdr(IDEMIP_IP6_NH_ROUTING, 8u);
     lay_ext(at, IDEMIP_IP6_NH_TCP, 0u);
     IdemIpIp6Chain c = idemip_ip6_walk(pkt, at + 4u);
     TEST_ASSERT_FALSE(c.ok);
-    TEST_ASSERT_EQUAL_size_t_MESSAGE(IDEMIP_IP6_OFF_PAYLOAD_LEN, c.fault, "the packet has no room for the header");
-    TEST_ASSERT_EQUAL_size_t(IDEMIP_IP6_OFF_PAYLOAD, c.offset);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(IDEMIP_IP6_OFF_PAYLOAD_LEN, c.fault, "the packet has no room for the header");
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_IP6_OFF_PAYLOAD, c.offset);
     TEST_ASSERT_EQUAL_UINT16(0u, c.hops);
 }
 
 // A Hdr Ext Len claiming more octets than the span holds is refused rather than walked past the end.
 void test_walk_refuses_a_header_longer_than_the_span(void)
 {
-    size_t at = lay_hdr(IDEMIP_IP6_NH_DSTOPTS, 8u);
+    embed_word at = lay_hdr(IDEMIP_IP6_NH_DSTOPTS, 8u);
     lay_ext(at, IDEMIP_IP6_NH_TCP, 5u); // claims 48 octets
     IdemIpIp6Chain c = idemip_ip6_walk(pkt, at + 8u);
     TEST_ASSERT_FALSE(c.ok);
-    TEST_ASSERT_EQUAL_size_t_MESSAGE(at + 1u, c.fault, "the Hdr Ext Len is the fault");
-    TEST_ASSERT_EQUAL_size_t(IDEMIP_IP6_OFF_PAYLOAD, c.offset);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(at + 1u, c.fault, "the Hdr Ext Len is the fault");
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_IP6_OFF_PAYLOAD, c.offset);
 }
 
 // Fewer than the forty octets of sec 3 is not a header at all.
@@ -821,7 +821,7 @@ void test_walk_refuses_a_span_shorter_than_the_fixed_header(void)
     lay_hdr(IDEMIP_IP6_NH_TCP, 20u);
     IdemIpIp6Chain c = idemip_ip6_walk(pkt, IDEMIP_IPV6_HDR_LEN - 1u);
     TEST_ASSERT_FALSE(c.ok);
-    TEST_ASSERT_EQUAL_size_t(0u, c.offset);
+    TEST_ASSERT_EQUAL_UINT(0u, c.offset);
     TEST_ASSERT_EQUAL_UINT16(0u, c.hops);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP6_NH_NONE, c.next_hdr);
 }
@@ -829,8 +829,8 @@ void test_walk_refuses_a_span_shorter_than_the_fixed_header(void)
 // The walk reads and never writes, so the packet is unchanged afterwards.
 void test_walk_does_not_write_the_packet(void)
 {
-    uint8_t before[PKT_USED];
-    size_t at = lay_hdr(IDEMIP_IP6_NH_ROUTING, 28u);
+    embed_u8 before[PKT_USED];
+    embed_word at = lay_hdr(IDEMIP_IP6_NH_ROUTING, 28u);
     lay_ext(at, IDEMIP_IP6_NH_TCP, 0u);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = before, .at = pkt, .size = PKT_USED);
     IdemIpIp6Chain c = idemip_ip6_walk(pkt, at + 28u);
@@ -844,7 +844,7 @@ void test_walk_does_not_write_the_packet(void)
 // of any extension headers present between the IPv6 header and the upper-layer header."
 void test_upper_layer_length_subtracts_the_extension_headers(void)
 {
-    size_t at = lay_hdr(IDEMIP_IP6_NH_ROUTING, 28u);
+    embed_word at = lay_hdr(IDEMIP_IP6_NH_ROUTING, 28u);
     lay_ext(at, IDEMIP_IP6_NH_TCP, 0u);
     IdemIpIp6Chain c = idemip_ip6_walk(pkt, at + 28u);
     TEST_ASSERT_TRUE(c.ok);
@@ -864,7 +864,7 @@ void test_upper_layer_length_is_the_payload_length_with_no_extensions(void)
 // subtraction floors at zero instead of wrapping.
 void test_upper_layer_length_floors_at_zero(void)
 {
-    size_t at = lay_hdr(IDEMIP_IP6_NH_ROUTING, 4u);
+    embed_word at = lay_hdr(IDEMIP_IP6_NH_ROUTING, 4u);
     lay_ext(at, IDEMIP_IP6_NH_TCP, 0u);
     IdemIpIp6Chain c = idemip_ip6_walk(pkt, at + 8u);
     TEST_ASSERT_TRUE(c.ok);
@@ -875,7 +875,7 @@ void test_upper_layer_length_floors_at_zero(void)
 // from the Next Header value in the IPv6 header if there are extension headers between".
 void test_the_pseudo_header_next_header_is_the_upper_layer_not_the_packets(void)
 {
-    size_t at = lay_hdr(IDEMIP_IP6_NH_ROUTING, 28u);
+    embed_word at = lay_hdr(IDEMIP_IP6_NH_ROUTING, 28u);
     lay_ext(at, IDEMIP_IP6_NH_TCP, 0u);
     IdemIpIp6Chain c = idemip_ip6_walk(pkt, at + 28u);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP6_NH_ROUTING, idemip_ip6_next_hdr(pkt));
@@ -889,7 +889,7 @@ void test_the_pseudo_header_next_header_is_the_upper_layer_not_the_packets(void)
 // addresses."
 void test_pseudo_header_sum_matches_the_section_8_1_figure(void)
 {
-    uint8_t ph[40];
+    embed_u8 ph[40];
     EMBED_CALL(proxim.read, ProximusCfg, .dst = ph, .at = g_src, .size = IDEMIP_IP6_ADDR_LEN);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = ph + 16, .at = g_dst, .size = IDEMIP_IP6_ADDR_LEN);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ph + 32, .val = 20u, .width = MMGR_ENDIAN_32);
@@ -898,15 +898,15 @@ void test_pseudo_header_sum_matches_the_section_8_1_figure(void)
     ph[38] = 0u;
     ph[39] = IDEMIP_IP6_NH_TCP;
 
-    uint16_t laid = idemip_cksum_final(idemip_cksum_accum(0u, ph, sizeof ph));
-    uint16_t accumulated = idemip_cksum_final(idemip_ip6_pseudo_accum(0u, g_src, g_dst, 20u, IDEMIP_IP6_NH_TCP));
+    embed_u16 laid = idemip_cksum_final(idemip_cksum_accum(0u, ph, EMBED_SIZEOF(ph)));
+    embed_u16 accumulated = idemip_cksum_final(idemip_ip6_pseudo_accum(0u, g_src, g_dst, 20u, IDEMIP_IP6_NH_TCP));
     TEST_ASSERT_EQUAL_HEX16(laid, accumulated);
 }
 
 // The 32-bit length spans two 16-bit words, so a length above 65535 has to contribute its high half.
 void test_pseudo_header_sums_both_halves_of_the_length(void)
 {
-    uint8_t ph[40];
+    embed_u8 ph[40];
     EMBED_CALL(proxim.read, ProximusCfg, .dst = ph, .at = g_src, .size = IDEMIP_IP6_ADDR_LEN);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = ph + 16, .at = g_dst, .size = IDEMIP_IP6_ADDR_LEN);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ph + 32, .val = 0x00012345u, .width = MMGR_ENDIAN_32);
@@ -915,8 +915,8 @@ void test_pseudo_header_sums_both_halves_of_the_length(void)
     ph[38] = 0u;
     ph[39] = IDEMIP_IP6_NH_ICMPV6;
 
-    uint16_t laid = idemip_cksum_final(idemip_cksum_accum(0u, ph, sizeof ph));
-    uint16_t accumulated =
+    embed_u16 laid = idemip_cksum_final(idemip_cksum_accum(0u, ph, EMBED_SIZEOF(ph)));
+    embed_u16 accumulated =
         idemip_cksum_final(idemip_ip6_pseudo_accum(0u, g_src, g_dst, 0x00012345u, IDEMIP_IP6_NH_ICMPV6));
     TEST_ASSERT_EQUAL_HEX16(laid, accumulated);
 }
@@ -927,30 +927,30 @@ void test_pseudo_header_sums_both_halves_of_the_length(void)
 // naming an Option Type - the caller tells the two apart by whether the pointer moved.
 void test_an_option_area_that_ends_inside_an_option_is_malformed(void)
 {
-    uint8_t opts[8];
-    size_t bad;
+    embed_u8 opts[8];
+    embed_word bad;
 
     // An Option Type at the last octet of the area, with no length octet behind it.
-    mmgr_buf_zero(opts, sizeof opts);
+    mmgr_buf_zero(opts, EMBED_SIZEOF(opts));
     opts[0] = IDEMIP_IP6_OPT_PADN;
     opts[1] = 0u;
     opts[2] = IDEMIP_IP6_OPT_PADN;
     bad = 0xFFFFu;
     TEST_ASSERT_TRUE_MESSAGE(idemip_ip6_opts_refused(opts, 0u, 3u, &bad),
                              "an area ending before an option's length octet was walked through");
-    TEST_ASSERT_EQUAL_size_t_MESSAGE(0xFFFFu, bad, "a malformed area named an Option Type");
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(0xFFFFu, bad, "a malformed area named an Option Type");
 
     // An option whose length runs past the area it stands in.
-    mmgr_buf_zero(opts, sizeof opts);
+    mmgr_buf_zero(opts, EMBED_SIZEOF(opts));
     opts[0] = IDEMIP_IP6_OPT_PADN;
     opts[1] = 6u;
     bad = 0xFFFFu;
     TEST_ASSERT_TRUE_MESSAGE(idemip_ip6_opts_refused(opts, 0u, 4u, &bad),
                              "an option claiming more octets than the area holds was walked through");
-    TEST_ASSERT_EQUAL_size_t_MESSAGE(0xFFFFu, bad, "an option past the area named an Option Type");
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(0xFFFFu, bad, "an option past the area named an Option Type");
 
     // A Pad1 at the last octet is one octet and needs no length, so the area is walked to its end.
-    mmgr_buf_zero(opts, sizeof opts);
+    mmgr_buf_zero(opts, EMBED_SIZEOF(opts));
     opts[0] = IDEMIP_IP6_OPT_PAD1;
     opts[1] = IDEMIP_IP6_OPT_PAD1;
     bad = 0xFFFFu;
@@ -965,18 +965,17 @@ void test_an_option_area_that_ends_inside_an_option_is_malformed(void)
 void test_the_first_refused_option_is_the_one_the_walk_keeps(void)
 {
     // A Hop-by-Hop header carrying a refused option, then a Destination Options header carrying one.
-    size_t at = lay_hdr(IDEMIP_IP6_NH_HOPOPT, 36u);
+    embed_word at = lay_hdr(IDEMIP_IP6_NH_HOPOPT, 36u);
     lay_ext(at, IDEMIP_IP6_NH_DSTOPTS, 0u);
-    pkt[at + 2u] = (uint8_t)(IDEMIP_IP6_OPT_ACT_DISCARD | 0x0Au);
+    pkt[at + 2u] = (embed_u8)(IDEMIP_IP6_OPT_ACT_DISCARD | 0x0Au);
     pkt[at + 3u] = 4u;
-    const size_t second = at + 8u;
+    const embed_word second = at + 8u;
     lay_ext(second, IDEMIP_IP6_NH_TCP, 0u);
-    pkt[second + 2u] = (uint8_t)(IDEMIP_IP6_OPT_ACT_DISCARD_ICMP | 0x0Bu);
+    pkt[second + 2u] = (embed_u8)(IDEMIP_IP6_OPT_ACT_DISCARD_ICMP | 0x0Bu);
     pkt[second + 3u] = 4u;
 
     IdemIpIp6Chain c = idemip_ip6_walk(pkt, at + 36u);
     TEST_ASSERT_TRUE(c.ok);
     TEST_ASSERT_TRUE_MESSAGE(c.refused, "an option above skip did not stop the packet");
-    TEST_ASSERT_EQUAL_size_t_MESSAGE(at + 2u, c.opt_hdr,
-                                     "the walk pointed at an option behind the first one it refused");
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(at + 2u, c.opt_hdr, "the walk pointed at an option behind the first one it refused");
 }

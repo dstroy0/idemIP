@@ -15,14 +15,14 @@
 #include <unity.h>
 
 #define CANARY 0x5Au
-#define WORK_BYTES ((size_t)(IDEMIP_DNSSL_BORROW + 16))
+#define WORK_BYTES ((embed_word)(IDEMIP_DNSSL_BORROW + 16))
 
-static uint8_t *work;
-static uint8_t g_opt[2048];
-static size_t g_len;
+static embed_u8 *work;
+static embed_u8 g_opt[2048];
+static embed_word g_len;
 
 // Each name is a text here, with the length octet of a label in place of each dot.
-#define NAME(text_) ((const uint8_t *)(text_)), sizeof(text_)
+#define NAME(text_) ((const embed_u8 *)(text_)), EMBED_SIZEOF(text_)
 
 static DnsslIo *io(void)
 {
@@ -39,45 +39,45 @@ void setUp(void)
 
 void tearDown(void)
 {
-    for (size_t i = IDEMIP_DNSSL_BORROW; i < WORK_BYTES; i++)
+    for (embed_word i = IDEMIP_DNSSL_BORROW; i < WORK_BYTES; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, work[i], "a write landed past IDEMIP_DNSSL_BORROW");
     }
 }
 
-static void begin(uint32_t lifetime_s)
+static void begin(embed_u32 lifetime_s)
 {
-    mmgr_buf_zero(g_opt, sizeof g_opt);
+    mmgr_buf_zero(g_opt, EMBED_SIZEOF(g_opt));
     g_opt[0] = IDEMIP_DNSSL_OPT_TYPE;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_opt + IDEMIP_DNSSL_OPT_OFF_LIFETIME, .val = lifetime_s,
                .width = MMGR_ENDIAN_32);
     g_len = IDEMIP_DNSSL_OPT_OFF_NAMES;
 }
 
-static void add(const uint8_t *name, size_t len)
+static void add(const embed_u8 *name, embed_word len)
 {
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = g_opt + g_len, .src = name, .bytes = len);
     g_len += len;
 }
 
 // The option, with zeros up to a multiple of 8 octets.
-static void give(uint32_t now_ms)
+static void give(embed_u32 now_ms)
 {
-    g_len = (g_len + 7u) & ~(size_t)7u;
-    g_opt[1] = (uint8_t)(g_len >> 3);
+    g_len = (g_len + 7u) & ~7u;
+    g_opt[1] = (embed_u8)(g_len >> 3);
     io()->option_args = (DnsslOptionArgs){.option = g_opt, .len = g_len, .now_ms = now_ms};
     Dnssl.option_in(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
 }
 
-static void one(const uint8_t *name, size_t len, uint32_t lifetime_s, uint32_t now_ms)
+static void one(const embed_u8 *name, embed_word len, embed_u32 lifetime_s, embed_u32 now_ms)
 {
     begin(lifetime_s);
     add(name, len);
     give(now_ms);
 }
 
-static void holds(uint8_t index, const uint8_t *name, size_t len)
+static void holds(embed_u8 index, const embed_u8 *name, embed_word len)
 {
     io()->name_args.index = index;
     Dnssl.get(work);
@@ -86,7 +86,7 @@ static void holds(uint8_t index, const uint8_t *name, size_t len)
     TEST_ASSERT_EQUAL_HEX8_ARRAY(name, io()->name, len);
 }
 
-static uint32_t wait_at(uint32_t now_ms)
+static embed_u32 wait_at(embed_u32 now_ms)
 {
     io()->tick_args.now_ms = now_ms;
     Dnssl.wait(work);
@@ -94,7 +94,7 @@ static uint32_t wait_at(uint32_t now_ms)
     return io()->until_ms;
 }
 
-static IdemIpStatus tick_at(uint32_t now_ms)
+static IdemIpStatus tick_at(embed_u32 now_ms)
 {
     io()->tick_args.now_ms = now_ms;
     Dnssl.tick(work);
@@ -134,10 +134,10 @@ void test_the_names_of_an_option_go_first(void)
 // The name goes up to the last octet that the call can read. The second option is the first one again.
 void test_no_read_goes_past_an_option(void)
 {
-    static const uint8_t option[16] = {31u, 2u, [7] = 100u, [8] = 6u, 'd', 'o', 'm', 'a', 'i', 'n'};
+    static const embed_u8 option[16] = {31u, 2u, [7] = 100u, [8] = 6u, 'd', 'o', 'm', 'a', 'i', 'n'};
     for (unsigned i = 0u; i < 2u; i++)
     {
-        io()->option_args = (DnsslOptionArgs){.option = option, .len = sizeof option};
+        io()->option_args = (DnsslOptionArgs){.option = option, .len = EMBED_SIZEOF(option)};
         Dnssl.option_in(work);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
         TEST_ASSERT_EQUAL(i == 0u, io()->changed);
@@ -219,7 +219,7 @@ void test_a_name_ends_with_its_lifetime(void)
 // Each option has one fault, and the list stays as it was. The last one has none.
 void test_an_option_with_a_fault_changes_nothing(void)
 {
-    static uint8_t large[300];
+    static embed_u8 large[300];
     one(NAME("\1a"), 1000u, 0u);
     enum
     {
@@ -256,14 +256,15 @@ void test_an_option_with_a_fault_changes_nothing(void)
             add(NAME("\2c"));
             g_opt[g_len - 3u] = 60u;
         }
-        g_opt[0] = (uint8_t)(g_opt[0] + ((fault == TYPE) ? 1u : 0u));
+        g_opt[0] = (embed_u8)(g_opt[0] + ((fault == TYPE) ? 1u : 0u));
         if (fault == NO_NAME)
         {
             g_len += 8u;
         }
-        g_len = (g_len + 7u) & ~(size_t)7u;
-        g_opt[1] = (uint8_t)(g_len >> 3);
-        io()->option_args = (DnsslOptionArgs){.option = g_opt, .len = g_len - ((fault == CUT) ? 1u : 0u)};
+        g_len = (g_len + 7u) & ~7u;
+        g_opt[1] = (embed_u8)(g_len >> 3);
+        io()->option_args =
+            (DnsslOptionArgs){.option = g_opt, .len = (embed_u16)((embed_u16)g_len - ((fault == CUT) ? 1u : 0u))};
         Dnssl.option_in(work);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
         TEST_ASSERT_EQUAL(fault != NONE, io()->ignored);
@@ -285,13 +286,13 @@ void test_an_option_with_a_fault_changes_nothing(void)
 
 void test_a_call_with_a_missing_part_is_refused(void)
 {
-    void (*const each[])(uint8_t *) = {Dnssl.option_in, Dnssl.get, Dnssl.tick, Dnssl.wait};
-    Dnssl.clear(NULL);
+    void (*const each[])(embed_u8 *) = {Dnssl.option_in, Dnssl.get, Dnssl.tick, Dnssl.wait};
+    Dnssl.clear(EMBED_NULL);
     begin(1u);
     add(NAME("\1a"));
     for (unsigned i = 0u; i < 4u; i++)
     {
-        each[i](NULL);
+        each[i](EMBED_NULL);
         EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0, .bytes = IDEMIP_DNSSL_BORROW);
         io()->option_args = (DnsslOptionArgs){.option = g_opt, .len = 16u};
         io()->status = IDEMIP_OK;
@@ -299,7 +300,7 @@ void test_a_call_with_a_missing_part_is_refused(void)
         TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
     }
     Dnssl.clear(work);
-    io()->option_args = (DnsslOptionArgs){.option = NULL, .len = 16u};
+    io()->option_args = (DnsslOptionArgs){.option = EMBED_NULL, .len = 16u};
     Dnssl.option_in(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
     io()->option_args = (DnsslOptionArgs){.option = g_opt, .len = 1u};

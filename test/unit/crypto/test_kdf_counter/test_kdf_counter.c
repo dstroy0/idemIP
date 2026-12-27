@@ -23,8 +23,8 @@ void tearDown(void)
 }
 
 // The working set, on eight octets so its words are aligned.
-static uint64_t g_words[(IDEMIP_KDF_COUNTER_WORK_BYTES + 7u) / 8u];
-#define WORK ((uint8_t *)(void *)g_words)
+static embed_u64 g_words[(IDEMIP_KDF_COUNTER_WORK_BYTES + 7u) / 8u];
+#define WORK ((embed_u8 *)(void *)g_words)
 
 typedef struct
 {
@@ -55,19 +55,19 @@ static const KdfVector VECTORS[3] = {
 // output.
 void test_the_vectors_of_the_cavp(void)
 {
-    for (size_t row = 0u; row < 3u; row++)
+    for (embed_word row = 0u; row < 3u; row++)
     {
-        uint8_t key[32];
-        uint8_t fixed[60];
-        uint8_t want[40];
-        uint8_t out[41];
+        embed_u8 key[32];
+        embed_u8 fixed[60];
+        embed_u8 want[40];
+        embed_u8 out[41];
         from_hex(key, VECTORS[row].key);
         from_hex(fixed, VECTORS[row].fixed);
-        const size_t whole = from_hex(want, VECTORS[row].out);
-        for (size_t len = 1u; len <= whole; len++)
+        const embed_word whole = from_hex(want, VECTORS[row].out);
+        for (embed_word len = 1u; len <= whole; len++)
         {
-            EMBED_CALL(memor.set, MemoriaCfg, .dst = out, .val = 0xEE, .bytes = sizeof out);
-            TEST_ASSERT_TRUE(kdf_counter.derive(WORK, key, sizeof key, fixed, sizeof fixed, out, len));
+            EMBED_CALL(memor.set, MemoriaCfg, .dst = out, .val = 0xEE, .bytes = EMBED_SIZEOF(out));
+            TEST_ASSERT_TRUE(kdf_counter.derive(WORK, key, EMBED_SIZEOF(key), fixed, EMBED_SIZEOF(fixed), out, len));
             TEST_ASSERT_EQUAL_HEX8_ARRAY(want, out, len);
             TEST_ASSERT_EQUAL_HEX8(0xEEu, out[len]);
         }
@@ -78,11 +78,11 @@ void test_the_vectors_of_the_cavp(void)
 // SP 800-108 sec 4.1 step 2. No octets, and more blocks than a counter of 32 bits has.
 void test_what_the_kdf_refuses(void)
 {
-    static const uint8_t key[32] = {0u};
-    uint8_t out[1] = {9u};
-    TEST_ASSERT_FALSE(kdf_counter.derive(WORK, key, sizeof key, key, 1u, out, 0u));
-#if SIZE_MAX > 0xFFFFFFFFu
-    TEST_ASSERT_FALSE(kdf_counter.derive(WORK, key, sizeof key, key, 1u, out, (0xFFFFFFFFull * 32u) + 1u));
+    static const embed_u8 key[32] = {0u};
+    embed_u8 out[1] = {9u};
+    TEST_ASSERT_FALSE(kdf_counter.derive(WORK, key, EMBED_SIZEOF(key), key, 1u, out, 0u));
+#if EMBED_WORD_BITS > 32
+    TEST_ASSERT_FALSE(kdf_counter.derive(WORK, key, EMBED_SIZEOF(key), key, 1u, out, (0xFFFFFFFFull * 32u) + 1u));
 #endif
     TEST_ASSERT_EQUAL_HEX8(9u, out[0]);
 }

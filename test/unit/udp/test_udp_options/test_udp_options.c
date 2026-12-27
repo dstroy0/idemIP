@@ -11,12 +11,12 @@
 #include "src/udp/udp.h"
 #include <unity.h>
 
-static uint8_t g_dgram[256];
+static embed_u8 g_dgram[256];
 static UdpOptions g_out;
 
 void setUp(void)
 {
-    mmgr_buf_zero(g_dgram, sizeof g_dgram);
+    mmgr_buf_zero(g_dgram, EMBED_SIZEOF(g_dgram));
     g_out = (UdpOptions){.req = 0xFFFFFFFFu, .present = 0xFFFFu};
 }
 void tearDown(void)
@@ -26,53 +26,54 @@ void tearDown(void)
 #if IDEMIP_ENABLE_UDP_OPTIONS
 
 // The sum of RFC 1071 over 16-bit words, with an odd last octet in the high half.
-static uint16_t sum16(const uint8_t *p, size_t len, uint32_t sum)
+static embed_u16 sum16(const embed_u8 *p, embed_word len, embed_u32 sum)
 {
-    for (size_t i = 0u; i < len; i++)
+    for (embed_word i = 0u; i < len; i++)
     {
-        sum += ((i & 1u) == 0u) ? ((uint32_t)p[i] << 8) : (uint32_t)p[i];
+        sum += ((i & 1u) == 0u) ? ((embed_u32)p[i] << 8) : (embed_u32)p[i];
     }
     while ((sum >> 16) != 0u)
     {
         sum = (sum & 0xFFFFu) + (sum >> 16);
     }
-    return (uint16_t)sum;
+    return (embed_u16)sum;
 }
 
 // A datagram of @p data octets of user data, then the options at @p opts with their OCS. @return its IP payload.
-static size_t area(size_t data, const uint8_t *opts, size_t count)
+static embed_word area(embed_word data, const embed_u8 *opts, embed_word count)
 {
-    mmgr_buf_zero(g_dgram, sizeof g_dgram);
-    idemip_udp_build(g_dgram, 1000u, 2000u, (uint16_t)(8u + data));
+    mmgr_buf_zero(g_dgram, EMBED_SIZEOF(g_dgram));
+    idemip_udp_build(g_dgram, 1000u, 2000u, (embed_u16)(8u + data));
     idemip_udp_set_cksum(g_dgram, 0x1234u);
-    for (size_t i = 0u; i < data; i++)
+    for (embed_word i = 0u; i < data; i++)
     {
-        g_dgram[8u + i] = (uint8_t)(i + 1u);
+        g_dgram[8u + i] = (embed_u8)(i + 1u);
     }
-    const size_t ocs = 8u + data + (data & 1u);
-    for (size_t i = 0u; i < count; i++)
+    const embed_word ocs = (embed_word)((embed_word)8u + data + (data & 1u));
+    for (embed_word i = 0u; i < count; i++)
     {
         g_dgram[ocs + 2u + i] = opts[i];
     }
-    const size_t len = ocs + 2u + count;
+    const embed_word len = (embed_word)((embed_word)ocs + 2u + count);
     // The length of the area has the octet of alignment in it.
-    const uint16_t sum = (uint16_t)~sum16(g_dgram + ocs, len - ocs, (uint32_t)(len - 8u - data));
-    g_dgram[ocs] = (uint8_t)(sum >> 8);
-    g_dgram[ocs + 1u] = (uint8_t)sum;
+    const embed_u16 sum = (embed_u16)~sum16(g_dgram + ocs, len - ocs, (embed_u32)(len - 8u - data));
+    g_dgram[ocs] = (embed_u8)(sum >> 8);
+    g_dgram[ocs + 1u] = (embed_u8)sum;
     return len;
 }
 
-static IdemIpUdpOptionsVerdict read_len(size_t len)
+static IdemIpUdpOptionsVerdict read_len(embed_word len)
 {
     return udp_options.read(&(UdpOptionsReadArgs){.udp = g_dgram, .len = len}, &g_out);
 }
 
-#define READ(data_, ...) read_len(area((data_), (const uint8_t[]){__VA_ARGS__}, sizeof((const uint8_t[]){__VA_ARGS__})))
+#define READ(data_, ...)                                                                                               \
+    read_len(area((data_), (const embed_u8[]){__VA_ARGS__}, EMBED_SIZEOF(((const embed_u8[]){__VA_ARGS__}))))
 
 static void expect_empty(void)
 {
     static const UdpOptions none;
-    TEST_ASSERT_EQUAL_MEMORY(&none, &g_out, sizeof none);
+    TEST_ASSERT_EQUAL_MEMORY(&none, &g_out, EMBED_SIZEOF(none));
 }
 
 #endif
@@ -82,22 +83,22 @@ static void expect_empty(void)
 void test_the_crc32c_has_the_values_of_rfc_7143(void)
 {
 #if IDEMIP_ENABLE_UDP_OPTIONS
-    uint8_t in[32];
-    static const uint8_t wire[4][4] = {{0xAAu, 0x36u, 0x91u, 0x8Au},
-                                       {0x43u, 0xABu, 0xA8u, 0x62u},
-                                       {0x4Eu, 0x79u, 0xDDu, 0x46u},
-                                       {0x5Cu, 0xDBu, 0x3Fu, 0x11u}};
-    for (size_t row = 0u; row < 4u; row++)
+    embed_u8 in[32];
+    static const embed_u8 wire[4][4] = {{0xAAu, 0x36u, 0x91u, 0x8Au},
+                                        {0x43u, 0xABu, 0xA8u, 0x62u},
+                                        {0x4Eu, 0x79u, 0xDDu, 0x46u},
+                                        {0x5Cu, 0xDBu, 0x3Fu, 0x11u}};
+    for (embed_word row = 0u; row < 4u; row++)
     {
-        for (size_t i = 0u; i < sizeof in; i++)
+        for (embed_word i = 0u; i < EMBED_SIZEOF(in); i++)
         {
-            const uint8_t each[] = {0x00u, 0xFFu, (uint8_t)i, (uint8_t)(31u - i)};
+            const embed_u8 each[] = {0x00u, 0xFFu, (embed_u8)i, (embed_u8)(31u - i)};
             in[i] = each[row];
         }
-        const uint32_t crc = udp_options.crc32c(in, sizeof in);
-        for (size_t i = 0u; i < 4u; i++)
+        const embed_u32 crc = udp_options.crc32c(in, EMBED_SIZEOF(in));
+        for (embed_word i = 0u; i < 4u; i++)
         {
-            TEST_ASSERT_EQUAL_HEX8(wire[row][i], (uint8_t)(crc >> (8u * i)));
+            TEST_ASSERT_EQUAL_HEX8(wire[row][i], (embed_u8)(crc >> (8u * i)));
         }
     }
     TEST_ASSERT_EQUAL_HEX32(0u, udp_options.crc32c(in, 0u));
@@ -114,8 +115,8 @@ void test_a_datagram_with_no_surplus_area_has_no_options(void)
 #if !IDEMIP_ENABLE_UDP_OPTIONS
     TEST_ASSERT_EQUAL_INT(IDEMIP_UDP_OPTIONS_IGNORED,
                           udp_options.read(&(UdpOptionsReadArgs){.udp = g_dgram, .len = 20u}, &g_out));
-    TEST_ASSERT_EQUAL_size_t(
-        0u, udp_options.build(&(UdpOptionsBuildArgs){.udp = g_dgram, .cap = sizeof g_dgram, .set = &g_out}));
+    TEST_ASSERT_EQUAL_UINT(
+        0u, udp_options.build(&(UdpOptionsBuildArgs){.udp = g_dgram, .cap = EMBED_SIZEOF(g_dgram), .set = &g_out}));
     TEST_ASSERT_EQUAL_HEX32(0u, udp_options.crc32c(g_dgram, 4u));
 #endif
 }
@@ -130,7 +131,7 @@ void test_a_datagram_with_no_surplus_area_has_no_options(void)
 void test_each_option_is_read(void)
 {
 #if IDEMIP_ENABLE_UDP_OPTIONS
-    for (size_t data = 0u; data < 4u; data++)
+    for (embed_word data = 0u; data < 4u; data++)
     {
         TEST_ASSERT_EQUAL_INT(IDEMIP_UDP_OPTIONS_READ, READ(data, 4, 4, 0x05, 0xDC, 5, 5, 0x0B, 0x6E, 2, 6, 6, 0xA1,
                                                             0xA2, 0xA3, 0xA4, 1, 7, 6, 0xB1, 0xB2, 0xB3, 0xB4, 8, 10, 1,
@@ -165,14 +166,14 @@ void test_each_option_is_read(void)
 void test_an_area_that_fails_its_checksum_is_ignored(void)
 {
 #if IDEMIP_ENABLE_UDP_OPTIONS
-    static const uint8_t mds[] = {4, 4, 0x05, 0xDC};
-    size_t len = area(4u, mds, sizeof mds);
+    static const embed_u8 mds[] = {4, 4, 0x05, 0xDC};
+    embed_word len = area(4u, mds, EMBED_SIZEOF(mds));
     TEST_ASSERT_EQUAL_INT(IDEMIP_UDP_OPTIONS_READ, read_len(len));
     g_dgram[len - 1u] ^= 1u;
     TEST_ASSERT_EQUAL_INT(IDEMIP_UDP_OPTIONS_IGNORED, read_len(len));
     expect_empty();
 
-    len = area(4u, mds, sizeof mds);
+    len = area(4u, mds, EMBED_SIZEOF(mds));
     g_dgram[12] = 0u;
     g_dgram[13] = 0u;
     TEST_ASSERT_EQUAL_INT(IDEMIP_UDP_OPTIONS_IGNORED, read_len(len));
@@ -180,7 +181,7 @@ void test_an_area_that_fails_its_checksum_is_ignored(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_UDP_OPTIONS_READ, read_len(len));
     TEST_ASSERT_EQUAL_UINT16(1500u, g_out.mds);
 
-    len = area(3u, mds, sizeof mds);
+    len = area(3u, mds, EMBED_SIZEOF(mds));
     g_dgram[11] = 1u;
     TEST_ASSERT_EQUAL_INT(IDEMIP_UDP_OPTIONS_IGNORED, read_len(len));
     // An area with no room for the OCS.
@@ -284,19 +285,19 @@ void test_eight_nops_in_succession_are_reported(void)
 void test_the_apc_is_checked_over_the_user_data(void)
 {
 #if IDEMIP_ENABLE_UDP_OPTIONS
-    uint8_t apc[] = {2, 6, 0, 0, 0, 0};
-    (void)area(5u, apc, sizeof apc);
-    const uint32_t crc = udp_options.crc32c(g_dgram + 8u, 5u);
-    for (size_t i = 0u; i < 4u; i++)
+    embed_u8 apc[] = {2, 6, 0, 0, 0, 0};
+    (void)area(5u, apc, EMBED_SIZEOF(apc));
+    const embed_u32 crc = udp_options.crc32c(g_dgram + 8u, 5u);
+    for (embed_word i = 0u; i < 4u; i++)
     {
-        apc[2u + i] = (uint8_t)(crc >> (8u * i));
+        apc[2u + i] = (embed_u8)(crc >> (8u * i));
     }
-    TEST_ASSERT_EQUAL_INT(IDEMIP_UDP_OPTIONS_READ, read_len(area(5u, apc, sizeof apc)));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_UDP_OPTIONS_READ, read_len(area(5u, apc, EMBED_SIZEOF(apc))));
     TEST_ASSERT_EQUAL_HEX16(IDEMIP_UDP_HAS_APC, g_out.present);
     TEST_ASSERT_FALSE(g_out.apc_failed);
 
     apc[2] ^= 1u;
-    TEST_ASSERT_EQUAL_INT(IDEMIP_UDP_OPTIONS_READ, read_len(area(5u, apc, sizeof apc)));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_UDP_OPTIONS_READ, read_len(area(5u, apc, EMBED_SIZEOF(apc))));
     TEST_ASSERT_TRUE(g_out.apc_failed);
     TEST_ASSERT_EQUAL_INT(IDEMIP_UDP_OPTIONS_READ, READ(5u, 2, 4, 1, 1, 4, 4, 1, 1));
     TEST_ASSERT_TRUE(g_out.apc_failed);
@@ -353,8 +354,8 @@ void test_a_fragment_that_contradicts_itself_is_ignored(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_UDP_OPTIONS_IGNORED, READ(0u, 3, 12, 0, 22, 0, 0, 0, 1, 0, 4, 0, 15, 77, 88));
     expect_empty();
 
-    static const uint8_t frag[] = {3, 10, 0, 20, 0, 0, 0, 1, 0, 0, 77};
-    const size_t len = area(0u, frag, sizeof frag);
+    static const embed_u8 frag[] = {3, 10, 0, 20, 0, 0, 0, 1, 0, 0, 77};
+    const embed_word len = area(0u, frag, EMBED_SIZEOF(frag));
     TEST_ASSERT_EQUAL_INT(IDEMIP_UDP_OPTIONS_FRAGMENT, read_len(len));
     TEST_ASSERT_EQUAL_INT(
         IDEMIP_UDP_OPTIONS_IGNORED,
@@ -373,8 +374,8 @@ void test_a_fragment_that_contradicts_itself_is_ignored(void)
 void test_an_unsafe_option_drops_the_user_data(void)
 {
 #if IDEMIP_ENABLE_UDP_OPTIONS
-    static const uint8_t kinds[] = {192u, 193u, 254u, 255u};
-    for (size_t i = 0u; i < sizeof kinds; i++)
+    static const embed_u8 kinds[] = {192u, 193u, 254u, 255u};
+    for (embed_word i = 0u; i < EMBED_SIZEOF(kinds); i++)
     {
         TEST_ASSERT_EQUAL_INT(IDEMIP_UDP_OPTIONS_UNSAFE, READ(2u, 4, 4, 1, 2, kinds[i], 4, 1, 1));
         expect_empty();
@@ -390,15 +391,15 @@ void test_an_unsafe_option_drops_the_user_data(void)
 
 #if IDEMIP_ENABLE_UDP_OPTIONS
 // A datagram of @p data octets with a UDP checksum of @p udp_sum, for build.
-static UdpOptionsBuildArgs to_build(size_t data, uint16_t udp_sum, const UdpOptions *set)
+static UdpOptionsBuildArgs to_build(embed_word data, embed_u16 udp_sum, const UdpOptions *set)
 {
-    (void)area(data, NULL, 0u);
+    (void)area(data, EMBED_NULL, 0u);
     idemip_udp_set_cksum(g_dgram, udp_sum);
-    for (size_t i = 8u + data; i < sizeof g_dgram; i++)
+    for (embed_word i = 8u + data; i < EMBED_SIZEOF(g_dgram); i++)
     {
         g_dgram[i] = 0xEEu;
     }
-    return (UdpOptionsBuildArgs){.udp = g_dgram, .cap = sizeof g_dgram, .set = set};
+    return (UdpOptionsBuildArgs){.udp = g_dgram, .cap = EMBED_SIZEOF(g_dgram), .set = set};
 }
 #endif
 
@@ -431,26 +432,27 @@ void test_built_options_are_the_ones_that_a_receiver_reads(void)
                             .res = 0x55667788u,
                             .tsval = 0x99AABBCCu,
                             .tsecr = 1u};
-    for (size_t data = 0u; data < 5u; data++)
+    for (embed_word data = 0u; data < 5u; data++)
     {
         const UdpOptionsBuildArgs args = to_build(data, 0x1234u, &set);
-        const size_t start = 8u + data + (data & 1u) + 2u;
-        const size_t len = udp_options.build(&args);
-        TEST_ASSERT_EQUAL_size_t(start + 37u, len);
+        const embed_word start = (embed_word)((embed_word)8u + data + (data & 1u) + 2u);
+        const embed_word len = udp_options.build(&args);
+        TEST_ASSERT_EQUAL_UINT(start + 37u, len);
         TEST_ASSERT_EQUAL_UINT8(IDEMIP_UDP_OPT_TIME, g_dgram[len - 10u]);
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xEEu, g_dgram[len], "an octet past the datagram changed");
-        TEST_ASSERT_EQUAL_UINT16((uint16_t)(8u + data), idemip_udp_len(g_dgram));
+        TEST_ASSERT_EQUAL_UINT16((embed_u16)(8u + data), idemip_udp_len(g_dgram));
         // Sec 9: the sum of the area and its length is zero, so the UDP checksum holds over the whole IP payload also.
-        TEST_ASSERT_EQUAL_HEX16(0xFFFFu, sum16(g_dgram + start - 2u, len - start + 2u, (uint32_t)(len - 8u - data)));
+        TEST_ASSERT_EQUAL_HEX16(
+            0xFFFFu, sum16(g_dgram + start - 2u, (embed_word)(len - start + 2u), (embed_u32)(len - 8u - data)));
         TEST_ASSERT_EQUAL_INT(IDEMIP_UDP_OPTIONS_READ, read_len(len));
-        TEST_ASSERT_EQUAL_MEMORY(&set, &g_out, sizeof set);
+        TEST_ASSERT_EQUAL_MEMORY(&set, &g_out, EMBED_SIZEOF(set));
     }
 
     const UdpOptions mds = {.present = IDEMIP_UDP_HAS_MDS, .mds = 0x0102u};
     const UdpOptionsBuildArgs args = to_build(1u, 0x1234u, &mds);
-    static const uint8_t wire[] = {0x00, 0xFA, 0xF2, 0x04, 0x04, 0x01, 0x02};
-    TEST_ASSERT_EQUAL_size_t(16u, udp_options.build(&args));
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(wire, g_dgram + 9u, sizeof wire);
+    static const embed_u8 wire[] = {0x00, 0xFA, 0xF2, 0x04, 0x04, 0x01, 0x02};
+    TEST_ASSERT_EQUAL_UINT(16u, udp_options.build(&args));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(wire, g_dgram + 9u, EMBED_SIZEOF(wire));
 #endif
 }
 
@@ -462,21 +464,21 @@ void test_the_ocs_is_zero_only_when_it_is_not_used(void)
 {
 #if IDEMIP_ENABLE_UDP_OPTIONS
     // The words 0x0404 and MDS, with the length 6 of the area, have the sum 0xFFFF.
-    UdpOptions set = {.present = IDEMIP_UDP_HAS_MDS, .mds = (uint16_t)(0xFFFFu - 0x0404u - 6u)};
+    UdpOptions set = {.present = IDEMIP_UDP_HAS_MDS, .mds = (embed_u16)(0xFFFFu - 0x0404u - 6u)};
     UdpOptionsBuildArgs args = to_build(2u, 0x1234u, &set);
-    TEST_ASSERT_EQUAL_size_t(16u, udp_options.build(&args));
+    TEST_ASSERT_EQUAL_UINT(16u, udp_options.build(&args));
     TEST_ASSERT_EQUAL_HEX8(0xFFu, g_dgram[10]);
     TEST_ASSERT_EQUAL_HEX8(0xFFu, g_dgram[11]);
     TEST_ASSERT_EQUAL_INT(IDEMIP_UDP_OPTIONS_READ, read_len(16u));
 
     args.no_ocs = EMBED_TRUE;
-    TEST_ASSERT_EQUAL_size_t_MESSAGE(0u, udp_options.build(&args), "a datagram with a checksum went out with no OCS");
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, udp_options.build(&args), "a datagram with a checksum went out with no OCS");
     set.mds = 1500u;
     args = to_build(2u, 0u, &set);
-    TEST_ASSERT_EQUAL_size_t(16u, udp_options.build(&args));
+    TEST_ASSERT_EQUAL_UINT(16u, udp_options.build(&args));
     TEST_ASSERT_TRUE_MESSAGE((g_dgram[10] | g_dgram[11]) != 0u, "the OCS is not the default");
     args.no_ocs = EMBED_TRUE;
-    TEST_ASSERT_EQUAL_size_t(16u, udp_options.build(&args));
+    TEST_ASSERT_EQUAL_UINT(16u, udp_options.build(&args));
     TEST_ASSERT_EQUAL_HEX8(0u, g_dgram[10] | g_dgram[11]);
     TEST_ASSERT_EQUAL_INT(IDEMIP_UDP_OPTIONS_READ, read_len(16u));
 #endif
@@ -498,8 +500,8 @@ void test_a_least_length_is_filled_behind_eol(void)
     const UdpOptions none = {0};
     UdpOptionsBuildArgs args = to_build(2u, 0x1234u, &set);
     args.min_len = 40u;
-    TEST_ASSERT_EQUAL_size_t(40u, udp_options.build(&args));
-    for (size_t i = 18u; i < 40u; i++)
+    TEST_ASSERT_EQUAL_UINT(40u, udp_options.build(&args));
+    for (embed_word i = 18u; i < 40u; i++)
     {
         TEST_ASSERT_EQUAL_HEX8(0u, g_dgram[i]);
     }
@@ -509,10 +511,10 @@ void test_a_least_length_is_filled_behind_eol(void)
 
     // No option and no length to reach: the datagram goes as it is. A length alone still has the OCS.
     args = to_build(2u, 0x1234u, &none);
-    TEST_ASSERT_EQUAL_size_t(10u, udp_options.build(&args));
+    TEST_ASSERT_EQUAL_UINT(10u, udp_options.build(&args));
     TEST_ASSERT_EQUAL_HEX8(0xEEu, g_dgram[10]);
     args.min_len = 11u;
-    TEST_ASSERT_EQUAL_size_t(12u, udp_options.build(&args));
+    TEST_ASSERT_EQUAL_UINT(12u, udp_options.build(&args));
     TEST_ASSERT_EQUAL_INT(IDEMIP_UDP_OPTIONS_READ, read_len(12u));
 #endif
 }
@@ -523,7 +525,7 @@ void test_a_least_length_is_filled_behind_eol(void)
 void test_a_built_fragment_is_the_one_that_a_receiver_reads(void)
 {
 #if IDEMIP_ENABLE_UDP_OPTIONS
-    static const uint8_t data[] = {0xD1, 0xD2, 0xD3};
+    static const embed_u8 data[] = {0xD1, 0xD2, 0xD3};
     UdpOptions set = {.present = IDEMIP_UDP_HAS_FRAG | IDEMIP_UDP_HAS_MRDS | IDEMIP_UDP_HAS_APC,
                       .mrds = 2926u,
                       .mrds_segs = 2u,
@@ -535,31 +537,31 @@ void test_a_built_fragment_is_the_one_that_a_receiver_reads(void)
         set.rdos = (last != 0) ? 111u : 0u;
         UdpOptionsBuildArgs args = to_build(0u, 0x1234u, &set);
         args.frag_data = data;
-        args.frag_len = sizeof data;
+        args.frag_len = EMBED_SIZEOF(data);
         args.min_len = 200u;
-        const size_t start = 10u + ((last != 0) ? 12u : 10u) + 5u;
-        TEST_ASSERT_EQUAL_size_t(start + 3u, udp_options.build(&args));
+        const embed_word start = 10u + ((last != 0) ? 12u : 10u) + 5u;
+        TEST_ASSERT_EQUAL_UINT(start + 3u, udp_options.build(&args));
         TEST_ASSERT_EQUAL_INT(IDEMIP_UDP_OPTIONS_FRAGMENT, read_len(start + 3u));
         TEST_ASSERT_EQUAL_HEX16(IDEMIP_UDP_HAS_FRAG | IDEMIP_UDP_HAS_MRDS, g_out.present);
         TEST_ASSERT_EQUAL_HEX32(0xCAFE0001u, g_out.frag_id);
         TEST_ASSERT_EQUAL_UINT16(100u, g_out.frag_offset);
         TEST_ASSERT_EQUAL_INT(last, g_out.frag_last);
         TEST_ASSERT_EQUAL_UINT16(set.rdos, g_out.rdos);
-        TEST_ASSERT_EQUAL_UINT16((uint16_t)start, g_out.frag_start);
-        TEST_ASSERT_EQUAL_HEX8_ARRAY(data, g_dgram + start, sizeof data);
+        TEST_ASSERT_EQUAL_UINT16((embed_u16)start, g_out.frag_start);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(data, g_dgram + start, EMBED_SIZEOF(data));
         args.cap = start + 2u;
-        TEST_ASSERT_EQUAL_size_t(0u, udp_options.build(&args));
+        TEST_ASSERT_EQUAL_UINT(0u, udp_options.build(&args));
     }
     set.rdos = 7u;
     UdpOptionsBuildArgs args = to_build(0u, 0x1234u, &set);
-    TEST_ASSERT_EQUAL_size_t_MESSAGE(0u, udp_options.build(&args), "the RDOS was in the UDP header");
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, udp_options.build(&args), "the RDOS was in the UDP header");
     set.rdos = 112u;
     args.frag_data = data;
-    args.frag_len = sizeof data;
-    TEST_ASSERT_EQUAL_size_t_MESSAGE(0u, udp_options.build(&args), "the RDOS was past the original datagram");
+    args.frag_len = EMBED_SIZEOF(data);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, udp_options.build(&args), "the RDOS was past the original datagram");
     set.rdos = 111u;
     args = to_build(1u, 0x1234u, &set);
-    TEST_ASSERT_EQUAL_size_t_MESSAGE(0u, udp_options.build(&args), "a fragment went out behind user data");
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, udp_options.build(&args), "a fragment went out behind user data");
 #endif
 }
 
@@ -570,14 +572,26 @@ void test_options_with_no_room_leave_the_buffer(void)
     const UdpOptions set = {.present = IDEMIP_UDP_HAS_MDS, .mds = 1500u};
     UdpOptionsBuildArgs args = to_build(2u, 0x1234u, &set);
     args.cap = 15u;
-    TEST_ASSERT_EQUAL_size_t(0u, udp_options.build(&args));
-    args.cap = sizeof g_dgram;
-    args.min_len = sizeof g_dgram + 1u;
-    TEST_ASSERT_EQUAL_size_t(0u, udp_options.build(&args));
+    TEST_ASSERT_EQUAL_UINT(0u, udp_options.build(&args));
+    args.cap = 9u;
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, udp_options.build(&args), "the user data is longer than the buffer");
+    args.cap = EMBED_SIZEOF(g_dgram);
+    args.min_len = EMBED_SIZEOF(g_dgram) + 1u;
+    TEST_ASSERT_EQUAL_UINT(0u, udp_options.build(&args));
+#if EMBED_WORD_BITS > 16
     args.cap = 0x20000u;
     args.min_len = 0x10000u;
-    TEST_ASSERT_EQUAL_size_t_MESSAGE(0u, udp_options.build(&args), "an IP payload of 65536 octets");
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, udp_options.build(&args), "an IP payload of 65536 octets");
+#endif
     TEST_ASSERT_EQUAL_HEX8(0xEEu, g_dgram[10]);
+    // The sum of the parts passes 65535, and with a word of 16 bits it is not a number of the word.
+    static const embed_u8 data[1] = {0xD1u};
+    const UdpOptions part = {.present = IDEMIP_UDP_HAS_FRAG, .frag_id = 1u, .frag_offset = 8u};
+    args = to_build(0u, 0x1234u, &part);
+    args.cap = 0xFFFFu;
+    args.frag_data = data;
+    args.frag_len = 0xFFF8u;
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, udp_options.build(&args), "a fragment that ends past 65535");
 #endif
 }
 
@@ -593,8 +607,8 @@ void test_options_with_no_room_leave_the_buffer(void)
 void test_a_datagram_with_too_many_options_has_none(void)
 {
 #if IDEMIP_ENABLE_UDP_OPTIONS
-    static uint8_t opts[4u + (3u * IDEMIP_UDP_OPTIONS_LIMIT)] = {4u, 4u, 1u, 2u};
-    size_t len = 4u;
+    static embed_u8 opts[4u + (3u * IDEMIP_UDP_OPTIONS_LIMIT)] = {4u, 4u, 1u, 2u};
+    embed_word len = 4u;
     // An unknown option of two octets, and a NOP that does not count.
     for (unsigned i = 1u; i < IDEMIP_UDP_OPTIONS_LIMIT; i++)
     {

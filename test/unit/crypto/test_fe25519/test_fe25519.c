@@ -22,8 +22,8 @@ void tearDown(void)
     // Nothing to release: this suite holds no allocation, only file-scope storage.
 }
 
-static uint64_t g_hash_words[(IDEMIP_SHA256_STREAM_BYTES + 7u) / 8u];
-#define HASH ((uint8_t *)(void *)g_hash_words)
+static embed_u64 g_hash_words[(IDEMIP_SHA256_STREAM_BYTES + 7u) / 8u];
+#define HASH ((embed_u8 *)(void *)g_hash_words)
 
 static const char *const VALUES[40] = {
     "0000000000000000000000000000000000000000000000000000000000000000",
@@ -67,23 +67,23 @@ static const char *const VALUES[40] = {
     "9cbd64027f45101008a382429db76492fdf8bc4758c2da3d907fc5b8e9eb2553",
     "20917875652ee1ac97a229a1f7d2e8b7de7810be457f2f7ff1805355fdafdb1f",
 };
-static const uint8_t SWEEP[32] = {
+static const embed_u8 SWEEP[32] = {
     0xe8, 0x5c, 0x35, 0x46, 0x13, 0x0a, 0x5a, 0xbd, 0xb6, 0x1a, 0xd9, 0xa0, 0x50, 0x6f, 0xb3, 0xec,
     0xc7, 0x37, 0x04, 0xf2, 0x8f, 0x5d, 0xcf, 0xbc, 0x17, 0x31, 0x4c, 0xe2, 0x92, 0x66, 0xb0, 0xdc,
 };
 
-static uint32_t g_wide[IDEMIP_FE25519_WIDE];
+static embed_u32 g_wide[IDEMIP_FE25519_WIDE];
 
 static void take(const Fe25519 *element)
 {
-    uint8_t octets[32];
+    embed_u8 octets[32];
     idemip_fe25519_write(octets, element);
-    sha256.take(HASH, octets, sizeof octets);
+    sha256.take(HASH, octets, EMBED_SIZEOF(octets));
 }
 
-static Fe25519 value(size_t row)
+static Fe25519 value(embed_word row)
 {
-    uint8_t octets[32];
+    embed_u8 octets[32];
     Fe25519 out;
     from_hex(octets, VALUES[row]);
     TEST_ASSERT_TRUE(idemip_fe25519_read(&out, octets, g_wide));
@@ -92,14 +92,14 @@ static Fe25519 value(size_t row)
 
 void test_each_pair_gives_the_values_of_plain_integers(void)
 {
-    const size_t count = sizeof VALUES / sizeof VALUES[0];
+    const embed_word count = EMBED_SIZEOF(VALUES) / EMBED_SIZEOF(VALUES[0]);
     sha256.begin(HASH);
-    for (size_t row = 0u; row < count; row++)
+    for (embed_word row = 0u; row < count; row++)
     {
         const Fe25519 left = value(row);
         Fe25519 spare[IDEMIP_FE25519_SPARE];
         Fe25519 out;
-        for (size_t other = 0u; other < count; other++)
+        for (embed_word other = 0u; other < count; other++)
         {
             const Fe25519 right = value(other);
             // The output is another element here, and one of the inputs in the next block.
@@ -125,19 +125,19 @@ void test_each_pair_gives_the_values_of_plain_integers(void)
         idemip_fe25519_root(&out, &left, spare, g_wide);
         take(&out);
     }
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(SWEEP, sha256.finish(HASH), sizeof SWEEP);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(SWEEP, sha256.finish(HASH), EMBED_SIZEOF(SWEEP));
 }
 
 // The numbers p to 2^255 - 1 have the rest modulo p as their element, and the bit 255 is no part of a number.
 void test_a_number_that_is_not_less_than_p(void)
 {
-    for (uint32_t above = 0u; above < 19u; above++)
+    for (embed_u32 above = 0u; above < 19u; above++)
     {
-        uint8_t octets[32];
+        embed_u8 octets[32];
         Fe25519 out;
         Fe25519 want;
-        EMBED_CALL(memor.set, MemoriaCfg, .dst = octets, .val = 0xFF, .bytes = sizeof octets);
-        octets[0] = (uint8_t)(0xEDu + above);
+        EMBED_CALL(memor.set, MemoriaCfg, .dst = octets, .val = 0xFF, .bytes = EMBED_SIZEOF(octets));
+        octets[0] = (embed_u8)(0xEDu + above);
         octets[31] = (above & 1u) ? 0xFFu : 0x7Fu;
         TEST_ASSERT_FALSE(idemip_fe25519_read(&out, octets, g_wide));
         idemip_fe25519_set(&want, above);

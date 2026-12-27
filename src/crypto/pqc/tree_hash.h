@@ -33,11 +33,11 @@ EMBED_STATIC_ASSERT(IDEMIP_TREE_HASH_WORK_BYTES % 8u == 0u, "what follows a hash
 typedef struct
 {
     embed_bool shake; ///< EMBED_TRUE for SHAKE256, EMBED_FALSE for SHA-256
-    uint8_t len;      ///< n: the octets of its output
+    embed_u8 len;     ///< n: the octets of its output
 } TreeHash;
 
 /** @brief Start a hash. */
-EMBED_INLINE void idemip_tree_hash_begin(uint8_t *work, const TreeHash *hash)
+EMBED_INLINE void idemip_tree_hash_begin(embed_u8 *work, const TreeHash *hash)
 {
     if (hash->shake)
     {
@@ -48,7 +48,7 @@ EMBED_INLINE void idemip_tree_hash_begin(uint8_t *work, const TreeHash *hash)
 }
 
 /** @brief Add @p len octets to a hash. */
-EMBED_INLINE void idemip_tree_hash_take(uint8_t *work, const TreeHash *hash, const uint8_t *msg, size_t len)
+EMBED_INLINE void idemip_tree_hash_take(embed_u8 *work, const TreeHash *hash, const embed_u8 *msg, embed_word len)
 {
     if (hash->shake)
     {
@@ -59,7 +59,7 @@ EMBED_INLINE void idemip_tree_hash_take(uint8_t *work, const TreeHash *hash, con
 }
 
 /** @brief End a hash, and write its output at @p out. NIST SP 800-208 sec 2.3 has the four functions. */
-EMBED_INLINE void idemip_tree_hash_end(uint8_t *work, const TreeHash *hash, uint8_t *out)
+EMBED_INLINE void idemip_tree_hash_end(embed_u8 *work, const TreeHash *hash, embed_u8 *out)
 {
     if (hash->shake)
     {

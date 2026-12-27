@@ -56,23 +56,23 @@ EMBED_ENUM_BYTE(IdemIpIcmp6Type,
 /** @brief Reading the fields every message, and the echo and error bodies, carry. */
 typedef struct
 {
-    uint8_t (*type)(const uint8_t *m);
-    uint8_t (*code)(const uint8_t *m);
-    uint16_t (*cksum)(const uint8_t *m);
-    embed_bool (*is_informational)(const uint8_t *m);
-    uint16_t (*id)(const uint8_t *m);
-    uint16_t (*seq)(const uint8_t *m);
-    uint32_t (*mtu)(const uint8_t *m);
-    uint32_t (*pointer)(const uint8_t *m);
+    embed_u8 (*type)(const embed_u8 *m);
+    embed_u8 (*code)(const embed_u8 *m);
+    embed_u16 (*cksum)(const embed_u8 *m);
+    embed_bool (*is_informational)(const embed_u8 *m);
+    embed_u16 (*id)(const embed_u8 *m);
+    embed_u16 (*seq)(const embed_u8 *m);
+    embed_u32 (*mtu)(const embed_u8 *m);
+    embed_u32 (*pointer)(const embed_u8 *m);
 } Icmp6ReadNs;
 EMBED_TABLE_LAYOUT(Icmp6ReadNs, type, code, cksum, is_informational, id, seq, mtu, pointer);
 
 /** @brief Which sub-protocol a type belongs to, and how long its fixed part is. */
 typedef struct
 {
-    embed_bool (*is_nd)(uint8_t type);
-    embed_bool (*is_mld)(uint8_t type);
-    size_t (*nd_hdr_len)(uint8_t type);
+    embed_bool (*is_nd)(embed_u8 type);
+    embed_bool (*is_mld)(embed_u8 type);
+    embed_word (*nd_hdr_len)(embed_u8 type);
 } Icmp6ClassNs;
 EMBED_TABLE_LAYOUT(Icmp6ClassNs, is_nd, is_mld, nd_hdr_len);
 
@@ -85,13 +85,13 @@ EMBED_TABLE_LAYOUT(Icmp6ClassNs, is_nd, is_mld, nd_hdr_len);
  */
 typedef struct
 {
-    uint16_t (*max_resp)(const uint8_t *m);
-    const uint8_t *(*group)(const uint8_t *m);
-    uint32_t (*max_resp_ms)(const uint8_t *m);
-    uint8_t (*qrv)(const uint8_t *m);
-    uint32_t (*qqi_s)(const uint8_t *m);
-    uint16_t (*nsrc)(const uint8_t *m);
-    const uint8_t *(*sources)(const uint8_t *m);
+    embed_u16 (*max_resp)(const embed_u8 *m);
+    const embed_u8 *(*group)(const embed_u8 *m);
+    embed_u32 (*max_resp_ms)(const embed_u8 *m);
+    embed_u8 (*qrv)(const embed_u8 *m);
+    embed_u32 (*qqi_s)(const embed_u8 *m);
+    embed_u16 (*nsrc)(const embed_u8 *m);
+    const embed_u8 *(*sources)(const embed_u8 *m);
 } Icmp6MldNs;
 EMBED_TABLE_LAYOUT(Icmp6MldNs, max_resp, group, max_resp_ms, qrv, qqi_s, nsrc, sources);
 
@@ -106,15 +106,15 @@ EMBED_TABLE_LAYOUT(Icmp6MldNs, max_resp, group, max_resp_ms, qrv, qqi_s, nsrc, s
  */
 typedef struct
 {
-    const uint8_t *(*target)(const uint8_t *m);
-    const uint8_t *(*rd_dest)(const uint8_t *m);
-    uint8_t (*na_flags)(const uint8_t *m);
-    uint8_t (*ra_cur_hop)(const uint8_t *m);
-    uint8_t (*ra_flags)(const uint8_t *m);
-    uint16_t (*ra_lifetime)(const uint8_t *m);
-    uint32_t (*ra_reachable)(const uint8_t *m);
-    uint32_t (*ra_retrans)(const uint8_t *m);
-    embed_bool (*ra_flag)(const uint8_t *m, size_t len, uint8_t bit);
+    const embed_u8 *(*target)(const embed_u8 *m);
+    const embed_u8 *(*rd_dest)(const embed_u8 *m);
+    embed_u8 (*na_flags)(const embed_u8 *m);
+    embed_u8 (*ra_cur_hop)(const embed_u8 *m);
+    embed_u8 (*ra_flags)(const embed_u8 *m);
+    embed_u16 (*ra_lifetime)(const embed_u8 *m);
+    embed_u32 (*ra_reachable)(const embed_u8 *m);
+    embed_u32 (*ra_retrans)(const embed_u8 *m);
+    embed_bool (*ra_flag)(const embed_u8 *m, embed_word len, embed_u8 bit);
 } Icmp6NdNs;
 EMBED_TABLE_LAYOUT(Icmp6NdNs, target, rd_dest, na_flags, ra_cur_hop, ra_flags, ra_lifetime, ra_reachable, ra_retrans,
                    ra_flag);
@@ -122,9 +122,9 @@ EMBED_TABLE_LAYOUT(Icmp6NdNs, target, rd_dest, na_flags, ra_cur_hop, ra_flags, r
 /** @brief The Neighbor Discovery option format, RFC 4861 sec 4.6. */
 typedef struct
 {
-    uint8_t (*type)(const uint8_t *o);
-    size_t (*len)(const uint8_t *o);
-    embed_bool (*ok)(const uint8_t *opts, size_t len);
+    embed_u8 (*type)(const embed_u8 *o);
+    embed_word (*len)(const embed_u8 *o);
+    embed_bool (*ok)(const embed_u8 *opts, embed_word len);
 } Icmp6NdOptNs;
 EMBED_TABLE_LAYOUT(Icmp6NdOptNs, type, len, ok);
 
@@ -139,16 +139,18 @@ EMBED_TABLE_LAYOUT(Icmp6NdOptNs, type, len, ok);
  */
 typedef struct
 {
-    void (*hdr)(uint8_t *m, uint8_t type, uint8_t code);
-    size_t (*quote_len)(size_t invoking_len);
-    size_t (*err)(uint8_t *m, uint8_t type, uint8_t code, uint32_t word, const uint8_t *invoking, size_t invoking_len);
-    size_t (*dest_unreach)(uint8_t *m, uint8_t code, const uint8_t *invoking, size_t invoking_len);
-    size_t (*packet_too_big)(uint8_t *m, uint32_t mtu, const uint8_t *invoking, size_t invoking_len);
-    size_t (*time_exceeded)(uint8_t *m, uint8_t code, const uint8_t *invoking, size_t invoking_len);
-    size_t (*param_problem)(uint8_t *m, uint8_t code, uint32_t pointer, const uint8_t *invoking, size_t invoking_len);
-    size_t (*echo_reply)(uint8_t *m, uint16_t id, uint16_t seq, const uint8_t *data, size_t data_len);
-    size_t (*neighbor_solicit)(uint8_t *m, const uint8_t *target, const uint8_t *lladdr);
-    uint16_t (*cksum)(const uint8_t *m, size_t len, const uint8_t *src, const uint8_t *dst);
+    void (*hdr)(embed_u8 *m, embed_u8 type, embed_u8 code);
+    embed_word (*quote_len)(embed_word invoking_len);
+    embed_word (*err)(embed_u8 *m, embed_u8 type, embed_u8 code, embed_u32 word, const embed_u8 *invoking,
+                      embed_word invoking_len);
+    embed_word (*dest_unreach)(embed_u8 *m, embed_u8 code, const embed_u8 *invoking, embed_word invoking_len);
+    embed_word (*packet_too_big)(embed_u8 *m, embed_u32 mtu, const embed_u8 *invoking, embed_word invoking_len);
+    embed_word (*time_exceeded)(embed_u8 *m, embed_u8 code, const embed_u8 *invoking, embed_word invoking_len);
+    embed_word (*param_problem)(embed_u8 *m, embed_u8 code, embed_u32 pointer, const embed_u8 *invoking,
+                                embed_word invoking_len);
+    embed_word (*echo_reply)(embed_u8 *m, embed_u16 id, embed_u16 seq, const embed_u8 *data, embed_word data_len);
+    embed_word (*neighbor_solicit)(embed_u8 *m, const embed_u8 *target, const embed_u8 *lladdr);
+    embed_u16 (*cksum)(const embed_u8 *m, embed_word len, const embed_u8 *src, const embed_u8 *dst);
 } Icmp6BuildNs;
 EMBED_TABLE_LAYOUT(Icmp6BuildNs, hdr, quote_len, err, dest_unreach, packet_too_big, time_exceeded, param_problem,
                    echo_reply, neighbor_solicit, cksum);
@@ -157,53 +159,57 @@ EMBED_TABLE_LAYOUT(Icmp6BuildNs, hdr, quote_len, err, dest_unreach, packet_too_b
  *  @brief Nameable so a static const table can name them, and for no other reason. The tables are
  *         still the whole surface: call through them.
  *  @{ */
-uint8_t idemip_icmp6_type(const uint8_t *m);
-uint8_t idemip_icmp6_code(const uint8_t *m);
-uint16_t idemip_icmp6_cksum(const uint8_t *m);
-embed_bool idemip_icmp6_is_informational(const uint8_t *m);
-uint16_t idemip_icmp6_id(const uint8_t *m);
-uint16_t idemip_icmp6_seq(const uint8_t *m);
-uint32_t idemip_icmp6_mtu(const uint8_t *m);
-uint32_t idemip_icmp6_pointer(const uint8_t *m);
+embed_u8 idemip_icmp6_type(const embed_u8 *m);
+embed_u8 idemip_icmp6_code(const embed_u8 *m);
+embed_u16 idemip_icmp6_cksum(const embed_u8 *m);
+embed_bool idemip_icmp6_is_informational(const embed_u8 *m);
+embed_u16 idemip_icmp6_id(const embed_u8 *m);
+embed_u16 idemip_icmp6_seq(const embed_u8 *m);
+embed_u32 idemip_icmp6_mtu(const embed_u8 *m);
+embed_u32 idemip_icmp6_pointer(const embed_u8 *m);
 
-embed_bool idemip_icmp6_is_nd(uint8_t type);
-embed_bool idemip_icmp6_is_mld(uint8_t type);
-size_t idemip_icmp6_nd_hdr_len(uint8_t type);
+embed_bool idemip_icmp6_is_nd(embed_u8 type);
+embed_bool idemip_icmp6_is_mld(embed_u8 type);
+embed_word idemip_icmp6_nd_hdr_len(embed_u8 type);
 
-uint16_t idemip_icmp6_mld_max_resp(const uint8_t *m);
-const uint8_t *idemip_icmp6_mld_group(const uint8_t *m);
-uint32_t idemip_icmp6_mld2_max_resp_ms(const uint8_t *m);
-uint8_t idemip_icmp6_mld2_qrv(const uint8_t *m);
-uint32_t idemip_icmp6_mld2_qqi_s(const uint8_t *m);
-uint16_t idemip_icmp6_mld2_nsrc(const uint8_t *m);
-const uint8_t *idemip_icmp6_mld2_sources(const uint8_t *m);
+embed_u16 idemip_icmp6_mld_max_resp(const embed_u8 *m);
+const embed_u8 *idemip_icmp6_mld_group(const embed_u8 *m);
+embed_u32 idemip_icmp6_mld2_max_resp_ms(const embed_u8 *m);
+embed_u8 idemip_icmp6_mld2_qrv(const embed_u8 *m);
+embed_u32 idemip_icmp6_mld2_qqi_s(const embed_u8 *m);
+embed_u16 idemip_icmp6_mld2_nsrc(const embed_u8 *m);
+const embed_u8 *idemip_icmp6_mld2_sources(const embed_u8 *m);
 
-const uint8_t *idemip_icmp6_nd_target(const uint8_t *m);
-const uint8_t *idemip_icmp6_rd_dest(const uint8_t *m);
-uint8_t idemip_icmp6_na_flags(const uint8_t *m);
-uint8_t idemip_icmp6_ra_cur_hop(const uint8_t *m);
-uint8_t idemip_icmp6_ra_flags(const uint8_t *m);
-uint16_t idemip_icmp6_ra_lifetime(const uint8_t *m);
-uint32_t idemip_icmp6_ra_reachable(const uint8_t *m);
-uint32_t idemip_icmp6_ra_retrans(const uint8_t *m);
-embed_bool idemip_icmp6_ra_flag(const uint8_t *m, size_t len, uint8_t bit);
+const embed_u8 *idemip_icmp6_nd_target(const embed_u8 *m);
+const embed_u8 *idemip_icmp6_rd_dest(const embed_u8 *m);
+embed_u8 idemip_icmp6_na_flags(const embed_u8 *m);
+embed_u8 idemip_icmp6_ra_cur_hop(const embed_u8 *m);
+embed_u8 idemip_icmp6_ra_flags(const embed_u8 *m);
+embed_u16 idemip_icmp6_ra_lifetime(const embed_u8 *m);
+embed_u32 idemip_icmp6_ra_reachable(const embed_u8 *m);
+embed_u32 idemip_icmp6_ra_retrans(const embed_u8 *m);
+embed_bool idemip_icmp6_ra_flag(const embed_u8 *m, embed_word len, embed_u8 bit);
 
-uint8_t idemip_icmp6_nd_opt_type(const uint8_t *o);
-size_t idemip_icmp6_nd_opt_len(const uint8_t *o);
-embed_bool idemip_icmp6_nd_opts_ok(const uint8_t *opts, size_t len);
+embed_u8 idemip_icmp6_nd_opt_type(const embed_u8 *o);
+embed_word idemip_icmp6_nd_opt_len(const embed_u8 *o);
+embed_bool idemip_icmp6_nd_opts_ok(const embed_u8 *opts, embed_word len);
 
-void idemip_icmp6_hdr_write(uint8_t *m, uint8_t type, uint8_t code);
-size_t idemip_icmp6_err_quote_len(size_t invoking_len);
-size_t idemip_icmp6_err_build(uint8_t *m, uint8_t type, uint8_t code, uint32_t word, const uint8_t *invoking,
-                              size_t invoking_len);
-size_t idemip_icmp6_dest_unreach_build(uint8_t *m, uint8_t code, const uint8_t *invoking, size_t invoking_len);
-size_t idemip_icmp6_packet_too_big_build(uint8_t *m, uint32_t mtu, const uint8_t *invoking, size_t invoking_len);
-size_t idemip_icmp6_time_exceeded_build(uint8_t *m, uint8_t code, const uint8_t *invoking, size_t invoking_len);
-size_t idemip_icmp6_param_problem_build(uint8_t *m, uint8_t code, uint32_t pointer, const uint8_t *invoking,
-                                        size_t invoking_len);
-size_t idemip_icmp6_echo_reply_build(uint8_t *m, uint16_t id, uint16_t seq, const uint8_t *data, size_t data_len);
-size_t idemip_icmp6_neighbor_solicit_build(uint8_t *m, const uint8_t *target, const uint8_t *lladdr);
-uint16_t idemip_icmp6_cksum_compute(const uint8_t *m, size_t len, const uint8_t *src, const uint8_t *dst);
+void idemip_icmp6_hdr_write(embed_u8 *m, embed_u8 type, embed_u8 code);
+embed_word idemip_icmp6_err_quote_len(embed_word invoking_len);
+embed_word idemip_icmp6_err_build(embed_u8 *m, embed_u8 type, embed_u8 code, embed_u32 word, const embed_u8 *invoking,
+                                  embed_word invoking_len);
+embed_word idemip_icmp6_dest_unreach_build(embed_u8 *m, embed_u8 code, const embed_u8 *invoking,
+                                           embed_word invoking_len);
+embed_word idemip_icmp6_packet_too_big_build(embed_u8 *m, embed_u32 mtu, const embed_u8 *invoking,
+                                             embed_word invoking_len);
+embed_word idemip_icmp6_time_exceeded_build(embed_u8 *m, embed_u8 code, const embed_u8 *invoking,
+                                            embed_word invoking_len);
+embed_word idemip_icmp6_param_problem_build(embed_u8 *m, embed_u8 code, embed_u32 pointer, const embed_u8 *invoking,
+                                            embed_word invoking_len);
+embed_word idemip_icmp6_echo_reply_build(embed_u8 *m, embed_u16 id, embed_u16 seq, const embed_u8 *data,
+                                         embed_word data_len);
+embed_word idemip_icmp6_neighbor_solicit_build(embed_u8 *m, const embed_u8 *target, const embed_u8 *lladdr);
+embed_u16 idemip_icmp6_cksum_compute(const embed_u8 *m, embed_word len, const embed_u8 *src, const embed_u8 *dst);
 /** @} */
 
 /**

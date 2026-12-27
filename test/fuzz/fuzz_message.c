@@ -45,11 +45,11 @@
 
 // The address sanitizer guards the end of an object, and a row of a larger array has no guard. So each one is an
 // object.
-static uint8_t fuzz_first[FUZZ_PIECE_MAX];
-static uint8_t fuzz_second[FUZZ_PIECE_MAX];
-static uint8_t fuzz_third[FUZZ_PIECE_MAX];
-static uint8_t fuzz_fourth[FUZZ_PIECE_MAX];
-static uint8_t *const fuzz_room[] = {fuzz_first, fuzz_second, fuzz_third, fuzz_fourth};
+static embed_u8 fuzz_first[FUZZ_PIECE_MAX];
+static embed_u8 fuzz_second[FUZZ_PIECE_MAX];
+static embed_u8 fuzz_third[FUZZ_PIECE_MAX];
+static embed_u8 fuzz_fourth[FUZZ_PIECE_MAX];
+static embed_u8 *const fuzz_room[] = {fuzz_first, fuzz_second, fuzz_third, fuzz_fourth};
 
 #ifdef IDEMIP_FUZZ_STANDALONE
 static int fuzz_verbose;
@@ -68,30 +68,30 @@ static int fuzz_verbose;
 // The octets of an input that are left.
 typedef struct
 {
-    const uint8_t *data;
-    size_t left;
+    const embed_u8 *data;
+    embed_word left;
 } FuzzInput;
 
 typedef struct
 {
-    uint8_t *octets;
-    size_t len;
+    embed_u8 *octets;
+    embed_word len;
 } FuzzPiece;
 
 // Copy the next record to the end of its array. An input with no more records gives an empty piece.
-static FuzzPiece fuzz_piece(FuzzInput *in, uint32_t slot)
+static FuzzPiece fuzz_piece(FuzzInput *in, embed_u32 slot)
 {
-    size_t want = in->left;
+    embed_word want = in->left;
     if (in->left >= 2u)
     {
         // Explicit cast narrows the read to its width.
-        want = (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = in->data, .width = MMGR_ENDIAN_16);
+        want = (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = in->data, .width = MMGR_ENDIAN_16);
         in->data += 2u;
-        in->left -= 2u;
+        in->left = (embed_word)(in->left - 2u);
         want = (want > in->left) ? in->left : want;
     }
-    const size_t len = (want > FUZZ_PIECE_MAX) ? (size_t)FUZZ_PIECE_MAX : want;
-    uint8_t *const at = fuzz_room[slot] + (FUZZ_PIECE_MAX - len);
+    const embed_word len = (want > FUZZ_PIECE_MAX) ? (embed_word)FUZZ_PIECE_MAX : want;
+    embed_u8 *const at = fuzz_room[slot] + (FUZZ_PIECE_MAX - len);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = at, .at = in->data, .size = len);
     in->data += want;
     in->left -= want;
@@ -99,15 +99,15 @@ static FuzzPiece fuzz_piece(FuzzInput *in, uint32_t slot)
 }
 
 #if IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6
-static uint8_t fuzz_out[FUZZ_OUT_MAX + FUZZ_TAIL];
+static embed_u8 fuzz_out[FUZZ_OUT_MAX + FUZZ_TAIL];
 
 // Read each octet of a result. A pointer to the wrong place stops the address sanitizer here.
-static void fuzz_touch(const void *at, size_t len)
+static void fuzz_touch(const void *at, embed_word len)
 {
-    static volatile uint32_t sum;
-    const uint8_t *const octets = (const uint8_t *)at;
-    uint32_t all = 0u;
-    for (size_t index = 0u; index < len; index++)
+    static volatile embed_u32 sum;
+    const embed_u8 *const octets = (const embed_u8 *)at;
+    embed_u32 all = 0u;
+    for (embed_word index = 0u; index < len; index++)
     {
         all += octets[index];
     }
@@ -116,7 +116,7 @@ static void fuzz_touch(const void *at, size_t len)
     FUZZ_TRACE("result", octets, len);
 }
 
-static void fuzz_borrow(uint8_t **slot, size_t bytes, const CellOwner *owner)
+static void fuzz_borrow(embed_u8 **slot, embed_word bytes, const CellOwner *owner)
 {
     idemip_test_borrow(slot, bytes + FUZZ_TAIL, owner);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = *slot, .val = 0u, .bytes = bytes);
@@ -124,9 +124,9 @@ static void fuzz_borrow(uint8_t **slot, size_t bytes, const CellOwner *owner)
     EMBED_CALL(memor.set, MemoriaCfg, .dst = fuzz_out + FUZZ_OUT_MAX, .val = FUZZ_CANARY, .bytes = FUZZ_TAIL);
 }
 
-static void fuzz_tail(const uint8_t *mem, size_t bytes)
+static void fuzz_tail(const embed_u8 *mem, embed_word bytes)
 {
-    for (size_t at = 0u; at < FUZZ_TAIL; at++)
+    for (embed_word at = 0u; at < FUZZ_TAIL; at++)
     {
         FUZZ_CHECK(mem[bytes + at] == FUZZ_CANARY, "a unit wrote past its borrow");
         FUZZ_CHECK(fuzz_out[FUZZ_OUT_MAX + at] == FUZZ_CANARY, "a unit wrote past the buffer of a message");
@@ -134,7 +134,7 @@ static void fuzz_tail(const uint8_t *mem, size_t bytes)
 }
 
 // The next record of a client: the clock moves by a power of two, so an input can pass each deadline.
-static embed_bool fuzz_record(FuzzInput *in, uint32_t *now_ms, FuzzPiece *out)
+static embed_bool fuzz_record(FuzzInput *in, embed_u32 *now_ms, FuzzPiece *out)
 {
     if (in->left == 0u)
     {
@@ -152,9 +152,9 @@ static embed_bool fuzz_record(FuzzInput *in, uint32_t *now_ms, FuzzPiece *out)
 #endif
 
 #if IDEMIP_ENABLE_IPV4
-static uint8_t *dhcp4_mem;
+static embed_u8 *dhcp4_mem;
 
-static void fuzz_dhcp4_send(uint32_t now_ms)
+static void fuzz_dhcp4_send(embed_u32 now_ms)
 {
     Dhcp4Io *const io = IDEMIP_DHCP4_IO(dhcp4_mem);
     io->tick_args = (Dhcp4TickArgs){.now_ms = now_ms, .rand = now_ms * 0x9E3779B9u};
@@ -169,15 +169,15 @@ static void fuzz_dhcp4_send(uint32_t now_ms)
     Dhcp4.wait(dhcp4_mem);
 }
 
-static void fuzz_dhcp4(FuzzInput *in, uint32_t how)
+static void fuzz_dhcp4(FuzzInput *in, embed_u32 how)
 {
-    static const uint8_t mac[6] = {0x02u, 0x00u, 0x5Eu, 0x10u, 0x00u, 0x01u};
-    static const uint8_t duid[10] = {0u, 3u, 0u, 1u, 0x02u, 0x00u, 0x5Eu, 0x10u, 0x00u, 0x01u};
+    static const embed_u8 mac[6] = {0x02u, 0x00u, 0x5Eu, 0x10u, 0x00u, 0x01u};
+    static const embed_u8 duid[10] = {0u, 3u, 0u, 1u, 0x02u, 0x00u, 0x5Eu, 0x10u, 0x00u, 0x01u};
     const IdemIpDhcp4Cfg cfg = {.chaddr = mac,
                                 .duid = duid,
                                 .lease_s = 7200u,
                                 .iaid = 1u,
-                                .duid_len = sizeof duid,
+                                .duid_len = EMBED_SIZEOF(duid),
                                 .htype = 1u,
                                 .hlen = 6u,
                                 .v6only = (embed_bool)((how >> 1) & 1u),
@@ -192,7 +192,7 @@ static void fuzz_dhcp4(FuzzInput *in, uint32_t how)
     {
         return; // this build does not have the option
     }
-    uint32_t now_ms = 1000u;
+    embed_u32 now_ms = 1000u;
     io->start_args = (Dhcp4StartArgs){.xid = FUZZ_XID, .now_ms = now_ms, .rand = 1u};
     Dhcp4.start(dhcp4_mem);
     now_ms += 12000u; // more than the longest delay of the first message
@@ -226,9 +226,9 @@ static void fuzz_dhcp4(FuzzInput *in, uint32_t how)
 #endif
 
 #if IDEMIP_ENABLE_IPV6
-static uint8_t *dhcp6_mem;
+static embed_u8 *dhcp6_mem;
 
-static void fuzz_dhcp6_send(uint32_t now_ms)
+static void fuzz_dhcp6_send(embed_u32 now_ms)
 {
     Dhcp6Io *const io = IDEMIP_DHCP6_IO(dhcp6_mem);
     io->tick_args = (Dhcp6TickArgs){.now_ms = now_ms, .rand = now_ms * 0x9E3779B9u};
@@ -243,14 +243,14 @@ static void fuzz_dhcp6_send(uint32_t now_ms)
     Dhcp6.wait(dhcp6_mem);
 }
 
-static void fuzz_dhcp6(FuzzInput *in, uint32_t how)
+static void fuzz_dhcp6(FuzzInput *in, embed_u32 how)
 {
-    static const uint8_t duid[10] = {0u, 3u, 0u, 1u, 0x02u, 0x00u, 0x5Eu, 0x10u, 0x00u, 0x01u};
-    static const uint8_t server[16] = {0xFEu, 0x80u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0x09u};
+    static const embed_u8 duid[10] = {0u, 3u, 0u, 1u, 0x02u, 0x00u, 0x5Eu, 0x10u, 0x00u, 0x01u};
+    static const embed_u8 server[16] = {0xFEu, 0x80u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0x09u};
     const IdemIpDhcp6Cfg cfg = {.duid = duid,
                                 .iaid = 1u,
                                 .pd_iaid = 2u,
-                                .duid_len = sizeof duid,
+                                .duid_len = EMBED_SIZEOF(duid),
                                 .stateless = (embed_bool)((how >> 1) & 1u),
                                 .rapid_commit = (embed_bool)((how >> 2) & 1u),
                                 .prefix_delegation = (embed_bool)((how >> 3) & 1u),
@@ -264,7 +264,7 @@ static void fuzz_dhcp6(FuzzInput *in, uint32_t how)
     {
         return; // the options do not go together, or this build does not have one
     }
-    uint32_t now_ms = 1000u;
+    embed_u32 now_ms = 1000u;
     io->start_args = (Dhcp6StartArgs){.xid = FUZZ_XID & 0xFFFFFFu, .now_ms = now_ms, .rand = 1u};
     Dhcp6.start(dhcp6_mem);
     now_ms += 2000u; // more than the longest delay of the first message
@@ -276,7 +276,7 @@ static void fuzz_dhcp6(FuzzInput *in, uint32_t how)
         if ((how & 1u) != 0u && message.len >= 4u && message.octets[0] != 10u)
         {
             EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = message.octets,
-                       .val = ((uint32_t)message.octets[0] << 24) | (io->xid & 0xFFFFFFu), .width = MMGR_ENDIAN_32);
+                       .val = ((embed_u32)message.octets[0] << 24) | (io->xid & 0xFFFFFFu), .width = MMGR_ENDIAN_32);
         }
         io->input_args = (Dhcp6InputArgs){.msg = message.octets, .len = message.len, .src = server};
         Dhcp6.input(dhcp6_mem);
@@ -285,7 +285,7 @@ static void fuzz_dhcp6(FuzzInput *in, uint32_t how)
         FUZZ_CHECK(io->ntp_count <= IDEMIP_DHCP6_NTP_MAX, "DHCPv6 has more NTP servers than its table");
         if (io->status == IDEMIP_OK && io->configured)
         {
-            fuzz_touch(io->dns, (size_t)io->dns_count * 16u);
+            fuzz_touch(io->dns, (embed_word)io->dns_count * 16u);
             fuzz_touch(io->search, io->search_len);
         }
         fuzz_dhcp6_send(now_ms);
@@ -295,16 +295,16 @@ static void fuzz_dhcp6(FuzzInput *in, uint32_t how)
 #endif
 
 #if (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6) && IDEMIP_ENABLE_UDP
-static uint8_t *dns_mem;
+static embed_u8 *dns_mem;
 
-static void fuzz_dns(FuzzInput *in, uint32_t how)
+static void fuzz_dns(FuzzInput *in, embed_u32 how)
 {
     static const IdemIpDnsCfg cfg = {.netif = 0u, .retries = 3u};
-    static const uint8_t server[IDEMIP_DNS_ADDR_LEN] = {192u, 0u, 2u, 53u};
+    static const embed_u8 server[IDEMIP_DNS_ADDR_LEN] = {192u, 0u, 2u, 53u};
     static const char *const names[4] = {"host.example.com", "host.example.com", "9.2.0.192.in-addr.arpa",
                                          "host.example.com"};
-    static const uint16_t types[4] = {IDEMIP_DNS_TYPE_A, IDEMIP_DNS_TYPE_AAAA, IDEMIP_DNS_TYPE_PTR, IDEMIP_DNS_TYPE_A};
-    const uint32_t which = (how >> 1) & 3u;
+    static const embed_u16 types[4] = {IDEMIP_DNS_TYPE_A, IDEMIP_DNS_TYPE_AAAA, IDEMIP_DNS_TYPE_PTR, IDEMIP_DNS_TYPE_A};
+    const embed_u32 which = (how >> 1) & 3u;
     fuzz_borrow(&dns_mem, IDEMIP_DNS_BORROW, idemip_owner_dns);
     DnsIo *const io = IDEMIP_DNS_IO(dns_mem);
     Dns.clear(dns_mem);
@@ -313,10 +313,10 @@ static void fuzz_dns(FuzzInput *in, uint32_t how)
     io->server_args =
         (DnsServerArgs){.addr = server, .port = IDEMIP_DNS_PORT, .ipv6 = (embed_bool)(IDEMIP_ENABLE_IPV4 == 0)};
     Dns.set_server(dns_mem);
-    uint32_t now_ms = 1000u;
+    embed_u32 now_ms = 1000u;
     // Explicit casts narrow the two constants to the 16 bits of their fields.
     const DnsQueryArgs question = {
-        .name = names[which], .type = types[which], .xid = (uint16_t)FUZZ_XID, .src_port = (uint16_t)FUZZ_PORT};
+        .name = names[which], .type = types[which], .xid = (embed_u16)FUZZ_XID, .src_port = (embed_u16)FUZZ_PORT};
     FuzzPiece message;
     do
     {
@@ -339,7 +339,7 @@ static void fuzz_dns(FuzzInput *in, uint32_t how)
         }
         if ((how & 1u) != 0u && message.len >= 2u)
         {
-            EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = message.octets, .val = (uint16_t)FUZZ_XID,
+            EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = message.octets, .val = (embed_u16)FUZZ_XID,
                        .width = MMGR_ENDIAN_16);
         }
         io->now_ms = now_ms;
@@ -347,7 +347,7 @@ static void fuzz_dns(FuzzInput *in, uint32_t how)
                                         .len = message.len,
                                         .src = server,
                                         .src_port = IDEMIP_DNS_PORT,
-                                        .dst_port = (uint16_t)FUZZ_PORT,
+                                        .dst_port = (embed_u16)FUZZ_PORT,
                                         .ipv6 = (embed_bool)(IDEMIP_ENABLE_IPV4 == 0),
                                         .tcp = (embed_bool)((how >> 3) & 1u)};
         Dns.input(dns_mem);
@@ -356,13 +356,13 @@ static void fuzz_dns(FuzzInput *in, uint32_t how)
         FUZZ_VALUE("status", io->status);
         FUZZ_VALUE("answers", io->count);
         FUZZ_CHECK(io->count <= IDEMIP_DNS_ADDRESSES, "an answer has more addresses than its table");
-        if (io->status == IDEMIP_OK && io->addrs != NULL)
+        if (io->status == IDEMIP_OK && io->addrs != EMBED_NULL)
         {
-            fuzz_touch(io->addrs, (size_t)io->count * IDEMIP_DNS_ADDR_LEN);
+            fuzz_touch(io->addrs, (embed_word)io->count * IDEMIP_DNS_ADDR_LEN);
         }
-        if (io->status == IDEMIP_OK && io->text != NULL)
+        if (io->status == IDEMIP_OK && io->text != EMBED_NULL)
         {
-            const size_t len =
+            const embed_word len =
                 EMBED_CALL(cellul.len, CatenaFinitaCfg, .src = io->text, .cap = IDEMIP_DNS_NAME_MAX + 1u);
             FUZZ_CHECK(len <= IDEMIP_DNS_NAME_MAX, "the name of an answer has no end");
         }
@@ -382,28 +382,28 @@ typedef struct
     FuzzPiece signature;
     FuzzPiece text;
     FuzzPiece more;
-    uint32_t how;
+    embed_u32 how;
 } FuzzPeer;
 
 #define FUZZ_ANSWER_MAX 1200u // more than the longest ciphertext with its secret
 
-typedef embed_bool (*FuzzCall)(uint8_t *work, const FuzzPeer *peer, uint8_t *out);
+typedef embed_bool (*FuzzCall)(embed_u8 *work, const FuzzPeer *peer, embed_u8 *out);
 
 #if IDEMIP_ENABLE_ML_KEM || IDEMIP_ENABLE_SNTRUP761
 // The same octets for each call, so two calls with the same input have the same answer.
-static embed_bool fuzz_random(uint8_t *out, size_t len)
+static embed_bool fuzz_random(embed_u8 *out, embed_word len)
 {
-    for (size_t at = 0u; at < len; at++)
+    for (embed_word at = 0u; at < len; at++)
     {
         // Explicit cast narrows the product to its low octet.
-        out[at] = (uint8_t)((at * 167u) + 13u);
+        out[at] = (embed_u8)((at * 167u) + 13u);
     }
     return EMBED_TRUE;
 }
 #endif
 
 #if IDEMIP_ENABLE_ED25519
-static embed_bool fuzz_ed25519(uint8_t *work, const FuzzPeer *peer, uint8_t *out)
+static embed_bool fuzz_ed25519(embed_u8 *work, const FuzzPeer *peer, embed_u8 *out)
 {
     (void)out;
     return (
@@ -413,7 +413,7 @@ static embed_bool fuzz_ed25519(uint8_t *work, const FuzzPeer *peer, uint8_t *out
 #endif
 
 #if IDEMIP_ENABLE_ECDSA_P256
-static embed_bool fuzz_ecdsa(uint8_t *work, const FuzzPeer *peer, uint8_t *out)
+static embed_bool fuzz_ecdsa(embed_u8 *work, const FuzzPeer *peer, embed_u8 *out)
 {
     (void)out;
     return (embed_bool)(peer->key.len == IDEMIP_ECDSA_P256_PUBLIC_LEN &&
@@ -424,18 +424,18 @@ static embed_bool fuzz_ecdsa(uint8_t *work, const FuzzPeer *peer, uint8_t *out)
 #endif
 
 #if IDEMIP_ENABLE_ECDH_P256
-static embed_bool fuzz_ecdh(uint8_t *work, const FuzzPeer *peer, uint8_t *out)
+static embed_bool fuzz_ecdh(embed_u8 *work, const FuzzPeer *peer, embed_u8 *out)
 {
-    static const uint8_t secret[IDEMIP_ECDH_P256_LEN] = {0x11u, 0x22u, 0x33u, 0x44u, 0x55u};
+    static const embed_u8 secret[IDEMIP_ECDH_P256_LEN] = {0x11u, 0x22u, 0x33u, 0x44u, 0x55u};
     return (embed_bool)(peer->key.len == IDEMIP_ECDH_P256_PUBLIC_LEN &&
                         ecdh_p256.shared(work, secret, peer->key.octets, out));
 }
 #endif
 
 #if IDEMIP_ENABLE_RSA
-static embed_bool fuzz_rsa(uint8_t *work, const FuzzPeer *peer, uint8_t *out)
+static embed_bool fuzz_rsa(embed_u8 *work, const FuzzPeer *peer, embed_u8 *out)
 {
-    static const uint8_t digests[4] = {32u, 48u, 64u, 20u};
+    static const embed_u8 digests[4] = {32u, 48u, 64u, 20u};
     (void)out;
     const RsaKey key = {.modulus = peer->key.octets,
                         .modulus_len = peer->key.len,
@@ -450,7 +450,7 @@ static embed_bool fuzz_rsa(uint8_t *work, const FuzzPeer *peer, uint8_t *out)
 #endif
 
 #if IDEMIP_ENABLE_LMS
-static embed_bool fuzz_lms(uint8_t *work, const FuzzPeer *peer, uint8_t *out)
+static embed_bool fuzz_lms(embed_u8 *work, const FuzzPeer *peer, embed_u8 *out)
 {
     (void)out;
     return ((peer->how & 1u) != 0u) ? lms.verify_hss(work, peer->key.octets, peer->key.len, peer->text.octets,
@@ -461,7 +461,7 @@ static embed_bool fuzz_lms(uint8_t *work, const FuzzPeer *peer, uint8_t *out)
 #endif
 
 #if IDEMIP_ENABLE_ML_DSA
-static embed_bool fuzz_ml_dsa(uint8_t *work, const FuzzPeer *peer, uint8_t *out)
+static embed_bool fuzz_ml_dsa(embed_u8 *work, const FuzzPeer *peer, embed_u8 *out)
 {
     (void)out;
     const MlDsaMessage message = {.octets = peer->text.octets,
@@ -476,7 +476,7 @@ static embed_bool fuzz_ml_dsa(uint8_t *work, const FuzzPeer *peer, uint8_t *out)
 #endif
 
 #if IDEMIP_ENABLE_SLH_DSA
-static embed_bool fuzz_slh_dsa(uint8_t *work, const FuzzPeer *peer, uint8_t *out)
+static embed_bool fuzz_slh_dsa(embed_u8 *work, const FuzzPeer *peer, embed_u8 *out)
 {
     (void)out;
     const SlhDsaMessage message = {.octets = peer->text.octets,
@@ -491,10 +491,10 @@ static embed_bool fuzz_slh_dsa(uint8_t *work, const FuzzPeer *peer, uint8_t *out
 #endif
 
 #if IDEMIP_ENABLE_ML_KEM
-static embed_bool fuzz_ml_kem(uint8_t *work, const FuzzPeer *peer, uint8_t *out)
+static embed_bool fuzz_ml_kem(embed_u8 *work, const FuzzPeer *peer, embed_u8 *out)
 {
-    static uint8_t key[IDEMIP_ML_KEM_PUBLIC_LEN];
-    static uint8_t secret[IDEMIP_ML_KEM_SECRET_LEN];
+    static embed_u8 key[IDEMIP_ML_KEM_PUBLIC_LEN];
+    static embed_u8 secret[IDEMIP_ML_KEM_SECRET_LEN];
     static embed_bool ready;
     if ((peer->how & 1u) == 0u)
     {
@@ -505,15 +505,15 @@ static embed_bool fuzz_ml_kem(uint8_t *work, const FuzzPeer *peer, uint8_t *out)
         ready = ml_kem.generate(work, fuzz_random, key, secret);
         FUZZ_CHECK(ready, "ML-KEM makes no key");
     }
-    return ml_kem.decaps(work, secret, sizeof secret, peer->signature.octets, peer->signature.len, out);
+    return ml_kem.decaps(work, secret, EMBED_SIZEOF(secret), peer->signature.octets, peer->signature.len, out);
 }
 #endif
 
 #if IDEMIP_ENABLE_SNTRUP761
-static embed_bool fuzz_sntrup(uint8_t *work, const FuzzPeer *peer, uint8_t *out)
+static embed_bool fuzz_sntrup(embed_u8 *work, const FuzzPeer *peer, embed_u8 *out)
 {
-    static uint8_t key[IDEMIP_SNTRUP761_PUBLIC_LEN];
-    static uint8_t secret[IDEMIP_SNTRUP761_SECRET_LEN];
+    static embed_u8 key[IDEMIP_SNTRUP761_PUBLIC_LEN];
+    static embed_u8 secret[IDEMIP_SNTRUP761_SECRET_LEN];
     static embed_bool ready;
     if ((peer->how & 1u) == 0u)
     {
@@ -525,7 +525,7 @@ static embed_bool fuzz_sntrup(uint8_t *work, const FuzzPeer *peer, uint8_t *out)
         ready = sntrup761.generate(work, fuzz_random, key, secret);
         FUZZ_CHECK(ready, "sntrup761 makes no key");
     }
-    return sntrup761.decaps(work, secret, sizeof secret, peer->signature.octets, peer->signature.len, out);
+    return sntrup761.decaps(work, secret, EMBED_SIZEOF(secret), peer->signature.octets, peer->signature.len, out);
 }
 #endif
 
@@ -533,66 +533,66 @@ static embed_bool fuzz_sntrup(uint8_t *work, const FuzzPeer *peer, uint8_t *out)
 static const struct
 {
     FuzzCall call;
-    size_t bytes;
+    embed_word bytes;
 } fuzz_calls[] = {
 #if IDEMIP_ENABLE_ED25519
     {fuzz_ed25519, IDEMIP_ED25519_WORK_BYTES},
 #else
-    {NULL, 0u},
+    {EMBED_NULL, 0u},
 #endif
 #if IDEMIP_ENABLE_ECDSA_P256
     {fuzz_ecdsa, IDEMIP_ECDSA_P256_WORK_BYTES},
 #else
-    {NULL, 0u},
+    {EMBED_NULL, 0u},
 #endif
 #if IDEMIP_ENABLE_ECDH_P256
     {fuzz_ecdh, IDEMIP_ECDH_P256_WORK_BYTES},
 #else
-    {NULL, 0u},
+    {EMBED_NULL, 0u},
 #endif
 #if IDEMIP_ENABLE_RSA
     {fuzz_rsa, IDEMIP_RSA_VERIFY_BYTES},
 #else
-    {NULL, 0u},
+    {EMBED_NULL, 0u},
 #endif
 #if IDEMIP_ENABLE_LMS
     {fuzz_lms, IDEMIP_LMS_WORK_BYTES},
 #else
-    {NULL, 0u},
+    {EMBED_NULL, 0u},
 #endif
 #if IDEMIP_ENABLE_ML_DSA
     {fuzz_ml_dsa, IDEMIP_ML_DSA_VERIFY_WORK_BYTES},
 #else
-    {NULL, 0u},
+    {EMBED_NULL, 0u},
 #endif
 #if IDEMIP_ENABLE_SLH_DSA
     {fuzz_slh_dsa, IDEMIP_SLH_DSA_WORK_BYTES},
 #else
-    {NULL, 0u},
+    {EMBED_NULL, 0u},
 #endif
 #if IDEMIP_ENABLE_ML_KEM
     {fuzz_ml_kem, IDEMIP_ML_KEM_WORK_BYTES},
 #else
-    {NULL, 0u},
+    {EMBED_NULL, 0u},
 #endif
 #if IDEMIP_ENABLE_SNTRUP761
     {fuzz_sntrup, IDEMIP_SNTRUP761_WORK_BYTES},
 #else
-    {NULL, 0u},
+    {EMBED_NULL, 0u},
 #endif
 };
 
-#define FUZZ_CALLS (sizeof fuzz_calls / sizeof fuzz_calls[0])
+#define FUZZ_CALLS (EMBED_SIZEOF(fuzz_calls) / EMBED_SIZEOF(fuzz_calls[0]))
 #define FUZZ_CRYPTO_BYTES 32768u
 
 // The octets that a working set has before a call are no part of the answer. So two calls, over two fills, agree.
-static void fuzz_crypto(FuzzInput *in, uint32_t which, uint32_t how)
+static void fuzz_crypto(FuzzInput *in, embed_u32 which, embed_u32 how)
 {
-    static uint64_t work[(FUZZ_CRYPTO_BYTES + FUZZ_TAIL) / sizeof(uint64_t)];
-    static uint8_t answers[2][FUZZ_ANSWER_MAX];
+    static embed_u64 work[(FUZZ_CRYPTO_BYTES + FUZZ_TAIL) / EMBED_SIZEOF(embed_u64)];
+    static embed_u8 answers[2][FUZZ_ANSWER_MAX];
     const FuzzCall call = fuzz_calls[which].call;
-    const size_t bytes = fuzz_calls[which].bytes;
-    if (call == NULL)
+    const embed_word bytes = fuzz_calls[which].bytes;
+    if (call == EMBED_NULL)
     {
         return;
     }
@@ -603,15 +603,15 @@ static void fuzz_crypto(FuzzInput *in, uint32_t which, uint32_t how)
     peer.signature = fuzz_piece(in, 1u);
     peer.text = fuzz_piece(in, 2u);
     peer.more = fuzz_piece(in, 3u);
-    uint8_t *const octets = (uint8_t *)work;
+    embed_u8 *const octets = (embed_u8 *)work;
     embed_bool good[2];
-    for (uint32_t turn = 0u; turn < 2u; turn++)
+    for (embed_u32 turn = 0u; turn < 2u; turn++)
     {
         EMBED_CALL(memor.set, MemoriaCfg, .dst = octets, .val = (turn == 0u) ? 0u : 0xFFu, .bytes = bytes);
         EMBED_CALL(memor.set, MemoriaCfg, .dst = octets + bytes, .val = FUZZ_CANARY, .bytes = FUZZ_TAIL);
         mmgr_buf_zero(answers[turn], FUZZ_ANSWER_MAX);
         good[turn] = call(octets, &peer, answers[turn]);
-        for (size_t at = 0u; at < FUZZ_TAIL; at++)
+        for (embed_word at = 0u; at < FUZZ_TAIL; at++)
         {
             FUZZ_CHECK(octets[bytes + at] == FUZZ_CANARY, "a call wrote past its working set");
         }
@@ -624,15 +624,22 @@ static void fuzz_crypto(FuzzInput *in, uint32_t which, uint32_t how)
                "the answer depends on the old octets of the working set");
 }
 
-int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
+// The fuzzer of clang gives the length in the size type of the compiler, which embed_size is.
+int LLVMFuzzerTestOneInput(const embed_u8 *data, embed_size octets)
 {
+    // Explicit cast narrows the length. An input of more octets than the word can count is not a case.
+    const embed_word size = (embed_word)octets;
+    if (size != octets)
+    {
+        return 0;
+    }
     if (size < 2u)
     {
         return 0;
     }
-    FuzzInput in = {.data = data + 2u, .left = size - 2u};
-    const uint32_t how = data[1];
-    const uint32_t which = data[0] % (3u + (uint32_t)FUZZ_CALLS);
+    FuzzInput in = {.data = data + 2u, .left = (embed_word)(size - 2u)};
+    const embed_u32 how = data[1];
+    const embed_u32 which = data[0] % (3u + (embed_u32)FUZZ_CALLS);
     if (which >= 3u)
     {
         fuzz_crypto(&in, which - 3u, how);

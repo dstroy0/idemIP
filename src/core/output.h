@@ -69,44 +69,44 @@ EMBED_ENUM_BYTE(IdemIpOutputError,
 /** @brief The units that the send path calls. Each one is a borrow that its own clear marked. */
 typedef struct
 {
-    uint8_t *stats; ///< may be null, and nothing is counted
-    uint8_t *netif;
-    uint8_t *loopif; ///< may be null, and a datagram to this host then has no route
-    uint8_t *vlan;   ///< may be null where no interface is tagged
+    embed_u8 *stats; ///< may be null, and nothing is counted
+    embed_u8 *netif;
+    embed_u8 *loopif; ///< may be null, and a datagram to this host then has no route
+    embed_u8 *vlan;   ///< may be null where no interface is tagged
 #if IDEMIP_ENABLE_IPV4
-    uint8_t *arp;
-    uint8_t *ip4_addr;
-    uint8_t *ip4_route; ///< may be null, and the gateway of each interface is then the only one
-    uint8_t *igmp;      ///< may be null, and the all-hosts group is then the only one that this host is in
-    uint8_t *pmtu4;     ///< may be null, and the path MTU of RFC 1191 then stays the one of the link
+    embed_u8 *arp;
+    embed_u8 *ip4_addr;
+    embed_u8 *ip4_route; ///< may be null, and the gateway of each interface is then the only one
+    embed_u8 *igmp;      ///< may be null, and the all-hosts group is then the only one that this host is in
+    embed_u8 *pmtu4;     ///< may be null, and the path MTU of RFC 1191 then stays the one of the link
 #if IDEMIP_ENABLE_IP4_IDENT
-    uint8_t *ip4_ident;
+    embed_u8 *ip4_ident;
 #endif
 #endif
 #if IDEMIP_ENABLE_IPV6
-    uint8_t *ip6_select; ///< may be null, and no packet of IPv6 has a path then
-    uint8_t *flow6;      ///< may be null, and the Flow Label is then the one of the caller
-    uint8_t *mld6;       ///< may be null, and the groups of RFC 4291 sec 2.8 are then the only ones of this host
+    embed_u8 *ip6_select; ///< may be null, and no packet of IPv6 has a path then
+    embed_u8 *flow6;      ///< may be null, and the Flow Label is then the one of the caller
+    embed_u8 *mld6;       ///< may be null, and the groups of RFC 4291 sec 2.8 are then the only ones of this host
 #if IDEMIP_ENABLE_IP6_IDENT
-    uint8_t *ip6_ident; ///< goes with @c ip6_select
+    embed_u8 *ip6_ident; ///< goes with @c ip6_select
 #endif
 #if IDEMIP_RUNS_IP6_SUBNETS
-    uint8_t *ip6_subnets; ///< the delegated prefixes of a router, or null. The forwarder reads it here too
+    embed_u8 *ip6_subnets; ///< the delegated prefixes of a router, or null. The forwarder reads it here too
 #endif
-    uint32_t share_key; ///< the word of RFC 4311 sec 2 load sharing, one draw per boot
+    embed_u32 share_key; ///< the word of RFC 4311 sec 2 load sharing, one draw per boot
 #endif
 } OutputBindArgs;
 
 /** @brief One interface: its rings, and its IEEE 802.1Q membership. */
 typedef struct
 {
-    uint8_t *dma; ///< the IDEMIP_DMA_BORROW bytes of its rings, or null for an interface with none
+    embed_u8 *dma; ///< the IDEMIP_DMA_BORROW bytes of its rings, or null for an interface with none
 #if IDEMIP_ENABLE_IPV6
-    uint8_t *nd6; ///< its Neighbor Discovery state, or null for an interface with no IPv6
+    embed_u8 *nd6; ///< its Neighbor Discovery state, or null for an interface with no IPv6
 #endif
-    uint16_t vid; ///< the VLAN ID of each frame, unread where @c tagged is false
+    embed_u16 vid; ///< the VLAN ID of each frame, unread where @c tagged is false
     embed_bool tagged;
-    uint8_t index;
+    embed_u8 index;
 } OutputIfArgs;
 
 /**
@@ -137,14 +137,14 @@ EMBED_ENUM_BYTE(
  */
 typedef struct
 {
-    uint32_t dst;
-    uint32_t src;
+    embed_u32 dst;
+    embed_u32 src;
 #if IDEMIP_ENABLE_IP4_SECURITY
-    uint32_t last;
+    embed_u32 last;
     Ip4SecurityLabel label;
 #endif
-    uint8_t tos;
-    uint8_t netif;
+    embed_u8 tos;
+    embed_u8 netif;
     IdemIpOutputAdvice advice;
 } OutputPath4Args;
 
@@ -181,22 +181,22 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *payload;
-    const uint8_t *options;
+    const embed_u8 *payload;
+    const embed_u8 *options;
 #if IDEMIP_ENABLE_IP4_SOURCE_ROUTE
     const Ip4SourceRoute *route;
 #endif
 #if IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
-    const uint8_t *request;
+    const embed_u8 *request;
 #endif
-    uint32_t dst;
-    uint32_t src;
-    uint16_t payload_len;
-    uint8_t options_len;
-    uint8_t proto;
-    uint8_t tos;
-    uint8_t ttl;
-    uint8_t netif;
+    embed_u32 dst;
+    embed_u32 src;
+    embed_u16 payload_len;
+    embed_u8 options_len;
+    embed_u8 proto;
+    embed_u8 tos;
+    embed_u8 ttl;
+    embed_u8 netif;
     embed_bool df;
     embed_bool probe;
     embed_bool no_copy;
@@ -219,10 +219,10 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *tha;
-    uint32_t tpa;
-    uint32_t spa;
-    uint8_t netif;
+    const embed_u8 *tha;
+    embed_u32 tpa;
+    embed_u32 spa;
+    embed_u8 netif;
     embed_bool probe;
 } OutputArpArgs;
 
@@ -239,10 +239,10 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *msg;
-    size_t len;
-    uint32_t src;
-    uint8_t netif;
+    const embed_u8 *msg;
+    embed_word len;
+    embed_u32 src;
+    embed_u8 netif;
 } OutputIcmp4Args;
 
 #endif // IDEMIP_ENABLE_IPV4
@@ -263,9 +263,9 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *dst;
-    const uint8_t *src;
-    uint8_t netif;
+    const embed_u8 *dst;
+    const embed_u8 *src;
+    embed_u8 netif;
     IdemIpOutputAdvice advice;
     embed_bool neighbor;
 #if IDEMIP_ENABLE_IP6_SOURCE_PREFERENCE
@@ -304,18 +304,18 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *payload;
-    const uint8_t *ext;
-    const uint8_t *dst;
-    const uint8_t *src;
-    uint32_t flow_label;
-    uint16_t payload_len;
-    uint8_t ext_len;
-    uint8_t ext_type;
-    uint8_t proto;
-    uint8_t netif;
-    uint8_t traffic_class;
-    uint8_t hop_limit;
+    const embed_u8 *payload;
+    const embed_u8 *ext;
+    const embed_u8 *dst;
+    const embed_u8 *src;
+    embed_u32 flow_label;
+    embed_u16 payload_len;
+    embed_u8 ext_len;
+    embed_u8 ext_type;
+    embed_u8 proto;
+    embed_u8 netif;
+    embed_u8 traffic_class;
+    embed_u8 hop_limit;
     embed_bool df;
     embed_bool probe;
     embed_bool no_copy;
@@ -337,9 +337,9 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *msg;
-    size_t len;
-    uint8_t netif;
+    const embed_u8 *msg;
+    embed_word len;
+    embed_u8 netif;
 } OutputIcmp6Args;
 
 /**
@@ -352,9 +352,9 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *target;
-    const uint8_t *mac;
-    uint8_t netif;
+    const embed_u8 *target;
+    const embed_u8 *mac;
+    embed_u8 netif;
 } OutputSolicit6Args;
 
 #endif // IDEMIP_ENABLE_IPV6
@@ -378,16 +378,16 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *hdr;
-    const uint8_t *payload;
-    const uint8_t *next_hop;
-    uint32_t probe;
-    uint16_t hdr_len;
-    uint16_t payload_len;
-    uint16_t mtu;
-    uint8_t netif;
-    uint8_t from;
-    uint8_t probe_netif;
+    const embed_u8 *hdr;
+    const embed_u8 *payload;
+    const embed_u8 *next_hop;
+    embed_u32 probe;
+    embed_u16 hdr_len;
+    embed_u16 payload_len;
+    embed_u16 mtu;
+    embed_u8 netif;
+    embed_u8 from;
+    embed_u8 probe_netif;
     IdemIpPathCast cast;
 } OutputForwardArgs;
 
@@ -404,9 +404,9 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *addrs;
-    uint8_t *out;
-    uint8_t count;
+    const embed_u8 *addrs;
+    embed_u8 *out;
+    embed_u8 count;
     embed_bool ipv6;
 #if IDEMIP_ENABLE_IP6_SOURCE_PREFERENCE
     IdemIpIp6Prefer prefer;
@@ -451,30 +451,30 @@ typedef struct
 #endif
 #if IDEMIP_ENABLE_FORWARD
     OutputForwardArgs forward_args;
-    const uint8_t *frame;
-    uint16_t frame_len;
+    const embed_u8 *frame;
+    embed_u16 frame_len;
 #endif
     OutputRankArgs rank_args;
 
-    uint32_t now_ms;
+    embed_u32 now_ms;
 
 #if IDEMIP_ENABLE_IPV4
-    uint32_t src;
-    uint32_t next_hop;
+    embed_u32 src;
+    embed_u32 next_hop;
 #endif
 #if IDEMIP_ENABLE_IPV6
-    uint8_t src6[IDEMIP_IP6_ADDR_LEN];
-    uint8_t next_hop6[IDEMIP_IP6_ADDR_LEN];
-    uint8_t hop_limit;
+    embed_u8 src6[IDEMIP_IP6_ADDR_LEN];
+    embed_u8 next_hop6[IDEMIP_IP6_ADDR_LEN];
+    embed_u8 hop_limit;
 #endif
-    uint16_t mtu;
-    uint16_t frames;
+    embed_u16 mtu;
+    embed_u16 frames;
     IdemIpStatus status;
-    uint32_t until_ms;
+    embed_u32 until_ms;
     IdemIpOutputError error;
-    uint8_t netif;
+    embed_u8 netif;
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
-    uint8_t label_len;
+    embed_u8 label_len;
 #endif
 } OutputIo;
 
@@ -483,7 +483,7 @@ typedef struct
 // ---------------------------------------------------------------------------
 
 #define IDEMIP_OUTPUT_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_OUTPUT_OFF_CTX IDEMIP_ROUND_UP(IDEMIP_OUTPUT_OFF_IO + sizeof(OutputIo), IDEMIP_ALIGN)
+#define IDEMIP_OUTPUT_OFF_CTX IDEMIP_ROUND_UP(IDEMIP_OUTPUT_OFF_IO + EMBED_SIZEOF(OutputIo), IDEMIP_ALIGN)
 #define IDEMIP_OUTPUT_OFF_IF IDEMIP_OUTPUT_CTX_BYTES ///< IDEMIP_NETIF_COUNT interface rows
 /** @brief IDEMIP_OUTPUT_DATAGRAMS rows, one datagram each. */
 #define IDEMIP_OUTPUT_OFF_ROW (IDEMIP_OUTPUT_OFF_IF + (IDEMIP_NETIF_COUNT << IDEMIP_OUTPUT_IF_ENTRY_SHIFT))
@@ -551,52 +551,52 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const bind)(uint8_t *work);
-    void (*const if_bind)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const bind)(embed_u8 *work);
+    void (*const if_bind)(embed_u8 *work);
 #if IDEMIP_ENABLE_IPV4
-    void (*const path4)(uint8_t *work);
-    void (*const send4)(uint8_t *work);
-    void (*const arp)(uint8_t *work);
-    void (*const icmp4)(uint8_t *work);
+    void (*const path4)(embed_u8 *work);
+    void (*const send4)(embed_u8 *work);
+    void (*const arp)(embed_u8 *work);
+    void (*const icmp4)(embed_u8 *work);
 #endif
 #if IDEMIP_ENABLE_IPV6
-    void (*const path6)(uint8_t *work);
-    void (*const send6)(uint8_t *work);
-    void (*const icmp6)(uint8_t *work);
-    void (*const solicit6)(uint8_t *work);
+    void (*const path6)(embed_u8 *work);
+    void (*const send6)(embed_u8 *work);
+    void (*const icmp6)(embed_u8 *work);
+    void (*const solicit6)(embed_u8 *work);
 #endif
 #if IDEMIP_ENABLE_FORWARD
-    void (*const forward)(uint8_t *work);
-    void (*const undelivered)(uint8_t *work);
+    void (*const forward)(embed_u8 *work);
+    void (*const undelivered)(embed_u8 *work);
 #endif
-    void (*const rank)(uint8_t *work);
-    void (*const tick)(uint8_t *work);
-    void (*const wait)(uint8_t *work);
+    void (*const rank)(embed_u8 *work);
+    void (*const tick)(embed_u8 *work);
+    void (*const wait)(embed_u8 *work);
 } OutputNs;
 
-void idemip_output_clear(uint8_t *work);
-void idemip_output_bind(uint8_t *work);
-void idemip_output_if_bind(uint8_t *work);
+void idemip_output_clear(embed_u8 *work);
+void idemip_output_bind(embed_u8 *work);
+void idemip_output_if_bind(embed_u8 *work);
 #if IDEMIP_ENABLE_IPV4
-void idemip_output_path4(uint8_t *work);
-void idemip_output_send4(uint8_t *work);
-void idemip_output_arp(uint8_t *work);
-void idemip_output_icmp4(uint8_t *work);
+void idemip_output_path4(embed_u8 *work);
+void idemip_output_send4(embed_u8 *work);
+void idemip_output_arp(embed_u8 *work);
+void idemip_output_icmp4(embed_u8 *work);
 #endif
 #if IDEMIP_ENABLE_IPV6
-void idemip_output_path6(uint8_t *work);
-void idemip_output_send6(uint8_t *work);
-void idemip_output_icmp6(uint8_t *work);
-void idemip_output_solicit6(uint8_t *work);
+void idemip_output_path6(embed_u8 *work);
+void idemip_output_send6(embed_u8 *work);
+void idemip_output_icmp6(embed_u8 *work);
+void idemip_output_solicit6(embed_u8 *work);
 #endif
 #if IDEMIP_ENABLE_FORWARD
-void idemip_output_forward(uint8_t *work);
-void idemip_output_undelivered(uint8_t *work);
+void idemip_output_forward(embed_u8 *work);
+void idemip_output_undelivered(embed_u8 *work);
 #endif
-void idemip_output_rank(uint8_t *work);
-void idemip_output_tick(uint8_t *work);
-void idemip_output_wait(uint8_t *work);
+void idemip_output_rank(embed_u8 *work);
+void idemip_output_tick(embed_u8 *work);
+void idemip_output_wait(embed_u8 *work);
 
 /** @brief The one symbol this module exports. Immutable, so it costs no RAM. */
 EMBED_TABLE_STORAGE OutputNs Output EMBED_UNUSED = {.clear = idemip_output_clear,

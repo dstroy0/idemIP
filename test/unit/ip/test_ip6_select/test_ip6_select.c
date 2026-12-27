@@ -30,32 +30,32 @@
 
 // A pool of addresses, so each vector reads as the RFC prints it and nothing is reused by accident.
 #define POOL (16 + (int)IDEMIP_IP6_SELECT_DESTS)
-static uint8_t pool[POOL][IDEMIP_IP6_ADDR_LEN];
+static embed_u8 pool[POOL][IDEMIP_IP6_ADDR_LEN];
 static int pool_n;
 
 // Eight 16-bit pieces, the "preferred form" of RFC 4291 sec 2.2. One block in, not eight arguments,
 // so every A(...) below is one pointer at the call.
 typedef struct
 {
-    uint16_t g0;
-    uint16_t g1;
-    uint16_t g2;
-    uint16_t g3;
-    uint16_t g4;
-    uint16_t g5;
-    uint16_t g6;
-    uint16_t g7;
+    embed_u16 g0;
+    embed_u16 g1;
+    embed_u16 g2;
+    embed_u16 g3;
+    embed_u16 g4;
+    embed_u16 g5;
+    embed_u16 g6;
+    embed_u16 g7;
 } A6Groups;
 
-static uint8_t *a6_ctx(const A6Groups *a)
+static embed_u8 *a6_ctx(const A6Groups *a)
 {
     TEST_ASSERT_LESS_THAN_INT(POOL, pool_n);
-    uint8_t *out = pool[pool_n++];
-    const uint16_t g[8] = {a->g0, a->g1, a->g2, a->g3, a->g4, a->g5, a->g6, a->g7};
+    embed_u8 *out = pool[pool_n++];
+    const embed_u16 g[8] = {a->g0, a->g1, a->g2, a->g3, a->g4, a->g5, a->g6, a->g7};
     for (int i = 0; i < 8; i++)
     {
-        out[i * 2] = (uint8_t)(g[i] >> 8);
-        out[i * 2 + 1] = (uint8_t)(g[i] & 0xFFu);
+        out[i * 2] = (embed_u8)(g[i] >> 8);
+        out[i * 2 + 1] = (embed_u8)(g[i] & 0xFFu);
     }
     return out;
 }
@@ -64,29 +64,29 @@ static uint8_t *a6_ctx(const A6Groups *a)
 
 // RFC 6724 sec 3.2: "IPv4 addresses MUST be represented as IPv4-mapped addresses", which is
 // RFC 4291 sec 2.5.5.2's ::FFFF:a.b.c.d.
-static uint8_t *V4(uint8_t a, uint8_t b, uint8_t c, uint8_t d)
+static embed_u8 *V4(embed_u8 a, embed_u8 b, embed_u8 c, embed_u8 d)
 {
-    return A(0, 0, 0, 0, 0, 0xFFFFu, (uint16_t)(((uint16_t)a << 8) | b), (uint16_t)(((uint16_t)c << 8) | d));
+    return A(0, 0, 0, 0, 0, 0xFFFFu, (embed_u16)(((embed_u16)a << 8) | b), (embed_u16)(((embed_u16)c << 8) | d));
 }
 
 // The borrow, the caller's. Two of them, because the borrow is the instance. A canary follows each
 // so a write past the map is visible.
 #define CANARY 0x5Au
-#define WORK_A_BYTES ((size_t)(IDEMIP_IP6_SELECT_BORROW + 16))
-static uint8_t *work_a;
-#define WORK_B_BYTES ((size_t)(IDEMIP_IP6_SELECT_BORROW + 16))
-static uint8_t *work_b;
+#define WORK_A_BYTES ((embed_word)(IDEMIP_IP6_SELECT_BORROW + 16))
+static embed_u8 *work_a;
+#define WORK_B_BYTES ((embed_word)(IDEMIP_IP6_SELECT_BORROW + 16))
+static embed_u8 *work_b;
 
-static void arm(uint8_t *w, size_t cap)
+static void arm(embed_u8 *w, embed_word cap)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w, .val = 0, .bytes = cap);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w + IDEMIP_IP6_SELECT_BORROW, .val = CANARY,
-               .bytes = cap - IDEMIP_IP6_SELECT_BORROW);
+               .bytes = (embed_word)(cap - IDEMIP_IP6_SELECT_BORROW));
 }
 
-static void check_canary(const uint8_t *w, size_t cap)
+static void check_canary(const embed_u8 *w, embed_word cap)
 {
-    for (size_t i = IDEMIP_IP6_SELECT_BORROW; i < cap; i++)
+    for (embed_word i = IDEMIP_IP6_SELECT_BORROW; i < cap; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, w[i], "a write landed past IDEMIP_IP6_SELECT_BORROW");
     }
@@ -99,7 +99,7 @@ void setUp(void)
     arm(work_a, WORK_A_BYTES);
     arm(work_b, WORK_B_BYTES);
     pool_n = 0;
-    mmgr_buf_zero(pool, sizeof pool);
+    mmgr_buf_zero(pool, EMBED_SIZEOF(pool));
 }
 
 void tearDown(void)
@@ -112,9 +112,9 @@ void tearDown(void)
 
 typedef struct
 {
-    uint8_t *w;
-    const uint8_t *addr;
-    uint8_t netif;
+    embed_u8 *w;
+    const embed_u8 *addr;
+    embed_u8 netif;
     int deprecated;
     int temporary;
     int home;
@@ -139,12 +139,12 @@ static void src_add_ctx(const SrcAddArgs *a)
 
 #define src_add(...) EMBED_CALL(src_add_ctx, SrcAddArgs, __VA_ARGS__)
 
-static void src(uint8_t *w, const uint8_t *addr)
+static void src(embed_u8 *w, const embed_u8 *addr)
 {
     src_add(w, addr, 0u, 0, 0, 0, 0, 0);
 }
 
-static void dst_add(uint8_t *w, const uint8_t *addr, uint8_t netif, int unreachable, int encapsulated)
+static void dst_add(embed_u8 *w, const embed_u8 *addr, embed_u8 netif, int unreachable, int encapsulated)
 {
     Ip6SelectDestArgs *d = &IDEMIP_IP6_SELECT_IO(w)->dest_args;
     d->addr = addr;
@@ -156,13 +156,13 @@ static void dst_add(uint8_t *w, const uint8_t *addr, uint8_t netif, int unreacha
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_SELECT_IO(w)->status);
 }
 
-static void dst(uint8_t *w, const uint8_t *addr)
+static void dst(embed_u8 *w, const embed_u8 *addr)
 {
     dst_add(w, addr, 0u, 0, 0);
 }
 
 // Runs sec 5 for D and asserts the winner, then the rule that put it there.
-static void select_is(uint8_t *w, const uint8_t *d, const uint8_t *want, uint8_t rule)
+static void select_is(embed_u8 *w, const embed_u8 *d, const embed_u8 *want, embed_u8 rule)
 {
     IDEMIP_IP6_SELECT_IO(w)->query_args.addr = d;
     IDEMIP_IP6_SELECT_IO(w)->query_args.zone = 0u;
@@ -175,20 +175,20 @@ static void select_is(uint8_t *w, const uint8_t *d, const uint8_t *want, uint8_t
 }
 
 // Reads the destination sec 6 put at one place, and the source it was paired with.
-static void sorted_is(uint8_t *w, uint8_t place, const uint8_t *want_dest, const uint8_t *want_src)
+static void sorted_is(embed_u8 *w, embed_u8 place, const embed_u8 *want_dest, const embed_u8 *want_src)
 {
     IDEMIP_IP6_SELECT_IO(w)->query_args.index = place;
     Ip6Select.dest_at(w);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_SELECT_IO(w)->status);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(want_dest, IDEMIP_IP6_SELECT_IO(w)->dest, IDEMIP_IP6_ADDR_LEN);
-    if (want_src != NULL)
+    if (want_src != EMBED_NULL)
     {
         TEST_ASSERT_TRUE(IDEMIP_IP6_SELECT_IO(w)->found);
         TEST_ASSERT_EQUAL_UINT8_ARRAY(want_src, IDEMIP_IP6_SELECT_IO(w)->source, IDEMIP_IP6_ADDR_LEN);
     }
 }
 
-static void lookup(uint8_t *w, const uint8_t *addr)
+static void lookup(embed_u8 *w, const embed_u8 *addr)
 {
     IDEMIP_IP6_SELECT_IO(w)->query_args.addr = addr;
     IDEMIP_IP6_SELECT_IO(w)->query_args.zone = 0u;
@@ -197,7 +197,7 @@ static void lookup(uint8_t *w, const uint8_t *addr)
 }
 
 // The same lookup in a named RFC 4007 sec 6 zone rather than the default one.
-static void lookup_in(uint8_t *w, const uint8_t *addr, uint32_t zone)
+static void lookup_in(embed_u8 *w, const embed_u8 *addr, embed_u32 zone)
 {
     IDEMIP_IP6_SELECT_IO(w)->query_args.addr = addr;
     IDEMIP_IP6_SELECT_IO(w)->query_args.zone = zone;
@@ -209,18 +209,18 @@ static void lookup_in(uint8_t *w, const uint8_t *addr, uint32_t zone)
 
 void test_every_entry_survives_a_null_borrow(void)
 {
-    Ip6Select.clear(NULL);
-    Ip6Select.policy_set(NULL);
-    Ip6Select.known_local_add(NULL);
-    Ip6Select.policy_lookup(NULL);
-    Ip6Select.scope_of(NULL);
-    Ip6Select.common_prefix(NULL);
-    Ip6Select.source_add(NULL);
-    Ip6Select.dest_add(NULL);
-    Ip6Select.dest_clear(NULL);
-    Ip6Select.source_select(NULL);
-    Ip6Select.dest_sort(NULL);
-    Ip6Select.dest_at(NULL);
+    Ip6Select.clear(EMBED_NULL);
+    Ip6Select.policy_set(EMBED_NULL);
+    Ip6Select.known_local_add(EMBED_NULL);
+    Ip6Select.policy_lookup(EMBED_NULL);
+    Ip6Select.scope_of(EMBED_NULL);
+    Ip6Select.common_prefix(EMBED_NULL);
+    Ip6Select.source_add(EMBED_NULL);
+    Ip6Select.dest_add(EMBED_NULL);
+    Ip6Select.dest_clear(EMBED_NULL);
+    Ip6Select.source_select(EMBED_NULL);
+    Ip6Select.dest_sort(EMBED_NULL);
+    Ip6Select.dest_at(EMBED_NULL);
     TEST_PASS();
 }
 
@@ -229,15 +229,15 @@ void test_two_borrows_share_no_byte(void)
 {
     Ip6Select.clear(work_a);
     Ip6Select.clear(work_b);
-    const uint8_t *global = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
-    const uint8_t *ll = A(0xFE80u, 0, 0, 0, 0, 0, 0, 1u);
+    const embed_u8 *global = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
+    const embed_u8 *ll = A(0xFE80u, 0, 0, 0, 0, 0, 0, 1u);
 
     src(work_a, global);
     src(work_b, ll);
     TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_IP6_SELECT_IO(work_a)->sources);
     TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_IP6_SELECT_IO(work_b)->sources);
 
-    const uint8_t *d = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u);
+    const embed_u8 *d = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u);
     IDEMIP_IP6_SELECT_IO(work_a)->query_args.addr = d;
     Ip6Select.source_select(work_a);
     TEST_ASSERT_TRUE(IDEMIP_IP6_SELECT_IO(work_a)->found);
@@ -258,17 +258,17 @@ void test_a_call_is_a_function_of_its_borrow_alone(void)
 {
     Ip6Select.clear(work_a);
     Ip6Select.clear(work_b);
-    const uint8_t *a1 = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
-    const uint8_t *b1 = A(0x2001u, 0x0DB8u, 3u, 0, 0, 0, 0, 2u);
+    const embed_u8 *a1 = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
+    const embed_u8 *b1 = A(0x2001u, 0x0DB8u, 3u, 0, 0, 0, 0, 2u);
     src(work_a, a1);
     src(work_b, b1);
 
-    const uint8_t *d = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u);
+    const embed_u8 *d = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u);
     IDEMIP_IP6_SELECT_IO(work_a)->query_args.addr = d;
     IDEMIP_IP6_SELECT_IO(work_b)->query_args.addr = d;
 
     Ip6Select.source_select(work_a);
-    uint8_t first[IDEMIP_IP6_ADDR_LEN];
+    embed_u8 first[IDEMIP_IP6_ADDR_LEN];
     EMBED_CALL(proxim.read, ProximusCfg, .dst = first, .at = IDEMIP_IP6_SELECT_IO(work_a)->source,
                .size = IDEMIP_IP6_ADDR_LEN);
     Ip6Select.source_select(work_b);
@@ -280,7 +280,7 @@ void test_a_call_is_a_function_of_its_borrow_alone(void)
 // the borrow for the caller.
 void test_uncleared_borrow_refuses_work(void)
 {
-    const uint8_t *a1 = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
+    const embed_u8 *a1 = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
     IDEMIP_IP6_SELECT_IO(work_a)->source_args.addr = a1;
     IDEMIP_IP6_SELECT_IO(work_a)->dest_args.addr = a1;
     IDEMIP_IP6_SELECT_IO(work_a)->policy_args.prefix = a1;
@@ -393,7 +393,7 @@ void test_sec2_1_a_zone_qualified_row_answers_only_its_own_zone(void)
     Ip6Select.policy_set(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_SELECT_IO(work_a)->status);
 
-    const uint8_t *ll = A(0xFE80u, 0, 0, 0, 0, 0, 0, 1u);
+    const embed_u8 *ll = A(0xFE80u, 0, 0, 0, 0, 0, 0, 1u);
 
     // In its own zone the qualified row wins, and it wins on length: ::/0 matches this address too,
     // and sec 2.1 makes the policy table "a longest-matching-prefix lookup table, much like a routing
@@ -441,9 +441,9 @@ void test_a_full_policy_table_is_err_not_busy(void)
 {
     Ip6Select.clear(work_a);
     Ip6SelectPolicyArgs *p = &IDEMIP_IP6_SELECT_IO(work_a)->policy_args;
-    for (uint16_t i = 0; i < IDEMIP_IP6_SELECT_POLICIES; i++)
+    for (embed_u16 i = 0; i < IDEMIP_IP6_SELECT_POLICIES; i++)
     {
-        p->prefix = A((uint16_t)(0x2100u + i), 0, 0, 0, 0, 0, 0, 0);
+        p->prefix = A((embed_u16)(0x2100u + i), 0, 0, 0, 0, 0, 0, 0);
         p->zone = 0u;
         p->prefix_len = 16u;
         p->precedence = 7u;
@@ -557,9 +557,9 @@ void test_sec3_an_address_with_no_lifetime_is_always_preferred(void)
 {
     const struct
     {
-        const uint8_t *flagged;
-        const uint8_t *other;
-        const uint8_t *dest;
+        const embed_u8 *flagged;
+        const embed_u8 *other;
+        const embed_u8 *dest;
         IdemIpIp6Scope scope;
     } pairs[] = {
         {V4(192u, 0u, 2u, 2u), V4(198u, 51u, 100u, 2u), V4(192u, 0u, 2u, 9u), IDEMIP_IP6_SCOPE_GLOBAL},
@@ -573,7 +573,7 @@ void test_sec3_an_address_with_no_lifetime_is_always_preferred(void)
          IDEMIP_IP6_SCOPE_LINK_LOCAL},
     };
     Ip6SelectIo *const io = IDEMIP_IP6_SELECT_IO(work_a);
-    for (size_t i = 0u; i < sizeof pairs / sizeof pairs[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(pairs) / EMBED_SIZEOF(pairs[0]); i++)
     {
         Ip6Select.clear(work_a);
         src_add(work_a, pairs[i].flagged, 0u, 1, 0, 0, 0, 0);
@@ -618,12 +618,12 @@ void test_sec4_refuses_multicast_and_the_unspecified_address(void)
 void test_sec4_link_local_destination_keeps_to_the_outgoing_interface(void)
 {
     Ip6Select.clear(work_a);
-    const uint8_t *near = A(0xFE80u, 0, 0, 0, 0, 0, 0, 2u);
-    const uint8_t *far = A(0xFE80u, 0, 0, 0, 0, 0, 0, 3u);
+    const embed_u8 *near = A(0xFE80u, 0, 0, 0, 0, 0, 0, 2u);
+    const embed_u8 *far = A(0xFE80u, 0, 0, 0, 0, 0, 0, 3u);
     src_add(work_a, far, 1u, 0, 0, 0, 0, 0);
     src_add(work_a, near, 0u, 0, 0, 0, 0, 0);
 
-    const uint8_t *d = A(0xFE80u, 0, 0, 0, 0, 0, 0, 1u);
+    const embed_u8 *d = A(0xFE80u, 0, 0, 0, 0, 0, 0, 1u);
     IDEMIP_IP6_SELECT_IO(work_a)->query_args.addr = d;
     IDEMIP_IP6_SELECT_IO(work_a)->query_args.netif = 0u;
     Ip6Select.source_select(work_a);
@@ -647,7 +647,7 @@ void test_no_candidate_is_ok_with_source_undefined(void)
 void test_a_full_candidate_set_is_err_not_busy(void)
 {
     Ip6Select.clear(work_a);
-    for (uint16_t i = 0; i < IDEMIP_IP6_SELECT_SOURCES; i++)
+    for (embed_u16 i = 0; i < IDEMIP_IP6_SELECT_SOURCES; i++)
     {
         IDEMIP_IP6_SELECT_IO(work_a)->source_args.addr = A(0x2001u, 0x0DB8u, i, 0, 0, 0, 0, 1u);
         Ip6Select.source_add(work_a);
@@ -667,8 +667,8 @@ void test_a_full_candidate_set_is_err_not_busy(void)
 void test_rule1_prefer_same_address(void)
 {
     Ip6Select.clear(work_a);
-    const uint8_t *same = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u);
-    const uint8_t *other = A(0x2001u, 0x0DB8u, 2u, 0, 0, 0, 0, 1u);
+    const embed_u8 *same = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u);
+    const embed_u8 *other = A(0x2001u, 0x0DB8u, 2u, 0, 0, 0, 0, 1u);
     src_add(work_a, same, 0u, 1, 0, 0, 0, 0);
     src(work_a, other);
     select_is(work_a, A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u), same, 1u);
@@ -680,8 +680,8 @@ void test_rule1_prefer_same_address(void)
 void test_rule2_prefer_appropriate_scope_for_a_global_destination(void)
 {
     Ip6Select.clear(work_a);
-    const uint8_t *global = A(0x2001u, 0x0DB8u, 3u, 0, 0, 0, 0, 1u);
-    const uint8_t *ll = A(0xFE80u, 0, 0, 0, 0, 0, 0, 1u);
+    const embed_u8 *global = A(0x2001u, 0x0DB8u, 3u, 0, 0, 0, 0, 1u);
+    const embed_u8 *ll = A(0xFE80u, 0, 0, 0, 0, 0, 0, 1u);
     src(work_a, global);
     src(work_a, ll);
     select_is(work_a, A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u), global, 2u);
@@ -693,8 +693,8 @@ void test_rule2_prefer_appropriate_scope_for_a_global_destination(void)
 void test_rule2_prefer_appropriate_scope_for_a_multicast_destination(void)
 {
     Ip6Select.clear(work_a);
-    const uint8_t *global = A(0x2001u, 0x0DB8u, 3u, 0, 0, 0, 0, 1u);
-    const uint8_t *ll = A(0xFE80u, 0, 0, 0, 0, 0, 0, 1u);
+    const embed_u8 *global = A(0x2001u, 0x0DB8u, 3u, 0, 0, 0, 0, 1u);
+    const embed_u8 *ll = A(0xFE80u, 0, 0, 0, 0, 0, 0, 1u);
     src(work_a, global);
     src(work_a, ll);
     select_is(work_a, A(0xFF05u, 0, 0, 0, 0, 0, 0, 1u), global, 2u);
@@ -706,8 +706,8 @@ void test_rule2_prefer_appropriate_scope_for_a_multicast_destination(void)
 void test_rule2_beats_rule3_for_a_link_local_destination(void)
 {
     Ip6Select.clear(work_a);
-    const uint8_t *ll = A(0xFE80u, 0, 0, 0, 0, 0, 0, 2u);
-    const uint8_t *global = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u);
+    const embed_u8 *ll = A(0xFE80u, 0, 0, 0, 0, 0, 0, 2u);
+    const embed_u8 *global = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u);
     src_add(work_a, ll, 0u, 1, 0, 0, 0, 0);
     src(work_a, global);
     select_is(work_a, A(0xFE80u, 0, 0, 0, 0, 0, 0, 1u), ll, 2u);
@@ -718,8 +718,8 @@ void test_rule2_beats_rule3_for_a_link_local_destination(void)
 void test_rule3_avoid_deprecated_addresses(void)
 {
     Ip6Select.clear(work_a);
-    const uint8_t *old = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
-    const uint8_t *fresh = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 3u);
+    const embed_u8 *old = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
+    const embed_u8 *fresh = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 3u);
     src_add(work_a, old, 0u, 1, 0, 0, 0, 0);
     src(work_a, fresh);
     select_is(work_a, A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u), fresh, 3u);
@@ -731,8 +731,8 @@ void test_rule3_avoid_deprecated_addresses(void)
 void test_rule4_prefer_home_addresses(void)
 {
     Ip6Select.clear(work_a);
-    const uint8_t *care_of = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
-    const uint8_t *home = A(0x2001u, 0x0DB8u, 3u, 0, 0, 0, 0, 2u);
+    const embed_u8 *care_of = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
+    const embed_u8 *home = A(0x2001u, 0x0DB8u, 3u, 0, 0, 0, 0, 2u);
     src_add(work_a, care_of, 0u, 0, 0, 0, 1, 0);
     src_add(work_a, home, 0u, 0, 0, 1, 0, 0);
     select_is(work_a, A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u), home, 4u);
@@ -743,8 +743,8 @@ void test_rule4_prefer_home_addresses(void)
 void test_rule4_prefers_an_address_that_is_both(void)
 {
     Ip6Select.clear(work_a);
-    const uint8_t *home_only = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
-    const uint8_t *both = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 3u);
+    const embed_u8 *home_only = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
+    const embed_u8 *both = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 3u);
     src_add(work_a, home_only, 0u, 0, 0, 1, 0, 0);
     src_add(work_a, both, 0u, 0, 0, 1, 1, 0);
     select_is(work_a, A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u), both, 4u);
@@ -755,8 +755,8 @@ void test_rule4_prefers_an_address_that_is_both(void)
 void test_rule5_prefer_the_outgoing_interface(void)
 {
     Ip6Select.clear(work_a);
-    const uint8_t *other_if = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
-    const uint8_t *out_if = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 3u);
+    const embed_u8 *other_if = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
+    const embed_u8 *out_if = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 3u);
     src_add(work_a, other_if, 1u, 0, 0, 0, 0, 0);
     src_add(work_a, out_if, 0u, 0, 0, 0, 0, 0);
     select_is(work_a, A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u), out_if, 5u);
@@ -770,8 +770,8 @@ void test_rule5_prefer_the_outgoing_interface(void)
 void test_rule5_5_prefer_a_prefix_from_the_next_hop(void)
 {
     Ip6Select.clear(work_a);
-    const uint8_t *elsewhere = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
-    const uint8_t *from_hop = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 3u);
+    const embed_u8 *elsewhere = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
+    const embed_u8 *from_hop = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 3u);
     src_add(work_a, elsewhere, 0u, 0, 0, 0, 0, 0);
     src_add(work_a, from_hop, 0u, 0, 0, 0, 0, 1);
     select_is(work_a, A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u), from_hop, IDEMIP_IP6_SELECT_RULE_5_5);
@@ -784,8 +784,8 @@ void test_rule5_5_prefer_a_prefix_from_the_next_hop(void)
 void test_rule6_prefer_matching_label(void)
 {
     Ip6Select.clear(work_a);
-    const uint8_t *sixtofour = A(0x2002u, 0xC633u, 0x6401u, 0, 0xD5E3u, 0x7953u, 0x13EBu, 0x22E8u);
-    const uint8_t *native = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
+    const embed_u8 *sixtofour = A(0x2002u, 0xC633u, 0x6401u, 0, 0xD5E3u, 0x7953u, 0x13EBu, 0x22E8u);
+    const embed_u8 *native = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
     src_add(work_a, sixtofour, 0u, 0, 1, 0, 0, 0);
     src(work_a, native);
     select_is(work_a, A(0x2002u, 0xC633u, 0x6401u, 0, 0, 0, 0, 1u), sixtofour, 6u);
@@ -797,8 +797,8 @@ void test_rule6_prefer_matching_label(void)
 void test_rule7_prefer_temporary_addresses(void)
 {
     Ip6Select.clear(work_a);
-    const uint8_t *public_addr = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
-    const uint8_t *temp = A(0x2001u, 0x0DB8u, 1u, 0, 0xD5E3u, 0x7953u, 0x13EBu, 0x22E8u);
+    const embed_u8 *public_addr = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
+    const embed_u8 *temp = A(0x2001u, 0x0DB8u, 1u, 0, 0xD5E3u, 0x7953u, 0x13EBu, 0x22E8u);
     src(work_a, public_addr);
     src_add(work_a, temp, 0u, 0, 1, 0, 0, 0);
     select_is(work_a, A(0x2001u, 0x0DB8u, 1u, 0, 0xD5E3u, 0, 0, 1u), temp, 7u);
@@ -814,9 +814,9 @@ void test_rule7_an_application_or_the_administrator_prefers_public_addresses(voi
 #if IDEMIP_ENABLE_IP6_SOURCE_PREFERENCE
     static const IdemIpIp6Prefer asks[] = {IDEMIP_IP6_PREFER_PUBLIC, IDEMIP_IP6_PREFER_DEFAULT,
                                            IDEMIP_IP6_PREFER_TEMPORARY};
-    const uint8_t *const d = A(0x2001u, 0x0DB8u, 1u, 0, 0xD5E3u, 0, 0, 1u);
-    const uint8_t *const public_addr = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
-    const uint8_t *const temp = A(0x2001u, 0x0DB8u, 1u, 0, 0xD5E3u, 0x7953u, 0x13EBu, 0x22E8u);
+    const embed_u8 *const d = A(0x2001u, 0x0DB8u, 1u, 0, 0xD5E3u, 0, 0, 1u);
+    const embed_u8 *const public_addr = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
+    const embed_u8 *const temp = A(0x2001u, 0x0DB8u, 1u, 0, 0xD5E3u, 0x7953u, 0x13EBu, 0x22E8u);
     Ip6SelectIo *const io = IDEMIP_IP6_SELECT_IO(work_a);
     for (unsigned turn = 0u; turn < 4u; turn++)
     {
@@ -827,7 +827,7 @@ void test_rule7_an_application_or_the_administrator_prefers_public_addresses(voi
         // Both orders of the pair.
         src_add(work_a, (turn < 2u) ? public_addr : temp, 0u, 0, (turn < 2u) ? 0 : 1, 0, 0, 0);
         src_add(work_a, (turn < 2u) ? temp : public_addr, 0u, 0, (turn < 2u) ? 1 : 0, 0, 0, 0);
-        for (size_t i = 0u; i < sizeof asks / sizeof asks[0]; i++)
+        for (embed_word i = 0u; i < EMBED_SIZEOF(asks) / EMBED_SIZEOF(asks[0]); i++)
         {
             const embed_bool wants_public = (asks[i] == IDEMIP_IP6_PREFER_DEFAULT)
                                                 ? public_first
@@ -846,10 +846,10 @@ void test_rule7_an_application_or_the_administrator_prefers_public_addresses(voi
 void test_a_sort_has_the_preference_of_its_application(void)
 {
 #if IDEMIP_ENABLE_IP6_SOURCE_PREFERENCE
-    const uint8_t *const near_public = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 9u);
-    const uint8_t *const near_temp = A(0x2001u, 0x0DB8u, 0x8000u, 0, 0, 0, 0, 9u);
-    const uint8_t *const public_addr = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
-    const uint8_t *const temp = A(0x2001u, 0x0DB8u, 0x8000u, 0, 0xD5E3u, 0x7953u, 0x13EBu, 0x22E8u);
+    const embed_u8 *const near_public = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 9u);
+    const embed_u8 *const near_temp = A(0x2001u, 0x0DB8u, 0x8000u, 0, 0, 0, 0, 9u);
+    const embed_u8 *const public_addr = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
+    const embed_u8 *const temp = A(0x2001u, 0x0DB8u, 0x8000u, 0, 0xD5E3u, 0x7953u, 0x13EBu, 0x22E8u);
     Ip6SelectIo *const io = IDEMIP_IP6_SELECT_IO(work_a);
     for (unsigned i = 0u; i < 2u; i++)
     {
@@ -877,8 +877,8 @@ void test_a_sort_has_the_preference_of_its_application(void)
 void test_rule8_use_longest_matching_prefix(void)
 {
     Ip6Select.clear(work_a);
-    const uint8_t *near = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
-    const uint8_t *far = A(0x2001u, 0x0DB8u, 3u, 0, 0, 0, 0, 2u);
+    const embed_u8 *near = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
+    const embed_u8 *far = A(0x2001u, 0x0DB8u, 3u, 0, 0, 0, 0, 2u);
     src(work_a, far);
     src(work_a, near);
     select_is(work_a, A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u), near, 8u);
@@ -899,8 +899,8 @@ void test_rule8_use_longest_matching_prefix(void)
 
 typedef struct
 {
-    const uint8_t *addr;
-    uint8_t netif;
+    const embed_u8 *addr;
+    embed_u8 netif;
     int deprecated;
     int temporary;
     int home;
@@ -908,12 +908,12 @@ typedef struct
     int next_hop;
 } Cand;
 
-static void add_cand(uint8_t *w, const Cand *c)
+static void add_cand(embed_u8 *w, const Cand *c)
 {
     src_add(w, c->addr, c->netif, c->deprecated, c->temporary, c->home, c->care_of, c->next_hop);
 }
 
-static void wins_either_order(const Cand *win, const Cand *lose, const uint8_t *d, uint8_t rule)
+static void wins_either_order(const Cand *win, const Cand *lose, const embed_u8 *d, embed_u8 rule)
 {
     Ip6Select.clear(work_a);
     add_cand(work_a, win);
@@ -970,7 +970,7 @@ void test_rule4_abstains_on_the_pairs_sec5_does_not_name(void)
     const Cand plain_near = {A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u), 0u, 0, 0, 0, 0, 0};
     const Cand home_far = {A(0x2001u, 0x0DB8u, 3u, 0, 0, 0, 0, 2u), 0u, 0, 0, 1, 0, 0};
     const Cand care_far = {A(0x2001u, 0x0DB8u, 3u, 0, 0, 0, 0, 3u), 0u, 0, 0, 0, 1, 0};
-    const uint8_t *d = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u);
+    const embed_u8 *d = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u);
     wins_either_order(&plain_near, &home_far, d, 8u);
     wins_either_order(&plain_near, &care_far, d, 8u);
 }
@@ -1015,8 +1015,8 @@ void test_rule8_decides_the_same_pair_either_way_round(void)
 void test_a_tie_keeps_the_candidate_that_was_added_first(void)
 {
     Ip6Select.clear(work_a);
-    const uint8_t *first = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
-    const uint8_t *second = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 3u);
+    const embed_u8 *first = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
+    const embed_u8 *second = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 3u);
     src(work_a, first);
     src(work_a, second);
     IDEMIP_IP6_SELECT_IO(work_a)->query_args.addr = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 9u);
@@ -1035,15 +1035,15 @@ void test_a_tie_keeps_the_candidate_that_was_added_first(void)
 void test_sec10_2_first_prefer_matching_scope(void)
 {
     Ip6Select.clear(work_a);
-    const uint8_t *s6 = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
-    const uint8_t *sll = A(0xFE80u, 0, 0, 0, 0, 0, 0, 1u);
-    const uint8_t *s4 = V4(169u, 254u, 13u, 78u);
+    const embed_u8 *s6 = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
+    const embed_u8 *sll = A(0xFE80u, 0, 0, 0, 0, 0, 0, 1u);
+    const embed_u8 *s4 = V4(169u, 254u, 13u, 78u);
     src(work_a, s6);
     src(work_a, sll);
     src(work_a, s4);
 
-    const uint8_t *d6 = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u);
-    const uint8_t *d4 = V4(198u, 51u, 100u, 121u);
+    const embed_u8 *d6 = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u);
+    const embed_u8 *d4 = V4(198u, 51u, 100u, 121u);
     dst(work_a, d6);
     dst(work_a, d4);
 
@@ -1059,13 +1059,13 @@ void test_sec10_2_first_prefer_matching_scope(void)
 void test_sec10_2_second_matching_scope_reverses_the_list(void)
 {
     Ip6Select.clear(work_a);
-    const uint8_t *sll = A(0xFE80u, 0, 0, 0, 0, 0, 0, 1u);
-    const uint8_t *s4 = V4(198u, 51u, 100u, 117u);
+    const embed_u8 *sll = A(0xFE80u, 0, 0, 0, 0, 0, 0, 1u);
+    const embed_u8 *s4 = V4(198u, 51u, 100u, 117u);
     src(work_a, sll);
     src(work_a, s4);
 
-    const uint8_t *d6 = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u);
-    const uint8_t *d4 = V4(198u, 51u, 100u, 121u);
+    const embed_u8 *d6 = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u);
+    const embed_u8 *d4 = V4(198u, 51u, 100u, 121u);
     dst(work_a, d6);
     dst(work_a, d4);
 
@@ -1081,15 +1081,15 @@ void test_sec10_2_second_matching_scope_reverses_the_list(void)
 void test_sec10_2_third_prefer_higher_precedence(void)
 {
     Ip6Select.clear(work_a);
-    const uint8_t *s6 = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
-    const uint8_t *sll = A(0xFE80u, 0, 0, 0, 0, 0, 0, 1u);
-    const uint8_t *s4 = V4(10u, 1u, 2u, 4u);
+    const embed_u8 *s6 = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
+    const embed_u8 *sll = A(0xFE80u, 0, 0, 0, 0, 0, 0, 1u);
+    const embed_u8 *s4 = V4(10u, 1u, 2u, 4u);
     src(work_a, s6);
     src(work_a, sll);
     src(work_a, s4);
 
-    const uint8_t *d6 = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u);
-    const uint8_t *d4 = V4(10u, 1u, 2u, 3u);
+    const embed_u8 *d6 = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u);
+    const embed_u8 *d4 = V4(10u, 1u, 2u, 3u);
     dst(work_a, d6);
     dst(work_a, d4);
 
@@ -1104,13 +1104,13 @@ void test_sec10_2_third_prefer_higher_precedence(void)
 void test_sec10_2_fourth_prefer_smaller_scope(void)
 {
     Ip6Select.clear(work_a);
-    const uint8_t *s6 = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
-    const uint8_t *sll = A(0xFE80u, 0, 0, 0, 0, 0, 0, 2u);
+    const embed_u8 *s6 = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
+    const embed_u8 *sll = A(0xFE80u, 0, 0, 0, 0, 0, 0, 2u);
     src(work_a, s6);
     src(work_a, sll);
 
-    const uint8_t *d6 = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u);
-    const uint8_t *dll = A(0xFE80u, 0, 0, 0, 0, 0, 0, 1u);
+    const embed_u8 *d6 = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u);
+    const embed_u8 *dll = A(0xFE80u, 0, 0, 0, 0, 0, 0, 1u);
     dst(work_a, d6);
     dst(work_a, dll);
 
@@ -1125,15 +1125,15 @@ void test_sec10_2_fourth_prefer_smaller_scope(void)
 void test_sec10_2_fifth_prefer_home_address(void)
 {
     Ip6Select.clear(work_a);
-    const uint8_t *care = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
-    const uint8_t *home = A(0x2001u, 0x0DB8u, 3u, 0, 0, 0, 0, 1u);
-    const uint8_t *ll_care = A(0xFE80u, 0, 0, 0, 0, 0, 0, 2u);
+    const embed_u8 *care = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
+    const embed_u8 *home = A(0x2001u, 0x0DB8u, 3u, 0, 0, 0, 0, 1u);
+    const embed_u8 *ll_care = A(0xFE80u, 0, 0, 0, 0, 0, 0, 2u);
     src_add(work_a, care, 0u, 0, 0, 0, 1, 0);
     src_add(work_a, home, 0u, 0, 0, 1, 0, 0);
     src_add(work_a, ll_care, 0u, 0, 0, 0, 1, 0);
 
-    const uint8_t *d6 = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u);
-    const uint8_t *dll = A(0xFE80u, 0, 0, 0, 0, 0, 0, 1u);
+    const embed_u8 *d6 = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u);
+    const embed_u8 *dll = A(0xFE80u, 0, 0, 0, 0, 0, 0, 1u);
     dst(work_a, d6);
     dst(work_a, dll);
 
@@ -1146,11 +1146,11 @@ void test_sec10_2_fifth_prefer_home_address(void)
 void test_dest_rule1_avoid_unusable_destinations(void)
 {
     Ip6Select.clear(work_a);
-    const uint8_t *s6 = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
+    const embed_u8 *s6 = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
     src(work_a, s6);
 
-    const uint8_t *dead = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u);
-    const uint8_t *live = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 5u);
+    const embed_u8 *dead = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u);
+    const embed_u8 *live = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 5u);
     dst_add(work_a, dead, 0u, 1, 0);
     dst_add(work_a, live, 0u, 0, 0);
 
@@ -1167,12 +1167,12 @@ void test_dest_rule1_avoid_unusable_destinations(void)
 void test_dest_rule1_ties_and_rule2_breaks_it(void)
 {
     Ip6Select.clear(work_a);
-    const uint8_t *site_src = A(0xFEC0u, 0, 0, 0, 0, 0, 0, 2u);
+    const embed_u8 *site_src = A(0xFEC0u, 0, 0, 0, 0, 0, 0, 2u);
     src(work_a, site_src);
 
-    const uint8_t *site_dst = A(0xFEC0u, 0, 0, 0, 0, 0, 0, 9u);          // Scope(DA) = site-local
-    const uint8_t *global_dst = A(0x2001u, 0x0DB8u, 9u, 0, 0, 0, 0, 1u); // Scope(DB) = global
-    dst_add(work_a, site_dst, 0u, 1, 0);                                 // both unreachable, so Rule 1 ties
+    const embed_u8 *site_dst = A(0xFEC0u, 0, 0, 0, 0, 0, 0, 9u);          // Scope(DA) = site-local
+    const embed_u8 *global_dst = A(0x2001u, 0x0DB8u, 9u, 0, 0, 0, 0, 1u); // Scope(DB) = global
+    dst_add(work_a, site_dst, 0u, 1, 0);                                  // both unreachable, so Rule 1 ties
     dst_add(work_a, global_dst, 0u, 1, 0);
 
     Ip6Select.dest_sort(work_a);
@@ -1189,13 +1189,13 @@ void test_dest_rule3_avoids_a_deprecated_source(void)
     Ip6Select.clear(work_a);
     // sec 4 confines a link-local destination's candidates to its own link, so each destination has
     // exactly one source and sec 5's own Rule 3 cannot pick the other one first.
-    const uint8_t *old = A(0xFE80u, 0, 0, 0, 0, 0, 0, 2u);
-    const uint8_t *fresh = A(0xFE80u, 0, 0, 0, 0, 0, 0, 3u);
+    const embed_u8 *old = A(0xFE80u, 0, 0, 0, 0, 0, 0, 2u);
+    const embed_u8 *fresh = A(0xFE80u, 0, 0, 0, 0, 0, 0, 3u);
     src_add(work_a, old, 1u, 1, 0, 0, 0, 0); // deprecated, on interface 1
     src_add(work_a, fresh, 0u, 0, 0, 0, 0, 0);
 
-    const uint8_t *da = A(0xFE80u, 0, 0, 0, 0, 0, 0, 9u);   // on interface 1, so Source(DA) is deprecated
-    const uint8_t *db = A(0xFE80u, 0, 0, 0, 0, 0, 0, 0xAu); // on interface 0
+    const embed_u8 *da = A(0xFE80u, 0, 0, 0, 0, 0, 0, 9u);   // on interface 1, so Source(DA) is deprecated
+    const embed_u8 *db = A(0xFE80u, 0, 0, 0, 0, 0, 0, 0xAu); // on interface 0
     dst_add(work_a, da, 1u, 0, 0);
     dst_add(work_a, db, 0u, 0, 0);
 
@@ -1226,11 +1226,11 @@ void test_dest_rule5_prefers_a_matching_label(void)
     Ip6Select.policy_set(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_SELECT_IO(work_a)->status);
 
-    const uint8_t *s_lab11 = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
+    const embed_u8 *s_lab11 = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
     src(work_a, s_lab11);
 
-    const uint8_t *da = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 9u); // Label(DA) = 11 = Label(Source(DA))
-    const uint8_t *db = A(0x2001u, 0x0DB8u, 2u, 0, 0, 0, 0, 9u); // Label(DB) = 12 <> 11
+    const embed_u8 *da = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 9u); // Label(DA) = 11 = Label(Source(DA))
+    const embed_u8 *db = A(0x2001u, 0x0DB8u, 2u, 0, 0, 0, 0, 9u); // Label(DB) = 12 <> 11
     dst(work_a, db);
     dst(work_a, da);
 
@@ -1246,8 +1246,8 @@ void test_dest_rule5_prefers_a_matching_label(void)
 void test_sec4_a_site_local_destination_only_takes_a_source_from_its_own_site(void)
 {
     Ip6Select.clear(work_a);
-    const uint8_t *near_site = A(0xFEC0u, 0, 0, 0, 0, 0, 0, 2u);
-    const uint8_t *far_site = A(0xFEC0u, 0, 0, 0, 0, 0, 0, 3u);
+    const embed_u8 *near_site = A(0xFEC0u, 0, 0, 0, 0, 0, 0, 2u);
+    const embed_u8 *far_site = A(0xFEC0u, 0, 0, 0, 0, 0, 0, 3u);
     Ip6SelectSourceArgs *s = &IDEMIP_IP6_SELECT_IO(work_a)->source_args;
 
     s->addr = far_site;
@@ -1300,11 +1300,11 @@ void test_sec4_a_site_local_destination_only_takes_a_source_from_its_own_site(vo
 void test_dest_rule7_prefer_native_transport(void)
 {
     Ip6Select.clear(work_a);
-    const uint8_t *s6 = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
+    const embed_u8 *s6 = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
     src(work_a, s6);
 
-    const uint8_t *tunneled = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u);
-    const uint8_t *native = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 5u);
+    const embed_u8 *tunneled = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u);
+    const embed_u8 *native = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 5u);
     dst_add(work_a, tunneled, 0u, 0, 1);
     dst_add(work_a, native, 0u, 0, 0);
 
@@ -1318,11 +1318,11 @@ void test_dest_rule7_prefer_native_transport(void)
 void test_dest_rule9_use_longest_matching_prefix(void)
 {
     Ip6Select.clear(work_a);
-    const uint8_t *s6 = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
+    const embed_u8 *s6 = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
     src(work_a, s6);
 
-    const uint8_t *far = A(0x2001u, 0x0DB8u, 9u, 0, 0, 0, 0, 1u);
-    const uint8_t *near = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u);
+    const embed_u8 *far = A(0x2001u, 0x0DB8u, 9u, 0, 0, 0, 0, 1u);
+    const embed_u8 *near = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u);
     dst(work_a, far);
     dst(work_a, near);
 
@@ -1340,8 +1340,8 @@ void test_dest_rule9_use_longest_matching_prefix(void)
 
 typedef struct
 {
-    const uint8_t *addr;
-    uint8_t netif;
+    const embed_u8 *addr;
+    embed_u8 netif;
     int unreachable;
     int encapsulated;
 } Dest;
@@ -1352,7 +1352,7 @@ static void sorts_either_order(const Cand *s1, const Cand *s2, const Dest *win, 
     {
         Ip6Select.clear(work_a);
         add_cand(work_a, s1);
-        if (s2 != NULL)
+        if (s2 != EMBED_NULL)
         {
             add_cand(work_a, s2);
         }
@@ -1361,8 +1361,8 @@ static void sorts_either_order(const Cand *s1, const Cand *s2, const Dest *win, 
         dst_add(work_a, first->addr, first->netif, first->unreachable, first->encapsulated);
         dst_add(work_a, second->addr, second->netif, second->unreachable, second->encapsulated);
         Ip6Select.dest_sort(work_a);
-        sorted_is(work_a, 0u, win->addr, NULL);
-        sorted_is(work_a, 1u, lose->addr, NULL);
+        sorted_is(work_a, 0u, win->addr, EMBED_NULL);
+        sorted_is(work_a, 1u, lose->addr, EMBED_NULL);
     }
 }
 
@@ -1371,7 +1371,7 @@ void test_dest_rule1_sorts_the_same_pair_either_way_round(void)
     const Cand s6 = {A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u), 0u, 0, 0, 0, 0, 0};
     const Dest live = {A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 5u), 0u, 0, 0};
     const Dest dead = {A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u), 0u, 1, 0};
-    sorts_either_order(&s6, NULL, &live, &dead);
+    sorts_either_order(&s6, EMBED_NULL, &live, &dead);
 }
 
 // sec 4 confines a link-local destination's candidates to its own link, so each destination below has
@@ -1415,7 +1415,7 @@ void test_dest_rule7_sorts_the_same_pair_either_way_round(void)
     const Cand s6 = {A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u), 0u, 0, 0, 0, 0, 0};
     const Dest native = {A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 5u), 0u, 0, 0};
     const Dest tunneled = {A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u), 0u, 0, 1};
-    sorts_either_order(&s6, NULL, &native, &tunneled);
+    sorts_either_order(&s6, EMBED_NULL, &native, &tunneled);
 }
 
 void test_dest_rule9_sorts_the_same_pair_either_way_round(void)
@@ -1423,7 +1423,7 @@ void test_dest_rule9_sorts_the_same_pair_either_way_round(void)
     const Cand s6 = {A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u), 0u, 0, 0, 0, 0, 0};
     const Dest near = {A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u), 0u, 0, 0};
     const Dest far = {A(0x2001u, 0x0DB8u, 9u, 0, 0, 0, 0, 1u), 0u, 0, 0};
-    sorts_either_order(&s6, NULL, &near, &far);
+    sorts_either_order(&s6, EMBED_NULL, &near, &far);
 }
 
 // Rule 10: "If DA preceded DB in the original list, prefer DA." Two identical destinations tie every
@@ -1438,7 +1438,7 @@ void test_dest_rule2_sorts_the_same_pair_either_way_round(void)
     // global one is reached from the same source and they do not.
     const Dest matched = {A(0xFE80u, 0, 0, 0, 0, 0, 0, 9u), 0u, 0, 0};
     const Dest crossed = {A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 9u), 0u, 0, 0};
-    sorts_either_order(&ll, NULL, &matched, &crossed);
+    sorts_either_order(&ll, EMBED_NULL, &matched, &crossed);
 }
 
 // Rule 5: "Prefer matching label", either way round. Two policy rows on one precedence, so Rule 6
@@ -1464,10 +1464,10 @@ void test_dest_rule5_sorts_the_same_pair_either_way_round(void)
         Ip6Select.policy_set(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_SELECT_IO(work_a)->status);
 
-        const uint8_t *s_lab11 = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
+        const embed_u8 *s_lab11 = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
         src(work_a, s_lab11);
-        const uint8_t *win = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 9u);
-        const uint8_t *lose = A(0x2001u, 0x0DB8u, 2u, 0, 0, 0, 0, 9u);
+        const embed_u8 *win = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 9u);
+        const embed_u8 *lose = A(0x2001u, 0x0DB8u, 2u, 0, 0, 0, 0, 9u);
         dst(work_a, swapped ? win : lose);
         dst(work_a, swapped ? lose : win);
 
@@ -1500,16 +1500,16 @@ void test_dest_rule6_sorts_the_same_pair_either_way_round(void)
         Ip6Select.policy_set(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_SELECT_IO(work_a)->status);
 
-        const uint8_t *s6 = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
+        const embed_u8 *s6 = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
         src(work_a, s6);
-        const uint8_t *high = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 9u);
-        const uint8_t *low = A(0x2001u, 0x0DB8u, 2u, 0, 0, 0, 0, 9u);
+        const embed_u8 *high = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 9u);
+        const embed_u8 *low = A(0x2001u, 0x0DB8u, 2u, 0, 0, 0, 0, 9u);
         dst(work_a, swapped ? high : low);
         dst(work_a, swapped ? low : high);
 
         Ip6Select.dest_sort(work_a);
-        sorted_is(work_a, 0u, high, NULL);
-        sorted_is(work_a, 1u, low, NULL);
+        sorted_is(work_a, 0u, high, EMBED_NULL);
+        sorted_is(work_a, 1u, low, EMBED_NULL);
     }
 }
 
@@ -1524,14 +1524,14 @@ void test_dest_rule8_sorts_the_same_pair_either_way_round(void)
         // source of its own scope and Rule 2 ties.
         src(work_a, A(0xFE80u, 0, 0, 0, 0, 0, 0, 2u));
         src(work_a, A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u));
-        const uint8_t *smaller = A(0xFE80u, 0, 0, 0, 0, 0, 0, 9u);
-        const uint8_t *larger = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 9u);
+        const embed_u8 *smaller = A(0xFE80u, 0, 0, 0, 0, 0, 0, 9u);
+        const embed_u8 *larger = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 9u);
         dst(work_a, swapped ? smaller : larger);
         dst(work_a, swapped ? larger : smaller);
 
         Ip6Select.dest_sort(work_a);
-        sorted_is(work_a, 0u, smaller, NULL);
-        sorted_is(work_a, 1u, larger, NULL);
+        sorted_is(work_a, 0u, smaller, EMBED_NULL);
+        sorted_is(work_a, 1u, larger, EMBED_NULL);
     }
 }
 
@@ -1565,15 +1565,15 @@ void test_dest_rule4_decides_nothing_between_two_alike_sources(void)
     // exactly one source and sec 5 cannot settle the pair before sec 6 sees it.
     src_add(work_a, A(0xFE80u, 0, 0, 0, 0, 0, 0, 2u), 0u, 0, 0, 1, 1, 0);
     src_add(work_a, A(0xFE80u, 0, 0, 0, 0, 0, 0, 3u), 1u, 0, 0, 1, 1, 0);
-    const uint8_t *first = A(0xFE80u, 0, 0, 0, 0, 0, 0, 9u);
-    const uint8_t *second = A(0xFE80u, 0, 0, 0, 0, 0, 0, 0xAu);
+    const embed_u8 *first = A(0xFE80u, 0, 0, 0, 0, 0, 0, 9u);
+    const embed_u8 *second = A(0xFE80u, 0, 0, 0, 0, 0, 0, 0xAu);
     dst_add(work_a, first, 0u, 0, 0);
     dst_add(work_a, second, 1u, 0, 0);
 
     Ip6Select.dest_sort(work_a);
     // Nothing above rule 10 tells them apart, so the order they arrived in stands.
-    sorted_is(work_a, 0u, first, NULL);
-    sorted_is(work_a, 1u, second, NULL);
+    sorted_is(work_a, 0u, first, EMBED_NULL);
+    sorted_is(work_a, 1u, second, EMBED_NULL);
 }
 
 // The other arm of sec 6 rule 4's sentence: a home address is preferred over a care-of address, and
@@ -1584,15 +1584,15 @@ void test_dest_rule4_prefers_home_over_care_of_and_not_over_neither(void)
     Ip6Select.clear(work_a);
     src_add(work_a, A(0xFE80u, 0, 0, 0, 0, 0, 0, 2u), 0u, 0, 0, 1, 0, 0); // home alone
     src_add(work_a, A(0xFE80u, 0, 0, 0, 0, 0, 0, 3u), 1u, 0, 0, 0, 0, 0); // neither
-    const uint8_t *by_home = A(0xFE80u, 0, 0, 0, 0, 0, 0, 9u);
-    const uint8_t *by_plain = A(0xFE80u, 0, 0, 0, 0, 0, 0, 0xAu);
+    const embed_u8 *by_home = A(0xFE80u, 0, 0, 0, 0, 0, 0, 9u);
+    const embed_u8 *by_plain = A(0xFE80u, 0, 0, 0, 0, 0, 0, 0xAu);
     dst_add(work_a, by_plain, 1u, 0, 0);
     dst_add(work_a, by_home, 0u, 0, 0);
 
     Ip6Select.dest_sort(work_a);
     // The rule says nothing about home against neither, so rule 10 leaves them as they arrived.
-    sorted_is(work_a, 0u, by_plain, NULL);
-    sorted_is(work_a, 1u, by_home, NULL);
+    sorted_is(work_a, 0u, by_plain, EMBED_NULL);
+    sorted_is(work_a, 1u, by_home, EMBED_NULL);
 }
 
 // sec 6 rule 1: "If DB is known to be unreachable or if Source(DB) is undefined, then prefer DA."
@@ -1601,18 +1601,18 @@ void test_dest_rule4_prefers_home_over_care_of_and_not_over_neither(void)
 void test_dest_rule1_avoids_a_destination_with_no_source_at_all(void)
 {
     Ip6Select.clear(work_a);
-    const uint8_t *only = A(0xFE80u, 0, 0, 0, 0, 0, 0, 2u);
+    const embed_u8 *only = A(0xFE80u, 0, 0, 0, 0, 0, 0, 2u);
     src_add(work_a, only, 0u, 0, 0, 0, 0, 0);
 
     // The second destination is on an interface no candidate is on, so sec 4 finds it none.
-    const uint8_t *sourced = A(0xFE80u, 0, 0, 0, 0, 0, 0, 9u);
-    const uint8_t *unsourced = A(0xFE80u, 0, 0, 0, 0, 0, 0, 0xAu);
+    const embed_u8 *sourced = A(0xFE80u, 0, 0, 0, 0, 0, 0, 9u);
+    const embed_u8 *unsourced = A(0xFE80u, 0, 0, 0, 0, 0, 0, 0xAu);
     dst_add(work_a, unsourced, 3u, 0, 0);
     dst_add(work_a, sourced, 0u, 0, 0);
 
     Ip6Select.dest_sort(work_a);
     sorted_is(work_a, 0u, sourced, only);
-    sorted_is(work_a, 1u, unsourced, NULL);
+    sorted_is(work_a, 1u, unsourced, EMBED_NULL);
 }
 
 // Every entry takes the address it works on as a pointer, and a caller can have none to give: an
@@ -1624,7 +1624,7 @@ void test_every_entry_that_takes_an_address_refuses_a_null_one(void)
     Ip6Select.clear(work_a);
     Ip6SelectIo *io = IDEMIP_IP6_SELECT_IO(work_a);
 
-    io->policy_args.prefix = NULL;
+    io->policy_args.prefix = EMBED_NULL;
     io->policy_args.zone = 0u;
     io->policy_args.prefix_len = 48u;
     io->policy_args.precedence = 40u;
@@ -1632,26 +1632,26 @@ void test_every_entry_that_takes_an_address_refuses_a_null_one(void)
     Ip6Select.policy_set(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "policy_set keyed a row on no prefix");
 
-    io->query_args.addr = NULL;
+    io->query_args.addr = EMBED_NULL;
     io->query_args.zone = 0u;
     Ip6Select.policy_lookup(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "policy_lookup looked under no address");
 
-    io->query_args.addr = NULL;
+    io->query_args.addr = EMBED_NULL;
     Ip6Select.scope_of(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "scope_of read the scope of no address");
 
-    io->source_args.addr = NULL;
+    io->source_args.addr = EMBED_NULL;
     io->source_args.netif = 0u;
     Ip6Select.source_add(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "source_add held no address");
 
-    io->dest_args.addr = NULL;
+    io->dest_args.addr = EMBED_NULL;
     io->dest_args.netif = 0u;
     Ip6Select.dest_add(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "dest_add held no address");
 
-    io->query_args.addr = NULL;
+    io->query_args.addr = EMBED_NULL;
     io->query_args.peer = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 5u);
     Ip6Select.source_select(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "source_select selected for no destination");
@@ -1693,7 +1693,7 @@ void test_the_common_prefix_of_an_address_with_itself_is_the_whole_prefix(void)
     io->query_args.peer = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u);
     Ip6Select.common_prefix(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
-    TEST_ASSERT_EQUAL_UINT8_MESSAGE((uint8_t)IDEMIP_IP6_SELECT_COMMON_PREFIX_MAX, io->common,
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE((embed_u8)IDEMIP_IP6_SELECT_COMMON_PREFIX_MAX, io->common,
                                     "an address matching itself reported fewer bits than the prefix has");
 }
 
@@ -1725,8 +1725,8 @@ void test_the_common_prefix_of_two_mapped_addresses_goes_past_the_cap(void)
 // same address; the same octets in another zone are not.
 void test_rule1_reads_the_zone_of_a_non_global_address(void)
 {
-    const uint8_t *same = A(0xFE80u, 0, 0, 0, 0, 0, 0, 1u);
-    const uint8_t *other = A(0xFE80u, 0, 0, 0, 0, 0, 0, 2u);
+    const embed_u8 *same = A(0xFE80u, 0, 0, 0, 0, 0, 0, 1u);
+    const embed_u8 *other = A(0xFE80u, 0, 0, 0, 0, 0, 0, 2u);
 
     // Both in zone 2, so rule 1 takes the one that is the destination.
     Ip6Select.clear(work_a);
@@ -1750,7 +1750,7 @@ void test_rule1_reads_the_zone_of_a_non_global_address(void)
     Ip6SelectIo *io = IDEMIP_IP6_SELECT_IO(work_a);
     io->query_args.addr = same;
     io->query_args.zone = 2u;
-    io->query_args.peer = NULL;
+    io->query_args.peer = EMBED_NULL;
     io->query_args.netif = 0u;
     Ip6Select.source_select(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
@@ -1772,8 +1772,8 @@ void test_rule1_reads_the_zone_of_a_non_global_address(void)
 // default the same section reserves - which admits either side.
 void test_a_site_local_destination_takes_a_candidate_of_its_own_site(void)
 {
-    static const uint8_t site_d[IDEMIP_IP6_ADDR_LEN] = {0xFEu, 0xC0u, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x09u};
-    static const uint8_t site_s[IDEMIP_IP6_ADDR_LEN] = {0xFEu, 0xC0u, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02u};
+    static const embed_u8 site_d[IDEMIP_IP6_ADDR_LEN] = {0xFEu, 0xC0u, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x09u};
+    static const embed_u8 site_s[IDEMIP_IP6_ADDR_LEN] = {0xFEu, 0xC0u, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02u};
 
     Ip6Select.clear(work_a);
     Ip6SelectSourceArgs *sa = &IDEMIP_IP6_SELECT_IO(work_a)->source_args;
@@ -1790,7 +1790,7 @@ void test_a_site_local_destination_takes_a_candidate_of_its_own_site(void)
 
     Ip6SelectIo *io = IDEMIP_IP6_SELECT_IO(work_a);
     io->query_args.addr = site_d;
-    io->query_args.peer = NULL;
+    io->query_args.peer = EMBED_NULL;
     io->query_args.netif = 0u;
 
     io->query_args.zone = 5u;
@@ -1808,11 +1808,11 @@ void test_a_site_local_destination_takes_a_candidate_of_its_own_site(void)
 // at the default index is matched by a candidate in any zone.
 void test_the_default_zone_index_matches_whatever_zone_the_other_names(void)
 {
-    static const uint8_t ll[IDEMIP_IP6_ADDR_LEN] = {0xFEu, 0x80u, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01u};
+    static const embed_u8 ll[IDEMIP_IP6_ADDR_LEN] = {0xFEu, 0x80u, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01u};
     static const struct
     {
-        uint32_t src_zone;
-        uint32_t dst_zone;
+        embed_u32 src_zone;
+        embed_u32 dst_zone;
         const char *why;
     } rows[] = {
         {0u, 3u, "a candidate at the default index was not the destination's address"},
@@ -1820,7 +1820,7 @@ void test_the_default_zone_index_matches_whatever_zone_the_other_names(void)
         {3u, 3u, "the same zone on both sides was not the same address"},
     };
 
-    for (size_t r = 0u; r < (sizeof rows / sizeof rows[0]); r++)
+    for (embed_word r = 0u; r < (EMBED_SIZEOF(rows) / EMBED_SIZEOF(rows[0])); r++)
     {
         Ip6Select.clear(work_a);
         Ip6SelectSourceArgs *sa = &IDEMIP_IP6_SELECT_IO(work_a)->source_args;
@@ -1843,7 +1843,7 @@ void test_the_default_zone_index_matches_whatever_zone_the_other_names(void)
         Ip6SelectIo *io = IDEMIP_IP6_SELECT_IO(work_a);
         io->query_args.addr = ll;
         io->query_args.zone = rows[r].dst_zone;
-        io->query_args.peer = NULL;
+        io->query_args.peer = EMBED_NULL;
         io->query_args.netif = 0u;
         Ip6Select.source_select(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
@@ -1855,15 +1855,15 @@ void test_the_default_zone_index_matches_whatever_zone_the_other_names(void)
 // zone is the default one, and a candidate admits a destination left at it.
 void test_a_site_local_destination_admits_a_candidate_at_the_default_zone(void)
 {
-    static const uint8_t site_d[IDEMIP_IP6_ADDR_LEN] = {0xFEu, 0xC0u, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x09u};
-    static const uint8_t site_s[IDEMIP_IP6_ADDR_LEN] = {0xFEu, 0xC0u, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02u};
+    static const embed_u8 site_d[IDEMIP_IP6_ADDR_LEN] = {0xFEu, 0xC0u, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x09u};
+    static const embed_u8 site_s[IDEMIP_IP6_ADDR_LEN] = {0xFEu, 0xC0u, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02u};
     static const struct
     {
-        uint32_t src_zone;
-        uint32_t dst_zone;
+        embed_u32 src_zone;
+        embed_u32 dst_zone;
     } rows[] = {{0u, 6u}, {6u, 0u}};
 
-    for (size_t r = 0u; r < (sizeof rows / sizeof rows[0]); r++)
+    for (embed_word r = 0u; r < (EMBED_SIZEOF(rows) / EMBED_SIZEOF(rows[0])); r++)
     {
         Ip6Select.clear(work_a);
         Ip6SelectSourceArgs *sa = &IDEMIP_IP6_SELECT_IO(work_a)->source_args;
@@ -1881,7 +1881,7 @@ void test_a_site_local_destination_admits_a_candidate_at_the_default_zone(void)
         Ip6SelectIo *io = IDEMIP_IP6_SELECT_IO(work_a);
         io->query_args.addr = site_d;
         io->query_args.zone = rows[r].dst_zone;
-        io->query_args.peer = NULL;
+        io->query_args.peer = EMBED_NULL;
         io->query_args.netif = 0u;
         Ip6Select.source_select(work_a);
         TEST_ASSERT_TRUE_MESSAGE(io->found, "the default zone index refused a candidate on one side");
@@ -1900,14 +1900,14 @@ void test_two_destinations_with_no_source_fall_through_to_the_original_order(voi
     // A candidate on interface 0 alone, so neither destination has one on its link.
     src(work_a, A(0xFE80u, 0, 0, 0, 0, 0, 0, 2u));
 
-    const uint8_t *first = A(0xFE80u, 0, 0, 0, 0, 0, 0, 9u);
-    const uint8_t *second = A(0xFE80u, 0, 0, 0, 0, 0, 0, 0xAu);
+    const embed_u8 *first = A(0xFE80u, 0, 0, 0, 0, 0, 0, 9u);
+    const embed_u8 *second = A(0xFE80u, 0, 0, 0, 0, 0, 0, 0xAu);
     dst_add(work_a, first, 3u, 0, 0);
     dst_add(work_a, second, 3u, 0, 0);
 
     Ip6Select.dest_sort(work_a);
-    sorted_is(work_a, 0u, first, NULL);
-    sorted_is(work_a, 1u, second, NULL);
+    sorted_is(work_a, 0u, first, EMBED_NULL);
+    sorted_is(work_a, 1u, second, EMBED_NULL);
 }
 
 // sec 6 rule 9 applies "When DA and DB belong to the same address family (both are IPv6 or both are
@@ -1921,15 +1921,15 @@ void test_rule9_does_not_compare_a_v4_destination_against_a_v6_one(void)
 
     // Same precedence and label under sec 2.1 would settle them; these differ in family alone as far
     // as rule 9 is concerned, so a rule above it decides and rule 9 is passed over.
-    const uint8_t *v6 = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 9u);
-    const uint8_t *v4 = V4(192u, 0u, 2u, 9u);
+    const embed_u8 *v6 = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 9u);
+    const embed_u8 *v4 = V4(192u, 0u, 2u, 9u);
     dst(work_a, v4);
     dst(work_a, v6);
 
     Ip6Select.dest_sort(work_a);
     // sec 2.1 gives ::/0 precedence 40 and ::ffff:0:0/96 precedence 35, so rule 6 is what decides.
-    sorted_is(work_a, 0u, v6, NULL);
-    sorted_is(work_a, 1u, v4, NULL);
+    sorted_is(work_a, 0u, v6, EMBED_NULL);
+    sorted_is(work_a, 1u, v4, EMBED_NULL);
 }
 
 // The tables are the borrow's, and they are finite. sec 2.1 keys a row on a prefix of an IPv6
@@ -1942,7 +1942,7 @@ void test_the_entries_refuse_what_no_retry_fixes(void)
 
     io->policy_args.prefix = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 0);
     io->policy_args.zone = 0u;
-    io->policy_args.prefix_len = (uint8_t)(IDEMIP_IP6_ADDR_BITS + 1u);
+    io->policy_args.prefix_len = (embed_u8)(IDEMIP_IP6_ADDR_BITS + 1u);
     io->policy_args.precedence = 40u;
     io->policy_args.label = 1u;
     Ip6Select.policy_set(work_a);
@@ -1951,17 +1951,17 @@ void test_the_entries_refuse_what_no_retry_fixes(void)
     // sec 2.2's CommonPrefixLen takes two addresses, and either of them can be the one the caller has
     // none of.
     io->query_args.addr = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u);
-    io->query_args.peer = NULL;
+    io->query_args.peer = EMBED_NULL;
     Ip6Select.common_prefix(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "a common prefix was measured against nothing");
-    io->query_args.addr = NULL;
+    io->query_args.addr = EMBED_NULL;
     io->query_args.peer = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u);
     Ip6Select.common_prefix(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "a common prefix was measured for nothing");
 
     for (unsigned int i = 0u; i < (unsigned int)IDEMIP_IP6_SELECT_DESTS; i++)
     {
-        dst(work_a, A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, (uint16_t)(0x20u + i)));
+        dst(work_a, A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, (embed_u16)(0x20u + i)));
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     }
     io->dest_args.addr = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 0x99u);
@@ -1983,17 +1983,17 @@ void test_rule10_is_read_from_both_sides_of_a_pair(void)
     Ip6Select.clear(work_a);
     src(work_a, A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u));
 
-    const uint8_t *first = A(0xFE80u, 0, 0, 0, 0, 0, 0, 9u);
-    const uint8_t *second = A(0xFE80u, 0, 0, 0, 0, 0, 0, 0xAu);
-    const uint8_t *sourced = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 9u);
+    const embed_u8 *first = A(0xFE80u, 0, 0, 0, 0, 0, 0, 9u);
+    const embed_u8 *second = A(0xFE80u, 0, 0, 0, 0, 0, 0, 0xAu);
+    const embed_u8 *sourced = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 9u);
     dst_add(work_a, first, 3u, 0, 0);   // link-local on an interface no candidate is on
     dst_add(work_a, second, 3u, 0, 0);  // the same, so the two of them tie
     dst_add(work_a, sourced, 0u, 0, 0); // rule 1 puts this one in front of both
 
     Ip6Select.dest_sort(work_a);
-    sorted_is(work_a, 0u, sourced, NULL);
-    sorted_is(work_a, 1u, first, NULL);
-    sorted_is(work_a, 2u, second, NULL);
+    sorted_is(work_a, 0u, sourced, EMBED_NULL);
+    sorted_is(work_a, 1u, first, EMBED_NULL);
+    sorted_is(work_a, 2u, second, EMBED_NULL);
 }
 
 // sec 6 rule 4's second sentence is written twice over - "If Source(DA) is just a home address and
@@ -2010,9 +2010,9 @@ void test_dest_rule4_reads_its_pair_from_both_sides(void)
         src_add(work_a, A(0xFE80u, 0, 0, 0, 0, 0, 0, 3u), 1u, 0, 0, 0, 1, 0); // care-of alone
         src_add(work_a, A(0xFE80u, 0, 0, 0, 0, 0, 0, 4u), 2u, 0, 0, 0, 0, 0); // neither
 
-        const uint8_t *by_home = A(0xFE80u, 0, 0, 0, 0, 0, 0, 9u);
-        const uint8_t *by_care = A(0xFE80u, 0, 0, 0, 0, 0, 0, 0xAu);
-        const uint8_t *by_plain = A(0xFE80u, 0, 0, 0, 0, 0, 0, 0xBu);
+        const embed_u8 *by_home = A(0xFE80u, 0, 0, 0, 0, 0, 0, 9u);
+        const embed_u8 *by_care = A(0xFE80u, 0, 0, 0, 0, 0, 0, 0xAu);
+        const embed_u8 *by_plain = A(0xFE80u, 0, 0, 0, 0, 0, 0, 0xBu);
         // The home one is put where the sort meets it second in one pass and first in the other.
         dst_add(work_a, swapped ? by_home : by_plain, swapped ? 0u : 2u, 0, 0);
         dst_add(work_a, by_care, 1u, 0, 0);
@@ -2021,9 +2021,9 @@ void test_dest_rule4_reads_its_pair_from_both_sides(void)
         Ip6Select.dest_sort(work_a);
         // The home address is preferred over the care-of one wherever each of them came in.
         Ip6SelectIo *io = IDEMIP_IP6_SELECT_IO(work_a);
-        uint8_t home_at = 0xFFu;
-        uint8_t care_at = 0xFFu;
-        for (uint8_t place = 0u; place < 3u; place++)
+        embed_u8 home_at = 0xFFu;
+        embed_u8 care_at = 0xFFu;
+        for (embed_u8 place = 0u; place < 3u; place++)
         {
             io->query_args.index = place;
             Ip6Select.dest_at(work_a);
@@ -2044,11 +2044,11 @@ void test_dest_rule4_reads_its_pair_from_both_sides(void)
 void test_dest_rule10_leaves_the_order_unchanged(void)
 {
     Ip6Select.clear(work_a);
-    const uint8_t *s6 = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
+    const embed_u8 *s6 = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
     src(work_a, s6);
 
-    const uint8_t *first = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u);
-    const uint8_t *second = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u);
+    const embed_u8 *first = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u);
+    const embed_u8 *second = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u);
     dst(work_a, first);
     dst(work_a, second);
 
@@ -2065,12 +2065,12 @@ void test_dest_rule10_leaves_the_order_unchanged(void)
 void test_a_destination_with_no_source_sorts_last(void)
 {
     Ip6Select.clear(work_a);
-    const uint8_t *s6 = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
+    const embed_u8 *s6 = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
     src_add(work_a, s6, 0u, 0, 0, 0, 0, 0);
 
     // A link-local destination on another interface has no candidate sec 4 admits.
-    const uint8_t *orphan = A(0xFE80u, 0, 0, 0, 0, 0, 0, 1u);
-    const uint8_t *reachable = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u);
+    const embed_u8 *orphan = A(0xFE80u, 0, 0, 0, 0, 0, 0, 1u);
+    const embed_u8 *reachable = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u);
     dst_add(work_a, orphan, 1u, 0, 0);
     dst_add(work_a, reachable, 0u, 0, 0);
 
@@ -2124,7 +2124,7 @@ void test_adding_after_a_sort_invalidates_it(void)
 // --- RFC 10076 sec 3.3, the known-local unique local addresses ----------------
 
 // Gives one prefix to the entry, and asserts that it is OK or, in a build without the feature, ERR.
-static void local_add(uint8_t *w, const uint8_t *prefix, uint8_t len, int route, int snac)
+static void local_add(embed_u8 *w, const embed_u8 *prefix, embed_u8 len, int route, int snac)
 {
     IDEMIP_IP6_SELECT_IO(w)->local_args =
         (Ip6SelectLocalArgs){.prefix = prefix, .prefix_len = len, .route = route != 0, .snac = snac != 0};
@@ -2133,7 +2133,7 @@ static void local_add(uint8_t *w, const uint8_t *prefix, uint8_t len, int route,
 }
 
 // Asserts that a lookup of the address gives the known-local row, or the fc00::/7 row.
-static void local_is(uint8_t *w, const uint8_t *addr, int known, const char *why)
+static void local_is(embed_u8 *w, const embed_u8 *addr, int known, const char *why)
 {
     const int want = IDEMIP_ENABLE_IP6_KNOWN_LOCAL && known;
     lookup(w, addr);
@@ -2180,7 +2180,7 @@ void test_rfc10076_a_snac_or_fc00_source_makes_no_known_local(void)
 void test_rfc10076_routes_and_prefixes_of_an_advertisement(void)
 {
     Ip6Select.clear(work_a);
-    const uint8_t rows = IDEMIP_IP6_SELECT_IO(work_a)->policies;
+    const embed_u8 rows = IDEMIP_IP6_SELECT_IO(work_a)->policies;
     local_add(work_a, A(0xFD01u, 0x0101u, 0x0100u, 0, 0, 0, 0, 0), 39u, 1, 0);
     local_add(work_a, A(0xFD01u, 0x0101u, 0x0100u, 0, 0, 0, 0, 0), 48u, 1, 1);
     local_add(work_a, A(0xFD01u, 0x0101u, 0x0100u, 0, 0, 0, 0, 0), 64u, 0, 1);
@@ -2213,7 +2213,7 @@ void test_a_row_of_an_advertisement_overrides_no_row_of_the_administrator(void)
         .prefix = A(0xFD04u, 0x0404u, 0x0404u, 0, 0, 0, 0, 0), .prefix_len = 48u, .precedence = 7u, .label = 8u};
     Ip6Select.policy_set(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
-    const uint8_t rows = io->policies;
+    const embed_u8 rows = io->policies;
     // A route inside the /48 comes first, so the longest match of the prefix is not the row of the administrator.
     local_add(work_a, A(0xFD04u, 0x0404u, 0x0404u, 0x0100u, 0, 0, 0, 0), 56u, 1, 0);
     local_add(work_a, A(0xFD04u, 0x0404u, 0x0404u, 0x0101u, 0, 0, 0, 0), 64u, 0, 0);
@@ -2229,13 +2229,13 @@ void test_a_row_of_an_advertisement_overrides_no_row_of_the_administrator(void)
 void test_rfc10076_a_prefix_that_the_list_covers_takes_no_row(void)
 {
     Ip6Select.clear(work_a);
-    const uint8_t rows = IDEMIP_IP6_SELECT_IO(work_a)->policies;
+    const embed_u8 rows = IDEMIP_IP6_SELECT_IO(work_a)->policies;
     local_add(work_a, A(0xFD01u, 0x0101u, 0x0100u, 0, 0, 0, 0, 0), 40u, 1, 0);
 #if IDEMIP_ENABLE_IP6_KNOWN_LOCAL
     TEST_ASSERT_NOT_EQUAL_UINT8(IDEMIP_IP6_SELECT_NONE, IDEMIP_IP6_SELECT_IO(work_a)->index);
     TEST_ASSERT_EQUAL_UINT8(rows + 1u, IDEMIP_IP6_SELECT_IO(work_a)->policies);
 #endif
-    const uint8_t held = IDEMIP_IP6_SELECT_IO(work_a)->policies;
+    const embed_u8 held = IDEMIP_IP6_SELECT_IO(work_a)->policies;
     local_add(work_a, A(0xFD01u, 0x0101u, 0x0100u, 0, 0, 0, 0, 0), 40u, 1, 0);
     local_add(work_a, A(0xFD01u, 0x0101u, 0x0177u, 0, 0, 0, 0, 0), 64u, 0, 0);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP6_SELECT_NONE, IDEMIP_IP6_SELECT_IO(work_a)->index);
@@ -2262,7 +2262,7 @@ void test_rfc10076_the_administrator_can_turn_the_known_locals_off(void)
 {
     IDEMIP_IP6_SELECT_IO(work_a)->known_local_off = EMBED_TRUE;
     Ip6Select.clear(work_a);
-    const uint8_t rows = IDEMIP_IP6_SELECT_IO(work_a)->policies;
+    const embed_u8 rows = IDEMIP_IP6_SELECT_IO(work_a)->policies;
     src(work_a, A(0xFD12u, 0x3456u, 0x789Au, 1u, 0, 0, 0, 2u));
     local_add(work_a, A(0xFD02u, 0x0202u, 0x0202u, 0, 0, 0, 0, 0), 64u, 0, 0);
     TEST_ASSERT_EQUAL_UINT8(rows, IDEMIP_IP6_SELECT_IO(work_a)->policies);
@@ -2282,7 +2282,7 @@ void test_rfc10076_the_entry_refuses_what_no_retry_mends(void)
     Ip6Select.known_local_add(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "no clear came first");
     Ip6Select.clear(work_a);
-    io->local_args.prefix = NULL;
+    io->local_args.prefix = EMBED_NULL;
     Ip6Select.known_local_add(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
     io->local_args.prefix = A(0xFD01u, 1u, 1u, 0, 0, 0, 0, 0);
@@ -2291,7 +2291,7 @@ void test_rfc10076_the_entry_refuses_what_no_retry_mends(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
 
     io->local_args.prefix_len = 48u;
-    for (uint16_t i = 0u; i <= IDEMIP_IP6_SELECT_POLICIES; i++)
+    for (embed_u16 i = 0u; i <= IDEMIP_IP6_SELECT_POLICIES; i++)
     {
         pool_n = 0;
         io->local_args.prefix = A(0xFD01u, 1u, i, 0, 0, 0, 0, 0);
@@ -2307,12 +2307,12 @@ void test_rfc10076_the_entry_refuses_what_no_retry_mends(void)
 void test_rfc10076_sec5_3_known_local_ula_over_gua(void)
 {
 #if IDEMIP_ENABLE_IP6_KNOWN_LOCAL
-    const uint8_t *const ula1 = A(0xFD01u, 0x1111u, 0x1111u, 0, 0, 0, 0, 1u);
-    const uint8_t *const gua1 = A(0x2001u, 0x0DB8u, 1u, 1u, 0, 0, 0, 1u);
-    const uint8_t *const ula2 = A(0xFD02u, 0x2222u, 0x2222u, 0, 0, 0, 0, 1u);
-    const uint8_t *const gua1_b = A(0x2001u, 0x0DB8u, 1u, 2u, 0, 0, 0, 1u);
-    const uint8_t *const ula3 = A(0xFD03u, 0x3333u, 0x3333u, 0, 0, 0, 0, 1u);
-    const uint8_t *const gua2 = A(0x2001u, 0x0DB8u, 2u, 1u, 0, 0, 0, 1u);
+    const embed_u8 *const ula1 = A(0xFD01u, 0x1111u, 0x1111u, 0, 0, 0, 0, 1u);
+    const embed_u8 *const gua1 = A(0x2001u, 0x0DB8u, 1u, 1u, 0, 0, 0, 1u);
+    const embed_u8 *const ula2 = A(0xFD02u, 0x2222u, 0x2222u, 0, 0, 0, 0, 1u);
+    const embed_u8 *const gua1_b = A(0x2001u, 0x0DB8u, 1u, 2u, 0, 0, 0, 1u);
+    const embed_u8 *const ula3 = A(0xFD03u, 0x3333u, 0x3333u, 0, 0, 0, 0, 1u);
+    const embed_u8 *const gua2 = A(0x2001u, 0x0DB8u, 2u, 1u, 0, 0, 0, 1u);
     for (int host = 0; host < 2; host++)
     {
         Ip6Select.clear(work_a);
@@ -2325,7 +2325,7 @@ void test_rfc10076_sec5_3_known_local_ula_over_gua(void)
         Ip6Select.dest_sort(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_SELECT_IO(work_a)->status);
         sorted_is(work_a, 0u, host == 0 ? ula2 : gua2, host == 0 ? ula1 : gua1);
-        sorted_is(work_a, 1u, host == 0 ? gua1_b : ula3, NULL);
+        sorted_is(work_a, 1u, host == 0 ? gua1_b : ula3, EMBED_NULL);
     }
 #endif
 }
@@ -2334,11 +2334,11 @@ void test_rfc10076_sec5_3_known_local_ula_over_gua(void)
 // and destination will be preferred over an IPv6 ULA source and an IPv6 GUA destination address".
 void test_rfc10076_sec5_4_and_5_5_ula_against_ipv4(void)
 {
-    const uint8_t *const ula = A(0xFD01u, 0x1111u, 0x1111u, 0, 0, 0, 0, 1u);
-    const uint8_t *const ula_peer = A(0xFD01u, 0x1111u, 0x1111u, 7u, 0, 0, 0, 1u);
-    const uint8_t *const gua_peer = A(0x2001u, 0x0DB8u, 1u, 2u, 0, 0, 0, 1u);
-    const uint8_t *const v4 = V4(192u, 0u, 2u, 1u);
-    const uint8_t *const v4_peer = V4(198u, 51u, 100u, 121u);
+    const embed_u8 *const ula = A(0xFD01u, 0x1111u, 0x1111u, 0, 0, 0, 0, 1u);
+    const embed_u8 *const ula_peer = A(0xFD01u, 0x1111u, 0x1111u, 7u, 0, 0, 0, 1u);
+    const embed_u8 *const gua_peer = A(0x2001u, 0x0DB8u, 1u, 2u, 0, 0, 0, 1u);
+    const embed_u8 *const v4 = V4(192u, 0u, 2u, 1u);
+    const embed_u8 *const v4_peer = V4(198u, 51u, 100u, 121u);
     for (int gua = 0; gua < 2; gua++)
     {
         Ip6Select.clear(work_a);
@@ -2369,8 +2369,8 @@ void test_no_entry_ever_reports_busy(void)
 // The next list of destinations starts empty, and the policy table and the candidates stay.
 void test_a_dest_clear_drops_the_destinations_alone(void)
 {
-    const uint8_t *const own = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
-    const uint8_t *const peer = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u);
+    const embed_u8 *const own = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
+    const embed_u8 *const peer = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u);
     Ip6SelectIo *const io = IDEMIP_IP6_SELECT_IO(work_a);
     Ip6Select.dest_clear(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "no clear ran on the borrow");
@@ -2392,10 +2392,10 @@ void test_a_dest_clear_drops_the_destinations_alone(void)
 // and the destinations stay.
 void test_a_source_clear_drops_the_candidates_alone(void)
 {
-    static const uint8_t one[IDEMIP_IP6_ADDR_LEN] = {0x20u, 0x01u, 0x0Du, 0xB8u, [15] = 1u};
-    static const uint8_t two[IDEMIP_IP6_ADDR_LEN] = {0x20u, 0x01u, 0x0Du, 0xB8u, [15] = 2u};
+    static const embed_u8 one[IDEMIP_IP6_ADDR_LEN] = {0x20u, 0x01u, 0x0Du, 0xB8u, [15] = 1u};
+    static const embed_u8 two[IDEMIP_IP6_ADDR_LEN] = {0x20u, 0x01u, 0x0Du, 0xB8u, [15] = 2u};
     Ip6SelectIo *const io = IDEMIP_IP6_SELECT_IO(work_a);
-    Ip6Select.source_clear(NULL);
+    Ip6Select.source_clear(EMBED_NULL);
     Ip6Select.source_clear(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "no clear ran on the borrow");
     Ip6Select.clear(work_a);

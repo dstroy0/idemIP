@@ -31,10 +31,10 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    uint16_t header_max;
-    uint8_t pad1_max;
-    uint8_t padn_max;
-    uint8_t count_max;
+    embed_u16 header_max;
+    embed_u8 pad1_max;
+    embed_u8 padn_max;
+    embed_u8 count_max;
     embed_bool known_only;
 } Ip6OptionLimits;
 
@@ -46,11 +46,11 @@ typedef struct
  */
 typedef struct
 {
-    embed_bool (*over)(const uint8_t *packet, const IdemIpIp6Chain *chain, const Ip6OptionLimits *limits);
+    embed_bool (*over)(const embed_u8 *packet, const IdemIpIp6Chain *chain, const Ip6OptionLimits *limits);
 } Ip6OptionsNs;
 EMBED_TABLE_LAYOUT(Ip6OptionsNs, over);
 
-embed_bool idemip_ip6_options_over(const uint8_t *packet, const IdemIpIp6Chain *chain, const Ip6OptionLimits *limits);
+embed_bool idemip_ip6_options_over(const embed_u8 *packet, const IdemIpIp6Chain *chain, const Ip6OptionLimits *limits);
 
 /** @brief The one symbol this module exports. It is constant, so it costs no RAM. */
 EMBED_TABLE_STORAGE Ip6OptionsNs ip6_options EMBED_UNUSED = {.over = idemip_ip6_options_over};

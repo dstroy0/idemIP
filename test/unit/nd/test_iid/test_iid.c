@@ -16,21 +16,21 @@
 #include <unity.h>
 
 #define CANARY 0x5Au
-#define WORK_BYTES ((size_t)(IDEMIP_IID_BORROW + 16))
-static uint8_t *work;
+#define WORK_BYTES ((embed_word)(IDEMIP_IID_BORROW + 16))
+static embed_u8 *work;
 
-static const uint8_t g_stable_key[IDEMIP_IID_SECRET_BYTES] = {0x10u, 0x11u, 0x12u, 0x13u, 0x14u, 0x15u, 0x16u, 0x17u,
-                                                              0x18u, 0x19u, 0x1Au, 0x1Bu, 0x1Cu, 0x1Du, 0x1Eu, 0x1Fu};
-static const uint8_t g_temp_key[IDEMIP_IID_SECRET_BYTES] = {0x20u, 0x21u, 0x22u, 0x23u, 0x24u, 0x25u, 0x26u, 0x27u,
-                                                            0x28u, 0x29u, 0x2Au, 0x2Bu, 0x2Cu, 0x2Du, 0x2Eu, 0x2Fu};
+static const embed_u8 g_stable_key[IDEMIP_IID_SECRET_BYTES] = {0x10u, 0x11u, 0x12u, 0x13u, 0x14u, 0x15u, 0x16u, 0x17u,
+                                                               0x18u, 0x19u, 0x1Au, 0x1Bu, 0x1Cu, 0x1Du, 0x1Eu, 0x1Fu};
+static const embed_u8 g_temp_key[IDEMIP_IID_SECRET_BYTES] = {0x20u, 0x21u, 0x22u, 0x23u, 0x24u, 0x25u, 0x26u, 0x27u,
+                                                             0x28u, 0x29u, 0x2Au, 0x2Bu, 0x2Cu, 0x2Du, 0x2Eu, 0x2Fu};
 // 2001:db8:1:2::/64, with octets past the prefix that F() must not read.
-static const uint8_t g_prefix[16] = {0x20u, 0x01u, 0x0Du, 0xB8u, 0x00u, 0x01u, 0x00u, 0x02u,
-                                     0xAAu, 0xAAu, 0xAAu, 0xAAu, 0xAAu, 0xAAu, 0xAAu, 0xAAu};
-static const uint8_t g_prefix_clean[16] = {0x20u, 0x01u, 0x0Du, 0xB8u, 0x00u, 0x01u, 0x00u, 0x02u};
-static const uint8_t g_other_prefix[16] = {0x20u, 0x01u, 0x0Du, 0xB8u, 0x00u, 0x01u, 0x00u, 0x03u};
-static const uint8_t g_mac[6] = {0x02u, 0x00u, 0x00u, 0x00u, 0x00u, 0x01u};
-static const uint8_t g_other_mac[6] = {0x02u, 0x00u, 0x00u, 0x00u, 0x00u, 0x02u};
-static const uint8_t g_ssid[3] = {'l', 'a', 'b'};
+static const embed_u8 g_prefix[16] = {0x20u, 0x01u, 0x0Du, 0xB8u, 0x00u, 0x01u, 0x00u, 0x02u,
+                                      0xAAu, 0xAAu, 0xAAu, 0xAAu, 0xAAu, 0xAAu, 0xAAu, 0xAAu};
+static const embed_u8 g_prefix_clean[16] = {0x20u, 0x01u, 0x0Du, 0xB8u, 0x00u, 0x01u, 0x00u, 0x02u};
+static const embed_u8 g_other_prefix[16] = {0x20u, 0x01u, 0x0Du, 0xB8u, 0x00u, 0x01u, 0x00u, 0x03u};
+static const embed_u8 g_mac[6] = {0x02u, 0x00u, 0x00u, 0x00u, 0x00u, 0x01u};
+static const embed_u8 g_other_mac[6] = {0x02u, 0x00u, 0x00u, 0x00u, 0x00u, 0x02u};
+static const embed_u8 g_ssid[3] = {'l', 'a', 'b'};
 
 static void arm(void)
 {
@@ -47,7 +47,7 @@ void setUp(void)
 
 void tearDown(void)
 {
-    for (size_t i = IDEMIP_IID_BORROW; i < WORK_BYTES; i++)
+    for (embed_word i = IDEMIP_IID_BORROW; i < WORK_BYTES; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, work[i], "a write landed past IDEMIP_IID_BORROW");
     }
@@ -72,15 +72,15 @@ static void aim(void)
 {
     io()->gen_args = (IidGenArgs){.prefix = g_prefix,
                                   .net_iface = g_mac,
-                                  .network_id = NULL,
+                                  .network_id = EMBED_NULL,
                                   .now_ms = 1000u,
                                   .prefix_len = 64u,
-                                  .net_iface_len = (uint8_t)sizeof g_mac,
+                                  .net_iface_len = (embed_u8)EMBED_SIZEOF(g_mac),
                                   .network_id_len = 0u,
                                   .dad_counter = 0u};
 }
 
-static void stable_into(uint8_t *out)
+static void stable_into(embed_u8 *out)
 {
     Iid.stable(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
@@ -91,11 +91,11 @@ static void stable_into(uint8_t *out)
 
 void test_every_entry_survives_a_null_borrow(void)
 {
-    Iid.clear(NULL);
-    Iid.seed(NULL);
-    Iid.stable(NULL);
-    Iid.temporary(NULL);
-    Iid.reserved(NULL);
+    Iid.clear(EMBED_NULL);
+    Iid.seed(EMBED_NULL);
+    Iid.stable(EMBED_NULL);
+    Iid.temporary(EMBED_NULL);
+    Iid.reserved(EMBED_NULL);
 }
 
 // A borrow clear never ran on carries no mark, so nothing takes it.
@@ -137,10 +137,10 @@ void test_a_seed_needs_two_keys_that_differ(void)
     io()->seed_args.temporary_key = g_stable_key;
     Iid.seed(work);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io()->status, "one key served both generators");
-    io()->seed_args.temporary_key = NULL;
+    io()->seed_args.temporary_key = EMBED_NULL;
     Iid.seed(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
-    io()->seed_args.stable_key = NULL;
+    io()->seed_args.stable_key = EMBED_NULL;
     io()->seed_args.temporary_key = g_temp_key;
     Iid.seed(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
@@ -157,7 +157,7 @@ void test_clear_drops_the_keys(void)
     aim();
     Iid.stable(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
-    for (size_t i = IDEMIP_IID_OFF_CTX + 4u; i < IDEMIP_IID_BORROW; i++)
+    for (embed_word i = IDEMIP_IID_OFF_CTX + 4u; i < IDEMIP_IID_BORROW; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0u, work[i], "clear left a key octet");
     }
@@ -172,7 +172,7 @@ void test_clear_drops_the_keys(void)
 // [RFC4862]."
 void test_the_stable_identifier_is_the_low_64_bits_of_f(void)
 {
-    static const uint8_t want[8] = {0xCBu, 0x31u, 0xC2u, 0x40u, 0x73u, 0x5Du, 0x50u, 0x92u};
+    static const embed_u8 want[8] = {0xCBu, 0x31u, 0xC2u, 0x40u, 0x73u, 0x5Du, 0x50u, 0x92u};
     seed_ok();
     aim();
     Iid.stable(work);
@@ -185,9 +185,9 @@ void test_the_stable_identifier_is_the_low_64_bits_of_f(void)
 // length that is not whole octets keeps only its leading bits of the last octet.
 void test_only_the_prefix_bits_reach_f(void)
 {
-    static const uint8_t want60[8] = {0x92u, 0xC6u, 0xF4u, 0x0Cu, 0x84u, 0xDEu, 0x46u, 0xDDu};
-    uint8_t a[8];
-    uint8_t b[8];
+    static const embed_u8 want60[8] = {0x92u, 0xC6u, 0xF4u, 0x0Cu, 0x84u, 0xDEu, 0x46u, 0xDDu};
+    embed_u8 a[8];
+    embed_u8 b[8];
     seed_ok();
     aim();
     stable_into(a);
@@ -206,11 +206,11 @@ void test_only_the_prefix_bits_reach_f(void)
 // Identifier to vary across each prefix".
 void test_each_parameter_moves_the_stable_identifier(void)
 {
-    static const uint8_t want_ssid[8] = {0x60u, 0x4Fu, 0x5Eu, 0xDFu, 0x3Eu, 0xF5u, 0xC7u, 0x42u};
-    static const uint8_t want_c1[8] = {0xABu, 0x0Fu, 0x7Cu, 0xDAu, 0x15u, 0x0Bu, 0xF4u, 0x25u};
-    uint8_t base[8];
-    uint8_t again[8];
-    uint8_t other[8];
+    static const embed_u8 want_ssid[8] = {0x60u, 0x4Fu, 0x5Eu, 0xDFu, 0x3Eu, 0xF5u, 0xC7u, 0x42u};
+    static const embed_u8 want_c1[8] = {0xABu, 0x0Fu, 0x7Cu, 0xDAu, 0x15u, 0x0Bu, 0xF4u, 0x25u};
+    embed_u8 base[8];
+    embed_u8 again[8];
+    embed_u8 other[8];
     seed_ok();
     aim();
     stable_into(base);
@@ -230,7 +230,7 @@ void test_each_parameter_moves_the_stable_identifier(void)
 
     aim();
     io()->gen_args.network_id = g_ssid;
-    io()->gen_args.network_id_len = (uint8_t)sizeof g_ssid;
+    io()->gen_args.network_id_len = (embed_u8)EMBED_SIZEOF(g_ssid);
     Iid.stable(work);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(want_ssid, io()->iid, 8);
 
@@ -247,13 +247,13 @@ void test_a_dad_counter_past_the_limit_is_refused(void)
 {
     seed_ok();
     aim();
-    io()->gen_args.dad_counter = (uint8_t)IDEMIP_IID_IDGEN_RETRIES;
+    io()->gen_args.dad_counter = (embed_u8)IDEMIP_IID_IDGEN_RETRIES;
     Iid.stable(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
-    io()->gen_args.dad_counter = (uint8_t)(IDEMIP_IID_IDGEN_RETRIES + 1u);
+    io()->gen_args.dad_counter = (embed_u8)(IDEMIP_IID_IDGEN_RETRIES + 1u);
     Iid.stable(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
-    io()->gen_args.dad_counter = (uint8_t)(IDEMIP_SLAAC_TEMP_IDGEN_RETRIES + 1u);
+    io()->gen_args.dad_counter = (embed_u8)(IDEMIP_SLAAC_TEMP_IDGEN_RETRIES + 1u);
     Iid.temporary(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
 }
@@ -262,10 +262,10 @@ void test_a_dad_counter_past_the_limit_is_refused(void)
 // empty or an overlong one, an overlong Network_ID, and a Network_ID length with no octets.
 void test_a_parameter_out_of_range_is_refused(void)
 {
-    static const uint8_t wide[IDEMIP_IID_NETWORK_ID_MAX + 1u] = {0};
+    static const embed_u8 wide[IDEMIP_IID_NETWORK_ID_MAX + 1u] = {0};
     seed_ok();
     aim();
-    io()->gen_args.prefix = NULL;
+    io()->gen_args.prefix = EMBED_NULL;
     Iid.stable(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
     aim();
@@ -277,7 +277,7 @@ void test_a_parameter_out_of_range_is_refused(void)
     Iid.stable(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
     aim();
-    io()->gen_args.net_iface = NULL;
+    io()->gen_args.net_iface = EMBED_NULL;
     Iid.stable(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
     aim();
@@ -286,12 +286,12 @@ void test_a_parameter_out_of_range_is_refused(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
     aim();
     io()->gen_args.net_iface = wide;
-    io()->gen_args.net_iface_len = (uint8_t)(IDEMIP_IID_NET_IFACE_MAX + 1u);
+    io()->gen_args.net_iface_len = (embed_u8)(IDEMIP_IID_NET_IFACE_MAX + 1u);
     Iid.stable(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
     aim();
     io()->gen_args.network_id = wide;
-    io()->gen_args.network_id_len = (uint8_t)(IDEMIP_IID_NETWORK_ID_MAX + 1u);
+    io()->gen_args.network_id_len = (embed_u8)(IDEMIP_IID_NETWORK_ID_MAX + 1u);
     Iid.stable(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
     aim();
@@ -311,8 +311,8 @@ void test_a_parameter_out_of_range_is_refused(void)
 // RFC 8981 sec 3.3.2: "This parameter SHOULD be employed if some form of 'Network_ID' is available."
 void test_the_temporary_identifier_reads_the_clock_and_its_own_key(void)
 {
-    static const uint8_t want[8] = {0x63u, 0x3Au, 0x49u, 0x08u, 0xD2u, 0xC4u, 0x1Du, 0x20u};
-    uint8_t stable[8];
+    static const embed_u8 want[8] = {0x63u, 0x3Au, 0x49u, 0x08u, 0xD2u, 0xC4u, 0x1Du, 0x20u};
+    embed_u8 stable[8];
     seed_ok();
     aim();
     stable_into(stable);
@@ -328,7 +328,7 @@ void test_the_temporary_identifier_reads_the_clock_and_its_own_key(void)
 
 // --- reserved identifiers ------------------------------------------------------
 
-static embed_bool reserved(const uint8_t *iid)
+static embed_bool reserved(const embed_u8 *iid)
 {
     io()->check_args.iid = iid;
     Iid.reserved(work);
@@ -340,15 +340,15 @@ static embed_bool reserved(const uint8_t *iid)
 // reserved interface identifiers MUST NOT be used for autonomous autoconfiguration".
 void test_the_reserved_ranges(void)
 {
-    static const uint8_t zero[8] = {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u};
-    static const uint8_t anycast_low[8] = {0xFDu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0x80u};
-    static const uint8_t anycast_high[8] = {0xFDu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu};
-    static const uint8_t below_anycast[8] = {0xFDu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0x7Fu};
-    static const uint8_t near_anycast[8] = {0xFDu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFEu, 0xFFu};
-    static const uint8_t pmipv6[8] = {0x02u, 0x00u, 0x5Eu, 0xFFu, 0xFEu, 0x00u, 0x52u, 0x13u};
-    static const uint8_t eui48_top[8] = {0x02u, 0x00u, 0x5Eu, 0xFFu, 0xFEu, 0xFFu, 0xFFu, 0xFFu};
-    static const uint8_t near_eui48[8] = {0x02u, 0x00u, 0x5Eu, 0xFFu, 0xFDu, 0xFFu, 0xFFu, 0xFFu};
-    static const uint8_t plain[8] = {0x12u, 0x34u, 0x56u, 0x78u, 0x9Au, 0xBCu, 0xDEu, 0xF0u};
+    static const embed_u8 zero[8] = {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u};
+    static const embed_u8 anycast_low[8] = {0xFDu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0x80u};
+    static const embed_u8 anycast_high[8] = {0xFDu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu};
+    static const embed_u8 below_anycast[8] = {0xFDu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0x7Fu};
+    static const embed_u8 near_anycast[8] = {0xFDu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFEu, 0xFFu};
+    static const embed_u8 pmipv6[8] = {0x02u, 0x00u, 0x5Eu, 0xFFu, 0xFEu, 0x00u, 0x52u, 0x13u};
+    static const embed_u8 eui48_top[8] = {0x02u, 0x00u, 0x5Eu, 0xFFu, 0xFEu, 0xFFu, 0xFFu, 0xFFu};
+    static const embed_u8 near_eui48[8] = {0x02u, 0x00u, 0x5Eu, 0xFFu, 0xFDu, 0xFFu, 0xFFu, 0xFFu};
+    static const embed_u8 plain[8] = {0x12u, 0x34u, 0x56u, 0x78u, 0x9Au, 0xBCu, 0xDEu, 0xF0u};
     seed_ok();
     TEST_ASSERT_TRUE(reserved(zero));
     TEST_ASSERT_TRUE(reserved(anycast_low));
@@ -356,10 +356,10 @@ void test_the_reserved_ranges(void)
     TEST_ASSERT_FALSE(reserved(below_anycast));
     TEST_ASSERT_FALSE(reserved(near_anycast));
     // RFC 5453 erratum 5589: the range of RFC 2526 sec 2 for an identifier that is no EUI-64.
-    static const uint8_t other_low[8] = {0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0x80u};
-    static const uint8_t other_high[8] = {0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu};
-    static const uint8_t below_other[8] = {0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0x7Fu};
-    static const uint8_t between[8] = {0xFEu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0x80u};
+    static const embed_u8 other_low[8] = {0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0x80u};
+    static const embed_u8 other_high[8] = {0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu};
+    static const embed_u8 below_other[8] = {0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0x7Fu};
+    static const embed_u8 between[8] = {0xFEu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0x80u};
     TEST_ASSERT_TRUE(reserved(other_low));
     TEST_ASSERT_TRUE(reserved(other_high));
     TEST_ASSERT_FALSE(reserved(below_other));
@@ -369,7 +369,7 @@ void test_the_reserved_ranges(void)
     TEST_ASSERT_FALSE(reserved(near_eui48));
     TEST_ASSERT_FALSE(reserved(plain));
 
-    io()->check_args.iid = NULL;
+    io()->check_args.iid = EMBED_NULL;
     Iid.reserved(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
 }

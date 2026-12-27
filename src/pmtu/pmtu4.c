@@ -26,16 +26,16 @@ EMBED_BEGIN_DECLS
 // sec 6.2 putting them "as a field in the routing table entries".
 typedef struct
 {
-    uint32_t ready;
+    embed_u32 ready;
 } Pmtu4Ctx;
 
 // Where this unit's context sits, as a compile-time fact: on the alignment, and inside what
 // holds it. common.h's IDEMIP_ASSERT_REGION states both.
-IDEMIP_ASSERT_REGION(IDEMIP_PMTU4_OFF_CTX, sizeof(Pmtu4Ctx), IDEMIP_PMTU4_BORROW, "pmtu4's context");
+IDEMIP_ASSERT_REGION(IDEMIP_PMTU4_OFF_CTX, EMBED_SIZEOF(Pmtu4Ctx), IDEMIP_PMTU4_BORROW, "pmtu4's context");
 
 // The caller's borrow, split: the operand block, then the context. pmtu4.h publishes the offsets;
 // the assert proves the span covers them before anything runs.
-EMBED_STATIC_ASSERT(IDEMIP_PMTU4_OFF_CTX + sizeof(Pmtu4Ctx) <= IDEMIP_PMTU4_BORROW,
+EMBED_STATIC_ASSERT(IDEMIP_PMTU4_OFF_CTX + EMBED_SIZEOF(Pmtu4Ctx) <= IDEMIP_PMTU4_BORROW,
                     "IDEMIP_PMTU4_BORROW is short of the operand block and the context - raise it in idemip_config.h");
 
 // The regions, at their offsets in the caller's borrow.
@@ -45,7 +45,7 @@ EMBED_STATIC_ASSERT(IDEMIP_PMTU4_OFF_CTX + sizeof(Pmtu4Ctx) <= IDEMIP_PMTU4_BORR
 // RFC 1191 Table 7-1, "Common MTUs in the Internet", the Plateau column as printed, largest first.
 // sec 5 searches it: "since designers tend to chose MTUs in similar ways, it is possible to collect
 // groups of similar MTU values and use the lowest value in the group as our search plateau."
-static const uint16_t pmtu4_plateau[IDEMIP_PMTU4_PLATEAUS] = {
+static const embed_u16 pmtu4_plateau[IDEMIP_PMTU4_PLATEAUS] = {
     65535u, // Official maximum MTU, RFC 791; Hyperchannel, RFC 1044
     32000u, // "Just in case"
     17914u, // 16Mb IBM Token Ring
@@ -59,7 +59,7 @@ static const uint16_t pmtu4_plateau[IDEMIP_PMTU4_PLATEAUS] = {
     68u,    // Official minimum MTU, RFC 791
 };
 
-EMBED_STATIC_ASSERT(sizeof pmtu4_plateau / sizeof pmtu4_plateau[0] == IDEMIP_PMTU4_PLATEAUS,
+EMBED_STATIC_ASSERT(EMBED_SIZEOF(pmtu4_plateau) / EMBED_SIZEOF(pmtu4_plateau[0]) == IDEMIP_PMTU4_PLATEAUS,
                     "the plateau table is not IDEMIP_PMTU4_PLATEAUS rows: RFC 1191 Table 7-1 prints eleven");
 
 // sec 3: "A host MUST never reduce its estimate of the Path MTU below 68 octets", which is the row
@@ -68,7 +68,7 @@ EMBED_STATIC_ASSERT(IDEMIP_IP4_MIN_FORWARD_MTU == 68u,
                     "RFC 1191 sec 3 floors the estimate at 68 octets, which is RFC 791's minimum");
 
 // A borrow clear has not run on carries no mark, so every entry but clear refuses it.
-static embed_bool pmtu4_ready(uint8_t *work)
+static embed_bool pmtu4_ready(embed_u8 *work)
 {
     return (embed_bool)(PMTU4_CTX(work)->ready == PMTU4_READY);
 }
@@ -77,9 +77,9 @@ static embed_bool pmtu4_ready(uint8_t *work)
 
 // sec 5: "the greatest plateau value that is less than the returned Total Length field". Zero when
 // the length is at or under the last row, no plateau lying below it.
-static uint16_t pmtu4_below(uint16_t size)
+static embed_u16 pmtu4_below(embed_u16 size)
 {
-    for (uint8_t i = 0; i < (uint8_t)IDEMIP_PMTU4_PLATEAUS; i++)
+    for (embed_u8 i = 0; i < (embed_u8)IDEMIP_PMTU4_PLATEAUS; i++)
     {
         if (pmtu4_plateau[i] < size)
         {
@@ -91,9 +91,9 @@ static uint16_t pmtu4_below(uint16_t size)
 
 // sec 7.1: "periodically increase the PMTU estimate to the next-highest value in the plateau table".
 // Zero when the estimate is already at or over the first row.
-static uint16_t pmtu4_above(uint16_t size)
+static embed_u16 pmtu4_above(embed_u16 size)
 {
-    for (uint8_t i = (uint8_t)IDEMIP_PMTU4_PLATEAUS; i-- > 0u;)
+    for (embed_u8 i = (embed_u8)IDEMIP_PMTU4_PLATEAUS; i-- > 0u;)
     {
         if (pmtu4_plateau[i] > size)
         {
@@ -106,14 +106,14 @@ static uint16_t pmtu4_above(uint16_t size)
 // --- the entries -----------------------------------------------------------
 
 // The context, zeroed, then the mark. The operand block is the caller's and is left as it stands.
-void idemip_pmtu4_clear(uint8_t *work)
+void idemip_pmtu4_clear(embed_u8 *work)
 {
     if (!work)
     {
         return; // no borrow, so nowhere to report
     }
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work + IDEMIP_PMTU4_OFF_CTX, .val = 0,
-               .bytes = (size_t)IDEMIP_PMTU4_BORROW - IDEMIP_PMTU4_OFF_CTX);
+               .bytes = (embed_word)IDEMIP_PMTU4_BORROW - IDEMIP_PMTU4_OFF_CTX);
     PMTU4_CTX(work)->ready = PMTU4_READY;
     PMTU4_IO(work)->status = IDEMIP_OK;
 }
@@ -132,7 +132,7 @@ void idemip_pmtu4_clear(uint8_t *work)
 // an internet header, a next-hop MTU below the 68 octets sec 4 states the field never falls under,
 // and a search that lands under that floor are all ERR: none of them can be applied, now or on a
 // later call. Nothing here waits on a resource, so nothing here is BUSY.
-void idemip_pmtu4_too_big(uint8_t *work)
+void idemip_pmtu4_too_big(embed_u8 *work)
 {
     if (!work)
     {
@@ -151,26 +151,26 @@ void idemip_pmtu4_too_big(uint8_t *work)
     {
         return;
     }
-    const uint8_t *msg = io->too_big_args.msg;
-    if (msg == NULL || io->too_big_args.len < (size_t)IDEMIP_PMTU4_MSG_MIN)
+    const embed_u8 *msg = io->too_big_args.msg;
+    if (msg == EMBED_NULL || io->too_big_args.len < (embed_word)IDEMIP_PMTU4_MSG_MIN)
     {
         return;
     }
-    if (idemip_icmp_type(msg) != (uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE ||
-        idemip_icmp_code(msg) != (uint8_t)IDEMIP_ICMP_DU_FRAG_NEEDED)
+    if (idemip_icmp_type(msg) != (embed_u8)IDEMIP_ICMP_DEST_UNREACHABLE ||
+        idemip_icmp_code(msg) != (embed_u8)IDEMIP_ICMP_DU_FRAG_NEEDED)
     {
         return;
     }
 
     // sec 5: "All ICMP Destination Unreachable messages, including this one, contain the IP header
     // of the original datagram", which names the path and carries the Total Length.
-    const uint8_t *quote = idemip_icmp_quote(msg);
+    const embed_u8 *quote = idemip_icmp_quote(msg);
     if (!idemip_ip4_version_ok(quote) || !idemip_ip4_ihl_ok(quote))
     {
         return;
     }
-    size_t hdr = idemip_ip4_hdr_len(quote);
-    if (io->too_big_args.len < (size_t)IDEMIP_ICMP_OFF_QUOTE + hdr)
+    embed_word hdr = idemip_ip4_hdr_len(quote);
+    if (io->too_big_args.len < (embed_word)IDEMIP_ICMP_OFF_QUOTE + hdr)
     {
         return;
     }
@@ -181,19 +181,19 @@ void idemip_pmtu4_too_big(uint8_t *work)
     // sec 6.2: "The PMTU fields in these route entries should be initialized to be the MTU of the
     // associated first-hop data link", so a row carrying no estimate already has one and a zero
     // held is not the absence of a ceiling.
-    uint16_t held = io->too_big_args.held;
+    embed_u16 held = io->too_big_args.held;
     if (held == 0u)
     {
         held = io->too_big_args.first_hop_mtu;
     }
     // Explicit cast narrows the read to its width.
-    uint16_t next = (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + IDEMIP_PMTU4_OFF_NEXT_HOP_MTU,
-                                         .width = MMGR_ENDIAN_16);
+    embed_u16 next = (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + IDEMIP_PMTU4_OFF_NEXT_HOP_MTU,
+                                           .width = MMGR_ENDIAN_16);
     io->next_hop_mtu = next;
-    uint16_t mtu;
+    embed_u16 mtu;
     if (next != 0u)
     {
-        if (next < (uint16_t)IDEMIP_IP4_MIN_FORWARD_MTU)
+        if (next < (embed_u16)IDEMIP_IP4_MIN_FORWARD_MTU)
         {
             return;
         }
@@ -202,14 +202,14 @@ void idemip_pmtu4_too_big(uint8_t *work)
     else
     {
         io->old_style = EMBED_TRUE;
-        uint16_t len = io->total_len;
+        embed_u16 len = io->total_len;
         if (held != 0u && len >= held)
         {
-            if (len <= (uint16_t)hdr)
+            if (len <= (embed_u16)hdr)
             {
                 return;
             }
-            len = (uint16_t)(len - (uint16_t)hdr);
+            len = (embed_u16)(len - (embed_u16)hdr);
             io->total_len = len;
         }
         mtu = pmtu4_below(len);
@@ -232,7 +232,7 @@ void idemip_pmtu4_too_big(uint8_t *work)
 
 // sec 5's search over Table 7-1, on its own. A size at or under the last row is ERR: no plateau lies
 // below it, and sec 3 floors the estimate there anyway.
-void idemip_pmtu4_plateau_below(uint8_t *work)
+void idemip_pmtu4_plateau_below(embed_u8 *work)
 {
     if (!work)
     {
@@ -245,7 +245,7 @@ void idemip_pmtu4_plateau_below(uint8_t *work)
     {
         return;
     }
-    uint16_t mtu = pmtu4_below(io->plateau_args.size);
+    embed_u16 mtu = pmtu4_below(io->plateau_args.size);
     if (mtu == 0u)
     {
         return;
@@ -257,7 +257,7 @@ void idemip_pmtu4_plateau_below(uint8_t *work)
 // sec 7.1's raise: "periodically increase the PMTU estimate to the next-highest value in the plateau
 // table (or the first-hop MTU, if that is smaller)". A size already at the top of the table and one
 // already at the first hop's MTU are both ERR: the table holds nothing above either.
-void idemip_pmtu4_plateau_above(uint8_t *work)
+void idemip_pmtu4_plateau_above(embed_u8 *work)
 {
     if (!work)
     {
@@ -270,9 +270,9 @@ void idemip_pmtu4_plateau_above(uint8_t *work)
     {
         return;
     }
-    uint16_t size = io->plateau_args.size;
-    uint16_t bound = io->plateau_args.first_hop_mtu;
-    uint16_t mtu = pmtu4_above(size);
+    embed_u16 size = io->plateau_args.size;
+    embed_u16 bound = io->plateau_args.first_hop_mtu;
+    embed_u16 mtu = pmtu4_above(size);
     if (bound != 0u && (mtu == 0u || mtu > bound))
     {
         mtu = bound;
@@ -294,7 +294,7 @@ void idemip_pmtu4_plateau_above(uint8_t *work)
 // BUSY, sec 3 forbidding the attempt before it. An estimate already at the first hop's MTU is BUSY,
 // since a later decrease is what leaves something to raise. A first hop that cannot carry RFC 791's
 // 68 octets is ERR.
-void idemip_pmtu4_age(uint8_t *work)
+void idemip_pmtu4_age(embed_u8 *work)
 {
     if (!work)
     {
@@ -307,12 +307,12 @@ void idemip_pmtu4_age(uint8_t *work)
     {
         return;
     }
-    uint16_t first_hop = io->age_args.first_hop_mtu;
-    if (first_hop < (uint16_t)IDEMIP_IP4_MIN_FORWARD_MTU)
+    embed_u16 first_hop = io->age_args.first_hop_mtu;
+    if (first_hop < (embed_u16)IDEMIP_IP4_MIN_FORWARD_MTU)
     {
         return;
     }
-    uint16_t pmtu = io->age_args.pmtu;
+    embed_u16 pmtu = io->age_args.pmtu;
     if (pmtu == 0u)
     {
         io->status = IDEMIP_BUSY;
@@ -321,17 +321,17 @@ void idemip_pmtu4_age(uint8_t *work)
     // sec 3's two minimum intervals: "An attempt to detect an increase ... MUST NOT be done less than
     // 5 minutes after a Datagram Too Big message has been received for the given destination, or less
     // than 1 minute after a previous, successful attempted increase."
-    if ((io->now_ms - io->age_args.stamp_ms) < (uint32_t)IDEMIP_PMTU4_INCREASE_MS)
+    if ((io->now_ms - io->age_args.stamp_ms) < (embed_u32)IDEMIP_PMTU4_INCREASE_MS)
     {
         io->status = IDEMIP_BUSY;
         return;
     }
-    if (io->age_args.raise_ms != 0u && (io->now_ms - io->age_args.raise_ms) < (uint32_t)IDEMIP_PMTU4_RAISE_MS)
+    if (io->age_args.raise_ms != 0u && (io->now_ms - io->age_args.raise_ms) < (embed_u32)IDEMIP_PMTU4_RAISE_MS)
     {
         io->status = IDEMIP_BUSY;
         return;
     }
-    uint16_t mtu = pmtu4_above(pmtu);
+    embed_u16 mtu = pmtu4_above(pmtu);
     if (mtu == 0u || mtu > first_hop)
     {
         mtu = first_hop;

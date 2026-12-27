@@ -17,24 +17,24 @@ void tearDown(void)
     // Nothing to release: this suite holds no allocation, only file-scope storage.
 }
 
-static void scales(uint32_t value, uint32_t by, uint32_t over, uint32_t rest)
+static void scales(embed_u32 value, embed_u32 by, embed_u32 over, embed_u32 rest)
 {
-    const uint64_t whole = ((uint64_t)value * by) + rest;
-    uint32_t left = rest;
-    const uint32_t got = idemip_scale(value, by, over, &left);
+    const embed_u64 whole = ((embed_u64)value * by) + rest;
+    embed_u32 left = rest;
+    const embed_u32 got = idemip_scale(value, by, over, &left);
     if ((whole / over) > 0xFFFFFFFFull)
     {
         TEST_ASSERT_EQUAL_HEX32_MESSAGE(0xFFFFFFFFu, got, "a quotient past 32 bits is the largest one");
         TEST_ASSERT_EQUAL_HEX32_MESSAGE(0u, left, "and it has no remainder");
         return;
     }
-    TEST_ASSERT_EQUAL_HEX32((uint32_t)(whole / over), got);
-    TEST_ASSERT_EQUAL_HEX32((uint32_t)(whole % over), left);
+    TEST_ASSERT_EQUAL_HEX32((embed_u32)(whole / over), got);
+    TEST_ASSERT_EQUAL_HEX32((embed_u32)(whole % over), left);
 }
 
 void test_a_product_past_32_bits_keeps_each_octet(void)
 {
-    uint32_t left = 0u;
+    embed_u32 left = 0u;
     TEST_ASSERT_EQUAL_UINT32(3000000000u, idemip_scale(3000000000u, 1460u, 1460u, &left));
     TEST_ASSERT_EQUAL_UINT32(0u, left);
     TEST_ASSERT_EQUAL_UINT32(2100000000u, idemip_scale(3000000000u, 7u, 10u, &left));
@@ -44,8 +44,8 @@ void test_a_product_past_32_bits_keeps_each_octet(void)
 void test_the_remainder_of_one_call_goes_into_the_next(void)
 {
     // 10 over 3, three times, is 10 with no remainder.
-    uint32_t left = 0u;
-    uint32_t sum = idemip_scale(10u, 1u, 3u, &left);
+    embed_u32 left = 0u;
+    embed_u32 sum = idemip_scale(10u, 1u, 3u, &left);
     sum += idemip_scale(10u, 1u, 3u, &left);
     sum += idemip_scale(10u, 1u, 3u, &left);
     TEST_ASSERT_EQUAL_UINT32(10u, sum);
@@ -69,15 +69,15 @@ void test_a_guess_that_is_too_high_comes_down(void)
 
 void test_each_edge_times_each_edge_over_each_edge(void)
 {
-    static const uint32_t edges[] = {0u,          1u,          2u,          3u,          0x7FFFu,     0x8000u,
-                                     0xFFFEu,     0xFFFFu,     0x10000u,    0x10001u,    0x1FFFFu,    0x7FFF8000u,
-                                     0x7FFFFFFFu, 0x80000000u, 0x80000001u, 0x8000FFFFu, 0xFFFF0000u, 0xFFFFFFFFu};
-    const size_t count = sizeof edges / sizeof edges[0];
-    for (size_t value = 0u; value < count; value++)
+    static const embed_u32 edges[] = {0u,          1u,          2u,          3u,          0x7FFFu,     0x8000u,
+                                      0xFFFEu,     0xFFFFu,     0x10000u,    0x10001u,    0x1FFFFu,    0x7FFF8000u,
+                                      0x7FFFFFFFu, 0x80000000u, 0x80000001u, 0x8000FFFFu, 0xFFFF0000u, 0xFFFFFFFFu};
+    const embed_word count = EMBED_SIZEOF(edges) / EMBED_SIZEOF(edges[0]);
+    for (embed_word value = 0u; value < count; value++)
     {
-        for (size_t by = 0u; by < count; by++)
+        for (embed_word by = 0u; by < count; by++)
         {
-            for (size_t over = 1u; over < count; over++) // the first edge is 0, and it is no divisor
+            for (embed_word over = 1u; over < count; over++) // the first edge is 0, and it is no divisor
             {
                 scales(edges[value], edges[by], edges[over], 0u);
                 scales(edges[value], edges[by], edges[over], edges[over] - 1u);

@@ -27,22 +27,22 @@ HEADER = """
 EMBED_TABLE_STORAGE UnitNs Unit EMBED_UNUSED = {.go = idemip_unit_go, .leaf = idemip_unit_leaf};
 """
 SOURCE = """
-static uint32_t inner(uint32_t n)
+static embed_u32 inner(embed_u32 n)
 {
-    uint32_t sum = 0u;
-    for (uint32_t i = 0u; i < IDEMIP_WIDE; i++)
+    embed_u32 sum = 0u;
+    for (embed_u32 i = 0u; i < IDEMIP_WIDE; i++)
     {
         sum += i; // for (;;) in a comment is no loop
     }
     return sum;
 }
-void idemip_unit_leaf(uint8_t *work)
+void idemip_unit_leaf(embed_u8 *work)
 {
     (void)inner(1u);
 }
-void idemip_unit_go(uint8_t *work)
+void idemip_unit_go(embed_u8 *work)
 {
-    for (uint8_t row = 0u; row < (uint8_t)IDEMIP_ROWS; row++)
+    for (embed_u8 row = 0u; row < (embed_u8)IDEMIP_ROWS; row++)
     {
         while (work[row] != 0u)
         {
@@ -84,20 +84,20 @@ class Heads(unittest.TestCase):
         return wcet_code.head_ceiling("for", head, body)
 
     def test_a_counter_below_a_constant(self):
-        self.assertEqual(self.ceiling("uint8_t i = 0u; i < (uint8_t)IDEMIP_ROWS; i++"), "IDEMIP_ROWS")
-        self.assertEqual(self.ceiling("uint8_t i = 0u; i < IDEMIP_ROWS && open; i++"), "IDEMIP_ROWS")
-        self.assertEqual(self.ceiling("uint8_t i = 1u; i <= 4u; i++"), "4 + 1")
+        self.assertEqual(self.ceiling("embed_u8 i = 0u; i < (embed_u8)IDEMIP_ROWS; i++"), "IDEMIP_ROWS")
+        self.assertEqual(self.ceiling("embed_u8 i = 0u; i < IDEMIP_ROWS && open; i++"), "IDEMIP_ROWS")
+        self.assertEqual(self.ceiling("embed_u8 i = 1u; i <= 4u; i++"), "4 + 1")
 
     def test_what_gives_no_ceiling(self):
-        for head in ("uint8_t i = 0u; i < count; i++", "uint8_t i = first; i < IDEMIP_ROWS; i++", "uint8_t i = 0u; i != IDEMIP_X_NONE; i++",
-                     "uint8_t i = 0u; i < IDEMIP_X_NONE; i++", "uint8_t i = 0u; i < IDEMIP_ROWS || open; i++", ";;",
-                     "uint8_t i = 0u; i < IDEMIP_ROWS; i += step", "uint8_t i = 0u; IDEMIP_ROWS > i; i++"):
+        for head in ("embed_u8 i = 0u; i < count; i++", "embed_u8 i = first; i < IDEMIP_ROWS; i++", "embed_u8 i = 0u; i != IDEMIP_X_NONE; i++",
+                     "embed_u8 i = 0u; i < IDEMIP_X_NONE; i++", "embed_u8 i = 0u; i < IDEMIP_ROWS || open; i++", ";;",
+                     "embed_u8 i = 0u; i < IDEMIP_ROWS; i += step", "embed_u8 i = 0u; IDEMIP_ROWS > i; i++"):
             self.assertEqual(self.ceiling(head), "", head)
 
     def test_a_body_that_changes_its_counter(self):
         for body in ("{ i--; }", "{ i = 0u; }", "{ i -= 2u; }", "{ take(&i); }", "{ --i; }"):
-            self.assertEqual(self.ceiling("uint8_t i = 0u; i < 4u; i++", body), "", body)
-        self.assertEqual(self.ceiling("uint8_t i = 0u; i < 4u; i++", "{ if (i == 2u) { row[i] = 1u; } }"), "4")
+            self.assertEqual(self.ceiling("embed_u8 i = 0u; i < 4u; i++", body), "", body)
+        self.assertEqual(self.ceiling("embed_u8 i = 0u; i < 4u; i++", "{ if (i == 2u) { row[i] = 1u; } }"), "4")
 
 
 class Parsed(Tree):
@@ -109,14 +109,14 @@ class Parsed(Tree):
         self.assertEqual([name for _, name in code.pointers(go)], ["send"])
 
     def test_a_do_loop_and_the_arm_of_an_accelerator(self):
-        self.put("src/unit.c", "void idemip_unit_go(uint8_t *work)\n{\n    do\n    {\n        work++;\n    } while (*work != 0u);\n}\n"
+        self.put("src/unit.c", "void idemip_unit_go(embed_u8 *work)\n{\n    do\n    {\n        work++;\n    } while (*work != 0u);\n}\n"
                                "#if IDEMIP_SHA_ENGINE\nstatic void other(void)\n{\n    while (1)\n    {\n    }\n}\n#endif\n"
-                               "void idemip_unit_leaf(uint8_t *work)\n{\n}\n")
+                               "void idemip_unit_leaf(embed_u8 *work)\n{\n}\n")
         heads = [one.head for one in wcet_code.Code(self.root).all_loops()]
         self.assertEqual(heads, ["do *work != 0u"])
 
     def test_a_loop_with_no_brace_is_an_error(self):
-        self.put("src/unit.c", "void idemip_unit_go(uint8_t *work)\n{\n    while (*work) work++;\n    {\n    }\n}\n")
+        self.put("src/unit.c", "void idemip_unit_go(embed_u8 *work)\n{\n    while (*work) work++;\n    {\n    }\n}\n")
         with self.assertRaises(ValueError):
             wcet_code.Code(self.root)
 
@@ -147,9 +147,9 @@ class Formulas(Tree):
         self.assertEqual(self.go("define | IDEMIP_TWICE(IDEMIP_ROWS) - 1")[1].turns, 6 + 66 + 330 + 5)
 
     def test_a_call_that_gives_its_octets(self):
-        self.put("src/unit.c", "void idemip_bytes_eq(const uint8_t *a, const uint8_t *b, size_t n)\n{\n    while (n != 0u)\n    {\n        n--;\n    }\n}\n"
-                               "void idemip_unit_go(uint8_t *work)\n{\n    idemip_bytes_eq(work, take(work, 1u), IDEMIP_ROWS);\n}\n"
-                               "void idemip_unit_leaf(uint8_t *work)\n{\n    idemip_bytes_eq(work, work, work[0]);\n}\n")
+        self.put("src/unit.c", "void idemip_bytes_eq(const embed_u8 *a, const embed_u8 *b, embed_word n)\n{\n    while (n != 0u)\n    {\n        n--;\n    }\n}\n"
+                               "void idemip_unit_go(embed_u8 *work)\n{\n    idemip_bytes_eq(work, take(work, 1u), IDEMIP_ROWS);\n}\n"
+                               "void idemip_unit_leaf(embed_u8 *work)\n{\n    idemip_bytes_eq(work, work, work[0]);\n}\n")
         costs = self.costs("idemip_bytes_eq | while n != 0u | caller | n : n | why")
         cost = costs.of(("src/unit.c", "idemip_unit_go"))
         self.assertEqual((cost.turns, list(cost.ceilings)), (6, [("define", "IDEMIP_ROWS")]))
@@ -232,8 +232,8 @@ class Counters(Tree):
         self.assertEqual(text.count("{"), text.count("}"))
         # The count of an `all` loop starts with the function, and its ceiling with the loop.
         head = text[text.index("void idemip_unit_go"):]
-        self.assertLess(head.index("uint64_t wcet_turns_2 = 0u;"), head.index("for (uint8_t row"))
-        self.assertLess(head.index("for (uint8_t row"), head.index("const uint64_t wcet_n_2 = (uint64_t)(work[0]);"))
+        self.assertLess(head.index("embed_u64 wcet_turns_2 = 0u;"), head.index("for (embed_u8 row"))
+        self.assertLess(head.index("for (embed_u8 row"), head.index("const embed_u64 wcet_n_2 = (embed_u64)(work[0]);"))
 
     def read(self, *files):
         os.makedirs(os.path.join(self.root, "build"), exist_ok=True)
@@ -281,7 +281,7 @@ class Stubs(unittest.TestCase):
     def test_the_entries_of_a_unit(self):
         with tempfile.TemporaryDirectory() as folder:
             with open(os.path.join(folder, "unit.h"), "w", encoding="utf-8") as handle:
-                handle.write("void idemip_unit_go(uint8_t *work);\nuint16_t idemip_read(const uint8_t *h);\nvoid idemip_set(uint8_t *h, uint16_t a);\n")
+                handle.write("void idemip_unit_go(embed_u8 *work);\nuint16_t idemip_read(const embed_u8 *h);\nvoid idemip_set(embed_u8 *h, embed_u16 a);\n")
             self.assertEqual(wrap.units(folder), {"idemip_unit_go"})
 
 

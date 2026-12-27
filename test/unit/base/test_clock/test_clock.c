@@ -32,38 +32,38 @@ static IdemIpClock c;
 
 // Ticks in one unit of the window: a millisecond at COARSE, a microsecond at FINE and LITERAL.
 #if IDEMIP_TIME_DETERMINISM_GRADE == IDEMIP_DETERMINISM_COARSE
-#define PER_UNIT ((uint32_t)EMBED_CLOCK_TICKS_PER_MICRO * 1000u)
+#define PER_UNIT ((embed_u32)EMBED_CLOCK_TICKS_PER_MICRO * 1000u)
 #else
-#define PER_UNIT ((uint32_t)EMBED_CLOCK_TICKS_PER_MICRO)
+#define PER_UNIT ((embed_u32)EMBED_CLOCK_TICKS_PER_MICRO)
 #endif
 
 // The pad of a cleared slot, and the ceiling, in ticks.
-#define PAD0 ((uint32_t)IDEMIP_DETERMINISM_PAD_DEFAULT * PER_UNIT)
-#define HI ((uint32_t)IDEMIP_DETERMINISM_PAD_MAX * PER_UNIT)
+#define PAD0 ((embed_u32)IDEMIP_DETERMINISM_PAD_DEFAULT * PER_UNIT)
+#define HI ((embed_u32)IDEMIP_DETERMINISM_PAD_MAX * PER_UNIT)
 
 // 1 where the grade walks a pad up on an overrun.
 #define WALKS (IDEMIP_TIME_DETERMINISM_GRADE != IDEMIP_DETERMINISM_LITERAL)
 
-static uint32_t g_ticks;      // the fake clock
-static uint32_t g_cost;       // the ticks that one run of the entry costs
+static embed_u32 g_ticks;     // the fake clock
+static embed_u32 g_cost;      // the ticks that one run of the entry costs
 static unsigned g_runs;       // the runs of the entry
 static IdemIpStatus g_gives;  // the status that the entry gives
 static IdemIpStatus g_status; // the status member that the entry writes
 
-static _Alignas(IDEMIP_ALIGN) uint8_t g_pads[IDEMIP_PAD_BORROW];
+static _Alignas(IDEMIP_ALIGN) embed_u8 g_pads[IDEMIP_PAD_BORROW];
 
-uint32_t idemip_clock_ticks(void)
+embed_u32 idemip_clock_ticks(void)
 {
     return g_ticks;
 }
 
 // The work that run passes to the entry. The entry counts its runs in the first octet, so a case can
 // see that the work reached it.
-static uint8_t g_work[1];
+static embed_u8 g_work[1];
 
-static void entry(uint8_t *work)
+static void entry(embed_u8 *work)
 {
-    work[0] = (uint8_t)(work[0] + 1u);
+    work[0] = (embed_u8)(work[0] + 1u);
     g_runs++;
     g_ticks += g_cost;
     g_status = g_gives;
@@ -77,7 +77,7 @@ static void run(void)
 // The slot of this thread, as time_determinism.c selects it.
 static const IdemIpPadSlot *my_slot(void)
 {
-    const size_t place = (size_t)(embed_thread_place() & (IDEMIP_PAD_THREADS - 1u));
+    const embed_word place = (embed_word)(embed_thread_place() & (IDEMIP_PAD_THREADS - 1u));
     return (const IdemIpPadSlot *)(const void *)(g_pads + (place * IDEMIP_PAD_SLOT_BYTES));
 }
 
@@ -90,7 +90,7 @@ void setUp(void)
     g_work[0] = 0u;
     g_gives = IDEMIP_OK;
     g_status = IDEMIP_ERR;
-    mmgr_buf_zero(g_pads, sizeof g_pads);
+    mmgr_buf_zero(g_pads, EMBED_SIZEOF(g_pads));
     time_determinism.clear(g_pads);
 }
 
@@ -219,9 +219,9 @@ void test_a_split_epoch_rejoins_to_itself(void)
 // what a refresh answers.
 void test_the_loose_word_extension_matches_a_refresh(void)
 {
-    uint32_t last = 0u;
-    uint32_t hi = 0u;
-    static const uint32_t readings[5] = {10u, 0xFFFFFFFFu, 7u, 0xFFFFFF00u, 3u};
+    embed_u32 last = 0u;
+    embed_u32 hi = 0u;
+    static const embed_u32 readings[5] = {10u, 0xFFFFFFFFu, 7u, 0xFFFFFF00u, 3u};
     for (unsigned i = 0; i < 5u; i++)
     {
         const IdemIpMs a = idemip_ms_extend(&last, &hi, readings[i]);
@@ -246,7 +246,7 @@ void test_a_cleared_slot_holds_the_default_pad_and_no_result(void)
 {
     TEST_ASSERT_EQUAL_UINT32(PAD0, time_determinism.pad_ticks(g_pads));
     TEST_ASSERT_EQUAL_INT(IDEMIP_CLOCK_PAD_UNSET, time_determinism.state(g_pads));
-    for (size_t place = 0u; place < (size_t)IDEMIP_PAD_THREADS; place++)
+    for (embed_word place = 0u; place < (embed_word)IDEMIP_PAD_THREADS; place++)
     {
         const IdemIpPadSlot *slot = (const IdemIpPadSlot *)(const void *)(g_pads + (place * IDEMIP_PAD_SLOT_BYTES));
         TEST_ASSERT_FALSE(slot->held);
@@ -277,7 +277,7 @@ void test_the_entry_runs_once_for_each_held_result(void)
 // The release comes on the first call at or past the pad, and on no call before it.
 void test_the_release_never_comes_before_the_pad(void)
 {
-    const uint32_t stamp = g_ticks;
+    const embed_u32 stamp = g_ticks;
     run();
     while (g_ticks - stamp < PAD0)
     {
@@ -293,13 +293,13 @@ void test_the_release_never_comes_before_the_pad(void)
 // Two bodies of different cost inside the pad give their results at the same reading.
 void test_two_costs_inside_the_pad_release_at_the_same_reading(void)
 {
-    uint32_t released[2] = {0u, 0u};
-    const uint32_t costs[2] = {0u, PAD0 - 1u};
+    embed_u32 released[2] = {0u, 0u};
+    const embed_u32 costs[2] = {0u, PAD0 - 1u};
     for (unsigned i = 0; i < 2u; i++)
     {
         setUp();
         g_cost = costs[i];
-        const uint32_t stamp = g_ticks;
+        const embed_u32 stamp = g_ticks;
         run();
         while (g_status == IDEMIP_BUSY)
         {
@@ -333,7 +333,7 @@ void test_an_overrun_raises_the_pad_to_the_cost_of_the_body(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, g_status);
     TEST_ASSERT_EQUAL_INT(IDEMIP_CLOCK_PAD_OVER, time_determinism.state(g_pads));
     // The cost of the body, up to the ceiling, where the grade walks. The default pad at LITERAL.
-    uint32_t want = PAD0;
+    embed_u32 want = PAD0;
     if (WALKS)
     {
         want = (PAD0 + 3u < HI) ? PAD0 + 3u : HI;
@@ -346,7 +346,7 @@ void test_the_pad_never_walks_down(void)
 {
     g_cost = HI;
     run();
-    const uint32_t raised = time_determinism.pad_ticks(g_pads);
+    const embed_u32 raised = time_determinism.pad_ticks(g_pads);
     g_cost = 0u;
     for (unsigned i = 0; i < 64u; i++)
     {
@@ -373,7 +373,7 @@ void test_the_pad_never_passes_the_ceiling(void)
 void test_a_held_result_waits_out_the_pad_across_a_wrap(void)
 {
     g_ticks = 0xFFFFFFFFu - 1u;
-    const uint32_t stamp = g_ticks;
+    const embed_u32 stamp = g_ticks;
     run();
     g_ticks += PAD0 - 1u;
     run();
@@ -406,7 +406,7 @@ void test_a_call_writes_the_slot_of_its_own_thread(void)
 {
     g_cost = HI;
     run();
-    for (size_t place = 0u; place < (size_t)IDEMIP_PAD_THREADS; place++)
+    for (embed_word place = 0u; place < (embed_word)IDEMIP_PAD_THREADS; place++)
     {
         const IdemIpPadSlot *slot = (const IdemIpPadSlot *)(const void *)(g_pads + (place * IDEMIP_PAD_SLOT_BYTES));
         if (slot == my_slot())
@@ -424,7 +424,7 @@ void test_a_call_writes_the_slot_of_its_own_thread(void)
 // later overrun does not walk a pad that is not set.
 void test_a_slot_with_no_pad_gives_its_result_at_once(void)
 {
-    const size_t place = (size_t)(embed_thread_place() & (IDEMIP_PAD_THREADS - 1u));
+    const embed_word place = (embed_word)(embed_thread_place() & (IDEMIP_PAD_THREADS - 1u));
     IdemIpPadSlot *slot = (IdemIpPadSlot *)(void *)(g_pads + (place * IDEMIP_PAD_SLOT_BYTES));
     slot->word = 0u;
     g_cost = 5u;
@@ -440,8 +440,8 @@ void test_the_state_and_the_pad_share_no_bit(void)
 {
     g_cost = HI;
     run();
-    const uint32_t word = my_slot()->word;
-    TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_CLOCK_PAD_OVER, word >> IDEMIP_CLOCK_PAD_SHIFT);
+    const embed_u32 word = my_slot()->word;
+    TEST_ASSERT_EQUAL_UINT32((embed_u32)IDEMIP_CLOCK_PAD_OVER, word >> IDEMIP_CLOCK_PAD_SHIFT);
     TEST_ASSERT_EQUAL_UINT32(time_determinism.pad_ticks(g_pads), word & IDEMIP_CLOCK_PAD_MASK);
 }
 
@@ -460,9 +460,9 @@ void test_the_sooner_of_two_waits(void)
 // clock of 32 bits.
 void test_a_span_gives_its_whole_seconds(void)
 {
-    static const uint32_t seconds[] = {0u,     1u,       2u,       124u,        125u,       65535u,
-                                       65536u, 4294967u, 4294968u, 0x7FFFFFFFu, 0xFFFFFFFFu};
-    for (size_t i = 0u; i < sizeof seconds / sizeof seconds[0]; i++)
+    static const embed_u32 seconds[] = {0u,     1u,       2u,       124u,        125u,       65535u,
+                                        65536u, 4294967u, 4294968u, 0x7FFFFFFFu, 0xFFFFFFFFu};
+    for (embed_word i = 0u; i < EMBED_SIZEOF(seconds) / EMBED_SIZEOF(seconds[0]); i++)
     {
         const IdemIpMs length = ms.from_s(seconds[i]);
         TEST_ASSERT_EQUAL_UINT32(seconds[i], ms.to_s(length));

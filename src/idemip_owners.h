@@ -14,7 +14,7 @@
  *
  * A borrow then comes from a cell that its unit's owner counts:
  *
- *     uint8_t *const arp_w = site.pool.persistent_buf_alloc(IDEMIP_ARP_BORROW, idemip_owner_arp);
+ *     embed_u8 *const arp_w = site.pool.persistent_buf_alloc(IDEMIP_ARP_BORROW, idemip_owner_arp);
  *
  * A unit on each interface has one owner, and that owner counts the borrows of every interface.
  */

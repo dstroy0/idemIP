@@ -92,7 +92,7 @@
  * RFC 8200 sec 4.3: "Length of the Hop-by-Hop Options header in 8-octet units, not including the
  * first 8 octets", so the first unit is implied and a field of zero is a header of eight.
  */
-#define IDEMIP_IP6_EXT_BYTES(len) (((size_t)(len) + 1u) * IDEMIP_IP6_EXT_UNIT)
+#define IDEMIP_IP6_EXT_BYTES(len) (((embed_word)(len) + 1u) * IDEMIP_IP6_EXT_UNIT)
 
 /** @brief Bytes the widest Hdr Ext Len reaches, the field being eight bits. */
 #define IDEMIP_IP6_EXT_BYTES_MAX IDEMIP_IP6_EXT_BYTES(0xFFu)
@@ -190,13 +190,13 @@ EMBED_STATIC_ASSERT(IDEMIP_IP6_FRAG_OFF_IDENT + 4u == IDEMIP_IP6_FRAG_HDR_LEN,
                     "the RFC 8200 sec 4.5 fields must sum to the fragment header length");
 
 // The packed fields fill their word and do not overlap, as the sec 3 and sec 4.5 figures lay them out.
-EMBED_STATIC_ASSERT((((uint32_t)IDEMIP_IP6_VER_MASK << IDEMIP_IP6_VER_SHIFT) |
-                     ((uint32_t)IDEMIP_IP6_TC_MASK << IDEMIP_IP6_TC_SHIFT) | IDEMIP_IP6_FLOW_MASK) == 0xFFFFFFFFu,
+EMBED_STATIC_ASSERT((((embed_u32)IDEMIP_IP6_VER_MASK << IDEMIP_IP6_VER_SHIFT) |
+                     ((embed_u32)IDEMIP_IP6_TC_MASK << IDEMIP_IP6_TC_SHIFT) | IDEMIP_IP6_FLOW_MASK) == 0xFFFFFFFFu,
                     "Version, Traffic Class and Flow Label must fill the first word (RFC 8200 sec 3)");
-EMBED_STATIC_ASSERT((((uint32_t)IDEMIP_IP6_VER_MASK << IDEMIP_IP6_VER_SHIFT) &
-                     ((uint32_t)IDEMIP_IP6_TC_MASK << IDEMIP_IP6_TC_SHIFT)) == 0u,
+EMBED_STATIC_ASSERT((((embed_u32)IDEMIP_IP6_VER_MASK << IDEMIP_IP6_VER_SHIFT) &
+                     ((embed_u32)IDEMIP_IP6_TC_MASK << IDEMIP_IP6_TC_SHIFT)) == 0u,
                     "Version must not overlap Traffic Class (RFC 8200 sec 3)");
-EMBED_STATIC_ASSERT((((uint32_t)IDEMIP_IP6_TC_MASK << IDEMIP_IP6_TC_SHIFT) & IDEMIP_IP6_FLOW_MASK) == 0u,
+EMBED_STATIC_ASSERT((((embed_u32)IDEMIP_IP6_TC_MASK << IDEMIP_IP6_TC_SHIFT) & IDEMIP_IP6_FLOW_MASK) == 0u,
                     "Traffic Class must not overlap the Flow Label (RFC 8200 sec 3)");
 EMBED_STATIC_ASSERT((IDEMIP_IP6_FRAG_OFF_MASK | IDEMIP_IP6_FRAG_RES_MASK | IDEMIP_IP6_FRAG_M) == 0xFFFFu,
                     "the 13-bit Fragment Offset, the 2-bit Res and the M flag must fill the field "

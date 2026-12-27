@@ -76,9 +76,9 @@ int main(void)
   UnityBegin("test/unit/crypto/test_chacha20_rng/test_chacha20_rng.c");
   run_test(test_each_length_gives_the_values_of_openssl, "test_each_length_gives_the_values_of_openssl", 81);
   run_test(test_the_old_key_is_not_there, "test_the_old_key_is_not_there", 99);
-  run_test(test_the_octets_from_one_key, "test_the_octets_from_one_key", 120);
-  run_test(test_a_spent_key_with_no_next_one, "test_a_spent_key_with_no_next_one", 137);
-  run_test(test_a_platform_with_no_octets, "test_a_platform_with_no_octets", 148);
+  run_test(test_the_octets_from_one_key, "test_the_octets_from_one_key", 134);
+  run_test(test_a_spent_key_with_no_next_one, "test_a_spent_key_with_no_next_one", 155);
+  run_test(test_a_platform_with_no_octets, "test_a_platform_with_no_octets", 166);
 
   return UNITY_END();
 }

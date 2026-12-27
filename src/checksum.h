@@ -29,10 +29,10 @@ EMBED_BEGIN_DECLS
 /** @brief Dispatch table. Addressed by offset, so the layout is asserted below. */
 typedef struct
 {
-    uint32_t (*accum)(uint32_t sum, const uint8_t *p, size_t len);
-    uint16_t (*final)(uint32_t sum);
-    uint16_t (*cksum)(const uint8_t *p, size_t len);
-    embed_bool (*valid)(const uint8_t *p, size_t len);
+    embed_u32 (*accum)(embed_u32 sum, const embed_u8 *p, embed_word len);
+    embed_u16 (*final)(embed_u32 sum);
+    embed_u16 (*cksum)(const embed_u8 *p, embed_word len);
+    embed_bool (*valid)(const embed_u8 *p, embed_word len);
 } ChecksumNs;
 EMBED_TABLE_LAYOUT(ChecksumNs, accum, final, cksum, valid);
 
@@ -40,10 +40,10 @@ EMBED_TABLE_LAYOUT(ChecksumNs, accum, final, cksum, valid);
  *  @brief Nameable so a static const table can name them, and for no other reason. The table is
  *         still the whole surface: call through it.
  *  @{ */
-uint32_t idemip_cksum_accum(uint32_t sum, const uint8_t *p, size_t len);
-uint16_t idemip_cksum_final(uint32_t sum);
-uint16_t idemip_cksum(const uint8_t *p, size_t len);
-embed_bool idemip_cksum_valid(const uint8_t *p, size_t len);
+embed_u32 idemip_cksum_accum(embed_u32 sum, const embed_u8 *p, embed_word len);
+embed_u16 idemip_cksum_final(embed_u32 sum);
+embed_u16 idemip_cksum(const embed_u8 *p, embed_word len);
+embed_bool idemip_cksum_valid(const embed_u8 *p, embed_word len);
 /** @} */
 
 /**

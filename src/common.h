@@ -47,9 +47,9 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    embed_word (*tail)(const uint8_t *p, size_t r);
-    embed_bool (*zero)(const uint8_t *p, size_t n);
-    embed_bool (*eq)(const uint8_t *a, const uint8_t *b, size_t n);
+    embed_word (*tail)(const embed_u8 *p, embed_word r);
+    embed_bool (*zero)(const embed_u8 *p, embed_word n);
+    embed_bool (*eq)(const embed_u8 *a, const embed_u8 *b, embed_word n);
 } SpanNs;
 EMBED_TABLE_LAYOUT(SpanNs, tail, zero, eq);
 
@@ -57,9 +57,9 @@ EMBED_TABLE_LAYOUT(SpanNs, tail, zero, eq);
  *  @brief Nameable so a static const table can name them, and for no other reason. The table is
  *         still the whole surface: call through it.
  *  @{ */
-embed_word idemip_span_tail(const uint8_t *p, size_t r);
-embed_bool idemip_bytes_zero(const uint8_t *p, size_t n);
-embed_bool idemip_bytes_eq(const uint8_t *a, const uint8_t *b, size_t n);
+embed_word idemip_span_tail(const embed_u8 *p, embed_word r);
+embed_bool idemip_bytes_zero(const embed_u8 *p, embed_word n);
+embed_bool idemip_bytes_eq(const embed_u8 *a, const embed_u8 *b, embed_word n);
 /** @} */
 
 /**
@@ -81,19 +81,19 @@ EMBED_TABLE_STORAGE SpanNs span EMBED_UNUSED = {
  * The interfaces count from zero, and zero is the value of an operand that has no initializer. Thus the pin is one more
  * than the interface, and a pin of zero is no pin. The interface 0xFF, which is any interface, has the pin zero.
  */
-EMBED_INLINE uint8_t idemip_pin(uint8_t netif)
+EMBED_INLINE embed_u8 idemip_pin(embed_u8 netif)
 {
-    return (uint8_t)(netif + 1u); // Explicit cast narrows the sum, and 0xFF becomes zero
+    return (embed_u8)(netif + 1u); // Explicit cast narrows the sum, and 0xFF becomes zero
 }
 
 /** @brief The interface that @p pin names, or 0xFF, which is any interface, for no pin. */
-EMBED_INLINE uint8_t idemip_pin_netif(uint8_t pin)
+EMBED_INLINE embed_u8 idemip_pin_netif(embed_u8 pin)
 {
-    return (uint8_t)(pin - 1u); // Explicit cast narrows the difference, and zero becomes 0xFF
+    return (embed_u8)(pin - 1u); // Explicit cast narrows the difference, and zero becomes 0xFF
 }
 
 /** @brief Whether a binding with @p pin takes what comes on interface @p netif. */
-EMBED_INLINE embed_bool idemip_pin_takes(uint8_t pin, uint8_t netif)
+EMBED_INLINE embed_bool idemip_pin_takes(embed_u8 pin, embed_u8 netif)
 {
     return (embed_bool)(pin == 0u || pin == idemip_pin(netif));
 }

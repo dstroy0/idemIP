@@ -70,7 +70,7 @@ typedef enum
  * @brief A Master Key Tuple of RFC 5925 sec 3.1, for add.
  *
  * @var TcpAoKeyArgs::key          the master key, any octets. RFC 5926 sec 3.1.1.2 recommends 16 random ones
- * @var TcpAoKeyArgs::local_ip     the local address, or NULL for each one
+ * @var TcpAoKeyArgs::local_ip     the local address, or EMBED_NULL for each one
  * @var TcpAoKeyArgs::remote_ip    the remote address or prefix
  * @var TcpAoKeyArgs::key_len      octets of the key, 1 to IDEMIP_TCP_AO_KEY_MAX
  * @var TcpAoKeyArgs::local_port   the local port, or 0 for each one
@@ -85,16 +85,16 @@ typedef enum
  */
 typedef struct
 {
-    const uint8_t *key;
-    const uint8_t *local_ip;
-    const uint8_t *remote_ip;
-    uint16_t key_len;
-    uint16_t local_port;
-    uint16_t remote_port;
-    uint8_t ip_version;
-    uint8_t remote_bits;
-    uint8_t send_id;
-    uint8_t recv_id;
+    const embed_u8 *key;
+    const embed_u8 *local_ip;
+    const embed_u8 *remote_ip;
+    embed_u16 key_len;
+    embed_u16 local_port;
+    embed_u16 remote_port;
+    embed_u8 ip_version;
+    embed_u8 remote_bits;
+    embed_u8 send_id;
+    embed_u8 recv_id;
     IdemIpTcpAoAlg alg;
     embed_bool skip_options;
 } TcpAoKeyArgs;
@@ -114,13 +114,13 @@ typedef struct
 typedef struct
 {
     TcpPcbAo *state;
-    const uint8_t *local_ip;
-    const uint8_t *remote_ip;
-    uint16_t local_port;
-    uint16_t remote_port;
-    uint8_t ip_version;
-    uint8_t send_id;
-    uint8_t recv_id;
+    const embed_u8 *local_ip;
+    const embed_u8 *remote_ip;
+    embed_u16 local_port;
+    embed_u16 remote_port;
+    embed_u8 ip_version;
+    embed_u8 send_id;
+    embed_u8 recv_id;
 } TcpAoConnArgs;
 
 /**
@@ -139,14 +139,14 @@ typedef struct
  */
 typedef struct
 {
-    uint8_t *seg;
+    embed_u8 *seg;
     TcpPcbAo *state;
-    const uint8_t *local_ip;
-    const uint8_t *remote_ip;
-    size_t len;
-    uint32_t iss;
-    uint32_t irs;
-    uint8_t ip_version;
+    const embed_u8 *local_ip;
+    const embed_u8 *remote_ip;
+    embed_word len;
+    embed_u32 iss;
+    embed_u32 irs;
+    embed_u8 ip_version;
     embed_bool held;
     embed_bool irs_known;
 } TcpAoSegArgs;
@@ -162,9 +162,9 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t counts[IDEMIP_TCP_AO_VERDICTS];
-    uint8_t send_id;
-    uint8_t recv_id;
+    embed_u32 counts[IDEMIP_TCP_AO_VERDICTS];
+    embed_u8 send_id;
+    embed_u8 recv_id;
     IdemIpTcpAoAlg alg;
     embed_bool in_use;
 } TcpAoInfo;
@@ -189,12 +189,12 @@ typedef struct
     TcpAoInfo info;
     IdemIpStatus status;
     IdemIpTcpAoVerdict verdict;
-    uint8_t index;
+    embed_u8 index;
     embed_bool discard;
 } TcpAoIo;
 
 #define IDEMIP_TCP_AO_OFF_IO 0u                                                     ///< the operand and result block
-#define IDEMIP_TCP_AO_OFF_CTX IDEMIP_ROUND_UP(sizeof(TcpAoIo), IDEMIP_ALIGN)        ///< the keys
+#define IDEMIP_TCP_AO_OFF_CTX IDEMIP_ROUND_UP(EMBED_SIZEOF(TcpAoIo), IDEMIP_ALIGN)  ///< the keys
 #define IDEMIP_TCP_AO_OFF_WORK (IDEMIP_TCP_AO_CTX_BYTES)                            ///< the hash or the cipher
 #define IDEMIP_TCP_AO_OFF_BLOCK (IDEMIP_TCP_AO_OFF_WORK + IDEMIP_TCP_AO_HASH_BYTES) ///< the input of a KDF, and its key
 
@@ -224,26 +224,26 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const policy)(uint8_t *work);
-    void (*const add)(uint8_t *work);
-    void (*const remove)(uint8_t *work);
-    void (*const info)(uint8_t *work);
-    void (*const open)(uint8_t *work);
-    void (*const select)(uint8_t *work);
-    void (*const sign)(uint8_t *work);
-    void (*const check)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const policy)(embed_u8 *work);
+    void (*const add)(embed_u8 *work);
+    void (*const remove)(embed_u8 *work);
+    void (*const info)(embed_u8 *work);
+    void (*const open)(embed_u8 *work);
+    void (*const select)(embed_u8 *work);
+    void (*const sign)(embed_u8 *work);
+    void (*const check)(embed_u8 *work);
 } TcpAoNs;
 
-void idemip_tcp_ao_clear(uint8_t *work);
-void idemip_tcp_ao_policy(uint8_t *work);
-void idemip_tcp_ao_add(uint8_t *work);
-void idemip_tcp_ao_remove(uint8_t *work);
-void idemip_tcp_ao_info(uint8_t *work);
-void idemip_tcp_ao_open(uint8_t *work);
-void idemip_tcp_ao_select(uint8_t *work);
-void idemip_tcp_ao_sign(uint8_t *work);
-void idemip_tcp_ao_check(uint8_t *work);
+void idemip_tcp_ao_clear(embed_u8 *work);
+void idemip_tcp_ao_policy(embed_u8 *work);
+void idemip_tcp_ao_add(embed_u8 *work);
+void idemip_tcp_ao_remove(embed_u8 *work);
+void idemip_tcp_ao_info(embed_u8 *work);
+void idemip_tcp_ao_open(embed_u8 *work);
+void idemip_tcp_ao_select(embed_u8 *work);
+void idemip_tcp_ao_sign(embed_u8 *work);
+void idemip_tcp_ao_check(embed_u8 *work);
 
 /** @brief The one symbol this module exports. Immutable, so it costs no RAM. */
 EMBED_TABLE_STORAGE TcpAoNs TcpAo EMBED_UNUSED = {.clear = idemip_tcp_ao_clear,

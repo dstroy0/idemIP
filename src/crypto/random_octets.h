@@ -18,7 +18,7 @@ EMBED_BEGIN_DECLS
  *
  * The octets must come from a generator of SP 800-90A with 128 bits of security strength or more, as hmac_drbg.h has.
  */
-typedef embed_bool (*RandomOctets)(uint8_t *out, size_t len);
+typedef embed_bool (*RandomOctets)(embed_u8 *out, embed_word len);
 
 EMBED_END_DECLS
 

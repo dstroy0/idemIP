@@ -130,14 +130,14 @@ int main(void)
   run_test(test_resolve_picks_hundred_half_over_ten, "test_resolve_picks_hundred_half_over_ten", 364);
   run_test(test_resolve_picks_ten_full_over_ten_half, "test_resolve_picks_ten_full_over_ten_half", 374);
   run_test(test_resolve_falls_to_ten_half, "test_resolve_falls_to_ten_half", 384);
-  run_test(test_resolve_is_bounded_by_the_weaker_end, "test_resolve_is_bounded_by_the_weaker_end", 395);
-  run_test(test_resolve_reports_no_rate_when_the_ends_share_nothing, "test_resolve_reports_no_rate_when_the_ends_share_nothing", 407);
-  run_test(test_resolve_reports_no_rate_while_negotiation_is_unfinished, "test_resolve_reports_no_rate_while_negotiation_is_unfinished", 421);
-  run_test(test_resolve_reports_no_rate_while_the_link_is_down, "test_resolve_reports_no_rate_while_the_link_is_down", 435);
-  run_test(test_resolve_reports_that_the_base_page_is_not_the_whole_story, "test_resolve_reports_that_the_base_page_is_not_the_whole_story", 448);
-  run_test(test_resolve_is_a_function_of_its_three_arguments, "test_resolve_is_a_function_of_its_three_arguments", 461);
-  run_test(test_the_resolved_rates_are_the_phy_speed_values, "test_the_resolved_rates_are_the_phy_speed_values", 479);
-  run_test(test_the_unit_has_no_storage_to_share, "test_the_unit_has_no_storage_to_share", 497);
+  run_test(test_resolve_is_bounded_by_the_weaker_end, "test_resolve_is_bounded_by_the_weaker_end", 394);
+  run_test(test_resolve_reports_no_rate_when_the_ends_share_nothing, "test_resolve_reports_no_rate_when_the_ends_share_nothing", 406);
+  run_test(test_resolve_reports_no_rate_while_negotiation_is_unfinished, "test_resolve_reports_no_rate_while_negotiation_is_unfinished", 420);
+  run_test(test_resolve_reports_no_rate_while_the_link_is_down, "test_resolve_reports_no_rate_while_the_link_is_down", 434);
+  run_test(test_resolve_reports_that_the_base_page_is_not_the_whole_story, "test_resolve_reports_that_the_base_page_is_not_the_whole_story", 447);
+  run_test(test_resolve_is_a_function_of_its_three_arguments, "test_resolve_is_a_function_of_its_three_arguments", 460);
+  run_test(test_the_resolved_rates_are_the_phy_speed_values, "test_the_resolved_rates_are_the_phy_speed_values", 478);
+  run_test(test_the_unit_has_no_storage_to_share, "test_the_unit_has_no_storage_to_share", 496);
 
   return UNITY_END();
 }

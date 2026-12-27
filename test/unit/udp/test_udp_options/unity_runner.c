@@ -86,23 +86,23 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/udp/test_udp_options/test_udp_options.c");
-  run_test(test_the_crc32c_has_the_values_of_rfc_7143, "test_the_crc32c_has_the_values_of_rfc_7143", 82);
-  run_test(test_a_datagram_with_no_surplus_area_has_no_options, "test_a_datagram_with_no_surplus_area_has_no_options", 108);
-  run_test(test_each_option_is_read, "test_each_option_is_read", 130);
-  run_test(test_an_area_that_fails_its_checksum_is_ignored, "test_an_area_that_fails_its_checksum_is_ignored", 165);
-  run_test(test_a_length_that_cannot_be_discards_all_options, "test_a_length_that_cannot_be_discards_all_options", 212);
-  run_test(test_an_unknown_a_malformed_and_a_repeated_option_are_passed_over, "test_an_unknown_a_malformed_and_a_repeated_option_are_passed_over", 248);
-  run_test(test_eight_nops_in_succession_are_reported, "test_eight_nops_in_succession_are_reported", 271);
-  run_test(test_the_apc_is_checked_over_the_user_data, "test_the_apc_is_checked_over_the_user_data", 284);
-  run_test(test_a_fragment_gives_its_place_and_its_data, "test_a_fragment_gives_its_place_and_its_data", 308);
-  run_test(test_a_fragment_that_contradicts_itself_is_ignored, "test_a_fragment_that_contradicts_itself_is_ignored", 343);
-  run_test(test_an_unsafe_option_drops_the_user_data, "test_an_unsafe_option_drops_the_user_data", 373);
-  run_test(test_built_options_are_the_ones_that_a_receiver_reads, "test_built_options_are_the_ones_that_a_receiver_reads", 422);
-  run_test(test_the_ocs_is_zero_only_when_it_is_not_used, "test_the_ocs_is_zero_only_when_it_is_not_used", 461);
-  run_test(test_a_least_length_is_filled_behind_eol, "test_a_least_length_is_filled_behind_eol", 494);
-  run_test(test_a_built_fragment_is_the_one_that_a_receiver_reads, "test_a_built_fragment_is_the_one_that_a_receiver_reads", 523);
-  run_test(test_options_with_no_room_leave_the_buffer, "test_options_with_no_room_leave_the_buffer", 567);
-  run_test(test_a_datagram_with_too_many_options_has_none, "test_a_datagram_with_too_many_options_has_none", 593);
+  run_test(test_the_crc32c_has_the_values_of_rfc_7143, "test_the_crc32c_has_the_values_of_rfc_7143", 83);
+  run_test(test_a_datagram_with_no_surplus_area_has_no_options, "test_a_datagram_with_no_surplus_area_has_no_options", 109);
+  run_test(test_each_option_is_read, "test_each_option_is_read", 131);
+  run_test(test_an_area_that_fails_its_checksum_is_ignored, "test_an_area_that_fails_its_checksum_is_ignored", 166);
+  run_test(test_a_length_that_cannot_be_discards_all_options, "test_a_length_that_cannot_be_discards_all_options", 213);
+  run_test(test_an_unknown_a_malformed_and_a_repeated_option_are_passed_over, "test_an_unknown_a_malformed_and_a_repeated_option_are_passed_over", 249);
+  run_test(test_eight_nops_in_succession_are_reported, "test_eight_nops_in_succession_are_reported", 272);
+  run_test(test_the_apc_is_checked_over_the_user_data, "test_the_apc_is_checked_over_the_user_data", 285);
+  run_test(test_a_fragment_gives_its_place_and_its_data, "test_a_fragment_gives_its_place_and_its_data", 309);
+  run_test(test_a_fragment_that_contradicts_itself_is_ignored, "test_a_fragment_that_contradicts_itself_is_ignored", 344);
+  run_test(test_an_unsafe_option_drops_the_user_data, "test_an_unsafe_option_drops_the_user_data", 374);
+  run_test(test_built_options_are_the_ones_that_a_receiver_reads, "test_built_options_are_the_ones_that_a_receiver_reads", 423);
+  run_test(test_the_ocs_is_zero_only_when_it_is_not_used, "test_the_ocs_is_zero_only_when_it_is_not_used", 463);
+  run_test(test_a_least_length_is_filled_behind_eol, "test_a_least_length_is_filled_behind_eol", 496);
+  run_test(test_a_built_fragment_is_the_one_that_a_receiver_reads, "test_a_built_fragment_is_the_one_that_a_receiver_reads", 525);
+  run_test(test_options_with_no_room_leave_the_buffer, "test_options_with_no_room_leave_the_buffer", 569);
+  run_test(test_a_datagram_with_too_many_options_has_none, "test_a_datagram_with_too_many_options_has_none", 607);
 
   return UNITY_END();
 }

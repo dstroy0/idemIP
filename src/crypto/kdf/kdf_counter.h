@@ -34,15 +34,15 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    embed_bool (*derive)(uint8_t *work, const uint8_t *key, size_t key_len, const uint8_t *fixed, size_t fixed_len,
-                         uint8_t *out, size_t out_len);
+    embed_bool (*derive)(embed_u8 *work, const embed_u8 *key, embed_word key_len, const embed_u8 *fixed,
+                         embed_word fixed_len, embed_u8 *out, embed_word out_len);
 } KdfCounterNs;
 EMBED_TABLE_LAYOUT(KdfCounterNs, derive);
 
 /** @name The entries the table points at.
  *  @{ */
-embed_bool idemip_kdf_counter_derive(uint8_t *work, const uint8_t *key, size_t key_len, const uint8_t *fixed,
-                                     size_t fixed_len, uint8_t *out, size_t out_len);
+embed_bool idemip_kdf_counter_derive(embed_u8 *work, const embed_u8 *key, embed_word key_len, const embed_u8 *fixed,
+                                     embed_word fixed_len, embed_u8 *out, embed_word out_len);
 /** @} */
 
 EMBED_TABLE_STORAGE KdfCounterNs kdf_counter EMBED_UNUSED = {

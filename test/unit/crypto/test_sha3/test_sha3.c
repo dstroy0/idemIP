@@ -23,17 +23,17 @@ void tearDown(void)
     // Nothing to release: this suite holds no allocation, only file-scope storage.
 }
 
-static uint8_t nib(char c)
+static embed_u8 nib(char c)
 {
-    return (uint8_t)(c <= '9' ? c - '0' : ((c | 0x20) - 'a' + 10));
+    return (embed_u8)(c <= '9' ? c - '0' : ((c | 0x20) - 'a' + 10));
 }
 
-static size_t unhex(const char *h, uint8_t *out)
+static embed_word unhex(const char *h, embed_u8 *out)
 {
-    size_t n = 0;
+    embed_word n = 0;
     for (; h[0] && h[1]; h += 2)
     {
-        out[n++] = (uint8_t)((nib(h[0]) << 4) | nib(h[1]));
+        out[n++] = (embed_u8)((nib(h[0]) << 4) | nib(h[1]));
     }
     return n;
 }
@@ -123,25 +123,25 @@ static const char *const S384_MD[3] = {
     "991c665755eb3a4b6bbdfb75c78a492e8c56a22c5c4d7e429bfdbc32b9d4ad5aa04a1f076e62fea19eef51acd0657c22"};
 
 // The working set, on eight octets, the alignment of its lanes.
-static uint64_t g_words[(IDEMIP_SHA3_WORK_BYTES + 7u) / 8u];
-#define WORK ((uint8_t *)(void *)g_words)
+static embed_u64 g_words[(IDEMIP_SHA3_WORK_BYTES + 7u) / 8u];
+#define WORK ((embed_u8 *)(void *)g_words)
 
-static uint8_t g_msg[512];
-static uint8_t g_want[64];
-static uint8_t g_got[64];
+static embed_u8 g_msg[512];
+static embed_u8 g_want[64];
+static embed_u8 g_got[64];
 
-static void expect_digest(const char *msg, const char *want, size_t digest_len)
+static void expect_digest(const char *msg, const char *want, embed_word digest_len)
 {
-    const size_t len = unhex(msg, g_msg);
-    TEST_ASSERT_EQUAL_size_t(digest_len, unhex(want, g_want));
+    const embed_word len = unhex(msg, g_msg);
+    TEST_ASSERT_EQUAL_UINT(digest_len, unhex(want, g_want));
     TEST_ASSERT_TRUE(sha3.digest(WORK, g_msg, len, g_got, digest_len));
     TEST_ASSERT_EQUAL_HEX8_ARRAY_MESSAGE(g_want, g_got, digest_len, want);
 }
 
-static void expect_xof(uint32_t rate, const char *msg, const char *want)
+static void expect_xof(embed_u32 rate, const char *msg, const char *want)
 {
-    const size_t len = unhex(msg, g_msg);
-    const size_t out_len = unhex(want, g_want);
+    const embed_word len = unhex(msg, g_msg);
+    const embed_word out_len = unhex(want, g_want);
     TEST_ASSERT_TRUE(sha3.xof(WORK, rate, g_msg, len, g_got, out_len));
     TEST_ASSERT_EQUAL_HEX8_ARRAY_MESSAGE(g_want, g_got, out_len, want);
 }
@@ -152,12 +152,12 @@ static void expect_xof(uint32_t rate, const char *msg, const char *want)
 // to 4, sec 3.4, sec 4 steps 1 to 10, sec 5.1 steps 1 and 2, sec 5.2 and sec B.2.
 void test_the_four_digests(void)
 {
-    for (size_t i = 0u; i < 4u; i++)
+    for (embed_word i = 0u; i < 4u; i++)
     {
         expect_digest(S256_MSG[i], S256_MD[i], IDEMIP_SHA3_256_LEN);
         expect_digest(S512_MSG[i], S512_MD[i], IDEMIP_SHA3_512_LEN);
     }
-    for (size_t i = 0u; i < 3u; i++)
+    for (embed_word i = 0u; i < 3u; i++)
     {
         expect_digest(S3_MSG[i], S224_MD[i], IDEMIP_SHA3_224_LEN);
         expect_digest(S3_MSG[i], S384_MD[i], IDEMIP_SHA3_384_LEN);
@@ -168,7 +168,7 @@ void test_the_four_digests(void)
 // FIPS 202 sec 6.2.
 void test_the_two_extendable_functions(void)
 {
-    for (size_t i = 0u; i < 4u; i++)
+    for (embed_word i = 0u; i < 4u; i++)
     {
         expect_xof(IDEMIP_SHAKE128_RATE, K128_MSG[i], K128_OUT[i]);
         expect_xof(IDEMIP_SHAKE256_RATE, K256_MSG[i], K256_OUT[i]);
@@ -178,26 +178,26 @@ void test_the_two_extendable_functions(void)
 // A length that no hash of sec 6.1 has, and a rate that is not one of the two of sec 6.2.
 void test_a_length_or_a_rate_of_no_function_is_refused(void)
 {
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = g_got, .val = 0xEE, .bytes = sizeof g_got);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = g_got, .val = 0xEE, .bytes = EMBED_SIZEOF(g_got));
     TEST_ASSERT_FALSE(sha3.digest(WORK, g_msg, 3u, g_got, 20u));
     TEST_ASSERT_FALSE(sha3.xof(WORK, IDEMIP_SHA3_RATE(IDEMIP_SHA3_512_LEN), g_msg, 3u, g_got, 32u));
-    TEST_ASSERT_EACH_EQUAL_HEX8(0xEE, g_got, sizeof g_got);
+    TEST_ASSERT_EACH_EQUAL_HEX8(0xEE, g_got, EMBED_SIZEOF(g_got));
 }
 
 // FIPS 202 sec 4 steps 4 and 6: the parts of a message do not change its digest. The parts end before a block edge, on
 // it and past it, and a part of no octets adds nothing.
 void test_a_message_in_parts_gives_the_same_digest(void)
 {
-    static const size_t PARTS[] = {1u, 0u, 134u, 1u, 100u, 36u, 1u};
-    const size_t len = unhex(S256_LONG_MSG, g_msg);
-    size_t at = 0u;
+    static const embed_word PARTS[] = {1u, 0u, 134u, 1u, 100u, 36u, 1u};
+    const embed_word len = unhex(S256_LONG_MSG, g_msg);
+    embed_word at = 0u;
     TEST_ASSERT_TRUE(sha3.begin(WORK, IDEMIP_SHA3_RATE(IDEMIP_SHA3_256_LEN), IDEMIP_SHA3_DOMAIN));
-    for (size_t i = 0u; i < sizeof PARTS / sizeof PARTS[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(PARTS) / EMBED_SIZEOF(PARTS[0]); i++)
     {
         TEST_ASSERT_TRUE(sha3.take(WORK, g_msg + at, PARTS[i]));
         at += PARTS[i];
     }
-    TEST_ASSERT_EQUAL_size_t(len, at);
+    TEST_ASSERT_EQUAL_UINT(len, at);
     TEST_ASSERT_TRUE(sha3.close(WORK));
     TEST_ASSERT_TRUE(sha3.squeeze(WORK, g_got, IDEMIP_SHA3_256_LEN));
     (void)unhex(S256_LONG_MD, g_want);
@@ -208,9 +208,9 @@ void test_a_message_in_parts_gives_the_same_digest(void)
 // of its own.
 void test_a_message_of_one_block_in_single_octets(void)
 {
-    const size_t len = unhex(K256_MSG[3], g_msg);
+    const embed_word len = unhex(K256_MSG[3], g_msg);
     TEST_ASSERT_TRUE(sha3.begin(WORK, IDEMIP_SHAKE256_RATE, IDEMIP_SHAKE_DOMAIN));
-    for (size_t i = 0u; i < len; i++)
+    for (embed_word i = 0u; i < len; i++)
     {
         TEST_ASSERT_TRUE(sha3.take(WORK, g_msg + i, 1u));
     }
@@ -224,24 +224,24 @@ void test_a_message_of_one_block_in_single_octets(void)
 // one long call. The output passes two block edges.
 void test_the_output_in_parts_is_the_same_output(void)
 {
-    static uint8_t whole[400];
-    static uint8_t parts[400];
-    TEST_ASSERT_TRUE(sha3.xof(WORK, IDEMIP_SHAKE128_RATE, (const uint8_t *)"abc", 3u, whole, sizeof whole));
+    static embed_u8 whole[400];
+    static embed_u8 parts[400];
+    TEST_ASSERT_TRUE(sha3.xof(WORK, IDEMIP_SHAKE128_RATE, (const embed_u8 *)"abc", 3u, whole, EMBED_SIZEOF(whole)));
     TEST_ASSERT_TRUE(sha3.begin(WORK, IDEMIP_SHAKE128_RATE, IDEMIP_SHAKE_DOMAIN));
-    TEST_ASSERT_TRUE(sha3.take(WORK, (const uint8_t *)"abc", 3u));
+    TEST_ASSERT_TRUE(sha3.take(WORK, (const embed_u8 *)"abc", 3u));
     TEST_ASSERT_TRUE(sha3.close(WORK));
-    for (size_t at = 0u; at < sizeof parts; at += 3u)
+    for (embed_word at = 0u; at < EMBED_SIZEOF(parts); at += 3u)
     {
-        const size_t left = sizeof parts - at;
+        const embed_word left = EMBED_SIZEOF(parts) - at;
         TEST_ASSERT_TRUE(sha3.squeeze(WORK, parts + at, left < 3u ? left : 3u));
     }
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(whole, parts, sizeof whole);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(whole, parts, EMBED_SIZEOF(whole));
 }
 
 // A rate of zero, one that leaves no capacity, and one that is not in whole lanes.
 void test_begin_refuses_a_rate_and_changes_nothing(void)
 {
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = g_words, .val = 0x5A, .bytes = sizeof g_words);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = g_words, .val = 0x5A, .bytes = EMBED_SIZEOF(g_words));
     TEST_ASSERT_FALSE(sha3.begin(WORK, 0u, IDEMIP_SHAKE_DOMAIN));
     TEST_ASSERT_FALSE(sha3.begin(WORK, IDEMIP_SHA3_STATE_BYTES, IDEMIP_SHAKE_DOMAIN));
     TEST_ASSERT_FALSE(sha3.begin(WORK, 135u, IDEMIP_SHAKE_DOMAIN));
@@ -251,7 +251,7 @@ void test_begin_refuses_a_rate_and_changes_nothing(void)
 // No output comes before the padding, and no octet goes in behind it. Neither refusal changes the output.
 void test_a_call_out_of_order_is_refused(void)
 {
-    const size_t len = unhex(K256_MSG[1], g_msg);
+    const embed_word len = unhex(K256_MSG[1], g_msg);
     TEST_ASSERT_TRUE(sha3.begin(WORK, IDEMIP_SHAKE256_RATE, IDEMIP_SHAKE_DOMAIN));
     TEST_ASSERT_FALSE(sha3.squeeze(WORK, g_got, 8u));
     TEST_ASSERT_TRUE(sha3.take(WORK, g_msg, len));

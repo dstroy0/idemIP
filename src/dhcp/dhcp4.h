@@ -326,7 +326,7 @@ EMBED_ENUM_BYTE(IdemIpDhcp4FqdnUpdate,
  *                                automatically use the same DUID for DHCPv4 and DHCPv6", and
  *                                "DHCPv4 clients that support more than one network interface SHOULD
  *                                use the same DUID on every interface." With
- *                                IDEMIP_ENABLE_DHCP4_CLIENT_ID set, bind refuses a NULL one.
+ *                                IDEMIP_ENABLE_DHCP4_CLIENT_ID set, bind refuses a EMBED_NULL one.
  * @var IdemIpDhcp4Cfg::iaid      the RFC 3315 sec 10 IAID ahead of the DUID. RFC 4361 sec 6.1:
  *                                "DHCPv4 clients that support more than one network interface SHOULD
  *                                use a different IAID on each interface."
@@ -373,18 +373,18 @@ EMBED_ENUM_BYTE(IdemIpDhcp4FqdnUpdate,
  */
 typedef struct
 {
-    const uint8_t *chaddr;
-    const uint8_t *duid;
-    const uint8_t *fqdn;
-    const uint8_t *vendor_class;
-    uint32_t lease_s;
-    uint32_t iaid;
-    uint16_t duid_len;
-    uint16_t fqdn_len;
-    uint8_t netif;
-    uint8_t htype;
-    uint8_t hlen;
-    uint8_t vendor_class_len;
+    const embed_u8 *chaddr;
+    const embed_u8 *duid;
+    const embed_u8 *fqdn;
+    const embed_u8 *vendor_class;
+    embed_u32 lease_s;
+    embed_u32 iaid;
+    embed_u16 duid_len;
+    embed_u16 fqdn_len;
+    embed_u8 netif;
+    embed_u8 htype;
+    embed_u8 hlen;
+    embed_u8 vendor_class_len;
     embed_bool broadcast;
     embed_bool v6only;
     embed_bool rapid_commit;
@@ -409,9 +409,9 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t xid;
-    uint32_t now_ms;
-    uint32_t rand;
+    embed_u32 xid;
+    embed_u32 now_ms;
+    embed_u32 rand;
 } Dhcp4StartArgs;
 
 /**
@@ -427,10 +427,10 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *msg;
-    size_t len;
-    uint32_t src;
-    uint32_t rand;
+    const embed_u8 *msg;
+    embed_word len;
+    embed_u32 src;
+    embed_u32 rand;
     embed_bool unicast;
 } Dhcp4InputArgs;
 
@@ -442,8 +442,8 @@ typedef struct
  */
 typedef struct
 {
-    uint8_t *out;
-    size_t cap;
+    embed_u8 *out;
+    embed_word cap;
 } Dhcp4BuildArgs;
 
 /**
@@ -454,8 +454,8 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t now_ms;
-    uint32_t rand;
+    embed_u32 now_ms;
+    embed_u32 rand;
 } Dhcp4TickArgs;
 
 /**
@@ -471,9 +471,9 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t dest;
-    uint32_t mask;
-    uint32_t router;
+    embed_u32 dest;
+    embed_u32 mask;
+    embed_u32 router;
 } Dhcp4Route;
 
 /**
@@ -546,35 +546,35 @@ typedef struct
 
     IdemIpStatus status;
     IdemIpDhcp4State state;
-    uint8_t msg_type;
-    uint32_t xid;
-    uint32_t offered_ip;
-    uint32_t subnet_mask;
-    uint32_t router;
-    uint32_t server_id;
-    uint32_t lease_s;
-    uint32_t t1_s;
-    uint32_t t2_s;
-    uint32_t v6only_wait_s;
-    uint32_t until_ms;
-    uint32_t dns[IDEMIP_DHCP4_DNS_MAX];
-    uint32_t ntp[IDEMIP_DHCP4_NTP_MAX];
+    embed_u8 msg_type;
+    embed_u32 xid;
+    embed_u32 offered_ip;
+    embed_u32 subnet_mask;
+    embed_u32 router;
+    embed_u32 server_id;
+    embed_u32 lease_s;
+    embed_u32 t1_s;
+    embed_u32 t2_s;
+    embed_u32 v6only_wait_s;
+    embed_u32 until_ms;
+    embed_u32 dns[IDEMIP_DHCP4_DNS_MAX];
+    embed_u32 ntp[IDEMIP_DHCP4_NTP_MAX];
     Dhcp4Route routes[IDEMIP_DHCP4_ROUTE_MAX];
-    uint16_t dns_count;
-    uint16_t dns_total;
-    uint16_t ntp_count;
-    uint16_t ntp_total;
-    uint16_t route_count;
-    uint16_t route_total;
-    size_t len;
-    uint32_t dst;
-    uint16_t dst_port;
-    uint16_t src_port;
+    embed_u16 dns_count;
+    embed_u16 dns_total;
+    embed_u16 ntp_count;
+    embed_u16 ntp_total;
+    embed_u16 route_count;
+    embed_u16 route_total;
+    embed_word len;
+    embed_u32 dst;
+    embed_u16 dst_port;
+    embed_u16 src_port;
 #if IDEMIP_ENABLE_DHCP4_FQDN
-    uint16_t fqdn_len;
-    uint16_t fqdn_total;
-    uint8_t fqdn_flags;
-    uint8_t fqdn[IDEMIP_DHCP4_FQDN_MAX];
+    embed_u16 fqdn_len;
+    embed_u16 fqdn_total;
+    embed_u8 fqdn_flags;
+    embed_u8 fqdn[IDEMIP_DHCP4_FQDN_MAX];
 #endif
 } Dhcp4Io;
 
@@ -586,7 +586,7 @@ typedef struct
 // IDEMIP_DHCP4_CTX_BYTES octets this unit keeps, there being no table.
 
 #define IDEMIP_DHCP4_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_DHCP4_OFF_CTX IDEMIP_ROUND_UP(IDEMIP_DHCP4_OFF_IO + sizeof(Dhcp4Io), IDEMIP_ALIGN)
+#define IDEMIP_DHCP4_OFF_CTX IDEMIP_ROUND_UP(IDEMIP_DHCP4_OFF_IO + EMBED_SIZEOF(Dhcp4Io), IDEMIP_ALIGN)
 
 /** @brief The operand block, at its offset in the caller's borrow. */
 #define IDEMIP_DHCP4_IO(w) ((Dhcp4Io *)(void *)((w) + IDEMIP_DHCP4_OFF_IO))
@@ -649,33 +649,33 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const bind)(uint8_t *work);
-    void (*const start)(uint8_t *work);
-    void (*const stop)(uint8_t *work);
-    void (*const input)(uint8_t *work);
-    void (*const build)(uint8_t *work);
-    void (*const tick)(uint8_t *work);
-    void (*const wait)(uint8_t *work);
-    void (*const release)(uint8_t *work);
-    void (*const decline)(uint8_t *work);
-    void (*const inform)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const bind)(embed_u8 *work);
+    void (*const start)(embed_u8 *work);
+    void (*const stop)(embed_u8 *work);
+    void (*const input)(embed_u8 *work);
+    void (*const build)(embed_u8 *work);
+    void (*const tick)(embed_u8 *work);
+    void (*const wait)(embed_u8 *work);
+    void (*const release)(embed_u8 *work);
+    void (*const decline)(embed_u8 *work);
+    void (*const inform)(embed_u8 *work);
 } Dhcp4Ns;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
 // entry reads is an operand in the block at offset zero, or a region of the borrow
 // at a fixed offset.
-void idemip_dhcp4_clear(uint8_t *work);
-void idemip_dhcp4_bind(uint8_t *work);
-void idemip_dhcp4_start(uint8_t *work);
-void idemip_dhcp4_stop(uint8_t *work);
-void idemip_dhcp4_input(uint8_t *work);
-void idemip_dhcp4_build(uint8_t *work);
-void idemip_dhcp4_tick(uint8_t *work);
-void idemip_dhcp4_wait(uint8_t *work);
-void idemip_dhcp4_release(uint8_t *work);
-void idemip_dhcp4_decline(uint8_t *work);
-void idemip_dhcp4_inform(uint8_t *work);
+void idemip_dhcp4_clear(embed_u8 *work);
+void idemip_dhcp4_bind(embed_u8 *work);
+void idemip_dhcp4_start(embed_u8 *work);
+void idemip_dhcp4_stop(embed_u8 *work);
+void idemip_dhcp4_input(embed_u8 *work);
+void idemip_dhcp4_build(embed_u8 *work);
+void idemip_dhcp4_tick(embed_u8 *work);
+void idemip_dhcp4_wait(embed_u8 *work);
+void idemip_dhcp4_release(embed_u8 *work);
+void idemip_dhcp4_decline(embed_u8 *work);
+void idemip_dhcp4_inform(embed_u8 *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.

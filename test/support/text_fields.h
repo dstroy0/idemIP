@@ -17,21 +17,21 @@
 #include "numeros_scribo/numeros_scribo.h"
 
 /** @brief The text of a string literal, which takes no value. */
-#define TEXT_LIT(text_) {MMGR_FK_LIT, 0u, (uint16_t)(sizeof(text_) - 1u), (text_)}
+#define TEXT_LIT(text_) {MMGR_FK_LIT, 0u, (embed_u16)(EMBED_SIZEOF((text_)) - 1u), (text_)}
 
 /** @brief A number of 64 bits in base 16, with @p digits_ digits or more. */
-#define TEXT_HEX(digits_) {MMGR_FK_HEX, (digits_), 0u, NULL}
+#define TEXT_HEX(digits_) {MMGR_FK_HEX, (digits_), 0u, EMBED_NULL}
 
 /** @brief A double with @p decimals_ digits after its point. */
-#define TEXT_FIX(decimals_) {MMGR_FK_FIX, (decimals_), 0u, NULL}
+#define TEXT_FIX(decimals_) {MMGR_FK_FIX, (decimals_), 0u, EMBED_NULL}
 
 /** @brief The fields of one line, with the field that ends them. */
 #define TEXT_SPEC(...) ((const mmgr_field[]){__VA_ARGS__, MMGR_END})
 
 /** @brief Build a line in the array @p line_ from TEXT_SPEC fields and their MMGR_V values. */
 #define TEXT_BUILD(line_, spec_, ...)                                                                                  \
-    EMBED_CALL(numer.build, NumerosCfg, .out = (line_), .cap = sizeof(line_), .spec = (spec_),                         \
-               .vals = (const mmgr_fval[]){__VA_ARGS__},                                                               \
-               .nvals = sizeof((const mmgr_fval[]){__VA_ARGS__}) / sizeof(mmgr_fval))
+    (embed_word) EMBED_CALL(numer.build, NumerosCfg, .out = (line_), .cap = EMBED_SIZEOF(line_), .spec = (spec_),      \
+                            .vals = (const mmgr_fval[]){__VA_ARGS__},                                                  \
+                            .nvals = EMBED_SIZEOF(((const mmgr_fval[]){__VA_ARGS__})) / EMBED_SIZEOF(mmgr_fval))
 
 #endif // IDEMIP_TEST_SUPPORT_TEXT_FIELDS_H

@@ -49,15 +49,15 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    embed_bool (*key)(uint8_t *work, const uint8_t *key, const uint8_t *nonce, size_t nonce_len);
-    embed_bool (*crypt)(uint8_t *work, uint64_t counter, const uint8_t *in, uint8_t *out, size_t len);
+    embed_bool (*key)(embed_u8 *work, const embed_u8 *key, const embed_u8 *nonce, embed_word nonce_len);
+    embed_bool (*crypt)(embed_u8 *work, embed_u64 counter, const embed_u8 *in, embed_u8 *out, embed_word len);
 } Chacha20Ns;
 EMBED_TABLE_LAYOUT(Chacha20Ns, key, crypt);
 
 /** @name The entries the table points at.
  *  @{ */
-embed_bool idemip_chacha20_key(uint8_t *work, const uint8_t *key, const uint8_t *nonce, size_t nonce_len);
-embed_bool idemip_chacha20_crypt(uint8_t *work, uint64_t counter, const uint8_t *in, uint8_t *out, size_t len);
+embed_bool idemip_chacha20_key(embed_u8 *work, const embed_u8 *key, const embed_u8 *nonce, embed_word nonce_len);
+embed_bool idemip_chacha20_crypt(embed_u8 *work, embed_u64 counter, const embed_u8 *in, embed_u8 *out, embed_word len);
 /** @} */
 
 EMBED_TABLE_STORAGE Chacha20Ns chacha20 EMBED_UNUSED = {

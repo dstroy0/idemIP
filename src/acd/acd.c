@@ -28,28 +28,28 @@ EMBED_BEGIN_DECLS
 // whether one has been recorded, since millisecond zero is a valid clock reading.
 typedef struct
 {
-    uint32_t ready;
-    uint32_t ipaddr;
-    uint32_t deadline_ms;
-    uint32_t last_defend_ms;
-    uint32_t next_claim_ms;
-    const uint8_t *mac;
+    embed_u32 ready;
+    embed_u32 ipaddr;
+    embed_u32 deadline_ms;
+    embed_u32 last_defend_ms;
+    embed_u32 next_claim_ms;
+    const embed_u8 *mac;
     IdemIpAcdState state;
     IdemIpAcdDefense defense;
-    uint8_t sent;
-    uint8_t conflicts;
+    embed_u8 sent;
+    embed_u8 conflicts;
     embed_bool defended;
-    uint8_t reserved[3];
+    embed_u8 reserved[3];
 } AcdCtx;
 
 // Where this unit's context sits, as a compile-time fact: on the alignment, and inside what
 // holds it. common.h's IDEMIP_ASSERT_REGION states both.
-IDEMIP_ASSERT_REGION(IDEMIP_ACD_OFF_CTX, sizeof(AcdCtx), IDEMIP_ACD_OFF_END, "acd's context");
+IDEMIP_ASSERT_REGION(IDEMIP_ACD_OFF_CTX, EMBED_SIZEOF(AcdCtx), IDEMIP_ACD_OFF_END, "acd's context");
 
 // The caller's borrow, split: the operand block, then the context. acd.h publishes the offsets; these
 // two asserts prove the span covers them before anything runs. The first keeps the context inside the
 // region IDEMIP_ACD_CTX_BYTES names, the second the whole map inside the borrow.
-EMBED_STATIC_ASSERT(IDEMIP_ACD_OFF_CTX + sizeof(AcdCtx) <= IDEMIP_ACD_OFF_END,
+EMBED_STATIC_ASSERT(IDEMIP_ACD_OFF_CTX + EMBED_SIZEOF(AcdCtx) <= IDEMIP_ACD_OFF_END,
                     "IDEMIP_ACD_CTX_BYTES is short of the operand block and the context - raise it in idemip_config.h");
 EMBED_STATIC_ASSERT(IDEMIP_ACD_OFF_END <= IDEMIP_ACD_BORROW,
                     "IDEMIP_ACD_BORROW is short of the map - raise IDEMIP_ACD_CTX_BYTES in idemip_config.h");
@@ -75,13 +75,13 @@ EMBED_STATIC_ASSERT(IDEMIP_ACD_ANNOUNCE_NUM >= 1u,
 #define ACD_CTX(w) ((AcdCtx *)(void *)((w) + IDEMIP_ACD_OFF_CTX))
 
 // Octets the context spans, which is what clear zeroes.
-#define ACD_STATE_BYTES ((size_t)IDEMIP_ACD_OFF_END - (size_t)IDEMIP_ACD_OFF_CTX)
+#define ACD_STATE_BYTES ((embed_word)IDEMIP_ACD_OFF_END - (embed_word)IDEMIP_ACD_OFF_CTX)
 
 // The counter saturates here rather than wrapping back under MAX_CONFLICTS.
 #define ACD_CONFLICTS_MAX 0xFFu
 
 // A borrow clear has not run on holds no mark, so every entry but clear refuses it.
-static embed_bool acd_ready(uint8_t *work)
+static embed_bool acd_ready(embed_u8 *work)
 {
     return (embed_bool)(ACD_CTX(work)->ready == ACD_READY);
 }
@@ -91,7 +91,7 @@ static embed_bool acd_ready(uint8_t *work)
 // True once @p now has reached @p deadline. The difference is taken in 32 unsigned bits and read as a
 // span below half the range, so a deadline the millisecond clock has passed stays passed across its
 // wrap at 2^32.
-static embed_bool acd_due(uint32_t now, uint32_t deadline)
+static embed_bool acd_due(embed_u32 now, embed_u32 deadline)
 {
     return (embed_bool)((now - deadline) < 0x80000000u);
 }
@@ -100,15 +100,15 @@ static embed_bool acd_due(uint32_t now, uint32_t deadline)
 // seconds" and spaces each later probe "randomly and uniformly, PROBE_MIN to PROBE_MAX seconds apart".
 // The low 16 bits scale by span + 1 and shift back, so the result covers 0 through span and no divide
 // runs.
-static uint32_t acd_draw(uint32_t rand, uint32_t range)
+static embed_u32 acd_draw(embed_u32 rand, embed_u32 range)
 {
-    return (uint32_t)(((rand & 0xFFFFu) * (range + 1u)) >> 16);
+    return (embed_u32)(((rand & 0xFFFFu) * (range + 1u)) >> 16);
 }
 
 // --- the machine -----------------------------------------------------------
 
 // The context, into the result members of the operand block.
-static void acd_publish(uint8_t *work)
+static void acd_publish(embed_u8 *work)
 {
     AcdIo *io = ACD_IO(work);
     const AcdCtx *ctx = ACD_CTX(work);
@@ -141,7 +141,7 @@ static void acd_clear_results(AcdIo *io)
 // RFC 5227 sec 2.1.1: "if the host experiences MAX_CONFLICTS or more address conflicts on a given interface, then the
 // host MUST limit the rate at which it probes for new addresses on this interface to no more than one attempted new
 // address per RATE_LIMIT_INTERVAL."
-static void acd_count_conflict(AcdCtx *ctx, uint32_t now_ms)
+static void acd_count_conflict(AcdCtx *ctx, embed_u32 now_ms)
 {
     if (ctx->conflicts < ACD_CONFLICTS_MAX)
     {
@@ -156,7 +156,7 @@ static void acd_count_conflict(AcdCtx *ctx, uint32_t now_ms)
 // sec 2.4: "immediately cease using this address and signal an error to the configuring agent". The
 // address leaves the machine and abandon carries the signal. sec 2.1.1 holds the next attempt for
 // RATE_LIMIT_INTERVAL once MAX_CONFLICTS conflicts stand on the interface.
-static void acd_abandon(uint8_t *work, uint32_t now_ms)
+static void acd_abandon(embed_u8 *work, embed_u32 now_ms)
 {
     AcdCtx *ctx = ACD_CTX(work);
     acd_count_conflict(ctx, now_ms);
@@ -186,7 +186,7 @@ static void acd_abandon(uint8_t *work, uint32_t now_ms)
 // configuring agent as above."
 // RFC 3927 sec 2.2.1: "then the host MUST similarly treat this as an address conflict and select a new address as
 // above."
-static embed_bool acd_probe_conflict(const AcdCtx *ctx, const uint8_t *packet)
+static embed_bool acd_probe_conflict(const AcdCtx *ctx, const embed_u8 *packet)
 {
     if (idemip_arp_spa(packet) == ctx->ipaddr)
     {
@@ -209,7 +209,7 @@ static embed_bool acd_probe_conflict(const AcdCtx *ctx, const uint8_t *packet)
 // RFC 3927 sec 2.5: "A host MUST respond to a conflicting ARP packet as described in either (a) or (b) below:"
 // RFC 3927 sec 2.5: "A host MUST respond to conflicting ARP packets as described in either (a) or (b) above."
 // RFC 3927 sec 2.5: "A host MUST NOT ignore conflicting ARP packets."
-static embed_bool acd_ongoing_conflict(const AcdCtx *ctx, const uint8_t *packet)
+static embed_bool acd_ongoing_conflict(const AcdCtx *ctx, const embed_u8 *packet)
 {
     return (embed_bool)(idemip_arp_spa(packet) == ctx->ipaddr &&
                         !idemip_bytes_eq(idemip_arp_sha(packet), ctx->mac, IDEMIP_ARP_HLN_ETHERNET));
@@ -228,7 +228,7 @@ static embed_bool acd_ongoing_conflict(const AcdCtx *ctx, const uint8_t *packet)
 // single ARP Announcement, giving its own IP and hardware addresses."
 // RFC 3927 sec 2.5: "then the host MUST immediately cease using this address and configure a new IPv4 Link-Local
 // address as described above."
-static void acd_defend(uint8_t *work, uint32_t now_ms)
+static void acd_defend(embed_u8 *work, embed_u32 now_ms)
 {
     AcdIo *io = ACD_IO(work);
     AcdCtx *ctx = ACD_CTX(work);
@@ -240,7 +240,7 @@ static void acd_defend(uint8_t *work, uint32_t now_ms)
     }
 
     embed_bool recent =
-        (embed_bool)(ctx->defended && (now_ms - ctx->last_defend_ms) < (uint32_t)IDEMIP_ACD_DEFEND_INTERVAL_MS);
+        (embed_bool)(ctx->defended && (now_ms - ctx->last_defend_ms) < (embed_u32)IDEMIP_ACD_DEFEND_INTERVAL_MS);
     if (recent)
     {
         if (ctx->defense == IDEMIP_ACD_DEFEND_ONCE)
@@ -262,12 +262,12 @@ static void acd_defend(uint8_t *work, uint32_t now_ms)
 // One received ARP packet, against sec 2.1.1's probe tests while the address is being claimed and
 // sec 2.4's ongoing test once it is in use. sec 2.3 puts the address in use "immediately after sending
 // the first of the two ARP Announcements", so ANNOUNCING takes the sec 2.4 test.
-static void acd_receive(uint8_t *work)
+static void acd_receive(embed_u8 *work)
 {
     AcdIo *io = ACD_IO(work);
     const AcdCtx *ctx = ACD_CTX(work);
-    const uint8_t *packet = io->arp_in_args.packet;
-    uint32_t now_ms = io->arp_in_args.now_ms;
+    const embed_u8 *packet = io->arp_in_args.packet;
+    embed_u32 now_ms = io->arp_in_args.now_ms;
 
     // sec 1.1 reads 'sender IP address' and 'target IP address' as RFC 826's ar$spa and ar$tpa holding
     // an IPv4 address, so any other ar$hrd, ar$pro, ar$hln or ar$pln pair carries neither field.
@@ -308,7 +308,7 @@ static void acd_receive(uint8_t *work)
 
 // sec 2.1.1: PROBE_NUM probe packets, "each of these probe packets spaced randomly and uniformly,
 // PROBE_MIN to PROBE_MAX seconds apart", then ANNOUNCE_WAIT after the last one.
-static void acd_send_probe(uint8_t *work, uint32_t now_ms, uint32_t rand)
+static void acd_send_probe(embed_u8 *work, embed_u32 now_ms, embed_u32 rand)
 {
     AcdIo *io = ACD_IO(work);
     AcdCtx *ctx = ACD_CTX(work);
@@ -331,7 +331,7 @@ static void acd_send_probe(uint8_t *work, uint32_t now_ms, uint32_t rand)
 //
 // RFC 3927 sec 2.4: "the host MUST then announce its claimed address by broadcasting ANNOUNCE_NUM ARP announcements,
 // spaced ANNOUNCE_INTERVAL seconds apart."
-static void acd_send_announce(uint8_t *work, uint32_t now_ms)
+static void acd_send_announce(embed_u8 *work, embed_u32 now_ms)
 {
     AcdIo *io = ACD_IO(work);
     AcdCtx *ctx = ACD_CTX(work);
@@ -354,11 +354,11 @@ static void acd_send_announce(uint8_t *work, uint32_t now_ms)
 // A deadline still ahead reports BUSY, since the same call on a later tick fires it. OFF holds no
 // address and ONGOING waits on a packet rather than a clock, so neither carries a deadline and both
 // report OK with nothing due.
-static void acd_fire(uint8_t *work)
+static void acd_fire(embed_u8 *work)
 {
     AcdIo *io = ACD_IO(work);
     AcdCtx *ctx = ACD_CTX(work);
-    uint32_t now_ms = io->tick_args.now_ms;
+    embed_u32 now_ms = io->tick_args.now_ms;
 
     switch (ctx->state)
     {
@@ -402,7 +402,7 @@ static void acd_fire(uint8_t *work)
 // The conflict count is not reset here. sec 2.1.1 counts "MAX_CONFLICTS or more address conflicts on a
 // given interface" and applies the limit "not only to conflicts experienced during the initial probing
 // phase, but also to conflicts experienced later", so only clear takes the count back to zero.
-static void acd_claim(uint8_t *work)
+static void acd_claim(embed_u8 *work)
 {
     AcdIo *io = ACD_IO(work);
     AcdCtx *ctx = ACD_CTX(work);
@@ -442,7 +442,7 @@ static void acd_claim(uint8_t *work)
 //
 // A standing RATE_LIMIT holds no address, so the state and its deadline are left as they stand and the
 // interval runs out under a tick.
-static void acd_cease(uint8_t *work)
+static void acd_cease(embed_u8 *work)
 {
     AcdIo *io = ACD_IO(work);
     AcdCtx *ctx = ACD_CTX(work);
@@ -463,7 +463,7 @@ static void acd_cease(uint8_t *work)
 
 // The context, zeroed, then the mark. A zeroed context is IDEMIP_ACD_STATE_OFF with no address in it.
 // The operand block is the caller's and is left as it stands.
-void idemip_acd_clear(uint8_t *work)
+void idemip_acd_clear(embed_u8 *work)
 {
     if (!work)
     {
@@ -474,7 +474,7 @@ void idemip_acd_clear(uint8_t *work)
     ACD_IO(work)->status = IDEMIP_OK;
 }
 
-void idemip_acd_start(uint8_t *work)
+void idemip_acd_start(embed_u8 *work)
 {
     if (!work)
     {
@@ -483,7 +483,7 @@ void idemip_acd_start(uint8_t *work)
     AcdIo *io = ACD_IO(work);
     io->status = IDEMIP_ERR;
     acd_clear_results(io);
-    if (!acd_ready(work) || io->start_args.mac == NULL || io->start_args.ipaddr == 0u ||
+    if (!acd_ready(work) || io->start_args.mac == EMBED_NULL || io->start_args.ipaddr == 0u ||
         io->start_args.defense > IDEMIP_ACD_DEFEND_ALWAYS)
     {
         return;
@@ -491,7 +491,7 @@ void idemip_acd_start(uint8_t *work)
     acd_claim(work);
 }
 
-void idemip_acd_stop(uint8_t *work)
+void idemip_acd_stop(embed_u8 *work)
 {
     if (!work)
     {
@@ -507,7 +507,7 @@ void idemip_acd_stop(uint8_t *work)
     acd_cease(work);
 }
 
-void idemip_acd_arp_in(uint8_t *work)
+void idemip_acd_arp_in(embed_u8 *work)
 {
     if (!work)
     {
@@ -516,14 +516,14 @@ void idemip_acd_arp_in(uint8_t *work)
     AcdIo *io = ACD_IO(work);
     io->status = IDEMIP_ERR;
     acd_clear_results(io);
-    if (!acd_ready(work) || io->arp_in_args.packet == NULL)
+    if (!acd_ready(work) || io->arp_in_args.packet == EMBED_NULL)
     {
         return;
     }
     acd_receive(work);
 }
 
-void idemip_acd_tick(uint8_t *work)
+void idemip_acd_tick(embed_u8 *work)
 {
     if (!work)
     {

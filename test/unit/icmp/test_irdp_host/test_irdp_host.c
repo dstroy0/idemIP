@@ -17,7 +17,7 @@
 #include <unity.h>
 
 #define CANARY 0x5Au
-#define WORK_BYTES ((size_t)(IDEMIP_IRDP_HOST_BORROW + 16u))
+#define WORK_BYTES ((embed_word)(IDEMIP_IRDP_HOST_BORROW + 16u))
 #define IO IDEMIP_IRDP_HOST_IO(work)
 #define NEVER IDEMIP_IRDP_NOT_DEFAULT
 #define PLACES IDEMIP_IRDP_HOST_ROUTERS
@@ -30,24 +30,24 @@
 
 typedef struct
 {
-    uint32_t addr;
-    int32_t preference;
+    embed_u32 addr;
+    embed_i32 preference;
 } Entry;
 
-static uint8_t *work;
-static uint8_t g_msg[8u + (4u * 255u)];
-static size_t g_len;
-static uint8_t g_out[16];
+static embed_u8 *work;
+static embed_u8 g_msg[8u + (4u * 255u)];
+static embed_word g_len;
+static embed_u8 g_out[16];
 static IrdpHostAddress g_addrs[2];
 static IrdpHostCfg g_cfg;
 
-static IdemIpStatus call(void (*entry)(uint8_t *))
+static IdemIpStatus call(void (*entry)(embed_u8 *))
 {
     entry(work);
     return IO->status;
 }
 
-static IdemIpStatus at_time(void (*entry)(uint8_t *), uint32_t now_ms, uint32_t rand)
+static IdemIpStatus at_time(void (*entry)(embed_u8 *), embed_u32 now_ms, embed_u32 rand)
 {
     IO->time_args = (IrdpHostTimeArgs){.now_ms = now_ms, .rand = rand};
     return call(entry);
@@ -68,7 +68,7 @@ void setUp(void)
 
 void tearDown(void)
 {
-    for (size_t i = IDEMIP_IRDP_HOST_BORROW; i < WORK_BYTES; i++)
+    for (embed_word i = IDEMIP_IRDP_HOST_BORROW; i < WORK_BYTES; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, work[i], "a write landed past IDEMIP_IRDP_HOST_BORROW");
     }
@@ -84,43 +84,43 @@ static void checksum(void)
 }
 
 // A Router Advertisement with each entry @p words long.
-static void advert_of(const Entry *entries, uint8_t count, uint8_t words, uint16_t lifetime)
+static void advert_of(const Entry *entries, embed_u8 count, embed_u8 words, embed_u16 lifetime)
 {
-    mmgr_buf_zero(g_msg, sizeof g_msg);
+    mmgr_buf_zero(g_msg, EMBED_SIZEOF(g_msg));
     g_msg[0] = 9u;
     g_msg[4] = count;
     g_msg[5] = words;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + 6u, .val = lifetime, .width = MMGR_ENDIAN_16);
-    for (size_t i = 0u; i < count; i++)
+    for (embed_word i = 0u; i < count; i++)
     {
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + 8u + (i * words * 4u), .val = entries[i].addr,
                    .width = MMGR_ENDIAN_32);
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + 12u + (i * words * 4u),
-                   .val = (uint32_t)entries[i].preference, .width = MMGR_ENDIAN_32);
+                   .val = (embed_u32)entries[i].preference, .width = MMGR_ENDIAN_32);
     }
-    g_len = 8u + ((size_t)count * words * 4u);
+    g_len = (embed_word)((embed_word)8u + ((embed_word)count * words * 4u));
     checksum();
 }
 
-static IdemIpStatus receive(uint32_t now)
+static IdemIpStatus receive(embed_u32 now)
 {
     IO->receive_args = (IrdpHostReceiveArgs){.msg = g_msg, .len = g_len};
     return at_time(IrdpHost.receive, now, 0u);
 }
 
-static void learn(uint32_t addr, int32_t preference, uint16_t lifetime, uint32_t now)
+static void learn(embed_u32 addr, embed_i32 preference, embed_u16 lifetime, embed_u32 now)
 {
     advert_of(&(Entry){.addr = addr, .preference = preference}, 1u, 2u, lifetime);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, receive(now));
 }
 
-static IdemIpStatus configure(uint32_t addr, int32_t preference)
+static IdemIpStatus configure(embed_u32 addr, embed_i32 preference)
 {
     IO->router_args = (IrdpHostRouterArgs){.addr = addr, .preference = preference};
     return call(IrdpHost.configure);
 }
 
-static void expect_change(uint32_t router, embed_bool gone, uint8_t rank)
+static void expect_change(embed_u32 router, embed_bool gone, embed_u8 rank)
 {
     TEST_ASSERT_TRUE(IO->changed);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, call(IrdpHost.change));
@@ -135,7 +135,7 @@ static void expect_no_change(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, call(IrdpHost.change));
 }
 
-static uint32_t until(uint32_t now_ms)
+static embed_u32 until(embed_u32 now_ms)
 {
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(IrdpHost.wait, now_ms, 0u));
     return IO->until_ms;
@@ -147,17 +147,17 @@ static uint32_t until(uint32_t now_ms)
 // to be configured by system management;"
 void test_an_entry_needs_a_borrow_with_a_bind(void)
 {
-    void (*const entries[])(uint8_t *) = {IrdpHost.renumber,  IrdpHost.wait,   IrdpHost.start,   IrdpHost.stop,
-                                          IrdpHost.configure, IrdpHost.forget, IrdpHost.receive, IrdpHost.tick,
-                                          IrdpHost.build,     IrdpHost.change};
-    IrdpHost.bind(NULL);
-    IO->bind_args.cfg = NULL;
+    void (*const entries[])(embed_u8 *) = {IrdpHost.renumber,  IrdpHost.wait,   IrdpHost.start,   IrdpHost.stop,
+                                           IrdpHost.configure, IrdpHost.forget, IrdpHost.receive, IrdpHost.tick,
+                                           IrdpHost.build,     IrdpHost.change};
+    IrdpHost.bind(EMBED_NULL);
+    IO->bind_args.cfg = EMBED_NULL;
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, call(IrdpHost.bind));
-    IO->bind_args.cfg = &(IrdpHostCfg){.addresses = NULL, .count = 1u};
+    IO->bind_args.cfg = &(IrdpHostCfg){.addresses = EMBED_NULL, .count = 1u};
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, call(IrdpHost.bind));
-    for (size_t i = 0u; i < sizeof entries / sizeof entries[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(entries) / EMBED_SIZEOF(entries[0]); i++)
     {
-        entries[i](NULL);
+        entries[i](EMBED_NULL);
         IO->status = IDEMIP_OK;
         TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, call(entries[i]));
     }
@@ -175,23 +175,23 @@ void test_three_solicitations_go_out(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(IrdpHost.start, 0xFFFFFF00u, 0xFFFFFFFFu));
     TEST_ASSERT_EQUAL_UINT32(744u, IO->next_ms);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, at_time(IrdpHost.tick, 743u, 0u));
-    IO->build_args = (IrdpHostBuildArgs){.out = g_out, .cap = sizeof g_out};
+    IO->build_args = (IrdpHostBuildArgs){.out = g_out, .cap = EMBED_SIZEOF(g_out)};
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, call(IrdpHost.build), "none is due");
-    uint32_t now = 744u;
-    for (uint8_t left = 3u; left != 0u; left--)
+    embed_u32 now = 744u;
+    for (embed_u8 left = 3u; left != 0u; left--)
     {
         TEST_ASSERT_EQUAL_UINT8(left, IO->left);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(IrdpHost.tick, now, 0u));
         TEST_ASSERT_TRUE(IO->owed);
         IO->build_args = (IrdpHostBuildArgs){.out = g_out, .cap = 7u};
         TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, call(IrdpHost.build));
-        IO->build_args = (IrdpHostBuildArgs){.out = NULL, .cap = 8u};
+        IO->build_args = (IrdpHostBuildArgs){.out = EMBED_NULL, .cap = 8u};
         TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, call(IrdpHost.build));
         IO->build_args = (IrdpHostBuildArgs){.out = g_out, .cap = 8u};
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, call(IrdpHost.build));
-        static const uint8_t want[8] = {10u, 0u, 0xF5u, 0xFFu, 0u, 0u, 0u, 0u};
+        static const embed_u8 want[8] = {10u, 0u, 0xF5u, 0xFFu, 0u, 0u, 0u, 0u};
         TEST_ASSERT_EQUAL_HEX8_ARRAY(want, g_out, 8u);
-        TEST_ASSERT_EQUAL_size_t(8u, IO->len);
+        TEST_ASSERT_EQUAL_UINT(8u, IO->len);
         TEST_ASSERT_EQUAL_HEX32(0xE0000002u, IO->dst);
         TEST_ASSERT_FALSE(IO->owed);
         TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, at_time(IrdpHost.tick, now + 2999u, 0u));
@@ -249,13 +249,13 @@ void test_an_advertisement_that_is_not_valid_is_discarded(void)
     advert_of(two, 2u, 1u, 1800u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, receive(0u), "Addr Entry Size");
     advert_of(two, 2u, 2u, 1800u);
-    g_len -= 1u;
+    g_len = (embed_word)(g_len - 1u);
     checksum();
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, receive(0u), "the ICMP length");
     g_len = 7u;
     checksum();
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, receive(0u), "no room for the first eight octets");
-    IO->receive_args.msg = NULL;
+    IO->receive_args.msg = EMBED_NULL;
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, call(IrdpHost.receive));
     expect_no_change();
 
@@ -362,20 +362,20 @@ void test_a_router_can_leave_the_list(void)
 // sec 5.3: "the host should discard those addresses with lower preference levels in favor of those with higher levels."
 void test_a_full_list_keeps_the_better_routers(void)
 {
-    for (uint32_t k = 0u; k < PLACES; k++)
+    for (embed_u32 k = 0u; k < PLACES; k++)
     {
-        learn(NET + 1u + k, (int32_t)k, 1800u, 0u);
+        learn(NET + 1u + k, (embed_i32)k, 1800u, 0u);
     }
-    for (uint32_t k = 0u; k < PLACES; k++)
+    for (embed_u32 k = 0u; k < PLACES; k++)
     {
-        expect_change(NET + 1u + k, EMBED_FALSE, (uint8_t)(PLACES - 1u - k));
+        expect_change(NET + 1u + k, EMBED_FALSE, (embed_u8)(PLACES - 1u - k));
     }
     learn(NET + 100u, 0, 1800u, 0u);
     expect_no_change();
     learn(NET + 100u, 1, 1800u, 0u);
     expect_change(NET + 1u, EMBED_TRUE, 0u);
-    expect_change(NET + 100u, EMBED_FALSE, (uint8_t)(PLACES - 2u));
-    expect_change(NET + 2u, EMBED_FALSE, (uint8_t)(PLACES - 1u));
+    expect_change(NET + 100u, EMBED_FALSE, (embed_u8)(PLACES - 2u));
+    expect_change(NET + 2u, EMBED_FALSE, (embed_u8)(PLACES - 1u));
     expect_no_change();
     // The first one comes back in the place of another before the caller looked. The removal comes in front of the row.
     learn(NET + 1u, 500, 1800u, 0u);
@@ -424,20 +424,20 @@ void test_a_configured_router_keeps_its_values(void)
 // A configured router takes the place of the worst one that came by an advertisement, and of no configured one.
 void test_a_configured_router_comes_in_front_of_the_others(void)
 {
-    for (uint32_t k = 0u; k < PLACES; k++)
+    for (embed_u32 k = 0u; k < PLACES; k++)
     {
         learn(NET + 1u + k, 100, 1800u, 0u);
     }
-    for (uint32_t k = 0u; k < PLACES; k++)
+    for (embed_u32 k = 0u; k < PLACES; k++)
     {
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, configure(NET + 50u + k, -1));
     }
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, configure(NET + 90u, 100));
     learn(NET + 1u, 100, 1800u, 0u);
-    for (uint32_t k = 0u; k < PLACES; k++)
+    for (embed_u32 k = 0u; k < PLACES; k++)
     {
         // The last place of equal routers is the worst one, so the list filled from there.
-        expect_change(NET + 50u + (PLACES - 1u - k), EMBED_FALSE, (uint8_t)k);
+        expect_change(NET + 50u + (PLACES - 1u - k), EMBED_FALSE, (embed_u8)k);
     }
     expect_no_change();
 }
@@ -451,7 +451,7 @@ void test_the_wait_ends_at_each_step(void)
     TEST_ASSERT_EQUAL_UINT32(0u, until(6000u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(IrdpHost.tick, 6000u, 0u));
     TEST_ASSERT_EQUAL_UINT32(0u, until(6000u));
-    IO->build_args = (IrdpHostBuildArgs){.out = g_out, .cap = sizeof g_out};
+    IO->build_args = (IrdpHostBuildArgs){.out = g_out, .cap = EMBED_SIZEOF(g_out)};
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, call(IrdpHost.build));
     TEST_ASSERT_EQUAL_UINT32(3000u, until(6000u));
     // A change, and then the end of the Lifetime that is the first one. A configured router has none.
@@ -476,7 +476,7 @@ void test_the_wait_ends_at_each_step(void)
 void test_a_router_goes_with_the_address_that_it_is_a_neighbor_of(void)
 {
     g_cfg.count = 2u;
-    const uint32_t other = g_addrs[1].addr ^ 1u;
+    const embed_u32 other = g_addrs[1].addr ^ 1u;
     learn(NET + 1u, 5, 1800u, 0u);
     learn(other, 4, 1800u, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, configure(NET + 3u, 1));
@@ -500,12 +500,12 @@ void test_a_router_goes_with_the_address_that_it_is_a_neighbor_of(void)
 // RFC 1256 sec 2: "it is expected to choose from those router addresses that have the highest preference level"
 void test_the_list_goes_to_the_routing_table(void)
 {
-    static uint8_t *routes;
+    static embed_u8 *routes;
     idemip_test_borrow(&routes, IDEMIP_IP4_ROUTE_BORROW, idemip_owner_ip4_route);
     Ip4Route.clear(routes);
     Ip4RouteIo *const table = IDEMIP_IP4_ROUTE_IO(routes);
-    const uint32_t want[] = {NET + 2u, NET + 1u, 0u};
-    for (uint32_t step = 0u; step < 3u; step++)
+    const embed_u32 want[] = {NET + 2u, NET + 1u, 0u};
+    for (embed_u32 step = 0u; step < 3u; step++)
     {
         if (step == 0u)
         {
@@ -534,7 +534,7 @@ void test_the_list_goes_to_the_routing_table(void)
 // router.
 void test_a_host_gets_its_first_address_after_the_bind(void)
 {
-    g_cfg = (IrdpHostCfg){.addresses = NULL, .count = 0u};
+    g_cfg = (IrdpHostCfg){.addresses = EMBED_NULL, .count = 0u};
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, call(IrdpHost.bind));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(IrdpHost.start, 0u, 0u));
     advert_of(&(Entry){.addr = 0xA9FE0105u}, 1u, 2u, 1800u);

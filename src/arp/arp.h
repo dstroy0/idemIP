@@ -39,19 +39,19 @@ EMBED_ENUM_BYTE(IdemIpArpOp, IDEMIP_ARP_OP_REQUEST = 1, IDEMIP_ARP_OP_REPLY = 2,
  */
 typedef struct
 {
-    uint16_t (*hrd)(const uint8_t *h);
-    uint16_t (*pro)(const uint8_t *h);
-    uint8_t (*hln)(const uint8_t *h);
-    uint8_t (*pln)(const uint8_t *h);
-    uint16_t (*op)(const uint8_t *h);
-    const uint8_t *(*sha)(const uint8_t *h);
-    uint32_t (*spa)(const uint8_t *h);
-    const uint8_t *(*tha)(const uint8_t *h);
-    uint32_t (*tpa)(const uint8_t *h);
-    embed_bool (*is_ethernet_ipv4)(const uint8_t *h);
-    embed_bool (*is_request)(const uint8_t *h);
-    embed_bool (*is_reply)(const uint8_t *h);
-    embed_bool (*is_target)(const uint8_t *h, uint32_t pa);
+    embed_u16 (*hrd)(const embed_u8 *h);
+    embed_u16 (*pro)(const embed_u8 *h);
+    embed_u8 (*hln)(const embed_u8 *h);
+    embed_u8 (*pln)(const embed_u8 *h);
+    embed_u16 (*op)(const embed_u8 *h);
+    const embed_u8 *(*sha)(const embed_u8 *h);
+    embed_u32 (*spa)(const embed_u8 *h);
+    const embed_u8 *(*tha)(const embed_u8 *h);
+    embed_u32 (*tpa)(const embed_u8 *h);
+    embed_bool (*is_ethernet_ipv4)(const embed_u8 *h);
+    embed_bool (*is_request)(const embed_u8 *h);
+    embed_bool (*is_reply)(const embed_u8 *h);
+    embed_bool (*is_target)(const embed_u8 *h, embed_u32 pa);
 } ArpParseNs;
 EMBED_TABLE_LAYOUT(ArpParseNs, hrd, pro, hln, pln, op, sha, spa, tha, tpa, is_ethernet_ipv4, is_request, is_reply,
                    is_target);
@@ -63,10 +63,10 @@ EMBED_TABLE_LAYOUT(ArpParseNs, hrd, pro, hln, pln, op, sha, spa, tha, tpa, is_et
  */
 typedef struct
 {
-    void (*build)(uint8_t *p, uint16_t op, const uint8_t *sha, uint32_t spa, uint32_t tpa);
-    void (*request)(uint8_t *p, const uint8_t *sha, uint32_t spa, uint32_t tpa);
-    void (*reply)(uint8_t *p, const uint8_t *sha, uint32_t spa, const uint8_t *tha, uint32_t tpa);
-    void (*reply_in_place)(uint8_t *p, const uint8_t *local_sha);
+    void (*build)(embed_u8 *p, embed_u16 op, const embed_u8 *sha, embed_u32 spa, embed_u32 tpa);
+    void (*request)(embed_u8 *p, const embed_u8 *sha, embed_u32 spa, embed_u32 tpa);
+    void (*reply)(embed_u8 *p, const embed_u8 *sha, embed_u32 spa, const embed_u8 *tha, embed_u32 tpa);
+    void (*reply_in_place)(embed_u8 *p, const embed_u8 *local_sha);
 } ArpBuildNs;
 EMBED_TABLE_LAYOUT(ArpBuildNs, build, request, reply, reply_in_place);
 
@@ -74,24 +74,24 @@ EMBED_TABLE_LAYOUT(ArpBuildNs, build, request, reply, reply_in_place);
  *  @brief Nameable so a static const table can name them, and for no other reason. The tables are
  *         still the whole surface: call through them.
  *  @{ */
-uint16_t idemip_arp_hrd(const uint8_t *h);
-uint16_t idemip_arp_pro(const uint8_t *h);
-uint8_t idemip_arp_hln(const uint8_t *h);
-uint8_t idemip_arp_pln(const uint8_t *h);
-uint16_t idemip_arp_op(const uint8_t *h);
-const uint8_t *idemip_arp_sha(const uint8_t *h);
-uint32_t idemip_arp_spa(const uint8_t *h);
-const uint8_t *idemip_arp_tha(const uint8_t *h);
-uint32_t idemip_arp_tpa(const uint8_t *h);
-embed_bool idemip_arp_is_ethernet_ipv4(const uint8_t *h);
-embed_bool idemip_arp_is_request(const uint8_t *h);
-embed_bool idemip_arp_is_reply(const uint8_t *h);
-embed_bool idemip_arp_is_target(const uint8_t *h, uint32_t pa);
+embed_u16 idemip_arp_hrd(const embed_u8 *h);
+embed_u16 idemip_arp_pro(const embed_u8 *h);
+embed_u8 idemip_arp_hln(const embed_u8 *h);
+embed_u8 idemip_arp_pln(const embed_u8 *h);
+embed_u16 idemip_arp_op(const embed_u8 *h);
+const embed_u8 *idemip_arp_sha(const embed_u8 *h);
+embed_u32 idemip_arp_spa(const embed_u8 *h);
+const embed_u8 *idemip_arp_tha(const embed_u8 *h);
+embed_u32 idemip_arp_tpa(const embed_u8 *h);
+embed_bool idemip_arp_is_ethernet_ipv4(const embed_u8 *h);
+embed_bool idemip_arp_is_request(const embed_u8 *h);
+embed_bool idemip_arp_is_reply(const embed_u8 *h);
+embed_bool idemip_arp_is_target(const embed_u8 *h, embed_u32 pa);
 
-void idemip_arp_build(uint8_t *p, uint16_t op, const uint8_t *sha, uint32_t spa, uint32_t tpa);
-void idemip_arp_build_request(uint8_t *p, const uint8_t *sha, uint32_t spa, uint32_t tpa);
-void idemip_arp_build_reply(uint8_t *p, const uint8_t *sha, uint32_t spa, const uint8_t *tha, uint32_t tpa);
-void idemip_arp_reply_in_place(uint8_t *p, const uint8_t *local_sha);
+void idemip_arp_build(embed_u8 *p, embed_u16 op, const embed_u8 *sha, embed_u32 spa, embed_u32 tpa);
+void idemip_arp_build_request(embed_u8 *p, const embed_u8 *sha, embed_u32 spa, embed_u32 tpa);
+void idemip_arp_build_reply(embed_u8 *p, const embed_u8 *sha, embed_u32 spa, const embed_u8 *tha, embed_u32 tpa);
+void idemip_arp_reply_in_place(embed_u8 *p, const embed_u8 *local_sha);
 /** @} */
 
 /**

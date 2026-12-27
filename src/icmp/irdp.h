@@ -27,7 +27,7 @@ EMBED_BEGIN_DECLS
 #define IDEMIP_IRDP_ENTRY_BYTES 8u ///< the same in octets
 
 /** @brief sec 4.1: the preference level of an address that hosts must not use as a default router. */
-#define IDEMIP_IRDP_NOT_DEFAULT INT32_MIN
+#define IDEMIP_IRDP_NOT_DEFAULT (-0x7FFFFFFF - 1)
 
 /** @name The destinations of sec 4.1 and sec 5.1, host order
  *  @{ */

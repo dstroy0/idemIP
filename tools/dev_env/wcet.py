@@ -161,7 +161,7 @@ class Values:
         return self.whole[(expression, path)]
 
     def result(self, expression, path):
-        text = re.sub(r"sizeof\s*\(\s*(\w+)\s*\)", lambda m: str(SIZES[m.group(1)]), expression)
+        text = re.sub(r"EMBED_SIZEOF\s*\(\s*(\w+)\s*\)", lambda m: str(SIZES[m.group(1)]), expression)
         text = re.sub(r"\bn\b", str(OCTETS), wcet_code.simple(text))
         return self.number(ast.parse(self.python(text), mode="eval").body, path)
 
@@ -233,7 +233,7 @@ def terms(expression, path):
             return product(of(node.left), of(node.right))
         return {((ast.unparse(node), path),): 1}
 
-    text = re.sub(r"sizeof\s*\(\s*(\w+)\s*\)", r"sizeof_\1", expression)
+    text = re.sub(r"EMBED_SIZEOF\s*\(\s*(\w+)\s*\)", r"sizeof_\1", expression)
     return of(ast.parse(Values.python(text), mode="eval").body)
 
 
@@ -269,7 +269,7 @@ class Costs:
             return cost  # the size is of the message or of the caller, so the bound is the one with n
         place = (key, size, one.path)
         if place not in self.done:
-            text = re.sub(r"sizeof\s*\(\s*(\w+)\s*\)", r"sizeof_\1", size)
+            text = re.sub(r"EMBED_SIZEOF\s*\(\s*(\w+)\s*\)", r"sizeof_\1", size)
             formula, turns = {}, 0
             for names, times in cost.terms.items():
                 names = tuple(sorted((re.sub(r"\bn\b", "(%s)" % text if re.search(r"\W", text) else text, name), one.path) for name, _ in names))
@@ -318,7 +318,7 @@ class Costs:
 
 
 def shown(name):
-    return re.sub(r"\bsizeof_(\w+)", r"sizeof(\1)", name)
+    return re.sub(r"\bsizeof_(\w+)", r"EMBED_SIZEOF(\1)", name)
 
 
 def formula_text(costs, cost, most=0):

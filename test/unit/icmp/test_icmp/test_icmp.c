@@ -27,17 +27,17 @@
 // is visible. Every build helper takes a total length, and nothing past it may move.
 #define CANARY 0x5Au
 #define MSG_CAP 64u
-static uint8_t msg[MSG_CAP + 16u];
+static embed_u8 msg[MSG_CAP + 16u];
 
 static void arm(void)
 {
     mmgr_buf_zero(msg, MSG_CAP);
-    fill_bytes(msg + MSG_CAP, CANARY, sizeof msg - MSG_CAP);
+    fill_bytes(msg + MSG_CAP, CANARY, EMBED_SIZEOF(msg) - MSG_CAP);
 }
 
 static void check_canary(void)
 {
-    for (size_t i = MSG_CAP; i < sizeof msg; i++)
+    for (embed_word i = MSG_CAP; i < EMBED_SIZEOF(msg); i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, msg[i], "a build helper wrote past the message");
     }
@@ -54,17 +54,17 @@ void tearDown(void)
 
 // RFC 792 Echo or Echo Reply, the figure's fields: Type 8, Code 0, Checksum, Identifier 0x1234,
 // Sequence Number 1, then eight octets of data.
-static const uint8_t echo_req[16] = {8,    0,    0x54, 0x35, 0x12, 0x34, 0x00, 0x01,
-                                     0x61, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68};
+static const embed_u8 echo_req[16] = {8,    0,    0x54, 0x35, 0x12, 0x34, 0x00, 0x01,
+                                      0x61, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68};
 
 // The reply to it: "the type code changed to 0, and the checksum recomputed".
-static const uint8_t echo_rep[16] = {0,    0,    0x5c, 0x35, 0x12, 0x34, 0x00, 0x01,
-                                     0x61, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68};
+static const embed_u8 echo_rep[16] = {0,    0,    0x5c, 0x35, 0x12, 0x34, 0x00, 0x01,
+                                      0x61, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68};
 
 // The datagram an error message quotes: an RFC 791 sec 3.1 header, IHL 5, protocol 17, then the
 // first 64 bits of its data, which RFC 792 says hold the port numbers.
-static const uint8_t quoted[28] = {0x45, 0x00, 0x00, 0x54, 0xAB, 0xCD, 0x00, 0x00, 0x40, 0x11, 0x00, 0x00, 0xC0, 0x00,
-                                   0x02, 0x01, 0xC0, 0x00, 0x02, 0x02, 0x04, 0x00, 0x00, 0x35, 0x00, 0x10, 0x00, 0x00};
+static const embed_u8 quoted[28] = {0x45, 0x00, 0x00, 0x54, 0xAB, 0xCD, 0x00, 0x00, 0x40, 0x11, 0x00, 0x00, 0xC0, 0x00,
+                                    0x02, 0x01, 0xC0, 0x00, 0x02, 0x02, 0x04, 0x00, 0x00, 0x35, 0x00, 0x10, 0x00, 0x00};
 
 // --- the three fields every message shares ------------------------------------
 
@@ -103,16 +103,16 @@ void test_rfc792_summary_of_message_types(void)
 // an ICMP error message", so a type on the wrong side of it turns into a message storm.
 void test_rfc1122_error_and_query_classes(void)
 {
-    const uint8_t errors[5] = {3u, 4u, 5u, 11u, 12u};
-    const uint8_t queries[6] = {0u, 8u, 13u, 14u, 15u, 16u};
-    uint8_t m[IDEMIP_ICMP_HDR_LEN] = {0, 0, 0, 0};
+    const embed_u8 errors[5] = {3u, 4u, 5u, 11u, 12u};
+    const embed_u8 queries[6] = {0u, 8u, 13u, 14u, 15u, 16u};
+    embed_u8 m[IDEMIP_ICMP_HDR_LEN] = {0, 0, 0, 0};
 
-    for (size_t i = 0; i < sizeof errors; i++)
+    for (embed_word i = 0; i < EMBED_SIZEOF(errors); i++)
     {
         m[IDEMIP_ICMP_OFF_TYPE] = errors[i];
         TEST_ASSERT_TRUE_MESSAGE(idemip_icmp_is_error(m), "an RFC 1122 sec 3.2.2 error read as a query");
     }
-    for (size_t i = 0; i < sizeof queries; i++)
+    for (embed_word i = 0; i < EMBED_SIZEOF(queries); i++)
     {
         m[IDEMIP_ICMP_OFF_TYPE] = queries[i];
         TEST_ASSERT_FALSE_MESSAGE(idemip_icmp_is_error(m), "an RFC 1122 sec 3.2.2 query read as an error");
@@ -136,8 +136,8 @@ void test_rfc792_echo_figure_offsets(void)
 // The vector's own checksum verifies: RFC 1071 sec 1, a span carrying its checksum sums to all ones.
 void test_echo_vector_carries_a_valid_checksum(void)
 {
-    TEST_ASSERT_TRUE(idemip_cksum_valid(echo_req, sizeof echo_req));
-    TEST_ASSERT_TRUE(idemip_cksum_valid(echo_rep, sizeof echo_rep));
+    TEST_ASSERT_TRUE(idemip_cksum_valid(echo_req, EMBED_SIZEOF(echo_req)));
+    TEST_ASSERT_TRUE(idemip_cksum_valid(echo_rep, EMBED_SIZEOF(echo_rep)));
 }
 
 // RFC 792: "To form an echo reply message ... the type code changed to 0, and the checksum
@@ -146,14 +146,14 @@ void test_echo_vector_carries_a_valid_checksum(void)
 // RFC 792 sec 0: "The data received in the echo message must be returned in the echo reply message."
 void test_rfc792_echo_reply_is_the_request_retyped(void)
 {
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = msg, .at = echo_req, .size = sizeof echo_req);
-    idemip_icmp_echo_reply(msg, sizeof echo_req);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = msg, .at = echo_req, .size = EMBED_SIZEOF(echo_req));
+    idemip_icmp_echo_reply(msg, EMBED_SIZEOF(echo_req));
 
-    TEST_ASSERT_EQUAL_UINT8_ARRAY(echo_rep, msg, sizeof echo_rep);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(echo_rep, msg, EMBED_SIZEOF(echo_rep));
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_ECHO_REPLY, idemip_icmp_type(msg));
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_CODE_ECHO, idemip_icmp_code(msg));
     TEST_ASSERT_EQUAL_HEX16(0x5c35u, idemip_icmp_cksum(msg));
-    TEST_ASSERT_TRUE(idemip_cksum_valid(msg, sizeof echo_req));
+    TEST_ASSERT_TRUE(idemip_cksum_valid(msg, EMBED_SIZEOF(echo_req)));
 }
 
 // RFC 792: "The data received in the echo message must be returned in the echo reply message." and
@@ -162,11 +162,11 @@ void test_rfc792_echo_reply_is_the_request_retyped(void)
 // same values in the echo reply."
 void test_rfc1122_echo_reply_returns_every_data_octet(void)
 {
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = msg, .at = echo_req, .size = sizeof echo_req);
-    idemip_icmp_echo_reply(msg, sizeof echo_req);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = msg, .at = echo_req, .size = EMBED_SIZEOF(echo_req));
+    idemip_icmp_echo_reply(msg, EMBED_SIZEOF(echo_req));
 
     TEST_ASSERT_EQUAL_UINT8_ARRAY(echo_req + IDEMIP_ICMP_ECHO_HDR_LEN, msg + IDEMIP_ICMP_ECHO_HDR_LEN,
-                                  sizeof echo_req - IDEMIP_ICMP_ECHO_HDR_LEN);
+                                  EMBED_SIZEOF(echo_req) - IDEMIP_ICMP_ECHO_HDR_LEN);
     TEST_ASSERT_EQUAL_HEX16(idemip_icmp_id(echo_req), idemip_icmp_id(msg));
     TEST_ASSERT_EQUAL_HEX16(idemip_icmp_seq(echo_req), idemip_icmp_seq(msg));
 }
@@ -176,13 +176,13 @@ void test_rfc1122_echo_reply_returns_every_data_octet(void)
 // followed by a zero reach the same checksum.
 void test_rfc792_odd_length_echo_pads_with_one_zero_octet(void)
 {
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = msg, .at = echo_req, .size = sizeof echo_req);
-    msg[sizeof echo_req] = 0x69u; // a ninth data octet, making the message odd
-    idemip_icmp_echo_reply(msg, sizeof echo_req + 1u);
-    uint16_t odd = idemip_icmp_cksum(msg);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = msg, .at = echo_req, .size = EMBED_SIZEOF(echo_req));
+    msg[EMBED_SIZEOF(echo_req)] = 0x69u; // a ninth data octet, making the message odd
+    idemip_icmp_echo_reply(msg, EMBED_SIZEOF(echo_req) + 1u);
+    embed_u16 odd = idemip_icmp_cksum(msg);
 
-    msg[sizeof echo_req + 1u] = 0x00u; // the pad, written out this time
-    idemip_icmp_echo_reply(msg, sizeof echo_req + 2u);
+    msg[EMBED_SIZEOF(echo_req) + 1u] = 0x00u; // the pad, written out this time
+    idemip_icmp_echo_reply(msg, EMBED_SIZEOF(echo_req) + 2u);
 
     TEST_ASSERT_EQUAL_HEX16(odd, idemip_icmp_cksum(msg));
     TEST_ASSERT_EQUAL_HEX16(0xf334u, odd);
@@ -193,10 +193,10 @@ void test_rfc792_odd_length_echo_pads_with_one_zero_octet(void)
 void test_build_echo_reproduces_the_vector(void)
 {
     EMBED_CALL(proxim.read, ProximusCfg, .dst = msg + IDEMIP_ICMP_ECHO_HDR_LEN,
-               .at = echo_req + IDEMIP_ICMP_ECHO_HDR_LEN, .size = sizeof echo_req - IDEMIP_ICMP_ECHO_HDR_LEN);
-    idemip_icmp_build_echo(msg, (uint8_t)IDEMIP_ICMP_ECHO, 0x1234u, 1u, sizeof echo_req);
+               .at = echo_req + IDEMIP_ICMP_ECHO_HDR_LEN, .size = EMBED_SIZEOF(echo_req) - IDEMIP_ICMP_ECHO_HDR_LEN);
+    idemip_icmp_build_echo(msg, (embed_u8)IDEMIP_ICMP_ECHO, 0x1234u, 1u, EMBED_SIZEOF(echo_req));
 
-    TEST_ASSERT_EQUAL_UINT8_ARRAY(echo_req, msg, sizeof echo_req);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(echo_req, msg, EMBED_SIZEOF(echo_req));
 }
 
 // --- destination unreachable --------------------------------------------------
@@ -235,18 +235,19 @@ void test_rfc1122_destination_unreachable_added_codes(void)
 void test_rfc1122_port_unreachable_message(void)
 {
     // Explicit cast narrows the read to its width.
-    const size_t len = IDEMIP_ICMP_ERR_HDR_LEN + sizeof quoted;
+    const embed_word len = IDEMIP_ICMP_ERR_HDR_LEN + EMBED_SIZEOF(quoted);
     fill_bytes(msg, 0xFFu, MSG_CAP); // the unused word must be zeroed by the helper, not by the caller
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = msg + IDEMIP_ICMP_OFF_QUOTE, .at = quoted, .size = sizeof quoted);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = msg + IDEMIP_ICMP_OFF_QUOTE, .at = quoted,
+               .size = EMBED_SIZEOF(quoted));
     idemip_icmp_build_dest_unreachable(msg, IDEMIP_ICMP_DU_PORT, len);
 
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_DEST_UNREACHABLE, idemip_icmp_type(msg));
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_DU_PORT, idemip_icmp_code(msg));
-    TEST_ASSERT_EQUAL_HEX32(0u, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
-                                                     .src = msg + IDEMIP_ICMP_OFF_UNUSED, .width = MMGR_ENDIAN_32));
+    TEST_ASSERT_EQUAL_HEX32(0u, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                      .src = msg + IDEMIP_ICMP_OFF_UNUSED, .width = MMGR_ENDIAN_32));
     TEST_ASSERT_EQUAL_HEX16(0x4380u, idemip_icmp_cksum(msg));
     TEST_ASSERT_TRUE(idemip_cksum_valid(msg, len));
-    TEST_ASSERT_EQUAL_UINT8_ARRAY(quoted, idemip_icmp_quote(msg), sizeof quoted);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(quoted, idemip_icmp_quote(msg), EMBED_SIZEOF(quoted));
 }
 
 // RFC 792: "Any field labeled 'unused' is reserved for later extensions and must be zero when sent".
@@ -255,16 +256,16 @@ void test_rfc1122_port_unreachable_message(void)
 void test_rfc792_unused_word_is_zero_when_sent(void)
 {
     // Explicit cast narrows the read to its width.
-    const size_t len = IDEMIP_ICMP_ERR_HDR_LEN + sizeof quoted;
+    const embed_word len = IDEMIP_ICMP_ERR_HDR_LEN + EMBED_SIZEOF(quoted);
     fill_bytes(msg, 0xFFu, MSG_CAP);
     idemip_icmp_build_dest_unreachable(msg, IDEMIP_ICMP_DU_NET, len);
-    TEST_ASSERT_EQUAL_HEX32(0u, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
-                                                     .src = msg + IDEMIP_ICMP_OFF_UNUSED, .width = MMGR_ENDIAN_32));
+    TEST_ASSERT_EQUAL_HEX32(0u, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                      .src = msg + IDEMIP_ICMP_OFF_UNUSED, .width = MMGR_ENDIAN_32));
 
     fill_bytes(msg, 0xFFu, MSG_CAP);
     idemip_icmp_build_time_exceeded(msg, IDEMIP_ICMP_TE_TTL, len);
-    TEST_ASSERT_EQUAL_HEX32(0u, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
-                                                     .src = msg + IDEMIP_ICMP_OFF_UNUSED, .width = MMGR_ENDIAN_32));
+    TEST_ASSERT_EQUAL_HEX32(0u, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                      .src = msg + IDEMIP_ICMP_OFF_UNUSED, .width = MMGR_ENDIAN_32));
 }
 
 // --- time exceeded ------------------------------------------------------------
@@ -281,8 +282,9 @@ void test_rfc792_time_exceeded_codes(void)
 // message", which is code 1.
 void test_rfc792_reassembly_time_exceeded_message(void)
 {
-    const size_t len = IDEMIP_ICMP_ERR_HDR_LEN + sizeof quoted;
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = msg + IDEMIP_ICMP_OFF_QUOTE, .at = quoted, .size = sizeof quoted);
+    const embed_word len = IDEMIP_ICMP_ERR_HDR_LEN + EMBED_SIZEOF(quoted);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = msg + IDEMIP_ICMP_OFF_QUOTE, .at = quoted,
+               .size = EMBED_SIZEOF(quoted));
     idemip_icmp_build_time_exceeded(msg, IDEMIP_ICMP_TE_REASSEMBLY, len);
 
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_TIME_EXCEEDED, idemip_icmp_type(msg));
@@ -307,9 +309,10 @@ void test_rfc792_and_rfc1122_parameter_problem_codes(void)
 void test_rfc792_parameter_problem_pointer_at_octet_four(void)
 {
     // Explicit cast narrows the read to its width.
-    const size_t len = IDEMIP_ICMP_ERR_HDR_LEN + sizeof quoted;
+    const embed_word len = IDEMIP_ICMP_ERR_HDR_LEN + EMBED_SIZEOF(quoted);
     fill_bytes(msg, 0xFFu, MSG_CAP);
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = msg + IDEMIP_ICMP_OFF_QUOTE, .at = quoted, .size = sizeof quoted);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = msg + IDEMIP_ICMP_OFF_QUOTE, .at = quoted,
+               .size = EMBED_SIZEOF(quoted));
     idemip_icmp_build_parameter_problem(msg, IDEMIP_ICMP_PP_POINTER, 20u, len);
 
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_PARAMETER_PROBLEM, idemip_icmp_type(msg));
@@ -317,8 +320,8 @@ void test_rfc792_parameter_problem_pointer_at_octet_four(void)
     TEST_ASSERT_EQUAL_UINT8(20u, idemip_icmp_pointer(msg));
     TEST_ASSERT_EQUAL_UINT(4u, IDEMIP_ICMP_OFF_POINTER);
     TEST_ASSERT_EQUAL_HEX32(0x14000000u,
-                            (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + IDEMIP_ICMP_OFF_POINTER,
-                                                 .width = MMGR_ENDIAN_32));
+                            (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + IDEMIP_ICMP_OFF_POINTER,
+                                                  .width = MMGR_ENDIAN_32));
     TEST_ASSERT_EQUAL_HEX16(0x2683u, idemip_icmp_cksum(msg));
     TEST_ASSERT_TRUE(idemip_cksum_valid(msg, len));
 }
@@ -327,8 +330,9 @@ void test_rfc792_parameter_problem_pointer_at_octet_four(void)
 // of the RFC 791 header.
 void test_rfc792_pointer_one_is_the_type_of_service_octet(void)
 {
-    const size_t len = IDEMIP_ICMP_ERR_HDR_LEN + sizeof quoted;
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = msg + IDEMIP_ICMP_OFF_QUOTE, .at = quoted, .size = sizeof quoted);
+    const embed_word len = IDEMIP_ICMP_ERR_HDR_LEN + EMBED_SIZEOF(quoted);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = msg + IDEMIP_ICMP_OFF_QUOTE, .at = quoted,
+               .size = EMBED_SIZEOF(quoted));
     idemip_icmp_build_parameter_problem(msg, IDEMIP_ICMP_PP_POINTER, IDEMIP_IP4_OFF_TOS, len);
 
     TEST_ASSERT_EQUAL_UINT8(1u, idemip_icmp_pointer(msg));
@@ -357,7 +361,7 @@ void test_rfc792_redirect_codes(void)
 // its routing information accordingly", so this end reads that address.
 void test_rfc792_redirect_gateway_address(void)
 {
-    const uint8_t rd[12] = {5, 1, 0, 0, 0xC0, 0x00, 0x02, 0xFE, 0x45, 0x00, 0x00, 0x54};
+    const embed_u8 rd[12] = {5, 1, 0, 0, 0xC0, 0x00, 0x02, 0xFE, 0x45, 0x00, 0x00, 0x54};
     TEST_ASSERT_EQUAL_UINT(4u, IDEMIP_ICMP_OFF_GATEWAY);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_REDIRECT, idemip_icmp_type(rd));
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_RD_HOST, idemip_icmp_code(rd));
@@ -376,15 +380,15 @@ void test_rfc792_error_quotes_header_plus_sixty_four_bits(void)
     TEST_ASSERT_EQUAL_UINT(8u, IDEMIP_ICMP_OFF_QUOTE);
 
     // IHL 5, the option-free header: 8 + 20 + 8.
-    TEST_ASSERT_EQUAL_size_t(36u, idemip_icmp_err_len(quoted));
-    TEST_ASSERT_EQUAL_size_t(IDEMIP_ICMP_ERR_HDR_LEN + sizeof quoted, idemip_icmp_err_len(quoted));
+    TEST_ASSERT_EQUAL_UINT(36u, idemip_icmp_err_len(quoted));
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_ICMP_ERR_HDR_LEN + EMBED_SIZEOF(quoted), idemip_icmp_err_len(quoted));
 
     // IHL 7, a header carrying two words of options: 8 + 28 + 8.
-    uint8_t with_options[IDEMIP_IPV4_HDR_LEN + 8u];
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = with_options, .at = quoted, .size = sizeof with_options);
+    embed_u8 with_options[IDEMIP_IPV4_HDR_LEN + 8u];
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = with_options, .at = quoted, .size = EMBED_SIZEOF(with_options));
     with_options[IDEMIP_IP4_OFF_VER_IHL] = 0x47u;
     TEST_ASSERT_EQUAL_UINT8(7u, idemip_ip4_ihl(with_options));
-    TEST_ASSERT_EQUAL_size_t(44u, idemip_icmp_err_len(with_options));
+    TEST_ASSERT_EQUAL_UINT(44u, idemip_icmp_err_len(with_options));
 }
 
 // --- timestamp and information request ----------------------------------------
@@ -393,8 +397,8 @@ void test_rfc792_error_quotes_header_plus_sixty_four_bits(void)
 // Timestamps, each "32 bits of milliseconds since midnight UT".
 void test_rfc792_timestamp_figure_offsets(void)
 {
-    const uint8_t ts[IDEMIP_ICMP_TS_LEN] = {13,   0,    0,    0,    0x12, 0x34, 0x00, 0x01, 0x00, 0x00,
-                                            0x00, 0x0A, 0x00, 0x00, 0x00, 0x14, 0x00, 0x00, 0x00, 0x1E};
+    const embed_u8 ts[IDEMIP_ICMP_TS_LEN] = {13,   0,    0,    0,    0x12, 0x34, 0x00, 0x01, 0x00, 0x00,
+                                             0x00, 0x0A, 0x00, 0x00, 0x00, 0x14, 0x00, 0x00, 0x00, 0x1E};
     TEST_ASSERT_EQUAL_UINT(8u, IDEMIP_ICMP_OFF_ORIG_TS);
     TEST_ASSERT_EQUAL_UINT(12u, IDEMIP_ICMP_OFF_RECV_TS);
     TEST_ASSERT_EQUAL_UINT(16u, IDEMIP_ICMP_OFF_XMIT_TS);
@@ -411,8 +415,8 @@ void test_rfc792_timestamp_figure_offsets(void)
 // also set to indicate this non-standard value."
 void test_rfc792_nonstandard_timestamp_high_order_bit(void)
 {
-    uint8_t ts[IDEMIP_ICMP_TS_LEN];
-    mmgr_buf_zero(ts, sizeof ts);
+    embed_u8 ts[IDEMIP_ICMP_TS_LEN];
+    mmgr_buf_zero(ts, EMBED_SIZEOF(ts));
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ts + IDEMIP_ICMP_OFF_ORIG_TS,
                .val = IDEMIP_ICMP_TS_NONSTANDARD | 5u, .width = MMGR_ENDIAN_32);
     TEST_ASSERT_EQUAL_HEX32(0x80000000u, IDEMIP_ICMP_TS_NONSTANDARD);
@@ -424,13 +428,13 @@ void test_rfc792_nonstandard_timestamp_high_order_bit(void)
 // message is eight octets and carries no data.
 void test_rfc792_information_request_is_eight_octets(void)
 {
-    const uint8_t info[IDEMIP_ICMP_INFO_LEN] = {15, 0, 0xDE, 0xCA, 0x12, 0x34, 0x00, 0x01};
+    const embed_u8 info[IDEMIP_ICMP_INFO_LEN] = {15, 0, 0xDE, 0xCA, 0x12, 0x34, 0x00, 0x01};
     TEST_ASSERT_EQUAL_UINT(8u, IDEMIP_ICMP_INFO_LEN);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_INFO_REQUEST, idemip_icmp_type(info));
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_CODE_INFO, idemip_icmp_code(info));
     TEST_ASSERT_EQUAL_HEX16(0x1234u, idemip_icmp_id(info));
     TEST_ASSERT_EQUAL_HEX16(0x0001u, idemip_icmp_seq(info));
-    TEST_ASSERT_TRUE(idemip_cksum_valid(info, sizeof info));
+    TEST_ASSERT_TRUE(idemip_cksum_valid(info, EMBED_SIZEOF(info)));
 }
 
 // --- the accessors read the caller's bytes wherever they lie -------------------
@@ -440,15 +444,15 @@ void test_rfc792_information_request_is_eight_octets(void)
 // message read at an odd offset gives the same answers.
 void test_accessors_read_the_same_at_an_odd_offset(void)
 {
-    uint8_t frame[1u + sizeof echo_req];
+    embed_u8 frame[1u + EMBED_SIZEOF(echo_req)];
     frame[0] = 0xFFu;
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = frame + 1u, .at = echo_req, .size = sizeof echo_req);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = frame + 1u, .at = echo_req, .size = EMBED_SIZEOF(echo_req));
 
     TEST_ASSERT_EQUAL_UINT8(idemip_icmp_type(echo_req), idemip_icmp_type(frame + 1u));
     TEST_ASSERT_EQUAL_HEX16(idemip_icmp_cksum(echo_req), idemip_icmp_cksum(frame + 1u));
     TEST_ASSERT_EQUAL_HEX16(idemip_icmp_id(echo_req), idemip_icmp_id(frame + 1u));
     TEST_ASSERT_EQUAL_HEX16(idemip_icmp_seq(echo_req), idemip_icmp_seq(frame + 1u));
-    TEST_ASSERT_TRUE(idemip_cksum_valid(frame + 1u, sizeof echo_req));
+    TEST_ASSERT_TRUE(idemip_cksum_valid(frame + 1u, EMBED_SIZEOF(echo_req)));
 }
 
 // A build helper writes the message and nothing else: the same call on the same bytes gives the same
@@ -456,10 +460,11 @@ void test_accessors_read_the_same_at_an_odd_offset(void)
 // the far side; this covers repeating the call.
 void test_building_twice_gives_the_same_bytes(void)
 {
-    uint8_t first[MSG_CAP];
-    const size_t len = IDEMIP_ICMP_ERR_HDR_LEN + sizeof quoted;
+    embed_u8 first[MSG_CAP];
+    const embed_word len = IDEMIP_ICMP_ERR_HDR_LEN + EMBED_SIZEOF(quoted);
 
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = msg + IDEMIP_ICMP_OFF_QUOTE, .at = quoted, .size = sizeof quoted);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = msg + IDEMIP_ICMP_OFF_QUOTE, .at = quoted,
+               .size = EMBED_SIZEOF(quoted));
     idemip_icmp_build_dest_unreachable(msg, IDEMIP_ICMP_DU_PROTOCOL, len);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = first, .at = msg, .size = MSG_CAP);
 

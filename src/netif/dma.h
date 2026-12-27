@@ -45,7 +45,7 @@ EMBED_ENUM_BYTE(IdemIpDmaFlag, IDEMIP_DMA_FLAG_OWN = 0x0001, IDEMIP_DMA_FLAG_HEL
 
 /** @brief Every flag a descriptor may carry. */
 #define IDEMIP_DMA_FLAG_MASK                                                                                           \
-    ((uint16_t)(IDEMIP_DMA_FLAG_OWN | IDEMIP_DMA_FLAG_HELD | IDEMIP_DMA_FLAG_ERR | IDEMIP_DMA_FLAG_LAST))
+    ((embed_u16)(IDEMIP_DMA_FLAG_OWN | IDEMIP_DMA_FLAG_HELD | IDEMIP_DMA_FLAG_ERR | IDEMIP_DMA_FLAG_LAST))
 
 /**
  * @brief What bind takes: the driver, and the two buffer arrays it owns.
@@ -61,8 +61,8 @@ EMBED_ENUM_BYTE(IdemIpDmaFlag, IDEMIP_DMA_FLAG_OWN = 0x0001, IDEMIP_DMA_FLAG_HEL
 typedef struct
 {
     const IdemIpPhyDriver *drv;
-    uint8_t *rx_base;
-    uint8_t *tx_base;
+    embed_u8 *rx_base;
+    embed_u8 *tx_base;
 } DmaBindArgs;
 
 /**
@@ -73,8 +73,8 @@ typedef struct
  */
 typedef struct
 {
-    uint16_t len;
-    uint8_t index;
+    embed_u16 len;
+    embed_u8 index;
 } DmaDescArgs;
 
 /**
@@ -99,12 +99,12 @@ typedef struct
     DmaDescArgs desc_args;
 
     IdemIpStatus status;
-    uint8_t *buf;
-    uint16_t len;
-    uint16_t flags;
-    uint16_t pinned;
-    uint8_t index;
-    uint8_t pins;
+    embed_u8 *buf;
+    embed_u16 len;
+    embed_u16 flags;
+    embed_u16 pinned;
+    embed_u8 index;
+    embed_u8 pins;
 } DmaIo;
 
 // ---------------------------------------------------------------------------
@@ -115,7 +115,7 @@ typedef struct
 // IDEMIP_DMA_CTX_BYTES ahead of the rings, so the two rings sit at offsets no struct layout can move.
 
 #define IDEMIP_DMA_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_DMA_OFF_CTX IDEMIP_ROUND_UP(IDEMIP_DMA_OFF_IO + sizeof(DmaIo), IDEMIP_ALIGN)
+#define IDEMIP_DMA_OFF_CTX IDEMIP_ROUND_UP(IDEMIP_DMA_OFF_IO + EMBED_SIZEOF(DmaIo), IDEMIP_ALIGN)
 #define IDEMIP_DMA_OFF_RING IDEMIP_DMA_CTX_BYTES                        ///< the mmgr_ring over the receive buffers
 #define IDEMIP_DMA_OFF_RX (IDEMIP_DMA_OFF_RING + IDEMIP_DMA_RING_BYTES) ///< who has each receive buffer
 #define IDEMIP_DMA_OFF_TX (IDEMIP_DMA_OFF_RX + IDEMIP_DMA_HOLD_BYTES)   ///< IDEMIP_TX_DESCRIPTORS entries
@@ -169,33 +169,33 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const bind)(uint8_t *work);
-    void (*const rx_take)(uint8_t *work);
-    void (*const rx_post)(uint8_t *work);
-    void (*const pin)(uint8_t *work);
-    void (*const unpin)(uint8_t *work);
-    void (*const tx_take)(uint8_t *work);
-    void (*const tx_post)(uint8_t *work);
-    void (*const tx_reap)(uint8_t *work);
-    void (*const frame)(uint8_t *work);
-    void (*const pinned)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const bind)(embed_u8 *work);
+    void (*const rx_take)(embed_u8 *work);
+    void (*const rx_post)(embed_u8 *work);
+    void (*const pin)(embed_u8 *work);
+    void (*const unpin)(embed_u8 *work);
+    void (*const tx_take)(embed_u8 *work);
+    void (*const tx_post)(embed_u8 *work);
+    void (*const tx_reap)(embed_u8 *work);
+    void (*const frame)(embed_u8 *work);
+    void (*const pinned)(embed_u8 *work);
 } DmaNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
 // entry reads is an operand in the block at offset zero, or a region of the borrow
 // at a fixed offset.
-void idemip_dma_clear(uint8_t *work);
-void idemip_dma_bind(uint8_t *work);
-void idemip_dma_rx_take(uint8_t *work);
-void idemip_dma_rx_post(uint8_t *work);
-void idemip_dma_pin(uint8_t *work);
-void idemip_dma_unpin(uint8_t *work);
-void idemip_dma_tx_take(uint8_t *work);
-void idemip_dma_tx_post(uint8_t *work);
-void idemip_dma_tx_reap(uint8_t *work);
-void idemip_dma_frame(uint8_t *work);
-void idemip_dma_pinned(uint8_t *work);
+void idemip_dma_clear(embed_u8 *work);
+void idemip_dma_bind(embed_u8 *work);
+void idemip_dma_rx_take(embed_u8 *work);
+void idemip_dma_rx_post(embed_u8 *work);
+void idemip_dma_pin(embed_u8 *work);
+void idemip_dma_unpin(embed_u8 *work);
+void idemip_dma_tx_take(embed_u8 *work);
+void idemip_dma_tx_post(embed_u8 *work);
+void idemip_dma_tx_reap(embed_u8 *work);
+void idemip_dma_frame(embed_u8 *work);
+void idemip_dma_pinned(embed_u8 *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.

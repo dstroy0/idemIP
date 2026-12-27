@@ -49,112 +49,112 @@
 #define R6(net_, host_) {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 0u, 0u, (net_), 0u, 0u, 0u, 0u, 0u, 0u, 0u, (host_)}
 #define R6_LL(host_) {0xFEu, 0x80u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, (host_)}
 
-typedef uint8_t RouterAddr6[IDEMIP_IP6_ADDR_LEN];
+typedef embed_u8 RouterAddr6[IDEMIP_IP6_ADDR_LEN];
 
-static const uint8_t r_mac[2][IDEMIP_MAC_LEN] = {{0x02u, 0u, 0u, 0u, 0u, 1u}, {0x02u, 0u, 0u, 0u, 0u, 2u}};
-static const uint8_t r_host_mac[2][IDEMIP_MAC_LEN] = {{0x02u, 0u, 0u, 0u, 0u, 9u}, {0x02u, 0u, 0u, 0u, 0u, 0x19u}};
-static const uint8_t r_gateway_mac[IDEMIP_MAC_LEN] = {0x02u, 0u, 0u, 0u, 0u, 0xFEu};
-static const uint8_t r_broadcast[IDEMIP_MAC_LEN] = {0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu};
+static const embed_u8 r_mac[2][IDEMIP_MAC_LEN] = {{0x02u, 0u, 0u, 0u, 0u, 1u}, {0x02u, 0u, 0u, 0u, 0u, 2u}};
+static const embed_u8 r_host_mac[2][IDEMIP_MAC_LEN] = {{0x02u, 0u, 0u, 0u, 0u, 9u}, {0x02u, 0u, 0u, 0u, 0u, 0x19u}};
+static const embed_u8 r_gateway_mac[IDEMIP_MAC_LEN] = {0x02u, 0u, 0u, 0u, 0u, 0xFEu};
+static const embed_u8 r_broadcast[IDEMIP_MAC_LEN] = {0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu};
 
 typedef struct
 {
-    uint8_t *stats;
-    uint8_t *netif;
-    uint8_t *loopif;
-    uint8_t *phy;
-    uint8_t *dma[2];
-    uint8_t *output;
-    uint8_t *forward;
-    uint8_t *arp;
-    uint8_t *ip4_addr;
-    uint8_t *ip4_route;
-    uint8_t *ip4_forward;
-    uint8_t *ident4;
-    uint8_t *nd6[2];
-    uint8_t *ip6_forward;
-    uint8_t *select6;
-    uint8_t *flow6;
-    uint8_t *mld6;
-    uint8_t *ident6;
+    embed_u8 *stats;
+    embed_u8 *netif;
+    embed_u8 *loopif;
+    embed_u8 *phy;
+    embed_u8 *dma[2];
+    embed_u8 *output;
+    embed_u8 *forward;
+    embed_u8 *arp;
+    embed_u8 *ip4_addr;
+    embed_u8 *ip4_route;
+    embed_u8 *ip4_forward;
+    embed_u8 *ident4;
+    embed_u8 *nd6[2];
+    embed_u8 *ip6_forward;
+    embed_u8 *select6;
+    embed_u8 *flow6;
+    embed_u8 *mld6;
+    embed_u8 *ident6;
 } RouterUnits;
 
 static RouterUnits r;
-static uint8_t r_in[IDEMIP_ETH_FRAME_MAX];
+static embed_u8 r_in[IDEMIP_ETH_FRAME_MAX];
 
 // --- the two engines ---------------------------------------------------------
 
 #define ROUTER_LOG 24u
-static uint8_t r_log[ROUTER_LOG][IDEMIP_ETH_FRAME_MAX];
-static size_t r_log_len[ROUTER_LOG];
-static uint8_t r_log_if[ROUTER_LOG];
+static embed_u8 r_log[ROUTER_LOG][IDEMIP_ETH_FRAME_MAX];
+static embed_word r_log_len[ROUTER_LOG];
+static embed_u8 r_log_if[ROUTER_LOG];
 static unsigned r_logged;
 static unsigned r_room[2];
 static unsigned r_claims[2];
-static uint8_t *r_claimed[2];
-static size_t r_rx_len[2];
+static embed_u8 *r_claimed[2];
+static embed_word r_rx_len[2];
 
-static EMBED_ALIGN(IDEMIP_CACHE_LINE_BYTES) uint8_t r_rx0[(size_t)IDEMIP_RX_DESCRIPTORS * IDEMIP_DMA_BUF_STRIDE];
-static EMBED_ALIGN(IDEMIP_CACHE_LINE_BYTES) uint8_t r_rx1[(size_t)IDEMIP_RX_DESCRIPTORS * IDEMIP_DMA_BUF_STRIDE];
-static EMBED_ALIGN(IDEMIP_CACHE_LINE_BYTES) uint8_t r_tx0[(size_t)IDEMIP_TX_DESCRIPTORS * IDEMIP_DMA_BUF_STRIDE];
-static EMBED_ALIGN(IDEMIP_CACHE_LINE_BYTES) uint8_t r_tx1[(size_t)IDEMIP_TX_DESCRIPTORS * IDEMIP_DMA_BUF_STRIDE];
+static EMBED_ALIGN(IDEMIP_CACHE_LINE_BYTES) embed_u8 r_rx0[(embed_word)IDEMIP_RX_DESCRIPTORS * IDEMIP_DMA_BUF_STRIDE];
+static EMBED_ALIGN(IDEMIP_CACHE_LINE_BYTES) embed_u8 r_rx1[(embed_word)IDEMIP_RX_DESCRIPTORS * IDEMIP_DMA_BUF_STRIDE];
+static EMBED_ALIGN(IDEMIP_CACHE_LINE_BYTES) embed_u8 r_tx0[(embed_word)IDEMIP_TX_DESCRIPTORS * IDEMIP_DMA_BUF_STRIDE];
+static EMBED_ALIGN(IDEMIP_CACHE_LINE_BYTES) embed_u8 r_tx1[(embed_word)IDEMIP_TX_DESCRIPTORS * IDEMIP_DMA_BUF_STRIDE];
 
-static inline uint8_t *r_rx_base(unsigned port)
+static inline embed_u8 *r_rx_base(unsigned port)
 {
     return (port == 0u) ? r_rx0 : r_rx1;
 }
-static inline uint8_t *r_tx_base(unsigned port)
+static inline embed_u8 *r_tx_base(unsigned port)
 {
     return (port == 0u) ? r_tx0 : r_tx1;
 }
-static inline uint8_t *r_claim(unsigned port, size_t len)
+static inline embed_u8 *r_claim(unsigned port, embed_word len)
 {
     if (len > IDEMIP_DMA_BUF_STRIDE || r_room[port] == 0u)
     {
-        return NULL;
+        return EMBED_NULL;
     }
     r_room[port]--;
     r_claimed[port] =
-        r_tx_base(port) + ((size_t)(r_claims[port] & (IDEMIP_TX_DESCRIPTORS - 1u)) * IDEMIP_DMA_BUF_STRIDE);
+        r_tx_base(port) + ((embed_word)(r_claims[port] & (IDEMIP_TX_DESCRIPTORS - 1u)) * IDEMIP_DMA_BUF_STRIDE);
     r_claims[port]++;
     return r_claimed[port];
 }
-static inline embed_bool r_commit(unsigned port, size_t len)
+static inline embed_bool r_commit(unsigned port, embed_word len)
 {
     TEST_ASSERT_LESS_THAN_UINT_MESSAGE(ROUTER_LOG, r_logged, "the log of the engine is full");
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = r_log[r_logged], .src = r_claimed[port], .bytes = len);
     r_log_len[r_logged] = len;
-    r_log_if[r_logged] = (uint8_t)port;
+    r_log_if[r_logged] = (embed_u8)port;
     r_logged++;
     return EMBED_TRUE;
 }
-static inline size_t r_take(unsigned port, const uint8_t **frame)
+static inline embed_word r_take(unsigned port, const embed_u8 **frame)
 {
-    const size_t len = r_rx_len[port];
+    const embed_word len = r_rx_len[port];
     *frame = r_rx_base(port);
     r_rx_len[port] = 0u;
     return len;
 }
-static inline uint8_t *r_claim0(size_t len)
+static inline embed_u8 *r_claim0(embed_word len)
 {
     return r_claim(0u, len);
 }
-static inline uint8_t *r_claim1(size_t len)
+static inline embed_u8 *r_claim1(embed_word len)
 {
     return r_claim(1u, len);
 }
-static inline embed_bool r_commit0(size_t len)
+static inline embed_bool r_commit0(embed_word len)
 {
     return r_commit(0u, len);
 }
-static inline embed_bool r_commit1(size_t len)
+static inline embed_bool r_commit1(embed_word len)
 {
     return r_commit(1u, len);
 }
-static inline size_t r_take0(const uint8_t **frame)
+static inline embed_word r_take0(const embed_u8 **frame)
 {
     return r_take(0u, frame);
 }
-static inline size_t r_take1(const uint8_t **frame)
+static inline embed_word r_take1(const embed_u8 **frame)
 {
     return r_take(1u, frame);
 }
@@ -163,7 +163,7 @@ static inline IdemIpPhyLink r_link(void)
     const IdemIpPhyLink link = {IDEMIP_PHY_SPEED_100, 1u, 1u};
     return link;
 }
-static inline const uint8_t *r_own_mac(void)
+static inline const embed_u8 *r_own_mac(void)
 {
     return r_mac[0];
 }
@@ -171,23 +171,23 @@ static inline void r_open(void)
 {
     // One frame at most is here, so a pass needs no bound.
 }
-static inline void r_release(const uint8_t *frame)
+static inline void r_release(const embed_u8 *frame)
 {
     (void)frame;
 }
-static inline void r_cache(const void *at, size_t len)
+static inline void r_cache(const void *at, embed_word len)
 {
     (void)at;
     (void)len;
 }
-static inline embed_bool r_mdio_read(uint8_t addr, uint8_t reg, uint16_t *out)
+static inline embed_bool r_mdio_read(embed_u8 addr, embed_u8 reg, embed_u16 *out)
 {
     (void)addr;
     (void)reg;
     *out = 0u;
     return EMBED_TRUE;
 }
-static inline embed_bool r_mdio_write(uint8_t addr, uint8_t reg, uint16_t val)
+static inline embed_bool r_mdio_write(embed_u8 addr, embed_u8 reg, embed_u16 val)
 {
     (void)addr;
     (void)reg;
@@ -213,22 +213,22 @@ static const IdemIpPhyDriver r_drv[2] = {ROUTER_DRIVER(r_take0, r_claim0, r_comm
 
 // --- the tables --------------------------------------------------------------
 
-static inline uint32_t r_count(IdemIpStatsCounter id)
+static inline embed_u32 r_count(IdemIpStatsCounter id)
 {
     IDEMIP_STATS_IO(r.stats)->ctr_args.id = id;
     Stats.read(r.stats);
     return IDEMIP_STATS_IO(r.stats)->value;
 }
 
-static inline void r_bind_netif(uint8_t index, uint16_t mtu)
+static inline void r_bind_netif(embed_u8 index, embed_u16 mtu)
 {
     NetifIo *const nf = IDEMIP_NETIF_IO(r.netif);
     nf->bind_args = (NetifBindArgs){.phy = r.phy, .hwaddr = r_mac[index], .mtu = mtu, .index = index};
     Netif.bind(r.netif);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nf->status);
-    nf->if_args =
-        (NetifIfArgs){.set = (uint16_t)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP | IDEMIP_NETIF_FLAG_MULTICAST),
-                      .index = index};
+    nf->if_args = (NetifIfArgs){
+        .set = (embed_u16)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP | IDEMIP_NETIF_FLAG_MULTICAST),
+        .index = index};
     Netif.set_flags(r.netif);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nf->status);
 #if IDEMIP_ENABLE_IPV4
@@ -254,7 +254,7 @@ static inline void r_bind_netif(uint8_t index, uint16_t mtu)
 #endif
 }
 
-static inline void r_bind_dma(uint8_t index)
+static inline void r_bind_dma(embed_u8 index)
 {
     r_room[index] = 100u;
     r_claims[index] = 0u;
@@ -267,16 +267,16 @@ static inline void r_bind_dma(uint8_t index)
 }
 
 #if IDEMIP_ENABLE_IPV4
-static inline void r_learn4(uint8_t netif, uint32_t addr, const uint8_t *mac)
+static inline void r_learn4(embed_u8 netif, embed_u32 addr, const embed_u8 *mac)
 {
     IDEMIP_ARP_IO(r.arp)->now_ms = ROUTER_NOW;
     IDEMIP_ARP_IO(r.arp)->add_args =
-        (ArpAddArgs){.spa = addr, .sha = mac, .pro = (uint16_t)IDEMIP_ARP_PRO_IPV4, .netif = netif};
+        (ArpAddArgs){.spa = addr, .sha = mac, .pro = (embed_u16)IDEMIP_ARP_PRO_IPV4, .netif = netif};
     ArpTable.add(r.arp);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ARP_IO(r.arp)->status);
 }
 
-static inline void r_route4(uint32_t dst, uint32_t mask, uint32_t gw, uint8_t netif, uint8_t tos)
+static inline void r_route4(embed_u32 dst, embed_u32 mask, embed_u32 gw, embed_u8 netif, embed_u8 tos)
 {
     IDEMIP_IP4_ROUTE_IO(r.ip4_route)->add_args =
         (Ip4RouteAddArgs){.dst = dst,
@@ -284,31 +284,31 @@ static inline void r_route4(uint32_t dst, uint32_t mask, uint32_t gw, uint8_t ne
                           .gw = gw,
                           .netif = netif,
                           .tos = tos,
-                          .flags = (gw != 0u) ? (uint8_t)IDEMIP_IP4_ROUTE_F_GATEWAY : 0u};
+                          .flags = (gw != 0u) ? (embed_u8)IDEMIP_IP4_ROUTE_F_GATEWAY : 0u};
     Ip4Route.add(r.ip4_route);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(r.ip4_route)->status);
 }
 
 // A datagram of UDP in r_in, with @p options octets of options that the caller then writes. Returns the datagram.
-static inline uint8_t *r_datagram4(uint32_t src, uint32_t dst, size_t options, size_t len)
+static inline embed_u8 *r_datagram4(embed_u32 src, embed_u32 dst, embed_word options, embed_word len)
 {
-    uint8_t *const ip = r_in + IDEMIP_ETH_HDR_LEN;
-    const size_t hdr_len = IDEMIP_IPV4_HDR_LEN + options;
-    const IdemIpIp4Fields fields = {.total_len = (uint16_t)(hdr_len + len),
+    embed_u8 *const ip = r_in + IDEMIP_ETH_HDR_LEN;
+    const embed_word hdr_len = IDEMIP_IPV4_HDR_LEN + options;
+    const IdemIpIp4Fields fields = {.total_len = (embed_u16)(hdr_len + len),
                                     .id = 0x1234u,
                                     .ttl = 64u,
                                     .proto = IDEMIP_IP4_PROTO_UDP,
                                     .src = src,
                                     .dst = dst};
     idemip_ip4_build(ip, &fields);
-    idemip_ip4_set_ver_ihl(ip, (uint8_t)(hdr_len >> IDEMIP_IP4_IHL_SHIFT));
-    for (size_t i = 0u; i < options; i++)
+    idemip_ip4_set_ver_ihl(ip, (embed_u8)(hdr_len >> IDEMIP_IP4_IHL_SHIFT));
+    for (embed_word i = 0u; i < options; i++)
     {
         ip[IDEMIP_IPV4_HDR_LEN + i] = 1u; // No Operation
     }
-    for (size_t i = 0u; i < len; i++)
+    for (embed_word i = 0u; i < len; i++)
     {
-        ip[hdr_len + i] = (uint8_t)((i * 7u) + (i >> 8));
+        ip[hdr_len + i] = (embed_u8)((i * 7u) + (i >> 8));
     }
     idemip_ip4_recksum(ip);
     return ip;
@@ -323,13 +323,13 @@ static const RouterAddr6 r6_other = R6(0u, 0x0Au);
 static const RouterAddr6 r6_far = R6(0x77u, 9u);
 static const RouterAddr6 r6_next = R6_LL(0xA1u);
 
-static inline Nd6Io *r_nd6(uint8_t netif)
+static inline Nd6Io *r_nd6(embed_u8 netif)
 {
     IDEMIP_ND6_IO(r.nd6[netif])->tick_args.now_ms = ROUTER_NOW;
     return IDEMIP_ND6_IO(r.nd6[netif]);
 }
 
-static inline void r_learn6(uint8_t netif, const uint8_t *addr, const uint8_t *mac)
+static inline void r_learn6(embed_u8 netif, const embed_u8 *addr, const embed_u8 *mac)
 {
     r_nd6(netif)->neighbor_args = (Nd6NeighborArgs){
         .addr = addr, .lladdr = mac, .state = IDEMIP_ND6_REACHABLE, .solicited = EMBED_TRUE, .override = EMBED_TRUE};
@@ -337,22 +337,22 @@ static inline void r_learn6(uint8_t netif, const uint8_t *addr, const uint8_t *m
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, r_nd6(netif)->status);
 }
 
-static inline void r_router6(uint8_t netif, const uint8_t *addr)
+static inline void r_router6(embed_u8 netif, const embed_u8 *addr)
 {
     r_nd6(netif)->router_args = (Nd6RouterArgs){.addr = addr, .lladdr = r_gateway_mac, .lifetime_s = 1800u};
     Nd6.router_set(r.nd6[netif]);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, r_nd6(netif)->status);
 }
 
-static inline uint8_t *r_packet6(const uint8_t *src, const uint8_t *dst, size_t len)
+static inline embed_u8 *r_packet6(const embed_u8 *src, const embed_u8 *dst, embed_word len)
 {
-    uint8_t *const ip = r_in + IDEMIP_ETH_HDR_LEN;
+    embed_u8 *const ip = r_in + IDEMIP_ETH_HDR_LEN;
     const IdemIpIp6BuildArgs fields = {
-        .src = src, .dst = dst, .payload_len = (uint16_t)len, .next_hdr = IDEMIP_IP6_NH_UDP, .hop_limit = 64u};
+        .src = src, .dst = dst, .payload_len = (embed_u16)len, .next_hdr = IDEMIP_IP6_NH_UDP, .hop_limit = 64u};
     idemip_ip6_build(ip, &fields);
-    for (size_t i = 0u; i < len; i++)
+    for (embed_word i = 0u; i < len; i++)
     {
-        ip[IDEMIP_IPV6_HDR_LEN + i] = (uint8_t)((i * 7u) + (i >> 8));
+        ip[IDEMIP_IPV6_HDR_LEN + i] = (embed_u8)((i * 7u) + (i >> 8));
     }
     return ip;
 }
@@ -395,7 +395,7 @@ static inline void r_borrow(void)
 
 static inline void r_send_path_up(void)
 {
-    static const uint8_t key[64] = {1u, 2u, 3u};
+    static const embed_u8 key[64] = {1u, 2u, 3u};
     Output.clear(r.output);
     OutputIo *const out = IDEMIP_OUTPUT_IO(r.output);
     out->bind_args = (OutputBindArgs){.stats = r.stats, .netif = r.netif, .loopif = r.loopif};
@@ -446,7 +446,7 @@ static inline void r_bind_forward(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
 }
 
-static inline void r_bind_forward_if(uint8_t index)
+static inline void r_bind_forward_if(embed_u8 index)
 {
     ForwardIo *const io = IDEMIP_FORWARD_IO(r.forward);
     io->if_args = (ForwardIfArgs){.index = index};
@@ -469,7 +469,7 @@ static inline void router_up(void)
     Forward.clear(r.forward);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_FORWARD_IO(r.forward)->status);
     r_bind_forward();
-    for (uint8_t i = 0u; i < 2u; i++)
+    for (embed_u8 i = 0u; i < 2u; i++)
     {
         r_bind_dma(i);
         r_bind_netif(i, 1500u);
@@ -501,7 +501,7 @@ static inline void router_up(void)
 }
 
 // The datagram of a logged frame, after a check of the addresses of the link.
-static inline const uint8_t *r_sent(unsigned index, uint8_t netif, const uint8_t *mac)
+static inline const embed_u8 *r_sent(unsigned index, embed_u8 netif, const embed_u8 *mac)
 {
     TEST_ASSERT_GREATER_THAN_UINT_MESSAGE(index, r_logged, "no such frame went out");
     TEST_ASSERT_EQUAL_UINT8(netif, r_log_if[index]);

@@ -64,21 +64,21 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    embed_bool (*generate)(uint8_t *work, RandomOctets random, uint8_t *key, uint8_t *secret);
-    embed_bool (*encaps)(uint8_t *work, RandomOctets random, const uint8_t *key, size_t key_len, uint8_t *cipher,
-                         uint8_t *shared);
-    embed_bool (*decaps)(uint8_t *work, const uint8_t *secret, size_t secret_len, const uint8_t *cipher,
-                         size_t cipher_len, uint8_t *shared);
+    embed_bool (*generate)(embed_u8 *work, RandomOctets random, embed_u8 *key, embed_u8 *secret);
+    embed_bool (*encaps)(embed_u8 *work, RandomOctets random, const embed_u8 *key, embed_word key_len, embed_u8 *cipher,
+                         embed_u8 *shared);
+    embed_bool (*decaps)(embed_u8 *work, const embed_u8 *secret, embed_word secret_len, const embed_u8 *cipher,
+                         embed_word cipher_len, embed_u8 *shared);
 } Sntrup761Ns;
 EMBED_TABLE_LAYOUT(Sntrup761Ns, generate, encaps, decaps);
 
 /** @name The entries the table points at.
  *  @{ */
-embed_bool idemip_sntrup761_generate(uint8_t *work, RandomOctets random, uint8_t *key, uint8_t *secret);
-embed_bool idemip_sntrup761_encaps(uint8_t *work, RandomOctets random, const uint8_t *key, size_t key_len,
-                                   uint8_t *cipher, uint8_t *shared);
-embed_bool idemip_sntrup761_decaps(uint8_t *work, const uint8_t *secret, size_t secret_len, const uint8_t *cipher,
-                                   size_t cipher_len, uint8_t *shared);
+embed_bool idemip_sntrup761_generate(embed_u8 *work, RandomOctets random, embed_u8 *key, embed_u8 *secret);
+embed_bool idemip_sntrup761_encaps(embed_u8 *work, RandomOctets random, const embed_u8 *key, embed_word key_len,
+                                   embed_u8 *cipher, embed_u8 *shared);
+embed_bool idemip_sntrup761_decaps(embed_u8 *work, const embed_u8 *secret, embed_word secret_len,
+                                   const embed_u8 *cipher, embed_word cipher_len, embed_u8 *shared);
 /** @} */
 
 EMBED_TABLE_STORAGE Sntrup761Ns sntrup761 EMBED_UNUSED = {

@@ -46,18 +46,18 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    void (*begin)(uint8_t *work);
-    void (*take)(uint8_t *work, const uint8_t *msg, size_t len);
-    const uint8_t *(*finish)(uint8_t *work);
+    void (*begin)(embed_u8 *work);
+    void (*take)(embed_u8 *work, const embed_u8 *msg, embed_word len);
+    const embed_u8 *(*finish)(embed_u8 *work);
 } Md4Ns;
 EMBED_TABLE_LAYOUT(Md4Ns, begin, take, finish);
 
 /** @name The entries the table points at.
  *  @brief Nameable so a static const table can name them, and for no other reason. The table is the surface.
  *  @{ */
-void idemip_md4_begin(uint8_t *work);
-void idemip_md4_take(uint8_t *work, const uint8_t *msg, size_t len);
-const uint8_t *idemip_md4_finish(uint8_t *work);
+void idemip_md4_begin(embed_u8 *work);
+void idemip_md4_take(embed_u8 *work, const embed_u8 *msg, embed_word len);
+const embed_u8 *idemip_md4_finish(embed_u8 *work);
 /** @} */
 
 /**

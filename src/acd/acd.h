@@ -81,10 +81,10 @@ EMBED_ENUM_BYTE(IdemIpAcdDefense,
  */
 typedef struct
 {
-    const uint8_t *mac;
-    uint32_t ipaddr;
-    uint32_t rand;
-    uint32_t now_ms;
+    const embed_u8 *mac;
+    embed_u32 ipaddr;
+    embed_u32 rand;
+    embed_u32 now_ms;
     IdemIpAcdDefense defense;
 } AcdStartArgs;
 
@@ -101,9 +101,9 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *packet;
-    uint32_t now_ms;
-    uint32_t rand;
+    const embed_u8 *packet;
+    embed_u32 now_ms;
+    embed_u32 rand;
 } AcdArpInArgs;
 
 /**
@@ -114,8 +114,8 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t now_ms;
-    uint32_t rand;
+    embed_u32 now_ms;
+    embed_u32 rand;
 } AcdTickArgs;
 
 /**
@@ -147,12 +147,12 @@ typedef struct
     AcdArpInArgs arp_in_args;
     AcdTickArgs tick_args;
 
-    uint32_t ipaddr;
-    uint32_t deadline_ms;
+    embed_u32 ipaddr;
+    embed_u32 deadline_ms;
     IdemIpStatus status;
     IdemIpAcdState state;
-    uint8_t sent;
-    uint8_t conflicts;
+    embed_u8 sent;
+    embed_u8 conflicts;
     embed_bool send_probe;
     embed_bool send_announce;
     embed_bool conflict;
@@ -170,7 +170,7 @@ typedef struct
 // and the context together, the way IDEMIP_PHY_BORROW covers both.
 
 #define IDEMIP_ACD_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_ACD_OFF_CTX (IDEMIP_ACD_OFF_IO + IDEMIP_ROUND_UP(sizeof(AcdIo), IDEMIP_ALIGN))
+#define IDEMIP_ACD_OFF_CTX (IDEMIP_ACD_OFF_IO + IDEMIP_ROUND_UP(EMBED_SIZEOF(AcdIo), IDEMIP_ALIGN))
 #define IDEMIP_ACD_OFF_END (IDEMIP_ACD_OFF_IO + IDEMIP_ACD_CTX_BYTES)
 
 /** @brief The operand block, at its offset in the caller's borrow. */
@@ -212,21 +212,21 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const start)(uint8_t *work);
-    void (*const stop)(uint8_t *work);
-    void (*const arp_in)(uint8_t *work);
-    void (*const tick)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const start)(embed_u8 *work);
+    void (*const stop)(embed_u8 *work);
+    void (*const arp_in)(embed_u8 *work);
+    void (*const tick)(embed_u8 *work);
 } AcdNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
 // entry reads is an operand in the block at offset zero, or a region of the borrow
 // at a fixed offset.
-void idemip_acd_clear(uint8_t *work);
-void idemip_acd_start(uint8_t *work);
-void idemip_acd_stop(uint8_t *work);
-void idemip_acd_arp_in(uint8_t *work);
-void idemip_acd_tick(uint8_t *work);
+void idemip_acd_clear(embed_u8 *work);
+void idemip_acd_start(embed_u8 *work);
+void idemip_acd_stop(embed_u8 *work);
+void idemip_acd_arp_in(embed_u8 *work);
+void idemip_acd_tick(embed_u8 *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.

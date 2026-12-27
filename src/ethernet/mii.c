@@ -24,11 +24,11 @@ EMBED_BEGIN_DECLS
 /** @brief One decode. */
 typedef struct
 {
-    uint16_t reg;    /**< The register a bit test or a selector read looks at. */
-    uint16_t mask;   /**< The mask a bit test asks about. */
-    uint16_t bmsr;   /**< Register 1, Basic Mode Status. */
-    uint16_t anar;   /**< Register 4, this end's advertised abilities. */
-    uint16_t anlpar; /**< Register 5, the link partner's. */
+    embed_u16 reg;    /**< The register a bit test or a selector read looks at. */
+    embed_u16 mask;   /**< The mask a bit test asks about. */
+    embed_u16 bmsr;   /**< Register 1, Basic Mode Status. */
+    embed_u16 anar;   /**< Register 4, this end's advertised abilities. */
+    embed_u16 anlpar; /**< Register 5, the link partner's. */
 } MiiCtx;
 
 /** @brief Whether every bit of the mask is set in the register. */
@@ -38,15 +38,15 @@ EMBED_INLINE embed_bool mii_bit(const MiiCtx *c)
 }
 
 /** @brief The selector field of register 4 or 5, bits 4:0. */
-EMBED_INLINE uint8_t mii_selector(const MiiCtx *c)
+EMBED_INLINE embed_u8 mii_selector(const MiiCtx *c)
 {
-    return (uint8_t)(c->reg & IDEMIP_MII_SELECTOR_MASK);
+    return (embed_u8)(c->reg & IDEMIP_MII_SELECTOR_MASK);
 }
 
 /** @brief Register 5, field by field. */
 EMBED_INLINE IdemIpMiiPartner mii_anlpar_decode(const MiiCtx *c)
 {
-    const uint16_t anlpar = c->anlpar;
+    const embed_u16 anlpar = c->anlpar;
     IdemIpMiiPartner p;
     p.selector = idemip_mii_selector(anlpar);
     p.next_page = idemip_mii_bit(anlpar, IDEMIP_ANLPAR_NEXT_PAGE);
@@ -63,9 +63,9 @@ EMBED_INLINE IdemIpMiiPartner mii_anlpar_decode(const MiiCtx *c)
 }
 
 /** @brief The abilities both ends advertised: register 4 AND register 5, over bits 9:5. */
-EMBED_INLINE uint16_t mii_common_tech(const MiiCtx *c)
+EMBED_INLINE embed_u16 mii_common_tech(const MiiCtx *c)
 {
-    return (uint16_t)(c->anar & c->anlpar & IDEMIP_MII_TECH_MASK);
+    return (embed_u16)(c->anar & c->anlpar & IDEMIP_MII_TECH_MASK);
 }
 
 /**
@@ -79,7 +79,7 @@ EMBED_INLINE uint16_t mii_common_tech(const MiiCtx *c)
 EMBED_INLINE IdemIpMiiResolved mii_resolve(const MiiCtx *c)
 {
     IdemIpMiiResolved r;
-    uint16_t common = idemip_mii_common_tech(c->anar, c->anlpar);
+    embed_u16 common = idemip_mii_common_tech(c->anar, c->anlpar);
 
     r.tech = 0u;
     r.speed_mbps = IDEMIP_MII_SPEED_NONE;
@@ -127,27 +127,27 @@ EMBED_INLINE IdemIpMiiResolved mii_resolve(const MiiCtx *c)
 /* The namespace is a table of function pointers with the caller's argument lists in their types,
    so these are what it points at. Each builds the context and hands it to the body above. */
 
-embed_bool idemip_mii_bit(uint16_t reg, uint16_t mask)
+embed_bool idemip_mii_bit(embed_u16 reg, embed_u16 mask)
 {
     return EMBED_CALL(mii_bit, MiiCtx, .reg = reg, .mask = mask);
 }
 
-uint8_t idemip_mii_selector(uint16_t reg)
+embed_u8 idemip_mii_selector(embed_u16 reg)
 {
     return EMBED_CALL(mii_selector, MiiCtx, .reg = reg);
 }
 
-IdemIpMiiPartner idemip_mii_anlpar_decode(uint16_t anlpar)
+IdemIpMiiPartner idemip_mii_anlpar_decode(embed_u16 anlpar)
 {
     return EMBED_CALL(mii_anlpar_decode, MiiCtx, .anlpar = anlpar);
 }
 
-uint16_t idemip_mii_common_tech(uint16_t anar, uint16_t anlpar)
+embed_u16 idemip_mii_common_tech(embed_u16 anar, embed_u16 anlpar)
 {
     return EMBED_CALL(mii_common_tech, MiiCtx, .anar = anar, .anlpar = anlpar);
 }
 
-IdemIpMiiResolved idemip_mii_resolve(uint16_t bmsr, uint16_t anar, uint16_t anlpar)
+IdemIpMiiResolved idemip_mii_resolve(embed_u16 bmsr, embed_u16 anar, embed_u16 anlpar)
 {
     return EMBED_CALL(mii_resolve, MiiCtx, .bmsr = bmsr, .anar = anar, .anlpar = anlpar);
 }

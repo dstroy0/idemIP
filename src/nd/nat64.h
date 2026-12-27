@@ -69,9 +69,9 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    const uint8_t *option;
-    size_t len;
-    uint32_t now_ms;
+    const embed_u8 *option;
+    embed_word len;
+    embed_u32 now_ms;
 } Nat64OptionArgs;
 
 /**
@@ -85,9 +85,9 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *addr;
-    uint32_t ttl_s;
-    uint32_t now_ms;
+    const embed_u8 *addr;
+    embed_u32 ttl_s;
+    embed_u32 now_ms;
     embed_bool last;
 } Nat64AaaaArgs;
 
@@ -100,15 +100,15 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *addr;
-    uint32_t ip4;
-    uint8_t index;
+    const embed_u8 *addr;
+    embed_u32 ip4;
+    embed_u8 index;
 } Nat64MapArgs;
 
 /** @brief What a tick takes: the clock that each deadline is compared against. */
 typedef struct
 {
-    uint32_t now_ms;
+    embed_u32 now_ms;
 } Nat64TickArgs;
 
 /**
@@ -141,14 +141,14 @@ typedef struct
     Nat64TickArgs tick_args;
 
     embed_stored_u64 expire_at;
-    uint32_t ip4;
-    uint32_t until_ms;
-    uint8_t addr[IDEMIP_IP6_ADDR_LEN];
-    uint8_t prefix[IDEMIP_IP6_ADDR_LEN];
+    embed_u32 ip4;
+    embed_u32 until_ms;
+    embed_u8 addr[IDEMIP_IP6_ADDR_LEN];
+    embed_u8 prefix[IDEMIP_IP6_ADDR_LEN];
     IdemIpStatus status;
-    uint8_t len;
-    uint8_t entry;
-    uint8_t prefixes;
+    embed_u8 len;
+    embed_u8 entry;
+    embed_u8 prefixes;
     embed_bool ignored;
     embed_bool changed;
     embed_bool expired;
@@ -162,7 +162,7 @@ typedef struct
 // IDEMIP_NAT64_CTX_BYTES spans the operand block and the context together, so the list starts at a constant.
 
 #define IDEMIP_NAT64_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_NAT64_OFF_CTX (IDEMIP_NAT64_OFF_IO + IDEMIP_ROUND_UP(sizeof(Nat64Io), IDEMIP_ALIGN))
+#define IDEMIP_NAT64_OFF_CTX (IDEMIP_NAT64_OFF_IO + IDEMIP_ROUND_UP(EMBED_SIZEOF(Nat64Io), IDEMIP_ALIGN))
 #define IDEMIP_NAT64_OFF_ENTRIES (IDEMIP_NAT64_OFF_IO + IDEMIP_NAT64_CTX_BYTES)
 #define IDEMIP_NAT64_OFF_END (IDEMIP_NAT64_OFF_ENTRIES + (IDEMIP_NAT64_PREFIXES << IDEMIP_NAT64_ENTRY_SHIFT))
 
@@ -205,24 +205,24 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const option_in)(uint8_t *work);
-    void (*const aaaa_in)(uint8_t *work);
-    void (*const get)(uint8_t *work);
-    void (*const synth)(uint8_t *work);
-    void (*const extract)(uint8_t *work);
-    void (*const tick)(uint8_t *work);
-    void (*const wait)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const option_in)(embed_u8 *work);
+    void (*const aaaa_in)(embed_u8 *work);
+    void (*const get)(embed_u8 *work);
+    void (*const synth)(embed_u8 *work);
+    void (*const extract)(embed_u8 *work);
+    void (*const tick)(embed_u8 *work);
+    void (*const wait)(embed_u8 *work);
 } Nat64Ns;
 
-void idemip_nat64_clear(uint8_t *work);
-void idemip_nat64_option_in(uint8_t *work);
-void idemip_nat64_aaaa_in(uint8_t *work);
-void idemip_nat64_get(uint8_t *work);
-void idemip_nat64_synth(uint8_t *work);
-void idemip_nat64_extract(uint8_t *work);
-void idemip_nat64_tick(uint8_t *work);
-void idemip_nat64_wait(uint8_t *work);
+void idemip_nat64_clear(embed_u8 *work);
+void idemip_nat64_option_in(embed_u8 *work);
+void idemip_nat64_aaaa_in(embed_u8 *work);
+void idemip_nat64_get(embed_u8 *work);
+void idemip_nat64_synth(embed_u8 *work);
+void idemip_nat64_extract(embed_u8 *work);
+void idemip_nat64_tick(embed_u8 *work);
+void idemip_nat64_wait(embed_u8 *work);
 
 /** @brief The one symbol this module exports. It is constant, so it costs no RAM. */
 EMBED_TABLE_STORAGE Nat64Ns Nat64 EMBED_UNUSED = {.clear = idemip_nat64_clear,

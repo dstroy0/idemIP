@@ -10,13 +10,13 @@
 
 #include <unity.h>
 
-static uint64_t g_work[(IDEMIP_PREHASH_WORK_BYTES + 7u) / 8u];
-#define WORK ((uint8_t *)(void *)g_work)
+static embed_u64 g_work[(IDEMIP_PREHASH_WORK_BYTES + 7u) / 8u];
+#define WORK ((embed_u8 *)(void *)g_work)
 
 typedef struct
 {
-    uint32_t hash;
-    uint32_t strength;
+    embed_u32 hash;
+    embed_u32 strength;
     const char *empty; ///< the output for the empty message
     const char *full;  ///< the output for the 300 octets
 } Row;
@@ -75,34 +75,34 @@ void tearDown(void)
 {
 }
 
-static void expect(const Row *row, const uint8_t *msg, size_t len, const char *text)
+static void expect(const Row *row, const embed_u8 *msg, embed_word len, const char *text)
 {
-    uint8_t expected[IDEMIP_PREHASH_MAX_LEN];
-    uint8_t made[IDEMIP_PREHASH_MAX_LEN + 1u];
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = made, .val = 0xA5, .bytes = sizeof made);
-    const size_t expected_len = from_hex(expected, text);
-    TEST_ASSERT_EQUAL_size_t(expected_len, prehash.make(WORK, row->hash, msg, len, made));
+    embed_u8 expected[IDEMIP_PREHASH_MAX_LEN];
+    embed_u8 made[IDEMIP_PREHASH_MAX_LEN + 1u];
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = made, .val = 0xA5, .bytes = EMBED_SIZEOF(made));
+    const embed_word expected_len = from_hex(expected, text);
+    TEST_ASSERT_EQUAL_UINT(expected_len, prehash.make(WORK, row->hash, msg, len, made));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, made, expected_len);
     TEST_ASSERT_EQUAL_HEX8(0xA5, made[expected_len]);
 }
 
 void test_the_identifier_and_the_digest_of_each_hash(void)
 {
-    static uint8_t message[300];
-    for (uint32_t at = 0u; at < sizeof message; at++)
+    static embed_u8 message[300];
+    for (embed_u32 at = 0u; at < EMBED_SIZEOF(message); at++)
     {
-        message[at] = (uint8_t)((at * 5u) + 217u + ((at * 7u) >> 3));
+        message[at] = (embed_u8)((at * 5u) + 217u + ((at * 7u) >> 3));
     }
-    for (uint32_t row = 0u; row < sizeof ROWS / sizeof ROWS[0]; row++)
+    for (embed_u32 row = 0u; row < EMBED_SIZEOF(ROWS) / EMBED_SIZEOF(ROWS[0]); row++)
     {
         expect(&ROWS[row], message, 0u, ROWS[row].empty);
-        expect(&ROWS[row], message, sizeof message, ROWS[row].full);
+        expect(&ROWS[row], message, EMBED_SIZEOF(message), ROWS[row].full);
     }
 }
 
 void test_the_strength_of_each_hash(void)
 {
-    for (uint32_t row = 0u; row < sizeof ROWS / sizeof ROWS[0]; row++)
+    for (embed_u32 row = 0u; row < EMBED_SIZEOF(ROWS) / EMBED_SIZEOF(ROWS[0]); row++)
     {
         TEST_ASSERT_EQUAL_UINT32(ROWS[row].strength, prehash.strength(ROWS[row].hash));
     }
@@ -110,10 +110,10 @@ void test_the_strength_of_each_hash(void)
 
 void test_a_number_that_is_no_hash(void)
 {
-    uint8_t made[IDEMIP_PREHASH_MAX_LEN] = {0u};
+    embed_u8 made[IDEMIP_PREHASH_MAX_LEN] = {0u};
     TEST_ASSERT_EQUAL_UINT32(0u, prehash.strength(0u));
     TEST_ASSERT_EQUAL_UINT32(0u, prehash.strength(IDEMIP_PREHASH_SHAKE256 + 1u));
-    TEST_ASSERT_EQUAL_size_t(0u, prehash.make(WORK, 0u, made, 1u, made));
-    TEST_ASSERT_EQUAL_size_t(0u, prehash.make(WORK, IDEMIP_PREHASH_SHAKE256 + 1u, made, 1u, made));
+    TEST_ASSERT_EQUAL_UINT(0u, prehash.make(WORK, 0u, made, 1u, made));
+    TEST_ASSERT_EQUAL_UINT(0u, prehash.make(WORK, IDEMIP_PREHASH_SHAKE256 + 1u, made, 1u, made));
     TEST_ASSERT_EQUAL_HEX8(0u, made[0]);
 }

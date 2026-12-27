@@ -38,16 +38,16 @@
 #define CANARY 0x5Au
 #define DIRT 0xCCu
 
-#define WORK_A_BYTES ((size_t)(IDEMIP_IP4_FORWARD_BORROW + 16))
-static uint8_t *work_a;
-#define WORK_B_BYTES ((size_t)(IDEMIP_IP4_FORWARD_BORROW + 16))
-static uint8_t *work_b;
+#define WORK_A_BYTES ((embed_word)(IDEMIP_IP4_FORWARD_BORROW + 16))
+static embed_u8 *work_a;
+#define WORK_B_BYTES ((embed_word)(IDEMIP_IP4_FORWARD_BORROW + 16))
+static embed_u8 *work_b;
 
 // One datagram, built where the suite can reach it. 1500 octets is an Ethernet payload, so a case
 // that claims a long datagram is claiming octets that are really there.
-static uint8_t g_pkt[1500];
+static embed_u8 g_pkt[1500];
 
-#define IP4(a, b, c, d) (((uint32_t)(a) << 24) | ((uint32_t)(b) << 16) | ((uint32_t)(c) << 8) | (uint32_t)(d))
+#define IP4(a, b, c, d) (((embed_u32)(a) << 24) | ((embed_u32)(b) << 16) | ((embed_u32)(c) << 8) | (embed_u32)(d))
 
 // RFC 5737 sec 3: the three blocks "provided for use in documentation".
 #define TEST_NET_1_HOST IP4(192, 0, 2, 10)
@@ -60,16 +60,16 @@ static uint8_t g_pkt[1500];
 // RFC 1812 sec 4.2.2.9: "64 is a common value".
 #define TTL_COMMON 64u
 
-static void arm(uint8_t *w, size_t cap)
+static void arm(embed_u8 *w, embed_word cap)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w, .val = 0, .bytes = cap);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w + IDEMIP_IP4_FORWARD_BORROW, .val = CANARY,
-               .bytes = cap - IDEMIP_IP4_FORWARD_BORROW);
+               .bytes = (embed_word)(cap - IDEMIP_IP4_FORWARD_BORROW));
 }
 
-static void check_canary(const uint8_t *w, size_t cap)
+static void check_canary(const embed_u8 *w, embed_word cap)
 {
-    for (size_t i = IDEMIP_IP4_FORWARD_BORROW; i < cap; i++)
+    for (embed_word i = IDEMIP_IP4_FORWARD_BORROW; i < cap; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, w[i], "a write landed past IDEMIP_IP4_FORWARD_BORROW");
     }
@@ -81,7 +81,7 @@ void setUp(void)
     idemip_test_borrow(&work_b, WORK_B_BYTES, idemip_owner_ip4_forward);
     arm(work_a, WORK_A_BYTES);
     arm(work_b, WORK_B_BYTES);
-    mmgr_buf_zero(g_pkt, sizeof g_pkt);
+    mmgr_buf_zero(g_pkt, EMBED_SIZEOF(g_pkt));
 }
 
 void tearDown(void)
@@ -93,7 +93,8 @@ void tearDown(void)
 // --- building a datagram ------------------------------------------------------
 
 // An option-free datagram of exactly its header, RFC 791 sec 3.1.
-static size_t build(uint32_t src, uint32_t dst, uint8_t ttl, uint16_t flags_frag, uint8_t proto, uint16_t total_len)
+static embed_word build(embed_u32 src, embed_u32 dst, embed_u8 ttl, embed_u16 flags_frag, embed_u8 proto,
+                        embed_u16 total_len)
 {
     IdemIpIp4Fields f;
     f.tos = 0u;
@@ -105,31 +106,31 @@ static size_t build(uint32_t src, uint32_t dst, uint8_t ttl, uint16_t flags_frag
     f.src = src;
     f.dst = dst;
     idemip_ip4_build(g_pkt, &f);
-    return (size_t)total_len;
+    return (embed_word)total_len;
 }
 
-static size_t build_plain(uint32_t src, uint32_t dst, uint8_t ttl)
+static embed_word build_plain(embed_u32 src, embed_u32 dst, embed_u8 ttl)
 {
-    return build(src, dst, ttl, 0u, (uint8_t)IDEMIP_IP4_PROTO_TCP, (uint16_t)IDEMIP_IPV4_HDR_LEN);
+    return build(src, dst, ttl, 0u, (embed_u8)IDEMIP_IP4_PROTO_TCP, (embed_u16)IDEMIP_IPV4_HDR_LEN);
 }
 
 // A datagram whose option area carries one option, padded to the 32-bit boundary RFC 791 sec 3.1
 // requires of the internet header.
-static size_t build_with_option(uint32_t src, uint32_t dst, uint8_t ttl, const uint8_t *opt, size_t optlen)
+static embed_word build_with_option(embed_u32 src, embed_u32 dst, embed_u8 ttl, const embed_u8 *opt, embed_word optlen)
 {
-    size_t padded = (optlen + 3u) & ~(size_t)3u;
-    size_t hdr = IDEMIP_IPV4_HDR_LEN + padded;
-    (void)build(src, dst, ttl, 0u, (uint8_t)IDEMIP_IP4_PROTO_TCP, (uint16_t)hdr);
+    embed_word padded = (optlen + 3u) & ~3u;
+    embed_word hdr = IDEMIP_IPV4_HDR_LEN + padded;
+    (void)build(src, dst, ttl, 0u, (embed_u8)IDEMIP_IP4_PROTO_TCP, (embed_u16)hdr);
     mmgr_buf_zero(g_pkt + IDEMIP_IP4_OFF_OPTIONS, padded);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = g_pkt + IDEMIP_IP4_OFF_OPTIONS, .at = opt, .size = optlen);
-    idemip_ip4_set_ver_ihl(g_pkt, (uint8_t)(hdr >> IDEMIP_IP4_IHL_SHIFT));
+    idemip_ip4_set_ver_ihl(g_pkt, (embed_u8)(hdr >> IDEMIP_IP4_IHL_SHIFT));
     idemip_ip4_recksum(g_pkt);
     return hdr;
 }
 
 // The default operand set: a routed unicast leaving a second interface, so no broadcast, no
 // link-layer broadcast and no Redirect condition is in play unless a case sets one.
-static void args_default(uint8_t *w, size_t len)
+static void args_default(embed_u8 *w, embed_word len)
 {
     Ip4ForwardArgs *a = &IDEMIP_IP4_FORWARD_IO(w)->fwd_args;
     *a = (Ip4ForwardArgs){0};
@@ -142,7 +143,7 @@ static void args_default(uint8_t *w, size_t len)
     a->routed = EMBED_TRUE;
 }
 
-static void clear_ok(uint8_t *w)
+static void clear_ok(embed_u8 *w)
 {
     Ip4Forward.clear(w);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_FORWARD_IO(w)->status);
@@ -153,9 +154,9 @@ static void clear_ok(uint8_t *w)
 // Nothing to report into, so nothing is written and nothing faults.
 void test_every_entry_survives_a_null_borrow(void)
 {
-    Ip4Forward.clear(NULL);
-    Ip4Forward.set_policy(NULL);
-    Ip4Forward.decide(NULL);
+    Ip4Forward.clear(EMBED_NULL);
+    Ip4Forward.set_policy(EMBED_NULL);
+    Ip4Forward.decide(EMBED_NULL);
     TEST_PASS();
 }
 
@@ -182,10 +183,10 @@ void test_a_decision_is_a_function_of_its_borrow_alone(void)
     clear_ok(work_a);
     clear_ok(work_b);
 
-    size_t len = build_plain(TEST_NET_1_HOST, TEST_NET_2_HOST, TTL_COMMON);
+    embed_word len = build_plain(TEST_NET_1_HOST, TEST_NET_2_HOST, TTL_COMMON);
     args_default(work_a, len);
     Ip4Forward.decide(work_a);
-    uint8_t first = IDEMIP_IP4_FORWARD_IO(work_a)->ttl;
+    embed_u8 first = IDEMIP_IP4_FORWARD_IO(work_a)->ttl;
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_FORWARD_SEND, IDEMIP_IP4_FORWARD_IO(work_a)->action);
 
     // b decides a different datagram, then a decides its own again.
@@ -203,7 +204,7 @@ void test_a_decision_is_a_function_of_its_borrow_alone(void)
 // A borrow clear has not run on carries no switches, so every entry but clear refuses it.
 void test_an_uncleared_borrow_is_refused(void)
 {
-    size_t len = build_plain(TEST_NET_1_HOST, TEST_NET_2_HOST, TTL_COMMON);
+    embed_word len = build_plain(TEST_NET_1_HOST, TEST_NET_2_HOST, TTL_COMMON);
     args_default(work_a, len);
     Ip4Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IP4_FORWARD_IO(work_a)->status);
@@ -225,21 +226,21 @@ void test_clear_raises_the_address_checks_alone(void)
 // The operand block is the caller's, so clear touches nothing in it but the status.
 void test_clear_leaves_the_operand_block_alone(void)
 {
-    size_t len = build_plain(TEST_NET_1_HOST, TEST_NET_2_HOST, TTL_COMMON);
+    embed_word len = build_plain(TEST_NET_1_HOST, TEST_NET_2_HOST, TTL_COMMON);
     args_default(work_a, len);
     Ip4Forward.clear(work_a);
     TEST_ASSERT_EQUAL_PTR(g_pkt, IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.hdr);
-    TEST_ASSERT_EQUAL_size_t(len, IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.len);
+    TEST_ASSERT_EQUAL_UINT(len, IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.len);
     TEST_ASSERT_EQUAL_HEX32(TEST_NET_1_GW, IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.next_hop);
 }
 
 // The published map is ordered, the context lies past the operand block, and the whole map fits.
 void test_the_offset_map_is_ordered_and_fits(void)
 {
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_IP4_FORWARD_OFF_IO);
-    TEST_ASSERT_TRUE((size_t)IDEMIP_IP4_FORWARD_OFF_CTX >= sizeof(Ip4ForwardIo));
-    TEST_ASSERT_TRUE((size_t)IDEMIP_IP4_FORWARD_OFF_CTX < (size_t)IDEMIP_IP4_FORWARD_BORROW);
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_IP4_FORWARD_OFF_CTX & 7u);
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_IP4_FORWARD_OFF_IO);
+    TEST_ASSERT_TRUE((embed_word)IDEMIP_IP4_FORWARD_OFF_CTX >= EMBED_SIZEOF(Ip4ForwardIo));
+    TEST_ASSERT_TRUE((embed_word)IDEMIP_IP4_FORWARD_OFF_CTX < (embed_word)IDEMIP_IP4_FORWARD_BORROW);
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_IP4_FORWARD_OFF_CTX & 7u);
     TEST_ASSERT_EQUAL_PTR(work_a, IDEMIP_IP4_FORWARD_IO(work_a));
 }
 
@@ -250,7 +251,7 @@ void test_the_offset_map_is_ordered_and_fits(void)
 void test_a_routed_datagram_is_forwarded(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(TEST_NET_1_HOST, TEST_NET_2_HOST, TTL_COMMON);
+    embed_word len = build_plain(TEST_NET_1_HOST, TEST_NET_2_HOST, TTL_COMMON);
     args_default(work_a, len);
     Ip4Forward.decide(work_a);
 
@@ -280,13 +281,13 @@ void test_a_routed_datagram_is_forwarded(void)
 void test_the_ttl_is_decremented_by_one(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(TEST_NET_1_HOST, TEST_NET_2_HOST, TTL_COMMON);
+    embed_word len = build_plain(TEST_NET_1_HOST, TEST_NET_2_HOST, TTL_COMMON);
     args_default(work_a, len);
     Ip4Forward.decide(work_a);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)(TTL_COMMON - 1u), IDEMIP_IP4_FORWARD_IO(work_a)->ttl);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)(TTL_COMMON - 1u), IDEMIP_IP4_FORWARD_IO(work_a)->ttl);
 
     // And the datagram itself is untouched: this unit reports the value, the caller writes it.
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)TTL_COMMON, idemip_ip4_ttl(g_pkt));
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)TTL_COMMON, idemip_ip4_ttl(g_pkt));
 }
 
 // RFC 1812 sec 5.3.1: "If the TTL is reduced to zero (or less), the packet MUST be discarded, and if
@@ -298,7 +299,7 @@ void test_the_ttl_is_decremented_by_one(void)
 void test_a_ttl_of_one_expires_with_time_exceeded(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(TEST_NET_1_HOST, TEST_NET_2_HOST, 1u);
+    embed_word len = build_plain(TEST_NET_1_HOST, TEST_NET_2_HOST, 1u);
     args_default(work_a, len);
     Ip4Forward.decide(work_a);
 
@@ -307,8 +308,8 @@ void test_a_ttl_of_one_expires_with_time_exceeded(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_FORWARD_DISCARD, io->action);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_FORWARD_R_TTL, io->reason);
     TEST_ASSERT_TRUE(io->icmp);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_ICMP_TIME_EXCEEDED, io->icmp_type);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_ICMP_TE_TTL, io->icmp_code);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_ICMP_TIME_EXCEEDED, io->icmp_type);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_ICMP_TE_TTL, io->icmp_code);
 }
 
 // RFC 1812 sec 4.2.2.9: "A router MUST NOT originate or forward a datagram with a Time-to-Live (TTL)
@@ -322,7 +323,7 @@ void test_a_ttl_of_one_expires_with_time_exceeded(void)
 void test_a_ttl_of_zero_is_never_forwarded(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(TEST_NET_1_HOST, TEST_NET_2_HOST, 0u);
+    embed_word len = build_plain(TEST_NET_1_HOST, TEST_NET_2_HOST, 0u);
     args_default(work_a, len);
     Ip4Forward.decide(work_a);
 
@@ -339,7 +340,7 @@ void test_a_multicast_destination_gets_no_time_exceeded(void)
 {
     clear_ok(work_a);
     // A group outside RFC 1812 sec 5.2.3's never-forwarded set, which the caller holds back.
-    size_t len = build_plain(TEST_NET_1_HOST, IP4(239, 1, 2, 3), 1u);
+    embed_word len = build_plain(TEST_NET_1_HOST, IP4(239, 1, 2, 3), 1u);
     args_default(work_a, len);
     Ip4Forward.decide(work_a);
 
@@ -355,7 +356,7 @@ void test_a_multicast_destination_gets_no_time_exceeded(void)
 void test_no_route_answers_network_unreachable(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(TEST_NET_1_HOST, TEST_NET_2_HOST, TTL_COMMON);
+    embed_word len = build_plain(TEST_NET_1_HOST, TEST_NET_2_HOST, TTL_COMMON);
     args_default(work_a, len);
     IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.routed = EMBED_FALSE;
     Ip4Forward.decide(work_a);
@@ -365,8 +366,8 @@ void test_no_route_answers_network_unreachable(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_FORWARD_DISCARD, io->action);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_FORWARD_R_NO_ROUTE, io->reason);
     TEST_ASSERT_TRUE(io->icmp);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE, io->icmp_type);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_ICMP_DU_NET, io->icmp_code);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_ICMP_DEST_UNREACHABLE, io->icmp_type);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_ICMP_DU_NET, io->icmp_code);
 }
 
 // RFC 791 sec 3.1 Don't Fragment with a datagram past the outgoing MTU, which RFC 1191 sec 4 answers
@@ -376,8 +377,8 @@ void test_no_route_answers_network_unreachable(void)
 void test_oversize_with_df_answers_fragmentation_needed_and_the_next_hop_mtu(void)
 {
     clear_ok(work_a);
-    size_t len = build(TEST_NET_1_HOST, TEST_NET_2_HOST, TTL_COMMON, (uint16_t)IDEMIP_IP4_FLAG_DF,
-                       (uint8_t)IDEMIP_IP4_PROTO_TCP, 1400u);
+    embed_word len = build(TEST_NET_1_HOST, TEST_NET_2_HOST, TTL_COMMON, (embed_u16)IDEMIP_IP4_FLAG_DF,
+                           (embed_u8)IDEMIP_IP4_PROTO_TCP, 1400u);
     args_default(work_a, len);
     IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.len = 1400u;
     IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.out_mtu = 1280u;
@@ -387,8 +388,8 @@ void test_oversize_with_df_answers_fragmentation_needed_and_the_next_hop_mtu(voi
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_FORWARD_DISCARD, io->action);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_FORWARD_R_DF, io->reason);
     TEST_ASSERT_TRUE(io->icmp);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE, io->icmp_type);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_ICMP_DU_FRAG_NEEDED, io->icmp_code);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_ICMP_DEST_UNREACHABLE, io->icmp_type);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_ICMP_DU_FRAG_NEEDED, io->icmp_code);
     TEST_ASSERT_EQUAL_UINT16(1280u, io->mtu);
 }
 
@@ -397,7 +398,7 @@ void test_oversize_with_df_answers_fragmentation_needed_and_the_next_hop_mtu(voi
 void test_oversize_without_df_asks_for_fragmentation(void)
 {
     clear_ok(work_a);
-    size_t len = build(TEST_NET_1_HOST, TEST_NET_2_HOST, TTL_COMMON, 0u, (uint8_t)IDEMIP_IP4_PROTO_TCP, 1400u);
+    embed_word len = build(TEST_NET_1_HOST, TEST_NET_2_HOST, TTL_COMMON, 0u, (embed_u8)IDEMIP_IP4_PROTO_TCP, 1400u);
     args_default(work_a, len);
     IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.len = 1400u;
     IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.out_mtu = 1280u;
@@ -413,7 +414,7 @@ void test_oversize_without_df_asks_for_fragmentation(void)
 void test_a_datagram_the_size_of_the_mtu_is_not_fragmented(void)
 {
     clear_ok(work_a);
-    size_t len = build(TEST_NET_1_HOST, TEST_NET_2_HOST, TTL_COMMON, 0u, (uint8_t)IDEMIP_IP4_PROTO_TCP, 1280u);
+    embed_word len = build(TEST_NET_1_HOST, TEST_NET_2_HOST, TTL_COMMON, 0u, (embed_u8)IDEMIP_IP4_PROTO_TCP, 1280u);
     args_default(work_a, len);
     IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.len = 1280u;
     IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.out_mtu = 1280u;
@@ -429,8 +430,8 @@ void test_a_datagram_the_size_of_the_mtu_is_not_fragmented(void)
 void test_a_wrong_version_is_silently_discarded(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(TEST_NET_1_HOST, TEST_NET_2_HOST, TTL_COMMON);
-    g_pkt[IDEMIP_IP4_OFF_VER_IHL] = (uint8_t)(0x60u | IDEMIP_IP4_IHL_MIN);
+    embed_word len = build_plain(TEST_NET_1_HOST, TEST_NET_2_HOST, TTL_COMMON);
+    g_pkt[IDEMIP_IP4_OFF_VER_IHL] = (embed_u8)(0x60u | IDEMIP_IP4_IHL_MIN);
     args_default(work_a, len);
     Ip4Forward.decide(work_a);
 
@@ -448,8 +449,8 @@ void test_a_wrong_version_is_silently_discarded(void)
 void test_a_bad_checksum_is_silently_discarded(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(TEST_NET_1_HOST, TEST_NET_2_HOST, TTL_COMMON);
-    idemip_ip4_set_cksum(g_pkt, (uint16_t)(idemip_ip4_cksum(g_pkt) ^ 0xFFFFu));
+    embed_word len = build_plain(TEST_NET_1_HOST, TEST_NET_2_HOST, TTL_COMMON);
+    idemip_ip4_set_cksum(g_pkt, (embed_u16)(idemip_ip4_cksum(g_pkt) ^ 0xFFFFu));
     args_default(work_a, len);
     Ip4Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_FORWARD_R_HEADER, IDEMIP_IP4_FORWARD_IO(work_a)->reason);
@@ -477,7 +478,7 @@ void test_a_truncated_datagram_is_silently_discarded(void)
 void test_a_link_layer_broadcast_is_not_forwarded(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(TEST_NET_1_HOST, TEST_NET_2_HOST, TTL_COMMON);
+    embed_word len = build_plain(TEST_NET_1_HOST, TEST_NET_2_HOST, TTL_COMMON);
     args_default(work_a, len);
     IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.ll_broadcast = EMBED_TRUE;
     Ip4Forward.decide(work_a);
@@ -494,7 +495,7 @@ void test_a_link_layer_broadcast_is_not_forwarded(void)
 void test_a_link_layer_broadcast_to_a_multicast_destination_passes_the_check(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(TEST_NET_1_HOST, IP4(239, 1, 2, 3), TTL_COMMON);
+    embed_word len = build_plain(TEST_NET_1_HOST, IP4(239, 1, 2, 3), TTL_COMMON);
     args_default(work_a, len);
     IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.ll_broadcast = EMBED_TRUE;
     Ip4Forward.decide(work_a);
@@ -506,7 +507,7 @@ void test_a_link_layer_broadcast_to_a_multicast_destination_passes_the_check(voi
 void test_a_link_layer_multicast_to_a_unicast_destination_is_not_forwarded(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(TEST_NET_1_HOST, TEST_NET_2_HOST, TTL_COMMON);
+    embed_word len = build_plain(TEST_NET_1_HOST, TEST_NET_2_HOST, TTL_COMMON);
     args_default(work_a, len);
     IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.ll_multicast = EMBED_TRUE;
     Ip4Forward.decide(work_a);
@@ -520,7 +521,7 @@ void test_a_link_layer_multicast_to_a_unicast_destination_is_not_forwarded(void)
 void test_a_source_on_network_zero_is_not_forwarded(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(IP4(0, 0, 0, 7), TEST_NET_2_HOST, TTL_COMMON);
+    embed_word len = build_plain(IP4(0, 0, 0, 7), TEST_NET_2_HOST, TTL_COMMON);
     args_default(work_a, len);
     Ip4Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_FORWARD_DISCARD, IDEMIP_IP4_FORWARD_IO(work_a)->action);
@@ -533,7 +534,7 @@ void test_a_source_on_network_zero_is_not_forwarded(void)
 void test_a_source_on_network_127_is_not_forwarded(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(IP4(127, 0, 0, 1), TEST_NET_2_HOST, TTL_COMMON);
+    embed_word len = build_plain(IP4(127, 0, 0, 1), TEST_NET_2_HOST, TTL_COMMON);
     args_default(work_a, len);
     Ip4Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_FORWARD_R_SRC, IDEMIP_IP4_FORWARD_IO(work_a)->reason);
@@ -545,7 +546,7 @@ void test_a_source_on_network_127_is_not_forwarded(void)
 void test_a_multicast_source_is_not_forwarded(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(IP4(224, 0, 0, 9), TEST_NET_2_HOST, TTL_COMMON);
+    embed_word len = build_plain(IP4(224, 0, 0, 9), TEST_NET_2_HOST, TTL_COMMON);
     args_default(work_a, len);
     Ip4Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_FORWARD_R_SRC, IDEMIP_IP4_FORWARD_IO(work_a)->reason);
@@ -555,7 +556,7 @@ void test_a_multicast_source_is_not_forwarded(void)
 void test_the_limited_broadcast_as_a_source_is_not_forwarded(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(IP4(255, 255, 255, 255), TEST_NET_2_HOST, TTL_COMMON);
+    embed_word len = build_plain(IP4(255, 255, 255, 255), TEST_NET_2_HOST, TTL_COMMON);
     args_default(work_a, len);
     Ip4Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_FORWARD_R_SRC, IDEMIP_IP4_FORWARD_IO(work_a)->reason);
@@ -567,7 +568,7 @@ void test_the_limited_broadcast_as_a_source_is_not_forwarded(void)
 void test_a_destination_on_network_zero_is_not_forwarded(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(TEST_NET_1_HOST, IP4(0, 0, 0, 0), TTL_COMMON);
+    embed_word len = build_plain(TEST_NET_1_HOST, IP4(0, 0, 0, 0), TTL_COMMON);
     args_default(work_a, len);
     Ip4Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_FORWARD_R_DST, IDEMIP_IP4_FORWARD_IO(work_a)->reason);
@@ -577,7 +578,7 @@ void test_a_destination_on_network_zero_is_not_forwarded(void)
 void test_a_class_e_destination_is_not_forwarded(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(TEST_NET_1_HOST, IP4(240, 0, 0, 1), TTL_COMMON);
+    embed_word len = build_plain(TEST_NET_1_HOST, IP4(240, 0, 0, 1), TTL_COMMON);
     args_default(work_a, len);
     Ip4Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_FORWARD_R_DST, IDEMIP_IP4_FORWARD_IO(work_a)->reason);
@@ -588,7 +589,7 @@ void test_a_class_e_destination_is_not_forwarded(void)
 void test_the_limited_broadcast_destination_is_not_a_martian(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(TEST_NET_1_HOST, IP4(255, 255, 255, 255), TTL_COMMON);
+    embed_word len = build_plain(TEST_NET_1_HOST, IP4(255, 255, 255, 255), TTL_COMMON);
     args_default(work_a, len);
     Ip4Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_FORWARD_R_LIMITED, IDEMIP_IP4_FORWARD_IO(work_a)->reason);
@@ -603,7 +604,7 @@ void test_the_martian_switch_can_be_lowered(void)
     Ip4Forward.set_policy(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_FORWARD_IO(work_a)->status);
 
-    size_t len = build_plain(IP4(127, 0, 0, 1), TEST_NET_2_HOST, TTL_COMMON);
+    embed_word len = build_plain(IP4(127, 0, 0, 1), TEST_NET_2_HOST, TTL_COMMON);
     args_default(work_a, len);
     Ip4Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_FORWARD_SEND, IDEMIP_IP4_FORWARD_IO(work_a)->action);
@@ -618,7 +619,7 @@ void test_the_martian_switch_can_be_lowered(void)
 void test_the_limited_broadcast_is_not_forwarded(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(TEST_NET_1_HOST, IP4(255, 255, 255, 255), TTL_COMMON);
+    embed_word len = build_plain(TEST_NET_1_HOST, IP4(255, 255, 255, 255), TTL_COMMON);
     args_default(work_a, len);
     Ip4Forward.decide(work_a);
 
@@ -634,10 +635,10 @@ void test_the_limited_broadcast_is_not_forwarded(void)
 void test_the_directed_broadcast_switch_permits_it(void)
 {
     clear_ok(work_a);
-    IDEMIP_IP4_FORWARD_IO(work_a)->policy_args.set = (uint8_t)IDEMIP_IP4_FORWARD_P_DIRECTED;
+    IDEMIP_IP4_FORWARD_IO(work_a)->policy_args.set = (embed_u8)IDEMIP_IP4_FORWARD_P_DIRECTED;
     IDEMIP_IP4_FORWARD_IO(work_a)->policy_args.clear = 0u;
     Ip4Forward.set_policy(work_a);
-    size_t len = build_plain(TEST_NET_2_HOST, TEST_NET_1_BCAST, TTL_COMMON);
+    embed_word len = build_plain(TEST_NET_2_HOST, TEST_NET_1_BCAST, TTL_COMMON);
     args_default(work_a, len);
     Ip4ForwardArgs *a = &IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args;
     a->direct = EMBED_TRUE;
@@ -659,7 +660,7 @@ void test_the_directed_broadcast_switch_permits_it(void)
 void test_a_directed_broadcast_is_blocked_by_default(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(TEST_NET_2_HOST, TEST_NET_1_BCAST, TTL_COMMON);
+    embed_word len = build_plain(TEST_NET_2_HOST, TEST_NET_1_BCAST, TTL_COMMON);
     args_default(work_a, len);
     Ip4ForwardArgs *a = &IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args;
     a->direct = EMBED_TRUE;
@@ -683,7 +684,7 @@ void test_a_directed_broadcast_is_blocked_by_default(void)
 void test_a_broadcast_form_through_a_gateway_is_forwarded_but_draws_no_icmp_error(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(TEST_NET_2_HOST, TEST_NET_1_BCAST, 1u);
+    embed_word len = build_plain(TEST_NET_2_HOST, TEST_NET_1_BCAST, 1u);
     args_default(work_a, len);
     Ip4ForwardArgs *a = &IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args;
     a->direct = EMBED_FALSE;
@@ -697,7 +698,7 @@ void test_a_broadcast_form_through_a_gateway_is_forwarded_but_draws_no_icmp_erro
     // sec 5.3.5.2's switch, lowered, does not hold the packet, because the router is not the last hop.
     clear_ok(work_a);
     IDEMIP_IP4_FORWARD_IO(work_a)->policy_args.set = 0u;
-    IDEMIP_IP4_FORWARD_IO(work_a)->policy_args.clear = (uint8_t)IDEMIP_IP4_FORWARD_P_DIRECTED;
+    IDEMIP_IP4_FORWARD_IO(work_a)->policy_args.clear = (embed_u8)IDEMIP_IP4_FORWARD_P_DIRECTED;
     Ip4Forward.set_policy(work_a);
     len = build_plain(TEST_NET_2_HOST, TEST_NET_1_BCAST, 64u);
     args_default(work_a, len);
@@ -729,10 +730,10 @@ void test_a_broadcast_form_through_a_gateway_is_forwarded_but_draws_no_icmp_erro
 void test_a_directed_broadcast_gets_no_icmp_error(void)
 {
     clear_ok(work_a);
-    IDEMIP_IP4_FORWARD_IO(work_a)->policy_args.set = (uint8_t)IDEMIP_IP4_FORWARD_P_DIRECTED;
+    IDEMIP_IP4_FORWARD_IO(work_a)->policy_args.set = (embed_u8)IDEMIP_IP4_FORWARD_P_DIRECTED;
     IDEMIP_IP4_FORWARD_IO(work_a)->policy_args.clear = 0u;
     Ip4Forward.set_policy(work_a);
-    size_t len = build_plain(TEST_NET_2_HOST, TEST_NET_1_BCAST, 1u);
+    embed_word len = build_plain(TEST_NET_2_HOST, TEST_NET_1_BCAST, 1u);
     args_default(work_a, len);
     Ip4ForwardArgs *a = &IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args;
     a->direct = EMBED_TRUE;
@@ -760,7 +761,7 @@ void test_a_directed_broadcast_gets_no_icmp_error(void)
 void test_a_link_local_source_or_destination_is_never_forwarded(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(IP4(169, 254, 1, 2), TEST_NET_2_HOST, 64u);
+    embed_word len = build_plain(IP4(169, 254, 1, 2), TEST_NET_2_HOST, 64u);
     args_default(work_a, len);
     Ip4Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_FORWARD_DISCARD, IDEMIP_IP4_FORWARD_IO(work_a)->action);
@@ -777,7 +778,7 @@ void test_a_link_local_source_or_destination_is_never_forwarded(void)
     // does not let it through.
     clear_ok(work_a);
     IDEMIP_IP4_FORWARD_IO(work_a)->policy_args.set = 0u;
-    IDEMIP_IP4_FORWARD_IO(work_a)->policy_args.clear = (uint8_t)IDEMIP_IP4_FORWARD_P_MARTIAN;
+    IDEMIP_IP4_FORWARD_IO(work_a)->policy_args.clear = (embed_u8)IDEMIP_IP4_FORWARD_P_MARTIAN;
     Ip4Forward.set_policy(work_a);
     len = build_plain(IP4(169, 254, 1, 2), TEST_NET_2_HOST, 64u);
     args_default(work_a, len);
@@ -801,7 +802,7 @@ void test_a_link_local_source_or_destination_is_never_forwarded(void)
 void test_a_directed_broadcast_source_is_discarded_and_draws_no_icmp_error(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(TEST_NET_1_BCAST, TEST_NET_3_HOST, 1u);
+    embed_word len = build_plain(TEST_NET_1_BCAST, TEST_NET_3_HOST, 1u);
     args_default(work_a, len);
     Ip4ForwardArgs *a = &IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args;
     a->in_addr = TEST_NET_1_GW;
@@ -852,9 +853,9 @@ void test_the_obsolete_broadcast_destination_is_treated_as_a_broadcast(void)
 {
     clear_ok(work_a);
     IDEMIP_IP4_FORWARD_IO(work_a)->policy_args.set = 0u;
-    IDEMIP_IP4_FORWARD_IO(work_a)->policy_args.clear = (uint8_t)IDEMIP_IP4_FORWARD_P_DIRECTED;
+    IDEMIP_IP4_FORWARD_IO(work_a)->policy_args.clear = (embed_u8)IDEMIP_IP4_FORWARD_P_DIRECTED;
     Ip4Forward.set_policy(work_a);
-    size_t len = build_plain(TEST_NET_3_HOST, IP4(192, 0, 2, 0), 64u);
+    embed_word len = build_plain(TEST_NET_3_HOST, IP4(192, 0, 2, 0), 64u);
     args_default(work_a, len);
     Ip4ForwardArgs *a = &IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args;
     a->direct = EMBED_TRUE;
@@ -866,7 +867,7 @@ void test_the_obsolete_broadcast_destination_is_treated_as_a_broadcast(void)
 
     // sec 4.3.2.7 suppresses the error for it the same way.
     clear_ok(work_a);
-    IDEMIP_IP4_FORWARD_IO(work_a)->policy_args.set = (uint8_t)IDEMIP_IP4_FORWARD_P_DIRECTED;
+    IDEMIP_IP4_FORWARD_IO(work_a)->policy_args.set = (embed_u8)IDEMIP_IP4_FORWARD_P_DIRECTED;
     IDEMIP_IP4_FORWARD_IO(work_a)->policy_args.clear = 0u;
     Ip4Forward.set_policy(work_a);
     len = build_plain(TEST_NET_3_HOST, IP4(192, 0, 2, 0), 1u);
@@ -887,9 +888,9 @@ void test_a_31_bit_prefix_endpoint_is_not_a_directed_broadcast(void)
 {
     clear_ok(work_a);
     IDEMIP_IP4_FORWARD_IO(work_a)->policy_args.set = 0u;
-    IDEMIP_IP4_FORWARD_IO(work_a)->policy_args.clear = (uint8_t)IDEMIP_IP4_FORWARD_P_DIRECTED;
+    IDEMIP_IP4_FORWARD_IO(work_a)->policy_args.clear = (embed_u8)IDEMIP_IP4_FORWARD_P_DIRECTED;
     Ip4Forward.set_policy(work_a);
-    size_t len = build_plain(TEST_NET_2_HOST, IP4(10, 0, 0, 1), 64u);
+    embed_word len = build_plain(TEST_NET_2_HOST, IP4(10, 0, 0, 1), 64u);
     args_default(work_a, len);
     Ip4ForwardArgs *a = &IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args;
     a->direct = EMBED_TRUE;
@@ -920,14 +921,14 @@ void test_a_31_bit_prefix_endpoint_is_not_a_directed_broadcast(void)
 void test_an_unusable_type_of_service_draws_the_unreachable_for_tos_codes(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(TEST_NET_2_HOST, TEST_NET_3_HOST, 64u);
+    embed_word len = build_plain(TEST_NET_2_HOST, TEST_NET_3_HOST, 64u);
     args_default(work_a, len);
     Ip4ForwardArgs *a = &IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args;
     a->routed = EMBED_FALSE;
     Ip4Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_FORWARD_R_NO_ROUTE, IDEMIP_IP4_FORWARD_IO(work_a)->reason);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_IP4_FORWARD_IO(work_a)->icmp_type);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_ICMP_DU_NET, IDEMIP_IP4_FORWARD_IO(work_a)->icmp_code);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_IP4_FORWARD_IO(work_a)->icmp_type);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_ICMP_DU_NET, IDEMIP_IP4_FORWARD_IO(work_a)->icmp_code);
 
     clear_ok(work_a);
     args_default(work_a, len);
@@ -936,7 +937,7 @@ void test_an_unusable_type_of_service_draws_the_unreachable_for_tos_codes(void)
     a->tos_blocked = EMBED_TRUE;
     Ip4Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_FORWARD_R_NO_ROUTE_TOS, IDEMIP_IP4_FORWARD_IO(work_a)->reason);
-    TEST_ASSERT_EQUAL_UINT8_MESSAGE((uint8_t)IDEMIP_ICMP_DU_NET_TOS, IDEMIP_IP4_FORWARD_IO(work_a)->icmp_code,
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE((embed_u8)IDEMIP_ICMP_DU_NET_TOS, IDEMIP_IP4_FORWARD_IO(work_a)->icmp_code,
                                     "routes exist but none carries a usable TOS");
 
     clear_ok(work_a);
@@ -946,7 +947,7 @@ void test_an_unusable_type_of_service_draws_the_unreachable_for_tos_codes(void)
     a->tos_blocked = EMBED_TRUE;
     a->direct = EMBED_TRUE;
     Ip4Forward.decide(work_a);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_ICMP_DU_HOST_TOS, IDEMIP_IP4_FORWARD_IO(work_a)->icmp_code);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_ICMP_DU_HOST_TOS, IDEMIP_IP4_FORWARD_IO(work_a)->icmp_code);
 }
 
 // --- source route options, sec 5.2.2 ------------------------------------------
@@ -962,8 +963,8 @@ void test_an_unusable_type_of_service_draws_the_unreachable_for_tos_codes(void)
 void test_a_strict_source_route_answers_parameter_problem(void)
 {
     clear_ok(work_a);
-    const uint8_t opt[7] = {137u, 7u, 4u, 203u, 0u, 113u, 9u};
-    size_t len = build_with_option(TEST_NET_1_HOST, TEST_NET_2_HOST, TTL_COMMON, opt, sizeof opt);
+    const embed_u8 opt[7] = {137u, 7u, 4u, 203u, 0u, 113u, 9u};
+    embed_word len = build_with_option(TEST_NET_1_HOST, TEST_NET_2_HOST, TTL_COMMON, opt, EMBED_SIZEOF(opt));
     args_default(work_a, len);
     Ip4Forward.decide(work_a);
 
@@ -971,9 +972,9 @@ void test_a_strict_source_route_answers_parameter_problem(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_FORWARD_DISCARD, io->action);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_FORWARD_R_STRICT, io->reason);
     TEST_ASSERT_TRUE(io->icmp);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_ICMP_PARAMETER_PROBLEM, io->icmp_type);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_ICMP_PP_POINTER, io->icmp_code);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_IP4_OFF_DST, io->icmp_ptr);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_ICMP_PARAMETER_PROBLEM, io->icmp_type);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_ICMP_PP_POINTER, io->icmp_code);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_IP4_OFF_DST, io->icmp_ptr);
 }
 
 // RFC 1812 sec 5.2.4.3, for a route that took its step at this router: "If the packet contains an SSRR, the router MUST
@@ -983,18 +984,18 @@ void test_a_source_route_goes_on_or_fails_with_code_5(void)
 {
     static const struct
     {
-        uint8_t type;
+        embed_u8 type;
         embed_bool routed;
         embed_bool direct;
         embed_bool sent;
     } cases[] = {{137u, EMBED_TRUE, EMBED_TRUE, EMBED_TRUE},    {137u, EMBED_TRUE, EMBED_FALSE, EMBED_FALSE},
                  {137u, EMBED_FALSE, EMBED_FALSE, EMBED_FALSE}, {131u, EMBED_TRUE, EMBED_TRUE, EMBED_TRUE},
                  {131u, EMBED_TRUE, EMBED_FALSE, EMBED_TRUE},   {131u, EMBED_FALSE, EMBED_FALSE, EMBED_FALSE}};
-    for (size_t i = 0u; i < sizeof cases / sizeof cases[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(cases) / EMBED_SIZEOF(cases[0]); i++)
     {
         clear_ok(work_a);
-        const uint8_t opt[7] = {cases[i].type, 7u, 8u, 203u, 0u, 113u, 9u};
-        const size_t len = build_with_option(TEST_NET_1_HOST, TEST_NET_2_HOST, TTL_COMMON, opt, sizeof opt);
+        const embed_u8 opt[7] = {cases[i].type, 7u, 8u, 203u, 0u, 113u, 9u};
+        const embed_word len = build_with_option(TEST_NET_1_HOST, TEST_NET_2_HOST, TTL_COMMON, opt, EMBED_SIZEOF(opt));
         args_default(work_a, len);
         Ip4ForwardIo *const io = IDEMIP_IP4_FORWARD_IO(work_a);
         io->fwd_args.source_routed = EMBED_TRUE;
@@ -1007,8 +1008,8 @@ void test_a_source_route_goes_on_or_fails_with_code_5(void)
         TEST_ASSERT_EQUAL_INT(!cases[i].sent, io->icmp);
         if (!cases[i].sent)
         {
-            TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE, io->icmp_type);
-            TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_ICMP_DU_SRC_ROUTE_FAILED, io->icmp_code);
+            TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_ICMP_DEST_UNREACHABLE, io->icmp_type);
+            TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_ICMP_DU_SRC_ROUTE_FAILED, io->icmp_code);
         }
     }
 }
@@ -1018,8 +1019,8 @@ void test_a_source_route_goes_on_or_fails_with_code_5(void)
 void test_a_loose_source_route_is_forwarded_and_suppresses_the_redirect(void)
 {
     clear_ok(work_a);
-    const uint8_t opt[7] = {131u, 7u, 4u, 203u, 0u, 113u, 9u};
-    size_t len = build_with_option(TEST_NET_1_HOST, TEST_NET_2_HOST, TTL_COMMON, opt, sizeof opt);
+    const embed_u8 opt[7] = {131u, 7u, 4u, 203u, 0u, 113u, 9u};
+    embed_word len = build_with_option(TEST_NET_1_HOST, TEST_NET_2_HOST, TTL_COMMON, opt, EMBED_SIZEOF(opt));
     args_default(work_a, len);
     Ip4ForwardArgs *a = &IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args;
     a->out_netif = 0u;
@@ -1039,7 +1040,7 @@ void test_a_loose_source_route_is_forwarded_and_suppresses_the_redirect(void)
 void test_a_redirect_is_owed_when_the_next_hop_shares_the_source_subnet(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(TEST_NET_1_HOST, TEST_NET_2_HOST, TTL_COMMON);
+    embed_word len = build_plain(TEST_NET_1_HOST, TEST_NET_2_HOST, TTL_COMMON);
     args_default(work_a, len);
     Ip4ForwardArgs *a = &IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args;
     a->out_netif = 0u;
@@ -1059,7 +1060,7 @@ void test_a_redirect_is_owed_when_the_next_hop_shares_the_source_subnet(void)
 void test_no_redirect_when_the_datagram_leaves_another_interface(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(TEST_NET_1_HOST, TEST_NET_2_HOST, TTL_COMMON);
+    embed_word len = build_plain(TEST_NET_1_HOST, TEST_NET_2_HOST, TTL_COMMON);
     args_default(work_a, len);
     Ip4ForwardArgs *a = &IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args;
     a->out_netif = 1u;
@@ -1075,7 +1076,7 @@ void test_no_redirect_when_the_datagram_leaves_another_interface(void)
 void test_no_redirect_when_the_next_hop_is_off_the_source_subnet(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(TEST_NET_1_HOST, TEST_NET_2_HOST, TTL_COMMON);
+    embed_word len = build_plain(TEST_NET_1_HOST, TEST_NET_2_HOST, TTL_COMMON);
     args_default(work_a, len);
     Ip4ForwardArgs *a = &IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args;
     a->out_netif = 0u;
@@ -1092,9 +1093,9 @@ void test_no_redirect_when_the_next_hop_is_off_the_source_subnet(void)
 void test_an_icmp_error_draws_no_icmp_error(void)
 {
     clear_ok(work_a);
-    size_t len = build(TEST_NET_1_HOST, TEST_NET_2_HOST, 1u, 0u, (uint8_t)IDEMIP_IP4_PROTO_ICMP,
-                       (uint16_t)(IDEMIP_IPV4_HDR_LEN + 1u));
-    g_pkt[IDEMIP_IPV4_HDR_LEN] = (uint8_t)IDEMIP_ICMP_TIME_EXCEEDED;
+    embed_word len = build(TEST_NET_1_HOST, TEST_NET_2_HOST, 1u, 0u, (embed_u8)IDEMIP_IP4_PROTO_ICMP,
+                           (embed_u16)(IDEMIP_IPV4_HDR_LEN + 1u));
+    g_pkt[IDEMIP_IPV4_HDR_LEN] = (embed_u8)IDEMIP_ICMP_TIME_EXCEEDED;
     args_default(work_a, len);
     Ip4Forward.decide(work_a);
 
@@ -1107,9 +1108,9 @@ void test_an_icmp_error_draws_no_icmp_error(void)
 void test_an_icmp_echo_still_draws_the_error(void)
 {
     clear_ok(work_a);
-    size_t len = build(TEST_NET_1_HOST, TEST_NET_2_HOST, 1u, 0u, (uint8_t)IDEMIP_IP4_PROTO_ICMP,
-                       (uint16_t)(IDEMIP_IPV4_HDR_LEN + 1u));
-    g_pkt[IDEMIP_IPV4_HDR_LEN] = (uint8_t)IDEMIP_ICMP_ECHO;
+    embed_word len = build(TEST_NET_1_HOST, TEST_NET_2_HOST, 1u, 0u, (embed_u8)IDEMIP_IP4_PROTO_ICMP,
+                           (embed_u16)(IDEMIP_IPV4_HDR_LEN + 1u));
+    g_pkt[IDEMIP_IPV4_HDR_LEN] = (embed_u8)IDEMIP_ICMP_ECHO;
     args_default(work_a, len);
     Ip4Forward.decide(work_a);
     TEST_ASSERT_TRUE(IDEMIP_IP4_FORWARD_IO(work_a)->icmp);
@@ -1120,8 +1121,8 @@ void test_an_icmp_echo_still_draws_the_error(void)
 void test_a_later_fragment_draws_no_icmp_error(void)
 {
     clear_ok(work_a);
-    size_t len = build(TEST_NET_1_HOST, TEST_NET_2_HOST, 1u, (uint16_t)(IDEMIP_IP4_FLAG_MF | 1u),
-                       (uint8_t)IDEMIP_IP4_PROTO_TCP, (uint16_t)(IDEMIP_IPV4_HDR_LEN + 8u));
+    embed_word len = build(TEST_NET_1_HOST, TEST_NET_2_HOST, 1u, (embed_u16)(IDEMIP_IP4_FLAG_MF | 1u),
+                           (embed_u8)IDEMIP_IP4_PROTO_TCP, (embed_u16)(IDEMIP_IPV4_HDR_LEN + 8u));
     args_default(work_a, len);
     Ip4Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_FORWARD_R_TTL, IDEMIP_IP4_FORWARD_IO(work_a)->reason);
@@ -1132,8 +1133,8 @@ void test_a_later_fragment_draws_no_icmp_error(void)
 void test_the_first_fragment_still_draws_the_error(void)
 {
     clear_ok(work_a);
-    size_t len = build(TEST_NET_1_HOST, TEST_NET_2_HOST, 1u, (uint16_t)IDEMIP_IP4_FLAG_MF,
-                       (uint8_t)IDEMIP_IP4_PROTO_TCP, (uint16_t)(IDEMIP_IPV4_HDR_LEN + 8u));
+    embed_word len = build(TEST_NET_1_HOST, TEST_NET_2_HOST, 1u, (embed_u16)IDEMIP_IP4_FLAG_MF,
+                           (embed_u8)IDEMIP_IP4_PROTO_TCP, (embed_u16)(IDEMIP_IPV4_HDR_LEN + 8u));
     args_default(work_a, len);
     Ip4Forward.decide(work_a);
     TEST_ASSERT_TRUE(IDEMIP_IP4_FORWARD_IO(work_a)->icmp);
@@ -1144,7 +1145,7 @@ void test_the_first_fragment_still_draws_the_error(void)
 void test_a_link_layer_broadcast_draws_no_icmp_error(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(TEST_NET_1_HOST, IP4(224, 0, 0, 1), 1u);
+    embed_word len = build_plain(TEST_NET_1_HOST, IP4(224, 0, 0, 1), 1u);
     args_default(work_a, len);
     IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.ll_broadcast = EMBED_TRUE;
     Ip4Forward.decide(work_a);
@@ -1162,7 +1163,7 @@ void test_an_invalid_source_draws_no_icmp_error(void)
     IDEMIP_IP4_FORWARD_IO(work_a)->policy_args.clear = IDEMIP_IP4_FORWARD_P_MARTIAN;
     Ip4Forward.set_policy(work_a);
 
-    size_t len = build_plain(IP4(0, 0, 0, 7), TEST_NET_2_HOST, 1u);
+    embed_word len = build_plain(IP4(0, 0, 0, 7), TEST_NET_2_HOST, 1u);
     args_default(work_a, len);
     Ip4Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_FORWARD_R_TTL, IDEMIP_IP4_FORWARD_IO(work_a)->reason);
@@ -1177,13 +1178,13 @@ void test_an_invalid_source_draws_no_icmp_error(void)
 void test_an_mtu_below_the_minimum_forward_size_is_refused(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(TEST_NET_1_HOST, TEST_NET_2_HOST, TTL_COMMON);
+    embed_word len = build_plain(TEST_NET_1_HOST, TEST_NET_2_HOST, TTL_COMMON);
     args_default(work_a, len);
-    IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.out_mtu = (uint16_t)(IDEMIP_IP4_MIN_FORWARD_MTU - 1u);
+    IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.out_mtu = (embed_u16)(IDEMIP_IP4_MIN_FORWARD_MTU - 1u);
     Ip4Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IP4_FORWARD_IO(work_a)->status);
 
-    IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.out_mtu = (uint16_t)IDEMIP_IP4_MIN_FORWARD_MTU;
+    IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.out_mtu = (embed_u16)IDEMIP_IP4_MIN_FORWARD_MTU;
     Ip4Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_FORWARD_IO(work_a)->status);
 }
@@ -1192,7 +1193,7 @@ void test_a_null_datagram_is_refused(void)
 {
     clear_ok(work_a);
     args_default(work_a, IDEMIP_IPV4_HDR_LEN);
-    IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.hdr = NULL;
+    IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.hdr = EMBED_NULL;
     Ip4Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IP4_FORWARD_IO(work_a)->status);
 }
@@ -1200,14 +1201,14 @@ void test_a_null_datagram_is_refused(void)
 void test_an_interface_index_past_the_count_is_refused(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(TEST_NET_1_HOST, TEST_NET_2_HOST, TTL_COMMON);
+    embed_word len = build_plain(TEST_NET_1_HOST, TEST_NET_2_HOST, TTL_COMMON);
     args_default(work_a, len);
-    IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.in_netif = (uint8_t)IDEMIP_NETIF_COUNT;
+    IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.in_netif = (embed_u8)IDEMIP_NETIF_COUNT;
     Ip4Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IP4_FORWARD_IO(work_a)->status);
 
     args_default(work_a, len);
-    IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.out_netif = (uint8_t)IDEMIP_NETIF_COUNT;
+    IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.out_netif = (embed_u8)IDEMIP_NETIF_COUNT;
     Ip4Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IP4_FORWARD_IO(work_a)->status);
 }
@@ -1216,7 +1217,7 @@ void test_an_interface_index_past_the_count_is_refused(void)
 void test_set_policy_refuses_a_reserved_bit(void)
 {
     clear_ok(work_a);
-    IDEMIP_IP4_FORWARD_IO(work_a)->policy_args.set = (uint8_t)~IDEMIP_IP4_FORWARD_P_MASK;
+    IDEMIP_IP4_FORWARD_IO(work_a)->policy_args.set = (embed_u8)~IDEMIP_IP4_FORWARD_P_MASK;
     IDEMIP_IP4_FORWARD_IO(work_a)->policy_args.clear = 0u;
     Ip4Forward.set_policy(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IP4_FORWARD_IO(work_a)->status);
@@ -1239,7 +1240,7 @@ void test_set_policy_lowers_after_it_raises(void)
 void test_nothing_is_ever_busy(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(TEST_NET_1_HOST, TEST_NET_2_HOST, 1u);
+    embed_word len = build_plain(TEST_NET_1_HOST, TEST_NET_2_HOST, 1u);
     args_default(work_a, len);
     Ip4Forward.decide(work_a);
     TEST_ASSERT_NOT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_IP4_FORWARD_IO(work_a)->status);
@@ -1263,7 +1264,7 @@ void test_nothing_is_ever_busy(void)
 void test_a_destination_on_the_loopback_network_is_not_forwarded(void)
 {
     clear_ok(work_a);
-    const size_t len = build_plain(TEST_NET_1_HOST, IP4(127, 0, 0, 1), TTL_COMMON);
+    const embed_word len = build_plain(TEST_NET_1_HOST, IP4(127, 0, 0, 1), TTL_COMMON);
     args_default(work_a, len);
     Ip4Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_FORWARD_DISCARD, IDEMIP_IP4_FORWARD_IO(work_a)->action);
@@ -1278,11 +1279,11 @@ void test_a_destination_on_the_loopback_network_is_not_forwarded(void)
 // outside the prefix the mask names.
 void test_a_directed_broadcast_needs_a_prefix_to_be_directed_under(void)
 {
-    const uint32_t masks[3] = {0u, IP4(255, 255, 255, 255), IP4(255, 255, 255, 254)};
+    const embed_u32 masks[3] = {0u, IP4(255, 255, 255, 255), IP4(255, 255, 255, 254)};
     for (int i = 0; i < 3; i++)
     {
         clear_ok(work_a);
-        const size_t len = build_plain(TEST_NET_2_HOST, TEST_NET_1_BCAST, TTL_COMMON);
+        const embed_word len = build_plain(TEST_NET_2_HOST, TEST_NET_1_BCAST, TTL_COMMON);
         args_default(work_a, len);
         IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.out_addr = TEST_NET_1_GW;
         IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.out_mask = masks[i];
@@ -1294,7 +1295,7 @@ void test_a_directed_broadcast_needs_a_prefix_to_be_directed_under(void)
 
     // An ordinary host address inside the prefix is neither form.
     clear_ok(work_a);
-    const size_t host = build_plain(TEST_NET_2_HOST, TEST_NET_1_HOST, TTL_COMMON);
+    const embed_word host = build_plain(TEST_NET_2_HOST, TEST_NET_1_HOST, TTL_COMMON);
     args_default(work_a, host);
     IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.next_hop = TEST_NET_1_HOST;
     IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.out_addr = TEST_NET_1_GW;
@@ -1306,7 +1307,7 @@ void test_a_directed_broadcast_needs_a_prefix_to_be_directed_under(void)
 
     // Under a prefix that does not contain it, it is not that prefix's broadcast either.
     clear_ok(work_a);
-    const size_t len = build_plain(TEST_NET_2_HOST, TEST_NET_1_BCAST, TTL_COMMON);
+    const embed_word len = build_plain(TEST_NET_2_HOST, TEST_NET_1_BCAST, TTL_COMMON);
     args_default(work_a, len);
     IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.out_addr = TEST_NET_3_HOST;
     IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.out_mask = MASK24;
@@ -1321,7 +1322,7 @@ void test_a_directed_broadcast_needs_a_prefix_to_be_directed_under(void)
     IDEMIP_IP4_FORWARD_IO(work_a)->policy_args.set = 0u;
     IDEMIP_IP4_FORWARD_IO(work_a)->policy_args.clear = IDEMIP_IP4_FORWARD_P_DIRECTED;
     Ip4Forward.set_policy(work_a);
-    const size_t obsolete = build_plain(TEST_NET_2_HOST, IP4(192, 0, 2, 0), TTL_COMMON);
+    const embed_word obsolete = build_plain(TEST_NET_2_HOST, IP4(192, 0, 2, 0), TTL_COMMON);
     args_default(work_a, obsolete);
     IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.next_hop = IP4(192, 0, 2, 0);
     IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.out_addr = TEST_NET_1_GW;
@@ -1337,11 +1338,11 @@ void test_a_directed_broadcast_needs_a_prefix_to_be_directed_under(void)
 // to make it one it is a source like any other.
 void test_a_source_broadcast_needs_a_prefix_on_the_receiving_side_too(void)
 {
-    const uint32_t masks[3] = {0u, IP4(255, 255, 255, 255), IP4(255, 255, 255, 254)};
+    const embed_u32 masks[3] = {0u, IP4(255, 255, 255, 255), IP4(255, 255, 255, 254)};
     for (int i = 0; i < 3; i++)
     {
         clear_ok(work_a);
-        const size_t len = build_plain(TEST_NET_1_BCAST, TEST_NET_3_HOST, TTL_COMMON);
+        const embed_word len = build_plain(TEST_NET_1_BCAST, TEST_NET_3_HOST, TTL_COMMON);
         args_default(work_a, len);
         IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.in_addr = TEST_NET_1_GW;
         IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.in_mask = masks[i];
@@ -1362,12 +1363,13 @@ void test_a_source_broadcast_needs_a_prefix_on_the_receiving_side_too(void)
 void test_the_option_walk_takes_each_form_the_area_can_carry(void)
 {
     // The three sec 5.2.7.2 conditions, so a Redirect is owed unless an option is what stops it.
-    static const uint32_t SAME_NET_SRC = IP4(192, 0, 2, 20);
+    static const embed_u32 SAME_NET_SRC = IP4(192, 0, 2, 20);
 
     // A No Operation before a Loose Source Route: the walk steps one octet and finds the route.
-    static const uint8_t nop_then_lsrr[] = {1u, 131u, 7u, 4u, 192u, 0u, 2u, 1u};
+    static const embed_u8 nop_then_lsrr[] = {1u, 131u, 7u, 4u, 192u, 0u, 2u, 1u};
     clear_ok(work_a);
-    size_t len = build_with_option(SAME_NET_SRC, TEST_NET_3_HOST, TTL_COMMON, nop_then_lsrr, sizeof nop_then_lsrr);
+    embed_word len =
+        build_with_option(SAME_NET_SRC, TEST_NET_3_HOST, TTL_COMMON, nop_then_lsrr, EMBED_SIZEOF(nop_then_lsrr));
     args_default(work_a, len);
     IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.out_netif = 0u;
     IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.in_mask = MASK24;
@@ -1380,13 +1382,13 @@ void test_the_option_walk_takes_each_form_the_area_can_carry(void)
     // An option area whose last octet is a type with no length behind it: the walk stops there, and
     // what stands before it is all there is.
     clear_ok(work_a);
-    len = build(SAME_NET_SRC, TEST_NET_3_HOST, TTL_COMMON, 0u, (uint8_t)IDEMIP_IP4_PROTO_TCP,
-                (uint16_t)(IDEMIP_IPV4_HDR_LEN + 4u));
+    len = build(SAME_NET_SRC, TEST_NET_3_HOST, TTL_COMMON, 0u, (embed_u8)IDEMIP_IP4_PROTO_TCP,
+                (embed_u16)(IDEMIP_IPV4_HDR_LEN + 4u));
     g_pkt[IDEMIP_IP4_OFF_OPTIONS] = 1u; // No Operation
     g_pkt[IDEMIP_IP4_OFF_OPTIONS + 1u] = 1u;
     g_pkt[IDEMIP_IP4_OFF_OPTIONS + 2u] = 1u;
     g_pkt[IDEMIP_IP4_OFF_OPTIONS + 3u] = 131u; // a source route with nothing behind its type octet
-    idemip_ip4_set_ver_ihl(g_pkt, (uint8_t)((IDEMIP_IPV4_HDR_LEN + 4u) >> IDEMIP_IP4_IHL_SHIFT));
+    idemip_ip4_set_ver_ihl(g_pkt, (embed_u8)((IDEMIP_IPV4_HDR_LEN + 4u) >> IDEMIP_IP4_IHL_SHIFT));
     idemip_ip4_recksum(g_pkt);
     args_default(work_a, len);
     IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.out_netif = 0u;
@@ -1397,9 +1399,9 @@ void test_the_option_walk_takes_each_form_the_area_can_carry(void)
                              "a source route was read out of an option area that ends mid-option");
 
     // An option whose length runs past the area it stands in.
-    static const uint8_t over_len[] = {131u, 20u, 0u, 0u};
+    static const embed_u8 over_len[] = {131u, 20u, 0u, 0u};
     clear_ok(work_a);
-    len = build_with_option(SAME_NET_SRC, TEST_NET_3_HOST, TTL_COMMON, over_len, sizeof over_len);
+    len = build_with_option(SAME_NET_SRC, TEST_NET_3_HOST, TTL_COMMON, over_len, EMBED_SIZEOF(over_len));
     args_default(work_a, len);
     IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.out_netif = 0u;
     IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.in_mask = MASK24;
@@ -1409,9 +1411,9 @@ void test_the_option_walk_takes_each_form_the_area_can_carry(void)
                              "an option claiming more octets than the area holds was walked");
 
     // An option length below the two octets an option is at minimum.
-    static const uint8_t short_len[] = {131u, 1u, 0u, 0u};
+    static const embed_u8 short_len[] = {131u, 1u, 0u, 0u};
     clear_ok(work_a);
-    len = build_with_option(SAME_NET_SRC, TEST_NET_3_HOST, TTL_COMMON, short_len, sizeof short_len);
+    len = build_with_option(SAME_NET_SRC, TEST_NET_3_HOST, TTL_COMMON, short_len, EMBED_SIZEOF(short_len));
     args_default(work_a, len);
     IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.out_netif = 0u;
     IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.in_mask = MASK24;
@@ -1426,14 +1428,14 @@ void test_the_option_walk_takes_each_form_the_area_can_carry(void)
 // ICMP at all, a later fragment of one, and one with no octet to read the Type from are not.
 void test_the_icmp_error_test_reads_the_type_the_datagram_carries(void)
 {
-    const uint8_t types[6] = {(uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE,  (uint8_t)IDEMIP_ICMP_SOURCE_QUENCH,
-                              (uint8_t)IDEMIP_ICMP_REDIRECT,          (uint8_t)IDEMIP_ICMP_TIME_EXCEEDED,
-                              (uint8_t)IDEMIP_ICMP_PARAMETER_PROBLEM, (uint8_t)IDEMIP_ICMP_ECHO};
+    const embed_u8 types[6] = {(embed_u8)IDEMIP_ICMP_DEST_UNREACHABLE,  (embed_u8)IDEMIP_ICMP_SOURCE_QUENCH,
+                               (embed_u8)IDEMIP_ICMP_REDIRECT,          (embed_u8)IDEMIP_ICMP_TIME_EXCEEDED,
+                               (embed_u8)IDEMIP_ICMP_PARAMETER_PROBLEM, (embed_u8)IDEMIP_ICMP_ECHO};
     for (int i = 0; i < 6; i++)
     {
         clear_ok(work_a);
-        const size_t len = build(TEST_NET_1_HOST, TEST_NET_3_HOST, 1u, 0u, (uint8_t)IDEMIP_IP4_PROTO_ICMP,
-                                 (uint16_t)(IDEMIP_IPV4_HDR_LEN + 8u));
+        const embed_word len = build(TEST_NET_1_HOST, TEST_NET_3_HOST, 1u, 0u, (embed_u8)IDEMIP_IP4_PROTO_ICMP,
+                                     (embed_u16)(IDEMIP_IPV4_HDR_LEN + 8u));
         g_pkt[IDEMIP_IPV4_HDR_LEN + IDEMIP_ICMP_OFF_TYPE] = types[i];
         args_default(work_a, len);
         Ip4Forward.decide(work_a);
@@ -1454,16 +1456,16 @@ void test_the_icmp_error_test_reads_the_type_the_datagram_carries(void)
     // A later fragment of an ICMP datagram is refused an answer by sec 4.3.2.7's own clause about
     // "Any fragment of a datagram other then the first fragment", before the Type is looked for.
     clear_ok(work_a);
-    size_t len = build(TEST_NET_1_HOST, TEST_NET_3_HOST, 1u, 2u, (uint8_t)IDEMIP_IP4_PROTO_ICMP,
-                       (uint16_t)(IDEMIP_IPV4_HDR_LEN + 8u));
+    embed_word len = build(TEST_NET_1_HOST, TEST_NET_3_HOST, 1u, 2u, (embed_u8)IDEMIP_IP4_PROTO_ICMP,
+                           (embed_u16)(IDEMIP_IPV4_HDR_LEN + 8u));
     args_default(work_a, len);
     Ip4Forward.decide(work_a);
     TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IP4_FORWARD_IO(work_a)->icmp, "a later fragment was answered with an ICMP error");
 
     // A datagram of exactly its header has no Type octet to read, and is not an error message.
     clear_ok(work_a);
-    len =
-        build(TEST_NET_1_HOST, TEST_NET_3_HOST, 1u, 0u, (uint8_t)IDEMIP_IP4_PROTO_ICMP, (uint16_t)IDEMIP_IPV4_HDR_LEN);
+    len = build(TEST_NET_1_HOST, TEST_NET_3_HOST, 1u, 0u, (embed_u8)IDEMIP_IP4_PROTO_ICMP,
+                (embed_u16)IDEMIP_IPV4_HDR_LEN);
     args_default(work_a, len);
     Ip4Forward.decide(work_a);
     TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IP4_FORWARD_IO(work_a)->icmp, "a datagram with no payload was read for a Type");
@@ -1475,11 +1477,11 @@ void test_the_icmp_error_test_reads_the_type_the_datagram_carries(void)
 // address", so there is nothing to redirect against.
 void test_a_redirect_needs_every_one_of_its_conditions(void)
 {
-    static const uint32_t SAME_NET_SRC = IP4(192, 0, 2, 20);
+    static const embed_u32 SAME_NET_SRC = IP4(192, 0, 2, 20);
 
     // Everything but a prefix on the receiving interface.
     clear_ok(work_a);
-    size_t len = build_plain(SAME_NET_SRC, TEST_NET_3_HOST, TTL_COMMON);
+    embed_word len = build_plain(SAME_NET_SRC, TEST_NET_3_HOST, TTL_COMMON);
     args_default(work_a, len);
     IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.out_netif = 0u;
     IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.in_mask = 0u;
@@ -1492,9 +1494,9 @@ void test_a_redirect_needs_every_one_of_its_conditions(void)
     // Everything but the datagram: this one carries an ICMP error, and sec 4.3.2.7 answers those
     // with nothing at all.
     clear_ok(work_a);
-    len = build(SAME_NET_SRC, TEST_NET_3_HOST, TTL_COMMON, 0u, (uint8_t)IDEMIP_IP4_PROTO_ICMP,
-                (uint16_t)(IDEMIP_IPV4_HDR_LEN + 8u));
-    g_pkt[IDEMIP_IPV4_HDR_LEN + IDEMIP_ICMP_OFF_TYPE] = (uint8_t)IDEMIP_ICMP_TIME_EXCEEDED;
+    len = build(SAME_NET_SRC, TEST_NET_3_HOST, TTL_COMMON, 0u, (embed_u8)IDEMIP_IP4_PROTO_ICMP,
+                (embed_u16)(IDEMIP_IPV4_HDR_LEN + 8u));
+    g_pkt[IDEMIP_IPV4_HDR_LEN + IDEMIP_ICMP_OFF_TYPE] = (embed_u8)IDEMIP_ICMP_TIME_EXCEEDED;
     args_default(work_a, len);
     IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.out_netif = 0u;
     IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.in_mask = MASK24;
@@ -1511,8 +1513,8 @@ void test_a_source_that_failed_the_validation_is_discarded_in_silence(void)
 {
     clear_ok(work_a);
     // A Time to Live of 1 and a table with no route each owe a message, and a silent discard sends neither.
-    const size_t len = build_plain(TEST_NET_1_HOST, TEST_NET_2_HOST, 1u);
-    for (uint32_t routed = 0u; routed <= 1u; routed++)
+    const embed_word len = build_plain(TEST_NET_1_HOST, TEST_NET_2_HOST, 1u);
+    for (embed_u32 routed = 0u; routed <= 1u; routed++)
     {
         args_default(work_a, len);
         IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.routed = (embed_bool)routed;

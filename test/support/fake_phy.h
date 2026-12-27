@@ -34,8 +34,8 @@
 #define IDEMIP_TEST_FAKE_PHY_H
 
 #include "src/ethernet/ethernet.h"
-#include "src/ethernet/phy.h"
 #include "src/ethernet/mii_defines.h" // the Clause 22 register set this fake answers with
+#include "src/ethernet/phy.h"
 
 // Frames the wire holds in each direction. A power of two, so the index is a mask.
 #ifndef IDEMIP_FAKE_PHY_SLOTS
@@ -71,52 +71,52 @@
 // fill - free stays below IDEMIP_RX_DESCRIPTORS, and a slot index is a counter masked.
 typedef struct
 {
-    uint8_t *rx_base; // IDEMIP_RX_DESCRIPTORS buffers of IDEMIP_DMA_BUF_STRIDE
-    uint8_t *tx_base; // IDEMIP_TX_DESCRIPTORS buffers of the same stride
+    embed_u8 *rx_base; // IDEMIP_RX_DESCRIPTORS buffers of IDEMIP_DMA_BUF_STRIDE
+    embed_u8 *tx_base; // IDEMIP_TX_DESCRIPTORS buffers of the same stride
 
-    uint8_t in[IDEMIP_FAKE_PHY_SLOTS][IDEMIP_DMA_FRAME_MAX]; // fed, waiting for the engine
-    uint16_t in_len[IDEMIP_FAKE_PHY_SLOTS];
-    uint32_t in_head;
-    uint32_t in_tail;
+    embed_u8 in[IDEMIP_FAKE_PHY_SLOTS][IDEMIP_DMA_FRAME_MAX]; // fed, waiting for the engine
+    embed_u16 in_len[IDEMIP_FAKE_PHY_SLOTS];
+    embed_u32 in_head;
+    embed_u32 in_tail;
 
-    uint16_t rx_len[IDEMIP_RX_DESCRIPTORS];
-    uint32_t rx_fill;
-    uint32_t rx_read;
-    uint32_t rx_free;
+    embed_u16 rx_len[IDEMIP_RX_DESCRIPTORS];
+    embed_u32 rx_fill;
+    embed_u32 rx_read;
+    embed_u32 rx_free;
 
-    uint32_t tx_head;                               // the next transmit buffer tx_claim hands out
-    uint32_t tx_flight_slot[IDEMIP_TX_DESCRIPTORS]; // committed, waiting for the engine
-    uint16_t tx_flight_len[IDEMIP_TX_DESCRIPTORS];
-    uint32_t tx_flight_head;
-    uint32_t tx_flight_tail;
+    embed_u32 tx_head;                               // the next transmit buffer tx_claim hands out
+    embed_u32 tx_flight_slot[IDEMIP_TX_DESCRIPTORS]; // committed, waiting for the engine
+    embed_u16 tx_flight_len[IDEMIP_TX_DESCRIPTORS];
+    embed_u32 tx_flight_head;
+    embed_u32 tx_flight_tail;
 
-    uint8_t out[IDEMIP_FAKE_PHY_SLOTS][IDEMIP_DMA_FRAME_MAX]; // transmitted, waiting to be read
-    uint16_t out_len[IDEMIP_FAKE_PHY_SLOTS];
-    uint32_t out_head;
-    uint32_t out_tail;
+    embed_u8 out[IDEMIP_FAKE_PHY_SLOTS][IDEMIP_DMA_FRAME_MAX]; // transmitted, waiting to be read
+    embed_u16 out_len[IDEMIP_FAKE_PHY_SLOTS];
+    embed_u32 out_head;
+    embed_u32 out_tail;
 
-    uint8_t mac[IDEMIP_MAC_LEN];
-    uint16_t regs[IDEMIP_MII_REG_MAX];
+    embed_u8 mac[IDEMIP_MAC_LEN];
+    embed_u16 regs[IDEMIP_MII_REG_MAX];
     IdemIpPhyLink link;
 
     int tx_full;  // a case forces a transmit ring with no room
     int tx_fails; // a case forces a commit the driver could not queue
 
-    uint8_t ev[IDEMIP_FAKE_PHY_EVENTS];
-    uint32_t ev_n;
+    embed_u8 ev[IDEMIP_FAKE_PHY_EVENTS];
+    embed_u32 ev_n;
 
-    uint32_t rx_claims;
-    uint32_t rx_releases;
-    const uint8_t *last_release; // the buffer that the last rx_release gave back
-    uint32_t tx_claims;
-    uint32_t tx_commits;
-    uint32_t invalidates;
-    uint32_t cleans;
+    embed_u32 rx_claims;
+    embed_u32 rx_releases;
+    const embed_u8 *last_release; // the buffer that the last rx_release gave back
+    embed_u32 tx_claims;
+    embed_u32 tx_commits;
+    embed_u32 invalidates;
+    embed_u32 cleans;
     const void *last_invalidate;
-    size_t last_invalidate_len;
+    embed_word last_invalidate_len;
     const void *last_clean;
-    size_t last_clean_len;
-    uint32_t dropped_feeds; // frames the wire had no room for
+    embed_word last_clean_len;
+    embed_u32 dropped_feeds; // frames the wire had no room for
 } IdemIpFakePhy;
 
 // The rows the generated entries run over, defined by the one translation unit that expands
@@ -127,7 +127,7 @@ extern IdemIpFakePhy g_idemip_fake_phy[IDEMIP_FAKE_PHY_PORTS];
 /** @brief The rig's storage. One expansion per test binary. */
 #define IDEMIP_FAKE_PHY_STORAGE IdemIpFakePhy g_idemip_fake_phy[IDEMIP_FAKE_PHY_PORTS]
 
-static inline void idemip_fake_phy_ev(IdemIpFakePhy *f, uint8_t what)
+static inline void idemip_fake_phy_ev(IdemIpFakePhy *f, embed_u8 what)
 {
     if (f->ev_n < IDEMIP_FAKE_PHY_EVENTS)
     {
@@ -137,7 +137,7 @@ static inline void idemip_fake_phy_ev(IdemIpFakePhy *f, uint8_t what)
 
 // Zero the rig and take the caller's two buffer arrays and hardware address. The link comes up at
 // 100 Mbit full duplex, which is what a case that does not drive the link reads.
-static inline void idemip_fake_phy_attach(IdemIpFakePhy *f, uint8_t *rx_base, uint8_t *tx_base, const uint8_t *mac)
+static inline void idemip_fake_phy_attach(IdemIpFakePhy *f, embed_u8 *rx_base, embed_u8 *tx_base, const embed_u8 *mac)
 {
     *f = (IdemIpFakePhy){0};
     f->rx_base = rx_base;
@@ -150,42 +150,42 @@ static inline void idemip_fake_phy_attach(IdemIpFakePhy *f, uint8_t *rx_base, ui
 
 // Put @p len octets on the wire, as if the far end had just sent them. They reach a receive buffer
 // on the next poll, never before it.
-static inline embed_bool idemip_fake_phy_feed(IdemIpFakePhy *f, const uint8_t *bytes, size_t len)
+static inline embed_bool idemip_fake_phy_feed(IdemIpFakePhy *f, const embed_u8 *bytes, embed_word len)
 {
-    if (bytes == NULL || len == 0u || len > IDEMIP_DMA_FRAME_MAX ||
+    if (bytes == EMBED_NULL || len == 0u || len > IDEMIP_DMA_FRAME_MAX ||
         (f->in_head - f->in_tail) >= IDEMIP_FAKE_PHY_SLOTS)
     {
         f->dropped_feeds++;
         return EMBED_FALSE;
     }
-    uint32_t slot = f->in_head & IDEMIP_FAKE_PHY_SLOT_MASK;
+    embed_u32 slot = f->in_head & IDEMIP_FAKE_PHY_SLOT_MASK;
     EMBED_CALL(proxim.read, ProximusCfg, .dst = f->in[slot], .at = bytes, .size = len);
-    f->in_len[slot] = (uint16_t)len;
+    f->in_len[slot] = (embed_u16)len;
     f->in_head++;
     return EMBED_TRUE;
 }
 
 // Transmitted frames waiting to be read back.
-static inline size_t idemip_fake_phy_tx_count(const IdemIpFakePhy *f)
+static inline embed_word idemip_fake_phy_tx_count(const IdemIpFakePhy *f)
 {
-    return (size_t)(f->out_head - f->out_tail);
+    return (embed_word)(f->out_head - f->out_tail);
 }
 
 // Frames on the wire that no poll has moved into a receive buffer yet.
-static inline size_t idemip_fake_phy_in_count(const IdemIpFakePhy *f)
+static inline embed_word idemip_fake_phy_in_count(const IdemIpFakePhy *f)
 {
-    return (size_t)(f->in_head - f->in_tail);
+    return (embed_word)(f->in_head - f->in_tail);
 }
 
 // The oldest transmitted frame, where it lies. Null when nothing was transmitted.
-static inline const uint8_t *idemip_fake_phy_tx_peek(const IdemIpFakePhy *f, size_t *len)
+static inline const embed_u8 *idemip_fake_phy_tx_peek(const IdemIpFakePhy *f, embed_word *len)
 {
     if (f->out_head == f->out_tail)
     {
         *len = 0u;
-        return NULL;
+        return EMBED_NULL;
     }
-    uint32_t slot = f->out_tail & IDEMIP_FAKE_PHY_SLOT_MASK;
+    embed_u32 slot = f->out_tail & IDEMIP_FAKE_PHY_SLOT_MASK;
     *len = f->out_len[slot];
     return f->out[slot];
 }
@@ -201,11 +201,11 @@ static inline void idemip_fake_phy_tx_drop(IdemIpFakePhy *f)
 
 // Copy the oldest transmitted frame out and drop it. 0 when nothing was transmitted or @p cap is
 // short of the whole frame, which is never a truncation.
-static inline size_t idemip_fake_phy_capture(IdemIpFakePhy *f, uint8_t *out, size_t cap)
+static inline embed_word idemip_fake_phy_capture(IdemIpFakePhy *f, embed_u8 *out, embed_word cap)
 {
-    size_t len = 0u;
-    const uint8_t *frame = idemip_fake_phy_tx_peek(f, &len);
-    if (frame == NULL || out == NULL || cap < len)
+    embed_word len = 0u;
+    const embed_u8 *frame = idemip_fake_phy_tx_peek(f, &len);
+    if (frame == EMBED_NULL || out == EMBED_NULL || cap < len)
     {
         return 0u;
     }
@@ -216,11 +216,11 @@ static inline size_t idemip_fake_phy_capture(IdemIpFakePhy *f, uint8_t *out, siz
 
 // The back-to-back link: move one frame @p from transmitted onto @p to's wire. 0 when there was
 // nothing to move or the far wire had no room, in which case the frame stays put.
-static inline size_t idemip_fake_phy_wire(IdemIpFakePhy *from, IdemIpFakePhy *to)
+static inline embed_word idemip_fake_phy_wire(IdemIpFakePhy *from, IdemIpFakePhy *to)
 {
-    size_t len = 0u;
-    const uint8_t *frame = idemip_fake_phy_tx_peek(from, &len);
-    if (frame == NULL || !idemip_fake_phy_feed(to, frame, len))
+    embed_word len = 0u;
+    const embed_u8 *frame = idemip_fake_phy_tx_peek(from, &len);
+    if (frame == EMBED_NULL || !idemip_fake_phy_feed(to, frame, len))
     {
         return 0u;
     }
@@ -235,10 +235,10 @@ static inline void idemip_fake_phy_poll(IdemIpFakePhy *f)
 {
     while (f->tx_flight_head != f->tx_flight_tail && (f->out_head - f->out_tail) < IDEMIP_FAKE_PHY_SLOTS)
     {
-        uint32_t from = f->tx_flight_tail & IDEMIP_FAKE_PHY_TX_MASK;
-        uint32_t slot = f->out_head & IDEMIP_FAKE_PHY_SLOT_MASK;
+        embed_u32 from = f->tx_flight_tail & IDEMIP_FAKE_PHY_TX_MASK;
+        embed_u32 slot = f->out_head & IDEMIP_FAKE_PHY_SLOT_MASK;
         EMBED_CALL(proxim.read, ProximusCfg, .dst = f->out[slot],
-                   .at = f->tx_base + ((size_t)f->tx_flight_slot[from] * IDEMIP_DMA_BUF_STRIDE),
+                   .at = f->tx_base + ((embed_word)f->tx_flight_slot[from] * IDEMIP_DMA_BUF_STRIDE),
                    .size = f->tx_flight_len[from]);
         f->out_len[slot] = f->tx_flight_len[from];
         f->out_head++;
@@ -247,9 +247,9 @@ static inline void idemip_fake_phy_poll(IdemIpFakePhy *f)
 
     if (f->in_head != f->in_tail && (f->rx_fill - f->rx_free) < IDEMIP_RX_DESCRIPTORS)
     {
-        uint32_t src = f->in_tail & IDEMIP_FAKE_PHY_SLOT_MASK;
-        uint32_t dst = f->rx_fill & IDEMIP_FAKE_PHY_RX_MASK;
-        EMBED_CALL(proxim.read, ProximusCfg, .dst = f->rx_base + ((size_t)dst * IDEMIP_DMA_BUF_STRIDE),
+        embed_u32 src = f->in_tail & IDEMIP_FAKE_PHY_SLOT_MASK;
+        embed_u32 dst = f->rx_fill & IDEMIP_FAKE_PHY_RX_MASK;
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = f->rx_base + ((embed_word)dst * IDEMIP_DMA_BUF_STRIDE),
                    .at = f->in[src], .size = f->in_len[src]);
         f->rx_len[dst] = f->in_len[src];
         f->rx_fill++;
@@ -269,11 +269,11 @@ static inline void idemip_fake_phy_poll(IdemIpFakePhy *f)
     {                                                                                                                  \
         return g_idemip_fake_phy[port].link;                                                                           \
     }                                                                                                                  \
-    static const uint8_t *idemip_fake_phy_mac_##port(void)                                                             \
+    static const embed_u8 *idemip_fake_phy_mac_##port(void)                                                            \
     {                                                                                                                  \
         return g_idemip_fake_phy[port].mac;                                                                            \
     }                                                                                                                  \
-    static size_t idemip_fake_phy_rx_claim_##port(const uint8_t **frame)                                               \
+    static embed_word idemip_fake_phy_rx_claim_##port(const embed_u8 **frame)                                          \
     {                                                                                                                  \
         IdemIpFakePhy *f = &g_idemip_fake_phy[port];                                                                   \
         idemip_fake_phy_ev(f, IDEMIP_FAKE_PHY_EV_RX_CLAIM);                                                            \
@@ -281,16 +281,16 @@ static inline void idemip_fake_phy_poll(IdemIpFakePhy *f)
         {                                                                                                              \
             return 0u;                                                                                                 \
         }                                                                                                              \
-        uint32_t slot = f->rx_read & IDEMIP_FAKE_PHY_RX_MASK;                                                          \
-        *frame = f->rx_base + ((size_t)slot * IDEMIP_DMA_BUF_STRIDE);                                                  \
+        embed_u32 slot = f->rx_read & IDEMIP_FAKE_PHY_RX_MASK;                                                         \
+        *frame = f->rx_base + ((embed_word)slot * IDEMIP_DMA_BUF_STRIDE);                                              \
         f->rx_read++;                                                                                                  \
         f->rx_claims++;                                                                                                \
-        return (size_t)f->rx_len[slot];                                                                                \
+        return (embed_word)f->rx_len[slot];                                                                            \
     }                                                                                                                  \
     static void idemip_fake_phy_rx_open_##port(void)                                                                   \
     {                                                                                                                  \
     }                                                                                                                  \
-    static void idemip_fake_phy_rx_release_##port(const uint8_t *frame)                                                \
+    static void idemip_fake_phy_rx_release_##port(const embed_u8 *frame)                                               \
     {                                                                                                                  \
         IdemIpFakePhy *f = &g_idemip_fake_phy[port];                                                                   \
         idemip_fake_phy_ev(f, IDEMIP_FAKE_PHY_EV_RX_RELEASE);                                                          \
@@ -301,21 +301,21 @@ static inline void idemip_fake_phy_poll(IdemIpFakePhy *f)
             f->rx_free++;                                                                                              \
         }                                                                                                              \
     }                                                                                                                  \
-    static uint8_t *idemip_fake_phy_tx_claim_##port(size_t len)                                                        \
+    static embed_u8 *idemip_fake_phy_tx_claim_##port(embed_word len)                                                   \
     {                                                                                                                  \
         IdemIpFakePhy *f = &g_idemip_fake_phy[port];                                                                   \
         idemip_fake_phy_ev(f, IDEMIP_FAKE_PHY_EV_TX_CLAIM);                                                            \
         if (f->tx_full || len == 0u || len > IDEMIP_DMA_FRAME_MAX ||                                                   \
             (f->tx_head - f->tx_flight_tail) >= IDEMIP_TX_DESCRIPTORS)                                                 \
         {                                                                                                              \
-            return NULL;                                                                                               \
+            return EMBED_NULL;                                                                                         \
         }                                                                                                              \
-        uint32_t slot = f->tx_head & IDEMIP_FAKE_PHY_TX_MASK;                                                          \
+        embed_u32 slot = f->tx_head & IDEMIP_FAKE_PHY_TX_MASK;                                                         \
         f->tx_head++;                                                                                                  \
         f->tx_claims++;                                                                                                \
-        return f->tx_base + ((size_t)slot * IDEMIP_DMA_BUF_STRIDE);                                                    \
+        return f->tx_base + ((embed_word)slot * IDEMIP_DMA_BUF_STRIDE);                                                \
     }                                                                                                                  \
-    static embed_bool idemip_fake_phy_tx_commit_##port(size_t len)                                                     \
+    static embed_bool idemip_fake_phy_tx_commit_##port(embed_word len)                                                 \
     {                                                                                                                  \
         IdemIpFakePhy *f = &g_idemip_fake_phy[port];                                                                   \
         idemip_fake_phy_ev(f, IDEMIP_FAKE_PHY_EV_TX_COMMIT);                                                           \
@@ -324,14 +324,14 @@ static inline void idemip_fake_phy_poll(IdemIpFakePhy *f)
         {                                                                                                              \
             return EMBED_FALSE;                                                                                        \
         }                                                                                                              \
-        uint32_t at = f->tx_flight_head & IDEMIP_FAKE_PHY_TX_MASK;                                                     \
+        embed_u32 at = f->tx_flight_head & IDEMIP_FAKE_PHY_TX_MASK;                                                    \
         f->tx_flight_slot[at] = (f->tx_head - 1u) & IDEMIP_FAKE_PHY_TX_MASK;                                           \
-        f->tx_flight_len[at] = (uint16_t)len;                                                                          \
+        f->tx_flight_len[at] = (embed_u16)len;                                                                         \
         f->tx_flight_head++;                                                                                           \
         f->tx_commits++;                                                                                               \
         return EMBED_TRUE;                                                                                             \
     }                                                                                                                  \
-    static void idemip_fake_phy_invalidate_##port(const void *p, size_t len)                                           \
+    static void idemip_fake_phy_invalidate_##port(const void *p, embed_word len)                                       \
     {                                                                                                                  \
         IdemIpFakePhy *f = &g_idemip_fake_phy[port];                                                                   \
         idemip_fake_phy_ev(f, IDEMIP_FAKE_PHY_EV_INVALIDATE);                                                          \
@@ -339,7 +339,7 @@ static inline void idemip_fake_phy_poll(IdemIpFakePhy *f)
         f->last_invalidate = p;                                                                                        \
         f->last_invalidate_len = len;                                                                                  \
     }                                                                                                                  \
-    static void idemip_fake_phy_clean_##port(const void *p, size_t len)                                                \
+    static void idemip_fake_phy_clean_##port(const void *p, embed_word len)                                            \
     {                                                                                                                  \
         IdemIpFakePhy *f = &g_idemip_fake_phy[port];                                                                   \
         idemip_fake_phy_ev(f, IDEMIP_FAKE_PHY_EV_CLEAN);                                                               \
@@ -347,13 +347,13 @@ static inline void idemip_fake_phy_poll(IdemIpFakePhy *f)
         f->last_clean = p;                                                                                             \
         f->last_clean_len = len;                                                                                       \
     }                                                                                                                  \
-    static embed_bool idemip_fake_phy_mdio_read_##port(uint8_t addr, uint8_t reg, uint16_t *out)                       \
+    static embed_bool idemip_fake_phy_mdio_read_##port(embed_u8 addr, embed_u8 reg, embed_u16 *out)                    \
     {                                                                                                                  \
         (void)addr;                                                                                                    \
         *out = g_idemip_fake_phy[port].regs[reg];                                                                      \
         return EMBED_TRUE;                                                                                             \
     }                                                                                                                  \
-    static embed_bool idemip_fake_phy_mdio_write_##port(uint8_t addr, uint8_t reg, uint16_t val)                       \
+    static embed_bool idemip_fake_phy_mdio_write_##port(embed_u8 addr, embed_u8 reg, embed_u16 val)                    \
     {                                                                                                                  \
         (void)addr;                                                                                                    \
         g_idemip_fake_phy[port].regs[reg] = val;                                                                       \

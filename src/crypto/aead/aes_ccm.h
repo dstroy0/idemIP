@@ -44,19 +44,19 @@ EMBED_BEGIN_DECLS
  * @param out     ten octets
  * @param aad_len the octets of the associated data
  * @return the octets that the length has at @p out */
-EMBED_INLINE uint32_t idemip_aes_ccm_aad_head(uint8_t *out, uint64_t aad_len)
+EMBED_INLINE embed_u32 idemip_aes_ccm_aad_head(embed_u8 *out, embed_u64 aad_len)
 {
     if (aad_len < 0xFF00u)
     {
         // Explicit cast narrows the length, which goes in sixteen bits here.
-        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out, .val = (uint16_t)aad_len, .width = MMGR_ENDIAN_16);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out, .val = (embed_u16)aad_len, .width = MMGR_ENDIAN_16);
         return 2u;
     }
     if ((aad_len >> 32) == 0u)
     {
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out, .val = 0xFFFEu, .width = MMGR_ENDIAN_16);
         // Explicit cast narrows the length, which goes in 32 bits here.
-        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + 2, .val = (uint32_t)aad_len, .width = MMGR_ENDIAN_32);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + 2, .val = (embed_u32)aad_len, .width = MMGR_ENDIAN_32);
         return 6u;
     }
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out, .val = 0xFFFFu, .width = MMGR_ENDIAN_16);
@@ -66,9 +66,9 @@ EMBED_INLINE uint32_t idemip_aes_ccm_aad_head(uint8_t *out, uint64_t aad_len)
 
 /** @name The entries the table points at.
  *  @{ */
-embed_bool idemip_aes_ccm_key(uint8_t *work, const uint8_t *key, size_t len);
-embed_bool idemip_aes_ccm_seal(uint8_t *work, const AeadRecord *record, uint8_t *tag);
-embed_bool idemip_aes_ccm_open(uint8_t *work, const AeadRecord *record, const uint8_t *tag);
+embed_bool idemip_aes_ccm_key(embed_u8 *work, const embed_u8 *key, embed_word len);
+embed_bool idemip_aes_ccm_seal(embed_u8 *work, const AeadRecord *record, embed_u8 *tag);
+embed_bool idemip_aes_ccm_open(embed_u8 *work, const AeadRecord *record, const embed_u8 *tag);
 /** @} */
 
 EMBED_TABLE_STORAGE AeadNs aes_ccm EMBED_UNUSED = {

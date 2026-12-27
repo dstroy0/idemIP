@@ -37,7 +37,7 @@ EMBED_BEGIN_DECLS
 
 /** @brief Octets of the working set: that of the curve, that of the hash, the key and the value of the generator with
  * its seed, and four numbers. It must start on IDEMIP_ALIGN, because it has words. */
-#define IDEMIP_ECDSA_P256_WORK_BYTES (sizeof(P256Work) + IDEMIP_SHA256_STREAM_BYTES + (8u * 32u))
+#define IDEMIP_ECDSA_P256_WORK_BYTES (EMBED_SIZEOF(P256Work) + IDEMIP_SHA256_STREAM_BYTES + (8u * 32u))
 
 /**
  * @brief Dispatch table. The assert below holds its layout.
@@ -55,20 +55,21 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    embed_bool (*generate)(uint8_t *work, RandomOctets random, uint8_t *secret, uint8_t *out);
-    embed_bool (*public_key)(uint8_t *work, const uint8_t *secret, uint8_t *out);
-    embed_bool (*sign)(uint8_t *work, const uint8_t *secret, const uint8_t *msg, size_t len, uint8_t *out);
-    embed_bool (*verify)(uint8_t *work, const uint8_t *key, const uint8_t *msg, size_t len, const uint8_t *sig);
+    embed_bool (*generate)(embed_u8 *work, RandomOctets random, embed_u8 *secret, embed_u8 *out);
+    embed_bool (*public_key)(embed_u8 *work, const embed_u8 *secret, embed_u8 *out);
+    embed_bool (*sign)(embed_u8 *work, const embed_u8 *secret, const embed_u8 *msg, embed_word len, embed_u8 *out);
+    embed_bool (*verify)(embed_u8 *work, const embed_u8 *key, const embed_u8 *msg, embed_word len, const embed_u8 *sig);
 } EcdsaP256Ns;
 EMBED_TABLE_LAYOUT(EcdsaP256Ns, generate, public_key, sign, verify);
 
 /** @name The entries the table points at.
  *  @{ */
-embed_bool idemip_ecdsa_p256_generate(uint8_t *work, RandomOctets random, uint8_t *secret, uint8_t *out);
-embed_bool idemip_ecdsa_p256_public_key(uint8_t *work, const uint8_t *secret, uint8_t *out);
-embed_bool idemip_ecdsa_p256_sign(uint8_t *work, const uint8_t *secret, const uint8_t *msg, size_t len, uint8_t *out);
-embed_bool idemip_ecdsa_p256_verify(uint8_t *work, const uint8_t *key, const uint8_t *msg, size_t len,
-                                    const uint8_t *sig);
+embed_bool idemip_ecdsa_p256_generate(embed_u8 *work, RandomOctets random, embed_u8 *secret, embed_u8 *out);
+embed_bool idemip_ecdsa_p256_public_key(embed_u8 *work, const embed_u8 *secret, embed_u8 *out);
+embed_bool idemip_ecdsa_p256_sign(embed_u8 *work, const embed_u8 *secret, const embed_u8 *msg, embed_word len,
+                                  embed_u8 *out);
+embed_bool idemip_ecdsa_p256_verify(embed_u8 *work, const embed_u8 *key, const embed_u8 *msg, embed_word len,
+                                    const embed_u8 *sig);
 /** @} */
 
 EMBED_TABLE_STORAGE EcdsaP256Ns ecdsa_p256 EMBED_UNUSED = {

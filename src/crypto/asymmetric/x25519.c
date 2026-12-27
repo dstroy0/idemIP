@@ -25,7 +25,7 @@ EMBED_BEGIN_DECLS
 // RFC 7748 sec 5.
 typedef struct
 {
-    uint8_t scalar[IDEMIP_X25519_LEN];
+    embed_u8 scalar[IDEMIP_X25519_LEN];
     Fe25519 x_1;
     Fe25519 x_2;
     Fe25519 z_2;
@@ -36,9 +36,9 @@ typedef struct
     Fe25519 sum_3;                       ///< C, then CB, and then the last sum
     Fe25519 difference_3;                ///< D, and then DA
     Fe25519 spare[IDEMIP_FE25519_SPARE]; ///< for the inverse
-    uint32_t wide[IDEMIP_FE25519_WIDE];  ///< for a product
+    embed_u32 wide[IDEMIP_FE25519_WIDE]; ///< for a product
 } X25519Work;
-EMBED_STATIC_ASSERT(sizeof(X25519Work) == IDEMIP_X25519_WORK_BYTES,
+EMBED_STATIC_ASSERT(EMBED_SIZEOF(X25519Work) == IDEMIP_X25519_WORK_BYTES,
                     "IDEMIP_X25519_WORK_BYTES must span the scalar, the elements and the scratch");
 
 #define X25519_WORK(w) ((X25519Work *)(void *)(w))
@@ -46,7 +46,7 @@ EMBED_STATIC_ASSERT(sizeof(X25519Work) == IDEMIP_X25519_WORK_BYTES,
 // One bit of the ladder, RFC 7748 sec 5, from A = x_2 + z_2 to z_2 = E * (AA + a24 * E).
 static void x25519_step(X25519Work *set)
 {
-    uint32_t *const wide = set->wide;
+    embed_u32 *const wide = set->wide;
     idemip_fe25519_add(&set->sum_2, &set->x_2, &set->z_2, wide);
     idemip_fe25519_sub(&set->difference_2, &set->x_2, &set->z_2, wide);
     idemip_fe25519_add(&set->sum_3, &set->x_3, &set->z_3, wide);
@@ -71,21 +71,21 @@ static void x25519_step(X25519Work *set)
 // clears.
 //
 // RFC 7748 sec 5: "For X25519, the unused, most significant bit MUST be zero."
-static void x25519_ladder(X25519Work *set, const uint8_t *scalar, uint8_t *out)
+static void x25519_ladder(X25519Work *set, const embed_u8 *scalar, embed_u8 *out)
 {
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = set->scalar, .at = scalar, .size = (size_t)IDEMIP_X25519_LEN);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = set->scalar, .at = scalar, .size = (embed_word)IDEMIP_X25519_LEN);
     set->scalar[0] &= 248u;
     // Explicit cast narrows the promoted result back to its octet.
-    set->scalar[IDEMIP_X25519_LEN - 1u] = (uint8_t)((set->scalar[IDEMIP_X25519_LEN - 1u] & 127u) | 64u);
+    set->scalar[IDEMIP_X25519_LEN - 1u] = (embed_u8)((set->scalar[IDEMIP_X25519_LEN - 1u] & 127u) | 64u);
     idemip_fe25519_set(&set->x_2, 1u);
     idemip_fe25519_set(&set->z_2, 0u);
     set->x_3 = set->x_1;
     idemip_fe25519_set(&set->z_3, 1u);
-    uint32_t swap = 0u;
-    for (uint32_t left = X25519_BITS; left > 0u; left--)
+    embed_u32 swap = 0u;
+    for (embed_u32 left = X25519_BITS; left > 0u; left--)
     {
-        const uint32_t at = left - 1u;
-        const uint32_t bit = ((uint32_t)set->scalar[at >> 3] >> (at & 7u)) & 1u;
+        const embed_u32 at = left - 1u;
+        const embed_u32 bit = ((embed_u32)set->scalar[at >> 3] >> (at & 7u)) & 1u;
         idemip_fe25519_swap(&set->x_2, &set->x_3, swap ^ bit);
         idemip_fe25519_swap(&set->z_2, &set->z_3, swap ^ bit);
         swap = bit;
@@ -97,7 +97,7 @@ static void x25519_ladder(X25519Work *set, const uint8_t *scalar, uint8_t *out)
     idemip_fe25519_write(out, &set->x_2);
 }
 
-void idemip_x25519_public_key(uint8_t *work, const uint8_t *scalar, uint8_t *out)
+void idemip_x25519_public_key(embed_u8 *work, const embed_u8 *scalar, embed_u8 *out)
 {
     X25519Work *const set = X25519_WORK(work);
     idemip_fe25519_set(&set->x_1, X25519_BASE);
@@ -107,7 +107,7 @@ void idemip_x25519_public_key(uint8_t *work, const uint8_t *scalar, uint8_t *out
 // RFC 7748 sec 5: "implementations of X25519 (but not X448) MUST mask the most significant bit in the final byte", and
 // "Implementations MUST accept non-canonical values and process them as if they had been reduced modulo the field
 // prime."
-embed_bool idemip_x25519_shared(uint8_t *work, const uint8_t *scalar, const uint8_t *point, uint8_t *out)
+embed_bool idemip_x25519_shared(embed_u8 *work, const embed_u8 *scalar, const embed_u8 *point, embed_u8 *out)
 {
     X25519Work *const set = X25519_WORK(work);
     (void)idemip_fe25519_read(&set->x_1, point, set->wide);
@@ -115,7 +115,7 @@ embed_bool idemip_x25519_shared(uint8_t *work, const uint8_t *scalar, const uint
     idemip_fe25519_set(&set->x_1, 0u);
     // The caller ends the exchange on this verdict, so it is public.
     const embed_bool zero = idemip_fe25519_same(&set->x_2, &set->x_1);
-    idemip_reveal(&zero, sizeof zero);
+    idemip_reveal(&zero, EMBED_SIZEOF(zero));
     return (embed_bool)!zero;
 }
 

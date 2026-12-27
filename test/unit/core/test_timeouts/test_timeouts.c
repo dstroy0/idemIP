@@ -21,37 +21,37 @@
 // The borrow, the caller's. Two of them, because the borrow is the instance. A canary follows each
 // so a write past the map is visible.
 #define CANARY 0x5Au
-#define TAB_BYTES ((size_t)(IDEMIP_TIMEOUTS) << IDEMIP_TIMEOUT_ENTRY_SHIFT)
+#define TAB_BYTES ((embed_word)(IDEMIP_TIMEOUTS) << IDEMIP_TIMEOUT_ENTRY_SHIFT)
 
-#define WORK_A_BYTES ((size_t)(IDEMIP_TIMEOUTS_BORROW + 16))
-static uint8_t *work_a;
-#define WORK_B_BYTES ((size_t)(IDEMIP_TIMEOUTS_BORROW + 16))
-static uint8_t *work_b;
+#define WORK_A_BYTES ((embed_word)(IDEMIP_TIMEOUTS_BORROW + 16))
+static embed_u8 *work_a;
+#define WORK_B_BYTES ((embed_word)(IDEMIP_TIMEOUTS_BORROW + 16))
+static embed_u8 *work_b;
 
-static void arm_canary(uint8_t *w, size_t cap)
+static void arm_canary(embed_u8 *w, embed_word cap)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w, .val = 0, .bytes = cap);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w + IDEMIP_TIMEOUTS_BORROW, .val = CANARY,
-               .bytes = cap - IDEMIP_TIMEOUTS_BORROW);
+               .bytes = (embed_word)(cap - IDEMIP_TIMEOUTS_BORROW));
 }
 
-static void check_canary(const uint8_t *w, size_t cap)
+static void check_canary(const embed_u8 *w, embed_word cap)
 {
-    for (size_t i = IDEMIP_TIMEOUTS_BORROW; i < cap; i++)
+    for (embed_word i = IDEMIP_TIMEOUTS_BORROW; i < cap; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, w[i], "a write landed past IDEMIP_TIMEOUTS_BORROW");
     }
 }
 
 // Fill the mapped span, leaving the canary alone, so a region a call fails to touch is visible.
-static void dirty(uint8_t *w, uint8_t v)
+static void dirty(embed_u8 *w, embed_u8 v)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w, .val = v, .bytes = IDEMIP_TIMEOUTS_BORROW);
 }
 
-static void expect_span(const uint8_t *w, size_t off, size_t len, uint8_t v, const char *what)
+static void expect_span(const embed_u8 *w, embed_word off, embed_word len, embed_u8 v, const char *what)
 {
-    for (size_t i = off; i < off + len; i++)
+    for (embed_word i = off; i < off + len; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(v, w[i], what);
     }
@@ -71,7 +71,7 @@ void tearDown(void)
 }
 
 // Plausible operands for every entry, so a case can drive the whole namespace.
-static void load_operands(uint8_t *w)
+static void load_operands(embed_u8 *w)
 {
     IDEMIP_TIMEOUTS_IO(w)->arm_args.unit = IDEMIP_TIMEOUT_UNIT_ARP;
     IDEMIP_TIMEOUTS_IO(w)->arm_args.arg = 0u;
@@ -87,11 +87,11 @@ static void load_operands(uint8_t *w)
 // Nothing to report into, so nothing is written and nothing faults.
 void test_every_entry_survives_a_null_borrow(void)
 {
-    Timeouts.clear(NULL);
-    Timeouts.arm(NULL);
-    Timeouts.cancel(NULL);
-    Timeouts.tick(NULL);
-    Timeouts.expire(NULL);
+    Timeouts.clear(EMBED_NULL);
+    Timeouts.arm(EMBED_NULL);
+    Timeouts.cancel(EMBED_NULL);
+    Timeouts.tick(EMBED_NULL);
+    Timeouts.expire(EMBED_NULL);
     TEST_PASS();
 }
 
@@ -127,7 +127,7 @@ void test_a_call_is_a_function_of_its_borrow_alone(void)
 
     Timeouts.clear(work_a);
     IdemIpStatus first = IDEMIP_TIMEOUTS_IO(work_a)->status;
-    uint8_t first_armed = IDEMIP_TIMEOUTS_IO(work_a)->armed;
+    embed_u8 first_armed = IDEMIP_TIMEOUTS_IO(work_a)->armed;
 
     Timeouts.clear(work_b);
     Timeouts.clear(work_a);
@@ -141,17 +141,17 @@ void test_a_call_is_a_function_of_its_borrow_alone(void)
 // last region ends inside the borrow.
 void test_the_published_offsets_are_ordered_and_do_not_overlap(void)
 {
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_TIMEOUTS_OFF_IO);
-    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_TIMEOUTS_OFF_CTX >= IDEMIP_TIMEOUTS_OFF_IO + sizeof(TimeoutsIo),
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_TIMEOUTS_OFF_IO);
+    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_TIMEOUTS_OFF_CTX >= IDEMIP_TIMEOUTS_OFF_IO + EMBED_SIZEOF(TimeoutsIo),
                              "the context overlaps the operand block");
     TEST_ASSERT_TRUE_MESSAGE(IDEMIP_TIMEOUTS_OFF_TAB > IDEMIP_TIMEOUTS_OFF_CTX, "the table is not past the context");
     TEST_ASSERT_TRUE_MESSAGE(IDEMIP_TIMEOUTS_OFF_TAB + TAB_BYTES <= IDEMIP_TIMEOUTS_BORROW,
                              "the table runs past IDEMIP_TIMEOUTS_BORROW");
     // Every region starts on the alignment the tree takes its borrows at.
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_TIMEOUTS_OFF_CTX & (IDEMIP_ALIGN - 1u));
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_TIMEOUTS_OFF_TAB & (IDEMIP_ALIGN - 1u));
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_TIMEOUTS_OFF_CTX & (IDEMIP_ALIGN - 1u));
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_TIMEOUTS_OFF_TAB & (IDEMIP_ALIGN - 1u));
     // A slot is a power of two wide, so slot i is at (i << SHIFT).
-    TEST_ASSERT_EQUAL_size_t(0u, (1u << IDEMIP_TIMEOUT_ENTRY_SHIFT) & ((1u << IDEMIP_TIMEOUT_ENTRY_SHIFT) - 1u));
+    TEST_ASSERT_EQUAL_UINT(0u, (1u << IDEMIP_TIMEOUT_ENTRY_SHIFT) & ((1u << IDEMIP_TIMEOUT_ENTRY_SHIFT) - 1u));
 }
 
 // --- clear -------------------------------------------------------------------
@@ -270,13 +270,13 @@ void test_every_entry_stays_inside_the_borrow(void)
 #define WRAP_DELTA_MS 0x200u
 #define HALF_PERIOD_MS 0x80000000u
 
-static void clear_ok(uint8_t *w)
+static void clear_ok(embed_u8 *w)
 {
     Timeouts.clear(w);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_TIMEOUTS_IO(w)->status);
 }
 
-static IdemIpStatus arm_try(uint8_t *w, IdemIpTimeoutUnit unit, uint8_t arg, uint32_t deadline_ms)
+static IdemIpStatus arm_try(embed_u8 *w, IdemIpTimeoutUnit unit, embed_u8 arg, embed_u32 deadline_ms)
 {
     IDEMIP_TIMEOUTS_IO(w)->arm_args.unit = unit;
     IDEMIP_TIMEOUTS_IO(w)->arm_args.arg = arg;
@@ -286,19 +286,19 @@ static IdemIpStatus arm_try(uint8_t *w, IdemIpTimeoutUnit unit, uint8_t arg, uin
     return IDEMIP_TIMEOUTS_IO(w)->status;
 }
 
-static void arm_ok(uint8_t *w, IdemIpTimeoutUnit unit, uint8_t arg, uint32_t deadline_ms)
+static void arm_ok(embed_u8 *w, IdemIpTimeoutUnit unit, embed_u8 arg, embed_u32 deadline_ms)
 {
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, arm_try(w, unit, arg, deadline_ms), "arm was refused");
 }
 
-static void tick_ok(uint8_t *w, uint32_t now_ms)
+static void tick_ok(embed_u8 *w, embed_u32 now_ms)
 {
     IDEMIP_TIMEOUTS_IO(w)->tick_args.now_ms = now_ms;
     Timeouts.tick(w);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_TIMEOUTS_IO(w)->status, "tick was refused");
 }
 
-static IdemIpStatus cancel_try(uint8_t *w, IdemIpTimeoutUnit unit, uint8_t arg)
+static IdemIpStatus cancel_try(embed_u8 *w, IdemIpTimeoutUnit unit, embed_u8 arg)
 {
     IDEMIP_TIMEOUTS_IO(w)->cancel_args.unit = unit;
     IDEMIP_TIMEOUTS_IO(w)->cancel_args.arg = arg;
@@ -306,7 +306,7 @@ static IdemIpStatus cancel_try(uint8_t *w, IdemIpTimeoutUnit unit, uint8_t arg)
     return IDEMIP_TIMEOUTS_IO(w)->status;
 }
 
-static IdemIpStatus expire_next(uint8_t *w)
+static IdemIpStatus expire_next(embed_u8 *w)
 {
     Timeouts.expire(w);
     return IDEMIP_TIMEOUTS_IO(w)->status;
@@ -551,10 +551,10 @@ void test_arm_accepts_every_unit_the_enum_names(void)
     }
     for (unsigned u = 1u; u <= n; u++)
     {
-        arm_ok(work_a, (IdemIpTimeoutUnit)u, 0u, (uint32_t)(u * 10u));
+        arm_ok(work_a, (IdemIpTimeoutUnit)u, 0u, (embed_u32)(u * 10u));
     }
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)n, IDEMIP_TIMEOUTS_IO(work_a)->armed);
-    tick_ok(work_a, (uint32_t)(n * 10u));
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)n, IDEMIP_TIMEOUTS_IO(work_a)->armed);
+    tick_ok(work_a, (embed_u32)(n * 10u));
     for (unsigned u = 1u; u <= n; u++)
     {
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, expire_next(work_a));
@@ -570,16 +570,16 @@ void test_a_full_list_is_busy_and_the_retry_succeeds(void)
     clear_ok(work_a);
     for (unsigned i = 0u; i < (IDEMIP_TIMEOUTS); i++)
     {
-        arm_ok(work_a, IDEMIP_TIMEOUT_UNIT_ARP, (uint8_t)i, (uint32_t)(1000u + i));
+        arm_ok(work_a, IDEMIP_TIMEOUT_UNIT_ARP, (embed_u8)i, (embed_u32)(1000u + i));
     }
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)(IDEMIP_TIMEOUTS), IDEMIP_TIMEOUTS_IO(work_a)->armed);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)(IDEMIP_TIMEOUTS), IDEMIP_TIMEOUTS_IO(work_a)->armed);
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, arm_try(work_a, IDEMIP_TIMEOUT_UNIT_DNS, 0u, 500u));
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)(IDEMIP_TIMEOUTS), IDEMIP_TIMEOUTS_IO(work_a)->armed);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)(IDEMIP_TIMEOUTS), IDEMIP_TIMEOUTS_IO(work_a)->armed);
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, cancel_try(work_a, IDEMIP_TIMEOUT_UNIT_ARP, 0u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, arm_try(work_a, IDEMIP_TIMEOUT_UNIT_DNS, 0u, 500u));
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)(IDEMIP_TIMEOUTS), IDEMIP_TIMEOUTS_IO(work_a)->armed);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)(IDEMIP_TIMEOUTS), IDEMIP_TIMEOUTS_IO(work_a)->armed);
 }
 
 // A full list still rearms a pair it already holds, since that takes no new slot.
@@ -588,7 +588,7 @@ void test_a_full_list_still_rearms_a_pair_it_holds(void)
     clear_ok(work_a);
     for (unsigned i = 0u; i < (IDEMIP_TIMEOUTS); i++)
     {
-        arm_ok(work_a, IDEMIP_TIMEOUT_UNIT_ARP, (uint8_t)i, (uint32_t)(1000u + i));
+        arm_ok(work_a, IDEMIP_TIMEOUT_UNIT_ARP, (embed_u8)i, (embed_u32)(1000u + i));
     }
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, arm_try(work_a, IDEMIP_TIMEOUT_UNIT_ARP, 0u, 77u));
     tick_ok(work_a, 77u);
@@ -685,12 +685,12 @@ void test_slots_are_reused_across_cancel_and_arm(void)
     {
         for (unsigned i = 0u; i < (IDEMIP_TIMEOUTS); i++)
         {
-            arm_ok(work_a, IDEMIP_TIMEOUT_UNIT_ARP, (uint8_t)i, (uint32_t)(100u + i));
+            arm_ok(work_a, IDEMIP_TIMEOUT_UNIT_ARP, (embed_u8)i, (embed_u32)(100u + i));
         }
-        TEST_ASSERT_EQUAL_UINT8((uint8_t)(IDEMIP_TIMEOUTS), IDEMIP_TIMEOUTS_IO(work_a)->armed);
+        TEST_ASSERT_EQUAL_UINT8((embed_u8)(IDEMIP_TIMEOUTS), IDEMIP_TIMEOUTS_IO(work_a)->armed);
         for (unsigned i = 0u; i < (IDEMIP_TIMEOUTS); i++)
         {
-            TEST_ASSERT_EQUAL_INT(IDEMIP_OK, cancel_try(work_a, IDEMIP_TIMEOUT_UNIT_ARP, (uint8_t)i));
+            TEST_ASSERT_EQUAL_INT(IDEMIP_OK, cancel_try(work_a, IDEMIP_TIMEOUT_UNIT_ARP, (embed_u8)i));
         }
         TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_TIMEOUTS_IO(work_a)->armed);
         expect_span(work_a, IDEMIP_TIMEOUTS_OFF_TAB, TAB_BYTES, 0u, "a slot survived its cancel");
@@ -809,11 +809,11 @@ void test_the_forward_window_is_one_half_period(void)
 // read FOREVER while something is pending.
 void test_an_armed_deadline_never_reports_forever(void)
 {
-    static const uint32_t nows[] = {0u, 1u, 0x7FFFFFFFu, 0x80000000u, 0xFFFFFF00u, 0xFFFFFFFFu};
-    static const uint32_t deads[] = {0u, 1u, 0x100u, 0x7FFFFFFFu, 0x80000000u, 0xFFFFFFFFu};
-    for (unsigned i = 0u; i < sizeof nows / sizeof nows[0]; i++)
+    static const embed_u32 nows[] = {0u, 1u, 0x7FFFFFFFu, 0x80000000u, 0xFFFFFF00u, 0xFFFFFFFFu};
+    static const embed_u32 deads[] = {0u, 1u, 0x100u, 0x7FFFFFFFu, 0x80000000u, 0xFFFFFFFFu};
+    for (unsigned i = 0u; i < EMBED_SIZEOF(nows) / EMBED_SIZEOF(nows[0]); i++)
     {
-        for (unsigned j = 0u; j < sizeof deads / sizeof deads[0]; j++)
+        for (unsigned j = 0u; j < EMBED_SIZEOF(deads) / EMBED_SIZEOF(deads[0]); j++)
         {
             clear_ok(work_a);
             arm_ok(work_a, IDEMIP_TIMEOUT_UNIT_ND6, 0u, deads[j]);
@@ -875,11 +875,11 @@ void test_a_deadline_is_cancelled_from_behind_the_front_of_the_list(void)
 {
     Timeouts.clear(work_a);
 
-    for (uint8_t k = 0u; k < 3u; k++)
+    for (embed_u8 k = 0u; k < 3u; k++)
     {
         IDEMIP_TIMEOUTS_IO(work_a)->arm_args.unit = IDEMIP_TIMEOUT_UNIT_ARP;
         IDEMIP_TIMEOUTS_IO(work_a)->arm_args.arg = k;
-        IDEMIP_TIMEOUTS_IO(work_a)->arm_args.deadline_ms = (uint32_t)(1000u + (k * 1000u));
+        IDEMIP_TIMEOUTS_IO(work_a)->arm_args.deadline_ms = (embed_u32)(1000u + (k * 1000u));
         IDEMIP_TIMEOUTS_IO(work_a)->arm_args.flags = IDEMIP_TIMEOUT_FLAG_ARMED;
         Timeouts.arm(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_TIMEOUTS_IO(work_a)->status);

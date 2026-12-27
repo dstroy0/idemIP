@@ -24,40 +24,40 @@ static const Addr6 g_plain_host = {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 0x44u, [15] =
 // What the server says, and what it heard.
 static struct
 {
-    const uint8_t *records[RECORDS];
+    const embed_u8 *records[RECORDS];
     unsigned count;
-    uint32_t ttl_s;
-    uint8_t rcode;
+    embed_u32 ttl_s;
+    embed_u8 rcode;
     embed_bool silent;
     unsigned asks;
-    uint32_t at; // the time of the last question
-    uint8_t question[FRAME];
-    size_t question_len;
+    embed_u32 at; // the time of the last question
+    embed_u8 question[FRAME];
+    embed_word question_len;
 } g_server;
 
-static void answer_question(const uint8_t *ip)
+static void answer_question(const embed_u8 *ip)
 {
-    static uint8_t frame[FRAME];
-    const uint8_t *const asked = ip + IDEMIP_IPV6_HDR_LEN;
-    uint8_t *const out = frame + IDEMIP_ETH_HDR_LEN;
-    uint8_t *const udp = out + IDEMIP_IPV6_HDR_LEN;
-    uint8_t *const msg = udp + IDEMIP_UDP_HDR_LEN;
-    size_t name = 0u;
+    static embed_u8 frame[FRAME];
+    const embed_u8 *const asked = ip + IDEMIP_IPV6_HDR_LEN;
+    embed_u8 *const out = frame + IDEMIP_ETH_HDR_LEN;
+    embed_u8 *const udp = out + IDEMIP_IPV6_HDR_LEN;
+    embed_u8 *const msg = udp + IDEMIP_UDP_HDR_LEN;
+    embed_word name = 0u;
     while (g_server.question[IDEMIP_DNS_HDR_LEN + name] != 0u)
     {
-        name += 1u + (size_t)g_server.question[IDEMIP_DNS_HDR_LEN + name];
+        name = (embed_word)(name + (1u + (embed_word)g_server.question[IDEMIP_DNS_HDR_LEN + name]));
     }
-    size_t len = IDEMIP_DNS_HDR_LEN + name + 1u + IDEMIP_DNS_QFIXED_LEN;
+    embed_word len = IDEMIP_DNS_HDR_LEN + name + 1u + IDEMIP_DNS_QFIXED_LEN;
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = msg, .src = g_server.question, .bytes = len);
-    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + 2u, .val = (uint16_t)(0x8180u | g_server.rcode),
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + 2u, .val = (embed_u16)(0x8180u | g_server.rcode),
                .width = MMGR_ENDIAN_16);
-    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + 6u, .val = (uint16_t)g_server.count,
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + 6u, .val = (embed_u16)g_server.count,
                .width = MMGR_ENDIAN_16);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + 8u, .val = 0u, .width = MMGR_ENDIAN_32);
     for (unsigned i = 0u; i < g_server.count; i++)
     {
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + len, .val = 0xC00Cu, .width = MMGR_ENDIAN_16);
-        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + len + 2u, .val = (uint16_t)IDEMIP_DNS_TYPE_AAAA,
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + len + 2u, .val = (embed_u16)IDEMIP_DNS_TYPE_AAAA,
                    .width = MMGR_ENDIAN_16);
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + len + 4u, .val = IDEMIP_DNS_CLASS_IN,
                    .width = MMGR_ENDIAN_16);
@@ -68,30 +68,30 @@ static void answer_question(const uint8_t *ip)
         keep(msg + len + 12u, g_server.records[i]);
         len += 12u + IDEMIP_DNS_AAAA_RDLEN;
     }
-    const uint16_t udp_len = (uint16_t)(IDEMIP_UDP_HDR_LEN + len);
+    const embed_u16 udp_len = (embed_u16)(IDEMIP_UDP_HDR_LEN + len);
     const IdemIpIp6BuildArgs header = {.src = idemip_ip6_dst(ip),
                                        .dst = idemip_ip6_src(ip),
                                        .payload_len = udp_len,
                                        .next_hdr = IDEMIP_UDP_PROTO,
                                        .hop_limit = 64u};
-    idemip_eth_build(frame, g_mac[0], g_mac[ROUTER], (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    idemip_eth_build(frame, g_mac[0], g_mac[ROUTER], (embed_u16)IDEMIP_ETHERTYPE_IPV6);
     idemip_ip6_build(out, &header);
     udp_write.build(udp, IDEMIP_DNS_PORT, idemip_udp_src_port(asked), udp_len);
-    uint32_t sum = 0u;
+    embed_u32 sum = 0u;
     TEST_ASSERT_TRUE(pseudo.accum6(&sum, IDEMIP_UDP_PROTO, header.src, header.dst, udp_len));
     idemip_udp_set_cksum(udp, idemip_cksum_final(idemip_cksum_accum(sum, udp, udp_len)));
-    put_on_wire(ROUTER, frame, (size_t)IDEMIP_ETH_HDR_LEN + IDEMIP_IPV6_HDR_LEN + udp_len);
+    put_on_wire(ROUTER, frame, (embed_word)IDEMIP_ETH_HDR_LEN + IDEMIP_IPV6_HDR_LEN + udp_len);
 }
 
 // The router answers for its own address, and the server answers each question.
-static void station(const uint8_t *frame)
+static void station(const embed_u8 *frame)
 {
-    const uint8_t *const ip = frame + IDEMIP_ETH_HDR_LEN;
-    const uint8_t *const upper = ip + IDEMIP_IPV6_HDR_LEN;
-    if (idemip_ip6_next_hdr(ip) == IDEMIP_IP6_NH_ICMPV6 && upper[0] == (uint8_t)IDEMIP_ICMP6_NEIGHBOR_SOLICIT &&
+    const embed_u8 *const ip = frame + IDEMIP_ETH_HDR_LEN;
+    const embed_u8 *const upper = ip + IDEMIP_IPV6_HDR_LEN;
+    if (idemip_ip6_next_hdr(ip) == IDEMIP_IP6_NH_ICMPV6 && upper[0] == (embed_u8)IDEMIP_ICMP6_NEIGHBOR_SOLICIT &&
         idemip_bytes_eq(upper + IDEMIP_ICMP6_OFF_NS_TARGET, g_router, IDEMIP_IP6_ADDR_LEN))
     {
-        answer(g_router, (uint8_t)(IDEMIP_ICMP6_NA_FLAG_S | IDEMIP_ICMP6_NA_FLAG_O | IDEMIP_ICMP6_NA_FLAG_R),
+        answer(g_router, (embed_u8)(IDEMIP_ICMP6_NA_FLAG_S | IDEMIP_ICMP6_NA_FLAG_O | IDEMIP_ICMP6_NA_FLAG_R),
                g_mac[ROUTER]);
         tell(g_router, idemip_ip6_src(ip));
     }
@@ -101,7 +101,7 @@ static void station(const uint8_t *frame)
     }
     g_server.asks++;
     g_server.at = g_now;
-    g_server.question_len = (size_t)idemip_udp_len(upper) - IDEMIP_UDP_HDR_LEN;
+    g_server.question_len = (embed_word)((embed_word)idemip_udp_len(upper) - IDEMIP_UDP_HDR_LEN);
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = g_server.question, .src = upper + IDEMIP_UDP_HDR_LEN,
                .bytes = g_server.question_len);
     if (!g_server.silent)
@@ -113,7 +113,7 @@ static void station(const uint8_t *frame)
 void setUp(void)
 {
     hosts_reset();
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = &g_server, .val = 0, .bytes = sizeof g_server);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = &g_server, .val = 0, .bytes = EMBED_SIZEOF(g_server));
     g_server.records[0] = g_wkp;
     g_server.records[1] = g_nsp43;
     g_server.records[2] = g_nsp42;
@@ -129,11 +129,11 @@ void tearDown(void)
 // --- the host ------------------------------------------------------------------
 
 // A Router Advertisement with the server, and with a prefix of its own for @p pref64_s seconds.
-static void router_says(uint32_t servers_s, uint16_t pref64_s)
+static void router_says(embed_u32 servers_s, embed_u16 pref64_s)
 {
     advertisement(9000u, 0u);
     option_prefix(g_net, PREFIX_LA, FOREVER_S, FOREVER_S);
-    uint8_t *const o = &g_msg[g_msg_len];
+    embed_u8 *const o = &g_msg[g_msg_len];
     o[0] = IDEMIP_RDNSS_OPT_TYPE;
     o[1] = 3u;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = o + IDEMIP_RDNSS_OPT_OFF_LIFETIME, .val = servers_s,
@@ -142,7 +142,7 @@ static void router_says(uint32_t servers_s, uint16_t pref64_s)
     g_msg_len += 24u;
     if (pref64_s != 0u)
     {
-        uint8_t *const p = &g_msg[g_msg_len];
+        embed_u8 *const p = &g_msg[g_msg_len];
         p[0] = IDEMIP_NAT64_OPT_TYPE;
         p[1] = IDEMIP_NAT64_OPT_LEN;
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = p + IDEMIP_NAT64_OPT_OFF_LIFETIME, .val = pref64_s,
@@ -167,7 +167,7 @@ static Nat64Io *list(void)
 }
 
 // The prefix of a slot is the one that @p record has, and it is 96 bits long.
-static void has_prefix(uint8_t slot, const uint8_t *record)
+static void has_prefix(embed_u8 slot, const embed_u8 *record)
 {
     list()->map_args.index = slot;
     Nat64.get(g_host[0].u.nat64);
@@ -176,7 +176,7 @@ static void has_prefix(uint8_t slot, const uint8_t *record)
     TEST_ASSERT_EQUAL_HEX8_ARRAY(record, list()->prefix, 12u);
 }
 
-static uint8_t prefixes(void)
+static embed_u8 prefixes(void)
 {
     list()->map_args.index = 0u;
     Nat64.get(g_host[0].u.nat64);
@@ -192,16 +192,16 @@ static uint8_t prefixes(void)
 // RFC 7050 sec 6: "A node SHOULD implement a configuration knob for disabling the Pref64::/n discovery feature."
 void test_the_host_asks_for_the_prefixes_by_itself(void)
 {
-    static const uint8_t wanted[] = {8u, 'i', 'p', 'v', '4', 'o', 'n', 'l', 'y', 4u,
-                                     // Explicit cast narrows the read to its width.
-                                     'a', 'r', 'p', 'a', 0u, 0u, 28u, 0u, 1u};
+    static const embed_u8 wanted[] = {8u, 'i', 'p', 'v', '4', 'o', 'n', 'l', 'y', 4u,
+                                      // Explicit cast narrows the read to its width.
+                                      'a', 'r', 'p', 'a', 0u, 0u, 28u, 0u, 1u};
     host_with_a_server();
     run_for(5000u);
     TEST_ASSERT_EQUAL_UINT(1u, g_server.asks);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(wanted, g_server.question + IDEMIP_DNS_HDR_LEN, sizeof wanted);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(wanted, g_server.question + IDEMIP_DNS_HDR_LEN, EMBED_SIZEOF(wanted));
     TEST_ASSERT_EQUAL_HEX16_MESSAGE(
         0u,
-        (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_server.question + 2u, .width = MMGR_ENDIAN_16) &
+        (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_server.question + 2u, .width = MMGR_ENDIAN_16) &
             0x0010u,
         "the CD bit is set");
     TEST_ASSERT_EQUAL_UINT8(3u, prefixes());
@@ -260,7 +260,7 @@ void test_the_question_goes_again_ten_seconds_before_the_end(void)
     host_with_a_server();
     run_for(5000u);
     TEST_ASSERT_EQUAL_UINT(1u, g_server.asks);
-    const uint32_t first = g_server.at;
+    const embed_u32 first = g_server.at;
     run_for(280000u);
     TEST_ASSERT_EQUAL_UINT(1u, g_server.asks);
     run_for(10000u);
@@ -295,7 +295,7 @@ void test_the_next_answer_takes_the_place_of_the_last(void)
 // resource record query."
 void test_a_network_with_no_nat64_has_one_question(void)
 {
-    static const uint8_t rcodes[2] = {(uint8_t)IDEMIP_DNS_RCODE_NAME_ERR, (uint8_t)IDEMIP_DNS_RCODE_NO_ERROR};
+    static const embed_u8 rcodes[2] = {(embed_u8)IDEMIP_DNS_RCODE_NAME_ERR, (embed_u8)IDEMIP_DNS_RCODE_NO_ERROR};
     for (unsigned i = 0u; i < 2u; i++)
     {
         g_logged = 0u;
@@ -357,7 +357,7 @@ void test_the_prefix_of_a_router_needs_no_question(void)
 }
 
 // A new link can be another network, so the question goes to its server, and the cache has no part in it.
-static void new_link(uint16_t flags)
+static void new_link(embed_u16 flags)
 {
     g_server.asks = 0u;
     g_server.records[0] = g_wkp;
@@ -380,9 +380,9 @@ static void new_link(uint16_t flags)
 
 void test_a_new_link_has_a_new_question(void)
 {
-    new_link((uint16_t)IDEMIP_NETIF_FLAG_LINK_UP);
-    new_link((uint16_t)IDEMIP_NETIF_FLAG_UP);
-    new_link((uint16_t)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP));
+    new_link((embed_u16)IDEMIP_NETIF_FLAG_LINK_UP);
+    new_link((embed_u16)IDEMIP_NETIF_FLAG_UP);
+    new_link((embed_u16)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP));
 }
 
 // RFC 7050 sec 6: "A node SHOULD implement a configuration knob for disabling the Pref64::/n discovery feature."

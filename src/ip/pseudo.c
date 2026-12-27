@@ -27,12 +27,12 @@ EMBED_BEGIN_DECLS
 /** @brief One accumulate. */
 typedef struct
 {
-    uint32_t *sum;      /**< The running sum, accumulated into in place. */
-    const uint8_t *src; /**< Source address, four octets under V4 and sixteen under V6. */
-    const uint8_t *dst; /**< Destination address, the same widths. */
-    uint32_t upper_len; /**< Length of the upper-layer header and data. */
-    uint8_t ip_version; /**< IDEMIP_PSEUDO_V4 or IDEMIP_PSEUDO_V6. */
-    uint8_t proto;      /**< The IANA protocol number: the IPv4 Protocol, the IPv6 Next Header. */
+    embed_u32 *sum;      /**< The running sum, accumulated into in place. */
+    const embed_u8 *src; /**< Source address, four octets under V4 and sixteen under V6. */
+    const embed_u8 *dst; /**< Destination address, the same widths. */
+    embed_u32 upper_len; /**< Length of the upper-layer header and data. */
+    embed_u8 ip_version; /**< IDEMIP_PSEUDO_V4 or IDEMIP_PSEUDO_V6. */
+    embed_u8 proto;      /**< The IANA protocol number: the IPv4 Protocol, the IPv6 Next Header. */
 } PseudoCtx;
 
 /**
@@ -50,11 +50,11 @@ typedef struct
  */
 EMBED_INLINE embed_bool pseudo_accum(const PseudoCtx *c)
 {
-    if (c->ip_version == (uint8_t)IDEMIP_PSEUDO_V4)
+    if (c->ip_version == (embed_u8)IDEMIP_PSEUDO_V4)
     {
         return idemip_pseudo4_accum(c->sum, c->proto, c->src, c->dst, c->upper_len);
     }
-    if (c->ip_version == (uint8_t)IDEMIP_PSEUDO_V6)
+    if (c->ip_version == (embed_u8)IDEMIP_PSEUDO_V6)
     {
         return idemip_pseudo6_accum(c->sum, c->proto, c->src, c->dst, c->upper_len);
     }
@@ -69,8 +69,8 @@ EMBED_INLINE embed_bool pseudo_accum(const PseudoCtx *c)
    call from another translation unit is a load of the table, a load of the entry, and an indirect
    call it cannot see through. */
 
-embed_bool idemip_pseudo_accum(uint32_t *sum, uint8_t ip_version, uint8_t proto, const uint8_t *src, const uint8_t *dst,
-                               uint32_t upper_len)
+embed_bool idemip_pseudo_accum(embed_u32 *sum, embed_u8 ip_version, embed_u8 proto, const embed_u8 *src,
+                               const embed_u8 *dst, embed_u32 upper_len)
 {
     return EMBED_CALL(pseudo_accum, PseudoCtx, .sum = sum, .ip_version = ip_version, .proto = proto, .src = src,
                       .dst = dst, .upper_len = upper_len);

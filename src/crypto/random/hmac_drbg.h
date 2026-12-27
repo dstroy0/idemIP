@@ -91,20 +91,20 @@ typedef enum
  */
 typedef struct
 {
-    const uint8_t *entropy;
-    size_t entropy_len;
-    const uint8_t *nonce;
-    size_t nonce_len;
-    const uint8_t *more;
-    size_t more_len;
+    const embed_u8 *entropy;
+    embed_word entropy_len;
+    const embed_u8 *nonce;
+    embed_word nonce_len;
+    const embed_u8 *more;
+    embed_word more_len;
 } HmacDrbgInput;
 
 /**
  * @brief Dispatch table. The assert below holds its layout.
  *
  * @var HmacDrbgNs::begin       start a generator with no seed. The draws use @p personal as the personalization string
- *                              of SP 800-90A sec 8.7.1. It stays at its address while the generator is in use. NULL and
- * 0 give none.
+ *                              of SP 800-90A sec 8.7.1. It stays at its address while the generator is in use.
+ * EMBED_NULL and 0 give none.
  * @var HmacDrbgNs::instantiate SP 800-90A sec 10.1.2.3: give it a seed from the three inputs
  * @var HmacDrbgNs::reseed      SP 800-90A sec 10.1.2.4: a new seed from the entropy input and the additional input
  * @var HmacDrbgNs::generate    SP 800-90A sec 10.1.2.5: write @p len octets at @p out, 1 to
@@ -125,29 +125,30 @@ typedef struct
  */
 typedef struct
 {
-    void (*begin)(uint8_t *work, const uint8_t *personal, size_t personal_len);
-    embed_bool (*instantiate)(uint8_t *work, const HmacDrbgInput *input);
-    embed_bool (*reseed)(uint8_t *work, const HmacDrbgInput *input);
-    embed_bool (*generate)(uint8_t *work, const uint8_t *more, size_t more_len, uint8_t *out, size_t len);
-    embed_bool (*draw)(uint8_t *work, uint8_t *source, uint8_t *out, size_t len);
-    embed_bool (*renew)(uint8_t *work, uint8_t *source);
-    embed_bool (*self_test)(uint8_t *work);
-    embed_bool (*health_test)(uint8_t *work, uint8_t *source);
-    HmacDrbgState (*state)(const uint8_t *work);
+    void (*begin)(embed_u8 *work, const embed_u8 *personal, embed_word personal_len);
+    embed_bool (*instantiate)(embed_u8 *work, const HmacDrbgInput *input);
+    embed_bool (*reseed)(embed_u8 *work, const HmacDrbgInput *input);
+    embed_bool (*generate)(embed_u8 *work, const embed_u8 *more, embed_word more_len, embed_u8 *out, embed_word len);
+    embed_bool (*draw)(embed_u8 *work, embed_u8 *source, embed_u8 *out, embed_word len);
+    embed_bool (*renew)(embed_u8 *work, embed_u8 *source);
+    embed_bool (*self_test)(embed_u8 *work);
+    embed_bool (*health_test)(embed_u8 *work, embed_u8 *source);
+    HmacDrbgState (*state)(const embed_u8 *work);
 } HmacDrbgNs;
 EMBED_TABLE_LAYOUT(HmacDrbgNs, begin, instantiate, reseed, generate, draw, renew, self_test, health_test, state);
 
 /** @name The entries the table points at.
  *  @{ */
-void idemip_hmac_drbg_begin(uint8_t *work, const uint8_t *personal, size_t personal_len);
-embed_bool idemip_hmac_drbg_instantiate(uint8_t *work, const HmacDrbgInput *input);
-embed_bool idemip_hmac_drbg_reseed(uint8_t *work, const HmacDrbgInput *input);
-embed_bool idemip_hmac_drbg_generate(uint8_t *work, const uint8_t *more, size_t more_len, uint8_t *out, size_t len);
-embed_bool idemip_hmac_drbg_draw(uint8_t *work, uint8_t *source, uint8_t *out, size_t len);
-embed_bool idemip_hmac_drbg_renew(uint8_t *work, uint8_t *source);
-embed_bool idemip_hmac_drbg_self_test(uint8_t *work);
-embed_bool idemip_hmac_drbg_health_test(uint8_t *work, uint8_t *source);
-HmacDrbgState idemip_hmac_drbg_state(const uint8_t *work);
+void idemip_hmac_drbg_begin(embed_u8 *work, const embed_u8 *personal, embed_word personal_len);
+embed_bool idemip_hmac_drbg_instantiate(embed_u8 *work, const HmacDrbgInput *input);
+embed_bool idemip_hmac_drbg_reseed(embed_u8 *work, const HmacDrbgInput *input);
+embed_bool idemip_hmac_drbg_generate(embed_u8 *work, const embed_u8 *more, embed_word more_len, embed_u8 *out,
+                                     embed_word len);
+embed_bool idemip_hmac_drbg_draw(embed_u8 *work, embed_u8 *source, embed_u8 *out, embed_word len);
+embed_bool idemip_hmac_drbg_renew(embed_u8 *work, embed_u8 *source);
+embed_bool idemip_hmac_drbg_self_test(embed_u8 *work);
+embed_bool idemip_hmac_drbg_health_test(embed_u8 *work, embed_u8 *source);
+HmacDrbgState idemip_hmac_drbg_state(const embed_u8 *work);
 /** @} */
 
 EMBED_TABLE_STORAGE HmacDrbgNs hmac_drbg EMBED_UNUSED = {

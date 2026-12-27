@@ -18,22 +18,22 @@
 #define SIGNATURE_MAX IDEMIP_ML_DSA_87_SIGNATURE_LEN
 
 // The working sets, on eight octets so their words are aligned.
-static uint64_t g_work[IDEMIP_ML_DSA_WORK_BYTES / 8u];
-static uint64_t g_sha256[(IDEMIP_SHA256_STREAM_BYTES + 7u) / 8u];
-#define WORK ((uint8_t *)(void *)g_work)
-#define SHA256 ((uint8_t *)(void *)g_sha256)
+static embed_u64 g_work[IDEMIP_ML_DSA_WORK_BYTES / 8u];
+static embed_u64 g_sha256[(IDEMIP_SHA256_STREAM_BYTES + 7u) / 8u];
+#define WORK ((embed_u8 *)(void *)g_work)
+#define SHA256 ((embed_u8 *)(void *)g_sha256)
 
-static uint8_t g_key[KEY_MAX];
-static uint8_t g_secret[SECRET_MAX];
-static uint8_t g_signature[SIGNATURE_MAX];
-static uint8_t g_copy[SECRET_MAX];
-static uint8_t g_seed[IDEMIP_ML_DSA_SEED_LEN];
-static uint8_t g_message[1024];
-static uint8_t g_context[256];
+static embed_u8 g_key[KEY_MAX];
+static embed_u8 g_secret[SECRET_MAX];
+static embed_u8 g_signature[SIGNATURE_MAX];
+static embed_u8 g_copy[SECRET_MAX];
+static embed_u8 g_seed[IDEMIP_ML_DSA_SEED_LEN];
+static embed_u8 g_message[1024];
+static embed_u8 g_context[256];
 
 // The number of the next draw, and the count of the draws that are left.
-static uint32_t g_draw;
-static uint32_t g_left;
+static embed_u32 g_draw;
+static embed_u32 g_left;
 
 void setUp(void)
 {
@@ -45,15 +45,15 @@ void tearDown(void)
 {
 }
 
-static void fill(uint8_t *out, uint32_t count, size_t len)
+static void fill(embed_u8 *out, embed_u32 count, embed_word len)
 {
-    for (uint32_t at = 0u; at < len; at++)
+    for (embed_u32 at = 0u; at < len; at++)
     {
-        out[at] = (uint8_t)((at * 5u) + (count * 31u) + ((at * count) >> 3));
+        out[at] = (embed_u8)((at * 5u) + (count * 31u) + ((at * count) >> 3));
     }
 }
 
-static embed_bool draw(uint8_t *out, size_t len)
+static embed_bool draw(embed_u8 *out, embed_word len)
 {
     if (g_left == 0u)
     {
@@ -65,27 +65,27 @@ static embed_bool draw(uint8_t *out, size_t len)
     return EMBED_TRUE;
 }
 
-static void set_octets(void *at, uint8_t value, size_t len)
+static void set_octets(void *at, embed_u8 value, embed_word len)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = at, .val = value, .bytes = len);
 }
 
 // The octets are all @p value.
-static embed_bool all(const uint8_t *at, uint8_t value, size_t len)
+static embed_bool all(const embed_u8 *at, embed_u8 value, embed_word len)
 {
-    uint8_t differs = 0u;
-    for (size_t index = 0u; index < len; index++)
+    embed_u8 differs = 0u;
+    for (embed_word index = 0u; index < len; index++)
     {
-        differs |= (uint8_t)(at[index] ^ value);
+        differs |= (embed_u8)(at[index] ^ value);
     }
     return (embed_bool)(differs == 0u);
 }
 
-static MlDsaMessage message_of(uint32_t form, uint32_t hash, size_t len, size_t context_len)
+static MlDsaMessage message_of(embed_u32 form, embed_u32 hash, embed_word len, embed_word context_len)
 {
     return (MlDsaMessage){.octets = g_message,
                           .len = len,
-                          .context = (context_len != 0u) ? g_context : NULL,
+                          .context = (context_len != 0u) ? g_context : EMBED_NULL,
                           .context_len = context_len,
                           .form = form,
                           .hash = hash};
@@ -93,11 +93,11 @@ static MlDsaMessage message_of(uint32_t form, uint32_t hash, size_t len, size_t 
 
 typedef struct
 {
-    uint32_t set;
-    uint32_t form;
-    uint32_t hash;
-    uint32_t len;
-    uint32_t context_len;
+    embed_u32 set;
+    embed_u32 form;
+    embed_u32 hash;
+    embed_u32 len;
+    embed_u32 context_len;
     const char *digest; ///< SHA-256 of the public key, the private key and the signature
 } Row;
 
@@ -132,23 +132,23 @@ static const Row ROWS[] = {
     {2u, 1u, 10u, 49u, 9u, "272ddfc2bcea4ea287019e9936a62b7fd2c8b1c74b208ac5609cbd0987f9526d"},
     {2u, 1u, 12u, 51u, 11u, "ffce5ba1d5b2522e58db2ebd836bfbfbc82428f099d82ca31e058a774b3a7b66"},
 };
-#define ROW_COUNT (sizeof ROWS / sizeof ROWS[0])
+#define ROW_COUNT (EMBED_SIZEOF(ROWS) / EMBED_SIZEOF(ROWS[0]))
 
 // The key pair and the signature of a row. The random octets are the draws 4 * row and 4 * row + 1.
-static MlDsaMessage sign_row(uint32_t row)
+static MlDsaMessage sign_row(embed_u32 row)
 {
     const Row *const one = &ROWS[row];
     const MlDsaSizes *const sizes = ml_dsa.sizes(one->set);
-    fill(g_message, (4u * row) + 2u, one->len);
-    fill(g_context, (4u * row) + 3u, one->context_len);
-    const MlDsaMessage message = message_of(one->form, one->hash, one->len, one->context_len);
+    fill(g_message, (4u * row) + 2u, (embed_word)one->len);
+    fill(g_context, (4u * row) + 3u, (embed_word)one->context_len);
+    const MlDsaMessage message = message_of(one->form, one->hash, (embed_word)one->len, (embed_word)one->context_len);
     g_draw = 4u * row;
     TEST_ASSERT_TRUE(ml_dsa.generate(WORK, one->set, draw, g_key, g_secret, g_seed));
     TEST_ASSERT_TRUE(ml_dsa.sign(WORK, one->set, draw, g_secret, sizes->secret_len, &message, g_signature));
     return message;
 }
 
-static embed_bool verify(uint32_t set, const MlDsaMessage *message)
+static embed_bool verify(embed_u32 set, const MlDsaMessage *message)
 {
     const MlDsaSizes *const sizes = ml_dsa.sizes(set);
     const embed_bool good =
@@ -205,11 +205,11 @@ static embed_bool verify(uint32_t set, const MlDsaMessage *message)
 // FIPS 204 sec B has the powers of the root.
 void test_the_keys_and_the_signatures_agree_with_openssl(void)
 {
-    for (uint32_t row = 0u; row < ROW_COUNT; row++)
+    for (embed_u32 row = 0u; row < ROW_COUNT; row++)
     {
         const MlDsaMessage message = sign_row(row);
         const MlDsaSizes *const sizes = ml_dsa.sizes(ROWS[row].set);
-        uint8_t expected[32];
+        embed_u8 expected[32];
         (void)from_hex(expected, ROWS[row].digest);
         sha256.begin(SHA256);
         sha256.take(SHA256, g_key, sizes->public_len);
@@ -225,7 +225,7 @@ void test_the_keys_and_the_signatures_agree_with_openssl(void)
         TEST_ASSERT_FALSE(verify(ROWS[row].set, &other));
         other = message;
         other.context = g_message;
-        other.context_len = (message.context_len == 0u) ? 1u : (message.context_len - 1u);
+        other.context_len = (embed_word)((message.context_len == 0u) ? 1u : (message.context_len - 1u));
         TEST_ASSERT_FALSE(verify(ROWS[row].set, &other));
         if (message.len != 0u)
         {
@@ -240,8 +240,8 @@ void test_the_keys_and_the_signatures_agree_with_openssl(void)
 // FIPS 204 sec 3.6.3 step 1.
 void test_a_stored_seed_gives_the_keys(void)
 {
-    static uint8_t key[KEY_MAX];
-    for (uint32_t set = IDEMIP_ML_DSA_44; set <= IDEMIP_ML_DSA_87; set++)
+    static embed_u8 key[KEY_MAX];
+    for (embed_u32 set = IDEMIP_ML_DSA_44; set <= IDEMIP_ML_DSA_87; set++)
     {
         const MlDsaSizes *const sizes = ml_dsa.sizes(set);
         g_draw = 70u + set;
@@ -249,13 +249,13 @@ void test_a_stored_seed_gives_the_keys(void)
         TEST_ASSERT_TRUE(ml_dsa.expand(WORK, set, g_seed, key, g_copy));
         TEST_ASSERT_EQUAL_HEX8_ARRAY(g_key, key, sizes->public_len);
         TEST_ASSERT_EQUAL_HEX8_ARRAY(g_secret, g_copy, sizes->secret_len);
-        set_octets(key, 0u, sizeof key);
+        set_octets(key, 0u, EMBED_SIZEOF(key));
         TEST_ASSERT_TRUE(ml_dsa.check(WORK, set, g_secret, sizes->secret_len, key));
         TEST_ASSERT_EQUAL_HEX8_ARRAY(g_key, key, sizes->public_len);
 
         // The seed is not necessary.
         g_draw = 70u + set;
-        TEST_ASSERT_TRUE(ml_dsa.generate(WORK, set, draw, g_key, g_copy, NULL));
+        TEST_ASSERT_TRUE(ml_dsa.generate(WORK, set, draw, g_key, g_copy, EMBED_NULL));
         TEST_ASSERT_EQUAL_HEX8_ARRAY(g_secret, g_copy, sizes->secret_len);
     }
 }
@@ -269,13 +269,13 @@ void test_a_stored_seed_gives_the_keys(void)
 // Change one octet of the private key, and the check must refuse it. K has no other part to agree with.
 void test_the_parts_of_a_private_key_must_agree(void)
 {
-    static const uint32_t places[] = {0u, AT_TR, AT_S1, AT_S2, AT_T0, IDEMIP_ML_DSA_44_SECRET_LEN - 1u};
-    for (uint32_t at = 0u; at < sizeof places / sizeof places[0]; at++)
+    static const embed_u32 places[] = {0u, AT_TR, AT_S1, AT_S2, AT_T0, IDEMIP_ML_DSA_44_SECRET_LEN - 1u};
+    for (embed_u32 at = 0u; at < EMBED_SIZEOF(places) / EMBED_SIZEOF(places[0]); at++)
     {
         g_draw = 90u;
-        TEST_ASSERT_TRUE(ml_dsa.generate(WORK, IDEMIP_ML_DSA_44, draw, g_key, g_secret, NULL));
+        TEST_ASSERT_TRUE(ml_dsa.generate(WORK, IDEMIP_ML_DSA_44, draw, g_key, g_secret, EMBED_NULL));
         g_secret[places[at]] ^= 1u;
-        set_octets(g_key, 0xA5u, sizeof g_key);
+        set_octets(g_key, 0xA5u, EMBED_SIZEOF(g_key));
         TEST_ASSERT_FALSE(ml_dsa.check(WORK, IDEMIP_ML_DSA_44, g_secret, IDEMIP_ML_DSA_44_SECRET_LEN, g_key));
         TEST_ASSERT_TRUE(all(g_key, 0u, IDEMIP_ML_DSA_44_PUBLIC_LEN));
     }
@@ -287,18 +287,18 @@ void test_the_parts_of_a_private_key_must_agree(void)
 // coefficient out of its range too.
 void test_a_secret_coefficient_out_of_its_range_gives_no_signature(void)
 {
-    static const uint32_t places[] = {AT_S1, AT_S2, AT_T0 - 1u};
+    static const embed_u32 places[] = {AT_S1, AT_S2, AT_T0 - 1u};
     fill(g_message, 1u, 32u);
     const MlDsaMessage message = message_of(IDEMIP_ML_DSA_PURE, 0u, 32u, 0u);
-    for (uint32_t at = 0u; at < sizeof places / sizeof places[0]; at++)
+    for (embed_u32 at = 0u; at < EMBED_SIZEOF(places) / EMBED_SIZEOF(places[0]); at++)
     {
         g_draw = 91u;
-        TEST_ASSERT_TRUE(ml_dsa.generate(WORK, IDEMIP_ML_DSA_44, draw, g_key, g_secret, NULL));
+        TEST_ASSERT_TRUE(ml_dsa.generate(WORK, IDEMIP_ML_DSA_44, draw, g_key, g_secret, EMBED_NULL));
         g_secret[places[at]] = 0xFFu;
-        set_octets(g_signature, 0xA5u, sizeof g_signature);
+        set_octets(g_signature, 0xA5u, EMBED_SIZEOF(g_signature));
         TEST_ASSERT_FALSE(
             ml_dsa.sign(WORK, IDEMIP_ML_DSA_44, draw, g_secret, IDEMIP_ML_DSA_44_SECRET_LEN, &message, g_signature));
-        TEST_ASSERT_TRUE(all(g_signature, 0xA5u, sizeof g_signature));
+        TEST_ASSERT_TRUE(all(g_signature, 0xA5u, EMBED_SIZEOF(g_signature)));
         TEST_ASSERT_FALSE(ml_dsa.check(WORK, IDEMIP_ML_DSA_44, g_secret, IDEMIP_ML_DSA_44_SECRET_LEN, g_key));
     }
 }
@@ -311,10 +311,10 @@ void test_a_secret_coefficient_out_of_its_range_gives_no_signature(void)
 void test_the_attempts_end_with_no_signature(void)
 {
     g_draw = 92u;
-    TEST_ASSERT_TRUE(ml_dsa.generate(WORK, IDEMIP_ML_DSA_44, draw, g_key, g_secret, NULL));
+    TEST_ASSERT_TRUE(ml_dsa.generate(WORK, IDEMIP_ML_DSA_44, draw, g_key, g_secret, EMBED_NULL));
     set_octets(g_secret + AT_T0, 0u, IDEMIP_ML_DSA_44_SECRET_LEN - AT_T0);
-    uint32_t state = 141u;
-    for (uint32_t bit = 0u; bit < (IDEMIP_ML_DSA_44_SECRET_LEN - AT_T0) * 8u; bit++)
+    embed_u32 state = 141u;
+    for (embed_u32 bit = 0u; bit < (IDEMIP_ML_DSA_44_SECRET_LEN - AT_T0) * 8u; bit++)
     {
         if (bit % 13u == 0u)
         {
@@ -322,11 +322,11 @@ void test_the_attempts_end_with_no_signature(void)
             state ^= state >> 17;
             state ^= state << 5;
         }
-        g_secret[AT_T0 + (bit / 8u)] |= (uint8_t)((state >> 31) << (bit % 8u));
+        g_secret[AT_T0 + (bit / 8u)] |= (embed_u8)((state >> 31) << (bit % 8u));
     }
     fill(g_message, 2u, 32u);
     const MlDsaMessage message = message_of(IDEMIP_ML_DSA_PURE, 0u, 32u, 0u);
-    set_octets(g_signature, 0xA5u, sizeof g_signature);
+    set_octets(g_signature, 0xA5u, EMBED_SIZEOF(g_signature));
     TEST_ASSERT_FALSE(
         ml_dsa.sign(WORK, IDEMIP_ML_DSA_44, draw, g_secret, IDEMIP_ML_DSA_44_SECRET_LEN, &message, g_signature));
     TEST_ASSERT_TRUE(all(g_signature, 0u, IDEMIP_ML_DSA_44_SIGNATURE_LEN));
@@ -353,38 +353,41 @@ void test_the_attempts_end_with_no_signature(void)
 // signature".
 void test_the_random_octets(void)
 {
-    static uint8_t other[SIGNATURE_MAX];
+    static embed_u8 other[SIGNATURE_MAX];
     const MlDsaMessage message = sign_row(1u);
     const MlDsaSizes *const sizes = ml_dsa.sizes(ROWS[1].set);
     TEST_ASSERT_TRUE(ml_dsa.sign(WORK, ROWS[1].set, draw, g_secret, sizes->secret_len, &message, other));
     TEST_ASSERT_FALSE(span.eq(other, g_signature, sizes->signature_len));
 
     g_left = 0u;
-    set_octets(other, 0xA5u, sizeof other);
+    set_octets(other, 0xA5u, EMBED_SIZEOF(other));
     TEST_ASSERT_FALSE(ml_dsa.sign(WORK, ROWS[1].set, draw, g_secret, sizes->secret_len, &message, other));
-    TEST_ASSERT_TRUE(all(other, 0xA5u, sizeof other));
-    set_octets(g_key, 0xA5u, sizeof g_key);
-    set_octets(g_secret, 0xA5u, sizeof g_secret);
-    set_octets(g_seed, 0xA5u, sizeof g_seed);
+    TEST_ASSERT_TRUE(all(other, 0xA5u, EMBED_SIZEOF(other)));
+    set_octets(g_key, 0xA5u, EMBED_SIZEOF(g_key));
+    set_octets(g_secret, 0xA5u, EMBED_SIZEOF(g_secret));
+    set_octets(g_seed, 0xA5u, EMBED_SIZEOF(g_seed));
     TEST_ASSERT_FALSE(ml_dsa.generate(WORK, ROWS[1].set, draw, g_key, g_secret, g_seed));
-    TEST_ASSERT_TRUE(all(g_key, 0xA5u, sizeof g_key));
-    TEST_ASSERT_TRUE(all(g_secret, 0xA5u, sizeof g_secret));
-    TEST_ASSERT_TRUE(all(g_seed, 0xA5u, sizeof g_seed));
+    TEST_ASSERT_TRUE(all(g_key, 0xA5u, EMBED_SIZEOF(g_key)));
+    TEST_ASSERT_TRUE(all(g_secret, 0xA5u, EMBED_SIZEOF(g_secret)));
+    TEST_ASSERT_TRUE(all(g_seed, 0xA5u, EMBED_SIZEOF(g_seed)));
 }
 
 // A signer with the representative makes the signature of the message itself.
 void test_a_message_representative(void)
 {
-    for (uint32_t row = 0u; row < ROW_COUNT; row++)
+    for (embed_u32 row = 0u; row < ROW_COUNT; row++)
     {
         const MlDsaMessage message = sign_row(row);
-        const uint32_t set = ROWS[row].set;
+        const embed_u32 set = ROWS[row].set;
         const MlDsaSizes *const sizes = ml_dsa.sizes(set);
-        static uint8_t other[SIGNATURE_MAX];
-        uint8_t made[IDEMIP_ML_DSA_REPRESENT_LEN];
+        static embed_u8 other[SIGNATURE_MAX];
+        embed_u8 made[IDEMIP_ML_DSA_REPRESENT_LEN];
         TEST_ASSERT_TRUE(ml_dsa.represent(WORK, set, g_key, sizes->public_len, &message, made));
-        const MlDsaMessage short_form = {
-            .octets = made, .len = sizeof made, .context = NULL, .context_len = 0u, .form = IDEMIP_ML_DSA_REPRESENT};
+        const MlDsaMessage short_form = {.octets = made,
+                                         .len = EMBED_SIZEOF(made),
+                                         .context = EMBED_NULL,
+                                         .context_len = 0u,
+                                         .form = IDEMIP_ML_DSA_REPRESENT};
         g_draw = (4u * row) + 1u;
         TEST_ASSERT_TRUE(ml_dsa.sign(WORK, set, draw, g_secret, sizes->secret_len, &short_form, other));
         TEST_ASSERT_EQUAL_HEX8_ARRAY(g_signature, other, sizes->signature_len);
@@ -393,23 +396,23 @@ void test_a_message_representative(void)
 }
 
 // The three entries with a message refuse the same ones.
-static void refuse_message(uint32_t set, const MlDsaMessage *message)
+static void refuse_message(embed_u32 set, const MlDsaMessage *message)
 {
     const MlDsaSizes *const sizes = ml_dsa.sizes(set);
-    static uint8_t other[SIGNATURE_MAX];
-    uint8_t made[IDEMIP_ML_DSA_REPRESENT_LEN];
-    set_octets(other, 0xA5u, sizeof other);
-    set_octets(made, 0xA5u, sizeof made);
+    static embed_u8 other[SIGNATURE_MAX];
+    embed_u8 made[IDEMIP_ML_DSA_REPRESENT_LEN];
+    set_octets(other, 0xA5u, EMBED_SIZEOF(other));
+    set_octets(made, 0xA5u, EMBED_SIZEOF(made));
     TEST_ASSERT_FALSE(ml_dsa.sign(WORK, set, draw, g_secret, sizes->secret_len, message, other));
-    TEST_ASSERT_TRUE(all(other, 0xA5u, sizeof other));
+    TEST_ASSERT_TRUE(all(other, 0xA5u, EMBED_SIZEOF(other)));
     TEST_ASSERT_FALSE(verify(set, message));
     TEST_ASSERT_FALSE(ml_dsa.represent(WORK, set, g_key, sizes->public_len, message, made));
-    TEST_ASSERT_TRUE(all(made, 0xA5u, sizeof made));
+    TEST_ASSERT_TRUE(all(made, 0xA5u, EMBED_SIZEOF(made)));
 }
 
 void test_a_message_that_is_not_permitted(void)
 {
-    static uint8_t long_context[256];
+    static embed_u8 long_context[256];
     (void)sign_row(0u);
     MlDsaMessage message = message_of(IDEMIP_ML_DSA_PURE, 0u, 5u, 0u);
     message.context = long_context;
@@ -429,14 +432,14 @@ void test_a_message_that_is_not_permitted(void)
 // A hash that is weaker than the set gives no signature. Neither does a number that is no hash.
 void test_a_weak_hash(void)
 {
-    static const uint32_t strengths[] = {128u, 192u, 256u};
+    static const embed_u32 strengths[] = {128u, 192u, 256u};
     fill(g_message, 3u, 64u);
-    for (uint32_t set = IDEMIP_ML_DSA_44; set <= IDEMIP_ML_DSA_87; set++)
+    for (embed_u32 set = IDEMIP_ML_DSA_44; set <= IDEMIP_ML_DSA_87; set++)
     {
         const MlDsaSizes *const sizes = ml_dsa.sizes(set);
         g_draw = 93u;
-        TEST_ASSERT_TRUE(ml_dsa.generate(WORK, set, draw, g_key, g_secret, NULL));
-        for (uint32_t hash = 0u; hash <= IDEMIP_PREHASH_SHAKE256 + 1u; hash++)
+        TEST_ASSERT_TRUE(ml_dsa.generate(WORK, set, draw, g_key, g_secret, EMBED_NULL));
+        for (embed_u32 hash = 0u; hash <= IDEMIP_PREHASH_SHAKE256 + 1u; hash++)
         {
             const MlDsaMessage message = message_of(IDEMIP_ML_DSA_PREHASH, hash, 64u, 0u);
             if (prehash.strength(hash) < strengths[set])
@@ -459,14 +462,14 @@ void test_a_weak_hash(void)
 // length."
 void test_an_unknown_set_and_a_wrong_length(void)
 {
-    const uint32_t none = IDEMIP_ML_DSA_87 + 1u;
-    uint8_t made[IDEMIP_ML_DSA_REPRESENT_LEN];
+    const embed_u32 none = IDEMIP_ML_DSA_87 + 1u;
+    embed_u8 made[IDEMIP_ML_DSA_REPRESENT_LEN];
     const MlDsaMessage message = sign_row(0u);
-    const uint32_t set = ROWS[0].set;
+    const embed_u32 set = ROWS[0].set;
     const MlDsaSizes *const sizes = ml_dsa.sizes(set);
-    const size_t key_len = sizes->public_len;
-    const size_t secret_len = sizes->secret_len;
-    const size_t signature_len = sizes->signature_len;
+    const embed_word key_len = sizes->public_len;
+    const embed_word secret_len = sizes->secret_len;
+    const embed_word signature_len = sizes->signature_len;
     TEST_ASSERT_TRUE(verify(set, &message));
     TEST_ASSERT_NULL(ml_dsa.sizes(none));
     TEST_ASSERT_FALSE(ml_dsa.generate(WORK, none, draw, g_key, g_secret, g_seed));
@@ -475,14 +478,17 @@ void test_an_unknown_set_and_a_wrong_length(void)
     TEST_ASSERT_FALSE(ml_dsa.represent(WORK, none, g_key, key_len, &message, made));
     TEST_ASSERT_FALSE(ml_dsa.sign(WORK, none, draw, g_secret, secret_len, &message, g_signature));
     TEST_ASSERT_FALSE(ml_dsa.verify(WORK, none, g_key, key_len, &message, g_signature, signature_len));
-    for (uint32_t more = 0u; more < 2u; more++)
+    for (embed_u32 more = 0u; more < 2u; more++)
     {
-        const size_t change = (more == 0u) ? (size_t)0u - 1u : 1u;
-        TEST_ASSERT_FALSE(ml_dsa.check(WORK, set, g_secret, secret_len + change, g_key));
-        TEST_ASSERT_FALSE(ml_dsa.represent(WORK, set, g_key, key_len + change, &message, made));
-        TEST_ASSERT_FALSE(ml_dsa.sign(WORK, set, draw, g_secret, secret_len + change, &message, g_signature));
-        TEST_ASSERT_FALSE(ml_dsa.verify(WORK, set, g_key, key_len + change, &message, g_signature, signature_len));
-        TEST_ASSERT_FALSE(ml_dsa.verify(WORK, set, g_key, key_len, &message, g_signature, signature_len + change));
+        const embed_u32 change = (more == 0u) ? 0xFFFFFFFFu : 1u; // one octet less, and one more
+        TEST_ASSERT_FALSE(ml_dsa.check(WORK, set, g_secret, (embed_word)(secret_len + change), g_key));
+        TEST_ASSERT_FALSE(ml_dsa.represent(WORK, set, g_key, (embed_word)(key_len + change), &message, made));
+        TEST_ASSERT_FALSE(
+            ml_dsa.sign(WORK, set, draw, g_secret, (embed_word)(secret_len + change), &message, g_signature));
+        TEST_ASSERT_FALSE(
+            ml_dsa.verify(WORK, set, g_key, (embed_word)(key_len + change), &message, g_signature, signature_len));
+        TEST_ASSERT_FALSE(
+            ml_dsa.verify(WORK, set, g_key, key_len, &message, g_signature, (embed_word)(signature_len + change)));
     }
     TEST_ASSERT_TRUE(verify(set, &message));
 }
@@ -493,13 +499,13 @@ void test_an_unknown_set_and_a_wrong_length(void)
 void test_a_changed_signature(void)
 {
     const MlDsaMessage message = sign_row(1u);
-    for (uint32_t at = 0u; at < IDEMIP_ML_DSA_44_SIGNATURE_LEN; at += 13u)
+    for (embed_u32 at = 0u; at < IDEMIP_ML_DSA_44_SIGNATURE_LEN; at += 13u)
     {
         g_signature[at] ^= 0x10u;
         TEST_ASSERT_FALSE(verify(IDEMIP_ML_DSA_44, &message));
         g_signature[at] ^= 0x10u;
     }
-    for (uint32_t at = 0u; at < IDEMIP_ML_DSA_44_PUBLIC_LEN; at += 67u)
+    for (embed_u32 at = 0u; at < IDEMIP_ML_DSA_44_PUBLIC_LEN; at += 67u)
     {
         g_key[at] ^= 0x10u;
         TEST_ASSERT_FALSE(verify(IDEMIP_ML_DSA_44, &message));
@@ -524,22 +530,22 @@ void test_a_response_out_of_its_range(void)
 void test_a_list_of_hints_that_is_malformed(void)
 {
     const MlDsaMessage message = sign_row(1u);
-    uint8_t *const list = g_signature + AT_LIST;
-    uint8_t *const ends = g_signature + AT_ENDS;
+    embed_u8 *const list = g_signature + AT_LIST;
+    embed_u8 *const ends = g_signature + AT_ENDS;
     TEST_ASSERT_TRUE(ends[0] > 1u && ends[3] < 79u);
 
     // The end of a row in front of the end of the row before it, and an end that is more than omega.
-    const uint8_t second = ends[1];
-    ends[1] = (uint8_t)(ends[0] - 1u);
+    const embed_u8 second = ends[1];
+    ends[1] = (embed_u8)(ends[0] - 1u);
     TEST_ASSERT_FALSE(verify(IDEMIP_ML_DSA_44, &message));
     ends[1] = second;
-    const uint8_t last = ends[3];
+    const embed_u8 last = ends[3];
     ends[3] = 81u;
     TEST_ASSERT_FALSE(verify(IDEMIP_ML_DSA_44, &message));
     ends[3] = last;
 
     // One place two times, and two places in the wrong order.
-    const uint8_t first = list[0];
+    const embed_u8 first = list[0];
     list[0] = list[1];
     TEST_ASSERT_FALSE(verify(IDEMIP_ML_DSA_44, &message));
     list[1] = first;
@@ -563,15 +569,16 @@ void test_a_hint_on_a_low_part_of_zero(void)
 {
     static const char TEXT[] = "a hint on zero";
     // Explicit cast reads the characters of the text as octets
-    const MlDsaMessage message = {.octets = (const uint8_t *)TEXT, .len = sizeof TEXT - 1u, .form = IDEMIP_ML_DSA_PURE};
-    set_octets(g_key, 0u, sizeof g_key);
-    set_octets(g_signature, 0u, sizeof g_signature);
+    const MlDsaMessage message = {
+        .octets = (const embed_u8 *)TEXT, .len = EMBED_SIZEOF(TEXT) - 1u, .form = IDEMIP_ML_DSA_PURE};
+    set_octets(g_key, 0u, EMBED_SIZEOF(g_key));
+    set_octets(g_signature, 0u, EMBED_SIZEOF(g_signature));
     from_hex(g_signature, "29b75b8191e545e121d25a6143657c418aec053171ba12059d6c6ae8387daffa");
     // A field of 18 bits has 2^17 less the coefficient.
-    for (size_t field = 0u; field < 4u * 256u; field++)
+    for (embed_word field = 0u; field < 4u * 256u; field++)
     {
-        const size_t bit = (field * 18u) + 17u;
-        g_signature[32u + (bit / 8u)] |= (uint8_t)(1u << (bit % 8u));
+        const embed_word bit = (embed_word)((field * 18u) + 17u);
+        g_signature[32u + (bit / 8u)] |= (embed_u8)(1u << (bit % 8u));
     }
     g_signature[AT_LIST] = 5u;
     set_octets(g_signature + AT_ENDS, 1u, 4u);

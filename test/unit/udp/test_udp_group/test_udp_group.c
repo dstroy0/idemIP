@@ -14,36 +14,36 @@
 #include <unity.h>
 
 #define CANARY 0x5Au
-#define WORK_BYTES ((size_t)(IDEMIP_UDP_GROUP_BORROW + 16))
+#define WORK_BYTES ((embed_word)(IDEMIP_UDP_GROUP_BORROW + 16))
 #define NOW 1000u
 #define ADDR 16u
 
 typedef struct
 {
-    uint8_t version;
-    uint8_t len; // the octets of an address
-    const uint8_t (*m)[ADDR];
-    const uint8_t (*src)[ADDR];
+    embed_u8 version;
+    embed_u8 len; // the octets of an address
+    const embed_u8 (*m)[ADDR];
+    const embed_u8 (*src)[ADDR];
     unsigned room; // the sources that a record of the interface has room for
 } Family;
 
-static uint8_t *work;
-static uint8_t *igmp_mem;
-static uint8_t *mld_mem;
+static embed_u8 *work;
+static embed_u8 *igmp_mem;
+static embed_u8 *mld_mem;
 
 // Two groups that no range of source-specific multicast has, one that is in it, and the group of each system.
 #if IDEMIP_ENABLE_IPV4
-static const uint8_t g_m4[4][ADDR] = {{239u, 1u, 2u, 3u}, {239u, 1u, 2u, 4u}, {232u, 1u, 2u, 3u}, {224u, 0u, 0u, 1u}};
-static const uint8_t g_src4[7][ADDR] = {{192u, 0u, 2u, 0xAu}, {192u, 0u, 2u, 0xBu}, {192u, 0u, 2u, 0xCu},
-                                        {192u, 0u, 2u, 0xDu}, {192u, 0u, 2u, 0xEu}, {192u, 0u, 2u, 0xFu},
-                                        {192u, 0u, 2u, 0x10u}};
+static const embed_u8 g_m4[4][ADDR] = {{239u, 1u, 2u, 3u}, {239u, 1u, 2u, 4u}, {232u, 1u, 2u, 3u}, {224u, 0u, 0u, 1u}};
+static const embed_u8 g_src4[7][ADDR] = {{192u, 0u, 2u, 0xAu}, {192u, 0u, 2u, 0xBu}, {192u, 0u, 2u, 0xCu},
+                                         {192u, 0u, 2u, 0xDu}, {192u, 0u, 2u, 0xEu}, {192u, 0u, 2u, 0xFu},
+                                         {192u, 0u, 2u, 0x10u}};
 #endif
 #if IDEMIP_ENABLE_IPV6
-static const uint8_t g_m6[4][ADDR] = {{0xFFu, 0x15u, [15] = 3u},
-                                      {0xFFu, 0x15u, [15] = 4u},
-                                      {0xFFu, 0x35u, [12] = 0x80u, [15] = 3u},
-                                      {0xFFu, 0x02u, [15] = 1u}};
-static const uint8_t g_src6[7][ADDR] = {
+static const embed_u8 g_m6[4][ADDR] = {{0xFFu, 0x15u, [15] = 3u},
+                                       {0xFFu, 0x15u, [15] = 4u},
+                                       {0xFFu, 0x35u, [12] = 0x80u, [15] = 3u},
+                                       {0xFFu, 0x02u, [15] = 1u}};
+static const embed_u8 g_src6[7][ADDR] = {
     {0x20u, 0x01u, 0x0Du, 0xB8u, [15] = 0xAu}, {0x20u, 0x01u, 0x0Du, 0xB8u, [15] = 0xBu},
     {0x20u, 0x01u, 0x0Du, 0xB8u, [15] = 0xCu}, {0x20u, 0x01u, 0x0Du, 0xB8u, [15] = 0xDu},
     {0x20u, 0x01u, 0x0Du, 0xB8u, [15] = 0xEu}, {0x20u, 0x01u, 0x0Du, 0xB8u, [15] = 0xFu},
@@ -58,7 +58,7 @@ static const Family g_family[] = {
     {6u, 16u, g_m6, g_src6, IDEMIP_MLD6_SOURCES},
 #endif
 };
-#define FAMILIES (sizeof g_family / sizeof g_family[0])
+#define FAMILIES (EMBED_SIZEOF(g_family) / EMBED_SIZEOF(g_family[0]))
 static const Family *g_f;
 
 static UdpGroupIo *io(void)
@@ -99,30 +99,30 @@ void setUp(void)
 
 void tearDown(void)
 {
-    for (size_t i = IDEMIP_UDP_GROUP_BORROW; i < WORK_BYTES; i++)
+    for (embed_word i = IDEMIP_UDP_GROUP_BORROW; i < WORK_BYTES; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, work[i], "a write landed past IDEMIP_UDP_GROUP_BORROW");
     }
 }
 
 // The addresses of @p letters, back to back. A letter is a source of RFC 9776 sec 3.2.
-static uint8_t addresses(uint8_t *out, const char *letters)
+static embed_u8 addresses(embed_u8 *out, const char *letters)
 {
-    uint8_t n = 0u;
+    embed_u8 n = 0u;
     for (; letters[n] != '\0'; n++)
     {
-        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = out + ((size_t)n * g_f->len), .src = g_f->src[letters[n] - 'a'],
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = out + ((embed_word)n * g_f->len), .src = g_f->src[letters[n] - 'a'],
                    .bytes = g_f->len);
     }
     return n;
 }
 
-static IdemIpStatus listen_on(uint16_t pcb, uint8_t netif, unsigned m, IdemIpUdpGroupMode mode, const char *letters)
+static IdemIpStatus listen_on(embed_u16 pcb, embed_u8 netif, unsigned m, IdemIpUdpGroupMode mode, const char *letters)
 {
-    uint8_t list[8u * ADDR];
-    const uint8_t n = addresses(list, letters);
+    embed_u8 list[8u * ADDR];
+    const embed_u8 n = addresses(list, letters);
     io()->listen_args = (UdpGroupListenArgs){.group = g_f->m[m],
-                                             .sources = (n != 0u) ? list : NULL,
+                                             .sources = (n != 0u) ? list : EMBED_NULL,
                                              .now_ms = NOW,
                                              .rand = 7u,
                                              .pcb = pcb,
@@ -134,12 +134,12 @@ static IdemIpStatus listen_on(uint16_t pcb, uint8_t netif, unsigned m, IdemIpUdp
     return io()->status;
 }
 
-static IdemIpStatus listen(uint16_t pcb, IdemIpUdpGroupMode mode, const char *letters)
+static IdemIpStatus listen(embed_u16 pcb, IdemIpUdpGroupMode mode, const char *letters)
 {
     return listen_on(pcb, 0u, 0u, mode, letters);
 }
 
-static embed_bool takes_on(uint16_t pcb, uint8_t netif, unsigned m, char source)
+static embed_bool takes_on(embed_u16 pcb, embed_u8 netif, unsigned m, char source)
 {
     io()->takes_args = (UdpGroupTakesArgs){
         .group = g_f->m[m], .source = g_f->src[source - 'a'], .pcb = pcb, .netif = netif, .ip_version = g_f->version};
@@ -149,7 +149,7 @@ static embed_bool takes_on(uint16_t pcb, uint8_t netif, unsigned m, char source)
 }
 
 // The binding takes the datagrams of the sources in @p letters, of a to g, and of no other.
-static void takes_only(uint16_t pcb, const char *letters)
+static void takes_only(embed_u16 pcb, const char *letters)
 {
     for (char source = 'a'; source <= 'g'; source++)
     {
@@ -163,16 +163,16 @@ static void takes_only(uint16_t pcb, const char *letters)
 }
 
 // The interface takes a datagram of @p source to group @p m.
-static embed_bool interface_takes(uint8_t netif, unsigned m, char source)
+static embed_bool interface_takes(embed_u8 netif, unsigned m, char source)
 {
 #if IDEMIP_ENABLE_IPV4
     if (g_f->version == 4u)
     {
         // Explicit cast narrows the read to its width.
         IDEMIP_IGMP_IO(igmp_mem)->group_args = (IgmpGroupArgs){
-            .group = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_f->m[m], .width = MMGR_ENDIAN_32),
-            .source = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_f->src[source - 'a'],
-                                           .width = MMGR_ENDIAN_32),
+            .group = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_f->m[m], .width = MMGR_ENDIAN_32),
+            .source = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_f->src[source - 'a'],
+                                            .width = MMGR_ENDIAN_32),
             .netif = netif};
         Igmp.find(igmp_mem);
         return (embed_bool)(IDEMIP_IGMP_IO(igmp_mem)->status == IDEMIP_OK);
@@ -214,7 +214,7 @@ static void interface_takes_only(const char *letters)
 // and [MLDv2] for IPv6."
 void test_two_bindings_have_their_own_sources(void)
 {
-    for (size_t i = 0u; i < FAMILIES; i++)
+    for (embed_word i = 0u; i < FAMILIES; i++)
     {
         begin(&g_family[i]);
         // The record of an interface has room for the union in a build whose bound is that large.
@@ -246,7 +246,7 @@ void test_two_bindings_have_their_own_sources(void)
 // for a multicast address if all sockets for this multicast address are in INCLUDE state."
 void test_a_binding_that_excludes_sources(void)
 {
-    for (size_t i = 0u; i < FAMILIES; i++)
+    for (embed_word i = 0u; i < FAMILIES; i++)
     {
         begin(&g_family[i]);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, listen(1u, IDEMIP_UDP_GROUP_EXCLUDE, "abcd"));
@@ -274,7 +274,7 @@ void test_a_binding_that_excludes_sources(void)
 // A record is of one group on one interface.
 void test_a_record_is_of_its_group_and_its_interface(void)
 {
-    for (size_t i = 0u; i < FAMILIES; i++)
+    for (embed_word i = 0u; i < FAMILIES; i++)
     {
         begin(&g_family[i]);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, listen_on(1u, 0u, 0u, IDEMIP_UDP_GROUP_INCLUDE, "a"));
@@ -297,7 +297,7 @@ void test_a_record_is_of_its_group_and_its_interface(void)
 // binding asks for one, and each one gets its datagrams.
 void test_each_binding_takes_the_group_of_all_systems(void)
 {
-    for (size_t i = 0u; i < FAMILIES; i++)
+    for (embed_word i = 0u; i < FAMILIES; i++)
     {
         begin(&g_family[i]);
         TEST_ASSERT_TRUE(takes_on(1u, 0u, 3u, 'a'));
@@ -312,24 +312,24 @@ void test_each_binding_takes_the_group_of_all_systems(void)
 // error MUST be returned to the application which requested the operation."
 void test_a_list_that_no_interface_has_room_for_changes_nothing(void)
 {
-    for (size_t i = 0u; i < FAMILIES; i++)
+    for (embed_word i = 0u; i < FAMILIES; i++)
     {
         begin(&g_family[i]);
-        uint8_t list[(size_t)IDEMIP_UDP_GROUP_SOURCE_BYTES];
-        mmgr_buf_zero(list, sizeof list);
-        const unsigned most = (unsigned)(sizeof list / g_f->len);
+        embed_u8 list[(embed_word)IDEMIP_UDP_GROUP_SOURCE_BYTES];
+        mmgr_buf_zero(list, EMBED_SIZEOF(list));
+        const unsigned most = (unsigned)(EMBED_SIZEOF(list) / g_f->len);
         const unsigned n = (g_f->room < most) ? g_f->room : most;
         for (unsigned k = 0u; k < n; k++)
         {
-            EMBED_CALL(memor.cpy, MemoriaCfg, .dst = list + ((size_t)k * g_f->len), .src = g_f->src[0],
+            EMBED_CALL(memor.cpy, MemoriaCfg, .dst = list + ((embed_word)k * g_f->len), .src = g_f->src[0],
                        .bytes = g_f->len);
-            list[((size_t)k * g_f->len) + g_f->len - 1u] = (uint8_t)(0x80u + k);
+            list[((embed_u32)k * g_f->len) + g_f->len - 1u] = (embed_u8)(0x80u + k);
         }
         io()->listen_args = (UdpGroupListenArgs){.group = g_f->m[0],
                                                  .sources = list,
                                                  .now_ms = NOW,
                                                  .pcb = 1u,
-                                                 .nsrc = (uint8_t)n,
+                                                 .nsrc = (embed_u8)n,
                                                  .ip_version = g_f->version};
         UdpGroup.listen(work);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
@@ -350,17 +350,17 @@ void test_a_list_that_no_interface_has_room_for_changes_nothing(void)
 // A list that is too long for the interface by itself is refused, whether the group has another binding or not.
 void test_a_list_longer_than_the_one_of_the_interface_is_refused(void)
 {
-    for (size_t i = 0u; i < FAMILIES; i++)
+    for (embed_word i = 0u; i < FAMILIES; i++)
     {
         begin(&g_family[i]);
-        uint8_t list[(size_t)IDEMIP_UDP_GROUP_SOURCE_BYTES + ADDR];
-        mmgr_buf_zero(list, sizeof list);
+        embed_u8 list[(embed_word)IDEMIP_UDP_GROUP_SOURCE_BYTES + ADDR];
+        mmgr_buf_zero(list, EMBED_SIZEOF(list));
         const unsigned n = (unsigned)g_f->room + 1u;
-        for (unsigned k = 0u; k < n && ((size_t)k + 1u) * g_f->len <= sizeof list; k++)
+        for (unsigned k = 0u; k < n && ((embed_word)k + 1u) * g_f->len <= EMBED_SIZEOF(list); k++)
         {
-            EMBED_CALL(memor.cpy, MemoriaCfg, .dst = list + ((size_t)k * g_f->len), .src = g_f->src[0],
+            EMBED_CALL(memor.cpy, MemoriaCfg, .dst = list + ((embed_word)k * g_f->len), .src = g_f->src[0],
                        .bytes = g_f->len);
-            list[((size_t)k * g_f->len) + g_f->len - 1u] = (uint8_t)(0x80u + k);
+            list[((embed_u32)k * g_f->len) + g_f->len - 1u] = (embed_u8)(0x80u + k);
         }
         for (unsigned others = 0u; others < 2u; others++)
         {
@@ -368,7 +368,7 @@ void test_a_list_longer_than_the_one_of_the_interface_is_refused(void)
                                                      .sources = list,
                                                      .now_ms = NOW,
                                                      .pcb = 1u,
-                                                     .nsrc = (uint8_t)n,
+                                                     .nsrc = (embed_u8)n,
                                                      .ip_version = g_f->version};
             UdpGroup.listen(work);
             TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
@@ -383,24 +383,24 @@ void test_a_list_longer_than_the_one_of_the_interface_is_refused(void)
 // need room, because that binding can leave at any time and no leave is refused.
 void test_a_binding_can_always_leave(void)
 {
-    for (size_t i = 0u; i < FAMILIES; i++)
+    for (embed_word i = 0u; i < FAMILIES; i++)
     {
         begin(&g_family[i]);
-        uint8_t list[(size_t)IDEMIP_UDP_GROUP_SOURCE_BYTES];
-        const unsigned most = (unsigned)(sizeof list / g_f->len);
+        embed_u8 list[(embed_word)IDEMIP_UDP_GROUP_SOURCE_BYTES];
+        const unsigned most = (unsigned)(EMBED_SIZEOF(list) / g_f->len);
         const unsigned n = (g_f->room < most) ? g_f->room : most;
         for (unsigned k = 0u; k < n; k++)
         {
-            EMBED_CALL(memor.cpy, MemoriaCfg, .dst = list + ((size_t)k * g_f->len), .src = g_f->src[0],
+            EMBED_CALL(memor.cpy, MemoriaCfg, .dst = list + ((embed_word)k * g_f->len), .src = g_f->src[0],
                        .bytes = g_f->len);
-            list[((size_t)k * g_f->len) + g_f->len - 1u] = (uint8_t)(0x80u + k);
+            list[((embed_u32)k * g_f->len) + g_f->len - 1u] = (embed_u8)(0x80u + k);
         }
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, listen(9u, IDEMIP_UDP_GROUP_EXCLUDE, ""));
         io()->listen_args = (UdpGroupListenArgs){.group = g_f->m[0],
                                                  .sources = list,
                                                  .now_ms = NOW,
                                                  .pcb = 1u,
-                                                 .nsrc = (uint8_t)n,
+                                                 .nsrc = (embed_u8)n,
                                                  .ip_version = g_f->version};
         UdpGroup.listen(work);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
@@ -414,24 +414,24 @@ void test_a_binding_can_always_leave(void)
 // A binding whose list is too long, and a table with no row.
 void test_a_record_with_no_room_is_refused(void)
 {
-    static uint8_t list[(size_t)IDEMIP_UDP_GROUP_SOURCE_BYTES + ADDR];
-    for (size_t i = 0u; i < FAMILIES; i++)
+    static embed_u8 list[(embed_word)IDEMIP_UDP_GROUP_SOURCE_BYTES + ADDR];
+    for (embed_word i = 0u; i < FAMILIES; i++)
     {
         begin(&g_family[i]);
-        for (size_t k = 0u; k < sizeof list; k++)
+        for (embed_word k = 0u; k < EMBED_SIZEOF(list); k++)
         {
-            list[k] = (uint8_t)(1u + (k / g_f->len));
+            list[k] = (embed_u8)(1u + (k / g_f->len));
         }
         io()->listen_args = (UdpGroupListenArgs){.group = g_f->m[0],
                                                  .sources = list,
                                                  .now_ms = NOW,
                                                  .pcb = 1u,
-                                                 .nsrc = (uint8_t)((IDEMIP_UDP_GROUP_SOURCE_BYTES / g_f->len) + 1u),
+                                                 .nsrc = (embed_u8)((IDEMIP_UDP_GROUP_SOURCE_BYTES / g_f->len) + 1u),
                                                  .ip_version = g_f->version,
                                                  .mode = IDEMIP_UDP_GROUP_EXCLUDE};
         UdpGroup.listen(work);
         TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
-        for (uint16_t pcb = 0u; pcb < IDEMIP_UDP_GROUP_RECORDS; pcb++)
+        for (embed_u16 pcb = 0u; pcb < IDEMIP_UDP_GROUP_RECORDS; pcb++)
         {
             TEST_ASSERT_EQUAL_INT(IDEMIP_OK, listen(pcb, IDEMIP_UDP_GROUP_EXCLUDE, ""));
         }
@@ -446,7 +446,7 @@ void test_a_full_group_table_holds_a_listen_up(void)
 {
 #if IDEMIP_ENABLE_IPV4
     begin(&g_family[0]);
-    for (uint32_t k = 0u; k < IDEMIP_IGMP_GROUPS; k++)
+    for (embed_u32 k = 0u; k < IDEMIP_IGMP_GROUPS; k++)
     {
         IDEMIP_IGMP_IO(igmp_mem)->group_args = (IgmpGroupArgs){.group = 0xEF000100u + k, .now_ms = NOW};
         Igmp.join(igmp_mem);
@@ -466,7 +466,7 @@ void test_a_full_group_table_holds_a_listen_up(void)
 // RFC 4607 sec 4.2: "It MUST also conform to the IGMPv3/MLDv2 behavior described in [GMP-SSM]."
 void test_a_channel_needs_its_source(void)
 {
-    for (size_t i = 0u; i < FAMILIES; i++)
+    for (embed_word i = 0u; i < FAMILIES; i++)
     {
         begin(&g_family[i]);
         const IdemIpStatus want = IDEMIP_ENABLE_SSM ? IDEMIP_ERR : IDEMIP_OK;
@@ -482,7 +482,7 @@ void test_a_channel_needs_its_source(void)
 
 void test_a_binding_that_closes_leaves_its_groups(void)
 {
-    for (size_t i = 0u; i < FAMILIES; i++)
+    for (embed_word i = 0u; i < FAMILIES; i++)
     {
         begin(&g_family[i]);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, listen_on(1u, 0u, 0u, IDEMIP_UDP_GROUP_INCLUDE, "a"));
@@ -505,7 +505,7 @@ void test_a_binding_that_closes_leaves_its_groups(void)
 
 void test_operands_that_no_record_can_have(void)
 {
-    for (size_t i = 0u; i < FAMILIES; i++)
+    for (embed_word i = 0u; i < FAMILIES; i++)
     {
         begin(&g_family[i]);
         const UdpGroupListenArgs good = {.group = g_f->m[0],
@@ -515,17 +515,17 @@ void test_operands_that_no_record_can_have(void)
                                          .nsrc = 1u,
                                          .ip_version = g_f->version};
         UdpGroupListenArgs bad[6];
-        for (size_t k = 0u; k < 6u; k++)
+        for (embed_word k = 0u; k < 6u; k++)
         {
             bad[k] = good;
         }
-        bad[0].group = NULL;
-        bad[1].sources = NULL;
+        bad[0].group = EMBED_NULL;
+        bad[1].sources = EMBED_NULL;
         bad[2].netif = IDEMIP_NETIF_COUNT;
         bad[3].ip_version = 5u;
         bad[4].group = g_f->src[1]; // it is no group
         bad[5].mode = (IdemIpUdpGroupMode)2;
-        for (size_t k = 0u; k < 6u; k++)
+        for (embed_word k = 0u; k < 6u; k++)
         {
             io()->listen_args = bad[k];
             UdpGroup.listen(work);
@@ -541,7 +541,7 @@ void test_operands_that_no_record_can_have(void)
             {.group = g_f->m[0], .source = g_f->src[0], .pcb = 1u, .ip_version = 5u},
             {.group = g_f->m[0], .source = g_f->src[0], .pcb = 1u, .ip_version = g_f->version},
         };
-        for (size_t k = 0u; k < 4u; k++)
+        for (embed_word k = 0u; k < 4u; k++)
         {
             io()->takes_args = asks[k];
             UdpGroup.takes(work);
@@ -554,7 +554,7 @@ void test_operands_that_no_record_can_have(void)
 // A version whose group table is not bound has no record.
 void test_a_version_with_no_group_table(void)
 {
-    for (size_t i = 0u; i < FAMILIES; i++)
+    for (embed_word i = 0u; i < FAMILIES; i++)
     {
         begin(&g_family[i]);
         io()->bind_args = (UdpGroupBindArgs){0};
@@ -565,22 +565,22 @@ void test_a_version_with_no_group_table(void)
     }
 }
 
-static void (*const g_entries[])(uint8_t *) = {idemip_udp_group_bind, idemip_udp_group_listen, idemip_udp_group_drop,
-                                               idemip_udp_group_takes};
+static void (*const g_entries[])(embed_u8 *) = {idemip_udp_group_bind, idemip_udp_group_listen, idemip_udp_group_drop,
+                                                idemip_udp_group_takes};
 
 void test_a_borrow_that_is_not_ready_is_refused(void)
 {
-    UdpGroup.clear(NULL);
-    for (size_t i = 0u; i < sizeof g_entries / sizeof g_entries[0]; i++)
+    UdpGroup.clear(EMBED_NULL);
+    for (embed_word i = 0u; i < EMBED_SIZEOF(g_entries) / EMBED_SIZEOF(g_entries[0]); i++)
     {
-        g_entries[i](NULL);
+        g_entries[i](EMBED_NULL);
         EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0, .bytes = IDEMIP_UDP_GROUP_BORROW);
         g_entries[i](work);
         TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
     }
     // A clear with no bind after it.
     UdpGroup.clear(work);
-    for (size_t i = 1u; i < sizeof g_entries / sizeof g_entries[0]; i++)
+    for (embed_word i = 1u; i < EMBED_SIZEOF(g_entries) / EMBED_SIZEOF(g_entries[0]); i++)
     {
         g_entries[i](work);
         TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);

@@ -156,7 +156,7 @@ EMBED_ENUM_BYTE(IdemIpIp6Scope,
 // through a borrow; nothing implements one of them twice.
 
 /** @brief True when the leading @p n octets are zero, which sec 2.5.2, 2.5.3 and 2.5.5 all key on. */
-EMBED_INLINE embed_bool idemip_ip6_addr_leading_zero(const uint8_t *addr, size_t n)
+EMBED_INLINE embed_bool idemip_ip6_addr_leading_zero(const embed_u8 *addr, embed_word n)
 {
     return idemip_bytes_zero(addr, n);
 }
@@ -169,19 +169,19 @@ EMBED_INLINE embed_bool idemip_ip6_addr_leading_zero(const uint8_t *addr, size_t
  * sec 2.5.2's all-zero address and sec 2.5.3's ::1 both also match sec 2.5.5.1's shape and are taken
  * before it.
  */
-EMBED_INLINE IdemIpIp6Type idemip_ip6_addr_type(const uint8_t *addr)
+EMBED_INLINE IdemIpIp6Type idemip_ip6_addr_type(const embed_u8 *addr)
 {
     if (addr[0] == IDEMIP_IP6_MULTICAST_TAG)
     {
         return IDEMIP_IP6_TYPE_MULTICAST;
     }
     if (addr[0] == IDEMIP_IP6_LINK_LOCAL_TAG0 &&
-        (uint8_t)(addr[1] & IDEMIP_IP6_LINK_LOCAL_MASK1) == IDEMIP_IP6_LINK_LOCAL_TAG1)
+        (embed_u8)(addr[1] & IDEMIP_IP6_LINK_LOCAL_MASK1) == IDEMIP_IP6_LINK_LOCAL_TAG1)
     {
         return IDEMIP_IP6_TYPE_LINK_LOCAL;
     }
     if (addr[0] == IDEMIP_IP6_SITE_LOCAL_TAG0 &&
-        (uint8_t)(addr[1] & IDEMIP_IP6_SITE_LOCAL_MASK1) == IDEMIP_IP6_SITE_LOCAL_TAG1)
+        (embed_u8)(addr[1] & IDEMIP_IP6_SITE_LOCAL_MASK1) == IDEMIP_IP6_SITE_LOCAL_TAG1)
     {
         return IDEMIP_IP6_TYPE_SITE_LOCAL;
     }
@@ -215,7 +215,7 @@ EMBED_INLINE IdemIpIp6Type idemip_ip6_addr_type(const uint8_t *addr)
  * maps unicast site-local onto multicast site-local. The unspecified address "does not have any
  * scope" (RFC 4007 sec 4), which is the reserved value here.
  */
-EMBED_INLINE IdemIpIp6Scope idemip_ip6_addr_scope_of(const uint8_t *addr, IdemIpIp6Type type)
+EMBED_INLINE IdemIpIp6Scope idemip_ip6_addr_scope_of(const embed_u8 *addr, IdemIpIp6Type type)
 {
     switch (type)
     {
@@ -223,8 +223,8 @@ EMBED_INLINE IdemIpIp6Scope idemip_ip6_addr_scope_of(const uint8_t *addr, IdemIp
         // RFC 4291 sec 2.7: "Nodes should not originate a packet to a multicast address whose scop
         // field contains the reserved value F; if such a packet is sent or received, it must be
         // treated the same as packets destined to a global (scop E) multicast address."
-        uint8_t scop = (uint8_t)(addr[1] & IDEMIP_IP6_MCAST_SCOP_MASK);
-        return (scop == (uint8_t)IDEMIP_IP6_SCOPE_RESERVED_F) ? IDEMIP_IP6_SCOPE_GLOBAL : (IdemIpIp6Scope)scop;
+        embed_u8 scop = (embed_u8)(addr[1] & IDEMIP_IP6_MCAST_SCOP_MASK);
+        return (scop == (embed_u8)IDEMIP_IP6_SCOPE_RESERVED_F) ? IDEMIP_IP6_SCOPE_GLOBAL : (IdemIpIp6Scope)scop;
     }
     case IDEMIP_IP6_TYPE_LINK_LOCAL:
     case IDEMIP_IP6_TYPE_LOOPBACK:
@@ -239,16 +239,16 @@ EMBED_INLINE IdemIpIp6Scope idemip_ip6_addr_scope_of(const uint8_t *addr, IdemIp
 }
 
 /** @brief The scope of an address, its type derived first. */
-EMBED_INLINE IdemIpIp6Scope idemip_ip6_addr_scope(const uint8_t *addr)
+EMBED_INLINE IdemIpIp6Scope idemip_ip6_addr_scope(const embed_u8 *addr)
 {
     return idemip_ip6_addr_scope_of(addr, idemip_ip6_addr_type(addr));
 }
 
 /** @brief The sec 2.7 flgs nibble of a multicast address, RFC 7371's ff1, and zero for anything else. */
-EMBED_INLINE uint8_t idemip_ip6_addr_mcast_flags(const uint8_t *addr)
+EMBED_INLINE embed_u8 idemip_ip6_addr_mcast_flags(const embed_u8 *addr)
 {
     return (addr[0] == IDEMIP_IP6_MULTICAST_TAG)
-               ? (uint8_t)((addr[1] >> IDEMIP_IP6_MCAST_FLAGS_SHIFT) & IDEMIP_IP6_MCAST_FLAGS_MASK)
+               ? (embed_u8)((addr[1] >> IDEMIP_IP6_MCAST_FLAGS_SHIFT) & IDEMIP_IP6_MCAST_FLAGS_MASK)
                : 0u;
 }
 
@@ -258,18 +258,18 @@ EMBED_INLINE uint8_t idemip_ip6_addr_mcast_flags(const uint8_t *addr)
  * (len >> 3) whole octets compare exactly, and the remaining (len & 7) bits compare under a mask of
  * that many leading bits, which is the longest prefix match RFC 4291 sec 2.3 writes.
  */
-EMBED_INLINE embed_bool idemip_ip6_addr_prefix_eq(const uint8_t *a, const uint8_t *b, uint8_t len)
+EMBED_INLINE embed_bool idemip_ip6_addr_prefix_eq(const embed_u8 *a, const embed_u8 *b, embed_u8 len)
 {
-    size_t whole = (size_t)(len >> 3);
-    uint8_t bits = (uint8_t)(len & 7u);
+    embed_word whole = (embed_word)(len >> 3);
+    embed_u8 bits = (embed_u8)(len & 7u);
     if (whole != 0u && !idemip_bytes_eq(a, b, whole))
     {
         return EMBED_FALSE;
     }
     if (bits != 0u)
     {
-        const uint8_t lead = (uint8_t)(0xFFu << (8u - bits));
-        if ((uint8_t)((a[whole] ^ b[whole]) & lead) != 0u)
+        const embed_u8 lead = (embed_u8)(0xFFu << (8u - bits));
+        if ((embed_u8)((a[whole] ^ b[whole]) & lead) != 0u)
         {
             return EMBED_FALSE;
         }
@@ -283,7 +283,7 @@ EMBED_INLINE embed_bool idemip_ip6_addr_prefix_eq(const uint8_t *a, const uint8_
  * The prefix FF02:0:0:0:0:1:FF00::/104 is thirteen octets, and the low-order 24 bits of @p addr are
  * the three that follow.
  */
-EMBED_INLINE void idemip_ip6_addr_solicited(uint8_t *out, const uint8_t *addr)
+EMBED_INLINE void idemip_ip6_addr_solicited(embed_u8 *out, const embed_u8 *addr)
 {
     mmgr_buf_zero(out, IDEMIP_IP6_ADDR_LEN);
     out[0] = 0xFFu;
@@ -303,13 +303,13 @@ EMBED_INLINE void idemip_ip6_addr_solicited(uint8_t *out, const uint8_t *addr)
  * on the list "a host is required to recognize ... as identifying itself", so neither needs a group
  * table entry to be this host's, the way a solicited-node address does not.
  */
-EMBED_INLINE embed_bool idemip_ip6_addr_is_all_nodes(const uint8_t *addr)
+EMBED_INLINE embed_bool idemip_ip6_addr_is_all_nodes(const embed_u8 *addr)
 {
     if (addr[0] != IDEMIP_IP6_MULTICAST_TAG || idemip_ip6_addr_mcast_flags(addr) != 0u)
     {
         return EMBED_FALSE;
     }
-    uint8_t scope = addr[1] & IDEMIP_IP6_MCAST_SCOP_MASK;
+    embed_u8 scope = addr[1] & IDEMIP_IP6_MCAST_SCOP_MASK;
     if (scope != IDEMIP_IP6_SCOPE_INTERFACE_LOCAL && scope != IDEMIP_IP6_SCOPE_LINK_LOCAL)
     {
         return EMBED_FALSE;
@@ -327,13 +327,13 @@ EMBED_INLINE embed_bool idemip_ip6_addr_is_all_nodes(const uint8_t *addr)
 /** @brief What a classify takes. */
 typedef struct
 {
-    const uint8_t *addr; ///< IDEMIP_IP6_ADDR_LEN octets
+    const embed_u8 *addr; ///< IDEMIP_IP6_ADDR_LEN octets
 } Ip6AddrClassifyArgs;
 
 /** @brief What the RFC 4291 sec 2.7.1 form takes. */
 typedef struct
 {
-    const uint8_t *addr; ///< the unicast or anycast address whose low-order 24 bits are taken
+    const embed_u8 *addr; ///< the unicast or anycast address whose low-order 24 bits are taken
 } Ip6AddrSolicitedArgs;
 
 /**
@@ -345,8 +345,8 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *addr;
-    uint8_t netif;
+    const embed_u8 *addr;
+    embed_u8 netif;
 } Ip6AddrZoneArgs;
 
 /**
@@ -361,11 +361,11 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *a;
-    const uint8_t *b;
-    uint32_t a_zone;
-    uint32_t b_zone;
-    uint8_t prefix_len;
+    const embed_u8 *a;
+    const embed_u8 *b;
+    embed_u32 a_zone;
+    embed_u32 b_zone;
+    embed_u8 prefix_len;
 } Ip6AddrMatchArgs;
 
 /**
@@ -398,11 +398,11 @@ typedef struct
     Ip6AddrMatchArgs match_args;
 
     IdemIpStatus status;
-    uint32_t zone;
-    uint8_t solicited[IDEMIP_IP6_ADDR_LEN];
+    embed_u32 zone;
+    embed_u8 solicited[IDEMIP_IP6_ADDR_LEN];
     IdemIpIp6Type type;
     IdemIpIp6Scope scope;
-    uint8_t flags;
+    embed_u8 flags;
     embed_bool equal;
     embed_bool prefix_equal;
     embed_bool zone_derived;
@@ -416,7 +416,7 @@ typedef struct
 // operand block and the context behind it, and IDEMIP_IP6_ADDR_CTX_BYTES spans both.
 
 #define IDEMIP_IP6_ADDR_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_IP6_ADDR_OFF_CTX (IDEMIP_IP6_ADDR_OFF_IO + IDEMIP_ROUND_UP(sizeof(Ip6AddrIo), IDEMIP_ALIGN))
+#define IDEMIP_IP6_ADDR_OFF_CTX (IDEMIP_IP6_ADDR_OFF_IO + IDEMIP_ROUND_UP(EMBED_SIZEOF(Ip6AddrIo), IDEMIP_ALIGN))
 #define IDEMIP_IP6_ADDR_OFF_END (IDEMIP_IP6_ADDR_OFF_IO + IDEMIP_IP6_ADDR_CTX_BYTES)
 
 /** @brief The operand block, at its offset in the caller's borrow. */
@@ -450,21 +450,21 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const classify)(uint8_t *work);
-    void (*const solicited)(uint8_t *work);
-    void (*const zone)(uint8_t *work);
-    void (*const match)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const classify)(embed_u8 *work);
+    void (*const solicited)(embed_u8 *work);
+    void (*const zone)(embed_u8 *work);
+    void (*const match)(embed_u8 *work);
 } Ip6AddrNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
 // entry reads is an operand in the block at offset zero, or a region of the borrow
 // at a fixed offset.
-void idemip_ip6_addr_clear(uint8_t *work);
-void idemip_ip6_addr_classify(uint8_t *work);
-void idemip_ip6_addr_solicited_io(uint8_t *work);
-void idemip_ip6_addr_zone(uint8_t *work);
-void idemip_ip6_addr_match(uint8_t *work);
+void idemip_ip6_addr_clear(embed_u8 *work);
+void idemip_ip6_addr_classify(embed_u8 *work);
+void idemip_ip6_addr_solicited_io(embed_u8 *work);
+void idemip_ip6_addr_zone(embed_u8 *work);
+void idemip_ip6_addr_match(embed_u8 *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.

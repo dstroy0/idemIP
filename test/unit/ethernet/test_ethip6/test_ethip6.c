@@ -25,46 +25,46 @@
 // The borrow, the caller's. Two of them, because the borrow is the instance. A canary follows each
 // so a write past the map is visible.
 #define CANARY 0x5Au
-#define WORK_A_BYTES ((size_t)(IDEMIP_ETHIP6_BORROW + 16))
-static uint8_t *work_a;
-#define WORK_B_BYTES ((size_t)(IDEMIP_ETHIP6_BORROW + 16))
-static uint8_t *work_b;
+#define WORK_A_BYTES ((embed_word)(IDEMIP_ETHIP6_BORROW + 16))
+static embed_u8 *work_a;
+#define WORK_B_BYTES ((embed_word)(IDEMIP_ETHIP6_BORROW + 16))
+static embed_u8 *work_b;
 
 // RFC 2464 sec 4, the printed example: "the Interface Identifier for an Ethernet interface whose
 // built-in address is, in hexadecimal, 34-56-78-9A-BC-DE would be 36-56-78-FF-FE-9A-BC-DE."
-static const uint8_t rfc2464_mac[6] = {0x34, 0x56, 0x78, 0x9A, 0xBC, 0xDE};
-static const uint8_t rfc2464_iid[8] = {0x36, 0x56, 0x78, 0xFF, 0xFE, 0x9A, 0xBC, 0xDE};
+static const embed_u8 rfc2464_mac[6] = {0x34, 0x56, 0x78, 0x9A, 0xBC, 0xDE};
+static const embed_u8 rfc2464_iid[8] = {0x36, 0x56, 0x78, 0xFF, 0xFE, 0x9A, 0xBC, 0xDE};
 
 // Composed here, not printed by the RFC: sec 5 appends that identifier to the prefix FE80::/64.
-static const uint8_t rfc2464_linklocal[16] = {0xFE, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                                              0x36, 0x56, 0x78, 0xFF, 0xFE, 0x9A, 0xBC, 0xDE};
+static const embed_u8 rfc2464_linklocal[16] = {0xFE, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                                               0x36, 0x56, 0x78, 0xFF, 0xFE, 0x9A, 0xBC, 0xDE};
 
 // A locally administered address: RFC 2464 sec 4's U/L bit is already one, and complementing it
 // gives zero.
-static const uint8_t local_mac[6] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x01};
+static const embed_u8 local_mac[6] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x01};
 
 // RFC 4291 sec 2.7.1 All Nodes Address FF02::1. Composed here; RFC 2464 sec 7 prints no number.
-static const uint8_t all_nodes[16] = {0xFF, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                                      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01};
+static const embed_u8 all_nodes[16] = {0xFF, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                                       0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01};
 
 // A solicited-node address, FF02::1:FF9A:BCDE for the built-in address above. Composed here.
-static const uint8_t solicited_node[16] = {0xFF, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                                           0x00, 0x00, 0x00, 0x01, 0xFF, 0x9A, 0xBC, 0xDE};
+static const embed_u8 solicited_node[16] = {0xFF, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                                            0x00, 0x00, 0x00, 0x01, 0xFF, 0x9A, 0xBC, 0xDE};
 
 // A unicast destination, which sec 7 does not map.
-static const uint8_t unicast[16] = {0x20, 0x01, 0x0D, 0xB8, 0x00, 0x00, 0x00, 0x00,
-                                    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01};
+static const embed_u8 unicast[16] = {0x20, 0x01, 0x0D, 0xB8, 0x00, 0x00, 0x00, 0x00,
+                                     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01};
 
-static void arm(uint8_t *w, size_t cap)
+static void arm(embed_u8 *w, embed_word cap)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w, .val = 0, .bytes = cap);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w + IDEMIP_ETHIP6_BORROW, .val = CANARY,
-               .bytes = cap - IDEMIP_ETHIP6_BORROW);
+               .bytes = (embed_word)(cap - IDEMIP_ETHIP6_BORROW));
 }
 
-static void check_canary(const uint8_t *w, size_t cap)
+static void check_canary(const embed_u8 *w, embed_word cap)
 {
-    for (size_t i = IDEMIP_ETHIP6_BORROW; i < cap; i++)
+    for (embed_word i = IDEMIP_ETHIP6_BORROW; i < cap; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, w[i], "a write landed past IDEMIP_ETHIP6_BORROW");
     }
@@ -84,25 +84,25 @@ void tearDown(void)
     check_canary(work_b, WORK_B_BYTES);
 }
 
-static void ready(uint8_t *w)
+static void ready(embed_u8 *w)
 {
     Ethip6.clear(w);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ETHIP6_IO(w)->status);
 }
 
-static void eui64_of(uint8_t *w, const uint8_t *mac)
+static void eui64_of(embed_u8 *w, const embed_u8 *mac)
 {
     IDEMIP_ETHIP6_IO(w)->mac_args.mac = mac;
     Ethip6.eui64(w);
 }
 
-static void linklocal_of(uint8_t *w, const uint8_t *mac)
+static void linklocal_of(embed_u8 *w, const embed_u8 *mac)
 {
     IDEMIP_ETHIP6_IO(w)->mac_args.mac = mac;
     Ethip6.linklocal(w);
 }
 
-static void map_of(uint8_t *w, const uint8_t *dst)
+static void map_of(embed_u8 *w, const embed_u8 *dst)
 {
     IDEMIP_ETHIP6_IO(w)->multicast_args.dst = dst;
     Ethip6.multicast_map(w);
@@ -113,10 +113,10 @@ static void map_of(uint8_t *w, const uint8_t *dst)
 // Nothing to report into, so nothing is written and nothing faults.
 void test_every_entry_survives_a_null_borrow(void)
 {
-    Ethip6.clear(NULL);
-    Ethip6.multicast_map(NULL);
-    Ethip6.eui64(NULL);
-    Ethip6.linklocal(NULL);
+    Ethip6.clear(EMBED_NULL);
+    Ethip6.multicast_map(EMBED_NULL);
+    Ethip6.eui64(EMBED_NULL);
+    Ethip6.linklocal(EMBED_NULL);
     TEST_PASS();
 }
 
@@ -146,8 +146,9 @@ void test_a_call_is_a_function_of_its_borrow_alone(void)
     ready(work_b);
 
     eui64_of(work_a, rfc2464_mac);
-    uint8_t first[8];
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = first, .at = IDEMIP_ETHIP6_IO(work_a)->iid, .size = sizeof first);
+    embed_u8 first[8];
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = first, .at = IDEMIP_ETHIP6_IO(work_a)->iid,
+               .size = EMBED_SIZEOF(first));
 
     eui64_of(work_b, local_mac);
     eui64_of(work_a, rfc2464_mac);
@@ -161,8 +162,9 @@ void test_repeating_a_call_repeats_its_answer(void)
 {
     ready(work_a);
     map_of(work_a, solicited_node);
-    uint8_t first[6];
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = first, .at = IDEMIP_ETHIP6_IO(work_a)->mac, .size = sizeof first);
+    embed_u8 first[6];
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = first, .at = IDEMIP_ETHIP6_IO(work_a)->mac,
+               .size = EMBED_SIZEOF(first));
     map_of(work_a, solicited_node);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(first, IDEMIP_ETHIP6_IO(work_a)->mac, 6);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ETHIP6_IO(work_a)->status);
@@ -193,21 +195,21 @@ void test_no_entry_ever_reports_busy(void)
     ready(work_a);
     map_of(work_a, unicast);
     TEST_ASSERT_NOT_EQUAL(IDEMIP_BUSY, IDEMIP_ETHIP6_IO(work_a)->status);
-    map_of(work_a, NULL);
+    map_of(work_a, EMBED_NULL);
     TEST_ASSERT_NOT_EQUAL(IDEMIP_BUSY, IDEMIP_ETHIP6_IO(work_a)->status);
-    eui64_of(work_a, NULL);
+    eui64_of(work_a, EMBED_NULL);
     TEST_ASSERT_NOT_EQUAL(IDEMIP_BUSY, IDEMIP_ETHIP6_IO(work_a)->status);
-    linklocal_of(work_a, NULL);
+    linklocal_of(work_a, EMBED_NULL);
     TEST_ASSERT_NOT_EQUAL(IDEMIP_BUSY, IDEMIP_ETHIP6_IO(work_a)->status);
 }
 
 // The published map must be the layout the module actually uses.
 void test_the_published_map_covers_the_private_layout(void)
 {
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_ETHIP6_OFF_IO);
-    TEST_ASSERT_TRUE(sizeof(Ethip6Io) <= (size_t)IDEMIP_ETHIP6_OFF_CTX);
-    TEST_ASSERT_TRUE((size_t)IDEMIP_ETHIP6_OFF_CTX < (size_t)IDEMIP_ETHIP6_OFF_END);
-    TEST_ASSERT_TRUE((size_t)IDEMIP_ETHIP6_OFF_END <= (size_t)IDEMIP_ETHIP6_BORROW);
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_ETHIP6_OFF_IO);
+    TEST_ASSERT_TRUE(EMBED_SIZEOF(Ethip6Io) <= (embed_word)IDEMIP_ETHIP6_OFF_CTX);
+    TEST_ASSERT_TRUE((embed_word)IDEMIP_ETHIP6_OFF_CTX < (embed_word)IDEMIP_ETHIP6_OFF_END);
+    TEST_ASSERT_TRUE((embed_word)IDEMIP_ETHIP6_OFF_END <= (embed_word)IDEMIP_ETHIP6_BORROW);
     TEST_ASSERT_EQUAL_PTR(work_a, IDEMIP_ETHIP6_IO(work_a));
 }
 
@@ -237,7 +239,7 @@ void test_eui64_carries_the_oui_into_the_company_id(void)
 {
     ready(work_a);
     eui64_of(work_a, rfc2464_mac);
-    const uint8_t *iid = IDEMIP_ETHIP6_IO(work_a)->iid;
+    const embed_u8 *iid = IDEMIP_ETHIP6_IO(work_a)->iid;
     TEST_ASSERT_EQUAL_HEX8(rfc2464_mac[0] ^ 0x02u, iid[0]);
     TEST_ASSERT_EQUAL_HEX8(rfc2464_mac[1], iid[1]);
     TEST_ASSERT_EQUAL_HEX8(rfc2464_mac[2], iid[2]);
@@ -248,7 +250,7 @@ void test_eui64_carries_the_last_three_octets(void)
 {
     ready(work_a);
     eui64_of(work_a, rfc2464_mac);
-    const uint8_t *iid = IDEMIP_ETHIP6_IO(work_a)->iid;
+    const embed_u8 *iid = IDEMIP_ETHIP6_IO(work_a)->iid;
     TEST_ASSERT_EQUAL_HEX8(rfc2464_mac[3], iid[5]);
     TEST_ASSERT_EQUAL_HEX8(rfc2464_mac[4], iid[6]);
     TEST_ASSERT_EQUAL_HEX8(rfc2464_mac[5], iid[7]);
@@ -271,11 +273,12 @@ void test_eui64_touches_only_the_ul_bit_of_the_first_octet(void)
     ready(work_a);
     for (unsigned v = 0; v < 256u; v++)
     {
-        uint8_t mac[6] = {(uint8_t)v, 0x11, 0x22, 0x33, 0x44, 0x55};
+        embed_u8 mac[6] = {(embed_u8)v, 0x11, 0x22, 0x33, 0x44, 0x55};
         eui64_of(work_a, mac);
-        uint8_t got = IDEMIP_ETHIP6_IO(work_a)->iid[0];
-        TEST_ASSERT_EQUAL_HEX8_MESSAGE((uint8_t)(v & 0xFDu), (uint8_t)(got & 0xFDu), "a bit outside the U/L bit moved");
-        TEST_ASSERT_EQUAL_HEX8_MESSAGE((uint8_t)((v ^ 0x02u) & 0x02u), (uint8_t)(got & 0x02u),
+        embed_u8 got = IDEMIP_ETHIP6_IO(work_a)->iid[0];
+        TEST_ASSERT_EQUAL_HEX8_MESSAGE((embed_u8)(v & 0xFDu), (embed_u8)(got & 0xFDu),
+                                       "a bit outside the U/L bit moved");
+        TEST_ASSERT_EQUAL_HEX8_MESSAGE((embed_u8)((v ^ 0x02u) & 0x02u), (embed_u8)(got & 0x02u),
                                        "the U/L bit was not complemented");
     }
 }
@@ -294,7 +297,7 @@ void test_eui64_reports_a_universally_administered_address(void)
 void test_eui64_refuses_a_null_address(void)
 {
     ready(work_a);
-    eui64_of(work_a, NULL);
+    eui64_of(work_a, EMBED_NULL);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ETHIP6_IO(work_a)->status);
 }
 
@@ -303,7 +306,7 @@ void test_eui64_zeroes_its_answer_when_refused(void)
 {
     ready(work_a);
     eui64_of(work_a, rfc2464_mac);
-    eui64_of(work_a, NULL);
+    eui64_of(work_a, EMBED_NULL);
     for (unsigned i = 0; i < IDEMIP_ETHIP6_IID_LEN; i++)
     {
         TEST_ASSERT_EQUAL_HEX8(0x00, IDEMIP_ETHIP6_IO(work_a)->iid[i]);
@@ -319,7 +322,7 @@ void test_linklocal_prefix_is_fe80_and_fifty_four_zero_bits(void)
 {
     ready(work_a);
     linklocal_of(work_a, rfc2464_mac);
-    const uint8_t *addr = IDEMIP_ETHIP6_IO(work_a)->addr;
+    const embed_u8 *addr = IDEMIP_ETHIP6_IO(work_a)->addr;
     TEST_ASSERT_EQUAL_HEX8(0xFE, addr[0]);
     TEST_ASSERT_EQUAL_HEX8(0x80, addr[1]);
     for (unsigned i = 2; i < IDEMIP_ETHIP6_LINKLOCAL_PREFIX_LEN; i++)
@@ -333,8 +336,8 @@ void test_linklocal_appends_the_sec4_identifier(void)
 {
     ready(work_a);
     eui64_of(work_a, rfc2464_mac);
-    uint8_t iid[8];
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = iid, .at = IDEMIP_ETHIP6_IO(work_a)->iid, .size = sizeof iid);
+    embed_u8 iid[8];
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = iid, .at = IDEMIP_ETHIP6_IO(work_a)->iid, .size = EMBED_SIZEOF(iid));
     linklocal_of(work_a, rfc2464_mac);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(iid, IDEMIP_ETHIP6_IO(work_a)->addr + IDEMIP_ETHIP6_LINKLOCAL_PREFIX_LEN, 8);
 }
@@ -360,7 +363,7 @@ void test_linklocal_also_reports_the_identifier(void)
 void test_linklocal_refuses_a_null_address(void)
 {
     ready(work_a);
-    linklocal_of(work_a, NULL);
+    linklocal_of(work_a, EMBED_NULL);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ETHIP6_IO(work_a)->status);
 }
 
@@ -368,7 +371,7 @@ void test_linklocal_zeroes_its_answer_when_refused(void)
 {
     ready(work_a);
     linklocal_of(work_a, rfc2464_mac);
-    linklocal_of(work_a, NULL);
+    linklocal_of(work_a, EMBED_NULL);
     for (unsigned i = 0; i < IDEMIP_IP6_ADDR_LEN; i++)
     {
         TEST_ASSERT_EQUAL_HEX8(0x00, IDEMIP_ETHIP6_IO(work_a)->addr[i]);
@@ -396,7 +399,7 @@ void test_multicast_map_writes_3333_then_the_last_four_octets(void)
     ready(work_a);
     map_of(work_a, solicited_node);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ETHIP6_IO(work_a)->status);
-    const uint8_t *mac = IDEMIP_ETHIP6_IO(work_a)->mac;
+    const embed_u8 *mac = IDEMIP_ETHIP6_IO(work_a)->mac;
     TEST_ASSERT_EQUAL_HEX8(0x33, mac[0]);
     TEST_ASSERT_EQUAL_HEX8(0x33, mac[1]);
     TEST_ASSERT_EQUAL_HEX8(solicited_node[12], mac[2]);
@@ -408,7 +411,7 @@ void test_multicast_map_writes_3333_then_the_last_four_octets(void)
 // Composed here, RFC 2464 sec 7 printing no number: FF02::1 maps to 33-33-00-00-00-01.
 void test_multicast_map_of_the_all_nodes_address(void)
 {
-    static const uint8_t want[6] = {0x33, 0x33, 0x00, 0x00, 0x00, 0x01};
+    static const embed_u8 want[6] = {0x33, 0x33, 0x00, 0x00, 0x00, 0x01};
     ready(work_a);
     map_of(work_a, all_nodes);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(want, IDEMIP_ETHIP6_IO(work_a)->mac, IDEMIP_MAC_LEN);
@@ -417,7 +420,7 @@ void test_multicast_map_of_the_all_nodes_address(void)
 // Composed here: FF02::1:FF9A:BCDE maps to 33-33-FF-9A-BC-DE.
 void test_multicast_map_of_a_solicited_node_address(void)
 {
-    static const uint8_t want[6] = {0x33, 0x33, 0xFF, 0x9A, 0xBC, 0xDE};
+    static const embed_u8 want[6] = {0x33, 0x33, 0xFF, 0x9A, 0xBC, 0xDE};
     ready(work_a);
     map_of(work_a, solicited_node);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(want, IDEMIP_ETHIP6_IO(work_a)->mac, IDEMIP_MAC_LEN);
@@ -427,18 +430,19 @@ void test_multicast_map_of_a_solicited_node_address(void)
 // map to one Ethernet address.
 void test_multicast_map_reads_only_the_last_four_octets(void)
 {
-    uint8_t one[16];
-    uint8_t two[16];
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = one, .at = all_nodes, .size = sizeof one);
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = two, .at = all_nodes, .size = sizeof two);
+    embed_u8 one[16];
+    embed_u8 two[16];
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = one, .at = all_nodes, .size = EMBED_SIZEOF(one));
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = two, .at = all_nodes, .size = EMBED_SIZEOF(two));
     two[1] = 0x05;
     two[8] = 0xAB;
     two[11] = 0xCD;
 
     ready(work_a);
     map_of(work_a, one);
-    uint8_t first[6];
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = first, .at = IDEMIP_ETHIP6_IO(work_a)->mac, .size = sizeof first);
+    embed_u8 first[6];
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = first, .at = IDEMIP_ETHIP6_IO(work_a)->mac,
+               .size = EMBED_SIZEOF(first));
     map_of(work_a, two);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(first, IDEMIP_ETHIP6_IO(work_a)->mac, IDEMIP_MAC_LEN);
 }
@@ -450,11 +454,11 @@ void test_multicast_map_carries_every_one_of_the_four_octets(void)
     ready(work_a);
     for (unsigned i = 12; i < 16u; i++)
     {
-        uint8_t dst[16];
-        EMBED_CALL(proxim.read, ProximusCfg, .dst = dst, .at = all_nodes, .size = sizeof dst);
-        dst[i] = (uint8_t)(0xA0u + i);
+        embed_u8 dst[16];
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = dst, .at = all_nodes, .size = EMBED_SIZEOF(dst));
+        dst[i] = (embed_u8)(0xA0u + i);
         map_of(work_a, dst);
-        TEST_ASSERT_EQUAL_HEX8_MESSAGE((uint8_t)(0xA0u + i), IDEMIP_ETHIP6_IO(work_a)->mac[i - 10u],
+        TEST_ASSERT_EQUAL_HEX8_MESSAGE((embed_u8)(0xA0u + i), IDEMIP_ETHIP6_IO(work_a)->mac[i - 10u],
                                        "an octet of DST did not reach the mapped address");
     }
 }
@@ -476,8 +480,8 @@ void test_multicast_map_refuses_a_unicast_destination(void)
 // One octet below the multicast prefix is still not multicast.
 void test_multicast_map_refuses_a_first_octet_one_short_of_ff(void)
 {
-    uint8_t dst[16];
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = dst, .at = all_nodes, .size = sizeof dst);
+    embed_u8 dst[16];
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = dst, .at = all_nodes, .size = EMBED_SIZEOF(dst));
     dst[0] = 0xFE;
     ready(work_a);
     map_of(work_a, dst);
@@ -487,7 +491,7 @@ void test_multicast_map_refuses_a_first_octet_one_short_of_ff(void)
 void test_multicast_map_refuses_a_null_destination(void)
 {
     ready(work_a);
-    map_of(work_a, NULL);
+    map_of(work_a, EMBED_NULL);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ETHIP6_IO(work_a)->status);
 }
 
@@ -497,9 +501,9 @@ void test_multicast_map_accepts_every_scope(void)
     ready(work_a);
     for (unsigned scope = 0; scope < 16u; scope++)
     {
-        uint8_t dst[16];
-        EMBED_CALL(proxim.read, ProximusCfg, .dst = dst, .at = all_nodes, .size = sizeof dst);
-        dst[1] = (uint8_t)scope;
+        embed_u8 dst[16];
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = dst, .at = all_nodes, .size = EMBED_SIZEOF(dst));
+        dst[1] = (embed_u8)scope;
         map_of(work_a, dst);
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_ETHIP6_IO(work_a)->status, "a scope was refused");
     }
@@ -510,24 +514,24 @@ void test_multicast_map_accepts_every_scope(void)
 // RFC 2464 sec 2: "The default MTU size for IPv6 packets on an Ethernet is 1500 octets."
 void test_sec2_default_mtu_is_1500(void)
 {
-    TEST_ASSERT_EQUAL_UINT16(1500u, (uint16_t)IDEMIP_ETHIP6_MTU);
-    TEST_ASSERT_EQUAL_UINT16((uint16_t)IDEMIP_ETH_MAX_PAYLOAD, (uint16_t)IDEMIP_ETHIP6_MTU);
+    TEST_ASSERT_EQUAL_UINT16(1500u, (embed_u16)IDEMIP_ETHIP6_MTU);
+    TEST_ASSERT_EQUAL_UINT16((embed_u16)IDEMIP_ETH_MAX_PAYLOAD, (embed_u16)IDEMIP_ETHIP6_MTU);
 }
 
 // RFC 2464 sec 3: the Ethernet type code "must contain the value 86DD hexadecimal".
 void test_sec3_type_code_is_86dd(void)
 {
-    TEST_ASSERT_EQUAL_HEX16(0x86DD, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    TEST_ASSERT_EQUAL_HEX16(0x86DD, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
 }
 
 // The field widths sec 4, sec 5 and sec 7 state.
 void test_the_field_widths_are_the_stated_ones(void)
 {
-    TEST_ASSERT_EQUAL_UINT8(8u, (uint8_t)IDEMIP_ETHIP6_IID_LEN);
-    TEST_ASSERT_EQUAL_UINT8(3u, (uint8_t)IDEMIP_ETHIP6_OUI_LEN);
-    TEST_ASSERT_EQUAL_UINT8(3u, (uint8_t)IDEMIP_ETHIP6_TAIL_LEN);
-    TEST_ASSERT_EQUAL_UINT8(8u, (uint8_t)IDEMIP_ETHIP6_LINKLOCAL_PREFIX_LEN);
-    TEST_ASSERT_EQUAL_UINT8(2u, (uint8_t)IDEMIP_ETHIP6_MCAST_PREFIX_LEN);
-    TEST_ASSERT_EQUAL_UINT8(4u, (uint8_t)IDEMIP_ETHIP6_MCAST_TAIL_LEN);
-    TEST_ASSERT_EQUAL_HEX8(0x02, (uint8_t)IDEMIP_ETHIP6_UL_BIT);
+    TEST_ASSERT_EQUAL_UINT8(8u, (embed_u8)IDEMIP_ETHIP6_IID_LEN);
+    TEST_ASSERT_EQUAL_UINT8(3u, (embed_u8)IDEMIP_ETHIP6_OUI_LEN);
+    TEST_ASSERT_EQUAL_UINT8(3u, (embed_u8)IDEMIP_ETHIP6_TAIL_LEN);
+    TEST_ASSERT_EQUAL_UINT8(8u, (embed_u8)IDEMIP_ETHIP6_LINKLOCAL_PREFIX_LEN);
+    TEST_ASSERT_EQUAL_UINT8(2u, (embed_u8)IDEMIP_ETHIP6_MCAST_PREFIX_LEN);
+    TEST_ASSERT_EQUAL_UINT8(4u, (embed_u8)IDEMIP_ETHIP6_MCAST_TAIL_LEN);
+    TEST_ASSERT_EQUAL_HEX8(0x02, (embed_u8)IDEMIP_ETHIP6_UL_BIT);
 }

@@ -31,27 +31,27 @@
 // The borrow, the caller's. Two of them, because RFC 4862 sec 5 performs autoconfiguration "on a
 // per-interface basis". A canary follows each so a write past the map is visible.
 #define CANARY 0x5Au
-#define WORK_A_BYTES ((size_t)(IDEMIP_DAD_BORROW + 16))
-static uint8_t *work_a;
-#define WORK_B_BYTES ((size_t)(IDEMIP_DAD_BORROW + 16))
-static uint8_t *work_b;
+#define WORK_A_BYTES ((embed_word)(IDEMIP_DAD_BORROW + 16))
+static embed_u8 *work_a;
+#define WORK_B_BYTES ((embed_word)(IDEMIP_DAD_BORROW + 16))
+static embed_u8 *work_b;
 
-#define STATE_OFF ((size_t)IDEMIP_DAD_OFF_CTX)
-#define TABLE_OFF ((size_t)IDEMIP_DAD_OFF_ENTRIES)
-#define STATE_END ((size_t)IDEMIP_DAD_OFF_END)
+#define STATE_OFF ((embed_word)IDEMIP_DAD_OFF_CTX)
+#define TABLE_OFF ((embed_word)IDEMIP_DAD_OFF_ENTRIES)
+#define STATE_END ((embed_word)IDEMIP_DAD_OFF_END)
 
 #define IO(w) IDEMIP_DAD_IO(w)
 
 // RFC 2464 sec 4 prints the interface identifier for the Ethernet address 34-56-78-9A-BC-DE as
 // 36-56-78-FF-FE-9A-BC-DE, and sec 5 appends it to FE80::/64.
-static const uint8_t g_ll_hw[IDEMIP_IP6_ADDR_LEN] = {0xFE, 0x80, 0,    0,    0,    0,    0,    0,
-                                                     0x36, 0x56, 0x78, 0xFF, 0xFE, 0x9A, 0xBC, 0xDE};
-static const uint8_t g_ll_other[IDEMIP_IP6_ADDR_LEN] = {0xFE, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
+static const embed_u8 g_ll_hw[IDEMIP_IP6_ADDR_LEN] = {0xFE, 0x80, 0,    0,    0,    0,    0,    0,
+                                                      0x36, 0x56, 0x78, 0xFF, 0xFE, 0x9A, 0xBC, 0xDE};
+static const embed_u8 g_ll_other[IDEMIP_IP6_ADDR_LEN] = {0xFE, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
 // RFC 3849 reserves 2001:DB8::/32 for documentation.
-static const uint8_t g_global[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
-static const uint8_t g_global2[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02};
-static const uint8_t g_multicast[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
-static const uint8_t g_unspecified[IDEMIP_IP6_ADDR_LEN] = {0};
+static const embed_u8 g_global[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
+static const embed_u8 g_global2[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02};
+static const embed_u8 g_multicast[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
+static const embed_u8 g_unspecified[IDEMIP_IP6_ADDR_LEN] = {0};
 
 // RFC 4862 sec 5.1: DupAddrDetectTransmits, "Default: 1", and a value of zero turns the procedure off.
 static const IdemIpDadCfg g_cfg_one = {1u, EMBED_FALSE};
@@ -59,15 +59,16 @@ static const IdemIpDadCfg g_cfg_three = {3u, EMBED_FALSE};
 static const IdemIpDadCfg g_cfg_off = {0u, EMBED_FALSE};
 static const IdemIpDadCfg g_cfg_loopback = {1u, EMBED_TRUE};
 
-static void arm(uint8_t *w, size_t cap)
+static void arm(embed_u8 *w, embed_word cap)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w, .val = 0, .bytes = cap);
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = w + IDEMIP_DAD_BORROW, .val = CANARY, .bytes = cap - IDEMIP_DAD_BORROW);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = w + IDEMIP_DAD_BORROW, .val = CANARY,
+               .bytes = (embed_word)(cap - IDEMIP_DAD_BORROW));
 }
 
-static void check_canary(const uint8_t *w, size_t cap)
+static void check_canary(const embed_u8 *w, embed_word cap)
 {
-    for (size_t i = IDEMIP_DAD_BORROW; i < cap; i++)
+    for (embed_word i = IDEMIP_DAD_BORROW; i < cap; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, w[i], "a write landed past IDEMIP_DAD_BORROW");
     }
@@ -76,9 +77,9 @@ static void check_canary(const uint8_t *w, size_t cap)
 // The random octets each tick hands over, a new value on every tick, and the nonce of the last
 // solicitation sent, which an echo sends back. A build without RFC 7527 sends no nonce, so its echo
 // carries none.
-static uint8_t g_tick_nonce[IDEMIP_DAD_NONCE_LEN];
-static uint32_t g_tick_count;
-static uint8_t g_sent_nonce[IDEMIP_DAD_NONCE_LEN];
+static embed_u8 g_tick_nonce[IDEMIP_DAD_NONCE_LEN];
+static embed_u32 g_tick_count;
+static embed_u8 g_sent_nonce[IDEMIP_DAD_NONCE_LEN];
 static embed_bool g_sent_has_nonce;
 
 void setUp(void)
@@ -97,7 +98,7 @@ void tearDown(void)
 }
 
 // Every entry, in namespace order, so a new one added to DadNs is added here too.
-static void call_every_entry(uint8_t *w)
+static void call_every_entry(embed_u8 *w)
 {
     Dad.clear(w);
     Dad.bind(w);
@@ -109,7 +110,7 @@ static void call_every_entry(uint8_t *w)
     Dad.tick(w);
 }
 
-static void bind_cfg(uint8_t *w, const IdemIpDadCfg *cfg)
+static void bind_cfg(embed_u8 *w, const IdemIpDadCfg *cfg)
 {
     Dad.clear(w);
     IO(w)->bind_args.cfg = cfg;
@@ -117,8 +118,8 @@ static void bind_cfg(uint8_t *w, const IdemIpDadCfg *cfg)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(w)->status);
 }
 
-static void start_at(uint8_t *w, const uint8_t *addr, uint32_t now_ms, embed_bool delay, embed_bool hw_derived,
-                     uint32_t retrans_ms, uint32_t rand)
+static void start_at(embed_u8 *w, const embed_u8 *addr, embed_u32 now_ms, embed_bool delay, embed_bool hw_derived,
+                     embed_u32 retrans_ms, embed_u32 rand)
 {
     IO(w)->start_args.addr = addr;
     IO(w)->start_args.now_ms = now_ms;
@@ -129,27 +130,27 @@ static void start_at(uint8_t *w, const uint8_t *addr, uint32_t now_ms, embed_boo
     Dad.start(w);
 }
 
-static void tick_at(uint8_t *w, uint32_t now_ms)
+static void tick_at(embed_u8 *w, embed_u32 now_ms)
 {
     g_tick_count++;
     g_tick_nonce[0] = 0xA5u;
     g_tick_nonce[1] = 0x5Au;
-    g_tick_nonce[2] = (uint8_t)(g_tick_count >> 24);
-    g_tick_nonce[3] = (uint8_t)(g_tick_count >> 16);
-    g_tick_nonce[4] = (uint8_t)(g_tick_count >> 8);
-    g_tick_nonce[5] = (uint8_t)g_tick_count;
+    g_tick_nonce[2] = (embed_u8)(g_tick_count >> 24);
+    g_tick_nonce[3] = (embed_u8)(g_tick_count >> 16);
+    g_tick_nonce[4] = (embed_u8)(g_tick_count >> 8);
+    g_tick_nonce[5] = (embed_u8)g_tick_count;
     IO(w)->tick_args.nonce = g_tick_nonce;
     IO(w)->tick_args.now_ms = now_ms;
     Dad.tick(w);
-    if (IO(w)->send_ns && IO(w)->nonce != NULL)
+    if (IO(w)->send_ns && IO(w)->nonce != EMBED_NULL)
     {
         EMBED_CALL(proxim.read, ProximusCfg, .dst = g_sent_nonce, .at = IO(w)->nonce, .size = IDEMIP_DAD_NONCE_LEN);
         g_sent_has_nonce = EMBED_TRUE;
     }
 }
 
-static void ns_in_nonce(uint8_t *w, const uint8_t *target, embed_bool unspecified, const uint8_t *nonce,
-                        uint8_t nonce_len)
+static void ns_in_nonce(embed_u8 *w, const embed_u8 *target, embed_bool unspecified, const embed_u8 *nonce,
+                        embed_u8 nonce_len)
 {
     IO(w)->ns_in_args.target = target;
     IO(w)->ns_in_args.nonce = nonce;
@@ -158,19 +159,19 @@ static void ns_in_nonce(uint8_t *w, const uint8_t *target, embed_bool unspecifie
     Dad.ns_in(w);
 }
 
-static void ns_in(uint8_t *w, const uint8_t *target, embed_bool unspecified)
+static void ns_in(embed_u8 *w, const embed_u8 *target, embed_bool unspecified)
 {
-    ns_in_nonce(w, target, unspecified, NULL, 0u);
+    ns_in_nonce(w, target, unspecified, EMBED_NULL, 0u);
 }
 
 // The node's own last solicitation, come back to it.
-static void ns_echo(uint8_t *w, const uint8_t *target)
+static void ns_echo(embed_u8 *w, const embed_u8 *target)
 {
-    ns_in_nonce(w, target, EMBED_TRUE, g_sent_has_nonce ? g_sent_nonce : NULL,
-                g_sent_has_nonce ? (uint8_t)IDEMIP_DAD_NONCE_LEN : 0u);
+    ns_in_nonce(w, target, EMBED_TRUE, g_sent_has_nonce ? g_sent_nonce : EMBED_NULL,
+                g_sent_has_nonce ? (embed_u8)IDEMIP_DAD_NONCE_LEN : 0u);
 }
 
-static void na_in(uint8_t *w, const uint8_t *target)
+static void na_in(embed_u8 *w, const embed_u8 *target)
 {
     IO(w)->na_in_args.target = target;
     Dad.na_in(w);
@@ -181,7 +182,7 @@ static void na_in(uint8_t *w, const uint8_t *target)
 // Nothing to report into, so nothing is written and nothing faults.
 void test_every_entry_survives_a_null_borrow(void)
 {
-    call_every_entry(NULL);
+    call_every_entry(EMBED_NULL);
     TEST_PASS();
 }
 
@@ -212,7 +213,7 @@ void test_clear_on_one_borrow_leaves_the_other_untouched(void)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work_b + STATE_OFF, .val = 0xC3, .bytes = STATE_END - STATE_OFF);
     Dad.clear(work_a);
-    for (size_t i = STATE_OFF; i < STATE_END; i++)
+    for (embed_word i = STATE_OFF; i < STATE_END; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xC3u, work_b[i], "clear on one borrow wrote into another");
     }
@@ -241,24 +242,24 @@ void test_a_call_is_a_function_of_its_borrow_alone(void)
 
 void test_the_published_offsets_are_ordered_and_do_not_overlap(void)
 {
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_DAD_OFF_IO);
-    TEST_ASSERT_TRUE_MESSAGE((size_t)IDEMIP_DAD_OFF_CTX >= sizeof(DadIo),
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_DAD_OFF_IO);
+    TEST_ASSERT_TRUE_MESSAGE((embed_word)IDEMIP_DAD_OFF_CTX >= EMBED_SIZEOF(DadIo),
                              "the context starts inside the operand block");
-    TEST_ASSERT_TRUE_MESSAGE(TABLE_OFF >= (size_t)IDEMIP_DAD_OFF_CTX, "the table starts before the context");
-    TEST_ASSERT_EQUAL_size_t(TABLE_OFF + ((size_t)IDEMIP_IP6_ADDRESSES << IDEMIP_DAD_ENTRY_SHIFT), STATE_END);
-    TEST_ASSERT_TRUE_MESSAGE(STATE_END <= (size_t)IDEMIP_DAD_BORROW, "the map runs past IDEMIP_DAD_BORROW");
+    TEST_ASSERT_TRUE_MESSAGE(TABLE_OFF >= (embed_word)IDEMIP_DAD_OFF_CTX, "the table starts before the context");
+    TEST_ASSERT_EQUAL_UINT(TABLE_OFF + ((embed_word)IDEMIP_IP6_ADDRESSES << IDEMIP_DAD_ENTRY_SHIFT), STATE_END);
+    TEST_ASSERT_TRUE_MESSAGE(STATE_END <= (embed_word)IDEMIP_DAD_BORROW, "the map runs past IDEMIP_DAD_BORROW");
 }
 
 void test_every_published_offset_is_aligned(void)
 {
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_DAD_OFF_CTX & (IDEMIP_ALIGN - 1u));
-    TEST_ASSERT_EQUAL_size_t(0u, TABLE_OFF & (IDEMIP_ALIGN - 1u));
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_DAD_OFF_CTX & (IDEMIP_ALIGN - 1u));
+    TEST_ASSERT_EQUAL_UINT(0u, TABLE_OFF & (IDEMIP_ALIGN - 1u));
 }
 
 void test_the_io_macro_reaches_the_operand_block(void)
 {
-    TEST_ASSERT_EQUAL_PTR(work_a + IDEMIP_DAD_OFF_IO, (uint8_t *)IO(work_a));
-    TEST_ASSERT_EQUAL_PTR(work_b + IDEMIP_DAD_OFF_IO, (uint8_t *)IO(work_b));
+    TEST_ASSERT_EQUAL_PTR(work_a + IDEMIP_DAD_OFF_IO, (embed_u8 *)IO(work_a));
+    TEST_ASSERT_EQUAL_PTR(work_b + IDEMIP_DAD_OFF_IO, (embed_u8 *)IO(work_b));
 }
 
 // --- clear and bind ----------------------------------------------------------
@@ -273,7 +274,7 @@ void test_clear_zeroes_the_table(void)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work_a, .val = 0xFF, .bytes = IDEMIP_DAD_BORROW);
     Dad.clear(work_a);
-    for (size_t i = TABLE_OFF; i < STATE_END; i++)
+    for (embed_word i = TABLE_OFF; i < STATE_END; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x00u, work_a[i], "clear left a table byte set");
     }
@@ -285,15 +286,15 @@ void test_clear_zeroes_the_context_apart_from_the_mark(void)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work_a, .val = 0xFF, .bytes = IDEMIP_DAD_BORROW);
     Dad.clear(work_a);
-    size_t set = 0;
-    for (size_t i = STATE_OFF; i < TABLE_OFF; i++)
+    embed_word set = 0;
+    for (embed_word i = STATE_OFF; i < TABLE_OFF; i++)
     {
         if (work_a[i] != 0x00u)
         {
             set++;
         }
     }
-    TEST_ASSERT_EQUAL_size_t_MESSAGE(4u, set, "clear must zero the context apart from the cleared mark");
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(4u, set, "clear must zero the context apart from the cleared mark");
 }
 
 // The operand block is the caller's, so clear does not touch what the caller put there.
@@ -327,7 +328,7 @@ void test_an_uncleared_borrow_is_refused(void)
 void test_bind_refuses_a_null_configuration(void)
 {
     Dad.clear(work_a);
-    IO(work_a)->bind_args.cfg = NULL;
+    IO(work_a)->bind_args.cfg = EMBED_NULL;
     Dad.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
 }
@@ -377,7 +378,7 @@ void test_start_refuses_an_anycast_address(void)
 // sec 5.4 measures with it is that value, not a bound.
 void test_a_retrans_timer_past_a_32_bit_deadline_is_served_whole(void)
 {
-    const uint32_t retrans = 0xFFFFFFFFu; // 49.7 days, past what a 32-bit deadline could arm
+    const embed_u32 retrans = 0xFFFFFFFFu; // 49.7 days, past what a 32-bit deadline could arm
 
     bind_cfg(work_a, &g_cfg_one);
     start_at(work_a, g_global, 0u, EMBED_FALSE, EMBED_FALSE, retrans, 0u);
@@ -406,7 +407,7 @@ void test_start_refuses_the_unspecified_address(void)
 void test_start_refuses_a_null_address(void)
 {
     bind_cfg(work_a, &g_cfg_one);
-    start_at(work_a, NULL, 0u, EMBED_FALSE, EMBED_FALSE, 0u, 0u);
+    start_at(work_a, EMBED_NULL, 0u, EMBED_FALSE, EMBED_FALSE, 0u, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
 }
 
@@ -425,11 +426,11 @@ void test_start_refuses_an_address_already_in_the_table(void)
 void test_a_full_table_is_busy_and_a_stop_frees_a_slot(void)
 {
     bind_cfg(work_a, &g_cfg_one);
-    uint8_t addr[IDEMIP_IP6_ADDR_LEN];
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = addr, .at = g_global, .size = sizeof addr);
-    for (uint8_t i = 0; i < (uint8_t)IDEMIP_IP6_ADDRESSES; i++)
+    embed_u8 addr[IDEMIP_IP6_ADDR_LEN];
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = addr, .at = g_global, .size = EMBED_SIZEOF(addr));
+    for (embed_u8 i = 0; i < (embed_u8)IDEMIP_IP6_ADDRESSES; i++)
     {
-        addr[15] = (uint8_t)(0x10u + i);
+        addr[15] = (embed_u8)(0x10u + i);
         start_at(work_a, addr, 0u, EMBED_FALSE, EMBED_FALSE, 0u, 0u);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     }
@@ -437,8 +438,8 @@ void test_a_full_table_is_busy_and_a_stop_frees_a_slot(void)
     start_at(work_a, addr, 0u, EMBED_FALSE, EMBED_FALSE, 0u, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IO(work_a)->status);
 
-    uint8_t freed[IDEMIP_IP6_ADDR_LEN];
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = freed, .at = g_global, .size = sizeof freed);
+    embed_u8 freed[IDEMIP_IP6_ADDR_LEN];
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = freed, .at = g_global, .size = EMBED_SIZEOF(freed));
     freed[15] = 0x10u;
     IO(work_a)->addr_args.addr = freed;
     Dad.stop(work_a);
@@ -483,7 +484,7 @@ void test_zero_transmits_skips_the_procedure(void)
     // with it and the rest follow RetransTimer apart. Then no tick has anything to fire for it.
     TEST_ASSERT_EQUAL(IDEMIP_ENABLE_ND6_GRATUITOUS_NA, IO(work_a)->send_na);
     unsigned advertised = IO(work_a)->send_na ? 1u : 0u;
-    for (uint32_t now = 100000u; now < 200000u; now += 100000u / 8u)
+    for (embed_u32 now = 100000u; now < 200000u; now += 100000u / 8u)
     {
         tick_at(work_a, now);
         if (IO(work_a)->status == IDEMIP_BUSY)
@@ -529,8 +530,8 @@ void test_the_solicitation_target_is_the_address_being_checked(void)
 // the target address".
 void test_the_solicited_node_address_is_the_prefix_and_the_low_24_bits(void)
 {
-    static const uint8_t expected[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x02, 0, 0, 0,    0,    0,    0,
-                                                          0,    0,    0, 1, 0xFF, 0x9A, 0xBC, 0xDE};
+    static const embed_u8 expected[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x02, 0, 0, 0,    0,    0,    0,
+                                                           0,    0,    0, 1, 0xFF, 0x9A, 0xBC, 0xDE};
     bind_cfg(work_a, &g_cfg_one);
     start_at(work_a, g_ll_hw, 0u, EMBED_FALSE, EMBED_TRUE, 1000u, 0u);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, IO(work_a)->solicited, IDEMIP_IP6_ADDR_LEN);
@@ -540,8 +541,9 @@ void test_the_solicited_node_address_is_the_prefix_and_the_low_24_bits(void)
 // FF02:0:0:0:0:1:FFFF:FFFF.
 void test_the_solicited_node_address_lies_in_the_printed_range(void)
 {
-    static const uint8_t low[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0xFF, 0, 0, 0};
-    static const uint8_t high[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0xFF, 0xFF, 0xFF, 0xFF};
+    static const embed_u8 low[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0xFF, 0, 0, 0};
+    static const embed_u8 high[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x02, 0, 0, 0,    0,    0,    0,
+                                                       0,    0,    0, 1, 0xFF, 0xFF, 0xFF, 0xFF};
     bind_cfg(work_a, &g_cfg_one);
     start_at(work_a, g_global, 0u, EMBED_FALSE, EMBED_FALSE, 1000u, 0u);
     TEST_ASSERT_TRUE(EMBED_CALL(memor.cmp, MemoriaCfg, .src = IO(work_a)->solicited, .other = low,
@@ -556,7 +558,7 @@ void test_the_solicited_node_address_lies_in_the_printed_range(void)
 void test_the_delay_is_drawn_between_zero_and_max_rtr_solicitation_delay(void)
 {
     bind_cfg(work_a, &g_cfg_one);
-    for (uint32_t r = 0; r < 0x10000u; r += 0x0400u)
+    for (embed_u32 r = 0; r < 0x10000u; r += 0x0400u)
     {
         Dad.clear(work_a);
         IO(work_a)->bind_args.cfg = &g_cfg_one;
@@ -583,10 +585,10 @@ void test_the_delay_holds_the_first_solicitation_back(void)
     // one was computed from a 32-bit now_ms, so the narrowing is exact and is spelled out.
     IdemIpMs due = EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &IO(work_a)->deadline);
     TEST_ASSERT_TRUE(due > 0u);
-    tick_at(work_a, (uint32_t)(due - 1u));
+    tick_at(work_a, (embed_u32)(due - 1u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IO(work_a)->status);
     TEST_ASSERT_FALSE(IO(work_a)->send_ns);
-    tick_at(work_a, (uint32_t)due);
+    tick_at(work_a, (embed_u32)due);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     TEST_ASSERT_TRUE(IO(work_a)->send_ns);
 }
@@ -608,23 +610,23 @@ void test_solicitations_are_spaced_by_retrans_timer(void)
 {
     bind_cfg(work_a, &g_cfg_three);
     start_at(work_a, g_global, 0u, EMBED_FALSE, EMBED_FALSE, 700u, 0u);
-    for (uint8_t i = 1; i <= 3u; i++)
+    for (embed_u8 i = 1; i <= 3u; i++)
     {
         // A millisecond before the deadline nothing is due, so the spacing is a floor and not just
         // the value the deadline was armed with.
         if (i > 1u)
         {
-            tick_at(work_a, (uint32_t)(i - 1u) * 700u - 1u);
+            tick_at(work_a, (embed_u32)(i - 1u) * 700u - 1u);
             TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IO(work_a)->status,
                                           "a solicitation went out before RetransTimer had passed");
             TEST_ASSERT_FALSE(IO(work_a)->send_ns);
         }
-        tick_at(work_a, (uint32_t)(i - 1u) * 700u);
+        tick_at(work_a, (embed_u32)(i - 1u) * 700u);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
         TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->send_ns, "a solicitation was not due when RetransTimer had passed");
         TEST_ASSERT_EQUAL_UINT8(i, IO(work_a)->sent);
-        TEST_ASSERT_EQUAL_UINT32((uint32_t)i * 700u, EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg,
-                                                                .stored = &IO(work_a)->deadline));
+        TEST_ASSERT_EQUAL_UINT32((embed_u32)i * 700u, EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg,
+                                                                 .stored = &IO(work_a)->deadline));
 
         // sec 5.4.2: "Before sending a Neighbor Solicitation, an interface MUST join the all-nodes
         // multicast address and the solicited-node multicast address of the tentative address." The
@@ -924,7 +926,7 @@ void test_a_duplicate_never_becomes_unique(void)
     tick_at(work_a, 0u);
     na_in(work_a, g_global);
     TEST_ASSERT_TRUE(IO(work_a)->duplicate);
-    for (uint32_t t = 700u; t <= 7000u; t += 700u)
+    for (embed_u32 t = 700u; t <= 7000u; t += 700u)
     {
         tick_at(work_a, t);
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IO(work_a)->status, "a duplicate still had a deadline to fire");
@@ -977,7 +979,7 @@ void test_two_borrows_run_independent_machines(void)
 // --- RFC 9131 sec 6.1.2, the advertisements of a new global address ------------
 
 // One solicitation at 0, then the RetransTimer of 1000 that ends the procedure.
-static void pass_at_1000(uint8_t *w, const uint8_t *addr)
+static void pass_at_1000(embed_u8 *w, const embed_u8 *addr)
 {
     bind_cfg(w, &g_cfg_one);
     start_at(w, addr, 0u, EMBED_FALSE, EMBED_FALSE, 1000u, 0u);
@@ -1001,9 +1003,9 @@ void test_a_global_address_that_passes_announces_itself_retrans_timer_apart(void
     TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->send_na, "the first advertisement did not come with the pass");
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_global, IO(work_a)->target, IDEMIP_IP6_ADDR_LEN);
 
-    for (uint8_t n = 1u; n < (uint8_t)IDEMIP_ND6_MAX_NEIGHBOR_ADVERTISEMENT; n++)
+    for (embed_u8 n = 1u; n < (embed_u8)IDEMIP_ND6_MAX_NEIGHBOR_ADVERTISEMENT; n++)
     {
-        const uint32_t due = 1000u + (1000u * n);
+        const embed_u32 due = 1000u + (1000u * n);
         tick_at(work_a, due - 1u);
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IO(work_a)->status, "an advertisement came inside RetransTimer");
         tick_at(work_a, due);
@@ -1058,15 +1060,15 @@ void test_the_entries_refuse_a_call_that_names_no_address(void)
     start_at(work_a, g_global, 1000u, EMBED_FALSE, EMBED_FALSE, 1000u, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
 
-    IO(work_a)->addr_args.addr = NULL;
+    IO(work_a)->addr_args.addr = EMBED_NULL;
     Dad.find(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IO(work_a)->status, "a lookup for no address was answered");
     Dad.stop(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IO(work_a)->status, "a stop of no address was made");
 
-    ns_in(work_a, NULL, EMBED_TRUE);
+    ns_in(work_a, EMBED_NULL, EMBED_TRUE);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IO(work_a)->status, "a solicitation for no target was taken");
-    na_in(work_a, NULL);
+    na_in(work_a, EMBED_NULL);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IO(work_a)->status, "an advertisement for no target was taken");
 
     // Bytes clear has not run on.
@@ -1094,7 +1096,7 @@ void test_the_entries_refuse_a_call_that_names_no_address(void)
 // that is the address the rule reads.
 void test_the_link_local_test_is_the_first_ten_bits(void)
 {
-    static const uint8_t site_local[IDEMIP_IP6_ADDR_LEN] = {0xFE, 0xC0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
+    static const embed_u8 site_local[IDEMIP_IP6_ADDR_LEN] = {0xFE, 0xC0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
     bind_cfg(work_a, &g_cfg_one);
     start_at(work_a, site_local, 1000u, EMBED_FALSE, EMBED_TRUE, 1000u, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
@@ -1144,8 +1146,8 @@ void test_the_count_of_looped_back_solicitations_holds_at_the_top_of_its_width(v
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
 
     // One solicitation out and the same one back, as many times as the octet holds.
-    uint32_t now = 1000u;
-    for (uint32_t k = 0; k < 0xFFu; k++)
+    embed_u32 now = 1000u;
+    for (embed_u32 k = 0; k < 0xFFu; k++)
     {
         tick_at(work_a, now);
         now += 1000u;
@@ -1257,8 +1259,8 @@ void test_each_solicitation_carries_the_nonce_of_its_tick(void)
 {
     bind_cfg(work_a, &g_cfg_three);
     start_at(work_a, g_global, 0u, EMBED_FALSE, EMBED_FALSE, 1000u, 0u);
-    uint8_t first[IDEMIP_DAD_NONCE_LEN];
-    for (uint32_t k = 0u; k < 3u; k++)
+    embed_u8 first[IDEMIP_DAD_NONCE_LEN];
+    for (embed_u32 k = 0u; k < 3u; k++)
     {
         tick_at(work_a, k * 1000u);
         TEST_ASSERT_TRUE(IO(work_a)->send_ns);
@@ -1284,7 +1286,7 @@ void test_a_tick_without_a_nonce_is_refused(void)
 {
     bind_cfg(work_a, &g_cfg_one);
     start_at(work_a, g_global, 0u, EMBED_FALSE, EMBED_FALSE, 1000u, 0u);
-    IO(work_a)->tick_args.nonce = NULL;
+    IO(work_a)->tick_args.nonce = EMBED_NULL;
     IO(work_a)->tick_args.now_ms = 0u;
     Dad.tick(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
@@ -1313,18 +1315,18 @@ void test_a_solicitation_with_a_nonce_this_node_sent_is_its_own_come_back(void)
 // length, or none, is not one this node sent either.
 void test_a_solicitation_without_a_nonce_this_node_sent_is_a_duplicate(void)
 {
-    static const uint8_t other[IDEMIP_DAD_NONCE_LEN] = {1u, 2u, 3u, 4u, 5u, 6u};
-    static uint8_t longer[IDEMIP_DAD_NONCE_LEN + 8u];
+    static const embed_u8 other[IDEMIP_DAD_NONCE_LEN] = {1u, 2u, 3u, 4u, 5u, 6u};
+    static embed_u8 longer[IDEMIP_DAD_NONCE_LEN + 8u];
     const struct
     {
-        const uint8_t *nonce;
-        uint8_t len;
+        const embed_u8 *nonce;
+        embed_u8 len;
     } rows[] = {
-        {other, (uint8_t)IDEMIP_DAD_NONCE_LEN},
-        {longer, (uint8_t)sizeof longer},
-        {NULL, 0u},
+        {other, (embed_u8)IDEMIP_DAD_NONCE_LEN},
+        {longer, (embed_u8)EMBED_SIZEOF(longer)},
+        {EMBED_NULL, 0u},
     };
-    for (size_t row = 0u; row < sizeof rows / sizeof rows[0]; row++)
+    for (embed_word row = 0u; row < EMBED_SIZEOF(rows) / EMBED_SIZEOF(rows[0]); row++)
     {
         bind_cfg(work_a, &g_cfg_one);
         start_at(work_a, g_global, 0u, EMBED_FALSE, EMBED_FALSE, 1000u, 0u);
@@ -1352,7 +1354,7 @@ void test_a_come_back_adds_a_round_of_max_multicast_solicit_solicitations(void)
     ns_echo(work_a, g_global);
 
     unsigned sent = 0u;
-    uint32_t now = 1000u;
+    embed_u32 now = 1000u;
     for (; now <= 1000u * (IDEMIP_ND6_MAX_MULTICAST_SOLICIT - 1u) + 1000u; now += 1000u)
     {
         tick_at(work_a, now);
@@ -1392,20 +1394,20 @@ void test_an_interface_that_loops_back_expects_one_copy_per_solicitation(void)
 // reads as another node's.
 void test_a_nonce_older_than_the_kept_ones_is_another_node_s(void)
 {
-    static const IdemIpDadCfg cfg_more = {(uint8_t)(IDEMIP_DAD_NONCES + 1u), EMBED_FALSE};
+    static const IdemIpDadCfg cfg_more = {(embed_u8)(IDEMIP_DAD_NONCES + 1u), EMBED_FALSE};
     bind_cfg(work_a, &cfg_more);
     start_at(work_a, g_global, 0u, EMBED_FALSE, EMBED_FALSE, 1000u, 0u);
     tick_at(work_a, 0u);
-    uint8_t oldest[IDEMIP_DAD_NONCE_LEN];
+    embed_u8 oldest[IDEMIP_DAD_NONCE_LEN];
     EMBED_CALL(proxim.read, ProximusCfg, .dst = oldest, .at = g_sent_nonce, .size = IDEMIP_DAD_NONCE_LEN);
-    for (uint32_t k = 1u; k <= IDEMIP_DAD_NONCES; k++)
+    for (embed_u32 k = 1u; k <= IDEMIP_DAD_NONCES; k++)
     {
         tick_at(work_a, k * 1000u);
         TEST_ASSERT_TRUE(IO(work_a)->send_ns);
     }
     ns_echo(work_a, g_global);
     TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->looped, "the newest nonce was not kept");
-    ns_in_nonce(work_a, g_global, EMBED_TRUE, oldest, (uint8_t)IDEMIP_DAD_NONCE_LEN);
+    ns_in_nonce(work_a, g_global, EMBED_TRUE, oldest, (embed_u8)IDEMIP_DAD_NONCE_LEN);
     TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->duplicate, "a nonce past the kept ones matched");
 }
 
@@ -1415,7 +1417,7 @@ void test_the_counts_of_a_link_that_keeps_looping_hold_at_their_ceilings(void)
 {
     bind_cfg(work_a, &g_cfg_one);
     start_at(work_a, g_global, 0u, EMBED_FALSE, EMBED_FALSE, 1000u, 0u);
-    uint32_t now = 0u;
+    embed_u32 now = 0u;
     for (unsigned k = 0u; k < 300u; k++)
     {
         tick_at(work_a, now);
@@ -1435,7 +1437,7 @@ void test_the_counts_of_a_link_that_keeps_looping_hold_at_their_ceilings(void)
 
 // --- RFC 4429, the Optimistic Address ----------------------------------------------
 
-static void start_optimistic(uint8_t *w, const uint8_t *addr, const IdemIpDadCfg *cfg)
+static void start_optimistic(embed_u8 *w, const embed_u8 *addr, const IdemIpDadCfg *cfg)
 {
     bind_cfg(w, cfg);
     IO(w)->start_args.optimistic = EMBED_TRUE;
@@ -1536,7 +1538,7 @@ void test_an_optimistic_global_address_announces_itself_with_its_solicitations(v
     TEST_ASSERT_TRUE(IO(work_a)->unique);
     TEST_ASSERT_TRUE(IO(work_a)->send_na);
     TEST_ASSERT_FALSE(IO(work_a)->optimistic);
-    for (uint8_t n = 2u; n < (uint8_t)IDEMIP_ND6_MAX_NEIGHBOR_ADVERTISEMENT; n++)
+    for (embed_u8 n = 2u; n < (embed_u8)IDEMIP_ND6_MAX_NEIGHBOR_ADVERTISEMENT; n++)
     {
         tick_at(work_a, 1000u * n - 1u);
         TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IO(work_a)->status);
@@ -1551,14 +1553,14 @@ void test_an_optimistic_global_address_announces_itself_with_its_solicitations(v
 // pass sends none.
 void test_an_optimistic_address_sends_no_more_than_max_neighbor_advertisement(void)
 {
-    static const IdemIpDadCfg cfg_many = {(uint8_t)(IDEMIP_ND6_MAX_NEIGHBOR_ADVERTISEMENT + 2u), EMBED_FALSE};
+    static const IdemIpDadCfg cfg_many = {(embed_u8)(IDEMIP_ND6_MAX_NEIGHBOR_ADVERTISEMENT + 2u), EMBED_FALSE};
     start_optimistic(work_a, g_global, &cfg_many);
-    uint8_t announced = 0u;
-    for (uint8_t k = 0u; k < cfg_many.transmits; k++)
+    embed_u8 announced = 0u;
+    for (embed_u8 k = 0u; k < cfg_many.transmits; k++)
     {
         tick_at(work_a, 1000u * k);
         TEST_ASSERT_TRUE(IO(work_a)->send_ns);
-        announced = (uint8_t)(announced + (IO(work_a)->send_na ? 1u : 0u));
+        announced = (embed_u8)(announced + (IO(work_a)->send_na ? 1u : 0u));
     }
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ND6_MAX_NEIGHBOR_ADVERTISEMENT, announced);
     tick_at(work_a, 1000u * cfg_many.transmits);
@@ -1581,7 +1583,7 @@ void test_an_optimistic_link_local_address_does_not_announce_itself(void)
 
 // --- the wait, and a solicitation that did not go out ------------------------
 
-static uint32_t wait_at(uint32_t now_ms)
+static embed_u32 wait_at(embed_u32 now_ms)
 {
     IO(work_a)->tick_args.now_ms = now_ms;
     Dad.wait(work_a);
@@ -1606,19 +1608,19 @@ void test_the_wait_ends_at_the_next_step(void)
     tick_at(work_a, 2000u);
     TEST_ASSERT_TRUE(IO(work_a)->unique);
     // RFC 9131 sec 6.1.2 can have advertisements after the test. Then the wait has no end.
-    for (uint32_t at = 2000u; at < 60000u; at += 1000u)
+    for (embed_u32 at = 2000u; at < 60000u; at += 1000u)
     {
         tick_at(work_a, at);
     }
     TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, wait_at(60000u));
-    Dad.wait(NULL);
+    Dad.wait(EMBED_NULL);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work_a, .val = 0, .bytes = IDEMIP_DAD_BORROW);
     Dad.wait(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, IO(work_a)->until_ms);
 }
 
-static IdemIpStatus unsent(const uint8_t *addr)
+static IdemIpStatus unsent(const embed_u8 *addr)
 {
     IO(work_a)->addr_args.addr = addr;
     Dad.unsent(work_a);
@@ -1633,7 +1635,7 @@ void test_a_solicitation_that_did_not_go_out_is_due_again(void)
     bind_cfg(work_a, &g_cfg_three);
     start_at(work_a, g_global, 1000u, EMBED_FALSE, EMBED_FALSE, 1000u, 0u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, unsent(g_global), "no solicitation came yet");
-    uint32_t at = 1000u;
+    embed_u32 at = 1000u;
     for (unsigned nth = 0u; nth < 3u; nth++)
     {
         for (unsigned lost = 0u; lost < 2u; lost++)
@@ -1655,8 +1657,8 @@ void test_a_solicitation_that_did_not_go_out_is_due_again(void)
     TEST_ASSERT_TRUE(IO(work_a)->unique);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, unsent(g_global), "the test is over");
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, unsent(g_global2));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, unsent(NULL));
-    Dad.unsent(NULL);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, unsent(EMBED_NULL));
+    Dad.unsent(EMBED_NULL);
     arm(work_a, WORK_A_BYTES);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, unsent(g_global));
 }

@@ -46,7 +46,7 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    uint8_t *ndp;
+    embed_u8 *ndp;
     embed_bool uplink;
     embed_bool off_link;
     embed_bool manual;
@@ -64,9 +64,9 @@ typedef struct
 typedef struct
 {
     const Dhcp6Prefix *prefixes;
-    uint32_t now_ms;
-    uint8_t count;
-    uint8_t netif;
+    embed_u32 now_ms;
+    embed_u8 count;
+    embed_u8 netif;
     embed_bool renewed;
 } Ip6SubnetsLearnArgs;
 
@@ -82,30 +82,30 @@ typedef struct
  */
 typedef struct
 {
-    uint64_t time;
-    const uint8_t *mac;
-    uint8_t *scratch;
-    uint8_t *prefix;
+    embed_u64 time;
+    const embed_u8 *mac;
+    embed_u8 *scratch;
+    embed_u8 *prefix;
 } Ip6SubnetsGenerateArgs;
 
 /** @brief What find takes. */
 typedef struct
 {
-    const uint8_t *addr; ///< an address, IDEMIP_IP6_ADDR_LEN octets
+    const embed_u8 *addr; ///< an address, IDEMIP_IP6_ADDR_LEN octets
 } Ip6SubnetsFindArgs;
 
 /** @brief What passes takes: the two interfaces of a packet that a router forwards. */
 typedef struct
 {
-    uint8_t from; ///< the interface that it came by
-    uint8_t to;   ///< the interface that it goes by
+    embed_u8 from; ///< the interface that it came by
+    embed_u8 to;   ///< the interface that it goes by
 } Ip6SubnetsPassArgs;
 
 /** @brief What a tick and a wait take. */
 typedef struct
 {
-    uint32_t now_ms; ///< the millisecond clock
-    uint32_t rand;   ///< a random word
+    embed_u32 now_ms; ///< the millisecond clock
+    embed_u32 rand;   ///< a random word
 } Ip6SubnetsTickArgs;
 
 /**
@@ -128,11 +128,11 @@ typedef struct
     Ip6SubnetsPassArgs pass_args;
     Ip6SubnetsTickArgs tick_args;
 
-    uint32_t until_ms;
+    embed_u32 until_ms;
     IdemIpStatus status;
-    uint8_t events;
-    uint8_t netif;
-    uint8_t hint_len;
+    embed_u8 events;
+    embed_u8 netif;
+    embed_u8 hint_len;
     embed_bool live;
 } Ip6SubnetsIo;
 
@@ -141,7 +141,7 @@ typedef struct
 // ---------------------------------------------------------------------------
 
 #define IDEMIP_IP6_SUBNETS_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_IP6_SUBNETS_OFF_CTX IDEMIP_ROUND_UP(IDEMIP_IP6_SUBNETS_OFF_IO + sizeof(Ip6SubnetsIo), IDEMIP_ALIGN)
+#define IDEMIP_IP6_SUBNETS_OFF_CTX IDEMIP_ROUND_UP(IDEMIP_IP6_SUBNETS_OFF_IO + EMBED_SIZEOF(Ip6SubnetsIo), IDEMIP_ALIGN)
 
 /** @brief The operand block, at its offset in the caller's borrow. */
 #define IDEMIP_IP6_SUBNETS_IO(w) ((Ip6SubnetsIo *)(void *)((w) + IDEMIP_IP6_SUBNETS_OFF_IO))
@@ -176,24 +176,24 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const if_bind)(uint8_t *work);
-    void (*const generate)(uint8_t *work);
-    void (*const learn)(uint8_t *work);
-    void (*const find)(uint8_t *work);
-    void (*const passes)(uint8_t *work);
-    void (*const tick)(uint8_t *work);
-    void (*const wait)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const if_bind)(embed_u8 *work);
+    void (*const generate)(embed_u8 *work);
+    void (*const learn)(embed_u8 *work);
+    void (*const find)(embed_u8 *work);
+    void (*const passes)(embed_u8 *work);
+    void (*const tick)(embed_u8 *work);
+    void (*const wait)(embed_u8 *work);
 } Ip6SubnetsNs;
 
-void idemip_ip6_subnets_clear(uint8_t *work);
-void idemip_ip6_subnets_if_bind(uint8_t *work);
-void idemip_ip6_subnets_generate(uint8_t *work);
-void idemip_ip6_subnets_learn(uint8_t *work);
-void idemip_ip6_subnets_find(uint8_t *work);
-void idemip_ip6_subnets_passes(uint8_t *work);
-void idemip_ip6_subnets_tick(uint8_t *work);
-void idemip_ip6_subnets_wait(uint8_t *work);
+void idemip_ip6_subnets_clear(embed_u8 *work);
+void idemip_ip6_subnets_if_bind(embed_u8 *work);
+void idemip_ip6_subnets_generate(embed_u8 *work);
+void idemip_ip6_subnets_learn(embed_u8 *work);
+void idemip_ip6_subnets_find(embed_u8 *work);
+void idemip_ip6_subnets_passes(embed_u8 *work);
+void idemip_ip6_subnets_tick(embed_u8 *work);
+void idemip_ip6_subnets_wait(embed_u8 *work);
 
 /** @brief The one symbol this module exports. Immutable, so it costs no RAM. */
 EMBED_TABLE_STORAGE Ip6SubnetsNs Ip6Subnets EMBED_UNUSED = {.clear = idemip_ip6_subnets_clear,

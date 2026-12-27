@@ -25,17 +25,17 @@
 // The borrow, the caller's. Two of them, because the borrow is the instance. A canary follows each so
 // a write past the map is visible.
 #define CANARY 0x5Au
-#define WORK_A_BYTES ((size_t)(IDEMIP_TCP_PCB_BORROW + 16))
-static uint8_t *work_a;
-#define WORK_B_BYTES ((size_t)(IDEMIP_TCP_PCB_BORROW + 16))
-static uint8_t *work_b;
+#define WORK_A_BYTES ((embed_word)(IDEMIP_TCP_PCB_BORROW + 16))
+static embed_u8 *work_a;
+#define WORK_B_BYTES ((embed_word)(IDEMIP_TCP_PCB_BORROW + 16))
+static embed_u8 *work_b;
 
-#define TCB_BYTES ((size_t)IDEMIP_TCP_PCBS << IDEMIP_TCP_PCB_ENTRY_SHIFT)
-#define LISTEN_BYTES ((size_t)IDEMIP_TCP_LISTEN_PCBS << IDEMIP_TCP_LISTEN_ENTRY_SHIFT)
-#define SEG_BYTES ((size_t)IDEMIP_TCP_SEGS << IDEMIP_TCP_SEG_ENTRY_SHIFT)
-#define OOSEQ_ENTRIES ((size_t)IDEMIP_TCP_PCBS * IDEMIP_TCP_OOSEQ_SEGS)
+#define TCB_BYTES ((embed_word)IDEMIP_TCP_PCBS << IDEMIP_TCP_PCB_ENTRY_SHIFT)
+#define LISTEN_BYTES ((embed_word)IDEMIP_TCP_LISTEN_PCBS << IDEMIP_TCP_LISTEN_ENTRY_SHIFT)
+#define SEG_BYTES ((embed_word)IDEMIP_TCP_SEGS << IDEMIP_TCP_SEG_ENTRY_SHIFT)
+#define OOSEQ_ENTRIES ((embed_word)IDEMIP_TCP_PCBS * IDEMIP_TCP_OOSEQ_SEGS)
 #define OOSEQ_BYTES (OOSEQ_ENTRIES << IDEMIP_TCP_OOSEQ_ENTRY_SHIFT)
-#define FASTOPEN_BYTES ((size_t)IDEMIP_TCP_FASTOPEN_ENTRIES << IDEMIP_TCP_FASTOPEN_ENTRY_SHIFT)
+#define FASTOPEN_BYTES ((embed_word)IDEMIP_TCP_FASTOPEN_ENTRIES << IDEMIP_TCP_FASTOPEN_ENTRY_SHIFT)
 #define TABLES_BYTES (TCB_BYTES + LISTEN_BYTES + SEG_BYTES + OOSEQ_BYTES + FASTOPEN_BYTES)
 
 // This suite is about the connection table and not about either IP version, so it runs on whichever
@@ -49,36 +49,36 @@ static uint8_t *work_b;
 // is part of the key. It names no layer this build has to carry, which is the point.
 #define G_OTHER_VERSION 6u
 #define G_ADDR_OCTETS 4u
-static const uint8_t g_local[IDEMIP_TCP_PCB_ADDR_BYTES] = {192u, 0u, 2u, 1u};
-static const uint8_t g_remote[IDEMIP_TCP_PCB_ADDR_BYTES] = {192u, 0u, 2u, 9u};
+static const embed_u8 g_local[IDEMIP_TCP_PCB_ADDR_BYTES] = {192u, 0u, 2u, 1u};
+static const embed_u8 g_remote[IDEMIP_TCP_PCB_ADDR_BYTES] = {192u, 0u, 2u, 9u};
 #else
 #define G_IP_VERSION 6u
 #define G_OTHER_VERSION 4u
 #define G_ADDR_OCTETS 16u
-static const uint8_t g_local[IDEMIP_TCP_PCB_ADDR_BYTES] = {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 0u, 0u, 0u,
-                                                           0u,    0u,    0u,    0u,    0u, 0u, 0u, 0x01u};
-static const uint8_t g_remote[IDEMIP_TCP_PCB_ADDR_BYTES] = {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 0u, 0u, 0u,
-                                                            0u,    0u,    0u,    0u,    0u, 0u, 0u, 0x09u};
+static const embed_u8 g_local[IDEMIP_TCP_PCB_ADDR_BYTES] = {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 0u, 0u, 0u,
+                                                            0u,    0u,    0u,    0u,    0u, 0u, 0u, 0x01u};
+static const embed_u8 g_remote[IDEMIP_TCP_PCB_ADDR_BYTES] = {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 0u, 0u, 0u,
+                                                             0u,    0u,    0u,    0u,    0u, 0u, 0u, 0x09u};
 #endif
 
-static void arm(uint8_t *w, size_t cap)
+static void arm(embed_u8 *w, embed_word cap)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w, .val = 0, .bytes = cap);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w + IDEMIP_TCP_PCB_BORROW, .val = CANARY,
-               .bytes = cap - IDEMIP_TCP_PCB_BORROW);
+               .bytes = (embed_word)(cap - IDEMIP_TCP_PCB_BORROW));
 }
 
-static void check_canary(const uint8_t *w, size_t cap)
+static void check_canary(const embed_u8 *w, embed_word cap)
 {
-    for (size_t i = IDEMIP_TCP_PCB_BORROW; i < cap; i++)
+    for (embed_word i = IDEMIP_TCP_PCB_BORROW; i < cap; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, w[i], "a write landed past IDEMIP_TCP_PCB_BORROW");
     }
 }
 
-static void check_zero(const uint8_t *w, size_t off, size_t len, const char *what)
+static void check_zero(const embed_u8 *w, embed_word off, embed_word len, const char *what)
 {
-    for (size_t i = 0; i < len; i++)
+    for (embed_word i = 0; i < len; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0u, w[off + i], what);
     }
@@ -98,7 +98,7 @@ void tearDown(void)
     check_canary(work_b, WORK_B_BYTES);
 }
 
-static void call_every_entry(uint8_t *w)
+static void call_every_entry(embed_u8 *w)
 {
     TcpPcb.open(w);
     TcpPcb.opt(w);
@@ -130,8 +130,8 @@ static void call_every_entry(uint8_t *w)
 // Nothing to report into, so nothing is written and nothing faults.
 void test_every_entry_survives_a_null_borrow(void)
 {
-    TcpPcb.clear(NULL);
-    call_every_entry(NULL);
+    TcpPcb.clear(EMBED_NULL);
+    call_every_entry(EMBED_NULL);
     TEST_PASS();
 }
 
@@ -139,17 +139,18 @@ void test_every_entry_survives_a_null_borrow(void)
 // the one before it ends, and the last ends inside the borrow.
 void test_the_published_offsets_are_ordered_and_do_not_overlap(void)
 {
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_TCP_PCB_OFF_IO);
-    TEST_ASSERT_EQUAL_size_t(IDEMIP_TCP_PCB_OFF_IO + sizeof(TcpPcbIo), (size_t)IDEMIP_TCP_PCB_OFF_CTX);
-    TEST_ASSERT_TRUE_MESSAGE((size_t)IDEMIP_TCP_PCB_OFF_TCB >= (size_t)IDEMIP_TCP_PCB_OFF_CTX,
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_TCP_PCB_OFF_IO);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_TCP_PCB_OFF_IO + EMBED_SIZEOF(TcpPcbIo), (embed_word)IDEMIP_TCP_PCB_OFF_CTX);
+    TEST_ASSERT_TRUE_MESSAGE((embed_word)IDEMIP_TCP_PCB_OFF_TCB >= (embed_word)IDEMIP_TCP_PCB_OFF_CTX,
                              "the TCB table overlaps the context");
-    TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_TCP_PCB_OFF_TCB + TCB_BYTES, (size_t)IDEMIP_TCP_PCB_OFF_LISTEN);
-    TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_TCP_PCB_OFF_LISTEN + LISTEN_BYTES, (size_t)IDEMIP_TCP_PCB_OFF_SEG);
-    TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_TCP_PCB_OFF_SEG + SEG_BYTES, (size_t)IDEMIP_TCP_PCB_OFF_OOSEQ);
-    TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_TCP_PCB_OFF_OOSEQ + OOSEQ_BYTES, (size_t)IDEMIP_TCP_PCB_OFF_FASTOPEN);
-    TEST_ASSERT_TRUE_MESSAGE((size_t)IDEMIP_TCP_PCB_OFF_FASTOPEN + FASTOPEN_BYTES <= (size_t)IDEMIP_TCP_PCB_BORROW,
+    TEST_ASSERT_EQUAL_UINT((embed_word)IDEMIP_TCP_PCB_OFF_TCB + TCB_BYTES, (embed_word)IDEMIP_TCP_PCB_OFF_LISTEN);
+    TEST_ASSERT_EQUAL_UINT((embed_word)IDEMIP_TCP_PCB_OFF_LISTEN + LISTEN_BYTES, (embed_word)IDEMIP_TCP_PCB_OFF_SEG);
+    TEST_ASSERT_EQUAL_UINT((embed_word)IDEMIP_TCP_PCB_OFF_SEG + SEG_BYTES, (embed_word)IDEMIP_TCP_PCB_OFF_OOSEQ);
+    TEST_ASSERT_EQUAL_UINT((embed_word)IDEMIP_TCP_PCB_OFF_OOSEQ + OOSEQ_BYTES, (embed_word)IDEMIP_TCP_PCB_OFF_FASTOPEN);
+    TEST_ASSERT_TRUE_MESSAGE((embed_word)IDEMIP_TCP_PCB_OFF_FASTOPEN + FASTOPEN_BYTES <=
+                                 (embed_word)IDEMIP_TCP_PCB_BORROW,
                              "the cookie cache runs past IDEMIP_TCP_PCB_BORROW");
-    TEST_ASSERT_TRUE_MESSAGE(sizeof(TcpPcbIo) <= (size_t)IDEMIP_TCP_PCB_CTX_BYTES,
+    TEST_ASSERT_TRUE_MESSAGE(EMBED_SIZEOF(TcpPcbIo) <= (embed_word)IDEMIP_TCP_PCB_CTX_BYTES,
                              "the operand block runs into the TCB table");
     TEST_ASSERT_EQUAL_PTR(work_a + IDEMIP_TCP_PCB_OFF_IO, IDEMIP_TCP_PCB_IO(work_a));
 }
@@ -216,7 +217,7 @@ void test_an_uncleared_borrow_is_refused(void)
 void test_clear_zeroes_the_five_tables(void)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work_a + IDEMIP_TCP_PCB_OFF_CTX, .val = 0xEE,
-               .bytes = (size_t)IDEMIP_TCP_PCB_BORROW - IDEMIP_TCP_PCB_OFF_CTX);
+               .bytes = (embed_word)IDEMIP_TCP_PCB_BORROW - IDEMIP_TCP_PCB_OFF_CTX);
     TcpPcb.clear(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_TCP_PCB_IO(work_a)->status);
     check_zero(work_a, IDEMIP_TCP_PCB_OFF_TCB, TCB_BYTES, "clear left a TCB unzeroed");
@@ -265,7 +266,7 @@ void test_clear_leaves_the_operands_alone(void)
 
 #define IO(w) IDEMIP_TCP_PCB_IO(w)
 
-static uint16_t open_pcb(uint8_t *w)
+static embed_u16 open_pcb(embed_u8 *w)
 {
     IO(w)->open_args.ip_version = G_IP_VERSION;
     TcpPcb.open(w);
@@ -285,8 +286,8 @@ void test_two_borrows_share_no_byte(void)
     TcpPcb.clear(work_b);
 
     // The same index in each borrow is a different TCB, so both can hold the same four-tuple.
-    uint16_t a = open_pcb(work_a);
-    uint16_t b = open_pcb(work_b);
+    embed_u16 a = open_pcb(work_a);
+    embed_u16 b = open_pcb(work_b);
     TEST_ASSERT_EQUAL_UINT16(a, b);
 
     IDEMIP_TCP_PCB_IO(work_a)->pcb_args.index = a;
@@ -367,7 +368,7 @@ void test_every_entry_refuses_a_row_that_is_not_in_use(void)
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IO(work_a)->status, "accept took a TCB nobody opened");
 
     IO(work_a)->seg_args.pcb = 0u;
-    IO(work_a)->seg_args.data = NULL;
+    IO(work_a)->seg_args.data = EMBED_NULL;
     IO(work_a)->seg_args.len = 0u;
     IO(work_a)->seg_args.seq = 100u;
     IO(work_a)->seg_args.flags = IDEMIP_TCP_ACK;
@@ -389,7 +390,7 @@ void test_a_clear_on_one_borrow_leaves_the_other_tables_untouched(void)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work_b + IDEMIP_TCP_PCB_OFF_TCB, .val = 0xC3, .bytes = TABLES_BYTES);
     TcpPcb.clear(work_a);
-    for (size_t i = 0; i < TABLES_BYTES; i++)
+    for (embed_word i = 0; i < TABLES_BYTES; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xC3u, work_b[IDEMIP_TCP_PCB_OFF_TCB + i], "a clear crossed into b's tables");
     }
@@ -431,18 +432,18 @@ void test_a_state_section_3_3_2_does_not_name_is_refused(void)
 // 0 to 2^32 - 1." Every one of the eleven sec 3.3.1 variables is that wide.
 void test_the_section_3_3_1_variables_are_each_a_sequence_space_wide(void)
 {
-    TEST_ASSERT_EQUAL_size_t(11u * sizeof(uint32_t), sizeof(IdemIpTcpVars));
-    TEST_ASSERT_EQUAL_size_t(sizeof(uint32_t), sizeof IDEMIP_TCP_PCB_IO(work_a)->vars.snd_una);
-    TEST_ASSERT_EQUAL_size_t(sizeof(uint32_t), sizeof IDEMIP_TCP_PCB_IO(work_a)->vars.snd_nxt);
-    TEST_ASSERT_EQUAL_size_t(sizeof(uint32_t), sizeof IDEMIP_TCP_PCB_IO(work_a)->vars.snd_wnd);
-    TEST_ASSERT_EQUAL_size_t(sizeof(uint32_t), sizeof IDEMIP_TCP_PCB_IO(work_a)->vars.snd_up);
-    TEST_ASSERT_EQUAL_size_t(sizeof(uint32_t), sizeof IDEMIP_TCP_PCB_IO(work_a)->vars.snd_wl1);
-    TEST_ASSERT_EQUAL_size_t(sizeof(uint32_t), sizeof IDEMIP_TCP_PCB_IO(work_a)->vars.snd_wl2);
-    TEST_ASSERT_EQUAL_size_t(sizeof(uint32_t), sizeof IDEMIP_TCP_PCB_IO(work_a)->vars.iss);
-    TEST_ASSERT_EQUAL_size_t(sizeof(uint32_t), sizeof IDEMIP_TCP_PCB_IO(work_a)->vars.rcv_nxt);
-    TEST_ASSERT_EQUAL_size_t(sizeof(uint32_t), sizeof IDEMIP_TCP_PCB_IO(work_a)->vars.rcv_wnd);
-    TEST_ASSERT_EQUAL_size_t(sizeof(uint32_t), sizeof IDEMIP_TCP_PCB_IO(work_a)->vars.rcv_up);
-    TEST_ASSERT_EQUAL_size_t(sizeof(uint32_t), sizeof IDEMIP_TCP_PCB_IO(work_a)->vars.irs);
+    TEST_ASSERT_EQUAL_UINT(11u * EMBED_SIZEOF(embed_u32), EMBED_SIZEOF(IdemIpTcpVars));
+    TEST_ASSERT_EQUAL_UINT(EMBED_SIZEOF(embed_u32), EMBED_SIZEOF(IDEMIP_TCP_PCB_IO(work_a)->vars.snd_una));
+    TEST_ASSERT_EQUAL_UINT(EMBED_SIZEOF(embed_u32), EMBED_SIZEOF(IDEMIP_TCP_PCB_IO(work_a)->vars.snd_nxt));
+    TEST_ASSERT_EQUAL_UINT(EMBED_SIZEOF(embed_u32), EMBED_SIZEOF(IDEMIP_TCP_PCB_IO(work_a)->vars.snd_wnd));
+    TEST_ASSERT_EQUAL_UINT(EMBED_SIZEOF(embed_u32), EMBED_SIZEOF(IDEMIP_TCP_PCB_IO(work_a)->vars.snd_up));
+    TEST_ASSERT_EQUAL_UINT(EMBED_SIZEOF(embed_u32), EMBED_SIZEOF(IDEMIP_TCP_PCB_IO(work_a)->vars.snd_wl1));
+    TEST_ASSERT_EQUAL_UINT(EMBED_SIZEOF(embed_u32), EMBED_SIZEOF(IDEMIP_TCP_PCB_IO(work_a)->vars.snd_wl2));
+    TEST_ASSERT_EQUAL_UINT(EMBED_SIZEOF(embed_u32), EMBED_SIZEOF(IDEMIP_TCP_PCB_IO(work_a)->vars.iss));
+    TEST_ASSERT_EQUAL_UINT(EMBED_SIZEOF(embed_u32), EMBED_SIZEOF(IDEMIP_TCP_PCB_IO(work_a)->vars.rcv_nxt));
+    TEST_ASSERT_EQUAL_UINT(EMBED_SIZEOF(embed_u32), EMBED_SIZEOF(IDEMIP_TCP_PCB_IO(work_a)->vars.rcv_wnd));
+    TEST_ASSERT_EQUAL_UINT(EMBED_SIZEOF(embed_u32), EMBED_SIZEOF(IDEMIP_TCP_PCB_IO(work_a)->vars.rcv_up));
+    TEST_ASSERT_EQUAL_UINT(EMBED_SIZEOF(embed_u32), EMBED_SIZEOF(IDEMIP_TCP_PCB_IO(work_a)->vars.irs));
 }
 
 // --- the bounds on an operand ------------------------------------------------
@@ -453,7 +454,7 @@ void test_an_index_past_a_table_is_refused(void)
 {
     TcpPcb.clear(work_a);
 
-    IDEMIP_TCP_PCB_IO(work_a)->pcb_args.index = (uint16_t)IDEMIP_TCP_PCBS;
+    IDEMIP_TCP_PCB_IO(work_a)->pcb_args.index = (embed_u16)IDEMIP_TCP_PCBS;
     TcpPcb.close(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_TCP_PCB_IO(work_a)->status);
     TcpPcb.load(work_a);
@@ -461,27 +462,27 @@ void test_an_index_past_a_table_is_refused(void)
     TcpPcb.store(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_TCP_PCB_IO(work_a)->status);
 
-    IDEMIP_TCP_PCB_IO(work_a)->pcb_args.index = (uint16_t)IDEMIP_TCP_LISTEN_PCBS;
+    IDEMIP_TCP_PCB_IO(work_a)->pcb_args.index = (embed_u16)IDEMIP_TCP_LISTEN_PCBS;
     TcpPcb.unlisten(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_TCP_PCB_IO(work_a)->status);
 
-    IDEMIP_TCP_PCB_IO(work_a)->seg_args.index = (uint16_t)IDEMIP_TCP_SEGS;
+    IDEMIP_TCP_PCB_IO(work_a)->seg_args.index = (embed_u16)IDEMIP_TCP_SEGS;
     TcpPcb.seg_load(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_TCP_PCB_IO(work_a)->status);
     TcpPcb.seg_free(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_TCP_PCB_IO(work_a)->status);
 
-    IDEMIP_TCP_PCB_IO(work_a)->oos_args.index = (uint16_t)OOSEQ_ENTRIES;
+    IDEMIP_TCP_PCB_IO(work_a)->oos_args.index = (embed_u16)OOSEQ_ENTRIES;
     TcpPcb.oos_load(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_TCP_PCB_IO(work_a)->status);
     TcpPcb.oos_free(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_TCP_PCB_IO(work_a)->status);
 
     // A queue entry names the TCB it belongs to, so that index is bounded too.
-    IDEMIP_TCP_PCB_IO(work_a)->seg_args.pcb = (uint16_t)IDEMIP_TCP_PCBS;
+    IDEMIP_TCP_PCB_IO(work_a)->seg_args.pcb = (embed_u16)IDEMIP_TCP_PCBS;
     TcpPcb.seg_alloc(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_TCP_PCB_IO(work_a)->status);
-    IDEMIP_TCP_PCB_IO(work_a)->oos_args.pcb = (uint16_t)IDEMIP_TCP_PCBS;
+    IDEMIP_TCP_PCB_IO(work_a)->oos_args.pcb = (embed_u16)IDEMIP_TCP_PCBS;
     TcpPcb.oos_alloc(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_TCP_PCB_IO(work_a)->status);
 }
@@ -492,26 +493,26 @@ void test_a_missing_address_operand_is_refused(void)
 {
     TcpPcb.clear(work_a);
     IDEMIP_TCP_PCB_IO(work_a)->bind_args.index = 0u;
-    IDEMIP_TCP_PCB_IO(work_a)->bind_args.ip = NULL;
+    IDEMIP_TCP_PCB_IO(work_a)->bind_args.ip = EMBED_NULL;
     TcpPcb.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_TCP_PCB_IO(work_a)->status);
 
     IDEMIP_TCP_PCB_IO(work_a)->connect_args.index = 0u;
-    IDEMIP_TCP_PCB_IO(work_a)->connect_args.ip = NULL;
+    IDEMIP_TCP_PCB_IO(work_a)->connect_args.ip = EMBED_NULL;
     TcpPcb.connect(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_TCP_PCB_IO(work_a)->status);
 
-    IDEMIP_TCP_PCB_IO(work_a)->listen_args.ip = NULL;
+    IDEMIP_TCP_PCB_IO(work_a)->listen_args.ip = EMBED_NULL;
     TcpPcb.listen(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_TCP_PCB_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_TCP_PCB_NONE, IDEMIP_TCP_PCB_IO(work_a)->index);
 
     IDEMIP_TCP_PCB_IO(work_a)->find_args.local_ip = g_local;
-    IDEMIP_TCP_PCB_IO(work_a)->find_args.remote_ip = NULL;
+    IDEMIP_TCP_PCB_IO(work_a)->find_args.remote_ip = EMBED_NULL;
     TcpPcb.find(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_TCP_PCB_IO(work_a)->status);
 
-    IDEMIP_TCP_PCB_IO(work_a)->find_args.local_ip = NULL;
+    IDEMIP_TCP_PCB_IO(work_a)->find_args.local_ip = EMBED_NULL;
     TcpPcb.find_listener(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_TCP_PCB_IO(work_a)->status);
 }
@@ -525,7 +526,7 @@ void test_a_refused_load_reports_no_connection(void)
     IDEMIP_TCP_PCB_IO(work_a)->vars.rcv_nxt = 7u;
     IDEMIP_TCP_PCB_IO(work_a)->ctl.rto = 3000u;
     IDEMIP_TCP_PCB_IO(work_a)->state = IDEMIP_TCP_STATE_ESTABLISHED;
-    IDEMIP_TCP_PCB_IO(work_a)->pcb_args.index = (uint16_t)IDEMIP_TCP_PCBS;
+    IDEMIP_TCP_PCB_IO(work_a)->pcb_args.index = (embed_u16)IDEMIP_TCP_PCBS;
     TcpPcb.load(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_TCP_PCB_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT16(0u, IDEMIP_TCP_PCB_IO(work_a)->info.local_port);
@@ -543,8 +544,8 @@ void test_a_refused_queue_read_reports_no_segment(void)
     IDEMIP_TCP_PCB_IO(work_a)->seg.len = 6u;
     IDEMIP_TCP_PCB_IO(work_a)->oos.seq = 7u;
     IDEMIP_TCP_PCB_IO(work_a)->oos.len = 8u;
-    IDEMIP_TCP_PCB_IO(work_a)->seg_args.index = (uint16_t)IDEMIP_TCP_SEGS;
-    IDEMIP_TCP_PCB_IO(work_a)->oos_args.index = (uint16_t)OOSEQ_ENTRIES;
+    IDEMIP_TCP_PCB_IO(work_a)->seg_args.index = (embed_u16)IDEMIP_TCP_SEGS;
+    IDEMIP_TCP_PCB_IO(work_a)->oos_args.index = (embed_u16)OOSEQ_ENTRIES;
     TcpPcb.seg_load(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_TCP_PCB_IO(work_a)->status);
     TcpPcb.oos_load(work_a);
@@ -566,15 +567,15 @@ void test_the_out_of_order_table_holds_what_the_pin_bound_counts(void)
     // What the module hands out, rather than what the macro says: every TCB fills its own hold, and
     // the next allocation on any of them is BUSY.
     TcpPcb.clear(work_a);
-    size_t held = 0u;
-    for (uint16_t p = 0u; p < (uint16_t)IDEMIP_TCP_PCBS; p++)
+    embed_word held = 0u;
+    for (embed_u16 p = 0u; p < (embed_u16)IDEMIP_TCP_PCBS; p++)
     {
-        uint16_t idx = open_pcb(work_a);
+        embed_u16 idx = open_pcb(work_a);
         TEST_ASSERT_NOT_EQUAL_UINT16(IDEMIP_TCP_PCB_NONE, idx);
-        for (uint16_t n = 0u; n < (uint16_t)IDEMIP_TCP_OOSEQ_SEGS; n++)
+        for (embed_u16 n = 0u; n < (embed_u16)IDEMIP_TCP_OOSEQ_SEGS; n++)
         {
             IDEMIP_TCP_PCB_IO(work_a)->oos_args.pcb = idx;
-            IDEMIP_TCP_PCB_IO(work_a)->oos_args.seq = 1000u + (uint32_t)(n * 100u);
+            IDEMIP_TCP_PCB_IO(work_a)->oos_args.seq = 1000u + (embed_u32)(n * 100u);
             IDEMIP_TCP_PCB_IO(work_a)->oos_args.len = 100u;
             IDEMIP_TCP_PCB_IO(work_a)->oos_args.desc = 0u;
             IDEMIP_TCP_PCB_IO(work_a)->oos_args.offset = 0u;
@@ -591,7 +592,7 @@ void test_the_out_of_order_table_holds_what_the_pin_bound_counts(void)
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_TCP_PCB_IO(work_a)->status,
                                       "a TCB took a hold past IDEMIP_TCP_OOSEQ_SEGS");
     }
-    TEST_ASSERT_EQUAL_size_t_MESSAGE(OOSEQ_ENTRIES, held, "the table handed out a different count than it holds");
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(OOSEQ_ENTRIES, held, "the table handed out a different count than it holds");
 }
 
 // =============================================================================
@@ -601,7 +602,7 @@ void test_the_out_of_order_table_holds_what_the_pin_bound_counts(void)
 
 // A store carries the whole variable set, so a caller loads, adjusts and stores. That is the shape
 // every behavior case below uses.
-static IdemIpStatus put_state(uint8_t *w, uint16_t idx, IdemIpTcpState s)
+static IdemIpStatus put_state(embed_u8 *w, embed_u16 idx, IdemIpTcpState s)
 {
     IO(w)->pcb_args.index = idx;
     TcpPcb.load(w);
@@ -612,7 +613,7 @@ static IdemIpStatus put_state(uint8_t *w, uint16_t idx, IdemIpTcpState s)
     return IO(w)->status;
 }
 
-static IdemIpTcpState get_state(uint8_t *w, uint16_t idx)
+static IdemIpTcpState get_state(embed_u8 *w, embed_u16 idx)
 {
     IO(w)->pcb_args.index = idx;
     TcpPcb.load(w);
@@ -640,14 +641,14 @@ static const IdemIpTcpState g_path[IDEMIP_TCP_STATES][4] = {
     {IDEMIP_TCP_STATE_SYN_SENT, IDEMIP_TCP_STATE_ESTABLISHED, IDEMIP_TCP_STATE_FIN_WAIT_1, IDEMIP_TCP_STATE_TIME_WAIT},
 };
 
-static const uint8_t g_path_len[IDEMIP_TCP_STATES] = {0u, 1u, 1u, 1u, 2u, 3u, 4u, 3u, 4u, 4u, 4u};
+static const embed_u8 g_path_len[IDEMIP_TCP_STATES] = {0u, 1u, 1u, 1u, 2u, 3u, 4u, 3u, 4u, 4u, 4u};
 
 // A fresh borrow, one TCB, walked to the named state along the path above.
-static uint16_t reach(uint8_t *w, IdemIpTcpState target)
+static embed_u16 reach(embed_u8 *w, IdemIpTcpState target)
 {
     TcpPcb.clear(w);
-    uint16_t idx = open_pcb(w);
-    for (uint8_t i = 0; i < g_path_len[target]; i++)
+    embed_u16 idx = open_pcb(w);
+    for (embed_u8 i = 0; i < g_path_len[target]; i++)
     {
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, put_state(w, idx, g_path[target][i]),
                                       "a step of the legal path into the state was refused");
@@ -685,7 +686,7 @@ static const char *g_edges[IDEMIP_TCP_STATES] = {
 void test_open_creates_a_tcb_in_the_state_that_has_no_connection(void)
 {
     TcpPcb.clear(work_a);
-    uint16_t idx = open_pcb(work_a);
+    embed_u16 idx = open_pcb(work_a);
     IO(work_a)->pcb_args.index = idx;
     TcpPcb.load(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
@@ -695,7 +696,7 @@ void test_open_creates_a_tcb_in_the_state_that_has_no_connection(void)
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_TCP_PCB_NONE, IO(work_a)->info.unacked);
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_TCP_PCB_NONE, IO(work_a)->info.ooseq);
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_TCP_PCB_NONE, IO(work_a)->info.listener);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_IP_DEFAULT_TTL, IO(work_a)->info.ttl);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_IP_DEFAULT_TTL, IO(work_a)->info.ttl);
     TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->vars.snd_nxt);
 }
 
@@ -718,8 +719,8 @@ void test_open_refuses_a_version_that_names_no_address_family(void)
 void test_a_full_table_is_busy_and_a_close_makes_the_same_call_succeed(void)
 {
     TcpPcb.clear(work_a);
-    uint16_t first = open_pcb(work_a);
-    for (uint16_t i = 1u; i < IDEMIP_TCP_PCBS; i++)
+    embed_u16 first = open_pcb(work_a);
+    for (embed_u16 i = 1u; i < IDEMIP_TCP_PCBS; i++)
     {
         (void)open_pcb(work_a);
     }
@@ -741,12 +742,12 @@ void test_a_full_table_is_busy_and_a_close_makes_the_same_call_succeed(void)
 void test_every_open_reports_a_different_tcb(void)
 {
     TcpPcb.clear(work_a);
-    uint16_t seen = 0u;
-    for (uint16_t i = 0u; i < IDEMIP_TCP_PCBS; i++)
+    embed_u16 seen = 0u;
+    for (embed_u16 i = 0u; i < IDEMIP_TCP_PCBS; i++)
     {
-        uint16_t idx = open_pcb(work_a);
-        TEST_ASSERT_TRUE_MESSAGE((seen & (uint16_t)(1u << idx)) == 0u, "open reported a TCB twice");
-        seen = (uint16_t)(seen | (uint16_t)(1u << idx));
+        embed_u16 idx = open_pcb(work_a);
+        TEST_ASSERT_TRUE_MESSAGE((seen & (embed_u16)(1u << idx)) == 0u, "open reported a TCB twice");
+        seen = (embed_u16)(seen | (embed_u16)(1u << idx));
     }
 }
 
@@ -783,7 +784,7 @@ void test_a_call_on_a_tcb_that_is_not_open_is_refused(void)
 void test_bind_sets_the_local_half_of_the_four_tuple(void)
 {
     TcpPcb.clear(work_a);
-    uint16_t idx = open_pcb(work_a);
+    embed_u16 idx = open_pcb(work_a);
     IO(work_a)->bind_args.index = idx;
     IO(work_a)->bind_args.ip = g_local;
     IO(work_a)->bind_args.port = 80u;
@@ -801,7 +802,7 @@ void test_bind_sets_the_local_half_of_the_four_tuple(void)
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_local, IO(work_a)->info.local_ip, G_ADDR_OCTETS);
     // A bind reads its own version's address and no further: RFC 791 sec 3.1's four octets or
     // RFC 8200 sec 3's sixteen. Whatever the version does not reach stays zero.
-    for (size_t i = G_ADDR_OCTETS; i < IDEMIP_TCP_PCB_ADDR_BYTES; i++)
+    for (embed_word i = G_ADDR_OCTETS; i < IDEMIP_TCP_PCB_ADDR_BYTES; i++)
     {
         TEST_ASSERT_EQUAL_HEX8(0u, IO(work_a)->info.local_ip[i]);
     }
@@ -814,8 +815,8 @@ void test_bind_sets_the_local_half_of_the_four_tuple(void)
 void test_a_bind_of_port_any_draws_from_the_ephemeral_pool(void)
 {
     TcpPcb.clear(work_a);
-    uint16_t a = open_pcb(work_a);
-    uint16_t b = open_pcb(work_a);
+    embed_u16 a = open_pcb(work_a);
+    embed_u16 b = open_pcb(work_a);
 
     IO(work_a)->bind_args.index = a;
     IO(work_a)->bind_args.ip = g_local;
@@ -823,7 +824,7 @@ void test_a_bind_of_port_any_draws_from_the_ephemeral_pool(void)
     IO(work_a)->bind_args.rand = 0x1234ABCDu;
     TcpPcb.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    uint16_t p1 = IO(work_a)->port;
+    embed_u16 p1 = IO(work_a)->port;
 
     IO(work_a)->bind_args.index = b;
     IO(work_a)->bind_args.ip = g_local;
@@ -831,7 +832,7 @@ void test_a_bind_of_port_any_draws_from_the_ephemeral_pool(void)
     IO(work_a)->bind_args.rand = 0x5678BEEFu;
     TcpPcb.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    uint16_t p2 = IO(work_a)->port;
+    embed_u16 p2 = IO(work_a)->port;
 
     TEST_ASSERT_TRUE_MESSAGE(p1 >= IDEMIP_TCP_PCB_PORT_EPH_FIRST, "a drawn port fell below the pool");
     TEST_ASSERT_TRUE_MESSAGE(p2 >= IDEMIP_TCP_PCB_PORT_EPH_FIRST, "a drawn port fell below the pool");
@@ -853,7 +854,7 @@ void test_the_ephemeral_draw_steps_over_a_port_a_listener_holds(void)
 {
     TcpPcb.clear(work_a);
     // The port a zero word lands on, so the draw's first candidate is the one the listener holds.
-    uint16_t served = (uint16_t)IDEMIP_TCP_PCB_PORT_EPH_FIRST;
+    embed_u16 served = (embed_u16)IDEMIP_TCP_PCB_PORT_EPH_FIRST;
     IO(work_a)->listen_args.ip = g_local;
     IO(work_a)->listen_args.port = served;
     IO(work_a)->listen_args.zone = 0u;
@@ -864,7 +865,7 @@ void test_the_ephemeral_draw_steps_over_a_port_a_listener_holds(void)
     TcpPcb.listen(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
 
-    uint16_t idx = open_pcb(work_a);
+    embed_u16 idx = open_pcb(work_a);
     IO(work_a)->bind_args.index = idx;
     IO(work_a)->bind_args.ip = g_local;
     IO(work_a)->bind_args.port = IDEMIP_TCP_PCB_PORT_ANY;
@@ -876,7 +877,7 @@ void test_the_ephemeral_draw_steps_over_a_port_a_listener_holds(void)
 
     // RFC 9293 sec 3.9.1.1 MUST-42 is the converse and still holds: a named bind of that same port
     // stands, because a LISTEN must be possible alongside a connection on the same local port.
-    uint16_t other = open_pcb(work_a);
+    embed_u16 other = open_pcb(work_a);
     IO(work_a)->bind_args.index = other;
     IO(work_a)->bind_args.ip = g_local;
     IO(work_a)->bind_args.port = served;
@@ -895,8 +896,8 @@ void test_the_ephemeral_draw_steps_over_a_port_another_connection_holds(void)
 {
     TcpPcb.clear(work_a);
     // The port a zero word lands on, taken by a named bind before the draw is asked for one.
-    const uint16_t held = (uint16_t)IDEMIP_TCP_PCB_PORT_EPH_FIRST;
-    uint16_t first = open_pcb(work_a);
+    const embed_u16 held = (embed_u16)IDEMIP_TCP_PCB_PORT_EPH_FIRST;
+    embed_u16 first = open_pcb(work_a);
     IO(work_a)->bind_args.index = first;
     IO(work_a)->bind_args.ip = g_local;
     IO(work_a)->bind_args.port = held;
@@ -904,7 +905,7 @@ void test_the_ephemeral_draw_steps_over_a_port_another_connection_holds(void)
     TcpPcb.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
 
-    uint16_t second = open_pcb(work_a);
+    embed_u16 second = open_pcb(work_a);
     IO(work_a)->bind_args.index = second;
     IO(work_a)->bind_args.ip = g_local;
     IO(work_a)->bind_args.port = IDEMIP_TCP_PCB_PORT_ANY;
@@ -932,7 +933,7 @@ void test_the_ephemeral_draw_steps_over_a_port_another_connection_holds(void)
 void test_a_store_naming_a_state_the_figure_does_not_draw_is_refused(void)
 {
     TcpPcb.clear(work_a);
-    uint16_t pcb = open_pcb(work_a);
+    embed_u16 pcb = open_pcb(work_a);
 
     IO(work_a)->pcb_args.index = pcb;
     TcpPcb.load(work_a);
@@ -957,7 +958,7 @@ void test_a_store_naming_a_state_the_figure_does_not_draw_is_refused(void)
 void test_a_lookup_at_a_version_that_names_no_address_width_is_refused(void)
 {
     TcpPcb.clear(work_a);
-    uint16_t pcb = open_pcb(work_a);
+    embed_u16 pcb = open_pcb(work_a);
     IO(work_a)->bind_args.index = pcb;
     IO(work_a)->bind_args.ip = g_local;
     IO(work_a)->bind_args.port = 5001u;
@@ -993,14 +994,14 @@ void test_a_lookup_at_a_version_that_names_no_address_width_is_refused(void)
 void test_the_ephemeral_draw_follows_the_callers_random_word(void)
 {
     TcpPcb.clear(work_a);
-    uint16_t idx = open_pcb(work_a);
+    embed_u16 idx = open_pcb(work_a);
     IO(work_a)->bind_args.index = idx;
     IO(work_a)->bind_args.ip = g_local;
     IO(work_a)->bind_args.port = IDEMIP_TCP_PCB_PORT_ANY;
     IO(work_a)->bind_args.rand = 0x0F0F0F0Fu;
     TcpPcb.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    uint16_t first = IO(work_a)->port;
+    embed_u16 first = IO(work_a)->port;
     TEST_ASSERT_TRUE(first >= IDEMIP_TCP_PCB_PORT_EPH_FIRST);
 
     // The same empty table, a different word: a cursor would hand out the same next port either way.
@@ -1012,7 +1013,7 @@ void test_the_ephemeral_draw_follows_the_callers_random_word(void)
     IO(work_a)->bind_args.rand = 0xF0F0F0F0u;
     TcpPcb.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    uint16_t second = IO(work_a)->port;
+    embed_u16 second = IO(work_a)->port;
     TEST_ASSERT_TRUE(second >= IDEMIP_TCP_PCB_PORT_EPH_FIRST);
     TEST_ASSERT_NOT_EQUAL_MESSAGE(first, second, "the draw did not follow the caller's word");
 
@@ -1034,10 +1035,10 @@ void test_the_ephemeral_draw_follows_the_callers_random_word(void)
 // connected.
 void test_two_connections_share_one_local_port_and_differ_by_the_remote_socket(void)
 {
-    static const uint8_t peer_b[IDEMIP_TCP_PCB_ADDR_BYTES] = {192u, 0u, 2u, 10u};
+    static const embed_u8 peer_b[IDEMIP_TCP_PCB_ADDR_BYTES] = {192u, 0u, 2u, 10u};
     TcpPcb.clear(work_a);
-    uint16_t a = open_pcb(work_a);
-    uint16_t b = open_pcb(work_a);
+    embed_u16 a = open_pcb(work_a);
+    embed_u16 b = open_pcb(work_a);
 
     IO(work_a)->bind_args.index = a;
     IO(work_a)->bind_args.ip = g_local;
@@ -1071,9 +1072,9 @@ void test_two_connections_share_one_local_port_and_differ_by_the_remote_socket(v
 void test_the_same_pair_of_sockets_twice_is_busy(void)
 {
     TcpPcb.clear(work_a);
-    uint16_t a = open_pcb(work_a);
-    uint16_t b = open_pcb(work_a);
-    for (uint16_t idx = a;; idx = b)
+    embed_u16 a = open_pcb(work_a);
+    embed_u16 b = open_pcb(work_a);
+    for (embed_u16 idx = a;; idx = b)
     {
         IO(work_a)->bind_args.index = idx;
         IO(work_a)->bind_args.ip = g_local;
@@ -1113,7 +1114,7 @@ void test_the_same_pair_of_sockets_twice_is_busy(void)
 void test_a_rebind_of_the_same_tcb_repeats(void)
 {
     TcpPcb.clear(work_a);
-    uint16_t idx = open_pcb(work_a);
+    embed_u16 idx = open_pcb(work_a);
     for (int i = 0; i < 2; i++)
     {
         IO(work_a)->bind_args.index = idx;
@@ -1132,7 +1133,7 @@ void test_a_rebind_of_the_same_tcb_repeats(void)
 void test_the_local_socket_is_fixed_once_the_connection_left_closed(void)
 {
     TcpPcb.clear(work_a);
-    uint16_t idx = open_pcb(work_a);
+    embed_u16 idx = open_pcb(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, put_state(work_a, idx, IDEMIP_TCP_STATE_SYN_SENT));
 
     IO(work_a)->bind_args.index = idx;
@@ -1153,7 +1154,7 @@ void test_the_local_socket_is_fixed_once_the_connection_left_closed(void)
 void test_connect_refuses_an_unspecified_remote_socket(void)
 {
     TcpPcb.clear(work_a);
-    uint16_t idx = open_pcb(work_a);
+    embed_u16 idx = open_pcb(work_a);
     IO(work_a)->connect_args.index = idx;
     IO(work_a)->connect_args.ip = g_remote;
     IO(work_a)->connect_args.port = IDEMIP_TCP_PCB_PORT_ANY;
@@ -1173,15 +1174,15 @@ void test_connect_refuses_an_invalid_remote_ip_address(void)
     // below is the one that runs here.
     TEST_PASS();
 #else
-    static const uint8_t all_hosts[IDEMIP_TCP_PCB_ADDR_BYTES] = {224u, 0u, 0u, 1u};     // class D
-    static const uint8_t limited[IDEMIP_TCP_PCB_ADDR_BYTES] = {255u, 255u, 255u, 255u}; // sec 3.2.1.3 (c)
-    static const uint8_t unspec4[IDEMIP_TCP_PCB_ADDR_BYTES] = {0u, 0u, 0u, 0u};
-    static const uint8_t *const bad4[3] = {all_hosts, limited, unspec4};
+    static const embed_u8 all_hosts[IDEMIP_TCP_PCB_ADDR_BYTES] = {224u, 0u, 0u, 1u};     // class D
+    static const embed_u8 limited[IDEMIP_TCP_PCB_ADDR_BYTES] = {255u, 255u, 255u, 255u}; // sec 3.2.1.3 (c)
+    static const embed_u8 unspec4[IDEMIP_TCP_PCB_ADDR_BYTES] = {0u, 0u, 0u, 0u};
+    static const embed_u8 *const bad4[3] = {all_hosts, limited, unspec4};
 
-    for (size_t i = 0; i < 3u; i++)
+    for (embed_word i = 0; i < 3u; i++)
     {
         TcpPcb.clear(work_a);
-        uint16_t idx = open_pcb(work_a);
+        embed_u16 idx = open_pcb(work_a);
         IO(work_a)->connect_args.index = idx;
         IO(work_a)->connect_args.ip = bad4[i];
         IO(work_a)->connect_args.port = 80u;
@@ -1191,7 +1192,7 @@ void test_connect_refuses_an_invalid_remote_ip_address(void)
 
     // A unicast remote address at the same port is what MUST-46 leaves alone.
     TcpPcb.clear(work_a);
-    uint16_t ok = open_pcb(work_a);
+    embed_u16 ok = open_pcb(work_a);
     IO(work_a)->connect_args.index = ok;
     IO(work_a)->connect_args.ip = g_remote;
     IO(work_a)->connect_args.port = 80u;
@@ -1207,14 +1208,14 @@ void test_connect_refuses_an_invalid_remote_ipv6_address(void)
     // No IPv6 layer, so no v6 TCB to open and no such address to refuse.
     TEST_PASS();
 #else
-    static const uint8_t all_nodes[IDEMIP_TCP_PCB_ADDR_BYTES] = {0xFFu, 0x02u, 0u, 0u, 0u, 0u, 0u, 0u,
-                                                                 0u,    0u,    0u, 0u, 0u, 0u, 0u, 1u};
-    static const uint8_t unspec6[IDEMIP_TCP_PCB_ADDR_BYTES] = {0u};
-    static const uint8_t global6[IDEMIP_TCP_PCB_ADDR_BYTES] = {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 0u, 0u, 0u,
-                                                               0u,    0u,    0u,    0u,    0u, 0u, 0u, 1u};
-    static const uint8_t *const bad6[2] = {all_nodes, unspec6};
+    static const embed_u8 all_nodes[IDEMIP_TCP_PCB_ADDR_BYTES] = {0xFFu, 0x02u, 0u, 0u, 0u, 0u, 0u, 0u,
+                                                                  0u,    0u,    0u, 0u, 0u, 0u, 0u, 1u};
+    static const embed_u8 unspec6[IDEMIP_TCP_PCB_ADDR_BYTES] = {0u};
+    static const embed_u8 global6[IDEMIP_TCP_PCB_ADDR_BYTES] = {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 0u, 0u, 0u,
+                                                                0u,    0u,    0u,    0u,    0u, 0u, 0u, 1u};
+    static const embed_u8 *const bad6[2] = {all_nodes, unspec6};
 
-    for (size_t i = 0; i < 2u; i++)
+    for (embed_word i = 0; i < 2u; i++)
     {
         TcpPcb.clear(work_a);
         IO(work_a)->open_args.ip_version = 6u;
@@ -1244,8 +1245,8 @@ void test_connect_refuses_an_invalid_remote_ipv6_address(void)
 void test_a_four_tuple_another_open_tcb_holds_is_busy(void)
 {
     TcpPcb.clear(work_a);
-    uint16_t a = open_pcb(work_a);
-    uint16_t b = open_pcb(work_a);
+    embed_u16 a = open_pcb(work_a);
+    embed_u16 b = open_pcb(work_a);
 
     // Both are left on the unbound local socket, so the pair the connect completes is the same one.
     IO(work_a)->connect_args.index = a;
@@ -1271,7 +1272,7 @@ void test_a_four_tuple_another_open_tcb_holds_is_busy(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
 
     // A different remote port is a different pair, so it is not refused.
-    uint16_t c = open_pcb(work_a);
+    embed_u16 c = open_pcb(work_a);
     IO(work_a)->connect_args.index = c;
     IO(work_a)->connect_args.ip = g_remote;
     IO(work_a)->connect_args.port = 443u;
@@ -1286,7 +1287,7 @@ void test_a_four_tuple_another_open_tcb_holds_is_busy(void)
 void test_a_store_and_a_load_round_trip_every_variable(void)
 {
     TcpPcb.clear(work_a);
-    uint16_t idx = open_pcb(work_a);
+    embed_u16 idx = open_pcb(work_a);
 
     IO(work_a)->pcb_args.index = idx;
     TcpPcb.load(work_a);
@@ -1348,12 +1349,12 @@ void test_a_store_and_a_load_round_trip_every_variable(void)
 void test_a_store_and_a_load_round_trip_every_octet_of_the_control_state(void)
 {
     TcpPcbCtl want;
-    for (size_t i = 0; i < sizeof want; i++)
+    for (embed_word i = 0; i < EMBED_SIZEOF(want); i++)
     {
-        ((uint8_t *)&want)[i] = (uint8_t)(0xA5u ^ (uint8_t)i); // distinct per octet, so a swap shows
+        ((embed_u8 *)&want)[i] = (embed_u8)(0xA5u ^ (embed_u8)i); // distinct per octet, so a swap shows
     }
     TcpPcb.clear(work_a);
-    uint16_t idx = open_pcb(work_a);
+    embed_u16 idx = open_pcb(work_a);
     IO(work_a)->pcb_args.index = idx;
     TcpPcb.load(work_a);
     IO(work_a)->ctl = want;
@@ -1365,7 +1366,7 @@ void test_a_store_and_a_load_round_trip_every_octet_of_the_control_state(void)
     IO(work_a)->pcb_args.index = idx;
     TcpPcb.load(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    TEST_ASSERT_EQUAL_MEMORY_MESSAGE(&want, &IO(work_a)->ctl, sizeof want,
+    TEST_ASSERT_EQUAL_MEMORY_MESSAGE(&want, &IO(work_a)->ctl, EMBED_SIZEOF(want),
                                      "an octet of the control state did not survive a store and a load");
 }
 
@@ -1376,13 +1377,13 @@ void test_a_store_and_a_load_round_trip_every_octet_of_the_control_state(void)
 void test_opt_sets_the_diffserv_field_and_the_r2_thresholds(void)
 {
     TcpPcb.clear(work_a);
-    uint16_t idx = open_pcb(work_a);
+    embed_u16 idx = open_pcb(work_a);
 
     // An open leaves R2 at the two bounds sec 3.8.3 asks for, and the Diffserv field at zero.
     IO(work_a)->pcb_args.index = idx;
     TcpPcb.load(work_a);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_MAXRTX, IO(work_a)->ctl.r2);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_SYNMAXRTX, IO(work_a)->ctl.r2_syn);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_TCP_MAXRTX, IO(work_a)->ctl.r2);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_TCP_SYNMAXRTX, IO(work_a)->ctl.r2_syn);
     TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->info.tos);
 
     IO(work_a)->opt_args.index = idx;
@@ -1399,7 +1400,7 @@ void test_opt_sets_the_diffserv_field_and_the_r2_thresholds(void)
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(0xB8u, IO(work_a)->info.tos, "MUST-48's Diffserv field is settable");
     // SHLD-21: the application can change it while the connection is open.
     static const IdemIpTcpState steps[] = {IDEMIP_TCP_STATE_SYN_SENT, IDEMIP_TCP_STATE_ESTABLISHED};
-    for (size_t i = 0u; i < sizeof steps / sizeof steps[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(steps) / EMBED_SIZEOF(steps[0]); i++)
     {
         IO(work_a)->state = steps[i];
         TcpPcb.store(work_a);
@@ -1427,22 +1428,22 @@ void test_opt_sets_the_diffserv_field_and_the_r2_thresholds(void)
 
     // Clause (c) puts R2 above R1, so an R2 from 1 to R1 is refused, for data and for the SYN.
     IO(work_a)->opt_args.index = idx;
-    IO(work_a)->opt_args.r2 = (uint8_t)IDEMIP_TCP_R1;
+    IO(work_a)->opt_args.r2 = (embed_u8)IDEMIP_TCP_R1;
     TcpPcb.opt(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IO(work_a)->status, "an R2 at R1 was taken");
     IO(work_a)->opt_args.r2 = 0u;
     IO(work_a)->opt_args.r2_syn = 1u;
     TcpPcb.opt(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IO(work_a)->status, "a SYN R2 below R1 was taken");
-    IO(work_a)->opt_args.r2 = (uint8_t)(IDEMIP_TCP_R1 + 1u);
-    IO(work_a)->opt_args.r2_syn = (uint8_t)(IDEMIP_TCP_R1 + 1u);
+    IO(work_a)->opt_args.r2 = (embed_u8)(IDEMIP_TCP_R1 + 1u);
+    IO(work_a)->opt_args.r2_syn = (embed_u8)(IDEMIP_TCP_R1 + 1u);
     TcpPcb.opt(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     IO(work_a)->opt_args.r2 = 0u;
     IO(work_a)->opt_args.r2_syn = 0u;
 
     // An index that names no open TCB is ERR.
-    IO(work_a)->opt_args.index = (uint16_t)IDEMIP_TCP_PCBS;
+    IO(work_a)->opt_args.index = (embed_u16)IDEMIP_TCP_PCBS;
     TcpPcb.opt(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
 }
@@ -1455,10 +1456,10 @@ void test_opt_sets_the_diffserv_field_and_the_r2_thresholds(void)
 void test_an_open_delays_the_acknowledgment_and_opt_turns_the_delay_off_and_on(void)
 {
     TcpPcb.clear(work_a);
-    const uint16_t idx = open_pcb(work_a);
+    const embed_u16 idx = open_pcb(work_a);
     IO(work_a)->pcb_args.index = idx;
     TcpPcb.load(work_a);
-    TEST_ASSERT_EQUAL_UINT16_MESSAGE((uint16_t)IDEMIP_TCP_DELACK_MS, IO(work_a)->ctl.delack_ms,
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE((embed_u16)IDEMIP_TCP_DELACK_MS, IO(work_a)->ctl.delack_ms,
                                      "an open TCB has no delayed ACK");
 
     IO(work_a)->opt_args = (TcpPcbOptArgs){0};
@@ -1475,7 +1476,7 @@ void test_an_open_delays_the_acknowledgment_and_opt_turns_the_delay_off_and_on(v
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     IO(work_a)->pcb_args.index = idx;
     TcpPcb.load(work_a);
-    TEST_ASSERT_EQUAL_UINT16((uint16_t)IDEMIP_TCP_DELACK_MS, IO(work_a)->ctl.delack_ms);
+    TEST_ASSERT_EQUAL_UINT16((embed_u16)IDEMIP_TCP_DELACK_MS, IO(work_a)->ctl.delack_ms);
 }
 
 // RFC 3168 sec 6.1.1: "Before a TCP connection can use ECN, Host A sends an ECN-setup SYN packet".
@@ -1483,7 +1484,7 @@ void test_an_open_delays_the_acknowledgment_and_opt_turns_the_delay_off_and_on(v
 void test_an_open_does_not_use_ecn_and_opt_turns_it_on_and_off(void)
 {
     TcpPcb.clear(work_a);
-    const uint16_t idx = open_pcb(work_a);
+    const embed_u16 idx = open_pcb(work_a);
     IO(work_a)->pcb_args.index = idx;
     TcpPcb.load(work_a);
     TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_ECN_SETUP) == 0u);
@@ -1508,13 +1509,13 @@ void test_an_open_does_not_use_ecn_and_opt_turns_it_on_and_off(void)
 void test_opt_turns_keep_alives_on_with_the_defaults_or_the_given_values_and_off_again(void)
 {
     TcpPcb.clear(work_a);
-    const uint16_t idx = open_pcb(work_a);
+    const embed_u16 idx = open_pcb(work_a);
 
     // An open leaves keep-alives off: MUST-25.
     IO(work_a)->pcb_args.index = idx;
     TcpPcb.load(work_a);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, IO(work_a)->ctl.keep_idle_ms, "an open TCB has keep-alives on");
-    TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_TCP_TIMER_OFF, IO(work_a)->ctl.keep_deadline);
+    TEST_ASSERT_EQUAL_UINT32((embed_u32)IDEMIP_TCP_TIMER_OFF, IO(work_a)->ctl.keep_deadline);
 
     // On, with every value left at zero: the defaults, two hours first.
     IO(work_a)->opt_args = (TcpPcbOptArgs){0};
@@ -1525,8 +1526,8 @@ void test_opt_turns_keep_alives_on_with_the_defaults_or_the_given_values_and_off
     IO(work_a)->pcb_args.index = idx;
     TcpPcb.load(work_a);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(7200000u, IO(work_a)->ctl.keep_idle_ms, "MUST-28's two hours");
-    TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_TCP_KEEP_INTVL_MS, IO(work_a)->ctl.keep_intvl_ms);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_KEEP_CNT, IO(work_a)->ctl.keep_cnt);
+    TEST_ASSERT_EQUAL_UINT32((embed_u32)IDEMIP_TCP_KEEP_INTVL_MS, IO(work_a)->ctl.keep_intvl_ms);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_TCP_KEEP_CNT, IO(work_a)->ctl.keep_cnt);
 
     // On, with the values the application gives: MUST-27.
     IO(work_a)->opt_args.keep_idle_ms = 60000u;
@@ -1565,7 +1566,7 @@ void test_opt_turns_keep_alives_on_with_the_defaults_or_the_given_values_and_off
     TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->ctl.keep_intvl_ms);
     TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->ctl.keep_cnt);
     TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->ctl.keep_cnt_sent);
-    TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_TCP_TIMER_OFF, IO(work_a)->ctl.keep_deadline);
+    TEST_ASSERT_EQUAL_UINT32((embed_u32)IDEMIP_TCP_TIMER_OFF, IO(work_a)->ctl.keep_deadline);
 }
 
 // RFC 9293 sec 3.8.3 MUST-23: "R2 for a SYN segment MUST be set large enough to provide
@@ -1578,32 +1579,32 @@ void test_the_default_syn_r2_carries_three_minutes_of_retransmission(void)
     IO(work_a)->pcb_args.index = open_pcb(work_a);
     TcpPcb.load(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    const uint8_t r2_syn = IO(work_a)->ctl.r2_syn;
-    const uint8_t r2 = IO(work_a)->ctl.r2;
+    const embed_u8 r2_syn = IO(work_a)->ctl.r2_syn;
+    const embed_u8 r2 = IO(work_a)->ctl.r2;
 
-    uint32_t rto = (uint32_t)IDEMIP_TCP_RTO_INIT_MS;
-    uint32_t at = 0u;
-    for (uint8_t n = 0u; n < r2_syn; n++)
+    embed_u32 rto = (embed_u32)IDEMIP_TCP_RTO_INIT_MS;
+    embed_u32 at = 0u;
+    for (embed_u8 n = 0u; n < r2_syn; n++)
     {
         at += rto;
         rto <<= 1;
-        if (rto > (uint32_t)IDEMIP_TCP_RTO_MAX_MS)
+        if (rto > (embed_u32)IDEMIP_TCP_RTO_MAX_MS)
         {
-            rto = (uint32_t)IDEMIP_TCP_RTO_MAX_MS;
+            rto = (embed_u32)IDEMIP_TCP_RTO_MAX_MS;
         }
     }
     TEST_ASSERT_TRUE_MESSAGE(at >= 180000u, "MUST-23 wants at least 3 minutes before the SYN is given up on");
 
     // sec 3.8.3 SHLD-11: "The value of R2 SHOULD correspond to at least 100 seconds."
-    rto = (uint32_t)IDEMIP_TCP_RTO_INIT_MS;
+    rto = (embed_u32)IDEMIP_TCP_RTO_INIT_MS;
     at = 0u;
-    for (uint8_t n = 0u; n < r2; n++)
+    for (embed_u8 n = 0u; n < r2; n++)
     {
         at += rto;
         rto <<= 1;
-        if (rto > (uint32_t)IDEMIP_TCP_RTO_MAX_MS)
+        if (rto > (embed_u32)IDEMIP_TCP_RTO_MAX_MS)
         {
-            rto = (uint32_t)IDEMIP_TCP_RTO_MAX_MS;
+            rto = (embed_u32)IDEMIP_TCP_RTO_MAX_MS;
         }
     }
     TEST_ASSERT_TRUE_MESSAGE(at >= 100000u, "SHLD-11 wants R2 to correspond to at least 100 seconds");
@@ -1614,8 +1615,8 @@ void test_the_default_syn_r2_carries_three_minutes_of_retransmission(void)
 void test_the_send_window_carries_a_shifted_window_field(void)
 {
     TcpPcb.clear(work_a);
-    uint16_t idx = open_pcb(work_a);
-    uint32_t shifted = (uint32_t)0xFFFFu << IDEMIP_TCP_WS_MAX;
+    embed_u16 idx = open_pcb(work_a);
+    embed_u32 shifted = (embed_u32)0xFFFFu << IDEMIP_TCP_WS_MAX;
     IO(work_a)->pcb_args.index = idx;
     TcpPcb.load(work_a);
     IO(work_a)->vars.snd_wnd = shifted;
@@ -1633,7 +1634,7 @@ void test_the_send_window_carries_a_shifted_window_field(void)
 void test_an_unnamed_state_is_refused_on_an_open_tcb(void)
 {
     TcpPcb.clear(work_a);
-    uint16_t idx = open_pcb(work_a);
+    embed_u16 idx = open_pcb(work_a);
     IO(work_a)->pcb_args.index = idx;
     IO(work_a)->state = (IdemIpTcpState)(IDEMIP_TCP_STATE_TIME_WAIT + 1);
     TcpPcb.store(work_a);
@@ -1670,7 +1671,7 @@ void test_every_transition_matches_the_relation_rfc_9293_states(void)
     {
         for (int to = 0; to < (int)IDEMIP_TCP_STATES; to++)
         {
-            uint16_t idx = reach(work_a, (IdemIpTcpState)from);
+            embed_u16 idx = reach(work_a, (IdemIpTcpState)from);
             IdemIpStatus got = put_state(work_a, idx, (IdemIpTcpState)to);
             char msg[96];
             (void)TEXT_BUILD(msg, TEXT_SPEC(TEXT_LIT("transition "), MMGR_I64, TEXT_LIT(" -> "), MMGR_I64),
@@ -1695,7 +1696,7 @@ void test_a_store_that_leaves_the_state_alone_is_permitted_everywhere(void)
 {
     for (int s = 0; s < (int)IDEMIP_TCP_STATES; s++)
     {
-        uint16_t idx = reach(work_a, (IdemIpTcpState)s);
+        embed_u16 idx = reach(work_a, (IdemIpTcpState)s);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, put_state(work_a, idx, (IdemIpTcpState)s));
     }
 }
@@ -1706,7 +1707,7 @@ void test_a_store_that_leaves_the_state_alone_is_permitted_everywhere(void)
 void test_the_three_way_handshake_of_figure_6_from_the_active_side(void)
 {
     TcpPcb.clear(work_a);
-    uint16_t idx = open_pcb(work_a);
+    embed_u16 idx = open_pcb(work_a);
 
     // Line 2: sec 3.10.1 "Set SND.UNA to ISS, SND.NXT to ISS+1, enter SYN-SENT state".
     IO(work_a)->pcb_args.index = idx;
@@ -1747,7 +1748,7 @@ void test_the_three_way_handshake_of_figure_6_from_the_active_side(void)
 void test_the_three_way_handshake_of_figure_6_from_the_passive_side(void)
 {
     TcpPcb.clear(work_a);
-    uint16_t idx = open_pcb(work_a);
+    embed_u16 idx = open_pcb(work_a);
 
     IO(work_a)->pcb_args.index = idx;
     TcpPcb.load(work_a);
@@ -1789,7 +1790,7 @@ void test_the_three_way_handshake_of_figure_6_from_the_passive_side(void)
 void test_the_simultaneous_open_of_figure_7(void)
 {
     TcpPcb.clear(work_a);
-    uint16_t idx = open_pcb(work_a);
+    embed_u16 idx = open_pcb(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, put_state(work_a, idx, IDEMIP_TCP_STATE_SYN_SENT));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, put_state(work_a, idx, IDEMIP_TCP_STATE_SYN_RECEIVED));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, put_state(work_a, idx, IDEMIP_TCP_STATE_ESTABLISHED));
@@ -1800,7 +1801,7 @@ void test_the_simultaneous_open_of_figure_7(void)
 void test_the_old_duplicate_syn_recovery_of_figure_8(void)
 {
     TcpPcb.clear(work_a);
-    uint16_t idx = open_pcb(work_a);
+    embed_u16 idx = open_pcb(work_a);
     IO(work_a)->pcb_args.index = idx;
     TcpPcb.load(work_a);
     IO(work_a)->vars.irs = 90u;
@@ -1820,7 +1821,7 @@ void test_the_old_duplicate_syn_recovery_of_figure_8(void)
 void test_the_normal_close_of_figure_12_from_the_closing_side(void)
 {
     TcpPcb.clear(work_a);
-    uint16_t idx = open_pcb(work_a);
+    embed_u16 idx = open_pcb(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, put_state(work_a, idx, IDEMIP_TCP_STATE_SYN_SENT));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, put_state(work_a, idx, IDEMIP_TCP_STATE_ESTABLISHED));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, put_state(work_a, idx, IDEMIP_TCP_STATE_FIN_WAIT_1));
@@ -1839,7 +1840,7 @@ void test_the_normal_close_of_figure_12_from_the_closing_side(void)
 void test_the_normal_close_of_figure_12_from_the_closed_upon_side(void)
 {
     TcpPcb.clear(work_a);
-    uint16_t idx = open_pcb(work_a);
+    embed_u16 idx = open_pcb(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, put_state(work_a, idx, IDEMIP_TCP_STATE_SYN_RECEIVED));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, put_state(work_a, idx, IDEMIP_TCP_STATE_ESTABLISHED));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, put_state(work_a, idx, IDEMIP_TCP_STATE_CLOSE_WAIT));
@@ -1852,7 +1853,7 @@ void test_the_normal_close_of_figure_12_from_the_closed_upon_side(void)
 void test_the_simultaneous_close_of_figure_13(void)
 {
     TcpPcb.clear(work_a);
-    uint16_t idx = open_pcb(work_a);
+    embed_u16 idx = open_pcb(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, put_state(work_a, idx, IDEMIP_TCP_STATE_SYN_SENT));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, put_state(work_a, idx, IDEMIP_TCP_STATE_ESTABLISHED));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, put_state(work_a, idx, IDEMIP_TCP_STATE_FIN_WAIT_1));
@@ -1864,7 +1865,7 @@ void test_the_simultaneous_close_of_figure_13(void)
 // received and the local FIN is also acknowledged." sec 3.10.7.4 eighth states it.
 void test_figure_5_note_2_reaches_time_wait_straight_from_fin_wait_1(void)
 {
-    uint16_t idx = reach(work_a, IDEMIP_TCP_STATE_FIN_WAIT_1);
+    embed_u16 idx = reach(work_a, IDEMIP_TCP_STATE_FIN_WAIT_1);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, put_state(work_a, idx, IDEMIP_TCP_STATE_TIME_WAIT));
 }
 
@@ -1878,9 +1879,9 @@ void test_issuing_a_reset_reaches_time_wait_from_every_state_that_has_a_peer(voi
         IDEMIP_TCP_STATE_FIN_WAIT_1, IDEMIP_TCP_STATE_FIN_WAIT_2,   IDEMIP_TCP_STATE_CLOSE_WAIT,
         IDEMIP_TCP_STATE_CLOSING,    IDEMIP_TCP_STATE_LAST_ACK,     IDEMIP_TCP_STATE_TIME_WAIT,
     };
-    for (size_t i = 0; i < sizeof from / sizeof from[0]; i++)
+    for (embed_word i = 0; i < EMBED_SIZEOF(from) / EMBED_SIZEOF(from[0]); i++)
     {
-        uint16_t idx = reach(work_a, from[i]);
+        embed_u16 idx = reach(work_a, from[i]);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, put_state(work_a, idx, IDEMIP_TCP_STATE_TIME_WAIT));
     }
 }
@@ -1889,7 +1890,7 @@ void test_issuing_a_reset_reaches_time_wait_from_every_state_that_has_a_peer(voi
 // state", and group 2 keeps LISTEN in "the same state", so neither reaches TIME-WAIT.
 void test_a_reset_from_closed_or_listen_does_not_reach_time_wait(void)
 {
-    uint16_t idx = reach(work_a, IDEMIP_TCP_STATE_CLOSED);
+    embed_u16 idx = reach(work_a, IDEMIP_TCP_STATE_CLOSED);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, put_state(work_a, idx, IDEMIP_TCP_STATE_TIME_WAIT));
     idx = reach(work_a, IDEMIP_TCP_STATE_LISTEN);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, put_state(work_a, idx, IDEMIP_TCP_STATE_TIME_WAIT));
@@ -1903,7 +1904,7 @@ void test_time_wait_leaves_only_for_closed(void)
 {
     for (int to = 0; to < (int)IDEMIP_TCP_STATES; to++)
     {
-        uint16_t idx = reach(work_a, IDEMIP_TCP_STATE_TIME_WAIT);
+        embed_u16 idx = reach(work_a, IDEMIP_TCP_STATE_TIME_WAIT);
         IdemIpStatus got = put_state(work_a, idx, (IdemIpTcpState)to);
         if (to == IDEMIP_TCP_STATE_TIME_WAIT || to == IDEMIP_TCP_STATE_CLOSED)
         {
@@ -1924,7 +1925,7 @@ void test_only_syn_received_returns_to_listen(void)
 {
     for (int from = 0; from < (int)IDEMIP_TCP_STATES; from++)
     {
-        uint16_t idx = reach(work_a, (IdemIpTcpState)from);
+        embed_u16 idx = reach(work_a, (IdemIpTcpState)from);
         IdemIpStatus got = put_state(work_a, idx, IDEMIP_TCP_STATE_LISTEN);
         if (from == IDEMIP_TCP_STATE_SYN_RECEIVED || from == IDEMIP_TCP_STATE_LISTEN || from == IDEMIP_TCP_STATE_CLOSED)
         {
@@ -1943,7 +1944,7 @@ void test_abort_reaches_closed_from_every_state(void)
 {
     for (int from = 0; from < (int)IDEMIP_TCP_STATES; from++)
     {
-        uint16_t idx = reach(work_a, (IdemIpTcpState)from);
+        embed_u16 idx = reach(work_a, (IdemIpTcpState)from);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, put_state(work_a, idx, IDEMIP_TCP_STATE_CLOSED));
         idx = reach(work_a, (IdemIpTcpState)from);
         IO(work_a)->pcb_args.index = idx;
@@ -1959,7 +1960,7 @@ void test_abort_reaches_closed_from_every_state(void)
 void test_find_matches_the_swapped_four_tuple_of_a_segment(void)
 {
     TcpPcb.clear(work_a);
-    uint16_t idx = open_pcb(work_a);
+    embed_u16 idx = open_pcb(work_a);
     IO(work_a)->bind_args.index = idx;
     IO(work_a)->bind_args.ip = g_local;
     IO(work_a)->bind_args.port = 1025u;
@@ -2006,7 +2007,7 @@ void test_find_matches_the_swapped_four_tuple_of_a_segment(void)
 void test_find_honors_the_interface_a_connection_is_pinned_to(void)
 {
     TcpPcb.clear(work_a);
-    uint16_t idx = open_pcb(work_a);
+    embed_u16 idx = open_pcb(work_a);
     IO(work_a)->bind_args.index = idx;
     IO(work_a)->bind_args.ip = g_local;
     IO(work_a)->bind_args.port = 1025u;
@@ -2043,7 +2044,7 @@ void test_a_connection_has_the_pin_of_its_listener(void)
                                                  .ip_version = G_IP_VERSION};
     TcpPcb.listen(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    const uint16_t listener = IO(work_a)->index;
+    const embed_u16 listener = IO(work_a)->index;
     IO(work_a)->find_args = (TcpPcbFindArgs){.local_ip = g_local,
                                              .remote_ip = g_remote,
                                              .local_port = 443u,
@@ -2056,7 +2057,7 @@ void test_a_connection_has_the_pin_of_its_listener(void)
     TcpPcb.find_listener(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
 
-    const uint16_t idx = open_pcb(work_a);
+    const embed_u16 idx = open_pcb(work_a);
     IO(work_a)->accept_args.index = idx;
     IO(work_a)->accept_args.listener = listener;
     TcpPcb.accept(work_a);
@@ -2098,7 +2099,7 @@ void test_listen_creates_a_record_in_the_listen_state(void)
     IO(work_a)->listen_args.ip_version = G_IP_VERSION;
     TcpPcb.listen(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    uint16_t l = IO(work_a)->index;
+    embed_u16 l = IO(work_a)->index;
     TEST_ASSERT_NOT_EQUAL_UINT16(IDEMIP_TCP_PCB_NONE, l);
 
     IO(work_a)->find_args.local_ip = g_local;
@@ -2213,7 +2214,7 @@ void test_a_second_passive_open_on_one_socket_is_busy(void)
     IO(work_a)->listen_args.ip_version = G_IP_VERSION;
     TcpPcb.listen(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    uint16_t first = IO(work_a)->index;
+    embed_u16 first = IO(work_a)->index;
     TcpPcb.listen(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IO(work_a)->status);
 
@@ -2233,10 +2234,10 @@ void test_a_second_passive_open_on_one_socket_is_busy(void)
 void test_a_full_listener_table_is_busy(void)
 {
     TcpPcb.clear(work_a);
-    for (uint16_t i = 0u; i < IDEMIP_TCP_LISTEN_PCBS; i++)
+    for (embed_u16 i = 0u; i < IDEMIP_TCP_LISTEN_PCBS; i++)
     {
         IO(work_a)->listen_args.ip = g_local;
-        IO(work_a)->listen_args.port = (uint16_t)(1000u + i);
+        IO(work_a)->listen_args.port = (embed_u16)(1000u + i);
         IO(work_a)->listen_args.backlog = 1u;
         IO(work_a)->listen_args.rcv_wnd = IDEMIP_TCP_WND;
         IO(work_a)->listen_args.ip_version = G_IP_VERSION;
@@ -2254,7 +2255,7 @@ void test_a_full_listener_table_is_busy(void)
 // bound to the destination is preferred over it.
 void test_a_bound_listener_is_matched_before_an_unspecified_one(void)
 {
-    static const uint8_t any[IDEMIP_TCP_PCB_ADDR_BYTES] = {0};
+    static const embed_u8 any[IDEMIP_TCP_PCB_ADDR_BYTES] = {0};
     TcpPcb.clear(work_a);
 
     IO(work_a)->listen_args.ip = any;
@@ -2264,7 +2265,7 @@ void test_a_bound_listener_is_matched_before_an_unspecified_one(void)
     IO(work_a)->listen_args.ip_version = G_IP_VERSION;
     TcpPcb.listen(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    uint16_t wild = IO(work_a)->index;
+    embed_u16 wild = IO(work_a)->index;
 
     IO(work_a)->find_args.local_ip = g_local;
     IO(work_a)->find_args.local_port = 80u;
@@ -2278,7 +2279,7 @@ void test_a_bound_listener_is_matched_before_an_unspecified_one(void)
     IO(work_a)->listen_args.ip_version = G_IP_VERSION;
     TcpPcb.listen(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    uint16_t bound = IO(work_a)->index;
+    embed_u16 bound = IO(work_a)->index;
     TEST_ASSERT_TRUE(bound != wild);
 
     IO(work_a)->find_args.local_ip = g_local;
@@ -2301,11 +2302,11 @@ void test_a_bound_listener_is_matched_before_an_unspecified_one(void)
 // in the order they were handed over, and a seg_load walks the queue by its next field.
 void test_the_send_queue_keeps_the_order_segments_were_queued_in(void)
 {
-    static const uint8_t data[8] = {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u};
+    static const embed_u8 data[8] = {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u};
     TcpPcb.clear(work_a);
-    uint16_t pcb = open_pcb(work_a);
-    uint16_t got[3];
-    const uint32_t seq[3] = {101u, 601u, 1101u};
+    embed_u16 pcb = open_pcb(work_a);
+    embed_u16 got[3];
+    const embed_u32 seq[3] = {101u, 601u, 1101u};
     for (int i = 0; i < 3; i++)
     {
         IO(work_a)->seg_args.pcb = pcb;
@@ -2324,7 +2325,7 @@ void test_the_send_queue_keeps_the_order_segments_were_queued_in(void)
     TEST_ASSERT_EQUAL_UINT16(got[0], IO(work_a)->info.unsent);
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_TCP_PCB_NONE, IO(work_a)->info.unacked);
 
-    uint16_t at = got[0];
+    embed_u16 at = got[0];
     for (int i = 0; i < 3; i++)
     {
         IO(work_a)->seg_args.index = at;
@@ -2344,12 +2345,12 @@ void test_the_send_queue_keeps_the_order_segments_were_queued_in(void)
 // and a segment with none must not. Neither mistake becomes valid on a retry.
 void test_a_segment_with_octets_must_name_them(void)
 {
-    static const uint8_t data[4] = {1u, 2u, 3u, 4u};
+    static const embed_u8 data[4] = {1u, 2u, 3u, 4u};
     TcpPcb.clear(work_a);
-    uint16_t pcb = open_pcb(work_a);
+    embed_u16 pcb = open_pcb(work_a);
 
     IO(work_a)->seg_args.pcb = pcb;
-    IO(work_a)->seg_args.data = NULL;
+    IO(work_a)->seg_args.data = EMBED_NULL;
     IO(work_a)->seg_args.len = 4u;
     TcpPcb.seg_alloc(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
@@ -2360,7 +2361,7 @@ void test_a_segment_with_octets_must_name_them(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
 
     // RFC 9293 sec 3.1: a segment that carries only control bits carries no data.
-    IO(work_a)->seg_args.data = NULL;
+    IO(work_a)->seg_args.data = EMBED_NULL;
     IO(work_a)->seg_args.len = 0u;
     IO(work_a)->seg_args.flags = IDEMIP_TCP_SYN;
     TcpPcb.seg_alloc(work_a);
@@ -2372,12 +2373,12 @@ void test_a_segment_with_octets_must_name_them(void)
 void test_a_full_segment_table_is_busy_and_a_free_makes_the_same_call_succeed(void)
 {
     TcpPcb.clear(work_a);
-    uint16_t pcb = open_pcb(work_a);
-    uint16_t first = IDEMIP_TCP_PCB_NONE;
-    for (uint16_t i = 0u; i < IDEMIP_TCP_SEGS; i++)
+    embed_u16 pcb = open_pcb(work_a);
+    embed_u16 first = IDEMIP_TCP_PCB_NONE;
+    for (embed_u16 i = 0u; i < IDEMIP_TCP_SEGS; i++)
     {
         IO(work_a)->seg_args.pcb = pcb;
-        IO(work_a)->seg_args.data = NULL;
+        IO(work_a)->seg_args.data = EMBED_NULL;
         IO(work_a)->seg_args.len = 0u;
         IO(work_a)->seg_args.seq = i;
         TcpPcb.seg_alloc(work_a);
@@ -2395,7 +2396,7 @@ void test_a_full_segment_table_is_busy_and_a_free_makes_the_same_call_succeed(vo
     TcpPcb.seg_free(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     IO(work_a)->seg_args.pcb = pcb;
-    IO(work_a)->seg_args.data = NULL;
+    IO(work_a)->seg_args.data = EMBED_NULL;
     IO(work_a)->seg_args.len = 0u;
     TcpPcb.seg_alloc(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
@@ -2407,14 +2408,14 @@ void test_a_full_segment_table_is_busy_and_a_free_makes_the_same_call_succeed(vo
 void test_a_segment_freed_from_the_tail_of_a_longer_queue_leaves_the_rest_linked(void)
 {
     TcpPcb.clear(work_a);
-    uint16_t pcb = open_pcb(work_a);
-    uint16_t got[4];
+    embed_u16 pcb = open_pcb(work_a);
+    embed_u16 got[4];
     for (int i = 0; i < 4; i++)
     {
         IO(work_a)->seg_args.pcb = pcb;
-        IO(work_a)->seg_args.data = NULL;
+        IO(work_a)->seg_args.data = EMBED_NULL;
         IO(work_a)->seg_args.len = 0u;
-        IO(work_a)->seg_args.seq = (uint32_t)(200 + i);
+        IO(work_a)->seg_args.seq = (embed_u32)(200 + i);
         IO(work_a)->seg_args.flags = IDEMIP_TCP_ACK;
         IO(work_a)->seg_args.opts = 0u;
         TcpPcb.seg_alloc(work_a);
@@ -2429,7 +2430,7 @@ void test_a_segment_freed_from_the_tail_of_a_longer_queue_leaves_the_rest_linked
     // The three in front of it are still there, in order, and the queue ends where the fourth was.
     IO(work_a)->pcb_args.index = pcb;
     TcpPcb.load(work_a);
-    uint16_t at = IO(work_a)->info.unsent;
+    embed_u16 at = IO(work_a)->info.unsent;
     for (int i = 0; i < 3; i++)
     {
         TEST_ASSERT_EQUAL_UINT16_MESSAGE(got[i], at, "the queue was cut in front of the freed segment");
@@ -2451,14 +2452,14 @@ void test_a_held_segment_freed_from_the_middle_leaves_the_queue_linked(void)
         TEST_IGNORE_MESSAGE("the build holds fewer segments than the case needs");
     }
     TcpPcb.clear(work_a);
-    uint16_t pcb = open_pcb(work_a);
-    uint16_t got[3];
-    const uint32_t seq[3] = {1000u, 2000u, 3000u};
+    embed_u16 pcb = open_pcb(work_a);
+    embed_u16 got[3];
+    const embed_u32 seq[3] = {1000u, 2000u, 3000u};
     for (int i = 0; i < 3; i++)
     {
         IO(work_a)->oos_args.pcb = pcb;
         IO(work_a)->oos_args.seq = seq[i];
-        IO(work_a)->oos_args.desc = (uint16_t)(40 + i);
+        IO(work_a)->oos_args.desc = (embed_u16)(40 + i);
         IO(work_a)->oos_args.offset = 0u;
         IO(work_a)->oos_args.len = 100u;
         TcpPcb.oos_alloc(work_a);
@@ -2473,7 +2474,7 @@ void test_a_held_segment_freed_from_the_middle_leaves_the_queue_linked(void)
 
     IO(work_a)->pcb_args.index = pcb;
     TcpPcb.load(work_a);
-    uint16_t at = IO(work_a)->info.ooseq;
+    embed_u16 at = IO(work_a)->info.ooseq;
     for (int i = 0; i < 2; i++)
     {
         TEST_ASSERT_EQUAL_UINT16_MESSAGE(got[i], at, "the held queue was cut in front of the entry freed");
@@ -2496,14 +2497,14 @@ void test_a_held_segment_freed_from_the_middle_leaves_the_queue_linked(void)
 void test_a_segment_freed_from_the_middle_leaves_the_queue_linked(void)
 {
     TcpPcb.clear(work_a);
-    uint16_t pcb = open_pcb(work_a);
-    uint16_t got[3];
+    embed_u16 pcb = open_pcb(work_a);
+    embed_u16 got[3];
     for (int i = 0; i < 3; i++)
     {
         IO(work_a)->seg_args.pcb = pcb;
-        IO(work_a)->seg_args.data = NULL;
+        IO(work_a)->seg_args.data = EMBED_NULL;
         IO(work_a)->seg_args.len = 0u;
-        IO(work_a)->seg_args.seq = (uint32_t)(100 + i);
+        IO(work_a)->seg_args.seq = (embed_u32)(100 + i);
         TcpPcb.seg_alloc(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
         got[i] = IO(work_a)->index;
@@ -2531,11 +2532,11 @@ void test_a_segment_freed_from_the_middle_leaves_the_queue_linked(void)
 void test_a_close_frees_every_segment_the_connection_queued(void)
 {
     TcpPcb.clear(work_a);
-    uint16_t pcb = open_pcb(work_a);
-    for (uint16_t i = 0u; i < IDEMIP_TCP_SEGS; i++)
+    embed_u16 pcb = open_pcb(work_a);
+    for (embed_u16 i = 0u; i < IDEMIP_TCP_SEGS; i++)
     {
         IO(work_a)->seg_args.pcb = pcb;
-        IO(work_a)->seg_args.data = NULL;
+        IO(work_a)->seg_args.data = EMBED_NULL;
         IO(work_a)->seg_args.len = 0u;
         IO(work_a)->seg_args.seq = i;
         TcpPcb.seg_alloc(work_a);
@@ -2545,11 +2546,11 @@ void test_a_close_frees_every_segment_the_connection_queued(void)
     TcpPcb.close(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
 
-    uint16_t again = open_pcb(work_a);
-    for (uint16_t i = 0u; i < IDEMIP_TCP_SEGS; i++)
+    embed_u16 again = open_pcb(work_a);
+    for (embed_u16 i = 0u; i < IDEMIP_TCP_SEGS; i++)
     {
         IO(work_a)->seg_args.pcb = again;
-        IO(work_a)->seg_args.data = NULL;
+        IO(work_a)->seg_args.data = EMBED_NULL;
         IO(work_a)->seg_args.len = 0u;
         TcpPcb.seg_alloc(work_a);
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IO(work_a)->status, "a close leaked a send-queue segment");
@@ -2567,7 +2568,7 @@ void test_held_segments_are_linked_in_seg_seq_order(void)
         TEST_IGNORE_MESSAGE("the build holds fewer segments than the case needs");
     }
     TcpPcb.clear(work_a);
-    uint16_t pcb = open_pcb(work_a);
+    embed_u16 pcb = open_pcb(work_a);
     IO(work_a)->pcb_args.index = pcb;
     TcpPcb.load(work_a);
     IO(work_a)->vars.rcv_nxt = 1000u;
@@ -2576,13 +2577,13 @@ void test_held_segments_are_linked_in_seg_seq_order(void)
     TcpPcb.store(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
 
-    const uint32_t arrival[4] = {3000u, 1500u, 4000u, 2000u};
-    const uint32_t sorted[4] = {1500u, 2000u, 3000u, 4000u};
+    const embed_u32 arrival[4] = {3000u, 1500u, 4000u, 2000u};
+    const embed_u32 sorted[4] = {1500u, 2000u, 3000u, 4000u};
     for (int i = 0; i < 4; i++)
     {
         IO(work_a)->oos_args.pcb = pcb;
         IO(work_a)->oos_args.seq = arrival[i];
-        IO(work_a)->oos_args.desc = (uint16_t)i;
+        IO(work_a)->oos_args.desc = (embed_u16)i;
         IO(work_a)->oos_args.offset = 54u;
         IO(work_a)->oos_args.len = 500u;
         TcpPcb.oos_alloc(work_a);
@@ -2591,7 +2592,7 @@ void test_held_segments_are_linked_in_seg_seq_order(void)
 
     IO(work_a)->pcb_args.index = pcb;
     TcpPcb.load(work_a);
-    uint16_t at = IO(work_a)->info.ooseq;
+    embed_u16 at = IO(work_a)->info.ooseq;
     for (int i = 0; i < 4; i++)
     {
         TEST_ASSERT_TRUE_MESSAGE(at < OOSEQ_ENTRIES, "the held queue ended early");
@@ -2618,7 +2619,7 @@ void test_held_segments_order_across_the_sequence_space_wrap(void)
         TEST_IGNORE_MESSAGE("the build holds fewer segments than the case needs");
     }
     TcpPcb.clear(work_a);
-    uint16_t pcb = open_pcb(work_a);
+    embed_u16 pcb = open_pcb(work_a);
     IO(work_a)->pcb_args.index = pcb;
     TcpPcb.load(work_a);
     IO(work_a)->vars.rcv_nxt = 0xFFFFFF00u;
@@ -2627,21 +2628,21 @@ void test_held_segments_order_across_the_sequence_space_wrap(void)
     TcpPcb.store(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
 
-    const uint32_t arrival[3] = {0x00000040u, 0xFFFFFF80u, 0xFFFFFFC0u};
-    const uint32_t sorted[3] = {0xFFFFFF80u, 0xFFFFFFC0u, 0x00000040u};
+    const embed_u32 arrival[3] = {0x00000040u, 0xFFFFFF80u, 0xFFFFFFC0u};
+    const embed_u32 sorted[3] = {0xFFFFFF80u, 0xFFFFFFC0u, 0x00000040u};
     for (int i = 0; i < 3; i++)
     {
         IO(work_a)->oos_args.pcb = pcb;
         IO(work_a)->oos_args.seq = arrival[i];
         IO(work_a)->oos_args.len = 32u;
-        IO(work_a)->oos_args.desc = (uint16_t)i;
+        IO(work_a)->oos_args.desc = (embed_u16)i;
         TcpPcb.oos_alloc(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     }
 
     IO(work_a)->pcb_args.index = pcb;
     TcpPcb.load(work_a);
-    uint16_t at = IO(work_a)->info.ooseq;
+    embed_u16 at = IO(work_a)->info.ooseq;
     for (int i = 0; i < 3; i++)
     {
         IO(work_a)->oos_args.index = at;
@@ -2663,20 +2664,20 @@ void test_the_first_held_octets_of_a_range(void)
     {
         TEST_IGNORE_MESSAGE("the build holds fewer segments than the case needs");
     }
-    static const uint32_t held[3][2] = {{100u, 50u}, {150u, 50u}, {300u, 50u}};
+    static const embed_u32 held[3][2] = {{100u, 50u}, {150u, 50u}, {300u, 50u}};
     static const struct
     {
-        uint32_t seq;
-        uint16_t len;
-        uint32_t dup[2];
-        uint32_t block[2];
+        embed_u32 seq;
+        embed_u16 len;
+        embed_u32 dup[2];
+        embed_u32 block[2];
     } ranges[] = {
         {120u, 60u, {120u, 180u}, {100u, 200u}},  {50u, 100u, {100u, 150u}, {100u, 200u}},
         {190u, 60u, {190u, 200u}, {100u, 200u}},  {50u, 400u, {100u, 200u}, {100u, 200u}},
         {200u, 200u, {300u, 350u}, {300u, 350u}}, {349u, 10u, {349u, 350u}, {300u, 350u}},
     };
     TcpPcb.clear(work_a);
-    const uint16_t pcb = open_pcb(work_a);
+    const embed_u16 pcb = open_pcb(work_a);
     IO(work_a)->oos_args = (TcpPcbOosArgs){.pcb = pcb, .seq = 100u, .len = 10u};
     TcpPcb.oos_overlap(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
@@ -2684,11 +2685,11 @@ void test_the_first_held_octets_of_a_range(void)
     for (unsigned i = 0u; i < 3u; i++)
     {
         // Explicit cast narrows a length of the table.
-        IO(work_a)->oos_args = (TcpPcbOosArgs){.pcb = pcb, .seq = held[i][0], .len = (uint16_t)held[i][1]};
+        IO(work_a)->oos_args = (TcpPcbOosArgs){.pcb = pcb, .seq = held[i][0], .len = (embed_u16)held[i][1]};
         TcpPcb.oos_alloc(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     }
-    for (unsigned i = 0u; i < sizeof ranges / sizeof ranges[0]; i++)
+    for (unsigned i = 0u; i < EMBED_SIZEOF(ranges) / EMBED_SIZEOF(ranges[0]); i++)
     {
         IO(work_a)->oos_args = (TcpPcbOosArgs){.pcb = pcb, .seq = ranges[i].seq, .len = ranges[i].len};
         TcpPcb.oos_overlap(work_a);
@@ -2698,8 +2699,8 @@ void test_the_first_held_octets_of_a_range(void)
         TEST_ASSERT_EQUAL_UINT32(ranges[i].block[0], IO(work_a)->block_left);
         TEST_ASSERT_EQUAL_UINT32(ranges[i].block[1], IO(work_a)->block_right);
     }
-    static const uint32_t apart[] = {50u, 200u, 250u, 350u};
-    for (unsigned i = 0u; i < sizeof apart / sizeof apart[0]; i++)
+    static const embed_u32 apart[] = {50u, 200u, 250u, 350u};
+    for (unsigned i = 0u; i < EMBED_SIZEOF(apart) / EMBED_SIZEOF(apart[0]); i++)
     {
         IO(work_a)->oos_args = (TcpPcbOosArgs){.pcb = pcb, .seq = apart[i], .len = 50u};
         TcpPcb.oos_overlap(work_a);
@@ -2711,7 +2712,7 @@ void test_the_first_held_octets_of_a_range(void)
 // An overlap of no connection is an error, and so is one of a table that no clear made.
 void test_an_overlap_needs_a_connection(void)
 {
-    TcpPcb.oos_overlap(NULL);
+    TcpPcb.oos_overlap(EMBED_NULL);
     TcpPcb.clear(work_a);
     IO(work_a)->oos_args = (TcpPcbOosArgs){.pcb = 0u, .seq = 1u, .len = 1u};
     TcpPcb.oos_overlap(work_a);
@@ -2732,12 +2733,12 @@ void test_an_overlap_needs_a_connection(void)
 void test_one_connection_holds_at_most_the_oos_bound_and_then_is_busy(void)
 {
     TcpPcb.clear(work_a);
-    uint16_t pcb = open_pcb(work_a);
-    uint16_t first = IDEMIP_TCP_PCB_NONE;
-    for (uint16_t i = 0u; i < IDEMIP_TCP_OOSEQ_SEGS; i++)
+    embed_u16 pcb = open_pcb(work_a);
+    embed_u16 first = IDEMIP_TCP_PCB_NONE;
+    for (embed_u16 i = 0u; i < IDEMIP_TCP_OOSEQ_SEGS; i++)
     {
         IO(work_a)->oos_args.pcb = pcb;
-        IO(work_a)->oos_args.seq = (uint32_t)(1000u + (i * 100u));
+        IO(work_a)->oos_args.seq = (embed_u32)(1000u + (i * 100u));
         IO(work_a)->oos_args.len = 100u;
         IO(work_a)->oos_args.desc = i;
         TcpPcb.oos_alloc(work_a);
@@ -2769,12 +2770,12 @@ void test_one_connection_holds_at_most_the_oos_bound_and_then_is_busy(void)
 void test_the_hold_bound_is_per_connection(void)
 {
     TcpPcb.clear(work_a);
-    uint16_t a = open_pcb(work_a);
-    uint16_t b = open_pcb(work_a);
-    for (uint16_t i = 0u; i < IDEMIP_TCP_OOSEQ_SEGS; i++)
+    embed_u16 a = open_pcb(work_a);
+    embed_u16 b = open_pcb(work_a);
+    for (embed_u16 i = 0u; i < IDEMIP_TCP_OOSEQ_SEGS; i++)
     {
         IO(work_a)->oos_args.pcb = a;
-        IO(work_a)->oos_args.seq = (uint32_t)(1000u + (i * 100u));
+        IO(work_a)->oos_args.seq = (embed_u32)(1000u + (i * 100u));
         IO(work_a)->oos_args.len = 100u;
         TcpPcb.oos_alloc(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
@@ -2793,7 +2794,7 @@ void test_the_hold_bound_is_per_connection(void)
 void test_a_held_segment_with_no_octets_is_refused(void)
 {
     TcpPcb.clear(work_a);
-    uint16_t pcb = open_pcb(work_a);
+    embed_u16 pcb = open_pcb(work_a);
     IO(work_a)->oos_args.pcb = pcb;
     IO(work_a)->oos_args.seq = 1000u;
     IO(work_a)->oos_args.len = 0u;
@@ -2807,13 +2808,13 @@ void test_a_held_segment_with_no_octets_is_refused(void)
 void test_a_close_is_busy_while_the_hold_still_names_a_pinned_descriptor(void)
 {
     TcpPcb.clear(work_a);
-    uint16_t pcb = open_pcb(work_a);
-    for (uint16_t i = 0u; i < IDEMIP_TCP_OOSEQ_SEGS; i++)
+    embed_u16 pcb = open_pcb(work_a);
+    for (embed_u16 i = 0u; i < IDEMIP_TCP_OOSEQ_SEGS; i++)
     {
         IO(work_a)->oos_args.pcb = pcb;
-        IO(work_a)->oos_args.seq = (uint32_t)(1000u + (i * 100u));
+        IO(work_a)->oos_args.seq = (embed_u32)(1000u + (i * 100u));
         IO(work_a)->oos_args.len = 100u;
-        IO(work_a)->oos_args.desc = (uint16_t)(i + 1u);
+        IO(work_a)->oos_args.desc = (embed_u16)(i + 1u);
         TcpPcb.oos_alloc(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     }
@@ -2824,14 +2825,14 @@ void test_a_close_is_busy_while_the_hold_still_names_a_pinned_descriptor(void)
     IO(work_a)->pcb_args.index = pcb;
     TcpPcb.load(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IO(work_a)->status, "a BUSY close deleted the TCB anyway");
-    uint16_t at = IO(work_a)->info.ooseq;
-    for (uint16_t i = 0u; i < IDEMIP_TCP_OOSEQ_SEGS; i++)
+    embed_u16 at = IO(work_a)->info.ooseq;
+    for (embed_u16 i = 0u; i < IDEMIP_TCP_OOSEQ_SEGS; i++)
     {
         TEST_ASSERT_TRUE_MESSAGE(at < OOSEQ_ENTRIES, "a BUSY close shortened the hold");
         IO(work_a)->oos_args.index = at;
         TcpPcb.oos_load(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-        TEST_ASSERT_EQUAL_UINT16_MESSAGE((uint16_t)(i + 1u), IO(work_a)->oos.desc,
+        TEST_ASSERT_EQUAL_UINT16_MESSAGE((embed_u16)(i + 1u), IO(work_a)->oos.desc,
                                          "a held segment lost the descriptor it pins");
         at = IO(work_a)->oos.next;
     }
@@ -2843,26 +2844,26 @@ void test_a_close_is_busy_while_the_hold_still_names_a_pinned_descriptor(void)
 void test_a_close_succeeds_once_the_hold_is_drained(void)
 {
     TcpPcb.clear(work_a);
-    uint16_t pcb = open_pcb(work_a);
-    for (uint16_t i = 0u; i < IDEMIP_TCP_OOSEQ_SEGS; i++)
+    embed_u16 pcb = open_pcb(work_a);
+    for (embed_u16 i = 0u; i < IDEMIP_TCP_OOSEQ_SEGS; i++)
     {
         IO(work_a)->oos_args.pcb = pcb;
-        IO(work_a)->oos_args.seq = (uint32_t)(1000u + (i * 100u));
+        IO(work_a)->oos_args.seq = (embed_u32)(1000u + (i * 100u));
         IO(work_a)->oos_args.len = 100u;
-        IO(work_a)->oos_args.desc = (uint16_t)(i + 1u);
+        IO(work_a)->oos_args.desc = (embed_u16)(i + 1u);
         TcpPcb.oos_alloc(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     }
-    for (uint16_t i = 0u; i < IDEMIP_TCP_OOSEQ_SEGS; i++)
+    for (embed_u16 i = 0u; i < IDEMIP_TCP_OOSEQ_SEGS; i++)
     {
         IO(work_a)->pcb_args.index = pcb;
         TcpPcb.load(work_a);
-        uint16_t head = IO(work_a)->info.ooseq;
+        embed_u16 head = IO(work_a)->info.ooseq;
         TEST_ASSERT_TRUE_MESSAGE(head < OOSEQ_ENTRIES, "the hold ran out before every frame came back");
         IO(work_a)->oos_args.index = head;
         TcpPcb.oos_load(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-        TEST_ASSERT_EQUAL_UINT16_MESSAGE((uint16_t)(i + 1u), IO(work_a)->oos.desc,
+        TEST_ASSERT_EQUAL_UINT16_MESSAGE((embed_u16)(i + 1u), IO(work_a)->oos.desc,
                                          "the drain reported a descriptor that was never pinned");
         IO(work_a)->oos_args.index = head;
         IO(work_a)->oos_args.pcb = pcb;
@@ -2872,7 +2873,7 @@ void test_a_close_succeeds_once_the_hold_is_drained(void)
     IO(work_a)->pcb_args.index = pcb;
     TcpPcb.close(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IO(work_a)->status, "a drained connection would not close");
-    for (uint16_t i = 0u; i < OOSEQ_ENTRIES; i++)
+    for (embed_u16 i = 0u; i < OOSEQ_ENTRIES; i++)
     {
         IO(work_a)->oos_args.index = i;
         TcpPcb.oos_load(work_a);
@@ -2889,7 +2890,7 @@ void test_a_connection_in_one_borrow_is_invisible_in_the_other(void)
     TcpPcb.clear(work_a);
     TcpPcb.clear(work_b);
 
-    uint16_t idx = open_pcb(work_a);
+    embed_u16 idx = open_pcb(work_a);
     IO(work_a)->bind_args.index = idx;
     IO(work_a)->bind_args.ip = g_local;
     IO(work_a)->bind_args.port = 1025u;
@@ -2918,7 +2919,7 @@ void test_a_connection_in_one_borrow_is_invisible_in_the_other(void)
     TEST_ASSERT_EQUAL_UINT16(idx, IO(work_a)->index);
 
     // The same local port is free in b, so its bind is not refused by a's.
-    uint16_t other = open_pcb(work_b);
+    embed_u16 other = open_pcb(work_b);
     IO(work_b)->bind_args.index = other;
     IO(work_b)->bind_args.ip = g_local;
     IO(work_b)->bind_args.port = 1025u;
@@ -2936,14 +2937,14 @@ void test_an_ipv6_connection_keys_on_all_sixteen_octets_and_its_zone(void)
     // No IPv6 layer, so no sixteen-octet key and no RFC 4007 zone to carry beside it.
     TEST_PASS();
 #else
-    static const uint8_t l6[IDEMIP_TCP_PCB_ADDR_BYTES] = {0xFEu, 0x80u, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01u};
-    static const uint8_t r6[IDEMIP_TCP_PCB_ADDR_BYTES] = {0xFEu, 0x80u, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02u};
-    static const uint8_t r6b[IDEMIP_TCP_PCB_ADDR_BYTES] = {0xFEu, 0x80u, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x03u};
+    static const embed_u8 l6[IDEMIP_TCP_PCB_ADDR_BYTES] = {0xFEu, 0x80u, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01u};
+    static const embed_u8 r6[IDEMIP_TCP_PCB_ADDR_BYTES] = {0xFEu, 0x80u, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02u};
+    static const embed_u8 r6b[IDEMIP_TCP_PCB_ADDR_BYTES] = {0xFEu, 0x80u, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x03u};
     TcpPcb.clear(work_a);
     IO(work_a)->open_args.ip_version = 6u;
     TcpPcb.open(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    uint16_t idx = IO(work_a)->index;
+    embed_u16 idx = IO(work_a)->index;
 
     IO(work_a)->bind_args.index = idx;
     IO(work_a)->bind_args.ip = l6;
@@ -2999,7 +3000,7 @@ void test_a_listener_is_matched_on_its_version_its_port_its_interface_and_its_zo
 #if !IDEMIP_ENABLE_IPV6
     TEST_PASS();
 #else
-    static const uint8_t l6[IDEMIP_TCP_PCB_ADDR_BYTES] = {0xFEu, 0x80u, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01u};
+    static const embed_u8 l6[IDEMIP_TCP_PCB_ADDR_BYTES] = {0xFEu, 0x80u, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01u};
     TcpPcb.clear(work_a);
     IO(work_a)->listen_args.ip = l6;
     IO(work_a)->listen_args.port = 443u;
@@ -3010,7 +3011,7 @@ void test_a_listener_is_matched_on_its_version_its_port_its_interface_and_its_zo
     IO(work_a)->listen_args.ip_version = 6u;
     TcpPcb.listen(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    const uint16_t idx = IO(work_a)->index;
+    const embed_u16 idx = IO(work_a)->index;
 
     IO(work_a)->find_args.local_ip = l6;
     IO(work_a)->find_args.remote_ip = l6;
@@ -3055,8 +3056,8 @@ void test_a_listener_is_matched_on_its_version_its_port_its_interface_and_its_zo
 // them, so it rides in the control state and the eleven stay eleven.
 void test_max_snd_wnd_is_not_one_of_the_eleven_section_3_3_1_variables(void)
 {
-    TEST_ASSERT_EQUAL_size_t(11u * sizeof(uint32_t), sizeof(IdemIpTcpVars));
-    TEST_ASSERT_EQUAL_size_t(sizeof(uint32_t), sizeof IO(work_a)->ctl.max_snd_wnd);
+    TEST_ASSERT_EQUAL_UINT(11u * EMBED_SIZEOF(embed_u32), EMBED_SIZEOF(IdemIpTcpVars));
+    TEST_ASSERT_EQUAL_UINT(EMBED_SIZEOF(embed_u32), EMBED_SIZEOF(IO(work_a)->ctl.max_snd_wnd));
 }
 
 // RFC 5961 sec 5.2: "A new state variable MAX.SND.WND is defined as the largest window that the local
@@ -3066,7 +3067,7 @@ void test_max_snd_wnd_is_not_one_of_the_eleven_section_3_3_1_variables(void)
 void test_max_snd_wnd_round_trips_a_scaled_window(void)
 {
     TcpPcb.clear(work_a);
-    uint16_t idx = open_pcb(work_a);
+    embed_u16 idx = open_pcb(work_a);
     IO(work_a)->pcb_args.index = idx;
     TcpPcb.load(work_a);
     IO(work_a)->ctl.max_snd_wnd = 0xFFFFu << 14; // RFC 7323 sec 2.2's largest scaled window
@@ -3077,7 +3078,7 @@ void test_max_snd_wnd_round_trips_a_scaled_window(void)
     IO(work_a)->ctl = (TcpPcbCtl){0};
     IO(work_a)->pcb_args.index = idx;
     TcpPcb.load(work_a);
-    TEST_ASSERT_EQUAL_UINT32((uint32_t)0xFFFFu << 14, IO(work_a)->ctl.max_snd_wnd);
+    TEST_ASSERT_EQUAL_UINT32((embed_u32)0xFFFFu << 14, IO(work_a)->ctl.max_snd_wnd);
 }
 
 // RFC 9293 sec 3.5 (MUST-11): "a TCP implementation MUST keep track of whether a connection has
@@ -3093,9 +3094,9 @@ void test_accept_records_the_listener_a_connection_came_through(void)
     IO(work_a)->listen_args.ip_version = G_IP_VERSION;
     TcpPcb.listen(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    uint16_t lis = IO(work_a)->index;
+    embed_u16 lis = IO(work_a)->index;
 
-    uint16_t idx = open_pcb(work_a);
+    embed_u16 idx = open_pcb(work_a);
     IO(work_a)->pcb_args.index = idx;
     TcpPcb.load(work_a);
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_TCP_PCB_NONE, IO(work_a)->info.listener);
@@ -3118,7 +3119,7 @@ void test_accept_records_the_listener_a_connection_came_through(void)
 }
 
 // Put the TCB @p idx into @p state, which is what a SYN or a handshake would have done to it.
-static void set_state(uint8_t *w, uint16_t idx, IdemIpTcpState state)
+static void set_state(embed_u8 *w, embed_u16 idx, IdemIpTcpState state)
 {
     IO(w)->pcb_args.index = idx;
     TcpPcb.load(w);
@@ -3144,9 +3145,9 @@ void test_a_listener_at_its_backlog_refuses_a_further_connection(void)
     IO(work_a)->listen_args.ip_version = G_IP_VERSION;
     TcpPcb.listen(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    uint16_t lis = IO(work_a)->index;
+    embed_u16 lis = IO(work_a)->index;
 
-    uint16_t held[2];
+    embed_u16 held[2];
     for (unsigned i = 0u; i < 2u; i++)
     {
         held[i] = open_pcb(work_a);
@@ -3159,7 +3160,7 @@ void test_a_listener_at_its_backlog_refuses_a_further_connection(void)
 
     // BUSY and not ERR: the listener is real and the request is well formed, there is just no room
     // for it now, and a place opening is what a retry waits on.
-    uint16_t third = open_pcb(work_a);
+    embed_u16 third = open_pcb(work_a);
     IO(work_a)->accept_args.index = third;
     IO(work_a)->accept_args.listener = lis;
     TcpPcb.accept(work_a);
@@ -3187,9 +3188,9 @@ void test_accepting_one_connection_twice_is_the_same_as_once(void)
     IO(work_a)->listen_args.ip_version = G_IP_VERSION;
     TcpPcb.listen(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    uint16_t lis = IO(work_a)->index;
+    embed_u16 lis = IO(work_a)->index;
 
-    uint16_t idx = open_pcb(work_a);
+    embed_u16 idx = open_pcb(work_a);
     IO(work_a)->accept_args.index = idx;
     IO(work_a)->accept_args.listener = lis;
     TcpPcb.accept(work_a);
@@ -3223,17 +3224,17 @@ void test_listen_refuses_a_backlog_of_zero(void)
 void test_accept_refuses_a_listener_no_passive_open_took(void)
 {
     TcpPcb.clear(work_a);
-    uint16_t idx = open_pcb(work_a);
+    embed_u16 idx = open_pcb(work_a);
     IO(work_a)->accept_args.index = idx;
     IO(work_a)->accept_args.listener = 0u;
     TcpPcb.accept(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
 
-    IO(work_a)->accept_args.listener = (uint16_t)IDEMIP_TCP_LISTEN_PCBS;
+    IO(work_a)->accept_args.listener = (embed_u16)IDEMIP_TCP_LISTEN_PCBS;
     TcpPcb.accept(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
 
-    IO(work_a)->accept_args.index = (uint16_t)IDEMIP_TCP_PCBS;
+    IO(work_a)->accept_args.index = (embed_u16)IDEMIP_TCP_PCBS;
     IO(work_a)->accept_args.listener = IDEMIP_TCP_PCB_NONE;
     TcpPcb.accept(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
@@ -3243,15 +3244,15 @@ void test_accept_refuses_a_listener_no_passive_open_took(void)
 // unsent queue for the tail of the retransmission queue, and both keep their order.
 void test_seg_sent_moves_the_head_of_unsent_onto_the_retransmit_queue(void)
 {
-    static const uint8_t data[4] = {9u, 9u, 9u, 9u};
+    static const embed_u8 data[4] = {9u, 9u, 9u, 9u};
     TcpPcb.clear(work_a);
-    uint16_t pcb = open_pcb(work_a);
-    uint16_t got[3];
+    embed_u16 pcb = open_pcb(work_a);
+    embed_u16 got[3];
     for (int i = 0; i < 3; i++)
     {
         IO(work_a)->seg_args.pcb = pcb;
         IO(work_a)->seg_args.data = data;
-        IO(work_a)->seg_args.seq = (uint32_t)(100 + (i * 4));
+        IO(work_a)->seg_args.seq = (embed_u32)(100 + (i * 4));
         IO(work_a)->seg_args.len = 4u;
         IO(work_a)->seg_args.flags = IDEMIP_TCP_ACK;
         IO(work_a)->seg_args.opts = 0u;
@@ -3286,15 +3287,15 @@ void test_seg_sent_moves_the_head_of_unsent_onto_the_retransmit_queue(void)
 // Segments leave the queue in the order they were built, so anything but the head is a broken link.
 void test_seg_sent_refuses_a_segment_that_is_not_the_head_of_unsent(void)
 {
-    static const uint8_t data[4] = {1u, 1u, 1u, 1u};
+    static const embed_u8 data[4] = {1u, 1u, 1u, 1u};
     TcpPcb.clear(work_a);
-    uint16_t pcb = open_pcb(work_a);
-    uint16_t got[2];
+    embed_u16 pcb = open_pcb(work_a);
+    embed_u16 got[2];
     for (int i = 0; i < 2; i++)
     {
         IO(work_a)->seg_args.pcb = pcb;
         IO(work_a)->seg_args.data = data;
-        IO(work_a)->seg_args.seq = (uint32_t)(200 + (i * 4));
+        IO(work_a)->seg_args.seq = (embed_u32)(200 + (i * 4));
         IO(work_a)->seg_args.len = 4u;
         IO(work_a)->seg_args.flags = 0u;
         IO(work_a)->seg_args.opts = 0u;
@@ -3306,7 +3307,7 @@ void test_seg_sent_refuses_a_segment_that_is_not_the_head_of_unsent(void)
     TcpPcb.seg_sent(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
 
-    IO(work_a)->seg_args.index = (uint16_t)IDEMIP_TCP_SEGS;
+    IO(work_a)->seg_args.index = (embed_u16)IDEMIP_TCP_SEGS;
     TcpPcb.seg_sent(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
 
@@ -3321,20 +3322,20 @@ void test_seg_sent_refuses_a_segment_that_is_not_the_head_of_unsent(void)
 // A close releases both queues, so a segment marked sent goes with the connection.
 void test_a_close_frees_the_segments_on_the_retransmit_queue_too(void)
 {
-    static const uint8_t data[4] = {2u, 2u, 2u, 2u};
+    static const embed_u8 data[4] = {2u, 2u, 2u, 2u};
     TcpPcb.clear(work_a);
-    uint16_t pcb = open_pcb(work_a);
+    embed_u16 pcb = open_pcb(work_a);
     for (int i = 0; i < (int)IDEMIP_TCP_SEGS; i++)
     {
         IO(work_a)->seg_args.pcb = pcb;
         IO(work_a)->seg_args.data = data;
-        IO(work_a)->seg_args.seq = (uint32_t)(300 + (i * 4));
+        IO(work_a)->seg_args.seq = (embed_u32)(300 + (i * 4));
         IO(work_a)->seg_args.len = 4u;
         IO(work_a)->seg_args.flags = 0u;
         IO(work_a)->seg_args.opts = 0u;
         TcpPcb.seg_alloc(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-        uint16_t seg = IO(work_a)->index;
+        embed_u16 seg = IO(work_a)->index;
         IO(work_a)->seg_args.index = seg;
         TcpPcb.seg_sent(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
@@ -3344,7 +3345,7 @@ void test_a_close_frees_the_segments_on_the_retransmit_queue_too(void)
     TcpPcb.close(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
 
-    uint16_t again = open_pcb(work_a);
+    embed_u16 again = open_pcb(work_a);
     IO(work_a)->seg_args.pcb = again;
     IO(work_a)->seg_args.data = data;
     IO(work_a)->seg_args.seq = 900u;
@@ -3365,23 +3366,23 @@ void test_the_remaining_entries_refuse_an_index_past_their_table_and_a_lookup_wi
 {
     TcpPcb.clear(work_a);
 
-    IO(work_a)->bind_args.index = (uint16_t)IDEMIP_TCP_PCBS;
+    IO(work_a)->bind_args.index = (embed_u16)IDEMIP_TCP_PCBS;
     IO(work_a)->bind_args.ip = g_local;
     IO(work_a)->bind_args.port = 80u;
     TcpPcb.bind(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IO(work_a)->status, "a bind took an index past the table");
 
-    IO(work_a)->connect_args.index = (uint16_t)IDEMIP_TCP_PCBS;
+    IO(work_a)->connect_args.index = (embed_u16)IDEMIP_TCP_PCBS;
     IO(work_a)->connect_args.ip = g_remote;
     IO(work_a)->connect_args.port = 80u;
     TcpPcb.connect(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IO(work_a)->status, "a connect took an index past the table");
 
-    IO(work_a)->seg_args.index = (uint16_t)IDEMIP_TCP_SEGS;
+    IO(work_a)->seg_args.index = (embed_u16)IDEMIP_TCP_SEGS;
     TcpPcb.seg_sent(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IO(work_a)->status, "a segment mark took an index past the table");
 
-    IO(work_a)->find_args.local_ip = NULL;
+    IO(work_a)->find_args.local_ip = EMBED_NULL;
     IO(work_a)->find_args.remote_ip = g_remote;
     IO(work_a)->find_args.local_port = 80u;
     IO(work_a)->find_args.remote_port = 40000u;
@@ -3397,7 +3398,7 @@ void test_the_remaining_entries_refuse_an_index_past_their_table_and_a_lookup_wi
 void test_a_lookup_differing_in_any_part_of_the_four_tuple_finds_nothing(void)
 {
     TcpPcb.clear(work_a);
-    const uint16_t idx = open_pcb(work_a);
+    const embed_u16 idx = open_pcb(work_a);
     IO(work_a)->bind_args.index = idx;
     IO(work_a)->bind_args.ip = g_local;
     IO(work_a)->bind_args.port = 40000u;
@@ -3423,9 +3424,9 @@ void test_a_lookup_differing_in_any_part_of_the_four_tuple_finds_nothing(void)
     TEST_ASSERT_EQUAL_UINT16(idx, IO(work_a)->index);
 
     // The same name with the local address moved by one octet is a different connection.
-    uint8_t other_local[IDEMIP_TCP_PCB_ADDR_BYTES];
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = other_local, .at = g_local, .size = sizeof other_local);
-    other_local[G_ADDR_OCTETS - 1u] = (uint8_t)(other_local[G_ADDR_OCTETS - 1u] + 1u);
+    embed_u8 other_local[IDEMIP_TCP_PCB_ADDR_BYTES];
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = other_local, .at = g_local, .size = EMBED_SIZEOF(other_local));
+    other_local[G_ADDR_OCTETS - 1u] = (embed_u8)(other_local[G_ADDR_OCTETS - 1u] + 1u);
     IO(work_a)->find_args.local_ip = other_local;
     TcpPcb.find(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IO(work_a)->status,
@@ -3446,23 +3447,23 @@ void test_a_lookup_differing_in_any_part_of_the_four_tuple_finds_nothing(void)
 void test_an_active_open_is_refused_only_where_all_four_parts_already_stand_together(void)
 {
     TcpPcb.clear(work_a);
-    uint8_t other_remote[IDEMIP_TCP_PCB_ADDR_BYTES];
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = other_remote, .at = g_remote, .size = sizeof other_remote);
-    other_remote[G_ADDR_OCTETS - 1u] = (uint8_t)(other_remote[G_ADDR_OCTETS - 1u] + 1u);
+    embed_u8 other_remote[IDEMIP_TCP_PCB_ADDR_BYTES];
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = other_remote, .at = g_remote, .size = EMBED_SIZEOF(other_remote));
+    other_remote[G_ADDR_OCTETS - 1u] = (embed_u8)(other_remote[G_ADDR_OCTETS - 1u] + 1u);
 
-    uint8_t other_local[IDEMIP_TCP_PCB_ADDR_BYTES];
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = other_local, .at = g_local, .size = sizeof other_local);
-    other_local[G_ADDR_OCTETS - 1u] = (uint8_t)(other_local[G_ADDR_OCTETS - 1u] + 1u);
+    embed_u8 other_local[IDEMIP_TCP_PCB_ADDR_BYTES];
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = other_local, .at = g_local, .size = EMBED_SIZEOF(other_local));
+    other_local[G_ADDR_OCTETS - 1u] = (embed_u8)(other_local[G_ADDR_OCTETS - 1u] + 1u);
 
     // Three connections, each differing from the fourth in exactly one of the four parts: the local
     // port, the local address, and the remote address. Each is passed over on its own part.
-    const uint16_t ports[3] = {40001u, 40000u, 40000u};
-    const uint8_t *locals[3] = {g_local, other_local, g_local};
-    const uint8_t *remotes[3] = {g_remote, other_remote, g_remote};
-    const uint16_t rports[3] = {80u, 81u, 81u};
+    const embed_u16 ports[3] = {40001u, 40000u, 40000u};
+    const embed_u8 *locals[3] = {g_local, other_local, g_local};
+    const embed_u8 *remotes[3] = {g_remote, other_remote, g_remote};
+    const embed_u16 rports[3] = {80u, 81u, 81u};
     for (unsigned k = 0; k < 3u; k++)
     {
-        const uint16_t i = open_pcb(work_a);
+        const embed_u16 i = open_pcb(work_a);
         IO(work_a)->bind_args.index = i;
         IO(work_a)->bind_args.ip = locals[k];
         IO(work_a)->bind_args.port = ports[k];
@@ -3478,7 +3479,7 @@ void test_an_active_open_is_refused_only_where_all_four_parts_already_stand_toge
     }
 
     // The fourth: every one of the three is passed over on a different part of the name.
-    const uint16_t idx = open_pcb(work_a);
+    const embed_u16 idx = open_pcb(work_a);
     IO(work_a)->bind_args.index = idx;
     IO(work_a)->bind_args.ip = g_local;
     IO(work_a)->bind_args.port = 40000u;
@@ -3494,7 +3495,7 @@ void test_an_active_open_is_refused_only_where_all_four_parts_already_stand_toge
                                   "a connection differing in one part of the name was taken for a duplicate");
 
     // And the one that does repeat all four is refused, which is what the scan is for.
-    const uint16_t dup = open_pcb(work_a);
+    const embed_u16 dup = open_pcb(work_a);
     IO(work_a)->bind_args.index = dup;
     IO(work_a)->bind_args.ip = g_local;
     IO(work_a)->bind_args.port = 40000u;
@@ -3517,11 +3518,11 @@ void test_an_active_open_is_refused_only_where_all_four_parts_already_stand_toge
 void test_a_backlog_counts_only_the_connections_that_came_through_that_listener(void)
 {
     TcpPcb.clear(work_a);
-    uint16_t listener[2];
+    embed_u16 listener[2];
     for (unsigned k = 0; k < 2u; k++)
     {
         IO(work_a)->listen_args.ip = g_local;
-        IO(work_a)->listen_args.port = (uint16_t)(80u + k);
+        IO(work_a)->listen_args.port = (embed_u16)(80u + k);
         IO(work_a)->listen_args.zone = 0u;
         IO(work_a)->listen_args.pin = 0u;
         IO(work_a)->listen_args.backlog = 1u;
@@ -3533,7 +3534,7 @@ void test_a_backlog_counts_only_the_connections_that_came_through_that_listener(
     }
 
     // One connection through the first listener, held in SYN-RECEIVED, which is its whole backlog.
-    const uint16_t first = open_pcb(work_a);
+    const embed_u16 first = open_pcb(work_a);
     IO(work_a)->accept_args.index = first;
     IO(work_a)->accept_args.listener = listener[0];
     TcpPcb.accept(work_a);
@@ -3541,7 +3542,7 @@ void test_a_backlog_counts_only_the_connections_that_came_through_that_listener(
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, put_state(work_a, first, IDEMIP_TCP_STATE_SYN_RECEIVED));
 
     // The second listener's backlog is its own, so its first connection is taken.
-    const uint16_t second = open_pcb(work_a);
+    const embed_u16 second = open_pcb(work_a);
     IO(work_a)->accept_args.index = second;
     IO(work_a)->accept_args.listener = listener[1];
     TcpPcb.accept(work_a);
@@ -3550,7 +3551,7 @@ void test_a_backlog_counts_only_the_connections_that_came_through_that_listener(
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, put_state(work_a, second, IDEMIP_TCP_STATE_SYN_RECEIVED));
 
     // A second through the first listener is not: its backlog of one is already held.
-    const uint16_t third = open_pcb(work_a);
+    const embed_u16 third = open_pcb(work_a);
     IO(work_a)->accept_args.index = third;
     IO(work_a)->accept_args.listener = listener[0];
     TcpPcb.accept(work_a);
@@ -3564,14 +3565,14 @@ void test_a_backlog_counts_only_the_connections_that_came_through_that_listener(
 void test_a_segment_is_taken_off_the_queue_it_moved_to(void)
 {
     TcpPcb.clear(work_a);
-    const uint16_t pcb = open_pcb(work_a);
-    uint16_t seg[2];
+    const embed_u16 pcb = open_pcb(work_a);
+    embed_u16 seg[2];
     for (unsigned k = 0; k < 2u; k++)
     {
         IO(work_a)->seg_args.pcb = pcb;
-        IO(work_a)->seg_args.data = NULL;
+        IO(work_a)->seg_args.data = EMBED_NULL;
         IO(work_a)->seg_args.len = 0u;
-        IO(work_a)->seg_args.seq = (uint32_t)(100u + k);
+        IO(work_a)->seg_args.seq = (embed_u32)(100u + k);
         IO(work_a)->seg_args.flags = IDEMIP_TCP_ACK;
         IO(work_a)->seg_args.opts = 0u;
         TcpPcb.seg_alloc(work_a);
@@ -3607,12 +3608,12 @@ void test_a_segment_is_taken_off_the_queue_it_moved_to(void)
 // connection on one version is not the connection the other's scan is looking for.
 void test_the_ip_version_is_part_of_the_name_a_socket_is_held_under(void)
 {
-    static const uint8_t v4_local[IDEMIP_TCP_PCB_ADDR_BYTES] = {192u, 0u, 2u, 1u};
-    static const uint8_t v4_remote[IDEMIP_TCP_PCB_ADDR_BYTES] = {192u, 0u, 2u, 9u};
-    static const uint8_t v6_local[IDEMIP_TCP_PCB_ADDR_BYTES] = {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 0u, 0u, 0u,
-                                                                0u,    0u,    0u,    0u,    0u, 0u, 0u, 0x01u};
-    static const uint8_t v6_remote[IDEMIP_TCP_PCB_ADDR_BYTES] = {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 0u, 0u, 0u,
-                                                                 0u,    0u,    0u,    0u,    0u, 0u, 0u, 0x09u};
+    static const embed_u8 v4_local[IDEMIP_TCP_PCB_ADDR_BYTES] = {192u, 0u, 2u, 1u};
+    static const embed_u8 v4_remote[IDEMIP_TCP_PCB_ADDR_BYTES] = {192u, 0u, 2u, 9u};
+    static const embed_u8 v6_local[IDEMIP_TCP_PCB_ADDR_BYTES] = {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 0u, 0u, 0u,
+                                                                 0u,    0u,    0u,    0u,    0u, 0u, 0u, 0x01u};
+    static const embed_u8 v6_remote[IDEMIP_TCP_PCB_ADDR_BYTES] = {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 0u, 0u, 0u,
+                                                                  0u,    0u,    0u,    0u,    0u, 0u, 0u, 0x09u};
     TcpPcb.clear(work_a);
 
     // The same port, listened on over both versions. The second is not the socket the first holds.
@@ -3633,15 +3634,15 @@ void test_the_ip_version_is_part_of_the_name_a_socket_is_held_under(void)
                                   "a passive OPEN over one version held the socket on the other");
 
     // One connection over each version, on the same four numbers. Neither is the other's duplicate.
-    const uint8_t versions[2] = {4u, 6u};
-    const uint8_t *locals[2] = {v4_local, v6_local};
-    const uint8_t *remotes[2] = {v4_remote, v6_remote};
+    const embed_u8 versions[2] = {4u, 6u};
+    const embed_u8 *locals[2] = {v4_local, v6_local};
+    const embed_u8 *remotes[2] = {v4_remote, v6_remote};
     for (unsigned k = 0; k < 2u; k++)
     {
         IO(work_a)->open_args.ip_version = versions[k];
         TcpPcb.open(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-        const uint16_t i = IO(work_a)->index;
+        const embed_u16 i = IO(work_a)->index;
         IO(work_a)->bind_args.index = i;
         IO(work_a)->bind_args.ip = locals[k];
         IO(work_a)->bind_args.port = 40000u;
@@ -3680,12 +3681,12 @@ void test_the_cookie_cache_refuses_each_call_with_the_feature_off(void)
 #if IDEMIP_ENABLE_TCP_FASTOPEN
 
 // A passive OPEN on @p port with the RFC 7413 sec 4.2 FastOpenEnabled flag of @p fastopen.
-static uint16_t fastopen_listen(uint8_t *w, uint16_t port, embed_bool fastopen)
+static embed_u16 fastopen_listen(embed_u8 *w, embed_u16 port, embed_bool fastopen)
 {
     IO(w)->listen_args = (TcpPcbListenArgs){0};
     IO(w)->listen_args.ip = g_local;
     IO(w)->listen_args.port = port;
-    IO(w)->listen_args.backlog = (uint8_t)IDEMIP_TCP_PCBS;
+    IO(w)->listen_args.backlog = (embed_u8)IDEMIP_TCP_PCBS;
     IO(w)->listen_args.rcv_wnd = IDEMIP_TCP_WND;
     IO(w)->listen_args.ip_version = G_IP_VERSION;
     IO(w)->listen_args.fastopen = fastopen;
@@ -3695,7 +3696,7 @@ static uint16_t fastopen_listen(uint8_t *w, uint16_t port, embed_bool fastopen)
 }
 
 // The listener a segment to @p port finds, and whether it takes a Fast Open request now.
-static embed_bool fastopen_open_on(uint8_t *w, uint16_t port)
+static embed_bool fastopen_open_on(embed_u8 *w, embed_u16 port)
 {
     IO(w)->find_args.local_ip = g_local;
     IO(w)->find_args.local_port = port;
@@ -3706,16 +3707,16 @@ static embed_bool fastopen_open_on(uint8_t *w, uint16_t port)
 }
 
 // A connection of @p listener in SYN-RECEIVED, with the FastOpened flag of @p fastopened.
-static uint16_t fastopen_half_open(uint8_t *w, uint16_t listener, embed_bool fastopened)
+static embed_u16 fastopen_half_open(embed_u8 *w, embed_u16 listener, embed_bool fastopened)
 {
-    const uint16_t idx = open_pcb(w);
+    const embed_u16 idx = open_pcb(w);
     IO(w)->accept_args.index = idx;
     IO(w)->accept_args.listener = listener;
     TcpPcb.accept(w);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(w)->status);
     IO(w)->pcb_args.index = idx;
     TcpPcb.load(w);
-    IO(w)->ctl.flags = fastopened ? (uint16_t)IDEMIP_TCP_CTL_FASTOPEN : 0u;
+    IO(w)->ctl.flags = fastopened ? (embed_u16)IDEMIP_TCP_CTL_FASTOPEN : 0u;
     IO(w)->state = IDEMIP_TCP_STATE_SYN_RECEIVED;
     IO(w)->pcb_args.index = idx;
     TcpPcb.store(w);
@@ -3724,7 +3725,7 @@ static uint16_t fastopen_half_open(uint8_t *w, uint16_t listener, embed_bool fas
 }
 
 // The path of the operands: this end to the server, at @p now_ms.
-static void fastopen_path(uint8_t *w, const uint8_t *remote, uint16_t port, uint32_t now_ms)
+static void fastopen_path(embed_u8 *w, const embed_u8 *remote, embed_u16 port, embed_u32 now_ms)
 {
     IO(w)->fastopen_args = (TcpPcbFastOpenArgs){0};
     IO(w)->fastopen_args.local_ip = g_local;
@@ -3735,11 +3736,11 @@ static void fastopen_path(uint8_t *w, const uint8_t *remote, uint16_t port, uint
 }
 
 // A put of @p len octets of a cookie that starts at @p first, with the MSS @p mss.
-static IdemIpStatus fastopen_put(uint8_t *w, uint8_t first, uint8_t len, uint16_t mss)
+static IdemIpStatus fastopen_put(embed_u8 *w, embed_u8 first, embed_u8 len, embed_u16 mss)
 {
-    for (uint8_t i = 0u; i < IDEMIP_TCP_FASTOPEN_COOKIE_MAX; i++)
+    for (embed_u8 i = 0u; i < IDEMIP_TCP_FASTOPEN_COOKIE_MAX; i++)
     {
-        IO(w)->fastopen_args.cookie[i] = (uint8_t)(first + i);
+        IO(w)->fastopen_args.cookie[i] = (embed_u8)(first + i);
     }
     IO(w)->fastopen_args.cookie_len = len;
     IO(w)->fastopen_args.mss = mss;
@@ -3769,13 +3770,13 @@ void test_a_listener_takes_fast_open_only_where_its_passive_open_turned_it_on(vo
 void test_a_listener_stops_fast_open_at_its_pending_limit(void)
 {
     TcpPcb.clear(work_a);
-    const uint16_t lis = fastopen_listen(work_a, 80u, EMBED_TRUE);
+    const embed_u16 lis = fastopen_listen(work_a, 80u, EMBED_TRUE);
     (void)fastopen_half_open(work_a, lis, EMBED_FALSE);
-    uint16_t first = IDEMIP_TCP_PCB_NONE;
-    for (uint8_t i = 0u; i < (uint8_t)IDEMIP_TCP_FASTOPEN_PENDING_MAX; i++)
+    embed_u16 first = IDEMIP_TCP_PCB_NONE;
+    for (embed_u8 i = 0u; i < (embed_u8)IDEMIP_TCP_FASTOPEN_PENDING_MAX; i++)
     {
         TEST_ASSERT_TRUE_MESSAGE(fastopen_open_on(work_a, 80u), "the listener stopped Fast Open below its limit");
-        const uint16_t idx = fastopen_half_open(work_a, lis, EMBED_TRUE);
+        const embed_u16 idx = fastopen_half_open(work_a, lis, EMBED_TRUE);
         first = (first == IDEMIP_TCP_PCB_NONE) ? idx : first;
     }
     TEST_ASSERT_FALSE_MESSAGE(fastopen_open_on(work_a, 80u), "the listener took Fast Open past its limit");
@@ -3804,10 +3805,11 @@ void test_the_cache_keeps_the_most_recent_cookie_and_mss_of_a_pair(void)
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0u, IO(work_a)->fastopen.cookie[4], "an octet of the cookie before it stayed");
     TEST_ASSERT_EQUAL_UINT16(0u, IO(work_a)->fastopen.mss);
     TEST_ASSERT_FALSE(IO(work_a)->fastopen.off);
-    for (uint16_t i = 1u; i < IDEMIP_TCP_FASTOPEN_ENTRIES; i++)
+    for (embed_u16 i = 1u; i < IDEMIP_TCP_FASTOPEN_ENTRIES; i++)
     {
-        check_zero(work_a, IDEMIP_TCP_PCB_OFF_FASTOPEN + ((size_t)i << IDEMIP_TCP_FASTOPEN_ENTRY_SHIFT),
-                   (size_t)1u << IDEMIP_TCP_FASTOPEN_ENTRY_SHIFT, "a pair took a second entry");
+        check_zero(work_a,
+                   (embed_word)(IDEMIP_TCP_PCB_OFF_FASTOPEN + ((embed_word)i << IDEMIP_TCP_FASTOPEN_ENTRY_SHIFT)),
+                   (embed_word)1u << IDEMIP_TCP_FASTOPEN_ENTRY_SHIFT, "a pair took a second entry");
     }
 }
 
@@ -3815,21 +3817,21 @@ void test_the_cache_keeps_the_most_recent_cookie_and_mss_of_a_pair(void)
 // takes an even length from 4 to 16. A path with no address, or with a version that names none, is refused too.
 void test_a_put_takes_only_a_cookie_length_that_sec_4_1_1_allows(void)
 {
-    static const uint8_t refused[] = {0u, 2u, 5u, 15u, 18u};
-    static const uint8_t taken[] = {4u, 6u, 16u};
+    static const embed_u8 refused[] = {0u, 2u, 5u, 15u, 18u};
+    static const embed_u8 taken[] = {4u, 6u, 16u};
     TcpPcb.clear(work_a);
     fastopen_path(work_a, g_remote, 443u, 1000u);
-    for (size_t i = 0u; i < sizeof refused; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(refused); i++)
     {
         TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, fastopen_put(work_a, 1u, refused[i], 0u));
     }
-    for (size_t i = 0u; i < sizeof taken; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(taken); i++)
     {
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, fastopen_put(work_a, 1u, taken[i], 0u));
     }
-    IO(work_a)->fastopen_args.local_ip = NULL;
+    IO(work_a)->fastopen_args.local_ip = EMBED_NULL;
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, fastopen_put(work_a, 1u, 8u, 0u));
-    fastopen_path(work_a, NULL, 443u, 1000u);
+    fastopen_path(work_a, EMBED_NULL, 443u, 1000u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, fastopen_put(work_a, 1u, 8u, 0u));
     fastopen_path(work_a, g_remote, 443u, 1000u);
     IO(work_a)->fastopen_args.ip_version = 5u;
@@ -3882,42 +3884,43 @@ void test_a_second_negative_response_restarts_the_time_of_its_path(void)
     fastopen_path(work_a, g_remote, 443u, 1000u + IDEMIP_TCP_FASTOPEN_OFF_MS);
     TcpPcb.fastopen_get(work_a);
     TEST_ASSERT_TRUE(IO(work_a)->fastopen.off);
-    for (uint16_t i = 1u; i < IDEMIP_TCP_FASTOPEN_ENTRIES; i++)
+    for (embed_u16 i = 1u; i < IDEMIP_TCP_FASTOPEN_ENTRIES; i++)
     {
-        check_zero(work_a, IDEMIP_TCP_PCB_OFF_FASTOPEN + ((size_t)i << IDEMIP_TCP_FASTOPEN_ENTRY_SHIFT),
-                   (size_t)1u << IDEMIP_TCP_FASTOPEN_ENTRY_SHIFT, "a path took a second entry");
+        check_zero(work_a,
+                   (embed_word)(IDEMIP_TCP_PCB_OFF_FASTOPEN + ((embed_word)i << IDEMIP_TCP_FASTOPEN_ENTRY_SHIFT)),
+                   (embed_word)1u << IDEMIP_TCP_FASTOPEN_ENTRY_SHIFT, "a path took a second entry");
     }
 }
 
 // A full cache gives up its oldest entry, and keeps each other one.
 void test_a_full_cache_gives_up_its_oldest_entry(void)
 {
-    uint8_t servers[IDEMIP_TCP_FASTOPEN_ENTRIES + 1u][IDEMIP_TCP_PCB_ADDR_BYTES];
+    embed_u8 servers[IDEMIP_TCP_FASTOPEN_ENTRIES + 1u][IDEMIP_TCP_PCB_ADDR_BYTES];
     TcpPcb.clear(work_a);
-    for (uint16_t i = 0u; i <= IDEMIP_TCP_FASTOPEN_ENTRIES; i++)
+    for (embed_u16 i = 0u; i <= IDEMIP_TCP_FASTOPEN_ENTRIES; i++)
     {
         EMBED_CALL(proxim.read, ProximusCfg, .dst = servers[i], .at = g_remote, .size = IDEMIP_TCP_PCB_ADDR_BYTES);
-        servers[i][G_ADDR_OCTETS - 1u] = (uint8_t)(100u + i);
+        servers[i][G_ADDR_OCTETS - 1u] = (embed_u8)(100u + i);
         fastopen_path(work_a, servers[i], 443u, 1000u + i);
-        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, fastopen_put(work_a, (uint8_t)i, 4u, 0u));
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, fastopen_put(work_a, (embed_u8)i, 4u, 0u));
     }
     fastopen_path(work_a, servers[0], 443u, 9000u);
     TcpPcb.fastopen_get(work_a);
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, IO(work_a)->fastopen.cookie_len, "the oldest entry stayed");
-    for (uint16_t i = 1u; i <= IDEMIP_TCP_FASTOPEN_ENTRIES; i++)
+    for (embed_u16 i = 1u; i <= IDEMIP_TCP_FASTOPEN_ENTRIES; i++)
     {
         fastopen_path(work_a, servers[i], 443u, 9000u);
         TcpPcb.fastopen_get(work_a);
         TEST_ASSERT_EQUAL_UINT8_MESSAGE(4u, IO(work_a)->fastopen.cookie_len, "a newer entry went");
-        TEST_ASSERT_EQUAL_HEX8((uint8_t)i, IO(work_a)->fastopen.cookie[0]);
+        TEST_ASSERT_EQUAL_HEX8((embed_u8)i, IO(work_a)->fastopen.cookie[0]);
     }
 }
 
 // A cookie is for one client address, one server address and one version.
 void test_the_cache_matches_on_the_version_and_both_addresses(void)
 {
-    static const uint8_t other[IDEMIP_TCP_PCB_ADDR_BYTES] = {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 0u, 0u, 0u,
-                                                             0u,    0u,    0u,    0u,    0u, 0u, 0u, 0x77u};
+    static const embed_u8 other[IDEMIP_TCP_PCB_ADDR_BYTES] = {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 0u, 0u, 0u,
+                                                              0u,    0u,    0u,    0u,    0u, 0u, 0u, 0x77u};
     TcpPcb.clear(work_a);
     fastopen_path(work_a, g_remote, 443u, 1000u);
     IO(work_a)->fastopen_args.ip_version = G_OTHER_VERSION;

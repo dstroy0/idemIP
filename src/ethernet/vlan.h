@@ -51,8 +51,8 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    const uint8_t *frame;
-    size_t len;
+    const embed_u8 *frame;
+    embed_word len;
 } VlanParseArgs;
 
 /**
@@ -65,8 +65,8 @@ typedef struct
  */
 typedef struct
 {
-    uint8_t *frame;
-    uint16_t type;
+    embed_u8 *frame;
+    embed_u16 type;
 } VlanBuildArgs;
 
 /**
@@ -78,8 +78,8 @@ typedef struct
  */
 typedef struct
 {
-    uint16_t vid;
-    uint8_t pcp;
+    embed_u16 vid;
+    embed_u8 pcp;
     embed_bool dei;
 } VlanTagArgs;
 
@@ -89,7 +89,7 @@ typedef struct
  */
 typedef struct
 {
-    uint16_t tci;
+    embed_u16 tci;
 } VlanTciArgs;
 
 /**
@@ -127,13 +127,13 @@ typedef struct
     VlanTagArgs tag_args;
     VlanTciArgs tci_args;
 
-    const uint8_t *payload;
-    size_t payload_off;
+    const embed_u8 *payload;
+    embed_word payload_off;
     IdemIpStatus status;
-    uint16_t tci;
-    uint16_t type;
-    uint16_t vid;
-    uint8_t pcp;
+    embed_u16 tci;
+    embed_u16 type;
+    embed_u16 vid;
+    embed_u8 pcp;
     embed_bool dei;
     embed_bool tagged;
     embed_bool llc;
@@ -149,7 +149,7 @@ typedef struct
 // the map is public.
 
 #define IDEMIP_VLAN_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_VLAN_OFF_CTX (IDEMIP_VLAN_OFF_IO + IDEMIP_ROUND_UP(sizeof(VlanIo), IDEMIP_ALIGN))
+#define IDEMIP_VLAN_OFF_CTX (IDEMIP_VLAN_OFF_IO + IDEMIP_ROUND_UP(EMBED_SIZEOF(VlanIo), IDEMIP_ALIGN))
 #define IDEMIP_VLAN_OFF_END (IDEMIP_VLAN_OFF_IO + IDEMIP_VLAN_CTX_BYTES)
 
 /** @brief The operand block, at its offset in the caller's borrow. */
@@ -191,21 +191,21 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const parse)(uint8_t *work);
-    void (*const build)(uint8_t *work);
-    void (*const pack)(uint8_t *work);
-    void (*const split)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const parse)(embed_u8 *work);
+    void (*const build)(embed_u8 *work);
+    void (*const pack)(embed_u8 *work);
+    void (*const split)(embed_u8 *work);
 } VlanNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
 // entry reads is an operand in the block at offset zero, or a region of the borrow
 // at a fixed offset.
-void idemip_vlan_clear(uint8_t *work);
-void idemip_vlan_parse(uint8_t *work);
-void idemip_vlan_build(uint8_t *work);
-void idemip_vlan_pack(uint8_t *work);
-void idemip_vlan_split(uint8_t *work);
+void idemip_vlan_clear(embed_u8 *work);
+void idemip_vlan_parse(embed_u8 *work);
+void idemip_vlan_build(embed_u8 *work);
+void idemip_vlan_pack(embed_u8 *work);
+void idemip_vlan_split(embed_u8 *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.

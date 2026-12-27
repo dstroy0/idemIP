@@ -26,10 +26,10 @@
 #ifndef IDEMIP_PMTU4_H
 #define IDEMIP_PMTU4_H
 
-#include "src/icmp/icmp.h"    // the RFC 792 message this reads, and through it ipv4.h
-#include "src/ip/ip4_route.h" // the row RFC 1191 sec 6.2 caches the estimate in
 #include "src/common_defines.h"
+#include "src/icmp/icmp.h" // the RFC 792 message this reads, and through it ipv4.h
 #include "src/icmp/icmp_defines.h"
+#include "src/ip/ip4_route.h" // the row RFC 1191 sec 6.2 caches the estimate in
 
 #if IDEMIP_ENABLE_IPV4
 
@@ -67,10 +67,10 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    const uint8_t *msg;
-    size_t len;
-    uint16_t held;
-    uint16_t first_hop_mtu;
+    const embed_u8 *msg;
+    embed_word len;
+    embed_u16 held;
+    embed_u16 first_hop_mtu;
 } Pmtu4TooBigArgs;
 
 /**
@@ -84,8 +84,8 @@ typedef struct
  */
 typedef struct
 {
-    uint16_t size;
-    uint16_t first_hop_mtu;
+    embed_u16 size;
+    embed_u16 first_hop_mtu;
 } Pmtu4PlateauArgs;
 
 /**
@@ -105,10 +105,10 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t stamp_ms;
-    uint32_t raise_ms;
-    uint16_t pmtu;
-    uint16_t first_hop_mtu;
+    embed_u32 stamp_ms;
+    embed_u32 raise_ms;
+    embed_u16 pmtu;
+    embed_u16 first_hop_mtu;
 } Pmtu4AgeArgs;
 
 /**
@@ -139,13 +139,13 @@ typedef struct
     Pmtu4PlateauArgs plateau_args;
     Pmtu4AgeArgs age_args;
 
-    uint32_t now_ms;
-    uint32_t dst;
-    uint16_t mtu;
-    uint16_t total_len;
-    uint16_t next_hop_mtu;
+    embed_u32 now_ms;
+    embed_u32 dst;
+    embed_u16 mtu;
+    embed_u16 total_len;
+    embed_u16 next_hop_mtu;
     IdemIpStatus status;
-    uint8_t tos;
+    embed_u8 tos;
     embed_bool decreased;
     embed_bool old_style;
 } Pmtu4Io;
@@ -158,7 +158,7 @@ typedef struct
 // this borrow carries only the operand block and the mark clear leaves.
 
 #define IDEMIP_PMTU4_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_PMTU4_OFF_CTX (IDEMIP_PMTU4_OFF_IO + IDEMIP_ROUND_UP(sizeof(Pmtu4Io), IDEMIP_ALIGN))
+#define IDEMIP_PMTU4_OFF_CTX (IDEMIP_PMTU4_OFF_IO + IDEMIP_ROUND_UP(EMBED_SIZEOF(Pmtu4Io), IDEMIP_ALIGN))
 
 /** @brief The operand block, at its offset in the caller's borrow. */
 #define IDEMIP_PMTU4_IO(w) ((Pmtu4Io *)(void *)((w) + IDEMIP_PMTU4_OFF_IO))
@@ -209,21 +209,21 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const too_big)(uint8_t *work);
-    void (*const plateau_below)(uint8_t *work);
-    void (*const plateau_above)(uint8_t *work);
-    void (*const age)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const too_big)(embed_u8 *work);
+    void (*const plateau_below)(embed_u8 *work);
+    void (*const plateau_above)(embed_u8 *work);
+    void (*const age)(embed_u8 *work);
 } Pmtu4Ns;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
 // entry reads is an operand in the block at offset zero, or a region of the borrow
 // at a fixed offset.
-void idemip_pmtu4_clear(uint8_t *work);
-void idemip_pmtu4_too_big(uint8_t *work);
-void idemip_pmtu4_plateau_below(uint8_t *work);
-void idemip_pmtu4_plateau_above(uint8_t *work);
-void idemip_pmtu4_age(uint8_t *work);
+void idemip_pmtu4_clear(embed_u8 *work);
+void idemip_pmtu4_too_big(embed_u8 *work);
+void idemip_pmtu4_plateau_below(embed_u8 *work);
+void idemip_pmtu4_plateau_above(embed_u8 *work);
+void idemip_pmtu4_age(embed_u8 *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.

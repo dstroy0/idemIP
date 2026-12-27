@@ -27,9 +27,9 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    uint8_t *list;
-    uint32_t *word;
-    uint8_t count;
+    embed_u8 *list;
+    embed_u32 *word;
+    embed_u8 count;
 } IdemIpShuffleArgs;
 
 /**

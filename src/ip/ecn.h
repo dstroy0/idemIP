@@ -27,10 +27,10 @@ EMBED_BEGIN_DECLS
  * @param octet The TOS octet or the Traffic Class octet of a fragment.
  * @return      One bit, 1 << codepoint.
  */
-EMBED_INLINE uint8_t idemip_ecn_bit(uint8_t octet)
+EMBED_INLINE embed_u8 idemip_ecn_bit(embed_u8 octet)
 {
     // Explicit cast narrows a bit from 0 to 3.
-    return (uint8_t)(1u << (octet & IDEMIP_ECN_MASK));
+    return (embed_u8)(1u << (octet & IDEMIP_ECN_MASK));
 }
 
 /**
@@ -38,9 +38,9 @@ EMBED_INLINE uint8_t idemip_ecn_bit(uint8_t octet)
  * @param bits The bits of the fragments together.
  * @return     True when CE and Not-ECT are both there.
  */
-EMBED_INLINE embed_bool idemip_ecn_conflict(uint8_t bits)
+EMBED_INLINE embed_bool idemip_ecn_conflict(embed_u8 bits)
 {
-    const uint8_t pair = (uint8_t)((1u << IDEMIP_ECN_CE) | (1u << IDEMIP_ECN_NOT_ECT));
+    const embed_u8 pair = (embed_u8)((1u << IDEMIP_ECN_CE) | (1u << IDEMIP_ECN_NOT_ECT));
     return (embed_bool)((bits & pair) == pair);
 }
 
@@ -51,10 +51,10 @@ EMBED_INLINE embed_bool idemip_ecn_conflict(uint8_t bits)
  * @return      CE where a fragment has it. If not, the codepoint of the first fragment: the section has one codepoint
  * on each fragment stay the same, and "does not place requirements" on a mixture.
  */
-EMBED_INLINE uint8_t idemip_ecn_whole(uint8_t bits, uint8_t first)
+EMBED_INLINE embed_u8 idemip_ecn_whole(embed_u8 bits, embed_u8 first)
 {
     // Explicit casts narrow a codepoint of two bits.
-    return ((bits & (1u << IDEMIP_ECN_CE)) != 0u) ? (uint8_t)IDEMIP_ECN_CE : (uint8_t)(first & IDEMIP_ECN_MASK);
+    return ((bits & (1u << IDEMIP_ECN_CE)) != 0u) ? (embed_u8)IDEMIP_ECN_CE : (embed_u8)(first & IDEMIP_ECN_MASK);
 }
 
 EMBED_END_DECLS

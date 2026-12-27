@@ -22,13 +22,13 @@ void tearDown(void)
 }
 
 // The working set, on eight octets, the alignment of its count.
-static uint64_t g_words[(IDEMIP_MD4_WORK_BYTES + 7u) / 8u];
-#define WORK ((uint8_t *)(void *)g_words)
+static embed_u64 g_words[(IDEMIP_MD4_WORK_BYTES + 7u) / 8u];
+#define WORK ((embed_u8 *)(void *)g_words)
 
 typedef struct
 {
     char text[81];
-    uint8_t digest[IDEMIP_MD4_LEN];
+    embed_u8 digest[IDEMIP_MD4_LEN];
 } Vector;
 
 static const Vector SUITE[7] = {
@@ -48,11 +48,11 @@ static const Vector SUITE[7] = {
 // RFC 1320 appendix A.5. The message of 62 octets leaves no room for the length, and the message of 80 passes a block.
 void test_the_suite_of_rfc_1320(void)
 {
-    for (size_t i = 0u; i < 7u; i++)
+    for (embed_word i = 0u; i < 7u; i++)
     {
         md4.begin(WORK);
-        md4.take(WORK, (const uint8_t *)SUITE[i].text,
-                 EMBED_CALL(cellul.len, CatenaFinitaCfg, .src = SUITE[i].text, .cap = sizeof SUITE[i].text));
+        md4.take(WORK, (const embed_u8 *)SUITE[i].text,
+                 EMBED_CALL(cellul.len, CatenaFinitaCfg, .src = SUITE[i].text, .cap = EMBED_SIZEOF(SUITE[i].text)));
         TEST_ASSERT_EQUAL_HEX8_ARRAY_MESSAGE(SUITE[i].digest, md4.finish(WORK), IDEMIP_MD4_LEN, SUITE[i].text);
     }
 }
@@ -60,20 +60,20 @@ void test_the_suite_of_rfc_1320(void)
 // MS-NLMP sec 4.2.2.1.1: NTOWFv1 of the password "Password", which is the MD4 of its UTF-16LE text.
 void test_the_nt_hash_of_ms_nlmp(void)
 {
-    static const uint8_t text[16] = {'P', 0, 'a', 0, 's', 0, 's', 0, 'w', 0, 'o', 0, 'r', 0, 'd', 0};
-    static const uint8_t want[IDEMIP_MD4_LEN] = {
+    static const embed_u8 text[16] = {'P', 0, 'a', 0, 's', 0, 's', 0, 'w', 0, 'o', 0, 'r', 0, 'd', 0};
+    static const embed_u8 want[IDEMIP_MD4_LEN] = {
         0xa4, 0xf4, 0x9c, 0x40, 0x65, 0x10, 0xbd, 0xca, 0xb6, 0x82, 0x4e, 0xe7, 0xc3, 0x0f, 0xd8, 0x52,
     };
     md4.begin(WORK);
-    md4.take(WORK, text, sizeof text);
+    md4.take(WORK, text, EMBED_SIZEOF(text));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(want, md4.finish(WORK), IDEMIP_MD4_LEN);
 }
 
 // The parts of a message do not change its digest, and a part of no octets changes nothing.
 void test_each_cut_of_a_message_gives_one_digest(void)
 {
-    const uint8_t *const msg = (const uint8_t *)SUITE[6].text;
-    for (size_t cut = 0u; cut <= 80u; cut++)
+    const embed_u8 *const msg = (const embed_u8 *)SUITE[6].text;
+    for (embed_word cut = 0u; cut <= 80u; cut++)
     {
         md4.begin(WORK);
         md4.take(WORK, msg, cut);

@@ -13,17 +13,17 @@
 #include <unity.h>
 
 #define CANARY 0x5Au
-#define WORK_BYTES ((size_t)(IDEMIP_UDP_REASS_BORROW + 16))
+#define WORK_BYTES ((embed_word)(IDEMIP_UDP_REASS_BORROW + 16))
 #define IO(w) IDEMIP_UDP_REASS_IO(w)
 #define NOW 1000u
 
-static uint8_t *work;
-static uint8_t g_frame[IDEMIP_UDP_REASS_BYTES + 64u];
-static uint8_t g_dgram[IDEMIP_UDP_REASS_BYTES];
+static embed_u8 *work;
+static embed_u8 g_frame[IDEMIP_UDP_REASS_BYTES + 64u];
+static embed_u8 g_dgram[IDEMIP_UDP_REASS_BYTES];
 static UdpOptions g_opts;
 static UdpReassHoldArgs g_args;
-static uint8_t g_src[IDEMIP_UDP_REASS_ADDR_BYTES];
-static uint8_t g_dst[IDEMIP_UDP_REASS_ADDR_BYTES];
+static embed_u8 g_src[IDEMIP_UDP_REASS_ADDR_BYTES];
+static embed_u8 g_dst[IDEMIP_UDP_REASS_ADDR_BYTES];
 
 void setUp(void)
 {
@@ -32,14 +32,14 @@ void setUp(void)
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0xA5, .bytes = IDEMIP_UDP_REASS_BORROW);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work + IDEMIP_UDP_REASS_BORROW, .val = CANARY, .bytes = 16u);
     UdpReass.clear(work);
-    for (size_t i = 0u; i < sizeof g_frame; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(g_frame); i++)
     {
-        g_frame[i] = (uint8_t)(i * 7u);
+        g_frame[i] = (embed_u8)(i * 7u);
     }
-    for (size_t i = 0u; i < sizeof g_src; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(g_src); i++)
     {
-        g_src[i] = (uint8_t)(0x20u + i);
-        g_dst[i] = (uint8_t)(0x40u + i);
+        g_src[i] = (embed_u8)(0x20u + i);
+        g_dst[i] = (embed_u8)(0x40u + i);
     }
     idemip_udp_build(g_frame, 1000u, 2000u, 8u);
     idemip_udp_set_cksum(g_frame, 0x1234u);
@@ -50,7 +50,7 @@ void setUp(void)
 
 void tearDown(void)
 {
-    for (size_t i = IDEMIP_UDP_REASS_BORROW; i < WORK_BYTES; i++)
+    for (embed_word i = IDEMIP_UDP_REASS_BORROW; i < WORK_BYTES; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, work[i], "a write landed past IDEMIP_UDP_REASS_BORROW");
     }
@@ -65,29 +65,29 @@ static IdemIpStatus hold(void)
 
 // One fragment of datagram @p id: the octets from @p off. An RDOS that is not zero makes it the terminal one. The octet
 // at place n of the original data is n * 7, from g_frame.
-static IdemIpStatus frag(uint32_t id, uint16_t off, uint16_t len, uint16_t rdos)
+static IdemIpStatus frag(embed_u32 id, embed_u16 off, embed_u16 len, embed_u16 rdos)
 {
     g_opts.frag_id = id;
     g_opts.frag_offset = off;
     g_opts.frag_len = len;
-    g_opts.frag_start = (uint16_t)(32u + off);
+    g_opts.frag_start = (embed_u16)(32u + off);
     g_opts.frag_last = (rdos != 0u) ? EMBED_TRUE : EMBED_FALSE;
     g_opts.rdos = rdos;
     return hold();
 }
 
-static void expect_whole(uint16_t data, uint16_t rdos)
+static void expect_whole(embed_u16 data, embed_u16 rdos)
 {
     TEST_ASSERT_EQUAL_INT(IDEMIP_UDP_REASS_COMPLETE, IO(work)->state);
     TEST_ASSERT_NOT_NULL(IO(work)->udp);
-    TEST_ASSERT_EQUAL_UINT16((uint16_t)(8u + data), IO(work)->len);
+    TEST_ASSERT_EQUAL_UINT16((embed_u16)(8u + data), IO(work)->len);
     TEST_ASSERT_EQUAL_UINT16(1000u, idemip_udp_src_port(IO(work)->udp));
     TEST_ASSERT_EQUAL_UINT16(2000u, idemip_udp_dst_port(IO(work)->udp));
     TEST_ASSERT_EQUAL_UINT16(rdos, idemip_udp_len(IO(work)->udp));
     TEST_ASSERT_EQUAL_HEX16(0u, idemip_udp_cksum(IO(work)->udp));
-    for (size_t i = 0u; i < data; i++)
+    for (embed_word i = 0u; i < data; i++)
     {
-        TEST_ASSERT_EQUAL_HEX8((uint8_t)((32u + i) * 7u), IO(work)->udp[8u + i]);
+        TEST_ASSERT_EQUAL_HEX8((embed_u8)((32u + i) * 7u), IO(work)->udp[8u + i]);
     }
 }
 
@@ -98,13 +98,13 @@ static void expect_abandoned(IdemIpStatus status)
     TEST_ASSERT_NULL(IO(work)->udp);
 }
 
-static void release(uint8_t index)
+static void release(embed_u8 index)
 {
     IO(work)->release_args.index = index;
     UdpReass.release(work);
 }
 
-static void tick(uint32_t now_ms)
+static void tick(embed_u32 now_ms)
 {
     IO(work)->tick_args.now_ms = now_ms;
     UdpReass.tick(work);
@@ -119,32 +119,33 @@ static void tick(uint32_t now_ms)
 // RFC 9868 sec 11.6: "Endpoints supporting UDP Options MUST support a local MRDS segs value of at least 2."
 void test_the_least_datagram_that_each_endpoint_takes_goes_through(void)
 {
-    const size_t data = IDEMIP_UDP_MRDS_IP4 - 8u - 2u - 4u;
-    idemip_udp_build(g_dgram, 1000u, 2000u, (uint16_t)(8u + data));
+    const embed_word data = IDEMIP_UDP_MRDS_IP4 - 8u - 2u - 4u;
+    idemip_udp_build(g_dgram, 1000u, 2000u, (embed_u16)(8u + data));
     idemip_udp_set_cksum(g_dgram, 0u);
-    for (size_t i = 0u; i < data; i++)
+    for (embed_word i = 0u; i < data; i++)
     {
-        g_dgram[8u + i] = (uint8_t)(i * 13u);
+        g_dgram[8u + i] = (embed_u8)(i * 13u);
     }
     const UdpOptions set = {.present = IDEMIP_UDP_HAS_MDS, .mds = 1472u};
-    const size_t total = udp_options.build(&(UdpOptionsBuildArgs){.udp = g_dgram, .cap = sizeof g_dgram, .set = &set});
-    TEST_ASSERT_EQUAL_size_t(IDEMIP_UDP_MRDS_IP4, total);
+    const embed_word total =
+        udp_options.build(&(UdpOptionsBuildArgs){.udp = g_dgram, .cap = EMBED_SIZEOF(g_dgram), .set = &set});
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_UDP_MRDS_IP4, total);
 
     // An IPv4 packet of 1500 octets has 1480 for UDP. The header, the OCS and the FRAG option leave 1460 octets of data
     // in the first fragment and 1458 in the last, which are 2926 with the header of the datagram.
-    const size_t first = 1480u - 8u - 12u;
-    const size_t place[2] = {0u, first};
-    const size_t count[2] = {first, total - 8u - first};
-    for (size_t i = 0u; i < 2u; i++)
+    const embed_word first = 1480u - 8u - 12u;
+    const embed_word place[2] = {0u, first};
+    const embed_word count[2] = {first, (embed_u16)((embed_u16)total - 8u - first)};
+    for (embed_word i = 0u; i < 2u; i++)
     {
         const UdpOptions piece = {.present = IDEMIP_UDP_HAS_FRAG,
                                   .frag_id = 99u,
-                                  .frag_offset = (uint16_t)place[i],
+                                  .frag_offset = (embed_u16)place[i],
                                   .frag_last = (i == 1u) ? EMBED_TRUE : EMBED_FALSE,
-                                  .rdos = (i == 1u) ? (uint16_t)(8u + data) : 0u};
+                                  .rdos = (i == 1u) ? (embed_u16)(8u + data) : 0u};
         idemip_udp_build(g_frame, 1000u, 2000u, 8u);
         idemip_udp_set_cksum(g_frame, 0x1234u);
-        const size_t len = udp_options.build(&(UdpOptionsBuildArgs){
+        const embed_word len = udp_options.build(&(UdpOptionsBuildArgs){
             .udp = g_frame, .cap = 1480u, .set = &piece, .frag_data = g_dgram + 8u + place[i], .frag_len = count[i]});
         TEST_ASSERT_NOT_EQUAL(0u, len);
         TEST_ASSERT_EQUAL_INT(IDEMIP_UDP_OPTIONS_FRAGMENT,
@@ -152,7 +153,7 @@ void test_the_least_datagram_that_each_endpoint_takes_goes_through(void)
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold());
     }
     TEST_ASSERT_EQUAL_INT(IDEMIP_UDP_REASS_COMPLETE, IO(work)->state);
-    TEST_ASSERT_EQUAL_UINT16((uint16_t)total, IO(work)->len);
+    TEST_ASSERT_EQUAL_UINT16((embed_u16)total, IO(work)->len);
     TEST_ASSERT_EQUAL_MEMORY(g_dgram, IO(work)->udp, total);
     UdpOptions got;
     TEST_ASSERT_EQUAL_INT(
@@ -165,16 +166,16 @@ void test_the_least_datagram_that_each_endpoint_takes_goes_through(void)
 // Each order of three fragments gives one datagram, and nothing before the last one.
 void test_fragments_come_in_each_order(void)
 {
-    static const uint8_t order[6][3] = {{0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}};
-    static const uint16_t place[3][3] = {{0u, 5u, 0u}, {5u, 1u, 0u}, {6u, 9u, 20u}};
-    for (size_t row = 0u; row < 6u; row++)
+    static const embed_u8 order[6][3] = {{0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}};
+    static const embed_u16 place[3][3] = {{0u, 5u, 0u}, {5u, 1u, 0u}, {6u, 9u, 20u}};
+    for (embed_word row = 0u; row < 6u; row++)
     {
-        for (size_t i = 0u; i < 3u; i++)
+        for (embed_word i = 0u; i < 3u; i++)
         {
-            const uint16_t *at = place[order[row][i]];
-            TEST_ASSERT_EQUAL_INT(IDEMIP_OK, frag((uint32_t)row, at[0], at[1], at[2]));
+            const embed_u16 *at = place[order[row][i]];
+            TEST_ASSERT_EQUAL_INT(IDEMIP_OK, frag((embed_u32)row, at[0], at[1], at[2]));
             TEST_ASSERT_EQUAL_INT((i == 2u) ? IDEMIP_UDP_REASS_COMPLETE : IDEMIP_UDP_REASS_HOLDING, IO(work)->state);
-            TEST_ASSERT_TRUE((IO(work)->udp != NULL) == (i == 2u));
+            TEST_ASSERT_TRUE((IO(work)->udp != EMBED_NULL) == (i == 2u));
         }
         expect_whole(15u, 20u);
         release(IO(work)->index);
@@ -212,7 +213,7 @@ void test_an_exact_duplicate_is_dropped(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, frag(1u, 0u, 3u, 0u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, frag(1u, 3u, 2u, 0u));
     expect_whole(10u, 18u);
-    const uint8_t whole = IO(work)->index;
+    const embed_u8 whole = IO(work)->index;
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, frag(1u, 0u, 3u, 0u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_UDP_REASS_COMPLETE, IO(work)->state);
     TEST_ASSERT_EQUAL_UINT8(whole, IO(work)->index);
@@ -228,7 +229,7 @@ void test_an_exact_duplicate_is_dropped(void)
 // that UDP packet MUST be discarded, and no ICMP error messages are to be sent in this case"
 void test_fragments_that_disagree_abandon_the_datagram(void)
 {
-    static const uint16_t cases[][6] = {
+    static const embed_u16 cases[][6] = {
         {4u, 4u, 0u, 6u, 4u, 0u},   // over its end
         {4u, 4u, 0u, 2u, 4u, 0u},   // over its start
         {4u, 4u, 0u, 5u, 2u, 0u},   // inside it
@@ -243,9 +244,9 @@ void test_fragments_that_disagree_abandon_the_datagram(void)
         {4u, 4u, 0u, 0u, 2u, 10u},  // an end ahead of octets that are here
         {4u, 4u, 0u, 6u, 0u, 14u},  // an empty end inside octets that are here
     };
-    for (size_t i = 0u; i < sizeof cases / sizeof cases[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(cases) / EMBED_SIZEOF(cases[0]); i++)
     {
-        const uint16_t *at = cases[i];
+        const embed_u16 *at = cases[i];
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, frag(1u, at[0], at[1], at[2]));
         expect_abandoned(frag(1u, at[3], at[4], at[5]));
         // "all the fragments that have been received for that UDP packet MUST be discarded", and the later ones too.
@@ -270,7 +271,7 @@ void test_an_rdos_outside_the_datagram_abandons_it(void)
 void test_a_datagram_past_the_mrds_is_abandoned(void)
 {
     g_opts.frag_start = 32u;
-    g_opts.frag_offset = (uint16_t)(IDEMIP_UDP_REASS_BYTES - 8u - 4u);
+    g_opts.frag_offset = (embed_u16)(IDEMIP_UDP_REASS_BYTES - 8u - 4u);
     g_opts.frag_len = 4u;
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold());
     g_opts.frag_id = 8u;
@@ -282,11 +283,11 @@ void test_a_datagram_past_the_mrds_is_abandoned(void)
     expect_abandoned(hold());
     release(IO(work)->index);
 
-    for (uint16_t i = 0u; i < IDEMIP_UDP_REASS_FRAGS; i++)
+    for (embed_u16 i = 0u; i < IDEMIP_UDP_REASS_FRAGS; i++)
     {
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, frag(9u, i, 1u, 0u));
     }
-    expect_abandoned(frag(9u, IDEMIP_UDP_REASS_FRAGS, 1u, (uint16_t)(9u + IDEMIP_UDP_REASS_FRAGS)));
+    expect_abandoned(frag(9u, IDEMIP_UDP_REASS_FRAGS, 1u, (embed_u16)(9u + IDEMIP_UDP_REASS_FRAGS)));
 }
 
 // RFC 9868 sec 12: "Receivers supporting UDP Options MUST silently drop the UDP user data of the reassembled datagram
@@ -323,7 +324,7 @@ void test_each_part_of_the_name_makes_another_datagram(void)
         g_args.ip_version = 6u;
         idemip_udp_build(g_frame, 1000u, 2000u, 8u);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, frag(1u, 0u, 4u, 0u));
-        const uint8_t first = IO(work)->index;
+        const embed_u8 first = IO(work)->index;
         g_src[15] ^= (part == 0) ? 1u : 0u;
         g_dst[15] ^= (part == 1) ? 1u : 0u;
         g_args.netif = (part == 2) ? 2u : 1u;
@@ -351,7 +352,7 @@ void test_each_part_of_the_name_makes_another_datagram(void)
 // SHOULD implement limits on the number of pending fragments."
 void test_a_full_borrow_is_busy(void)
 {
-    for (uint32_t i = 0u; i < IDEMIP_UDP_REASS_DATAGRAMS; i++)
+    for (embed_u32 i = 0u; i < IDEMIP_UDP_REASS_DATAGRAMS; i++)
     {
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, frag(i, 0u, 4u, 0u));
     }
@@ -363,7 +364,7 @@ void test_a_full_borrow_is_busy(void)
 
 // RFC 9868 sec 11.4: "The default UDP reassembly expiration timeout SHOULD be no more than 2 minutes." The first
 // fragment starts it, a later one does not move it, and the clock can wrap. A whole datagram waits for its release.
-static uint32_t until(uint32_t now_ms)
+static embed_u32 until(embed_u32 now_ms)
 {
     IO(work)->tick_args.now_ms = now_ms;
     UdpReass.wait(work);
@@ -407,8 +408,8 @@ void test_a_datagram_that_is_not_whole_expires(void)
 // up to the upper layers) to minimize overhead unless actively requested"
 void test_the_options_of_the_fragments_are_reported_together(void)
 {
-    const uint16_t all = IDEMIP_UDP_HAS_FRAG | IDEMIP_UDP_HAS_MDS | IDEMIP_UDP_HAS_MRDS | IDEMIP_UDP_HAS_REQ |
-                         IDEMIP_UDP_HAS_RES | IDEMIP_UDP_HAS_TIME;
+    const embed_u16 all = IDEMIP_UDP_HAS_FRAG | IDEMIP_UDP_HAS_MDS | IDEMIP_UDP_HAS_MRDS | IDEMIP_UDP_HAS_REQ |
+                          IDEMIP_UDP_HAS_RES | IDEMIP_UDP_HAS_TIME;
     g_opts = (UdpOptions){.present = all,
                           .mds = 1400u,
                           .mrds = 3000u,
@@ -441,7 +442,7 @@ void test_the_options_of_the_fragments_are_reported_together(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, frag(1u, 3u, 1u, 12u));
     expect_whole(4u, 12u);
     const UdpOptions *got = &IO(work)->options;
-    TEST_ASSERT_EQUAL_HEX16_MESSAGE(all & (uint16_t)~IDEMIP_UDP_HAS_FRAG, got->present, "sec 15 does not report FRAG");
+    TEST_ASSERT_EQUAL_HEX16_MESSAGE(all & (embed_u16)~IDEMIP_UDP_HAS_FRAG, got->present, "sec 15 does not report FRAG");
     TEST_ASSERT_EQUAL_UINT16(1300u, got->mds);
     TEST_ASSERT_EQUAL_UINT16(2926u, got->mrds);
     TEST_ASSERT_EQUAL_UINT8(3u, got->mrds_segs);
@@ -466,10 +467,10 @@ void test_a_call_with_no_operand_changes_nothing(void)
     for (int part = 0; part < 6; part++)
     {
         g_args = good;
-        g_args.udp = (part == 0) ? NULL : good.udp;
-        g_args.options = (part == 1) ? NULL : good.options;
-        g_args.src = (part == 2) ? NULL : good.src;
-        g_args.dst = (part == 3) ? NULL : good.dst;
+        g_args.udp = (part == 0) ? EMBED_NULL : good.udp;
+        g_args.options = (part == 1) ? EMBED_NULL : good.options;
+        g_args.src = (part == 2) ? EMBED_NULL : good.src;
+        g_args.dst = (part == 3) ? EMBED_NULL : good.dst;
         g_args.ip_version = (part == 4) ? 5u : 6u;
         g_opts.present = (part == 5) ? 0u : IDEMIP_UDP_HAS_FRAG;
         TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, frag(1u, 0u, 4u, 0u));
@@ -481,11 +482,11 @@ void test_a_call_with_no_operand_changes_nothing(void)
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IO(work)->status, "a free row was released");
 
     // A null borrow, and one that clear did not see.
-    UdpReass.clear(NULL);
-    UdpReass.hold(NULL);
-    UdpReass.release(NULL);
-    UdpReass.tick(NULL);
-    UdpReass.wait(NULL);
+    UdpReass.clear(EMBED_NULL);
+    UdpReass.hold(EMBED_NULL);
+    UdpReass.release(EMBED_NULL);
+    UdpReass.tick(EMBED_NULL);
+    UdpReass.wait(EMBED_NULL);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0, .bytes = IDEMIP_UDP_REASS_BORROW);
     g_args = good;
     g_opts.present = IDEMIP_UDP_HAS_FRAG;

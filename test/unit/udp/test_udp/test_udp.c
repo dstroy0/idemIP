@@ -30,25 +30,25 @@
 #define DST 0xC0A80002u
 
 // RFC 768's figure, five data octets. An odd payload is the [Z,0] pad case.
-static const uint8_t v_hello[] = {0x12, 0x34, 0x56, 0x78, 0x00, 0x0D, 0x00, 0x00, 'h', 'e', 'l', 'l', 'o'};
+static const embed_u8 v_hello[] = {0x12, 0x34, 0x56, 0x78, 0x00, 0x0D, 0x00, 0x00, 'h', 'e', 'l', 'l', 'o'};
 #define V_HELLO_CKSUM 0xD201u
 
 // Even payload.
-static const uint8_t v_even[] = {0x00, 0x35, 0x10, 0x00, 0x00, 0x10, 0x00, 0x00,
-                                 'i',  'd',  'e',  'm',  'I',  'P',  0x00, 0x00};
+static const embed_u8 v_even[] = {0x00, 0x35, 0x10, 0x00, 0x00, 0x10, 0x00, 0x00,
+                                  'i',  'd',  'e',  'm',  'I',  'P',  0x00, 0x00};
 #define V_EVEN_CKSUM 0x5623u
 
 // Two data octets chosen so the sum before complementing is all ones, which complements to zero.
-static const uint8_t v_zero[] = {0x08, 0x01, 0x08, 0x02, 0x00, 0x0A, 0x00, 0x00, 0x6E, 0x83};
+static const embed_u8 v_zero[] = {0x08, 0x01, 0x08, 0x02, 0x00, 0x0A, 0x00, 0x00, 0x6E, 0x83};
 
 // Length exactly eight: the header alone, no data.
-static const uint8_t v_bare[] = {0x00, 0x09, 0x00, 0x09, 0x00, 0x08, 0x00, 0x00};
+static const embed_u8 v_bare[] = {0x00, 0x09, 0x00, 0x09, 0x00, 0x08, 0x00, 0x00};
 #define V_BARE_CKSUM 0x7E78u
 
 // RFC 3828 figure 1: the third field is Checksum Coverage. Sixteen payload octets follow, so the
 // IP payload is 24.
-static const uint8_t v_lite[] = {0xAB, 0xCD, 0x10, 0x00, 0x00, 0x08, 0x00, 0x00, 0x10, 0x11, 0x12, 0x13,
-                                 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1A, 0x1B, 0x1C, 0x1D, 0x1E, 0x1F};
+static const embed_u8 v_lite[] = {0xAB, 0xCD, 0x10, 0x00, 0x00, 0x08, 0x00, 0x00, 0x10, 0x11, 0x12, 0x13,
+                                  0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1A, 0x1B, 0x1C, 0x1D, 0x1E, 0x1F};
 #define V_LITE_IPL 24u
 #define V_LITE_COV8_CKSUM 0xC235u
 #define V_LITE_COV12_CKSUM 0xA00Du
@@ -56,18 +56,18 @@ static const uint8_t v_lite[] = {0xAB, 0xCD, 0x10, 0x00, 0x00, 0x08, 0x00, 0x00,
 
 // A working header, plus a canary past it so a write past IDEMIP_UDP_HDR_LEN is visible.
 #define CANARY 0x5Au
-static uint8_t buf[64];
-static uint8_t buf_b[64];
+static embed_u8 buf[64];
+static embed_u8 buf_b[64];
 
-static void arm(uint8_t *b, size_t cap)
+static void arm(embed_u8 *b, embed_word cap)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = b, .val = CANARY, .bytes = cap);
 }
 
 void setUp(void)
 {
-    arm(buf, sizeof buf);
-    arm(buf_b, sizeof buf_b);
+    arm(buf, EMBED_SIZEOF(buf));
+    arm(buf_b, EMBED_SIZEOF(buf_b));
 }
 
 void tearDown(void)
@@ -100,21 +100,22 @@ void test_accessors_read_the_figure_fields(void)
 // Ethernet frame, so it is read at an odd address in the frame it arrived in.
 void test_accessors_read_at_an_odd_address(void)
 {
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf + 1u, .at = v_hello, .size = sizeof v_hello);
-    const uint8_t *h = buf + 1u;
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf + 1u, .at = v_hello, .size = EMBED_SIZEOF(v_hello));
+    const embed_u8 *h = buf + 1u;
     TEST_ASSERT_EQUAL_HEX16(0x1234u, idemip_udp_src_port(h));
     TEST_ASSERT_EQUAL_HEX16(0x5678u, idemip_udp_dst_port(h));
     TEST_ASSERT_EQUAL_UINT16(13u, idemip_udp_len(h));
-    TEST_ASSERT_EQUAL_HEX16(V_HELLO_CKSUM, idemip_udp_cksum_compute(h, sizeof v_hello, SRC, DST));
+    TEST_ASSERT_EQUAL_HEX16(V_HELLO_CKSUM, idemip_udp_cksum_compute(h, EMBED_SIZEOF(v_hello), SRC, DST));
 }
 
 // Two datagrams back to back: each accessor reads its own eight octets and never the next one's.
 void test_two_headers_side_by_side_do_not_read_each_other(void)
 {
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_hello, .size = sizeof v_hello);
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf + sizeof v_hello, .at = v_even, .size = sizeof v_even);
-    const uint8_t *a = buf;
-    const uint8_t *b = buf + sizeof v_hello;
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_hello, .size = EMBED_SIZEOF(v_hello));
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf + EMBED_SIZEOF(v_hello), .at = v_even,
+               .size = EMBED_SIZEOF(v_even));
+    const embed_u8 *a = buf;
+    const embed_u8 *b = buf + EMBED_SIZEOF(v_hello);
     TEST_ASSERT_EQUAL_HEX16(0x1234u, idemip_udp_src_port(a));
     TEST_ASSERT_EQUAL_HEX16(0x0035u, idemip_udp_src_port(b));
     TEST_ASSERT_EQUAL_UINT16(13u, idemip_udp_len(a));
@@ -151,7 +152,7 @@ void test_payload_len_is_length_less_the_header(void)
 // A Length of one would underflow to 65529 if the subtraction were unguarded.
 void test_a_short_length_cannot_wrap_the_payload_len(void)
 {
-    for (uint16_t len = 0u; len < IDEMIP_UDP_LEN_MIN; len++)
+    for (embed_u16 len = 0u; len < IDEMIP_UDP_LEN_MIN; len++)
     {
         idemip_udp_build(buf, 1u, 2u, len);
         TEST_ASSERT_EQUAL_UINT16_MESSAGE(0u, idemip_udp_payload_len(buf), "a Length under eight wrapped");
@@ -163,8 +164,8 @@ void test_a_short_length_cannot_wrap_the_payload_len(void)
 void test_build_writes_the_four_fields_and_clears_the_checksum(void)
 {
     idemip_udp_build(buf, 0x1234u, 0x5678u, 13u);
-    static const uint8_t want[] = {0x12, 0x34, 0x56, 0x78, 0x00, 0x0D, 0x00, 0x00};
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(want, buf, sizeof want);
+    static const embed_u8 want[] = {0x12, 0x34, 0x56, 0x78, 0x00, 0x0D, 0x00, 0x00};
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(want, buf, EMBED_SIZEOF(want));
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, buf[IDEMIP_UDP_HDR_LEN], "build wrote past the header");
 }
 
@@ -213,17 +214,17 @@ void test_an_unused_source_port_is_zero(void)
 // two octets" is the pad, and it is summed rather than sent.
 void test_checksum_over_an_odd_length_datagram(void)
 {
-    TEST_ASSERT_EQUAL_HEX16(V_HELLO_CKSUM, idemip_udp_cksum_compute(v_hello, sizeof v_hello, SRC, DST));
+    TEST_ASSERT_EQUAL_HEX16(V_HELLO_CKSUM, idemip_udp_cksum_compute(v_hello, EMBED_SIZEOF(v_hello), SRC, DST));
 }
 
 void test_checksum_over_an_even_length_datagram(void)
 {
-    TEST_ASSERT_EQUAL_HEX16(V_EVEN_CKSUM, idemip_udp_cksum_compute(v_even, sizeof v_even, SRC, DST));
+    TEST_ASSERT_EQUAL_HEX16(V_EVEN_CKSUM, idemip_udp_cksum_compute(v_even, EMBED_SIZEOF(v_even), SRC, DST));
 }
 
 void test_checksum_over_a_bare_header(void)
 {
-    TEST_ASSERT_EQUAL_HEX16(V_BARE_CKSUM, idemip_udp_cksum_compute(v_bare, sizeof v_bare, SRC, DST));
+    TEST_ASSERT_EQUAL_HEX16(V_BARE_CKSUM, idemip_udp_cksum_compute(v_bare, EMBED_SIZEOF(v_bare), SRC, DST));
 }
 
 // RFC 768: "If the computed checksum is zero, it is transmitted as all ones (the equivalent in
@@ -232,11 +233,10 @@ void test_checksum_over_a_bare_header(void)
 void test_a_computed_zero_is_transmitted_as_all_ones(void)
 {
     // The raw sum, taken here rather than through the helper, is the value the substitution hides.
-    uint32_t sum = idemip_udp_pseudo_accum(0u, SRC, DST, (uint16_t)sizeof v_zero, IDEMIP_UDP_PROTO);
-    TEST_ASSERT_EQUAL_HEX16(0x0000u, idemip_cksum_final(idemip_cksum_accum(sum, v_zero, sizeof v_zero)));
+    embed_u32 sum = idemip_udp_pseudo_accum(0u, SRC, DST, (embed_u16)EMBED_SIZEOF(v_zero), IDEMIP_UDP_PROTO);
+    TEST_ASSERT_EQUAL_HEX16(0x0000u, idemip_cksum_final(idemip_cksum_accum(sum, v_zero, EMBED_SIZEOF(v_zero))));
 
-    TEST_ASSERT_EQUAL_HEX16(IDEMIP_UDP_CKSUM_ZERO_AS,
-                            idemip_udp_cksum_compute(v_zero, sizeof v_zero, SRC, DST));
+    TEST_ASSERT_EQUAL_HEX16(IDEMIP_UDP_CKSUM_ZERO_AS, idemip_udp_cksum_compute(v_zero, EMBED_SIZEOF(v_zero), SRC, DST));
     TEST_ASSERT_EQUAL_HEX16(0xFFFFu, IDEMIP_UDP_CKSUM_ZERO_AS);
 }
 
@@ -257,12 +257,12 @@ void test_all_zero_means_no_checksum_was_generated(void)
 // collide however the datagram is built.
 void test_compute_never_returns_the_no_checksum_value(void)
 {
-    for (uint16_t n = 0u; n < 512u; n++)
+    for (embed_u16 n = 0u; n < 512u; n++)
     {
-        idemip_udp_build(buf, n, (uint16_t)(0xFFFFu - n), 10u);
-        buf[8] = (uint8_t)(n >> 8);
-        buf[9] = (uint8_t)n;
-        uint16_t c = idemip_udp_cksum_compute(buf, 10u, SRC, DST);
+        idemip_udp_build(buf, n, (embed_u16)(0xFFFFu - n), 10u);
+        buf[8] = (embed_u8)(n >> 8);
+        buf[9] = (embed_u8)n;
+        embed_u16 c = idemip_udp_cksum_compute(buf, 10u, SRC, DST);
         TEST_ASSERT_NOT_EQUAL_MESSAGE(IDEMIP_UDP_CKSUM_NONE, c, "a computed checksum claimed there was none");
     }
 }
@@ -272,16 +272,16 @@ void test_compute_never_returns_the_no_checksum_value(void)
 // four therefore has to move the result.
 void test_the_pseudo_header_covers_the_addresses_the_protocol_and_the_length(void)
 {
-    uint16_t base = idemip_udp_cksum_compute(v_hello, sizeof v_hello, SRC, DST);
-    TEST_ASSERT_NOT_EQUAL(base, idemip_udp_cksum_compute(v_hello, sizeof v_hello, SRC + 1u, DST));
-    TEST_ASSERT_NOT_EQUAL(base, idemip_udp_cksum_compute(v_hello, sizeof v_hello, SRC, DST + 1u));
+    embed_u16 base = idemip_udp_cksum_compute(v_hello, EMBED_SIZEOF(v_hello), SRC, DST);
+    TEST_ASSERT_NOT_EQUAL(base, idemip_udp_cksum_compute(v_hello, EMBED_SIZEOF(v_hello), SRC + 1u, DST));
+    TEST_ASSERT_NOT_EQUAL(base, idemip_udp_cksum_compute(v_hello, EMBED_SIZEOF(v_hello), SRC, DST + 1u));
 
-    uint32_t with_udp = idemip_udp_pseudo_accum(0u, SRC, DST, 13u, IDEMIP_UDP_PROTO);
-    uint32_t with_lite = idemip_udp_pseudo_accum(0u, SRC, DST, 13u, IDEMIP_UDPLITE_PROTO);
+    embed_u32 with_udp = idemip_udp_pseudo_accum(0u, SRC, DST, 13u, IDEMIP_UDP_PROTO);
+    embed_u32 with_lite = idemip_udp_pseudo_accum(0u, SRC, DST, 13u, IDEMIP_UDPLITE_PROTO);
     TEST_ASSERT_EQUAL_UINT32(with_udp + (IDEMIP_UDPLITE_PROTO - IDEMIP_UDP_PROTO), with_lite);
 
-    uint32_t len13 = idemip_udp_pseudo_accum(0u, SRC, DST, 13u, IDEMIP_UDP_PROTO);
-    uint32_t len14 = idemip_udp_pseudo_accum(0u, SRC, DST, 14u, IDEMIP_UDP_PROTO);
+    embed_u32 len13 = idemip_udp_pseudo_accum(0u, SRC, DST, 13u, IDEMIP_UDP_PROTO);
+    embed_u32 len14 = idemip_udp_pseudo_accum(0u, SRC, DST, 14u, IDEMIP_UDP_PROTO);
     TEST_ASSERT_EQUAL_UINT32(len13 + 1u, len14);
 }
 
@@ -294,19 +294,19 @@ void test_udp_is_protocol_seventeen(void)
 
 void test_cksum_write_stores_what_compute_returned(void)
 {
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_hello, .size = sizeof v_hello);
-    idemip_udp_cksum_write(buf, sizeof v_hello, SRC, DST);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_hello, .size = EMBED_SIZEOF(v_hello));
+    idemip_udp_cksum_write(buf, EMBED_SIZEOF(v_hello), SRC, DST);
     TEST_ASSERT_EQUAL_HEX16(V_HELLO_CKSUM, idemip_udp_cksum(buf));
-    TEST_ASSERT_EQUAL_HEX8(CANARY, buf[sizeof v_hello]);
+    TEST_ASSERT_EQUAL_HEX8(CANARY, buf[EMBED_SIZEOF(v_hello)]);
 }
 
 // The field is cleared before the sum, so writing it a second time over an already-checksummed
 // datagram lands on the same value rather than folding the old one in.
 void test_cksum_write_repeats(void)
 {
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_hello, .size = sizeof v_hello);
-    idemip_udp_cksum_write(buf, sizeof v_hello, SRC, DST);
-    idemip_udp_cksum_write(buf, sizeof v_hello, SRC, DST);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_hello, .size = EMBED_SIZEOF(v_hello));
+    idemip_udp_cksum_write(buf, EMBED_SIZEOF(v_hello), SRC, DST);
+    idemip_udp_cksum_write(buf, EMBED_SIZEOF(v_hello), SRC, DST);
     TEST_ASSERT_EQUAL_HEX16(V_HELLO_CKSUM, idemip_udp_cksum(buf));
 }
 
@@ -314,15 +314,15 @@ void test_cksum_write_repeats(void)
 // zero. One flipped bit anywhere in the datagram breaks it.
 void test_a_carried_checksum_verifies_and_a_flipped_bit_does_not(void)
 {
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_hello, .size = sizeof v_hello);
-    idemip_udp_cksum_write(buf, sizeof v_hello, SRC, DST);
-    TEST_ASSERT_TRUE(idemip_udp_cksum_valid(buf, sizeof v_hello, SRC, DST));
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_hello, .size = EMBED_SIZEOF(v_hello));
+    idemip_udp_cksum_write(buf, EMBED_SIZEOF(v_hello), SRC, DST);
+    TEST_ASSERT_TRUE(idemip_udp_cksum_valid(buf, EMBED_SIZEOF(v_hello), SRC, DST));
 
-    for (size_t i = 0; i < sizeof v_hello; i++)
+    for (embed_word i = 0; i < EMBED_SIZEOF(v_hello); i++)
     {
-        EMBED_CALL(proxim.read, ProximusCfg, .dst = buf_b, .at = buf, .size = sizeof v_hello);
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = buf_b, .at = buf, .size = EMBED_SIZEOF(v_hello));
         buf_b[i] ^= 0x01u;
-        TEST_ASSERT_FALSE_MESSAGE(idemip_udp_cksum_valid(buf_b, sizeof v_hello, SRC, DST),
+        TEST_ASSERT_FALSE_MESSAGE(idemip_udp_cksum_valid(buf_b, EMBED_SIZEOF(v_hello), SRC, DST),
                                   "a flipped bit still verified");
     }
 }
@@ -331,19 +331,19 @@ void test_a_carried_checksum_verifies_and_a_flipped_bit_does_not(void)
 // protection RFC 768 names.
 void test_a_misrouted_datagram_does_not_verify(void)
 {
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_hello, .size = sizeof v_hello);
-    idemip_udp_cksum_write(buf, sizeof v_hello, SRC, DST);
-    TEST_ASSERT_FALSE(idemip_udp_cksum_valid(buf, sizeof v_hello, SRC, DST + 1u));
-    TEST_ASSERT_FALSE(idemip_udp_cksum_valid(buf, sizeof v_hello, SRC + 1u, DST));
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_hello, .size = EMBED_SIZEOF(v_hello));
+    idemip_udp_cksum_write(buf, EMBED_SIZEOF(v_hello), SRC, DST);
+    TEST_ASSERT_FALSE(idemip_udp_cksum_valid(buf, EMBED_SIZEOF(v_hello), SRC, DST + 1u));
+    TEST_ASSERT_FALSE(idemip_udp_cksum_valid(buf, EMBED_SIZEOF(v_hello), SRC + 1u, DST));
 }
 
 // The all-ones substitution has to verify too, or the sender's own datagram would be dropped.
 void test_the_all_ones_substitution_verifies(void)
 {
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_zero, .size = sizeof v_zero);
-    idemip_udp_cksum_write(buf, sizeof v_zero, SRC, DST);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_zero, .size = EMBED_SIZEOF(v_zero));
+    idemip_udp_cksum_write(buf, EMBED_SIZEOF(v_zero), SRC, DST);
     TEST_ASSERT_EQUAL_HEX16(IDEMIP_UDP_CKSUM_ZERO_AS, idemip_udp_cksum(buf));
-    TEST_ASSERT_TRUE(idemip_udp_cksum_valid(buf, sizeof v_zero, SRC, DST));
+    TEST_ASSERT_TRUE(idemip_udp_cksum_valid(buf, EMBED_SIZEOF(v_zero), SRC, DST));
 }
 
 // --- UDP-Lite, RFC 3828 sec 3.1 ---------------------------------------------
@@ -371,9 +371,9 @@ void test_udplite_is_protocol_one_hundred_thirty_six(void)
 void test_coverage_of_zero_covers_the_whole_packet(void)
 {
     TEST_ASSERT_EQUAL_UINT(0u, IDEMIP_UDPLITE_COV_ALL);
-    TEST_ASSERT_EQUAL_size_t(V_LITE_IPL, idemip_udplite_cov_bytes(IDEMIP_UDPLITE_COV_ALL, V_LITE_IPL));
-    TEST_ASSERT_EQUAL_size_t(8u, idemip_udplite_cov_bytes(8u, V_LITE_IPL));
-    TEST_ASSERT_EQUAL_size_t(12u, idemip_udplite_cov_bytes(12u, V_LITE_IPL));
+    TEST_ASSERT_EQUAL_UINT(V_LITE_IPL, idemip_udplite_cov_bytes(IDEMIP_UDPLITE_COV_ALL, V_LITE_IPL));
+    TEST_ASSERT_EQUAL_UINT(8u, idemip_udplite_cov_bytes(8u, V_LITE_IPL));
+    TEST_ASSERT_EQUAL_UINT(12u, idemip_udplite_cov_bytes(12u, V_LITE_IPL));
 }
 
 // RFC 3828 sec 3.1: "the value of the Checksum Coverage field MUST be either 0 or at least 8. A
@@ -381,10 +381,9 @@ void test_coverage_of_zero_covers_the_whole_packet(void)
 void test_coverage_of_one_through_seven_is_discarded(void)
 {
     TEST_ASSERT_EQUAL_UINT(8u, IDEMIP_UDPLITE_COV_MIN);
-    for (uint16_t cov = 1u; cov < IDEMIP_UDPLITE_COV_MIN; cov++)
+    for (embed_u16 cov = 1u; cov < IDEMIP_UDPLITE_COV_MIN; cov++)
     {
-        TEST_ASSERT_FALSE_MESSAGE(idemip_udplite_cov_valid(cov, V_LITE_IPL),
-                                  "a Coverage of 1 through 7 was accepted");
+        TEST_ASSERT_FALSE_MESSAGE(idemip_udplite_cov_valid(cov, V_LITE_IPL), "a Coverage of 1 through 7 was accepted");
     }
     TEST_ASSERT_TRUE(idemip_udplite_cov_valid(IDEMIP_UDPLITE_COV_ALL, V_LITE_IPL));
     TEST_ASSERT_TRUE(idemip_udplite_cov_valid(8u, V_LITE_IPL));
@@ -395,7 +394,7 @@ void test_coverage_of_one_through_seven_is_discarded(void)
 void test_coverage_past_the_ip_length_is_discarded(void)
 {
     TEST_ASSERT_TRUE(idemip_udplite_cov_valid(V_LITE_IPL, V_LITE_IPL));
-    TEST_ASSERT_FALSE(idemip_udplite_cov_valid((uint16_t)(V_LITE_IPL + 1u), V_LITE_IPL));
+    TEST_ASSERT_FALSE(idemip_udplite_cov_valid((embed_u16)(V_LITE_IPL + 1u), V_LITE_IPL));
     TEST_ASSERT_FALSE(idemip_udplite_cov_valid(0xFFFFu, V_LITE_IPL));
 }
 
@@ -403,7 +402,7 @@ void test_coverage_past_the_ip_length_is_discarded(void)
 // shorter than the header cannot satisfy that at any Coverage, zero included.
 void test_a_payload_shorter_than_the_header_is_discarded(void)
 {
-    for (uint16_t ipl = 0u; ipl < IDEMIP_UDPLITE_COV_MIN; ipl++)
+    for (embed_u16 ipl = 0u; ipl < IDEMIP_UDPLITE_COV_MIN; ipl++)
     {
         TEST_ASSERT_FALSE_MESSAGE(idemip_udplite_cov_valid(IDEMIP_UDPLITE_COV_ALL, ipl),
                                   "a packet shorter than the header was accepted at full coverage");
@@ -434,15 +433,15 @@ void test_checksum_at_coverage_eight(void)
 // the checksum where it was.
 void test_octets_past_the_coverage_do_not_enter_the_sum(void)
 {
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_lite, .size = sizeof v_lite);
-    uint16_t base = idemip_udplite_cksum_compute(buf, 8u, V_LITE_IPL, SRC, DST);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_lite, .size = EMBED_SIZEOF(v_lite));
+    embed_u16 base = idemip_udplite_cksum_compute(buf, 8u, V_LITE_IPL, SRC, DST);
     TEST_ASSERT_EQUAL_HEX16(V_LITE_COV8_CKSUM, base);
 
-    mmgr_buf_zero(buf + 8u, sizeof v_lite - 8u);
+    mmgr_buf_zero(buf + 8u, EMBED_SIZEOF(v_lite) - 8u);
     TEST_ASSERT_EQUAL_HEX16_MESSAGE(base, idemip_udplite_cksum_compute(buf, 8u, V_LITE_IPL, SRC, DST),
                                     "a payload octet outside the coverage moved the checksum");
 
-    fill_bytes(buf + 8u, 0xFFu, sizeof v_lite - 8u);
+    fill_bytes(buf + 8u, 0xFFu, EMBED_SIZEOF(v_lite) - 8u);
     TEST_ASSERT_EQUAL_HEX16(base, idemip_udplite_cksum_compute(buf, 8u, V_LITE_IPL, SRC, DST));
 }
 
@@ -450,7 +449,7 @@ void test_octets_past_the_coverage_do_not_enter_the_sum(void)
 // not.
 void test_coverage_of_twelve_covers_four_payload_octets(void)
 {
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_lite, .size = sizeof v_lite);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_lite, .size = EMBED_SIZEOF(v_lite));
     idemip_udplite_set_cov(buf, 12u);
     TEST_ASSERT_EQUAL_HEX16(V_LITE_COV12_CKSUM, idemip_udplite_cksum_compute(buf, 12u, V_LITE_IPL, SRC, DST));
 
@@ -464,7 +463,7 @@ void test_coverage_of_twelve_covers_four_payload_octets(void)
 
 void test_checksum_at_full_coverage(void)
 {
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_lite, .size = sizeof v_lite);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_lite, .size = EMBED_SIZEOF(v_lite));
     idemip_udplite_set_cov(buf, IDEMIP_UDPLITE_COV_ALL);
     TEST_ASSERT_EQUAL_HEX16(V_LITE_COV0_CKSUM,
                             idemip_udplite_cksum_compute(buf, IDEMIP_UDPLITE_COV_ALL, V_LITE_IPL, SRC, DST));
@@ -488,40 +487,40 @@ void test_the_pseudo_header_length_comes_from_the_ip_module(void)
 void test_a_computed_zero_at_partial_coverage_is_all_ones(void)
 {
     // Same payload, a destination port chosen so the covered eight octets sum to all ones.
-    static const uint8_t v[] = {0xAB, 0xCD, 0xD2, 0x35, 0x00, 0x08, 0x00, 0x00, 0x10, 0x11, 0x12, 0x13,
-                                0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1A, 0x1B, 0x1C, 0x1D, 0x1E, 0x1F};
-    uint32_t sum = idemip_udp_pseudo_accum(0u, SRC, DST, V_LITE_IPL, IDEMIP_UDPLITE_PROTO);
+    static const embed_u8 v[] = {0xAB, 0xCD, 0xD2, 0x35, 0x00, 0x08, 0x00, 0x00, 0x10, 0x11, 0x12, 0x13,
+                                 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1A, 0x1B, 0x1C, 0x1D, 0x1E, 0x1F};
+    embed_u32 sum = idemip_udp_pseudo_accum(0u, SRC, DST, V_LITE_IPL, IDEMIP_UDPLITE_PROTO);
     TEST_ASSERT_EQUAL_HEX16(0x0000u, idemip_cksum_final(idemip_cksum_accum(sum, v, 8u)));
     TEST_ASSERT_EQUAL_HEX16(IDEMIP_UDP_CKSUM_ZERO_AS, idemip_udplite_cksum_compute(v, 8u, V_LITE_IPL, SRC, DST));
 }
 
 void test_udplite_cksum_write_stores_what_compute_returned(void)
 {
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_lite, .size = sizeof v_lite);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_lite, .size = EMBED_SIZEOF(v_lite));
     idemip_udplite_cksum_write(buf, 8u, V_LITE_IPL, SRC, DST);
     TEST_ASSERT_EQUAL_HEX16(V_LITE_COV8_CKSUM, idemip_udp_cksum(buf));
-    TEST_ASSERT_EQUAL_HEX8(CANARY, buf[sizeof v_lite]);
+    TEST_ASSERT_EQUAL_HEX8(CANARY, buf[EMBED_SIZEOF(v_lite)]);
 }
 
 // A received UDP-Lite datagram verifies over its coverage: a bit flipped inside fails, the same
 // flip outside is delivered as RFC 3828 intends.
 void test_udplite_verifies_over_its_coverage_only(void)
 {
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_lite, .size = sizeof v_lite);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_lite, .size = EMBED_SIZEOF(v_lite));
     idemip_udplite_set_cov(buf, 12u);
     idemip_udplite_cksum_write(buf, 12u, V_LITE_IPL, SRC, DST);
     TEST_ASSERT_TRUE(idemip_udplite_cksum_valid(buf, 12u, V_LITE_IPL, SRC, DST));
 
-    for (size_t i = 0; i < 12u; i++)
+    for (embed_word i = 0; i < 12u; i++)
     {
-        EMBED_CALL(proxim.read, ProximusCfg, .dst = buf_b, .at = buf, .size = sizeof v_lite);
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = buf_b, .at = buf, .size = EMBED_SIZEOF(v_lite));
         buf_b[i] ^= 0x01u;
         TEST_ASSERT_FALSE_MESSAGE(idemip_udplite_cksum_valid(buf_b, 12u, V_LITE_IPL, SRC, DST),
                                   "a flipped bit inside the coverage still verified");
     }
-    for (size_t i = 12u; i < sizeof v_lite; i++)
+    for (embed_word i = 12u; i < EMBED_SIZEOF(v_lite); i++)
     {
-        EMBED_CALL(proxim.read, ProximusCfg, .dst = buf_b, .at = buf, .size = sizeof v_lite);
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = buf_b, .at = buf, .size = EMBED_SIZEOF(v_lite));
         buf_b[i] ^= 0x01u;
         TEST_ASSERT_TRUE_MESSAGE(idemip_udplite_cksum_valid(buf_b, 12u, V_LITE_IPL, SRC, DST),
                                  "a flipped bit outside the coverage broke the checksum");
@@ -532,11 +531,11 @@ void test_udplite_verifies_over_its_coverage_only(void)
 // never carries the value UDP uses for "no checksum".
 void test_udplite_never_transmits_an_all_zero_checksum(void)
 {
-    for (uint16_t dp = 0u; dp < 512u; dp++)
+    for (embed_u16 dp = 0u; dp < 512u; dp++)
     {
-        EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_lite, .size = sizeof v_lite);
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_lite, .size = EMBED_SIZEOF(v_lite));
         idemip_udp_set_dst_port(buf, dp);
-        uint16_t c = idemip_udplite_cksum_compute(buf, 8u, V_LITE_IPL, SRC, DST);
+        embed_u16 c = idemip_udplite_cksum_compute(buf, 8u, V_LITE_IPL, SRC, DST);
         TEST_ASSERT_NOT_EQUAL_MESSAGE(IDEMIP_UDP_CKSUM_NONE, c, "UDP-Lite transmitted an all-zero checksum");
     }
 }
@@ -545,8 +544,8 @@ void test_udplite_never_transmits_an_all_zero_checksum(void)
 // value of 8", which still covers the header including the Coverage field itself.
 void test_coverage_eight_still_covers_the_coverage_field(void)
 {
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_lite, .size = sizeof v_lite);
-    uint16_t base = idemip_udplite_cksum_compute(buf, 8u, V_LITE_IPL, SRC, DST);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = v_lite, .size = EMBED_SIZEOF(v_lite));
+    embed_u16 base = idemip_udplite_cksum_compute(buf, 8u, V_LITE_IPL, SRC, DST);
     idemip_udplite_set_cov(buf, 9u);
     TEST_ASSERT_NOT_EQUAL(base, idemip_udplite_cksum_compute(buf, 8u, V_LITE_IPL, SRC, DST));
 }
@@ -557,6 +556,6 @@ void test_coverage_is_sixteen_bits(void)
 {
     idemip_udplite_set_cov(buf, 0xFFFFu);
     TEST_ASSERT_EQUAL_UINT16(0xFFFFu, idemip_udplite_cov(buf));
-    TEST_ASSERT_EQUAL_size_t(0xFFFFu, idemip_udplite_cov_bytes(0xFFFFu, 0xFFFFu));
+    TEST_ASSERT_EQUAL_UINT(0xFFFFu, idemip_udplite_cov_bytes(0xFFFFu, 0xFFFFu));
     TEST_ASSERT_TRUE(idemip_udplite_cov_valid(0xFFFFu, 0xFFFFu));
 }

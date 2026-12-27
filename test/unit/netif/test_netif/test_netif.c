@@ -24,35 +24,35 @@
 // The borrow, the caller's. Two of them, because the borrow is the instance. A canary follows each
 // so a write past the map is visible.
 #define CANARY 0x5Au
-#define WORK_A_BYTES ((size_t)(IDEMIP_NETIF_BORROW + 16))
-static uint8_t *work_a;
-#define WORK_B_BYTES ((size_t)(IDEMIP_NETIF_BORROW + 16))
-static uint8_t *work_b;
+#define WORK_A_BYTES ((embed_word)(IDEMIP_NETIF_BORROW + 16))
+static embed_u8 *work_a;
+#define WORK_B_BYTES ((embed_word)(IDEMIP_NETIF_BORROW + 16))
+static embed_u8 *work_b;
 
-static const uint8_t g_mac_a[IDEMIP_MAC_LEN] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x01};
-static const uint8_t g_mac_b[IDEMIP_MAC_LEN] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x02};
+static const embed_u8 g_mac_a[IDEMIP_MAC_LEN] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x01};
+static const embed_u8 g_mac_b[IDEMIP_MAC_LEN] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x02};
 
 // Two phy borrows, only ever compared as addresses by this unit.
-#define PHY_A_BYTES ((size_t)(IDEMIP_PHY_BORROW))
-static uint8_t *phy_a;
-#define PHY_B_BYTES ((size_t)(IDEMIP_PHY_BORROW))
-static uint8_t *phy_b;
+#define PHY_A_BYTES ((embed_word)(IDEMIP_PHY_BORROW))
+static embed_u8 *phy_a;
+#define PHY_B_BYTES ((embed_word)(IDEMIP_PHY_BORROW))
+static embed_u8 *phy_b;
 
 #if IDEMIP_ENABLE_IPV6
-static const uint8_t g_addr6_a[IDEMIP_IP6_ADDR_LEN] = {0xFE, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
-static const uint8_t g_addr6_b[IDEMIP_IP6_ADDR_LEN] = {0xFE, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02};
+static const embed_u8 g_addr6_a[IDEMIP_IP6_ADDR_LEN] = {0xFE, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
+static const embed_u8 g_addr6_b[IDEMIP_IP6_ADDR_LEN] = {0xFE, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02};
 #endif
 
-static void arm(uint8_t *w, size_t cap)
+static void arm(embed_u8 *w, embed_word cap)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w, .val = 0, .bytes = cap);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w + IDEMIP_NETIF_BORROW, .val = CANARY,
-               .bytes = cap - IDEMIP_NETIF_BORROW);
+               .bytes = (embed_word)(cap - IDEMIP_NETIF_BORROW));
 }
 
-static void check_canary(const uint8_t *w, size_t cap)
+static void check_canary(const embed_u8 *w, embed_word cap)
 {
-    for (size_t i = IDEMIP_NETIF_BORROW; i < cap; i++)
+    for (embed_word i = IDEMIP_NETIF_BORROW; i < cap; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, w[i], "a write landed past IDEMIP_NETIF_BORROW");
     }
@@ -77,7 +77,7 @@ void tearDown(void)
 }
 
 // Every entry, so a case that walks the whole namespace cannot miss one.
-static void call_every_entry(uint8_t *w)
+static void call_every_entry(embed_u8 *w)
 {
     Netif.clear(w);
     Netif.bind(w);
@@ -107,7 +107,7 @@ static void call_every_entry(uint8_t *w)
 // Nothing to report into, so nothing is written and nothing faults.
 void test_every_entry_survives_a_null_borrow(void)
 {
-    call_every_entry(NULL);
+    call_every_entry(EMBED_NULL);
     TEST_PASS();
 }
 
@@ -159,16 +159,16 @@ void test_the_two_operand_blocks_are_different_bytes(void)
 void test_no_entry_writes_past_the_borrow(void)
 {
     Netif.clear(work_a);
-    IDEMIP_NETIF_IO(work_a)->bind_args.index = (uint8_t)(IDEMIP_NETIF_COUNT - 1u);
+    IDEMIP_NETIF_IO(work_a)->bind_args.index = (embed_u8)(IDEMIP_NETIF_COUNT - 1u);
     IDEMIP_NETIF_IO(work_a)->bind_args.phy = phy_a;
     IDEMIP_NETIF_IO(work_a)->bind_args.hwaddr = g_mac_a;
     IDEMIP_NETIF_IO(work_a)->bind_args.mtu = 1500u;
-    IDEMIP_NETIF_IO(work_a)->if_args.index = (uint8_t)(IDEMIP_NETIF_COUNT - 1u);
-    IDEMIP_NETIF_IO(work_a)->addr4_args.index = (uint8_t)(IDEMIP_NETIF_COUNT - 1u);
-    IDEMIP_NETIF_IO(work_a)->route_args.index = (uint8_t)(IDEMIP_NETIF_COUNT - 1u);
+    IDEMIP_NETIF_IO(work_a)->if_args.index = (embed_u8)(IDEMIP_NETIF_COUNT - 1u);
+    IDEMIP_NETIF_IO(work_a)->addr4_args.index = (embed_u8)(IDEMIP_NETIF_COUNT - 1u);
+    IDEMIP_NETIF_IO(work_a)->route_args.index = (embed_u8)(IDEMIP_NETIF_COUNT - 1u);
 #if IDEMIP_ENABLE_IPV6
-    IDEMIP_NETIF_IO(work_a)->addr6_args.index = (uint8_t)(IDEMIP_NETIF_COUNT - 1u);
-    IDEMIP_NETIF_IO(work_a)->addr6_args.slot = (uint8_t)(IDEMIP_IP6_ADDRESSES - 1u);
+    IDEMIP_NETIF_IO(work_a)->addr6_args.index = (embed_u8)(IDEMIP_NETIF_COUNT - 1u);
+    IDEMIP_NETIF_IO(work_a)->addr6_args.slot = (embed_u8)(IDEMIP_IP6_ADDRESSES - 1u);
     IDEMIP_NETIF_IO(work_a)->addr6_args.addr = g_addr6_a;
     IDEMIP_NETIF_IO(work_a)->addr6_args.state = IDEMIP_NETIF_ADDR6_TENTATIVE;
 #endif
@@ -182,27 +182,27 @@ void test_no_entry_writes_past_the_borrow(void)
 // inside IDEMIP_NETIF_BORROW.
 void test_the_published_offsets_are_ordered_and_do_not_overlap(void)
 {
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_NETIF_OFF_IO);
-    TEST_ASSERT_TRUE(IDEMIP_NETIF_OFF_IO + sizeof(NetifIo) <= (size_t)IDEMIP_NETIF_OFF_CTX);
-    TEST_ASSERT_TRUE((size_t)IDEMIP_NETIF_OFF_CTX < (size_t)IDEMIP_NETIF_OFF_TAB);
-    TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_NETIF_OFF_TAB + (IDEMIP_NETIF_COUNT << IDEMIP_NETIF_ENTRY_SHIFT),
-                             (size_t)IDEMIP_NETIF_OFF_ADDR6);
-    TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_NETIF_OFF_ADDR6 +
-                                 ((IDEMIP_NETIF_COUNT * IDEMIP_IP6_ADDRESSES) << IDEMIP_NETIF_ADDR6_ENTRY_SHIFT),
-                             (size_t)IDEMIP_NETIF_OFF_ADDR4);
-    TEST_ASSERT_TRUE((size_t)IDEMIP_NETIF_OFF_ADDR4 +
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_NETIF_OFF_IO);
+    TEST_ASSERT_TRUE(IDEMIP_NETIF_OFF_IO + EMBED_SIZEOF(NetifIo) <= (embed_word)IDEMIP_NETIF_OFF_CTX);
+    TEST_ASSERT_TRUE((embed_word)IDEMIP_NETIF_OFF_CTX < (embed_word)IDEMIP_NETIF_OFF_TAB);
+    TEST_ASSERT_EQUAL_UINT((embed_word)IDEMIP_NETIF_OFF_TAB + (IDEMIP_NETIF_COUNT << IDEMIP_NETIF_ENTRY_SHIFT),
+                           (embed_word)IDEMIP_NETIF_OFF_ADDR6);
+    TEST_ASSERT_EQUAL_UINT((embed_word)IDEMIP_NETIF_OFF_ADDR6 +
+                               ((IDEMIP_NETIF_COUNT * IDEMIP_IP6_ADDRESSES) << IDEMIP_NETIF_ADDR6_ENTRY_SHIFT),
+                           (embed_word)IDEMIP_NETIF_OFF_ADDR4);
+    TEST_ASSERT_TRUE((embed_word)IDEMIP_NETIF_OFF_ADDR4 +
                          ((IDEMIP_NETIF_COUNT * (IDEMIP_IP4_ADDRESSES - 1u)) << IDEMIP_NETIF_ADDR4_ENTRY_SHIFT) <=
-                     (size_t)IDEMIP_NETIF_OFF_END);
-    TEST_ASSERT_TRUE((size_t)IDEMIP_NETIF_OFF_END <= (size_t)IDEMIP_NETIF_BORROW);
+                     (embed_word)IDEMIP_NETIF_OFF_END);
+    TEST_ASSERT_TRUE((embed_word)IDEMIP_NETIF_OFF_END <= (embed_word)IDEMIP_NETIF_BORROW);
 }
 
 // A table starts at the end of the context, and entry i sits at i << SHIFT from it, so both tables
 // have to start on IDEMIP_ALIGN.
 void test_both_tables_start_aligned(void)
 {
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_NETIF_OFF_ADDR4 & (IDEMIP_ALIGN - 1u));
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_NETIF_OFF_TAB & (IDEMIP_ALIGN - 1u));
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_NETIF_OFF_ADDR6 & (IDEMIP_ALIGN - 1u));
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_NETIF_OFF_ADDR4 & (IDEMIP_ALIGN - 1u));
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_NETIF_OFF_TAB & (IDEMIP_ALIGN - 1u));
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_NETIF_OFF_ADDR6 & (IDEMIP_ALIGN - 1u));
 }
 
 // --- clear -------------------------------------------------------------------
@@ -220,7 +220,7 @@ void test_clear_zeroes_the_table_regions(void)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work_a, .val = 0xFF, .bytes = IDEMIP_NETIF_BORROW);
     Netif.clear(work_a);
-    for (size_t i = (size_t)IDEMIP_NETIF_OFF_TAB; i < (size_t)IDEMIP_NETIF_OFF_END; i++)
+    for (embed_word i = (embed_word)IDEMIP_NETIF_OFF_TAB; i < (embed_word)IDEMIP_NETIF_OFF_END; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0u, work_a[i], "clear left a table byte set");
     }
@@ -241,7 +241,7 @@ void test_clear_reaches_one_borrow_only(void)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work_b, .val = 0xFF, .bytes = IDEMIP_NETIF_BORROW);
     Netif.clear(work_a);
-    for (size_t i = (size_t)IDEMIP_NETIF_OFF_TAB; i < (size_t)IDEMIP_NETIF_OFF_END; i++)
+    for (embed_word i = (embed_word)IDEMIP_NETIF_OFF_TAB; i < (embed_word)IDEMIP_NETIF_OFF_END; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFFu, work_b[i], "clear on one borrow reached another");
     }
@@ -323,14 +323,14 @@ void test_an_index_past_the_table_is_refused(void)
 {
     Netif.clear(work_a);
 
-    IDEMIP_NETIF_IO(work_a)->bind_args.index = (uint8_t)IDEMIP_NETIF_COUNT;
+    IDEMIP_NETIF_IO(work_a)->bind_args.index = (embed_u8)IDEMIP_NETIF_COUNT;
     IDEMIP_NETIF_IO(work_a)->bind_args.phy = phy_a;
     IDEMIP_NETIF_IO(work_a)->bind_args.hwaddr = g_mac_a;
     IDEMIP_NETIF_IO(work_a)->bind_args.mtu = 1500u;
     Netif.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status);
 
-    IDEMIP_NETIF_IO(work_a)->if_args.index = (uint8_t)IDEMIP_NETIF_COUNT;
+    IDEMIP_NETIF_IO(work_a)->if_args.index = (embed_u8)IDEMIP_NETIF_COUNT;
     Netif.get(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status);
     Netif.set_mtu(work_a);
@@ -338,11 +338,11 @@ void test_an_index_past_the_table_is_refused(void)
     Netif.unbind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status);
 
-    IDEMIP_NETIF_IO(work_a)->addr4_args.index = (uint8_t)IDEMIP_NETIF_COUNT;
+    IDEMIP_NETIF_IO(work_a)->addr4_args.index = (embed_u8)IDEMIP_NETIF_COUNT;
     Netif.set_addr4(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status);
 
-    IDEMIP_NETIF_IO(work_a)->route_args.index = (uint8_t)IDEMIP_NETIF_COUNT;
+    IDEMIP_NETIF_IO(work_a)->route_args.index = (embed_u8)IDEMIP_NETIF_COUNT;
     Netif.local4(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status);
 
@@ -356,7 +356,7 @@ void test_an_index_past_the_table_is_refused(void)
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status,
                                   "set_offload took an index past the table");
 #if IDEMIP_ENABLE_IPV6
-    IDEMIP_NETIF_IO(work_a)->addr6_args.index = (uint8_t)IDEMIP_NETIF_COUNT;
+    IDEMIP_NETIF_IO(work_a)->addr6_args.index = (embed_u8)IDEMIP_NETIF_COUNT;
     IDEMIP_NETIF_IO(work_a)->addr6_args.slot = 0u;
     IDEMIP_NETIF_IO(work_a)->addr6_args.addr = g_addr6_a;
     IDEMIP_NETIF_IO(work_a)->addr6_args.state = IDEMIP_NETIF_ADDR6_PREFERRED;
@@ -374,7 +374,7 @@ void test_an_index_past_the_table_is_refused(void)
 
     // And the slot inside one interface's addresses, which is a second bound of its own.
     IDEMIP_NETIF_IO(work_a)->addr6_args.index = 0u;
-    IDEMIP_NETIF_IO(work_a)->addr6_args.slot = (uint8_t)IDEMIP_IP6_ADDRESSES;
+    IDEMIP_NETIF_IO(work_a)->addr6_args.slot = (embed_u8)IDEMIP_IP6_ADDRESSES;
     Netif.get_addr6(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status,
                                   "get_addr6 took a slot past this interface's addresses");
@@ -388,14 +388,14 @@ void test_bind_refuses_a_missing_link_or_address(void)
     Netif.clear(work_a);
 
     IDEMIP_NETIF_IO(work_a)->bind_args.index = 0u;
-    IDEMIP_NETIF_IO(work_a)->bind_args.phy = NULL;
+    IDEMIP_NETIF_IO(work_a)->bind_args.phy = EMBED_NULL;
     IDEMIP_NETIF_IO(work_a)->bind_args.hwaddr = g_mac_a;
     IDEMIP_NETIF_IO(work_a)->bind_args.mtu = 1500u;
     Netif.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status);
 
     IDEMIP_NETIF_IO(work_a)->bind_args.phy = phy_a;
-    IDEMIP_NETIF_IO(work_a)->bind_args.hwaddr = NULL;
+    IDEMIP_NETIF_IO(work_a)->bind_args.hwaddr = EMBED_NULL;
     Netif.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status);
 }
@@ -406,13 +406,13 @@ void test_set_flags_refuses_a_reserved_bit(void)
 {
     Netif.clear(work_a);
     IDEMIP_NETIF_IO(work_a)->if_args.index = 0u;
-    IDEMIP_NETIF_IO(work_a)->if_args.set = (uint16_t)~IDEMIP_NETIF_FLAG_MASK;
+    IDEMIP_NETIF_IO(work_a)->if_args.set = (embed_u16)~IDEMIP_NETIF_FLAG_MASK;
     IDEMIP_NETIF_IO(work_a)->if_args.clear = 0u;
     Netif.set_flags(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status);
 
     IDEMIP_NETIF_IO(work_a)->if_args.set = 0u;
-    IDEMIP_NETIF_IO(work_a)->if_args.clear = (uint16_t)~IDEMIP_NETIF_FLAG_MASK;
+    IDEMIP_NETIF_IO(work_a)->if_args.clear = (embed_u16)~IDEMIP_NETIF_FLAG_MASK;
     Netif.set_flags(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status);
 }
@@ -422,7 +422,7 @@ void test_set_offload_refuses_a_reserved_bit(void)
 {
     Netif.clear(work_a);
     IDEMIP_NETIF_IO(work_a)->if_args.index = 0u;
-    IDEMIP_NETIF_IO(work_a)->if_args.chksum = (uint16_t)~IDEMIP_NETIF_CHKSUM_MASK;
+    IDEMIP_NETIF_IO(work_a)->if_args.chksum = (embed_u16)~IDEMIP_NETIF_CHKSUM_MASK;
     Netif.set_offload(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status);
 }
@@ -445,7 +445,7 @@ void test_an_addr6_slot_past_the_table_is_refused(void)
 {
     Netif.clear(work_a);
     IDEMIP_NETIF_IO(work_a)->addr6_args.index = 0u;
-    IDEMIP_NETIF_IO(work_a)->addr6_args.slot = (uint8_t)IDEMIP_IP6_ADDRESSES;
+    IDEMIP_NETIF_IO(work_a)->addr6_args.slot = (embed_u8)IDEMIP_IP6_ADDRESSES;
     Netif.get_addr6(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status);
     TEST_ASSERT_NULL(IDEMIP_NETIF_IO(work_a)->addr6);
@@ -482,7 +482,7 @@ void test_addr6_entries_refuse_a_null_address(void)
 {
     Netif.clear(work_a);
     IDEMIP_NETIF_IO(work_a)->addr6_args.index = 0u;
-    IDEMIP_NETIF_IO(work_a)->addr6_args.addr = NULL;
+    IDEMIP_NETIF_IO(work_a)->addr6_args.addr = EMBED_NULL;
     IDEMIP_NETIF_IO(work_a)->addr6_args.state = IDEMIP_NETIF_ADDR6_TENTATIVE;
     Netif.add_addr6(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status);
@@ -577,18 +577,18 @@ void test_the_masks_cover_their_enums(void)
 
 #if IDEMIP_ENABLE_IPV6
 // RFC 4291 sec 2.2 prints these two as its examples of the preferred text form.
-static const uint8_t v6_rfc4291_a[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0,    0,    0,    0,
-                                                          0x00, 0x08, 0x08, 0x00, 0x20, 0x0C, 0x41, 0x7A};
-static const uint8_t v6_rfc4291_b[IDEMIP_IP6_ADDR_LEN] = {0xAB, 0xCD, 0xEF, 0x01, 0x23, 0x45, 0x67, 0x89,
-                                                          0xAB, 0xCD, 0xEF, 0x01, 0x23, 0x45, 0x67, 0x89};
+static const embed_u8 v6_rfc4291_a[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0,    0,    0,    0,
+                                                           0x00, 0x08, 0x08, 0x00, 0x20, 0x0C, 0x41, 0x7A};
+static const embed_u8 v6_rfc4291_b[IDEMIP_IP6_ADDR_LEN] = {0xAB, 0xCD, 0xEF, 0x01, 0x23, 0x45, 0x67, 0x89,
+                                                           0xAB, 0xCD, 0xEF, 0x01, 0x23, 0x45, 0x67, 0x89};
 // RFC 4291 sec 2.5.2, the unspecified address 0:0:0:0:0:0:0:0.
-static const uint8_t v6_unspecified[IDEMIP_IP6_ADDR_LEN] = {0};
+static const embed_u8 v6_unspecified[IDEMIP_IP6_ADDR_LEN] = {0};
 // RFC 4291 sec 2.5.3, the loopback address 0:0:0:0:0:0:0:1.
-static const uint8_t v6_loopback[IDEMIP_IP6_ADDR_LEN] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
+static const embed_u8 v6_loopback[IDEMIP_IP6_ADDR_LEN] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
 // RFC 4291 sec 2.7.1 prints FF02:0:0:0:0:0:0:1 as the All Nodes link-local multicast address.
-static const uint8_t v6_multicast[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
+static const embed_u8 v6_multicast[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
 // Four distinct addresses, to fill one interface's IDEMIP_IP6_ADDRESSES slots.
-static const uint8_t v6_fill[4][IDEMIP_IP6_ADDR_LEN] = {
+static const embed_u8 v6_fill[4][IDEMIP_IP6_ADDR_LEN] = {
     {0xFE, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x11},
     {0xFE, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x12},
     {0xFE, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x13},
@@ -598,7 +598,7 @@ static const uint8_t v6_fill[4][IDEMIP_IP6_ADDR_LEN] = {
 
 // --- the drivers -------------------------------------------------------------
 
-static void up(uint8_t *w, uint8_t index, uint8_t *phy, const uint8_t *mac, uint16_t mtu)
+static void up(embed_u8 *w, embed_u8 index, embed_u8 *phy, const embed_u8 *mac, embed_u16 mtu)
 {
     IDEMIP_NETIF_IO(w)->bind_args.index = index;
     IDEMIP_NETIF_IO(w)->bind_args.phy = phy;
@@ -608,7 +608,7 @@ static void up(uint8_t *w, uint8_t index, uint8_t *phy, const uint8_t *mac, uint
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_NETIF_IO(w)->status, "bind was refused");
 }
 
-static void addr4(uint8_t *w, uint8_t index, uint32_t addr, uint32_t mask, uint32_t gw)
+static void addr4(embed_u8 *w, embed_u8 index, embed_u32 addr, embed_u32 mask, embed_u32 gw)
 {
     IDEMIP_NETIF_IO(w)->addr4_args.index = index;
     IDEMIP_NETIF_IO(w)->addr4_args.addr = addr;
@@ -617,7 +617,7 @@ static void addr4(uint8_t *w, uint8_t index, uint32_t addr, uint32_t mask, uint3
     Netif.set_addr4(w);
 }
 
-static void flags(uint8_t *w, uint8_t index, uint16_t set, uint16_t clear)
+static void flags(embed_u8 *w, embed_u8 index, embed_u16 set, embed_u16 clear)
 {
     IDEMIP_NETIF_IO(w)->if_args.index = index;
     IDEMIP_NETIF_IO(w)->if_args.set = set;
@@ -625,27 +625,27 @@ static void flags(uint8_t *w, uint8_t index, uint16_t set, uint16_t clear)
     Netif.set_flags(w);
 }
 
-static void get(uint8_t *w, uint8_t index)
+static void get(embed_u8 *w, embed_u8 index)
 {
     IDEMIP_NETIF_IO(w)->if_args.index = index;
     Netif.get(w);
 }
 
-static void local4(uint8_t *w, uint8_t index, uint32_t dst)
+static void local4(embed_u8 *w, embed_u8 index, embed_u32 dst)
 {
     IDEMIP_NETIF_IO(w)->route_args.index = index;
     IDEMIP_NETIF_IO(w)->route_args.dst = dst;
     Netif.local4(w);
 }
 
-static void find4(uint8_t *w, uint32_t dst)
+static void find4(embed_u8 *w, embed_u32 dst)
 {
     IDEMIP_NETIF_IO(w)->route_args.dst = dst;
     Netif.find4(w);
 }
 
 // The address of an interface for a peer.
-static uint32_t near4(uint8_t index, uint32_t peer)
+static embed_u32 near4(embed_u8 index, embed_u32 peer)
 {
     IDEMIP_NETIF_IO(work_a)->route_args = (NetifRouteArgs){.dst = peer, .index = index};
     Netif.near4(work_a);
@@ -654,21 +654,21 @@ static uint32_t near4(uint8_t index, uint32_t peer)
     return IDEMIP_NETIF_IO(work_a)->addr;
 }
 
-static IdemIpStatus more4(uint8_t index, uint32_t addr, uint32_t mask)
+static IdemIpStatus more4(embed_u8 index, embed_u32 addr, embed_u32 mask)
 {
     IDEMIP_NETIF_IO(work_a)->addr4_args = (NetifAddr4Args){.addr = addr, .mask = mask, .index = index};
     Netif.add_addr4(work_a);
     return IDEMIP_NETIF_IO(work_a)->status;
 }
 
-static IdemIpStatus less4(uint8_t index, uint32_t addr)
+static IdemIpStatus less4(embed_u8 index, embed_u32 addr)
 {
     IDEMIP_NETIF_IO(work_a)->addr4_args = (NetifAddr4Args){.addr = addr, .index = index};
     Netif.remove_addr4(work_a);
     return IDEMIP_NETIF_IO(work_a)->status;
 }
 
-static IdemIpStatus slot4(uint8_t index, uint8_t slot)
+static IdemIpStatus slot4(embed_u8 index, embed_u8 slot)
 {
     IDEMIP_NETIF_IO(work_a)->addr4_args = (NetifAddr4Args){.index = index, .slot = slot};
     Netif.get_addr4(work_a);
@@ -676,8 +676,8 @@ static IdemIpStatus slot4(uint8_t index, uint8_t slot)
 }
 
 #if IDEMIP_ENABLE_IPV6
-static void add6(uint8_t *w, uint8_t index, const uint8_t *a, IdemIpNetifAddr6State state, uint32_t pref_s,
-                 uint32_t valid_s)
+static void add6(embed_u8 *w, embed_u8 index, const embed_u8 *a, IdemIpNetifAddr6State state, embed_u32 pref_s,
+                 embed_u32 valid_s)
 {
     IDEMIP_NETIF_IO(w)->addr6_args.index = index;
     IDEMIP_NETIF_IO(w)->addr6_args.addr = a;
@@ -687,23 +687,23 @@ static void add6(uint8_t *w, uint8_t index, const uint8_t *a, IdemIpNetifAddr6St
     Netif.add_addr6(w);
 }
 
-static void tick(uint8_t *w, uint32_t now_ms)
+static void tick(embed_u8 *w, embed_u32 now_ms)
 {
     IDEMIP_NETIF_IO(w)->now_ms = now_ms;
     Netif.tick(w);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_NETIF_IO(w)->status, "tick was refused");
 }
 
-static uint8_t state_at(uint8_t *w, uint8_t index, uint8_t slot)
+static embed_u8 state_at(embed_u8 *w, embed_u8 index, embed_u8 slot)
 {
     IDEMIP_NETIF_IO(w)->addr6_args.index = index;
     IDEMIP_NETIF_IO(w)->addr6_args.slot = slot;
     Netif.get_addr6(w);
     if (IDEMIP_NETIF_IO(w)->status != IDEMIP_OK)
     {
-        return (uint8_t)IDEMIP_NETIF_ADDR6_INVALID;
+        return (embed_u8)IDEMIP_NETIF_ADDR6_INVALID;
     }
-    return (uint8_t)IDEMIP_NETIF_IO(w)->addr6_state;
+    return (embed_u8)IDEMIP_NETIF_IO(w)->addr6_state;
 }
 
 // RFC 1122 sec 3.2.1.3 case (g): a 127 address "MUST NOT appear outside a host", and RFC 4291 sec
@@ -715,27 +715,27 @@ void test_lowering_the_loopback_flag_is_refused_while_a_loopback_address_is_held
     // IPv4: 127.0.0.1 goes on only because the flag is up, and the flag cannot then come down.
     Netif.clear(work_a);
     up(work_a, 0u, phy_a, g_mac_a, 1500u);
-    flags(work_a, 0u, (uint16_t)IDEMIP_NETIF_FLAG_LOOPBACK, 0u);
+    flags(work_a, 0u, (embed_u16)IDEMIP_NETIF_FLAG_LOOPBACK, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status);
     addr4(work_a, 0u, 0x7F000001u, 0xFF000000u, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status);
 
-    flags(work_a, 0u, 0u, (uint16_t)IDEMIP_NETIF_FLAG_LOOPBACK);
+    flags(work_a, 0u, 0u, (embed_u16)IDEMIP_NETIF_FLAG_LOOPBACK);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status,
                                   "127/8 was left on an interface that is not the loopback");
     get(work_a, 0u);
-    TEST_ASSERT_TRUE((IDEMIP_NETIF_IO(work_a)->flags & (uint16_t)IDEMIP_NETIF_FLAG_LOOPBACK) != 0u);
+    TEST_ASSERT_TRUE((IDEMIP_NETIF_IO(work_a)->flags & (embed_u16)IDEMIP_NETIF_FLAG_LOOPBACK) != 0u);
 
 #if IDEMIP_ENABLE_IPV6
     // IPv6: the same for ::1.
-    static const uint8_t lo6[IDEMIP_IP6_ADDR_LEN] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
+    static const embed_u8 lo6[IDEMIP_IP6_ADDR_LEN] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
     Netif.clear(work_a);
     up(work_a, 0u, phy_a, g_mac_a, 1500u);
-    flags(work_a, 0u, (uint16_t)IDEMIP_NETIF_FLAG_LOOPBACK, 0u);
+    flags(work_a, 0u, (embed_u16)IDEMIP_NETIF_FLAG_LOOPBACK, 0u);
     add6(work_a, 0u, lo6, IDEMIP_NETIF_ADDR6_PREFERRED, 600u, 600u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status);
 
-    flags(work_a, 0u, 0u, (uint16_t)IDEMIP_NETIF_FLAG_LOOPBACK);
+    flags(work_a, 0u, 0u, (embed_u16)IDEMIP_NETIF_FLAG_LOOPBACK);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status,
                                   "::1 was left assigned to a physical interface");
 
@@ -743,14 +743,14 @@ void test_lowering_the_loopback_flag_is_refused_while_a_loopback_address_is_held
     // leading eight octets and the last is still not it. A test that reads only as far as the first
     // word would call this ::1 and refuse to lower the flag; nothing above would catch that, because
     // every other case here differs from ::1 inside those first eight octets.
-    static const uint8_t near6[IDEMIP_IP6_ADDR_LEN] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x20, 1};
+    static const embed_u8 near6[IDEMIP_IP6_ADDR_LEN] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x20, 1};
     Netif.clear(work_a);
     up(work_a, 0u, phy_a, g_mac_a, 1500u);
-    flags(work_a, 0u, (uint16_t)IDEMIP_NETIF_FLAG_LOOPBACK, 0u);
+    flags(work_a, 0u, (embed_u16)IDEMIP_NETIF_FLAG_LOOPBACK, 0u);
     add6(work_a, 0u, near6, IDEMIP_NETIF_ADDR6_PREFERRED, 600u, 600u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status);
 
-    flags(work_a, 0u, 0u, (uint16_t)IDEMIP_NETIF_FLAG_LOOPBACK);
+    flags(work_a, 0u, 0u, (embed_u16)IDEMIP_NETIF_FLAG_LOOPBACK);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status,
                                   "an address that is not ::1 held the loopback flag up");
 #endif
@@ -758,8 +758,8 @@ void test_lowering_the_loopback_flag_is_refused_while_a_loopback_address_is_held
     // The positive control: with no barred address held, the flag comes down.
     Netif.clear(work_a);
     up(work_a, 0u, phy_a, g_mac_a, 1500u);
-    flags(work_a, 0u, (uint16_t)IDEMIP_NETIF_FLAG_LOOPBACK, 0u);
-    flags(work_a, 0u, 0u, (uint16_t)IDEMIP_NETIF_FLAG_LOOPBACK);
+    flags(work_a, 0u, (embed_u16)IDEMIP_NETIF_FLAG_LOOPBACK, 0u);
+    flags(work_a, 0u, 0u, (embed_u16)IDEMIP_NETIF_FLAG_LOOPBACK);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status);
 }
 
@@ -828,7 +828,7 @@ void test_find_addr6_reports_an_optimistic_address(void)
     add6(work_a, 0u, g_addr6_a, IDEMIP_NETIF_ADDR6_PREFERRED, 600u, 600u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_NETIF_IO(work_a)->slot);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_NETIF_ADDR6_PREFERRED, state_at(work_a, 0u, 0u));
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_NETIF_ADDR6_PREFERRED, state_at(work_a, 0u, 0u));
 }
 
 // RFC 4862 sec 5.5.4: "An address (and its association with an interface) becomes invalid when its
@@ -837,9 +837,9 @@ void test_find_addr6_reports_an_optimistic_address(void)
 // which is about four wraps of the caller's clock.
 void test_a_lifetime_past_the_millisecond_clocks_range_still_expires(void)
 {
-    const uint32_t valid_s = 16777216u; // 0x01000000 s, a legal Prefix Information lifetime
+    const embed_u32 valid_s = 16777216u; // 0x01000000 s, a legal Prefix Information lifetime
     const IdemIpMs valid_ms = (IdemIpMs)valid_s * 1000u;
-    const uint32_t step = 0x40000000u; // 12.4 days a tick, so the 32-bit clock wraps four times
+    const embed_u32 step = 0x40000000u; // 12.4 days a tick, so the 32-bit clock wraps four times
 
     Netif.clear(work_a);
     up(work_a, 0u, phy_a, g_mac_a, 1500u);
@@ -847,20 +847,20 @@ void test_a_lifetime_past_the_millisecond_clocks_range_still_expires(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status);
 
     IdemIpMs elapsed = 0;
-    uint32_t now = 0u;
+    embed_u32 now = 0u;
     while ((elapsed + step) < valid_ms)
     {
         now += step; // wraps in 32 bits, which the interface clock carries across
         elapsed += step;
         tick(work_a, now);
-        TEST_ASSERT_EQUAL_UINT8_MESSAGE((uint8_t)IDEMIP_NETIF_ADDR6_PREFERRED, state_at(work_a, 0u, 0u),
+        TEST_ASSERT_EQUAL_UINT8_MESSAGE((embed_u8)IDEMIP_NETIF_ADDR6_PREFERRED, state_at(work_a, 0u, 0u),
                                         "the address went invalid before its valid lifetime");
     }
 
     // The tick that reaches the lifetime retires it.
-    now += (uint32_t)(valid_ms - elapsed);
+    now += (embed_u32)(valid_ms - elapsed);
     tick(work_a, now);
-    TEST_ASSERT_EQUAL_UINT8_MESSAGE((uint8_t)IDEMIP_NETIF_ADDR6_INVALID, state_at(work_a, 0u, 0u),
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE((embed_u8)IDEMIP_NETIF_ADDR6_INVALID, state_at(work_a, 0u, 0u),
                                     "a 194-day lifetime never expired");
 }
 #endif
@@ -885,8 +885,8 @@ void test_bind_then_get_reports_the_link_the_address_and_the_mtu(void)
     TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_NETIF_IO(work_a)->index);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(g_mac_a, IDEMIP_NETIF_IO(work_a)->hwaddr, IDEMIP_MAC_LEN);
     TEST_ASSERT_TRUE(IDEMIP_NETIF_IO(work_a)->hwaddr != g_mac_a);
-    TEST_ASSERT_TRUE((const uint8_t *)IDEMIP_NETIF_IO(work_a)->hwaddr >= work_a);
-    TEST_ASSERT_TRUE((const uint8_t *)IDEMIP_NETIF_IO(work_a)->hwaddr < work_a + IDEMIP_NETIF_BORROW);
+    TEST_ASSERT_TRUE((const embed_u8 *)IDEMIP_NETIF_IO(work_a)->hwaddr >= work_a);
+    TEST_ASSERT_TRUE((const embed_u8 *)IDEMIP_NETIF_IO(work_a)->hwaddr < work_a + IDEMIP_NETIF_BORROW);
 }
 
 // RFC 894: "the maximum length of an IP datagram sent over an Ethernet is 1500 octets". One octet
@@ -901,7 +901,7 @@ void test_bind_refuses_an_mtu_no_ethernet_frame_carries(void)
     IDEMIP_NETIF_IO(work_a)->bind_args.phy = phy_a;
     IDEMIP_NETIF_IO(work_a)->bind_args.hwaddr = g_mac_a;
 
-    IDEMIP_NETIF_IO(work_a)->bind_args.mtu = (uint16_t)(IDEMIP_ETH_MAX_PAYLOAD + 1u);
+    IDEMIP_NETIF_IO(work_a)->bind_args.mtu = (embed_u16)(IDEMIP_ETH_MAX_PAYLOAD + 1u);
     Netif.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status);
 
@@ -909,7 +909,7 @@ void test_bind_refuses_an_mtu_no_ethernet_frame_carries(void)
     Netif.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status);
 
-    IDEMIP_NETIF_IO(work_a)->bind_args.mtu = (uint16_t)IDEMIP_ETH_MAX_PAYLOAD;
+    IDEMIP_NETIF_IO(work_a)->bind_args.mtu = (embed_u16)IDEMIP_ETH_MAX_PAYLOAD;
     Netif.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status);
 }
@@ -1068,7 +1068,7 @@ void test_set_addr4_refuses_the_loopback_net_off_a_loopback_interface(void)
     addr4(work_a, 0u, V4_LOOPBACK, 0xFF000000u, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status);
 
-    flags(work_a, 0u, (uint16_t)IDEMIP_NETIF_FLAG_LOOPBACK, 0u);
+    flags(work_a, 0u, (embed_u16)IDEMIP_NETIF_FLAG_LOOPBACK, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status);
     addr4(work_a, 0u, V4_LOOPBACK, 0xFF000000u, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status);
@@ -1100,11 +1100,11 @@ void test_set_mtu_takes_a_value_between_the_ipv6_minimum_and_the_link_mtu(void)
     up(work_a, 0u, phy_a, g_mac_a, 1500u);
 
     IDEMIP_NETIF_IO(work_a)->if_args.index = 0u;
-    IDEMIP_NETIF_IO(work_a)->if_args.mtu = (uint16_t)IDEMIP_IPV6_MIN_MTU;
+    IDEMIP_NETIF_IO(work_a)->if_args.mtu = (embed_u16)IDEMIP_IPV6_MIN_MTU;
     Netif.set_mtu(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status);
     get(work_a, 0u);
-    TEST_ASSERT_EQUAL_UINT16((uint16_t)IDEMIP_IPV6_MIN_MTU, IDEMIP_NETIF_IO(work_a)->mtu6);
+    TEST_ASSERT_EQUAL_UINT16((embed_u16)IDEMIP_IPV6_MIN_MTU, IDEMIP_NETIF_IO(work_a)->mtu6);
     TEST_ASSERT_EQUAL_UINT16(1500u, IDEMIP_NETIF_IO(work_a)->mtu);
 
     IDEMIP_NETIF_IO(work_a)->if_args.index = 0u;
@@ -1121,7 +1121,7 @@ void test_set_mtu_refuses_a_value_outside_the_rfc_4861_condition(void)
     up(work_a, 0u, phy_a, g_mac_a, 1500u);
 
     IDEMIP_NETIF_IO(work_a)->if_args.index = 0u;
-    IDEMIP_NETIF_IO(work_a)->if_args.mtu = (uint16_t)(IDEMIP_IPV6_MIN_MTU - 1u);
+    IDEMIP_NETIF_IO(work_a)->if_args.mtu = (embed_u16)(IDEMIP_IPV6_MIN_MTU - 1u);
     Netif.set_mtu(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status);
 
@@ -1144,23 +1144,23 @@ void test_set_flags_raises_then_lowers(void)
     Netif.clear(work_a);
     up(work_a, 0u, phy_a, g_mac_a, 1500u);
 
-    flags(work_a, 0u, (uint16_t)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_BROADCAST | IDEMIP_NETIF_FLAG_ETHARP), 0u);
+    flags(work_a, 0u, (embed_u16)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_BROADCAST | IDEMIP_NETIF_FLAG_ETHARP), 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status);
     get(work_a, 0u);
-    TEST_ASSERT_EQUAL_HEX16((uint16_t)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_BROADCAST | IDEMIP_NETIF_FLAG_ETHARP),
+    TEST_ASSERT_EQUAL_HEX16((embed_u16)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_BROADCAST | IDEMIP_NETIF_FLAG_ETHARP),
                             IDEMIP_NETIF_IO(work_a)->flags);
 
-    flags(work_a, 0u, (uint16_t)IDEMIP_NETIF_FLAG_MULTICAST, (uint16_t)IDEMIP_NETIF_FLAG_BROADCAST);
+    flags(work_a, 0u, (embed_u16)IDEMIP_NETIF_FLAG_MULTICAST, (embed_u16)IDEMIP_NETIF_FLAG_BROADCAST);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status);
     get(work_a, 0u);
-    TEST_ASSERT_EQUAL_HEX16((uint16_t)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_ETHARP | IDEMIP_NETIF_FLAG_MULTICAST),
+    TEST_ASSERT_EQUAL_HEX16((embed_u16)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_ETHARP | IDEMIP_NETIF_FLAG_MULTICAST),
                             IDEMIP_NETIF_IO(work_a)->flags);
 
     // Named in both: raised first, lowered after, so it ends down.
-    flags(work_a, 0u, (uint16_t)IDEMIP_NETIF_FLAG_BROADCAST, (uint16_t)IDEMIP_NETIF_FLAG_BROADCAST);
+    flags(work_a, 0u, (embed_u16)IDEMIP_NETIF_FLAG_BROADCAST, (embed_u16)IDEMIP_NETIF_FLAG_BROADCAST);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status);
     get(work_a, 0u);
-    TEST_ASSERT_EQUAL_HEX16(0u, (uint16_t)(IDEMIP_NETIF_IO(work_a)->flags & (uint16_t)IDEMIP_NETIF_FLAG_BROADCAST));
+    TEST_ASSERT_EQUAL_HEX16(0u, (embed_u16)(IDEMIP_NETIF_IO(work_a)->flags & (embed_u16)IDEMIP_NETIF_FLAG_BROADCAST));
 }
 
 // A header whose bit is set is left to the MAC, so the mask is read back exactly as it was written.
@@ -1170,7 +1170,7 @@ static const Ip4SecuritySystem g_systems[2] = {
     {.in = {g_every, 1u}, .out = {g_every, 1u}, .level_max = 0x3Du, .level_min = 0xABu},
     {.in = {g_every, 1u}, .out = {g_every, 1u}, .level_max = 0x3Du, .level_min = 0xABu}};
 
-static IdemIpStatus secure(uint8_t index, const Ip4SecurityPort *port)
+static IdemIpStatus secure(embed_u8 index, const Ip4SecurityPort *port)
 {
     IDEMIP_NETIF_IO(work_a)->if_args.index = index;
     IDEMIP_NETIF_IO(work_a)->if_args.security = port;
@@ -1191,7 +1191,7 @@ void test_the_security_parameters_of_an_interface(void)
     Ip4SecurityPort other = good;
     bad.level_max = 1u;
     other.system = &g_systems[1];
-    Netif.set_security(NULL);
+    Netif.set_security(EMBED_NULL);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, secure(0u, &good));
     Netif.clear(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, secure(0u, &good));
@@ -1207,7 +1207,7 @@ void test_the_security_parameters_of_an_interface(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, secure(1u, &other));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, secure(1u, &good));
 #endif
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, secure(0u, NULL));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, secure(0u, EMBED_NULL));
     Netif.get(work_a);
     TEST_ASSERT_NULL(IDEMIP_NETIF_IO(work_a)->security);
 }
@@ -1219,11 +1219,11 @@ void test_set_offload_round_trips(void)
     up(work_a, 0u, phy_a, g_mac_a, 1500u);
     IDEMIP_NETIF_IO(work_a)->if_args.index = 0u;
     IDEMIP_NETIF_IO(work_a)->if_args.chksum =
-        (uint16_t)(IDEMIP_NETIF_CHKSUM_IP4 | IDEMIP_NETIF_CHKSUM_TCP4 | IDEMIP_NETIF_CHKSUM_ICMP6);
+        (embed_u16)(IDEMIP_NETIF_CHKSUM_IP4 | IDEMIP_NETIF_CHKSUM_TCP4 | IDEMIP_NETIF_CHKSUM_ICMP6);
     Netif.set_offload(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status);
     get(work_a, 0u);
-    TEST_ASSERT_EQUAL_HEX16((uint16_t)(IDEMIP_NETIF_CHKSUM_IP4 | IDEMIP_NETIF_CHKSUM_TCP4 | IDEMIP_NETIF_CHKSUM_ICMP6),
+    TEST_ASSERT_EQUAL_HEX16((embed_u16)(IDEMIP_NETIF_CHKSUM_IP4 | IDEMIP_NETIF_CHKSUM_TCP4 | IDEMIP_NETIF_CHKSUM_ICMP6),
                             IDEMIP_NETIF_IO(work_a)->chksum);
 }
 
@@ -1473,7 +1473,7 @@ void test_the_addresses_of_an_interface_have_a_bound(void)
 {
 #if IDEMIP_IP4_ADDRESSES > 1u
     two_links();
-    for (uint32_t i = 1u; i < IDEMIP_IP4_ADDRESSES; i++)
+    for (embed_u32 i = 1u; i < IDEMIP_IP4_ADDRESSES; i++)
     {
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, more4(0u, V4_NET2 | (i << 8) | 5u, V4_MASK));
     }
@@ -1514,7 +1514,7 @@ void test_an_address_is_in_one_place(void)
 
 void test_an_address_that_no_host_has_is_refused(void)
 {
-    static const uint32_t bad[][2] = {
+    static const embed_u32 bad[][2] = {
         {0u, 0u},
         {V4_LIMITED_BROADCAST, V4_MASK},
         {V4_MCAST_ALL_HOSTS, V4_MASK},
@@ -1523,7 +1523,7 @@ void test_an_address_that_no_host_has_is_refused(void)
         {0x7F000001u, 0xFF000000u},
     };
     two_links();
-    for (size_t i = 0u; i < sizeof bad / sizeof bad[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(bad) / EMBED_SIZEOF(bad[0]); i++)
     {
         TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, more4(0u, bad[i][0], bad[i][1]));
     }
@@ -1531,7 +1531,7 @@ void test_an_address_that_no_host_has_is_refused(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, less4(IDEMIP_NETIF_COUNT, V4_HOST2));
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, less4(0u, 0u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, slot4(IDEMIP_NETIF_COUNT, 0u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, slot4(0u, (uint8_t)IDEMIP_IP4_ADDRESSES));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, slot4(0u, (embed_u8)IDEMIP_IP4_ADDRESSES));
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, slot4(1u, 0u), "it has no address");
     IDEMIP_NETIF_IO(work_a)->route_args = (NetifRouteArgs){.dst = V4_HOST, .index = IDEMIP_NETIF_COUNT};
     Netif.near4(work_a);
@@ -1571,12 +1571,12 @@ void test_the_addresses_go_with_the_link_and_not_with_the_flag(void)
     find4(work_a, V4_HOST3);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status);
     // RFC 1122 sec 3.2.1.3 (g): a loopback address does not stay where the flag goes.
-    flags(work_a, 0u, (uint16_t)IDEMIP_NETIF_FLAG_LOOPBACK, 0u);
+    flags(work_a, 0u, (embed_u16)IDEMIP_NETIF_FLAG_LOOPBACK, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, more4(0u, 0x7F000002u, 0xFF000000u));
-    flags(work_a, 0u, 0u, (uint16_t)IDEMIP_NETIF_FLAG_LOOPBACK);
+    flags(work_a, 0u, 0u, (embed_u16)IDEMIP_NETIF_FLAG_LOOPBACK);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, less4(0u, 0x7F000002u));
-    flags(work_a, 0u, 0u, (uint16_t)IDEMIP_NETIF_FLAG_LOOPBACK);
+    flags(work_a, 0u, 0u, (embed_u16)IDEMIP_NETIF_FLAG_LOOPBACK);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status);
 #else
     TEST_IGNORE_MESSAGE("an interface has one address in this build");
@@ -1636,7 +1636,7 @@ void test_add_addr6_then_get_addr6_round_trips(void)
     up(work_a, 0u, phy_a, g_mac_a, 1500u);
     add6(work_a, 0u, v6_rfc4291_a, IDEMIP_NETIF_ADDR6_TENTATIVE, 604800u, 2592000u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status);
-    uint8_t slot = IDEMIP_NETIF_IO(work_a)->slot;
+    embed_u8 slot = IDEMIP_NETIF_IO(work_a)->slot;
 
     IDEMIP_NETIF_IO(work_a)->addr6_args.index = 0u;
     IDEMIP_NETIF_IO(work_a)->addr6_args.slot = slot;
@@ -1661,7 +1661,7 @@ void test_add_addr6_fills_the_slots_then_reports_busy(void)
 {
     Netif.clear(work_a);
     up(work_a, 0u, phy_a, g_mac_a, 1500u);
-    for (uint8_t i = 0u; i < IDEMIP_IP6_ADDRESSES; i++)
+    for (embed_u8 i = 0u; i < IDEMIP_IP6_ADDRESSES; i++)
     {
         add6(work_a, 0u, v6_fill[i], IDEMIP_NETIF_ADDR6_PREFERRED, 30u, 60u);
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status, "a free slot was refused");
@@ -1672,7 +1672,7 @@ void test_add_addr6_fills_the_slots_then_reports_busy(void)
 
     // The tick that invalidates one frees the slot the BUSY was about.
     tick(work_a, 60u * 1000u);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_IP6_ADDRESSES, IDEMIP_NETIF_IO(work_a)->aged);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_IP6_ADDRESSES, IDEMIP_NETIF_IO(work_a)->aged);
     add6(work_a, 0u, v6_rfc4291_b, IDEMIP_NETIF_ADDR6_PREFERRED, 30u, 60u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status);
 }
@@ -1732,7 +1732,7 @@ void test_add_addr6_refuses_the_loopback_address_off_a_loopback_interface(void)
     add6(work_a, 0u, v6_loopback, IDEMIP_NETIF_ADDR6_PREFERRED, 30u, 60u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status);
 
-    flags(work_a, 0u, (uint16_t)IDEMIP_NETIF_FLAG_LOOPBACK, 0u);
+    flags(work_a, 0u, (embed_u16)IDEMIP_NETIF_FLAG_LOOPBACK, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status);
     add6(work_a, 0u, v6_loopback, IDEMIP_NETIF_ADDR6_PREFERRED, 30u, 60u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status);
@@ -1760,7 +1760,7 @@ void test_remove_addr6_frees_the_slot(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_NETIF_IO(work_a)->slot);
 
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_NETIF_ADDR6_INVALID, state_at(work_a, 0u, 0u));
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_NETIF_ADDR6_INVALID, state_at(work_a, 0u, 0u));
 
     // Gone, and no tick brings it back, so a second remove is ERR.
     IDEMIP_NETIF_IO(work_a)->addr6_args.index = 0u;
@@ -1835,17 +1835,17 @@ void test_an_address_added_before_the_first_tick_keeps_its_whole_lifetime(void)
     tick(work_a, 90u * 1000u);
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, IDEMIP_NETIF_IO(work_a)->aged,
                                     "a lifetime ran before the address was even assigned");
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_NETIF_ADDR6_PREFERRED, state_at(work_a, 0u, 0u));
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_NETIF_ADDR6_PREFERRED, state_at(work_a, 0u, 0u));
 
     // Thirty seconds from the assignment, not from zero, is where the preferred lifetime ends.
     tick(work_a, (90u + 30u) * 1000u - 1u);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_NETIF_ADDR6_PREFERRED, state_at(work_a, 0u, 0u));
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_NETIF_ADDR6_PREFERRED, state_at(work_a, 0u, 0u));
     tick(work_a, (90u + 30u) * 1000u);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_NETIF_ADDR6_DEPRECATED, state_at(work_a, 0u, 0u));
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_NETIF_ADDR6_DEPRECATED, state_at(work_a, 0u, 0u));
 
     // And sixty from the assignment is where the address goes.
     tick(work_a, (90u + 60u) * 1000u);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_NETIF_ADDR6_INVALID, state_at(work_a, 0u, 0u));
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_NETIF_ADDR6_INVALID, state_at(work_a, 0u, 0u));
 }
 
 void test_tick_deprecates_a_preferred_address_when_its_preferred_lifetime_expires(void)
@@ -1859,16 +1859,16 @@ void test_tick_deprecates_a_preferred_address_when_its_preferred_lifetime_expire
     // One millisecond short of the preferred lifetime: still preferred, nothing moved.
     tick(work_a, 1000u + (30u * 1000u) - 1u);
     TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_NETIF_IO(work_a)->aged);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_NETIF_ADDR6_PREFERRED, state_at(work_a, 0u, 0u));
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_NETIF_ADDR6_PREFERRED, state_at(work_a, 0u, 0u));
 
     tick(work_a, 1000u + (30u * 1000u));
     TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_NETIF_IO(work_a)->aged);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_NETIF_ADDR6_DEPRECATED, state_at(work_a, 0u, 0u));
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_NETIF_ADDR6_DEPRECATED, state_at(work_a, 0u, 0u));
 
     // Deprecated is not preferred, so the same sweep does not move it again.
     tick(work_a, 1000u + (40u * 1000u));
     TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_NETIF_IO(work_a)->aged);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_NETIF_ADDR6_DEPRECATED, state_at(work_a, 0u, 0u));
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_NETIF_ADDR6_DEPRECATED, state_at(work_a, 0u, 0u));
 }
 
 // RFC 4862 sec 5.5.4: "An address (and its association with an interface) becomes invalid when its
@@ -1883,7 +1883,7 @@ void test_tick_invalidates_an_address_when_its_valid_lifetime_expires(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status);
 
     tick(work_a, 60u * 1000u);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_NETIF_ADDR6_INVALID, state_at(work_a, 0u, 0u));
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_NETIF_ADDR6_INVALID, state_at(work_a, 0u, 0u));
 
     IDEMIP_NETIF_IO(work_a)->addr6_args.addr = v6_rfc4291_a;
     Netif.find_addr6(work_a);
@@ -1903,11 +1903,11 @@ void test_tick_invalidates_a_tentative_address_whose_valid_lifetime_expired(void
     // The preferred lifetime does not deprecate an address the RFC does not call preferred.
     tick(work_a, 30u * 1000u);
     TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_NETIF_IO(work_a)->aged);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_NETIF_ADDR6_TENTATIVE, state_at(work_a, 0u, 0u));
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_NETIF_ADDR6_TENTATIVE, state_at(work_a, 0u, 0u));
 
     tick(work_a, 60u * 1000u);
     TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_NETIF_IO(work_a)->aged);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_NETIF_ADDR6_INVALID, state_at(work_a, 0u, 0u));
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_NETIF_ADDR6_INVALID, state_at(work_a, 0u, 0u));
 }
 
 // RFC 4861 sec 4.6.2, of both lifetimes: "A value of all one bits (0xffffffff) represents infinity."
@@ -1923,7 +1923,7 @@ void test_tick_leaves_an_infinite_lifetime_where_it_is(void)
 
     tick(work_a, 0x7FFFFFFFu);
     TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_NETIF_IO(work_a)->aged);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_NETIF_ADDR6_PREFERRED, state_at(work_a, 0u, 0u));
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_NETIF_ADDR6_PREFERRED, state_at(work_a, 0u, 0u));
 }
 
 // The sweep is the whole table, so it counts every address it moved, across interfaces.
@@ -1945,10 +1945,10 @@ void test_tick_counts_every_address_it_moved(void)
 
     tick(work_a, 10u * 1000u);
     TEST_ASSERT_EQUAL_UINT8(3u, IDEMIP_NETIF_IO(work_a)->aged);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_NETIF_ADDR6_DEPRECATED, state_at(work_a, 0u, 0u));
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_NETIF_ADDR6_DEPRECATED, state_at(work_a, 0u, 1u));
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_NETIF_ADDR6_DEPRECATED, state_at(work_a, 1u, 0u));
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_NETIF_ADDR6_PREFERRED, state_at(work_a, 1u, 1u));
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_NETIF_ADDR6_DEPRECATED, state_at(work_a, 0u, 0u));
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_NETIF_ADDR6_DEPRECATED, state_at(work_a, 0u, 1u));
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_NETIF_ADDR6_DEPRECATED, state_at(work_a, 1u, 0u));
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_NETIF_ADDR6_PREFERRED, state_at(work_a, 1u, 1u));
 }
 
 // Unbinding an interface drops every address on it, RFC 4862 sec 2's invalid address being "not
@@ -2058,9 +2058,9 @@ void test_the_mask_says_which_fields_the_rule_reads(void)
 // routing information inconsistent with that model."
 void test_a_mask_that_is_no_prefix_is_refused(void)
 {
-    static const uint32_t row[7][2] = {{0x00FFFF00u, IDEMIP_ERR}, {0xFF00FF00u, IDEMIP_ERR}, {0xFFFFFF01u, IDEMIP_ERR},
-                                       {0xFE000000u, IDEMIP_ERR}, {0xFF000000u, IDEMIP_OK},  {0xFFFFFFFEu, IDEMIP_OK},
-                                       {0xFFFFFFFFu, IDEMIP_OK}};
+    static const embed_u32 row[7][2] = {{0x00FFFF00u, IDEMIP_ERR}, {0xFF00FF00u, IDEMIP_ERR}, {0xFFFFFF01u, IDEMIP_ERR},
+                                        {0xFE000000u, IDEMIP_ERR}, {0xFF000000u, IDEMIP_OK},  {0xFFFFFFFEu, IDEMIP_OK},
+                                        {0xFFFFFFFFu, IDEMIP_OK}};
     Netif.clear(work_a);
     up(work_a, 0u, phy_a, g_mac_a, 1500u);
     for (unsigned i = 0u; i < 7u; i++)
@@ -2084,7 +2084,7 @@ void test_an_address_is_taken_on_its_own_terms_and_its_lifetimes_in_order(void)
     Netif.clear(work_a);
     up(work_a, 0u, phy_a, g_mac_a, 1500u);
 
-    static const uint8_t not_loopback[IDEMIP_IP6_ADDR_LEN] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02};
+    static const embed_u8 not_loopback[IDEMIP_IP6_ADDR_LEN] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02};
     IDEMIP_NETIF_IO(work_a)->addr6_args.index = 0u;
     IDEMIP_NETIF_IO(work_a)->addr6_args.addr = not_loopback;
     IDEMIP_NETIF_IO(work_a)->addr6_args.state = IDEMIP_NETIF_ADDR6_PREFERRED;
@@ -2096,7 +2096,7 @@ void test_an_address_is_taken_on_its_own_terms_and_its_lifetimes_in_order(void)
 
     // A state past the last one this build names.
     IDEMIP_NETIF_IO(work_a)->addr6_args.addr = g_addr6_b;
-    IDEMIP_NETIF_IO(work_a)->addr6_args.state = (uint8_t)(IDEMIP_NETIF_ADDR6_OPTIMISTIC + 1u);
+    IDEMIP_NETIF_IO(work_a)->addr6_args.state = (embed_u8)(IDEMIP_NETIF_ADDR6_OPTIMISTIC + 1u);
     Netif.add_addr6(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status, "an address took a state with no name");
 
@@ -2122,7 +2122,7 @@ void test_an_address_is_taken_on_its_own_terms_and_its_lifetimes_in_order(void)
 #endif
 
 #if IDEMIP_ENABLE_IPV6
-static uint32_t wait_at(uint32_t now_ms)
+static embed_u32 wait_at(embed_u32 now_ms)
 {
     IDEMIP_NETIF_IO(work_a)->now_ms = now_ms;
     Netif.wait(work_a);
@@ -2136,12 +2136,12 @@ static uint32_t wait_at(uint32_t now_ms)
 void test_the_wait_reaches_each_lifetime(void)
 {
 #if IDEMIP_ENABLE_IPV6
-    Netif.wait(NULL);
+    Netif.wait(EMBED_NULL);
     Netif.wait(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status, "no clear ran");
     Netif.clear(work_a);
     up(work_a, 0u, phy_a, g_mac_a, 1500u);
-    const uint32_t start = 0xFFFFF000u; // the clock goes through zero
+    const embed_u32 start = 0xFFFFF000u; // the clock goes through zero
     tick(work_a, start);
     TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, wait_at(start));
     add6(work_a, 0u, g_addr6_a, IDEMIP_NETIF_ADDR6_PREFERRED, IDEMIP_NETIF_LIFETIME_INFINITE,

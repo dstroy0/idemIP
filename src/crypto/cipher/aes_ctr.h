@@ -49,18 +49,19 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    embed_bool (*key)(uint8_t *work, const uint8_t *key, size_t len);
-    void (*encrypt)(uint8_t *work, const uint8_t *in, uint8_t *out);
-    embed_bool (*crypt)(uint8_t *work, uint8_t *counter, uint32_t width, const uint8_t *in, uint8_t *out, size_t len);
+    embed_bool (*key)(embed_u8 *work, const embed_u8 *key, embed_word len);
+    void (*encrypt)(embed_u8 *work, const embed_u8 *in, embed_u8 *out);
+    embed_bool (*crypt)(embed_u8 *work, embed_u8 *counter, embed_u32 width, const embed_u8 *in, embed_u8 *out,
+                        embed_word len);
 } AesCtrNs;
 EMBED_TABLE_LAYOUT(AesCtrNs, key, encrypt, crypt);
 
 /** @name The entries the table points at.
  *  @{ */
-embed_bool idemip_aes_ctr_key(uint8_t *work, const uint8_t *key, size_t len);
-void idemip_aes_ctr_encrypt(uint8_t *work, const uint8_t *in, uint8_t *out);
-embed_bool idemip_aes_ctr_crypt(uint8_t *work, uint8_t *counter, uint32_t width, const uint8_t *in, uint8_t *out,
-                                size_t len);
+embed_bool idemip_aes_ctr_key(embed_u8 *work, const embed_u8 *key, embed_word len);
+void idemip_aes_ctr_encrypt(embed_u8 *work, const embed_u8 *in, embed_u8 *out);
+embed_bool idemip_aes_ctr_crypt(embed_u8 *work, embed_u8 *counter, embed_u32 width, const embed_u8 *in, embed_u8 *out,
+                                embed_word len);
 /** @} */
 
 EMBED_TABLE_STORAGE AesCtrNs aes_ctr EMBED_UNUSED = {

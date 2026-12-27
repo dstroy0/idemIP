@@ -25,53 +25,53 @@ EMBED_BEGIN_DECLS
 /** @brief One header, extension header, option or pseudo-header access. */
 typedef struct
 {
-    const uint8_t *h;            /**< The header, extension header or option a read walks. */
-    uint8_t *w;                  /**< The header a write puts fields into. */
+    const embed_u8 *h;           /**< The header, extension header or option a read walks. */
+    embed_u8 *w;                 /**< The header a write puts fields into. */
     const IdemIpIp6BuildArgs *a; /**< The fields a build writes. */
     const IdemIpIp6Chain *chain; /**< A walk's result, when a caller asks what it stepped. */
-    const uint8_t *src;          /**< Source address, summing the sec 8.1 pseudo-header. */
-    const uint8_t *dst;          /**< Destination address, the same. */
-    size_t *bad;                 /**< Where an option walk reports the offset it refused. */
-    size_t *fault;               /**< Where it reports the field of an option that runs past its header. */
-    size_t len;                  /**< Readable octets, or the bound of an option walk. */
-    size_t first;                /**< Octets to the first Option Type. */
-    uint32_t sum;                /**< A running checksum. */
-    uint32_t upper_len;          /**< Upper-Layer Packet Length (sec 8.1). */
-    uint32_t ident;              /**< A Fragment header Identification. */
-    uint16_t v16;                /**< A 16-bit field a write sends. */
-    uint8_t v8;                  /**< An 8-bit field a write sends. */
-    uint8_t nh;                  /**< A Next Header value. */
+    const embed_u8 *src;         /**< Source address, summing the sec 8.1 pseudo-header. */
+    const embed_u8 *dst;         /**< Destination address, the same. */
+    embed_word *bad;             /**< Where an option walk reports the offset it refused. */
+    embed_word *fault;           /**< Where it reports the field of an option that runs past its header. */
+    embed_word len;              /**< Readable octets, or the bound of an option walk. */
+    embed_word first;            /**< Octets to the first Option Type. */
+    embed_u32 sum;               /**< A running checksum. */
+    embed_u32 upper_len;         /**< Upper-Layer Packet Length (sec 8.1). */
+    embed_u32 ident;             /**< A Fragment header Identification. */
+    embed_u16 v16;               /**< A 16-bit field a write sends. */
+    embed_u8 v8;                 /**< An 8-bit field a write sends. */
+    embed_u8 nh;                 /**< A Next Header value. */
     embed_bool more;             /**< The sec 4.5 M flag a build sets. */
 } Ip6Ctx;
 
 // --- reading the fixed header ----------------------------------------------
 
 /** @brief Version, the high nibble of the first word. */
-EMBED_INLINE uint8_t ip6_version(const Ip6Ctx *c)
+EMBED_INLINE embed_u8 ip6_version(const Ip6Ctx *c)
 {
     // Explicit cast narrows the read to its width.
-    return (uint8_t)(((uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_IP6_OFF_VER_TC_FLOW,
-                                           .width = MMGR_ENDIAN_32) >>
-                      IDEMIP_IP6_VER_SHIFT) &
-                     IDEMIP_IP6_VER_MASK);
+    return (embed_u8)(((embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_IP6_OFF_VER_TC_FLOW,
+                                             .width = MMGR_ENDIAN_32) >>
+                       IDEMIP_IP6_VER_SHIFT) &
+                      IDEMIP_IP6_VER_MASK);
 }
 
 /** @brief Traffic Class, the octet below the version. */
-EMBED_INLINE uint8_t ip6_traffic_class(const Ip6Ctx *c)
+EMBED_INLINE embed_u8 ip6_traffic_class(const Ip6Ctx *c)
 {
     // Explicit cast narrows the read to its width.
-    return (uint8_t)(((uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_IP6_OFF_VER_TC_FLOW,
-                                           .width = MMGR_ENDIAN_32) >>
-                      IDEMIP_IP6_TC_SHIFT) &
-                     IDEMIP_IP6_TC_MASK);
+    return (embed_u8)(((embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_IP6_OFF_VER_TC_FLOW,
+                                             .width = MMGR_ENDIAN_32) >>
+                       IDEMIP_IP6_TC_SHIFT) &
+                      IDEMIP_IP6_TC_MASK);
 }
 
 /** @brief Flow Label, the low twenty bits of the first word. */
-EMBED_INLINE uint32_t ip6_flow_label(const Ip6Ctx *c)
+EMBED_INLINE embed_u32 ip6_flow_label(const Ip6Ctx *c)
 {
     // Explicit cast narrows the read to its width.
-    return (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_IP6_OFF_VER_TC_FLOW,
-                                .width = MMGR_ENDIAN_32) &
+    return (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_IP6_OFF_VER_TC_FLOW,
+                                 .width = MMGR_ENDIAN_32) &
            IDEMIP_IP6_FLOW_MASK;
 }
 
@@ -81,33 +81,33 @@ EMBED_INLINE uint32_t ip6_flow_label(const Ip6Ctx *c)
  * RFC 8200 sec 3: "Length of the IPv6 payload, i.e., the rest of the packet following this IPv6
  * header, in octets." Unlike IPv4's Total Length, the fixed header is not counted.
  */
-EMBED_INLINE uint16_t ip6_payload_len(const Ip6Ctx *c)
+EMBED_INLINE embed_u16 ip6_payload_len(const Ip6Ctx *c)
 {
     // Explicit cast narrows the read to its width.
-    return (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_IP6_OFF_PAYLOAD_LEN,
-                                .width = MMGR_ENDIAN_16);
+    return (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_IP6_OFF_PAYLOAD_LEN,
+                                 .width = MMGR_ENDIAN_16);
 }
 
 /** @brief Next Header: the type of the header immediately following. */
-EMBED_INLINE uint8_t ip6_next_hdr(const Ip6Ctx *c)
+EMBED_INLINE embed_u8 ip6_next_hdr(const Ip6Ctx *c)
 {
     return c->h[IDEMIP_IP6_OFF_NEXT_HDR];
 }
 
 /** @brief Hop Limit, decremented by each forwarding node. */
-EMBED_INLINE uint8_t ip6_hop_limit(const Ip6Ctx *c)
+EMBED_INLINE embed_u8 ip6_hop_limit(const Ip6Ctx *c)
 {
     return c->h[IDEMIP_IP6_OFF_HOP_LIMIT];
 }
 
 /** @brief The sixteen octets of the source address, in place. */
-EMBED_INLINE const uint8_t *ip6_src(const Ip6Ctx *c)
+EMBED_INLINE const embed_u8 *ip6_src(const Ip6Ctx *c)
 {
     return c->h + IDEMIP_IP6_OFF_SRC;
 }
 
 /** @brief The sixteen octets of the destination address, in place. */
-EMBED_INLINE const uint8_t *ip6_dst(const Ip6Ctx *c)
+EMBED_INLINE const embed_u8 *ip6_dst(const Ip6Ctx *c)
 {
     return c->h + IDEMIP_IP6_OFF_DST;
 }
@@ -125,8 +125,8 @@ EMBED_INLINE const uint8_t *ip6_dst(const Ip6Ctx *c)
 EMBED_INLINE void ip6_build(const Ip6Ctx *c)
 {
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_IP6_OFF_VER_TC_FLOW,
-               .val = ((uint32_t)IDEMIP_IP6_VERSION << IDEMIP_IP6_VER_SHIFT) |
-                      (((uint32_t)c->a->traffic_class & IDEMIP_IP6_TC_MASK) << IDEMIP_IP6_TC_SHIFT) |
+               .val = ((embed_u32)IDEMIP_IP6_VERSION << IDEMIP_IP6_VER_SHIFT) |
+                      (((embed_u32)c->a->traffic_class & IDEMIP_IP6_TC_MASK) << IDEMIP_IP6_TC_SHIFT) |
                       (c->a->flow_label & IDEMIP_IP6_FLOW_MASK),
                .width = MMGR_ENDIAN_32);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_IP6_OFF_PAYLOAD_LEN, .val = c->a->payload_len,
@@ -179,21 +179,23 @@ EMBED_INLINE embed_bool ip6_nh_is_ext(const Ip6Ctx *c)
 }
 
 /** @brief Next Header of an extension header carrying the common two octets. */
-EMBED_INLINE uint8_t ip6_ext_next_hdr(const Ip6Ctx *c)
+EMBED_INLINE embed_u8 ip6_ext_next_hdr(const Ip6Ctx *c)
 {
     return c->h[IDEMIP_IP6_EXT_OFF_NEXT_HDR];
 }
 
 /** @brief Bytes this extension header occupies. */
-EMBED_INLINE size_t ip6_ext_len(const Ip6Ctx *c)
+EMBED_INLINE embed_word ip6_ext_len(const Ip6Ctx *c)
 {
-    return IDEMIP_IP6_EXT_BYTES(c->h[IDEMIP_IP6_EXT_OFF_LEN]);
+    // Explicit cast narrows a length of 2048 octets at most.
+    return (embed_word)(IDEMIP_IP6_EXT_BYTES(c->h[IDEMIP_IP6_EXT_OFF_LEN]));
 }
 
 /** @brief Bytes an option occupies: Pad1 is one octet, every other type carries its length. */
-EMBED_INLINE size_t ip6_opt_len(const Ip6Ctx *c)
+EMBED_INLINE embed_word ip6_opt_len(const Ip6Ctx *c)
 {
-    return (c->h[IDEMIP_IP6_OPT_OFF_TYPE] == IDEMIP_IP6_OPT_PAD1) ? 1u : ((size_t)c->h[IDEMIP_IP6_OPT_OFF_LEN] + 2u);
+    return (c->h[IDEMIP_IP6_OPT_OFF_TYPE] == IDEMIP_IP6_OPT_PAD1) ? 1u
+                                                                  : ((embed_word)c->h[IDEMIP_IP6_OPT_OFF_LEN] + 2u);
 }
 
 /**
@@ -210,18 +212,18 @@ EMBED_INLINE size_t ip6_opt_len(const Ip6Ctx *c)
  */
 EMBED_INLINE embed_bool ip6_opts_refused(const Ip6Ctx *c)
 {
-    const uint8_t *p = c->h;
-    const size_t last = c->len;
-    size_t at = c->first;
+    const embed_u8 *p = c->h;
+    const embed_word last = c->len;
+    embed_word at = c->first;
     while (at < last)
     {
-        const uint8_t type = p[at + IDEMIP_IP6_OPT_OFF_TYPE];
+        const embed_u8 type = p[at + IDEMIP_IP6_OPT_OFF_TYPE];
         if (type != IDEMIP_IP6_OPT_PAD1 && at + 2u > last)
         {
             *c->fault = at; // the length octet is not inside the header
             return EMBED_TRUE;
         }
-        const size_t step = idemip_ip6_opt_len(p + at);
+        const embed_word step = idemip_ip6_opt_len(p + at);
         // Not measured on the first: idemip_ip6_opt_len reports one octet for a Pad1 and two more
         // than the Opt Data Len for every other option, so it is never nothing. It is written
         // because the walk advances by it, and a walk that advanced by nothing would not end.
@@ -251,8 +253,8 @@ EMBED_INLINE embed_bool ip6_opts_refused(const Ip6Ctx *c)
  */
 EMBED_INLINE embed_bool ip6_opt_alert(const Ip6Ctx *c)
 {
-    const uint8_t *p = c->h;
-    size_t at = c->first;
+    const embed_u8 *p = c->h;
+    embed_word at = c->first;
     while (at < c->len)
     {
         if (p[at + IDEMIP_IP6_OPT_OFF_TYPE] == IDEMIP_IP6_OPT_ROUTER_ALERT &&
@@ -268,29 +270,29 @@ EMBED_INLINE embed_bool ip6_opt_alert(const Ip6Ctx *c)
 // --- the Fragment header (RFC 8200 sec 4.5) --------------------------------
 
 /** @brief Offset of this fragment's data, in bytes, from the start of the fragmentable part. */
-EMBED_INLINE uint16_t ip6_frag_offset_bytes(const Ip6Ctx *c)
+EMBED_INLINE embed_u16 ip6_frag_offset_bytes(const Ip6Ctx *c)
 {
     // Explicit cast narrows the read to its width.
-    return (uint16_t)((uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_IP6_FRAG_OFF_OFFS_M,
-                                           .width = MMGR_ENDIAN_16) &
-                      IDEMIP_IP6_FRAG_OFF_MASK);
+    return (embed_u16)((embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_IP6_FRAG_OFF_OFFS_M,
+                                             .width = MMGR_ENDIAN_16) &
+                       IDEMIP_IP6_FRAG_OFF_MASK);
 }
 
 /** @brief True when more fragments follow this one. */
 EMBED_INLINE embed_bool ip6_frag_more(const Ip6Ctx *c)
 {
     // Explicit cast narrows the read to its width.
-    return ((uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_IP6_FRAG_OFF_OFFS_M,
-                                 .width = MMGR_ENDIAN_16) &
+    return ((embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_IP6_FRAG_OFF_OFFS_M,
+                                  .width = MMGR_ENDIAN_16) &
             IDEMIP_IP6_FRAG_M) != 0u;
 }
 
 /** @brief Identification: the fragments of one original packet share it. */
-EMBED_INLINE uint32_t ip6_frag_ident(const Ip6Ctx *c)
+EMBED_INLINE embed_u32 ip6_frag_ident(const Ip6Ctx *c)
 {
     // Explicit cast narrows the read to its width.
-    return (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_IP6_FRAG_OFF_IDENT,
-                                .width = MMGR_ENDIAN_32);
+    return (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_IP6_FRAG_OFF_IDENT,
+                                 .width = MMGR_ENDIAN_32);
 }
 
 /**
@@ -304,7 +306,7 @@ EMBED_INLINE void ip6_frag_build(const Ip6Ctx *c)
     c->w[IDEMIP_IP6_FRAG_OFF_NEXT_HDR] = c->nh;
     c->w[IDEMIP_IP6_FRAG_OFF_RESERVED] = 0u;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_IP6_FRAG_OFF_OFFS_M,
-               .val = (uint16_t)((c->v16 & IDEMIP_IP6_FRAG_OFF_MASK) | (c->more ? IDEMIP_IP6_FRAG_M : 0u)),
+               .val = (embed_u16)((c->v16 & IDEMIP_IP6_FRAG_OFF_MASK) | (c->more ? IDEMIP_IP6_FRAG_M : 0u)),
                .width = MMGR_ENDIAN_16);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_IP6_FRAG_OFF_IDENT, .val = c->ident,
                .width = MMGR_ENDIAN_32);
@@ -317,13 +319,13 @@ EMBED_INLINE void ip6_frag_build(const Ip6Ctx *c)
  * Segments Left is zero, the node must ignore the Routing header and proceed to process the next
  * header"; if it is not, the packet is discarded and Parameter Problem Code 0 is sent.
  */
-EMBED_INLINE uint8_t ip6_rt_segs_left(const Ip6Ctx *c)
+EMBED_INLINE embed_u8 ip6_rt_segs_left(const Ip6Ctx *c)
 {
     return c->h[IDEMIP_IP6_RT_OFF_SEGS_LEFT];
 }
 
 /** @brief RFC 8200 sec 4.4 Routing Type: "8-bit identifier of a particular Routing header variant." */
-EMBED_INLINE uint8_t ip6_rt_type(const Ip6Ctx *c)
+EMBED_INLINE embed_u8 ip6_rt_type(const Ip6Ctx *c)
 {
     return c->h[IDEMIP_IP6_RT_OFF_TYPE];
 }
@@ -349,8 +351,8 @@ EMBED_INLINE uint8_t ip6_rt_type(const Ip6Ctx *c)
  */
 EMBED_INLINE IdemIpIp6Chain ip6_walk(const Ip6Ctx *ctx)
 {
-    const uint8_t *p = ctx->h;
-    const size_t len = ctx->len;
+    const embed_u8 *p = ctx->h;
+    const embed_word len = ctx->len;
     IdemIpIp6Chain c;
     c.offset = IDEMIP_IP6_OFF_PAYLOAD;
     c.frag_hdr = 0u;
@@ -372,7 +374,7 @@ EMBED_INLINE IdemIpIp6Chain ip6_walk(const Ip6Ctx *ctx)
         return c;
     }
 
-    c.next_hdr_off = (size_t)IDEMIP_IP6_OFF_NEXT_HDR;
+    c.next_hdr_off = (embed_word)IDEMIP_IP6_OFF_NEXT_HDR;
     c.next_hdr = idemip_ip6_next_hdr(p);
     while (idemip_ip6_nh_is_ext(c.next_hdr))
     {
@@ -386,8 +388,8 @@ EMBED_INLINE IdemIpIp6Chain ip6_walk(const Ip6Ctx *ctx)
             c.fault = IDEMIP_IP6_OFF_PAYLOAD_LEN;
             return c;
         }
-        size_t step =
-            (c.next_hdr == IDEMIP_IP6_NH_FRAGMENT) ? (size_t)IDEMIP_IP6_FRAG_HDR_LEN : idemip_ip6_ext_len(p + c.offset);
+        embed_word step = (c.next_hdr == IDEMIP_IP6_NH_FRAGMENT) ? (embed_word)IDEMIP_IP6_FRAG_HDR_LEN
+                                                                 : idemip_ip6_ext_len(p + c.offset);
         if (c.offset + step > len)
         {
             c.fault = c.offset + IDEMIP_IP6_EXT_OFF_LEN;
@@ -407,7 +409,7 @@ EMBED_INLINE IdemIpIp6Chain ip6_walk(const Ip6Ctx *ctx)
             if (idemip_ip6_frag_offset_bytes(p + c.offset) != 0u)
             {
                 c.offset += step;
-                c.hops = (uint16_t)(c.hops + 1u);
+                c.hops = (embed_u16)(c.hops + 1u);
                 c.ok = EMBED_TRUE;
                 return c;
             }
@@ -423,7 +425,7 @@ EMBED_INLINE IdemIpIp6Chain ip6_walk(const Ip6Ctx *ctx)
         // header this walk could not step, and one the node refuses stops the packet here.
         if ((c.next_hdr == IDEMIP_IP6_NH_HOPOPT || c.next_hdr == IDEMIP_IP6_NH_DSTOPTS) && !c.refused)
         {
-            size_t bad = 0u;
+            embed_word bad = 0u;
             if (EMBED_CALL(ip6_opts_refused, Ip6Ctx, .h = p, .first = c.offset + 2u, .len = c.offset + step,
                            .bad = &bad, .fault = &c.fault))
             {
@@ -445,16 +447,17 @@ EMBED_INLINE IdemIpIp6Chain ip6_walk(const Ip6Ctx *ctx)
         c.next_hdr_off = c.offset;
         c.next_hdr = idemip_ip6_ext_next_hdr(p + c.offset);
         c.offset += step;
-        c.hops = (uint16_t)(c.hops + 1u);
+        c.hops = (embed_u16)(c.hops + 1u);
     }
     c.ok = EMBED_TRUE;
     return c;
 }
 
 /** @brief Octets of extension headers the walk stepped over, and zero for a walk that stopped short. */
-EMBED_INLINE size_t ip6_chain_ext_bytes(const Ip6Ctx *c)
+EMBED_INLINE embed_word ip6_chain_ext_bytes(const Ip6Ctx *c)
 {
-    return (c->chain->offset > IDEMIP_IP6_OFF_PAYLOAD) ? (c->chain->offset - IDEMIP_IP6_OFF_PAYLOAD) : 0u;
+    // Explicit cast narrows an offset in the packet.
+    return (embed_word)((c->chain->offset > IDEMIP_IP6_OFF_PAYLOAD) ? (c->chain->offset - IDEMIP_IP6_OFF_PAYLOAD) : 0u);
 }
 
 // --- the upper-layer pseudo-header (RFC 8200 sec 8.1) ----------------------
@@ -470,14 +473,14 @@ EMBED_INLINE size_t ip6_chain_ext_bytes(const Ip6Ctx *c)
  * The addresses are summed where they lie, sixteen octets each, which is the same word pairing the
  * figure lays out. Not part of the packet: it is summed, never sent.
  */
-EMBED_INLINE uint32_t ip6_pseudo_accum(const Ip6Ctx *c)
+EMBED_INLINE embed_u32 ip6_pseudo_accum(const Ip6Ctx *c)
 {
-    uint32_t sum = c->sum;
+    embed_u32 sum = c->sum;
     sum = idemip_cksum_accum(sum, c->src, IDEMIP_IP6_ADDR_LEN);
     sum = idemip_cksum_accum(sum, c->dst, IDEMIP_IP6_ADDR_LEN);
     sum += (c->upper_len >> 16) & 0xFFFFu;
     sum += c->upper_len & 0xFFFFu;
-    sum += (uint32_t)c->nh; // the twenty-four zero bits leave it as the low half
+    sum += (embed_u32)c->nh; // the twenty-four zero bits leave it as the low half
     return sum;
 }
 
@@ -489,128 +492,128 @@ EMBED_INLINE uint32_t ip6_pseudo_accum(const Ip6Ctx *c)
  * present between the IPv6 header and the upper-layer header". A Payload Length shorter than the
  * headers the walk stepped gives zero rather than wrapping.
  */
-EMBED_INLINE uint32_t ip6_upper_len(const Ip6Ctx *c)
+EMBED_INLINE embed_u32 ip6_upper_len(const Ip6Ctx *c)
 {
-    uint32_t payload = (uint32_t)idemip_ip6_payload_len(c->h);
-    uint32_t ext = (uint32_t)idemip_ip6_chain_ext_bytes(c->chain);
+    embed_u32 payload = (embed_u32)idemip_ip6_payload_len(c->h);
+    embed_u32 ext = (embed_u32)idemip_ip6_chain_ext_bytes(c->chain);
     return (payload > ext) ? (payload - ext) : 0u;
 }
 
 /* The namespaces are tables of function pointers with the caller's argument lists in their types,
    so these are what they point at. Each builds the context and hands it to the body above. */
 
-uint8_t idemip_ip6_version(const uint8_t *h)
+embed_u8 idemip_ip6_version(const embed_u8 *h)
 {
     return EMBED_CALL(ip6_version, Ip6Ctx, .h = h);
 }
 
-uint8_t idemip_ip6_traffic_class(const uint8_t *h)
+embed_u8 idemip_ip6_traffic_class(const embed_u8 *h)
 {
     return EMBED_CALL(ip6_traffic_class, Ip6Ctx, .h = h);
 }
 
-uint32_t idemip_ip6_flow_label(const uint8_t *h)
+embed_u32 idemip_ip6_flow_label(const embed_u8 *h)
 {
     return EMBED_CALL(ip6_flow_label, Ip6Ctx, .h = h);
 }
 
-uint16_t idemip_ip6_payload_len(const uint8_t *h)
+embed_u16 idemip_ip6_payload_len(const embed_u8 *h)
 {
     return EMBED_CALL(ip6_payload_len, Ip6Ctx, .h = h);
 }
 
-uint8_t idemip_ip6_next_hdr(const uint8_t *h)
+embed_u8 idemip_ip6_next_hdr(const embed_u8 *h)
 {
     return EMBED_CALL(ip6_next_hdr, Ip6Ctx, .h = h);
 }
 
-uint8_t idemip_ip6_hop_limit(const uint8_t *h)
+embed_u8 idemip_ip6_hop_limit(const embed_u8 *h)
 {
     return EMBED_CALL(ip6_hop_limit, Ip6Ctx, .h = h);
 }
 
-const uint8_t *idemip_ip6_src(const uint8_t *h)
+const embed_u8 *idemip_ip6_src(const embed_u8 *h)
 {
     return EMBED_CALL(ip6_src, Ip6Ctx, .h = h);
 }
 
-const uint8_t *idemip_ip6_dst(const uint8_t *h)
+const embed_u8 *idemip_ip6_dst(const embed_u8 *h)
 {
     return EMBED_CALL(ip6_dst, Ip6Ctx, .h = h);
 }
 
-void idemip_ip6_build(uint8_t *h, const IdemIpIp6BuildArgs *a)
+void idemip_ip6_build(embed_u8 *h, const IdemIpIp6BuildArgs *a)
 {
     EMBED_CALL(ip6_build, Ip6Ctx, .w = h, .a = a);
 }
 
-void idemip_ip6_set_payload_len(uint8_t *h, uint16_t len)
+void idemip_ip6_set_payload_len(embed_u8 *h, embed_u16 len)
 {
     EMBED_CALL(ip6_set_payload_len, Ip6Ctx, .w = h, .v16 = len);
 }
 
-void idemip_ip6_set_next_hdr(uint8_t *h, uint8_t nh)
+void idemip_ip6_set_next_hdr(embed_u8 *h, embed_u8 nh)
 {
     EMBED_CALL(ip6_set_next_hdr, Ip6Ctx, .w = h, .v8 = nh);
 }
 
-void idemip_ip6_set_hop_limit(uint8_t *h, uint8_t hop_limit)
+void idemip_ip6_set_hop_limit(embed_u8 *h, embed_u8 hop_limit)
 {
     EMBED_CALL(ip6_set_hop_limit, Ip6Ctx, .w = h, .v8 = hop_limit);
 }
 
-embed_bool idemip_ip6_nh_is_ext(uint8_t nh)
+embed_bool idemip_ip6_nh_is_ext(embed_u8 nh)
 {
     return EMBED_CALL(ip6_nh_is_ext, Ip6Ctx, .nh = nh);
 }
 
-uint8_t idemip_ip6_ext_next_hdr(const uint8_t *e)
+embed_u8 idemip_ip6_ext_next_hdr(const embed_u8 *e)
 {
     return EMBED_CALL(ip6_ext_next_hdr, Ip6Ctx, .h = e);
 }
 
-size_t idemip_ip6_ext_len(const uint8_t *e)
+embed_word idemip_ip6_ext_len(const embed_u8 *e)
 {
     return EMBED_CALL(ip6_ext_len, Ip6Ctx, .h = e);
 }
 
-size_t idemip_ip6_opt_len(const uint8_t *o)
+embed_word idemip_ip6_opt_len(const embed_u8 *o)
 {
     return EMBED_CALL(ip6_opt_len, Ip6Ctx, .h = o);
 }
 
-embed_bool idemip_ip6_opts_refused(const uint8_t *p, size_t first, size_t last, size_t *bad)
+embed_bool idemip_ip6_opts_refused(const embed_u8 *p, embed_word first, embed_word last, embed_word *bad)
 {
-    size_t fault = 0u;
+    embed_word fault = 0u;
     return EMBED_CALL(ip6_opts_refused, Ip6Ctx, .h = p, .first = first, .len = last, .bad = bad, .fault = &fault);
 }
 
-uint16_t idemip_ip6_frag_offset_bytes(const uint8_t *f)
+embed_u16 idemip_ip6_frag_offset_bytes(const embed_u8 *f)
 {
     return EMBED_CALL(ip6_frag_offset_bytes, Ip6Ctx, .h = f);
 }
 
-embed_bool idemip_ip6_frag_more(const uint8_t *f)
+embed_bool idemip_ip6_frag_more(const embed_u8 *f)
 {
     return EMBED_CALL(ip6_frag_more, Ip6Ctx, .h = f);
 }
 
-uint32_t idemip_ip6_frag_ident(const uint8_t *f)
+embed_u32 idemip_ip6_frag_ident(const embed_u8 *f)
 {
     return EMBED_CALL(ip6_frag_ident, Ip6Ctx, .h = f);
 }
 
-void idemip_ip6_frag_build(uint8_t *f, uint8_t next_hdr, uint16_t offset_bytes, embed_bool more, uint32_t ident)
+void idemip_ip6_frag_build(embed_u8 *f, embed_u8 next_hdr, embed_u16 offset_bytes, embed_bool more, embed_u32 ident)
 {
     EMBED_CALL(ip6_frag_build, Ip6Ctx, .w = f, .nh = next_hdr, .v16 = offset_bytes, .more = more, .ident = ident);
 }
 
-uint8_t idemip_ip6_rt_segs_left(const uint8_t *r)
+embed_u8 idemip_ip6_rt_segs_left(const embed_u8 *r)
 {
     return EMBED_CALL(ip6_rt_segs_left, Ip6Ctx, .h = r);
 }
 
-uint8_t idemip_ip6_rt_type(const uint8_t *r)
+embed_u8 idemip_ip6_rt_type(const embed_u8 *r)
 {
     return EMBED_CALL(ip6_rt_type, Ip6Ctx, .h = r);
 }
@@ -625,26 +628,26 @@ uint8_t idemip_ip6_rt_type(const uint8_t *r)
 // header and process that header prior to processing all preceding ones."
 // RFC 8200 sec 4.2: "a receiver must not, for example, scan through the header looking for a particular kind of option
 // and process that option prior to processing all preceding ones."
-IdemIpIp6Chain idemip_ip6_walk(const uint8_t *p, size_t len)
+IdemIpIp6Chain idemip_ip6_walk(const embed_u8 *p, embed_word len)
 {
     return EMBED_CALL(ip6_walk, Ip6Ctx, .h = p, .len = len);
 }
 
-size_t idemip_ip6_chain_ext_bytes(const IdemIpIp6Chain *c)
+embed_word idemip_ip6_chain_ext_bytes(const IdemIpIp6Chain *c)
 {
     return EMBED_CALL(ip6_chain_ext_bytes, Ip6Ctx, .chain = c);
 }
 
 // RFC 8200 sec 8.1: "must be modified for use over IPv6, to include the 128-bit IPv6 addresses instead of 32-bit IPv4
 // addresses."
-uint32_t idemip_ip6_pseudo_accum(uint32_t sum, const uint8_t *src, const uint8_t *dst, uint32_t upper_len,
-                                 uint8_t next_hdr)
+embed_u32 idemip_ip6_pseudo_accum(embed_u32 sum, const embed_u8 *src, const embed_u8 *dst, embed_u32 upper_len,
+                                  embed_u8 next_hdr)
 {
     return EMBED_CALL(ip6_pseudo_accum, Ip6Ctx, .sum = sum, .src = src, .dst = dst, .upper_len = upper_len,
                       .nh = next_hdr);
 }
 
-uint32_t idemip_ip6_upper_len(const uint8_t *h, const IdemIpIp6Chain *c)
+embed_u32 idemip_ip6_upper_len(const embed_u8 *h, const IdemIpIp6Chain *c)
 {
     return EMBED_CALL(ip6_upper_len, Ip6Ctx, .h = h, .chain = c);
 }

@@ -40,11 +40,11 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    uint8_t *output;
-    uint8_t *udp_pcb;
-    uint8_t *udplite;
+    embed_u8 *output;
+    embed_u8 *udp_pcb;
+    embed_u8 *udplite;
 #if IDEMIP_ENABLE_UDP_OPTIONS
-    const uint8_t *key;
+    const embed_u8 *key;
 #endif
 } UdpOutBindArgs;
 
@@ -83,21 +83,21 @@ typedef struct
  */
 typedef struct
 {
-    uint8_t *buf;
-    const uint8_t *dst;
-    uint32_t cap;
+    embed_u8 *buf;
+    const embed_u8 *dst;
+    embed_word cap;
 #if IDEMIP_ENABLE_UDP_OPTIONS
     const UdpOptions *options;
     const UdpOptions *fragment_options;
-    uint16_t min_len;
-    uint16_t max_fragment;
-    uint16_t mrds;
-    uint8_t mrds_segs;
+    embed_u16 min_len;
+    embed_u16 max_fragment;
+    embed_u16 mrds;
+    embed_u8 mrds_segs;
     embed_bool fragment;
 #endif
-    uint16_t len;
-    uint16_t pcb;
-    uint16_t port;
+    embed_u16 len;
+    embed_u16 pcb;
+    embed_u16 port;
     embed_bool no_cksum;
     embed_bool df;
     embed_bool probe;
@@ -125,8 +125,8 @@ typedef struct
     UdpOutBindArgs bind_args;
     UdpOutSendArgs send_args;
 
-    uint32_t now_ms;
-    uint16_t packets;
+    embed_u32 now_ms;
+    embed_u16 packets;
     IdemIpStatus status;
     IdemIpOutputError error;
 } UdpOutIo;
@@ -136,7 +136,7 @@ typedef struct
 // ---------------------------------------------------------------------------
 
 #define IDEMIP_UDP_OUT_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_UDP_OUT_OFF_CTX (IDEMIP_UDP_OUT_OFF_IO + IDEMIP_ROUND_UP(sizeof(UdpOutIo), IDEMIP_ALIGN))
+#define IDEMIP_UDP_OUT_OFF_CTX (IDEMIP_UDP_OUT_OFF_IO + IDEMIP_ROUND_UP(EMBED_SIZEOF(UdpOutIo), IDEMIP_ALIGN))
 #define IDEMIP_UDP_OUT_OFF_PERMUTE IDEMIP_UDP_OUT_CTX_BYTES ///< the work region of permute.h
 #define IDEMIP_UDP_OUT_OFF_FRAME (IDEMIP_UDP_OUT_OFF_PERMUTE + IDEMIP_UDP_OUT_PERMUTE_BYTES) ///< one UDP fragment
 #define IDEMIP_UDP_OUT_OFF_END (IDEMIP_UDP_OUT_OFF_FRAME + IDEMIP_UDP_OUT_FRAME_ROOM)
@@ -151,9 +151,9 @@ typedef struct
  *   IDEMIP_UDP_OUT_IO(work)->bind_args = (UdpOutBindArgs){.output = output_w, .udp_pcb = udp_w, .key = boot_key};
  *   UdpOut.bind(work);
  *   IDEMIP_UDP_OUT_IO(work)->now_ms = now;
- *   IDEMIP_UDP_OUT_IO(work)->send_args = (UdpOutSendArgs){.buf = buf, .cap = sizeof buf, .len = len, .pcb = pcb};
- *   UdpOut.send(work);
- *   if (IDEMIP_UDP_OUT_IO(work)->status == IDEMIP_BUSY) { ... UdpOut.resume(work) on a later turn ... }
+ *   IDEMIP_UDP_OUT_IO(work)->send_args = (UdpOutSendArgs){.buf = buf, .cap = EMBED_SIZEOF(buf), .len = len, .pcb =
+ * pcb}; UdpOut.send(work); if (IDEMIP_UDP_OUT_IO(work)->status == IDEMIP_BUSY) { ... UdpOut.resume(work) on a later
+ * turn ... }
  *
  * @c work is IDEMIP_UDP_OUT_BORROW bytes that the CALLER took. It has one datagram at a time.
  *
@@ -166,16 +166,16 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const bind)(uint8_t *work);
-    void (*const send)(uint8_t *work);
-    void (*const resume)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const bind)(embed_u8 *work);
+    void (*const send)(embed_u8 *work);
+    void (*const resume)(embed_u8 *work);
 } UdpOutNs;
 
-void idemip_udp_out_clear(uint8_t *work);
-void idemip_udp_out_bind(uint8_t *work);
-void idemip_udp_out_send(uint8_t *work);
-void idemip_udp_out_resume(uint8_t *work);
+void idemip_udp_out_clear(embed_u8 *work);
+void idemip_udp_out_bind(embed_u8 *work);
+void idemip_udp_out_send(embed_u8 *work);
+void idemip_udp_out_resume(embed_u8 *work);
 
 /** @brief The one symbol this module exports. It is constant, so it costs no RAM. */
 EMBED_TABLE_STORAGE UdpOutNs UdpOut EMBED_UNUSED = {

@@ -103,11 +103,11 @@ int main(void)
   run_test(test_a_full_list_gives_up_the_prefix_that_expires_first, "test_a_full_list_gives_up_the_prefix_that_expires_first", 360);
   run_test(test_a_record_gives_a_prefix_of_each_length, "test_a_record_gives_a_prefix_of_each_length", 391);
   run_test(test_a_well_known_address_that_is_there_twice_does_not_mark_the_prefix, "test_a_well_known_address_that_is_there_twice_does_not_mark_the_prefix", 413);
-  run_test(test_a_record_asks_for_a_new_query_before_it_expires, "test_a_record_asks_for_a_new_query_before_it_expires", 441);
-  run_test(test_the_last_record_of_an_answer_ends_the_answer_before_it, "test_the_last_record_of_an_answer_ends_the_answer_before_it", 471);
-  run_test(test_the_prefix_of_a_router_comes_before_that_of_a_record, "test_the_prefix_of_a_router_comes_before_that_of_a_record", 503);
-  run_test(test_the_wait_ends_with_a_prefix, "test_the_wait_ends_with_a_prefix", 531);
-  run_test(test_an_option_that_repeats_the_list_changes_nothing, "test_an_option_that_repeats_the_list_changes_nothing", 558);
+  run_test(test_a_record_asks_for_a_new_query_before_it_expires, "test_a_record_asks_for_a_new_query_before_it_expires", 442);
+  run_test(test_the_last_record_of_an_answer_ends_the_answer_before_it, "test_the_last_record_of_an_answer_ends_the_answer_before_it", 472);
+  run_test(test_the_prefix_of_a_router_comes_before_that_of_a_record, "test_the_prefix_of_a_router_comes_before_that_of_a_record", 504);
+  run_test(test_the_wait_ends_with_a_prefix, "test_the_wait_ends_with_a_prefix", 532);
+  run_test(test_an_option_that_repeats_the_list_changes_nothing, "test_an_option_that_repeats_the_list_changes_nothing", 559);
 
   return UNITY_END();
 }

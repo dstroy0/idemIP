@@ -53,8 +53,8 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    uint16_t authority;
-    uint8_t level;
+    embed_u16 authority;
+    embed_u8 level;
 } Ip4SecurityLabel;
 
 /**
@@ -67,8 +67,8 @@ typedef struct
  */
 typedef struct
 {
-    uint16_t all;
-    uint16_t any;
+    embed_u16 all;
+    embed_u16 any;
 } Ip4SecurityTerm;
 
 /**
@@ -81,7 +81,7 @@ typedef struct
 typedef struct
 {
     const Ip4SecurityTerm *term;
-    uint16_t count;
+    embed_u16 count;
 } Ip4SecuritySet;
 
 /**
@@ -95,8 +95,8 @@ typedef struct
 {
     Ip4SecuritySet in;
     Ip4SecuritySet out;
-    uint8_t level_max;
-    uint8_t level_min;
+    embed_u8 level_max;
+    embed_u8 level_min;
 } Ip4SecuritySystem;
 
 /**
@@ -118,9 +118,9 @@ typedef struct
     Ip4SecuritySet in;
     Ip4SecuritySet out;
     Ip4SecurityLabel implicit;
-    uint16_t authority_error;
-    uint8_t level_max;
-    uint8_t level_min;
+    embed_u16 authority_error;
+    embed_u8 level_max;
+    embed_u8 level_min;
     embed_bool required_receive;
     embed_bool required_transmit;
 } Ip4SecurityPort;
@@ -144,10 +144,10 @@ EMBED_ENUM_BYTE(IdemIpIp4SecurityKind,
  */
 typedef struct
 {
-    const uint8_t *hdr;
+    const embed_u8 *hdr;
     const Ip4SecurityPort *port;
     Ip4SecurityLabel *label;
-    uint8_t *problem;
+    embed_u8 *problem;
 } Ip4SecurityReadArgs;
 
 /** @brief Dispatch table. A caller finds an entry by its offset, and the line below asserts the layout. */
@@ -156,9 +156,9 @@ typedef struct
     embed_bool (*port_ok)(const Ip4SecurityPort *port);
     IdemIpIp4SecurityKind (*read)(const Ip4SecurityReadArgs *args);
     embed_bool (*may_send)(const Ip4SecurityPort *port, const Ip4SecurityLabel *label);
-    embed_bool (*holds)(const uint8_t *options, size_t len);
-    size_t (*len)(const Ip4SecurityLabel *label);
-    size_t (*write)(uint8_t *hdr, const Ip4SecurityLabel *label);
+    embed_bool (*holds)(const embed_u8 *options, embed_word len);
+    embed_word (*len)(const Ip4SecurityLabel *label);
+    embed_word (*write)(embed_u8 *hdr, const Ip4SecurityLabel *label);
 } Ip4SecurityNs;
 EMBED_TABLE_LAYOUT(Ip4SecurityNs, port_ok, read, may_send, holds, len, write);
 
@@ -196,7 +196,7 @@ embed_bool idemip_ip4_security_may_send(const Ip4SecurityPort *port, const Ip4Se
  * @param len     how many there are
  * @return True for each of the two security options.
  */
-embed_bool idemip_ip4_security_holds(const uint8_t *options, size_t len);
+embed_bool idemip_ip4_security_holds(const embed_u8 *options, embed_word len);
 
 /**
  * @brief The octets that a label adds to a header, with the No Operations behind it.
@@ -204,7 +204,7 @@ embed_bool idemip_ip4_security_holds(const uint8_t *options, size_t len);
  * @param label the label
  * @return A multiple of four.
  */
-size_t idemip_ip4_security_len(const Ip4SecurityLabel *label);
+embed_word idemip_ip4_security_len(const Ip4SecurityLabel *label);
 
 /**
  * @brief Put a label in a header as its first option, and compute the checksum again.
@@ -216,7 +216,7 @@ size_t idemip_ip4_security_len(const Ip4SecurityLabel *label);
  * @return The octets that the header grew by. Zero where the options have no room for it or the datagram would be too
  *         long. The header then stays as it was.
  */
-size_t idemip_ip4_security_write(uint8_t *hdr, const Ip4SecurityLabel *label);
+embed_word idemip_ip4_security_write(embed_u8 *hdr, const Ip4SecurityLabel *label);
 
 EMBED_TABLE_STORAGE Ip4SecurityNs ip4_security EMBED_UNUSED = {
     .port_ok = idemip_ip4_security_port_ok,

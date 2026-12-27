@@ -20,49 +20,49 @@
 #include "support/fill_bytes.h"
 #include <unity.h>
 
-#define NOT_ECT ((uint8_t)IDEMIP_ECN_NOT_ECT)
-#define ECT0 ((uint8_t)IDEMIP_ECN_ECT0)
-#define ECT1 ((uint8_t)IDEMIP_ECN_ECT1)
-#define CE ((uint8_t)IDEMIP_ECN_CE)
+#define NOT_ECT ((embed_u8)IDEMIP_ECN_NOT_ECT)
+#define ECT0 ((embed_u8)IDEMIP_ECN_ECT0)
+#define ECT1 ((embed_u8)IDEMIP_ECN_ECT1)
+#define CE ((embed_u8)IDEMIP_ECN_CE)
 #define MSS 1000u
 
 // RFC 5737 sec 3 has these addresses for documentation.
 #define SERVER_IP4 0xC0000201u
 #define CLIENT_IP4 0xC0000209u
-static const uint8_t g_server_mac[IDEMIP_MAC_LEN] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x01};
-static const uint8_t g_client_mac[IDEMIP_MAC_LEN] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x09};
-static const uint8_t g_isn_key[IDEMIP_TCP_ISN_SECRET_BYTES] = {0x5Au};
+static const embed_u8 g_server_mac[IDEMIP_MAC_LEN] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x01};
+static const embed_u8 g_client_mac[IDEMIP_MAC_LEN] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x09};
+static const embed_u8 g_isn_key[IDEMIP_TCP_ISN_SECRET_BYTES] = {0x5Au};
 
 // One end of a connection, with the borrows that it runs in.
 typedef struct
 {
-    uint8_t *in;
-    uint8_t *out;
-    uint8_t ip[4];
+    embed_u8 *in;
+    embed_u8 *out;
+    embed_u8 ip[4];
     IdemIpTcpVars vars;
     TcpPcbCtl ctl;
     IdemIpTcpState state;
-    uint16_t listener;
-    uint16_t port;
+    embed_u16 listener;
+    embed_u16 port;
 } Host;
 
 static Host client;
 static Host server;
-static uint8_t g_wire[2048];
-static uint16_t g_len;
-static uint8_t g_ecn;
-static uint32_t g_act;
+static embed_u8 g_wire[2048];
+static embed_u16 g_len;
+static embed_u8 g_ecn;
+static embed_u32 g_act;
 static TcpInReply g_reply;
 
-static uint8_t *work;
-static uint8_t *netif_mem;
-static uint8_t *vlan_mem;
-static uint8_t *ip4_addr_mem;
-static uint8_t *tcp_pcb_mem;
-static uint8_t *tcp_isn_mem;
-static uint8_t *phy_mem;
+static embed_u8 *work;
+static embed_u8 *netif_mem;
+static embed_u8 *vlan_mem;
+static embed_u8 *ip4_addr_mem;
+static embed_u8 *tcp_pcb_mem;
+static embed_u8 *tcp_isn_mem;
+static embed_u8 *phy_mem;
 
-static void host_init(Host *h, uint32_t ip, uint16_t port, uint32_t iss, IdemIpTcpState state)
+static void host_init(Host *h, embed_u32 ip, embed_u16 port, embed_u32 iss, IdemIpTcpState state)
 {
     TcpIn.clear(h->in);
     TcpOut.clear(h->out);
@@ -74,7 +74,7 @@ static void host_init(Host *h, uint32_t ip, uint16_t port, uint32_t iss, IdemIpT
     h->vars.snd_una = iss;
     h->vars.snd_nxt = iss + 1u;
     h->vars.rcv_wnd = 60000u;
-    h->ctl.flags = (uint16_t)IDEMIP_TCP_CTL_ECN_SETUP;
+    h->ctl.flags = (embed_u16)IDEMIP_TCP_CTL_ECN_SETUP;
     h->ctl.mss = MSS;
     h->state = state;
     h->listener = (state == IDEMIP_TCP_STATE_LISTEN) ? 0u : IDEMIP_TCP_PCB_NONE;
@@ -109,11 +109,11 @@ void tearDown(void)
 // RFC 9768 sec 3.2.2.2: "it MUST NOT increment r.cep (it remains at its initial value of 5)."
 void test_the_first_syn_sets_the_mode_of_a_server(void)
 {
-    for (uint8_t ace = 0u; ace < 8u; ace++)
+    for (embed_u8 ace = 0u; ace < 8u; ace++)
     {
-        const uint8_t want = (ace == 0u)   ? IDEMIP_TCP_ACCECN_MODE_NOT_ECN
-                             : (ace == 3u) ? IDEMIP_TCP_ACCECN_MODE_CLASSIC
-                                           : IDEMIP_TCP_ACCECN_MODE_ON;
+        const embed_u8 want = (ace == 0u)   ? IDEMIP_TCP_ACCECN_MODE_NOT_ECN
+                              : (ace == 3u) ? IDEMIP_TCP_ACCECN_MODE_CLASSIC
+                                            : IDEMIP_TCP_ACCECN_MODE_ON;
         TcpPcbAccecn st = {0};
         TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ACCECN_TAKEN, tcp_accecn.syn(&st, ace, CE));
         TEST_ASSERT_EQUAL_UINT8(want, st.mode);
@@ -139,7 +139,7 @@ void test_the_first_syn_ack_sets_the_mode_of_a_client(void)
 {
     static const struct
     {
-        uint8_t mode;
+        embed_u8 mode;
         TcpAccecnVerdict verdict;
         embed_bool no_ect;
     } want[8] = {
@@ -153,7 +153,7 @@ void test_the_first_syn_ack_sets_the_mode_of_a_client(void)
         {IDEMIP_TCP_ACCECN_MODE_ON, IDEMIP_TCP_ACCECN_CE, EMBED_TRUE},
         {IDEMIP_TCP_ACCECN_MODE_NOT_ECN, IDEMIP_TCP_ACCECN_TAKEN, EMBED_FALSE},
     };
-    for (uint8_t ace = 0u; ace < 8u; ace++)
+    for (embed_u8 ace = 0u; ace < 8u; ace++)
     {
         TcpPcbAccecn st = {0};
         TEST_ASSERT_EQUAL_INT(want[ace].verdict, tcp_accecn.syn_ack(&st, ace, NOT_ECT, 0u));
@@ -192,15 +192,15 @@ void test_the_handshake_encoding_reflects_each_codepoint(void)
 // 2, no matter whether it subsequently receives valid SYNs or Acceptable SYN/ACKs of different types;"
 void test_a_later_syn_changes_no_mode_and_a_mixed_handshake_ends(void)
 {
-    for (uint8_t first = 0u; first < 8u; first++)
+    for (embed_u8 first = 0u; first < 8u; first++)
     {
-        for (uint8_t later = 0u; later < 8u; later++)
+        for (embed_u8 later = 0u; later < 8u; later++)
         {
             const embed_bool mixed =
                 (first == 3u && later != 3u && later != 0u) || (later == 3u && first != 3u && first != 0u);
             TcpPcbAccecn st = {0};
             (void)tcp_accecn.syn(&st, first, NOT_ECT);
-            const uint8_t mode = st.mode;
+            const embed_u8 mode = st.mode;
             TEST_ASSERT_EQUAL_INT(mixed ? IDEMIP_TCP_ACCECN_RESET : IDEMIP_TCP_ACCECN_TAKEN,
                                   tcp_accecn.syn(&st, later, NOT_ECT));
             TEST_ASSERT_EQUAL_UINT8(mode, st.mode);
@@ -369,14 +369,14 @@ void test_a_number_of_ce_marks_draws_an_ack(void)
 
 // The s_cep of a new sender after one ACK whose ACE field went up by @p ce, over @p packets segments. With @p option it
 // also has an ECEB field of @p ceb.
-static uint32_t cep_after(uint8_t ce, uint32_t packets, uint16_t mss, embed_bool option, uint32_t ceb)
+static embed_u32 cep_after(embed_u8 ce, embed_u32 packets, embed_u16 mss, embed_bool option, embed_u32 ceb)
 {
     TcpPcbAccecn st = accecn_on();
     const TcpAccecnAckArgs args = {.acked = packets * mss,
                                    .ceb = ceb,
                                    .mss = mss,
-                                   .ace = (uint8_t)((5u + ce) & 7u),
-                                   .fields = option ? (uint8_t)(IDEMIP_TCP_ACCECN_E0B | IDEMIP_TCP_ACCECN_CEB) : 0u,
+                                   .ace = (embed_u8)((5u + ce) & 7u),
+                                   .fields = option ? (embed_u8)(IDEMIP_TCP_ACCECN_E0B | IDEMIP_TCP_ACCECN_CEB) : 0u,
                                    .option = option};
     const embed_bool marked = tcp_accecn.feedback(&st, &args);
     TEST_ASSERT_EQUAL_INT(st.s_cep != 5u || st.s_ceb != 0u, marked);
@@ -475,7 +475,7 @@ void test_the_ack_of_the_syn_ack_has_its_own_table(void)
 {
     static const struct
     {
-        uint32_t cep;
+        embed_u32 cep;
         embed_bool marked;
         embed_bool no_ect;
         embed_bool deaf;
@@ -483,7 +483,7 @@ void test_the_ack_of_the_syn_ack_has_its_own_table(void)
                  {5u, EMBED_FALSE, EMBED_FALSE, EMBED_FALSE}, {5u, EMBED_FALSE, EMBED_TRUE, EMBED_FALSE},
                  {5u, EMBED_FALSE, EMBED_TRUE, EMBED_FALSE},  {5u, EMBED_FALSE, EMBED_FALSE, EMBED_FALSE},
                  {6u, EMBED_TRUE, EMBED_TRUE, EMBED_FALSE},   {5u, EMBED_FALSE, EMBED_FALSE, EMBED_FALSE}};
-    for (uint8_t ace = 0u; ace < 8u; ace++)
+    for (embed_u8 ace = 0u; ace < 8u; ace++)
     {
         TcpPcbAccecn st = accecn_on();
         TcpAccecnAckArgs args = {.acked = 1u, .mss = MSS, .ace = ace, .handshake = EMBED_TRUE};
@@ -492,7 +492,7 @@ void test_the_ack_of_the_syn_ack_has_its_own_table(void)
         TEST_ASSERT_EQUAL_INT(want[ace].no_ect, (st.bits & IDEMIP_TCP_ACCECN_NO_ECT) != 0u);
         TEST_ASSERT_EQUAL_INT(want[ace].deaf, (st.bits & IDEMIP_TCP_ACCECN_DEAF) != 0u);
         // Note 1: with zero, the server "MUST NOT respond to AccECN feedback", and still gives its own.
-        args = (TcpAccecnAckArgs){.acked = MSS, .mss = MSS, .ace = (uint8_t)((want[ace].cep + 1u) & 7u)};
+        args = (TcpAccecnAckArgs){.acked = MSS, .mss = MSS, .ace = (embed_u8)((want[ace].cep + 1u) & 7u)};
         TEST_ASSERT_EQUAL_INT(!want[ace].deaf, tcp_accecn.feedback(&st, &args));
         tcp_accecn.received(&st, CE, 1u, EMBED_TRUE);
         TEST_ASSERT_EQUAL_UINT8(6u, tcp_accecn.ace(&st));
@@ -534,7 +534,7 @@ void test_feedback_that_the_path_changed(void)
 
 // --- the option -------------------------------------------------------------------
 
-static uint8_t plan(TcpPcbAccecn *st, uint8_t space)
+static embed_u8 plan(TcpPcbAccecn *st, embed_u8 space)
 {
     const TcpAccecnSegArgs seg = {.space = space, .fresh = EMBED_TRUE};
     return tcp_accecn.option_owed(st, &seg) ? tcp_accecn.option_plan(st, &seg) : 0u;
@@ -553,16 +553,16 @@ void test_the_option_has_the_counters_that_changed(void)
 {
     static const struct
     {
-        uint8_t first;
-        uint8_t second;
-        uint8_t kind;
-        uint8_t len;
+        embed_u8 first;
+        embed_u8 second;
+        embed_u8 kind;
+        embed_u8 len;
     } cases[] = {
         {ECT0, ECT0, IDEMIP_TCP_OPT_ACCECN0, 5u}, {ECT1, ECT1, IDEMIP_TCP_OPT_ACCECN1, 5u},
         {CE, CE, IDEMIP_TCP_OPT_ACCECN0, 8u},     {ECT0, CE, IDEMIP_TCP_OPT_ACCECN0, 8u},
         {ECT1, CE, IDEMIP_TCP_OPT_ACCECN1, 8u},   {ECT0, ECT1, IDEMIP_TCP_OPT_ACCECN0, 11u},
     };
-    for (size_t i = 0u; i < sizeof cases / sizeof cases[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(cases) / EMBED_SIZEOF(cases[0]); i++)
     {
         TcpPcbAccecn st = accecn_on();
         TEST_ASSERT_EQUAL_UINT8(0u, plan(&st, 40u));
@@ -644,14 +644,14 @@ void test_the_octets_of_the_option(void)
     st.r_e0b = 0x11223344u;
     st.r_ceb = 0x55667788u;
     st.r_e1b = 0x99AABBCCu;
-    uint8_t o[12];
-    static const uint8_t zero[11] = {172u, 11u, 0x22u, 0x33u, 0x44u, 0x66u, 0x77u, 0x88u, 0xAAu, 0xBBu, 0xCCu};
-    static const uint8_t one[8] = {174u, 8u, 0xAAu, 0xBBu, 0xCCu, 0x66u, 0x77u, 0x88u};
-    fill_bytes(o, 0xEEu, sizeof o);
+    embed_u8 o[12];
+    static const embed_u8 zero[11] = {172u, 11u, 0x22u, 0x33u, 0x44u, 0x66u, 0x77u, 0x88u, 0xAAu, 0xBBu, 0xCCu};
+    static const embed_u8 one[8] = {174u, 8u, 0xAAu, 0xBBu, 0xCCu, 0x66u, 0x77u, 0x88u};
+    fill_bytes(o, 0xEEu, EMBED_SIZEOF(o));
     tcp_accecn.option_put(&st, o, IDEMIP_TCP_OPT_ACCECN0, 11u);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(zero, o, 11u);
     TEST_ASSERT_EQUAL_HEX8(0xEEu, o[11]);
-    fill_bytes(o, 0xEEu, sizeof o);
+    fill_bytes(o, 0xEEu, EMBED_SIZEOF(o));
     tcp_accecn.option_put(&st, o, IDEMIP_TCP_OPT_ACCECN1, 8u);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(one, o, 8u);
     TEST_ASSERT_EQUAL_HEX8(0xEEu, o[8]);
@@ -659,24 +659,24 @@ void test_the_octets_of_the_option(void)
 
 // --- two ends ---------------------------------------------------------------------
 
-#define OPT_ALL ((uint16_t)IDEMIP_TCP_OUT_OPT_ACCECN)
+#define OPT_ALL ((embed_u16)IDEMIP_TCP_OUT_OPT_ACCECN)
 
 // One segment of @p h on the wire. @p blocks SACK blocks and a timestamp go with it where @p opts asks for them.
-static void send_segment(Host *h, uint32_t seq, uint16_t flags, uint16_t len, uint16_t opts, uint8_t blocks)
+static void send_segment(Host *h, embed_u32 seq, embed_u16 flags, embed_u16 len, embed_u16 opts, embed_u8 blocks)
 {
-    static const uint8_t data[1460] = {0};
+    static const embed_u8 data[1460] = {0};
     const Host *const peer = (h == &client) ? &server : &client;
     TcpOutIo *const o = IDEMIP_TCP_OUT_IO(h->out);
-    fill_bytes(g_wire, 0u, sizeof g_wire);
+    fill_bytes(g_wire, 0u, EMBED_SIZEOF(g_wire));
     o->build_args = (TcpOutBuildArgs){.buf = g_wire,
-                                      .data = (len != 0u) ? data : NULL,
+                                      .data = (len != 0u) ? data : EMBED_NULL,
                                       .local_ip = h->ip,
                                       .remote_ip = peer->ip,
                                       .seq = seq,
                                       .ack = h->vars.rcv_nxt,
                                       .wnd = h->vars.rcv_wnd,
                                       .tsval = 7u,
-                                      .cap = sizeof g_wire,
+                                      .cap = EMBED_SIZEOF(g_wire),
                                       .len = len,
                                       .local_port = h->port,
                                       .remote_port = peer->port,
@@ -705,13 +705,13 @@ static void send_ack(Host *h)
     send_segment(h, h->vars.snd_nxt, IDEMIP_TCP_ACK, 0u, OPT_ALL, 0u);
 }
 
-static void send_data(Host *h, uint16_t len)
+static void send_data(Host *h, embed_u16 len)
 {
     send_segment(h, h->vars.snd_nxt, IDEMIP_TCP_ACK, len, OPT_ALL, 0u);
 }
 
 // The segment on the wire comes to @p h with @p ecn in its IP header.
-static void take(Host *h, uint8_t ecn)
+static void take(Host *h, embed_u8 ecn)
 {
     const Host *const peer = (h == &client) ? &server : &client;
     TcpInIo *const in = IDEMIP_TCP_IN_IO(h->in);
@@ -750,21 +750,21 @@ static void take(Host *h, uint8_t ecn)
     g_reply = in->reply;
 }
 
-static uint16_t wire_flags(void)
+static embed_u16 wire_flags(void)
 {
     // Explicit cast narrows the read to its width.
-    return (uint16_t)((uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_wire + IDEMIP_TCP_OFF_OFFS_FLAGS,
-                                           .width = MMGR_ENDIAN_16) &
-                      0x0FFFu);
+    return (embed_u16)((embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_wire + IDEMIP_TCP_OFF_OFFS_FLAGS,
+                                             .width = MMGR_ENDIAN_16) &
+                       0x0FFFu);
 }
 
-static uint8_t wire_ace(void)
+static embed_u8 wire_ace(void)
 {
     return IDEMIP_TCP_ACE_OF(wire_flags());
 }
 
-// The option of @p kind in the segment on the wire, or NULL.
-static const uint8_t *wire_opt(uint8_t kind)
+// The option of @p kind in the segment on the wire, or EMBED_NULL.
+static const embed_u8 *wire_opt(embed_u8 kind)
 {
     IdemIpTcpOptWalk walk;
     idemip_tcp_opt_walk(&walk, g_wire);
@@ -775,12 +775,12 @@ static const uint8_t *wire_opt(uint8_t kind)
             return walk.opt;
         }
     }
-    return NULL;
+    return EMBED_NULL;
 }
 
 static embed_bool wire_accecn(void)
 {
-    return wire_opt(IDEMIP_TCP_OPT_ACCECN0) != NULL || wire_opt(IDEMIP_TCP_OPT_ACCECN1) != NULL;
+    return wire_opt(IDEMIP_TCP_OPT_ACCECN0) != EMBED_NULL || wire_opt(IDEMIP_TCP_OPT_ACCECN1) != EMBED_NULL;
 }
 
 static void send_syn(void)
@@ -790,11 +790,11 @@ static void send_syn(void)
 
 static void send_syn_ack(void)
 {
-    send_segment(&server, server.vars.iss, (uint16_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK), 0u, OPT_ALL, 0u);
+    send_segment(&server, server.vars.iss, (embed_u16)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK), 0u, OPT_ALL, 0u);
 }
 
 // The handshake, with the ECN field of each of its three segments as it arrives.
-static void handshake(uint8_t syn_ecn, uint8_t syn_ack_ecn, uint8_t ack_ecn)
+static void handshake(embed_u8 syn_ecn, embed_u8 syn_ack_ecn, embed_u8 ack_ecn)
 {
     send_syn();
     take(&server, syn_ecn);
@@ -835,8 +835,8 @@ void test_the_handshake_on_the_wire(void)
     send_syn_ack();
     TEST_ASSERT_EQUAL_HEX16(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK | IDEMIP_TCP_CWR, wire_flags());
     TEST_ASSERT_EQUAL_UINT8(NOT_ECT, g_ecn);
-    static const uint8_t first[11] = {172u, 11u, 0u, 0u, 1u, 0u, 0u, 0u, 0u, 0u, 1u};
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(first, wire_opt(IDEMIP_TCP_OPT_ACCECN0), sizeof first);
+    static const embed_u8 first[11] = {172u, 11u, 0u, 0u, 1u, 0u, 0u, 0u, 0u, 0u, 1u};
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(first, wire_opt(IDEMIP_TCP_OPT_ACCECN0), EMBED_SIZEOF(first));
     take(&client, NOT_ECT);
     TEST_ASSERT_TRUE((g_act & IDEMIP_TCP_IN_ACT_ECE) == 0u);
     send_ack(&client);
@@ -851,8 +851,8 @@ void test_the_handshake_on_the_wire(void)
     take(&client, ECT0);
     send_ack(&client);
     TEST_ASSERT_EQUAL_UINT8(5u, wire_ace());
-    static const uint8_t e0b[5] = {172u, 5u, 0u, 0u, 101u};
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(e0b, wire_opt(IDEMIP_TCP_OPT_ACCECN0), sizeof e0b);
+    static const embed_u8 e0b[5] = {172u, 5u, 0u, 0u, 101u};
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(e0b, wire_opt(IDEMIP_TCP_OPT_ACCECN0), EMBED_SIZEOF(e0b));
     take(&server, NOT_ECT);
     TEST_ASSERT_TRUE((g_act & (IDEMIP_TCP_IN_ACT_ACKED | IDEMIP_TCP_IN_ACT_ECE)) == IDEMIP_TCP_IN_ACT_ACKED);
 }
@@ -900,16 +900,16 @@ void test_ce_on_each_segment_of_the_handshake(void)
 
 // The fallback of Table 2 with each kind of peer. The peer without AccECN has the build of RFC 3168, so its flags are
 // put on the wire by hand.
-static void send_raw(Host *h, uint32_t seq, uint16_t flags)
+static void send_raw(Host *h, embed_u32 seq, embed_u16 flags)
 {
     // Explicit cast narrows the read to its width.
-    send_segment(h, seq, (uint16_t)(flags & 0x3Fu), 0u, 0u, 0u);
+    send_segment(h, seq, (embed_u16)(flags & 0x3Fu), 0u, 0u, 0u);
     EMBED_CALL(
         magna_extremitas.wr, EndianCfg, .dst = g_wire + IDEMIP_TCP_OFF_OFFS_FLAGS,
-        .val = (uint16_t)(((uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
-                                                .src = g_wire + IDEMIP_TCP_OFF_OFFS_FLAGS, .width = MMGR_ENDIAN_16) &
-                           0xF000u) |
-                          flags),
+        .val = (embed_u16)(((embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                  .src = g_wire + IDEMIP_TCP_OFF_OFFS_FLAGS, .width = MMGR_ENDIAN_16) &
+                            0xF000u) |
+                           flags),
         .width = MMGR_ENDIAN_16);
     const Host *const peer = (h == &client) ? &server : &client;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_wire + IDEMIP_TCP_OFF_CKSUM, .val = 0u,
@@ -917,8 +917,8 @@ static void send_raw(Host *h, uint32_t seq, uint16_t flags)
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_wire + IDEMIP_TCP_OFF_CKSUM,
                .val = idemip_tcp_cksum_compute(
                    g_wire, g_len,
-                   (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = h->ip, .width = MMGR_ENDIAN_32),
-                   (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = peer->ip, .width = MMGR_ENDIAN_32)),
+                   (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = h->ip, .width = MMGR_ENDIAN_32),
+                   (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = peer->ip, .width = MMGR_ENDIAN_32)),
                .width = MMGR_ENDIAN_16);
 }
 
@@ -936,7 +936,7 @@ static void send_raw(Host *h, uint32_t seq, uint16_t flags)
 // RFC 9768 sec 3.1.5: "MUST NOT set ECT if it is in Not ECN feedback mode."
 void test_a_peer_with_classic_ecn_gets_classic_ecn(void)
 {
-    send_raw(&client, client.vars.iss, (uint16_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ECE | IDEMIP_TCP_CWR));
+    send_raw(&client, client.vars.iss, (embed_u16)(IDEMIP_TCP_SYN | IDEMIP_TCP_ECE | IDEMIP_TCP_CWR));
     take(&server, NOT_ECT);
     TEST_ASSERT_EQUAL_HEX16(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK | IDEMIP_TCP_ECE, g_reply.flags);
     TEST_ASSERT_TRUE((server.ctl.flags & IDEMIP_TCP_CTL_ECN_OK) != 0u);
@@ -991,7 +991,7 @@ void test_a_connection_that_does_not_take_part_has_no_marks(void)
     client.ctl.flags = 0u;
     send_syn();
     TEST_ASSERT_EQUAL_HEX16(IDEMIP_TCP_SYN, wire_flags());
-    client.ctl.flags = (uint16_t)IDEMIP_TCP_CTL_ECN_SETUP;
+    client.ctl.flags = (embed_u16)IDEMIP_TCP_CTL_ECN_SETUP;
     server.ctl.flags = 0u;
     send_syn();
     take(&server, NOT_ECT);
@@ -1019,7 +1019,7 @@ void test_a_connection_that_does_not_take_part_has_no_marks(void)
 // Option"
 void test_the_handshake_falls_back_when_no_answer_comes(void)
 {
-    for (uint8_t sent = 0u; sent < 4u; sent++)
+    for (embed_u8 sent = 0u; sent < 4u; sent++)
     {
         client.ctl.nrtx = sent;
         send_syn();
@@ -1028,7 +1028,7 @@ void test_the_handshake_falls_back_when_no_answer_comes(void)
     client.ctl.nrtx = 0u;
     send_syn();
     take(&server, NOT_ECT);
-    for (uint8_t sent = 0u; sent < 4u; sent++)
+    for (embed_u8 sent = 0u; sent < 4u; sent++)
     {
         send_syn_ack();
         TEST_ASSERT_EQUAL_UINT8((sent < 2u) ? 2u : 0u, wire_ace());
@@ -1106,11 +1106,11 @@ void test_a_handshake_with_both_kinds_of_syn_is_reset(void)
 {
     send_syn();
     take(&server, NOT_ECT);
-    send_raw(&client, 50u, (uint16_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ECE | IDEMIP_TCP_CWR));
+    send_raw(&client, 50u, (embed_u16)(IDEMIP_TCP_SYN | IDEMIP_TCP_ECE | IDEMIP_TCP_CWR));
     take(&server, NOT_ECT);
     TEST_ASSERT_TRUE((g_act & IDEMIP_TCP_IN_ACT_CHALLENGE) != 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_SYN_RECEIVED, server.state);
-    send_raw(&client, client.vars.iss, (uint16_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ECE | IDEMIP_TCP_CWR));
+    send_raw(&client, client.vars.iss, (embed_u16)(IDEMIP_TCP_SYN | IDEMIP_TCP_ECE | IDEMIP_TCP_CWR));
     take(&server, NOT_ECT);
     TEST_ASSERT_TRUE((g_act & IDEMIP_TCP_IN_ACT_RST) != 0u);
     TEST_ASSERT_TRUE((g_act & IDEMIP_TCP_IN_ACT_LISTEN) != 0u);
@@ -1138,15 +1138,15 @@ void test_a_simultaneous_open(void)
     TEST_ASSERT_EQUAL_HEX16(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK | IDEMIP_TCP_CWR | IDEMIP_TCP_ECE, g_reply.flags);
     // A SYN,ACK that acknowledges nothing of this end is not one of the handshake.
     client.vars.rcv_nxt = server.vars.iss + 700u;
-    send_raw(&client, client.vars.iss, (uint16_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK | IDEMIP_TCP_ECE));
+    send_raw(&client, client.vars.iss, (embed_u16)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK | IDEMIP_TCP_ECE));
     take(&server, NOT_ECT);
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_SYN_RECEIVED, server.state);
     client.vars.rcv_nxt = server.vars.iss + 1u;
-    send_raw(&client, client.vars.iss, (uint16_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK | IDEMIP_TCP_CWR));
+    send_raw(&client, client.vars.iss, (embed_u16)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK | IDEMIP_TCP_CWR));
     take(&server, CE);
     // The ACK of a SYN,ACK has the handshake encoding.
     TEST_ASSERT_EQUAL_HEX16(IDEMIP_TCP_ACK | IDEMIP_TCP_AE | IDEMIP_TCP_CWR, g_reply.flags);
-    send_raw(&client, client.vars.iss, (uint16_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK | IDEMIP_TCP_ECE));
+    send_raw(&client, client.vars.iss, (embed_u16)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK | IDEMIP_TCP_ECE));
     take(&server, NOT_ECT);
     TEST_ASSERT_TRUE((g_act & IDEMIP_TCP_IN_ACT_RST) != 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_CLOSED, server.state);
@@ -1171,17 +1171,17 @@ void test_a_syn_ack_that_comes_again_gets_the_handshake_encoding(void)
     TEST_ASSERT_EQUAL_UINT8(4u, wire_ace());
     send_ack(&client);
     TEST_ASSERT_EQUAL_UINT8(5u, wire_ace());
-    send_raw(&server, server.vars.iss + 700u, (uint16_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK));
+    send_raw(&server, server.vars.iss + 700u, (embed_u16)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK));
     take(&client, ECT0);
     TEST_ASSERT_TRUE((g_act & IDEMIP_TCP_IN_ACT_CHALLENGE) != 0u);
     TEST_ASSERT_EQUAL_HEX16(IDEMIP_TCP_ACK | IDEMIP_TCP_ACE_FLAGS(5u), g_reply.flags);
     // One of the other kind draws the challenge ACK too. A synchronized connection does not end for it.
-    send_raw(&server, server.vars.iss, (uint16_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK | IDEMIP_TCP_ECE));
+    send_raw(&server, server.vars.iss, (embed_u16)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK | IDEMIP_TCP_ECE));
     take(&client, NOT_ECT);
     TEST_ASSERT_TRUE((g_act & IDEMIP_TCP_IN_ACT_CHALLENGE) != 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_ESTABLISHED, client.state);
     // A server sent the SYN,ACK of its connection, so one that comes to it is not of the handshake.
-    send_raw(&client, client.vars.iss, (uint16_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK | IDEMIP_TCP_CWR));
+    send_raw(&client, client.vars.iss, (embed_u16)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK | IDEMIP_TCP_CWR));
     take(&server, CE);
     TEST_ASSERT_EQUAL_HEX16(IDEMIP_TCP_ACK | IDEMIP_TCP_ACE_FLAGS(5u), g_reply.flags);
 }
@@ -1272,8 +1272,8 @@ void test_data_in_place_of_the_last_ack_has_the_counter(void)
 void test_the_octets_of_sack_count_one_time(void)
 {
     handshake(NOT_ECT, NOT_ECT, NOT_ECT);
-    client.ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_SACK_OK;
-    const uint32_t una = client.vars.snd_una;
+    client.ctl.flags |= (embed_u16)IDEMIP_TCP_CTL_SACK_OK;
+    const embed_u32 una = client.vars.snd_una;
     client.vars.snd_nxt = una + (9u * MSS);
     client.ctl.mss = MSS;
     server.ctl.accecn.r_cep = 7u;
@@ -1301,15 +1301,15 @@ void test_the_octets_of_sack_count_one_time(void)
 void test_a_range_that_the_scoreboard_drops_is_no_new_octet(void)
 {
     handshake(NOT_ECT, NOT_ECT, NOT_ECT);
-    client.ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_SACK_OK;
-    const uint32_t una = client.vars.snd_una;
+    client.ctl.flags |= (embed_u16)IDEMIP_TCP_CTL_SACK_OK;
+    const embed_u32 una = client.vars.snd_una;
     client.vars.snd_nxt = una + 50000u;
-    for (uint32_t i = 0u; i < IDEMIP_TCP_SACK_RANGES; i++)
+    for (embed_u32 i = 0u; i < IDEMIP_TCP_SACK_RANGES; i++)
     {
         client.ctl.sacked_left[i] = una + 1000u + (i * 1000u);
         client.ctl.sacked_right[i] = una + 1500u + (i * 1000u);
     }
-    client.ctl.sacked_count = (uint8_t)IDEMIP_TCP_SACK_RANGES;
+    client.ctl.sacked_count = (embed_u8)IDEMIP_TCP_SACK_RANGES;
     server.ctl.accecn.r_cep = 6u;
     server.ctl.sack_left[0] = una + 100u;
     server.ctl.sack_right[0] = una + 200u;
@@ -1349,13 +1349,13 @@ void test_a_range_that_the_scoreboard_drops_is_no_new_octet(void)
 void test_the_sender_has_the_count_of_the_receiver(void)
 {
     handshake(NOT_ECT, NOT_ECT, NOT_ECT);
-    uint32_t marks = 0u;
-    uint32_t octets = 0u;
-    for (uint32_t i = 0u; i < 800u; i++)
+    embed_u32 marks = 0u;
+    embed_u32 octets = 0u;
+    for (embed_u32 i = 0u; i < 800u; i++)
     {
         const embed_bool ce = (i % 3u) == 1u;
         // Explicit cast narrows a length that is 139 at most.
-        const uint16_t len = (uint16_t)(100u + (i % 40u));
+        const embed_u16 len = (embed_u16)(100u + (i % 40u));
         server.vars.rcv_wnd = 60000u;
         send_data(&client, len);
         TEST_ASSERT_EQUAL_UINT8(ECT0, g_ecn);
@@ -1437,7 +1437,7 @@ void test_ect_goes_on_new_data_alone(void)
     send_data(&client, 1u);
     TEST_ASSERT_EQUAL_UINT8(NOT_ECT, g_ecn);
     // Sec 3.2.2 has the counter on each segment without SYN, a reset included.
-    send_segment(&client, client.vars.snd_nxt, (uint16_t)(IDEMIP_TCP_RST | IDEMIP_TCP_ACK), 0u, OPT_ALL, 0u);
+    send_segment(&client, client.vars.snd_nxt, (embed_u16)(IDEMIP_TCP_RST | IDEMIP_TCP_ACK), 0u, OPT_ALL, 0u);
     TEST_ASSERT_EQUAL_HEX16(IDEMIP_TCP_RST | IDEMIP_TCP_ACK | IDEMIP_TCP_ACE_FLAGS(5u), wire_flags());
     // A reset with no ACK acknowledges nothing, so the CE marks still wait for one.
     client.ctl.accecn.marks = 1u;
@@ -1466,7 +1466,7 @@ void test_an_ack_that_the_send_path_forms_has_the_count(void)
 // SHOULD NOT set ECT on data packets." A server in the Classic mode keeps the mode, and its data has no ECT.
 void test_a_plain_syn_in_the_classic_mode_stops_ect(void)
 {
-    send_raw(&client, client.vars.iss, (uint16_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ECE | IDEMIP_TCP_CWR));
+    send_raw(&client, client.vars.iss, (embed_u16)(IDEMIP_TCP_SYN | IDEMIP_TCP_ECE | IDEMIP_TCP_CWR));
     take(&server, NOT_ECT);
     send_raw(&client, client.vars.iss, IDEMIP_TCP_SYN);
     take(&server, NOT_ECT);
@@ -1503,7 +1503,7 @@ void test_lost_data_with_the_option_stops_the_option(void)
     take(&server, ECT0);
     send_ack(&server);
     take(&client, NOT_ECT);
-    const uint32_t lost = client.vars.snd_nxt;
+    const embed_u32 lost = client.vars.snd_nxt;
     send_data(&client, 10u);
     send_segment(&client, lost, IDEMIP_TCP_ACK, 10u, OPT_ALL, 0u);
     tcp_accecn.received(&client.ctl.accecn, ECT0, 10u, EMBED_TRUE);
@@ -1521,7 +1521,7 @@ void test_lost_data_with_the_option_stops_the_option(void)
 void test_the_option_shares_the_space_with_sack(void)
 {
     handshake(NOT_ECT, NOT_ECT, NOT_ECT);
-    const uint16_t opts = (uint16_t)(OPT_ALL | IDEMIP_TCP_OUT_OPT_TS | IDEMIP_TCP_OUT_OPT_SACK);
+    const embed_u16 opts = (embed_u16)(OPT_ALL | IDEMIP_TCP_OUT_OPT_TS | IDEMIP_TCP_OUT_OPT_SACK);
     tcp_accecn.received(&server.ctl.accecn, ECT0, 100u, EMBED_TRUE);
     tcp_accecn.received(&server.ctl.accecn, CE, 100u, EMBED_TRUE);
     const Host saved = server;
@@ -1541,7 +1541,7 @@ void test_the_option_shares_the_space_with_sack(void)
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_TCP_SACK_BYTES(3u), wire_opt(IDEMIP_TCP_OPT_SACK)[1]);
     // Without a timestamp, three blocks and two fields fit in 36 octets.
     server = saved;
-    send_segment(&server, server.vars.snd_nxt, IDEMIP_TCP_ACK, 0u, (uint16_t)(OPT_ALL | IDEMIP_TCP_OUT_OPT_SACK), 3u);
+    send_segment(&server, server.vars.snd_nxt, IDEMIP_TCP_ACK, 0u, (embed_u16)(OPT_ALL | IDEMIP_TCP_OUT_OPT_SACK), 3u);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_TCP_SACK_BYTES(3u), wire_opt(IDEMIP_TCP_OPT_SACK)[1]);
     TEST_ASSERT_EQUAL_UINT8(8u, wire_opt(IDEMIP_TCP_OPT_ACCECN0)[1]);
 }
@@ -1555,21 +1555,21 @@ void test_the_option_shares_the_space_with_sack(void)
 // received."
 void test_the_parse_takes_an_option_of_each_length(void)
 {
-    static const uint8_t body[14] = {0u, 0u, 9u, 0u, 1u, 2u, 0xFFu, 0xFEu, 0xFDu, 1u, 1u, 1u, 1u, 1u};
-    for (uint8_t len = 2u; len <= 16u; len++)
+    static const embed_u8 body[14] = {0u, 0u, 9u, 0u, 1u, 2u, 0xFFu, 0xFEu, 0xFDu, 1u, 1u, 1u, 1u, 1u};
+    for (embed_u8 len = 2u; len <= 16u; len++)
     {
-        for (uint8_t order = 0u; order < 2u; order++)
+        for (embed_u8 order = 0u; order < 2u; order++)
         {
-            for (uint8_t syn = 0u; syn < 2u; syn++)
+            for (embed_u8 syn = 0u; syn < 2u; syn++)
             {
                 send_segment(&client, 1u, syn ? IDEMIP_TCP_SYN : IDEMIP_TCP_ACK, 0u, 0u, 0u);
                 g_wire[20] = order ? IDEMIP_TCP_OPT_ACCECN1 : IDEMIP_TCP_OPT_ACCECN0;
                 g_wire[21] = len;
-                EMBED_CALL(memor.cpy, MemoriaCfg, .dst = g_wire + 22, .src = body, .bytes = len - 2u);
-                g_len = (uint16_t)(20u + ((len + 3u) & ~3u));
+                EMBED_CALL(memor.cpy, MemoriaCfg, .dst = g_wire + 22, .src = body, .bytes = (embed_word)(len - 2u));
+                g_len = (embed_u16)(20u + ((len + 3u) & ~3u));
                 EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_wire + IDEMIP_TCP_OFF_OFFS_FLAGS,
-                           .val = (uint16_t)(((g_len >> 2) << IDEMIP_TCP_DOFF_SHIFT) |
-                                             (syn ? IDEMIP_TCP_SYN : IDEMIP_TCP_ACK)),
+                           .val = (embed_u16)(((g_len >> 2) << IDEMIP_TCP_DOFF_SHIFT) |
+                                              (syn ? IDEMIP_TCP_SYN : IDEMIP_TCP_ACK)),
                            .width = MMGR_ENDIAN_16);
                 EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_wire + IDEMIP_TCP_OFF_CKSUM, .val = 0u,
                            .width = MMGR_ENDIAN_16);
@@ -1582,10 +1582,11 @@ void test_the_parse_takes_an_option_of_each_length(void)
                 TcpIn.parse(server.in);
                 TEST_ASSERT_EQUAL_INT(IDEMIP_OK, in->status);
                 TEST_ASSERT_EQUAL_INT(syn == 0u, (in->opts.present & IDEMIP_TCP_IN_OPT_ACCECN) != 0u);
-                const uint8_t near = order ? IDEMIP_TCP_ACCECN_E1B : IDEMIP_TCP_ACCECN_E0B;
-                const uint8_t far = order ? IDEMIP_TCP_ACCECN_E0B : IDEMIP_TCP_ACCECN_E1B;
-                const uint8_t want = (uint8_t)(((len >= 5u) ? near : 0u) | ((len >= 8u) ? IDEMIP_TCP_ACCECN_CEB : 0u) |
-                                               ((len >= 11u) ? far : 0u));
+                const embed_u8 near = order ? IDEMIP_TCP_ACCECN_E1B : IDEMIP_TCP_ACCECN_E0B;
+                const embed_u8 far = order ? IDEMIP_TCP_ACCECN_E0B : IDEMIP_TCP_ACCECN_E1B;
+                const embed_u8 want =
+                    (embed_u8)(((len >= 5u) ? near : 0u) | ((len >= 8u) ? IDEMIP_TCP_ACCECN_CEB : 0u) |
+                               ((len >= 11u) ? far : 0u));
                 TEST_ASSERT_EQUAL_HEX8(syn ? 0u : want, in->opts.accecn_fields);
                 if (!syn && len >= 11u)
                 {
@@ -1625,7 +1626,7 @@ void test_an_mss_keeps_the_option_free(void)
     TcpOutIo *const o = IDEMIP_TCP_OUT_IO(client.out);
     o->mss_args = (TcpOutMssArgs){.send_mss = 1460u, .mms_s = 1480u, .emtu_r = 1500u, .ip_version = 4u};
     TcpOut.mss(client.out);
-    const uint16_t bare = o->res.eff_snd_mss;
+    const embed_u16 bare = o->res.eff_snd_mss;
     o->mss_args.opts = OPT_ALL;
     TcpOut.mss(client.out);
     TEST_ASSERT_EQUAL_UINT16((bare != 0u) ? bare - 12u : 0u, o->res.eff_snd_mss);
@@ -1636,12 +1637,12 @@ void test_a_build_refuses_an_option_that_no_plan_makes(void)
 {
     static const struct
     {
-        uint8_t kind;
-        uint8_t len;
+        embed_u8 kind;
+        embed_u8 len;
         IdemIpStatus status;
     } cases[] = {{172u, 0u, IDEMIP_OK},  {172u, 2u, IDEMIP_OK},   {174u, 11u, IDEMIP_OK}, {172u, 3u, IDEMIP_ERR},
                  {172u, 1u, IDEMIP_ERR}, {174u, 14u, IDEMIP_ERR}, {173u, 5u, IDEMIP_ERR}};
-    for (size_t i = 0u; i < sizeof cases / sizeof cases[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(cases) / EMBED_SIZEOF(cases[0]); i++)
     {
         send_ack(&client);
         TcpOutIo *const o = IDEMIP_TCP_OUT_IO(client.out);
@@ -1654,8 +1655,8 @@ void test_a_build_refuses_an_option_that_no_plan_makes(void)
 
 // --- the SYN cookie ---------------------------------------------------------------
 
-static uint8_t g_frame[128];
-static uint8_t g_reply_frame[128];
+static embed_u8 g_frame[128];
+static embed_u8 g_reply_frame[128];
 
 static void dispatch_up(void)
 {
@@ -1672,7 +1673,7 @@ static void dispatch_up(void)
     TcpIsnIo *const isn = IDEMIP_TCP_ISN_IO(tcp_isn_mem);
     TcpIsn.reset(tcp_isn_mem);
     isn->seed_args.key = g_isn_key;
-    isn->seed_args.key_len = sizeof g_isn_key;
+    isn->seed_args.key_len = EMBED_SIZEOF(g_isn_key);
     TcpIsn.seed(tcp_isn_mem);
     Netif.clear(netif_mem);
     NetifIo *const ni = IDEMIP_NETIF_IO(netif_mem);
@@ -1683,8 +1684,8 @@ static void dispatch_up(void)
     ni->addr4_args.addr = SERVER_IP4;
     ni->addr4_args.mask = 0xFFFFFF00u;
     Netif.set_addr4(netif_mem);
-    ni->if_args.set = (uint16_t)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP | IDEMIP_NETIF_FLAG_BROADCAST |
-                                 IDEMIP_NETIF_FLAG_ETHARP);
+    ni->if_args.set = (embed_u16)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP | IDEMIP_NETIF_FLAG_BROADCAST |
+                                  IDEMIP_NETIF_FLAG_ETHARP);
     Netif.set_flags(netif_mem);
     Dispatch.clear(work);
     DispatchIo *const io = IDEMIP_DISPATCH_IO(work);
@@ -1700,10 +1701,10 @@ static void dispatch_up(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
 }
 
-static DispatchIo *segment_in(uint16_t port, uint32_t seq, uint32_t ack, uint16_t flags, uint8_t ecn)
+static DispatchIo *segment_in(embed_u16 port, embed_u32 seq, embed_u32 ack, embed_u16 flags, embed_u8 ecn)
 {
-    mmgr_buf_zero(g_frame, sizeof g_frame);
-    idemip_eth_build(g_frame, g_server_mac, g_client_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    mmgr_buf_zero(g_frame, EMBED_SIZEOF(g_frame));
+    idemip_eth_build(g_frame, g_server_mac, g_client_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     const IdemIpIp4Fields fields = {.tos = ecn,
                                     .total_len = 40u,
                                     .id = 1u,
@@ -1712,7 +1713,7 @@ static DispatchIo *segment_in(uint16_t port, uint32_t seq, uint32_t ack, uint16_
                                     .src = CLIENT_IP4,
                                     .dst = SERVER_IP4};
     idemip_ip4_build(g_frame + IDEMIP_ETH_OFF_PAYLOAD, &fields);
-    uint8_t *const seg = g_frame + IDEMIP_ETH_OFF_PAYLOAD + 20u;
+    embed_u8 *const seg = g_frame + IDEMIP_ETH_OFF_PAYLOAD + 20u;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_SRC_PORT, .val = port,
                .width = MMGR_ENDIAN_16);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_DST_PORT, .val = 5001u,
@@ -1720,7 +1721,7 @@ static DispatchIo *segment_in(uint16_t port, uint32_t seq, uint32_t ack, uint16_
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_SEQ, .val = seq, .width = MMGR_ENDIAN_32);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_ACK, .val = ack, .width = MMGR_ENDIAN_32);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_OFFS_FLAGS,
-               .val = (uint16_t)((5u << IDEMIP_TCP_DOFF_SHIFT) | flags), .width = MMGR_ENDIAN_16);
+               .val = (embed_u16)((5u << IDEMIP_TCP_DOFF_SHIFT) | flags), .width = MMGR_ENDIAN_16);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_WINDOW, .val = 4096u,
                .width = MMGR_ENDIAN_16);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_CKSUM,
@@ -1729,7 +1730,7 @@ static DispatchIo *segment_in(uint16_t port, uint32_t seq, uint32_t ack, uint16_
     io->input_args = (DispatchInputArgs){.frame = g_frame,
                                          .len = IDEMIP_ETH_OFF_PAYLOAD + 40u,
                                          .out = g_reply_frame,
-                                         .out_cap = sizeof g_reply_frame,
+                                         .out_cap = EMBED_SIZEOF(g_reply_frame),
                                          .desc = IDEMIP_DISPATCH_DESC_NONE};
     Dispatch.input(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
@@ -1743,12 +1744,12 @@ void test_a_syn_cookie_brings_the_mode_back(void)
 {
     static const struct
     {
-        uint8_t syn_ace;
-        uint8_t ecn;
-        uint8_t reply_ace;
-        uint8_t ack_ace;
+        embed_u8 syn_ace;
+        embed_u8 ecn;
+        embed_u8 reply_ace;
+        embed_u8 ack_ace;
         embed_bool ecn_listener;
-        uint8_t mode;
+        embed_u8 mode;
     } cases[] = {
         {7u, NOT_ECT, 2u, 2u, EMBED_TRUE, IDEMIP_TCP_ACCECN_MODE_ON},
         {7u, CE, 6u, 6u, EMBED_TRUE, IDEMIP_TCP_ACCECN_MODE_ON},
@@ -1757,7 +1758,7 @@ void test_a_syn_cookie_brings_the_mode_back(void)
         {0u, NOT_ECT, 0u, 1u, EMBED_TRUE, IDEMIP_TCP_ACCECN_MODE_NONE},
         {7u, NOT_ECT, 0u, 2u, EMBED_FALSE, IDEMIP_TCP_ACCECN_MODE_NONE},
     };
-    for (size_t i = 0u; i < sizeof cases / sizeof cases[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(cases) / EMBED_SIZEOF(cases[0]); i++)
     {
         dispatch_up();
         TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
@@ -1772,12 +1773,12 @@ void test_a_syn_cookie_brings_the_mode_back(void)
         // One half-open connection fills the backlog, so the next SYN gets a cookie.
         (void)segment_in(6000u, 1u, 0u, IDEMIP_TCP_SYN, NOT_ECT);
         const DispatchIo *io = segment_in(
-            6001u, 100u, 0u, (uint16_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACE_FLAGS(cases[i].syn_ace)), cases[i].ecn);
+            6001u, 100u, 0u, (embed_u16)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACE_FLAGS(cases[i].syn_ace)), cases[i].ecn);
         TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_NONE, io->pcb_kind);
         TEST_ASSERT_EQUAL_HEX16(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK | IDEMIP_TCP_ACE_FLAGS(cases[i].reply_ace),
                                 io->reply.flags);
         io = segment_in(6001u, 101u, io->reply.seq + 1u,
-                        (uint16_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_ACE_FLAGS(cases[i].ack_ace)), NOT_ECT);
+                        (embed_u16)(IDEMIP_TCP_ACK | IDEMIP_TCP_ACE_FLAGS(cases[i].ack_ace)), NOT_ECT);
         TEST_ASSERT_TRUE((io->tcp_act & IDEMIP_TCP_IN_ACT_ESTABLISHED) != 0u);
         TEST_ASSERT_EQUAL_INT(cases[i].ack_ace == 6u, (io->tcp_act & IDEMIP_TCP_IN_ACT_ECE) != 0u);
         tp->pcb_args.index = io->pcb;
@@ -1800,21 +1801,21 @@ void test_the_acknowledgment_of_a_batch_has_the_count(void)
     tp->listen_args = (TcpPcbListenArgs){
         .ip = server.ip, .port = 5001u, .backlog = 1u, .ip_version = 4u, .rcv_wnd = 4096u, .ecn = EMBED_TRUE};
     TcpPcb.listen(tcp_pcb_mem);
-    const DispatchIo *io = segment_in(6000u, 100u, 0u, (uint16_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACE_FLAGS(7u)), NOT_ECT);
-    const uint32_t iss = io->reply.seq;
-    (void)segment_in(6000u, 101u, iss + 1u, (uint16_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_ACE_FLAGS(2u)), NOT_ECT);
+    const DispatchIo *io = segment_in(6000u, 100u, 0u, (embed_u16)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACE_FLAGS(7u)), NOT_ECT);
+    const embed_u32 iss = io->reply.seq;
+    (void)segment_in(6000u, 101u, iss + 1u, (embed_u16)(IDEMIP_TCP_ACK | IDEMIP_TCP_ACE_FLAGS(2u)), NOT_ECT);
     for (int i = 0; i < 2; i++)
     {
-        (void)segment_in(6000u, 101u, iss + 1u, (uint16_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_ACE_FLAGS(5u)), CE);
+        (void)segment_in(6000u, 101u, iss + 1u, (embed_u16)(IDEMIP_TCP_ACK | IDEMIP_TCP_ACE_FLAGS(5u)), CE);
     }
     // A segment with no acknowledgment to give, and an old octet, which owes one.
-    io = segment_in(6000u, 100u, iss + 1u, (uint16_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_FIN | IDEMIP_TCP_ACE_FLAGS(5u)),
+    io = segment_in(6000u, 100u, iss + 1u, (embed_u16)(IDEMIP_TCP_ACK | IDEMIP_TCP_FIN | IDEMIP_TCP_ACE_FLAGS(5u)),
                     NOT_ECT);
     TEST_ASSERT_TRUE((io->act & IDEMIP_DISPATCH_ACT_ACK_OWED) != 0u);
     Dispatch.tcp_ack(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     TEST_ASSERT_EQUAL_HEX16(IDEMIP_TCP_ACK | IDEMIP_TCP_ACE_FLAGS(7u), io->reply.flags);
-    io = segment_in(6000u, 101u, iss + 1u, (uint16_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_ACE_FLAGS(5u)), CE);
+    io = segment_in(6000u, 101u, iss + 1u, (embed_u16)(IDEMIP_TCP_ACK | IDEMIP_TCP_ACE_FLAGS(5u)), CE);
     TEST_ASSERT_TRUE((io->act & IDEMIP_DISPATCH_ACT_ACK_OWED) == 0u);
     TEST_ASSERT_TRUE((io->tcp_act & IDEMIP_TCP_IN_ACT_ACK) != 0u);
     TEST_ASSERT_EQUAL_HEX16(IDEMIP_TCP_ACK | IDEMIP_TCP_ACE_FLAGS(8u), io->reply.flags);

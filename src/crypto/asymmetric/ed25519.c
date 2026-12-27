@@ -45,16 +45,16 @@ typedef struct
 // The working set. No array here has automatic storage duration, so all of it is the caller's.
 typedef struct
 {
-    uint64_t hash[IDEMIP_SHA512_WORK_BYTES / 8u]; ///< the SHA-512
-    int64_t digit[ED_WIDE];                       ///< a number in digits of 8 bits, for a reduction modulo L
-    uint8_t secret[64];                           ///< h of RFC 8032 sec 5.1.5: the number s, and the prefix behind it
-    uint8_t nonce[64];                            ///< r of RFC 8032 sec 5.1.6
-    uint8_t challenge[64];                        ///< k of RFC 8032 sec 5.1.6
-    uint8_t key[IDEMIP_ED25519_KEY_LEN];          ///< the public key, or the point that a verify computes
-    EdPoint point;                                ///< the point in progress
-    EdAddend addend;                              ///< the operand of one addition
-    EdAddend minus[3];                            ///< 1, 2 and 3 times -A, for a verify
-    Fe25519 factor_e;                             ///< E, F, G and H of RFC 8032 sec 5.1.4
+    embed_u64 hash[IDEMIP_SHA512_WORK_BYTES / 8u]; ///< the SHA-512
+    embed_i64 digit[ED_WIDE];                      ///< a number in digits of 8 bits, for a reduction modulo L
+    embed_u8 secret[64];                           ///< h of RFC 8032 sec 5.1.5: the number s, and the prefix behind it
+    embed_u8 nonce[64];                            ///< r of RFC 8032 sec 5.1.6
+    embed_u8 challenge[64];                        ///< k of RFC 8032 sec 5.1.6
+    embed_u8 key[IDEMIP_ED25519_KEY_LEN];          ///< the public key, or the point that a verify computes
+    EdPoint point;                                 ///< the point in progress
+    EdAddend addend;                               ///< the operand of one addition
+    EdAddend minus[3];                             ///< 1, 2 and 3 times -A, for a verify
+    Fe25519 factor_e;                              ///< E, F, G and H of RFC 8032 sec 5.1.4
     Fe25519 factor_f;
     Fe25519 factor_g;
     Fe25519 factor_h;
@@ -64,16 +64,16 @@ typedef struct
     Fe25519 third;
     Fe25519 zero; ///< 0, for a number with the other sign
     Fe25519 spare[IDEMIP_FE25519_SPARE];
-    uint32_t wide[IDEMIP_FE25519_WIDE]; ///< for a product
+    embed_u32 wide[IDEMIP_FE25519_WIDE]; ///< for a product
 } EdWork;
-EMBED_STATIC_ASSERT(sizeof(EdWork) == IDEMIP_ED25519_WORK_BYTES,
+EMBED_STATIC_ASSERT(EMBED_SIZEOF(EdWork) == IDEMIP_ED25519_WORK_BYTES,
                     "IDEMIP_ED25519_WORK_BYTES must span the hash, the numbers, the elements and the scratch");
 
 #define ED_WORK(w) ((EdWork *)(void *)(w))
-#define ED_HASH(set) ((uint8_t *)(void *)(set)->hash)
+#define ED_HASH(set) ((embed_u8 *)(void *)(set)->hash)
 
 // RFC 8032 sec 5.1, the group order L in octets, with the low one first.
-static const int64_t ed_order[32] = {
+static const embed_i64 ed_order[32] = {
     0xed, 0xd3, 0xf5, 0x5c, 0x1a, 0x63, 0x12, 0x58, 0xd6, 0x9c, 0xf7, 0xa2, 0xde, 0xf9, 0xde, 0x14,
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10,
 };
@@ -145,16 +145,16 @@ static const EdAddend ed_table[ED_ENTRIES] = {
 
 // Write the number in @p digit modulo L at @p out. Each digit has 8 bits, with a sign and more bits where a product
 // left them. The reduction takes a multiple of L from each digit above 2^256, and then from the bits above 2^252.
-static void ed_reduce(int64_t *digit, uint8_t *out)
+static void ed_reduce(embed_i64 *digit, embed_u8 *out)
 {
-    for (uint32_t top = ED_WIDE - 1u; top >= 32u; top--)
+    for (embed_u32 top = ED_WIDE - 1u; top >= 32u; top--)
     {
         // 2^256 is 16 times 2^252, and L is 2^252 and the low half of ed_order.
-        const uint32_t base = top - 32u;
-        int64_t carry = 0;
-        for (uint32_t at = 0u; at < 20u; at++)
+        const embed_u32 base = top - 32u;
+        embed_i64 carry = 0;
+        for (embed_u32 at = 0u; at < 20u; at++)
         {
-            const int64_t order = (at < 16u) ? ed_order[at] : 0;
+            const embed_i64 order = (at < 16u) ? ed_order[at] : 0;
             digit[base + at] += carry - (16 * digit[top] * order);
             carry = (digit[base + at] + 128) >> 8;
             digit[base + at] -= carry * 256;
@@ -162,29 +162,29 @@ static void ed_reduce(int64_t *digit, uint8_t *out)
         digit[base + 20u] += carry;
         digit[top] = 0;
     }
-    int64_t carry = 0;
-    const int64_t above = digit[31] >> 4;
-    for (uint32_t at = 0u; at < 32u; at++)
+    embed_i64 carry = 0;
+    const embed_i64 above = digit[31] >> 4;
+    for (embed_u32 at = 0u; at < 32u; at++)
     {
         digit[at] += carry - (above * ed_order[at]);
         carry = digit[at] >> 8;
         digit[at] &= 255;
     }
     // A carry of -1 says that the last multiple was one too many.
-    int64_t next = 0;
-    for (uint32_t at = 0u; at < 32u; at++)
+    embed_i64 next = 0;
+    for (embed_u32 at = 0u; at < 32u; at++)
     {
-        const int64_t value = (digit[at] - (carry * ed_order[at])) + next;
+        const embed_i64 value = (digit[at] - (carry * ed_order[at])) + next;
         next = value >> 8;
         // Explicit cast narrows the digit, which the mask keeps in 8 bits.
-        out[at] = (uint8_t)(value & 255);
+        out[at] = (embed_u8)(value & 255);
     }
 }
 
 // The digest of 64 octets at @p value modulo L, in its first 32 octets.
-static void ed_reduce_digest(EdWork *set, uint8_t *value)
+static void ed_reduce_digest(EdWork *set, embed_u8 *value)
 {
-    for (uint32_t at = 0u; at < ED_WIDE; at++)
+    for (embed_u32 at = 0u; at < ED_WIDE; at++)
     {
         set->digit[at] = value[at];
     }
@@ -192,13 +192,13 @@ static void ed_reduce_digest(EdWork *set, uint8_t *value)
 }
 
 // RFC 8032 sec 5.1.7 step 1: whether the number S is less than L.
-static embed_bool ed_in_order(const uint8_t *number)
+static embed_bool ed_in_order(const embed_u8 *number)
 {
-    uint32_t borrow = 0u;
-    for (uint32_t at = 0u; at < 32u; at++)
+    embed_u32 borrow = 0u;
+    for (embed_u32 at = 0u; at < 32u; at++)
     {
         // Explicit cast gives the octet of L as a number with no sign.
-        borrow = (((uint32_t)number[at] - (uint32_t)ed_order[at]) - borrow) >> 31;
+        borrow = (((embed_u32)number[at] - (embed_u32)ed_order[at]) - borrow) >> 31;
     }
     return (embed_bool)(borrow == 1u);
 }
@@ -218,7 +218,7 @@ static void ed_close(EdWork *set)
 // The point plus @p addend, RFC 8032 sec 5.1.4. The formulas have a right result for each pair of points.
 static void ed_add(EdWork *set, const EdAddend *addend)
 {
-    uint32_t *const wide = set->wide;
+    embed_u32 *const wide = set->wide;
     idemip_fe25519_sub(&set->part, &set->point.y, &set->point.x, wide);
     idemip_fe25519_mul(&set->part, &set->part, &addend->difference, wide); // A
     idemip_fe25519_add(&set->factor_h, &set->point.y, &set->point.x, wide);
@@ -235,7 +235,7 @@ static void ed_add(EdWork *set, const EdAddend *addend)
 // The double of the point, RFC 8032 sec 5.1.4.
 static void ed_double(EdWork *set)
 {
-    uint32_t *const wide = set->wide;
+    embed_u32 *const wide = set->wide;
     idemip_fe25519_square(&set->part, &set->point.x, 1u, wide);     // A
     idemip_fe25519_square(&set->factor_g, &set->point.y, 1u, wide); // B
     idemip_fe25519_add(&set->factor_h, &set->part, &set->factor_g, wide);
@@ -260,12 +260,12 @@ static void ed_neutral(EdWork *set)
 
 // The entry of the table for the step @p column of the number @p scalar: its bits at the column in each part of 64
 // bits.
-static uint32_t ed_column(const uint8_t *scalar, uint32_t column)
+static embed_u32 ed_column(const embed_u8 *scalar, embed_u32 column)
 {
-    uint32_t entry = 0u;
-    for (uint32_t part = 0u; part < 4u; part++)
+    embed_u32 entry = 0u;
+    for (embed_u32 part = 0u; part < 4u; part++)
     {
-        const uint32_t octet = scalar[(part << 3) + (column >> 3)];
+        const embed_u32 octet = scalar[(part << 3) + (column >> 3)];
         entry |= ((octet >> (column & 7u)) & 1u) << part;
     }
     return entry;
@@ -276,16 +276,16 @@ static uint32_t ed_column(const uint8_t *scalar, uint32_t column)
 //
 // FIPS 186-5 sec 7.1: "Care must be taken to protect implementations against attacks, such as side-channel attacks and
 // fault attacks".
-static void ed_base(EdWork *set, const uint8_t *scalar)
+static void ed_base(EdWork *set, const embed_u8 *scalar)
 {
     ed_neutral(set);
-    for (uint32_t left = ED_COLUMNS; left > 0u; left--)
+    for (embed_u32 left = ED_COLUMNS; left > 0u; left--)
     {
-        const uint32_t wanted = ed_column(scalar, left - 1u);
-        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &set->addend, .src = &ed_table[0], .bytes = sizeof set->addend);
-        for (uint32_t entry = 1u; entry < ED_ENTRIES; entry++)
+        const embed_u32 wanted = ed_column(scalar, left - 1u);
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &set->addend, .src = &ed_table[0], .bytes = EMBED_SIZEOF(set->addend));
+        for (embed_u32 entry = 1u; entry < ED_ENTRIES; entry++)
         {
-            const uint32_t take = idemip_same_octet(wanted, entry);
+            const embed_u32 take = idemip_same_octet(wanted, entry);
             idemip_fe25519_take(&set->addend.sum, &ed_table[entry].sum, take);
             idemip_fe25519_take(&set->addend.difference, &ed_table[entry].difference, take);
             idemip_fe25519_take(&set->addend.product, &ed_table[entry].product, take);
@@ -305,22 +305,22 @@ static void ed_affine(EdWork *set)
 
 // RFC 8032 sec 5.1.2: the octets of the point are y, and the low bit of x in the high bit. FIPS 186-5 sec 7.2 has the
 // same.
-static void ed_encode(EdWork *set, uint8_t *out)
+static void ed_encode(EdWork *set, embed_u8 *out)
 {
     ed_affine(set);
     idemip_fe25519_write(out, &set->second);
     // Explicit cast narrows the promoted result back to its octet.
-    out[31] = (uint8_t)(out[31] | ((set->first.word[0] & 1u) << 7));
+    out[31] = (embed_u8)(out[31] | ((set->first.word[0] & 1u) << 7));
 }
 
 // FIPS 186-5 sec 7.3 steps 1 to 3.
 //
 // RFC 8032 sec 5.1.3 steps 1 to 4: the point of 32 octets, with a Z of 1. The return is EMBED_FALSE where the octets
 // are no point.
-static embed_bool ed_decode(EdWork *set, const uint8_t *in)
+static embed_bool ed_decode(EdWork *set, const embed_u8 *in)
 {
-    uint32_t *const wide = set->wide;
-    const uint32_t sign = (uint32_t)in[31] >> 7;
+    embed_u32 *const wide = set->wide;
+    const embed_u32 sign = (embed_u32)in[31] >> 7;
     if (!idemip_fe25519_read(&set->point.y, in, wide))
     {
         return EMBED_FALSE;
@@ -378,27 +378,28 @@ static void ed_addend(EdWork *set, EdAddend *out)
 // the second half.
 //
 // FIPS 186-5 sec 7.1: "H shall be one of the following".
-static void ed_expand(EdWork *set, const uint8_t *seed)
+static void ed_expand(EdWork *set, const embed_u8 *seed)
 {
-    uint8_t *const hash = ED_HASH(set);
+    embed_u8 *const hash = ED_HASH(set);
     sha512.begin(hash);
     sha512.take(hash, seed, IDEMIP_ED25519_KEY_LEN);
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = set->secret, .at = sha512.finish(hash), .size = sizeof set->secret);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = set->secret, .at = sha512.finish(hash),
+               .size = EMBED_SIZEOF(set->secret));
     set->secret[0] &= 248u;
     // Explicit cast narrows the promoted result back to its octet.
-    set->secret[31] = (uint8_t)((set->secret[31] & 127u) | 64u);
+    set->secret[31] = (embed_u8)((set->secret[31] & 127u) | 64u);
 }
 
 // The digest of the three parts modulo L, at @p out. It is r of RFC 8032 sec 5.1.6 step 2, or k of its step 4.
-static void ed_digest(EdWork *set, const uint8_t *first, const uint8_t *key, const uint8_t *msg, size_t len,
-                      uint8_t *out)
+static void ed_digest(EdWork *set, const embed_u8 *first, const embed_u8 *key, const embed_u8 *msg, embed_word len,
+                      embed_u8 *out)
 {
-    uint8_t *const hash = ED_HASH(set);
+    embed_u8 *const hash = ED_HASH(set);
     sha512.begin(hash);
     sha512.take(hash, first, 32u);
-    sha512.take(hash, key, (key != NULL) ? IDEMIP_ED25519_KEY_LEN : 0u);
+    sha512.take(hash, key, (key != EMBED_NULL) ? IDEMIP_ED25519_KEY_LEN : 0u);
     sha512.take(hash, msg, len);
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = out, .at = sha512.finish(hash), .size = (size_t)IDEMIP_SHA512_LEN);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = out, .at = sha512.finish(hash), .size = (embed_word)IDEMIP_SHA512_LEN);
     ed_reduce_digest(set, out);
 }
 
@@ -408,7 +409,7 @@ static void ed_digest(EdWork *set, const uint8_t *first, const uint8_t *key, con
 //
 // FIPS 186-5 sec A.2: "Generation of the public-private key pair (d, Q) for EdDSA shall be done as described by the
 // method in A.2.3." FIPS 186-5 sec A.2.3 step 1. FIPS 186-5 sec A.2.3 step 3.
-void idemip_ed25519_public_key(uint8_t *work, const uint8_t *seed, uint8_t *out)
+void idemip_ed25519_public_key(embed_u8 *work, const embed_u8 *seed, embed_u8 *out)
 {
     EdWork *const set = ED_WORK(work);
     ed_expand(set, seed);
@@ -421,25 +422,25 @@ void idemip_ed25519_public_key(uint8_t *work, const uint8_t *seed, uint8_t *out)
 // RFC 8032 sec 5.1: "The context (if present at all) MUST be empty." The entry takes no context.
 //
 // FIPS 186-5 sec 7.6 steps 1 to 3.
-void idemip_ed25519_sign(uint8_t *work, const uint8_t *seed, const uint8_t *msg, size_t len, uint8_t *sig)
+void idemip_ed25519_sign(embed_u8 *work, const embed_u8 *seed, const embed_u8 *msg, embed_word len, embed_u8 *sig)
 {
     EdWork *const set = ED_WORK(work);
     idemip_ed25519_public_key(work, seed, set->key);
-    ed_digest(set, set->secret + 32, NULL, msg, len, set->nonce);
+    ed_digest(set, set->secret + 32, EMBED_NULL, msg, len, set->nonce);
     ed_base(set, set->nonce);
     ed_encode(set, sig);
     ed_digest(set, sig, set->key, msg, len, set->challenge);
     // S = (r + k * s) modulo L. A digit of the product is 32 products of two octets at most.
-    for (uint32_t at = 0u; at < ED_WIDE; at++)
+    for (embed_u32 at = 0u; at < ED_WIDE; at++)
     {
         set->digit[at] = (at < 32u) ? set->nonce[at] : 0;
     }
-    for (uint32_t row = 0u; row < 32u; row++)
+    for (embed_u32 row = 0u; row < 32u; row++)
     {
-        for (uint32_t at = 0u; at < 32u; at++)
+        for (embed_u32 at = 0u; at < 32u; at++)
         {
             // Explicit cast makes the product in 32 bits with no sign, which has room for two octets.
-            set->digit[row + at] += (uint32_t)set->challenge[row] * set->secret[at];
+            set->digit[row + at] += (embed_u32)set->challenge[row] * set->secret[at];
         }
     }
     ed_reduce(set->digit, sig + 32);
@@ -452,7 +453,8 @@ void idemip_ed25519_sign(uint8_t *work, const uint8_t *seed, const uint8_t *msg,
 // them, and S takes its columns in the last 64.
 //
 // FIPS 186-5 sec 7.7 steps 1 to 3.
-embed_bool idemip_ed25519_verify(uint8_t *work, const uint8_t *key, const uint8_t *msg, size_t len, const uint8_t *sig)
+embed_bool idemip_ed25519_verify(embed_u8 *work, const embed_u8 *key, const embed_u8 *msg, embed_word len,
+                                 const embed_u8 *sig)
 {
     EdWork *const set = ED_WORK(work);
     if (!ed_in_order(sig + 32) || !ed_decode(set, key))
@@ -465,7 +467,7 @@ embed_bool idemip_ed25519_verify(uint8_t *work, const uint8_t *key, const uint8_
     ed_addend(set, &set->minus[0]);
     ed_neutral(set);
     ed_add(set, &set->minus[0]);
-    for (uint32_t times = 1u; times < 3u; times++)
+    for (embed_u32 times = 1u; times < 3u; times++)
     {
         ed_add(set, &set->minus[0]);
         // The next sum starts from the same point, because the two coordinates do not change it.
@@ -474,11 +476,11 @@ embed_bool idemip_ed25519_verify(uint8_t *work, const uint8_t *key, const uint8_
     }
     ed_digest(set, sig, key, msg, len, set->challenge);
     ed_neutral(set);
-    for (uint32_t left = ED_ORDER_TOP + 1u; left > 0u; left--)
+    for (embed_u32 left = ED_ORDER_TOP + 1u; left > 0u; left--)
     {
-        const uint32_t at = left - 1u;
+        const embed_u32 at = left - 1u;
         ed_double(set);
-        const uint32_t times = ((uint32_t)set->challenge[at >> 3] >> (at & 6u)) & 3u;
+        const embed_u32 times = ((embed_u32)set->challenge[at >> 3] >> (at & 6u)) & 3u;
         if ((at & 1u) == 0u && times != 0u)
         {
             ed_add(set, &set->minus[times - 1u]);

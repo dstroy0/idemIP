@@ -22,12 +22,12 @@ void tearDown(void)
     // Nothing to release: this suite holds no allocation, only file-scope storage.
 }
 
-static uint64_t g_hash_words[(IDEMIP_SHA256_STREAM_BYTES + 7u) / 8u];
-#define HASH ((uint8_t *)(void *)g_hash_words)
+static embed_u64 g_hash_words[(IDEMIP_SHA256_STREAM_BYTES + 7u) / 8u];
+#define HASH ((embed_u8 *)(void *)g_hash_words)
 
 // The working set, on eight octets so its words are aligned.
-static uint64_t g_words[(IDEMIP_DH_GROUP14_WORK_BYTES + 7u) / 8u];
-#define WORK ((uint8_t *)(void *)g_words)
+static embed_u64 g_words[(IDEMIP_DH_GROUP14_WORK_BYTES + 7u) / 8u];
+#define WORK ((embed_u8 *)(void *)g_words)
 
 #define LEN IDEMIP_DH_GROUP14_LEN
 
@@ -125,24 +125,24 @@ static const char *const HALF =
     "cd93c1d17603d147dae2aef837a62964ef15e5fb4aac0b8c1ccaa4be754ab5728ae9130c4c7d02880ab9472d455655347fff"
     "ffffffffffff";
 
-static void same_hash(const char *want_hex, const uint8_t *number)
+static void same_hash(const char *want_hex, const embed_u8 *number)
 {
-    uint8_t want[32];
+    embed_u8 want[32];
     from_hex(want, want_hex);
     sha256.begin(HASH);
     sha256.take(HASH, number, LEN);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(want, sha256.finish(HASH), sizeof want);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(want, sha256.finish(HASH), EMBED_SIZEOF(want));
 }
 
 // The number of the hex digits, with @p change added to it.
-static void number(uint8_t *out, const char *hex, int change)
+static void number(embed_u8 *out, const char *hex, int change)
 {
     from_hex(out, hex);
     int carry = change;
-    for (size_t at = LEN; carry != 0; at--)
+    for (embed_word at = LEN; carry != 0; at--)
     {
         carry += out[at - 1u];
-        out[at - 1u] = (uint8_t)(carry & 0xFF);
+        out[at - 1u] = (embed_u8)(carry & 0xFF);
         carry = (carry - (carry & 0xFF)) / 256;
     }
 }
@@ -150,12 +150,12 @@ static void number(uint8_t *out, const char *hex, int change)
 // RFC 3526 sec 3: "The generator is: 2." RFC 4253 sec 8 has the two numbers of an exchange.
 void test_the_public_number_and_the_shared_secret(void)
 {
-    for (size_t at = 0u; at < sizeof ROWS / sizeof ROWS[0]; at++)
+    for (embed_word at = 0u; at < EMBED_SIZEOF(ROWS) / EMBED_SIZEOF(ROWS[0]); at++)
     {
-        uint8_t secret[LEN];
-        uint8_t peer[LEN];
-        uint8_t out[LEN];
-        const size_t len = from_hex(secret, ROWS[at].secret);
+        embed_u8 secret[LEN];
+        embed_u8 peer[LEN];
+        embed_u8 out[LEN];
+        const embed_word len = from_hex(secret, ROWS[at].secret);
         from_hex(peer, ROWS[at].peer);
         TEST_ASSERT_TRUE(dh_group14.public_key(WORK, secret, len, out));
         same_hash(ROWS[at].public_hash, out);
@@ -169,29 +169,29 @@ void test_the_public_number_and_the_shared_secret(void)
 // violated, then the key exchange fails."
 void test_a_public_number_out_of_its_range_is_refused(void)
 {
-    static const uint8_t secret[IDEMIP_DH_GROUP14_SECRET_MIN] = {0x12u, 0x34u, 0x56u, 0x78u};
-    uint8_t peer[LEN] = {0u};
-    uint8_t out[LEN];
-    TEST_ASSERT_FALSE(dh_group14.shared(WORK, secret, sizeof secret, peer, out));
+    static const embed_u8 secret[IDEMIP_DH_GROUP14_SECRET_MIN] = {0x12u, 0x34u, 0x56u, 0x78u};
+    embed_u8 peer[LEN] = {0u};
+    embed_u8 out[LEN];
+    TEST_ASSERT_FALSE(dh_group14.shared(WORK, secret, EMBED_SIZEOF(secret), peer, out));
     peer[LEN - 1u] = 1u;
-    TEST_ASSERT_FALSE(dh_group14.shared(WORK, secret, sizeof secret, peer, out));
+    TEST_ASSERT_FALSE(dh_group14.shared(WORK, secret, EMBED_SIZEOF(secret), peer, out));
     peer[LEN - 1u] = 2u;
-    TEST_ASSERT_TRUE(dh_group14.shared(WORK, secret, sizeof secret, peer, out));
+    TEST_ASSERT_TRUE(dh_group14.shared(WORK, secret, EMBED_SIZEOF(secret), peer, out));
     for (int change = -1; change <= 1; change++)
     {
         number(peer, PRIME, change);
-        TEST_ASSERT_FALSE(dh_group14.shared(WORK, secret, sizeof secret, peer, out));
+        TEST_ASSERT_FALSE(dh_group14.shared(WORK, secret, EMBED_SIZEOF(secret), peer, out));
     }
     number(peer, PRIME, -2);
-    TEST_ASSERT_TRUE(dh_group14.shared(WORK, secret, sizeof secret, peer, out));
+    TEST_ASSERT_TRUE(dh_group14.shared(WORK, secret, EMBED_SIZEOF(secret), peer, out));
 }
 
 // RFC 4253 sec 8 has 1 < x < q.
 void test_a_secret_number_out_of_its_range_is_refused(void)
 {
-    uint8_t secret[LEN + 1u] = {0u};
-    uint8_t peer[LEN] = {0u};
-    uint8_t out[LEN];
+    embed_u8 secret[LEN + 1u] = {0u};
+    embed_u8 peer[LEN] = {0u};
+    embed_u8 out[LEN];
     peer[LEN - 1u] = 2u;
     TEST_ASSERT_FALSE(dh_group14.public_key(WORK, secret, 0u, out));
     TEST_ASSERT_FALSE(dh_group14.public_key(WORK, secret, LEN, out));
@@ -214,13 +214,13 @@ void test_a_secret_number_out_of_its_range_is_refused(void)
 // system."
 void test_a_secret_number_with_few_bits_is_refused(void)
 {
-    uint8_t secret[IDEMIP_DH_GROUP14_SECRET_MIN];
-    uint8_t peer[LEN] = {0u};
-    uint8_t out[LEN];
+    embed_u8 secret[IDEMIP_DH_GROUP14_SECRET_MIN];
+    embed_u8 peer[LEN] = {0u};
+    embed_u8 out[LEN];
     peer[LEN - 1u] = 2u;
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = secret, .val = 0x5A, .bytes = sizeof secret);
-    TEST_ASSERT_FALSE(dh_group14.public_key(WORK, secret, sizeof secret - 1u, out));
-    TEST_ASSERT_FALSE(dh_group14.shared(WORK, secret, sizeof secret - 1u, peer, out));
-    TEST_ASSERT_TRUE(dh_group14.public_key(WORK, secret, sizeof secret, out));
-    TEST_ASSERT_TRUE(dh_group14.shared(WORK, secret, sizeof secret, peer, out));
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = secret, .val = 0x5A, .bytes = EMBED_SIZEOF(secret));
+    TEST_ASSERT_FALSE(dh_group14.public_key(WORK, secret, EMBED_SIZEOF(secret) - 1u, out));
+    TEST_ASSERT_FALSE(dh_group14.shared(WORK, secret, EMBED_SIZEOF(secret) - 1u, peer, out));
+    TEST_ASSERT_TRUE(dh_group14.public_key(WORK, secret, EMBED_SIZEOF(secret), out));
+    TEST_ASSERT_TRUE(dh_group14.shared(WORK, secret, EMBED_SIZEOF(secret), peer, out));
 }

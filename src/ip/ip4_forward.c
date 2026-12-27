@@ -60,18 +60,18 @@ EMBED_BEGIN_DECLS
 // The context: the mark, and the sec 5.3.5.2 and sec 5.3.7 switches.
 typedef struct
 {
-    uint32_t ready;
-    uint8_t policy;
+    embed_u32 ready;
+    embed_u8 policy;
 } Ip4ForwardCtx;
 
 // Where this unit's context sits, as a compile-time fact: on the alignment, and inside what
 // holds it. common.h's IDEMIP_ASSERT_REGION states both.
-IDEMIP_ASSERT_REGION(IDEMIP_IP4_FORWARD_OFF_CTX, sizeof(Ip4ForwardCtx), IDEMIP_IP4_FORWARD_BORROW,
+IDEMIP_ASSERT_REGION(IDEMIP_IP4_FORWARD_OFF_CTX, EMBED_SIZEOF(Ip4ForwardCtx), IDEMIP_IP4_FORWARD_BORROW,
                      "ip4_forward's context");
 
 // The caller's borrow, split: the operand block, then the context. ip4_forward.h publishes the
 // offsets; the assert proves the span covers them before anything runs.
-EMBED_STATIC_ASSERT(IDEMIP_IP4_FORWARD_OFF_CTX + sizeof(Ip4ForwardCtx) <= IDEMIP_IP4_FORWARD_BORROW,
+EMBED_STATIC_ASSERT(IDEMIP_IP4_FORWARD_OFF_CTX + EMBED_SIZEOF(Ip4ForwardCtx) <= IDEMIP_IP4_FORWARD_BORROW,
                     "IDEMIP_IP4_FORWARD_BORROW is short of the operand block and the context - raise "
                     "IDEMIP_IP4_FORWARD_CTX_BYTES in idemip_config.h");
 
@@ -88,7 +88,7 @@ EMBED_STATIC_ASSERT(IDEMIP_IP4_FORWARD_R_OK == 0,
 #define IP4_FORWARD_CTX(w) ((Ip4ForwardCtx *)(void *)((w) + IDEMIP_IP4_FORWARD_OFF_CTX))
 
 // A borrow clear has not run on carries no switches, so every entry but clear refuses it.
-static embed_bool ip4_forward_ready(uint8_t *work)
+static embed_bool ip4_forward_ready(embed_u8 *work)
 {
     return (embed_bool)(IP4_FORWARD_CTX(work)->ready == IP4_FORWARD_READY);
 }
@@ -96,13 +96,13 @@ static embed_bool ip4_forward_ready(uint8_t *work)
 // --- the addresses ---------------------------------------------------------
 
 // RFC 1812 sec 4.2.2.11: Class D, the top four bits 1110.
-static embed_bool ip4_forward_is_multicast(uint32_t a)
+static embed_bool ip4_forward_is_multicast(embed_u32 a)
 {
     return (embed_bool)((a & IP4_FORWARD_CLASS_MASK) == IP4_FORWARD_CLASS_D);
 }
 
 // RFC 1812 sec 4.2.2.11: Class E, the top four bits 1111, which holds the limited broadcast too.
-static embed_bool ip4_forward_is_class_e(uint32_t a)
+static embed_bool ip4_forward_is_class_e(embed_u32 a)
 {
     return (embed_bool)((a & IP4_FORWARD_CLASS_MASK) == IP4_FORWARD_CLASS_E);
 }
@@ -111,9 +111,9 @@ static embed_bool ip4_forward_is_class_e(uint32_t a)
 // 4.2.2.11 or 5.3.7, or is not a unicast address", and the same section adds "a source address on
 // network 0" and "a source address on network 127". sec 4.2.2.11 (c) and (d) make both broadcast
 // forms illegal sources, and (e) the { 127, <any> } loopback which "MUST NOT appear outside a host".
-static embed_bool ip4_forward_src_invalid(uint32_t a)
+static embed_bool ip4_forward_src_invalid(embed_u32 a)
 {
-    uint32_t net = a >> IP4_FORWARD_NET_SHIFT;
+    embed_u32 net = a >> IP4_FORWARD_NET_SHIFT;
     if (net == IP4_FORWARD_NET_ZERO || net == IP4_FORWARD_NET_LOOPBACK)
     {
         return EMBED_TRUE;
@@ -125,9 +125,9 @@ static embed_bool ip4_forward_src_invalid(uint32_t a)
 // destinations in 4.2.3.1, or is a Class E address (except 255.255.255.255)", plus that section's own
 // "a destination address on network 0" and "a destination address on network 127". sec 4.2.3.1 (2)
 // makes 0.0.0.0 the obsolete limited broadcast, which network 0 covers.
-static embed_bool ip4_forward_dst_invalid(uint32_t a)
+static embed_bool ip4_forward_dst_invalid(embed_u32 a)
 {
-    uint32_t net = a >> IP4_FORWARD_NET_SHIFT;
+    embed_u32 net = a >> IP4_FORWARD_NET_SHIFT;
     if (net == IP4_FORWARD_NET_ZERO || net == IP4_FORWARD_NET_LOOPBACK)
     {
         return EMBED_TRUE;
@@ -152,7 +152,7 @@ static embed_bool ip4_forward_dst_invalid(uint32_t a)
 // directed to the router on which the address is applied", and "a packet addressed to { <Network-prefix>, 0 }
 // corresponds to one of the endpoints of such link, it MUST be treated as directed to the router on which the address
 // is applied".
-static embed_bool ip4_forward_dst_is_bcast(const Ip4ForwardArgs *a, uint32_t dst)
+static embed_bool ip4_forward_dst_is_bcast(const Ip4ForwardArgs *a, embed_u32 dst)
 {
     if (a->out_mask == 0u || a->out_mask == IP4_FORWARD_LIMITED_BCAST || a->out_mask == IP4_FORWARD_MASK_31)
     {
@@ -172,7 +172,7 @@ static embed_bool ip4_forward_dst_is_bcast(const Ip4ForwardArgs *a, uint32_t dst
 //
 // RFC 1812 sec 5.3.5.2: "A router MUST classify as network-prefix-directed broadcasts all valid, directed broadcasts
 // destined for a remote network or an attached nonsubnetted network."
-static embed_bool ip4_forward_is_directed_bcast(const Ip4ForwardArgs *a, uint32_t dst)
+static embed_bool ip4_forward_is_directed_bcast(const Ip4ForwardArgs *a, embed_u32 dst)
 {
     if (!a->routed || !a->direct)
     {
@@ -186,7 +186,7 @@ static embed_bool ip4_forward_is_directed_bcast(const Ip4ForwardArgs *a, uint32_
 // routing protocols", and sec 2.7 repeats it "regardless of the TTL in the IPv4 header". RFC 6890
 // Table 5 records 169.254.0.0/16 as "Forwardable | False". "Irrespective of ... configuration" puts
 // this outside the sec 5.3.7 martian switch, which a set_policy can lower.
-static embed_bool ip4_forward_is_link_local(uint32_t a)
+static embed_bool ip4_forward_is_link_local(embed_u32 a)
 {
     return (embed_bool)((a & IP4_FORWARD_LINK_LOCAL_MASK) == IP4_FORWARD_LINK_LOCAL_TAG);
 }
@@ -198,7 +198,7 @@ static embed_bool ip4_forward_is_link_local(uint32_t a)
 // sec 3.1 rewrites RFC 1122 sec 3.2.1.3 (e) to permit the all-ones host part as a source "when the
 // originator is one of the endpoints of a point-to-point link with a 31-bit mask". RFC 2644 sec 3 of a directed
 // broadcast: "It MUST NOT be used as a source address."
-static embed_bool ip4_forward_src_is_bcast(const Ip4ForwardArgs *a, uint32_t src)
+static embed_bool ip4_forward_src_is_bcast(const Ip4ForwardArgs *a, embed_u32 src)
 {
     if (a->in_mask == 0u || a->in_mask == IP4_FORWARD_LIMITED_BCAST || a->in_mask == IP4_FORWARD_MASK_31)
     {
@@ -219,15 +219,15 @@ static embed_bool ip4_forward_src_is_bcast(const Ip4ForwardArgs *a, uint32_t src
 // which is the malformed area rather than an option.
 //
 // RFC 1812 sec 4.2.2.6: "a router MUST implement the End of Option List option and the No Operation option"
-static uint8_t ip4_forward_source_route(const uint8_t *h)
+static embed_u8 ip4_forward_source_route(const embed_u8 *h)
 {
-    const uint8_t *o = idemip_ip4_options(h);
-    size_t n = idemip_ip4_options_len(h);
-    size_t i = 0;
-    uint8_t found = 0;
+    const embed_u8 *o = idemip_ip4_options(h);
+    embed_word n = idemip_ip4_options_len(h);
+    embed_word i = 0;
+    embed_u8 found = 0;
     while (i < n)
     {
-        uint8_t type = o[i];
+        embed_u8 type = o[i];
         if (type == IP4_FORWARD_OPT_EOOL)
         {
             break;
@@ -241,18 +241,18 @@ static uint8_t ip4_forward_source_route(const uint8_t *h)
         {
             break;
         }
-        size_t olen = (size_t)o[i + 1u];
+        embed_word olen = (embed_word)o[i + 1u];
         if (olen < IP4_FORWARD_OPT_MIN_LEN || i + olen > n)
         {
             break;
         }
         if (type == IP4_FORWARD_OPT_LSRR)
         {
-            found = (uint8_t)(found | IP4_FORWARD_SR_LOOSE);
+            found = (embed_u8)(found | IP4_FORWARD_SR_LOOSE);
         }
         if (type == IP4_FORWARD_OPT_SSRR)
         {
-            found = (uint8_t)(found | IP4_FORWARD_SR_STRICT);
+            found = (embed_u8)(found | IP4_FORWARD_SR_STRICT);
         }
         i += olen;
     }
@@ -263,27 +263,27 @@ static uint8_t ip4_forward_source_route(const uint8_t *h)
 
 // RFC 1122 sec 3.2.2 splits RFC 792's types into errors and queries; the errors are Destination
 // Unreachable, Source Quench, Redirect, Time Exceeded and Parameter Problem.
-static embed_bool ip4_forward_is_icmp_error(uint8_t type)
+static embed_bool ip4_forward_is_icmp_error(embed_u8 type)
 {
-    return (embed_bool)(type == (uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE || type == (uint8_t)IDEMIP_ICMP_SOURCE_QUENCH ||
-                        type == (uint8_t)IDEMIP_ICMP_REDIRECT || type == (uint8_t)IDEMIP_ICMP_TIME_EXCEEDED ||
-                        type == (uint8_t)IDEMIP_ICMP_PARAMETER_PROBLEM);
+    return (embed_bool)(type == (embed_u8)IDEMIP_ICMP_DEST_UNREACHABLE || type == (embed_u8)IDEMIP_ICMP_SOURCE_QUENCH ||
+                        type == (embed_u8)IDEMIP_ICMP_REDIRECT || type == (embed_u8)IDEMIP_ICMP_TIME_EXCEEDED ||
+                        type == (embed_u8)IDEMIP_ICMP_PARAMETER_PROBLEM);
 }
 
 // The datagram carries an RFC 792 error message: protocol 1, offset zero so the Type octet is in this
 // fragment, and at least one octet of payload to read it from.
-static embed_bool ip4_forward_carries_icmp_error(const uint8_t *h)
+static embed_bool ip4_forward_carries_icmp_error(const embed_u8 *h)
 {
     // Not measured on the offset: the only caller is ip4_forward_icmp_allowed, which answers sec
     // 4.3.2.7's own clause about "Any fragment of a datagram other then the first fragment" before it
     // asks this. It is written because the Type octet is read out of the payload below, and only
     // fragment zero carries one.
-    if (idemip_ip4_proto(h) != (uint8_t)IDEMIP_IP4_PROTO_ICMP || idemip_ip4_frag_units(h) != 0u) // GCOVR_EXCL_BR_LINE
+    if (idemip_ip4_proto(h) != (embed_u8)IDEMIP_IP4_PROTO_ICMP || idemip_ip4_frag_units(h) != 0u) // GCOVR_EXCL_BR_LINE
     {
         return EMBED_FALSE;
     }
-    size_t hdr = idemip_ip4_hdr_len(h);
-    if ((size_t)idemip_ip4_total_len(h) <= hdr)
+    embed_word hdr = idemip_ip4_hdr_len(h);
+    if ((embed_word)idemip_ip4_total_len(h) <= hdr)
     {
         return EMBED_FALSE;
     }
@@ -293,10 +293,10 @@ static embed_bool ip4_forward_carries_icmp_error(const uint8_t *h)
 // RFC 1812 sec 4.3.2.7, the whole list, whose note reads "THESE RESTRICTIONS TAKE PRECEDENCE OVER ANY
 // REQUIREMENT ELSEWHERE IN THIS DOCUMENT FOR SENDING ICMP ERROR MESSAGES". The header validation
 // bullet is answered by the caller of this helper, which only runs on a header sec 5.2.2 passed.
-static embed_bool ip4_forward_icmp_allowed(const uint8_t *h, const Ip4ForwardArgs *a)
+static embed_bool ip4_forward_icmp_allowed(const embed_u8 *h, const Ip4ForwardArgs *a)
 {
-    uint32_t src = idemip_ip4_src(h);
-    uint32_t dst = idemip_ip4_dst(h);
+    embed_u32 src = idemip_ip4_src(h);
+    embed_u32 dst = idemip_ip4_dst(h);
     if (a->ll_broadcast || a->ll_multicast)
     {
         return EMBED_FALSE; // "A packet sent as a Link Layer broadcast or multicast"
@@ -348,7 +348,7 @@ static void ip4_forward_drop(Ip4ForwardIo *io, IdemIpIp4ForwardReason reason)
 }
 
 // A discard with a message owed, subject to the sec 4.3.2.7 list.
-static void ip4_forward_drop_icmp(Ip4ForwardIo *io, IdemIpIp4ForwardReason reason, uint8_t type, uint8_t code,
+static void ip4_forward_drop_icmp(Ip4ForwardIo *io, IdemIpIp4ForwardReason reason, embed_u8 type, embed_u8 code,
                                   embed_bool allowed)
 {
     ip4_forward_drop(io, reason);
@@ -364,24 +364,24 @@ static void ip4_forward_drop_icmp(Ip4ForwardIo *io, IdemIpIp4ForwardReason reaso
 
 // The context, zeroed, then the mark and the switch that RFC 1812 sec 5.3.7 has on by default, the address checks. RFC
 // 2644 sec 3 has the directed broadcast off by default. The operand block is the caller's and stays as it is.
-void idemip_ip4_forward_clear(uint8_t *work)
+void idemip_ip4_forward_clear(embed_u8 *work)
 {
     if (!work)
     {
         return; // no borrow, so nowhere to report
     }
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work + IDEMIP_IP4_FORWARD_OFF_CTX, .val = 0,
-               .bytes = (size_t)IDEMIP_IP4_FORWARD_BORROW - IDEMIP_IP4_FORWARD_OFF_CTX);
+               .bytes = (embed_word)IDEMIP_IP4_FORWARD_BORROW - IDEMIP_IP4_FORWARD_OFF_CTX);
     Ip4ForwardCtx *ctx = IP4_FORWARD_CTX(work);
     ctx->ready = IP4_FORWARD_READY;
-    ctx->policy = (uint8_t)IDEMIP_IP4_FORWARD_P_MARTIAN;
+    ctx->policy = (embed_u8)IDEMIP_IP4_FORWARD_P_MARTIAN;
     IP4_FORWARD_IO(work)->policy = ctx->policy;
     IP4_FORWARD_IO(work)->status = IDEMIP_OK;
 }
 
 // The switches raised, then the switches lowered. A bit outside IDEMIP_IP4_FORWARD_P_MASK is ERR: it
 // names no switch, so no later call gives it one.
-void idemip_ip4_forward_set_policy(uint8_t *work)
+void idemip_ip4_forward_set_policy(embed_u8 *work)
 {
     if (!work)
     {
@@ -393,12 +393,12 @@ void idemip_ip4_forward_set_policy(uint8_t *work)
     {
         return;
     }
-    if (((io->policy_args.set | io->policy_args.clear) & (uint8_t)~IDEMIP_IP4_FORWARD_P_MASK) != 0u)
+    if (((io->policy_args.set | io->policy_args.clear) & (embed_u8)~IDEMIP_IP4_FORWARD_P_MASK) != 0u)
     {
         return;
     }
     Ip4ForwardCtx *ctx = IP4_FORWARD_CTX(work);
-    ctx->policy = (uint8_t)((ctx->policy | io->policy_args.set) & (uint8_t)~io->policy_args.clear);
+    ctx->policy = (embed_u8)((ctx->policy | io->policy_args.set) & (embed_u8)~io->policy_args.clear);
     io->policy = ctx->policy;
     io->status = IDEMIP_OK;
 }
@@ -467,7 +467,7 @@ void idemip_ip4_forward_set_policy(uint8_t *work)
 // they have a multicast destination address."
 // RFC 3927 sec 7: "A router which receives a packet with an IPv4 Link-Local source or destination address MUST NOT
 // forward the packet."
-void idemip_ip4_forward_decide(uint8_t *work)
+void idemip_ip4_forward_decide(embed_u8 *work)
 {
     if (!work)
     {
@@ -482,12 +482,12 @@ void idemip_ip4_forward_decide(uint8_t *work)
     }
     io->policy = IP4_FORWARD_CTX(work)->policy;
     const Ip4ForwardArgs *a = &io->fwd_args;
-    const uint8_t *h = a->hdr;
-    if (h == NULL || a->in_netif >= (uint8_t)IDEMIP_NETIF_COUNT)
+    const embed_u8 *h = a->hdr;
+    if (h == EMBED_NULL || a->in_netif >= (embed_u8)IDEMIP_NETIF_COUNT)
     {
         return;
     }
-    if (a->routed && (a->out_netif >= (uint8_t)IDEMIP_NETIF_COUNT || a->out_mtu < IDEMIP_IP4_MIN_FORWARD_MTU))
+    if (a->routed && (a->out_netif >= (embed_u8)IDEMIP_NETIF_COUNT || a->out_mtu < IDEMIP_IP4_MIN_FORWARD_MTU))
     {
         return;
     }
@@ -501,11 +501,11 @@ void idemip_ip4_forward_decide(uint8_t *work)
         return;
     }
 
-    uint32_t src = idemip_ip4_src(h);
-    uint32_t dst = idemip_ip4_dst(h);
+    embed_u32 src = idemip_ip4_src(h);
+    embed_u32 dst = idemip_ip4_dst(h);
     embed_bool directed = ip4_forward_is_directed_bcast(a, dst);
     embed_bool icmp_ok = ip4_forward_icmp_allowed(h, a);
-    uint8_t policy = io->policy;
+    embed_u8 policy = io->policy;
 
     // sec 5.3.4: "A router MUST NOT forward any packet that the router received as a Link Layer
     // broadcast, unless it is directed to an IP Multicast address", and the same for a link-layer
@@ -536,7 +536,7 @@ void idemip_ip4_forward_decide(uint8_t *work)
     }
 
     // sec 5.3.7, under the switch that section requires to default on.
-    if ((policy & (uint8_t)IDEMIP_IP4_FORWARD_P_MARTIAN) != 0u)
+    if ((policy & (embed_u8)IDEMIP_IP4_FORWARD_P_MARTIAN) != 0u)
     {
         if (ip4_forward_src_invalid(src))
         {
@@ -569,7 +569,7 @@ void idemip_ip4_forward_decide(uint8_t *work)
 
     // RFC 2644 sec 3: the option to forward a network-prefix-directed broadcast is the switch, and it is off until the
     // caller raises it.
-    if (directed && (policy & (uint8_t)IDEMIP_IP4_FORWARD_P_DIRECTED) == 0u)
+    if (directed && (policy & (embed_u8)IDEMIP_IP4_FORWARD_P_DIRECTED) == 0u)
     {
         ip4_forward_drop(io, IDEMIP_IP4_FORWARD_R_DIRECTED);
         return;
@@ -579,12 +579,12 @@ void idemip_ip4_forward_decide(uint8_t *work)
     // carrying a strict source route option is discarded, and the router "SHOULD respond with an ICMP
     // Parameter Problem error with the pointer pointing at the offending packet's IP destination
     // address".
-    uint8_t source_route = ip4_forward_source_route(h);
+    embed_u8 source_route = ip4_forward_source_route(h);
     if ((source_route & IP4_FORWARD_SR_STRICT) != 0u && !a->source_routed)
     {
-        ip4_forward_drop_icmp(io, IDEMIP_IP4_FORWARD_R_STRICT, (uint8_t)IDEMIP_ICMP_PARAMETER_PROBLEM,
-                              (uint8_t)IDEMIP_ICMP_PP_POINTER, icmp_ok);
-        io->icmp_ptr = (uint8_t)IDEMIP_IP4_OFF_DST;
+        ip4_forward_drop_icmp(io, IDEMIP_IP4_FORWARD_R_STRICT, (embed_u8)IDEMIP_ICMP_PARAMETER_PROBLEM,
+                              (embed_u8)IDEMIP_ICMP_PP_POINTER, icmp_ok);
+        io->icmp_ptr = (embed_u8)IDEMIP_IP4_OFF_DST;
         return;
     }
 
@@ -593,8 +593,8 @@ void idemip_ip4_forward_decide(uint8_t *work)
     // gateways, so it fails only where there is no route.
     if (a->source_routed && (!a->routed || ((source_route & IP4_FORWARD_SR_STRICT) != 0u && !a->direct)))
     {
-        ip4_forward_drop_icmp(io, IDEMIP_IP4_FORWARD_R_ROUTE_FAILED, (uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE,
-                              (uint8_t)IDEMIP_ICMP_DU_SRC_ROUTE_FAILED, icmp_ok);
+        ip4_forward_drop_icmp(io, IDEMIP_IP4_FORWARD_R_ROUTE_FAILED, (embed_u8)IDEMIP_ICMP_DEST_UNREACHABLE,
+                              (embed_u8)IDEMIP_ICMP_DU_SRC_ROUTE_FAILED, icmp_ok);
         return;
     }
 
@@ -610,14 +610,14 @@ void idemip_ip4_forward_decide(uint8_t *work)
         // that the router is attempting to route, then the router MUST generate a Destination
         // Unreachable, Code 11 (Network Unreachable for TOS) ICMP message", and Code 12 when the
         // destination is "on a network that is directly connected to the router".
-        uint8_t code = (uint8_t)IDEMIP_ICMP_DU_NET;
+        embed_u8 code = (embed_u8)IDEMIP_ICMP_DU_NET;
         IdemIpIp4ForwardReason why = IDEMIP_IP4_FORWARD_R_NO_ROUTE;
         if (a->tos_blocked)
         {
-            code = a->direct ? (uint8_t)IDEMIP_ICMP_DU_HOST_TOS : (uint8_t)IDEMIP_ICMP_DU_NET_TOS;
+            code = a->direct ? (embed_u8)IDEMIP_ICMP_DU_HOST_TOS : (embed_u8)IDEMIP_ICMP_DU_NET_TOS;
             why = IDEMIP_IP4_FORWARD_R_NO_ROUTE_TOS;
         }
-        ip4_forward_drop_icmp(io, why, (uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE, code, icmp_ok);
+        ip4_forward_drop_icmp(io, why, (embed_u8)IDEMIP_ICMP_DEST_UNREACHABLE, code, icmp_ok);
         return;
     }
 
@@ -628,14 +628,14 @@ void idemip_ip4_forward_decide(uint8_t *work)
     // discard. The same section's "If it holds a packet for more than one second, it MAY decrement the
     // TTL by one for each second" is a MAY this unit does not take: one hop is one decrement. RFC 792: "If the gateway
     // processing a datagram finds the time to live field ... is zero it must discard the datagram."
-    uint8_t ttl = idemip_ip4_ttl(h);
+    embed_u8 ttl = idemip_ip4_ttl(h);
     if (ttl <= 1u)
     {
-        ip4_forward_drop_icmp(io, IDEMIP_IP4_FORWARD_R_TTL, (uint8_t)IDEMIP_ICMP_TIME_EXCEEDED,
-                              (uint8_t)IDEMIP_ICMP_TE_TTL, icmp_ok);
+        ip4_forward_drop_icmp(io, IDEMIP_IP4_FORWARD_R_TTL, (embed_u8)IDEMIP_ICMP_TIME_EXCEEDED,
+                              (embed_u8)IDEMIP_ICMP_TE_TTL, icmp_ok);
         return;
     }
-    io->ttl = (uint8_t)(ttl - 1u);
+    io->ttl = (embed_u8)(ttl - 1u);
 
     // RFC 1812 sec 5.2.1.2 step (9): "The forwarder performs any necessary IP fragmentation". RFC 791 sec 3.1
     // Don't Fragment: "If the Don't Fragment flag (DF) bit is set, then internet fragmentation of this
@@ -644,14 +644,14 @@ void idemip_ip4_forward_decide(uint8_t *work)
     // Unreachable Code 4 carrying "the MTU of that next-hop network". RFC 792: "Another case is when a datagram must be
     // fragmented to be forwarded by a gateway yet the Don't Fragment flag is on. In this case the gateway must discard
     // the datagram and may return a destination unreachable message."
-    if ((size_t)idemip_ip4_total_len(h) + a->grown > (size_t)a->out_mtu)
+    if ((embed_word)idemip_ip4_total_len(h) + a->grown > (embed_word)a->out_mtu)
     {
         if (idemip_ip4_df(h))
         {
-            ip4_forward_drop_icmp(io, IDEMIP_IP4_FORWARD_R_DF, (uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE,
-                                  (uint8_t)IDEMIP_ICMP_DU_FRAG_NEEDED, icmp_ok);
+            ip4_forward_drop_icmp(io, IDEMIP_IP4_FORWARD_R_DF, (embed_u8)IDEMIP_ICMP_DEST_UNREACHABLE,
+                                  (embed_u8)IDEMIP_ICMP_DU_FRAG_NEEDED, icmp_ok);
             // Explicit cast narrows a difference. The MTU is 68 at least, and an option has 40 octets at most
-            io->mtu = (uint16_t)(a->out_mtu - a->grown);
+            io->mtu = (embed_u16)(a->out_mtu - a->grown);
             return;
         }
         io->fragment = EMBED_TRUE;

@@ -60,9 +60,9 @@ static const TreeHash LMS_HASHES[LMS_GROUPS] = {
 // A type of LM-OTS: w, the count p of the chains, and the shift ls of the checksum.
 typedef struct
 {
-    uint16_t chains;
-    uint8_t bits;
-    uint8_t shift;
+    embed_u16 chains;
+    embed_u8 bits;
+    embed_u8 shift;
 } LmsOnce;
 
 // RFC 8554 sec 4.1 Table 1 for 32 octets, and RFC 9858 sec 2 for 24 octets.
@@ -80,34 +80,34 @@ EMBED_STATIC_ASSERT(200u <= (8u * 26u) && (101u * 2u) <= (8u * 26u) && (51u * 4u
 // The working set. No array here has automatic storage duration, so all of it is the caller's.
 typedef struct
 {
-    uint32_t hash[IDEMIP_TREE_HASH_WORK_BYTES / 4u];   ///< a hash with one or two values
-    uint32_t list[IDEMIP_TREE_HASH_WORK_BYTES / 4u];   ///< the hash with the end of each chain
-    uint8_t step[LMS_AT_VALUE + IDEMIP_TREE_HASH_MAX]; ///< the input of a hash
-    uint8_t digest[IDEMIP_TREE_HASH_MAX + 2u];         ///< the digest of the message, and its checksum
-    uint8_t node[IDEMIP_TREE_HASH_MAX];                ///< the node on the way up the tree
-    uint8_t spare[7];                                  ///< makes the size a multiple of 8
+    embed_u32 hash[IDEMIP_TREE_HASH_WORK_BYTES / 4u];   ///< a hash with one or two values
+    embed_u32 list[IDEMIP_TREE_HASH_WORK_BYTES / 4u];   ///< the hash with the end of each chain
+    embed_u8 step[LMS_AT_VALUE + IDEMIP_TREE_HASH_MAX]; ///< the input of a hash
+    embed_u8 digest[IDEMIP_TREE_HASH_MAX + 2u];         ///< the digest of the message, and its checksum
+    embed_u8 node[IDEMIP_TREE_HASH_MAX];                ///< the node on the way up the tree
+    embed_u8 spare[7];                                  ///< makes the size a multiple of 8
 } LmsWork;
-EMBED_STATIC_ASSERT(sizeof(LmsWork) == IDEMIP_LMS_WORK_BYTES,
+EMBED_STATIC_ASSERT(EMBED_SIZEOF(LmsWork) == IDEMIP_LMS_WORK_BYTES,
                     "IDEMIP_LMS_WORK_BYTES must span the hashes, the input of a step, the digest and the node");
 
 #define LMS_WORK(w) ((LmsWork *)(void *)(w))
-#define LMS_OCTETS(words) ((uint8_t *)(void *)(words))
+#define LMS_OCTETS(words) ((embed_u8 *)(void *)(words))
 
 // One public key, read from its octets.
 typedef struct
 {
     const TreeHash *hash;
     const LmsOnce *once;
-    const uint8_t *name;  ///< I
-    const uint8_t *root;  ///< T[1]
-    uint32_t tree_type;   ///< the type of LMS
-    uint32_t once_type;   ///< the type of LM-OTS
-    size_t once_len;      ///< the octets of an LM-OTS signature
-    size_t signature_len; ///< the octets of an LMS signature
-    uint32_t height;      ///< h: the height of the tree
+    const embed_u8 *name;     ///< I
+    const embed_u8 *root;     ///< T[1]
+    embed_u32 tree_type;      ///< the type of LMS
+    embed_u32 once_type;      ///< the type of LM-OTS
+    embed_word once_len;      ///< the octets of an LM-OTS signature
+    embed_word signature_len; ///< the octets of an LMS signature
+    embed_u32 height;         ///< h: the height of the tree
 } LmsKey;
 
-static void lms_copy(uint8_t *out, const uint8_t *in, size_t len)
+static void lms_copy(embed_u8 *out, const embed_u8 *in, embed_word len)
 {
     EMBED_CALL(proxim.read, ProximusCfg, .dst = out, .at = in, .size = len);
 }
@@ -123,26 +123,26 @@ static void lms_copy(uint8_t *out, const uint8_t *in, size_t len)
 //
 // NIST SP 800-208 sec 8.2: "the cryptographic module shall support at least one LMS parameter set from Section 4 that
 // uses the same hash function as the LM-OTS parameter set."
-static embed_bool lms_key(const uint8_t *key, size_t len, LmsKey *out)
+static embed_bool lms_key(const embed_u8 *key, embed_word len, LmsKey *out)
 {
     if (len < 8u)
     {
         return EMBED_FALSE;
     }
     // Explicit cast narrows the read to its width.
-    out->tree_type = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = key, .width = MMGR_ENDIAN_32);
+    out->tree_type = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = key, .width = MMGR_ENDIAN_32);
     // Explicit cast narrows the read to its width.
-    out->once_type = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = key + 4u, .width = MMGR_ENDIAN_32);
+    out->once_type = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = key + 4u, .width = MMGR_ENDIAN_32);
     // A type below the first one wraps, and is then above the last one.
-    const uint32_t tree = out->tree_type - LMS_TREE_FIRST;
-    const uint32_t once = out->once_type - LMS_OTS_FIRST;
+    const embed_u32 tree = out->tree_type - LMS_TREE_FIRST;
+    const embed_u32 once = out->once_type - LMS_OTS_FIRST;
     if (tree >= (LMS_GROUPS * LMS_TREE_TYPES) || once >= (LMS_GROUPS * LMS_OTS_TYPES) ||
         (tree / LMS_TREE_TYPES) != (once / LMS_OTS_TYPES))
     {
         return EMBED_FALSE;
     }
     out->hash = &LMS_HASHES[tree / LMS_TREE_TYPES];
-    const size_t size = out->hash->len;
+    const embed_word size = out->hash->len;
     if (len != (8u + LMS_NAME_LEN + size))
     {
         return EMBED_FALSE;
@@ -151,13 +151,15 @@ static embed_bool lms_key(const uint8_t *key, size_t len, LmsKey *out)
     out->height = 5u * ((tree % LMS_TREE_TYPES) + 1u);
     out->name = key + 8u;
     out->root = key + 8u + LMS_NAME_LEN;
-    out->once_len = 4u + (size * ((size_t)out->once->chains + 1u));
-    out->signature_len = 8u + out->once_len + (size * out->height);
+    // Explicit cast narrows a length: 32 octets for each of 266 values at most.
+    out->once_len = (embed_word)(4u + (size * ((embed_word)out->once->chains + 1u)));
+    // Explicit cast narrows a length of 9324 octets at most.
+    out->signature_len = (embed_word)(8u + out->once_len + (size * out->height));
     return EMBED_TRUE;
 }
 
 // Start a hash with I, a number of 4 octets and a number of 2 octets.
-static void lms_begin(LmsWork *set, const LmsKey *key, uint8_t *hash, uint32_t number, uint32_t domain)
+static void lms_begin(LmsWork *set, const LmsKey *key, embed_u8 *hash, embed_u32 number, embed_u32 domain)
 {
     lms_copy(set->step, key->name, LMS_NAME_LEN);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = set->step + LMS_AT_NUMBER, .val = number,
@@ -169,7 +171,7 @@ static void lms_begin(LmsWork *set, const LmsKey *key, uint8_t *hash, uint32_t n
 }
 
 // The power of two that a digit of @p bits bits is: 0 for 1, 1 for 2, 2 for 4 and 3 for 8.
-static uint32_t lms_power(uint32_t bits)
+static embed_u32 lms_power(embed_u32 bits)
 {
     return (bits >> 1) - (bits >> 3);
 }
@@ -180,30 +182,31 @@ static uint32_t lms_power(uint32_t bits)
 // attempt to compute that value MUST raise an error." The two asserts below the types stop such a build.
 //
 // A digit has 1, 2, 4 or 8 bits. Thus each one is in one octet, and the digits of an octet are 2 to the power @c each.
-static uint32_t lms_digit(const uint8_t *digest, uint32_t index, uint32_t bits)
+static embed_u32 lms_digit(const embed_u8 *digest, embed_u32 index, embed_u32 bits)
 {
-    const uint32_t each = 3u - lms_power(bits);
-    const uint32_t last = (1u << each) - 1u;
-    const uint32_t down = bits * (last - (index & last));
-    return ((uint32_t)digest[index >> each] >> down) & ((1u << bits) - 1u);
+    const embed_u32 each = 3u - lms_power(bits);
+    const embed_u32 last = (1u << each) - 1u;
+    const embed_u32 down = bits * (last - (index & last));
+    return ((embed_u32)digest[index >> each] >> down) & ((1u << bits) - 1u);
 }
 
 // Hash the message, and write the checksum of the digits behind the digest.
 //
 // RFC 8554 sec 4.4 Algorithm 2.
-static void lms_digest(LmsWork *set, const LmsKey *key, uint32_t leaf, const uint8_t *message, size_t len,
-                       const uint8_t *random)
+static void lms_digest(LmsWork *set, const LmsKey *key, embed_u32 leaf, const embed_u8 *message, embed_word len,
+                       const embed_u8 *random)
 {
-    uint8_t *const hash = LMS_OCTETS(set->hash);
-    const uint32_t size = key->hash->len;
+    embed_u8 *const hash = LMS_OCTETS(set->hash);
+    const embed_u32 size = key->hash->len;
     lms_begin(set, key, hash, leaf, LMS_MESSAGE);
-    idemip_tree_hash_take(hash, key->hash, random, size);
+    // Explicit cast narrows the octets of a hash value, 32 at most.
+    idemip_tree_hash_take(hash, key->hash, random, (embed_word)size);
     idemip_tree_hash_take(hash, key->hash, message, len);
     idemip_tree_hash_end(hash, key->hash, set->digest);
-    const uint32_t bits = key->once->bits;
-    const uint32_t last = (1u << bits) - 1u;
-    uint32_t sum = 0u;
-    for (uint32_t index = 0u; index < ((8u * size) >> lms_power(bits)); index++)
+    const embed_u32 bits = key->once->bits;
+    const embed_u32 last = (1u << bits) - 1u;
+    embed_u32 sum = 0u;
+    for (embed_u32 index = 0u; index < ((8u * size) >> lms_power(bits)); index++)
     {
         sum += last - lms_digit(set->digest, index, bits);
     }
@@ -217,32 +220,35 @@ static void lms_digest(LmsWork *set, const LmsKey *key, uint32_t leaf, const uin
 //
 // NIST SP 800-208 sec 8.2: "Cryptographic modules that implement LMS signature verification shall support at least one
 // of the LM-OTS parameter sets in Section 4."
-static void lms_once(LmsWork *set, const LmsKey *key, uint32_t leaf, const uint8_t *message, size_t len,
-                     const uint8_t *signature)
+static void lms_once(LmsWork *set, const LmsKey *key, embed_u32 leaf, const embed_u8 *message, embed_word len,
+                     const embed_u8 *signature)
 {
-    uint8_t *const list = LMS_OCTETS(set->list);
-    uint8_t *const hash = LMS_OCTETS(set->hash);
-    uint8_t *const value = set->step + LMS_AT_VALUE;
-    const uint32_t size = key->hash->len;
-    const uint32_t last = (1u << key->once->bits) - 1u;
+    embed_u8 *const list = LMS_OCTETS(set->list);
+    embed_u8 *const hash = LMS_OCTETS(set->hash);
+    embed_u8 *const value = set->step + LMS_AT_VALUE;
+    const embed_u32 size = key->hash->len;
+    const embed_u32 last = (1u << key->once->bits) - 1u;
     lms_digest(set, key, leaf, message, len, signature + 4u);
     lms_begin(set, key, list, leaf, LMS_PUBLIC);
-    const uint8_t *chain = signature + 4u + size;
-    for (uint32_t index = 0u; index < key->once->chains; index++)
+    const embed_u8 *chain = signature + 4u + size;
+    for (embed_u32 index = 0u; index < key->once->chains; index++)
     {
         // The step has I and the leaf in front. The number of the chain has the place of the domain.
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = set->step + LMS_AT_DOMAIN, .val = index,
                    .width = MMGR_ENDIAN_16);
-        lms_copy(value, chain, size);
-        for (uint32_t at = lms_digit(set->digest, index, key->once->bits); at < last; at++)
+        // Explicit cast narrows the octets of a hash value, 32 at most.
+        lms_copy(value, chain, (embed_word)size);
+        for (embed_u32 at = lms_digit(set->digest, index, key->once->bits); at < last; at++)
         {
             // Explicit cast narrows a step of 254 at most.
-            set->step[LMS_AT_STEP] = (uint8_t)at;
+            set->step[LMS_AT_STEP] = (embed_u8)at;
             idemip_tree_hash_begin(hash, key->hash);
-            idemip_tree_hash_take(hash, key->hash, set->step, LMS_AT_VALUE + size);
+            // Explicit cast narrows the octets of a hash value, 32 at most.
+            idemip_tree_hash_take(hash, key->hash, set->step, (embed_word)(LMS_AT_VALUE + size));
             idemip_tree_hash_end(hash, key->hash, value);
         }
-        idemip_tree_hash_take(list, key->hash, value, size);
+        // Explicit cast narrows the octets of a hash value, 32 at most.
+        idemip_tree_hash_take(list, key->hash, value, (embed_word)size);
         chain += size;
     }
     idemip_tree_hash_end(list, key->hash, set->node);
@@ -256,49 +262,54 @@ static void lms_once(LmsWork *set, const LmsKey *key, uint32_t leaf, const uint8
 // unknown type, or a type that does not correspond to the type within the public key, MUST return INVALID."
 //
 // NIST SP 800-208 sec 4: "each LM-OTS key in the system shall use the same parameter set".
-static embed_bool lms_check(LmsWork *set, const LmsKey *key, const uint8_t *message, size_t message_len,
-                            const uint8_t *signature, size_t len)
+static embed_bool lms_check(LmsWork *set, const LmsKey *key, const embed_u8 *message, embed_word message_len,
+                            const embed_u8 *signature, embed_word len)
 {
     // Explicit cast narrows the read to its width.
     if (len != key->signature_len ||
-        (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = signature + 4u, .width = MMGR_ENDIAN_32) !=
+        (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = signature + 4u, .width = MMGR_ENDIAN_32) !=
             key->once_type ||
-        (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = signature + 4u + key->once_len,
-                             .width = MMGR_ENDIAN_32) != key->tree_type)
+        (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = signature + 4u + key->once_len,
+                              .width = MMGR_ENDIAN_32) != key->tree_type)
     {
         return EMBED_FALSE;
     }
     // Explicit cast narrows the read to its width.
-    const uint32_t leaf =
-        (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = signature, .width = MMGR_ENDIAN_32);
+    const embed_u32 leaf =
+        (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = signature, .width = MMGR_ENDIAN_32);
     if ((leaf >> key->height) != 0u)
     {
         return EMBED_FALSE;
     }
     lms_once(set, key, leaf, message, message_len, signature + 4u);
-    uint8_t *const hash = LMS_OCTETS(set->hash);
-    const uint32_t size = key->hash->len;
-    uint32_t number = (1u << key->height) + leaf;
+    embed_u8 *const hash = LMS_OCTETS(set->hash);
+    const embed_u32 size = key->hash->len;
+    embed_u32 number = (1u << key->height) + leaf;
     lms_begin(set, key, hash, number, LMS_LEAF);
-    idemip_tree_hash_take(hash, key->hash, set->node, size);
+    // Explicit cast narrows the octets of a hash value, 32 at most.
+    idemip_tree_hash_take(hash, key->hash, set->node, (embed_word)size);
     idemip_tree_hash_end(hash, key->hash, set->node);
-    const uint8_t *path = signature + 8u + key->once_len;
-    for (uint32_t level = 0u; level < key->height; level++)
+    const embed_u8 *path = signature + 8u + key->once_len;
+    for (embed_u32 level = 0u; level < key->height; level++)
     {
         // A node with an odd number is the right one of its pair.
         const embed_bool right = (embed_bool)((number & 1u) != 0u);
         number >>= 1;
         lms_begin(set, key, hash, number, LMS_NODE);
-        idemip_tree_hash_take(hash, key->hash, right ? path : set->node, size);
-        idemip_tree_hash_take(hash, key->hash, right ? set->node : path, size);
+        // Explicit cast narrows the octets of a hash value, 32 at most.
+        idemip_tree_hash_take(hash, key->hash, right ? path : set->node, (embed_word)size);
+        // Explicit cast narrows the octets of a hash value, 32 at most.
+        idemip_tree_hash_take(hash, key->hash, right ? set->node : path, (embed_word)size);
         idemip_tree_hash_end(hash, key->hash, set->node);
         path += size;
     }
-    return (embed_bool)(EMBED_CALL(memor.cmp, MemoriaCfg, .src = set->node, .other = key->root, .bytes = size) == 0);
+    // Explicit cast narrows the octets of a hash value, 32 at most.
+    return (embed_bool)(EMBED_CALL(memor.cmp, MemoriaCfg, .src = set->node, .other = key->root,
+                                   .bytes = (embed_word)size) == 0);
 }
 
-embed_bool idemip_lms_verify(uint8_t *work, const uint8_t *key, size_t key_len, const uint8_t *message,
-                             size_t message_len, const uint8_t *signature, size_t signature_len)
+embed_bool idemip_lms_verify(embed_u8 *work, const embed_u8 *key, embed_word key_len, const embed_u8 *message,
+                             embed_word message_len, const embed_u8 *signature, embed_word signature_len)
 {
     LmsKey own;
     if (!lms_key(key, key_len, &own))
@@ -316,37 +327,41 @@ embed_bool idemip_lms_verify(uint8_t *work, const uint8_t *key, size_t key_len, 
 //
 // NIST SP 800-208 sec 4: "the hash function used for the tree at level 0 shall be used for every LMS tree at every
 // other level."
-embed_bool idemip_lms_verify_hss(uint8_t *work, const uint8_t *key, size_t key_len, const uint8_t *message,
-                                 size_t message_len, const uint8_t *signature, size_t signature_len)
+embed_bool idemip_lms_verify_hss(embed_u8 *work, const embed_u8 *key, embed_word key_len, const embed_u8 *message,
+                                 embed_word message_len, const embed_u8 *signature, embed_word signature_len)
 {
     if (key_len < 4u || signature_len < 4u)
     {
         return EMBED_FALSE;
     }
     // Explicit cast narrows the read to its width.
-    const uint32_t levels = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = key, .width = MMGR_ENDIAN_32);
+    const embed_u32 levels = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = key, .width = MMGR_ENDIAN_32);
     // Explicit cast narrows the read to its width.
-    const uint32_t below =
-        (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = signature, .width = MMGR_ENDIAN_32);
+    const embed_u32 below =
+        (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = signature, .width = MMGR_ENDIAN_32);
     LmsKey own;
+    // Explicit cast narrows the rest of a key, which has its count of levels at least.
     if (levels == 0u || levels > IDEMIP_HSS_LEVELS_MAX || below != (levels - 1u) ||
-        !lms_key(key + 4u, key_len - 4u, &own))
+        !lms_key(key + 4u, (embed_word)(key_len - 4u), &own))
     {
         return EMBED_FALSE;
     }
     const TreeHash *const first = own.hash;
     // The public keys of a tree have one length, because it has one hash function.
-    const size_t next_len = key_len - 4u;
-    const uint8_t *at = signature + 4u;
-    size_t left = signature_len - 4u;
-    for (uint32_t level = 0u; level < below; level++)
+    // Explicit cast narrows the rest of a key, which has its count of levels at least.
+    const embed_word next_len = (embed_word)(key_len - 4u);
+    const embed_u8 *at = signature + 4u;
+    // Explicit cast narrows the rest of a signature, which has its count of keys at least.
+    embed_word left = (embed_word)(signature_len - 4u);
+    for (embed_u32 level = 0u; level < below; level++)
     {
         if (left < own.signature_len || (left - own.signature_len) < next_len)
         {
             return EMBED_FALSE;
         }
-        const uint8_t *const next = at + own.signature_len;
-        left -= own.signature_len + next_len;
+        const embed_u8 *const next = at + own.signature_len;
+        // Explicit cast narrows a rest that the test above holds at the two lengths or more.
+        left = (embed_word)(left - (own.signature_len + next_len));
         if (!lms_check(LMS_WORK(work), &own, next, next_len, at, own.signature_len) || !lms_key(next, next_len, &own) ||
             own.hash != first)
         {

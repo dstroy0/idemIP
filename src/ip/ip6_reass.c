@@ -44,24 +44,24 @@ EMBED_BEGIN_DECLS
 // the reassembled packet's.
 typedef struct
 {
-    uint32_t ident;
-    uint32_t deadline_ms;
-    uint8_t src[IDEMIP_IP6_ADDR_LEN];
-    uint8_t dst[IDEMIP_IP6_ADDR_LEN];
-    uint16_t total_len;
-    uint16_t frag_end; ///< where the M flag zero fragment put the end of the Fragmentable Part
-    uint16_t hdr_len;  ///< octets of the first fragment in front of its Fragment header
-    uint8_t frag_head;
-    uint8_t hole_head;
-    uint8_t frag_count;
-    uint8_t next_hdr;
+    embed_u32 ident;
+    embed_u32 deadline_ms;
+    embed_u8 src[IDEMIP_IP6_ADDR_LEN];
+    embed_u8 dst[IDEMIP_IP6_ADDR_LEN];
+    embed_u16 total_len;
+    embed_u16 frag_end; ///< where the M flag zero fragment put the end of the Fragmentable Part
+    embed_u16 hdr_len;  ///< octets of the first fragment in front of its Fragment header
+    embed_u8 frag_head;
+    embed_u8 hole_head;
+    embed_u8 frag_count;
+    embed_u8 next_hdr;
     embed_bool first_seen; ///< the Fragment Offset zero fragment has arrived
     embed_bool last_seen;  ///< the M flag zero fragment has arrived, so frag_end stands
     embed_bool used;
-    uint8_t state;        ///< IP6_REASS_HOLDING, RECLAIM or ABANDONED
-    uint8_t ecn_bits;     ///< the ECN codepoints of the held fragments, one bit each
+    embed_u8 state;       ///< IP6_REASS_HOLDING, RECLAIM or ABANDONED
+    embed_u8 ecn_bits;    ///< the ECN codepoints of the held fragments, one bit each
     embed_bool timed_out; ///< sec 4.5 owes a Time Exceeded, and reclaim has not reported the first fragment
-    uint8_t pad[8];
+    embed_u8 pad[8];
 } Ip6ReassDatagram;
 
 // One held fragment. The octets stay in the buffer the engine wrote them to, pinned by desc.
@@ -69,13 +69,13 @@ typedef struct
 typedef struct
 {
     union {
-        const uint8_t *data; ///< the fragment data, in the pinned receive buffer
-        uint8_t data_room[8];
+        const embed_u8 *data; ///< the fragment data, in the pinned receive buffer
+        embed_u8 data_room[8];
     };
-    uint16_t desc;
-    uint16_t offset; ///< Fragment Offset, in octets (RFC 8200 sec 4.5)
-    uint16_t len;    ///< octets of fragment data following the Fragment header
-    uint8_t next;
+    embed_u16 desc;
+    embed_u16 offset; ///< Fragment Offset, in octets (RFC 8200 sec 4.5)
+    embed_u16 len;    ///< octets of fragment data following the Fragment header
+    embed_u8 next;
     embed_bool used;
 } Ip6ReassFrag;
 
@@ -84,39 +84,40 @@ typedef struct
 // the entries on the hole descriptor list."
 typedef struct
 {
-    uint16_t first;
-    uint16_t last;
-    uint8_t next;
+    embed_u16 first;
+    embed_u16 last;
+    embed_u8 next;
     embed_bool used;
-    uint8_t pad[2];
+    embed_u8 pad[2];
 } Ip6ReassHole;
 
 // The running context. ready is the mark clear leaves, so a borrow no one cleared is refused.
 typedef struct
 {
-    uint32_t now_ms;
-    uint8_t datagrams;
-    uint8_t frags;
-    uint8_t holes;
+    embed_u32 now_ms;
+    embed_u8 datagrams;
+    embed_u8 frags;
+    embed_u8 holes;
     embed_bool ready;
 } Ip6ReassCtx;
 
 // Where this unit's context sits, as a compile-time fact: on the alignment, and inside what
 // holds it. common.h's IDEMIP_ASSERT_REGION states both.
-IDEMIP_ASSERT_REGION(IDEMIP_IP6_REASS_OFF_CTX, sizeof(Ip6ReassCtx), IDEMIP_IP6_REASS_OFF_END, "ip6_reass's context");
+IDEMIP_ASSERT_REGION(IDEMIP_IP6_REASS_OFF_CTX, EMBED_SIZEOF(Ip6ReassCtx), IDEMIP_IP6_REASS_OFF_END,
+                     "ip6_reass's context");
 
 // An index is (i << SHIFT), so each entry is exactly its width.
-EMBED_STATIC_ASSERT(sizeof(Ip6ReassDatagram) == (1u << IDEMIP_IP6_REASS_DATAGRAM_ENTRY_SHIFT),
+EMBED_STATIC_ASSERT(EMBED_SIZEOF(Ip6ReassDatagram) == (1u << IDEMIP_IP6_REASS_DATAGRAM_ENTRY_SHIFT),
                     "a datagram entry must be 1 << IDEMIP_IP6_REASS_DATAGRAM_ENTRY_SHIFT wide");
-EMBED_STATIC_ASSERT(sizeof(Ip6ReassFrag) == (1u << IDEMIP_IP6_REASS_FRAG_ENTRY_SHIFT),
+EMBED_STATIC_ASSERT(EMBED_SIZEOF(Ip6ReassFrag) == (1u << IDEMIP_IP6_REASS_FRAG_ENTRY_SHIFT),
                     "a fragment entry must be 1 << IDEMIP_IP6_REASS_FRAG_ENTRY_SHIFT wide");
-EMBED_STATIC_ASSERT(sizeof(Ip6ReassHole) == (1u << IDEMIP_IP6_REASS_HOLE_ENTRY_SHIFT),
+EMBED_STATIC_ASSERT(EMBED_SIZEOF(Ip6ReassHole) == (1u << IDEMIP_IP6_REASS_HOLE_ENTRY_SHIFT),
                     "a hole entry must be 1 << IDEMIP_IP6_REASS_HOLE_ENTRY_SHIFT wide (RFC 815 sec 3)");
 // The caller's borrow, split: the operand block, the context, then the three tables. ip6_reass.h
 // publishes the offsets; these two asserts prove the span covers them before anything runs. The first
 // keeps the context inside the region ahead of the datagram table, the second the whole map inside
 // the borrow.
-EMBED_STATIC_ASSERT(IDEMIP_IP6_REASS_OFF_CTX + sizeof(Ip6ReassCtx) <= IDEMIP_IP6_REASS_OFF_DATAGRAMS,
+EMBED_STATIC_ASSERT(IDEMIP_IP6_REASS_OFF_CTX + EMBED_SIZEOF(Ip6ReassCtx) <= IDEMIP_IP6_REASS_OFF_DATAGRAMS,
                     "IDEMIP_IP6_REASS_CTX_BYTES is short of the operand block and the context - raise it in "
                     "idemip_config.h");
 EMBED_STATIC_ASSERT(IDEMIP_IP6_REASS_OFF_END <= IDEMIP_IP6_REASS_BORROW,
@@ -140,11 +141,13 @@ EMBED_STATIC_ASSERT(IDEMIP_IP6_REASS_HOLES >= IDEMIP_IP6_REASS_DATAGRAMS + IDEMI
 #define IP6_REASS_CTX(w) ((Ip6ReassCtx *)(void *)((w) + IDEMIP_IP6_REASS_OFF_CTX))
 #define IP6_REASS_DATAGRAM_AT(w, i)                                                                                    \
     ((Ip6ReassDatagram *)(void *)((w) + IDEMIP_IP6_REASS_OFF_DATAGRAMS +                                               \
-                                  ((size_t)(i) << IDEMIP_IP6_REASS_DATAGRAM_ENTRY_SHIFT)))
+                                  ((embed_word)(i) << IDEMIP_IP6_REASS_DATAGRAM_ENTRY_SHIFT)))
 #define IP6_REASS_FRAG_AT(w, i)                                                                                        \
-    ((Ip6ReassFrag *)(void *)((w) + IDEMIP_IP6_REASS_OFF_FRAGS + ((size_t)(i) << IDEMIP_IP6_REASS_FRAG_ENTRY_SHIFT)))
+    ((Ip6ReassFrag *)(void *)((w) + IDEMIP_IP6_REASS_OFF_FRAGS +                                                       \
+                              ((embed_word)(i) << IDEMIP_IP6_REASS_FRAG_ENTRY_SHIFT)))
 #define IP6_REASS_HOLE_AT(w, i)                                                                                        \
-    ((Ip6ReassHole *)(void *)((w) + IDEMIP_IP6_REASS_OFF_HOLES + ((size_t)(i) << IDEMIP_IP6_REASS_HOLE_ENTRY_SHIFT)))
+    ((Ip6ReassHole *)(void *)((w) + IDEMIP_IP6_REASS_OFF_HOLES +                                                       \
+                              ((embed_word)(i) << IDEMIP_IP6_REASS_HOLE_ENTRY_SHIFT)))
 
 // Octets the context and the three tables span, which is what clear zeroes.
 #define IP6_REASS_STATE_BYTES (IDEMIP_IP6_REASS_OFF_END - IDEMIP_IP6_REASS_OFF_CTX)
@@ -157,7 +160,7 @@ EMBED_STATIC_ASSERT(IDEMIP_IP6_REASS_HOLES >= IDEMIP_IP6_REASS_DATAGRAMS + IDEMI
 
 // The first free entry of a table, or IDEMIP_IP6_REASS_NONE. The context's count answers a full table
 // without a walk, and otherwise the walk is bounded by the compile-time count.
-static uint8_t ip6_reass_take_datagram(uint8_t *work)
+static embed_u8 ip6_reass_take_datagram(embed_u8 *work)
 {
     if (IP6_REASS_CTX(work)->datagrams >= IDEMIP_IP6_REASS_DATAGRAMS)
     {
@@ -166,12 +169,12 @@ static uint8_t ip6_reass_take_datagram(uint8_t *work)
     // The empty search is written out because a caller must be able to read a table with nothing left
     // in it, and it is not measured: ip6_reass_input answers BUSY at the count before it asks, and the
     // count and the table are the same thing.
-    for (uint8_t i = 0u; i < IDEMIP_IP6_REASS_DATAGRAMS; i++) // GCOVR_EXCL_BR_LINE
+    for (embed_u8 i = 0u; i < IDEMIP_IP6_REASS_DATAGRAMS; i++) // GCOVR_EXCL_BR_LINE
     {
         if (!IP6_REASS_DATAGRAM_AT(work, i)->used)
         {
             EMBED_CALL(memor.set, MemoriaCfg, .dst = IP6_REASS_DATAGRAM_AT(work, i), .val = 0,
-                       .bytes = sizeof(Ip6ReassDatagram));
+                       .bytes = EMBED_SIZEOF(Ip6ReassDatagram));
             IP6_REASS_DATAGRAM_AT(work, i)->used = EMBED_TRUE;
             IP6_REASS_DATAGRAM_AT(work, i)->frag_head = IDEMIP_IP6_REASS_NONE;
             IP6_REASS_DATAGRAM_AT(work, i)->hole_head = IDEMIP_IP6_REASS_NONE;
@@ -182,19 +185,19 @@ static uint8_t ip6_reass_take_datagram(uint8_t *work)
     return IDEMIP_IP6_REASS_NONE; // GCOVR_EXCL_LINE
 }
 
-static uint8_t ip6_reass_take_frag(uint8_t *work)
+static embed_u8 ip6_reass_take_frag(embed_u8 *work)
 {
     if (IP6_REASS_CTX(work)->frags >= IDEMIP_IP6_REASS_FRAGS)
     {
         return IDEMIP_IP6_REASS_NONE;
     }
     // Not measured, for the reason written at the datagram search above.
-    for (uint8_t i = 0u; i < IDEMIP_IP6_REASS_FRAGS; i++) // GCOVR_EXCL_BR_LINE
+    for (embed_u8 i = 0u; i < IDEMIP_IP6_REASS_FRAGS; i++) // GCOVR_EXCL_BR_LINE
     {
         if (!IP6_REASS_FRAG_AT(work, i)->used)
         {
             EMBED_CALL(memor.set, MemoriaCfg, .dst = IP6_REASS_FRAG_AT(work, i), .val = 0,
-                       .bytes = sizeof(Ip6ReassFrag));
+                       .bytes = EMBED_SIZEOF(Ip6ReassFrag));
             IP6_REASS_FRAG_AT(work, i)->used = EMBED_TRUE;
             IP6_REASS_FRAG_AT(work, i)->next = IDEMIP_IP6_REASS_NONE;
             IP6_REASS_CTX(work)->frags++;
@@ -204,7 +207,7 @@ static uint8_t ip6_reass_take_frag(uint8_t *work)
     return IDEMIP_IP6_REASS_NONE; // GCOVR_EXCL_LINE
 }
 
-static uint8_t ip6_reass_take_hole(uint8_t *work)
+static embed_u8 ip6_reass_take_hole(embed_u8 *work)
 {
     // Not measured, for the reason idemip_config.h states beside IDEMIP_IP6_REASS_HOLES: RFC 815 opens
     // a packet with one hole and steps four through six leave at most one more per fragment, so D
@@ -215,12 +218,12 @@ static uint8_t ip6_reass_take_hole(uint8_t *work)
     {
         return IDEMIP_IP6_REASS_NONE; // GCOVR_EXCL_LINE
     }
-    for (uint8_t i = 0u; i < IDEMIP_IP6_REASS_HOLES; i++) // GCOVR_EXCL_BR_LINE
+    for (embed_u8 i = 0u; i < IDEMIP_IP6_REASS_HOLES; i++) // GCOVR_EXCL_BR_LINE
     {
         if (!IP6_REASS_HOLE_AT(work, i)->used)
         {
             EMBED_CALL(memor.set, MemoriaCfg, .dst = IP6_REASS_HOLE_AT(work, i), .val = 0,
-                       .bytes = sizeof(Ip6ReassHole));
+                       .bytes = EMBED_SIZEOF(Ip6ReassHole));
             IP6_REASS_HOLE_AT(work, i)->used = EMBED_TRUE;
             IP6_REASS_HOLE_AT(work, i)->next = IDEMIP_IP6_REASS_NONE;
             IP6_REASS_CTX(work)->holes++;
@@ -232,12 +235,12 @@ static uint8_t ip6_reass_take_hole(uint8_t *work)
 
 // The hole entries of a packet go back to their table. A packet that is done has none, because its fragment entries go
 // to other packets, and the table has one hole for each fragment and one for each packet.
-static void ip6_reass_free_holes(uint8_t *work, Ip6ReassDatagram *dg)
+static void ip6_reass_free_holes(embed_u8 *work, Ip6ReassDatagram *dg)
 {
-    uint8_t i = dg->hole_head;
+    embed_u8 i = dg->hole_head;
     while (i != IDEMIP_IP6_REASS_NONE)
     {
-        const uint8_t next = IP6_REASS_HOLE_AT(work, i)->next;
+        const embed_u8 next = IP6_REASS_HOLE_AT(work, i)->next;
         IP6_REASS_HOLE_AT(work, i)->used = EMBED_FALSE;
         IP6_REASS_CTX(work)->holes--;
         i = next;
@@ -249,7 +252,7 @@ static void ip6_reass_free_holes(uint8_t *work, Ip6ReassDatagram *dg)
 // descriptors back.
 //
 // RFC 8200 sec B: "the entire datagram (and any constituent fragments) must be silently discarded."
-static void ip6_reass_abandon(uint8_t *work, uint8_t d, IdemIpIp6ReassError err)
+static void ip6_reass_abandon(embed_u8 *work, embed_u8 d, IdemIpIp6ReassError err)
 {
     Ip6ReassIo *const io = IP6_REASS_IO(work);
     Ip6ReassDatagram *const dg = IP6_REASS_DATAGRAM_AT(work, d);
@@ -261,11 +264,11 @@ static void ip6_reass_abandon(uint8_t *work, uint8_t d, IdemIpIp6ReassError err)
 }
 
 // The datagram entry goes free. Reclaim has given its fragment entries back by then, or it never had one.
-static void ip6_reass_put_datagram(uint8_t *work, uint8_t d)
+static void ip6_reass_put_datagram(embed_u8 *work, embed_u8 d)
 {
     Ip6ReassDatagram *dg = IP6_REASS_DATAGRAM_AT(work, d);
     ip6_reass_free_holes(work, dg);
-    mmgr_buf_zero(dg, sizeof *dg);
+    mmgr_buf_zero(dg, EMBED_SIZEOF(*dg));
     IP6_REASS_CTX(work)->datagrams--;
 }
 
@@ -273,9 +276,9 @@ static void ip6_reass_put_datagram(uint8_t *work, uint8_t d)
 // Source Address, Destination Address, and Fragment Identification." An abandoned entry still matches
 // its key, because RFC 5722 sec 4 discards "any constituent fragments, including those not yet
 // received", so a later fragment of a poisoned datagram must not open a fresh reassembly.
-static uint8_t ip6_reass_match(uint8_t *work, const uint8_t *src, const uint8_t *dst, uint32_t ident)
+static embed_u8 ip6_reass_match(embed_u8 *work, const embed_u8 *src, const embed_u8 *dst, embed_u32 ident)
 {
-    for (uint8_t i = 0u; i < IDEMIP_IP6_REASS_DATAGRAMS; i++)
+    for (embed_u8 i = 0u; i < IDEMIP_IP6_REASS_DATAGRAMS; i++)
     {
         const Ip6ReassDatagram *dg = IP6_REASS_DATAGRAM_AT(work, i);
         if (dg->used && (dg->state == IP6_REASS_HOLDING || dg->state == IP6_REASS_ABANDONED) && dg->ident == ident &&
@@ -293,13 +296,13 @@ static uint8_t ip6_reass_match(uint8_t *work, const uint8_t *src, const uint8_t 
 // choose to detect this case and drop exact duplicate fragments while keeping the other fragments".
 // A network that duplicates a packet delivers the same fragment twice, so taking that exception is
 // what keeps reassembly working under ordinary duplication.
-static uint8_t ip6_reass_scan(uint8_t *work, uint8_t d, uint16_t offset, uint16_t frag_len, uint8_t *prev_out)
+static embed_u8 ip6_reass_scan(embed_u8 *work, embed_u8 d, embed_u16 offset, embed_u16 frag_len, embed_u8 *prev_out)
 {
     const Ip6ReassDatagram *dg = IP6_REASS_DATAGRAM_AT(work, d);
-    uint32_t first = offset;
-    uint32_t end = (uint32_t)offset + (uint32_t)frag_len;
-    uint8_t prev = IDEMIP_IP6_REASS_NONE;
-    uint8_t cur = dg->frag_head;
+    embed_u32 first = offset;
+    embed_u32 end = (embed_u32)offset + (embed_u32)frag_len;
+    embed_u8 prev = IDEMIP_IP6_REASS_NONE;
+    embed_u8 cur = dg->frag_head;
     while (cur != IDEMIP_IP6_REASS_NONE)
     {
         const Ip6ReassFrag *fr = IP6_REASS_FRAG_AT(work, cur);
@@ -307,7 +310,7 @@ static uint8_t ip6_reass_scan(uint8_t *work, uint8_t d, uint16_t offset, uint16_
         {
             return IP6_REASS_SCAN_DUP;
         }
-        if (first < (uint32_t)fr->offset + (uint32_t)fr->len && (uint32_t)fr->offset < end)
+        if (first < (embed_u32)fr->offset + (embed_u32)fr->len && (embed_u32)fr->offset < end)
         {
             return IP6_REASS_SCAN_OVERLAP;
         }
@@ -326,17 +329,17 @@ static uint8_t ip6_reass_scan(uint8_t *work, uint8_t d, uint16_t offset, uint16_
 // it, the second only if "fragment.more fragments is true". The fragment is [first, end), so RFC
 // 815's fragment.last is end - 1 and its two tests read as end <= hole.first and end <= hole.last.
 // Returns false when the second replacement has no free descriptor.
-static embed_bool ip6_reass_carve(uint8_t *work, uint8_t d, uint32_t first, uint32_t end, embed_bool more)
+static embed_bool ip6_reass_carve(embed_u8 *work, embed_u8 d, embed_u32 first, embed_u32 end, embed_bool more)
 {
     Ip6ReassDatagram *dg = IP6_REASS_DATAGRAM_AT(work, d);
-    uint8_t prev = IDEMIP_IP6_REASS_NONE;
-    uint8_t cur = dg->hole_head;
+    embed_u8 prev = IDEMIP_IP6_REASS_NONE;
+    embed_u8 cur = dg->hole_head;
     while (cur != IDEMIP_IP6_REASS_NONE)
     {
         Ip6ReassHole *h = IP6_REASS_HOLE_AT(work, cur);
-        uint8_t next = h->next;
-        uint32_t hole_first = h->first;
-        uint32_t hole_last = h->last;
+        embed_u8 next = h->next;
+        embed_u32 hole_first = h->first;
+        embed_u32 hole_last = h->last;
         if (first > hole_last || end <= hole_first)
         {
             prev = cur; // steps two and three: no reach, so the hole stands
@@ -347,17 +350,17 @@ static embed_bool ip6_reass_carve(uint8_t *work, uint8_t d, uint32_t first, uint
         embed_bool tail = (end <= hole_last && more) ? EMBED_TRUE : EMBED_FALSE; // step six
         if (head)
         {
-            h->first = (uint16_t)hole_first;
-            h->last = (uint16_t)(first - 1u);
+            h->first = (embed_u16)hole_first;
+            h->last = (embed_u16)(first - 1u);
         }
         else if (tail)
         {
-            h->first = (uint16_t)end;
-            h->last = (uint16_t)hole_last;
+            h->first = (embed_u16)end;
+            h->last = (embed_u16)hole_last;
         }
         if (head && tail)
         {
-            uint8_t h2 = ip6_reass_take_hole(work);
+            embed_u8 h2 = ip6_reass_take_hole(work);
             // Not measured, for the reason written at ip6_reass_take_hole: the table is sized for one
             // hole per packet and one more per fragment, and both bounds are enforced before this
             // walk is entered. The arm is here because a walk that hands the list back must not hand
@@ -366,8 +369,8 @@ static embed_bool ip6_reass_carve(uint8_t *work, uint8_t d, uint32_t first, uint
             {
                 return EMBED_FALSE; // GCOVR_EXCL_LINE
             }
-            IP6_REASS_HOLE_AT(work, h2)->first = (uint16_t)end;
-            IP6_REASS_HOLE_AT(work, h2)->last = (uint16_t)hole_last;
+            IP6_REASS_HOLE_AT(work, h2)->first = (embed_u16)end;
+            IP6_REASS_HOLE_AT(work, h2)->last = (embed_u16)hole_last;
             IP6_REASS_HOLE_AT(work, h2)->next = next;
             IP6_REASS_HOLE_AT(work, cur)->next = h2;
             prev = h2;
@@ -398,15 +401,15 @@ static embed_bool ip6_reass_carve(uint8_t *work, uint8_t d, uint32_t first, uint
 // RFC 815 sec 3 step six's reason for testing more fragments: "that hole descriptor which reaches
 // from the last octet of the buffer to infinity can be discarded". The last fragment fixes the end
 // of the Fragmentable Part at end, so no hole survives at or past it and none crosses it.
-static void ip6_reass_trim(uint8_t *work, uint8_t d, uint32_t end)
+static void ip6_reass_trim(embed_u8 *work, embed_u8 d, embed_u32 end)
 {
     Ip6ReassDatagram *dg = IP6_REASS_DATAGRAM_AT(work, d);
-    uint8_t prev = IDEMIP_IP6_REASS_NONE;
-    uint8_t cur = dg->hole_head;
+    embed_u8 prev = IDEMIP_IP6_REASS_NONE;
+    embed_u8 cur = dg->hole_head;
     while (cur != IDEMIP_IP6_REASS_NONE)
     {
         Ip6ReassHole *h = IP6_REASS_HOLE_AT(work, cur);
-        uint8_t next = h->next;
+        embed_u8 next = h->next;
         // A hole left past the reassembled length is the trailing one, and there is only ever the one:
         // every other hole lies between fragments that arrived, so it ends before the last of them.
         // That makes it the head of what is left by the time the trim walks, and the unlink from
@@ -414,7 +417,7 @@ static void ip6_reass_trim(uint8_t *work, uint8_t d, uint32_t end)
         // the end was reached by the last fragment's own carve, which cut it back to the piece in
         // front of the fragment - the last fragment sets no tail. Both are written because the trim
         // reads a list it did not build.
-        if ((uint32_t)h->first >= end)
+        if ((embed_u32)h->first >= end)
         {
             if (prev == IDEMIP_IP6_REASS_NONE) // GCOVR_EXCL_BR_LINE
             {
@@ -429,9 +432,9 @@ static void ip6_reass_trim(uint8_t *work, uint8_t d, uint32_t end)
         }
         else
         {
-            if ((uint32_t)h->last >= end) // GCOVR_EXCL_BR_LINE
+            if ((embed_u32)h->last >= end) // GCOVR_EXCL_BR_LINE
             {
-                h->last = (uint16_t)(end - 1u); // GCOVR_EXCL_LINE
+                h->last = (embed_u16)(end - 1u); // GCOVR_EXCL_LINE
             }
             prev = cur;
         }
@@ -444,19 +447,19 @@ static void ip6_reass_trim(uint8_t *work, uint8_t d, uint32_t end)
 // of the first fragment's Fragment header." The Payload Length is by the formula "PL.orig = PL.first - FL.first - 8 +
 // (8 * FO.last) + FL.last": hdr_len has the first three terms and the fixed header, and frag_end has the last two. RFC
 // 3168 sec 5.3: a router can set CE on any fragment, so the ECN codepoint comes from all of them.
-static void ip6_reass_write(uint8_t *work, const Ip6ReassDatagram *dg)
+static void ip6_reass_write(embed_u8 *work, const Ip6ReassDatagram *dg)
 {
-    uint8_t *const whole = IP6_REASS_IO(work)->input_args.whole;
-    const uint8_t *const first = IP6_REASS_FRAG_AT(work, dg->frag_head)->data - IDEMIP_IP6_FRAG_HDR_LEN - dg->hdr_len;
+    embed_u8 *const whole = IP6_REASS_IO(work)->input_args.whole;
+    const embed_u8 *const first = IP6_REASS_FRAG_AT(work, dg->frag_head)->data - IDEMIP_IP6_FRAG_HDR_LEN - dg->hdr_len;
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = whole, .src = first, .bytes = dg->hdr_len);
-    for (uint8_t at = dg->frag_head; at != IDEMIP_IP6_REASS_NONE; at = IP6_REASS_FRAG_AT(work, at)->next)
+    for (embed_u8 at = dg->frag_head; at != IDEMIP_IP6_REASS_NONE; at = IP6_REASS_FRAG_AT(work, at)->next)
     {
         const Ip6ReassFrag *const held = IP6_REASS_FRAG_AT(work, at);
         EMBED_CALL(memor.cpy, MemoriaCfg, .dst = whole + dg->hdr_len + held->offset, .src = held->data,
                    .bytes = held->len);
     }
-    size_t field = IDEMIP_IP6_OFF_NEXT_HDR;
-    size_t header = IDEMIP_IPV6_HDR_LEN;
+    embed_word field = IDEMIP_IP6_OFF_NEXT_HDR;
+    embed_word header = IDEMIP_IPV6_HDR_LEN;
     while (header < dg->hdr_len)
     {
         field = header + IDEMIP_IP6_EXT_OFF_NEXT_HDR;
@@ -466,20 +469,20 @@ static void ip6_reass_write(uint8_t *work, const Ip6ReassDatagram *dg)
     idemip_ip6_set_payload_len(whole, dg->total_len);
     // RFC 8200 sec 3 has the Traffic Class across the first two octets, so its two low bits are bits 5 and 4 of the
     // second one.
-    const uint8_t ecn = idemip_ecn_whole(dg->ecn_bits, idemip_ip6_traffic_class(first));
-    whole[1] = (uint8_t)((whole[1] & (uint8_t)~(uint8_t)(IDEMIP_ECN_MASK << 4u)) | (uint8_t)(ecn << 4u));
+    const embed_u8 ecn = idemip_ecn_whole(dg->ecn_bits, idemip_ip6_traffic_class(first));
+    whole[1] = (embed_u8)((whole[1] & (embed_u8) ~(embed_u8)(IDEMIP_ECN_MASK << 4u)) | (embed_u8)(ecn << 4u));
 }
 
 // Whether any fragment already held reaches past @p end. RFC 8200 sec 4.5 computes the reassembled
 // Payload Length from "the length and offset of the last fragment", so the M flag zero fragment fixes
 // where the Fragmentable Part ends and nothing of the same packet can lie beyond it.
-static embed_bool ip6_reass_past_end(uint8_t *work, uint8_t d, uint32_t end)
+static embed_bool ip6_reass_past_end(embed_u8 *work, embed_u8 d, embed_u32 end)
 {
-    uint8_t cur = IP6_REASS_DATAGRAM_AT(work, d)->frag_head;
+    embed_u8 cur = IP6_REASS_DATAGRAM_AT(work, d)->frag_head;
     while (cur != IDEMIP_IP6_REASS_NONE)
     {
         const Ip6ReassFrag *fr = IP6_REASS_FRAG_AT(work, cur);
-        if ((uint32_t)fr->offset + (uint32_t)fr->len > end)
+        if ((embed_u32)fr->offset + (embed_u32)fr->len > end)
         {
             return EMBED_TRUE;
         }
@@ -493,19 +496,19 @@ static embed_bool ip6_reass_past_end(uint8_t *work, uint8_t d, uint32_t end)
 // The sec 4.5 fields of one fragment packet, read once where the engine left it.
 typedef struct
 {
-    uint32_t ident;
-    uint32_t end;      ///< one past the last octet of this fragment in the Fragmentable Part
-    uint16_t offset;   ///< Fragment Offset, in octets
-    uint16_t frag_len; ///< FL, the fragment data following the Fragment header
-    uint16_t hdr_len;  ///< octets from the IPv6 header to that data
-    uint8_t next_hdr;  ///< Next Header of the Fragment header
-    embed_bool more;   ///< the M flag
+    embed_u32 ident;
+    embed_u32 end;      ///< one past the last octet of this fragment in the Fragmentable Part
+    embed_u16 offset;   ///< Fragment Offset, in octets
+    embed_u16 frag_len; ///< FL, the fragment data following the Fragment header
+    embed_u16 hdr_len;  ///< octets from the IPv6 header to that data
+    embed_u8 next_hdr;  ///< Next Header of the Fragment header
+    embed_bool more;    ///< the M flag
 } Ip6ReassFields;
 
 // Reads the RFC 8200 sec 4.5 Fragment header and derives the fragment length "as derived from the
 // fragment packet's Payload Length field". False when the packet cannot carry the header the caller
 // named, or names more octets than the buffer holds, or seats its fragment data past sixteen bits.
-static embed_bool ip6_reass_fields(const uint8_t *pkt, size_t len, size_t fh, Ip6ReassFields *f)
+static embed_bool ip6_reass_fields(const embed_u8 *pkt, embed_word len, embed_word fh, Ip6ReassFields *f)
 {
     // The offsets that this unit holds are 16 bits wide, and the offset and the length of a caller are not.
     if (fh < IDEMIP_IPV6_HDR_LEN || fh + IDEMIP_IP6_FRAG_HDR_LEN > len ||
@@ -513,24 +516,25 @@ static embed_bool ip6_reass_fields(const uint8_t *pkt, size_t len, size_t fh, Ip
     {
         return EMBED_FALSE;
     }
-    size_t pl = (size_t)idemip_ip6_payload_len(pkt);
+    embed_word pl = (embed_word)idemip_ip6_payload_len(pkt);
     if (pl + IDEMIP_IPV6_HDR_LEN > len)
     {
         return EMBED_FALSE;
     }
-    size_t unfrag = fh - IDEMIP_IPV6_HDR_LEN; // the per-fragment headers between the two
+    // Explicit cast narrows an offset that the test above holds at the header or more.
+    embed_word unfrag = (embed_word)(fh - IDEMIP_IPV6_HDR_LEN); // the per-fragment headers between the two
     if (pl < unfrag + IDEMIP_IP6_FRAG_HDR_LEN)
     {
         return EMBED_FALSE;
     }
-    const uint8_t *hdr = pkt + fh;
-    f->frag_len = (uint16_t)(pl - unfrag - IDEMIP_IP6_FRAG_HDR_LEN);
-    f->hdr_len = (uint16_t)(fh + IDEMIP_IP6_FRAG_HDR_LEN);
+    const embed_u8 *hdr = pkt + fh;
+    f->frag_len = (embed_u16)(pl - unfrag - IDEMIP_IP6_FRAG_HDR_LEN);
+    f->hdr_len = (embed_u16)(fh + IDEMIP_IP6_FRAG_HDR_LEN);
     f->offset = idemip_ip6_frag_offset_bytes(hdr);
     f->more = idemip_ip6_frag_more(hdr);
     f->ident = idemip_ip6_frag_ident(hdr);
     f->next_hdr = hdr[IDEMIP_IP6_FRAG_OFF_NEXT_HDR];
-    f->end = (uint32_t)f->offset + (uint32_t)f->frag_len;
+    f->end = (embed_u32)f->offset + (embed_u32)f->frag_len;
     return EMBED_TRUE;
 }
 
@@ -540,11 +544,11 @@ static embed_bool ip6_reass_fields(const uint8_t *pkt, size_t len, size_t fh, Ip
 // RFC 8504 sec 5.1: "if one or more of its constituent fragments is determined to be an overlapping fragment, the
 // entire datagram (and any constituent fragments) MUST be silently discarded."
 // RFC 8504 sec 5.7.1: "The rules in [RFC8200] and [RFC5722] MUST be followed for packet fragmentation and reassembly."
-static void ip6_reass_file(uint8_t *work)
+static void ip6_reass_file(embed_u8 *work)
 {
     Ip6ReassIo *io = IP6_REASS_IO(work);
-    const uint8_t *pkt = io->input_args.pkt;
-    size_t len = io->input_args.len;
+    const embed_u8 *pkt = io->input_args.pkt;
+    embed_word len = io->input_args.len;
     Ip6ReassFields f;
 
     if (!ip6_reass_fields(pkt, len, io->input_args.frag_hdr, &f))
@@ -578,7 +582,7 @@ static void ip6_reass_file(uint8_t *work)
     // above-stated requirement SHOULD discard the packet".
     if (f.offset == 0u)
     {
-        size_t bound = (size_t)idemip_ip6_payload_len(pkt) + IDEMIP_IPV6_HDR_LEN;
+        embed_word bound = (embed_word)idemip_ip6_payload_len(pkt) + IDEMIP_IPV6_HDR_LEN;
         IdemIpIp6Chain chain = idemip_ip6_walk(pkt, bound);
         if (!chain.ok || (chain.next_hdr != IDEMIP_IP6_NH_NONE && chain.offset >= bound))
         {
@@ -587,8 +591,8 @@ static void ip6_reass_file(uint8_t *work)
         }
     }
 
-    const uint8_t *src = idemip_ip6_src(pkt);
-    const uint8_t *dst = idemip_ip6_dst(pkt);
+    const embed_u8 *src = idemip_ip6_src(pkt);
+    const embed_u8 *dst = idemip_ip6_dst(pkt);
     // RFC 8200 sec 4.5: "If the fragment is a whole datagram (that is, both the Fragment Offset field and the M
     // flag are zero), then it does not need any further reassembly and should be processed as a fully
     // reassembled packet ... Any other fragments that match this packet (i.e., the same IPv6 Source
@@ -598,9 +602,9 @@ static void ip6_reass_file(uint8_t *work)
     // isolation from any other packets/fragments", and fragments held under its key "MUST NOT be
     // discarded upon receipt of the" atomic fragment.
     const embed_bool atomic = (embed_bool)(f.offset == 0u && !f.more);
-    uint8_t d = atomic ? (uint8_t)IDEMIP_IP6_REASS_NONE : ip6_reass_match(work, src, dst, f.ident);
-    uint8_t prev = IDEMIP_IP6_REASS_NONE;
-    uint8_t ecn_bits = idemip_ecn_bit(idemip_ip6_traffic_class(pkt));
+    embed_u8 d = atomic ? (embed_u8)IDEMIP_IP6_REASS_NONE : ip6_reass_match(work, src, dst, f.ident);
+    embed_u8 prev = IDEMIP_IP6_REASS_NONE;
+    embed_u8 ecn_bits = idemip_ecn_bit(idemip_ip6_traffic_class(pkt));
 
     if (d != IDEMIP_IP6_REASS_NONE)
     {
@@ -612,7 +616,7 @@ static void ip6_reass_file(uint8_t *work)
             // its deadline retires it.
             return;
         }
-        uint8_t scan = ip6_reass_scan(work, d, f.offset, f.frag_len, &prev);
+        embed_u8 scan = ip6_reass_scan(work, d, f.offset, f.frag_len, &prev);
         if (scan == IP6_REASS_SCAN_DUP)
         {
             return; // an exact duplicate is dropped and the rest of the packet kept, sec 4.5
@@ -640,7 +644,7 @@ static void ip6_reass_file(uint8_t *work)
         {
             inconsistent = (embed_bool)(dg->last_seen || ip6_reass_past_end(work, d, f.end));
         }
-        else if (dg->last_seen && f.end > (uint32_t)dg->frag_end)
+        else if (dg->last_seen && f.end > (embed_u32)dg->frag_end)
         {
             inconsistent = EMBED_TRUE;
         }
@@ -650,7 +654,7 @@ static void ip6_reass_file(uint8_t *work)
             return;
         }
         // RFC 3168 sec 5.3 drops the packet where one fragment has CE and another has Not-ECT.
-        ecn_bits = (uint8_t)(ecn_bits | dg->ecn_bits);
+        ecn_bits = (embed_u8)(ecn_bits | dg->ecn_bits);
         if (idemip_ecn_conflict(ecn_bits))
         {
             ip6_reass_abandon(work, d, IDEMIP_IP6_REASS_ERR_ECN);
@@ -661,17 +665,17 @@ static void ip6_reass_file(uint8_t *work)
     // The length that is known so far, with this fragment. The one that completes the packet knows both parts of it, so
     // no packet completes past either bound. The headers are those of the newest offset-zero fragment, because that one
     // is the head of the list.
-    const Ip6ReassDatagram *const row = (d != IDEMIP_IP6_REASS_NONE) ? IP6_REASS_DATAGRAM_AT(work, d) : NULL;
-    uint32_t known = IDEMIP_IPV6_HDR_LEN;
+    const Ip6ReassDatagram *const row = (d != IDEMIP_IP6_REASS_NONE) ? IP6_REASS_DATAGRAM_AT(work, d) : EMBED_NULL;
+    embed_u32 known = IDEMIP_IPV6_HDR_LEN;
     if (f.offset == 0u)
     {
-        known = (uint32_t)f.hdr_len - IDEMIP_IP6_FRAG_HDR_LEN;
+        known = (embed_u32)f.hdr_len - IDEMIP_IP6_FRAG_HDR_LEN;
     }
-    else if (row != NULL && row->first_seen)
+    else if (row != EMBED_NULL && row->first_seen)
     {
         known = row->hdr_len;
     }
-    known += (row != NULL && (uint32_t)row->frag_end > f.end) ? (uint32_t)row->frag_end : f.end;
+    known += (row != EMBED_NULL && (embed_u32)row->frag_end > f.end) ? (embed_u32)row->frag_end : f.end;
     // sec 4.5 again: past 65,535 octets of payload "that fragment must be discarded", and the packet stands.
     if (known > IDEMIP_IPV6_HDR_LEN + IDEMIP_IP6_PAYLOAD_MAX)
     {
@@ -680,17 +684,17 @@ static void ip6_reass_file(uint8_t *work)
     }
     // sec 5 lets a node have a limit of its own, and has no message for a packet over it. A caller with no buffer has
     // room for no packet.
-    const size_t room = (io->input_args.whole != NULL) ? io->input_args.whole_cap : 0u;
-    if ((size_t)known > room)
+    const embed_word room = (io->input_args.whole != EMBED_NULL) ? io->input_args.whole_cap : 0u;
+    if (known > room)
     {
-        if (row != NULL)
+        if (row != EMBED_NULL)
         {
             ip6_reass_abandon(work, d, IDEMIP_IP6_REASS_ERR_NONE);
         }
         return;
     }
 
-    uint8_t fi = ip6_reass_take_frag(work);
+    embed_u8 fi = ip6_reass_take_frag(work);
     if (fi == IDEMIP_IP6_REASS_NONE)
     {
         io->status = IDEMIP_BUSY; // an entry frees when a datagram is dropped, so a retry can land
@@ -706,7 +710,7 @@ static void ip6_reass_file(uint8_t *work)
             io->status = IDEMIP_BUSY;
             return;
         }
-        uint8_t h = ip6_reass_take_hole(work);
+        embed_u8 h = ip6_reass_take_hole(work);
         // Not measured, for the reason written at ip6_reass_take_hole: the table holds one opening
         // hole for every packet on top of one per fragment. The packet and the fragment entry it just
         // took both go back rather than being left half-open.
@@ -759,14 +763,14 @@ static void ip6_reass_file(uint8_t *work)
     {
         dg->next_hdr = f.next_hdr;
         // Explicit cast narrows the offset, which ip6_reass_fields holds inside 16 bits.
-        dg->hdr_len = (uint16_t)(f.hdr_len - IDEMIP_IP6_FRAG_HDR_LEN);
+        dg->hdr_len = (embed_u16)(f.hdr_len - IDEMIP_IP6_FRAG_HDR_LEN);
         dg->first_seen = EMBED_TRUE;
     }
     // "FO.last" and "FL.last" come from the fragment packet whose M flag is zero, so that is where the
     // Fragmentable Part ends and what the sec 4.5 Payload Length formula reads.
     if (!f.more)
     {
-        dg->frag_end = (uint16_t)f.end;
+        dg->frag_end = (embed_u16)f.end;
         dg->last_seen = EMBED_TRUE;
     }
 
@@ -777,7 +781,7 @@ static void ip6_reass_file(uint8_t *work)
     // Not measured, for the reason written at ip6_reass_take_hole: the walk cannot run the table out.
     // The arm is here because a torn hole list describes a packet that can never be told apart from a
     // complete one, so the packet is given up rather than reassembled from a list that lies.
-    if (!ip6_reass_carve(work, d, (uint32_t)f.offset, f.end, f.more)) // GCOVR_EXCL_BR_LINE
+    if (!ip6_reass_carve(work, d, (embed_u32)f.offset, f.end, f.more)) // GCOVR_EXCL_BR_LINE
     {
         // GCOVR_EXCL_START
         ip6_reass_abandon(work, d, IDEMIP_IP6_REASS_ERR_NONE);
@@ -791,7 +795,7 @@ static void ip6_reass_file(uint8_t *work)
 
     if (dg->hole_head == IDEMIP_IP6_REASS_NONE) // RFC 815 sec 3 step eight
     {
-        dg->total_len = (uint16_t)((uint32_t)dg->hdr_len - IDEMIP_IPV6_HDR_LEN + (uint32_t)dg->frag_end);
+        dg->total_len = (embed_u16)((embed_u32)dg->hdr_len - IDEMIP_IPV6_HDR_LEN + (embed_u32)dg->frag_end);
         ip6_reass_write(work, dg);
         dg->state = IP6_REASS_RECLAIM;
         io->total_len = dg->total_len;
@@ -804,7 +808,7 @@ static void ip6_reass_file(uint8_t *work)
 
 // Zeroes the context and the three tables, then marks the borrow this module's. The operand block is
 // the caller's and is left alone.
-void idemip_ip6_reass_clear(uint8_t *work)
+void idemip_ip6_reass_clear(embed_u8 *work)
 {
     if (!work)
     {
@@ -819,7 +823,7 @@ void idemip_ip6_reass_clear(uint8_t *work)
 // A table with no free entry is BUSY: one frees when a datagram is dropped after completing or
 // ageing out, so the same fragment lands on a later tick. Everything sec 4.5 says to discard is ERR
 // with err naming the ICMP answer, since no retry of that fragment can ever be taken.
-void idemip_ip6_reass_input(uint8_t *work)
+void idemip_ip6_reass_input(embed_u8 *work)
 {
     if (!work)
     {
@@ -834,7 +838,7 @@ void idemip_ip6_reass_input(uint8_t *work)
     io->frag_count = 0u;
     io->next_hdr = 0u;
     io->total_len = 0u;
-    if (!ctx->ready || io->input_args.pkt == NULL || io->input_args.len < IDEMIP_IPV6_HDR_LEN)
+    if (!ctx->ready || io->input_args.pkt == EMBED_NULL || io->input_args.len < IDEMIP_IPV6_HDR_LEN)
     {
         return;
     }
@@ -844,7 +848,7 @@ void idemip_ip6_reass_input(uint8_t *work)
 
 // One descriptor for each call, off the front of the fragment list of a packet that is done. The entry is free once its
 // last one has gone back, except for an abandoned one, which keeps its key until the deadline.
-void idemip_ip6_reass_reclaim(uint8_t *work)
+void idemip_ip6_reass_reclaim(embed_u8 *work)
 {
     if (!work)
     {
@@ -862,7 +866,7 @@ void idemip_ip6_reass_reclaim(uint8_t *work)
         return;
     }
     io->status = IDEMIP_BUSY;
-    for (uint8_t i = 0u; i < IDEMIP_IP6_REASS_DATAGRAMS; i++)
+    for (embed_u8 i = 0u; i < IDEMIP_IP6_REASS_DATAGRAMS; i++)
     {
         Ip6ReassDatagram *const dg = IP6_REASS_DATAGRAM_AT(work, i);
         if (!dg->used || dg->state == IP6_REASS_HOLDING || dg->frag_head == IDEMIP_IP6_REASS_NONE)
@@ -892,7 +896,7 @@ void idemip_ip6_reass_reclaim(uint8_t *work)
 // the one with a Fragment Offset of zero) has been received". An abandoned entry owes none, and its key goes free here.
 // RFC 8200 sec 4.5: "reassembly of that packet must be abandoned and all the fragments that have been received for that
 // packet must be discarded".
-void idemip_ip6_reass_tick(uint8_t *work)
+void idemip_ip6_reass_tick(embed_u8 *work)
 {
     if (!work)
     {
@@ -910,11 +914,11 @@ void idemip_ip6_reass_tick(uint8_t *work)
     }
     ctx->now_ms = io->tick_args.now_ms;
     io->status = IDEMIP_BUSY;
-    for (uint8_t i = 0u; i < IDEMIP_IP6_REASS_DATAGRAMS; i++)
+    for (embed_u8 i = 0u; i < IDEMIP_IP6_REASS_DATAGRAMS; i++)
     {
         Ip6ReassDatagram *const dg = IP6_REASS_DATAGRAM_AT(work, i);
         // the clock wraps, so the deadline is compared as a signed difference
-        if (!dg->used || dg->state == IP6_REASS_RECLAIM || (int32_t)(ctx->now_ms - dg->deadline_ms) < 0)
+        if (!dg->used || dg->state == IP6_REASS_RECLAIM || (embed_i32)(ctx->now_ms - dg->deadline_ms) < 0)
         {
             continue;
         }
@@ -933,7 +937,7 @@ void idemip_ip6_reass_tick(uint8_t *work)
     }
 }
 
-void idemip_ip6_reass_wait(uint8_t *work)
+void idemip_ip6_reass_wait(embed_u8 *work)
 {
     if (!work)
     {
@@ -946,7 +950,7 @@ void idemip_ip6_reass_wait(uint8_t *work)
     {
         return;
     }
-    for (uint8_t i = 0u; i < IDEMIP_IP6_REASS_DATAGRAMS; i++)
+    for (embed_u8 i = 0u; i < IDEMIP_IP6_REASS_DATAGRAMS; i++)
     {
         const Ip6ReassDatagram *const dg = IP6_REASS_DATAGRAM_AT(work, i);
         if (dg->used)

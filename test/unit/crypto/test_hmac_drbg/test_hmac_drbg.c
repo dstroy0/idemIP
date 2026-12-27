@@ -21,8 +21,8 @@ void tearDown(void)
 }
 
 // The working set, on eight octets so its words are aligned.
-static uint64_t g_words[(IDEMIP_HMAC_DRBG_WORK_BYTES + 7u) / 8u];
-#define WORK ((uint8_t *)(void *)g_words)
+static embed_u64 g_words[(IDEMIP_HMAC_DRBG_WORK_BYTES + 7u) / 8u];
+#define WORK ((embed_u8 *)(void *)g_words)
 
 // The noise of this suite: an xorshift generator, a source that repeats one value, one that has too many zeros, and one
 // that gives nothing.
@@ -33,27 +33,27 @@ enum
     NOISE_ZEROS,
     NOISE_NONE,
 };
-static uint32_t g_noise_kind;
-static uint32_t g_noise_word;
-static uint32_t g_noise_count;
-static uint32_t g_noise_end; // the samples that the source has
+static embed_u32 g_noise_kind;
+static embed_u32 g_noise_word;
+static embed_u32 g_noise_count;
+static embed_u32 g_noise_end; // the samples that the source has
 
-static void noise_set(uint32_t kind)
+static void noise_set(embed_u32 kind)
 {
     g_noise_kind = kind;
     g_noise_word = 0x9E3779B9u;
     g_noise_count = 0u;
-    g_noise_end = UINT32_MAX;
+    g_noise_end = 0xFFFFFFFFu;
 }
 
-static embed_bool noise(uint8_t *samples, size_t count)
+static embed_bool noise(embed_u8 *samples, embed_word count)
 {
-    for (size_t at = 0u; at < count; at++)
+    for (embed_word at = 0u; at < count; at++)
     {
         g_noise_word ^= g_noise_word << 13;
         g_noise_word ^= g_noise_word >> 17;
         g_noise_word ^= g_noise_word << 5;
-        samples[at] = (uint8_t)(g_noise_word >> 24);
+        samples[at] = (embed_u8)(g_noise_word >> 24);
         if (g_noise_kind == NOISE_STUCK)
         {
             samples[at] = 0x5Au;
@@ -67,52 +67,54 @@ static embed_bool noise(uint8_t *samples, size_t count)
     return (embed_bool)(g_noise_kind != NOISE_NONE && g_noise_count <= g_noise_end);
 }
 
-static uint64_t g_source_words[(IDEMIP_ENTROPY_SOURCE_WORK_BYTES + 7u) / 8u];
-#define SOURCE ((uint8_t *)(void *)g_source_words)
+static embed_u64 g_source_words[(IDEMIP_ENTROPY_SOURCE_WORK_BYTES + 7u) / 8u];
+#define SOURCE ((embed_u8 *)(void *)g_source_words)
 // The samples of a first seed: an entropy input of 256 bits and a nonce of 128 bits.
 #define FIRST_SAMPLES (IDEMIP_ENTROPY_SAMPLES(256u) + IDEMIP_ENTROPY_SAMPLES(128u))
-static uint64_t g_hash_words[(IDEMIP_SHA256_STREAM_BYTES + 7u) / 8u];
-#define HASH ((uint8_t *)(void *)g_hash_words)
-static uint8_t g_out[IDEMIP_HMAC_DRBG_REQUEST_MAX + 1u];
+static embed_u64 g_hash_words[(IDEMIP_SHA256_STREAM_BYTES + 7u) / 8u];
+#define HASH ((embed_u8 *)(void *)g_hash_words)
+static embed_u8 g_out[IDEMIP_HMAC_DRBG_REQUEST_MAX + 1u];
 
-static void fill(uint8_t *out, size_t len, uint32_t step, uint32_t start)
+static void fill(embed_u8 *out, embed_word len, embed_u32 step, embed_u32 start)
 {
-    for (size_t at = 0u; at < len; at++)
+    for (embed_word at = 0u; at < len; at++)
     {
-        out[at] = (uint8_t)((at * step) + start);
+        out[at] = (embed_u8)((at * step) + start);
     }
 }
 
 // A generator with no seed, over noise of one kind.
-static void draw_begin(uint32_t kind)
+static void draw_begin(embed_u32 kind)
 {
     noise_set(kind);
     entropy_source.begin(SOURCE, noise);
-    hmac_drbg.begin(WORK, NULL, 0u);
+    hmac_drbg.begin(WORK, EMBED_NULL, 0u);
 }
 
 // A generator with a seed of fixed octets.
 static HmacDrbgInput seed_fixed(void)
 {
-    static uint8_t octets[48];
+    static embed_u8 octets[48];
     const HmacDrbgInput input = {.entropy = octets, .entropy_len = 32u, .nonce = octets + 32, .nonce_len = 16u};
-    fill(octets, sizeof octets, 1u, 1u);
-    hmac_drbg.begin(WORK, NULL, 0u);
+    fill(octets, EMBED_SIZEOF(octets), 1u, 1u);
+    hmac_drbg.begin(WORK, EMBED_NULL, 0u);
     TEST_ASSERT_TRUE(hmac_drbg.instantiate(WORK, &input));
     return input;
 }
 
-static const uint8_t SWEEP[32] = {
+static const embed_u8 SWEEP[32] = {
     0x0b, 0xfa, 0x32, 0xe7, 0x33, 0xac, 0x80, 0x23, 0xde, 0xd5, 0x03, 0xa6, 0x55, 0x90, 0x97, 0x21,
     0x34, 0x7a, 0x8f, 0xf9, 0x84, 0x65, 0xc2, 0xee, 0x41, 0xb6, 0xa2, 0xf5, 0x2d, 0x4b, 0xae, 0xde,
 };
-#if IDEMIP_NOISE_MIN_ENTROPY == 8u
-static const uint8_t DRAWS[32] = {
+// The draws have one of 65536 octets, which a word of 16 bits does not count.
+#if EMBED_WORD_BITS == 16
+#elif IDEMIP_NOISE_MIN_ENTROPY == 8u
+static const embed_u8 DRAWS[32] = {
     0x11, 0x0a, 0x3b, 0x6f, 0x86, 0x6d, 0x89, 0x23, 0x31, 0x1c, 0xd4, 0xf2, 0xa2, 0x3b, 0x41, 0x0d,
     0x30, 0x68, 0x90, 0xc1, 0x2a, 0xe2, 0xb7, 0x84, 0x6c, 0xfd, 0x39, 0x13, 0x06, 0x31, 0x54, 0xaa,
 };
 #elif IDEMIP_NOISE_MIN_ENTROPY == 64u
-static const uint8_t DRAWS[32] = {
+static const embed_u8 DRAWS[32] = {
     0x02, 0xa1, 0x67, 0x78, 0x1e, 0xe4, 0xd8, 0x1d, 0xf5, 0x83, 0x35, 0x33, 0xa4, 0xc2, 0x4f, 0xed,
     0x16, 0xe2, 0x99, 0xf4, 0xe2, 0xcf, 0xf6, 0xd3, 0xbf, 0xff, 0x76, 0x78, 0x47, 0xa0, 0x63, 0xda,
 };
@@ -154,33 +156,33 @@ static const uint8_t DRAWS[32] = {
 void test_each_length_gives_the_values_of_the_second_program(void)
 {
     sha256.begin(HASH);
-    for (uint32_t len = 1u; len < 200u; len++)
+    for (embed_u32 len = 1u; len < 200u; len++)
     {
-        uint8_t entropy[72];
-        uint8_t nonce[24];
-        uint8_t more[70];
-        HmacDrbgInput input = {.entropy = entropy, .entropy_len = 32u + (len % 40u)};
+        embed_u8 entropy[72];
+        embed_u8 nonce[24];
+        embed_u8 more[70];
+        HmacDrbgInput input = {.entropy = entropy, .entropy_len = (embed_u16)((embed_u16)32u + (len % 40u))};
         input.nonce = nonce;
-        input.nonce_len = 16u + (len % 9u);
+        input.nonce_len = (embed_word)((embed_word)16u + (len % 9u));
         input.more = more;
-        input.more_len = len % 70u;
+        input.more_len = (embed_word)len % 70u;
         fill(entropy, input.entropy_len, 7u, len);
         fill(nonce, input.nonce_len, 5u, len);
         fill(more, input.more_len, 3u, len);
-        hmac_drbg.begin(WORK, NULL, 0u);
+        hmac_drbg.begin(WORK, EMBED_NULL, 0u);
         TEST_ASSERT_TRUE(hmac_drbg.instantiate(WORK, &input));
-        TEST_ASSERT_TRUE(hmac_drbg.generate(WORK, more, input.more_len, g_out, len));
-        sha256.take(HASH, g_out, len);
-        input.entropy_len = 32u + (len % 5u);
+        TEST_ASSERT_TRUE(hmac_drbg.generate(WORK, more, input.more_len, g_out, (embed_word)len));
+        sha256.take(HASH, g_out, (embed_word)len);
+        input.entropy_len = (embed_word)((embed_word)32u + (len % 5u));
         input.nonce_len = 0u;
         fill(entropy, input.entropy_len, 9u, len);
         TEST_ASSERT_TRUE(hmac_drbg.reseed(WORK, &input));
         g_out[len] = 0xEEu;
-        TEST_ASSERT_TRUE(hmac_drbg.generate(WORK, NULL, 0u, g_out, len));
+        TEST_ASSERT_TRUE(hmac_drbg.generate(WORK, EMBED_NULL, 0u, g_out, (embed_word)len));
         TEST_ASSERT_EQUAL_HEX8(0xEEu, g_out[len]);
-        sha256.take(HASH, g_out, len);
+        sha256.take(HASH, g_out, (embed_word)len);
     }
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(SWEEP, sha256.finish(HASH), sizeof SWEEP);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(SWEEP, sha256.finish(HASH), EMBED_SIZEOF(SWEEP));
 }
 
 // SP 800-90C sec 5.2 and sec 5.3 item 6: the first seed has 384 bits, and one of 256 bits comes behind 2^17 bits of
@@ -248,18 +250,23 @@ void test_each_length_gives_the_values_of_the_second_program(void)
 // sec 5.3 steps 3, 4, 5 and 8; SP 800-90C sec 5.1 step 1.
 void test_the_draws_take_their_seeds(void)
 {
-    static const uint32_t lengths[6] = {64u, 16319u, 1u, 1u, 65536u, 100u};
+#if EMBED_WORD_BITS > 16
+#define DRAW_LONG 65536u
+#else
+#define DRAW_LONG 65535u // the longest draw that the word can count
+#endif
+    static const embed_u32 lengths[6] = {64u, 16319u, 1u, 1u, DRAW_LONG, 100u};
     draw_begin(NOISE_GOOD);
     sha256.begin(HASH);
-    for (uint32_t row = 0u; row < 6u; row++)
+    for (embed_u32 row = 0u; row < 6u; row++)
     {
-        TEST_ASSERT_TRUE(hmac_drbg.draw(WORK, SOURCE, g_out, lengths[row]));
-        sha256.take(HASH, g_out, lengths[row]);
-        const uint32_t more = (row < 3u) ? 0u : ((row < 5u) ? 1u : 2u);
+        TEST_ASSERT_TRUE(hmac_drbg.draw(WORK, SOURCE, g_out, (embed_word)lengths[row]));
+        sha256.take(HASH, g_out, (embed_word)(lengths[row]));
+        const embed_u32 more = (row < 3u) ? 0u : ((row < 5u) ? 1u : 2u);
         TEST_ASSERT_EQUAL_UINT32(1024u + FIRST_SAMPLES + (more * IDEMIP_ENTROPY_SAMPLES(256u)), g_noise_count);
     }
-#if IDEMIP_NOISE_MIN_ENTROPY == 8u || IDEMIP_NOISE_MIN_ENTROPY == 64u
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(DRAWS, sha256.finish(HASH), sizeof DRAWS);
+#if EMBED_WORD_BITS > 16 && (IDEMIP_NOISE_MIN_ENTROPY == 8u || IDEMIP_NOISE_MIN_ENTROPY == 64u)
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(DRAWS, sha256.finish(HASH), EMBED_SIZEOF(DRAWS));
 #endif
 }
 
@@ -274,16 +281,16 @@ void test_the_draws_take_their_seeds(void)
 void test_the_number_of_requests_from_one_seed(void)
 {
     draw_begin(NOISE_GOOD);
-    TEST_ASSERT_FALSE(hmac_drbg.generate(WORK, NULL, 0u, g_out, 1u));
-    for (uint64_t request = 0u; request < IDEMIP_HMAC_DRBG_RESEED_INTERVAL; request++)
+    TEST_ASSERT_FALSE(hmac_drbg.generate(WORK, EMBED_NULL, 0u, g_out, 1u));
+    for (embed_u64 request = 0u; request < IDEMIP_HMAC_DRBG_RESEED_INTERVAL; request++)
     {
         TEST_ASSERT_TRUE(hmac_drbg.draw(WORK, SOURCE, g_out, 1u));
     }
-    const uint32_t before = g_noise_count;
-    TEST_ASSERT_FALSE(hmac_drbg.generate(WORK, NULL, 0u, g_out, 1u));
+    const embed_u32 before = g_noise_count;
+    TEST_ASSERT_FALSE(hmac_drbg.generate(WORK, EMBED_NULL, 0u, g_out, 1u));
     TEST_ASSERT_TRUE(hmac_drbg.draw(WORK, SOURCE, g_out, 1u));
     TEST_ASSERT_EQUAL_UINT32(before + IDEMIP_ENTROPY_SAMPLES(256u), g_noise_count);
-    TEST_ASSERT_TRUE(hmac_drbg.generate(WORK, NULL, 0u, g_out, 1u));
+    TEST_ASSERT_TRUE(hmac_drbg.generate(WORK, EMBED_NULL, 0u, g_out, 1u));
 }
 
 // SP 800-90C sec 5.2.3: "the DRBG shall either be reseeded or re-instantiated before executing the DRBG_Generate
@@ -301,13 +308,13 @@ void test_one_seed_has_a_limit_of_output(void)
 {
     HmacDrbgInput input = seed_fixed();
     input.nonce_len = 0u;
-    TEST_ASSERT_TRUE(hmac_drbg.generate(WORK, NULL, 0u, g_out, 16383u));
-    TEST_ASSERT_TRUE(hmac_drbg.generate(WORK, NULL, 0u, g_out, 1u));
+    TEST_ASSERT_TRUE(hmac_drbg.generate(WORK, EMBED_NULL, 0u, g_out, 16383u));
+    TEST_ASSERT_TRUE(hmac_drbg.generate(WORK, EMBED_NULL, 0u, g_out, 1u));
     g_out[0] = 9u;
-    TEST_ASSERT_FALSE(hmac_drbg.generate(WORK, NULL, 0u, g_out, 1u));
+    TEST_ASSERT_FALSE(hmac_drbg.generate(WORK, EMBED_NULL, 0u, g_out, 1u));
     TEST_ASSERT_EQUAL_HEX8(9u, g_out[0]);
     TEST_ASSERT_TRUE(hmac_drbg.reseed(WORK, &input));
-    TEST_ASSERT_TRUE(hmac_drbg.generate(WORK, NULL, 0u, g_out, 1u));
+    TEST_ASSERT_TRUE(hmac_drbg.generate(WORK, EMBED_NULL, 0u, g_out, 1u));
 }
 
 // The seed and the state of the HMAC are zeros after a draw. They are the last octets of the working set.
@@ -327,9 +334,9 @@ void test_one_seed_has_a_limit_of_output(void)
 // intentionally be used for other purposes (e.g., domain parameter or prime number generation)."
 void test_no_octet_of_a_seed_stays(void)
 {
-    const size_t secret = IDEMIP_HMAC_DRBG_SEED_BYTES + IDEMIP_SHA512_WORK_BYTES;
+    const embed_word secret = IDEMIP_HMAC_DRBG_SEED_BYTES + IDEMIP_SHA512_WORK_BYTES;
     draw_begin(NOISE_GOOD);
-    for (uint32_t turn = 0u; turn < 2u; turn++)
+    for (embed_u32 turn = 0u; turn < 2u; turn++)
     {
         TEST_ASSERT_TRUE(hmac_drbg.draw(WORK, SOURCE, g_out, 16384u));
         TEST_ASSERT_EACH_EQUAL_HEX8(0u, WORK + IDEMIP_HMAC_DRBG_WORK_BYTES - secret, secret);
@@ -383,7 +390,7 @@ void test_the_health_test_reaches_the_source(void)
 {
     draw_begin(NOISE_GOOD);
     TEST_ASSERT_TRUE(hmac_drbg.draw(WORK, SOURCE, g_out, 1u));
-    uint32_t before = g_noise_count;
+    embed_u32 before = g_noise_count;
     TEST_ASSERT_TRUE(hmac_drbg.health_test(WORK, SOURCE));
     TEST_ASSERT_EQUAL_UINT32(before + 1024u, g_noise_count);
     TEST_ASSERT_EQUAL(HMAC_DRBG_EMPTY, hmac_drbg.state(WORK));
@@ -412,28 +419,29 @@ void test_the_health_test_reaches_the_source(void)
 // SP 800-90C sec 2.4.1.
 void test_a_draw_uses_the_personalization_string(void)
 {
-    static const uint8_t name[5] = {1u, 2u, 3u, 4u, 5u};
-    uint8_t plain[32];
-    uint8_t personal[32];
-    uint8_t seed[FIRST_SAMPLES];
+    static const embed_u8 name[5] = {1u, 2u, 3u, 4u, 5u};
+    embed_u8 plain[32];
+    embed_u8 personal[32];
+    embed_u8 seed[FIRST_SAMPLES];
     draw_begin(NOISE_GOOD);
-    TEST_ASSERT_TRUE(hmac_drbg.draw(WORK, SOURCE, plain, sizeof plain));
+    TEST_ASSERT_TRUE(hmac_drbg.draw(WORK, SOURCE, plain, EMBED_SIZEOF(plain)));
     draw_begin(NOISE_GOOD);
-    hmac_drbg.begin(WORK, name, sizeof name);
-    TEST_ASSERT_TRUE(hmac_drbg.draw(WORK, SOURCE, personal, sizeof personal));
-    TEST_ASSERT_TRUE(EMBED_CALL(memor.cmp, MemoriaCfg, .src = plain, .other = personal, .bytes = sizeof plain) != 0);
+    hmac_drbg.begin(WORK, name, EMBED_SIZEOF(name));
+    TEST_ASSERT_TRUE(hmac_drbg.draw(WORK, SOURCE, personal, EMBED_SIZEOF(personal)));
+    TEST_ASSERT_TRUE(EMBED_CALL(memor.cmp, MemoriaCfg, .src = plain, .other = personal, .bytes = EMBED_SIZEOF(plain)) !=
+                     0);
     draw_begin(NOISE_GOOD);
     TEST_ASSERT_TRUE(entropy_source.get(SOURCE, seed, 256u));
     TEST_ASSERT_TRUE(entropy_source.get(SOURCE, seed + IDEMIP_ENTROPY_SAMPLES(256u), 128u));
     const HmacDrbgInput input = {.entropy = seed,
-                                 .entropy_len = sizeof seed - 16u,
-                                 .nonce = seed + sizeof seed - 16,
+                                 .entropy_len = EMBED_SIZEOF(seed) - 16u,
+                                 .nonce = seed + EMBED_SIZEOF(seed) - 16,
                                  .nonce_len = 16u,
                                  .more = name,
-                                 .more_len = sizeof name};
+                                 .more_len = EMBED_SIZEOF(name)};
     TEST_ASSERT_TRUE(hmac_drbg.instantiate(WORK, &input));
-    TEST_ASSERT_TRUE(hmac_drbg.generate(WORK, NULL, 0u, plain, sizeof plain));
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(plain, personal, sizeof plain);
+    TEST_ASSERT_TRUE(hmac_drbg.generate(WORK, EMBED_NULL, 0u, plain, EMBED_SIZEOF(plain)));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(plain, personal, EMBED_SIZEOF(plain));
 }
 
 // SP 800-90A sec 11.3.3: "known-answer tests should be performed at reasonable intervals". The seed behind the test is
@@ -441,11 +449,11 @@ void test_a_draw_uses_the_personalization_string(void)
 void test_the_known_answer_test_comes_again(void)
 {
     draw_begin(NOISE_GOOD);
-    for (uint32_t seed = 0u; seed < IDEMIP_HMAC_DRBG_TEST_INTERVAL; seed++)
+    for (embed_u32 seed = 0u; seed < IDEMIP_HMAC_DRBG_TEST_INTERVAL; seed++)
     {
         TEST_ASSERT_TRUE(hmac_drbg.draw(WORK, SOURCE, g_out, 16384u));
     }
-    const uint32_t before = g_noise_count;
+    const embed_u32 before = g_noise_count;
     TEST_ASSERT_TRUE(hmac_drbg.draw(WORK, SOURCE, g_out, 16384u));
     TEST_ASSERT_EQUAL_UINT32(before + 1024u + FIRST_SAMPLES, g_noise_count);
     TEST_ASSERT_TRUE(hmac_drbg.draw(WORK, SOURCE, g_out, 1u));
@@ -513,9 +521,9 @@ void test_a_draw_with_no_entropy(void)
 // an RBG only as specified in the functions described in Sec. 2.8."
 void test_what_the_generator_refuses(void)
 {
-    static uint8_t before[IDEMIP_HMAC_DRBG_WORK_BYTES];
+    static embed_u8 before[IDEMIP_HMAC_DRBG_WORK_BYTES];
     const HmacDrbgInput good = seed_fixed();
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = before, .at = WORK, .size = sizeof before);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = before, .at = WORK, .size = EMBED_SIZEOF(before));
     HmacDrbgInput input = good;
     input.entropy_len = 31u;
     TEST_ASSERT_FALSE(hmac_drbg.instantiate(WORK, &input));
@@ -526,12 +534,14 @@ void test_what_the_generator_refuses(void)
     input.nonce_len = 0u;
     input.entropy_len = 31u;
     TEST_ASSERT_FALSE(hmac_drbg.reseed(WORK, &input));
-    TEST_ASSERT_FALSE(hmac_drbg.generate(WORK, NULL, 0u, g_out, 0u));
-    TEST_ASSERT_FALSE(hmac_drbg.generate(WORK, NULL, 0u, g_out, IDEMIP_HMAC_DRBG_REQUEST_MAX + 1u));
+    TEST_ASSERT_FALSE(hmac_drbg.generate(WORK, EMBED_NULL, 0u, g_out, 0u));
     TEST_ASSERT_FALSE(hmac_drbg.draw(WORK, SOURCE, g_out, 0u));
+#if EMBED_WORD_BITS > 16
+    TEST_ASSERT_FALSE(hmac_drbg.generate(WORK, EMBED_NULL, 0u, g_out, IDEMIP_HMAC_DRBG_REQUEST_MAX + 1u));
     TEST_ASSERT_FALSE(hmac_drbg.draw(WORK, SOURCE, g_out, IDEMIP_HMAC_DRBG_REQUEST_MAX + 1u));
-#if SIZE_MAX > 0xFFFFFFFFu
-    const size_t past = 0x100000001u;
+#endif
+#if EMBED_WORD_BITS > 32
+    const embed_word past = 0x100000001u;
     input = good;
     input.entropy_len = past;
     TEST_ASSERT_FALSE(hmac_drbg.instantiate(WORK, &input));
@@ -548,7 +558,7 @@ void test_what_the_generator_refuses(void)
     TEST_ASSERT_FALSE(hmac_drbg.reseed(WORK, &input));
     TEST_ASSERT_FALSE(hmac_drbg.generate(WORK, g_out, past, g_out, 1u));
 #endif
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(before, WORK, sizeof before);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(before, WORK, EMBED_SIZEOF(before));
 }
 
 // SP 800-90A sec 11.3 and sec 9.4. The two leave a generator with no seed.

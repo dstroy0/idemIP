@@ -46,11 +46,11 @@
  *            reads once per pass: drain receive, run each service's timers, flush deferred
  *            transmit. A later stage consumes what an earlier one produced.
  *
- * Every entry is `void (*const)(uint8_t *work)` and reports OK, BUSY or ERR in its
+ * Every entry is `void (*const)(embed_u8 *work)` and reports OK, BUSY or ERR in its
  * operand block. Nothing blocks: BUSY is a retry on a later tick, ERR is not.
  *
  * Millisecond deadlines wrap, so every comparison against one is the signed-difference form
- * `(int32_t)(a - b) >= 0` and never a plain less-than.
+ * `(embed_i32)(a - b) >= 0` and never a plain less-than.
  *
  * A WORKED EXAMPLE
  * ----------------
@@ -66,12 +66,12 @@
  *   ParsMemoriaeInternae(rx_bufs, IDEMIP_RX_DESCRIPTORS * IDEMIP_DMA_BUF_STRIDE);
  *   ParsMemoriaeInternae(tx_bufs, IDEMIP_TX_DESCRIPTORS * IDEMIP_DMA_BUF_STRIDE);
  *
- *   static uint8_t *phy_w, *dma_w, *netif_w, *arp_w, *reass_w, *icmp_w, *udp_w, *stats_w;
- *   static uint8_t *timeouts_w, *dispatch_w, *tick_w;
+ *   static embed_u8 *phy_w, *dma_w, *netif_w, *arp_w, *reass_w, *icmp_w, *udp_w, *stats_w;
+ *   static embed_u8 *timeouts_w, *dispatch_w, *tick_w;
  *
- *   static const uint8_t mac[IDEMIP_MAC_LEN] = {0x02, 0, 0, 0, 0, 1};
+ *   static const embed_u8 mac[IDEMIP_MAC_LEN] = {0x02, 0, 0, 0, 0, 1};
  *
- *   static uint8_t *take(size_t bytes, const CellOwner *owner)
+ *   static embed_u8 *take(embed_word bytes, const CellOwner *owner)
  *   {
  *       return net_site.net_pool.persistent_buf_alloc(bytes, owner);
  *   }
@@ -125,7 +125,7 @@
  *       Netif.set_addr4(netif_w);
  *   }
  *
- *   void net_tick(uint32_t now_ms)
+ *   void net_tick(embed_u32 now_ms)
  *   {
  *       // 1. drain receive: every frame the engine filled, dispatched and posted back
  *       for (;;)
@@ -135,7 +135,7 @@
  *           {
  *               break;
  *           }
- *           uint8_t desc = IDEMIP_DMA_IO(dma_w)->index;
+ *           embed_u8 desc = IDEMIP_DMA_IO(dma_w)->index;
  *           app_dispatch_one_frame(IDEMIP_DMA_IO(dma_w)->buf, IDEMIP_DMA_IO(dma_w)->len, desc, now_ms);
  *           IDEMIP_DMA_IO(dma_w)->desc_args.index = desc;
  *           Dma.rx_post(dma_w);
@@ -170,7 +170,7 @@
  * OK per step and IDEMIP_BUSY when that phase is through, which is the same shape the loop above
  * already uses for ArpTable.tick:
  *
- *   void net_tick(uint32_t now_ms)
+ *   void net_tick(embed_u32 now_ms)
  *   {
  *       IDEMIP_TICK_IO(tick_w)->open_args.now_ms = now_ms;
  *       IDEMIP_TICK_IO(tick_w)->open_args.rand = my_random_word;

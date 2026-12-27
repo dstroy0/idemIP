@@ -26,14 +26,14 @@ EMBED_BEGIN_DECLS
 // entry refuses it.
 typedef struct
 {
-    uint32_t ready;
-    uint32_t refill_ms;
-    uint8_t tokens;
+    embed_u32 ready;
+    embed_u32 refill_ms;
+    embed_u8 tokens;
 } IcmpInCtx;
 
 // Where this unit's context sits, as a compile-time fact: on the alignment, and inside what
 // holds it. common.h's IDEMIP_ASSERT_REGION states both.
-IDEMIP_ASSERT_REGION(IDEMIP_ICMP_IN_OFF_CTX, sizeof(IcmpInCtx), IDEMIP_ICMP_IN_BORROW, "icmp_in's context");
+IDEMIP_ASSERT_REGION(IDEMIP_ICMP_IN_OFF_CTX, EMBED_SIZEOF(IcmpInCtx), IDEMIP_ICMP_IN_BORROW, "icmp_in's context");
 
 // The mark clear leaves.
 #define ICMP_IN_READY 0x49434D34u
@@ -41,7 +41,7 @@ IDEMIP_ASSERT_REGION(IDEMIP_ICMP_IN_OFF_CTX, sizeof(IcmpInCtx), IDEMIP_ICMP_IN_B
 // The caller's borrow, split: the operand block, then the context. icmp_in.h publishes the offsets;
 // the assert below proves the span covers them before anything runs.
 // The quote of an error message at its longest, behind an internet header with no options and the head of the message.
-#define ICMP_IN_QUOTE_MAX ((size_t)IDEMIP_ICMP4_ERR_DATAGRAM_MAX - IDEMIP_IPV4_HDR_LEN - IDEMIP_ICMP_ERR_HDR_LEN)
+#define ICMP_IN_QUOTE_MAX ((embed_word)IDEMIP_ICMP4_ERR_DATAGRAM_MAX - IDEMIP_IPV4_HDR_LEN - IDEMIP_ICMP_ERR_HDR_LEN)
 
 EMBED_STATIC_ASSERT(IDEMIP_ICMP4_ERR_DATAGRAM_MAX >= IDEMIP_IPV4_HDR_LEN + IDEMIP_ICMP_ERR_HDR_LEN +
                                                          IDEMIP_IP4_HDR_MAX + IDEMIP_ICMP_ERR_QUOTE_DATA &&
@@ -50,7 +50,7 @@ EMBED_STATIC_ASSERT(IDEMIP_ICMP4_ERR_DATAGRAM_MAX >= IDEMIP_IPV4_HDR_LEN + IDEMI
 EMBED_STATIC_ASSERT(IDEMIP_ICMP4_ERR_TOS <= 0xFFu && (IDEMIP_ICMP4_ERR_TOS & IDEMIP_ECN_MASK) == 0u,
                     "IDEMIP_ICMP4_ERR_TOS must be one octet with an ECN field of zero");
 EMBED_STATIC_ASSERT(
-    IDEMIP_ICMP_IN_OFF_CTX + sizeof(IcmpInCtx) <= IDEMIP_ICMP_IN_BORROW,
+    IDEMIP_ICMP_IN_OFF_CTX + EMBED_SIZEOF(IcmpInCtx) <= IDEMIP_ICMP_IN_BORROW,
     "IDEMIP_ICMP_IN_BORROW is short of the operand block and the context - raise it in idemip_config.h");
 
 // The regions, at their offsets in the caller's borrow.
@@ -74,14 +74,14 @@ EMBED_STATIC_ASSERT(
 
 // RFC 1112 sec 4: "Host groups are identified by class D IP addresses, i.e., those with '1110' as
 // their high-order four bits."
-static embed_bool icmp_in_is_multicast(uint32_t addr)
+static embed_bool icmp_in_is_multicast(embed_u32 addr)
 {
     return ((addr >> ICMP_IN_CLASS_SHIFT) == ICMP_IN_CLASS_D) ? EMBED_TRUE : EMBED_FALSE;
 }
 
 // RFC 1112 sec 4: "Class E IP addresses, i.e., those with '1111' as their high-order four bits, are
 // reserved for future addressing modes."
-static embed_bool icmp_in_is_class_e(uint32_t addr)
+static embed_bool icmp_in_is_class_e(embed_u32 addr)
 {
     return ((addr >> ICMP_IN_CLASS_SHIFT) == ICMP_IN_CLASS_E) ? EMBED_TRUE : EMBED_FALSE;
 }
@@ -89,7 +89,7 @@ static embed_bool icmp_in_is_class_e(uint32_t addr)
 // The classful network mask RFC 791 sec 3.2 "Address Formats" gives an address: seven bits of net
 // under a leading 0, fourteen under 10, twenty-one under 110. An address above that is class D or
 // class E, which name no network, and reads as all ones so no host part is left.
-static uint32_t icmp_in_classful_mask(uint32_t addr)
+static embed_u32 icmp_in_classful_mask(embed_u32 addr)
 {
     if ((addr & 0x80000000u) == 0u)
     {
@@ -119,7 +119,7 @@ static uint32_t icmp_in_classful_mask(uint32_t addr)
 //
 // RFC 3021 sec 2.1: "In a point-to-point link with a 31-bit subnet mask, the two addresses above MUST be interpreted as
 // host addresses."
-static embed_bool icmp_in_is_broadcast(uint32_t addr, uint32_t if_mask)
+static embed_bool icmp_in_is_broadcast(embed_u32 addr, embed_u32 if_mask)
 {
     if (addr == ICMP_IN_ALL_ONES)
     {
@@ -133,7 +133,7 @@ static embed_bool icmp_in_is_broadcast(uint32_t addr, uint32_t if_mask)
     {
         return EMBED_TRUE;
     }
-    const uint32_t classful = icmp_in_classful_mask(addr);
+    const embed_u32 classful = icmp_in_classful_mask(addr);
     const embed_bool subnetted = (embed_bool)(if_mask == 0u || if_mask >= classful);
     return (embed_bool)(subnetted && (addr | classful) == ICMP_IN_ALL_ONES);
 }
@@ -141,7 +141,7 @@ static embed_bool icmp_in_is_broadcast(uint32_t addr, uint32_t if_mask)
 // RFC 1122 sec 3.2.2's last MUST NOT: "a datagram whose source address does not define a single host
 // -- e.g., a zero address, a loopback address, a broadcast address, a multicast address, or a Class
 // E address."
-static embed_bool icmp_in_src_is_single_host(uint32_t src, uint32_t if_mask)
+static embed_bool icmp_in_src_is_single_host(embed_u32 src, embed_u32 if_mask)
 {
     if (src == 0u || (src >> ICMP_IN_NET_SHIFT) == ICMP_IN_LOOPBACK_NET)
     {
@@ -166,7 +166,7 @@ static embed_bool icmp_in_src_is_single_host(uint32_t src, uint32_t if_mask)
 // response SHOULD be the specific-destination address of the request."
 // RFC 1812 sec 4.3.3.6: "The IP source address in an ICMP Echo Reply MUST be the same as the specific-destination
 // address of the corresponding ICMP Echo Request message."
-static uint32_t icmp_in_specific_dst(uint32_t dst, uint32_t if_addr, uint32_t if_mask)
+static embed_u32 icmp_in_specific_dst(embed_u32 dst, embed_u32 if_addr, embed_u32 if_mask)
 {
     if (icmp_in_is_multicast(dst) || icmp_in_is_broadcast(dst, if_mask))
     {
@@ -190,9 +190,9 @@ static uint32_t icmp_in_specific_dst(uint32_t dst, uint32_t if_addr, uint32_t if
 // RFC 1812 sec 4.3.2.5: "An ICMP reply message MUST have its IP Precedence field set to the same value as the IP
 // Precedence field in the ICMP request that provoked the reply."
 // RFC 1812 sec 4.3.3.6: "Data received in an ICMP Echo Request MUST be entirely included in the resulting Echo Reply."
-static void icmp_in_build_echo_reply(IcmpInIo *io, const uint8_t *msg, size_t msg_len)
+static void icmp_in_build_echo_reply(IcmpInIo *io, const embed_u8 *msg, embed_word msg_len)
 {
-    size_t len = msg_len;
+    embed_word len = msg_len;
     io->truncated = EMBED_FALSE;
     if (len > io->recv_args.out_cap)
     {
@@ -204,19 +204,19 @@ static void icmp_in_build_echo_reply(IcmpInIo *io, const uint8_t *msg, size_t ms
     io->out_len = len;
     // RFC 1812 sec 4.3.2.5 has the precedence and the TOS of the request in the reply. The low two bits are the ECN
     // field, which RFC 3168 sec 5 has at zero for a packet that does not use ECN.
-    io->tos = (uint8_t)(idemip_ip4_tos(io->recv_args.datagram) & (uint8_t)~IDEMIP_ECN_MASK);
+    io->tos = (embed_u8)(idemip_ip4_tos(io->recv_args.datagram) & (embed_u8)~IDEMIP_ECN_MASK);
     io->act |= IDEMIP_ICMP_IN_ACT_REPLY;
 }
 
 // The Protocol field of the internet header an error message quotes, which RFC 1122 sec 3.2.2 demuxes
 // the error on. Present only when the quote carries a whole header.
-static embed_bool icmp_in_quoted_proto(const uint8_t *msg, size_t msg_len, uint8_t *proto)
+static embed_bool icmp_in_quoted_proto(const embed_u8 *msg, embed_word msg_len, embed_u8 *proto)
 {
-    if (msg_len < (size_t)IDEMIP_ICMP_OFF_QUOTE + IDEMIP_IPV4_HDR_LEN)
+    if (msg_len < (embed_word)IDEMIP_ICMP_OFF_QUOTE + IDEMIP_IPV4_HDR_LEN)
     {
         return EMBED_FALSE;
     }
-    const uint8_t *quote = idemip_icmp_quote(msg);
+    const embed_u8 *quote = idemip_icmp_quote(msg);
     if (!idemip_ip4_version_ok(quote) || !idemip_ip4_ihl_ok(quote))
     {
         return EMBED_FALSE;
@@ -228,16 +228,17 @@ static embed_bool icmp_in_quoted_proto(const uint8_t *msg, size_t msg_len, uint8
 // The "original datagram" field of a Destination Unreachable, a Time Exceeded or a Parameter Problem.
 // With IDEMIP_ENABLE_ICMP_MULTIPART, the RFC 4884 sec 4 length attribute bounds the field, and an
 // ICMP Extension Structure can follow it. Otherwise the field runs to the end of the message.
-static embed_bool icmp_in_quote_split(IcmpInIo *io, const uint8_t *msg, size_t msg_len)
+static embed_bool icmp_in_quote_split(IcmpInIo *io, const embed_u8 *msg, embed_word msg_len)
 {
-    if (msg_len < (size_t)IDEMIP_ICMP_ERR_HDR_LEN)
+    if (msg_len < (embed_word)IDEMIP_ICMP_ERR_HDR_LEN)
     {
         return EMBED_FALSE;
     }
-    const size_t body_len = msg_len - IDEMIP_ICMP_ERR_HDR_LEN;
+    // Explicit cast narrows the body, which the test above holds at 0 or more.
+    const embed_word body_len = (embed_word)(msg_len - IDEMIP_ICMP_ERR_HDR_LEN);
 #if IDEMIP_ENABLE_ICMP_MULTIPART
     // Explicit cast widens the length octet to the width of the octet count.
-    const size_t field_len = (size_t)msg[IDEMIP_ICMP_OFF_LENGTH] * IDEMIP_ICMP_LENGTH_UNIT;
+    const embed_word field_len = (embed_word)msg[IDEMIP_ICMP_OFF_LENGTH] * IDEMIP_ICMP_LENGTH_UNIT;
     const IdemIpIcmpExtSplit split = icmp_ext.split(idemip_icmp_quote(msg), body_len, field_len);
     io->quote_len = split.quote_len;
     io->ext_len = split.ext_len;
@@ -264,32 +265,34 @@ static embed_bool icmp_in_quote_split(IcmpInIo *io, const uint8_t *msg, size_t m
 // layer."
 // RFC 1812 sec 4.3.3.4: "When the router receives (i.e., is destined for the router) a Time Exceeded message, it MUST
 // comply with [INTRO:2]."
-static void icmp_in_error_arrived(IcmpInIo *io, const uint8_t *msg, size_t msg_len)
+static void icmp_in_error_arrived(IcmpInIo *io, const embed_u8 *msg, embed_word msg_len)
 {
     // RFC 6633 sec 3: "If a Source Quench message is received, the IP layer MAY silently discard it",
     // and sec 8: "Hosts, security gateways, and firewalls MUST silently discard received ICMP Source
     // Quench packets". Every transport discards it too, TCP by RFC 9293 sec 3.9.2.2 MUST-55, so the IP layer does it
     // once.
-    if (io->type == (uint8_t)IDEMIP_ICMP_SOURCE_QUENCH)
+    if (io->type == (embed_u8)IDEMIP_ICMP_SOURCE_QUENCH)
     {
         io->act |= IDEMIP_ICMP_IN_ACT_DISCARD;
         return;
     }
-    if (io->type == (uint8_t)IDEMIP_ICMP_REDIRECT)
+    if (io->type == (embed_u8)IDEMIP_ICMP_REDIRECT)
     {
-        if (msg_len < (size_t)IDEMIP_ICMP_ERR_HDR_LEN)
+        if (msg_len < (embed_word)IDEMIP_ICMP_ERR_HDR_LEN)
         {
             io->bad_len = EMBED_TRUE;
             io->act |= IDEMIP_ICMP_IN_ACT_DISCARD;
             return;
         }
         io->gateway = idemip_icmp_gateway(msg);
-        io->quote_len = msg_len - IDEMIP_ICMP_ERR_HDR_LEN; // RFC 4884 sec 4 gives a Redirect no length attribute
+        // Explicit cast narrows the quote: the message has its header at least.
+        io->quote_len =
+            (embed_word)(msg_len - IDEMIP_ICMP_ERR_HDR_LEN); // RFC 4884 sec 4 gives a Redirect no length attribute
         // RFC 1122 sec 3.2.2.2: "A Redirect message SHOULD be silently discarded if the new gateway
         // address it specifies is not on the same connected (sub-) net through which the Redirect
         // arrived", the sec 4.2.2 summary listing it as "Discard illegal Redirect". A broadcast or
         // multicast address on that subnet does not name a gateway either.
-        const uint32_t mask = io->recv_args.if_mask;
+        const embed_u32 mask = io->recv_args.if_mask;
         if (((io->gateway ^ io->recv_args.if_addr) & mask) != 0u || icmp_in_is_broadcast(io->gateway, mask) ||
             icmp_in_is_multicast(io->gateway))
         {
@@ -310,7 +313,7 @@ static void icmp_in_error_arrived(IcmpInIo *io, const uint8_t *msg, size_t msg_l
     // The quoted header has to lie inside the "original datagram" field, and not run on into an
     // extension structure behind it.
     if (!icmp_in_quote_split(io, msg, msg_len) ||
-        !icmp_in_quoted_proto(msg, (size_t)IDEMIP_ICMP_OFF_QUOTE + io->quote_len, &io->proto))
+        !icmp_in_quoted_proto(msg, (embed_word)IDEMIP_ICMP_OFF_QUOTE + io->quote_len, &io->proto))
     {
         io->bad_len = EMBED_TRUE;
         io->act |= IDEMIP_ICMP_IN_ACT_DISCARD;
@@ -341,14 +344,14 @@ static void icmp_in_error_arrived(IcmpInIo *io, const uint8_t *msg, size_t msg_l
 // and receiving an Echo Reply, for diagnostic purposes."
 // RFC 1812 sec 4.3.3.6: "All ICMP Echo Reply messages MUST be passed to this interface."
 // RFC 1812 sec 4.3.3.7: "A router SHOULD NOT originate or respond to these messages."
-static void icmp_in_query_arrived(IcmpInIo *io, const uint8_t *msg, size_t msg_len, uint32_t dst)
+static void icmp_in_query_arrived(IcmpInIo *io, const embed_u8 *msg, embed_word msg_len, embed_u32 dst)
 {
-    if (io->type != (uint8_t)IDEMIP_ICMP_ECHO && io->type != (uint8_t)IDEMIP_ICMP_ECHO_REPLY)
+    if (io->type != (embed_u8)IDEMIP_ICMP_ECHO && io->type != (embed_u8)IDEMIP_ICMP_ECHO_REPLY)
     {
         io->act |= IDEMIP_ICMP_IN_ACT_DISCARD;
         return;
     }
-    if (msg_len < (size_t)IDEMIP_ICMP_ECHO_HDR_LEN)
+    if (msg_len < (embed_word)IDEMIP_ICMP_ECHO_HDR_LEN)
     {
         io->bad_len = EMBED_TRUE;
         io->act |= IDEMIP_ICMP_IN_ACT_DISCARD;
@@ -356,7 +359,7 @@ static void icmp_in_query_arrived(IcmpInIo *io, const uint8_t *msg, size_t msg_l
     }
     io->id = idemip_icmp_id(msg);
     io->seq = idemip_icmp_seq(msg);
-    if (io->type == (uint8_t)IDEMIP_ICMP_ECHO_REPLY)
+    if (io->type == (embed_u8)IDEMIP_ICMP_ECHO_REPLY)
     {
         io->act |= IDEMIP_ICMP_IN_ACT_USER;
         return;
@@ -379,16 +382,16 @@ static void icmp_in_query_arrived(IcmpInIo *io, const uint8_t *msg, size_t msg_l
 
 // --- the entries -----------------------------------------------------------
 
-void idemip_icmp_in_clear(uint8_t *work)
+void idemip_icmp_in_clear(embed_u8 *work)
 {
     if (!work)
     {
         return; // no borrow, so nowhere to report
     }
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0, .bytes = (size_t)IDEMIP_ICMP_IN_BORROW);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0, .bytes = (embed_word)IDEMIP_ICMP_IN_BORROW);
     IcmpInCtx *ctx = ICMP_IN_CTX(work);
     ctx->ready = ICMP_IN_READY;
-    ctx->tokens = (uint8_t)IDEMIP_ICMP4_ERR_BUCKET; // sec 4.3.2.8: a full bucket allows the first burst
+    ctx->tokens = (embed_u8)IDEMIP_ICMP4_ERR_BUCKET; // sec 4.3.2.8: a full bucket allows the first burst
     ICMP_IN_IO(work)->status = IDEMIP_OK;
 }
 
@@ -423,7 +426,7 @@ static void icmp_in_result_clear(IcmpInIo *io)
 // discarded: "If an ICMP message of unknown type is received, it MUST be silently discarded."
 //
 // RFC 1812 sec 4.2.2.11: "Otherwise, the router MUST discard it."
-void idemip_icmp_in_recv(uint8_t *work)
+void idemip_icmp_in_recv(embed_u8 *work)
 {
     if (!work)
     {
@@ -437,7 +440,7 @@ void idemip_icmp_in_recv(uint8_t *work)
         return;
     }
     const IcmpInRecvArgs *a = &io->recv_args;
-    if (a->datagram == NULL || a->out == NULL || a->out_cap < (size_t)IDEMIP_ICMP_ECHO_HDR_LEN)
+    if (a->datagram == EMBED_NULL || a->out == EMBED_NULL || a->out_cap < (embed_word)IDEMIP_ICMP_ECHO_HDR_LEN)
     {
         return;
     }
@@ -445,15 +448,15 @@ void idemip_icmp_in_recv(uint8_t *work)
     {
         return;
     }
-    const size_t hdr_len = idemip_ip4_hdr_len(a->datagram);
-    const size_t msg_len = (size_t)idemip_ip4_total_len(a->datagram) - hdr_len;
-    const uint8_t *msg = a->datagram + hdr_len;
-    const uint32_t dst = idemip_ip4_dst(a->datagram);
+    const embed_word hdr_len = idemip_ip4_hdr_len(a->datagram);
+    const embed_word msg_len = (embed_word)idemip_ip4_total_len(a->datagram) - hdr_len;
+    const embed_u8 *msg = a->datagram + hdr_len;
+    const embed_u32 dst = idemip_ip4_dst(a->datagram);
 
     io->src = icmp_in_specific_dst(dst, a->if_addr, a->if_mask);
     io->dst = idemip_ip4_src(a->datagram);
     io->status = IDEMIP_OK;
-    if (msg_len < (size_t)IDEMIP_ICMP_HDR_LEN)
+    if (msg_len < (embed_word)IDEMIP_ICMP_HDR_LEN)
     {
         io->bad_len = EMBED_TRUE;
         io->act = IDEMIP_ICMP_IN_ACT_DISCARD;
@@ -487,15 +490,15 @@ void idemip_icmp_in_recv(uint8_t *work)
 // pointer points at the IP total length field". Its header is whole, and the quote has the octets that came.
 static embed_bool icmp_in_is_cut(const IcmpInErrArgs *a)
 {
-    return (embed_bool)(a->type == (uint8_t)IDEMIP_ICMP_PARAMETER_PROBLEM &&
-                        a->word == (uint32_t)IDEMIP_IP4_OFF_TOTAL_LEN << IDEMIP_ICMP_POINTER_SHIFT &&
+    return (embed_bool)(a->type == (embed_u8)IDEMIP_ICMP_PARAMETER_PROBLEM &&
+                        a->word == (embed_u32)IDEMIP_IP4_OFF_TOTAL_LEN << IDEMIP_ICMP_POINTER_SHIFT &&
                         a->len >= IDEMIP_IPV4_HDR_LEN && a->len >= idemip_ip4_hdr_len(a->datagram));
 }
 
 // The five RFC 1122 sec 3.2.2 MUST NOT rules, each answered before any octet is written. "NOTE:
 // THESE RESTRICTIONS TAKE PRECEDENCE OVER ANY REQUIREMENT ELSEWHERE IN THIS DOCUMENT FOR SENDING
 // ICMP ERROR MESSAGES."
-static uint8_t icmp_in_suppressed(const IcmpInErrArgs *a)
+static embed_u8 icmp_in_suppressed(const IcmpInErrArgs *a)
 {
     // "an ICMP error message". The Protocol field names ICMP and the type is one of the five that
     // section groups as errors; a query type is not one, so an error about an Echo is allowed. Only
@@ -503,15 +506,15 @@ static uint8_t icmp_in_suppressed(const IcmpInErrArgs *a)
     // The type of one that was cut off before it is not known, so that one counts as an error message.
     if (idemip_ip4_proto(a->datagram) == IDEMIP_IP4_PROTO_ICMP && idemip_ip4_frag_units(a->datagram) == 0u)
     {
-        const size_t hdr_len = idemip_ip4_hdr_len(a->datagram);
-        if ((size_t)idemip_ip4_total_len(a->datagram) >= hdr_len + IDEMIP_ICMP_HDR_LEN &&
+        const embed_word hdr_len = idemip_ip4_hdr_len(a->datagram);
+        if ((embed_word)idemip_ip4_total_len(a->datagram) >= hdr_len + IDEMIP_ICMP_HDR_LEN &&
             (a->len <= hdr_len || idemip_icmp_is_error(a->datagram + hdr_len)))
         {
             return IDEMIP_ICMP_IN_SUPPRESS_ICMP_ERROR;
         }
     }
     // "a datagram destined to an IP broadcast or IP multicast address"
-    const uint32_t dst = idemip_ip4_dst(a->datagram);
+    const embed_u32 dst = idemip_ip4_dst(a->datagram);
     if (icmp_in_is_multicast(dst))
     {
         return IDEMIP_ICMP_IN_SUPPRESS_DST_MCAST;
@@ -550,30 +553,30 @@ static uint8_t icmp_in_suppressed(const IcmpInErrArgs *a)
 // recommends for the IPv6 twin. One token lands every IDEMIP_ICMP4_ERR_TOKEN_MS, the
 // count stops at IDEMIP_ICMP4_ERR_BUCKET, and a gap of a whole bucket or more fills it in one step so
 // the loop runs at most IDEMIP_ICMP4_ERR_BUCKET times.
-#define ICMP_IN_BUCKET_MS ((uint32_t)IDEMIP_ICMP4_ERR_BUCKET * (uint32_t)IDEMIP_ICMP4_ERR_TOKEN_MS)
+#define ICMP_IN_BUCKET_MS ((embed_u32)IDEMIP_ICMP4_ERR_BUCKET * (embed_u32)IDEMIP_ICMP4_ERR_TOKEN_MS)
 
 // RFC 1812 sec 4.3.2.8: "A router SHOULD also be able to limit the rate at which it sends other sorts of ICMP error
 // messages"
-static void icmp_in_refill(IcmpInCtx *ctx, uint32_t now_ms)
+static void icmp_in_refill(IcmpInCtx *ctx, embed_u32 now_ms)
 {
-    if (ctx->tokens >= (uint8_t)IDEMIP_ICMP4_ERR_BUCKET)
+    if (ctx->tokens >= (embed_u8)IDEMIP_ICMP4_ERR_BUCKET)
     {
-        ctx->tokens = (uint8_t)IDEMIP_ICMP4_ERR_BUCKET;
+        ctx->tokens = (embed_u8)IDEMIP_ICMP4_ERR_BUCKET;
         ctx->refill_ms = now_ms;
         return;
     }
-    uint32_t elapsed = now_ms - ctx->refill_ms;
+    embed_u32 elapsed = now_ms - ctx->refill_ms;
     if (elapsed >= ICMP_IN_BUCKET_MS)
     {
-        ctx->tokens = (uint8_t)IDEMIP_ICMP4_ERR_BUCKET;
+        ctx->tokens = (embed_u8)IDEMIP_ICMP4_ERR_BUCKET;
         ctx->refill_ms = now_ms;
         return;
     }
-    while (elapsed >= (uint32_t)IDEMIP_ICMP4_ERR_TOKEN_MS && ctx->tokens < (uint8_t)IDEMIP_ICMP4_ERR_BUCKET)
+    while (elapsed >= (embed_u32)IDEMIP_ICMP4_ERR_TOKEN_MS && ctx->tokens < (embed_u8)IDEMIP_ICMP4_ERR_BUCKET)
     {
-        ctx->tokens = (uint8_t)(ctx->tokens + 1u);
-        ctx->refill_ms += (uint32_t)IDEMIP_ICMP4_ERR_TOKEN_MS;
-        elapsed -= (uint32_t)IDEMIP_ICMP4_ERR_TOKEN_MS;
+        ctx->tokens = (embed_u8)(ctx->tokens + 1u);
+        ctx->refill_ms += (embed_u32)IDEMIP_ICMP4_ERR_TOKEN_MS;
+        elapsed -= (embed_u32)IDEMIP_ICMP4_ERR_TOKEN_MS;
     }
 }
 
@@ -585,17 +588,17 @@ static void icmp_in_refill(IcmpInCtx *ctx, uint32_t now_ms)
 // the message contains no extensions."
 //
 // The word of a Redirect is the whole address of the gateway. The code of one that this unit builds has no bit less.
-static uint32_t icmp_in_word_mask(uint8_t type, uint8_t code)
+static embed_u32 icmp_in_word_mask(embed_u8 type, embed_u8 code)
 {
-    if (type == (uint8_t)IDEMIP_ICMP_REDIRECT)
+    if (type == (embed_u8)IDEMIP_ICMP_REDIRECT)
     {
         return 0xFFFFFFFFu;
     }
-    if (type == (uint8_t)IDEMIP_ICMP_PARAMETER_PROBLEM)
+    if (type == (embed_u8)IDEMIP_ICMP_PARAMETER_PROBLEM)
     {
         return IDEMIP_ICMP_POINTER_MASK;
     }
-    if (type == (uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE && code == (uint8_t)IDEMIP_ICMP_DU_FRAG_NEEDED)
+    if (type == (embed_u8)IDEMIP_ICMP_DEST_UNREACHABLE && code == (embed_u8)IDEMIP_ICMP_DU_FRAG_NEEDED)
     {
         return IDEMIP_ICMP_NEXT_HOP_MTU_MASK;
     }
@@ -616,7 +619,7 @@ static uint32_t icmp_in_word_mask(uint8_t type, uint8_t code)
 // included unchanged in the IP header returned with this ICMP message."
 // RFC 1812 sec 5.3.6: "this document recommends that a router SHOULD NOT send a Source Quench to the sender of the
 // packet that it is discarding."
-void idemip_icmp_in_error(uint8_t *work)
+void idemip_icmp_in_error(embed_u8 *work)
 {
     if (!work)
     {
@@ -630,12 +633,12 @@ void idemip_icmp_in_error(uint8_t *work)
         return;
     }
     const IcmpInErrArgs *a = &io->err_args;
-    if (a->datagram == NULL || a->out == NULL)
+    if (a->datagram == EMBED_NULL || a->out == EMBED_NULL)
     {
         return;
     }
     const embed_bool cut = icmp_in_is_cut(a);
-    if (idemip_ip4_verify(a->datagram, cut ? (size_t)UINT16_MAX : a->len) != IDEMIP_OK)
+    if (idemip_ip4_verify(a->datagram, cut ? (embed_word)0xFFFFu : a->len) != IDEMIP_OK)
     {
         return;
     }
@@ -648,19 +651,19 @@ void idemip_icmp_in_error(uint8_t *work)
     }
     // RFC 1122 sec 3.2.2.2: "A host SHOULD NOT send an ICMP Redirect message; Redirects are to be
     // sent only by gateways."
-    if (a->type == (uint8_t)IDEMIP_ICMP_REDIRECT && !a->forwarded)
+    if (a->type == (embed_u8)IDEMIP_ICMP_REDIRECT && !a->forwarded)
     {
         io->suppress = IDEMIP_ICMP_IN_SUPPRESS_REDIRECT;
         return;
     }
     // RFC 1812 sec 5.2.7.2: "Routers MUST NOT generate the Redirect for Network or Redirect for Network and Type of
     // Service messages (Codes 0 and 2)". Those of a host have Codes 1 and 3.
-    if (a->type == (uint8_t)IDEMIP_ICMP_REDIRECT && (a->code & 1u) == 0u)
+    if (a->type == (embed_u8)IDEMIP_ICMP_REDIRECT && (a->code & 1u) == 0u)
     {
         return;
     }
     // RFC 6633 sec 3: "A host MUST NOT send ICMP Source Quench messages."
-    if (a->type == (uint8_t)IDEMIP_ICMP_SOURCE_QUENCH)
+    if (a->type == (embed_u8)IDEMIP_ICMP_SOURCE_QUENCH)
     {
         io->suppress = IDEMIP_ICMP_IN_SUPPRESS_SOURCE_QUENCH;
         return;
@@ -674,19 +677,20 @@ void idemip_icmp_in_error(uint8_t *work)
     {
         return; // the rule refused it, and no later call about this datagram succeeds
     }
-    const size_t hdr_len = idemip_ip4_hdr_len(a->datagram);
-    const size_t total = cut ? a->len : (size_t)idemip_ip4_total_len(a->datagram);
-    const size_t with_data = hdr_len + IDEMIP_ICMP_ERR_QUOTE_DATA;
-    const size_t least = (with_data < total) ? with_data : total;
-    if (a->out_cap < (size_t)IDEMIP_ICMP_ERR_HDR_LEN + least)
+    const embed_word hdr_len = idemip_ip4_hdr_len(a->datagram);
+    const embed_word total = cut ? a->len : (embed_word)idemip_ip4_total_len(a->datagram);
+    const embed_word with_data = hdr_len + IDEMIP_ICMP_ERR_QUOTE_DATA;
+    const embed_word least = (with_data < total) ? with_data : total;
+    if (a->out_cap < (embed_word)IDEMIP_ICMP_ERR_HDR_LEN + least)
     {
         return; // the buffer cannot hold the head and the quote RFC 1122 sec 3.2.2 requires
     }
     // RFC 1812 sec 4.3.2.3: "as much of the original datagram as possible", within the limit and the buffer.
-    const size_t room = a->out_cap - IDEMIP_ICMP_ERR_HDR_LEN;
-    const size_t most = (room < ICMP_IN_QUOTE_MAX) ? room : ICMP_IN_QUOTE_MAX;
-    const size_t quote = (total < most) ? total : most;
-    const size_t out_len = (size_t)IDEMIP_ICMP_ERR_HDR_LEN + quote;
+    // Explicit cast narrows a room that the test above holds at the head or more.
+    const embed_word room = (embed_word)(a->out_cap - IDEMIP_ICMP_ERR_HDR_LEN);
+    const embed_word most = (room < ICMP_IN_QUOTE_MAX) ? room : ICMP_IN_QUOTE_MAX;
+    const embed_word quote = (total < most) ? total : most;
+    const embed_word out_len = (embed_word)IDEMIP_ICMP_ERR_HDR_LEN + quote;
     // RFC 1812 sec 4.3.2.8 is answered last, so a token is spent only on a message actually built.
     IcmpInCtx *ctx = ICMP_IN_CTX(work);
     icmp_in_refill(ctx, a->now_ms);
@@ -697,12 +701,12 @@ void idemip_icmp_in_error(uint8_t *work)
         io->status = IDEMIP_BUSY; // the clock refills the bucket, so a later call succeeds
         return;
     }
-    ctx->tokens = (uint8_t)(ctx->tokens - 1u);
+    ctx->tokens = (embed_u8)(ctx->tokens - 1u);
     io->tokens = ctx->tokens;
     EMBED_CALL(proxim.read, ProximusCfg, .dst = a->out + IDEMIP_ICMP_OFF_QUOTE, .at = a->datagram, .size = quote);
     idemip_icmp_build_error(a->out, a->type, a->code, a->word, out_len);
     io->out_len = out_len;
-    io->tos = (uint8_t)IDEMIP_ICMP4_ERR_TOS;
+    io->tos = (embed_u8)IDEMIP_ICMP4_ERR_TOS;
     // RFC 1812 sec 4.3.2.4: the source address "MUST be one of the IP addresses associated with the physical interface
     // over which the ICMP message is transmitted". The send path chooses it for a source of 0.
     io->src = a->forwarded ? 0u : idemip_ip4_dst(a->datagram);

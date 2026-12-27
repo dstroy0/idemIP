@@ -69,26 +69,26 @@ EMBED_BEGIN_DECLS
 /** @brief The sizes of a parameter set, in octets. */
 typedef struct
 {
-    uint16_t public_len;
-    uint16_t secret_len;
-    uint16_t signature_len;
+    embed_u16 public_len;
+    embed_u16 secret_len;
+    embed_u16 signature_len;
 } SlhDsaSizes;
 
 /** @brief A message and its form. */
 typedef struct
 {
-    const uint8_t *octets;  ///< the message
-    size_t len;             ///< its length
-    const uint8_t *context; ///< the context, or NULL where there is none
-    size_t context_len;     ///< its length, IDEMIP_SLH_DSA_CONTEXT_MAX or less
-    uint32_t form;          ///< IDEMIP_SLH_DSA_PURE or IDEMIP_SLH_DSA_PREHASH
-    uint32_t hash;          ///< for IDEMIP_SLH_DSA_PREHASH, the number of the hash in prehash.h
+    const embed_u8 *octets;  ///< the message
+    embed_word len;          ///< its length
+    const embed_u8 *context; ///< the context, or EMBED_NULL where there is none
+    embed_word context_len;  ///< its length, IDEMIP_SLH_DSA_CONTEXT_MAX or less
+    embed_u32 form;          ///< IDEMIP_SLH_DSA_PURE or IDEMIP_SLH_DSA_PREHASH
+    embed_u32 hash;          ///< for IDEMIP_SLH_DSA_PREHASH, the number of the hash in prehash.h
 } SlhDsaMessage;
 
 /**
  * @brief Dispatch table. The assert below holds its layout.
  *
- * @var SlhDsaNs::sizes    the sizes of the parameter set @p set, or NULL where it is not one
+ * @var SlhDsaNs::sizes    the sizes of the parameter set @p set, or EMBED_NULL where it is not one
  * @var SlhDsaNs::generate write a new public key at @p key and its private key at @p secret
  * @var SlhDsaNs::check    EMBED_TRUE where the root in the private key @p secret is the root of its seeds
  * @var SlhDsaNs::sign     write the signature of @p message at @p signature
@@ -105,25 +105,25 @@ typedef struct
  */
 typedef struct
 {
-    const SlhDsaSizes *(*sizes)(uint32_t set);
-    embed_bool (*generate)(uint8_t *work, uint32_t set, RandomOctets random, uint8_t *key, uint8_t *secret);
-    embed_bool (*check)(uint8_t *work, uint32_t set, const uint8_t *secret, size_t secret_len);
-    embed_bool (*sign)(uint8_t *work, uint32_t set, RandomOctets random, const uint8_t *secret, size_t secret_len,
-                       const SlhDsaMessage *message, uint8_t *signature);
-    embed_bool (*verify)(uint8_t *work, uint32_t set, const uint8_t *key, size_t key_len, const SlhDsaMessage *message,
-                         const uint8_t *signature, size_t signature_len);
+    const SlhDsaSizes *(*sizes)(embed_u32 set);
+    embed_bool (*generate)(embed_u8 *work, embed_u32 set, RandomOctets random, embed_u8 *key, embed_u8 *secret);
+    embed_bool (*check)(embed_u8 *work, embed_u32 set, const embed_u8 *secret, embed_word secret_len);
+    embed_bool (*sign)(embed_u8 *work, embed_u32 set, RandomOctets random, const embed_u8 *secret,
+                       embed_word secret_len, const SlhDsaMessage *message, embed_u8 *signature);
+    embed_bool (*verify)(embed_u8 *work, embed_u32 set, const embed_u8 *key, embed_word key_len,
+                         const SlhDsaMessage *message, const embed_u8 *signature, embed_word signature_len);
 } SlhDsaNs;
 EMBED_TABLE_LAYOUT(SlhDsaNs, sizes, generate, check, sign, verify);
 
 /** @name The entries the table points at.
  *  @{ */
-const SlhDsaSizes *idemip_slh_dsa_sizes(uint32_t set);
-embed_bool idemip_slh_dsa_generate(uint8_t *work, uint32_t set, RandomOctets random, uint8_t *key, uint8_t *secret);
-embed_bool idemip_slh_dsa_check(uint8_t *work, uint32_t set, const uint8_t *secret, size_t secret_len);
-embed_bool idemip_slh_dsa_sign(uint8_t *work, uint32_t set, RandomOctets random, const uint8_t *secret,
-                               size_t secret_len, const SlhDsaMessage *message, uint8_t *signature);
-embed_bool idemip_slh_dsa_verify(uint8_t *work, uint32_t set, const uint8_t *key, size_t key_len,
-                                 const SlhDsaMessage *message, const uint8_t *signature, size_t signature_len);
+const SlhDsaSizes *idemip_slh_dsa_sizes(embed_u32 set);
+embed_bool idemip_slh_dsa_generate(embed_u8 *work, embed_u32 set, RandomOctets random, embed_u8 *key, embed_u8 *secret);
+embed_bool idemip_slh_dsa_check(embed_u8 *work, embed_u32 set, const embed_u8 *secret, embed_word secret_len);
+embed_bool idemip_slh_dsa_sign(embed_u8 *work, embed_u32 set, RandomOctets random, const embed_u8 *secret,
+                               embed_word secret_len, const SlhDsaMessage *message, embed_u8 *signature);
+embed_bool idemip_slh_dsa_verify(embed_u8 *work, embed_u32 set, const embed_u8 *key, embed_word key_len,
+                                 const SlhDsaMessage *message, const embed_u8 *signature, embed_word signature_len);
 /** @} */
 
 EMBED_TABLE_STORAGE SlhDsaNs slh_dsa EMBED_UNUSED = {

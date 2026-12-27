@@ -21,20 +21,20 @@
 #include <unity.h>
 
 // Big enough for a full error message: eight octets plus the largest quote sec 2.4 (c) allows.
-static uint8_t msg[IDEMIP_ICMP6_ERR_HDR_LEN + IDEMIP_ICMP6_ERR_QUOTE_MAX + 64];
-static uint8_t invoking[2048];
+static embed_u8 msg[IDEMIP_ICMP6_ERR_HDR_LEN + IDEMIP_ICMP6_ERR_QUOTE_MAX + 64];
+static embed_u8 invoking[2048];
 
 // Arbitrary addresses. Nothing here asserts a published checksum value, only that the sum covers
 // what sec 2.3 says it covers.
-static const uint8_t src6[16] = {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
-static const uint8_t dst6[16] = {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02};
+static const embed_u8 src6[16] = {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
+static const embed_u8 dst6[16] = {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02};
 
 void setUp(void)
 {
-    fill_bytes(msg, 0xEE, sizeof msg);
-    for (size_t i = 0; i < sizeof invoking; i++)
+    fill_bytes(msg, 0xEE, EMBED_SIZEOF(msg));
+    for (embed_word i = 0; i < EMBED_SIZEOF(invoking); i++)
     {
-        invoking[i] = (uint8_t)(i & 0xFFu);
+        invoking[i] = (embed_u8)(i & 0xFFu);
     }
 }
 void tearDown(void)
@@ -44,9 +44,9 @@ void tearDown(void)
 
 // The 16-bit one's complement sum of the pseudo-header and the whole message, folded. RFC 1071
 // sec 1: a span carrying its own checksum sums to all ones, whose complement is zero.
-static uint16_t verify(const uint8_t *m, size_t len)
+static embed_u16 verify(const embed_u8 *m, embed_word len)
 {
-    uint32_t sum = idemip_ip6_pseudo_accum(0u, src6, dst6, (uint32_t)len, IDEMIP_IP6_NH_ICMPV6);
+    embed_u32 sum = idemip_ip6_pseudo_accum(0u, src6, dst6, (embed_u32)len, IDEMIP_IP6_NH_ICMPV6);
     return idemip_cksum_final(idemip_cksum_accum(sum, m, len));
 }
 
@@ -55,7 +55,7 @@ static uint16_t verify(const uint8_t *m, size_t len)
 // The figure is Type, Code, Checksum, then Message Body. These bytes are read out at those offsets.
 void test_rfc4443_sec21_head_fields_read_out_of_the_message(void)
 {
-    const uint8_t m[8] = {0x04, 0x01, 0x12, 0x34, 0x00, 0x00, 0x00, 0x28};
+    const embed_u8 m[8] = {0x04, 0x01, 0x12, 0x34, 0x00, 0x00, 0x00, 0x28};
     TEST_ASSERT_EQUAL_UINT8(0x04u, idemip_icmp6_type(m));
     TEST_ASSERT_EQUAL_UINT8(0x01u, idemip_icmp6_code(m));
     TEST_ASSERT_EQUAL_HEX16(0x1234u, idemip_icmp6_cksum(m));
@@ -70,10 +70,10 @@ void test_rfc4443_sec21_head_fields_read_out_of_the_message(void)
 // types from 128 to 255."
 void test_rfc4443_sec21_type_class_split(void)
 {
-    uint8_t m[4] = {0, 0, 0, 0};
+    embed_u8 m[4] = {0, 0, 0, 0};
     for (unsigned t = 0; t <= 255u; t++)
     {
-        m[IDEMIP_ICMP6_OFF_TYPE] = (uint8_t)t;
+        m[IDEMIP_ICMP6_OFF_TYPE] = (embed_u8)t;
         if (t < 128u)
         {
             TEST_ASSERT_FALSE_MESSAGE(idemip_icmp6_is_informational(m), "a type below 128 is an error message");
@@ -114,16 +114,16 @@ void test_rfc4443_sec3_body_word_is_one_field(void)
 // sec 2.1, so a node that does not implement MLD silently discards them under sec 2.4 (b).
 void test_rfc2710_sec31_mld_types(void)
 {
-    uint8_t m[4] = {0, 0, 0, 0};
+    embed_u8 m[4] = {0, 0, 0, 0};
     TEST_ASSERT_EQUAL_UINT8(130u, IDEMIP_ICMP6_MLD_QUERY);
     TEST_ASSERT_EQUAL_UINT8(131u, IDEMIP_ICMP6_MLD_REPORT);
     TEST_ASSERT_EQUAL_UINT8(132u, IDEMIP_ICMP6_MLD_DONE);
 
-    m[IDEMIP_ICMP6_OFF_TYPE] = (uint8_t)IDEMIP_ICMP6_MLD_QUERY;
+    m[IDEMIP_ICMP6_OFF_TYPE] = (embed_u8)IDEMIP_ICMP6_MLD_QUERY;
     TEST_ASSERT_TRUE(idemip_icmp6_is_informational(m));
-    m[IDEMIP_ICMP6_OFF_TYPE] = (uint8_t)IDEMIP_ICMP6_MLD_REPORT;
+    m[IDEMIP_ICMP6_OFF_TYPE] = (embed_u8)IDEMIP_ICMP6_MLD_REPORT;
     TEST_ASSERT_TRUE(idemip_icmp6_is_informational(m));
-    m[IDEMIP_ICMP6_OFF_TYPE] = (uint8_t)IDEMIP_ICMP6_MLD_DONE;
+    m[IDEMIP_ICMP6_OFF_TYPE] = (embed_u8)IDEMIP_ICMP6_MLD_DONE;
     TEST_ASSERT_TRUE(idemip_icmp6_is_informational(m));
 }
 
@@ -174,13 +174,13 @@ void test_rfc4443_sec32_and_sec4_codes_are_zero(void)
 void test_rfc4443_sec31_dest_unreach_build(void)
 {
     // Explicit cast narrows the read to its width.
-    size_t len = idemip_icmp6_dest_unreach_build(msg, IDEMIP_ICMP6_DU_PORT_UNREACH, invoking, 64u);
-    TEST_ASSERT_EQUAL_size_t(IDEMIP_ICMP6_ERR_HDR_LEN + 64u, len);
+    embed_word len = idemip_icmp6_dest_unreach_build(msg, IDEMIP_ICMP6_DU_PORT_UNREACH, invoking, 64u);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_ICMP6_ERR_HDR_LEN + 64u, len);
     TEST_ASSERT_EQUAL_UINT8(1u, idemip_icmp6_type(msg));
     TEST_ASSERT_EQUAL_UINT8(4u, idemip_icmp6_code(msg));
     TEST_ASSERT_EQUAL_HEX16(0u, idemip_icmp6_cksum(msg));
-    TEST_ASSERT_EQUAL_HEX32(0u, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
-                                                     .src = msg + IDEMIP_ICMP6_OFF_UNUSED, .width = MMGR_ENDIAN_32));
+    TEST_ASSERT_EQUAL_HEX32(0u, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                      .src = msg + IDEMIP_ICMP6_OFF_UNUSED, .width = MMGR_ENDIAN_32));
     TEST_ASSERT_EQUAL_UINT8_ARRAY(invoking, msg + IDEMIP_ICMP6_ERR_HDR_LEN, 64u);
     TEST_ASSERT_FALSE(idemip_icmp6_is_informational(msg));
 }
@@ -189,8 +189,8 @@ void test_rfc4443_sec31_dest_unreach_build(void)
 // IPv6 MTU of RFC 8200 sec 5 is the smallest a next hop can report.
 void test_rfc4443_sec32_packet_too_big_build(void)
 {
-    size_t len = idemip_icmp6_packet_too_big_build(msg, IDEMIP_IPV6_MIN_MTU, invoking, 32u);
-    TEST_ASSERT_EQUAL_size_t(IDEMIP_ICMP6_ERR_HDR_LEN + 32u, len);
+    embed_word len = idemip_icmp6_packet_too_big_build(msg, IDEMIP_IPV6_MIN_MTU, invoking, 32u);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_ICMP6_ERR_HDR_LEN + 32u, len);
     TEST_ASSERT_EQUAL_UINT8(2u, idemip_icmp6_type(msg));
     TEST_ASSERT_EQUAL_UINT8(0u, idemip_icmp6_code(msg));
     TEST_ASSERT_EQUAL_UINT32(1280u, idemip_icmp6_mtu(msg));
@@ -201,12 +201,12 @@ void test_rfc4443_sec32_packet_too_big_build(void)
 void test_rfc4443_sec33_time_exceeded_build(void)
 {
     // Explicit cast narrows the read to its width.
-    size_t len = idemip_icmp6_time_exceeded_build(msg, IDEMIP_ICMP6_TE_REASSEMBLY, invoking, 16u);
-    TEST_ASSERT_EQUAL_size_t(IDEMIP_ICMP6_ERR_HDR_LEN + 16u, len);
+    embed_word len = idemip_icmp6_time_exceeded_build(msg, IDEMIP_ICMP6_TE_REASSEMBLY, invoking, 16u);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_ICMP6_ERR_HDR_LEN + 16u, len);
     TEST_ASSERT_EQUAL_UINT8(3u, idemip_icmp6_type(msg));
     TEST_ASSERT_EQUAL_UINT8(1u, idemip_icmp6_code(msg));
-    TEST_ASSERT_EQUAL_HEX32(0u, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
-                                                     .src = msg + IDEMIP_ICMP6_OFF_UNUSED, .width = MMGR_ENDIAN_32));
+    TEST_ASSERT_EQUAL_HEX32(0u, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                      .src = msg + IDEMIP_ICMP6_OFF_UNUSED, .width = MMGR_ENDIAN_32));
 }
 
 // sec 3.4's own example: "an ICMPv6 message with a Type field of 4, Code field of 1, and Pointer
@@ -214,9 +214,9 @@ void test_rfc4443_sec33_time_exceeded_build(void)
 // original packet holds an unrecognized Next Header field value." 40 is IDEMIP_IPV6_HDR_LEN.
 void test_rfc4443_sec34_pointer_example(void)
 {
-    size_t len =
+    embed_word len =
         idemip_icmp6_param_problem_build(msg, IDEMIP_ICMP6_PP_UNREC_NEXT_HDR, IDEMIP_IPV6_HDR_LEN, invoking, 128u);
-    TEST_ASSERT_EQUAL_size_t(IDEMIP_ICMP6_ERR_HDR_LEN + 128u, len);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_ICMP6_ERR_HDR_LEN + 128u, len);
     TEST_ASSERT_EQUAL_UINT8(4u, idemip_icmp6_type(msg));
     TEST_ASSERT_EQUAL_UINT8(1u, idemip_icmp6_code(msg));
     TEST_ASSERT_EQUAL_UINT32(40u, idemip_icmp6_pointer(msg));
@@ -244,21 +244,21 @@ void test_rfc4443_sec3_the_body_word_is_written_at_offset_four(void)
 // quote, so the quote is 1280 - 40 - 8.
 void test_rfc4443_sec24c_quote_max_derivation(void)
 {
-    TEST_ASSERT_EQUAL_size_t(1232u, (size_t)IDEMIP_ICMP6_ERR_QUOTE_MAX);
-    TEST_ASSERT_EQUAL_size_t(1280u,
-                             (size_t)IDEMIP_IPV6_HDR_LEN + IDEMIP_ICMP6_ERR_HDR_LEN + IDEMIP_ICMP6_ERR_QUOTE_MAX);
-    TEST_ASSERT_EQUAL_size_t(IDEMIP_IPV6_MIN_MTU,
-                             (size_t)IDEMIP_IPV6_HDR_LEN + IDEMIP_ICMP6_ERR_HDR_LEN + IDEMIP_ICMP6_ERR_QUOTE_MAX);
+    TEST_ASSERT_EQUAL_UINT(1232u, (embed_word)IDEMIP_ICMP6_ERR_QUOTE_MAX);
+    TEST_ASSERT_EQUAL_UINT(1280u,
+                           (embed_word)IDEMIP_IPV6_HDR_LEN + IDEMIP_ICMP6_ERR_HDR_LEN + IDEMIP_ICMP6_ERR_QUOTE_MAX);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_IPV6_MIN_MTU,
+                           (embed_word)IDEMIP_IPV6_HDR_LEN + IDEMIP_ICMP6_ERR_HDR_LEN + IDEMIP_ICMP6_ERR_QUOTE_MAX);
 }
 
 // An invoking packet longer than the bound is truncated, and the message plus its IPv6 header lands
 // exactly on the minimum MTU.
 void test_rfc4443_sec24c_long_invoking_packet_is_truncated(void)
 {
-    TEST_ASSERT_EQUAL_size_t(IDEMIP_ICMP6_ERR_QUOTE_MAX, idemip_icmp6_err_quote_len(2000u));
-    size_t len = idemip_icmp6_dest_unreach_build(msg, IDEMIP_ICMP6_DU_NO_ROUTE, invoking, 2000u);
-    TEST_ASSERT_EQUAL_size_t(IDEMIP_ICMP6_ERR_HDR_LEN + IDEMIP_ICMP6_ERR_QUOTE_MAX, len);
-    TEST_ASSERT_EQUAL_size_t(IDEMIP_IPV6_MIN_MTU, len + IDEMIP_IPV6_HDR_LEN);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_ICMP6_ERR_QUOTE_MAX, idemip_icmp6_err_quote_len(2000u));
+    embed_word len = idemip_icmp6_dest_unreach_build(msg, IDEMIP_ICMP6_DU_NO_ROUTE, invoking, 2000u);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_ICMP6_ERR_HDR_LEN + IDEMIP_ICMP6_ERR_QUOTE_MAX, len);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_IPV6_MIN_MTU, len + IDEMIP_IPV6_HDR_LEN);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(invoking, msg + IDEMIP_ICMP6_ERR_HDR_LEN, IDEMIP_ICMP6_ERR_QUOTE_MAX);
     // Nothing past the truncation point was written.
     TEST_ASSERT_EQUAL_HEX8(0xEEu, msg[len]);
@@ -267,11 +267,11 @@ void test_rfc4443_sec24c_long_invoking_packet_is_truncated(void)
 // A packet at or below the bound is carried whole, and never padded up to it.
 void test_rfc4443_sec24c_short_invoking_packet_is_carried_whole(void)
 {
-    TEST_ASSERT_EQUAL_size_t(0u, idemip_icmp6_err_quote_len(0u));
-    TEST_ASSERT_EQUAL_size_t(1u, idemip_icmp6_err_quote_len(1u));
-    TEST_ASSERT_EQUAL_size_t(IDEMIP_ICMP6_ERR_QUOTE_MAX, idemip_icmp6_err_quote_len(IDEMIP_ICMP6_ERR_QUOTE_MAX));
-    size_t len = idemip_icmp6_time_exceeded_build(msg, IDEMIP_ICMP6_TE_HOP_LIMIT, invoking, 40u);
-    TEST_ASSERT_EQUAL_size_t(IDEMIP_ICMP6_ERR_HDR_LEN + 40u, len);
+    TEST_ASSERT_EQUAL_UINT(0u, idemip_icmp6_err_quote_len(0u));
+    TEST_ASSERT_EQUAL_UINT(1u, idemip_icmp6_err_quote_len(1u));
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_ICMP6_ERR_QUOTE_MAX, idemip_icmp6_err_quote_len(IDEMIP_ICMP6_ERR_QUOTE_MAX));
+    embed_word len = idemip_icmp6_time_exceeded_build(msg, IDEMIP_ICMP6_TE_HOP_LIMIT, invoking, 40u);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_ICMP6_ERR_HDR_LEN + 40u, len);
     TEST_ASSERT_EQUAL_HEX8(0xEEu, msg[len]);
 }
 
@@ -280,7 +280,7 @@ void test_rfc4443_sec24c_short_invoking_packet_is_carried_whole(void)
 // The sec 4.1 figure puts Identifier at offset 4 and Sequence Number at offset 6, then Data.
 void test_rfc4443_sec41_echo_field_offsets(void)
 {
-    const uint8_t m[10] = {0x80, 0x00, 0x00, 0x00, 0xAB, 0xCD, 0x00, 0x07, 0x61, 0x62};
+    const embed_u8 m[10] = {0x80, 0x00, 0x00, 0x00, 0xAB, 0xCD, 0x00, 0x07, 0x61, 0x62};
     TEST_ASSERT_EQUAL_UINT8(128u, idemip_icmp6_type(m));
     TEST_ASSERT_EQUAL_HEX16(0xABCDu, idemip_icmp6_id(m));
     TEST_ASSERT_EQUAL_HEX16(0x0007u, idemip_icmp6_seq(m));
@@ -292,16 +292,16 @@ void test_rfc4443_sec41_echo_field_offsets(void)
 // RFC 4861 sec 4.3 and sec 4.6.1: the Target Address, then the option with the hardware address of the sender.
 void test_rfc4861_sec43_neighbor_solicit_build(void)
 {
-    static const uint8_t target[16] = {0x20u, 0x01u, 0x0Du, 0xB8u, [15] = 9u};
-    static const uint8_t mac[6] = {0x02u, 0u, 0u, 0u, 0u, 1u};
-    static const uint8_t option[8] = {1u, 1u, 0x02u, 0u, 0u, 0u, 0u, 1u};
-    TEST_ASSERT_EQUAL_size_t(32u, idemip_icmp6_neighbor_solicit_build(msg, target, mac));
+    static const embed_u8 target[16] = {0x20u, 0x01u, 0x0Du, 0xB8u, [15] = 9u};
+    static const embed_u8 mac[6] = {0x02u, 0u, 0u, 0u, 0u, 1u};
+    static const embed_u8 option[8] = {1u, 1u, 0x02u, 0u, 0u, 0u, 0u, 1u};
+    TEST_ASSERT_EQUAL_UINT(32u, idemip_icmp6_neighbor_solicit_build(msg, target, mac));
     TEST_ASSERT_EQUAL_UINT8(135u, msg[0]);
     TEST_ASSERT_EACH_EQUAL_HEX8(0u, msg + 1, 7u);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(target, msg + 8, 16u);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(option, msg + 24, 8u);
     TEST_ASSERT_EQUAL_HEX8(0xEEu, msg[32]);
-    TEST_ASSERT_EQUAL_size_t(24u, idemip_icmp6_neighbor_solicit_build(msg, target, NULL));
+    TEST_ASSERT_EQUAL_UINT(24u, idemip_icmp6_neighbor_solicit_build(msg, target, EMBED_NULL));
 }
 
 // sec 4.2: Type 129, Code 0, the Identifier and Sequence Number "from the invoking Echo Request
@@ -310,20 +310,20 @@ void test_rfc4861_sec43_neighbor_solicit_build(void)
 void test_rfc4443_sec42_echo_reply_build(void)
 {
     // A request, built as the sec 4.1 figure lays it out, then answered from its own fields.
-    uint8_t req[IDEMIP_ICMP6_ECHO_HDR_LEN + 24];
-    idemip_icmp6_hdr_write(req, (uint8_t)IDEMIP_ICMP6_ECHO_REQUEST, IDEMIP_ICMP6_CODE_ECHO);
+    embed_u8 req[IDEMIP_ICMP6_ECHO_HDR_LEN + 24];
+    idemip_icmp6_hdr_write(req, (embed_u8)IDEMIP_ICMP6_ECHO_REQUEST, IDEMIP_ICMP6_CODE_ECHO);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = req + IDEMIP_ICMP6_OFF_ID, .val = 0xABCDu,
                .width = MMGR_ENDIAN_16);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = req + IDEMIP_ICMP6_OFF_SEQ, .val = 0x0007u,
                .width = MMGR_ENDIAN_16);
-    for (size_t i = 0; i < 24u; i++)
+    for (embed_word i = 0; i < 24u; i++)
     {
-        req[IDEMIP_ICMP6_ECHO_HDR_LEN + i] = (uint8_t)(0x40u + i);
+        req[IDEMIP_ICMP6_ECHO_HDR_LEN + i] = (embed_u8)(0x40u + i);
     }
 
-    size_t len = idemip_icmp6_echo_reply_build(msg, idemip_icmp6_id(req), idemip_icmp6_seq(req),
-                                               req + IDEMIP_ICMP6_ECHO_HDR_LEN, 24u);
-    TEST_ASSERT_EQUAL_size_t(IDEMIP_ICMP6_ECHO_HDR_LEN + 24u, len);
+    embed_word len = idemip_icmp6_echo_reply_build(msg, idemip_icmp6_id(req), idemip_icmp6_seq(req),
+                                                   req + IDEMIP_ICMP6_ECHO_HDR_LEN, 24u);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_ICMP6_ECHO_HDR_LEN + 24u, len);
     TEST_ASSERT_EQUAL_UINT8(129u, idemip_icmp6_type(msg));
     TEST_ASSERT_EQUAL_UINT8(0u, idemip_icmp6_code(msg));
     TEST_ASSERT_EQUAL_HEX16(0u, idemip_icmp6_cksum(msg));
@@ -337,8 +337,8 @@ void test_rfc4443_sec42_echo_reply_build(void)
 // none and nothing past the eight octets is written.
 void test_rfc4443_sec42_echo_reply_with_no_data(void)
 {
-    size_t len = idemip_icmp6_echo_reply_build(msg, 0u, 0u, NULL, 0u);
-    TEST_ASSERT_EQUAL_size_t(IDEMIP_ICMP6_ECHO_HDR_LEN, len);
+    embed_word len = idemip_icmp6_echo_reply_build(msg, 0u, 0u, EMBED_NULL, 0u);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_ICMP6_ECHO_HDR_LEN, len);
     TEST_ASSERT_EQUAL_UINT8(129u, idemip_icmp6_type(msg));
     TEST_ASSERT_EQUAL_HEX16(0u, idemip_icmp6_id(msg));
     TEST_ASSERT_EQUAL_HEX16(0u, idemip_icmp6_seq(msg));
@@ -349,10 +349,10 @@ void test_rfc4443_sec42_echo_reply_with_no_data(void)
 // the last octet survives.
 void test_rfc4443_sec42_echo_reply_data_of_odd_length(void)
 {
-    const uint8_t data[5] = {0x11, 0x22, 0x33, 0x44, 0x55};
-    size_t len = idemip_icmp6_echo_reply_build(msg, 1u, 2u, data, sizeof data);
-    TEST_ASSERT_EQUAL_size_t(IDEMIP_ICMP6_ECHO_HDR_LEN + 5u, len);
-    TEST_ASSERT_EQUAL_UINT8_ARRAY(data, msg + IDEMIP_ICMP6_ECHO_HDR_LEN, sizeof data);
+    const embed_u8 data[5] = {0x11, 0x22, 0x33, 0x44, 0x55};
+    embed_word len = idemip_icmp6_echo_reply_build(msg, 1u, 2u, data, EMBED_SIZEOF(data));
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_ICMP6_ECHO_HDR_LEN + 5u, len);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(data, msg + IDEMIP_ICMP6_ECHO_HDR_LEN, EMBED_SIZEOF(data));
     TEST_ASSERT_EQUAL_HEX8(0xEEu, msg[len]);
 }
 
@@ -373,7 +373,7 @@ void test_rfc4443_sec23_checksum_field_starts_zero(void)
 // Summing a message that carries its own checksum therefore folds to zero (RFC 1071 sec 1).
 void test_rfc4443_sec23_checksum_verifies_over_itself(void)
 {
-    size_t len = idemip_icmp6_echo_reply_build(msg, 0xABCDu, 0x0007u, invoking, 24u);
+    embed_word len = idemip_icmp6_echo_reply_build(msg, 0xABCDu, 0x0007u, invoking, 24u);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + IDEMIP_ICMP6_OFF_CKSUM,
                .val = idemip_icmp6_cksum_compute(msg, len, src6, dst6), .width = MMGR_ENDIAN_16);
     TEST_ASSERT_NOT_EQUAL_UINT16(0u, idemip_icmp6_cksum(msg));
@@ -384,8 +384,8 @@ void test_rfc4443_sec23_checksum_verifies_over_itself(void)
 // byte as [Z,0], and the pad is not sent.
 void test_rfc4443_sec23_checksum_verifies_over_an_odd_length_message(void)
 {
-    size_t len = idemip_icmp6_param_problem_build(msg, IDEMIP_ICMP6_PP_UNREC_OPTION, 41u, invoking, 41u);
-    TEST_ASSERT_EQUAL_size_t(IDEMIP_ICMP6_ERR_HDR_LEN + 41u, len);
+    embed_word len = idemip_icmp6_param_problem_build(msg, IDEMIP_ICMP6_PP_UNREC_OPTION, 41u, invoking, 41u);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_ICMP6_ERR_HDR_LEN + 41u, len);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + IDEMIP_ICMP6_OFF_CKSUM,
                .val = idemip_icmp6_cksum_compute(msg, len, src6, dst6), .width = MMGR_ENDIAN_16);
     TEST_ASSERT_EQUAL_HEX16(0u, verify(msg, len));
@@ -396,13 +396,13 @@ void test_rfc4443_sec23_checksum_verifies_over_an_odd_length_message(void)
 // alone.
 void test_rfc4443_sec23_checksum_covers_the_addresses(void)
 {
-    uint8_t other[16];
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = other, .at = dst6, .size = sizeof other);
+    embed_u8 other[16];
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = other, .at = dst6, .size = EMBED_SIZEOF(other));
     other[15] = 0x03u;
 
-    size_t len = idemip_icmp6_echo_reply_build(msg, 1u, 1u, invoking, 8u);
-    uint16_t a = idemip_icmp6_cksum_compute(msg, len, src6, dst6);
-    uint16_t b = idemip_icmp6_cksum_compute(msg, len, src6, other);
+    embed_word len = idemip_icmp6_echo_reply_build(msg, 1u, 1u, invoking, 8u);
+    embed_u16 a = idemip_icmp6_cksum_compute(msg, len, src6, dst6);
+    embed_u16 b = idemip_icmp6_cksum_compute(msg, len, src6, other);
     TEST_ASSERT_NOT_EQUAL_UINT16(a, b);
 
     // And the RFC 792 form, which sums the message alone, matches neither.
@@ -416,9 +416,9 @@ void test_rfc4443_sec23_pseudo_header_next_header_is_58(void)
 {
     TEST_ASSERT_EQUAL_UINT8(58u, IDEMIP_IP6_NH_ICMPV6);
 
-    size_t len = idemip_icmp6_echo_reply_build(msg, 1u, 1u, invoking, 8u);
-    uint16_t with58 = idemip_icmp6_cksum_compute(msg, len, src6, dst6);
-    uint32_t wrong = idemip_ip6_pseudo_accum(0u, src6, dst6, (uint32_t)len, IDEMIP_IP6_NH_ICMPV6 + 1u);
+    embed_word len = idemip_icmp6_echo_reply_build(msg, 1u, 1u, invoking, 8u);
+    embed_u16 with58 = idemip_icmp6_cksum_compute(msg, len, src6, dst6);
+    embed_u32 wrong = idemip_ip6_pseudo_accum(0u, src6, dst6, (embed_u32)len, IDEMIP_IP6_NH_ICMPV6 + 1u);
     TEST_ASSERT_NOT_EQUAL_UINT16(with58, idemip_cksum_final(idemip_cksum_accum(wrong, msg, len)));
 }
 
@@ -426,11 +426,11 @@ void test_rfc4443_sec23_pseudo_header_next_header_is_58(void)
 // caught.
 void test_rfc4443_sec23_checksum_covers_the_quote(void)
 {
-    size_t len = idemip_icmp6_dest_unreach_build(msg, IDEMIP_ICMP6_DU_PORT_UNREACH, invoking, 64u);
+    embed_word len = idemip_icmp6_dest_unreach_build(msg, IDEMIP_ICMP6_DU_PORT_UNREACH, invoking, 64u);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + IDEMIP_ICMP6_OFF_CKSUM,
                .val = idemip_icmp6_cksum_compute(msg, len, src6, dst6), .width = MMGR_ENDIAN_16);
     TEST_ASSERT_EQUAL_HEX16(0u, verify(msg, len));
-    msg[len - 1u] = (uint8_t)(msg[len - 1u] ^ 0x01u);
+    msg[len - 1u] = (embed_u8)(msg[len - 1u] ^ 0x01u);
     TEST_ASSERT_NOT_EQUAL_UINT16(0u, verify(msg, len));
 }
 
@@ -454,15 +454,15 @@ void test_rfc9777_sec51_query_fields_and_their_codes(void)
     TEST_ASSERT_EQUAL_UINT(28u, IDEMIP_ICMP6_MLD2_QUERY_LEN);
 
     mmgr_buf_zero(msg, IDEMIP_ICMP6_MLD2_QUERY_LEN + 32u);
-    msg[IDEMIP_ICMP6_OFF_TYPE] = (uint8_t)IDEMIP_ICMP6_MLD_QUERY;
+    msg[IDEMIP_ICMP6_OFF_TYPE] = (embed_u8)IDEMIP_ICMP6_MLD_QUERY;
 
     // The Maximum Response Code: below 32768 it is the delay, and from it the code is exp and mant.
     static const struct
     {
-        uint16_t code;
-        uint32_t ms;
+        embed_u16 code;
+        embed_u32 ms;
     } codes[] = {{0u, 0u}, {10000u, 10000u}, {32767u, 32767u}, {0x8000u, 0x1000u << 3}, {0xFFFFu, 0x1FFFu << 10}};
-    for (size_t i = 0u; i < sizeof codes / sizeof codes[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(codes) / EMBED_SIZEOF(codes[0]); i++)
     {
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + IDEMIP_ICMP6_OFF_MLD_MAX_RESP, .val = codes[i].code,
                    .width = MMGR_ENDIAN_16);
@@ -472,10 +472,10 @@ void test_rfc9777_sec51_query_fields_and_their_codes(void)
     // The QQIC: below 128 it is the interval in seconds, and from it the code is exp and mant.
     static const struct
     {
-        uint8_t code;
-        uint32_t s;
+        embed_u8 code;
+        embed_u32 s;
     } qqic[] = {{125u, 125u}, {127u, 127u}, {0x80u, 0x10u << 3}, {0xFFu, 0x1Fu << 10}};
-    for (size_t i = 0u; i < sizeof qqic / sizeof qqic[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(qqic) / EMBED_SIZEOF(qqic[0]); i++)
     {
         msg[IDEMIP_ICMP6_OFF_MLD2_QQIC] = qqic[i].code;
         TEST_ASSERT_EQUAL_UINT32(qqic[i].s, idemip_icmp6_mld2_qqi_s(msg));
@@ -497,14 +497,14 @@ void test_rfc9777_sec51_query_fields_and_their_codes(void)
 // message ends there. sec 3.5: the Reserved field is "ignored by receivers".
 void test_rfc2710_sec3_mld_field_offsets(void)
 {
-    static const uint8_t group[16] = {0xFF, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x09};
+    static const embed_u8 group[16] = {0xFF, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x09};
     TEST_ASSERT_EQUAL_UINT(4u, IDEMIP_ICMP6_OFF_MLD_MAX_RESP);
     TEST_ASSERT_EQUAL_UINT(6u, IDEMIP_ICMP6_OFF_MLD_RESERVED);
     TEST_ASSERT_EQUAL_UINT(8u, IDEMIP_ICMP6_OFF_MLD_GROUP);
     TEST_ASSERT_EQUAL_UINT(24u, IDEMIP_ICMP6_MLD_MSG_LEN);
 
     mmgr_buf_zero(msg, IDEMIP_ICMP6_MLD_MSG_LEN);
-    msg[IDEMIP_ICMP6_OFF_TYPE] = (uint8_t)IDEMIP_ICMP6_MLD_QUERY;
+    msg[IDEMIP_ICMP6_OFF_TYPE] = (embed_u8)IDEMIP_ICMP6_MLD_QUERY;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + IDEMIP_ICMP6_OFF_MLD_MAX_RESP, .val = 10000u,
                .width = MMGR_ENDIAN_16); // sec 7.3's default, in milliseconds
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + IDEMIP_ICMP6_OFF_MLD_RESERVED, .val = 0xFFFFu,
@@ -513,8 +513,8 @@ void test_rfc2710_sec3_mld_field_offsets(void)
 
     TEST_ASSERT_EQUAL_UINT16(10000u, idemip_icmp6_mld_max_resp(msg));
     TEST_ASSERT_EQUAL_UINT8_ARRAY(group, idemip_icmp6_mld_group(msg), 16u);
-    TEST_ASSERT_TRUE(idemip_icmp6_is_mld((uint8_t)IDEMIP_ICMP6_MLD_QUERY));
-    TEST_ASSERT_FALSE_MESSAGE(idemip_icmp6_is_nd((uint8_t)IDEMIP_ICMP6_MLD_QUERY),
+    TEST_ASSERT_TRUE(idemip_icmp6_is_mld((embed_u8)IDEMIP_ICMP6_MLD_QUERY));
+    TEST_ASSERT_FALSE_MESSAGE(idemip_icmp6_is_nd((embed_u8)IDEMIP_ICMP6_MLD_QUERY),
                               "an MLD type is RFC 2710's, not one of RFC 4861 sec 4's five");
 }
 
@@ -533,9 +533,9 @@ void test_rfc4861_sec42_router_advertisement_field_offsets(void)
     TEST_ASSERT_EQUAL_HEX8(0x40u, IDEMIP_ICMP6_RA_FLAG_O);
 
     mmgr_buf_zero(msg, IDEMIP_ICMP6_RA_HDR_LEN);
-    msg[IDEMIP_ICMP6_OFF_TYPE] = (uint8_t)IDEMIP_ICMP6_ROUTER_ADVERT;
+    msg[IDEMIP_ICMP6_OFF_TYPE] = (embed_u8)IDEMIP_ICMP6_ROUTER_ADVERT;
     msg[IDEMIP_ICMP6_OFF_RA_CUR_HOP] = 64u;
-    msg[IDEMIP_ICMP6_OFF_RA_FLAGS] = (uint8_t)(IDEMIP_ICMP6_RA_FLAG_M | IDEMIP_ICMP6_RA_FLAG_O);
+    msg[IDEMIP_ICMP6_OFF_RA_FLAGS] = (embed_u8)(IDEMIP_ICMP6_RA_FLAG_M | IDEMIP_ICMP6_RA_FLAG_O);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + IDEMIP_ICMP6_OFF_RA_LIFETIME, .val = 1800u,
                .width = MMGR_ENDIAN_16);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + IDEMIP_ICMP6_OFF_RA_REACHABLE, .val = 30000u,
@@ -562,7 +562,7 @@ void test_rfc4861_sec42_router_advertisement_field_offsets(void)
 // octet 8 to the end of the message at 24.
 void test_rfc4861_sec44_neighbor_advertisement_field_offsets(void)
 {
-    static const uint8_t target[16] = {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x77};
+    static const embed_u8 target[16] = {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x77};
     TEST_ASSERT_EQUAL_UINT(4u, IDEMIP_ICMP6_OFF_NA_FLAGS);
     TEST_ASSERT_EQUAL_UINT(8u, IDEMIP_ICMP6_OFF_NA_TARGET);
     TEST_ASSERT_EQUAL_UINT(24u, IDEMIP_ICMP6_NA_HDR_LEN);
@@ -571,8 +571,8 @@ void test_rfc4861_sec44_neighbor_advertisement_field_offsets(void)
     TEST_ASSERT_EQUAL_HEX8(0x20u, IDEMIP_ICMP6_NA_FLAG_O);
 
     mmgr_buf_zero(msg, IDEMIP_ICMP6_NA_HDR_LEN);
-    msg[IDEMIP_ICMP6_OFF_TYPE] = (uint8_t)IDEMIP_ICMP6_NEIGHBOR_ADVERT;
-    msg[IDEMIP_ICMP6_OFF_NA_FLAGS] = (uint8_t)(IDEMIP_ICMP6_NA_FLAG_S | IDEMIP_ICMP6_NA_FLAG_O);
+    msg[IDEMIP_ICMP6_OFF_TYPE] = (embed_u8)IDEMIP_ICMP6_NEIGHBOR_ADVERT;
+    msg[IDEMIP_ICMP6_OFF_NA_FLAGS] = (embed_u8)(IDEMIP_ICMP6_NA_FLAG_S | IDEMIP_ICMP6_NA_FLAG_O);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = msg + IDEMIP_ICMP6_OFF_NA_TARGET, .at = target, .size = 16u);
 
     TEST_ASSERT_EQUAL_HEX8(0x60u, idemip_icmp6_na_flags(msg));
@@ -587,14 +587,14 @@ void test_rfc4861_sec44_neighbor_advertisement_field_offsets(void)
 // distinct addresses, so an accessor reading one must not answer with the other.
 void test_rfc4861_sec45_redirect_field_offsets(void)
 {
-    static const uint8_t target[16] = {0xFE, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
-    static const uint8_t dest[16] = {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x99};
+    static const embed_u8 target[16] = {0xFE, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
+    static const embed_u8 dest[16] = {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x99};
     TEST_ASSERT_EQUAL_UINT(8u, IDEMIP_ICMP6_OFF_RD_TARGET);
     TEST_ASSERT_EQUAL_UINT(24u, IDEMIP_ICMP6_OFF_RD_DEST);
     TEST_ASSERT_EQUAL_UINT(40u, IDEMIP_ICMP6_RD_HDR_LEN);
 
     mmgr_buf_zero(msg, IDEMIP_ICMP6_RD_HDR_LEN);
-    msg[IDEMIP_ICMP6_OFF_TYPE] = (uint8_t)IDEMIP_ICMP6_REDIRECT;
+    msg[IDEMIP_ICMP6_OFF_TYPE] = (embed_u8)IDEMIP_ICMP6_REDIRECT;
     EMBED_CALL(proxim.read, ProximusCfg, .dst = msg + IDEMIP_ICMP6_OFF_RD_TARGET, .at = target, .size = 16u);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = msg + IDEMIP_ICMP6_OFF_RD_DEST, .at = dest, .size = 16u);
 
@@ -606,13 +606,13 @@ void test_rfc4861_sec45_redirect_field_offsets(void)
 // before naming its module.
 void test_rfc4861_sec4_each_type_has_its_own_length(void)
 {
-    TEST_ASSERT_EQUAL_UINT(8u, idemip_icmp6_nd_hdr_len((uint8_t)IDEMIP_ICMP6_ROUTER_SOLICIT));
-    TEST_ASSERT_EQUAL_UINT(16u, idemip_icmp6_nd_hdr_len((uint8_t)IDEMIP_ICMP6_ROUTER_ADVERT));
-    TEST_ASSERT_EQUAL_UINT(24u, idemip_icmp6_nd_hdr_len((uint8_t)IDEMIP_ICMP6_NEIGHBOR_SOLICIT));
-    TEST_ASSERT_EQUAL_UINT(24u, idemip_icmp6_nd_hdr_len((uint8_t)IDEMIP_ICMP6_NEIGHBOR_ADVERT));
-    TEST_ASSERT_EQUAL_UINT(40u, idemip_icmp6_nd_hdr_len((uint8_t)IDEMIP_ICMP6_REDIRECT));
+    TEST_ASSERT_EQUAL_UINT(8u, idemip_icmp6_nd_hdr_len((embed_u8)IDEMIP_ICMP6_ROUTER_SOLICIT));
+    TEST_ASSERT_EQUAL_UINT(16u, idemip_icmp6_nd_hdr_len((embed_u8)IDEMIP_ICMP6_ROUTER_ADVERT));
+    TEST_ASSERT_EQUAL_UINT(24u, idemip_icmp6_nd_hdr_len((embed_u8)IDEMIP_ICMP6_NEIGHBOR_SOLICIT));
+    TEST_ASSERT_EQUAL_UINT(24u, idemip_icmp6_nd_hdr_len((embed_u8)IDEMIP_ICMP6_NEIGHBOR_ADVERT));
+    TEST_ASSERT_EQUAL_UINT(40u, idemip_icmp6_nd_hdr_len((embed_u8)IDEMIP_ICMP6_REDIRECT));
 
-    for (uint8_t t = 133u; t <= 137u; t++)
+    for (embed_u8 t = 133u; t <= 137u; t++)
     {
         TEST_ASSERT_TRUE(idemip_icmp6_is_nd(t));
         TEST_ASSERT_FALSE(idemip_icmp6_is_mld(t));
@@ -628,8 +628,8 @@ void test_rfc4861_sec46_option_length_counts_eight_octet_units(void)
     TEST_ASSERT_EQUAL_UINT(1u, IDEMIP_ICMP6_ND_OPT_OFF_LEN);
     TEST_ASSERT_EQUAL_UINT(2u, IDEMIP_ICMP6_ND_OPT_HDR_LEN);
 
-    uint8_t opt[16];
-    mmgr_buf_zero(opt, sizeof opt);
+    embed_u8 opt[16];
+    mmgr_buf_zero(opt, EMBED_SIZEOF(opt));
     opt[IDEMIP_ICMP6_ND_OPT_OFF_TYPE] = IDEMIP_ICMP6_ND_OPT_SLLA;
     opt[IDEMIP_ICMP6_ND_OPT_OFF_LEN] = 1u;
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_ND_OPT_SLLA, idemip_icmp6_nd_opt_type(opt));
@@ -647,8 +647,8 @@ void test_rfc4861_sec46_option_length_counts_eight_octet_units(void)
 // zero also never advances a walk, so the same rule is what keeps the walk finite.
 void test_rfc4861_sec46_the_option_walk_refuses_zero_and_overrun(void)
 {
-    uint8_t opts[24];
-    mmgr_buf_zero(opts, sizeof opts);
+    embed_u8 opts[24];
+    mmgr_buf_zero(opts, EMBED_SIZEOF(opts));
 
     // Two well-formed options, eight octets each.
     opts[0] = IDEMIP_ICMP6_ND_OPT_SLLA;
@@ -675,30 +675,30 @@ void test_rfc4861_sec46_the_option_walk_refuses_zero_and_overrun(void)
 // A type outside those five is not one of them, so it has no such length.
 void test_a_type_outside_the_five_has_no_neighbor_discovery_header(void)
 {
-    TEST_ASSERT_EQUAL_size_t_MESSAGE(0u, idemip_icmp6_nd_hdr_len((uint8_t)IDEMIP_ICMP6_ECHO_REQUEST),
-                                     "a type sec 4 does not define was given one of its headers");
-    TEST_ASSERT_EQUAL_size_t(0u, idemip_icmp6_nd_hdr_len(0u));
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, idemip_icmp6_nd_hdr_len((embed_u8)IDEMIP_ICMP6_ECHO_REQUEST),
+                                   "a type sec 4 does not define was given one of its headers");
+    TEST_ASSERT_EQUAL_UINT(0u, idemip_icmp6_nd_hdr_len(0u));
 
     // The five it does define each carry their own.
-    TEST_ASSERT_EQUAL_size_t(IDEMIP_ICMP6_RS_HDR_LEN, idemip_icmp6_nd_hdr_len((uint8_t)IDEMIP_ICMP6_ROUTER_SOLICIT));
-    TEST_ASSERT_EQUAL_size_t(IDEMIP_ICMP6_RA_HDR_LEN, idemip_icmp6_nd_hdr_len((uint8_t)IDEMIP_ICMP6_ROUTER_ADVERT));
-    TEST_ASSERT_EQUAL_size_t(IDEMIP_ICMP6_NS_HDR_LEN, idemip_icmp6_nd_hdr_len((uint8_t)IDEMIP_ICMP6_NEIGHBOR_SOLICIT));
-    TEST_ASSERT_EQUAL_size_t(IDEMIP_ICMP6_NA_HDR_LEN, idemip_icmp6_nd_hdr_len((uint8_t)IDEMIP_ICMP6_NEIGHBOR_ADVERT));
-    TEST_ASSERT_EQUAL_size_t(IDEMIP_ICMP6_RD_HDR_LEN, idemip_icmp6_nd_hdr_len((uint8_t)IDEMIP_ICMP6_REDIRECT));
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_ICMP6_RS_HDR_LEN, idemip_icmp6_nd_hdr_len((embed_u8)IDEMIP_ICMP6_ROUTER_SOLICIT));
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_ICMP6_RA_HDR_LEN, idemip_icmp6_nd_hdr_len((embed_u8)IDEMIP_ICMP6_ROUTER_ADVERT));
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_ICMP6_NS_HDR_LEN, idemip_icmp6_nd_hdr_len((embed_u8)IDEMIP_ICMP6_NEIGHBOR_SOLICIT));
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_ICMP6_NA_HDR_LEN, idemip_icmp6_nd_hdr_len((embed_u8)IDEMIP_ICMP6_NEIGHBOR_ADVERT));
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_ICMP6_RD_HDR_LEN, idemip_icmp6_nd_hdr_len((embed_u8)IDEMIP_ICMP6_REDIRECT));
 }
 
 // RFC 4443 sec 3.1: an error message carries "as much of invoking packet as possible without the
 // ICMPv6 packet exceeding the minimum IPv6 MTU", and a packet of no octets leaves nothing to carry.
 void test_an_error_about_a_packet_of_no_octets_carries_no_quote(void)
 {
-    uint8_t out[IDEMIP_ICMP6_ERR_HDR_LEN + 8u];
-    static const uint8_t no_octets[8] = {0};
-    fill_bytes(out, 0xEE, sizeof out);
+    embed_u8 out[IDEMIP_ICMP6_ERR_HDR_LEN + 8u];
+    static const embed_u8 no_octets[8] = {0};
+    fill_bytes(out, 0xEE, EMBED_SIZEOF(out));
 
-    const size_t len = idemip_icmp6_err_build(out, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH,
-                                              0u, no_octets, 0u);
-    TEST_ASSERT_EQUAL_size_t_MESSAGE((size_t)IDEMIP_ICMP6_ERR_HDR_LEN, len,
-                                     "an error about no octets carried a quote of some");
+    const embed_word len = idemip_icmp6_err_build(out, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE,
+                                                  IDEMIP_ICMP6_DU_PORT_UNREACH, 0u, no_octets, 0u);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE((embed_word)IDEMIP_ICMP6_ERR_HDR_LEN, len,
+                                   "an error about no octets carried a quote of some");
 }
 
 // --- RFC 5175, the Router Advertisement flags ---------------------------------
@@ -707,7 +707,7 @@ void test_an_error_about_a_packet_of_no_octets_carries_no_quote(void)
 static void ra_begin(void)
 {
     mmgr_buf_zero(msg, IDEMIP_ICMP6_RA_HDR_LEN + 24u);
-    msg[IDEMIP_ICMP6_OFF_TYPE] = (uint8_t)IDEMIP_ICMP6_ROUTER_ADVERT;
+    msg[IDEMIP_ICMP6_OFF_TYPE] = (embed_u8)IDEMIP_ICMP6_ROUTER_ADVERT;
 }
 
 // RFC 5175 sec 4: "Flag bits 0 to 7 are found in the Router Advertisement message header", M at 0, O at 1, H at 2 and P
@@ -716,8 +716,8 @@ void test_rfc5175_the_first_eight_flags_come_from_the_header(void)
 {
     ra_begin();
     msg[IDEMIP_ICMP6_OFF_RA_FLAGS] = 0xA4u;
-    static const uint8_t set[3] = {IDEMIP_ICMP6_RA_BIT_M, IDEMIP_ICMP6_RA_BIT_H, IDEMIP_ICMP6_RA_BIT_P};
-    for (size_t i = 0u; i < sizeof set; i++)
+    static const embed_u8 set[3] = {IDEMIP_ICMP6_RA_BIT_M, IDEMIP_ICMP6_RA_BIT_H, IDEMIP_ICMP6_RA_BIT_P};
+    for (embed_word i = 0u; i < EMBED_SIZEOF(set); i++)
     {
         TEST_ASSERT_TRUE(idemip_icmp6_ra_flag(msg, IDEMIP_ICMP6_RA_HDR_LEN, set[i]));
     }
@@ -734,12 +734,12 @@ void test_rfc5175_a_flag_of_no_router_advertisement_reads_clear(void)
     ra_begin();
     msg[IDEMIP_ICMP6_OFF_RA_FLAGS] = 0xFFu;
     TEST_ASSERT_FALSE(idemip_icmp6_ra_flag(msg, IDEMIP_ICMP6_RA_HDR_LEN - 1u, IDEMIP_ICMP6_RA_BIT_M));
-    msg[IDEMIP_ICMP6_OFF_TYPE] = (uint8_t)IDEMIP_ICMP6_ROUTER_SOLICIT;
+    msg[IDEMIP_ICMP6_OFF_TYPE] = (embed_u8)IDEMIP_ICMP6_ROUTER_SOLICIT;
     TEST_ASSERT_FALSE(idemip_icmp6_ra_flag(msg, IDEMIP_ICMP6_RA_HDR_LEN, IDEMIP_ICMP6_RA_BIT_M));
-    msg[IDEMIP_ICMP6_OFF_TYPE] = (uint8_t)IDEMIP_ICMP6_ROUTER_ADVERT;
-    uint8_t *const option = msg + IDEMIP_ICMP6_RA_HDR_LEN;
+    msg[IDEMIP_ICMP6_OFF_TYPE] = (embed_u8)IDEMIP_ICMP6_ROUTER_ADVERT;
+    embed_u8 *const option = msg + IDEMIP_ICMP6_RA_HDR_LEN;
     fill_bytes(option, 0xFFu, 16u);
-    option[0] = (uint8_t)IDEMIP_ICMP6_ND_OPT_RA_FLAGS;
+    option[0] = (embed_u8)IDEMIP_ICMP6_ND_OPT_RA_FLAGS;
     option[1] = 0u;
     TEST_ASSERT_FALSE(idemip_icmp6_ra_flag(msg, IDEMIP_ICMP6_RA_HDR_LEN + 8u, IDEMIP_ICMP6_RA_BIT_EXT));
     option[1] = 2u;
@@ -753,16 +753,16 @@ void test_rfc5175_the_option_carries_flags_8_to_55(void)
 {
     const embed_bool on = IDEMIP_ENABLE_ND6_RA_FLAGS ? EMBED_TRUE : EMBED_FALSE;
     ra_begin();
-    uint8_t *const option = msg + IDEMIP_ICMP6_RA_HDR_LEN;
-    option[0] = (uint8_t)IDEMIP_ICMP6_ND_OPT_MTU;
+    embed_u8 *const option = msg + IDEMIP_ICMP6_RA_HDR_LEN;
+    option[0] = (embed_u8)IDEMIP_ICMP6_ND_OPT_MTU;
     option[1] = 1u;
-    option[8] = (uint8_t)IDEMIP_ICMP6_ND_OPT_RA_FLAGS;
+    option[8] = (embed_u8)IDEMIP_ICMP6_ND_OPT_RA_FLAGS;
     option[9] = 1u;
     option[10] = 0x80u;
     option[13] = 0x10u;
     option[15] = 0x01u;
-    const size_t len = IDEMIP_ICMP6_RA_HDR_LEN + 16u;
-    for (uint8_t bit = 0u; bit <= IDEMIP_ICMP6_RA_BIT_MAX; bit++)
+    const embed_word len = IDEMIP_ICMP6_RA_HDR_LEN + 16u;
+    for (embed_u8 bit = 0u; bit <= IDEMIP_ICMP6_RA_BIT_MAX; bit++)
     {
         const embed_bool want = (on && (bit == 8u || bit == 35u || bit == 55u)) ? EMBED_TRUE : EMBED_FALSE;
         TEST_ASSERT_EQUAL_INT(want, icmp6_nd.ra_flag(msg, len, bit));
@@ -774,10 +774,10 @@ void test_rfc5175_the_option_carries_flags_8_to_55(void)
 void test_rfc5175_a_second_flags_option_is_ignored(void)
 {
     ra_begin();
-    uint8_t *const option = msg + IDEMIP_ICMP6_RA_HDR_LEN;
-    option[0] = (uint8_t)IDEMIP_ICMP6_ND_OPT_RA_FLAGS;
+    embed_u8 *const option = msg + IDEMIP_ICMP6_RA_HDR_LEN;
+    option[0] = (embed_u8)IDEMIP_ICMP6_ND_OPT_RA_FLAGS;
     option[1] = 1u;
-    option[8] = (uint8_t)IDEMIP_ICMP6_ND_OPT_RA_FLAGS;
+    option[8] = (embed_u8)IDEMIP_ICMP6_ND_OPT_RA_FLAGS;
     option[9] = 1u;
     option[10] = 0xFFu;
     TEST_ASSERT_FALSE(idemip_icmp6_ra_flag(msg, IDEMIP_ICMP6_RA_HDR_LEN + 16u, IDEMIP_ICMP6_RA_BIT_EXT));

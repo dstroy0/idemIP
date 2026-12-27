@@ -43,7 +43,7 @@ EMBED_BUILD_WARNING("EMBED_CLOCK_CORE is not set, so the pinned counter is on co
 EMBED_BEGIN_DECLS
 
 // The four states fit the two bits of the word.
-EMBED_STATIC_ASSERT((uint32_t)IDEMIP_CLOCK_PAD_OVER <= IDEMIP_CLOCK_PAD_STATE_MASK,
+EMBED_STATIC_ASSERT((embed_u32)IDEMIP_CLOCK_PAD_OVER <= IDEMIP_CLOCK_PAD_STATE_MASK,
                     "the four pad states must fit the two bits the pad word carries them in");
 
 // A slot selects with a mask, so the count of slots is a power of two.
@@ -52,9 +52,9 @@ EMBED_STATIC_ASSERT(IDEMIP_PAD_THREADS >= 1u && (IDEMIP_PAD_THREADS & (IDEMIP_PA
 
 /** @brief Ticks of the clock in one unit of the window: a millisecond at COARSE, a microsecond otherwise. */
 #if IDEMIP_TIME_DETERMINISM_GRADE == IDEMIP_DETERMINISM_COARSE
-#define TD_TICKS_PER_UNIT ((uint32_t)EMBED_CLOCK_TICKS_PER_MICRO * 1000u)
+#define TD_TICKS_PER_UNIT ((embed_u32)EMBED_CLOCK_TICKS_PER_MICRO * 1000u)
 #else
-#define TD_TICKS_PER_UNIT ((uint32_t)EMBED_CLOCK_TICKS_PER_MICRO)
+#define TD_TICKS_PER_UNIT ((embed_u32)EMBED_CLOCK_TICKS_PER_MICRO)
 #endif
 
 /** @brief 1 where the pad walks up on an overrun, 0 at LITERAL, where the pad never walks. */
@@ -65,26 +65,26 @@ EMBED_STATIC_ASSERT(IDEMIP_PAD_THREADS >= 1u && (IDEMIP_PAD_THREADS & (IDEMIP_PA
 #endif
 
 /** @brief The ceiling of a pad, in ticks. */
-#define TD_PAD_MAX_TICKS ((uint32_t)IDEMIP_DETERMINISM_PAD_MAX * TD_TICKS_PER_UNIT)
+#define TD_PAD_MAX_TICKS ((embed_u32)IDEMIP_DETERMINISM_PAD_MAX * TD_TICKS_PER_UNIT)
 
 /** @brief The first pad of a slot, in ticks. */
-#define TD_PAD_DEFAULT_TICKS ((uint32_t)IDEMIP_DETERMINISM_PAD_DEFAULT * TD_TICKS_PER_UNIT)
+#define TD_PAD_DEFAULT_TICKS ((embed_u32)IDEMIP_DETERMINISM_PAD_DEFAULT * TD_TICKS_PER_UNIT)
 
 // The window is a window, and its ceiling in ticks fits the bits of the pad. The product is taken
 // in 64 bits here, so a wide window fails the assert and does not wrap past it.
 EMBED_STATIC_ASSERT(IDEMIP_DETERMINISM_PAD_MIN <= IDEMIP_DETERMINISM_PAD_DEFAULT &&
                         IDEMIP_DETERMINISM_PAD_DEFAULT <= IDEMIP_DETERMINISM_PAD_MAX,
                     "IDEMIP_DETERMINISM_PAD_DEFAULT must lie in [PAD_MIN, PAD_MAX]");
-EMBED_STATIC_ASSERT((uint64_t)IDEMIP_DETERMINISM_PAD_MAX *(uint64_t)TD_TICKS_PER_UNIT <= IDEMIP_CLOCK_PAD_MASK,
+EMBED_STATIC_ASSERT((embed_u64)IDEMIP_DETERMINISM_PAD_MAX *(embed_u64)TD_TICKS_PER_UNIT <= IDEMIP_CLOCK_PAD_MASK,
                     "IDEMIP_DETERMINISM_PAD_MAX in ticks does not fit the thirty bits of a pad");
 
 /** @brief One padded call, or one question about a call site. */
 typedef struct
 {
-    uint8_t *pads;        /**< The borrow of the call site: one slot for each thread place. */
-    const uint8_t *ro;    /**< The same borrow, read only. */
+    embed_u8 *pads;       /**< The borrow of the call site: one slot for each thread place. */
+    const embed_u8 *ro;   /**< The same borrow, read only. */
     IdemIpEntry entry;    /**< The entry that the call pads. */
-    uint8_t *work;        /**< The work that the entry runs on. */
+    embed_u8 *work;       /**< The work that the entry runs on. */
     IdemIpStatus *status; /**< The status member of the entry's operand block. */
 } TimeDeterminismCtx;
 
@@ -93,10 +93,10 @@ typedef struct
  * @param pads The borrow of the call site.
  * @return The slot that embed_thread_place selects, modulo IDEMIP_PAD_THREADS.
  */
-EMBED_INLINE IdemIpPadSlot *td_slot(uint8_t *pads)
+EMBED_INLINE IdemIpPadSlot *td_slot(embed_u8 *pads)
 {
-    const uint32_t place = (uint32_t)embed_thread_place() & (uint32_t)(IDEMIP_PAD_THREADS - 1u);
-    return (IdemIpPadSlot *)(void *)(pads + ((size_t)place * IDEMIP_PAD_SLOT_BYTES));
+    const embed_u32 place = (embed_u32)embed_thread_place() & (embed_u32)(IDEMIP_PAD_THREADS - 1u);
+    return (IdemIpPadSlot *)(void *)(pads + ((embed_word)place * IDEMIP_PAD_SLOT_BYTES));
 }
 
 /**
@@ -105,7 +105,7 @@ EMBED_INLINE IdemIpPadSlot *td_slot(uint8_t *pads)
  * @param spent The ticks from the stamp to the reading.
  * @return UNSET where the pad is zero, EARLY below it, MET at it, and OVER past it.
  */
-EMBED_INLINE IdemIpClockPad td_state(uint32_t pad, uint32_t spent)
+EMBED_INLINE IdemIpClockPad td_state(embed_u32 pad, embed_u32 spent)
 {
     if (pad == 0u)
     {
@@ -129,10 +129,10 @@ EMBED_INLINE IdemIpClockPad td_state(uint32_t pad, uint32_t spent)
  * cover, or adds nothing. An overrun has spent above the pad, and the pad is not above the
  * ceiling, so cover is not below the pad and the subtraction does not wrap.
  */
-EMBED_INLINE uint32_t td_next(uint32_t pad, uint32_t spent, uint32_t over)
+EMBED_INLINE embed_u32 td_next(embed_u32 pad, embed_u32 spent, embed_u32 over)
 {
-    const uint32_t below = (uint32_t)(spent < TD_PAD_MAX_TICKS);
-    const uint32_t cover = TD_PAD_MAX_TICKS ^ ((spent ^ TD_PAD_MAX_TICKS) & (0u - below));
+    const embed_u32 below = (embed_u32)(spent < TD_PAD_MAX_TICKS);
+    const embed_u32 cover = TD_PAD_MAX_TICKS ^ ((spent ^ TD_PAD_MAX_TICKS) & (0u - below));
     return pad + ((cover - pad) & (0u - over));
 }
 
@@ -142,7 +142,7 @@ EMBED_INLINE uint32_t td_next(uint32_t pad, uint32_t spent, uint32_t over)
  */
 EMBED_INLINE void td_clear(const TimeDeterminismCtx *t)
 {
-    for (size_t place = 0u; place < (size_t)IDEMIP_PAD_THREADS; place++)
+    for (embed_word place = 0u; place < (embed_word)IDEMIP_PAD_THREADS; place++)
     {
         IdemIpPadSlot *const slot = (IdemIpPadSlot *)(void *)(t->pads + (place * IDEMIP_PAD_SLOT_BYTES));
         *slot = (IdemIpPadSlot){.word = TD_PAD_DEFAULT_TICKS, .held = EMBED_FALSE};
@@ -170,10 +170,10 @@ EMBED_INLINE void td_run(const TimeDeterminismCtx *t)
         slot->stamp = idemip_clock_ticks();
         t->entry(t->work);
         // Explicit cast keeps the one-octet status of the body
-        slot->status = (uint8_t)*t->status;
+        slot->status = (embed_u8)*t->status;
     }
-    const uint32_t spent = idemip_clock_ticks() - slot->stamp;
-    const uint32_t pad = slot->word & IDEMIP_CLOCK_PAD_MASK;
+    const embed_u32 spent = idemip_clock_ticks() - slot->stamp;
+    const embed_u32 pad = slot->word & IDEMIP_CLOCK_PAD_MASK;
     const IdemIpClockPad state = td_state(pad, spent);
     if (state == IDEMIP_CLOCK_PAD_EARLY)
     {
@@ -181,47 +181,47 @@ EMBED_INLINE void td_run(const TimeDeterminismCtx *t)
         *t->status = IDEMIP_BUSY;
         return;
     }
-    const uint32_t over = (uint32_t)ran & (uint32_t)(state == IDEMIP_CLOCK_PAD_OVER) & TD_WALKS;
-    slot->word = ((uint32_t)state << IDEMIP_CLOCK_PAD_SHIFT) | (td_next(pad, spent, over) & IDEMIP_CLOCK_PAD_MASK);
+    const embed_u32 over = (embed_u32)ran & (embed_u32)(state == IDEMIP_CLOCK_PAD_OVER) & TD_WALKS;
+    slot->word = ((embed_u32)state << IDEMIP_CLOCK_PAD_SHIFT) | (td_next(pad, spent, over) & IDEMIP_CLOCK_PAD_MASK);
     slot->held = EMBED_FALSE;
     // Explicit cast gives back the one-octet status that the body gave
     *t->status = (IdemIpStatus)slot->status;
 }
 
 /** @brief The pad of the calling thread's slot, in ticks. */
-EMBED_INLINE uint32_t td_pad_ticks(const TimeDeterminismCtx *t)
+EMBED_INLINE embed_u32 td_pad_ticks(const TimeDeterminismCtx *t)
 {
     // Explicit cast drops the const for td_slot, which reads the slot and writes nothing here
-    return td_slot((uint8_t *)(size_t)t->ro)->word & IDEMIP_CLOCK_PAD_MASK;
+    return td_slot((embed_u8 *)(embed_address)t->ro)->word & IDEMIP_CLOCK_PAD_MASK;
 }
 
 /** @brief The state of the last release of the calling thread's slot. */
 EMBED_INLINE IdemIpClockPad td_last_state(const TimeDeterminismCtx *t)
 {
     // Explicit cast drops the const for td_slot, which reads the slot and writes nothing here
-    const uint32_t word = td_slot((uint8_t *)(size_t)t->ro)->word;
+    const embed_u32 word = td_slot((embed_u8 *)(embed_address)t->ro)->word;
     return (IdemIpClockPad)((word >> IDEMIP_CLOCK_PAD_SHIFT) & IDEMIP_CLOCK_PAD_STATE_MASK);
 }
 
 /* The namespace is a table of function pointers with the caller's argument lists in their types,
    so these are what it points at. Each builds the context and hands it to the body above. */
 
-void idemip_determinism_clear(uint8_t *pads)
+void idemip_determinism_clear(embed_u8 *pads)
 {
     EMBED_CALL(td_clear, TimeDeterminismCtx, .pads = pads);
 }
 
-void idemip_determinism_run(uint8_t *pads, IdemIpEntry entry, uint8_t *work, IdemIpStatus *status)
+void idemip_determinism_run(embed_u8 *pads, IdemIpEntry entry, embed_u8 *work, IdemIpStatus *status)
 {
     EMBED_CALL(td_run, TimeDeterminismCtx, .pads = pads, .entry = entry, .work = work, .status = status);
 }
 
-uint32_t idemip_determinism_pad_ticks(const uint8_t *pads)
+embed_u32 idemip_determinism_pad_ticks(const embed_u8 *pads)
 {
     return EMBED_CALL(td_pad_ticks, TimeDeterminismCtx, .ro = pads);
 }
 
-IdemIpClockPad idemip_determinism_state(const uint8_t *pads)
+IdemIpClockPad idemip_determinism_state(const embed_u8 *pads)
 {
     return EMBED_CALL(td_last_state, TimeDeterminismCtx, .ro = pads);
 }

@@ -139,7 +139,7 @@ EMBED_ENUM_BYTE(IdemIpIp4AddrType,
 // through a borrow; nothing implements one of them twice.
 
 /** @brief True when the address carries @p tag everywhere @p bits is set. */
-EMBED_INLINE embed_bool idemip_ip4_addr_tagged(uint32_t addr, uint32_t bits, uint32_t tag)
+EMBED_INLINE embed_bool idemip_ip4_addr_tagged(embed_u32 addr, embed_u32 bits, embed_u32 tag)
 {
     return ((addr & bits) == tag) ? EMBED_TRUE : EMBED_FALSE;
 }
@@ -149,7 +149,7 @@ EMBED_INLINE embed_bool idemip_ip4_addr_tagged(uint32_t addr, uint32_t bits, uin
  *
  * Tested longest tag first, so 1110 is taken before the 110 and 10 tags can match.
  */
-EMBED_INLINE IdemIpIp4Class idemip_ip4_addr_class(uint32_t addr)
+EMBED_INLINE IdemIpIp4Class idemip_ip4_addr_class(embed_u32 addr)
 {
     if (idemip_ip4_addr_tagged(addr, IDEMIP_IP4_CLASS_A_MASK, IDEMIP_IP4_CLASS_A_TAG))
     {
@@ -171,7 +171,7 @@ EMBED_INLINE IdemIpIp4Class idemip_ip4_addr_class(uint32_t addr)
 }
 
 /** @brief True for a class D host group address (RFC 1112 sec 4). */
-EMBED_INLINE embed_bool idemip_ip4_addr_is_mcast(uint32_t addr)
+EMBED_INLINE embed_bool idemip_ip4_addr_is_mcast(embed_u32 addr)
 {
     return idemip_ip4_addr_tagged(addr, IDEMIP_IP4_CLASS_D_MASK, IDEMIP_IP4_CLASS_D_TAG);
 }
@@ -182,7 +182,7 @@ EMBED_INLINE embed_bool idemip_ip4_addr_is_mcast(uint32_t addr)
  * The limited broadcast is taken first because 255.255.255.255 also carries class E's high-order
  * bits, and 127/8 and 169.254/16 before the classes because both sit inside unicast space.
  */
-EMBED_INLINE IdemIpIp4AddrType idemip_ip4_addr_type(uint32_t addr)
+EMBED_INLINE IdemIpIp4AddrType idemip_ip4_addr_type(embed_u32 addr)
 {
     if (addr == IDEMIP_IP4_BROADCAST)
     {
@@ -222,9 +222,9 @@ EMBED_INLINE IdemIpIp4AddrType idemip_ip4_addr_type(uint32_t addr)
  * low-order 23-bits of the IP address into the low-order 23 bits of the Ethernet multicast address
  * 01-00-5E-00-00-00 (hex)."
  */
-EMBED_INLINE void idemip_ip4_addr_mcast_mac(uint8_t *out, uint32_t group)
+EMBED_INLINE void idemip_ip4_addr_mcast_mac(embed_u8 *out, embed_u32 group)
 {
-    uint32_t low = group & IDEMIP_IP4_MCAST_MAC_MASK;
+    embed_u32 low = group & IDEMIP_IP4_MCAST_MAC_MASK;
     out[0] = IDEMIP_IP4_MCAST_MAC_0;
     out[1] = IDEMIP_IP4_MCAST_MAC_1;
     out[2] = IDEMIP_IP4_MCAST_MAC_2;
@@ -238,7 +238,7 @@ EMBED_INLINE void idemip_ip4_addr_mcast_mac(uint8_t *out, uint32_t group)
 /** @brief What a classify takes. */
 typedef struct
 {
-    uint32_t addr; ///< the address, host order
+    embed_u32 addr; ///< the address, host order
 } Ip4AddrClassifyArgs;
 
 /**
@@ -255,15 +255,15 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t addr;
-    uint32_t net;
-    uint32_t mask;
+    embed_u32 addr;
+    embed_u32 net;
+    embed_u32 mask;
 } Ip4AddrMatchArgs;
 
 /** @brief What the RFC 1112 sec 6.4 map takes. */
 typedef struct
 {
-    uint32_t group; ///< a class D host group address, host order
+    embed_u32 group; ///< a class D host group address, host order
 } Ip4AddrMcastArgs;
 
 /**
@@ -296,13 +296,13 @@ typedef struct
     Ip4AddrMcastArgs mcast_args;
 
     IdemIpStatus status;
-    uint32_t network;
-    uint32_t broadcast;
-    uint32_t host;
-    uint8_t mac[IDEMIP_MAC_LEN];
+    embed_u32 network;
+    embed_u32 broadcast;
+    embed_u32 host;
+    embed_u8 mac[IDEMIP_MAC_LEN];
     IdemIpIp4AddrType type;
     IdemIpIp4Class addr_class;
-    uint8_t prefix_len;
+    embed_u8 prefix_len;
     embed_bool on_subnet;
     embed_bool is_broadcast;
     embed_bool is_network;
@@ -317,7 +317,7 @@ typedef struct
 // operand block and the context behind it, and IDEMIP_IP4_ADDR_CTX_BYTES spans both.
 
 #define IDEMIP_IP4_ADDR_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_IP4_ADDR_OFF_CTX (IDEMIP_IP4_ADDR_OFF_IO + IDEMIP_ROUND_UP(sizeof(Ip4AddrIo), IDEMIP_ALIGN))
+#define IDEMIP_IP4_ADDR_OFF_CTX (IDEMIP_IP4_ADDR_OFF_IO + IDEMIP_ROUND_UP(EMBED_SIZEOF(Ip4AddrIo), IDEMIP_ALIGN))
 #define IDEMIP_IP4_ADDR_OFF_END (IDEMIP_IP4_ADDR_OFF_IO + IDEMIP_IP4_ADDR_CTX_BYTES)
 
 /** @brief The operand block, at its offset in the caller's borrow. */
@@ -352,19 +352,19 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const classify)(uint8_t *work);
-    void (*const match)(uint8_t *work);
-    void (*const mcast_mac)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const classify)(embed_u8 *work);
+    void (*const match)(embed_u8 *work);
+    void (*const mcast_mac)(embed_u8 *work);
 } Ip4AddrNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
 // entry reads is an operand in the block at offset zero, or a region of the borrow
 // at a fixed offset.
-void idemip_ip4_addr_clear(uint8_t *work);
-void idemip_ip4_addr_classify(uint8_t *work);
-void idemip_ip4_addr_match(uint8_t *work);
-void idemip_ip4_addr_mcast_mac_io(uint8_t *work);
+void idemip_ip4_addr_clear(embed_u8 *work);
+void idemip_ip4_addr_classify(embed_u8 *work);
+void idemip_ip4_addr_match(embed_u8 *work);
+void idemip_ip4_addr_mcast_mac_io(embed_u8 *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.

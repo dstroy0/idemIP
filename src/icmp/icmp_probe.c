@@ -46,11 +46,11 @@ EMBED_BEGIN_DECLS
 
 typedef struct
 {
-    uint8_t *netif;
-    uint8_t *arp;
-    uint32_t ready;
-    uint32_t refill_ms; // when the count of tokens was right
-    uint8_t tokens;
+    embed_u8 *netif;
+    embed_u8 *arp;
+    embed_u32 ready;
+    embed_u32 refill_ms; // when the count of tokens was right
+    embed_u8 tokens;
     embed_bool on;
     embed_bool local;
     embed_bool remote;
@@ -59,26 +59,26 @@ typedef struct
 // One interface. A name has zeros after it, and no name is all zeros.
 typedef struct
 {
-    uint8_t *nd6;
-    uint8_t name[PROBE_NAME_BYTES];
+    embed_u8 *nd6;
+    embed_u8 name[PROBE_NAME_BYTES];
     embed_bool refuse;
 } IcmpProbeIf;
 
 // One prefix. Its bits past prefix_len are zero, and a free row has an ip_version of 0.
 typedef struct
 {
-    uint8_t prefix[IDEMIP_ICMP_PROBE_ADDR_BYTES];
-    uint8_t ip_version;
-    uint8_t prefix_len;
-    uint8_t allow;
-    uint8_t pad;
+    embed_u8 prefix[IDEMIP_ICMP_PROBE_ADDR_BYTES];
+    embed_u8 ip_version;
+    embed_u8 prefix_len;
+    embed_u8 allow;
+    embed_u8 pad;
 } IcmpProbePermit;
 
-IDEMIP_ASSERT_REGION(IDEMIP_ICMP_PROBE_OFF_CTX, sizeof(IcmpProbeCtx), IDEMIP_ICMP_PROBE_OFF_IFS,
+IDEMIP_ASSERT_REGION(IDEMIP_ICMP_PROBE_OFF_CTX, EMBED_SIZEOF(IcmpProbeCtx), IDEMIP_ICMP_PROBE_OFF_IFS,
                      "icmp_probe's context");
-EMBED_STATIC_ASSERT(sizeof(IcmpProbeIf) <= IDEMIP_ICMP_PROBE_IF_BYTES,
+EMBED_STATIC_ASSERT(EMBED_SIZEOF(IcmpProbeIf) <= IDEMIP_ICMP_PROBE_IF_BYTES,
                     "IDEMIP_ICMP_PROBE_IF_BYTES is short of the row of an interface");
-EMBED_STATIC_ASSERT(sizeof(IcmpProbePermit) == IDEMIP_ICMP_PROBE_PERMIT_BYTES,
+EMBED_STATIC_ASSERT(EMBED_SIZEOF(IcmpProbePermit) == IDEMIP_ICMP_PROBE_PERMIT_BYTES,
                     "IDEMIP_ICMP_PROBE_PERMIT_BYTES must be the row of a prefix");
 EMBED_STATIC_ASSERT(IDEMIP_ICMP_PROBE_OFF_PERMITS + (IDEMIP_ICMP_PROBE_PERMITS * IDEMIP_ICMP_PROBE_PERMIT_BYTES) <=
                         IDEMIP_ICMP_PROBE_BORROW,
@@ -97,32 +97,33 @@ EMBED_STATIC_ASSERT(IDEMIP_ICMP_PROBE_BUCKET >= 1u && IDEMIP_ICMP_PROBE_BUCKET <
 #define PROBE_IO(w) IDEMIP_ICMP_PROBE_IO(w)
 #define PROBE_CTX(w) ((IcmpProbeCtx *)(void *)((w) + IDEMIP_ICMP_PROBE_OFF_CTX))
 #define PROBE_IF_AT(w, i)                                                                                              \
-    ((IcmpProbeIf *)(void *)((w) + IDEMIP_ICMP_PROBE_OFF_IFS + ((size_t)(i) * IDEMIP_ICMP_PROBE_IF_BYTES)))
+    ((IcmpProbeIf *)(void *)((w) + IDEMIP_ICMP_PROBE_OFF_IFS + ((embed_word)(i) * IDEMIP_ICMP_PROBE_IF_BYTES)))
 #define PROBE_PERMIT_AT(w, i)                                                                                          \
-    ((IcmpProbePermit *)(void *)((w) + IDEMIP_ICMP_PROBE_OFF_PERMITS + ((size_t)(i) * IDEMIP_ICMP_PROBE_PERMIT_BYTES)))
+    ((IcmpProbePermit *)(void *)((w) + IDEMIP_ICMP_PROBE_OFF_PERMITS +                                                 \
+                                 ((embed_word)(i) * IDEMIP_ICMP_PROBE_PERMIT_BYTES)))
 
 // What the Interface Identification Object of a request asks for.
 typedef struct
 {
-    const uint8_t *data; // the name with its padding, or the octets of the address
-    size_t len;          // its octets
-    uint32_t if_index;
-    uint16_t afi;
-    uint8_t kind; // the C-Type, or 0 where the request has no one object of a known kind
+    const embed_u8 *data; // the name with its padding, or the octets of the address
+    embed_word len;       // its octets
+    embed_u32 if_index;
+    embed_u16 afi;
+    embed_u8 kind; // the C-Type, or 0 where the request has no one object of a known kind
     embed_bool ok;
 } ProbeQuery;
 
 // The start of each call: no result, and the status at ERR. False when the borrow had no clear.
-static embed_bool probe_begin(uint8_t *work)
+static embed_bool probe_begin(embed_u8 *work)
 {
     IcmpProbeIo *const io = PROBE_IO(work);
     io->status = IDEMIP_ERR;
     io->out_len = 0u;
-    io->code = (uint8_t)IDEMIP_ICMP_PROBE_OK;
+    io->code = (embed_u8)IDEMIP_ICMP_PROBE_OK;
     return (embed_bool)(PROBE_CTX(work)->ready == PROBE_READY);
 }
 
-static embed_bool probe_version_ok(uint8_t ip_version)
+static embed_bool probe_version_ok(embed_u8 ip_version)
 {
     return (embed_bool)((IDEMIP_ENABLE_IPV4 && ip_version == IDEMIP_IP4_VERSION) ||
                         (IDEMIP_ENABLE_IPV6 && ip_version == IDEMIP_IP6_VERSION));
@@ -131,10 +132,10 @@ static embed_bool probe_version_ok(uint8_t ip_version)
 // --- the policy of sec 8 -------------------------------------------------------------
 
 // The leading bits of @p addr, as the prefix of a row. The rest of the 16 octets is zero.
-static void probe_prefix(uint8_t *out, const uint8_t *addr, uint8_t prefix_len)
+static void probe_prefix(embed_u8 *out, const embed_u8 *addr, embed_u8 prefix_len)
 {
-    const size_t whole = (size_t)prefix_len >> 3;
-    const uint8_t bits = (uint8_t)(prefix_len & 7u);
+    const embed_word whole = (embed_word)prefix_len >> 3;
+    const embed_u8 bits = (embed_u8)(prefix_len & 7u);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = out, .val = 0u, .bytes = IDEMIP_ICMP_PROBE_ADDR_BYTES);
     if (whole != 0u)
     {
@@ -143,7 +144,7 @@ static void probe_prefix(uint8_t *out, const uint8_t *addr, uint8_t prefix_len)
     if (bits != 0u)
     {
         // Explicit cast narrows a mask of the leading bits of one octet.
-        out[whole] = (uint8_t)(addr[whole] & (0xFFu << (8u - bits)));
+        out[whole] = (embed_u8)(addr[whole] & (0xFFu << (8u - bits)));
     }
 }
 
@@ -151,18 +152,18 @@ static void probe_prefix(uint8_t *out, const uint8_t *addr, uint8_t prefix_len)
 // more than one bit where the request does not say its kind.
 //
 // RFC 8335 sec 8: "that it is not configured to support, it MUST silently discard the message."
-static embed_bool probe_allowed(uint8_t *work, const IcmpProbeRecvArgs *args, uint8_t kinds, uint8_t reach)
+static embed_bool probe_allowed(embed_u8 *work, const IcmpProbeRecvArgs *args, embed_u8 kinds, embed_u8 reach)
 {
-    for (uint8_t at = 0u; at < (uint8_t)IDEMIP_ICMP_PROBE_PERMITS; at++)
+    for (embed_u8 at = 0u; at < (embed_u8)IDEMIP_ICMP_PROBE_PERMITS; at++)
     {
         const IcmpProbePermit *const row = PROBE_PERMIT_AT(work, at);
         if (row->ip_version != args->ip_version || (row->allow & kinds) == 0u || (row->allow & reach) == 0u)
         {
             continue;
         }
-        uint8_t prefix[IDEMIP_ICMP_PROBE_ADDR_BYTES];
+        embed_u8 prefix[IDEMIP_ICMP_PROBE_ADDR_BYTES];
         probe_prefix(prefix, args->src, row->prefix_len);
-        if (idemip_bytes_eq(prefix, row->prefix, sizeof prefix))
+        if (idemip_bytes_eq(prefix, row->prefix, EMBED_SIZEOF(prefix)))
         {
             return EMBED_TRUE;
         }
@@ -178,7 +179,7 @@ static embed_bool probe_source_ok(const IcmpProbeRecvArgs *args)
     {
         // Explicit cast narrows the read to its width.
         const IdemIpIp4AddrType type = idemip_ip4_addr_type(
-            (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = args->src, .width = MMGR_ENDIAN_32));
+            (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = args->src, .width = MMGR_ENDIAN_32));
         return (embed_bool)(type == IDEMIP_IP4_TYPE_UNICAST || type == IDEMIP_IP4_TYPE_LINK_LOCAL);
     }
 #endif
@@ -191,18 +192,18 @@ static embed_bool probe_source_ok(const IcmpProbeRecvArgs *args)
 }
 
 // "implementations SHOULD rate-limit incoming ICMP Extended Echo Request messages": one token for each answer.
-static embed_bool probe_token(IcmpProbeCtx *ctx, uint32_t now_ms)
+static embed_bool probe_token(IcmpProbeCtx *ctx, embed_u32 now_ms)
 {
-    const uint32_t earned = (now_ms - ctx->refill_ms) / IDEMIP_ICMP_PROBE_TOKEN_MS;
-    if (earned >= (uint32_t)IDEMIP_ICMP_PROBE_BUCKET - ctx->tokens)
+    const embed_u32 earned = (now_ms - ctx->refill_ms) / IDEMIP_ICMP_PROBE_TOKEN_MS;
+    if (earned >= (embed_u32)IDEMIP_ICMP_PROBE_BUCKET - ctx->tokens)
     {
-        ctx->tokens = (uint8_t)IDEMIP_ICMP_PROBE_BUCKET;
+        ctx->tokens = (embed_u8)IDEMIP_ICMP_PROBE_BUCKET;
         ctx->refill_ms = now_ms;
     }
     else
     {
         // Explicit cast narrows a sum below the bucket, which is one octet.
-        ctx->tokens = (uint8_t)(ctx->tokens + earned);
+        ctx->tokens = (embed_u8)(ctx->tokens + earned);
         ctx->refill_ms += earned * IDEMIP_ICMP_PROBE_TOKEN_MS;
     }
     if (ctx->tokens == 0u)
@@ -216,7 +217,7 @@ static embed_bool probe_token(IcmpProbeCtx *ctx, uint32_t now_ms)
 // --- the request ----------------------------------------------------------------------
 
 // The octets that a family has, or 0 for a family that this unit has no address of. The family 802 has more than one.
-static size_t probe_afi_bytes(uint16_t afi)
+static embed_word probe_afi_bytes(embed_u16 afi)
 {
     switch (afi)
     {
@@ -234,19 +235,19 @@ static size_t probe_afi_bytes(uint16_t afi)
 // Sec 2.1 Figure 2. The octets after the address are zero up to 32 bits, and the object ends there.
 //
 // RFC 8335 sec 2.1: "it MUST be padded with zeroes."
-static void probe_address(ProbeQuery *query, const uint8_t *payload, size_t len)
+static void probe_address(ProbeQuery *query, const embed_u8 *payload, embed_word len)
 {
     if (len < PROBE_ADDR_HDR_BYTES)
     {
         return;
     }
-    const size_t addr_len = payload[PROBE_ADDR_OFF_LEN];
-    const size_t padded = IDEMIP_ROUND_UP(addr_len, IDEMIP_ICMP_EXT_OBJ_UNIT);
+    const embed_word addr_len = payload[PROBE_ADDR_OFF_LEN];
+    const embed_word padded = IDEMIP_ROUND_UP(addr_len, IDEMIP_ICMP_EXT_OBJ_UNIT);
     query->data = payload + PROBE_ADDR_HDR_BYTES;
     query->len = addr_len;
     // Explicit cast narrows the read to its width.
-    query->afi = (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = payload, .width = MMGR_ENDIAN_16);
-    const size_t want = probe_afi_bytes(query->afi);
+    query->afi = (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = payload, .width = MMGR_ENDIAN_16);
+    const embed_word want = probe_afi_bytes(query->afi);
     query->ok =
         (embed_bool)(addr_len != 0u && len == PROBE_ADDR_HDR_BYTES + padded && (want == 0u || want == addr_len) &&
                      (padded == addr_len || idemip_bytes_zero(query->data + addr_len, padded - addr_len)));
@@ -255,59 +256,61 @@ static void probe_address(ProbeQuery *query, const uint8_t *payload, size_t len)
 // Sec 4.1. A query is not ok where its Code is Malformed Query.
 //
 // RFC 8335 sec 4.1: "The Code field MUST be set to (1) Malformed Query if any of the following conditions apply:"
-static ProbeQuery probe_parse(const uint8_t *msg, size_t len)
+static ProbeQuery probe_parse(const embed_u8 *msg, embed_word len)
 {
     ProbeQuery query;
-    mmgr_buf_zero(&query, sizeof query);
-    const uint8_t *const ext = msg + IDEMIP_ICMP_PROBE_HDR_LEN;
-    const size_t ext_len = len - IDEMIP_ICMP_PROBE_HDR_LEN;
+    mmgr_buf_zero(&query, EMBED_SIZEOF(query));
+    const embed_u8 *const ext = msg + IDEMIP_ICMP_PROBE_HDR_LEN;
+    // Explicit cast narrows the extension: the message has its header at least.
+    const embed_word ext_len = (embed_word)(len - IDEMIP_ICMP_PROBE_HDR_LEN);
     if (!icmp_ext.valid(ext, ext_len))
     {
         return query;
     }
     // Each pass reads one object, and the check above has each of them inside the structure.
-    const uint8_t *object = NULL;
+    const embed_u8 *object = EMBED_NULL;
     // Explicit cast narrows the read to its width.
-    for (size_t at = IDEMIP_ICMP_EXT_HDR_LEN; at < ext_len;
-         at += (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = ext + at, .width = MMGR_ENDIAN_16))
+    for (embed_word at = IDEMIP_ICMP_EXT_HDR_LEN; at < ext_len;
+         at += (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = ext + at, .width = MMGR_ENDIAN_16))
     {
         if (ext[at + IDEMIP_ICMP_EXT_OBJ_OFF_CLASS] != IDEMIP_ICMP_PROBE_CLASS)
         {
             continue;
         }
-        if (object != NULL)
+        if (object != EMBED_NULL)
         {
             return query;
         }
         object = ext + at;
     }
-    if (object == NULL)
+    if (object == EMBED_NULL)
     {
         return query;
     }
-    const uint8_t *const payload = object + IDEMIP_ICMP_EXT_OBJ_HDR_LEN;
+    const embed_u8 *const payload = object + IDEMIP_ICMP_EXT_OBJ_HDR_LEN;
     // Explicit cast narrows the read to its width.
-    const size_t payload_len =
-        (size_t)(uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = object, .width = MMGR_ENDIAN_16) -
-        IDEMIP_ICMP_EXT_OBJ_HDR_LEN;
+    // Explicit cast narrows the payload: the check of the structure has each object at its header or more.
+    const embed_word payload_len =
+        (embed_word)((embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = object, .width = MMGR_ENDIAN_16) -
+                     IDEMIP_ICMP_EXT_OBJ_HDR_LEN);
     switch (object[IDEMIP_ICMP_EXT_OBJ_OFF_CTYPE])
     {
     case IDEMIP_PROBE_BY_NAME:
-        query.kind = (uint8_t)IDEMIP_PROBE_BY_NAME;
+        query.kind = (embed_u8)IDEMIP_PROBE_BY_NAME;
         query.data = payload;
         query.len = payload_len;
         query.ok = (embed_bool)(payload_len != 0u && payload[0] != 0u);
         break;
     case IDEMIP_PROBE_BY_INDEX:
-        query.kind = (uint8_t)IDEMIP_PROBE_BY_INDEX;
+        query.kind = (embed_u8)IDEMIP_PROBE_BY_INDEX;
         query.ok = (embed_bool)(payload_len == PROBE_INDEX_BYTES);
         // Explicit cast narrows the read to its width.
         query.if_index =
-            query.ok ? (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = payload, .width = MMGR_ENDIAN_32)
+            query.ok ? (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = payload, .width = MMGR_ENDIAN_32)
                      : 0u;
         break;
     case IDEMIP_PROBE_BY_ADDRESS:
-        query.kind = (uint8_t)IDEMIP_PROBE_BY_ADDRESS;
+        query.kind = (embed_u8)IDEMIP_PROBE_BY_ADDRESS;
         probe_address(&query, payload, payload_len);
         break;
     default:
@@ -325,12 +328,12 @@ static embed_bool probe_is_mac(const ProbeQuery *query)
 // --- an interface of this node -----------------------------------------------------------
 
 #if IDEMIP_ENABLE_IPV6
-// Whether the interface has the address @p addr, or any address for NULL. RFC 4862 sec 2 has a tentative address and a
-// duplicate one not assigned.
-static embed_bool probe_if_addr6(uint8_t *netif, uint8_t index, const uint8_t *addr)
+// Whether the interface has the address @p addr, or any address for EMBED_NULL. RFC 4862 sec 2 has a tentative address
+// and a duplicate one not assigned.
+static embed_bool probe_if_addr6(embed_u8 *netif, embed_u8 index, const embed_u8 *addr)
 {
     NetifIo *const ni = IDEMIP_NETIF_IO(netif);
-    for (uint8_t slot = 0u; slot < (uint8_t)IDEMIP_IP6_ADDRESSES; slot++)
+    for (embed_u8 slot = 0u; slot < (embed_u8)IDEMIP_IP6_ADDRESSES; slot++)
     {
         ni->addr6_args.index = index;
         ni->addr6_args.slot = slot;
@@ -338,7 +341,7 @@ static embed_bool probe_if_addr6(uint8_t *netif, uint8_t index, const uint8_t *a
         if (ni->status == IDEMIP_OK &&
             (ni->addr6_state == IDEMIP_NETIF_ADDR6_PREFERRED || ni->addr6_state == IDEMIP_NETIF_ADDR6_DEPRECATED ||
              ni->addr6_state == IDEMIP_NETIF_ADDR6_OPTIMISTIC) &&
-            (addr == NULL || idemip_bytes_eq(ni->addr6, addr, IDEMIP_IP6_ADDR_LEN)))
+            (addr == EMBED_NULL || idemip_bytes_eq(ni->addr6, addr, IDEMIP_IP6_ADDR_LEN)))
         {
             return EMBED_TRUE;
         }
@@ -350,17 +353,17 @@ static embed_bool probe_if_addr6(uint8_t *netif, uint8_t index, const uint8_t *a
 // Whether the query names the interface whose record is in the operand block of the table.
 //
 // RFC 8335 sec 2.1: "the Object Payload MUST be the interface name as defined in"
-static embed_bool probe_if_matches(uint8_t *work, uint8_t index, const ProbeQuery *query)
+static embed_bool probe_if_matches(embed_u8 *work, embed_u8 index, const ProbeQuery *query)
 {
-    uint8_t *const netif = PROBE_CTX(work)->netif;
-    if (query->kind == (uint8_t)IDEMIP_PROBE_BY_INDEX)
+    embed_u8 *const netif = PROBE_CTX(work)->netif;
+    if (query->kind == (embed_u8)IDEMIP_PROBE_BY_INDEX)
     {
-        return (embed_bool)(query->if_index == (uint32_t)index + 1u);
+        return (embed_bool)(query->if_index == (embed_u32)index + 1u);
     }
-    if (query->kind == (uint8_t)IDEMIP_PROBE_BY_NAME)
+    if (query->kind == (embed_u8)IDEMIP_PROBE_BY_NAME)
     {
         // The row has zeros after the name, so the octets past the ones of the query are zero for the same name.
-        const uint8_t *const name = PROBE_IF_AT(work, index)->name;
+        const embed_u8 *const name = PROBE_IF_AT(work, index)->name;
         return (embed_bool)(query->len <= PROBE_NAME_BYTES && idemip_bytes_eq(name, query->data, query->len) &&
                             (query->len == PROBE_NAME_BYTES ||
                              idemip_bytes_zero(name + query->len, PROBE_NAME_BYTES - query->len)));
@@ -375,7 +378,7 @@ static embed_bool probe_if_matches(uint8_t *work, uint8_t index, const ProbeQuer
         // An address is on one interface, and the record of that one is then in the operand block.
         // Explicit cast narrows the read to its width.
         IDEMIP_NETIF_IO(netif)->route_args.dst =
-            (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = query->data, .width = MMGR_ENDIAN_32);
+            (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = query->data, .width = MMGR_ENDIAN_32);
         Netif.find4(netif);
         return (embed_bool)(ni->status == IDEMIP_OK && ni->index == index);
     }
@@ -389,26 +392,26 @@ static embed_bool probe_if_matches(uint8_t *work, uint8_t index, const ProbeQuer
 }
 
 // The three bits of sec 3 for the interface whose record is in the operand block of the table.
-static uint8_t probe_if_bits(uint8_t *netif, uint8_t index)
+static embed_u8 probe_if_bits(embed_u8 *netif, embed_u8 index)
 {
-    const uint16_t both = (uint16_t)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP);
+    const embed_u16 both = (embed_u16)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP);
     const NetifIo *const ni = IDEMIP_NETIF_IO(netif);
     if ((ni->flags & both) != both)
     {
         return 0u;
     }
-    uint8_t bits = (uint8_t)IDEMIP_ICMP_PROBE_ACTIVE;
+    embed_u8 bits = (embed_u8)IDEMIP_ICMP_PROBE_ACTIVE;
     // Any address of the interface runs IPv4 on it, and near4 has 0 for an interface with none.
     IDEMIP_NETIF_IO(netif)->route_args = (NetifRouteArgs){.index = index};
     Netif.near4(netif);
     if (ni->addr != 0u)
     {
-        bits |= (uint8_t)IDEMIP_ICMP_PROBE_RUNS_IP4;
+        bits |= (embed_u8)IDEMIP_ICMP_PROBE_RUNS_IP4;
     }
 #if IDEMIP_ENABLE_IPV6
-    if (probe_if_addr6(netif, index, NULL))
+    if (probe_if_addr6(netif, index, EMBED_NULL))
     {
-        bits |= (uint8_t)IDEMIP_ICMP_PROBE_RUNS_IP6;
+        bits |= (embed_u8)IDEMIP_ICMP_PROBE_RUNS_IP6;
     }
 #endif
     return bits;
@@ -419,15 +422,15 @@ static uint8_t probe_if_bits(uint8_t *netif, uint8_t index)
 // RFC 8335 sec 4.1: "The Code field MUST be set to (2) No Such Interface if the L-bit is set"
 // RFC 8335 sec 4.1: "The Code field MUST be set to (4) Multiple Interfaces Satisfy Query if any of the following
 // conditions apply:"
-static uint8_t probe_local(uint8_t *work, const ProbeQuery *query, uint8_t *bits)
+static embed_u8 probe_local(embed_u8 *work, const ProbeQuery *query, embed_u8 *bits)
 {
-    uint8_t *const netif = PROBE_CTX(work)->netif;
-    uint8_t found = 0u;
-    if (netif == NULL)
+    embed_u8 *const netif = PROBE_CTX(work)->netif;
+    embed_u8 found = 0u;
+    if (netif == EMBED_NULL)
     {
-        return (uint8_t)IDEMIP_ICMP_PROBE_NO_INTERFACE;
+        return (embed_u8)IDEMIP_ICMP_PROBE_NO_INTERFACE;
     }
-    for (uint8_t index = 0u; index < (uint8_t)IDEMIP_NETIF_COUNT; index++)
+    for (embed_u8 index = 0u; index < (embed_u8)IDEMIP_NETIF_COUNT; index++)
     {
         IDEMIP_NETIF_IO(netif)->if_args.index = index;
         Netif.get(netif);
@@ -439,25 +442,25 @@ static uint8_t probe_local(uint8_t *work, const ProbeQuery *query, uint8_t *bits
     }
     if (found == 1u)
     {
-        return (uint8_t)IDEMIP_ICMP_PROBE_OK;
+        return (embed_u8)IDEMIP_ICMP_PROBE_OK;
     }
-    return (found == 0u) ? (uint8_t)IDEMIP_ICMP_PROBE_NO_INTERFACE : (uint8_t)IDEMIP_ICMP_PROBE_MULTIPLE;
+    return (found == 0u) ? (embed_u8)IDEMIP_ICMP_PROBE_NO_INTERFACE : (embed_u8)IDEMIP_ICMP_PROBE_MULTIPLE;
 }
 
 // --- a neighbor ----------------------------------------------------------------------------
 
 #if IDEMIP_ENABLE_IPV4
 // The rows of the ARP table that the query names. A read by place leaves the age of a row, so a probe does not keep it.
-static uint32_t probe_arp(uint8_t *arp, const ProbeQuery *query, IdemIpProbeState *state)
+static embed_u32 probe_arp(embed_u8 *arp, const ProbeQuery *query, IdemIpProbeState *state)
 {
     ArpTableIo *const io = IDEMIP_ARP_IO(arp);
     const embed_bool by_mac = probe_is_mac(query);
-    uint32_t found = 0u;
+    embed_u32 found = 0u;
     if (!by_mac && query->afi != IDEMIP_ICMP_PROBE_AFI_IP4)
     {
         return 0u;
     }
-    for (uint8_t at = 0u; at < (uint8_t)IDEMIP_ARP_ENTRIES; at++)
+    for (embed_u8 at = 0u; at < (embed_u8)IDEMIP_ARP_ENTRIES; at++)
     {
         io->get_args.index = at;
         ArpTable.get(arp);
@@ -467,9 +470,9 @@ static uint32_t probe_arp(uint8_t *arp, const ProbeQuery *query, IdemIpProbeStat
         }
         // Explicit cast narrows the read to its width.
         const embed_bool same =
-            by_mac ? (embed_bool)(io->mac != NULL && idemip_bytes_eq(io->mac, query->data, IDEMIP_MAC_LEN))
-                   : (embed_bool)(io->ip == (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = query->data,
-                                                                 .width = MMGR_ENDIAN_32));
+            by_mac ? (embed_bool)(io->mac != EMBED_NULL && idemip_bytes_eq(io->mac, query->data, IDEMIP_MAC_LEN))
+                   : (embed_bool)(io->ip == (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = query->data,
+                                                                  .width = MMGR_ENDIAN_32));
         if (same)
         {
             *state =
@@ -494,10 +497,10 @@ static IdemIpProbeState probe_nd6_state(IdemIpNd6State state)
 }
 
 // The entries of one Neighbor Cache that the query names.
-static uint32_t probe_nd6(uint8_t *nd6, const ProbeQuery *query, IdemIpProbeState *state)
+static embed_u32 probe_nd6(embed_u8 *nd6, const ProbeQuery *query, IdemIpProbeState *state)
 {
     Nd6Io *const io = IDEMIP_ND6_IO(nd6);
-    uint32_t found = 0u;
+    embed_u32 found = 0u;
     if (query->afi == IDEMIP_ICMP_PROBE_AFI_IP6)
     {
         io->neighbor_args.addr = query->data;
@@ -513,11 +516,12 @@ static uint32_t probe_nd6(uint8_t *nd6, const ProbeQuery *query, IdemIpProbeStat
     {
         return 0u;
     }
-    for (uint8_t at = 0u; at < (uint8_t)IDEMIP_ND6_NUM_NEIGHBORS; at++)
+    for (embed_u8 at = 0u; at < (embed_u8)IDEMIP_ND6_NUM_NEIGHBORS; at++)
     {
         io->neighbor_args.index = at;
         Nd6.neighbor_get(nd6);
-        if (io->status == IDEMIP_OK && io->lladdr != NULL && idemip_bytes_eq(io->lladdr, query->data, IDEMIP_MAC_LEN))
+        if (io->status == IDEMIP_OK && io->lladdr != EMBED_NULL &&
+            idemip_bytes_eq(io->lladdr, query->data, IDEMIP_MAC_LEN))
         {
             *state = probe_nd6_state(io->state);
             found++;
@@ -530,21 +534,21 @@ static uint32_t probe_nd6(uint8_t *nd6, const ProbeQuery *query, IdemIpProbeStat
 // Sec 4.1 without the L-bit. @return the Code, and the last octet of the reply in @p bits.
 //
 // RFC 8335 sec 4.1: "The Code field MUST be set to (3) No Such Table Entry if the L-bit is clear"
-static uint8_t probe_remote(uint8_t *work, const ProbeQuery *query, uint8_t *bits)
+static embed_u8 probe_remote(embed_u8 *work, const ProbeQuery *query, embed_u8 *bits)
 {
     IdemIpProbeState state = IDEMIP_PROBE_STATE_NONE;
-    uint32_t found = 0u;
+    embed_u32 found = 0u;
 #if IDEMIP_ENABLE_IPV4
-    if (PROBE_CTX(work)->arp != NULL)
+    if (PROBE_CTX(work)->arp != EMBED_NULL)
     {
         found += probe_arp(PROBE_CTX(work)->arp, query, &state);
     }
 #endif
 #if IDEMIP_ENABLE_IPV6
-    for (uint8_t index = 0u; index < (uint8_t)IDEMIP_NETIF_COUNT; index++)
+    for (embed_u8 index = 0u; index < (embed_u8)IDEMIP_NETIF_COUNT; index++)
     {
-        uint8_t *const nd6 = PROBE_IF_AT(work, index)->nd6;
-        if (nd6 != NULL)
+        embed_u8 *const nd6 = PROBE_IF_AT(work, index)->nd6;
+        if (nd6 != EMBED_NULL)
         {
             found += probe_nd6(nd6, query, &state);
         }
@@ -553,16 +557,16 @@ static uint8_t probe_remote(uint8_t *work, const ProbeQuery *query, uint8_t *bit
     if (found == 1u)
     {
         // Explicit cast narrows a State of three bits at the top of the octet.
-        *bits = (uint8_t)((uint32_t)state << IDEMIP_ICMP_PROBE_STATE_SHIFT);
-        return (uint8_t)IDEMIP_ICMP_PROBE_OK;
+        *bits = (embed_u8)((embed_u32)state << IDEMIP_ICMP_PROBE_STATE_SHIFT);
+        return (embed_u8)IDEMIP_ICMP_PROBE_OK;
     }
-    return (found == 0u) ? (uint8_t)IDEMIP_ICMP_PROBE_NO_ENTRY : (uint8_t)IDEMIP_ICMP_PROBE_MULTIPLE;
+    return (found == 0u) ? (embed_u8)IDEMIP_ICMP_PROBE_NO_ENTRY : (embed_u8)IDEMIP_ICMP_PROBE_MULTIPLE;
 }
 
 // --- the messages that go out -------------------------------------------------------------------
 
 // The ICMP checksum of the version. RFC 4443 sec 2.3 has the two addresses in the one of ICMPv6.
-static void probe_seal(uint8_t *msg, size_t len, uint8_t ip_version, const uint8_t *src, const uint8_t *dst)
+static void probe_seal(embed_u8 *msg, embed_word len, embed_u8 ip_version, const embed_u8 *src, const embed_u8 *dst)
 {
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + 2, .val = 0u, .width = MMGR_ENDIAN_16);
 #if IDEMIP_ENABLE_IPV6
@@ -580,7 +584,7 @@ static void probe_seal(uint8_t *msg, size_t len, uint8_t ip_version, const uint8
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + 2, .val = idemip_cksum(msg, len), .width = MMGR_ENDIAN_16);
 }
 
-void idemip_icmp_probe_clear(uint8_t *work)
+void idemip_icmp_probe_clear(embed_u8 *work)
 {
     if (!work)
     {
@@ -588,14 +592,14 @@ void idemip_icmp_probe_clear(uint8_t *work)
     }
     mmgr_buf_zero(work, IDEMIP_ICMP_PROBE_BORROW);
     IcmpProbeCtx *const ctx = PROBE_CTX(work);
-    ctx->tokens = (uint8_t)IDEMIP_ICMP_PROBE_BUCKET;
+    ctx->tokens = (embed_u8)IDEMIP_ICMP_PROBE_BUCKET;
     // Sec 8: "By default, the option to set the L-bit is enabled and the option to clear the L-bit is disabled."
     ctx->local = EMBED_TRUE;
     ctx->ready = PROBE_READY;
     PROBE_IO(work)->status = IDEMIP_OK;
 }
 
-void idemip_icmp_probe_bind(uint8_t *work)
+void idemip_icmp_probe_bind(embed_u8 *work)
 {
     if (!work || !probe_begin(work))
     {
@@ -607,7 +611,7 @@ void idemip_icmp_probe_bind(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
-void idemip_icmp_probe_if_set(uint8_t *work)
+void idemip_icmp_probe_if_set(embed_u8 *work)
 {
     if (!work || !probe_begin(work))
     {
@@ -615,28 +619,28 @@ void idemip_icmp_probe_if_set(uint8_t *work)
     }
     IcmpProbeIo *const io = PROBE_IO(work);
     const IcmpProbeIfArgs *const args = &io->if_args;
-    uint8_t name[PROBE_NAME_BYTES] = {0u};
-    if (args->index >= (uint8_t)IDEMIP_NETIF_COUNT)
+    embed_u8 name[PROBE_NAME_BYTES] = {0u};
+    if (args->index >= (embed_u8)IDEMIP_NETIF_COUNT)
     {
         return;
     }
-    if (args->name != NULL)
+    if (args->name != EMBED_NULL)
     {
         if (args->name_len == 0u || args->name_len > PROBE_NAME_BYTES || args->name[0] == 0u)
         {
             return;
         }
         EMBED_CALL(memor.cpy, MemoriaCfg, .dst = name, .src = args->name, .bytes = args->name_len);
-        for (uint8_t at = 0u; at < (uint8_t)IDEMIP_NETIF_COUNT; at++)
+        for (embed_u8 at = 0u; at < (embed_u8)IDEMIP_NETIF_COUNT; at++)
         {
-            if (at != args->index && idemip_bytes_eq(PROBE_IF_AT(work, at)->name, name, sizeof name))
+            if (at != args->index && idemip_bytes_eq(PROBE_IF_AT(work, at)->name, name, EMBED_SIZEOF(name)))
             {
                 return;
             }
         }
     }
     IcmpProbeIf *const row = PROBE_IF_AT(work, args->index);
-    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = row->name, .src = name, .bytes = sizeof name);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = row->name, .src = name, .bytes = EMBED_SIZEOF(name));
     row->nd6 = args->nd6;
     row->refuse = args->refuse;
     io->status = IDEMIP_OK;
@@ -644,7 +648,7 @@ void idemip_icmp_probe_if_set(uint8_t *work)
 
 // RFC 8335 sec 8: "nodes that support ICMP Extended Echo functionality MUST support the following configuration
 // options:"
-void idemip_icmp_probe_set(uint8_t *work)
+void idemip_icmp_probe_set(embed_u8 *work)
 {
     if (!work || !probe_begin(work))
     {
@@ -658,7 +662,7 @@ void idemip_icmp_probe_set(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
-void idemip_icmp_probe_permit(uint8_t *work)
+void idemip_icmp_probe_permit(embed_u8 *work)
 {
     if (!work || !probe_begin(work))
     {
@@ -666,24 +670,24 @@ void idemip_icmp_probe_permit(uint8_t *work)
     }
     IcmpProbeIo *const io = PROBE_IO(work);
     const IcmpProbePermitArgs *const args = &io->permit_args;
-    const uint8_t most = (args->ip_version == IDEMIP_IP4_VERSION) ? 32u : 128u;
-    if (args->prefix == NULL || !probe_version_ok(args->ip_version) || args->prefix_len > most)
+    const embed_u8 most = (args->ip_version == IDEMIP_IP4_VERSION) ? 32u : 128u;
+    if (args->prefix == EMBED_NULL || !probe_version_ok(args->ip_version) || args->prefix_len > most)
     {
         return;
     }
-    uint8_t prefix[IDEMIP_ICMP_PROBE_ADDR_BYTES];
+    embed_u8 prefix[IDEMIP_ICMP_PROBE_ADDR_BYTES];
     probe_prefix(prefix, args->prefix, args->prefix_len);
-    IcmpProbePermit *row = NULL;
-    for (uint8_t at = 0u; at < (uint8_t)IDEMIP_ICMP_PROBE_PERMITS; at++)
+    IcmpProbePermit *row = EMBED_NULL;
+    for (embed_u8 at = 0u; at < (embed_u8)IDEMIP_ICMP_PROBE_PERMITS; at++)
     {
         IcmpProbePermit *const here = PROBE_PERMIT_AT(work, at);
         if (here->ip_version == args->ip_version && here->prefix_len == args->prefix_len &&
-            idemip_bytes_eq(here->prefix, prefix, sizeof prefix))
+            idemip_bytes_eq(here->prefix, prefix, EMBED_SIZEOF(prefix)))
         {
             row = here;
             break;
         }
-        if (here->ip_version == 0u && row == NULL)
+        if (here->ip_version == 0u && row == EMBED_NULL)
         {
             row = here;
         }
@@ -691,18 +695,18 @@ void idemip_icmp_probe_permit(uint8_t *work)
     if (args->allow == 0u)
     {
         // A row that is free already stays the same.
-        if (row != NULL)
+        if (row != EMBED_NULL)
         {
-            mmgr_buf_zero(row, sizeof *row);
+            mmgr_buf_zero(row, EMBED_SIZEOF(*row));
         }
         io->status = IDEMIP_OK;
         return;
     }
-    if (row == NULL)
+    if (row == EMBED_NULL)
     {
         return;
     }
-    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = row->prefix, .src = prefix, .bytes = sizeof prefix);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = row->prefix, .src = prefix, .bytes = EMBED_SIZEOF(prefix));
     row->ip_version = args->ip_version;
     row->prefix_len = args->prefix_len;
     row->allow = args->allow;
@@ -718,7 +722,7 @@ void idemip_icmp_probe_permit(uint8_t *work)
 // RFC 8335 sec 4: "the node MUST silently discard the incoming message:"
 // RFC 8335 sec 4: "In either case, the responding node MUST do the following:"
 // RFC 8335 sec 4.1: "Otherwise, the Code field MUST be set to (0) No Error."
-void idemip_icmp_probe_recv(uint8_t *work)
+void idemip_icmp_probe_recv(embed_u8 *work)
 {
     if (!work || !probe_begin(work))
     {
@@ -727,7 +731,7 @@ void idemip_icmp_probe_recv(uint8_t *work)
     IcmpProbeIo *const io = PROBE_IO(work);
     IcmpProbeCtx *const ctx = PROBE_CTX(work);
     const IcmpProbeRecvArgs *const args = &io->recv_args;
-    if (args->msg == NULL || args->src == NULL || args->dst == NULL || args->out == NULL ||
+    if (args->msg == EMBED_NULL || args->src == EMBED_NULL || args->dst == EMBED_NULL || args->out == EMBED_NULL ||
         args->len < IDEMIP_ICMP_PROBE_HDR_LEN || args->out_cap < IDEMIP_ICMP_PROBE_HDR_LEN ||
         !probe_version_ok(args->ip_version))
     {
@@ -736,37 +740,37 @@ void idemip_icmp_probe_recv(uint8_t *work)
     io->status = IDEMIP_OK;
     // Sec 4, the requests that a node "MUST silently discard".
     const embed_bool local = (embed_bool)((args->msg[IDEMIP_ICMP_PROBE_OFF_FLAGS] & IDEMIP_ICMP_PROBE_L) != 0u);
-    if (!ctx->on || !(local ? ctx->local : ctx->remote) || args->group || args->netif >= (uint8_t)IDEMIP_NETIF_COUNT ||
+    if (!ctx->on || !(local ? ctx->local : ctx->remote) || args->group || args->netif >= (embed_u8)IDEMIP_NETIF_COUNT ||
         PROBE_IF_AT(work, args->netif)->refuse || !probe_source_ok(args))
     {
         return;
     }
     const ProbeQuery query = probe_parse(args->msg, args->len);
     // The bits of a permit are in the order of the C-Types, which start at 1.
-    const uint8_t kinds = (query.kind != 0u) ? (uint8_t)(1u << (query.kind - 1u)) : (uint8_t)PROBE_ALLOW_KINDS;
-    const uint8_t reach = local ? (uint8_t)IDEMIP_ICMP_PROBE_ALLOW_LOCAL : (uint8_t)IDEMIP_ICMP_PROBE_ALLOW_REMOTE;
+    const embed_u8 kinds = (query.kind != 0u) ? (embed_u8)(1u << (query.kind - 1u)) : (embed_u8)PROBE_ALLOW_KINDS;
+    const embed_u8 reach = local ? (embed_u8)IDEMIP_ICMP_PROBE_ALLOW_LOCAL : (embed_u8)IDEMIP_ICMP_PROBE_ALLOW_REMOTE;
     if (!probe_allowed(work, args, kinds, reach) || !probe_token(ctx, args->now_ms))
     {
         return;
     }
 
-    uint8_t bits = 0u;
-    if (!query.ok || (!local && query.kind != (uint8_t)IDEMIP_PROBE_BY_ADDRESS))
+    embed_u8 bits = 0u;
+    if (!query.ok || (!local && query.kind != (embed_u8)IDEMIP_PROBE_BY_ADDRESS))
     {
-        io->code = (uint8_t)IDEMIP_ICMP_PROBE_MALFORMED;
+        io->code = (embed_u8)IDEMIP_ICMP_PROBE_MALFORMED;
     }
     else
     {
         io->code = local ? probe_local(work, &query, &bits) : probe_remote(work, &query, &bits);
     }
     // Explicit cast narrows the read to its width.
-    uint8_t *const out = args->out;
-    out[0] = (args->ip_version == IDEMIP_IP4_VERSION) ? (uint8_t)IDEMIP_ICMP_EXT_ECHO_REPLY
-                                                      : (uint8_t)IDEMIP_ICMP6_EXT_ECHO_REPLY;
+    embed_u8 *const out = args->out;
+    out[0] = (args->ip_version == IDEMIP_IP4_VERSION) ? (embed_u8)IDEMIP_ICMP_EXT_ECHO_REPLY
+                                                      : (embed_u8)IDEMIP_ICMP6_EXT_ECHO_REPLY;
     out[1] = io->code;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + IDEMIP_ICMP_PROBE_OFF_ID,
-               .val = (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = args->msg + IDEMIP_ICMP_PROBE_OFF_ID,
-                                           .width = MMGR_ENDIAN_16),
+               .val = (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = args->msg + IDEMIP_ICMP_PROBE_OFF_ID,
+                                            .width = MMGR_ENDIAN_16),
                .width = MMGR_ENDIAN_16);
     out[IDEMIP_ICMP_PROBE_OFF_SEQ] = args->msg[IDEMIP_ICMP_PROBE_OFF_SEQ];
     out[IDEMIP_ICMP_PROBE_OFF_FLAGS] = (io->code == IDEMIP_ICMP_PROBE_OK) ? bits : 0u;
@@ -783,7 +787,7 @@ void idemip_icmp_probe_recv(uint8_t *work)
 // address."
 // RFC 8335 sec 2.1: "it MUST be padded with ASCII NULL characters."
 // RFC 8335 sec 2.1: "Reserved: This field MUST be set to 0 and ignored upon receipt."
-void idemip_icmp_probe_request(uint8_t *work)
+void idemip_icmp_probe_request(embed_u8 *work)
 {
     if (!work || !probe_begin(work))
     {
@@ -793,38 +797,40 @@ void idemip_icmp_probe_request(uint8_t *work)
     const IcmpProbeRequestArgs *const args = &io->request_args;
     const embed_bool by_index = (embed_bool)(args->kind == IDEMIP_PROBE_BY_INDEX);
     const embed_bool by_address = (embed_bool)(args->kind == IDEMIP_PROBE_BY_ADDRESS);
-    if (args->out == NULL || !probe_version_ok(args->ip_version) ||
-        (args->ip_version == IDEMIP_IP6_VERSION && (args->src == NULL || args->dst == NULL)) ||
+    if (args->out == EMBED_NULL || !probe_version_ok(args->ip_version) ||
+        (args->ip_version == IDEMIP_IP6_VERSION && (args->src == EMBED_NULL || args->dst == EMBED_NULL)) ||
         !(by_index || by_address || args->kind == IDEMIP_PROBE_BY_NAME) || (!args->local && !by_address) ||
-        (!by_index && (args->target == NULL || args->target_len == 0u)))
+        (!by_index && (args->target == EMBED_NULL || args->target_len == 0u)))
     {
         return;
     }
-    const size_t head = by_address ? PROBE_ADDR_HDR_BYTES : 0u;
-    const size_t body = by_index ? PROBE_INDEX_BYTES : IDEMIP_ROUND_UP(args->target_len, IDEMIP_ICMP_EXT_OBJ_UNIT);
-    const size_t object_len = IDEMIP_ICMP_EXT_OBJ_HDR_LEN + head + body;
-    const size_t ext_len = IDEMIP_ICMP_EXT_HDR_LEN + object_len;
-    const size_t len = IDEMIP_ICMP_PROBE_HDR_LEN + ext_len;
+    const embed_word head = by_address ? PROBE_ADDR_HDR_BYTES : 0u;
+    const embed_word body = by_index ? PROBE_INDEX_BYTES : IDEMIP_ROUND_UP(args->target_len, IDEMIP_ICMP_EXT_OBJ_UNIT);
+    // Explicit cast narrows a length of 264 octets at most.
+    const embed_word object_len = (embed_word)(IDEMIP_ICMP_EXT_OBJ_HDR_LEN + head + body);
+    const embed_word ext_len = IDEMIP_ICMP_EXT_HDR_LEN + object_len;
+    const embed_word len = IDEMIP_ICMP_PROBE_HDR_LEN + ext_len;
     if (args->out_cap < len)
     {
         return;
     }
-    uint8_t *const out = args->out;
-    uint8_t *const ext = out + IDEMIP_ICMP_PROBE_HDR_LEN;
-    uint8_t *const object = ext + IDEMIP_ICMP_EXT_HDR_LEN;
-    uint8_t *const payload = object + IDEMIP_ICMP_EXT_OBJ_HDR_LEN;
+    embed_u8 *const out = args->out;
+    embed_u8 *const ext = out + IDEMIP_ICMP_PROBE_HDR_LEN;
+    embed_u8 *const object = ext + IDEMIP_ICMP_EXT_HDR_LEN;
+    embed_u8 *const payload = object + IDEMIP_ICMP_EXT_OBJ_HDR_LEN;
     // The Code, the Reserved fields and the padding are zero.
     EMBED_CALL(memor.set, MemoriaCfg, .dst = out, .val = 0u, .bytes = len);
-    out[0] = (args->ip_version == IDEMIP_IP4_VERSION) ? (uint8_t)IDEMIP_ICMP_EXT_ECHO : (uint8_t)IDEMIP_ICMP6_EXT_ECHO;
+    out[0] =
+        (args->ip_version == IDEMIP_IP4_VERSION) ? (embed_u8)IDEMIP_ICMP_EXT_ECHO : (embed_u8)IDEMIP_ICMP6_EXT_ECHO;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + IDEMIP_ICMP_PROBE_OFF_ID, .val = args->id,
                .width = MMGR_ENDIAN_16);
     out[IDEMIP_ICMP_PROBE_OFF_SEQ] = args->seq;
-    out[IDEMIP_ICMP_PROBE_OFF_FLAGS] = args->local ? (uint8_t)IDEMIP_ICMP_PROBE_L : 0u;
-    ext[0] = (uint8_t)(IDEMIP_ICMP_EXT_VERSION << IDEMIP_ICMP_EXT_VERSION_SHIFT);
+    out[IDEMIP_ICMP_PROBE_OFF_FLAGS] = args->local ? (embed_u8)IDEMIP_ICMP_PROBE_L : 0u;
+    ext[0] = (embed_u8)(IDEMIP_ICMP_EXT_VERSION << IDEMIP_ICMP_EXT_VERSION_SHIFT);
     // Explicit cast narrows the length of the object, which is below 300 octets.
-    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = object, .val = (uint16_t)object_len, .width = MMGR_ENDIAN_16);
-    object[IDEMIP_ICMP_EXT_OBJ_OFF_CLASS] = (uint8_t)IDEMIP_ICMP_PROBE_CLASS;
-    object[IDEMIP_ICMP_EXT_OBJ_OFF_CTYPE] = (uint8_t)args->kind;
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = object, .val = (embed_u16)object_len, .width = MMGR_ENDIAN_16);
+    object[IDEMIP_ICMP_EXT_OBJ_OFF_CLASS] = (embed_u8)IDEMIP_ICMP_PROBE_CLASS;
+    object[IDEMIP_ICMP_EXT_OBJ_OFF_CTYPE] = (embed_u8)args->kind;
     if (by_index)
     {
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = payload, .val = args->if_index, .width = MMGR_ENDIAN_32);

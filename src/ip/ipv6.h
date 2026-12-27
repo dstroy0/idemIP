@@ -35,13 +35,13 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    const uint8_t *src;
-    const uint8_t *dst;
-    uint32_t flow_label;
-    uint16_t payload_len;
-    uint8_t traffic_class;
-    uint8_t next_hdr;
-    uint8_t hop_limit;
+    const embed_u8 *src;
+    const embed_u8 *dst;
+    embed_u32 flow_label;
+    embed_u16 payload_len;
+    embed_u8 traffic_class;
+    embed_u8 next_hdr;
+    embed_u8 hop_limit;
 } IdemIpIp6BuildArgs;
 
 /**
@@ -83,14 +83,14 @@ typedef struct
  */
 typedef struct
 {
-    size_t offset;
-    size_t frag_hdr;
-    size_t routing_hdr;
-    size_t opt_hdr;
-    size_t next_hdr_off;
-    size_t fault;
-    uint8_t next_hdr;
-    uint16_t hops;
+    embed_word offset;
+    embed_word frag_hdr;
+    embed_word routing_hdr;
+    embed_word opt_hdr;
+    embed_word next_hdr_off;
+    embed_word fault;
+    embed_u8 next_hdr;
+    embed_u16 hops;
     embed_bool fragmented;
     embed_bool routed;
     embed_bool refused;
@@ -114,69 +114,69 @@ typedef struct
  */
 typedef struct
 {
-    uint8_t (*version)(const uint8_t *h);
-    uint8_t (*traffic_class)(const uint8_t *h);
-    uint32_t (*flow_label)(const uint8_t *h);
-    uint16_t (*payload_len)(const uint8_t *h);
-    uint8_t (*next_hdr)(const uint8_t *h);
-    uint8_t (*hop_limit)(const uint8_t *h);
-    const uint8_t *(*src)(const uint8_t *h);
-    const uint8_t *(*dst)(const uint8_t *h);
+    embed_u8 (*version)(const embed_u8 *h);
+    embed_u8 (*traffic_class)(const embed_u8 *h);
+    embed_u32 (*flow_label)(const embed_u8 *h);
+    embed_u16 (*payload_len)(const embed_u8 *h);
+    embed_u8 (*next_hdr)(const embed_u8 *h);
+    embed_u8 (*hop_limit)(const embed_u8 *h);
+    const embed_u8 *(*src)(const embed_u8 *h);
+    const embed_u8 *(*dst)(const embed_u8 *h);
 } Ip6ReadNs;
 EMBED_TABLE_LAYOUT(Ip6ReadNs, version, traffic_class, flow_label, payload_len, next_hdr, hop_limit, src, dst);
 
 /** @brief Writing the fixed header, and the three fields a forwarder rewrites. */
 typedef struct
 {
-    void (*build)(uint8_t *h, const IdemIpIp6BuildArgs *a);
-    void (*set_payload_len)(uint8_t *h, uint16_t len);
-    void (*set_next_hdr)(uint8_t *h, uint8_t nh);
-    void (*set_hop_limit)(uint8_t *h, uint8_t hop_limit);
+    void (*build)(embed_u8 *h, const IdemIpIp6BuildArgs *a);
+    void (*set_payload_len)(embed_u8 *h, embed_u16 len);
+    void (*set_next_hdr)(embed_u8 *h, embed_u8 nh);
+    void (*set_hop_limit)(embed_u8 *h, embed_u8 hop_limit);
 } Ip6WriteNs;
 EMBED_TABLE_LAYOUT(Ip6WriteNs, build, set_payload_len, set_next_hdr, set_hop_limit);
 
 /** @brief The extension headers of RFC 8200 sec 4, and the options of sec 4.2. */
 typedef struct
 {
-    embed_bool (*nh_is_ext)(uint8_t nh);
-    uint8_t (*next_hdr)(const uint8_t *e);
-    size_t (*len)(const uint8_t *e);
-    size_t (*opt_len)(const uint8_t *o);
-    embed_bool (*opts_refused)(const uint8_t *p, size_t first, size_t last, size_t *bad);
+    embed_bool (*nh_is_ext)(embed_u8 nh);
+    embed_u8 (*next_hdr)(const embed_u8 *e);
+    embed_word (*len)(const embed_u8 *e);
+    embed_word (*opt_len)(const embed_u8 *o);
+    embed_bool (*opts_refused)(const embed_u8 *p, embed_word first, embed_word last, embed_word *bad);
 } Ip6ExtNs;
 EMBED_TABLE_LAYOUT(Ip6ExtNs, nh_is_ext, next_hdr, len, opt_len, opts_refused);
 
 /** @brief The Fragment header, RFC 8200 sec 4.5. */
 typedef struct
 {
-    uint16_t (*offset_bytes)(const uint8_t *f);
-    embed_bool (*more)(const uint8_t *f);
-    uint32_t (*ident)(const uint8_t *f);
-    void (*build)(uint8_t *f, uint8_t next_hdr, uint16_t offset_bytes, embed_bool more, uint32_t ident);
+    embed_u16 (*offset_bytes)(const embed_u8 *f);
+    embed_bool (*more)(const embed_u8 *f);
+    embed_u32 (*ident)(const embed_u8 *f);
+    void (*build)(embed_u8 *f, embed_u8 next_hdr, embed_u16 offset_bytes, embed_bool more, embed_u32 ident);
 } Ip6FragHdrNs;
 EMBED_TABLE_LAYOUT(Ip6FragHdrNs, offset_bytes, more, ident, build);
 
 /** @brief The Routing header, RFC 8200 sec 4.4. */
 typedef struct
 {
-    uint8_t (*segs_left)(const uint8_t *r);
-    uint8_t (*type)(const uint8_t *r);
+    embed_u8 (*segs_left)(const embed_u8 *r);
+    embed_u8 (*type)(const embed_u8 *r);
 } Ip6RouteNs;
 EMBED_TABLE_LAYOUT(Ip6RouteNs, segs_left, type);
 
 /** @brief The chain walk of RFC 8200 sec 4, and what it stepped over. */
 typedef struct
 {
-    IdemIpIp6Chain (*walk)(const uint8_t *p, size_t len);
-    size_t (*ext_bytes)(const IdemIpIp6Chain *c);
+    IdemIpIp6Chain (*walk)(const embed_u8 *p, embed_word len);
+    embed_word (*ext_bytes)(const IdemIpIp6Chain *c);
 } Ip6ChainNs;
 EMBED_TABLE_LAYOUT(Ip6ChainNs, walk, ext_bytes);
 
 /** @brief The upper-layer pseudo-header, RFC 8200 sec 8.1. Summed, never sent. */
 typedef struct
 {
-    uint32_t (*accum)(uint32_t sum, const uint8_t *src, const uint8_t *dst, uint32_t upper_len, uint8_t next_hdr);
-    uint32_t (*upper_len)(const uint8_t *h, const IdemIpIp6Chain *c);
+    embed_u32 (*accum)(embed_u32 sum, const embed_u8 *src, const embed_u8 *dst, embed_u32 upper_len, embed_u8 next_hdr);
+    embed_u32 (*upper_len)(const embed_u8 *h, const IdemIpIp6Chain *c);
 } Ip6PseudoNs;
 EMBED_TABLE_LAYOUT(Ip6PseudoNs, accum, upper_len);
 
@@ -184,40 +184,40 @@ EMBED_TABLE_LAYOUT(Ip6PseudoNs, accum, upper_len);
  *  @brief Nameable so a static const table can name them, and for no other reason. The tables are
  *         still the whole surface: call through them.
  *  @{ */
-uint8_t idemip_ip6_version(const uint8_t *h);
-uint8_t idemip_ip6_traffic_class(const uint8_t *h);
-uint32_t idemip_ip6_flow_label(const uint8_t *h);
-uint16_t idemip_ip6_payload_len(const uint8_t *h);
-uint8_t idemip_ip6_next_hdr(const uint8_t *h);
-uint8_t idemip_ip6_hop_limit(const uint8_t *h);
-const uint8_t *idemip_ip6_src(const uint8_t *h);
-const uint8_t *idemip_ip6_dst(const uint8_t *h);
+embed_u8 idemip_ip6_version(const embed_u8 *h);
+embed_u8 idemip_ip6_traffic_class(const embed_u8 *h);
+embed_u32 idemip_ip6_flow_label(const embed_u8 *h);
+embed_u16 idemip_ip6_payload_len(const embed_u8 *h);
+embed_u8 idemip_ip6_next_hdr(const embed_u8 *h);
+embed_u8 idemip_ip6_hop_limit(const embed_u8 *h);
+const embed_u8 *idemip_ip6_src(const embed_u8 *h);
+const embed_u8 *idemip_ip6_dst(const embed_u8 *h);
 
-void idemip_ip6_build(uint8_t *h, const IdemIpIp6BuildArgs *a);
-void idemip_ip6_set_payload_len(uint8_t *h, uint16_t len);
-void idemip_ip6_set_next_hdr(uint8_t *h, uint8_t nh);
-void idemip_ip6_set_hop_limit(uint8_t *h, uint8_t hop_limit);
+void idemip_ip6_build(embed_u8 *h, const IdemIpIp6BuildArgs *a);
+void idemip_ip6_set_payload_len(embed_u8 *h, embed_u16 len);
+void idemip_ip6_set_next_hdr(embed_u8 *h, embed_u8 nh);
+void idemip_ip6_set_hop_limit(embed_u8 *h, embed_u8 hop_limit);
 
-embed_bool idemip_ip6_nh_is_ext(uint8_t nh);
-uint8_t idemip_ip6_ext_next_hdr(const uint8_t *e);
-size_t idemip_ip6_ext_len(const uint8_t *e);
-size_t idemip_ip6_opt_len(const uint8_t *o);
-embed_bool idemip_ip6_opts_refused(const uint8_t *p, size_t first, size_t last, size_t *bad);
+embed_bool idemip_ip6_nh_is_ext(embed_u8 nh);
+embed_u8 idemip_ip6_ext_next_hdr(const embed_u8 *e);
+embed_word idemip_ip6_ext_len(const embed_u8 *e);
+embed_word idemip_ip6_opt_len(const embed_u8 *o);
+embed_bool idemip_ip6_opts_refused(const embed_u8 *p, embed_word first, embed_word last, embed_word *bad);
 
-uint16_t idemip_ip6_frag_offset_bytes(const uint8_t *f);
-embed_bool idemip_ip6_frag_more(const uint8_t *f);
-uint32_t idemip_ip6_frag_ident(const uint8_t *f);
-void idemip_ip6_frag_build(uint8_t *f, uint8_t next_hdr, uint16_t offset_bytes, embed_bool more, uint32_t ident);
+embed_u16 idemip_ip6_frag_offset_bytes(const embed_u8 *f);
+embed_bool idemip_ip6_frag_more(const embed_u8 *f);
+embed_u32 idemip_ip6_frag_ident(const embed_u8 *f);
+void idemip_ip6_frag_build(embed_u8 *f, embed_u8 next_hdr, embed_u16 offset_bytes, embed_bool more, embed_u32 ident);
 
-uint8_t idemip_ip6_rt_segs_left(const uint8_t *r);
-uint8_t idemip_ip6_rt_type(const uint8_t *r);
+embed_u8 idemip_ip6_rt_segs_left(const embed_u8 *r);
+embed_u8 idemip_ip6_rt_type(const embed_u8 *r);
 
-IdemIpIp6Chain idemip_ip6_walk(const uint8_t *p, size_t len);
-size_t idemip_ip6_chain_ext_bytes(const IdemIpIp6Chain *c);
+IdemIpIp6Chain idemip_ip6_walk(const embed_u8 *p, embed_word len);
+embed_word idemip_ip6_chain_ext_bytes(const IdemIpIp6Chain *c);
 
-uint32_t idemip_ip6_pseudo_accum(uint32_t sum, const uint8_t *src, const uint8_t *dst, uint32_t upper_len,
-                                 uint8_t next_hdr);
-uint32_t idemip_ip6_upper_len(const uint8_t *h, const IdemIpIp6Chain *c);
+embed_u32 idemip_ip6_pseudo_accum(embed_u32 sum, const embed_u8 *src, const embed_u8 *dst, embed_u32 upper_len,
+                                  embed_u8 next_hdr);
+embed_u32 idemip_ip6_upper_len(const embed_u8 *h, const IdemIpIp6Chain *c);
 /** @} */
 
 /**

@@ -23,36 +23,36 @@ EMBED_BEGIN_DECLS
 // The working set. No array here has automatic storage duration, so all of it is the caller's.
 typedef struct
 {
-    uint64_t calls;                                ///< the calls of the cipher with this key
-    uint32_t mode[IDEMIP_AES_CTR_WORK_BYTES / 4u]; ///< the counter mode, with the expanded key
-    uint8_t counter[IDEMIP_AES_BLOCK];             ///< the counter block
-    uint8_t chain[IDEMIP_AES_BLOCK];               ///< the chain value Y of SP 800-38C sec 6.1
-    uint8_t tag[IDEMIP_AEAD_TAG_LEN];              ///< the tag
-    uint32_t held;                                 ///< the octets that the chain value took since its last cipher
-    uint32_t pad;
+    embed_u64 calls;                                ///< the calls of the cipher with this key
+    embed_u32 mode[IDEMIP_AES_CTR_WORK_BYTES / 4u]; ///< the counter mode, with the expanded key
+    embed_u8 counter[IDEMIP_AES_BLOCK];             ///< the counter block
+    embed_u8 chain[IDEMIP_AES_BLOCK];               ///< the chain value Y of SP 800-38C sec 6.1
+    embed_u8 tag[IDEMIP_AEAD_TAG_LEN];              ///< the tag
+    embed_u32 held;                                 ///< the octets that the chain value took since its last cipher
+    embed_u32 pad;
 } CcmWork;
-EMBED_STATIC_ASSERT(sizeof(CcmWork) == IDEMIP_AES_CCM_WORK_BYTES,
+EMBED_STATIC_ASSERT(EMBED_SIZEOF(CcmWork) == IDEMIP_AES_CCM_WORK_BYTES,
                     "IDEMIP_AES_CCM_WORK_BYTES must span the counter mode, the three blocks and the two counts");
 
 #define CCM_WORK(w) ((CcmWork *)(void *)(w))
-#define CCM_MODE(set) ((uint8_t *)(void *)(set)->mode)
+#define CCM_MODE(set) ((embed_u8 *)(void *)(set)->mode)
 
 // SP 800-38C sec 5.1: "The underlying block cipher algorithm shall be approved", and "the block size of the block
 // cipher algorithm shall be 128 bits". RFC 5116 sec 2.1: "For each AEAD algorithm, the length of K MUST be fixed." RFC
 // 5116 sec 4: "Each AEAD algorithm MUST only accept keys with a fixed key length K_LEN, and MUST NOT require any
 // particular data format for the keys provided as input."
 // The length of the key names one of the two algorithms.
-embed_bool idemip_aes_ccm_key(uint8_t *work, const uint8_t *key, size_t len)
+embed_bool idemip_aes_ccm_key(embed_u8 *work, const embed_u8 *key, embed_word len)
 {
     CCM_WORK(work)->calls = 0u;
     return aes_ctr.key(CCM_MODE(CCM_WORK(work)), key, len);
 }
 
 // The octets of the length field, the number q of SP 800-38C sec A.1.
-static uint32_t ccm_width(const AeadRecord *record)
+static embed_u32 ccm_width(const AeadRecord *record)
 {
     // Explicit cast narrows the length of a nonce, which is 13 at most.
-    return (IDEMIP_AES_BLOCK - 1u) - (uint32_t)record->nonce_len;
+    return (IDEMIP_AES_BLOCK - 1u) - (embed_u32)record->nonce_len;
 }
 
 // SP 800-38C sec 6: "The prerequisites and inputs shall meet the requirements in Section 5." SP 800-38C sec A.1: "The
@@ -69,8 +69,8 @@ static embed_bool ccm_has(const AeadRecord *record)
     {
         return EMBED_FALSE;
     }
-    const uint32_t bits = ccm_width(record) << 3;
-    return (embed_bool)(bits >= 64u || ((uint64_t)record->len >> bits) == 0u);
+    const embed_u32 bits = ccm_width(record) << 3;
+    return (embed_bool)(bits >= 64u || ((embed_u64)record->len >> bits) == 0u);
 }
 
 // SP 800-38C sec 5.1: "The total number of invocations of the block cipher algorithm during the lifetime of the key
@@ -79,9 +79,9 @@ static embed_bool ccm_has(const AeadRecord *record)
 static embed_bool ccm_count(CcmWork *set, const AeadRecord *record)
 {
     // The length in front of the associated data has ten octets at most, so one more block is enough for it.
-    const uint64_t aad = (record->aad_len == 0u) ? 0u : (((uint64_t)record->aad_len >> 4) + 2u);
-    const uint64_t text = ((uint64_t)record->len >> 4) + (((record->len & 15u) != 0u) ? 1u : 0u);
-    const uint64_t calls = 2u + aad + (2u * text);
+    const embed_u64 aad = (record->aad_len == 0u) ? 0u : (((embed_u64)record->aad_len >> 4) + 2u);
+    const embed_u64 text = ((embed_u64)record->len >> 4) + (((record->len & 15u) != 0u) ? 1u : 0u);
+    const embed_u64 calls = 2u + aad + (2u * text);
     if (calls > IDEMIP_AES_CCM_CALLS_MAX - set->calls)
     {
         return EMBED_FALSE;
@@ -91,17 +91,19 @@ static embed_bool ccm_count(CcmWork *set, const AeadRecord *record)
 }
 
 // SP 800-38C sec 6.1 step 3, the CBC-MAC: the octets go into the chain value, and the cipher follows each full block.
-static void ccm_take(CcmWork *set, const uint8_t *data, size_t len)
+static void ccm_take(CcmWork *set, const embed_u8 *data, embed_word len)
 {
-    size_t at = 0u;
+    embed_word at = 0u;
     while (at < len)
     {
-        const size_t room = (size_t)IDEMIP_AES_BLOCK - set->held;
-        const size_t now = ((len - at) < room) ? (len - at) : room;
+        // Explicit cast narrows the rest of a block, 16 octets at most.
+        const embed_word room = (embed_word)((embed_word)IDEMIP_AES_BLOCK - set->held);
+        // Explicit cast narrows the smaller of two lengths.
+        const embed_word now = ((len - at) < room) ? (embed_word)(len - at) : room;
         idemip_mix(set->chain + set->held, set->chain + set->held, data + at, now);
         at += now;
         // Explicit cast narrows the count, which is a block at most.
-        set->held += (uint32_t)now;
+        set->held += (embed_u32)now;
         if (set->held == IDEMIP_AES_BLOCK)
         {
             aes_ctr.encrypt(CCM_MODE(set), set->chain, set->chain);
@@ -127,12 +129,12 @@ static void ccm_fill(CcmWork *set)
 // 5 shall also be set to 0".
 // A block with a flags octet, the nonce, and @p number in the octets behind it: the block B0 of SP 800-38C sec A.2.1 or
 // a counter block of sec A.3.
-static void ccm_block(uint8_t *block, uint32_t flags, const AeadRecord *record, uint64_t number)
+static void ccm_block(embed_u8 *block, embed_u32 flags, const AeadRecord *record, embed_u64 number)
 {
     // The nonce goes over the high octets of the number, which are zeros: ccm_has takes no number that needs them.
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = block + 8, .val = number, .width = MMGR_ENDIAN_64);
     // Explicit cast narrows the flags to their octet.
-    block[0] = (uint8_t)flags;
+    block[0] = (embed_u8)flags;
     EMBED_CALL(proxim.read, ProximusCfg, .dst = block + 1, .at = record->nonce, .size = record->nonce_len);
 }
 
@@ -143,17 +145,18 @@ static void ccm_block(uint8_t *block, uint32_t flags, const AeadRecord *record, 
 // SP 800-38C sec A.2.1: "The Reserved bit is reserved to enable future extensions of the formatting; it shall be set".
 // SP 800-38C sec 6.1 steps 1 to 4 and SP 800-38C sec 6.2 steps 6 to 9: the tag of @p text, in the working set. The
 // counter block then has the value 1, which is the first one of the text.
-static void ccm_tag(CcmWork *set, const AeadRecord *record, const uint8_t *text)
+static void ccm_tag(CcmWork *set, const AeadRecord *record, const embed_u8 *text)
 {
-    const uint32_t width = ccm_width(record);
-    const uint32_t flags =
+    const embed_u32 width = ccm_width(record);
+    const embed_u32 flags =
         ((record->aad_len != 0u) ? CCM_FLAG_AAD : 0u) | (((IDEMIP_AEAD_TAG_LEN - 2u) >> 1) << 3) | (width - 1u);
     ccm_block(set->chain, flags, record, record->len);
     aes_ctr.encrypt(CCM_MODE(set), set->chain, set->chain);
     set->held = 0u;
     if (record->aad_len != 0u)
     {
-        ccm_take(set, set->tag, idemip_aes_ccm_aad_head(set->tag, record->aad_len));
+        // Explicit cast narrows the octets of the length field, 10 at most.
+        ccm_take(set, set->tag, (embed_word)idemip_aes_ccm_aad_head(set->tag, record->aad_len));
         ccm_take(set, record->aad, record->aad_len);
         ccm_fill(set);
     }
@@ -168,7 +171,7 @@ static void ccm_tag(CcmWork *set, const AeadRecord *record, const uint8_t *text)
 // 2 to 5.
 static void ccm_crypt(CcmWork *set, const AeadRecord *record)
 {
-    const uint32_t width = ccm_width(record);
+    const embed_u32 width = ccm_width(record);
     ccm_block(set->counter, width - 1u, record, 1u);
     // The length of the text goes in the octets of the counter, so its blocks do too.
     (void)aes_ctr.crypt(CCM_MODE(set), set->counter, width, record->in, record->out, record->len);
@@ -179,7 +182,7 @@ static void ccm_crypt(CcmWork *set, const AeadRecord *record)
 // RFC 5116 sec 2.1: for a length out of its range, "it MUST return an error code and it MUST NOT output any other
 // information". Sec 4: "Each AEAD algorithm MUST accept any plaintext with a length between zero and P_MAX octets", and
 // "MUST accept any associated data with a length between zero and A_MAX octets".
-embed_bool idemip_aes_ccm_seal(uint8_t *work, const AeadRecord *record, uint8_t *tag)
+embed_bool idemip_aes_ccm_seal(embed_u8 *work, const AeadRecord *record, embed_u8 *tag)
 {
     CcmWork *const set = CCM_WORK(work);
     if (!ccm_has(record) || !ccm_count(set, record))
@@ -188,7 +191,7 @@ embed_bool idemip_aes_ccm_seal(uint8_t *work, const AeadRecord *record, uint8_t 
     }
     ccm_tag(set, record, record->in);
     ccm_crypt(set, record);
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = tag, .at = set->tag, .size = (size_t)IDEMIP_AEAD_TAG_LEN);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = tag, .at = set->tag, .size = (embed_word)IDEMIP_AEAD_TAG_LEN);
     return EMBED_TRUE;
 }
 
@@ -199,7 +202,7 @@ embed_bool idemip_aes_ccm_seal(uint8_t *work, const AeadRecord *record, uint8_t 
 // ciphertext that is a tag alone, so a record with no text does not open. Its step 10 gives no
 // part of the payload where the tag is not right, so zeros replace what step 5 wrote. RFC 5116 sec 2.1: "partially
 // encrypted or partially decrypted data MUST NOT be returned".
-embed_bool idemip_aes_ccm_open(uint8_t *work, const AeadRecord *record, const uint8_t *tag)
+embed_bool idemip_aes_ccm_open(embed_u8 *work, const AeadRecord *record, const embed_u8 *tag)
 {
     CcmWork *const set = CCM_WORK(work);
     if (record->len == 0u || !ccm_has(record) || !ccm_count(set, record))
@@ -209,7 +212,7 @@ embed_bool idemip_aes_ccm_open(uint8_t *work, const AeadRecord *record, const ui
     ccm_crypt(set, record);
     ccm_tag(set, record, record->out);
     const embed_bool same = span.eq(set->tag, tag, IDEMIP_AEAD_TAG_LEN);
-    idemip_reveal(&same, sizeof same);
+    idemip_reveal(&same, EMBED_SIZEOF(same));
     if (!same)
     {
         EMBED_CALL(memor.set, MemoriaCfg, .dst = record->out, .val = 0, .bytes = record->len);

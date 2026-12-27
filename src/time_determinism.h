@@ -85,21 +85,21 @@ EMBED_ENUM_BYTE(IdemIpClockPad,
  */
 typedef struct
 {
-    uint32_t word;
-    uint32_t stamp;
+    embed_u32 word;
+    embed_u32 stamp;
     embed_bool held;
-    uint8_t status;
-    uint8_t pad_to_word[6];
+    embed_u8 status;
+    embed_u8 pad_to_word[6];
 } IdemIpPadSlot;
 
 /** @brief Octets from one slot to the next, so that each slot starts on IDEMIP_ALIGN. */
-#define IDEMIP_PAD_SLOT_BYTES IDEMIP_ROUND_UP(sizeof(IdemIpPadSlot), IDEMIP_ALIGN)
+#define IDEMIP_PAD_SLOT_BYTES IDEMIP_ROUND_UP(EMBED_SIZEOF(IdemIpPadSlot), IDEMIP_ALIGN)
 
 /** @brief Octets of the borrow of one padded call site: one slot for each thread place. */
-#define IDEMIP_PAD_BORROW ((size_t)IDEMIP_PAD_THREADS * IDEMIP_PAD_SLOT_BYTES)
+#define IDEMIP_PAD_BORROW ((embed_word)IDEMIP_PAD_THREADS * IDEMIP_PAD_SLOT_BYTES)
 
 /** @brief An entry of a unit: the shape of every entry that a table holds. */
-typedef void (*IdemIpEntry)(uint8_t *work);
+typedef void (*IdemIpEntry)(embed_u8 *work);
 
 /**
  * @brief The reading of the clock that embed_clock.h selects, in its own ticks.
@@ -109,15 +109,15 @@ typedef void (*IdemIpEntry)(uint8_t *work);
  * EMBED_CLOCK_OWN it reads the counter pinned to EMBED_CLOCK_CORE. A program that pads calls and
  * defines no reading fails at the link, and the error names this function.
  */
-uint32_t idemip_clock_ticks(void);
+embed_u32 idemip_clock_ticks(void);
 
 /** @brief Dispatch table. Addressed by offset, so the layout is asserted below. */
 typedef struct
 {
-    void (*clear)(uint8_t *pads);
-    void (*run)(uint8_t *pads, IdemIpEntry entry, uint8_t *work, IdemIpStatus *status);
-    uint32_t (*pad_ticks)(const uint8_t *pads);
-    IdemIpClockPad (*state)(const uint8_t *pads);
+    void (*clear)(embed_u8 *pads);
+    void (*run)(embed_u8 *pads, IdemIpEntry entry, embed_u8 *work, IdemIpStatus *status);
+    embed_u32 (*pad_ticks)(const embed_u8 *pads);
+    IdemIpClockPad (*state)(const embed_u8 *pads);
 } TimeDeterminismNs;
 EMBED_TABLE_LAYOUT(TimeDeterminismNs, clear, run, pad_ticks, state);
 
@@ -125,10 +125,10 @@ EMBED_TABLE_LAYOUT(TimeDeterminismNs, clear, run, pad_ticks, state);
  *  @brief Nameable so a static const table can name them, and for no other reason. The table is
  *         still the whole surface: call through it.
  *  @{ */
-void idemip_determinism_clear(uint8_t *pads);
-void idemip_determinism_run(uint8_t *pads, IdemIpEntry entry, uint8_t *work, IdemIpStatus *status);
-uint32_t idemip_determinism_pad_ticks(const uint8_t *pads);
-IdemIpClockPad idemip_determinism_state(const uint8_t *pads);
+void idemip_determinism_clear(embed_u8 *pads);
+void idemip_determinism_run(embed_u8 *pads, IdemIpEntry entry, embed_u8 *work, IdemIpStatus *status);
+embed_u32 idemip_determinism_pad_ticks(const embed_u8 *pads);
+IdemIpClockPad idemip_determinism_state(const embed_u8 *pads);
 /** @} */
 
 /**

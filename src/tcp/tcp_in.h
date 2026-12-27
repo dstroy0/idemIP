@@ -168,13 +168,13 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    const uint8_t *seg;
-    const uint8_t *local_ip;
-    const uint8_t *remote_ip;
-    uint16_t len;
-    uint8_t ip_version;
-    uint8_t snd_scale;
-    uint8_t ecn;
+    const embed_u8 *seg;
+    const embed_u8 *local_ip;
+    const embed_u8 *remote_ip;
+    embed_u16 len;
+    embed_u8 ip_version;
+    embed_u8 snd_scale;
+    embed_u8 ecn;
 } TcpInParseArgs;
 
 /**
@@ -194,14 +194,14 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t seq;
-    uint32_t ack;
-    uint32_t wnd;
-    uint32_t len;
-    uint16_t data_len;
-    uint16_t up;
-    uint16_t flags;
-    uint8_t ecn;
+    embed_u32 seq;
+    embed_u32 ack;
+    embed_u32 wnd;
+    embed_u32 len;
+    embed_u16 data_len;
+    embed_u16 up;
+    embed_u16 flags;
+    embed_u8 ecn;
 } TcpInSegArgs;
 
 /**
@@ -229,24 +229,24 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t tsval;
-    uint32_t tsecr;
-    uint32_t sack_left[IDEMIP_TCP_SACK_BLOCKS_MAX];
-    uint32_t sack_right[IDEMIP_TCP_SACK_BLOCKS_MAX];
-    uint16_t mss;
-    uint16_t hdr_len;
-    uint8_t present;
-    uint8_t ws;
-    uint8_t sack_blocks;
+    embed_u32 tsval;
+    embed_u32 tsecr;
+    embed_u32 sack_left[IDEMIP_TCP_SACK_BLOCKS_MAX];
+    embed_u32 sack_right[IDEMIP_TCP_SACK_BLOCKS_MAX];
+    embed_u16 mss;
+    embed_u16 hdr_len;
+    embed_u8 present;
+    embed_u8 ws;
+    embed_u8 sack_blocks;
 #if IDEMIP_ENABLE_TCP_FASTOPEN
-    uint8_t fastopen_len;
-    uint8_t fastopen_cookie[IDEMIP_TCP_FASTOPEN_COOKIE_MAX];
+    embed_u8 fastopen_len;
+    embed_u8 fastopen_cookie[IDEMIP_TCP_FASTOPEN_COOKIE_MAX];
 #endif
 #if IDEMIP_ENABLE_TCP_ACCECN
-    uint32_t accecn_e0b;
-    uint32_t accecn_ceb;
-    uint32_t accecn_e1b;
-    uint8_t accecn_fields;
+    embed_u32 accecn_e0b;
+    embed_u32 accecn_ceb;
+    embed_u32 accecn_e1b;
+    embed_u8 accecn_fields;
 #endif
 } TcpInOpts;
 
@@ -263,9 +263,9 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t seq;
-    uint32_t ack;
-    uint16_t flags;
+    embed_u32 seq;
+    embed_u32 ack;
+    embed_u16 flags;
 } TcpInReply;
 
 /**
@@ -284,13 +284,13 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t act;
-    uint32_t acked;
-    uint32_t dsack_left;
-    uint32_t dsack_right;
-    uint32_t text_seq;
-    uint16_t text_off;
-    uint16_t text_len;
+    embed_u32 act;
+    embed_u32 acked;
+    embed_u32 dsack_left;
+    embed_u32 dsack_right;
+    embed_u32 text_seq;
+    embed_u16 text_off;
+    embed_u16 text_len;
     embed_bool acceptable;
 } TcpInResult;
 
@@ -326,8 +326,8 @@ typedef struct
     IdemIpTcpVars vars;
     TcpPcbCtl ctl;
     IdemIpTcpState state;
-    uint16_t listener;
-    uint32_t now_ms;
+    embed_u16 listener;
+    embed_u32 now_ms;
     embed_bool held;
 
     IdemIpStatus status;
@@ -344,7 +344,7 @@ typedef struct
 
 #define IDEMIP_TCP_IN_OFF_IO 0u ///< the operand and result block
 #define IDEMIP_TCP_IN_OFF_CTX                                                                                          \
-    (IDEMIP_TCP_IN_OFF_IO + IDEMIP_ROUND_UP(sizeof(TcpInIo), IDEMIP_ALIGN)) ///< the running context
+    (IDEMIP_TCP_IN_OFF_IO + IDEMIP_ROUND_UP(EMBED_SIZEOF(TcpInIo), IDEMIP_ALIGN)) ///< the running context
 
 /** @brief The operand block, at its offset in the caller's borrow. */
 #define IDEMIP_TCP_IN_IO(w) ((TcpInIo *)(void *)((w) + IDEMIP_TCP_IN_OFF_IO))
@@ -390,27 +390,27 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const parse)(uint8_t *work);
-    void (*const acceptable)(uint8_t *work);
-    void (*const closed)(uint8_t *work);
-    void (*const listen)(uint8_t *work);
-    void (*const syn_sent)(uint8_t *work);
-    void (*const segment)(uint8_t *work);
-    void (*const abort)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const parse)(embed_u8 *work);
+    void (*const acceptable)(embed_u8 *work);
+    void (*const closed)(embed_u8 *work);
+    void (*const listen)(embed_u8 *work);
+    void (*const syn_sent)(embed_u8 *work);
+    void (*const segment)(embed_u8 *work);
+    void (*const abort)(embed_u8 *work);
 } TcpInNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
 // entry reads is an operand in the block at offset zero, or a region of the borrow
 // at a fixed offset.
-void idemip_tcp_in_clear(uint8_t *work);
-void idemip_tcp_in_parse(uint8_t *work);
-void idemip_tcp_in_acceptable(uint8_t *work);
-void idemip_tcp_in_closed(uint8_t *work);
-void idemip_tcp_in_listen(uint8_t *work);
-void idemip_tcp_in_syn_sent(uint8_t *work);
-void idemip_tcp_in_segment(uint8_t *work);
-void idemip_tcp_in_abort(uint8_t *work);
+void idemip_tcp_in_clear(embed_u8 *work);
+void idemip_tcp_in_parse(embed_u8 *work);
+void idemip_tcp_in_acceptable(embed_u8 *work);
+void idemip_tcp_in_closed(embed_u8 *work);
+void idemip_tcp_in_listen(embed_u8 *work);
+void idemip_tcp_in_syn_sent(embed_u8 *work);
+void idemip_tcp_in_segment(embed_u8 *work);
+void idemip_tcp_in_abort(embed_u8 *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.
@@ -465,12 +465,12 @@ EMBED_TABLE_STORAGE TcpInNs TcpIn EMBED_UNUSED = {.clear = idemip_tcp_in_clear,
  */
 typedef struct
 {
-    uint32_t seq;
-    uint32_t tsval;
-    uint32_t rcv_nxt;
-    uint32_t ts_recent;
-    uint32_t snd_nxt;
-    uint32_t isn;
+    embed_u32 seq;
+    embed_u32 tsval;
+    embed_u32 rcv_nxt;
+    embed_u32 ts_recent;
+    embed_u32 snd_nxt;
+    embed_u32 isn;
     embed_bool ts_old;
     embed_bool ts_new;
 } TcpTimeWaitArgs;
@@ -479,7 +479,7 @@ typedef struct
 typedef struct
 {
     embed_bool (*reopens)(const TcpTimeWaitArgs *args);
-    uint32_t (*iss)(const TcpTimeWaitArgs *args);
+    embed_u32 (*iss)(const TcpTimeWaitArgs *args);
 } TcpTimeWaitNs;
 EMBED_TABLE_LAYOUT(TcpTimeWaitNs, reopens, iss);
 
@@ -497,7 +497,7 @@ embed_bool idemip_tcp_time_wait_reopens(const TcpTimeWaitArgs *args);
  * @param args the old SND.NXT and the ISN of the generator
  * @return The ISN where it is past each sequence number that the old connection used, and else one that is.
  */
-uint32_t idemip_tcp_time_wait_iss(const TcpTimeWaitArgs *args);
+embed_u32 idemip_tcp_time_wait_iss(const TcpTimeWaitArgs *args);
 
 EMBED_TABLE_STORAGE TcpTimeWaitNs tcp_time_wait EMBED_UNUSED = {
     .reopens = idemip_tcp_time_wait_reopens,
@@ -548,13 +548,13 @@ typedef enum
  */
 typedef struct
 {
-    uint32_t seq;
-    uint32_t snd_una;
-    uint32_t snd_nxt;
+    embed_u32 seq;
+    embed_u32 snd_una;
+    embed_u32 snd_nxt;
     IdemIpTcpState state;
-    uint8_t ip_version;
-    uint8_t type;
-    uint8_t code;
+    embed_u8 ip_version;
+    embed_u8 type;
+    embed_u8 code;
     embed_bool ao;
     embed_bool hard_aborts;
 } TcpIcmpArgs;
@@ -612,9 +612,9 @@ EMBED_TABLE_STORAGE TcpIcmpNs tcp_icmp EMBED_UNUSED = {
 #define IDEMIP_TCP_ACE_SHIFT 6u
 #define IDEMIP_TCP_ACE_MASK 7u
 /** @brief The three flags of a control-bit word, as a number from 0 to 7. */
-#define IDEMIP_TCP_ACE_OF(flags_) ((uint8_t)(((flags_) >> IDEMIP_TCP_ACE_SHIFT) & IDEMIP_TCP_ACE_MASK))
+#define IDEMIP_TCP_ACE_OF(flags_) ((embed_u8)(((flags_) >> IDEMIP_TCP_ACE_SHIFT) & IDEMIP_TCP_ACE_MASK))
 /** @brief The control bits of a number from 0 to 7. */
-#define IDEMIP_TCP_ACE_FLAGS(ace_) ((uint16_t)(((uint32_t)(ace_) & IDEMIP_TCP_ACE_MASK) << IDEMIP_TCP_ACE_SHIFT))
+#define IDEMIP_TCP_ACE_FLAGS(ace_) ((embed_u16)(((embed_u32)(ace_) & IDEMIP_TCP_ACE_MASK) << IDEMIP_TCP_ACE_SHIFT))
 /** @} */
 
 /** @brief What a SYN or a SYN,ACK asks of the connection. */
@@ -643,12 +643,12 @@ typedef enum
  */
 typedef struct
 {
-    uint32_t acked;
-    uint32_t tsval;
-    uint32_t ceb;
-    uint16_t mss;
-    uint8_t ace;
-    uint8_t fields;
+    embed_u32 acked;
+    embed_u32 tsval;
+    embed_u32 ceb;
+    embed_u16 mss;
+    embed_u8 ace;
+    embed_u8 fields;
     embed_bool later;
     embed_bool zeroed;
     embed_bool option;
@@ -668,10 +668,10 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t seq;
-    uint32_t snd_una;
-    uint16_t len;
-    uint8_t space;
+    embed_u32 seq;
+    embed_u32 snd_una;
+    embed_u16 len;
+    embed_u8 space;
     embed_bool syn;
     embed_bool fresh;
 } TcpAccecnSegArgs;
@@ -679,17 +679,17 @@ typedef struct
 /** @brief Dispatch table. A caller finds an entry by its offset, and the line below asserts the layout. */
 typedef struct
 {
-    TcpAccecnVerdict (*syn)(TcpPcbAccecn *state, uint8_t ace, uint8_t ecn);
-    TcpAccecnVerdict (*syn_ack)(TcpPcbAccecn *state, uint8_t ace, uint8_t ecn, uint16_t data_len);
+    TcpAccecnVerdict (*syn)(TcpPcbAccecn *state, embed_u8 ace, embed_u8 ecn);
+    TcpAccecnVerdict (*syn_ack)(TcpPcbAccecn *state, embed_u8 ace, embed_u8 ecn, embed_u16 data_len);
     void (*cookie)(TcpPcbAccecn *state);
-    void (*received)(TcpPcbAccecn *state, uint8_t ecn, uint16_t data_len, embed_bool waiting);
+    void (*received)(TcpPcbAccecn *state, embed_u8 ecn, embed_u16 data_len, embed_bool waiting);
     embed_bool (*feedback)(TcpPcbAccecn *state, const TcpAccecnAckArgs *args);
-    uint8_t (*reflect)(uint8_t ecn);
-    uint8_t (*ace)(const TcpPcbAccecn *state);
-    uint8_t (*syn_ack_ace)(TcpPcbAccecn *state);
+    embed_u8 (*reflect)(embed_u8 ecn);
+    embed_u8 (*ace)(const TcpPcbAccecn *state);
+    embed_u8 (*syn_ack_ace)(TcpPcbAccecn *state);
     embed_bool (*option_owed)(TcpPcbAccecn *state, const TcpAccecnSegArgs *seg);
-    uint8_t (*option_plan)(TcpPcbAccecn *state, const TcpAccecnSegArgs *seg);
-    void (*option_put)(const TcpPcbAccecn *state, uint8_t *at, uint8_t kind, uint8_t len);
+    embed_u8 (*option_plan)(TcpPcbAccecn *state, const TcpAccecnSegArgs *seg);
+    void (*option_put)(const TcpPcbAccecn *state, embed_u8 *at, embed_u8 kind, embed_u8 len);
     void (*sent)(TcpPcbAccecn *state);
 } TcpAccecnNs;
 EMBED_TABLE_LAYOUT(TcpAccecnNs, syn, syn_ack, cookie, received, feedback, reflect, ace, syn_ack_ace, option_owed,
@@ -703,10 +703,10 @@ EMBED_TABLE_LAYOUT(TcpAccecnNs, syn, syn_ack, cookie, received, feedback, reflec
  * @param ace   the three flags of the SYN
  * @param ecn   the ECN field of its IP header, which the SYN,ACK reflects
  */
-TcpAccecnVerdict idemip_tcp_accecn_syn(TcpPcbAccecn *state, uint8_t ace, uint8_t ecn);
+TcpAccecnVerdict idemip_tcp_accecn_syn(TcpPcbAccecn *state, embed_u8 ace, embed_u8 ecn);
 
 /** @brief Take a SYN,ACK, by the same two rules. @p data_len is its payload, which sec 3.2 has the counters include. */
-TcpAccecnVerdict idemip_tcp_accecn_syn_ack(TcpPcbAccecn *state, uint8_t ace, uint8_t ecn, uint16_t data_len);
+TcpAccecnVerdict idemip_tcp_accecn_syn_ack(TcpPcbAccecn *state, embed_u8 ace, embed_u8 ecn, embed_u16 data_len);
 
 /** @brief Enter the AccECN mode at the ACK of a SYN cookie, whose ACE field is 2 to 7 (sec 5.1). */
 void idemip_tcp_accecn_cookie(TcpPcbAccecn *state);
@@ -720,7 +720,7 @@ void idemip_tcp_accecn_cookie(TcpPcbAccecn *state);
  * @param data_len its payload octets
  * @param waiting  received data still waits for an acknowledgment, that of this packet included
  */
-void idemip_tcp_accecn_received(TcpPcbAccecn *state, uint8_t ecn, uint16_t data_len, embed_bool waiting);
+void idemip_tcp_accecn_received(TcpPcbAccecn *state, embed_u8 ecn, embed_u16 data_len, embed_bool waiting);
 
 /**
  * @brief Read the feedback of an ACK into the counters of the sender.
@@ -730,13 +730,13 @@ void idemip_tcp_accecn_received(TcpPcbAccecn *state, uint8_t ecn, uint16_t data_
 embed_bool idemip_tcp_accecn_feedback(TcpPcbAccecn *state, const TcpAccecnAckArgs *args);
 
 /** @brief The ACE value that reflects an ECN field in the handshake, from Tables 2 and 3. */
-uint8_t idemip_tcp_accecn_reflect(uint8_t ecn);
+embed_u8 idemip_tcp_accecn_reflect(embed_u8 ecn);
 
 /** @brief The ACE value of a pure ACK that goes out now. */
-uint8_t idemip_tcp_accecn_ace(const TcpPcbAccecn *state);
+embed_u8 idemip_tcp_accecn_ace(const TcpPcbAccecn *state);
 
 /** @brief The ACE value of a SYN,ACK that goes out now, with the fallback of sec 3.2.3.2.2. */
-uint8_t idemip_tcp_accecn_syn_ack_ace(TcpPcbAccecn *state);
+embed_u8 idemip_tcp_accecn_syn_ack_ace(TcpPcbAccecn *state);
 
 /** @brief Whether this segment has a reason for the option, for which a third SACK block gives way (sec 3.2.3.3). */
 embed_bool idemip_tcp_accecn_option_owed(TcpPcbAccecn *state, const TcpAccecnSegArgs *seg);
@@ -747,10 +747,10 @@ embed_bool idemip_tcp_accecn_option_owed(TcpPcbAccecn *state, const TcpAccecnSeg
  * @return Its Length, 2, 5, 8 or 11, with the Kind in @ref TcpPcbAccecn::kind. Zero where the fields that must be in it
  *         do not fit.
  */
-uint8_t idemip_tcp_accecn_option_plan(TcpPcbAccecn *state, const TcpAccecnSegArgs *seg);
+embed_u8 idemip_tcp_accecn_option_plan(TcpPcbAccecn *state, const TcpAccecnSegArgs *seg);
 
 /** @brief Write an option of @p kind and @p len at @p at, with the counters as they are now. */
-void idemip_tcp_accecn_option_put(const TcpPcbAccecn *state, uint8_t *at, uint8_t kind, uint8_t len);
+void idemip_tcp_accecn_option_put(const TcpPcbAccecn *state, embed_u8 *at, embed_u8 kind, embed_u8 len);
 
 /** @brief A segment with ACK went out, so no CE mark waits for one, and the handshake encoding ends. */
 void idemip_tcp_accecn_sent(TcpPcbAccecn *state);
@@ -784,13 +784,13 @@ EMBED_TABLE_STORAGE TcpAccecnNs tcp_accecn EMBED_UNUSED = {
  */
 typedef struct
 {
-    void (*const hold)(TcpPcbCtl *ctl, uint32_t left, uint32_t right);
-    uint8_t (*const blocks)(TcpPcbCtl *ctl, uint32_t rcv_nxt);
+    void (*const hold)(TcpPcbCtl *ctl, embed_u32 left, embed_u32 right);
+    embed_u8 (*const blocks)(TcpPcbCtl *ctl, embed_u32 rcv_nxt);
     void (*const sent)(TcpPcbCtl *ctl);
 } TcpSackNs;
 
-void idemip_tcp_sack_hold(TcpPcbCtl *ctl, uint32_t left, uint32_t right);
-uint8_t idemip_tcp_sack_blocks(TcpPcbCtl *ctl, uint32_t rcv_nxt);
+void idemip_tcp_sack_hold(TcpPcbCtl *ctl, embed_u32 left, embed_u32 right);
+embed_u8 idemip_tcp_sack_blocks(TcpPcbCtl *ctl, embed_u32 rcv_nxt);
 void idemip_tcp_sack_sent(TcpPcbCtl *ctl);
 
 EMBED_TABLE_STORAGE TcpSackNs tcp_sack EMBED_UNUSED = {

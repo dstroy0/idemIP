@@ -27,41 +27,41 @@
 #include <unity.h>
 
 #define CANARY 0x5Au
-#define WORK_A_BYTES ((size_t)(IDEMIP_DHCP6_BORROW + 16))
-static uint8_t *work_a;
-#define WORK_B_BYTES ((size_t)(IDEMIP_DHCP6_BORROW + 16))
-static uint8_t *work_b;
-#define PROBE_BYTES ((size_t)(IDEMIP_DHCP6_BORROW))
-static uint8_t *probe;
+#define WORK_A_BYTES ((embed_word)(IDEMIP_DHCP6_BORROW + 16))
+static embed_u8 *work_a;
+#define WORK_B_BYTES ((embed_word)(IDEMIP_DHCP6_BORROW + 16))
+static embed_u8 *work_b;
+#define PROBE_BYTES ((embed_word)(IDEMIP_DHCP6_BORROW))
+static embed_u8 *probe;
 
 // A DUID-LL (RFC 9915 sec 11.4): the 2-octet type 3, a 2-octet hardware type, then a link-layer
 // address.
-static const uint8_t g_duid_a[10] = {0x00, 0x03, 0x00, 0x01, 0x02, 0x00, 0x00, 0x00, 0x00, 0x0A};
-static const uint8_t g_duid_b[10] = {0x00, 0x03, 0x00, 0x01, 0x02, 0x00, 0x00, 0x00, 0x00, 0x0B};
+static const embed_u8 g_duid_a[10] = {0x00, 0x03, 0x00, 0x01, 0x02, 0x00, 0x00, 0x00, 0x00, 0x0A};
+static const embed_u8 g_duid_b[10] = {0x00, 0x03, 0x00, 0x01, 0x02, 0x00, 0x00, 0x00, 0x00, 0x0B};
 
 static const IdemIpDhcp6Cfg g_cfg_a = {.duid = g_duid_a,
                                        .iaid = 0x0A0A0A0Au,
-                                       .duid_len = (uint16_t)sizeof g_duid_a,
+                                       .duid_len = (embed_u16)EMBED_SIZEOF(g_duid_a),
                                        .netif = 0u,
                                        .stateless = EMBED_FALSE,
                                        .rapid_commit = EMBED_FALSE};
 static const IdemIpDhcp6Cfg g_cfg_b = {.duid = g_duid_b,
                                        .iaid = 0x0B0B0B0Bu,
-                                       .duid_len = (uint16_t)sizeof g_duid_b,
+                                       .duid_len = (embed_u16)EMBED_SIZEOF(g_duid_b),
                                        .netif = 1u,
                                        .stateless = EMBED_TRUE,
                                        .rapid_commit = EMBED_TRUE};
 
-static void arm(uint8_t *w, size_t cap)
+static void arm(embed_u8 *w, embed_word cap)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w, .val = 0, .bytes = cap);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w + IDEMIP_DHCP6_BORROW, .val = CANARY,
-               .bytes = cap - IDEMIP_DHCP6_BORROW);
+               .bytes = (embed_word)(cap - IDEMIP_DHCP6_BORROW));
 }
 
-static void check_canary(const uint8_t *w, size_t cap)
+static void check_canary(const embed_u8 *w, embed_word cap)
 {
-    for (size_t i = IDEMIP_DHCP6_BORROW; i < cap; i++)
+    for (embed_word i = IDEMIP_DHCP6_BORROW; i < cap; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, w[i], "a write landed past IDEMIP_DHCP6_BORROW");
     }
@@ -82,7 +82,7 @@ void tearDown(void)
     check_canary(work_b, WORK_B_BYTES);
 }
 
-static void bind_ok(uint8_t *w, const IdemIpDhcp6Cfg *cfg)
+static void bind_ok(embed_u8 *w, const IdemIpDhcp6Cfg *cfg)
 {
     IDEMIP_DHCP6_IO(w)->bind_args.cfg = cfg;
     Dhcp6.bind(w);
@@ -93,29 +93,29 @@ static void bind_ok(uint8_t *w, const IdemIpDhcp6Cfg *cfg)
 
 void test_every_entry_survives_a_null_borrow(void)
 {
-    Dhcp6.clear(NULL);
-    Dhcp6.bind(NULL);
-    Dhcp6.start(NULL);
-    Dhcp6.stop(NULL);
-    Dhcp6.input(NULL);
-    Dhcp6.build(NULL);
-    Dhcp6.tick(NULL);
-    Dhcp6.confirm(NULL);
-    Dhcp6.release(NULL);
-    Dhcp6.decline(NULL);
+    Dhcp6.clear(EMBED_NULL);
+    Dhcp6.bind(EMBED_NULL);
+    Dhcp6.start(EMBED_NULL);
+    Dhcp6.stop(EMBED_NULL);
+    Dhcp6.input(EMBED_NULL);
+    Dhcp6.build(EMBED_NULL);
+    Dhcp6.tick(EMBED_NULL);
+    Dhcp6.confirm(EMBED_NULL);
+    Dhcp6.release(EMBED_NULL);
+    Dhcp6.decline(EMBED_NULL);
     TEST_PASS();
 }
 
 // Three regions, so the map has to be ordered and non-overlapping as well as inside the borrow.
 void test_the_published_offsets_are_ordered_and_do_not_overlap(void)
 {
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_DHCP6_OFF_IO);
-    TEST_ASSERT_TRUE(IDEMIP_DHCP6_OFF_IO + sizeof(Dhcp6Io) <= IDEMIP_DHCP6_OFF_CTX);
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_DHCP6_OFF_IO);
+    TEST_ASSERT_TRUE(IDEMIP_DHCP6_OFF_IO + EMBED_SIZEOF(Dhcp6Io) <= IDEMIP_DHCP6_OFF_CTX);
     TEST_ASSERT_TRUE(IDEMIP_DHCP6_OFF_CTX < IDEMIP_DHCP6_OFF_SERVER_DUID);
-    TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_DHCP6_BORROW,
-                             (size_t)IDEMIP_DHCP6_OFF_SERVER_DUID + IDEMIP_DHCP6_SERVER_DUID_BYTES);
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_DHCP6_OFF_CTX & 7u);
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_DHCP6_OFF_SERVER_DUID & 7u);
+    TEST_ASSERT_EQUAL_UINT((embed_word)IDEMIP_DHCP6_BORROW,
+                           (embed_word)IDEMIP_DHCP6_OFF_SERVER_DUID + IDEMIP_DHCP6_SERVER_DUID_BYTES);
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_DHCP6_OFF_CTX & 7u);
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_DHCP6_OFF_SERVER_DUID & 7u);
 }
 
 // RFC 9915 sec 11.1 bounds a DUID at 128 octets behind its 2-octet type code, so the region carries a
@@ -139,16 +139,16 @@ void test_clear_zeroes_the_regions(void)
     Dhcp6.clear(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP6_IO(work_a)->status);
 
-    for (size_t i = IDEMIP_DHCP6_OFF_CTX; i < IDEMIP_DHCP6_BORROW; i++)
+    for (embed_word i = IDEMIP_DHCP6_OFF_CTX; i < IDEMIP_DHCP6_BORROW; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0u, work_a[i], "clear left a byte of the context or the DUID set");
     }
     TEST_ASSERT_NULL(IDEMIP_DHCP6_IO(work_a)->bind_args.cfg);
     TEST_ASSERT_NULL(IDEMIP_DHCP6_IO(work_a)->input_args.msg);
     TEST_ASSERT_EQUAL_UINT32(0u, IDEMIP_DHCP6_IO(work_a)->xid);
-    TEST_ASSERT_EQUAL_size_t(0u, IDEMIP_DHCP6_IO(work_a)->len);
+    TEST_ASSERT_EQUAL_UINT(0u, IDEMIP_DHCP6_IO(work_a)->len);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_IDLE, IDEMIP_DHCP6_IO(work_a)->state);
-    for (size_t i = 0; i < IDEMIP_IP6_ADDR_LEN; i++)
+    for (embed_word i = 0; i < IDEMIP_IP6_ADDR_LEN; i++)
     {
         TEST_ASSERT_EQUAL_HEX8(0u, IDEMIP_DHCP6_IO(work_a)->addr[i]);
         TEST_ASSERT_EQUAL_HEX8(0u, IDEMIP_DHCP6_IO(work_a)->dst[i]);
@@ -161,7 +161,7 @@ void test_clear_touches_one_borrow_only(void)
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work_b, .val = 0xA5, .bytes = IDEMIP_DHCP6_BORROW);
     Dhcp6.clear(work_a);
 
-    for (size_t i = 0; i < IDEMIP_DHCP6_BORROW; i++)
+    for (embed_word i = 0; i < IDEMIP_DHCP6_BORROW; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xA5u, work_b[i], "clearing one borrow wrote into the other");
     }
@@ -195,7 +195,7 @@ void test_a_call_is_a_function_of_its_borrow_alone(void)
 {
     bind_ok(work_a, &g_cfg_a);
 
-    IDEMIP_DHCP6_IO(work_b)->bind_args.cfg = NULL;
+    IDEMIP_DHCP6_IO(work_b)->bind_args.cfg = EMBED_NULL;
     Dhcp6.bind(work_b);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DHCP6_IO(work_b)->status);
 
@@ -238,7 +238,7 @@ void test_clear_does_not_bind(void)
 
 void test_bind_refuses_null_cfg(void)
 {
-    IDEMIP_DHCP6_IO(work_a)->bind_args.cfg = NULL;
+    IDEMIP_DHCP6_IO(work_a)->bind_args.cfg = EMBED_NULL;
     Dhcp6.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DHCP6_IO(work_a)->status);
 }
@@ -250,7 +250,7 @@ void test_bind_refuses_an_unusable_cfg(void)
     IdemIpDhcp6Cfg bad = g_cfg_a;
     IDEMIP_DHCP6_IO(work_a)->bind_args.cfg = &bad;
 
-    bad.duid = NULL;
+    bad.duid = EMBED_NULL;
     Dhcp6.bind(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DHCP6_IO(work_a)->status, "a cfg with no DUID was accepted");
 
@@ -261,12 +261,12 @@ void test_bind_refuses_an_unusable_cfg(void)
                                   "a DUID of type code alone was accepted");
 
     bad = g_cfg_a;
-    bad.duid_len = (uint16_t)(IDEMIP_DHCP6_DUID_MAX + 1u);
+    bad.duid_len = (embed_u16)(IDEMIP_DHCP6_DUID_MAX + 1u);
     Dhcp6.bind(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DHCP6_IO(work_a)->status, "a DUID past the maximum was accepted");
 
     bad = g_cfg_a;
-    bad.netif = (uint8_t)IDEMIP_NETIF_COUNT;
+    bad.netif = (embed_u8)IDEMIP_NETIF_COUNT;
     Dhcp6.bind(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DHCP6_IO(work_a)->status,
                                   "an interface index past the count was accepted");
@@ -311,7 +311,7 @@ void test_the_constants_are_as_the_rfc_prints_them(void)
     TEST_ASSERT_EQUAL_INT(2, IDEMIP_DHCP6_STATUS_NO_ADDRS_AVAIL);
     TEST_ASSERT_EQUAL_INT(4, IDEMIP_DHCP6_STATUS_NOT_ON_LINK);
 
-    static const uint8_t all_agents[IDEMIP_IP6_ADDR_LEN] = IDEMIP_DHCP6_ALL_RELAY_AGENTS_AND_SERVERS;
+    static const embed_u8 all_agents[IDEMIP_IP6_ADDR_LEN] = IDEMIP_DHCP6_ALL_RELAY_AGENTS_AND_SERVERS;
     TEST_ASSERT_EQUAL_HEX8(0xffu, all_agents[0]);
     TEST_ASSERT_EQUAL_HEX8(0x02u, all_agents[1]);
     TEST_ASSERT_EQUAL_HEX8(0x01u, all_agents[13]);
@@ -322,68 +322,68 @@ void test_the_constants_are_as_the_rfc_prints_them(void)
 // The behavior half: the RFC 9915 exchanges
 // =============================================================================
 
-static uint8_t g_msg[512];
-static size_t g_msg_len;
-static uint8_t g_out[512];
-static size_t g_out_len;
+static embed_u8 g_msg[512];
+static embed_word g_msg_len;
+static embed_u8 g_out[512];
+static embed_word g_out_len;
 
 // RFC 3849 sec 4 sets 2001:db8::/32 aside for documentation, so the leases here are inside it.
-static const uint8_t g_src[IDEMIP_IP6_ADDR_LEN] = {0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
-static const uint8_t g_lease[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x0a};
-static const uint8_t g_lease2[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x0b};
-static const uint8_t g_sduid[8] = {0x00, 0x03, 0x00, 0x01, 0xaa, 0xbb, 0xcc, 0xdd};
-static const uint8_t g_sduid2[8] = {0x00, 0x03, 0x00, 0x01, 0x11, 0x22, 0x33, 0x44};
+static const embed_u8 g_src[IDEMIP_IP6_ADDR_LEN] = {0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
+static const embed_u8 g_lease[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x0a};
+static const embed_u8 g_lease2[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x0b};
+static const embed_u8 g_sduid[8] = {0x00, 0x03, 0x00, 0x01, 0xaa, 0xbb, 0xcc, 0xdd};
+static const embed_u8 g_sduid2[8] = {0x00, 0x03, 0x00, 0x01, 0x11, 0x22, 0x33, 0x44};
 
 // A stateful client that asks for the sec 21.14 two-message exchange.
 static const IdemIpDhcp6Cfg g_cfg_rc = {.duid = g_duid_a,
                                         .iaid = 0x0A0A0A0Au,
-                                        .duid_len = (uint16_t)sizeof g_duid_a,
+                                        .duid_len = (embed_u16)EMBED_SIZEOF(g_duid_a),
                                         .netif = 0u,
                                         .stateless = EMBED_FALSE,
                                         .rapid_commit = EMBED_TRUE};
 
-static void put16(uint8_t *p, uint16_t v)
+static void put16(embed_u8 *p, embed_u16 v)
 {
-    p[0] = (uint8_t)(v >> 8);
-    p[1] = (uint8_t)(v & 0xFFu);
+    p[0] = (embed_u8)(v >> 8);
+    p[1] = (embed_u8)(v & 0xFFu);
 }
 
-static void put32(uint8_t *p, uint32_t v)
+static void put32(embed_u8 *p, embed_u32 v)
 {
-    p[0] = (uint8_t)(v >> 24);
-    p[1] = (uint8_t)((v >> 16) & 0xFFu);
-    p[2] = (uint8_t)((v >> 8) & 0xFFu);
-    p[3] = (uint8_t)(v & 0xFFu);
+    p[0] = (embed_u8)(v >> 24);
+    p[1] = (embed_u8)((v >> 16) & 0xFFu);
+    p[2] = (embed_u8)((v >> 8) & 0xFFu);
+    p[3] = (embed_u8)(v & 0xFFu);
 }
 
-static uint16_t rd16(const uint8_t *p)
+static embed_u16 rd16(const embed_u8 *p)
 {
-    return (uint16_t)(((uint16_t)p[0] << 8) | (uint16_t)p[1]);
+    return (embed_u16)(((embed_u16)p[0] << 8) | (embed_u16)p[1]);
 }
 
-static uint32_t rd32(const uint8_t *p)
+static embed_u32 rd32(const embed_u8 *p)
 {
-    return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | (uint32_t)p[3];
+    return ((embed_u32)p[0] << 24) | ((embed_u32)p[1] << 16) | ((embed_u32)p[2] << 8) | (embed_u32)p[3];
 }
 
 // RFC 9915 sec 8, Figure 2: msg-type then the 3-octet transaction-id.
-static void msg_begin(uint8_t type, uint32_t xid)
+static void msg_begin(embed_u8 type, embed_u32 xid)
 {
-    mmgr_buf_zero(g_msg, sizeof g_msg);
+    mmgr_buf_zero(g_msg, EMBED_SIZEOF(g_msg));
     g_msg[IDEMIP_DHCP6_MSG_OFF_TYPE] = type;
-    g_msg[IDEMIP_DHCP6_MSG_OFF_XID] = (uint8_t)(xid >> 16);
-    g_msg[IDEMIP_DHCP6_MSG_OFF_XID + 1u] = (uint8_t)(xid >> 8);
-    g_msg[IDEMIP_DHCP6_MSG_OFF_XID + 2u] = (uint8_t)xid;
+    g_msg[IDEMIP_DHCP6_MSG_OFF_XID] = (embed_u8)(xid >> 16);
+    g_msg[IDEMIP_DHCP6_MSG_OFF_XID + 1u] = (embed_u8)(xid >> 8);
+    g_msg[IDEMIP_DHCP6_MSG_OFF_XID + 2u] = (embed_u8)xid;
     g_msg_len = IDEMIP_DHCP6_FIXED_LEN;
 }
 
 // RFC 9915 sec 21.1, Figure 12: option-code, option-len, then option-len octets.
-static uint8_t *msg_opt(uint16_t code, uint16_t len)
+static embed_u8 *msg_opt(embed_u16 code, embed_u16 len)
 {
     put16(g_msg + g_msg_len, code);
     put16(g_msg + g_msg_len + 2u, len);
-    uint8_t *d = g_msg + g_msg_len + IDEMIP_DHCP6_OPT_HDR_LEN;
-    g_msg_len += (size_t)IDEMIP_DHCP6_OPT_HDR_LEN + len;
+    embed_u8 *d = g_msg + g_msg_len + IDEMIP_DHCP6_OPT_HDR_LEN;
+    g_msg_len = (embed_word)(g_msg_len + ((embed_word)IDEMIP_DHCP6_OPT_HDR_LEN + len));
     return d;
 }
 
@@ -393,17 +393,17 @@ static void msg_clientid(const IdemIpDhcp6Cfg *cfg)
                .size = cfg->duid_len);
 }
 
-static void msg_serverid(const uint8_t *duid, uint16_t len)
+static void msg_serverid(const embed_u8 *duid, embed_u16 len)
 {
     EMBED_CALL(proxim.read, ProximusCfg, .dst = msg_opt(IDEMIP_DHCP6_OPT_SERVERID, len), .at = duid, .size = len);
 }
 
-static void msg_pref(uint8_t value)
+static void msg_pref(embed_u8 value)
 {
     msg_opt(IDEMIP_DHCP6_OPT_PREFERENCE, IDEMIP_DHCP6_PREFERENCE_LEN)[0] = value;
 }
 
-static void msg_status(uint16_t code)
+static void msg_status(embed_u16 code)
 {
     put16(msg_opt(IDEMIP_DHCP6_OPT_STATUS_CODE, IDEMIP_DHCP6_STATUS_LEN), code);
 }
@@ -412,32 +412,32 @@ static void msg_status(uint16_t code)
 // given, and an optional IA_NA-options Status Code when @p status is not Success.
 typedef struct
 {
-    uint32_t iaid;
-    uint32_t t1;
-    uint32_t t2;
-    const uint8_t *addr;
-    uint32_t preferred;
-    uint32_t valid;
+    embed_u32 iaid;
+    embed_u32 t1;
+    embed_u32 t2;
+    const embed_u8 *addr;
+    embed_u32 preferred;
+    embed_u32 valid;
     int with_status;
-    uint16_t status;
+    embed_u16 status;
 } MsgIaNaArgs;
 
 static void msg_ia_na_ctx(const MsgIaNaArgs *args)
 {
-    uint16_t body = IDEMIP_DHCP6_IA_NA_FIXED_LEN;
-    if (args->addr != NULL)
+    embed_u16 body = IDEMIP_DHCP6_IA_NA_FIXED_LEN;
+    if (args->addr != EMBED_NULL)
     {
-        body = (uint16_t)(body + IDEMIP_DHCP6_OPT_HDR_LEN + IDEMIP_DHCP6_IAADDR_FIXED_LEN);
+        body = (embed_u16)(body + IDEMIP_DHCP6_OPT_HDR_LEN + IDEMIP_DHCP6_IAADDR_FIXED_LEN);
     }
     if (args->with_status)
     {
-        body = (uint16_t)(body + IDEMIP_DHCP6_OPT_HDR_LEN + IDEMIP_DHCP6_STATUS_LEN);
+        body = (embed_u16)(body + IDEMIP_DHCP6_OPT_HDR_LEN + IDEMIP_DHCP6_STATUS_LEN);
     }
-    uint8_t *ia = msg_opt(IDEMIP_DHCP6_OPT_IA_NA, body);
+    embed_u8 *ia = msg_opt(IDEMIP_DHCP6_OPT_IA_NA, body);
     put32(ia, args->iaid);
     put32(ia + 4u, args->t1);
     put32(ia + 8u, args->t2);
-    uint8_t *sub = ia + IDEMIP_DHCP6_IA_NA_FIXED_LEN;
+    embed_u8 *sub = ia + IDEMIP_DHCP6_IA_NA_FIXED_LEN;
     if (args->with_status)
     {
         put16(sub, IDEMIP_DHCP6_OPT_STATUS_CODE);
@@ -445,11 +445,11 @@ static void msg_ia_na_ctx(const MsgIaNaArgs *args)
         put16(sub + IDEMIP_DHCP6_OPT_HDR_LEN, args->status);
         sub += IDEMIP_DHCP6_OPT_HDR_LEN + IDEMIP_DHCP6_STATUS_LEN;
     }
-    if (args->addr != NULL)
+    if (args->addr != EMBED_NULL)
     {
         put16(sub, IDEMIP_DHCP6_OPT_IAADDR);
         put16(sub + 2u, IDEMIP_DHCP6_IAADDR_FIXED_LEN);
-        uint8_t *a = sub + IDEMIP_DHCP6_OPT_HDR_LEN;
+        embed_u8 *a = sub + IDEMIP_DHCP6_OPT_HDR_LEN;
         EMBED_CALL(proxim.read, ProximusCfg, .dst = a, .at = args->addr, .size = IDEMIP_IP6_ADDR_LEN);
         put32(a + IDEMIP_IP6_ADDR_LEN, args->preferred);
         put32(a + IDEMIP_IP6_ADDR_LEN + 4u, args->valid);
@@ -458,7 +458,7 @@ static void msg_ia_na_ctx(const MsgIaNaArgs *args)
 
 #define msg_ia_na(...) EMBED_CALL(msg_ia_na_ctx, MsgIaNaArgs, __VA_ARGS__)
 
-static void feed(uint8_t *w)
+static void feed(embed_u8 *w)
 {
     IDEMIP_DHCP6_IO(w)->input_args.msg = g_msg;
     IDEMIP_DHCP6_IO(w)->input_args.len = g_msg_len;
@@ -466,43 +466,43 @@ static void feed(uint8_t *w)
     Dhcp6.input(w);
 }
 
-static void tick(uint8_t *w, uint32_t now_ms, uint32_t rand)
+static void tick(embed_u8 *w, embed_u32 now_ms, embed_u32 rand)
 {
     IDEMIP_DHCP6_IO(w)->tick_args.now_ms = now_ms;
     IDEMIP_DHCP6_IO(w)->tick_args.rand = rand;
     Dhcp6.tick(w);
 }
 
-static size_t build(uint8_t *w)
+static embed_word build(embed_u8 *w)
 {
-    mmgr_buf_zero(g_out, sizeof g_out);
+    mmgr_buf_zero(g_out, EMBED_SIZEOF(g_out));
     IDEMIP_DHCP6_IO(w)->build_args.out = g_out;
-    IDEMIP_DHCP6_IO(w)->build_args.cap = sizeof g_out;
+    IDEMIP_DHCP6_IO(w)->build_args.cap = EMBED_SIZEOF(g_out);
     Dhcp6.build(w);
     g_out_len = IDEMIP_DHCP6_IO(w)->len;
     return g_out_len;
 }
 
 // One option out of the built message, by code.
-static const uint8_t *out_opt(uint16_t code, uint16_t *len)
+static const embed_u8 *out_opt(embed_u16 code, embed_u16 *len)
 {
-    size_t at = IDEMIP_DHCP6_MSG_OFF_OPTIONS;
+    embed_word at = IDEMIP_DHCP6_MSG_OFF_OPTIONS;
     while (at + IDEMIP_DHCP6_OPT_HDR_LEN <= g_out_len)
     {
-        uint16_t c = rd16(g_out + at);
-        uint16_t l = rd16(g_out + at + 2u);
+        embed_u16 c = rd16(g_out + at);
+        embed_u16 l = rd16(g_out + at + 2u);
         if (c == code)
         {
             *len = l;
             return g_out + at + IDEMIP_DHCP6_OPT_HDR_LEN;
         }
-        at += (size_t)IDEMIP_DHCP6_OPT_HDR_LEN + l;
+        at = (embed_word)(at + ((embed_word)IDEMIP_DHCP6_OPT_HDR_LEN + l));
     }
-    return NULL;
+    return EMBED_NULL;
 }
 
 // bind, start with a zero delay draw, then the tick that arms the first message.
-static void arm_start(uint8_t *w, const IdemIpDhcp6Cfg *cfg, uint32_t xid)
+static void arm_start(embed_u8 *w, const IdemIpDhcp6Cfg *cfg, embed_u32 xid)
 {
     bind_ok(w, cfg);
     IDEMIP_DHCP6_IO(w)->start_args.xid = xid;
@@ -515,7 +515,7 @@ static void arm_start(uint8_t *w, const IdemIpDhcp6Cfg *cfg, uint32_t xid)
 }
 
 // Does a tick at @p now move the client on? Run on a copy of the borrow, so the real one is untouched.
-static int owes_at(const uint8_t *w, uint32_t now, uint32_t rand)
+static int owes_at(const embed_u8 *w, embed_u32 now, embed_u32 rand)
 {
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = probe, .src = w, .bytes = IDEMIP_DHCP6_BORROW);
     tick(probe, now, rand);
@@ -527,11 +527,11 @@ static int owes_at(const uint8_t *w, uint32_t now, uint32_t rand)
 // The search runs forward from the millisecond the borrow was last ticked at. A probe before that is
 // a clock going backwards, which the module reads as the caller's 32-bit clock having wrapped, and it
 // is meaningless besides: the past is not when the next message is owed.
-static uint32_t due_at_from(const uint8_t *w, uint32_t lo, uint32_t hi, uint32_t rand)
+static embed_u32 due_at_from(const embed_u8 *w, embed_u32 lo, embed_u32 hi, embed_u32 rand)
 {
     while (lo < hi)
     {
-        uint32_t mid = lo + ((hi - lo) >> 1);
+        embed_u32 mid = lo + ((hi - lo) >> 1);
         if (owes_at(w, mid, rand))
         {
             hi = mid;
@@ -545,27 +545,27 @@ static uint32_t due_at_from(const uint8_t *w, uint32_t lo, uint32_t hi, uint32_t
 }
 
 // From the epoch, for a borrow whose clock has not been advanced yet.
-static uint32_t due_at(const uint8_t *w, uint32_t hi, uint32_t rand)
+static embed_u32 due_at(const embed_u8 *w, embed_u32 hi, embed_u32 rand)
 {
     return due_at_from(w, 0u, hi, rand);
 }
 
 // The sec 15 RAND bound as this unit quantizes it: the term never passes k_max/1024 of x.
-static uint32_t rand_bound(uint32_t x)
+static embed_u32 rand_bound(embed_u32 x)
 {
-    return (uint32_t)(((uint64_t)x * IDEMIP_DHCP6_RAND_K_MAX) >> IDEMIP_DHCP6_RAND_SHIFT);
+    return (embed_u32)(((embed_u64)x * IDEMIP_DHCP6_RAND_K_MAX) >> IDEMIP_DHCP6_RAND_SHIFT);
 }
 
 // The whole sec 18.2.1 to sec 18.2.10.1 run: Solicit, an Advertise of preference 255, a Request, and
 // a Reply that assigns the lease at the given times.
-static void to_bound(uint8_t *w, const IdemIpDhcp6Cfg *cfg, uint32_t t1, uint32_t t2, uint32_t preferred,
-                     uint32_t valid)
+static void to_bound(embed_u8 *w, const IdemIpDhcp6Cfg *cfg, embed_u32 t1, embed_u32 t2, embed_u32 preferred,
+                     embed_u32 valid)
 {
     arm_start(w, cfg, 0x00ABCDEFu);
     build(w);
-    msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+    msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
     msg_clientid(cfg);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     msg_pref(IDEMIP_DHCP6_PREF_IMMEDIATE);
     msg_ia_na(cfg->iaid, 0u, 0u, g_lease, 100u, 200u, 0, 0u);
     feed(w);
@@ -573,9 +573,9 @@ static void to_bound(uint8_t *w, const IdemIpDhcp6Cfg *cfg, uint32_t t1, uint32_
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_REQUESTING, IDEMIP_DHCP6_IO(w)->state);
     tick(w, 0u, 0u);
     build(w);
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(w)->xid);
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(w)->xid);
     msg_clientid(cfg);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     msg_ia_na(cfg->iaid, t1, t2, g_lease, preferred, valid, 0, 0u);
     feed(w);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP6_IO(w)->status);
@@ -584,7 +584,7 @@ static void to_bound(uint8_t *w, const IdemIpDhcp6Cfg *cfg, uint32_t t1, uint32_
 
 // --- the wait ------------------------------------------------------------------
 
-static uint32_t wait_in(uint8_t *w, uint32_t now)
+static embed_u32 wait_in(embed_u8 *w, embed_u32 now)
 {
     Dhcp6Io *const io = IDEMIP_DHCP6_IO(w);
     io->tick_args.now_ms = now;
@@ -594,9 +594,9 @@ static uint32_t wait_in(uint8_t *w, uint32_t now)
 }
 
 // The wait at @p now, after a check that the tick has nothing before its end, and a step at it.
-static uint32_t wait_out(uint8_t *w, uint32_t now)
+static embed_u32 wait_out(embed_u8 *w, embed_u32 now)
 {
-    const uint32_t until = wait_in(w, now);
+    const embed_u32 until = wait_in(w, now);
     TEST_ASSERT_NOT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, until);
     if (until != 0u)
     {
@@ -613,7 +613,7 @@ static uint32_t wait_out(uint8_t *w, uint32_t now)
 void test_the_wait_ends_at_each_deadline(void)
 {
     Dhcp6Io *const io = IDEMIP_DHCP6_IO(work_a);
-    Dhcp6.wait(NULL);
+    Dhcp6.wait(EMBED_NULL);
     Dhcp6.wait(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "no bind ran");
     TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, io->until_ms);
@@ -622,11 +622,11 @@ void test_the_wait_ends_at_each_deadline(void)
     io->start_args = (Dhcp6StartArgs){.xid = 0x00ABCDEFu, .now_ms = 1000u, .rand = 0x155u};
     Dhcp6.start(work_a);
     TEST_ASSERT_GREATER_THAN_UINT32(0u, wait_in(work_a, 1000u));
-    uint32_t now = wait_out(work_a, 1000u);
+    embed_u32 now = wait_out(work_a, 1000u);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, wait_in(work_a, now), "a message waits for its build");
-    TEST_ASSERT_NOT_EQUAL_size_t(0u, build(work_a));
+    TEST_ASSERT_NOT_EQUAL_UINT(0u, build(work_a));
     now = wait_out(work_a, now);
-    TEST_ASSERT_NOT_EQUAL_size_t(0u, build(work_a));
+    TEST_ASSERT_NOT_EQUAL_UINT(0u, build(work_a));
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP6_SOLICIT, io->msg_type);
 
     // T1 at 500 s, T2 at 800 s and the end of the lease at 1000 s.
@@ -671,9 +671,9 @@ void test_the_lifetimes_start_at_the_clock_of_the_wait(void)
     arm_start(work_a, &g_cfg_rc, 0x00ABCDEFu);
     (void)build(work_a);
     (void)wait_in(work_a, 700u);
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, 0x00ABCDEFu);
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, 0x00ABCDEFu);
     msg_clientid(&g_cfg_rc);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     (void)msg_opt(IDEMIP_DHCP6_OPT_RAPID_COMMIT, 0u);
     msg_ia_na(g_cfg_rc.iaid, 500u, 800u, g_lease, 900u, 1000u, 0, 0u);
     feed(work_a);
@@ -686,15 +686,15 @@ void test_the_wait_tells_the_lifetimes_that_are_left(void)
 {
     static const struct
     {
-        uint32_t at_ms;
-        uint32_t valid_s;
-        uint32_t preferred_s;
+        embed_u32 at_ms;
+        embed_u32 valid_s;
+        embed_u32 preferred_s;
     } rows[] = {{0u, 6000000u, 5000000u},        {1u, 6000000u, 4999999u},          {1000u, 5999999u, 4999999u},
                 {1500u, 5999999u, 4999998u},     {1000000000u, 5000000u, 4000000u}, {4294967295u, 1705033u, 705032u},
                 {4294967295u, 1705033u, 705032u}};
     const Dhcp6Io *const io = IDEMIP_DHCP6_IO(work_a);
     to_bound(work_a, &g_cfg_a, 4000000u, 4500000u, 5000000u, 6000000u);
-    for (size_t i = 0u; i < sizeof rows / sizeof rows[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(rows) / EMBED_SIZEOF(rows[0]); i++)
     {
         (void)wait_in(work_a, rows[i].at_ms);
         TEST_ASSERT_EQUAL_UINT32(rows[i].valid_s, io->left_valid_s);
@@ -724,7 +724,7 @@ void test_the_wait_tells_the_lifetimes_that_are_left(void)
 // RFC 9915 sec 14.1 limits the rate of the messages, so a message past the limit waits for its token.
 void test_the_wait_of_a_message_past_the_rate_limit(void)
 {
-    uint32_t until = 0u;
+    embed_u32 until = 0u;
     for (unsigned i = 0u; i < 2u * IDEMIP_DHCP6_RATE_BUCKET && until == 0u; i++)
     {
         Dhcp6.stop(work_a);
@@ -732,15 +732,15 @@ void test_the_wait_of_a_message_past_the_rate_limit(void)
         until = wait_in(work_a, 0u);
         if (until == 0u)
         {
-            TEST_ASSERT_NOT_EQUAL_size_t(0u, build(work_a));
+            TEST_ASSERT_NOT_EQUAL_UINT(0u, build(work_a));
         }
     }
     TEST_ASSERT_NOT_EQUAL_UINT32(0u, until);
-    TEST_ASSERT_EQUAL_size_t(0u, build(work_a));
+    TEST_ASSERT_EQUAL_UINT(0u, build(work_a));
     TEST_ASSERT_EQUAL_UINT32(1u, wait_in(work_a, until - 1u));
-    TEST_ASSERT_EQUAL_size_t(0u, build(work_a));
+    TEST_ASSERT_EQUAL_UINT(0u, build(work_a));
     TEST_ASSERT_EQUAL_UINT32(0u, wait_in(work_a, until));
-    TEST_ASSERT_NOT_EQUAL_size_t(0u, build(work_a));
+    TEST_ASSERT_NOT_EQUAL_UINT(0u, build(work_a));
 }
 
 // --- sec 7.6 Table 1 ---------------------------------------------------------
@@ -789,11 +789,11 @@ void test_the_quantized_rand_stays_inside_the_sec_15_tenth(void)
 // be floor(ms/100) over every value the 2-octet field can carry.
 void test_the_elapsed_time_reciprocal_is_exact_over_the_whole_field(void)
 {
-    uint32_t bad = 0u;
-    uint32_t first_bad = 0u;
-    for (uint32_t elapsed = 0u; elapsed <= IDEMIP_DHCP6_ELAPSED_MAX_MS; elapsed++)
+    embed_u32 bad = 0u;
+    embed_u32 first_bad = 0u;
+    for (embed_u32 elapsed = 0u; elapsed <= IDEMIP_DHCP6_ELAPSED_MAX_MS; elapsed++)
     {
-        uint32_t got = (uint32_t)(((uint64_t)elapsed * (uint64_t)IDEMIP_DHCP6_CS_RECIP) >> IDEMIP_DHCP6_CS_SHIFT);
+        embed_u32 got = (embed_u32)(((embed_u64)elapsed * (embed_u64)IDEMIP_DHCP6_CS_RECIP) >> IDEMIP_DHCP6_CS_SHIFT);
         if (got != elapsed / 100u)
         {
             if (bad == 0u)
@@ -822,7 +822,7 @@ void test_the_solicit_carries_the_options_sec_18_2_1_names(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_SOLICITING, IDEMIP_DHCP6_IO(work_a)->state);
-    TEST_ASSERT_EQUAL_size_t(52u, build(work_a));
+    TEST_ASSERT_EQUAL_UINT(52u, build(work_a));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP6_IO(work_a)->status);
 
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_DHCP6_SOLICIT, g_out[IDEMIP_DHCP6_MSG_OFF_TYPE]);
@@ -830,11 +830,11 @@ void test_the_solicit_carries_the_options_sec_18_2_1_names(void)
     TEST_ASSERT_EQUAL_HEX8(0xCDu, g_out[IDEMIP_DHCP6_MSG_OFF_XID + 1u]);
     TEST_ASSERT_EQUAL_HEX8(0xEFu, g_out[IDEMIP_DHCP6_MSG_OFF_XID + 2u]);
 
-    uint16_t l = 0u;
-    const uint8_t *d = out_opt(IDEMIP_DHCP6_OPT_CLIENTID, &l);
+    embed_u16 l = 0u;
+    const embed_u8 *d = out_opt(IDEMIP_DHCP6_OPT_CLIENTID, &l);
     TEST_ASSERT_NOT_NULL_MESSAGE(d, "sec 18.2.1 makes the Client Identifier a MUST");
-    TEST_ASSERT_EQUAL_UINT16((uint16_t)sizeof g_duid_a, l);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_duid_a, d, sizeof g_duid_a);
+    TEST_ASSERT_EQUAL_UINT16((embed_u16)EMBED_SIZEOF(g_duid_a), l);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_duid_a, d, EMBED_SIZEOF(g_duid_a));
 
     d = out_opt(IDEMIP_DHCP6_OPT_ELAPSED_TIME, &l);
     TEST_ASSERT_NOT_NULL_MESSAGE(d, "sec 18.2.1 makes the Elapsed Time option a MUST");
@@ -868,8 +868,8 @@ void test_the_solicit_carries_the_options_sec_18_2_1_names(void)
 void test_the_solicit_carries_rapid_commit_when_configured(void)
 {
     arm_start(work_a, &g_cfg_rc, 0x00000001u);
-    TEST_ASSERT_EQUAL_size_t(56u, build(work_a));
-    uint16_t l = 0xFFFFu;
+    TEST_ASSERT_EQUAL_UINT(56u, build(work_a));
+    embed_u16 l = 0xFFFFu;
     TEST_ASSERT_NOT_NULL(out_opt(IDEMIP_DHCP6_OPT_RAPID_COMMIT, &l));
     TEST_ASSERT_EQUAL_UINT16_MESSAGE(0u, l, "sec 21.14 gives the Rapid Commit option option-len 0");
 }
@@ -880,15 +880,15 @@ void test_a_stateless_client_sends_an_information_request(void)
 {
     arm_start(work_b, &g_cfg_b, 0x00112233u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_INFO_REQUESTING, IDEMIP_DHCP6_IO(work_b)->state);
-    TEST_ASSERT_EQUAL_size_t(38u, build(work_b));
+    TEST_ASSERT_EQUAL_UINT(38u, build(work_b));
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_DHCP6_INFORMATION_REQUEST, g_out[IDEMIP_DHCP6_MSG_OFF_TYPE]);
 
-    uint16_t l = 0u;
+    embed_u16 l = 0u;
     TEST_ASSERT_NULL_MESSAGE(out_opt(IDEMIP_DHCP6_OPT_IA_NA, &l),
                              "sec 16.12 has a server discard an Information-request that includes an IA option");
     TEST_ASSERT_NOT_NULL(out_opt(IDEMIP_DHCP6_OPT_CLIENTID, &l));
     TEST_ASSERT_NOT_NULL(out_opt(IDEMIP_DHCP6_OPT_ELAPSED_TIME, &l));
-    const uint8_t *d = out_opt(IDEMIP_DHCP6_OPT_ORO, &l);
+    const embed_u8 *d = out_opt(IDEMIP_DHCP6_OPT_ORO, &l);
     TEST_ASSERT_NOT_NULL(d);
     TEST_ASSERT_EQUAL_UINT16(10u, l);
     TEST_ASSERT_EQUAL_UINT16_MESSAGE(IDEMIP_DHCP6_OPT_INF_MAX_RT, rd16(d),
@@ -905,10 +905,10 @@ void test_only_the_information_request_asks_for_the_refresh_time(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00000002u);
     build(work_a);
-    uint16_t l = 0u;
-    const uint8_t *d = out_opt(IDEMIP_DHCP6_OPT_ORO, &l);
+    embed_u16 l = 0u;
+    const embed_u8 *d = out_opt(IDEMIP_DHCP6_OPT_ORO, &l);
     TEST_ASSERT_NOT_NULL(d);
-    for (uint16_t i = 0u; i + 1u < l; i = (uint16_t)(i + 2u))
+    for (embed_u16 i = 0u; i + 1u < l; i = (embed_u16)(i + 2u))
     {
         TEST_ASSERT_TRUE_MESSAGE(rd16(d + i) != IDEMIP_DHCP6_OPT_INFO_REFRESH,
                                  "sec 21.23 forbids this code outside an Information-request's ORO");
@@ -918,7 +918,7 @@ void test_only_the_information_request_asks_for_the_refresh_time(void)
 // sec 7.1 and sec 7.2: the message goes to All_DHCP_Relay_Agents_and_Servers on port 547, from 546.
 void test_the_message_goes_to_the_all_agents_multicast_address(void)
 {
-    static const uint8_t expect[IDEMIP_IP6_ADDR_LEN] = IDEMIP_DHCP6_ALL_RELAY_AGENTS_AND_SERVERS;
+    static const embed_u8 expect[IDEMIP_IP6_ADDR_LEN] = IDEMIP_DHCP6_ALL_RELAY_AGENTS_AND_SERVERS;
     arm_start(work_a, &g_cfg_a, 0x00000003u);
     build(work_a);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(expect, IDEMIP_DHCP6_IO(work_a)->dst, IDEMIP_IP6_ADDR_LEN);
@@ -935,12 +935,12 @@ void test_build_is_busy_until_a_tick_arms_a_message(void)
     IDEMIP_DHCP6_IO(work_a)->start_args.now_ms = 0u;
     IDEMIP_DHCP6_IO(work_a)->start_args.rand = 0u;
     Dhcp6.start(work_a);
-    TEST_ASSERT_EQUAL_size_t(0u, build(work_a));
+    TEST_ASSERT_EQUAL_UINT(0u, build(work_a));
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_DHCP6_IO(work_a)->status, "nothing is owed before a tick");
     tick(work_a, 0u, 0u);
     TEST_ASSERT_TRUE(build(work_a) > 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP6_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_size_t(0u, build(work_a));
+    TEST_ASSERT_EQUAL_UINT(0u, build(work_a));
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_DHCP6_IO(work_a)->status, "the message is handed out once");
 }
 
@@ -952,7 +952,7 @@ void test_a_buffer_too_short_for_the_message_is_refused(void)
     IDEMIP_DHCP6_IO(work_a)->build_args.cap = 20u;
     Dhcp6.build(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DHCP6_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_size_t(0u, IDEMIP_DHCP6_IO(work_a)->len);
+    TEST_ASSERT_EQUAL_UINT(0u, IDEMIP_DHCP6_IO(work_a)->len);
 }
 
 // A buffer under the sec 8 fixed header, and no buffer at all, are refused before a message is written.
@@ -963,13 +963,13 @@ void test_a_build_buffer_under_the_fixed_header_is_refused(void)
     IDEMIP_DHCP6_IO(work_a)->build_args.cap = IDEMIP_DHCP6_FIXED_LEN - 1u;
     Dhcp6.build(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DHCP6_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_size_t(0u, IDEMIP_DHCP6_IO(work_a)->len);
+    TEST_ASSERT_EQUAL_UINT(0u, IDEMIP_DHCP6_IO(work_a)->len);
 
-    IDEMIP_DHCP6_IO(work_a)->build_args.out = NULL;
-    IDEMIP_DHCP6_IO(work_a)->build_args.cap = sizeof g_out;
+    IDEMIP_DHCP6_IO(work_a)->build_args.out = EMBED_NULL;
+    IDEMIP_DHCP6_IO(work_a)->build_args.cap = EMBED_SIZEOF(g_out);
     Dhcp6.build(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DHCP6_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_size_t(0u, IDEMIP_DHCP6_IO(work_a)->len);
+    TEST_ASSERT_EQUAL_UINT(0u, IDEMIP_DHCP6_IO(work_a)->len);
 }
 
 // Every buffer between the sec 8 fixed header and the whole message is refused, wherever in the write
@@ -977,9 +977,9 @@ void test_a_build_buffer_under_the_fixed_header_is_refused(void)
 void test_every_buffer_under_the_whole_message_is_refused(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00000008u);
-    size_t full = build(work_a);
+    embed_word full = build(work_a);
     TEST_ASSERT_TRUE(full > IDEMIP_DHCP6_FIXED_LEN);
-    for (size_t cap = IDEMIP_DHCP6_FIXED_LEN; cap < full; cap++)
+    for (embed_word cap = IDEMIP_DHCP6_FIXED_LEN; cap < full; cap++)
     {
         Dhcp6.clear(work_a);
         arm_start(work_a, &g_cfg_a, 0x00000008u);
@@ -988,7 +988,7 @@ void test_every_buffer_under_the_whole_message_is_refused(void)
         Dhcp6.build(work_a);
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DHCP6_IO(work_a)->status,
                                       "a buffer under the whole message was written into");
-        TEST_ASSERT_EQUAL_size_t(0u, IDEMIP_DHCP6_IO(work_a)->len);
+        TEST_ASSERT_EQUAL_UINT(0u, IDEMIP_DHCP6_IO(work_a)->len);
     }
 }
 
@@ -998,15 +998,15 @@ void test_every_buffer_under_the_whole_message_is_refused(void)
 // random amount of time between 0 and SOL_MAX_DELAY."
 void test_the_first_solicit_delay_stays_inside_sol_max_delay(void)
 {
-    for (uint32_t seed = 0u; seed < 64u; seed++)
+    for (embed_u32 seed = 0u; seed < 64u; seed++)
     {
-        uint32_t rand = (seed * 2654435761u) ^ 0x5A5A1234u;
+        embed_u32 rand = (seed * 2654435761u) ^ 0x5A5A1234u;
         bind_ok(work_a, &g_cfg_a);
         IDEMIP_DHCP6_IO(work_a)->start_args.xid = 0x00000006u;
         IDEMIP_DHCP6_IO(work_a)->start_args.now_ms = 0u;
         IDEMIP_DHCP6_IO(work_a)->start_args.rand = rand;
         Dhcp6.start(work_a);
-        uint32_t d = due_at(work_a, 4u * IDEMIP_DHCP6_SOL_MAX_DELAY_MS, 0u);
+        embed_u32 d = due_at(work_a, 4u * IDEMIP_DHCP6_SOL_MAX_DELAY_MS, 0u);
         TEST_ASSERT_TRUE_MESSAGE(d <= IDEMIP_DHCP6_SOL_MAX_DELAY_MS, "the first Solicit went out past SOL_MAX_DELAY");
         Dhcp6.clear(work_a);
     }
@@ -1016,11 +1016,11 @@ void test_the_first_solicit_delay_stays_inside_sol_max_delay(void)
 // selected to be strictly greater than IRT by choosing RAND to be strictly greater than 0".
 void test_the_first_solicit_rt_is_strictly_greater_than_sol_timeout(void)
 {
-    for (uint32_t seed = 0u; seed < 64u; seed++)
+    for (embed_u32 seed = 0u; seed < 64u; seed++)
     {
-        uint32_t rand = (seed * 40503u) ^ 0x0F1E2D3Cu;
+        embed_u32 rand = (seed * 40503u) ^ 0x0F1E2D3Cu;
         arm_start(work_a, &g_cfg_a, 0x00000007u);
-        uint32_t rt = due_at(work_a, 4u * IDEMIP_DHCP6_SOL_TIMEOUT_MS, rand);
+        embed_u32 rt = due_at(work_a, 4u * IDEMIP_DHCP6_SOL_TIMEOUT_MS, rand);
         TEST_ASSERT_TRUE_MESSAGE(rt > IDEMIP_DHCP6_SOL_TIMEOUT_MS,
                                  "sec 18.2.1 needs the first Solicit RT strictly past SOL_TIMEOUT");
         TEST_ASSERT_TRUE_MESSAGE(rt <= IDEMIP_DHCP6_SOL_TIMEOUT_MS + rand_bound(IDEMIP_DHCP6_SOL_TIMEOUT_MS),
@@ -1033,15 +1033,15 @@ void test_the_first_solicit_rt_is_strictly_greater_than_sol_timeout(void)
 void test_each_later_rt_doubles_inside_the_sec_15_bound(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00000008u);
-    uint32_t now = 0u;
-    uint32_t prev = due_at(work_a, 4u * IDEMIP_DHCP6_SOL_TIMEOUT_MS, 0x13579BDFu) - now;
-    for (uint32_t step = 0u; step < 6u; step++)
+    embed_u32 now = 0u;
+    embed_u32 prev = due_at(work_a, 4u * IDEMIP_DHCP6_SOL_TIMEOUT_MS, 0x13579BDFu) - now;
+    for (embed_u32 step = 0u; step < 6u; step++)
     {
-        uint32_t rand = 0x13579BDFu + (step * 0x01010101u);
+        embed_u32 rand = 0x13579BDFu + (step * 0x01010101u);
         now += prev;
         tick(work_a, now, rand);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP6_IO(work_a)->status);
-        uint32_t next = due_at_from(work_a, now, now + (8u * prev), rand) - now;
+        embed_u32 next = due_at_from(work_a, now, now + (8u * prev), rand) - now;
         TEST_ASSERT_TRUE_MESSAGE(next >= (2u * prev) - rand_bound(prev), "RT fell under 2*RTprev minus RAND*RTprev");
         TEST_ASSERT_TRUE_MESSAGE(next <= (2u * prev) + rand_bound(prev), "RT rose past 2*RTprev plus RAND*RTprev");
         prev = next;
@@ -1054,11 +1054,11 @@ void test_each_later_rt_doubles_inside_the_sec_15_bound(void)
 void test_the_retransmission_timeout_stops_at_mrt(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00000009u);
-    uint32_t now = 0u;
-    uint32_t rt = due_at(work_a, 4u * IDEMIP_DHCP6_SOL_TIMEOUT_MS, 0x2468ACE0u) - now;
-    for (uint32_t step = 0u; step < 20u; step++)
+    embed_u32 now = 0u;
+    embed_u32 rt = due_at(work_a, 4u * IDEMIP_DHCP6_SOL_TIMEOUT_MS, 0x2468ACE0u) - now;
+    for (embed_u32 step = 0u; step < 20u; step++)
     {
-        uint32_t rand = 0x2468ACE0u + (step * 0x11111111u);
+        embed_u32 rand = 0x2468ACE0u + (step * 0x11111111u);
         now += rt;
         tick(work_a, now, rand);
         rt = due_at_from(work_a, now, now + (4u * IDEMIP_DHCP6_SOL_MAX_RT_MS), rand) - now;
@@ -1076,17 +1076,17 @@ void test_the_retransmission_timeout_stops_at_mrt(void)
 // the retransmitted message."
 void test_the_elapsed_time_counts_from_the_first_message(void)
 {
-    static const uint32_t at[6] = {
+    static const embed_u32 at[6] = {
         0u, 99u, 100u, 12345u, IDEMIP_DHCP6_ELAPSED_MAX_MS - 1u, IDEMIP_DHCP6_ELAPSED_MAX_MS};
-    for (uint32_t i = 0u; i < 6u; i++)
+    for (embed_u32 i = 0u; i < 6u; i++)
     {
         arm_start(work_a, &g_cfg_a, 0x0000000Au);
         tick(work_a, at[i], 0u); // under the first RT, so the message stays owed
         build(work_a);
-        uint16_t l = 0u;
-        const uint8_t *d = out_opt(IDEMIP_DHCP6_OPT_ELAPSED_TIME, &l);
+        embed_u16 l = 0u;
+        const embed_u8 *d = out_opt(IDEMIP_DHCP6_OPT_ELAPSED_TIME, &l);
         TEST_ASSERT_NOT_NULL(d);
-        uint16_t want = (at[i] >= IDEMIP_DHCP6_ELAPSED_MAX_MS) ? 0xFFFFu : (uint16_t)(at[i] / 100u);
+        embed_u16 want = (at[i] >= IDEMIP_DHCP6_ELAPSED_MAX_MS) ? 0xFFFFu : (embed_u16)(at[i] / 100u);
         TEST_ASSERT_EQUAL_UINT16(want, rd16(d));
         Dhcp6.clear(work_a);
     }
@@ -1112,17 +1112,24 @@ void test_the_elapsed_time_counts_from_the_first_message(void)
 // RFC 9915 sec 22.3: "a DHCP client MUST discard any Reconfigure message that does not include authentication"
 void test_the_client_discards_every_type_it_must(void)
 {
-    static const uint8_t reject[12] = {
-        (uint8_t)IDEMIP_DHCP6_SOLICIT,    (uint8_t)IDEMIP_DHCP6_REQUEST,     (uint8_t)IDEMIP_DHCP6_CONFIRM,
-        (uint8_t)IDEMIP_DHCP6_RENEW,      (uint8_t)IDEMIP_DHCP6_REBIND,      (uint8_t)IDEMIP_DHCP6_RELEASE,
-        (uint8_t)IDEMIP_DHCP6_DECLINE,    (uint8_t)IDEMIP_DHCP6_RECONFIGURE, (uint8_t)IDEMIP_DHCP6_INFORMATION_REQUEST,
-        (uint8_t)IDEMIP_DHCP6_RELAY_FORW, (uint8_t)IDEMIP_DHCP6_RELAY_REPL,  200u};
+    static const embed_u8 reject[12] = {(embed_u8)IDEMIP_DHCP6_SOLICIT,
+                                        (embed_u8)IDEMIP_DHCP6_REQUEST,
+                                        (embed_u8)IDEMIP_DHCP6_CONFIRM,
+                                        (embed_u8)IDEMIP_DHCP6_RENEW,
+                                        (embed_u8)IDEMIP_DHCP6_REBIND,
+                                        (embed_u8)IDEMIP_DHCP6_RELEASE,
+                                        (embed_u8)IDEMIP_DHCP6_DECLINE,
+                                        (embed_u8)IDEMIP_DHCP6_RECONFIGURE,
+                                        (embed_u8)IDEMIP_DHCP6_INFORMATION_REQUEST,
+                                        (embed_u8)IDEMIP_DHCP6_RELAY_FORW,
+                                        (embed_u8)IDEMIP_DHCP6_RELAY_REPL,
+                                        200u};
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
-    for (uint32_t i = 0u; i < 12u; i++)
+    for (embed_u32 i = 0u; i < 12u; i++)
     {
         msg_begin(reject[i], 0x00ABCDEFu);
         msg_clientid(&g_cfg_a);
-        msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+        msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
         msg_ia_na(g_cfg_a.iaid, 100u, 200u, g_lease, 300u, 400u, 0, 0u);
         feed(work_a);
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DHCP6_IO(work_a)->status,
@@ -1135,9 +1142,9 @@ void test_the_client_discards_every_type_it_must(void)
 void test_a_message_with_the_wrong_transaction_id_is_discarded(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
-    msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEEu);
+    msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEEu);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     msg_ia_na(g_cfg_a.iaid, 0u, 0u, g_lease, 100u, 200u, 0, 0u);
     feed(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DHCP6_IO(work_a)->status);
@@ -1148,7 +1155,7 @@ void test_a_message_with_the_wrong_transaction_id_is_discarded(void)
 void test_a_message_with_no_server_identifier_is_discarded(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
-    msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+    msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
     msg_clientid(&g_cfg_a);
     msg_ia_na(g_cfg_a.iaid, 0u, 0u, g_lease, 100u, 200u, 0, 0u);
     feed(work_a);
@@ -1165,15 +1172,15 @@ void test_a_message_with_no_server_identifier_is_discarded(void)
 void test_a_message_whose_client_identifier_is_not_ours_is_discarded(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
-    msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+    msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
     msg_clientid(&g_cfg_b);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     msg_ia_na(g_cfg_a.iaid, 0u, 0u, g_lease, 100u, 200u, 0, 0u);
     feed(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DHCP6_IO(work_a)->status);
 
-    msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     msg_ia_na(g_cfg_a.iaid, 0u, 0u, g_lease, 100u, 200u, 0, 0u);
     feed(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DHCP6_IO(work_a)->status);
@@ -1183,19 +1190,41 @@ void test_a_message_whose_client_identifier_is_not_ours_is_discarded(void)
 void test_an_option_length_past_the_end_of_the_message_is_refused(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
-    msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+    msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     msg_pref(IDEMIP_DHCP6_PREF_IMMEDIATE);
     msg_ia_na(g_cfg_a.iaid, 0u, 0u, g_lease, 100u, 200u, 0, 0u);
     // a last option header claiming four octets more than the message carries
     put16(g_msg + g_msg_len, IDEMIP_DHCP6_OPT_ELAPSED_TIME);
     put16(g_msg + g_msg_len + 2u, 8u);
-    g_msg_len += (size_t)IDEMIP_DHCP6_OPT_HDR_LEN + 4u;
+    g_msg_len += (embed_word)IDEMIP_DHCP6_OPT_HDR_LEN + 4u;
     feed(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DHCP6_IO(work_a)->status);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DHCP6_SOLICITING, IDEMIP_DHCP6_IO(work_a)->state,
                                   "an Advertise that a malformed option had already spoiled was acted on");
+}
+
+// The length has 16 bits, so with a word of 16 bits the end of such an option is not a number of the word. Each length
+// here gives an end that is in the message again.
+void test_an_option_length_near_65535_is_refused(void)
+{
+    static const embed_u16 lens[] = {0xFFFFu, 0xFFFCu, 0xFFC0u};
+    for (embed_word i = 0u; i < EMBED_SIZEOF(lens) / EMBED_SIZEOF(lens[0]); i++)
+    {
+        arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
+        msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+        msg_clientid(&g_cfg_a);
+        msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
+        msg_pref(IDEMIP_DHCP6_PREF_IMMEDIATE);
+        msg_ia_na(g_cfg_a.iaid, 0u, 0u, g_lease, 100u, 200u, 0, 0u);
+        put16(g_msg + g_msg_len, IDEMIP_DHCP6_OPT_ELAPSED_TIME);
+        put16(g_msg + g_msg_len + 2u, lens[i]);
+        g_msg_len += IDEMIP_DHCP6_OPT_HDR_LEN;
+        feed(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DHCP6_IO(work_a)->status);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_SOLICITING, IDEMIP_DHCP6_IO(work_a)->state);
+    }
 }
 
 // RFC 9915 sec 16: "Clients, relay agents, and servers MUST NOT discard messages that contain unknown options
@@ -1203,10 +1232,10 @@ void test_an_option_length_past_the_end_of_the_message_is_refused(void)
 void test_an_unknown_option_does_not_discard_the_message(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
-    msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+    msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
     (void)msg_opt(0x7FFFu, 5u);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     msg_pref(IDEMIP_DHCP6_PREF_IMMEDIATE);
     msg_ia_na(g_cfg_a.iaid, 0u, 0u, g_lease, 100u, 200u, 0, 0u);
     feed(work_a);
@@ -1219,11 +1248,12 @@ void test_an_unknown_option_does_not_discard_the_message(void)
 void test_an_option_past_the_end_of_its_ia_na_is_refused(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
-    msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+    msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     msg_pref(IDEMIP_DHCP6_PREF_IMMEDIATE);
-    uint8_t *ia = msg_opt(IDEMIP_DHCP6_OPT_IA_NA, (uint16_t)(IDEMIP_DHCP6_IA_NA_FIXED_LEN + IDEMIP_DHCP6_OPT_HDR_LEN));
+    embed_u8 *ia =
+        msg_opt(IDEMIP_DHCP6_OPT_IA_NA, (embed_u16)(IDEMIP_DHCP6_IA_NA_FIXED_LEN + IDEMIP_DHCP6_OPT_HDR_LEN));
     put32(ia, g_cfg_a.iaid);
     put32(ia + 4u, 0u);
     put32(ia + 8u, 0u);
@@ -1241,7 +1271,7 @@ void test_an_option_past_the_end_of_its_ia_na_is_refused(void)
 void test_a_server_identifier_under_three_octets_is_refused(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
-    msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+    msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
     msg_clientid(&g_cfg_a);
     msg_serverid(g_sduid, 2u);
     msg_pref(IDEMIP_DHCP6_PREF_IMMEDIATE);
@@ -1262,9 +1292,9 @@ void test_a_server_identifier_under_three_octets_is_refused(void)
 void test_a_preference_of_255_requests_at_once(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
-    msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+    msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     msg_pref(IDEMIP_DHCP6_PREF_IMMEDIATE);
     msg_ia_na(g_cfg_a.iaid, 0u, 0u, g_lease, 100u, 200u, 0, 0u);
     feed(work_a);
@@ -1281,9 +1311,9 @@ void test_a_lesser_preference_waits_for_the_first_rt(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
     build(work_a);
-    msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+    msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     msg_pref(10u);
     msg_ia_na(g_cfg_a.iaid, 0u, 0u, g_lease, 100u, 200u, 0, 0u);
     feed(work_a);
@@ -1301,26 +1331,26 @@ void test_the_highest_preference_advertise_wins(void)
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
     build(work_a);
 
-    msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+    msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     msg_pref(10u);
     msg_ia_na(g_cfg_a.iaid, 0u, 0u, g_lease, 100u, 200u, 0, 0u);
     feed(work_a);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_lease, IDEMIP_DHCP6_IO(work_a)->addr, IDEMIP_IP6_ADDR_LEN);
 
-    msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+    msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid2, (uint16_t)sizeof g_sduid2);
+    msg_serverid(g_sduid2, (embed_u16)EMBED_SIZEOF(g_sduid2));
     msg_pref(20u);
     msg_ia_na(g_cfg_a.iaid, 0u, 0u, g_lease2, 100u, 200u, 0, 0u);
     feed(work_a);
     TEST_ASSERT_EQUAL_HEX8_ARRAY_MESSAGE(g_lease2, IDEMIP_DHCP6_IO(work_a)->addr, IDEMIP_IP6_ADDR_LEN,
                                          "the better preference did not replace the earlier Advertise");
 
-    msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+    msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     msg_pref(5u);
     msg_ia_na(g_cfg_a.iaid, 0u, 0u, g_lease, 100u, 200u, 0, 0u);
     feed(work_a);
@@ -1331,10 +1361,10 @@ void test_the_highest_preference_advertise_wins(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_REQUESTING, IDEMIP_DHCP6_IO(work_a)->state);
     tick(work_a, 2u * IDEMIP_DHCP6_SOL_TIMEOUT_MS, 0u); // and this one arms its first transmission
     TEST_ASSERT_TRUE(build(work_a) > 0u);
-    uint16_t l = 0u;
-    const uint8_t *d = out_opt(IDEMIP_DHCP6_OPT_SERVERID, &l);
+    embed_u16 l = 0u;
+    const embed_u8 *d = out_opt(IDEMIP_DHCP6_OPT_SERVERID, &l);
     TEST_ASSERT_NOT_NULL(d);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY_MESSAGE(g_sduid2, d, sizeof g_sduid2,
+    TEST_ASSERT_EQUAL_HEX8_ARRAY_MESSAGE(g_sduid2, d, EMBED_SIZEOF(g_sduid2),
                                          "the Request went to a server other than the preferred one");
 }
 
@@ -1345,14 +1375,14 @@ void test_the_highest_preference_advertise_wins(void)
 void test_an_advertise_with_no_address_is_ignored(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
-    msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+    msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
-    msg_ia_na(g_cfg_a.iaid, 0u, 0u, NULL, 0u, 0u, 0, 0u);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
+    msg_ia_na(g_cfg_a.iaid, 0u, 0u, EMBED_NULL, 0u, 0u, 0, 0u);
     feed(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DHCP6_IO(work_a)->status);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_SOLICITING, IDEMIP_DHCP6_IO(work_a)->state);
-    for (uint32_t i = 0u; i < IDEMIP_IP6_ADDR_LEN; i++)
+    for (embed_u32 i = 0u; i < IDEMIP_IP6_ADDR_LEN; i++)
     {
         TEST_ASSERT_EQUAL_HEX8(0u, IDEMIP_DHCP6_IO(work_a)->addr[i]);
     }
@@ -1373,18 +1403,18 @@ void test_an_advertise_with_no_address_is_ignored(void)
 void test_sol_max_rt_is_taken_from_a_discarded_advertise(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
-    msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+    msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     put32(msg_opt(IDEMIP_DHCP6_OPT_SOL_MAX_RT, IDEMIP_DHCP6_MAX_RT_LEN), IDEMIP_DHCP6_MAX_RT_MIN_S);
-    msg_ia_na(g_cfg_a.iaid, 0u, 0u, NULL, 0u, 0u, 0, 0u);
+    msg_ia_na(g_cfg_a.iaid, 0u, 0u, EMBED_NULL, 0u, 0u, 0, 0u);
     feed(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DHCP6_IO(work_a)->status, "sec 18.2.9 ignores this Advertise");
 
-    uint32_t bound = IDEMIP_DHCP6_MAX_RT_MIN_S * 1000u;
-    uint32_t now = 0u;
-    uint32_t rt = due_at(work_a, 4u * IDEMIP_DHCP6_SOL_TIMEOUT_MS, 0u) - now;
-    for (uint32_t step = 0u; step < 12u; step++)
+    embed_u32 bound = IDEMIP_DHCP6_MAX_RT_MIN_S * 1000u;
+    embed_u32 now = 0u;
+    embed_u32 rt = due_at(work_a, 4u * IDEMIP_DHCP6_SOL_TIMEOUT_MS, 0u) - now;
+    for (embed_u32 step = 0u; step < 12u; step++)
     {
         now += rt;
         tick(work_a, now, 0u);
@@ -1400,16 +1430,16 @@ void test_sol_max_rt_is_taken_from_a_discarded_advertise(void)
 void test_a_sol_max_rt_outside_its_range_is_ignored(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
-    msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+    msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     put32(msg_opt(IDEMIP_DHCP6_OPT_SOL_MAX_RT, IDEMIP_DHCP6_MAX_RT_LEN), IDEMIP_DHCP6_MAX_RT_MIN_S - 1u);
-    msg_ia_na(g_cfg_a.iaid, 0u, 0u, NULL, 0u, 0u, 0, 0u);
+    msg_ia_na(g_cfg_a.iaid, 0u, 0u, EMBED_NULL, 0u, 0u, 0, 0u);
     feed(work_a);
 
-    uint32_t now = 0u;
-    uint32_t rt = due_at(work_a, 4u * IDEMIP_DHCP6_SOL_TIMEOUT_MS, 0u) - now;
-    for (uint32_t step = 0u; step < 12u; step++)
+    embed_u32 now = 0u;
+    embed_u32 rt = due_at(work_a, 4u * IDEMIP_DHCP6_SOL_TIMEOUT_MS, 0u) - now;
+    for (embed_u32 step = 0u; step < 12u; step++)
     {
         now += rt;
         tick(work_a, now, 0u);
@@ -1427,24 +1457,24 @@ void test_a_sol_max_rt_outside_its_range_is_ignored(void)
 void test_two_advertises_that_disagree_on_sol_max_rt_leave_the_default(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
-    uint32_t low = IDEMIP_DHCP6_MAX_RT_MIN_S;
-    uint32_t high = 2u * IDEMIP_DHCP6_MAX_RT_MIN_S;
-    const uint32_t offered[3] = {low, high, low};
-    for (uint32_t i = 0u; i < 3u; i++)
+    embed_u32 low = IDEMIP_DHCP6_MAX_RT_MIN_S;
+    embed_u32 high = 2u * IDEMIP_DHCP6_MAX_RT_MIN_S;
+    const embed_u32 offered[3] = {low, high, low};
+    for (embed_u32 i = 0u; i < 3u; i++)
     {
-        msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+        msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
         msg_clientid(&g_cfg_a);
-        msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+        msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
         put32(msg_opt(IDEMIP_DHCP6_OPT_SOL_MAX_RT, IDEMIP_DHCP6_MAX_RT_LEN), offered[i]);
-        msg_ia_na(g_cfg_a.iaid, 0u, 0u, NULL, 0u, 0u, 0, 0u);
+        msg_ia_na(g_cfg_a.iaid, 0u, 0u, EMBED_NULL, 0u, 0u, 0, 0u);
         feed(work_a);
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DHCP6_SOLICITING, IDEMIP_DHCP6_IO(work_a)->state,
                                       "an Advertise with no address ended the Solicit");
     }
 
-    uint32_t now = 0u;
-    uint32_t rt = due_at(work_a, 4u * IDEMIP_DHCP6_SOL_TIMEOUT_MS, 0u) - now;
-    for (uint32_t step = 0u; step < 12u; step++)
+    embed_u32 now = 0u;
+    embed_u32 rt = due_at(work_a, 4u * IDEMIP_DHCP6_SOL_TIMEOUT_MS, 0u) - now;
+    for (embed_u32 step = 0u; step < 12u; step++)
     {
         now += rt;
         tick(work_a, now, 0u);
@@ -1458,17 +1488,17 @@ void test_two_advertises_that_disagree_on_sol_max_rt_leave_the_default(void)
 void test_an_advertise_outside_the_solicit_is_ignored(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
-    msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+    msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     msg_pref(IDEMIP_DHCP6_PREF_IMMEDIATE);
     msg_ia_na(g_cfg_a.iaid, 0u, 0u, g_lease, 100u, 200u, 0, 0u);
     feed(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_REQUESTING, IDEMIP_DHCP6_IO(work_a)->state);
 
-    msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, IDEMIP_DHCP6_IO(work_a)->xid);
+    msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, IDEMIP_DHCP6_IO(work_a)->xid);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid2, (uint16_t)sizeof g_sduid2);
+    msg_serverid(g_sduid2, (embed_u16)EMBED_SIZEOF(g_sduid2));
     msg_pref(IDEMIP_DHCP6_PREF_IMMEDIATE);
     msg_ia_na(g_cfg_a.iaid, 0u, 0u, g_lease2, 100u, 200u, 0, 0u);
     feed(work_a);
@@ -1499,9 +1529,9 @@ void test_a_reply_assigns_the_lease_from_the_ia_na(void)
 void test_an_ia_na_with_t1_past_t2_is_discarded(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
-    msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+    msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     msg_pref(IDEMIP_DHCP6_PREF_IMMEDIATE);
     msg_ia_na(g_cfg_a.iaid, 300u, 200u, g_lease, 100u, 400u, 0, 0u);
     feed(work_a);
@@ -1514,27 +1544,27 @@ void test_an_ia_na_with_t1_past_t2_is_discarded(void)
 void test_an_unusable_address_is_discarded(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
-    msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+    msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     msg_pref(IDEMIP_DHCP6_PREF_IMMEDIATE);
     msg_ia_na(g_cfg_a.iaid, 100u, 200u, g_lease, 500u, 400u, 0, 0u);
     feed(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DHCP6_IO(work_a)->status,
                                   "a preferred lifetime past the valid lifetime was accepted");
 
-    msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+    msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     msg_pref(IDEMIP_DHCP6_PREF_IMMEDIATE);
     msg_ia_na(g_cfg_a.iaid, 100u, 200u, g_lease, 0u, 0u, 0, 0u);
     feed(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DHCP6_IO(work_a)->status,
                                   "a valid lifetime of 0 was taken as a lease");
 
-    msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+    msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     msg_pref(IDEMIP_DHCP6_PREF_IMMEDIATE);
     msg_ia_na(g_cfg_a.iaid, 100u, 200u, g_lease, 400u, 500u, 0, 0u);
     feed(work_a);
@@ -1545,9 +1575,9 @@ void test_an_unusable_address_is_discarded(void)
 void test_an_ia_na_with_another_iaid_is_not_taken(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
-    msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+    msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     msg_pref(IDEMIP_DHCP6_PREF_IMMEDIATE);
     msg_ia_na(g_cfg_a.iaid ^ 0xFFFFFFFFu, 100u, 200u, g_lease, 300u, 400u, 0, 0u);
     feed(work_a);
@@ -1560,11 +1590,11 @@ void test_an_ia_na_with_another_iaid_is_not_taken(void)
 void test_a_no_addrs_avail_status_inside_the_ia_na_stops_the_lease(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
-    msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+    msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     msg_pref(IDEMIP_DHCP6_PREF_IMMEDIATE);
-    msg_ia_na(g_cfg_a.iaid, 0u, 0u, NULL, 0u, 0u, 1, (uint16_t)IDEMIP_DHCP6_STATUS_NO_ADDRS_AVAIL);
+    msg_ia_na(g_cfg_a.iaid, 0u, 0u, EMBED_NULL, 0u, 0u, 1, (embed_u16)IDEMIP_DHCP6_STATUS_NO_ADDRS_AVAIL);
     feed(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DHCP6_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_DHCP6_STATUS_NO_ADDRS_AVAIL, IDEMIP_DHCP6_IO(work_a)->status_code);
@@ -1581,8 +1611,8 @@ void test_an_option_of_the_wrong_length_is_read_as_though_it_were_absent(void)
 {
     static const struct
     {
-        uint16_t code;
-        uint16_t len;
+        embed_u16 code;
+        embed_u16 len;
         const char *why;
     } rows[] = {
         {IDEMIP_DHCP6_OPT_SOL_MAX_RT, 3u, "sec 21.24 makes SOL_MAX_RT four octets"},
@@ -1594,15 +1624,15 @@ void test_an_option_of_the_wrong_length_is_read_as_though_it_were_absent(void)
         {IDEMIP_DHCP6_OPT_IA_NA, 8u, "sec 21.4 puts an IAID and two times in front of the options"},
     };
 
-    for (size_t r = 0u; r < (sizeof rows / sizeof rows[0]); r++)
+    for (embed_word r = 0u; r < (EMBED_SIZEOF(rows) / EMBED_SIZEOF(rows[0])); r++)
     {
         Dhcp6.clear(work_a);
         arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
         build(work_a);
 
-        msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+        msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
         msg_clientid(&g_cfg_a);
-        msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+        msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
         msg_ia_na(g_cfg_a.iaid, 0u, 0u, g_lease, 100u, 200u, 0, 0u);
         (void)msg_opt(rows[r].code, rows[r].len);
         if (rows[r].code != IDEMIP_DHCP6_OPT_PREFERENCE)
@@ -1628,15 +1658,15 @@ void test_an_option_of_the_wrong_length_is_read_as_though_it_were_absent(void)
 // RFC 9915 sec 11: "Clients and servers MUST NOT restrict DUIDs to the types defined in this document"
 void test_a_server_identifier_outside_its_bounds_is_not_one(void)
 {
-    static const uint16_t lens[] = {2u, (uint16_t)(IDEMIP_DHCP6_DUID_MAX + 1u)};
+    static const embed_u16 lens[] = {2u, (embed_u16)(IDEMIP_DHCP6_DUID_MAX + 1u)};
 
-    for (size_t r = 0u; r < (sizeof lens / sizeof lens[0]); r++)
+    for (embed_word r = 0u; r < (EMBED_SIZEOF(lens) / EMBED_SIZEOF(lens[0])); r++)
     {
         Dhcp6.clear(work_a);
         arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
         build(work_a);
 
-        msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+        msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
         msg_clientid(&g_cfg_a);
         fill_bytes(msg_opt(IDEMIP_DHCP6_OPT_SERVERID, lens[r]), 0xAB, lens[r]);
         msg_ia_na(g_cfg_a.iaid, 0u, 0u, g_lease, 100u, 200u, 0, 0u);
@@ -1657,9 +1687,9 @@ void test_an_ia_na_whose_t1_is_after_its_t2_is_not_an_ia_na(void)
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
     build(work_a);
 
-    msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+    msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     msg_pref(IDEMIP_DHCP6_PREF_IMMEDIATE);
     msg_ia_na(g_cfg_a.iaid, 200u, 100u, g_lease, 300u, 400u, 0, 0u);
     feed(work_a);
@@ -1677,9 +1707,9 @@ void test_the_client_derives_whichever_of_t1_and_t2_the_server_left_at_zero(void
 {
     static const struct
     {
-        uint32_t t1;
-        uint32_t t2;
-        uint32_t preferred;
+        embed_u32 t1;
+        embed_u32 t2;
+        embed_u32 preferred;
         const char *why;
     } rows[] = {
         {0u, 0u, 1000u, "neither time was derived from the preferred lifetime"},
@@ -1690,15 +1720,15 @@ void test_the_client_derives_whichever_of_t1_and_t2_the_server_left_at_zero(void
         {0u, 900u, IDEMIP_DHCP6_INFINITY, "T1 beside a named T2 did not become infinite"},
     };
 
-    for (size_t r = 0u; r < (sizeof rows / sizeof rows[0]); r++)
+    for (embed_word r = 0u; r < (EMBED_SIZEOF(rows) / EMBED_SIZEOF(rows[0])); r++)
     {
         Dhcp6.clear(work_a);
         arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
         build(work_a);
 
-        msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+        msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
         msg_clientid(&g_cfg_a);
-        msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+        msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
         msg_pref(IDEMIP_DHCP6_PREF_IMMEDIATE);
         msg_ia_na(g_cfg_a.iaid, rows[r].t1, rows[r].t2, g_lease, rows[r].preferred, IDEMIP_DHCP6_INFINITY, 0, 0u);
         feed(work_a);
@@ -1715,18 +1745,18 @@ void test_an_ia_na_with_no_usable_address_option_offers_nothing(void)
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
     build(work_a);
 
-    msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+    msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     msg_pref(IDEMIP_DHCP6_PREF_IMMEDIATE);
     // An IA_NA whose only sub-option is an IA Address four octets short of Figure 17.
-    const uint16_t short_addr = (uint16_t)(IDEMIP_DHCP6_IAADDR_FIXED_LEN - 4u);
-    const uint16_t body = (uint16_t)(IDEMIP_DHCP6_IA_NA_FIXED_LEN + IDEMIP_DHCP6_OPT_HDR_LEN + short_addr);
-    uint8_t *ia = msg_opt(IDEMIP_DHCP6_OPT_IA_NA, body);
+    const embed_u16 short_addr = (embed_u16)(IDEMIP_DHCP6_IAADDR_FIXED_LEN - 4u);
+    const embed_u16 body = (embed_u16)(IDEMIP_DHCP6_IA_NA_FIXED_LEN + IDEMIP_DHCP6_OPT_HDR_LEN + short_addr);
+    embed_u8 *ia = msg_opt(IDEMIP_DHCP6_OPT_IA_NA, body);
     put32(ia, g_cfg_a.iaid);
     put32(ia + 4u, 0u);
     put32(ia + 8u, 0u);
-    uint8_t *sub = ia + IDEMIP_DHCP6_IA_NA_FIXED_LEN;
+    embed_u8 *sub = ia + IDEMIP_DHCP6_IA_NA_FIXED_LEN;
     put16(sub, IDEMIP_DHCP6_OPT_IAADDR);
     put16(sub + 2u, short_addr);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = sub + IDEMIP_DHCP6_OPT_HDR_LEN, .at = g_lease,
@@ -1740,9 +1770,9 @@ void test_an_ia_na_with_no_usable_address_option_offers_nothing(void)
 void test_a_reply_with_no_ia_na_assigns_nothing(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
-    msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+    msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     msg_pref(IDEMIP_DHCP6_PREF_IMMEDIATE);
     msg_ia_na(g_cfg_a.iaid, 0u, 0u, g_lease, 100u, 200u, 0, 0u);
     feed(work_a);
@@ -1750,9 +1780,9 @@ void test_a_reply_with_no_ia_na_assigns_nothing(void)
     tick(work_a, 0u, 0u);
     TEST_ASSERT_TRUE(build(work_a) > 0u);
 
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(work_a)->xid);
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(work_a)->xid);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     feed(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DHCP6_IO(work_a)->status);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DHCP6_REQUESTING, IDEMIP_DHCP6_IO(work_a)->state,
@@ -1820,7 +1850,7 @@ void test_a_bound_lease_that_reaches_its_valid_lifetime_starts_over(void)
     tick(work_a, 20000u, 0u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DHCP6_SOLICITING, IDEMIP_DHCP6_IO(work_a)->state,
                                   "a lease held past its valid lifetime did not send the client back to Solicit");
-    for (uint32_t i = 0u; i < IDEMIP_IP6_ADDR_LEN; i++)
+    for (embed_u32 i = 0u; i < IDEMIP_IP6_ADDR_LEN; i++)
     {
         TEST_ASSERT_EQUAL_HEX8(0u, IDEMIP_DHCP6_IO(work_a)->addr[i]);
     }
@@ -1834,23 +1864,23 @@ void test_the_request_names_the_server_and_the_offered_address(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
     build(work_a);
-    msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+    msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     msg_pref(IDEMIP_DHCP6_PREF_IMMEDIATE);
     msg_ia_na(g_cfg_a.iaid, 0u, 0u, g_lease, 100u, 200u, 0, 0u);
     feed(work_a);
     tick(work_a, 0u, 0u);
     // 4 header, 12 Server Identifier, 14 Client Identifier, 6 Elapsed Time, 44 IA_NA with its IA
     // Address, 10 Option Request.
-    TEST_ASSERT_EQUAL_size_t(92u, build(work_a));
+    TEST_ASSERT_EQUAL_UINT(92u, build(work_a));
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_DHCP6_REQUEST, g_out[IDEMIP_DHCP6_MSG_OFF_TYPE]);
 
-    uint16_t l = 0u;
-    const uint8_t *d = out_opt(IDEMIP_DHCP6_OPT_SERVERID, &l);
+    embed_u16 l = 0u;
+    const embed_u8 *d = out_opt(IDEMIP_DHCP6_OPT_SERVERID, &l);
     TEST_ASSERT_NOT_NULL_MESSAGE(d, "sec 18.2.2 makes the Server Identifier a MUST");
-    TEST_ASSERT_EQUAL_UINT16((uint16_t)sizeof g_sduid, l);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_sduid, d, sizeof g_sduid);
+    TEST_ASSERT_EQUAL_UINT16((embed_u16)EMBED_SIZEOF(g_sduid), l);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_sduid, d, EMBED_SIZEOF(g_sduid));
     TEST_ASSERT_NOT_NULL(out_opt(IDEMIP_DHCP6_OPT_CLIENTID, &l));
     TEST_ASSERT_NOT_NULL(out_opt(IDEMIP_DHCP6_OPT_ELAPSED_TIME, &l));
     TEST_ASSERT_NOT_NULL(out_opt(IDEMIP_DHCP6_OPT_ORO, &l));
@@ -1859,10 +1889,10 @@ void test_the_request_names_the_server_and_the_offered_address(void)
     TEST_ASSERT_NOT_NULL(d);
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_DHCP6_IA_NA_FIXED_LEN + IDEMIP_DHCP6_OPT_HDR_LEN + IDEMIP_DHCP6_IAADDR_FIXED_LEN,
                              l);
-    const uint8_t *sub = d + IDEMIP_DHCP6_IA_NA_FIXED_LEN;
+    const embed_u8 *sub = d + IDEMIP_DHCP6_IA_NA_FIXED_LEN;
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_DHCP6_OPT_IAADDR, rd16(sub));
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_DHCP6_IAADDR_FIXED_LEN, rd16(sub + 2u));
-    const uint8_t *a = sub + IDEMIP_DHCP6_OPT_HDR_LEN;
+    const embed_u8 *a = sub + IDEMIP_DHCP6_OPT_HDR_LEN;
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_lease, a, IDEMIP_IP6_ADDR_LEN);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, rd32(a + IDEMIP_IP6_ADDR_LEN),
                                      "sec 21.6 has a client send preferred-lifetime as 0");
@@ -1883,9 +1913,9 @@ void test_the_transaction_id_holds_across_retransmissions(void)
     TEST_ASSERT_EQUAL_HEX8(0xCDu, g_out[IDEMIP_DHCP6_MSG_OFF_XID + 1u]);
     TEST_ASSERT_EQUAL_HEX8(0xEFu, g_out[IDEMIP_DHCP6_MSG_OFF_XID + 2u]);
 
-    msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+    msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     msg_pref(IDEMIP_DHCP6_PREF_IMMEDIATE);
     msg_ia_na(g_cfg_a.iaid, 0u, 0u, g_lease, 100u, 200u, 0, 0u);
     feed(work_a);
@@ -1900,19 +1930,19 @@ void test_the_request_gives_up_after_req_max_rc_transmissions(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
     build(work_a);
-    msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+    msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     msg_pref(IDEMIP_DHCP6_PREF_IMMEDIATE);
     msg_ia_na(g_cfg_a.iaid, 0u, 0u, g_lease, 100u, 200u, 0, 0u);
     feed(work_a);
 
-    uint32_t now = 0u;
-    uint32_t sent = 0u;
-    for (uint32_t step = 0u; step < 40u; step++)
+    embed_u32 now = 0u;
+    embed_u32 sent = 0u;
+    for (embed_u32 step = 0u; step < 40u; step++)
     {
         tick(work_a, now, 0u);
-        if (build(work_a) > 0u && g_out[IDEMIP_DHCP6_MSG_OFF_TYPE] == (uint8_t)IDEMIP_DHCP6_REQUEST)
+        if (build(work_a) > 0u && g_out[IDEMIP_DHCP6_MSG_OFF_TYPE] == (embed_u8)IDEMIP_DHCP6_REQUEST)
         {
             sent++;
         }
@@ -1937,23 +1967,23 @@ void test_an_obsolete_use_multicast_reply_sends_nothing_at_once(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
     build(work_a);
-    msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+    msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     msg_pref(IDEMIP_DHCP6_PREF_IMMEDIATE);
     msg_ia_na(g_cfg_a.iaid, 0u, 0u, g_lease, 100u, 200u, 0, 0u);
     feed(work_a);
     tick(work_a, 0u, 0u);
     build(work_a);
-    TEST_ASSERT_EQUAL_size_t(0u, build(work_a));
+    TEST_ASSERT_EQUAL_UINT(0u, build(work_a));
 
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(work_a)->xid);
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(work_a)->xid);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     msg_status(5u);
     feed(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_REQUESTING, IDEMIP_DHCP6_IO(work_a)->state);
-    TEST_ASSERT_EQUAL_size_t_MESSAGE(0u, build(work_a), "an obsolete status code sent a message");
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, build(work_a), "an obsolete status code sent a message");
     tick(work_a, 2u * IDEMIP_DHCP6_REQ_TIMEOUT_MS, 0u);
     TEST_ASSERT_TRUE(build(work_a) > 0u);
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_DHCP6_REQUEST, g_out[IDEMIP_DHCP6_MSG_OFF_TYPE]);
@@ -1971,11 +2001,11 @@ void test_an_obsolete_use_multicast_reply_sends_nothing_at_once(void)
 // the time during which it retransmits the message"
 void test_a_server_that_refuses_each_request_does_not_get_a_message_storm(void)
 {
-    const uint32_t span_ms = 60000u;
-    uint32_t sent = 0u;
-    uint32_t refused = 0u;
+    const embed_u32 span_ms = 60000u;
+    embed_u32 sent = 0u;
+    embed_u32 refused = 0u;
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
-    for (uint32_t now = 0u; now < span_ms; now += 10u)
+    for (embed_u32 now = 0u; now < span_ms; now += 10u)
     {
         tick(work_a, now, 0u);
         if (build(work_a) == 0u)
@@ -1984,11 +2014,11 @@ void test_a_server_that_refuses_each_request_does_not_get_a_message_storm(void)
             continue;
         }
         sent++;
-        const embed_bool solicit = (g_out[IDEMIP_DHCP6_MSG_OFF_TYPE] == (uint8_t)IDEMIP_DHCP6_SOLICIT);
-        msg_begin(solicit ? (uint8_t)IDEMIP_DHCP6_ADVERTISE : (uint8_t)IDEMIP_DHCP6_REPLY,
+        const embed_bool solicit = (g_out[IDEMIP_DHCP6_MSG_OFF_TYPE] == (embed_u8)IDEMIP_DHCP6_SOLICIT);
+        msg_begin(solicit ? (embed_u8)IDEMIP_DHCP6_ADVERTISE : (embed_u8)IDEMIP_DHCP6_REPLY,
                   IDEMIP_DHCP6_IO(work_a)->xid);
         msg_clientid(&g_cfg_a);
-        msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+        msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
         if (solicit)
         {
             msg_pref(IDEMIP_DHCP6_PREF_IMMEDIATE);
@@ -1996,7 +2026,7 @@ void test_a_server_that_refuses_each_request_does_not_get_a_message_storm(void)
         }
         else
         {
-            msg_status((uint16_t)IDEMIP_DHCP6_STATUS_NOT_ON_LINK);
+            msg_status((embed_u16)IDEMIP_DHCP6_STATUS_NOT_ON_LINK);
         }
         feed(work_a);
     }
@@ -2010,9 +2040,9 @@ void test_a_server_that_refuses_each_request_does_not_get_a_message_storm(void)
 // The limit is on the interface and not on the exchange, so a stop and a start do not fill the bucket.
 void test_a_restart_does_not_fill_the_bucket_of_the_rate_limit(void)
 {
-    uint32_t sent = 0u;
+    embed_u32 sent = 0u;
     bind_ok(work_a, &g_cfg_a);
-    for (uint32_t round = 0u; round < (IDEMIP_DHCP6_RATE_BUCKET + 5u); round++)
+    for (embed_u32 round = 0u; round < (IDEMIP_DHCP6_RATE_BUCKET + 5u); round++)
     {
         IDEMIP_DHCP6_IO(work_a)->start_args = (Dhcp6StartArgs){.xid = 0x00ABCDEFu};
         Dhcp6.start(work_a);
@@ -2028,9 +2058,9 @@ void test_a_message_to_a_multicast_address_is_discarded(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
     build(work_a);
-    msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+    msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     msg_pref(IDEMIP_DHCP6_PREF_IMMEDIATE);
     msg_ia_na(g_cfg_a.iaid, 0u, 0u, g_lease, 100u, 200u, 0, 0u);
     IDEMIP_DHCP6_IO(work_a)->input_args.multicast = EMBED_TRUE;
@@ -2057,10 +2087,10 @@ void test_a_reply_that_revokes_an_option_is_not_a_confirm_reply(void)
     Dhcp6.confirm(work_a);
     tick(work_a, 0u, 0u);
     build(work_a);
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, io->xid);
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, io->xid);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
-    msg_status((uint16_t)IDEMIP_DHCP6_STATUS_SUCCESS);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
+    msg_status((embed_u16)IDEMIP_DHCP6_STATUS_SUCCESS);
     feed(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_BOUND, io->state);
     TEST_ASSERT_FALSE_MESSAGE(io->configured, "a Confirm Reply revoked the configuration");
@@ -2069,9 +2099,9 @@ void test_a_reply_that_revokes_an_option_is_not_a_confirm_reply(void)
     tick(work_a, 100000u, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_RENEWING, io->state);
     build(work_a);
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, io->xid);
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, io->xid);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     msg_ia_na(g_cfg_a.iaid, 100u, 200u, g_lease, 300u, 400u, 0, 0u);
     feed(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_BOUND, io->state);
@@ -2086,22 +2116,22 @@ void test_not_on_link_restarts_the_discovery_process(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
     build(work_a);
-    msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+    msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     msg_pref(IDEMIP_DHCP6_PREF_IMMEDIATE);
     msg_ia_na(g_cfg_a.iaid, 0u, 0u, g_lease, 100u, 200u, 0, 0u);
     feed(work_a);
     tick(work_a, 0u, 0u);
     build(work_a);
 
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(work_a)->xid);
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(work_a)->xid);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
-    msg_status((uint16_t)IDEMIP_DHCP6_STATUS_NOT_ON_LINK);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
+    msg_status((embed_u16)IDEMIP_DHCP6_STATUS_NOT_ON_LINK);
     feed(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_SOLICITING, IDEMIP_DHCP6_IO(work_a)->state);
-    for (uint32_t i = 0u; i < IDEMIP_IP6_ADDR_LEN; i++)
+    for (embed_u32 i = 0u; i < IDEMIP_IP6_ADDR_LEN; i++)
     {
         TEST_ASSERT_EQUAL_HEX8(0u, IDEMIP_DHCP6_IO(work_a)->addr[i]);
     }
@@ -2114,18 +2144,18 @@ void test_a_rapid_commit_reply_binds_straight_from_soliciting(void)
     arm_start(work_a, &g_cfg_rc, 0x00ABCDEFu);
     build(work_a);
 
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, 0x00ABCDEFu);
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, 0x00ABCDEFu);
     msg_clientid(&g_cfg_rc);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     msg_ia_na(g_cfg_rc.iaid, 100u, 200u, g_lease, 300u, 400u, 0, 0u);
     feed(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DHCP6_IO(work_a)->status,
                                   "a Reply without a Rapid Commit option was accepted");
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_SOLICITING, IDEMIP_DHCP6_IO(work_a)->state);
 
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, 0x00ABCDEFu);
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, 0x00ABCDEFu);
     msg_clientid(&g_cfg_rc);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     (void)msg_opt(IDEMIP_DHCP6_OPT_RAPID_COMMIT, 0u);
     msg_ia_na(g_cfg_rc.iaid, 100u, 200u, g_lease, 300u, 400u, 0, 0u);
     feed(work_a);
@@ -2138,9 +2168,9 @@ void test_a_rapid_commit_reply_binds_straight_from_soliciting(void)
 void test_a_client_without_rapid_commit_discards_the_reply(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, 0x00ABCDEFu);
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, 0x00ABCDEFu);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     (void)msg_opt(IDEMIP_DHCP6_OPT_RAPID_COMMIT, 0u);
     msg_ia_na(g_cfg_a.iaid, 100u, 200u, g_lease, 300u, 400u, 0, 0u);
     feed(work_a);
@@ -2153,15 +2183,15 @@ void test_a_client_without_rapid_commit_discards_the_reply(void)
 void test_a_rapid_commit_reply_with_no_lease_binds_nothing(void)
 {
     arm_start(work_a, &g_cfg_rc, 0x00ABCDEFu);
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, 0x00ABCDEFu);
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, 0x00ABCDEFu);
     msg_clientid(&g_cfg_rc);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     (void)msg_opt(IDEMIP_DHCP6_OPT_RAPID_COMMIT, 0u);
     feed(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DHCP6_IO(work_a)->status);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DHCP6_SOLICITING, IDEMIP_DHCP6_IO(work_a)->state,
                                   "a Rapid Commit Reply with no IA_NA bound the client to nothing");
-    for (uint32_t i = 0u; i < IDEMIP_IP6_ADDR_LEN; i++)
+    for (embed_u32 i = 0u; i < IDEMIP_IP6_ADDR_LEN; i++)
     {
         TEST_ASSERT_EQUAL_HEX8(0u, IDEMIP_DHCP6_IO(work_a)->addr[i]);
     }
@@ -2183,9 +2213,9 @@ void test_t1_starts_the_renew_and_t2_the_rebind(void)
     tick(work_a, 10000u, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_RENEWING, IDEMIP_DHCP6_IO(work_a)->state);
     tick(work_a, 10000u, 0u);
-    TEST_ASSERT_EQUAL_size_t(92u, build(work_a));
+    TEST_ASSERT_EQUAL_UINT(92u, build(work_a));
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_DHCP6_RENEW, g_out[IDEMIP_DHCP6_MSG_OFF_TYPE]);
-    uint16_t l = 0u;
+    embed_u16 l = 0u;
     TEST_ASSERT_NOT_NULL_MESSAGE(out_opt(IDEMIP_DHCP6_OPT_SERVERID, &l),
                                  "sec 18.2.4 makes the Server Identifier a MUST in a Renew");
 
@@ -2211,10 +2241,10 @@ void test_a_no_binding_reply_to_a_renew_sends_a_request(void)
     tick(work_a, 10000u, 0u);
     build(work_a);
 
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(work_a)->xid);
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(work_a)->xid);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
-    msg_ia_na(g_cfg_a.iaid, 0u, 0u, NULL, 0u, 0u, 1, (uint16_t)IDEMIP_DHCP6_STATUS_NO_BINDING);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
+    msg_ia_na(g_cfg_a.iaid, 0u, 0u, EMBED_NULL, 0u, 0u, 1, (embed_u16)IDEMIP_DHCP6_STATUS_NO_BINDING);
     feed(work_a);
 
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DHCP6_REQUESTING, IDEMIP_DHCP6_IO(work_a)->state,
@@ -2236,10 +2266,10 @@ void test_a_no_binding_reply_to_a_rebind_sends_a_request(void)
     tick(work_a, 20000u, 0u);
     build(work_a);
 
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(work_a)->xid);
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(work_a)->xid);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid2, (uint16_t)sizeof g_sduid2);
-    msg_ia_na(g_cfg_a.iaid, 0u, 0u, NULL, 0u, 0u, 1, (uint16_t)IDEMIP_DHCP6_STATUS_NO_BINDING);
+    msg_serverid(g_sduid2, (embed_u16)EMBED_SIZEOF(g_sduid2));
+    msg_ia_na(g_cfg_a.iaid, 0u, 0u, EMBED_NULL, 0u, 0u, 1, (embed_u16)IDEMIP_DHCP6_STATUS_NO_BINDING);
     feed(work_a);
 
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DHCP6_REQUESTING, IDEMIP_DHCP6_IO(work_a)->state,
@@ -2247,11 +2277,11 @@ void test_a_no_binding_reply_to_a_rebind_sends_a_request(void)
     tick(work_a, 20000u, 0u);
     TEST_ASSERT_TRUE(build(work_a) > 0u);
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_DHCP6_REQUEST, g_out[IDEMIP_DHCP6_MSG_OFF_TYPE]);
-    uint16_t l = 0u;
-    const uint8_t *d = out_opt(IDEMIP_DHCP6_OPT_SERVERID, &l);
+    embed_u16 l = 0u;
+    const embed_u8 *d = out_opt(IDEMIP_DHCP6_OPT_SERVERID, &l);
     TEST_ASSERT_NOT_NULL(d);
-    TEST_ASSERT_EQUAL_UINT16(sizeof g_sduid2, l);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY_MESSAGE(g_sduid2, d, sizeof g_sduid2,
+    TEST_ASSERT_EQUAL_UINT16(EMBED_SIZEOF(g_sduid2), l);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY_MESSAGE(g_sduid2, d, EMBED_SIZEOF(g_sduid2),
                                          "the Request named a server other than the one that answered");
 }
 
@@ -2265,7 +2295,7 @@ void test_the_rebind_ends_when_the_valid_lifetime_expires(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_REBINDING, IDEMIP_DHCP6_IO(work_a)->state);
     tick(work_a, 400000u, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_SOLICITING, IDEMIP_DHCP6_IO(work_a)->state);
-    for (uint32_t i = 0u; i < IDEMIP_IP6_ADDR_LEN; i++)
+    for (embed_u32 i = 0u; i < IDEMIP_IP6_ADDR_LEN; i++)
     {
         TEST_ASSERT_EQUAL_HEX8(0u, IDEMIP_DHCP6_IO(work_a)->addr[i]);
     }
@@ -2278,9 +2308,9 @@ void test_a_reply_to_the_renew_extends_the_lease(void)
     tick(work_a, 10000u, 0u);
     tick(work_a, 10000u, 0u);
     build(work_a);
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(work_a)->xid);
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(work_a)->xid);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     msg_ia_na(g_cfg_a.iaid, 500u, 800u, g_lease, 900u, 1000u, 0, 0u);
     feed(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_BOUND, IDEMIP_DHCP6_IO(work_a)->state);
@@ -2297,12 +2327,12 @@ void test_a_reply_to_the_renew_extends_the_lease(void)
 void test_the_renew_retransmits_under_ren_max_rt(void)
 {
     to_bound(work_a, &g_cfg_a, 10u, 100000u, 200000u, 300000u);
-    uint32_t now = 10000u;
+    embed_u32 now = 10000u;
     tick(work_a, now, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_RENEWING, IDEMIP_DHCP6_IO(work_a)->state);
     tick(work_a, now, 0u);
-    uint32_t rt = due_at_from(work_a, now, now + (4u * IDEMIP_DHCP6_REN_TIMEOUT_MS), 0u) - now;
-    for (uint32_t step = 0u; step < 12u; step++)
+    embed_u32 rt = due_at_from(work_a, now, now + (4u * IDEMIP_DHCP6_REN_TIMEOUT_MS), 0u) - now;
+    for (embed_u32 step = 0u; step < 12u; step++)
     {
         TEST_ASSERT_TRUE_MESSAGE(rt <= IDEMIP_DHCP6_REN_MAX_RT_MS + rand_bound(IDEMIP_DHCP6_REN_MAX_RT_MS),
                                  "the Renew RT climbed past REN_MAX_RT");
@@ -2322,13 +2352,13 @@ void test_the_renew_retransmits_under_ren_max_rt(void)
 void test_the_rebind_retransmits_under_reb_max_rt(void)
 {
     to_bound(work_a, &g_cfg_a, 10u, 20u, 200000u, 300000u);
-    uint32_t now = 20000u;
+    embed_u32 now = 20000u;
     tick(work_a, 10000u, 0u);
     tick(work_a, now, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_REBINDING, IDEMIP_DHCP6_IO(work_a)->state);
     tick(work_a, now, 0u);
-    uint32_t rt = due_at_from(work_a, now, now + (4u * IDEMIP_DHCP6_REB_TIMEOUT_MS), 0u) - now;
-    for (uint32_t step = 0u; step < 12u; step++)
+    embed_u32 rt = due_at_from(work_a, now, now + (4u * IDEMIP_DHCP6_REB_TIMEOUT_MS), 0u) - now;
+    for (embed_u32 step = 0u; step < 12u; step++)
     {
         TEST_ASSERT_TRUE_MESSAGE(rt <= IDEMIP_DHCP6_REB_MAX_RT_MS + rand_bound(IDEMIP_DHCP6_REB_MAX_RT_MS),
                                  "the Rebind RT climbed past REB_MAX_RT");
@@ -2353,7 +2383,7 @@ void test_a_rebind_reply_that_names_no_server_is_refused(void)
     tick(work_a, 20000u, 0u);
     build(work_a);
 
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(work_a)->xid);
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(work_a)->xid);
     msg_clientid(&g_cfg_a);
     msg_serverid(g_sduid2, 2u);
     msg_ia_na(g_cfg_a.iaid, 500u, 800u, g_lease2, 900u, 1000u, 0, 0u);
@@ -2384,14 +2414,14 @@ void test_the_confirm_zeroes_its_times_and_ends_at_cnf_max_rd(void)
     TEST_ASSERT_TRUE(build(work_a) > 0u);
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_DHCP6_CONFIRM, g_out[IDEMIP_DHCP6_MSG_OFF_TYPE]);
 
-    uint16_t l = 0u;
+    embed_u16 l = 0u;
     TEST_ASSERT_NULL_MESSAGE(out_opt(IDEMIP_DHCP6_OPT_SERVERID, &l),
                              "sec 16.5 has a server discard a Confirm that includes a Server Identifier");
-    const uint8_t *d = out_opt(IDEMIP_DHCP6_OPT_IA_NA, &l);
+    const embed_u8 *d = out_opt(IDEMIP_DHCP6_OPT_IA_NA, &l);
     TEST_ASSERT_NOT_NULL(d);
     TEST_ASSERT_EQUAL_UINT32(0u, rd32(d + 4u));
     TEST_ASSERT_EQUAL_UINT32(0u, rd32(d + 8u));
-    const uint8_t *a = d + IDEMIP_DHCP6_IA_NA_FIXED_LEN + IDEMIP_DHCP6_OPT_HDR_LEN;
+    const embed_u8 *a = d + IDEMIP_DHCP6_IA_NA_FIXED_LEN + IDEMIP_DHCP6_OPT_HDR_LEN;
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_lease, a, IDEMIP_IP6_ADDR_LEN);
     TEST_ASSERT_EQUAL_UINT32(0u, rd32(a + IDEMIP_IP6_ADDR_LEN));
     TEST_ASSERT_EQUAL_UINT32(0u, rd32(a + IDEMIP_IP6_ADDR_LEN + 4u));
@@ -2410,10 +2440,10 @@ void test_a_not_on_link_confirm_reply_restarts_discovery(void)
     Dhcp6.confirm(work_a);
     tick(work_a, 0u, 0u);
     build(work_a);
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(work_a)->xid);
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(work_a)->xid);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
-    msg_status((uint16_t)IDEMIP_DHCP6_STATUS_NOT_ON_LINK);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
+    msg_status((embed_u16)IDEMIP_DHCP6_STATUS_NOT_ON_LINK);
     feed(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_SOLICITING, IDEMIP_DHCP6_IO(work_a)->state);
 }
@@ -2429,22 +2459,22 @@ void test_the_release_names_the_server_and_the_lease(void)
     tick(work_a, 0u, 0u);
     TEST_ASSERT_TRUE(build(work_a) > 0u);
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_DHCP6_RELEASE, g_out[IDEMIP_DHCP6_MSG_OFF_TYPE]);
-    uint16_t l = 0u;
+    embed_u16 l = 0u;
     TEST_ASSERT_NOT_NULL(out_opt(IDEMIP_DHCP6_OPT_SERVERID, &l));
     TEST_ASSERT_NOT_NULL(out_opt(IDEMIP_DHCP6_OPT_ELAPSED_TIME, &l));
-    const uint8_t *d = out_opt(IDEMIP_DHCP6_OPT_IA_NA, &l);
+    const embed_u8 *d = out_opt(IDEMIP_DHCP6_OPT_IA_NA, &l);
     TEST_ASSERT_NOT_NULL(d);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_lease, d + IDEMIP_DHCP6_IA_NA_FIXED_LEN + IDEMIP_DHCP6_OPT_HDR_LEN,
                                  IDEMIP_IP6_ADDR_LEN);
 
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(work_a)->xid);
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(work_a)->xid);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
-    msg_status((uint16_t)IDEMIP_DHCP6_STATUS_NO_BINDING);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
+    msg_status((embed_u16)IDEMIP_DHCP6_STATUS_NO_BINDING);
     feed(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DHCP6_IDLE, IDEMIP_DHCP6_IO(work_a)->state,
                                   "sec 18.2.10.2 completes the Release whatever the status code");
-    for (uint32_t i = 0u; i < IDEMIP_IP6_ADDR_LEN; i++)
+    for (embed_u32 i = 0u; i < IDEMIP_IP6_ADDR_LEN; i++)
     {
         TEST_ASSERT_EQUAL_HEX8(0u, IDEMIP_DHCP6_IO(work_a)->addr[i]);
     }
@@ -2459,9 +2489,9 @@ void test_release_and_decline_stop_at_their_retry_counts(void)
 {
     to_bound(work_a, &g_cfg_a, 100u, 200u, 300u, 400u);
     Dhcp6.release(work_a);
-    uint32_t now = 0u;
-    uint32_t sent = 0u;
-    for (uint32_t step = 0u; step < 20u; step++)
+    embed_u32 now = 0u;
+    embed_u32 sent = 0u;
+    for (embed_u32 step = 0u; step < 20u; step++)
     {
         tick(work_a, now, 0u);
         if (build(work_a) > 0u)
@@ -2481,7 +2511,7 @@ void test_release_and_decline_stop_at_their_retry_counts(void)
     Dhcp6.decline(work_b);
     now = 0u;
     sent = 0u;
-    for (uint32_t step = 0u; step < 20u; step++)
+    for (embed_u32 step = 0u; step < 20u; step++)
     {
         tick(work_b, now, 0u);
         if (build(work_b) > 0u)
@@ -2527,9 +2557,9 @@ void test_a_confirm_reply_without_not_on_link_keeps_the_lease(void)
     Dhcp6.confirm(work_a);
     tick(work_a, 0u, 0u);
     TEST_ASSERT_TRUE(build(work_a) > 0u);
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(work_a)->xid);
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(work_a)->xid);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     feed(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP6_IO(work_a)->status);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DHCP6_BOUND, IDEMIP_DHCP6_IO(work_a)->state,
@@ -2548,8 +2578,8 @@ void test_the_first_confirm_waits_out_its_random_delay(void)
     tick(work_a, 0u, 0xFFFFFFFFu);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_DHCP6_IO(work_a)->status,
                                   "sec 18.2.3 sent the first Confirm with no delay at all");
-    TEST_ASSERT_EQUAL_size_t(0u, build(work_a));
-    uint32_t d = due_at(work_a, 4u * IDEMIP_DHCP6_CNF_MAX_DELAY_MS, 0u);
+    TEST_ASSERT_EQUAL_UINT(0u, build(work_a));
+    embed_u32 d = due_at(work_a, 4u * IDEMIP_DHCP6_CNF_MAX_DELAY_MS, 0u);
     TEST_ASSERT_TRUE_MESSAGE(d > 0u && d <= IDEMIP_DHCP6_CNF_MAX_DELAY_MS,
                              "the first Confirm went out past CNF_MAX_DELAY");
     tick(work_a, d, 0u);
@@ -2569,25 +2599,25 @@ void test_a_reply_to_the_decline_completes_it(void)
     TEST_ASSERT_TRUE(build(work_a) > 0u);
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_DHCP6_DECLINE, g_out[IDEMIP_DHCP6_MSG_OFF_TYPE]);
 
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(work_a)->xid);
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(work_a)->xid);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
-    msg_status((uint16_t)IDEMIP_DHCP6_STATUS_NO_BINDING);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
+    msg_status((embed_u16)IDEMIP_DHCP6_STATUS_NO_BINDING);
     feed(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DHCP6_IDLE, IDEMIP_DHCP6_IO(work_a)->state,
                                   "sec 18.2.10.2 completes the Decline whatever the status code");
-    for (uint32_t i = 0u; i < IDEMIP_IP6_ADDR_LEN; i++)
+    for (embed_u32 i = 0u; i < IDEMIP_IP6_ADDR_LEN; i++)
     {
         TEST_ASSERT_EQUAL_HEX8(0u, IDEMIP_DHCP6_IO(work_a)->addr[i]);
     }
 }
 
 // How many options of @p code the built message has, at the top level.
-static unsigned out_count(uint16_t code)
+static unsigned out_count(embed_u16 code)
 {
     unsigned count = 0u;
-    for (size_t at = IDEMIP_DHCP6_MSG_OFF_OPTIONS; at + IDEMIP_DHCP6_OPT_HDR_LEN <= g_out_len;
-         at += (size_t)IDEMIP_DHCP6_OPT_HDR_LEN + rd16(g_out + at + 2u))
+    for (embed_word at = IDEMIP_DHCP6_MSG_OFF_OPTIONS; at + IDEMIP_DHCP6_OPT_HDR_LEN <= g_out_len;
+         at = (embed_word)(at + ((embed_word)IDEMIP_DHCP6_OPT_HDR_LEN + rd16(g_out + at + 2u))))
     {
         count += (rd16(g_out + at) == code) ? 1u : 0u;
     }
@@ -2659,7 +2689,7 @@ void test_each_message_has_the_options_of_its_exchange(void)
 {
     static const struct
     {
-        uint8_t type;
+        embed_u8 type;
         embed_bool server;
         embed_bool request;
         embed_bool leased;
@@ -2674,19 +2704,19 @@ void test_each_message_has_the_options_of_its_exchange(void)
         {IDEMIP_DHCP6_INFORMATION_REQUEST, EMBED_FALSE, EMBED_TRUE, EMBED_FALSE},
     };
     // RFC 9915 sec 21.7 has these codes in no Option Request option.
-    static const uint16_t never[] = {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 11u, 12u, 13u, 14u, 18u, 19u, 20u, 25u, 26u};
-    for (size_t i = 0u; i < sizeof each / sizeof each[0]; i++)
+    static const embed_u16 never[] = {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 11u, 12u, 13u, 14u, 18u, 19u, 20u, 25u, 26u};
+    for (embed_word i = 0u; i < EMBED_SIZEOF(each) / EMBED_SIZEOF(each[0]); i++)
     {
         const embed_bool info = (embed_bool)(each[i].type == IDEMIP_DHCP6_INFORMATION_REQUEST);
         const IdemIpDhcp6Cfg *const cfg = info ? &g_cfg_b : &g_cfg_a;
-        uint32_t now = 0u;
+        embed_u32 now = 0u;
         Dhcp6.clear(work_a);
         if (each[i].type == IDEMIP_DHCP6_REQUEST)
         {
             arm_start(work_a, cfg, 0x00ABCDEFu);
-            msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+            msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
             msg_clientid(cfg);
-            msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+            msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
             msg_pref(IDEMIP_DHCP6_PREF_IMMEDIATE);
             msg_ia_na(cfg->iaid, 0u, 0u, g_lease, 100u, 200u, 0, 0u);
             feed(work_a);
@@ -2721,12 +2751,12 @@ void test_each_message_has_the_options_of_its_exchange(void)
         {
             tick(work_a, now, 0u);
         }
-        TEST_ASSERT_GREATER_THAN_size_t(0u, build(work_a));
+        TEST_ASSERT_GREATER_THAN_UINT(0u, build(work_a));
         TEST_ASSERT_EQUAL_HEX8(each[i].type, g_out[IDEMIP_DHCP6_MSG_OFF_TYPE]);
 
-        uint16_t len = 0u;
+        embed_u16 len = 0u;
         TEST_ASSERT_EQUAL_UINT(1u, out_count(IDEMIP_DHCP6_OPT_CLIENTID));
-        const uint8_t *data = out_opt(IDEMIP_DHCP6_OPT_CLIENTID, &len);
+        const embed_u8 *data = out_opt(IDEMIP_DHCP6_OPT_CLIENTID, &len);
         TEST_ASSERT_EQUAL_UINT16(cfg->duid_len, len);
         TEST_ASSERT_EQUAL_HEX8_ARRAY(cfg->duid, data, cfg->duid_len);
         TEST_ASSERT_EQUAL_UINT(1u, out_count(IDEMIP_DHCP6_OPT_ELAPSED_TIME));
@@ -2737,18 +2767,18 @@ void test_each_message_has_the_options_of_its_exchange(void)
         if (each[i].server)
         {
             data = out_opt(IDEMIP_DHCP6_OPT_SERVERID, &len);
-            TEST_ASSERT_EQUAL_UINT16((uint16_t)sizeof g_sduid, len);
-            TEST_ASSERT_EQUAL_HEX8_ARRAY(g_sduid, data, sizeof g_sduid);
+            TEST_ASSERT_EQUAL_UINT16((embed_u16)EMBED_SIZEOF(g_sduid), len);
+            TEST_ASSERT_EQUAL_HEX8_ARRAY(g_sduid, data, EMBED_SIZEOF(g_sduid));
         }
 
         TEST_ASSERT_EQUAL_UINT(each[i].request ? 1u : 0u, out_count(IDEMIP_DHCP6_OPT_ORO));
-        const uint8_t *const asked = out_opt(IDEMIP_DHCP6_OPT_ORO, &len);
+        const embed_u8 *const asked = out_opt(IDEMIP_DHCP6_OPT_ORO, &len);
         unsigned solicit_time = 0u;
         unsigned info_time = 0u;
-        for (uint16_t at = 0u; asked != NULL && at < len; at = (uint16_t)(at + 2u))
+        for (embed_u16 at = 0u; asked != EMBED_NULL && at < len; at = (embed_u16)(at + 2u))
         {
-            const uint16_t code = rd16(asked + at);
-            for (size_t j = 0u; j < sizeof never / sizeof never[0]; j++)
+            const embed_u16 code = rd16(asked + at);
+            for (embed_word j = 0u; j < EMBED_SIZEOF(never) / EMBED_SIZEOF(never[0]); j++)
             {
                 TEST_ASSERT_NOT_EQUAL_UINT16(never[j], code);
             }
@@ -2761,14 +2791,14 @@ void test_each_message_has_the_options_of_its_exchange(void)
         TEST_ASSERT_EQUAL_UINT(info ? 0u : 1u, out_count(IDEMIP_DHCP6_OPT_IA_NA));
         TEST_ASSERT_EQUAL_UINT(0u, out_count(IDEMIP_DHCP6_OPT_IA_TA));
         data = out_opt(IDEMIP_DHCP6_OPT_IA_NA, &len);
-        if (data != NULL)
+        if (data != EMBED_NULL)
         {
             TEST_ASSERT_EQUAL_UINT32(0u, rd32(data + 4u));
             TEST_ASSERT_EQUAL_UINT32(0u, rd32(data + 8u));
         }
         if (each[i].leased)
         {
-            const uint8_t *const address = data + IDEMIP_DHCP6_IA_NA_FIXED_LEN + IDEMIP_DHCP6_OPT_HDR_LEN;
+            const embed_u8 *const address = data + IDEMIP_DHCP6_IA_NA_FIXED_LEN + IDEMIP_DHCP6_OPT_HDR_LEN;
             TEST_ASSERT_EQUAL_HEX8_ARRAY(g_lease, address, IDEMIP_IP6_ADDR_LEN);
             TEST_ASSERT_EQUAL_UINT32(0u, rd32(address + IDEMIP_IP6_ADDR_LEN));
             TEST_ASSERT_EQUAL_UINT32(0u, rd32(address + IDEMIP_IP6_ADDR_LEN + 4u));
@@ -2783,11 +2813,11 @@ void test_the_confirm_retransmits_up_to_cnf_max_rt(void)
 {
     to_bound(work_a, &g_cfg_a, 100u, 200u, 300u, 400u);
     Dhcp6.confirm(work_a);
-    uint32_t now = 0u;
+    embed_u32 now = 0u;
     tick(work_a, now, 0u);
-    uint32_t rt = due_at_from(work_a, now, now + (4u * IDEMIP_DHCP6_CNF_TIMEOUT_MS), 0u) - now;
-    uint32_t peak = 0u;
-    for (uint32_t step = 0u; step < 3u; step++)
+    embed_u32 rt = due_at_from(work_a, now, now + (4u * IDEMIP_DHCP6_CNF_TIMEOUT_MS), 0u) - now;
+    embed_u32 peak = 0u;
+    for (embed_u32 step = 0u; step < 3u; step++)
     {
         TEST_ASSERT_TRUE_MESSAGE(rt <= IDEMIP_DHCP6_CNF_MAX_RT_MS + rand_bound(IDEMIP_DHCP6_CNF_MAX_RT_MS),
                                  "the Confirm RT climbed past CNF_MAX_RT");
@@ -2813,10 +2843,10 @@ void test_the_dns_servers_option_is_read_out_of_the_message(void)
 {
     arm_start(work_b, &g_cfg_b, 0x00112233u);
     build(work_b);
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, 0x00112233u);
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, 0x00112233u);
     msg_clientid(&g_cfg_b);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
-    uint8_t *dns = msg_opt(IDEMIP_DHCP6_OPT_DNS_SERVERS, 2u * IDEMIP_IP6_ADDR_LEN);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
+    embed_u8 *dns = msg_opt(IDEMIP_DHCP6_OPT_DNS_SERVERS, 2u * IDEMIP_IP6_ADDR_LEN);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = dns, .at = g_lease, .size = IDEMIP_IP6_ADDR_LEN);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = dns + IDEMIP_IP6_ADDR_LEN, .at = g_lease2, .size = IDEMIP_IP6_ADDR_LEN);
     feed(work_b);
@@ -2834,43 +2864,43 @@ void test_the_dns_servers_option_is_read_out_of_the_message(void)
 // [RFC3646]."
 void test_the_search_list_is_read_out_of_the_message(void)
 {
-    static const uint8_t two[] = {3u, 'l', 'a', 'n', 0u, 1u, 'a', 1u, 'b', 0u};
-    static const uint8_t cut[] = {3u, 'l', 'a', 'n'};
-    static const uint8_t root[] = {3u, 'l', 'a', 'n', 0u, 0u};
-    static const uint8_t pointer[] = {0xC0u, 0x04u, 0u};
+    static const embed_u8 two[] = {3u, 'l', 'a', 'n', 0u, 1u, 'a', 1u, 'b', 0u};
+    static const embed_u8 cut[] = {3u, 'l', 'a', 'n'};
+    static const embed_u8 root[] = {3u, 'l', 'a', 'n', 0u, 0u};
+    static const embed_u8 pointer[] = {0xC0u, 0x04u, 0u};
     const struct
     {
-        const uint8_t *names;
-        uint16_t len;
+        const embed_u8 *names;
+        embed_u16 len;
         embed_bool ok;
-    } list[] = {{two, sizeof two, EMBED_TRUE},          {two, 5u, EMBED_TRUE},
-                {cut, sizeof cut, EMBED_FALSE},         {root, sizeof root, EMBED_FALSE},
-                {pointer, sizeof pointer, EMBED_FALSE}, {two, 0u, EMBED_FALSE}};
-    for (size_t i = 0u; i < sizeof list / sizeof list[0]; i++)
+    } list[] = {{two, EMBED_SIZEOF(two), EMBED_TRUE},          {two, 5u, EMBED_TRUE},
+                {cut, EMBED_SIZEOF(cut), EMBED_FALSE},         {root, EMBED_SIZEOF(root), EMBED_FALSE},
+                {pointer, EMBED_SIZEOF(pointer), EMBED_FALSE}, {two, 0u, EMBED_FALSE}};
+    for (embed_word i = 0u; i < EMBED_SIZEOF(list) / EMBED_SIZEOF(list[0]); i++)
     {
         arm_start(work_b, &g_cfg_b, 0x00112233u);
         build(work_b);
-        msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, 0x00112233u);
+        msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, 0x00112233u);
         msg_clientid(&g_cfg_b);
-        msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
-        uint8_t *const at = msg_opt(IDEMIP_DHCP6_OPT_DOMAIN_LIST, list[i].len);
+        msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
+        embed_u8 *const at = msg_opt(IDEMIP_DHCP6_OPT_DOMAIN_LIST, list[i].len);
         EMBED_CALL(memor.cpy, MemoriaCfg, .dst = at, .src = list[i].names, .bytes = list[i].len);
         feed(work_b);
         const Dhcp6Io *const io = IDEMIP_DHCP6_IO(work_b);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
         TEST_ASSERT_EQUAL_UINT16(list[i].ok ? list[i].len : 0u, io->search_len);
-        TEST_ASSERT_EQUAL_PTR(list[i].ok ? at : NULL, io->search);
+        TEST_ASSERT_EQUAL_PTR(list[i].ok ? at : EMBED_NULL, io->search);
     }
     // The next message has none.
     arm_start(work_b, &g_cfg_b, 0x00112233u);
     build(work_b);
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, 0x00112233u);
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, 0x00112233u);
     msg_clientid(&g_cfg_b);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
-    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = msg_opt(IDEMIP_DHCP6_OPT_DOMAIN_LIST, sizeof two), .src = two,
-               .bytes = sizeof two);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = msg_opt(IDEMIP_DHCP6_OPT_DOMAIN_LIST, EMBED_SIZEOF(two)), .src = two,
+               .bytes = EMBED_SIZEOF(two));
     feed(work_b);
-    TEST_ASSERT_EQUAL_UINT16(sizeof two, IDEMIP_DHCP6_IO(work_b)->search_len);
+    TEST_ASSERT_EQUAL_UINT16(EMBED_SIZEOF(two), IDEMIP_DHCP6_IO(work_b)->search_len);
     feed(work_b);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DHCP6_IO(work_b)->status);
     TEST_ASSERT_NULL(IDEMIP_DHCP6_IO(work_b)->search);
@@ -2881,9 +2911,9 @@ void test_the_search_list_is_read_out_of_the_message(void)
 void test_a_dns_servers_option_of_a_ragged_length_is_ignored(void)
 {
     arm_start(work_b, &g_cfg_b, 0x00112233u);
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, 0x00112233u);
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, 0x00112233u);
     msg_clientid(&g_cfg_b);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     EMBED_CALL(proxim.read, ProximusCfg, .dst = msg_opt(IDEMIP_DHCP6_OPT_DNS_SERVERS, IDEMIP_IP6_ADDR_LEN - 1u),
                .at = g_lease, .size = IDEMIP_IP6_ADDR_LEN - 1u);
     feed(work_b);
@@ -2894,31 +2924,31 @@ void test_a_dns_servers_option_of_a_ragged_length_is_ignored(void)
 
 // --- RFC 5908, the NTP server option ------------------------------------------
 
-static const uint8_t g_ntp_mc[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x05, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01, 0x01};
-static const uint8_t g_ntp_name[] = {4u, 't', 'i', 'm', 'e', 7u, 'e', 'x', 'a', 'm', 'p', 'l', 'e', 0u};
+static const embed_u8 g_ntp_mc[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x05, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01, 0x01};
+static const embed_u8 g_ntp_name[] = {4u, 't', 'i', 'm', 'e', 7u, 'e', 'x', 'a', 'm', 'p', 'l', 'e', 0u};
 
 // One OPTION_NTP_SERVER whose suboptions are @p subs, @p len octets of them.
-static void msg_ntp(const uint8_t *subs, uint16_t len)
+static void msg_ntp(const embed_u8 *subs, embed_u16 len)
 {
     EMBED_CALL(proxim.read, ProximusCfg, .dst = msg_opt(IDEMIP_DHCP6_OPT_NTP_SERVER, len), .at = subs, .size = len);
 }
 
 // One suboption at @p out: the sec 21.1 header, then @p len octets of @p data. Returns the octets written.
-static uint16_t ntp_sub(uint8_t *out, uint16_t code, const uint8_t *data, uint16_t len)
+static embed_u16 ntp_sub(embed_u8 *out, embed_u16 code, const embed_u8 *data, embed_u16 len)
 {
     put16(out, code);
     put16(out + 2u, len);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = out + IDEMIP_DHCP6_OPT_HDR_LEN, .at = data, .size = len);
-    return (uint16_t)(IDEMIP_DHCP6_OPT_HDR_LEN + len);
+    return (embed_u16)(IDEMIP_DHCP6_OPT_HDR_LEN + len);
 }
 
 // The Reply to the stateless client's Information-request, with what the case put after the two
 // identifiers.
 static void info_reply_begin(void)
 {
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, 0x00112233u);
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, 0x00112233u);
     msg_clientid(&g_cfg_b);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
 }
 
 // RFC 5908 sec 4: "This option can appear multiple times in a DHCPv6 message. Each instance of this
@@ -2927,13 +2957,13 @@ static void info_reply_begin(void)
 // octets.
 void test_each_ntp_server_option_gives_one_time_source(void)
 {
-    uint8_t sub[64];
+    embed_u8 sub[64];
     arm_start(work_b, &g_cfg_b, 0x00112233u);
     build(work_b);
     info_reply_begin();
     msg_ntp(sub, ntp_sub(sub, IDEMIP_DHCP6_NTP_SRV_ADDR, g_lease, IDEMIP_IP6_ADDR_LEN));
     msg_ntp(sub, ntp_sub(sub, IDEMIP_DHCP6_NTP_MC_ADDR, g_ntp_mc, IDEMIP_IP6_ADDR_LEN));
-    msg_ntp(sub, ntp_sub(sub, IDEMIP_DHCP6_NTP_SRV_FQDN, g_ntp_name, (uint16_t)sizeof g_ntp_name));
+    msg_ntp(sub, ntp_sub(sub, IDEMIP_DHCP6_NTP_SRV_FQDN, g_ntp_name, (embed_u16)EMBED_SIZEOF(g_ntp_name)));
     feed(work_b);
 
     const Dhcp6Io *io = IDEMIP_DHCP6_IO(work_b);
@@ -2945,9 +2975,9 @@ void test_each_ntp_server_option_gives_one_time_source(void)
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP6_NTP_MC_ADDR, io->ntp[1].kind);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_ntp_mc, io->ntp[1].at, IDEMIP_IP6_ADDR_LEN);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP6_NTP_SRV_FQDN, io->ntp[2].kind);
-    TEST_ASSERT_EQUAL_UINT16(sizeof g_ntp_name, io->ntp[2].len);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_ntp_name, io->ntp[2].at, sizeof g_ntp_name);
-    TEST_ASSERT_TRUE_MESSAGE(io->ntp[2].at > g_msg && io->ntp[2].at < (g_msg + sizeof g_msg),
+    TEST_ASSERT_EQUAL_UINT16(EMBED_SIZEOF(g_ntp_name), io->ntp[2].len);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_ntp_name, io->ntp[2].at, EMBED_SIZEOF(g_ntp_name));
+    TEST_ASSERT_TRUE_MESSAGE(io->ntp[2].at > g_msg && io->ntp[2].at < (g_msg + EMBED_SIZEOF(g_msg)),
                              "the time source was copied out of the caller's octets");
 }
 
@@ -2957,15 +2987,15 @@ void test_each_ntp_server_option_gives_one_time_source(void)
 // multicast group. A name has at least one octet and at most the 255 of RFC 1035 sec 3.1.
 void test_an_ntp_server_option_without_exactly_one_valid_source_is_ignored(void)
 {
-    uint8_t sub[64];
-    uint16_t n = 0u;
+    embed_u8 sub[64];
+    embed_u16 n = 0u;
     arm_start(work_b, &g_cfg_b, 0x00112233u);
     build(work_b);
     info_reply_begin();
 
     // Two sources in one instance.
     n = ntp_sub(sub, IDEMIP_DHCP6_NTP_SRV_ADDR, g_lease, IDEMIP_IP6_ADDR_LEN);
-    n = (uint16_t)(n + ntp_sub(sub + n, IDEMIP_DHCP6_NTP_SRV_ADDR, g_lease2, IDEMIP_IP6_ADDR_LEN));
+    n = (embed_u16)(n + ntp_sub(sub + n, IDEMIP_DHCP6_NTP_SRV_ADDR, g_lease2, IDEMIP_IP6_ADDR_LEN));
     msg_ntp(sub, n);
     // No source: only a suboption code RFC 5908 does not define.
     msg_ntp(sub, ntp_sub(sub, 9u, g_lease, IDEMIP_IP6_ADDR_LEN));
@@ -2982,7 +3012,7 @@ void test_an_ntp_server_option_without_exactly_one_valid_source_is_ignored(void)
     msg_ntp(sub, IDEMIP_DHCP6_OPT_HDR_LEN + IDEMIP_IP6_ADDR_LEN);
     // A valid source beside an unknown suboption, which is the one source the Reply gives.
     n = ntp_sub(sub, 9u, g_lease2, 2u);
-    n = (uint16_t)(n + ntp_sub(sub + n, IDEMIP_DHCP6_NTP_SRV_ADDR, g_lease2, IDEMIP_IP6_ADDR_LEN));
+    n = (embed_u16)(n + ntp_sub(sub + n, IDEMIP_DHCP6_NTP_SRV_ADDR, g_lease2, IDEMIP_IP6_ADDR_LEN));
     msg_ntp(sub, n);
     feed(work_b);
 
@@ -2999,8 +3029,8 @@ void test_an_ntp_server_name_that_is_malformed_is_ignored(void)
 {
     static const struct
     {
-        uint8_t octet[8];
-        uint8_t len;
+        embed_u8 octet[8];
+        embed_u8 len;
         embed_bool good;
     } name[] = {
         {{3u, 'n', 't', 'p', 0u}, 5u, EMBED_TRUE},
@@ -3014,9 +3044,9 @@ void test_an_ntp_server_name_that_is_malformed_is_ignored(void)
         {{1u, 'a', 0u, 1u, 'b', 0u}, 6u, EMBED_FALSE},
         {{0u}, 1u, EMBED_FALSE},
     };
-    for (size_t i = 0u; i < sizeof name / sizeof name[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(name) / EMBED_SIZEOF(name[0]); i++)
     {
-        uint8_t subs[16];
+        embed_u8 subs[16];
         Dhcp6.clear(work_b);
         arm_start(work_b, &g_cfg_b, 0x00112233u);
         build(work_b);
@@ -3032,8 +3062,8 @@ void test_an_ntp_server_name_that_is_malformed_is_ignored(void)
 // of exactly 255 octets gives one.
 void test_an_ntp_server_name_past_255_octets_is_ignored(void)
 {
-    static uint8_t long_name[IDEMIP_DHCP6_NTP_FQDN_MAX + 1u];
-    static uint8_t sub[IDEMIP_DHCP6_OPT_HDR_LEN + IDEMIP_DHCP6_NTP_FQDN_MAX + 1u];
+    static embed_u8 long_name[IDEMIP_DHCP6_NTP_FQDN_MAX + 1u];
+    static embed_u8 sub[IDEMIP_DHCP6_OPT_HDR_LEN + IDEMIP_DHCP6_NTP_FQDN_MAX + 1u];
     // Three labels of 63 octets, then one of 62 octets, and the root: 256 octets.
     long_name[0] = 63u;
     long_name[64] = 63u;
@@ -3042,7 +3072,7 @@ void test_an_ntp_server_name_past_255_octets_is_ignored(void)
     arm_start(work_b, &g_cfg_b, 0x00112233u);
     build(work_b);
     info_reply_begin();
-    msg_ntp(sub, ntp_sub(sub, IDEMIP_DHCP6_NTP_SRV_FQDN, long_name, (uint16_t)sizeof long_name));
+    msg_ntp(sub, ntp_sub(sub, IDEMIP_DHCP6_NTP_SRV_FQDN, long_name, (embed_u16)EMBED_SIZEOF(long_name)));
     feed(work_b);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP6_IO(work_b)->status);
     TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_DHCP6_IO(work_b)->ntp_count);
@@ -3061,13 +3091,13 @@ void test_an_ntp_server_name_past_255_octets_is_ignored(void)
 // IDEMIP_DHCP6_NTP_MAX bounds the sources one Reply reports, and the first ones are the ones kept.
 void test_the_ntp_sources_stop_at_their_bound(void)
 {
-    uint8_t sub[32];
+    embed_u8 sub[32];
     arm_start(work_b, &g_cfg_b, 0x00112233u);
     build(work_b);
     info_reply_begin();
-    for (uint8_t i = 0u; i <= IDEMIP_DHCP6_NTP_MAX; i++)
+    for (embed_u8 i = 0u; i <= IDEMIP_DHCP6_NTP_MAX; i++)
     {
-        uint8_t addr[IDEMIP_IP6_ADDR_LEN];
+        embed_u8 addr[IDEMIP_IP6_ADDR_LEN];
         EMBED_CALL(proxim.read, ProximusCfg, .dst = addr, .at = g_lease, .size = IDEMIP_IP6_ADDR_LEN);
         addr[IDEMIP_IP6_ADDR_LEN - 1u] = i;
         msg_ntp(sub, ntp_sub(sub, IDEMIP_DHCP6_NTP_SRV_ADDR, addr, IDEMIP_IP6_ADDR_LEN));
@@ -3075,7 +3105,7 @@ void test_the_ntp_sources_stop_at_their_bound(void)
     feed(work_b);
     const Dhcp6Io *io = IDEMIP_DHCP6_IO(work_b);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP6_NTP_MAX, io->ntp_count);
-    for (uint8_t i = 0u; i < IDEMIP_DHCP6_NTP_MAX; i++)
+    for (embed_u8 i = 0u; i < IDEMIP_DHCP6_NTP_MAX; i++)
     {
         TEST_ASSERT_EQUAL_HEX8(i, io->ntp[i].at[IDEMIP_IP6_ADDR_LEN - 1u]);
     }
@@ -3085,20 +3115,20 @@ void test_the_ntp_sources_stop_at_their_bound(void)
 // assigns its lease gives them. The next message that does not carry them drops them.
 void test_the_reply_that_binds_a_lease_gives_its_configuration(void)
 {
-    uint8_t sub[32];
+    embed_u8 sub[32];
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
     build(work_a);
-    msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+    msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     msg_pref(IDEMIP_DHCP6_PREF_IMMEDIATE);
     msg_ia_na(g_cfg_a.iaid, 0u, 0u, g_lease, 100u, 200u, 0, 0u);
     feed(work_a);
     tick(work_a, 0u, 0u);
     build(work_a);
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(work_a)->xid);
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(work_a)->xid);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     msg_ia_na(g_cfg_a.iaid, 50u, 80u, g_lease, 100u, 200u, 0, 0u);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = msg_opt(IDEMIP_DHCP6_OPT_DNS_SERVERS, IDEMIP_IP6_ADDR_LEN),
                .at = g_lease2, .size = IDEMIP_IP6_ADDR_LEN);
@@ -3130,9 +3160,9 @@ void test_the_information_refresh_time_schedules_the_next_request(void)
 {
     arm_start(work_b, &g_cfg_b, 0x00112233u);
     build(work_b);
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, 0x00112233u);
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, 0x00112233u);
     msg_clientid(&g_cfg_b);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     feed(work_b);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_BOUND, IDEMIP_DHCP6_IO(work_b)->state);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(IDEMIP_DHCP6_IRT_DEFAULT_S, IDEMIP_DHCP6_IO(work_b)->t1_s,
@@ -3141,9 +3171,9 @@ void test_the_information_refresh_time_schedules_the_next_request(void)
     Dhcp6.clear(work_b);
     arm_start(work_b, &g_cfg_b, 0x00112233u);
     build(work_b);
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, 0x00112233u);
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, 0x00112233u);
     msg_clientid(&g_cfg_b);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     put32(msg_opt(IDEMIP_DHCP6_OPT_INFO_REFRESH, IDEMIP_DHCP6_INFO_REFRESH_LEN), 100u);
     feed(work_b);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(IDEMIP_DHCP6_IRT_MINIMUM_S, IDEMIP_DHCP6_IO(work_b)->t1_s,
@@ -3166,16 +3196,16 @@ void test_the_information_refresh_time_schedules_the_next_request(void)
 void test_inf_max_rt_is_taken_only_inside_its_range(void)
 {
     arm_start(work_b, &g_cfg_b, 0x00112233u);
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, 0x00112233u);
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, 0x00112233u);
     msg_clientid(&g_cfg_b);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     put32(msg_opt(IDEMIP_DHCP6_OPT_INF_MAX_RT, IDEMIP_DHCP6_MAX_RT_LEN), IDEMIP_DHCP6_MAX_RT_MAX_S + 1u);
-    msg_status((uint16_t)IDEMIP_DHCP6_STATUS_UNSPEC_FAIL);
+    msg_status((embed_u16)IDEMIP_DHCP6_STATUS_UNSPEC_FAIL);
     feed(work_b);
 
-    uint32_t now = 0u;
-    uint32_t rt = due_at(work_b, 4u * IDEMIP_DHCP6_INF_TIMEOUT_MS, 0u) - now;
-    for (uint32_t step = 0u; step < 14u; step++)
+    embed_u32 now = 0u;
+    embed_u32 rt = due_at(work_b, 4u * IDEMIP_DHCP6_INF_TIMEOUT_MS, 0u) - now;
+    for (embed_u32 step = 0u; step < 14u; step++)
     {
         now += rt;
         tick(work_b, now, 0u);
@@ -3187,16 +3217,16 @@ void test_inf_max_rt_is_taken_only_inside_its_range(void)
                              "RT settled under the sec 7.6 INF_MAX_RT default");
 
     // The least value of the range is taken, and the next interval is no longer than it.
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, 0x00112233u);
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, 0x00112233u);
     msg_clientid(&g_cfg_b);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     put32(msg_opt(IDEMIP_DHCP6_OPT_INF_MAX_RT, IDEMIP_DHCP6_MAX_RT_LEN), IDEMIP_DHCP6_MAX_RT_MIN_S);
-    msg_status((uint16_t)IDEMIP_DHCP6_STATUS_UNSPEC_FAIL);
+    msg_status((embed_u16)IDEMIP_DHCP6_STATUS_UNSPEC_FAIL);
     feed(work_b);
     now += rt;
     tick(work_b, now, 0u);
     rt = due_at_from(work_b, now, now + (4u * IDEMIP_DHCP6_INF_MAX_RT_MS), 0u) - now;
-    const uint32_t least = IDEMIP_DHCP6_MAX_RT_MIN_S * 1000u;
+    const embed_u32 least = IDEMIP_DHCP6_MAX_RT_MIN_S * 1000u;
     TEST_ASSERT_TRUE_MESSAGE(rt <= least + rand_bound(least), "an INF_MAX_RT inside its range was not taken");
 }
 
@@ -3205,23 +3235,23 @@ void test_inf_max_rt_is_taken_only_inside_its_range(void)
 // RFC 9915 sec 11: "Clients and servers MUST NOT restrict DUIDs to the types defined in this document"
 void test_a_server_identifier_of_another_type_is_taken(void)
 {
-    static const uint8_t other[5] = {0x7Au, 0xBCu, 0x01u, 0x02u, 0x03u};
-    uint16_t len = 0u;
+    static const embed_u8 other[5] = {0x7Au, 0xBCu, 0x01u, 0x02u, 0x03u};
+    embed_u16 len = 0u;
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
     build(work_a);
-    msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+    msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
     msg_clientid(&g_cfg_a);
-    msg_serverid(other, (uint16_t)sizeof other);
+    msg_serverid(other, (embed_u16)EMBED_SIZEOF(other));
     msg_pref(IDEMIP_DHCP6_PREF_IMMEDIATE);
     msg_ia_na(g_cfg_a.iaid, 0u, 0u, g_lease, 100u, 200u, 0, 0u);
     feed(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_REQUESTING, IDEMIP_DHCP6_IO(work_a)->state);
     tick(work_a, 0u, 0u);
     build(work_a);
-    const uint8_t *const named = out_opt(IDEMIP_DHCP6_OPT_SERVERID, &len);
+    const embed_u8 *const named = out_opt(IDEMIP_DHCP6_OPT_SERVERID, &len);
     TEST_ASSERT_NOT_NULL(named);
-    TEST_ASSERT_EQUAL_UINT16(sizeof other, len);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(other, named, sizeof other);
+    TEST_ASSERT_EQUAL_UINT16(EMBED_SIZEOF(other), len);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(other, named, EMBED_SIZEOF(other));
 }
 
 // RFC 9915 sec 18.2.10 has the option read in a Reply that says that the server failed.
@@ -3229,18 +3259,18 @@ void test_a_server_identifier_of_another_type_is_taken(void)
 // RFC 9915 sec 18.2.10: "even if the message contains a Status Code option indicating a failure."
 void test_a_reply_that_fails_gives_its_max_rt(void)
 {
-    const uint32_t least_ms = IDEMIP_DHCP6_MAX_RT_MIN_S * 1000u;
+    const embed_u32 least_ms = IDEMIP_DHCP6_MAX_RT_MIN_S * 1000u;
     arm_start(work_b, &g_cfg_b, 0x00112233u);
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, 0x00112233u);
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, 0x00112233u);
     msg_clientid(&g_cfg_b);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     put32(msg_opt(IDEMIP_DHCP6_OPT_INF_MAX_RT, IDEMIP_DHCP6_MAX_RT_LEN), IDEMIP_DHCP6_MAX_RT_MIN_S);
-    msg_status((uint16_t)IDEMIP_DHCP6_STATUS_UNSPEC_FAIL);
+    msg_status((embed_u16)IDEMIP_DHCP6_STATUS_UNSPEC_FAIL);
     feed(work_b);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_INFO_REQUESTING, IDEMIP_DHCP6_IO(work_b)->state);
-    uint32_t now = 0u;
-    uint32_t rt = due_at(work_b, 4u * IDEMIP_DHCP6_INF_TIMEOUT_MS, 0u);
-    for (uint32_t step = 0u; step < 14u; step++)
+    embed_u32 now = 0u;
+    embed_u32 rt = due_at(work_b, 4u * IDEMIP_DHCP6_INF_TIMEOUT_MS, 0u);
+    for (embed_u32 step = 0u; step < 14u; step++)
     {
         now += rt;
         tick(work_b, now, 0u);
@@ -3261,21 +3291,21 @@ void test_the_first_information_request_waits_for_a_random_time(void)
     bind_ok(work_b, &g_cfg_b);
     IDEMIP_DHCP6_IO(work_b)->start_args = (Dhcp6StartArgs){.xid = 1u, .rand = 0xFFFFFFFFu};
     Dhcp6.start(work_b);
-    uint32_t due = due_at(work_b, 4u * IDEMIP_DHCP6_INF_MAX_DELAY_MS, 0u);
+    embed_u32 due = due_at(work_b, 4u * IDEMIP_DHCP6_INF_MAX_DELAY_MS, 0u);
     TEST_ASSERT_GREATER_THAN_UINT32(0u, due);
     TEST_ASSERT_LESS_OR_EQUAL_UINT32(IDEMIP_DHCP6_INF_MAX_DELAY_MS, due);
     tick(work_b, due, 0u);
-    TEST_ASSERT_GREATER_THAN_size_t(0u, build(work_b));
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, 1u);
+    TEST_ASSERT_GREATER_THAN_UINT(0u, build(work_b));
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, 1u);
     msg_clientid(&g_cfg_b);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     feed(work_b);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_BOUND, IDEMIP_DHCP6_IO(work_b)->state);
-    const uint32_t again = due + (IDEMIP_DHCP6_IRT_DEFAULT_S * 1000u);
+    const embed_u32 again = due + (IDEMIP_DHCP6_IRT_DEFAULT_S * 1000u);
     tick(work_b, again, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_INFO_REQUESTING, IDEMIP_DHCP6_IO(work_b)->state);
     tick(work_b, again, 0xFFFFFFFFu);
-    TEST_ASSERT_EQUAL_size_t(0u, build(work_b));
+    TEST_ASSERT_EQUAL_UINT(0u, build(work_b));
     due = due_at_from(work_b, again, again + (4u * IDEMIP_DHCP6_INF_MAX_DELAY_MS), 0u) - again;
     TEST_ASSERT_GREATER_THAN_UINT32(0u, due);
     TEST_ASSERT_LESS_OR_EQUAL_UINT32(IDEMIP_DHCP6_INF_MAX_DELAY_MS, due);
@@ -3289,14 +3319,14 @@ void test_the_first_information_request_waits_for_a_random_time(void)
 // processing should continue as usual."
 void test_an_option_that_comes_twice_is_not_put_together(void)
 {
-    static const uint16_t obsolete = 12u;
+    static const embed_u16 obsolete = 12u;
     arm_start(work_b, &g_cfg_b, 0x00112233u);
     build(work_b);
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, 0x00112233u);
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, 0x00112233u);
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = msg_opt(obsolete, IDEMIP_IP6_ADDR_LEN), .src = g_src,
                .bytes = IDEMIP_IP6_ADDR_LEN);
     msg_clientid(&g_cfg_b);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = msg_opt(IDEMIP_DHCP6_OPT_DNS_SERVERS, IDEMIP_IP6_ADDR_LEN), .src = g_lease,
                .bytes = IDEMIP_IP6_ADDR_LEN);
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = msg_opt(IDEMIP_DHCP6_OPT_DNS_SERVERS, IDEMIP_IP6_ADDR_LEN),
@@ -3313,9 +3343,9 @@ void test_an_infinite_information_refresh_time_never_asks_again(void)
 {
     arm_start(work_b, &g_cfg_b, 0x00112233u);
     build(work_b);
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, 0x00112233u);
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, 0x00112233u);
     msg_clientid(&g_cfg_b);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     put32(msg_opt(IDEMIP_DHCP6_OPT_INFO_REFRESH, IDEMIP_DHCP6_INFO_REFRESH_LEN), IDEMIP_DHCP6_INFINITY);
     feed(work_b);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_BOUND, IDEMIP_DHCP6_IO(work_b)->state);
@@ -3342,9 +3372,9 @@ void test_two_clients_run_independent_exchanges(void)
     build(work_b);
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_DHCP6_INFORMATION_REQUEST, g_out[IDEMIP_DHCP6_MSG_OFF_TYPE]);
 
-    msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+    msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     msg_pref(IDEMIP_DHCP6_PREF_IMMEDIATE);
     msg_ia_na(g_cfg_a.iaid, 0u, 0u, g_lease, 100u, 200u, 0, 0u);
     feed(work_a);
@@ -3362,11 +3392,11 @@ void test_stop_ends_the_exchange_and_drops_the_lease(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP6_IO(work_a)->status);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_IDLE, IDEMIP_DHCP6_IO(work_a)->state);
     TEST_ASSERT_EQUAL_UINT32(0u, IDEMIP_DHCP6_IO(work_a)->valid_s);
-    for (uint32_t i = 0u; i < IDEMIP_IP6_ADDR_LEN; i++)
+    for (embed_u32 i = 0u; i < IDEMIP_IP6_ADDR_LEN; i++)
     {
         TEST_ASSERT_EQUAL_HEX8(0u, IDEMIP_DHCP6_IO(work_a)->addr[i]);
     }
-    TEST_ASSERT_EQUAL_size_t(0u, build(work_a));
+    TEST_ASSERT_EQUAL_UINT(0u, build(work_a));
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_DHCP6_IO(work_a)->status);
     tick(work_a, 1000000u, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_DHCP6_IO(work_a)->status);
@@ -3392,20 +3422,20 @@ void test_start_refuses_a_running_client(void)
 void test_a_short_or_absent_message_is_refused(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
-    msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+    msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
     IDEMIP_DHCP6_IO(work_a)->input_args.msg = g_msg;
     IDEMIP_DHCP6_IO(work_a)->input_args.src = g_src;
     IDEMIP_DHCP6_IO(work_a)->input_args.len = IDEMIP_DHCP6_FIXED_LEN - 1u;
     Dhcp6.input(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DHCP6_IO(work_a)->status);
 
-    IDEMIP_DHCP6_IO(work_a)->input_args.msg = NULL;
+    IDEMIP_DHCP6_IO(work_a)->input_args.msg = EMBED_NULL;
     IDEMIP_DHCP6_IO(work_a)->input_args.len = 64u;
     Dhcp6.input(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DHCP6_IO(work_a)->status);
 
     IDEMIP_DHCP6_IO(work_a)->input_args.msg = g_msg;
-    IDEMIP_DHCP6_IO(work_a)->input_args.src = NULL;
+    IDEMIP_DHCP6_IO(work_a)->input_args.src = EMBED_NULL;
     Dhcp6.input(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DHCP6_IO(work_a)->status);
 }
@@ -3420,9 +3450,9 @@ void test_a_reply_outside_an_exchange_answers_nothing(void)
 {
     // Before a start, with the client idle.
     bind_ok(work_a, &g_cfg_a);
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, 0x00ABCDEFu);
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, 0x00ABCDEFu);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     msg_ia_na(g_cfg_a.iaid, 10u, 20u, g_lease, 300u, 400u, 0, 0u);
     feed(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DHCP6_IO(work_a)->status,
@@ -3431,10 +3461,10 @@ void test_a_reply_outside_an_exchange_answers_nothing(void)
 
     // And once the lease is in hand, with the exchange that got it finished.
     to_bound(work_b, &g_cfg_a, 10u, 20u, 300u, 400u);
-    const uint32_t held = IDEMIP_DHCP6_IO(work_b)->xid;
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, held);
+    const embed_u32 held = IDEMIP_DHCP6_IO(work_b)->xid;
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, held);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid2, (uint16_t)sizeof g_sduid2);
+    msg_serverid(g_sduid2, (embed_u16)EMBED_SIZEOF(g_sduid2));
     msg_ia_na(g_cfg_a.iaid, 1u, 2u, g_lease2, 3u, 4u, 0, 0u);
     feed(work_b);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DHCP6_IO(work_b)->status,
@@ -3454,9 +3484,9 @@ void test_an_advertise_under_the_top_preference_waits_for_the_first_retransmissi
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
     build(work_a);
 
-    msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+    msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     msg_pref(10u);
     msg_ia_na(g_cfg_a.iaid, 0u, 0u, g_lease, 100u, 200u, 0, 0u);
     feed(work_a);
@@ -3467,16 +3497,16 @@ void test_an_advertise_under_the_top_preference_waits_for_the_first_retransmissi
     arm(work_b, WORK_B_BYTES);
     arm_start(work_b, &g_cfg_a, 0x00ABCDEFu);
     build(work_b);
-    const uint32_t due = due_at_from(work_b, 0u, 4u * IDEMIP_DHCP6_SOL_MAX_RT_MS, 0u);
+    const embed_u32 due = due_at_from(work_b, 0u, 4u * IDEMIP_DHCP6_SOL_MAX_RT_MS, 0u);
     tick(work_b, due, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP6_IO(work_b)->status);
     build(work_b);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_SOLICITING, IDEMIP_DHCP6_IO(work_b)->state);
 
     // The same Advertise, arriving now, ends the retransmissions where it did not end the first RT.
-    msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+    msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     msg_pref(10u);
     msg_ia_na(g_cfg_a.iaid, 0u, 0u, g_lease, 100u, 200u, 0, 0u);
     feed(work_b);
@@ -3494,11 +3524,11 @@ void test_an_identifier_this_client_cannot_hold_or_does_not_own_is_refused(void)
     build(work_a);
 
     // A Reply with Rapid Commit, whose Server Identifier is one octet past the bound.
-    static uint8_t huge[IDEMIP_DHCP6_DUID_MAX + 1u];
-    fill_bytes(huge, 0xAB, sizeof huge);
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, 0x00ABCDEFu);
+    static embed_u8 huge[IDEMIP_DHCP6_DUID_MAX + 1u];
+    fill_bytes(huge, 0xAB, EMBED_SIZEOF(huge));
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, 0x00ABCDEFu);
     msg_clientid(&g_cfg_rc);
-    msg_serverid(huge, (uint16_t)sizeof huge);
+    msg_serverid(huge, (embed_u16)EMBED_SIZEOF(huge));
     (void)msg_opt(IDEMIP_DHCP6_OPT_RAPID_COMMIT, 0u);
     msg_ia_na(g_cfg_rc.iaid, 10u, 20u, g_lease, 300u, 400u, 0, 0u);
     feed(work_a);
@@ -3506,9 +3536,9 @@ void test_an_identifier_this_client_cannot_hold_or_does_not_own_is_refused(void)
                                   "a server identifier too long to record was recorded");
 
     // The same exchange, with a Client Identifier of another length: not this client's DUID.
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, 0x00ABCDEFu);
-    (void)msg_opt(IDEMIP_DHCP6_OPT_CLIENTID, (uint16_t)(g_cfg_rc.duid_len + 1u));
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, 0x00ABCDEFu);
+    (void)msg_opt(IDEMIP_DHCP6_OPT_CLIENTID, (embed_u16)(g_cfg_rc.duid_len + 1u));
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     (void)msg_opt(IDEMIP_DHCP6_OPT_RAPID_COMMIT, 0u);
     msg_ia_na(g_cfg_rc.iaid, 10u, 20u, g_lease, 300u, 400u, 0, 0u);
     feed(work_a);
@@ -3523,22 +3553,22 @@ void test_an_identifier_this_client_cannot_hold_or_does_not_own_is_refused(void)
 void test_two_advertises_agreeing_on_sol_max_rt_take_the_value_they_agreed_on(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
-    const uint32_t agreed = 2u * IDEMIP_DHCP6_MAX_RT_MIN_S;
-    for (uint32_t i = 0u; i < 2u; i++)
+    const embed_u32 agreed = 2u * IDEMIP_DHCP6_MAX_RT_MIN_S;
+    for (embed_u32 i = 0u; i < 2u; i++)
     {
-        msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+        msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
         msg_clientid(&g_cfg_a);
-        msg_serverid((i == 0u) ? g_sduid : g_sduid2, (uint16_t)sizeof g_sduid);
+        msg_serverid((i == 0u) ? g_sduid : g_sduid2, (embed_u16)EMBED_SIZEOF(g_sduid));
         put32(msg_opt(IDEMIP_DHCP6_OPT_SOL_MAX_RT, IDEMIP_DHCP6_MAX_RT_LEN), agreed);
-        msg_ia_na(g_cfg_a.iaid, 0u, 0u, NULL, 0u, 0u, 0, 0u);
+        msg_ia_na(g_cfg_a.iaid, 0u, 0u, EMBED_NULL, 0u, 0u, 0, 0u);
         feed(work_a);
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DHCP6_SOLICITING, IDEMIP_DHCP6_IO(work_a)->state,
                                       "an Advertise with no address ended the Solicit");
     }
 
-    uint32_t now = 0u;
-    uint32_t rt = due_at(work_a, 4u * IDEMIP_DHCP6_SOL_TIMEOUT_MS, 0u) - now;
-    for (uint32_t step = 0u; step < 12u; step++)
+    embed_u32 now = 0u;
+    embed_u32 rt = due_at(work_a, 4u * IDEMIP_DHCP6_SOL_TIMEOUT_MS, 0u) - now;
+    for (embed_u32 step = 0u; step < 12u; step++)
     {
         now += rt;
         tick(work_a, now, 0u);
@@ -3567,7 +3597,7 @@ void test_the_first_solicit_interval_is_past_the_initial_timeout_on_any_draw(voi
     IDEMIP_DHCP6_IO(work_b)->start_args.rand = 0u;
     Dhcp6.start(work_b);
     tick(work_b, 0u, 0xFFFFFFFFu);
-    const uint32_t drawn = due_at_from(work_b, 0u, 4u * IDEMIP_DHCP6_SOL_TIMEOUT_MS, 0u);
+    const embed_u32 drawn = due_at_from(work_b, 0u, 4u * IDEMIP_DHCP6_SOL_TIMEOUT_MS, 0u);
     TEST_ASSERT_TRUE_MESSAGE(drawn > IDEMIP_DHCP6_SOL_TIMEOUT_MS + 1u, "the draw took nothing at all");
     TEST_ASSERT_TRUE_MESSAGE(drawn <= IDEMIP_DHCP6_SOL_TIMEOUT_MS + rand_bound(IDEMIP_DHCP6_SOL_TIMEOUT_MS),
                              "the interval left sec 15's tenth");
@@ -3580,7 +3610,7 @@ void test_the_first_solicit_interval_is_past_the_initial_timeout_on_any_draw(voi
 void test_the_transmission_count_holds_at_the_top_of_its_width(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
-    uint32_t now = 0u;
+    embed_u32 now = 0u;
     for (unsigned k = 0; k < 300u; k++)
     {
         now = due_at_from(work_a, now, now + (2u * IDEMIP_DHCP6_SOL_MAX_RT_MS), 0u);
@@ -3591,7 +3621,7 @@ void test_the_transmission_count_holds_at_the_top_of_its_width(void)
     // Still soliciting, and still owed one message rather than a first message all over again.
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_SOLICITING, IDEMIP_DHCP6_IO(work_a)->state);
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_DHCP6_SOLICIT, g_out[IDEMIP_DHCP6_MSG_OFF_TYPE]);
-    const uint32_t due = due_at_from(work_a, now, now + (2u * IDEMIP_DHCP6_SOL_MAX_RT_MS), 0u);
+    const embed_u32 due = due_at_from(work_a, now, now + (2u * IDEMIP_DHCP6_SOL_MAX_RT_MS), 0u);
     TEST_ASSERT_TRUE_MESSAGE(due - now > (IDEMIP_DHCP6_SOL_MAX_RT_MS >> 1),
                              "the interval fell back to the start of the backoff");
 }
@@ -3627,18 +3657,18 @@ void test_a_no_binding_reply_that_is_not_a_renew_or_a_rebind_sends_no_request(vo
     tick(work_a, 20000u, 0u);
     tick(work_a, 20000u, 0u);
     build(work_a);
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(work_a)->xid);
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(work_a)->xid);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
-    msg_ia_na(g_cfg_a.iaid, 0u, 0u, NULL, 0u, 0u, 1, (uint16_t)IDEMIP_DHCP6_STATUS_NO_BINDING);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
+    msg_ia_na(g_cfg_a.iaid, 0u, 0u, EMBED_NULL, 0u, 0u, 1, (embed_u16)IDEMIP_DHCP6_STATUS_NO_BINDING);
     feed(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_REQUESTING, IDEMIP_DHCP6_IO(work_a)->state);
 
-    const uint32_t xid_held = IDEMIP_DHCP6_IO(work_a)->xid;
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, xid_held);
+    const embed_u32 xid_held = IDEMIP_DHCP6_IO(work_a)->xid;
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, xid_held);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
-    msg_ia_na(g_cfg_a.iaid, 0u, 0u, NULL, 0u, 0u, 1, (uint16_t)IDEMIP_DHCP6_STATUS_NO_BINDING);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
+    msg_ia_na(g_cfg_a.iaid, 0u, 0u, EMBED_NULL, 0u, 0u, 1, (embed_u16)IDEMIP_DHCP6_STATUS_NO_BINDING);
     feed(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DHCP6_REQUESTING, IDEMIP_DHCP6_IO(work_a)->state,
                                   "a Request answered NoBinding started another exchange");
@@ -3646,17 +3676,17 @@ void test_a_no_binding_reply_that_is_not_a_renew_or_a_rebind_sends_no_request(vo
                                      "the Request answered NoBinding was sent again under a new id");
 
     // In RENEWING, answered by a server whose DUID is one octet past what sec 21.2 allows.
-    static uint8_t huge[IDEMIP_DHCP6_DUID_MAX + 1u];
-    fill_bytes(huge, 0xCD, sizeof huge);
+    static embed_u8 huge[IDEMIP_DHCP6_DUID_MAX + 1u];
+    fill_bytes(huge, 0xCD, EMBED_SIZEOF(huge));
     to_bound(work_b, &g_cfg_a, 10u, 20u, 300u, 400u);
     tick(work_b, 10000u, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_RENEWING, IDEMIP_DHCP6_IO(work_b)->state);
     tick(work_b, 10000u, 0u);
     build(work_b);
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(work_b)->xid);
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(work_b)->xid);
     msg_clientid(&g_cfg_a);
-    msg_serverid(huge, (uint16_t)sizeof huge);
-    msg_ia_na(g_cfg_a.iaid, 0u, 0u, NULL, 0u, 0u, 1, (uint16_t)IDEMIP_DHCP6_STATUS_NO_BINDING);
+    msg_serverid(huge, (embed_u16)EMBED_SIZEOF(huge));
+    msg_ia_na(g_cfg_a.iaid, 0u, 0u, EMBED_NULL, 0u, 0u, 1, (embed_u16)IDEMIP_DHCP6_STATUS_NO_BINDING);
     feed(work_b);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DHCP6_RENEWING, IDEMIP_DHCP6_IO(work_b)->state,
                                   "a Request went to a server whose identifier could not be recorded");
@@ -3669,10 +3699,10 @@ void test_a_no_binding_for_the_whole_reply_sends_a_request(void)
     tick(work_a, 10000u, 0u);
     tick(work_a, 10000u, 0u);
     (void)build(work_a);
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(work_a)->xid);
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(work_a)->xid);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
-    msg_status((uint16_t)IDEMIP_DHCP6_STATUS_NO_BINDING);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
+    msg_status((embed_u16)IDEMIP_DHCP6_STATUS_NO_BINDING);
     feed(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP6_IO(work_a)->status);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_REQUESTING, IDEMIP_DHCP6_IO(work_a)->state);
@@ -3700,9 +3730,9 @@ void test_an_option_that_carries_nothing_usable_is_passed_over(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
     build(work_a);
-    msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+    msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     msg_pref(IDEMIP_DHCP6_PREF_IMMEDIATE);
     msg_ia_na(g_cfg_a.iaid, 0u, 0u, g_lease, 100u, 200u, 0, 0u);
     feed(work_a);
@@ -3711,18 +3741,18 @@ void test_an_option_that_carries_nothing_usable_is_passed_over(void)
     build(work_a);
 
     // An IA_NA that ends before its T2: sec 21.4's fixed fields are not all there.
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(work_a)->xid);
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(work_a)->xid);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
-    put32(msg_opt(IDEMIP_DHCP6_OPT_IA_NA, (uint16_t)(IDEMIP_DHCP6_IA_NA_FIXED_LEN - 4u)), g_cfg_a.iaid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
+    put32(msg_opt(IDEMIP_DHCP6_OPT_IA_NA, (embed_u16)(IDEMIP_DHCP6_IA_NA_FIXED_LEN - 4u)), g_cfg_a.iaid);
     feed(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DHCP6_REQUESTING, IDEMIP_DHCP6_IO(work_a)->state,
                                   "an IA_NA shorter than its own fixed fields assigned a lease");
 
     // The lease arrives and the exchange finishes.
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(work_a)->xid);
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(work_a)->xid);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     msg_ia_na(g_cfg_a.iaid, 10u, 20u, g_lease, 300u, 400u, 0, 0u);
     feed(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP6_IO(work_a)->status);
@@ -3733,11 +3763,11 @@ void test_an_option_that_carries_nothing_usable_is_passed_over(void)
     arm_start(work_b, &g_cfg_b, 0x00BEEF01u);
     build(work_b);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_INFO_REQUESTING, IDEMIP_DHCP6_IO(work_b)->state);
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, 0x00BEEF01u);
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, 0x00BEEF01u);
     msg_clientid(&g_cfg_b);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     (void)msg_opt(IDEMIP_DHCP6_OPT_DNS_SERVERS, 0u);
-    (void)msg_opt(IDEMIP_DHCP6_OPT_INFO_REFRESH, (uint16_t)(IDEMIP_DHCP6_INFO_REFRESH_LEN - 1u));
+    (void)msg_opt(IDEMIP_DHCP6_OPT_INFO_REFRESH, (embed_u16)(IDEMIP_DHCP6_INFO_REFRESH_LEN - 1u));
     feed(work_b);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP6_IO(work_b)->status);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_BOUND, IDEMIP_DHCP6_IO(work_b)->state);
@@ -3772,9 +3802,9 @@ void test_a_renewal_that_withdraws_the_address_restarts_discovery(void)
     tick(work_a, 10000u, 0u);
     tick(work_a, 10000u, 0u);
     (void)build(work_a);
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(work_a)->xid);
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(work_a)->xid);
     msg_clientid(&g_cfg_a);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     msg_ia_na(g_cfg_a.iaid, 0u, 0u, g_lease, 0u, 0u, 0, 0u);
     feed(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP6_IO(work_a)->status);
@@ -3796,7 +3826,7 @@ void test_a_bind_drops_the_lease_of_the_one_before(void)
 static const IdemIpDhcp6Cfg g_cfg_pd = {.duid = g_duid_a,
                                         .iaid = 0x0A0A0A0Au,
                                         .pd_iaid = 0x0A0A0A0Au,
-                                        .duid_len = (uint16_t)sizeof g_duid_a,
+                                        .duid_len = (embed_u16)EMBED_SIZEOF(g_duid_a),
                                         .prefix_delegation = EMBED_TRUE};
 
 // A build without prefix delegation refuses it. So does each build for a stateless client, for a client that wants
@@ -3807,7 +3837,7 @@ void test_bind_takes_prefix_delegation_with_its_feature_alone(void)
     cfg[1].stateless = EMBED_TRUE;
     cfg[2].pd_hint_len = 129u;
     cfg[3].prefix_only = EMBED_TRUE;
-    for (size_t i = 0u; i < 4u; i++)
+    for (embed_word i = 0u; i < 4u; i++)
     {
         const IdemIpStatus want = (IDEMIP_ENABLE_DHCP6_PD && i == 0u) ? IDEMIP_OK : IDEMIP_ERR;
         IDEMIP_DHCP6_IO(work_a)->bind_args.cfg = &cfg[i];
@@ -3820,28 +3850,28 @@ void test_bind_takes_prefix_delegation_with_its_feature_alone(void)
 #define PD_IAID 0x0A0A0A0Au // the same number as the IAID of the IA_NA, which sec 21.21 allows
 #define PD_XID 0x00ABCDEFu
 
-static const uint8_t g_pfx[3][IDEMIP_IP6_ADDR_LEN] = {
+static const embed_u8 g_pfx[3][IDEMIP_IP6_ADDR_LEN] = {
     {0x20, 0x01, 0x0d, 0xb8, 0x00, 0x01}, {0x20, 0x01, 0x0d, 0xb8, 0x00, 0x02}, {0x20, 0x01, 0x0d, 0xb8, 0x00, 0x03}};
 
-static uint8_t *g_ia; // the option-code of the IA_PD in progress
+static embed_u8 *g_ia; // the option-code of the IA_PD in progress
 
 static void pd_grow(void)
 {
-    put16(g_ia + 2, (uint16_t)((size_t)(g_msg + g_msg_len - g_ia) - IDEMIP_DHCP6_OPT_HDR_LEN));
+    put16(g_ia + 2, (embed_u16)((embed_word)(g_msg + g_msg_len - g_ia) - IDEMIP_DHCP6_OPT_HDR_LEN));
 }
 
-static void pd_begin(uint32_t iaid, uint32_t t1, uint32_t t2)
+static void pd_begin(embed_u32 iaid, embed_u32 t1, embed_u32 t2)
 {
-    uint8_t *const data = msg_opt(IDEMIP_DHCP6_OPT_IA_PD, IDEMIP_DHCP6_IA_NA_FIXED_LEN);
+    embed_u8 *const data = msg_opt(IDEMIP_DHCP6_OPT_IA_PD, IDEMIP_DHCP6_IA_NA_FIXED_LEN);
     g_ia = data - IDEMIP_DHCP6_OPT_HDR_LEN;
     put32(data, iaid);
     put32(data + 4, t1);
     put32(data + 8, t2);
 }
 
-static uint8_t *pd_prefix(const uint8_t *prefix, uint8_t len, uint32_t preferred, uint32_t valid)
+static embed_u8 *pd_prefix(const embed_u8 *prefix, embed_u8 len, embed_u32 preferred, embed_u32 valid)
 {
-    uint8_t *const data = msg_opt(IDEMIP_DHCP6_OPT_IAPREFIX, IDEMIP_DHCP6_IAPREFIX_FIXED_LEN);
+    embed_u8 *const data = msg_opt(IDEMIP_DHCP6_OPT_IAPREFIX, IDEMIP_DHCP6_IAPREFIX_FIXED_LEN);
     put32(data, preferred);
     put32(data + 4, valid);
     data[IDEMIP_DHCP6_IAPREFIX_OFF_LEN] = len;
@@ -3850,31 +3880,31 @@ static uint8_t *pd_prefix(const uint8_t *prefix, uint8_t len, uint32_t preferred
     return data;
 }
 
-static void pd_status(uint16_t code)
+static void pd_status(embed_u16 code)
 {
     msg_status(code);
     pd_grow();
 }
 
-static void reply_begin(uint8_t *w, uint8_t type)
+static void reply_begin(embed_u8 *w, embed_u8 type)
 {
     msg_begin(type, IDEMIP_DHCP6_IO(w)->xid);
     msg_clientid(&g_cfg_pd);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
 }
 
-// The option data of the IA_PD of the built message, or NULL.
-static const uint8_t *out_pd(uint16_t *len)
+// The option data of the IA_PD of the built message, or EMBED_NULL.
+static const embed_u8 *out_pd(embed_u16 *len)
 {
     return out_opt(IDEMIP_DHCP6_OPT_IA_PD, len);
 }
 
 // A Solicit sent, then an Advertise of preference 255 with the address and one prefix, then the Request sent.
-static void pd_to_requesting(uint8_t *w, const IdemIpDhcp6Cfg *cfg)
+static void pd_to_requesting(embed_u8 *w, const IdemIpDhcp6Cfg *cfg)
 {
     arm_start(w, cfg, PD_XID);
     (void)build(w);
-    reply_begin(w, (uint8_t)IDEMIP_DHCP6_ADVERTISE);
+    reply_begin(w, (embed_u8)IDEMIP_DHCP6_ADVERTISE);
     msg_pref(IDEMIP_DHCP6_PREF_IMMEDIATE);
     msg_ia_na(cfg->iaid, 0u, 0u, g_lease, 100u, 200u, 0, 0u);
     pd_begin(PD_IAID, 0u, 0u);
@@ -3887,10 +3917,10 @@ static void pd_to_requesting(uint8_t *w, const IdemIpDhcp6Cfg *cfg)
 
 // BOUND from 0 ms: the address with T1 100 and T2 200, valid 4000, and g_pfx[0]/48 with T1 50 and T2 150, valid @p
 // valid.
-static void pd_to_bound(uint8_t *w, uint32_t valid)
+static void pd_to_bound(embed_u8 *w, embed_u32 valid)
 {
     pd_to_requesting(w, &g_cfg_pd);
-    reply_begin(w, (uint8_t)IDEMIP_DHCP6_REPLY);
+    reply_begin(w, (embed_u8)IDEMIP_DHCP6_REPLY);
     msg_ia_na(g_cfg_pd.iaid, 100u, 200u, g_lease, 300u, 4000u, 0, 0u);
     pd_begin(PD_IAID, 50u, 150u);
     (void)pd_prefix(g_pfx[0], 48u, 60u, valid);
@@ -3901,7 +3931,7 @@ static void pd_to_bound(uint8_t *w, uint32_t valid)
 }
 
 // The Renew of T1, sent.
-static void pd_to_renewing(uint8_t *w, uint32_t valid)
+static void pd_to_renewing(embed_u8 *w, embed_u32 valid)
 {
     pd_to_bound(w, valid);
     tick(w, 50000u, 0u);
@@ -3911,7 +3941,7 @@ static void pd_to_renewing(uint8_t *w, uint32_t valid)
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP6_RENEW, IDEMIP_DHCP6_IO(w)->msg_type);
 }
 
-static void expect_state(const uint8_t *w, IdemIpStatus status, IdemIpDhcp6State state, uint8_t prefixes)
+static void expect_state(const embed_u8 *w, IdemIpStatus status, IdemIpDhcp6State state, embed_u8 prefixes)
 {
     const Dhcp6Io *const io = (const Dhcp6Io *)(const void *)w;
     TEST_ASSERT_EQUAL_INT(status, io->status);
@@ -3920,14 +3950,14 @@ static void expect_state(const uint8_t *w, IdemIpStatus status, IdemIpDhcp6State
 }
 
 // The next message of the client, after one step at @p now.
-static uint8_t next_message(uint32_t now)
+static embed_u8 next_message(embed_u32 now)
 {
     tick(work_a, now, 0u);
-    TEST_ASSERT_NOT_EQUAL_size_t(0u, build(work_a));
+    TEST_ASSERT_NOT_EQUAL_UINT(0u, build(work_a));
     return IDEMIP_DHCP6_IO(work_a)->msg_type;
 }
 
-static IdemIpStatus begun(void (*entry)(uint8_t *))
+static IdemIpStatus begun(void (*entry)(embed_u8 *))
 {
     entry(work_a);
     return IDEMIP_DHCP6_IO(work_a)->status;
@@ -3941,8 +3971,8 @@ static IdemIpStatus begun(void (*entry)(uint8_t *))
 // address,"
 void test_a_change_of_the_prefixes_of_the_link_starts_an_exchange(void)
 {
-    Dhcp6.renew(NULL);
-    Dhcp6.refresh(NULL);
+    Dhcp6.renew(EMBED_NULL);
+    Dhcp6.refresh(EMBED_NULL);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, begun(Dhcp6.refresh), "no bind ran");
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, begun(Dhcp6.renew), "no bind ran");
     bind_ok(work_a, &g_cfg_a);
@@ -3961,12 +3991,13 @@ void test_a_change_of_the_prefixes_of_the_link_starts_an_exchange(void)
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP6_CONFIRM, next_message(1000u));
 
     Dhcp6.stop(work_a);
-    static const IdemIpDhcp6Cfg stateless = {.duid = g_duid_a, .duid_len = sizeof g_duid_a, .stateless = EMBED_TRUE};
+    static const IdemIpDhcp6Cfg stateless = {
+        .duid = g_duid_a, .duid_len = EMBED_SIZEOF(g_duid_a), .stateless = EMBED_TRUE};
     arm_start(work_a, &stateless, 0x00ABCDEFu);
     (void)build(work_a);
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, 0x00ABCDEFu);
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, 0x00ABCDEFu);
     msg_clientid(&stateless);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     feed(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_BOUND, IDEMIP_DHCP6_IO(work_a)->state);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, begun(Dhcp6.renew), "a stateless client has no lease");
@@ -3977,7 +4008,8 @@ void test_a_change_of_the_prefixes_of_the_link_starts_an_exchange(void)
 
 #if IDEMIP_ENABLE_DHCP_ANONYMITY
     // RFC 7844 sec 4.2 has no Confirm for an anonymous client.
-    static const IdemIpDhcp6Cfg hidden = {.duid = g_duid_a, .duid_len = sizeof g_duid_a, .anonymous = EMBED_TRUE};
+    static const IdemIpDhcp6Cfg hidden = {
+        .duid = g_duid_a, .duid_len = EMBED_SIZEOF(g_duid_a), .anonymous = EMBED_TRUE};
     to_bound(work_a, &hidden, 500u, 800u, 900u, 1000u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, begun(Dhcp6.refresh));
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP6_RENEW, next_message(1000u));
@@ -3995,7 +4027,7 @@ void test_a_client_that_wants_a_prefix_later_renews(void)
     cfg.prefix_delegation = EMBED_TRUE;
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, begun(Dhcp6.renew));
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP6_RENEW, next_message(1000u));
-    uint16_t len = 0u;
+    embed_u16 len = 0u;
     TEST_ASSERT_NOT_NULL(out_pd(&len));
     TEST_ASSERT_NOT_NULL(out_opt(IDEMIP_DHCP6_OPT_IA_NA, &len));
 }
@@ -4011,7 +4043,7 @@ void test_the_wait_of_a_client_with_a_prefix(void)
 {
     pd_to_bound(work_a, 200u);
     TEST_ASSERT_EQUAL_UINT32(50000u, wait_in(work_a, 0u));
-    uint32_t now = 0u;
+    embed_u32 now = 0u;
     while (IDEMIP_DHCP6_IO(work_a)->prefix_count != 0u)
     {
         now = wait_out(work_a, now);
@@ -4035,11 +4067,11 @@ void test_the_wait_of_a_client_with_a_prefix(void)
 // ([RFC3633])."
 void test_the_solicit_asks_for_a_prefix(void)
 {
-    uint16_t len = 0u;
+    embed_u16 len = 0u;
     arm_start(work_a, &g_cfg_pd, PD_XID);
     (void)build(work_a);
     TEST_ASSERT_NOT_NULL(out_opt(IDEMIP_DHCP6_OPT_IA_NA, &len));
-    const uint8_t *ia = out_pd(&len);
+    const embed_u8 *ia = out_pd(&len);
     TEST_ASSERT_NOT_NULL(ia);
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_DHCP6_IA_NA_FIXED_LEN, len);
     TEST_ASSERT_EQUAL_HEX32(PD_IAID, rd32(ia));
@@ -4069,9 +4101,9 @@ void test_the_solicit_asks_for_a_prefix(void)
 // RFC 7084 sec 4.2: "The IPv6 CE router MUST support DHCPv6 prefix delegation requesting router behavior"
 void test_a_reply_delegates_a_prefix_beside_the_address(void)
 {
-    uint16_t len = 0u;
+    embed_u16 len = 0u;
     pd_to_requesting(work_a, &g_cfg_pd);
-    const uint8_t *const ia = out_pd(&len);
+    const embed_u8 *const ia = out_pd(&len);
     TEST_ASSERT_NOT_NULL(ia);
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_DHCP6_IA_NA_FIXED_LEN + 4u + IDEMIP_DHCP6_IAPREFIX_FIXED_LEN, len);
     TEST_ASSERT_TRUE(idemip_bytes_zero(ia + 16, 8u));
@@ -4095,23 +4127,23 @@ void test_the_advertise_that_offers_more_wins_at_the_same_preference(void)
 {
     arm_start(work_a, &g_cfg_pd, PD_XID);
     (void)build(work_a);
-    reply_begin(work_a, (uint8_t)IDEMIP_DHCP6_ADVERTISE);
-    msg_ia_na(g_cfg_pd.iaid, 0u, 0u, NULL, 0u, 0u, 1, (uint16_t)IDEMIP_DHCP6_STATUS_NO_ADDRS_AVAIL);
+    reply_begin(work_a, (embed_u8)IDEMIP_DHCP6_ADVERTISE);
+    msg_ia_na(g_cfg_pd.iaid, 0u, 0u, EMBED_NULL, 0u, 0u, 1, (embed_u16)IDEMIP_DHCP6_STATUS_NO_ADDRS_AVAIL);
     pd_begin(PD_IAID, 0u, 0u);
-    pd_status((uint16_t)IDEMIP_DHCP6_STATUS_NO_PREFIX_AVAIL);
+    pd_status((embed_u16)IDEMIP_DHCP6_STATUS_NO_PREFIX_AVAIL);
     feed(work_a);
     expect_state(work_a, IDEMIP_ERR, IDEMIP_DHCP6_SOLICITING, 0u);
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_DHCP6_STATUS_NO_PREFIX_AVAIL, IDEMIP_DHCP6_IO(work_a)->status_code);
 
-    reply_begin(work_a, (uint8_t)IDEMIP_DHCP6_ADVERTISE);
+    reply_begin(work_a, (embed_u8)IDEMIP_DHCP6_ADVERTISE);
     pd_begin(PD_IAID, 0u, 0u);
     (void)pd_prefix(g_pfx[1], 56u, 100u, 200u);
     feed(work_a);
     expect_state(work_a, IDEMIP_OK, IDEMIP_DHCP6_SOLICITING, 1u);
 
-    for (size_t i = 0u; i < 2u; i++)
+    for (embed_word i = 0u; i < 2u; i++)
     {
-        reply_begin(work_a, (uint8_t)IDEMIP_DHCP6_ADVERTISE);
+        reply_begin(work_a, (embed_u8)IDEMIP_DHCP6_ADVERTISE);
         msg_ia_na(g_cfg_pd.iaid, 0u, 0u, g_lease, 100u, 200u, 0, 0u);
         if (i == 0u)
         {
@@ -4131,12 +4163,12 @@ void test_the_advertise_that_offers_more_wins_at_the_same_preference(void)
 // so all IA options are handled in one exchange, if possible."
 void test_a_renew_asks_again_for_the_prefix_the_server_did_not_have(void)
 {
-    uint16_t len = 0u;
+    embed_u16 len = 0u;
     pd_to_requesting(work_a, &g_cfg_pd);
-    reply_begin(work_a, (uint8_t)IDEMIP_DHCP6_REPLY);
+    reply_begin(work_a, (embed_u8)IDEMIP_DHCP6_REPLY);
     msg_ia_na(g_cfg_pd.iaid, 10u, 20u, g_lease, 300u, 400u, 0, 0u);
     pd_begin(PD_IAID, 0u, 0u);
-    pd_status((uint16_t)IDEMIP_DHCP6_STATUS_NO_PREFIX_AVAIL);
+    pd_status((embed_u16)IDEMIP_DHCP6_STATUS_NO_PREFIX_AVAIL);
     feed(work_a);
     expect_state(work_a, IDEMIP_OK, IDEMIP_DHCP6_BOUND, 0u);
     TEST_ASSERT_EQUAL_UINT32(10u, IDEMIP_DHCP6_IO(work_a)->t1_s);
@@ -4146,7 +4178,7 @@ void test_a_renew_asks_again_for_the_prefix_the_server_did_not_have(void)
     (void)build(work_a);
     TEST_ASSERT_NOT_NULL(out_pd(&len));
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_DHCP6_IA_NA_FIXED_LEN, len);
-    reply_begin(work_a, (uint8_t)IDEMIP_DHCP6_REPLY);
+    reply_begin(work_a, (embed_u8)IDEMIP_DHCP6_REPLY);
     msg_ia_na(g_cfg_pd.iaid, 10u, 20u, g_lease, 300u, 400u, 0, 0u);
     pd_begin(PD_IAID, 5u, 20u);
     (void)pd_prefix(g_pfx[0], 48u, 300u, 400u);
@@ -4161,7 +4193,7 @@ void test_a_renew_asks_again_for_the_prefix_the_server_did_not_have(void)
 void test_a_renew_goes_on_for_the_association_the_reply_left_out(void)
 {
     pd_to_renewing(work_a, 1000u);
-    reply_begin(work_a, (uint8_t)IDEMIP_DHCP6_REPLY);
+    reply_begin(work_a, (embed_u8)IDEMIP_DHCP6_REPLY);
     msg_ia_na(g_cfg_pd.iaid, 500u, 600u, g_lease, 700u, 800u, 0, 0u);
     feed(work_a);
     expect_state(work_a, IDEMIP_OK, IDEMIP_DHCP6_RENEWING, 1u);
@@ -4171,7 +4203,7 @@ void test_a_renew_goes_on_for_the_association_the_reply_left_out(void)
 
     tick(work_a, 60000u, 0u);
     (void)build(work_a);
-    reply_begin(work_a, (uint8_t)IDEMIP_DHCP6_REPLY);
+    reply_begin(work_a, (embed_u8)IDEMIP_DHCP6_REPLY);
     msg_ia_na(g_cfg_pd.iaid, 500u, 600u, g_lease, 700u, 800u, 0, 0u);
     pd_begin(PD_IAID, 400u, 600u);
     (void)pd_prefix(g_pfx[0], 48u, 700u, 800u);
@@ -4187,7 +4219,7 @@ void test_a_renew_goes_on_for_the_association_the_reply_left_out(void)
 void test_a_prefix_with_a_valid_lifetime_of_zero_is_withdrawn(void)
 {
     pd_to_renewing(work_a, 1000u);
-    reply_begin(work_a, (uint8_t)IDEMIP_DHCP6_REPLY);
+    reply_begin(work_a, (embed_u8)IDEMIP_DHCP6_REPLY);
     msg_ia_na(g_cfg_pd.iaid, 500u, 600u, g_lease, 700u, 800u, 0, 0u);
     pd_begin(PD_IAID, 0u, 0u);
     (void)pd_prefix(g_pfx[2], 48u, 0u, 0u);
@@ -4196,7 +4228,7 @@ void test_a_prefix_with_a_valid_lifetime_of_zero_is_withdrawn(void)
     expect_state(work_a, IDEMIP_OK, IDEMIP_DHCP6_BOUND, 0u);
 
     pd_to_renewing(work_b, 1000u);
-    reply_begin(work_b, (uint8_t)IDEMIP_DHCP6_REPLY);
+    reply_begin(work_b, (embed_u8)IDEMIP_DHCP6_REPLY);
     msg_ia_na(g_cfg_pd.iaid, 500u, 600u, g_lease, 700u, 800u, 0, 0u);
     pd_begin(PD_IAID, 0u, 0u);
     (void)pd_prefix(g_pfx[0], 48u, 0u, 0u);
@@ -4213,7 +4245,7 @@ void test_a_prefix_with_a_valid_lifetime_of_zero_is_withdrawn(void)
 void test_a_new_prefix_goes_before_the_news_of_an_old_one(void)
 {
     pd_to_renewing(work_a, 1000u);
-    reply_begin(work_a, (uint8_t)IDEMIP_DHCP6_REPLY);
+    reply_begin(work_a, (embed_u8)IDEMIP_DHCP6_REPLY);
     msg_ia_na(g_cfg_pd.iaid, 500u, 600u, g_lease, 0u, 0u, 0, 0u);
     pd_begin(PD_IAID, 0u, 0u);
     (void)pd_prefix(g_pfx[0], 48u, 0u, 0u);
@@ -4244,12 +4276,12 @@ void test_a_prefix_expires_by_itself(void)
 // in this message for all IAs." The server then has no prefix, so the one it did not renew goes.
 void test_a_prefix_with_no_binding_is_requested_again(void)
 {
-    uint16_t len = 0u;
+    embed_u16 len = 0u;
     pd_to_renewing(work_a, 1000u);
-    reply_begin(work_a, (uint8_t)IDEMIP_DHCP6_REPLY);
+    reply_begin(work_a, (embed_u8)IDEMIP_DHCP6_REPLY);
     msg_ia_na(g_cfg_pd.iaid, 500u, 600u, g_lease, 700u, 800u, 0, 0u);
     pd_begin(PD_IAID, 0u, 0u);
-    pd_status((uint16_t)IDEMIP_DHCP6_STATUS_NO_BINDING);
+    pd_status((embed_u16)IDEMIP_DHCP6_STATUS_NO_BINDING);
     feed(work_a);
     expect_state(work_a, IDEMIP_OK, IDEMIP_DHCP6_REQUESTING, 1u);
     tick(work_a, 50000u, 0u);
@@ -4258,10 +4290,10 @@ void test_a_prefix_with_no_binding_is_requested_again(void)
     TEST_ASSERT_NOT_NULL(out_opt(IDEMIP_DHCP6_OPT_IA_NA, &len));
     TEST_ASSERT_NOT_NULL(out_pd(&len));
 
-    reply_begin(work_a, (uint8_t)IDEMIP_DHCP6_REPLY);
+    reply_begin(work_a, (embed_u8)IDEMIP_DHCP6_REPLY);
     msg_ia_na(g_cfg_pd.iaid, 500u, 600u, g_lease, 700u, 800u, 0, 0u);
     pd_begin(PD_IAID, 0u, 0u);
-    pd_status((uint16_t)IDEMIP_DHCP6_STATUS_NO_PREFIX_AVAIL);
+    pd_status((embed_u16)IDEMIP_DHCP6_STATUS_NO_PREFIX_AVAIL);
     feed(work_a);
     expect_state(work_a, IDEMIP_OK, IDEMIP_DHCP6_BOUND, 0u);
 }
@@ -4270,7 +4302,7 @@ void test_a_prefix_with_no_binding_is_requested_again(void)
 // Confirm, at the pace of the Confirm. With no answer for CNF_MAX_RD it keeps its leases.
 void test_a_client_with_a_prefix_checks_a_new_link_with_a_rebind(void)
 {
-    uint16_t len = 0u;
+    embed_u16 len = 0u;
     pd_to_bound(work_a, 1000u);
     Dhcp6.confirm(work_a);
     expect_state(work_a, IDEMIP_OK, IDEMIP_DHCP6_REBINDING, 1u);
@@ -4295,14 +4327,14 @@ void test_a_client_with_a_prefix_checks_a_new_link_with_a_rebind(void)
 // not having received the binding"
 void test_a_decline_leaves_the_prefix(void)
 {
-    uint16_t len = 0u;
+    embed_u16 len = 0u;
     pd_to_bound(work_a, 1000u);
     Dhcp6.decline(work_a);
     tick(work_a, 1000u, 0u);
     (void)build(work_a);
     TEST_ASSERT_NOT_NULL(out_opt(IDEMIP_DHCP6_OPT_IA_NA, &len));
     TEST_ASSERT_NULL(out_pd(&len));
-    reply_begin(work_a, (uint8_t)IDEMIP_DHCP6_REPLY);
+    reply_begin(work_a, (embed_u8)IDEMIP_DHCP6_REPLY);
     feed(work_a);
     expect_state(work_a, IDEMIP_OK, IDEMIP_DHCP6_BOUND, 1u);
     TEST_ASSERT_TRUE(idemip_bytes_zero(IDEMIP_DHCP6_IO(work_a)->addr, 16u));
@@ -4311,7 +4343,7 @@ void test_a_decline_leaves_the_prefix(void)
 
     pd_to_bound(work_b, 1000u);
     Dhcp6.decline(work_b);
-    for (uint32_t now = 1000u; now < 40000u; now += 100u)
+    for (embed_u32 now = 1000u; now < 40000u; now += 100u)
     {
         tick(work_b, now, 0u);
     }
@@ -4325,7 +4357,7 @@ void test_a_decline_leaves_the_prefix(void)
 // RFC 9915 sec 18.2.7: "Any leases for the IAs the client wishes to continue to use MUST NOT be added to the IAs."
 void test_a_release_gives_up_the_prefix_with_the_address(void)
 {
-    uint16_t len = 0u;
+    embed_u16 len = 0u;
     pd_to_bound(work_a, 1000u);
     Dhcp6.release(work_a);
     tick(work_a, 1000u, 0u);
@@ -4333,7 +4365,7 @@ void test_a_release_gives_up_the_prefix_with_the_address(void)
     TEST_ASSERT_NOT_NULL(out_opt(IDEMIP_DHCP6_OPT_IA_NA, &len));
     TEST_ASSERT_NOT_NULL(out_pd(&len));
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_DHCP6_IA_NA_FIXED_LEN + 4u + IDEMIP_DHCP6_IAPREFIX_FIXED_LEN, len);
-    reply_begin(work_a, (uint8_t)IDEMIP_DHCP6_REPLY);
+    reply_begin(work_a, (embed_u8)IDEMIP_DHCP6_REPLY);
     feed(work_a);
     expect_state(work_a, IDEMIP_OK, IDEMIP_DHCP6_IDLE, 0u);
 
@@ -4342,7 +4374,7 @@ void test_a_release_gives_up_the_prefix_with_the_address(void)
     cfg.rapid_commit = EMBED_TRUE;
     arm_start(work_b, &cfg, PD_XID);
     (void)build(work_b);
-    reply_begin(work_b, (uint8_t)IDEMIP_DHCP6_REPLY);
+    reply_begin(work_b, (embed_u8)IDEMIP_DHCP6_REPLY);
     (void)msg_opt(IDEMIP_DHCP6_OPT_RAPID_COMMIT, 0u);
     msg_ia_na(cfg.iaid, 0u, 0u, g_lease, 100u, 200u, 0, 0u);
     pd_begin(PD_IAID, 0u, 0u);
@@ -4366,9 +4398,9 @@ void test_a_release_gives_up_the_prefix_with_the_address(void)
 // lifetime."
 void test_an_unusable_prefix_is_passed_over(void)
 {
-    static const uint8_t none[IDEMIP_IP6_ADDR_LEN] = {0u};
+    static const embed_u8 none[IDEMIP_IP6_ADDR_LEN] = {0u};
     pd_to_requesting(work_a, &g_cfg_pd);
-    reply_begin(work_a, (uint8_t)IDEMIP_DHCP6_REPLY);
+    reply_begin(work_a, (embed_u8)IDEMIP_DHCP6_REPLY);
     pd_begin(PD_IAID + 1u, 0u, 0u);
     (void)pd_prefix(g_pfx[2], 48u, 100u, 200u);
     pd_begin(PD_IAID, 0u, 0u);
@@ -4377,9 +4409,9 @@ void test_an_unusable_prefix_is_passed_over(void)
     (void)pd_prefix(g_pfx[0], 48u, 201u, 200u);
     (void)pd_prefix(none, 48u, 100u, 200u);
     (void)msg_opt(IDEMIP_DHCP6_OPT_IAPREFIX, IDEMIP_DHCP6_IAPREFIX_FIXED_LEN - 1u);
-    uint8_t *const refused = pd_prefix(g_pfx[0], 48u, 100u, 200u);
+    embed_u8 *const refused = pd_prefix(g_pfx[0], 48u, 100u, 200u);
     put16(refused - 2, IDEMIP_DHCP6_IAPREFIX_FIXED_LEN + 6u);
-    pd_status((uint16_t)IDEMIP_DHCP6_STATUS_UNSPEC_FAIL);
+    pd_status((embed_u16)IDEMIP_DHCP6_STATUS_UNSPEC_FAIL);
     (void)pd_prefix(g_pfx[1], 56u, 100u, 200u);
     feed(work_a);
     expect_state(work_a, IDEMIP_OK, IDEMIP_DHCP6_BOUND, 1u);
@@ -4396,7 +4428,7 @@ void test_the_prefixes_stop_at_their_bound(void)
 {
     TEST_ASSERT_EQUAL_UINT(2u, IDEMIP_DHCP6_PD_MAX);
     pd_to_requesting(work_a, &g_cfg_pd);
-    reply_begin(work_a, (uint8_t)IDEMIP_DHCP6_REPLY);
+    reply_begin(work_a, (embed_u8)IDEMIP_DHCP6_REPLY);
     pd_begin(PD_IAID, 10u, 20u);
     (void)pd_prefix(g_pfx[0], 48u, 100u, 200u);
     (void)pd_prefix(g_pfx[0], 48u, 100u, 300u);
@@ -4411,7 +4443,7 @@ void test_the_prefixes_stop_at_their_bound(void)
     tick(work_a, 10000u, 0u);
     tick(work_a, 10000u, 0u);
     (void)build(work_a);
-    reply_begin(work_a, (uint8_t)IDEMIP_DHCP6_REPLY);
+    reply_begin(work_a, (embed_u8)IDEMIP_DHCP6_REPLY);
     pd_begin(PD_IAID, 10u, 20u);
     (void)pd_prefix(g_pfx[2], 48u, 100u, 200u);
     feed(work_a);
@@ -4425,19 +4457,19 @@ void test_the_prefixes_stop_at_their_bound(void)
 // --- RFC 6603, the Prefix Exclude option --------------------------------------------
 
 // An IA Prefix option of @p len bits with a Prefix Exclude option of @p octets octets of data in it.
-static void ex_prefix(const uint8_t *prefix, uint8_t len, uint32_t valid, const uint8_t *option, uint16_t octets)
+static void ex_prefix(const embed_u8 *prefix, embed_u8 len, embed_u32 valid, const embed_u8 *option, embed_u16 octets)
 {
-    uint8_t *const data = pd_prefix(prefix, len, 0u, valid);
-    uint8_t *const to = msg_opt(IDEMIP_DHCP6_OPT_PD_EXCLUDE, octets);
+    embed_u8 *const data = pd_prefix(prefix, len, 0u, valid);
+    embed_u8 *const to = msg_opt(IDEMIP_DHCP6_OPT_PD_EXCLUDE, octets);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = to, .at = option, .size = octets);
-    put16(data - 2, (uint16_t)(IDEMIP_DHCP6_IAPREFIX_FIXED_LEN + IDEMIP_DHCP6_OPT_HDR_LEN + octets));
+    put16(data - 2, (embed_u16)(IDEMIP_DHCP6_IAPREFIX_FIXED_LEN + IDEMIP_DHCP6_OPT_HDR_LEN + octets));
     pd_grow();
 }
 
-static void ex_reply(uint8_t *w, const uint8_t *prefix, uint8_t len, const uint8_t *option, uint16_t octets)
+static void ex_reply(embed_u8 *w, const embed_u8 *prefix, embed_u8 len, const embed_u8 *option, embed_u16 octets)
 {
     pd_to_requesting(w, &g_cfg_pd);
-    reply_begin(w, (uint8_t)IDEMIP_DHCP6_REPLY);
+    reply_begin(w, (embed_u8)IDEMIP_DHCP6_REPLY);
     pd_begin(PD_IAID, 0u, 0u);
     ex_prefix(prefix, len, 200u, option, octets);
 }
@@ -4446,10 +4478,10 @@ static void ex_reply(uint8_t *w, const uint8_t *prefix, uint8_t len, const uint8
 // prefix does not.
 void test_a_client_of_prefixes_asks_for_the_exclude_option(void)
 {
-    uint16_t len = 0u;
+    embed_u16 len = 0u;
     arm_start(work_a, &g_cfg_pd, PD_XID);
     (void)build(work_a);
-    const uint8_t *oro = out_opt(IDEMIP_DHCP6_OPT_ORO, &len);
+    const embed_u8 *oro = out_opt(IDEMIP_DHCP6_OPT_ORO, &len);
     TEST_ASSERT_NOT_NULL(oro);
     TEST_ASSERT_EQUAL_UINT16(10u, len);
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_DHCP6_OPT_PD_EXCLUDE, rd16(oro + 8));
@@ -4466,11 +4498,11 @@ void test_a_client_of_prefixes_asks_for_the_exclude_option(void)
 // RFC 7084 sec 4.2: "The IPv6 CE router SHOULD support the [RFC6603] Prefix Exclude option."
 void test_the_excluded_prefix_is_that_of_the_rfc_example(void)
 {
-    static const uint8_t delegated[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0d, 0xb8, 0xde, 0xad, 0xbe, 0xe0};
-    static const uint8_t excluded[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0d, 0xb8, 0xde, 0xad, 0xbe, 0xef};
-    static const uint8_t option[] = {64u, 0x78u};
-    uint16_t len = 0u;
-    ex_reply(work_a, delegated, 59u, option, (uint16_t)sizeof option);
+    static const embed_u8 delegated[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0d, 0xb8, 0xde, 0xad, 0xbe, 0xe0};
+    static const embed_u8 excluded[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0d, 0xb8, 0xde, 0xad, 0xbe, 0xef};
+    static const embed_u8 option[] = {64u, 0x78u};
+    embed_u16 len = 0u;
+    ex_reply(work_a, delegated, 59u, option, (embed_u16)EMBED_SIZEOF(option));
     feed(work_a);
     expect_state(work_a, IDEMIP_OK, IDEMIP_DHCP6_BOUND, 1u);
     TEST_ASSERT_EQUAL_UINT8(64u, IDEMIP_DHCP6_IO(work_a)->prefixes[0].excluded_len);
@@ -4485,35 +4517,35 @@ void test_the_excluded_prefix_is_that_of_the_rfc_example(void)
     Dhcp6.release(work_a);
     tick(work_a, 1000u, 0u);
     (void)build(work_a);
-    const uint8_t *const ia = out_pd(&len);
+    const embed_u8 *const ia = out_pd(&len);
     TEST_ASSERT_NOT_NULL(ia);
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_DHCP6_IA_NA_FIXED_LEN + 4u + IDEMIP_DHCP6_IAPREFIX_FIXED_LEN + 6u, len);
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_DHCP6_IAPREFIX_FIXED_LEN + 6u, rd16(ia + 14));
-    const uint8_t *const back = ia + 16u + IDEMIP_DHCP6_IAPREFIX_FIXED_LEN;
+    const embed_u8 *const back = ia + 16u + IDEMIP_DHCP6_IAPREFIX_FIXED_LEN;
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_DHCP6_OPT_PD_EXCLUDE, rd16(back));
     TEST_ASSERT_EQUAL_UINT16(2u, rd16(back + 2));
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(option, back + 4, sizeof option);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(option, back + 4, EMBED_SIZEOF(option));
 }
 
 // The longest subnet ID is 16 octets: 127 bits, from bit 1 to the end of the address. It comes back as it was sent.
 void test_the_longest_excluded_prefix_goes_there_and_back(void)
 {
-    static const uint8_t delegated[IDEMIP_IP6_ADDR_LEN] = {0x80};
-    static const uint8_t excluded[IDEMIP_IP6_ADDR_LEN] = {0xA0, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
-                                                          0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x81};
-    static const uint8_t option[] = {128u, 0x40, 0x02, 0x04, 0x06, 0x08, 0x0A, 0x0C, 0x0E,
-                                     0x10, 0x12, 0x14, 0x16, 0x18, 0x1A, 0x1D, 0x02};
-    uint16_t len = 0u;
-    ex_reply(work_a, delegated, 1u, option, (uint16_t)sizeof option);
+    static const embed_u8 delegated[IDEMIP_IP6_ADDR_LEN] = {0x80};
+    static const embed_u8 excluded[IDEMIP_IP6_ADDR_LEN] = {0xA0, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
+                                                           0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x81};
+    static const embed_u8 option[] = {128u, 0x40, 0x02, 0x04, 0x06, 0x08, 0x0A, 0x0C, 0x0E,
+                                      0x10, 0x12, 0x14, 0x16, 0x18, 0x1A, 0x1D, 0x02};
+    embed_u16 len = 0u;
+    ex_reply(work_a, delegated, 1u, option, (embed_u16)EMBED_SIZEOF(option));
     feed(work_a);
     expect_state(work_a, IDEMIP_OK, IDEMIP_DHCP6_BOUND, 1u);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(excluded, IDEMIP_DHCP6_IO(work_a)->prefixes[0].excluded, 16u);
     Dhcp6.release(work_a);
     tick(work_a, 1000u, 0u);
     (void)build(work_a);
-    const uint8_t *const ia = out_pd(&len);
+    const embed_u8 *const ia = out_pd(&len);
     TEST_ASSERT_NOT_NULL(ia);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(option, ia + 16u + IDEMIP_DHCP6_IAPREFIX_FIXED_LEN + 4u, sizeof option);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(option, ia + 16u + IDEMIP_DHCP6_IAPREFIX_FIXED_LEN + 4u, EMBED_SIZEOF(option));
 }
 
 // RFC 6603 sec 4.2 has the prefix-len "between 'OPTION_IAPREFIX prefix-length'+1 and 128", and an option-len that goes
@@ -4521,16 +4553,16 @@ void test_the_longest_excluded_prefix_goes_there_and_back(void)
 // prefix.
 void test_a_prefix_whose_exclusion_is_unusable_is_passed_over(void)
 {
-    static const uint8_t option[5][4] = {{56u}, {48u, 0u}, {129u, 0u}, {56u, 1u, 0u}, {64u, 1u}};
-    static const uint16_t octets[5] = {1u, 2u, 2u, 3u, 2u};
-    for (size_t i = 0u; i < 5u; i++)
+    static const embed_u8 option[5][4] = {{56u}, {48u, 0u}, {129u, 0u}, {56u, 1u, 0u}, {64u, 1u}};
+    static const embed_u16 octets[5] = {1u, 2u, 2u, 3u, 2u};
+    for (embed_word i = 0u; i < 5u; i++)
     {
         ex_reply(work_a, g_pfx[0], 48u, option[i], octets[i]);
         feed(work_a);
         expect_state(work_a, IDEMIP_ERR, IDEMIP_DHCP6_REQUESTING, 1u);
     }
     // sec 4.1: "There can be at most one OPTION_PD_EXCLUDE option in one OPTION_IAPREFIX option."
-    static const uint8_t good[] = {56u, 1u};
+    static const embed_u8 good[] = {56u, 1u};
     ex_reply(work_a, g_pfx[0], 48u, good, 2u);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = msg_opt(IDEMIP_DHCP6_OPT_PD_EXCLUDE, 2u), .at = good, .size = 2u);
     put16(g_ia + 4u + IDEMIP_DHCP6_IA_NA_FIXED_LEN + 2u, IDEMIP_DHCP6_IAPREFIX_FIXED_LEN + 12u);
@@ -4542,9 +4574,9 @@ void test_a_prefix_whose_exclusion_is_unusable_is_passed_over(void)
 // A valid lifetime of 0 withdraws a prefix with an unusable option too.
 void test_a_withdrawal_does_not_need_a_usable_exclusion(void)
 {
-    static const uint8_t bad[] = {48u, 0u};
+    static const embed_u8 bad[] = {48u, 0u};
     pd_to_renewing(work_a, 1000u);
-    reply_begin(work_a, (uint8_t)IDEMIP_DHCP6_REPLY);
+    reply_begin(work_a, (embed_u8)IDEMIP_DHCP6_REPLY);
     msg_ia_na(g_cfg_pd.iaid, 500u, 600u, g_lease, 700u, 800u, 0, 0u);
     pd_begin(PD_IAID, 0u, 0u);
     ex_prefix(g_pfx[0], 48u, 0u, bad, 2u);
@@ -4557,7 +4589,7 @@ void test_a_withdrawal_does_not_need_a_usable_exclusion(void)
 
 static const IdemIpDhcp6Cfg g_cfg_anon = {.duid = g_duid_a,
                                           .iaid = 0x00020000u,
-                                          .duid_len = (uint16_t)sizeof g_duid_a,
+                                          .duid_len = (embed_u16)EMBED_SIZEOF(g_duid_a),
                                           .rapid_commit = EMBED_TRUE,
                                           .anonymous = EMBED_TRUE};
 
@@ -4577,11 +4609,11 @@ static IdemIpStatus anon_bind(const IdemIpDhcp6Cfg *cfg)
 void test_the_profile_takes_the_duid_types_of_sec_4_3_alone(void)
 {
     const IdemIpStatus kept = IDEMIP_ENABLE_DHCP_ANONYMITY ? IDEMIP_OK : IDEMIP_ERR;
-    uint8_t duid[sizeof g_duid_a];
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = duid, .at = g_duid_a, .size = sizeof duid);
+    embed_u8 duid[EMBED_SIZEOF(g_duid_a)];
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = duid, .at = g_duid_a, .size = EMBED_SIZEOF(duid));
     IdemIpDhcp6Cfg cfg = g_cfg_anon;
     cfg.duid = duid;
-    for (uint8_t type = 0u; type < 6u; type++)
+    for (embed_u8 type = 0u; type < 6u; type++)
     {
         duid[1] = type;
         const embed_bool taken = (embed_bool)(type == IDEMIP_DHCP6_DUID_TYPE_LLT || type == IDEMIP_DHCP6_DUID_TYPE_LL);
@@ -4606,11 +4638,11 @@ void test_the_profile_takes_the_duid_types_of_sec_4_3_alone(void)
 // RFC 7844 sec 4.6.1: "clients SHOULD NOT include such instances of options,"
 void test_the_anonymous_solicit_comes_in_every_order(void)
 {
-    uint8_t first[256] = {0u};
-    uint8_t asked[256] = {0u};
-    for (uint32_t i = 0u; i < 400u; i++)
+    embed_u8 first[256] = {0u};
+    embed_u8 asked[256] = {0u};
+    for (embed_u32 i = 0u; i < 400u; i++)
     {
-        uint16_t len = 0u;
+        embed_u16 len = 0u;
         Dhcp6.clear(work_a);
         bind_ok(work_a, &g_cfg_anon);
         IDEMIP_DHCP6_IO(work_a)->start_args.xid = 0x00112233u;
@@ -4620,21 +4652,21 @@ void test_the_anonymous_solicit_comes_in_every_order(void)
         tick(work_a, 2000u, 0u);
         TEST_ASSERT_TRUE(build(work_a) != 0u);
         first[rd16(g_out + IDEMIP_DHCP6_MSG_OFF_OPTIONS)] = 1u;
-        size_t count = 0u;
-        for (size_t at = IDEMIP_DHCP6_MSG_OFF_OPTIONS; at < g_out_len; count++)
+        embed_word count = 0u;
+        for (embed_word at = IDEMIP_DHCP6_MSG_OFF_OPTIONS; at < g_out_len; count++)
         {
-            at += (size_t)IDEMIP_DHCP6_OPT_HDR_LEN + rd16(g_out + at + 2u);
+            at = (embed_word)(at + ((embed_word)IDEMIP_DHCP6_OPT_HDR_LEN + rd16(g_out + at + 2u)));
         }
-        TEST_ASSERT_EQUAL_size_t(5u, count);
-        const uint8_t *const oro = out_opt(IDEMIP_DHCP6_OPT_ORO, &len);
+        TEST_ASSERT_EQUAL_UINT(5u, count);
+        const embed_u8 *const oro = out_opt(IDEMIP_DHCP6_OPT_ORO, &len);
         TEST_ASSERT_NOT_NULL(oro);
         TEST_ASSERT_EQUAL_UINT16(4u, len);
         asked[rd16(oro)] = 1u;
         TEST_ASSERT_EQUAL_UINT16(IDEMIP_DHCP6_OPT_SOL_MAX_RT + IDEMIP_DHCP6_OPT_DNS_SERVERS, rd16(oro) + rd16(oro + 2));
     }
-    static const uint8_t codes[5] = {IDEMIP_DHCP6_OPT_CLIENTID, IDEMIP_DHCP6_OPT_ELAPSED_TIME, IDEMIP_DHCP6_OPT_IA_NA,
-                                     IDEMIP_DHCP6_OPT_ORO, IDEMIP_DHCP6_OPT_RAPID_COMMIT};
-    for (size_t i = 0u; i < 5u; i++)
+    static const embed_u8 codes[5] = {IDEMIP_DHCP6_OPT_CLIENTID, IDEMIP_DHCP6_OPT_ELAPSED_TIME, IDEMIP_DHCP6_OPT_IA_NA,
+                                      IDEMIP_DHCP6_OPT_ORO, IDEMIP_DHCP6_OPT_RAPID_COMMIT};
+    for (embed_word i = 0u; i < 5u; i++)
     {
         TEST_ASSERT_EQUAL_UINT8(1u, first[codes[i]]);
     }
@@ -4653,7 +4685,7 @@ void test_the_anonymous_solicit_comes_in_every_order(void)
 void test_the_anonymous_information_request_names_no_client(void)
 {
     static IdemIpDhcp6Cfg cfg;
-    uint16_t len = 0u;
+    embed_u16 len = 0u;
     cfg = g_cfg_anon;
     cfg.stateless = EMBED_TRUE;
     arm_start(work_a, &cfg, 0x00112233u);
@@ -4661,14 +4693,14 @@ void test_the_anonymous_information_request_names_no_client(void)
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP6_INFORMATION_REQUEST, g_out[IDEMIP_DHCP6_MSG_OFF_TYPE]);
     TEST_ASSERT_NULL(out_opt(IDEMIP_DHCP6_OPT_CLIENTID, &len));
 
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, 0x00112233u);
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, 0x00112233u);
     msg_clientid(&cfg);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     feed(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_INFO_REQUESTING, IDEMIP_DHCP6_IO(work_a)->state);
 
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, 0x00112233u);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, 0x00112233u);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     feed(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP6_IO(work_a)->status);
     TEST_ASSERT_NOT_EQUAL(IDEMIP_DHCP6_INFO_REQUESTING, IDEMIP_DHCP6_IO(work_a)->state);
@@ -4693,17 +4725,17 @@ void test_the_profile_sends_no_confirm(void)
 #if IDEMIP_ENABLE_DHCP6_PD
 static const IdemIpDhcp6Cfg g_cfg_only = {.duid = g_duid_a,
                                           .pd_iaid = PD_IAID,
-                                          .duid_len = (uint16_t)sizeof g_duid_a,
+                                          .duid_len = (embed_u16)EMBED_SIZEOF(g_duid_a),
                                           .pd_hint_len = 64u,
                                           .prefix_delegation = EMBED_TRUE,
                                           .prefix_only = EMBED_TRUE};
 
 // A client for prefixes alone, with its Request sent.
-static void only_to_requesting(uint8_t *w)
+static void only_to_requesting(embed_u8 *w)
 {
     arm_start(w, &g_cfg_only, PD_XID);
     (void)build(w);
-    reply_begin(w, (uint8_t)IDEMIP_DHCP6_ADVERTISE);
+    reply_begin(w, (embed_u8)IDEMIP_DHCP6_ADVERTISE);
     msg_pref(IDEMIP_DHCP6_PREF_IMMEDIATE);
     pd_begin(PD_IAID, 0u, 0u);
     (void)pd_prefix(g_pfx[0], 64u, 100u, 200u);
@@ -4714,9 +4746,9 @@ static void only_to_requesting(uint8_t *w)
 }
 
 // The Reply to its Request or its Rebind: g_pfx[0]/64 with T1 50, T2 150 and a valid lifetime of 400.
-static void only_reply(uint8_t *w)
+static void only_reply(embed_u8 *w)
 {
-    reply_begin(w, (uint8_t)IDEMIP_DHCP6_REPLY);
+    reply_begin(w, (embed_u8)IDEMIP_DHCP6_REPLY);
     pd_begin(PD_IAID, 50u, 150u);
     (void)pd_prefix(g_pfx[0], 64u, 200u, 400u);
     feed(w);
@@ -4736,11 +4768,11 @@ void test_rfc9762_a_hold_sends_nothing_and_keeps_the_prefix(void)
     expect_state(work_a, IDEMIP_OK, IDEMIP_DHCP6_BOUND, 1u);
     Dhcp6.renew(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DHCP6_IO(work_a)->status, "the client is on hold");
-    for (uint32_t now_ms = 50000u; now_ms < 400000u; now_ms += 50000u)
+    for (embed_u32 now_ms = 50000u; now_ms < 400000u; now_ms += 50000u)
     {
         tick(work_a, now_ms, 0u);
         expect_state(work_a, IDEMIP_BUSY, IDEMIP_DHCP6_BOUND, 1u);
-        TEST_ASSERT_EQUAL_size_t(0u, build(work_a));
+        TEST_ASSERT_EQUAL_UINT(0u, build(work_a));
     }
     tick(work_a, 400000u, 0u);
     expect_state(work_a, IDEMIP_OK, IDEMIP_DHCP6_IDLE, 0u);
@@ -4766,7 +4798,7 @@ void test_rfc9762_a_hold_ends_the_exchange_that_runs(void)
     arm_start(work_a, &g_cfg_only, PD_XID);
     Dhcp6.hold(work_a);
     expect_state(work_a, IDEMIP_OK, IDEMIP_DHCP6_IDLE, 0u);
-    TEST_ASSERT_EQUAL_size_t(0u, build(work_a));
+    TEST_ASSERT_EQUAL_UINT(0u, build(work_a));
     Dhcp6.hold(work_a);
     expect_state(work_a, IDEMIP_OK, IDEMIP_DHCP6_IDLE, 0u);
 
@@ -4781,7 +4813,7 @@ void test_rfc9762_a_hold_ends_the_exchange_that_runs(void)
     tick(work_a, 50000u, 0u);
     Dhcp6.hold(work_a);
     expect_state(work_a, IDEMIP_OK, IDEMIP_DHCP6_BOUND, 1u);
-    TEST_ASSERT_EQUAL_size_t_MESSAGE(0u, build(work_a), "the Renew was still owed");
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, build(work_a), "the Renew was still owed");
 
     Dhcp6.release(work_a);
     Dhcp6.hold(work_a);
@@ -4819,7 +4851,7 @@ void test_rfc9762_a_rebind_ends_the_hold(void)
 // A client that also has an address has another reason to renew, so a hold refuses it, and one with no configuration.
 void test_rfc9762_a_hold_is_for_a_client_of_prefixes_alone(void)
 {
-    Dhcp6.hold(NULL);
+    Dhcp6.hold(EMBED_NULL);
     Dhcp6.clear(work_a);
     Dhcp6.hold(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DHCP6_IO(work_a)->status);
@@ -4867,16 +4899,18 @@ void test_a_confirm_that_waits_through_a_sleep_goes_out(void)
 // --- the Reconfigure message -------------------------------------------------------
 
 static const IdemIpDhcp6Cfg g_cfg_re = {
-    .duid = g_duid_a, .iaid = 0x0A0A0A0Au, .duid_len = (uint16_t)sizeof g_duid_a, .reconfigure = EMBED_TRUE};
-static const IdemIpDhcp6Cfg g_cfg_re_info = {
-    .duid = g_duid_a, .duid_len = (uint16_t)sizeof g_duid_a, .stateless = EMBED_TRUE, .reconfigure = EMBED_TRUE};
-static const uint8_t g_key[IDEMIP_DHCP6_AUTH_VALUE_LEN] = {1u, 2u,  3u,  4u,  5u,  6u,  7u,  8u,
-                                                           9u, 10u, 11u, 12u, 13u, 14u, 15u, 16u};
+    .duid = g_duid_a, .iaid = 0x0A0A0A0Au, .duid_len = (embed_u16)EMBED_SIZEOF(g_duid_a), .reconfigure = EMBED_TRUE};
+static const IdemIpDhcp6Cfg g_cfg_re_info = {.duid = g_duid_a,
+                                             .duid_len = (embed_u16)EMBED_SIZEOF(g_duid_a),
+                                             .stateless = EMBED_TRUE,
+                                             .reconfigure = EMBED_TRUE};
+static const embed_u8 g_key[IDEMIP_DHCP6_AUTH_VALUE_LEN] = {1u, 2u,  3u,  4u,  5u,  6u,  7u,  8u,
+                                                            9u, 10u, 11u, 12u, 13u, 14u, 15u, 16u};
 
 // RFC 9915 sec 21.11, Figure 21, with the authentication information of sec 20.4.1.
-static uint8_t *msg_auth(uint8_t type, uint32_t replay, const uint8_t *value)
+static embed_u8 *msg_auth(embed_u8 type, embed_u32 replay, const embed_u8 *value)
 {
-    uint8_t *const auth = msg_opt(IDEMIP_DHCP6_OPT_AUTH, IDEMIP_DHCP6_AUTH_LEN);
+    embed_u8 *const auth = msg_opt(IDEMIP_DHCP6_OPT_AUTH, IDEMIP_DHCP6_AUTH_LEN);
     auth[0] = 3u;
     auth[1] = 1u;
     auth[2] = 0u;
@@ -4888,22 +4922,22 @@ static uint8_t *msg_auth(uint8_t type, uint32_t replay, const uint8_t *value)
 }
 
 // The HMAC-MD5 of the message, with its own field at zero, into that field.
-static void sign(uint8_t *auth)
+static void sign(embed_u8 *auth)
 {
-    static uint64_t work[(IDEMIP_MD5_WORK_BYTES + 7u) / 8u];
-    uint8_t *const hash = (uint8_t *)(void *)work;
+    static embed_u64 work[(IDEMIP_MD5_WORK_BYTES + 7u) / 8u];
+    embed_u8 *const hash = (embed_u8 *)(void *)work;
     EMBED_CALL(memor.set, MemoriaCfg, .dst = auth + 12, .val = 0, .bytes = IDEMIP_DHCP6_AUTH_VALUE_LEN);
-    md5.hmac_begin(hash, g_key, sizeof g_key);
+    md5.hmac_begin(hash, g_key, EMBED_SIZEOF(g_key));
     md5.take(hash, g_msg, g_msg_len);
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = auth + 12, .src = md5.hmac_finish(hash),
                .bytes = IDEMIP_DHCP6_AUTH_VALUE_LEN);
 }
 
-static IdemIpStatus reconfigure(uint8_t *w, uint8_t asked, uint32_t replay)
+static IdemIpStatus reconfigure(embed_u8 *w, embed_u8 asked, embed_u32 replay)
 {
-    msg_begin((uint8_t)IDEMIP_DHCP6_RECONFIGURE, 0u);
+    msg_begin((embed_u8)IDEMIP_DHCP6_RECONFIGURE, 0u);
     msg_clientid(&g_cfg_re);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     *msg_opt(IDEMIP_DHCP6_OPT_RECONF_MSG, 1u) = asked;
     sign(msg_auth(2u, replay, g_key));
     feed(w);
@@ -4911,9 +4945,9 @@ static IdemIpStatus reconfigure(uint8_t *w, uint8_t asked, uint32_t replay)
 }
 
 // A Reply to the Renew that the client has out, with the lease again.
-static void renewed(uint8_t *w, const uint8_t *server, embed_bool accept, uint32_t replay)
+static void renewed(embed_u8 *w, const embed_u8 *server, embed_bool accept, embed_u32 replay)
 {
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(w)->xid);
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(w)->xid);
     msg_clientid(&g_cfg_re);
     msg_serverid(server, 8u);
     msg_ia_na(g_cfg_re.iaid, 100u, 200u, g_lease, 300u, 400u, 0, 0u);
@@ -4927,7 +4961,7 @@ static void renewed(uint8_t *w, const uint8_t *server, embed_bool accept, uint32
 }
 
 // A client at 10 seconds with a lease of 400, and with a Renew that is out.
-static void to_renew(uint8_t *w, const IdemIpDhcp6Cfg *cfg)
+static void to_renew(embed_u8 *w, const IdemIpDhcp6Cfg *cfg)
 {
     to_bound(w, cfg, 10u, 200u, 300u, 400u);
     tick(w, 10000u, 0u);
@@ -4936,10 +4970,10 @@ static void to_renew(uint8_t *w, const IdemIpDhcp6Cfg *cfg)
 }
 
 // The same one with the key of its server, which has the replay detection value 1.
-static void with_key(uint8_t *w)
+static void with_key(embed_u8 *w)
 {
     to_renew(w, &g_cfg_re);
-    uint16_t len = 1u;
+    embed_u16 len = 1u;
     TEST_ASSERT_NOT_NULL_MESSAGE(out_opt(IDEMIP_DHCP6_OPT_RECONF_ACCEPT, &len), "the client says that it is willing");
     TEST_ASSERT_EQUAL_UINT16(0u, len);
     renewed(w, g_sduid, EMBED_TRUE, 1u);
@@ -4954,17 +4988,17 @@ static void with_key(uint8_t *w)
 // Non-temporary Address (IA_NA), Reconfigure Accept [RFC3315], and DNS_SERVERS [RFC3646]."
 void test_a_reconfigure_starts_the_exchange_that_the_server_asks_for(void)
 {
-    static const uint8_t want[IDEMIP_DHCP6_AUTH_VALUE_LEN] = {0xE3u, 0x2Fu, 0x27u, 0x2Du, 0xAFu, 0x8Au, 0x01u, 0xADu,
-                                                              0x70u, 0xACu, 0xDDu, 0x51u, 0x51u, 0x25u, 0x48u, 0x02u};
-    static const uint8_t asked[2] = {(uint8_t)IDEMIP_DHCP6_RENEW, (uint8_t)IDEMIP_DHCP6_REBIND};
+    static const embed_u8 want[IDEMIP_DHCP6_AUTH_VALUE_LEN] = {0xE3u, 0x2Fu, 0x27u, 0x2Du, 0xAFu, 0x8Au, 0x01u, 0xADu,
+                                                               0x70u, 0xACu, 0xDDu, 0x51u, 0x51u, 0x25u, 0x48u, 0x02u};
+    static const embed_u8 asked[2] = {(embed_u8)IDEMIP_DHCP6_RENEW, (embed_u8)IDEMIP_DHCP6_REBIND};
     static const IdemIpDhcp6State state[2] = {IDEMIP_DHCP6_RENEWING, IDEMIP_DHCP6_REBINDING};
     with_key(work_a);
-    for (uint32_t i = 0u; i < 2u; i++)
+    for (embed_u32 i = 0u; i < 2u; i++)
     {
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, reconfigure(work_a, asked[i], 2u + i));
         if (i == 0u)
         {
-            TEST_ASSERT_EQUAL_HEX8_ARRAY(want, g_msg + g_msg_len - sizeof want, sizeof want);
+            TEST_ASSERT_EQUAL_HEX8_ARRAY(want, g_msg + g_msg_len - EMBED_SIZEOF(want), EMBED_SIZEOF(want));
         }
         TEST_ASSERT_EQUAL_INT(state[i], IDEMIP_DHCP6_IO(work_a)->state);
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, reconfigure(work_a, asked[i], 9u), "the exchange runs");
@@ -4983,21 +5017,21 @@ void test_a_reconfigure_starts_the_exchange_that_the_server_asks_for(void)
 void test_a_reconfigure_can_ask_for_an_information_request(void)
 {
     with_key(work_a);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, reconfigure(work_a, (uint8_t)IDEMIP_DHCP6_INFORMATION_REQUEST, 2u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, reconfigure(work_a, (embed_u8)IDEMIP_DHCP6_INFORMATION_REQUEST, 2u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_INFO_REQUESTING, IDEMIP_DHCP6_IO(work_a)->state);
     tick(work_a, 11000u, 0u);
     tick(work_a, 11000u, 0u);
     TEST_ASSERT_TRUE(build(work_a) > 0u);
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_DHCP6_INFORMATION_REQUEST, g_out[0]);
-    uint16_t len = 0u;
-    const uint8_t *const server = out_opt(IDEMIP_DHCP6_OPT_SERVERID, &len);
+    embed_u16 len = 0u;
+    const embed_u8 *const server = out_opt(IDEMIP_DHCP6_OPT_SERVERID, &len);
     TEST_ASSERT_NOT_NULL(server);
-    TEST_ASSERT_EQUAL_UINT16(sizeof g_sduid, len);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_sduid, server, sizeof g_sduid);
+    TEST_ASSERT_EQUAL_UINT16(EMBED_SIZEOF(g_sduid), len);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_sduid, server, EMBED_SIZEOF(g_sduid));
     TEST_ASSERT_NULL_MESSAGE(out_opt(IDEMIP_DHCP6_OPT_IA_NA, &len), "sec 16.12 has a server discard one with an IA");
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(work_a)->xid);
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(work_a)->xid);
     msg_clientid(&g_cfg_re);
-    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
     put32(msg_opt(IDEMIP_DHCP6_OPT_INFO_REFRESH, IDEMIP_DHCP6_INFO_REFRESH_LEN), 7000u);
     feed(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP6_IO(work_a)->status);
@@ -5012,8 +5046,8 @@ void test_a_reconfigure_can_ask_for_an_information_request(void)
 void test_an_information_request_does_not_stop_the_lease(void)
 {
     with_key(work_a);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, reconfigure(work_a, (uint8_t)IDEMIP_DHCP6_INFORMATION_REQUEST, 2u));
-    uint32_t now = 10000u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, reconfigure(work_a, (embed_u8)IDEMIP_DHCP6_INFORMATION_REQUEST, 2u));
+    embed_u32 now = 10000u;
     for (unsigned steps = 0u; now < 110000u && steps < 100u; steps++)
     {
         TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_INFO_REQUESTING, IDEMIP_DHCP6_IO(work_a)->state);
@@ -5024,7 +5058,7 @@ void test_an_information_request_does_not_stop_the_lease(void)
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(110000u, now, "the wait ends at T1");
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_RENEWING, IDEMIP_DHCP6_IO(work_a)->state);
     with_key(work_b);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, reconfigure(work_b, (uint8_t)IDEMIP_DHCP6_INFORMATION_REQUEST, 2u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, reconfigure(work_b, (embed_u8)IDEMIP_DHCP6_INFORMATION_REQUEST, 2u));
     tick(work_b, 410000u, 0u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DHCP6_SOLICITING, IDEMIP_DHCP6_IO(work_b)->state, "the lease has ended");
 }
@@ -5066,33 +5100,33 @@ void test_a_reconfigure_with_a_fault_is_discarded(void)
     with_key(work_a);
     for (unsigned fault = MULTICAST; fault <= NONE; fault++)
     {
-        msg_begin((uint8_t)IDEMIP_DHCP6_RECONFIGURE, 0u);
+        msg_begin((embed_u8)IDEMIP_DHCP6_RECONFIGURE, 0u);
         if (fault != NO_CLIENT)
         {
             msg_clientid((fault == OTHER_CLIENT) ? &g_cfg_b : &g_cfg_re);
         }
         if (fault != NO_SERVER)
         {
-            msg_serverid((fault == OTHER_SERVER) ? g_sduid2 : g_sduid, (uint16_t)sizeof g_sduid);
+            msg_serverid((fault == OTHER_SERVER) ? g_sduid2 : g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
         }
         if (fault != NO_ASKED)
         {
             *msg_opt(IDEMIP_DHCP6_OPT_RECONF_MSG, (fault == LONG_ASKED) ? 2u : 1u) =
-                (uint8_t)((fault == NO_SUCH_TYPE) ? IDEMIP_DHCP6_RELEASE : IDEMIP_DHCP6_RENEW);
+                (embed_u8)((fault == NO_SUCH_TYPE) ? IDEMIP_DHCP6_RELEASE : IDEMIP_DHCP6_RENEW);
         }
         if (fault == SHORT_AUTH)
         {
-            uint8_t *const cut = msg_opt(IDEMIP_DHCP6_OPT_AUTH, IDEMIP_DHCP6_AUTH_LEN - 1u);
+            embed_u8 *const cut = msg_opt(IDEMIP_DHCP6_OPT_AUTH, IDEMIP_DHCP6_AUTH_LEN - 1u);
             cut[0] = 3u;
             cut[1] = 1u;
             cut[11] = 2u;
         }
         else if (fault != NO_AUTH)
         {
-            uint8_t *const auth = msg_auth((fault == A_KEY) ? 1u : 2u, (fault == OLD_VALUE) ? 1u : 2u, g_key);
-            auth[0] = (uint8_t)(auth[0] + ((fault == PROTOCOL) ? 1u : 0u));
-            auth[1] = (uint8_t)(auth[1] + ((fault == ALGORITHM) ? 1u : 0u));
-            auth[2] = (uint8_t)(auth[2] + ((fault == METHOD) ? 1u : 0u));
+            embed_u8 *const auth = msg_auth((fault == A_KEY) ? 1u : 2u, (fault == OLD_VALUE) ? 1u : 2u, g_key);
+            auth[0] = (embed_u8)(auth[0] + ((fault == PROTOCOL) ? 1u : 0u));
+            auth[1] = (embed_u8)(auth[1] + ((fault == ALGORITHM) ? 1u : 0u));
+            auth[2] = (embed_u8)(auth[2] + ((fault == METHOD) ? 1u : 0u));
             put16(msg_opt(IDEMIP_DHCP6_OPT_ELAPSED_TIME, 2u), 0u);
             sign(auth);
             auth[27] ^= (fault == DIGEST) ? 1u : 0u;
@@ -5120,7 +5154,7 @@ void test_a_client_takes_a_key_from_its_server_alone(void)
     renewed(work_a, g_sduid2, EMBED_TRUE, 5u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, reconfigure(work_a, 5u, 6u), "another server gave the key");
     to_renew(work_a, &g_cfg_a);
-    uint16_t len = 0u;
+    embed_u16 len = 0u;
     TEST_ASSERT_NULL(out_opt(IDEMIP_DHCP6_OPT_RECONF_ACCEPT, &len));
     renewed(work_a, g_sduid, EMBED_TRUE, 5u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, reconfigure(work_a, 5u, 6u), "the client did not ask for it");
@@ -5150,15 +5184,15 @@ void test_a_client_takes_a_key_from_its_server_alone(void)
 // A client with no lease has no Renew and no Rebind to send.
 void test_a_stateless_client_answers_a_reconfigure(void)
 {
-    static const uint8_t *const servers[2] = {g_sduid, g_sduid2};
+    static const embed_u8 *const servers[2] = {g_sduid, g_sduid2};
     arm_start(work_a, &g_cfg_re_info, 0x00112233u);
     for (unsigned i = 0u; i < 2u; i++)
     {
         (void)build(work_a);
-        uint16_t len = 0u;
-        TEST_ASSERT_EQUAL(i != 0u, out_opt(IDEMIP_DHCP6_OPT_SERVERID, &len) != NULL);
+        embed_u16 len = 0u;
+        TEST_ASSERT_EQUAL(i != 0u, out_opt(IDEMIP_DHCP6_OPT_SERVERID, &len) != EMBED_NULL);
         TEST_ASSERT_NOT_NULL(out_opt(IDEMIP_DHCP6_OPT_RECONF_ACCEPT, &len));
-        msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(work_a)->xid);
+        msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(work_a)->xid);
         msg_clientid(&g_cfg_re);
         msg_serverid(servers[i], 8u);
         (void)msg_opt(IDEMIP_DHCP6_OPT_RECONF_ACCEPT, 0u);
@@ -5167,25 +5201,25 @@ void test_a_stateless_client_answers_a_reconfigure(void)
         TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_BOUND, IDEMIP_DHCP6_IO(work_a)->state);
         if (i == 0u)
         {
-            TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, reconfigure(work_a, (uint8_t)IDEMIP_DHCP6_RENEW, 2u));
-            TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, reconfigure(work_a, (uint8_t)IDEMIP_DHCP6_REBIND, 2u));
-            TEST_ASSERT_EQUAL_INT(IDEMIP_OK, reconfigure(work_a, (uint8_t)IDEMIP_DHCP6_INFORMATION_REQUEST, 2u));
+            TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, reconfigure(work_a, (embed_u8)IDEMIP_DHCP6_RENEW, 2u));
+            TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, reconfigure(work_a, (embed_u8)IDEMIP_DHCP6_REBIND, 2u));
+            TEST_ASSERT_EQUAL_INT(IDEMIP_OK, reconfigure(work_a, (embed_u8)IDEMIP_DHCP6_INFORMATION_REQUEST, 2u));
             tick(work_a, 1000u, 0u);
             tick(work_a, 1000u, 0u);
         }
     }
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, reconfigure(work_a, (uint8_t)IDEMIP_DHCP6_INFORMATION_REQUEST, 3u),
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, reconfigure(work_a, (embed_u8)IDEMIP_DHCP6_INFORMATION_REQUEST, 3u),
                                   "the second server is the server now");
     // A Server Identifier that is too long is none that the client can keep.
     arm_start(work_a, &g_cfg_re_info, 0x00112233u);
     (void)build(work_a);
-    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, 0x00112233u);
+    msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, 0x00112233u);
     msg_clientid(&g_cfg_re);
     mmgr_buf_zero(msg_opt(IDEMIP_DHCP6_OPT_SERVERID, IDEMIP_DHCP6_DUID_MAX + 1u), IDEMIP_DHCP6_DUID_MAX + 1u);
     (void)msg_opt(IDEMIP_DHCP6_OPT_RECONF_ACCEPT, 0u);
     (void)msg_auth(1u, 1u, g_key);
     feed(work_a);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, reconfigure(work_a, (uint8_t)IDEMIP_DHCP6_INFORMATION_REQUEST, 2u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, reconfigure(work_a, (embed_u8)IDEMIP_DHCP6_INFORMATION_REQUEST, 2u));
 }
 
 #if IDEMIP_ENABLE_DHCP6_PD && IDEMIP_ENABLE_PD_PREFERRED
@@ -5195,12 +5229,12 @@ void test_a_client_on_hold_answers_no_reconfigure(void)
     static const IdemIpDhcp6Cfg cfg = {.duid = g_duid_a,
                                        .iaid = 0x0A0A0A0Au,
                                        .pd_iaid = PD_IAID,
-                                       .duid_len = (uint16_t)sizeof g_duid_a,
+                                       .duid_len = (embed_u16)EMBED_SIZEOF(g_duid_a),
                                        .prefix_delegation = EMBED_TRUE,
                                        .prefix_only = EMBED_TRUE,
                                        .reconfigure = EMBED_TRUE};
     pd_to_requesting(work_a, &cfg);
-    reply_begin(work_a, (uint8_t)IDEMIP_DHCP6_REPLY);
+    reply_begin(work_a, (embed_u8)IDEMIP_DHCP6_REPLY);
     pd_begin(PD_IAID, 50u, 150u);
     (void)pd_prefix(g_pfx[0], 48u, 60u, 400u);
     (void)msg_opt(IDEMIP_DHCP6_OPT_RECONF_ACCEPT, 0u);
@@ -5209,7 +5243,7 @@ void test_a_client_on_hold_answers_no_reconfigure(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_BOUND, IDEMIP_DHCP6_IO(work_a)->state);
     Dhcp6.hold(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP6_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, reconfigure(work_a, (uint8_t)IDEMIP_DHCP6_RENEW, 2u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, reconfigure(work_a, (embed_u8)IDEMIP_DHCP6_RENEW, 2u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_BOUND, IDEMIP_DHCP6_IO(work_a)->state);
 }
 #endif

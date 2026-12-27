@@ -18,43 +18,44 @@
 #include "src/common_defines.h"
 #include "src/ip/ipv4_defines.h"
 #include "support/borrows.h"
+#include "support/fill_bytes.h"
 #include <unity.h>
 
 #define CANARY 0x5Au
 #define DIRT 0xCCu
-#define WORK_A_BYTES ((size_t)(IDEMIP_IP4_REASS_BORROW + 16))
-static uint8_t *work_a;
-#define WORK_B_BYTES ((size_t)(IDEMIP_IP4_REASS_BORROW + 16))
-static uint8_t *work_b;
+#define WORK_A_BYTES ((embed_word)(IDEMIP_IP4_REASS_BORROW + 16))
+static embed_u8 *work_a;
+#define WORK_B_BYTES ((embed_word)(IDEMIP_IP4_REASS_BORROW + 16))
+static embed_u8 *work_b;
 
 // A fragment header for the operands to point at. The suite never asks the unit to read it.
-static uint8_t g_hdr[IDEMIP_IP4_HDR_MAX];
+static embed_u8 g_hdr[IDEMIP_IP4_HDR_MAX];
 
-static void arm(uint8_t *w, size_t cap)
+static void arm(embed_u8 *w, embed_word cap)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w, .val = 0, .bytes = cap);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w + IDEMIP_IP4_REASS_BORROW, .val = CANARY,
-               .bytes = cap - IDEMIP_IP4_REASS_BORROW);
+               .bytes = (embed_word)(cap - IDEMIP_IP4_REASS_BORROW));
 }
 
-static void check_canary(const uint8_t *w, size_t cap)
+static void check_canary(const embed_u8 *w, embed_word cap)
 {
-    for (size_t i = IDEMIP_IP4_REASS_BORROW; i < cap; i++)
+    for (embed_word i = IDEMIP_IP4_REASS_BORROW; i < cap; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, w[i], "a write landed past IDEMIP_IP4_REASS_BORROW");
     }
 }
 
 // Every byte the three tables span, so a case can dirty them and see clear take them back.
-static void dirty_tables(uint8_t *w)
+static void dirty_tables(embed_u8 *w)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w + IDEMIP_IP4_REASS_OFF_DGRAM, .val = DIRT,
-               .bytes = (size_t)IDEMIP_IP4_REASS_BORROW - (size_t)IDEMIP_IP4_REASS_OFF_DGRAM);
+               .bytes = (embed_word)IDEMIP_IP4_REASS_BORROW - (embed_word)IDEMIP_IP4_REASS_OFF_DGRAM);
 }
 
-static void assert_tables_zero(const uint8_t *w)
+static void assert_tables_zero(const embed_u8 *w)
 {
-    for (size_t i = IDEMIP_IP4_REASS_OFF_DGRAM; i < (size_t)IDEMIP_IP4_REASS_BORROW; i++)
+    for (embed_word i = IDEMIP_IP4_REASS_OFF_DGRAM; i < (embed_word)IDEMIP_IP4_REASS_BORROW; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0u, w[i], "clear left a byte of the tables set");
     }
@@ -66,7 +67,7 @@ void setUp(void)
     idemip_test_borrow(&work_b, WORK_B_BYTES, idemip_owner_ip4_reass);
     arm(work_a, WORK_A_BYTES);
     arm(work_b, WORK_B_BYTES);
-    mmgr_buf_zero(g_hdr, sizeof g_hdr);
+    mmgr_buf_zero(g_hdr, EMBED_SIZEOF(g_hdr));
 }
 
 void tearDown(void)
@@ -80,10 +81,10 @@ void tearDown(void)
 // Nothing to report into, so nothing is written and nothing faults.
 void test_every_entry_survives_a_null_borrow(void)
 {
-    Ip4Reass.clear(NULL);
-    Ip4Reass.hold(NULL);
-    Ip4Reass.reclaim(NULL);
-    Ip4Reass.tick(NULL);
+    Ip4Reass.clear(EMBED_NULL);
+    Ip4Reass.hold(EMBED_NULL);
+    Ip4Reass.reclaim(EMBED_NULL);
+    Ip4Reass.tick(EMBED_NULL);
     TEST_PASS();
 }
 
@@ -98,7 +99,7 @@ void test_two_borrows_share_no_byte(void)
     IDEMIP_IP4_REASS_IO(work_a)->hold_args.len = 100u;
     IDEMIP_IP4_REASS_IO(work_a)->now_ms = 1000u;
 
-    IDEMIP_IP4_REASS_IO(work_b)->hold_args.hdr = NULL;
+    IDEMIP_IP4_REASS_IO(work_b)->hold_args.hdr = EMBED_NULL;
     IDEMIP_IP4_REASS_IO(work_b)->hold_args.desc = 9u;
     IDEMIP_IP4_REASS_IO(work_b)->hold_args.len = 200u;
     IDEMIP_IP4_REASS_IO(work_b)->now_ms = 2000u;
@@ -121,7 +122,7 @@ void test_clear_on_one_borrow_leaves_the_other_alone(void)
     dirty_tables(work_b);
     Ip4Reass.clear(work_a);
 
-    for (size_t i = IDEMIP_IP4_REASS_OFF_DGRAM; i < (size_t)IDEMIP_IP4_REASS_BORROW; i++)
+    for (embed_word i = IDEMIP_IP4_REASS_OFF_DGRAM; i < (embed_word)IDEMIP_IP4_REASS_BORROW; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(DIRT, work_b[i], "clear on one borrow reached into the other");
     }
@@ -176,22 +177,23 @@ void test_an_uncleared_borrow_is_refused(void)
 
 void test_the_published_offsets_are_ordered_and_do_not_overlap(void)
 {
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_IP4_REASS_OFF_IO);
-    TEST_ASSERT_EQUAL_size_t(sizeof(Ip4ReassIo), (size_t)IDEMIP_IP4_REASS_OFF_CTX);
-    TEST_ASSERT_TRUE_MESSAGE((size_t)IDEMIP_IP4_REASS_OFF_CTX < (size_t)IDEMIP_IP4_REASS_OFF_DGRAM,
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_IP4_REASS_OFF_IO);
+    TEST_ASSERT_EQUAL_UINT(EMBED_SIZEOF(Ip4ReassIo), (embed_word)IDEMIP_IP4_REASS_OFF_CTX);
+    TEST_ASSERT_TRUE_MESSAGE((embed_word)IDEMIP_IP4_REASS_OFF_CTX < (embed_word)IDEMIP_IP4_REASS_OFF_DGRAM,
                              "the context must sit between the operand block and the datagram rows");
-    TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_IP4_REASS_OFF_DGRAM +
-                                 (IDEMIP_IP4_REASS_DATAGRAMS << IDEMIP_IP4_REASS_DATAGRAM_ENTRY_SHIFT),
-                             (size_t)IDEMIP_IP4_REASS_OFF_FRAG);
-    TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_IP4_REASS_OFF_FRAG +
-                                 (IDEMIP_IP4_REASS_FRAGS << IDEMIP_IP4_REASS_FRAG_ENTRY_SHIFT),
-                             (size_t)IDEMIP_IP4_REASS_OFF_HOLE);
+    TEST_ASSERT_EQUAL_UINT((embed_word)IDEMIP_IP4_REASS_OFF_DGRAM +
+                               (IDEMIP_IP4_REASS_DATAGRAMS << IDEMIP_IP4_REASS_DATAGRAM_ENTRY_SHIFT),
+                           (embed_word)IDEMIP_IP4_REASS_OFF_FRAG);
+    TEST_ASSERT_EQUAL_UINT((embed_word)IDEMIP_IP4_REASS_OFF_FRAG +
+                               (IDEMIP_IP4_REASS_FRAGS << IDEMIP_IP4_REASS_FRAG_ENTRY_SHIFT),
+                           (embed_word)IDEMIP_IP4_REASS_OFF_HOLE);
 }
 
 void test_the_borrow_covers_the_published_map(void)
 {
-    size_t end = (size_t)IDEMIP_IP4_REASS_OFF_HOLE + (IDEMIP_IP4_REASS_HOLES << IDEMIP_IP4_REASS_HOLE_ENTRY_SHIFT);
-    TEST_ASSERT_TRUE_MESSAGE(end <= (size_t)IDEMIP_IP4_REASS_BORROW, "IDEMIP_IP4_REASS_BORROW is short of the map");
+    embed_word end =
+        (embed_word)IDEMIP_IP4_REASS_OFF_HOLE + (IDEMIP_IP4_REASS_HOLES << IDEMIP_IP4_REASS_HOLE_ENTRY_SHIFT);
+    TEST_ASSERT_TRUE_MESSAGE(end <= (embed_word)IDEMIP_IP4_REASS_BORROW, "IDEMIP_IP4_REASS_BORROW is short of the map");
 }
 
 void test_a_row_index_fits_the_published_terminator(void)
@@ -203,9 +205,9 @@ void test_a_row_index_fits_the_published_terminator(void)
 
 void test_every_region_starts_aligned(void)
 {
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_IP4_REASS_OFF_DGRAM & (IDEMIP_ALIGN - 1u));
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_IP4_REASS_OFF_FRAG & (IDEMIP_ALIGN - 1u));
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_IP4_REASS_OFF_HOLE & (IDEMIP_ALIGN - 1u));
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_IP4_REASS_OFF_DGRAM & (IDEMIP_ALIGN - 1u));
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_IP4_REASS_OFF_FRAG & (IDEMIP_ALIGN - 1u));
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_IP4_REASS_OFF_HOLE & (IDEMIP_ALIGN - 1u));
 }
 
 // RFC 815 sec 3 opens a datagram with one hole reaching to infinity, and RFC 815 sec 4 sizes a hole
@@ -229,12 +231,12 @@ void test_the_hole_table_matches_rfc_815(void)
 // has room for the widest header and half of the 65,535 octets of a datagram.
 #define FRAG_BUF 33024
 #define FRAG_SLOTS 16
-static uint8_t g_frags[FRAG_SLOTS][FRAG_BUF];
+static embed_u8 g_frags[FRAG_SLOTS][FRAG_BUF];
 
 // Where the whole datagram goes, with a canary after the longest one.
 #define WHOLE_CANARY 16u
 #define WHOLE_MARK 0x5Au
-static uint8_t g_whole[IDEMIP_IP4_TOTAL_LEN_MAX + WHOLE_CANARY];
+static embed_u8 g_whole[IDEMIP_IP4_TOTAL_LEN_MAX + WHOLE_CANARY];
 
 // The RFC 791 sec 3.2 buffer identifier this suite reuses, "the concatenation of the source,
 // destination, protocol, and identification fields".
@@ -252,34 +254,34 @@ static uint8_t g_whole[IDEMIP_IP4_TOTAL_LEN_MAX + WHOLE_CANARY];
 typedef struct
 {
     int slot;
-    uint32_t src;
-    uint32_t dst;
-    uint8_t proto;
-    uint16_t id;
-    uint16_t off_units;
-    uint16_t data_len;
+    embed_u32 src;
+    embed_u32 dst;
+    embed_u8 proto;
+    embed_u16 id;
+    embed_u16 off_units;
+    embed_u16 data_len;
     int mf;
-    uint8_t ttl;
-    uint8_t ihl;
+    embed_u8 ttl;
+    embed_u8 ihl;
 } FragFullArgs;
 
 // The octet at one place in the data of a datagram, so a fragment at the wrong place does not compare equal.
-static uint8_t octet_at(size_t place)
+static embed_u8 octet_at(embed_word place)
 {
     // Explicit cast narrows the value to one octet, which is the pattern.
-    return (uint8_t)(place ^ (place >> 8));
+    return (embed_u8)(place ^ (place >> 8));
 }
 
-static uint8_t *frag_full_ctx(const FragFullArgs *args)
+static embed_u8 *frag_full_ctx(const FragFullArgs *args)
 {
-    uint8_t *h = g_frags[args->slot];
+    embed_u8 *h = g_frags[args->slot];
     IdemIpIp4Fields f;
     mmgr_buf_zero(h, FRAG_BUF);
     f = (IdemIpIp4Fields){0};
     f.tos = 0u;
-    f.total_len = (uint16_t)((uint16_t)(args->ihl * 4u) + args->data_len);
+    f.total_len = (embed_u16)((embed_u16)(args->ihl * 4u) + args->data_len);
     f.id = args->id;
-    f.flags_frag = (uint16_t)((args->mf ? IDEMIP_IP4_FLAG_MF : 0u) | args->off_units);
+    f.flags_frag = (embed_u16)((args->mf ? IDEMIP_IP4_FLAG_MF : 0u) | args->off_units);
     f.ttl = args->ttl;
     f.proto = args->proto;
     f.src = args->src;
@@ -290,10 +292,10 @@ static uint8_t *frag_full_ctx(const FragFullArgs *args)
         idemip_ip4_set_ver_ihl(h, args->ihl);
         idemip_ip4_recksum(h);
     }
-    const size_t hdr_len = (size_t)args->ihl * 4u;
-    for (size_t i = 0u; i < args->data_len && hdr_len + i < FRAG_BUF; i++)
+    const embed_word hdr_len = (embed_word)args->ihl * 4u;
+    for (embed_word i = 0u; i < args->data_len && hdr_len + i < FRAG_BUF; i++)
     {
-        h[hdr_len + i] = octet_at((size_t)args->off_units * IDEMIP_IP4_FRAG_UNIT + i);
+        h[hdr_len + i] = octet_at((embed_word)((embed_word)args->off_units * IDEMIP_IP4_FRAG_UNIT + i));
     }
     return h;
 }
@@ -301,26 +303,26 @@ static uint8_t *frag_full_ctx(const FragFullArgs *args)
 #define frag_full(...) EMBED_CALL(frag_full_ctx, FragFullArgs, __VA_ARGS__)
 
 // A fragment of the suite's buffer identifier, offset in RFC 791 sec 3.1's eight-octet units.
-static uint8_t *fr(int slot, uint16_t off_units, uint16_t data_len, int mf)
+static embed_u8 *fr(int slot, embed_u16 off_units, embed_u16 data_len, int mf)
 {
-    return frag_full(slot, SRC, DST, PROTO, ID, off_units, data_len, mf, TTL_LOW, (uint8_t)IDEMIP_IP4_IHL_MIN);
+    return frag_full(slot, SRC, DST, PROTO, ID, off_units, data_len, mf, TTL_LOW, (embed_u8)IDEMIP_IP4_IHL_MIN);
 }
 
-static uint8_t *fr_id(int slot, uint16_t id, uint16_t off_units, uint16_t data_len, int mf)
+static embed_u8 *fr_id(int slot, embed_u16 id, embed_u16 off_units, embed_u16 data_len, int mf)
 {
-    return frag_full(slot, SRC, DST, PROTO, id, off_units, data_len, mf, TTL_LOW, (uint8_t)IDEMIP_IP4_IHL_MIN);
+    return frag_full(slot, SRC, DST, PROTO, id, off_units, data_len, mf, TTL_LOW, (embed_u8)IDEMIP_IP4_IHL_MIN);
 }
 
 // The first eight octets of a datagram named by all four fields of RFC 791 sec 3.2's buffer
 // identifier, so a case can vary one of them and leave the rest as the suite's.
-static uint8_t *fr_key(int slot, uint32_t src, uint32_t dst, uint8_t proto, uint16_t id)
+static embed_u8 *fr_key(int slot, embed_u32 src, embed_u32 dst, embed_u8 proto, embed_u16 id)
 {
-    return frag_full(slot, src, dst, proto, id, 0u, 8u, 1, TTL_LOW, (uint8_t)IDEMIP_IP4_IHL_MIN);
+    return frag_full(slot, src, dst, proto, id, 0u, 8u, 1, TTL_LOW, (embed_u8)IDEMIP_IP4_IHL_MIN);
 }
 
-static IdemIpStatus hold_room(uint8_t *w, const uint8_t *h, uint16_t desc, uint16_t room)
+static IdemIpStatus hold_room(embed_u8 *w, const embed_u8 *h, embed_u16 desc, embed_u16 room)
 {
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = g_whole, .val = WHOLE_MARK, .bytes = sizeof g_whole);
+    fill_long(g_whole, WHOLE_MARK, EMBED_SIZEOF(g_whole));
     IDEMIP_IP4_REASS_IO(w)->hold_args.whole = g_whole;
     IDEMIP_IP4_REASS_IO(w)->hold_args.whole_cap = room;
     IDEMIP_IP4_REASS_IO(w)->hold_args.hdr = h;
@@ -331,27 +333,28 @@ static IdemIpStatus hold_room(uint8_t *w, const uint8_t *h, uint16_t desc, uint1
 }
 
 // The datagram at g_whole: a header that is correct, the length and the data of the whole, and no octet after it.
-static void check_whole(size_t hdr_len, size_t data_len)
+static void check_whole(embed_word hdr_len, embed_word data_len)
 {
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, idemip_ip4_verify(g_whole, sizeof g_whole), "the header of the whole");
-    TEST_ASSERT_EQUAL_size_t(hdr_len, idemip_ip4_hdr_len(g_whole));
-    TEST_ASSERT_EQUAL_size_t(hdr_len + data_len, idemip_ip4_total_len(g_whole));
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, idemip_ip4_verify(g_whole, 0xFFFFu), "the header of the whole");
+    TEST_ASSERT_EQUAL_UINT(hdr_len, idemip_ip4_hdr_len(g_whole));
+    TEST_ASSERT_EQUAL_UINT(hdr_len + data_len, idemip_ip4_total_len(g_whole));
     TEST_ASSERT_FALSE_MESSAGE(idemip_ip4_mf(g_whole), "a whole datagram has More Fragments");
     TEST_ASSERT_EQUAL_UINT16_MESSAGE(0u, idemip_ip4_frag_offset_bytes(g_whole), "a whole datagram has an offset");
-    for (size_t i = 0u; i < data_len; i++)
+    for (embed_word i = 0u; i < data_len; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(octet_at(i), g_whole[hdr_len + i], "an octet of the data is not at its place");
     }
-    for (size_t i = hdr_len + data_len; i < hdr_len + data_len + WHOLE_CANARY; i++)
+    const embed_u32 end = (embed_u32)hdr_len + (embed_u32)data_len;
+    for (embed_u32 i = end; i < end + WHOLE_CANARY; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(WHOLE_MARK, g_whole[i], "a write went past the datagram");
     }
 }
 
-static IdemIpStatus hold_at(uint8_t *w, const uint8_t *h, uint16_t desc, uint32_t now_ms)
+static IdemIpStatus hold_at(embed_u8 *w, const embed_u8 *h, embed_u16 desc, embed_u32 now_ms)
 {
     IDEMIP_IP4_REASS_IO(w)->now_ms = now_ms;
-    return hold_room(w, h, desc, (uint16_t)IDEMIP_IP4_TOTAL_LEN_MAX);
+    return hold_room(w, h, desc, (embed_u16)IDEMIP_IP4_TOTAL_LEN_MAX);
 }
 
 #define T0 1000u
@@ -362,12 +365,12 @@ void test_the_total_length_counts_the_header_of_the_first_fragment(void)
 {
     for (int order = 0; order < 2; order++)
     {
-        for (uint16_t over = 0u; over < 2u; over++)
+        for (embed_u16 over = 0u; over < 2u; over++)
         {
             Ip4Reass.clear(work_a);
-            const uint8_t *first = frag_full(0, SRC, DST, PROTO, ID, 0u, 32768u, 1, TTL_LOW, 15u);
-            const uint8_t *last = frag_full(1, SRC, DST, PROTO, ID, 4096u, (uint16_t)(32707u + over), 0, TTL_LOW,
-                                            (uint8_t)IDEMIP_IP4_IHL_MIN);
+            const embed_u8 *first = frag_full(0, SRC, DST, PROTO, ID, 0u, 32768u, 1, TTL_LOW, 15u);
+            const embed_u8 *last = frag_full(1, SRC, DST, PROTO, ID, 4096u, (embed_u16)(32707u + over), 0, TTL_LOW,
+                                             (embed_u8)IDEMIP_IP4_IHL_MIN);
             TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_at(work_a, (order == 0) ? first : last, 0u, 1000u));
             const IdemIpStatus status = hold_at(work_a, (order == 0) ? last : first, 1u, 1000u);
             TEST_ASSERT_EQUAL_INT((over == 0u) ? IDEMIP_OK : IDEMIP_ERR, status);
@@ -381,19 +384,19 @@ void test_the_total_length_counts_the_header_of_the_first_fragment(void)
     }
 }
 
-static IdemIpStatus hold_frag(uint8_t *w, const uint8_t *h, uint16_t desc)
+static IdemIpStatus hold_frag(embed_u8 *w, const embed_u8 *h, embed_u16 desc)
 {
     return hold_at(w, h, desc, T0);
 }
 
-static IdemIpStatus tick_at(uint8_t *w, uint32_t now_ms)
+static IdemIpStatus tick_at(embed_u8 *w, embed_u32 now_ms)
 {
     IDEMIP_IP4_REASS_IO(w)->now_ms = now_ms;
     Ip4Reass.tick(w);
     return IDEMIP_IP4_REASS_IO(w)->status;
 }
 
-static IdemIpStatus reclaim_one(uint8_t *w)
+static IdemIpStatus reclaim_one(embed_u8 *w)
 {
     Ip4Reass.reclaim(w);
     return IDEMIP_IP4_REASS_IO(w)->status;
@@ -426,18 +429,18 @@ void test_a_refused_hold_reports_no_row(void)
 void test_a_576_octet_datagram_reassembles_from_its_smallest_fragments(void)
 {
     Ip4Reass.clear(work_a);
-    const uint16_t chunk = 48u; // 68-octet link less a twenty-octet header
-    uint16_t off = 0u;
+    const embed_u16 chunk = 48u; // 68-octet link less a twenty-octet header
+    embed_u16 off = 0u;
     unsigned int slot = 0u;
     while (off < 556u)
     {
-        const uint16_t left = (uint16_t)(556u - off);
-        const uint16_t len = (left > chunk) ? chunk : left;
-        const int mf = ((uint16_t)(off + len) < 556u) ? 1 : 0;
+        const embed_u16 left = (embed_u16)(556u - off);
+        const embed_u16 len = (left > chunk) ? chunk : left;
+        const int mf = ((embed_u16)(off + len) < 556u) ? 1 : 0;
         TEST_ASSERT_EQUAL_INT_MESSAGE(
-            IDEMIP_OK, hold_frag(work_a, fr((int)slot, (uint16_t)(off >> 3), len, mf), (uint16_t)(300u + slot)),
+            IDEMIP_OK, hold_frag(work_a, fr((int)slot, (embed_u16)(off >> 3), len, mf), (embed_u16)(300u + slot)),
             "a legal 576-octet datagram was refused");
-        off = (uint16_t)(off + len);
+        off = (embed_u16)(off + len);
         slot++;
     }
     TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IP4_REASS_IO(work_a)->complete, "the datagram never completed");
@@ -461,7 +464,7 @@ void test_two_fragments_in_order_complete_the_datagram(void)
     TEST_ASSERT_FALSE(IDEMIP_IP4_REASS_IO(work_a)->complete);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_REASS_HOLDING, IDEMIP_IP4_REASS_IO(work_a)->state);
     TEST_ASSERT_EQUAL_UINT16(0u, IDEMIP_IP4_REASS_IO(work_a)->total_len);
-    const uint8_t row = IDEMIP_IP4_REASS_IO(work_a)->index;
+    const embed_u8 row = IDEMIP_IP4_REASS_IO(work_a)->index;
     TEST_ASSERT_NOT_EQUAL_UINT8(IDEMIP_IP4_REASS_INDEX_NONE, row);
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr(1, 1u, 8u, 0), 12u));
@@ -650,26 +653,26 @@ void test_each_field_of_the_buffer_identifier_selects_the_row(void)
 {
     Ip4Reass.clear(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr(0, 0u, 8u, 1), 81u));
-    const uint8_t row = IDEMIP_IP4_REASS_IO(work_a)->index;
+    const embed_u8 row = IDEMIP_IP4_REASS_IO(work_a)->index;
 
     // Same offsets, one field of the identifier changed each time. None may complete row zero, and
     // each must land on a row of its own.
     TEST_ASSERT_EQUAL_INT(
         IDEMIP_OK,
-        hold_frag(work_a, frag_full(1, SRC + 1u, DST, PROTO, ID, 1u, 8u, 0, TTL_LOW, (uint8_t)IDEMIP_IP4_IHL_MIN),
+        hold_frag(work_a, frag_full(1, SRC + 1u, DST, PROTO, ID, 1u, 8u, 0, TTL_LOW, (embed_u8)IDEMIP_IP4_IHL_MIN),
                   82u));
     TEST_ASSERT_FALSE(IDEMIP_IP4_REASS_IO(work_a)->complete);
     TEST_ASSERT_NOT_EQUAL_UINT8(row, IDEMIP_IP4_REASS_IO(work_a)->index);
 
     TEST_ASSERT_EQUAL_INT(
         IDEMIP_OK,
-        hold_frag(work_a, frag_full(2, SRC, DST + 1u, PROTO, ID, 1u, 8u, 0, TTL_LOW, (uint8_t)IDEMIP_IP4_IHL_MIN),
+        hold_frag(work_a, frag_full(2, SRC, DST + 1u, PROTO, ID, 1u, 8u, 0, TTL_LOW, (embed_u8)IDEMIP_IP4_IHL_MIN),
                   83u));
     TEST_ASSERT_FALSE(IDEMIP_IP4_REASS_IO(work_a)->complete);
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a,
                                                frag_full(3, SRC, DST, IDEMIP_IP4_PROTO_TCP, ID, 1u, 8u, 0, TTL_LOW,
-                                                         (uint8_t)IDEMIP_IP4_IHL_MIN),
+                                                         (embed_u8)IDEMIP_IP4_IHL_MIN),
                                                84u));
     TEST_ASSERT_FALSE(IDEMIP_IP4_REASS_IO(work_a)->complete);
 
@@ -689,7 +692,7 @@ void test_a_whole_datagram_flushes_its_buffer_identifier(void)
 {
     Ip4Reass.clear(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr(0, 0u, 8u, 1), 91u));
-    const uint8_t row = IDEMIP_IP4_REASS_IO(work_a)->index;
+    const embed_u8 row = IDEMIP_IP4_REASS_IO(work_a)->index;
 
     // Fragment Offset zero and More Fragments clear: RFC 791 sec 3.2's "whole datagram".
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, hold_frag(work_a, fr(1, 0u, 64u, 0), 92u));
@@ -719,13 +722,13 @@ void test_a_completed_row_holds_no_buffer_identifier(void)
 {
     Ip4Reass.clear(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr(0, 0u, 8u, 1), 121u));
-    const uint8_t first = IDEMIP_IP4_REASS_IO(work_a)->index;
+    const embed_u8 first = IDEMIP_IP4_REASS_IO(work_a)->index;
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr(1, 1u, 8u, 0), 122u));
     TEST_ASSERT_TRUE(IDEMIP_IP4_REASS_IO(work_a)->complete);
 
     // The same datagram's first fragment again, after the row completed.
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr(2, 0u, 8u, 1), 123u));
-    const uint8_t second = IDEMIP_IP4_REASS_IO(work_a)->index;
+    const embed_u8 second = IDEMIP_IP4_REASS_IO(work_a)->index;
     TEST_ASSERT_NOT_EQUAL_UINT8_MESSAGE(first, second, "a completed row took a fragment it had finished with");
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, hold_frag(work_a, fr(3, 0u, 64u, 0), 124u));
@@ -752,7 +755,7 @@ void test_a_flush_passes_over_a_row_differing_in_any_one_field_of_the_identifier
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr_key(2, SRC, DST, IDEMIP_IP4_PROTO_TCP, ID), 133u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr_key(3, SRC, DST, PROTO, ID + 1u), 134u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr(4, 0u, 8u, 1), 135u));
-    const uint8_t mine = IDEMIP_IP4_REASS_IO(work_a)->index;
+    const embed_u8 mine = IDEMIP_IP4_REASS_IO(work_a)->index;
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, hold_frag(work_a, fr(5, 0u, 64u, 0), 136u));
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(mine, IDEMIP_IP4_REASS_IO(work_a)->index, "the flush named a row it does not own");
@@ -793,7 +796,7 @@ void test_a_last_fragment_arriving_twice_is_a_duplicate_and_not_a_contradiction(
 {
     Ip4Reass.clear(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr(0, 1u, 8u, 0), 151u));
-    const uint8_t row = IDEMIP_IP4_REASS_IO(work_a)->index;
+    const embed_u8 row = IDEMIP_IP4_REASS_IO(work_a)->index;
     TEST_ASSERT_EQUAL_UINT16(16u, IDEMIP_IP4_REASS_IO(work_a)->total_len);
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, hold_frag(work_a, fr(1, 1u, 8u, 0), 152u));
@@ -826,12 +829,12 @@ void test_total_len_is_the_rfc_791_total_data_length(void)
 // Step (8) has the data "at octet FO*8", so the order of arrival does not change the datagram.
 void test_the_whole_datagram_is_written_in_offset_order(void)
 {
-    static const uint8_t order[6][3] = {{0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}};
-    for (size_t turn = 0u; turn < 6u; turn++)
+    static const embed_u8 order[6][3] = {{0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}};
+    for (embed_word turn = 0u; turn < 6u; turn++)
     {
-        const uint8_t *const parts[3] = {fr(0, 0u, 16u, 1), fr(1, 2u, 24u, 1), fr(2, 5u, 3u, 0)};
+        const embed_u8 *const parts[3] = {fr(0, 0u, 16u, 1), fr(1, 2u, 24u, 1), fr(2, 5u, 3u, 0)};
         Ip4Reass.clear(work_a);
-        for (uint16_t step = 0u; step < 3u; step++)
+        for (embed_u16 step = 0u; step < 3u; step++)
         {
             TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, parts[order[turn][step]], step));
             TEST_ASSERT_EQUAL(step == 2u, IDEMIP_IP4_REASS_IO(work_a)->complete);
@@ -846,8 +849,8 @@ void test_the_whole_datagram_has_the_header_of_the_first_fragment(void)
 {
     for (int turn = 0; turn < 2; turn++)
     {
-        const uint8_t *const first = frag_full(0, SRC, DST, PROTO, ID, 0u, 8u, 1, TTL_LOW, 7u);
-        const uint8_t *const last = frag_full(1, SRC, DST, PROTO, ID, 1u, 8u, 0, TTL_LOW + 1u, 6u);
+        const embed_u8 *const first = frag_full(0, SRC, DST, PROTO, ID, 0u, 8u, 1, TTL_LOW, 7u);
+        const embed_u8 *const last = frag_full(1, SRC, DST, PROTO, ID, 1u, 8u, 0, TTL_LOW + 1u, 6u);
         Ip4Reass.clear(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, (turn == 0) ? first : last, 131u));
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, (turn == 0) ? last : first, 132u));
@@ -871,10 +874,10 @@ void test_a_datagram_longer_than_the_room_is_abandoned(void)
 {
     for (int turn = 0; turn < 2; turn++)
     {
-        for (uint16_t over = 0u; over < 2u; over++)
+        for (embed_u16 over = 0u; over < 2u; over++)
         {
-            const uint8_t *const first = frag_full(0, SRC, DST, PROTO, ID, 0u, 48u, 1, TTL_LOW, 6u);
-            const uint8_t *const last = fr(1, 6u, (uint16_t)(28u + over), 0);
+            const embed_u8 *const first = frag_full(0, SRC, DST, PROTO, ID, 0u, 48u, 1, TTL_LOW, 6u);
+            const embed_u8 *const last = fr(1, 6u, (embed_u16)(28u + over), 0);
             Ip4Reass.clear(work_a);
             IDEMIP_IP4_REASS_IO(work_a)->now_ms = T0;
             TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_room(work_a, (turn == 0) ? first : last, 1u, 100u));
@@ -899,10 +902,10 @@ void test_a_datagram_longer_than_the_room_is_abandoned(void)
 void test_a_hold_with_no_buffer_is_refused(void)
 {
     Ip4Reass.clear(work_a);
-    const uint8_t *const first = fr(0, 0u, 8u, 1);
+    const embed_u8 *const first = fr(0, 0u, 8u, 1);
     IDEMIP_IP4_REASS_IO(work_a)->now_ms = T0;
     IDEMIP_IP4_REASS_IO(work_a)->hold_args = (Ip4ReassHoldArgs){
-        .hdr = first, .whole = NULL, .whole_cap = 1500u, .desc = 3u, .len = idemip_ip4_total_len(first)};
+        .hdr = first, .whole = EMBED_NULL, .whole_cap = 1500u, .desc = 3u, .len = idemip_ip4_total_len(first)};
     Ip4Reass.hold(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IP4_REASS_IO(work_a)->status);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, reclaim_one(work_a), "a refused fragment stayed pinned");
@@ -917,7 +920,7 @@ void test_a_completed_row_hands_every_descriptor_back(void)
     Ip4Reass.clear(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr(0, 0u, 8u, 1), 151u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr(1, 1u, 8u, 0), 152u));
-    const uint8_t row = IDEMIP_IP4_REASS_IO(work_a)->index;
+    const embed_u8 row = IDEMIP_IP4_REASS_IO(work_a)->index;
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_REASS_RECLAIM, IDEMIP_IP4_REASS_IO(work_a)->state);
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, reclaim_one(work_a));
@@ -971,7 +974,7 @@ void test_a_partial_datagram_times_out_at_the_lower_bound(void)
 {
     Ip4Reass.clear(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr(0, 0u, 8u, 1), 181u));
-    const uint8_t row = IDEMIP_IP4_REASS_IO(work_a)->index;
+    const embed_u8 row = IDEMIP_IP4_REASS_IO(work_a)->index;
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, tick_at(work_a, MAXAGE_MS - 1u));
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP4_REASS_INDEX_NONE, IDEMIP_IP4_REASS_IO(work_a)->index);
@@ -994,11 +997,11 @@ void test_the_deadline_does_not_come_from_the_time_to_live(void)
     Ip4Reass.clear(work_a);
     TEST_ASSERT_EQUAL_INT(
         IDEMIP_OK,
-        hold_frag(work_a, frag_full(0, SRC, DST, PROTO, ID, 0u, 8u, 1, 60u, (uint8_t)IDEMIP_IP4_IHL_MIN), 191u));
+        hold_frag(work_a, frag_full(0, SRC, DST, PROTO, ID, 0u, 8u, 1, 60u, (embed_u8)IDEMIP_IP4_IHL_MIN), 191u));
     Ip4Reass.clear(work_b);
     TEST_ASSERT_EQUAL_INT(
         IDEMIP_OK,
-        hold_frag(work_b, frag_full(0, SRC, DST, PROTO, ID, 0u, 8u, 1, 255u, (uint8_t)IDEMIP_IP4_IHL_MIN), 192u));
+        hold_frag(work_b, frag_full(0, SRC, DST, PROTO, ID, 0u, 8u, 1, 255u, (embed_u8)IDEMIP_IP4_IHL_MIN), 192u));
     // One millisecond short of the fixed timeout neither has gone, and at it both have.
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, tick_at(work_a, MAXAGE_MS - 1u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, tick_at(work_b, MAXAGE_MS - 1u));
@@ -1013,10 +1016,10 @@ void test_a_later_fragment_does_not_move_the_deadline(void)
     Ip4Reass.clear(work_a);
     TEST_ASSERT_EQUAL_INT(
         IDEMIP_OK,
-        hold_frag(work_a, frag_full(0, SRC, DST, PROTO, ID, 0u, 8u, 1, 60u, (uint8_t)IDEMIP_IP4_IHL_MIN), 201u));
+        hold_frag(work_a, frag_full(0, SRC, DST, PROTO, ID, 0u, 8u, 1, 60u, (embed_u8)IDEMIP_IP4_IHL_MIN), 201u));
     TEST_ASSERT_EQUAL_INT(
         IDEMIP_OK,
-        hold_frag(work_a, frag_full(1, SRC, DST, PROTO, ID, 1u, 8u, 1, 1u, (uint8_t)IDEMIP_IP4_IHL_MIN), 202u));
+        hold_frag(work_a, frag_full(1, SRC, DST, PROTO, ID, 1u, 8u, 1, 1u, (embed_u8)IDEMIP_IP4_IHL_MIN), 202u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, tick_at(work_a, MAXAGE_MS - 1u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tick_at(work_a, MAXAGE_MS));
 }
@@ -1029,7 +1032,7 @@ void test_a_timeout_reports_the_source_and_whether_fragment_zero_arrived(void)
     Ip4Reass.clear(work_a);
     TEST_ASSERT_EQUAL_INT(
         IDEMIP_OK,
-        hold_frag(work_a, frag_full(0, SRC, DST, PROTO, ID, 0u, 8u, 1, 60u, (uint8_t)IDEMIP_IP4_IHL_MIN), 251u));
+        hold_frag(work_a, frag_full(0, SRC, DST, PROTO, ID, 0u, 8u, 1, 60u, (embed_u8)IDEMIP_IP4_IHL_MIN), 251u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tick_at(work_a, MAXAGE_MS));
     TEST_ASSERT_EQUAL_UINT32(SRC, IDEMIP_IP4_REASS_IO(work_a)->src);
     TEST_ASSERT_TRUE(IDEMIP_IP4_REASS_IO(work_a)->frag_zero);
@@ -1038,7 +1041,7 @@ void test_a_timeout_reports_the_source_and_whether_fragment_zero_arrived(void)
     Ip4Reass.clear(work_b);
     TEST_ASSERT_EQUAL_INT(
         IDEMIP_OK,
-        hold_frag(work_b, frag_full(0, SRC, DST, PROTO, ID, 1u, 8u, 1, 60u, (uint8_t)IDEMIP_IP4_IHL_MIN), 252u));
+        hold_frag(work_b, frag_full(0, SRC, DST, PROTO, ID, 1u, 8u, 1, 60u, (embed_u8)IDEMIP_IP4_IHL_MIN), 252u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tick_at(work_b, MAXAGE_MS));
     TEST_ASSERT_EQUAL_UINT32(SRC, IDEMIP_IP4_REASS_IO(work_b)->src);
     TEST_ASSERT_FALSE(IDEMIP_IP4_REASS_IO(work_b)->frag_zero);
@@ -1067,13 +1070,13 @@ void test_the_sweep_names_every_reached_row_one_at_a_time(void)
     for (unsigned int i = 0u; i < IDEMIP_IP4_REASS_DATAGRAMS; i++)
     {
         TEST_ASSERT_EQUAL_INT(
-            IDEMIP_OK, hold_frag(work_a, fr_id((int)i, (uint16_t)(0x300u + i), 0u, 8u, 1), (uint16_t)(220u + i)));
+            IDEMIP_OK, hold_frag(work_a, fr_id((int)i, (embed_u16)(0x300u + i), 0u, 8u, 1), (embed_u16)(220u + i)));
     }
     int seen[IDEMIP_IP4_REASS_DATAGRAMS] = {0};
     for (unsigned int i = 0u; i < IDEMIP_IP4_REASS_DATAGRAMS; i++)
     {
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tick_at(work_a, MAXAGE_MS));
-        uint8_t row = IDEMIP_IP4_REASS_IO(work_a)->index;
+        embed_u8 row = IDEMIP_IP4_REASS_IO(work_a)->index;
         TEST_ASSERT_TRUE(row < IDEMIP_IP4_REASS_DATAGRAMS);
         TEST_ASSERT_EQUAL_INT_MESSAGE(0, seen[row], "the same row was timed out twice");
         seen[row] = 1;
@@ -1092,7 +1095,7 @@ void test_the_sweep_names_every_reached_row_one_at_a_time(void)
 void test_the_deadline_survives_the_clock_wrapping(void)
 {
     Ip4Reass.clear(work_a);
-    const uint32_t late = 0xFFFFF000u;
+    const embed_u32 late = 0xFFFFF000u;
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_at(work_a, fr(0, 0u, 8u, 1), 231u, late));
     // The deadline is IDEMIP_IP_REASS_MAXAGE_S past `late`, which is past the wrap.
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, tick_at(work_a, 0x00000100u));
@@ -1109,9 +1112,9 @@ void test_a_full_datagram_table_is_busy_and_the_retry_succeeds(void)
     for (unsigned int i = 0u; i < IDEMIP_IP4_REASS_DATAGRAMS; i++)
     {
         TEST_ASSERT_EQUAL_INT(
-            IDEMIP_OK, hold_frag(work_a, fr_id((int)i, (uint16_t)(0x400u + i), 0u, 8u, 1), (uint16_t)(240u + i)));
+            IDEMIP_OK, hold_frag(work_a, fr_id((int)i, (embed_u16)(0x400u + i), 0u, 8u, 1), (embed_u16)(240u + i)));
     }
-    const uint8_t *extra = fr_id(FRAG_SLOTS - 1, 0x4FFu, 0u, 8u, 1);
+    const embed_u8 *extra = fr_id(FRAG_SLOTS - 1, 0x4FFu, 0u, 8u, 1);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, hold_frag(work_a, extra, 249u));
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP4_REASS_INDEX_NONE, IDEMIP_IP4_REASS_IO(work_a)->index);
 
@@ -1133,9 +1136,9 @@ void test_a_full_fragment_table_is_busy_and_the_retry_succeeds(void)
     Ip4Reass.clear(work_a);
     for (unsigned int i = 0u; i < IDEMIP_IP4_REASS_FRAGS; i++)
     {
-        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr((int)i, (uint16_t)i, 8u, 1), (uint16_t)(250u + i)));
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr((int)i, (embed_u16)i, 8u, 1), (embed_u16)(250u + i)));
     }
-    const uint8_t *extra = fr(FRAG_SLOTS - 1, (uint16_t)IDEMIP_IP4_REASS_FRAGS, 8u, 1);
+    const embed_u8 *extra = fr(FRAG_SLOTS - 1, (embed_u16)IDEMIP_IP4_REASS_FRAGS, 8u, 1);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, hold_frag(work_a, extra, 259u));
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tick_at(work_a, MAXAGE_MS));
@@ -1171,7 +1174,7 @@ void test_a_fragment_past_the_total_length_field_is_refused(void)
 {
     Ip4Reass.clear(work_a);
     // Fragment Offset at the top of its 13 bits is octet 65,528.
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, hold_frag(work_a, fr(0, (uint16_t)IDEMIP_IP4_FRAG_OFF_MASK, 8u, 0), 281u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, hold_frag(work_a, fr(0, (embed_u16)IDEMIP_IP4_FRAG_OFF_MASK, 8u, 0), 281u));
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP4_REASS_INDEX_NONE, IDEMIP_IP4_REASS_IO(work_a)->index);
 }
 
@@ -1225,20 +1228,20 @@ void test_a_second_last_fragment_below_the_first_is_refused(void)
 void test_a_malformed_header_is_refused(void)
 {
     Ip4Reass.clear(work_a);
-    uint8_t *h = fr(0, 0u, 8u, 1);
+    embed_u8 *h = fr(0, 0u, 8u, 1);
     IDEMIP_IP4_REASS_IO(work_a)->now_ms = T0;
     IDEMIP_IP4_REASS_IO(work_a)->hold_args.hdr = h;
     IDEMIP_IP4_REASS_IO(work_a)->hold_args.desc = 321u;
-    IDEMIP_IP4_REASS_IO(work_a)->hold_args.len = (uint16_t)(idemip_ip4_total_len(h) - 1u);
+    IDEMIP_IP4_REASS_IO(work_a)->hold_args.len = (embed_u16)(idemip_ip4_total_len(h) - 1u);
     Ip4Reass.hold(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IP4_REASS_IO(work_a)->status);
 
     IDEMIP_IP4_REASS_IO(work_a)->hold_args.len = idemip_ip4_total_len(h);
-    idemip_ip4_set_cksum(h, (uint16_t)(idemip_ip4_cksum(h) ^ 0x0100u));
+    idemip_ip4_set_cksum(h, (embed_u16)(idemip_ip4_cksum(h) ^ 0x0100u));
     Ip4Reass.hold(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IP4_REASS_IO(work_a)->status);
 
-    IDEMIP_IP4_REASS_IO(work_a)->hold_args.hdr = NULL;
+    IDEMIP_IP4_REASS_IO(work_a)->hold_args.hdr = EMBED_NULL;
     Ip4Reass.hold(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IP4_REASS_IO(work_a)->status);
 }
@@ -1254,7 +1257,7 @@ void test_a_refused_fragment_consumes_nothing(void)
     }
     for (unsigned int i = 0u; i < IDEMIP_IP4_REASS_FRAGS; i++)
     {
-        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr((int)i, (uint16_t)i, 8u, 1), (uint16_t)(340u + i)));
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr((int)i, (embed_u16)i, 8u, 1), (embed_u16)(340u + i)));
     }
 }
 
@@ -1288,7 +1291,7 @@ void test_a_hold_is_a_function_of_its_borrow_alone(void)
     Ip4Reass.clear(work_b);
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr(0, 0u, 8u, 1), 361u));
-    const uint8_t row_a = IDEMIP_IP4_REASS_IO(work_a)->index;
+    const embed_u8 row_a = IDEMIP_IP4_REASS_IO(work_a)->index;
 
     // b takes the same identifier and the same offsets, and finishes its datagram.
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_b, fr(1, 0u, 8u, 1), 362u));
@@ -1315,10 +1318,10 @@ void test_clear_drops_a_reassembly_in_progress(void)
 // --- the ECN field, RFC 3168 sec 5.3 ------------------------------------------------
 
 // A fragment of eight octets whose TOS octet has a DSCP and this ECN codepoint.
-static uint8_t *fr_ecn(int slot, uint16_t off_units, int mf, uint8_t ecn)
+static embed_u8 *fr_ecn(int slot, embed_u16 off_units, int mf, embed_u8 ecn)
 {
-    uint8_t *const h = fr(slot, off_units, 8u, mf);
-    h[1] = (uint8_t)(0xB8u | ecn);
+    embed_u8 *const h = fr(slot, off_units, 8u, mf);
+    h[1] = (embed_u8)(0xB8u | ecn);
     idemip_ip4_recksum(h);
     return h;
 }
@@ -1334,16 +1337,16 @@ static uint8_t *fr_ecn(int slot, uint16_t off_units, int mf, uint8_t ecn)
 // carry the same codepoint."
 void test_rfc3168_the_ecn_field_of_two_fragments(void)
 {
-    for (uint8_t both = 0u; both < 32u; both++)
+    for (embed_u8 both = 0u; both < 32u; both++)
     {
-        const uint8_t first = both & IDEMIP_ECN_MASK;
-        const uint8_t last = (uint8_t)(both >> 2) & IDEMIP_ECN_MASK;
+        const embed_u8 first = both & IDEMIP_ECN_MASK;
+        const embed_u8 last = (embed_u8)(both >> 2) & IDEMIP_ECN_MASK;
         const embed_bool swapped = (embed_bool)(both >= 16u);
         const embed_bool ce = (embed_bool)(first == IDEMIP_ECN_CE || last == IDEMIP_ECN_CE);
         const embed_bool plain = (embed_bool)(first == IDEMIP_ECN_NOT_ECT || last == IDEMIP_ECN_NOT_ECT);
         Ip4Reass.clear(work_a);
-        const uint8_t *const a = fr_ecn(0, 0u, 1, first);
-        const uint8_t *const b = fr_ecn(1, 1u, 0, last);
+        const embed_u8 *const a = fr_ecn(0, 0u, 1, first);
+        const embed_u8 *const b = fr_ecn(1, 1u, 0, last);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, swapped ? b : a, 1u));
         const IdemIpStatus status = hold_frag(work_a, swapped ? a : b, 2u);
         const Ip4ReassIo *const io = IDEMIP_IP4_REASS_IO(work_a);
@@ -1381,7 +1384,7 @@ void test_rfc3168_only_a_held_fragment_counts(void)
     TEST_ASSERT_EQUAL_HEX8(0xB8u | IDEMIP_ECN_NOT_ECT, idemip_ip4_tos(g_whole));
 }
 
-static uint32_t wait_at(uint32_t now_ms)
+static embed_u32 wait_at(embed_u32 now_ms)
 {
     IDEMIP_IP4_REASS_IO(work_a)->now_ms = now_ms;
     Ip4Reass.wait(work_a);
@@ -1393,13 +1396,13 @@ static uint32_t wait_at(uint32_t now_ms)
 // once, and after them the unit has no work.
 void test_the_wait_reaches_the_end_of_a_datagram(void)
 {
-    Ip4Reass.wait(NULL);
+    Ip4Reass.wait(EMBED_NULL);
     Ip4Reass.wait(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_IP4_REASS_IO(work_a)->status, "no clear ran");
     Ip4Reass.clear(work_a);
     TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, wait_at(T0));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr(0, 0u, 8u, 1), 1u));
-    const uint32_t until = wait_at(T0);
+    const embed_u32 until = wait_at(T0);
     TEST_ASSERT_NOT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, until);
     TEST_ASSERT_GREATER_THAN_UINT32(1u, until);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, tick_at(work_a, T0 + until - 1u));

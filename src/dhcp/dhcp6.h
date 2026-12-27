@@ -288,12 +288,12 @@ EMBED_ENUM_BYTE(IdemIpDhcp6State,
  */
 typedef struct
 {
-    const uint8_t *duid;
-    uint32_t iaid;
-    uint32_t pd_iaid;
-    uint16_t duid_len;
-    uint8_t netif;
-    uint8_t pd_hint_len;
+    const embed_u8 *duid;
+    embed_u32 iaid;
+    embed_u32 pd_iaid;
+    embed_u16 duid_len;
+    embed_u8 netif;
+    embed_u8 pd_hint_len;
     embed_bool stateless;
     embed_bool rapid_commit;
     embed_bool prefix_delegation;
@@ -322,9 +322,9 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t xid;
-    uint32_t now_ms;
-    uint32_t rand;
+    embed_u32 xid;
+    embed_u32 now_ms;
+    embed_u32 rand;
 } Dhcp6StartArgs;
 
 /**
@@ -338,9 +338,9 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *msg;
-    size_t len;
-    const uint8_t *src;
+    const embed_u8 *msg;
+    embed_word len;
+    const embed_u8 *src;
     embed_bool multicast;
 } Dhcp6InputArgs;
 
@@ -352,8 +352,8 @@ typedef struct
  */
 typedef struct
 {
-    uint8_t *out;
-    size_t cap;
+    embed_u8 *out;
+    embed_word cap;
 } Dhcp6BuildArgs;
 
 /**
@@ -364,8 +364,8 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t now_ms;
-    uint32_t rand;
+    embed_u32 now_ms;
+    embed_u32 rand;
 } Dhcp6TickArgs;
 
 /**
@@ -378,9 +378,9 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *at;
-    uint16_t len;
-    uint8_t kind;
+    const embed_u8 *at;
+    embed_u16 len;
+    embed_u8 kind;
 } Dhcp6NtpSource;
 
 /**
@@ -401,13 +401,13 @@ typedef struct
  */
 typedef struct
 {
-    uint8_t prefix[IDEMIP_IP6_ADDR_LEN];
-    uint32_t preferred_s;
-    uint32_t valid_s;
-    uint8_t len;
+    embed_u8 prefix[IDEMIP_IP6_ADDR_LEN];
+    embed_u32 preferred_s;
+    embed_u32 valid_s;
+    embed_u8 len;
 #if IDEMIP_ENABLE_DHCP6_PD && IDEMIP_ENABLE_DHCP6_PD_EXCLUDE
-    uint8_t excluded_len;
-    uint8_t excluded[IDEMIP_IP6_ADDR_LEN];
+    embed_u8 excluded_len;
+    embed_u8 excluded[IDEMIP_IP6_ADDR_LEN];
 #endif
 } Dhcp6Prefix;
 
@@ -469,32 +469,32 @@ typedef struct
 
     IdemIpStatus status;
     IdemIpDhcp6State state;
-    uint8_t msg_type;
-    uint16_t status_code;
-    uint32_t xid;
-    uint32_t iaid;
-    uint8_t addr[IDEMIP_IP6_ADDR_LEN];
-    uint32_t preferred_s;
-    uint32_t valid_s;
-    uint32_t t1_s;
-    uint32_t t2_s;
-    const uint8_t *dns;
-    const uint8_t *search;
+    embed_u8 msg_type;
+    embed_u16 status_code;
+    embed_u32 xid;
+    embed_u32 iaid;
+    embed_u8 addr[IDEMIP_IP6_ADDR_LEN];
+    embed_u32 preferred_s;
+    embed_u32 valid_s;
+    embed_u32 t1_s;
+    embed_u32 t2_s;
+    const embed_u8 *dns;
+    const embed_u8 *search;
     Dhcp6NtpSource ntp[IDEMIP_DHCP6_NTP_MAX];
-    uint16_t search_len;
-    uint8_t dns_count;
-    uint8_t ntp_count;
+    embed_u16 search_len;
+    embed_u8 dns_count;
+    embed_u8 ntp_count;
     embed_bool configured;
-    uint32_t until_ms;
-    uint32_t left_valid_s;
-    uint32_t left_preferred_s;
-    size_t len;
-    uint8_t dst[IDEMIP_IP6_ADDR_LEN];
-    uint16_t dst_port;
-    uint16_t src_port;
+    embed_u32 until_ms;
+    embed_u32 left_valid_s;
+    embed_u32 left_preferred_s;
+    embed_word len;
+    embed_u8 dst[IDEMIP_IP6_ADDR_LEN];
+    embed_u16 dst_port;
+    embed_u16 src_port;
 #if IDEMIP_ENABLE_DHCP6_PD
-    uint8_t prefix_count;
-    uint8_t ended_count;
+    embed_u8 prefix_count;
+    embed_u8 ended_count;
     Dhcp6Prefix prefixes[IDEMIP_DHCP6_PD_MAX];
 #endif
 } Dhcp6Io;
@@ -508,7 +508,7 @@ typedef struct
 // region follows them.
 
 #define IDEMIP_DHCP6_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_DHCP6_OFF_CTX IDEMIP_ROUND_UP(IDEMIP_DHCP6_OFF_IO + sizeof(Dhcp6Io), IDEMIP_ALIGN)
+#define IDEMIP_DHCP6_OFF_CTX IDEMIP_ROUND_UP(IDEMIP_DHCP6_OFF_IO + EMBED_SIZEOF(Dhcp6Io), IDEMIP_ALIGN)
 
 /** @brief The server's DUID, opaque and up to IDEMIP_DHCP6_DUID_MAX octets (sec 11.1). */
 #define IDEMIP_DHCP6_OFF_SERVER_DUID IDEMIP_DHCP6_CTX_BYTES
@@ -579,39 +579,39 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const bind)(uint8_t *work);
-    void (*const start)(uint8_t *work);
-    void (*const stop)(uint8_t *work);
-    void (*const input)(uint8_t *work);
-    void (*const build)(uint8_t *work);
-    void (*const tick)(uint8_t *work);
-    void (*const wait)(uint8_t *work);
-    void (*const confirm)(uint8_t *work);
-    void (*const renew)(uint8_t *work);
-    void (*const refresh)(uint8_t *work);
-    void (*const hold)(uint8_t *work);
-    void (*const release)(uint8_t *work);
-    void (*const decline)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const bind)(embed_u8 *work);
+    void (*const start)(embed_u8 *work);
+    void (*const stop)(embed_u8 *work);
+    void (*const input)(embed_u8 *work);
+    void (*const build)(embed_u8 *work);
+    void (*const tick)(embed_u8 *work);
+    void (*const wait)(embed_u8 *work);
+    void (*const confirm)(embed_u8 *work);
+    void (*const renew)(embed_u8 *work);
+    void (*const refresh)(embed_u8 *work);
+    void (*const hold)(embed_u8 *work);
+    void (*const release)(embed_u8 *work);
+    void (*const decline)(embed_u8 *work);
 } Dhcp6Ns;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
 // entry reads is an operand in the block at offset zero, or a region of the borrow
 // at a fixed offset.
-void idemip_dhcp6_clear(uint8_t *work);
-void idemip_dhcp6_bind(uint8_t *work);
-void idemip_dhcp6_start(uint8_t *work);
-void idemip_dhcp6_stop(uint8_t *work);
-void idemip_dhcp6_input(uint8_t *work);
-void idemip_dhcp6_build(uint8_t *work);
-void idemip_dhcp6_tick(uint8_t *work);
-void idemip_dhcp6_wait(uint8_t *work);
-void idemip_dhcp6_confirm(uint8_t *work);
-void idemip_dhcp6_renew(uint8_t *work);
-void idemip_dhcp6_refresh(uint8_t *work);
-void idemip_dhcp6_hold(uint8_t *work);
-void idemip_dhcp6_release(uint8_t *work);
-void idemip_dhcp6_decline(uint8_t *work);
+void idemip_dhcp6_clear(embed_u8 *work);
+void idemip_dhcp6_bind(embed_u8 *work);
+void idemip_dhcp6_start(embed_u8 *work);
+void idemip_dhcp6_stop(embed_u8 *work);
+void idemip_dhcp6_input(embed_u8 *work);
+void idemip_dhcp6_build(embed_u8 *work);
+void idemip_dhcp6_tick(embed_u8 *work);
+void idemip_dhcp6_wait(embed_u8 *work);
+void idemip_dhcp6_confirm(embed_u8 *work);
+void idemip_dhcp6_renew(embed_u8 *work);
+void idemip_dhcp6_refresh(embed_u8 *work);
+void idemip_dhcp6_hold(embed_u8 *work);
+void idemip_dhcp6_release(embed_u8 *work);
+void idemip_dhcp6_decline(embed_u8 *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.
@@ -660,9 +660,9 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_RAND_K_MAX * 10u < (1u << IDEMIP_DHCP6_RAND_SHI
 // range stays under one unit, so the shift lands on floor(ms/100) exactly.
 EMBED_STATIC_ASSERT(IDEMIP_DHCP6_CS_RECIP == ((1u << IDEMIP_DHCP6_CS_SHIFT) / 100u) + 1u,
                     "IDEMIP_DHCP6_CS_RECIP is the rounded-up reciprocal of the sec 21.9 hundredth");
-EMBED_STATIC_ASSERT((uint64_t)((IDEMIP_DHCP6_CS_RECIP * 100u) - (1u << IDEMIP_DHCP6_CS_SHIFT)) *
-                            (uint64_t)IDEMIP_DHCP6_ELAPSED_MAX_MS <=
-                        ((uint64_t)1u << IDEMIP_DHCP6_CS_SHIFT),
+EMBED_STATIC_ASSERT((embed_u64)((IDEMIP_DHCP6_CS_RECIP * 100u) - (1u << IDEMIP_DHCP6_CS_SHIFT)) *
+                            (embed_u64)IDEMIP_DHCP6_ELAPSED_MAX_MS <=
+                        ((embed_u64)1u << IDEMIP_DHCP6_CS_SHIFT),
                     "the reciprocal multiply drifts off floor(ms/100) inside the sec 21.9 range");
 EMBED_STATIC_ASSERT(IDEMIP_DHCP6_ELAPSED_MAX_MS == 0xFFFFu * 100u,
                     "sec 21.9 caps elapsed-time at 0xffff hundredths of a second");

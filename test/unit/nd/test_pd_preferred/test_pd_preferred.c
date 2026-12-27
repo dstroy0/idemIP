@@ -15,18 +15,18 @@
 #include <unity.h>
 
 #define CANARY 0x5Au
-#define WORK_BYTES ((size_t)(IDEMIP_PD_PREFERRED_BORROW + 16))
+#define WORK_BYTES ((embed_word)(IDEMIP_PD_PREFERRED_BORROW + 16))
 #define IO(w) IDEMIP_PD_PREFERRED_IO(w)
 #define OPT_BYTES 32u
 #define P_FLAG IDEMIP_ICMP6_ND_PREFIX_FLAG_P
 #define L_AND_A (IDEMIP_ICMP6_ND_PREFIX_FLAG_L | IDEMIP_ICMP6_ND_PREFIX_FLAG_A)
 #define VALID_S 7200u
 
-static uint8_t *work_a;
-static uint8_t g_opt[OPT_BYTES];
+static embed_u8 *work_a;
+static embed_u8 g_opt[OPT_BYTES];
 
-static const uint8_t g_one[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0, 1};
-static const uint8_t g_two[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0, 2};
+static const embed_u8 g_one[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0, 1};
+static const embed_u8 g_two[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0, 2};
 
 void setUp(void)
 {
@@ -38,16 +38,16 @@ void setUp(void)
 
 void tearDown(void)
 {
-    for (size_t i = IDEMIP_PD_PREFERRED_BORROW; i < WORK_BYTES; i++)
+    for (embed_word i = IDEMIP_PD_PREFERRED_BORROW; i < WORK_BYTES; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, work_a[i], "a write landed past IDEMIP_PD_PREFERRED_BORROW");
     }
 }
 
 // One option of RFC 9762 sec 5 Figure 1.
-static void option_put(const uint8_t *prefix, uint8_t len, uint8_t flags, uint32_t preferred_s)
+static void option_put(const embed_u8 *prefix, embed_u8 len, embed_u8 flags, embed_u32 preferred_s)
 {
-    mmgr_buf_zero(g_opt, sizeof g_opt);
+    mmgr_buf_zero(g_opt, EMBED_SIZEOF(g_opt));
     g_opt[0] = IDEMIP_ICMP6_ND_OPT_PREFIX;
     g_opt[1] = IDEMIP_ICMP6_ND_OPT_PREFIX_LEN;
     g_opt[IDEMIP_ICMP6_ND_OPT_OFF_PREFIX_LEN] = len;
@@ -60,26 +60,26 @@ static void option_put(const uint8_t *prefix, uint8_t len, uint8_t flags, uint32
                .size = IDEMIP_IP6_ADDR_LEN);
 }
 
-static void give(size_t len, uint32_t now_ms)
+static void give(embed_word len, embed_u32 now_ms)
 {
     IO(work_a)->option_args = (PdPreferredOptionArgs){.option = g_opt, .len = len, .now_ms = now_ms};
     PdPreferred.option_in(work_a);
 }
 
-static void option_in(const uint8_t *prefix, uint8_t len, uint8_t flags, uint32_t preferred_s, uint32_t now_ms)
+static void option_in(const embed_u8 *prefix, embed_u8 len, embed_u8 flags, embed_u32 preferred_s, embed_u32 now_ms)
 {
     option_put(prefix, len, flags, preferred_s);
-    give(sizeof g_opt, now_ms);
+    give(EMBED_SIZEOF(g_opt), now_ms);
 }
 
-static IdemIpStatus tick(uint32_t now_ms)
+static IdemIpStatus tick(embed_u32 now_ms)
 {
     IO(work_a)->tick_args.now_ms = now_ms;
     PdPreferred.tick(work_a);
     return IO(work_a)->status;
 }
 
-static void expect(IdemIpStatus status, uint8_t prefixes, int changed, int started, int stopped)
+static void expect(IdemIpStatus status, embed_u8 prefixes, int changed, int started, int stopped)
 {
     TEST_ASSERT_EQUAL_INT(status, IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT8(prefixes, IO(work_a)->prefixes);
@@ -133,7 +133,7 @@ void test_an_option_without_the_flag_adds_nothing(void)
 // no P flag is in use until the longest preferred lifetime of one ends. The link-local prefix has no word on it.
 void test_a_prefix_without_the_flag_is_in_use_until_its_end(void)
 {
-    static const uint8_t local[IDEMIP_IP6_ADDR_LEN] = {0xFEu, 0x80u};
+    static const embed_u8 local[IDEMIP_IP6_ADDR_LEN] = {0xFEu, 0x80u};
     option_in(g_one, 64u, P_FLAG, 6000u, 0u);
     TEST_ASSERT_FALSE(IO(work_a)->plain);
     option_in(local, 64u, L_AND_A, 600u, 0u);
@@ -191,8 +191,8 @@ void test_an_infinite_lifetime_outlasts_the_wrap_of_the_clock(void)
 // Length "from 0 to 128", and the bits past it "ignored by the receiver".
 void test_the_prefix_field_is_read_at_its_length(void)
 {
-    static const uint8_t link_local[IDEMIP_IP6_ADDR_LEN] = {0xFE, 0x80};
-    uint8_t noisy[IDEMIP_IP6_ADDR_LEN];
+    static const embed_u8 link_local[IDEMIP_IP6_ADDR_LEN] = {0xFE, 0x80};
+    embed_u8 noisy[IDEMIP_IP6_ADDR_LEN];
     option_in(link_local, 64u, P_FLAG, 600u, 0u);
     expect(IDEMIP_OK, 0u, 0, 0, 0);
     TEST_ASSERT_TRUE(IO(work_a)->ignored);
@@ -201,7 +201,7 @@ void test_the_prefix_field_is_read_at_its_length(void)
     TEST_ASSERT_TRUE(IO(work_a)->ignored);
 
     option_in(g_one, 64u, P_FLAG, 600u, 0u);
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = noisy, .at = g_one, .size = sizeof noisy);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = noisy, .at = g_one, .size = EMBED_SIZEOF(noisy));
     noisy[15] = 0xFFu;
     option_in(noisy, 64u, P_FLAG, 600u, 0u);
     expect(IDEMIP_OK, 1u, 0, 0, 0);
@@ -217,11 +217,11 @@ void test_an_option_that_is_not_a_prefix_information_option_is_ignored(void)
     expect(IDEMIP_OK, 0u, 0, 0, 0);
     TEST_ASSERT_TRUE(IO(work_a)->ignored);
     g_opt[1] = 3u;
-    give(sizeof g_opt, 0u);
+    give(EMBED_SIZEOF(g_opt), 0u);
     TEST_ASSERT_TRUE(IO(work_a)->ignored);
     option_put(g_one, 64u, P_FLAG, 600u);
     g_opt[0] = IDEMIP_ICMP6_ND_OPT_MTU;
-    give(sizeof g_opt, 0u);
+    give(EMBED_SIZEOF(g_opt), 0u);
     TEST_ASSERT_TRUE(IO(work_a)->ignored);
     expect(IDEMIP_OK, 0u, 0, 0, 0);
 }
@@ -230,9 +230,9 @@ void test_an_option_that_is_not_a_prefix_information_option_is_ignored(void)
 // makes each advertisement a change, and each change a Rebind.
 void test_a_full_list_stays_as_it_is(void)
 {
-    uint8_t prefix[IDEMIP_IP6_ADDR_LEN];
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = prefix, .at = g_one, .size = sizeof prefix);
-    for (uint8_t i = 0u; i < IDEMIP_PD_PREFERRED_PREFIXES; i++)
+    embed_u8 prefix[IDEMIP_IP6_ADDR_LEN];
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = prefix, .at = g_one, .size = EMBED_SIZEOF(prefix));
+    for (embed_u8 i = 0u; i < IDEMIP_PD_PREFERRED_PREFIXES; i++)
     {
         prefix[7] = i;
         option_in(prefix, 64u, P_FLAG, 600u, 0u);
@@ -249,9 +249,9 @@ void test_a_full_list_stays_as_it_is(void)
 
 void test_a_borrow_that_is_not_cleared_and_a_null_operand_are_refused(void)
 {
-    PdPreferred.clear(NULL);
-    PdPreferred.option_in(NULL);
-    PdPreferred.tick(NULL);
+    PdPreferred.clear(EMBED_NULL);
+    PdPreferred.option_in(EMBED_NULL);
+    PdPreferred.tick(EMBED_NULL);
     IO(work_a)->option_args = (PdPreferredOptionArgs){.len = OPT_BYTES};
     PdPreferred.option_in(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
@@ -264,7 +264,7 @@ void test_a_borrow_that_is_not_cleared_and_a_null_operand_are_refused(void)
 
 // --- the wait ----------------------------------------------------------------
 
-static uint32_t wait_at(uint32_t now_ms)
+static embed_u32 wait_at(embed_u32 now_ms)
 {
     IO(work_a)->tick_args.now_ms = now_ms;
     PdPreferred.wait(work_a);
@@ -279,7 +279,7 @@ void test_the_wait_ends_with_the_first_lifetime(void)
     option_put(g_one, 64u, P_FLAG, 0xFFFFFFFFu);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_opt + IDEMIP_ICMP6_ND_OPT_OFF_VALID, .val = 0xFFFFFFFFu,
                .width = MMGR_ENDIAN_32);
-    give(sizeof g_opt, 1000u);
+    give(EMBED_SIZEOF(g_opt), 1000u);
     TEST_ASSERT_EQUAL_UINT8(1u, IO(work_a)->prefixes);
     TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, wait_at(1000u));
     option_in(g_two, 64u, P_FLAG, 600u, 1000u);
@@ -288,7 +288,7 @@ void test_the_wait_ends_with_the_first_lifetime(void)
     TEST_ASSERT_EQUAL_UINT32(0u, wait_at(601000u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tick(601000u));
     TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, wait_at(601000u));
-    PdPreferred.wait(NULL);
+    PdPreferred.wait(EMBED_NULL);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work_a, .val = 0, .bytes = IDEMIP_PD_PREFERRED_BORROW);
     PdPreferred.wait(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);

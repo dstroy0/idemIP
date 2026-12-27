@@ -22,12 +22,12 @@ void tearDown(void)
     // Nothing to release: this suite holds no allocation, only file-scope storage.
 }
 
-static uint64_t g_hash_words[(IDEMIP_SHA256_STREAM_BYTES + 7u) / 8u];
-#define HASH ((uint8_t *)(void *)g_hash_words)
+static embed_u64 g_hash_words[(IDEMIP_SHA256_STREAM_BYTES + 7u) / 8u];
+#define HASH ((embed_u8 *)(void *)g_hash_words)
 
 // The working set, on eight octets so its words are aligned.
-static uint64_t g_words[(IDEMIP_ECDH_P256_WORK_BYTES + 7u) / 8u];
-#define WORK ((uint8_t *)(void *)g_words)
+static embed_u64 g_words[(IDEMIP_ECDH_P256_WORK_BYTES + 7u) / 8u];
+#define WORK ((embed_u8 *)(void *)g_words)
 
 static const char *const SECRET_I = "c88f01f510d9ac3f70a292daa2316de544e9aab8afe84049c62a9c57862d1433";
 static const char *const SECRET_R = "c6ef9c5d78ae012a011164acb397ce2088685d8f06bf9be0b283ab46476bee53";
@@ -48,7 +48,7 @@ static const char *const BAD_KEYS[5] = {
     "040000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
     "0000000000000000", // zeros
 };
-static const uint8_t SWEEP[32] = {
+static const embed_u8 SWEEP[32] = {
     0x70, 0x52, 0x86, 0x73, 0x80, 0x62, 0x6a, 0x88, 0x39, 0x5c, 0x41, 0xaf, 0x02, 0x01, 0x05, 0x4b,
     0xe2, 0xef, 0x2f, 0xec, 0xb9, 0xca, 0x80, 0x74, 0xb3, 0xa2, 0x8f, 0x8d, 0x10, 0x23, 0x70, 0xfa,
 };
@@ -58,61 +58,61 @@ static const uint8_t SWEEP[32] = {
 // RFC 5903 sec 7: "Each component MUST have bit length as given in the following table."
 void test_the_vector_of_rfc_5903(void)
 {
-    uint8_t secret[2][IDEMIP_ECDH_P256_LEN];
-    uint8_t key[2][IDEMIP_ECDH_P256_PUBLIC_LEN];
-    uint8_t want[IDEMIP_ECDH_P256_LEN];
-    uint8_t out[IDEMIP_ECDH_P256_PUBLIC_LEN];
+    embed_u8 secret[2][IDEMIP_ECDH_P256_LEN];
+    embed_u8 key[2][IDEMIP_ECDH_P256_PUBLIC_LEN];
+    embed_u8 want[IDEMIP_ECDH_P256_LEN];
+    embed_u8 out[IDEMIP_ECDH_P256_PUBLIC_LEN];
     from_hex(secret[0], SECRET_I);
     from_hex(secret[1], SECRET_R);
     from_hex(key[0], KEY_I);
     from_hex(key[1], KEY_R);
     from_hex(want, SHARED);
-    for (size_t side = 0u; side < 2u; side++)
+    for (embed_word side = 0u; side < 2u; side++)
     {
         TEST_ASSERT_TRUE(ecdh_p256.public_key(WORK, secret[side], out));
-        TEST_ASSERT_EQUAL_HEX8_ARRAY(key[side], out, sizeof key[side]);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(key[side], out, EMBED_SIZEOF(key[side]));
         TEST_ASSERT_TRUE(ecdh_p256.shared(WORK, secret[side], key[1u - side], out));
-        TEST_ASSERT_EQUAL_HEX8_ARRAY(want, out, sizeof want);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(want, out, EMBED_SIZEOF(want));
     }
 }
 
-static void secret_of(uint8_t *out, const char *name, uint8_t row)
+static void secret_of(embed_u8 *out, const char *name, embed_u8 row)
 {
     sha256.begin(HASH);
-    sha256.take(HASH, (const uint8_t *)name, 3u);
+    sha256.take(HASH, (const embed_u8 *)name, 3u);
     sha256.take(HASH, &row, 1u);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = out, .at = sha256.finish(HASH), .size = 32u);
 }
 
 void test_twenty_exchanges_give_the_secrets_of_openssl(void)
 {
-    static uint64_t running[(IDEMIP_SHA256_STREAM_BYTES + 7u) / 8u];
-    uint8_t *const all = (uint8_t *)(void *)running;
+    static embed_u64 running[(IDEMIP_SHA256_STREAM_BYTES + 7u) / 8u];
+    embed_u8 *const all = (embed_u8 *)(void *)running;
     sha256.begin(all);
-    for (uint8_t row = 0u; row < 20u; row++)
+    for (embed_u8 row = 0u; row < 20u; row++)
     {
-        uint8_t one[32];
-        uint8_t two[32];
-        uint8_t key[IDEMIP_ECDH_P256_PUBLIC_LEN];
-        uint8_t out[IDEMIP_ECDH_P256_LEN];
+        embed_u8 one[32];
+        embed_u8 two[32];
+        embed_u8 key[IDEMIP_ECDH_P256_PUBLIC_LEN];
+        embed_u8 out[IDEMIP_ECDH_P256_LEN];
         secret_of(one, "one", row);
         secret_of(two, "two", row);
         TEST_ASSERT_TRUE(ecdh_p256.public_key(WORK, one, key));
-        sha256.take(all, key, sizeof key);
+        sha256.take(all, key, EMBED_SIZEOF(key));
         TEST_ASSERT_TRUE(ecdh_p256.public_key(WORK, two, key));
         TEST_ASSERT_TRUE(ecdh_p256.shared(WORK, one, key, out));
-        sha256.take(all, out, sizeof out);
+        sha256.take(all, out, EMBED_SIZEOF(out));
     }
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(SWEEP, sha256.finish(all), sizeof SWEEP);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(SWEEP, sha256.finish(all), EMBED_SIZEOF(SWEEP));
 }
 
 void test_a_key_or_a_secret_out_of_its_range_is_refused(void)
 {
-    uint8_t secret[IDEMIP_ECDH_P256_LEN];
-    uint8_t key[IDEMIP_ECDH_P256_PUBLIC_LEN];
-    uint8_t out[IDEMIP_ECDH_P256_PUBLIC_LEN];
+    embed_u8 secret[IDEMIP_ECDH_P256_LEN];
+    embed_u8 key[IDEMIP_ECDH_P256_PUBLIC_LEN];
+    embed_u8 out[IDEMIP_ECDH_P256_PUBLIC_LEN];
     from_hex(secret, SECRET_I);
-    for (size_t row = 0u; row < sizeof BAD_KEYS / sizeof BAD_KEYS[0]; row++)
+    for (embed_word row = 0u; row < EMBED_SIZEOF(BAD_KEYS) / EMBED_SIZEOF(BAD_KEYS[0]); row++)
     {
         from_hex(key, BAD_KEYS[row]);
         TEST_ASSERT_FALSE(ecdh_p256.shared(WORK, secret, key, out));
@@ -122,7 +122,7 @@ void test_a_key_or_a_secret_out_of_its_range_is_refused(void)
         "0000000000000000000000000000000000000000000000000000000000000000",
         "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551",
     };
-    for (size_t row = 0u; row < 2u; row++)
+    for (embed_word row = 0u; row < 2u; row++)
     {
         from_hex(secret, edge[row]);
         TEST_ASSERT_FALSE(ecdh_p256.shared(WORK, secret, key, out));
@@ -131,9 +131,9 @@ void test_a_key_or_a_secret_out_of_its_range_is_refused(void)
 }
 
 // The source of random octets. It has none where g_dry is true.
-static uint8_t g_random[32];
+static embed_u8 g_random[32];
 static embed_bool g_dry;
-static embed_bool draw(uint8_t *out, size_t len)
+static embed_bool draw(embed_u8 *out, embed_word len)
 {
     EMBED_CALL(proxim.read, ProximusCfg, .dst = out, .at = g_random, .size = len);
     return (embed_bool)!g_dry;
@@ -167,30 +167,30 @@ void test_a_new_key_comes_from_the_random_octets(void)
         "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551",
         "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
     };
-    uint8_t want[65];
-    uint8_t secret[32];
-    uint8_t key[65];
+    embed_u8 want[65];
+    embed_u8 secret[32];
+    embed_u8 key[65];
     g_dry = EMBED_FALSE;
-    for (size_t at = 0u; at < 3u; at++)
+    for (embed_word at = 0u; at < 3u; at++)
     {
         from_hex(g_random, good[at][0]);
         TEST_ASSERT_TRUE(ecdh_p256.generate(WORK, draw, secret, key));
         from_hex(want, good[at][1]);
-        TEST_ASSERT_EQUAL_HEX8_ARRAY(want, secret, sizeof secret);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(want, secret, EMBED_SIZEOF(secret));
         TEST_ASSERT_TRUE(ecdh_p256.public_key(WORK, secret, want));
-        TEST_ASSERT_EQUAL_HEX8_ARRAY(want, key, sizeof key);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(want, key, EMBED_SIZEOF(key));
     }
-    for (size_t at = 0u; at < 3u; at++)
+    for (embed_word at = 0u; at < 3u; at++)
     {
         from_hex(g_random, bad[at]);
         TEST_ASSERT_FALSE(ecdh_p256.generate(WORK, draw, secret, key));
-        TEST_ASSERT_EACH_EQUAL_HEX8(0u, secret, sizeof secret);
-        TEST_ASSERT_EACH_EQUAL_HEX8(0u, key, sizeof key);
+        TEST_ASSERT_EACH_EQUAL_HEX8(0u, secret, EMBED_SIZEOF(secret));
+        TEST_ASSERT_EACH_EQUAL_HEX8(0u, key, EMBED_SIZEOF(key));
     }
     from_hex(g_random, good[1][0]);
     key[0] = 1u;
     g_dry = EMBED_TRUE;
     TEST_ASSERT_FALSE(ecdh_p256.generate(WORK, draw, secret, key));
-    TEST_ASSERT_EACH_EQUAL_HEX8(0u, secret, sizeof secret);
-    TEST_ASSERT_EACH_EQUAL_HEX8(0u, key, sizeof key);
+    TEST_ASSERT_EACH_EQUAL_HEX8(0u, secret, EMBED_SIZEOF(secret));
+    TEST_ASSERT_EACH_EQUAL_HEX8(0u, key, EMBED_SIZEOF(key));
 }

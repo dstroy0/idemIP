@@ -41,13 +41,14 @@ EMBED_BEGIN_DECLS
  * @param[in] name the name, in the form of RFC 1035 sec 3.1
  * @param[in] left the octets that the call can read there
  */
-static inline size_t idemip_dnssl_name_len(const uint8_t *name, size_t left)
+static inline embed_word idemip_dnssl_name_len(const embed_u8 *name, embed_word left)
 {
-    const size_t most = (left < IDEMIP_DNSSL_NAME_MAX) ? left : IDEMIP_DNSSL_NAME_MAX;
-    size_t at = 0u;
+    const embed_word most = (left < IDEMIP_DNSSL_NAME_MAX) ? left : IDEMIP_DNSSL_NAME_MAX;
+    embed_word at = 0u;
     while (at < most && name[at] != 0u && name[at] <= IDEMIP_DNSSL_LABEL_MAX)
     {
-        at += 1u + (size_t)name[at];
+        // Explicit cast narrows an offset in a name of IDEMIP_DNSSL_NAME_MAX octets.
+        at = (embed_word)(at + (1u + (embed_word)name[at]));
     }
     return (at != 0u && at < most && name[at] == 0u) ? at + 1u : 0u;
 }
@@ -63,21 +64,21 @@ static inline size_t idemip_dnssl_name_len(const uint8_t *name, size_t left)
  */
 typedef struct
 {
-    const uint8_t *option;
-    size_t len;
-    uint32_t now_ms;
+    const embed_u8 *option;
+    embed_word len;
+    embed_u32 now_ms;
 } DnsslOptionArgs;
 
 /** @brief What a get takes. */
 typedef struct
 {
-    uint8_t index; ///< the slot, below IDEMIP_DNSSL_NAMES
+    embed_u8 index; ///< the slot, below IDEMIP_DNSSL_NAMES
 } DnsslNameArgs;
 
 /** @brief What a tick and a wait take. */
 typedef struct
 {
-    uint32_t now_ms; ///< the millisecond clock
+    embed_u32 now_ms; ///< the millisecond clock
 } DnsslTickArgs;
 
 /**
@@ -98,11 +99,11 @@ typedef struct
     DnsslNameArgs name_args;
     DnsslTickArgs tick_args;
 
-    const uint8_t *name;
-    uint32_t until_ms;
+    const embed_u8 *name;
+    embed_u32 until_ms;
     IdemIpStatus status;
-    uint8_t name_len;
-    uint8_t names;
+    embed_u8 name_len;
+    embed_u8 names;
     embed_bool ignored;
     embed_bool changed;
 } DnsslIo;
@@ -113,7 +114,7 @@ typedef struct
 // IDEMIP_DNSSL_CTX_BYTES spans the operand block and the context together, so the list starts at a constant.
 
 #define IDEMIP_DNSSL_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_DNSSL_OFF_CTX (IDEMIP_DNSSL_OFF_IO + IDEMIP_ROUND_UP(sizeof(DnsslIo), IDEMIP_ALIGN))
+#define IDEMIP_DNSSL_OFF_CTX (IDEMIP_DNSSL_OFF_IO + IDEMIP_ROUND_UP(EMBED_SIZEOF(DnsslIo), IDEMIP_ALIGN))
 #define IDEMIP_DNSSL_OFF_ENTRIES (IDEMIP_DNSSL_OFF_IO + IDEMIP_DNSSL_CTX_BYTES)
 #define IDEMIP_DNSSL_OFF_END (IDEMIP_DNSSL_OFF_ENTRIES + (IDEMIP_DNSSL_NAMES * IDEMIP_DNSSL_ENTRY_BYTES))
 
@@ -145,18 +146,18 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const option_in)(uint8_t *work);
-    void (*const get)(uint8_t *work);
-    void (*const tick)(uint8_t *work);
-    void (*const wait)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const option_in)(embed_u8 *work);
+    void (*const get)(embed_u8 *work);
+    void (*const tick)(embed_u8 *work);
+    void (*const wait)(embed_u8 *work);
 } DnsslNs;
 
-void idemip_dnssl_clear(uint8_t *work);
-void idemip_dnssl_option_in(uint8_t *work);
-void idemip_dnssl_get(uint8_t *work);
-void idemip_dnssl_tick(uint8_t *work);
-void idemip_dnssl_wait(uint8_t *work);
+void idemip_dnssl_clear(embed_u8 *work);
+void idemip_dnssl_option_in(embed_u8 *work);
+void idemip_dnssl_get(embed_u8 *work);
+void idemip_dnssl_tick(embed_u8 *work);
+void idemip_dnssl_wait(embed_u8 *work);
 
 /** @brief The one symbol this module exports. It is constant, so it costs no RAM. */
 EMBED_TABLE_STORAGE DnsslNs Dnssl EMBED_UNUSED = {.clear = idemip_dnssl_clear,

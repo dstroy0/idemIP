@@ -21,12 +21,12 @@ void tearDown(void)
 }
 
 // The working set, on a word so the state is aligned.
-static uint64_t g_words[(IDEMIP_MD5_WORK_BYTES + 7u) / 8u];
-#define WORK ((uint8_t *)(void *)g_words)
+static embed_u64 g_words[(IDEMIP_MD5_WORK_BYTES + 7u) / 8u];
+#define WORK ((embed_u8 *)(void *)g_words)
 
-static size_t text_len(const char *text)
+static embed_word text_len(const char *text)
 {
-    size_t len = 0u;
+    embed_word len = 0u;
     while (text[len] != 0)
     {
         len++;
@@ -35,20 +35,20 @@ static size_t text_len(const char *text)
 }
 
 // One octet of a digest that the RFC prints as hexadecimal text.
-static uint8_t hex_octet(const char *hex, size_t at)
+static embed_u8 hex_octet(const char *hex, embed_word at)
 {
-    uint8_t value = 0u;
-    for (size_t digit = 0u; digit < 2u; digit++)
+    embed_u8 value = 0u;
+    for (embed_word digit = 0u; digit < 2u; digit++)
     {
         const char glyph = hex[(at * 2u) + digit];
-        value = (uint8_t)((value << 4) | (uint8_t)((glyph <= '9') ? (glyph - '0') : (glyph - 'a' + 10)));
+        value = (embed_u8)((value << 4) | (embed_u8)((glyph <= '9') ? (glyph - '0') : (glyph - 'a' + 10)));
     }
     return value;
 }
 
-static void expect_hex(const char *hex, const uint8_t *digest)
+static void expect_hex(const char *hex, const embed_u8 *digest)
 {
-    for (size_t at = 0u; at < IDEMIP_MD5_LEN; at++)
+    for (embed_word at = 0u; at < IDEMIP_MD5_LEN; at++)
     {
         TEST_ASSERT_EQUAL_HEX8(hex_octet(hex, at), digest[at]);
     }
@@ -75,10 +75,10 @@ static const Md5Vector g_suite[7] = {
 // more than one block.
 void test_rfc1321_a5_the_test_suite(void)
 {
-    for (size_t i = 0u; i < 7u; i++)
+    for (embed_word i = 0u; i < 7u; i++)
     {
         md5.begin(WORK);
-        md5.take(WORK, (const uint8_t *)g_suite[i].text, text_len(g_suite[i].text));
+        md5.take(WORK, (const embed_u8 *)g_suite[i].text, text_len(g_suite[i].text));
         expect_hex(g_suite[i].digest, md5.finish(WORK));
     }
 }
@@ -86,22 +86,22 @@ void test_rfc1321_a5_the_test_suite(void)
 // The digest is over the message, and not over the parts it came in.
 void test_the_parts_of_a_message_do_not_change_its_digest(void)
 {
-    const uint8_t *const text = (const uint8_t *)g_suite[6].text;
-    for (size_t part = 1u; part <= 80u; part++)
+    const embed_u8 *const text = (const embed_u8 *)g_suite[6].text;
+    for (embed_word part = 1u; part <= 80u; part++)
     {
         md5.begin(WORK);
-        for (size_t at = 0u; at < 80u; at += part)
+        for (embed_word at = 0u; at < 80u; at += part)
         {
-            md5.take(WORK, text + at, (part < 80u - at) ? part : (80u - at));
+            md5.take(WORK, text + at, (embed_word)((part < 80u - at) ? part : (80u - at)));
         }
         expect_hex(g_suite[6].digest, md5.finish(WORK));
     }
 }
 
-static uint8_t g_key[80];
-static uint8_t g_data[50];
+static embed_u8 g_key[80];
+static embed_u8 g_data[50];
 
-static void expect_hmac(size_t key_len, const uint8_t *data, size_t len, const char *hex)
+static void expect_hmac(embed_word key_len, const embed_u8 *data, embed_word len, const char *hex)
 {
     md5.hmac_begin(WORK, g_key, key_len);
     md5.take(WORK, data, len);
@@ -112,36 +112,36 @@ static void expect_hmac(size_t key_len, const uint8_t *data, size_t len, const c
 void test_rfc2202_sec2_the_cases_with_a_short_key(void)
 {
     fill_bytes(g_key, 0x0Bu, 16u);
-    expect_hmac(16u, (const uint8_t *)"Hi There", 8u, "9294727a3638bb1c13f48ef8158bfc9d");
+    expect_hmac(16u, (const embed_u8 *)"Hi There", 8u, "9294727a3638bb1c13f48ef8158bfc9d");
 
     static const char jefe[] = "Jefe";
-    for (size_t i = 0u; i < 4u; i++)
+    for (embed_word i = 0u; i < 4u; i++)
     {
-        g_key[i] = (uint8_t)jefe[i];
+        g_key[i] = (embed_u8)jefe[i];
     }
-    expect_hmac(4u, (const uint8_t *)"what do ya want for nothing?", 28u, "750c783e6ab0b503eaa86e310a5db738");
+    expect_hmac(4u, (const embed_u8 *)"what do ya want for nothing?", 28u, "750c783e6ab0b503eaa86e310a5db738");
 
     fill_bytes(g_key, 0xAAu, 16u);
     fill_bytes(g_data, 0xDDu, 50u);
     expect_hmac(16u, g_data, 50u, "56be34521d144c88dbb8c733f0e8b3f6");
 
-    for (uint8_t i = 0u; i < 25u; i++)
+    for (embed_u8 i = 0u; i < 25u; i++)
     {
-        g_key[i] = (uint8_t)(i + 1u);
+        g_key[i] = (embed_u8)(i + 1u);
     }
     fill_bytes(g_data, 0xCDu, 50u);
     expect_hmac(25u, g_data, 50u, "697eaf0aca3a3aea3a75164746ffaa79");
 
     fill_bytes(g_key, 0x0Cu, 16u);
-    expect_hmac(16u, (const uint8_t *)"Test With Truncation", 20u, "56461ef2342edc00f9bab995690efd4c");
+    expect_hmac(16u, (const embed_u8 *)"Test With Truncation", 20u, "56461ef2342edc00f9bab995690efd4c");
 }
 
 // RFC 2202 sec 2, test cases 6 and 7: a key of 80 octets, which RFC 2104 sec 2 hashes first.
 void test_rfc2202_sec2_the_cases_with_a_key_past_the_block(void)
 {
     fill_bytes(g_key, 0xAAu, 80u);
-    expect_hmac(80u, (const uint8_t *)"Test Using Larger Than Block-Size Key - Hash Key First", 54u,
+    expect_hmac(80u, (const embed_u8 *)"Test Using Larger Than Block-Size Key - Hash Key First", 54u,
                 "6b1ab7fe4bd7bf8f0b62e6ce61b9d0cd");
-    expect_hmac(80u, (const uint8_t *)"Test Using Larger Than Block-Size Key and Larger Than One Block-Size Data", 73u,
+    expect_hmac(80u, (const embed_u8 *)"Test Using Larger Than Block-Size Key and Larger Than One Block-Size Data", 73u,
                 "6f630fad67cda0ee1fb1f562db3aa53e");
 }

@@ -58,7 +58,7 @@
 #define IDEMIP_IP4_IHL_SHIFT 2u
 
 /** @brief Header bytes for an IHL of @p ihl words. */
-#define IDEMIP_IP4_HDR_BYTES(ihl) ((size_t)(ihl) << IDEMIP_IP4_IHL_SHIFT)
+#define IDEMIP_IP4_HDR_BYTES(ihl) ((embed_word)(ihl) << IDEMIP_IP4_IHL_SHIFT)
 
 /** @brief RFC 791 sec 3.1: "The maximal internet header is 60 octets". */
 #define IDEMIP_IP4_HDR_MAX 60u

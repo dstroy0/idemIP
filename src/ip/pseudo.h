@@ -30,10 +30,10 @@ EMBED_BEGIN_DECLS
 /** @brief Dispatch table. Addressed by offset, so the layout is asserted below. */
 typedef struct
 {
-    embed_bool (*accum)(uint32_t *sum, uint8_t ip_version, uint8_t proto, const uint8_t *src, const uint8_t *dst,
-                        uint32_t upper_len);
-    embed_bool (*accum4)(uint32_t *sum, uint8_t proto, const uint8_t *src, const uint8_t *dst, uint32_t upper_len);
-    embed_bool (*accum6)(uint32_t *sum, uint8_t proto, const uint8_t *src, const uint8_t *dst, uint32_t upper_len);
+    embed_bool (*accum)(embed_u32 *sum, embed_u8 ip_version, embed_u8 proto, const embed_u8 *src, const embed_u8 *dst,
+                        embed_u32 upper_len);
+    embed_bool (*accum4)(embed_u32 *sum, embed_u8 proto, const embed_u8 *src, const embed_u8 *dst, embed_u32 upper_len);
+    embed_bool (*accum6)(embed_u32 *sum, embed_u8 proto, const embed_u8 *src, const embed_u8 *dst, embed_u32 upper_len);
 } PseudoNs;
 EMBED_TABLE_LAYOUT(PseudoNs, accum, accum4, accum6);
 
@@ -42,12 +42,12 @@ EMBED_TABLE_LAYOUT(PseudoNs, accum, accum4, accum6);
  *         still the whole surface: call through it. The halves are named here because the version
  *         branch calls them across translation units, the build having selected which one each is.
  *  @{ */
-embed_bool idemip_pseudo_accum(uint32_t *sum, uint8_t ip_version, uint8_t proto, const uint8_t *src, const uint8_t *dst,
-                               uint32_t upper_len);
-embed_bool idemip_pseudo4_accum(uint32_t *sum, uint8_t proto, const uint8_t *src, const uint8_t *dst,
-                                uint32_t upper_len);
-embed_bool idemip_pseudo6_accum(uint32_t *sum, uint8_t proto, const uint8_t *src, const uint8_t *dst,
-                                uint32_t upper_len);
+embed_bool idemip_pseudo_accum(embed_u32 *sum, embed_u8 ip_version, embed_u8 proto, const embed_u8 *src,
+                               const embed_u8 *dst, embed_u32 upper_len);
+embed_bool idemip_pseudo4_accum(embed_u32 *sum, embed_u8 proto, const embed_u8 *src, const embed_u8 *dst,
+                                embed_u32 upper_len);
+embed_bool idemip_pseudo6_accum(embed_u32 *sum, embed_u8 proto, const embed_u8 *src, const embed_u8 *dst,
+                                embed_u32 upper_len);
 /** @} */
 
 /**

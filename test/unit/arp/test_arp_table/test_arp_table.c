@@ -29,38 +29,39 @@
 // so a write past the map is visible.
 #define CANARY 0x5Au
 #define DIRT 0xCCu
-#define WORK_A_BYTES ((size_t)(IDEMIP_ARP_BORROW + 16))
-static uint8_t *work_a;
-#define WORK_B_BYTES ((size_t)(IDEMIP_ARP_BORROW + 16))
-static uint8_t *work_b;
+#define WORK_A_BYTES ((embed_word)(IDEMIP_ARP_BORROW + 16))
+static embed_u8 *work_a;
+#define WORK_B_BYTES ((embed_word)(IDEMIP_ARP_BORROW + 16))
+static embed_u8 *work_b;
 
-static const uint8_t g_sha[IDEMIP_ARP_HLN_ETHERNET] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x01};
-static uint8_t g_packet[IDEMIP_ARP_LEN];
+static const embed_u8 g_sha[IDEMIP_ARP_HLN_ETHERNET] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x01};
+static embed_u8 g_packet[IDEMIP_ARP_LEN];
 
-static void arm(uint8_t *w, size_t cap)
+static void arm(embed_u8 *w, embed_word cap)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w, .val = 0, .bytes = cap);
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = w + IDEMIP_ARP_BORROW, .val = CANARY, .bytes = cap - IDEMIP_ARP_BORROW);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = w + IDEMIP_ARP_BORROW, .val = CANARY,
+               .bytes = (embed_word)(cap - IDEMIP_ARP_BORROW));
 }
 
-static void check_canary(const uint8_t *w, size_t cap)
+static void check_canary(const embed_u8 *w, embed_word cap)
 {
-    for (size_t i = IDEMIP_ARP_BORROW; i < cap; i++)
+    for (embed_word i = IDEMIP_ARP_BORROW; i < cap; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, w[i], "a write landed past IDEMIP_ARP_BORROW");
     }
 }
 
 // Every byte the two tables span, so a case can dirty them and see clear take them back.
-static void dirty_tables(uint8_t *w)
+static void dirty_tables(embed_u8 *w)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w + IDEMIP_ARP_OFF_TAB, .val = DIRT,
-               .bytes = (size_t)IDEMIP_ARP_BORROW - (size_t)IDEMIP_ARP_OFF_TAB);
+               .bytes = (embed_word)IDEMIP_ARP_BORROW - (embed_word)IDEMIP_ARP_OFF_TAB);
 }
 
-static void assert_tables_zero(const uint8_t *w)
+static void assert_tables_zero(const embed_u8 *w)
 {
-    for (size_t i = IDEMIP_ARP_OFF_TAB; i < (size_t)IDEMIP_ARP_BORROW; i++)
+    for (embed_word i = IDEMIP_ARP_OFF_TAB; i < (embed_word)IDEMIP_ARP_BORROW; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0u, w[i], "clear left a byte of the tables set");
     }
@@ -72,7 +73,7 @@ void setUp(void)
     idemip_test_borrow(&work_b, WORK_B_BYTES, idemip_owner_arp);
     arm(work_a, WORK_A_BYTES);
     arm(work_b, WORK_B_BYTES);
-    mmgr_buf_zero(g_packet, sizeof g_packet);
+    mmgr_buf_zero(g_packet, EMBED_SIZEOF(g_packet));
     idemip_arp_build_request(g_packet, g_sha, 0x0A000001u, 0x0A000002u);
 }
 
@@ -87,14 +88,14 @@ void tearDown(void)
 // Nothing to report into, so nothing is written and nothing faults.
 void test_every_entry_survives_a_null_borrow(void)
 {
-    ArpTable.clear(NULL);
-    ArpTable.add(NULL);
-    ArpTable.find(NULL);
-    ArpTable.remove(NULL);
-    ArpTable.input(NULL);
-    ArpTable.queue(NULL);
-    ArpTable.dequeue(NULL);
-    ArpTable.tick(NULL);
+    ArpTable.clear(EMBED_NULL);
+    ArpTable.add(EMBED_NULL);
+    ArpTable.find(EMBED_NULL);
+    ArpTable.remove(EMBED_NULL);
+    ArpTable.input(EMBED_NULL);
+    ArpTable.queue(EMBED_NULL);
+    ArpTable.dequeue(EMBED_NULL);
+    ArpTable.tick(EMBED_NULL);
     TEST_PASS();
 }
 
@@ -113,7 +114,7 @@ void test_two_borrows_share_no_byte(void)
 
     IDEMIP_ARP_IO(work_b)->add_args.pro = IDEMIP_ARP_PRO_IPV4;
     IDEMIP_ARP_IO(work_b)->add_args.spa = 0x0A000002u;
-    IDEMIP_ARP_IO(work_b)->add_args.sha = NULL;
+    IDEMIP_ARP_IO(work_b)->add_args.sha = EMBED_NULL;
     IDEMIP_ARP_IO(work_b)->add_args.netif = 1u;
     IDEMIP_ARP_IO(work_b)->now_ms = 2000u;
 
@@ -137,7 +138,7 @@ void test_clear_on_one_borrow_leaves_the_other_alone(void)
     dirty_tables(work_b);
     ArpTable.clear(work_a);
 
-    for (size_t i = IDEMIP_ARP_OFF_TAB; i < (size_t)IDEMIP_ARP_BORROW; i++)
+    for (embed_word i = IDEMIP_ARP_OFF_TAB; i < (embed_word)IDEMIP_ARP_BORROW; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(DIRT, work_b[i], "clear on one borrow reached into the other");
     }
@@ -209,18 +210,18 @@ void test_a_refused_call_reports_no_row(void)
 // The map is public so a reader can see where every region sits. These are the claims it makes.
 void test_the_published_offsets_are_ordered_and_do_not_overlap(void)
 {
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_ARP_OFF_IO);
-    TEST_ASSERT_EQUAL_size_t(sizeof(ArpTableIo), (size_t)IDEMIP_ARP_OFF_CTX);
-    TEST_ASSERT_TRUE_MESSAGE((size_t)IDEMIP_ARP_OFF_CTX < (size_t)IDEMIP_ARP_OFF_TAB,
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_ARP_OFF_IO);
+    TEST_ASSERT_EQUAL_UINT(EMBED_SIZEOF(ArpTableIo), (embed_word)IDEMIP_ARP_OFF_CTX);
+    TEST_ASSERT_TRUE_MESSAGE((embed_word)IDEMIP_ARP_OFF_CTX < (embed_word)IDEMIP_ARP_OFF_TAB,
                              "the context must sit between the operand block and the rows");
-    TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_ARP_OFF_TAB + (IDEMIP_ARP_ENTRIES << IDEMIP_ARP_ENTRY_SHIFT),
-                             (size_t)IDEMIP_ARP_OFF_PENDING);
+    TEST_ASSERT_EQUAL_UINT((embed_word)IDEMIP_ARP_OFF_TAB + (IDEMIP_ARP_ENTRIES << IDEMIP_ARP_ENTRY_SHIFT),
+                           (embed_word)IDEMIP_ARP_OFF_PENDING);
 }
 
 void test_the_borrow_covers_the_published_map(void)
 {
-    size_t end = (size_t)IDEMIP_ARP_OFF_PENDING + (IDEMIP_ARP_PENDING << IDEMIP_ARP_PENDING_ENTRY_SHIFT);
-    TEST_ASSERT_TRUE_MESSAGE(end <= (size_t)IDEMIP_ARP_BORROW, "IDEMIP_ARP_BORROW is short of the map");
+    embed_word end = (embed_word)IDEMIP_ARP_OFF_PENDING + (IDEMIP_ARP_PENDING << IDEMIP_ARP_PENDING_ENTRY_SHIFT);
+    TEST_ASSERT_TRUE_MESSAGE(end <= (embed_word)IDEMIP_ARP_BORROW, "IDEMIP_ARP_BORROW is short of the map");
 }
 
 // An index is one octet, and the terminator is one of its values.
@@ -234,8 +235,8 @@ void test_a_row_index_fits_the_published_terminator(void)
 // took at that alignment.
 void test_every_region_starts_aligned(void)
 {
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_ARP_OFF_TAB & (IDEMIP_ALIGN - 1u));
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_ARP_OFF_PENDING & (IDEMIP_ALIGN - 1u));
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_ARP_OFF_TAB & (IDEMIP_ALIGN - 1u));
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_ARP_OFF_PENDING & (IDEMIP_ALIGN - 1u));
 }
 
 // =============================================================================
@@ -250,26 +251,26 @@ void test_every_region_starts_aligned(void)
 #define IPA_Z 0x0A000003u
 // A run of addresses that collides with none of the three, for filling the table.
 #define FILLER 0x0A000100u
-static const uint8_t EA_X[IDEMIP_ARP_HLN_ETHERNET] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x01};
-static const uint8_t EA_Y[IDEMIP_ARP_HLN_ETHERNET] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x02};
-static const uint8_t EA_Z[IDEMIP_ARP_HLN_ETHERNET] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x03};
+static const embed_u8 EA_X[IDEMIP_ARP_HLN_ETHERNET] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x01};
+static const embed_u8 EA_Y[IDEMIP_ARP_HLN_ETHERNET] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x02};
+static const embed_u8 EA_Z[IDEMIP_ARP_HLN_ETHERNET] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x03};
 
 // IDEMIP_ARP_MAXAGE_S and IDEMIP_ARP_MAXPENDING_S, in the milliseconds every deadline is held in.
-#define MAXAGE_MS ((uint32_t)IDEMIP_ARP_MAXAGE_S * 1000u)
-#define MAXPENDING_MS ((uint32_t)IDEMIP_ARP_MAXPENDING_S * 1000u)
+#define MAXAGE_MS ((embed_u32)IDEMIP_ARP_MAXAGE_S * 1000u)
+#define MAXPENDING_MS ((embed_u32)IDEMIP_ARP_MAXPENDING_S * 1000u)
 
 // RFC 1122 sec 2.3.2.1: "The recommended maximum rate is 1 per second per destination."
 #define REQUEST_MIN_MS 1000u
 
-static uint8_t pkt[IDEMIP_ARP_LEN];
+static embed_u8 pkt[IDEMIP_ARP_LEN];
 
-static void ready_at(uint8_t *w, uint32_t now)
+static void ready_at(embed_u8 *w, embed_u32 now)
 {
     ArpTable.clear(w);
     IDEMIP_ARP_IO(w)->now_ms = now;
 }
 
-static IdemIpStatus add_at(uint8_t *w, uint32_t now, uint32_t spa, const uint8_t *sha, uint8_t netif)
+static IdemIpStatus add_at(embed_u8 *w, embed_u32 now, embed_u32 spa, const embed_u8 *sha, embed_u8 netif)
 {
     IDEMIP_ARP_IO(w)->now_ms = now;
     IDEMIP_ARP_IO(w)->add_args.pro = IDEMIP_ARP_PRO_IPV4;
@@ -280,7 +281,7 @@ static IdemIpStatus add_at(uint8_t *w, uint32_t now, uint32_t spa, const uint8_t
     return IDEMIP_ARP_IO(w)->status;
 }
 
-static IdemIpStatus find_ip(uint8_t *w, uint32_t spa)
+static IdemIpStatus find_ip(embed_u8 *w, embed_u32 spa)
 {
     IDEMIP_ARP_IO(w)->find_args.pro = IDEMIP_ARP_PRO_IPV4;
     IDEMIP_ARP_IO(w)->find_args.spa = spa;
@@ -288,7 +289,7 @@ static IdemIpStatus find_ip(uint8_t *w, uint32_t spa)
     return IDEMIP_ARP_IO(w)->status;
 }
 
-static IdemIpStatus remove_ip(uint8_t *w, uint32_t spa)
+static IdemIpStatus remove_ip(embed_u8 *w, embed_u32 spa)
 {
     IDEMIP_ARP_IO(w)->remove_args.pro = IDEMIP_ARP_PRO_IPV4;
     IDEMIP_ARP_IO(w)->remove_args.spa = spa;
@@ -296,7 +297,7 @@ static IdemIpStatus remove_ip(uint8_t *w, uint32_t spa)
     return IDEMIP_ARP_IO(w)->status;
 }
 
-static IdemIpStatus input_at(uint8_t *w, uint32_t now, const uint8_t *packet, uint32_t local_pa, uint8_t netif)
+static IdemIpStatus input_at(embed_u8 *w, embed_u32 now, const embed_u8 *packet, embed_u32 local_pa, embed_u8 netif)
 {
     IDEMIP_ARP_IO(w)->now_ms = now;
     IDEMIP_ARP_IO(w)->input_args.packet = packet;
@@ -306,7 +307,7 @@ static IdemIpStatus input_at(uint8_t *w, uint32_t now, const uint8_t *packet, ui
     return IDEMIP_ARP_IO(w)->status;
 }
 
-static IdemIpStatus queue_at(uint8_t *w, uint32_t now, uint32_t ip, uint16_t desc, uint16_t len)
+static IdemIpStatus queue_at(embed_u8 *w, embed_u32 now, embed_u32 ip, embed_u16 desc, embed_u16 len)
 {
     IDEMIP_ARP_IO(w)->now_ms = now;
     IDEMIP_ARP_IO(w)->queue_args.ip = ip;
@@ -317,14 +318,14 @@ static IdemIpStatus queue_at(uint8_t *w, uint32_t now, uint32_t ip, uint16_t des
     return IDEMIP_ARP_IO(w)->status;
 }
 
-static IdemIpStatus tick_at(uint8_t *w, uint32_t now)
+static IdemIpStatus tick_at(embed_u8 *w, embed_u32 now)
 {
     IDEMIP_ARP_IO(w)->now_ms = now;
     ArpTable.tick(w);
     return IDEMIP_ARP_IO(w)->status;
 }
 
-static IdemIpStatus dequeue_one(uint8_t *w)
+static IdemIpStatus dequeue_one(embed_u8 *w)
 {
     ArpTable.dequeue(w);
     return IDEMIP_ARP_IO(w)->status;
@@ -336,7 +337,7 @@ static IdemIpStatus dequeue_one(uint8_t *w)
 // must be resisted." The same request for the address of this end has its reply.
 void test_a_request_for_a_broadcast_address_has_no_reply(void)
 {
-    static const uint32_t none[2] = {0xFFFFFFFFu, 0xC00002FFu};
+    static const embed_u32 none[2] = {0xFFFFFFFFu, 0xC00002FFu};
     ready_at(work_a, 0u);
     for (unsigned i = 0u; i < 2u; i++)
     {
@@ -372,7 +373,7 @@ void test_add_reports_merge_flag_only_when_the_pair_was_already_there(void)
     ready_at(work_a, 1000u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, add_at(work_a, 1000u, IPA_Y, EA_Y, 0u));
     TEST_ASSERT_FALSE(IDEMIP_ARP_IO(work_a)->merged);
-    uint8_t first = IDEMIP_ARP_IO(work_a)->index;
+    embed_u8 first = IDEMIP_ARP_IO(work_a)->index;
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, add_at(work_a, 2000u, IPA_Y, EA_Y, 0u));
     TEST_ASSERT_TRUE(IDEMIP_ARP_IO(work_a)->merged);
@@ -418,7 +419,7 @@ void test_add_refuses_an_all_zero_sender_protocol_address(void)
 void test_add_refuses_a_null_hardware_address(void)
 {
     ready_at(work_a, 1000u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, add_at(work_a, 1000u, IPA_Y, NULL, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, add_at(work_a, 1000u, IPA_Y, EMBED_NULL, 0u));
 }
 
 // --- find --------------------------------------------------------------------
@@ -458,7 +459,7 @@ void test_find_does_not_restart_the_cache_timeout(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, add_at(work_a, 1000u, IPA_Y, EA_Y, 0u));
     // The clock advances across the lookups. Without this the finds all run at the millisecond the
     // row was added, and a find that did restart the timeout would write the same value back.
-    for (uint32_t t = 1000u; t < 1000u + MAXAGE_MS; t += MAXAGE_MS / 4u)
+    for (embed_u32 t = 1000u; t < 1000u + MAXAGE_MS; t += MAXAGE_MS / 4u)
     {
         IDEMIP_ARP_IO(work_a)->now_ms = t;
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, find_ip(work_a, IPA_Y));
@@ -492,8 +493,8 @@ void test_a_request_for_this_end_is_added_and_owes_a_reply(void)
 // address nor a multicast group address may be keyed into the table or handed back as a next hop.
 void test_a_group_sender_hardware_address_is_not_believed(void)
 {
-    static const uint8_t EA_BCAST[IDEMIP_ARP_HLN_ETHERNET] = {0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu};
-    static const uint8_t EA_MCAST[IDEMIP_ARP_HLN_ETHERNET] = {0x01u, 0x00u, 0x5Eu, 0x7Fu, 0x00u, 0x01u};
+    static const embed_u8 EA_BCAST[IDEMIP_ARP_HLN_ETHERNET] = {0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu};
+    static const embed_u8 EA_MCAST[IDEMIP_ARP_HLN_ETHERNET] = {0x01u, 0x00u, 0x5Eu, 0x7Fu, 0x00u, 0x01u};
 
     // Through ArpTable.input, as a REPLY addressed to this end.
     ready_at(work_a, 1000u);
@@ -625,12 +626,12 @@ void test_an_unknown_opcode_still_merges_and_owes_no_reply(void)
 // packet", and the same octets read the same way on a retry, so this is ERR.
 void test_a_packet_that_is_not_the_ethernet_ipv4_pairing_is_discarded(void)
 {
-    static const size_t off[4] = {IDEMIP_ARP_OFF_HRD, IDEMIP_ARP_OFF_PRO, IDEMIP_ARP_OFF_HLN, IDEMIP_ARP_OFF_PLN};
-    for (size_t k = 0; k < 4; k++)
+    static const embed_word off[4] = {IDEMIP_ARP_OFF_HRD, IDEMIP_ARP_OFF_PRO, IDEMIP_ARP_OFF_HLN, IDEMIP_ARP_OFF_PLN};
+    for (embed_word k = 0; k < 4; k++)
     {
         ready_at(work_a, 1000u);
         idemip_arp_build_request(pkt, EA_X, IPA_X, IPA_Y);
-        pkt[off[k]] = (uint8_t)(pkt[off[k]] + 1u);
+        pkt[off[k]] = (embed_u8)(pkt[off[k]] + 1u);
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, input_at(work_a, 1000u, pkt, IPA_Y, 0u),
                                       "a packet of another pairing was processed");
         TEST_ASSERT_FALSE(IDEMIP_ARP_IO(work_a)->reply_owed);
@@ -773,7 +774,7 @@ void test_the_request_rate_is_one_per_second_per_destination(void)
     TEST_ASSERT_EQUAL_UINT16_MESSAGE(0u, IDEMIP_ARP_IO(work_a)->len, "a REQUEST report carried a frame length");
 
     // Nothing more inside the second.
-    for (uint32_t t = 1000u; t < 1000u + REQUEST_MIN_MS; t += 250u)
+    for (embed_u32 t = 1000u; t < 1000u + REQUEST_MIN_MS; t += 250u)
     {
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, tick_at(work_a, t), "a second REQUEST went inside one second");
     }
@@ -782,7 +783,7 @@ void test_the_request_rate_is_one_per_second_per_destination(void)
     TEST_ASSERT_EQUAL_HEX32(IPA_Y, IDEMIP_ARP_IO(work_a)->ip);
 }
 
-static IdemIpStatus resolve_at(uint8_t *work, uint32_t now_ms, uint32_t ip, uint8_t netif)
+static IdemIpStatus resolve_at(embed_u8 *work, embed_u32 now_ms, embed_u32 ip, embed_u8 netif)
 {
     IDEMIP_ARP_IO(work)->now_ms = now_ms;
     IDEMIP_ARP_IO(work)->resolve_args = (ArpResolveArgs){.ip = ip, .netif = netif};
@@ -830,7 +831,7 @@ void test_the_request_of_a_held_frame_has_its_interface(void)
 // RFC 1122 sec 3.2.1.3 (a) has 0.0.0.0 as no destination. A borrow that no clear marked has no table.
 void test_a_resolve_of_no_address_is_refused(void)
 {
-    ArpTable.resolve(NULL);
+    ArpTable.resolve(EMBED_NULL);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, resolve_at(work_a, 1000u, IPA_Y, 0u));
     ready_at(work_a, 1000u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, resolve_at(work_a, 1000u, 0u, 0u));
@@ -916,9 +917,9 @@ void test_holds_on_one_row_come_back_in_the_order_they_went_on(void)
 void test_a_queue_with_every_hold_taken_is_busy_and_the_retry_succeeds(void)
 {
     ready_at(work_a, 1000u);
-    for (uint16_t n = 0u; n < (uint16_t)IDEMIP_ARP_PENDING; n++)
+    for (embed_u16 n = 0u; n < (embed_u16)IDEMIP_ARP_PENDING; n++)
     {
-        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, queue_at(work_a, 1000u, IPA_Y, (uint16_t)(30u + n), 64u));
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, queue_at(work_a, 1000u, IPA_Y, (embed_u16)(30u + n), 64u));
     }
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, queue_at(work_a, 1000u, IPA_Y, 99u, 64u),
                                   "a hold past IDEMIP_ARP_PENDING was taken");
@@ -944,7 +945,7 @@ void test_a_queue_of_an_impossible_length_is_refused(void)
 {
     ready_at(work_a, 1000u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, queue_at(work_a, 1000u, IPA_Y, 8u, 0u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, queue_at(work_a, 1000u, IPA_Y, 8u, (uint16_t)(IDEMIP_ETH_FRAME_MAX + 1u)));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, queue_at(work_a, 1000u, IPA_Y, 8u, (embed_u16)(IDEMIP_ETH_FRAME_MAX + 1u)));
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, queue_at(work_a, 1000u, 0u, 8u, 64u));
 }
 
@@ -977,12 +978,12 @@ void test_a_flush_hands_back_the_descriptors_the_row_held(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, queue_at(work_a, 1000u, IPA_Y, 42u, 65u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, remove_ip(work_a, IPA_Y));
 
-    uint16_t seen = 0u;
+    embed_u16 seen = 0u;
     for (int n = 0; n < 2; n++)
     {
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tick_at(work_a, 1100u));
         TEST_ASSERT_NOT_EQUAL_MESSAGE(0u, IDEMIP_ARP_IO(work_a)->len, "a flushed hold reported no frame");
-        seen = (uint16_t)(seen | (uint16_t)(1u << (IDEMIP_ARP_IO(work_a)->desc - 41u)));
+        seen = (embed_u16)(seen | (embed_u16)(1u << (IDEMIP_ARP_IO(work_a)->desc - 41u)));
     }
     TEST_ASSERT_EQUAL_HEX16_MESSAGE(0x3u, seen, "a flushed row did not hand both descriptors back");
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, tick_at(work_a, 1100u));
@@ -1002,7 +1003,7 @@ void test_every_pinned_descriptor_comes_back_exactly_once(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, queue_at(work_a, 1000u, IPA_Z, 53u, 66u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, queue_at(work_a, 1000u, IPA_Z, 54u, 67u));
 
-    uint16_t seen = 0u;
+    embed_u16 seen = 0u;
     int back = 0;
 
     // IPA_Y resolves, so its two holds come back through dequeue.
@@ -1010,7 +1011,7 @@ void test_every_pinned_descriptor_comes_back_exactly_once(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input_at(work_a, 1500u, pkt, IPA_X, 0u));
     while (dequeue_one(work_a) == IDEMIP_OK)
     {
-        seen = (uint16_t)(seen | (uint16_t)(1u << (IDEMIP_ARP_IO(work_a)->desc - 51u)));
+        seen = (embed_u16)(seen | (embed_u16)(1u << (IDEMIP_ARP_IO(work_a)->desc - 51u)));
         back++;
     }
 
@@ -1019,7 +1020,7 @@ void test_every_pinned_descriptor_comes_back_exactly_once(void)
     {
         if (IDEMIP_ARP_IO(work_a)->len != 0u)
         {
-            seen = (uint16_t)(seen | (uint16_t)(1u << (IDEMIP_ARP_IO(work_a)->desc - 51u)));
+            seen = (embed_u16)(seen | (embed_u16)(1u << (IDEMIP_ARP_IO(work_a)->desc - 51u)));
             back++;
         }
     }
@@ -1054,7 +1055,7 @@ void test_holds_on_two_borrows_are_independent(void)
 void test_a_full_table_gives_up_the_row_longest_unseen(void)
 {
     ready_at(work_a, 0u);
-    for (uint32_t n = 0u; n < IDEMIP_ARP_ENTRIES; n++)
+    for (embed_u32 n = 0u; n < IDEMIP_ARP_ENTRIES; n++)
     {
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, add_at(work_a, 100u + (n * 100u), FILLER + n, EA_Y, 0u));
     }
@@ -1072,7 +1073,7 @@ void test_a_row_carrying_holds_is_never_given_up(void)
     ready_at(work_a, 0u);
     // The oldest row is the one with a hold on it.
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, queue_at(work_a, 1u, IPA_Z, 71u, 64u));
-    for (uint32_t n = 1u; n < IDEMIP_ARP_ENTRIES; n++)
+    for (embed_u32 n = 1u; n < IDEMIP_ARP_ENTRIES; n++)
     {
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, add_at(work_a, 100u + (n * 100u), FILLER + n, EA_Y, 0u));
     }
@@ -1090,8 +1091,8 @@ void test_a_repeated_find_reports_the_same_thing(void)
     ready_at(work_a, 1000u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, add_at(work_a, 1000u, IPA_Y, EA_Y, 0u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, find_ip(work_a, IPA_Y));
-    uint8_t index = IDEMIP_ARP_IO(work_a)->index;
-    const uint8_t *mac = IDEMIP_ARP_IO(work_a)->mac;
+    embed_u8 index = IDEMIP_ARP_IO(work_a)->index;
+    const embed_u8 *mac = IDEMIP_ARP_IO(work_a)->mac;
     for (int n = 0; n < 4; n++)
     {
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, find_ip(work_a, IPA_Y));
@@ -1106,7 +1107,7 @@ void test_the_same_packet_twice_leaves_one_row(void)
     ready_at(work_a, 1000u);
     idemip_arp_build_request(pkt, EA_X, IPA_X, IPA_Y);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input_at(work_a, 1000u, pkt, IPA_Y, 0u));
-    uint8_t first = IDEMIP_ARP_IO(work_a)->index;
+    embed_u8 first = IDEMIP_ARP_IO(work_a)->index;
     TEST_ASSERT_FALSE(IDEMIP_ARP_IO(work_a)->merged);
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input_at(work_a, 1000u, pkt, IPA_Y, 0u));
@@ -1132,7 +1133,7 @@ void test_a_lookup_outside_the_pair_this_table_holds_is_refused(void)
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_ARP_IO(work_a)->status,
                                   "a lookup for another protocol was answered from the IPv4 table");
 
-    IDEMIP_ARP_IO(work_a)->find_args.pro = (uint16_t)IDEMIP_ARP_PRO_IPV4;
+    IDEMIP_ARP_IO(work_a)->find_args.pro = (embed_u16)IDEMIP_ARP_PRO_IPV4;
     IDEMIP_ARP_IO(work_a)->find_args.spa = 0u;
     ArpTable.find(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_ARP_IO(work_a)->status,
@@ -1144,7 +1145,7 @@ void test_a_lookup_outside_the_pair_this_table_holds_is_refused(void)
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_ARP_IO(work_a)->status,
                                   "a row of another protocol was removed from the IPv4 table");
 
-    IDEMIP_ARP_IO(work_a)->remove_args.pro = (uint16_t)IDEMIP_ARP_PRO_IPV4;
+    IDEMIP_ARP_IO(work_a)->remove_args.pro = (embed_u16)IDEMIP_ARP_PRO_IPV4;
     IDEMIP_ARP_IO(work_a)->remove_args.spa = 0u;
     ArpTable.remove(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_ARP_IO(work_a)->status,
@@ -1154,7 +1155,7 @@ void test_a_lookup_outside_the_pair_this_table_holds_is_refused(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, find_ip(work_a, IPA_X));
 
     // And a reception with no packet is nothing to run the algorithm over.
-    IDEMIP_ARP_IO(work_a)->input_args.packet = NULL;
+    IDEMIP_ARP_IO(work_a)->input_args.packet = EMBED_NULL;
     IDEMIP_ARP_IO(work_a)->input_args.local_pa = IPA_Z;
     IDEMIP_ARP_IO(work_a)->input_args.netif = 0u;
     IDEMIP_ARP_IO(work_a)->now_ms = 1000u;
@@ -1203,26 +1204,26 @@ void test_a_hold_is_taken_off_the_list_from_behind_its_head_as_well_as_from_the_
 // writes nothing for the other one.
 void test_one_address_on_two_links_is_two_rows(void)
 {
-    static const uint8_t first[IDEMIP_MAC_LEN] = {0x02, 0, 0, 0, 0, 0x31};
-    static const uint8_t second[IDEMIP_MAC_LEN] = {0x02, 0, 0, 0, 0, 0x32};
-    static const uint8_t third[IDEMIP_MAC_LEN] = {0x02, 0, 0, 0, 0, 0x33};
+    static const embed_u8 first[IDEMIP_MAC_LEN] = {0x02, 0, 0, 0, 0, 0x31};
+    static const embed_u8 second[IDEMIP_MAC_LEN] = {0x02, 0, 0, 0, 0, 0x32};
+    static const embed_u8 third[IDEMIP_MAC_LEN] = {0x02, 0, 0, 0, 0, 0x33};
     ArpTableIo *const io = IDEMIP_ARP_IO(work_a);
     ready_at(work_a, 1000u);
-    io->add_args = (ArpAddArgs){.spa = IPA_Y, .sha = first, .pro = (uint16_t)IDEMIP_ARP_PRO_IPV4, .netif = 0u};
+    io->add_args = (ArpAddArgs){.spa = IPA_Y, .sha = first, .pro = (embed_u16)IDEMIP_ARP_PRO_IPV4, .netif = 0u};
     ArpTable.add(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     io->resolve_args = (ArpResolveArgs){.ip = IPA_Y, .netif = 1u};
     ArpTable.resolve(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, io->status, "the answer of one link is none for the other");
-    uint8_t packet[IDEMIP_ARP_LEN];
+    embed_u8 packet[IDEMIP_ARP_LEN];
     idemip_arp_build_reply(packet, second, IPA_Y, first, IPA_X);
     io->input_args = (ArpInputArgs){.packet = packet, .local_pa = IPA_X, .netif = 1u};
     ArpTable.input(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     TEST_ASSERT_TRUE_MESSAGE(io->merged, "the row that waits on that link");
-    for (uint8_t netif = 0u; netif < 2u; netif++)
+    for (embed_u8 netif = 0u; netif < 2u; netif++)
     {
-        io->find_args = (ArpFindArgs){.spa = IPA_Y, .pro = (uint16_t)IDEMIP_ARP_PRO_IPV4, .netif = netif};
+        io->find_args = (ArpFindArgs){.spa = IPA_Y, .pro = (embed_u16)IDEMIP_ARP_PRO_IPV4, .netif = netif};
         ArpTable.find(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
         TEST_ASSERT_EQUAL_HEX8_ARRAY((netif == 0u) ? first : second, io->mac, IDEMIP_MAC_LEN);
@@ -1238,7 +1239,7 @@ void test_one_address_on_two_links_is_two_rows(void)
     ArpTable.resolve(work_a);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(third, io->mac, IDEMIP_MAC_LEN);
     // A frame that waits on link 1 does not take the row of link 0, and a remove takes the row of its own link.
-    io->remove_args = (ArpRemoveArgs){.spa = IPA_Y, .pro = (uint16_t)IDEMIP_ARP_PRO_IPV4, .netif = 1u};
+    io->remove_args = (ArpRemoveArgs){.spa = IPA_Y, .pro = (embed_u16)IDEMIP_ARP_PRO_IPV4, .netif = 1u};
     ArpTable.remove(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     io->queue_args = (ArpQueueArgs){.ip = IPA_Y, .desc = 5u, .len = 64u, .netif = 1u};
@@ -1249,7 +1250,7 @@ void test_one_address_on_two_links_is_two_rows(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
 }
 
-static uint32_t wait_at(uint32_t now)
+static embed_u32 wait_at(embed_u32 now)
 {
     IDEMIP_ARP_IO(work_a)->now_ms = now;
     ArpTable.wait(work_a);
@@ -1261,7 +1262,7 @@ static uint32_t wait_at(uint32_t now)
 // has one REQUEST each second for one address, and a row that waits ends after IDEMIP_ARP_MAXPENDING_S.
 void test_the_wait_reaches_the_next_request(void)
 {
-    ArpTable.wait(NULL);
+    ArpTable.wait(EMBED_NULL);
     ArpTable.wait(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_ARP_IO(work_a)->status, "no clear ran");
     ready_at(work_a, 1000u);
@@ -1286,7 +1287,7 @@ void test_the_wait_reaches_a_released_frame_and_the_end_of_a_row(void)
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, wait_at(1100u), "the frame can go");
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, dequeue_one(work_a));
     TEST_ASSERT_EQUAL_UINT32(MAXAGE_MS, wait_at(1100u));
-    const uint32_t swept = 1100u + MAXAGE_MS - 1u;
+    const embed_u32 swept = 1100u + MAXAGE_MS - 1u;
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, tick_at(work_a, swept));
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, find_ip(work_a, IPA_Y), "the row is one millisecond too young");
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(IDEMIP_ARP_TMR_INTERVAL_MS, wait_at(swept), "the next sweep takes it");

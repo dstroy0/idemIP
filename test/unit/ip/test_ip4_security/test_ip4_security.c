@@ -28,11 +28,11 @@ static const Ip4SecurityTerm g_pair[] = {{.all = NSA | SCI, .any = 0u}};
 
 static Ip4SecuritySystem g_system;
 static Ip4SecurityPort g_port;
-static uint8_t g_hdr[IDEMIP_IP4_HDR_MAX + 8u];
+static embed_u8 g_hdr[IDEMIP_IP4_HDR_MAX + 8u];
 static Ip4SecurityLabel g_label;
-static uint8_t g_problem;
+static embed_u8 g_problem;
 
-static Ip4SecuritySet set_of(const Ip4SecurityTerm *term, uint16_t count)
+static Ip4SecuritySet set_of(const Ip4SecurityTerm *term, embed_u16 count)
 {
     const Ip4SecuritySet set = {.term = term, .count = count};
     return set;
@@ -60,24 +60,24 @@ void tearDown(void)
 }
 
 // A header with these options, filled to a boundary of 32 bits with End of Option List.
-static void header(const uint8_t *options, size_t len)
+static void header(const embed_u8 *options, embed_word len)
 {
-    const size_t words = (len + 3u) / 4u;
-    const IdemIpIp4Fields fields = {.total_len = (uint16_t)(20u + words * 4u + 8u),
+    const embed_word words = (embed_word)((len + 3u) / 4u);
+    const IdemIpIp4Fields fields = {.total_len = (embed_u16)(20u + words * 4u + 8u),
                                     .ttl = 64u,
                                     .proto = 17u,
                                     .src = 0xC0000201u,
                                     .dst = 0xC6336409u};
-    for (size_t i = 0u; i < sizeof g_hdr; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(g_hdr); i++)
     {
         g_hdr[i] = 0u;
     }
     idemip_ip4_build(g_hdr, &fields);
-    for (size_t i = 0u; i < len; i++)
+    for (embed_word i = 0u; i < len; i++)
     {
         g_hdr[20u + i] = options[i];
     }
-    idemip_ip4_set_ver_ihl(g_hdr, (uint8_t)(5u + words));
+    idemip_ip4_set_ver_ihl(g_hdr, (embed_u8)(5u + words));
     idemip_ip4_recksum(g_hdr);
 }
 
@@ -87,7 +87,7 @@ static IdemIpIp4SecurityKind read_it(void)
     return ip4_security.read(&args);
 }
 
-#define READ(...) (header((const uint8_t[]){__VA_ARGS__}, sizeof(const uint8_t[]){__VA_ARGS__}), read_it())
+#define READ(...) (header((const embed_u8[]){__VA_ARGS__}, EMBED_SIZEOF(((const embed_u8[]){__VA_ARGS__}))), read_it())
 
 // RFC 1108 sec 2.3 Table 1 and sec 2.4 Table 2, with "The minimum length of the option is 3 octets".
 void test_a_label_in_range_is_read(void)
@@ -143,12 +143,12 @@ void test_an_option_that_is_not_well_formed_is_an_error(void)
 // as 'reserved' is in error"
 void test_each_level_that_the_table_does_not_name_is_an_error(void)
 {
-    uint32_t good = 0u;
+    embed_u32 good = 0u;
     g_port.level_max = TOP;
-    for (uint32_t level = 0u; level < 256u; level++)
+    for (embed_u32 level = 0u; level < 256u; level++)
     {
-        const uint8_t option[] = {130u, 3u, (uint8_t)level};
-        header(option, sizeof option);
+        const embed_u8 option[] = {130u, 3u, (embed_u8)level};
+        header(option, EMBED_SIZEOF(option));
         const IdemIpIp4SecurityKind kind = read_it();
         const embed_bool named = (embed_bool)(level == 0x3Du || level == 0x5Au || level == 0x96u || level == 0xABu);
         TEST_ASSERT_EQUAL(named ? IDEMIP_IP4_SECURITY_OK : IDEMIP_IP4_SECURITY_MALFORMED, kind);
@@ -163,7 +163,7 @@ void test_a_label_past_the_port_is_out_of_range(void)
     TEST_ASSERT_EQUAL(IDEMIP_IP4_SECURITY_RANGE, READ(130u, 3u, 0x3Du));
     TEST_ASSERT_EQUAL(IDEMIP_IP4_SECURITY_RANGE, READ(130u, 4u, 0x5Au, 0xC0u));
     TEST_ASSERT_EQUAL(IDEMIP_IP4_SECURITY_RANGE, READ(130u, 4u, 0x5Au, 0x08u));
-    g_port.in = set_of(NULL, 0u);
+    g_port.in = set_of(EMBED_NULL, 0u);
     TEST_ASSERT_EQUAL(IDEMIP_IP4_SECURITY_RANGE, READ(130u, 3u, 0x5Au));
     g_port.in = set_of(g_pair, 1u);
     TEST_ASSERT_EQUAL(IDEMIP_IP4_SECURITY_RANGE, READ(130u, 4u, 0x5Au, 0x10u));
@@ -177,7 +177,7 @@ void test_a_datagram_with_no_label(void)
     TEST_ASSERT_EQUAL(IDEMIP_IP4_SECURITY_OK, READ(1u, 1u, 0u));
     TEST_ASSERT_EQUAL_HEX8(CONFIDENTIAL, g_label.level);
     TEST_ASSERT_EQUAL_HEX16(0u, g_label.authority);
-    header(NULL, 0u);
+    header(EMBED_NULL, 0u);
     TEST_ASSERT_EQUAL(IDEMIP_IP4_SECURITY_OK, read_it());
     g_port.required_receive = EMBED_TRUE;
     TEST_ASSERT_EQUAL(IDEMIP_IP4_SECURITY_MISSING, read_it());
@@ -231,7 +231,7 @@ void test_the_parameters_of_a_port_agree_with_the_system(void)
     g_system.level_min = 1u;
     TEST_ASSERT_FALSE(ip4_security.port_ok(&g_port));
     setUp();
-    g_port.system = NULL;
+    g_port.system = EMBED_NULL;
     TEST_ASSERT_FALSE(ip4_security.port_ok(&g_port));
     setUp();
     g_system.in = set_of(g_comb, 1u);
@@ -240,16 +240,16 @@ void test_the_parameters_of_a_port_agree_with_the_system(void)
     g_system.out = set_of(g_comb, 1u);
     TEST_ASSERT_FALSE(ip4_security.port_ok(&g_port));
     setUp();
-    g_port.in = set_of(NULL, 1u);
+    g_port.in = set_of(EMBED_NULL, 1u);
     TEST_ASSERT_FALSE(ip4_security.port_ok(&g_port));
     setUp();
-    g_port.out = set_of(NULL, 1u);
+    g_port.out = set_of(EMBED_NULL, 1u);
     TEST_ASSERT_FALSE(ip4_security.port_ok(&g_port));
     setUp();
-    g_system.in = set_of(NULL, 1u);
+    g_system.in = set_of(EMBED_NULL, 1u);
     TEST_ASSERT_FALSE(ip4_security.port_ok(&g_port));
     setUp();
-    g_system.out = set_of(NULL, 1u);
+    g_system.out = set_of(EMBED_NULL, 1u);
     TEST_ASSERT_FALSE(ip4_security.port_ok(&g_port));
 }
 
@@ -272,7 +272,7 @@ void test_the_labels_of_a_port_are_ones_that_it_can_use(void)
     g_port.required_transmit = EMBED_TRUE;
     TEST_ASSERT_TRUE(ip4_security.port_ok(&g_port));
     // A port that only sends takes no authority field at all.
-    g_port.in = set_of(NULL, 0u);
+    g_port.in = set_of(EMBED_NULL, 0u);
     TEST_ASSERT_TRUE(ip4_security.port_ok(&g_port));
     // The implicit label of a port that takes datagrams with no label is one that it takes.
     g_port.in = set_of(g_pair, 1u);
@@ -285,47 +285,47 @@ void test_the_labels_of_a_port_are_ones_that_it_can_use(void)
 // be the first option if more than one option is carried in the IP header".
 void test_the_option_goes_first_in_the_header(void)
 {
-    const uint8_t other[] = {7u, 3u, 4u};
-    const uint8_t with[] = {130u, 4u, 0x5Au, 0xA0u, 7u, 3u, 4u, 0u};
-    const uint8_t none[] = {130u, 3u, 0x96u, 1u};
+    const embed_u8 other[] = {7u, 3u, 4u};
+    const embed_u8 with[] = {130u, 4u, 0x5Au, 0xA0u, 7u, 3u, 4u, 0u};
+    const embed_u8 none[] = {130u, 3u, 0x96u, 1u};
     Ip4SecurityLabel label = {.authority = GENSER | SCI, .level = SECRET};
-    header(other, sizeof other);
+    header(other, EMBED_SIZEOF(other));
     TEST_ASSERT_EQUAL_UINT32(4u, ip4_security.len(&label));
     TEST_ASSERT_EQUAL_UINT32(4u, ip4_security.write(g_hdr, &label));
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(with, g_hdr + 20u, sizeof with);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(with, g_hdr + 20u, EMBED_SIZEOF(with));
     TEST_ASSERT_EQUAL_UINT32(28u, idemip_ip4_hdr_len(g_hdr));
     TEST_ASSERT_EQUAL_UINT16(36u, idemip_ip4_total_len(g_hdr));
     TEST_ASSERT_TRUE(idemip_ip4_cksum_ok(g_hdr));
     label = (Ip4SecurityLabel){.authority = 0u, .level = CONFIDENTIAL};
-    header(NULL, 0u);
+    header(EMBED_NULL, 0u);
     TEST_ASSERT_EQUAL_UINT32(4u, ip4_security.write(g_hdr, &label));
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(none, g_hdr + 20u, sizeof none);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(none, g_hdr + 20u, EMBED_SIZEOF(none));
 }
 
 // RFC 1108 sec 2.5: "compliant implementations must allow a minimum of 14 distinct Protection Authority flags"
 void test_a_flag_of_the_second_octet_makes_the_field_longer(void)
 {
-    const uint8_t with[] = {130u, 5u, 0x3Du, 0x81u, 0x02u, 1u, 1u, 1u};
+    const embed_u8 with[] = {130u, 5u, 0x3Du, 0x81u, 0x02u, 1u, 1u, 1u};
     const Ip4SecurityLabel label = {.authority = GENSER | 0x0002u, .level = TOP};
-    header(NULL, 0u);
+    header(EMBED_NULL, 0u);
     TEST_ASSERT_EQUAL_UINT32(8u, ip4_security.len(&label));
     TEST_ASSERT_EQUAL_UINT32(8u, ip4_security.write(g_hdr, &label));
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(with, g_hdr + 20u, sizeof with);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(with, g_hdr + 20u, EMBED_SIZEOF(with));
 }
 
 void test_a_header_with_no_room_stays_as_it_was(void)
 {
-    uint8_t full[40];
+    embed_u8 full[40];
     const Ip4SecurityLabel label = {.authority = 0u, .level = SECRET};
-    for (size_t i = 0u; i < sizeof full; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(full); i++)
     {
         full[i] = 1u;
     }
-    header(full, sizeof full);
+    header(full, EMBED_SIZEOF(full));
     TEST_ASSERT_EQUAL_UINT32(0u, ip4_security.write(g_hdr, &label));
     TEST_ASSERT_EQUAL_UINT32(60u, idemip_ip4_hdr_len(g_hdr));
     TEST_ASSERT_TRUE(idemip_ip4_cksum_ok(g_hdr));
-    header(NULL, 0u);
+    header(EMBED_NULL, 0u);
     idemip_ip4_set_total_len(g_hdr, 65532u);
     TEST_ASSERT_EQUAL_UINT32(0u, ip4_security.write(g_hdr, &label));
     TEST_ASSERT_EQUAL_UINT32(20u, idemip_ip4_hdr_len(g_hdr));
@@ -333,8 +333,8 @@ void test_a_header_with_no_room_stays_as_it_was(void)
 
 void test_the_options_of_a_caller_can_hold_a_label(void)
 {
-    TEST_ASSERT_TRUE(ip4_security.holds((const uint8_t[]){1u, 130u, 3u, 0x5Au}, 4u));
-    TEST_ASSERT_TRUE(ip4_security.holds((const uint8_t[]){133u, 3u, 1u, 0u}, 4u));
-    TEST_ASSERT_FALSE(ip4_security.holds((const uint8_t[]){7u, 3u, 4u, 0u}, 4u));
-    TEST_ASSERT_FALSE(ip4_security.holds(NULL, 0u));
+    TEST_ASSERT_TRUE(ip4_security.holds((const embed_u8[]){1u, 130u, 3u, 0x5Au}, 4u));
+    TEST_ASSERT_TRUE(ip4_security.holds((const embed_u8[]){133u, 3u, 1u, 0u}, 4u));
+    TEST_ASSERT_FALSE(ip4_security.holds((const embed_u8[]){7u, 3u, 4u, 0u}, 4u));
+    TEST_ASSERT_FALSE(ip4_security.holds(EMBED_NULL, 0u));
 }

@@ -26,7 +26,7 @@ EMBED_BEGIN_DECLS
 
 EMBED_STATIC_ASSERT(IDEMIP_NETIF_COUNT < IDEMIP_PATH_NETIF_ANY, "IDEMIP_PATH_NETIF_ANY names no interface");
 
-#define PATH6_ANY ((uint8_t)IDEMIP_PATH_NETIF_ANY)
+#define PATH6_ANY ((embed_u8)IDEMIP_PATH_NETIF_ANY)
 
 // How good the next hop of an interface is, the best one last. A neighbor needs no router, and RFC 4191 sec 3.2 has the
 // longest prefix that matches before a default route.
@@ -35,22 +35,22 @@ EMBED_ENUM_BYTE(Path6Rank, PATH6_NONE = 0, PATH6_DEFAULT, PATH6_ROUTE, PATH6_ON_
 // What one interface has for the destination.
 typedef struct
 {
-    uint8_t next_hop[IDEMIP_IP6_ADDR_LEN];
-    uint8_t probe[IDEMIP_IP6_ADDR_LEN];
-    uint8_t netif;
-    uint8_t neighbor;
+    embed_u8 next_hop[IDEMIP_IP6_ADDR_LEN];
+    embed_u8 probe[IDEMIP_IP6_ADDR_LEN];
+    embed_u8 netif;
+    embed_u8 neighbor;
     Path6Rank rank;
     embed_bool probed;
 } Path6Way;
 
-static const uint8_t g_path6_loopback[IDEMIP_IP6_ADDR_LEN] = {[IDEMIP_IP6_ADDR_LEN - 1u] = 1u};
+static const embed_u8 g_path6_loopback[IDEMIP_IP6_ADDR_LEN] = {[IDEMIP_IP6_ADDR_LEN - 1u] = 1u};
 
-static void path6_copy(uint8_t *dst, const uint8_t *src)
+static void path6_copy(embed_u8 *dst, const embed_u8 *src)
 {
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = dst, .src = src, .bytes = IDEMIP_IP6_ADDR_LEN);
 }
 
-static Nd6Io *path6_nd(const Ip6PathArgs *args, uint8_t netif)
+static Nd6Io *path6_nd(const Ip6PathArgs *args, embed_u8 netif)
 {
     Nd6Io *const io = IDEMIP_ND6_IO(args->nd6[netif]);
     io->tick_args.now_ms = args->now_ms;
@@ -64,7 +64,7 @@ static Nd6Io *path6_nd(const Ip6PathArgs *args, uint8_t netif)
 //
 // RFC 4862 sec 5.5.4: "An invalid address MUST NOT be used as a source address in outgoing communications and MUST NOT
 // be recognized as a destination on a receiving interface."
-static const uint8_t *path6_address(const Ip6PathArgs *args, uint8_t netif, uint8_t slot)
+static const embed_u8 *path6_address(const Ip6PathArgs *args, embed_u8 netif, embed_u8 slot)
 {
     NetifIo *const nf = IDEMIP_NETIF_IO(args->netif);
     nf->addr6_args = (NetifAddr6Args){.index = netif, .slot = slot};
@@ -72,18 +72,18 @@ static const uint8_t *path6_address(const Ip6PathArgs *args, uint8_t netif, uint
     const embed_bool assigned =
         (embed_bool)(nf->status == IDEMIP_OK && nf->addr6_state != IDEMIP_NETIF_ADDR6_TENTATIVE &&
                      nf->addr6_state != IDEMIP_NETIF_ADDR6_DUPLICATE);
-    return assigned ? nf->addr6 : NULL;
+    return assigned ? nf->addr6 : EMBED_NULL;
 }
 
 // The interface that has the address, among all of them or the one of on.
-static uint8_t path6_owner(const Ip6PathArgs *args, const uint8_t *addr, uint8_t on)
+static embed_u8 path6_owner(const Ip6PathArgs *args, const embed_u8 *addr, embed_u8 on)
 {
-    for (uint8_t i = 0u; i < IDEMIP_NETIF_COUNT; i++)
+    for (embed_u8 i = 0u; i < IDEMIP_NETIF_COUNT; i++)
     {
-        for (uint8_t slot = 0u; slot < IDEMIP_IP6_ADDRESSES && (on == PATH6_ANY || on == i); slot++)
+        for (embed_u8 slot = 0u; slot < IDEMIP_IP6_ADDRESSES && (on == PATH6_ANY || on == i); slot++)
         {
-            const uint8_t *const own = path6_address(args, i, slot);
-            if (own != NULL && idemip_bytes_eq(own, addr, IDEMIP_IP6_ADDR_LEN))
+            const embed_u8 *const own = path6_address(args, i, slot);
+            if (own != EMBED_NULL && idemip_bytes_eq(own, addr, IDEMIP_IP6_ADDR_LEN))
             {
                 return i;
             }
@@ -92,19 +92,19 @@ static uint8_t path6_owner(const Ip6PathArgs *args, const uint8_t *addr, uint8_t
     return PATH6_ANY;
 }
 
-static uint16_t path6_lower(uint16_t mtu, uint32_t other)
+static embed_u16 path6_lower(embed_u16 mtu, embed_u32 other)
 {
     // Explicit cast narrows the other one, which is below a value of 16 bits
-    return (other != 0u && other < mtu) ? (uint16_t)other : mtu;
+    return (other != 0u && other < mtu) ? (embed_u16)other : mtu;
 }
 
 // The MTU of the link, or 0 for an interface that IPv6 cannot use. RFC 8200 sec 5: "IPv6 requires that every link in
 // the Internet have an MTU of 1280 octets or greater." RFC 4862 sec 5.4.5: with IPv6 off, the node will "not send any
 // IP packets from the interface".
-static uint16_t path6_link_mtu(const Ip6PathArgs *args, uint8_t netif)
+static embed_u16 path6_link_mtu(const Ip6PathArgs *args, embed_u8 netif)
 {
-    const uint16_t up = (uint16_t)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP);
-    const uint16_t bar = (uint16_t)(IDEMIP_NETIF_FLAG_LOOPBACK | IDEMIP_NETIF_FLAG_IP6_OFF);
+    const embed_u16 up = (embed_u16)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP);
+    const embed_u16 bar = (embed_u16)(IDEMIP_NETIF_FLAG_LOOPBACK | IDEMIP_NETIF_FLAG_IP6_OFF);
     NetifIo *const nf = IDEMIP_NETIF_IO(args->netif);
     nf->if_args.index = netif;
     Netif.get(args->netif);
@@ -112,8 +112,8 @@ static uint16_t path6_link_mtu(const Ip6PathArgs *args, uint8_t netif)
     {
         return 0u;
     }
-    uint16_t mtu = path6_lower(nf->mtu, nf->mtu6);
-    if (args->nd6[netif] != NULL)
+    embed_u16 mtu = path6_lower(nf->mtu, nf->mtu6);
+    if (args->nd6[netif] != EMBED_NULL)
     {
         const Nd6Io *const nd = path6_nd(args, netif);
         Nd6.params_get(args->nd6[netif]);
@@ -130,9 +130,9 @@ static uint16_t path6_link_mtu(const Ip6PathArgs *args, uint8_t netif)
 // to the same link as itself, as it might have a PMTU lower than the link MTU."
 // RFC 8201 sec 5.2: "The local representation of the 'path' to a multicast destination must represent a potentially
 // large set of paths."
-static uint16_t path6_estimate(const Ip6PathArgs *args, uint8_t netif, const uint8_t *src)
+static embed_u16 path6_estimate(const Ip6PathArgs *args, embed_u8 netif, const embed_u8 *src)
 {
-    if (args->forwarding || args->nd6[netif] == NULL)
+    if (args->forwarding || args->nd6[netif] == EMBED_NULL)
     {
         return 0u;
     }
@@ -144,10 +144,10 @@ static uint16_t path6_estimate(const Ip6PathArgs *args, uint8_t netif, const uin
 
 // The interface of a destination that is on a link by its form. RFC 4007 sec 6 has a default zone where none is named,
 // and it is the first link here.
-static uint8_t path6_first(const Ip6PathArgs *args, uint8_t on, uint8_t home)
+static embed_u8 path6_first(const Ip6PathArgs *args, embed_u8 on, embed_u8 home)
 {
-    uint8_t first = PATH6_ANY;
-    for (uint8_t i = 0u; i < IDEMIP_NETIF_COUNT; i++)
+    embed_u8 first = PATH6_ANY;
+    for (embed_u8 i = 0u; i < IDEMIP_NETIF_COUNT; i++)
     {
         if ((on == PATH6_ANY || on == i) && (first == PATH6_ANY || i == home) && path6_link_mtu(args, i) != 0u)
         {
@@ -160,7 +160,7 @@ static uint8_t path6_first(const Ip6PathArgs *args, uint8_t on, uint8_t home)
 // --- the next hop --------------------------------------------------------------
 
 // The way that the Destination Cache has. Reports false where it has none.
-static embed_bool path6_cached(const Ip6PathArgs *args, uint8_t netif, const uint8_t *src, Path6Way *way)
+static embed_bool path6_cached(const Ip6PathArgs *args, embed_u8 netif, const embed_u8 *src, Path6Way *way)
 {
     Nd6Io *const nd = path6_nd(args, netif);
     nd->dest_args = (Nd6DestArgs){.src = src, .dst = args->dst};
@@ -178,11 +178,11 @@ static embed_bool path6_cached(const Ip6PathArgs *args, uint8_t netif, const uin
 
 // RFC 4861 sec 5.2 on one interface. src is null while no source is there, and the Destination Cache has such an entry
 // too, so the routers that take turns do not change the source address of a destination.
-static void path6_way(const Ip6PathArgs *args, uint8_t netif, const uint8_t *src, Path6Way *way)
+static void path6_way(const Ip6PathArgs *args, embed_u8 netif, const embed_u8 *src, Path6Way *way)
 {
-    uint8_t *const work = args->nd6[netif];
+    embed_u8 *const work = args->nd6[netif];
     *way = (Path6Way){.netif = netif, .neighbor = IDEMIP_ND6_NONE, .rank = PATH6_NONE};
-    if (work == NULL || (!args->forwarding && path6_cached(args, netif, src, way)))
+    if (work == EMBED_NULL || (!args->forwarding && path6_cached(args, netif, src, way)))
     {
         return;
     }
@@ -213,11 +213,11 @@ static void path6_way(const Ip6PathArgs *args, uint8_t netif, const uint8_t *src
 
 // The path through a router, into the Destination Cache. The entry has the neighbor of its next hop as soon as there is
 // one, so it ends with that neighbor (RFC 4861 sec 7.3.3). A neighbor of this host has its entry from the Prefix List.
-static void path6_keep(const Ip6PathArgs *args, const uint8_t *src, const Path6Way *way)
+static void path6_keep(const Ip6PathArgs *args, const embed_u8 *src, const Path6Way *way)
 {
-    uint8_t *const work = args->nd6[way->netif];
+    embed_u8 *const work = args->nd6[way->netif];
     Nd6Io *const nd = path6_nd(args, way->netif);
-    uint8_t neighbor = way->neighbor;
+    embed_u8 neighbor = way->neighbor;
     if (neighbor == IDEMIP_ND6_NONE)
     {
         nd->neighbor_args.addr = way->next_hop;
@@ -238,7 +238,7 @@ static void path6_keep(const Ip6PathArgs *args, const uint8_t *src, const Path6W
 static embed_bool path6_is_null(const Ip6PathArgs *args, const Path6Way *way)
 {
 #if IDEMIP_RUNS_IP6_SUBNETS
-    if (args->subnets == NULL || way->rank == PATH6_ON_LINK)
+    if (args->subnets == EMBED_NULL || way->rank == PATH6_ON_LINK)
     {
         return EMBED_FALSE;
     }
@@ -255,12 +255,12 @@ static embed_bool path6_is_null(const Ip6PathArgs *args, const Path6Way *way)
 
 // The best way over each interface that on allows. Between two that are equal, the one of the source address goes
 // first.
-static void path6_find(const Ip6PathArgs *args, uint8_t on, const uint8_t *src, uint8_t home, Path6Way *best)
+static void path6_find(const Ip6PathArgs *args, embed_u8 on, const embed_u8 *src, embed_u8 home, Path6Way *best)
 {
-    mmgr_buf_zero(best, sizeof *best);
+    mmgr_buf_zero(best, EMBED_SIZEOF(*best));
     best->netif = PATH6_ANY;
     best->rank = PATH6_NONE;
-    for (uint8_t i = 0u; i < IDEMIP_NETIF_COUNT; i++)
+    for (embed_u8 i = 0u; i < IDEMIP_NETIF_COUNT; i++)
     {
         if ((on != PATH6_ANY && on != i) || path6_link_mtu(args, i) == 0u)
         {
@@ -271,7 +271,7 @@ static void path6_find(const Ip6PathArgs *args, uint8_t on, const uint8_t *src, 
         way.rank = path6_is_null(args, &way) ? PATH6_NONE : way.rank;
         if (way.rank > best->rank || (way.rank == best->rank && way.rank != PATH6_NONE && i == home))
         {
-            EMBED_CALL(memor.cpy, MemoriaCfg, .dst = best, .src = &way, .bytes = sizeof *best);
+            EMBED_CALL(memor.cpy, MemoriaCfg, .dst = best, .src = &way, .bytes = EMBED_SIZEOF(*best));
         }
     }
     if (!args->forwarding && (best->rank == PATH6_DEFAULT || best->rank == PATH6_ROUTE))
@@ -288,7 +288,7 @@ static void path6_find(const Ip6PathArgs *args, uint8_t on, const uint8_t *src, 
 //
 // RFC 9762 sec 7.5: "it SHOULD treat those addresses as if they were assigned to the interface on which the prefix was
 // received."
-static uint8_t path6_link_of(const Ip6PathArgs *args, uint8_t netif, uint8_t out, const uint8_t *addr)
+static embed_u8 path6_link_of(const Ip6PathArgs *args, embed_u8 netif, embed_u8 out, const embed_u8 *addr)
 {
 #if IDEMIP_RUNS_IP6_SUBNETS
     if (netif != out)
@@ -313,13 +313,13 @@ static uint8_t path6_link_of(const Ip6PathArgs *args, uint8_t netif, uint8_t out
 // RFC 4862 sec 5.5.4: "A deprecated address SHOULD continue to be used as a source address in existing communications,
 // but SHOULD NOT be used to initiate new communications if an alternate (non-deprecated) address of sufficient scope
 // can easily be used instead."
-static void path6_candidates(const Ip6PathArgs *args, uint8_t netif, uint8_t out, const uint8_t *router)
+static void path6_candidates(const Ip6PathArgs *args, embed_u8 netif, embed_u8 out, const embed_u8 *router)
 {
     Ip6SelectIo *const select = IDEMIP_IP6_SELECT_IO(args->select);
-    for (uint8_t slot = 0u; slot < IDEMIP_IP6_ADDRESSES; slot++)
+    for (embed_u8 slot = 0u; slot < IDEMIP_IP6_ADDRESSES; slot++)
     {
-        const uint8_t *const addr = path6_address(args, netif, slot);
-        if (addr == NULL)
+        const embed_u8 *const addr = path6_address(args, netif, slot);
+        if (addr == EMBED_NULL)
         {
             continue;
         }
@@ -327,9 +327,9 @@ static void path6_candidates(const Ip6PathArgs *args, uint8_t netif, uint8_t out
         const embed_bool deprecated =
             (embed_bool)(IDEMIP_NETIF_IO(args->netif)->addr6_state != IDEMIP_NETIF_ADDR6_PREFERRED);
         const embed_bool temporary = IDEMIP_NETIF_IO(args->netif)->addr6_temporary;
-        const uint8_t link = path6_link_of(args, netif, out, addr);
+        const embed_u8 link = path6_link_of(args, netif, out, addr);
         embed_bool assigned = EMBED_FALSE;
-        if (router != NULL && link == out)
+        if (router != EMBED_NULL && link == out)
         {
             Nd6Io *const nd = path6_nd(args, out);
             nd->prefix_args = (Nd6PrefixArgs){.router = router, .prefix = addr};
@@ -346,9 +346,9 @@ static void path6_candidates(const Ip6PathArgs *args, uint8_t netif, uint8_t out
 void idemip_ip6_path_candidates(const Ip6PathArgs *args)
 {
     Ip6Select.source_clear(args->select);
-    for (uint8_t i = 0u; i < IDEMIP_NETIF_COUNT; i++)
+    for (embed_u8 i = 0u; i < IDEMIP_NETIF_COUNT; i++)
     {
-        path6_candidates(args, i, i, NULL);
+        path6_candidates(args, i, i, EMBED_NULL);
     }
 }
 
@@ -359,13 +359,13 @@ void idemip_ip6_path_candidates(const Ip6PathArgs *args)
 //
 // RFC 7084 sec 4.2: "If the IPv6 CE router does not acquire a global IPv6 address(es) from either SLAAC or DHCPv6, then
 // it MUST create a global IPv6 address(es) from its delegated prefix(es)"
-static embed_bool path6_source(const Ip6PathArgs *args, uint8_t netif, const uint8_t *router, Ip6Path *path)
+static embed_bool path6_source(const Ip6PathArgs *args, embed_u8 netif, const embed_u8 *router, Ip6Path *path)
 {
     Ip6SelectIo *const select = IDEMIP_IP6_SELECT_IO(args->select);
     Ip6Select.source_clear(args->select);
     path6_candidates(args, netif, netif, router);
 #if IDEMIP_RUNS_IP6_SUBNETS
-    for (uint8_t i = 0u; i < IDEMIP_NETIF_COUNT && args->subnets != NULL; i++)
+    for (embed_u8 i = 0u; i < IDEMIP_NETIF_COUNT && args->subnets != EMBED_NULL; i++)
     {
         if (i != netif)
         {
@@ -392,13 +392,13 @@ static embed_bool path6_source(const Ip6PathArgs *args, uint8_t netif, const uin
 // A packet to this host itself, which the loopback interface has.
 static IdemIpPathError path6_host(const Ip6PathArgs *args, IdemIpIp6Type type, Ip6Path *path)
 {
-    const uint8_t *const usual = (type == IDEMIP_IP6_TYPE_MULTICAST) ? g_path6_loopback : args->dst;
-    const uint8_t *const src = (args->src != NULL) ? args->src : usual;
+    const embed_u8 *const usual = (type == IDEMIP_IP6_TYPE_MULTICAST) ? g_path6_loopback : args->dst;
+    const embed_u8 *const src = (args->src != EMBED_NULL) ? args->src : usual;
     if (!idemip_bytes_eq(src, g_path6_loopback, IDEMIP_IP6_ADDR_LEN) && path6_owner(args, src, PATH6_ANY) == PATH6_ANY)
     {
         return IDEMIP_PATH_ERR_SOURCE;
     }
-    if (args->loopif == NULL)
+    if (args->loopif == EMBED_NULL)
     {
         return IDEMIP_PATH_ERR_NO_ROUTE;
     }
@@ -411,19 +411,19 @@ static IdemIpPathError path6_host(const Ip6PathArgs *args, IdemIpIp6Type type, I
         return IDEMIP_PATH_ERR_NO_ROUTE;
     }
     path->cast = IDEMIP_PATH_HOST;
-    path->hop_limit = (uint8_t)IDEMIP_IP_DEFAULT_TTL;
+    path->hop_limit = (embed_u8)IDEMIP_IP_DEFAULT_TTL;
     path6_copy(path->src, src);
     path6_copy(path->next_hop, args->dst);
     return IDEMIP_PATH_ERR_NONE;
 }
 
 // The way of the packet, and the source address where the caller has none.
-static IdemIpPathError path6_choose_way(const Ip6PathArgs *args, uint8_t on, uint8_t home, embed_bool by_form,
+static IdemIpPathError path6_choose_way(const Ip6PathArgs *args, embed_u8 on, embed_u8 home, embed_bool by_form,
                                         Path6Way *way, Ip6Path *path)
 {
     if (by_form)
     {
-        mmgr_buf_zero(way, sizeof *way);
+        mmgr_buf_zero(way, EMBED_SIZEOF(*way));
         way->netif = path6_first(args, on, home);
         way->rank = PATH6_ON_LINK;
         path6_copy(way->next_hop, args->dst);
@@ -431,20 +431,20 @@ static IdemIpPathError path6_choose_way(const Ip6PathArgs *args, uint8_t on, uin
     else
     {
         // RFC 8028 sec 3.2 has a router for each source of a host, and the source here is none of this node.
-        path6_find(args, on, args->forwarding ? NULL : args->src, home, way);
+        path6_find(args, on, args->forwarding ? EMBED_NULL : args->src, home, way);
     }
-    const embed_bool dumb =
-        (embed_bool)(way->netif != PATH6_ANY && path->cast == IDEMIP_PATH_UNICAST && args->nd6[way->netif] == NULL);
+    const embed_bool dumb = (embed_bool)(way->netif != PATH6_ANY && path->cast == IDEMIP_PATH_UNICAST &&
+                                         args->nd6[way->netif] == EMBED_NULL);
     if (way->netif == PATH6_ANY || dumb)
     {
         return IDEMIP_PATH_ERR_NO_ROUTE;
     }
     const embed_bool routed = (embed_bool)(way->rank != PATH6_ON_LINK);
-    if (args->src != NULL)
+    if (args->src != EMBED_NULL)
     {
         path6_copy(path->src, args->src);
     }
-    else if (!path6_source(args, way->netif, routed ? way->next_hop : NULL, path))
+    else if (!path6_source(args, way->netif, routed ? way->next_hop : EMBED_NULL, path))
     {
         return IDEMIP_PATH_ERR_SOURCE;
     }
@@ -453,7 +453,7 @@ static IdemIpPathError path6_choose_way(const Ip6PathArgs *args, uint8_t on, uin
         // RFC 8028 sec 3.2 has a router for each source. The interface has a router, so there is one for this source
         // too. RFC 4191 sec 3.5 has one probe in a minute, so the first look can have the probe of the packet.
         Path6Way before;
-        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &before, .src = way, .bytes = sizeof before);
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &before, .src = way, .bytes = EMBED_SIZEOF(before));
         path6_find(args, way->netif, path->src, home, way);
         if (before.probed)
         {
@@ -477,9 +477,9 @@ static IdemIpPathError path6_choose_way(const Ip6PathArgs *args, uint8_t on, uin
 // the destination, then the network layer MUST treat this as an error."
 // RFC 6724 sec 4: "If the application or upper layer specifies a source address that is in the candidate set for the
 // destination, then the network layer MUST respect that choice."
-static IdemIpPathError path6_home(const Ip6PathArgs *args, embed_bool group, uint8_t *on, uint8_t *home)
+static IdemIpPathError path6_home(const Ip6PathArgs *args, embed_bool group, embed_u8 *on, embed_u8 *home)
 {
-    if (args->src == NULL)
+    if (args->src == EMBED_NULL)
     {
         return IDEMIP_PATH_ERR_NONE;
     }
@@ -500,14 +500,14 @@ static IdemIpPathError path6_home(const Ip6PathArgs *args, embed_bool group, uin
 
 IdemIpPathError idemip_ip6_path_choose(const Ip6PathArgs *args, Ip6Path *path)
 {
-    if (args == NULL || path == NULL)
+    if (args == EMBED_NULL || path == EMBED_NULL)
     {
         return IDEMIP_PATH_ERR_ARGS;
     }
-    mmgr_buf_zero(path, sizeof *path);
+    mmgr_buf_zero(path, EMBED_SIZEOF(*path));
     path->netif = PATH6_ANY;
-    if (args->netif == NULL || (args->select == NULL && !args->forwarding) || args->nd6 == NULL || args->dst == NULL ||
-        (args->on != PATH6_ANY && args->on >= IDEMIP_NETIF_COUNT))
+    if (args->netif == EMBED_NULL || (args->select == EMBED_NULL && !args->forwarding) || args->nd6 == EMBED_NULL ||
+        args->dst == EMBED_NULL || (args->on != PATH6_ANY && args->on >= IDEMIP_NETIF_COUNT))
     {
         return IDEMIP_PATH_ERR_ARGS;
     }
@@ -528,14 +528,14 @@ IdemIpPathError idemip_ip6_path_choose(const Ip6PathArgs *args, Ip6Path *path)
     }
 
     path->cast = group ? IDEMIP_PATH_GROUP : IDEMIP_PATH_UNICAST;
-    uint8_t on = args->on;
-    uint8_t home = PATH6_ANY;
+    embed_u8 on = args->on;
+    embed_u8 home = PATH6_ANY;
     IdemIpPathError error = IDEMIP_PATH_ERR_NONE;
     if (args->forwarding)
     {
-        error = group                 ? IDEMIP_PATH_ERR_DESTINATION
-                : (args->src == NULL) ? IDEMIP_PATH_ERR_SOURCE
-                                      : IDEMIP_PATH_ERR_NONE;
+        error = group                       ? IDEMIP_PATH_ERR_DESTINATION
+                : (args->src == EMBED_NULL) ? IDEMIP_PATH_ERR_SOURCE
+                                            : IDEMIP_PATH_ERR_NONE;
     }
     else
     {

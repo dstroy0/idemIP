@@ -25,34 +25,34 @@
 #include <unity.h>
 
 #define CANARY 0x5Au
-#define WORK_A_BYTES ((size_t)(IDEMIP_TCP_OUT_BORROW + 16))
-static uint8_t *work_a;
-#define WORK_B_BYTES ((size_t)(IDEMIP_TCP_OUT_BORROW + 16))
-static uint8_t *work_b;
-#define WORK_IN_BYTES ((size_t)(IDEMIP_TCP_IN_BORROW))
-static uint8_t *work_in;
+#define WORK_A_BYTES ((embed_word)(IDEMIP_TCP_OUT_BORROW + 16))
+static embed_u8 *work_a;
+#define WORK_B_BYTES ((embed_word)(IDEMIP_TCP_OUT_BORROW + 16))
+static embed_u8 *work_b;
+#define WORK_IN_BYTES ((embed_word)(IDEMIP_TCP_IN_BORROW))
+static embed_u8 *work_in;
 
 #define IO(w) IDEMIP_TCP_OUT_IO(w)
 
-static uint8_t g_buf[256];
+static embed_u8 g_buf[256];
 
-static const uint8_t g_local[IDEMIP_TCP_PCB_ADDR_BYTES] = {192u, 0u, 2u, 1u};
-static const uint8_t g_remote[IDEMIP_TCP_PCB_ADDR_BYTES] = {192u, 0u, 2u, 9u};
-static const uint8_t g_local6[IDEMIP_TCP_PCB_ADDR_BYTES] = {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 0u, 0u, 0u,
-                                                            0u,    0u,    0u,    0u,    0u, 0u, 0u, 1u};
-static const uint8_t g_remote6[IDEMIP_TCP_PCB_ADDR_BYTES] = {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 0u, 0u, 0u,
-                                                             0u,    0u,    0u,    0u,    0u, 0u, 0u, 2u};
+static const embed_u8 g_local[IDEMIP_TCP_PCB_ADDR_BYTES] = {192u, 0u, 2u, 1u};
+static const embed_u8 g_remote[IDEMIP_TCP_PCB_ADDR_BYTES] = {192u, 0u, 2u, 9u};
+static const embed_u8 g_local6[IDEMIP_TCP_PCB_ADDR_BYTES] = {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 0u, 0u, 0u,
+                                                             0u,    0u,    0u,    0u,    0u, 0u, 0u, 1u};
+static const embed_u8 g_remote6[IDEMIP_TCP_PCB_ADDR_BYTES] = {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 0u, 0u, 0u,
+                                                              0u,    0u,    0u,    0u,    0u, 0u, 0u, 2u};
 
-static void arm(uint8_t *w, size_t cap)
+static void arm(embed_u8 *w, embed_word cap)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w, .val = 0, .bytes = cap);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w + IDEMIP_TCP_OUT_BORROW, .val = CANARY,
-               .bytes = cap - IDEMIP_TCP_OUT_BORROW);
+               .bytes = (embed_word)(cap - IDEMIP_TCP_OUT_BORROW));
 }
 
-static void check_canary(const uint8_t *w, size_t cap)
+static void check_canary(const embed_u8 *w, embed_word cap)
 {
-    for (size_t i = IDEMIP_TCP_OUT_BORROW; i < cap; i++)
+    for (embed_word i = IDEMIP_TCP_OUT_BORROW; i < cap; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, w[i], "a write landed past IDEMIP_TCP_OUT_BORROW");
     }
@@ -65,7 +65,7 @@ void setUp(void)
     idemip_test_borrow(&work_in, WORK_IN_BYTES, idemip_owner_tcp_in);
     arm(work_a, WORK_A_BYTES);
     arm(work_b, WORK_B_BYTES);
-    fill_bytes(g_buf, 0xEE, sizeof g_buf);
+    fill_bytes(g_buf, 0xEE, EMBED_SIZEOF(g_buf));
 }
 
 void tearDown(void)
@@ -74,7 +74,7 @@ void tearDown(void)
     check_canary(work_b, WORK_B_BYTES);
 }
 
-static void call_every_entry(uint8_t *w)
+static void call_every_entry(embed_u8 *w)
 {
     TcpOut.build(w);
     TcpOut.send(w);
@@ -119,7 +119,7 @@ static void call_every_entry(uint8_t *w)
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IO(w)->status, name);                                                \
     } while (0)
 
-static void every_entry_is_refused(uint8_t *w)
+static void every_entry_is_refused(embed_u8 *w)
 {
     REFUSED(TcpOut.build(w), "build");
     REFUSED(TcpOut.send(w), "send");
@@ -156,13 +156,13 @@ static void every_entry_is_refused(uint8_t *w)
 }
 
 // A build aimed at the suite's buffer over IPv4, with nothing optional set.
-static void aim_build(uint8_t *w, uint32_t seq, uint32_t ack, uint8_t flags, uint16_t len, const uint8_t *data)
+static void aim_build(embed_u8 *w, embed_u32 seq, embed_u32 ack, embed_u8 flags, embed_u16 len, const embed_u8 *data)
 {
     TcpOut.clear(w);
     IO(w)->build_args = (TcpOutBuildArgs){0};
     IO(w)->ctl = (TcpPcbCtl){0};
     IO(w)->build_args.buf = g_buf;
-    IO(w)->build_args.cap = (uint16_t)sizeof g_buf;
+    IO(w)->build_args.cap = (embed_u16)EMBED_SIZEOF(g_buf);
     IO(w)->build_args.local_ip = g_local;
     IO(w)->build_args.remote_ip = g_remote;
     IO(w)->build_args.local_port = 40000u;
@@ -182,7 +182,7 @@ static void aim_build(uint8_t *w, uint32_t seq, uint32_t ack, uint8_t flags, uin
 #define CC_SSTHRESH(flight_, smss_) ((CC_CUT(flight_) > (2u * (smss_))) ? CC_CUT(flight_) : (2u * (smss_)))
 
 // One connection's variables, for the send rule and the congestion entries.
-static void conn(uint8_t *w, uint32_t una, uint32_t nxt, uint32_t snd_wnd)
+static void conn(embed_u8 *w, embed_u32 una, embed_u32 nxt, embed_u32 snd_wnd)
 {
     TcpOut.clear(w);
     IO(w)->vars = (IdemIpTcpVars){0};
@@ -201,17 +201,17 @@ static void conn(uint8_t *w, uint32_t una, uint32_t nxt, uint32_t snd_wnd)
 // Nothing to report into, so nothing is written and nothing faults.
 void test_every_entry_survives_a_null_borrow(void)
 {
-    TcpOut.clear(NULL);
-    call_every_entry(NULL);
+    TcpOut.clear(EMBED_NULL);
+    call_every_entry(EMBED_NULL);
     TEST_PASS();
 }
 
 // The map is public, so a reader can place both regions without opening the .c.
 void test_the_published_offsets_are_ordered_and_do_not_overlap(void)
 {
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_TCP_OUT_OFF_IO);
-    TEST_ASSERT_EQUAL_size_t(sizeof(TcpOutIo), (size_t)IDEMIP_TCP_OUT_OFF_CTX);
-    TEST_ASSERT_TRUE_MESSAGE((size_t)IDEMIP_TCP_OUT_OFF_CTX < (size_t)IDEMIP_TCP_OUT_BORROW,
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_TCP_OUT_OFF_IO);
+    TEST_ASSERT_EQUAL_UINT(EMBED_SIZEOF(TcpOutIo), (embed_word)IDEMIP_TCP_OUT_OFF_CTX);
+    TEST_ASSERT_TRUE_MESSAGE((embed_word)IDEMIP_TCP_OUT_OFF_CTX < (embed_word)IDEMIP_TCP_OUT_BORROW,
                              "the context starts past IDEMIP_TCP_OUT_BORROW");
     TEST_ASSERT_EQUAL_PTR(work_a + IDEMIP_TCP_OUT_OFF_IO, IO(work_a));
 }
@@ -220,7 +220,7 @@ void test_the_published_offsets_are_ordered_and_do_not_overlap(void)
 void test_an_uncleared_borrow_is_refused(void)
 {
     IO(work_a)->build_args.buf = g_buf;
-    IO(work_a)->build_args.cap = (uint16_t)sizeof g_buf;
+    IO(work_a)->build_args.cap = (embed_u16)EMBED_SIZEOF(g_buf);
     IO(work_a)->build_args.local_ip = g_local;
     IO(work_a)->build_args.remote_ip = g_remote;
     IO(work_a)->build_args.ip_version = 4u;
@@ -238,22 +238,22 @@ void test_clear_repeats(void)
 {
     TcpOut.clear(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    uint8_t first[IDEMIP_TCP_OUT_BORROW];
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = first, .at = work_a, .size = sizeof first);
+    embed_u8 first[IDEMIP_TCP_OUT_BORROW];
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = first, .at = work_a, .size = EMBED_SIZEOF(first));
     TcpOut.clear(work_a);
-    TEST_ASSERT_EQUAL_MEMORY(first, work_a, sizeof first);
+    TEST_ASSERT_EQUAL_MEMORY(first, work_a, EMBED_SIZEOF(first));
 }
 
 // The borrow IS the instance, so a call on one leaves the other untouched.
 void test_two_borrows_share_no_byte(void)
 {
     TcpOut.clear(work_a);
-    uint8_t before[IDEMIP_TCP_OUT_BORROW];
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = before, .at = work_b, .size = sizeof before);
-    aim_build(work_a, 100u, 300u, (uint8_t)IDEMIP_TCP_ACK, 0u, NULL);
+    embed_u8 before[IDEMIP_TCP_OUT_BORROW];
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = before, .at = work_b, .size = EMBED_SIZEOF(before));
+    aim_build(work_a, 100u, 300u, (embed_u8)IDEMIP_TCP_ACK, 0u, EMBED_NULL);
     TcpOut.build(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    TEST_ASSERT_EQUAL_MEMORY(before, work_b, sizeof before);
+    TEST_ASSERT_EQUAL_MEMORY(before, work_b, EMBED_SIZEOF(before));
 }
 
 // --- the build (RFC 9293 sec 3.1, sec 3.2) ------------------------------------
@@ -263,12 +263,12 @@ void test_two_borrows_share_no_byte(void)
 // The parse refuses a wrong checksum, so this also proves the one that the build writes (RFC 9293 MUST-2).
 void test_a_built_segment_reads_back_through_the_parse(void)
 {
-    static const uint8_t data[8] = {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u};
-    aim_build(work_a, 101u, 301u, (uint8_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_PSH), 8u, data);
+    static const embed_u8 data[8] = {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u};
+    aim_build(work_a, 101u, 301u, (embed_u8)(IDEMIP_TCP_ACK | IDEMIP_TCP_PSH), 8u, data);
     TcpOut.build(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    TEST_ASSERT_EQUAL_UINT16((uint16_t)IDEMIP_TCP_HDR_LEN, IO(work_a)->res.hdr_len);
-    TEST_ASSERT_EQUAL_UINT16((uint16_t)(IDEMIP_TCP_HDR_LEN + 8u), IO(work_a)->res.built);
+    TEST_ASSERT_EQUAL_UINT16((embed_u16)IDEMIP_TCP_HDR_LEN, IO(work_a)->res.hdr_len);
+    TEST_ASSERT_EQUAL_UINT16((embed_u16)(IDEMIP_TCP_HDR_LEN + 8u), IO(work_a)->res.built);
 
     TcpIn.clear(work_in);
     IDEMIP_TCP_IN_IO(work_in)->parse_args.seg = g_buf;
@@ -283,7 +283,7 @@ void test_a_built_segment_reads_back_through_the_parse(void)
     TEST_ASSERT_EQUAL_UINT32(301u, IDEMIP_TCP_IN_IO(work_in)->seg.ack);
     TEST_ASSERT_EQUAL_UINT32(8u, IDEMIP_TCP_IN_IO(work_in)->seg.len);
     TEST_ASSERT_EQUAL_UINT32(4096u, IDEMIP_TCP_IN_IO(work_in)->seg.wnd);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_PSH), IDEMIP_TCP_IN_IO(work_in)->seg.flags);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)(IDEMIP_TCP_ACK | IDEMIP_TCP_PSH), IDEMIP_TCP_IN_IO(work_in)->seg.flags);
     TEST_ASSERT_EQUAL_MEMORY(data, g_buf + IDEMIP_TCP_HDR_LEN, 8u);
     TEST_ASSERT_EQUAL_UINT16(40000u, idemip_tcp_src_port(g_buf));
     TEST_ASSERT_EQUAL_UINT16(80u, idemip_tcp_dst_port(g_buf));
@@ -294,8 +294,8 @@ void test_a_built_segment_reads_back_through_the_parse(void)
 void test_the_data_offset_counts_the_header_words_and_reserved_is_zero(void)
 {
     // Explicit cast narrows the read to its width.
-    aim_build(work_a, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u, NULL);
-    IO(work_a)->build_args.opts = (uint16_t)(IDEMIP_TCP_OUT_OPT_MSS | IDEMIP_TCP_OUT_OPT_WS);
+    aim_build(work_a, 100u, 0u, (embed_u8)IDEMIP_TCP_SYN, 0u, EMBED_NULL);
+    IO(work_a)->build_args.opts = (embed_u16)(IDEMIP_TCP_OUT_OPT_MSS | IDEMIP_TCP_OUT_OPT_WS);
     IO(work_a)->build_args.mss = 1460u;
     IO(work_a)->build_args.ws = 7u;
     TcpOut.build(work_a);
@@ -304,18 +304,18 @@ void test_the_data_offset_counts_the_header_words_and_reserved_is_zero(void)
     TEST_ASSERT_EQUAL_UINT16(28u, IO(work_a)->res.hdr_len);
     TEST_ASSERT_EQUAL_UINT8(7u, idemip_tcp_doff(g_buf));
     TEST_ASSERT_EQUAL_UINT16(
-        0u, (uint16_t)((uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_buf + IDEMIP_TCP_OFF_OFFS_FLAGS,
-                                            .width = MMGR_ENDIAN_16) &
-                       IDEMIP_TCP_RSRVD_MASK));
+        0u, (embed_u16)((embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_buf + IDEMIP_TCP_OFF_OFFS_FLAGS,
+                                              .width = MMGR_ENDIAN_16) &
+                        IDEMIP_TCP_RSRVD_MASK));
 }
 
 // RFC 9293 sec 3.2's kind 2, RFC 7323 sec 2.2's kind 3 and sec 3.2's kind 8, and RFC 2018 sec 2's
 // kind 4, all read back by the walk tcp.h publishes.
 void test_the_options_a_syn_carries_read_back(void)
 {
-    aim_build(work_a, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u, NULL);
-    IO(work_a)->build_args.opts = (uint16_t)(IDEMIP_TCP_OUT_OPT_MSS | IDEMIP_TCP_OUT_OPT_WS | IDEMIP_TCP_OUT_OPT_TS |
-                                             IDEMIP_TCP_OUT_OPT_SACK_PERM);
+    aim_build(work_a, 100u, 0u, (embed_u8)IDEMIP_TCP_SYN, 0u, EMBED_NULL);
+    IO(work_a)->build_args.opts = (embed_u16)(IDEMIP_TCP_OUT_OPT_MSS | IDEMIP_TCP_OUT_OPT_WS | IDEMIP_TCP_OUT_OPT_TS |
+                                              IDEMIP_TCP_OUT_OPT_SACK_PERM);
     IO(work_a)->build_args.mss = 1460u;
     IO(work_a)->build_args.ws = 7u;
     IO(work_a)->build_args.tsval = 0x11223344u;
@@ -363,9 +363,9 @@ void test_the_options_a_syn_carries_read_back(void)
 // 7323 sec 2.2 puts kind 3 in a <SYN>. A segment without SYN carries none of the three.
 void test_the_syn_only_options_are_left_off_a_segment_without_syn(void)
 {
-    aim_build(work_a, 100u, 300u, (uint8_t)IDEMIP_TCP_ACK, 0u, NULL);
-    IO(work_a)->build_args.opts = (uint16_t)(IDEMIP_TCP_OUT_OPT_MSS | IDEMIP_TCP_OUT_OPT_WS | IDEMIP_TCP_OUT_OPT_TS |
-                                             IDEMIP_TCP_OUT_OPT_SACK_PERM);
+    aim_build(work_a, 100u, 300u, (embed_u8)IDEMIP_TCP_ACK, 0u, EMBED_NULL);
+    IO(work_a)->build_args.opts = (embed_u16)(IDEMIP_TCP_OUT_OPT_MSS | IDEMIP_TCP_OUT_OPT_WS | IDEMIP_TCP_OUT_OPT_TS |
+                                              IDEMIP_TCP_OUT_OPT_SACK_PERM);
     IO(work_a)->build_args.mss = 1460u;
     IO(work_a)->build_args.ws = 7u;
     IO(work_a)->build_args.tsval = 0x11223344u;
@@ -399,15 +399,15 @@ void test_the_syn_only_options_are_left_off_a_segment_without_syn(void)
 // padding of zeros."
 void test_the_options_are_padded_to_a_word_with_zeros(void)
 {
-    aim_build(work_a, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u, NULL);
-    IO(work_a)->build_args.opts = (uint16_t)IDEMIP_TCP_OUT_OPT_SACK_PERM;
+    aim_build(work_a, 100u, 0u, (embed_u8)IDEMIP_TCP_SYN, 0u, EMBED_NULL);
+    IO(work_a)->build_args.opts = (embed_u16)IDEMIP_TCP_OUT_OPT_SACK_PERM;
     TcpOut.build(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     // Two octets of option in a four-octet word: the two behind them are zeros.
     TEST_ASSERT_EQUAL_UINT16(24u, IO(work_a)->res.hdr_len);
     TEST_ASSERT_EQUAL_UINT8(0u, g_buf[IDEMIP_TCP_OFF_OPTIONS + 2u]);
     TEST_ASSERT_EQUAL_UINT8(0u, g_buf[IDEMIP_TCP_OFF_OPTIONS + 3u]);
-    TEST_ASSERT_EQUAL_UINT16(0u, (uint16_t)(IO(work_a)->res.hdr_len & 3u));
+    TEST_ASSERT_EQUAL_UINT16(0u, (embed_u16)(IO(work_a)->res.hdr_len & 3u));
 }
 
 // RFC 2018 sec 3: "A SACK option that specifies n blocks will have a length of 8*n+2 bytes", each
@@ -415,8 +415,8 @@ void test_the_options_are_padded_to_a_word_with_zeros(void)
 // last sequence number of this block".
 void test_the_sack_option_carries_the_blocks_the_control_state_holds(void)
 {
-    aim_build(work_a, 100u, 300u, (uint8_t)IDEMIP_TCP_ACK, 0u, NULL);
-    IO(work_a)->build_args.opts = (uint16_t)IDEMIP_TCP_OUT_OPT_SACK;
+    aim_build(work_a, 100u, 300u, (embed_u8)IDEMIP_TCP_ACK, 0u, EMBED_NULL);
+    IO(work_a)->build_args.opts = (embed_u16)IDEMIP_TCP_OUT_OPT_SACK;
     IO(work_a)->build_args.sack_blocks = 2u;
     IO(work_a)->ctl.sack_left[0] = 1000u;
     IO(work_a)->ctl.sack_right[0] = 1500u;
@@ -445,7 +445,7 @@ void test_the_sack_option_carries_the_blocks_the_control_state_holds(void)
     TEST_ASSERT_FALSE(w.bad);
 
     // RFC 2018 sec 3: "the 40 bytes available for TCP options can specify a maximum of 4 blocks."
-    IO(work_a)->build_args.sack_blocks = (uint8_t)(IDEMIP_TCP_SACK_BLOCKS_MAX + 1u);
+    IO(work_a)->build_args.sack_blocks = (embed_u8)(IDEMIP_TCP_SACK_BLOCKS_MAX + 1u);
     TcpOut.build(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
 }
@@ -457,20 +457,20 @@ void test_the_sack_option_carries_the_blocks_the_control_state_holds(void)
 // scaled."
 void test_the_window_field_is_shifted_on_every_segment_but_a_syn(void)
 {
-    aim_build(work_a, 100u, 300u, (uint8_t)IDEMIP_TCP_ACK, 0u, NULL);
+    aim_build(work_a, 100u, 300u, (embed_u8)IDEMIP_TCP_ACK, 0u, EMBED_NULL);
     IO(work_a)->build_args.wnd = 128000u;
     IO(work_a)->build_args.rcv_scale = 7u;
     TcpOut.build(work_a);
-    TEST_ASSERT_EQUAL_UINT16((uint16_t)(128000u >> 7), idemip_tcp_window(g_buf));
+    TEST_ASSERT_EQUAL_UINT16((embed_u16)(128000u >> 7), idemip_tcp_window(g_buf));
 
-    aim_build(work_a, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u, NULL);
+    aim_build(work_a, 100u, 0u, (embed_u8)IDEMIP_TCP_SYN, 0u, EMBED_NULL);
     IO(work_a)->build_args.wnd = 60000u;
     IO(work_a)->build_args.rcv_scale = 7u;
     TcpOut.build(work_a);
     TEST_ASSERT_EQUAL_UINT16(60000u, idemip_tcp_window(g_buf));
 
     // A window past what the 16-bit field holds is written as the largest it holds.
-    aim_build(work_a, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u, NULL);
+    aim_build(work_a, 100u, 0u, (embed_u8)IDEMIP_TCP_SYN, 0u, EMBED_NULL);
     IO(work_a)->build_args.wnd = 200000u;
     TcpOut.build(work_a);
     TEST_ASSERT_EQUAL_UINT16(0xFFFFu, idemip_tcp_window(g_buf));
@@ -482,13 +482,13 @@ void test_the_window_field_is_shifted_on_every_segment_but_a_syn(void)
 // octet after the urgent data (sec 3.8.5 MUST-62).
 void test_the_acknowledgment_and_urgent_fields_go_out_zero_without_their_bits(void)
 {
-    aim_build(work_a, 100u, 999u, (uint8_t)IDEMIP_TCP_SYN, 0u, NULL);
+    aim_build(work_a, 100u, 999u, (embed_u8)IDEMIP_TCP_SYN, 0u, EMBED_NULL);
     IO(work_a)->build_args.up = 42u;
     TcpOut.build(work_a);
     TEST_ASSERT_EQUAL_UINT32(0u, idemip_tcp_ack(g_buf));
     TEST_ASSERT_EQUAL_UINT16(0u, idemip_tcp_urgent(g_buf));
 
-    aim_build(work_a, 100u, 999u, (uint8_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_URG), 0u, NULL);
+    aim_build(work_a, 100u, 999u, (embed_u8)(IDEMIP_TCP_ACK | IDEMIP_TCP_URG), 0u, EMBED_NULL);
     IO(work_a)->build_args.up = 42u;
     TcpOut.build(work_a);
     TEST_ASSERT_EQUAL_UINT32(999u, idemip_tcp_ack(g_buf));
@@ -500,15 +500,15 @@ void test_the_acknowledgment_and_urgent_fields_go_out_zero_without_their_bits(vo
 // ones, whose complement is zero.
 void test_a_built_ipv6_segment_checks_out_against_the_rfc_8200_pseudo_header(void)
 {
-    static const uint8_t data[4] = {9u, 8u, 7u, 6u};
-    aim_build(work_a, 100u, 300u, (uint8_t)IDEMIP_TCP_ACK, 4u, data);
+    static const embed_u8 data[4] = {9u, 8u, 7u, 6u};
+    aim_build(work_a, 100u, 300u, (embed_u8)IDEMIP_TCP_ACK, 4u, data);
     IO(work_a)->build_args.local_ip = g_local6;
     IO(work_a)->build_args.remote_ip = g_remote6;
     IO(work_a)->build_args.ip_version = 6u;
     TcpOut.build(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    uint32_t sum =
-        idemip_ip6_pseudo_accum(0u, g_local6, g_remote6, (uint32_t)IO(work_a)->res.built, (uint8_t)IDEMIP_IP6_NH_TCP);
+    embed_u32 sum =
+        idemip_ip6_pseudo_accum(0u, g_local6, g_remote6, (embed_u32)IO(work_a)->res.built, (embed_u8)IDEMIP_IP6_NH_TCP);
     TEST_ASSERT_EQUAL_UINT16(0u, idemip_cksum_final(idemip_cksum_accum(sum, g_buf, IO(work_a)->res.built)));
 }
 
@@ -516,28 +516,28 @@ void test_a_built_ipv6_segment_checks_out_against_the_rfc_8200_pseudo_header(voi
 // names no pseudo-header are each ERR: no later call changes any of them.
 void test_the_build_refuses_what_no_retry_fixes(void)
 {
-    static const uint8_t data[8] = {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u};
-    aim_build(work_a, 100u, 300u, (uint8_t)IDEMIP_TCP_ACK, 8u, data);
-    IO(work_a)->build_args.cap = (uint16_t)(IDEMIP_TCP_HDR_LEN + 7u);
+    static const embed_u8 data[8] = {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u};
+    aim_build(work_a, 100u, 300u, (embed_u8)IDEMIP_TCP_ACK, 8u, data);
+    IO(work_a)->build_args.cap = (embed_u16)(IDEMIP_TCP_HDR_LEN + 7u);
     TcpOut.build(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT16(0u, IO(work_a)->res.built);
 
-    aim_build(work_a, 100u, 300u, (uint8_t)IDEMIP_TCP_ACK, 8u, NULL);
+    aim_build(work_a, 100u, 300u, (embed_u8)IDEMIP_TCP_ACK, 8u, EMBED_NULL);
     TcpOut.build(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
 
-    aim_build(work_a, 100u, 300u, (uint8_t)IDEMIP_TCP_ACK, 0u, data);
+    aim_build(work_a, 100u, 300u, (embed_u8)IDEMIP_TCP_ACK, 0u, data);
     TcpOut.build(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
 
-    aim_build(work_a, 100u, 300u, (uint8_t)IDEMIP_TCP_ACK, 0u, NULL);
+    aim_build(work_a, 100u, 300u, (embed_u8)IDEMIP_TCP_ACK, 0u, EMBED_NULL);
     IO(work_a)->build_args.ip_version = 5u;
     TcpOut.build(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
 
-    aim_build(work_a, 100u, 300u, (uint8_t)IDEMIP_TCP_ACK, 0u, NULL);
-    IO(work_a)->build_args.buf = NULL;
+    aim_build(work_a, 100u, 300u, (embed_u8)IDEMIP_TCP_ACK, 0u, EMBED_NULL);
+    IO(work_a)->build_args.buf = EMBED_NULL;
     TcpOut.build(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
 }
@@ -569,8 +569,8 @@ void test_the_usable_window_is_the_offered_window_less_what_is_in_flight(void)
 // RFC 7323 sec 2.4: "Implementations MUST ensure that they handle a shrinking window,"
 void test_a_window_that_shrinks_into_the_flight_lets_no_new_data_out(void)
 {
-    static const uint32_t windows[] = {1u, 536u, 1999u, 2000u};
-    for (size_t i = 0u; i < sizeof windows / sizeof windows[0]; i++)
+    static const embed_u32 windows[] = {1u, 536u, 1999u, 2000u};
+    for (embed_word i = 0u; i < EMBED_SIZEOF(windows) / EMBED_SIZEOF(windows[0]); i++)
     {
         conn(work_a, 0xFFFFFC00u, 0xFFFFFC00u + 2000u, windows[i]);
         IO(work_a)->ctl.max_snd_wnd = 4000u;
@@ -597,8 +597,8 @@ void test_a_window_that_shrinks_into_the_flight_lets_no_new_data_out(void)
 // it.
 void test_a_window_that_shrinks_into_the_flight_does_not_stop_the_retransmission(void)
 {
-    static const uint32_t windows[] = {4000u, 536u, 1u};
-    for (size_t i = 0u; i < sizeof windows / sizeof windows[0]; i++)
+    static const embed_u32 windows[] = {4000u, 536u, 1u};
+    for (embed_word i = 0u; i < EMBED_SIZEOF(windows) / EMBED_SIZEOF(windows[0]); i++)
     {
         conn(work_a, 1000u, 3000u, windows[i]);
         IO(work_a)->ctl.rto = 1000u;
@@ -621,8 +621,8 @@ void test_a_window_that_shrinks_into_the_flight_does_not_stop_the_retransmission
 // the shift of 14 from RFC 7323 sec 2.3 gives the largest window of all.
 void test_the_largest_windows_are_not_negative(void)
 {
-    static const uint32_t windows[] = {0x8000u, 0xFFFFu, (uint32_t)0xFFFFu << 14};
-    for (size_t i = 0u; i < sizeof windows / sizeof windows[0]; i++)
+    static const embed_u32 windows[] = {0x8000u, 0xFFFFu, (embed_u32)0xFFFFu << 14};
+    for (embed_word i = 0u; i < EMBED_SIZEOF(windows) / EMBED_SIZEOF(windows[0]); i++)
     {
         conn(work_a, 0xFFFFFF00u, 0xFFFFFF00u, windows[i]);
         IO(work_a)->send_args.eff_snd_mss = 536u;
@@ -818,12 +818,12 @@ void test_the_rto_is_floored_at_a_second_and_capped_at_the_maximum(void)
     conn(work_a, 0u, 0u, 0u);
     IO(work_a)->timer_args.sample_ms = 4u;
     TcpOut.rtt(work_a);
-    TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_TCP_RTO_MIN_MS, IO(work_a)->ctl.rto);
+    TEST_ASSERT_EQUAL_UINT32((embed_u32)IDEMIP_TCP_RTO_MIN_MS, IO(work_a)->ctl.rto);
 
     conn(work_a, 0u, 0u, 0u);
     IO(work_a)->timer_args.sample_ms = 400000u;
     TcpOut.rtt(work_a);
-    TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_TCP_RTO_MAX_MS, IO(work_a)->ctl.rto);
+    TEST_ASSERT_EQUAL_UINT32((embed_u32)IDEMIP_TCP_RTO_MAX_MS, IO(work_a)->ctl.rto);
 }
 
 // RFC 6298 sec 4: "if the K*RTTVAR term in the RTO calculation equals zero, the variance term MUST be
@@ -836,7 +836,7 @@ void test_a_zero_variance_term_is_rounded_to_the_clock_granularity(void)
     IO(work_a)->timer_args.sample_ms = 40000u; // |SRTT - R'| is zero, so RTTVAR stays zero
     TcpOut.rtt(work_a);
     TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->ctl.rttvar);
-    TEST_ASSERT_EQUAL_UINT32(40000u + (uint32_t)IDEMIP_TCP_RTO_G_MS, IO(work_a)->ctl.rto);
+    TEST_ASSERT_EQUAL_UINT32(40000u + (embed_u32)IDEMIP_TCP_RTO_G_MS, IO(work_a)->ctl.rto);
 }
 
 // RFC 6298 (5.1): "Every time a packet containing data is sent (including a retransmission), if the
@@ -863,8 +863,8 @@ void test_an_unmeasured_connection_arms_at_the_initial_rto(void)
     conn(work_a, 0u, 0u, 0u);
     IO(work_a)->timer_args.now_ms = 500u;
     TcpOut.rtx_arm(work_a);
-    TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_TCP_RTO_INIT_MS, IO(work_a)->ctl.rto);
-    TEST_ASSERT_EQUAL_UINT32(500u + (uint32_t)IDEMIP_TCP_RTO_INIT_MS, IO(work_a)->ctl.rtx_deadline);
+    TEST_ASSERT_EQUAL_UINT32((embed_u32)IDEMIP_TCP_RTO_INIT_MS, IO(work_a)->ctl.rto);
+    TEST_ASSERT_EQUAL_UINT32(500u + (embed_u32)IDEMIP_TCP_RTO_INIT_MS, IO(work_a)->ctl.rtx_deadline);
 }
 
 // RFC 6298 (5.2): "When all outstanding data has been acknowledged, turn off the retransmission
@@ -925,15 +925,15 @@ void test_the_retransmission_count_reaching_r1_and_then_r2_asks_for_advice_and_t
     conn(work_a, 0u, 0u, 0u);
     IO(work_a)->ctl.rto = 1000u;
     IO(work_a)->ctl.ssthresh = 65535u;
-    IO(work_a)->ctl.r2 = (uint8_t)(IDEMIP_TCP_R1 + 1u);
+    IO(work_a)->ctl.r2 = (embed_u8)(IDEMIP_TCP_R1 + 1u);
     IO(work_a)->ctl.r2_syn = 8u;
     IO(work_a)->timer_args.smss = 536u;
-    for (uint8_t n = 1u; n <= (uint8_t)IDEMIP_TCP_R1; n++)
+    for (embed_u8 n = 1u; n <= (embed_u8)IDEMIP_TCP_R1; n++)
     {
         TcpOut.rtx_expire(work_a);
         TEST_ASSERT_EQUAL_UINT8(n, IO(work_a)->ctl.nrtx);
         TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->res.r2, "R2 is not reached yet");
-        TEST_ASSERT_EQUAL_MESSAGE(n == (uint8_t)IDEMIP_TCP_R1, IO(work_a)->res.r1, "R1 is the third retransmission");
+        TEST_ASSERT_EQUAL_MESSAGE(n == (embed_u8)IDEMIP_TCP_R1, IO(work_a)->res.r1, "R1 is the third retransmission");
     }
     TcpOut.rtx_expire(work_a);
     TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->res.r1, "R1 holds past the threshold, as \"reaches or exceeds\"");
@@ -951,7 +951,7 @@ void test_an_unacknowledged_syn_is_counted_against_the_syn_threshold(void)
     IO(work_a)->ctl.r2 = 3u;
     IO(work_a)->ctl.r2_syn = 5u;
     IO(work_a)->timer_args.smss = 536u;
-    for (uint8_t n = 1u; n < 5u; n++)
+    for (embed_u8 n = 1u; n < 5u; n++)
     {
         TcpOut.rtx_expire(work_a);
         TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->res.r2, "the data threshold must not bound a SYN");
@@ -971,7 +971,7 @@ void test_an_r2_of_infinity_never_closes_the_connection(void)
     IO(work_a)->ctl.r2 = 0u;
     IO(work_a)->ctl.r2_syn = 0u;
     IO(work_a)->timer_args.smss = 536u;
-    for (uint16_t n = 0u; n < 300u; n++)
+    for (embed_u16 n = 0u; n < 300u; n++)
     {
         TcpOut.rtx_expire(work_a);
         TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->res.r2, "an R2 of infinity must never fire");
@@ -985,12 +985,12 @@ void test_an_r2_of_infinity_never_closes_the_connection(void)
 void test_the_doubling_is_bounded_by_the_maximum_rto(void)
 {
     conn(work_a, 0u, 0u, 0u);
-    IO(work_a)->ctl.rto = (uint32_t)IDEMIP_TCP_RTO_MAX_MS;
+    IO(work_a)->ctl.rto = (embed_u32)IDEMIP_TCP_RTO_MAX_MS;
     IO(work_a)->ctl.ssthresh = 65535u;
     IO(work_a)->timer_args.smss = 536u;
     IO(work_a)->timer_args.now_ms = 0u;
     TcpOut.rtx_expire(work_a);
-    TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_TCP_RTO_MAX_MS, IO(work_a)->ctl.rto);
+    TEST_ASSERT_EQUAL_UINT32((embed_u32)IDEMIP_TCP_RTO_MAX_MS, IO(work_a)->ctl.rto);
 }
 
 // RFC 5681 sec 3.1: "the value of ssthresh MUST be set to no more than the value given in equation
@@ -1116,7 +1116,7 @@ void test_congestion_avoidance_counts_bytes_acked_per_rfc_3465(void)
 
 // A connection with ISS 1000, SND.UNA 2000 and SND.NXT 10000: 8000 octets in flight, the cumulative
 // acknowledgment past ISS, and recover not yet set.
-static void loss_conn(uint8_t *w)
+static void loss_conn(embed_u8 *w)
 {
     conn(w, 2000u, 10000u, 0u);
     IO(w)->vars.iss = 1000u;
@@ -1170,7 +1170,7 @@ void test_the_third_duplicate_ack_that_does_not_cover_recover_is_not_a_fast_retr
     TcpOut.rtx_expire(work_a);
     TEST_ASSERT_EQUAL_UINT32(9999u, IO(work_a)->ctl.recover);
     TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_RECOVER_SET) != 0u);
-    const uint32_t ssthresh = IO(work_a)->ctl.ssthresh;
+    const embed_u32 ssthresh = IO(work_a)->ctl.ssthresh;
     for (int i = 0; i < 3; i++)
     {
         TcpOut.cc_dupack(work_a);
@@ -1205,7 +1205,7 @@ void test_each_duplicate_ack_after_the_third_inflates_cwnd_by_one_segment(void)
     {
         TcpOut.cc_dupack(work_a);
     }
-    uint32_t at = IO(work_a)->ctl.cwnd;
+    embed_u32 at = IO(work_a)->ctl.cwnd;
     TcpOut.cc_dupack(work_a);
     TEST_ASSERT_EQUAL_UINT32(at + 500u, IO(work_a)->ctl.cwnd);
     TcpOut.cc_dupack(work_a);
@@ -1223,9 +1223,9 @@ void test_fast_retransmit_still_starts_past_half_of_the_sequence_space(void)
         if (lost != 0)
         {
             IO(work_a)->ctl.recover = 1500u;
-            IO(work_a)->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_RECOVER_SET;
+            IO(work_a)->ctl.flags |= (embed_u16)IDEMIP_TCP_CTL_RECOVER_SET;
         }
-        for (uint32_t step = 0u; step < 5u; step++)
+        for (embed_u32 step = 0u; step < 5u; step++)
         {
             IO(work_a)->vars.snd_una += 0x20000000u;
             IO(work_a)->vars.snd_nxt += 0x20000000u;
@@ -1246,7 +1246,7 @@ void test_recover_stays_until_an_ack_covers_more_than_it(void)
 {
     loss_conn(work_a);
     IO(work_a)->ctl.recover = 5000u;
-    IO(work_a)->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_RECOVER_SET;
+    IO(work_a)->ctl.flags |= (embed_u16)IDEMIP_TCP_CTL_RECOVER_SET;
     IO(work_a)->vars.snd_una = 5001u;
     TcpOut.cc_recover(work_a);
     TEST_ASSERT_EQUAL_UINT32(5000u, IO(work_a)->ctl.recover);
@@ -1383,7 +1383,7 @@ void test_limited_transmit_lets_one_segment_past_cwnd_on_each_of_the_first_two_d
     TcpOut.send(work_a);
     TEST_ASSERT_FALSE(IO(work_a)->res.send_now);
     IO(work_a)->ctl.dupacks = 1u;
-    IO(work_a)->ctl.flags = (uint16_t)IDEMIP_TCP_CTL_RECOVERY;
+    IO(work_a)->ctl.flags = (embed_u16)IDEMIP_TCP_CTL_RECOVERY;
     TcpOut.send(work_a);
     TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->res.send_now, "the allowance applied in fast recovery");
 
@@ -1435,7 +1435,7 @@ void test_the_acknowledgment_is_the_challenge_ack_tcp_in_asks_for(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT32(140u, IO(work_a)->reply.seq);
     TEST_ASSERT_EQUAL_UINT32(500u, IO(work_a)->reply.ack);
-    TEST_ASSERT_EQUAL_UINT16((uint16_t)IDEMIP_TCP_ACK, IO(work_a)->reply.flags);
+    TEST_ASSERT_EQUAL_UINT16((embed_u16)IDEMIP_TCP_ACK, IO(work_a)->reply.flags);
 
     // The same fields tcp_in reports for an in-window reset that is not RCV.NXT.
     TcpIn.clear(work_in);
@@ -1449,7 +1449,7 @@ void test_the_acknowledgment_is_the_challenge_ack_tcp_in_asks_for(void)
     IDEMIP_TCP_IN_IO(work_in)->listener = IDEMIP_TCP_PCB_NONE;
     IDEMIP_TCP_IN_IO(work_in)->seg = (TcpInSegArgs){0};
     IDEMIP_TCP_IN_IO(work_in)->seg.seq = 550u;
-    IDEMIP_TCP_IN_IO(work_in)->seg.flags = (uint8_t)IDEMIP_TCP_RST;
+    IDEMIP_TCP_IN_IO(work_in)->seg.flags = (embed_u8)IDEMIP_TCP_RST;
     TcpIn.segment(work_in);
     TEST_ASSERT_TRUE(IDEMIP_TCP_IN_IO(work_in)->res.act & IDEMIP_TCP_IN_ACT_CHALLENGE);
     TEST_ASSERT_EQUAL_UINT32(IO(work_a)->reply.seq, IDEMIP_TCP_IN_IO(work_in)->reply.seq);
@@ -1466,11 +1466,11 @@ void test_the_reset_of_figure_10_takes_its_sequence_from_the_ack_field(void)
     IO(work_a)->seg_args.seq = 300u;
     IO(work_a)->seg_args.ack = 100u;
     IO(work_a)->seg_args.len = 10u;
-    IO(work_a)->seg_args.flags = (uint8_t)IDEMIP_TCP_ACK;
+    IO(work_a)->seg_args.flags = (embed_u8)IDEMIP_TCP_ACK;
     TcpOut.rst(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT32(100u, IO(work_a)->reply.seq);
-    TEST_ASSERT_EQUAL_UINT16((uint16_t)IDEMIP_TCP_RST, IO(work_a)->reply.flags);
+    TEST_ASSERT_EQUAL_UINT16((embed_u16)IDEMIP_TCP_RST, IO(work_a)->reply.flags);
 }
 
 // "otherwise, the reset has sequence number zero and the ACK field is set to the sum of the sequence
@@ -1481,11 +1481,11 @@ void test_the_reset_for_a_segment_without_an_ack_takes_sequence_zero(void)
     IO(work_a)->seg_args = (TcpOutSegArgs){0};
     IO(work_a)->seg_args.seq = 100u;
     IO(work_a)->seg_args.len = 1u; // a SYN occupies one sequence number
-    IO(work_a)->seg_args.flags = (uint8_t)IDEMIP_TCP_SYN;
+    IO(work_a)->seg_args.flags = (embed_u8)IDEMIP_TCP_SYN;
     TcpOut.rst(work_a);
     TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->reply.seq);
     TEST_ASSERT_EQUAL_UINT32(101u, IO(work_a)->reply.ack);
-    TEST_ASSERT_EQUAL_UINT16((uint16_t)(IDEMIP_TCP_RST | IDEMIP_TCP_ACK), IO(work_a)->reply.flags);
+    TEST_ASSERT_EQUAL_UINT16((embed_u16)(IDEMIP_TCP_RST | IDEMIP_TCP_ACK), IO(work_a)->reply.flags);
 }
 
 // A reset built into a buffer and read back: sec 3.5.2's fields survive the wire form.
@@ -1495,17 +1495,17 @@ void test_a_reset_built_onto_the_wire_reads_back(void)
     IO(work_a)->seg_args = (TcpOutSegArgs){0};
     IO(work_a)->seg_args.seq = 300u;
     IO(work_a)->seg_args.ack = 100u;
-    IO(work_a)->seg_args.flags = (uint8_t)IDEMIP_TCP_ACK;
+    IO(work_a)->seg_args.flags = (embed_u8)IDEMIP_TCP_ACK;
     TcpOut.rst(work_a);
-    uint32_t seq = IO(work_a)->reply.seq;
-    uint16_t flags = IO(work_a)->reply.flags;
+    embed_u32 seq = IO(work_a)->reply.seq;
+    embed_u16 flags = IO(work_a)->reply.flags;
 
-    aim_build(work_a, seq, 0u, (uint8_t)flags, 0u, NULL);
+    aim_build(work_a, seq, 0u, (embed_u8)flags, 0u, EMBED_NULL);
     IO(work_a)->build_args.wnd = 0u;
     TcpOut.build(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT32(100u, idemip_tcp_seq(g_buf));
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RST, idemip_tcp_flags(g_buf));
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_TCP_RST, idemip_tcp_flags(g_buf));
 
     TcpIn.clear(work_in);
     IDEMIP_TCP_IN_IO(work_in)->parse_args.seg = g_buf;
@@ -1523,8 +1523,8 @@ void test_a_reset_built_onto_the_wire_reads_back(void)
 // carries the echo the pure SYN above must leave at zero.
 void test_a_syn_ack_carries_the_timestamp_echo(void)
 {
-    aim_build(work_a, 100u, 300u, (uint8_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK), 0u, NULL);
-    IO(work_a)->build_args.opts = (uint16_t)IDEMIP_TCP_OUT_OPT_TS;
+    aim_build(work_a, 100u, 300u, (embed_u8)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK), 0u, EMBED_NULL);
+    IO(work_a)->build_args.opts = (embed_u16)IDEMIP_TCP_OUT_OPT_TS;
     IO(work_a)->build_args.tsval = 0x11223344u;
     IO(work_a)->build_args.tsecr = 0x55667788u;
     TcpOut.build(work_a);
@@ -1598,7 +1598,7 @@ void test_a_new_connection_starts_in_slow_start_and_can_send(void)
     TEST_ASSERT_EQUAL_UINT32(1460u, IO(work_a)->res.send_len);
 
     // The first ACK opens the window by a segment, which is slow start and not the byte counter.
-    uint32_t was = IO(work_a)->ctl.cwnd;
+    embed_u32 was = IO(work_a)->ctl.cwnd;
     IO(work_a)->timer_args.acked = 1460u;
     TcpOut.cc_ack(work_a);
     TEST_ASSERT_EQUAL_UINT32(was + 1460u, IO(work_a)->ctl.cwnd);
@@ -1611,7 +1611,7 @@ void test_the_handshake_acknowledgment_does_not_open_the_window(void)
     conn(work_a, 1000u, 1000u, 65535u);
     IO(work_a)->timer_args.smss = 1460u;
     TcpOut.cc_init(work_a);
-    uint32_t iw = IO(work_a)->ctl.cwnd;
+    embed_u32 iw = IO(work_a)->ctl.cwnd;
 
     IO(work_a)->state = IDEMIP_TCP_STATE_SYN_RECEIVED;
     IO(work_a)->timer_args.acked = 1u;
@@ -1676,8 +1676,8 @@ void test_a_sample_taken_across_a_retransmission_is_refused(void)
     TcpOut.rtx_expire(work_a);
     TEST_ASSERT_TRUE(IO(work_a)->ctl.backoff != 0u);
 
-    uint32_t srtt = IO(work_a)->ctl.srtt;
-    uint32_t rttvar = IO(work_a)->ctl.rttvar;
+    embed_u32 srtt = IO(work_a)->ctl.srtt;
+    embed_u32 rttvar = IO(work_a)->ctl.rttvar;
     IO(work_a)->timer_args.sample_ms = 9000u; // the ambiguous ACK of the retransmission
     TcpOut.rtt(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
@@ -1743,13 +1743,13 @@ void test_the_same_operands_on_two_borrows_decide_alike(void)
 // over a pseudo-header holding both. A call naming neither has nothing to write and nothing to sum.
 void test_the_build_refuses_a_segment_with_no_address_at_either_end(void)
 {
-    aim_build(work_a, 1000u, 0u, IDEMIP_TCP_ACK, 0u, NULL);
-    IO(work_a)->build_args.local_ip = NULL;
+    aim_build(work_a, 1000u, 0u, IDEMIP_TCP_ACK, 0u, EMBED_NULL);
+    IO(work_a)->build_args.local_ip = EMBED_NULL;
     TcpOut.build(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IO(work_a)->status, "a segment was built with no source address");
 
-    aim_build(work_a, 1000u, 0u, IDEMIP_TCP_ACK, 0u, NULL);
-    IO(work_a)->build_args.remote_ip = NULL;
+    aim_build(work_a, 1000u, 0u, IDEMIP_TCP_ACK, 0u, EMBED_NULL);
+    IO(work_a)->build_args.remote_ip = EMBED_NULL;
     TcpOut.build(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IO(work_a)->status, "a segment was built with no destination address");
 }
@@ -1761,12 +1761,12 @@ void test_the_build_refuses_a_segment_with_no_address_at_either_end(void)
 // a header that cannot be written is not written short.
 void test_the_build_refuses_more_options_than_the_data_offset_can_reach(void)
 {
-    aim_build(work_a, 1000u, 2000u, (uint8_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK), 0u, NULL);
+    aim_build(work_a, 1000u, 2000u, (embed_u8)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK), 0u, EMBED_NULL);
     IO(work_a)->build_args.opts =
-        (uint16_t)(IDEMIP_TCP_OUT_OPT_MSS | IDEMIP_TCP_OUT_OPT_WS | IDEMIP_TCP_OUT_OPT_TS | IDEMIP_TCP_OUT_OPT_SACK);
+        (embed_u16)(IDEMIP_TCP_OUT_OPT_MSS | IDEMIP_TCP_OUT_OPT_WS | IDEMIP_TCP_OUT_OPT_TS | IDEMIP_TCP_OUT_OPT_SACK);
     IO(work_a)->build_args.mss = 1460u;
     IO(work_a)->build_args.ws = 7u;
-    IO(work_a)->build_args.sack_blocks = (uint8_t)IDEMIP_TCP_SACK_BLOCKS_MAX;
+    IO(work_a)->build_args.sack_blocks = (embed_u8)IDEMIP_TCP_SACK_BLOCKS_MAX;
     TcpOut.build(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IO(work_a)->status,
                                   "a header longer than Data Offset can reach was built");
@@ -1779,24 +1779,24 @@ void test_the_build_refuses_more_options_than_the_data_offset_can_reach(void)
 // out is the segment without it.
 void test_a_sack_option_with_no_blocks_is_not_written(void)
 {
-    aim_build(work_a, 1000u, 2000u, IDEMIP_TCP_ACK, 0u, NULL);
+    aim_build(work_a, 1000u, 2000u, IDEMIP_TCP_ACK, 0u, EMBED_NULL);
     IO(work_a)->build_args.opts = IDEMIP_TCP_OUT_OPT_SACK;
     IO(work_a)->build_args.sack_blocks = 0u;
     TcpOut.build(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    TEST_ASSERT_EQUAL_UINT16_MESSAGE((uint16_t)IDEMIP_TCP_HDR_LEN, IO(work_a)->res.hdr_len,
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE((embed_u16)IDEMIP_TCP_HDR_LEN, IO(work_a)->res.hdr_len,
                                      "an empty SACK option took space in the header");
 
     // Beside an option the header does carry, so the writer runs and still writes no SACK: RFC 7323
     // sec 3.2's timestamp is ten octets and two NOPs, and that is the whole of the options.
-    aim_build(work_a, 1000u, 2000u, IDEMIP_TCP_ACK, 0u, NULL);
-    IO(work_a)->build_args.opts = (uint16_t)(IDEMIP_TCP_OUT_OPT_TS | IDEMIP_TCP_OUT_OPT_SACK);
+    aim_build(work_a, 1000u, 2000u, IDEMIP_TCP_ACK, 0u, EMBED_NULL);
+    IO(work_a)->build_args.opts = (embed_u16)(IDEMIP_TCP_OUT_OPT_TS | IDEMIP_TCP_OUT_OPT_SACK);
     IO(work_a)->build_args.tsval = 0x11223344u;
     IO(work_a)->build_args.tsecr = 0x55667788u;
     IO(work_a)->build_args.sack_blocks = 0u;
     TcpOut.build(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    TEST_ASSERT_EQUAL_UINT16_MESSAGE((uint16_t)(IDEMIP_TCP_HDR_LEN + 12u), IO(work_a)->res.hdr_len,
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE((embed_u16)(IDEMIP_TCP_HDR_LEN + 12u), IO(work_a)->res.hdr_len,
                                      "an empty SACK option took space beside the timestamp");
 }
 
@@ -1806,13 +1806,13 @@ void test_a_sack_option_with_no_blocks_is_not_written(void)
 void test_a_receive_scale_past_the_maximum_shifts_by_the_maximum(void)
 {
     // Explicit cast narrows the read to its width.
-    aim_build(work_a, 1000u, 2000u, IDEMIP_TCP_ACK, 0u, NULL);
+    aim_build(work_a, 1000u, 2000u, IDEMIP_TCP_ACK, 0u, EMBED_NULL);
     IO(work_a)->build_args.wnd = 0x40000000u; // 1 GiB, which 14 shifts down to 65535
     IO(work_a)->build_args.rcv_scale = 15u;
     TcpOut.build(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT16_MESSAGE(
-        0xFFFFu, (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_buf + 14, .width = MMGR_ENDIAN_16),
+        0xFFFFu, (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_buf + 14, .width = MMGR_ENDIAN_16),
         "a shift past the maximum was taken as written");
 }
 
@@ -1858,13 +1858,13 @@ void test_a_gap_inside_the_timeout_is_not_idle_and_the_restart_never_raises_the_
 // millisecond, nor across the wrap.
 void test_a_send_at_a_clock_of_zero_is_not_idle(void)
 {
-    static const uint32_t clocks[] = {0xFFFFFFFFu, 0u, 0u, 1u, 1000u};
+    static const embed_u32 clocks[] = {0xFFFFFFFFu, 0u, 0u, 1u, 1000u};
     conn(work_a, 1000u, 1000u, 64000u);
     IO(work_a)->send_args.eff_snd_mss = 1460u;
     IO(work_a)->send_args.queued = 64000u;
     IO(work_a)->ctl.cwnd = 20000u;
     IO(work_a)->ctl.rto = 1000u;
-    for (size_t i = 0u; i < sizeof clocks / sizeof clocks[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(clocks) / EMBED_SIZEOF(clocks[0]); i++)
     {
         IO(work_a)->send_args.now_ms = clocks[i];
         TcpOut.send(work_a);
@@ -1921,9 +1921,9 @@ void test_a_timer_started_before_any_measurement_runs_at_one_second(void)
     IO(work_a)->timer_args.now_ms = 5000u;
     TcpOut.rtx_arm(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    TEST_ASSERT_EQUAL_UINT32_MESSAGE((uint32_t)IDEMIP_TCP_RTO_INIT_MS, IO(work_a)->ctl.rto,
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE((embed_u32)IDEMIP_TCP_RTO_INIT_MS, IO(work_a)->ctl.rto,
                                      "an unmeasured timer was armed at something other than one second");
-    TEST_ASSERT_EQUAL_UINT32(5000u + (uint32_t)IDEMIP_TCP_RTO_INIT_MS, IO(work_a)->ctl.rtx_deadline);
+    TEST_ASSERT_EQUAL_UINT32(5000u + (embed_u32)IDEMIP_TCP_RTO_INIT_MS, IO(work_a)->ctl.rtx_deadline);
 
     // (5.6) restarts it on the transmission that ends Karn's ambiguity, from the same second.
     TcpOut.clear(work_a);
@@ -1932,9 +1932,9 @@ void test_a_timer_started_before_any_measurement_runs_at_one_second(void)
     IO(work_a)->timer_args.now_ms = 5000u;
     TcpOut.rtx_restart(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    TEST_ASSERT_EQUAL_UINT32_MESSAGE((uint32_t)IDEMIP_TCP_RTO_INIT_MS, IO(work_a)->ctl.rto,
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE((embed_u32)IDEMIP_TCP_RTO_INIT_MS, IO(work_a)->ctl.rto,
                                      "an unmeasured timer was restarted at something other than one second");
-    TEST_ASSERT_EQUAL_UINT32(5000u + (uint32_t)IDEMIP_TCP_RTO_INIT_MS, IO(work_a)->ctl.rtx_deadline);
+    TEST_ASSERT_EQUAL_UINT32(5000u + (embed_u32)IDEMIP_TCP_RTO_INIT_MS, IO(work_a)->ctl.rtx_deadline);
 
     // (5.5) doubles it on expiry, and the doubling starts from that same second.
     TcpOut.clear(work_a);
@@ -1944,7 +1944,7 @@ void test_a_timer_started_before_any_measurement_runs_at_one_second(void)
     IO(work_a)->timer_args.smss = 536u;
     TcpOut.rtx_expire(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    TEST_ASSERT_EQUAL_UINT32_MESSAGE(2u * (uint32_t)IDEMIP_TCP_RTO_INIT_MS, IO(work_a)->ctl.rto,
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(2u * (embed_u32)IDEMIP_TCP_RTO_INIT_MS, IO(work_a)->ctl.rto,
                                      "the backoff did not start from the unmeasured second");
 }
 
@@ -1975,7 +1975,7 @@ void test_the_syn_floor_waits_for_the_handshake_and_never_lowers_an_rto_already_
     {
         TcpOut.clear(work_a);
         IO(work_a)->state = (k == 0u) ? IDEMIP_TCP_STATE_SYN_SENT : IDEMIP_TCP_STATE_SYN_RECEIVED;
-        IO(work_a)->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_SYN_RTX;
+        IO(work_a)->ctl.flags |= (embed_u16)IDEMIP_TCP_CTL_SYN_RTX;
         IO(work_a)->ctl.rto = 1000u;
         IO(work_a)->timer_args.now_ms = 100u;
         TcpOut.rtx_arm(work_a);
@@ -1989,7 +1989,7 @@ void test_the_syn_floor_waits_for_the_handshake_and_never_lowers_an_rto_already_
     // Past the handshake with an RTO already over the floor: the mark clears and nothing moves.
     TcpOut.clear(work_a);
     IO(work_a)->state = IDEMIP_TCP_STATE_ESTABLISHED;
-    IO(work_a)->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_SYN_RTX;
+    IO(work_a)->ctl.flags |= (embed_u16)IDEMIP_TCP_CTL_SYN_RTX;
     IO(work_a)->ctl.rto = 4000u;
     IO(work_a)->timer_args.now_ms = 100u;
     TcpOut.rtx_arm(work_a);
@@ -2035,7 +2035,7 @@ void test_the_congestion_entries_refuse_a_segment_size_of_nothing_and_an_acknowl
     IO(work_a)->state = IDEMIP_TCP_STATE_ESTABLISHED;
     IO(work_a)->timer_args.smss = 536u;
     TcpOut.cc_init(work_a);
-    const uint32_t iw = IO(work_a)->ctl.cwnd;
+    const embed_u32 iw = IO(work_a)->ctl.cwnd;
     IO(work_a)->timer_args.acked = 0u;
     TcpOut.cc_ack(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
@@ -2053,9 +2053,9 @@ void test_the_duplicate_count_holds_at_the_top_of_its_width(void)
     IO(work_a)->timer_args.smss = 536u;
     IO(work_a)->timer_args.flight = 10000u;
     IO(work_a)->ctl.cwnd = 10000u;
-    IO(work_a)->ctl.flags = (uint16_t)IDEMIP_TCP_CTL_RECOVERY;
+    IO(work_a)->ctl.flags = (embed_u16)IDEMIP_TCP_CTL_RECOVERY;
     IO(work_a)->ctl.dupacks = 0xFFu;
-    const uint32_t before = IO(work_a)->ctl.cwnd;
+    const embed_u32 before = IO(work_a)->ctl.cwnd;
     TcpOut.cc_dupack(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(0xFFu, IO(work_a)->ctl.dupacks, "the duplicate count turned over");
@@ -2067,7 +2067,7 @@ void test_the_duplicate_count_holds_at_the_top_of_its_width(void)
 
 // An idle connection with keep-alives on: nothing outstanding, ESTABLISHED, two hours of idle time,
 // probes every 75 seconds, and a count of @p cnt.
-static void idle_conn(uint8_t *w, uint8_t cnt)
+static void idle_conn(embed_u8 *w, embed_u8 cnt)
 {
     conn(w, 1000u, 1000u, 4096u);
     IO(w)->vars.rcv_nxt = 5000u;
@@ -2095,7 +2095,7 @@ void test_a_keep_alive_deadline_that_falls_on_the_stopped_value_takes_the_next_m
     idle_conn(work_a, 9u);
     IO(work_a)->timer_args.now_ms = 0u - 7200000u;
     TcpOut.keep_arm(work_a);
-    TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_TCP_TIMER_OFF + 1u, IO(work_a)->ctl.keep_deadline);
+    TEST_ASSERT_EQUAL_UINT32((embed_u32)IDEMIP_TCP_TIMER_OFF + 1u, IO(work_a)->ctl.keep_deadline);
 }
 
 // MUST-25: keep-alives are off until the application turns them on, and a connection with them off
@@ -2107,14 +2107,14 @@ void test_a_connection_with_keep_alives_off_has_no_keep_alive_timer_and_sends_no
     IO(work_a)->timer_args.now_ms = 1000u;
     TcpOut.keep_arm(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_TCP_TIMER_OFF, IO(work_a)->ctl.keep_deadline);
+    TEST_ASSERT_EQUAL_UINT32((embed_u32)IDEMIP_TCP_TIMER_OFF, IO(work_a)->ctl.keep_deadline);
 
     IO(work_a)->ctl.keep_deadline = 500u;
     TcpOut.keep_expire(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     TEST_ASSERT_FALSE(IO(work_a)->res.keep_probe);
     TEST_ASSERT_FALSE(IO(work_a)->res.keep_dead);
-    TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_TCP_TIMER_OFF, IO(work_a)->ctl.keep_deadline);
+    TEST_ASSERT_EQUAL_UINT32((embed_u32)IDEMIP_TCP_TIMER_OFF, IO(work_a)->ctl.keep_deadline);
 }
 
 // sec 3.8.4: "Such a segment generally contains SEG.SEQ = SND.NXT-1", and SHLD-12 sends it with no
@@ -2129,7 +2129,7 @@ void test_an_expired_keep_alive_forms_the_probe_with_the_sequence_number_before_
     TEST_ASSERT_FALSE(IO(work_a)->res.keep_dead);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(999u, IO(work_a)->reply.seq, "SEG.SEQ = SND.NXT-1");
     TEST_ASSERT_EQUAL_UINT32(5000u, IO(work_a)->reply.ack);
-    TEST_ASSERT_EQUAL_HEX16((uint16_t)IDEMIP_TCP_ACK, IO(work_a)->reply.flags);
+    TEST_ASSERT_EQUAL_HEX16((embed_u16)IDEMIP_TCP_ACK, IO(work_a)->reply.flags);
     TEST_ASSERT_EQUAL_UINT8(1u, IO(work_a)->ctl.keep_cnt_sent);
     TEST_ASSERT_EQUAL_UINT32(7201000u + 75000u, IO(work_a)->ctl.keep_deadline);
 }
@@ -2158,14 +2158,14 @@ void test_a_probe_goes_only_in_the_three_idle_states(void)
     static const IdemIpTcpState quiet_states[] = {
         IDEMIP_TCP_STATE_CLOSED,     IDEMIP_TCP_STATE_LISTEN,  IDEMIP_TCP_STATE_SYN_SENT, IDEMIP_TCP_STATE_SYN_RECEIVED,
         IDEMIP_TCP_STATE_FIN_WAIT_1, IDEMIP_TCP_STATE_CLOSING, IDEMIP_TCP_STATE_LAST_ACK, IDEMIP_TCP_STATE_TIME_WAIT};
-    for (size_t i = 0u; i < sizeof probe_states / sizeof probe_states[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(probe_states) / EMBED_SIZEOF(probe_states[0]); i++)
     {
         idle_conn(work_a, 9u);
         IO(work_a)->state = probe_states[i];
         TcpOut.keep_expire(work_a);
         TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->res.keep_probe, "an idle synchronized connection got no probe");
     }
-    for (size_t i = 0u; i < sizeof quiet_states / sizeof quiet_states[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(quiet_states) / EMBED_SIZEOF(quiet_states[0]); i++)
     {
         idle_conn(work_a, 9u);
         IO(work_a)->state = quiet_states[i];
@@ -2192,13 +2192,13 @@ void test_the_connection_is_dead_only_after_the_count_of_probes_gets_no_answer(v
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     TEST_ASSERT_FALSE(IO(work_a)->res.keep_probe);
     TEST_ASSERT_TRUE(IO(work_a)->res.keep_dead);
-    TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_TCP_TIMER_OFF, IO(work_a)->ctl.keep_deadline);
+    TEST_ASSERT_EQUAL_UINT32((embed_u32)IDEMIP_TCP_TIMER_OFF, IO(work_a)->ctl.keep_deadline);
 }
 
 // --- the delayed acknowledgment, RFC 9293 sec 3.8.6.3 ----------------------------
 
 // A connection with one in-order segment that waits for its acknowledgment.
-static void delack_conn(uint8_t *w)
+static void delack_conn(embed_u8 *w)
 {
     conn(w, 1000u, 1000u, 4096u);
     IO(w)->vars.rcv_nxt = 5000u;
@@ -2217,9 +2217,9 @@ void test_an_expired_delayed_acknowledgment_forms_the_acknowledgment_and_stops_t
     TEST_ASSERT_TRUE(IO(work_a)->res.delack);
     TEST_ASSERT_EQUAL_UINT32(1000u, IO(work_a)->reply.seq);
     TEST_ASSERT_EQUAL_UINT32(5000u, IO(work_a)->reply.ack);
-    TEST_ASSERT_EQUAL_HEX16((uint16_t)IDEMIP_TCP_ACK, IO(work_a)->reply.flags);
+    TEST_ASSERT_EQUAL_HEX16((embed_u16)IDEMIP_TCP_ACK, IO(work_a)->reply.flags);
     TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->ctl.ack_segs);
-    TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_TCP_TIMER_OFF, IO(work_a)->ctl.ack_deadline);
+    TEST_ASSERT_EQUAL_UINT32((embed_u32)IDEMIP_TCP_TIMER_OFF, IO(work_a)->ctl.ack_deadline);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(5000u, IO(work_a)->ctl.last_ack_sent,
                                      "RFC 7323 sec 4.3 Last.ACK.sent is not the ACK field of the segment");
 }
@@ -2233,7 +2233,7 @@ void test_a_delayed_acknowledgment_timer_with_nothing_that_waits_sends_nothing(v
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     TEST_ASSERT_FALSE(IO(work_a)->res.delack);
     TEST_ASSERT_EQUAL_HEX16(0u, IO(work_a)->reply.flags);
-    TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_TCP_TIMER_OFF, IO(work_a)->ctl.ack_deadline);
+    TEST_ASSERT_EQUAL_UINT32((embed_u32)IDEMIP_TCP_TIMER_OFF, IO(work_a)->ctl.ack_deadline);
 }
 
 // RFC 9293 sec 3.10.7.4 puts the acknowledgment on each segment of a synchronized connection. A segment
@@ -2247,33 +2247,33 @@ void test_a_send_and_an_ack_carry_the_delayed_acknowledgment(void)
     TcpOut.send(work_a);
     TEST_ASSERT_TRUE(IO(work_a)->res.send_now);
     TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->ctl.ack_segs);
-    TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_TCP_TIMER_OFF, IO(work_a)->ctl.ack_deadline);
+    TEST_ASSERT_EQUAL_UINT32((embed_u32)IDEMIP_TCP_TIMER_OFF, IO(work_a)->ctl.ack_deadline);
     TEST_ASSERT_EQUAL_UINT32(5000u, IO(work_a)->ctl.last_ack_sent);
 
     delack_conn(work_a);
     TcpOut.ack(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->ctl.ack_segs);
-    TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_TCP_TIMER_OFF, IO(work_a)->ctl.ack_deadline);
+    TEST_ASSERT_EQUAL_UINT32((embed_u32)IDEMIP_TCP_TIMER_OFF, IO(work_a)->ctl.ack_deadline);
     TEST_ASSERT_EQUAL_UINT32(5000u, IO(work_a)->ctl.last_ack_sent);
 }
 
 // --- RFC 6675 SACK-based loss recovery -----------------------------------------
 
 // The connection of loss_conn with SACK on and a segment size of 500 for sack_next.
-static void sack_conn(uint8_t *w)
+static void sack_conn(embed_u8 *w)
 {
     loss_conn(w);
-    IO(w)->ctl.flags = (uint16_t)IDEMIP_TCP_CTL_SACK_OK;
+    IO(w)->ctl.flags = (embed_u16)IDEMIP_TCP_CTL_SACK_OK;
     IO(w)->send_args.eff_snd_mss = 500u;
 }
 
 // Range @p at of the scoreboard, and a count that ends at it.
-static void sacked(uint8_t *w, uint8_t at, uint32_t left, uint32_t right)
+static void sacked(embed_u8 *w, embed_u8 at, embed_u32 left, embed_u32 right)
 {
     IO(w)->ctl.sacked_left[at] = left;
     IO(w)->ctl.sacked_right[at] = right;
-    IO(w)->ctl.sacked_count = (uint8_t)(at + 1u);
+    IO(w)->ctl.sacked_count = (embed_u8)(at + 1u);
 }
 
 // RFC 6675 sec 5 step (2): "If DupAcks < DupThresh but IsLost (HighACK + 1) returns true -- indicating
@@ -2303,9 +2303,9 @@ void test_with_sack_three_ranges_above_snd_una_start_loss_recovery_on_the_first_
     TEST_ASSERT_EQUAL_UINT32(500u, IO(work_a)->res.seg_len);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(2499u, IO(work_a)->ctl.high_rxt, "(4.3) HighRxt");
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(2499u, IO(work_a)->ctl.rescue_rxt, "(4.3) RescueRxt");
-    TEST_ASSERT_EQUAL_UINT16((uint16_t)(IDEMIP_TCP_CTL_SACK_OK | IDEMIP_TCP_CTL_RECOVERY | IDEMIP_TCP_CTL_RECOVER_SET |
-                                        IDEMIP_TCP_CTL_RESCUE_SET |
-                                        (IDEMIP_ENABLE_TCP_PRR ? IDEMIP_TCP_CTL_PRR_SEEN : 0u)),
+    TEST_ASSERT_EQUAL_UINT16((embed_u16)(IDEMIP_TCP_CTL_SACK_OK | IDEMIP_TCP_CTL_RECOVERY | IDEMIP_TCP_CTL_RECOVER_SET |
+                                         IDEMIP_TCP_CTL_RESCUE_SET |
+                                         (IDEMIP_ENABLE_TCP_PRR ? IDEMIP_TCP_CTL_PRR_SEEN : 0u)),
                              IO(work_a)->ctl.flags);
 
     sack_conn(work_a);
@@ -2360,7 +2360,7 @@ void test_with_sack_a_new_loss_recovery_waits_until_highack_reaches_recoverypoin
     sacked(work_a, 0u, 2500u, 3000u);
     sacked(work_a, 1u, 3500u, 4000u);
     sacked(work_a, 2u, 4500u, 5000u);
-    IO(work_a)->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_RECOVER_SET;
+    IO(work_a)->ctl.flags |= (embed_u16)IDEMIP_TCP_CTL_RECOVER_SET;
     IO(work_a)->ctl.recover = 2000u;
     IO(work_a)->ctl.dupacks = 0xFFu;
     TcpOut.cc_dupack(work_a);
@@ -2553,7 +2553,7 @@ void test_the_rescue_retransmission_goes_once_and_carries_the_highest_unsacked_o
     sack_conn(work_a);
     IO(work_a)->vars.snd_una = 3000u;
     IO(work_a)->ctl.flags |=
-        (uint16_t)(IDEMIP_TCP_CTL_RECOVERY | IDEMIP_TCP_CTL_RECOVER_SET | IDEMIP_TCP_CTL_RESCUE_SET);
+        (embed_u16)(IDEMIP_TCP_CTL_RECOVERY | IDEMIP_TCP_CTL_RECOVER_SET | IDEMIP_TCP_CTL_RESCUE_SET);
     IO(work_a)->ctl.recover = 9999u;
     IO(work_a)->ctl.rescue_rxt = 2499u;
     IO(work_a)->ctl.high_rxt = 2499u;
@@ -2568,14 +2568,14 @@ void test_the_rescue_retransmission_goes_once_and_carries_the_highest_unsacked_o
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, IO(work_a)->res.seg_len, "a second rescue went in one recovery");
 
     // RescueRxt undefined, and a last hole shorter than SMSS.
-    IO(work_a)->ctl.flags &= (uint16_t)~IDEMIP_TCP_CTL_RESCUE_SET;
+    IO(work_a)->ctl.flags &= (embed_u16)~IDEMIP_TCP_CTL_RESCUE_SET;
     sacked(work_a, 0u, 3000u, 9800u);
     TcpOut.sack_next(work_a);
     TEST_ASSERT_EQUAL_UINT32(9800u, IO(work_a)->res.seg_seq);
     TEST_ASSERT_EQUAL_UINT32(200u, IO(work_a)->res.seg_len);
 
     // Each outstanding octet SACKed: no unSACKed octet is left to rescue.
-    IO(work_a)->ctl.flags &= (uint16_t)~IDEMIP_TCP_CTL_RESCUE_SET;
+    IO(work_a)->ctl.flags &= (embed_u16)~IDEMIP_TCP_CTL_RESCUE_SET;
     sacked(work_a, 0u, 3000u, 10000u);
     TcpOut.sack_next(work_a);
     TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->res.seg_len);
@@ -2722,11 +2722,11 @@ void test_prr_paces_a_cubic_recovery_by_the_octets_that_each_ack_delivers(void)
 // A loss recovery in its course: RecoverFS 8000, 4000 octets delivered, 3800 sent, ssthresh 5000, the
 // highest lost hole that ends at 2500, and an ACK record of SND.UNA 2000 with 4000 octets SACKed.
 #if !IDEMIP_ENABLE_TCP_RACK
-static void prr_recovery(uint8_t *w)
+static void prr_recovery(embed_u8 *w)
 {
     sack_conn(w);
-    IO(w)->ctl.flags |= (uint16_t)(IDEMIP_TCP_CTL_RECOVERY | IDEMIP_TCP_CTL_RECOVER_SET | IDEMIP_TCP_CTL_RESCUE_SET |
-                                   IDEMIP_TCP_CTL_PRR_SEEN);
+    IO(w)->ctl.flags |= (embed_u16)(IDEMIP_TCP_CTL_RECOVERY | IDEMIP_TCP_CTL_RECOVER_SET | IDEMIP_TCP_CTL_RESCUE_SET |
+                                    IDEMIP_TCP_CTL_PRR_SEEN);
     IO(w)->ctl.recover = 9999u;
     IO(w)->ctl.high_rxt = 2499u;
     IO(w)->ctl.rescue_rxt = 2499u;
@@ -2803,7 +2803,7 @@ void test_prr_with_no_recoverfs_forces_one_segment_and_divides_by_nothing(void)
     TEST_IGNORE_MESSAGE("RFC 8985 sec 9.2: RFC 6675 recovery runs without IDEMIP_ENABLE_TCP_RACK");
 #else
     sack_conn(work_a);
-    IO(work_a)->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_PRR_SEEN;
+    IO(work_a)->ctl.flags |= (embed_u16)IDEMIP_TCP_CTL_PRR_SEEN;
     IO(work_a)->ctl.prr_cur_una = 2000u;
     IO(work_a)->ctl.prr_cur_sacked = 9000u;
     sacked(work_a, 0u, 2500u, 3000u);
@@ -2860,11 +2860,11 @@ void test_a_retransmission_timeout_expunges_the_scoreboard(void)
 {
     sack_conn(work_a);
     sacked(work_a, 0u, 2500u, 3000u);
-    IO(work_a)->ctl.flags |= (uint16_t)(IDEMIP_TCP_CTL_RECOVERY | IDEMIP_TCP_CTL_RESCUE_SET);
+    IO(work_a)->ctl.flags |= (embed_u16)(IDEMIP_TCP_CTL_RECOVERY | IDEMIP_TCP_CTL_RESCUE_SET);
     TcpOut.rtx_expire(work_a);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(9999u, IO(work_a)->ctl.recover, "RecoveryPoint is not HighData");
     TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->ctl.sacked_count);
-    TEST_ASSERT_EQUAL_UINT16((uint16_t)(IDEMIP_TCP_CTL_SACK_OK | IDEMIP_TCP_CTL_RECOVER_SET), IO(work_a)->ctl.flags);
+    TEST_ASSERT_EQUAL_UINT16((embed_u16)(IDEMIP_TCP_CTL_SACK_OK | IDEMIP_TCP_CTL_RECOVER_SET), IO(work_a)->ctl.flags);
 }
 
 // RFC 6675 sec 5 step (3) governs Limited Transmit on a connection with SACK "by pipe and cwnd", so send does not
@@ -2873,7 +2873,7 @@ void test_send_leaves_limited_transmit_to_sack_next_on_a_connection_with_sack(vo
 {
     conn(work_a, 1000u, 3000u, 20000u);
     IO(work_a)->ctl.cwnd = 2000u;
-    IO(work_a)->ctl.flags = (uint16_t)IDEMIP_TCP_CTL_SACK_OK;
+    IO(work_a)->ctl.flags = (embed_u16)IDEMIP_TCP_CTL_SACK_OK;
     IO(work_a)->ctl.dupacks = 1u;
     IO(work_a)->send_args.eff_snd_mss = 500u;
     IO(work_a)->send_args.queued = 5000u;
@@ -2886,7 +2886,7 @@ void test_send_leaves_limited_transmit_to_sack_next_on_a_connection_with_sack(vo
 
 // A connection over IPv4 with nothing in flight and room for a probe, after pmtu_init with an initial
 // search_high of 1500. A probe of a packet carries 40 header octets, and a full segment 984 data octets.
-static void pmtu_conn(uint8_t *w)
+static void pmtu_conn(embed_u8 *w)
 {
     conn(w, 1000u, 1000u, 20000u);
     IO(w)->ctl.cwnd = 20000u;
@@ -2899,7 +2899,7 @@ static void pmtu_conn(uint8_t *w)
 }
 
 // pmtu_conn after a black hole brought eff_pmtu down to search_low, so sec 7.1 probes upward.
-static void upward_conn(uint8_t *w)
+static void upward_conn(embed_u8 *w)
 {
     pmtu_conn(w);
     IO(w)->ctl.eff_pmtu = IO(w)->ctl.search_low;
@@ -2907,7 +2907,7 @@ static void upward_conn(uint8_t *w)
 
 // The probe entry runs and chooses no probe. The status and the result start at values that the entry
 // must overwrite, so a value left from an earlier call cannot pass.
-static void no_probe(uint8_t *w, const char *why)
+static void no_probe(embed_u8 *w, const char *why)
 {
     IO(w)->status = IDEMIP_BUSY;
     IO(w)->res.probe = EMBED_TRUE;
@@ -2933,7 +2933,7 @@ void test_pmtu_init_starts_eff_pmtu_at_search_high_and_search_low_at_the_configu
     TEST_ASSERT_EQUAL_UINT16(1500u, IO(work_a)->ctl.eff_pmtu);
     TEST_ASSERT_EQUAL_UINT16(1500u, IO(work_a)->ctl.pmtu_max);
     TEST_ASSERT_EQUAL_UINT16(68u, IO(work_a)->ctl.pmtu_floor);
-    TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_TCP_TIMER_OFF, IO(work_a)->ctl.pmtu_deadline);
+    TEST_ASSERT_EQUAL_UINT32((embed_u32)IDEMIP_TCP_TIMER_OFF, IO(work_a)->ctl.pmtu_deadline);
 
     IO(work_a)->pmtu_args.ip_version = 6u;
     TcpOut.pmtu_init(work_a);
@@ -2970,7 +2970,7 @@ void test_an_acknowledged_full_sized_packet_is_an_implicit_probe_and_convergence
     TcpOut.pmtu_acked(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT16(1400u, IO(work_a)->ctl.search_low);
-    TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_TCP_TIMER_OFF, IO(work_a)->ctl.pmtu_deadline);
+    TEST_ASSERT_EQUAL_UINT32((embed_u32)IDEMIP_TCP_TIMER_OFF, IO(work_a)->ctl.pmtu_deadline);
 
     IO(work_a)->pmtu_args.mtu = 1300u;
     TcpOut.pmtu_acked(work_a);
@@ -2982,13 +2982,13 @@ void test_an_acknowledged_full_sized_packet_is_an_implicit_probe_and_convergence
     IO(work_a)->pmtu_args.mtu = 1500u;
     TcpOut.pmtu_acked(work_a);
     TEST_ASSERT_EQUAL_UINT16(1500u, IO(work_a)->ctl.search_low);
-    TEST_ASSERT_EQUAL_UINT32(5000u + (uint32_t)IDEMIP_TCP_PLPMTU_RAISE_MS, IO(work_a)->ctl.pmtu_deadline);
+    TEST_ASSERT_EQUAL_UINT32(5000u + (embed_u32)IDEMIP_TCP_PLPMTU_RAISE_MS, IO(work_a)->ctl.pmtu_deadline);
 
     IO(work_a)->timer_args.now_ms = 605000u;
     TcpOut.pmtu_expire(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT16(1500u, IO(work_a)->ctl.search_high);
-    TEST_ASSERT_EQUAL_UINT32_MESSAGE(605000u + (uint32_t)IDEMIP_TCP_PLPMTU_RAISE_MS, IO(work_a)->ctl.pmtu_deadline,
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(605000u + (embed_u32)IDEMIP_TCP_PLPMTU_RAISE_MS, IO(work_a)->ctl.pmtu_deadline,
                                      "a range still converged did not set the timer again");
 }
 
@@ -3015,7 +3015,7 @@ void test_a_probe_goes_only_when_each_rfc_4821_precondition_holds(void)
     no_probe(work_a, "\"It has no outstanding probes\"");
 
     upward_conn(work_a);
-    IO(work_a)->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_RECOVERY;
+    IO(work_a)->ctl.flags |= (embed_u16)IDEMIP_TCP_CTL_RECOVERY;
     no_probe(work_a, "a probe went during loss recovery");
     upward_conn(work_a);
     IO(work_a)->ctl.dupacks = 1u;
@@ -3059,7 +3059,7 @@ void test_a_probe_goes_only_when_each_rfc_4821_precondition_holds(void)
 }
 
 // Ten packets for each loss: the 10% of sec 7.8.
-#define VERIFY_PACKETS (10u * (uint32_t)IDEMIP_TCP_PLPMTU_VERIFY_LOSSES)
+#define VERIFY_PACKETS (10u * (embed_u32)IDEMIP_TCP_PLPMTU_VERIFY_LOSSES)
 
 // sec 7.6.1: "Set search_low to the probe size. If the probe size is larger than the eff_pmtu, raise
 // eff_pmtu to the probe size." The next probe halves the range that is left.
@@ -3080,7 +3080,7 @@ void test_an_acknowledged_probe_raises_search_low_and_eff_pmtu(void)
     TcpOut.pmtu_acked(work_a);
     TEST_ASSERT_TRUE_MESSAGE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_PROBE) != 0u, "a probe in part acknowledged");
 
-    const uint32_t cwnd = IO(work_a)->ctl.cwnd;
+    const embed_u32 cwnd = IO(work_a)->ctl.cwnd;
     IO(work_a)->vars.snd_una = 2222u;
     TcpOut.pmtu_acked(work_a);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(cwnd, IO(work_a)->ctl.cwnd, "a larger MTU raises no window in octets");
@@ -3106,7 +3106,7 @@ void test_an_acknowledged_probe_raises_search_low_and_eff_pmtu(void)
 }
 
 // A probe of 1262 octets that the peer acknowledged.
-static void raised_conn(uint8_t *w)
+static void raised_conn(embed_u8 *w)
 {
     upward_conn(w);
     TcpOut.pmtu_probe(w);
@@ -3118,7 +3118,7 @@ static void raised_conn(uint8_t *w)
 }
 
 // One timeout of a segment that went out one time.
-static void times_out(uint8_t *w)
+static void times_out(embed_u8 *w)
 {
     IO(w)->ctl.nrtx = 0u;
     IO(w)->ctl.rto = 1000u;
@@ -3146,7 +3146,7 @@ void test_losses_after_a_larger_mtu_bring_the_one_before_back(void)
     TEST_ASSERT_EQUAL_UINT16(1024u, IO(work_a)->ctl.eff_pmtu);
     TEST_ASSERT_EQUAL_UINT16(1024u, IO(work_a)->ctl.search_low);
     TEST_ASSERT_EQUAL_UINT16(1261u, IO(work_a)->ctl.search_high);
-    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->ctl.pmtu_deadline != (uint32_t)IDEMIP_TCP_TIMER_OFF,
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->ctl.pmtu_deadline != (embed_u32)IDEMIP_TCP_TIMER_OFF,
                              "the next probe waits as it does after a failure");
 
     // A size that is verified stays with the same losses.
@@ -3200,7 +3200,7 @@ void test_a_probe_lost_alone_lowers_search_high_and_holds_the_next_probe_back(vo
     TEST_ASSERT_EQUAL_UINT16(1261u, IO(work_a)->ctl.search_high);
     TEST_ASSERT_EQUAL_UINT16(1024u, IO(work_a)->ctl.eff_pmtu);
     TEST_ASSERT_EQUAL_UINT16(0u,
-                             (uint16_t)(IO(work_a)->ctl.flags & (IDEMIP_TCP_CTL_PROBE | IDEMIP_TCP_CTL_PROBE_AGAIN)));
+                             (embed_u16)(IO(work_a)->ctl.flags & (IDEMIP_TCP_CTL_PROBE | IDEMIP_TCP_CTL_PROBE_AGAIN)));
     TEST_ASSERT_EQUAL_UINT32(5000u + (100u * ((CC_CUT(4222u) + 1500u) / 500u)), IO(work_a)->ctl.pmtu_deadline);
 }
 
@@ -3213,7 +3213,7 @@ void test_a_probe_lost_to_a_timeout_waits_five_times_as_long(void)
     TcpOut.pmtu_probe(work_a);
     TcpOut.rtx_expire(work_a);
     TEST_ASSERT_EQUAL_UINT16(1261u, IO(work_a)->ctl.search_high);
-    TEST_ASSERT_EQUAL_UINT32(5000u + (5u * (uint32_t)IDEMIP_TCP_RTO_INIT_MS), IO(work_a)->ctl.pmtu_deadline);
+    TEST_ASSERT_EQUAL_UINT32(5000u + (5u * (embed_u32)IDEMIP_TCP_RTO_INIT_MS), IO(work_a)->ctl.pmtu_deadline);
 
     upward_conn(work_a);
     TcpOut.pmtu_probe(work_a);
@@ -3232,7 +3232,7 @@ void test_a_loss_below_the_probe_is_inconclusive_and_the_same_probe_goes_again(v
     IO(work_a)->ctl.probe_seq = 3000u;
     TcpOut.rtx_expire(work_a);
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_TCP_CTL_PROBE_AGAIN,
-                             (uint16_t)(IO(work_a)->ctl.flags & (IDEMIP_TCP_CTL_PROBE | IDEMIP_TCP_CTL_PROBE_AGAIN)));
+                             (embed_u16)(IO(work_a)->ctl.flags & (IDEMIP_TCP_CTL_PROBE | IDEMIP_TCP_CTL_PROBE_AGAIN)));
     TEST_ASSERT_EQUAL_UINT16(1500u, IO(work_a)->ctl.search_high);
 
     IO(work_a)->ctl.nrtx = 0u;
@@ -3244,12 +3244,12 @@ void test_a_loss_below_the_probe_is_inconclusive_and_the_same_probe_goes_again(v
     TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_PROBE_AGAIN) == 0u);
 
     upward_conn(work_a);
-    IO(work_a)->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_PROBE_AGAIN;
+    IO(work_a)->ctl.flags |= (embed_u16)IDEMIP_TCP_CTL_PROBE_AGAIN;
     IO(work_a)->ctl.probe_size = 1600u;
     TcpOut.pmtu_probe(work_a);
     TEST_ASSERT_EQUAL_UINT16_MESSAGE(1262u, IO(work_a)->ctl.probe_size, "a size outside the range went again");
-    IO(work_a)->ctl.flags &= (uint16_t)~IDEMIP_TCP_CTL_PROBE;
-    IO(work_a)->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_PROBE_AGAIN;
+    IO(work_a)->ctl.flags &= (embed_u16)~IDEMIP_TCP_CTL_PROBE;
+    IO(work_a)->ctl.flags |= (embed_u16)IDEMIP_TCP_CTL_PROBE_AGAIN;
     IO(work_a)->ctl.probe_size = 1024u;
     TcpOut.pmtu_probe(work_a);
     TEST_ASSERT_EQUAL_UINT16_MESSAGE(1262u, IO(work_a)->ctl.probe_size, "a size at search_low went again");
@@ -3273,7 +3273,7 @@ void test_a_failed_probe_below_eff_pmtu_brings_eff_pmtu_down_and_convergence_set
     TcpOut.rtx_expire(work_a);
     TEST_ASSERT_EQUAL_UINT16(1250u, IO(work_a)->ctl.eff_pmtu);
     TEST_ASSERT_EQUAL_UINT16(1261u, IO(work_a)->ctl.search_high);
-    TEST_ASSERT_EQUAL_UINT32(5000u + (uint32_t)IDEMIP_TCP_PLPMTU_RAISE_MS, IO(work_a)->ctl.pmtu_deadline);
+    TEST_ASSERT_EQUAL_UINT32(5000u + (embed_u32)IDEMIP_TCP_PLPMTU_RAISE_MS, IO(work_a)->ctl.pmtu_deadline);
 }
 
 // sec 7.7 at R1: "If eff_pmtu is larger than search_low, set eff_pmtu to search_low. Otherwise, set both
@@ -3291,7 +3291,7 @@ void test_a_black_hole_at_r1_drops_eff_pmtu_then_halves_it_on_each_later_timeout
     pmtu_conn(work_a);
     IO(work_a)->ctl.rto = 1000u;
     IO(work_a)->ctl.pmtu_deadline = 9000u;
-    for (uint8_t n = 1u; n < (uint8_t)IDEMIP_TCP_R1; n++)
+    for (embed_u8 n = 1u; n < (embed_u8)IDEMIP_TCP_R1; n++)
     {
         TcpOut.rtx_expire(work_a);
         TEST_ASSERT_EQUAL_UINT16(1500u, IO(work_a)->ctl.eff_pmtu);
@@ -3300,9 +3300,9 @@ void test_a_black_hole_at_r1_drops_eff_pmtu_then_halves_it_on_each_later_timeout
     TEST_ASSERT_TRUE(IO(work_a)->res.r1);
     TEST_ASSERT_EQUAL_UINT16(1024u, IO(work_a)->ctl.eff_pmtu);
     TEST_ASSERT_EQUAL_UINT16(1024u, IO(work_a)->ctl.search_low);
-    TEST_ASSERT_EQUAL_UINT32_MESSAGE((uint32_t)IDEMIP_TCP_TIMER_OFF, IO(work_a)->ctl.pmtu_deadline,
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE((embed_u32)IDEMIP_TCP_TIMER_OFF, IO(work_a)->ctl.pmtu_deadline,
                                      "a black hole left a timer that holds probing back");
-    const uint16_t halves[4] = {512u, 256u, 128u, 68u};
+    const embed_u16 halves[4] = {512u, 256u, 128u, 68u};
     for (int i = 0; i < 4; i++)
     {
         TcpOut.rtx_expire(work_a);
@@ -3313,7 +3313,7 @@ void test_a_black_hole_at_r1_drops_eff_pmtu_then_halves_it_on_each_later_timeout
     pmtu_conn(work_a);
     IO(work_a)->ctl.search_low = 1300u;
     IO(work_a)->ctl.eff_pmtu = 1300u;
-    IO(work_a)->ctl.nrtx = (uint8_t)(IDEMIP_TCP_R1 - 1u);
+    IO(work_a)->ctl.nrtx = (embed_u8)(IDEMIP_TCP_R1 - 1u);
     TcpOut.rtx_expire(work_a);
     TEST_ASSERT_EQUAL_UINT16(1024u, IO(work_a)->ctl.search_low);
     TEST_ASSERT_EQUAL_UINT16(1024u, IO(work_a)->ctl.eff_pmtu);
@@ -3322,7 +3322,7 @@ void test_a_black_hole_at_r1_drops_eff_pmtu_then_halves_it_on_each_later_timeout
     pmtu_conn(work_a);
     IO(work_a)->ctl.search_low = 300u;
     IO(work_a)->ctl.eff_pmtu = 300u;
-    IO(work_a)->ctl.nrtx = (uint8_t)(IDEMIP_TCP_R1 - 1u);
+    IO(work_a)->ctl.nrtx = (embed_u8)(IDEMIP_TCP_R1 - 1u);
     TcpOut.rtx_expire(work_a);
     TEST_ASSERT_EQUAL_UINT16(1024u, IO(work_a)->ctl.search_low);
     TEST_ASSERT_EQUAL_UINT16(1024u, IO(work_a)->ctl.eff_pmtu);
@@ -3352,7 +3352,7 @@ void test_a_packet_too_big_bounds_the_path_and_ends_a_probe_it_matches(void)
     TcpOut.pmtu_ptb(work_a);
     TEST_ASSERT_EQUAL_UINT16(1000u, IO(work_a)->ctl.eff_pmtu);
     TEST_ASSERT_EQUAL_UINT16(1000u, IO(work_a)->ctl.search_low);
-    TEST_ASSERT_EQUAL_UINT32(5000u + (uint32_t)IDEMIP_TCP_PLPMTU_RAISE_MS, IO(work_a)->ctl.pmtu_deadline);
+    TEST_ASSERT_EQUAL_UINT32(5000u + (embed_u32)IDEMIP_TCP_PLPMTU_RAISE_MS, IO(work_a)->ctl.pmtu_deadline);
 
     IO(work_a)->pmtu_args.mtu = 10u;
     TcpOut.pmtu_ptb(work_a);
@@ -3390,7 +3390,7 @@ void test_pmtu_expire_before_convergence_only_ends_the_wait(void)
     IO(work_a)->ctl.pmtu_deadline = 6000u;
     IO(work_a)->ctl.search_high = 1400u;
     TcpOut.pmtu_expire(work_a);
-    TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_TCP_TIMER_OFF, IO(work_a)->ctl.pmtu_deadline);
+    TEST_ASSERT_EQUAL_UINT32((embed_u32)IDEMIP_TCP_TIMER_OFF, IO(work_a)->ctl.pmtu_deadline);
     TEST_ASSERT_EQUAL_UINT16(1400u, IO(work_a)->ctl.search_high);
 }
 
@@ -3413,10 +3413,10 @@ void test_the_pmtu_entries_refuse_a_connection_without_plpmtud(void)
 
 // A build of @p flags and @p len octets at @p seq on a connection with SND.NXT 1000, an open send
 // window and the control flags @p ctl.
-static void ecn_build(uint8_t *w, uint32_t seq, uint8_t flags, uint16_t len, uint16_t ctl)
+static void ecn_build(embed_u8 *w, embed_u32 seq, embed_u8 flags, embed_u16 len, embed_u16 ctl)
 {
-    static const uint8_t data[8] = {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u};
-    aim_build(w, seq, 5000u, flags, len, (len != 0u) ? data : NULL);
+    static const embed_u8 data[8] = {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u};
+    aim_build(w, seq, 5000u, flags, len, (len != 0u) ? data : EMBED_NULL);
     IO(w)->vars = (IdemIpTcpVars){0};
     IO(w)->vars.snd_una = 900u;
     IO(w)->vars.snd_nxt = 1000u;
@@ -3429,40 +3429,40 @@ static void ecn_build(uint8_t *w, uint32_t seq, uint8_t flags, uint16_t len, uin
 // entry sets ECE and CWR itself, so a mark from the caller does not go out.
 void test_a_syn_carries_the_ecn_setup_marks_and_no_ect(void)
 {
-    ecn_build(work_a, 999u, (uint8_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ECE), 0u, (uint16_t)IDEMIP_TCP_CTL_ECN_SETUP);
+    ecn_build(work_a, 999u, (embed_u8)(IDEMIP_TCP_SYN | IDEMIP_TCP_ECE), 0u, (embed_u16)IDEMIP_TCP_CTL_ECN_SETUP);
     TcpOut.ecn(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     // RFC 9768 sec 3.1.1 has the SYN set AE too.
     TEST_ASSERT_EQUAL_HEX16(IDEMIP_TCP_SYN | IDEMIP_TCP_ECE | IDEMIP_TCP_CWR |
                                 (IDEMIP_ENABLE_TCP_ACCECN ? IDEMIP_TCP_AE : 0u),
                             IO(work_a)->build_args.flags);
-    TEST_ASSERT_EQUAL_HEX8((uint8_t)IDEMIP_ECN_NOT_ECT, IO(work_a)->res.ecn);
+    TEST_ASSERT_EQUAL_HEX8((embed_u8)IDEMIP_ECN_NOT_ECT, IO(work_a)->res.ecn);
 
-    ecn_build(work_a, 999u, (uint8_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ECE), 0u, 0u);
+    ecn_build(work_a, 999u, (embed_u8)(IDEMIP_TCP_SYN | IDEMIP_TCP_ECE), 0u, 0u);
     TcpOut.ecn(work_a);
-    TEST_ASSERT_EQUAL_HEX8_MESSAGE((uint8_t)IDEMIP_TCP_SYN, IO(work_a)->build_args.flags,
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE((embed_u8)IDEMIP_TCP_SYN, IO(work_a)->build_args.flags,
                                    "a SYN of a connection without ECN carried a mark");
 
-    ecn_build(work_a, 999u, (uint8_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK), 0u, (uint16_t)IDEMIP_TCP_CTL_ECN_OK);
+    ecn_build(work_a, 999u, (embed_u8)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK), 0u, (embed_u16)IDEMIP_TCP_CTL_ECN_OK);
     TcpOut.ecn(work_a);
-    TEST_ASSERT_EQUAL_HEX8((uint8_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK | IDEMIP_TCP_ECE), IO(work_a)->build_args.flags);
-    TEST_ASSERT_EQUAL_HEX8((uint8_t)IDEMIP_ECN_NOT_ECT, IO(work_a)->res.ecn);
+    TEST_ASSERT_EQUAL_HEX8((embed_u8)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK | IDEMIP_TCP_ECE), IO(work_a)->build_args.flags);
+    TEST_ASSERT_EQUAL_HEX8((embed_u8)IDEMIP_ECN_NOT_ECT, IO(work_a)->res.ecn);
 
-    ecn_build(work_a, 999u, (uint8_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK | IDEMIP_TCP_CWR), 0u,
-              (uint16_t)IDEMIP_TCP_CTL_ECN_SETUP);
+    ecn_build(work_a, 999u, (embed_u8)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK | IDEMIP_TCP_CWR), 0u,
+              (embed_u16)IDEMIP_TCP_CTL_ECN_SETUP);
     TcpOut.ecn(work_a);
-    TEST_ASSERT_EQUAL_HEX8_MESSAGE((uint8_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK), IO(work_a)->build_args.flags,
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE((embed_u8)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK), IO(work_a)->build_args.flags,
                                    "a SYN-ACK went out as the ECN-setup form without an ECN-setup SYN");
 }
 
 // A reset takes neither mark and no ECT, whatever the connection owes.
 void test_a_reset_carries_no_ecn_mark(void)
 {
-    ecn_build(work_a, 1000u, (uint8_t)(IDEMIP_TCP_RST | IDEMIP_TCP_ACK | IDEMIP_TCP_ECE), 0u,
-              (uint16_t)(IDEMIP_TCP_CTL_ECN_OK | IDEMIP_TCP_CTL_ECE_OWED));
+    ecn_build(work_a, 1000u, (embed_u8)(IDEMIP_TCP_RST | IDEMIP_TCP_ACK | IDEMIP_TCP_ECE), 0u,
+              (embed_u16)(IDEMIP_TCP_CTL_ECN_OK | IDEMIP_TCP_CTL_ECE_OWED));
     TcpOut.ecn(work_a);
-    TEST_ASSERT_EQUAL_HEX8((uint8_t)(IDEMIP_TCP_RST | IDEMIP_TCP_ACK), IO(work_a)->build_args.flags);
-    TEST_ASSERT_EQUAL_HEX8((uint8_t)IDEMIP_ECN_NOT_ECT, IO(work_a)->res.ecn);
+    TEST_ASSERT_EQUAL_HEX8((embed_u8)(IDEMIP_TCP_RST | IDEMIP_TCP_ACK), IO(work_a)->build_args.flags);
+    TEST_ASSERT_EQUAL_HEX8((embed_u8)IDEMIP_ECN_NOT_ECT, IO(work_a)->res.ecn);
 }
 
 // RFC 3168 sec 6.1.4: "pure acknowledgement packets ... MUST be sent with the not-ECT codepoint." Sec
@@ -3470,19 +3470,19 @@ void test_a_reset_carries_no_ecn_mark(void)
 // receives a CWR packet". A segment without ACK carries no echo.
 void test_a_pure_acknowledgment_carries_the_echo_and_no_ect(void)
 {
-    const uint16_t owed = (uint16_t)(IDEMIP_TCP_CTL_ECN_OK | IDEMIP_TCP_CTL_ECE_OWED);
-    ecn_build(work_a, 1000u, (uint8_t)IDEMIP_TCP_ACK, 0u, owed);
+    const embed_u16 owed = (embed_u16)(IDEMIP_TCP_CTL_ECN_OK | IDEMIP_TCP_CTL_ECE_OWED);
+    ecn_build(work_a, 1000u, (embed_u8)IDEMIP_TCP_ACK, 0u, owed);
     TcpOut.ecn(work_a);
-    TEST_ASSERT_EQUAL_HEX8((uint8_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_ECE), IO(work_a)->build_args.flags);
-    TEST_ASSERT_EQUAL_HEX8((uint8_t)IDEMIP_ECN_NOT_ECT, IO(work_a)->res.ecn);
+    TEST_ASSERT_EQUAL_HEX8((embed_u8)(IDEMIP_TCP_ACK | IDEMIP_TCP_ECE), IO(work_a)->build_args.flags);
+    TEST_ASSERT_EQUAL_HEX8((embed_u8)IDEMIP_ECN_NOT_ECT, IO(work_a)->res.ecn);
 
-    ecn_build(work_a, 1000u, (uint8_t)IDEMIP_TCP_ACK, 0u, (uint16_t)IDEMIP_TCP_CTL_ECN_OK);
+    ecn_build(work_a, 1000u, (embed_u8)IDEMIP_TCP_ACK, 0u, (embed_u16)IDEMIP_TCP_CTL_ECN_OK);
     TcpOut.ecn(work_a);
-    TEST_ASSERT_EQUAL_HEX8((uint8_t)IDEMIP_TCP_ACK, IO(work_a)->build_args.flags);
+    TEST_ASSERT_EQUAL_HEX8((embed_u8)IDEMIP_TCP_ACK, IO(work_a)->build_args.flags);
 
-    ecn_build(work_a, 1000u, (uint8_t)IDEMIP_TCP_FIN, 0u, owed);
+    ecn_build(work_a, 1000u, (embed_u8)IDEMIP_TCP_FIN, 0u, owed);
     TcpOut.ecn(work_a);
-    TEST_ASSERT_EQUAL_HEX8((uint8_t)IDEMIP_TCP_FIN, IO(work_a)->build_args.flags);
+    TEST_ASSERT_EQUAL_HEX8((embed_u8)IDEMIP_TCP_FIN, IO(work_a)->build_args.flags);
 }
 
 // RFC 3168 sec 6.1.2: "new data packets are transmitted with an ECT codepoint set", and "ECT(0) SHOULD
@@ -3495,17 +3495,17 @@ void test_a_pure_acknowledgment_carries_the_echo_and_no_ect(void)
 // ECT(0) SHOULD be used."
 void test_new_data_carries_ect0_and_the_first_carries_the_owed_cwr(void)
 {
-    ecn_build(work_a, 1000u, (uint8_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_PSH), 8u,
-              (uint16_t)(IDEMIP_TCP_CTL_ECN_OK | IDEMIP_TCP_CTL_CWR_OWED));
+    ecn_build(work_a, 1000u, (embed_u8)(IDEMIP_TCP_ACK | IDEMIP_TCP_PSH), 8u,
+              (embed_u16)(IDEMIP_TCP_CTL_ECN_OK | IDEMIP_TCP_CTL_CWR_OWED));
     TcpOut.ecn(work_a);
-    TEST_ASSERT_EQUAL_HEX8((uint8_t)IDEMIP_ECN_ECT0, IO(work_a)->res.ecn);
-    TEST_ASSERT_EQUAL_HEX8((uint8_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_PSH | IDEMIP_TCP_CWR), IO(work_a)->build_args.flags);
+    TEST_ASSERT_EQUAL_HEX8((embed_u8)IDEMIP_ECN_ECT0, IO(work_a)->res.ecn);
+    TEST_ASSERT_EQUAL_HEX8((embed_u8)(IDEMIP_TCP_ACK | IDEMIP_TCP_PSH | IDEMIP_TCP_CWR), IO(work_a)->build_args.flags);
     TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_CWR_OWED) == 0u);
 
-    IO(work_a)->build_args.flags = (uint8_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_PSH);
+    IO(work_a)->build_args.flags = (embed_u8)(IDEMIP_TCP_ACK | IDEMIP_TCP_PSH);
     TcpOut.ecn(work_a);
-    TEST_ASSERT_EQUAL_HEX8((uint8_t)IDEMIP_ECN_ECT0, IO(work_a)->res.ecn);
-    TEST_ASSERT_EQUAL_HEX8_MESSAGE((uint8_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_PSH), IO(work_a)->build_args.flags,
+    TEST_ASSERT_EQUAL_HEX8((embed_u8)IDEMIP_ECN_ECT0, IO(work_a)->res.ecn);
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE((embed_u8)(IDEMIP_TCP_ACK | IDEMIP_TCP_PSH), IO(work_a)->build_args.flags,
                                    "CWR went on a second packet after one reduction");
 }
 
@@ -3519,25 +3519,25 @@ void test_new_data_carries_ect0_and_the_first_carries_the_owed_cwr(void)
 // RFC 3168 sec 6.1.5: "a legitimate TCP data sender MUST NOT set an ECT codepoint on retransmitted data packets,"
 void test_a_retransmission_and_a_window_probe_carry_no_ect_and_no_cwr(void)
 {
-    const uint16_t owed = (uint16_t)(IDEMIP_TCP_CTL_ECN_OK | IDEMIP_TCP_CTL_CWR_OWED);
-    ecn_build(work_a, 900u, (uint8_t)IDEMIP_TCP_ACK, 8u, owed);
+    const embed_u16 owed = (embed_u16)(IDEMIP_TCP_CTL_ECN_OK | IDEMIP_TCP_CTL_CWR_OWED);
+    ecn_build(work_a, 900u, (embed_u8)IDEMIP_TCP_ACK, 8u, owed);
     TcpOut.ecn(work_a);
-    TEST_ASSERT_EQUAL_HEX8((uint8_t)IDEMIP_ECN_NOT_ECT, IO(work_a)->res.ecn);
-    TEST_ASSERT_EQUAL_HEX8((uint8_t)IDEMIP_TCP_ACK, IO(work_a)->build_args.flags);
+    TEST_ASSERT_EQUAL_HEX8((embed_u8)IDEMIP_ECN_NOT_ECT, IO(work_a)->res.ecn);
+    TEST_ASSERT_EQUAL_HEX8((embed_u8)IDEMIP_TCP_ACK, IO(work_a)->build_args.flags);
     TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_CWR_OWED) != 0u);
 
-    ecn_build(work_a, 1000u, (uint8_t)IDEMIP_TCP_ACK, 1u, owed);
+    ecn_build(work_a, 1000u, (embed_u8)IDEMIP_TCP_ACK, 1u, owed);
     IO(work_a)->vars.snd_wnd = 0u;
     TcpOut.ecn(work_a);
-    TEST_ASSERT_EQUAL_HEX8((uint8_t)IDEMIP_ECN_NOT_ECT, IO(work_a)->res.ecn);
-    TEST_ASSERT_EQUAL_HEX8((uint8_t)IDEMIP_TCP_ACK, IO(work_a)->build_args.flags);
+    TEST_ASSERT_EQUAL_HEX8((embed_u8)IDEMIP_ECN_NOT_ECT, IO(work_a)->res.ecn);
+    TEST_ASSERT_EQUAL_HEX8((embed_u8)IDEMIP_TCP_ACK, IO(work_a)->build_args.flags);
     TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_CWR_OWED) != 0u);
 
     // New data in an open window has both.
-    ecn_build(work_a, 1000u, (uint8_t)IDEMIP_TCP_ACK, 8u, owed);
+    ecn_build(work_a, 1000u, (embed_u8)IDEMIP_TCP_ACK, 8u, owed);
     TcpOut.ecn(work_a);
-    TEST_ASSERT_EQUAL_HEX8((uint8_t)IDEMIP_ECN_ECT0, IO(work_a)->res.ecn);
-    TEST_ASSERT_EQUAL_HEX8((uint8_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_CWR), IO(work_a)->build_args.flags);
+    TEST_ASSERT_EQUAL_HEX8((embed_u8)IDEMIP_ECN_ECT0, IO(work_a)->res.ecn);
+    TEST_ASSERT_EQUAL_HEX8((embed_u8)(IDEMIP_TCP_ACK | IDEMIP_TCP_CWR), IO(work_a)->build_args.flags);
 }
 
 // Sec 6.1.1: a host that "has received at least one non-ECN-setup SYN or non-ECN-setup SYN-ACK packet
@@ -3547,17 +3547,17 @@ void test_a_retransmission_and_a_window_probe_carry_no_ect_and_no_cwr(void)
 // ECN-setup SYN-ACK packet,"
 void test_new_data_of_a_connection_without_ecn_carries_no_ect(void)
 {
-    ecn_build(work_a, 1000u, (uint8_t)IDEMIP_TCP_ACK, 8u, 0u);
+    ecn_build(work_a, 1000u, (embed_u8)IDEMIP_TCP_ACK, 8u, 0u);
     TcpOut.ecn(work_a);
-    TEST_ASSERT_EQUAL_HEX8((uint8_t)IDEMIP_ECN_NOT_ECT, IO(work_a)->res.ecn);
-    TEST_ASSERT_EQUAL_HEX8((uint8_t)IDEMIP_TCP_ACK, IO(work_a)->build_args.flags);
+    TEST_ASSERT_EQUAL_HEX8((embed_u8)IDEMIP_ECN_NOT_ECT, IO(work_a)->res.ecn);
+    TEST_ASSERT_EQUAL_HEX8((embed_u8)IDEMIP_TCP_ACK, IO(work_a)->build_args.flags);
 }
 
 // The connection of loss_conn with ECN in use.
-static void ecn_conn(uint8_t *w)
+static void ecn_conn(embed_u8 *w)
 {
     loss_conn(w);
-    IO(w)->ctl.flags = (uint16_t)IDEMIP_TCP_CTL_ECN_OK;
+    IO(w)->ctl.flags = (embed_u16)IDEMIP_TCP_CTL_ECN_OK;
 }
 
 // RFC 3168 sec 6.1.2: "the TCP source halves the congestion window "cwnd" and reduces the slow start
@@ -3601,7 +3601,7 @@ void test_an_ecn_echo_still_cuts_past_half_of_the_sequence_space(void)
     IO(work_a)->vars.snd_una = 10000u;
     TcpOut.cc_recover(work_a);
     TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_ECN_RECOVER_SET) != 0u);
-    for (uint32_t step = 0u; step < 5u; step++)
+    for (embed_u32 step = 0u; step < 5u; step++)
     {
         IO(work_a)->vars.snd_una += 0x20000000u;
         IO(work_a)->vars.snd_nxt = IO(work_a)->vars.snd_una + 8000u;
@@ -3637,19 +3637,19 @@ void test_an_ecn_echo_never_raises_cwnd_and_keeps_ssthresh_at_two_segments(void)
 void test_an_ecn_echo_inside_a_window_that_a_loss_cut_changes_nothing(void)
 {
     ecn_conn(work_a);
-    IO(work_a)->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_RECOVERY;
+    IO(work_a)->ctl.flags |= (embed_u16)IDEMIP_TCP_CTL_RECOVERY;
     TcpOut.cc_ecn(work_a);
     TEST_ASSERT_EQUAL_UINT32(10000u, IO(work_a)->ctl.cwnd);
     TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_CWR_OWED) == 0u);
 
     ecn_conn(work_a);
-    IO(work_a)->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_RECOVER_SET;
+    IO(work_a)->ctl.flags |= (embed_u16)IDEMIP_TCP_CTL_RECOVER_SET;
     IO(work_a)->ctl.recover = 2999u;
     TcpOut.cc_ecn(work_a);
     TEST_ASSERT_EQUAL_UINT32(10000u, IO(work_a)->ctl.cwnd);
 
     ecn_conn(work_a);
-    IO(work_a)->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_RECOVER_SET;
+    IO(work_a)->ctl.flags |= (embed_u16)IDEMIP_TCP_CTL_RECOVER_SET;
     IO(work_a)->ctl.recover = 1998u;
     TcpOut.cc_ecn(work_a);
     TEST_ASSERT_EQUAL_UINT32(CC_CUT(8000u), IO(work_a)->ctl.cwnd);
@@ -3672,8 +3672,8 @@ void test_an_ecn_echo_at_a_window_of_one_segment_resets_the_retransmission_timer
     IO(work_a)->ctl.rto = 0u;
     IO(work_a)->timer_args.now_ms = 1000u;
     TcpOut.cc_ecn(work_a);
-    TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_TCP_RTO_INIT_MS, IO(work_a)->ctl.rto);
-    TEST_ASSERT_EQUAL_UINT32(1000u + (uint32_t)IDEMIP_TCP_RTO_INIT_MS, IO(work_a)->ctl.rtx_deadline);
+    TEST_ASSERT_EQUAL_UINT32((embed_u32)IDEMIP_TCP_RTO_INIT_MS, IO(work_a)->ctl.rto);
+    TEST_ASSERT_EQUAL_UINT32(1000u + (embed_u32)IDEMIP_TCP_RTO_INIT_MS, IO(work_a)->ctl.rtx_deadline);
 }
 
 // A connection without ECN takes no echo, and a zero segment size has no window to cut.
@@ -3718,7 +3718,7 @@ void test_a_timeout_and_a_fast_retransmit_owe_cwr_on_an_ecn_connection(void)
     // With RACK, rack_ack starts the fast retransmit of a connection with SACK, and its suite checks
     // the CWR that it owes.
     sack_conn(work_a);
-    IO(work_a)->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_ECN_OK;
+    IO(work_a)->ctl.flags |= (embed_u16)IDEMIP_TCP_CTL_ECN_OK;
     sacked(work_a, 0u, 2500u, 3000u);
     sacked(work_a, 1u, 3500u, 4000u);
     sacked(work_a, 2u, 4500u, 5000u);
@@ -3732,25 +3732,25 @@ void test_a_timeout_and_a_fast_retransmit_owe_cwr_on_an_ecn_connection(void)
 // acknowledgment and the keep-alive probe each set ECE.
 void test_every_acknowledgment_of_the_timers_carries_the_owed_echo(void)
 {
-    const uint16_t owed = (uint16_t)(IDEMIP_TCP_CTL_ECN_OK | IDEMIP_TCP_CTL_ECE_OWED);
+    const embed_u16 owed = (embed_u16)(IDEMIP_TCP_CTL_ECN_OK | IDEMIP_TCP_CTL_ECE_OWED);
     conn(work_a, 100u, 140u, 4096u);
     IO(work_a)->vars.rcv_nxt = 500u;
     IO(work_a)->ctl.flags = owed;
     TcpOut.ack(work_a);
-    TEST_ASSERT_EQUAL_HEX16((uint16_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_ECE), IO(work_a)->reply.flags);
+    TEST_ASSERT_EQUAL_HEX16((embed_u16)(IDEMIP_TCP_ACK | IDEMIP_TCP_ECE), IO(work_a)->reply.flags);
 
     delack_conn(work_a);
     IO(work_a)->ctl.flags = owed;
     TcpOut.delack_expire(work_a);
     TEST_ASSERT_TRUE(IO(work_a)->res.delack);
-    TEST_ASSERT_EQUAL_HEX16((uint16_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_ECE), IO(work_a)->reply.flags);
+    TEST_ASSERT_EQUAL_HEX16((embed_u16)(IDEMIP_TCP_ACK | IDEMIP_TCP_ECE), IO(work_a)->reply.flags);
 
     idle_conn(work_a, 9u);
     IO(work_a)->ctl.flags = owed;
     IO(work_a)->timer_args.now_ms = 7201000u;
     TcpOut.keep_expire(work_a);
     TEST_ASSERT_TRUE(IO(work_a)->res.keep_probe);
-    TEST_ASSERT_EQUAL_HEX16((uint16_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_ECE), IO(work_a)->reply.flags);
+    TEST_ASSERT_EQUAL_HEX16((embed_u16)(IDEMIP_TCP_ACK | IDEMIP_TCP_ECE), IO(work_a)->reply.flags);
 }
 
 // A build without IDEMIP_ENABLE_TCP_EFF_MSS refuses every mss and reports zero for both values.
@@ -3789,10 +3789,10 @@ void test_mss_is_the_smaller_of_send_mss_plus_twenty_and_mms_s_less_twenty(void)
 void test_mss_takes_the_must15_default_when_the_syn_carried_no_mss_option(void)
 {
     TEST_ASSERT_EQUAL_INT(MSS_STATUS, run_mss((TcpOutMssArgs){.mms_s = 1480u, .emtu_r = 1500u, .ip_version = 4u}));
-    TEST_ASSERT_EQUAL_UINT16(MSS_VALUE((uint16_t)IDEMIP_IPV4_DEFAULT_SEND_MSS), IO(work_a)->res.eff_snd_mss);
+    TEST_ASSERT_EQUAL_UINT16(MSS_VALUE((embed_u16)IDEMIP_IPV4_DEFAULT_SEND_MSS), IO(work_a)->res.eff_snd_mss);
 
     TEST_ASSERT_EQUAL_INT(MSS_STATUS, run_mss((TcpOutMssArgs){.mms_s = 1460u, .emtu_r = 1500u, .ip_version = 6u}));
-    TEST_ASSERT_EQUAL_UINT16(MSS_VALUE((uint16_t)IDEMIP_IPV6_DEFAULT_SEND_MSS), IO(work_a)->res.eff_snd_mss);
+    TEST_ASSERT_EQUAL_UINT16(MSS_VALUE((embed_u16)IDEMIP_IPV6_DEFAULT_SEND_MSS), IO(work_a)->res.eff_snd_mss);
     TEST_ASSERT_EQUAL_UINT16_MESSAGE(MSS_VALUE(1440u), IO(work_a)->res.mss_option, "1500 less 40 and 20");
 }
 
@@ -3804,23 +3804,23 @@ void test_mss_subtracts_the_options_of_the_segment_and_the_mss_option_does_not(v
     const TcpOutMssArgs base = {.send_mss = 1460u, .mms_s = 1480u, .emtu_r = 1500u, .ip_version = 4u};
 
     TcpOutMssArgs args = base;
-    args.opts = (uint16_t)IDEMIP_TCP_OUT_OPT_TS;
+    args.opts = (embed_u16)IDEMIP_TCP_OUT_OPT_TS;
     TEST_ASSERT_EQUAL_INT(MSS_STATUS, run_mss(args));
     TEST_ASSERT_EQUAL_UINT16_MESSAGE(MSS_VALUE(1448u), IO(work_a)->res.eff_snd_mss, "Timestamps take 12 octets");
     TEST_ASSERT_EQUAL_UINT16(MSS_VALUE(1460u), IO(work_a)->res.mss_option);
 
-    args.opts = (uint16_t)(IDEMIP_TCP_OUT_OPT_TS | IDEMIP_TCP_OUT_OPT_SACK);
+    args.opts = (embed_u16)(IDEMIP_TCP_OUT_OPT_TS | IDEMIP_TCP_OUT_OPT_SACK);
     args.sack_blocks = 3u;
     TEST_ASSERT_EQUAL_INT(MSS_STATUS, run_mss(args));
     TEST_ASSERT_EQUAL_UINT16_MESSAGE(MSS_VALUE(1420u), IO(work_a)->res.eff_snd_mss, "three SACK blocks take 28 more");
 
     args = base;
-    args.opts = (uint16_t)(IDEMIP_TCP_OUT_OPT_MSS | IDEMIP_TCP_OUT_OPT_WS | IDEMIP_TCP_OUT_OPT_SACK_PERM);
+    args.opts = (embed_u16)(IDEMIP_TCP_OUT_OPT_MSS | IDEMIP_TCP_OUT_OPT_WS | IDEMIP_TCP_OUT_OPT_SACK_PERM);
     TEST_ASSERT_EQUAL_INT(MSS_STATUS, run_mss(args));
     TEST_ASSERT_EQUAL_UINT16_MESSAGE(MSS_VALUE(1460u), IO(work_a)->res.eff_snd_mss, "the SYN-only kinds cost no data");
 
     args = base;
-    args.opts = (uint16_t)IDEMIP_TCP_OUT_OPT_TS;
+    args.opts = (embed_u16)IDEMIP_TCP_OUT_OPT_TS;
     args.ip_opts_len = 8u;
     TEST_ASSERT_EQUAL_INT(MSS_STATUS, run_mss(args));
     TEST_ASSERT_EQUAL_UINT16_MESSAGE(MSS_VALUE(1440u), IO(work_a)->res.eff_snd_mss, "IPoptionsize comes off too");
@@ -3837,21 +3837,21 @@ void test_mss_refuses_what_no_segment_fits(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, run_mss(args));
 
     args = base;
-    args.opts = (uint16_t)IDEMIP_TCP_OUT_OPT_SACK;
-    args.sack_blocks = (uint8_t)(IDEMIP_TCP_SACK_BLOCKS_MAX + 1u);
+    args.opts = (embed_u16)IDEMIP_TCP_OUT_OPT_SACK;
+    args.sack_blocks = (embed_u8)(IDEMIP_TCP_SACK_BLOCKS_MAX + 1u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, run_mss(args));
 
     args = base;
-    args.opts = (uint16_t)(IDEMIP_TCP_OUT_OPT_TS | IDEMIP_TCP_OUT_OPT_SACK);
-    args.sack_blocks = (uint8_t)IDEMIP_TCP_SACK_BLOCKS_MAX;
+    args.opts = (embed_u16)(IDEMIP_TCP_OUT_OPT_TS | IDEMIP_TCP_OUT_OPT_SACK);
+    args.sack_blocks = (embed_u8)IDEMIP_TCP_SACK_BLOCKS_MAX;
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, run_mss(args), "Timestamps and four SACK blocks exceed forty octets");
 
     args = base;
-    args.mms_s = (uint16_t)IDEMIP_TCP_HDR_LEN;
+    args.mms_s = (embed_u16)IDEMIP_TCP_HDR_LEN;
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, run_mss(args), "an MMS_S of the bare header carries no data");
 
     args = base;
-    args.emtu_r = (uint16_t)(IDEMIP_IPV4_HDR_LEN + IDEMIP_TCP_HDR_LEN);
+    args.emtu_r = (embed_u16)(IDEMIP_IPV4_HDR_LEN + IDEMIP_TCP_HDR_LEN);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, run_mss(args), "an EMTU_R of the bare headers gives no MSS Option");
     TEST_ASSERT_EQUAL_UINT16(0u, IO(work_a)->res.eff_snd_mss);
     TEST_ASSERT_EQUAL_UINT16(0u, IO(work_a)->res.mss_option);
@@ -3861,10 +3861,10 @@ void test_mss_refuses_what_no_segment_fits(void)
 
 // A connection with SACK and nothing in flight, with an SRTT of 100, an RTO of 1000 and an offered
 // window of 20000.
-static void rack_conn(uint8_t *w)
+static void rack_conn(embed_u8 *w)
 {
     conn(w, 2000u, 2000u, 20000u);
-    IO(w)->ctl.flags = (uint16_t)IDEMIP_TCP_CTL_SACK_OK;
+    IO(w)->ctl.flags = (embed_u16)IDEMIP_TCP_CTL_SACK_OK;
     IO(w)->ctl.cwnd = 10000u;
     IO(w)->ctl.ssthresh = 65535u;
     IO(w)->ctl.srtt = 100u;
@@ -3875,7 +3875,7 @@ static void rack_conn(uint8_t *w)
 }
 
 // rack_sent on [seq, seq + len) at now.
-static void rack_send(uint8_t *w, uint32_t seq, uint32_t len, uint32_t now)
+static void rack_send(embed_u8 *w, embed_u32 seq, embed_u32 len, embed_u32 now)
 {
     IO(w)->rack_args.seq = seq;
     IO(w)->rack_args.len = len;
@@ -3885,9 +3885,9 @@ static void rack_send(uint8_t *w, uint32_t seq, uint32_t len, uint32_t now)
 
 // count new segments of 500 octets from SND.NXT, the first at now and each next one step later. Each
 // moves SND.NXT, then goes to rack_sent, as a caller records a segment after it sends it.
-static void rack_flight(uint8_t *w, uint32_t count, uint32_t now, uint32_t step)
+static void rack_flight(embed_u8 *w, embed_u32 count, embed_u32 now, embed_u32 step)
 {
-    for (uint32_t i = 0u; i < count; i++)
+    for (embed_u32 i = 0u; i < count; i++)
     {
         IO(w)->vars.snd_nxt += 500u;
         rack_send(w, IO(w)->vars.snd_nxt - 500u, 500u, now + (i * step));
@@ -3896,7 +3896,7 @@ static void rack_flight(uint8_t *w, uint32_t count, uint32_t now, uint32_t step)
 
 // An ACK that moves SND.UNA to una at now, as tcp_in leaves it, then rack_ack. FlightSize is the one
 // before the ACK.
-static void rack_ack_at(uint8_t *w, uint32_t una, uint32_t now)
+static void rack_ack_at(embed_u8 *w, embed_u32 una, embed_u32 now)
 {
     IO(w)->timer_args.flight = IO(w)->vars.snd_nxt - IO(w)->vars.snd_una;
     IO(w)->timer_args.acked = una - IO(w)->vars.snd_una;
@@ -3920,10 +3920,10 @@ void test_the_rack_entries_need_their_build_feature(void)
 
 #if IDEMIP_ENABLE_TCP_RACK
 // The slot of the segment at position index of the list.
-static uint8_t rack_at(uint8_t *w, uint8_t index)
+static embed_u8 rack_at(embed_u8 *w, embed_u8 index)
 {
-    uint8_t slot = IO(w)->ctl.rack_head;
-    for (uint8_t i = 0u; i < index; i++)
+    embed_u8 slot = IO(w)->ctl.rack_head;
+    for (embed_u8 i = 0u; i < index; i++)
     {
         slot = IO(w)->ctl.rack_seg_next[slot];
     }
@@ -3935,7 +3935,7 @@ static uint8_t rack_at(uint8_t *w, uint8_t index)
 #define SEG_FLAGS(w, i) (IO(w)->ctl.rack_seg_flags[rack_at((w), (i))])
 #define SEG_HAS(w, i, bit_) ((SEG_FLAGS((w), (i)) & (bit_)) != 0u)
 #define RACK_HAS(w, bit_) ((IO(w)->ctl.rack_flags & (bit_)) != 0u)
-#define TIMER_OFF ((uint32_t)IDEMIP_TCP_TIMER_OFF)
+#define TIMER_OFF ((embed_u32)IDEMIP_TCP_TIMER_OFF)
 
 // RFC 8985 sec 4: "The connection MUST use selective acknowledgment (SACK) options". A connection
 // without SACK keeps no table. An entry with no octets or no SMSS refuses, and a timer that does not
@@ -3951,10 +3951,10 @@ void test_rack_leaves_a_connection_without_sack_alone(void)
     rack_ack_at(work_a, 2000u, 1100u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     TEST_ASSERT_FALSE(IO(work_a)->res.rack_lost);
-    IO(work_a)->ctl.rack_timer = (uint8_t)IDEMIP_TCP_RACK_TIMER_PTO;
+    IO(work_a)->ctl.rack_timer = (embed_u8)IDEMIP_TCP_RACK_TIMER_PTO;
     TcpOut.rack_expire(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_TIMER_PTO, IO(work_a)->ctl.rack_timer);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_TCP_RACK_TIMER_PTO, IO(work_a)->ctl.rack_timer);
 
     rack_conn(work_a);
     TcpOut.rack_expire(work_a);
@@ -3984,10 +3984,10 @@ void test_rack_sent_records_each_segment_and_starts_the_pto(void)
     TEST_ASSERT_EQUAL_UINT32(2000u, IO(work_a)->ctl.rack_first_seq);
     TEST_ASSERT_EQUAL_UINT32(2500u, SEG_END(work_a, 0u));
     TEST_ASSERT_EQUAL_UINT32(1000u, SEG_TS(work_a, 0u));
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_SEG_USED, SEG_FLAGS(work_a, 0u));
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_TCP_RACK_SEG_USED, SEG_FLAGS(work_a, 0u));
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(1u, IO(work_a)->ctl.rack_reo_mult, "RACK.reo_wnd_mult starts at 1");
     TEST_ASSERT_EQUAL_UINT32(2000u, IO(work_a)->ctl.rack_fack);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_TIMER_PTO, IO(work_a)->ctl.rack_timer);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_TCP_RACK_TIMER_PTO, IO(work_a)->ctl.rack_timer);
     TEST_ASSERT_EQUAL_UINT32(1400u, IO(work_a)->ctl.rack_deadline);
     TEST_ASSERT_EQUAL_UINT32(TIMER_OFF, IO(work_a)->ctl.rtx_deadline);
 
@@ -4006,12 +4006,12 @@ void test_a_full_table_holds_new_data_back(void)
 {
     rack_conn(work_a);
     rack_flight(work_a, IDEMIP_TCP_RACK_SEGS, 1000u, 1u);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_SEGS, IO(work_a)->ctl.rack_count);
-    const uint32_t nxt = IO(work_a)->vars.snd_nxt;
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_TCP_RACK_SEGS, IO(work_a)->ctl.rack_count);
+    const embed_u32 nxt = IO(work_a)->vars.snd_nxt;
     rack_send(work_a, nxt, 500u, 2000u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IO(work_a)->status);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_SEGS, IO(work_a)->ctl.rack_count);
-    TEST_ASSERT_EQUAL_UINT32(nxt, SEG_END(work_a, (uint8_t)(IDEMIP_TCP_RACK_SEGS - 1u)));
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_TCP_RACK_SEGS, IO(work_a)->ctl.rack_count);
+    TEST_ASSERT_EQUAL_UINT32(nxt, SEG_END(work_a, (embed_u8)(IDEMIP_TCP_RACK_SEGS - 1u)));
 
     IO(work_a)->ctl.cwnd = 30000u;
     IO(work_a)->send_args.queued = 1000u;
@@ -4048,13 +4048,13 @@ void test_a_cumulative_ack_delivers_the_segments_below_it(void)
     TEST_ASSERT_TRUE(RACK_HAS(work_a, IDEMIP_TCP_RACK_SEEN | IDEMIP_TCP_RACK_RTT_SAMPLE));
     TEST_ASSERT_FALSE(RACK_HAS(work_a, IDEMIP_TCP_RACK_REORDERING));
     TEST_ASSERT_FALSE(IO(work_a)->res.rack_lost);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_TIMER_NONE, IO(work_a)->ctl.rack_timer);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_TCP_RACK_TIMER_NONE, IO(work_a)->ctl.rack_timer);
     TEST_ASSERT_EQUAL_UINT32(TIMER_OFF, IO(work_a)->ctl.rack_deadline);
     TEST_ASSERT_EQUAL_UINT32(TIMER_OFF, IO(work_a)->ctl.rtx_deadline);
 }
 
 // Four segments 10 ms apart from 1000, and an ACK at 1200 that SACKs the third.
-static void hole_flight(uint8_t *w)
+static void hole_flight(embed_u8 *w)
 {
     rack_conn(w);
     rack_flight(w, 4u, 1000u, 10u);
@@ -4082,12 +4082,12 @@ void test_a_sack_arms_the_reordering_timer_for_the_segments_sent_before_it(void)
     TEST_ASSERT_EQUAL_UINT32(1020u, IO(work_a)->ctl.rack_xmit_ts);
     TEST_ASSERT_EQUAL_UINT32(3500u, IO(work_a)->ctl.rack_end_seq);
     TEST_ASSERT_EQUAL_UINT32(3500u, IO(work_a)->ctl.rack_fack);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_TIMER_REO, IO(work_a)->ctl.rack_timer);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_TCP_RACK_TIMER_REO, IO(work_a)->ctl.rack_timer);
     TEST_ASSERT_EQUAL_UINT32(1235u, IO(work_a)->ctl.rack_deadline);
     TEST_ASSERT_EQUAL_UINT32(TIMER_OFF, IO(work_a)->ctl.rtx_deadline);
 
     rack_flight(work_a, 1u, 1210u, 0u);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_TIMER_REO, IO(work_a)->ctl.rack_timer);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_TCP_RACK_TIMER_REO, IO(work_a)->ctl.rack_timer);
     TEST_ASSERT_EQUAL_UINT32(1235u, IO(work_a)->ctl.rack_deadline);
 }
 
@@ -4101,7 +4101,7 @@ void test_a_sack_arms_the_reordering_timer_for_the_segments_sent_before_it(void)
 void test_the_reordering_timer_marks_the_late_segments_lost_and_starts_recovery(void)
 {
     hole_flight(work_a);
-    IO(work_a)->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_ECN_OK;
+    IO(work_a)->ctl.flags |= (embed_u16)IDEMIP_TCP_CTL_ECN_OK;
     IO(work_a)->timer_args.now_ms = 1235u;
     TcpOut.rack_expire(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
@@ -4117,7 +4117,7 @@ void test_the_reordering_timer_marks_the_late_segments_lost_and_starts_recovery(
     TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_RECOVER_SET) != 0u);
     TEST_ASSERT_EQUAL_UINT32(CC_SSTHRESH(2000u, 500u), IO(work_a)->ctl.ssthresh);
     TEST_ASSERT_EQUAL_UINT32(IDEMIP_ENABLE_TCP_PRR ? 1000u : CC_SSTHRESH(2000u, 500u), IO(work_a)->ctl.cwnd);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_TIMER_NONE, IO(work_a)->ctl.rack_timer);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_TCP_RACK_TIMER_NONE, IO(work_a)->ctl.rack_timer);
     TEST_ASSERT_EQUAL_UINT32(TIMER_OFF, IO(work_a)->ctl.rack_deadline);
     TEST_ASSERT_EQUAL_UINT32(2235u, IO(work_a)->ctl.rtx_deadline);
     TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_CWR_OWED) != 0u);
@@ -4222,9 +4222,9 @@ void test_an_rto_clears_the_sacked_marks_and_marks_the_old_segments_lost(void)
 {
     rack_conn(work_a);
     rack_flight(work_a, 3u, 1000u, 100u);
-    SEG_FLAGS(work_a, 2u) |= (uint8_t)IDEMIP_TCP_RACK_SEG_SACKED;
+    SEG_FLAGS(work_a, 2u) |= (embed_u8)IDEMIP_TCP_RACK_SEG_SACKED;
     IO(work_a)->ctl.rack_rtt = 250u;
-    IO(work_a)->ctl.rack_flags |= (uint8_t)(IDEMIP_TCP_RACK_TLP | IDEMIP_TCP_RACK_TLP_RETRANS);
+    IO(work_a)->ctl.rack_flags |= (embed_u8)(IDEMIP_TCP_RACK_TLP | IDEMIP_TCP_RACK_TLP_RETRANS);
     IO(work_a)->timer_args.now_ms = 1400u;
     IO(work_a)->timer_args.flight = 1500u;
     TcpOut.rtx_expire(work_a);
@@ -4233,7 +4233,7 @@ void test_an_rto_clears_the_sacked_marks_and_marks_the_old_segments_lost(void)
     TEST_ASSERT_TRUE(SEG_HAS(work_a, 1u, IDEMIP_TCP_RACK_SEG_LOST));
     TEST_ASSERT_FALSE(SEG_HAS(work_a, 2u, IDEMIP_TCP_RACK_SEG_LOST | IDEMIP_TCP_RACK_SEG_SACKED));
     TEST_ASSERT_FALSE(RACK_HAS(work_a, IDEMIP_TCP_RACK_TLP | IDEMIP_TCP_RACK_TLP_RETRANS));
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_TIMER_NONE, IO(work_a)->ctl.rack_timer);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_TCP_RACK_TIMER_NONE, IO(work_a)->ctl.rack_timer);
     TEST_ASSERT_EQUAL_UINT32(TIMER_OFF, IO(work_a)->ctl.rack_deadline);
 }
 
@@ -4257,7 +4257,7 @@ void test_a_segment_delivered_below_rack_fack_shows_reordering(void)
     TEST_ASSERT_EQUAL_UINT32(1010u, IO(work_a)->ctl.rack_xmit_ts);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(90u, IO(work_a)->ctl.rack_min_rtt, "a larger RTT moved the minimum");
     TEST_ASSERT_EQUAL_UINT8(1u, IO(work_a)->ctl.rack_count);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_TIMER_NONE, IO(work_a)->ctl.rack_timer);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_TCP_RACK_TIMER_NONE, IO(work_a)->ctl.rack_timer);
     TEST_ASSERT_EQUAL_UINT32(2105u, IO(work_a)->ctl.rtx_deadline);
 }
 
@@ -4284,7 +4284,7 @@ void test_a_dsack_widens_the_reordering_window_once_in_each_round(void)
     TEST_ASSERT_EQUAL_UINT8(3u, IO(work_a)->ctl.rack_reo_mult);
 
     IO(work_a)->ctl.rack_reo_mult = 255u;
-    IO(work_a)->ctl.rack_flags &= (uint8_t)~IDEMIP_TCP_RACK_DSACK_ROUND;
+    IO(work_a)->ctl.rack_flags &= (embed_u8)~IDEMIP_TCP_RACK_DSACK_ROUND;
     rack_ack_at(work_a, 3000u, 1130u);
     TEST_ASSERT_EQUAL_UINT8(255u, IO(work_a)->ctl.rack_reo_mult);
 }
@@ -4296,11 +4296,11 @@ void test_the_widened_window_resets_after_the_recoveries_that_it_persists_for(vo
     rack_conn(work_a);
     IO(work_a)->ctl.rack_reo_mult = 3u;
     IO(work_a)->ctl.rack_reo_persist = 2u;
-    for (uint8_t round = 0u; round < 3u; round++)
+    for (embed_u8 round = 0u; round < 3u; round++)
     {
-        IO(work_a)->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_RECOVERY;
+        IO(work_a)->ctl.flags |= (embed_u16)IDEMIP_TCP_CTL_RECOVERY;
         rack_ack_at(work_a, 2000u, 1000u);
-        IO(work_a)->ctl.flags &= (uint16_t)~IDEMIP_TCP_CTL_RECOVERY;
+        IO(work_a)->ctl.flags &= (embed_u16)~IDEMIP_TCP_CTL_RECOVERY;
         rack_ack_at(work_a, 2000u, 1010u);
         TEST_ASSERT_EQUAL_UINT8((round == 0u) ? 1u : 0u, IO(work_a)->ctl.rack_reo_persist);
         TEST_ASSERT_EQUAL_UINT8((round == 0u) ? 3u : 1u, IO(work_a)->ctl.rack_reo_mult);
@@ -4325,18 +4325,18 @@ void test_three_sacked_segments_leave_no_reordering_window(void)
     TEST_ASSERT_TRUE(SEG_HAS(work_a, 0u, IDEMIP_TCP_RACK_SEG_LOST));
     TEST_ASSERT_TRUE(SEG_HAS(work_a, 1u, IDEMIP_TCP_RACK_SEG_LOST));
     TEST_ASSERT_EQUAL_UINT32(4499u, IO(work_a)->ctl.recover);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_TIMER_NONE, IO(work_a)->ctl.rack_timer);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_TCP_RACK_TIMER_NONE, IO(work_a)->ctl.rack_timer);
     TEST_ASSERT_EQUAL_UINT32(2200u, IO(work_a)->ctl.rtx_deadline);
 
     // With reordering seen, the window is a quarter of the minimum RTT of 160, and the second segment has 10 ms more.
     rack_conn(work_a);
     rack_flight(work_a, 5u, 1000u, 10u);
-    IO(work_a)->ctl.rack_flags |= (uint8_t)IDEMIP_TCP_RACK_REORDERING;
+    IO(work_a)->ctl.rack_flags |= (embed_u8)IDEMIP_TCP_RACK_REORDERING;
     sacked(work_a, 0u, 3000u, 4500u);
     rack_ack_at(work_a, 2000u, 1200u);
     TEST_ASSERT_TRUE(SEG_HAS(work_a, 0u, IDEMIP_TCP_RACK_SEG_LOST));
     TEST_ASSERT_FALSE(SEG_HAS(work_a, 1u, IDEMIP_TCP_RACK_SEG_LOST));
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_TIMER_REO, IO(work_a)->ctl.rack_timer);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_TCP_RACK_TIMER_REO, IO(work_a)->ctl.rack_timer);
     TEST_ASSERT_EQUAL_UINT32(1210u, IO(work_a)->ctl.rack_deadline);
 }
 
@@ -4349,7 +4349,7 @@ void test_srtt_caps_the_reordering_window(void)
 {
     rack_conn(work_a);
     rack_flight(work_a, 2u, 1000u, 10u);
-    IO(work_a)->ctl.rack_flags |= (uint8_t)(IDEMIP_TCP_RACK_REORDERING | IDEMIP_TCP_RACK_MIN_RTT);
+    IO(work_a)->ctl.rack_flags |= (embed_u8)(IDEMIP_TCP_RACK_REORDERING | IDEMIP_TCP_RACK_MIN_RTT);
     IO(work_a)->ctl.rack_min_rtt = 400u;
     IO(work_a)->ctl.rack_min_rtt_ms = 1000u;
     IO(work_a)->ctl.srtt = 50u;
@@ -4366,7 +4366,7 @@ void test_an_old_minimum_rtt_gives_way(void)
 {
     rack_conn(work_a);
     rack_flight(work_a, 1u, 400000u, 0u);
-    IO(work_a)->ctl.rack_flags |= (uint8_t)IDEMIP_TCP_RACK_MIN_RTT;
+    IO(work_a)->ctl.rack_flags |= (embed_u8)IDEMIP_TCP_RACK_MIN_RTT;
     IO(work_a)->ctl.rack_min_rtt = 10u;
     IO(work_a)->ctl.rack_min_rtt_ms = 1u;
     rack_ack_at(work_a, 2500u, 400100u);
@@ -4383,14 +4383,14 @@ void test_the_reordering_timeout_holds_to_32_bits(void)
 {
     rack_conn(work_a);
     rack_flight(work_a, 2u, 4999u, 1u);
-    IO(work_a)->ctl.rack_flags |= (uint8_t)(IDEMIP_TCP_RACK_REORDERING | IDEMIP_TCP_RACK_MIN_RTT);
+    IO(work_a)->ctl.rack_flags |= (embed_u8)(IDEMIP_TCP_RACK_REORDERING | IDEMIP_TCP_RACK_MIN_RTT);
     IO(work_a)->ctl.rack_min_rtt = 1000u;
     IO(work_a)->ctl.rack_min_rtt_ms = 4999u;
     IO(work_a)->ctl.srtt = 1000u;
     sacked(work_a, 0u, 2500u, 3000u);
     rack_ack_at(work_a, 2000u, 4999u);
     TEST_ASSERT_EQUAL_UINT32(0xFFFFFFFFu, IO(work_a)->ctl.rack_rtt);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_TIMER_REO, IO(work_a)->ctl.rack_timer);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_TCP_RACK_TIMER_REO, IO(work_a)->ctl.rack_timer);
     TEST_ASSERT_EQUAL_UINT32(4998u, IO(work_a)->ctl.rack_deadline);
 }
 
@@ -4420,7 +4420,7 @@ void test_segments_of_one_millisecond_order_by_sequence(void)
     TEST_ASSERT_EQUAL_UINT32(3000u, IO(work_a)->ctl.rack_end_seq);
     TEST_ASSERT_EQUAL_UINT32(100u, IO(work_a)->ctl.rack_rtt);
     TEST_ASSERT_FALSE(SEG_HAS(work_a, 2u, IDEMIP_TCP_RACK_SEG_LOST));
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_TIMER_NONE, IO(work_a)->ctl.rack_timer);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_TCP_RACK_TIMER_NONE, IO(work_a)->ctl.rack_timer);
     TEST_ASSERT_EQUAL_UINT32(2100u, IO(work_a)->ctl.rtx_deadline);
 }
 
@@ -4444,7 +4444,7 @@ void test_a_valid_retransmission_is_rack_segment(void)
 {
     rack_conn(work_a);
     rack_flight(work_a, 3u, 1000u, 10u);
-    IO(work_a)->ctl.rack_flags |= (uint8_t)IDEMIP_TCP_RACK_MIN_RTT;
+    IO(work_a)->ctl.rack_flags |= (embed_u8)IDEMIP_TCP_RACK_MIN_RTT;
     IO(work_a)->ctl.rack_min_rtt = 50u;
     IO(work_a)->ctl.rack_min_rtt_ms = 1000u;
     rack_send(work_a, 2000u, 500u, 1100u);
@@ -4480,13 +4480,13 @@ void test_a_pto_with_no_rtt_measurement_sends_no_probe(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     TEST_ASSERT_FALSE(IO(work_a)->res.tlp);
     TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->res.seg_len);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_TIMER_NONE, IO(work_a)->ctl.rack_timer);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_TCP_RACK_TIMER_NONE, IO(work_a)->ctl.rack_timer);
     TEST_ASSERT_EQUAL_UINT32(TIMER_OFF, IO(work_a)->ctl.rack_deadline);
     TEST_ASSERT_EQUAL_UINT32(2210u, IO(work_a)->ctl.rtx_deadline);
 
     rack_conn(work_a);
-    IO(work_a)->ctl.rack_timer = (uint8_t)IDEMIP_TCP_RACK_TIMER_PTO;
-    IO(work_a)->ctl.rack_flags |= (uint8_t)IDEMIP_TCP_RACK_RTT_SAMPLE;
+    IO(work_a)->ctl.rack_timer = (embed_u8)IDEMIP_TCP_RACK_TIMER_PTO;
+    IO(work_a)->ctl.rack_flags |= (embed_u8)IDEMIP_TCP_RACK_RTT_SAMPLE;
     IO(work_a)->send_args.queued = 1000u;
     TcpOut.rack_expire(work_a);
     TEST_ASSERT_FALSE(IO(work_a)->res.tlp);
@@ -4507,7 +4507,7 @@ void test_a_pto_sends_new_data_as_the_loss_probe(void)
     rack_conn(work_a);
     rack_flight(work_a, 2u, 1000u, 10u);
     rack_ack_at(work_a, 2500u, 1100u);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_TIMER_PTO, IO(work_a)->ctl.rack_timer);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_TCP_RACK_TIMER_PTO, IO(work_a)->ctl.rack_timer);
     TEST_ASSERT_EQUAL_UINT32(1500u, IO(work_a)->ctl.rack_deadline);
     IO(work_a)->send_args.queued = 200u;
     IO(work_a)->timer_args.now_ms = 1500u;
@@ -4523,10 +4523,10 @@ void test_a_pto_sends_new_data_as_the_loss_probe(void)
     TEST_ASSERT_EQUAL_UINT32(3200u, SEG_END(work_a, 1u));
     TEST_ASSERT_EQUAL_UINT32(1500u, SEG_TS(work_a, 1u));
     TEST_ASSERT_EQUAL_UINT32(2500u, IO(work_a)->ctl.rtx_deadline);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_TIMER_NONE, IO(work_a)->ctl.rack_timer);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_TCP_RACK_TIMER_NONE, IO(work_a)->ctl.rack_timer);
 
     IO(work_a)->vars.snd_nxt = 3200u;
-    IO(work_a)->ctl.rack_timer = (uint8_t)IDEMIP_TCP_RACK_TIMER_PTO;
+    IO(work_a)->ctl.rack_timer = (embed_u8)IDEMIP_TCP_RACK_TIMER_PTO;
     TcpOut.rack_expire(work_a);
     TEST_ASSERT_FALSE(IO(work_a)->res.tlp);
 
@@ -4536,7 +4536,7 @@ void test_a_pto_sends_new_data_as_the_loss_probe(void)
 }
 
 // The ACK of the first of two segments arms the PTO, and the PTO expires with nothing new to send.
-static void probe_retransmission(uint8_t *w)
+static void probe_retransmission(embed_u8 *w)
 {
     rack_conn(w);
     rack_flight(w, 2u, 1000u, 10u);
@@ -4600,7 +4600,7 @@ void test_a_duplicate_ack_of_the_probe_ends_the_episode_with_no_response(void)
 void test_an_ack_past_the_probe_with_no_sign_of_both_copies_reduces_cwnd(void)
 {
     probe_retransmission(work_a);
-    IO(work_a)->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_ECN_OK;
+    IO(work_a)->ctl.flags |= (embed_u16)IDEMIP_TCP_CTL_ECN_OK;
     rack_flight(work_a, 1u, 1510u, 0u);
     rack_ack_at(work_a, 3500u, 1700u);
     TEST_ASSERT_FALSE(RACK_HAS(work_a, IDEMIP_TCP_RACK_TLP));
@@ -4616,10 +4616,10 @@ void test_the_probe_falls_back_to_the_last_segment(void)
 {
     rack_conn(work_a);
     rack_flight(work_a, 2u, 1000u, 10u);
-    IO(work_a)->ctl.rack_flags |= (uint8_t)IDEMIP_TCP_RACK_RTT_SAMPLE;
+    IO(work_a)->ctl.rack_flags |= (embed_u8)IDEMIP_TCP_RACK_RTT_SAMPLE;
     IO(work_a)->vars.snd_wnd = 500u;
     IO(work_a)->send_args.queued = 1000u;
-    IO(work_a)->ctl.rack_timer = (uint8_t)IDEMIP_TCP_RACK_TIMER_PTO;
+    IO(work_a)->ctl.rack_timer = (embed_u8)IDEMIP_TCP_RACK_TIMER_PTO;
     IO(work_a)->timer_args.now_ms = 1500u;
     TcpOut.rack_expire(work_a);
     TEST_ASSERT_TRUE(IO(work_a)->res.tlp);
@@ -4628,9 +4628,9 @@ void test_the_probe_falls_back_to_the_last_segment(void)
 
     rack_conn(work_a);
     rack_flight(work_a, IDEMIP_TCP_RACK_SEGS, 1000u, 1u);
-    IO(work_a)->ctl.rack_flags |= (uint8_t)IDEMIP_TCP_RACK_RTT_SAMPLE;
+    IO(work_a)->ctl.rack_flags |= (embed_u8)IDEMIP_TCP_RACK_RTT_SAMPLE;
     IO(work_a)->send_args.queued = 1000u;
-    IO(work_a)->ctl.rack_timer = (uint8_t)IDEMIP_TCP_RACK_TIMER_PTO;
+    IO(work_a)->ctl.rack_timer = (embed_u8)IDEMIP_TCP_RACK_TIMER_PTO;
     IO(work_a)->timer_args.now_ms = 1500u;
     TcpOut.rack_expire(work_a);
     TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->res.seg_new, "new data went with no free slot");
@@ -4639,9 +4639,9 @@ void test_the_probe_falls_back_to_the_last_segment(void)
     rack_conn(work_a);
     rack_send(work_a, 2000u, 300u, 1000u);
     IO(work_a)->vars.snd_nxt = 2400u;
-    IO(work_a)->ctl.rack_flags |= (uint8_t)IDEMIP_TCP_RACK_RTT_SAMPLE;
+    IO(work_a)->ctl.rack_flags |= (embed_u8)IDEMIP_TCP_RACK_RTT_SAMPLE;
     IO(work_a)->send_args.queued = 1000u;
-    IO(work_a)->ctl.rack_timer = (uint8_t)IDEMIP_TCP_RACK_TIMER_PTO;
+    IO(work_a)->ctl.rack_timer = (embed_u8)IDEMIP_TCP_RACK_TIMER_PTO;
     IO(work_a)->timer_args.now_ms = 1500u;
     TcpOut.rack_expire(work_a);
     TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->res.seg_new, "new data went past octets the table does not hold");
@@ -4653,8 +4653,8 @@ void test_the_probe_falls_back_to_the_last_segment(void)
     rack_send(work_a, 2000u, 1500u, 1000u);
     IO(work_a)->vars.snd_nxt = 3500u;
     IO(work_a)->vars.snd_una = 2200u;
-    IO(work_a)->ctl.rack_flags |= (uint8_t)IDEMIP_TCP_RACK_RTT_SAMPLE;
-    IO(work_a)->ctl.rack_timer = (uint8_t)IDEMIP_TCP_RACK_TIMER_PTO;
+    IO(work_a)->ctl.rack_flags |= (embed_u8)IDEMIP_TCP_RACK_RTT_SAMPLE;
+    IO(work_a)->ctl.rack_timer = (embed_u8)IDEMIP_TCP_RACK_TIMER_PTO;
     IO(work_a)->timer_args.now_ms = 1500u;
     TcpOut.rack_expire(work_a);
     TEST_ASSERT_EQUAL_UINT32(3000u, IO(work_a)->res.seg_seq);
@@ -4671,25 +4671,25 @@ void test_the_probe_falls_back_to_the_last_segment(void)
 void test_the_pto_follows_its_conditions_and_the_rto(void)
 {
     rack_conn(work_a);
-    IO(work_a)->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_RECOVERY;
+    IO(work_a)->ctl.flags |= (embed_u16)IDEMIP_TCP_CTL_RECOVERY;
     rack_flight(work_a, 1u, 1000u, 0u);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_TIMER_NONE, IO(work_a)->ctl.rack_timer);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_TCP_RACK_TIMER_NONE, IO(work_a)->ctl.rack_timer);
 
     rack_conn(work_a);
-    IO(work_a)->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_RECOVER_SET;
+    IO(work_a)->ctl.flags |= (embed_u16)IDEMIP_TCP_CTL_RECOVER_SET;
     IO(work_a)->ctl.recover = 2000u;
     rack_flight(work_a, 1u, 1000u, 0u);
-    TEST_ASSERT_EQUAL_UINT8_MESSAGE((uint8_t)IDEMIP_TCP_RACK_TIMER_NONE, IO(work_a)->ctl.rack_timer, "recover holds");
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE((embed_u8)IDEMIP_TCP_RACK_TIMER_NONE, IO(work_a)->ctl.rack_timer, "recover holds");
     IO(work_a)->ctl.recover = 1999u;
     rack_flight(work_a, 1u, 1010u, 0u);
-    TEST_ASSERT_EQUAL_UINT8_MESSAGE((uint8_t)IDEMIP_TCP_RACK_TIMER_PTO, IO(work_a)->ctl.rack_timer,
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE((embed_u8)IDEMIP_TCP_RACK_TIMER_PTO, IO(work_a)->ctl.rack_timer,
                                     "an ACK covers recover");
 
     rack_conn(work_a);
     IO(work_a)->ctl.srtt = 0u;
     IO(work_a)->ctl.rto = 0u;
     rack_flight(work_a, 1u, 1000u, 0u);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_TIMER_PTO, IO(work_a)->ctl.rack_timer);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_TCP_RACK_TIMER_PTO, IO(work_a)->ctl.rack_timer);
     TEST_ASSERT_EQUAL_UINT32(2000u, IO(work_a)->ctl.rack_deadline);
 
     rack_conn(work_a);
@@ -4710,7 +4710,7 @@ void test_a_duplicate_ack_keeps_the_pto_deadline(void)
     rack_conn(work_a);
     rack_flight(work_a, 2u, 1000u, 10u);
     rack_ack_at(work_a, 2000u, 1100u);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_TIMER_PTO, IO(work_a)->ctl.rack_timer);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_TCP_RACK_TIMER_PTO, IO(work_a)->ctl.rack_timer);
     TEST_ASSERT_EQUAL_UINT32(1210u, IO(work_a)->ctl.rack_deadline);
 }
 
@@ -4724,7 +4724,7 @@ void test_a_rack_timer_stands_in_for_the_rto(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT32(TIMER_OFF, IO(work_a)->ctl.rtx_deadline);
     TcpOut.rtx_stop(work_a);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_TIMER_NONE, IO(work_a)->ctl.rack_timer);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_TCP_RACK_TIMER_NONE, IO(work_a)->ctl.rack_timer);
     TEST_ASSERT_EQUAL_UINT32(TIMER_OFF, IO(work_a)->ctl.rack_deadline);
     TcpOut.rtx_arm(work_a);
     TEST_ASSERT_EQUAL_UINT32(2000u, IO(work_a)->ctl.rtx_deadline);
@@ -4773,7 +4773,7 @@ void test_a_partial_retransmission_with_no_free_slot_marks_the_whole_segment(voi
     IO(work_a)->vars.snd_nxt = 3500u;
     rack_flight(work_a, IDEMIP_TCP_RACK_SEGS - 1u, 1001u, 0u);
     rack_send(work_a, 2500u, 500u, 1100u);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_SEGS, IO(work_a)->ctl.rack_count);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_TCP_RACK_SEGS, IO(work_a)->ctl.rack_count);
     TEST_ASSERT_EQUAL_UINT32(3500u, SEG_END(work_a, 0u));
     TEST_ASSERT_EQUAL_UINT32(1100u, SEG_TS(work_a, 0u));
     TEST_ASSERT_TRUE(SEG_HAS(work_a, 0u, IDEMIP_TCP_RACK_SEG_RETRANS));
@@ -4785,7 +4785,7 @@ void test_one_segment_can_retransmit_and_carry_new_data(void)
 {
     rack_conn(work_a);
     rack_flight(work_a, 2u, 1000u, 10u);
-    IO(work_a)->ctl.rack_timer = (uint8_t)IDEMIP_TCP_RACK_TIMER_NONE;
+    IO(work_a)->ctl.rack_timer = (embed_u8)IDEMIP_TCP_RACK_TIMER_NONE;
     rack_send(work_a, 2000u, 1500u, 1100u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT8(3u, IO(work_a)->ctl.rack_count);
@@ -4794,7 +4794,7 @@ void test_one_segment_can_retransmit_and_carry_new_data(void)
     TEST_ASSERT_FALSE(SEG_HAS(work_a, 2u, IDEMIP_TCP_RACK_SEG_RETRANS));
     TEST_ASSERT_EQUAL_UINT32(1100u, SEG_TS(work_a, 1u));
     TEST_ASSERT_EQUAL_UINT32(3500u, SEG_END(work_a, 2u));
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_TIMER_PTO, IO(work_a)->ctl.rack_timer);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_TCP_RACK_TIMER_PTO, IO(work_a)->ctl.rack_timer);
 }
 
 // RFC 9937 sec 6.2's inflight: SND.NXT - SND.UNA, less the SACKed octets, less the octets marked lost. A
@@ -4803,8 +4803,8 @@ void test_inflight_takes_out_the_sacked_and_the_lost_octets(void)
 {
     rack_conn(work_a);
     rack_flight(work_a, 2u, 1000u, 10u);
-    SEG_FLAGS(work_a, 0u) |= (uint8_t)IDEMIP_TCP_RACK_SEG_LOST;
-    SEG_FLAGS(work_a, 1u) |= (uint8_t)IDEMIP_TCP_RACK_SEG_SACKED;
+    SEG_FLAGS(work_a, 0u) |= (embed_u8)IDEMIP_TCP_RACK_SEG_LOST;
+    SEG_FLAGS(work_a, 1u) |= (embed_u8)IDEMIP_TCP_RACK_SEG_SACKED;
     TcpOut.sack_next(work_a);
     TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->res.pipe);
     TEST_ASSERT_EQUAL_UINT32(2000u, IO(work_a)->res.seg_seq);
@@ -4818,8 +4818,8 @@ void test_the_next_retransmission_skips_what_the_scoreboard_holds(void)
 {
     rack_conn(work_a);
     rack_flight(work_a, 2u, 1000u, 10u);
-    SEG_FLAGS(work_a, 0u) |= (uint8_t)IDEMIP_TCP_RACK_SEG_LOST;
-    SEG_FLAGS(work_a, 1u) |= (uint8_t)IDEMIP_TCP_RACK_SEG_LOST;
+    SEG_FLAGS(work_a, 0u) |= (embed_u8)IDEMIP_TCP_RACK_SEG_LOST;
+    SEG_FLAGS(work_a, 1u) |= (embed_u8)IDEMIP_TCP_RACK_SEG_LOST;
     sacked(work_a, 0u, 2000u, 2500u);
     TcpOut.sack_next(work_a);
     TEST_ASSERT_EQUAL_UINT32(2500u, IO(work_a)->res.seg_seq);
@@ -4828,7 +4828,7 @@ void test_the_next_retransmission_skips_what_the_scoreboard_holds(void)
     rack_conn(work_a);
     rack_send(work_a, 2000u, 1000u, 1000u);
     IO(work_a)->vars.snd_nxt = 3000u;
-    SEG_FLAGS(work_a, 0u) |= (uint8_t)IDEMIP_TCP_RACK_SEG_LOST;
+    SEG_FLAGS(work_a, 0u) |= (embed_u8)IDEMIP_TCP_RACK_SEG_LOST;
     TcpOut.sack_next(work_a);
     TEST_ASSERT_EQUAL_UINT32(2000u, IO(work_a)->res.seg_seq);
     TEST_ASSERT_EQUAL_UINT32(500u, IO(work_a)->res.seg_len);
@@ -4848,12 +4848,12 @@ void test_a_loss_held_by_the_scoreboard_takes_no_fast_retransmit(void)
 {
     rack_conn(work_a);
     rack_flight(work_a, 2u, 1000u, 10u);
-    IO(work_a)->ctl.rack_flags |= (uint8_t)IDEMIP_TCP_RACK_SEEN;
+    IO(work_a)->ctl.rack_flags |= (embed_u8)IDEMIP_TCP_RACK_SEEN;
     IO(work_a)->ctl.rack_xmit_ts = 1010u;
     IO(work_a)->ctl.rack_end_seq = 3000u;
     IO(work_a)->ctl.rack_rtt = 50u;
     sacked(work_a, 0u, 2000u, 2500u);
-    IO(work_a)->ctl.rack_timer = (uint8_t)IDEMIP_TCP_RACK_TIMER_REO;
+    IO(work_a)->ctl.rack_timer = (embed_u8)IDEMIP_TCP_RACK_TIMER_REO;
     IO(work_a)->timer_args.now_ms = 1100u;
     IO(work_a)->timer_args.flight = 1000u;
     TcpOut.rack_expire(work_a);
@@ -4869,7 +4869,7 @@ void test_a_sack_recovery_under_rack_counts_no_duplicates_and_ends_at_recover(vo
 {
     rack_conn(work_a);
     IO(work_a)->vars.snd_nxt = 6000u;
-    for (uint8_t dup = 0u; dup < 4u; dup++)
+    for (embed_u8 dup = 0u; dup < 4u; dup++)
     {
         TcpOut.cc_dupack(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
@@ -4879,12 +4879,12 @@ void test_a_sack_recovery_under_rack_counts_no_duplicates_and_ends_at_recover(vo
     TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) == 0u);
 
     // A connection with no SACK has no RACK, so its duplicates count.
-    IO(work_a)->ctl.flags &= (uint16_t)~IDEMIP_TCP_CTL_SACK_OK;
+    IO(work_a)->ctl.flags &= (embed_u16)~IDEMIP_TCP_CTL_SACK_OK;
     TcpOut.cc_dupack(work_a);
     TEST_ASSERT_EQUAL_UINT8(1u, IO(work_a)->ctl.dupacks);
-    IO(work_a)->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_SACK_OK;
+    IO(work_a)->ctl.flags |= (embed_u16)IDEMIP_TCP_CTL_SACK_OK;
 
-    IO(work_a)->ctl.flags |= (uint16_t)(IDEMIP_TCP_CTL_RECOVERY | IDEMIP_TCP_CTL_RECOVER_SET);
+    IO(work_a)->ctl.flags |= (embed_u16)(IDEMIP_TCP_CTL_RECOVERY | IDEMIP_TCP_CTL_RECOVER_SET);
     IO(work_a)->ctl.recover = 5999u;
     IO(work_a)->ctl.ssthresh = 2000u;
     IO(work_a)->ctl.cwnd = 1500u;
@@ -4904,12 +4904,12 @@ void test_a_sack_recovery_under_rack_counts_no_duplicates_and_ends_at_recover(vo
 #if IDEMIP_ENABLE_TCP_RACK && IDEMIP_ENABLE_TCP_PRR
 // A fast recovery under RACK with RFC 9937 at ssthresh 3000 and RecoverFS 4000. Eight segments went from
 // 1000, and each cumulative ACK delivers the lowest, so it marks no loss.
-static void rack_prr_recovery(uint8_t *w)
+static void rack_prr_recovery(embed_u8 *w)
 {
     rack_conn(w);
     rack_flight(w, 8u, 1000u, 10u);
     rack_ack_at(w, 2000u, 1005u);
-    IO(w)->ctl.flags |= (uint16_t)(IDEMIP_TCP_CTL_RECOVERY | IDEMIP_TCP_CTL_RECOVER_SET);
+    IO(w)->ctl.flags |= (embed_u16)(IDEMIP_TCP_CTL_RECOVERY | IDEMIP_TCP_CTL_RECOVER_SET);
     IO(w)->ctl.recover = 5999u;
     IO(w)->ctl.ssthresh = 3000u;
     IO(w)->ctl.prr_recover_fs = 4000u;
@@ -4981,12 +4981,12 @@ void test_rack_recover_fs_is_zero_where_the_scoreboard_holds_the_flight(void)
 {
     rack_conn(work_a);
     rack_flight(work_a, 2u, 1000u, 10u);
-    IO(work_a)->ctl.rack_flags |= (uint8_t)IDEMIP_TCP_RACK_SEEN;
+    IO(work_a)->ctl.rack_flags |= (embed_u8)IDEMIP_TCP_RACK_SEEN;
     IO(work_a)->ctl.rack_xmit_ts = 1010u;
     IO(work_a)->ctl.rack_end_seq = 3000u;
     IO(work_a)->ctl.rack_rtt = 50u;
     sacked(work_a, 0u, 2000u, 3000u);
-    IO(work_a)->ctl.rack_timer = (uint8_t)IDEMIP_TCP_RACK_TIMER_REO;
+    IO(work_a)->ctl.rack_timer = (embed_u8)IDEMIP_TCP_RACK_TIMER_REO;
     IO(work_a)->timer_args.now_ms = 1100u;
     IO(work_a)->timer_args.flight = 1000u;
     TcpOut.rack_expire(work_a);
@@ -5000,7 +5000,7 @@ void test_rack_recover_fs_is_zero_where_the_scoreboard_holds_the_flight(void)
 
 // A connection in congestion avoidance with SMSS 500, an SRTT of 100 and 10000 octets in flight, which
 // cwnd 10000 does not leave room past.
-static void cubic_conn(uint8_t *w)
+static void cubic_conn(embed_u8 *w)
 {
     conn(w, 2000u, 12000u, 65535u);
     IO(w)->ctl.cwnd = 10000u;
@@ -5011,7 +5011,7 @@ static void cubic_conn(uint8_t *w)
 }
 
 // cc_ack on @p acked octets at @p now.
-static void cubic_ack(uint8_t *w, uint32_t acked, uint32_t now)
+static void cubic_ack(embed_u8 *w, embed_u32 acked, embed_u32 now)
 {
     IO(w)->timer_args.acked = acked;
     IO(w)->timer_args.now_ms = now;
@@ -5048,7 +5048,7 @@ void test_cubic_grows_toward_w_max_after_a_congestion_event(void)
 {
     cubic_conn(work_a);
     IO(work_a)->vars.iss = 1000u;
-    for (uint8_t dup = 0u; dup < 3u; dup++)
+    for (embed_u8 dup = 0u; dup < 3u; dup++)
     {
         TcpOut.cc_dupack(work_a);
     }
@@ -5056,7 +5056,7 @@ void test_cubic_grows_toward_w_max_after_a_congestion_event(void)
     TEST_ASSERT_EQUAL_UINT32(10000u, IO(work_a)->ctl.cubic_w_max);
     TEST_ASSERT_EQUAL_UINT32(10000u, IO(work_a)->ctl.cubic_cwnd_prior);
     TEST_ASSERT_FALSE(CUBIC_EPOCH_ON(work_a));
-    IO(work_a)->ctl.flags &= (uint16_t)~IDEMIP_TCP_CTL_RECOVERY;
+    IO(work_a)->ctl.flags &= (embed_u16)~IDEMIP_TCP_CTL_RECOVERY;
     IO(work_a)->ctl.cwnd = 7000u;
     IO(work_a)->timer_args.flight = 7000u;
     cubic_ack(work_a, 500u, 900u);
@@ -5123,12 +5123,12 @@ void test_cubic_k_is_the_last_millisecond_that_the_curve_does_not_pass(void)
 {
     static const struct
     {
-        uint32_t below;
-        uint32_t smss;
-        uint32_t k_ms;
+        embed_u32 below;
+        embed_u32 smss;
+        embed_u32 k_ms;
     } cases[] = {{24u, 500u, 493u},     {25u, 500u, 500u},           {26u, 500u, 506u},
                  {10000u, 500u, 3684u}, {4294966895u, 1u, 2000000u}, {4294966895u, 2u, 1751015u}};
-    for (size_t i = 0u; i < sizeof cases / sizeof cases[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(cases) / EMBED_SIZEOF(cases[0]); i++)
     {
         cubic_conn(work_a);
         IO(work_a)->ctl.cwnd = 400u;
@@ -5200,7 +5200,7 @@ void test_cubic_leaves_application_limited_time_out_of_t(void)
     IO(work_a)->timer_args.flight = 9501u;
     cubic_ack(work_a, 500u, 1000u);
     TEST_ASSERT_TRUE(CUBIC_EPOCH_ON(work_a));
-    const uint32_t grown = IO(work_a)->ctl.cwnd;
+    const embed_u32 grown = IO(work_a)->ctl.cwnd;
     IO(work_a)->timer_args.flight = 1000u;
     cubic_ack(work_a, 500u, 1400u);
     TEST_ASSERT_EQUAL_UINT32(grown, IO(work_a)->ctl.cwnd);
@@ -5234,7 +5234,7 @@ void test_cubic_ends_its_stage_at_the_restart_window(void)
 void test_cubic_fast_convergence_lowers_w_max(void)
 {
     cubic_conn(work_a);
-    IO(work_a)->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_ECN_OK;
+    IO(work_a)->ctl.flags |= (embed_u16)IDEMIP_TCP_CTL_ECN_OK;
     IO(work_a)->ctl.cubic_w_max = 12000u;
     TcpOut.cc_ecn(work_a);
     TEST_ASSERT_EQUAL_UINT32((IDEMIP_TCP_CUBIC_FAST_CONVERGENCE != 0u) ? 8500u : 10000u, IO(work_a)->ctl.cubic_w_max);
@@ -5254,7 +5254,7 @@ void test_cubic_starts_again_from_the_cwnd_of_the_stage_after_a_timeout(void)
     TEST_ASSERT_EQUAL_UINT32(500u, IO(work_a)->ctl.cwnd);
     TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->ctl.cubic_w_max);
     TEST_ASSERT_FALSE(CUBIC_EPOCH_ON(work_a));
-    const uint32_t prior = IO(work_a)->ctl.cubic_cwnd_prior;
+    const embed_u32 prior = IO(work_a)->ctl.cubic_cwnd_prior;
 
     IO(work_a)->ctl.cwnd = 8000u;
     IO(work_a)->timer_args.flight = 8000u;
@@ -5275,7 +5275,7 @@ void test_cubic_starts_again_from_the_cwnd_of_the_stage_after_a_timeout(void)
 // --- RFC 9406 HyStart++ ----------------------------------------------------------
 
 // A connection that cc_init started with SMSS 500, SND.UNA and SND.NXT at 1000.
-static void hystart_conn(uint8_t *w)
+static void hystart_conn(embed_u8 *w)
 {
     conn(w, 1000u, 1000u, 65535u);
     IO(w)->timer_args.smss = 500u;
@@ -5283,7 +5283,7 @@ static void hystart_conn(uint8_t *w)
 }
 
 // An ACK that moves SND.UNA by @p acked octets, with an RTT sample of @p rtt milliseconds.
-static void hystart_ack(uint8_t *w, uint32_t acked, uint32_t rtt)
+static void hystart_ack(embed_u8 *w, embed_u32 acked, embed_u32 rtt)
 {
     IO(w)->vars.snd_una += acked;
     IO(w)->timer_args.acked = acked;
@@ -5293,10 +5293,10 @@ static void hystart_ack(uint8_t *w, uint32_t acked, uint32_t rtt)
 
 // A round of @p acks ACKs of 100 octets, each with an RTT sample of @p rtt. The first ACK covers
 // windowEnd, and SND.NXT is where the first ACK of the next round leaves SND.UNA.
-static void hystart_round(uint8_t *w, uint8_t acks, uint32_t rtt)
+static void hystart_round(embed_u8 *w, embed_u8 acks, embed_u32 rtt)
 {
     IO(w)->vars.snd_nxt = IO(w)->vars.snd_una + 100u + (100u * acks);
-    for (uint8_t at = 0u; at < acks; at++)
+    for (embed_u8 at = 0u; at < acks; at++)
     {
         hystart_ack(w, 100u, rtt);
     }
@@ -5308,7 +5308,7 @@ void test_hystart_starts_at_cc_init(void)
 {
     hystart_conn(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_HYSTART_SLOW, IO(work_a)->ctl.hystart_phase);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_TCP_HYSTART_SLOW, IO(work_a)->ctl.hystart_phase);
     TEST_ASSERT_EQUAL_UINT32(1000u, IO(work_a)->ctl.hystart_window_end);
     TEST_ASSERT_EQUAL_UINT32(IDEMIP_TCP_HYSTART_INFINITY, IO(work_a)->ctl.hystart_last_min_ms);
     TEST_ASSERT_EQUAL_UINT32(IDEMIP_TCP_HYSTART_INFINITY, IO(work_a)->ctl.hystart_cur_min_ms);
@@ -5321,7 +5321,7 @@ void test_hystart_starts_at_cc_init(void)
 void test_hystart_grows_cwnd_by_up_to_l_segments_for_each_ack(void)
 {
     hystart_conn(work_a);
-    const uint32_t start = IO(work_a)->ctl.cwnd;
+    const embed_u32 start = IO(work_a)->ctl.cwnd;
     IO(work_a)->vars.snd_nxt = 20000u;
     hystart_ack(work_a, 5000u, 0u);
     TEST_ASSERT_EQUAL_UINT32(start + ((IDEMIP_TCP_HYSTART_L == 0u) ? 5000u : (IDEMIP_TCP_HYSTART_L * 500u)),
@@ -5339,22 +5339,22 @@ void test_hystart_grows_cwnd_by_up_to_l_segments_for_each_ack(void)
 void test_hystart_enters_css_on_a_rise_of_the_minimum_rtt(void)
 {
     hystart_conn(work_a);
-    const uint32_t start = IO(work_a)->ctl.cwnd;
+    const embed_u32 start = IO(work_a)->ctl.cwnd;
     hystart_round(work_a, 9u, 100u);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_HYSTART_N_RTT_SAMPLE, IO(work_a)->ctl.hystart_samples);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_TCP_HYSTART_N_RTT_SAMPLE, IO(work_a)->ctl.hystart_samples);
     TEST_ASSERT_EQUAL_UINT32(100u, IO(work_a)->ctl.hystart_cur_min_ms);
     hystart_round(work_a, 8u, 111u);
     TEST_ASSERT_EQUAL_UINT32(100u, IO(work_a)->ctl.hystart_last_min_ms);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_HYSTART_SLOW, IO(work_a)->ctl.hystart_phase);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_TCP_HYSTART_SLOW, IO(work_a)->ctl.hystart_phase);
     IO(work_a)->vars.snd_nxt = IO(work_a)->vars.snd_una + 100u + 800u;
-    for (uint8_t at = 0u; at < 7u; at++)
+    for (embed_u8 at = 0u; at < 7u; at++)
     {
         hystart_ack(work_a, 100u, 124u);
     }
-    TEST_ASSERT_EQUAL_UINT8_MESSAGE((uint8_t)IDEMIP_TCP_HYSTART_SLOW, IO(work_a)->ctl.hystart_phase,
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE((embed_u8)IDEMIP_TCP_HYSTART_SLOW, IO(work_a)->ctl.hystart_phase,
                                     "CSS started before N_RTT_SAMPLE samples");
     hystart_ack(work_a, 100u, 124u);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_HYSTART_CSS, IO(work_a)->ctl.hystart_phase);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_TCP_HYSTART_CSS, IO(work_a)->ctl.hystart_phase);
     TEST_ASSERT_EQUAL_UINT32(124u, IO(work_a)->ctl.hystart_css_base_ms);
     TEST_ASSERT_EQUAL_UINT32(start + (25u * 100u), IO(work_a)->ctl.cwnd);
 }
@@ -5366,20 +5366,20 @@ void test_hystart_holds_rttthresh_between_its_bounds(void)
     hystart_conn(work_a);
     hystart_round(work_a, 8u, 200u);
     hystart_round(work_a, 8u, 215u);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_HYSTART_SLOW, IO(work_a)->ctl.hystart_phase);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_TCP_HYSTART_SLOW, IO(work_a)->ctl.hystart_phase);
     hystart_round(work_a, 8u, 231u);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_HYSTART_CSS, IO(work_a)->ctl.hystart_phase);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_TCP_HYSTART_CSS, IO(work_a)->ctl.hystart_phase);
 
     hystart_conn(work_a);
     hystart_round(work_a, 8u, 20u);
     hystart_round(work_a, 8u, 23u);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_HYSTART_SLOW, IO(work_a)->ctl.hystart_phase);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_TCP_HYSTART_SLOW, IO(work_a)->ctl.hystart_phase);
     hystart_round(work_a, 8u, 27u);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_HYSTART_CSS, IO(work_a)->ctl.hystart_phase);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_TCP_HYSTART_CSS, IO(work_a)->ctl.hystart_phase);
 }
 
 // A connection in CSS after three rounds: minimums of 100, 111 and 124, with the CSS baseline at 124.
-static void hystart_css(uint8_t *w)
+static void hystart_css(embed_u8 *w)
 {
     hystart_conn(w);
     hystart_round(w, 8u, 100u);
@@ -5394,17 +5394,17 @@ static void hystart_css(uint8_t *w)
 void test_hystart_ends_css_after_css_rounds_with_ssthresh_at_cwnd(void)
 {
     hystart_css(work_a);
-    const uint32_t entered = IO(work_a)->ctl.cwnd;
-    for (uint8_t round = 1u; round < (uint8_t)IDEMIP_TCP_HYSTART_CSS_ROUNDS; round++)
+    const embed_u32 entered = IO(work_a)->ctl.cwnd;
+    for (embed_u8 round = 1u; round < (embed_u8)IDEMIP_TCP_HYSTART_CSS_ROUNDS; round++)
     {
         hystart_round(work_a, 8u, 124u);
         TEST_ASSERT_EQUAL_UINT8(round, IO(work_a)->ctl.hystart_css_rounds);
-        TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_HYSTART_CSS, IO(work_a)->ctl.hystart_phase);
+        TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_TCP_HYSTART_CSS, IO(work_a)->ctl.hystart_phase);
     }
-    const uint32_t grown = entered + ((IDEMIP_TCP_HYSTART_CSS_ROUNDS - 1u) * 8u * (100u / 4u));
+    const embed_u32 grown = entered + ((IDEMIP_TCP_HYSTART_CSS_ROUNDS - 1u) * 8u * (100u / 4u));
     TEST_ASSERT_EQUAL_UINT32(grown, IO(work_a)->ctl.cwnd);
     hystart_ack(work_a, 100u, 124u);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_HYSTART_OFF, IO(work_a)->ctl.hystart_phase);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_TCP_HYSTART_OFF, IO(work_a)->ctl.hystart_phase);
     TEST_ASSERT_EQUAL_UINT32(grown, IO(work_a)->ctl.cwnd);
     TEST_ASSERT_EQUAL_UINT32(grown, IO(work_a)->ctl.ssthresh);
 }
@@ -5414,11 +5414,11 @@ void test_hystart_ends_css_after_css_rounds_with_ssthresh_at_cwnd(void)
 void test_hystart_resumes_slow_start_when_the_rtt_falls_in_css(void)
 {
     hystart_css(work_a);
-    const uint32_t entered = IO(work_a)->ctl.cwnd;
+    const embed_u32 entered = IO(work_a)->ctl.cwnd;
     hystart_round(work_a, 8u, 130u);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_HYSTART_CSS, IO(work_a)->ctl.hystart_phase);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_TCP_HYSTART_CSS, IO(work_a)->ctl.hystart_phase);
     hystart_round(work_a, 8u, 120u);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_HYSTART_SLOW, IO(work_a)->ctl.hystart_phase);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_TCP_HYSTART_SLOW, IO(work_a)->ctl.hystart_phase);
     TEST_ASSERT_EQUAL_UINT32(IDEMIP_TCP_HYSTART_INFINITY, IO(work_a)->ctl.hystart_css_base_ms);
     TEST_ASSERT_EQUAL_UINT32(entered + (16u * 25u), IO(work_a)->ctl.cwnd);
     hystart_ack(work_a, 100u, 120u);
@@ -5433,12 +5433,12 @@ void test_hystart_ends_at_a_congestion_event(void)
     hystart_conn(work_a);
     IO(work_a)->vars.snd_nxt = 9000u;
     IO(work_a)->timer_args.flight = 8000u;
-    for (uint8_t dup = 0u; dup < 3u; dup++)
+    for (embed_u8 dup = 0u; dup < 3u; dup++)
     {
         TcpOut.cc_dupack(work_a);
     }
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_HYSTART_OFF, IO(work_a)->ctl.hystart_phase);
-    IO(work_a)->ctl.flags &= (uint16_t)~IDEMIP_TCP_CTL_RECOVERY;
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_TCP_HYSTART_OFF, IO(work_a)->ctl.hystart_phase);
+    IO(work_a)->ctl.flags &= (embed_u16)~IDEMIP_TCP_CTL_RECOVERY;
     IO(work_a)->ctl.cwnd = 1000u;
     hystart_ack(work_a, 2000u, 100u);
     TEST_ASSERT_EQUAL_UINT32(1500u, IO(work_a)->ctl.cwnd);
@@ -5453,12 +5453,12 @@ void test_hystart_ends_at_a_congestion_event(void)
 void test_cubic_takes_w_max_from_the_cwnd_that_hystart_left(void)
 {
     hystart_css(work_a);
-    for (uint8_t round = 1u; round < (uint8_t)IDEMIP_TCP_HYSTART_CSS_ROUNDS; round++)
+    for (embed_u8 round = 1u; round < (embed_u8)IDEMIP_TCP_HYSTART_CSS_ROUNDS; round++)
     {
         hystart_round(work_a, 8u, 124u);
     }
     hystart_ack(work_a, 100u, 124u);
-    const uint32_t left = IO(work_a)->ctl.cwnd;
+    const embed_u32 left = IO(work_a)->ctl.cwnd;
     IO(work_a)->vars.snd_nxt = IO(work_a)->vars.snd_una + 20000u;
     IO(work_a)->timer_args.flight = left;
     hystart_ack(work_a, 100u, 124u);
@@ -5478,7 +5478,7 @@ void test_cubic_takes_w_max_from_the_cwnd_that_hystart_left(void)
 #if IDEMIP_ENABLE_TCP_FASTOPEN
 
 // The offset of the first option of kind @p kind in g_buf, or 0 where the walk finds none.
-static uint16_t fastopen_find(uint8_t kind)
+static embed_u16 fastopen_find(embed_u8 kind)
 {
     IdemIpTcpOptWalk walk;
     idemip_tcp_opt_walk(&walk, g_buf);
@@ -5486,8 +5486,8 @@ static uint16_t fastopen_find(uint8_t kind)
     {
         if (walk.kind == kind)
         {
-            // Explicit cast narrows the offset of the option in g_buf, which is below sizeof g_buf.
-            return (uint16_t)(walk.opt - g_buf);
+            // Explicit cast narrows the offset of the option in g_buf, which is below EMBED_SIZEOF(g_buf).
+            return (embed_u16)(walk.opt - g_buf);
         }
     }
     TEST_ASSERT_FALSE(walk.bad);
@@ -5498,16 +5498,16 @@ static uint16_t fastopen_find(uint8_t kind)
 // the options field", and the Cookie. A SYN carries the cookie it is given.
 void test_a_syn_carries_the_fast_open_cookie_it_is_given(void)
 {
-    static const uint8_t cookie[8] = {0xC0u, 0xC1u, 0xC2u, 0xC3u, 0xC4u, 0xC5u, 0xC6u, 0xC7u};
-    aim_build(work_a, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u, NULL);
-    IO(work_a)->build_args.opts = (uint16_t)(IDEMIP_TCP_OUT_OPT_MSS | IDEMIP_TCP_OUT_OPT_FASTOPEN);
+    static const embed_u8 cookie[8] = {0xC0u, 0xC1u, 0xC2u, 0xC3u, 0xC4u, 0xC5u, 0xC6u, 0xC7u};
+    aim_build(work_a, 100u, 0u, (embed_u8)IDEMIP_TCP_SYN, 0u, EMBED_NULL);
+    IO(work_a)->build_args.opts = (embed_u16)(IDEMIP_TCP_OUT_OPT_MSS | IDEMIP_TCP_OUT_OPT_FASTOPEN);
     IO(work_a)->build_args.mss = 1460u;
     IO(work_a)->build_args.fastopen_cookie = cookie;
     IO(work_a)->build_args.fastopen_len = 8u;
     TcpOut.build(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_TCP_HDR_LEN + 16u, IO(work_a)->res.hdr_len);
-    const uint16_t at = fastopen_find((uint8_t)IDEMIP_TCP_OPT_FASTOPEN);
+    const embed_u16 at = fastopen_find((embed_u8)IDEMIP_TCP_OPT_FASTOPEN);
     TEST_ASSERT_NOT_EQUAL_UINT16_MESSAGE(0u, at, "the SYN carries no kind 34");
     TEST_ASSERT_EQUAL_UINT8(10u, g_buf[at + 1u]);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(cookie, g_buf + at + 2u, 8u);
@@ -5519,24 +5519,24 @@ void test_a_syn_carries_the_fast_open_cookie_it_is_given(void)
 // A SYN,ACK carries the cookie that a server gives back.
 void test_a_cookie_request_is_a_fast_open_option_of_length_2(void)
 {
-    aim_build(work_a, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u, NULL);
-    IO(work_a)->build_args.opts = (uint16_t)IDEMIP_TCP_OUT_OPT_FASTOPEN;
+    aim_build(work_a, 100u, 0u, (embed_u8)IDEMIP_TCP_SYN, 0u, EMBED_NULL);
+    IO(work_a)->build_args.opts = (embed_u16)IDEMIP_TCP_OUT_OPT_FASTOPEN;
     TcpOut.build(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_TCP_HDR_LEN + 4u, IO(work_a)->res.hdr_len);
-    const uint16_t at = fastopen_find((uint8_t)IDEMIP_TCP_OPT_FASTOPEN);
+    const embed_u16 at = fastopen_find((embed_u8)IDEMIP_TCP_OPT_FASTOPEN);
     TEST_ASSERT_NOT_EQUAL_UINT16(0u, at);
     TEST_ASSERT_EQUAL_UINT8(2u, g_buf[at + 1u]);
 
-    static const uint8_t cookie[16] = {0x00u, 0x11u, 0x22u, 0x33u, 0x44u, 0x55u, 0x66u, 0x77u,
-                                       0x88u, 0x99u, 0xAAu, 0xBBu, 0xCCu, 0xDDu, 0xEEu, 0xFFu};
-    aim_build(work_a, 300u, 101u, (uint8_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK), 0u, NULL);
-    IO(work_a)->build_args.opts = (uint16_t)IDEMIP_TCP_OUT_OPT_FASTOPEN;
+    static const embed_u8 cookie[16] = {0x00u, 0x11u, 0x22u, 0x33u, 0x44u, 0x55u, 0x66u, 0x77u,
+                                        0x88u, 0x99u, 0xAAu, 0xBBu, 0xCCu, 0xDDu, 0xEEu, 0xFFu};
+    aim_build(work_a, 300u, 101u, (embed_u8)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK), 0u, EMBED_NULL);
+    IO(work_a)->build_args.opts = (embed_u16)IDEMIP_TCP_OUT_OPT_FASTOPEN;
     IO(work_a)->build_args.fastopen_cookie = cookie;
     IO(work_a)->build_args.fastopen_len = 16u;
     TcpOut.build(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    const uint16_t back = fastopen_find((uint8_t)IDEMIP_TCP_OPT_FASTOPEN);
+    const embed_u16 back = fastopen_find((embed_u8)IDEMIP_TCP_OPT_FASTOPEN);
     TEST_ASSERT_EQUAL_UINT8(18u, g_buf[back + 1u]);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(cookie, g_buf + back + 2u, 16u);
 }
@@ -5545,40 +5545,40 @@ void test_a_cookie_request_is_a_fast_open_option_of_length_2(void)
 // not send what a receiver must ignore: a segment with no SYN carries no kind 34.
 void test_a_segment_without_a_syn_carries_no_fast_open_option(void)
 {
-    static const uint8_t cookie[8] = {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u};
-    aim_build(work_a, 100u, 300u, (uint8_t)IDEMIP_TCP_ACK, 0u, NULL);
-    IO(work_a)->build_args.opts = (uint16_t)IDEMIP_TCP_OUT_OPT_FASTOPEN;
+    static const embed_u8 cookie[8] = {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u};
+    aim_build(work_a, 100u, 300u, (embed_u8)IDEMIP_TCP_ACK, 0u, EMBED_NULL);
+    IO(work_a)->build_args.opts = (embed_u16)IDEMIP_TCP_OUT_OPT_FASTOPEN;
     IO(work_a)->build_args.fastopen_cookie = cookie;
     IO(work_a)->build_args.fastopen_len = 8u;
     TcpOut.build(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_TCP_HDR_LEN, IO(work_a)->res.hdr_len);
-    TEST_ASSERT_EQUAL_UINT16(0u, fastopen_find((uint8_t)IDEMIP_TCP_OPT_FASTOPEN));
+    TEST_ASSERT_EQUAL_UINT16(0u, fastopen_find((embed_u8)IDEMIP_TCP_OPT_FASTOPEN));
 }
 
 // RFC 7413 sec 4.1.1: the Cookie is "0, or 4 to 16 bytes (Length - 2)", and the Length "MUST be even". A build refuses
 // a cookie of another length, and a cookie with no octets to copy.
 void test_a_build_refuses_a_fast_open_cookie_that_sec_4_1_1_does_not_allow(void)
 {
-    static const uint8_t cookie[18] = {0};
-    static const uint8_t refused[] = {2u, 5u, 15u, 18u};
-    for (size_t i = 0u; i < sizeof refused; i++)
+    static const embed_u8 cookie[18] = {0};
+    static const embed_u8 refused[] = {2u, 5u, 15u, 18u};
+    for (embed_word i = 0u; i < EMBED_SIZEOF(refused); i++)
     {
-        aim_build(work_a, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u, NULL);
-        IO(work_a)->build_args.opts = (uint16_t)IDEMIP_TCP_OUT_OPT_FASTOPEN;
+        aim_build(work_a, 100u, 0u, (embed_u8)IDEMIP_TCP_SYN, 0u, EMBED_NULL);
+        IO(work_a)->build_args.opts = (embed_u16)IDEMIP_TCP_OUT_OPT_FASTOPEN;
         IO(work_a)->build_args.fastopen_cookie = cookie;
         IO(work_a)->build_args.fastopen_len = refused[i];
         TcpOut.build(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
         TEST_ASSERT_EQUAL_UINT16(0u, IO(work_a)->res.built);
     }
-    aim_build(work_a, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u, NULL);
-    IO(work_a)->build_args.opts = (uint16_t)IDEMIP_TCP_OUT_OPT_FASTOPEN;
+    aim_build(work_a, 100u, 0u, (embed_u8)IDEMIP_TCP_SYN, 0u, EMBED_NULL);
+    IO(work_a)->build_args.opts = (embed_u16)IDEMIP_TCP_OUT_OPT_FASTOPEN;
     IO(work_a)->build_args.fastopen_len = 8u;
     TcpOut.build(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IO(work_a)->status, "a cookie with no octets was built");
 
-    aim_build(work_a, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u, NULL);
+    aim_build(work_a, 100u, 0u, (embed_u8)IDEMIP_TCP_SYN, 0u, EMBED_NULL);
     IO(work_a)->build_args.fastopen_cookie = cookie;
     IO(work_a)->build_args.fastopen_len = 5u;
     TcpOut.build(work_a);
@@ -5589,10 +5589,10 @@ void test_a_build_refuses_a_fast_open_cookie_that_sec_4_1_1_does_not_allow(void)
 // beside the other options, the build is refused, and the caller sends a SYN without it.
 void test_a_fast_open_cookie_past_the_option_space_is_refused(void)
 {
-    static const uint8_t cookie[16] = {0};
-    aim_build(work_a, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u, NULL);
-    IO(work_a)->build_args.opts = (uint16_t)(IDEMIP_TCP_OUT_OPT_MSS | IDEMIP_TCP_OUT_OPT_TS | IDEMIP_TCP_OUT_OPT_SACK |
-                                             IDEMIP_TCP_OUT_OPT_FASTOPEN);
+    static const embed_u8 cookie[16] = {0};
+    aim_build(work_a, 100u, 0u, (embed_u8)IDEMIP_TCP_SYN, 0u, EMBED_NULL);
+    IO(work_a)->build_args.opts = (embed_u16)(IDEMIP_TCP_OUT_OPT_MSS | IDEMIP_TCP_OUT_OPT_TS | IDEMIP_TCP_OUT_OPT_SACK |
+                                              IDEMIP_TCP_OUT_OPT_FASTOPEN);
     IO(work_a)->build_args.mss = 1460u;
     IO(work_a)->build_args.sack_blocks = 1u;
     IO(work_a)->build_args.fastopen_cookie = cookie;
@@ -5612,25 +5612,25 @@ void test_a_fast_open_cookie_past_the_option_space_is_refused(void)
 // puts the option last. sec 7.6 has the option with the four of a SYN, which take all of the 40 octets.
 void test_a_build_leaves_room_for_the_authentication_option(void)
 {
-    static const uint8_t zeros[IDEMIP_TCP_OPT_AO_LEN - 2u] = {0u};
-    aim_build(work_a, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u, NULL);
-    IO(work_a)->build_args.opts = (uint16_t)(IDEMIP_TCP_OUT_OPT_MSS | IDEMIP_TCP_OUT_OPT_SACK_PERM |
-                                             IDEMIP_TCP_OUT_OPT_WS | IDEMIP_TCP_OUT_OPT_TS | IDEMIP_TCP_OUT_OPT_AO);
+    static const embed_u8 zeros[IDEMIP_TCP_OPT_AO_LEN - 2u] = {0u};
+    aim_build(work_a, 100u, 0u, (embed_u8)IDEMIP_TCP_SYN, 0u, EMBED_NULL);
+    IO(work_a)->build_args.opts = (embed_u16)(IDEMIP_TCP_OUT_OPT_MSS | IDEMIP_TCP_OUT_OPT_SACK_PERM |
+                                              IDEMIP_TCP_OUT_OPT_WS | IDEMIP_TCP_OUT_OPT_TS | IDEMIP_TCP_OUT_OPT_AO);
     IO(work_a)->build_args.mss = 1460u;
-    for (size_t i = 0u; i < 60u; i++)
+    for (embed_word i = 0u; i < 60u; i++)
     {
         g_buf[i] = 0xEEu;
     }
     TcpOut.build(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_TCP_HDR_LEN + 40u, IO(work_a)->res.hdr_len);
-    const size_t at = IDEMIP_TCP_HDR_LEN + 22u;
+    const embed_word at = IDEMIP_TCP_HDR_LEN + 22u;
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_TCP_OPT_AO, g_buf[at]);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_TCP_OPT_AO_LEN, g_buf[at + 1u]);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(zeros, g_buf + at + 2u, sizeof zeros);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(zeros, g_buf + at + 2u, EMBED_SIZEOF(zeros));
 
-    aim_build(work_a, 100u, 300u, (uint8_t)IDEMIP_TCP_ACK, 0u, NULL);
-    IO(work_a)->build_args.opts = (uint16_t)IDEMIP_TCP_OUT_OPT_AO;
+    aim_build(work_a, 100u, 300u, (embed_u8)IDEMIP_TCP_ACK, 0u, EMBED_NULL);
+    IO(work_a)->build_args.opts = (embed_u16)IDEMIP_TCP_OUT_OPT_AO;
     TcpOut.build(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_TCP_HDR_LEN + 16u, IO(work_a)->res.hdr_len);
@@ -5639,11 +5639,11 @@ void test_a_build_leaves_room_for_the_authentication_option(void)
 // sec 7.6: with the timestamps and this option, 14 octets are left, which hold one SACK block and not two.
 void test_the_authentication_option_leaves_room_for_one_sack_block(void)
 {
-    for (uint8_t blocks = 1u; blocks < 3u; blocks++)
+    for (embed_u8 blocks = 1u; blocks < 3u; blocks++)
     {
-        aim_build(work_a, 100u, 300u, (uint8_t)IDEMIP_TCP_ACK, 0u, NULL);
+        aim_build(work_a, 100u, 300u, (embed_u8)IDEMIP_TCP_ACK, 0u, EMBED_NULL);
         IO(work_a)->build_args.opts =
-            (uint16_t)(IDEMIP_TCP_OUT_OPT_TS | IDEMIP_TCP_OUT_OPT_SACK | IDEMIP_TCP_OUT_OPT_AO);
+            (embed_u16)(IDEMIP_TCP_OUT_OPT_TS | IDEMIP_TCP_OUT_OPT_SACK | IDEMIP_TCP_OUT_OPT_AO);
         IO(work_a)->build_args.sack_blocks = blocks;
         TcpOut.build(work_a);
         TEST_ASSERT_EQUAL_INT((blocks == 1u) ? IDEMIP_OK : IDEMIP_ERR, IO(work_a)->status);
@@ -5656,9 +5656,9 @@ void test_the_authentication_option_leaves_room_for_one_sack_block(void)
 
 #if IDEMIP_ENABLE_TCP_URGENT
 // One segment at @p seq with SND.UNA and SND.UP as given. True when it has the URG bit.
-static int urgent_at(uint32_t una, uint32_t up, uint32_t seq, uint8_t flags)
+static int urgent_at(embed_u32 una, embed_u32 up, embed_u32 seq, embed_u8 flags)
 {
-    aim_build(work_a, seq, 1u, flags, 0u, NULL);
+    aim_build(work_a, seq, 1u, flags, 0u, EMBED_NULL);
     IO(work_a)->build_args.up = 0x5A5Au;
     IO(work_a)->vars = (IdemIpTcpVars){.snd_una = una, .snd_nxt = seq, .snd_up = up};
     TcpOut.urgent(work_a);
@@ -5675,30 +5675,30 @@ static int urgent_at(uint32_t una, uint32_t up, uint32_t seq, uint8_t flags)
 void test_each_segment_before_the_urgent_pointer_has_the_urg_bit(void)
 {
 #if IDEMIP_ENABLE_TCP_URGENT
-    static const uint32_t start[] = {1000u, 0xFFFFFFF0u};
-    for (size_t i = 0u; i < 2u; i++)
+    static const embed_u32 start[] = {1000u, 0xFFFFFFF0u};
+    for (embed_word i = 0u; i < 2u; i++)
     {
-        const uint32_t una = start[i];
-        TEST_ASSERT_TRUE(urgent_at(una, una + 40u, una, (uint8_t)IDEMIP_TCP_ACK));
+        const embed_u32 una = start[i];
+        TEST_ASSERT_TRUE(urgent_at(una, una + 40u, una, (embed_u8)IDEMIP_TCP_ACK));
         TEST_ASSERT_EQUAL_UINT16(40u, IO(work_a)->build_args.up);
         TEST_ASSERT_EQUAL_HEX8(IDEMIP_TCP_ACK | IDEMIP_TCP_URG, IO(work_a)->build_args.flags);
-        TEST_ASSERT_TRUE(urgent_at(una, una + 40u, una + 39u, (uint8_t)IDEMIP_TCP_ACK));
+        TEST_ASSERT_TRUE(urgent_at(una, una + 40u, una + 39u, (embed_u8)IDEMIP_TCP_ACK));
         TEST_ASSERT_EQUAL_UINT16(1u, IO(work_a)->build_args.up);
 
-        TEST_ASSERT_FALSE(urgent_at(una, una + 40u, una + 40u, (uint8_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_URG)));
+        TEST_ASSERT_FALSE(urgent_at(una, una + 40u, una + 40u, (embed_u8)(IDEMIP_TCP_ACK | IDEMIP_TCP_URG)));
         TEST_ASSERT_EQUAL_UINT16(0u, IO(work_a)->build_args.up);
-        TEST_ASSERT_FALSE(urgent_at(una, una + 40u, una + 60u, (uint8_t)IDEMIP_TCP_ACK));
+        TEST_ASSERT_FALSE(urgent_at(una, una + 40u, una + 60u, (embed_u8)IDEMIP_TCP_ACK));
         TEST_ASSERT_EQUAL_UINT32(una + 40u, IO(work_a)->vars.snd_up);
     }
 
     TcpOut.urgent(work_a);
     TcpOut.build(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    TEST_ASSERT_TRUE(urgent_at(1000u, 1040u, 1010u, (uint8_t)IDEMIP_TCP_ACK));
+    TEST_ASSERT_TRUE(urgent_at(1000u, 1040u, 1010u, (embed_u8)IDEMIP_TCP_ACK));
     TcpOut.build(work_a);
     TEST_ASSERT_EQUAL_UINT16(30u, idemip_tcp_urgent(g_buf));
 #else
-    aim_build(work_a, 1000u, 1u, (uint8_t)IDEMIP_TCP_ACK, 0u, NULL);
+    aim_build(work_a, 1000u, 1u, (embed_u8)IDEMIP_TCP_ACK, 0u, EMBED_NULL);
     IO(work_a)->vars = (IdemIpTcpVars){.snd_una = 1000u, .snd_nxt = 1000u, .snd_up = 1040u};
     TcpOut.urgent(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
@@ -5712,13 +5712,13 @@ void test_each_segment_before_the_urgent_pointer_has_the_urg_bit(void)
 void test_urgent_data_longer_than_the_field_goes_out_as_the_largest_pointer(void)
 {
 #if IDEMIP_ENABLE_TCP_URGENT
-    static const uint32_t ahead[] = {0xFFFFu, 0x10000u, 0x10001u, 200000u};
-    for (size_t i = 0u; i < 4u; i++)
+    static const embed_u32 ahead[] = {0xFFFFu, 0x10000u, 0x10001u, 200000u};
+    for (embed_word i = 0u; i < 4u; i++)
     {
-        TEST_ASSERT_TRUE(urgent_at(1000u, 1000u + ahead[i], 1000u, (uint8_t)IDEMIP_TCP_ACK));
+        TEST_ASSERT_TRUE(urgent_at(1000u, 1000u + ahead[i], 1000u, (embed_u8)IDEMIP_TCP_ACK));
         TEST_ASSERT_EQUAL_UINT16_MESSAGE(0xFFFFu, IO(work_a)->build_args.up, "the pointer lost its high bits");
     }
-    TEST_ASSERT_TRUE(urgent_at(1000u, 201000u, 200000u, (uint8_t)IDEMIP_TCP_ACK));
+    TEST_ASSERT_TRUE(urgent_at(1000u, 201000u, 200000u, (embed_u8)IDEMIP_TCP_ACK));
     TEST_ASSERT_EQUAL_UINT16(1000u, IO(work_a)->build_args.up);
 #endif
 }
@@ -5728,11 +5728,11 @@ void test_urgent_data_longer_than_the_field_goes_out_as_the_largest_pointer(void
 void test_an_old_send_urgent_pointer_does_not_come_ahead_again(void)
 {
 #if IDEMIP_ENABLE_TCP_URGENT
-    uint32_t up = 5000u;
-    uint32_t una = 5000u;
+    embed_u32 up = 5000u;
+    embed_u32 una = 5000u;
     for (int step = 0; step < 6; step++)
     {
-        TEST_ASSERT_FALSE_MESSAGE(urgent_at(una, up, una, (uint8_t)IDEMIP_TCP_ACK), "old urgent data came back");
+        TEST_ASSERT_FALSE_MESSAGE(urgent_at(una, up, una, (embed_u8)IDEMIP_TCP_ACK), "old urgent data came back");
         up = IO(work_a)->vars.snd_up;
         TEST_ASSERT_EQUAL_UINT32(una, up);
         una += 0x40000000u;
@@ -5745,8 +5745,8 @@ void test_an_old_send_urgent_pointer_does_not_come_ahead_again(void)
 void test_a_syn_and_a_reset_have_no_urgent_pointer(void)
 {
 #if IDEMIP_ENABLE_TCP_URGENT
-    static const uint8_t flags[] = {IDEMIP_TCP_SYN, IDEMIP_TCP_SYN | IDEMIP_TCP_ACK, IDEMIP_TCP_RST};
-    for (size_t i = 0u; i < sizeof flags; i++)
+    static const embed_u8 flags[] = {IDEMIP_TCP_SYN, IDEMIP_TCP_SYN | IDEMIP_TCP_ACK, IDEMIP_TCP_RST};
+    for (embed_word i = 0u; i < EMBED_SIZEOF(flags); i++)
     {
         TEST_ASSERT_FALSE(urgent_at(1000u, 1040u, 1000u, flags[i]));
         TEST_ASSERT_EQUAL_UINT16(0u, IO(work_a)->build_args.up);

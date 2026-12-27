@@ -28,35 +28,35 @@ EMBED_BEGIN_DECLS
 typedef struct
 {
     embed_stored_u64 expire_at;
-    uint8_t addr[IDEMIP_IP6_ADDR_LEN];
+    embed_u8 addr[IDEMIP_IP6_ADDR_LEN];
     embed_bool infinite;
     embed_bool used;
-    uint8_t
-        pad[(1u << IDEMIP_RDNSS_ENTRY_SHIFT) - (sizeof(IdemIpMs) + IDEMIP_IP6_ADDR_LEN + (2u * sizeof(embed_bool)))];
+    embed_u8 pad[(1u << IDEMIP_RDNSS_ENTRY_SHIFT) -
+                 (EMBED_SIZEOF(IdemIpMs) + IDEMIP_IP6_ADDR_LEN + (2u * EMBED_SIZEOF(embed_bool)))];
 } RdnssEntry;
 
 // The running context: the mark clear leaves, and the two readings that carry the caller's 32-bit
 // millisecond clock across its wrap onto the one every deadline sits on.
 typedef struct
 {
-    uint32_t ready;
-    uint32_t tick_ms;
-    uint32_t tick_hi;
+    embed_u32 ready;
+    embed_u32 tick_ms;
+    embed_u32 tick_hi;
 } RdnssCtx;
 
 // Where this unit's context sits, as a compile-time fact: on the alignment, and inside what
 // holds it. common.h's IDEMIP_ASSERT_REGION states both.
-IDEMIP_ASSERT_REGION(IDEMIP_RDNSS_OFF_CTX, sizeof(RdnssCtx), IDEMIP_RDNSS_OFF_ENTRIES, "rdnss's context");
+IDEMIP_ASSERT_REGION(IDEMIP_RDNSS_OFF_CTX, EMBED_SIZEOF(RdnssCtx), IDEMIP_RDNSS_OFF_ENTRIES, "rdnss's context");
 
 // An index is (i << SHIFT), so each entry is exactly its width.
-EMBED_STATIC_ASSERT(sizeof(RdnssEntry) == (1u << IDEMIP_RDNSS_ENTRY_SHIFT),
+EMBED_STATIC_ASSERT(EMBED_SIZEOF(RdnssEntry) == (1u << IDEMIP_RDNSS_ENTRY_SHIFT),
                     "an RDNSS entry must be 1 << IDEMIP_RDNSS_ENTRY_SHIFT wide");
 
 // The caller's borrow, split: the operand block, the context, then the list. rdnss.h publishes the
 // offsets; these two asserts prove the span covers them before anything runs. The first keeps the
 // context inside the region ahead of the list, the second the whole map inside the borrow.
 EMBED_STATIC_ASSERT(
-    IDEMIP_RDNSS_OFF_CTX + sizeof(RdnssCtx) <= IDEMIP_RDNSS_OFF_ENTRIES,
+    IDEMIP_RDNSS_OFF_CTX + EMBED_SIZEOF(RdnssCtx) <= IDEMIP_RDNSS_OFF_ENTRIES,
     "IDEMIP_RDNSS_CTX_BYTES is short of the operand block and the context - raise it in idemip_config.h");
 EMBED_STATIC_ASSERT(IDEMIP_RDNSS_OFF_END <= IDEMIP_RDNSS_BORROW,
                     "IDEMIP_RDNSS_BORROW is short of the map - raise IDEMIP_RDNSS_CTX_BYTES in idemip_config.h");
@@ -65,26 +65,26 @@ EMBED_STATIC_ASSERT(IDEMIP_RDNSS_OFF_END <= IDEMIP_RDNSS_BORROW,
 #define RDNSS_IO(w) IDEMIP_RDNSS_IO(w)
 #define RDNSS_CTX(w) ((RdnssCtx *)(void *)((w) + IDEMIP_RDNSS_OFF_CTX))
 #define RDNSS_AT(w, i)                                                                                                 \
-    ((RdnssEntry *)(void *)((w) + IDEMIP_RDNSS_OFF_ENTRIES + ((size_t)(i) << IDEMIP_RDNSS_ENTRY_SHIFT)))
+    ((RdnssEntry *)(void *)((w) + IDEMIP_RDNSS_OFF_ENTRIES + ((embed_word)(i) << IDEMIP_RDNSS_ENTRY_SHIFT)))
 
 // Octets the context and the list span, which is what clear zeroes.
-#define RDNSS_STATE_BYTES ((size_t)IDEMIP_RDNSS_OFF_END - (size_t)IDEMIP_RDNSS_OFF_CTX)
+#define RDNSS_STATE_BYTES ((embed_word)IDEMIP_RDNSS_OFF_END - (embed_word)IDEMIP_RDNSS_OFF_CTX)
 
 // The count as the octet an index is compared against.
-#define RDNSS_ENTRIES ((uint8_t)IDEMIP_RDNSS_SERVERS)
+#define RDNSS_ENTRIES ((embed_u8)IDEMIP_RDNSS_SERVERS)
 
 // A deadline is one absolute millisecond on the 64-bit clock, so every finite value RFC 8106 sec
 // 5.1's 32-bit Lifetime field can name is representable and none is held at a bound.
 
 // A borrow clear has not run on holds no mark, so every entry but clear refuses it.
-static embed_bool rdnss_ready(uint8_t *work)
+static embed_bool rdnss_ready(embed_u8 *work)
 {
     return (embed_bool)(RDNSS_CTX(work)->ready == RDNSS_READY);
 }
 
 // --- addresses -------------------------------------------------------------
 
-static embed_bool rdnss_addr_eq(const uint8_t *a, const uint8_t *b)
+static embed_bool rdnss_addr_eq(const embed_u8 *a, const embed_u8 *b)
 {
     return (idemip_bytes_eq(a, b, IDEMIP_IP6_ADDR_LEN));
 }
@@ -92,7 +92,7 @@ static embed_bool rdnss_addr_eq(const uint8_t *a, const uint8_t *b)
 // RFC 8106 sec 5.3.1 checks "the validity of the RDNSS option ... with the 'Addresses of IPv6 Recursive DNS
 // Servers' field; that is, the addresses should be unicast addresses". RFC 4291 sec 2.7 gives
 // multicast FF00::/8 and sec 2.5.2 the unspecified address, and neither is a unicast address.
-static embed_bool rdnss_is_unicast(const uint8_t *addr)
+static embed_bool rdnss_is_unicast(const embed_u8 *addr)
 {
     if (addr[0] == 0xFFu)
     {
@@ -115,7 +115,7 @@ static embed_bool rdnss_due(IdemIpMs now, IdemIpMs deadline)
 // sec 6.1: "Expiration-time is set to the value of the Lifetime field of the RDNSS option ... plus the
 // current time." Both terms are on the 64-bit clock, so the widest finite Lifetime the field carries
 // lands ahead of the current time and nothing is clamped.
-static IdemIpMs rdnss_expiration(IdemIpMs now, uint32_t lifetime_s)
+static IdemIpMs rdnss_expiration(IdemIpMs now, embed_u32 lifetime_s)
 {
     return now + idemip_ms_from_s(lifetime_s);
 }
@@ -124,9 +124,9 @@ static IdemIpMs rdnss_expiration(IdemIpMs now, uint32_t lifetime_s)
 // The list is packed from slot zero, so a walk over the slots reads the servers in the order sec 6.2
 // puts them in the Resolver Repository.
 
-static uint8_t rdnss_count(uint8_t *work)
+static embed_u8 rdnss_count(embed_u8 *work)
 {
-    uint8_t n = 0u;
+    embed_u8 n = 0u;
     while (n < RDNSS_ENTRIES && RDNSS_AT(work, n)->used)
     {
         n++;
@@ -134,23 +134,23 @@ static uint8_t rdnss_count(uint8_t *work)
     return n;
 }
 
-static uint8_t rdnss_find_addr(uint8_t *work, const uint8_t *addr)
+static embed_u8 rdnss_find_addr(embed_u8 *work, const embed_u8 *addr)
 {
-    uint8_t count = rdnss_count(work);
-    for (uint8_t i = 0; i < count; i++)
+    embed_u8 count = rdnss_count(work);
+    for (embed_u8 i = 0; i < count; i++)
     {
         if (rdnss_addr_eq(RDNSS_AT(work, i)->addr, addr))
         {
             return i;
         }
     }
-    return (uint8_t)IDEMIP_RDNSS_NONE;
+    return (embed_u8)IDEMIP_RDNSS_NONE;
 }
 
 // One entry out of the list, the ones behind it closing up so the order holds.
-static void rdnss_delete_at(uint8_t *work, uint8_t index)
+static void rdnss_delete_at(embed_u8 *work, embed_u8 index)
 {
-    uint8_t count = rdnss_count(work);
+    embed_u8 count = rdnss_count(work);
     // Not measured: both callers reach this with an index a walk over the list just reported - the
     // server the option named, or the one sec 5.3.1 chose to evict - so it is one of the entries in
     // use. It is written because the index is what the shift below starts at, and a shift from past
@@ -159,31 +159,31 @@ static void rdnss_delete_at(uint8_t *work, uint8_t index)
     {
         return; // GCOVR_EXCL_LINE
     }
-    for (uint8_t i = index; (uint8_t)(i + 1u) < count; i++)
+    for (embed_u8 i = index; (embed_u8)(i + 1u) < count; i++)
     {
         EMBED_CALL(memor.cpy, MemoriaCfg, .dst = RDNSS_AT(work, i), .src = RDNSS_AT(work, i + 1u),
-                   .bytes = sizeof(RdnssEntry));
+                   .bytes = EMBED_SIZEOF(RdnssEntry));
     }
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = RDNSS_AT(work, count - 1u), .val = 0, .bytes = sizeof(RdnssEntry));
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = RDNSS_AT(work, count - 1u), .val = 0, .bytes = EMBED_SIZEOF(RdnssEntry));
 }
 
 // sec 6.2 step (d): "delete from the DNS Server List the entry with the shortest Expiration-time
 // (i.e., the entry that will expire first)". An infinite one expires last, so it is never the choice
 // while a finite one stands.
-static uint8_t rdnss_soonest(uint8_t *work, IdemIpMs now)
+static embed_u8 rdnss_soonest(embed_u8 *work, IdemIpMs now)
 {
-    uint8_t count = rdnss_count(work);
-    uint8_t best = (uint8_t)IDEMIP_RDNSS_NONE;
+    embed_u8 count = rdnss_count(work);
+    embed_u8 best = (embed_u8)IDEMIP_RDNSS_NONE;
     IdemIpMs best_left = 0u;
     embed_bool best_infinite = EMBED_TRUE;
-    for (uint8_t i = 0; i < count; i++)
+    for (embed_u8 i = 0; i < count; i++)
     {
         const RdnssEntry *e = RDNSS_AT(work, i);
         const IdemIpMs expire_at =
             EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &e->expire_at);
         IdemIpMs left = rdnss_due(now, expire_at) ? 0u : (expire_at - now);
         embed_bool take;
-        if (best == (uint8_t)IDEMIP_RDNSS_NONE)
+        if (best == (embed_u8)IDEMIP_RDNSS_NONE)
         {
             take = EMBED_TRUE;
         }
@@ -207,13 +207,13 @@ static uint8_t rdnss_soonest(uint8_t *work, IdemIpMs now)
 
 // One address into the list at @p index, the ones from there back shifting one slot along, which is
 // what sec 6.2 step (d) means by inserting "as the first one in the Resolver Repository".
-static void rdnss_insert_at(uint8_t *work, uint8_t index, const uint8_t *addr, uint32_t lifetime_s, IdemIpMs now)
+static void rdnss_insert_at(embed_u8 *work, embed_u8 index, const embed_u8 *addr, embed_u32 lifetime_s, IdemIpMs now)
 {
-    uint8_t count = rdnss_count(work);
-    for (uint8_t i = count; i > index; i--)
+    embed_u8 count = rdnss_count(work);
+    for (embed_u8 i = count; i > index; i--)
     {
         EMBED_CALL(memor.cpy, MemoriaCfg, .dst = RDNSS_AT(work, i), .src = RDNSS_AT(work, i - 1u),
-                   .bytes = sizeof(RdnssEntry));
+                   .bytes = EMBED_SIZEOF(RdnssEntry));
     }
     RdnssEntry *e = RDNSS_AT(work, index);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = e->addr, .at = addr, .size = IDEMIP_IP6_ADDR_LEN);
@@ -227,10 +227,10 @@ static void rdnss_insert_at(uint8_t *work, uint8_t index, const uint8_t *addr, u
 // did.
 static void rdnss_clear_results(RdnssIo *io)
 {
-    mmgr_buf_zero(io->addr, sizeof io->addr);
+    mmgr_buf_zero(io->addr, EMBED_SIZEOF(io->addr));
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &io->expire_at, .count = 0u);
     io->lifetime_s = 0u;
-    io->entry = (uint8_t)IDEMIP_RDNSS_NONE;
+    io->entry = (embed_u8)IDEMIP_RDNSS_NONE;
     io->servers = 0u;
     io->added = 0u;
     io->updated = 0u;
@@ -243,7 +243,7 @@ static void rdnss_clear_results(RdnssIo *io)
 
 // One entry, into the result members of the operand block. The address is copied rather than pointed
 // at, so an expired one is still readable after its slot is freed.
-static void rdnss_publish(uint8_t *work, uint8_t index)
+static void rdnss_publish(embed_u8 *work, embed_u8 index)
 {
     RdnssIo *io = RDNSS_IO(work);
     const RdnssEntry *e = RDNSS_AT(work, index);
@@ -273,12 +273,12 @@ static void rdnss_publish(uint8_t *work, uint8_t index)
  * An address that is not in the list and carries a zero Lifetime is not registered: sec 5.1 states
  * "A value of zero means that the RDNSS addresses MUST no longer be used."
  */
-static void rdnss_apply(uint8_t *work, const uint8_t *addr, uint32_t lifetime_s, IdemIpMs now, uint8_t *cursor)
+static void rdnss_apply(embed_u8 *work, const embed_u8 *addr, embed_u32 lifetime_s, IdemIpMs now, embed_u8 *cursor)
 {
     RdnssIo *io = RDNSS_IO(work);
-    uint8_t index = rdnss_find_addr(work, addr);
+    embed_u8 index = rdnss_find_addr(work, addr);
 
-    if (index != (uint8_t)IDEMIP_RDNSS_NONE)
+    if (index != (embed_u8)IDEMIP_RDNSS_NONE)
     {
         if (lifetime_s == 0u)
         {
@@ -308,7 +308,7 @@ static void rdnss_apply(uint8_t *work, const uint8_t *addr, uint32_t lifetime_s,
     }
     if (rdnss_count(work) == RDNSS_ENTRIES)
     {
-        uint8_t victim = rdnss_soonest(work, now);
+        embed_u8 victim = rdnss_soonest(work, now);
         rdnss_delete_at(work, victim);
         io->evicted++;
         if (*cursor > victim)
@@ -325,7 +325,7 @@ static void rdnss_apply(uint8_t *work, const uint8_t *addr, uint32_t lifetime_s,
 
 // The context and the list, zeroed, then the mark. The operand block is the caller's and is left as
 // it stands.
-void idemip_rdnss_clear(uint8_t *work)
+void idemip_rdnss_clear(embed_u8 *work)
 {
     if (!work)
     {
@@ -343,7 +343,7 @@ void idemip_rdnss_clear(uint8_t *work)
 // equal to the minimum value (3) and satisfies the requirement that (Length - 1) % 2 == 0", and the
 // addresses "should be unicast addresses". An option that fails is discarded whole, since "Otherwise,
 // the host MUST discard the options."
-void idemip_rdnss_option_in(uint8_t *work)
+void idemip_rdnss_option_in(embed_u8 *work)
 {
     if (!work)
     {
@@ -352,17 +352,17 @@ void idemip_rdnss_option_in(uint8_t *work)
     RdnssIo *io = RDNSS_IO(work);
     io->status = IDEMIP_ERR;
     rdnss_clear_results(io);
-    const uint8_t *opt = io->option_args.option;
-    if (!rdnss_ready(work) || opt == NULL || io->option_args.len < (size_t)IDEMIP_RDNSS_OPT_OFF_ADDRS)
+    const embed_u8 *opt = io->option_args.option;
+    if (!rdnss_ready(work) || opt == EMBED_NULL || io->option_args.len < (embed_word)IDEMIP_RDNSS_OPT_OFF_ADDRS)
     {
         return;
     }
     io->servers = rdnss_count(work);
 
-    uint8_t length = opt[IDEMIP_RDNSS_OPT_OFF_LEN];
+    embed_u8 length = opt[IDEMIP_RDNSS_OPT_OFF_LEN];
     // (Length - 1) % 2 == 0 is the low bit of Length - 1, so no divide and no modulo runs.
-    if (opt[IDEMIP_RDNSS_OPT_OFF_TYPE] != (uint8_t)IDEMIP_RDNSS_OPT_TYPE || length < IDEMIP_RDNSS_OPT_LEN_MIN ||
-        (uint8_t)((length - 1u) & 1u) != 0u)
+    if (opt[IDEMIP_RDNSS_OPT_OFF_TYPE] != (embed_u8)IDEMIP_RDNSS_OPT_TYPE || length < IDEMIP_RDNSS_OPT_LEN_MIN ||
+        (embed_u8)((length - 1u) & 1u) != 0u)
     {
         io->ignored = EMBED_TRUE;
         io->status = IDEMIP_OK;
@@ -370,7 +370,7 @@ void idemip_rdnss_option_in(uint8_t *work)
     }
     // RFC 4861 sec 4.6 states the Length "in units of 8 octets", so the option spans that many and
     // must lie inside what the caller says it may read.
-    size_t option_bytes = (size_t)length * IDEMIP_RDNSS_OPT_UNIT;
+    embed_word option_bytes = (embed_word)length * IDEMIP_RDNSS_OPT_UNIT;
     if (option_bytes > io->option_args.len)
     {
         io->ignored = EMBED_TRUE;
@@ -379,10 +379,10 @@ void idemip_rdnss_option_in(uint8_t *work)
     }
 
     // sec 5.1: "the number of addresses is equal to (Length - 1) / 2", which is a shift by one.
-    uint8_t addresses = (uint8_t)((length - 1u) >> 1);
-    for (uint8_t i = 0; i < addresses; i++)
+    embed_u8 addresses = (embed_u8)((length - 1u) >> 1);
+    for (embed_u8 i = 0; i < addresses; i++)
     {
-        const uint8_t *addr = opt + IDEMIP_RDNSS_OPT_OFF_ADDRS + ((size_t)i * IDEMIP_IP6_ADDR_LEN);
+        const embed_u8 *addr = opt + IDEMIP_RDNSS_OPT_OFF_ADDRS + ((embed_word)i * IDEMIP_IP6_ADDR_LEN);
         if (!rdnss_is_unicast(addr))
         {
             io->ignored = EMBED_TRUE;
@@ -392,24 +392,24 @@ void idemip_rdnss_option_in(uint8_t *work)
     }
 
     // Explicit cast narrows the read to its width.
-    uint32_t lifetime_s = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
-                                               .src = opt + IDEMIP_RDNSS_OPT_OFF_LIFETIME, .width = MMGR_ENDIAN_32);
+    embed_u32 lifetime_s = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                 .src = opt + IDEMIP_RDNSS_OPT_OFF_LIFETIME, .width = MMGR_ENDIAN_32);
     io->lifetime_s = lifetime_s;
     // The caller's 32-bit reading, extended across its wrap onto the one clock every Expiration-time
     // sits on. sec 6.1 forms that stamp from "the current time", so it is taken here, where one is
     // about to be stamped.
     const IdemIpMs now = idemip_ms_extend(&RDNSS_CTX(work)->tick_ms, &RDNSS_CTX(work)->tick_hi, io->option_args.now_ms);
-    uint8_t cursor = 0u;
-    for (uint8_t i = 0; i < addresses; i++)
+    embed_u8 cursor = 0u;
+    for (embed_u8 i = 0; i < addresses; i++)
     {
-        rdnss_apply(work, opt + IDEMIP_RDNSS_OPT_OFF_ADDRS + ((size_t)i * IDEMIP_IP6_ADDR_LEN), lifetime_s, now,
+        rdnss_apply(work, opt + IDEMIP_RDNSS_OPT_OFF_ADDRS + ((embed_word)i * IDEMIP_IP6_ADDR_LEN), lifetime_s, now,
                     &cursor);
     }
     io->servers = rdnss_count(work);
     io->status = IDEMIP_OK;
 }
 
-void idemip_rdnss_get(uint8_t *work)
+void idemip_rdnss_get(embed_u8 *work)
 {
     if (!work)
     {
@@ -431,7 +431,7 @@ void idemip_rdnss_get(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
-void idemip_rdnss_find(uint8_t *work)
+void idemip_rdnss_find(embed_u8 *work)
 {
     if (!work)
     {
@@ -440,13 +440,13 @@ void idemip_rdnss_find(uint8_t *work)
     RdnssIo *io = RDNSS_IO(work);
     io->status = IDEMIP_ERR;
     rdnss_clear_results(io);
-    if (!rdnss_ready(work) || io->addr_args.addr == NULL)
+    if (!rdnss_ready(work) || io->addr_args.addr == EMBED_NULL)
     {
         return;
     }
     io->servers = rdnss_count(work);
-    uint8_t index = rdnss_find_addr(work, io->addr_args.addr);
-    if (index == (uint8_t)IDEMIP_RDNSS_NONE)
+    embed_u8 index = rdnss_find_addr(work, io->addr_args.addr);
+    if (index == (embed_u8)IDEMIP_RDNSS_NONE)
     {
         return;
     }
@@ -455,7 +455,7 @@ void idemip_rdnss_find(uint8_t *work)
 }
 
 // sec 6.2 step (b) deletes an entry "in order to prevent the RDNSS address from being used any more".
-void idemip_rdnss_remove(uint8_t *work)
+void idemip_rdnss_remove(embed_u8 *work)
 {
     if (!work)
     {
@@ -464,12 +464,12 @@ void idemip_rdnss_remove(uint8_t *work)
     RdnssIo *io = RDNSS_IO(work);
     io->status = IDEMIP_ERR;
     rdnss_clear_results(io);
-    if (!rdnss_ready(work) || io->addr_args.addr == NULL)
+    if (!rdnss_ready(work) || io->addr_args.addr == EMBED_NULL)
     {
         return;
     }
-    uint8_t index = rdnss_find_addr(work, io->addr_args.addr);
-    if (index == (uint8_t)IDEMIP_RDNSS_NONE)
+    embed_u8 index = rdnss_find_addr(work, io->addr_args.addr);
+    if (index == (embed_u8)IDEMIP_RDNSS_NONE)
     {
         io->servers = rdnss_count(work);
         return;
@@ -486,7 +486,7 @@ void idemip_rdnss_remove(uint8_t *work)
 // Repository." One per call, the address reported so the caller drops it from the resolver too.
 //
 // Nothing expired reports BUSY, since the same call on a later tick fires one.
-void idemip_rdnss_tick(uint8_t *work)
+void idemip_rdnss_tick(embed_u8 *work)
 {
     if (!work)
     {
@@ -502,8 +502,8 @@ void idemip_rdnss_tick(uint8_t *work)
     // The same extension the option path takes, on the same two readings, so a sweep and a stamp
     // read one clock and not two.
     const IdemIpMs now = idemip_ms_extend(&RDNSS_CTX(work)->tick_ms, &RDNSS_CTX(work)->tick_hi, io->tick_args.now_ms);
-    uint8_t count = rdnss_count(work);
-    for (uint8_t i = 0; i < count; i++)
+    embed_u8 count = rdnss_count(work);
+    for (embed_u8 i = 0; i < count; i++)
     {
         const RdnssEntry *e = RDNSS_AT(work, i);
         if (!e->infinite &&
@@ -521,7 +521,7 @@ void idemip_rdnss_tick(uint8_t *work)
     io->status = IDEMIP_BUSY;
 }
 
-void idemip_rdnss_wait(uint8_t *work)
+void idemip_rdnss_wait(embed_u8 *work)
 {
     if (!work)
     {
@@ -534,11 +534,11 @@ void idemip_rdnss_wait(uint8_t *work)
     {
         return;
     }
-    uint32_t last = RDNSS_CTX(work)->tick_ms;
-    uint32_t high = RDNSS_CTX(work)->tick_hi;
+    embed_u32 last = RDNSS_CTX(work)->tick_ms;
+    embed_u32 high = RDNSS_CTX(work)->tick_hi;
     const IdemIpMs now = idemip_ms_extend(&last, &high, io->tick_args.now_ms);
-    const uint8_t count = rdnss_count(work);
-    for (uint8_t i = 0u; i < count; i++)
+    const embed_u8 count = rdnss_count(work);
+    for (embed_u8 i = 0u; i < count; i++)
     {
         const RdnssEntry *const e = RDNSS_AT(work, i);
         if (!e->infinite)

@@ -93,11 +93,11 @@ EMBED_ENUM_BYTE(IdemIpIp4ReassState,
  */
 typedef struct
 {
-    const uint8_t *hdr; ///< the fragment's IPv4 header, in the pinned receive buffer
-    uint8_t *whole;     ///< where a datagram goes when it is complete, its header first
-    uint16_t whole_cap; ///< octets there. A datagram that is longer is abandoned
-    uint16_t desc;      ///< the pinned receive descriptor
-    uint16_t len;       ///< octets readable at @c hdr
+    const embed_u8 *hdr; ///< the fragment's IPv4 header, in the pinned receive buffer
+    embed_u8 *whole;     ///< where a datagram goes when it is complete, its header first
+    embed_u16 whole_cap; ///< octets there. A datagram that is longer is abandoned
+    embed_u16 desc;      ///< the pinned receive descriptor
+    embed_u16 len;       ///< octets readable at @c hdr
 #if IDEMIP_ENABLE_IP4_SECURITY
     Ip4SecurityLabel label; ///< its RFC 1108 label. Fragments with two labels are of two datagrams
 #endif
@@ -140,16 +140,16 @@ typedef struct
 {
     Ip4ReassHoldArgs hold_args;
 
-    uint32_t now_ms;
-    uint32_t until_ms;
-    uint32_t src;
+    embed_u32 now_ms;
+    embed_u32 until_ms;
+    embed_u32 src;
 
-    uint16_t total_len;
-    uint16_t len;
-    uint16_t desc;
+    embed_u16 total_len;
+    embed_u16 len;
+    embed_u16 desc;
     IdemIpStatus status;
     IdemIpIp4ReassState state;
-    uint8_t index;
+    embed_u8 index;
     embed_bool complete;
     embed_bool frag_zero;
     embed_bool timed_out;
@@ -166,7 +166,7 @@ typedef struct
 #define IDEMIP_IP4_REASS_OFF_IO 0u
 
 /** @brief The private context, right behind the operand block. */
-#define IDEMIP_IP4_REASS_OFF_CTX (IDEMIP_IP4_REASS_OFF_IO + IDEMIP_ROUND_UP(sizeof(Ip4ReassIo), IDEMIP_ALIGN))
+#define IDEMIP_IP4_REASS_OFF_CTX (IDEMIP_IP4_REASS_OFF_IO + IDEMIP_ROUND_UP(EMBED_SIZEOF(Ip4ReassIo), IDEMIP_ALIGN))
 
 /** @brief IDEMIP_IP4_REASS_DATAGRAMS rows, one RFC 791 buffer identifier each. */
 #define IDEMIP_IP4_REASS_OFF_DGRAM IDEMIP_IP4_REASS_CTX_BYTES
@@ -203,7 +203,7 @@ EMBED_STATIC_ASSERT(IDEMIP_IP4_REASS_INFINITY >= IDEMIP_IP4_TOTAL_LEN_MAX - 1u,
  *   IDEMIP_IP4_REASS_IO(work)->hold_args.desc = desc;
  *   IDEMIP_IP4_REASS_IO(work)->hold_args.len = len;
  *   IDEMIP_IP4_REASS_IO(work)->hold_args.whole = buffer;
- *   IDEMIP_IP4_REASS_IO(work)->hold_args.whole_cap = sizeof buffer;
+ *   IDEMIP_IP4_REASS_IO(work)->hold_args.whole_cap = EMBED_SIZEOF(buffer);
  *   Ip4Reass.hold(work);
  *   if (IDEMIP_IP4_REASS_IO(work)->complete) { ... the datagram is at hold_args.whole ... }
  *
@@ -242,21 +242,21 @@ EMBED_STATIC_ASSERT(IDEMIP_IP4_REASS_INFINITY >= IDEMIP_IP4_TOTAL_LEN_MAX - 1u,
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const hold)(uint8_t *work);
-    void (*const reclaim)(uint8_t *work);
-    void (*const tick)(uint8_t *work);
-    void (*const wait)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const hold)(embed_u8 *work);
+    void (*const reclaim)(embed_u8 *work);
+    void (*const tick)(embed_u8 *work);
+    void (*const wait)(embed_u8 *work);
 } Ip4ReassNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
 // entry reads is an operand in the block at offset zero, or a region of the borrow
 // at a fixed offset.
-void idemip_ip4_reass_clear(uint8_t *work);
-void idemip_ip4_reass_hold(uint8_t *work);
-void idemip_ip4_reass_reclaim(uint8_t *work);
-void idemip_ip4_reass_tick(uint8_t *work);
-void idemip_ip4_reass_wait(uint8_t *work);
+void idemip_ip4_reass_clear(embed_u8 *work);
+void idemip_ip4_reass_hold(embed_u8 *work);
+void idemip_ip4_reass_reclaim(embed_u8 *work);
+void idemip_ip4_reass_tick(embed_u8 *work);
+void idemip_ip4_reass_wait(embed_u8 *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.

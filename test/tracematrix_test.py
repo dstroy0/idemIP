@@ -135,8 +135,8 @@ class Items(unittest.TestCase):
     def test_each_kind_has_its_name(self):
         text = (
             "#define ONE 1\nEMBED_BEGIN_DECLS\nint h(void);\ntypedef struct\n{\n    int a;\n} S;\n"
-            "static const uint8_t t[2] = {1, 2};\nEMBED_TABLE_STORAGE XNs X EMBED_UNUSED = {\n    .f = h,\n};\n"
-            "EMBED_STATIC_ASSERT(sizeof(S) == 4u, \"a (b\");\n"
+            "static const embed_u8 t[2] = {1, 2};\nEMBED_TABLE_STORAGE XNs X EMBED_UNUSED = {\n    .f = h,\n};\n"
+            "EMBED_STATIC_ASSERT(EMBED_SIZEOF(S) == 4u, \"a (b\");\n"
         )
         self.assertEqual(
             [(kind, name) for kind, name, _, _ in self.names(text)],

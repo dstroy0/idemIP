@@ -54,9 +54,9 @@ EMBED_BEGIN_DECLS
 /** @brief One sum over one span. */
 typedef struct
 {
-    uint32_t sum;     /**< The running sum coming in, or 0 to begin. */
-    const uint8_t *p; /**< The span being summed. */
-    size_t len;       /**< How many octets of it. */
+    embed_u32 sum;     /**< The running sum coming in, or 0 to begin. */
+    const embed_u8 *p; /**< The span being summed. */
+    embed_word len;    /**< How many octets of it. */
 } ChecksumCtx;
 
 #if IDEMIP_CKSUM_WORD
@@ -71,7 +71,7 @@ typedef struct
  *
  * Not an entry: it is the word path's own arithmetic and no caller has a use for it.
  */
-EMBED_INLINE uint16_t cksum_fold_word(embed_word acc)
+EMBED_INLINE embed_u16 cksum_fold_word(embed_word acc)
 {
 #if EMBED_WORD_BITS == 64u
     acc = (acc & 0xFFFFFFFFu) + (acc >> 32);
@@ -79,9 +79,9 @@ EMBED_INLINE uint16_t cksum_fold_word(embed_word acc)
 #if EMBED_WORD_BITS >= 32u
     acc = (acc & 0xFFFFu) + (acc >> 16);
 #endif
-    uint32_t s = (uint32_t)(acc & 0xFFFFu) + (uint32_t)(acc >> 16);
+    embed_u32 s = (embed_u32)(acc & 0xFFFFu) + (embed_u32)(acc >> 16);
     s = (s & 0xFFFFu) + (s >> 16);
-    return (uint16_t)s;
+    return (embed_u16)s;
 }
 
 #endif // IDEMIP_CKSUM_WORD
@@ -107,7 +107,7 @@ EMBED_INLINE uint16_t cksum_fold_word(embed_word acc)
  * associative, we do not have to sum the integers in the order they appear in the message. Instead
  * we can add them in 'parallel' by exploiting the larger word size ... simply do a 1's complement
  * addition of the message using the native word size of the machine." One word covers
- * sizeof(embed_word) octets, so the loop runs that many times fewer. The word is taken by copy and
+ * EMBED_SIZEOF(embed_word) octets, so the loop runs that many times fewer. The word is taken by copy and
  * not through a cast, which is what lets it be taken from wherever the span begins: endian.h's rule
  * is that "a cast to a wider type at an odd address is a fault on the parts in the target list that
  * require natural alignment", and a copy of a constant width is defined at every address. A target
@@ -118,13 +118,13 @@ EMBED_INLINE uint16_t cksum_fold_word(embed_word acc)
  * significant bits are added into the least significant bits", so no length can overflow it and the
  * run needs no bound.
  */
-EMBED_INLINE uint32_t cksum_accum(const ChecksumCtx *c)
+EMBED_INLINE embed_u32 cksum_accum(const ChecksumCtx *c)
 {
-    uint32_t sum = c->sum;
-    size_t i = 0;
+    embed_u32 sum = c->sum;
+    embed_word i = 0;
 
 #if IDEMIP_CKSUM_WORD
-    if (c->len >= sizeof(embed_word))
+    if (c->len >= EMBED_SIZEOF(embed_word))
     {
         embed_word acc = 0u;
         do
@@ -134,26 +134,26 @@ EMBED_INLINE uint32_t cksum_accum(const ChecksumCtx *c)
             // Explicit cast narrows the int of the compare, 0 or 1, to the word the carry adds to
             const embed_word carry = (embed_word)(acc < w);
             acc += carry; // sec 1's end-around carry, applied as it goes
-            i += sizeof w;
-        } while (i + sizeof(embed_word) <= c->len);
-        uint16_t folded = cksum_fold_word(acc);
+            i += EMBED_SIZEOF(w);
+        } while (i + EMBED_SIZEOF(embed_word) <= c->len);
+        embed_u16 folded = cksum_fold_word(acc);
 #if IDEMIP_CKSUM_WORD_SWAP
         // sec 2 (B): the sum came out with its bytes swapped, "except the bytes are swapped in the
         // sum", so it is swapped back into the order the pair loop and the caller's running sum use.
-        folded = (uint16_t)((uint16_t)(folded << 8) | (uint16_t)(folded >> 8));
+        folded = (embed_u16)((embed_u16)(folded << 8) | (embed_u16)(folded >> 8));
 #endif
-        sum += (uint32_t)folded;
+        sum += (embed_u32)folded;
     }
 #endif
 
     while (i + 1u < c->len)
     {
-        sum += (((uint32_t)c->p[i] << 8) | (uint32_t)c->p[i + 1u]);
+        sum += (((embed_u32)c->p[i] << 8) | (embed_u32)c->p[i + 1u]);
         i += 2u;
     }
     if (i < c->len)
     {
-        sum += ((uint32_t)c->p[i] << 8); // [Z,0]: the odd byte is the high half
+        sum += ((embed_u32)c->p[i] << 8); // [Z,0]: the odd byte is the high half
     }
     // sec 1's end-around carry, applied before the sum is handed back, so the value a call reports
     // is the same whatever route it took through the span: RFC 1071 sec 3 tabulates the deferred sum
@@ -171,12 +171,12 @@ EMBED_INLINE uint32_t cksum_accum(const ChecksumCtx *c)
  * RFC 1071 sec 1: the end-around carry is applied until none remains, then the sum is complemented.
  * Two folds are enough - the first can produce at most one new carry.
  */
-EMBED_INLINE uint16_t cksum_final(const ChecksumCtx *c)
+EMBED_INLINE embed_u16 cksum_final(const ChecksumCtx *c)
 {
-    uint32_t sum = c->sum;
+    embed_u32 sum = c->sum;
     sum = (sum & 0xFFFFu) + (sum >> 16);
     sum = (sum & 0xFFFFu) + (sum >> 16);
-    return (uint16_t)(~sum & 0xFFFFu);
+    return (embed_u16)(~sum & 0xFFFFu);
 }
 
 /**
@@ -184,9 +184,9 @@ EMBED_INLINE uint16_t cksum_final(const ChecksumCtx *c)
  * @param c The span.
  * @return The sixteen bits the field carries.
  */
-EMBED_INLINE uint16_t cksum_over(const ChecksumCtx *c)
+EMBED_INLINE embed_u16 cksum_over(const ChecksumCtx *c)
 {
-    const uint32_t sum = cksum_accum(c);
+    const embed_u32 sum = cksum_accum(c);
     return EMBED_CALL(cksum_final, ChecksumCtx, .sum = sum);
 }
 
@@ -207,22 +207,22 @@ EMBED_INLINE embed_bool cksum_valid(const ChecksumCtx *c)
 /* The namespace is a table of function pointers with the caller's argument lists in their types,
    so these are what it points at. Each builds the context and hands it to the body above. */
 
-uint32_t idemip_cksum_accum(uint32_t sum, const uint8_t *p, size_t len)
+embed_u32 idemip_cksum_accum(embed_u32 sum, const embed_u8 *p, embed_word len)
 {
     return EMBED_CALL(cksum_accum, ChecksumCtx, .sum = sum, .p = p, .len = len);
 }
 
-uint16_t idemip_cksum_final(uint32_t sum)
+embed_u16 idemip_cksum_final(embed_u32 sum)
 {
     return EMBED_CALL(cksum_final, ChecksumCtx, .sum = sum);
 }
 
-uint16_t idemip_cksum(const uint8_t *p, size_t len)
+embed_u16 idemip_cksum(const embed_u8 *p, embed_word len)
 {
     return EMBED_CALL(cksum_over, ChecksumCtx, .p = p, .len = len);
 }
 
-embed_bool idemip_cksum_valid(const uint8_t *p, size_t len)
+embed_bool idemip_cksum_valid(const embed_u8 *p, embed_word len)
 {
     return EMBED_CALL(cksum_valid, ChecksumCtx, .p = p, .len = len);
 }

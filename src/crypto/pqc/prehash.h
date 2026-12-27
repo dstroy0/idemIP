@@ -59,15 +59,15 @@ EMBED_STATIC_ASSERT(IDEMIP_PREHASH_WORK_BYTES >= IDEMIP_SHA256_STREAM_BYTES &&
  */
 typedef struct
 {
-    uint32_t (*strength)(uint32_t hash);
-    size_t (*make)(uint8_t *work, uint32_t hash, const uint8_t *msg, size_t len, uint8_t *out);
+    embed_u32 (*strength)(embed_u32 hash);
+    embed_word (*make)(embed_u8 *work, embed_u32 hash, const embed_u8 *msg, embed_word len, embed_u8 *out);
 } PrehashNs;
 EMBED_TABLE_LAYOUT(PrehashNs, strength, make);
 
 /** @name The entries the table points at.
  *  @{ */
-uint32_t idemip_prehash_strength(uint32_t hash);
-size_t idemip_prehash_make(uint8_t *work, uint32_t hash, const uint8_t *msg, size_t len, uint8_t *out);
+embed_u32 idemip_prehash_strength(embed_u32 hash);
+embed_word idemip_prehash_make(embed_u8 *work, embed_u32 hash, const embed_u8 *msg, embed_word len, embed_u8 *out);
 /** @} */
 
 EMBED_TABLE_STORAGE PrehashNs prehash EMBED_UNUSED = {

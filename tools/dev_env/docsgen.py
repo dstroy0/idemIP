@@ -66,7 +66,7 @@ LAYER_RULE = re.compile(r"^//\s*---\s*(.+?)\s*-{3,}\s*$")
 INCLUDE = re.compile(r'^#include\s+"(src/[^"]+)"\s*(?://\s*(.*))?$')
 TABLE = re.compile(r"^EMBED_TABLE_STORAGE (\w+Ns) (\w+) EMBED_UNUSED = \{", re.M)
 TYPEDEF = re.compile(r"typedef struct\s*\{(.*?)\}\s*(\w+Ns);", re.S)
-ENTRY = re.compile(r"void \(\*const (\w+)\)\(uint8_t \*(?:restrict )?work\);")
+ENTRY = re.compile(r"void \(\*const (\w+)\)\(embed_u8 \*(?:restrict )?work\);")
 BRIEF = re.compile(r"@brief\s+(.+?)(?:\n\s*\*\s*\n|\n\s*\*/)", re.S)
 # A header MENTIONS several borrows - tick.h names the dma and nd6 ones its bind takes, rdnss.h and
 # slaac.h name the phy one describing the shape - and none of them is defined here, because all 46

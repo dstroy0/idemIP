@@ -20,9 +20,9 @@
 // RFC 5737 sec 3 has these addresses for documentation.
 #define LOCAL_IP4 0xC0000201u
 #define REMOTE_IP4 0xC0000209u
-static const uint8_t g_local_mac[IDEMIP_MAC_LEN] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x01};
-static const uint8_t g_remote_mac[IDEMIP_MAC_LEN] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x09};
-static const uint8_t g_isn_key[IDEMIP_TCP_ISN_SECRET_BYTES] = {0x5Au};
+static const embed_u8 g_local_mac[IDEMIP_MAC_LEN] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x01};
+static const embed_u8 g_remote_mac[IDEMIP_MAC_LEN] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x09};
+static const embed_u8 g_isn_key[IDEMIP_TCP_ISN_SECRET_BYTES] = {0x5Au};
 
 #define LOCAL_PORT 5001u
 #define REMOTE_PORT 5000u
@@ -35,19 +35,19 @@ static const uint8_t g_isn_key[IDEMIP_TCP_ISN_SECRET_BYTES] = {0x5Au};
 #define OLD_DEADLINE 55555u
 #define NOW_MS 1000u
 
-static uint8_t *work;
-static uint8_t *stats_mem;
-static uint8_t *netif_mem;
-static uint8_t *vlan_mem;
-static uint8_t *ip4_addr_mem;
-static uint8_t *tcp_pcb_mem;
-static uint8_t *tcp_in_mem;
-static uint8_t *tcp_isn_mem;
-static uint8_t *phy_mem;
-static uint8_t g_frame[256];
-static uint8_t g_out[256];
-static uint8_t g_local4[IDEMIP_TCP_PCB_ADDR_BYTES];
-static uint8_t g_remote4[IDEMIP_TCP_PCB_ADDR_BYTES];
+static embed_u8 *work;
+static embed_u8 *stats_mem;
+static embed_u8 *netif_mem;
+static embed_u8 *vlan_mem;
+static embed_u8 *ip4_addr_mem;
+static embed_u8 *tcp_pcb_mem;
+static embed_u8 *tcp_in_mem;
+static embed_u8 *tcp_isn_mem;
+static embed_u8 *phy_mem;
+static embed_u8 g_frame[256];
+static embed_u8 g_out[256];
+static embed_u8 g_local4[IDEMIP_TCP_PCB_ADDR_BYTES];
+static embed_u8 g_remote4[IDEMIP_TCP_PCB_ADDR_BYTES];
 
 static DispatchIo *io(void)
 {
@@ -59,12 +59,12 @@ static TcpPcbIo *tcb(void)
     return IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
 }
 
-static void seed(uint32_t base)
+static void seed(embed_u32 base)
 {
     TcpIsnIo *const isn = IDEMIP_TCP_ISN_IO(tcp_isn_mem);
     TcpIsn.reset(tcp_isn_mem);
     isn->seed_args.key = g_isn_key;
-    isn->seed_args.key_len = sizeof g_isn_key;
+    isn->seed_args.key_len = EMBED_SIZEOF(g_isn_key);
     isn->seed_args.base = base;
     TcpIsn.seed(tcp_isn_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, isn->status);
@@ -102,8 +102,8 @@ void setUp(void)
     ni->addr4_args.gw = 0u;
     Netif.set_addr4(netif_mem);
     ni->if_args.index = 0u;
-    ni->if_args.set = (uint16_t)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP | IDEMIP_NETIF_FLAG_BROADCAST |
-                                 IDEMIP_NETIF_FLAG_ETHARP);
+    ni->if_args.set = (embed_u16)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP | IDEMIP_NETIF_FLAG_BROADCAST |
+                                  IDEMIP_NETIF_FLAG_ETHARP);
     ni->if_args.clear = 0u;
     Netif.set_flags(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ni->status);
@@ -136,8 +136,8 @@ void test_each_rule_of_rfc_6191_judges_the_syn(void)
     {
         embed_bool ts_old;
         embed_bool ts_new;
-        uint32_t tsval;
-        uint32_t seq;
+        embed_u32 tsval;
+        embed_u32 seq;
         embed_bool reopens;
     } cases[] = {
         // "the timestamp contained in the incoming SYN segment is greater": the sequence number is not read.
@@ -159,7 +159,7 @@ void test_each_rule_of_rfc_6191_judges_the_syn(void)
         // The old connection had no timestamps and the new one would: "honor the incoming connection request".
         {EMBED_FALSE, EMBED_TRUE, 1u, 1u, EMBED_TRUE},
     };
-    for (size_t i = 0u; i < sizeof cases / sizeof cases[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(cases) / EMBED_SIZEOF(cases[0]); i++)
     {
         const TcpTimeWaitArgs args = {.seq = cases[i].seq,
                                       .tsval = cases[i].tsval,
@@ -179,44 +179,44 @@ void test_the_iss_is_past_each_old_sequence_number(void)
 {
     static const struct
     {
-        uint32_t snd_nxt;
-        uint32_t isn;
-        uint32_t iss;
+        embed_u32 snd_nxt;
+        embed_u32 isn;
+        embed_u32 iss;
     } cases[] = {{1000u, 1000u, 1000u}, {1000u, 0x80000000u, 0x80000000u},
                  {1000u, 999u, 1999u},  {0x12345u, 0x11111u, 0x13456u},
                  {0xFFFFFFF0u, 5u, 5u}, {5u, 0xFFFFFFF0u, 0xFFF5u}};
-    for (size_t i = 0u; i < sizeof cases / sizeof cases[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(cases) / EMBED_SIZEOF(cases[0]); i++)
     {
         const TcpTimeWaitArgs args = {.snd_nxt = cases[i].snd_nxt, .isn = cases[i].isn};
-        const uint32_t iss = tcp_time_wait.iss(&args);
+        const embed_u32 iss = tcp_time_wait.iss(&args);
         TEST_ASSERT_EQUAL_HEX32(cases[i].iss, iss);
-        TEST_ASSERT_TRUE((int32_t)(iss - (cases[i].snd_nxt - 1u)) > 0);
+        TEST_ASSERT_TRUE((embed_i32)(iss - (cases[i].snd_nxt - 1u)) > 0);
     }
 }
 
 // --- through dispatch ------------------------------------------------------------
 
-static uint16_t listen_with(uint8_t backlog, embed_bool timestamps)
+static embed_u16 listen_with(embed_u8 backlog, embed_bool timestamps)
 {
     tcb()->listen_args = (TcpPcbListenArgs){.ip = g_local4,
                                             .port = LOCAL_PORT,
                                             .backlog = backlog,
                                             .ip_version = 4u,
                                             .rcv_wnd = 4096u,
-                                            .refuse = timestamps ? 0u : (uint8_t)IDEMIP_TCP_REFUSE_TS};
+                                            .refuse = timestamps ? 0u : (embed_u8)IDEMIP_TCP_REFUSE_TS};
     TcpPcb.listen(tcp_pcb_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tcb()->status);
     return tcb()->index;
 }
 
-static void load(uint16_t pcb)
+static void load(embed_u16 pcb)
 {
     tcb()->pcb_args.index = pcb;
     TcpPcb.load(tcp_pcb_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tcb()->status);
 }
 
-static void store(uint16_t pcb)
+static void store(embed_u16 pcb)
 {
     tcb()->pcb_args.index = pcb;
     TcpPcb.store(tcp_pcb_mem);
@@ -224,12 +224,12 @@ static void store(uint16_t pcb)
 }
 
 // The old connection, in @p state. sec 3.3.2 draws CLOSED to SYN-SENT, and that to TIME-WAIT and to ESTABLISHED.
-static uint16_t old_connection(IdemIpTcpState state, embed_bool timestamps)
+static embed_u16 old_connection(IdemIpTcpState state, embed_bool timestamps)
 {
     tcb()->open_args.ip_version = 4u;
     TcpPcb.open(tcp_pcb_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tcb()->status);
-    const uint16_t pcb = tcb()->index;
+    const embed_u16 pcb = tcb()->index;
     tcb()->bind_args = (TcpPcbAddrArgs){.index = pcb, .ip = g_local4, .port = LOCAL_PORT};
     TcpPcb.bind(tcp_pcb_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tcb()->status);
@@ -250,7 +250,7 @@ static uint16_t old_connection(IdemIpTcpState state, embed_bool timestamps)
     tcb()->ctl.time_wait_deadline = OLD_DEADLINE;
     if (timestamps)
     {
-        tcb()->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_TS_OK;
+        tcb()->ctl.flags |= (embed_u16)IDEMIP_TCP_CTL_TS_OK;
         tcb()->ctl.ts_recent = OLD_TS;
         tcb()->ctl.ts_recent_ms = 7u;
     }
@@ -260,20 +260,20 @@ static uint16_t old_connection(IdemIpTcpState state, embed_bool timestamps)
 }
 
 // One segment of the peer. @p tsval of zero carries no Timestamps option.
-static void segment(uint32_t seq, uint32_t ack, uint8_t flags, uint32_t tsval)
+static void segment(embed_u32 seq, embed_u32 ack, embed_u8 flags, embed_u32 tsval)
 {
-    const size_t opts = (tsval != 0u) ? 12u : 0u;
-    const size_t len = IDEMIP_TCP_HDR_LEN + opts;
-    mmgr_buf_zero(g_frame, sizeof g_frame);
-    idemip_eth_build(g_frame, g_local_mac, g_remote_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
-    const IdemIpIp4Fields fields = {.total_len = (uint16_t)(20u + len),
+    const embed_word opts = (tsval != 0u) ? 12u : 0u;
+    const embed_word len = IDEMIP_TCP_HDR_LEN + opts;
+    mmgr_buf_zero(g_frame, EMBED_SIZEOF(g_frame));
+    idemip_eth_build(g_frame, g_local_mac, g_remote_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
+    const IdemIpIp4Fields fields = {.total_len = (embed_u16)(20u + len),
                                     .id = 1u,
                                     .ttl = 64u,
                                     .proto = IDEMIP_IP4_PROTO_TCP,
                                     .src = REMOTE_IP4,
                                     .dst = LOCAL_IP4};
     idemip_ip4_build(g_frame + IDEMIP_ETH_OFF_PAYLOAD, &fields);
-    uint8_t *const seg = g_frame + IDEMIP_ETH_OFF_PAYLOAD + 20u;
+    embed_u8 *const seg = g_frame + IDEMIP_ETH_OFF_PAYLOAD + 20u;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_SRC_PORT, .val = REMOTE_PORT,
                .width = MMGR_ENDIAN_16);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_DST_PORT, .val = LOCAL_PORT,
@@ -281,15 +281,15 @@ static void segment(uint32_t seq, uint32_t ack, uint8_t flags, uint32_t tsval)
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_SEQ, .val = seq, .width = MMGR_ENDIAN_32);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_ACK, .val = ack, .width = MMGR_ENDIAN_32);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_OFFS_FLAGS,
-               .val = (uint16_t)(((len >> 2) << IDEMIP_TCP_DOFF_SHIFT) | flags), .width = MMGR_ENDIAN_16);
+               .val = (embed_u16)(((len >> 2) << IDEMIP_TCP_DOFF_SHIFT) | flags), .width = MMGR_ENDIAN_16);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_WINDOW, .val = 4096u,
                .width = MMGR_ENDIAN_16);
     if (tsval != 0u)
     {
-        seg[20] = (uint8_t)IDEMIP_TCP_OPT_NOP;
-        seg[21] = (uint8_t)IDEMIP_TCP_OPT_NOP;
-        seg[22] = (uint8_t)IDEMIP_TCP_OPT_TS;
-        seg[23] = (uint8_t)IDEMIP_TCP_OPT_TS_LEN;
+        seg[20] = (embed_u8)IDEMIP_TCP_OPT_NOP;
+        seg[21] = (embed_u8)IDEMIP_TCP_OPT_NOP;
+        seg[22] = (embed_u8)IDEMIP_TCP_OPT_TS;
+        seg[23] = (embed_u8)IDEMIP_TCP_OPT_TS_LEN;
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + 24, .val = tsval, .width = MMGR_ENDIAN_32);
     }
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_CKSUM,
@@ -297,20 +297,20 @@ static void segment(uint32_t seq, uint32_t ack, uint8_t flags, uint32_t tsval)
     io()->input_args = (DispatchInputArgs){.frame = g_frame,
                                            .len = IDEMIP_ETH_OFF_PAYLOAD + 20u + len,
                                            .out = g_out,
-                                           .out_cap = sizeof g_out,
+                                           .out_cap = EMBED_SIZEOF(g_out),
                                            .now_ms = NOW_MS,
                                            .desc = IDEMIP_DISPATCH_DESC_NONE};
     Dispatch.input(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
 }
 
-static void syn(uint32_t seq, uint32_t tsval)
+static void syn(embed_u32 seq, embed_u32 tsval)
 {
-    segment(seq, 0u, (uint8_t)IDEMIP_TCP_SYN, tsval);
+    segment(seq, 0u, (embed_u8)IDEMIP_TCP_SYN, tsval);
 }
 
 // The old connection is as old_connection left it.
-static void expect_old(uint16_t pcb)
+static void expect_old(embed_u16 pcb)
 {
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_TCP_PCB_NONE, io()->reopened);
     load(pcb);
@@ -322,7 +322,7 @@ static void expect_old(uint16_t pcb)
 }
 
 // The SYN got the challenge ACK of RFC 5961 sec 4.2, and the old connection stays.
-static void expect_challenge(uint16_t pcb)
+static void expect_challenge(embed_u16 pcb)
 {
     TEST_ASSERT_TRUE(io()->tcp_act & IDEMIP_TCP_IN_ACT_CHALLENGE);
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_TCP_ACK, io()->reply.flags);
@@ -332,14 +332,15 @@ static void expect_challenge(uint16_t pcb)
 }
 
 // The SYN opened a new connection in SYN-RECEIVED. @return its TCB, which is loaded.
-static uint16_t expect_new(uint16_t old, uint16_t listener, uint32_t seq)
+static embed_u16 expect_new(embed_u16 old, embed_u16 listener, embed_u32 seq)
 {
     TEST_ASSERT_EQUAL_UINT16(old, io()->reopened);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_TCP, io()->pcb_kind);
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK, io()->reply.flags);
     TEST_ASSERT_EQUAL_UINT32(seq + 1u, io()->reply.ack);
-    TEST_ASSERT_TRUE_MESSAGE((int32_t)(io()->reply.seq - (OLD_SND - 1u)) > 0, "the ISS is not past the old connection");
-    const uint16_t pcb = io()->pcb;
+    TEST_ASSERT_TRUE_MESSAGE((embed_i32)(io()->reply.seq - (OLD_SND - 1u)) > 0,
+                             "the ISS is not past the old connection");
+    const embed_u16 pcb = io()->pcb;
     load(pcb);
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_SYN_RECEIVED, tcb()->state);
     TEST_ASSERT_EQUAL_UINT16(listener, tcb()->info.listener);
@@ -352,11 +353,11 @@ static uint16_t expect_new(uint16_t old, uint16_t listener, uint32_t seq)
 // completes.
 void test_a_newer_syn_opens_a_new_connection_from_time_wait(void)
 {
-    const uint16_t listener = listen_with(2u, EMBED_FALSE);
-    const uint16_t old = old_connection(IDEMIP_TCP_STATE_TIME_WAIT, EMBED_FALSE);
+    const embed_u16 listener = listen_with(2u, EMBED_FALSE);
+    const embed_u16 old = old_connection(IDEMIP_TCP_STATE_TIME_WAIT, EMBED_FALSE);
     syn(OLD_RCV + 5000u, 0u);
-    const uint16_t pcb = expect_new(old, listener, OLD_RCV + 5000u);
-    segment(OLD_RCV + 5001u, io()->reply.seq + 1u, (uint8_t)IDEMIP_TCP_ACK, 0u);
+    const embed_u16 pcb = expect_new(old, listener, OLD_RCV + 5000u);
+    segment(OLD_RCV + 5001u, io()->reply.seq + 1u, (embed_u8)IDEMIP_TCP_ACK, 0u);
     TEST_ASSERT_TRUE(io()->tcp_act & IDEMIP_TCP_IN_ACT_ESTABLISHED);
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_TCP_PCB_NONE, io()->reopened);
     load(pcb);
@@ -367,13 +368,13 @@ void test_a_newer_syn_opens_a_new_connection_from_time_wait(void)
 // too.
 void test_the_iss_of_the_syn_ack_is_past_the_old_connection(void)
 {
-    const uint16_t listener = listen_with(2u, EMBED_FALSE);
-    for (uint32_t step = 0u; step < 8u; step++)
+    const embed_u16 listener = listen_with(2u, EMBED_FALSE);
+    for (embed_u32 step = 0u; step < 8u; step++)
     {
-        const uint16_t old = old_connection(IDEMIP_TCP_STATE_TIME_WAIT, EMBED_FALSE);
+        const embed_u16 old = old_connection(IDEMIP_TCP_STATE_TIME_WAIT, EMBED_FALSE);
         seed(step << 29);
         syn(OLD_RCV, 0u);
-        const uint16_t pcb = expect_new(old, listener, OLD_RCV);
+        const embed_u16 pcb = expect_new(old, listener, OLD_RCV);
         tcb()->pcb_args.index = pcb;
         TcpPcb.close(tcp_pcb_mem);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tcb()->status);
@@ -388,7 +389,7 @@ void test_the_iss_of_the_syn_ack_is_past_the_old_connection(void)
 void test_an_old_syn_draws_the_challenge(void)
 {
     (void)listen_with(2u, EMBED_FALSE);
-    const uint16_t old = old_connection(IDEMIP_TCP_STATE_TIME_WAIT, EMBED_FALSE);
+    const embed_u16 old = old_connection(IDEMIP_TCP_STATE_TIME_WAIT, EMBED_FALSE);
     syn(OLD_RCV - 1u, 0u);
     expect_challenge(old);
 }
@@ -397,8 +398,8 @@ void test_an_old_syn_draws_the_challenge(void)
 // connection has the option from its SYN on (RFC 7323 Appendix A).
 void test_a_newer_timestamp_opens_a_new_connection(void)
 {
-    const uint16_t listener = listen_with(2u, EMBED_TRUE);
-    const uint16_t old = old_connection(IDEMIP_TCP_STATE_TIME_WAIT, EMBED_TRUE);
+    const embed_u16 listener = listen_with(2u, EMBED_TRUE);
+    const embed_u16 old = old_connection(IDEMIP_TCP_STATE_TIME_WAIT, EMBED_TRUE);
     // RFC 7323 sec 5.3 R1 comes first for an older one, and it answers with an acknowledgment too.
     syn(100u, OLD_TS - 1u);
     TEST_ASSERT_TRUE(io()->tcp_act & IDEMIP_TCP_IN_ACT_PAWS);
@@ -415,8 +416,8 @@ void test_a_newer_timestamp_opens_a_new_connection(void)
 // option at a listener with them is the same.
 void test_a_connection_without_timestamps_goes_by_its_sequence_number(void)
 {
-    const uint16_t listener = listen_with(2u, EMBED_FALSE);
-    const uint16_t old = old_connection(IDEMIP_TCP_STATE_TIME_WAIT, EMBED_TRUE);
+    const embed_u16 listener = listen_with(2u, EMBED_FALSE);
+    const embed_u16 old = old_connection(IDEMIP_TCP_STATE_TIME_WAIT, EMBED_TRUE);
     syn(100u, OLD_TS + 1u);
     expect_old(old);
     syn(OLD_RCV, OLD_TS + 1u);
@@ -426,8 +427,8 @@ void test_a_connection_without_timestamps_goes_by_its_sequence_number(void)
 
 void test_a_syn_without_the_option_at_a_listener_with_timestamps(void)
 {
-    const uint16_t listener = listen_with(2u, EMBED_TRUE);
-    const uint16_t old = old_connection(IDEMIP_TCP_STATE_TIME_WAIT, EMBED_FALSE);
+    const embed_u16 listener = listen_with(2u, EMBED_TRUE);
+    const embed_u16 old = old_connection(IDEMIP_TCP_STATE_TIME_WAIT, EMBED_FALSE);
     syn(100u, 0u);
     expect_challenge(old);
     syn(OLD_RCV, 0u);
@@ -440,16 +441,16 @@ void test_a_syn_without_the_option_at_a_listener_with_timestamps(void)
 void test_a_reset_of_the_new_connection_returns_it_to_time_wait(void)
 {
     (void)listen_with(2u, EMBED_TRUE);
-    const uint16_t old = old_connection(IDEMIP_TCP_STATE_TIME_WAIT, EMBED_TRUE);
+    const embed_u16 old = old_connection(IDEMIP_TCP_STATE_TIME_WAIT, EMBED_TRUE);
     syn(100u, OLD_TS + 1u);
-    const uint16_t pcb = io()->pcb;
+    const embed_u16 pcb = io()->pcb;
     load(pcb);
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_SYN_RECEIVED, tcb()->state);
     tcb()->ctl.rtx_deadline = 1234u;
     tcb()->ctl.nrtx = 2u;
     store(pcb);
 
-    segment(101u, 0u, (uint8_t)IDEMIP_TCP_RST, 0u);
+    segment(101u, 0u, (embed_u8)IDEMIP_TCP_RST, 0u);
     TEST_ASSERT_TRUE(io()->tcp_act & IDEMIP_TCP_IN_ACT_TIME_WAIT);
     TEST_ASSERT_TRUE(io()->tcp_act & IDEMIP_TCP_IN_ACT_FLUSH);
     TEST_ASSERT_FALSE(io()->tcp_act & (IDEMIP_TCP_IN_ACT_LISTEN | IDEMIP_TCP_IN_ACT_DELETE));
@@ -469,7 +470,7 @@ void test_a_reset_of_the_new_connection_returns_it_to_time_wait(void)
 
     // It is a connection in TIME-WAIT as before: the FIN of the peer draws an acknowledgment, and starts the linger
     // again.
-    segment(OLD_RCV - 1u, OLD_SND, (uint8_t)(IDEMIP_TCP_FIN | IDEMIP_TCP_ACK), OLD_TS);
+    segment(OLD_RCV - 1u, OLD_SND, (embed_u8)(IDEMIP_TCP_FIN | IDEMIP_TCP_ACK), OLD_TS);
     TEST_ASSERT_TRUE(io()->tcp_act & IDEMIP_TCP_IN_ACT_2MSL);
     load(pcb);
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_TIME_WAIT, tcb()->state);
@@ -482,7 +483,7 @@ void test_a_syn_in_the_window_of_the_new_connection_returns_it_to_time_wait(void
     (void)listen_with(2u, EMBED_FALSE);
     (void)old_connection(IDEMIP_TCP_STATE_TIME_WAIT, EMBED_FALSE);
     syn(OLD_RCV, 0u);
-    const uint16_t pcb = io()->pcb;
+    const embed_u16 pcb = io()->pcb;
     syn(OLD_RCV + 10u, 0u);
     TEST_ASSERT_TRUE(io()->tcp_act & IDEMIP_TCP_IN_ACT_TIME_WAIT);
     expect_old(pcb);
@@ -492,21 +493,21 @@ void test_a_syn_in_the_window_of_the_new_connection_returns_it_to_time_wait(void
 // Only a SYN alone asks for a connection, only TIME-WAIT gives its place, and only a listener takes one.
 void test_other_segments_and_states_open_nothing(void)
 {
-    const uint16_t old = old_connection(IDEMIP_TCP_STATE_TIME_WAIT, EMBED_FALSE);
+    const embed_u16 old = old_connection(IDEMIP_TCP_STATE_TIME_WAIT, EMBED_FALSE);
     syn(OLD_RCV + 5000u, 0u);
     expect_challenge(old);
 
     (void)listen_with(2u, EMBED_FALSE);
-    segment(OLD_RCV + 5000u, OLD_SND, (uint8_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK), 0u);
+    segment(OLD_RCV + 5000u, OLD_SND, (embed_u8)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK), 0u);
     expect_challenge(old);
-    segment(OLD_RCV + 5000u, 0u, (uint8_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_FIN), 0u);
+    segment(OLD_RCV + 5000u, 0u, (embed_u8)(IDEMIP_TCP_SYN | IDEMIP_TCP_FIN), 0u);
     expect_challenge(old);
-    segment(OLD_RCV + 5000u, 0u, (uint8_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_RST), 0u);
+    segment(OLD_RCV + 5000u, 0u, (embed_u8)(IDEMIP_TCP_SYN | IDEMIP_TCP_RST), 0u);
     expect_old(old);
 
     tcb()->pcb_args.index = old;
     TcpPcb.close(tcp_pcb_mem);
-    const uint16_t open = old_connection(IDEMIP_TCP_STATE_ESTABLISHED, EMBED_FALSE);
+    const embed_u16 open = old_connection(IDEMIP_TCP_STATE_ESTABLISHED, EMBED_FALSE);
     syn(OLD_RCV + 5000u, 0u);
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_TCP_PCB_NONE, io()->reopened);
     load(open);
@@ -517,11 +518,11 @@ void test_other_segments_and_states_open_nothing(void)
 // ISS of sec 3.6.1 (1).
 void test_a_full_backlog_leaves_the_old_connection(void)
 {
-    const uint16_t listener = listen_with(1u, EMBED_FALSE);
-    const uint16_t old = old_connection(IDEMIP_TCP_STATE_TIME_WAIT, EMBED_FALSE);
+    const embed_u16 listener = listen_with(1u, EMBED_FALSE);
+    const embed_u16 old = old_connection(IDEMIP_TCP_STATE_TIME_WAIT, EMBED_FALSE);
     tcb()->open_args.ip_version = 4u;
     TcpPcb.open(tcp_pcb_mem);
-    const uint16_t half = tcb()->index;
+    const embed_u16 half = tcb()->index;
     load(half);
     tcb()->state = IDEMIP_TCP_STATE_SYN_RECEIVED;
     store(half);
@@ -536,7 +537,7 @@ void test_a_full_backlog_leaves_the_old_connection(void)
 void test_a_held_segment_keeps_the_old_connection(void)
 {
     (void)listen_with(2u, EMBED_FALSE);
-    const uint16_t old = old_connection(IDEMIP_TCP_STATE_TIME_WAIT, EMBED_FALSE);
+    const embed_u16 old = old_connection(IDEMIP_TCP_STATE_TIME_WAIT, EMBED_FALSE);
     tcb()->oos_args = (TcpPcbOosArgs){.pcb = old, .seq = OLD_RCV + 9u, .desc = 1u, .offset = 0u, .len = 8u};
     TcpPcb.oos_alloc(tcp_pcb_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tcb()->status);
@@ -548,7 +549,7 @@ void test_a_held_segment_keeps_the_old_connection(void)
 void test_a_syn_that_dispatch_drops_leaves_the_old_connection(void)
 {
     (void)listen_with(2u, EMBED_FALSE);
-    const uint16_t old = old_connection(IDEMIP_TCP_STATE_TIME_WAIT, EMBED_FALSE);
+    const embed_u16 old = old_connection(IDEMIP_TCP_STATE_TIME_WAIT, EMBED_FALSE);
     TcpIsn.reset(tcp_isn_mem);
     syn(OLD_RCV, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_UNBOUND, io()->drop);
@@ -563,7 +564,7 @@ void test_a_first_connection_took_the_place_of_none(void)
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_TCP_PCB_NONE, io()->reopened);
     load(io()->pcb);
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_SYN_RECEIVED, tcb()->state);
-    segment(101u, 0u, (uint8_t)IDEMIP_TCP_RST, 0u);
+    segment(101u, 0u, (embed_u8)IDEMIP_TCP_RST, 0u);
     TEST_ASSERT_TRUE(io()->tcp_act & IDEMIP_TCP_IN_ACT_LISTEN);
     TEST_ASSERT_FALSE(io()->tcp_act & IDEMIP_TCP_IN_ACT_TIME_WAIT);
 }
@@ -575,7 +576,7 @@ void test_a_first_connection_took_the_place_of_none(void)
 void test_a_connection_with_tcp_ao_stays_in_time_wait(void)
 {
     (void)listen_with(2u, EMBED_FALSE);
-    const uint16_t old = old_connection(IDEMIP_TCP_STATE_TIME_WAIT, EMBED_FALSE);
+    const embed_u16 old = old_connection(IDEMIP_TCP_STATE_TIME_WAIT, EMBED_FALSE);
     load(old);
     tcb()->ctl.ao.on = EMBED_TRUE;
     store(old);

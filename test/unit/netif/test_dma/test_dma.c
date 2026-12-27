@@ -23,10 +23,10 @@
 // The borrow, the caller's. Two of them, because the borrow is the instance. A canary follows each
 // so a write past the map is visible.
 #define CANARY 0x5Au
-#define WORK_A_BYTES ((size_t)(IDEMIP_DMA_BORROW + 16))
-static uint8_t *work_a;
-#define WORK_B_BYTES ((size_t)(IDEMIP_DMA_BORROW + 16))
-static uint8_t *work_b;
+#define WORK_A_BYTES ((embed_word)(IDEMIP_DMA_BORROW + 16))
+static embed_u8 *work_a;
+#define WORK_B_BYTES ((embed_word)(IDEMIP_DMA_BORROW + 16))
+static embed_u8 *work_b;
 
 // The frame buffers are the DRIVER's storage, not the borrow's, so the suite owns them here the way
 // a board's driver would.
@@ -45,7 +45,7 @@ static int g_ev_n;
 
 static void ev(int what)
 {
-    if (g_ev_n < (int)(sizeof g_ev / sizeof g_ev[0]))
+    if (g_ev_n < (int)(EMBED_SIZEOF(g_ev) / EMBED_SIZEOF(g_ev[0])))
     {
         g_ev[g_ev_n++] = what;
     }
@@ -55,25 +55,25 @@ static void ev(int what)
 // decides which buffer a frame lands in and when it arrives.
 #define ENGINE_Q 8u
 static unsigned g_eng_idx[ENGINE_Q];
-static uint16_t g_eng_len[ENGINE_Q];
+static embed_u16 g_eng_len[ENGINE_Q];
 static unsigned g_eng_head;
 static unsigned g_eng_tail;
-static const uint8_t *g_eng_addr; // when set, the address rx_claim reports instead of the buffer's
-static int g_eng_no_addr;         // when set, rx_claim reports a length and no address at all
+static const embed_u8 *g_eng_addr; // when set, the address rx_claim reports instead of the buffer's
+static int g_eng_no_addr;          // when set, rx_claim reports a length and no address at all
 static int g_released;
-static const uint8_t *g_released_frame;
+static const embed_u8 *g_released_frame;
 
-static uint8_t *rx_buf_at(unsigned i)
+static embed_u8 *rx_buf_at(unsigned i)
 {
-    return mmgr_pars_storage_rx_bufs + ((size_t)i * IDEMIP_DMA_BUF_STRIDE);
+    return mmgr_pars_storage_rx_bufs + ((embed_word)i * IDEMIP_DMA_BUF_STRIDE);
 }
-static uint8_t *tx_buf_at(unsigned i)
+static embed_u8 *tx_buf_at(unsigned i)
 {
-    return mmgr_pars_storage_tx_bufs + ((size_t)i * IDEMIP_DMA_BUF_STRIDE);
+    return mmgr_pars_storage_tx_bufs + ((embed_word)i * IDEMIP_DMA_BUF_STRIDE);
 }
 
 // One frame into buffer i, stamped so a later case can prove the octets are still there.
-static void engine_fill(unsigned i, uint16_t len, uint8_t stamp)
+static void engine_fill(unsigned i, embed_u16 len, embed_u8 stamp)
 {
     if (len <= IDEMIP_DMA_BUF_STRIDE)
     {
@@ -90,8 +90,8 @@ static unsigned g_tx_cursor;
 static int g_tx_full;
 static int g_tx_commit_fails;
 static int g_committed;
-static size_t g_commit_len;
-static uint8_t *g_tx_addr; // when set, the address tx_claim reports instead of a buffer's
+static embed_word g_commit_len;
+static embed_u8 *g_tx_addr; // when set, the address tx_claim reports instead of a buffer's
 
 static void engine_tx_done(void)
 {
@@ -101,18 +101,18 @@ static void engine_tx_done(void)
     }
 }
 
-static const uint8_t g_mac[IDEMIP_MAC_LEN] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x01};
+static const embed_u8 g_mac[IDEMIP_MAC_LEN] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x01};
 
 static IdemIpPhyLink fake_link(void)
 {
     IdemIpPhyLink l = {IDEMIP_PHY_SPEED_100, 1u, 1u};
     return l;
 }
-static const uint8_t *fake_mac(void)
+static const embed_u8 *fake_mac(void)
 {
     return g_mac;
 }
-static size_t fake_rx_claim(const uint8_t **frame)
+static embed_word fake_rx_claim(const embed_u8 **frame)
 {
     ev(EV_RX_CLAIM);
     if (g_eng_tail == g_eng_head)
@@ -125,9 +125,9 @@ static size_t fake_rx_claim(const uint8_t **frame)
     // the ring buffer the descriptor names, which is what the driver does.
     if (g_eng_no_addr)
     {
-        *frame = NULL;
+        *frame = EMBED_NULL;
     }
-    else if (g_eng_addr != NULL)
+    else if (g_eng_addr != EMBED_NULL)
     {
         *frame = g_eng_addr;
     }
@@ -141,20 +141,20 @@ static void fake_rx_open(void)
 {
     // The fake engine fills no frame during a pass, so a pass needs no bound.
 }
-static void fake_rx_release(const uint8_t *frame)
+static void fake_rx_release(const embed_u8 *frame)
 {
     ev(EV_RX_RELEASE);
     g_released++;
     g_released_frame = frame;
 }
-static uint8_t *fake_tx_claim(size_t len)
+static embed_u8 *fake_tx_claim(embed_word len)
 {
     ev(EV_TX_CLAIM);
     if (g_tx_full || len > IDEMIP_DMA_BUF_STRIDE)
     {
-        return NULL;
+        return EMBED_NULL;
     }
-    if (g_tx_addr != NULL)
+    if (g_tx_addr != EMBED_NULL)
     {
         return g_tx_addr;
     }
@@ -168,9 +168,9 @@ static uint8_t *fake_tx_claim(size_t len)
             return tx_buf_at(i);
         }
     }
-    return NULL;
+    return EMBED_NULL;
 }
-static embed_bool fake_tx_commit(size_t len)
+static embed_bool fake_tx_commit(embed_word len)
 {
     ev(EV_TX_COMMIT);
     if (g_tx_commit_fails)
@@ -181,26 +181,26 @@ static embed_bool fake_tx_commit(size_t len)
     g_commit_len = len;
     return EMBED_TRUE;
 }
-static void fake_invalidate(const void *p, size_t len)
+static void fake_invalidate(const void *p, embed_word len)
 {
     (void)p;
     (void)len;
     ev(EV_INVALIDATE);
 }
-static void fake_clean(const void *p, size_t len)
+static void fake_clean(const void *p, embed_word len)
 {
     (void)p;
     (void)len;
     ev(EV_CLEAN);
 }
-static embed_bool fake_mdio_read(uint8_t addr, uint8_t reg, uint16_t *out)
+static embed_bool fake_mdio_read(embed_u8 addr, embed_u8 reg, embed_u16 *out)
 {
     (void)addr;
     (void)reg;
     *out = 0u;
     return EMBED_TRUE;
 }
-static embed_bool fake_mdio_write(uint8_t addr, uint8_t reg, uint16_t val)
+static embed_bool fake_mdio_write(embed_u8 addr, embed_u8 reg, embed_u16 val)
 {
     (void)addr;
     (void)reg;
@@ -222,15 +222,16 @@ static const IdemIpPhyDriver g_drv = {
     .mdio_write = fake_mdio_write,
 };
 
-static void arm(uint8_t *w, size_t cap)
+static void arm(embed_u8 *w, embed_word cap)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w, .val = 0, .bytes = cap);
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = w + IDEMIP_DMA_BORROW, .val = CANARY, .bytes = cap - IDEMIP_DMA_BORROW);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = w + IDEMIP_DMA_BORROW, .val = CANARY,
+               .bytes = (embed_word)(cap - IDEMIP_DMA_BORROW));
 }
 
-static void check_canary(const uint8_t *w, size_t cap)
+static void check_canary(const embed_u8 *w, embed_word cap)
 {
-    for (size_t i = IDEMIP_DMA_BORROW; i < cap; i++)
+    for (embed_word i = IDEMIP_DMA_BORROW; i < cap; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, w[i], "a write landed past IDEMIP_DMA_BORROW");
     }
@@ -243,22 +244,22 @@ void setUp(void)
     arm(work_a, WORK_A_BYTES);
     arm(work_b, WORK_B_BYTES);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = mmgr_pars_storage_rx_bufs, .val = 0xA5,
-               .bytes = sizeof mmgr_pars_storage_rx_bufs);
+               .bytes = EMBED_SIZEOF(mmgr_pars_storage_rx_bufs));
     EMBED_CALL(memor.set, MemoriaCfg, .dst = mmgr_pars_storage_tx_bufs, .val = 0,
-               .bytes = sizeof mmgr_pars_storage_tx_bufs);
+               .bytes = EMBED_SIZEOF(mmgr_pars_storage_tx_bufs));
     g_ev_n = 0;
     g_eng_head = 0;
     g_eng_tail = 0;
-    g_eng_addr = NULL;
+    g_eng_addr = EMBED_NULL;
     g_released = 0;
-    g_released_frame = NULL;
+    g_released_frame = EMBED_NULL;
     engine_tx_done();
     g_tx_cursor = 0;
     g_tx_full = 0;
     g_tx_commit_fails = 0;
     g_committed = 0;
     g_commit_len = 0;
-    g_tx_addr = NULL;
+    g_tx_addr = EMBED_NULL;
 }
 
 void tearDown(void)
@@ -268,7 +269,7 @@ void tearDown(void)
 }
 
 // Every entry, so a case that walks the whole namespace cannot miss one.
-static void call_every_entry(uint8_t *w)
+static void call_every_entry(embed_u8 *w)
 {
     Dma.clear(w);
     Dma.bind(w);
@@ -282,7 +283,7 @@ static void call_every_entry(uint8_t *w)
     Dma.pinned(w);
 }
 
-static void set_bind_args(uint8_t *w)
+static void set_bind_args(embed_u8 *w)
 {
     IDEMIP_DMA_IO(w)->bind_args.drv = &g_drv;
     IDEMIP_DMA_IO(w)->bind_args.rx_base = mmgr_pars_storage_rx_bufs;
@@ -294,7 +295,7 @@ static void set_bind_args(uint8_t *w)
 // Nothing to report into, so nothing is written and nothing faults.
 void test_every_entry_survives_a_null_borrow(void)
 {
-    call_every_entry(NULL);
+    call_every_entry(EMBED_NULL);
     TEST_PASS();
 }
 
@@ -341,7 +342,7 @@ void test_no_entry_writes_past_the_borrow(void)
 {
     Dma.clear(work_a);
     set_bind_args(work_a);
-    IDEMIP_DMA_IO(work_a)->desc_args.index = (uint8_t)(IDEMIP_TX_DESCRIPTORS - 1u);
+    IDEMIP_DMA_IO(work_a)->desc_args.index = (embed_u8)(IDEMIP_TX_DESCRIPTORS - 1u);
     IDEMIP_DMA_IO(work_a)->desc_args.len = 64u;
     call_every_entry(work_a);
     TEST_PASS();
@@ -353,29 +354,29 @@ void test_no_entry_writes_past_the_borrow(void)
 // inside IDEMIP_DMA_BORROW.
 void test_the_published_offsets_are_ordered_and_do_not_overlap(void)
 {
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_DMA_OFF_IO);
-    TEST_ASSERT_TRUE(IDEMIP_DMA_OFF_IO + sizeof(DmaIo) <= (size_t)IDEMIP_DMA_OFF_CTX);
-    TEST_ASSERT_TRUE((size_t)IDEMIP_DMA_OFF_CTX < (size_t)IDEMIP_DMA_OFF_RING);
-    TEST_ASSERT_TRUE((size_t)IDEMIP_DMA_OFF_RING + sizeof(mmgr_ring) <= (size_t)IDEMIP_DMA_OFF_RX);
-    TEST_ASSERT_TRUE((size_t)IDEMIP_DMA_OFF_RX + (IDEMIP_RX_DESCRIPTORS * 2u) <= (size_t)IDEMIP_DMA_OFF_TX);
-    TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_DMA_OFF_TX + (IDEMIP_TX_DESCRIPTORS << IDEMIP_DMA_DESC_ENTRY_SHIFT),
-                             (size_t)IDEMIP_DMA_OFF_END);
-    TEST_ASSERT_TRUE((size_t)IDEMIP_DMA_OFF_END <= (size_t)IDEMIP_DMA_BORROW);
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_DMA_OFF_IO);
+    TEST_ASSERT_TRUE(IDEMIP_DMA_OFF_IO + EMBED_SIZEOF(DmaIo) <= (embed_word)IDEMIP_DMA_OFF_CTX);
+    TEST_ASSERT_TRUE((embed_word)IDEMIP_DMA_OFF_CTX < (embed_word)IDEMIP_DMA_OFF_RING);
+    TEST_ASSERT_TRUE((embed_word)IDEMIP_DMA_OFF_RING + EMBED_SIZEOF(mmgr_ring) <= (embed_word)IDEMIP_DMA_OFF_RX);
+    TEST_ASSERT_TRUE((embed_word)IDEMIP_DMA_OFF_RX + (IDEMIP_RX_DESCRIPTORS * 2u) <= (embed_word)IDEMIP_DMA_OFF_TX);
+    TEST_ASSERT_EQUAL_UINT((embed_word)IDEMIP_DMA_OFF_TX + (IDEMIP_TX_DESCRIPTORS << IDEMIP_DMA_DESC_ENTRY_SHIFT),
+                           (embed_word)IDEMIP_DMA_OFF_END);
+    TEST_ASSERT_TRUE((embed_word)IDEMIP_DMA_OFF_END <= (embed_word)IDEMIP_DMA_BORROW);
 }
 
 void test_both_rings_start_aligned(void)
 {
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_DMA_OFF_RING & (IDEMIP_ALIGN - 1u));
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_DMA_OFF_RX & (IDEMIP_ALIGN - 1u));
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_DMA_OFF_TX & (IDEMIP_ALIGN - 1u));
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_DMA_OFF_RING & (IDEMIP_ALIGN - 1u));
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_DMA_OFF_RX & (IDEMIP_ALIGN - 1u));
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_DMA_OFF_TX & (IDEMIP_ALIGN - 1u));
 }
 
 // A ring index is masked rather than divided, so each count has to be a power of two, and the
 // receive ring has to outlast every retaining unit being full at once.
 void test_the_ring_counts_hold_the_pin_bound(void)
 {
-    TEST_ASSERT_EQUAL_size_t(0u, IDEMIP_RX_DESCRIPTORS & (IDEMIP_RX_DESCRIPTORS - 1u));
-    TEST_ASSERT_EQUAL_size_t(0u, IDEMIP_TX_DESCRIPTORS & (IDEMIP_TX_DESCRIPTORS - 1u));
+    TEST_ASSERT_EQUAL_UINT(0u, IDEMIP_RX_DESCRIPTORS & (IDEMIP_RX_DESCRIPTORS - 1u));
+    TEST_ASSERT_EQUAL_UINT(0u, IDEMIP_TX_DESCRIPTORS & (IDEMIP_TX_DESCRIPTORS - 1u));
     TEST_ASSERT_TRUE(IDEMIP_RX_DESCRIPTORS > IDEMIP_MAX_PINNED_FRAMES + 1u);
     TEST_ASSERT_TRUE_MESSAGE(MMGR_RING_LOCULI >= IDEMIP_RX_DESCRIPTORS, "a receive buffer has no lock");
 }
@@ -383,7 +384,7 @@ void test_the_ring_counts_hold_the_pin_bound(void)
 // A buffer spans whole cache lines, because invalidating a partial line discards whatever shares it.
 void test_the_buffer_stride_spans_whole_cache_lines(void)
 {
-    TEST_ASSERT_EQUAL_size_t(0u, IDEMIP_DMA_BUF_STRIDE & (IDEMIP_CACHE_LINE_BYTES - 1u));
+    TEST_ASSERT_EQUAL_UINT(0u, IDEMIP_DMA_BUF_STRIDE & (IDEMIP_CACHE_LINE_BYTES - 1u));
     TEST_ASSERT_TRUE(IDEMIP_DMA_BUF_STRIDE >= IDEMIP_DMA_FRAME_MAX);
 }
 
@@ -402,7 +403,7 @@ void test_clear_zeroes_both_rings(void)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work_a, .val = 0xFF, .bytes = IDEMIP_DMA_BORROW);
     Dma.clear(work_a);
-    for (size_t i = (size_t)IDEMIP_DMA_OFF_RX; i < (size_t)IDEMIP_DMA_OFF_END; i++)
+    for (embed_word i = (embed_word)IDEMIP_DMA_OFF_RX; i < (embed_word)IDEMIP_DMA_OFF_END; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0u, work_a[i], "clear left a descriptor byte set");
     }
@@ -423,7 +424,7 @@ void test_clear_reaches_one_borrow_only(void)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work_b, .val = 0xFF, .bytes = IDEMIP_DMA_BORROW);
     Dma.clear(work_a);
-    for (size_t i = (size_t)IDEMIP_DMA_OFF_RX; i < (size_t)IDEMIP_DMA_OFF_END; i++)
+    for (embed_word i = (embed_word)IDEMIP_DMA_OFF_RX; i < (embed_word)IDEMIP_DMA_OFF_END; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFFu, work_b[i], "clear on one borrow reached another");
     }
@@ -504,14 +505,14 @@ void test_bind_refuses_a_driver_without_the_cache_hooks(void)
 
     Dma.clear(work_a);
     partial = g_drv;
-    partial.cache_invalidate = NULL;
+    partial.cache_invalidate = EMBED_NULL;
     set_bind_args(work_a);
     IDEMIP_DMA_IO(work_a)->bind_args.drv = &partial;
     Dma.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DMA_IO(work_a)->status);
 
     partial = g_drv;
-    partial.cache_clean = NULL;
+    partial.cache_clean = EMBED_NULL;
     Dma.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DMA_IO(work_a)->status);
 }
@@ -522,17 +523,17 @@ void test_bind_refuses_a_missing_driver_or_buffer_array(void)
 {
     Dma.clear(work_a);
     set_bind_args(work_a);
-    IDEMIP_DMA_IO(work_a)->bind_args.drv = NULL;
+    IDEMIP_DMA_IO(work_a)->bind_args.drv = EMBED_NULL;
     Dma.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DMA_IO(work_a)->status);
 
     set_bind_args(work_a);
-    IDEMIP_DMA_IO(work_a)->bind_args.rx_base = NULL;
+    IDEMIP_DMA_IO(work_a)->bind_args.rx_base = EMBED_NULL;
     Dma.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DMA_IO(work_a)->status);
 
     set_bind_args(work_a);
-    IDEMIP_DMA_IO(work_a)->bind_args.tx_base = NULL;
+    IDEMIP_DMA_IO(work_a)->bind_args.tx_base = EMBED_NULL;
     Dma.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DMA_IO(work_a)->status);
 }
@@ -543,7 +544,7 @@ void test_a_descriptor_index_past_its_ring_is_refused(void)
 {
     Dma.clear(work_a);
 
-    IDEMIP_DMA_IO(work_a)->desc_args.index = (uint8_t)IDEMIP_RX_DESCRIPTORS;
+    IDEMIP_DMA_IO(work_a)->desc_args.index = (embed_u8)IDEMIP_RX_DESCRIPTORS;
     Dma.rx_post(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DMA_IO(work_a)->status);
     Dma.pin(work_a);
@@ -551,7 +552,7 @@ void test_a_descriptor_index_past_its_ring_is_refused(void)
     Dma.unpin(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DMA_IO(work_a)->status);
 
-    IDEMIP_DMA_IO(work_a)->desc_args.index = (uint8_t)IDEMIP_TX_DESCRIPTORS;
+    IDEMIP_DMA_IO(work_a)->desc_args.index = (embed_u8)IDEMIP_TX_DESCRIPTORS;
     IDEMIP_DMA_IO(work_a)->desc_args.len = 64u;
     Dma.tx_post(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DMA_IO(work_a)->status);
@@ -563,7 +564,7 @@ void test_tx_post_refuses_a_length_no_frame_can_carry(void)
 {
     Dma.clear(work_a);
     IDEMIP_DMA_IO(work_a)->desc_args.index = 0u;
-    IDEMIP_DMA_IO(work_a)->desc_args.len = (uint16_t)(IDEMIP_ETH_FRAME_MAX + 1u);
+    IDEMIP_DMA_IO(work_a)->desc_args.len = (embed_u16)(IDEMIP_ETH_FRAME_MAX + 1u);
     Dma.tx_post(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DMA_IO(work_a)->status);
 
@@ -610,7 +611,7 @@ void test_the_flag_mask_covers_the_enum(void)
 
 // --- the frame path ----------------------------------------------------------
 
-static void bind_ok(uint8_t *w)
+static void bind_ok(embed_u8 *w)
 {
     Dma.clear(w);
     set_bind_args(w);
@@ -618,19 +619,19 @@ static void bind_ok(uint8_t *w)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DMA_IO(w)->status);
 }
 
-static void post_rx(uint8_t *w, uint8_t index)
+static void post_rx(embed_u8 *w, embed_u8 index)
 {
     IDEMIP_DMA_IO(w)->desc_args.index = index;
     Dma.rx_post(w);
 }
 
-static void pin_rx(uint8_t *w, uint8_t index)
+static void pin_rx(embed_u8 *w, embed_u8 index)
 {
     IDEMIP_DMA_IO(w)->desc_args.index = index;
     Dma.pin(w);
 }
 
-static void unpin_rx(uint8_t *w, uint8_t index)
+static void unpin_rx(embed_u8 *w, embed_u8 index)
 {
     IDEMIP_DMA_IO(w)->desc_args.index = index;
     Dma.unpin(w);
@@ -646,23 +647,23 @@ void test_bind_refuses_a_driver_without_the_frame_path(void)
     set_bind_args(work_a);
 
     partial = g_drv;
-    partial.rx_claim = NULL;
+    partial.rx_claim = EMBED_NULL;
     IDEMIP_DMA_IO(work_a)->bind_args.drv = &partial;
     Dma.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DMA_IO(work_a)->status);
 
     partial = g_drv;
-    partial.rx_release = NULL;
+    partial.rx_release = EMBED_NULL;
     Dma.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DMA_IO(work_a)->status);
 
     partial = g_drv;
-    partial.tx_claim = NULL;
+    partial.tx_claim = EMBED_NULL;
     Dma.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DMA_IO(work_a)->status);
 
     partial = g_drv;
-    partial.tx_commit = NULL;
+    partial.tx_commit = EMBED_NULL;
     Dma.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DMA_IO(work_a)->status);
 }
@@ -708,7 +709,7 @@ void test_rx_take_reports_the_descriptor_the_engine_filled(void)
     TEST_ASSERT_EQUAL_UINT8(3u, IDEMIP_DMA_IO(work_a)->index);
     TEST_ASSERT_EQUAL_PTR(rx_buf_at(3u), IDEMIP_DMA_IO(work_a)->buf);
     TEST_ASSERT_EQUAL_UINT16(100u, IDEMIP_DMA_IO(work_a)->len);
-    TEST_ASSERT_EQUAL_HEX16((uint16_t)(IDEMIP_DMA_FLAG_HELD | IDEMIP_DMA_FLAG_LAST), IDEMIP_DMA_IO(work_a)->flags);
+    TEST_ASSERT_EQUAL_HEX16((embed_u16)(IDEMIP_DMA_FLAG_HELD | IDEMIP_DMA_FLAG_LAST), IDEMIP_DMA_IO(work_a)->flags);
     TEST_ASSERT_EQUAL_HEX8(0x22u, IDEMIP_DMA_IO(work_a)->buf[0]);
 }
 
@@ -769,7 +770,7 @@ void test_rx_post_without_a_take_is_refused(void)
 // reported and nothing is released.
 void test_rx_take_refuses_a_frame_outside_the_bound_buffers(void)
 {
-    static _Alignas(IDEMIP_CACHE_LINE_BYTES) uint8_t foreign[64];
+    static _Alignas(IDEMIP_CACHE_LINE_BYTES) embed_u8 foreign[64];
     bind_ok(work_a);
     g_eng_addr = foreign;
     engine_fill(0u, 64u, 0x66u);
@@ -784,10 +785,10 @@ void test_rx_take_refuses_a_frame_outside_the_bound_buffers(void)
 void test_rx_take_refuses_a_frame_longer_than_one_buffer(void)
 {
     bind_ok(work_a);
-    engine_fill(0u, (uint16_t)(IDEMIP_DMA_FRAME_MAX + 1u), 0x77u);
+    engine_fill(0u, (embed_u16)(IDEMIP_DMA_FRAME_MAX + 1u), 0x77u);
     Dma.rx_take(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DMA_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_HEX16((uint16_t)IDEMIP_DMA_FLAG_ERR, IDEMIP_DMA_IO(work_a)->flags);
+    TEST_ASSERT_EQUAL_HEX16((embed_u16)IDEMIP_DMA_FLAG_ERR, IDEMIP_DMA_IO(work_a)->flags);
     TEST_ASSERT_EQUAL_INT(1, g_released);
 }
 
@@ -810,7 +811,7 @@ void test_each_buffer_of_the_ring_has_its_own_lock(void)
     bind_ok(work_a);
     for (unsigned i = 0u; i < IDEMIP_RX_DESCRIPTORS; i++)
     {
-        engine_fill(i, 64u, (uint8_t)i);
+        engine_fill(i, 64u, (embed_u8)i);
         Dma.rx_take(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DMA_IO(work_a)->status);
         TEST_ASSERT_EQUAL_PTR(rx_buf_at(i), IDEMIP_DMA_IO(work_a)->buf);
@@ -818,16 +819,16 @@ void test_each_buffer_of_the_ring_has_its_own_lock(void)
     for (unsigned n = 0u; n < IDEMIP_RX_DESCRIPTORS; n++)
     {
         const unsigned i = (n * 5u) & (IDEMIP_RX_DESCRIPTORS - 1u);
-        engine_fill(i, 64u, (uint8_t)i);
+        engine_fill(i, 64u, (embed_u8)i);
         Dma.rx_take(work_a);
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DMA_IO(work_a)->status, "a buffer in use was taken again");
-        post_rx(work_a, (uint8_t)i);
+        post_rx(work_a, (embed_u8)i);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DMA_IO(work_a)->status);
         TEST_ASSERT_EQUAL_PTR(rx_buf_at(i), g_released_frame);
         TEST_ASSERT_EQUAL_INT((int)n + 1, g_released);
     }
     // An address inside a buffer names none, and neither does one ahead of the first buffer.
-    const uint8_t *const nowhere[2] = {rx_buf_at(1u) + 1, (const uint8_t *)(uintptr_t)1u};
+    const embed_u8 *const nowhere[2] = {rx_buf_at(1u) + 1, (const embed_u8 *)(embed_address)1u};
     for (unsigned k = 0u; k < 2u; k++)
     {
         g_eng_addr = nowhere[k];
@@ -835,7 +836,7 @@ void test_each_buffer_of_the_ring_has_its_own_lock(void)
         Dma.rx_take(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DMA_IO(work_a)->status);
     }
-    g_eng_addr = NULL;
+    g_eng_addr = EMBED_NULL;
 }
 
 // --- the pin protocol --------------------------------------------------------
@@ -947,29 +948,29 @@ void test_pin_exhaustion_is_busy_and_an_unpin_frees_it(void)
     bind_ok(work_a);
     for (unsigned i = 0; i < IDEMIP_MAX_PINNED_FRAMES; i++)
     {
-        engine_fill(i, 64u, (uint8_t)i);
+        engine_fill(i, 64u, (embed_u8)i);
         Dma.rx_take(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DMA_IO(work_a)->status);
-        TEST_ASSERT_EQUAL_UINT8((uint8_t)i, IDEMIP_DMA_IO(work_a)->index);
-        pin_rx(work_a, (uint8_t)i);
+        TEST_ASSERT_EQUAL_UINT8((embed_u8)i, IDEMIP_DMA_IO(work_a)->index);
+        pin_rx(work_a, (embed_u8)i);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DMA_IO(work_a)->status);
     }
     Dma.pinned(work_a);
-    TEST_ASSERT_EQUAL_UINT16((uint16_t)IDEMIP_MAX_PINNED_FRAMES, IDEMIP_DMA_IO(work_a)->pinned);
+    TEST_ASSERT_EQUAL_UINT16((embed_u16)IDEMIP_MAX_PINNED_FRAMES, IDEMIP_DMA_IO(work_a)->pinned);
 
     engine_fill(IDEMIP_MAX_PINNED_FRAMES, 64u, 0xF0u);
     Dma.rx_take(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DMA_IO(work_a)->status);
-    pin_rx(work_a, (uint8_t)IDEMIP_MAX_PINNED_FRAMES);
+    pin_rx(work_a, (embed_u8)IDEMIP_MAX_PINNED_FRAMES);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_DMA_IO(work_a)->status,
                                   "a pin past the budget must be BUSY, because an unpin makes it fit");
 
     unpin_rx(work_a, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DMA_IO(work_a)->status);
-    pin_rx(work_a, (uint8_t)IDEMIP_MAX_PINNED_FRAMES);
+    pin_rx(work_a, (embed_u8)IDEMIP_MAX_PINNED_FRAMES);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DMA_IO(work_a)->status);
     Dma.pinned(work_a);
-    TEST_ASSERT_EQUAL_UINT16((uint16_t)IDEMIP_MAX_PINNED_FRAMES, IDEMIP_DMA_IO(work_a)->pinned);
+    TEST_ASSERT_EQUAL_UINT16((embed_u16)IDEMIP_MAX_PINNED_FRAMES, IDEMIP_DMA_IO(work_a)->pinned);
 }
 
 // The retained frame stays where the engine wrote it. The ring runs twice around while it is pinned,
@@ -981,10 +982,10 @@ void test_a_pinned_frame_survives_the_ring_wrapping_past_it(void)
     engine_fill(held, 100u, 0x5Au);
     Dma.rx_take(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DMA_IO(work_a)->status);
-    const uint8_t *pinned_buf = IDEMIP_DMA_IO(work_a)->buf;
-    pin_rx(work_a, (uint8_t)held);
+    const embed_u8 *pinned_buf = IDEMIP_DMA_IO(work_a)->buf;
+    pin_rx(work_a, (embed_u8)held);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DMA_IO(work_a)->status);
-    post_rx(work_a, (uint8_t)held);
+    post_rx(work_a, (embed_u8)held);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DMA_IO(work_a)->status);
 
     int expect_released = 0;
@@ -999,9 +1000,9 @@ void test_a_pinned_frame_survives_the_ring_wrapping_past_it(void)
             engine_fill(i, 64u, 0xC3u);
             Dma.rx_take(work_a);
             TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DMA_IO(work_a)->status);
-            TEST_ASSERT_EQUAL_UINT8((uint8_t)i, IDEMIP_DMA_IO(work_a)->index);
+            TEST_ASSERT_EQUAL_UINT8((embed_u8)i, IDEMIP_DMA_IO(work_a)->index);
             TEST_ASSERT_TRUE_MESSAGE(IDEMIP_DMA_IO(work_a)->buf != pinned_buf, "a pinned buffer was handed out again");
-            post_rx(work_a, (uint8_t)i);
+            post_rx(work_a, (embed_u8)i);
             TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DMA_IO(work_a)->status);
             expect_released++;
         }
@@ -1015,7 +1016,7 @@ void test_a_pinned_frame_survives_the_ring_wrapping_past_it(void)
     Dma.pinned(work_a);
     TEST_ASSERT_EQUAL_UINT16(1u, IDEMIP_DMA_IO(work_a)->pinned);
 
-    unpin_rx(work_a, (uint8_t)held);
+    unpin_rx(work_a, (embed_u8)held);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DMA_IO(work_a)->status);
     TEST_ASSERT_EQUAL_INT(expect_released + 1, g_released);
 }
@@ -1030,18 +1031,18 @@ void test_a_pin_reports_the_frame_of_the_descriptor(void)
     engine_fill(held, 100u, 0x5Au);
     Dma.rx_take(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DMA_IO(work_a)->status);
-    const uint8_t *taken_buf = IDEMIP_DMA_IO(work_a)->buf;
-    pin_rx(work_a, (uint8_t)held);
+    const embed_u8 *taken_buf = IDEMIP_DMA_IO(work_a)->buf;
+    pin_rx(work_a, (embed_u8)held);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DMA_IO(work_a)->status);
-    post_rx(work_a, (uint8_t)held);
+    post_rx(work_a, (embed_u8)held);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DMA_IO(work_a)->status);
 
-    pin_rx(work_a, (uint8_t)held);
+    pin_rx(work_a, (embed_u8)held);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DMA_IO(work_a)->status);
     TEST_ASSERT_TRUE_MESSAGE(IDEMIP_DMA_IO(work_a)->buf == taken_buf, "a pin did not report the buffer it reached");
     TEST_ASSERT_EQUAL_UINT(100u, IDEMIP_DMA_IO(work_a)->len);
-    unpin_rx(work_a, (uint8_t)held);
-    unpin_rx(work_a, (uint8_t)held);
+    unpin_rx(work_a, (embed_u8)held);
+    unpin_rx(work_a, (embed_u8)held);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DMA_IO(work_a)->status);
 }
 
@@ -1049,7 +1050,7 @@ void test_a_pin_reports_the_frame_of_the_descriptor(void)
 // the engine has a frame that can change at any time, so it reports none.
 void test_a_held_descriptor_reports_its_frame_at_the_pin_limit(void)
 {
-    Dma.frame(NULL);
+    Dma.frame(EMBED_NULL);
     DmaIo *const io = IDEMIP_DMA_IO(work_a);
     Dma.frame(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "a borrow that no clear marked");
@@ -1058,19 +1059,19 @@ void test_a_held_descriptor_reports_its_frame_at_the_pin_limit(void)
     Dma.frame(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "a ring with no driver has no frame");
     bind_ok(work_a);
-    const uint8_t *taken[IDEMIP_MAX_PINNED_FRAMES];
+    const embed_u8 *taken[IDEMIP_MAX_PINNED_FRAMES];
     for (unsigned i = 0u; i < IDEMIP_MAX_PINNED_FRAMES; i++)
     {
-        engine_fill(i, (uint16_t)(64u + i), (uint8_t)i);
+        engine_fill(i, (embed_u16)(64u + i), (embed_u8)i);
         Dma.rx_take(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
         taken[i] = io->buf;
-        pin_rx(work_a, (uint8_t)i);
-        post_rx(work_a, (uint8_t)i);
+        pin_rx(work_a, (embed_u8)i);
+        post_rx(work_a, (embed_u8)i);
     }
     for (unsigned i = 0u; i < IDEMIP_MAX_PINNED_FRAMES; i++)
     {
-        io->desc_args.index = (uint8_t)i;
+        io->desc_args.index = (embed_u8)i;
         Dma.frame(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
         TEST_ASSERT_TRUE(io->buf == taken[i]);
@@ -1078,13 +1079,13 @@ void test_a_held_descriptor_reports_its_frame_at_the_pin_limit(void)
         TEST_ASSERT_EQUAL_UINT8(i, io->index);
         TEST_ASSERT_EQUAL_UINT8_MESSAGE(1u, io->pins, "a read is no pin");
     }
-    io->desc_args.index = (uint8_t)IDEMIP_MAX_PINNED_FRAMES;
+    io->desc_args.index = (embed_u8)IDEMIP_MAX_PINNED_FRAMES;
     Dma.frame(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "the engine owns this one");
     TEST_ASSERT_NULL(io->buf);
     engine_fill(IDEMIP_MAX_PINNED_FRAMES, 60u, 1u);
     Dma.rx_take(work_a);
-    io->desc_args.index = (uint8_t)IDEMIP_MAX_PINNED_FRAMES;
+    io->desc_args.index = (embed_u8)IDEMIP_MAX_PINNED_FRAMES;
     Dma.frame(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, io->status, "a taken one has no pin, and it is of this side");
     io->desc_args.index = IDEMIP_RX_DESCRIPTORS;
@@ -1125,7 +1126,7 @@ void test_tx_take_reports_the_claimed_buffer_and_its_descriptor(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DMA_IO(work_a)->status);
     TEST_ASSERT_EQUAL_PTR(tx_buf_at(0u), IDEMIP_DMA_IO(work_a)->buf);
     TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_DMA_IO(work_a)->index);
-    TEST_ASSERT_EQUAL_HEX16((uint16_t)IDEMIP_DMA_FLAG_HELD, IDEMIP_DMA_IO(work_a)->flags);
+    TEST_ASSERT_EQUAL_HEX16((embed_u16)IDEMIP_DMA_FLAG_HELD, IDEMIP_DMA_IO(work_a)->flags);
 
     Dma.tx_take(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DMA_IO(work_a)->status);
@@ -1147,8 +1148,8 @@ void test_tx_post_cleans_before_it_commits(void)
     TEST_ASSERT_EQUAL_INT(2, g_ev_n);
     TEST_ASSERT_EQUAL_INT(EV_CLEAN, g_ev[0]);
     TEST_ASSERT_EQUAL_INT(EV_TX_COMMIT, g_ev[1]);
-    TEST_ASSERT_EQUAL_size_t(60u, g_commit_len);
-    TEST_ASSERT_EQUAL_HEX16((uint16_t)(IDEMIP_DMA_FLAG_OWN | IDEMIP_DMA_FLAG_LAST), IDEMIP_DMA_IO(work_a)->flags);
+    TEST_ASSERT_EQUAL_UINT(60u, g_commit_len);
+    TEST_ASSERT_EQUAL_HEX16((embed_u16)(IDEMIP_DMA_FLAG_OWN | IDEMIP_DMA_FLAG_LAST), IDEMIP_DMA_IO(work_a)->flags);
 }
 
 // A post of a descriptor never taken would hand the engine whatever was in that buffer.
@@ -1238,7 +1239,7 @@ void test_tx_reap_frees_a_committed_descriptor(void)
 // A buffer at an address this ring never handed out belongs to no descriptor.
 void test_tx_take_refuses_a_buffer_outside_the_bound_array(void)
 {
-    static _Alignas(IDEMIP_CACHE_LINE_BYTES) uint8_t foreign[64];
+    static _Alignas(IDEMIP_CACHE_LINE_BYTES) embed_u8 foreign[64];
     bind_ok(work_a);
     g_tx_addr = foreign;
     Dma.tx_take(work_a);
@@ -1266,8 +1267,8 @@ void test_a_call_is_a_function_of_its_borrow_alone(void)
     bind_ok(work_b);
 
     Dma.tx_take(work_a);
-    uint8_t first = IDEMIP_DMA_IO(work_a)->index;
-    uint8_t *first_buf = IDEMIP_DMA_IO(work_a)->buf;
+    embed_u8 first = IDEMIP_DMA_IO(work_a)->index;
+    embed_u8 *first_buf = IDEMIP_DMA_IO(work_a)->buf;
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DMA_IO(work_a)->status);
 
     Dma.pinned(work_b);
@@ -1292,7 +1293,7 @@ void test_the_entries_refuse_an_index_past_their_own_ring(void)
 {
     bind_ok(work_a);
 
-    IDEMIP_DMA_IO(work_a)->desc_args.index = (uint16_t)IDEMIP_RX_DESCRIPTORS;
+    IDEMIP_DMA_IO(work_a)->desc_args.index = (embed_u16)IDEMIP_RX_DESCRIPTORS;
     IDEMIP_DMA_IO(work_a)->desc_args.len = 64u;
     Dma.rx_post(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DMA_IO(work_a)->status,
@@ -1303,7 +1304,7 @@ void test_the_entries_refuse_an_index_past_their_own_ring(void)
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DMA_IO(work_a)->status,
                                   "unpin took an index past the receive ring");
 
-    IDEMIP_DMA_IO(work_a)->desc_args.index = (uint16_t)IDEMIP_TX_DESCRIPTORS;
+    IDEMIP_DMA_IO(work_a)->desc_args.index = (embed_u16)IDEMIP_TX_DESCRIPTORS;
     Dma.tx_post(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DMA_IO(work_a)->status,
                                   "tx_post took an index past the transmit ring");
@@ -1316,7 +1317,7 @@ void test_tx_post_refuses_a_length_that_is_not_a_frame_or_a_descriptor_it_does_n
     bind_ok(work_a);
     Dma.tx_take(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DMA_IO(work_a)->status);
-    const uint8_t held = IDEMIP_DMA_IO(work_a)->index;
+    const embed_u8 held = IDEMIP_DMA_IO(work_a)->index;
 
     IDEMIP_DMA_IO(work_a)->desc_args.index = held;
     IDEMIP_DMA_IO(work_a)->desc_args.len = 0u;
@@ -1324,14 +1325,14 @@ void test_tx_post_refuses_a_length_that_is_not_a_frame_or_a_descriptor_it_does_n
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DMA_IO(work_a)->status, "a frame of no octets was posted");
 
     IDEMIP_DMA_IO(work_a)->desc_args.index = held;
-    IDEMIP_DMA_IO(work_a)->desc_args.len = (uint16_t)(IDEMIP_ETH_FRAME_MAX + 1u);
+    IDEMIP_DMA_IO(work_a)->desc_args.len = (embed_u16)(IDEMIP_ETH_FRAME_MAX + 1u);
     Dma.tx_post(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DMA_IO(work_a)->status,
                                   "a frame longer than the link carries was posted");
 
     // A descriptor of the ring that nobody took: the caller does not hold it, so it is not theirs to
     // fill in and hand back.
-    IDEMIP_DMA_IO(work_a)->desc_args.index = (uint8_t)(held == 0u ? 1u : 0u);
+    IDEMIP_DMA_IO(work_a)->desc_args.index = (embed_u8)(held == 0u ? 1u : 0u);
     IDEMIP_DMA_IO(work_a)->desc_args.len = 64u;
     Dma.tx_post(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DMA_IO(work_a)->status,
@@ -1375,7 +1376,7 @@ void test_a_descriptor_no_longer_held_can_still_be_one_a_pin_refers_to(void)
     engine_fill(0u, 100u, 0x11u);
     Dma.rx_take(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DMA_IO(work_a)->status);
-    const uint8_t desc = IDEMIP_DMA_IO(work_a)->index;
+    const embed_u8 desc = IDEMIP_DMA_IO(work_a)->index;
 
     IDEMIP_DMA_IO(work_a)->desc_args.index = desc;
     Dma.pin(work_a);

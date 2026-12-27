@@ -23,7 +23,7 @@ ROOT = os.getcwd()
 REGISTER = "test/entries.txt"
 COMMENT = re.compile(r"/\*.*?\*/|//[^\n]*", re.S)
 TABLE = re.compile(r"EMBED_TABLE_STORAGE (\w+Ns) (\w+) EMBED_UNUSED = \{(.*?)\};", re.S)
-MEMBER = re.compile(r"\(\*(?:const\s+)?(\w+)\)\s*\(\s*uint8_t \*(?:restrict )?work\b")
+MEMBER = re.compile(r"\(\*(?:const\s+)?(\w+)\)\s*\(\s*embed_u8 \*(?:restrict )?work\b")
 SETS = re.compile(r"\.(\w+)\s*=\s*(\w+)")
 CALL = re.compile(r"\b([A-Za-z]\w*)\s*\.\s*(\w+)\b(?!\s*=[^=])")
 FUNCTION = re.compile(r"\b(idemip_\w+)\s*\(")

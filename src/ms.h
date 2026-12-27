@@ -30,7 +30,7 @@ EMBED_BEGIN_DECLS
  * whole. It is one scalar, so an interval is one subtraction and a correction for deterministic
  * timing is one addition.
  */
-typedef uint64_t IdemIpMs;
+typedef embed_u64 IdemIpMs;
 
 /** @brief The wait of a unit that has no work and no timer. */
 #define IDEMIP_TIMEOUT_FOREVER 0xFFFFFFFFu
@@ -44,14 +44,14 @@ typedef uint64_t IdemIpMs;
 /** @brief Dispatch table. Addressed by offset, so the layout is asserted below. */
 typedef struct
 {
-    IdemIpMs (*from_s)(uint32_t seconds);
-    uint32_t (*hi)(IdemIpMs t);
-    uint32_t (*lo)(IdemIpMs t);
-    IdemIpMs (*join)(uint32_t hi, uint32_t lo);
-    IdemIpMs (*extend)(uint32_t *last_ms, uint32_t *hi, uint32_t now_ms);
-    uint32_t (*sooner)(uint32_t until_ms, uint32_t now_ms, uint32_t deadline_ms);
-    uint32_t (*nearer)(uint32_t until_ms, IdemIpMs now, IdemIpMs at);
-    uint32_t (*to_s)(IdemIpMs length);
+    IdemIpMs (*from_s)(embed_u32 seconds);
+    embed_u32 (*hi)(IdemIpMs t);
+    embed_u32 (*lo)(IdemIpMs t);
+    IdemIpMs (*join)(embed_u32 hi, embed_u32 lo);
+    IdemIpMs (*extend)(embed_u32 *last_ms, embed_u32 *hi, embed_u32 now_ms);
+    embed_u32 (*sooner)(embed_u32 until_ms, embed_u32 now_ms, embed_u32 deadline_ms);
+    embed_u32 (*nearer)(embed_u32 until_ms, IdemIpMs now, IdemIpMs at);
+    embed_u32 (*to_s)(IdemIpMs length);
 } MsNs;
 EMBED_TABLE_LAYOUT(MsNs, from_s, hi, lo, join, extend, sooner, nearer, to_s);
 
@@ -59,18 +59,18 @@ EMBED_TABLE_LAYOUT(MsNs, from_s, hi, lo, join, extend, sooner, nearer, to_s);
  *  @brief Nameable so a static const table can name them, and for no other reason. The table is
  *         still the whole surface: call through it.
  *  @{ */
-IdemIpMs idemip_ms_from_s(uint32_t seconds);
-uint32_t idemip_ms_hi(IdemIpMs t);
-uint32_t idemip_ms_lo(IdemIpMs t);
-IdemIpMs idemip_ms_join(uint32_t hi, uint32_t lo);
-IdemIpMs idemip_ms_extend(uint32_t *last_ms, uint32_t *hi, uint32_t now_ms);
+IdemIpMs idemip_ms_from_s(embed_u32 seconds);
+embed_u32 idemip_ms_hi(IdemIpMs t);
+embed_u32 idemip_ms_lo(IdemIpMs t);
+IdemIpMs idemip_ms_join(embed_u32 hi, embed_u32 lo);
+IdemIpMs idemip_ms_extend(embed_u32 *last_ms, embed_u32 *hi, embed_u32 now_ms);
 
 /**
  * @brief The smaller of two waits: @p until_ms, and the one from @p now_ms to @p deadline_ms.
  *
  * The clock wraps, so a deadline up to half a wrap before the clock is due, and its wait is 0.
  */
-uint32_t idemip_ms_sooner(uint32_t until_ms, uint32_t now_ms, uint32_t deadline_ms);
+embed_u32 idemip_ms_sooner(embed_u32 until_ms, embed_u32 now_ms, embed_u32 deadline_ms);
 
 /**
  * @brief The smaller of two waits: @p until_ms, and the one from @p now to @p at on the 64-bit clock.
@@ -78,14 +78,14 @@ uint32_t idemip_ms_sooner(uint32_t until_ms, uint32_t now_ms, uint32_t deadline_
  * A unit extends the clock of 32 bits itself, and it has to see each wrap. So the second wait has IDEMIP_MS_WAIT_MAX
  * as its bound.
  */
-uint32_t idemip_ms_nearer(uint32_t until_ms, IdemIpMs now, IdemIpMs at);
+embed_u32 idemip_ms_nearer(embed_u32 until_ms, IdemIpMs now, IdemIpMs at);
 
 /**
  * @brief The whole seconds of @p length, which is the lifetime of an RFC or a part of one.
  *
  * @warning A span of 2^32 seconds or more wraps. No field of an RFC has one.
  */
-uint32_t idemip_ms_to_s(IdemIpMs length);
+embed_u32 idemip_ms_to_s(IdemIpMs length);
 /** @} */
 
 /**

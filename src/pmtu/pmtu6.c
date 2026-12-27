@@ -19,26 +19,28 @@ EMBED_BEGIN_DECLS
 // minimum link MTU, it must discard it."
 // RFC 8201 sec 4: "A node must not reduce its estimate of the Path MTU below the IPv6 minimum link MTU on receipt of a
 // Packet Too Big message."
-const uint8_t *idemip_pmtu6_destination(const uint8_t *msg, size_t len)
+const embed_u8 *idemip_pmtu6_destination(const embed_u8 *msg, embed_word len)
 {
     // RFC 8021 sec 4: "IPv6 nodes should therefore be updated to ignore ICMPv6 PTB error messages" with an MTU below
     // 1280 octets.
-    if (msg == NULL || len < IDEMIP_PMTU6_MSG_MIN || idemip_icmp6_type(msg) != (uint8_t)IDEMIP_ICMP6_PACKET_TOO_BIG ||
-        idemip_ip6_version(msg + IDEMIP_ICMP6_ERR_HDR_LEN) != (uint8_t)IDEMIP_IP6_VERSION ||
+    if (msg == EMBED_NULL || len < IDEMIP_PMTU6_MSG_MIN ||
+        idemip_icmp6_type(msg) != (embed_u8)IDEMIP_ICMP6_PACKET_TOO_BIG ||
+        idemip_ip6_version(msg + IDEMIP_ICMP6_ERR_HDR_LEN) != (embed_u8)IDEMIP_IP6_VERSION ||
         idemip_icmp6_mtu(msg) < IDEMIP_IPV6_MIN_MTU)
     {
-        return NULL;
+        return EMBED_NULL;
     }
-    const uint8_t *const quote = msg + IDEMIP_ICMP6_ERR_HDR_LEN;
-    const size_t quoted = len - IDEMIP_ICMP6_ERR_HDR_LEN;
-    uint8_t type = idemip_ip6_next_hdr(quote);
-    size_t at = IDEMIP_IP6_OFF_PAYLOAD;
+    const embed_u8 *const quote = msg + IDEMIP_ICMP6_ERR_HDR_LEN;
+    // Explicit cast narrows the quote: the test above has the header in the message.
+    const embed_word quoted = (embed_word)(len - IDEMIP_ICMP6_ERR_HDR_LEN);
+    embed_u8 type = idemip_ip6_next_hdr(quote);
+    embed_word at = IDEMIP_IP6_OFF_PAYLOAD;
     // The quote can stop in an extension header, and the walk then stops before that header.
     while (idemip_ip6_nh_is_ext(type) && at + IDEMIP_IP6_EXT_UNIT <= quoted)
     {
-        const uint8_t *const ext = quote + at;
+        const embed_u8 *const ext = quote + at;
         // RFC 8200 sec 4.5 has the Fragment header at eight octets, with no Hdr Ext Len.
-        const size_t ext_len = (type == IDEMIP_IP6_NH_FRAGMENT) ? IDEMIP_IP6_FRAG_HDR_LEN : idemip_ip6_ext_len(ext);
+        const embed_word ext_len = (type == IDEMIP_IP6_NH_FRAGMENT) ? IDEMIP_IP6_FRAG_HDR_LEN : idemip_ip6_ext_len(ext);
         if (at + ext_len > quoted)
         {
             break;
@@ -59,13 +61,13 @@ const uint8_t *idemip_pmtu6_destination(const uint8_t *msg, size_t len)
 // RFC 8201 sec 4: "When a node receives a Packet Too Big message, it must reduce its estimate of the PMTU for the
 // relevant path, based on the value of the MTU field in the message."
 // RFC 8201 sec 6: "must not raise its estimate of the PMTU based on a Packet Too Big message"
-uint16_t idemip_pmtu6_estimate(const uint8_t *msg, uint16_t held)
+embed_u16 idemip_pmtu6_estimate(const embed_u8 *msg, embed_u16 held)
 {
     // RFC 8201 sec 4: "A node must not increase its estimate of the Path MTU in response to the contents of a Packet
     // Too Big message."
-    const uint32_t reported = idemip_icmp6_mtu(msg);
+    const embed_u32 reported = idemip_icmp6_mtu(msg);
     // Explicit cast narrows a value that is below one of 16 bits
-    return (reported < held) ? (uint16_t)reported : held;
+    return (reported < held) ? (embed_u16)reported : held;
 }
 
 EMBED_END_DECLS

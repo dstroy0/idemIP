@@ -67,29 +67,29 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    uint8_t *netif;
-    uint8_t *output;
-    uint8_t *ip4_route;
+    embed_u8 *netif;
+    embed_u8 *output;
+    embed_u8 *ip4_route;
 #if IDEMIP_ENABLE_UDP
-    uint8_t *dhcp4;
+    embed_u8 *dhcp4;
 #endif
-    uint8_t *autoip;
+    embed_u8 *autoip;
 #if IDEMIP_ENABLE_IRDP_HOST
-    uint8_t *irdp_host;
+    embed_u8 *irdp_host;
 #endif
 #if IDEMIP_ENABLE_IRDP_ROUTER
-    uint8_t *irdp_router;
+    embed_u8 *irdp_router;
     const IrdpRouterCfg *irdp_cfg;
-    uint8_t *igmp;
+    embed_u8 *igmp;
 #endif
 #if IDEMIP_ENABLE_TCP
-    uint8_t *tcp_out;
-    uint8_t *tcp_pcb;
+    embed_u8 *tcp_out;
+    embed_u8 *tcp_pcb;
 #endif
 #if IDEMIP_RUNS_RESOLVER
-    uint8_t *resolver;
+    embed_u8 *resolver;
 #endif
-    uint8_t index;
+    embed_u8 index;
 #if IDEMIP_ENABLE_IRDP_HOST
     embed_bool irdp_broadcast;
 #endif
@@ -108,10 +108,10 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t addr;
-    uint32_t mask;
-    uint32_t gw;
-    uint32_t now_ms;
+    embed_u32 addr;
+    embed_u32 mask;
+    embed_u32 gw;
+    embed_u32 now_ms;
     IdemIpAcdDefense defense;
     embed_bool first;
 } Ip4ConfigAddrArgs;
@@ -119,9 +119,9 @@ typedef struct
 /** @brief What arp_in takes: one ARP packet of this interface, IDEMIP_ARP_LEN octets. */
 typedef struct
 {
-    const uint8_t *packet;
-    uint32_t now_ms; ///< the millisecond clock
-    uint32_t rand;   ///< a random word
+    const embed_u8 *packet;
+    embed_u32 now_ms; ///< the millisecond clock
+    embed_u32 rand;   ///< a random word
 } Ip4ConfigArpArgs;
 
 #if IDEMIP_ENABLE_UDP
@@ -137,11 +137,11 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *msg;
-    size_t len;
-    uint32_t src;
-    uint32_t now_ms;
-    uint32_t rand;
+    const embed_u8 *msg;
+    embed_word len;
+    embed_u32 src;
+    embed_u32 now_ms;
+    embed_u32 rand;
     embed_bool unicast;
 } Ip4ConfigDhcpArgs;
 #endif
@@ -150,19 +150,19 @@ typedef struct
 /** @brief What router_in takes: one message of RFC 1256 from its Type octet. */
 typedef struct
 {
-    const uint8_t *msg;
-    size_t len;      ///< octets of it, from the IP length
-    uint32_t src;    ///< the Source Address of its IP header, host order
-    uint32_t dst;    ///< the Destination Address, host order
-    uint32_t now_ms; ///< the millisecond clock
+    const embed_u8 *msg;
+    embed_word len;   ///< octets of it, from the IP length
+    embed_u32 src;    ///< the Source Address of its IP header, host order
+    embed_u32 dst;    ///< the Destination Address, host order
+    embed_u32 now_ms; ///< the millisecond clock
 } Ip4ConfigRouterArgs;
 #endif
 
 /** @brief What a tick, a wait, a release, a request, an inform, an advertise and a cease take. */
 typedef struct
 {
-    uint32_t now_ms; ///< the millisecond clock
-    uint32_t rand;   ///< a random word
+    embed_u32 now_ms; ///< the millisecond clock
+    embed_u32 rand;   ///< a random word
 } Ip4ConfigTickArgs;
 
 /**
@@ -186,10 +186,10 @@ typedef struct
 #endif
     Ip4ConfigTickArgs tick_args;
 
-    uint32_t until_ms;
-    uint32_t conflict;
+    embed_u32 until_ms;
+    embed_u32 conflict;
     IdemIpStatus status;
-    uint8_t events;
+    embed_u8 events;
 } Ip4ConfigIo;
 
 // ---------------------------------------------------------------------------
@@ -197,7 +197,7 @@ typedef struct
 // ---------------------------------------------------------------------------
 
 #define IDEMIP_IP4_CONFIG_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_IP4_CONFIG_OFF_CTX IDEMIP_ROUND_UP(IDEMIP_IP4_CONFIG_OFF_IO + sizeof(Ip4ConfigIo), IDEMIP_ALIGN)
+#define IDEMIP_IP4_CONFIG_OFF_CTX IDEMIP_ROUND_UP(IDEMIP_IP4_CONFIG_OFF_IO + EMBED_SIZEOF(Ip4ConfigIo), IDEMIP_ALIGN)
 /** @brief One row for each address, with its RFC 5227 machine. */
 #define IDEMIP_IP4_CONFIG_OFF_ROWS IDEMIP_IP4_CONFIG_CTX_BYTES
 /** @brief The routes of the lease, and then the DHCP message that waits. */
@@ -246,52 +246,52 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const bind)(uint8_t *work);
-    void (*const assign)(uint8_t *work);
-    void (*const remove)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const bind)(embed_u8 *work);
+    void (*const assign)(embed_u8 *work);
+    void (*const remove)(embed_u8 *work);
 #if IDEMIP_ENABLE_UDP
-    void (*const release)(uint8_t *work);
-    void (*const request)(uint8_t *work);
-    void (*const dhcp_in)(uint8_t *work);
+    void (*const release)(embed_u8 *work);
+    void (*const request)(embed_u8 *work);
+    void (*const dhcp_in)(embed_u8 *work);
 #if IDEMIP_ENABLE_DHCP4_INFORM
-    void (*const inform)(uint8_t *work);
+    void (*const inform)(embed_u8 *work);
 #endif
 #endif
 #if IDEMIP_ENABLE_IRDP_HOST || IDEMIP_ENABLE_IRDP_ROUTER
-    void (*const router_in)(uint8_t *work);
+    void (*const router_in)(embed_u8 *work);
 #endif
 #if IDEMIP_ENABLE_IRDP_ROUTER
-    void (*const advertise)(uint8_t *work);
-    void (*const cease)(uint8_t *work);
+    void (*const advertise)(embed_u8 *work);
+    void (*const cease)(embed_u8 *work);
 #endif
-    void (*const arp_in)(uint8_t *work);
-    void (*const tick)(uint8_t *work);
-    void (*const wait)(uint8_t *work);
+    void (*const arp_in)(embed_u8 *work);
+    void (*const tick)(embed_u8 *work);
+    void (*const wait)(embed_u8 *work);
 } Ip4ConfigNs;
 
-void idemip_ip4_config_clear(uint8_t *work);
-void idemip_ip4_config_bind(uint8_t *work);
-void idemip_ip4_config_assign(uint8_t *work);
-void idemip_ip4_config_remove(uint8_t *work);
+void idemip_ip4_config_clear(embed_u8 *work);
+void idemip_ip4_config_bind(embed_u8 *work);
+void idemip_ip4_config_assign(embed_u8 *work);
+void idemip_ip4_config_remove(embed_u8 *work);
 #if IDEMIP_ENABLE_UDP
-void idemip_ip4_config_release(uint8_t *work);
-void idemip_ip4_config_request(uint8_t *work);
-void idemip_ip4_config_dhcp_in(uint8_t *work);
+void idemip_ip4_config_release(embed_u8 *work);
+void idemip_ip4_config_request(embed_u8 *work);
+void idemip_ip4_config_dhcp_in(embed_u8 *work);
 #if IDEMIP_ENABLE_DHCP4_INFORM
-void idemip_ip4_config_inform(uint8_t *work);
+void idemip_ip4_config_inform(embed_u8 *work);
 #endif
 #endif
 #if IDEMIP_ENABLE_IRDP_HOST || IDEMIP_ENABLE_IRDP_ROUTER
-void idemip_ip4_config_router_in(uint8_t *work);
+void idemip_ip4_config_router_in(embed_u8 *work);
 #endif
 #if IDEMIP_ENABLE_IRDP_ROUTER
-void idemip_ip4_config_advertise(uint8_t *work);
-void idemip_ip4_config_cease(uint8_t *work);
+void idemip_ip4_config_advertise(embed_u8 *work);
+void idemip_ip4_config_cease(embed_u8 *work);
 #endif
-void idemip_ip4_config_arp_in(uint8_t *work);
-void idemip_ip4_config_tick(uint8_t *work);
-void idemip_ip4_config_wait(uint8_t *work);
+void idemip_ip4_config_arp_in(embed_u8 *work);
+void idemip_ip4_config_tick(embed_u8 *work);
+void idemip_ip4_config_wait(embed_u8 *work);
 
 /** @brief The one symbol this module exports. Immutable, so it costs no RAM. */
 EMBED_TABLE_STORAGE Ip4ConfigNs Ip4Config EMBED_UNUSED = {.clear = idemip_ip4_config_clear,

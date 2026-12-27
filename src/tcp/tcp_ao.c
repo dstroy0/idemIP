@@ -24,17 +24,17 @@ EMBED_BEGIN_DECLS
 // One Master Key Tuple.
 typedef struct
 {
-    uint8_t key[IDEMIP_TCP_AO_KEY_MAX];
-    uint8_t local_ip[IDEMIP_TCP_AO_ADDR_BYTES];
-    uint8_t remote_ip[IDEMIP_TCP_AO_ADDR_BYTES];
-    uint16_t key_len;
-    uint16_t local_port;
-    uint16_t remote_port;
-    uint8_t ip_version; ///< 0 in a place with no key
-    uint8_t remote_bits;
-    uint8_t send_id;
-    uint8_t recv_id;
-    uint8_t alg;
+    embed_u8 key[IDEMIP_TCP_AO_KEY_MAX];
+    embed_u8 local_ip[IDEMIP_TCP_AO_ADDR_BYTES];
+    embed_u8 remote_ip[IDEMIP_TCP_AO_ADDR_BYTES];
+    embed_u16 key_len;
+    embed_u16 local_port;
+    embed_u16 remote_port;
+    embed_u8 ip_version; ///< 0 in a place with no key
+    embed_u8 remote_bits;
+    embed_u8 send_id;
+    embed_u8 recv_id;
+    embed_u8 alg;
     embed_bool local_any;
     embed_bool skip_options;
 } TcpAoKey;
@@ -42,16 +42,16 @@ typedef struct
 // The one definition, private to this TU.
 typedef struct
 {
-    uint32_t ready;
-    uint32_t counts[IDEMIP_TCP_AO_VERDICTS];
+    embed_u32 ready;
+    embed_u32 counts[IDEMIP_TCP_AO_VERDICTS];
     embed_bool discard;
 #if IDEMIP_ENABLE_TCP_AO
     TcpAoKey keys[IDEMIP_TCP_AO_KEYS];
 #endif
 } TcpAoCtx;
 
-IDEMIP_ASSERT_REGION(IDEMIP_TCP_AO_OFF_CTX, sizeof(TcpAoCtx), IDEMIP_TCP_AO_BORROW, "tcp_ao's context");
-EMBED_STATIC_ASSERT(IDEMIP_TCP_AO_OFF_CTX + sizeof(TcpAoCtx) <= IDEMIP_TCP_AO_CTX_BYTES,
+IDEMIP_ASSERT_REGION(IDEMIP_TCP_AO_OFF_CTX, EMBED_SIZEOF(TcpAoCtx), IDEMIP_TCP_AO_BORROW, "tcp_ao's context");
+EMBED_STATIC_ASSERT(IDEMIP_TCP_AO_OFF_CTX + EMBED_SIZEOF(TcpAoCtx) <= IDEMIP_TCP_AO_CTX_BYTES,
                     "IDEMIP_TCP_AO_CTX_BYTES is short of the operand block and the keys - raise it in idemip_config.h");
 
 // The mark clear leaves.
@@ -82,14 +82,14 @@ EMBED_STATIC_ASSERT(TCP_AO_OFF_KEY + IDEMIP_SHA1_LEN <= IDEMIP_TCP_AO_BLOCK_BYTE
 #define TCP_AO_PSEUDO4_LEN 12u
 #define TCP_AO_PSEUDO6_LEN 40u
 
-static const uint8_t tcp_ao_zeros[IDEMIP_TCP_OPT_AO_MAC_LEN] = {0u};
+static const embed_u8 tcp_ao_zeros[IDEMIP_TCP_OPT_AO_MAC_LEN] = {0u};
 
 // --- the two algorithms ----------------------------------------------------
 
 // Starts a MAC under a key of the length that the algorithm gives.
-static void tcp_ao_begin(uint8_t *work, uint8_t alg, const uint8_t *key, size_t len)
+static void tcp_ao_begin(embed_u8 *work, embed_u8 alg, const embed_u8 *key, embed_word len)
 {
-    if (alg == (uint8_t)IDEMIP_TCP_AO_AES128)
+    if (alg == (embed_u8)IDEMIP_TCP_AO_AES128)
     {
         aes_cmac.begin(TCP_AO_WORK(work), key);
     }
@@ -99,9 +99,9 @@ static void tcp_ao_begin(uint8_t *work, uint8_t alg, const uint8_t *key, size_t 
     }
 }
 
-static void tcp_ao_take(uint8_t *work, uint8_t alg, const uint8_t *octets, size_t len)
+static void tcp_ao_take(embed_u8 *work, embed_u8 alg, const embed_u8 *octets, embed_word len)
 {
-    if (alg == (uint8_t)IDEMIP_TCP_AO_AES128)
+    if (alg == (embed_u8)IDEMIP_TCP_AO_AES128)
     {
         aes_cmac.take(TCP_AO_WORK(work), octets, len);
     }
@@ -111,50 +111,50 @@ static void tcp_ao_take(uint8_t *work, uint8_t alg, const uint8_t *octets, size_
     }
 }
 
-static const uint8_t *tcp_ao_finish(uint8_t *work, uint8_t alg)
+static const embed_u8 *tcp_ao_finish(embed_u8 *work, embed_u8 alg)
 {
-    return (alg == (uint8_t)IDEMIP_TCP_AO_AES128) ? aes_cmac.finish(TCP_AO_WORK(work))
-                                                  : sha1.hmac_finish(TCP_AO_WORK(work));
+    return (alg == (embed_u8)IDEMIP_TCP_AO_AES128) ? aes_cmac.finish(TCP_AO_WORK(work))
+                                                   : sha1.hmac_finish(TCP_AO_WORK(work));
 }
 
 // Octets of the traffic key: 160 bits and 128 bits (RFC 5926 sec 3.2.1 and sec 3.2.2).
-static size_t tcp_ao_key_len(uint8_t alg)
+static embed_word tcp_ao_key_len(embed_u8 alg)
 {
-    return (alg == (uint8_t)IDEMIP_TCP_AO_AES128) ? (size_t)IDEMIP_AES_CMAC_LEN : (size_t)IDEMIP_SHA1_LEN;
+    return (alg == (embed_u8)IDEMIP_TCP_AO_AES128) ? (embed_word)IDEMIP_AES_CMAC_LEN : (embed_word)IDEMIP_SHA1_LEN;
 }
 
 // --- the keys --------------------------------------------------------------
 
 // Octets of an address, or 0 for a version that is not one.
-static size_t tcp_ao_addr_len(uint8_t ip_version)
+static embed_word tcp_ao_addr_len(embed_u8 ip_version)
 {
     if (ip_version == 4u)
     {
         return 4u;
     }
-    return (ip_version == 6u) ? (size_t)IDEMIP_TCP_AO_ADDR_BYTES : 0u;
+    return (ip_version == 6u) ? (embed_word)IDEMIP_TCP_AO_ADDR_BYTES : 0u;
 }
 
 // Whether two addresses have the same first @p bits bits.
-static embed_bool tcp_ao_prefix_eq(const uint8_t *one, const uint8_t *other, uint32_t bits)
+static embed_bool tcp_ao_prefix_eq(const embed_u8 *one, const embed_u8 *other, embed_u32 bits)
 {
-    const size_t whole = (size_t)(bits >> 3);
-    const uint32_t rest = bits & 7u;
+    const embed_word whole = (embed_word)(bits >> 3);
+    const embed_u32 rest = bits & 7u;
     if (!idemip_bytes_eq(one, other, whole))
     {
         return EMBED_FALSE;
     }
-    return (embed_bool)(rest == 0u || (((uint32_t)one[whole] ^ other[whole]) >> (8u - rest)) == 0u);
+    return (embed_bool)(rest == 0u || (((embed_u32)one[whole] ^ other[whole]) >> (8u - rest)) == 0u);
 }
 
 // What names a connection: the pair, with the ports as the two ends have them.
 typedef struct
 {
-    const uint8_t *local_ip;
-    const uint8_t *remote_ip;
-    uint16_t local_port;
-    uint16_t remote_port;
-    uint8_t ip_version;
+    const embed_u8 *local_ip;
+    const embed_u8 *remote_ip;
+    embed_u16 local_port;
+    embed_u16 remote_port;
+    embed_u8 ip_version;
 } TcpAoPair;
 
 // RFC 5925 sec 3.3: "such information MUST NOT include values in any TCP option fields."
@@ -188,10 +188,10 @@ typedef enum
 // pair."
 // RFC 5925 sec 3.3: "An incoming TCP segment including TCP-AO MUST match exactly one MKT, indicated solely by the
 // segment's socket pair and its TCP-AO KeyID."
-static const TcpAoKey *tcp_ao_find(uint8_t *work, const TcpAoPair *pair, TcpAoBy by, uint8_t id)
+static const TcpAoKey *tcp_ao_find(embed_u8 *work, const TcpAoPair *pair, TcpAoBy by, embed_u8 id)
 {
     const TcpAoCtx *const ctx = TCP_AO_CTX(work);
-    for (uint32_t place = 0u; place < IDEMIP_TCP_AO_KEYS; place++)
+    for (embed_u32 place = 0u; place < IDEMIP_TCP_AO_KEYS; place++)
     {
         const TcpAoKey *const key = &ctx->keys[place];
         if ((by == TCP_AO_BY_SEND_ID && key->send_id != id) || (by == TCP_AO_BY_RECV_ID && key->recv_id != id))
@@ -203,7 +203,7 @@ static const TcpAoKey *tcp_ao_find(uint8_t *work, const TcpAoPair *pair, TcpAoBy
             return key;
         }
     }
-    return NULL;
+    return EMBED_NULL;
 }
 
 // Whether one connection can match both a key and the operands of an add.
@@ -217,12 +217,12 @@ static embed_bool tcp_ao_overlaps(const TcpAoKey *key, const TcpAoKeyArgs *a)
     {
         return EMBED_FALSE;
     }
-    if (!key->local_any && a->local_ip != NULL &&
+    if (!key->local_any && a->local_ip != EMBED_NULL &&
         !idemip_bytes_eq(key->local_ip, a->local_ip, tcp_ao_addr_len(a->ip_version)))
     {
         return EMBED_FALSE;
     }
-    const uint32_t bits = (key->remote_bits < a->remote_bits) ? key->remote_bits : a->remote_bits;
+    const embed_u32 bits = (key->remote_bits < a->remote_bits) ? key->remote_bits : a->remote_bits;
     return tcp_ao_prefix_eq(key->remote_ip, a->remote_ip, bits);
 }
 
@@ -231,40 +231,40 @@ static embed_bool tcp_ao_overlaps(const TcpAoKey *key, const TcpAoKeyArgs *a)
 // A segment as the MAC sees it: who sent it, and the numbers of the sender's side.
 typedef struct
 {
-    const uint8_t *seg;
-    size_t len;
-    const uint8_t *src_ip;
-    const uint8_t *dst_ip;
-    size_t option;  ///< where the option starts in the segment
-    uint32_t sne;   ///< the Sequence Number Extension of sec 6.2
-    uint32_t s_isn; ///< the ISN of the sender
-    uint32_t d_isn; ///< the ISN of the receiver, 0 for a SYN (sec 5.2)
-    uint8_t ip_version;
+    const embed_u8 *seg;
+    embed_word len;
+    const embed_u8 *src_ip;
+    const embed_u8 *dst_ip;
+    embed_word option; ///< where the option starts in the segment
+    embed_u32 sne;     ///< the Sequence Number Extension of sec 6.2
+    embed_u32 s_isn;   ///< the ISN of the sender
+    embed_u32 d_isn;   ///< the ISN of the receiver, 0 for a SYN (sec 5.2)
+    embed_u8 ip_version;
 } TcpAoSeen;
 
 // RFC 5926 sec 3.1.1: the traffic key is the PRF of ( i || Label || Context || Output_Length ), with i at 1. One run of
 // the PRF gives all the bits of either algorithm. The Context is that of RFC 5925 sec 5.2, Figures 7 and 8.
-static void tcp_ao_derive(uint8_t *work, const TcpAoKey *key, const TcpAoSeen *seen)
+static void tcp_ao_derive(embed_u8 *work, const TcpAoKey *key, const TcpAoSeen *seen)
 {
-    static const uint8_t label[TCP_AO_LABEL_LEN] = {'T', 'C', 'P', '-', 'A', 'O'};
-    const size_t addr_len = tcp_ao_addr_len(seen->ip_version);
-    uint8_t *const block = TCP_AO_BLOCK(work);
-    uint8_t *const out = block + TCP_AO_OFF_KEY;
-    const uint8_t *master = key->key;
-    if (key->alg == (uint8_t)IDEMIP_TCP_AO_AES128 && key->key_len != IDEMIP_AES_CMAC_LEN)
+    static const embed_u8 label[TCP_AO_LABEL_LEN] = {'T', 'C', 'P', '-', 'A', 'O'};
+    const embed_word addr_len = tcp_ao_addr_len(seen->ip_version);
+    embed_u8 *const block = TCP_AO_BLOCK(work);
+    embed_u8 *const out = block + TCP_AO_OFF_KEY;
+    const embed_u8 *master = key->key;
+    if (key->alg == (embed_u8)IDEMIP_TCP_AO_AES128 && key->key_len != IDEMIP_AES_CMAC_LEN)
     {
         // RFC 5926 sec 3.1.1.2 step 1b: "K := AES-CMAC(0^128, MK, MKlen)". The block is at zero between calls.
         aes_cmac.begin(TCP_AO_WORK(work), out);
         aes_cmac.take(TCP_AO_WORK(work), key->key, key->key_len);
         EMBED_CALL(proxim.read, ProximusCfg, .dst = out, .at = aes_cmac.finish(TCP_AO_WORK(work)),
-                   .size = (size_t)IDEMIP_AES_CMAC_LEN);
+                   .size = (embed_word)IDEMIP_AES_CMAC_LEN);
         master = out;
     }
-    size_t at = 0u;
+    embed_word at = 0u;
     block[at] = 1u;
     at += 1u;
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = block + at, .at = label, .size = sizeof label);
-    at += sizeof label;
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = block + at, .at = label, .size = EMBED_SIZEOF(label));
+    at += EMBED_SIZEOF(label);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = block + at, .at = seen->src_ip, .size = addr_len);
     at += addr_len;
     EMBED_CALL(proxim.read, ProximusCfg, .dst = block + at, .at = seen->dst_ip, .size = addr_len);
@@ -277,7 +277,7 @@ static void tcp_ao_derive(uint8_t *work, const TcpAoKey *key, const TcpAoSeen *s
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = block + at, .val = seen->d_isn, .width = MMGR_ENDIAN_32);
     at += 4u;
     // Explicit cast narrows the bits of the traffic key, which are 160 at most.
-    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = block + at, .val = (uint16_t)(tcp_ao_key_len(key->alg) << 3),
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = block + at, .val = (embed_u16)(tcp_ao_key_len(key->alg) << 3),
                .width = MMGR_ENDIAN_16);
     at += 2u;
     tcp_ao_begin(work, key->alg, master, key->key_len);
@@ -288,19 +288,19 @@ static void tcp_ao_derive(uint8_t *work, const TcpAoKey *key, const TcpAoSeen *s
 
 // RFC 5925 sec 5.1: the SNE, the pseudo-header, the TCP header with its checksum and the MAC field at zero, and the
 // data. Without the options, the MAC skips each option but this one. The return is in the work region.
-static const uint8_t *tcp_ao_mac(uint8_t *work, const TcpAoKey *key, const TcpAoSeen *seen)
+static const embed_u8 *tcp_ao_mac(embed_u8 *work, const TcpAoKey *key, const TcpAoSeen *seen)
 {
-    const size_t hdr_len = (size_t)idemip_tcp_hdr_len(seen->seg);
-    const size_t mac_at = seen->option + IDEMIP_TCP_OPT_AO_OFF_MAC;
-    const size_t mac_end = seen->option + IDEMIP_TCP_OPT_AO_LEN;
-    const uint8_t alg = key->alg;
-    uint8_t *const block = TCP_AO_BLOCK(work);
+    const embed_word hdr_len = (embed_word)idemip_tcp_hdr_len(seen->seg);
+    const embed_word mac_at = seen->option + IDEMIP_TCP_OPT_AO_OFF_MAC;
+    const embed_word mac_end = seen->option + IDEMIP_TCP_OPT_AO_LEN;
+    const embed_u8 alg = key->alg;
+    embed_u8 *const block = TCP_AO_BLOCK(work);
     tcp_ao_derive(work, key, seen);
     tcp_ao_begin(work, alg, block + TCP_AO_OFF_KEY, tcp_ao_key_len(alg));
 
     // The pseudo-header takes the place of the KDF input.
-    const size_t addr_len = tcp_ao_addr_len(seen->ip_version);
-    size_t at = 0u;
+    const embed_word addr_len = tcp_ao_addr_len(seen->ip_version);
+    embed_word at = 0u;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = block, .val = seen->sne, .width = MMGR_ENDIAN_32);
     at += 4u;
     EMBED_CALL(proxim.read, ProximusCfg, .dst = block + at, .at = seen->src_ip, .size = addr_len);
@@ -310,7 +310,7 @@ static const uint8_t *tcp_ao_mac(uint8_t *work, const TcpAoKey *key, const TcpAo
     if (seen->ip_version == 6u)
     {
         // Explicit cast narrows the length, which sign and check hold to sixteen bits.
-        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = block + at, .val = (uint32_t)seen->len,
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = block + at, .val = (embed_u32)seen->len,
                    .width = MMGR_ENDIAN_32);
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = block + at + 4u, .val = IDEMIP_TCP_PROTO,
                    .width = MMGR_ENDIAN_32);
@@ -320,7 +320,7 @@ static const uint8_t *tcp_ao_mac(uint8_t *work, const TcpAoKey *key, const TcpAo
     {
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = block + at, .val = IDEMIP_TCP_PROTO, .width = MMGR_ENDIAN_16);
         // Explicit cast narrows the length, as above.
-        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = block + at + 2u, .val = (uint16_t)seen->len,
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = block + at + 2u, .val = (embed_u16)seen->len,
                    .width = MMGR_ENDIAN_16);
         at += 4u;
     }
@@ -329,7 +329,7 @@ static const uint8_t *tcp_ao_mac(uint8_t *work, const TcpAoKey *key, const TcpAo
     tcp_ao_take(work, alg, seen->seg, IDEMIP_TCP_OFF_CKSUM);
     tcp_ao_take(work, alg, tcp_ao_zeros, 2u);
     tcp_ao_take(work, alg, seen->seg + IDEMIP_TCP_OFF_URGENT, 2u);
-    const size_t from = key->skip_options ? seen->option : (size_t)IDEMIP_TCP_HDR_LEN;
+    const embed_word from = key->skip_options ? seen->option : (embed_word)IDEMIP_TCP_HDR_LEN;
     tcp_ao_take(work, alg, seen->seg + from, mac_at - from);
     tcp_ao_take(work, alg, tcp_ao_zeros, IDEMIP_TCP_OPT_AO_MAC_LEN);
     if (!key->skip_options)
@@ -345,7 +345,7 @@ static const uint8_t *tcp_ao_mac(uint8_t *work, const TcpAoKey *key, const TcpAo
 // The extension of a sequence number near a mark, which has an extension of its own. The number is the one nearest to
 // the mark, so it is less than half the space away from it (RFC 9187 sec 4). The example of RFC 5925 sec 6.2
 // compares with 0x7fff, which is not the middle of a space of 32 bits. RFC 9187 has the complete rule.
-static uint32_t tcp_ao_extend(uint32_t mark_sne, uint32_t mark_seq, uint32_t seq)
+static embed_u32 tcp_ao_extend(embed_u32 mark_sne, embed_u32 mark_seq, embed_u32 seq)
 {
     const embed_bool ahead = (embed_bool)((seq - mark_seq) < 0x80000000u);
     if (ahead)
@@ -356,7 +356,7 @@ static uint32_t tcp_ao_extend(uint32_t mark_sne, uint32_t mark_seq, uint32_t seq
 }
 
 // Moves a mark to a sequence number that is ahead of it.
-static void tcp_ao_advance(uint32_t *mark_sne, uint32_t *mark_seq, uint32_t seq)
+static void tcp_ao_advance(embed_u32 *mark_sne, embed_u32 *mark_seq, embed_u32 seq)
 {
     if ((seq - *mark_seq) < 0x80000000u)
     {
@@ -370,8 +370,8 @@ static void tcp_ao_advance(uint32_t *mark_sne, uint32_t *mark_seq, uint32_t seq)
 // What the options of a segment hold.
 typedef struct
 {
-    size_t at;  ///< where the option starts, 0 for none
-    size_t len; ///< its length
+    embed_word at;  ///< where the option starts, 0 for none
+    embed_word len; ///< its length
     embed_bool bad;
 } TcpAoFound;
 
@@ -386,13 +386,13 @@ typedef struct
 // RFC 5925 sec 2.2: "The Length value MUST be greater than or equal to 4."
 // RFC 5925 sec 2.2: "When the Length value is less than 4, TCP MUST discard the segment."
 // RFC 5925 sec 2.2: "The Length value MUST be consistent with the TCP header length."
-static TcpAoFound tcp_ao_scan(const uint8_t *seg)
+static TcpAoFound tcp_ao_scan(const embed_u8 *seg)
 {
     TcpAoFound found;
-    mmgr_buf_zero(&found, sizeof found);
+    mmgr_buf_zero(&found, EMBED_SIZEOF(found));
     embed_bool md5 = EMBED_FALSE;
-    const size_t hdr_len = (size_t)idemip_tcp_hdr_len(seg);
-    size_t at = IDEMIP_TCP_HDR_LEN;
+    const embed_word hdr_len = (embed_word)idemip_tcp_hdr_len(seg);
+    embed_word at = IDEMIP_TCP_HDR_LEN;
     while (at < hdr_len && seg[at] != IDEMIP_TCP_OPT_END)
     {
         if (seg[at] == IDEMIP_TCP_OPT_NOP)
@@ -424,19 +424,19 @@ static TcpAoFound tcp_ao_scan(const uint8_t *seg)
 }
 
 // Whether the operands name a segment that is whole.
-static embed_bool tcp_ao_seg_ok(uint8_t *work)
+static embed_bool tcp_ao_seg_ok(embed_u8 *work)
 {
     const TcpAoSegArgs *const a = &TCP_AO_IO(work)->seg_args;
-    if (TCP_AO_CTX(work)->ready != TCP_AO_READY || a->seg == NULL || a->state == NULL || a->local_ip == NULL ||
-        a->remote_ip == NULL || tcp_ao_addr_len(a->ip_version) == 0u)
+    if (TCP_AO_CTX(work)->ready != TCP_AO_READY || a->seg == EMBED_NULL || a->state == EMBED_NULL ||
+        a->local_ip == EMBED_NULL || a->remote_ip == EMBED_NULL || tcp_ao_addr_len(a->ip_version) == 0u)
     {
         return EMBED_FALSE;
     }
-    if (a->len < IDEMIP_TCP_HDR_LEN || a->len > 0xFFFFu)
+    if (a->len < IDEMIP_TCP_HDR_LEN || IDEMIP_WORD_PAST(a->len, 0xFFFFu))
     {
         return EMBED_FALSE;
     }
-    const size_t hdr_len = (size_t)idemip_tcp_hdr_len(a->seg);
+    const embed_word hdr_len = (embed_word)idemip_tcp_hdr_len(a->seg);
     return (embed_bool)(hdr_len >= IDEMIP_TCP_HDR_LEN && hdr_len <= a->len);
 }
 
@@ -447,12 +447,12 @@ static embed_bool tcp_ao_seg_ok(uint8_t *work)
 static embed_bool tcp_ao_numbers(const TcpAoSegArgs *a, TcpAoSeen *seen)
 {
     // Explicit cast narrows the read to its width.
-    const uint32_t seq = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = a->seg + IDEMIP_TCP_OFF_SEQ,
-                                              .width = MMGR_ENDIAN_32);
+    const embed_u32 seq = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = a->seg + IDEMIP_TCP_OFF_SEQ,
+                                                .width = MMGR_ENDIAN_32);
     // Explicit cast narrows the read to its width.
-    const uint32_t ack = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = a->seg + IDEMIP_TCP_OFF_ACK,
-                                              .width = MMGR_ENDIAN_32);
-    const uint16_t flags = idemip_tcp_flags(a->seg);
+    const embed_u32 ack = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = a->seg + IDEMIP_TCP_OFF_ACK,
+                                                .width = MMGR_ENDIAN_32);
+    const embed_u16 flags = idemip_tcp_flags(a->seg);
     seen->sne = 0u;
     if ((flags & (IDEMIP_TCP_SYN | IDEMIP_TCP_ACK)) == IDEMIP_TCP_SYN)
     {
@@ -488,14 +488,14 @@ static embed_bool tcp_ao_numbers(const TcpAoSegArgs *a, TcpAoSeen *seen)
 //
 // RFC 5925 sec 7.1: "MUST be augmented so that the KeyID and RNextKeyID of a recently received segment is available to
 // the user out of band"
-static void tcp_ao_learn(uint8_t *work, const TcpAoPair *pair, const TcpAoKey *key, const TcpAoSeen *seen)
+static void tcp_ao_learn(embed_u8 *work, const TcpAoPair *pair, const TcpAoKey *key, const TcpAoSeen *seen)
 {
     const TcpAoSegArgs *const a = &TCP_AO_IO(work)->seg_args;
     TcpPcbAo *const state = a->state;
-    const uint16_t flags = idemip_tcp_flags(a->seg);
+    const embed_u16 flags = idemip_tcp_flags(a->seg);
     // Explicit cast narrows the read to its width.
-    const uint32_t seq = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = a->seg + IDEMIP_TCP_OFF_SEQ,
-                                              .width = MMGR_ENDIAN_32);
+    const embed_u32 seq = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = a->seg + IDEMIP_TCP_OFF_SEQ,
+                                                .width = MMGR_ENDIAN_32);
     if (a->held && a->irs_known && (flags & IDEMIP_TCP_SYN) != 0u)
     {
         return;
@@ -503,7 +503,7 @@ static void tcp_ao_learn(uint8_t *work, const TcpAoPair *pair, const TcpAoKey *k
     if (!a->held)
     {
         // sec 6.1: "Upon connection establishment", each of the two points to the key of the connection.
-        mmgr_buf_zero(state, sizeof *state);
+        mmgr_buf_zero(state, EMBED_SIZEOF(*state));
         state->on = EMBED_TRUE;
         state->send_id = key->send_id;
         state->recv_id = key->recv_id;
@@ -520,7 +520,7 @@ static void tcp_ao_learn(uint8_t *work, const TcpAoPair *pair, const TcpAoKey *k
     // sec 7.5 step 2.e: the RNextKeyID names the SendID of the key that the peer wants next. Without such a key, "no
     // action is required".
     if (state->peer_next_id != state->send_id &&
-        tcp_ao_find(work, pair, TCP_AO_BY_SEND_ID, state->peer_next_id) != NULL)
+        tcp_ao_find(work, pair, TCP_AO_BY_SEND_ID, state->peer_next_id) != EMBED_NULL)
     {
         state->send_id = state->peer_next_id;
     }
@@ -530,7 +530,7 @@ static void tcp_ao_learn(uint8_t *work, const TcpAoPair *pair, const TcpAoKey *k
 //
 // RFC 5925 sec 7.3: "TCP segments whose TCP-AO does not validate MUST be silently discarded."
 // RFC 5925 sec 7.3: "The initial default of this configuration SHOULD be to silently accept such connections."
-static IdemIpTcpAoVerdict tcp_ao_judge(uint8_t *work)
+static IdemIpTcpAoVerdict tcp_ao_judge(embed_u8 *work)
 {
     const TcpAoSegArgs *const a = &TCP_AO_IO(work)->seg_args;
     const TcpAoPair pair = {.local_ip = a->local_ip,
@@ -545,7 +545,7 @@ static IdemIpTcpAoVerdict tcp_ao_judge(uint8_t *work)
     }
     // A TCB says whether its connection has the option. With no TCB, a key for the pair makes it necessary.
     const embed_bool needed =
-        a->held ? a->state->on : (embed_bool)(tcp_ao_find(work, &pair, TCP_AO_BY_PAIR, 0u) != NULL);
+        a->held ? a->state->on : (embed_bool)(tcp_ao_find(work, &pair, TCP_AO_BY_PAIR, 0u) != EMBED_NULL);
     if (found.at == 0u)
     {
         return needed ? IDEMIP_TCP_AO_DROP_MISSING : IDEMIP_TCP_AO_ABSENT;
@@ -556,7 +556,7 @@ static IdemIpTcpAoVerdict tcp_ao_judge(uint8_t *work)
     }
     const TcpAoKey *const key =
         tcp_ao_find(work, &pair, TCP_AO_BY_RECV_ID, a->seg[found.at + IDEMIP_TCP_OPT_AO_OFF_KEY_ID]);
-    if (key == NULL)
+    if (key == EMBED_NULL)
     {
         return IDEMIP_TCP_AO_DROP_KEY;
     }
@@ -586,11 +586,11 @@ static IdemIpTcpAoVerdict tcp_ao_judge(uint8_t *work)
 }
 
 // The pair of the operands of an open or a select.
-static embed_bool tcp_ao_conn(uint8_t *work, TcpAoPair *pair)
+static embed_bool tcp_ao_conn(embed_u8 *work, TcpAoPair *pair)
 {
     const TcpAoConnArgs *const a = &TCP_AO_IO(work)->conn_args;
-    if (TCP_AO_CTX(work)->ready != TCP_AO_READY || a->state == NULL || a->local_ip == NULL || a->remote_ip == NULL ||
-        tcp_ao_addr_len(a->ip_version) == 0u)
+    if (TCP_AO_CTX(work)->ready != TCP_AO_READY || a->state == EMBED_NULL || a->local_ip == EMBED_NULL ||
+        a->remote_ip == EMBED_NULL || tcp_ao_addr_len(a->ip_version) == 0u)
     {
         return EMBED_FALSE;
     }
@@ -606,21 +606,21 @@ static embed_bool tcp_ao_conn(uint8_t *work, TcpAoPair *pair)
 
 // --- the entries -----------------------------------------------------------
 
-void idemip_tcp_ao_clear(uint8_t *work)
+void idemip_tcp_ao_clear(embed_u8 *work)
 {
     if (!work)
     {
         return;
     }
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work + IDEMIP_TCP_AO_OFF_CTX, .val = 0,
-               .bytes = (size_t)IDEMIP_TCP_AO_BORROW - IDEMIP_TCP_AO_OFF_CTX);
+               .bytes = (embed_word)IDEMIP_TCP_AO_BORROW - IDEMIP_TCP_AO_OFF_CTX);
     TCP_AO_CTX(work)->ready = TCP_AO_READY;
     TCP_AO_IO(work)->status = IDEMIP_OK;
 }
 
 // RFC 5925 sec 7.3: "A TCP-AO implementation MUST allow for configuration of the behavior of segments with TCP-AO but
 // that do not match an MKT."
-void idemip_tcp_ao_policy(uint8_t *work)
+void idemip_tcp_ao_policy(embed_u8 *work)
 {
     if (!work)
     {
@@ -641,7 +641,7 @@ void idemip_tcp_ao_policy(uint8_t *work)
 // RFC 5925 sec 3.1: "MKT IDs MUST support any value, 0-255 inclusive."
 //
 // RFC 5925 sec 3.1: "Components of an MKT MUST NOT change during a connection."
-void idemip_tcp_ao_add(uint8_t *work)
+void idemip_tcp_ao_add(embed_u8 *work)
 {
     if (!work)
     {
@@ -653,23 +653,24 @@ void idemip_tcp_ao_add(uint8_t *work)
 #if IDEMIP_ENABLE_TCP_AO
     TcpAoCtx *const ctx = TCP_AO_CTX(work);
     const TcpAoKeyArgs *const a = &io->key_args;
-    const size_t addr_len = tcp_ao_addr_len(a->ip_version);
-    if (ctx->ready != TCP_AO_READY || a->key == NULL || a->remote_ip == NULL || addr_len == 0u || a->key_len == 0u ||
-        a->key_len > IDEMIP_TCP_AO_KEY_MAX || a->alg >= IDEMIP_TCP_AO_ALGS || a->remote_bits > (addr_len << 3))
+    const embed_word addr_len = tcp_ao_addr_len(a->ip_version);
+    if (ctx->ready != TCP_AO_READY || a->key == EMBED_NULL || a->remote_ip == EMBED_NULL || addr_len == 0u ||
+        a->key_len == 0u || a->key_len > IDEMIP_TCP_AO_KEY_MAX || a->alg >= IDEMIP_TCP_AO_ALGS ||
+        a->remote_bits > (addr_len << 3))
     {
         return;
     }
-    TcpAoKey *spare = NULL;
-    for (uint32_t place = 0u; place < IDEMIP_TCP_AO_KEYS; place++)
+    TcpAoKey *spare = EMBED_NULL;
+    for (embed_u32 place = 0u; place < IDEMIP_TCP_AO_KEYS; place++)
     {
         TcpAoKey *const key = &ctx->keys[place];
         if (key->ip_version == 0u)
         {
-            if (spare == NULL)
+            if (spare == EMBED_NULL)
             {
                 spare = key;
                 // Explicit cast narrows the place, which the assert above holds below 255.
-                io->index = (uint8_t)place;
+                io->index = (embed_u8)place;
             }
             continue;
         }
@@ -679,15 +680,15 @@ void idemip_tcp_ao_add(uint8_t *work)
             return;
         }
     }
-    if (spare == NULL)
+    if (spare == EMBED_NULL)
     {
         io->status = IDEMIP_BUSY; // a remove gives a place back
         return;
     }
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = spare->key, .at = a->key, .size = (size_t)a->key_len);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = spare->key, .at = a->key, .size = (embed_word)a->key_len);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = spare->remote_ip, .at = a->remote_ip, .size = addr_len);
-    spare->local_any = (embed_bool)(a->local_ip == NULL);
-    if (a->local_ip != NULL)
+    spare->local_any = (embed_bool)(a->local_ip == EMBED_NULL);
+    if (a->local_ip != EMBED_NULL)
     {
         EMBED_CALL(proxim.read, ProximusCfg, .dst = spare->local_ip, .at = a->local_ip, .size = addr_len);
     }
@@ -698,7 +699,7 @@ void idemip_tcp_ao_add(uint8_t *work)
     spare->send_id = a->send_id;
     spare->recv_id = a->recv_id;
     // Explicit cast narrows the algorithm, which the test above holds below IDEMIP_TCP_AO_ALGS.
-    spare->alg = (uint8_t)a->alg;
+    spare->alg = (embed_u8)a->alg;
     spare->skip_options = a->skip_options;
     spare->ip_version = a->ip_version;
     io->status = IDEMIP_OK;
@@ -707,7 +708,7 @@ void idemip_tcp_ao_add(uint8_t *work)
 
 // RFC 5925 sec 7.1: "A TCP-AO implementation MUST allow the set of MKTs for ongoing TCP connections (i.e., not in the
 // CLOSED state) to be modified."
-void idemip_tcp_ao_remove(uint8_t *work)
+void idemip_tcp_ao_remove(embed_u8 *work)
 {
     if (!work)
     {
@@ -721,14 +722,14 @@ void idemip_tcp_ao_remove(uint8_t *work)
     {
         return;
     }
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = &ctx->keys[io->index], .val = 0, .bytes = sizeof(TcpAoKey));
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = &ctx->keys[io->index], .val = 0, .bytes = EMBED_SIZEOF(TcpAoKey));
     io->status = IDEMIP_OK;
 #endif
 }
 
 // RFC 5925 sec 7.1: "TCP STATUS SHOULD be augmented to allow the MKTs of a current or pending connection to be read
 // (for confirmation)."
-void idemip_tcp_ao_info(uint8_t *work)
+void idemip_tcp_ao_info(embed_u8 *work)
 {
     if (!work)
     {
@@ -736,7 +737,7 @@ void idemip_tcp_ao_info(uint8_t *work)
     }
     TcpAoIo *const io = TCP_AO_IO(work);
     io->status = IDEMIP_ERR;
-    mmgr_buf_zero(&io->info, sizeof io->info);
+    mmgr_buf_zero(&io->info, EMBED_SIZEOF(io->info));
 #if IDEMIP_ENABLE_TCP_AO
     const TcpAoCtx *const ctx = TCP_AO_CTX(work);
     if (ctx->ready != TCP_AO_READY || io->index >= IDEMIP_TCP_AO_KEYS)
@@ -744,7 +745,7 @@ void idemip_tcp_ao_info(uint8_t *work)
         return;
     }
     const TcpAoKey *const key = &ctx->keys[io->index];
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = io->info.counts, .at = ctx->counts, .size = sizeof ctx->counts);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = io->info.counts, .at = ctx->counts, .size = EMBED_SIZEOF(ctx->counts));
     io->info.send_id = key->send_id;
     io->info.recv_id = key->recv_id;
     io->info.alg = (IdemIpTcpAoAlg)key->alg;
@@ -754,7 +755,7 @@ void idemip_tcp_ao_info(uint8_t *work)
 }
 
 // RFC 5925 sec 7.1: "MUST be augmented so that an MKT can be configured."
-void idemip_tcp_ao_open(uint8_t *work)
+void idemip_tcp_ao_open(embed_u8 *work)
 {
     if (!work)
     {
@@ -769,9 +770,9 @@ void idemip_tcp_ao_open(uint8_t *work)
         return;
     }
     TcpPcbAo *const state = io->conn_args.state;
-    mmgr_buf_zero(state, sizeof *state);
+    mmgr_buf_zero(state, EMBED_SIZEOF(*state));
     const TcpAoKey *const key = tcp_ao_find(work, &pair, TCP_AO_BY_PAIR, 0u);
-    if (key != NULL)
+    if (key != EMBED_NULL)
     {
         state->on = EMBED_TRUE;
         state->send_id = key->send_id;
@@ -786,7 +787,7 @@ void idemip_tcp_ao_open(uint8_t *work)
 // RFC 5925 sec 4: "Each TCP connection in a non-IDLE state MUST have at most one rnext_key specified."
 // RFC 5925 sec 7.1: "MUST be augmented so that the preferred outgoing MKT (current_key) and/or the preferred incoming
 // MKT (rnext_key) of a connection can be indicated."
-void idemip_tcp_ao_select(uint8_t *work)
+void idemip_tcp_ao_select(embed_u8 *work)
 {
     if (!work)
     {
@@ -797,8 +798,9 @@ void idemip_tcp_ao_select(uint8_t *work)
 #if IDEMIP_ENABLE_TCP_AO
     const TcpAoConnArgs *const a = &io->conn_args;
     TcpAoPair pair;
-    if (!tcp_ao_conn(work, &pair) || !a->state->on || tcp_ao_find(work, &pair, TCP_AO_BY_SEND_ID, a->send_id) == NULL ||
-        tcp_ao_find(work, &pair, TCP_AO_BY_RECV_ID, a->recv_id) == NULL)
+    if (!tcp_ao_conn(work, &pair) || !a->state->on ||
+        tcp_ao_find(work, &pair, TCP_AO_BY_SEND_ID, a->send_id) == EMBED_NULL ||
+        tcp_ao_find(work, &pair, TCP_AO_BY_RECV_ID, a->recv_id) == EMBED_NULL)
     {
         return;
     }
@@ -811,7 +813,7 @@ void idemip_tcp_ao_select(uint8_t *work)
 // RFC 5925 sec 1.2: "TCP-AO SHOULD be implemented where the protection afforded by TCP authentication is needed,"
 //
 // RFC 5925 sec 7.4: "TCP-AO MUST be the last TCP option processed on outgoing segments,"
-void idemip_tcp_ao_sign(uint8_t *work)
+void idemip_tcp_ao_sign(embed_u8 *work)
 {
     if (!work)
     {
@@ -838,14 +840,14 @@ void idemip_tcp_ao_sign(uint8_t *work)
                             .ip_version = a->ip_version};
     const TcpAoKey *const key = tcp_ao_find(work, &pair, TCP_AO_BY_SEND_ID, state->send_id);
     const TcpAoFound found = tcp_ao_scan(a->seg);
-    if (key == NULL || found.bad || found.len != IDEMIP_TCP_OPT_AO_LEN)
+    if (key == EMBED_NULL || found.bad || found.len != IDEMIP_TCP_OPT_AO_LEN)
     {
         return; // a segment without its MAC must not go
     }
     // Explicit cast narrows the read to its width.
-    const uint32_t seq = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = a->seg + IDEMIP_TCP_OFF_SEQ,
-                                              .width = MMGR_ENDIAN_32);
-    const uint16_t flags = idemip_tcp_flags(a->seg);
+    const embed_u32 seq = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = a->seg + IDEMIP_TCP_OFF_SEQ,
+                                                .width = MMGR_ENDIAN_32);
+    const embed_u16 flags = idemip_tcp_flags(a->seg);
     if ((flags & IDEMIP_TCP_SYN) != 0u)
     {
         state->snd_sne = 0u;
@@ -864,13 +866,13 @@ void idemip_tcp_ao_sign(uint8_t *work)
     a->seg[found.at + IDEMIP_TCP_OPT_AO_OFF_KEY_ID] = state->send_id;
     a->seg[found.at + IDEMIP_TCP_OPT_AO_OFF_NEXT_ID] = state->recv_id;
     EMBED_CALL(proxim.read, ProximusCfg, .dst = a->seg + found.at + IDEMIP_TCP_OPT_AO_OFF_MAC,
-               .at = tcp_ao_mac(work, key, &seen), .size = (size_t)IDEMIP_TCP_OPT_AO_MAC_LEN);
+               .at = tcp_ao_mac(work, key, &seen), .size = (embed_word)IDEMIP_TCP_OPT_AO_MAC_LEN);
 
     // sec 7.3: "For outgoing segments, this occurs before computation of the TCP checksum."
-    uint32_t sum = 0u;
+    embed_u32 sum = 0u;
     // Explicit cast narrows the length, which tcp_ao_seg_ok holds to sixteen bits.
-    (void)idemip_pseudo_accum(&sum, a->ip_version, (uint8_t)IDEMIP_TCP_PROTO, a->local_ip, a->remote_ip,
-                              (uint32_t)a->len);
+    (void)idemip_pseudo_accum(&sum, a->ip_version, (embed_u8)IDEMIP_TCP_PROTO, a->local_ip, a->remote_ip,
+                              (embed_u32)a->len);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = a->seg + IDEMIP_TCP_OFF_CKSUM, .val = 0u,
                .width = MMGR_ENDIAN_16);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = a->seg + IDEMIP_TCP_OFF_CKSUM,
@@ -883,7 +885,7 @@ void idemip_tcp_ao_sign(uint8_t *work)
 //
 // RFC 5925 sec 7.3: "Silent discard events SHOULD be signaled to the user as a warning,"
 // RFC 5925 sec 7.3: "Both warnings, if available, MUST be accessible via the STATUS interface."
-void idemip_tcp_ao_check(uint8_t *work)
+void idemip_tcp_ao_check(embed_u8 *work)
 {
     if (!work)
     {

@@ -28,17 +28,17 @@ EMBED_BEGIN_DECLS
 // IPV6_CHECKSUM offset.
 typedef struct
 {
-    uint8_t local_ip[IDEMIP_RAW_PCB_ADDR_BYTES];
-    uint8_t remote_ip[IDEMIP_RAW_PCB_ADDR_BYTES];
-    int16_t cksum_offset;
-    uint8_t local_zone;
-    uint8_t remote_zone;
-    uint8_t pin;
-    uint8_t proto;
-    uint8_t tos;
-    uint8_t ttl;
-    uint8_t flags;
-    uint8_t ip_version;
+    embed_u8 local_ip[IDEMIP_RAW_PCB_ADDR_BYTES];
+    embed_u8 remote_ip[IDEMIP_RAW_PCB_ADDR_BYTES];
+    embed_i16 cksum_offset;
+    embed_u8 local_zone;
+    embed_u8 remote_zone;
+    embed_u8 pin;
+    embed_u8 proto;
+    embed_u8 tos;
+    embed_u8 ttl;
+    embed_u8 flags;
+    embed_u8 ip_version;
     embed_bool connected;
     embed_bool in_use;
 } RawPcbFields;
@@ -46,24 +46,24 @@ typedef struct
 // Entry i sits at (i << IDEMIP_RAW_PCB_ENTRY_SHIFT), so the entry is exactly that wide.
 typedef union {
     RawPcbFields f;
-    uint8_t raw[1u << IDEMIP_RAW_PCB_ENTRY_SHIFT];
+    embed_u8 raw[1u << IDEMIP_RAW_PCB_ENTRY_SHIFT];
 } RawPcbEntry;
 
-EMBED_STATIC_ASSERT(sizeof(RawPcbEntry) == (1u << IDEMIP_RAW_PCB_ENTRY_SHIFT),
+EMBED_STATIC_ASSERT(EMBED_SIZEOF(RawPcbEntry) == (1u << IDEMIP_RAW_PCB_ENTRY_SHIFT),
                     "a raw binding must be 1 << IDEMIP_RAW_PCB_ENTRY_SHIFT wide - raise the shift in idemip_config.h");
-EMBED_STATIC_ASSERT(sizeof(RawPcbFields) <= sizeof(RawPcbEntry),
+EMBED_STATIC_ASSERT(EMBED_SIZEOF(RawPcbFields) <= EMBED_SIZEOF(RawPcbEntry),
                     "the RFC 1122 sec 3.4 field set outgrew one entry - raise IDEMIP_RAW_PCB_ENTRY_SHIFT");
 
 // The one definition, private to this TU. A borrow that was never cleared carries no mark, so every
 // entry refuses it rather than reading a table that was never zeroed.
 typedef struct
 {
-    uint32_t ready;
+    embed_u32 ready;
 } RawPcbCtx;
 
 // Where this unit's context sits, as a compile-time fact: on the alignment, and inside what
 // holds it. common.h's IDEMIP_ASSERT_REGION states both.
-IDEMIP_ASSERT_REGION(IDEMIP_RAW_PCB_OFF_CTX, sizeof(RawPcbCtx), IDEMIP_RAW_PCB_OFF_TAB, "raw_pcb's context");
+IDEMIP_ASSERT_REGION(IDEMIP_RAW_PCB_OFF_CTX, EMBED_SIZEOF(RawPcbCtx), IDEMIP_RAW_PCB_OFF_TAB, "raw_pcb's context");
 
 // The mark clear leaves.
 #define RAW_PCB_READY 0x52415750u
@@ -71,7 +71,7 @@ IDEMIP_ASSERT_REGION(IDEMIP_RAW_PCB_OFF_CTX, sizeof(RawPcbCtx), IDEMIP_RAW_PCB_O
 // The caller's borrow, split: the operand block, the context, then the table. raw_pcb.h publishes
 // the offsets; the asserts below prove the span covers them before anything runs.
 EMBED_STATIC_ASSERT(
-    IDEMIP_RAW_PCB_OFF_CTX + sizeof(RawPcbCtx) <= IDEMIP_RAW_PCB_CTX_BYTES,
+    IDEMIP_RAW_PCB_OFF_CTX + EMBED_SIZEOF(RawPcbCtx) <= IDEMIP_RAW_PCB_CTX_BYTES,
     "IDEMIP_RAW_PCB_CTX_BYTES is short of the operand block and the context - raise it in idemip_config.h");
 EMBED_STATIC_ASSERT(IDEMIP_RAW_PCB_OFF_TAB + (IDEMIP_RAW_PCBS << IDEMIP_RAW_PCB_ENTRY_SHIFT) <= IDEMIP_RAW_PCB_BORROW,
                     "IDEMIP_RAW_PCB_BORROW is short of the context and the table - raise it in idemip_config.h");
@@ -85,14 +85,14 @@ EMBED_STATIC_ASSERT(IDEMIP_RAW_PCBS < IDEMIP_RAW_PCB_NONE,
 #define RAW_PCB_CTX(w) ((RawPcbCtx *)(void *)((w) + IDEMIP_RAW_PCB_OFF_CTX))
 #define RAW_PCB_IO(w) IDEMIP_RAW_PCB_IO(w)
 #define RAW_PCB_AT(w, i)                                                                                               \
-    ((RawPcbEntry *)(void *)((w) + IDEMIP_RAW_PCB_OFF_TAB + ((size_t)(i) << IDEMIP_RAW_PCB_ENTRY_SHIFT)))
+    ((RawPcbEntry *)(void *)((w) + IDEMIP_RAW_PCB_OFF_TAB + ((embed_word)(i) << IDEMIP_RAW_PCB_ENTRY_SHIFT)))
 
 // RFC 791 sec 3.1 Source Address and Destination Address are four octets each; RFC 4291 sec 2
 // addresses are sixteen. A version this build does not carry measures zero.
 #define RAW_PCB_ADDR4_BYTES 4u
 
 // RFC 3542 sec 3.1: "Setting the offset to -1 also disables the option."
-#define RAW_PCB_CKSUM_OFF_NONE ((int16_t)-1)
+#define RAW_PCB_CKSUM_OFF_NONE ((embed_i16) - 1)
 
 // What a find ranks a candidate by. A binding whose remote the source matched outranks one that
 // named no remote, and a binding whose local address the destination matched exactly outranks a
@@ -104,7 +104,7 @@ EMBED_STATIC_ASSERT(IDEMIP_RAW_PCBS < IDEMIP_RAW_PCB_NONE,
 
 // Four octets for RFC 791 sec 3.1, sixteen for RFC 4291 sec 2, zero for a version this build has no
 // layer for, which every caller reads as a refusal.
-static size_t raw_pcb_addr_len(uint8_t ip_version)
+static embed_word raw_pcb_addr_len(embed_u8 ip_version)
 {
 #if IDEMIP_ENABLE_IPV4
     if (ip_version == 4u)
@@ -123,7 +123,7 @@ static size_t raw_pcb_addr_len(uint8_t ip_version)
 
 // RFC 1122 sec 3.2.1.3 (a) { 0, 0 } and RFC 4291 sec 2.5.2's unspecified address are all-zero
 // octets. A binding holding one names no address, and a find matches it against any.
-static embed_bool raw_pcb_is_any(const uint8_t *addr, size_t len)
+static embed_bool raw_pcb_is_any(const embed_u8 *addr, embed_word len)
 {
     return idemip_bytes_zero(addr, len);
 }
@@ -133,7 +133,7 @@ static embed_bool raw_pcb_is_any(const uint8_t *addr, size_t len)
 // { -1, -1 } is its (c) limited broadcast, "It MUST NOT be used as a source address". RFC 4291
 // sec 2.7: "Multicast addresses must not be used as source addresses in IPv6 packets", which
 // sec 2.7's figure identifies by a leading 11111111.
-static embed_bool raw_pcb_src_allowed(uint8_t ip_version, const uint8_t *addr)
+static embed_bool raw_pcb_src_allowed(embed_u8 ip_version, const embed_u8 *addr)
 {
     if (ip_version == 4u)
     {
@@ -154,7 +154,7 @@ static embed_bool raw_pcb_src_allowed(uint8_t ip_version, const uint8_t *addr)
 // may be in use in more than one zone of the same scope". Index zero is that section's default
 // zone, which names no one zone, so a binding carrying it is compared on the octets alone. Only an
 // RFC 4291 address is scoped.
-static embed_bool raw_pcb_zone_ok(uint8_t ip_version, uint8_t entry_zone, uint8_t dgram_zone)
+static embed_bool raw_pcb_zone_ok(embed_u8 ip_version, embed_u8 entry_zone, embed_u8 dgram_zone)
 {
     if (ip_version != 6u || entry_zone == 0u)
     {
@@ -169,21 +169,21 @@ static embed_bool raw_pcb_zone_ok(uint8_t ip_version, uint8_t entry_zone, uint8_
 // zero bits", a nonzero TTL since sec 3.2.1.7 states "A host MUST NOT send a datagram with a
 // Time-to-Live (TTL) value of zero", and the RFC 3542 sec 3.1 checksum offset "By default, this
 // socket option is disabled".
-static void raw_pcb_take(uint8_t *work, uint8_t proto, uint8_t ip_version)
+static void raw_pcb_take(embed_u8 *work, embed_u8 proto, embed_u8 ip_version)
 {
     RawPcbIo *io = RAW_PCB_IO(work);
-    for (uint16_t i = 0; i < (uint16_t)IDEMIP_RAW_PCBS; i++)
+    for (embed_u16 i = 0; i < (embed_u16)IDEMIP_RAW_PCBS; i++)
     {
         RawPcbEntry *e = RAW_PCB_AT(work, i);
         if (e->f.in_use)
         {
             continue;
         }
-        mmgr_buf_zero(e->raw, sizeof e->raw);
+        mmgr_buf_zero(e->raw, EMBED_SIZEOF(e->raw));
         e->f.proto = proto;
         e->f.ip_version = ip_version;
         e->f.tos = 0u;
-        e->f.ttl = (uint8_t)IDEMIP_IP_DEFAULT_TTL;
+        e->f.ttl = (embed_u8)IDEMIP_IP_DEFAULT_TTL;
         e->f.cksum_offset = RAW_PCB_CKSUM_OFF_NONE;
         e->f.in_use = EMBED_TRUE;
         io->index = i;
@@ -196,7 +196,7 @@ static void raw_pcb_take(uint8_t *work, uint8_t proto, uint8_t ip_version)
 
 // Writes the RFC 1122 sec 3.4 SEND parameter src, its RFC 4007 sec 6 zone, and the interface an
 // inbound datagram must have arrived on for this binding to match it.
-static void raw_pcb_set_local(uint8_t *work, const RawPcbAddrArgs *args)
+static void raw_pcb_set_local(embed_u8 *work, const RawPcbAddrArgs *args)
 {
     RawPcbIo *io = RAW_PCB_IO(work);
     RawPcbEntry *e = RAW_PCB_AT(work, args->index);
@@ -204,7 +204,7 @@ static void raw_pcb_set_local(uint8_t *work, const RawPcbAddrArgs *args)
     {
         return;
     }
-    size_t len = raw_pcb_addr_len(e->f.ip_version);
+    embed_word len = raw_pcb_addr_len(e->f.ip_version);
     // Not measured on the width: idemip_raw_pcb_open refuses a version this build has no address
     // width for, so an entry in use carries one of the two. It is written because the width is what
     // the store and the compare below are handed, and a width of zero is neither.
@@ -212,7 +212,7 @@ static void raw_pcb_set_local(uint8_t *work, const RawPcbAddrArgs *args)
     {
         return;
     }
-    mmgr_buf_zero(e->f.local_ip, sizeof e->f.local_ip);
+    mmgr_buf_zero(e->f.local_ip, EMBED_SIZEOF(e->f.local_ip));
     EMBED_CALL(proxim.read, ProximusCfg, .dst = e->f.local_ip, .at = args->ip, .size = len);
     e->f.local_zone = args->zone;
     e->f.pin = args->pin;
@@ -221,7 +221,7 @@ static void raw_pcb_set_local(uint8_t *work, const RawPcbAddrArgs *args)
 
 // Writes the RFC 1122 sec 3.4 SEND parameter dst and its RFC 4007 sec 6 zone, and marks the binding
 // connected so a find requires the datagram's source to be it.
-static void raw_pcb_set_remote(uint8_t *work, const RawPcbAddrArgs *args)
+static void raw_pcb_set_remote(embed_u8 *work, const RawPcbAddrArgs *args)
 {
     RawPcbIo *io = RAW_PCB_IO(work);
     RawPcbEntry *e = RAW_PCB_AT(work, args->index);
@@ -229,7 +229,7 @@ static void raw_pcb_set_remote(uint8_t *work, const RawPcbAddrArgs *args)
     {
         return;
     }
-    size_t len = raw_pcb_addr_len(e->f.ip_version);
+    embed_word len = raw_pcb_addr_len(e->f.ip_version);
     // Not measured on the width: idemip_raw_pcb_open refuses a version this build has no address
     // width for, so an entry in use carries one of the two. It is written because the width is what
     // the store and the compare below are handed, and a width of zero is neither.
@@ -244,7 +244,7 @@ static void raw_pcb_set_remote(uint8_t *work, const RawPcbAddrArgs *args)
     {
         return;
     }
-    mmgr_buf_zero(e->f.remote_ip, sizeof e->f.remote_ip);
+    mmgr_buf_zero(e->f.remote_ip, EMBED_SIZEOF(e->f.remote_ip));
     EMBED_CALL(proxim.read, ProximusCfg, .dst = e->f.remote_ip, .at = args->ip, .size = len);
     e->f.remote_zone = args->zone;
     e->f.connected = EMBED_TRUE;
@@ -255,7 +255,7 @@ static void raw_pcb_set_remote(uint8_t *work, const RawPcbAddrArgs *args)
 // offset: "specifying a positive odd value as offset is invalid". The option is IPV6_CHECKSUM, and
 // that section fails it on a socket that is not a raw IPv6 one and on an ICMPv6 one, "since this
 // checksum is mandatory" and the kernel writes it.
-static embed_bool raw_pcb_cksum_ok(const RawPcbEntry *e, int16_t offset)
+static embed_bool raw_pcb_cksum_ok(const RawPcbEntry *e, embed_i16 offset)
 {
     if (offset == RAW_PCB_CKSUM_OFF_NONE)
     {
@@ -280,7 +280,7 @@ static embed_bool raw_pcb_cksum_ok(const RawPcbEntry *e, int16_t offset)
 
 // Reports every RFC 1122 sec 3.4 SEND parameter the entry carries. The two addresses point into the
 // entry, which is this borrow.
-static void raw_pcb_read(uint8_t *work, uint16_t index)
+static void raw_pcb_read(embed_u8 *work, embed_u16 index)
 {
     RawPcbIo *io = RAW_PCB_IO(work);
     const RawPcbEntry *e = RAW_PCB_AT(work, index);
@@ -308,7 +308,7 @@ static void raw_pcb_read(uint8_t *work, uint16_t index)
 // not a rank. A binding whose src is all-zero is the
 // wildcard and matches any destination, per RFC 1122 sec 3.2.1.3 (a). One with no dst matches any
 // source, one with a dst matches only that source.
-static embed_bool raw_pcb_score(const RawPcbEntry *e, const RawPcbFindArgs *a, uint8_t *score)
+static embed_bool raw_pcb_score(const RawPcbEntry *e, const RawPcbFindArgs *a, embed_u8 *score)
 {
     if (!e->f.in_use || e->f.ip_version != a->ip_version || e->f.proto != a->proto)
     {
@@ -318,7 +318,7 @@ static embed_bool raw_pcb_score(const RawPcbEntry *e, const RawPcbFindArgs *a, u
     {
         return EMBED_FALSE;
     }
-    size_t len = raw_pcb_addr_len(e->f.ip_version);
+    embed_word len = raw_pcb_addr_len(e->f.ip_version);
     // Not measured on the width: idemip_raw_pcb_open refuses a version this build has no address
     // width for, so an entry in use carries one of the two. It is written because the width is what
     // the store and the compare below are handed, and a width of zero is neither.
@@ -326,7 +326,7 @@ static embed_bool raw_pcb_score(const RawPcbEntry *e, const RawPcbFindArgs *a, u
     {
         return EMBED_FALSE; // GCOVR_EXCL_LINE
     }
-    uint8_t s = 0u;
+    embed_u8 s = 0u;
     if (!raw_pcb_is_any(e->f.local_ip, len))
     {
         if (!idemip_bytes_eq(e->f.local_ip, a->local_ip, len) ||
@@ -334,7 +334,7 @@ static embed_bool raw_pcb_score(const RawPcbEntry *e, const RawPcbFindArgs *a, u
         {
             return EMBED_FALSE;
         }
-        s = (uint8_t)(s + RAW_PCB_SCORE_LOCAL);
+        s = (embed_u8)(s + RAW_PCB_SCORE_LOCAL);
     }
     if (e->f.connected)
     {
@@ -343,22 +343,22 @@ static embed_bool raw_pcb_score(const RawPcbEntry *e, const RawPcbFindArgs *a, u
         {
             return EMBED_FALSE;
         }
-        s = (uint8_t)(s + RAW_PCB_SCORE_REMOTE);
+        s = (embed_u8)(s + RAW_PCB_SCORE_REMOTE);
     }
     *score = s;
     return EMBED_TRUE;
 }
 
 // Walks the table once and keeps the highest-scoring binding, the lowest index breaking a tie.
-static void raw_pcb_scan(uint8_t *work)
+static void raw_pcb_scan(embed_u8 *work)
 {
     RawPcbIo *io = RAW_PCB_IO(work);
     const RawPcbFindArgs *a = &io->find_args;
-    uint16_t best = IDEMIP_RAW_PCB_NONE;
-    uint8_t best_score = 0u;
-    for (uint16_t i = 0; i < (uint16_t)IDEMIP_RAW_PCBS; i++)
+    embed_u16 best = IDEMIP_RAW_PCB_NONE;
+    embed_u8 best_score = 0u;
+    for (embed_u16 i = 0; i < (embed_u16)IDEMIP_RAW_PCBS; i++)
     {
-        uint8_t score = 0u;
+        embed_u8 score = 0u;
         if (!raw_pcb_score(RAW_PCB_AT(work, i), a, &score))
         {
             continue;
@@ -382,7 +382,7 @@ static void raw_pcb_scan(uint8_t *work)
 // The context and the table are contiguous from IDEMIP_RAW_PCB_OFF_CTX to the end of the borrow, so
 // one store covers both. The operand block is the caller's and is left as it was found, except for
 // the members a call reports through.
-void idemip_raw_pcb_clear(uint8_t *work)
+void idemip_raw_pcb_clear(embed_u8 *work)
 {
     if (!work)
     {
@@ -390,16 +390,16 @@ void idemip_raw_pcb_clear(uint8_t *work)
     }
     RawPcbIo *io = RAW_PCB_IO(work);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work + IDEMIP_RAW_PCB_OFF_CTX, .val = 0,
-               .bytes = (size_t)IDEMIP_RAW_PCB_BORROW - IDEMIP_RAW_PCB_OFF_CTX);
+               .bytes = (embed_word)IDEMIP_RAW_PCB_BORROW - IDEMIP_RAW_PCB_OFF_CTX);
     RAW_PCB_CTX(work)->ready = RAW_PCB_READY;
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = &io->info, .val = 0, .bytes = sizeof io->info);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = &io->info, .val = 0, .bytes = EMBED_SIZEOF(io->info));
     io->index = IDEMIP_RAW_PCB_NONE;
     io->status = IDEMIP_OK;
 }
 
 // A version with no IP layer in this build can never be bound, so it is ERR. A table with every
 // entry held is BUSY, since a close frees one and the same call then succeeds.
-void idemip_raw_pcb_open(uint8_t *work)
+void idemip_raw_pcb_open(embed_u8 *work)
 {
     if (!work)
     {
@@ -422,7 +422,7 @@ void idemip_raw_pcb_open(uint8_t *work)
 }
 
 // An entry no open holds is ERR: a close cannot start succeeding on it, only another open can.
-void idemip_raw_pcb_close(uint8_t *work)
+void idemip_raw_pcb_close(embed_u8 *work)
 {
     if (!work)
     {
@@ -440,12 +440,12 @@ void idemip_raw_pcb_close(uint8_t *work)
     {
         return;
     }
-    mmgr_buf_zero(e->raw, sizeof e->raw);
+    mmgr_buf_zero(e->raw, EMBED_SIZEOF(e->raw));
     io->status = IDEMIP_OK;
 }
 
 // An address no host may send from is ERR: no later call makes it sendable.
-void idemip_raw_pcb_bind(uint8_t *work)
+void idemip_raw_pcb_bind(embed_u8 *work)
 {
     if (!work)
     {
@@ -453,7 +453,8 @@ void idemip_raw_pcb_bind(uint8_t *work)
     }
     RawPcbIo *io = RAW_PCB_IO(work);
     io->status = IDEMIP_ERR;
-    if (RAW_PCB_CTX(work)->ready != RAW_PCB_READY || io->bind_args.index >= IDEMIP_RAW_PCBS || io->bind_args.ip == NULL)
+    if (RAW_PCB_CTX(work)->ready != RAW_PCB_READY || io->bind_args.index >= IDEMIP_RAW_PCBS ||
+        io->bind_args.ip == EMBED_NULL)
     {
         return;
     }
@@ -461,7 +462,7 @@ void idemip_raw_pcb_bind(uint8_t *work)
     raw_pcb_set_local(work, &io->bind_args);
 }
 
-void idemip_raw_pcb_connect(uint8_t *work)
+void idemip_raw_pcb_connect(embed_u8 *work)
 {
     if (!work)
     {
@@ -470,7 +471,7 @@ void idemip_raw_pcb_connect(uint8_t *work)
     RawPcbIo *io = RAW_PCB_IO(work);
     io->status = IDEMIP_ERR;
     if (RAW_PCB_CTX(work)->ready != RAW_PCB_READY || io->connect_args.index >= IDEMIP_RAW_PCBS ||
-        io->connect_args.ip == NULL)
+        io->connect_args.ip == EMBED_NULL)
     {
         return;
     }
@@ -478,7 +479,7 @@ void idemip_raw_pcb_connect(uint8_t *work)
     raw_pcb_set_remote(work, &io->connect_args);
 }
 
-void idemip_raw_pcb_disconnect(uint8_t *work)
+void idemip_raw_pcb_disconnect(embed_u8 *work)
 {
     if (!work)
     {
@@ -496,7 +497,7 @@ void idemip_raw_pcb_disconnect(uint8_t *work)
     {
         return;
     }
-    mmgr_buf_zero(e->f.remote_ip, sizeof e->f.remote_ip);
+    mmgr_buf_zero(e->f.remote_ip, EMBED_SIZEOF(e->f.remote_ip));
     e->f.remote_zone = 0u;
     e->f.connected = EMBED_FALSE;
     io->status = IDEMIP_OK;
@@ -504,7 +505,7 @@ void idemip_raw_pcb_disconnect(uint8_t *work)
 
 // A TTL of zero and an offset RFC 3542 sec 3.1 fails are both ERR: the operand is what is wrong, and
 // the same operand fails again on any later tick.
-void idemip_raw_pcb_set_opts(uint8_t *work)
+void idemip_raw_pcb_set_opts(embed_u8 *work)
 {
     if (!work)
     {
@@ -535,7 +536,7 @@ void idemip_raw_pcb_set_opts(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
-void idemip_raw_pcb_load(uint8_t *work)
+void idemip_raw_pcb_load(embed_u8 *work)
 {
     if (!work)
     {
@@ -543,7 +544,7 @@ void idemip_raw_pcb_load(uint8_t *work)
     }
     RawPcbIo *io = RAW_PCB_IO(work);
     io->status = IDEMIP_ERR;
-    mmgr_buf_zero(&io->info, sizeof io->info);
+    mmgr_buf_zero(&io->info, EMBED_SIZEOF(io->info));
     if (RAW_PCB_CTX(work)->ready != RAW_PCB_READY || io->pcb_args.index >= IDEMIP_RAW_PCBS)
     {
         return;
@@ -554,7 +555,7 @@ void idemip_raw_pcb_load(uint8_t *work)
 
 // No binding is ERR, never BUSY: the table is the whole answer, so the same call on the same table
 // reports the same thing however long the caller waits.
-void idemip_raw_pcb_find(uint8_t *work)
+void idemip_raw_pcb_find(embed_u8 *work)
 {
     if (!work)
     {
@@ -563,7 +564,8 @@ void idemip_raw_pcb_find(uint8_t *work)
     RawPcbIo *io = RAW_PCB_IO(work);
     io->status = IDEMIP_ERR;
     io->index = IDEMIP_RAW_PCB_NONE;
-    if (RAW_PCB_CTX(work)->ready != RAW_PCB_READY || io->find_args.local_ip == NULL || io->find_args.remote_ip == NULL)
+    if (RAW_PCB_CTX(work)->ready != RAW_PCB_READY || io->find_args.local_ip == EMBED_NULL ||
+        io->find_args.remote_ip == EMBED_NULL)
     {
         return;
     }

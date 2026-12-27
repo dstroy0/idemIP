@@ -16,19 +16,19 @@
 #include <unity.h>
 
 // The working sets, on eight octets so their words are aligned.
-static uint64_t g_work[IDEMIP_LMS_WORK_BYTES / 8u];
-static uint64_t g_hash[(IDEMIP_SHA256_STREAM_BYTES + 7u) / 8u];
-#define WORK ((uint8_t *)(void *)g_work)
-#define HASH ((uint8_t *)(void *)g_hash)
-#define COUNT(table_) (sizeof(table_) / sizeof((table_)[0]))
+static embed_u64 g_work[IDEMIP_LMS_WORK_BYTES / 8u];
+static embed_u64 g_hash[(IDEMIP_SHA256_STREAM_BYTES + 7u) / 8u];
+#define WORK ((embed_u8 *)(void *)g_work)
+#define HASH ((embed_u8 *)(void *)g_hash)
+#define COUNT(table_) (EMBED_SIZEOF(table_) / EMBED_SIZEOF((table_)[0]))
 
 // One key, one message and one signature that a test can change. A signature of HSS here has 9,496 octets at most.
-static uint8_t g_key[80];
-static uint8_t g_message[8192];
-static uint8_t g_signature[12288];
-static size_t g_key_len;
-static size_t g_message_len;
-static size_t g_signature_len;
+static embed_u8 g_key[80];
+static embed_u8 g_message[8192];
+static embed_u8 g_signature[12288];
+static embed_word g_key_len;
+static embed_word g_message_len;
+static embed_word g_signature_len;
 
 void setUp(void)
 {
@@ -39,10 +39,10 @@ void tearDown(void)
 }
 
 // The octets of a text in parts. The return is their number.
-static size_t from_parts(uint8_t *out, const char *const *parts)
+static embed_word from_parts(embed_u8 *out, const char *const *parts)
 {
-    size_t len = 0u;
-    for (size_t part = 0u; parts[part] != NULL; part++)
+    embed_word len = 0u;
+    for (embed_word part = 0u; parts[part] != EMBED_NULL; part++)
     {
         len += from_hex(out + len, parts[part]);
     }
@@ -66,18 +66,18 @@ static embed_bool verify_hss(void)
     return lms.verify_hss(WORK, g_key, g_key_len, g_message, g_message_len, g_signature, g_signature_len);
 }
 
-static void put32(uint8_t *at, uint32_t value)
+static void put32(embed_u8 *at, embed_u32 value)
 {
-    at[0] = (uint8_t)(value >> 24);
-    at[1] = (uint8_t)(value >> 16);
-    at[2] = (uint8_t)(value >> 8);
-    at[3] = (uint8_t)value;
+    at[0] = (embed_u8)(value >> 24);
+    at[1] = (embed_u8)(value >> 16);
+    at[2] = (embed_u8)(value >> 8);
+    at[3] = (embed_u8)value;
 }
 
 // RFC 8554 Appendix F and RFC 9858 Appendix A.
 void test_the_signatures_of_the_documents(void)
 {
-    for (size_t row = 0u; row < COUNT(HSS_CASES); row++)
+    for (embed_word row = 0u; row < COUNT(HSS_CASES); row++)
     {
         load(&HSS_CASES[row]);
         TEST_ASSERT_TRUE_MESSAGE(verify_hss(), HSS_CASES[row].name);
@@ -86,7 +86,7 @@ void test_the_signatures_of_the_documents(void)
 
 void test_the_signatures_of_nist(void)
 {
-    for (size_t row = 0u; row < COUNT(LMS_CASES); row++)
+    for (embed_word row = 0u; row < COUNT(LMS_CASES); row++)
     {
         load(&LMS_CASES[row]);
         TEST_ASSERT_EQUAL_MESSAGE(LMS_CASES[row].valid, verify(), LMS_CASES[row].name);
@@ -98,12 +98,12 @@ void test_the_signatures_of_nist(void)
 // RFC 8554 sec 4.1 Table 1 and sec 5.1 Table 2, and RFC 9858 sec 3 and sec 4.
 typedef struct
 {
-    uint32_t type;
+    embed_u32 type;
     embed_bool shake;
-    uint32_t size;
-    uint32_t bits;
-    uint32_t chains;
-    uint32_t shift;
+    embed_u32 size;
+    embed_u32 bits;
+    embed_u32 chains;
+    embed_u32 shift;
 } Once;
 static const Once ONCE[] = {
     {1u, EMBED_FALSE, 32u, 1u, 265u, 7u}, {2u, EMBED_FALSE, 32u, 2u, 133u, 6u}, {3u, EMBED_FALSE, 32u, 4u, 67u, 4u},
@@ -115,10 +115,10 @@ static const Once ONCE[] = {
 };
 typedef struct
 {
-    uint32_t type;
+    embed_u32 type;
     embed_bool shake;
-    uint32_t size;
-    uint32_t height;
+    embed_u32 size;
+    embed_u32 height;
 } Tree;
 static const Tree TREES[] = {
     {5u, EMBED_FALSE, 32u, 5u},   {6u, EMBED_FALSE, 32u, 10u},  {7u, EMBED_FALSE, 32u, 15u},
@@ -130,118 +130,118 @@ static const Tree TREES[] = {
     {23u, EMBED_TRUE, 24u, 20u},  {24u, EMBED_TRUE, 24u, 25u},
 };
 
-static uint8_t g_input[12000];
+static embed_u8 g_input[12000];
 
 // The hash of the first @p len octets of the input.
-static void hash_input(const Once *once, size_t len, uint8_t *out)
+static void hash_input(const Once *once, embed_word len, embed_u8 *out)
 {
     if (once->shake)
     {
-        TEST_ASSERT_TRUE(sha3.xof(HASH, IDEMIP_SHAKE256_RATE, g_input, len, out, once->size));
+        TEST_ASSERT_TRUE(sha3.xof(HASH, IDEMIP_SHAKE256_RATE, g_input, (embed_word)len, out, (embed_word)once->size));
         return;
     }
     sha256.begin(HASH);
     sha256.take(HASH, g_input, len);
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = out, .at = sha256.finish(HASH), .size = once->size);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = out, .at = sha256.finish(HASH), .size = (embed_word)once->size);
 }
 
-static void put(uint8_t *out, const uint8_t *in, size_t len)
+static void put(embed_u8 *out, const embed_u8 *in, embed_word len)
 {
     EMBED_CALL(proxim.read, ProximusCfg, .dst = out, .at = in, .size = len);
 }
 
 // The input starts with the name, a number of 4 octets and a number of 2 octets.
-static void head(const uint8_t *name, uint32_t number, uint32_t domain)
+static void head(const embed_u8 *name, embed_u32 number, embed_u32 domain)
 {
     put(g_input, name, 16u);
     put32(g_input + 16u, number);
-    g_input[20] = (uint8_t)(domain >> 8);
-    g_input[21] = (uint8_t)domain;
+    g_input[20] = (embed_u8)(domain >> 8);
+    g_input[21] = (embed_u8)domain;
 }
 
 // Steps of one chain.
-static void chain(const Once *once, const uint8_t *name, uint32_t leaf, uint32_t index, uint32_t from, uint32_t to,
-                  uint8_t *value)
+static void chain(const Once *once, const embed_u8 *name, embed_u32 leaf, embed_u32 index, embed_u32 from, embed_u32 to,
+                  embed_u8 *value)
 {
-    for (uint32_t step = from; step < to; step++)
+    for (embed_u32 step = from; step < to; step++)
     {
         head(name, leaf, index);
-        g_input[22] = (uint8_t)step;
-        put(g_input + 23u, value, once->size);
-        hash_input(once, 23u + once->size, value);
+        g_input[22] = (embed_u8)step;
+        put(g_input + 23u, value, (embed_word)once->size);
+        hash_input(once, (embed_word)(23u + once->size), value);
     }
 }
 
 // Make a key and a signature of the message for the two types. The path has free values, and the root comes from them,
 // so a tree of each height is as fast as a small one.
-static void sign(const Once *once, const Tree *tree, uint32_t leaf)
+static void sign(const Once *once, const Tree *tree, embed_u32 leaf)
 {
-    static uint8_t ends[265u * 32u];
-    const uint32_t size = once->size;
-    const uint32_t last = (1u << once->bits) - 1u;
-    uint8_t digest[34];
-    uint8_t node[32];
+    static embed_u8 ends[265u * 32u];
+    const embed_u32 size = once->size;
+    const embed_u32 last = (1u << once->bits) - 1u;
+    embed_u8 digest[34];
+    embed_u8 node[32];
     put32(g_key, tree->type);
     put32(g_key + 4u, once->type);
-    uint8_t *const name = g_key + 8u;
-    for (uint32_t at = 0u; at < 16u; at++)
+    embed_u8 *const name = g_key + 8u;
+    for (embed_u32 at = 0u; at < 16u; at++)
     {
-        name[at] = (uint8_t)((at * 13u) + once->type);
+        name[at] = (embed_u8)((at * 13u) + once->type);
     }
     put32(g_signature, leaf);
     put32(g_signature + 4u, once->type);
-    uint8_t *const random = g_signature + 8u;
-    uint8_t *const values = random + size;
-    for (uint32_t at = 0u; at < (size * (once->chains + 1u)); at++)
+    embed_u8 *const random = g_signature + 8u;
+    embed_u8 *const values = random + size;
+    for (embed_u32 at = 0u; at < (size * (once->chains + 1u)); at++)
     {
-        random[at] = (uint8_t)((at * 29u) + (at >> 5) + leaf);
+        random[at] = (embed_u8)((at * 29u) + (at >> 5) + leaf);
     }
     head(name, leaf, 0x8181u);
-    put(g_input + 22u, random, size);
+    put(g_input + 22u, random, (embed_word)size);
     put(g_input + 22u + size, g_message, g_message_len);
-    hash_input(once, 22u + size + g_message_len, digest);
-    uint32_t sum = 0u;
-    for (uint32_t bit = 0u; bit < (8u * size); bit += once->bits)
+    hash_input(once, (embed_word)(22u + size + g_message_len), digest);
+    embed_u32 sum = 0u;
+    for (embed_u32 bit = 0u; bit < (8u * size); bit += once->bits)
     {
         sum += last - ((digest[bit / 8u] >> (8u - once->bits - (bit % 8u))) & last);
     }
     sum <<= once->shift;
-    digest[size] = (uint8_t)(sum >> 8);
-    digest[size + 1u] = (uint8_t)sum;
-    for (uint32_t index = 0u; index < once->chains; index++)
+    digest[size] = (embed_u8)(sum >> 8);
+    digest[size + 1u] = (embed_u8)sum;
+    for (embed_u32 index = 0u; index < once->chains; index++)
     {
-        const uint32_t bit = index * once->bits;
-        const uint32_t digit = (digest[bit / 8u] >> (8u - once->bits - (bit % 8u))) & last;
-        uint8_t *const value = values + (index * size);
+        const embed_u32 bit = index * once->bits;
+        const embed_u32 digit = (digest[bit / 8u] >> (8u - once->bits - (bit % 8u))) & last;
+        embed_u8 *const value = values + (index * size);
         chain(once, name, leaf, index, 0u, digit, value);
-        put(ends + (index * size), value, size);
+        put(ends + (index * size), value, (embed_word)size);
         chain(once, name, leaf, index, digit, last, ends + (index * size));
     }
     head(name, leaf, 0x8080u);
-    put(g_input + 22u, ends, once->chains * size);
-    hash_input(once, 22u + (once->chains * size), node);
-    uint8_t *path = values + (once->chains * size);
+    put(g_input + 22u, ends, (embed_word)(once->chains * size));
+    hash_input(once, (embed_word)(22u + (once->chains * size)), node);
+    embed_u8 *path = values + (once->chains * size);
     put32(path, tree->type);
     path += 4u;
-    uint32_t number = (1u << tree->height) + leaf;
+    embed_u32 number = (1u << tree->height) + leaf;
     head(name, number, 0x8282u);
-    put(g_input + 22u, node, size);
-    hash_input(once, 22u + size, node);
+    put(g_input + 22u, node, (embed_word)size);
+    hash_input(once, (embed_word)(22u + size), node);
     for (; number > 1u; number >>= 1)
     {
-        for (uint32_t at = 0u; at < size; at++)
+        for (embed_u32 at = 0u; at < size; at++)
         {
-            path[at] = (uint8_t)((number * 7u) + at);
+            path[at] = (embed_u8)((number * 7u) + at);
         }
         head(name, number >> 1, 0x8383u);
-        put(g_input + 22u + (((number & 1u) != 0u) ? size : 0u), node, size);
-        put(g_input + 22u + (((number & 1u) != 0u) ? 0u : size), path, size);
-        hash_input(once, 22u + (2u * size), node);
+        put(g_input + 22u + (((number & 1u) != 0u) ? size : 0u), node, (embed_word)size);
+        put(g_input + 22u + (((number & 1u) != 0u) ? 0u : size), path, (embed_word)size);
+        hash_input(once, (embed_word)(22u + (2u * size)), node);
         path += size;
     }
-    put(g_key + 24u, node, size);
-    g_key_len = 24u + size;
-    g_signature_len = (size_t)(path - g_signature);
+    put(g_key + 24u, node, (embed_word)size);
+    g_key_len = (embed_word)((embed_word)24u + size);
+    g_signature_len = (embed_word)(path - g_signature);
 }
 
 // Each type of LM-OTS with each type of LMS. The two must have one hash function.
@@ -278,17 +278,17 @@ static void sign(const Once *once, const Tree *tree, uint32_t leaf)
 void test_each_type(void)
 {
     g_message_len = 40u;
-    for (uint32_t at = 0u; at < g_message_len; at++)
+    for (embed_u32 at = 0u; at < g_message_len; at++)
     {
-        g_message[at] = (uint8_t)(at * 3u);
+        g_message[at] = (embed_u8)(at * 3u);
     }
-    for (size_t row = 0u; row < COUNT(ONCE); row++)
+    for (embed_word row = 0u; row < COUNT(ONCE); row++)
     {
         const Once *const once = &ONCE[row];
-        for (size_t column = 0u; column < COUNT(TREES); column++)
+        for (embed_word column = 0u; column < COUNT(TREES); column++)
         {
             const Tree *const tree = &TREES[column];
-            sign(once, tree, (1u << tree->height) - 1u - (uint32_t)(row % 3u));
+            sign(once, tree, (1u << tree->height) - 1u - (embed_u32)(row % 3u));
             const embed_bool same = (embed_bool)(once->shake == tree->shake && once->size == tree->size);
             TEST_ASSERT_EQUAL(same, verify());
             if (same)
@@ -304,7 +304,7 @@ void test_each_type(void)
 void test_a_leaf_behind_the_tree(void)
 {
     g_message_len = 0u;
-    for (size_t column = 0u; column < 5u; column++)
+    for (embed_word column = 0u; column < 5u; column++)
     {
         const Tree *const tree = &TREES[column];
         sign(&ONCE[3], tree, 0u);
@@ -321,11 +321,17 @@ void test_a_leaf_behind_the_tree(void)
 // Each part of an LMS signature: the leaf, the type, the random octets, a chain, the tree type and the path.
 void test_a_changed_signature(void)
 {
-    for (size_t row = 0u; row < COUNT(HSS_CASES); row++)
+    for (embed_word row = 0u; row < COUNT(HSS_CASES); row++)
     {
         load(&HSS_CASES[row]);
-        const size_t places[] = {3u, 7u, 11u, 12u, 44u, g_signature_len - 30u, g_signature_len - 1u};
-        for (size_t at = 0u; at < COUNT(places); at++)
+        const embed_word places[] = {3u,
+                                     7u,
+                                     11u,
+                                     12u,
+                                     44u,
+                                     (embed_u16)((embed_u16)g_signature_len - 30u),
+                                     (embed_u16)((embed_u16)g_signature_len - 1u)};
+        for (embed_word at = 0u; at < COUNT(places); at++)
         {
             g_signature[places[at]] ^= 1u;
             TEST_ASSERT_FALSE_MESSAGE(verify_hss(), HSS_CASES[row].name);
@@ -342,7 +348,7 @@ void test_a_changed_signature(void)
 
 void test_a_changed_message_or_key(void)
 {
-    for (size_t row = 0u; row < COUNT(HSS_CASES); row++)
+    for (embed_word row = 0u; row < COUNT(HSS_CASES); row++)
     {
         load(&HSS_CASES[row]);
         g_message[g_message_len - 1u] ^= 0x80u;
@@ -352,7 +358,7 @@ void test_a_changed_message_or_key(void)
         TEST_ASSERT_FALSE_MESSAGE(verify_hss(), HSS_CASES[row].name);
         g_message_len++;
         // The levels, the types, the name and the root.
-        for (size_t at = 3u; at < g_key_len; at += 4u)
+        for (embed_word at = 3u; at < g_key_len; at += 4u)
         {
             g_key[at] ^= 1u;
             TEST_ASSERT_FALSE_MESSAGE(verify_hss(), HSS_CASES[row].name);
@@ -364,13 +370,14 @@ void test_a_changed_message_or_key(void)
 
 void test_a_wrong_length(void)
 {
-    for (size_t row = 0u; row < COUNT(HSS_CASES); row++)
+    for (embed_word row = 0u; row < COUNT(HSS_CASES); row++)
     {
         load(&HSS_CASES[row]);
-        const size_t signature_len = g_signature_len;
-        const size_t key_len = g_key_len;
-        const size_t lengths[] = {0u, 3u, 4u, 12u, signature_len / 2u, signature_len - 1u, signature_len + 1u};
-        for (size_t at = 0u; at < COUNT(lengths); at++)
+        const embed_word signature_len = g_signature_len;
+        const embed_word key_len = g_key_len;
+        const embed_word lengths[] = {
+            0u, 3u, 4u, 12u, signature_len / 2u, (embed_u16)((embed_u16)signature_len - 1u), signature_len + 1u};
+        for (embed_word at = 0u; at < COUNT(lengths); at++)
         {
             g_signature_len = lengths[at];
             TEST_ASSERT_FALSE_MESSAGE(verify_hss(), HSS_CASES[row].name);
@@ -393,8 +400,8 @@ void test_a_signature_that_ends_in_the_next_key(void)
 {
     load(&HSS_CASES[0]);
     // The first level has a one-time signature of 4 + 32 * 68 octets, in a tree of the height 5.
-    const size_t first = 4u + 4u + (4u + (32u * 68u)) + 4u + (32u * 5u);
-    for (size_t len = first - 1u; len < (first + 57u); len += 14u)
+    const embed_word first = 4u + 4u + (4u + (32u * 68u)) + 4u + (32u * 5u);
+    for (embed_word len = first - 1u; len < (first + 57u); len += 14u)
     {
         g_signature_len = len;
         TEST_ASSERT_FALSE(verify_hss());
@@ -405,17 +412,17 @@ void test_a_signature_that_ends_in_the_next_key(void)
 // unknown type, or a type that does not correspond to the type within the public key, MUST return INVALID."
 void test_unknown_types(void)
 {
-    static const uint32_t TREE_TYPES[] = {0u, 1u, 4u, 25u, 0xFFu, 0xFFFFFFFFu};
-    static const uint32_t ONCE_TYPES[] = {0u, 17u, 0xFFu, 0xFFFFFFFFu};
+    static const embed_u32 TREE_TYPES[] = {0u, 1u, 4u, 25u, 0xFFu, 0xFFFFFFFFu};
+    static const embed_u32 ONCE_TYPES[] = {0u, 17u, 0xFFu, 0xFFFFFFFFu};
     load(&LMS_CASES[0]);
     TEST_ASSERT_TRUE(verify());
-    for (size_t at = 0u; at < COUNT(TREE_TYPES); at++)
+    for (embed_word at = 0u; at < COUNT(TREE_TYPES); at++)
     {
         load(&LMS_CASES[0]);
         put32(g_key, TREE_TYPES[at]);
         TEST_ASSERT_FALSE(verify());
     }
-    for (size_t at = 0u; at < COUNT(ONCE_TYPES); at++)
+    for (embed_word at = 0u; at < COUNT(ONCE_TYPES); at++)
     {
         load(&LMS_CASES[0]);
         put32(g_key + 4u, ONCE_TYPES[at]);
@@ -430,14 +437,14 @@ void test_unknown_types(void)
 void test_a_one_time_type_that_the_key_does_not_have(void)
 {
     g_message_len = 20u;
-    for (size_t row = 0u; row < COUNT(ONCE); row++)
+    for (embed_word row = 0u; row < COUNT(ONCE); row++)
     {
         const Once *const once = &ONCE[row];
         sign(once, &TREES[row / 4u * 5u], 3u);
         TEST_ASSERT_TRUE(verify());
-        for (uint32_t other = 0u; other < 4u; other++)
+        for (embed_u32 other = 0u; other < 4u; other++)
         {
-            const uint32_t type = (uint32_t)((row / 4u) * 4u) + other + 1u;
+            const embed_u32 type = (embed_u32)((row / 4u) * 4u) + other + 1u;
             put32(g_key + 4u, type);
             TEST_ASSERT_EQUAL(type == once->type, verify());
         }
@@ -448,14 +455,14 @@ void test_a_one_time_type_that_the_key_does_not_have(void)
 
 // Put @p levels levels together. Each level has its own one-time type, and the last one signs the message. The
 // signer works from the last level to the first one, because each level signs the key below it.
-static void sign_levels(uint32_t levels, const Once *const *once, const Tree *tree)
+static void sign_levels(embed_u32 levels, const Once *const *once, const Tree *tree)
 {
-    static uint8_t whole[sizeof g_signature];
-    static uint8_t message[sizeof g_message];
-    const size_t message_len = g_message_len;
-    size_t start = sizeof whole;
+    static embed_u8 whole[EMBED_SIZEOF(g_signature)];
+    static embed_u8 message[EMBED_SIZEOF(g_message)];
+    const embed_word message_len = g_message_len;
+    embed_word start = EMBED_SIZEOF(whole);
     put(message, g_message, message_len);
-    for (uint32_t level = levels; level > 0u; level--)
+    for (embed_u32 level = levels; level > 0u; level--)
     {
         sign(once[level - 1u], &tree[(once[level - 1u]->type - 1u) / 4u * 5u], level);
         start -= g_signature_len;
@@ -469,9 +476,9 @@ static void sign_levels(uint32_t levels, const Once *const *once, const Tree *tr
         }
     }
     put32(g_signature, levels - 1u);
-    g_signature_len = 4u + (sizeof whole - start);
-    put(g_signature + 4u, whole + start, sizeof whole - start);
-    uint8_t key[56];
+    g_signature_len = 4u + (EMBED_SIZEOF(whole) - start);
+    put(g_signature + 4u, whole + start, EMBED_SIZEOF(whole) - start);
+    embed_u8 key[56];
     put(key, g_key, g_key_len);
     put32(g_key, levels);
     put(g_key + 4u, key, g_key_len);
@@ -486,7 +493,7 @@ void test_each_count_of_levels(void)
     const Once *const once[9] = {&ONCE[3], &ONCE[3], &ONCE[2], &ONCE[3], &ONCE[3],
                                  &ONCE[3], &ONCE[3], &ONCE[3], &ONCE[3]};
     g_message_len = 20u;
-    for (uint32_t levels = 1u; levels < 9u; levels++)
+    for (embed_u32 levels = 1u; levels < 9u; levels++)
     {
         sign_levels(levels, once, TREES);
         TEST_ASSERT_TRUE(verify_hss());
@@ -519,8 +526,8 @@ void test_two_hash_functions_in_one_tree(void)
 // The first level signs a key below it, and the type of that key is in no document.
 void test_a_signed_key_with_an_unknown_type(void)
 {
-    static uint8_t first[4096];
-    uint8_t key[56];
+    static embed_u8 first[4096];
+    embed_u8 key[56];
     fill_bytes(g_message, 0xFFu, 56u);
     g_message_len = 56u;
     sign(&ONCE[3], &TREES[0], 1u);

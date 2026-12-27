@@ -22,34 +22,34 @@
 #define GROUP 0xEF010203u
 #define ANY IDEMIP_PATH_NETIF_ANY
 
-static uint8_t *netif_mem;
-static uint8_t *ip4_addr_mem;
-static uint8_t *route_mem;
-static uint8_t *phy_mem;
+static embed_u8 *netif_mem;
+static embed_u8 *ip4_addr_mem;
+static embed_u8 *route_mem;
+static embed_u8 *phy_mem;
 static Ip4PathArgs g_args;
 static Ip4Path g_path;
 
-static void set_flags(uint8_t netif, uint16_t set, uint16_t clear)
+static void set_flags(embed_u8 netif, embed_u16 set, embed_u16 clear)
 {
     IDEMIP_NETIF_IO(netif_mem)->if_args = (NetifIfArgs){.set = set, .clear = clear, .index = netif};
     Netif.set_flags(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(netif_mem)->status);
 }
 
-static void bind_if(uint8_t netif, uint32_t addr, uint32_t mask, uint32_t gw, uint16_t flags)
+static void bind_if(embed_u8 netif, embed_u32 addr, embed_u32 mask, embed_u32 gw, embed_u16 flags)
 {
-    static const uint8_t mac[IDEMIP_MAC_LEN] = {0x02u, 0u, 0u, 0u, 0u, 1u};
+    static const embed_u8 mac[IDEMIP_MAC_LEN] = {0x02u, 0u, 0u, 0u, 0u, 1u};
     NetifIo *const nf = IDEMIP_NETIF_IO(netif_mem);
     nf->bind_args = (NetifBindArgs){.phy = phy_mem, .hwaddr = mac, .mtu = 1500u, .index = netif};
     Netif.bind(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nf->status);
-    set_flags(netif, (uint16_t)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP | flags), 0u);
+    set_flags(netif, (embed_u16)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP | flags), 0u);
     nf->addr4_args = (NetifAddr4Args){.addr = addr, .mask = mask, .gw = gw, .index = netif};
     Netif.set_addr4(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nf->status);
 }
 
-static IdemIpPathError ask(uint32_t dst, uint32_t src, uint8_t on)
+static IdemIpPathError ask(embed_u32 dst, embed_u32 src, embed_u8 on)
 {
     g_args.dst = dst;
     g_args.src = src;
@@ -76,14 +76,14 @@ void tearDown(void)
 void test_operands_that_no_path_can_have(void)
 {
     bind_if(0u, LOCAL, 0xFFFFFF00u, GATEWAY, 0u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_ARGS, ip4_path.choose(NULL, &g_path));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_ARGS, ip4_path.choose(&g_args, NULL));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_ARGS, ip4_path.choose(EMBED_NULL, &g_path));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_ARGS, ip4_path.choose(&g_args, EMBED_NULL));
     TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_ARGS, ask(PEER, 0u, IDEMIP_NETIF_COUNT));
-    g_args.netif = NULL;
+    g_args.netif = EMBED_NULL;
     TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_ARGS, ask(PEER, 0u, ANY));
     TEST_ASSERT_EQUAL_UINT8(ANY, g_path.netif);
     g_args.netif = netif_mem;
-    g_args.ip4_addr = NULL;
+    g_args.ip4_addr = EMBED_NULL;
     TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_ARGS, ask(PEER, 0u, ANY));
 }
 
@@ -130,9 +130,9 @@ void test_no_datagram_goes_to_the_address_of_a_network(void)
 // limited broadcast go out on the first link behind it.
 void test_the_loopback_record_is_no_link(void)
 {
-    bind_if(0u, 0x7F000001u, 0xFF000000u, 0u, (uint16_t)IDEMIP_NETIF_FLAG_LOOPBACK);
+    bind_if(0u, 0x7F000001u, 0xFF000000u, 0u, (embed_u16)IDEMIP_NETIF_FLAG_LOOPBACK);
     bind_if(1u, LOCAL, 0xFFFFFF00u, GATEWAY, 0u);
-    static const uint32_t dst[3] = {GROUP, 0xFFFFFFFFu, PEER};
+    static const embed_u32 dst[3] = {GROUP, 0xFFFFFFFFu, PEER};
     for (unsigned i = 0u; i < 3u; i++)
     {
         TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(dst[i], 0u, ANY));
@@ -175,7 +175,7 @@ void test_an_interface_with_a_second_address_alone(void)
 #define GATEWAY1 0xC63364FEu
 #define STRANGER 0xCB00710Au
 
-static void route_add(uint32_t dst, uint32_t mask, uint32_t gw, uint8_t netif, uint8_t tos)
+static void route_add(embed_u32 dst, embed_u32 mask, embed_u32 gw, embed_u8 netif, embed_u8 tos)
 {
     Ip4RouteIo *const route = IDEMIP_IP4_ROUTE_IO(route_mem);
     route->add_args = (Ip4RouteAddArgs){.dst = dst,
@@ -183,7 +183,7 @@ static void route_add(uint32_t dst, uint32_t mask, uint32_t gw, uint8_t netif, u
                                         .gw = gw,
                                         .netif = netif,
                                         .tos = tos,
-                                        .flags = (gw != 0u) ? (uint8_t)IDEMIP_IP4_ROUTE_F_GATEWAY : 0u};
+                                        .flags = (gw != 0u) ? (embed_u8)IDEMIP_IP4_ROUTE_F_GATEWAY : 0u};
     Ip4Route.add(route_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, route->status);
 }
@@ -196,7 +196,7 @@ static void router_up(void)
 }
 
 #if IDEMIP_ENABLE_FORWARD
-static IdemIpPathError forward(uint32_t dst)
+static IdemIpPathError forward(embed_u32 dst)
 {
     g_args.dst = dst;
     g_args.src = STRANGER;
@@ -204,7 +204,7 @@ static IdemIpPathError forward(uint32_t dst)
     return ip4_path.forward(&g_args, &g_path);
 }
 
-static void expect(uint8_t netif, uint32_t hop, embed_bool direct)
+static void expect(embed_u8 netif, embed_u32 hop, embed_bool direct)
 {
     TEST_ASSERT_EQUAL_UINT8(netif, g_path.netif);
     TEST_ASSERT_EQUAL_HEX32(hop, g_path.next_hop);
@@ -277,16 +277,16 @@ void test_a_datagram_of_another_host_with_no_route(void)
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_PATH_ERR_NO_ROUTE, forward(STRANGER), "the row names no interface");
 
     Ip4PathArgs bad = g_args;
-    bad.ip4_route = NULL;
+    bad.ip4_route = EMBED_NULL;
     TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_ARGS, ip4_path.forward(&bad, &g_path));
     bad = g_args;
-    bad.ip4_addr = NULL;
+    bad.ip4_addr = EMBED_NULL;
     TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_ARGS, ip4_path.forward(&bad, &g_path));
     bad = g_args;
-    bad.netif = NULL;
+    bad.netif = EMBED_NULL;
     TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_ARGS, ip4_path.forward(&bad, &g_path));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_ARGS, ip4_path.forward(NULL, &g_path));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_ARGS, ip4_path.forward(&g_args, NULL));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_ARGS, ip4_path.forward(EMBED_NULL, &g_path));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_ARGS, ip4_path.forward(&g_args, EMBED_NULL));
 #else
     TEST_IGNORE_MESSAGE("the build forwards nothing");
 #endif
@@ -300,8 +300,8 @@ void test_a_source_address_has_its_way_back(void)
 #if IDEMIP_ENABLE_FORWARD && IDEMIP_ENABLE_IP4_REVERSE_PATH
     typedef struct
     {
-        uint32_t src;
-        uint8_t on;
+        embed_u32 src;
+        embed_u8 on;
         embed_bool strict;
         embed_bool loose;
         embed_bool explicit_route;
@@ -312,7 +312,7 @@ void test_a_source_address_has_its_way_back(void)
         {PEER + 1u, 1u, EMBED_TRUE, EMBED_TRUE, EMBED_TRUE}, {PEER + 1u, 0u, EMBED_FALSE, EMBED_TRUE, EMBED_TRUE}};
     router_up();
     route_add(PEER + 1u, 0xFFFFFFFFu, GATEWAY1, 1u, 0u);
-    for (size_t i = 0u; i < sizeof way / sizeof way[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(way) / EMBED_SIZEOF(way[0]); i++)
     {
         g_args.src = way[i].src;
         g_args.on = way[i].on;

@@ -75,13 +75,13 @@ EMBED_ENUM_BYTE(IdemIpIp4RouteState,
  */
 typedef struct
 {
-    uint32_t dst;    ///< the destination, RFC 1122 sec 3.3.1.3 field (2)
-    uint32_t mask;   ///< the address mask, sec 3.3.1.1 (a)
-    uint32_t gw;     ///< the next-hop gateway, field (4)
-    uint16_t metric; ///< which of two rows matching the same destination is preferred
-    uint8_t netif;   ///< the interface whose address is field (1)
-    uint8_t tos;     ///< the Type of Service, field (3)
-    uint8_t flags;   ///< IDEMIP_IP4_ROUTE_F_*
+    embed_u32 dst;    ///< the destination, RFC 1122 sec 3.3.1.3 field (2)
+    embed_u32 mask;   ///< the address mask, sec 3.3.1.1 (a)
+    embed_u32 gw;     ///< the next-hop gateway, field (4)
+    embed_u16 metric; ///< which of two rows matching the same destination is preferred
+    embed_u8 netif;   ///< the interface whose address is field (1)
+    embed_u8 tos;     ///< the Type of Service, field (3)
+    embed_u8 flags;   ///< IDEMIP_IP4_ROUTE_F_*
 } Ip4RouteAddArgs;
 
 /**
@@ -97,9 +97,9 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t dst;
-    uint32_t mask;
-    uint32_t gw;
+    embed_u32 dst;
+    embed_u32 mask;
+    embed_u32 gw;
 } Ip4RouteRemoveArgs;
 
 /**
@@ -125,9 +125,9 @@ EMBED_ENUM_BYTE(IdemIpIp4RouteScope,
  */
 typedef struct
 {
-    uint32_t dst;
-    uint8_t tos;
-    uint8_t netif;
+    embed_u32 dst;
+    embed_u8 tos;
+    embed_u8 netif;
     IdemIpIp4RouteScope scope;
     embed_bool forwarding;
 } Ip4RouteLookupArgs;
@@ -149,10 +149,10 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t dst;
-    uint32_t gw;
-    uint32_t src;
-    uint8_t netif;
+    embed_u32 dst;
+    embed_u32 gw;
+    embed_u32 src;
+    embed_u8 netif;
     embed_bool on_link;
 } Ip4RouteRedirectArgs;
 
@@ -173,8 +173,8 @@ EMBED_ENUM_BYTE(
  */
 typedef struct
 {
-    uint32_t gw;
-    uint8_t netif;
+    embed_u32 gw;
+    embed_u8 netif;
     IdemIpIp4Advice advice;
 } Ip4RouteAdviseArgs;
 
@@ -186,7 +186,7 @@ typedef struct
  */
 typedef struct
 {
-    uint8_t netif;
+    embed_u8 netif;
     embed_bool up;
 } Ip4RouteLinkArgs;
 
@@ -208,9 +208,9 @@ EMBED_ENUM_BYTE(IdemIpIp4ReversePath,
  */
 typedef struct
 {
-    uint32_t src;
-    uint8_t netif;
-    uint8_t tos;
+    embed_u32 src;
+    embed_u8 netif;
+    embed_u8 tos;
     IdemIpIp4ReversePath method;
 } Ip4RouteReversePathArgs;
 
@@ -223,9 +223,9 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t dst;
-    uint16_t mtu;
-    uint8_t netif;
+    embed_u32 dst;
+    embed_u16 mtu;
+    embed_u8 netif;
     IdemIpIp4RouteScope scope;
 } Ip4RoutePmtuArgs;
 
@@ -237,8 +237,8 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t gw;
-    uint8_t netif;
+    embed_u32 gw;
+    embed_u8 netif;
 } Ip4RouteGatewayArgs;
 
 /**
@@ -290,20 +290,20 @@ typedef struct
     Ip4RouteLinkArgs link_args;
     Ip4RouteGatewayArgs gateway_args;
 
-    uint32_t now_ms;
+    embed_u32 now_ms;
 
-    uint32_t next_hop;
-    uint32_t probe;
-    uint16_t pmtu;
+    embed_u32 next_hop;
+    embed_u32 probe;
+    embed_u16 pmtu;
     IdemIpStatus status;
-    uint32_t until_ms;
-    uint8_t index;
-    uint8_t netif;
+    embed_u32 until_ms;
+    embed_u8 index;
+    embed_u8 netif;
     embed_bool direct;
     embed_bool tos_blocked;
     embed_bool source_ok;
-    uint8_t probe_netif;
-    uint8_t plen;
+    embed_u8 probe_netif;
+    embed_u8 plen;
 } Ip4RouteIo;
 
 // ---------------------------------------------------------------------------
@@ -317,7 +317,7 @@ typedef struct
 #define IDEMIP_IP4_ROUTE_OFF_IO 0u
 
 /** @brief The private context, right behind the operand block. */
-#define IDEMIP_IP4_ROUTE_OFF_CTX (IDEMIP_IP4_ROUTE_OFF_IO + IDEMIP_ROUND_UP(sizeof(Ip4RouteIo), IDEMIP_ALIGN))
+#define IDEMIP_IP4_ROUTE_OFF_CTX (IDEMIP_IP4_ROUTE_OFF_IO + IDEMIP_ROUND_UP(EMBED_SIZEOF(Ip4RouteIo), IDEMIP_ALIGN))
 
 /** @brief IDEMIP_IP4_ROUTES rows, at the end of the head region. */
 #define IDEMIP_IP4_ROUTE_OFF_TAB IDEMIP_IP4_ROUTE_CTX_BYTES
@@ -387,35 +387,35 @@ EMBED_STATIC_ASSERT(IDEMIP_IP4_ROUTES < IDEMIP_IP4_ROUTE_INDEX_NONE,
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const add)(uint8_t *work);
-    void (*const remove)(uint8_t *work);
-    void (*const lookup)(uint8_t *work);
-    void (*const redirect)(uint8_t *work);
-    void (*const set_pmtu)(uint8_t *work);
-    void (*const tick)(uint8_t *work);
-    void (*const wait)(uint8_t *work);
-    void (*const reverse_path)(uint8_t *work);
-    void (*const advise)(uint8_t *work);
-    void (*const set_link)(uint8_t *work);
-    void (*const set_gateway)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const add)(embed_u8 *work);
+    void (*const remove)(embed_u8 *work);
+    void (*const lookup)(embed_u8 *work);
+    void (*const redirect)(embed_u8 *work);
+    void (*const set_pmtu)(embed_u8 *work);
+    void (*const tick)(embed_u8 *work);
+    void (*const wait)(embed_u8 *work);
+    void (*const reverse_path)(embed_u8 *work);
+    void (*const advise)(embed_u8 *work);
+    void (*const set_link)(embed_u8 *work);
+    void (*const set_gateway)(embed_u8 *work);
 } Ip4RouteNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
 // entry reads is an operand in the block at offset zero, or a region of the borrow
 // at a fixed offset.
-void idemip_ip4_route_clear(uint8_t *work);
-void idemip_ip4_route_add(uint8_t *work);
-void idemip_ip4_route_remove(uint8_t *work);
-void idemip_ip4_route_lookup(uint8_t *work);
-void idemip_ip4_route_redirect(uint8_t *work);
-void idemip_ip4_route_set_pmtu(uint8_t *work);
-void idemip_ip4_route_tick(uint8_t *work);
-void idemip_ip4_route_wait(uint8_t *work);
-void idemip_ip4_route_reverse_path(uint8_t *work);
-void idemip_ip4_route_advise(uint8_t *work);
-void idemip_ip4_route_set_link(uint8_t *work);
-void idemip_ip4_route_set_gateway(uint8_t *work);
+void idemip_ip4_route_clear(embed_u8 *work);
+void idemip_ip4_route_add(embed_u8 *work);
+void idemip_ip4_route_remove(embed_u8 *work);
+void idemip_ip4_route_lookup(embed_u8 *work);
+void idemip_ip4_route_redirect(embed_u8 *work);
+void idemip_ip4_route_set_pmtu(embed_u8 *work);
+void idemip_ip4_route_tick(embed_u8 *work);
+void idemip_ip4_route_wait(embed_u8 *work);
+void idemip_ip4_route_reverse_path(embed_u8 *work);
+void idemip_ip4_route_advise(embed_u8 *work);
+void idemip_ip4_route_set_link(embed_u8 *work);
+void idemip_ip4_route_set_gateway(embed_u8 *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.

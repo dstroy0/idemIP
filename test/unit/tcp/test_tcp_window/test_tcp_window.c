@@ -16,14 +16,14 @@
 #include "support/borrows.h"
 #include <unity.h>
 
-#define OFF ((uint32_t)IDEMIP_TCP_TIMER_OFF)
+#define OFF ((embed_u32)IDEMIP_TCP_TIMER_OFF)
 #define MSS 1000u
 #define RTO 1000u
 #define UNA 5000u
 #define RCV 9000u
 
-static uint8_t *out_mem;
-static uint8_t *in_mem;
+static embed_u8 *out_mem;
+static embed_u8 *in_mem;
 
 static TcpOutIo *out(void)
 {
@@ -36,7 +36,7 @@ static TcpInIo *in(void)
 }
 
 // An open connection with @p flight octets in flight, @p queued octets that wait, and the window at @p wnd.
-static void conn(uint32_t flight, uint32_t queued, uint32_t wnd)
+static void conn(embed_u32 flight, embed_u32 queued, embed_u32 wnd)
 {
     TcpOut.clear(out_mem);
     out()->vars = (IdemIpTcpVars){0};
@@ -54,7 +54,7 @@ static void conn(uint32_t flight, uint32_t queued, uint32_t wnd)
     out()->ctl.cwnd = 8000u;
     out()->ctl.ssthresh = 6000u;
     out()->ctl.rto = RTO;
-    out()->ctl.r2 = (uint8_t)IDEMIP_TCP_MAXRTX;
+    out()->ctl.r2 = (embed_u8)IDEMIP_TCP_MAXRTX;
     out()->send_args.queued = queued;
     out()->send_args.eff_snd_mss = MSS;
     out()->timer_args.smss = MSS;
@@ -73,7 +73,7 @@ void tearDown(void)
 }
 
 // An ACK of the peer goes through tcp_in: it acknowledges @p ack and offers @p wnd.
-static void peer_ack(uint32_t ack, uint32_t wnd)
+static void peer_ack(embed_u32 ack, embed_u32 wnd)
 {
     TcpIn.clear(in_mem);
     in()->vars = out()->vars;
@@ -82,7 +82,7 @@ static void peer_ack(uint32_t ack, uint32_t wnd)
     in()->listener = IDEMIP_TCP_PCB_NONE;
     in()->now_ms = out()->timer_args.now_ms;
     in()->held = EMBED_FALSE;
-    in()->seg = (TcpInSegArgs){.seq = RCV, .ack = ack, .wnd = wnd, .flags = (uint8_t)IDEMIP_TCP_ACK};
+    in()->seg = (TcpInSegArgs){.seq = RCV, .ack = ack, .wnd = wnd, .flags = (embed_u8)IDEMIP_TCP_ACK};
     TcpIn.segment(in_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, in()->status);
     out()->vars = in()->vars;
@@ -97,7 +97,7 @@ static void peer_ack(uint32_t ack, uint32_t wnd)
 void test_r2_does_not_close_a_connection_whose_peer_answers_with_a_zero_window(void)
 {
     conn(500u, 0u, 8000u);
-    for (uint32_t round = 0u; round < 3u * IDEMIP_TCP_MAXRTX; round++)
+    for (embed_u32 round = 0u; round < 3u * IDEMIP_TCP_MAXRTX; round++)
     {
         out()->timer_args.flight = 500u;
         out()->timer_args.now_ms += 60000u;
@@ -113,10 +113,10 @@ void test_r2_does_not_close_a_connection_whose_peer_answers_with_a_zero_window(v
 // neither does a peer that is silent.
 void test_r2_closes_a_connection_with_an_open_window_or_a_silent_peer(void)
 {
-    for (uint32_t answers = 0u; answers < 2u; answers++)
+    for (embed_u32 answers = 0u; answers < 2u; answers++)
     {
         conn(500u, 0u, (answers != 0u) ? 8000u : 0u);
-        uint32_t expiries = 0u;
+        embed_u32 expiries = 0u;
         do
         {
             out()->timer_args.now_ms += 60000u;
@@ -188,8 +188,8 @@ void test_the_probes_back_off_and_send_the_same_octet_again(void)
     persist_arm();
     persist_expire();
     out()->vars.snd_nxt += 1u;
-    uint32_t wait = RTO;
-    for (uint32_t probe = 0u; probe < 10u; probe++)
+    embed_u32 wait = RTO;
+    for (embed_u32 probe = 0u; probe < 10u; probe++)
     {
         wait = ((wait * 2u) < IDEMIP_TCP_RTO_MAX_MS) ? (wait * 2u) : IDEMIP_TCP_RTO_MAX_MS;
         TEST_ASSERT_EQUAL_UINT32(wait, out()->ctl.persist_deadline - out()->timer_args.now_ms);
@@ -216,7 +216,7 @@ void test_an_answer_keeps_the_connection_and_silence_ends_it(void)
     conn(0u, 3000u, 0u);
     out()->ctl.r2 = 5u;
     persist_arm();
-    for (uint32_t probe = 0u; probe < 50u; probe++)
+    for (embed_u32 probe = 0u; probe < 50u; probe++)
     {
         persist_expire();
         TEST_ASSERT_TRUE(out()->res.window_probe);
@@ -226,7 +226,7 @@ void test_an_answer_keeps_the_connection_and_silence_ends_it(void)
         peer_ack(UNA, 0u);
         persist_arm();
     }
-    for (uint32_t probe = 1u; probe <= 5u; probe++)
+    for (embed_u32 probe = 1u; probe <= 5u; probe++)
     {
         persist_expire();
         TEST_ASSERT_TRUE(out()->res.window_probe);
@@ -242,7 +242,7 @@ void test_an_answer_keeps_the_connection_and_silence_ends_it(void)
     conn(1u, 0u, 0u);
     out()->ctl.r2 = 0u;
     persist_arm();
-    for (uint32_t probe = 0u; probe < 300u; probe++)
+    for (embed_u32 probe = 0u; probe < 300u; probe++)
     {
         persist_expire();
         TEST_ASSERT_TRUE(out()->res.window_probe);
@@ -298,7 +298,7 @@ void test_an_answer_does_not_move_the_deadline_of_the_next_probe(void)
 {
     conn(0u, 10u, 0u);
     persist_arm();
-    const uint32_t deadline = out()->ctl.persist_deadline;
+    const embed_u32 deadline = out()->ctl.persist_deadline;
     out()->timer_args.now_ms += 400u;
     persist_arm();
     TEST_ASSERT_EQUAL_UINT32(deadline, out()->ctl.persist_deadline);
@@ -309,7 +309,7 @@ void test_a_connection_that_is_not_open_probes_nothing(void)
 {
     static const IdemIpTcpState states[] = {IDEMIP_TCP_STATE_CLOSED, IDEMIP_TCP_STATE_LISTEN, IDEMIP_TCP_STATE_SYN_SENT,
                                             IDEMIP_TCP_STATE_SYN_RECEIVED};
-    for (size_t i = 0u; i < sizeof states / sizeof states[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(states) / EMBED_SIZEOF(states[0]); i++)
     {
         conn(1u, 100u, 0u);
         out()->state = states[i];
@@ -348,7 +348,7 @@ void test_an_expiry_that_the_window_overtook_sends_nothing(void)
 void test_the_probes_and_the_rack_timers_do_not_run_together(void)
 {
     conn(0u, 3000u, 8000u);
-    out()->ctl.flags = (uint16_t)IDEMIP_TCP_CTL_SACK_OK;
+    out()->ctl.flags = (embed_u16)IDEMIP_TCP_CTL_SACK_OK;
     out()->rack_args = (TcpOutRackArgs){.seq = UNA, .len = 500u};
     out()->vars.snd_nxt = UNA + 500u;
     TcpOut.rack_sent(out_mem);
@@ -364,7 +364,7 @@ void test_the_probes_and_the_rack_timers_do_not_run_together(void)
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_TCP_RACK_TIMER_NONE, out()->ctl.rack_timer);
 
     out()->vars.snd_wnd = 8000u;
-    out()->ctl.rack_timer = (uint8_t)IDEMIP_TCP_RACK_TIMER_REO;
+    out()->ctl.rack_timer = (embed_u8)IDEMIP_TCP_RACK_TIMER_REO;
     persist_arm();
     TEST_ASSERT_EQUAL_UINT32(OFF, out()->ctl.rtx_deadline);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_TCP_RACK_TIMER_REO, out()->ctl.rack_timer);
@@ -451,7 +451,7 @@ void test_a_build_without_the_persist_timer_refuses_its_entries(void)
 // --- sec 3.8.6.2.2, the receive window ---------------------------------------------
 
 // The receive buffer has @p buff octets, the application has @p user of them to read, and RCV.WND is @p wnd.
-static void receive(uint32_t buff, uint32_t user, uint32_t wnd)
+static void receive(embed_u32 buff, embed_u32 user, embed_u32 wnd)
 {
     out()->wnd_args = (TcpOutWndArgs){.rcv_buff = buff, .rcv_user = user, .eff_snd_mss = MSS};
     out()->vars.rcv_wnd = wnd;
@@ -464,10 +464,10 @@ void test_the_right_edge_moves_only_by_a_segment_or_half_of_the_buffer(void)
 {
     static const struct
     {
-        uint32_t buff;
-        uint32_t user;
-        uint32_t wnd;
-        uint32_t after;
+        embed_u32 buff;
+        embed_u32 user;
+        embed_u32 wnd;
+        embed_u32 after;
         embed_bool update;
     } cases[] = {
         {8000u, 7001u, 0u, 0u, EMBED_FALSE},
@@ -480,7 +480,7 @@ void test_the_right_edge_moves_only_by_a_segment_or_half_of_the_buffer(void)
         {1u, 0u, 0u, 1u, EMBED_TRUE},
         {0u, 0u, 0u, 0u, EMBED_FALSE},
     };
-    for (size_t i = 0u; i < sizeof cases / sizeof cases[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(cases) / EMBED_SIZEOF(cases[0]); i++)
     {
         conn(0u, 0u, 8000u);
         receive(cases[i].buff, cases[i].user, cases[i].wnd);
@@ -533,7 +533,7 @@ void test_a_buffer_that_gets_smaller_does_not_shrink_the_window(void)
 // 7413 sec 4.2.2).
 void test_only_a_state_that_receives_data_sends_an_update(void)
 {
-    for (uint32_t state = 0u; state < IDEMIP_TCP_STATES; state++)
+    for (embed_u32 state = 0u; state < IDEMIP_TCP_STATES; state++)
     {
         const embed_bool data = (state == IDEMIP_TCP_STATE_SYN_RECEIVED || state == IDEMIP_TCP_STATE_ESTABLISHED ||
                                  state == IDEMIP_TCP_STATE_FIN_WAIT_1 || state == IDEMIP_TCP_STATE_FIN_WAIT_2)

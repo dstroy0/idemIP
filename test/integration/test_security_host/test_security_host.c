@@ -31,7 +31,7 @@ static const Ip4SecuritySystem g_system = {
 static const Ip4SecurityLabel g_secret = {.authority = GENSER, .level = SECRET};
 static const Ip4SecurityLabel g_none = {.authority = 0u, .level = 0u};
 static Ip4SecurityPort g_port;
-static uint8_t g_text[1200];
+static embed_u8 g_text[1200];
 
 static void secure(const Ip4SecurityPort *port)
 {
@@ -42,7 +42,7 @@ static void secure(const Ip4SecurityPort *port)
 }
 
 // The interface with this MTU and its address. The frames of the fixture have 640 octets at most.
-static void link_has(uint16_t mtu)
+static void link_has(embed_u16 mtu)
 {
     NetifIo *const nf = IDEMIP_NETIF_IO(u.netif);
     nf->bind_args = (NetifBindArgs){.phy = u.phy, .hwaddr = g_mac[HOST], .mtu = mtu, .index = 0u};
@@ -61,7 +61,8 @@ void setUp(void)
     host_up(EMBED_FALSE, EMBED_FALSE);
     ArpTableIo *const arp = IDEMIP_ARP_IO(u.arp);
     arp->now_ms = g_now;
-    arp->add_args = (ArpAddArgs){.spa = PEER_IP, .sha = g_mac[PEER], .pro = (uint16_t)IDEMIP_ARP_PRO_IPV4, .netif = 0u};
+    arp->add_args =
+        (ArpAddArgs){.spa = PEER_IP, .sha = g_mac[PEER], .pro = (embed_u16)IDEMIP_ARP_PRO_IPV4, .netif = 0u};
     ArpTable.add(u.arp);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, arp->status);
     g_port = (Ip4SecurityPort){.system = &g_system,
@@ -88,20 +89,20 @@ static OutputIo *out(void)
     return IDEMIP_OUTPUT_IO(u.output);
 }
 
-static uint32_t counted(IdemIpStatsCounter id)
+static embed_u32 counted(IdemIpStatsCounter id)
 {
     IDEMIP_STATS_IO(u.stats)->ctr_args.id = id;
     Stats.read(u.stats);
-    return (uint32_t)IDEMIP_STATS_IO(u.stats)->value;
+    return (embed_u32)IDEMIP_STATS_IO(u.stats)->value;
 }
 
 static IdemIpOutputError say(const OutputSend4Args *args)
 {
-    static const uint8_t text[4] = {1u, 2u, 3u, 4u};
+    static const embed_u8 text[4] = {1u, 2u, 3u, 4u};
     out()->now_ms = g_now;
     out()->send4_args = *args;
     out()->send4_args.payload = text;
-    out()->send4_args.payload_len = sizeof text;
+    out()->send4_args.payload_len = EMBED_SIZEOF(text);
     out()->send4_args.dst = PEER_IP;
     out()->send4_args.proto = 253u;
     Output.send4(u.output);
@@ -110,12 +111,12 @@ static IdemIpOutputError say(const OutputSend4Args *args)
 }
 
 // The last datagram of the host, after a check of its options.
-static const uint8_t *last(const uint8_t *options, size_t len)
+static const embed_u8 *last(const embed_u8 *options, embed_word len)
 {
     TEST_ASSERT_NOT_EQUAL_UINT(0u, g_logged);
     const Packet *const p = &g_log[g_logged - 1u];
-    const uint8_t *const ip = p->bytes + IDEMIP_ETH_HDR_LEN;
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, idemip_ip4_verify(ip, p->len - IDEMIP_ETH_HDR_LEN));
+    const embed_u8 *const ip = p->bytes + IDEMIP_ETH_HDR_LEN;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, idemip_ip4_verify(ip, (embed_word)(p->len - IDEMIP_ETH_HDR_LEN)));
     TEST_ASSERT_EQUAL_UINT32(20u + len, idemip_ip4_hdr_len(ip));
     if (len != 0u)
     {
@@ -124,8 +125,8 @@ static const uint8_t *last(const uint8_t *options, size_t len)
     return ip + 20u + len;
 }
 
-static const uint8_t g_with_secret[] = {130u, 4u, SECRET, 0x80u};
-static const uint8_t g_with_implicit[] = {130u, 3u, CONFIDENTIAL, 1u};
+static const embed_u8 g_with_secret[] = {130u, 4u, SECRET, 0x80u};
+static const embed_u8 g_with_implicit[] = {130u, 3u, CONFIDENTIAL, 1u};
 
 // RFC 1108 sec 2.7.3: "this RFC recommends that the default be transmission of unlabelled datagrams."
 //
@@ -139,14 +140,14 @@ static const uint8_t g_with_implicit[] = {130u, 3u, CONFIDENTIAL, 1u};
 void test_a_label_goes_out_where_the_link_does_not_read_it(void)
 {
     TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_NONE, say(&(OutputSend4Args){.netif = 0xFFu}));
-    (void)last(NULL, 0u);
+    (void)last(EMBED_NULL, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_NONE, say(&(OutputSend4Args){.netif = 0xFFu, .label = g_port.implicit}));
-    (void)last(NULL, 0u);
+    (void)last(EMBED_NULL, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_NONE, say(&(OutputSend4Args){.netif = 0xFFu, .label = g_secret}));
     TEST_ASSERT_EQUAL_UINT8(1u, last(g_with_secret, 4u)[0]);
     // The same level with an authority is another label.
     const Ip4SecurityLabel genser = {.authority = GENSER, .level = CONFIDENTIAL};
-    static const uint8_t option[] = {130u, 4u, CONFIDENTIAL, 0x80u};
+    static const embed_u8 option[] = {130u, 4u, CONFIDENTIAL, 0x80u};
     TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_NONE, say(&(OutputSend4Args){.netif = 0xFFu, .label = genser}));
     (void)last(option, 4u);
     g_port.required_transmit = EMBED_TRUE;
@@ -158,9 +159,9 @@ void test_a_label_goes_out_where_the_link_does_not_read_it(void)
 // the range for which the system is configured."
 void test_a_label_out_of_range_does_not_go_out(void)
 {
-    static const uint8_t own[] = {130u, 4u, SECRET, 0x80u};
-    uint8_t full[40];
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = full, .val = 1, .bytes = sizeof full);
+    static const embed_u8 own[] = {130u, 4u, SECRET, 0x80u};
+    embed_u8 full[40];
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = full, .val = 1, .bytes = EMBED_SIZEOF(full));
     const Ip4SecurityLabel top = {.authority = 0u, .level = TOP};
     TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_SECURITY, say(&(OutputSend4Args){.netif = 0xFFu, .label = top}));
     // The label is an operand, and the options of the caller have none.
@@ -173,7 +174,7 @@ void test_a_label_out_of_range_does_not_go_out(void)
     TEST_ASSERT_EQUAL_UINT32(3u, counted(IDEMIP_STAT_IP4_OUT_DISCARDS));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_NONE,
                           say(&(OutputSend4Args){.netif = 0xFFu, .options = full, .options_len = 40u}));
-    secure(NULL);
+    secure(EMBED_NULL);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_SECURITY, say(&(OutputSend4Args){.netif = 0xFFu, .label = g_secret}));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_NONE,
                           say(&(OutputSend4Args){.netif = 0xFFu, .options = own, .options_len = 4u}));
@@ -183,14 +184,14 @@ void test_a_label_out_of_range_does_not_go_out(void)
 // --- the destinations that asked ---------------------------------------------
 
 // A header of the peer in g_scratch, with an option or none. It returns the place behind it.
-static uint8_t *header(uint8_t *frame, uint8_t proto, uint32_t src, uint32_t dst, const Ip4SecurityLabel *label,
-                       size_t len)
+static embed_u8 *header(embed_u8 *frame, embed_u8 proto, embed_u32 src, embed_u32 dst, const Ip4SecurityLabel *label,
+                        embed_word len)
 {
-    uint8_t *const ip = frame + IDEMIP_ETH_HDR_LEN;
+    embed_u8 *const ip = frame + IDEMIP_ETH_HDR_LEN;
     // Explicit cast narrows a length of the suite
     const IdemIpIp4Fields fields = {
-        .total_len = (uint16_t)(20u + len), .ttl = 64u, .proto = proto, .src = src, .dst = dst};
-    idemip_eth_build(frame, g_mac[HOST], g_mac[PEER], (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+        .total_len = (embed_u16)(20u + len), .ttl = 64u, .proto = proto, .src = src, .dst = dst};
+    idemip_eth_build(frame, g_mac[HOST], g_mac[PEER], (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     idemip_ip4_build(ip, &fields);
     if (label->level != 0u)
     {
@@ -201,11 +202,11 @@ static uint8_t *header(uint8_t *frame, uint8_t proto, uint32_t src, uint32_t dst
 
 // The message of a node that wants an option: "Missing Option (Type = 12, Code = 1)" of RFC 1108 sec 2.8.1, about a
 // datagram of this host to @p dst.
-static void wants(uint32_t dst, uint8_t code, uint8_t pointer)
+static void wants(embed_u32 dst, embed_u8 code, embed_u8 pointer)
 {
-    uint8_t frame[128] = {0u};
-    uint8_t *const msg = header(frame, IDEMIP_IP4_PROTO_ICMP, PEER_IP, STATIC, &g_none, 36u);
-    uint8_t about[64] = {0u};
+    embed_u8 frame[128] = {0u};
+    embed_u8 *const msg = header(frame, IDEMIP_IP4_PROTO_ICMP, PEER_IP, STATIC, &g_none, 36u);
+    embed_u8 about[64] = {0u};
     (void)header(about, 253u, STATIC, dst, &g_none, 8u);
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = msg + 8, .src = about + IDEMIP_ETH_HDR_LEN, .bytes = 28u);
     idemip_icmp_build_parameter_problem(msg, code, pointer, 36u);
@@ -218,7 +219,7 @@ static void wants(uint32_t dst, uint8_t code, uint8_t pointer)
 }
 
 // The octets that the label adds for a destination.
-static uint8_t added(uint32_t dst)
+static embed_u8 added(embed_u32 dst)
 {
     out()->now_ms = g_now;
     out()->path4_args = (OutputPath4Args){.dst = dst, .netif = 0xFFu};
@@ -239,7 +240,7 @@ void test_a_destination_that_asks_gets_the_option(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_NONE, say(&(OutputSend4Args){.netif = 0xFFu}));
     (void)last(g_with_implicit, 4u);
     // The interface has no parameters, so its datagrams have no label.
-    secure(NULL);
+    secure(EMBED_NULL);
     wants(PEER_IP + 2u, IDEMIP_ICMP_PP_MISSING_OPTION, 130u);
     secure(&g_port);
     TEST_ASSERT_EQUAL_UINT8(0u, added(PEER_IP + 2u));
@@ -248,7 +249,7 @@ void test_a_destination_that_asks_gets_the_option(void)
 // RFC 1108 sec 2.7.3: "use of a timer and activity flag may be appropriate."
 void test_a_destination_is_forgotten_after_a_time_with_no_datagram(void)
 {
-    const uint32_t most = IDEMIP_IP4_SECURITY_DEST_S * 1000u;
+    const embed_u32 most = IDEMIP_IP4_SECURITY_DEST_S * 1000u;
     wants(PEER_IP, IDEMIP_ICMP_PP_MISSING_OPTION, 130u);
     g_now += most - 1u;
     TEST_ASSERT_EQUAL_UINT8(4u, added(PEER_IP));
@@ -260,7 +261,7 @@ void test_a_destination_is_forgotten_after_a_time_with_no_datagram(void)
 
 void test_the_oldest_destination_gives_its_row(void)
 {
-    for (uint32_t i = 0u; i < IDEMIP_IP4_SECURITY_DESTS; i++)
+    for (embed_u32 i = 0u; i < IDEMIP_IP4_SECURITY_DESTS; i++)
     {
         g_now += 10u;
         wants(PEER_IP + i, IDEMIP_ICMP_PP_MISSING_OPTION, 130u);
@@ -282,7 +283,7 @@ static TcpPcbIo *tcb(void)
     return IDEMIP_TCP_PCB_IO(u.tcp_pcb);
 }
 
-static IdemIpTcpState state_of(uint16_t pcb)
+static IdemIpTcpState state_of(embed_u16 pcb)
 {
     tcb()->pcb_args.index = pcb;
     TcpPcb.load(u.tcp_pcb);
@@ -290,32 +291,32 @@ static IdemIpTcpState state_of(uint16_t pcb)
     return tcb()->state;
 }
 
-static void put(uint8_t *at, uint32_t value, uint8_t width)
+static void put(embed_u8 *at, embed_u32 value, embed_u8 width)
 {
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = at, .val = value, .width = width);
 }
 
 // One segment of the peer with this label.
-static void segment(uint16_t dst_port, uint32_t seq, uint32_t ack, uint8_t flags, const Ip4SecurityLabel *label)
+static void segment(embed_u16 dst_port, embed_u32 seq, embed_u32 ack, embed_u8 flags, const Ip4SecurityLabel *label)
 {
-    uint8_t frame[128] = {0u};
-    uint8_t *const seg = header(frame, IDEMIP_IP4_PROTO_TCP, PEER_IP, STATIC, label, IDEMIP_TCP_HDR_LEN);
+    embed_u8 frame[128] = {0u};
+    embed_u8 *const seg = header(frame, IDEMIP_IP4_PROTO_TCP, PEER_IP, STATIC, label, IDEMIP_TCP_HDR_LEN);
     put(seg + IDEMIP_TCP_OFF_SRC_PORT, PEER_PORT, MMGR_ENDIAN_16);
     put(seg + IDEMIP_TCP_OFF_DST_PORT, dst_port, MMGR_ENDIAN_16);
     put(seg + IDEMIP_TCP_OFF_SEQ, seq, MMGR_ENDIAN_32);
     put(seg + IDEMIP_TCP_OFF_ACK, ack, MMGR_ENDIAN_32);
-    put(seg + IDEMIP_TCP_OFF_OFFS_FLAGS, ((uint32_t)IDEMIP_TCP_DOFF_MIN << IDEMIP_TCP_DOFF_SHIFT) | flags,
+    put(seg + IDEMIP_TCP_OFF_OFFS_FLAGS, ((embed_u32)IDEMIP_TCP_DOFF_MIN << IDEMIP_TCP_DOFF_SHIFT) | flags,
         MMGR_ENDIAN_16);
     put(seg + IDEMIP_TCP_OFF_WINDOW, 4096u, MMGR_ENDIAN_16);
     put(seg + IDEMIP_TCP_OFF_CKSUM, idemip_tcp_cksum_compute(seg, IDEMIP_TCP_HDR_LEN, PEER_IP, STATIC), MMGR_ENDIAN_16);
     // Explicit cast widens the distance to the end of the segment
-    take_frame(frame, (size_t)(seg - frame) + IDEMIP_TCP_HDR_LEN);
+    take_frame(frame, (embed_word)(seg - frame) + IDEMIP_TCP_HDR_LEN);
     g_wired = 0u;
 }
 
-static uint16_t listens(const Ip4SecurityLabel *label, IdemIpStatus expected)
+static embed_u16 listens(const Ip4SecurityLabel *label, IdemIpStatus expected)
 {
-    static const uint8_t any[4] = {0u};
+    static const embed_u8 any[4] = {0u};
     tcb()->listen_args =
         (TcpPcbListenArgs){.ip = any, .port = PORT, .backlog = 2u, .ip_version = 4u, .rcv_wnd = 4096u, .label = *label};
     TcpPcb.listen(u.tcp_pcb);
@@ -324,9 +325,9 @@ static uint16_t listens(const Ip4SecurityLabel *label, IdemIpStatus expected)
 }
 
 // The control bits of the last segment of the host, which has these options in its header.
-static uint16_t answered(const uint8_t *options, size_t len)
+static embed_u16 answered(const embed_u8 *options, embed_word len)
 {
-    return (uint16_t)(idemip_tcp_flags(last(options, len)) & 0x3Fu);
+    return (embed_u16)(idemip_tcp_flags(last(options, len)) & 0x3Fu);
 }
 
 // RFC 9293 sec 3.9.1.1: "TCP will accept incoming requests as matching only if the security/compartment information is
@@ -337,10 +338,10 @@ void test_a_listener_takes_its_label_alone(void)
     segment(PORT, PEER_ISS, 0u, IDEMIP_TCP_SYN, &g_secret);
     TEST_ASSERT_EQUAL_HEX16(IDEMIP_TCP_RST | IDEMIP_TCP_ACK, answered(g_with_secret, 4u));
     segment(PORT, PEER_ISS, 0u, IDEMIP_TCP_SYN, &g_none);
-    TEST_ASSERT_EQUAL_HEX16(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK, answered(NULL, 0u));
+    TEST_ASSERT_EQUAL_HEX16(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK, answered(EMBED_NULL, 0u));
     // The option with the implicit label is the same label as no option.
-    const uint32_t iss = idemip_tcp_seq(last(NULL, 0u));
-    const uint16_t pcb = IDEMIP_DISPATCH_IO(u.dispatch)->pcb;
+    const embed_u32 iss = idemip_tcp_seq(last(EMBED_NULL, 0u));
+    const embed_u16 pcb = IDEMIP_DISPATCH_IO(u.dispatch)->pcb;
     segment(PORT, PEER_ISS + 1u, iss + 1u, IDEMIP_TCP_ACK, &g_port.implicit);
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_ESTABLISHED, state_of(pcb));
 }
@@ -353,13 +354,13 @@ void test_two_connections_differ_in_their_label_alone(void)
     (void)listens(&g_secret, IDEMIP_OK);
     (void)listens(&g_secret, IDEMIP_BUSY);
     (void)listens(&g_none, IDEMIP_BUSY);
-    uint16_t pcb[2];
+    embed_u16 pcb[2];
     const Ip4SecurityLabel *const label[2] = {&g_none, &g_secret};
     for (unsigned i = 0u; i < 2u; i++)
     {
         segment(PORT, PEER_ISS, 0u, IDEMIP_TCP_SYN, label[i]);
-        TEST_ASSERT_EQUAL_HEX16(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK, answered(g_with_secret, 4u * i));
-        const uint32_t iss = idemip_tcp_seq(last(g_with_secret, 4u * i));
+        TEST_ASSERT_EQUAL_HEX16(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK, answered(g_with_secret, (embed_word)(4u * i)));
+        const embed_u32 iss = idemip_tcp_seq(last(g_with_secret, (embed_word)(4u * i)));
         pcb[i] = IDEMIP_DISPATCH_IO(u.dispatch)->pcb;
         segment(PORT, PEER_ISS + 1u, iss + 1u, IDEMIP_TCP_ACK, label[i]);
         TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_ESTABLISHED, state_of(pcb[i]));
@@ -376,34 +377,34 @@ void test_two_connections_differ_in_their_label_alone(void)
 void test_a_segment_with_another_label_gets_a_reset(void)
 {
     const Ip4SecurityLabel other = {.authority = 0u, .level = SECRET};
-    static const uint8_t option[] = {130u, 3u, SECRET, 1u};
+    static const embed_u8 option[] = {130u, 3u, SECRET, 1u};
     (void)listens(&g_secret, IDEMIP_OK);
     segment(PORT, PEER_ISS, 0u, IDEMIP_TCP_SYN, &g_secret);
-    const uint32_t iss = idemip_tcp_seq(last(g_with_secret, 4u));
-    const uint16_t pcb = IDEMIP_DISPATCH_IO(u.dispatch)->pcb;
+    const embed_u32 iss = idemip_tcp_seq(last(g_with_secret, 4u));
+    const embed_u16 pcb = IDEMIP_DISPATCH_IO(u.dispatch)->pcb;
     segment(PORT, PEER_ISS + 1u, iss + 1u, IDEMIP_TCP_ACK, &g_secret);
     segment(PORT, PEER_ISS + 1u, iss + 1u, IDEMIP_TCP_ACK, &g_none);
-    TEST_ASSERT_EQUAL_HEX16(IDEMIP_TCP_RST, answered(NULL, 0u));
-    TEST_ASSERT_EQUAL_HEX32(iss + 1u, idemip_tcp_seq(last(NULL, 0u)));
+    TEST_ASSERT_EQUAL_HEX16(IDEMIP_TCP_RST, answered(EMBED_NULL, 0u));
+    TEST_ASSERT_EQUAL_HEX32(iss + 1u, idemip_tcp_seq(last(EMBED_NULL, 0u)));
     segment(PORT, PEER_ISS + 1u, iss + 1u, IDEMIP_TCP_ACK, &other);
     TEST_ASSERT_EQUAL_HEX16(IDEMIP_TCP_RST, answered(option, 4u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_ESTABLISHED, state_of(pcb));
 }
 
-static IdemIpStatus named(uint16_t pcb, const Ip4SecurityLabel *label)
+static IdemIpStatus named(embed_u16 pcb, const Ip4SecurityLabel *label)
 {
     tcb()->label_args = (TcpPcbLabelArgs){.label = *label, .index = pcb};
     TcpPcb.label(u.tcp_pcb);
     return tcb()->status;
 }
 
-static uint16_t opened(const Ip4SecurityLabel *label)
+static embed_u16 opened(const Ip4SecurityLabel *label)
 {
-    static const uint8_t local_ip[4] = {192u, 0u, 2u, 10u};
-    static const uint8_t remote_ip[4] = {192u, 0u, 2u, 77u};
+    static const embed_u8 local_ip[4] = {192u, 0u, 2u, 10u};
+    static const embed_u8 remote_ip[4] = {192u, 0u, 2u, 77u};
     tcb()->open_args.ip_version = 4u;
     TcpPcb.open(u.tcp_pcb);
-    const uint16_t pcb = tcb()->index;
+    const embed_u16 pcb = tcb()->index;
     tcb()->bind_args = (TcpPcbAddrArgs){.ip = local_ip, .port = PORT, .index = pcb};
     TcpPcb.bind(u.tcp_pcb);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, named(pcb, label));
@@ -413,7 +414,7 @@ static uint16_t opened(const Ip4SecurityLabel *label)
     return pcb;
 }
 
-static IdemIpStatus connects(uint16_t pcb)
+static IdemIpStatus connects(embed_u16 pcb)
 {
     TcpOutIo *const tcp = IDEMIP_TCP_OUT_IO(u.tcp_out);
     tcp->run_args = (TcpOutRunArgs){.pcb = pcb, .rcv_wnd = 4096u, .now_ms = g_now};
@@ -425,13 +426,13 @@ static IdemIpStatus connects(uint16_t pcb)
 // An active connection with a label: each of its segments has it, and the data leaves room for it.
 void test_an_active_connection_has_the_label_of_its_application(void)
 {
-    const uint16_t pcb = opened(&g_secret);
+    const embed_u16 pcb = opened(&g_secret);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, connects(pcb));
     TEST_ASSERT_EQUAL_HEX16(IDEMIP_TCP_SYN, answered(g_with_secret, 4u));
-    const uint32_t iss = idemip_tcp_seq(last(g_with_secret, 4u));
+    const embed_u32 iss = idemip_tcp_seq(last(g_with_secret, 4u));
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, named(pcb, &g_none), "an open connection takes another label");
     segment(PORT, PEER_ISS, iss + 1u, IDEMIP_TCP_SYN | IDEMIP_TCP_ACK, &g_none);
-    TEST_ASSERT_EQUAL_HEX16(IDEMIP_TCP_RST, answered(NULL, 0u));
+    TEST_ASSERT_EQUAL_HEX16(IDEMIP_TCP_RST, answered(EMBED_NULL, 0u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_SYN_SENT, state_of(pcb));
     segment(PORT, PEER_ISS, iss + 1u, IDEMIP_TCP_SYN | IDEMIP_TCP_ACK, &g_secret);
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_ESTABLISHED, state_of(pcb));
@@ -448,9 +449,9 @@ void test_an_active_connection_has_the_label_of_its_application(void)
 void test_a_segment_has_room_for_the_label(void)
 {
     link_has(576u);
-    const uint16_t pcb = opened(&g_secret);
+    const embed_u16 pcb = opened(&g_secret);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, connects(pcb));
-    const uint32_t iss = idemip_tcp_seq(last(g_with_secret, 4u));
+    const embed_u32 iss = idemip_tcp_seq(last(g_with_secret, 4u));
     segment(PORT, PEER_ISS, iss + 1u, IDEMIP_TCP_SYN | IDEMIP_TCP_ACK, &g_secret);
     const unsigned before = g_logged;
     TcpOutIo *const tcp = IDEMIP_TCP_OUT_IO(u.tcp_out);
@@ -464,7 +465,7 @@ void test_a_segment_has_room_for_the_label(void)
 void test_a_label_that_no_connection_can_have_is_refused(void)
 {
     const Ip4SecurityLabel top = {.authority = 0u, .level = TOP};
-    TcpPcb.label(NULL);
+    TcpPcb.label(EMBED_NULL);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, named(IDEMIP_TCP_PCBS, &g_secret));
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, named(0u, &g_secret));
 #if IDEMIP_ENABLE_IPV6
@@ -473,10 +474,10 @@ void test_a_label_that_no_connection_can_have_is_refused(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, named(tcb()->index, &g_secret));
 #endif
     // The interface does not send this one, so there is no connection.
-    const uint16_t pcb = opened(&top);
+    const embed_u16 pcb = opened(&top);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, connects(pcb));
     TEST_ASSERT_EQUAL_UINT(0u, g_logged);
-    uint8_t *const cleared = u.tcp_pcb;
+    embed_u8 *const cleared = u.tcp_pcb;
     EMBED_CALL(memor.set, MemoriaCfg, .dst = cleared, .val = 0, .bytes = IDEMIP_TCP_PCB_BORROW);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, named(pcb, &g_secret));
 }
@@ -485,20 +486,20 @@ void test_a_label_that_no_connection_can_have_is_refused(void)
 // An ICMP error about a segment of this host goes to the connection with the label of that segment.
 void test_an_error_goes_to_the_connection_of_its_label(void)
 {
-    const uint16_t pcb = opened(&g_secret);
+    const embed_u16 pcb = opened(&g_secret);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, connects(pcb));
-    uint8_t sent[64];
-    const uint8_t *const ip = g_log[g_logged - 1u].bytes + IDEMIP_ETH_HDR_LEN;
+    embed_u8 sent[64];
+    const embed_u8 *const ip = g_log[g_logged - 1u].bytes + IDEMIP_ETH_HDR_LEN;
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = sent, .src = ip, .bytes = 24u + 8u);
     for (unsigned i = 0u; i < 3u; i++)
     {
-        uint8_t frame[128] = {0u};
-        uint8_t *const msg = header(frame, IDEMIP_IP4_PROTO_ICMP, PEER_IP, STATIC, &g_none, 8u + 32u);
+        embed_u8 frame[128] = {0u};
+        embed_u8 *const msg = header(frame, IDEMIP_IP4_PROTO_ICMP, PEER_IP, STATIC, &g_none, 8u + 32u);
         EMBED_CALL(memor.cpy, MemoriaCfg, .dst = msg + 8u, .src = sent, .bytes = 32u);
         // The quote has another level, then one that is no level, and then the one of the connection.
         msg[8u + 22u] = (i == 0u) ? CONFIDENTIAL : (i == 1u) ? 1u : SECRET;
         idemip_ip4_recksum(msg + 8u);
-        idemip_icmp_build_error(msg, (uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE, (uint8_t)IDEMIP_ICMP_DU_HOST, 0u, 40u);
+        idemip_icmp_build_error(msg, (embed_u8)IDEMIP_ICMP_DEST_UNREACHABLE, (embed_u8)IDEMIP_ICMP_DU_HOST, 0u, 40u);
         take_frame(frame, IDEMIP_ETH_HDR_LEN + 20u + 40u);
         const IdemIpTcpIcmpVerdict verdict = IDEMIP_DISPATCH_IO(u.dispatch)->tcp_icmp;
         TEST_ASSERT_EQUAL((i == 2u) ? 1 : 0, verdict != IDEMIP_TCP_ICMP_NONE);
@@ -511,19 +512,19 @@ void test_an_error_goes_to_the_connection_of_its_label(void)
 // The label of a UDP datagram, and the room that it leaves for the data.
 void test_a_udp_datagram_has_the_label_of_its_sender(void)
 {
-    static uint8_t buf[600];
-    static const uint8_t key[64] = {9u};
-    uint8_t *udp_out = NULL;
-    uint8_t *udp_pcb = NULL;
-    static const uint8_t local_ip[4] = {192u, 0u, 2u, 10u};
-    static const uint8_t remote_ip[4] = {192u, 0u, 2u, 77u};
+    static embed_u8 buf[600];
+    static const embed_u8 key[64] = {9u};
+    embed_u8 *udp_out = EMBED_NULL;
+    embed_u8 *udp_pcb = EMBED_NULL;
+    static const embed_u8 local_ip[4] = {192u, 0u, 2u, 10u};
+    static const embed_u8 remote_ip[4] = {192u, 0u, 2u, 77u};
     idemip_test_borrow(&udp_out, IDEMIP_UDP_OUT_BORROW, idemip_owner_udp_out);
     idemip_test_borrow(&udp_pcb, IDEMIP_UDP_PCB_BORROW, idemip_owner_udp_pcb);
     UdpPcb.clear(udp_pcb);
     UdpPcbIo *const pcbs = IDEMIP_UDP_PCB_IO(udp_pcb);
     pcbs->open_args = (UdpPcbOpenArgs){.ip_version = 4u};
     UdpPcb.open(udp_pcb);
-    const uint16_t pcb = pcbs->index;
+    const embed_u16 pcb = pcbs->index;
     pcbs->bind_args = (UdpPcbAddrArgs){.ip = local_ip, .index = pcb, .port = PORT};
     UdpPcb.bind(udp_pcb);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, pcbs->status);
@@ -540,7 +541,7 @@ void test_a_udp_datagram_has_the_label_of_its_sender(void)
     io->now_ms = g_now;
     io->send_args = (UdpOutSendArgs){.buf = buf,
                                      .dst = remote_ip,
-                                     .cap = sizeof buf,
+                                     .cap = EMBED_SIZEOF(buf),
                                      .len = 568u,
                                      .pcb = pcb,
                                      .port = PEER_PORT,

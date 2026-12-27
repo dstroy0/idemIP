@@ -21,19 +21,19 @@ void tearDown(void)
     // Nothing to release: this suite holds no allocation, only file-scope storage.
 }
 
-static uint64_t g_hash_words[(IDEMIP_SHA256_STREAM_BYTES + 7u) / 8u];
-#define HASH ((uint8_t *)(void *)g_hash_words)
+static embed_u64 g_hash_words[(IDEMIP_SHA256_STREAM_BYTES + 7u) / 8u];
+#define HASH ((embed_u8 *)(void *)g_hash_words)
 
 // The working set, on eight octets so its words are aligned.
-static uint64_t g_words[(IDEMIP_ECDSA_P256_WORK_BYTES + 7u) / 8u];
-#define WORK ((uint8_t *)(void *)g_words)
+static embed_u64 g_words[(IDEMIP_ECDSA_P256_WORK_BYTES + 7u) / 8u];
+#define WORK ((embed_u8 *)(void *)g_words)
 
 #define ZEROS "0000000000000000000000000000000000000000000000000000000000000000"
 #define ORDER "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551"
 
 typedef struct
 {
-    size_t len;
+    embed_word len;
     const char *message;
     const char *secret;
     const char *key;
@@ -71,7 +71,7 @@ static const char *const BAD_KEYS[5] = {
     "040000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
     "0000000000000000", // zeros
 };
-static const uint8_t SWEEP[32] = {
+static const embed_u8 SWEEP[32] = {
     0xd2, 0x3e, 0x52, 0xd3, 0x3a, 0x8d, 0x75, 0x0c, 0x3f, 0xde, 0x8b, 0x77, 0x5a, 0xd6, 0x17, 0x39,
     0x06, 0x71, 0x22, 0xb8, 0xe5, 0xc4, 0x7e, 0xf4, 0x5d, 0x5c, 0x53, 0x06, 0xc1, 0xff, 0x78, 0x07,
 };
@@ -130,29 +130,29 @@ static const uint8_t SWEEP[32] = {
 // FIPS 186-5 sec 6.4.1 steps 1 to 3 have the inputs.
 void test_the_published_signatures(void)
 {
-    for (size_t at = 0u; at < sizeof ROWS / sizeof ROWS[0]; at++)
+    for (embed_word at = 0u; at < EMBED_SIZEOF(ROWS) / EMBED_SIZEOF(ROWS[0]); at++)
     {
-        const uint8_t *const message = (const uint8_t *)ROWS[at].message;
-        uint8_t secret[IDEMIP_ECDSA_P256_SECRET_LEN];
-        uint8_t key[IDEMIP_ECDSA_P256_PUBLIC_LEN];
-        uint8_t want[IDEMIP_ECDSA_P256_SIG_LEN];
-        uint8_t out[IDEMIP_ECDSA_P256_PUBLIC_LEN];
+        const embed_u8 *const message = (const embed_u8 *)ROWS[at].message;
+        embed_u8 secret[IDEMIP_ECDSA_P256_SECRET_LEN];
+        embed_u8 key[IDEMIP_ECDSA_P256_PUBLIC_LEN];
+        embed_u8 want[IDEMIP_ECDSA_P256_SIG_LEN];
+        embed_u8 out[IDEMIP_ECDSA_P256_PUBLIC_LEN];
         from_hex(secret, ROWS[at].secret);
         from_hex(key, ROWS[at].key);
         from_hex(want, ROWS[at].sig);
         TEST_ASSERT_TRUE(ecdsa_p256.public_key(WORK, secret, out));
-        TEST_ASSERT_EQUAL_HEX8_ARRAY(key, out, sizeof key);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(key, out, EMBED_SIZEOF(key));
         TEST_ASSERT_TRUE(ecdsa_p256.sign(WORK, secret, message, ROWS[at].len, out));
-        TEST_ASSERT_EQUAL_HEX8_ARRAY(want, out, sizeof want);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(want, out, EMBED_SIZEOF(want));
         TEST_ASSERT_TRUE(ecdsa_p256.verify(WORK, key, message, ROWS[at].len, want));
     }
 }
 
-static void fill(uint8_t *out, size_t len, size_t step, size_t start)
+static void fill(embed_u8 *out, embed_word len, embed_word step, embed_word start)
 {
-    for (size_t at = 0u; at < len; at++)
+    for (embed_word at = 0u; at < len; at++)
     {
-        out[at] = (uint8_t)((at * step) + start);
+        out[at] = (embed_u8)((at * step) + start);
     }
 }
 
@@ -168,39 +168,39 @@ static void fill(uint8_t *out, size_t len, size_t step, size_t start)
 // FIPS 186-5 sec 6.4.2 steps 1 to 3 have the inputs.
 void test_forty_keys_give_the_signatures_of_openssl(void)
 {
-    static uint64_t running[(IDEMIP_SHA256_STREAM_BYTES + 7u) / 8u];
-    uint8_t *const all = (uint8_t *)(void *)running;
+    static embed_u64 running[(IDEMIP_SHA256_STREAM_BYTES + 7u) / 8u];
+    embed_u8 *const all = (embed_u8 *)(void *)running;
     sha256.begin(all);
-    for (uint8_t row = 0u; row < 40u; row++)
+    for (embed_u8 row = 0u; row < 40u; row++)
     {
-        uint8_t message[200];
-        uint8_t key[IDEMIP_ECDSA_P256_PUBLIC_LEN];
-        uint8_t sig[IDEMIP_ECDSA_P256_SIG_LEN];
-        const size_t len = (size_t)row * 5u;
+        embed_u8 message[200];
+        embed_u8 key[IDEMIP_ECDSA_P256_PUBLIC_LEN];
+        embed_u8 sig[IDEMIP_ECDSA_P256_SIG_LEN];
+        const embed_word len = (embed_word)row * 5u;
         fill(message, len + 1u, 7u, row); // the second verification reads one octet more
         sha256.begin(HASH);
-        sha256.take(HASH, (const uint8_t *)"ecdsa", 5u);
+        sha256.take(HASH, (const embed_u8 *)"ecdsa", 5u);
         sha256.take(HASH, &row, 1u);
-        const uint8_t *const secret = sha256.finish(HASH);
+        const embed_u8 *const secret = sha256.finish(HASH);
         TEST_ASSERT_TRUE(ecdsa_p256.public_key(WORK, secret, key));
         TEST_ASSERT_TRUE(ecdsa_p256.sign(WORK, secret, message, len, sig));
         TEST_ASSERT_TRUE(ecdsa_p256.verify(WORK, key, message, len, sig));
         TEST_ASSERT_FALSE(ecdsa_p256.verify(WORK, key, message, len + 1u, sig));
-        sha256.take(all, key, sizeof key);
-        sha256.take(all, sig, sizeof sig);
+        sha256.take(all, key, EMBED_SIZEOF(key));
+        sha256.take(all, sig, EMBED_SIZEOF(sig));
         sig[row] ^= 0x10u;
         TEST_ASSERT_FALSE(ecdsa_p256.verify(WORK, key, message, len, sig));
     }
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(SWEEP, sha256.finish(all), sizeof SWEEP);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(SWEEP, sha256.finish(all), EMBED_SIZEOF(SWEEP));
 }
 
 static embed_bool verify(const char *key_hex, const char *sig_hex)
 {
-    uint8_t key[IDEMIP_ECDSA_P256_PUBLIC_LEN];
-    uint8_t sig[IDEMIP_ECDSA_P256_SIG_LEN];
+    embed_u8 key[IDEMIP_ECDSA_P256_PUBLIC_LEN];
+    embed_u8 sig[IDEMIP_ECDSA_P256_SIG_LEN];
     from_hex(key, key_hex);
     from_hex(sig, sig_hex);
-    return ecdsa_p256.verify(WORK, key, (const uint8_t *)"sample", 6u, sig);
+    return ecdsa_p256.verify(WORK, key, (const embed_u8 *)"sample", 6u, sig);
 }
 
 // FIPS 186-5 sec 6.4.2 step 1b. FIPS 186-5 sec 6.4.2 step 6b.
@@ -217,22 +217,22 @@ static embed_bool verify(const char *key_hex, const char *sig_hex)
 // FIPS 186-5 sec 6.4.2 steps 1 to 3 have the inputs.
 void test_a_signature_and_a_key_out_of_their_range_are_refused(void)
 {
-    uint8_t sig[IDEMIP_ECDSA_P256_SIG_LEN];
-    uint8_t key[IDEMIP_ECDSA_P256_PUBLIC_LEN];
+    embed_u8 sig[IDEMIP_ECDSA_P256_SIG_LEN];
+    embed_u8 key[IDEMIP_ECDSA_P256_PUBLIC_LEN];
     static const char *const edge[2] = {ZEROS, ORDER};
     from_hex(key, ROWS[0].key);
-    for (size_t half = 0u; half < 2u; half++)
+    for (embed_word half = 0u; half < 2u; half++)
     {
-        for (size_t row = 0u; row < 2u; row++)
+        for (embed_word row = 0u; row < 2u; row++)
         {
             from_hex(sig, ROWS[0].sig);
             from_hex(sig + (32u * half), edge[row]);
-            TEST_ASSERT_FALSE(ecdsa_p256.verify(WORK, key, (const uint8_t *)"sample", 6u, sig));
+            TEST_ASSERT_FALSE(ecdsa_p256.verify(WORK, key, (const embed_u8 *)"sample", 6u, sig));
         }
     }
     TEST_ASSERT_TRUE(verify(ROWS[0].key, ROWS[0].sig));
     TEST_ASSERT_FALSE(verify(ROWS[0].key, IDENTITY));
-    for (size_t row = 0u; row < sizeof BAD_KEYS / sizeof BAD_KEYS[0]; row++)
+    for (embed_word row = 0u; row < EMBED_SIZEOF(BAD_KEYS) / EMBED_SIZEOF(BAD_KEYS[0]); row++)
     {
         TEST_ASSERT_FALSE(verify(BAD_KEYS[row], ROWS[0].sig));
     }
@@ -241,10 +241,10 @@ void test_a_signature_and_a_key_out_of_their_range_are_refused(void)
 // FIPS 186-5 sec 6.4.1 has a private key in the interval from 1 to n - 1.
 void test_a_private_key_out_of_its_range_is_refused(void)
 {
-    uint8_t secret[IDEMIP_ECDSA_P256_SECRET_LEN];
-    uint8_t out[IDEMIP_ECDSA_P256_PUBLIC_LEN];
+    embed_u8 secret[IDEMIP_ECDSA_P256_SECRET_LEN];
+    embed_u8 out[IDEMIP_ECDSA_P256_PUBLIC_LEN];
     static const char *const edge[2] = {ZEROS, ORDER};
-    for (size_t row = 0u; row < 2u; row++)
+    for (embed_word row = 0u; row < 2u; row++)
     {
         from_hex(secret, edge[row]);
         TEST_ASSERT_FALSE(ecdsa_p256.public_key(WORK, secret, out));
@@ -272,17 +272,17 @@ void test_a_private_key_out_of_its_range_is_refused(void)
 // FIPS 186-5 sec 6.4.1 steps 1 to 3 have the inputs.
 void test_a_call_with_a_good_secret(void)
 {
-    uint8_t secret[IDEMIP_ECDSA_P256_SECRET_LEN];
-    uint8_t out[IDEMIP_ECDSA_P256_PUBLIC_LEN];
+    embed_u8 secret[IDEMIP_ECDSA_P256_SECRET_LEN];
+    embed_u8 out[IDEMIP_ECDSA_P256_PUBLIC_LEN];
     from_hex(secret, ROWS[0].secret);
     TEST_ASSERT_TRUE(ecdsa_p256.sign(WORK, secret, secret, 1u, out));
     TEST_ASSERT_TRUE(ecdsa_p256.public_key(WORK, secret, out));
 }
 
 // The source of random octets. It has none where g_dry is true.
-static uint8_t g_random[32];
+static embed_u8 g_random[32];
 static embed_bool g_dry;
-static embed_bool draw(uint8_t *out, size_t len)
+static embed_bool draw(embed_u8 *out, embed_word len)
 {
     EMBED_CALL(proxim.read, ProximusCfg, .dst = out, .at = g_random, .size = len);
     return (embed_bool)!g_dry;
@@ -316,30 +316,30 @@ void test_a_new_key_comes_from_the_random_octets(void)
         "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551",
         "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
     };
-    uint8_t want[65];
-    uint8_t secret[32];
-    uint8_t key[65];
+    embed_u8 want[65];
+    embed_u8 secret[32];
+    embed_u8 key[65];
     g_dry = EMBED_FALSE;
-    for (size_t at = 0u; at < 3u; at++)
+    for (embed_word at = 0u; at < 3u; at++)
     {
         from_hex(g_random, good[at][0]);
         TEST_ASSERT_TRUE(ecdsa_p256.generate(WORK, draw, secret, key));
         from_hex(want, good[at][1]);
-        TEST_ASSERT_EQUAL_HEX8_ARRAY(want, secret, sizeof secret);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(want, secret, EMBED_SIZEOF(secret));
         TEST_ASSERT_TRUE(ecdsa_p256.public_key(WORK, secret, want));
-        TEST_ASSERT_EQUAL_HEX8_ARRAY(want, key, sizeof key);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(want, key, EMBED_SIZEOF(key));
     }
-    for (size_t at = 0u; at < 3u; at++)
+    for (embed_word at = 0u; at < 3u; at++)
     {
         from_hex(g_random, bad[at]);
         TEST_ASSERT_FALSE(ecdsa_p256.generate(WORK, draw, secret, key));
-        TEST_ASSERT_EACH_EQUAL_HEX8(0u, secret, sizeof secret);
-        TEST_ASSERT_EACH_EQUAL_HEX8(0u, key, sizeof key);
+        TEST_ASSERT_EACH_EQUAL_HEX8(0u, secret, EMBED_SIZEOF(secret));
+        TEST_ASSERT_EACH_EQUAL_HEX8(0u, key, EMBED_SIZEOF(key));
     }
     from_hex(g_random, good[1][0]);
     key[0] = 1u;
     g_dry = EMBED_TRUE;
     TEST_ASSERT_FALSE(ecdsa_p256.generate(WORK, draw, secret, key));
-    TEST_ASSERT_EACH_EQUAL_HEX8(0u, secret, sizeof secret);
-    TEST_ASSERT_EACH_EQUAL_HEX8(0u, key, sizeof key);
+    TEST_ASSERT_EACH_EQUAL_HEX8(0u, secret, EMBED_SIZEOF(secret));
+    TEST_ASSERT_EACH_EQUAL_HEX8(0u, key, EMBED_SIZEOF(key));
 }

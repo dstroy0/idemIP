@@ -32,21 +32,21 @@
 // --- the borrow, the caller's ------------------------------------------------
 
 #define CANARY 0x5Au
-#define WORK_A_BYTES ((size_t)(IDEMIP_IP4_FRAG_BORROW + 16))
-static uint8_t *work_a;
-#define WORK_B_BYTES ((size_t)(IDEMIP_IP4_FRAG_BORROW + 16))
-static uint8_t *work_b;
+#define WORK_A_BYTES ((embed_word)(IDEMIP_IP4_FRAG_BORROW + 16))
+static embed_u8 *work_a;
+#define WORK_B_BYTES ((embed_word)(IDEMIP_IP4_FRAG_BORROW + 16))
+static embed_u8 *work_b;
 
-static void arm(uint8_t *w, size_t cap)
+static void arm(embed_u8 *w, embed_word cap)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w, .val = 0, .bytes = cap);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w + IDEMIP_IP4_FRAG_BORROW, .val = CANARY,
-               .bytes = cap - IDEMIP_IP4_FRAG_BORROW);
+               .bytes = (embed_word)(cap - IDEMIP_IP4_FRAG_BORROW));
 }
 
-static void check_canary(const uint8_t *w, size_t cap)
+static void check_canary(const embed_u8 *w, embed_word cap)
 {
-    for (size_t i = IDEMIP_IP4_FRAG_BORROW; i < cap; i++)
+    for (embed_word i = IDEMIP_IP4_FRAG_BORROW; i < cap; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, w[i], "a write landed past IDEMIP_IP4_FRAG_BORROW");
     }
@@ -58,19 +58,19 @@ static void check_canary(const uint8_t *w, size_t cap)
 #define OUT_MAX 2048u
 #define FRAGS_MAX 64
 
-static uint8_t g_dgram[DGRAM_MAX];
-static uint16_t g_dgram_len;
-static uint16_t g_dgram_hdr;
-static uint16_t g_dgram_data;
+static embed_u8 g_dgram[DGRAM_MAX];
+static embed_u16 g_dgram_len;
+static embed_u16 g_dgram_hdr;
+static embed_u16 g_dgram_data;
 
-static uint8_t g_out[OUT_MAX];
-static uint8_t g_frag[FRAGS_MAX][OUT_MAX];
-static uint16_t g_frag_len[FRAGS_MAX];
+static embed_u8 g_out[OUT_MAX];
+static embed_u8 g_frag[FRAGS_MAX][OUT_MAX];
+static embed_u16 g_frag_len[FRAGS_MAX];
 static int g_frags;
 
 // The options a copied-flag test uses. Loose Source and Record Route is type 131, the copied flag
 // set; Record Route is type 7, clear; Stream Identifier is type 136, set (RFC 791 sec 3.1).
-static const uint8_t g_opts[16] = {
+static const embed_u8 g_opts[16] = {
     131u, 7u, 4u, 10u, 0u, 0u, 1u, // LSRR, 7 octets, one route address
     7u,   7u, 4u, 0u,  0u, 0u, 0u, // Record Route, 7 octets, empty route area
     0u,   0u                       // two End of Option List octets, padding to 16
@@ -78,14 +78,14 @@ static const uint8_t g_opts[16] = {
 
 // A datagram with @p data_len octets of data behind @p opt_len octets of options, flags and fragment
 // offset as given. The data is a ramp, so a round trip is checked octet by octet.
-static uint16_t make_dgram(uint16_t data_len, const uint8_t *opts, size_t opt_len, uint16_t flags_frag)
+static embed_u16 make_dgram(embed_u16 data_len, const embed_u8 *opts, embed_word opt_len, embed_u16 flags_frag)
 {
-    const uint8_t ihl = (uint8_t)(IDEMIP_IP4_IHL_MIN + opt_len / 4u);
-    const uint16_t hdr = (uint16_t)(ihl * 4u);
+    const embed_u8 ihl = (embed_u8)(IDEMIP_IP4_IHL_MIN + opt_len / 4u);
+    const embed_u16 hdr = (embed_u16)(ihl * 4u);
     IdemIpIp4Fields f;
     f = (IdemIpIp4Fields){0};
     f.tos = 0x10u;
-    f.total_len = (uint16_t)(hdr + data_len);
+    f.total_len = (embed_u16)(hdr + data_len);
     f.id = 0xBEEFu;
     f.flags_frag = flags_frag;
     f.ttl = 64u;
@@ -99,17 +99,17 @@ static uint16_t make_dgram(uint16_t data_len, const uint8_t *opts, size_t opt_le
     }
     idemip_ip4_set_ver_ihl(g_dgram, ihl);
     idemip_ip4_recksum(g_dgram);
-    for (uint16_t i = 0; i < data_len; i++)
+    for (embed_u16 i = 0; i < data_len; i++)
     {
-        g_dgram[hdr + i] = (uint8_t)(i & 0xFFu);
+        g_dgram[hdr + i] = (embed_u8)(i & 0xFFu);
     }
     g_dgram_hdr = hdr;
     g_dgram_data = data_len;
-    g_dgram_len = (uint16_t)(hdr + data_len);
+    g_dgram_len = (embed_u16)(hdr + data_len);
     return g_dgram_len;
 }
 
-static void begin_ok(uint8_t *w, uint16_t mtu)
+static void begin_ok(embed_u8 *w, embed_u16 mtu)
 {
     IDEMIP_IP4_FRAG_IO(w)->begin_args.dgram = g_dgram;
     IDEMIP_IP4_FRAG_IO(w)->begin_args.len = g_dgram_len;
@@ -120,13 +120,13 @@ static void begin_ok(uint8_t *w, uint16_t mtu)
 }
 
 // Take every fragment the open split has, into g_frag.
-static void drain(uint8_t *w)
+static void drain(embed_u8 *w)
 {
     g_frags = 0;
     for (;;)
     {
         IDEMIP_IP4_FRAG_IO(w)->next_args.out = g_out;
-        IDEMIP_IP4_FRAG_IO(w)->next_args.cap = sizeof g_out;
+        IDEMIP_IP4_FRAG_IO(w)->next_args.cap = EMBED_SIZEOF(g_out);
         Ip4Frag.next(w);
         if (IDEMIP_IP4_FRAG_IO(w)->status != IDEMIP_OK)
         {
@@ -146,8 +146,8 @@ void setUp(void)
     idemip_test_borrow(&work_b, WORK_B_BYTES, idemip_owner_ip4_frag);
     arm(work_a, WORK_A_BYTES);
     arm(work_b, WORK_B_BYTES);
-    mmgr_buf_zero(g_dgram, sizeof g_dgram);
-    mmgr_buf_zero(g_out, sizeof g_out);
+    mmgr_buf_zero(g_dgram, EMBED_SIZEOF(g_dgram));
+    mmgr_buf_zero(g_out, EMBED_SIZEOF(g_out));
     g_frags = 0;
     g_dgram_len = 0;
     g_dgram_hdr = 0;
@@ -166,9 +166,9 @@ void tearDown(void)
 
 void test_every_entry_survives_a_null_borrow(void)
 {
-    Ip4Frag.clear(NULL);
-    Ip4Frag.begin(NULL);
-    Ip4Frag.next(NULL);
+    Ip4Frag.clear(EMBED_NULL);
+    Ip4Frag.begin(EMBED_NULL);
+    Ip4Frag.next(EMBED_NULL);
     TEST_PASS();
 }
 
@@ -195,7 +195,7 @@ void test_clear_reports_ok(void)
 // The borrow IS the split, and the operand block is in it, so two splits share no byte at all.
 void test_two_borrows_share_no_byte(void)
 {
-    make_dgram(400u, NULL, 0u, 0u);
+    make_dgram(400u, EMBED_NULL, 0u, 0u);
     IDEMIP_IP4_FRAG_IO(work_a)->begin_args.mtu = 576u;
     IDEMIP_IP4_FRAG_IO(work_b)->begin_args.mtu = 68u;
     TEST_ASSERT_EQUAL_UINT16(576u, IDEMIP_IP4_FRAG_IO(work_a)->begin_args.mtu);
@@ -211,23 +211,23 @@ void test_two_borrows_share_no_byte(void)
 // what this one reports.
 void test_a_call_is_a_function_of_its_borrow_alone(void)
 {
-    make_dgram(200u, NULL, 0u, 0u);
+    make_dgram(200u, EMBED_NULL, 0u, 0u);
     begin_ok(work_a, 68u);
     begin_ok(work_b, 68u);
 
     IDEMIP_IP4_FRAG_IO(work_a)->next_args.out = g_out;
-    IDEMIP_IP4_FRAG_IO(work_a)->next_args.cap = sizeof g_out;
+    IDEMIP_IP4_FRAG_IO(work_a)->next_args.cap = EMBED_SIZEOF(g_out);
     Ip4Frag.next(work_a);
-    const uint16_t first_units = IDEMIP_IP4_FRAG_IO(work_a)->units;
-    const uint16_t first_len = IDEMIP_IP4_FRAG_IO(work_a)->len;
+    const embed_u16 first_units = IDEMIP_IP4_FRAG_IO(work_a)->units;
+    const embed_u16 first_len = IDEMIP_IP4_FRAG_IO(work_a)->len;
 
     IDEMIP_IP4_FRAG_IO(work_b)->next_args.out = g_out;
-    IDEMIP_IP4_FRAG_IO(work_b)->next_args.cap = sizeof g_out;
+    IDEMIP_IP4_FRAG_IO(work_b)->next_args.cap = EMBED_SIZEOF(g_out);
     Ip4Frag.next(work_b);
     Ip4Frag.next(work_b);
 
     IDEMIP_IP4_FRAG_IO(work_a)->next_args.out = g_out;
-    IDEMIP_IP4_FRAG_IO(work_a)->next_args.cap = sizeof g_out;
+    IDEMIP_IP4_FRAG_IO(work_a)->next_args.cap = EMBED_SIZEOF(g_out);
     Ip4Frag.next(work_a);
     // a's second fragment follows a's first, not b's
     TEST_ASSERT_EQUAL_UINT16(0u, first_units);
@@ -238,11 +238,11 @@ void test_a_call_is_a_function_of_its_borrow_alone(void)
 
 void test_clear_drops_an_open_split(void)
 {
-    make_dgram(200u, NULL, 0u, 0u);
+    make_dgram(200u, EMBED_NULL, 0u, 0u);
     begin_ok(work_a, 68u);
     Ip4Frag.clear(work_a);
     IDEMIP_IP4_FRAG_IO(work_a)->next_args.out = g_out;
-    IDEMIP_IP4_FRAG_IO(work_a)->next_args.cap = sizeof g_out;
+    IDEMIP_IP4_FRAG_IO(work_a)->next_args.cap = EMBED_SIZEOF(g_out);
     Ip4Frag.next(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IP4_FRAG_IO(work_a)->status);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_FRAG_ERR_STATE, IDEMIP_IP4_FRAG_IO(work_a)->err);
@@ -253,7 +253,7 @@ void test_clear_drops_an_open_split(void)
 // "IF TL =< MTU THEN Submit this datagram to the next step in datagram processing".
 void test_a_datagram_at_or_under_the_mtu_is_written_unchanged(void)
 {
-    const uint16_t len = make_dgram(100u, NULL, 0u, 0u);
+    const embed_u16 len = make_dgram(100u, EMBED_NULL, 0u, 0u);
     begin_ok(work_a, 576u);
     TEST_ASSERT_FALSE(IDEMIP_IP4_FRAG_IO(work_a)->split);
     drain(work_a);
@@ -266,13 +266,13 @@ void test_a_datagram_at_or_under_the_mtu_is_written_unchanged(void)
 // it is not.
 void test_the_mtu_boundary_is_where_the_cut_starts(void)
 {
-    TEST_ASSERT_EQUAL_UINT16(68u, make_dgram(48u, NULL, 0u, 0u));
+    TEST_ASSERT_EQUAL_UINT16(68u, make_dgram(48u, EMBED_NULL, 0u, 0u));
     begin_ok(work_a, 68u);
     TEST_ASSERT_FALSE(IDEMIP_IP4_FRAG_IO(work_a)->split);
     drain(work_a);
     TEST_ASSERT_EQUAL_INT(1, g_frags);
 
-    TEST_ASSERT_EQUAL_UINT16(69u, make_dgram(49u, NULL, 0u, 0u));
+    TEST_ASSERT_EQUAL_UINT16(69u, make_dgram(49u, EMBED_NULL, 0u, 0u));
     begin_ok(work_a, 68u);
     TEST_ASSERT_TRUE(IDEMIP_IP4_FRAG_IO(work_a)->split);
     drain(work_a);
@@ -286,7 +286,7 @@ void test_the_mtu_boundary_is_where_the_cut_starts(void)
 // RFC 791: "ELSE IF DF = 1 THEN discard the datagram". RFC 1191 sec 4 is what the caller answers with.
 void test_df_on_an_oversized_datagram_is_refused(void)
 {
-    make_dgram(200u, NULL, 0u, IDEMIP_IP4_FLAG_DF);
+    make_dgram(200u, EMBED_NULL, 0u, IDEMIP_IP4_FLAG_DF);
     IDEMIP_IP4_FRAG_IO(work_a)->begin_args.dgram = g_dgram;
     IDEMIP_IP4_FRAG_IO(work_a)->begin_args.len = g_dgram_len;
     IDEMIP_IP4_FRAG_IO(work_a)->begin_args.mtu = 68u;
@@ -296,7 +296,7 @@ void test_df_on_an_oversized_datagram_is_refused(void)
 
     // and the refusal opened nothing, so next has no split to walk
     IDEMIP_IP4_FRAG_IO(work_a)->next_args.out = g_out;
-    IDEMIP_IP4_FRAG_IO(work_a)->next_args.cap = sizeof g_out;
+    IDEMIP_IP4_FRAG_IO(work_a)->next_args.cap = EMBED_SIZEOF(g_out);
     Ip4Frag.next(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_FRAG_ERR_STATE, IDEMIP_IP4_FRAG_IO(work_a)->err);
 }
@@ -304,7 +304,7 @@ void test_df_on_an_oversized_datagram_is_refused(void)
 // The MTU test comes first in the procedure, so DF on a datagram that fits changes nothing.
 void test_df_on_a_datagram_that_fits_is_carried_through(void)
 {
-    const uint16_t len = make_dgram(100u, NULL, 0u, IDEMIP_IP4_FLAG_DF);
+    const embed_u16 len = make_dgram(100u, EMBED_NULL, 0u, IDEMIP_IP4_FLAG_DF);
     begin_ok(work_a, 576u);
     drain(work_a);
     TEST_ASSERT_EQUAL_INT(1, g_frags);
@@ -316,10 +316,10 @@ void test_df_on_a_datagram_that_fits_is_carried_through(void)
 // fragmentation", so an MTU under that floor cannot be split to.
 void test_an_mtu_below_the_68_octet_floor_is_refused(void)
 {
-    make_dgram(200u, NULL, 0u, 0u);
+    make_dgram(200u, EMBED_NULL, 0u, 0u);
     IDEMIP_IP4_FRAG_IO(work_a)->begin_args.dgram = g_dgram;
     IDEMIP_IP4_FRAG_IO(work_a)->begin_args.len = g_dgram_len;
-    IDEMIP_IP4_FRAG_IO(work_a)->begin_args.mtu = (uint16_t)(IDEMIP_IP4_MIN_FORWARD_MTU - 1u);
+    IDEMIP_IP4_FRAG_IO(work_a)->begin_args.mtu = (embed_u16)(IDEMIP_IP4_MIN_FORWARD_MTU - 1u);
     Ip4Frag.begin(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IP4_FRAG_IO(work_a)->status);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_FRAG_ERR_MTU, IDEMIP_IP4_FRAG_IO(work_a)->err);
@@ -327,8 +327,8 @@ void test_an_mtu_below_the_68_octet_floor_is_refused(void)
 
 void test_a_malformed_datagram_is_refused(void)
 {
-    make_dgram(200u, NULL, 0u, 0u);
-    g_dgram[IDEMIP_IP4_OFF_CKSUM] = (uint8_t)(g_dgram[IDEMIP_IP4_OFF_CKSUM] ^ 0xFFu);
+    make_dgram(200u, EMBED_NULL, 0u, 0u);
+    g_dgram[IDEMIP_IP4_OFF_CKSUM] = (embed_u8)(g_dgram[IDEMIP_IP4_OFF_CKSUM] ^ 0xFFu);
     IDEMIP_IP4_FRAG_IO(work_a)->begin_args.dgram = g_dgram;
     IDEMIP_IP4_FRAG_IO(work_a)->begin_args.len = g_dgram_len;
     IDEMIP_IP4_FRAG_IO(work_a)->begin_args.mtu = 68u;
@@ -336,7 +336,7 @@ void test_a_malformed_datagram_is_refused(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_FRAG_ERR_HEADER, IDEMIP_IP4_FRAG_IO(work_a)->err);
 
     // a null datagram, and a span shorter than the header, are the same refusal
-    IDEMIP_IP4_FRAG_IO(work_a)->begin_args.dgram = NULL;
+    IDEMIP_IP4_FRAG_IO(work_a)->begin_args.dgram = EMBED_NULL;
     Ip4Frag.begin(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_FRAG_ERR_HEADER, IDEMIP_IP4_FRAG_IO(work_a)->err);
     IDEMIP_IP4_FRAG_IO(work_a)->begin_args.dgram = g_dgram;
@@ -349,9 +349,9 @@ void test_a_malformed_datagram_is_refused(void)
 // longer than Total Length is still the same datagram.
 void test_a_span_longer_than_total_length_is_accepted(void)
 {
-    const uint16_t len = make_dgram(100u, NULL, 0u, 0u);
+    const embed_u16 len = make_dgram(100u, EMBED_NULL, 0u, 0u);
     IDEMIP_IP4_FRAG_IO(work_a)->begin_args.dgram = g_dgram;
-    IDEMIP_IP4_FRAG_IO(work_a)->begin_args.len = (size_t)len + 46u;
+    IDEMIP_IP4_FRAG_IO(work_a)->begin_args.len = (embed_word)len + 46u;
     IDEMIP_IP4_FRAG_IO(work_a)->begin_args.mtu = 576u;
     Ip4Frag.begin(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_FRAG_IO(work_a)->status);
@@ -366,7 +366,7 @@ void test_a_span_longer_than_total_length_is_accepted(void)
 // TL <- (IHL*4)+(NFB*8)".
 void test_the_first_fragment_is_nfb_times_eight_octets_with_mf_set(void)
 {
-    make_dgram(200u, NULL, 0u, 0u);
+    make_dgram(200u, EMBED_NULL, 0u, 0u);
     begin_ok(work_a, 100u);
     drain(work_a);
     // NFB = (100 - 20) / 8 = 10, so 80 data octets and a Total Length of 100
@@ -384,14 +384,14 @@ void test_the_first_fragment_is_nfb_times_eight_octets_with_mf_set(void)
 // RFC 791 sec 2.3: "(the second portion might not be an integral multiple of 8 octets, but the first must be)"
 void test_every_fragment_but_the_last_carries_a_multiple_of_eight(void)
 {
-    make_dgram(1000u, NULL, 0u, 0u);
+    make_dgram(1000u, EMBED_NULL, 0u, 0u);
     begin_ok(work_a, 301u);
     drain(work_a);
     TEST_ASSERT_EQUAL_UINT16(280u, idemip_ip4_payload_len(g_frag[0]));
     TEST_ASSERT_GREATER_THAN_INT(2, g_frags);
     for (int i = 0; i < g_frags - 1; i++)
     {
-        const uint16_t data = idemip_ip4_payload_len(g_frag[i]);
+        const embed_u16 data = idemip_ip4_payload_len(g_frag[i]);
         TEST_ASSERT_EQUAL_UINT16_MESSAGE(0u, data % IDEMIP_IP4_FRAG_UNIT,
                                          "a fragment before the last is not a multiple of 8 octets");
         TEST_ASSERT_TRUE_MESSAGE(idemip_ip4_mf(g_frag[i]), "a fragment before the last cleared More Fragments");
@@ -409,15 +409,15 @@ void test_every_fragment_but_the_last_carries_a_multiple_of_eight(void)
 // RFC 1812 sec 4.2.2.7: "Routers SHOULD generate the least possible number of IP fragments."
 void test_every_fragment_but_the_last_fills_the_mtu(void)
 {
-    make_dgram(1000u, g_opts, sizeof g_opts, 0u);
+    make_dgram(1000u, g_opts, EMBED_SIZEOF(g_opts), 0u);
     begin_ok(work_a, 300u);
     drain(work_a);
     TEST_ASSERT_GREATER_THAN_INT(2, g_frags);
     for (int i = 0; i < g_frags - 1; i++)
     {
-        const uint16_t total = idemip_ip4_total_len(g_frag[i]);
+        const embed_u16 total = idemip_ip4_total_len(g_frag[i]);
         TEST_ASSERT_LESS_OR_EQUAL_UINT16(300u, total);
-        TEST_ASSERT_GREATER_THAN_UINT16_MESSAGE((uint16_t)(300u - IDEMIP_IP4_FRAG_UNIT), total,
+        TEST_ASSERT_GREATER_THAN_UINT16_MESSAGE((embed_u16)(300u - IDEMIP_IP4_FRAG_UNIT), total,
                                                 "a fragment before the last left room for another 8-octet unit");
     }
 }
@@ -427,10 +427,10 @@ void test_every_fragment_but_the_last_fills_the_mtu(void)
 // RFC 1812 sec 4.2.2.7: "When a router fragments an IP datagram, it SHOULD send the fragments in order."
 void test_offsets_are_contiguous_in_units_of_eight(void)
 {
-    make_dgram(1000u, NULL, 0u, 0u);
+    make_dgram(1000u, EMBED_NULL, 0u, 0u);
     begin_ok(work_a, 301u);
     drain(work_a);
-    uint32_t expect = 0u;
+    embed_u32 expect = 0u;
     for (int i = 0; i < g_frags; i++)
     {
         TEST_ASSERT_EQUAL_UINT32(expect, idemip_ip4_frag_offset_bytes(g_frag[i]));
@@ -442,7 +442,7 @@ void test_offsets_are_contiguous_in_units_of_eight(void)
 // Every fragment is a datagram in its own right, so every one of them verifies.
 void test_every_fragment_verifies_and_fits_the_mtu(void)
 {
-    make_dgram(1000u, g_opts, sizeof g_opts, 0u);
+    make_dgram(1000u, g_opts, EMBED_SIZEOF(g_opts), 0u);
     begin_ok(work_a, 300u);
     drain(work_a);
     for (int i = 0; i < g_frags; i++)
@@ -456,15 +456,15 @@ void test_every_fragment_verifies_and_fits_the_mtu(void)
 // The fragments carry the original data, in order and entire.
 void test_the_fragments_carry_the_whole_datagram(void)
 {
-    make_dgram(1000u, g_opts, sizeof g_opts, 0u);
+    make_dgram(1000u, g_opts, EMBED_SIZEOF(g_opts), 0u);
     begin_ok(work_a, 300u);
     drain(work_a);
-    uint8_t rebuilt[DGRAM_MAX];
-    mmgr_buf_zero(rebuilt, sizeof rebuilt);
+    embed_u8 rebuilt[DGRAM_MAX];
+    mmgr_buf_zero(rebuilt, EMBED_SIZEOF(rebuilt));
     for (int i = 0; i < g_frags; i++)
     {
-        const size_t hdr = idemip_ip4_hdr_len(g_frag[i]);
-        const uint32_t off = idemip_ip4_frag_offset_bytes(g_frag[i]);
+        const embed_word hdr = idemip_ip4_hdr_len(g_frag[i]);
+        const embed_u32 off = idemip_ip4_frag_offset_bytes(g_frag[i]);
         EMBED_CALL(proxim.read, ProximusCfg, .dst = rebuilt + off, .at = g_frag[i] + hdr,
                    .size = idemip_ip4_payload_len(g_frag[i]));
     }
@@ -474,7 +474,7 @@ void test_the_fragments_carry_the_whole_datagram(void)
 // The fixed fields the fragmentation does not touch stay as they were.
 void test_the_untouched_header_fields_are_carried(void)
 {
-    make_dgram(500u, NULL, 0u, 0u);
+    make_dgram(500u, EMBED_NULL, 0u, 0u);
     begin_ok(work_a, 200u);
     drain(work_a);
     for (int i = 0; i < g_frags; i++)
@@ -494,7 +494,7 @@ void test_the_untouched_header_fields_are_carried(void)
 // each fragment." The one in the Flags field is not for this host to clear.
 void test_each_fragment_has_the_reserved_bit_of_the_datagram(void)
 {
-    make_dgram(500u, NULL, 0u, IDEMIP_IP4_FLAG_RESERVED);
+    make_dgram(500u, EMBED_NULL, 0u, IDEMIP_IP4_FLAG_RESERVED);
     begin_ok(work_a, 200u);
     drain(work_a);
     TEST_ASSERT_GREATER_THAN_INT(2, g_frags);
@@ -510,13 +510,13 @@ void test_each_fragment_has_the_reserved_bit_of_the_datagram(void)
 // A datagram that is itself a fragment keeps where it sat: "FO <- OFO + NFB; MF <- OMF".
 void test_a_fragment_of_a_fragment_carries_ofo_and_omf(void)
 {
-    const uint16_t ofo = 100u;
-    make_dgram(400u, NULL, 0u, (uint16_t)(IDEMIP_IP4_FLAG_MF | ofo));
+    const embed_u16 ofo = 100u;
+    make_dgram(400u, EMBED_NULL, 0u, (embed_u16)(IDEMIP_IP4_FLAG_MF | ofo));
     begin_ok(work_a, 200u);
     drain(work_a);
     TEST_ASSERT_GREATER_THAN_INT(1, g_frags);
     TEST_ASSERT_EQUAL_UINT16(ofo, idemip_ip4_frag_units(g_frag[0]));
-    uint32_t expect = (uint32_t)ofo * IDEMIP_IP4_FRAG_UNIT;
+    embed_u32 expect = (embed_u32)ofo * IDEMIP_IP4_FRAG_UNIT;
     for (int i = 0; i < g_frags; i++)
     {
         TEST_ASSERT_EQUAL_UINT32(expect, idemip_ip4_frag_offset_bytes(g_frag[i]));
@@ -532,7 +532,7 @@ void test_a_fragment_of_a_fragment_carries_ofo_and_omf(void)
 // set whose successor's offset the 13-bit field cannot name.
 void test_an_unaligned_fragment_input_is_refused(void)
 {
-    make_dgram(1485u, NULL, 0u, (uint16_t)IDEMIP_IP4_FLAG_MF);
+    make_dgram(1485u, EMBED_NULL, 0u, (embed_u16)IDEMIP_IP4_FLAG_MF);
     IDEMIP_IP4_FRAG_IO(work_a)->begin_args.dgram = g_dgram;
     IDEMIP_IP4_FRAG_IO(work_a)->begin_args.len = g_dgram_len;
     IDEMIP_IP4_FRAG_IO(work_a)->begin_args.mtu = 1500u;
@@ -541,7 +541,7 @@ void test_an_unaligned_fragment_input_is_refused(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_FRAG_ERR_HEADER, IDEMIP_IP4_FRAG_IO(work_a)->err);
 
     // The same length with MF clear is a whole datagram and is taken.
-    make_dgram(1485u, NULL, 0u, 0u);
+    make_dgram(1485u, EMBED_NULL, 0u, 0u);
     begin_ok(work_a, 1500u);
 }
 
@@ -549,14 +549,14 @@ void test_an_unaligned_fragment_input_is_refused(void)
 // an input that itself carries MF so the tail inherits it.
 void test_no_emitted_fragment_carries_mf_off_the_boundary(void)
 {
-    make_dgram(400u, NULL, 0u, (uint16_t)(IDEMIP_IP4_FLAG_MF | 100u));
+    make_dgram(400u, EMBED_NULL, 0u, (embed_u16)(IDEMIP_IP4_FLAG_MF | 100u));
     begin_ok(work_a, 200u);
     drain(work_a);
     for (int i = 0; i < g_frags; i++)
     {
         if (idemip_ip4_mf(g_frag[i]))
         {
-            TEST_ASSERT_EQUAL_UINT16_MESSAGE(0u, (uint16_t)(idemip_ip4_payload_len(g_frag[i]) % IDEMIP_IP4_FRAG_UNIT),
+            TEST_ASSERT_EQUAL_UINT16_MESSAGE(0u, (embed_u16)(idemip_ip4_payload_len(g_frag[i]) % IDEMIP_IP4_FRAG_UNIT),
                                              "a fragment carries MF with a length off the 8-octet boundary");
         }
     }
@@ -566,7 +566,7 @@ void test_no_emitted_fragment_carries_mf_off_the_boundary(void)
 // Offset past its 13 bits is refused rather than wrapped.
 void test_a_split_past_the_thirteen_bit_offset_is_refused(void)
 {
-    make_dgram(2000u, NULL, 0u, (uint16_t)(IDEMIP_IP4_FLAG_MF | 8000u));
+    make_dgram(2000u, EMBED_NULL, 0u, (embed_u16)(IDEMIP_IP4_FLAG_MF | 8000u));
     IDEMIP_IP4_FRAG_IO(work_a)->begin_args.dgram = g_dgram;
     IDEMIP_IP4_FRAG_IO(work_a)->begin_args.len = g_dgram_len;
     IDEMIP_IP4_FRAG_IO(work_a)->begin_args.mtu = 576u;
@@ -578,9 +578,9 @@ void test_a_split_past_the_thirteen_bit_offset_is_refused(void)
 // The 68-octet floor against the 60-octet maximal header leaves exactly one 8-octet unit.
 void test_the_widest_header_at_the_floor_still_advances(void)
 {
-    uint8_t wide[40];
-    fill_bytes(wide, IDEMIP_IP4_FRAG_OPT_EOL, sizeof wide);
-    make_dgram(64u, wide, sizeof wide, 0u);
+    embed_u8 wide[40];
+    fill_bytes(wide, IDEMIP_IP4_FRAG_OPT_EOL, EMBED_SIZEOF(wide));
+    make_dgram(64u, wide, EMBED_SIZEOF(wide), 0u);
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_IP4_HDR_MAX, g_dgram_hdr);
     begin_ok(work_a, IDEMIP_IP4_MIN_FORWARD_MTU);
     drain(work_a);
@@ -594,11 +594,11 @@ void test_the_widest_header_at_the_floor_still_advances(void)
 // "(1) Copy the original internet header": the first fragment keeps every option it had.
 void test_the_first_fragment_keeps_the_whole_option_area(void)
 {
-    make_dgram(400u, g_opts, sizeof g_opts, 0u);
+    make_dgram(400u, g_opts, EMBED_SIZEOF(g_opts), 0u);
     begin_ok(work_a, 200u);
     drain(work_a);
-    TEST_ASSERT_EQUAL_size_t(g_dgram_hdr, idemip_ip4_hdr_len(g_frag[0]));
-    TEST_ASSERT_EQUAL_UINT8_ARRAY(g_dgram + IDEMIP_IPV4_HDR_LEN, g_frag[0] + IDEMIP_IPV4_HDR_LEN, sizeof g_opts);
+    TEST_ASSERT_EQUAL_UINT(g_dgram_hdr, idemip_ip4_hdr_len(g_frag[0]));
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(g_dgram + IDEMIP_IPV4_HDR_LEN, g_frag[0] + IDEMIP_IPV4_HDR_LEN, EMBED_SIZEOF(g_opts));
 }
 
 // "The copied flag indicates that this option is copied into all fragments on fragmentation", and
@@ -607,7 +607,7 @@ void test_the_first_fragment_keeps_the_whole_option_area(void)
 // RFC 791 sec 3.2: "The internet header must be filled out with octets of zeros."
 void test_only_copied_options_reach_the_later_fragments(void)
 {
-    make_dgram(400u, g_opts, sizeof g_opts, 0u);
+    make_dgram(400u, g_opts, EMBED_SIZEOF(g_opts), 0u);
     begin_ok(work_a, 200u);
     drain(work_a);
     TEST_ASSERT_GREATER_THAN_INT(1, g_frags);
@@ -617,7 +617,7 @@ void test_only_copied_options_reach_the_later_fragments(void)
     for (int i = 1; i < g_frags; i++)
     {
         TEST_ASSERT_EQUAL_UINT8_MESSAGE(7u, idemip_ip4_ihl(g_frag[i]), "the reduced IHL is not 20 + 7 rounded up");
-        TEST_ASSERT_EQUAL_size_t(28u, idemip_ip4_hdr_len(g_frag[i]));
+        TEST_ASSERT_EQUAL_UINT(28u, idemip_ip4_hdr_len(g_frag[i]));
         TEST_ASSERT_EQUAL_UINT8_ARRAY(g_opts, g_frag[i] + IDEMIP_IPV4_HDR_LEN, 7u);
         // the octet between the copied option and the end of the header is End of Option List
         TEST_ASSERT_EQUAL_HEX8(IDEMIP_IP4_FRAG_OPT_EOL, g_frag[i][IDEMIP_IPV4_HDR_LEN + 7u]);
@@ -630,23 +630,23 @@ void test_a_header_of_only_uncopied_options_reduces_to_twenty(void)
 {
     // Record Route, type 7, eleven octets, padded with No Operation to a whole word. Neither type
     // carries the copied flag.
-    const uint8_t opts[12] = {7u, 11u, 4u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u};
-    make_dgram(400u, opts, sizeof opts, 0u);
+    const embed_u8 opts[12] = {7u, 11u, 4u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u};
+    make_dgram(400u, opts, EMBED_SIZEOF(opts), 0u);
     begin_ok(work_a, 200u);
     drain(work_a);
     TEST_ASSERT_GREATER_THAN_INT(1, g_frags);
     for (int i = 1; i < g_frags; i++)
     {
         TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP4_IHL_MIN, idemip_ip4_ihl(g_frag[i]));
-        TEST_ASSERT_EQUAL_size_t(IDEMIP_IPV4_HDR_LEN, idemip_ip4_hdr_len(g_frag[i]));
+        TEST_ASSERT_EQUAL_UINT(IDEMIP_IPV4_HDR_LEN, idemip_ip4_hdr_len(g_frag[i]));
     }
 }
 
 // A copied option whose length octet runs past the header stops the walk rather than reading on.
 void test_an_option_length_past_the_header_is_not_followed(void)
 {
-    const uint8_t opts[8] = {131u, 200u, 0u, 0u, 0u, 0u, 0u, 0u}; // LSRR claiming 200 octets
-    make_dgram(400u, opts, sizeof opts, 0u);
+    const embed_u8 opts[8] = {131u, 200u, 0u, 0u, 0u, 0u, 0u, 0u}; // LSRR claiming 200 octets
+    make_dgram(400u, opts, EMBED_SIZEOF(opts), 0u);
     begin_ok(work_a, 200u);
     drain(work_a);
     TEST_ASSERT_GREATER_THAN_INT(1, g_frags);
@@ -657,8 +657,8 @@ void test_an_option_length_past_the_header_is_not_followed(void)
 // End of Option List ends the walk, so a copied option behind one is not carried.
 void test_an_option_behind_end_of_option_list_is_not_copied(void)
 {
-    const uint8_t opts[8] = {0u, 136u, 4u, 0u, 1u, 0u, 0u, 0u}; // EOL, then a Stream Identifier
-    make_dgram(400u, opts, sizeof opts, 0u);
+    const embed_u8 opts[8] = {0u, 136u, 4u, 0u, 1u, 0u, 0u, 0u}; // EOL, then a Stream Identifier
+    make_dgram(400u, opts, EMBED_SIZEOF(opts), 0u);
     begin_ok(work_a, 200u);
     drain(work_a);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP4_IHL_MIN, idemip_ip4_ihl(g_frag[1]));
@@ -667,13 +667,13 @@ void test_an_option_behind_end_of_option_list_is_not_copied(void)
 // Stream Identifier, type 136, "Must be copied on fragmentation".
 void test_a_four_octet_copied_option_needs_no_padding(void)
 {
-    const uint8_t opts[4] = {136u, 4u, 0x12u, 0x34u};
-    make_dgram(400u, opts, sizeof opts, 0u);
+    const embed_u8 opts[4] = {136u, 4u, 0x12u, 0x34u};
+    make_dgram(400u, opts, EMBED_SIZEOF(opts), 0u);
     begin_ok(work_a, 200u);
     drain(work_a);
     TEST_ASSERT_GREATER_THAN_INT(1, g_frags);
     TEST_ASSERT_EQUAL_UINT8(6u, idemip_ip4_ihl(g_frag[1]));
-    TEST_ASSERT_EQUAL_UINT8_ARRAY(opts, g_frag[1] + IDEMIP_IPV4_HDR_LEN, sizeof opts);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(opts, g_frag[1] + IDEMIP_IPV4_HDR_LEN, EMBED_SIZEOF(opts));
 }
 
 // --- the walk ----------------------------------------------------------------
@@ -681,7 +681,7 @@ void test_a_four_octet_copied_option_needs_no_padding(void)
 void test_next_before_begin_is_refused(void)
 {
     IDEMIP_IP4_FRAG_IO(work_a)->next_args.out = g_out;
-    IDEMIP_IP4_FRAG_IO(work_a)->next_args.cap = sizeof g_out;
+    IDEMIP_IP4_FRAG_IO(work_a)->next_args.cap = EMBED_SIZEOF(g_out);
     Ip4Frag.next(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IP4_FRAG_IO(work_a)->status);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_FRAG_ERR_STATE, IDEMIP_IP4_FRAG_IO(work_a)->err);
@@ -691,11 +691,11 @@ void test_next_before_begin_is_refused(void)
 // never BUSY: a caller told to come back on a later tick would come back forever.
 void test_next_past_the_last_fragment_is_refused(void)
 {
-    make_dgram(200u, NULL, 0u, 0u);
+    make_dgram(200u, EMBED_NULL, 0u, 0u);
     begin_ok(work_a, 100u);
     drain(work_a);
     IDEMIP_IP4_FRAG_IO(work_a)->next_args.out = g_out;
-    IDEMIP_IP4_FRAG_IO(work_a)->next_args.cap = sizeof g_out;
+    IDEMIP_IP4_FRAG_IO(work_a)->next_args.cap = EMBED_SIZEOF(g_out);
     Ip4Frag.next(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IP4_FRAG_IO(work_a)->status);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_FRAG_ERR_DONE, IDEMIP_IP4_FRAG_IO(work_a)->err);
@@ -705,7 +705,7 @@ void test_next_past_the_last_fragment_is_refused(void)
 // a wide enough buffer still hands back the fragment that was refused.
 void test_a_short_buffer_is_refused_and_consumes_nothing(void)
 {
-    make_dgram(200u, NULL, 0u, 0u);
+    make_dgram(200u, EMBED_NULL, 0u, 0u);
     begin_ok(work_a, 100u);
     IDEMIP_IP4_FRAG_IO(work_a)->next_args.out = g_out;
     IDEMIP_IP4_FRAG_IO(work_a)->next_args.cap = 99u;
@@ -713,12 +713,12 @@ void test_a_short_buffer_is_refused_and_consumes_nothing(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IP4_FRAG_IO(work_a)->status);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_FRAG_ERR_ROOM, IDEMIP_IP4_FRAG_IO(work_a)->err);
 
-    IDEMIP_IP4_FRAG_IO(work_a)->next_args.out = NULL;
+    IDEMIP_IP4_FRAG_IO(work_a)->next_args.out = EMBED_NULL;
     Ip4Frag.next(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_FRAG_ERR_ROOM, IDEMIP_IP4_FRAG_IO(work_a)->err);
 
     IDEMIP_IP4_FRAG_IO(work_a)->next_args.out = g_out;
-    IDEMIP_IP4_FRAG_IO(work_a)->next_args.cap = sizeof g_out;
+    IDEMIP_IP4_FRAG_IO(work_a)->next_args.cap = EMBED_SIZEOF(g_out);
     Ip4Frag.next(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_FRAG_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT16(0u, IDEMIP_IP4_FRAG_IO(work_a)->index);
@@ -728,10 +728,10 @@ void test_a_short_buffer_is_refused_and_consumes_nothing(void)
 // A second begin restarts the walk from the first fragment.
 void test_begin_restarts_an_open_split(void)
 {
-    make_dgram(200u, NULL, 0u, 0u);
+    make_dgram(200u, EMBED_NULL, 0u, 0u);
     begin_ok(work_a, 100u);
     IDEMIP_IP4_FRAG_IO(work_a)->next_args.out = g_out;
-    IDEMIP_IP4_FRAG_IO(work_a)->next_args.cap = sizeof g_out;
+    IDEMIP_IP4_FRAG_IO(work_a)->next_args.cap = EMBED_SIZEOF(g_out);
     Ip4Frag.next(work_a);
     Ip4Frag.next(work_a);
     TEST_ASSERT_EQUAL_UINT16(1u, IDEMIP_IP4_FRAG_IO(work_a)->index);
@@ -743,26 +743,26 @@ void test_begin_restarts_an_open_split(void)
 // What a call reports about the fragment it just wrote agrees with the fragment's own header.
 void test_the_report_agrees_with_the_fragment(void)
 {
-    make_dgram(500u, g_opts, sizeof g_opts, 0u);
+    make_dgram(500u, g_opts, EMBED_SIZEOF(g_opts), 0u);
     begin_ok(work_a, 200u);
     for (int i = 0;; i++)
     {
         IDEMIP_IP4_FRAG_IO(work_a)->next_args.out = g_out;
-        IDEMIP_IP4_FRAG_IO(work_a)->next_args.cap = sizeof g_out;
+        IDEMIP_IP4_FRAG_IO(work_a)->next_args.cap = EMBED_SIZEOF(g_out);
         Ip4Frag.next(work_a);
         if (IDEMIP_IP4_FRAG_IO(work_a)->status != IDEMIP_OK)
         {
             break;
         }
         const Ip4FragIo *io = IDEMIP_IP4_FRAG_IO(work_a);
-        TEST_ASSERT_EQUAL_UINT16((uint16_t)i, io->index);
+        TEST_ASSERT_EQUAL_UINT16((embed_u16)i, io->index);
         TEST_ASSERT_EQUAL_UINT16(idemip_ip4_total_len(g_out), io->len);
-        TEST_ASSERT_EQUAL_size_t(idemip_ip4_hdr_len(g_out), io->hdr_len);
+        TEST_ASSERT_EQUAL_UINT(idemip_ip4_hdr_len(g_out), io->hdr_len);
         TEST_ASSERT_EQUAL_UINT16(idemip_ip4_payload_len(g_out), io->data_len);
         TEST_ASSERT_EQUAL_UINT16(idemip_ip4_frag_units(g_out), io->units);
         TEST_ASSERT_EQUAL_UINT32(idemip_ip4_frag_offset_bytes(g_out), io->offset);
         TEST_ASSERT_EQUAL_INT(idemip_ip4_mf(g_out) ? 1 : 0, io->more ? 1 : 0);
-        TEST_ASSERT_EQUAL_UINT16((uint16_t)(io->hdr_len + io->data_len), io->len);
+        TEST_ASSERT_EQUAL_UINT16((embed_u16)(io->hdr_len + io->data_len), io->len);
     }
 }
 
@@ -774,28 +774,28 @@ void test_the_report_agrees_with_the_fragment(void)
 void test_the_option_walk_stops_where_the_header_does_and_a_bad_fragment_is_refused(void)
 {
     // Three No Operations and a type octet with no length behind it, filling one option word.
-    static const uint8_t ends_mid_option[4] = {1u, 1u, 1u, 0x83u};
-    (void)make_dgram(64u, ends_mid_option, sizeof ends_mid_option, 0u);
+    static const embed_u8 ends_mid_option[4] = {1u, 1u, 1u, 0x83u};
+    (void)make_dgram(64u, ends_mid_option, EMBED_SIZEOF(ends_mid_option), 0u);
     begin_ok(work_a, 68u);
     drain(work_a);
     TEST_ASSERT_TRUE_MESSAGE(g_frags > 1, "an option area that ends mid-option stopped the fragmentation");
 
     // An option claiming more octets than the header holds.
-    static const uint8_t claims_too_much[4] = {0x83u, 40u, 0u, 0u};
-    (void)make_dgram(64u, claims_too_much, sizeof claims_too_much, 0u);
+    static const embed_u8 claims_too_much[4] = {0x83u, 40u, 0u, 0u};
+    (void)make_dgram(64u, claims_too_much, EMBED_SIZEOF(claims_too_much), 0u);
     begin_ok(work_a, 68u);
     drain(work_a);
     TEST_ASSERT_TRUE_MESSAGE(g_frags > 1, "an option claiming more than the header holds stopped the split");
 
     // An option whose length octet is below the two an option is at minimum.
-    static const uint8_t too_short[4] = {0x83u, 1u, 0u, 0u};
-    (void)make_dgram(64u, too_short, sizeof too_short, 0u);
+    static const embed_u8 too_short[4] = {0x83u, 1u, 0u, 0u};
+    (void)make_dgram(64u, too_short, EMBED_SIZEOF(too_short), 0u);
     begin_ok(work_a, 68u);
     drain(work_a);
     TEST_ASSERT_TRUE_MESSAGE(g_frags > 1, "an option shorter than its own two octets stopped the split");
 
     // A datagram already carrying More Fragments and no data at all.
-    (void)make_dgram(0u, NULL, 0u, (uint16_t)IDEMIP_IP4_FLAG_MF);
+    (void)make_dgram(0u, EMBED_NULL, 0u, (embed_u16)IDEMIP_IP4_FLAG_MF);
     IDEMIP_IP4_FRAG_IO(work_a)->begin_args.dgram = g_dgram;
     IDEMIP_IP4_FRAG_IO(work_a)->begin_args.len = g_dgram_len;
     IDEMIP_IP4_FRAG_IO(work_a)->begin_args.mtu = 68u;
@@ -804,7 +804,7 @@ void test_the_option_walk_stops_where_the_header_does_and_a_bad_fragment_is_refu
                                   "a fragment carrying no data was split further");
 
     // A datagram already carrying More Fragments, whose own data is not a multiple of eight.
-    (void)make_dgram(60u, NULL, 0u, (uint16_t)IDEMIP_IP4_FLAG_MF);
+    (void)make_dgram(60u, EMBED_NULL, 0u, (embed_u16)IDEMIP_IP4_FLAG_MF);
     IDEMIP_IP4_FRAG_IO(work_a)->begin_args.dgram = g_dgram;
     IDEMIP_IP4_FRAG_IO(work_a)->begin_args.len = g_dgram_len;
     IDEMIP_IP4_FRAG_IO(work_a)->begin_args.mtu = 68u;

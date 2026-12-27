@@ -28,19 +28,19 @@ EMBED_BEGIN_DECLS
 // entry refuses it.
 typedef struct
 {
-    uint32_t ready;
+    embed_u32 ready;
 } TcpInCtx;
 
 // Where this unit's context sits, as a compile-time fact: on the alignment, and inside what
 // holds it. common.h's IDEMIP_ASSERT_REGION states both.
-IDEMIP_ASSERT_REGION(IDEMIP_TCP_IN_OFF_CTX, sizeof(TcpInCtx), IDEMIP_TCP_IN_BORROW, "tcp_in's context");
+IDEMIP_ASSERT_REGION(IDEMIP_TCP_IN_OFF_CTX, EMBED_SIZEOF(TcpInCtx), IDEMIP_TCP_IN_BORROW, "tcp_in's context");
 
 // The mark clear leaves.
 #define TCP_IN_READY 0x54435049u
 
 // The caller's borrow, split: the operand block, then the context. tcp_in.h publishes the offsets;
 // the assert below proves the span covers them before anything runs.
-EMBED_STATIC_ASSERT(IDEMIP_TCP_IN_OFF_CTX + sizeof(TcpInCtx) <= IDEMIP_TCP_IN_BORROW,
+EMBED_STATIC_ASSERT(IDEMIP_TCP_IN_OFF_CTX + EMBED_SIZEOF(TcpInCtx) <= IDEMIP_TCP_IN_BORROW,
                     "IDEMIP_TCP_IN_BORROW is short of the operand block and the context - raise it in idemip_config.h");
 
 // The regions, at their offsets in the caller's borrow.
@@ -53,20 +53,20 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_IN_OFF_CTX + sizeof(TcpInCtx) <= IDEMIP_TCP_IN_BO
 // unsigned arithmetic preserves the relationship of sequence numbers as they cycle from 2^32 - 1 to 0
 // again." A number's distance forward from an edge is that subtraction, and those distances order the
 // whole space from that edge with no wrap ambiguity.
-static uint32_t tcp_in_from(uint32_t seq, uint32_t edge)
+static embed_u32 tcp_in_from(embed_u32 seq, embed_u32 edge)
 {
     return seq - edge;
 }
 
 // RFC 9293 sec 3.4's "acceptable ack": "SND.UNA < SEG.ACK =< SND.NXT".
-static embed_bool tcp_in_ack_new(uint32_t ack, uint32_t una, uint32_t nxt)
+static embed_bool tcp_in_ack_new(embed_u32 ack, embed_u32 una, embed_u32 nxt)
 {
-    uint32_t at = tcp_in_from(ack, una);
+    embed_u32 at = tcp_in_from(ack, una);
     return (at != 0u && at <= tcp_in_from(nxt, una)) ? EMBED_TRUE : EMBED_FALSE;
 }
 
 // RFC 9293 sec 3.10.7.4 fifth's window-update guard, "SND.UNA =< SEG.ACK =< SND.NXT".
-static embed_bool tcp_in_ack_within(uint32_t ack, uint32_t una, uint32_t nxt)
+static embed_bool tcp_in_ack_within(embed_u32 ack, embed_u32 una, embed_u32 nxt)
 {
     return (tcp_in_from(ack, una) <= tcp_in_from(nxt, una)) ? EMBED_TRUE : EMBED_FALSE;
 }
@@ -75,9 +75,9 @@ static embed_bool tcp_in_ack_within(uint32_t ack, uint32_t una, uint32_t nxt)
 // ((SND.UNA - MAX.SND.WND) <= SEG.ACK <= SND.NXT)", MAX.SND.WND being "the largest window that the
 // local sender has ever received from its peer". The left edge is that subtraction modulo 2^32, and
 // every comparison is a distance from it.
-static embed_bool tcp_in_ack_in_range(uint32_t ack, uint32_t una, uint32_t nxt, uint32_t max_snd_wnd)
+static embed_bool tcp_in_ack_in_range(embed_u32 ack, embed_u32 una, embed_u32 nxt, embed_u32 max_snd_wnd)
 {
-    uint32_t left = una - max_snd_wnd;
+    embed_u32 left = una - max_snd_wnd;
     return (tcp_in_from(ack, left) <= tcp_in_from(nxt, left)) ? EMBED_TRUE : EMBED_FALSE;
 }
 
@@ -86,7 +86,7 @@ static embed_bool tcp_in_ack_in_range(uint32_t ack, uint32_t una, uint32_t nxt, 
 //
 // RFC 7323 sec 2.4: "The receiver MUST honor, as in window, any segment that would have been in window for any <ACK>
 // sent by the receiver."
-static embed_bool tcp_in_seg_acceptable(uint32_t seq, uint32_t len, uint32_t rcv_nxt, uint32_t rcv_wnd)
+static embed_bool tcp_in_seg_acceptable(embed_u32 seq, embed_u32 len, embed_u32 rcv_nxt, embed_u32 rcv_wnd)
 {
     if (len == 0u)
     {
@@ -110,9 +110,9 @@ static embed_bool tcp_in_seg_acceptable(uint32_t seq, uint32_t len, uint32_t rcv
 
 // RFC 7323 sec 5.2: "the 'timestamps' are 32-bit unsigned integers in a modular 32-bit space. Thus,
 // 'less than' is defined the same way it is for TCP sequence numbers ... s < t if 0 < (t - s) < 2^31".
-static embed_bool tcp_in_ts_lt(uint32_t s, uint32_t t)
+static embed_bool tcp_in_ts_lt(embed_u32 s, embed_u32 t)
 {
-    uint32_t d = tcp_in_from(t, s);
+    embed_u32 d = tcp_in_from(t, s);
     return (d != 0u && d < 0x80000000u) ? EMBED_TRUE : EMBED_FALSE;
 }
 
@@ -122,9 +122,9 @@ static embed_bool tcp_in_ts_lt(uint32_t s, uint32_t t)
 // The open end is written out because sec 3.2's span is open at both ends, and it is not measured:
 // the only caller has already refused SEG.SEQ == RCV.NXT, which is the one sequence number the
 // distance can be zero for.
-static embed_bool tcp_in_rst_in_window(uint32_t seq, uint32_t rcv_nxt, uint32_t rcv_wnd)
+static embed_bool tcp_in_rst_in_window(embed_u32 seq, embed_u32 rcv_nxt, embed_u32 rcv_wnd)
 {
-    uint32_t at = tcp_in_from(seq, rcv_nxt);
+    embed_u32 at = tcp_in_from(seq, rcv_nxt);
     return (at != 0u && at < rcv_wnd) ? EMBED_TRUE : EMBED_FALSE; // GCOVR_EXCL_BR_LINE
 }
 
@@ -137,29 +137,29 @@ static embed_bool tcp_in_rst_in_window(uint32_t seq, uint32_t rcv_nxt, uint32_t 
 // RFC 3168 sec 6.1.3: the receiver "continues to set the ECN-Echo flag in all the ACK packets it sends
 // ... until it receives a CWR packet". The ECE bit that an ACK of this connection carries, or zero. In the AccECN mode,
 // the ACK has the ACE field of RFC 9768 sec 3.2.2.
-static uint16_t tcp_in_echo(const TcpInIo *io)
+static embed_u16 tcp_in_echo(const TcpInIo *io)
 {
-    const uint16_t both = (uint16_t)(IDEMIP_TCP_CTL_ECN_OK | IDEMIP_TCP_CTL_ECE_OWED);
+    const embed_u16 both = (embed_u16)(IDEMIP_TCP_CTL_ECN_OK | IDEMIP_TCP_CTL_ECE_OWED);
 #if IDEMIP_ENABLE_TCP_ACCECN
-    if (io->ctl.accecn.mode == (uint8_t)IDEMIP_TCP_ACCECN_MODE_ON)
+    if (io->ctl.accecn.mode == (embed_u8)IDEMIP_TCP_ACCECN_MODE_ON)
     {
         return IDEMIP_TCP_ACE_FLAGS(tcp_accecn.ace(&io->ctl.accecn));
     }
 #endif
-    return ((io->ctl.flags & both) == both) ? (uint16_t)IDEMIP_TCP_ECE : 0u;
+    return ((io->ctl.flags & both) == both) ? (embed_u16)IDEMIP_TCP_ECE : 0u;
 }
 
 static void tcp_in_put_ack(TcpInIo *io)
 {
     io->reply.seq = io->vars.snd_nxt;
     io->reply.ack = io->vars.rcv_nxt;
-    io->reply.flags = (uint16_t)(IDEMIP_TCP_ACK | tcp_in_echo(io));
+    io->reply.flags = (embed_u16)(IDEMIP_TCP_ACK | tcp_in_echo(io));
     io->res.act |= IDEMIP_TCP_IN_ACT_ACK;
     // RFC 7323 sec 4.3: "Last.ACK.sent holds the ACK field from the last segment sent."
     io->ctl.last_ack_sent = io->reply.ack;
     // This acknowledgment carries RCV.NXT, so no RFC 9293 sec 3.8.6.3 delayed acknowledgment waits.
     io->ctl.ack_segs = 0u;
-    io->ctl.ack_deadline = (uint32_t)IDEMIP_TCP_TIMER_OFF;
+    io->ctl.ack_deadline = (embed_u32)IDEMIP_TCP_TIMER_OFF;
 }
 
 // RFC 9293 sec 3.8.6.3, the acknowledgment of in-order data. RFC 5681 sec 4.2: "an ACK SHOULD be
@@ -196,8 +196,8 @@ static void tcp_in_ack_text(TcpInIo *io)
         return;
     }
 #endif
-    const uint32_t at = io->now_ms + (uint32_t)io->ctl.delack_ms;
-    io->ctl.ack_deadline = (at == (uint32_t)IDEMIP_TCP_TIMER_OFF) ? (at + 1u) : at;
+    const embed_u32 at = io->now_ms + (embed_u32)io->ctl.delack_ms;
+    io->ctl.ack_deadline = (at == (embed_u32)IDEMIP_TCP_TIMER_OFF) ? (at + 1u) : at;
     io->ctl.ack_segs = 1u;
     io->res.act |= IDEMIP_TCP_IN_ACT_DELACK;
 }
@@ -211,13 +211,13 @@ static void tcp_in_put_rst(TcpInIo *io)
     {
         io->reply.seq = io->seg.ack;
         io->reply.ack = 0u;
-        io->reply.flags = (uint16_t)IDEMIP_TCP_RST;
+        io->reply.flags = (embed_u16)IDEMIP_TCP_RST;
     }
     else
     {
         io->reply.seq = 0u;
         io->reply.ack = io->seg.seq + io->seg.len;
-        io->reply.flags = (uint16_t)(IDEMIP_TCP_RST | IDEMIP_TCP_ACK);
+        io->reply.flags = (embed_u16)(IDEMIP_TCP_RST | IDEMIP_TCP_ACK);
     }
     io->res.act |= IDEMIP_TCP_IN_ACT_RST;
 }
@@ -234,12 +234,12 @@ static void tcp_in_put_rst(TcpInIo *io)
 // connection (CVE-2016-5696).
 static void tcp_in_put_counted(TcpInIo *io)
 {
-    if (tcp_in_from(io->now_ms, io->ctl.challenge_ms) >= (uint32_t)IDEMIP_TCP_CHALLENGE_WINDOW_MS)
+    if (tcp_in_from(io->now_ms, io->ctl.challenge_ms) >= (embed_u32)IDEMIP_TCP_CHALLENGE_WINDOW_MS)
     {
         io->ctl.challenge_ms = io->now_ms;
         io->ctl.challenges = 0u;
     }
-    if (io->ctl.challenges >= (uint32_t)IDEMIP_TCP_CHALLENGE_ACKS)
+    if (io->ctl.challenges >= (embed_u32)IDEMIP_TCP_CHALLENGE_ACKS)
     {
         io->res.act |= IDEMIP_TCP_IN_ACT_THROTTLED;
         return;
@@ -274,7 +274,7 @@ static void tcp_in_put_refusal(TcpInIo *io)
 static void tcp_in_put_2msl(TcpInIo *io)
 {
     io->res.act |= IDEMIP_TCP_IN_ACT_2MSL;
-    io->ctl.time_wait_deadline = io->now_ms + (2u * (uint32_t)IDEMIP_TCP_MSL_MS);
+    io->ctl.time_wait_deadline = io->now_ms + (2u * (embed_u32)IDEMIP_TCP_MSL_MS);
 }
 
 // RFC 9293 sec 3.8.4 MUST-26 counts the keep-alive interval from the last data or acknowledgment
@@ -286,8 +286,8 @@ static void tcp_in_keep_rearm(TcpInIo *io)
     {
         return;
     }
-    const uint32_t at = io->now_ms + io->ctl.keep_idle_ms;
-    io->ctl.keep_deadline = (at == (uint32_t)IDEMIP_TCP_TIMER_OFF) ? (at + 1u) : at;
+    const embed_u32 at = io->now_ms + io->ctl.keep_idle_ms;
+    io->ctl.keep_deadline = (at == (embed_u32)IDEMIP_TCP_TIMER_OFF) ? (at + 1u) : at;
     io->ctl.keep_cnt_sent = 0u;
 }
 
@@ -311,7 +311,7 @@ static void tcp_in_result_clear(TcpInIo *io)
 
 // The context is the whole borrow past the operand block, so one store covers it. The operand block
 // is the caller's and is left as it was found, except for the members a call reports through.
-void idemip_tcp_in_clear(uint8_t *work)
+void idemip_tcp_in_clear(embed_u8 *work)
 {
     if (!work)
     {
@@ -319,10 +319,10 @@ void idemip_tcp_in_clear(uint8_t *work)
     }
     TcpInIo *io = TCP_IN_IO(work);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work + IDEMIP_TCP_IN_OFF_CTX, .val = 0,
-               .bytes = (size_t)IDEMIP_TCP_IN_BORROW - IDEMIP_TCP_IN_OFF_CTX);
+               .bytes = (embed_word)IDEMIP_TCP_IN_BORROW - IDEMIP_TCP_IN_OFF_CTX);
     TCP_IN_CTX(work)->ready = TCP_IN_READY;
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = &io->seg, .val = 0, .bytes = sizeof io->seg);
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = &io->opts, .val = 0, .bytes = sizeof io->opts);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = &io->seg, .val = 0, .bytes = EMBED_SIZEOF(io->seg));
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = &io->opts, .val = 0, .bytes = EMBED_SIZEOF(io->opts));
     tcp_in_result_clear(io);
     io->status = IDEMIP_OK;
 }
@@ -330,9 +330,9 @@ void idemip_tcp_in_clear(uint8_t *work)
 #if IDEMIP_ENABLE_TCP_FASTOPEN
 // RFC 7413 sec 4.1.1: the Cookie is "0, or 4 to 16 bytes (Length - 2)", and the Length "MUST be even".
 // A Length of 2 carries no cookie, which is a cookie request.
-static embed_bool tcp_in_fastopen_len_ok(uint8_t len)
+static embed_bool tcp_in_fastopen_len_ok(embed_u8 len)
 {
-    if (len == (uint8_t)IDEMIP_TCP_OPT_LEN_MIN)
+    if (len == (embed_u8)IDEMIP_TCP_OPT_LEN_MIN)
     {
         return EMBED_TRUE;
     }
@@ -352,33 +352,33 @@ static embed_bool tcp_in_fastopen_len_ok(uint8_t len)
 // RFC 9768 sec 3.2.3: "It is RECOMMENDED to implement both sending and receiving of AccECN Options."
 // RFC 9768 sec 3.2.3.2.1: "If there is somehow an AccECN Option on a SYN, it MUST be ignored when forwarded or
 // received."
-static void tcp_in_accecn_option(TcpInOpts *opts, const uint8_t *opt, uint8_t kind, uint8_t len)
+static void tcp_in_accecn_option(TcpInOpts *opts, const embed_u8 *opt, embed_u8 kind, embed_u8 len)
 {
-    const embed_bool order1 = (embed_bool)(kind == (uint8_t)IDEMIP_TCP_OPT_ACCECN1);
-    const uint8_t *const field = opt + IDEMIP_TCP_OPT_OFF_DATA;
-    const uint8_t count = (uint8_t)((len - IDEMIP_TCP_OPT_LEN_MIN) / IDEMIP_TCP_OPT_ACCECN_FIELD);
-    opts->present |= (uint8_t)IDEMIP_TCP_IN_OPT_ACCECN;
+    const embed_bool order1 = (embed_bool)(kind == (embed_u8)IDEMIP_TCP_OPT_ACCECN1);
+    const embed_u8 *const field = opt + IDEMIP_TCP_OPT_OFF_DATA;
+    const embed_u8 count = (embed_u8)((len - IDEMIP_TCP_OPT_LEN_MIN) / IDEMIP_TCP_OPT_ACCECN_FIELD);
+    opts->present |= (embed_u8)IDEMIP_TCP_IN_OPT_ACCECN;
     opts->accecn_fields = 0u;
     if (count > 0u)
     {
         // Explicit cast narrows the read to its width.
         *(order1 ? &opts->accecn_e1b : &opts->accecn_e0b) =
-            (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = field, .width = MMGR_ENDIAN_24);
-        opts->accecn_fields |= order1 ? (uint8_t)IDEMIP_TCP_ACCECN_E1B : (uint8_t)IDEMIP_TCP_ACCECN_E0B;
+            (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = field, .width = MMGR_ENDIAN_24);
+        opts->accecn_fields |= order1 ? (embed_u8)IDEMIP_TCP_ACCECN_E1B : (embed_u8)IDEMIP_TCP_ACCECN_E0B;
     }
     if (count > 1u)
     {
         // Explicit cast narrows the read to its width.
-        opts->accecn_ceb = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
-                                                .src = field + IDEMIP_TCP_OPT_ACCECN_FIELD, .width = MMGR_ENDIAN_24);
-        opts->accecn_fields |= (uint8_t)IDEMIP_TCP_ACCECN_CEB;
+        opts->accecn_ceb = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                 .src = field + IDEMIP_TCP_OPT_ACCECN_FIELD, .width = MMGR_ENDIAN_24);
+        opts->accecn_fields |= (embed_u8)IDEMIP_TCP_ACCECN_CEB;
     }
     if (count > 2u)
     {
         // Explicit cast narrows the read to its width.
-        *(order1 ? &opts->accecn_e0b : &opts->accecn_e1b) = (uint32_t)EMBED_CALL(
+        *(order1 ? &opts->accecn_e0b : &opts->accecn_e1b) = (embed_u32)EMBED_CALL(
             magna_extremitas.rd, EndianCfg, .src = field + (2u * IDEMIP_TCP_OPT_ACCECN_FIELD), .width = MMGR_ENDIAN_24);
-        opts->accecn_fields |= order1 ? (uint8_t)IDEMIP_TCP_ACCECN_E0B : (uint8_t)IDEMIP_TCP_ACCECN_E1B;
+        opts->accecn_fields |= order1 ? (embed_u8)IDEMIP_TCP_ACCECN_E0B : (embed_u8)IDEMIP_TCP_ACCECN_E1B;
     }
 }
 #endif
@@ -393,7 +393,7 @@ static void tcp_in_accecn_option(TcpInOpts *opts, const uint8_t *opt, uint8_t ki
 // Each option but kinds 0 and 1 has a length (RFC 9293 MUST-68). The MSS option is RFC 9293 MUST-14.
 //
 // RFC 7323 sec 3.2: "When the ACK bit is not set, the receiver MUST ignore the value of the TSecr field."
-void idemip_tcp_in_parse(uint8_t *work)
+void idemip_tcp_in_parse(embed_u8 *work)
 {
     if (!work)
     {
@@ -401,43 +401,43 @@ void idemip_tcp_in_parse(uint8_t *work)
     }
     TcpInIo *io = TCP_IN_IO(work);
     io->status = IDEMIP_ERR;
-    mmgr_buf_zero(&io->seg, sizeof io->seg);
-    mmgr_buf_zero(&io->opts, sizeof io->opts);
-    if (TCP_IN_CTX(work)->ready != TCP_IN_READY || io->parse_args.seg == NULL || io->parse_args.local_ip == NULL ||
-        io->parse_args.remote_ip == NULL)
+    mmgr_buf_zero(&io->seg, EMBED_SIZEOF(io->seg));
+    mmgr_buf_zero(&io->opts, EMBED_SIZEOF(io->opts));
+    if (TCP_IN_CTX(work)->ready != TCP_IN_READY || io->parse_args.seg == EMBED_NULL ||
+        io->parse_args.local_ip == EMBED_NULL || io->parse_args.remote_ip == EMBED_NULL)
     {
         return;
     }
-    if (io->parse_args.len < (uint16_t)IDEMIP_TCP_HDR_LEN)
+    if (io->parse_args.len < (embed_u16)IDEMIP_TCP_HDR_LEN)
     {
         return;
     }
-    const uint8_t *h = io->parse_args.seg;
-    size_t hdr = idemip_tcp_hdr_len(h);
-    if (hdr < (size_t)IDEMIP_TCP_HDR_LEN || hdr > (size_t)io->parse_args.len)
+    const embed_u8 *h = io->parse_args.seg;
+    embed_word hdr = idemip_tcp_hdr_len(h);
+    if (hdr < (embed_word)IDEMIP_TCP_HDR_LEN || hdr > (embed_word)io->parse_args.len)
     {
         return;
     }
-    uint32_t sum = 0u;
-    if (!idemip_pseudo_accum(&sum, io->parse_args.ip_version, (uint8_t)IDEMIP_TCP_PROTO, io->parse_args.remote_ip,
-                             io->parse_args.local_ip, (uint32_t)io->parse_args.len))
+    embed_u32 sum = 0u;
+    if (!idemip_pseudo_accum(&sum, io->parse_args.ip_version, (embed_u8)IDEMIP_TCP_PROTO, io->parse_args.remote_ip,
+                             io->parse_args.local_ip, (embed_u32)io->parse_args.len))
     {
         return; // a version that names no pseudo-header
     }
-    if (idemip_cksum_final(idemip_cksum_accum(sum, h, (size_t)io->parse_args.len)) != 0u)
+    if (idemip_cksum_final(idemip_cksum_accum(sum, h, (embed_word)io->parse_args.len)) != 0u)
     {
         return;
     }
 
     // Explicit cast narrows the read to its width.
-    uint16_t flags = idemip_tcp_flags(h);
+    embed_u16 flags = idemip_tcp_flags(h);
 #if IDEMIP_ENABLE_TCP_ACCECN
-    flags |= (uint16_t)((uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = h + IDEMIP_TCP_OFF_OFFS_FLAGS,
-                                             .width = MMGR_ENDIAN_16) &
-                        IDEMIP_TCP_AE);
+    flags |= (embed_u16)((embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = h + IDEMIP_TCP_OFF_OFFS_FLAGS,
+                                               .width = MMGR_ENDIAN_16) &
+                         IDEMIP_TCP_AE);
 #endif
-    uint16_t data = (uint16_t)((size_t)io->parse_args.len - hdr);
-    uint32_t len = (uint32_t)data;
+    embed_u16 data = (embed_u16)((embed_word)io->parse_args.len - hdr);
+    embed_u32 len = (embed_u32)data;
     if ((flags & IDEMIP_TCP_SYN) != 0u)
     {
         len++;
@@ -453,82 +453,82 @@ void idemip_tcp_in_parse(uint8_t *work)
     io->seg.up = idemip_tcp_urgent(h);
     io->seg.flags = flags;
     // Explicit cast narrows the mask result, which holds two bits.
-    io->seg.ecn = (uint8_t)(io->parse_args.ecn & IDEMIP_ECN_MASK);
-    io->seg.wnd = (uint32_t)idemip_tcp_window(h);
+    io->seg.ecn = (embed_u8)(io->parse_args.ecn & IDEMIP_ECN_MASK);
+    io->seg.wnd = (embed_u32)idemip_tcp_window(h);
     if ((flags & IDEMIP_TCP_SYN) == 0u)
     {
-        uint8_t shift = io->parse_args.snd_scale;
-        if (shift > (uint8_t)IDEMIP_TCP_WS_MAX)
+        embed_u8 shift = io->parse_args.snd_scale;
+        if (shift > (embed_u8)IDEMIP_TCP_WS_MAX)
         {
-            shift = (uint8_t)IDEMIP_TCP_WS_MAX;
+            shift = (embed_u8)IDEMIP_TCP_WS_MAX;
         }
         io->seg.wnd <<= shift;
     }
-    io->opts.hdr_len = (uint16_t)hdr;
+    io->opts.hdr_len = (embed_u16)hdr;
 
     IdemIpTcpOptWalk w;
     idemip_tcp_opt_walk(&w, h);
     while (idemip_tcp_opt_next(&w))
     {
-        if (w.kind == (uint8_t)IDEMIP_TCP_OPT_MSS && w.len == (uint8_t)IDEMIP_TCP_OPT_MSS_LEN)
+        if (w.kind == (embed_u8)IDEMIP_TCP_OPT_MSS && w.len == (embed_u8)IDEMIP_TCP_OPT_MSS_LEN)
         {
             io->opts.mss = idemip_tcp_opt_mss(w.opt);
-            io->opts.present |= (uint8_t)IDEMIP_TCP_IN_OPT_MSS;
+            io->opts.present |= (embed_u8)IDEMIP_TCP_IN_OPT_MSS;
         }
-        else if (w.kind == (uint8_t)IDEMIP_TCP_OPT_WS && w.len == (uint8_t)IDEMIP_TCP_OPT_WS_LEN &&
+        else if (w.kind == (embed_u8)IDEMIP_TCP_OPT_WS && w.len == (embed_u8)IDEMIP_TCP_OPT_WS_LEN &&
                  (flags & IDEMIP_TCP_SYN) != 0u)
         {
             // RFC 7323 sec 2.2: "A Window Scale option in a segment without a SYN bit MUST be
             // ignored."
             io->opts.ws = idemip_tcp_opt_ws(w.opt);
-            io->opts.present |= (uint8_t)IDEMIP_TCP_IN_OPT_WS;
+            io->opts.present |= (embed_u8)IDEMIP_TCP_IN_OPT_WS;
         }
-        else if (w.kind == (uint8_t)IDEMIP_TCP_OPT_TS && w.len == (uint8_t)IDEMIP_TCP_OPT_TS_LEN)
+        else if (w.kind == (embed_u8)IDEMIP_TCP_OPT_TS && w.len == (embed_u8)IDEMIP_TCP_OPT_TS_LEN)
         {
             io->opts.tsval = idemip_tcp_opt_tsval(w.opt);
             // RFC 7323 sec 3.2: "When the ACK bit is not set, the receiver MUST ignore the value of the TSecr field."
             io->opts.tsecr = ((flags & IDEMIP_TCP_ACK) != 0u) ? idemip_tcp_opt_tsecr(w.opt) : 0u;
-            io->opts.present |= (uint8_t)IDEMIP_TCP_IN_OPT_TS;
+            io->opts.present |= (embed_u8)IDEMIP_TCP_IN_OPT_TS;
         }
-        else if (w.kind == (uint8_t)IDEMIP_TCP_OPT_SACK_PERM && w.len == (uint8_t)IDEMIP_TCP_OPT_SACK_PERM_LEN)
+        else if (w.kind == (embed_u8)IDEMIP_TCP_OPT_SACK_PERM && w.len == (embed_u8)IDEMIP_TCP_OPT_SACK_PERM_LEN)
         {
-            io->opts.present |= (uint8_t)IDEMIP_TCP_IN_OPT_SACK_PERM;
+            io->opts.present |= (embed_u8)IDEMIP_TCP_IN_OPT_SACK_PERM;
         }
-        else if (w.kind == (uint8_t)IDEMIP_TCP_OPT_SACK && w.len >= IDEMIP_TCP_SACK_BYTES(1u) &&
+        else if (w.kind == (embed_u8)IDEMIP_TCP_OPT_SACK && w.len >= IDEMIP_TCP_SACK_BYTES(1u) &&
                  w.len <= IDEMIP_TCP_SACK_BYTES(IDEMIP_TCP_SACK_BLOCKS_MAX) &&
                  ((w.len - IDEMIP_TCP_OPT_LEN_MIN) & (IDEMIP_TCP_SACK_BLOCK_LEN - 1u)) == 0u)
         {
             // RFC 2018 sec 3: "A SACK option that specifies n blocks will have a length of 8*n+2 bytes".
             // Each block is "Left Edge of Block" and then "Right Edge of Block", 32 bits each.
             // Explicit cast narrows the count, which the length test above holds at four or less
-            io->opts.sack_blocks = (uint8_t)((w.len - IDEMIP_TCP_OPT_LEN_MIN) >> IDEMIP_TCP_SACK_BLOCK_SHIFT);
-            for (uint8_t b = 0u; b < io->opts.sack_blocks; b++)
+            io->opts.sack_blocks = (embed_u8)((w.len - IDEMIP_TCP_OPT_LEN_MIN) >> IDEMIP_TCP_SACK_BLOCK_SHIFT);
+            for (embed_u8 b = 0u; b < io->opts.sack_blocks; b++)
             {
-                const uint8_t *edge = w.opt + IDEMIP_TCP_OPT_OFF_DATA + ((size_t)b << IDEMIP_TCP_SACK_BLOCK_SHIFT);
+                const embed_u8 *edge = w.opt + IDEMIP_TCP_OPT_OFF_DATA + ((embed_word)b << IDEMIP_TCP_SACK_BLOCK_SHIFT);
                 // Explicit cast narrows the read to its width.
                 io->opts.sack_left[b] =
-                    (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = edge, .width = MMGR_ENDIAN_32);
+                    (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = edge, .width = MMGR_ENDIAN_32);
                 // Explicit cast narrows the read to its width.
                 io->opts.sack_right[b] =
-                    (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = edge + 4u, .width = MMGR_ENDIAN_32);
+                    (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = edge + 4u, .width = MMGR_ENDIAN_32);
             }
-            io->opts.present |= (uint8_t)IDEMIP_TCP_IN_OPT_SACK;
+            io->opts.present |= (embed_u8)IDEMIP_TCP_IN_OPT_SACK;
         }
 #if IDEMIP_ENABLE_TCP_FASTOPEN
-        else if (w.kind == (uint8_t)IDEMIP_TCP_OPT_FASTOPEN && (flags & IDEMIP_TCP_SYN) != 0u &&
+        else if (w.kind == (embed_u8)IDEMIP_TCP_OPT_FASTOPEN && (flags & IDEMIP_TCP_SYN) != 0u &&
                  tcp_in_fastopen_len_ok(w.len))
         {
             // RFC 7413 sec 4.1.1: "Options with invalid Length values or without the SYN flag set MUST be
             // ignored."
             // Explicit cast narrows the cookie length, which the test above holds at 16 or less
-            io->opts.fastopen_len = (uint8_t)(w.len - IDEMIP_TCP_OPT_LEN_MIN);
+            io->opts.fastopen_len = (embed_u8)(w.len - IDEMIP_TCP_OPT_LEN_MIN);
             EMBED_CALL(proxim.read, ProximusCfg, .dst = io->opts.fastopen_cookie, .at = w.opt + IDEMIP_TCP_OPT_OFF_DATA,
-                       .size = (size_t)io->opts.fastopen_len);
-            io->opts.present |= (uint8_t)IDEMIP_TCP_IN_OPT_FASTOPEN;
+                       .size = (embed_word)io->opts.fastopen_len);
+            io->opts.present |= (embed_u8)IDEMIP_TCP_IN_OPT_FASTOPEN;
         }
 #endif
 #if IDEMIP_ENABLE_TCP_ACCECN
-        else if ((w.kind == (uint8_t)IDEMIP_TCP_OPT_ACCECN0 || w.kind == (uint8_t)IDEMIP_TCP_OPT_ACCECN1) &&
+        else if ((w.kind == (embed_u8)IDEMIP_TCP_OPT_ACCECN0 || w.kind == (embed_u8)IDEMIP_TCP_OPT_ACCECN1) &&
                  (flags & (IDEMIP_TCP_SYN | IDEMIP_TCP_ACK)) != IDEMIP_TCP_SYN)
         {
             tcp_in_accecn_option(&io->opts, w.opt, w.kind, w.len);
@@ -542,7 +542,7 @@ void idemip_tcp_in_parse(uint8_t *work)
 
 // RFC 9293 sec 3.4's "A segment is judged to occupy a portion of valid receive sequence space", in
 // the four cases sec 3.10.7.4 Table 6 lays out.
-void idemip_tcp_in_acceptable(uint8_t *work)
+void idemip_tcp_in_acceptable(embed_u8 *work)
 {
     if (!work)
     {
@@ -562,7 +562,7 @@ void idemip_tcp_in_acceptable(uint8_t *work)
 // RFC 9293 sec 3.10.7.1: "If the state is CLOSED (i.e., TCB does not exist) ... An incoming segment
 // containing a RST is discarded. An incoming segment not containing a RST causes a RST to be sent in
 // response."
-void idemip_tcp_in_closed(uint8_t *work)
+void idemip_tcp_in_closed(embed_u8 *work)
 {
     if (!work)
     {
@@ -597,8 +597,8 @@ static void tcp_in_take_mss(TcpInIo *io)
         io->ctl.mss = io->opts.mss;
         return;
     }
-    io->ctl.mss =
-        (io->parse_args.ip_version == 6u) ? (uint16_t)IDEMIP_TCP_MSS_DEFAULT_IP6 : (uint16_t)IDEMIP_TCP_MSS_DEFAULT_IP4;
+    io->ctl.mss = (io->parse_args.ip_version == 6u) ? (embed_u16)IDEMIP_TCP_MSS_DEFAULT_IP6
+                                                    : (embed_u16)IDEMIP_TCP_MSS_DEFAULT_IP4;
 }
 
 // The options of a SYN or a SYN,ACK that this end uses too. The SYN,ACK has an option where its bit here is on, and the
@@ -614,14 +614,14 @@ static void tcp_in_take_mss(TcpInIo *io)
 static void tcp_in_take_options(TcpInIo *io)
 {
     TcpPcbCtl *const ctl = &io->ctl;
-    ctl->flags &= (uint16_t)~(IDEMIP_TCP_CTL_TS_OK | IDEMIP_TCP_CTL_SACK_OK);
+    ctl->flags &= (embed_u16) ~(IDEMIP_TCP_CTL_TS_OK | IDEMIP_TCP_CTL_SACK_OK);
     ctl->snd_scale = 0u;
     // Explicit cast narrows the mask result, which keeps the other bits.
-    ctl->tx = (uint16_t)(ctl->tx & ~IDEMIP_TCP_TX_WS_OK);
+    ctl->tx = (embed_u16)(ctl->tx & ~IDEMIP_TCP_TX_WS_OK);
     if ((io->opts.present & IDEMIP_TCP_IN_OPT_WS) != 0u && (ctl->refuse & IDEMIP_TCP_REFUSE_WS) == 0u)
     {
-        ctl->snd_scale = (io->opts.ws < (uint8_t)IDEMIP_TCP_WS_MAX) ? io->opts.ws : (uint8_t)IDEMIP_TCP_WS_MAX;
-        ctl->tx |= (uint16_t)IDEMIP_TCP_TX_WS_OK;
+        ctl->snd_scale = (io->opts.ws < (embed_u8)IDEMIP_TCP_WS_MAX) ? io->opts.ws : (embed_u8)IDEMIP_TCP_WS_MAX;
+        ctl->tx |= (embed_u16)IDEMIP_TCP_TX_WS_OK;
     }
     else
     {
@@ -629,13 +629,13 @@ static void tcp_in_take_options(TcpInIo *io)
     }
     if ((io->opts.present & IDEMIP_TCP_IN_OPT_TS) != 0u && (ctl->refuse & IDEMIP_TCP_REFUSE_TS) == 0u)
     {
-        ctl->flags |= (uint16_t)IDEMIP_TCP_CTL_TS_OK;
+        ctl->flags |= (embed_u16)IDEMIP_TCP_CTL_TS_OK;
         ctl->ts_recent = io->opts.tsval;
         ctl->ts_recent_ms = io->now_ms;
     }
     if ((io->opts.present & IDEMIP_TCP_IN_OPT_SACK_PERM) != 0u && (ctl->refuse & IDEMIP_TCP_REFUSE_SACK) == 0u)
     {
-        ctl->flags |= (uint16_t)IDEMIP_TCP_CTL_SACK_OK;
+        ctl->flags |= (embed_u16)IDEMIP_TCP_CTL_SACK_OK;
     }
 }
 
@@ -670,8 +670,8 @@ static embed_bool tcp_in_ecn_zeroed(const TcpInOpts *opts)
 static void tcp_in_ecn_setup(TcpInIo *io)
 {
     TcpPcbAccecn *const accecn = &io->ctl.accecn;
-    const uint8_t ace = IDEMIP_TCP_ACE_OF(io->seg.flags);
-    io->ctl.flags &= (uint16_t)~IDEMIP_TCP_CTL_ECN_OK;
+    const embed_u8 ace = IDEMIP_TCP_ACE_OF(io->seg.flags);
+    io->ctl.flags &= (embed_u16)~IDEMIP_TCP_CTL_ECN_OK;
     if ((io->ctl.flags & IDEMIP_TCP_CTL_ECN_SETUP) == 0u)
     {
         return;
@@ -690,13 +690,13 @@ static void tcp_in_ecn_setup(TcpInIo *io)
         }
         if (tcp_in_ecn_zeroed(&io->opts))
         {
-            accecn->bits |= (uint16_t)IDEMIP_TCP_ACCECN_OPT_DEAF;
+            accecn->bits |= (embed_u16)IDEMIP_TCP_ACCECN_OPT_DEAF;
         }
     }
     accecn->s_tsval = io->opts.tsval;
-    if (accecn->mode == (uint8_t)IDEMIP_TCP_ACCECN_MODE_CLASSIC)
+    if (accecn->mode == (embed_u8)IDEMIP_TCP_ACCECN_MODE_CLASSIC)
     {
-        io->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_ECN_OK;
+        io->ctl.flags |= (embed_u16)IDEMIP_TCP_CTL_ECN_OK;
     }
 }
 
@@ -709,16 +709,16 @@ static void tcp_in_ecn_setup(TcpInIo *io)
 // then it SHOULD NOT set ECT on data packets."
 static void tcp_in_ecn_setup(TcpInIo *io)
 {
-    const uint8_t marks = (uint8_t)(io->seg.flags & (IDEMIP_TCP_ECE | IDEMIP_TCP_CWR));
-    const uint8_t setup =
-        ((io->seg.flags & IDEMIP_TCP_ACK) != 0u) ? (uint8_t)IDEMIP_TCP_ECE : (uint8_t)(IDEMIP_TCP_ECE | IDEMIP_TCP_CWR);
+    const embed_u8 marks = (embed_u8)(io->seg.flags & (IDEMIP_TCP_ECE | IDEMIP_TCP_CWR));
+    const embed_u8 setup = ((io->seg.flags & IDEMIP_TCP_ACK) != 0u) ? (embed_u8)IDEMIP_TCP_ECE
+                                                                    : (embed_u8)(IDEMIP_TCP_ECE | IDEMIP_TCP_CWR);
     if ((io->ctl.flags & IDEMIP_TCP_CTL_ECN_SETUP) != 0u && marks == setup)
     {
-        io->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_ECN_OK;
+        io->ctl.flags |= (embed_u16)IDEMIP_TCP_CTL_ECN_OK;
     }
     else
     {
-        io->ctl.flags &= (uint16_t)~IDEMIP_TCP_CTL_ECN_OK;
+        io->ctl.flags &= (embed_u16)~IDEMIP_TCP_CTL_ECN_OK;
     }
 }
 
@@ -734,17 +734,17 @@ static void tcp_in_ecn_setup(TcpInIo *io)
 // RFC 9768 sec 3.1.1: "The TCP Server MUST NOT set one of these four combinations of flags on the SYN/ACK unless the
 // preceding SYN requested support for AccECN as above."
 // RFC 9768 sec 3.1.2: "Then host A MUST send the same SYN/ACK as it would have sent had it been a responding host."
-static uint16_t tcp_in_syn_ack(const TcpInIo *io)
+static embed_u16 tcp_in_syn_ack(const TcpInIo *io)
 {
-    const uint16_t ece = ((io->ctl.flags & IDEMIP_TCP_CTL_ECN_OK) != 0u) ? (uint16_t)IDEMIP_TCP_ECE : 0u;
+    const embed_u16 ece = ((io->ctl.flags & IDEMIP_TCP_CTL_ECN_OK) != 0u) ? (embed_u16)IDEMIP_TCP_ECE : 0u;
 #if IDEMIP_ENABLE_TCP_ACCECN
-    if (io->ctl.accecn.mode == (uint8_t)IDEMIP_TCP_ACCECN_MODE_ON)
+    if (io->ctl.accecn.mode == (embed_u8)IDEMIP_TCP_ACCECN_MODE_ON)
     {
-        return (uint16_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK |
-                          IDEMIP_TCP_ACE_FLAGS(tcp_accecn.reflect(io->ctl.accecn.ecn)));
+        return (embed_u16)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK |
+                           IDEMIP_TCP_ACE_FLAGS(tcp_accecn.reflect(io->ctl.accecn.ecn)));
     }
 #endif
-    return (uint16_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK | ece);
+    return (embed_u16)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK | ece);
 }
 
 // RFC 3168 sec 6.1.3, the receiver. A CWR packet ends the echo, and a CE data packet starts it:
@@ -771,11 +771,11 @@ static void tcp_in_ecn_take(TcpInIo *io)
     }
     if ((io->seg.flags & IDEMIP_TCP_CWR) != 0u)
     {
-        io->ctl.flags &= (uint16_t)~IDEMIP_TCP_CTL_ECE_OWED;
+        io->ctl.flags &= (embed_u16)~IDEMIP_TCP_CTL_ECE_OWED;
     }
-    if (io->seg.ecn == (uint8_t)IDEMIP_ECN_CE && io->seg.data_len != 0u)
+    if (io->seg.ecn == (embed_u8)IDEMIP_ECN_CE && io->seg.data_len != 0u)
     {
-        io->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_ECE_OWED;
+        io->ctl.flags |= (embed_u16)IDEMIP_TCP_CTL_ECE_OWED;
     }
 }
 
@@ -790,7 +790,7 @@ static void tcp_in_fastopen_text(TcpInIo *io)
     {
         return;
     }
-    uint32_t avail = (uint32_t)io->seg.data_len;
+    embed_u32 avail = (embed_u32)io->seg.data_len;
     if (avail > io->vars.rcv_wnd)
     {
         avail = io->vars.rcv_wnd;
@@ -798,7 +798,7 @@ static void tcp_in_fastopen_text(TcpInIo *io)
     io->res.text_seq = io->vars.rcv_nxt;
     io->res.text_off = 0u;
     // Explicit cast narrows the count, which the data length of the segment holds below 65536
-    io->res.text_len = (uint16_t)avail;
+    io->res.text_len = (embed_u16)avail;
     idemip_tcp_rcv_advance(&io->vars, avail);
     io->vars.rcv_wnd -= avail;
     io->res.act |= IDEMIP_TCP_IN_ACT_TEXT;
@@ -821,7 +821,7 @@ static void tcp_in_take_irs(TcpInIo *io)
 
 // RFC 9293 sec 3.10.7.2 LISTEN STATE, its four checks in order. The ISS the third needs is
 // @ref IdemIpTcpVars::iss, which the caller draws through tcp_isn.h before the call.
-void idemip_tcp_in_listen(uint8_t *work)
+void idemip_tcp_in_listen(embed_u8 *work)
 {
     if (!work)
     {
@@ -846,7 +846,7 @@ void idemip_tcp_in_listen(uint8_t *work)
     {
         io->reply.seq = io->seg.ack;
         io->reply.ack = 0u;
-        io->reply.flags = (uint16_t)IDEMIP_TCP_RST;
+        io->reply.flags = (embed_u16)IDEMIP_TCP_RST;
         io->res.act |= IDEMIP_TCP_IN_ACT_RST;
         return;
     }
@@ -908,7 +908,7 @@ static embed_bool tcp_in_paws(const TcpInIo *io)
     // sec 5.5: "The validity of TS.Recent needs to be checked only if the basic PAWS timestamp
     // check fails ... If TS.Recent is found to be invalid, then the segment is accepted".
     return (tcp_in_ts_lt(io->opts.tsval, io->ctl.ts_recent) &&
-            tcp_in_from(io->now_ms, io->ctl.ts_recent_ms) <= (uint32_t)IDEMIP_TCP_TS_RECENT_MAX_MS)
+            tcp_in_from(io->now_ms, io->ctl.ts_recent_ms) <= (embed_u32)IDEMIP_TCP_TS_RECENT_MAX_MS)
                ? EMBED_TRUE
                : EMBED_FALSE;
 }
@@ -949,7 +949,7 @@ static void tcp_in_check_fin(TcpInIo *io);
 
 // RFC 9293 sec 3.10.7.3 SYN-SENT STATE, its five checks in order. The third, the security and
 // compartment of Appendix A.1, has nothing in a TCB here to compare and is not made.
-void idemip_tcp_in_syn_sent(uint8_t *work)
+void idemip_tcp_in_syn_sent(embed_u8 *work)
 {
     if (!work)
     {
@@ -978,7 +978,7 @@ void idemip_tcp_in_syn_sent(uint8_t *work)
             }
             io->reply.seq = io->seg.ack;
             io->reply.ack = 0u;
-            io->reply.flags = (uint16_t)IDEMIP_TCP_RST;
+            io->reply.flags = (embed_u16)IDEMIP_TCP_RST;
             io->res.act |= IDEMIP_TCP_IN_ACT_RST;
             return;
         }
@@ -1078,18 +1078,18 @@ static void tcp_in_to_listen(TcpInIo *io)
         io->ctl.last_ack_sent = io->ctl.tw.rcv_nxt;
         io->ctl.ts_recent = io->ctl.tw.ts_recent;
         io->ctl.ts_recent_ms = io->ctl.tw.ts_recent_ms;
-        io->ctl.flags = io->ctl.tw.ts_ok ? (uint16_t)IDEMIP_TCP_CTL_TS_OK : 0u;
+        io->ctl.flags = io->ctl.tw.ts_ok ? (embed_u16)IDEMIP_TCP_CTL_TS_OK : 0u;
         io->ctl.tw.on = EMBED_FALSE;
 #if IDEMIP_ENABLE_TCP_ACCECN
         // RFC 9768 sec 3.1.2 has a host in TIME-WAIT "ignore any previous state about the negotiation of AccECN".
-        mmgr_buf_zero(&io->ctl.accecn, sizeof io->ctl.accecn);
+        mmgr_buf_zero(&io->ctl.accecn, EMBED_SIZEOF(io->ctl.accecn));
 #endif
         // The SYN,ACK has no more retransmissions.
-        io->ctl.rtx_deadline = (uint32_t)IDEMIP_TCP_TIMER_OFF;
+        io->ctl.rtx_deadline = (embed_u32)IDEMIP_TCP_TIMER_OFF;
         io->ctl.nrtx = 0u;
 #if IDEMIP_ENABLE_TCP_AO
         // Only a connection without the option opens again.
-        mmgr_buf_zero(&io->ctl.ao, sizeof io->ctl.ao);
+        mmgr_buf_zero(&io->ctl.ao, EMBED_SIZEOF(io->ctl.ao));
 #endif
         io->state = IDEMIP_TCP_STATE_TIME_WAIT;
         io->res.act |= IDEMIP_TCP_IN_ACT_TIME_WAIT | IDEMIP_TCP_IN_ACT_FLUSH;
@@ -1167,7 +1167,7 @@ static void tcp_in_ecn_reset(TcpInIo *io)
 {
     io->reply.seq = io->vars.iss + 1u;
     io->reply.ack = io->vars.rcv_nxt;
-    io->reply.flags = (uint16_t)(IDEMIP_TCP_RST | IDEMIP_TCP_ACK);
+    io->reply.flags = (embed_u16)(IDEMIP_TCP_RST | IDEMIP_TCP_ACK);
     io->res.act |= IDEMIP_TCP_IN_ACT_RST;
     tcp_in_end(io);
 }
@@ -1183,9 +1183,9 @@ static void tcp_in_ecn_reset(TcpInIo *io)
 static embed_bool tcp_in_ecn_again(TcpInIo *io)
 {
     TcpPcbAccecn *const accecn = &io->ctl.accecn;
-    const uint8_t ace = IDEMIP_TCP_ACE_OF(io->seg.flags);
+    const embed_u8 ace = IDEMIP_TCP_ACE_OF(io->seg.flags);
     const embed_bool half_open = (embed_bool)(io->state == IDEMIP_TCP_STATE_SYN_RECEIVED);
-    if (accecn->mode == (uint8_t)IDEMIP_TCP_ACCECN_MODE_NONE || io->seg.seq != io->vars.irs)
+    if (accecn->mode == (embed_u8)IDEMIP_TCP_ACCECN_MODE_NONE || io->seg.seq != io->vars.irs)
     {
         return EMBED_FALSE;
     }
@@ -1267,16 +1267,16 @@ static embed_bool tcp_in_check_syn(TcpInIo *io)
 
 // The offset of @p seq above SND.UNA. RFC 7323 sec 2.3 keeps each edge within 2^31 of SND.UNA, so an
 // offset of 2^31 or more is an edge below SND.UNA.
-static uint32_t tcp_in_above_una(const TcpInIo *io, uint32_t seq)
+static embed_u32 tcp_in_above_una(const TcpInIo *io, embed_u32 seq)
 {
     return seq - io->vars.snd_una;
 }
 
 // Range @p at goes, and the last range takes its place. The ranges are in no order.
-static void tcp_in_sacked_drop(TcpInIo *io, uint8_t at)
+static void tcp_in_sacked_drop(TcpInIo *io, embed_u8 at)
 {
     // Explicit cast narrows the index, which the count of at least one keeps in its octet
-    const uint8_t last = (uint8_t)(io->ctl.sacked_count - 1u);
+    const embed_u8 last = (embed_u8)(io->ctl.sacked_count - 1u);
     io->ctl.sacked_left[at] = io->ctl.sacked_left[last];
     io->ctl.sacked_right[at] = io->ctl.sacked_right[last];
     io->ctl.sacked_count = last;
@@ -1285,10 +1285,10 @@ static void tcp_in_sacked_drop(TcpInIo *io, uint8_t at)
 // An octet below SND.UNA is cumulatively acknowledged, so no range of the scoreboard keeps it.
 static void tcp_in_sacked_trim(TcpInIo *io)
 {
-    uint8_t i = 0u;
+    embed_u8 i = 0u;
     while (i < io->ctl.sacked_count)
     {
-        const uint32_t right = tcp_in_above_una(io, io->ctl.sacked_right[i]);
+        const embed_u32 right = tcp_in_above_una(io, io->ctl.sacked_right[i]);
         if (right == 0u || right >= 0x80000000u)
         {
             tcp_in_sacked_drop(io, i);
@@ -1306,15 +1306,15 @@ static void tcp_in_sacked_trim(TcpInIo *io)
 // waits for an acknowledgment, so the scoreboard does not take it. The block joins each range that it
 // overlaps or touches. @return true where the scoreboard keeps the block and the block marks an octet
 // that no range marked before, RFC 6675 sec 2's "previously unacknowledged and un-SACKed octets".
-static embed_bool tcp_in_sacked_add(TcpInIo *io, uint32_t left, uint32_t right)
+static embed_bool tcp_in_sacked_add(TcpInIo *io, embed_u32 left, embed_u32 right)
 {
-    const uint32_t flight = tcp_in_above_una(io, io->vars.snd_nxt);
-    uint32_t hi = tcp_in_above_una(io, right);
+    const embed_u32 flight = tcp_in_above_una(io, io->vars.snd_nxt);
+    embed_u32 hi = tcp_in_above_una(io, right);
     if (hi == 0u || hi > flight)
     {
         return EMBED_FALSE;
     }
-    uint32_t lo = tcp_in_above_una(io, left);
+    embed_u32 lo = tcp_in_above_una(io, left);
     if (lo >= 0x80000000u)
     {
         lo = 0u; // a left edge below SND.UNA: only the octets above SND.UNA count
@@ -1323,12 +1323,12 @@ static embed_bool tcp_in_sacked_add(TcpInIo *io, uint32_t left, uint32_t right)
     {
         return EMBED_FALSE;
     }
-    uint32_t marked = 0u;
-    uint8_t i = 0u;
+    embed_u32 marked = 0u;
+    embed_u8 i = 0u;
     while (i < io->ctl.sacked_count)
     {
-        const uint32_t l = tcp_in_above_una(io, io->ctl.sacked_left[i]);
-        const uint32_t r = tcp_in_above_una(io, io->ctl.sacked_right[i]);
+        const embed_u32 l = tcp_in_above_una(io, io->ctl.sacked_left[i]);
+        const embed_u32 r = tcp_in_above_una(io, io->ctl.sacked_right[i]);
         if (r < lo || l > hi)
         {
             i++;
@@ -1340,13 +1340,13 @@ static embed_bool tcp_in_sacked_add(TcpInIo *io, uint32_t left, uint32_t right)
         tcp_in_sacked_drop(io, i);
     }
     const embed_bool fresh = ((hi - lo) > marked) ? EMBED_TRUE : EMBED_FALSE;
-    uint8_t slot = io->ctl.sacked_count;
-    if (slot == (uint8_t)IDEMIP_TCP_SACK_RANGES)
+    embed_u8 slot = io->ctl.sacked_count;
+    if (slot == (embed_u8)IDEMIP_TCP_SACK_RANGES)
     {
         // The scoreboard is full. The highest range gives way to a lower one, and a block above each
         // range is not kept.
-        uint8_t top = 0u;
-        for (uint8_t k = 1u; k < slot; k++)
+        embed_u8 top = 0u;
+        for (embed_u8 k = 1u; k < slot; k++)
         {
             if (tcp_in_above_una(io, io->ctl.sacked_left[k]) > tcp_in_above_una(io, io->ctl.sacked_left[top]))
             {
@@ -1380,12 +1380,12 @@ static embed_bool tcp_in_sacked_add(TcpInIo *io, uint32_t left, uint32_t right)
 // snd.una"
 static void tcp_in_dsack(TcpInIo *io)
 {
-    const uint32_t left = io->opts.sack_left[0];
-    const uint32_t right = io->opts.sack_right[0];
-    embed_bool dup = ((int32_t)(left - io->seg.ack) < 0) ? EMBED_TRUE : EMBED_FALSE;
+    const embed_u32 left = io->opts.sack_left[0];
+    const embed_u32 right = io->opts.sack_right[0];
+    embed_bool dup = ((embed_i32)(left - io->seg.ack) < 0) ? EMBED_TRUE : EMBED_FALSE;
     if (!dup && io->opts.sack_blocks > 1u)
     {
-        dup = ((int32_t)(left - io->opts.sack_left[1]) >= 0 && (int32_t)(io->opts.sack_right[1] - right) >= 0)
+        dup = ((embed_i32)(left - io->opts.sack_left[1]) >= 0 && (embed_i32)(io->opts.sack_right[1] - right) >= 0)
                   ? EMBED_TRUE
                   : EMBED_FALSE;
     }
@@ -1423,7 +1423,7 @@ static void tcp_in_sack_update(TcpInIo *io)
     tcp_in_dsack(io);
 #endif
     embed_bool fresh = EMBED_FALSE;
-    for (uint8_t b = 0u; b < io->opts.sack_blocks; b++)
+    for (embed_u8 b = 0u; b < io->opts.sack_blocks; b++)
     {
         if (tcp_in_sacked_add(io, io->opts.sack_left[b], io->opts.sack_right[b]))
         {
@@ -1439,10 +1439,10 @@ static void tcp_in_sack_update(TcpInIo *io)
 #if IDEMIP_ENABLE_TCP_ACCECN
 
 // The octets that the scoreboard has.
-static uint32_t tcp_in_sacked_octets(const TcpInIo *io)
+static embed_u32 tcp_in_sacked_octets(const TcpInIo *io)
 {
-    uint32_t octets = 0u;
-    for (uint8_t i = 0u; i < io->ctl.sacked_count; i++)
+    embed_u32 octets = 0u;
+    for (embed_u8 i = 0u; i < io->ctl.sacked_count; i++)
     {
         octets += io->ctl.sacked_right[i] - io->ctl.sacked_left[i];
     }
@@ -1452,15 +1452,15 @@ static uint32_t tcp_in_sacked_octets(const TcpInIo *io)
 // RFC 9768 sec 3.2.2.2, the feedback of an ACK. @p sacked is what the scoreboard had before it. Appendix A.1 has the
 // cumulative and the selective acknowledgment make up newlyAckedB. A full scoreboard can drop a range, and then the ACK
 // counts as no new octets.
-static void tcp_in_ecn_feedback(TcpInIo *io, uint32_t sacked)
+static void tcp_in_ecn_feedback(TcpInIo *io, embed_u32 sacked)
 {
-    const uint32_t fresh = io->res.acked + tcp_in_sacked_octets(io) - sacked;
+    const embed_u32 fresh = io->res.acked + tcp_in_sacked_octets(io) - sacked;
     const TcpInOpts *const opts = &io->opts;
     // Only the segment that ends SYN-RECEIVED sets this bit in the fifth check.
     const embed_bool first = (embed_bool)((io->res.act & IDEMIP_TCP_IN_ACT_ESTABLISHED) != 0u);
     const TcpAccecnAckArgs args = {
         // Explicit cast reads the difference as signed.
-        .acked = ((int32_t)fresh > 0) ? fresh : 0u,
+        .acked = ((embed_i32)fresh > 0) ? fresh : 0u,
         .tsval = opts->tsval,
         .ceb = opts->accecn_ceb,
         .mss = io->ctl.mss,
@@ -1505,7 +1505,7 @@ static embed_bool tcp_in_check_ack(TcpInIo *io)
             // <SEQ=SEG.ACK><CTL=RST> and send it."
             io->reply.seq = io->seg.ack;
             io->reply.ack = 0u;
-            io->reply.flags = (uint16_t)IDEMIP_TCP_RST;
+            io->reply.flags = (embed_u16)IDEMIP_TCP_RST;
             io->res.act |= IDEMIP_TCP_IN_ACT_RST;
             return EMBED_TRUE;
         }
@@ -1549,7 +1549,7 @@ static embed_bool tcp_in_check_ack(TcpInIo *io)
         io->res.act |= IDEMIP_TCP_IN_ACT_DUPACK;
     }
 #if IDEMIP_ENABLE_TCP_ACCECN
-    const uint32_t sacked = tcp_in_sacked_octets(io);
+    const embed_u32 sacked = tcp_in_sacked_octets(io);
 #endif
     tcp_in_sack_update(io);
 #if IDEMIP_ENABLE_TCP_ACCECN
@@ -1569,7 +1569,7 @@ static embed_bool tcp_in_check_ack(TcpInIo *io)
     // each other, so "less than" over the sequence space is a distance below that half.
     if (tcp_in_ack_within(io->seg.ack, io->vars.snd_una, io->vars.snd_nxt))
     {
-        uint32_t at = tcp_in_from(io->seg.seq, io->vars.snd_wl1);
+        embed_u32 at = tcp_in_from(io->seg.seq, io->vars.snd_wl1);
         embed_bool newer = (at != 0u && at < 0x80000000u) ? EMBED_TRUE : EMBED_FALSE;
         embed_bool same = (io->seg.seq == io->vars.snd_wl1 && tcp_in_from(io->seg.ack, io->vars.snd_wl2) < 0x80000000u)
                               ? EMBED_TRUE
@@ -1659,9 +1659,9 @@ static void tcp_in_check_urg(TcpInIo *io)
     {
         return; // "This should not occur since a FIN has been received from the remote side."
     }
-    uint32_t up = io->seg.seq + (uint32_t)io->seg.up;
-    uint32_t cur = tcp_in_from(io->vars.rcv_up, io->vars.rcv_nxt);
-    uint32_t at = tcp_in_from(up, io->vars.rcv_nxt);
+    embed_u32 up = io->seg.seq + (embed_u32)io->seg.up;
+    embed_u32 cur = tcp_in_from(io->vars.rcv_up, io->vars.rcv_nxt);
+    embed_u32 at = tcp_in_from(up, io->vars.rcv_nxt);
     // RFC 9293 sec 3.8.5: "the urgent pointer cannot 'recede' in the sequence space". A pointer at or behind
     // RCV.NXT is not "in advance of the data consumed", so it neither replaces RCV.UP nor signals.
     // RFC 7323 sec 2.3 puts the two ends within 2^31 of each other, so behind is a distance above
@@ -1686,7 +1686,7 @@ static void tcp_in_check_urg(TcpInIo *io)
 // actual data octet of the segment in which it occurs, while the FIN is considered to occur after the
 // last actual data octet in a segment in which it occurs." So on a SYN segment the first data octet
 // sits at SEG.SEQ+1.
-static uint32_t tcp_in_text_seq(const TcpInIo *io)
+static embed_u32 tcp_in_text_seq(const TcpInIo *io)
 {
     return io->seg.seq + (((io->seg.flags & IDEMIP_TCP_SYN) != 0u) ? 1u : 0u);
 }
@@ -1707,9 +1707,9 @@ static void tcp_in_check_text(TcpInIo *io)
     {
         return; // "This should not occur since a FIN has been received from the remote side."
     }
-    uint32_t seq = tcp_in_text_seq(io);
-    uint32_t off = tcp_in_from(io->vars.rcv_nxt, seq);
-    if (off >= (uint32_t)io->seg.data_len)
+    embed_u32 seq = tcp_in_text_seq(io);
+    embed_u32 off = tcp_in_from(io->vars.rcv_nxt, seq);
+    if (off >= (embed_u32)io->seg.data_len)
     {
         // Every octet is older than RCV.NXT, or the segment begins past it. A segment that begins
         // past RCV.NXT is held; one entirely behind it is an old duplicate and only draws an ACK.
@@ -1730,14 +1730,14 @@ static void tcp_in_check_text(TcpInIo *io)
         tcp_in_put_ack(io);
         return;
     }
-    uint32_t avail = (uint32_t)io->seg.data_len - off;
+    embed_u32 avail = (embed_u32)io->seg.data_len - off;
     if (avail > io->vars.rcv_wnd)
     {
         avail = io->vars.rcv_wnd;
     }
     io->res.text_seq = io->vars.rcv_nxt;
-    io->res.text_off = (uint16_t)off;
-    io->res.text_len = (uint16_t)avail;
+    io->res.text_off = (embed_u16)off;
+    io->res.text_len = (embed_u16)avail;
     // "Once the TCP endpoint takes responsibility for the data, it advances RCV.NXT over the data
     // accepted, and adjusts RCV.WND as appropriate to the current buffer availability. The total of
     // RCV.NXT and RCV.WND should not be reduced."
@@ -1764,7 +1764,7 @@ static void tcp_in_check_fin(TcpInIo *io)
     // The FIN occupies the sequence number after the segment's last data octet, so it is processed
     // only once every octet before it has been taken. RFC 5681 sec 4.2: "Out-of-order data segments SHOULD
     // be acknowledged immediately, in order to accelerate loss recovery." The FIN shows the same gap.
-    if (io->vars.rcv_nxt != tcp_in_text_seq(io) + (uint32_t)io->seg.data_len)
+    if (io->vars.rcv_nxt != tcp_in_text_seq(io) + (embed_u32)io->seg.data_len)
     {
         tcp_in_put_ack(io);
         return;
@@ -1807,7 +1807,7 @@ static void tcp_in_check_fin(TcpInIo *io)
 
 // RFC 9293 sec 3.9.2.2 SHLD-26, on a hard ICMP error that tcp_icmp has as an abort. RFC 1122 sec 3.2.2.1 has a
 // transport accept an ICMP Port Unreachable for the purpose of a reset, so each state ends as it does on one.
-void idemip_tcp_in_abort(uint8_t *work)
+void idemip_tcp_in_abort(embed_u8 *work)
 {
     if (!work)
     {
@@ -1841,7 +1841,7 @@ static embed_bool tcp_in_allowance(TcpInIo *io)
     // data, so its probe is at RCV.NXT, and its acknowledgments after that are one octet higher. A segment at another
     // sequence number is not valid. Its SEG.SEQ would go into SND.WL1, and the window updates of the peer would then
     // look old.
-    const uint32_t at = tcp_in_from(io->seg.seq, io->vars.rcv_nxt);
+    const embed_u32 at = tcp_in_from(io->seg.seq, io->vars.rcv_nxt);
     const embed_bool shut = (io->vars.rcv_wnd == 0u && at <= 1u) ? EMBED_TRUE : EMBED_FALSE;
     // sec 3.4 MUST-66: "A TCP receiver MUST process the RST and URG fields of all incoming segments, even
     // when the receive window is zero". An old segment can hold an urgent pointer that is still ahead of
@@ -1877,19 +1877,19 @@ static embed_bool tcp_in_allowance(TcpInIo *io)
 // also be implemented."
 static void tcp_in_duplicate(TcpInIo *io)
 {
-    const uint16_t kind = io->seg.flags & (IDEMIP_TCP_SYN | IDEMIP_TCP_RST | IDEMIP_TCP_ACK);
+    const embed_u16 kind = io->seg.flags & (IDEMIP_TCP_SYN | IDEMIP_TCP_RST | IDEMIP_TCP_ACK);
     if (io->seg.data_len == 0u || kind != IDEMIP_TCP_ACK || (io->ctl.flags & IDEMIP_TCP_CTL_SACK_OK) == 0u)
     {
         return;
     }
-    const uint32_t behind = tcp_in_from(io->vars.rcv_nxt, io->seg.seq);
-    const uint32_t came = tcp_in_from(io->vars.rcv_nxt, io->vars.irs + 1u);
-    const uint32_t most = (came < 0x80000000u) ? came : 0x7FFFFFFFu;
+    const embed_u32 behind = tcp_in_from(io->vars.rcv_nxt, io->seg.seq);
+    const embed_u32 came = tcp_in_from(io->vars.rcv_nxt, io->vars.irs + 1u);
+    const embed_u32 most = (came < 0x80000000u) ? came : 0x7FFFFFFFu;
     if (behind == 0u || behind > most)
     {
         return;
     }
-    const uint32_t old = (behind < io->seg.data_len) ? behind : io->seg.data_len;
+    const embed_u32 old = (behind < io->seg.data_len) ? behind : io->seg.data_len;
     io->ctl.dup_left = io->seg.seq;
     io->ctl.dup_right = io->seg.seq + old;
 }
@@ -1975,7 +1975,7 @@ static void tcp_in_other_states(TcpInIo *io)
 // RFC 7323 sec 5.2: "When an <RST> segment is received, it MUST NOT be subjected to the PAWS check by verifying an
 // acceptable value in SEG.TSval, and information from the Timestamps option MUST NOT be used to update connection state
 // information."
-void idemip_tcp_in_segment(uint8_t *work)
+void idemip_tcp_in_segment(embed_u8 *work)
 {
     if (!work)
     {
@@ -2002,7 +2002,7 @@ void idemip_tcp_in_segment(uint8_t *work)
     if (io->ctl.accecn.ack_now && (io->res.act & (IDEMIP_TCP_IN_ACT_ACK | IDEMIP_TCP_IN_ACT_DELETE)) == 0u)
     {
         tcp_in_put_ack(io);
-        io->res.act &= ~(uint32_t)IDEMIP_TCP_IN_ACT_DELACK;
+        io->res.act &= ~(embed_u32)IDEMIP_TCP_IN_ACT_DELACK;
     }
 #else
     tcp_in_other_states(io);
@@ -2021,9 +2021,9 @@ void idemip_tcp_in_segment(uint8_t *work)
 
 // Whether @p left is past @p right in a modular 32-bit space, the rule of RFC 9293 sec 3.4 for sequence numbers and of
 // RFC 7323 sec 5.2 for timestamps.
-static embed_bool tcp_time_wait_past(uint32_t left, uint32_t right)
+static embed_bool tcp_time_wait_past(embed_u32 left, embed_u32 right)
 {
-    const uint32_t ahead = left - right;
+    const embed_u32 ahead = left - right;
     return (ahead != 0u && ahead < 0x80000000u) ? EMBED_TRUE : EMBED_FALSE;
 }
 
@@ -2050,7 +2050,7 @@ embed_bool idemip_tcp_time_wait_reopens(const TcpTimeWaitArgs *args)
                         (args->tsval == args->ts_recent && newer_seq));
 }
 
-uint32_t idemip_tcp_time_wait_iss(const TcpTimeWaitArgs *args)
+embed_u32 idemip_tcp_time_wait_iss(const TcpTimeWaitArgs *args)
 {
     // RFC 9293 sec 3.6.1 (1): "assigns its initial sequence number for the new connection to be larger than the largest
     // sequence number it used on the previous connection incarnation". The largest is one before SND.NXT. The clock of
@@ -2086,18 +2086,18 @@ typedef enum
 //
 // RFC 1812 sec 6.2: "ICMP Destination Unreachable codes 11 and 12 are additional soft error conditions. Therefore,
 // these message MUST NOT cause TCP to abort a connection."
-static TcpIcmpClass tcp_icmp_class4(uint8_t type, uint8_t code)
+static TcpIcmpClass tcp_icmp_class4(embed_u8 type, embed_u8 code)
 {
-    if (type != (uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE)
+    if (type != (embed_u8)IDEMIP_ICMP_DEST_UNREACHABLE)
     {
         return TCP_ICMP_SOFT_ERROR;
     }
-    if (code == (uint8_t)IDEMIP_ICMP_DU_FRAG_NEEDED)
+    if (code == (embed_u8)IDEMIP_ICMP_DU_FRAG_NEEDED)
     {
         return TCP_ICMP_SIZE_ERROR;
     }
-    return (code == (uint8_t)IDEMIP_ICMP_DU_PROTOCOL || code == (uint8_t)IDEMIP_ICMP_DU_PORT) ? TCP_ICMP_HARD_ERROR
-                                                                                              : TCP_ICMP_SOFT_ERROR;
+    return (code == (embed_u8)IDEMIP_ICMP_DU_PROTOCOL || code == (embed_u8)IDEMIP_ICMP_DU_PORT) ? TCP_ICMP_HARD_ERROR
+                                                                                                : TCP_ICMP_SOFT_ERROR;
 }
 
 #endif // IDEMIP_ENABLE_IPV4
@@ -2106,18 +2106,18 @@ static TcpIcmpClass tcp_icmp_class4(uint8_t type, uint8_t code)
 
 // RFC 5927 sec 5.2 has codes 1 and 4 of Type 1 as the hard errors of ICMPv6. RFC 4443 sec 3.1: "Codes 5 and 6 are more
 // informative subsets of code 1", so the two are hard with it.
-static TcpIcmpClass tcp_icmp_class6(uint8_t type, uint8_t code)
+static TcpIcmpClass tcp_icmp_class6(embed_u8 type, embed_u8 code)
 {
-    if (type == (uint8_t)IDEMIP_ICMP6_PACKET_TOO_BIG)
+    if (type == (embed_u8)IDEMIP_ICMP6_PACKET_TOO_BIG)
     {
         return TCP_ICMP_SIZE_ERROR;
     }
-    if (type != (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE)
+    if (type != (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE)
     {
         return TCP_ICMP_SOFT_ERROR;
     }
-    return (code == (uint8_t)IDEMIP_ICMP6_DU_PROHIBITED || code == (uint8_t)IDEMIP_ICMP6_DU_PORT_UNREACH ||
-            code == (uint8_t)IDEMIP_ICMP6_DU_SRC_POLICY || code == (uint8_t)IDEMIP_ICMP6_DU_REJECT_ROUTE)
+    return (code == (embed_u8)IDEMIP_ICMP6_DU_PROHIBITED || code == (embed_u8)IDEMIP_ICMP6_DU_PORT_UNREACH ||
+            code == (embed_u8)IDEMIP_ICMP6_DU_SRC_POLICY || code == (embed_u8)IDEMIP_ICMP6_DU_REJECT_ROUTE)
                ? TCP_ICMP_HARD_ERROR
                : TCP_ICMP_SOFT_ERROR;
 }
@@ -2217,14 +2217,14 @@ IdemIpTcpIcmpVerdict idemip_tcp_icmp_judge(const TcpIcmpArgs *args)
 #define ACCECN_FIELDS IDEMIP_TCP_OPT_ACCECN_FIELDS
 
 // Sec 3.2.3 Figure 4: the fields of the two orders. The first index is one for AccECN1.
-static const uint8_t accecn_order[2][ACCECN_FIELDS] = {
+static const embed_u8 accecn_order[2][ACCECN_FIELDS] = {
     {IDEMIP_TCP_ACCECN_E0B, IDEMIP_TCP_ACCECN_CEB, IDEMIP_TCP_ACCECN_E1B},
     {IDEMIP_TCP_ACCECN_E1B, IDEMIP_TCP_ACCECN_CEB, IDEMIP_TCP_ACCECN_E0B},
 };
 
 static void accecn_start(TcpPcbAccecn *state)
 {
-    state->mode = (uint8_t)IDEMIP_TCP_ACCECN_MODE_ON;
+    state->mode = (embed_u8)IDEMIP_TCP_ACCECN_MODE_ON;
     state->r_cep = ACCECN_CEP_INIT;
     state->r_ceb = 0u;
     state->r_e0b = ACCECN_BYTES_INIT;
@@ -2240,14 +2240,14 @@ static void accecn_start(TcpPcbAccecn *state)
 // (AE,CWR,ECE) = (0,0,1) and a SYN/ACK agreeing to use AccECN feedback during the same handshake."
 static embed_bool accecn_mixed(TcpPcbAccecn *state, embed_bool classic, embed_bool accurate)
 {
-    const uint16_t both = (uint16_t)(IDEMIP_TCP_ACCECN_SAW_CLASSIC | IDEMIP_TCP_ACCECN_SAW_ACCECN);
+    const embed_u16 both = (embed_u16)(IDEMIP_TCP_ACCECN_SAW_CLASSIC | IDEMIP_TCP_ACCECN_SAW_ACCECN);
     if (classic)
     {
-        state->bits |= (uint16_t)IDEMIP_TCP_ACCECN_SAW_CLASSIC;
+        state->bits |= (embed_u16)IDEMIP_TCP_ACCECN_SAW_CLASSIC;
     }
     if (accurate)
     {
-        state->bits |= (uint16_t)IDEMIP_TCP_ACCECN_SAW_ACCECN;
+        state->bits |= (embed_u16)IDEMIP_TCP_ACCECN_SAW_ACCECN;
     }
     return (embed_bool)((state->bits & both) == both);
 }
@@ -2264,22 +2264,22 @@ static embed_bool accecn_mixed(TcpPcbAccecn *state, embed_bool classic, embed_bo
 // consistently as possible"
 // RFC 9768 sec 3.2.3.3: "it SHOULD always include an AccECN Option if the r.ceb counter is incrementing"
 // RFC 9768 sec 3.2.3.3: "it SHOULD include each counter at least once for every 2^22 bytes incremented"
-static void accecn_count_octets(TcpPcbAccecn *state, uint8_t ecn, uint16_t data_len)
+static void accecn_count_octets(TcpPcbAccecn *state, embed_u8 ecn, embed_u16 data_len)
 {
-    if (data_len == 0u || ecn == (uint8_t)IDEMIP_ECN_NOT_ECT)
+    if (data_len == 0u || ecn == (embed_u8)IDEMIP_ECN_NOT_ECT)
     {
         return;
     }
-    uint8_t field = (uint8_t)IDEMIP_TCP_ACCECN_E0B;
-    if (ecn == (uint8_t)IDEMIP_ECN_CE)
+    embed_u8 field = (embed_u8)IDEMIP_TCP_ACCECN_E0B;
+    if (ecn == (embed_u8)IDEMIP_ECN_CE)
     {
         state->r_ceb += data_len;
-        field = (uint8_t)IDEMIP_TCP_ACCECN_CEB;
+        field = (embed_u8)IDEMIP_TCP_ACCECN_CEB;
     }
-    else if (ecn == (uint8_t)IDEMIP_ECN_ECT1)
+    else if (ecn == (embed_u8)IDEMIP_ECN_ECT1)
     {
         state->r_e1b += data_len;
-        field = (uint8_t)IDEMIP_TCP_ACCECN_E1B;
+        field = (embed_u8)IDEMIP_TCP_ACCECN_E1B;
     }
     else
     {
@@ -2301,7 +2301,7 @@ static void accecn_count_octets(TcpPcbAccecn *state, uint8_t ecn, uint16_t data_
 // 2, no matter whether it subsequently receives valid SYNs or Acceptable SYN/ACKs of different types;"
 // RFC 9768 sec 3.1.5: "MUST feed back the IP-ECN field on the latest valid SYN or acceptable SYN/ACK to arrive."
 // RFC 9768 sec 3.2.2.2: "it MUST NOT increment r.cep (it remains at its initial value of 5)."
-TcpAccecnVerdict idemip_tcp_accecn_syn(TcpPcbAccecn *state, uint8_t ace, uint8_t ecn)
+TcpAccecnVerdict idemip_tcp_accecn_syn(TcpPcbAccecn *state, embed_u8 ace, embed_u8 ecn)
 {
     const embed_bool classic = (embed_bool)(ace == ACCECN_ACE_CLASSIC_SYN);
     const embed_bool none = (embed_bool)(ace == ACCECN_ACE_NONE);
@@ -2311,23 +2311,23 @@ TcpAccecnVerdict idemip_tcp_accecn_syn(TcpPcbAccecn *state, uint8_t ace, uint8_t
     {
         return IDEMIP_TCP_ACCECN_RESET;
     }
-    if (state->mode != (uint8_t)IDEMIP_TCP_ACCECN_MODE_NONE)
+    if (state->mode != (embed_u8)IDEMIP_TCP_ACCECN_MODE_NONE)
     {
         // RFC 9768: a server in the AccECN mode "MUST NOT set ECT on any packet for the rest of the connection" after a
         // SYN with (0,0,0). RFC 3168 sec 6.1.1 has the same for the Classic mode, as a SHOULD.
         if (none)
         {
-            state->bits |= (uint16_t)IDEMIP_TCP_ACCECN_NO_ECT;
+            state->bits |= (embed_u16)IDEMIP_TCP_ACCECN_NO_ECT;
         }
         return IDEMIP_TCP_ACCECN_TAKEN;
     }
     if (none)
     {
-        state->mode = (uint8_t)IDEMIP_TCP_ACCECN_MODE_NOT_ECN;
+        state->mode = (embed_u8)IDEMIP_TCP_ACCECN_MODE_NOT_ECN;
     }
     else if (classic)
     {
-        state->mode = (uint8_t)IDEMIP_TCP_ACCECN_MODE_CLASSIC;
+        state->mode = (embed_u8)IDEMIP_TCP_ACCECN_MODE_CLASSIC;
     }
     else
     {
@@ -2357,11 +2357,11 @@ TcpAccecnVerdict idemip_tcp_accecn_syn(TcpPcbAccecn *state, uint8_t ace, uint8_t
 // receives"
 // RFC 9768 sec 3.2.2.3: "However, the TCP Client MUST remain in the AccECN feedback mode and it MUST continue to feed
 // back any ECN markings on arriving packets (in its role as Data Receiver)."
-TcpAccecnVerdict idemip_tcp_accecn_syn_ack(TcpPcbAccecn *state, uint8_t ace, uint8_t ecn, uint16_t data_len)
+TcpAccecnVerdict idemip_tcp_accecn_syn_ack(TcpPcbAccecn *state, embed_u8 ace, embed_u8 ecn, embed_u16 data_len)
 {
     const embed_bool classic = (embed_bool)(ace == ACCECN_ACE_CLASSIC_SYN_ACK);
     const embed_bool none = (embed_bool)(ace == ACCECN_ACE_NONE || ace == ACCECN_ACE_BROKEN);
-    const embed_bool first = (embed_bool)(state->mode == (uint8_t)IDEMIP_TCP_ACCECN_MODE_NONE);
+    const embed_bool first = (embed_bool)(state->mode == (embed_u8)IDEMIP_TCP_ACCECN_MODE_NONE);
     TcpAccecnVerdict verdict = IDEMIP_TCP_ACCECN_TAKEN;
     state->ecn = ecn;
     if (accecn_mixed(state, classic, (embed_bool)(!classic && !none)))
@@ -2370,11 +2370,11 @@ TcpAccecnVerdict idemip_tcp_accecn_syn_ack(TcpPcbAccecn *state, uint8_t ace, uin
     }
     if (first && none)
     {
-        state->mode = (uint8_t)IDEMIP_TCP_ACCECN_MODE_NOT_ECN;
+        state->mode = (embed_u8)IDEMIP_TCP_ACCECN_MODE_NOT_ECN;
     }
     else if (first && classic)
     {
-        state->mode = (uint8_t)IDEMIP_TCP_ACCECN_MODE_CLASSIC;
+        state->mode = (embed_u8)IDEMIP_TCP_ACCECN_MODE_CLASSIC;
     }
     else if (first)
     {
@@ -2384,21 +2384,21 @@ TcpAccecnVerdict idemip_tcp_accecn_syn_ack(TcpPcbAccecn *state, uint8_t ace, uin
         // client then "is advised to send non-ECN-capable packets", and still answers CE.
         if (ace != ACCECN_ACE_NOT_ECT && ace != ACCECN_ACE_RESERVED)
         {
-            state->bits |= (uint16_t)IDEMIP_TCP_ACCECN_NO_ECT;
+            state->bits |= (embed_u16)IDEMIP_TCP_ACCECN_NO_ECT;
         }
         if (ace == ACCECN_ACE_CE)
         {
             verdict = IDEMIP_TCP_ACCECN_CE;
         }
     }
-    if (state->mode != (uint8_t)IDEMIP_TCP_ACCECN_MODE_ON)
+    if (state->mode != (embed_u8)IDEMIP_TCP_ACCECN_MODE_ON)
     {
         return verdict;
     }
-    state->bits |= (uint16_t)IDEMIP_TCP_ACCECN_ACK_SYN_ACK;
-    if (ecn == (uint8_t)IDEMIP_ECN_CE && (state->bits & IDEMIP_TCP_ACCECN_SYN_ACK_CE) == 0u)
+    state->bits |= (embed_u16)IDEMIP_TCP_ACCECN_ACK_SYN_ACK;
+    if (ecn == (embed_u8)IDEMIP_ECN_CE && (state->bits & IDEMIP_TCP_ACCECN_SYN_ACK_CE) == 0u)
     {
-        state->bits |= (uint16_t)IDEMIP_TCP_ACCECN_SYN_ACK_CE;
+        state->bits |= (embed_u16)IDEMIP_TCP_ACCECN_SYN_ACK_CE;
         state->r_cep++;
     }
     return verdict;
@@ -2407,7 +2407,7 @@ TcpAccecnVerdict idemip_tcp_accecn_syn_ack(TcpPcbAccecn *state, uint8_t ace, uin
 void idemip_tcp_accecn_cookie(TcpPcbAccecn *state)
 {
     accecn_start(state);
-    state->bits |= (uint16_t)IDEMIP_TCP_ACCECN_SAW_ACCECN;
+    state->bits |= (embed_u16)IDEMIP_TCP_ACCECN_SAW_ACCECN;
 }
 
 // RFC 9768 sec 3.1.5: "MUST feed back the information in the IP-ECN field of incoming packets using Accurate ECN
@@ -2430,21 +2430,21 @@ void idemip_tcp_accecn_cookie(TcpPcbAccecn *state)
 // RFC 9768 sec 3.2.2.5.1: "If there is no unacknowledged data at the receiver, 'n' SHOULD be 3 and MUST be no less than
 // 3."
 // RFC 9768 sec 3.2.2.5.1: "In either case, 'n' MUST be no greater than 7."
-void idemip_tcp_accecn_received(TcpPcbAccecn *state, uint8_t ecn, uint16_t data_len, embed_bool waiting)
+void idemip_tcp_accecn_received(TcpPcbAccecn *state, embed_u8 ecn, embed_u16 data_len, embed_bool waiting)
 {
-    if (state->mode != (uint8_t)IDEMIP_TCP_ACCECN_MODE_ON)
+    if (state->mode != (embed_u8)IDEMIP_TCP_ACCECN_MODE_ON)
     {
         return;
     }
     accecn_count_octets(state, ecn, data_len);
-    if (ecn != (uint8_t)IDEMIP_ECN_CE)
+    if (ecn != (embed_u8)IDEMIP_ECN_CE)
     {
-        state->bits &= (uint16_t)~IDEMIP_TCP_ACCECN_LAST_CE;
+        state->bits &= (embed_u16)~IDEMIP_TCP_ACCECN_LAST_CE;
         return;
     }
     state->r_cep++;
     // Sec 3.2.2.5.1, Increment-Triggered. The count stops at the limit, because the ACK then goes.
-    const uint8_t limit = waiting ? (uint8_t)ACCECN_MARKS_WAITING : (uint8_t)ACCECN_MARKS_IDLE;
+    const embed_u8 limit = waiting ? (embed_u8)ACCECN_MARKS_WAITING : (embed_u8)ACCECN_MARKS_IDLE;
     if (state->marks < limit)
     {
         state->marks++;
@@ -2455,7 +2455,7 @@ void idemip_tcp_accecn_received(TcpPcbAccecn *state, uint8_t ecn, uint16_t data_
     {
         state->ack_now = EMBED_TRUE;
     }
-    state->bits |= (uint16_t)IDEMIP_TCP_ACCECN_LAST_CE;
+    state->bits |= (embed_u16)IDEMIP_TCP_ACCECN_LAST_CE;
 }
 
 // Sec 3.2.3.2.4: the option of the first segments has an EE0B and an EE1B that are not zero. A zero shows a path that
@@ -2467,7 +2467,7 @@ static embed_bool accecn_reads_option(TcpPcbAccecn *state, const TcpAccecnAckArg
 {
     if (args->zeroed)
     {
-        state->bits |= (uint16_t)IDEMIP_TCP_ACCECN_OPT_DEAF;
+        state->bits |= (embed_u16)IDEMIP_TCP_ACCECN_OPT_DEAF;
     }
     return (embed_bool)(args->option && (state->bits & IDEMIP_TCP_ACCECN_OPT_DEAF) == 0u);
 }
@@ -2479,19 +2479,19 @@ static embed_bool accecn_reads_option(TcpPcbAccecn *state, const TcpAccecnAckArg
 // RFC 9768 sec 3.2.2.2: "it MUST increment s.cep (from 5 to 6)."
 // RFC 9768 sec 3.2.2.3: "However, the Server MUST remain in the AccECN feedback mode and it MUST continue to feed back
 // any ECN markings on arriving packets (in its role as Data Receiver)."
-static embed_bool accecn_handshake_ack(TcpPcbAccecn *state, uint8_t ace)
+static embed_bool accecn_handshake_ack(TcpPcbAccecn *state, embed_u8 ace)
 {
     if (ace == ACCECN_ACE_NONE)
     {
         // Note 1: "for the rest of the connection the Server MUST NOT set ECT on outgoing packets and MUST NOT respond
         // to AccECN feedback."
-        state->bits |= (uint16_t)(IDEMIP_TCP_ACCECN_NO_ECT | IDEMIP_TCP_ACCECN_DEAF);
+        state->bits |= (embed_u16)(IDEMIP_TCP_ACCECN_NO_ECT | IDEMIP_TCP_ACCECN_DEAF);
         return EMBED_FALSE;
     }
     if (ace > ACCECN_ACE_NOT_ECT && ace <= ACCECN_ACE_CE && ace != ACCECN_ACE_RESERVED)
     {
         // Sec 3.2.2.3: the SYN,ACK went out as Not-ECT, and it came to the client with another codepoint.
-        state->bits |= (uint16_t)IDEMIP_TCP_ACCECN_NO_ECT;
+        state->bits |= (embed_u16)IDEMIP_TCP_ACCECN_NO_ECT;
     }
     if (ace != ACCECN_ACE_CE)
     {
@@ -2519,13 +2519,13 @@ static embed_bool accecn_handshake_ack(TcpPcbAccecn *state, uint8_t ace)
 // field with that in any AccECN Option"
 embed_bool idemip_tcp_accecn_feedback(TcpPcbAccecn *state, const TcpAccecnAckArgs *args)
 {
-    if (state->mode != (uint8_t)IDEMIP_TCP_ACCECN_MODE_ON || (state->bits & IDEMIP_TCP_ACCECN_DEAF) != 0u)
+    if (state->mode != (embed_u8)IDEMIP_TCP_ACCECN_MODE_ON || (state->bits & IDEMIP_TCP_ACCECN_DEAF) != 0u)
     {
         return EMBED_FALSE;
     }
     // RFC 9768 Appendix A.1: "if ((newlyAckedB > 0) || (newlyAckedT > 0))". Any other ACK can be one that a later ACK
     // superseded. Explicit cast reads a distance between two timestamps as signed (RFC 7323 sec 5.2).
-    const embed_bool newer = (embed_bool)(args->ts && (int32_t)(args->tsval - state->s_tsval) > 0);
+    const embed_bool newer = (embed_bool)(args->ts && (embed_i32)(args->tsval - state->s_tsval) > 0);
     if (!args->handshake && !args->later && args->acked == 0u && !newer)
     {
         return EMBED_FALSE;
@@ -2542,17 +2542,17 @@ embed_bool idemip_tcp_accecn_feedback(TcpPcbAccecn *state, const TcpAccecnAckArg
     // Appendix A.2.1: the least increment that the three bits allow, and then the most that the packets allow with the
     // same three bits.
     // Explicit cast widens the field, so the subtraction wraps as unsigned.
-    const uint32_t least = ((uint32_t)args->ace - state->s_cep) & IDEMIP_TCP_ACE_MASK;
-    const uint32_t mss = args->mss;
-    const uint32_t packets = (mss != 0u) ? (args->acked / mss) : 0u;
-    uint32_t marks = least;
+    const embed_u32 least = ((embed_u32)args->ace - state->s_cep) & IDEMIP_TCP_ACE_MASK;
+    const embed_u32 mss = args->mss;
+    const embed_u32 packets = (mss != 0u) ? (args->acked / mss) : 0u;
+    embed_u32 marks = least;
     if (packets > least)
     {
         marks = packets - ((packets - least) & IDEMIP_TCP_ACE_MASK);
     }
     // An option with no ECEB field says that the counter did not change, while no option had it (sec 3.2.3.3).
     const embed_bool has_ceb = (embed_bool)(reads && (args->fields & IDEMIP_TCP_ACCECN_CEB) != 0u);
-    const uint32_t octets = has_ceb ? ((args->ceb - state->s_ceb) & ACCECN_BYTES_MASK) : 0u;
+    const embed_u32 octets = has_ceb ? ((args->ceb - state->s_ceb) & ACCECN_BYTES_MASK) : 0u;
     if (has_ceb || (reads && state->s_ceb == 0u))
     {
         // Appendix A.2.2, with SAFETY_FACTOR 2: the least increment is right where the octets fit in that many packets,
@@ -2565,11 +2565,11 @@ embed_bool idemip_tcp_accecn_feedback(TcpPcbAccecn *state, const TcpAccecnAckArg
         // sender "MUST disable sending ECN-capable packets for the remainder of the half-connection".
         if (octets != 0u && marks == 0u)
         {
-            state->bits |= (uint16_t)IDEMIP_TCP_ACCECN_NO_ECT;
+            state->bits |= (embed_u16)IDEMIP_TCP_ACCECN_NO_ECT;
         }
     }
     // Explicit cast narrows the count to its 8 bits, which wrap.
-    state->s_cep = (uint8_t)(state->s_cep + marks);
+    state->s_cep = (embed_u8)(state->s_cep + marks);
     state->s_ceb += octets;
     return (embed_bool)(marks != 0u || octets != 0u);
 }
@@ -2579,10 +2579,10 @@ embed_bool idemip_tcp_accecn_feedback(TcpPcbAccecn *state, const TcpAccecnAckArg
 //
 // RFC 9768 sec 3.1.3: "However, an AccECN Server implementation MUST NOT send a SYN/ACK with this combination
 // (AE,CWR,ECE) = (1,0,1)."
-uint8_t idemip_tcp_accecn_reflect(uint8_t ecn)
+embed_u8 idemip_tcp_accecn_reflect(embed_u8 ecn)
 {
     // Not-ECT, ECT(1), ECT(0) and CE, by the values of RFC 3168 sec 5.
-    static const uint8_t ace[4] = {ACCECN_ACE_NOT_ECT, 3u, 4u, ACCECN_ACE_CE};
+    static const embed_u8 ace[4] = {ACCECN_ACE_NOT_ECT, 3u, 4u, ACCECN_ACE_CE};
     return ace[ecn & IDEMIP_ECN_MASK];
 }
 
@@ -2594,9 +2594,9 @@ uint8_t idemip_tcp_accecn_reflect(uint8_t ecn)
 // RFC 9768 sec 3.2.2.1: "it MUST use the binary encoding in Table 3 when writing the ACE field"
 // RFC 9768 sec 3.2.2.2: "the Data Receiver MUST encode the least significant 3 bits of its r.cep counter into the ACE
 // field"
-uint8_t idemip_tcp_accecn_ace(const TcpPcbAccecn *state)
+embed_u8 idemip_tcp_accecn_ace(const TcpPcbAccecn *state)
 {
-    if (state->mode != (uint8_t)IDEMIP_TCP_ACCECN_MODE_ON)
+    if (state->mode != (embed_u8)IDEMIP_TCP_ACCECN_MODE_ON)
     {
         return 0u;
     }
@@ -2605,7 +2605,7 @@ uint8_t idemip_tcp_accecn_ace(const TcpPcbAccecn *state)
         return idemip_tcp_accecn_reflect(state->ecn);
     }
     // Explicit cast narrows a value of three bits.
-    return (uint8_t)(state->r_cep & IDEMIP_TCP_ACE_MASK);
+    return (embed_u8)(state->r_cep & IDEMIP_TCP_ACE_MASK);
 }
 
 // RFC 9768 sec 3.1.5: "MUST NOT send a 'Classic' ECN-setup SYN/ACK [RFC3168] with (AE,CWR,ECE) = (0,0,1) and a SYN/ACK
@@ -2613,16 +2613,16 @@ uint8_t idemip_tcp_accecn_ace(const TcpPcbAccecn *state)
 //
 // RFC 9768 sec 3.2.3.2.2: "the TCP Server SHOULD retransmit the SYN/ACK with (AE,CWR,ECE) = (0,0,0) and no AccECN
 // Option"
-uint8_t idemip_tcp_accecn_syn_ack_ace(TcpPcbAccecn *state)
+embed_u8 idemip_tcp_accecn_syn_ack_ace(TcpPcbAccecn *state)
 {
-    if (state->mode != (uint8_t)IDEMIP_TCP_ACCECN_MODE_ON)
+    if (state->mode != (embed_u8)IDEMIP_TCP_ACCECN_MODE_ON)
     {
         return 0u;
     }
     if (state->syn_acks == ACCECN_SYN_ACKS_WITH_FLAGS)
     {
         // Sec 3.1.5: a server that sent (0,0,0) sets no ECT after it.
-        state->bits |= (uint16_t)IDEMIP_TCP_ACCECN_NO_ECT;
+        state->bits |= (embed_u16)IDEMIP_TCP_ACCECN_NO_ECT;
         return ACCECN_ACE_NONE;
     }
     state->syn_acks++;
@@ -2656,7 +2656,7 @@ static embed_bool accecn_tests_path(const TcpPcbAccecn *state, const TcpAccecnSe
 // counter has incremented since the last ACK."
 embed_bool idemip_tcp_accecn_option_owed(TcpPcbAccecn *state, const TcpAccecnSegArgs *seg)
 {
-    if (state->mode != (uint8_t)IDEMIP_TCP_ACCECN_MODE_ON || (state->bits & IDEMIP_TCP_ACCECN_OPT_MUTE) != 0u)
+    if (state->mode != (embed_u8)IDEMIP_TCP_ACCECN_MODE_ON || (state->bits & IDEMIP_TCP_ACCECN_OPT_MUTE) != 0u)
     {
         return EMBED_FALSE;
     }
@@ -2669,10 +2669,10 @@ embed_bool idemip_tcp_accecn_option_owed(TcpPcbAccecn *state, const TcpAccecnSeg
         // Sec 3.2.3.2.2: "If the TCP Client detects that the first data segment it sent with an AccECN Option was
         // lost", it "SHOULD fall back to no AccECN Option on the retransmission". Explicit casts read distances in the
         // sequence space as signed.
-        if ((state->bits & IDEMIP_TCP_ACCECN_OPT_DATA) != 0u && (int32_t)(state->opt_end - seg->snd_una) > 0 &&
-            (int32_t)(state->opt_end - seg->seq) > 0)
+        if ((state->bits & IDEMIP_TCP_ACCECN_OPT_DATA) != 0u && (embed_i32)(state->opt_end - seg->snd_una) > 0 &&
+            (embed_i32)(state->opt_end - seg->seq) > 0)
         {
-            state->bits |= (uint16_t)IDEMIP_TCP_ACCECN_OPT_MUTE;
+            state->bits |= (embed_u16)IDEMIP_TCP_ACCECN_OPT_MUTE;
         }
         return EMBED_FALSE;
     }
@@ -2680,14 +2680,14 @@ embed_bool idemip_tcp_accecn_option_owed(TcpPcbAccecn *state, const TcpAccecnSeg
 }
 
 // The fields of @p order from the first one to the last one that @p fields names.
-static uint8_t accecn_reach(const uint8_t *order, uint8_t fields)
+static embed_u8 accecn_reach(const embed_u8 *order, embed_u8 fields)
 {
-    uint8_t count = 0u;
-    for (uint8_t at = 0u; at < ACCECN_FIELDS; at++)
+    embed_u8 count = 0u;
+    for (embed_u8 at = 0u; at < ACCECN_FIELDS; at++)
     {
         if ((order[at] & fields) != 0u)
         {
-            count = (uint8_t)(at + 1u);
+            count = (embed_u8)(at + 1u);
         }
     }
     return count;
@@ -2698,41 +2698,41 @@ static uint8_t accecn_reach(const uint8_t *order, uint8_t fields)
 // RFC 9768 sec 3.2.3.3: "Whenever possible, it SHOULD include a field for every byte counter that has changed at some
 // time during the connection"
 // RFC 9768 sec 3.2.3.3: "then the entire AccECN TCP Option MUST be omitted."
-uint8_t idemip_tcp_accecn_option_plan(TcpPcbAccecn *state, const TcpAccecnSegArgs *seg)
+embed_u8 idemip_tcp_accecn_option_plan(TcpPcbAccecn *state, const TcpAccecnSegArgs *seg)
 {
     if (seg->space < IDEMIP_TCP_OPT_LEN_MIN)
     {
         return 0u;
     }
-    const uint8_t room = (uint8_t)((seg->space - IDEMIP_TCP_OPT_LEN_MIN) / IDEMIP_TCP_OPT_ACCECN_FIELD);
-    const uint8_t wanted = accecn_tests_path(state, seg)
-                               ? (uint8_t)(IDEMIP_TCP_ACCECN_E0B | IDEMIP_TCP_ACCECN_CEB | IDEMIP_TCP_ACCECN_E1B)
-                               : state->changed;
+    const embed_u8 room = (embed_u8)((seg->space - IDEMIP_TCP_OPT_LEN_MIN) / IDEMIP_TCP_OPT_ACCECN_FIELD);
+    const embed_u8 wanted = accecn_tests_path(state, seg)
+                                ? (embed_u8)(IDEMIP_TCP_ACCECN_E0B | IDEMIP_TCP_ACCECN_CEB | IDEMIP_TCP_ACCECN_E1B)
+                                : state->changed;
     // AccECN1 is the shorter one where ECT(1) came and ECT(0) did not. The other order goes only where the first one
     // cannot have each new counter.
-    const uint8_t ends = (uint8_t)(wanted & (IDEMIP_TCP_ACCECN_E0B | IDEMIP_TCP_ACCECN_E1B));
-    const uint8_t best = (ends == IDEMIP_TCP_ACCECN_E1B) ? 1u : 0u;
-    for (uint8_t turn = 0u; turn < 2u; turn++)
+    const embed_u8 ends = (embed_u8)(wanted & (IDEMIP_TCP_ACCECN_E0B | IDEMIP_TCP_ACCECN_E1B));
+    const embed_u8 best = (ends == IDEMIP_TCP_ACCECN_E1B) ? 1u : 0u;
+    for (embed_u8 turn = 0u; turn < 2u; turn++)
     {
-        const uint8_t which = best ^ turn;
-        const uint8_t *const order = accecn_order[which];
-        const uint8_t reach = accecn_reach(order, wanted);
-        const uint8_t count = (reach < room) ? reach : room;
+        const embed_u8 which = best ^ turn;
+        const embed_u8 *const order = accecn_order[which];
+        const embed_u8 reach = accecn_reach(order, wanted);
+        const embed_u8 count = (reach < room) ? reach : room;
         if (count < accecn_reach(order, state->owed))
         {
             continue;
         }
-        for (uint8_t at = 0u; at < count; at++)
+        for (embed_u8 at = 0u; at < count; at++)
         {
-            state->owed &= (uint8_t)~order[at];
+            state->owed &= (embed_u8)~order[at];
         }
         if (seg->len != 0u && (state->bits & IDEMIP_TCP_ACCECN_OPT_DATA) == 0u)
         {
-            state->bits |= (uint16_t)IDEMIP_TCP_ACCECN_OPT_DATA;
+            state->bits |= (embed_u16)IDEMIP_TCP_ACCECN_OPT_DATA;
             state->opt_end = seg->seq + seg->len;
         }
-        state->kind = (which != 0u) ? (uint8_t)IDEMIP_TCP_OPT_ACCECN1 : (uint8_t)IDEMIP_TCP_OPT_ACCECN0;
-        return (uint8_t)(IDEMIP_TCP_OPT_LEN_MIN + (count * IDEMIP_TCP_OPT_ACCECN_FIELD));
+        state->kind = (which != 0u) ? (embed_u8)IDEMIP_TCP_OPT_ACCECN1 : (embed_u8)IDEMIP_TCP_OPT_ACCECN0;
+        return (embed_u8)(IDEMIP_TCP_OPT_LEN_MIN + (count * IDEMIP_TCP_OPT_ACCECN_FIELD));
     }
     return 0u;
 }
@@ -2746,16 +2746,16 @@ uint8_t idemip_tcp_accecn_option_plan(TcpPcbAccecn *state, const TcpAccecnSegArg
 // RECOMMENDED that they implement logic to send AccECN Options."
 // RFC 9768 sec 3.2.3.1: "it MUST encode the 24 least significant bits of the current value of the associated counter
 // into the field (respectively r.ceb, r.e0b, r.e1b)."
-void idemip_tcp_accecn_option_put(const TcpPcbAccecn *state, uint8_t *at, uint8_t kind, uint8_t len)
+void idemip_tcp_accecn_option_put(const TcpPcbAccecn *state, embed_u8 *at, embed_u8 kind, embed_u8 len)
 {
-    const uint8_t *const order = accecn_order[(kind == (uint8_t)IDEMIP_TCP_OPT_ACCECN1) ? 1u : 0u];
-    const uint8_t count = (uint8_t)((len - IDEMIP_TCP_OPT_LEN_MIN) / IDEMIP_TCP_OPT_ACCECN_FIELD);
+    const embed_u8 *const order = accecn_order[(kind == (embed_u8)IDEMIP_TCP_OPT_ACCECN1) ? 1u : 0u];
+    const embed_u8 count = (embed_u8)((len - IDEMIP_TCP_OPT_LEN_MIN) / IDEMIP_TCP_OPT_ACCECN_FIELD);
     at[IDEMIP_TCP_OPT_OFF_KIND] = kind;
     at[IDEMIP_TCP_OPT_OFF_LEN] = len;
-    uint8_t *field = at + IDEMIP_TCP_OPT_OFF_DATA;
-    for (uint8_t index = 0u; index < count; index++)
+    embed_u8 *field = at + IDEMIP_TCP_OPT_OFF_DATA;
+    for (embed_u8 index = 0u; index < count; index++)
     {
-        uint32_t value = state->r_e0b;
+        embed_u32 value = state->r_e0b;
         if (order[index] == IDEMIP_TCP_ACCECN_CEB)
         {
             value = state->r_ceb;
@@ -2773,7 +2773,7 @@ void idemip_tcp_accecn_sent(TcpPcbAccecn *state)
 {
     state->marks = 0u;
     state->ack_now = EMBED_FALSE;
-    state->bits &= (uint16_t)~IDEMIP_TCP_ACCECN_ACK_SYN_ACK;
+    state->bits &= (embed_u16)~IDEMIP_TCP_ACCECN_ACK_SYN_ACK;
 }
 
 #endif // IDEMIP_ENABLE_TCP && IDEMIP_ENABLE_TCP_ACCECN
@@ -2787,15 +2787,15 @@ void idemip_tcp_accecn_sent(TcpPcbAccecn *state)
 // RFC 2018 sec 4: "MUST specify the contiguous block of data containing the segment which triggered this ACK, unless
 // that segment advanced the Acknowledgment Number field in the header."
 // RFC 2018 sec 4: "The SACK option SHOULD be filled out by repeating the most recently reported SACK blocks"
-void idemip_tcp_sack_hold(TcpPcbCtl *ctl, uint32_t left, uint32_t right)
+void idemip_tcp_sack_hold(TcpPcbCtl *ctl, embed_u32 left, embed_u32 right)
 {
-    uint32_t put_left = left;
-    uint32_t put_right = right;
-    uint8_t count = 0u;
-    for (uint8_t i = 0u; i < IDEMIP_TCP_SACK_BLOCKS_MAX; i++)
+    embed_u32 put_left = left;
+    embed_u32 put_right = right;
+    embed_u8 count = 0u;
+    for (embed_u8 i = 0u; i < IDEMIP_TCP_SACK_BLOCKS_MAX; i++)
     {
-        const uint32_t old_left = ctl->sack_left[i];
-        const uint32_t old_right = ctl->sack_right[i];
+        const embed_u32 old_left = ctl->sack_left[i];
+        const embed_u32 old_right = ctl->sack_right[i];
         ctl->sack_left[i] = 0u;
         ctl->sack_right[i] = 0u;
         if (put_left != put_right)
@@ -2805,7 +2805,8 @@ void idemip_tcp_sack_hold(TcpPcbCtl *ctl, uint32_t left, uint32_t right)
             count++;
         }
         // Explicit casts read a distance in the sequence space as signed.
-        const embed_bool inside = (embed_bool)((int32_t)(old_left - left) >= 0 && (int32_t)(right - old_right) >= 0);
+        const embed_bool inside =
+            (embed_bool)((embed_i32)(old_left - left) >= 0 && (embed_i32)(right - old_right) >= 0);
         put_left = inside ? 0u : old_left;
         put_right = inside ? 0u : old_right;
     }
@@ -2820,17 +2821,17 @@ void idemip_tcp_sack_hold(TcpPcbCtl *ctl, uint32_t left, uint32_t right)
 // blocks"
 //
 // RFC 2018 sec 4: "The data receiver SHOULD include as many distinct SACK blocks as possible in the SACK option."
-uint8_t idemip_tcp_sack_blocks(TcpPcbCtl *ctl, uint32_t rcv_nxt)
+embed_u8 idemip_tcp_sack_blocks(TcpPcbCtl *ctl, embed_u32 rcv_nxt)
 {
-    uint8_t count = 0u;
-    for (uint8_t i = 0u; i < IDEMIP_TCP_SACK_BLOCKS_MAX; i++)
+    embed_u8 count = 0u;
+    for (embed_u8 i = 0u; i < IDEMIP_TCP_SACK_BLOCKS_MAX; i++)
     {
-        const uint32_t left = ctl->sack_left[i];
-        const uint32_t right = ctl->sack_right[i];
+        const embed_u32 left = ctl->sack_left[i];
+        const embed_u32 right = ctl->sack_right[i];
         ctl->sack_left[i] = 0u;
         ctl->sack_right[i] = 0u;
         // Explicit cast reads a distance in the sequence space as signed.
-        if (left != right && (int32_t)(left - rcv_nxt) > 0)
+        if (left != right && (embed_i32)(left - rcv_nxt) > 0)
         {
             ctl->sack_left[count] = left;
             ctl->sack_right[count] = right;

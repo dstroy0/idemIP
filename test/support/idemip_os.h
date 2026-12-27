@@ -7,7 +7,7 @@
  *
  * A program of this tree takes no C library call. Each call here goes to the OS: the Win32 calls of kernel32 on
  * Windows, and the POSIX calls on each other host. The text of a line is built with numer of MMgr first, and the
- * octets then go out. A file is a handle: an intptr_t that is -1 where the open failed.
+ * octets then go out. A file is an IdemIpOsHandle.
  */
 
 #ifndef IDEMIP_TEST_SUPPORT_IDEMIP_OS_H
@@ -36,6 +36,9 @@
 extern char **environ;
 #endif
 
+/** @brief A file: what the OS calls it, or -1 where the open failed. It has the width of a pointer, as a HANDLE has. */
+typedef __INTPTR_TYPE__ IdemIpOsHandle;
+
 #ifdef __cplusplus
 extern "C"
 {
@@ -55,30 +58,31 @@ extern "C"
 #endif
 
     /** @brief Write @p len octets of @p buf to the console stream @p stream. Returns the octets written, or -1. */
-    static inline int idemip_os_write(uint8_t stream, const void *buf, size_t len)
+    static inline int idemip_os_write(embed_u8 stream, const void *buf, embed_word len)
     {
 #if defined(_WIN32)
         HANDLE const out = GetStdHandle(stream == IDEMIP_OS_ERR ? STD_ERROR_HANDLE : STD_OUTPUT_HANDLE);
         DWORD done = 0u;
-        return WriteFile(out, buf, (DWORD)len, &done, NULL) ? (int)done : -1;
+        return WriteFile(out, buf, (DWORD)len, &done, EMBED_NULL) ? (int)done : -1;
 #else
     return (int)write(stream == IDEMIP_OS_ERR ? 2 : 1, buf, len);
 #endif
     }
 
 /** @brief Write one string literal to the console stream @p stream_. */
-#define IDEMIP_OS_SAY(stream_, text_) idemip_os_write((stream_), (text_), sizeof(text_) - 1u)
+#define IDEMIP_OS_SAY(stream_, text_) idemip_os_write((stream_), (text_), EMBED_SIZEOF((text_)) - 1u)
 
     /**
      * @brief Write the fields of @p spec, filled with @p vals, to the console stream @p stream.
      *
      * @return the octets of the line, or 0 where it did not fit IDEMIP_OS_LINE_MAX
      */
-    static inline size_t idemip_os_put(uint8_t stream, const mmgr_field *spec, const mmgr_fval *vals, size_t nvals)
+    static inline embed_word idemip_os_put(embed_u8 stream, const mmgr_field *spec, const mmgr_fval *vals,
+                                           embed_word nvals)
     {
         char line[IDEMIP_OS_LINE_MAX];
-        const size_t n = EMBED_CALL(numer.build, NumerosCfg, .out = line, .cap = sizeof(line), .spec = spec,
-                                    .vals = vals, .nvals = nvals);
+        const embed_word n = EMBED_CALL(numer.build, NumerosCfg, .out = line, .cap = EMBED_SIZEOF(line), .spec = spec,
+                                        .vals = vals, .nvals = nvals);
         if (n != 0u)
         {
             (void)idemip_os_write(stream, line, n);
@@ -90,91 +94,93 @@ extern "C"
  */
 #define IDEMIP_OS_PRINT(stream_, spec_, ...)                                                                           \
     idemip_os_put((stream_), (spec_), (const mmgr_fval[]){__VA_ARGS__},                                                \
-                  sizeof((const mmgr_fval[]){__VA_ARGS__}) / sizeof(mmgr_fval))
+                  EMBED_SIZEOF(((const mmgr_fval[]){__VA_ARGS__})) / EMBED_SIZEOF(mmgr_fval))
 
     /**
      * @brief Write spaces at @p at until the cell that starts at @p start is @p width octets wide.
      *
      * @return the offset after the cell
      */
-    static inline size_t idemip_os_pad(char *out, size_t cap, size_t start, size_t at, size_t width)
+    static inline embed_word idemip_os_pad(char *out, embed_word cap, embed_word start, embed_word at, embed_word width)
     {
-        const size_t want = start + width;
-        const size_t end = (want < cap) ? want : cap - 1u;
+        const embed_word want = start + width;
+        // Explicit cast narrows the last offset of the line.
+        const embed_word end = (want < cap) ? want : (embed_word)(cap - 1u);
         if (at >= end)
         {
             return at;
         }
-        EMBED_CALL(memor.set, MemoriaCfg, .dst = out + at, .bytes = end - at, .val = (uint8_t)' ');
+        EMBED_CALL(memor.set, MemoriaCfg, .dst = out + at, .bytes = end - at, .val = (embed_u8)' ');
         return end;
     }
 
     /** @brief Open the file at @p path in @p mode, an IDEMIP_OS_READ or IDEMIP_OS_WRITE value. Returns the handle, or
      * -1. */
-    static inline intptr_t idemip_os_open(const char *path, uint8_t mode)
+    static inline IdemIpOsHandle idemip_os_open(const char *path, embed_u8 mode)
     {
 #if defined(_WIN32)
-        HANDLE const h =
-            (mode == IDEMIP_OS_WRITE)
-                ? CreateFileA(path, GENERIC_WRITE, 0u, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL)
-                : CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
-        return (h == INVALID_HANDLE_VALUE) ? (intptr_t)-1 : (intptr_t)h;
+        HANDLE const h = (mode == IDEMIP_OS_WRITE) ? CreateFileA(path, GENERIC_WRITE, 0u, EMBED_NULL, CREATE_ALWAYS,
+                                                                 FILE_ATTRIBUTE_NORMAL, EMBED_NULL)
+                                                   : CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, EMBED_NULL,
+                                                                 OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, EMBED_NULL);
+        return (h == INVALID_HANDLE_VALUE) ? (IdemIpOsHandle)-1 : (IdemIpOsHandle)h;
 #else
-    return (intptr_t)((mode == IDEMIP_OS_WRITE) ? open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600)
-                                                : open(path, O_RDONLY));
+    return (IdemIpOsHandle)((mode == IDEMIP_OS_WRITE) ? open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600)
+                                                      : open(path, O_RDONLY));
 #endif
     }
 
     /** @brief The handle of the standard input, for idemip_os_read. */
-    static inline intptr_t idemip_os_input(void)
+    static inline IdemIpOsHandle idemip_os_input(void)
     {
 #if defined(_WIN32)
-        return (intptr_t)GetStdHandle(STD_INPUT_HANDLE);
+        return (IdemIpOsHandle)GetStdHandle(STD_INPUT_HANDLE);
 #else
-    return (intptr_t)STDIN_FILENO;
+    return (IdemIpOsHandle)STDIN_FILENO;
 #endif
     }
 
     /** @brief Read at most @p len octets of the file @p handle into @p buf. Returns the octets read, 0 at the end, or
      * -1. */
-    static inline int32_t idemip_os_read(intptr_t handle, void *buf, uint32_t len)
+    static inline embed_i32 idemip_os_read(IdemIpOsHandle handle, void *buf, embed_u32 len)
     {
 #if defined(_WIN32)
         DWORD done = 0u;
-        return ReadFile((HANDLE)handle, buf, len, &done, NULL) ? (int32_t)done : -1;
+        return ReadFile((HANDLE)handle, buf, len, &done, EMBED_NULL) ? (embed_i32)done : -1;
 #else
-    return (int32_t)read((int)handle, buf, len);
+    return (embed_i32)read((int)handle, buf, len);
 #endif
     }
 
     /** @brief Write @p len octets of @p buf to the file @p handle. Returns the octets written, or -1. */
-    static inline int32_t idemip_os_file_write(intptr_t handle, const void *buf, uint32_t len)
+    static inline embed_i32 idemip_os_file_write(IdemIpOsHandle handle, const void *buf, embed_u32 len)
     {
 #if defined(_WIN32)
         DWORD done = 0u;
-        return WriteFile((HANDLE)handle, buf, len, &done, NULL) ? (int32_t)done : -1;
+        return WriteFile((HANDLE)handle, buf, len, &done, EMBED_NULL) ? (embed_i32)done : -1;
 #else
-    return (int32_t)write((int)handle, buf, len);
+    return (embed_i32)write((int)handle, buf, len);
 #endif
     }
 
     /** @brief The octets of the file @p handle, or -1. The read position does not move. */
-    static inline int64_t idemip_os_size(intptr_t handle)
+    static inline embed_i64 idemip_os_size(IdemIpOsHandle handle)
     {
 #if defined(_WIN32)
         DWORD high = 0u;
         const DWORD low = GetFileSize((HANDLE)handle, &high);
-        return (low == INVALID_FILE_SIZE && GetLastError() != NO_ERROR) ? -1 : (int64_t)(((uint64_t)high << 32) | low);
+        return (low == INVALID_FILE_SIZE && GetLastError() != NO_ERROR) ? -1
+                                                                        : (embed_i64)(((embed_u64)high << 32) | low);
 #else
     const off_t at = lseek((int)handle, 0, SEEK_CUR);
     const off_t end = lseek((int)handle, 0, SEEK_END);
     (void)lseek((int)handle, at, SEEK_SET);
-    return (at < 0 || end < 0) ? -1 : (int64_t)end;
+    return (at < 0 || end < 0) ? -1 : (embed_i64)end;
 #endif
     }
 
     /** @brief Close the file @p handle. */
-    static inline void idemip_os_close(intptr_t handle)
+    static inline void idemip_os_close(IdemIpOsHandle handle)
     {
 #if defined(_WIN32)
         (void)CloseHandle((HANDLE)handle);
@@ -189,14 +195,14 @@ extern "C"
      * @param name The name, with MMGR_SWAR_BYTES octets of room after its last letter.
      * @return the octets of the value, or -1 where the environment has no such name or @p out has no room
      */
-    static inline int32_t idemip_os_variable(const char *name, char *out, uint32_t cap)
+    static inline embed_i32 idemip_os_variable(const char *name, char *out, embed_u32 cap)
     {
 #if defined(_WIN32)
         const DWORD len = GetEnvironmentVariableA(name, out, cap);
-        return (len != 0u && len < cap) ? (int32_t)len : -1;
+        return (len != 0u && len < cap) ? (embed_i32)len : -1;
 #else
-    const size_t name_len = EMBED_CALL(cellul.len, CatenaFinitaCfg, .src = name, .cap = IDEMIP_OS_LINE_MAX);
-    for (char *const *at = environ; at != NULL && *at != NULL; at++)
+    const embed_word name_len = EMBED_CALL(cellul.len, CatenaFinitaCfg, .src = name, .cap = IDEMIP_OS_LINE_MAX);
+    for (char *const *at = environ; at != EMBED_NULL && *at != EMBED_NULL; at++)
     {
         const char *const one = *at;
         if (EMBED_CALL(cellul.starts, CatenaFinitaCfg, .src = one, .other = name, .cap = name_len + 1u,
@@ -204,13 +210,13 @@ extern "C"
             one[name_len] == '=')
         {
             const char *const value = one + name_len + 1u;
-            const size_t len = EMBED_CALL(cellul.len, CatenaFinitaCfg, .src = value, .cap = cap);
+            const embed_word len = EMBED_CALL(cellul.len, CatenaFinitaCfg, .src = value, .cap = (embed_word)cap);
             if (len >= cap)
             {
                 return -1;
             }
             EMBED_CALL(memor.cpy, MemoriaCfg, .dst = out, .src = value, .bytes = len + 1u);
-            return (int32_t)len;
+            return (embed_i32)len;
         }
     }
     return -1;

@@ -73,7 +73,7 @@ def units(source):
         for name in names:
             if name.endswith(".h"):
                 with open(os.path.join(where, name), encoding="utf-8") as handle:
-                    out |= set(re.findall(r"^void (idemip_\w+)\(uint8_t \*(?:restrict )?work\);", handle.read(), re.M))
+                    out |= set(re.findall(r"^void (idemip_\w+)\(embed_u8 \*(?:restrict )?work\);", handle.read(), re.M))
     return out
 
 

@@ -29,35 +29,35 @@
 
 #define CANARY 0x5Au
 #define DIRT 0xCCu
-#define WORK_A_BYTES ((size_t)(IDEMIP_IP4_ROUTE_BORROW + 16))
-static uint8_t *work_a;
-#define WORK_B_BYTES ((size_t)(IDEMIP_IP4_ROUTE_BORROW + 16))
-static uint8_t *work_b;
+#define WORK_A_BYTES ((embed_word)(IDEMIP_IP4_ROUTE_BORROW + 16))
+static embed_u8 *work_a;
+#define WORK_B_BYTES ((embed_word)(IDEMIP_IP4_ROUTE_BORROW + 16))
+static embed_u8 *work_b;
 
-static void arm(uint8_t *w, size_t cap)
+static void arm(embed_u8 *w, embed_word cap)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w, .val = 0, .bytes = cap);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w + IDEMIP_IP4_ROUTE_BORROW, .val = CANARY,
-               .bytes = cap - IDEMIP_IP4_ROUTE_BORROW);
+               .bytes = (embed_word)(cap - IDEMIP_IP4_ROUTE_BORROW));
 }
 
-static void check_canary(const uint8_t *w, size_t cap)
+static void check_canary(const embed_u8 *w, embed_word cap)
 {
-    for (size_t i = IDEMIP_IP4_ROUTE_BORROW; i < cap; i++)
+    for (embed_word i = IDEMIP_IP4_ROUTE_BORROW; i < cap; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, w[i], "a write landed past IDEMIP_IP4_ROUTE_BORROW");
     }
 }
 
-static void dirty_table(uint8_t *w)
+static void dirty_table(embed_u8 *w)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w + IDEMIP_IP4_ROUTE_OFF_TAB, .val = DIRT,
-               .bytes = (size_t)IDEMIP_IP4_ROUTE_BORROW - (size_t)IDEMIP_IP4_ROUTE_OFF_TAB);
+               .bytes = (embed_word)IDEMIP_IP4_ROUTE_BORROW - (embed_word)IDEMIP_IP4_ROUTE_OFF_TAB);
 }
 
-static void assert_table_zero(const uint8_t *w)
+static void assert_table_zero(const embed_u8 *w)
 {
-    for (size_t i = IDEMIP_IP4_ROUTE_OFF_TAB; i < (size_t)IDEMIP_IP4_ROUTE_BORROW; i++)
+    for (embed_word i = IDEMIP_IP4_ROUTE_OFF_TAB; i < (embed_word)IDEMIP_IP4_ROUTE_BORROW; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0u, w[i], "clear left a byte of the table set");
     }
@@ -82,15 +82,15 @@ void tearDown(void)
 // Nothing to report into, so nothing is written and nothing faults.
 void test_every_entry_survives_a_null_borrow(void)
 {
-    Ip4Route.clear(NULL);
-    Ip4Route.add(NULL);
-    Ip4Route.remove(NULL);
-    Ip4Route.lookup(NULL);
-    Ip4Route.redirect(NULL);
-    Ip4Route.set_pmtu(NULL);
-    Ip4Route.tick(NULL);
-    Ip4Route.reverse_path(NULL);
-    Ip4Route.advise(NULL);
+    Ip4Route.clear(EMBED_NULL);
+    Ip4Route.add(EMBED_NULL);
+    Ip4Route.remove(EMBED_NULL);
+    Ip4Route.lookup(EMBED_NULL);
+    Ip4Route.redirect(EMBED_NULL);
+    Ip4Route.set_pmtu(EMBED_NULL);
+    Ip4Route.tick(EMBED_NULL);
+    Ip4Route.reverse_path(EMBED_NULL);
+    Ip4Route.advise(EMBED_NULL);
     TEST_PASS();
 }
 
@@ -129,7 +129,7 @@ void test_clear_on_one_borrow_leaves_the_other_alone(void)
     dirty_table(work_b);
     Ip4Route.clear(work_a);
 
-    for (size_t i = IDEMIP_IP4_ROUTE_OFF_TAB; i < (size_t)IDEMIP_IP4_ROUTE_BORROW; i++)
+    for (embed_word i = IDEMIP_IP4_ROUTE_OFF_TAB; i < (embed_word)IDEMIP_IP4_ROUTE_BORROW; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(DIRT, work_b[i], "clear on one borrow reached into the other");
     }
@@ -214,15 +214,15 @@ void test_a_lookup_on_an_uncleared_borrow_is_refused(void)
 
 void test_the_published_offsets_are_ordered_and_do_not_overlap(void)
 {
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_IP4_ROUTE_OFF_IO);
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_IP4_ROUTE_OFF_IO);
     // The context starts where the operand block ends, rounded up to the alignment. This case used
-    // to pin it at sizeof(Ip4RouteIo) exactly, which is 68 and four octets past a boundary: the one
+    // to pin it at EMBED_SIZEOF(Ip4RouteIo) exactly, which is 68 and four octets past a boundary: the one
     // context in the tree that did not start on IDEMIP_ALIGN, with a case holding it there.
-    TEST_ASSERT_TRUE_MESSAGE((size_t)IDEMIP_IP4_ROUTE_OFF_CTX >= sizeof(Ip4RouteIo),
+    TEST_ASSERT_TRUE_MESSAGE((embed_word)IDEMIP_IP4_ROUTE_OFF_CTX >= EMBED_SIZEOF(Ip4RouteIo),
                              "the context must start at or after the end of the operand block");
-    TEST_ASSERT_TRUE_MESSAGE((size_t)IDEMIP_IP4_ROUTE_OFF_CTX - sizeof(Ip4RouteIo) < IDEMIP_ALIGN,
+    TEST_ASSERT_TRUE_MESSAGE((embed_word)IDEMIP_IP4_ROUTE_OFF_CTX - EMBED_SIZEOF(Ip4RouteIo) < IDEMIP_ALIGN,
                              "the context must start at the first alignment past the operand block, not later");
-    TEST_ASSERT_TRUE_MESSAGE((size_t)IDEMIP_IP4_ROUTE_OFF_CTX < (size_t)IDEMIP_IP4_ROUTE_OFF_TAB,
+    TEST_ASSERT_TRUE_MESSAGE((embed_word)IDEMIP_IP4_ROUTE_OFF_CTX < (embed_word)IDEMIP_IP4_ROUTE_OFF_TAB,
                              "the context must sit between the operand block and the rows");
 }
 
@@ -231,15 +231,15 @@ void test_the_published_offsets_are_ordered_and_do_not_overlap(void)
 // it where a reader looking for the map's rules will find it.
 void test_every_published_offset_is_aligned(void)
 {
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_IP4_ROUTE_OFF_IO & (IDEMIP_ALIGN - 1u));
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_IP4_ROUTE_OFF_CTX & (IDEMIP_ALIGN - 1u));
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_IP4_ROUTE_OFF_TAB & (IDEMIP_ALIGN - 1u));
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_IP4_ROUTE_OFF_IO & (IDEMIP_ALIGN - 1u));
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_IP4_ROUTE_OFF_CTX & (IDEMIP_ALIGN - 1u));
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_IP4_ROUTE_OFF_TAB & (IDEMIP_ALIGN - 1u));
 }
 
 void test_the_borrow_covers_the_published_map(void)
 {
-    size_t end = (size_t)IDEMIP_IP4_ROUTE_OFF_TAB + (IDEMIP_IP4_ROUTES << IDEMIP_IP4_ROUTE_ENTRY_SHIFT);
-    TEST_ASSERT_TRUE_MESSAGE(end <= (size_t)IDEMIP_IP4_ROUTE_BORROW, "IDEMIP_IP4_ROUTE_BORROW is short of the map");
+    embed_word end = (embed_word)IDEMIP_IP4_ROUTE_OFF_TAB + (IDEMIP_IP4_ROUTES << IDEMIP_IP4_ROUTE_ENTRY_SHIFT);
+    TEST_ASSERT_TRUE_MESSAGE(end <= (embed_word)IDEMIP_IP4_ROUTE_BORROW, "IDEMIP_IP4_ROUTE_BORROW is short of the map");
 }
 
 void test_a_row_index_fits_the_published_terminator(void)
@@ -249,7 +249,7 @@ void test_a_row_index_fits_the_published_terminator(void)
 
 void test_the_table_starts_aligned(void)
 {
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_IP4_ROUTE_OFF_TAB & (IDEMIP_ALIGN - 1u));
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_IP4_ROUTE_OFF_TAB & (IDEMIP_ALIGN - 1u));
 }
 
 // The flags are one octet on the row, so each published bit has to fit in one.
@@ -296,17 +296,17 @@ void test_the_published_flags_fit_one_octet(void)
 
 typedef struct
 {
-    uint8_t *w;
-    uint32_t dst;
-    uint32_t mask;
-    uint32_t gw;
-    uint8_t flags;
-    uint8_t netif;
-    uint8_t tos;
-    uint16_t metric;
+    embed_u8 *w;
+    embed_u32 dst;
+    embed_u32 mask;
+    embed_u32 gw;
+    embed_u8 flags;
+    embed_u8 netif;
+    embed_u8 tos;
+    embed_u16 metric;
 } AddRowArgs;
 
-static uint8_t add_row_ctx(const AddRowArgs *args)
+static embed_u8 add_row_ctx(const AddRowArgs *args)
 {
     IDEMIP_IP4_ROUTE_IO(args->w)->add_args.dst = args->dst;
     IDEMIP_IP4_ROUTE_IO(args->w)->add_args.mask = args->mask;
@@ -321,19 +321,19 @@ static uint8_t add_row_ctx(const AddRowArgs *args)
 
 #define add_row(...) EMBED_CALL(add_row_ctx, AddRowArgs, __VA_ARGS__)
 
-static uint8_t add_net(uint8_t *w, uint32_t dst, uint32_t mask)
+static embed_u8 add_net(embed_u8 *w, embed_u32 dst, embed_u32 mask)
 {
     return add_row(w, dst, mask, 0u, 0u, 0u, 0u, 0u);
 }
 
-static void look(uint8_t *w, uint32_t dst, uint8_t tos)
+static void look(embed_u8 *w, embed_u32 dst, embed_u8 tos)
 {
     IDEMIP_IP4_ROUTE_IO(w)->lookup_args.dst = dst;
     IDEMIP_IP4_ROUTE_IO(w)->lookup_args.tos = tos;
     Ip4Route.lookup(w);
 }
 
-static void drop(uint8_t *w, uint32_t dst, uint32_t mask)
+static void drop(embed_u8 *w, embed_u32 dst, embed_u32 mask)
 {
     IDEMIP_IP4_ROUTE_IO(w)->remove_args.dst = dst;
     IDEMIP_IP4_ROUTE_IO(w)->remove_args.mask = mask;
@@ -341,7 +341,7 @@ static void drop(uint8_t *w, uint32_t dst, uint32_t mask)
 }
 
 // The message comes from the first hop of its destination.
-static void redirect(uint8_t *w, uint32_t dst, uint32_t gw)
+static void redirect(embed_u8 *w, embed_u32 dst, embed_u32 gw)
 {
     look(w, dst, 0u);
     IDEMIP_IP4_ROUTE_IO(w)->redirect_args.src = IDEMIP_IP4_ROUTE_IO(w)->next_hop;
@@ -350,7 +350,7 @@ static void redirect(uint8_t *w, uint32_t dst, uint32_t gw)
     Ip4Route.redirect(w);
 }
 
-static void set_pmtu(uint8_t *w, uint32_t dst, uint16_t mtu, uint32_t now_ms)
+static void set_pmtu(embed_u8 *w, embed_u32 dst, embed_u16 mtu, embed_u32 now_ms)
 {
     IDEMIP_IP4_ROUTE_IO(w)->pmtu_args.dst = dst;
     IDEMIP_IP4_ROUTE_IO(w)->pmtu_args.mtu = mtu;
@@ -358,14 +358,14 @@ static void set_pmtu(uint8_t *w, uint32_t dst, uint16_t mtu, uint32_t now_ms)
     Ip4Route.set_pmtu(w);
 }
 
-static void tick(uint8_t *w, uint32_t now_ms)
+static void tick(embed_u8 *w, embed_u32 now_ms)
 {
     IDEMIP_IP4_ROUTE_IO(w)->now_ms = now_ms;
     Ip4Route.tick(w);
 }
 
 // A directly connected LAN, and a default gateway on it. Two rows, so two are left.
-static void lan_and_default(uint8_t *w)
+static void lan_and_default(embed_u8 *w)
 {
     Ip4Route.clear(w);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(w)->status);
@@ -417,7 +417,7 @@ void test_add_accepts_every_prefix_length(void)
 {
     for (unsigned int len = 0; len <= 32; len++)
     {
-        uint32_t mask = (len == 0) ? 0u : (uint32_t)(0xFFFFFFFFu << (32u - len));
+        embed_u32 mask = (len == 0) ? 0u : (embed_u32)(0xFFFFFFFFu << (32u - len));
         Ip4Route.clear(work_a);
         add_net(work_a, NET_10_144_16, mask);
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(work_a)->status, "a contiguous mask was refused");
@@ -496,7 +496,7 @@ void test_a_full_table_is_busy_and_a_remove_frees_a_row(void)
     Ip4Route.clear(work_a);
     for (unsigned int i = 0; i < IDEMIP_IP4_ROUTES; i++)
     {
-        add_net(work_a, NET_10_8 | (uint32_t)((i + 1u) << 16), M16);
+        add_net(work_a, NET_10_8 | (embed_u32)((i + 1u) << 16), M16);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(work_a)->status);
     }
     add_net(work_a, NET_128_12_16, M16);
@@ -576,10 +576,10 @@ void test_remove_takes_the_cached_pmtu_with_the_row(void)
 void test_basic_match_discards_a_route_to_another_network(void)
 {
     Ip4Route.clear(work_a);
-    uint8_t other = add_row(work_a, NET_128_12_16, M16, GW_192_168_1_1, IDEMIP_IP4_ROUTE_F_GATEWAY, 1u, 0u, 0u);
-    uint8_t eight = add_row(work_a, NET_10_8, M8, GW_192_168_1_1, IDEMIP_IP4_ROUTE_F_GATEWAY, 2u, 0u, 0u);
-    uint8_t sixteen = add_row(work_a, NET_10_144_16, M16, GW_192_168_1_1, IDEMIP_IP4_ROUTE_F_GATEWAY, 3u, 0u, 0u);
-    uint8_t def = add_row(work_a, 0u, 0u, GW_10_0_0_1, IDEMIP_IP4_ROUTE_F_GATEWAY, 4u, 0u, 0u);
+    embed_u8 other = add_row(work_a, NET_128_12_16, M16, GW_192_168_1_1, IDEMIP_IP4_ROUTE_F_GATEWAY, 1u, 0u, 0u);
+    embed_u8 eight = add_row(work_a, NET_10_8, M8, GW_192_168_1_1, IDEMIP_IP4_ROUTE_F_GATEWAY, 2u, 0u, 0u);
+    embed_u8 sixteen = add_row(work_a, NET_10_144_16, M16, GW_192_168_1_1, IDEMIP_IP4_ROUTE_F_GATEWAY, 3u, 0u, 0u);
+    embed_u8 def = add_row(work_a, 0u, 0u, GW_10_0_0_1, IDEMIP_IP4_ROUTE_F_GATEWAY, 4u, 0u, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(work_a)->status);
 
     look(work_a, IP_10_144_2_5, 0u);
@@ -598,7 +598,7 @@ void test_basic_match_keeps_only_the_prefix_whose_bits_match(void)
 {
     Ip4Route.clear(work_a);
     add_net(work_a, NET_10_144_1_24, M24);
-    uint8_t two = add_net(work_a, NET_10_144_2_24, M24);
+    embed_u8 two = add_net(work_a, NET_10_144_2_24, M24);
     add_net(work_a, NET_10_144_3_24, M24);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(work_a)->status);
 
@@ -618,7 +618,8 @@ void test_basic_match_keeps_only_the_prefix_whose_bits_match(void)
 void test_longest_match_keeps_the_longest_prefix(void)
 {
     Ip4Route.clear(work_a);
-    uint8_t twentyfour = add_row(work_a, NET_10_144_2_24, M24, GW_192_168_1_1, IDEMIP_IP4_ROUTE_F_GATEWAY, 24u, 0u, 0u);
+    embed_u8 twentyfour =
+        add_row(work_a, NET_10_144_2_24, M24, GW_192_168_1_1, IDEMIP_IP4_ROUTE_F_GATEWAY, 24u, 0u, 0u);
     add_row(work_a, NET_10_144_16, M16, GW_192_168_1_1, IDEMIP_IP4_ROUTE_F_GATEWAY, 16u, 0u, 0u);
     add_row(work_a, NET_10_8, M8, GW_192_168_1_1, IDEMIP_IP4_ROUTE_F_GATEWAY, 8u, 0u, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(work_a)->status);
@@ -653,7 +654,7 @@ void test_the_default_route_carries_what_no_prefix_matches(void)
 {
     Ip4Route.clear(work_a);
     add_net(work_a, NET_10_144_16, M16);
-    uint8_t def = add_row(work_a, 0u, 0u, GW_10_0_0_1, IDEMIP_IP4_ROUTE_F_GATEWAY, 7u, 0u, 0u);
+    embed_u8 def = add_row(work_a, 0u, 0u, GW_10_0_0_1, IDEMIP_IP4_ROUTE_F_GATEWAY, 7u, 0u, 0u);
 
     look(work_a, NET_128_12_16 | 9u, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(work_a)->status);
@@ -866,11 +867,11 @@ void test_a_lookup_is_a_function_of_its_borrow_alone(void)
     add_row(work_b, 0u, 0u, GW_10_0_0_1, IDEMIP_IP4_ROUTE_F_GATEWAY, 9u, 0u, 0u);
 
     look(work_a, IP_10_144_2_5, 0u);
-    uint32_t first = IDEMIP_IP4_ROUTE_IO(work_a)->next_hop;
+    embed_u32 first = IDEMIP_IP4_ROUTE_IO(work_a)->next_hop;
     look(work_b, IP_10_144_2_5, 0u);
     TEST_ASSERT_EQUAL_HEX32(GW_10_0_0_1, IDEMIP_IP4_ROUTE_IO(work_b)->next_hop);
     look(work_a, IP_10_144_2_5, 0u);
-    uint32_t second = IDEMIP_IP4_ROUTE_IO(work_a)->next_hop;
+    embed_u32 second = IDEMIP_IP4_ROUTE_IO(work_a)->next_hop;
 
     TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_1, first);
     TEST_ASSERT_EQUAL_HEX32(first, second);
@@ -969,7 +970,7 @@ void test_a_redirect_overrides_a_static_row_flagged_overridable(void)
 }
 
 // The next hop of a datagram that comes from another host.
-static uint32_t forward_hop(uint32_t dst)
+static embed_u32 forward_hop(embed_u32 dst)
 {
     Ip4RouteIo *const io = IDEMIP_IP4_ROUTE_IO(work_a);
     io->lookup_args = (Ip4RouteLookupArgs){.dst = dst, .forwarding = EMBED_TRUE};
@@ -999,10 +1000,10 @@ void test_a_redirect_keeps_the_host_route_that_forwarding_takes(void)
 {
     Ip4RouteIo *const io = IDEMIP_IP4_ROUTE_IO(work_a);
     lan_and_default(work_a);
-    const uint8_t given = add_row(work_a, IP_10_144_2_5, M32, GW_192_168_1_1, IDEMIP_IP4_ROUTE_F_GATEWAY, 1u, 0u, 7u);
+    const embed_u8 given = add_row(work_a, IP_10_144_2_5, M32, GW_192_168_1_1, IDEMIP_IP4_ROUTE_F_GATEWAY, 1u, 0u, 7u);
     redirect(work_a, IP_10_144_2_5, GW_192_168_1_9);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
-    const uint8_t made = io->index;
+    const embed_u8 made = io->index;
     TEST_ASSERT_NOT_EQUAL_UINT8(given, made);
     TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_1, forward_hop(IP_10_144_2_5));
     look(work_a, IP_10_144_2_5, 0u);
@@ -1020,7 +1021,7 @@ void test_an_added_host_route_ends_the_path_of_a_redirect(void)
     Ip4RouteIo *const io = IDEMIP_IP4_ROUTE_IO(work_a);
     Ip4Route.clear(work_a);
     (void)add_row(work_a, 0u, 0u, GW_192_168_1_1, IDEMIP_IP4_ROUTE_F_GATEWAY, 1u, 0u, 0u);
-    for (uint32_t i = 0u; i < 2u; i++)
+    for (embed_u32 i = 0u; i < 2u; i++)
     {
         io->redirect_args = (Ip4RouteRedirectArgs){
             .dst = IP_10_144_2_5 + i, .gw = GW_192_168_1_9, .src = GW_192_168_1_1, .netif = 1u, .on_link = EMBED_TRUE};
@@ -1039,7 +1040,7 @@ void test_an_added_host_route_ends_the_path_of_a_redirect(void)
 // the path of the host stays.
 void test_an_added_network_keeps_the_path_of_a_redirect(void)
 {
-    const uint32_t host = IP_10_144_2_5 & 0xFFFFFF00u;
+    const embed_u32 host = IP_10_144_2_5 & 0xFFFFFF00u;
     Ip4RouteIo *const io = IDEMIP_IP4_ROUTE_IO(work_a);
     Ip4Route.clear(work_a);
     (void)add_row(work_a, 0u, 0u, GW_192_168_1_1, IDEMIP_IP4_ROUTE_F_GATEWAY, 1u, 0u, 0u);
@@ -1091,7 +1092,7 @@ void test_a_redirect_with_no_free_row_is_busy(void)
     add_row(work_a, 0u, 0u, GW_192_168_1_1, IDEMIP_IP4_ROUTE_F_GATEWAY, 1u, 0u, 0u);
     for (unsigned int i = 2; i < IDEMIP_IP4_ROUTES; i++)
     {
-        add_net(work_a, NET_10_8 | (uint32_t)(i << 16), M16);
+        add_net(work_a, NET_10_8 | (embed_u32)(i << 16), M16);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(work_a)->status);
     }
     redirect(work_a, IP_10_144_2_5, GW_192_168_1_9);
@@ -1149,7 +1150,7 @@ void test_set_pmtu_lowers_the_estimate_and_never_raises_it(void)
 void test_set_pmtu_refuses_an_estimate_below_the_official_minimum(void)
 {
     lan_and_default(work_a);
-    set_pmtu(work_a, IP_10_144_2_5, (uint16_t)(MTU_MIN - 1u), 1000u);
+    set_pmtu(work_a, IP_10_144_2_5, (embed_u16)(MTU_MIN - 1u), 1000u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IP4_ROUTE_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT16(0u, IDEMIP_IP4_ROUTE_IO(work_a)->pmtu);
 
@@ -1315,7 +1316,7 @@ void test_the_sweep_takes_every_estimate_that_has_aged_out(void)
     set_pmtu(work_a, 0x0A000109u, 1006u, 1000u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(work_a)->status);
 
-    IDEMIP_IP4_ROUTE_IO(work_a)->now_ms = 1000u + (uint32_t)IDEMIP_IP4_ROUTE_PMTU_TIMEOUT_MS;
+    IDEMIP_IP4_ROUTE_IO(work_a)->now_ms = 1000u + (embed_u32)IDEMIP_IP4_ROUTE_PMTU_TIMEOUT_MS;
     Ip4Route.tick(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(work_a)->status);
 
@@ -1330,7 +1331,7 @@ void test_the_sweep_takes_every_estimate_that_has_aged_out(void)
 // --- the source address validation of RFC 1812 sec 5.3.8 ----------------------
 
 // A row for the prefix @p dst through @p netif. The addresses are the ones of RFC 5737.
-static void path_add(uint32_t dst, uint32_t mask, uint32_t gw, uint8_t netif, uint8_t tos, uint16_t metric)
+static void path_add(embed_u32 dst, embed_u32 mask, embed_u32 gw, embed_u8 netif, embed_u8 tos, embed_u16 metric)
 {
     Ip4RouteIo *const io = IDEMIP_IP4_ROUTE_IO(work_a);
     io->add_args = (Ip4RouteAddArgs){.dst = dst,
@@ -1339,13 +1340,13 @@ static void path_add(uint32_t dst, uint32_t mask, uint32_t gw, uint8_t netif, ui
                                      .metric = metric,
                                      .netif = netif,
                                      .tos = tos,
-                                     .flags = (gw != 0u) ? (uint8_t)IDEMIP_IP4_ROUTE_F_GATEWAY : 0u};
+                                     .flags = (gw != 0u) ? (embed_u8)IDEMIP_IP4_ROUTE_F_GATEWAY : 0u};
     Ip4Route.add(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
 }
 
 // Whether a datagram from @p src on @p netif passes. A build without the unit reports ERR and passes nothing.
-static embed_bool path_ok(uint32_t src, uint8_t netif, uint8_t tos, IdemIpIp4ReversePath method)
+static embed_bool path_ok(embed_u32 src, embed_u8 netif, embed_u8 tos, IdemIpIp4ReversePath method)
 {
     Ip4RouteIo *const io = IDEMIP_IP4_ROUTE_IO(work_a);
     io->reverse_path_args = (Ip4RouteReversePathArgs){.src = src, .netif = netif, .tos = tos, .method = method};
@@ -1540,8 +1541,8 @@ void test_a_row_that_the_table_made_gives_its_place(void)
 {
     const Ip4RouteIo *const io = IDEMIP_IP4_ROUTE_IO(work_a);
     lan_and_default(work_a);
-    const uint32_t made = IDEMIP_IP4_ROUTES - 2u;
-    for (uint32_t i = 0u; i <= made; i++)
+    const embed_u32 made = IDEMIP_IP4_ROUTES - 2u;
+    for (embed_u32 i = 0u; i <= made; i++)
     {
         set_pmtu(work_a, IP_10_144_2_5 + i, MTU_576, 1000u);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
@@ -1558,7 +1559,7 @@ void test_a_row_that_the_table_made_gives_its_place(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     look(work_a, IP_10_144_2_5, 0u);
     TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_9, io->next_hop);
-    for (uint32_t i = 0u; i < made; i++)
+    for (embed_u32 i = 0u; i < made; i++)
     {
         (void)add_net(work_a, NET_10_8 | (i << 16), M16);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
@@ -1571,7 +1572,7 @@ void test_a_row_that_the_table_made_gives_its_place(void)
     TEST_ASSERT_TRUE(io->direct);
 }
 
-static IdemIpStatus gateway(uint8_t netif, uint32_t gw)
+static IdemIpStatus gateway(embed_u8 netif, embed_u32 gw)
 {
     IDEMIP_IP4_ROUTE_IO(work_a)->gateway_args = (Ip4RouteGatewayArgs){.gw = gw, .netif = netif};
     Ip4Route.set_gateway(work_a);
@@ -1636,9 +1637,9 @@ void test_the_gateway_of_an_interface_is_a_default_route(void)
     TEST_ASSERT_EQUAL_HEX32(0xC0000201u, io->next_hop);
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, gateway(IDEMIP_NETIF_COUNT, 0xC0000201u));
-    Ip4Route.set_gateway(NULL);
+    Ip4Route.set_gateway(EMBED_NULL);
     Ip4Route.clear(work_a);
-    for (uint32_t i = 0u; i < IDEMIP_IP4_ROUTES; i++)
+    for (embed_u32 i = 0u; i < IDEMIP_IP4_ROUTES; i++)
     {
         (void)add_net(work_a, NET_10_8 | (i << 16), M16);
     }
@@ -1658,10 +1659,10 @@ void test_an_interface_has_a_part_in_the_choice(void)
     path_add(0xCB007100u, 0xFFFFFF00u, 0xC0000202u, 0u, 0u, 3u);
     static const struct
     {
-        uint32_t dst;
-        uint32_t next_hop;
+        embed_u32 dst;
+        embed_u32 next_hop;
         IdemIpIp4RouteScope scope;
-        uint8_t netif;
+        embed_u8 netif;
     } cases[] = {
         {0x08080808u, 0xC0000201u, IDEMIP_IP4_ROUTE_SCOPE_ANY, 1u},
         {0x08080808u, 0xC0000201u, IDEMIP_IP4_ROUTE_SCOPE_PREFER, 0u},
@@ -1669,7 +1670,7 @@ void test_an_interface_has_a_part_in_the_choice(void)
         {0xCB007105u, 0xC0000202u, IDEMIP_IP4_ROUTE_SCOPE_PREFER, 1u},
         {0xCB007105u, 0xC6336401u, IDEMIP_IP4_ROUTE_SCOPE_ONLY, 1u},
     };
-    for (size_t i = 0u; i < sizeof cases / sizeof cases[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(cases) / EMBED_SIZEOF(cases[0]); i++)
     {
         io->lookup_args = (Ip4RouteLookupArgs){.dst = cases[i].dst, .netif = cases[i].netif, .scope = cases[i].scope};
         Ip4Route.lookup(work_a);
@@ -1694,7 +1695,7 @@ void test_an_interface_has_a_part_in_the_choice(void)
     TEST_ASSERT_EQUAL_HEX32(0xC6336402u, io->next_hop);
 }
 
-static uint32_t wait_at(uint32_t now_ms)
+static embed_u32 wait_at(embed_u32 now_ms)
 {
     IDEMIP_IP4_ROUTE_IO(work_a)->now_ms = now_ms;
     Ip4Route.wait(work_a);
@@ -1706,7 +1707,7 @@ static uint32_t wait_at(uint32_t now_ms)
 // IDEMIP_IP4_ROUTE_PMTU_SWEEP_MS. The wait names the later of the two.
 void test_the_wait_reaches_the_end_of_an_estimate(void)
 {
-    Ip4Route.wait(NULL);
+    Ip4Route.wait(EMBED_NULL);
     Ip4Route.wait(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_IP4_ROUTE_IO(work_a)->status, "no clear ran");
     Ip4Route.clear(work_a);
@@ -1714,7 +1715,7 @@ void test_the_wait_reaches_the_end_of_an_estimate(void)
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(IDEMIP_TIMEOUT_FOREVER, wait_at(1000u), "a route alone has no end");
     set_pmtu(work_a, IP_10_144_2_5, MTU_576, 1000u);
     TEST_ASSERT_EQUAL_UINT32(IDEMIP_IP4_ROUTE_PMTU_TIMEOUT_MS, wait_at(1000u));
-    const uint32_t end = 1000u + IDEMIP_IP4_ROUTE_PMTU_TIMEOUT_MS;
+    const embed_u32 end = 1000u + IDEMIP_IP4_ROUTE_PMTU_TIMEOUT_MS;
     tick(work_a, end - 1u);
     look(work_a, IP_10_144_2_5, 0u);
     TEST_ASSERT_EQUAL_UINT16(MTU_576, IDEMIP_IP4_ROUTE_IO(work_a)->pmtu);

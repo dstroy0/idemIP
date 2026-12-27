@@ -71,28 +71,28 @@ EMBED_BEGIN_DECLS
 /** @brief The sizes of a parameter set, in octets. */
 typedef struct
 {
-    uint16_t public_len;
-    uint16_t secret_len;
-    uint16_t signature_len;
+    embed_u16 public_len;
+    embed_u16 secret_len;
+    embed_u16 signature_len;
 } MlDsaSizes;
 
 /** @brief A message and its form. */
 typedef struct
 {
-    const uint8_t *octets;  ///< the message, or its representative
-    size_t len;             ///< its length, which is IDEMIP_ML_DSA_REPRESENT_LEN for a representative
-    const uint8_t *context; ///< the context, or NULL where there is none
-    size_t context_len;     ///< its length, IDEMIP_ML_DSA_CONTEXT_MAX or less, and 0 for a representative
-    uint32_t form;          ///< IDEMIP_ML_DSA_PURE, IDEMIP_ML_DSA_PREHASH or IDEMIP_ML_DSA_REPRESENT
-    uint32_t hash;          ///< for IDEMIP_ML_DSA_PREHASH, the number of the hash in prehash.h
+    const embed_u8 *octets;  ///< the message, or its representative
+    embed_word len;          ///< its length, which is IDEMIP_ML_DSA_REPRESENT_LEN for a representative
+    const embed_u8 *context; ///< the context, or EMBED_NULL where there is none
+    embed_word context_len;  ///< its length, IDEMIP_ML_DSA_CONTEXT_MAX or less, and 0 for a representative
+    embed_u32 form;          ///< IDEMIP_ML_DSA_PURE, IDEMIP_ML_DSA_PREHASH or IDEMIP_ML_DSA_REPRESENT
+    embed_u32 hash;          ///< for IDEMIP_ML_DSA_PREHASH, the number of the hash in prehash.h
 } MlDsaMessage;
 
 /**
  * @brief Dispatch table. The assert below holds its layout.
  *
- * @var MlDsaNs::sizes     the sizes of the parameter set @p set, or NULL where it is not one
+ * @var MlDsaNs::sizes     the sizes of the parameter set @p set, or EMBED_NULL where it is not one
  * @var MlDsaNs::generate  write a new public key at @p key and its private key at @p secret. The seed goes to @p seed
- *                         where that is not NULL. A stored seed needs the same protection as the private key
+ *                         where that is not EMBED_NULL. A stored seed needs the same protection as the private key
  * @var MlDsaNs::expand    write the two keys of a stored seed
  * @var MlDsaNs::check     write the public key of the private key @p secret at @p key. EMBED_FALSE where the parts of
  *                         the private key do not agree, and then @p key has zeros
@@ -113,33 +113,34 @@ typedef struct
  */
 typedef struct
 {
-    const MlDsaSizes *(*sizes)(uint32_t set);
-    embed_bool (*generate)(uint8_t *work, uint32_t set, RandomOctets random, uint8_t *key, uint8_t *secret,
-                           uint8_t *seed);
-    embed_bool (*expand)(uint8_t *work, uint32_t set, const uint8_t *seed, uint8_t *key, uint8_t *secret);
-    embed_bool (*check)(uint8_t *work, uint32_t set, const uint8_t *secret, size_t secret_len, uint8_t *key);
-    embed_bool (*represent)(uint8_t *work, uint32_t set, const uint8_t *key, size_t key_len,
-                            const MlDsaMessage *message, uint8_t *out);
-    embed_bool (*sign)(uint8_t *work, uint32_t set, RandomOctets random, const uint8_t *secret, size_t secret_len,
-                       const MlDsaMessage *message, uint8_t *signature);
-    embed_bool (*verify)(uint8_t *work, uint32_t set, const uint8_t *key, size_t key_len, const MlDsaMessage *message,
-                         const uint8_t *signature, size_t signature_len);
+    const MlDsaSizes *(*sizes)(embed_u32 set);
+    embed_bool (*generate)(embed_u8 *work, embed_u32 set, RandomOctets random, embed_u8 *key, embed_u8 *secret,
+                           embed_u8 *seed);
+    embed_bool (*expand)(embed_u8 *work, embed_u32 set, const embed_u8 *seed, embed_u8 *key, embed_u8 *secret);
+    embed_bool (*check)(embed_u8 *work, embed_u32 set, const embed_u8 *secret, embed_word secret_len, embed_u8 *key);
+    embed_bool (*represent)(embed_u8 *work, embed_u32 set, const embed_u8 *key, embed_word key_len,
+                            const MlDsaMessage *message, embed_u8 *out);
+    embed_bool (*sign)(embed_u8 *work, embed_u32 set, RandomOctets random, const embed_u8 *secret,
+                       embed_word secret_len, const MlDsaMessage *message, embed_u8 *signature);
+    embed_bool (*verify)(embed_u8 *work, embed_u32 set, const embed_u8 *key, embed_word key_len,
+                         const MlDsaMessage *message, const embed_u8 *signature, embed_word signature_len);
 } MlDsaNs;
 EMBED_TABLE_LAYOUT(MlDsaNs, sizes, generate, expand, check, represent, sign, verify);
 
 /** @name The entries the table points at.
  *  @{ */
-const MlDsaSizes *idemip_ml_dsa_sizes(uint32_t set);
-embed_bool idemip_ml_dsa_generate(uint8_t *work, uint32_t set, RandomOctets random, uint8_t *key, uint8_t *secret,
-                                  uint8_t *seed);
-embed_bool idemip_ml_dsa_expand(uint8_t *work, uint32_t set, const uint8_t *seed, uint8_t *key, uint8_t *secret);
-embed_bool idemip_ml_dsa_check(uint8_t *work, uint32_t set, const uint8_t *secret, size_t secret_len, uint8_t *key);
-embed_bool idemip_ml_dsa_represent(uint8_t *work, uint32_t set, const uint8_t *key, size_t key_len,
-                                   const MlDsaMessage *message, uint8_t *out);
-embed_bool idemip_ml_dsa_sign(uint8_t *work, uint32_t set, RandomOctets random, const uint8_t *secret,
-                              size_t secret_len, const MlDsaMessage *message, uint8_t *signature);
-embed_bool idemip_ml_dsa_verify(uint8_t *work, uint32_t set, const uint8_t *key, size_t key_len,
-                                const MlDsaMessage *message, const uint8_t *signature, size_t signature_len);
+const MlDsaSizes *idemip_ml_dsa_sizes(embed_u32 set);
+embed_bool idemip_ml_dsa_generate(embed_u8 *work, embed_u32 set, RandomOctets random, embed_u8 *key, embed_u8 *secret,
+                                  embed_u8 *seed);
+embed_bool idemip_ml_dsa_expand(embed_u8 *work, embed_u32 set, const embed_u8 *seed, embed_u8 *key, embed_u8 *secret);
+embed_bool idemip_ml_dsa_check(embed_u8 *work, embed_u32 set, const embed_u8 *secret, embed_word secret_len,
+                               embed_u8 *key);
+embed_bool idemip_ml_dsa_represent(embed_u8 *work, embed_u32 set, const embed_u8 *key, embed_word key_len,
+                                   const MlDsaMessage *message, embed_u8 *out);
+embed_bool idemip_ml_dsa_sign(embed_u8 *work, embed_u32 set, RandomOctets random, const embed_u8 *secret,
+                              embed_word secret_len, const MlDsaMessage *message, embed_u8 *signature);
+embed_bool idemip_ml_dsa_verify(embed_u8 *work, embed_u32 set, const embed_u8 *key, embed_word key_len,
+                                const MlDsaMessage *message, const embed_u8 *signature, embed_word signature_len);
 /** @} */
 
 EMBED_TABLE_STORAGE MlDsaNs ml_dsa EMBED_UNUSED = {

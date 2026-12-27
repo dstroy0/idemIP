@@ -19,26 +19,26 @@
 
 // A frame, and a canary past the longest one RFC 894 allows so a write off the end is visible.
 #define CANARY 0x5Au
-#define FRAME_CAP ((size_t)IDEMIP_ETH_FRAME_MAX)
-static uint8_t frame[IDEMIP_ETH_FRAME_MAX + 8];
+#define FRAME_CAP ((embed_word)IDEMIP_ETH_FRAME_MAX)
+static embed_u8 frame[IDEMIP_ETH_FRAME_MAX + 8];
 
-static const uint8_t vec_dst[IDEMIP_MAC_LEN] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x02};
-static const uint8_t vec_src[IDEMIP_MAC_LEN] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x01};
-static const uint8_t vec_broadcast[IDEMIP_MAC_LEN] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+static const embed_u8 vec_dst[IDEMIP_MAC_LEN] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x02};
+static const embed_u8 vec_src[IDEMIP_MAC_LEN] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x01};
+static const embed_u8 vec_broadcast[IDEMIP_MAC_LEN] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 
 // The 14 octets an IPv4 frame carries with those two addresses: dst, src, then 08 00.
-static const uint8_t vec_ip4_header[IDEMIP_ETH_HDR_LEN] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x02, 0x02,
-                                                           0x00, 0x00, 0x00, 0x00, 0x01, 0x08, 0x00};
+static const embed_u8 vec_ip4_header[IDEMIP_ETH_HDR_LEN] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x02, 0x02,
+                                                            0x00, 0x00, 0x00, 0x00, 0x01, 0x08, 0x00};
 
 void setUp(void)
 {
     mmgr_buf_zero(frame, FRAME_CAP);
-    fill_bytes(frame + FRAME_CAP, CANARY, sizeof frame - FRAME_CAP);
+    fill_bytes(frame + FRAME_CAP, CANARY, EMBED_SIZEOF(frame) - FRAME_CAP);
 }
 
 void tearDown(void)
 {
-    for (size_t i = FRAME_CAP; i < sizeof frame; i++)
+    for (embed_word i = FRAME_CAP; i < EMBED_SIZEOF(frame); i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, frame[i], "a write landed past IDEMIP_ETH_FRAME_MAX");
     }
@@ -75,11 +75,11 @@ void test_rfc1042_assigned_type_codes_in_decimal(void)
 // most significant bit first, that is the 86DD the same section states in hex.
 void test_rfc2464_ipv6_type_code_bit_figure(void)
 {
-    const uint8_t bits[16] = {1, 0, 0, 0, 0, 1, 1, 0, 1, 1, 0, 1, 1, 1, 0, 1};
-    uint16_t assembled = 0u;
-    for (size_t i = 0; i < 16; i++)
+    const embed_u8 bits[16] = {1, 0, 0, 0, 0, 1, 1, 0, 1, 1, 0, 1, 1, 1, 0, 1};
+    embed_u16 assembled = 0u;
+    for (embed_word i = 0; i < 16; i++)
     {
-        assembled = (uint16_t)((assembled << 1) | bits[i]);
+        assembled = (embed_u16)((assembled << 1) | bits[i]);
     }
     TEST_ASSERT_EQUAL_HEX16(0x86DDu, assembled);
     TEST_ASSERT_EQUAL_HEX16(assembled, IDEMIP_ETHERTYPE_IPV6);
@@ -108,7 +108,7 @@ void test_header_is_two_addresses_then_a_type_code(void)
 // copied out of the DMA buffer.
 void test_addresses_are_read_in_place(void)
 {
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = frame, .at = vec_ip4_header, .size = sizeof vec_ip4_header);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = frame, .at = vec_ip4_header, .size = EMBED_SIZEOF(vec_ip4_header));
     TEST_ASSERT_EQUAL_PTR(frame + 0, idemip_eth_dst(frame));
     TEST_ASSERT_EQUAL_PTR(frame + 6, idemip_eth_src(frame));
     TEST_ASSERT_EQUAL_PTR(frame + 14, idemip_eth_payload(frame));
@@ -121,10 +121,11 @@ void test_addresses_are_read_in_place(void)
 // two octets and reads the same at every address, aligned or not.
 void test_type_code_reads_the_same_at_any_frame_address(void)
 {
-    for (size_t off = 0; off < 4; off++)
+    for (embed_word off = 0; off < 4; off++)
     {
         mmgr_buf_zero(frame, FRAME_CAP);
-        EMBED_CALL(proxim.read, ProximusCfg, .dst = frame + off, .at = vec_ip4_header, .size = sizeof vec_ip4_header);
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = frame + off, .at = vec_ip4_header,
+                   .size = EMBED_SIZEOF(vec_ip4_header));
         TEST_ASSERT_EQUAL_HEX16(0x0800u, idemip_eth_type(frame + off));
         TEST_ASSERT_EQUAL_UINT8_ARRAY(vec_src, idemip_eth_src(frame + off), IDEMIP_MAC_LEN);
     }
@@ -159,16 +160,16 @@ void test_broadcast_address_is_all_ones(void)
     TEST_ASSERT_FALSE(idemip_eth_is_broadcast(vec_dst));
 
     // One octet short of all ones is not the broadcast address, at any of the six positions.
-    for (size_t i = 0; i < IDEMIP_MAC_LEN; i++)
+    for (embed_word i = 0; i < IDEMIP_MAC_LEN; i++)
     {
-        uint8_t mac[IDEMIP_MAC_LEN];
-        EMBED_CALL(proxim.read, ProximusCfg, .dst = mac, .at = vec_broadcast, .size = sizeof mac);
+        embed_u8 mac[IDEMIP_MAC_LEN];
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = mac, .at = vec_broadcast, .size = EMBED_SIZEOF(mac));
         mac[i] = 0xFEu;
         TEST_ASSERT_FALSE_MESSAGE(idemip_eth_is_broadcast(mac), "an address with one clear bit read as broadcast");
     }
 
     // A multicast address with the group bit set is not the broadcast address either.
-    const uint8_t ip4_multicast[IDEMIP_MAC_LEN] = {0x01, 0x00, 0x5E, 0x00, 0x00, 0x01};
+    const embed_u8 ip4_multicast[IDEMIP_MAC_LEN] = {0x01, 0x00, 0x5E, 0x00, 0x00, 0x01};
     TEST_ASSERT_FALSE(idemip_eth_is_broadcast(ip4_multicast));
 }
 
@@ -186,13 +187,13 @@ void test_min_payload_is_46_octets(void)
 {
     TEST_ASSERT_EQUAL_UINT(46u, IDEMIP_ETH_MIN_PAYLOAD);
     TEST_ASSERT_EQUAL_UINT(60u, IDEMIP_ETH_FRAME_MIN);
-    TEST_ASSERT_EQUAL_size_t(46u, idemip_eth_padded_payload(0u));
-    TEST_ASSERT_EQUAL_size_t(46u, idemip_eth_padded_payload(45u));
-    TEST_ASSERT_EQUAL_size_t(46u, idemip_eth_padded_payload(46u));
-    TEST_ASSERT_EQUAL_size_t(47u, idemip_eth_padded_payload(47u));
-    TEST_ASSERT_EQUAL_size_t(60u, idemip_eth_frame_len(0u));
-    TEST_ASSERT_EQUAL_size_t(60u, idemip_eth_frame_len(46u));
-    TEST_ASSERT_EQUAL_size_t(61u, idemip_eth_frame_len(47u));
+    TEST_ASSERT_EQUAL_UINT(46u, idemip_eth_padded_payload(0u));
+    TEST_ASSERT_EQUAL_UINT(46u, idemip_eth_padded_payload(45u));
+    TEST_ASSERT_EQUAL_UINT(46u, idemip_eth_padded_payload(46u));
+    TEST_ASSERT_EQUAL_UINT(47u, idemip_eth_padded_payload(47u));
+    TEST_ASSERT_EQUAL_UINT(60u, idemip_eth_frame_len(0u));
+    TEST_ASSERT_EQUAL_UINT(60u, idemip_eth_frame_len(46u));
+    TEST_ASSERT_EQUAL_UINT(61u, idemip_eth_frame_len(47u));
 }
 
 // RFC 894: "the maximum length of an IP datagram sent over an Ethernet is 1500 octets."
@@ -200,7 +201,7 @@ void test_max_payload_is_1500_octets(void)
 {
     TEST_ASSERT_EQUAL_UINT(1500u, IDEMIP_ETH_MAX_PAYLOAD);
     TEST_ASSERT_EQUAL_UINT(1514u, IDEMIP_ETH_FRAME_MAX);
-    TEST_ASSERT_EQUAL_size_t(1514u, idemip_eth_frame_len(1500u));
+    TEST_ASSERT_EQUAL_UINT(1514u, idemip_eth_frame_len(1500u));
 }
 
 // RFC 894: "If necessary, the data field should be padded (with octets of zero) to meet the
@@ -211,14 +212,14 @@ void test_pad_zeroes_the_shortfall(void)
     idemip_eth_build(frame, vec_dst, vec_src, IDEMIP_ETHERTYPE_IPV4);
     fill_bytes(frame + IDEMIP_ETH_OFF_PAYLOAD, 0xAA, 4u);
 
-    TEST_ASSERT_EQUAL_size_t(46u, idemip_eth_pad(frame, 4u));
+    TEST_ASSERT_EQUAL_UINT(46u, idemip_eth_pad(frame, 4u));
 
     // The four data octets survived, the 42 pad octets are zero, and nothing past 60 moved.
-    for (size_t i = 0; i < 4u; i++)
+    for (embed_word i = 0; i < 4u; i++)
     {
         TEST_ASSERT_EQUAL_HEX8(0xAAu, frame[IDEMIP_ETH_OFF_PAYLOAD + i]);
     }
-    for (size_t i = 4u; i < IDEMIP_ETH_MIN_PAYLOAD; i++)
+    for (embed_word i = 4u; i < IDEMIP_ETH_MIN_PAYLOAD; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x00u, frame[IDEMIP_ETH_OFF_PAYLOAD + i], "the pad is not zero");
     }
@@ -231,13 +232,13 @@ void test_a_full_length_payload_is_not_padded(void)
     fill_bytes(frame, 0xC3, FRAME_CAP);
     idemip_eth_build(frame, vec_dst, vec_src, IDEMIP_ETHERTYPE_IPV4);
 
-    TEST_ASSERT_EQUAL_size_t(46u, idemip_eth_pad(frame, 46u));
-    for (size_t i = 0; i < IDEMIP_ETH_MIN_PAYLOAD; i++)
+    TEST_ASSERT_EQUAL_UINT(46u, idemip_eth_pad(frame, 46u));
+    for (embed_word i = 0; i < IDEMIP_ETH_MIN_PAYLOAD; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xC3u, frame[IDEMIP_ETH_OFF_PAYLOAD + i], "pad wrote over the data field");
     }
 
-    TEST_ASSERT_EQUAL_size_t(1500u, idemip_eth_pad(frame, 1500u));
+    TEST_ASSERT_EQUAL_UINT(1500u, idemip_eth_pad(frame, 1500u));
     TEST_ASSERT_EQUAL_HEX8(0xC3u, frame[IDEMIP_ETH_FRAME_MAX - 1u]);
 }
 
@@ -256,18 +257,18 @@ void test_payload_follows_the_header(void)
 // header differing in any one of those six octets is not that header, so each is read.
 void test_the_snap_header_is_read_octet_by_octet(void)
 {
-    uint8_t llc[8];
-    static const uint8_t good[8] = {0xAAu, 0xAAu, 0x03u, 0u, 0u, 0u, 0x08u, 0x00u};
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = llc, .at = good, .size = sizeof llc);
+    embed_u8 llc[8];
+    static const embed_u8 good[8] = {0xAAu, 0xAAu, 0x03u, 0u, 0u, 0u, 0x08u, 0x00u};
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = llc, .at = good, .size = EMBED_SIZEOF(llc));
     TEST_ASSERT_TRUE_MESSAGE(idemip_llc_is_snap(llc), "the header RFC 1042 gives was not read as one");
 
     // One octet at a time, each of the six the test reads.
-    static const uint8_t at[6] = {IDEMIP_LLC_OFF_DSAP, IDEMIP_LLC_OFF_SSAP,     IDEMIP_LLC_OFF_CONTROL,
-                                  IDEMIP_LLC_OFF_ORG,  IDEMIP_LLC_OFF_ORG + 1u, IDEMIP_LLC_OFF_ORG + 2u};
+    static const embed_u8 at[6] = {IDEMIP_LLC_OFF_DSAP, IDEMIP_LLC_OFF_SSAP,     IDEMIP_LLC_OFF_CONTROL,
+                                   IDEMIP_LLC_OFF_ORG,  IDEMIP_LLC_OFF_ORG + 1u, IDEMIP_LLC_OFF_ORG + 2u};
     for (unsigned k = 0; k < 6u; k++)
     {
-        EMBED_CALL(proxim.read, ProximusCfg, .dst = llc, .at = good, .size = sizeof llc);
-        llc[at[k]] = (uint8_t)(llc[at[k]] + 1u);
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = llc, .at = good, .size = EMBED_SIZEOF(llc));
+        llc[at[k]] = (embed_u8)(llc[at[k]] + 1u);
         TEST_ASSERT_FALSE_MESSAGE(idemip_llc_is_snap(llc), "a header differing from RFC 1042's was read as one");
     }
 }

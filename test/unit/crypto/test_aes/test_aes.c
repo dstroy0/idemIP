@@ -20,37 +20,37 @@ void tearDown(void)
 }
 
 // The working set, on eight octets so the planes are aligned. The octets behind a set of AES-128 stay as they were.
-static uint64_t g_words[(IDEMIP_AES_WORK_BYTES + 7u) / 8u];
-#define WORK ((uint8_t *)(void *)g_words)
+static embed_u64 g_words[(IDEMIP_AES_WORK_BYTES + 7u) / 8u];
+#define WORK ((embed_u8 *)(void *)g_words)
 
-static void from_hex(uint8_t *out, const char *hex)
+static void from_hex(embed_u8 *out, const char *hex)
 {
-    for (size_t at = 0u; hex[at * 2u] != '\0'; at++)
+    for (embed_word at = 0u; hex[at * 2u] != '\0'; at++)
     {
-        uint8_t value = 0u;
-        for (size_t digit = 0u; digit < 2u; digit++)
+        embed_u8 value = 0u;
+        for (embed_word digit = 0u; digit < 2u; digit++)
         {
             const char glyph = hex[(at * 2u) + digit];
-            value = (uint8_t)((value << 4) | (uint8_t)((glyph <= '9') ? (glyph - '0') : (glyph - 'a' + 10)));
+            value = (embed_u8)((value << 4) | (embed_u8)((glyph <= '9') ? (glyph - '0') : (glyph - 'a' + 10)));
         }
         out[at] = value;
     }
 }
 
-static void expect_blocks(const char *key, size_t key_len, const char *plain, const char *cipher, size_t blocks)
+static void expect_blocks(const char *key, embed_word key_len, const char *plain, const char *cipher, embed_word blocks)
 {
-    uint8_t key_octets[IDEMIP_AES256_KEY_LEN];
-    uint8_t in[4u * IDEMIP_AES_BLOCK];
-    uint8_t want[4u * IDEMIP_AES_BLOCK];
-    uint8_t out[(4u * IDEMIP_AES_BLOCK) + 1u];
+    embed_u8 key_octets[IDEMIP_AES256_KEY_LEN];
+    embed_u8 in[4u * IDEMIP_AES_BLOCK];
+    embed_u8 want[4u * IDEMIP_AES_BLOCK];
+    embed_u8 out[(4u * IDEMIP_AES_BLOCK) + 1u];
     from_hex(key_octets, key);
     from_hex(in, plain);
     from_hex(want, cipher);
     TEST_ASSERT_TRUE(aes.key(WORK, key_octets, key_len));
-    for (size_t count = 0u; count <= blocks; count++)
+    for (embed_word count = 0u; count <= blocks; count++)
     {
-        const size_t len = count * IDEMIP_AES_BLOCK;
-        EMBED_CALL(memor.set, MemoriaCfg, .dst = out, .val = 0xEE, .bytes = sizeof out);
+        const embed_word len = count * IDEMIP_AES_BLOCK;
+        EMBED_CALL(memor.set, MemoriaCfg, .dst = out, .val = 0xEE, .bytes = EMBED_SIZEOF(out));
         aes.encrypt(WORK, in, out, count);
         if (len != 0u)
         {
@@ -101,28 +101,28 @@ void test_the_blocks_do_not_change_each_other(void)
 // A key of another length is a refusal, and the key before it stays.
 void test_a_key_of_another_length_is_refused(void)
 {
-    static const uint8_t key[33] = {0x2b, 0x7e, 0x15, 0x16, 0x28, 0xae, 0xd2, 0xa6,
-                                    0xab, 0xf7, 0x15, 0x88, 0x09, 0xcf, 0x4f, 0x3c};
-    static const size_t refused[] = {0u, 8u, 15u, 17u, 24u, 31u, 33u};
-    uint8_t before[IDEMIP_AES_WORK_BYTES];
+    static const embed_u8 key[33] = {0x2b, 0x7e, 0x15, 0x16, 0x28, 0xae, 0xd2, 0xa6,
+                                     0xab, 0xf7, 0x15, 0x88, 0x09, 0xcf, 0x4f, 0x3c};
+    static const embed_word refused[] = {0u, 8u, 15u, 17u, 24u, 31u, 33u};
+    embed_u8 before[IDEMIP_AES_WORK_BYTES];
     TEST_ASSERT_TRUE(aes.key(WORK, key, IDEMIP_AES128_KEY_LEN));
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = before, .at = WORK, .size = sizeof before);
-    for (size_t at = 0u; at < sizeof refused / sizeof refused[0]; at++)
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = before, .at = WORK, .size = EMBED_SIZEOF(before));
+    for (embed_word at = 0u; at < EMBED_SIZEOF(refused) / EMBED_SIZEOF(refused[0]); at++)
     {
         TEST_ASSERT_FALSE(aes.key(WORK, key, refused[at]));
-        TEST_ASSERT_EQUAL_HEX8_ARRAY(before, WORK, sizeof before);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(before, WORK, EMBED_SIZEOF(before));
     }
 }
 
 // A key of AES-128 stays inside IDEMIP_AES128_WORK_BYTES.
 void test_a_short_key_stays_in_its_short_working_set(void)
 {
-    static const uint8_t key[16] = {1u, 2u, 3u};
-    uint8_t block[IDEMIP_AES_BLOCK] = {0u};
+    static const embed_u8 key[16] = {1u, 2u, 3u};
+    embed_u8 block[IDEMIP_AES_BLOCK] = {0u};
     EMBED_CALL(memor.set, MemoriaCfg, .dst = WORK, .val = 0xA5, .bytes = IDEMIP_AES_WORK_BYTES);
-    TEST_ASSERT_TRUE(aes.key(WORK, key, sizeof key));
+    TEST_ASSERT_TRUE(aes.key(WORK, key, EMBED_SIZEOF(key)));
     aes.encrypt(WORK, block, block, 1u);
-    for (size_t at = IDEMIP_AES128_WORK_BYTES; at < IDEMIP_AES_WORK_BYTES; at++)
+    for (embed_word at = IDEMIP_AES128_WORK_BYTES; at < IDEMIP_AES_WORK_BYTES; at++)
     {
         TEST_ASSERT_EQUAL_HEX8(0xA5u, WORK[at]);
     }

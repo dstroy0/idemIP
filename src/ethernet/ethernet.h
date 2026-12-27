@@ -44,12 +44,12 @@ typedef enum IDEMIP_ENUM_PACKED
  */
 typedef struct
 {
-    const uint8_t *(*dst)(const uint8_t *h);
-    const uint8_t *(*src)(const uint8_t *h);
-    uint16_t (*type)(const uint8_t *h);
-    const uint8_t *(*payload)(const uint8_t *h);
-    embed_bool (*is_broadcast)(const uint8_t *mac);
-    embed_bool (*llc_is_snap)(const uint8_t *p);
+    const embed_u8 *(*dst)(const embed_u8 *h);
+    const embed_u8 *(*src)(const embed_u8 *h);
+    embed_u16 (*type)(const embed_u8 *h);
+    const embed_u8 *(*payload)(const embed_u8 *h);
+    embed_bool (*is_broadcast)(const embed_u8 *mac);
+    embed_bool (*llc_is_snap)(const embed_u8 *p);
 } EthParseNs;
 EMBED_TABLE_LAYOUT(EthParseNs, dst, src, type, payload, is_broadcast, llc_is_snap);
 
@@ -64,10 +64,10 @@ EMBED_TABLE_LAYOUT(EthParseNs, dst, src, type, payload, is_broadcast, llc_is_sna
  */
 typedef struct
 {
-    void (*build)(uint8_t *h, const uint8_t *dst, const uint8_t *src, uint16_t type);
-    size_t (*padded_payload)(size_t payload_len);
-    size_t (*frame_len)(size_t payload_len);
-    size_t (*pad)(uint8_t *h, size_t payload_len);
+    void (*build)(embed_u8 *h, const embed_u8 *dst, const embed_u8 *src, embed_u16 type);
+    embed_word (*padded_payload)(embed_word payload_len);
+    embed_word (*frame_len)(embed_word payload_len);
+    embed_word (*pad)(embed_u8 *h, embed_word payload_len);
 } EthBuildNs;
 EMBED_TABLE_LAYOUT(EthBuildNs, build, padded_payload, frame_len, pad);
 
@@ -75,17 +75,17 @@ EMBED_TABLE_LAYOUT(EthBuildNs, build, padded_payload, frame_len, pad);
  *  @brief Nameable so a static const table can name them, and for no other reason. The tables are
  *         still the whole surface: call through them.
  *  @{ */
-const uint8_t *idemip_eth_dst(const uint8_t *h);
-const uint8_t *idemip_eth_src(const uint8_t *h);
-uint16_t idemip_eth_type(const uint8_t *h);
-const uint8_t *idemip_eth_payload(const uint8_t *h);
-embed_bool idemip_eth_is_broadcast(const uint8_t *mac);
-embed_bool idemip_llc_is_snap(const uint8_t *p);
+const embed_u8 *idemip_eth_dst(const embed_u8 *h);
+const embed_u8 *idemip_eth_src(const embed_u8 *h);
+embed_u16 idemip_eth_type(const embed_u8 *h);
+const embed_u8 *idemip_eth_payload(const embed_u8 *h);
+embed_bool idemip_eth_is_broadcast(const embed_u8 *mac);
+embed_bool idemip_llc_is_snap(const embed_u8 *p);
 
-void idemip_eth_build(uint8_t *h, const uint8_t *dst, const uint8_t *src, uint16_t type);
-size_t idemip_eth_padded_payload(size_t payload_len);
-size_t idemip_eth_frame_len(size_t payload_len);
-size_t idemip_eth_pad(uint8_t *h, size_t payload_len);
+void idemip_eth_build(embed_u8 *h, const embed_u8 *dst, const embed_u8 *src, embed_u16 type);
+embed_word idemip_eth_padded_payload(embed_word payload_len);
+embed_word idemip_eth_frame_len(embed_word payload_len);
+embed_word idemip_eth_pad(embed_u8 *h, embed_word payload_len);
 /** @} */
 
 /**

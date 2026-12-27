@@ -22,20 +22,20 @@ void tearDown(void)
     // Nothing to release: this suite holds no allocation, only file-scope storage.
 }
 
-static uint64_t g_hash_words[(IDEMIP_SHA256_STREAM_BYTES + 7u) / 8u];
-#define HASH ((uint8_t *)(void *)g_hash_words)
+static embed_u64 g_hash_words[(IDEMIP_SHA256_STREAM_BYTES + 7u) / 8u];
+#define HASH ((embed_u8 *)(void *)g_hash_words)
 
 // The working set, on eight octets so its words are aligned.
-static uint64_t g_words[(IDEMIP_RSA_SIGN_BYTES + 7u) / 8u];
-#define WORK ((uint8_t *)(void *)g_words)
+static embed_u64 g_words[(IDEMIP_RSA_SIGN_BYTES + 7u) / 8u];
+#define WORK ((embed_u8 *)(void *)g_words)
 
 #define LEN 512u
 
-static const uint8_t MESSAGE[50] = "The signatures of RFC 8017 are over this message.";
+static const embed_u8 MESSAGE[50] = "The signatures of RFC 8017 are over this message.";
 
 typedef struct
 {
-    size_t len;
+    embed_word len;
     const char *modulus;
     const char *public_exponent;
     const char *secret;
@@ -145,8 +145,8 @@ static const Key KEYS[6] = {
 
 typedef struct
 {
-    size_t key;
-    size_t digest;
+    embed_word key;
+    embed_word digest;
     const char *sig;
 } Row;
 
@@ -180,7 +180,7 @@ static const Row SALTED[10] = {
 
 typedef struct
 {
-    size_t len;
+    embed_word len;
     const char *modulus;
     const char *public_exponent;
     const char *pkcs1;
@@ -390,11 +390,11 @@ static const Row BAD[7] = {
      "3dc1ea3e407d"},
 };
 
-static uint8_t g_modulus[LEN + 1u];
-static uint8_t g_exponent[LEN + 1u];
-static uint8_t g_sig[LEN + 1u];
+static embed_u8 g_modulus[LEN + 1u];
+static embed_u8 g_exponent[LEN + 1u];
+static embed_u8 g_sig[LEN + 1u];
 
-static RsaKey key_of(size_t at, embed_bool secret)
+static RsaKey key_of(embed_word at, embed_bool secret)
 {
     RsaKey key = {.modulus = g_modulus, .exponent = g_exponent};
     key.modulus_len = from_hex(g_modulus, KEYS[at].modulus);
@@ -403,19 +403,19 @@ static RsaKey key_of(size_t at, embed_bool secret)
     return key;
 }
 
-static RsaMessage message_of(size_t digest)
+static RsaMessage message_of(embed_word digest)
 {
-    const RsaMessage message = {.text = MESSAGE, .len = sizeof MESSAGE - 1u, .digest = digest};
+    const RsaMessage message = {.text = MESSAGE, .len = EMBED_SIZEOF(MESSAGE) - 1u, .digest = digest};
     return message;
 }
 
 // The source of random octets: 0, 1, 2 and so on. It has none where g_dry is true.
 static embed_bool g_dry;
-static embed_bool count_up(uint8_t *out, size_t len)
+static embed_bool count_up(embed_u8 *out, embed_word len)
 {
-    for (size_t at = 0u; at < len; at++)
+    for (embed_word at = 0u; at < len; at++)
     {
-        out[at] = (uint8_t)at;
+        out[at] = (embed_u8)at;
     }
     return (embed_bool)!g_dry;
 }
@@ -426,7 +426,7 @@ static embed_bool count_up(uint8_t *out, size_t len)
 //
 // RFC 8017 sec B.1: "Exception: When formatting the DigestInfoValue in EMSA-PKCS1-v1_5 (see Section 9.2), the
 // parameters field associated with id-sha1, id-sha224, id-sha256, id-sha384, id-sha512, id-sha512/224, and
-// id-sha512/256 shall have a value of type NULL."
+// id-sha512/256 shall have a value of type EMBED_NULL."
 //
 // FIPS 186-5 sec 5.1: "Approved hash functions shall be used during the generation of key pairs and digital
 // signatures."
@@ -446,16 +446,16 @@ static embed_bool count_up(uint8_t *out, size_t len)
 // used". An identifier or a length that is not the right one makes other octets.
 void test_pkcs1_gives_the_signatures_of_openssl(void)
 {
-    for (size_t at = 0u; at < sizeof SIGNS / sizeof SIGNS[0]; at++)
+    for (embed_word at = 0u; at < EMBED_SIZEOF(SIGNS) / EMBED_SIZEOF(SIGNS[0]); at++)
     {
         const RsaMessage message = message_of(SIGNS[at].digest);
-        uint8_t want[32];
+        embed_u8 want[32];
         from_hex(want, SIGNS[at].sig);
         const RsaKey secret = key_of(SIGNS[at].key, EMBED_TRUE);
         TEST_ASSERT_TRUE(rsa.pkcs1_sign(WORK, &secret, &message, g_sig));
         sha256.begin(HASH);
         sha256.take(HASH, g_sig, secret.modulus_len);
-        TEST_ASSERT_EQUAL_HEX8_ARRAY(want, sha256.finish(HASH), sizeof want);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(want, sha256.finish(HASH), EMBED_SIZEOF(want));
         const RsaKey key = key_of(SIGNS[at].key, EMBED_FALSE);
         TEST_ASSERT_TRUE(rsa.pkcs1_verify(WORK, &key, &message, g_sig, key.modulus_len));
         TEST_ASSERT_FALSE(rsa.pss_verify(WORK, &key, &message, g_sig, key.modulus_len));
@@ -489,10 +489,10 @@ void test_pkcs1_gives_the_signatures_of_openssl(void)
 // RFC 8017 sec 8: "RSASSA-PSS is REQUIRED in new applications."
 void test_pss_gives_the_signatures_of_a_known_salt(void)
 {
-    for (size_t at = 0u; at < sizeof SALTED / sizeof SALTED[0]; at++)
+    for (embed_word at = 0u; at < EMBED_SIZEOF(SALTED) / EMBED_SIZEOF(SALTED[0]); at++)
     {
         const RsaMessage message = message_of(SALTED[at].digest);
-        uint8_t want[32];
+        embed_u8 want[32];
         from_hex(want, SALTED[at].sig);
         const RsaKey secret = key_of(SALTED[at].key, EMBED_TRUE);
         g_dry = EMBED_TRUE;
@@ -501,7 +501,7 @@ void test_pss_gives_the_signatures_of_a_known_salt(void)
         TEST_ASSERT_TRUE(rsa.pss_sign(WORK, &secret, &message, count_up, g_sig));
         sha256.begin(HASH);
         sha256.take(HASH, g_sig, secret.modulus_len);
-        TEST_ASSERT_EQUAL_HEX8_ARRAY(want, sha256.finish(HASH), sizeof want);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(want, sha256.finish(HASH), EMBED_SIZEOF(want));
         const RsaKey key = key_of(SALTED[at].key, EMBED_FALSE);
         TEST_ASSERT_TRUE(rsa.pss_verify(WORK, &key, &message, g_sig, key.modulus_len));
     }
@@ -520,27 +520,27 @@ void test_pss_gives_the_signatures_of_a_known_salt(void)
 // FIPS 186-5 sec 5.4: "nonzero byte (which should be 0x01) in the recovered DB".
 void test_pss_takes_a_signature_and_refuses_each_fault(void)
 {
-    for (size_t at = 0u; at < sizeof GOOD / sizeof GOOD[0]; at++)
+    for (embed_word at = 0u; at < EMBED_SIZEOF(GOOD) / EMBED_SIZEOF(GOOD[0]); at++)
     {
         const RsaMessage message = message_of(GOOD[at].digest);
         const RsaKey key = key_of(GOOD[at].key, EMBED_FALSE);
-        const size_t len = from_hex(g_sig, GOOD[at].sig);
+        const embed_word len = from_hex(g_sig, GOOD[at].sig);
         TEST_ASSERT_TRUE(rsa.pss_verify(WORK, &key, &message, g_sig, len));
         TEST_ASSERT_FALSE(rsa.pkcs1_verify(WORK, &key, &message, g_sig, len));
         RsaMessage other = message;
         other.len--;
         TEST_ASSERT_FALSE(rsa.pss_verify(WORK, &key, &other, g_sig, len));
     }
-    for (size_t at = 0u; at < sizeof BAD / sizeof BAD[0]; at++)
+    for (embed_word at = 0u; at < EMBED_SIZEOF(BAD) / EMBED_SIZEOF(BAD[0]); at++)
     {
         const RsaMessage message = message_of(BAD[at].digest);
         const RsaKey key = key_of(BAD[at].key, EMBED_FALSE);
-        const size_t len = from_hex(g_sig, BAD[at].sig);
+        const embed_word len = from_hex(g_sig, BAD[at].sig);
         TEST_ASSERT_FALSE(rsa.pss_verify(WORK, &key, &message, g_sig, len));
     }
 }
 
-static void refused(const RsaKey *key, const RsaMessage *message, size_t sig_len)
+static void refused(const RsaKey *key, const RsaMessage *message, embed_word sig_len)
 {
     TEST_ASSERT_FALSE(rsa.pkcs1_verify(WORK, key, message, g_sig, sig_len));
     TEST_ASSERT_FALSE(rsa.pss_verify(WORK, key, message, g_sig, sig_len));
@@ -557,14 +557,14 @@ void test_a_signature_out_of_its_range_is_refused(void)
     refused(&key, &message, 257u);
     from_hex(g_sig, KEYS[0].modulus);
     refused(&key, &message, 256u);
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = g_sig, .val = 0xFF, .bytes = sizeof g_sig);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = g_sig, .val = 0xFF, .bytes = EMBED_SIZEOF(g_sig));
     refused(&key, &message, 256u);
 }
 
 static void bad_key(const RsaKey *key)
 {
     const RsaMessage message = message_of(32u);
-    uint8_t out[LEN + 1u];
+    embed_u8 out[LEN + 1u];
     refused(key, &message, key->modulus_len);
     TEST_ASSERT_FALSE(rsa.pkcs1_sign(WORK, key, &message, out));
     TEST_ASSERT_FALSE(rsa.pss_sign(WORK, key, &message, count_up, out));
@@ -582,7 +582,7 @@ void test_a_right_signature_of_a_key_that_is_not_permitted_is_refused(void)
     TEST_ASSERT_TRUE(rsa.pkcs1_sign(WORK, &secret, &message, g_sig));
     const RsaKey permitted = key_of(0u, EMBED_FALSE);
     TEST_ASSERT_TRUE(rsa.pkcs1_verify(WORK, &permitted, &message, g_sig, permitted.modulus_len));
-    for (size_t at = 0u; at < sizeof REFUSED / sizeof REFUSED[0]; at++)
+    for (embed_word at = 0u; at < EMBED_SIZEOF(REFUSED) / EMBED_SIZEOF(REFUSED[0]); at++)
     {
         RsaKey key = {.modulus = g_modulus, .exponent = g_exponent};
         key.modulus_len = from_hex(g_modulus, REFUSED[at].modulus);
@@ -599,19 +599,19 @@ void test_a_right_signature_of_a_key_that_is_not_permitted_is_refused(void)
 void test_the_limits_of_a_private_exponent(void)
 {
     const RsaMessage message = message_of(32u);
-    static const size_t row[2] = {0u, 2u}; // 2048 bits and 2054 bits, so the limits are 2^1024 and 2^1027
-    static const uint8_t bit[2] = {1u, 8u};
-    uint8_t out[LEN];
-    for (size_t at = 0u; at < 2u; at++)
+    static const embed_word row[2] = {0u, 2u}; // 2048 bits and 2054 bits, so the limits are 2^1024 and 2^1027
+    static const embed_u8 bit[2] = {1u, 8u};
+    embed_u8 out[LEN];
+    for (embed_word at = 0u; at < 2u; at++)
     {
         const RsaKey key = key_of(row[at], EMBED_TRUE);
-        const size_t from = key.modulus_len - 129u;
-        EMBED_CALL(memor.set, MemoriaCfg, .dst = g_exponent, .val = 0, .bytes = sizeof g_exponent);
+        const embed_word from = (embed_word)((embed_word)key.modulus_len - 129u);
+        EMBED_CALL(memor.set, MemoriaCfg, .dst = g_exponent, .val = 0, .bytes = EMBED_SIZEOF(g_exponent));
         g_exponent[from] = bit[at];
         TEST_ASSERT_FALSE(rsa.pkcs1_sign(WORK, &key, &message, out)); // the limit is even
         g_exponent[key.modulus_len - 1u] = 1u;
         TEST_ASSERT_TRUE(rsa.pkcs1_sign(WORK, &key, &message, out));
-        g_exponent[from] = (uint8_t)(bit[at] - 1u);
+        g_exponent[from] = (embed_u8)(bit[at] - 1u);
         EMBED_CALL(memor.set, MemoriaCfg, .dst = g_exponent + from + 1u, .val = 0xFF, .bytes = 128u);
         TEST_ASSERT_FALSE(rsa.pkcs1_sign(WORK, &key, &message, out)); // the limit less 1
     }
@@ -619,8 +619,8 @@ void test_the_limits_of_a_private_exponent(void)
 
 void test_a_key_that_is_not_valid_is_refused(void)
 {
-    static const uint8_t one[1] = {1u};
-    static const uint8_t two[1] = {2u};
+    static const embed_u8 one[1] = {1u};
+    static const embed_u8 two[1] = {2u};
     from_hex(g_sig, GOOD[0].sig);
     // A modulus out of its sizes.
     RsaKey key = key_of(0u, EMBED_FALSE);
@@ -630,7 +630,7 @@ void test_a_key_that_is_not_valid_is_refused(void)
     bad_key(&key);
     // A zero octet in front of a modulus of 2050 bits.
     key = key_of(1u, EMBED_FALSE);
-    for (size_t at = key.modulus_len; at > 0u; at--)
+    for (embed_word at = key.modulus_len; at > 0u; at--)
     {
         g_modulus[at] = g_modulus[at - 1u];
     }
@@ -662,18 +662,17 @@ void test_a_key_that_is_not_valid_is_refused(void)
 void test_a_message_with_no_hash_is_refused(void)
 {
     const RsaKey key = key_of(0u, EMBED_FALSE);
-    uint8_t out[LEN];
+    embed_u8 out[LEN];
     from_hex(g_sig, GOOD[0].sig);
     RsaMessage message = message_of(20u);
     refused(&key, &message, 256u);
     TEST_ASSERT_FALSE(rsa.pkcs1_sign(WORK, &key, &message, out));
     TEST_ASSERT_FALSE(rsa.pss_sign(WORK, &key, &message, count_up, out));
+#if EMBED_WORD_BITS > 32
+    // The high three bits of the length are zeros in each message that fits. A word of 32 bits has no such length.
     message = message_of(32u);
-    // The high three bits of the length are zeros in each message that fits. A size of 32 bits has no such length.
-    message.len = ((size_t)-1 >> (sizeof(size_t) > 4u ? 0u : 32u)) & (size_t)0xE000000000000000u;
-    if (message.len != 0u)
-    {
-        refused(&key, &message, 256u);
-        TEST_ASSERT_FALSE(rsa.pkcs1_sign(WORK, &key, &message, out));
-    }
+    message.len = 0xE000000000000000u;
+    refused(&key, &message, 256u);
+    TEST_ASSERT_FALSE(rsa.pkcs1_sign(WORK, &key, &message, out));
+#endif
 }

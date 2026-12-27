@@ -45,17 +45,18 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    void (*public_key)(uint8_t *work, const uint8_t *seed, uint8_t *out);
-    void (*sign)(uint8_t *work, const uint8_t *seed, const uint8_t *msg, size_t len, uint8_t *sig);
-    embed_bool (*verify)(uint8_t *work, const uint8_t *key, const uint8_t *msg, size_t len, const uint8_t *sig);
+    void (*public_key)(embed_u8 *work, const embed_u8 *seed, embed_u8 *out);
+    void (*sign)(embed_u8 *work, const embed_u8 *seed, const embed_u8 *msg, embed_word len, embed_u8 *sig);
+    embed_bool (*verify)(embed_u8 *work, const embed_u8 *key, const embed_u8 *msg, embed_word len, const embed_u8 *sig);
 } Ed25519Ns;
 EMBED_TABLE_LAYOUT(Ed25519Ns, public_key, sign, verify);
 
 /** @name The entries the table points at.
  *  @{ */
-void idemip_ed25519_public_key(uint8_t *work, const uint8_t *seed, uint8_t *out);
-void idemip_ed25519_sign(uint8_t *work, const uint8_t *seed, const uint8_t *msg, size_t len, uint8_t *sig);
-embed_bool idemip_ed25519_verify(uint8_t *work, const uint8_t *key, const uint8_t *msg, size_t len, const uint8_t *sig);
+void idemip_ed25519_public_key(embed_u8 *work, const embed_u8 *seed, embed_u8 *out);
+void idemip_ed25519_sign(embed_u8 *work, const embed_u8 *seed, const embed_u8 *msg, embed_word len, embed_u8 *sig);
+embed_bool idemip_ed25519_verify(embed_u8 *work, const embed_u8 *key, const embed_u8 *msg, embed_word len,
+                                 const embed_u8 *sig);
 /** @} */
 
 EMBED_TABLE_STORAGE Ed25519Ns ed25519 EMBED_UNUSED = {

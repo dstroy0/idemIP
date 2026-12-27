@@ -24,12 +24,12 @@ EMBED_BEGIN_DECLS
  * @param rest  What the product takes before the divide, and then the remainder [BORROWS].
  * @return      The quotient. One past 32 bits gives 0xFFFFFFFF, and its remainder is 0.
  */
-uint32_t idemip_scale(uint32_t value, uint32_t by, uint32_t over, uint32_t *rest);
+embed_u32 idemip_scale(embed_u32 value, embed_u32 by, embed_u32 over, embed_u32 *rest);
 
 /** @brief The sum of @p one and @p other, and 0xFFFFFFFF where it does not fit. */
-EMBED_INLINE uint32_t idemip_sum(uint32_t one, uint32_t other)
+EMBED_INLINE embed_u32 idemip_sum(embed_u32 one, embed_u32 other)
 {
-    const uint32_t sum = one + other;
+    const embed_u32 sum = one + other;
     return (sum < one) ? 0xFFFFFFFFu : sum;
 }
 

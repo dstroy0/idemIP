@@ -20,8 +20,8 @@ void tearDown(void)
 }
 
 // The working set, on eight octets so its words are aligned.
-static uint64_t g_words[(IDEMIP_ENTROPY_SOURCE_WORK_BYTES + 7u) / 8u];
-#define WORK ((uint8_t *)(void *)g_words)
+static embed_u64 g_words[(IDEMIP_ENTROPY_SOURCE_WORK_BYTES + 7u) / 8u];
+#define WORK ((embed_u8 *)(void *)g_words)
 
 // The noise of this suite: an xorshift generator, a source that repeats one value, one that has too many zeros, and one
 // that gives nothing.
@@ -32,25 +32,25 @@ enum
     NOISE_ZEROS,
     NOISE_NONE,
 };
-static uint32_t g_noise_kind;
-static uint32_t g_noise_word;
-static uint32_t g_noise_count;
+static embed_u32 g_noise_kind;
+static embed_u32 g_noise_word;
+static embed_u32 g_noise_count;
 
-static void noise_set(uint32_t kind)
+static void noise_set(embed_u32 kind)
 {
     g_noise_kind = kind;
     g_noise_word = 0x9E3779B9u;
     g_noise_count = 0u;
 }
 
-static embed_bool noise(uint8_t *samples, size_t count)
+static embed_bool noise(embed_u8 *samples, embed_word count)
 {
-    for (size_t at = 0u; at < count; at++)
+    for (embed_word at = 0u; at < count; at++)
     {
         g_noise_word ^= g_noise_word << 13;
         g_noise_word ^= g_noise_word >> 17;
         g_noise_word ^= g_noise_word << 5;
-        samples[at] = (uint8_t)(g_noise_word >> 24);
+        samples[at] = (embed_u8)(g_noise_word >> 24);
         if (g_noise_kind == NOISE_STUCK)
         {
             samples[at] = 0x5Au;
@@ -64,15 +64,15 @@ static embed_bool noise(uint8_t *samples, size_t count)
     return (embed_bool)(g_noise_kind != NOISE_NONE);
 }
 
-static uint8_t g_out[IDEMIP_ENTROPY_SAMPLES(IDEMIP_ENTROPY_BITS_MAX) + 1u];
+static embed_u8 g_out[IDEMIP_ENTROPY_SAMPLES(IDEMIP_ENTROPY_BITS_MAX) + 1u];
 
-static void source_begin(uint32_t kind)
+static void source_begin(embed_u32 kind)
 {
     noise_set(kind);
     entropy_source.begin(WORK, noise);
 }
 
-static const uint16_t CUTOFFS[64] = {
+static const embed_u16 CUTOFFS[64] = {
     506u, 483u, 458u, 432u, 406u, 382u, 358u, 336u, 315u, 296u, 277u, 260u, 244u, 229u, 215u, 201u,
     189u, 178u, 167u, 157u, 148u, 139u, 131u, 123u, 116u, 109u, 103u, 97u,  92u,  87u,  82u,  78u,
     74u,  70u,  66u,  63u,  60u,  57u,  54u,  51u,  49u,  47u,  44u,  42u,  41u,  39u,  37u,  35u,
@@ -90,7 +90,7 @@ static const uint16_t CUTOFFS[64] = {
 // SP 800-90B sec 4.3 step 3.
 void test_the_cutoffs(void)
 {
-    for (uint32_t eighths = 1u; eighths <= 64u; eighths++)
+    for (embed_u32 eighths = 1u; eighths <= 64u; eighths++)
     {
         TEST_ASSERT_EQUAL_UINT32(CUTOFFS[eighths - 1u], entropy_source.cutoff(eighths));
     }
@@ -119,7 +119,7 @@ void test_the_startup_test_comes_first(void)
 {
     source_begin(NOISE_GOOD);
     TEST_ASSERT_EQUAL(ENTROPY_UNTESTED, entropy_source.state(WORK));
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = g_out, .val = 0xEE, .bytes = sizeof g_out);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = g_out, .val = 0xEE, .bytes = EMBED_SIZEOF(g_out));
     TEST_ASSERT_TRUE(entropy_source.get(WORK, g_out, 384u));
     TEST_ASSERT_EQUAL(ENTROPY_READY, entropy_source.state(WORK));
     TEST_ASSERT_EQUAL_UINT32(1024u + IDEMIP_ENTROPY_SAMPLES(384u), g_noise_count);
@@ -129,9 +129,9 @@ void test_the_startup_test_comes_first(void)
                              g_noise_count);
 
     // The octets are the samples behind the 1024 of the test.
-    static uint8_t samples[1024u + 64u];
+    static embed_u8 samples[1024u + 64u];
     noise_set(NOISE_GOOD);
-    (void)noise(samples, sizeof samples);
+    (void)noise(samples, EMBED_SIZEOF(samples));
     source_begin(NOISE_GOOD);
     TEST_ASSERT_TRUE(entropy_source.get(WORK, g_out, 8u * IDEMIP_NOISE_MIN_ENTROPY));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(samples + 1024, g_out, 64u);
@@ -174,13 +174,13 @@ void test_a_stuck_source_stops(void)
     source_begin(NOISE_GOOD);
     TEST_ASSERT_TRUE(entropy_source.test(WORK));
     g_noise_kind = NOISE_STUCK;
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = g_out, .val = 0xEE, .bytes = sizeof g_out);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = g_out, .val = 0xEE, .bytes = EMBED_SIZEOF(g_out));
     TEST_ASSERT_FALSE(entropy_source.get(WORK, g_out, IDEMIP_ENTROPY_BITS_MAX));
-    TEST_ASSERT_EACH_EQUAL_HEX8(0u, g_out, sizeof g_out - 1u);
+    TEST_ASSERT_EACH_EQUAL_HEX8(0u, g_out, EMBED_SIZEOF(g_out) - 1u);
     TEST_ASSERT_EQUAL(ENTROPY_FAILED, entropy_source.state(WORK));
 
     noise_set(NOISE_GOOD);
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = g_out, .val = 0xEE, .bytes = sizeof g_out);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = g_out, .val = 0xEE, .bytes = EMBED_SIZEOF(g_out));
     TEST_ASSERT_FALSE(entropy_source.get(WORK, g_out, 8u));
     TEST_ASSERT_EQUAL_UINT32(0u, g_noise_count);
     TEST_ASSERT_EQUAL_HEX8(0u, g_out[0]);
@@ -189,14 +189,14 @@ void test_a_stuck_source_stops(void)
 }
 
 // One less than the cutoff passes the Repetition Count Test, and the cutoff does not.
-static uint32_t g_repeats;
-static embed_bool repeats(uint8_t *samples, size_t count)
+static embed_u32 g_repeats;
+static embed_bool repeats(embed_u8 *samples, embed_word count)
 {
     (void)noise(samples, count);
     if (g_noise_count > 1024u)
     {
         EMBED_CALL(memor.set, MemoriaCfg, .dst = samples, .val = 0x33,
-                   .bytes = (g_repeats < count) ? g_repeats : count);
+                   .bytes = (embed_word)((g_repeats < count) ? g_repeats : count));
         samples[g_repeats] = 0x34u;
     }
     return EMBED_TRUE;
@@ -204,7 +204,7 @@ static embed_bool repeats(uint8_t *samples, size_t count)
 // SP 800-90B sec 4.4.1 steps 1, 2, 3, 4 and 5.
 void test_the_exact_cutoff_of_the_repetitions(void)
 {
-    for (uint32_t less = 0u; less < 2u; less++)
+    for (embed_u32 less = 0u; less < 2u; less++)
     {
         noise_set(NOISE_GOOD);
         g_repeats = IDEMIP_ENTROPY_RCT_CUTOFF - less;
@@ -235,7 +235,7 @@ void test_a_source_with_too_many_zeros_stops(void)
 void test_a_source_with_no_samples(void)
 {
     source_begin(NOISE_NONE);
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = g_out, .val = 0xEE, .bytes = sizeof g_out);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = g_out, .val = 0xEE, .bytes = EMBED_SIZEOF(g_out));
     TEST_ASSERT_FALSE(entropy_source.get(WORK, g_out, 256u));
     TEST_ASSERT_EACH_EQUAL_HEX8(0u, g_out, IDEMIP_ENTROPY_SAMPLES(256u));
     TEST_ASSERT_EQUAL(ENTROPY_UNTESTED, entropy_source.state(WORK));

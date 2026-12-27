@@ -83,8 +83,8 @@ EMBED_ENUM_BYTE(IdemIpSlaacAddrState,
  */
 typedef struct
 {
-    const uint8_t *iid;
-    uint8_t iid_bits;
+    const embed_u8 *iid;
+    embed_u8 iid_bits;
 } SlaacLinkLocalArgs;
 
 /**
@@ -121,14 +121,14 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *prefix;
-    const uint8_t *iid;
-    uint32_t valid_s;
-    uint32_t preferred_s;
-    uint32_t now_ms;
-    uint32_t rand;
-    uint8_t prefix_len;
-    uint8_t iid_bits;
+    const embed_u8 *prefix;
+    const embed_u8 *iid;
+    embed_u32 valid_s;
+    embed_u32 preferred_s;
+    embed_u32 now_ms;
+    embed_u32 rand;
+    embed_u8 prefix_len;
+    embed_u8 iid_bits;
     embed_bool autonomous;
     embed_bool authenticated;
     embed_bool pd_preferred;
@@ -142,14 +142,14 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *addr;
-    uint8_t index;
+    const embed_u8 *addr;
+    embed_u8 index;
 } SlaacAddrArgs;
 
 /** @brief What a tick takes: the clock every deadline is compared against. */
 typedef struct
 {
-    uint32_t now_ms;
+    embed_u32 now_ms;
 } SlaacTickArgs;
 
 /**
@@ -209,13 +209,13 @@ typedef struct
 
     embed_stored_u64 valid_at;
     embed_stored_u64 preferred_at;
-    uint32_t until_ms;
-    uint8_t addr[IDEMIP_IP6_ADDR_LEN];
+    embed_u32 until_ms;
+    embed_u8 addr[IDEMIP_IP6_ADDR_LEN];
     IdemIpStatus status;
-    uint8_t entry;
+    embed_u8 entry;
     IdemIpSlaacAddrState state;
-    uint8_t prefix_len;
-    uint8_t addresses;
+    embed_u8 prefix_len;
+    embed_u8 addresses;
     embed_bool valid_infinite;
     embed_bool preferred_infinite;
     embed_bool created;
@@ -240,7 +240,7 @@ typedef struct
 // covers both, so the table starts at a constant that no growth in either moves.
 
 #define IDEMIP_SLAAC_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_SLAAC_OFF_CTX (IDEMIP_SLAAC_OFF_IO + IDEMIP_ROUND_UP(sizeof(SlaacIo), IDEMIP_ALIGN))
+#define IDEMIP_SLAAC_OFF_CTX (IDEMIP_SLAAC_OFF_IO + IDEMIP_ROUND_UP(EMBED_SIZEOF(SlaacIo), IDEMIP_ALIGN))
 #define IDEMIP_SLAAC_OFF_ENTRIES (IDEMIP_SLAAC_OFF_IO + IDEMIP_SLAAC_CTX_BYTES)
 #define IDEMIP_SLAAC_OFF_END (IDEMIP_SLAAC_OFF_ENTRIES + (IDEMIP_IP6_ADDRESSES << IDEMIP_SLAAC_ENTRY_SHIFT))
 
@@ -305,31 +305,31 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const link_local)(uint8_t *work);
-    void (*const prefix_in)(uint8_t *work);
-    void (*const find)(uint8_t *work);
-    void (*const get)(uint8_t *work);
-    void (*const remove)(uint8_t *work);
-    void (*const tick)(uint8_t *work);
-    void (*const wait)(uint8_t *work);
-    void (*const temporary_in)(uint8_t *work);
-    void (*const drop_temporaries)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const link_local)(embed_u8 *work);
+    void (*const prefix_in)(embed_u8 *work);
+    void (*const find)(embed_u8 *work);
+    void (*const get)(embed_u8 *work);
+    void (*const remove)(embed_u8 *work);
+    void (*const tick)(embed_u8 *work);
+    void (*const wait)(embed_u8 *work);
+    void (*const temporary_in)(embed_u8 *work);
+    void (*const drop_temporaries)(embed_u8 *work);
 } SlaacNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
 // entry reads is an operand in the block at offset zero, or a region of the borrow
 // at a fixed offset.
-void idemip_slaac_clear(uint8_t *work);
-void idemip_slaac_link_local(uint8_t *work);
-void idemip_slaac_prefix_in(uint8_t *work);
-void idemip_slaac_find(uint8_t *work);
-void idemip_slaac_get(uint8_t *work);
-void idemip_slaac_remove(uint8_t *work);
-void idemip_slaac_tick(uint8_t *work);
-void idemip_slaac_wait(uint8_t *work);
-void idemip_slaac_temporary_in(uint8_t *work);
-void idemip_slaac_drop_temporaries(uint8_t *work);
+void idemip_slaac_clear(embed_u8 *work);
+void idemip_slaac_link_local(embed_u8 *work);
+void idemip_slaac_prefix_in(embed_u8 *work);
+void idemip_slaac_find(embed_u8 *work);
+void idemip_slaac_get(embed_u8 *work);
+void idemip_slaac_remove(embed_u8 *work);
+void idemip_slaac_tick(embed_u8 *work);
+void idemip_slaac_wait(embed_u8 *work);
+void idemip_slaac_temporary_in(embed_u8 *work);
+void idemip_slaac_drop_temporaries(embed_u8 *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.

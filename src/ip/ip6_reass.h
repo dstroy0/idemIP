@@ -54,19 +54,19 @@ EMBED_ENUM_BYTE(IdemIpIp6ReassError,
  */
 typedef struct
 {
-    const uint8_t *pkt;
-    size_t len;
-    size_t frag_hdr;
-    uint8_t *whole;
-    size_t whole_cap;
-    uint32_t now_ms;
-    uint16_t desc;
+    const embed_u8 *pkt;
+    embed_word len;
+    embed_word frag_hdr;
+    embed_u8 *whole;
+    embed_word whole_cap;
+    embed_u32 now_ms;
+    embed_u16 desc;
 } Ip6ReassInputArgs;
 
 /** @brief What a sweep takes: the millisecond clock the deadlines are compared against. */
 typedef struct
 {
-    uint32_t now_ms;
+    embed_u32 now_ms;
 } Ip6ReassTickArgs;
 
 /**
@@ -98,16 +98,16 @@ typedef struct
     Ip6ReassTickArgs tick_args;
 
     IdemIpStatus status;
-    uint32_t until_ms;
+    embed_u32 until_ms;
     IdemIpIp6ReassError err;
     embed_bool complete;
     embed_bool timed_out;
-    uint8_t datagram;
-    uint8_t frag_count;
-    uint8_t next_hdr;
-    uint16_t total_len;
-    uint16_t desc;
-    uint16_t len;
+    embed_u8 datagram;
+    embed_u8 frag_count;
+    embed_u8 next_hdr;
+    embed_u16 total_len;
+    embed_u16 desc;
+    embed_u16 len;
 } Ip6ReassIo;
 
 // ---------------------------------------------------------------------------
@@ -121,7 +121,7 @@ typedef struct
 // IDEMIP_PHY_BORROW covers both, so the tables start at a constant that no growth in either moves.
 
 #define IDEMIP_IP6_REASS_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_IP6_REASS_OFF_CTX (IDEMIP_IP6_REASS_OFF_IO + IDEMIP_ROUND_UP(sizeof(Ip6ReassIo), IDEMIP_ALIGN))
+#define IDEMIP_IP6_REASS_OFF_CTX (IDEMIP_IP6_REASS_OFF_IO + IDEMIP_ROUND_UP(EMBED_SIZEOF(Ip6ReassIo), IDEMIP_ALIGN))
 #define IDEMIP_IP6_REASS_OFF_DATAGRAMS (IDEMIP_IP6_REASS_OFF_IO + IDEMIP_IP6_REASS_CTX_BYTES)
 #define IDEMIP_IP6_REASS_OFF_FRAGS                                                                                     \
     (IDEMIP_IP6_REASS_OFF_DATAGRAMS + (IDEMIP_IP6_REASS_DATAGRAMS << IDEMIP_IP6_REASS_DATAGRAM_ENTRY_SHIFT))
@@ -143,7 +143,7 @@ typedef struct
  *   IDEMIP_IP6_REASS_IO(work)->input_args.desc = desc;
  *   IDEMIP_IP6_REASS_IO(work)->input_args.now_ms = now;
  *   IDEMIP_IP6_REASS_IO(work)->input_args.whole = buffer;
- *   IDEMIP_IP6_REASS_IO(work)->input_args.whole_cap = sizeof buffer;
+ *   IDEMIP_IP6_REASS_IO(work)->input_args.whole_cap = EMBED_SIZEOF(buffer);
  *   Ip6Reass.input(work);
  *
  * @c work is IDEMIP_IP6_REASS_BORROW bytes the CALLER took, at an address it knows. It is
@@ -170,21 +170,21 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const input)(uint8_t *work);
-    void (*const reclaim)(uint8_t *work);
-    void (*const tick)(uint8_t *work);
-    void (*const wait)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const input)(embed_u8 *work);
+    void (*const reclaim)(embed_u8 *work);
+    void (*const tick)(embed_u8 *work);
+    void (*const wait)(embed_u8 *work);
 } Ip6ReassNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
 // entry reads is an operand in the block at offset zero, or a region of the borrow
 // at a fixed offset.
-void idemip_ip6_reass_clear(uint8_t *work);
-void idemip_ip6_reass_input(uint8_t *work);
-void idemip_ip6_reass_reclaim(uint8_t *work);
-void idemip_ip6_reass_tick(uint8_t *work);
-void idemip_ip6_reass_wait(uint8_t *work);
+void idemip_ip6_reass_clear(embed_u8 *work);
+void idemip_ip6_reass_input(embed_u8 *work);
+void idemip_ip6_reass_reclaim(embed_u8 *work);
+void idemip_ip6_reass_tick(embed_u8 *work);
+void idemip_ip6_reass_wait(embed_u8 *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.

@@ -34,7 +34,7 @@ EMBED_BEGIN_DECLS
     (24u + (2u * IDEMIP_CHACHA20_KEY_LEN) + IDEMIP_CHACHA20_NONCE64_LEN + IDEMIP_CHACHA20_WORK_BYTES)
 
 /** @brief The generator of the platform: write @p len random octets at @p out, or return EMBED_FALSE. */
-typedef embed_bool (*Chacha20RngSeed)(uint8_t *out, size_t len);
+typedef embed_bool (*Chacha20RngSeed)(embed_u8 *out, embed_word len);
 
 /**
  * @brief Dispatch table. The assert below holds its layout.
@@ -46,17 +46,17 @@ typedef embed_bool (*Chacha20RngSeed)(uint8_t *out, size_t len);
  */
 typedef struct
 {
-    void (*begin)(uint8_t *work, Chacha20RngSeed seed);
-    embed_bool (*fill)(uint8_t *work, uint8_t *out, size_t len);
-    embed_bool (*reseed)(uint8_t *work);
+    void (*begin)(embed_u8 *work, Chacha20RngSeed seed);
+    embed_bool (*fill)(embed_u8 *work, embed_u8 *out, embed_word len);
+    embed_bool (*reseed)(embed_u8 *work);
 } Chacha20RngNs;
 EMBED_TABLE_LAYOUT(Chacha20RngNs, begin, fill, reseed);
 
 /** @name The entries the table points at.
  *  @{ */
-void idemip_chacha20_rng_begin(uint8_t *work, Chacha20RngSeed seed);
-embed_bool idemip_chacha20_rng_fill(uint8_t *work, uint8_t *out, size_t len);
-embed_bool idemip_chacha20_rng_reseed(uint8_t *work);
+void idemip_chacha20_rng_begin(embed_u8 *work, Chacha20RngSeed seed);
+embed_bool idemip_chacha20_rng_fill(embed_u8 *work, embed_u8 *out, embed_word len);
+embed_bool idemip_chacha20_rng_reseed(embed_u8 *work);
 /** @} */
 
 EMBED_TABLE_STORAGE Chacha20RngNs chacha20_rng EMBED_UNUSED = {

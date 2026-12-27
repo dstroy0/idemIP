@@ -21,21 +21,21 @@
 #include "src/raw/raw_pcb.h"
 #include <unity.h>
 
-static uint8_t *g_dispatch;
-static uint8_t *g_tick;
-static uint8_t *g_vlan;
-static uint8_t *g_raw;
+static embed_u8 *g_dispatch;
+static embed_u8 *g_tick;
+static embed_u8 *g_vlan;
+static embed_u8 *g_raw;
 #if IDEMIP_ENABLE_IPV4
-static uint8_t *g_icmp4;
+static embed_u8 *g_icmp4;
 #endif
 #if IDEMIP_ENABLE_IPV6
-static uint8_t *g_icmp6;
-static uint8_t *g_ip6_addr;
+static embed_u8 *g_icmp6;
+static embed_u8 *g_ip6_addr;
 #endif
-static uint8_t g_out[2][IDEMIP_ETH_FRAME_MAX];
+static embed_u8 g_out[2][IDEMIP_ETH_FRAME_MAX];
 // RFC 3692 has this protocol for experiments. A socket of this node takes it.
 #define OURS 253u
-static uint32_t g_now;
+static embed_u32 g_now;
 // The result of the last frame. A later phase of the tick calls dispatch again.
 static DispatchIo g_last;
 
@@ -51,7 +51,7 @@ static void bind_receive_path(embed_bool router)
     Dispatch.clear(g_dispatch);
     seen()->bind_args = (DispatchBindArgs){
         .stats = r.stats, .netif = r.netif, .loopif = r.loopif, .vlan = g_vlan, .raw_pcb = g_raw, .output = r.output};
-    seen()->bind_args.forward = router ? r.forward : NULL;
+    seen()->bind_args.forward = router ? r.forward : EMBED_NULL;
 #if IDEMIP_ENABLE_IPV4
     seen()->bind_args.arp = r.arp;
     seen()->bind_args.ip4_addr = r.ip4_addr;
@@ -64,7 +64,7 @@ static void bind_receive_path(embed_bool router)
 #endif
     Dispatch.bind(g_dispatch);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, seen()->status);
-    for (uint8_t i = 0u; i < 2u; i++)
+    for (embed_u8 i = 0u; i < 2u; i++)
     {
         seen()->if_args = (DispatchIfArgs){.dma = r.dma[i], .index = i};
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
@@ -75,7 +75,7 @@ static void bind_receive_path(embed_bool router)
     }
 }
 
-static void bind_tick(uint8_t *dispatch)
+static void bind_tick(embed_u8 *dispatch)
 {
     Tick.clear(g_tick);
     TickIo *const ti = IDEMIP_TICK_IO(g_tick);
@@ -86,7 +86,7 @@ static void bind_tick(uint8_t *dispatch)
 #endif
     Tick.bind(g_tick);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ti->status);
-    for (uint8_t i = 0u; i < 2u; i++)
+    for (embed_u8 i = 0u; i < 2u; i++)
     {
         ti->if_args = (TickIfArgs){.dma = r.dma[i], .out = g_out[i], .out_cap = IDEMIP_ETH_FRAME_MAX, .index = i};
 #if IDEMIP_ENABLE_IPV6
@@ -152,10 +152,10 @@ static void run_tick(void)
 }
 
 // The datagram of r_in, @p len octets of it, comes to the router by one interface.
-static void arrive(uint8_t port, const uint8_t *datagram, size_t len)
+static void arrive(embed_u8 port, const embed_u8 *datagram, embed_word len)
 {
-    const uint16_t type = ((datagram[0] >> 4) == 4u) ? IDEMIP_ETHERTYPE_IPV4 : IDEMIP_ETHERTYPE_IPV6;
-    uint8_t *const frame = r_rx_base(port);
+    const embed_u16 type = ((datagram[0] >> 4) == 4u) ? IDEMIP_ETHERTYPE_IPV4 : IDEMIP_ETHERTYPE_IPV6;
+    embed_u8 *const frame = r_rx_base(port);
     idemip_eth_build(frame, r_mac[port], r_host_mac[port], type);
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = frame + IDEMIP_ETH_HDR_LEN, .src = datagram, .bytes = len);
     r_rx_len[port] = IDEMIP_ETH_HDR_LEN + len;
@@ -178,11 +178,11 @@ static void went_no_further(IdemIpDispatchDrop why)
 
 #if IDEMIP_ENABLE_IPV4
 // The ICMP message of a logged frame, which this router sent from one of its addresses to the first host.
-static const uint8_t *message4(unsigned index, uint8_t type, uint8_t code)
+static const embed_u8 *message4(unsigned index, embed_u8 type, embed_u8 code)
 {
-    const uint8_t *const ip = r_sent(index, 0u, r_host_mac[0]);
-    const size_t hdr_len = idemip_ip4_hdr_len(ip);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, idemip_ip4_verify(ip, r_log_len[index] - IDEMIP_ETH_HDR_LEN));
+    const embed_u8 *const ip = r_sent(index, 0u, r_host_mac[0]);
+    const embed_word hdr_len = idemip_ip4_hdr_len(ip);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, idemip_ip4_verify(ip, (embed_word)(r_log_len[index] - IDEMIP_ETH_HDR_LEN)));
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP4_PROTO_ICMP, idemip_ip4_proto(ip));
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP_DEFAULT_TTL, idemip_ip4_ttl(ip));
     TEST_ASSERT_EQUAL_HEX32(R4_OWN0, idemip_ip4_src(ip));
@@ -202,13 +202,13 @@ static const uint8_t *message4(unsigned index, uint8_t type, uint8_t code)
 void test_a_router_answers_a_truncated_datagram(void)
 {
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_ICMP_ERRORS
-    uint8_t *const ip = r_datagram4(R4_HOST0, R4_FAR, 0u, 100u);
+    embed_u8 *const ip = r_datagram4(R4_HOST0, R4_FAR, 0u, 100u);
     arrive(0u, ip, 80u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_IP_HEADER, g_last.drop);
-    const uint8_t *const msg = message4(0u, IDEMIP_ICMP_PARAMETER_PROBLEM, IDEMIP_ICMP_PP_POINTER);
+    const embed_u8 *const msg = message4(0u, IDEMIP_ICMP_PARAMETER_PROBLEM, IDEMIP_ICMP_PP_POINTER);
     TEST_ASSERT_EQUAL_HEX32(
-        (uint32_t)IDEMIP_IP4_OFF_TOTAL_LEN << IDEMIP_ICMP_POINTER_SHIFT,
-        (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + 4, .width = MMGR_ENDIAN_32));
+        (embed_u32)IDEMIP_IP4_OFF_TOTAL_LEN << IDEMIP_ICMP_POINTER_SHIFT,
+        (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + 4, .width = MMGR_ENDIAN_32));
     TEST_ASSERT_EQUAL_MEMORY(ip, msg + 8, 80u);
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_IPV4_HDR_LEN + 8u + 80u, idemip_ip4_total_len(r_sent(0u, 0u, r_host_mac[0])));
     TEST_ASSERT_EQUAL_UINT32(1u, r_count(IDEMIP_STAT_IP4_IN_TRUNCATED_PKTS));
@@ -239,9 +239,9 @@ void test_a_router_answers_a_truncated_datagram(void)
 void test_an_error_goes_back_by_the_source_route(void)
 {
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_ICMP_ERRORS && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
-    static const uint32_t source = 0xCB007209u;
-    uint8_t *const ip = r_datagram4(source, R4_FAR, 12u, 900u);
-    uint8_t *const option = ip + IDEMIP_IPV4_HDR_LEN;
+    static const embed_u32 source = 0xCB007209u;
+    embed_u8 *const ip = r_datagram4(source, R4_FAR, 12u, 900u);
+    embed_u8 *const option = ip + IDEMIP_IPV4_HDR_LEN;
     option[0] = IDEMIP_IP4_OPT_LSRR;
     option[1] = 11u;
     option[2] = 8u;
@@ -251,16 +251,16 @@ void test_an_error_goes_back_by_the_source_route(void)
     idemip_ip4_recksum(ip);
     arrive(0u, ip, 932u);
     went_no_further(IDEMIP_DISPATCH_DROP_FORWARD);
-    const uint8_t *const msg = message4(0u, IDEMIP_ICMP_TIME_EXCEEDED, 0u);
-    const uint8_t *const out = r_sent(0u, 0u, r_host_mac[0]);
+    const embed_u8 *const msg = message4(0u, IDEMIP_ICMP_TIME_EXCEEDED, 0u);
+    const embed_u8 *const out = r_sent(0u, 0u, r_host_mac[0]);
     TEST_ASSERT_EQUAL_UINT8(28u, idemip_ip4_hdr_len(out));
     // A No Operation octet is in front of the option, and the addresses are then on a boundary of 32 bits.
     // Explicit cast narrows the read to its width.
-    static const uint8_t back[4] = {IDEMIP_IP4_OPT_NOP, IDEMIP_IP4_OPT_LSRR, 7u, 4u};
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(back, out + IDEMIP_IPV4_HDR_LEN, sizeof back);
+    static const embed_u8 back[4] = {IDEMIP_IP4_OPT_NOP, IDEMIP_IP4_OPT_LSRR, 7u, 4u};
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(back, out + IDEMIP_IPV4_HDR_LEN, EMBED_SIZEOF(back));
     TEST_ASSERT_EQUAL_HEX32(source,
-                            (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = out + IDEMIP_IPV4_HDR_LEN + 4u,
-                                                 .width = MMGR_ENDIAN_32));
+                            (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = out + IDEMIP_IPV4_HDR_LEN + 4u,
+                                                  .width = MMGR_ENDIAN_32));
     TEST_ASSERT_EQUAL_UINT16(576u, idemip_ip4_total_len(out));
     TEST_ASSERT_EQUAL_MEMORY(ip, msg + 8, 540u);
 #else
@@ -276,7 +276,7 @@ void test_an_error_goes_back_by_the_source_route(void)
 void test_an_ipv4_router_sends_the_datagram_or_the_message(void)
 {
 #if IDEMIP_ENABLE_IPV4
-    uint8_t *ip = r_datagram4(R4_HOST0, R4_FAR, 0u, 100u);
+    embed_u8 *ip = r_datagram4(R4_HOST0, R4_FAR, 0u, 100u);
     arrive(0u, ip, 120u);
     went_on();
     TEST_ASSERT_EQUAL_UINT8(63u, idemip_ip4_ttl(r_sent(0u, 1u, r_gateway_mac)));
@@ -287,7 +287,7 @@ void test_an_ipv4_router_sends_the_datagram_or_the_message(void)
     idemip_ip4_recksum(ip);
     arrive(0u, ip, 120u);
     went_no_further(IDEMIP_DISPATCH_DROP_FORWARD);
-    const uint8_t *msg = message4(1u, IDEMIP_ICMP_TIME_EXCEEDED, 0u);
+    const embed_u8 *msg = message4(1u, IDEMIP_ICMP_TIME_EXCEEDED, 0u);
     TEST_ASSERT_EQUAL_MEMORY(ip, msg + 8, 120u);
 
     r_bind_netif(1u, 600u);
@@ -297,7 +297,7 @@ void test_an_ipv4_router_sends_the_datagram_or_the_message(void)
     arrive(0u, ip, 720u);
     msg = message4(2u, IDEMIP_ICMP_DEST_UNREACHABLE, 4u);
     TEST_ASSERT_EQUAL_UINT16(
-        600u, (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + 6, .width = MMGR_ENDIAN_16));
+        600u, (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + 6, .width = MMGR_ENDIAN_16));
     TEST_ASSERT_EQUAL_UINT32(1u, r_count(IDEMIP_STAT_IP4_IN_HDR_ERRORS));
     TEST_ASSERT_EQUAL_UINT(3u, r_logged);
 #endif
@@ -308,9 +308,9 @@ void test_an_ipv4_router_sends_the_datagram_or_the_message(void)
 
 #if IDEMIP_ENABLE_IPV4
 // A datagram of the protocol that the raw binding of this node takes.
-static const uint8_t *raw_datagram4(uint32_t dst)
+static const embed_u8 *raw_datagram4(embed_u32 dst)
 {
-    uint8_t *const ip = r_datagram4(R4_HOST0, dst, 0u, 8u);
+    embed_u8 *const ip = r_datagram4(R4_HOST0, dst, 0u, 8u);
     ip[IDEMIP_IP4_OFF_PROTO] = OURS;
     idemip_ip4_recksum(ip);
     return ip;
@@ -328,8 +328,8 @@ static const uint8_t *raw_datagram4(uint32_t dst)
 void test_a_router_takes_a_directed_broadcast_with_the_option_alone(void)
 {
 #if IDEMIP_ENABLE_IPV4
-    static const uint32_t none[2] = {R4_OWN0 & R4_MASK, 0u};
-    const uint8_t *const ip = raw_datagram4(R4_OWN0 | ~R4_MASK);
+    static const embed_u32 none[2] = {R4_OWN0 & R4_MASK, 0u};
+    const embed_u8 *const ip = raw_datagram4(R4_OWN0 | ~R4_MASK);
     arrive(0u, ip, 28u);
     went_no_further(IDEMIP_DISPATCH_DROP_IP_ADDRESS);
     TEST_ASSERT_EQUAL_UINT32(1u, r_count(IDEMIP_STAT_IP4_IN_ADDR_ERRORS));
@@ -364,9 +364,9 @@ void test_an_ipv4_router_redirects_a_host(void)
     went_on();
     (void)r_sent(0u, 0u, r_gateway_mac);
 #if IDEMIP_ENABLE_ICMP_ERRORS
-    const uint8_t *const msg = message4(1u, IDEMIP_ICMP_REDIRECT, 1u);
+    const embed_u8 *const msg = message4(1u, IDEMIP_ICMP_REDIRECT, 1u);
     TEST_ASSERT_EQUAL_HEX32(
-        R4_OTHER0, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + 4, .width = MMGR_ENDIAN_32));
+        R4_OTHER0, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + 4, .width = MMGR_ENDIAN_32));
     TEST_ASSERT_EQUAL_UINT(2u, r_logged);
 #endif
 #else
@@ -385,7 +385,7 @@ void test_an_ipv4_router_redirects_a_host(void)
 void test_an_ipv4_host_that_does_not_answer_is_unreachable(void)
 {
 #if IDEMIP_ENABLE_IPV4
-    uint8_t *const ip = r_datagram4(R4_HOST0, R4_HOST1 + 1u, 0u, 8u);
+    embed_u8 *const ip = r_datagram4(R4_HOST0, R4_HOST1 + 1u, 0u, 8u);
     arrive(0u, ip, 28u);
     // RFC 1812 sec 4.3.2.3: "the router is not required to undo any modifications to the IP header that are normally
     // performed in forwarding that were performed before the error was detected".
@@ -406,7 +406,7 @@ void test_an_ipv4_host_that_does_not_answer_is_unreachable(void)
         if (idemip_eth_type(r_log[i]) == IDEMIP_ETHERTYPE_IPV4)
         {
 #if IDEMIP_ENABLE_ICMP_ERRORS
-            const uint8_t *const msg = message4(i, IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_ICMP_DU_HOST);
+            const embed_u8 *const msg = message4(i, IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_ICMP_DU_HOST);
             TEST_ASSERT_EQUAL_MEMORY(ip, msg + 8, 28u);
 #endif
             messages++;
@@ -432,7 +432,7 @@ void test_a_tick_with_no_receive_path_drops_the_datagram(void)
 {
 #if IDEMIP_ENABLE_IPV4
     arrive(0u, r_datagram4(R4_HOST0, R4_HOST1 + 1u, 0u, 8u), 28u);
-    bind_tick(NULL);
+    bind_tick(EMBED_NULL);
     for (unsigned i = 0u; i < 40u; i++)
     {
         g_now += 1000u;
@@ -459,17 +459,17 @@ void test_a_tick_with_no_receive_path_drops_the_datagram(void)
 void test_a_router_does_not_look_at_the_reserved_bits(void)
 {
 #if IDEMIP_ENABLE_IPV4
-    uint8_t *const ip = r_datagram4(R4_HOST0, R4_FAR, 0u, 100u);
+    embed_u8 *const ip = r_datagram4(R4_HOST0, R4_FAR, 0u, 100u);
     idemip_ip4_set_tos(ip, 0x01u);
     idemip_ip4_set_flags_frag(ip, 0x8000u);
     idemip_ip4_recksum(ip);
     arrive(0u, ip, 120u);
     went_on();
-    const uint8_t *const out = r_sent(0u, 1u, r_gateway_mac);
+    const embed_u8 *const out = r_sent(0u, 1u, r_gateway_mac);
     TEST_ASSERT_EQUAL_HEX8(0x01u, idemip_ip4_tos(out));
     TEST_ASSERT_EQUAL_HEX16(0x8000u,
-                            (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = out + IDEMIP_IP4_OFF_FLAGS_FRAG,
-                                                 .width = MMGR_ENDIAN_16));
+                            (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                  .src = out + IDEMIP_IP4_OFF_FLAGS_FRAG, .width = MMGR_ENDIAN_16));
 
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ip + IDEMIP_IP4_OFF_DST, .val = R4_OWN0, .width = MMGR_ENDIAN_32);
     idemip_ip4_set_proto(ip, OURS);
@@ -498,14 +498,14 @@ void test_a_router_takes_each_precedence(void)
     {
         r_logged = 0u;
         // Explicit cast narrows the three bits, which are at the top of the octet
-        const uint8_t tos = (uint8_t)(precedence << 5);
-        uint8_t *const ip = r_datagram4(R4_HOST0, R4_FAR, 0u, 40u);
+        const embed_u8 tos = (embed_u8)(precedence << 5);
+        embed_u8 *const ip = r_datagram4(R4_HOST0, R4_FAR, 0u, 40u);
         idemip_ip4_set_tos(ip, tos);
         idemip_ip4_set_ttl(ip, 2u);
         idemip_ip4_recksum(ip);
         arrive(0u, ip, 60u);
         went_on();
-        const uint8_t *const out = r_sent(0u, 1u, r_gateway_mac);
+        const embed_u8 *const out = r_sent(0u, 1u, r_gateway_mac);
         TEST_ASSERT_EQUAL_HEX8(tos, idemip_ip4_tos(out));
         TEST_ASSERT_EQUAL_UINT8(1u, idemip_ip4_ttl(out));
     }
@@ -522,12 +522,12 @@ void test_a_frame_longer_than_the_mtu_is_received(void)
 {
 #if IDEMIP_ENABLE_IPV4
     r_bind_netif(0u, 600u);
-    uint8_t *const ip = r_datagram4(R4_HOST0, R4_OWN0, 0u, 1000u);
+    embed_u8 *const ip = r_datagram4(R4_HOST0, R4_OWN0, 0u, 1000u);
     idemip_ip4_set_proto(ip, OURS);
     idemip_ip4_recksum(ip);
     arrive(0u, ip, 1020u);
     TEST_ASSERT_BITS_HIGH(IDEMIP_DISPATCH_ACT_DELIVER, g_last.act);
-    TEST_ASSERT_EQUAL_size_t(1000u, g_last.payload_len);
+    TEST_ASSERT_EQUAL_UINT(1000u, g_last.payload_len);
 #else
     TEST_IGNORE_MESSAGE("IPv4 is off");
 #endif
@@ -543,7 +543,7 @@ void test_a_frame_longer_than_the_mtu_is_received(void)
 void test_a_host_does_not_forward(void)
 {
 #if IDEMIP_ENABLE_IPV4
-    const uint8_t *const ip = r_datagram4(R4_HOST0, R4_FAR, 0u, 100u);
+    const embed_u8 *const ip = r_datagram4(R4_HOST0, R4_FAR, 0u, 100u);
     bind_receive_path(EMBED_FALSE);
     arrive(0u, ip, 120u);
     went_no_further(IDEMIP_DISPATCH_DROP_IP_ADDRESS);
@@ -561,10 +561,10 @@ void test_a_host_does_not_forward(void)
 
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
 // A datagram to the router with a loose source route of two steps.
-static uint8_t *routed(uint32_t first, uint32_t second, size_t len)
+static embed_u8 *routed(embed_u32 first, embed_u32 second, embed_word len)
 {
-    uint8_t *const ip = r_datagram4(R4_HOST0, R4_OWN0, 12u, len);
-    uint8_t *const option = ip + IDEMIP_IPV4_HDR_LEN;
+    embed_u8 *const ip = r_datagram4(R4_HOST0, R4_OWN0, 12u, len);
+    embed_u8 *const option = ip + IDEMIP_IPV4_HDR_LEN;
     idemip_ip4_set_proto(ip, OURS);
     option[0] = IDEMIP_IP4_OPT_LSRR;
     option[1] = 11u;
@@ -589,7 +589,7 @@ void test_a_source_route_takes_each_step_of_this_router(void)
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
     arrive(0u, routed(R4_HOST1, R4_FAR, 8u), 40u);
     went_on();
-    const uint8_t *out = r_sent(0u, 1u, r_host_mac[1]);
+    const embed_u8 *out = r_sent(0u, 1u, r_host_mac[1]);
     TEST_ASSERT_EQUAL_HEX32(R4_HOST1, idemip_ip4_dst(out));
     TEST_ASSERT_EQUAL_UINT8(8u, out[IDEMIP_IPV4_HDR_LEN + 2u]);
 
@@ -600,11 +600,11 @@ void test_a_source_route_takes_each_step_of_this_router(void)
     TEST_ASSERT_EQUAL_HEX32(R4_HOST1, idemip_ip4_dst(out));
     TEST_ASSERT_EQUAL_UINT8(12u, out[IDEMIP_IPV4_HDR_LEN + 2u]);
     TEST_ASSERT_EQUAL_HEX32(R4_OWN1,
-                            (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = out + IDEMIP_IPV4_HDR_LEN + 3u,
-                                                 .width = MMGR_ENDIAN_32));
+                            (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = out + IDEMIP_IPV4_HDR_LEN + 3u,
+                                                  .width = MMGR_ENDIAN_32));
     TEST_ASSERT_EQUAL_HEX32(R4_OWN1,
-                            (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = out + IDEMIP_IPV4_HDR_LEN + 7u,
-                                                 .width = MMGR_ENDIAN_32));
+                            (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = out + IDEMIP_IPV4_HDR_LEN + 7u,
+                                                  .width = MMGR_ENDIAN_32));
 #else
     TEST_IGNORE_MESSAGE("the build has no option of a router");
 #endif
@@ -628,7 +628,7 @@ void test_a_source_route_that_ends_at_this_router(void)
     TEST_ASSERT_EQUAL_HEX32(0u, g_last.act & IDEMIP_DISPATCH_ACT_FORWARD);
     TEST_ASSERT_EQUAL_UINT32(1u, r_count(IDEMIP_STAT_IP4_IN_DELIVERS));
     TEST_ASSERT_EQUAL_UINT32(0u, r_count(IDEMIP_STAT_IP4_IN_FORW_DATAGRAMS));
-    const uint8_t *const ip = g_last.frame + g_last.ip_off;
+    const embed_u8 *const ip = g_last.frame + g_last.ip_off;
     TEST_ASSERT_EQUAL_HEX32(R4_OWN1, idemip_ip4_dst(ip));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, idemip_ip4_verify(ip, 40u));
     TEST_ASSERT_EQUAL_UINT8(7u, ip[32u + 1u]);
@@ -644,21 +644,21 @@ void test_a_source_route_that_ends_at_this_router(void)
 void test_a_source_route_in_fragments_that_ends_at_this_router(void)
 {
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
-    uint8_t *reass = NULL;
+    embed_u8 *reass = EMBED_NULL;
     idemip_test_borrow(&reass, IDEMIP_IP4_REASS_BORROW, idemip_owner_ip4_reass);
     Ip4Reass.clear(reass);
     seen()->bind_args.ip4_reass = reass;
     Dispatch.bind(g_dispatch);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, seen()->status);
-    for (uint8_t i = 0u; i < 2u; i++)
+    for (embed_u8 i = 0u; i < 2u; i++)
     {
         seen()->if_args = (DispatchIfArgs){.index = i, .source_routing = EMBED_TRUE};
         Dispatch.if_bind(g_dispatch);
     }
-    static uint8_t frame[2][IDEMIP_ETH_FRAME_MAX];
+    static embed_u8 frame[2][IDEMIP_ETH_FRAME_MAX];
     for (unsigned part = 0u; part < 2u; part++)
     {
-        uint8_t *const ip = routed(R4_OWN0, R4_OWN1, 8u);
+        embed_u8 *const ip = routed(R4_OWN0, R4_OWN1, 8u);
         idemip_ip4_set_flags_frag(ip, (part == 0u) ? IDEMIP_IP4_FLAG_MF : 1u);
         idemip_ip4_recksum(ip);
         idemip_eth_build(frame[part], r_mac[0], r_host_mac[0], IDEMIP_ETHERTYPE_IPV4);
@@ -668,12 +668,12 @@ void test_a_source_route_in_fragments_that_ends_at_this_router(void)
                                                  .out = g_out[0],
                                                  .out_cap = IDEMIP_ETH_FRAME_MAX,
                                                  .now_ms = g_now,
-                                                 .desc = (uint16_t)part,
+                                                 .desc = (embed_u16)part,
                                                  .netif = 0u};
         Dispatch.input(g_dispatch);
     }
     TEST_ASSERT_TRUE((seen()->act & IDEMIP_DISPATCH_ACT_REASSEMBLED) != 0u);
-    const uint8_t *const ip = seen()->frame + seen()->ip_off;
+    const embed_u8 *const ip = seen()->frame + seen()->ip_off;
     TEST_ASSERT_EQUAL_UINT16(48u, idemip_ip4_total_len(ip));
     TEST_ASSERT_EQUAL_HEX32(R4_OWN1, idemip_ip4_dst(ip));
     TEST_ASSERT_EQUAL_UINT32(1u, r_count(IDEMIP_STAT_IP4_IN_DELIVERS));
@@ -689,26 +689,26 @@ void test_a_source_route_in_fragments_that_ends_at_this_router(void)
 void test_a_fragment_of_another_host_goes_on_alone(void)
 {
 #if IDEMIP_ENABLE_IPV4
-    uint8_t *reass = NULL;
+    embed_u8 *reass = EMBED_NULL;
     idemip_test_borrow(&reass, IDEMIP_IP4_REASS_BORROW, idemip_owner_ip4_reass);
     Ip4Reass.clear(reass);
     seen()->bind_args.ip4_reass = reass;
     Dispatch.bind(g_dispatch);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, seen()->status);
-    static const uint16_t place[3] = {IDEMIP_IP4_FLAG_MF, IDEMIP_IP4_FLAG_MF | 5u, 90u};
+    static const embed_u16 place[3] = {IDEMIP_IP4_FLAG_MF, IDEMIP_IP4_FLAG_MF | 5u, 90u};
     for (unsigned part = 0u; part < 3u; part++)
     {
         // Explicit cast narrows the read to its width.
         r_logged = 0u;
-        uint8_t *const ip = r_datagram4(R4_HOST0, R4_FAR, 0u, 40u);
+        embed_u8 *const ip = r_datagram4(R4_HOST0, R4_FAR, 0u, 40u);
         idemip_ip4_set_flags_frag(ip, place[part]);
         idemip_ip4_recksum(ip);
         arrive(0u, ip, 60u);
         went_on();
         TEST_ASSERT_EQUAL_HEX16(place[part],
-                                (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
-                                                     .src = r_sent(0u, 1u, r_gateway_mac) + IDEMIP_IP4_OFF_FLAGS_FRAG,
-                                                     .width = MMGR_ENDIAN_16));
+                                (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                      .src = r_sent(0u, 1u, r_gateway_mac) + IDEMIP_IP4_OFF_FLAGS_FRAG,
+                                                      .width = MMGR_ENDIAN_16));
     }
     TEST_ASSERT_EQUAL_UINT32(0u, r_count(IDEMIP_STAT_IP4_REASM_REQDS));
 #else
@@ -724,7 +724,7 @@ void test_a_fragment_of_another_host_goes_on_alone(void)
 void test_an_echo_request_as_long_as_the_mtu_comes_in_fragments(void)
 {
 #if IDEMIP_ENABLE_IPV4
-    uint8_t *reass = NULL;
+    embed_u8 *reass = EMBED_NULL;
     idemip_test_borrow(&reass, IDEMIP_IP4_REASS_BORROW, idemip_owner_ip4_reass);
     Ip4Reass.clear(reass);
     seen()->bind_args.ip4_reass = reass;
@@ -737,24 +737,24 @@ void test_an_echo_request_as_long_as_the_mtu_comes_in_fragments(void)
         MESSAGE = IDEMIP_ETH_MAX_PAYLOAD - IDEMIP_IPV4_HDR_LEN,
         FIRST = 1024
     };
-    static uint8_t frame[2][IDEMIP_ETH_FRAME_MAX];
-    static uint8_t message[MESSAGE];
+    static embed_u8 frame[2][IDEMIP_ETH_FRAME_MAX];
+    static embed_u8 message[MESSAGE];
     for (unsigned i = 0u; i < MESSAGE; i++)
     {
         // Explicit cast narrows a count to the pattern of an octet
-        message[i] = (uint8_t)(i * 7u);
+        message[i] = (embed_u8)(i * 7u);
     }
-    idemip_icmp_build_echo(message, (uint8_t)IDEMIP_ICMP_ECHO, 1u, 2u, MESSAGE);
+    idemip_icmp_build_echo(message, (embed_u8)IDEMIP_ICMP_ECHO, 1u, 2u, MESSAGE);
     r_logged = 0u;
     for (unsigned part = 0u; part < 2u; part++)
     {
-        const size_t len = (part == 0u) ? FIRST : MESSAGE - FIRST;
-        uint8_t *const ip = r_datagram4(R4_HOST0, R4_OWN0, 0u, len);
+        const embed_word len = (part == 0u) ? FIRST : MESSAGE - FIRST;
+        embed_u8 *const ip = r_datagram4(R4_HOST0, R4_OWN0, 0u, len);
         idemip_ip4_set_proto(ip, IDEMIP_IP4_PROTO_ICMP);
         idemip_ip4_set_flags_frag(ip, (part == 0u) ? IDEMIP_IP4_FLAG_MF : FIRST >> 3);
         idemip_ip4_recksum(ip);
         idemip_eth_build(frame[part], r_mac[0], r_host_mac[0], IDEMIP_ETHERTYPE_IPV4);
-        uint8_t *const at = frame[part] + IDEMIP_ETH_HDR_LEN;
+        embed_u8 *const at = frame[part] + IDEMIP_ETH_HDR_LEN;
         EMBED_CALL(memor.cpy, MemoriaCfg, .dst = at, .src = ip, .bytes = IDEMIP_IPV4_HDR_LEN);
         EMBED_CALL(memor.cpy, MemoriaCfg, .dst = at + IDEMIP_IPV4_HDR_LEN, .src = message + ((part == 0u) ? 0u : FIRST),
                    .bytes = len);
@@ -763,11 +763,11 @@ void test_an_echo_request_as_long_as_the_mtu_comes_in_fragments(void)
                                                  .out = g_out[0],
                                                  .out_cap = IDEMIP_ETH_FRAME_MAX,
                                                  .now_ms = g_now,
-                                                 .desc = (uint16_t)part,
+                                                 .desc = (embed_u16)part,
                                                  .netif = 0u};
         Dispatch.input(g_dispatch);
     }
-    const uint8_t *const reply = r_sent(0u, 0u, r_host_mac[0]);
+    const embed_u8 *const reply = r_sent(0u, 0u, r_host_mac[0]);
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_ETH_MAX_PAYLOAD, idemip_ip4_total_len(reply));
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_ECHO_REPLY, reply[IDEMIP_IPV4_HDR_LEN]);
     TEST_ASSERT_EQUAL_MEMORY(message + IDEMIP_ICMP_ECHO_HDR_LEN, reply + IDEMIP_IPV4_HDR_LEN + IDEMIP_ICMP_ECHO_HDR_LEN,
@@ -781,11 +781,11 @@ void test_an_echo_request_as_long_as_the_mtu_comes_in_fragments(void)
 void test_a_source_route_longer_than_the_buffer_is_dropped(void)
 {
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
-    static uint8_t frame[IDEMIP_ETH_HDR_LEN + IDEMIP_REASS_BYTES + 1u];
-    for (size_t more = 0u; more < 2u; more++)
+    static embed_u8 frame[IDEMIP_ETH_HDR_LEN + IDEMIP_REASS_BYTES + 1u];
+    for (embed_word more = 0u; more < 2u; more++)
     {
-        uint8_t *const ip = routed(R4_OWN0, R4_OWN1, 8u);
-        idemip_ip4_set_total_len(ip, (uint16_t)(IDEMIP_REASS_BYTES + more));
+        embed_u8 *const ip = routed(R4_OWN0, R4_OWN1, 8u);
+        idemip_ip4_set_total_len(ip, (embed_u16)(IDEMIP_REASS_BYTES + more));
         idemip_ip4_recksum(ip);
         idemip_eth_build(frame, r_mac[0], r_host_mac[0], IDEMIP_ETHERTYPE_IPV4);
         EMBED_CALL(memor.cpy, MemoriaCfg, .dst = frame + IDEMIP_ETH_HDR_LEN, .src = ip, .bytes = 40u);
@@ -795,7 +795,7 @@ void test_a_source_route_longer_than_the_buffer_is_dropped(void)
                                                  .desc = IDEMIP_DISPATCH_DESC_NONE};
         Dispatch.input(g_dispatch);
         TEST_ASSERT_EQUAL((more != 0u), seen()->drop == IDEMIP_DISPATCH_DROP_SOURCE_ROUTE);
-        TEST_ASSERT_EQUAL_UINT32((uint32_t)more, r_count(IDEMIP_STAT_IP4_IN_DISCARDS));
+        TEST_ASSERT_EQUAL_UINT32((embed_u32)more, r_count(IDEMIP_STAT_IP4_IN_DISCARDS));
     }
     TEST_ASSERT_EQUAL_UINT32(1u, r_count(IDEMIP_STAT_IP4_IN_DELIVERS));
 #else
@@ -814,7 +814,7 @@ void test_a_source_route_longer_than_the_buffer_is_dropped(void)
 #define SECOND_BETTER 0xC61200FDu
 #define SECOND_ALL 0xC61200FFu
 
-static const uint8_t g_second_mac[IDEMIP_MAC_LEN] = {0x02u, 0u, 0u, 0u, 0u, 0x29u};
+static const embed_u8 g_second_mac[IDEMIP_MAC_LEN] = {0x02u, 0u, 0u, 0u, 0u, 0x29u};
 
 static void second_address(void)
 {
@@ -825,29 +825,29 @@ static void second_address(void)
 }
 
 // An ARP REQUEST of the second host comes by the first interface.
-static void arp_asks(uint32_t about)
+static void arp_asks(embed_u32 about)
 {
-    uint8_t *const frame = r_rx_base(0u);
-    idemip_eth_build(frame, r_broadcast, g_second_mac, (uint16_t)IDEMIP_ETHERTYPE_ARP);
+    embed_u8 *const frame = r_rx_base(0u);
+    idemip_eth_build(frame, r_broadcast, g_second_mac, (embed_u16)IDEMIP_ETHERTYPE_ARP);
     idemip_arp_build_request(frame + IDEMIP_ETH_HDR_LEN, g_second_mac, SECOND_HOST, about);
     r_rx_len[0] = IDEMIP_ETH_HDR_LEN + IDEMIP_ARP_LEN;
     run_tick();
 }
 
 // An ICMP message of @p len octets in r_in, with its checksum, from the second network.
-static const uint8_t *icmp_from(uint32_t src, uint32_t dst, size_t len)
+static const embed_u8 *icmp_from(embed_u32 src, embed_u32 dst, embed_word len)
 {
-    uint8_t *const ip = r_datagram4(src, dst, 0u, len);
+    embed_u8 *const ip = r_datagram4(src, dst, 0u, len);
     idemip_ip4_set_proto(ip, IDEMIP_IP4_PROTO_ICMP);
     idemip_ip4_recksum(ip);
     return ip;
 }
 
-static uint32_t hop_to(uint32_t dst)
+static embed_u32 hop_to(embed_u32 dst)
 {
     OutputIo *const out = IDEMIP_OUTPUT_IO(r.output);
     out->now_ms = g_now;
-    out->path4_args = (OutputPath4Args){.dst = dst, .netif = (uint8_t)IDEMIP_OUTPUT_NETIF_ANY};
+    out->path4_args = (OutputPath4Args){.dst = dst, .netif = (embed_u8)IDEMIP_OUTPUT_NETIF_ANY};
     Output.path4(r.output);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
     return out->next_hop;
@@ -878,7 +878,7 @@ void test_a_node_answers_on_each_of_its_addresses(void)
     TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, r_logged, "the node does not have the address yet");
     second_address();
     arp_asks(SECOND_OWN);
-    const uint8_t *const reply = r_sent(0u, 0u, g_second_mac);
+    const embed_u8 *const reply = r_sent(0u, 0u, g_second_mac);
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_ARP_OP_REPLY, idemip_arp_op(reply));
     TEST_ASSERT_EQUAL_HEX32(SECOND_OWN, idemip_arp_spa(reply));
     TEST_ASSERT_EQUAL_HEX32(SECOND_HOST, idemip_arp_tpa(reply));
@@ -888,26 +888,26 @@ void test_a_node_answers_on_each_of_its_addresses(void)
     TEST_ASSERT_EQUAL_UINT_MESSAGE(2u, r_logged, "the address is one of the other interface");
 
     // An Echo Request comes by each interface to each address, and the reply is from the address that it asked.
-    static const uint32_t own[3] = {SECOND_OWN, R4_OWN0, R4_OWN1};
-    static const uint8_t port[6] = {0u, 0u, 0u, 1u, 1u, 1u};
+    static const embed_u32 own[3] = {SECOND_OWN, R4_OWN0, R4_OWN1};
+    static const embed_u8 port[6] = {0u, 0u, 0u, 1u, 1u, 1u};
     for (unsigned i = 0u; i < 6u; i++)
     {
         r_logged = 0u;
         (void)icmp_from((port[i] == 0u) ? SECOND_HOST : R4_HOST1, own[i % 3u], 40u);
-        uint8_t *const ip = r_in + IDEMIP_ETH_HDR_LEN;
-        idemip_icmp_build_echo(ip + IDEMIP_IPV4_HDR_LEN, (uint8_t)IDEMIP_ICMP_ECHO, 1u, (uint16_t)i, 40u);
+        embed_u8 *const ip = r_in + IDEMIP_ETH_HDR_LEN;
+        idemip_icmp_build_echo(ip + IDEMIP_IPV4_HDR_LEN, (embed_u8)IDEMIP_ICMP_ECHO, 1u, (embed_u16)i, 40u);
         arrive(port[i], ip, 60u);
-        const uint8_t *const back = r_sent(0u, port[i], (port[i] == 0u) ? g_second_mac : r_host_mac[1]);
+        const embed_u8 *const back = r_sent(0u, port[i], (port[i] == 0u) ? g_second_mac : r_host_mac[1]);
         TEST_ASSERT_EQUAL_HEX32(own[i % 3u], idemip_ip4_src(back));
         TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_ECHO_REPLY, back[IDEMIP_IPV4_HDR_LEN]);
     }
     // A request to another host goes on to that host, and the node does not answer it.
     r_logged = 0u;
     (void)icmp_from(SECOND_HOST, R4_HOST1, 40u);
-    uint8_t *const through = r_in + IDEMIP_ETH_HDR_LEN;
-    idemip_icmp_build_echo(through + IDEMIP_IPV4_HDR_LEN, (uint8_t)IDEMIP_ICMP_ECHO, 1u, 9u, 40u);
+    embed_u8 *const through = r_in + IDEMIP_ETH_HDR_LEN;
+    idemip_icmp_build_echo(through + IDEMIP_IPV4_HDR_LEN, (embed_u8)IDEMIP_ICMP_ECHO, 1u, 9u, 40u);
     arrive(0u, through, 60u);
-    const uint8_t *const on = r_sent(0u, 1u, r_host_mac[1]);
+    const embed_u8 *const on = r_sent(0u, 1u, r_host_mac[1]);
     TEST_ASSERT_EQUAL_HEX32(R4_HOST1, idemip_ip4_dst(on));
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_ECHO, on[IDEMIP_IPV4_HDR_LEN]);
 #else
@@ -920,17 +920,17 @@ void test_a_node_answers_on_each_of_its_addresses(void)
 void test_a_request_to_a_group_has_a_reply_from_the_network_of_its_sender(void)
 {
 #if IDEMIP_IP4_ADDRESSES > 1u
-    static const uint32_t group[3] = {0xE0000001u, 0xFFFFFFFFu, SECOND_ALL};
+    static const embed_u32 group[3] = {0xE0000001u, 0xFFFFFFFFu, SECOND_ALL};
     second_address();
     r_learn4(0u, SECOND_HOST, g_second_mac);
     for (unsigned i = 0u; i < 6u; i++)
     {
         const embed_bool second = (embed_bool)(i < 3u);
         r_logged = 0u;
-        const uint32_t dst = (second || group[i % 3u] != SECOND_ALL) ? group[i % 3u] : (R4_OWN0 | 0xFFu);
+        const embed_u32 dst = (second || group[i % 3u] != SECOND_ALL) ? group[i % 3u] : (R4_OWN0 | 0xFFu);
         (void)icmp_from(second ? SECOND_HOST : R4_HOST0, dst, 40u);
-        uint8_t *const ip = r_in + IDEMIP_ETH_HDR_LEN;
-        idemip_icmp_build_echo(ip + IDEMIP_IPV4_HDR_LEN, (uint8_t)IDEMIP_ICMP_ECHO, 1u, (uint16_t)i, 40u);
+        embed_u8 *const ip = r_in + IDEMIP_ETH_HDR_LEN;
+        idemip_icmp_build_echo(ip + IDEMIP_IPV4_HDR_LEN, (embed_u8)IDEMIP_ICMP_ECHO, 1u, (embed_u16)i, 40u);
         arrive(0u, ip, 60u);
         if (!IDEMIP_ICMP_ECHO_BROADCAST)
         {
@@ -939,7 +939,7 @@ void test_a_request_to_a_group_has_a_reply_from_the_network_of_its_sender(void)
             idemip_ip4_recksum(ip);
             arrive(0u, ip, 60u);
         }
-        const uint8_t *const back = r_sent(0u, 0u, second ? g_second_mac : r_host_mac[0]);
+        const embed_u8 *const back = r_sent(0u, 0u, second ? g_second_mac : r_host_mac[0]);
         TEST_ASSERT_EQUAL_HEX32(second ? SECOND_OWN : R4_OWN0, idemip_ip4_src(back));
         TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_ECHO_REPLY, back[IDEMIP_IPV4_HDR_LEN]);
     }
@@ -952,19 +952,19 @@ void test_a_request_to_a_group_has_a_reply_from_the_network_of_its_sender(void)
 void test_a_node_sends_from_the_address_of_the_network(void)
 {
 #if IDEMIP_IP4_ADDRESSES > 1u
-    static const uint8_t payload[8] = {1u};
+    static const embed_u8 payload[8] = {1u};
     second_address();
     OutputIo *const out = IDEMIP_OUTPUT_IO(r.output);
     out->now_ms = g_now;
     out->send4_args = (OutputSend4Args){.payload = payload,
                                         .dst = SECOND_HOST,
-                                        .payload_len = sizeof payload,
+                                        .payload_len = EMBED_SIZEOF(payload),
                                         .proto = OURS,
-                                        .netif = (uint8_t)IDEMIP_OUTPUT_NETIF_ANY};
+                                        .netif = (embed_u8)IDEMIP_OUTPUT_NETIF_ANY};
     Output.send4(r.output);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
     run_tick();
-    const uint8_t *const asks = r_sent(0u, 0u, r_broadcast);
+    const embed_u8 *const asks = r_sent(0u, 0u, r_broadcast);
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_ARP_OP_REQUEST, idemip_arp_op(asks));
     TEST_ASSERT_EQUAL_HEX32(SECOND_OWN, idemip_arp_spa(asks));
     r_learn4(0u, SECOND_HOST, g_second_mac);
@@ -984,14 +984,14 @@ void test_a_node_sends_from_the_address_of_the_network(void)
 void test_each_network_of_an_interface_has_its_broadcast_address(void)
 {
 #if IDEMIP_IP4_ADDRESSES > 1u
-    const uint8_t *ip = r_datagram4(SECOND_HOST, SECOND_ALL, 0u, 100u);
+    const embed_u8 *ip = r_datagram4(SECOND_HOST, SECOND_ALL, 0u, 100u);
     arrive(0u, ip, 120u);
     TEST_ASSERT_NOT_EQUAL_UINT32_MESSAGE(0u, r_count(IDEMIP_STAT_IP4_IN_RECEIVES), "nothing came");
     TEST_ASSERT_EQUAL_HEX32_MESSAGE(IDEMIP_DISPATCH_ACT_FORWARD, g_last.act, "it goes to the default gateway");
     second_address();
     r_logged = 0u;
     arrive(0u, ip, 120u);
-    TEST_ASSERT_EQUAL_HEX32(0u, g_last.act & (uint32_t)IDEMIP_DISPATCH_ACT_FORWARD);
+    TEST_ASSERT_EQUAL_HEX32(0u, g_last.act & (embed_u32)IDEMIP_DISPATCH_ACT_FORWARD);
     TEST_ASSERT_EQUAL_UINT(0u, r_logged);
     ip = r_datagram4(SECOND_ALL, R4_OWN0, 0u, 100u);
     arrive(0u, ip, 120u);
@@ -1012,7 +1012,7 @@ void test_a_router_redirects_inside_each_network_of_an_interface(void)
     second_address();
     r_learn4(0u, SECOND_HOST, g_second_mac);
     r_learn4(0u, SECOND_GATEWAY, r_gateway_mac);
-    const uint8_t *ip = r_datagram4(SECOND_HOST, R4_HOST0, 0u, 100u);
+    const embed_u8 *ip = r_datagram4(SECOND_HOST, R4_HOST0, 0u, 100u);
     arrive(0u, ip, 120u);
     went_on();
     TEST_ASSERT_EQUAL_UINT_MESSAGE(1u, r_logged, "the next hop is on the other network");
@@ -1022,7 +1022,7 @@ void test_a_router_redirects_inside_each_network_of_an_interface(void)
     arrive(0u, ip, 120u);
     TEST_ASSERT_EQUAL_UINT(2u, r_logged);
     const embed_bool first = (embed_bool)(r_log[0][5] == g_second_mac[5]);
-    const uint8_t *const message = r_sent(first ? 0u : 1u, 0u, g_second_mac);
+    const embed_u8 *const message = r_sent(first ? 0u : 1u, 0u, g_second_mac);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_REDIRECT, message[IDEMIP_IPV4_HDR_LEN]);
     TEST_ASSERT_EQUAL_HEX32(SECOND_OWN, idemip_ip4_src(message));
     TEST_ASSERT_EQUAL_HEX32(SECOND_GATEWAY, idemip_icmp_gateway(message + IDEMIP_IPV4_HDR_LEN));
@@ -1039,18 +1039,18 @@ void test_a_host_takes_a_redirect_on_its_second_network(void)
     second_address();
     bind_receive_path(EMBED_FALSE);
     r_route4(R4_FAR, R4_MASK, SECOND_GATEWAY, 0u, 0u);
-    static const uint32_t better[2] = {0xC6120105u, SECOND_BETTER}; // the first is on no network of the interface
+    static const embed_u32 better[2] = {0xC6120105u, SECOND_BETTER}; // the first is on no network of the interface
     for (unsigned i = 0u; i < 2u; i++)
     {
         TEST_ASSERT_EQUAL_HEX32(SECOND_GATEWAY, hop_to(R4_FAR));
-        const size_t len = IDEMIP_ICMP_ERR_HDR_LEN + IDEMIP_IPV4_HDR_LEN + 8u;
+        const embed_word len = IDEMIP_ICMP_ERR_HDR_LEN + IDEMIP_IPV4_HDR_LEN + 8u;
         (void)icmp_from(SECOND_GATEWAY, SECOND_OWN, len);
-        uint8_t *const ip = r_in + IDEMIP_ETH_HDR_LEN;
-        uint8_t *const message = ip + IDEMIP_IPV4_HDR_LEN;
+        embed_u8 *const ip = r_in + IDEMIP_ETH_HDR_LEN;
+        embed_u8 *const message = ip + IDEMIP_IPV4_HDR_LEN;
         const IdemIpIp4Fields quoted = {
             .total_len = 28u, .ttl = 64u, .proto = IDEMIP_IP4_PROTO_UDP, .src = SECOND_OWN, .dst = R4_FAR};
         idemip_ip4_build(message + IDEMIP_ICMP_OFF_QUOTE, &quoted);
-        idemip_icmp_build_error(message, (uint8_t)IDEMIP_ICMP_REDIRECT, IDEMIP_ICMP_RD_HOST, better[i], len);
+        idemip_icmp_build_error(message, (embed_u8)IDEMIP_ICMP_REDIRECT, IDEMIP_ICMP_RD_HOST, better[i], len);
         arrive(0u, ip, IDEMIP_IPV4_HDR_LEN + len);
     }
     TEST_ASSERT_EQUAL_HEX32(SECOND_BETTER, hop_to(R4_FAR));
@@ -1062,9 +1062,9 @@ void test_a_host_takes_a_redirect_on_its_second_network(void)
 // --- IPv6 --------------------------------------------------------------------
 
 #if IDEMIP_ENABLE_IPV6
-static const uint8_t *message6(unsigned index, const uint8_t *src, uint8_t type, uint8_t code)
+static const embed_u8 *message6(unsigned index, const embed_u8 *src, embed_u8 type, embed_u8 code)
 {
-    const uint8_t *const ip = r_sent(index, 0u, r_host_mac[0]);
+    const embed_u8 *const ip = r_sent(index, 0u, r_host_mac[0]);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP6_NH_ICMPV6, idemip_ip6_next_hdr(ip));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(src, idemip_ip6_src(ip), IDEMIP_IP6_ADDR_LEN);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(r6_host[0], idemip_ip6_dst(ip), IDEMIP_IP6_ADDR_LEN);
@@ -1079,7 +1079,7 @@ static const uint8_t *message6(unsigned index, const uint8_t *src, uint8_t type,
 void test_an_ipv6_router_sends_the_packet_or_the_message(void)
 {
 #if IDEMIP_ENABLE_IPV6
-    uint8_t *ip = r_packet6(r6_host[0], r6_host[1], 100u);
+    embed_u8 *ip = r_packet6(r6_host[0], r6_host[1], 100u);
     arrive(0u, ip, 140u);
     went_on();
     TEST_ASSERT_EQUAL_UINT8(63u, idemip_ip6_hop_limit(r_sent(0u, 1u, r_host_mac[1])));
@@ -1088,14 +1088,14 @@ void test_an_ipv6_router_sends_the_packet_or_the_message(void)
     ip[IDEMIP_IP6_OFF_HOP_LIMIT] = 1u;
     arrive(0u, ip, 140u);
     went_no_further(IDEMIP_DISPATCH_DROP_FORWARD);
-    const uint8_t *msg = message6(1u, r6_own[0], IDEMIP_ICMP6_TIME_EXCEEDED, 0u);
+    const embed_u8 *msg = message6(1u, r6_own[0], IDEMIP_ICMP6_TIME_EXCEEDED, 0u);
     TEST_ASSERT_EQUAL_MEMORY(ip, msg + 8, 140u);
 
     r_bind_netif(1u, 1280u);
     arrive(0u, r_packet6(r6_host[0], r6_host[1], 1300u), 1340u);
     msg = message6(2u, r6_own[0], IDEMIP_ICMP6_PACKET_TOO_BIG, 0u);
     TEST_ASSERT_EQUAL_UINT32(
-        1280u, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + 4, .width = MMGR_ENDIAN_32));
+        1280u, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + 4, .width = MMGR_ENDIAN_32));
     TEST_ASSERT_EQUAL_UINT(3u, r_logged);
 #endif
 #else
@@ -1115,7 +1115,7 @@ void test_an_ipv6_router_redirects_a_host(void)
     went_on();
     (void)r_sent(0u, 0u, r_gateway_mac);
 #if IDEMIP_ENABLE_ICMP_ERRORS
-    const uint8_t *const msg = message6(1u, r6_own_ll[0], IDEMIP_ICMP6_REDIRECT, 0u);
+    const embed_u8 *const msg = message6(1u, r6_own_ll[0], IDEMIP_ICMP6_REDIRECT, 0u);
     TEST_ASSERT_EQUAL_UINT8(255u, idemip_ip6_hop_limit(msg - IDEMIP_IPV6_HDR_LEN));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(r6_other, msg + 8, IDEMIP_IP6_ADDR_LEN);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(r6_other, msg + 24, IDEMIP_IP6_ADDR_LEN);
@@ -1192,9 +1192,9 @@ void test_an_ipv6_neighbor_that_does_not_answer_is_unreachable(void)
     unsigned messages = 0u;
     for (unsigned i = 0u; i < r_logged; i++)
     {
-        if (r_log[i][IDEMIP_ETH_HDR_LEN + IDEMIP_IPV6_HDR_LEN] != (uint8_t)IDEMIP_ICMP6_NEIGHBOR_SOLICIT)
+        if (r_log[i][IDEMIP_ETH_HDR_LEN + IDEMIP_IPV6_HDR_LEN] != (embed_u8)IDEMIP_ICMP6_NEIGHBOR_SOLICIT)
         {
-            const uint8_t *const msg =
+            const embed_u8 *const msg =
                 message6(i, r6_own[0], IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_ADDR_UNREACH);
             TEST_ASSERT_EQUAL_HEX8_ARRAY(r6_host[0], idemip_ip6_src(msg + 8), IDEMIP_IP6_ADDR_LEN);
             TEST_ASSERT_EQUAL_HEX8_ARRAY(silent, idemip_ip6_dst(msg + 8), IDEMIP_IP6_ADDR_LEN);
@@ -1213,7 +1213,7 @@ void test_an_ipv6_neighbor_that_does_not_answer_is_unreachable(void)
 void test_an_ipv6_host_does_not_forward(void)
 {
 #if IDEMIP_ENABLE_IPV6
-    const uint8_t *const ip = r_packet6(r6_host[0], r6_host[1], 8u);
+    const embed_u8 *const ip = r_packet6(r6_host[0], r6_host[1], 8u);
     bind_receive_path(EMBED_FALSE);
     arrive(0u, ip, 48u);
     went_no_further(IDEMIP_DISPATCH_DROP_IP_ADDRESS);
@@ -1234,7 +1234,7 @@ void test_an_ipv6_host_does_not_forward(void)
 void test_a_packet_for_a_tentative_address_of_the_router_does_not_go_on(void)
 {
 #if IDEMIP_ENABLE_IPV6
-    static const uint8_t states[2] = {IDEMIP_NETIF_ADDR6_TENTATIVE, IDEMIP_NETIF_ADDR6_DUPLICATE};
+    static const embed_u8 states[2] = {IDEMIP_NETIF_ADDR6_TENTATIVE, IDEMIP_NETIF_ADDR6_DUPLICATE};
     NetifIo *const nf = IDEMIP_NETIF_IO(r.netif);
     for (unsigned i = 0u; i < 2u; i++)
     {
@@ -1265,11 +1265,11 @@ void test_a_packet_for_a_tentative_address_of_the_router_does_not_go_on(void)
 void test_a_malformed_extension_header_does_not_stop_a_packet(void)
 {
 #if IDEMIP_ENABLE_IPV6
-    static const uint8_t headers[] = {IDEMIP_IP6_NH_HOPOPT, IDEMIP_IP6_NH_DSTOPTS};
+    static const embed_u8 headers[] = {IDEMIP_IP6_NH_HOPOPT, IDEMIP_IP6_NH_DSTOPTS};
     for (unsigned i = 0u; i < 2u; i++)
     {
-        uint8_t *const ip = r_packet6(r6_host[0], r6_host[1], 8u);
-        uint8_t *const header = ip + IDEMIP_IPV6_HDR_LEN;
+        embed_u8 *const ip = r_packet6(r6_host[0], r6_host[1], 8u);
+        embed_u8 *const header = ip + IDEMIP_IPV6_HDR_LEN;
         ip[IDEMIP_IP6_OFF_NEXT_HDR] = headers[i];
         mmgr_buf_zero(header, 8u);
         header[0] = IDEMIP_IP6_NH_UDP;
@@ -1300,11 +1300,11 @@ void test_a_malformed_extension_header_does_not_stop_a_packet(void)
 void test_a_hop_by_hop_option_does_not_stop_a_packet(void)
 {
 #if IDEMIP_ENABLE_IPV6
-    static const uint8_t types[] = {0x3Eu, 0x7Eu, 0xBEu, 0xFEu, IDEMIP_IP6_OPT_ROUTER_ALERT};
-    for (unsigned i = 0u; i < sizeof types; i++)
+    static const embed_u8 types[] = {0x3Eu, 0x7Eu, 0xBEu, 0xFEu, IDEMIP_IP6_OPT_ROUTER_ALERT};
+    for (unsigned i = 0u; i < EMBED_SIZEOF(types); i++)
     {
-        uint8_t *const ip = r_packet6(r6_host[0], r6_host[1], 8u);
-        uint8_t *const header = ip + IDEMIP_IPV6_HDR_LEN;
+        embed_u8 *const ip = r_packet6(r6_host[0], r6_host[1], 8u);
+        embed_u8 *const header = ip + IDEMIP_IPV6_HDR_LEN;
         ip[IDEMIP_IP6_OFF_NEXT_HDR] = IDEMIP_IP6_NH_HOPOPT;
         mmgr_buf_zero(header, 8u);
         header[0] = IDEMIP_IP6_NH_UDP;
@@ -1324,6 +1324,6 @@ void test_a_hop_by_hop_option_does_not_stop_a_packet(void)
 // The entry for a datagram that no next hop took has the guard of each entry.
 void test_the_entry_with_no_borrow_does_nothing(void)
 {
-    Dispatch.undelivered(NULL);
+    Dispatch.undelivered(EMBED_NULL);
     TEST_ASSERT_EQUAL_UINT(0u, r_logged);
 }

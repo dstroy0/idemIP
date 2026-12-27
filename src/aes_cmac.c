@@ -18,18 +18,18 @@ EMBED_BEGIN_DECLS
 // The working set. No array here has automatic storage duration, so all of it is the caller's.
 typedef struct
 {
-    uint32_t cipher[IDEMIP_AES128_WORK_BYTES / 4u]; ///< the expanded key and the state of the cipher
-    uint8_t chain[IDEMIP_AES_CMAC_LEN];             ///< the chain value of SP 800-38B sec 6.2
-    uint8_t block[IDEMIP_AES_CMAC_LEN];             ///< the block in progress
-    uint32_t held;                                  ///< its octets
-    uint32_t pad;
+    embed_u32 cipher[IDEMIP_AES128_WORK_BYTES / 4u]; ///< the expanded key and the state of the cipher
+    embed_u8 chain[IDEMIP_AES_CMAC_LEN];             ///< the chain value of SP 800-38B sec 6.2
+    embed_u8 block[IDEMIP_AES_CMAC_LEN];             ///< the block in progress
+    embed_u32 held;                                  ///< its octets
+    embed_u32 pad;
 } AesCmacWork;
-EMBED_STATIC_ASSERT(sizeof(AesCmacWork) == IDEMIP_AES_CMAC_WORK_BYTES,
+EMBED_STATIC_ASSERT(EMBED_SIZEOF(AesCmacWork) == IDEMIP_AES_CMAC_WORK_BYTES,
                     "IDEMIP_AES_CMAC_WORK_BYTES must span the cipher, the two blocks and the count");
 
 #define AES_WORK(w) ((AesCmacWork *)(void *)(w))
 
-#define AES_CIPHER(set) ((uint8_t *)(void *)(set)->cipher)
+#define AES_CIPHER(set) ((embed_u8 *)(void *)(set)->cipher)
 
 // The cipher over the chain value, in place.
 static void aes_cmac_cipher(AesCmacWork *set)
@@ -46,11 +46,11 @@ static void aes_cmac_fold(AesCmacWork *set)
 
 // SP 800-38B sec 6.1 steps 2 and 3: a shift by one bit to the left, with 0x87 folded in where a bit goes out. The mask
 // is all ones or all zeros, so no branch depends on the key.
-static void aes_cmac_double(uint8_t *value)
+static void aes_cmac_double(embed_u8 *value)
 {
-    const uint64_t high = EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = value, .width = MMGR_ENDIAN_64);
-    const uint64_t low = EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = value + 8, .width = MMGR_ENDIAN_64);
-    const uint64_t mask = 0u - (high >> 63);
+    const embed_u64 high = EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = value, .width = MMGR_ENDIAN_64);
+    const embed_u64 low = EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = value + 8, .width = MMGR_ENDIAN_64);
+    const embed_u64 mask = 0u - (high >> 63);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = value, .val = (high << 1) | (low >> 63), .width = MMGR_ENDIAN_64);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = value + 8, .val = (low << 1) ^ (mask & 0x87u),
                .width = MMGR_ENDIAN_64);
@@ -58,7 +58,7 @@ static void aes_cmac_double(uint8_t *value)
 
 // SP 800-38B sec 6.2 step 5, the chain value of zeros. Sec 5.2: "The underlying block cipher shall be approved". This
 // one is AES-128.
-void idemip_aes_cmac_begin(uint8_t *work, const uint8_t *key)
+void idemip_aes_cmac_begin(embed_u8 *work, const embed_u8 *key)
 {
     AesCmacWork *const set = AES_WORK(work);
     (void)aes.key(AES_CIPHER(set), key, IDEMIP_AES128_KEY_LEN);
@@ -68,11 +68,11 @@ void idemip_aes_cmac_begin(uint8_t *work, const uint8_t *key)
 
 // SP 800-38B sec 6.2 steps 2, 3 and 6. A full block waits until another octet comes, because the last block takes a
 // subkey first.
-void idemip_aes_cmac_take(uint8_t *work, const uint8_t *msg, size_t len)
+void idemip_aes_cmac_take(embed_u8 *work, const embed_u8 *msg, embed_word len)
 {
     AesCmacWork *const set = AES_WORK(work);
-    const uint8_t *at = msg;
-    size_t left = len;
+    const embed_u8 *at = msg;
+    embed_word left = len;
     while (left != 0u)
     {
         if (set->held == IDEMIP_AES_CMAC_LEN)
@@ -81,20 +81,20 @@ void idemip_aes_cmac_take(uint8_t *work, const uint8_t *msg, size_t len)
             aes_cmac_cipher(set);
             set->held = 0u;
         }
-        const size_t room = (size_t)(IDEMIP_AES_CMAC_LEN - set->held);
-        const size_t part = (left < room) ? left : room;
+        const embed_word room = (embed_word)(IDEMIP_AES_CMAC_LEN - set->held);
+        const embed_word part = (left < room) ? left : room;
         EMBED_CALL(proxim.read, ProximusCfg, .dst = set->block + set->held, .at = at, .size = part);
         at += part;
         left -= part;
         // Explicit cast narrows the count, which is sixteen at most.
-        set->held += (uint32_t)part;
+        set->held += (embed_u32)part;
     }
 }
 
 // SP 800-38B sec 6.2 steps 1, 4, 7 and 8: a full last block takes K1. A short one takes the bit 1, zeros and K2. The
 // subkeys come from the cipher of the zero block, SP 800-38B sec 6.1 steps 1 and 4, so the last block folds into the
 // chain value and waits. A shorter tag is the first octets of the value.
-const uint8_t *idemip_aes_cmac_finish(uint8_t *work)
+const embed_u8 *idemip_aes_cmac_finish(embed_u8 *work)
 {
     AesCmacWork *const set = AES_WORK(work);
     const embed_bool full = (embed_bool)(set->held == IDEMIP_AES_CMAC_LEN);
@@ -102,10 +102,10 @@ const uint8_t *idemip_aes_cmac_finish(uint8_t *work)
     {
         set->block[set->held] = 0x80u;
         set->held++;
-        mmgr_buf_zero(set->block + set->held, (size_t)(IDEMIP_AES_CMAC_LEN - set->held));
+        mmgr_buf_zero(set->block + set->held, (embed_word)(IDEMIP_AES_CMAC_LEN - set->held));
     }
     aes_cmac_fold(set);
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = set->block, .at = set->chain, .size = (size_t)IDEMIP_AES_CMAC_LEN);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = set->block, .at = set->chain, .size = (embed_word)IDEMIP_AES_CMAC_LEN);
     mmgr_buf_zero(set->chain, IDEMIP_AES_CMAC_LEN);
     aes_cmac_cipher(set);
     aes_cmac_double(set->chain);

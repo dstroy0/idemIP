@@ -35,32 +35,32 @@
 #include <unity.h>
 
 #define CANARY 0x5Au
-#define WORK_BYTES ((size_t)IDEMIP_UDP_OUT_BORROW + 16u)
+#define WORK_BYTES ((embed_word)IDEMIP_UDP_OUT_BORROW + 16u)
 #define NOW 5000u
 #define FROM 4000u
 #define TO 4001u
 
-static uint8_t *work;
-static uint8_t *out_mem;
-static uint8_t *stats_mem;
-static uint8_t *netif_mem;
-static uint8_t *loopif_mem;
-static uint8_t *phy_mem;
-static uint8_t *udp_mem;
-static uint8_t *lite_mem;
-static uint8_t *dispatch_mem;
+static embed_u8 *work;
+static embed_u8 *out_mem;
+static embed_u8 *stats_mem;
+static embed_u8 *netif_mem;
+static embed_u8 *loopif_mem;
+static embed_u8 *phy_mem;
+static embed_u8 *udp_mem;
+static embed_u8 *lite_mem;
+static embed_u8 *dispatch_mem;
 #if IDEMIP_ENABLE_UDP_OPTIONS
-static uint8_t *reass_mem;
+static embed_u8 *reass_mem;
 #endif
 
-static const uint8_t g_mac[IDEMIP_MAC_LEN] = {0x02, 0, 0, 0, 0, 0x01};
-static const uint8_t g_key[64] = {1u, 2u, 3u};
-static const uint8_t g_own[2][IDEMIP_UDP_PCB_ADDR_BYTES] = {{192u, 0u, 2u, 1u},
-                                                            {0x20u, 0x01u, 0x0Du, 0xB8u, [15] = 0x01u}};
-static uint8_t g_version;
-static uint8_t g_buf[4096];
-static uint16_t g_from;
-static uint16_t g_to;
+static const embed_u8 g_mac[IDEMIP_MAC_LEN] = {0x02, 0, 0, 0, 0, 0x01};
+static const embed_u8 g_key[64] = {1u, 2u, 3u};
+static const embed_u8 g_own[2][IDEMIP_UDP_PCB_ADDR_BYTES] = {{192u, 0u, 2u, 1u},
+                                                             {0x20u, 0x01u, 0x0Du, 0xB8u, [15] = 0x01u}};
+static embed_u8 g_version;
+static embed_u8 g_buf[4096];
+static embed_u16 g_from;
+static embed_u16 g_to;
 
 static UdpOutIo *io(void)
 {
@@ -72,31 +72,31 @@ static const DispatchIo *in(void)
     return IDEMIP_DISPATCH_IO(dispatch_mem);
 }
 
-static const uint8_t *own(void)
+static const embed_u8 *own(void)
 {
     return g_own[(g_version == 6u) ? 1u : 0u];
 }
 
-static size_t ip_header(void)
+static embed_word ip_header(void)
 {
-    return (g_version == 6u) ? (size_t)IDEMIP_IPV6_HDR_LEN : (size_t)IDEMIP_IPV4_HDR_LEN;
+    return (g_version == 6u) ? (embed_word)IDEMIP_IPV6_HDR_LEN : (embed_word)IDEMIP_IPV4_HDR_LEN;
 }
 
-static uint32_t ctr(IdemIpStatsCounter id)
+static embed_u32 ctr(IdemIpStatsCounter id)
 {
     IDEMIP_STATS_IO(stats_mem)->ctr_args.id = id;
     Stats.read(stats_mem);
     return IDEMIP_STATS_IO(stats_mem)->value;
 }
 
-static uint16_t opened(uint16_t port, embed_bool lite)
+static embed_u16 opened(embed_u16 port, embed_bool lite)
 {
-    static const uint8_t any[IDEMIP_UDP_PCB_ADDR_BYTES] = {0u};
+    static const embed_u8 any[IDEMIP_UDP_PCB_ADDR_BYTES] = {0u};
     UdpPcbIo *const up = IDEMIP_UDP_PCB_IO(udp_mem);
     up->open_args = (UdpPcbOpenArgs){.ip_version = g_version, .lite = lite};
     UdpPcb.open(udp_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, up->status);
-    const uint16_t pcb = up->index;
+    const embed_u16 pcb = up->index;
     if (port != 0u)
     {
         up->bind_args = (UdpPcbAddrArgs){.ip = any, .index = pcb, .port = port};
@@ -111,13 +111,13 @@ static void netif_up(void)
     NetifIo *const ni = IDEMIP_NETIF_IO(netif_mem);
     ni->bind_args = (NetifBindArgs){.phy = phy_mem, .hwaddr = g_mac, .mtu = 1500u};
     Netif.bind(netif_mem);
-    ni->if_args = (NetifIfArgs){.set = (uint16_t)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP)};
+    ni->if_args = (NetifIfArgs){.set = (embed_u16)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP)};
     Netif.set_flags(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ni->status);
 #if IDEMIP_ENABLE_IPV4
     // Explicit cast narrows the read to its width.
     ni->addr4_args = (NetifAddr4Args){
-        .addr = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_own[0], .width = MMGR_ENDIAN_32),
+        .addr = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_own[0], .width = MMGR_ENDIAN_32),
         .mask = 0xFFFFFF00u};
     Netif.set_addr4(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ni->status);
@@ -134,7 +134,7 @@ static void netif_up(void)
 
 static void send_path_up(void)
 {
-    static uint8_t *vlan_mem;
+    static embed_u8 *vlan_mem;
     LoopifIo *const loop = IDEMIP_LOOPIF_IO(loopif_mem);
     OutputIo *const out = IDEMIP_OUTPUT_IO(out_mem);
     idemip_test_borrow(&vlan_mem, IDEMIP_VLAN_BORROW, idemip_owner_vlan);
@@ -151,8 +151,8 @@ static void send_path_up(void)
                                        .udp_pcb = udp_mem,
                                        .udplite = lite_mem};
 #if IDEMIP_ENABLE_IPV4
-    static uint8_t *arp_mem;
-    static uint8_t *addr4_mem;
+    static embed_u8 *arp_mem;
+    static embed_u8 *addr4_mem;
     idemip_test_borrow(&arp_mem, IDEMIP_ARP_BORROW, idemip_owner_arp);
     idemip_test_borrow(&addr4_mem, IDEMIP_IP4_ADDR_BORROW, idemip_owner_ip4_addr);
     ArpTable.clear(arp_mem);
@@ -163,7 +163,7 @@ static void send_path_up(void)
     di->bind_args.arp = arp_mem;
     di->bind_args.ip4_addr = addr4_mem;
 #if IDEMIP_ENABLE_IP4_IDENT
-    static uint8_t *ident4_mem;
+    static embed_u8 *ident4_mem;
     idemip_test_borrow(&ident4_mem, IDEMIP_IP4_IDENT_BORROW, idemip_owner_ip4_ident);
     IDEMIP_IP4_IDENT_IO(ident4_mem)->key = g_key;
     IDEMIP_IP4_IDENT_IO(ident4_mem)->now_ms = NOW;
@@ -172,10 +172,10 @@ static void send_path_up(void)
 #endif
 #endif
 #if IDEMIP_ENABLE_IPV6
-    static const uint8_t loop6[IDEMIP_IP6_ADDR_LEN] = {[15] = 1u};
-    static uint8_t *select_mem;
-    static uint8_t *flow_mem;
-    static uint8_t *addr6_mem;
+    static const embed_u8 loop6[IDEMIP_IP6_ADDR_LEN] = {[15] = 1u};
+    static embed_u8 *select_mem;
+    static embed_u8 *flow_mem;
+    static embed_u8 *addr6_mem;
     idemip_test_borrow(&select_mem, IDEMIP_IP6_SELECT_BORROW, idemip_owner_ip6_select);
     idemip_test_borrow(&flow_mem, IDEMIP_FLOW6_BORROW, idemip_owner_flow6);
     idemip_test_borrow(&addr6_mem, IDEMIP_IP6_ADDR_BORROW, idemip_owner_ip6_addr);
@@ -189,7 +189,7 @@ static void send_path_up(void)
     out->bind_args.flow6 = flow_mem;
     di->bind_args.ip6_addr = addr6_mem;
 #if IDEMIP_ENABLE_IP6_IDENT
-    static uint8_t *ident6_mem;
+    static embed_u8 *ident6_mem;
     idemip_test_borrow(&ident6_mem, IDEMIP_IP6_IDENT_BORROW, idemip_owner_ip6_ident);
     Ip6Ident.clear(ident6_mem);
     IDEMIP_IP6_IDENT_IO(ident6_mem)->key = g_key;
@@ -207,7 +207,7 @@ static void send_path_up(void)
 }
 
 // The host with its two bindings, over one version of IP.
-static void host_up(uint8_t version)
+static void host_up(embed_u8 version)
 {
     g_version = version;
     idemip_test_borrow(&work, WORK_BYTES, idemip_owner_udp_out);
@@ -248,7 +248,7 @@ static void host_up(uint8_t version)
 
 static void check_canary(void)
 {
-    for (size_t i = IDEMIP_UDP_OUT_BORROW; i < WORK_BYTES; i++)
+    for (embed_word i = IDEMIP_UDP_OUT_BORROW; i < WORK_BYTES; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, work[i], "a write landed past IDEMIP_UDP_OUT_BORROW");
     }
@@ -277,18 +277,19 @@ void tearDown(void)
 }
 
 // The user data, which is different for each length.
-static void fill(uint16_t len)
+static void fill(embed_u16 len)
 {
-    for (uint16_t i = 0u; i < len; i++)
+    for (embed_u16 i = 0u; i < len; i++)
     {
         // Explicit cast narrows to one octet of a pattern
-        g_buf[IDEMIP_UDP_HDR_LEN + i] = (uint8_t)((i * 7u) + (i >> 8) + len);
+        g_buf[IDEMIP_UDP_HDR_LEN + i] = (embed_u8)((i * 7u) + (i >> 8) + len);
     }
 }
 
-static UdpOutSendArgs plain(uint16_t len)
+static UdpOutSendArgs plain(embed_u16 len)
 {
-    return (UdpOutSendArgs){.buf = g_buf, .dst = own(), .cap = sizeof g_buf, .len = len, .pcb = g_from, .port = TO};
+    return (UdpOutSendArgs){
+        .buf = g_buf, .dst = own(), .cap = EMBED_SIZEOF(g_buf), .len = len, .pcb = g_from, .port = TO};
 }
 
 static IdemIpStatus send(const UdpOutSendArgs *args)
@@ -308,7 +309,7 @@ static void refused(const UdpOutSendArgs *args, IdemIpOutputError error)
 }
 
 // One frame of the loopback interface into the receive path. False for none.
-static uint8_t g_frame[IDEMIP_ETH_FRAME_MAX];
+static embed_u8 g_frame[IDEMIP_ETH_FRAME_MAX];
 static embed_bool arrive(void)
 {
     LoopifIo *const loop = IDEMIP_LOOPIF_IO(loopif_mem);
@@ -331,7 +332,7 @@ static embed_bool arrive(void)
 }
 
 // The datagram of @p len octets is at its binding, with the octets that fill put there.
-static void received(uint16_t len)
+static void received(embed_u16 len)
 {
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, in()->drop);
     TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_DELIVER, in()->act & IDEMIP_DISPATCH_ACT_DELIVER);
@@ -350,8 +351,8 @@ static void received(uint16_t len)
 
 static void run_plain(void)
 {
-    static const uint16_t lens[] = {0u, 1u, 512u, 1452u};
-    for (size_t i = 0u; i < sizeof lens / sizeof lens[0]; i++)
+    static const embed_u16 lens[] = {0u, 1u, 512u, 1452u};
+    for (embed_word i = 0u; i < EMBED_SIZEOF(lens) / EMBED_SIZEOF(lens[0]); i++)
     {
         const UdpOutSendArgs args = plain(lens[i]);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send(&args));
@@ -401,7 +402,7 @@ void test_a_datagram_goes_from_one_binding_to_another(void)
 static void run_connected(void)
 {
     UdpOutSendArgs args = plain(9u);
-    args.dst = NULL;
+    args.dst = EMBED_NULL;
     args.port = 0u;
     refused(&args, IDEMIP_OUTPUT_ERR_ARGS);
     UdpPcbIo *const up = IDEMIP_UDP_PCB_IO(udp_mem);
@@ -431,13 +432,13 @@ static void run_header(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send(&args));
     TEST_ASSERT_TRUE(arrive());
     received(4u);
-    const uint8_t *const ip = g_frame + IDEMIP_ETH_HDR_LEN;
+    const embed_u8 *const ip = g_frame + IDEMIP_ETH_HDR_LEN;
     const OutputIo *const out = IDEMIP_OUTPUT_IO(out_mem);
 #if IDEMIP_ENABLE_IPV4
     if (g_version == 4u)
     {
         // Explicit cast narrows the read to its width.
-        static const uint8_t group[4] = {224u, 0u, 0u, 251u};
+        static const embed_u8 group[4] = {224u, 0u, 0u, 251u};
         TEST_ASSERT_EQUAL_UINT8(9u, idemip_ip4_ttl(ip));
         TEST_ASSERT_EQUAL_HEX8(0xB8u, idemip_ip4_tos(ip));
         TEST_ASSERT_TRUE(out->send4_args.df);
@@ -449,7 +450,7 @@ static void run_header(void)
         UdpPcb.set_opts(udp_mem);
         (void)send(&args);
         TEST_ASSERT_EQUAL_HEX32(
-            (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = group, .width = MMGR_ENDIAN_32),
+            (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = group, .width = MMGR_ENDIAN_32),
             out->send4_args.dst);
         TEST_ASSERT_EQUAL_UINT8(3u, out->send4_args.ttl);
         TEST_ASSERT_TRUE(out->send4_args.no_copy);
@@ -458,7 +459,7 @@ static void run_header(void)
 #if IDEMIP_ENABLE_IPV6
     if (g_version == 6u)
     {
-        static const uint8_t group[IDEMIP_IP6_ADDR_LEN] = {0xFFu, 0x02u, [15] = 0xFBu};
+        static const embed_u8 group[IDEMIP_IP6_ADDR_LEN] = {0xFFu, 0x02u, [15] = 0xFBu};
         TEST_ASSERT_EQUAL_UINT8(9u, idemip_ip6_hop_limit(ip));
         TEST_ASSERT_EQUAL_HEX8(0xB8u, idemip_ip6_traffic_class(ip));
         TEST_ASSERT_TRUE(out->send6_args.df);
@@ -524,16 +525,16 @@ void test_a_zero_checksum_needs_the_permission_of_the_binding(void)
 
 static void run_lite(void)
 {
-    const uint16_t from = opened(FROM, EMBED_TRUE);
-    const uint16_t to = opened(TO, EMBED_TRUE);
+    const embed_u16 from = opened(FROM, EMBED_TRUE);
+    const embed_u16 to = opened(TO, EMBED_TRUE);
     UdpPcbIo *const up = IDEMIP_UDP_PCB_IO(udp_mem);
     UdpOutSendArgs args = plain(30u);
     args.pcb = from;
     up->opt_args = (UdpPcbOptArgs){.index = to, .ttl = 64u, .mcast_ttl = 1u, .cksum_len_rx = IDEMIP_UDPLITE_COV_MIN};
     UdpPcb.set_opts(udp_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, up->status);
-    static const uint16_t covers[] = {0u, 12u, 200u};
-    for (size_t i = 0u; i < 3u; i++)
+    static const embed_u16 covers[] = {0u, 12u, 200u};
+    for (embed_word i = 0u; i < 3u; i++)
     {
         up->opt_args = (UdpPcbOptArgs){.index = from, .ttl = 64u, .mcast_ttl = 1u, .cksum_len_tx = covers[i]};
         UdpPcb.set_opts(udp_mem);
@@ -543,7 +544,7 @@ static void run_lite(void)
         TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_DELIVER, in()->act);
         TEST_ASSERT_EQUAL_UINT16(to, in()->pcb);
         TEST_ASSERT_EQUAL_UINT8(IDEMIP_UDPLITE_PROTO, in()->proto);
-        const uint8_t *const at = in()->frame + in()->payload_off;
+        const embed_u8 *const at = in()->frame + in()->payload_off;
         // A coverage past the end is the one of the whole datagram.
         TEST_ASSERT_EQUAL_UINT16((covers[i] == 200u) ? 0u : covers[i], idemip_udplite_cov(at));
         TEST_ASSERT_EQUAL_MEMORY(g_buf + IDEMIP_UDP_HDR_LEN, at + IDEMIP_UDP_HDR_LEN, 30u);
@@ -566,7 +567,7 @@ static void run_lite(void)
     refused(&zero, IDEMIP_OUTPUT_ERR_ARGS);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = lite_mem, .val = 0, .bytes = IDEMIP_UDPLITE_BORROW);
     refused(&args, IDEMIP_OUTPUT_ERR_ARGS); // the unit of the checksum had no clear
-    io()->bind_args.udplite = NULL;
+    io()->bind_args.udplite = EMBED_NULL;
     UdpOut.bind(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
     refused(&args, IDEMIP_OUTPUT_ERR_ARGS);
@@ -625,18 +626,18 @@ void test_a_datagram_goes_with_its_options(void)
 }
 
 // The octets of user data that make a datagram of @p size octets.
-static uint16_t data_of(uint16_t size)
+static embed_u16 data_of(embed_u16 size)
 {
     // Explicit cast narrows a length that is below 65536
-    return (uint16_t)(size - IDEMIP_UDP_HDR_LEN);
+    return (embed_u16)(size - IDEMIP_UDP_HDR_LEN);
 }
 
-static uint16_t least_mrds(void)
+static embed_u16 least_mrds(void)
 {
     return (g_version == 6u) ? IDEMIP_UDP_MRDS_IP6 : IDEMIP_UDP_MRDS_IP4;
 }
 
-static uint32_t g_ident;
+static embed_u32 g_ident;
 
 // Each frame of the loopback interface, and each part that the send path had no room for.
 static unsigned all_arrive(void)
@@ -647,12 +648,12 @@ static unsigned all_arrive(void)
         const unsigned before = frames;
         while (arrive())
         {
-            const uint8_t *const udp = g_frame + IDEMIP_ETH_HDR_LEN + ip_header();
+            const embed_u8 *const udp = g_frame + IDEMIP_ETH_HDR_LEN + ip_header();
             TEST_ASSERT_EQUAL_UINT16(IDEMIP_UDP_HDR_LEN, idemip_udp_len(udp));
             TEST_ASSERT_EQUAL_UINT8(IDEMIP_UDP_OPT_FRAG, udp[IDEMIP_UDP_HDR_LEN + 2u]);
             // Explicit cast narrows the read to its width.
-            g_ident = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = udp + IDEMIP_UDP_HDR_LEN + 6u,
-                                           .width = MMGR_ENDIAN_32);
+            g_ident = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = udp + IDEMIP_UDP_HDR_LEN + 6u,
+                                            .width = MMGR_ENDIAN_32);
             frames++;
         }
         Output.tick(out_mem);
@@ -672,14 +673,14 @@ static unsigned all_arrive(void)
 
 static void run_fragments(void)
 {
-    const uint16_t len = data_of(least_mrds());
+    const embed_u16 len = data_of(least_mrds());
     UdpOutSendArgs args = plain(len);
     args.fragment = EMBED_TRUE;
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send(&args));
     TEST_ASSERT_EQUAL_UINT(2u, all_arrive());
     received(len);
     TEST_ASSERT_EQUAL_UINT32(2u, ctr(IDEMIP_STAT_UDP_OUT_DATAGRAMS));
-    const uint32_t first = g_ident;
+    const embed_u32 first = g_ident;
 
     // The options of the datagram and the ones of its fragments. The next Identification is not the one after this.
     static const UdpOptions set = {.present = IDEMIP_UDP_HAS_APC | IDEMIP_UDP_HAS_REQ, .req = 5u};
@@ -728,11 +729,11 @@ void test_a_long_datagram_goes_in_udp_fragments(void)
 
 static void run_peer_limits(void)
 {
-    const uint16_t least = least_mrds();
-    UdpOutSendArgs args = plain((uint16_t)(data_of(least) + 1u));
+    const embed_u16 least = least_mrds();
+    UdpOutSendArgs args = plain((embed_u16)(data_of(least) + 1u));
     args.fragment = EMBED_TRUE;
     refused(&args, IDEMIP_OUTPUT_ERR_TOO_BIG); // longer than the least MRDS size
-    args.mrds = (uint16_t)(least + 1u);
+    args.mrds = (embed_u16)(least + 1u);
     refused(&args, IDEMIP_OUTPUT_ERR_TOO_BIG); // three fragments
     args.mrds_segs = 3u;
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send(&args));
@@ -808,7 +809,7 @@ void test_a_datagram_goes_on_where_the_send_path_was_full(void)
 
 static void run_unkeyed(void)
 {
-    io()->bind_args.key = NULL;
+    io()->bind_args.key = EMBED_NULL;
     UdpOut.bind(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
     UdpOutSendArgs args = plain(2000u);
@@ -832,7 +833,7 @@ static void run_operands(void)
 {
     const UdpOutSendArgs good = plain(10u);
     UdpOutSendArgs args = good;
-    args.buf = NULL;
+    args.buf = EMBED_NULL;
     io()->send_args = args;
     UdpOut.send(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
@@ -852,7 +853,7 @@ static void run_operands(void)
     args = good;
     args.len = 2000u;
     refused(&args, IDEMIP_OUTPUT_ERR_TOO_BIG);
-    static const uint8_t nobody[IDEMIP_UDP_PCB_ADDR_BYTES] = {0u};
+    static const embed_u8 nobody[IDEMIP_UDP_PCB_ADDR_BYTES] = {0u};
     args = good;
     args.dst = nobody;
     refused(&args, IDEMIP_OUTPUT_ERR_DESTINATION);
@@ -868,7 +869,7 @@ static void run_operands(void)
 
     // A header and data past 16 bits. The unit refuses it before it reads the buffer.
     args.len = 65530u;
-    args.cap = 70000u;
+    args.cap = (EMBED_WORD_BITS > 16) ? 70000u : 0xFFFFu;
     io()->send_args = args;
     UdpOut.send(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
@@ -876,7 +877,7 @@ static void run_operands(void)
 
 static void run_group_binding(void)
 {
-    static const uint8_t group[2][IDEMIP_UDP_PCB_ADDR_BYTES] = {{224u, 0u, 0u, 251u}, {0xFFu, 0x02u, [15] = 0xFBu}};
+    static const embed_u8 group[2][IDEMIP_UDP_PCB_ADDR_BYTES] = {{224u, 0u, 0u, 251u}, {0xFFu, 0x02u, [15] = 0xFBu}};
     UdpPcbIo *const up = IDEMIP_UDP_PCB_IO(udp_mem);
     UdpOutSendArgs args = plain(6u);
     args.pcb = opened(0u, EMBED_FALSE);
@@ -886,7 +887,7 @@ static void run_group_binding(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send(&args));
     TEST_ASSERT_TRUE(arrive());
     TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_DELIVER, in()->act);
-    const size_t source = (g_version == 6u) ? (size_t)IDEMIP_IP6_OFF_SRC : (size_t)IDEMIP_IP4_OFF_SRC;
+    const embed_word source = (g_version == 6u) ? (embed_word)IDEMIP_IP6_OFF_SRC : (embed_word)IDEMIP_IP4_OFF_SRC;
     TEST_ASSERT_EQUAL_MEMORY(own(), g_frame + IDEMIP_ETH_HDR_LEN + source, (g_version == 6u) ? 16u : 4u);
 }
 
@@ -903,10 +904,10 @@ void test_a_bad_operand_sends_nothing(void)
 
 static void run_unbound(void)
 {
-    UdpOut.clear(NULL);
-    UdpOut.bind(NULL);
-    UdpOut.send(NULL);
-    UdpOut.resume(NULL);
+    UdpOut.clear(EMBED_NULL);
+    UdpOut.bind(EMBED_NULL);
+    UdpOut.send(EMBED_NULL);
+    UdpOut.resume(EMBED_NULL);
     const UdpOutBindArgs units = io()->bind_args;
     UdpOut.clear(work);
     io()->send_args = plain(10u);
@@ -915,11 +916,11 @@ static void run_unbound(void)
     UdpOut.resume(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
     io()->bind_args = units;
-    io()->bind_args.output = NULL;
+    io()->bind_args.output = EMBED_NULL;
     UdpOut.bind(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
     io()->bind_args = units;
-    io()->bind_args.udp_pcb = NULL;
+    io()->bind_args.udp_pcb = EMBED_NULL;
     UdpOut.bind(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0, .bytes = IDEMIP_UDP_OUT_BORROW);

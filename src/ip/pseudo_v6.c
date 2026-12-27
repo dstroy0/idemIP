@@ -16,8 +16,8 @@
 #include "src/idemip_config.h" // the entry point: the widths
 
 #include "src/ip/ipv6.h"
-#include "src/ip/pseudo.h"
 #include "src/ip/ipv6_defines.h"
+#include "src/ip/pseudo.h"
 
 // A build that compiles every source compiles pseudo_v6_off.c too, so each body compiles under its
 // own value of the capability and one definition links.
@@ -28,11 +28,11 @@ EMBED_BEGIN_DECLS
 /** @brief One accumulate, RFC 8200 sec 8.1's form. */
 typedef struct
 {
-    uint32_t *sum;      /**< The running sum, accumulated into in place. */
-    const uint8_t *src; /**< Source address, sixteen octets. */
-    const uint8_t *dst; /**< Destination address, sixteen octets. */
-    uint32_t upper_len; /**< The Upper-Layer Packet Length, a 32-bit field in this form. */
-    uint8_t proto;      /**< The Next Header value, RFC 8200 sec 3 giving it the IPv4 Protocol's. */
+    embed_u32 *sum;      /**< The running sum, accumulated into in place. */
+    const embed_u8 *src; /**< Source address, sixteen octets. */
+    const embed_u8 *dst; /**< Destination address, sixteen octets. */
+    embed_u32 upper_len; /**< The Upper-Layer Packet Length, a 32-bit field in this form. */
+    embed_u8 proto;      /**< The Next Header value, RFC 8200 sec 3 giving it the IPv4 Protocol's. */
 } Pseudo6Ctx;
 
 /**
@@ -46,12 +46,12 @@ typedef struct
  */
 EMBED_INLINE embed_bool pseudo6_accum(const Pseudo6Ctx *c)
 {
-    uint32_t a = *c->sum;
+    embed_u32 a = *c->sum;
     a = idemip_cksum_accum(a, c->src, IDEMIP_IP6_ADDR_LEN);
     a = idemip_cksum_accum(a, c->dst, IDEMIP_IP6_ADDR_LEN);
     a += (c->upper_len >> 16) & 0xFFFFu;
     a += c->upper_len & 0xFFFFu;
-    a += (uint32_t)c->proto; // the twenty-four zero bits leave it as the low half
+    a += (embed_u32)c->proto; // the twenty-four zero bits leave it as the low half
     *c->sum = a;
     return EMBED_TRUE;
 }
@@ -59,8 +59,8 @@ EMBED_INLINE embed_bool pseudo6_accum(const Pseudo6Ctx *c)
 /* The namespace is a table of function pointers with the caller's argument lists in their types,
    so this is what it points at. It builds the context and hands it to the body above. */
 
-embed_bool idemip_pseudo6_accum(uint32_t *sum, uint8_t proto, const uint8_t *src, const uint8_t *dst,
-                                uint32_t upper_len)
+embed_bool idemip_pseudo6_accum(embed_u32 *sum, embed_u8 proto, const embed_u8 *src, const embed_u8 *dst,
+                                embed_u32 upper_len)
 {
     return EMBED_CALL(pseudo6_accum, Pseudo6Ctx, .sum = sum, .proto = proto, .src = src, .dst = dst,
                       .upper_len = upper_len);

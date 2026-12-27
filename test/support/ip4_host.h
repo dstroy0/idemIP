@@ -69,52 +69,52 @@
 
 typedef struct
 {
-    uint8_t *stats;
-    uint8_t *netif;
-    uint8_t *loopif;
-    uint8_t *vlan;
-    uint8_t *arp;
-    uint8_t *ip4_addr;
-    uint8_t *route;
-    uint8_t *icmp_in;
-    uint8_t *dma;
-    uint8_t *phy;
-    uint8_t *output;
-    uint8_t *autoip;
-    uint8_t *conf;
-    uint8_t *dispatch;
-    uint8_t *tick;
+    embed_u8 *stats;
+    embed_u8 *netif;
+    embed_u8 *loopif;
+    embed_u8 *vlan;
+    embed_u8 *arp;
+    embed_u8 *ip4_addr;
+    embed_u8 *route;
+    embed_u8 *icmp_in;
+    embed_u8 *dma;
+    embed_u8 *phy;
+    embed_u8 *output;
+    embed_u8 *autoip;
+    embed_u8 *conf;
+    embed_u8 *dispatch;
+    embed_u8 *tick;
 #if IDEMIP_ENABLE_IP4_IDENT
-    uint8_t *ident;
+    embed_u8 *ident;
 #endif
 #if IDEMIP_ENABLE_UDP
-    uint8_t *dhcp;
+    embed_u8 *dhcp;
 #endif
 #if IDEMIP_RUNS_RESOLVER
-    uint8_t *dns;
-    uint8_t *resolver;
-    uint8_t *udp_pcb;
+    embed_u8 *dns;
+    embed_u8 *resolver;
+    embed_u8 *udp_pcb;
 #endif
 #if IDEMIP_ENABLE_TCP
-    uint8_t *tcp_out;
-    uint8_t *tcp_pcb;
-    uint8_t *tcp_in;
-    uint8_t *isn;
+    embed_u8 *tcp_out;
+    embed_u8 *tcp_pcb;
+    embed_u8 *tcp_in;
+    embed_u8 *isn;
 #endif
 #if IDEMIP_ENABLE_IRDP_HOST
-    uint8_t *irdp;
+    embed_u8 *irdp;
 #endif
 #if IDEMIP_ENABLE_IRDP_ROUTER
-    uint8_t *router;
+    embed_u8 *router;
 #endif
-    uint8_t *igmp;
+    embed_u8 *igmp;
 } Units;
 
 typedef struct
 {
-    uint8_t bytes[FRAME];
-    size_t len;
-    uint32_t at;
+    embed_u8 bytes[FRAME];
+    embed_word len;
+    embed_u32 at;
 } Packet;
 
 static Units u;
@@ -122,45 +122,47 @@ static Packet g_wire[WIRE];
 static unsigned g_wired;
 static Packet g_log[LOG];
 static unsigned g_logged;
-static uint8_t g_scratch[IDEMIP_ETH_FRAME_MAX];
-static uint8_t g_in[FRAME];
-static uint32_t g_claims;
-static uint32_t g_room;
-static uint32_t g_now;
-static uint32_t g_ticked;
-static uint32_t g_random;
-static uint32_t g_taken[2];    // the addresses that the neighbor has
+static embed_u8 g_scratch[IDEMIP_ETH_FRAME_MAX];
+static embed_u8 g_in[FRAME];
+static embed_u32 g_claims;
+static embed_u32 g_room;
+static embed_u32 g_now;
+static embed_u32 g_ticked;
+static embed_u32 g_random;
+static embed_u32 g_taken[2];   // the addresses that the neighbor has
 static embed_bool g_all_taken; // each link-local address is one of the neighbor
 
 // The DHCP server of the suite.
 static embed_bool g_serves;
 static embed_bool g_refuses;
-static uint32_t g_offer;
-static uint32_t g_router;
-static uint32_t g_mask;
-static uint32_t g_lease_s;
-static const uint8_t *g_routes;
-static size_t g_routes_len;
-static uint16_t g_client_port;
+static embed_u32 g_offer;
+static embed_u32 g_router;
+static embed_u32 g_mask;
+static embed_u32 g_lease_s;
+static const embed_u8 *g_routes;
+static embed_word g_routes_len;
+static embed_u16 g_client_port;
 static embed_bool g_loud;   // each answer is a broadcast
 static embed_bool g_direct; // each answer is a unicast
-static uint32_t g_v6only;   // the seconds of option 108, or 0
-static uint32_t g_dns[2];   // the name servers of option 6. 0 is none
+static embed_u32 g_v6only;  // the seconds of option 108, or 0
+static embed_u32 g_dns[2];  // the name servers of option 6. 0 is none
 
 typedef void (*Station)(const Packet *p);
 static Station g_station;   // what hears each frame of the host too, or null
 static embed_bool g_alone;  // the host has a resolver, and its configuration does not know it
 static unsigned g_tcp_news; // the steps of a tick that told the application of a connection
 
-static EMBED_ALIGN(IDEMIP_CACHE_LINE_BYTES) uint8_t g_rx_bufs[(size_t)IDEMIP_RX_DESCRIPTORS * IDEMIP_DMA_BUF_STRIDE];
-static EMBED_ALIGN(IDEMIP_CACHE_LINE_BYTES) uint8_t g_tx_bufs[(size_t)IDEMIP_TX_DESCRIPTORS * IDEMIP_DMA_BUF_STRIDE];
+static EMBED_ALIGN(
+    IDEMIP_CACHE_LINE_BYTES) embed_u8 g_rx_bufs[(embed_word)IDEMIP_RX_DESCRIPTORS * IDEMIP_DMA_BUF_STRIDE];
+static EMBED_ALIGN(
+    IDEMIP_CACHE_LINE_BYTES) embed_u8 g_tx_bufs[(embed_word)IDEMIP_TX_DESCRIPTORS * IDEMIP_DMA_BUF_STRIDE];
 
-static const uint8_t g_mac[3][IDEMIP_MAC_LEN] = {
+static const embed_u8 g_mac[3][IDEMIP_MAC_LEN] = {
     {0x02u, 0u, 0u, 0u, 0u, 0x0Au}, {0x02u, 0u, 0u, 0u, 0u, 0x0Bu}, {0x02u, 0u, 0u, 0u, 0u, 0xA0u}};
-static const uint8_t g_everyone[IDEMIP_MAC_LEN] = {0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu};
-static const uint8_t g_nobody[IDEMIP_MAC_LEN] = {0u};
+static const embed_u8 g_everyone[IDEMIP_MAC_LEN] = {0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu};
+static const embed_u8 g_nobody[IDEMIP_MAC_LEN] = {0u};
 
-static inline uint32_t draw(void)
+static inline embed_u32 draw(void)
 {
     g_random ^= g_random << 13;
     g_random ^= g_random >> 17;
@@ -170,23 +172,23 @@ static inline uint32_t draw(void)
 
 // --- the link ----------------------------------------------------------------
 
-static inline uint8_t *tx_buffer(uint32_t claim)
+static inline embed_u8 *tx_buffer(embed_u32 claim)
 {
-    return g_tx_bufs + ((size_t)(claim & (IDEMIP_TX_DESCRIPTORS - 1u)) * IDEMIP_DMA_BUF_STRIDE);
+    return g_tx_bufs + ((embed_word)(claim & (IDEMIP_TX_DESCRIPTORS - 1u)) * IDEMIP_DMA_BUF_STRIDE);
 }
-static inline uint8_t *tx_claim(size_t len)
+static inline embed_u8 *tx_claim(embed_word len)
 {
     if (len > IDEMIP_DMA_BUF_STRIDE || g_room == 0u)
     {
-        return NULL;
+        return EMBED_NULL;
     }
     g_room--;
     g_claims++;
     return tx_buffer(g_claims - 1u);
 }
-static inline embed_bool tx_commit(size_t len)
+static inline embed_bool tx_commit(embed_word len)
 {
-    TEST_ASSERT_LESS_OR_EQUAL_size_t(FRAME, len);
+    TEST_ASSERT_LESS_OR_EQUAL_UINT(FRAME, len);
     TEST_ASSERT_LESS_THAN_UINT_MESSAGE(WIRE, g_wired, "the link is full");
     TEST_ASSERT_LESS_THAN_UINT_MESSAGE(LOG, g_logged, "the log is full");
     Packet *const p = &g_wire[g_wired];
@@ -203,11 +205,11 @@ static inline IdemIpPhyLink fake_link(void)
     const IdemIpPhyLink link = {IDEMIP_PHY_SPEED_100, 1u, 1u};
     return link;
 }
-static inline const uint8_t *fake_mac(void)
+static inline const embed_u8 *fake_mac(void)
 {
     return g_mac[HOST];
 }
-static inline size_t no_rx_claim(const uint8_t **frame)
+static inline embed_word no_rx_claim(const embed_u8 **frame)
 {
     (void)frame;
     return 0u;
@@ -216,23 +218,23 @@ static inline void fake_rx_open(void)
 {
     // The suite gives each frame to dispatch itself.
 }
-static inline void fake_rx_release(const uint8_t *frame)
+static inline void fake_rx_release(const embed_u8 *frame)
 {
     (void)frame;
 }
-static inline void fake_cache(const void *at, size_t len)
+static inline void fake_cache(const void *at, embed_word len)
 {
     (void)at;
     (void)len;
 }
-static inline embed_bool fake_mdio_read(uint8_t addr, uint8_t reg, uint16_t *out)
+static inline embed_bool fake_mdio_read(embed_u8 addr, embed_u8 reg, embed_u16 *out)
 {
     (void)addr;
     (void)reg;
     *out = 0u;
     return EMBED_TRUE;
 }
-static inline embed_bool fake_mdio_write(uint8_t addr, uint8_t reg, uint16_t val)
+static inline embed_bool fake_mdio_write(embed_u8 addr, embed_u8 reg, embed_u16 val)
 {
     (void)addr;
     (void)reg;
@@ -319,12 +321,12 @@ static inline void host_reset(void)
     g_router = GATEWAY;
     g_mask = MASK;
     g_lease_s = 1000u;
-    g_routes = NULL;
+    g_routes = EMBED_NULL;
     g_routes_len = 0u;
     g_v6only = 0u;
     g_dns[0] = 0u;
     g_dns[1] = 0u;
-    g_station = NULL;
+    g_station = EMBED_NULL;
     g_tcp_news = 0u;
     g_alone = EMBED_FALSE;
     g_client_port = 68u;
@@ -333,7 +335,7 @@ static inline void host_reset(void)
     borrow_all();
 }
 
-static inline void set_flags(uint16_t set, uint16_t clear)
+static inline void set_flags(embed_u16 set, embed_u16 clear)
 {
     NetifIo *const nf = IDEMIP_NETIF_IO(u.netif);
     nf->if_args = (NetifIfArgs){.set = set, .clear = clear, .index = 0u};
@@ -343,13 +345,13 @@ static inline void set_flags(uint16_t set, uint16_t clear)
 
 static inline void link_goes(embed_bool up)
 {
-    const uint16_t both = (uint16_t)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP);
-    set_flags(up ? both : 0u, up ? 0u : (uint16_t)IDEMIP_NETIF_FLAG_LINK_UP);
+    const embed_u16 both = (embed_u16)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP);
+    set_flags(up ? both : 0u, up ? 0u : (embed_u16)IDEMIP_NETIF_FLAG_LINK_UP);
 }
 
 static inline void paths_up(void)
 {
-    static const uint8_t key[64] = {4u, 5u, 6u};
+    static const embed_u8 key[64] = {4u, 5u, 6u};
     Output.clear(u.output);
     OutputIo *const out = IDEMIP_OUTPUT_IO(u.output);
     out->bind_args = (OutputBindArgs){.stats = u.stats,
@@ -464,24 +466,28 @@ static inline void host_up(embed_bool dhcp, embed_bool local)
     Netif.bind(u.netif);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(u.netif)->status);
 #if IDEMIP_ENABLE_TCP
-    static const uint8_t secret[IDEMIP_TCP_ISN_SECRET_BYTES] = {7u, 8u, 9u};
+    static const embed_u8 secret[IDEMIP_TCP_ISN_SECRET_BYTES] = {7u, 8u, 9u};
     TcpIn.clear(u.tcp_in);
     TcpIsn.reset(u.isn);
-    IDEMIP_TCP_ISN_IO(u.isn)->seed_args = (TcpIsnSeedArgs){.key = secret, .key_len = sizeof secret, .base = START};
+    IDEMIP_TCP_ISN_IO(u.isn)->seed_args =
+        (TcpIsnSeedArgs){.key = secret, .key_len = EMBED_SIZEOF(secret), .base = START};
     TcpIsn.seed(u.isn);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_TCP_ISN_IO(u.isn)->status);
 #endif
     paths_up();
     Ip4Config.clear(u.conf);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, conf()->status);
-    conf()->bind_args = (Ip4ConfigBindArgs){
-        .netif = u.netif, .output = u.output, .ip4_route = u.route, .autoip = local ? u.autoip : NULL, .index = 0u};
+    conf()->bind_args = (Ip4ConfigBindArgs){.netif = u.netif,
+                                            .output = u.output,
+                                            .ip4_route = u.route,
+                                            .autoip = local ? u.autoip : EMBED_NULL,
+                                            .index = 0u};
 #if IDEMIP_ENABLE_UDP
     // RFC 9915 sec 11.4 has this form of a DUID: its type 3, the hardware type 1, and the address.
-    static const uint8_t duid[] = {0u, 3u, 0u, 1u, 0x02u, 0u, 0u, 0u, 0u, 0x0Au};
+    static const embed_u8 duid[] = {0u, 3u, 0u, 1u, 0x02u, 0u, 0u, 0u, 0u, 0x0Au};
     g_dhcp_cfg = (IdemIpDhcp4Cfg){.chaddr = g_mac[HOST],
                                   .duid = duid,
-                                  .duid_len = sizeof duid,
+                                  .duid_len = EMBED_SIZEOF(duid),
                                   .htype = 1u,
                                   .hlen = IDEMIP_MAC_LEN,
                                   .broadcast = EMBED_TRUE,
@@ -490,9 +496,9 @@ static inline void host_up(embed_bool dhcp, embed_bool local)
     IDEMIP_DHCP4_IO(u.dhcp)->bind_args.cfg = &g_dhcp_cfg;
     Dhcp4.bind(u.dhcp);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP4_IO(u.dhcp)->status);
-    conf()->bind_args.dhcp4 = dhcp ? u.dhcp : NULL;
+    conf()->bind_args.dhcp4 = dhcp ? u.dhcp : EMBED_NULL;
 #if IDEMIP_RUNS_RESOLVER
-    conf()->bind_args.resolver = g_alone ? NULL : u.resolver;
+    conf()->bind_args.resolver = g_alone ? EMBED_NULL : u.resolver;
 #endif
 #else
     (void)dhcp;
@@ -513,7 +519,7 @@ static inline void host_up(embed_bool dhcp, embed_bool local)
 
 // --- the neighbor and the server ------------------------------------------------
 
-static inline void take_frame(const uint8_t *frame, size_t len)
+static inline void take_frame(const embed_u8 *frame, embed_word len)
 {
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = g_in, .src = frame, .bytes = len);
     DispatchIo *const io = IDEMIP_DISPATCH_IO(u.dispatch);
@@ -528,21 +534,21 @@ static inline void take_frame(const uint8_t *frame, size_t len)
     Dispatch.input(u.dispatch);
 }
 
-static inline void say_arp(uint8_t who, uint16_t op, uint32_t spa, uint32_t tpa)
+static inline void say_arp(embed_u8 who, embed_u16 op, embed_u32 spa, embed_u32 tpa)
 {
-    uint8_t frame[IDEMIP_ETH_FRAME_MIN] = {0u};
+    embed_u8 frame[IDEMIP_ETH_FRAME_MIN] = {0u};
     idemip_eth_build(frame, (op == IDEMIP_ARP_OP_REPLY) ? g_mac[HOST] : g_everyone, g_mac[who],
-                     (uint16_t)IDEMIP_ETHERTYPE_ARP);
+                     (embed_u16)IDEMIP_ETHERTYPE_ARP);
     idemip_arp_build(frame + IDEMIP_ETH_HDR_LEN, op, g_mac[who], spa, tpa);
-    take_frame(frame, sizeof frame);
+    take_frame(frame, EMBED_SIZEOF(frame));
 }
 
-static inline const uint8_t *arp_of(const Packet *p)
+static inline const embed_u8 *arp_of(const Packet *p)
 {
-    return (idemip_eth_type(p->bytes) == IDEMIP_ETHERTYPE_ARP) ? p->bytes + IDEMIP_ETH_HDR_LEN : NULL;
+    return (idemip_eth_type(p->bytes) == IDEMIP_ETHERTYPE_ARP) ? p->bytes + IDEMIP_ETH_HDR_LEN : EMBED_NULL;
 }
 
-static inline embed_bool is_taken(uint32_t addr)
+static inline embed_bool is_taken(embed_u32 addr)
 {
     return (embed_bool)(addr != 0u &&
                         (addr == g_taken[0] || addr == g_taken[1] || (g_all_taken && IS_LINK_LOCAL(addr))));
@@ -550,33 +556,33 @@ static inline embed_bool is_taken(uint32_t addr)
 
 #if IDEMIP_ENABLE_UDP
 
-static inline const uint8_t *dhcp_of(const Packet *p)
+static inline const embed_u8 *dhcp_of(const Packet *p)
 {
-    const uint8_t *const ip = p->bytes + IDEMIP_ETH_HDR_LEN;
+    const embed_u8 *const ip = p->bytes + IDEMIP_ETH_HDR_LEN;
     if (idemip_eth_type(p->bytes) != IDEMIP_ETHERTYPE_IPV4 || idemip_ip4_proto(ip) != IDEMIP_IP4_PROTO_UDP ||
         idemip_udp_dst_port(ip + IDEMIP_IPV4_HDR_LEN) != 67u)
     {
-        return NULL;
+        return EMBED_NULL;
     }
     return ip + IDEMIP_IPV4_HDR_LEN + IDEMIP_UDP_HDR_LEN;
 }
 
 // The value of one option of a message, or null.
-static inline const uint8_t *option(const uint8_t *msg, uint8_t code)
+static inline const embed_u8 *option(const embed_u8 *msg, embed_u8 code)
 {
-    const uint8_t *at = msg + IDEMIP_DHCP4_FIXED_LEN;
+    const embed_u8 *at = msg + IDEMIP_DHCP4_FIXED_LEN;
     while (*at != IDEMIP_DHCP4_OPT_END)
     {
         if (*at == code)
         {
             return at + 2u;
         }
-        at += (*at == IDEMIP_DHCP4_OPT_PAD) ? 1u : 2u + (size_t)at[1];
+        at += (*at == IDEMIP_DHCP4_OPT_PAD) ? 1u : 2u + (embed_word)at[1];
     }
-    return NULL;
+    return EMBED_NULL;
 }
 
-static inline size_t put_option(uint8_t *at, uint8_t code, uint32_t value)
+static inline embed_word put_option(embed_u8 *at, embed_u8 code, embed_u32 value)
 {
     at[0] = code;
     at[1] = 4u;
@@ -585,12 +591,12 @@ static inline size_t put_option(uint8_t *at, uint8_t code, uint32_t value)
 }
 
 // One message of the server, to @p dst, about the client's transaction @p xid.
-static inline void server_says(uint8_t type, uint32_t xid, uint32_t yiaddr, uint32_t dst)
+static inline void server_says(embed_u8 type, embed_u32 xid, embed_u32 yiaddr, embed_u32 dst)
 {
-    static uint8_t frame[FRAME];
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = frame, .val = 0, .bytes = sizeof frame);
-    uint8_t *const ip = frame + IDEMIP_ETH_HDR_LEN;
-    uint8_t *const msg = ip + IDEMIP_IPV4_HDR_LEN + IDEMIP_UDP_HDR_LEN;
+    static embed_u8 frame[FRAME];
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = frame, .val = 0, .bytes = EMBED_SIZEOF(frame));
+    embed_u8 *const ip = frame + IDEMIP_ETH_HDR_LEN;
+    embed_u8 *const msg = ip + IDEMIP_IPV4_HDR_LEN + IDEMIP_UDP_HDR_LEN;
     msg[0] = 2u;
     msg[1] = 1u;
     msg[2] = IDEMIP_MAC_LEN;
@@ -598,43 +604,43 @@ static inline void server_says(uint8_t type, uint32_t xid, uint32_t yiaddr, uint
     msg[10] = 0x80u;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + 16u, .val = yiaddr, .width = MMGR_ENDIAN_32);
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = msg + 28u, .src = g_mac[HOST], .bytes = IDEMIP_MAC_LEN);
-    size_t len = IDEMIP_DHCP4_FIXED_LEN;
+    embed_word len = IDEMIP_DHCP4_FIXED_LEN;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + len - 4u, .val = 0x63825363u, .width = MMGR_ENDIAN_32);
     msg[len] = IDEMIP_DHCP4_OPT_MSG_TYPE;
     msg[len + 1u] = 1u;
     msg[len + 2u] = type;
     len += 3u;
     len += put_option(msg + len, IDEMIP_DHCP4_OPT_SERVER_ID, SERVER_IP);
-    if (type != (uint8_t)IDEMIP_DHCP4_NAK)
+    if (type != (embed_u8)IDEMIP_DHCP4_NAK)
     {
         // RFC 2131 sec 4.3.5: the answer to a DHCPINFORM has no 'yiaddr' and no lease time.
-        len += (yiaddr != 0u) ? put_option(msg + len, IDEMIP_DHCP4_OPT_LEASE_TIME, g_lease_s) : 0u;
-        len += (g_mask != 0u) ? put_option(msg + len, IDEMIP_DHCP4_OPT_SUBNET_MASK, g_mask) : 0u;
+        len = (embed_word)(len + ((yiaddr != 0u) ? put_option(msg + len, IDEMIP_DHCP4_OPT_LEASE_TIME, g_lease_s) : 0u));
+        len = (embed_word)(len + ((g_mask != 0u) ? put_option(msg + len, IDEMIP_DHCP4_OPT_SUBNET_MASK, g_mask) : 0u));
         len += put_option(msg + len, IDEMIP_DHCP4_OPT_ROUTER, g_router);
-        len += (g_v6only != 0u) ? put_option(msg + len, IDEMIP_DHCP4_OPT_V6ONLY, g_v6only) : 0u;
+        len = (embed_word)(len + ((g_v6only != 0u) ? put_option(msg + len, IDEMIP_DHCP4_OPT_V6ONLY, g_v6only) : 0u));
         if (g_dns[0] != 0u)
         {
-            const uint8_t octets = (g_dns[1] != 0u) ? 8u : 4u;
+            const embed_u8 octets = (g_dns[1] != 0u) ? 8u : 4u;
             msg[len] = IDEMIP_DHCP4_OPT_DNS_SERVER;
             msg[len + 1u] = octets;
             EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + len + 2u, .val = g_dns[0], .width = MMGR_ENDIAN_32);
             EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + len + 6u, .val = g_dns[1], .width = MMGR_ENDIAN_32);
-            len += 2u + (size_t)octets;
+            len = (embed_word)(len + (2u + (embed_word)octets));
         }
-        if (g_routes != NULL)
+        if (g_routes != EMBED_NULL)
         {
             msg[len] = IDEMIP_DHCP4_OPT_ROUTES;
-            msg[len + 1u] = (uint8_t)g_routes_len;
+            msg[len + 1u] = (embed_u8)g_routes_len;
             EMBED_CALL(memor.cpy, MemoriaCfg, .dst = msg + len + 2u, .src = g_routes, .bytes = g_routes_len);
-            len += 2u + g_routes_len;
+            len = (embed_word)(len + (2u + g_routes_len));
         }
     }
     msg[len] = IDEMIP_DHCP4_OPT_END;
-    len = (len + 1u < 300u) ? 300u : len + 1u;
-    const uint16_t udp_len = (uint16_t)(len + IDEMIP_UDP_HDR_LEN);
+    len = (embed_word)((len + 1u < 300u) ? 300u : len + 1u);
+    const embed_u16 udp_len = (embed_u16)(len + IDEMIP_UDP_HDR_LEN);
     idemip_eth_build(frame, (dst == BROADCAST) ? g_everyone : g_mac[HOST], g_mac[SERVER],
-                     (uint16_t)IDEMIP_ETHERTYPE_IPV4);
-    const IdemIpIp4Fields fields = {.total_len = (uint16_t)(udp_len + IDEMIP_IPV4_HDR_LEN),
+                     (embed_u16)IDEMIP_ETHERTYPE_IPV4);
+    const IdemIpIp4Fields fields = {.total_len = (embed_u16)(udp_len + IDEMIP_IPV4_HDR_LEN),
                                     .ttl = 64u,
                                     .proto = IDEMIP_IP4_PROTO_UDP,
                                     .src = SERVER_IP,
@@ -642,35 +648,36 @@ static inline void server_says(uint8_t type, uint32_t xid, uint32_t yiaddr, uint
     idemip_ip4_build(ip, &fields);
     idemip_udp_build(ip + IDEMIP_IPV4_HDR_LEN, 67u, g_client_port, udp_len);
     idemip_udp_cksum_write(ip + IDEMIP_IPV4_HDR_LEN, udp_len, SERVER_IP, dst);
-    take_frame(frame, IDEMIP_ETH_HDR_LEN + IDEMIP_IPV4_HDR_LEN + (size_t)udp_len);
+    take_frame(frame, IDEMIP_ETH_HDR_LEN + IDEMIP_IPV4_HDR_LEN + (embed_word)udp_len);
 }
 
 static inline void serve(const Packet *p)
 {
-    const uint8_t *const msg = dhcp_of(p);
-    if (msg == NULL || !g_serves)
+    const embed_u8 *const msg = dhcp_of(p);
+    if (msg == EMBED_NULL || !g_serves)
     {
         return;
     }
-    const uint8_t type = option(msg, IDEMIP_DHCP4_OPT_MSG_TYPE)[0];
+    const embed_u8 type = option(msg, IDEMIP_DHCP4_OPT_MSG_TYPE)[0];
     // Explicit cast narrows the read to its width.
-    const uint32_t xid = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + 4u, .width = MMGR_ENDIAN_32);
+    const embed_u32 xid =
+        (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + 4u, .width = MMGR_ENDIAN_32);
     // Explicit cast narrows the read to its width.
-    const uint32_t ciaddr =
-        (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + 12u, .width = MMGR_ENDIAN_32);
-    const uint32_t start = g_direct ? g_offer : BROADCAST;
-    const uint32_t to = (ciaddr != 0u && !g_loud) ? ciaddr : start;
-    if (type == (uint8_t)IDEMIP_DHCP4_DISCOVER)
+    const embed_u32 ciaddr =
+        (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + 12u, .width = MMGR_ENDIAN_32);
+    const embed_u32 start = g_direct ? g_offer : BROADCAST;
+    const embed_u32 to = (ciaddr != 0u && !g_loud) ? ciaddr : start;
+    if (type == (embed_u8)IDEMIP_DHCP4_DISCOVER)
     {
-        server_says((uint8_t)IDEMIP_DHCP4_OFFER, xid, g_offer, start);
+        server_says((embed_u8)IDEMIP_DHCP4_OFFER, xid, g_offer, start);
     }
-    if (type == (uint8_t)IDEMIP_DHCP4_INFORM)
+    if (type == (embed_u8)IDEMIP_DHCP4_INFORM)
     {
-        server_says((uint8_t)IDEMIP_DHCP4_ACK, xid, 0u, ciaddr);
+        server_says((embed_u8)IDEMIP_DHCP4_ACK, xid, 0u, ciaddr);
     }
-    if (type == (uint8_t)IDEMIP_DHCP4_REQUEST)
+    if (type == (embed_u8)IDEMIP_DHCP4_REQUEST)
     {
-        server_says(g_refuses ? (uint8_t)IDEMIP_DHCP4_NAK : (uint8_t)IDEMIP_DHCP4_ACK, xid, g_refuses ? 0u : g_offer,
+        server_says(g_refuses ? (embed_u8)IDEMIP_DHCP4_NAK : (embed_u8)IDEMIP_DHCP4_ACK, xid, g_refuses ? 0u : g_offer,
                     g_refuses ? BROADCAST : to);
     }
 }
@@ -679,14 +686,14 @@ static inline void serve(const Packet *p)
 
 static inline void answer(const Packet *p)
 {
-    if (g_station != NULL)
+    if (g_station != EMBED_NULL)
     {
         g_station(p);
     }
-    const uint8_t *const arp = arp_of(p);
-    if (arp != NULL)
+    const embed_u8 *const arp = arp_of(p);
+    if (arp != EMBED_NULL)
     {
-        const uint32_t about = idemip_arp_tpa(arp);
+        const embed_u32 about = idemip_arp_tpa(arp);
         if (is_taken(about))
         {
             say_arp(PEER, IDEMIP_ARP_OP_REPLY, about, idemip_arp_spa(arp));
@@ -704,14 +711,14 @@ static inline void answer(const Packet *p)
 // --- the clock ------------------------------------------------------------------
 
 // One tick. A host that sleeps for the wait misses nothing, and one whose wait ended has work.
-static inline uint32_t run_tick(void)
+static inline embed_u32 run_tick(void)
 {
     TickIo *const ti = IDEMIP_TICK_IO(u.tick);
     ti->open_args = (TickOpenArgs){.now_ms = g_now, .rand = draw()};
     Tick.wait(u.tick);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ti->status);
-    const uint32_t until = ti->until_ms;
-    const uint32_t claims = g_claims;
+    const embed_u32 until = ti->until_ms;
+    const embed_u32 claims = g_claims;
     unsigned steps = 0u;
     int early = -1;
     Tick.open(u.tick);
@@ -757,14 +764,14 @@ static inline void deliver_wire(void)
 }
 
 // The next @p run_ms milliseconds, from one end of a wait to the next one.
-static inline void run_for(uint32_t run_ms)
+static inline void run_for(embed_u32 run_ms)
 {
-    const uint32_t end = g_now + run_ms;
+    const embed_u32 end = g_now + run_ms;
     for (;;)
     {
         deliver_wire();
         // One millisecond has one tick, and what comes after that tick waits for the next one.
-        uint32_t next = 1u;
+        embed_u32 next = 1u;
         if (g_ticked != g_now)
         {
             next = run_tick();
@@ -782,9 +789,9 @@ static inline void run_for(uint32_t run_ms)
 
 // --- what the suite reads ----------------------------------------------------
 
-static inline uint8_t events(void)
+static inline embed_u8 events(void)
 {
-    const uint8_t seen = conf()->events;
+    const embed_u8 seen = conf()->events;
     conf()->events = 0u;
     return seen;
 }
@@ -797,7 +804,7 @@ static inline const NetifIo *first(void)
     return IDEMIP_NETIF_IO(u.netif);
 }
 
-static inline embed_bool has(uint32_t addr)
+static inline embed_bool has(embed_u32 addr)
 {
     NetifIo *const nf = IDEMIP_NETIF_IO(u.netif);
     nf->route_args.dst = addr;
@@ -806,10 +813,10 @@ static inline embed_bool has(uint32_t addr)
 }
 
 // The link-local address of the interface, or 0.
-static inline uint32_t local(void)
+static inline embed_u32 local(void)
 {
     NetifIo *const nf = IDEMIP_NETIF_IO(u.netif);
-    for (uint8_t slot = 0u; slot < IDEMIP_IP4_ADDRESSES; slot++)
+    for (embed_u8 slot = 0u; slot < IDEMIP_IP4_ADDRESSES; slot++)
     {
         nf->addr4_args = (NetifAddr4Args){.index = 0u, .slot = slot};
         Netif.get_addr4(u.netif);
@@ -822,12 +829,12 @@ static inline uint32_t local(void)
 }
 
 // The @p nth ARP packet of the host from @p spa about @p tpa, or null. 0 for tpa is each one.
-static inline const Packet *arp_sent(uint32_t spa, uint32_t tpa, unsigned nth)
+static inline const Packet *arp_sent(embed_u32 spa, embed_u32 tpa, unsigned nth)
 {
     for (unsigned i = 0u; i < g_logged; i++)
     {
-        const uint8_t *const arp = arp_of(&g_log[i]);
-        if (arp == NULL || idemip_arp_spa(arp) != spa || (tpa != 0u && idemip_arp_tpa(arp) != tpa))
+        const embed_u8 *const arp = arp_of(&g_log[i]);
+        if (arp == EMBED_NULL || idemip_arp_spa(arp) != spa || (tpa != 0u && idemip_arp_tpa(arp) != tpa))
         {
             continue;
         }
@@ -837,13 +844,13 @@ static inline const Packet *arp_sent(uint32_t spa, uint32_t tpa, unsigned nth)
         }
         nth--;
     }
-    return NULL;
+    return EMBED_NULL;
 }
 
-static inline unsigned arp_count(uint32_t spa, uint32_t tpa)
+static inline unsigned arp_count(embed_u32 spa, embed_u32 tpa)
 {
     unsigned found = 0u;
-    while (arp_sent(spa, tpa, found) != NULL)
+    while (arp_sent(spa, tpa, found) != EMBED_NULL)
     {
         found++;
     }
@@ -851,12 +858,12 @@ static inline unsigned arp_count(uint32_t spa, uint32_t tpa)
 }
 
 #if IDEMIP_ENABLE_UDP
-static inline const Packet *dhcp_sent(uint8_t type, unsigned nth)
+static inline const Packet *dhcp_sent(embed_u8 type, unsigned nth)
 {
     for (unsigned i = 0u; i < g_logged; i++)
     {
-        const uint8_t *const msg = dhcp_of(&g_log[i]);
-        if (msg == NULL || option(msg, IDEMIP_DHCP4_OPT_MSG_TYPE)[0] != type)
+        const embed_u8 *const msg = dhcp_of(&g_log[i]);
+        if (msg == EMBED_NULL || option(msg, IDEMIP_DHCP4_OPT_MSG_TYPE)[0] != type)
         {
             continue;
         }
@@ -866,25 +873,25 @@ static inline const Packet *dhcp_sent(uint8_t type, unsigned nth)
         }
         nth--;
     }
-    return NULL;
+    return EMBED_NULL;
 }
 
-static inline unsigned dhcp_count(uint8_t type)
+static inline unsigned dhcp_count(embed_u8 type)
 {
     unsigned found = 0u;
-    while (dhcp_sent(type, found) != NULL)
+    while (dhcp_sent(type, found) != EMBED_NULL)
     {
         found++;
     }
     return found;
 }
 
-static inline uint32_t from(const Packet *p)
+static inline embed_u32 from(const Packet *p)
 {
     return idemip_ip4_src(p->bytes + IDEMIP_ETH_HDR_LEN);
 }
 
-static inline uint32_t to(const Packet *p)
+static inline embed_u32 to(const Packet *p)
 {
     return idemip_ip4_dst(p->bytes + IDEMIP_ETH_HDR_LEN);
 }
@@ -900,7 +907,7 @@ static inline void lease_up(void)
 }
 #endif
 
-static inline IdemIpStatus assign(uint32_t addr, uint32_t gw, embed_bool is_first)
+static inline IdemIpStatus assign(embed_u32 addr, embed_u32 gw, embed_bool is_first)
 {
     conf()->addr_args = (Ip4ConfigAddrArgs){
         .addr = addr, .mask = MASK, .gw = gw, .now_ms = g_now, .defense = IDEMIP_ACD_DEFEND_ONCE, .first = is_first};
@@ -917,7 +924,7 @@ static inline IdemIpStatus inform(void)
 }
 #endif
 
-static inline IdemIpStatus take_out(uint32_t addr)
+static inline IdemIpStatus take_out(embed_u32 addr)
 {
     conf()->addr_args = (Ip4ConfigAddrArgs){.addr = addr, .now_ms = g_now};
     Ip4Config.remove(u.conf);

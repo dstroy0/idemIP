@@ -28,29 +28,29 @@ EMBED_STATIC_ASSERT((IDEMIP_PERMUTE_BLOCK_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
 // result with the other half, then the halves change places. A round can be undone for any function, so the whole is a
 // permutation. sec 5.1 steps 1 and 6 split an odd width into halves that differ by one bit, and each round keeps the
 // width of the half that it changes. An even number of rounds puts each half back in its place.
-uint32_t idemip_permute_forward(const IdemIpPermuteArgs *args)
+embed_u32 idemip_permute_forward(const IdemIpPermuteArgs *args)
 {
-    uint8_t *const block = args->work;
-    uint8_t *const hash = args->work + IDEMIP_PERMUTE_BLOCK_BYTES;
-    const uint32_t left_bits = (uint32_t)args->width >> 1u;
-    const uint32_t right_bits = (uint32_t)args->width - left_bits;
-    const uint32_t masks[2] = {(1u << left_bits) - 1u, (1u << right_bits) - 1u};
-    uint32_t left = args->value >> right_bits;
-    uint32_t right = args->value & masks[1];
+    embed_u8 *const block = args->work;
+    embed_u8 *const hash = args->work + IDEMIP_PERMUTE_BLOCK_BYTES;
+    const embed_u32 left_bits = (embed_u32)args->width >> 1u;
+    const embed_u32 right_bits = (embed_u32)args->width - left_bits;
+    const embed_u32 masks[2] = {(1u << left_bits) - 1u, (1u << right_bits) - 1u};
+    embed_u32 left = args->value >> right_bits;
+    embed_u32 right = args->value & masks[1];
 
     block[PERMUTE_OFF_WIDTH] = args->width;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = block + PERMUTE_OFF_TWEAK, .val = args->tweak,
                .width = MMGR_ENDIAN_32);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = block + PERMUTE_OFF_KEY, .at = args->key,
-               .size = (size_t)IDEMIP_PERMUTE_KEY_BYTES);
-    for (uint8_t step = 0u; step < PERMUTE_ROUNDS; step++)
+               .size = (embed_word)IDEMIP_PERMUTE_KEY_BYTES);
+    for (embed_u8 step = 0u; step < PERMUTE_ROUNDS; step++)
     {
         block[0] = step;
         // Explicit cast narrows a half, which is 16 bits at the most.
-        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = block + PERMUTE_OFF_HALF, .val = (uint16_t)right,
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = block + PERMUTE_OFF_HALF, .val = (embed_u16)right,
                    .width = MMGR_ENDIAN_16);
-        sha256.digest(hash, block, (size_t)IDEMIP_PERMUTE_BLOCK_BYTES);
-        const uint32_t mixed = left ^ (sha256.word(hash, 7u) & masks[step & 1u]);
+        sha256.digest(hash, block, (embed_word)IDEMIP_PERMUTE_BLOCK_BYTES);
+        const embed_u32 mixed = left ^ (sha256.word(hash, 7u) & masks[step & 1u]);
         left = right;
         right = mixed;
     }

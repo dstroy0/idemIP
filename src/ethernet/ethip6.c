@@ -12,8 +12,8 @@
 
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
 
-#include "src/ethernet/ethip6.h"
 #include "src/ethernet/ethernet_defines.h"
+#include "src/ethernet/ethip6.h"
 #include "src/ip/ipv6_defines.h"
 
 EMBED_BEGIN_DECLS
@@ -22,17 +22,17 @@ EMBED_BEGIN_DECLS
 typedef struct
 {
     embed_bool ready;
-    uint8_t pad[7];
+    embed_u8 pad[7];
 } Ethip6Ctx;
 
 // Where this unit's context sits, as a compile-time fact: on the alignment, and inside what
 // holds it. common.h's IDEMIP_ASSERT_REGION states both.
-IDEMIP_ASSERT_REGION(IDEMIP_ETHIP6_OFF_CTX, sizeof(Ethip6Ctx), IDEMIP_ETHIP6_OFF_END, "ethip6's context");
+IDEMIP_ASSERT_REGION(IDEMIP_ETHIP6_OFF_CTX, EMBED_SIZEOF(Ethip6Ctx), IDEMIP_ETHIP6_OFF_END, "ethip6's context");
 
 // The caller's borrow, split: the operand block, then the context. ethip6.h publishes the offsets;
 // these two asserts prove the span covers them before anything runs.
 EMBED_STATIC_ASSERT(
-    IDEMIP_ETHIP6_OFF_CTX + sizeof(Ethip6Ctx) <= IDEMIP_ETHIP6_OFF_END,
+    IDEMIP_ETHIP6_OFF_CTX + EMBED_SIZEOF(Ethip6Ctx) <= IDEMIP_ETHIP6_OFF_END,
     "IDEMIP_ETHIP6_CTX_BYTES is short of the operand block and the context - raise it in idemip_config.h");
 EMBED_STATIC_ASSERT(IDEMIP_ETHIP6_OFF_END <= IDEMIP_ETHIP6_BORROW,
                     "IDEMIP_ETHIP6_BORROW is short of the map - raise IDEMIP_ETHIP6_CTX_BYTES in idemip_config.h");
@@ -48,10 +48,10 @@ EMBED_STATIC_ASSERT(IDEMIP_ETHIP6_OFF_END <= IDEMIP_ETHIP6_BORROW,
 
 // RFC 2464 sec 4: the OUI becomes the company_id, the fourth and fifth octets are FFFE, the last
 // three octets of the Ethernet address become the last three, and the U/L bit is complemented.
-static void ethip6_iid_from_mac(uint8_t *iid, const uint8_t *mac)
+static void ethip6_iid_from_mac(embed_u8 *iid, const embed_u8 *mac)
 {
     EMBED_CALL(proxim.read, ProximusCfg, .dst = iid, .at = mac, .size = IDEMIP_ETHIP6_OUI_LEN);
-    iid[0] = (uint8_t)(iid[0] ^ IDEMIP_ETHIP6_UL_BIT);
+    iid[0] = (embed_u8)(iid[0] ^ IDEMIP_ETHIP6_UL_BIT);
     iid[IDEMIP_ETHIP6_OFF_FFFE] = IDEMIP_ETHIP6_EUI64_FF;
     iid[IDEMIP_ETHIP6_OFF_FFFE + 1u] = IDEMIP_ETHIP6_EUI64_FE;
     EMBED_CALL(proxim.read, ProximusCfg, .dst = iid + IDEMIP_ETHIP6_IID_LEN - IDEMIP_ETHIP6_TAIL_LEN,
@@ -60,14 +60,14 @@ static void ethip6_iid_from_mac(uint8_t *iid, const uint8_t *mac)
 
 // RFC 2464 sec 4: a zero U/L bit in the built-in address signifies "a universally administered IEEE
 // 802 address", which the complement turns into the one a globally unique identifier carries.
-static embed_bool ethip6_is_universal(const uint8_t *mac)
+static embed_bool ethip6_is_universal(const embed_u8 *mac)
 {
     return ((mac[0] & IDEMIP_ETHIP6_UL_BIT) == 0u) ? EMBED_TRUE : EMBED_FALSE;
 }
 
 // --- the entries -----------------------------------------------------------
 
-void idemip_ethip6_clear(uint8_t *work)
+void idemip_ethip6_clear(embed_u8 *work)
 {
     if (!work)
     {
@@ -83,7 +83,7 @@ void idemip_ethip6_clear(uint8_t *work)
 // last four octets are the last four octets of DST." A destination that is not multicast (RFC 4291
 // sec 2.7) is ERR: the mapping is stated for a multicast DST alone, and no retry changes an
 // address.
-void idemip_ethip6_multicast_map(uint8_t *work)
+void idemip_ethip6_multicast_map(embed_u8 *work)
 {
     if (!work)
     {
@@ -92,11 +92,11 @@ void idemip_ethip6_multicast_map(uint8_t *work)
     Ethip6Io *io = ETHIP6_IO(work);
     io->status = IDEMIP_ERR;
     mmgr_buf_zero(io->mac, IDEMIP_MAC_LEN);
-    if (!ETHIP6_CTX(work)->ready || io->multicast_args.dst == NULL)
+    if (!ETHIP6_CTX(work)->ready || io->multicast_args.dst == EMBED_NULL)
     {
         return;
     }
-    const uint8_t *dst = io->multicast_args.dst;
+    const embed_u8 *dst = io->multicast_args.dst;
     if (dst[0] != IDEMIP_ETHIP6_MULTICAST_PREFIX)
     {
         return;
@@ -109,7 +109,7 @@ void idemip_ethip6_multicast_map(uint8_t *work)
 }
 
 // RFC 2464 sec 4, the EUI-64 interface identifier of a built-in 48-bit address.
-void idemip_ethip6_eui64(uint8_t *work)
+void idemip_ethip6_eui64(embed_u8 *work)
 {
     if (!work)
     {
@@ -119,7 +119,7 @@ void idemip_ethip6_eui64(uint8_t *work)
     io->status = IDEMIP_ERR;
     mmgr_buf_zero(io->iid, IDEMIP_ETHIP6_IID_LEN);
     io->universal = EMBED_FALSE;
-    if (!ETHIP6_CTX(work)->ready || io->mac_args.mac == NULL)
+    if (!ETHIP6_CTX(work)->ready || io->mac_args.mac == EMBED_NULL)
     {
         return;
     }
@@ -131,7 +131,7 @@ void idemip_ethip6_eui64(uint8_t *work)
 // RFC 2464 sec 5: "The IPv6 link-local address for an Ethernet interface is formed by appending the
 // Interface Identifier, as defined above, to the prefix FE80::/64." The prefix is the 1111111010
 // and 54 zero bits the sec 5 figure prints.
-void idemip_ethip6_linklocal(uint8_t *work)
+void idemip_ethip6_linklocal(embed_u8 *work)
 {
     if (!work)
     {
@@ -141,7 +141,7 @@ void idemip_ethip6_linklocal(uint8_t *work)
     io->status = IDEMIP_ERR;
     mmgr_buf_zero(io->addr, IDEMIP_IP6_ADDR_LEN);
     io->universal = EMBED_FALSE;
-    if (!ETHIP6_CTX(work)->ready || io->mac_args.mac == NULL)
+    if (!ETHIP6_CTX(work)->ready || io->mac_args.mac == EMBED_NULL)
     {
         return;
     }

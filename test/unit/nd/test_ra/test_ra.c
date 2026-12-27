@@ -17,21 +17,21 @@
 #include <unity.h>
 
 #define CANARY 0x5Au
-#define WORK_BYTES ((size_t)(IDEMIP_RA_BORROW + 16))
+#define WORK_BYTES ((embed_word)(IDEMIP_RA_BORROW + 16))
 #define IO(w) IDEMIP_RA_IO(w)
 #define RAND_MAX32 0xFFFFFFFFu // the draw that gives the longest interval
 
-static uint8_t *work_a;
-static uint8_t g_out[1280];
-static uint8_t g_msg[256];
-static size_t g_msg_len;
+static embed_u8 *work_a;
+static embed_u8 g_out[1280];
+static embed_u8 g_msg[256];
+static embed_word g_msg_len;
 static IdemIpRaCfg g_cfg;
 
-static const uint8_t g_src[IDEMIP_IP6_ADDR_LEN] = {0xFE, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
-static const uint8_t g_peer[IDEMIP_IP6_ADDR_LEN] = {0xFE, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2};
-static const uint8_t g_none[IDEMIP_IP6_ADDR_LEN] = {0};
-static const uint8_t g_mac[6] = {0x02, 0x00, 0x5E, 0x10, 0x20, 0x30};
-static const uint8_t g_pfx[2][IDEMIP_IP6_ADDR_LEN] = {{0x20, 0x01, 0x0D, 0xB8, 0, 1}, {0x20, 0x01, 0x0D, 0xB8, 0, 2}};
+static const embed_u8 g_src[IDEMIP_IP6_ADDR_LEN] = {0xFE, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
+static const embed_u8 g_peer[IDEMIP_IP6_ADDR_LEN] = {0xFE, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2};
+static const embed_u8 g_none[IDEMIP_IP6_ADDR_LEN] = {0};
+static const embed_u8 g_mac[6] = {0x02, 0x00, 0x5E, 0x10, 0x20, 0x30};
+static const embed_u8 g_pfx[2][IDEMIP_IP6_ADDR_LEN] = {{0x20, 0x01, 0x0D, 0xB8, 0, 1}, {0x20, 0x01, 0x0D, 0xB8, 0, 2}};
 
 void setUp(void)
 {
@@ -43,7 +43,7 @@ void setUp(void)
 
 void tearDown(void)
 {
-    for (size_t i = IDEMIP_RA_BORROW; i < WORK_BYTES; i++)
+    for (embed_word i = IDEMIP_RA_BORROW; i < WORK_BYTES; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, work_a[i], "a write landed past IDEMIP_RA_BORROW");
     }
@@ -58,7 +58,7 @@ static IdemIpStatus bind(const IdemIpRaCfg *cfg)
     return IO(work_a)->status;
 }
 
-static IdemIpStatus at_time(void (*entry)(uint8_t *), uint32_t now_ms, uint32_t rand)
+static IdemIpStatus at_time(void (*entry)(embed_u8 *), embed_u32 now_ms, embed_u32 rand)
 {
     IO(work_a)->time_args.now_ms = now_ms;
     IO(work_a)->time_args.rand = rand;
@@ -66,37 +66,37 @@ static IdemIpStatus at_time(void (*entry)(uint8_t *), uint32_t now_ms, uint32_t 
     return IO(work_a)->status;
 }
 
-static uint64_t next_at(void)
+static embed_u64 next_at(void)
 {
     return EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &IO(work_a)->next_at);
 }
 
-static IdemIpStatus build_from(const uint8_t *src, size_t cap)
+static IdemIpStatus build_from(const embed_u8 *src, embed_word cap)
 {
     IO(work_a)->build_args = (RaBuildArgs){.out = g_out, .src = src, .cap = cap};
     Ra.build(work_a);
     return IO(work_a)->status;
 }
 
-static IdemIpStatus build_cap(size_t cap)
+static IdemIpStatus build_cap(embed_word cap)
 {
     return build_from(g_src, cap);
 }
 
-static uint32_t wait_at(uint32_t now_ms)
+static embed_u32 wait_at(embed_u32 now_ms)
 {
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(Ra.wait, now_ms, 0u));
     return IO(work_a)->until_ms;
 }
 
-static IdemIpStatus item(const RaItemArgs *args, uint32_t now_ms)
+static IdemIpStatus item(const RaItemArgs *args, embed_u32 now_ms)
 {
     IO(work_a)->item_args = *args;
     return at_time(Ra.item_set, now_ms, RAND_MAX32);
 }
 
-static IdemIpStatus prefix_item(const uint8_t *prefix, uint32_t valid, uint32_t preferred, embed_bool counts,
-                                uint32_t now)
+static IdemIpStatus prefix_item(const embed_u8 *prefix, embed_u32 valid, embed_u32 preferred, embed_bool counts,
+                                embed_u32 now)
 {
     const RaItemArgs args = {.prefix = prefix,
                              .valid_s = valid,
@@ -110,17 +110,18 @@ static IdemIpStatus prefix_item(const uint8_t *prefix, uint32_t valid, uint32_t 
 }
 
 // The interface advertises from @p now, and the call returns with the first message due.
-static void to_due(uint32_t now)
+static void to_due(embed_u32 now)
 {
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(Ra.start, now, RAND_MAX32));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(Ra.tick, now + IDEMIP_RA_INITIAL_INTERVAL_MS, RAND_MAX32));
 }
 
-// Option number @p nth of a type in the built message, or NULL.
-static const uint8_t *out_opt(uint8_t type, uint32_t nth)
+// Option number @p nth of a type in the built message, or EMBED_NULL.
+static const embed_u8 *out_opt(embed_u8 type, embed_u32 nth)
 {
-    uint32_t left = nth;
-    for (size_t at = IDEMIP_ICMP6_RA_HDR_LEN; at < IO(work_a)->len; at += (size_t)g_out[at + 1u] << 3)
+    embed_u32 left = nth;
+    for (embed_word at = IDEMIP_ICMP6_RA_HDR_LEN; at < IO(work_a)->len;
+         at = (embed_word)(at + ((embed_word)g_out[at + 1u] << 3)))
     {
         TEST_ASSERT_NOT_EQUAL_MESSAGE(0u, g_out[at + 1u], "an option has a Length of 0");
         if (g_out[at] == type)
@@ -132,26 +133,26 @@ static const uint8_t *out_opt(uint8_t type, uint32_t nth)
             left--;
         }
     }
-    return NULL;
+    return EMBED_NULL;
 }
 
-static void msg_begin(uint8_t type, size_t hdr)
+static void msg_begin(embed_u8 type, embed_word hdr)
 {
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = g_msg, .val = 0, .bytes = sizeof g_msg);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = g_msg, .val = 0, .bytes = EMBED_SIZEOF(g_msg));
     g_msg[0] = type;
     g_msg_len = hdr;
 }
 
-static uint8_t *msg_opt(uint8_t type, uint8_t units)
+static embed_u8 *msg_opt(embed_u8 type, embed_u8 units)
 {
-    uint8_t *const opt = g_msg + g_msg_len;
+    embed_u8 *const opt = g_msg + g_msg_len;
     opt[0] = type;
     opt[1] = units;
-    g_msg_len += (size_t)units << 3;
+    g_msg_len = (embed_word)(g_msg_len + ((embed_word)units << 3));
     return opt;
 }
 
-static IdemIpStatus give(void (*entry)(uint8_t *), const uint8_t *src, uint32_t now_ms, uint32_t rand)
+static IdemIpStatus give(void (*entry)(embed_u8 *), const embed_u8 *src, embed_u32 now_ms, embed_u32 rand)
 {
     IO(work_a)->msg_args = (RaMsgArgs){.msg = g_msg, .len = g_msg_len, .src = src, .hop_limit = 255u};
     return at_time(entry, now_ms, rand);
@@ -161,12 +162,12 @@ static IdemIpStatus give(void (*entry)(uint8_t *), const uint8_t *src, uint32_t 
 
 void test_every_entry_refuses_a_null_and_an_unbound_borrow(void)
 {
-    void (*const entries[])(uint8_t *) = {Ra.item_set, Ra.start, Ra.announce, Ra.stop,  Ra.solicit,
-                                          Ra.check,    Ra.edge,  Ra.tick,     Ra.build, Ra.wait};
-    Ra.bind(NULL);
-    for (size_t i = 0u; i < sizeof entries / sizeof entries[0]; i++)
+    void (*const entries[])(embed_u8 *) = {Ra.item_set, Ra.start, Ra.announce, Ra.stop,  Ra.solicit,
+                                           Ra.check,    Ra.edge,  Ra.tick,     Ra.build, Ra.wait};
+    Ra.bind(EMBED_NULL);
+    for (embed_word i = 0u; i < EMBED_SIZEOF(entries) / EMBED_SIZEOF(entries[0]); i++)
     {
-        entries[i](NULL);
+        entries[i](EMBED_NULL);
         IO(work_a)->status = IDEMIP_OK;
         entries[i](work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
@@ -176,10 +177,10 @@ void test_every_entry_refuses_a_null_and_an_unbound_borrow(void)
 
 void test_the_map_is_ordered_and_in_the_borrow(void)
 {
-    TEST_ASSERT_TRUE((size_t)IDEMIP_RA_OFF_CTX >= sizeof(RaIo));
-    TEST_ASSERT_TRUE((size_t)IDEMIP_RA_OFF_ITEMS > (size_t)IDEMIP_RA_OFF_CTX);
-    TEST_ASSERT_TRUE((size_t)IDEMIP_RA_OFF_END <= (size_t)IDEMIP_RA_BORROW);
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_RA_OFF_ITEMS & (IDEMIP_ALIGN - 1u));
+    TEST_ASSERT_TRUE((embed_word)IDEMIP_RA_OFF_CTX >= EMBED_SIZEOF(RaIo));
+    TEST_ASSERT_TRUE((embed_word)IDEMIP_RA_OFF_ITEMS > (embed_word)IDEMIP_RA_OFF_CTX);
+    TEST_ASSERT_TRUE((embed_word)IDEMIP_RA_OFF_END <= (embed_word)IDEMIP_RA_BORROW);
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_RA_OFF_ITEMS & (IDEMIP_ALIGN - 1u));
 }
 
 // The bounds of RFC 4861 sec 6.2.1, with the 65535 of RFC 8319 sec 4.
@@ -190,15 +191,15 @@ void test_the_map_is_ordered_and_in_the_borrow(void)
 // RFC 4861 sec 6.2.1: "MUST be either zero or between MaxRtrAdvInterval and 9000 seconds."
 void test_bind_holds_the_configuration_to_the_bounds_of_the_rfc(void)
 {
-    static const uint8_t options[] = {31u, 1u, 0, 0, 0, 0, 0, 0};
-    static const uint8_t broken[] = {31u, 0u, 0, 0, 0, 0, 0, 0};
-    static const uint8_t large[IDEMIP_RA_OPTIONS_BYTES + 8u] = {31u, (IDEMIP_RA_OPTIONS_BYTES >> 3) + 1u};
+    static const embed_u8 options[] = {31u, 1u, 0, 0, 0, 0, 0, 0};
+    static const embed_u8 broken[] = {31u, 0u, 0, 0, 0, 0, 0, 0};
+    static const embed_u8 large[IDEMIP_RA_OPTIONS_BYTES + 8u] = {31u, (IDEMIP_RA_OPTIONS_BYTES >> 3) + 1u};
     const IdemIpRaCfg good[] = {
         {.lifetime_s = 0u},
         {.max_interval_s = 4u, .min_interval_s = 3u, .lifetime_s = 4u},
         {.max_interval_s = 65535u, .lifetime_s = 65535u},
         {.reachable_ms = 3600000u, .mtu = 1280u, .preference = IDEMIP_ICMP6_PRF_LOW},
-        {.options = options, .options_len = sizeof options},
+        {.options = options, .options_len = EMBED_SIZEOF(options)},
     };
     const IdemIpRaCfg bad[] = {
         {.max_interval_s = 3u},
@@ -209,20 +210,20 @@ void test_bind_holds_the_configuration_to_the_bounds_of_the_rfc(void)
         {.mtu = 1279u},
         {.preference = IDEMIP_ICMP6_PRF_RESERVED},
         {.preference = 4u},
-        {.options = NULL, .options_len = 8u},
-        {.options = broken, .options_len = sizeof broken},
-        {.options = large, .options_len = sizeof large},
+        {.options = EMBED_NULL, .options_len = 8u},
+        {.options = broken, .options_len = EMBED_SIZEOF(broken)},
+        {.options = large, .options_len = EMBED_SIZEOF(large)},
     };
-    for (size_t i = 0u; i < sizeof good / sizeof good[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(good) / EMBED_SIZEOF(good[0]); i++)
     {
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, bind(&good[i]));
     }
-    for (size_t i = 0u; i < sizeof bad / sizeof bad[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(bad) / EMBED_SIZEOF(bad[0]); i++)
     {
         TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, bind(&bad[i]));
         TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, at_time(Ra.start, 0u, 0u));
     }
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, bind(NULL));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, bind(EMBED_NULL));
 }
 
 // --- the timers ------------------------------------------------------------------
@@ -243,8 +244,8 @@ void test_the_first_messages_come_sooner_than_the_others(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(Ra.start, 0u, 0u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, at_time(Ra.start, 0u, 0u));
     TEST_ASSERT_EQUAL_UINT64(16000u, next_at());
-    uint32_t now = 0u;
-    for (uint32_t i = 0u; i < 3u; i++)
+    embed_u32 now = 0u;
+    for (embed_u32 i = 0u; i < 3u; i++)
     {
         TEST_ASSERT_EQUAL_UINT64(now + 16000u, next_at());
         TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, at_time(Ra.tick, now + 15999u, RAND_MAX32));
@@ -262,9 +263,9 @@ void test_the_first_messages_come_sooner_than_the_others(void)
 // is 3 seconds at least.
 void test_the_default_least_interval_goes_with_the_greatest(void)
 {
-    static const uint16_t max_s[] = {4u, 8u, 9u, 12u, 30u};
-    static const uint32_t min_ms[] = {3000u, 6000u, 3000u, 3000u, 9000u};
-    for (size_t i = 0u; i < 5u; i++)
+    static const embed_u16 max_s[] = {4u, 8u, 9u, 12u, 30u};
+    static const embed_u32 min_ms[] = {3000u, 6000u, 3000u, 3000u, 9000u};
+    for (embed_word i = 0u; i < 5u; i++)
     {
         const IdemIpRaCfg cfg = {.max_interval_s = max_s[i]};
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, bind(&cfg));
@@ -287,7 +288,7 @@ void test_the_default_least_interval_goes_with_the_greatest(void)
 void test_a_solicitation_is_answered_within_the_limits(void)
 {
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, bind(&g_cfg));
-    msg_begin((uint8_t)IDEMIP_ICMP6_ROUTER_SOLICIT, IDEMIP_ICMP6_RS_HDR_LEN);
+    msg_begin((embed_u8)IDEMIP_ICMP6_ROUTER_SOLICIT, IDEMIP_ICMP6_RS_HDR_LEN);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, give(Ra.solicit, g_peer, 0u, 0u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(Ra.start, 0u, RAND_MAX32));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, give(Ra.solicit, g_none, 1000u, RAND_MAX32));
@@ -308,27 +309,27 @@ void test_a_solicitation_that_the_rfc_discards_is_refused(void)
 {
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, bind(&g_cfg));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(Ra.start, 0u, 0u));
-    msg_begin((uint8_t)IDEMIP_ICMP6_ROUTER_SOLICIT, IDEMIP_ICMP6_RS_HDR_LEN);
+    msg_begin((embed_u8)IDEMIP_ICMP6_ROUTER_SOLICIT, IDEMIP_ICMP6_RS_HDR_LEN);
     (void)msg_opt(IDEMIP_ICMP6_ND_OPT_NONCE, 1u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, give(Ra.solicit, g_none, 0u, 0u));
     (void)msg_opt(IDEMIP_ICMP6_ND_OPT_SLLA, 1u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, give(Ra.solicit, g_peer, 0u, 0u));
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, give(Ra.solicit, g_none, 0u, 0u), "the source :: came with its address");
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, give(Ra.solicit, NULL, 0u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, give(Ra.solicit, EMBED_NULL, 0u, 0u));
     IO(work_a)->msg_args.src = g_peer;
     IO(work_a)->msg_args.hop_limit = 254u;
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, at_time(Ra.solicit, 0u, 0u));
     IO(work_a)->msg_args.hop_limit = 255u;
     IO(work_a)->msg_args.len = 7u;
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, at_time(Ra.solicit, 0u, 0u));
-    IO(work_a)->msg_args.msg = NULL;
+    IO(work_a)->msg_args.msg = EMBED_NULL;
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, at_time(Ra.solicit, 0u, 0u));
     g_msg[1] = 1u;
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, give(Ra.solicit, g_peer, 0u, 0u));
     g_msg[1] = 0u;
-    g_msg[0] = (uint8_t)IDEMIP_ICMP6_ROUTER_ADVERT;
+    g_msg[0] = (embed_u8)IDEMIP_ICMP6_ROUTER_ADVERT;
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, give(Ra.solicit, g_peer, 0u, 0u));
-    msg_begin((uint8_t)IDEMIP_ICMP6_ROUTER_SOLICIT, IDEMIP_ICMP6_RS_HDR_LEN);
+    msg_begin((embed_u8)IDEMIP_ICMP6_ROUTER_SOLICIT, IDEMIP_ICMP6_RS_HDR_LEN);
     g_msg_len += 8u;
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, give(Ra.solicit, g_peer, 0u, 0u), "an option with a Length of 0 passed");
 }
@@ -342,14 +343,15 @@ void test_a_router_that_stops_tells_its_hosts(void)
     to_due(0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(Ra.stop, 16500u, 0u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_RA_CEASING, IO(work_a)->state);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, build_cap(sizeof g_out), "the message from before the stop went out");
-    for (uint32_t now = 19000u; now <= 25000u; now += 3000u)
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, build_cap(EMBED_SIZEOF(g_out)),
+                                  "the message from before the stop went out");
+    for (embed_u32 now = 19000u; now <= 25000u; now += 3000u)
     {
         TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, at_time(Ra.tick, now - 1u, 0u));
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(Ra.tick, now, 0u));
-        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_cap(sizeof g_out));
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_cap(EMBED_SIZEOF(g_out)));
         TEST_ASSERT_EQUAL_UINT16(0u, icmp6_nd.ra_lifetime(g_out));
-        TEST_ASSERT_EQUAL_size_t(24u, IO(work_a)->len);
+        TEST_ASSERT_EQUAL_UINT(24u, IO(work_a)->len);
         TEST_ASSERT_FALSE(IO(work_a)->owed);
     }
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, at_time(Ra.tick, 28000u, 0u));
@@ -371,45 +373,45 @@ void test_a_router_that_stops_takes_its_routes_back(void)
 {
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, bind(&g_cfg));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, prefix_item(g_pfx[0], 7200u, 3600u, EMBED_FALSE, 0u));
-    for (uint32_t i = 0u; i < 2u; i++)
+    for (embed_u32 i = 0u; i < 2u; i++)
     {
         const RaItemArgs route = {.prefix = g_pfx[i],
                                   .valid_s = 1800u,
                                   .kind = IDEMIP_RA_ROUTE,
                                   .len = 64u,
-                                  .preference = (uint8_t)IDEMIP_ICMP6_PRF_HIGH};
+                                  .preference = (embed_u8)IDEMIP_ICMP6_PRF_HIGH};
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, item(&route, 0u));
     }
     to_due(0u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_cap(sizeof g_out));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_cap(EMBED_SIZEOF(g_out)));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(Ra.stop, 20000u, 0u));
-    for (uint32_t now = 20000u; now <= 26000u; now += 3000u)
+    for (embed_u32 now = 20000u; now <= 26000u; now += 3000u)
     {
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(Ra.tick, now, 0u));
-        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_cap(sizeof g_out));
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_cap(EMBED_SIZEOF(g_out)));
         TEST_ASSERT_FALSE(IO(work_a)->owed);
         TEST_ASSERT_EQUAL_UINT16(0u, icmp6_nd.ra_lifetime(g_out));
         TEST_ASSERT_NULL_MESSAGE(out_opt(IDEMIP_ICMP6_ND_OPT_PREFIX, 0u), "a final message has a prefix");
-        for (uint32_t i = 0u; i < 2u; i++)
+        for (embed_u32 i = 0u; i < 2u; i++)
         {
             // Explicit cast narrows the read to its width.
-            const uint8_t *const route = out_opt(IDEMIP_ICMP6_ND_OPT_ROUTE_INFO, i);
+            const embed_u8 *const route = out_opt(IDEMIP_ICMP6_ND_OPT_ROUTE_INFO, i);
             TEST_ASSERT_NOT_NULL_MESSAGE(route, "a final message does not have a route");
             TEST_ASSERT_EQUAL_HEX8_ARRAY(g_pfx[i], route + IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_PREFIX, 8u);
-            TEST_ASSERT_EQUAL_UINT32(0u, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
-                                                              .src = route + IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_LIFETIME,
-                                                              .width = MMGR_ENDIAN_32));
+            TEST_ASSERT_EQUAL_UINT32(0u, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                               .src = route + IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_LIFETIME,
+                                                               .width = MMGR_ENDIAN_32));
         }
     }
     // Explicit cast narrows the read to its width.
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, at_time(Ra.tick, 29000u, 0u));
     to_due(30000u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_cap(sizeof g_out));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_cap(EMBED_SIZEOF(g_out)));
     TEST_ASSERT_NOT_NULL(out_opt(IDEMIP_ICMP6_ND_OPT_PREFIX, 0u));
-    TEST_ASSERT_EQUAL_UINT32(1800u, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
-                                                         .src = out_opt(IDEMIP_ICMP6_ND_OPT_ROUTE_INFO, 1u) +
-                                                                IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_LIFETIME,
-                                                         .width = MMGR_ENDIAN_32));
+    TEST_ASSERT_EQUAL_UINT32(1800u, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                          .src = out_opt(IDEMIP_ICMP6_ND_OPT_ROUTE_INFO, 1u) +
+                                                                 IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_LIFETIME,
+                                                          .width = MMGR_ENDIAN_32));
 }
 
 // Sec 6.2.4: "The information contained in Router Advertisements may change through actions of system management."
@@ -418,10 +420,10 @@ void test_a_change_goes_out_soon(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, bind(&g_cfg));
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, at_time(Ra.announce, 0u, 0u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(Ra.start, 0u, RAND_MAX32));
-    uint32_t now = 0u;
-    for (uint32_t i = 0u; i < 4u; i++)
+    embed_u32 now = 0u;
+    for (embed_u32 i = 0u; i < 4u; i++)
     {
-        now = (uint32_t)next_at();
+        now = (embed_u32)next_at();
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(Ra.tick, now, RAND_MAX32));
     }
     TEST_ASSERT_EQUAL_UINT64(now + 600000u, next_at());
@@ -444,10 +446,10 @@ void test_a_change_goes_out_soon(void)
 // management."
 void test_the_message_has_each_field_of_the_configuration(void)
 {
-    static const uint8_t options[] = {31u, 1u, 9u, 9u, 9u, 9u, 9u, 9u};
+    static const embed_u8 options[] = {31u, 1u, 9u, 9u, 9u, 9u, 9u, 9u};
     g_cfg = (IdemIpRaCfg){.mac = g_mac,
                           .options = options,
-                          .options_len = sizeof options,
+                          .options_len = EMBED_SIZEOF(options),
                           .reachable_ms = 30000u,
                           .retrans_ms = 1000u,
                           .mtu = 1500u,
@@ -457,15 +459,15 @@ void test_the_message_has_each_field_of_the_configuration(void)
                           .managed = EMBED_TRUE,
                           .other = EMBED_TRUE};
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, bind(&g_cfg));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, build_cap(sizeof g_out));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, build_cap(EMBED_SIZEOF(g_out)));
     to_due(0u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, build_cap(47u), "a buffer with no room for an item was taken");
     // Explicit cast narrows the read to its width.
-    IO(work_a)->build_args = (RaBuildArgs){.out = NULL, .src = g_src, .cap = sizeof g_out};
+    IO(work_a)->build_args = (RaBuildArgs){.out = EMBED_NULL, .src = g_src, .cap = EMBED_SIZEOF(g_out)};
     Ra.build(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_cap(sizeof g_out));
-    TEST_ASSERT_EQUAL_size_t(40u, IO(work_a)->len);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_cap(EMBED_SIZEOF(g_out)));
+    TEST_ASSERT_EQUAL_UINT(40u, IO(work_a)->len);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_ROUTER_ADVERT, g_out[0]);
     TEST_ASSERT_EQUAL_UINT8(0u, g_out[1]);
     TEST_ASSERT_EQUAL_UINT8(64u, icmp6_nd.ra_cur_hop(g_out));
@@ -474,30 +476,30 @@ void test_the_message_has_each_field_of_the_configuration(void)
     TEST_ASSERT_EQUAL_UINT32(30000u, icmp6_nd.ra_reachable(g_out));
     TEST_ASSERT_EQUAL_UINT32(1000u, icmp6_nd.ra_retrans(g_out));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_mac, out_opt(IDEMIP_ICMP6_ND_OPT_SLLA, 0u) + 2, 6u);
-    TEST_ASSERT_EQUAL_HEX16(0u, (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
-                                                     .src = out_opt(IDEMIP_ICMP6_ND_OPT_MTU, 0u) + 2,
-                                                     .width = MMGR_ENDIAN_16));
-    TEST_ASSERT_EQUAL_UINT32(1500u, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
-                                                         .src = out_opt(IDEMIP_ICMP6_ND_OPT_MTU, 0u) + 4,
-                                                         .width = MMGR_ENDIAN_32));
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(options, out_opt(31u, 0u), sizeof options);
+    TEST_ASSERT_EQUAL_HEX16(0u, (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                      .src = out_opt(IDEMIP_ICMP6_ND_OPT_MTU, 0u) + 2,
+                                                      .width = MMGR_ENDIAN_16));
+    TEST_ASSERT_EQUAL_UINT32(1500u, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                          .src = out_opt(IDEMIP_ICMP6_ND_OPT_MTU, 0u) + 4,
+                                                          .width = MMGR_ENDIAN_32));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(options, out_opt(31u, 0u), EMBED_SIZEOF(options));
     TEST_ASSERT_EQUAL_HEX8(0xFFu, IO(work_a)->dst[0]);
     TEST_ASSERT_EQUAL_HEX8(0x02u, IO(work_a)->dst[1]);
     TEST_ASSERT_EQUAL_HEX8(0x01u, IO(work_a)->dst[15]);
     TEST_ASSERT_EQUAL_HEX16_MESSAGE(0u, icmp6_build.cksum(g_out, IO(work_a)->len, g_src, IO(work_a)->dst),
                                     "the Checksum does not hold");
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, build_cap(sizeof g_out), "one message was built twice");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, build_cap(EMBED_SIZEOF(g_out)), "one message was built twice");
 
     // RFC 4191 sec 2.2: with a Router Lifetime of zero the preference is (00). With no link-layer address the option
     // goes.
     g_cfg.lifetime_s = 0u;
-    g_cfg.mac = NULL;
+    g_cfg.mac = EMBED_NULL;
     g_cfg.options_len = 0u;
     g_cfg.mtu = 0u;
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(Ra.tick, 40000u, 0u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_cap(sizeof g_out));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_cap(EMBED_SIZEOF(g_out)));
     TEST_ASSERT_EQUAL_HEX8(0xC0u, icmp6_nd.ra_flags(g_out));
-    TEST_ASSERT_EQUAL_size_t(16u, IO(work_a)->len);
+    TEST_ASSERT_EQUAL_UINT(16u, IO(work_a)->len);
 }
 
 // Two names, and three octets of padding. The lifetime is three times the greatest interval of 600 seconds, or the one
@@ -513,34 +515,34 @@ void test_the_message_has_each_field_of_the_configuration(void)
 void test_the_search_list_goes_out_as_its_option(void)
 {
 #if IDEMIP_ENABLE_RA_SEARCH_LIST
-    static const uint8_t names[] = {3u, 'l', 'a', 'n', 7u,  'e', 'x', 'a', 'm', 'p', 'l', 'e',
-                                    0u, 4u,  'h', 'o', 'm', 'e', 4u,  'a', 'r', 'p', 'a', 0u};
-    static const uint8_t options[] = {200u, 1u, 9u, 9u, 9u, 9u, 9u, 9u};
-    static const uint32_t want[4] = {1800u, 7200u, 5000u, 0u};
+    static const embed_u8 names[] = {3u, 'l', 'a', 'n', 7u,  'e', 'x', 'a', 'm', 'p', 'l', 'e',
+                                     0u, 4u,  'h', 'o', 'm', 'e', 4u,  'a', 'r', 'p', 'a', 0u};
+    static const embed_u8 options[] = {200u, 1u, 9u, 9u, 9u, 9u, 9u, 9u};
+    static const embed_u32 want[4] = {1800u, 7200u, 5000u, 0u};
     for (unsigned i = 0u; i < 4u; i++)
     {
         // Explicit cast narrows the read to its width.
         g_cfg.options = options;
-        g_cfg.options_len = sizeof options;
+        g_cfg.options_len = EMBED_SIZEOF(options);
         g_cfg.search = names;
-        g_cfg.search_len = sizeof names - ((i == 0u) ? 11u : 0u);
+        g_cfg.search_len = EMBED_SIZEOF(names) - ((i == 0u) ? 11u : 0u);
         g_cfg.search_s = (i == 0u) ? 0u : 7200u;
         g_cfg.valid_max_s = (i == 0u) ? 0u : ((i == 2u) ? 5000u : 9000u);
         g_cfg.search_ended = (embed_bool)(i == 3u);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, bind(&g_cfg));
         to_due(0u);
-        EMBED_CALL(memor.set, MemoriaCfg, .dst = g_out, .val = 0xA5, .bytes = sizeof g_out);
-        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_cap(sizeof g_out));
+        EMBED_CALL(memor.set, MemoriaCfg, .dst = g_out, .val = 0xA5, .bytes = EMBED_SIZEOF(g_out));
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_cap(EMBED_SIZEOF(g_out)));
         TEST_ASSERT_NOT_NULL(out_opt(200u, 0u));
-        const uint8_t *const option = out_opt(31u, 0u);
+        const embed_u8 *const option = out_opt(31u, 0u);
         TEST_ASSERT_NOT_NULL(option);
         TEST_ASSERT_EQUAL_UINT8((i == 0u) ? 3u : 4u, option[1]);
         TEST_ASSERT_EQUAL_HEX16(
-            0u, (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = option + 2, .width = MMGR_ENDIAN_16));
+            0u, (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = option + 2, .width = MMGR_ENDIAN_16));
         TEST_ASSERT_EQUAL_UINT32(
-            want[i], (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = option + 4, .width = MMGR_ENDIAN_32));
+            want[i], (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = option + 4, .width = MMGR_ENDIAN_32));
         TEST_ASSERT_EQUAL_HEX8_ARRAY(names, option + 8, g_cfg.search_len);
-        for (size_t at = 8u + g_cfg.search_len; at < (size_t)option[1] << 3; at++)
+        for (embed_word at = 8u + g_cfg.search_len; at < (embed_word)option[1] << 3; at++)
         {
             TEST_ASSERT_EQUAL_HEX8(0u, option[at]);
         }
@@ -555,44 +557,44 @@ void test_the_search_list_goes_out_as_its_option(void)
 // [RFC1035]."
 void test_a_search_list_that_is_not_valid_is_refused(void)
 {
-    static const uint8_t good[] = {1u, 'a', 0u};
-    static const uint8_t no_end[] = {1u, 'a'};
-    static const uint8_t past_end[] = {5u, 'a', 0u};
-    static const uint8_t no_label[] = {0u};
-    static const uint8_t second[] = {1u, 'a', 0u, 0u};
-    static const uint8_t pointer[] = {1u, 'a', 0xC0u, 0u};
-    static uint8_t large[IDEMIP_RA_OPTIONS_BYTES];
-    static const uint8_t options[8] = {200u, 1u};
+    static const embed_u8 good[] = {1u, 'a', 0u};
+    static const embed_u8 no_end[] = {1u, 'a'};
+    static const embed_u8 past_end[] = {5u, 'a', 0u};
+    static const embed_u8 no_label[] = {0u};
+    static const embed_u8 second[] = {1u, 'a', 0u, 0u};
+    static const embed_u8 pointer[] = {1u, 'a', 0xC0u, 0u};
+    static embed_u8 large[IDEMIP_RA_OPTIONS_BYTES];
+    static const embed_u8 options[8] = {200u, 1u};
     const struct
     {
-        const uint8_t *names;
-        size_t len;
-        size_t options;
+        const embed_u8 *names;
+        embed_word len;
+        embed_word options;
         embed_bool ok;
     } list[] = {
-        {good, sizeof good, 0u, EMBED_TRUE},
-        {NULL, 3u, 0u, EMBED_FALSE},
-        {no_end, sizeof no_end, 0u, EMBED_FALSE},
-        {past_end, sizeof past_end, 0u, EMBED_FALSE},
-        {no_label, sizeof no_label, 0u, EMBED_FALSE},
-        {second, sizeof second, 0u, EMBED_FALSE},
-        {pointer, sizeof pointer, 0u, EMBED_FALSE},
-        {good, ~(size_t)0u, 0u, EMBED_FALSE},
+        {good, EMBED_SIZEOF(good), 0u, EMBED_TRUE},
+        {EMBED_NULL, 3u, 0u, EMBED_FALSE},
+        {no_end, EMBED_SIZEOF(no_end), 0u, EMBED_FALSE},
+        {past_end, EMBED_SIZEOF(past_end), 0u, EMBED_FALSE},
+        {no_label, EMBED_SIZEOF(no_label), 0u, EMBED_FALSE},
+        {second, EMBED_SIZEOF(second), 0u, EMBED_FALSE},
+        {pointer, EMBED_SIZEOF(pointer), 0u, EMBED_FALSE},
+        {good, (embed_word) ~(embed_word)0u, 0u, EMBED_FALSE},
         {large, IDEMIP_RA_OPTIONS_BYTES - 8u, 0u, EMBED_TRUE},
         {large, IDEMIP_RA_OPTIONS_BYTES - 8u, 8u, EMBED_FALSE},
         {large, IDEMIP_RA_OPTIONS_BYTES, 0u, EMBED_FALSE},
     };
-    for (size_t i = 0u; i < sizeof list / sizeof list[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(list) / EMBED_SIZEOF(list[0]); i++)
     {
         // Names of one label of one octet fill the large one. The first has one octet more where the count is odd.
-        const size_t fill = (list[i].names == large) ? list[i].len : 0u;
-        for (size_t at = 0u; at < fill;)
+        const embed_word fill = (list[i].names == large) ? list[i].len : 0u;
+        for (embed_word at = 0u; at < fill;)
         {
-            const size_t label = ((fill - at) % 3u == 0u) ? 1u : 2u;
-            large[at] = (uint8_t)label;
+            const embed_word label = ((fill - at) % 3u == 0u) ? 1u : 2u;
+            large[at] = (embed_u8)label;
             EMBED_CALL(memor.set, MemoriaCfg, .dst = large + at + 1u, .val = 'a', .bytes = label);
             large[at + 1u + label] = 0u;
-            at += label + 2u;
+            at = (embed_word)(at + (label + 2u));
         }
         const IdemIpRaCfg cfg = {
             .options = options, .options_len = list[i].options, .search = list[i].names, .search_len = list[i].len};
@@ -603,9 +605,9 @@ void test_a_search_list_that_is_not_valid_is_refused(void)
 // The caller's options can be too long for a buffer that has room for an item.
 void test_a_buffer_with_no_room_for_the_first_options_is_refused(void)
 {
-    static uint8_t options[64] = {31u, 8u};
+    static embed_u8 options[64] = {31u, 8u};
     g_cfg.options = options;
-    g_cfg.options_len = sizeof options;
+    g_cfg.options_len = EMBED_SIZEOF(options);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, bind(&g_cfg));
     to_due(0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, build_cap(87u));
@@ -616,15 +618,15 @@ void test_a_buffer_with_no_room_for_the_first_options_is_refused(void)
 // sent". The address is the one of the send, because an interface can get another one after a duplicate.
 void test_the_source_of_a_message_is_a_link_local_address(void)
 {
-    static const uint8_t global[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01};
-    static const uint8_t site[IDEMIP_IP6_ADDR_LEN] = {0xFE, 0xC0};
+    static const embed_u8 global[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01};
+    static const embed_u8 site[IDEMIP_IP6_ADDR_LEN] = {0xFE, 0xC0};
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, bind(&g_cfg));
     to_due(0u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, build_from(NULL, sizeof g_out));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, build_from(global, sizeof g_out));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, build_from(site, sizeof g_out));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, build_from(EMBED_NULL, EMBED_SIZEOF(g_out)));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, build_from(global, EMBED_SIZEOF(g_out)));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, build_from(site, EMBED_SIZEOF(g_out)));
     TEST_ASSERT_TRUE(IO(work_a)->owed);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_from(g_peer, sizeof g_out));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_from(g_peer, EMBED_SIZEOF(g_out)));
     TEST_ASSERT_EQUAL_HEX16(0u, icmp6_build.cksum(g_out, IO(work_a)->len, g_peer, IO(work_a)->dst));
 }
 
@@ -634,12 +636,12 @@ void test_a_message_with_a_configuration_that_is_not_valid_does_not_go(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, bind(&g_cfg));
     to_due(0u);
     g_cfg.lifetime_s = 1u;
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, build_cap(sizeof g_out));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, build_cap(EMBED_SIZEOF(g_out)));
     TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->owed, "the message waits for a build that never works");
     g_cfg.lifetime_s = 1800u;
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, build_cap(sizeof g_out));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, build_cap(EMBED_SIZEOF(g_out)));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(Ra.tick, 40000u, 0u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_cap(sizeof g_out));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_cap(EMBED_SIZEOF(g_out)));
 }
 
 // The wait ends when the next message is due, and a message that is due has none.
@@ -652,7 +654,7 @@ void test_the_wait_ends_with_the_next_message(void)
     TEST_ASSERT_EQUAL_UINT32(1u, wait_at(999u + IDEMIP_RA_INITIAL_INTERVAL_MS));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(Ra.tick, 1000u + IDEMIP_RA_INITIAL_INTERVAL_MS, RAND_MAX32));
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, wait_at(1000u + IDEMIP_RA_INITIAL_INTERVAL_MS), "a message waits for a build");
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_cap(sizeof g_out));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_cap(EMBED_SIZEOF(g_out)));
     TEST_ASSERT_EQUAL_UINT32(IDEMIP_RA_INITIAL_INTERVAL_MS, wait_at(1000u + IDEMIP_RA_INITIAL_INTERVAL_MS));
     // The final messages have the least time between them.
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(Ra.stop, 1000u + IDEMIP_RA_INITIAL_INTERVAL_MS, 0u));
@@ -674,8 +676,8 @@ void test_the_wait_ends_with_the_next_message(void)
 // RFC 8781 sec 4.1: "is less than 8, then the Scaled Lifetime field SHOULD be set to 1."
 void test_each_kind_of_item_goes_out_as_its_option(void)
 {
-    static const uint8_t long_route[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 0, 0xAB, 0xFF, 0xFF};
-    static const uint8_t server[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x53};
+    static const embed_u8 long_route[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 0, 0xAB, 0xFF, 0xFF};
+    static const embed_u8 server[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x53};
     const RaItemArgs args[] = {
         {.prefix = g_pfx[0],
          .valid_s = 7200u,
@@ -696,7 +698,7 @@ void test_each_kind_of_item_goes_out_as_its_option(void)
         {.prefix = g_pfx[0], .valid_s = 1u, .kind = IDEMIP_RA_NAT64, .len = 96u},
     };
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, bind(&g_cfg));
-    for (size_t i = 0u; i < sizeof args / sizeof args[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(args) / EMBED_SIZEOF(args[0]); i++)
     {
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, item(&args[i], 0u));
         TEST_ASSERT_EQUAL_UINT8(i, IO(work_a)->entry);
@@ -704,30 +706,30 @@ void test_each_kind_of_item_goes_out_as_its_option(void)
     }
     // Explicit cast narrows the read to its width.
     to_due(0u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_cap(sizeof g_out));
-    const uint8_t *opt = out_opt(IDEMIP_ICMP6_ND_OPT_PREFIX, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_cap(EMBED_SIZEOF(g_out)));
+    const embed_u8 *opt = out_opt(IDEMIP_ICMP6_ND_OPT_PREFIX, 0u);
     TEST_ASSERT_EQUAL_UINT8(4u, opt[1]);
     TEST_ASSERT_EQUAL_UINT8(64u, opt[2]);
     TEST_ASSERT_EQUAL_HEX8(0x80u, opt[3]);
     TEST_ASSERT_EQUAL_UINT32(
-        7200u, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = opt + 4, .width = MMGR_ENDIAN_32));
+        7200u, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = opt + 4, .width = MMGR_ENDIAN_32));
     TEST_ASSERT_EQUAL_UINT32(
-        3600u, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = opt + 8, .width = MMGR_ENDIAN_32));
+        3600u, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = opt + 8, .width = MMGR_ENDIAN_32));
     TEST_ASSERT_EQUAL_UINT32(
-        0u, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = opt + 12, .width = MMGR_ENDIAN_32));
+        0u, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = opt + 12, .width = MMGR_ENDIAN_32));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_pfx[0], opt + 16, 16u);
 
-    static const uint8_t units[3] = {1u, 2u, 3u};
-    static const uint8_t flags[3] = {0x18u, 0x00u, 0x08u};
-    for (uint32_t i = 0u; i < 3u; i++)
+    static const embed_u8 units[3] = {1u, 2u, 3u};
+    static const embed_u8 flags[3] = {0x18u, 0x00u, 0x08u};
+    for (embed_u32 i = 0u; i < 3u; i++)
     {
         // Explicit cast narrows the read to its width.
         opt = out_opt(IDEMIP_ICMP6_ND_OPT_ROUTE_INFO, i);
         TEST_ASSERT_EQUAL_UINT8(units[i], opt[1]);
         TEST_ASSERT_EQUAL_UINT8(args[i + 1u].len, opt[2]);
         TEST_ASSERT_EQUAL_HEX8(flags[i], opt[3]);
-        TEST_ASSERT_EQUAL_UINT32((i + 1u) * 100u, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = opt + 4,
-                                                                       .width = MMGR_ENDIAN_32));
+        TEST_ASSERT_EQUAL_UINT32((i + 1u) * 100u, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = opt + 4,
+                                                                        .width = MMGR_ENDIAN_32));
     }
     // Explicit cast narrows the read to its width.
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x80u, opt[17], "a bit past the length of the prefix went out");
@@ -736,22 +738,22 @@ void test_each_kind_of_item_goes_out_as_its_option(void)
     opt = out_opt(IDEMIP_RDNSS_OPT_TYPE, 0u);
     TEST_ASSERT_EQUAL_UINT8(3u, opt[1]);
     TEST_ASSERT_EQUAL_UINT32(
-        400u, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = opt + 4, .width = MMGR_ENDIAN_32));
+        400u, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = opt + 4, .width = MMGR_ENDIAN_32));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(server, opt + 8, 16u);
 
     // 9 seconds round up to 16, and the greatest Scaled Lifetime is 65528 seconds.
-    TEST_ASSERT_EQUAL_HEX16(16u | 1u, (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
-                                                           .src = out_opt(IDEMIP_NAT64_OPT_TYPE, 0u) + 2,
-                                                           .width = MMGR_ENDIAN_16));
+    TEST_ASSERT_EQUAL_HEX16(16u | 1u, (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                            .src = out_opt(IDEMIP_NAT64_OPT_TYPE, 0u) + 2,
+                                                            .width = MMGR_ENDIAN_16));
     opt = out_opt(IDEMIP_NAT64_OPT_TYPE, 1u);
     TEST_ASSERT_EQUAL_UINT8(2u, opt[1]);
     TEST_ASSERT_EQUAL_HEX16(
-        65528u, (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = opt + 2, .width = MMGR_ENDIAN_16));
+        65528u, (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = opt + 2, .width = MMGR_ENDIAN_16));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_pfx[1], opt + 4, 12u);
     // A lifetime below 8 seconds has the Scaled Lifetime 1.
-    TEST_ASSERT_EQUAL_HEX16(1u << 3u, (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
-                                                           .src = out_opt(IDEMIP_NAT64_OPT_TYPE, 2u) + 2,
-                                                           .width = MMGR_ENDIAN_16));
+    TEST_ASSERT_EQUAL_HEX16(1u << 3u, (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                            .src = out_opt(IDEMIP_NAT64_OPT_TYPE, 2u) + 2,
+                                                            .width = MMGR_ENDIAN_16));
 }
 
 // Sec 6.2.3: "multiple advertisements can be sent, each containing a subset of the options." Together they have each
@@ -763,9 +765,9 @@ void test_each_kind_of_item_goes_out_as_its_option(void)
 // RFC 4861 sec 9: "When adding options to an ND packet, a node MUST NOT exceed the link MTU."
 void test_the_items_that_do_not_fit_go_in_more_messages(void)
 {
-    uint8_t prefix[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8};
+    embed_u8 prefix[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8};
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, bind(&g_cfg));
-    for (uint8_t i = 0u; i < IDEMIP_RA_ITEMS; i++)
+    for (embed_u8 i = 0u; i < IDEMIP_RA_ITEMS; i++)
     {
         prefix[7] = i;
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, prefix_item(prefix, 7200u, 3600u, EMBED_FALSE, 0u));
@@ -773,15 +775,15 @@ void test_the_items_that_do_not_fit_go_in_more_messages(void)
     prefix[7] = 0xEEu;
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, prefix_item(prefix, 7200u, 3600u, EMBED_FALSE, 0u));
     to_due(0u);
-    uint32_t seen = 0u;
-    uint32_t messages = 0u;
+    embed_u32 seen = 0u;
+    embed_u32 messages = 0u;
     do
     {
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_cap(80u));
         TEST_ASSERT_TRUE(IO(work_a)->len <= 80u);
         TEST_ASSERT_EQUAL_UINT16(1800u, icmp6_nd.ra_lifetime(g_out));
-        TEST_ASSERT_EQUAL_INT(messages == 0u, out_opt(IDEMIP_ICMP6_ND_OPT_SLLA, 0u) != NULL);
-        for (uint32_t i = 0u; out_opt(IDEMIP_ICMP6_ND_OPT_PREFIX, i) != NULL; i++)
+        TEST_ASSERT_EQUAL_INT(messages == 0u, out_opt(IDEMIP_ICMP6_ND_OPT_SLLA, 0u) != EMBED_NULL);
+        for (embed_u32 i = 0u; out_opt(IDEMIP_ICMP6_ND_OPT_PREFIX, i) != EMBED_NULL; i++)
         {
             TEST_ASSERT_EQUAL_HEX8(seen, out_opt(IDEMIP_ICMP6_ND_OPT_PREFIX, i)[23]);
             seen++;
@@ -802,7 +804,7 @@ void test_the_items_that_do_not_fit_go_in_more_messages(void)
 void test_an_item_that_no_message_can_carry_is_refused(void)
 {
     const RaItemArgs bad[] = {
-        {.prefix = NULL, .valid_s = 100u, .kind = IDEMIP_RA_PREFIX, .len = 64u},
+        {.prefix = EMBED_NULL, .valid_s = 100u, .kind = IDEMIP_RA_PREFIX, .len = 64u},
         {.prefix = g_pfx[0], .valid_s = 100u, .kind = IDEMIP_RA_PREFIX, .len = 129u},
         {.prefix = g_pfx[0], .valid_s = 100u, .preferred_s = 101u, .kind = IDEMIP_RA_PREFIX, .len = 64u},
         {.prefix = g_src, .valid_s = 100u, .kind = IDEMIP_RA_PREFIX, .len = 64u},
@@ -813,7 +815,7 @@ void test_an_item_that_no_message_can_carry_is_refused(void)
         {.prefix = g_pfx[0], .valid_s = 100u, .kind = IDEMIP_RA_KINDS, .len = 64u},
     };
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, bind(&g_cfg));
-    for (size_t i = 0u; i < sizeof bad / sizeof bad[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(bad) / EMBED_SIZEOF(bad[0]); i++)
     {
         TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, item(&bad[i], 0u));
         TEST_ASSERT_EQUAL_UINT8(IDEMIP_RA_NONE, IO(work_a)->entry);
@@ -822,17 +824,17 @@ void test_an_item_that_no_message_can_carry_is_refused(void)
 
 // --- RFC 9096 ------------------------------------------------------------------------
 
-static void expect_lifetimes(uint32_t now_ms, uint32_t valid, uint32_t preferred)
+static void expect_lifetimes(embed_u32 now_ms, embed_u32 valid, embed_u32 preferred)
 {
     // Explicit cast narrows the read to its width.
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(Ra.tick, now_ms, RAND_MAX32));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_cap(sizeof g_out));
-    const uint8_t *const opt = out_opt(IDEMIP_ICMP6_ND_OPT_PREFIX, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_cap(EMBED_SIZEOF(g_out)));
+    const embed_u8 *const opt = out_opt(IDEMIP_ICMP6_ND_OPT_PREFIX, 0u);
     TEST_ASSERT_NOT_NULL(opt);
     TEST_ASSERT_EQUAL_UINT32(
-        valid, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = opt + 4, .width = MMGR_ENDIAN_32));
+        valid, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = opt + 4, .width = MMGR_ENDIAN_32));
     TEST_ASSERT_EQUAL_UINT32(
-        preferred, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = opt + 8, .width = MMGR_ENDIAN_32));
+        preferred, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = opt + 8, .width = MMGR_ENDIAN_32));
     TEST_ASSERT_EQUAL_HEX8(0xC0u, opt[3]);
 }
 
@@ -918,9 +920,9 @@ void test_a_stale_prefix_from_before_a_restart_goes_out(void)
                        .len = 64u,
                        .on_link = EMBED_TRUE,
                        .autonomous = EMBED_TRUE};
-    static const uint32_t limit[] = {0u, 5400u, 0u};
-    static const uint32_t held[] = {100u, 5400u, IDEMIP_RA_VALID_DEFAULT_S};
-    for (size_t i = 0u; i < 3u; i++)
+    static const embed_u32 limit[] = {0u, 5400u, 0u};
+    static const embed_u32 held[] = {100u, 5400u, IDEMIP_RA_VALID_DEFAULT_S};
+    for (embed_word i = 0u; i < 3u; i++)
     {
         g_cfg.valid_max_s = limit[i];
         args.hold_s = (i == 0u) ? 100u : 0u;
@@ -942,13 +944,13 @@ void test_a_new_lifetime_alone_does_not_hurry_a_message(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, bind(&g_cfg));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, item(&args, 0u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(Ra.start, 0u, RAND_MAX32));
-    uint32_t now = 0u;
-    for (uint32_t i = 0u; i < 3u; i++)
+    embed_u32 now = 0u;
+    for (embed_u32 i = 0u; i < 3u; i++)
     {
-        now = (uint32_t)next_at();
+        now = (embed_u32)next_at();
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(Ra.tick, now, RAND_MAX32));
     }
-    const uint64_t due = next_at();
+    const embed_u64 due = next_at();
     args.valid_s = 2000u;
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, item(&args, now));
     TEST_ASSERT_EQUAL_UINT64(due, next_at());
@@ -959,7 +961,7 @@ void test_a_new_lifetime_alone_does_not_hurry_a_message(void)
 
 // --- the check, RFC 4861 sec 6.2.7 ------------------------------------------------------
 
-static void expect_conflict(uint8_t conflict)
+static void expect_conflict(embed_u8 conflict)
 {
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, give(Ra.check, g_peer, 100000u, 0u));
     TEST_ASSERT_EQUAL_HEX8(conflict, IO(work_a)->conflict);
@@ -975,8 +977,8 @@ void test_a_check_finds_each_field_that_conflicts(void)
     g_cfg.mtu = 1500u;
     g_cfg.preference = IDEMIP_ICMP6_PRF_HIGH;
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, bind(&g_cfg));
-    msg_begin((uint8_t)IDEMIP_ICMP6_ROUTER_ADVERT, IDEMIP_ICMP6_RA_HDR_LEN);
-    uint8_t *const mtu = msg_opt(IDEMIP_ICMP6_ND_OPT_MTU, 1u);
+    msg_begin((embed_u8)IDEMIP_ICMP6_ROUTER_ADVERT, IDEMIP_ICMP6_RA_HDR_LEN);
+    embed_u8 *const mtu = msg_opt(IDEMIP_ICMP6_ND_OPT_MTU, 1u);
     (void)msg_opt(IDEMIP_ICMP6_ND_OPT_MTU, 2u);
     (void)msg_opt(IDEMIP_ICMP6_ND_OPT_PREFIX, 1u);
     (void)msg_opt(IDEMIP_NAT64_OPT_TYPE, 1u);
@@ -996,7 +998,7 @@ void test_a_check_finds_each_field_that_conflicts(void)
                     IDEMIP_RA_CONFLICT_RETRANS | IDEMIP_RA_CONFLICT_MTU);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, give(Ra.check, g_pfx[0], 0u, 0u),
                                   "a source that is not link-local passed");
-    g_msg[0] = (uint8_t)IDEMIP_ICMP6_ROUTER_SOLICIT;
+    g_msg[0] = (embed_u8)IDEMIP_ICMP6_ROUTER_SOLICIT;
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, give(Ra.check, g_peer, 0u, 0u));
 }
 
@@ -1010,8 +1012,8 @@ void test_a_check_compares_the_lifetimes_of_a_prefix(void)
 {
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, bind(&g_cfg));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, prefix_item(g_pfx[0], 1000u, 500u, EMBED_FALSE, 0u));
-    msg_begin((uint8_t)IDEMIP_ICMP6_ROUTER_ADVERT, IDEMIP_ICMP6_RA_HDR_LEN);
-    uint8_t *const opt = msg_opt(IDEMIP_ICMP6_ND_OPT_PREFIX, 4u);
+    msg_begin((embed_u8)IDEMIP_ICMP6_ROUTER_ADVERT, IDEMIP_ICMP6_RA_HDR_LEN);
+    embed_u8 *const opt = msg_opt(IDEMIP_ICMP6_ND_OPT_PREFIX, 4u);
     opt[2] = 64u;
     EMBED_CALL(proxim.read, ProximusCfg, .dst = opt + 16, .at = g_pfx[1], .size = 16u);
     expect_conflict(0u); // the set of prefixes can differ
@@ -1042,8 +1044,8 @@ void test_a_check_compares_the_nat64_prefixes(void)
     RaItemArgs args = {.prefix = g_pfx[0], .valid_s = 800u, .kind = IDEMIP_RA_NAT64, .len = 96u};
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, bind(&g_cfg));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, prefix_item(g_pfx[0], 1000u, 500u, EMBED_FALSE, 0u));
-    msg_begin((uint8_t)IDEMIP_ICMP6_ROUTER_ADVERT, IDEMIP_ICMP6_RA_HDR_LEN);
-    uint8_t *const opt = msg_opt(IDEMIP_NAT64_OPT_TYPE, 2u);
+    msg_begin((embed_u8)IDEMIP_ICMP6_ROUTER_ADVERT, IDEMIP_ICMP6_RA_HDR_LEN);
+    embed_u8 *const opt = msg_opt(IDEMIP_NAT64_OPT_TYPE, 2u);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = opt + 2, .val = 800u, .width = MMGR_ENDIAN_16);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = opt + 4, .at = g_pfx[1], .size = 12u);
     expect_conflict(0u);
@@ -1076,7 +1078,7 @@ void test_a_check_compares_the_nat64_prefixes(void)
 // router."
 void test_rfc9762_the_p_flag_is_separate_from_the_a_flag(void)
 {
-    const uint8_t p_flag = IDEMIP_ENABLE_PD_PREFERRED ? IDEMIP_ICMP6_ND_PREFIX_FLAG_P : 0u;
+    const embed_u8 p_flag = IDEMIP_ENABLE_PD_PREFERRED ? IDEMIP_ICMP6_ND_PREFIX_FLAG_P : 0u;
     for (int mask = 0; mask < 4; mask++)
     {
         const embed_bool autonomous = (embed_bool)((mask & 1) != 0);
@@ -1092,8 +1094,8 @@ void test_rfc9762_the_p_flag_is_separate_from_the_a_flag(void)
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, bind(&g_cfg));
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, item(&args, 0u));
         to_due(0u);
-        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_cap(sizeof g_out));
-        const uint8_t *const opt = out_opt(IDEMIP_ICMP6_ND_OPT_PREFIX, 0u);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_cap(EMBED_SIZEOF(g_out)));
+        const embed_u8 *const opt = out_opt(IDEMIP_ICMP6_ND_OPT_PREFIX, 0u);
         TEST_ASSERT_NOT_NULL(opt);
         TEST_ASSERT_EQUAL_HEX8(IDEMIP_ICMP6_ND_PREFIX_FLAG_L | (autonomous ? IDEMIP_ICMP6_ND_PREFIX_FLAG_A : 0u) |
                                    (preferred ? p_flag : 0u),
@@ -1105,20 +1107,20 @@ void test_rfc9762_the_p_flag_is_separate_from_the_a_flag(void)
 
 #if IDEMIP_ENABLE_RA_UNICAST
 // A solicitation of host number @p host, with its link-layer address.
-static IdemIpStatus solicit_of(uint8_t host, uint32_t now_ms, uint32_t rand)
+static IdemIpStatus solicit_of(embed_u8 host, embed_u32 now_ms, embed_u32 rand)
 {
-    uint8_t addr[IDEMIP_IP6_ADDR_LEN] = {0xFEu, 0x80u};
+    embed_u8 addr[IDEMIP_IP6_ADDR_LEN] = {0xFEu, 0x80u};
     addr[15] = host;
-    msg_begin((uint8_t)IDEMIP_ICMP6_ROUTER_SOLICIT, IDEMIP_ICMP6_RS_HDR_LEN);
+    msg_begin((embed_u8)IDEMIP_ICMP6_ROUTER_SOLICIT, IDEMIP_ICMP6_RS_HDR_LEN);
     (void)msg_opt(IDEMIP_ICMP6_ND_OPT_NONCE, 1u);
     (void)msg_opt(IDEMIP_ICMP6_ND_OPT_SLLA, 1u);
     return give(Ra.solicit, addr, now_ms, rand);
 }
 
 // The message of a tick at @p now_ms goes to host number @p host, or to the all-nodes group for 0.
-static void expect_answer(uint8_t host, uint32_t now_ms)
+static void expect_answer(embed_u8 host, embed_u32 now_ms)
 {
-    uint8_t dst[IDEMIP_IP6_ADDR_LEN] = {0xFEu, 0x80u};
+    embed_u8 dst[IDEMIP_IP6_ADDR_LEN] = {0xFEu, 0x80u};
     dst[15] = host;
     if (host == 0u)
     {
@@ -1128,12 +1130,12 @@ static void expect_answer(uint8_t host, uint32_t now_ms)
     }
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(Ra.tick, now_ms, RAND_MAX32));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(dst, IO(work_a)->dst, IDEMIP_IP6_ADDR_LEN);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_cap(sizeof g_out));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_cap(EMBED_SIZEOF(g_out)));
     TEST_ASSERT_EQUAL_HEX16_MESSAGE(0u, icmp6_build.cksum(g_out, IO(work_a)->len, g_src, dst),
                                     "the Checksum does not hold");
 }
 
-static void unicast_from(uint32_t now_ms)
+static void unicast_from(embed_u32 now_ms)
 {
     g_cfg.answer_unicast = EMBED_TRUE;
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, bind(&g_cfg));
@@ -1169,10 +1171,10 @@ void test_rfc7772_a_host_has_its_own_answer(void)
 void test_rfc7772_the_other_solicitations_have_the_usual_answer(void)
 {
 #if IDEMIP_ENABLE_RA_UNICAST
-    for (uint32_t i = 0u; i < 4u; i++)
+    for (embed_u32 i = 0u; i < 4u; i++)
     {
         unicast_from(0u);
-        msg_begin((uint8_t)IDEMIP_ICMP6_ROUTER_SOLICIT, IDEMIP_ICMP6_RS_HDR_LEN);
+        msg_begin((embed_u8)IDEMIP_ICMP6_ROUTER_SOLICIT, IDEMIP_ICMP6_RS_HDR_LEN);
         if (i >= 2u)
         {
             (void)msg_opt(IDEMIP_ICMP6_ND_OPT_SLLA, (i == 2u) ? 2u : 1u);
@@ -1194,14 +1196,14 @@ void test_rfc7772_a_unicast_answer_is_not_a_multicast_for_the_limit(void)
     expect_answer(0u, 16000u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, solicit_of(7u, 16100u, 0u));
     expect_answer(7u, 16100u);
-    msg_begin((uint8_t)IDEMIP_ICMP6_ROUTER_SOLICIT, IDEMIP_ICMP6_RS_HDR_LEN);
+    msg_begin((embed_u8)IDEMIP_ICMP6_ROUTER_SOLICIT, IDEMIP_ICMP6_RS_HDR_LEN);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, give(Ra.solicit, g_none, 16200u, 0u));
     TEST_ASSERT_EQUAL_UINT64_MESSAGE(19000u, next_at(), "the limit runs from the last multicast");
     // With no multicast before it, a unicast answer puts no limit on the first one.
     unicast_from(100u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, solicit_of(7u, 200u, 0u));
     expect_answer(7u, 200u);
-    msg_begin((uint8_t)IDEMIP_ICMP6_ROUTER_SOLICIT, IDEMIP_ICMP6_RS_HDR_LEN);
+    msg_begin((embed_u8)IDEMIP_ICMP6_ROUTER_SOLICIT, IDEMIP_ICMP6_RS_HDR_LEN);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, give(Ra.solicit, g_none, 300u, 0u));
     TEST_ASSERT_EQUAL_UINT64(300u, next_at());
 #else
@@ -1222,12 +1224,12 @@ void test_rfc7772_a_multicast_answers_each_host_that_waits(void)
 
     // One host more than the slots has the usual answer, which leaves none of the others to answer.
     unicast_from(0u);
-    for (uint32_t host = 1u; host <= IDEMIP_RA_ANSWERS; host++)
+    for (embed_u32 host = 1u; host <= IDEMIP_RA_ANSWERS; host++)
     {
-        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, solicit_of((uint8_t)host, 1000u, RAND_MAX32));
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, solicit_of((embed_u8)host, 1000u, RAND_MAX32));
     }
     TEST_ASSERT_EQUAL_UINT64(1500u, next_at());
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, solicit_of((uint8_t)(IDEMIP_RA_ANSWERS + 1u), 1000u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, solicit_of((embed_u8)(IDEMIP_RA_ANSWERS + 1u), 1000u, 0u));
     TEST_ASSERT_EQUAL_UINT64(1000u, next_at());
     expect_answer(0u, 1000u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, at_time(Ra.tick, 1500u, 0u));
@@ -1264,13 +1266,13 @@ void test_rfc7772_an_answer_that_went_out_leaves_its_slot(void)
     unicast_from(0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, solicit_of(100u, 1000u, 0u));
     expect_answer(100u, 1000u);
-    for (uint32_t host = 1u; host <= IDEMIP_RA_ANSWERS; host++)
+    for (embed_u32 host = 1u; host <= IDEMIP_RA_ANSWERS; host++)
     {
-        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, solicit_of((uint8_t)host, 1000u + host, RAND_MAX32));
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, solicit_of((embed_u8)host, 1000u + host, RAND_MAX32));
     }
-    for (uint32_t host = 1u; host <= IDEMIP_RA_ANSWERS; host++)
+    for (embed_u32 host = 1u; host <= IDEMIP_RA_ANSWERS; host++)
     {
-        expect_answer((uint8_t)host, 1500u + host);
+        expect_answer((embed_u8)host, 1500u + host);
     }
 #else
     TEST_IGNORE_MESSAGE("this build has no unicast answers");
@@ -1286,7 +1288,7 @@ void test_rfc7772_each_part_of_an_answer_goes_to_the_host(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, prefix_item(g_pfx[1], 7200u, 3600u, EMBED_FALSE, 0u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, solicit_of(2u, 1000u, 0u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(Ra.tick, 1000u, RAND_MAX32));
-    uint32_t parts = 0u;
+    embed_u32 parts = 0u;
     do
     {
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_cap(64u));

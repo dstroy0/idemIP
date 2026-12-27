@@ -38,12 +38,12 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    const uint8_t *(*const destination)(const uint8_t *msg, size_t len);
-    uint16_t (*const estimate)(const uint8_t *msg, uint16_t held);
+    const embed_u8 *(*const destination)(const embed_u8 *msg, embed_word len);
+    embed_u16 (*const estimate)(const embed_u8 *msg, embed_u16 held);
 } Pmtu6Ns;
 
-const uint8_t *idemip_pmtu6_destination(const uint8_t *msg, size_t len);
-uint16_t idemip_pmtu6_estimate(const uint8_t *msg, uint16_t held);
+const embed_u8 *idemip_pmtu6_destination(const embed_u8 *msg, embed_word len);
+embed_u16 idemip_pmtu6_estimate(const embed_u8 *msg, embed_u16 held);
 
 /** @brief The one symbol this module exports. Immutable, so it costs no RAM. */
 EMBED_TABLE_STORAGE Pmtu6Ns pmtu6 EMBED_UNUSED = {.destination = idemip_pmtu6_destination,

@@ -77,14 +77,14 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    void (*digest)(uint8_t *work, const uint8_t *msg, size_t len);
-    uint32_t (*word)(const uint8_t *work, uint8_t index);
-    void (*begin)(uint8_t *work);
-    void (*begin224)(uint8_t *work);
-    void (*take)(uint8_t *work, const uint8_t *msg, size_t len);
-    const uint8_t *(*finish)(uint8_t *work);
-    void (*hmac_begin)(uint8_t *work, const uint8_t *key, size_t len);
-    const uint8_t *(*hmac_finish)(uint8_t *work);
+    void (*digest)(embed_u8 *work, const embed_u8 *msg, embed_word len);
+    embed_u32 (*word)(const embed_u8 *work, embed_u8 index);
+    void (*begin)(embed_u8 *work);
+    void (*begin224)(embed_u8 *work);
+    void (*take)(embed_u8 *work, const embed_u8 *msg, embed_word len);
+    const embed_u8 *(*finish)(embed_u8 *work);
+    void (*hmac_begin)(embed_u8 *work, const embed_u8 *key, embed_word len);
+    const embed_u8 *(*hmac_finish)(embed_u8 *work);
 } Sha256Ns;
 EMBED_TABLE_LAYOUT(Sha256Ns, digest, word, begin, begin224, take, finish, hmac_begin, hmac_finish);
 
@@ -92,14 +92,14 @@ EMBED_TABLE_LAYOUT(Sha256Ns, digest, word, begin, begin224, take, finish, hmac_b
  *  @brief Nameable so a static const table can name them, and for no other reason. The table is
  *         still the whole surface: call through it.
  *  @{ */
-void idemip_sha256_digest(uint8_t *work, const uint8_t *msg, size_t len);
-uint32_t idemip_sha256_word(const uint8_t *work, uint8_t index);
-void idemip_sha256_begin(uint8_t *work);
-void idemip_sha256_begin224(uint8_t *work);
-void idemip_sha256_take(uint8_t *work, const uint8_t *msg, size_t len);
-const uint8_t *idemip_sha256_finish(uint8_t *work);
-void idemip_sha256_hmac_begin(uint8_t *work, const uint8_t *key, size_t len);
-const uint8_t *idemip_sha256_hmac_finish(uint8_t *work);
+void idemip_sha256_digest(embed_u8 *work, const embed_u8 *msg, embed_word len);
+embed_u32 idemip_sha256_word(const embed_u8 *work, embed_u8 index);
+void idemip_sha256_begin(embed_u8 *work);
+void idemip_sha256_begin224(embed_u8 *work);
+void idemip_sha256_take(embed_u8 *work, const embed_u8 *msg, embed_word len);
+const embed_u8 *idemip_sha256_finish(embed_u8 *work);
+void idemip_sha256_hmac_begin(embed_u8 *work, const embed_u8 *key, embed_word len);
+const embed_u8 *idemip_sha256_hmac_finish(embed_u8 *work);
 /** @} */
 
 /**

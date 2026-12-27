@@ -38,7 +38,7 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    uint8_t selector;
+    embed_u8 selector;
     embed_bool next_page;
     embed_bool ack;
     embed_bool remote_fault;
@@ -64,8 +64,8 @@ typedef struct
  */
 typedef struct
 {
-    uint16_t tech;
-    uint16_t speed_mbps;
+    embed_u16 tech;
+    embed_u16 speed_mbps;
     embed_bool full_duplex;
     embed_bool up;
     embed_bool aneg_complete;
@@ -75,11 +75,11 @@ typedef struct
 /** @brief Decoding the Clause 22 base page: registers 1, 4 and 5. */
 typedef struct
 {
-    embed_bool (*bit)(uint16_t reg, uint16_t mask);
-    uint8_t (*selector)(uint16_t reg);
-    IdemIpMiiPartner (*anlpar_decode)(uint16_t anlpar);
-    uint16_t (*common_tech)(uint16_t anar, uint16_t anlpar);
-    IdemIpMiiResolved (*resolve)(uint16_t bmsr, uint16_t anar, uint16_t anlpar);
+    embed_bool (*bit)(embed_u16 reg, embed_u16 mask);
+    embed_u8 (*selector)(embed_u16 reg);
+    IdemIpMiiPartner (*anlpar_decode)(embed_u16 anlpar);
+    embed_u16 (*common_tech)(embed_u16 anar, embed_u16 anlpar);
+    IdemIpMiiResolved (*resolve)(embed_u16 bmsr, embed_u16 anar, embed_u16 anlpar);
 } MiiNs;
 EMBED_TABLE_LAYOUT(MiiNs, bit, selector, anlpar_decode, common_tech, resolve);
 
@@ -87,11 +87,11 @@ EMBED_TABLE_LAYOUT(MiiNs, bit, selector, anlpar_decode, common_tech, resolve);
  *  @brief Nameable so a static const table can name them, and for no other reason. The table is
  *         still the whole surface: call through it.
  *  @{ */
-embed_bool idemip_mii_bit(uint16_t reg, uint16_t mask);
-uint8_t idemip_mii_selector(uint16_t reg);
-IdemIpMiiPartner idemip_mii_anlpar_decode(uint16_t anlpar);
-uint16_t idemip_mii_common_tech(uint16_t anar, uint16_t anlpar);
-IdemIpMiiResolved idemip_mii_resolve(uint16_t bmsr, uint16_t anar, uint16_t anlpar);
+embed_bool idemip_mii_bit(embed_u16 reg, embed_u16 mask);
+embed_u8 idemip_mii_selector(embed_u16 reg);
+IdemIpMiiPartner idemip_mii_anlpar_decode(embed_u16 anlpar);
+embed_u16 idemip_mii_common_tech(embed_u16 anar, embed_u16 anlpar);
+IdemIpMiiResolved idemip_mii_resolve(embed_u16 bmsr, embed_u16 anar, embed_u16 anlpar);
 /** @} */
 
 /**

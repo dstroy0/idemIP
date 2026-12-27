@@ -136,17 +136,17 @@ EMBED_ENUM_BYTE(
  */
 typedef struct
 {
-    uint32_t snd_una;
-    uint32_t snd_nxt;
-    uint32_t snd_wnd;
-    uint32_t snd_up;
-    uint32_t snd_wl1;
-    uint32_t snd_wl2;
-    uint32_t iss;
-    uint32_t rcv_nxt;
-    uint32_t rcv_wnd;
-    uint32_t rcv_up;
-    uint32_t irs;
+    embed_u32 snd_una;
+    embed_u32 snd_nxt;
+    embed_u32 snd_wnd;
+    embed_u32 snd_up;
+    embed_u32 snd_wl1;
+    embed_u32 snd_wl2;
+    embed_u32 iss;
+    embed_u32 rcv_nxt;
+    embed_u32 rcv_wnd;
+    embed_u32 rcv_up;
+    embed_u32 irs;
 } IdemIpTcpVars;
 
 /**
@@ -165,10 +165,10 @@ typedef struct
  * @param vars  the sequence variables of the connection
  * @param count the octets taken, with a FIN counted as one
  */
-static inline void idemip_tcp_rcv_advance(IdemIpTcpVars *vars, uint32_t count)
+static inline void idemip_tcp_rcv_advance(IdemIpTcpVars *vars, embed_u32 count)
 {
     vars->rcv_nxt += count;
-    const uint32_t behind = vars->rcv_nxt - vars->rcv_up;
+    const embed_u32 behind = vars->rcv_nxt - vars->rcv_up;
     if (behind > IDEMIP_TCP_UP_BEHIND_MAX && behind < 0x80000000u)
     {
         vars->rcv_up = vars->rcv_nxt - IDEMIP_TCP_UP_BEHIND_MAX;
@@ -456,14 +456,14 @@ static inline void idemip_tcp_rcv_advance(IdemIpTcpVars *vars, uint32_t count)
  */
 typedef struct
 {
-    uint32_t snd_sne;
-    uint32_t snd_seq;
-    uint32_t rcv_sne;
-    uint32_t rcv_seq;
-    uint8_t send_id;
-    uint8_t recv_id;
-    uint8_t peer_key_id;
-    uint8_t peer_next_id;
+    embed_u32 snd_sne;
+    embed_u32 snd_seq;
+    embed_u32 rcv_sne;
+    embed_u32 rcv_seq;
+    embed_u8 send_id;
+    embed_u8 recv_id;
+    embed_u8 peer_key_id;
+    embed_u8 peer_next_id;
     embed_bool on;
     embed_bool take_icmp;
 } TcpPcbAo;
@@ -485,10 +485,10 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t snd_nxt;
-    uint32_t rcv_nxt;
-    uint32_t ts_recent;
-    uint32_t ts_recent_ms;
+    embed_u32 snd_nxt;
+    embed_u32 rcv_nxt;
+    embed_u32 ts_recent;
+    embed_u32 ts_recent_ms;
     embed_bool ts_ok;
     embed_bool on;
 } TcpPcbTimeWait;
@@ -560,22 +560,22 @@ typedef enum
  */
 typedef struct
 {
-    uint32_t r_ceb;
-    uint32_t r_e0b;
-    uint32_t r_e1b;
-    uint32_t s_ceb;
-    uint32_t s_tsval;
-    uint32_t opt_end;
-    uint16_t bits;
-    uint8_t r_cep;
-    uint8_t s_cep;
-    uint8_t mode;
-    uint8_t ecn;
-    uint8_t kind;
-    uint8_t marks;
-    uint8_t syn_acks;
-    uint8_t changed;
-    uint8_t owed;
+    embed_u32 r_ceb;
+    embed_u32 r_e0b;
+    embed_u32 r_e1b;
+    embed_u32 s_ceb;
+    embed_u32 s_tsval;
+    embed_u32 opt_end;
+    embed_u16 bits;
+    embed_u8 r_cep;
+    embed_u8 s_cep;
+    embed_u8 mode;
+    embed_u8 ecn;
+    embed_u8 kind;
+    embed_u8 marks;
+    embed_u8 syn_acks;
+    embed_u8 changed;
+    embed_u8 owed;
     embed_bool ack_now;
 } TcpPcbAccecn;
 
@@ -788,46 +788,46 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t srtt;
-    uint32_t rttvar;
-    uint32_t rto;
-    uint32_t rtseq;
-    uint32_t rt_ms;
-    uint32_t rcv_buff;
-    uint32_t rcv_read;
-    uint32_t rtx_deadline;
-    uint32_t persist_deadline;
-    uint32_t persist_ms;
-    uint32_t cwnd;
-    uint32_t ssthresh;
-    uint32_t bytes_acked;
-    uint32_t recover;
-    uint32_t max_snd_wnd;
-    uint32_t ts_recent;
-    uint32_t last_ack_sent;
-    uint32_t ts_recent_ms;
-    uint32_t last_send_ms;
-    uint32_t keep_idle_ms;
-    uint32_t keep_intvl_ms;
-    uint32_t keep_deadline;
-    uint32_t challenge_ms;
-    uint32_t challenges;
-    uint32_t ack_deadline;
-    uint32_t time_wait_deadline;
-    uint32_t sacked_left[IDEMIP_TCP_SACK_RANGES];
-    uint32_t sacked_right[IDEMIP_TCP_SACK_RANGES];
-    uint32_t high_rxt;
-    uint32_t rescue_rxt;
-    uint32_t probe_seq;
-    uint32_t pmtu_deadline;
-    uint32_t verify_seq;
-    uint32_t sign_nxt;
-    uint32_t ecn_recover;
-    uint32_t sack_left[IDEMIP_TCP_SACK_BLOCKS_MAX];
-    uint32_t sack_right[IDEMIP_TCP_SACK_BLOCKS_MAX];
+    embed_u32 srtt;
+    embed_u32 rttvar;
+    embed_u32 rto;
+    embed_u32 rtseq;
+    embed_u32 rt_ms;
+    embed_u32 rcv_buff;
+    embed_u32 rcv_read;
+    embed_u32 rtx_deadline;
+    embed_u32 persist_deadline;
+    embed_u32 persist_ms;
+    embed_u32 cwnd;
+    embed_u32 ssthresh;
+    embed_u32 bytes_acked;
+    embed_u32 recover;
+    embed_u32 max_snd_wnd;
+    embed_u32 ts_recent;
+    embed_u32 last_ack_sent;
+    embed_u32 ts_recent_ms;
+    embed_u32 last_send_ms;
+    embed_u32 keep_idle_ms;
+    embed_u32 keep_intvl_ms;
+    embed_u32 keep_deadline;
+    embed_u32 challenge_ms;
+    embed_u32 challenges;
+    embed_u32 ack_deadline;
+    embed_u32 time_wait_deadline;
+    embed_u32 sacked_left[IDEMIP_TCP_SACK_RANGES];
+    embed_u32 sacked_right[IDEMIP_TCP_SACK_RANGES];
+    embed_u32 high_rxt;
+    embed_u32 rescue_rxt;
+    embed_u32 probe_seq;
+    embed_u32 pmtu_deadline;
+    embed_u32 verify_seq;
+    embed_u32 sign_nxt;
+    embed_u32 ecn_recover;
+    embed_u32 sack_left[IDEMIP_TCP_SACK_BLOCKS_MAX];
+    embed_u32 sack_right[IDEMIP_TCP_SACK_BLOCKS_MAX];
 #if IDEMIP_ENABLE_TCP_DSACK
-    uint32_t dup_left;
-    uint32_t dup_right;
+    embed_u32 dup_left;
+    embed_u32 dup_right;
 #endif
 #if IDEMIP_ENABLE_TCP_AO
     TcpPcbAo ao;
@@ -839,84 +839,84 @@ typedef struct
     TcpPcbAccecn accecn;
 #endif
 #if IDEMIP_ENABLE_TCP_PRR
-    uint32_t prr_recover_fs;
-    uint32_t prr_delivered;
-    uint32_t prr_out;
-    uint32_t prr_lost_end;
-    uint32_t prr_prev_una;
-    uint32_t prr_prev_sacked;
-    uint32_t prr_cur_una;
-    uint32_t prr_cur_sacked;
+    embed_u32 prr_recover_fs;
+    embed_u32 prr_delivered;
+    embed_u32 prr_out;
+    embed_u32 prr_lost_end;
+    embed_u32 prr_prev_una;
+    embed_u32 prr_prev_sacked;
+    embed_u32 prr_cur_una;
+    embed_u32 prr_cur_sacked;
 #endif
 #if IDEMIP_ENABLE_TCP_RACK
-    uint32_t rack_seg_end[IDEMIP_TCP_RACK_SEGS];
-    uint32_t rack_seg_ts[IDEMIP_TCP_RACK_SEGS];
-    uint32_t rack_first_seq;
-    uint32_t rack_xmit_ts;
-    uint32_t rack_end_seq;
-    uint32_t rack_rtt;
-    uint32_t rack_min_rtt;
-    uint32_t rack_min_rtt_ms;
-    uint32_t rack_fack;
-    uint32_t rack_dsack_round;
-    uint32_t rack_deadline;
-    uint32_t tlp_end_seq;
-    uint8_t rack_seg_next[IDEMIP_TCP_RACK_SEGS];
-    uint8_t rack_seg_flags[IDEMIP_TCP_RACK_SEGS];
-    uint8_t rack_head;
-    uint8_t rack_tail;
-    uint8_t rack_count;
-    uint8_t rack_reo_mult;
-    uint8_t rack_reo_persist;
-    uint8_t rack_flags;
-    uint8_t rack_timer;
+    embed_u32 rack_seg_end[IDEMIP_TCP_RACK_SEGS];
+    embed_u32 rack_seg_ts[IDEMIP_TCP_RACK_SEGS];
+    embed_u32 rack_first_seq;
+    embed_u32 rack_xmit_ts;
+    embed_u32 rack_end_seq;
+    embed_u32 rack_rtt;
+    embed_u32 rack_min_rtt;
+    embed_u32 rack_min_rtt_ms;
+    embed_u32 rack_fack;
+    embed_u32 rack_dsack_round;
+    embed_u32 rack_deadline;
+    embed_u32 tlp_end_seq;
+    embed_u8 rack_seg_next[IDEMIP_TCP_RACK_SEGS];
+    embed_u8 rack_seg_flags[IDEMIP_TCP_RACK_SEGS];
+    embed_u8 rack_head;
+    embed_u8 rack_tail;
+    embed_u8 rack_count;
+    embed_u8 rack_reo_mult;
+    embed_u8 rack_reo_persist;
+    embed_u8 rack_flags;
+    embed_u8 rack_timer;
 #endif
 #if IDEMIP_ENABLE_TCP_CUBIC
-    uint32_t cubic_w_max;
-    uint32_t cubic_cwnd_prior;
-    uint32_t cubic_k_ms;
-    uint32_t cubic_epoch_ms;
-    uint32_t cubic_last_ms;
-    uint32_t cubic_w_est;
-    uint32_t cubic_est_rem;
-    uint32_t cubic_cwnd_rem;
+    embed_u32 cubic_w_max;
+    embed_u32 cubic_cwnd_prior;
+    embed_u32 cubic_k_ms;
+    embed_u32 cubic_epoch_ms;
+    embed_u32 cubic_last_ms;
+    embed_u32 cubic_w_est;
+    embed_u32 cubic_est_rem;
+    embed_u32 cubic_cwnd_rem;
 #endif
 #if IDEMIP_ENABLE_TCP_HYSTART
-    uint32_t hystart_window_end;
-    uint32_t hystart_last_min_ms;
-    uint32_t hystart_cur_min_ms;
-    uint32_t hystart_css_base_ms;
+    embed_u32 hystart_window_end;
+    embed_u32 hystart_last_min_ms;
+    embed_u32 hystart_cur_min_ms;
+    embed_u32 hystart_css_base_ms;
 #endif
-    uint16_t mss;
-    uint16_t flags;
-    uint16_t tx;
-    uint16_t delack_ms;
-    uint16_t search_low;
-    uint16_t search_high;
-    uint16_t eff_pmtu;
-    uint16_t pmtu_max;
-    uint16_t pmtu_floor;
-    uint16_t probe_size;
-    uint16_t probe_len;
-    uint16_t saved_pmtu;
-    uint8_t verify_lost;
-    uint8_t keep_cnt;
-    uint8_t snd_scale;
-    uint8_t rcv_scale;
-    uint8_t nrtx;
-    uint8_t r2;
-    uint8_t r2_syn;
-    uint8_t backoff;
-    uint8_t dupacks;
-    uint8_t keep_cnt_sent;
-    uint8_t ack_segs;
-    uint8_t sacked_count;
-    uint8_t persist_kind;
-    uint8_t refuse;
+    embed_u16 mss;
+    embed_u16 flags;
+    embed_u16 tx;
+    embed_u16 delack_ms;
+    embed_u16 search_low;
+    embed_u16 search_high;
+    embed_u16 eff_pmtu;
+    embed_u16 pmtu_max;
+    embed_u16 pmtu_floor;
+    embed_u16 probe_size;
+    embed_u16 probe_len;
+    embed_u16 saved_pmtu;
+    embed_u8 verify_lost;
+    embed_u8 keep_cnt;
+    embed_u8 snd_scale;
+    embed_u8 rcv_scale;
+    embed_u8 nrtx;
+    embed_u8 r2;
+    embed_u8 r2_syn;
+    embed_u8 backoff;
+    embed_u8 dupacks;
+    embed_u8 keep_cnt_sent;
+    embed_u8 ack_segs;
+    embed_u8 sacked_count;
+    embed_u8 persist_kind;
+    embed_u8 refuse;
 #if IDEMIP_ENABLE_TCP_HYSTART
-    uint8_t hystart_phase;
-    uint8_t hystart_samples;
-    uint8_t hystart_css_rounds;
+    embed_u8 hystart_phase;
+    embed_u8 hystart_samples;
+    embed_u8 hystart_css_rounds;
 #endif
 } TcpPcbCtl;
 
@@ -928,7 +928,7 @@ typedef struct
  */
 typedef struct
 {
-    uint8_t ip_version;
+    embed_u8 ip_version;
 } TcpPcbOpenArgs;
 
 /**
@@ -974,16 +974,16 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t keep_idle_ms;
-    uint32_t keep_intvl_ms;
-    uint16_t index;
-    uint8_t tos;
-    uint8_t ttl;
-    uint8_t r2;
-    uint8_t r2_syn;
-    uint8_t keep_cnt;
+    embed_u32 keep_idle_ms;
+    embed_u32 keep_intvl_ms;
+    embed_u16 index;
+    embed_u8 tos;
+    embed_u8 ttl;
+    embed_u8 r2;
+    embed_u8 r2_syn;
+    embed_u8 keep_cnt;
     embed_bool keepalive;
-    uint8_t refuse;
+    embed_u8 refuse;
     embed_bool ack_now;
     embed_bool ecn;
     embed_bool nodelay;
@@ -1003,7 +1003,7 @@ typedef struct
 typedef struct
 {
     const Ip4SourceRoute *route;
-    uint16_t index;
+    embed_u16 index;
     embed_bool user;
 } TcpPcbRouteArgs;
 #endif
@@ -1019,7 +1019,7 @@ typedef struct
 typedef struct
 {
     Ip4SecurityLabel label;
-    uint16_t index;
+    embed_u16 index;
 } TcpPcbLabelArgs;
 #endif
 
@@ -1042,12 +1042,12 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *ip;
-    uint32_t rand;
-    uint16_t index;
-    uint16_t port;
-    uint8_t zone;
-    uint8_t pin;
+    const embed_u8 *ip;
+    embed_u32 rand;
+    embed_u16 index;
+    embed_u16 port;
+    embed_u8 zone;
+    embed_u8 pin;
 } TcpPcbAddrArgs;
 
 /**
@@ -1057,7 +1057,7 @@ typedef struct
  */
 typedef struct
 {
-    uint16_t index;
+    embed_u16 index;
 } TcpPcbPcbArgs;
 
 /**
@@ -1074,8 +1074,8 @@ typedef struct
  */
 typedef struct
 {
-    uint16_t index;
-    uint16_t listener;
+    embed_u16 index;
+    embed_u16 listener;
 } TcpPcbAcceptArgs;
 
 /**
@@ -1113,14 +1113,14 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *ip;
-    uint16_t port;
-    uint8_t zone;
-    uint8_t pin;
-    uint8_t backlog;
-    uint8_t ip_version;
-    uint32_t rcv_wnd;
-    uint8_t refuse;
+    const embed_u8 *ip;
+    embed_u16 port;
+    embed_u8 zone;
+    embed_u8 pin;
+    embed_u8 backlog;
+    embed_u8 ip_version;
+    embed_u32 rcv_wnd;
+    embed_u8 refuse;
     embed_bool ecn;
 #if IDEMIP_ENABLE_TCP_FASTOPEN
     embed_bool fastopen;
@@ -1149,14 +1149,14 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *local_ip;
-    const uint8_t *remote_ip;
-    uint16_t local_port;
-    uint16_t remote_port;
-    uint8_t ip_version;
-    uint8_t local_zone;
-    uint8_t remote_zone;
-    uint8_t netif;
+    const embed_u8 *local_ip;
+    const embed_u8 *remote_ip;
+    embed_u16 local_port;
+    embed_u16 remote_port;
+    embed_u8 ip_version;
+    embed_u8 local_zone;
+    embed_u8 remote_zone;
+    embed_u8 netif;
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
     Ip4SecurityLabel label;
     embed_bool labelled;
@@ -1181,13 +1181,13 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *data;
-    uint32_t seq;
-    uint16_t pcb;
-    uint16_t index;
-    uint16_t len;
-    uint16_t flags;
-    uint16_t opts;
+    const embed_u8 *data;
+    embed_u32 seq;
+    embed_u16 pcb;
+    embed_u16 index;
+    embed_u16 len;
+    embed_u16 flags;
+    embed_u16 opts;
 } TcpPcbSegArgs;
 
 /**
@@ -1205,12 +1205,12 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t seq;
-    uint16_t pcb;
-    uint16_t index;
-    uint16_t desc;
-    uint16_t offset;
-    uint16_t len;
+    embed_u32 seq;
+    embed_u16 pcb;
+    embed_u16 index;
+    embed_u16 desc;
+    embed_u16 offset;
+    embed_u16 len;
 } TcpPcbOosArgs;
 
 /**
@@ -1240,23 +1240,23 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *local_ip;
-    const uint8_t *remote_ip;
+    const embed_u8 *local_ip;
+    const embed_u8 *remote_ip;
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
     const Ip4SourceRoute *route;
 #endif
-    uint16_t local_port;
-    uint16_t remote_port;
-    uint16_t listener;
-    uint16_t unsent;
-    uint16_t unacked;
-    uint16_t ooseq;
-    uint8_t local_zone;
-    uint8_t remote_zone;
-    uint8_t pin;
-    uint8_t tos;
-    uint8_t ttl;
-    uint8_t ip_version;
+    embed_u16 local_port;
+    embed_u16 remote_port;
+    embed_u16 listener;
+    embed_u16 unsent;
+    embed_u16 unacked;
+    embed_u16 ooseq;
+    embed_u8 local_zone;
+    embed_u8 remote_zone;
+    embed_u8 pin;
+    embed_u8 tos;
+    embed_u8 ttl;
+    embed_u8 ip_version;
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
     Ip4SecurityLabel label;
 #endif
@@ -1275,13 +1275,13 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *data;
-    uint32_t seq;
-    uint16_t next;
-    uint16_t pcb;
-    uint16_t len;
-    uint16_t flags;
-    uint16_t opts;
+    const embed_u8 *data;
+    embed_u32 seq;
+    embed_u16 next;
+    embed_u16 pcb;
+    embed_u16 len;
+    embed_u16 flags;
+    embed_u16 opts;
 } TcpPcbSegInfo;
 
 /**
@@ -1296,12 +1296,12 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t seq;
-    uint16_t next;
-    uint16_t pcb;
-    uint16_t desc;
-    uint16_t offset;
-    uint16_t len;
+    embed_u32 seq;
+    embed_u16 next;
+    embed_u16 pcb;
+    embed_u16 desc;
+    embed_u16 offset;
+    embed_u16 len;
 } TcpPcbOosInfo;
 
 #if IDEMIP_ENABLE_TCP_FASTOPEN
@@ -1326,14 +1326,14 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *local_ip;
-    const uint8_t *remote_ip;
-    uint32_t now_ms;
-    uint16_t remote_port;
-    uint16_t mss;
-    uint8_t ip_version;
-    uint8_t cookie_len;
-    uint8_t cookie[IDEMIP_TCP_FASTOPEN_COOKIE_MAX];
+    const embed_u8 *local_ip;
+    const embed_u8 *remote_ip;
+    embed_u32 now_ms;
+    embed_u16 remote_port;
+    embed_u16 mss;
+    embed_u8 ip_version;
+    embed_u8 cookie_len;
+    embed_u8 cookie[IDEMIP_TCP_FASTOPEN_COOKIE_MAX];
 } TcpPcbFastOpenArgs;
 
 /**
@@ -1351,9 +1351,9 @@ typedef struct
  */
 typedef struct
 {
-    uint8_t cookie[IDEMIP_TCP_FASTOPEN_COOKIE_MAX];
-    uint16_t mss;
-    uint8_t cookie_len;
+    embed_u8 cookie[IDEMIP_TCP_FASTOPEN_COOKIE_MAX];
+    embed_u16 mss;
+    embed_u8 cookie_len;
     embed_bool off;
 } TcpPcbFastOpenInfo;
 
@@ -1430,22 +1430,22 @@ typedef struct
     IdemIpTcpState state;
 
     IdemIpStatus status;
-    uint16_t index;
-    uint16_t port;
-    uint32_t listen_wnd;
+    embed_u16 index;
+    embed_u16 port;
+    embed_u32 listen_wnd;
     embed_bool listen_ecn;
-    uint8_t listen_refuse;
+    embed_u8 listen_refuse;
 #if IDEMIP_ENABLE_TCP_FASTOPEN
     embed_bool listen_fastopen;
 #endif
     TcpPcbInfo info;
     TcpPcbSegInfo seg;
     TcpPcbOosInfo oos;
-    uint32_t block_left;
-    uint32_t block_right;
+    embed_u32 block_left;
+    embed_u32 block_right;
 #if IDEMIP_ENABLE_TCP_DSACK
-    uint32_t dup_left;
-    uint32_t dup_right;
+    embed_u32 dup_left;
+    embed_u32 dup_right;
 #endif
 #if IDEMIP_ENABLE_TCP_FASTOPEN
     TcpPcbFastOpenArgs fastopen_args;
@@ -1463,7 +1463,7 @@ typedef struct
 
 #define IDEMIP_TCP_PCB_OFF_IO 0u ///< the operand and result block
 #define IDEMIP_TCP_PCB_OFF_CTX                                                                                         \
-    (IDEMIP_TCP_PCB_OFF_IO + IDEMIP_ROUND_UP(sizeof(TcpPcbIo), IDEMIP_ALIGN)) ///< the running context
+    (IDEMIP_TCP_PCB_OFF_IO + IDEMIP_ROUND_UP(EMBED_SIZEOF(TcpPcbIo), IDEMIP_ALIGN)) ///< the running context
 #define IDEMIP_TCP_PCB_OFF_TCB IDEMIP_TCP_PCB_CTX_BYTES ///< IDEMIP_TCP_PCBS Transmission Control Blocks
 
 /** @brief IDEMIP_TCP_LISTEN_PCBS listeners, one per passive OPEN. */
@@ -1588,67 +1588,67 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const open)(uint8_t *work);
-    void (*const opt)(uint8_t *work);
-    void (*const route)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const open)(embed_u8 *work);
+    void (*const opt)(embed_u8 *work);
+    void (*const route)(embed_u8 *work);
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
-    void (*const label)(uint8_t *work);
+    void (*const label)(embed_u8 *work);
 #endif
-    void (*const close)(uint8_t *work);
-    void (*const bind)(uint8_t *work);
-    void (*const connect)(uint8_t *work);
-    void (*const load)(uint8_t *work);
-    void (*const store)(uint8_t *work);
-    void (*const accept)(uint8_t *work);
-    void (*const listen)(uint8_t *work);
-    void (*const unlisten)(uint8_t *work);
-    void (*const find)(uint8_t *work);
-    void (*const find_listener)(uint8_t *work);
-    void (*const seg_alloc)(uint8_t *work);
-    void (*const seg_load)(uint8_t *work);
-    void (*const seg_sent)(uint8_t *work);
-    void (*const seg_free)(uint8_t *work);
-    void (*const oos_alloc)(uint8_t *work);
-    void (*const oos_overlap)(uint8_t *work);
-    void (*const oos_load)(uint8_t *work);
-    void (*const oos_free)(uint8_t *work);
-    void (*const fastopen_put)(uint8_t *work);
-    void (*const fastopen_off)(uint8_t *work);
-    void (*const fastopen_get)(uint8_t *work);
+    void (*const close)(embed_u8 *work);
+    void (*const bind)(embed_u8 *work);
+    void (*const connect)(embed_u8 *work);
+    void (*const load)(embed_u8 *work);
+    void (*const store)(embed_u8 *work);
+    void (*const accept)(embed_u8 *work);
+    void (*const listen)(embed_u8 *work);
+    void (*const unlisten)(embed_u8 *work);
+    void (*const find)(embed_u8 *work);
+    void (*const find_listener)(embed_u8 *work);
+    void (*const seg_alloc)(embed_u8 *work);
+    void (*const seg_load)(embed_u8 *work);
+    void (*const seg_sent)(embed_u8 *work);
+    void (*const seg_free)(embed_u8 *work);
+    void (*const oos_alloc)(embed_u8 *work);
+    void (*const oos_overlap)(embed_u8 *work);
+    void (*const oos_load)(embed_u8 *work);
+    void (*const oos_free)(embed_u8 *work);
+    void (*const fastopen_put)(embed_u8 *work);
+    void (*const fastopen_off)(embed_u8 *work);
+    void (*const fastopen_get)(embed_u8 *work);
 } TcpPcbNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
 // entry reads is an operand in the block at offset zero, or a region of the borrow
 // at a fixed offset.
-void idemip_tcp_pcb_clear(uint8_t *work);
-void idemip_tcp_pcb_open(uint8_t *work);
-void idemip_tcp_pcb_opt(uint8_t *work);
-void idemip_tcp_pcb_route(uint8_t *work);
+void idemip_tcp_pcb_clear(embed_u8 *work);
+void idemip_tcp_pcb_open(embed_u8 *work);
+void idemip_tcp_pcb_opt(embed_u8 *work);
+void idemip_tcp_pcb_route(embed_u8 *work);
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
-void idemip_tcp_pcb_label(uint8_t *work);
+void idemip_tcp_pcb_label(embed_u8 *work);
 #endif
-void idemip_tcp_pcb_close(uint8_t *work);
-void idemip_tcp_pcb_bind(uint8_t *work);
-void idemip_tcp_pcb_connect(uint8_t *work);
-void idemip_tcp_pcb_load(uint8_t *work);
-void idemip_tcp_pcb_store(uint8_t *work);
-void idemip_tcp_pcb_accept(uint8_t *work);
-void idemip_tcp_pcb_listen(uint8_t *work);
-void idemip_tcp_pcb_unlisten(uint8_t *work);
-void idemip_tcp_pcb_find(uint8_t *work);
-void idemip_tcp_pcb_find_listener(uint8_t *work);
-void idemip_tcp_pcb_seg_alloc(uint8_t *work);
-void idemip_tcp_pcb_seg_load(uint8_t *work);
-void idemip_tcp_pcb_seg_sent(uint8_t *work);
-void idemip_tcp_pcb_seg_free(uint8_t *work);
-void idemip_tcp_pcb_oos_alloc(uint8_t *work);
-void idemip_tcp_pcb_oos_overlap(uint8_t *work);
-void idemip_tcp_pcb_oos_load(uint8_t *work);
-void idemip_tcp_pcb_oos_free(uint8_t *work);
-void idemip_tcp_pcb_fastopen_put(uint8_t *work);
-void idemip_tcp_pcb_fastopen_off(uint8_t *work);
-void idemip_tcp_pcb_fastopen_get(uint8_t *work);
+void idemip_tcp_pcb_close(embed_u8 *work);
+void idemip_tcp_pcb_bind(embed_u8 *work);
+void idemip_tcp_pcb_connect(embed_u8 *work);
+void idemip_tcp_pcb_load(embed_u8 *work);
+void idemip_tcp_pcb_store(embed_u8 *work);
+void idemip_tcp_pcb_accept(embed_u8 *work);
+void idemip_tcp_pcb_listen(embed_u8 *work);
+void idemip_tcp_pcb_unlisten(embed_u8 *work);
+void idemip_tcp_pcb_find(embed_u8 *work);
+void idemip_tcp_pcb_find_listener(embed_u8 *work);
+void idemip_tcp_pcb_seg_alloc(embed_u8 *work);
+void idemip_tcp_pcb_seg_load(embed_u8 *work);
+void idemip_tcp_pcb_seg_sent(embed_u8 *work);
+void idemip_tcp_pcb_seg_free(embed_u8 *work);
+void idemip_tcp_pcb_oos_alloc(embed_u8 *work);
+void idemip_tcp_pcb_oos_overlap(embed_u8 *work);
+void idemip_tcp_pcb_oos_load(embed_u8 *work);
+void idemip_tcp_pcb_oos_free(embed_u8 *work);
+void idemip_tcp_pcb_fastopen_put(embed_u8 *work);
+void idemip_tcp_pcb_fastopen_off(embed_u8 *work);
+void idemip_tcp_pcb_fastopen_get(embed_u8 *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.

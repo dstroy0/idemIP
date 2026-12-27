@@ -21,20 +21,20 @@ EMBED_BEGIN_DECLS
 // The working set. No array here has automatic storage duration, so all of it is the caller's.
 typedef struct
 {
-    embed_stored_u64 total;          ///< octets taken so far
-    uint32_t state[MD5_WORDS];       ///< A, B, C and D
-    uint32_t outer[MD5_WORDS];       ///< the state behind the block K XOR opad of an HMAC
-    uint8_t digest[IDEMIP_MD5_LEN];  ///< the closed digest, in the order of the wire
-    uint8_t block[IDEMIP_MD5_BLOCK]; ///< the block in progress
+    embed_stored_u64 total;           ///< octets taken so far
+    embed_u32 state[MD5_WORDS];       ///< A, B, C and D
+    embed_u32 outer[MD5_WORDS];       ///< the state behind the block K XOR opad of an HMAC
+    embed_u8 digest[IDEMIP_MD5_LEN];  ///< the closed digest, in the order of the wire
+    embed_u8 block[IDEMIP_MD5_BLOCK]; ///< the block in progress
 } Md5Work;
-EMBED_STATIC_ASSERT(sizeof(Md5Work) == IDEMIP_MD5_WORK_BYTES,
+EMBED_STATIC_ASSERT(EMBED_SIZEOF(Md5Work) == IDEMIP_MD5_WORK_BYTES,
                     "IDEMIP_MD5_WORK_BYTES must span the length, the two states, the digest and the block");
 
 #define MD5_WORK(w) ((Md5Work *)(void *)(w))
 
 // Sec 3.4: "Let T[i] denote the i-th element of the table, which is equal to the integer part of 4294967296
 // times abs(sin(i)), where i is in radians."
-static const uint32_t md5_t[MD5_ROUNDS] = {
+static const embed_u32 md5_t[MD5_ROUNDS] = {
     0xd76aa478u, 0xe8c7b756u, 0x242070dbu, 0xc1bdceeeu, 0xf57c0fafu, 0x4787c62au, 0xa8304613u, 0xfd469501u,
     0x698098d8u, 0x8b44f7afu, 0xffff5bb1u, 0x895cd7beu, 0x6b901122u, 0xfd987193u, 0xa679438eu, 0x49b40821u,
     0xf61e2562u, 0xc040b340u, 0x265e5a51u, 0xe9b6c7aau, 0xd62f105du, 0x02441453u, 0xd8a1e681u, 0xe7d3fbc8u,
@@ -46,10 +46,10 @@ static const uint32_t md5_t[MD5_ROUNDS] = {
 };
 
 // Sec 3.3, the four words with the low-order byte first.
-static const uint32_t md5_init[MD5_WORDS] = {0x67452301u, 0xefcdab89u, 0x98badcfeu, 0x10325476u};
+static const embed_u32 md5_init[MD5_WORDS] = {0x67452301u, 0xefcdab89u, 0x98badcfeu, 0x10325476u};
 
 // Sec 3.4, the four shift amounts of each round.
-static const uint8_t md5_shift[4][4] = {
+static const embed_u8 md5_shift[4][4] = {
     {7u, 12u, 17u, 22u},
     {5u, 9u, 14u, 20u},
     {4u, 11u, 16u, 23u},
@@ -57,7 +57,7 @@ static const uint8_t md5_shift[4][4] = {
 };
 
 // The function of the round, F, G, H or I of sec 3.4.
-static uint32_t md5_mix(uint32_t round, uint32_t word_b, uint32_t word_c, uint32_t word_d)
+static embed_u32 md5_mix(embed_u32 round, embed_u32 word_b, embed_u32 word_c, embed_u32 word_d)
 {
     switch (round)
     {
@@ -73,28 +73,29 @@ static uint32_t md5_mix(uint32_t round, uint32_t word_b, uint32_t word_c, uint32
 }
 
 // The word of the block that operation @p step of @p round reads, as the sec 3.4 lists give k.
-static uint32_t md5_pick(uint32_t round, uint32_t step)
+static embed_u32 md5_pick(embed_u32 round, embed_u32 step)
 {
-    static const uint8_t first[4] = {0u, 1u, 5u, 0u};
-    static const uint8_t stride[4] = {1u, 5u, 3u, 7u};
-    return ((uint32_t)first[round] + ((uint32_t)stride[round] * step)) & 15u;
+    static const embed_u8 first[4] = {0u, 1u, 5u, 0u};
+    static const embed_u8 stride[4] = {1u, 5u, 3u, 7u};
+    return ((embed_u32)first[round] + ((embed_u32)stride[round] * step)) & 15u;
 }
 
 // One 64-octet block into the state, sec 3.4.
-static void md5_block(uint32_t *state, const uint8_t *block)
+static void md5_block(embed_u32 *state, const embed_u8 *block)
 {
-    uint32_t word_a = state[0];
-    uint32_t word_b = state[1];
-    uint32_t word_c = state[2];
-    uint32_t word_d = state[3];
-    for (uint32_t step = 0u; step < MD5_ROUNDS; step++)
+    embed_u32 word_a = state[0];
+    embed_u32 word_b = state[1];
+    embed_u32 word_c = state[2];
+    embed_u32 word_d = state[3];
+    for (embed_u32 step = 0u; step < MD5_ROUNDS; step++)
     {
-        const uint32_t round = step >> 4;
-        const uint8_t *const at = block + (md5_pick(round, step & 15u) << 2);
+        const embed_u32 round = step >> 4;
+        const embed_u8 *const at = block + (md5_pick(round, step & 15u) << 2);
         // Explicit cast narrows the 64-bit read to the 32 bits MMGR_ENDIAN_32 reads.
-        const uint32_t word = (uint32_t)EMBED_CALL(parva_extremitas.rd, EndianCfg, .src = at, .width = MMGR_ENDIAN_32);
-        const uint32_t sum = word_a + md5_mix(round, word_b, word_c, word_d) + word + md5_t[step];
-        const uint32_t shift = md5_shift[round][step & 3u];
+        const embed_u32 word =
+            (embed_u32)EMBED_CALL(parva_extremitas.rd, EndianCfg, .src = at, .width = MMGR_ENDIAN_32);
+        const embed_u32 sum = word_a + md5_mix(round, word_b, word_c, word_d) + word + md5_t[step];
+        const embed_u32 shift = md5_shift[round][step & 3u];
         word_a = word_d;
         word_d = word_c;
         word_c = word_b;
@@ -107,49 +108,49 @@ static void md5_block(uint32_t *state, const uint8_t *block)
 }
 
 // The octets of the message so far.
-static uint64_t md5_total(const Md5Work *set)
+static embed_u64 md5_total(const Md5Work *set)
 {
     return EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &set->total);
 }
 
-static void md5_total_set(Md5Work *set, uint64_t total)
+static void md5_total_set(Md5Work *set, embed_u64 total)
 {
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &set->total, .count = total);
 }
 
 // Starts a digest whose first block is the RFC 2104 key block XOR @p pad. The key is in the block, with zeros
 // behind it.
-static void md5_key_block(Md5Work *set, uint8_t pad)
+static void md5_key_block(Md5Work *set, embed_u8 pad)
 {
-    for (size_t at = 0u; at < IDEMIP_MD5_BLOCK; at++)
+    for (embed_word at = 0u; at < IDEMIP_MD5_BLOCK; at++)
     {
         // Explicit cast narrows the promoted result back to its octet.
-        set->block[at] = (uint8_t)(set->block[at] ^ pad);
+        set->block[at] = (embed_u8)(set->block[at] ^ pad);
     }
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = set->state, .at = md5_init, .size = sizeof md5_init);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = set->state, .at = md5_init, .size = EMBED_SIZEOF(md5_init));
     md5_block(set->state, set->block);
 }
 
-void idemip_md5_begin(uint8_t *work)
+void idemip_md5_begin(embed_u8 *work)
 {
     Md5Work *const set = MD5_WORK(work);
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = set->state, .at = md5_init, .size = sizeof md5_init);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = set->state, .at = md5_init, .size = EMBED_SIZEOF(md5_init));
     md5_total_set(set, 0u);
 }
 
-void idemip_md5_take(uint8_t *work, const uint8_t *msg, size_t len)
+void idemip_md5_take(embed_u8 *work, const embed_u8 *msg, embed_word len)
 {
     Md5Work *const set = MD5_WORK(work);
-    const uint64_t total = md5_total(set);
+    const embed_u64 total = md5_total(set);
     // Explicit cast narrows the count: the mask holds it below the 64 octets of a block.
-    size_t held = (size_t)(total & (IDEMIP_MD5_BLOCK - 1u));
-    const uint8_t *at = msg;
-    size_t left = len;
+    embed_word held = (embed_word)(total & (IDEMIP_MD5_BLOCK - 1u));
+    const embed_u8 *at = msg;
+    embed_word left = len;
     md5_total_set(set, total + len);
     while (left != 0u)
     {
-        const size_t room = IDEMIP_MD5_BLOCK - held;
-        const size_t part = (left < room) ? left : room;
+        const embed_word room = IDEMIP_MD5_BLOCK - held;
+        const embed_word part = (left < room) ? left : room;
         EMBED_CALL(proxim.read, ProximusCfg, .dst = set->block + held, .at = at, .size = part);
         at += part;
         left -= part;
@@ -163,12 +164,12 @@ void idemip_md5_take(uint8_t *work, const uint8_t *msg, size_t len)
 }
 
 // Sec 3.1 and sec 3.2: the 0x80 mark, zeros, and the length in bits, "low-order word first".
-const uint8_t *idemip_md5_finish(uint8_t *work)
+const embed_u8 *idemip_md5_finish(embed_u8 *work)
 {
     Md5Work *const set = MD5_WORK(work);
-    const uint64_t total = md5_total(set);
+    const embed_u64 total = md5_total(set);
     // Explicit cast narrows the count: the mask holds it below the 64 octets of a block.
-    size_t held = (size_t)(total & (IDEMIP_MD5_BLOCK - 1u));
+    embed_word held = (embed_word)(total & (IDEMIP_MD5_BLOCK - 1u));
     set->block[held] = 0x80u;
     held++;
     if (held > MD5_LEN_OFF)
@@ -181,7 +182,7 @@ const uint8_t *idemip_md5_finish(uint8_t *work)
     EMBED_CALL(parva_extremitas.wr, EndianCfg, .dst = set->block + MD5_LEN_OFF, .val = total << 3,
                .width = MMGR_ENDIAN_64);
     md5_block(set->state, set->block);
-    for (size_t word = 0u; word < MD5_WORDS; word++)
+    for (embed_word word = 0u; word < MD5_WORDS; word++)
     {
         EMBED_CALL(parva_extremitas.wr, EndianCfg, .dst = set->digest + (word << 2), .val = set->state[word],
                    .width = MMGR_ENDIAN_32);
@@ -192,11 +193,11 @@ const uint8_t *idemip_md5_finish(uint8_t *work)
 // RFC 2104 sec 2: "Applications that use keys longer than B bytes will first hash the key using H and then use
 // the resultant L byte string as the actual key to HMAC." The outer state is taken here, so hmac_finish
 // needs no key.
-void idemip_md5_hmac_begin(uint8_t *work, const uint8_t *key, size_t len)
+void idemip_md5_hmac_begin(embed_u8 *work, const embed_u8 *key, embed_word len)
 {
     Md5Work *const set = MD5_WORK(work);
-    const uint8_t *from = key;
-    size_t take = len;
+    const embed_u8 *from = key;
+    embed_word take = len;
     if (len > IDEMIP_MD5_BLOCK)
     {
         idemip_md5_begin(work);
@@ -207,18 +208,18 @@ void idemip_md5_hmac_begin(uint8_t *work, const uint8_t *key, size_t len)
     mmgr_buf_zero(set->block, IDEMIP_MD5_BLOCK);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = set->block, .at = from, .size = take);
     md5_key_block(set, MD5_OPAD);
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = set->outer, .at = set->state, .size = sizeof set->outer);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = set->outer, .at = set->state, .size = EMBED_SIZEOF(set->outer));
     // The block holds K XOR opad, so this value gives K XOR ipad.
     md5_key_block(set, MD5_OPAD ^ MD5_IPAD);
     md5_total_set(set, IDEMIP_MD5_BLOCK);
 }
 
 // RFC 2104 sec 2: "H(K XOR opad, H(K XOR ipad, text))".
-const uint8_t *idemip_md5_hmac_finish(uint8_t *work)
+const embed_u8 *idemip_md5_hmac_finish(embed_u8 *work)
 {
     Md5Work *const set = MD5_WORK(work);
-    const uint8_t *const inner = idemip_md5_finish(work);
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = set->state, .at = set->outer, .size = sizeof set->state);
+    const embed_u8 *const inner = idemip_md5_finish(work);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = set->state, .at = set->outer, .size = EMBED_SIZEOF(set->state));
     md5_total_set(set, IDEMIP_MD5_BLOCK);
     idemip_md5_take(work, inner, IDEMIP_MD5_LEN);
     return idemip_md5_finish(work);

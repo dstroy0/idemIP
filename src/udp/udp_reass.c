@@ -24,7 +24,7 @@ EMBED_BEGIN_DECLS
 // The mark that clear leaves in the context.
 #define UDP_REASS_READY 0x55524153u
 
-#define UDP_REASS_ROWS ((uint8_t)IDEMIP_UDP_REASS_DATAGRAMS)
+#define UDP_REASS_ROWS ((embed_u8)IDEMIP_UDP_REASS_DATAGRAMS)
 
 // The octets of an IPv4 address in an operand.
 #define UDP_REASS_IP4_BYTES 4u
@@ -32,39 +32,40 @@ EMBED_BEGIN_DECLS
 // What names one original datagram, and what its fragments gave so far.
 typedef struct
 {
-    uint8_t src[IDEMIP_UDP_REASS_ADDR_BYTES];
-    uint8_t dst[IDEMIP_UDP_REASS_ADDR_BYTES];
+    embed_u8 src[IDEMIP_UDP_REASS_ADDR_BYTES];
+    embed_u8 dst[IDEMIP_UDP_REASS_ADDR_BYTES];
     UdpOptions options; ///< the ones of the fragments, and the Identification in frag_id
-    uint32_t tsval_min;
-    uint32_t tsecr_min;
-    uint32_t deadline_ms;
-    uint16_t src_port;
-    uint16_t dst_port;
-    uint16_t end;  ///< the octets of data, once the terminal fragment is here
-    uint16_t held; ///< the octets that are here
-    uint8_t ranges;
-    uint8_t last; ///< the range of the terminal fragment, or IDEMIP_UDP_REASS_NONE
-    uint8_t state;
-    uint8_t ip_version;
-    uint8_t netif;
+    embed_u32 tsval_min;
+    embed_u32 tsecr_min;
+    embed_u32 deadline_ms;
+    embed_u16 src_port;
+    embed_u16 dst_port;
+    embed_u16 end;  ///< the octets of data, once the terminal fragment is here
+    embed_u16 held; ///< the octets that are here
+    embed_u8 ranges;
+    embed_u8 last; ///< the range of the terminal fragment, or IDEMIP_UDP_REASS_NONE
+    embed_u8 state;
+    embed_u8 ip_version;
+    embed_u8 netif;
 } UdpReassRow;
 
 // The place of one fragment in the data.
 typedef struct
 {
-    uint16_t off;
-    uint16_t len;
+    embed_u16 off;
+    embed_u16 len;
 } UdpReassRange;
 
 typedef struct
 {
-    uint32_t ready;
+    embed_u32 ready;
 } UdpReassCtx;
 
-IDEMIP_ASSERT_REGION(IDEMIP_UDP_REASS_OFF_CTX, sizeof(UdpReassCtx), IDEMIP_UDP_REASS_OFF_ROWS, "udp_reass's context");
-EMBED_STATIC_ASSERT(sizeof(UdpReassRow) <= IDEMIP_UDP_REASS_ROW_BYTES,
+IDEMIP_ASSERT_REGION(IDEMIP_UDP_REASS_OFF_CTX, EMBED_SIZEOF(UdpReassCtx), IDEMIP_UDP_REASS_OFF_ROWS,
+                     "udp_reass's context");
+EMBED_STATIC_ASSERT(EMBED_SIZEOF(UdpReassRow) <= IDEMIP_UDP_REASS_ROW_BYTES,
                     "IDEMIP_UDP_REASS_ROW_BYTES is short of a row - raise it in idemip_config.h");
-EMBED_STATIC_ASSERT(sizeof(UdpReassRange) * IDEMIP_UDP_REASS_FRAGS <= IDEMIP_UDP_REASS_RANGE_BYTES,
+EMBED_STATIC_ASSERT(EMBED_SIZEOF(UdpReassRange) * IDEMIP_UDP_REASS_FRAGS <= IDEMIP_UDP_REASS_RANGE_BYTES,
                     "IDEMIP_UDP_REASS_RANGE_BYTES is short of one range for each fragment");
 EMBED_STATIC_ASSERT(IDEMIP_UDP_REASS_OFF_END <= IDEMIP_UDP_REASS_BORROW,
                     "IDEMIP_UDP_REASS_BORROW is short of the map - raise IDEMIP_UDP_REASS_CTX_BYTES");
@@ -74,30 +75,30 @@ EMBED_STATIC_ASSERT(IDEMIP_UDP_REASS_FRAGS <= IDEMIP_UDP_REASS_NONE, "the index 
 // The regions, at their offsets in the caller's borrow.
 #define UDP_REASS_IO(w) IDEMIP_UDP_REASS_IO(w)
 #define UDP_REASS_CTX(w) ((UdpReassCtx *)(void *)((w) + IDEMIP_UDP_REASS_OFF_CTX))
-#define UDP_REASS_BASE(w, i) ((w) + IDEMIP_UDP_REASS_OFF_ROWS + ((size_t)(i) * IDEMIP_UDP_REASS_STRIDE))
+#define UDP_REASS_BASE(w, i) ((w) + IDEMIP_UDP_REASS_OFF_ROWS + ((embed_word)(i) * IDEMIP_UDP_REASS_STRIDE))
 #define UDP_REASS_AT(w, i) ((UdpReassRow *)(void *)UDP_REASS_BASE(w, i))
 #define UDP_REASS_RANGE_AT(w, i) ((UdpReassRange *)(void *)(UDP_REASS_BASE(w, i) + IDEMIP_UDP_REASS_ROW_BYTES))
 #define UDP_REASS_DATA_AT(w, i) (UDP_REASS_BASE(w, i) + IDEMIP_UDP_REASS_ROW_BYTES + IDEMIP_UDP_REASS_RANGE_BYTES)
 
 // The start of each call: no result, and the status at ERR. False when the borrow had no clear.
-static embed_bool udp_reass_begin(uint8_t *work)
+static embed_bool udp_reass_begin(embed_u8 *work)
 {
     UdpReassIo *const io = UDP_REASS_IO(work);
-    io->udp = NULL;
-    mmgr_buf_zero(&io->options, sizeof io->options);
+    io->udp = EMBED_NULL;
+    mmgr_buf_zero(&io->options, EMBED_SIZEOF(io->options));
     io->tsval_min = 0u;
     io->tsecr_min = 0u;
     io->len = 0u;
     io->status = IDEMIP_ERR;
     io->state = IDEMIP_UDP_REASS_FREE;
-    io->index = (uint8_t)IDEMIP_UDP_REASS_NONE;
+    io->index = (embed_u8)IDEMIP_UDP_REASS_NONE;
     io->expired = 0u;
     return (embed_bool)(UDP_REASS_CTX(work)->ready == UDP_REASS_READY);
 }
 
 // RFC 9868 sec 11.4: the Identification "when used in combination with the IP source address, UDP source port, IP
 // destination address, and UDP destination port, uniquely identifies the original UDP datagram".
-static embed_bool udp_reass_same(const UdpReassRow *row, const UdpReassHoldArgs *args, size_t addr_len)
+static embed_bool udp_reass_same(const UdpReassRow *row, const UdpReassHoldArgs *args, embed_word addr_len)
 {
     return (embed_bool)(row->options.frag_id == args->options->frag_id && row->ip_version == args->ip_version &&
                         row->netif == args->netif && row->src_port == idemip_udp_src_port(args->udp) &&
@@ -110,15 +111,15 @@ static embed_bool udp_reass_same(const UdpReassRow *row, const UdpReassHoldArgs 
 // datagram.
 //
 // RFC 9868 sec 11.4: "UDP reassembly space SHOULD be limited to reduce the impact of DoS attacks on resource use."
-static uint8_t udp_reass_row(uint8_t *work, const UdpReassHoldArgs *args)
+static embed_u8 udp_reass_row(embed_u8 *work, const UdpReassHoldArgs *args)
 {
-    const size_t addr_len =
+    const embed_word addr_len =
         (args->ip_version == IDEMIP_IP4_VERSION) ? UDP_REASS_IP4_BYTES : IDEMIP_UDP_REASS_ADDR_BYTES;
-    uint8_t empty = (uint8_t)IDEMIP_UDP_REASS_NONE;
-    for (uint8_t at = 0u; at < UDP_REASS_ROWS; at++)
+    embed_u8 empty = (embed_u8)IDEMIP_UDP_REASS_NONE;
+    for (embed_u8 at = 0u; at < UDP_REASS_ROWS; at++)
     {
         const UdpReassRow *const row = UDP_REASS_AT(work, at);
-        if (row->state == (uint8_t)IDEMIP_UDP_REASS_FREE)
+        if (row->state == (embed_u8)IDEMIP_UDP_REASS_FREE)
         {
             empty = at;
         }
@@ -127,16 +128,16 @@ static uint8_t udp_reass_row(uint8_t *work, const UdpReassHoldArgs *args)
             return at;
         }
     }
-    if (empty != (uint8_t)IDEMIP_UDP_REASS_NONE)
+    if (empty != (embed_u8)IDEMIP_UDP_REASS_NONE)
     {
         UdpReassRow *const row = UDP_REASS_AT(work, empty);
-        mmgr_buf_zero(row, sizeof *row);
+        mmgr_buf_zero(row, EMBED_SIZEOF(*row));
         row->options.frag_id = args->options->frag_id;
         row->deadline_ms = args->now_ms + IDEMIP_UDP_REASS_MAXAGE_MS;
         row->src_port = idemip_udp_src_port(args->udp);
         row->dst_port = idemip_udp_dst_port(args->udp);
-        row->last = (uint8_t)IDEMIP_UDP_REASS_NONE;
-        row->state = (uint8_t)IDEMIP_UDP_REASS_HOLDING;
+        row->last = (embed_u8)IDEMIP_UDP_REASS_NONE;
+        row->state = (embed_u8)IDEMIP_UDP_REASS_HOLDING;
         row->ip_version = args->ip_version;
         row->netif = args->netif;
         EMBED_CALL(memor.cpy, MemoriaCfg, .dst = row->src, .src = args->src, .bytes = addr_len);
@@ -156,14 +157,14 @@ EMBED_ENUM_BYTE(UdpReassFit,
 //
 // RFC 9868 sec 11.4: "reassembly of that UDP packet MUST be abandoned and all the fragments that have been received for
 // that UDP packet MUST be discarded, and no ICMP error messages are to be sent in this case"
-static UdpReassFit udp_reass_fit(uint8_t *work, uint8_t index, const UdpReassHoldArgs *args)
+static UdpReassFit udp_reass_fit(embed_u8 *work, embed_u8 index, const UdpReassHoldArgs *args)
 {
     const UdpReassRow *const row = UDP_REASS_AT(work, index);
     const UdpReassRange *const ranges = UDP_REASS_RANGE_AT(work, index);
     const UdpOptions *const frag = args->options;
-    const uint32_t off = frag->frag_offset;
-    const uint32_t end = off + frag->frag_len;
-    const embed_bool ended = (embed_bool)(row->last != (uint8_t)IDEMIP_UDP_REASS_NONE);
+    const embed_u32 off = frag->frag_offset;
+    const embed_u32 end = off + frag->frag_len;
+    const embed_bool ended = (embed_bool)(row->last != (embed_u8)IDEMIP_UDP_REASS_NONE);
     if (IDEMIP_UDP_HDR_LEN + end > IDEMIP_UDP_REASS_BYTES || (ended && end > row->end))
     {
         return UDP_REASS_CONFLICT;
@@ -173,11 +174,11 @@ static UdpReassFit udp_reass_fit(uint8_t *work, uint8_t index, const UdpReassHol
     {
         return UDP_REASS_CONFLICT;
     }
-    for (uint8_t at = 0u; at < row->ranges; at++)
+    for (embed_u8 at = 0u; at < row->ranges; at++)
     {
         const UdpReassRange *const range = &ranges[at];
-        const uint32_t here = range->off;
-        const uint32_t here_end = here + range->len;
+        const embed_u32 here = range->off;
+        const embed_u32 here_end = here + range->len;
         if (off == here && end == here_end && frag->frag_last == (embed_bool)(at == row->last) &&
             idemip_bytes_eq(UDP_REASS_DATA_AT(work, index) + IDEMIP_UDP_HDR_LEN + off, args->udp + frag->frag_start,
                             frag->frag_len))
@@ -194,14 +195,14 @@ static UdpReassFit udp_reass_fit(uint8_t *work, uint8_t index, const UdpReassHol
 }
 
 // Whether @p left is past @p right in the modular space of the timestamps, RFC 9868 sec 11.8.
-static embed_bool udp_reass_past(uint32_t left, uint32_t right)
+static embed_bool udp_reass_past(embed_u32 left, embed_u32 right)
 {
     return (embed_bool)((left - right) < 0x80000000u);
 }
 
 // Take one timestamp into the two ends of its values. RFC 9868 sec 11.8: "TIME values MUST NOT use zeros as valid time
 // values", so a zero is no value.
-static void udp_reass_time(uint32_t *low, uint32_t *high, uint32_t value)
+static void udp_reass_time(embed_u32 *low, embed_u32 *high, embed_u32 value)
 {
     if (value == 0u)
     {
@@ -257,7 +258,7 @@ static void udp_reass_options(UdpReassRow *row, const UdpOptions *frag)
 }
 
 // The data of a fragment into its place, with its range.
-static void udp_reass_take(uint8_t *work, uint8_t index, const UdpReassHoldArgs *args)
+static void udp_reass_take(embed_u8 *work, embed_u8 index, const UdpReassHoldArgs *args)
 {
     UdpReassRow *const row = UDP_REASS_AT(work, index);
     const UdpOptions *const frag = args->options;
@@ -266,12 +267,12 @@ static void udp_reass_take(uint8_t *work, uint8_t index, const UdpReassHoldArgs 
     {
         row->last = row->ranges;
         // Explicit cast narrows a sum that udp_reass_fit holds below IDEMIP_UDP_REASS_BYTES.
-        row->end = (uint16_t)(frag->frag_offset + frag->frag_len);
+        row->end = (embed_u16)(frag->frag_offset + frag->frag_len);
         row->options.rdos = frag->rdos;
     }
     row->ranges++;
     // Explicit cast narrows the octets that are here, which have no octet two times.
-    row->held = (uint16_t)(row->held + frag->frag_len);
+    row->held = (embed_u16)(row->held + frag->frag_len);
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = UDP_REASS_DATA_AT(work, index) + IDEMIP_UDP_HDR_LEN + frag->frag_offset,
                .src = args->udp + frag->frag_start, .bytes = frag->frag_len);
     udp_reass_options(row, frag);
@@ -279,18 +280,18 @@ static void udp_reass_take(uint8_t *work, uint8_t index, const UdpReassHoldArgs 
 
 // The header of the whole datagram, and its report. RFC 9868 sec 11.4 Figure 12 has the RDOS as its UDP Length. The
 // checksum is zero, as the one of each fragment covered its own octets.
-static void udp_reass_whole(uint8_t *work, uint8_t index)
+static void udp_reass_whole(embed_u8 *work, embed_u8 index)
 {
     UdpReassIo *const io = UDP_REASS_IO(work);
     UdpReassRow *const row = UDP_REASS_AT(work, index);
-    uint8_t *const udp = UDP_REASS_DATA_AT(work, index);
+    embed_u8 *const udp = UDP_REASS_DATA_AT(work, index);
     idemip_udp_build(udp, row->src_port, row->dst_port, row->options.rdos);
     idemip_udp_set_cksum(udp, IDEMIP_UDP_CKSUM_NONE);
-    row->state = (uint8_t)IDEMIP_UDP_REASS_COMPLETE;
+    row->state = (embed_u8)IDEMIP_UDP_REASS_COMPLETE;
     io->udp = udp;
     // Explicit cast narrows a length that udp_reass_fit holds at IDEMIP_UDP_REASS_BYTES.
-    io->len = (uint16_t)(IDEMIP_UDP_HDR_LEN + row->end);
-    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &io->options, .src = &row->options, .bytes = sizeof io->options);
+    io->len = (embed_u16)(IDEMIP_UDP_HDR_LEN + row->end);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &io->options, .src = &row->options, .bytes = EMBED_SIZEOF(io->options));
     io->options.frag_id = 0u;
     io->options.rdos = 0u;
     io->tsval_min = row->tsval_min;
@@ -299,15 +300,15 @@ static void udp_reass_whole(uint8_t *work, uint8_t index)
 
 // --- the entry points --------------------------------------------------------
 
-void idemip_udp_reass_clear(uint8_t *work)
+void idemip_udp_reass_clear(embed_u8 *work)
 {
     if (!work)
     {
         return; // no borrow, so nowhere to report
     }
-    for (uint8_t at = 0u; at < UDP_REASS_ROWS; at++)
+    for (embed_u8 at = 0u; at < UDP_REASS_ROWS; at++)
     {
-        mmgr_buf_zero(UDP_REASS_AT(work, at), sizeof *UDP_REASS_AT(work, at));
+        mmgr_buf_zero(UDP_REASS_AT(work, at), EMBED_SIZEOF(*UDP_REASS_AT(work, at)));
     }
     UDP_REASS_CTX(work)->ready = UDP_REASS_READY;
     (void)udp_reass_begin(work);
@@ -316,7 +317,7 @@ void idemip_udp_reass_clear(uint8_t *work)
 
 // RFC 9868 sec 11.4: "Endpoints supporting UDP Options MUST be capable of fragmenting and reassembling at least two
 // fragments, each of a size that will fit within the standard Ethernet MTU of 1,500 bytes."
-void idemip_udp_reass_hold(uint8_t *work)
+void idemip_udp_reass_hold(embed_u8 *work)
 {
     if (!work)
     {
@@ -335,28 +336,28 @@ void idemip_udp_reass_hold(uint8_t *work)
     {
         return;
     }
-    const uint8_t index = udp_reass_row(work, args);
-    if (index == (uint8_t)IDEMIP_UDP_REASS_NONE)
+    const embed_u8 index = udp_reass_row(work, args);
+    if (index == (embed_u8)IDEMIP_UDP_REASS_NONE)
     {
         io->status = IDEMIP_BUSY;
         return;
     }
     UdpReassRow *const row = UDP_REASS_AT(work, index);
     io->index = index;
-    if (row->state == (uint8_t)IDEMIP_UDP_REASS_HOLDING)
+    if (row->state == (embed_u8)IDEMIP_UDP_REASS_HOLDING)
     {
         // RFC 9868 sec 12 drops the datagram "if any fragment or the entire datagram includes an UNSAFE Option whose
         // Kind is not supported".
         const UdpReassFit fit = args->unsafe ? UDP_REASS_CONFLICT : udp_reass_fit(work, index, args);
         if (fit == UDP_REASS_CONFLICT)
         {
-            row->state = (uint8_t)IDEMIP_UDP_REASS_ABANDONED;
+            row->state = (embed_u8)IDEMIP_UDP_REASS_ABANDONED;
         }
         else if (fit == UDP_REASS_NEW)
         {
             udp_reass_take(work, index, args);
             io->status = IDEMIP_OK;
-            if (row->last != (uint8_t)IDEMIP_UDP_REASS_NONE && row->held == row->end)
+            if (row->last != (embed_u8)IDEMIP_UDP_REASS_NONE && row->held == row->end)
             {
                 udp_reass_whole(work, index);
             }
@@ -365,19 +366,19 @@ void idemip_udp_reass_hold(uint8_t *work)
     io->state = (IdemIpUdpReassState)row->state;
 }
 
-void idemip_udp_reass_release(uint8_t *work)
+void idemip_udp_reass_release(embed_u8 *work)
 {
     if (!work || !udp_reass_begin(work))
     {
         return;
     }
     UdpReassIo *const io = UDP_REASS_IO(work);
-    const uint8_t index = io->release_args.index;
-    if (index >= UDP_REASS_ROWS || UDP_REASS_AT(work, index)->state == (uint8_t)IDEMIP_UDP_REASS_FREE)
+    const embed_u8 index = io->release_args.index;
+    if (index >= UDP_REASS_ROWS || UDP_REASS_AT(work, index)->state == (embed_u8)IDEMIP_UDP_REASS_FREE)
     {
         return;
     }
-    UDP_REASS_AT(work, index)->state = (uint8_t)IDEMIP_UDP_REASS_FREE;
+    UDP_REASS_AT(work, index)->state = (embed_u8)IDEMIP_UDP_REASS_FREE;
     io->index = index;
     io->status = IDEMIP_OK;
 }
@@ -386,31 +387,31 @@ void idemip_udp_reass_release(uint8_t *work)
 // A row with a deadline. A whole datagram stays until its release.
 static embed_bool udp_reass_ages(const UdpReassRow *row)
 {
-    return (embed_bool)(row->state == (uint8_t)IDEMIP_UDP_REASS_HOLDING ||
-                        row->state == (uint8_t)IDEMIP_UDP_REASS_ABANDONED);
+    return (embed_bool)(row->state == (embed_u8)IDEMIP_UDP_REASS_HOLDING ||
+                        row->state == (embed_u8)IDEMIP_UDP_REASS_ABANDONED);
 }
 
 // RFC 9868 sec 11.4: "UDP reassembly expiration MUST NOT generate an ICMP error."
-void idemip_udp_reass_tick(uint8_t *work)
+void idemip_udp_reass_tick(embed_u8 *work)
 {
     if (!work || !udp_reass_begin(work))
     {
         return;
     }
     UdpReassIo *const io = UDP_REASS_IO(work);
-    for (uint8_t at = 0u; at < UDP_REASS_ROWS; at++)
+    for (embed_u8 at = 0u; at < UDP_REASS_ROWS; at++)
     {
         UdpReassRow *const row = UDP_REASS_AT(work, at);
         if (udp_reass_ages(row) && udp_reass_past(io->tick_args.now_ms, row->deadline_ms))
         {
-            row->state = (uint8_t)IDEMIP_UDP_REASS_FREE;
+            row->state = (embed_u8)IDEMIP_UDP_REASS_FREE;
             io->expired++;
         }
     }
     io->status = (io->expired != 0u) ? IDEMIP_OK : IDEMIP_BUSY;
 }
 
-void idemip_udp_reass_wait(uint8_t *work)
+void idemip_udp_reass_wait(embed_u8 *work)
 {
     if (!work)
     {
@@ -422,7 +423,7 @@ void idemip_udp_reass_wait(uint8_t *work)
     {
         return;
     }
-    for (uint8_t at = 0u; at < UDP_REASS_ROWS; at++)
+    for (embed_u8 at = 0u; at < UDP_REASS_ROWS; at++)
     {
         const UdpReassRow *const row = UDP_REASS_AT(work, at);
         if (udp_reass_ages(row))

@@ -299,7 +299,7 @@ def _is_setup_use(line, mem):
     line and not on the function.
     """
     esc = re.escape(mem)
-    if re.search(r"\b(static|uint8_t)\b.*\b" + esc + r"\b\s*\[", line):
+    if re.search(r"\b(static|embed_u8)\b.*\b" + esc + r"\b\s*\[", line):
         return True  # the declaration
     if re.search(r"bind_args\.\w+\s*=\s*" + esc + r"\b", line):
         return True  # the bind

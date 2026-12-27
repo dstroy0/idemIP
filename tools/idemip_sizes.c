@@ -27,16 +27,17 @@
 #define INDENT 2u
 
 /** @brief Write a name and its value: the name from the left of its cell, and the value to the right of its own. */
-static void cell(const char *name, uint16_t name_len, size_t value)
+static void cell(const char *name, embed_u16 name_len, embed_u64 value)
 {
     char line[80];
     char digits[24];
     const mmgr_field name_spec[] = {TEXT_LIT("  "), {MMGR_FK_LIT, 0u, name_len, name}, MMGR_END};
-    const size_t name_end = EMBED_CALL(numer.build, NumerosCfg, .out = line, .cap = sizeof(line), .spec = name_spec);
-    const size_t value_len = TEXT_BUILD(digits, TEXT_SPEC(MMGR_U64), MMGR_VU64((uint64_t)value));
-    const size_t space = idemip_os_pad(line, sizeof(line), INDENT, name_end, NAME_WIDTH);
-    const size_t lead = (value_len < VALUE_WIDTH) ? VALUE_WIDTH - value_len : 0u;
-    const size_t end = idemip_os_pad(line, sizeof(line), space, space, 1u + lead);
+    const embed_word name_end =
+        EMBED_CALL(numer.build, NumerosCfg, .out = line, .cap = EMBED_SIZEOF(line), .spec = name_spec);
+    const embed_word value_len = TEXT_BUILD(digits, TEXT_SPEC(MMGR_U64), MMGR_VU64(value));
+    const embed_word space = idemip_os_pad(line, EMBED_SIZEOF(line), INDENT, name_end, NAME_WIDTH);
+    const embed_word lead = (value_len < VALUE_WIDTH) ? VALUE_WIDTH - value_len : 0u;
+    const embed_word end = idemip_os_pad(line, EMBED_SIZEOF(line), space, space, 1u + lead);
     (void)idemip_os_write(IDEMIP_OS_OUT, line, end);
     (void)idemip_os_write(IDEMIP_OS_OUT, digits, value_len);
 }
@@ -45,7 +46,7 @@ static void cell(const char *name, uint16_t name_len, size_t value)
 #define ROW(name)                                                                                                      \
     do                                                                                                                 \
     {                                                                                                                  \
-        cell(#name, (uint16_t)(sizeof(#name) - 1u), (name));                                                           \
+        cell(#name, (embed_u16)(EMBED_SIZEOF(#name) - 1u), (name));                                                    \
         SAY("\n");                                                                                                     \
     } while (0)
 
@@ -93,7 +94,7 @@ int main(void)
     ROW(IDEMIP_STATS_BORROW);
     ROW(IDEMIP_VLAN_BORROW);
     ROW(IDEMIP_ETHIP6_BORROW);
-    cell("= IDEMIP_SHARED_BORROW", (uint16_t)(sizeof("= IDEMIP_SHARED_BORROW") - 1u), IDEMIP_SHARED_BORROW);
+    cell("= IDEMIP_SHARED_BORROW", (embed_u16)(EMBED_SIZEOF("= IDEMIP_SHARED_BORROW") - 1u), IDEMIP_SHARED_BORROW);
     SAY("\n\n");
 
     SAY("per interface, taken IDEMIP_NETIF_COUNT times:\n");
@@ -118,9 +119,10 @@ int main(void)
     ROW(IDEMIP_RA_BORROW);
     ROW(IDEMIP_IRDP_ROUTER_BORROW);
     ROW(IDEMIP_IRDP_HOST_BORROW);
-    cell("= IDEMIP_PER_NETIF_BORROW", (uint16_t)(sizeof("= IDEMIP_PER_NETIF_BORROW") - 1u), IDEMIP_PER_NETIF_BORROW);
+    cell("= IDEMIP_PER_NETIF_BORROW", (embed_u16)(EMBED_SIZEOF("= IDEMIP_PER_NETIF_BORROW") - 1u),
+         IDEMIP_PER_NETIF_BORROW);
     (void)IDEMIP_OS_PRINT(IDEMIP_OS_OUT, TEXT_SPEC(TEXT_LIT("  x "), MMGR_U32, TEXT_LIT("\n\n")),
-                          MMGR_VU32((uint32_t)IDEMIP_NETIF_COUNT));
+                          MMGR_VU32((embed_u32)IDEMIP_NETIF_COUNT));
 
     ROW(IDEMIP_TOTAL_BORROW);
 
@@ -131,7 +133,7 @@ int main(void)
     (void)IDEMIP_OS_PRINT(IDEMIP_OS_OUT,
                           TEXT_SPEC(TEXT_LIT("\nnot counted: the driver's frame buffers ("), MMGR_U32,
                                     TEXT_LIT(" octets each, stride "), MMGR_U64, TEXT_LIT("),\n")),
-                          MMGR_VU32((uint32_t)IDEMIP_DMA_FRAME_MAX), MMGR_VU64((uint64_t)IDEMIP_DMA_BUF_STRIDE));
+                          MMGR_VU32((embed_u32)IDEMIP_DMA_FRAME_MAX), MMGR_VU64((embed_u64)IDEMIP_DMA_BUF_STRIDE));
     SAY("             and the caller's stack.\n");
     return 0;
 }

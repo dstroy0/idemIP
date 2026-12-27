@@ -42,7 +42,7 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    const uint8_t *key;
+    const embed_u8 *key;
 } Flow6SeedArgs;
 
 /**
@@ -57,11 +57,11 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *dst;
-    const uint8_t *src;
-    uint16_t dst_port;
-    uint16_t src_port;
-    uint8_t protocol;
+    const embed_u8 *dst;
+    const embed_u8 *src;
+    embed_u16 dst_port;
+    embed_u16 src_port;
+    embed_u8 protocol;
 } Flow6LabelArgs;
 
 /**
@@ -77,7 +77,7 @@ typedef struct
     Flow6SeedArgs seed_args;
     Flow6LabelArgs label_args;
 
-    uint32_t label;
+    embed_u32 label;
     IdemIpStatus status;
 } Flow6Io;
 
@@ -86,7 +86,7 @@ typedef struct
 // ---------------------------------------------------------------------------
 
 #define IDEMIP_FLOW6_OFF_IO 0u ///< the operand block
-#define IDEMIP_FLOW6_OFF_CTX (IDEMIP_FLOW6_OFF_IO + IDEMIP_ROUND_UP(sizeof(Flow6Io), IDEMIP_ALIGN)) ///< mark, key
+#define IDEMIP_FLOW6_OFF_CTX (IDEMIP_FLOW6_OFF_IO + IDEMIP_ROUND_UP(EMBED_SIZEOF(Flow6Io), IDEMIP_ALIGN)) ///< mark, key
 #define IDEMIP_FLOW6_OFF_BLOCK IDEMIP_FLOW6_CTX_BYTES                             ///< what the hash is fed
 #define IDEMIP_FLOW6_OFF_HASH (IDEMIP_FLOW6_OFF_BLOCK + IDEMIP_FLOW6_BLOCK_BYTES) ///< the hash's working set
 
@@ -114,14 +114,14 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const seed)(uint8_t *work);
-    void (*const label)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const seed)(embed_u8 *work);
+    void (*const label)(embed_u8 *work);
 } Flow6Ns;
 
-void idemip_flow6_clear(uint8_t *work);
-void idemip_flow6_seed(uint8_t *work);
-void idemip_flow6_label(uint8_t *work);
+void idemip_flow6_clear(embed_u8 *work);
+void idemip_flow6_seed(embed_u8 *work);
+void idemip_flow6_label(embed_u8 *work);
 
 /** @brief The one symbol this module exports. Immutable, so it costs no RAM. */
 EMBED_TABLE_STORAGE Flow6Ns Flow6 EMBED_UNUSED = {

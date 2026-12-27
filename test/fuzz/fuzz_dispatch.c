@@ -64,102 +64,102 @@
 #define FUZZ_FRAME_MAX 2048u
 #define FUZZ_CANARY 0xA5u
 
-static const uint8_t fuzz_local_mac[6] = {0x02u, 0x00u, 0x5Eu, 0x10u, 0x00u, 0x01u};
+static const embed_u8 fuzz_local_mac[6] = {0x02u, 0x00u, 0x5Eu, 0x10u, 0x00u, 0x01u};
 #if IDEMIP_ENABLE_IPV6
 // Behind the capability that reads them: a build without IPv6 has no address to give the interface
 // and no ::1 for the loopback, and a constant nothing names is a warning the two-build run refuses.
-static const uint8_t fuzz_local_ip6[16] = {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 0u, 0u, 0u,
-                                           0u,    0u,    0u,    0u,    0u, 0u, 0u, 0x01u};
+static const embed_u8 fuzz_local_ip6[16] = {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 0u, 0u, 0u,
+                                            0u,    0u,    0u,    0u,    0u, 0u, 0u, 0x01u};
 #if IDEMIP_ENABLE_TCP
-static const uint8_t fuzz_remote_ip6[16] = {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 0u, 0u, 0u,
-                                            0u,    0u,    0u,    0u,    0u, 0u, 0u, 0x09u};
+static const embed_u8 fuzz_remote_ip6[16] = {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 0u, 0u, 0u,
+                                             0u,    0u,    0u,    0u,    0u, 0u, 0u, 0x09u};
 #endif
-static const uint8_t fuzz_lo6[16] = {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0x01u};
+static const embed_u8 fuzz_lo6[16] = {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0x01u};
 #endif
 
 // One array per borrow, which is the whole footprint: the library holds no file-scope mutable of
 // its own. The dispatch borrow carries a tail of canary octets so a write past
 // IDEMIP_DISPATCH_BORROW is a finding here and not a corruption somewhere later.
-#define WORK_BYTES ((size_t)(IDEMIP_DISPATCH_BORROW + 64u))
-static uint8_t *work;
-#define STATS_MEM_BYTES ((size_t)(IDEMIP_STATS_BORROW))
-static uint8_t *stats_mem;
-#define PHY_MEM_BYTES ((size_t)(IDEMIP_PHY_BORROW))
-static uint8_t *phy_mem;
-#define NETIF_MEM_BYTES ((size_t)(IDEMIP_NETIF_BORROW))
-static uint8_t *netif_mem;
-#define LOOPIF_MEM_BYTES ((size_t)(IDEMIP_LOOPIF_BORROW))
-static uint8_t *loopif_mem;
-#define VLAN_MEM_BYTES ((size_t)(IDEMIP_VLAN_BORROW))
-static uint8_t *vlan_mem;
+#define WORK_BYTES ((embed_word)(IDEMIP_DISPATCH_BORROW + 64u))
+static embed_u8 *work;
+#define STATS_MEM_BYTES ((embed_word)(IDEMIP_STATS_BORROW))
+static embed_u8 *stats_mem;
+#define PHY_MEM_BYTES ((embed_word)(IDEMIP_PHY_BORROW))
+static embed_u8 *phy_mem;
+#define NETIF_MEM_BYTES ((embed_word)(IDEMIP_NETIF_BORROW))
+static embed_u8 *netif_mem;
+#define LOOPIF_MEM_BYTES ((embed_word)(IDEMIP_LOOPIF_BORROW))
+static embed_u8 *loopif_mem;
+#define VLAN_MEM_BYTES ((embed_word)(IDEMIP_VLAN_BORROW))
+static embed_u8 *vlan_mem;
 #if IDEMIP_ENABLE_IPV4
-#define ARP_MEM_BYTES ((size_t)(IDEMIP_ARP_BORROW))
-static uint8_t *arp_mem;
-#define IP4_ADDR_MEM_BYTES ((size_t)(IDEMIP_IP4_ADDR_BORROW))
-static uint8_t *ip4_addr_mem;
-#define IP4_REASS_MEM_BYTES ((size_t)(IDEMIP_IP4_REASS_BORROW))
-static uint8_t *ip4_reass_mem;
-#define ICMP_IN_MEM_BYTES ((size_t)(IDEMIP_ICMP_IN_BORROW))
-static uint8_t *icmp_in_mem;
-#define IGMP_MEM_BYTES ((size_t)(IDEMIP_IGMP_BORROW))
-static uint8_t *igmp_mem;
+#define ARP_MEM_BYTES ((embed_word)(IDEMIP_ARP_BORROW))
+static embed_u8 *arp_mem;
+#define IP4_ADDR_MEM_BYTES ((embed_word)(IDEMIP_IP4_ADDR_BORROW))
+static embed_u8 *ip4_addr_mem;
+#define IP4_REASS_MEM_BYTES ((embed_word)(IDEMIP_IP4_REASS_BORROW))
+static embed_u8 *ip4_reass_mem;
+#define ICMP_IN_MEM_BYTES ((embed_word)(IDEMIP_ICMP_IN_BORROW))
+static embed_u8 *icmp_in_mem;
+#define IGMP_MEM_BYTES ((embed_word)(IDEMIP_IGMP_BORROW))
+static embed_u8 *igmp_mem;
 #if IDEMIP_ENABLE_IRDP_ROUTER
-#define IRDP_MEM_BYTES ((size_t)(IDEMIP_IRDP_ROUTER_BORROW) + 16u)
-static uint8_t *irdp_mem;
+#define IRDP_MEM_BYTES ((embed_word)(IDEMIP_IRDP_ROUTER_BORROW) + 16u)
+static embed_u8 *irdp_mem;
 #endif
 #if IDEMIP_ENABLE_IRDP_HOST
-#define IRDP_HOST_MEM_BYTES ((size_t)(IDEMIP_IRDP_HOST_BORROW) + 16u)
-static uint8_t *irdp_host_mem;
+#define IRDP_HOST_MEM_BYTES ((embed_word)(IDEMIP_IRDP_HOST_BORROW) + 16u)
+static embed_u8 *irdp_host_mem;
 #endif
 #endif
 #if IDEMIP_ENABLE_IPV6
-#define IP6_ADDR_MEM_BYTES ((size_t)(IDEMIP_IP6_ADDR_BORROW))
-static uint8_t *ip6_addr_mem;
-#define IP6_REASS_MEM_BYTES ((size_t)(IDEMIP_IP6_REASS_BORROW))
-static uint8_t *ip6_reass_mem;
-#define ICMP6_IN_MEM_BYTES ((size_t)(IDEMIP_ICMP6_IN_BORROW))
-static uint8_t *icmp6_in_mem;
-#define MLD6_MEM_BYTES ((size_t)(IDEMIP_MLD6_BORROW))
-static uint8_t *mld6_mem;
+#define IP6_ADDR_MEM_BYTES ((embed_word)(IDEMIP_IP6_ADDR_BORROW))
+static embed_u8 *ip6_addr_mem;
+#define IP6_REASS_MEM_BYTES ((embed_word)(IDEMIP_IP6_REASS_BORROW))
+static embed_u8 *ip6_reass_mem;
+#define ICMP6_IN_MEM_BYTES ((embed_word)(IDEMIP_ICMP6_IN_BORROW))
+static embed_u8 *icmp6_in_mem;
+#define MLD6_MEM_BYTES ((embed_word)(IDEMIP_MLD6_BORROW))
+static embed_u8 *mld6_mem;
 #endif
 #if IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6
-#define RAW_MEM_BYTES ((size_t)(IDEMIP_RAW_PCB_BORROW))
-static uint8_t *raw_mem;
+#define RAW_MEM_BYTES ((embed_word)(IDEMIP_RAW_PCB_BORROW))
+static embed_u8 *raw_mem;
 #if IDEMIP_ENABLE_ICMP_PROBE
-#define PROBE_MEM_BYTES ((size_t)(IDEMIP_ICMP_PROBE_BORROW) + 16u)
-static uint8_t *probe_mem;
+#define PROBE_MEM_BYTES ((embed_word)(IDEMIP_ICMP_PROBE_BORROW) + 16u)
+static embed_u8 *probe_mem;
 #endif
 #endif
 #if IDEMIP_ENABLE_UDP
-#define UDP_MEM_BYTES ((size_t)(IDEMIP_UDP_PCB_BORROW))
-static uint8_t *udp_mem;
-#define UDPLITE_MEM_BYTES ((size_t)(IDEMIP_UDPLITE_BORROW))
-static uint8_t *udplite_mem;
+#define UDP_MEM_BYTES ((embed_word)(IDEMIP_UDP_PCB_BORROW))
+static embed_u8 *udp_mem;
+#define UDPLITE_MEM_BYTES ((embed_word)(IDEMIP_UDPLITE_BORROW))
+static embed_u8 *udplite_mem;
 #if IDEMIP_ENABLE_UDP_OPTIONS
-#define UDP_REASS_MEM_BYTES ((size_t)(IDEMIP_UDP_REASS_BORROW) + 16u)
-static uint8_t *udp_reass_mem;
+#define UDP_REASS_MEM_BYTES ((embed_word)(IDEMIP_UDP_REASS_BORROW) + 16u)
+static embed_u8 *udp_reass_mem;
 #endif
 #endif
 #if IDEMIP_ENABLE_TCP
-#define TCP_PCB_MEM_BYTES ((size_t)(IDEMIP_TCP_PCB_BORROW))
-static uint8_t *tcp_pcb_mem;
-#define TCP_IN_MEM_BYTES ((size_t)(IDEMIP_TCP_IN_BORROW))
-static uint8_t *tcp_in_mem;
-#define TCP_ISN_MEM_BYTES ((size_t)(IDEMIP_TCP_ISN_BORROW))
-static uint8_t *tcp_isn_mem;
+#define TCP_PCB_MEM_BYTES ((embed_word)(IDEMIP_TCP_PCB_BORROW))
+static embed_u8 *tcp_pcb_mem;
+#define TCP_IN_MEM_BYTES ((embed_word)(IDEMIP_TCP_IN_BORROW))
+static embed_u8 *tcp_in_mem;
+#define TCP_ISN_MEM_BYTES ((embed_word)(IDEMIP_TCP_ISN_BORROW))
+static embed_u8 *tcp_isn_mem;
 #if IDEMIP_ENABLE_IP_OUTPUT
-#define TCP_OUT_MEM_BYTES ((size_t)(IDEMIP_TCP_OUT_BORROW) + 64u)
-static uint8_t *tcp_out_mem;
+#define TCP_OUT_MEM_BYTES ((embed_word)(IDEMIP_TCP_OUT_BORROW) + 64u)
+static embed_u8 *tcp_out_mem;
 #endif
 #if IDEMIP_ENABLE_TCP_AO
-#define TCP_AO_MEM_BYTES ((size_t)(IDEMIP_TCP_AO_BORROW))
-static uint8_t *tcp_ao_mem;
+#define TCP_AO_MEM_BYTES ((embed_word)(IDEMIP_TCP_AO_BORROW))
+static embed_u8 *tcp_ao_mem;
 // The key of the peers in 192.0.2.128/25. seed_corpus.py signs with the same octets. Each other peer has no key.
-static const uint8_t g_ao_key[] = {'t', 'e', 's', 't', 'v', 'e', 'c', 't', 'o', 'r'};
+static const embed_u8 g_ao_key[] = {'t', 'e', 's', 't', 'v', 'e', 'c', 't', 'o', 'r'};
 #define FUZZ_AO_PREFIX 0xC0000280u
 #endif
 // The harness seeds the generator of the ISS with this RFC 6528 sec 3 secret. Any value serves.
-static const uint8_t g_isn_key[IDEMIP_TCP_ISN_SECRET_BYTES] = {0x5Au, 0xA5u, 0x3Cu, 0xC3u};
+static const embed_u8 g_isn_key[IDEMIP_TCP_ISN_SECRET_BYTES] = {0x5Au, 0xA5u, 0x3Cu, 0xC3u};
 #endif
 
 // The frame is copied out of the fuzzer's buffer so the walk reads a span this harness owns: the
@@ -168,8 +168,8 @@ static const uint8_t g_isn_key[IDEMIP_TCP_ISN_SECRET_BYTES] = {0x5Au, 0xA5u, 0x3
 //
 // Both carry a word of slack behind the octets a frame may occupy, which is what a driver's
 // receive buffer has: IDEMIP_DMA_BUF_STRIDE is wider than a frame.
-static uint8_t frame[FUZZ_FRAME_MAX + sizeof(embed_word)];
-static uint8_t out[FUZZ_FRAME_MAX + sizeof(embed_word)];
+static embed_u8 frame[FUZZ_FRAME_MAX + EMBED_SIZEOF(embed_word)];
+static embed_u8 out[FUZZ_FRAME_MAX + EMBED_SIZEOF(embed_word)];
 
 // Off under libFuzzer, which wants no output per input. The standalone replay turns it on with -v,
 // so a seed or a crash file can be read frame by frame without a debugger.
@@ -189,16 +189,16 @@ static int fuzz_verbose;
 
 #if IDEMIP_ENABLE_TCP
 // An active OPEN whose SYN is in flight. An ICMP error can quote it (RFC 9293 sec 3.9.2.2).
-static void fuzz_active_open(uint8_t ip_version, const uint8_t *local, const uint8_t *remote)
+static void fuzz_active_open(embed_u8 ip_version, const embed_u8 *local, const embed_u8 *remote)
 {
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
     tp->open_args.ip_version = ip_version;
     TcpPcb.open(tcp_pcb_mem);
     FUZZ_CHECK(tp->status == IDEMIP_OK, "no TCB was free for the active OPEN");
-    const uint16_t pcb = tp->index;
-    tp->bind_args = (TcpPcbAddrArgs){.index = pcb, .ip = local, .port = (uint16_t)FUZZ_ACTIVE_PORT};
+    const embed_u16 pcb = tp->index;
+    tp->bind_args = (TcpPcbAddrArgs){.index = pcb, .ip = local, .port = (embed_u16)FUZZ_ACTIVE_PORT};
     TcpPcb.bind(tcp_pcb_mem);
-    tp->connect_args = (TcpPcbAddrArgs){.index = pcb, .ip = remote, .port = (uint16_t)FUZZ_PEER_PORT};
+    tp->connect_args = (TcpPcbAddrArgs){.index = pcb, .ip = remote, .port = (embed_u16)FUZZ_PEER_PORT};
     TcpPcb.connect(tcp_pcb_mem);
     tp->pcb_args.index = pcb;
     TcpPcb.load(tcp_pcb_mem);
@@ -214,20 +214,20 @@ static void fuzz_active_open(uint8_t ip_version, const uint8_t *local, const uin
 
 #if IDEMIP_ENABLE_IPV4
 // A connection in TIME-WAIT at the port of the IPv4 listener, with timestamps. A newer SYN takes its place (RFC 6191).
-static void fuzz_time_wait(const uint8_t *local, const uint8_t *remote)
+static void fuzz_time_wait(const embed_u8 *local, const embed_u8 *remote)
 {
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
     tp->open_args.ip_version = 4u;
     TcpPcb.open(tcp_pcb_mem);
     FUZZ_CHECK(tp->status == IDEMIP_OK, "no TCB was free for the connection in TIME-WAIT");
-    const uint16_t pcb = tp->index;
-    tp->bind_args = (TcpPcbAddrArgs){.index = pcb, .ip = local, .port = (uint16_t)FUZZ_TCP_PORT};
+    const embed_u16 pcb = tp->index;
+    tp->bind_args = (TcpPcbAddrArgs){.index = pcb, .ip = local, .port = (embed_u16)FUZZ_TCP_PORT};
     TcpPcb.bind(tcp_pcb_mem);
-    tp->connect_args = (TcpPcbAddrArgs){.index = pcb, .ip = remote, .port = (uint16_t)FUZZ_OLD_PORT};
+    tp->connect_args = (TcpPcbAddrArgs){.index = pcb, .ip = remote, .port = (embed_u16)FUZZ_OLD_PORT};
     TcpPcb.connect(tcp_pcb_mem);
     // sec 3.3.2 draws CLOSED to SYN-SENT, and that to TIME-WAIT.
     static const IdemIpTcpState path[] = {IDEMIP_TCP_STATE_SYN_SENT, IDEMIP_TCP_STATE_TIME_WAIT};
-    for (size_t i = 0u; i < sizeof path / sizeof path[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(path) / EMBED_SIZEOF(path[0]); i++)
     {
         tp->pcb_args.index = pcb;
         TcpPcb.load(tcp_pcb_mem);
@@ -238,7 +238,7 @@ static void fuzz_time_wait(const uint8_t *local, const uint8_t *remote)
         tp->vars.rcv_wnd = IDEMIP_TCP_WND;
         tp->ctl.rcv_buff = IDEMIP_TCP_WND;
         tp->ctl.rcv_read = FUZZ_OLD_RCV;
-        tp->ctl.flags = (uint16_t)IDEMIP_TCP_CTL_TS_OK;
+        tp->ctl.flags = (embed_u16)IDEMIP_TCP_CTL_TS_OK;
         tp->ctl.ts_recent = FUZZ_OLD_TS;
         tp->state = path[i];
         TcpPcb.store(tcp_pcb_mem);
@@ -252,8 +252,8 @@ static void fuzz_time_wait(const uint8_t *local, const uint8_t *remote)
 // The proxy node of RFC 8335, with each query of each source permitted, so a mutation of a request reaches each lookup.
 static void fuzz_probe_open(void)
 {
-    static const uint8_t any[IDEMIP_ICMP_PROBE_ADDR_BYTES];
-    static const uint8_t name[] = {'e', 't', 'h', '0'};
+    static const embed_u8 any[IDEMIP_ICMP_PROBE_ADDR_BYTES];
+    static const embed_u8 name[] = {'e', 't', 'h', '0'};
     IcmpProbe.clear(probe_mem);
     IcmpProbeIo *const io = IDEMIP_ICMP_PROBE_IO(probe_mem);
     io->bind_args.netif = netif_mem;
@@ -261,12 +261,12 @@ static void fuzz_probe_open(void)
     io->bind_args.arp = arp_mem;
 #endif
     IcmpProbe.bind(probe_mem);
-    io->if_args = (IcmpProbeIfArgs){.name = name, .name_len = sizeof name};
+    io->if_args = (IcmpProbeIfArgs){.name = name, .name_len = EMBED_SIZEOF(name)};
     IcmpProbe.if_set(probe_mem);
     FUZZ_CHECK(io->status == IDEMIP_OK, "the proxy node took no name");
     io->set_args = (IcmpProbeSetArgs){.on = EMBED_TRUE, .local = EMBED_TRUE, .remote = EMBED_TRUE};
     IcmpProbe.set(probe_mem);
-    for (uint8_t version = 4u; version <= 6u; version += 2u)
+    for (embed_u8 version = 4u; version <= 6u; version += 2u)
     {
         io->permit_args = (IcmpProbePermitArgs){.prefix = any, .ip_version = version, .allow = 0x1Fu};
         IcmpProbe.permit(probe_mem);
@@ -311,49 +311,49 @@ static void fuzz_irdp_host_open(void)
 // goes on at each of its steps. Each frame that it takes is one that a peer can read.
 
 #define FUZZ_FAR_IP4 0xCB007105u // 203.0.113.5, which no seed quotes but the ones about a path
-#define OUTPUT_MEM_BYTES ((size_t)(IDEMIP_OUTPUT_BORROW) + 16u)
-static uint8_t *output_mem;
+#define OUTPUT_MEM_BYTES ((embed_word)(IDEMIP_OUTPUT_BORROW) + 16u)
+static embed_u8 *output_mem;
 #if IDEMIP_ENABLE_FORWARD
-#define FORWARD_MEM_BYTES ((size_t)(IDEMIP_FORWARD_BORROW) + 16u)
-static uint8_t *forward_mem;
-static uint8_t *ip4_forward_mem;
+#define FORWARD_MEM_BYTES ((embed_word)(IDEMIP_FORWARD_BORROW) + 16u)
+static embed_u8 *forward_mem;
+static embed_u8 *ip4_forward_mem;
 #if IDEMIP_ENABLE_IPV6
-static uint8_t *ip6_forward_mem;
+static embed_u8 *ip6_forward_mem;
 #endif
 #endif
-static uint8_t *tx_dma_mem;
-static uint8_t *route_mem;
-static uint8_t *pmtu4_mem;
+static embed_u8 *tx_dma_mem;
+static embed_u8 *route_mem;
+static embed_u8 *pmtu4_mem;
 #if IDEMIP_ENABLE_IP4_IDENT
-static uint8_t *ident_mem;
+static embed_u8 *ident_mem;
 #endif
 #if IDEMIP_ENABLE_IPV6
-static uint8_t *select_mem;
-static uint8_t *flow6_mem;
-static uint8_t *nd6_mem;
+static embed_u8 *select_mem;
+static embed_u8 *flow6_mem;
+static embed_u8 *nd6_mem;
 #if IDEMIP_ENABLE_IP6_IDENT
-static uint8_t *ident6_mem;
+static embed_u8 *ident6_mem;
 #endif
 #endif
 ParsMemoriaeInternae(fuzz_rx, IDEMIP_RX_DESCRIPTORS *IDEMIP_DMA_BUF_STRIDE);
 ParsMemoriaeInternae(fuzz_tx, IDEMIP_TX_DESCRIPTORS *IDEMIP_DMA_BUF_STRIDE);
-static uint32_t fuzz_claims;
-static uint32_t fuzz_buffers;
-static uint32_t fuzz_commits;
+static embed_u32 fuzz_claims;
+static embed_u32 fuzz_buffers;
+static embed_u32 fuzz_commits;
 #if IDEMIP_ENABLE_IP4_SECURITY
 static embed_bool fuzz_secured; // the interface has the parameters of RFC 1108
 #endif
-static uint8_t *fuzz_claimed;
+static embed_u8 *fuzz_claimed;
 
-static uint8_t *fuzz_tx_claim(size_t len)
+static embed_u8 *fuzz_tx_claim(embed_word len)
 {
     fuzz_claims++;
     if (len > IDEMIP_DMA_BUF_STRIDE || (fuzz_claims % 5u) == 0u)
     {
-        return NULL;
+        return EMBED_NULL;
     }
     fuzz_claimed =
-        mmgr_pars_storage_fuzz_tx + ((size_t)(fuzz_buffers & (IDEMIP_TX_DESCRIPTORS - 1u)) * IDEMIP_DMA_BUF_STRIDE);
+        mmgr_pars_storage_fuzz_tx + ((embed_word)(fuzz_buffers & (IDEMIP_TX_DESCRIPTORS - 1u)) * IDEMIP_DMA_BUF_STRIDE);
     fuzz_buffers++;
     return fuzz_claimed;
 }
@@ -374,29 +374,29 @@ static const Ip4SecurityPort fuzz_port = {.system = &fuzz_system,
                                           .level_min = IDEMIP_IP4_SECURITY_CONFIDENTIAL};
 
 // RFC 1108 sec 2.7.3: "PORT-LEVEL-MAX >= DG-LEVEL >= PORT-LEVEL-MIN and DG-AUTHORITY =< PORT-AUTHORITY-OUT"
-static embed_bool fuzz_label_ok(const uint8_t *hdr)
+static embed_bool fuzz_label_ok(const embed_u8 *hdr)
 {
     Ip4SecurityLabel label;
-    uint8_t problem = 0u;
+    embed_u8 problem = 0u;
     const Ip4SecurityReadArgs args = {.hdr = hdr, .port = &fuzz_port, .label = &label, .problem = &problem};
     return (embed_bool)(ip4_security.read(&args) == IDEMIP_IP4_SECURITY_OK &&
                         ip4_security.may_send(&fuzz_port, &label));
 }
 #endif
 
-static embed_bool fuzz_tx_commit(size_t len)
+static embed_bool fuzz_tx_commit(embed_word len)
 {
     fuzz_commits++;
     if ((fuzz_commits % 7u) == 0u)
     {
         return EMBED_FALSE;
     }
-    const uint8_t *const data = fuzz_claimed + IDEMIP_ETH_HDR_LEN;
+    const embed_u8 *const data = fuzz_claimed + IDEMIP_ETH_HDR_LEN;
     FUZZ_CHECK(len >= IDEMIP_ETH_HDR_LEN + 46u && len <= IDEMIP_DMA_FRAME_MAX, "a frame of no legal length went out");
     FUZZ_TRACE("frame", fuzz_claimed, len);
     if (idemip_eth_type(fuzz_claimed) == IDEMIP_ETHERTYPE_IPV4)
     {
-        FUZZ_CHECK(idemip_ip4_verify(data, len - IDEMIP_ETH_HDR_LEN) == IDEMIP_OK,
+        FUZZ_CHECK(idemip_ip4_verify(data, (embed_word)(len - IDEMIP_ETH_HDR_LEN)) == IDEMIP_OK,
                    "a header that no peer takes went out");
         FUZZ_CHECK(idemip_ip4_src(data) == FUZZ_LOCAL_IP4,
                    "a datagram went out from an address that is not this host's");
@@ -410,7 +410,7 @@ static embed_bool fuzz_tx_commit(size_t len)
 #if IDEMIP_ENABLE_IPV6
     else if (idemip_eth_type(fuzz_claimed) == IDEMIP_ETHERTYPE_IPV6)
     {
-        const size_t packet_len = (size_t)IDEMIP_IPV6_HDR_LEN + idemip_ip6_payload_len(data);
+        const embed_word packet_len = (embed_word)IDEMIP_IPV6_HDR_LEN + idemip_ip6_payload_len(data);
         FUZZ_CHECK(idemip_ip6_version(data) == 6u && packet_len <= len - IDEMIP_ETH_HDR_LEN,
                    "a packet that is longer than its frame went out");
         FUZZ_CHECK(idemip_ip6_hop_limit(data) != 0u, "a packet went out with no hop left");
@@ -433,11 +433,11 @@ static IdemIpPhyLink fuzz_link(void)
     const IdemIpPhyLink link = {IDEMIP_PHY_SPEED_100, 1u, 1u};
     return link;
 }
-static const uint8_t *fuzz_mac(void)
+static const embed_u8 *fuzz_mac(void)
 {
     return fuzz_local_mac;
 }
-static size_t fuzz_rx_claim(const uint8_t **at)
+static embed_word fuzz_rx_claim(const embed_u8 **at)
 {
     (void)at;
     return 0u;
@@ -446,23 +446,23 @@ static void fuzz_rx_open(void)
 {
     // This ring receives nothing: each frame of the harness goes to the entry itself.
 }
-static void fuzz_rx_release(const uint8_t *at)
+static void fuzz_rx_release(const embed_u8 *at)
 {
     (void)at;
 }
-static void fuzz_cache(const void *at, size_t len)
+static void fuzz_cache(const void *at, embed_word len)
 {
     (void)at;
     (void)len;
 }
-static embed_bool fuzz_mdio_read(uint8_t addr, uint8_t reg, uint16_t *value)
+static embed_bool fuzz_mdio_read(embed_u8 addr, embed_u8 reg, embed_u16 *value)
 {
     (void)addr;
     (void)reg;
     *value = 0u;
     return EMBED_TRUE;
 }
-static embed_bool fuzz_mdio_write(uint8_t addr, uint8_t reg, uint16_t value)
+static embed_bool fuzz_mdio_write(embed_u8 addr, embed_u8 reg, embed_u16 value)
 {
     (void)addr;
     (void)reg;
@@ -486,7 +486,7 @@ static const IdemIpPhyDriver fuzz_driver = {.link = fuzz_link,
 static void fuzz_forward_open(void)
 {
     idemip_test_borrow(&forward_mem, FORWARD_MEM_BYTES, idemip_owner_forward);
-    idemip_test_borrow(&ip4_forward_mem, (size_t)(IDEMIP_IP4_FORWARD_BORROW), idemip_owner_ip4_forward);
+    idemip_test_borrow(&ip4_forward_mem, (embed_word)(IDEMIP_IP4_FORWARD_BORROW), idemip_owner_ip4_forward);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = forward_mem, .val = FUZZ_CANARY, .bytes = FORWARD_MEM_BYTES);
     Ip4Forward.clear(ip4_forward_mem);
     Forward.clear(forward_mem);
@@ -498,7 +498,7 @@ static void fuzz_forward_open(void)
                                       .ip4_route = route_mem,
                                       .ip4_forward = ip4_forward_mem};
 #if IDEMIP_ENABLE_IPV6
-    idemip_test_borrow(&ip6_forward_mem, (size_t)(IDEMIP_IP6_FORWARD_BORROW), idemip_owner_ip6_forward);
+    idemip_test_borrow(&ip6_forward_mem, (embed_word)(IDEMIP_IP6_FORWARD_BORROW), idemip_owner_ip6_forward);
     Ip6Forward.clear(ip6_forward_mem);
     io->bind_args.ip6_forward = ip6_forward_mem;
 #endif
@@ -519,9 +519,9 @@ static void fuzz_output_open(void)
     fuzz_buffers = 0u;
     fuzz_commits = 0u;
     idemip_test_borrow(&output_mem, OUTPUT_MEM_BYTES, idemip_owner_output);
-    idemip_test_borrow(&tx_dma_mem, (size_t)(IDEMIP_DMA_BORROW), idemip_owner_dma);
-    idemip_test_borrow(&route_mem, (size_t)(IDEMIP_IP4_ROUTE_BORROW), idemip_owner_ip4_route);
-    idemip_test_borrow(&pmtu4_mem, (size_t)(IDEMIP_PMTU4_BORROW), idemip_owner_pmtu4);
+    idemip_test_borrow(&tx_dma_mem, (embed_word)(IDEMIP_DMA_BORROW), idemip_owner_dma);
+    idemip_test_borrow(&route_mem, (embed_word)(IDEMIP_IP4_ROUTE_BORROW), idemip_owner_ip4_route);
+    idemip_test_borrow(&pmtu4_mem, (embed_word)(IDEMIP_PMTU4_BORROW), idemip_owner_pmtu4);
     Pmtu4.clear(pmtu4_mem);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = output_mem, .val = FUZZ_CANARY, .bytes = OUTPUT_MEM_BYTES);
     Dma.clear(tx_dma_mem);
@@ -542,18 +542,18 @@ static void fuzz_output_open(void)
                                        .igmp = igmp_mem,
                                        .pmtu4 = pmtu4_mem};
 #if IDEMIP_ENABLE_IP4_IDENT
-    static const uint8_t ident_key[64] = {5u, 6u, 7u};
-    idemip_test_borrow(&ident_mem, (size_t)(IDEMIP_IP4_IDENT_BORROW), idemip_owner_ip4_ident);
+    static const embed_u8 ident_key[64] = {5u, 6u, 7u};
+    idemip_test_borrow(&ident_mem, (embed_word)(IDEMIP_IP4_IDENT_BORROW), idemip_owner_ip4_ident);
     IDEMIP_IP4_IDENT_IO(ident_mem)->key = ident_key;
     IDEMIP_IP4_IDENT_IO(ident_mem)->start = 0u;
     Ip4Ident.clear(ident_mem);
     send->bind_args.ip4_ident = ident_mem;
 #endif
 #if IDEMIP_ENABLE_IPV6
-    static const uint8_t key6[64] = {8u, 9u, 10u};
-    idemip_test_borrow(&select_mem, (size_t)(IDEMIP_IP6_SELECT_BORROW), idemip_owner_ip6_select);
-    idemip_test_borrow(&flow6_mem, (size_t)(IDEMIP_FLOW6_BORROW), idemip_owner_flow6);
-    idemip_test_borrow(&nd6_mem, (size_t)(IDEMIP_ND6_BORROW), idemip_owner_nd6);
+    static const embed_u8 key6[64] = {8u, 9u, 10u};
+    idemip_test_borrow(&select_mem, (embed_word)(IDEMIP_IP6_SELECT_BORROW), idemip_owner_ip6_select);
+    idemip_test_borrow(&flow6_mem, (embed_word)(IDEMIP_FLOW6_BORROW), idemip_owner_flow6);
+    idemip_test_borrow(&nd6_mem, (embed_word)(IDEMIP_ND6_BORROW), idemip_owner_nd6);
     Ip6Select.clear(select_mem);
     Flow6.clear(flow6_mem);
     IDEMIP_FLOW6_IO(flow6_mem)->seed_args.key = key6;
@@ -566,7 +566,7 @@ static void fuzz_output_open(void)
     send->bind_args.flow6 = flow6_mem;
     send->bind_args.mld6 = mld6_mem;
 #if IDEMIP_ENABLE_IP6_IDENT
-    idemip_test_borrow(&ident6_mem, (size_t)(IDEMIP_IP6_IDENT_BORROW), idemip_owner_ip6_ident);
+    idemip_test_borrow(&ident6_mem, (embed_word)(IDEMIP_IP6_IDENT_BORROW), idemip_owner_ip6_ident);
     Ip6Ident.clear(ident6_mem);
     IDEMIP_IP6_IDENT_IO(ident6_mem)->key = key6;
     Ip6Ident.seed(ident6_mem);
@@ -593,15 +593,15 @@ static void fuzz_output_open(void)
 
 // A packet to a group and one to a neighbor, with octets of the input as the extension headers of the second. The
 // neighbor gives no answer, so the packet ends as a Destination Unreachable to this host.
-static void fuzz_output6(uint32_t now_ms)
+static void fuzz_output6(embed_u32 now_ms)
 {
-    static const uint8_t payload[1300] = {0u};
-    static const uint8_t all_nodes[16] = {0xFFu, 0x02u, [15] = 0x01u};
-    static const uint8_t neighbor[16] = {0x20u, 0x01u, 0x0Du, 0xB8u, [15] = 0x77u};
+    static const embed_u8 payload[1300] = {0u};
+    static const embed_u8 all_nodes[16] = {0xFFu, 0x02u, [15] = 0x01u};
+    static const embed_u8 neighbor[16] = {0x20u, 0x01u, 0x0Du, 0xB8u, [15] = 0x77u};
     OutputIo *const send = IDEMIP_OUTPUT_IO(output_mem);
     send->send6_args = (OutputSend6Args){.payload = payload,
                                          .dst = all_nodes,
-                                         .payload_len = sizeof payload,
+                                         .payload_len = EMBED_SIZEOF(payload),
                                          .proto = IDEMIP_IP6_NH_UDP,
                                          .netif = IDEMIP_OUTPUT_NETIF_ANY};
     Output.send6(output_mem);
@@ -622,7 +622,7 @@ static void fuzz_output6(uint32_t now_ms)
     if (nd->status == IDEMIP_OK && nd->solicit)
     {
         send->solicit6_args =
-            (OutputSolicit6Args){.target = nd->target, .mac = nd->multicast ? NULL : nd->lladdr, .netif = 0u};
+            (OutputSolicit6Args){.target = nd->target, .mac = nd->multicast ? EMBED_NULL : nd->lladdr, .netif = 0u};
         Output.solicit6(output_mem);
         FUZZ_CHECK(send->status != IDEMIP_ERR, "the host has no address for a solicitation");
     }
@@ -633,12 +633,12 @@ static void fuzz_output6(uint32_t now_ms)
 #if IDEMIP_ENABLE_TCP
 // The application writes on each connection that is open, and takes what came. It closes the ones that the peer closed.
 // Then each timer that is due runs.
-static void fuzz_tcp(uint32_t now_ms)
+static void fuzz_tcp(embed_u32 now_ms)
 {
-    static const uint8_t text[700] = {0x5Au};
+    static const embed_u8 text[700] = {0x5Au};
     TcpOutIo *const unit = IDEMIP_TCP_OUT_IO(tcp_out_mem);
     TcpPcbIo *const table = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
-    for (uint16_t pcb = 0u; pcb < IDEMIP_TCP_PCBS; pcb++)
+    for (embed_u16 pcb = 0u; pcb < IDEMIP_TCP_PCBS; pcb++)
     {
         table->pcb_args.index = pcb;
         TcpPcb.load(tcp_pcb_mem);
@@ -647,15 +647,15 @@ static void fuzz_tcp(uint32_t now_ms)
             continue;
         }
         const IdemIpTcpState state = table->state;
-        const uint32_t waits = table->vars.rcv_nxt - table->ctl.rcv_read;
+        const embed_u32 waits = table->vars.rcv_nxt - table->ctl.rcv_read;
         FUZZ_CHECK(waits <= table->ctl.rcv_buff + 1u, "the application has more than the receive window ever let in");
         // Explicit cast reads a distance in the sequence space as signed.
-        FUZZ_CHECK((int32_t)(table->vars.snd_nxt - table->vars.snd_una) >= 0, "SND.UNA is past SND.NXT");
+        FUZZ_CHECK((embed_i32)(table->vars.snd_nxt - table->vars.snd_una) >= 0, "SND.UNA is past SND.NXT");
         unit->run_args =
-            (TcpOutRunArgs){.pcb = pcb, .now_ms = now_ms, .len = (uint16_t)((waits < 600u) ? waits : 600u)};
+            (TcpOutRunArgs){.pcb = pcb, .now_ms = now_ms, .len = (embed_u16)((waits < 600u) ? waits : 600u)};
         TcpOut.taken(tcp_out_mem);
         FUZZ_CHECK(unit->status == IDEMIP_OK, "the application could not take its data");
-        unit->run_args = (TcpOutRunArgs){.data = text, .len = sizeof text, .pcb = pcb, .now_ms = now_ms};
+        unit->run_args = (TcpOutRunArgs){.data = text, .len = EMBED_SIZEOF(text), .pcb = pcb, .now_ms = now_ms};
         TcpOut.write(tcp_out_mem);
         const embed_bool open =
             (embed_bool)(state == IDEMIP_TCP_STATE_ESTABLISHED || state == IDEMIP_TCP_STATE_CLOSE_WAIT);
@@ -666,7 +666,7 @@ static void fuzz_tcp(uint32_t now_ms)
             FUZZ_CHECK(unit->status == IDEMIP_OK, "a close in CLOSE-WAIT was refused");
         }
     }
-    uint32_t turns = 0u;
+    embed_u32 turns = 0u;
     do
     {
         unit->run_args.now_ms = now_ms;
@@ -674,7 +674,7 @@ static void fuzz_tcp(uint32_t now_ms)
         turns++;
     } while (unit->status == IDEMIP_OK && turns < 256u);
     FUZZ_CHECK(turns < 256u, "a timer of TCP runs without an end");
-    for (size_t i = IDEMIP_TCP_OUT_BORROW; i < TCP_OUT_MEM_BYTES; i++)
+    for (embed_word i = IDEMIP_TCP_OUT_BORROW; i < TCP_OUT_MEM_BYTES; i++)
     {
         FUZZ_CHECK(tcp_out_mem[i] == FUZZ_CANARY, "a write landed past IDEMIP_TCP_OUT_BORROW");
     }
@@ -682,7 +682,7 @@ static void fuzz_tcp(uint32_t now_ms)
 #endif
 
 // The turns of a tick, and what the last frame left in the loopback interface.
-static void fuzz_output(uint32_t now_ms)
+static void fuzz_output(embed_u32 now_ms)
 {
     OutputIo *const send = IDEMIP_OUTPUT_IO(output_mem);
     const DispatchIo *const io = IDEMIP_DISPATCH_IO(work);
@@ -705,9 +705,9 @@ static void fuzz_output(uint32_t now_ms)
 #endif
     send->now_ms = now_ms;
     // A datagram to a host behind the gateway, by whatever path the input left in the table.
-    static const uint8_t payload[600] = {0u};
+    static const embed_u8 payload[600] = {0u};
     send->send4_args = (OutputSend4Args){.payload = payload,
-                                         .payload_len = sizeof payload,
+                                         .payload_len = EMBED_SIZEOF(payload),
                                          .dst = FUZZ_FAR_IP4,
                                          .proto = IDEMIP_IP4_PROTO_UDP,
                                          .netif = IDEMIP_OUTPUT_NETIF_ANY};
@@ -735,7 +735,7 @@ static void fuzz_output(uint32_t now_ms)
 #if IDEMIP_ENABLE_IPV6
     fuzz_output6(now_ms);
 #endif
-    uint32_t turns = 0u;
+    embed_u32 turns = 0u;
     do
     {
         Output.tick(output_mem);
@@ -748,17 +748,17 @@ static void fuzz_output(uint32_t now_ms)
         IDEMIP_DISPATCH_IO(work)->input_args = (DispatchInputArgs){.frame = send->frame,
                                                                    .len = send->frame_len,
                                                                    .out = out,
-                                                                   .out_cap = sizeof out,
+                                                                   .out_cap = EMBED_SIZEOF(out),
                                                                    .now_ms = now_ms,
                                                                    .desc = IDEMIP_DISPATCH_DESC_NONE};
         Dispatch.undelivered(work);
     }
-    for (size_t i = IDEMIP_FORWARD_BORROW; i < FORWARD_MEM_BYTES; i++)
+    for (embed_word i = IDEMIP_FORWARD_BORROW; i < FORWARD_MEM_BYTES; i++)
     {
         FUZZ_CHECK(forward_mem[i] == FUZZ_CANARY, "a write landed past IDEMIP_FORWARD_BORROW");
     }
 #endif
-    for (size_t i = IDEMIP_OUTPUT_BORROW; i < OUTPUT_MEM_BYTES; i++)
+    for (embed_word i = IDEMIP_OUTPUT_BORROW; i < OUTPUT_MEM_BYTES; i++)
     {
         FUZZ_CHECK(output_mem[i] == FUZZ_CANARY, "a write landed past IDEMIP_OUTPUT_BORROW");
     }
@@ -841,7 +841,7 @@ static void fuzz_wire(void)
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work + IDEMIP_DISPATCH_BORROW, .val = FUZZ_CANARY,
                .bytes = WORK_BYTES - IDEMIP_DISPATCH_BORROW);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = phy_mem, .val = 0, .bytes = PHY_MEM_BYTES);
-    mmgr_buf_zero(out, sizeof out);
+    mmgr_buf_zero(out, EMBED_SIZEOF(out));
 
     Stats.clear(stats_mem);
     Vlan.clear(vlan_mem);
@@ -870,16 +870,16 @@ static void fuzz_wire(void)
     TcpIn.clear(tcp_in_mem);
     TcpIsn.reset(tcp_isn_mem);
     IDEMIP_TCP_ISN_IO(tcp_isn_mem)->seed_args.key = g_isn_key;
-    IDEMIP_TCP_ISN_IO(tcp_isn_mem)->seed_args.key_len = sizeof g_isn_key;
+    IDEMIP_TCP_ISN_IO(tcp_isn_mem)->seed_args.key_len = EMBED_SIZEOF(g_isn_key);
     IDEMIP_TCP_ISN_IO(tcp_isn_mem)->seed_args.base = 0u;
     TcpIsn.seed(tcp_isn_mem);
 #if IDEMIP_ENABLE_TCP_AO
     TcpAo.clear(tcp_ao_mem);
-    static uint8_t ao_peers[4];
+    static embed_u8 ao_peers[4];
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ao_peers, .val = FUZZ_AO_PREFIX, .width = MMGR_ENDIAN_32);
     TcpAoIo *const ao = IDEMIP_TCP_AO_IO(tcp_ao_mem);
     ao->key_args = (TcpAoKeyArgs){.key = g_ao_key,
-                                  .key_len = sizeof g_ao_key,
+                                  .key_len = EMBED_SIZEOF(g_ao_key),
                                   .remote_ip = ao_peers,
                                   .remote_bits = 25u,
                                   .ip_version = 4u,
@@ -917,8 +917,8 @@ static void fuzz_wire(void)
     FUZZ_CHECK(ni->status == IDEMIP_OK, "the interface would not take its IPv4 address");
 #endif
     ni->if_args.index = 0u;
-    ni->if_args.set = (uint16_t)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP | IDEMIP_NETIF_FLAG_BROADCAST |
-                                 IDEMIP_NETIF_FLAG_ETHARP);
+    ni->if_args.set = (embed_u16)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP | IDEMIP_NETIF_FLAG_BROADCAST |
+                                  IDEMIP_NETIF_FLAG_ETHARP);
     ni->if_args.clear = 0u;
     Netif.set_flags(netif_mem);
 #if IDEMIP_ENABLE_IPV6
@@ -940,11 +940,11 @@ static void fuzz_wire(void)
     UdpPcb.open(udp_mem);
     if (up->status == IDEMIP_OK)
     {
-        static uint8_t local4[4];
+        static embed_u8 local4[4];
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = local4, .val = FUZZ_LOCAL_IP4, .width = MMGR_ENDIAN_32);
         up->bind_args.index = up->index;
         up->bind_args.ip = local4;
-        up->bind_args.port = (uint16_t)FUZZ_UDP_PORT;
+        up->bind_args.port = (embed_u16)FUZZ_UDP_PORT;
         up->bind_args.zone = 0u;
         up->bind_args.pin = 0u;
         UdpPcb.bind(udp_mem);
@@ -959,7 +959,7 @@ static void fuzz_wire(void)
     {
         up6->bind_args.index = up6->index;
         up6->bind_args.ip = fuzz_local_ip6;
-        up6->bind_args.port = (uint16_t)FUZZ_UDP_PORT;
+        up6->bind_args.port = (embed_u16)FUZZ_UDP_PORT;
         up6->bind_args.zone = 0u;
         up6->bind_args.pin = 0u;
         UdpPcb.bind(udp_mem);
@@ -968,11 +968,11 @@ static void fuzz_wire(void)
 #if IDEMIP_ENABLE_TCP
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
 #if IDEMIP_ENABLE_IPV4
-    static uint8_t tcp_local[IDEMIP_TCP_PCB_ADDR_BYTES];
-    mmgr_buf_zero(tcp_local, sizeof tcp_local);
+    static embed_u8 tcp_local[IDEMIP_TCP_PCB_ADDR_BYTES];
+    mmgr_buf_zero(tcp_local, EMBED_SIZEOF(tcp_local));
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = tcp_local, .val = FUZZ_LOCAL_IP4, .width = MMGR_ENDIAN_32);
     tp->listen_args.ip = tcp_local;
-    tp->listen_args.port = (uint16_t)FUZZ_TCP_PORT;
+    tp->listen_args.port = (embed_u16)FUZZ_TCP_PORT;
     tp->listen_args.zone = 0u;
     tp->listen_args.pin = 0u;
     tp->listen_args.backlog = 2u;
@@ -981,15 +981,15 @@ static void fuzz_wire(void)
     tp->listen_args.ecn = EMBED_TRUE; // RFC 9768, and RFC 3168 for a peer without it
     TcpPcb.listen(tcp_pcb_mem);
     FUZZ_CHECK(tp->status == IDEMIP_OK, "the IPv4 listener would not open");
-    static uint8_t tcp_remote[IDEMIP_TCP_PCB_ADDR_BYTES];
-    mmgr_buf_zero(tcp_remote, sizeof tcp_remote);
+    static embed_u8 tcp_remote[IDEMIP_TCP_PCB_ADDR_BYTES];
+    mmgr_buf_zero(tcp_remote, EMBED_SIZEOF(tcp_remote));
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = tcp_remote, .val = FUZZ_REMOTE_IP4, .width = MMGR_ENDIAN_32);
     fuzz_active_open(4u, tcp_local, tcp_remote);
     fuzz_time_wait(tcp_local, tcp_remote);
 #endif
 #if IDEMIP_ENABLE_IPV6
     tp->listen_args.ip = fuzz_local_ip6;
-    tp->listen_args.port = (uint16_t)FUZZ_TCP_PORT;
+    tp->listen_args.port = (embed_u16)FUZZ_TCP_PORT;
     tp->listen_args.zone = 0u;
     tp->listen_args.pin = 0u;
     tp->listen_args.backlog = 2u;
@@ -1050,7 +1050,7 @@ static void fuzz_wire(void)
     // The interface's row, with no ring pair: a descriptor is then the caller's own token and
     // nothing is pinned, which is what lets this harness run with no driver at all.
     io->if_args.index = 0u;
-    io->if_args.dma = NULL;
+    io->if_args.dma = EMBED_NULL;
     io->if_args.vid = 0u;
     io->if_args.tagged = EMBED_FALSE;
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
@@ -1065,11 +1065,11 @@ static void fuzz_wire(void)
 }
 
 // The invariants the interface states, read back after each frame.
-static void fuzz_check(size_t len)
+static void fuzz_check(embed_word len)
 {
     const DispatchIo *io = IDEMIP_DISPATCH_IO(work);
 
-    for (size_t i = IDEMIP_DISPATCH_BORROW; i < WORK_BYTES; i++)
+    for (embed_word i = IDEMIP_DISPATCH_BORROW; i < WORK_BYTES; i++)
     {
         FUZZ_CHECK(work[i] == FUZZ_CANARY, "a write landed past IDEMIP_DISPATCH_BORROW");
     }
@@ -1093,13 +1093,13 @@ static void fuzz_check(size_t len)
     }
 #endif
 #if IDEMIP_ENABLE_ICMP_PROBE && (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6)
-    for (size_t i = IDEMIP_ICMP_PROBE_BORROW; i < PROBE_MEM_BYTES; i++)
+    for (embed_word i = IDEMIP_ICMP_PROBE_BORROW; i < PROBE_MEM_BYTES; i++)
     {
         FUZZ_CHECK(probe_mem[i] == FUZZ_CANARY, "a write landed past IDEMIP_ICMP_PROBE_BORROW");
     }
     if ((io->act & IDEMIP_DISPATCH_ACT_PROBE) != 0u)
     {
-        const uint8_t bits = out[IDEMIP_ICMP_PROBE_OFF_FLAGS];
+        const embed_u8 bits = out[IDEMIP_ICMP_PROBE_OFF_FLAGS];
         FUZZ_CHECK((io->act & IDEMIP_DISPATCH_ACT_SEND) != 0u && io->out_len == IDEMIP_ICMP_PROBE_HDR_LEN,
                    "an Extended Echo Reply is not eight octets");
         FUZZ_CHECK(out[1] <= IDEMIP_ICMP_PROBE_MULTIPLE && (out[1] == IDEMIP_ICMP_PROBE_OK || bits == 0u),
@@ -1111,7 +1111,7 @@ static void fuzz_check(size_t len)
 #endif
     if ((io->act & IDEMIP_DISPATCH_ACT_SEND) != 0u)
     {
-        FUZZ_CHECK(io->out_len <= (size_t)FUZZ_FRAME_MAX, "a reply was built past the out buffer's capacity");
+        FUZZ_CHECK(io->out_len <= (embed_word)FUZZ_FRAME_MAX, "a reply was built past the out buffer's capacity");
     }
     if ((io->act & IDEMIP_DISPATCH_ACT_REASSEMBLED) != 0u)
     {
@@ -1133,23 +1133,23 @@ static void fuzz_check(size_t len)
 
 #if IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_UDP_OPTIONS
 // The options of one datagram are in the octets that they came from.
-static void fuzz_options_check(const UdpOptions *options, size_t len)
+static void fuzz_options_check(const UdpOptions *options, embed_word len)
 {
-    FUZZ_CHECK((size_t)options->exp_off + options->exp_len <= len, "an experiment ran past its datagram");
-    FUZZ_CHECK((size_t)options->frag_start + options->frag_len <= len, "a fragment ran past its datagram");
+    FUZZ_CHECK((embed_word)options->exp_off + options->exp_len <= len, "an experiment ran past its datagram");
+    FUZZ_CHECK((embed_word)options->frag_start + options->frag_len <= len, "a fragment ran past its datagram");
 }
 
 // What the user of a UDP binding does with a datagram: RFC 9868 sec 14, then sec 11.4 for a fragment.
-static void fuzz_udp_options(uint32_t now_ms)
+static void fuzz_udp_options(embed_u32 now_ms)
 {
-    static const uint8_t addr[IDEMIP_UDP_REASS_ADDR_BYTES];
+    static const embed_u8 addr[IDEMIP_UDP_REASS_ADDR_BYTES];
     const DispatchIo *io = IDEMIP_DISPATCH_IO(work);
     if ((io->act & IDEMIP_DISPATCH_ACT_DELIVER) == 0u || io->pcb_kind != IDEMIP_DISPATCH_PCB_UDP)
     {
         return;
     }
     UdpOptions options;
-    const uint8_t *udp = io->frame + io->payload_off;
+    const embed_u8 *udp = io->frame + io->payload_off;
     const IdemIpUdpOptionsVerdict verdict =
         udp_options.read(&(UdpOptionsReadArgs){.udp = udp, .len = io->payload_len}, &options);
     fuzz_options_check(&options, io->payload_len);
@@ -1168,11 +1168,11 @@ static void fuzz_udp_options(uint32_t now_ms)
                                           .ip_version = 6u,
                                           .unsafe = (embed_bool)(verdict == IDEMIP_UDP_OPTIONS_UNSAFE_FRAGMENT)};
     UdpReass.hold(udp_reass_mem);
-    for (size_t i = IDEMIP_UDP_REASS_BORROW; i < UDP_REASS_MEM_BYTES; i++)
+    for (embed_word i = IDEMIP_UDP_REASS_BORROW; i < UDP_REASS_MEM_BYTES; i++)
     {
         FUZZ_CHECK(udp_reass_mem[i] == FUZZ_CANARY, "a write landed past IDEMIP_UDP_REASS_BORROW");
     }
-    if (reass->udp != NULL)
+    if (reass->udp != EMBED_NULL)
     {
         FUZZ_CHECK(reass->len <= IDEMIP_UDP_REASS_BYTES, "a whole datagram is larger than its row");
         FUZZ_CHECK(idemip_udp_len_valid(reass->udp) && idemip_udp_len(reass->udp) <= reass->len,
@@ -1198,7 +1198,7 @@ static void fuzz_ip4_options(void)
         return;
     }
     // A router changes the frame of the call. An Echo Request that came in fragments is in the borrow and is only read.
-    uint8_t *const datagram = (io->frame == frame) ? frame + io->ip_off : work + (io->frame - work) + io->ip_off;
+    embed_u8 *const datagram = (io->frame == frame) ? frame + io->ip_off : work + (io->frame - work) + io->ip_off;
     // A host drops a datagram for another one, and a router reads the options of the same datagram.
     if (io->drop == IDEMIP_DISPATCH_DROP_IP_ADDRESS)
     {
@@ -1217,21 +1217,21 @@ static void fuzz_ip4_options(void)
     if (io->pcb_kind == IDEMIP_DISPATCH_PCB_ICMP && (io->act & IDEMIP_DISPATCH_ACT_SEND) != 0u &&
         (io->act & IDEMIP_DISPATCH_ACT_PROBE) == 0u)
     {
-        uint8_t hdr[IDEMIP_IP4_HDR_MAX] = {0u};
-        const IdemIpIp4Fields fields = {.total_len = (uint16_t)(IDEMIP_IPV4_HDR_LEN + io->out_len),
+        embed_u8 hdr[IDEMIP_IP4_HDR_MAX] = {0u};
+        const IdemIpIp4Fields fields = {.total_len = (embed_u16)(IDEMIP_IPV4_HDR_LEN + io->out_len),
                                         .ttl = 64u,
-                                        .proto = (uint8_t)IDEMIP_IP4_PROTO_ICMP,
+                                        .proto = (embed_u8)IDEMIP_IP4_PROTO_ICMP,
                                         .src = FUZZ_LOCAL_IP4,
                                         .dst = idemip_ip4_src(datagram)};
         idemip_ip4_build(hdr, &fields);
         const Ip4RouteWriteArgs route = {.hdr = hdr, .route = &io->return_route};
         const Ip4OptionReplyArgs args = {
             .request = datagram, .hdr = hdr, .netif = netif_mem, .addr = FUZZ_LOCAL_IP4, .timestamp = 1u};
-        const size_t routed = ip4_source_route.write(&route);
-        const size_t grown = ip4_forward_options.reply(&args);
+        const embed_word routed = ip4_source_route.write(&route);
+        const embed_word grown = ip4_forward_options.reply(&args);
         FUZZ_CHECK(grown == ip4_forward_options.reply_len(datagram),
                    "the options of a request had no room in its reply");
-        FUZZ_CHECK(io->out_len + routed + grown <= (size_t)FUZZ_FRAME_MAX,
+        FUZZ_CHECK(io->out_len + routed + grown <= (embed_word)FUZZ_FRAME_MAX,
                    "an Echo Reply left no room for the options of its header");
         FUZZ_CHECK(idemip_ip4_hdr_len(hdr) == IDEMIP_IPV4_HDR_LEN + routed + grown && idemip_ip4_cksum_ok(hdr),
                    "the header of an Echo Reply is not whole");
@@ -1241,9 +1241,9 @@ static void fuzz_ip4_options(void)
 
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IRDP_ROUTER
 // What a router does with a message of RFC 1256, and with the time of its advertisements.
-static void fuzz_irdp(uint32_t now_ms, uint32_t rand)
+static void fuzz_irdp(embed_u32 now_ms, embed_u32 rand)
 {
-    static uint8_t msg[IDEMIP_IRDP_HDR_LEN + IDEMIP_IRDP_ENTRY_BYTES];
+    static embed_u8 msg[IDEMIP_IRDP_HDR_LEN + IDEMIP_IRDP_ENTRY_BYTES];
     const DispatchIo *const io = IDEMIP_DISPATCH_IO(work);
     IrdpRouterIo *const irdp = IDEMIP_IRDP_ROUTER_IO(irdp_mem);
     irdp->time_args = (IrdpRouterTimeArgs){.now_ms = now_ms, .rand = rand};
@@ -1261,12 +1261,12 @@ static void fuzz_irdp(uint32_t now_ms, uint32_t rand)
     IrdpRouter.tick(irdp_mem);
     if (irdp->owed)
     {
-        irdp->build_args = (IrdpRouterBuildArgs){.out = msg, .cap = sizeof msg};
+        irdp->build_args = (IrdpRouterBuildArgs){.out = msg, .cap = EMBED_SIZEOF(msg)};
         IrdpRouter.build(irdp_mem);
-        FUZZ_CHECK(irdp->status == IDEMIP_OK && irdp->len == sizeof msg && idemip_cksum_valid(msg, irdp->len),
+        FUZZ_CHECK(irdp->status == IDEMIP_OK && irdp->len == EMBED_SIZEOF(msg) && idemip_cksum_valid(msg, irdp->len),
                    "a Router Advertisement is not whole");
     }
-    for (size_t i = IDEMIP_IRDP_ROUTER_BORROW; i < IRDP_MEM_BYTES; i++)
+    for (embed_word i = IDEMIP_IRDP_ROUTER_BORROW; i < IRDP_MEM_BYTES; i++)
     {
         FUZZ_CHECK(irdp_mem[i] == FUZZ_CANARY, "a write landed past IDEMIP_IRDP_ROUTER_BORROW");
     }
@@ -1275,7 +1275,7 @@ static void fuzz_irdp(uint32_t now_ms, uint32_t rand)
 
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IRDP_HOST
 // What a host does with a message of RFC 1256. Each router that it reports is a neighbor, and each change ends.
-static void fuzz_irdp_host(uint32_t now_ms)
+static void fuzz_irdp_host(embed_u32 now_ms)
 {
     const DispatchIo *const io = IDEMIP_DISPATCH_IO(work);
     IrdpHostIo *const host = IDEMIP_IRDP_HOST_IO(irdp_host_mem);
@@ -1286,7 +1286,7 @@ static void fuzz_irdp_host(uint32_t now_ms)
         IrdpHost.receive(irdp_host_mem);
     }
     IrdpHost.tick(irdp_host_mem);
-    uint32_t changes = 0u;
+    embed_u32 changes = 0u;
     for (IrdpHost.change(irdp_host_mem); host->status == IDEMIP_OK; IrdpHost.change(irdp_host_mem))
     {
         changes++;
@@ -1295,17 +1295,18 @@ static void fuzz_irdp_host(uint32_t now_ms)
                    "a default router is not a neighbor");
         FUZZ_CHECK(host->rank < IDEMIP_IRDP_HOST_ROUTERS, "a router has a place past the list");
     }
-    for (size_t i = IDEMIP_IRDP_HOST_BORROW; i < IRDP_HOST_MEM_BYTES; i++)
+    for (embed_word i = IDEMIP_IRDP_HOST_BORROW; i < IRDP_HOST_MEM_BYTES; i++)
     {
         FUZZ_CHECK(irdp_host_mem[i] == FUZZ_CANARY, "a write landed past IDEMIP_IRDP_HOST_BORROW");
     }
 }
 #endif
 
-int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);
+// The fuzzer of clang gives the length in the size type of the compiler, which embed_size is.
+int LLVMFuzzerTestOneInput(const embed_u8 *data, embed_size octets);
 
 // Each frame of one input. With the send path, the receive path sends what it owes by itself.
-static void fuzz_input(const uint8_t *data, size_t size, embed_bool with_output, embed_bool secured)
+static void fuzz_input(const embed_u8 *data, embed_word size, embed_bool with_output, embed_bool secured)
 {
     fuzz_wire();
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY && IDEMIP_ENABLE_IP_OUTPUT
@@ -1349,12 +1350,12 @@ static void fuzz_input(const uint8_t *data, size_t size, embed_bool with_output,
     (void)with_output;
 #endif
 
-    size_t at = 0u;
-    uint32_t step = 0u;
+    embed_word at = 0u;
+    embed_u32 step = 0u;
     while (at < size)
     {
-        size_t want;
-        if (size - at < 2u)
+        embed_word want;
+        if ((embed_word)(size - at) < 2u)
         {
             // A record with no room for a length is the octets themselves. `at` is left where it
             // is: the copy below reads from it, and the one advance at the end of the loop is what
@@ -1364,14 +1365,14 @@ static void fuzz_input(const uint8_t *data, size_t size, embed_bool with_output,
         }
         else
         {
-            want = ((size_t)data[at] << 8) | (size_t)data[at + 1u];
+            want = ((embed_word)data[at] << 8) | (embed_word)data[at + 1u];
             at += 2u;
             if (want > size - at)
             {
                 want = size - at; // a length past the input is the rest of it, truncated as it stands
             }
         }
-        const size_t len = (want > FUZZ_FRAME_MAX) ? (size_t)FUZZ_FRAME_MAX : want;
+        const embed_word len = (want > FUZZ_FRAME_MAX) ? (embed_word)FUZZ_FRAME_MAX : want;
         // That @p data holds @p size octets is libFuzzer's contract with this entry, and nothing in
         // this file states it, so an analysis reading the function alone cannot see it. What the
         // function does state is at + len <= size on every path: the short branch sets len to
@@ -1386,7 +1387,7 @@ static void fuzz_input(const uint8_t *data, size_t size, embed_bool with_output,
         io->input_args.frame = frame;
         io->input_args.len = len;
         io->input_args.out = out;
-        io->input_args.out_cap = (size_t)FUZZ_FRAME_MAX;
+        io->input_args.out_cap = (embed_word)FUZZ_FRAME_MAX;
         // Both are functions of the record's place in the input and of nothing else, so a file
         // replays exactly. The clock moves so that a sequence can cross a deadline.
         io->input_args.now_ms = 1000u + (step * 250u);
@@ -1394,7 +1395,7 @@ static void fuzz_input(const uint8_t *data, size_t size, embed_bool with_output,
         // A descriptor per frame, and a different one each time, which is what a driver hands over.
         // Without one the reassemblers cannot retain a fragment at all - retention needs a
         // descriptor - and RFC 791 sec 3.2 and RFC 8200 sec 4.5 would be unreachable from here.
-        io->input_args.desc = (uint16_t)(step % (uint32_t)IDEMIP_RX_DESCRIPTORS);
+        io->input_args.desc = (embed_u16)(step % (embed_u32)IDEMIP_RX_DESCRIPTORS);
         io->input_args.netif = 0u;
         Dispatch.input(work);
 
@@ -1436,19 +1437,25 @@ static void fuzz_input(const uint8_t *data, size_t size, embed_bool with_output,
 #endif
         if (fuzz_verbose)
         {
-            (void)IDEMIP_OS_PRINT(IDEMIP_OS_OUT,
-                                  TEXT_SPEC(TEXT_LIT("   frame "), MMGR_U32, TEXT_LIT("  len="), MMGR_U32,
-                                            TEXT_LIT("  status="), MMGR_I64, TEXT_LIT("  act=0x"), TEXT_HEX(3u),
-                                            TEXT_LIT("  drop="), MMGR_I64, TEXT_LIT("\n")),
-                                  MMGR_VU32((uint32_t)step), MMGR_VU32((uint32_t)len), MMGR_VI64((int64_t)io->status),
-                                  MMGR_VHEX((uint64_t)io->act), MMGR_VI64((int64_t)io->drop));
+            (void)IDEMIP_OS_PRINT(
+                IDEMIP_OS_OUT,
+                TEXT_SPEC(TEXT_LIT("   frame "), MMGR_U32, TEXT_LIT("  len="), MMGR_U32, TEXT_LIT("  status="),
+                          MMGR_I64, TEXT_LIT("  act=0x"), TEXT_HEX(3u), TEXT_LIT("  drop="), MMGR_I64, TEXT_LIT("\n")),
+                MMGR_VU32((embed_u32)step), MMGR_VU32((embed_u32)len), MMGR_VI64((embed_i64)io->status),
+                MMGR_VHEX((embed_u64)io->act), MMGR_VI64((embed_i64)io->drop));
         }
         step++;
     }
 }
 
-int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
+int LLVMFuzzerTestOneInput(const embed_u8 *data, embed_size octets)
 {
+    // Explicit cast narrows the length. An input of more octets than the word can count is not a case.
+    const embed_word size = (embed_word)octets;
+    if (size != octets)
+    {
+        return 0;
+    }
     fuzz_input(data, size, EMBED_FALSE, EMBED_FALSE);
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT
     fuzz_input(data, size, EMBED_TRUE, EMBED_FALSE);

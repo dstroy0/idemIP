@@ -24,26 +24,26 @@ EMBED_BEGIN_DECLS
 // The working set. No array here has automatic storage duration, so all of it is the caller's.
 typedef struct
 {
-    uint32_t hmac[IDEMIP_HKDF_HMAC_BYTES / 4u]; ///< the HMAC of the hash that the call has
-    uint8_t block[IDEMIP_HKDF_DIGEST_MAX];      ///< T(i) of RFC 5869 sec 2.3
-    uint8_t field[8];                           ///< the lengths of an HkdfLabel, and the counter
+    embed_u32 hmac[IDEMIP_HKDF_HMAC_BYTES / 4u]; ///< the HMAC of the hash that the call has
+    embed_u8 block[IDEMIP_HKDF_DIGEST_MAX];      ///< T(i) of RFC 5869 sec 2.3
+    embed_u8 field[8];                           ///< the lengths of an HkdfLabel, and the counter
 } HkdfWork;
-EMBED_STATIC_ASSERT(sizeof(HkdfWork) == IDEMIP_HKDF_WORK_BYTES,
+EMBED_STATIC_ASSERT(EMBED_SIZEOF(HkdfWork) == IDEMIP_HKDF_WORK_BYTES,
                     "IDEMIP_HKDF_WORK_BYTES must span the HMAC, the block and the fields");
 
 #define HKDF_WORK(w) ((HkdfWork *)(void *)(w))
-#define HKDF_HMAC(set) ((uint8_t *)(void *)(set)->hmac)
+#define HKDF_HMAC(set) ((embed_u8 *)(void *)(set)->hmac)
 
 // --- the hash of the call --------------------------------------------------
 
 #if IDEMIP_ENABLE_SHA512
 
-static embed_bool hkdf_has(size_t digest)
+static embed_bool hkdf_has(embed_word digest)
 {
     return (embed_bool)(digest == IDEMIP_SHA256_LEN || digest == IDEMIP_SHA384_LEN);
 }
 
-static void hkdf_begin(HkdfWork *set, size_t digest, const uint8_t *key, size_t len)
+static void hkdf_begin(HkdfWork *set, embed_word digest, const embed_u8 *key, embed_word len)
 {
     if (digest == IDEMIP_SHA384_LEN)
     {
@@ -53,7 +53,7 @@ static void hkdf_begin(HkdfWork *set, size_t digest, const uint8_t *key, size_t 
     sha256.hmac_begin(HKDF_HMAC(set), key, len);
 }
 
-static void hkdf_take(HkdfWork *set, size_t digest, const uint8_t *text, size_t len)
+static void hkdf_take(HkdfWork *set, embed_word digest, const embed_u8 *text, embed_word len)
 {
     if (digest == IDEMIP_SHA384_LEN)
     {
@@ -63,31 +63,31 @@ static void hkdf_take(HkdfWork *set, size_t digest, const uint8_t *text, size_t 
     sha256.take(HKDF_HMAC(set), text, len);
 }
 
-static const uint8_t *hkdf_finish(HkdfWork *set, size_t digest)
+static const embed_u8 *hkdf_finish(HkdfWork *set, embed_word digest)
 {
     return (digest == IDEMIP_SHA384_LEN) ? sha512.hmac_finish(HKDF_HMAC(set)) : sha256.hmac_finish(HKDF_HMAC(set));
 }
 
 #else // SHA-256 alone
 
-static embed_bool hkdf_has(size_t digest)
+static embed_bool hkdf_has(embed_word digest)
 {
     return (embed_bool)(digest == IDEMIP_SHA256_LEN);
 }
 
-static void hkdf_begin(HkdfWork *set, size_t digest, const uint8_t *key, size_t len)
+static void hkdf_begin(HkdfWork *set, embed_word digest, const embed_u8 *key, embed_word len)
 {
     (void)digest;
     sha256.hmac_begin(HKDF_HMAC(set), key, len);
 }
 
-static void hkdf_take(HkdfWork *set, size_t digest, const uint8_t *text, size_t len)
+static void hkdf_take(HkdfWork *set, embed_word digest, const embed_u8 *text, embed_word len)
 {
     (void)digest;
     sha256.take(HKDF_HMAC(set), text, len);
 }
 
-static const uint8_t *hkdf_finish(HkdfWork *set, size_t digest)
+static const embed_u8 *hkdf_finish(HkdfWork *set, embed_word digest)
 {
     (void)digest;
     return sha256.hmac_finish(HKDF_HMAC(set));
@@ -99,8 +99,8 @@ static const uint8_t *hkdf_finish(HkdfWork *set, size_t digest)
 
 // RFC 5869 sec 2.2: "PRK = HMAC-Hash(salt, IKM)". A salt of no octets is a key of zeros in the HMAC, which is the salt
 // that sec 2.2 has where the caller gives none.
-embed_bool idemip_hkdf_extract(uint8_t *work, size_t digest, const uint8_t *salt, size_t salt_len, const uint8_t *ikm,
-                               size_t ikm_len, uint8_t *prk)
+embed_bool idemip_hkdf_extract(embed_u8 *work, embed_word digest, const embed_u8 *salt, embed_word salt_len,
+                               const embed_u8 *ikm, embed_word ikm_len, embed_u8 *prk)
 {
     HkdfWork *const set = HKDF_WORK(work);
     if (!hkdf_has(digest))
@@ -116,55 +116,55 @@ embed_bool idemip_hkdf_extract(uint8_t *work, size_t digest, const uint8_t *salt
 // One field of octets with its length in front, as RFC 8446 sec 3.4 has a vector whose length goes in one octet. The
 // prefix
 // @p first is part of the field.
-static void hkdf_vector(HkdfWork *set, size_t digest, const uint8_t *first, size_t first_len, const uint8_t *rest,
-                        size_t rest_len)
+static void hkdf_vector(HkdfWork *set, embed_word digest, const embed_u8 *first, embed_word first_len,
+                        const embed_u8 *rest, embed_word rest_len)
 {
     // Explicit cast narrows the sum, which is 255 at most.
-    set->field[2] = (uint8_t)(first_len + rest_len);
+    set->field[2] = (embed_u8)(first_len + rest_len);
     hkdf_take(set, digest, set->field + 2, 1u);
     hkdf_take(set, digest, first, first_len);
     hkdf_take(set, digest, rest, rest_len);
 }
 
 // The octets of a text, HKDF_TEXT_MAX + 1 at most.
-static size_t hkdf_text(const char *text)
+static embed_word hkdf_text(const char *text)
 {
     return EMBED_CALL(cellul.len, CatenaFinitaCfg, .src = text, .cap = HKDF_TEXT_MAX + 1u);
 }
 
 // RFC 5869 sec 2.3: "T(1) = HMAC-Hash(PRK, T(0) | info | 0x01)", and T(0) is empty. The info is that of the caller, or
 // the HkdfLabel of @p label where @p label is there.
-static embed_bool hkdf_blocks(HkdfWork *set, size_t digest, const uint8_t *prk, const uint8_t *info, size_t info_len,
-                              const HkdfLabel *label, uint8_t *out, size_t out_len)
+static embed_bool hkdf_blocks(HkdfWork *set, embed_word digest, const embed_u8 *prk, const embed_u8 *info,
+                              embed_word info_len, const HkdfLabel *label, embed_u8 *out, embed_word out_len)
 {
     if (!hkdf_has(digest) || out_len > (HKDF_BLOCKS_MAX * digest))
     {
         return EMBED_FALSE;
     }
-    size_t done = 0u;
-    uint32_t count = 1u;
+    embed_word done = 0u;
+    embed_u32 count = 1u;
     while (done < out_len)
     {
-        const size_t left = out_len - done;
-        const size_t now = (left < digest) ? left : digest;
+        const embed_word left = out_len - done;
+        const embed_word now = (left < digest) ? left : digest;
         hkdf_begin(set, digest, prk, digest);
         hkdf_take(set, digest, set->block, (count == 1u) ? 0u : digest);
-        if (label != NULL)
+        if (label != EMBED_NULL)
         {
             // Explicit cast narrows the length, which is 255 digests at most.
-            EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = set->field, .val = (uint16_t)out_len,
+            EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = set->field, .val = (embed_u16)out_len,
                        .width = MMGR_ENDIAN_16);
             hkdf_take(set, digest, set->field, 2u);
-            hkdf_vector(set, digest, (const uint8_t *)label->prefix, hkdf_text(label->prefix),
-                        (const uint8_t *)label->label, hkdf_text(label->label));
-            hkdf_vector(set, digest, NULL, 0u, label->context, label->context_len);
+            hkdf_vector(set, digest, (const embed_u8 *)label->prefix, hkdf_text(label->prefix),
+                        (const embed_u8 *)label->label, hkdf_text(label->label));
+            hkdf_vector(set, digest, EMBED_NULL, 0u, label->context, label->context_len);
         }
         else
         {
             hkdf_take(set, digest, info, info_len);
         }
         // Explicit cast narrows the counter, which is 255 at most.
-        set->field[3] = (uint8_t)count;
+        set->field[3] = (embed_u8)count;
         hkdf_take(set, digest, set->field + 3, 1u);
         EMBED_CALL(proxim.read, ProximusCfg, .dst = set->block, .at = hkdf_finish(set, digest), .size = digest);
         EMBED_CALL(proxim.read, ProximusCfg, .dst = out + done, .at = set->block, .size = now);
@@ -174,21 +174,22 @@ static embed_bool hkdf_blocks(HkdfWork *set, size_t digest, const uint8_t *prk, 
     return EMBED_TRUE;
 }
 
-embed_bool idemip_hkdf_expand(uint8_t *work, size_t digest, const uint8_t *prk, const uint8_t *info, size_t info_len,
-                              uint8_t *out, size_t out_len)
+embed_bool idemip_hkdf_expand(embed_u8 *work, embed_word digest, const embed_u8 *prk, const embed_u8 *info,
+                              embed_word info_len, embed_u8 *out, embed_word out_len)
 {
-    return hkdf_blocks(HKDF_WORK(work), digest, prk, info, info_len, NULL, out, out_len);
+    return hkdf_blocks(HKDF_WORK(work), digest, prk, info, info_len, EMBED_NULL, out, out_len);
 }
 
 // RFC 8446 sec 7.1: the info of HKDF-Expand is the HkdfLabel. The label with its prefix and the context have 255 octets
 // at most.
-embed_bool idemip_hkdf_expand_label(uint8_t *work, size_t digest, const HkdfLabel *label, uint8_t *out, size_t out_len)
+embed_bool idemip_hkdf_expand_label(embed_u8 *work, embed_word digest, const HkdfLabel *label, embed_u8 *out,
+                                    embed_word out_len)
 {
     if ((hkdf_text(label->prefix) + hkdf_text(label->label)) > HKDF_TEXT_MAX || label->context_len > HKDF_TEXT_MAX)
     {
         return EMBED_FALSE;
     }
-    return hkdf_blocks(HKDF_WORK(work), digest, label->secret, NULL, 0u, label, out, out_len);
+    return hkdf_blocks(HKDF_WORK(work), digest, label->secret, EMBED_NULL, 0u, label, out, out_len);
 }
 
 EMBED_END_DECLS

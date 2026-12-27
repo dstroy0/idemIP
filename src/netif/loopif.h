@@ -49,12 +49,12 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    uint32_t addr4;
+    embed_u32 addr4;
 #if IDEMIP_ENABLE_IPV6
-    const uint8_t *addr6;
+    const embed_u8 *addr6;
 #endif
-    uint16_t mtu;
-    uint8_t index;
+    embed_u16 mtu;
+    embed_u8 index;
 } LoopifBindArgs;
 
 /**
@@ -68,9 +68,9 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *frame;
-    size_t len;
-    uint8_t netif;
+    const embed_u8 *frame;
+    embed_word len;
+    embed_u8 netif;
     embed_bool copy;
 } LoopifOutputArgs;
 
@@ -82,9 +82,9 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t addr4;
+    embed_u32 addr4;
 #if IDEMIP_ENABLE_IPV6
-    const uint8_t *addr6;
+    const embed_u8 *addr6;
 #endif
 } LoopifMatchArgs;
 
@@ -115,12 +115,12 @@ typedef struct
     LoopifMatchArgs match_args;
 
     IdemIpStatus status;
-    const uint8_t *frame;
-    size_t len;
-    uint16_t mtu;
-    uint8_t slot;
-    uint8_t held;
-    uint8_t index;
+    const embed_u8 *frame;
+    embed_word len;
+    embed_u16 mtu;
+    embed_u8 slot;
+    embed_u8 held;
+    embed_u8 index;
     embed_bool owned;
     embed_bool copy;
 } LoopifIo;
@@ -134,7 +134,7 @@ typedef struct
 // layout can move.
 
 #define IDEMIP_LOOPIF_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_LOOPIF_OFF_CTX IDEMIP_ROUND_UP(IDEMIP_LOOPIF_OFF_IO + sizeof(LoopifIo), IDEMIP_ALIGN)
+#define IDEMIP_LOOPIF_OFF_CTX IDEMIP_ROUND_UP(IDEMIP_LOOPIF_OFF_IO + EMBED_SIZEOF(LoopifIo), IDEMIP_ALIGN)
 #define IDEMIP_LOOPIF_OFF_FRAMES IDEMIP_LOOPIF_CTX_BYTES ///< IDEMIP_LOOPIF_FRAMES regions, one frame each
 #define IDEMIP_LOOPIF_OFF_END (IDEMIP_LOOPIF_OFF_FRAMES + (IDEMIP_LOOPIF_FRAMES << IDEMIP_LOOPIF_FRAME_SHIFT))
 
@@ -178,28 +178,28 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const bind)(uint8_t *work);
-    void (*const output)(uint8_t *work);
-    void (*const claim)(uint8_t *work);
-    void (*const release)(uint8_t *work);
-    void (*const owns4)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const bind)(embed_u8 *work);
+    void (*const output)(embed_u8 *work);
+    void (*const claim)(embed_u8 *work);
+    void (*const release)(embed_u8 *work);
+    void (*const owns4)(embed_u8 *work);
 #if IDEMIP_ENABLE_IPV6
-    void (*const owns6)(uint8_t *work);
+    void (*const owns6)(embed_u8 *work);
 #endif
 } LoopifNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
 // entry reads is an operand in the block at offset zero, or a region of the borrow
 // at a fixed offset.
-void idemip_loopif_clear(uint8_t *work);
-void idemip_loopif_bind(uint8_t *work);
-void idemip_loopif_output(uint8_t *work);
-void idemip_loopif_claim(uint8_t *work);
-void idemip_loopif_release(uint8_t *work);
-void idemip_loopif_owns4(uint8_t *work);
+void idemip_loopif_clear(embed_u8 *work);
+void idemip_loopif_bind(embed_u8 *work);
+void idemip_loopif_output(embed_u8 *work);
+void idemip_loopif_claim(embed_u8 *work);
+void idemip_loopif_release(embed_u8 *work);
+void idemip_loopif_owns4(embed_u8 *work);
 #if IDEMIP_ENABLE_IPV6
-void idemip_loopif_owns6(uint8_t *work);
+void idemip_loopif_owns6(embed_u8 *work);
 #endif
 
 /**

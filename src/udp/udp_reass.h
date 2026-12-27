@@ -54,26 +54,26 @@ EMBED_ENUM_BYTE(IdemIpUdpReassState,
  */
 typedef struct
 {
-    const uint8_t *udp;
+    const embed_u8 *udp;
     const UdpOptions *options;
-    const uint8_t *src;
-    const uint8_t *dst;
-    uint32_t now_ms;
-    uint8_t ip_version;
-    uint8_t netif;
+    const embed_u8 *src;
+    const embed_u8 *dst;
+    embed_u32 now_ms;
+    embed_u8 ip_version;
+    embed_u8 netif;
     embed_bool unsafe;
 } UdpReassHoldArgs;
 
 /** @brief What release takes: the row of a datagram that the caller is done with. */
 typedef struct
 {
-    uint8_t index;
+    embed_u8 index;
 } UdpReassReleaseArgs;
 
 /** @brief What a tick takes: the clock that each deadline is compared against. */
 typedef struct
 {
-    uint32_t now_ms;
+    embed_u32 now_ms;
 } UdpReassTickArgs;
 
 /**
@@ -83,7 +83,7 @@ typedef struct
  * @var UdpReassIo::release_args the row that a release frees
  * @var UdpReassIo::tick_args    the clock of a tick
  * @var UdpReassIo::udp          the whole datagram, from its UDP header, in the borrow. Its Length is the RDOS and its
- *                               checksum is zero, as @c udp_options.read takes it. NULL before that
+ *                               checksum is zero, as @c udp_options.read takes it. EMBED_NULL before that
  * @var UdpReassIo::options      the options of the fragments together: the least MDS and MRDS, the newest REQ and RES,
  *                               and the highest value of each timestamp (RFC 9868 sec 11.5 to sec 11.8). The options of
  *                               the datagram are not in it. Set with @c udp
@@ -103,16 +103,16 @@ typedef struct
     UdpReassReleaseArgs release_args;
     UdpReassTickArgs tick_args;
 
-    const uint8_t *udp;
+    const embed_u8 *udp;
     UdpOptions options;
-    uint32_t tsval_min;
-    uint32_t tsecr_min;
-    uint32_t until_ms;
-    uint16_t len;
+    embed_u32 tsval_min;
+    embed_u32 tsecr_min;
+    embed_u32 until_ms;
+    embed_u16 len;
     IdemIpStatus status;
     IdemIpUdpReassState state;
-    uint8_t index;
-    uint8_t expired;
+    embed_u8 index;
+    embed_u8 expired;
 } UdpReassIo;
 
 // ---------------------------------------------------------------------------
@@ -122,7 +122,7 @@ typedef struct
 // row is its state, then the ranges that it holds, then the octets of its datagram.
 
 #define IDEMIP_UDP_REASS_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_UDP_REASS_OFF_CTX (IDEMIP_UDP_REASS_OFF_IO + IDEMIP_ROUND_UP(sizeof(UdpReassIo), IDEMIP_ALIGN))
+#define IDEMIP_UDP_REASS_OFF_CTX (IDEMIP_UDP_REASS_OFF_IO + IDEMIP_ROUND_UP(EMBED_SIZEOF(UdpReassIo), IDEMIP_ALIGN))
 #define IDEMIP_UDP_REASS_OFF_ROWS (IDEMIP_UDP_REASS_OFF_IO + IDEMIP_UDP_REASS_CTX_BYTES)
 #define IDEMIP_UDP_REASS_OFF_END (IDEMIP_UDP_REASS_OFF_ROWS + (IDEMIP_UDP_REASS_DATAGRAMS * IDEMIP_UDP_REASS_STRIDE))
 
@@ -155,18 +155,18 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const hold)(uint8_t *work);
-    void (*const release)(uint8_t *work);
-    void (*const tick)(uint8_t *work);
-    void (*const wait)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const hold)(embed_u8 *work);
+    void (*const release)(embed_u8 *work);
+    void (*const tick)(embed_u8 *work);
+    void (*const wait)(embed_u8 *work);
 } UdpReassNs;
 
-void idemip_udp_reass_clear(uint8_t *work);
-void idemip_udp_reass_hold(uint8_t *work);
-void idemip_udp_reass_release(uint8_t *work);
-void idemip_udp_reass_tick(uint8_t *work);
-void idemip_udp_reass_wait(uint8_t *work);
+void idemip_udp_reass_clear(embed_u8 *work);
+void idemip_udp_reass_hold(embed_u8 *work);
+void idemip_udp_reass_release(embed_u8 *work);
+void idemip_udp_reass_tick(embed_u8 *work);
+void idemip_udp_reass_wait(embed_u8 *work);
 
 /** @brief The one symbol this module exports. It is constant, so it costs no RAM. */
 EMBED_TABLE_STORAGE UdpReassNs UdpReass EMBED_UNUSED = {.clear = idemip_udp_reass_clear,

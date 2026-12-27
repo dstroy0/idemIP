@@ -40,9 +40,9 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    void (*block1)(uint32_t *state, const uint8_t *block, size_t blocks);
-    void (*block256)(uint32_t *state, const uint8_t *block, size_t blocks);
-    void (*block512)(embed_stored_u64 *state, const uint8_t *block, size_t blocks);
+    void (*block1)(embed_u32 *state, const embed_u8 *block, embed_word blocks);
+    void (*block256)(embed_u32 *state, const embed_u8 *block, embed_word blocks);
+    void (*block512)(embed_stored_u64 *state, const embed_u8 *block, embed_word blocks);
 } ShaEngine;
 EMBED_TABLE_LAYOUT(ShaEngine, block1, block256, block512);
 

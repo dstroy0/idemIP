@@ -53,9 +53,9 @@ EMBED_ENUM_BYTE(IdemIpIrdpState,
  */
 typedef struct
 {
-    uint32_t addr;
-    uint32_t mask;
-    int32_t preference;
+    embed_u32 addr;
+    embed_u32 mask;
+    embed_i32 preference;
     embed_bool hidden;
 } IrdpRouterAddress;
 
@@ -74,10 +74,10 @@ typedef struct
 typedef struct
 {
     const IrdpRouterAddress *addresses;
-    uint16_t max_interval_s;
-    uint16_t min_interval_s;
-    uint16_t lifetime_s;
-    uint8_t count;
+    embed_u16 max_interval_s;
+    embed_u16 min_interval_s;
+    embed_u16 lifetime_s;
+    embed_u8 count;
     embed_bool broadcast;
 } IrdpRouterCfg;
 
@@ -90,8 +90,8 @@ typedef struct
 /** @brief What a start, a stop, a withdraw, a solicit and a tick take: the clock, and a random word. */
 typedef struct
 {
-    uint32_t now_ms;
-    uint32_t rand;
+    embed_u32 now_ms;
+    embed_u32 rand;
 } IrdpRouterTimeArgs;
 
 /**
@@ -103,7 +103,7 @@ typedef struct
 typedef struct
 {
     const IrdpRouterAddress *addresses;
-    uint8_t count;
+    embed_u8 count;
 } IrdpRouterWithdrawArgs;
 
 /**
@@ -116,10 +116,10 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *msg;
-    size_t len;
-    uint32_t src;
-    uint32_t dst;
+    const embed_u8 *msg;
+    embed_word len;
+    embed_u32 src;
+    embed_u32 dst;
 } IrdpRouterSolicitArgs;
 
 /**
@@ -130,8 +130,8 @@ typedef struct
  */
 typedef struct
 {
-    uint8_t *out;
-    size_t cap;
+    embed_u8 *out;
+    embed_word cap;
 } IrdpRouterBuildArgs;
 
 /**
@@ -161,10 +161,10 @@ typedef struct
     IrdpRouterSolicitArgs solicit_args;
     IrdpRouterBuildArgs build_args;
 
-    size_t len;
-    uint32_t next_ms;
-    uint32_t until_ms;
-    uint32_t dst;
+    embed_word len;
+    embed_u32 next_ms;
+    embed_u32 until_ms;
+    embed_u32 dst;
     IdemIpStatus status;
     IdemIpIrdpState state;
     embed_bool owed;
@@ -177,7 +177,7 @@ typedef struct
 
 #define IDEMIP_IRDP_ROUTER_OFF_IO 0u ///< the operand and result block
 #define IDEMIP_IRDP_ROUTER_OFF_CTX                                                                                     \
-    (IDEMIP_IRDP_ROUTER_OFF_IO + IDEMIP_ROUND_UP(sizeof(IrdpRouterIo), IDEMIP_ALIGN)) ///< the timers
+    (IDEMIP_IRDP_ROUTER_OFF_IO + IDEMIP_ROUND_UP(EMBED_SIZEOF(IrdpRouterIo), IDEMIP_ALIGN)) ///< the timers
 
 /** @brief The operand block, at its offset in the caller's borrow. */
 #define IDEMIP_IRDP_ROUTER_IO(w) ((IrdpRouterIo *)(void *)((w) + IDEMIP_IRDP_ROUTER_OFF_IO))
@@ -210,24 +210,24 @@ typedef struct
  */
 typedef struct
 {
-    void (*const bind)(uint8_t *work);
-    void (*const start)(uint8_t *work);
-    void (*const stop)(uint8_t *work);
-    void (*const withdraw)(uint8_t *work);
-    void (*const solicit)(uint8_t *work);
-    void (*const tick)(uint8_t *work);
-    void (*const wait)(uint8_t *work);
-    void (*const build)(uint8_t *work);
+    void (*const bind)(embed_u8 *work);
+    void (*const start)(embed_u8 *work);
+    void (*const stop)(embed_u8 *work);
+    void (*const withdraw)(embed_u8 *work);
+    void (*const solicit)(embed_u8 *work);
+    void (*const tick)(embed_u8 *work);
+    void (*const wait)(embed_u8 *work);
+    void (*const build)(embed_u8 *work);
 } IrdpRouterNs;
 
-void idemip_irdp_router_bind(uint8_t *work);
-void idemip_irdp_router_start(uint8_t *work);
-void idemip_irdp_router_stop(uint8_t *work);
-void idemip_irdp_router_withdraw(uint8_t *work);
-void idemip_irdp_router_solicit(uint8_t *work);
-void idemip_irdp_router_tick(uint8_t *work);
-void idemip_irdp_router_wait(uint8_t *work);
-void idemip_irdp_router_build(uint8_t *work);
+void idemip_irdp_router_bind(embed_u8 *work);
+void idemip_irdp_router_start(embed_u8 *work);
+void idemip_irdp_router_stop(embed_u8 *work);
+void idemip_irdp_router_withdraw(embed_u8 *work);
+void idemip_irdp_router_solicit(embed_u8 *work);
+void idemip_irdp_router_tick(embed_u8 *work);
+void idemip_irdp_router_wait(embed_u8 *work);
+void idemip_irdp_router_build(embed_u8 *work);
 
 /** @brief The one symbol this module exports. It is constant, so it costs no RAM. */
 EMBED_TABLE_STORAGE IrdpRouterNs IrdpRouter EMBED_UNUSED = {.bind = idemip_irdp_router_bind,

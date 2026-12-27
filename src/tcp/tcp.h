@@ -39,12 +39,12 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    const uint8_t *opts;
-    size_t end;
-    size_t pos;
-    const uint8_t *opt;
-    uint8_t kind;
-    uint8_t len;
+    const embed_u8 *opts;
+    embed_word end;
+    embed_word pos;
+    const embed_u8 *opt;
+    embed_u8 kind;
+    embed_u8 len;
     embed_bool bad;
 } IdemIpTcpOptWalk;
 
@@ -57,18 +57,18 @@ typedef struct
  */
 typedef struct
 {
-    uint16_t (*src_port)(const uint8_t *h);
-    uint16_t (*dst_port)(const uint8_t *h);
-    uint32_t (*seq)(const uint8_t *h);
-    uint32_t (*ack)(const uint8_t *h);
-    uint8_t (*doff)(const uint8_t *h);
-    uint8_t (*flags)(const uint8_t *h);
-    uint16_t (*window)(const uint8_t *h);
-    uint16_t (*cksum)(const uint8_t *h);
-    uint16_t (*urgent)(const uint8_t *h);
-    size_t (*hdr_len)(const uint8_t *h);
-    const uint8_t *(*opts)(const uint8_t *h);
-    size_t (*opts_len)(const uint8_t *h);
+    embed_u16 (*src_port)(const embed_u8 *h);
+    embed_u16 (*dst_port)(const embed_u8 *h);
+    embed_u32 (*seq)(const embed_u8 *h);
+    embed_u32 (*ack)(const embed_u8 *h);
+    embed_u8 (*doff)(const embed_u8 *h);
+    embed_u8 (*flags)(const embed_u8 *h);
+    embed_u16 (*window)(const embed_u8 *h);
+    embed_u16 (*cksum)(const embed_u8 *h);
+    embed_u16 (*urgent)(const embed_u8 *h);
+    embed_word (*hdr_len)(const embed_u8 *h);
+    const embed_u8 *(*opts)(const embed_u8 *h);
+    embed_word (*opts_len)(const embed_u8 *h);
 } TcpReadNs;
 EMBED_TABLE_LAYOUT(TcpReadNs, src_port, dst_port, seq, ack, doff, flags, window, cksum, urgent, hdr_len, opts,
                    opts_len);
@@ -81,7 +81,7 @@ EMBED_TABLE_LAYOUT(TcpReadNs, src_port, dst_port, seq, ack, doff, flags, window,
  */
 typedef struct
 {
-    void (*start)(IdemIpTcpOptWalk *w, const uint8_t *h);
+    void (*start)(IdemIpTcpOptWalk *w, const embed_u8 *h);
     embed_bool (*next)(IdemIpTcpOptWalk *w);
 } TcpWalkNs;
 EMBED_TABLE_LAYOUT(TcpWalkNs, start, next);
@@ -94,13 +94,13 @@ EMBED_TABLE_LAYOUT(TcpWalkNs, start, next);
  */
 typedef struct
 {
-    uint16_t (*mss)(const uint8_t *o);
-    uint8_t (*ws)(const uint8_t *o);
-    uint32_t (*tsval)(const uint8_t *o);
-    uint32_t (*tsecr)(const uint8_t *o);
-    uint8_t (*sack_blocks)(const uint8_t *o);
-    uint32_t (*sack_left)(const uint8_t *o, uint8_t i);
-    uint32_t (*sack_right)(const uint8_t *o, uint8_t i);
+    embed_u16 (*mss)(const embed_u8 *o);
+    embed_u8 (*ws)(const embed_u8 *o);
+    embed_u32 (*tsval)(const embed_u8 *o);
+    embed_u32 (*tsecr)(const embed_u8 *o);
+    embed_u8 (*sack_blocks)(const embed_u8 *o);
+    embed_u32 (*sack_left)(const embed_u8 *o, embed_u8 i);
+    embed_u32 (*sack_right)(const embed_u8 *o, embed_u8 i);
 } TcpOptNs;
 EMBED_TABLE_LAYOUT(TcpOptNs, mss, ws, tsval, tsecr, sack_blocks, sack_left, sack_right);
 
@@ -112,20 +112,20 @@ EMBED_TABLE_LAYOUT(TcpOptNs, mss, ws, tsval, tsecr, sack_blocks, sack_left, sack
  */
 typedef struct
 {
-    size_t (*end)(uint8_t *o);
-    size_t (*nop)(uint8_t *o);
-    size_t (*mss)(uint8_t *o, uint16_t mss);
-    size_t (*ws)(uint8_t *o, uint8_t shift);
-    size_t (*ts)(uint8_t *o, uint32_t tsval, uint32_t tsecr);
-    size_t (*sack_perm)(uint8_t *o);
+    embed_word (*end)(embed_u8 *o);
+    embed_word (*nop)(embed_u8 *o);
+    embed_word (*mss)(embed_u8 *o, embed_u16 mss);
+    embed_word (*ws)(embed_u8 *o, embed_u8 shift);
+    embed_word (*ts)(embed_u8 *o, embed_u32 tsval, embed_u32 tsecr);
+    embed_word (*sack_perm)(embed_u8 *o);
 } TcpOptPutNs;
 EMBED_TABLE_LAYOUT(TcpOptPutNs, end, nop, mss, ws, ts, sack_perm);
 
 /** @brief The checksum, over the pseudo-header and the segment. */
 typedef struct
 {
-    uint32_t (*pseudo_accum)(uint32_t sum, uint32_t src, uint32_t dst, uint16_t seg_len);
-    uint16_t (*compute)(const uint8_t *h, size_t len, uint32_t src, uint32_t dst);
+    embed_u32 (*pseudo_accum)(embed_u32 sum, embed_u32 src, embed_u32 dst, embed_u16 seg_len);
+    embed_u16 (*compute)(const embed_u8 *h, embed_word len, embed_u32 src, embed_u32 dst);
 } TcpCksumNs;
 EMBED_TABLE_LAYOUT(TcpCksumNs, pseudo_accum, compute);
 
@@ -133,40 +133,40 @@ EMBED_TABLE_LAYOUT(TcpCksumNs, pseudo_accum, compute);
  *  @brief Nameable so a static const table can name them, and for no other reason. The tables are
  *         still the whole surface: call through them.
  *  @{ */
-uint16_t idemip_tcp_src_port(const uint8_t *h);
-uint16_t idemip_tcp_dst_port(const uint8_t *h);
-uint32_t idemip_tcp_seq(const uint8_t *h);
-uint32_t idemip_tcp_ack(const uint8_t *h);
-uint8_t idemip_tcp_doff(const uint8_t *h);
-uint8_t idemip_tcp_flags(const uint8_t *h);
-uint16_t idemip_tcp_window(const uint8_t *h);
-uint16_t idemip_tcp_cksum(const uint8_t *h);
-uint16_t idemip_tcp_urgent(const uint8_t *h);
-size_t idemip_tcp_hdr_len(const uint8_t *h);
-const uint8_t *idemip_tcp_opts(const uint8_t *h);
-size_t idemip_tcp_opts_len(const uint8_t *h);
+embed_u16 idemip_tcp_src_port(const embed_u8 *h);
+embed_u16 idemip_tcp_dst_port(const embed_u8 *h);
+embed_u32 idemip_tcp_seq(const embed_u8 *h);
+embed_u32 idemip_tcp_ack(const embed_u8 *h);
+embed_u8 idemip_tcp_doff(const embed_u8 *h);
+embed_u8 idemip_tcp_flags(const embed_u8 *h);
+embed_u16 idemip_tcp_window(const embed_u8 *h);
+embed_u16 idemip_tcp_cksum(const embed_u8 *h);
+embed_u16 idemip_tcp_urgent(const embed_u8 *h);
+embed_word idemip_tcp_hdr_len(const embed_u8 *h);
+const embed_u8 *idemip_tcp_opts(const embed_u8 *h);
+embed_word idemip_tcp_opts_len(const embed_u8 *h);
 
-void idemip_tcp_opt_walk(IdemIpTcpOptWalk *w, const uint8_t *h);
+void idemip_tcp_opt_walk(IdemIpTcpOptWalk *w, const embed_u8 *h);
 embed_bool idemip_tcp_opt_next(IdemIpTcpOptWalk *w);
 
-uint16_t idemip_tcp_opt_mss(const uint8_t *o);
-uint8_t idemip_tcp_opt_ws(const uint8_t *o);
-uint8_t idemip_tcp_wnd_shift(uint32_t wnd);
-uint32_t idemip_tcp_opt_tsval(const uint8_t *o);
-uint32_t idemip_tcp_opt_tsecr(const uint8_t *o);
-uint8_t idemip_tcp_opt_sack_blocks(const uint8_t *o);
-uint32_t idemip_tcp_opt_sack_left(const uint8_t *o, uint8_t i);
-uint32_t idemip_tcp_opt_sack_right(const uint8_t *o, uint8_t i);
+embed_u16 idemip_tcp_opt_mss(const embed_u8 *o);
+embed_u8 idemip_tcp_opt_ws(const embed_u8 *o);
+embed_u8 idemip_tcp_wnd_shift(embed_u32 wnd);
+embed_u32 idemip_tcp_opt_tsval(const embed_u8 *o);
+embed_u32 idemip_tcp_opt_tsecr(const embed_u8 *o);
+embed_u8 idemip_tcp_opt_sack_blocks(const embed_u8 *o);
+embed_u32 idemip_tcp_opt_sack_left(const embed_u8 *o, embed_u8 i);
+embed_u32 idemip_tcp_opt_sack_right(const embed_u8 *o, embed_u8 i);
 
-size_t idemip_tcp_opt_put_end(uint8_t *o);
-size_t idemip_tcp_opt_put_nop(uint8_t *o);
-size_t idemip_tcp_opt_put_mss(uint8_t *o, uint16_t mss);
-size_t idemip_tcp_opt_put_ws(uint8_t *o, uint8_t shift);
-size_t idemip_tcp_opt_put_ts(uint8_t *o, uint32_t tsval, uint32_t tsecr);
-size_t idemip_tcp_opt_put_sack_perm(uint8_t *o);
+embed_word idemip_tcp_opt_put_end(embed_u8 *o);
+embed_word idemip_tcp_opt_put_nop(embed_u8 *o);
+embed_word idemip_tcp_opt_put_mss(embed_u8 *o, embed_u16 mss);
+embed_word idemip_tcp_opt_put_ws(embed_u8 *o, embed_u8 shift);
+embed_word idemip_tcp_opt_put_ts(embed_u8 *o, embed_u32 tsval, embed_u32 tsecr);
+embed_word idemip_tcp_opt_put_sack_perm(embed_u8 *o);
 
-uint32_t idemip_tcp_pseudo_accum(uint32_t sum, uint32_t src, uint32_t dst, uint16_t seg_len);
-uint16_t idemip_tcp_cksum_compute(const uint8_t *h, size_t len, uint32_t src, uint32_t dst);
+embed_u32 idemip_tcp_pseudo_accum(embed_u32 sum, embed_u32 src, embed_u32 dst, embed_u16 seg_len);
+embed_u16 idemip_tcp_cksum_compute(const embed_u8 *h, embed_word len, embed_u32 src, embed_u32 dst);
 /** @} */
 
 /**

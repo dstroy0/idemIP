@@ -35,22 +35,22 @@
 
 #define CANARY 0x5Au
 
-static void arm(uint8_t *b, size_t cap, size_t used)
+static void arm(embed_u8 *b, embed_word cap, embed_word used)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = b, .val = 0, .bytes = used);
     fill_bytes(b + used, CANARY, cap - used);
 }
 
-static void check_canary(const uint8_t *b, size_t cap, size_t used)
+static void check_canary(const embed_u8 *b, embed_word cap, embed_word used)
 {
-    for (size_t i = used; i < cap; i++)
+    for (embed_word i = used; i < cap; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, b[i], "a write landed past the header");
     }
 }
 
 // Figure 5: Ver 4, IHL 5, TL 21, ID 111, Flg 0, FO 0, Time 123, Protocol 1.
-static void build_figure5(uint8_t *h)
+static void build_figure5(embed_u8 *h)
 {
     IdemIpIp4Fields f;
     f = (IdemIpIp4Fields){0};
@@ -66,7 +66,7 @@ static void build_figure5(uint8_t *h)
 }
 
 // Figure 6: Ver 4, IHL 5, TL 472, ID 111, Flg 0, FO 0, Time 123, Protocol 6.
-static void build_figure6(uint8_t *h)
+static void build_figure6(embed_u8 *h)
 {
     IdemIpIp4Fields f;
     f = (IdemIpIp4Fields){0};
@@ -80,7 +80,7 @@ static void build_figure6(uint8_t *h)
 }
 
 // Figure 7: TL 276, Flg 1 (MF), FO 0, Time 119, Protocol 6.
-static void build_figure7(uint8_t *h)
+static void build_figure7(embed_u8 *h)
 {
     IdemIpIp4Fields f;
     f = (IdemIpIp4Fields){0};
@@ -95,7 +95,7 @@ static void build_figure7(uint8_t *h)
 }
 
 // Figure 8: TL 216, Flg 0, FO 32, Time 119, Protocol 6.
-static void build_figure8(uint8_t *h)
+static void build_figure8(embed_u8 *h)
 {
     IdemIpIp4Fields f;
     f = (IdemIpIp4Fields){0};
@@ -125,70 +125,70 @@ void tearDown(void)
 // the third; then the two addresses; then the options.
 void test_rfc791_figure4_offsets(void)
 {
-    TEST_ASSERT_EQUAL_size_t(0u, IDEMIP_IP4_OFF_VER_IHL);
-    TEST_ASSERT_EQUAL_size_t(1u, IDEMIP_IP4_OFF_TOS);
-    TEST_ASSERT_EQUAL_size_t(2u, IDEMIP_IP4_OFF_TOTAL_LEN);
-    TEST_ASSERT_EQUAL_size_t(4u, IDEMIP_IP4_OFF_ID);
-    TEST_ASSERT_EQUAL_size_t(6u, IDEMIP_IP4_OFF_FLAGS_FRAG);
-    TEST_ASSERT_EQUAL_size_t(8u, IDEMIP_IP4_OFF_TTL);
-    TEST_ASSERT_EQUAL_size_t(9u, IDEMIP_IP4_OFF_PROTO);
-    TEST_ASSERT_EQUAL_size_t(10u, IDEMIP_IP4_OFF_CKSUM);
-    TEST_ASSERT_EQUAL_size_t(12u, IDEMIP_IP4_OFF_SRC);
-    TEST_ASSERT_EQUAL_size_t(16u, IDEMIP_IP4_OFF_DST);
-    TEST_ASSERT_EQUAL_size_t(20u, IDEMIP_IP4_OFF_OPTIONS);
-    TEST_ASSERT_EQUAL_size_t(20u, IDEMIP_IPV4_HDR_LEN);
+    TEST_ASSERT_EQUAL_UINT(0u, IDEMIP_IP4_OFF_VER_IHL);
+    TEST_ASSERT_EQUAL_UINT(1u, IDEMIP_IP4_OFF_TOS);
+    TEST_ASSERT_EQUAL_UINT(2u, IDEMIP_IP4_OFF_TOTAL_LEN);
+    TEST_ASSERT_EQUAL_UINT(4u, IDEMIP_IP4_OFF_ID);
+    TEST_ASSERT_EQUAL_UINT(6u, IDEMIP_IP4_OFF_FLAGS_FRAG);
+    TEST_ASSERT_EQUAL_UINT(8u, IDEMIP_IP4_OFF_TTL);
+    TEST_ASSERT_EQUAL_UINT(9u, IDEMIP_IP4_OFF_PROTO);
+    TEST_ASSERT_EQUAL_UINT(10u, IDEMIP_IP4_OFF_CKSUM);
+    TEST_ASSERT_EQUAL_UINT(12u, IDEMIP_IP4_OFF_SRC);
+    TEST_ASSERT_EQUAL_UINT(16u, IDEMIP_IP4_OFF_DST);
+    TEST_ASSERT_EQUAL_UINT(20u, IDEMIP_IP4_OFF_OPTIONS);
+    TEST_ASSERT_EQUAL_UINT(20u, IDEMIP_IPV4_HDR_LEN);
 }
 
 // Each accessor reads its own octets and no others: one field is set in an otherwise zero header
 // and every other accessor must still read zero.
 void test_each_accessor_reads_only_its_own_field(void)
 {
-    uint8_t h[24];
+    embed_u8 h[24];
 
-    mmgr_buf_zero(h, sizeof h);
+    mmgr_buf_zero(h, EMBED_SIZEOF(h));
     idemip_ip4_set_total_len(h, 0xFFFFu);
     TEST_ASSERT_EQUAL_HEX16(0xFFFFu, idemip_ip4_total_len(h));
     TEST_ASSERT_EQUAL_UINT8(0u, h[IDEMIP_IP4_OFF_VER_IHL]);
     TEST_ASSERT_EQUAL_UINT8(0u, idemip_ip4_tos(h));
     TEST_ASSERT_EQUAL_HEX16(0u, idemip_ip4_id(h));
 
-    mmgr_buf_zero(h, sizeof h);
+    mmgr_buf_zero(h, EMBED_SIZEOF(h));
     idemip_ip4_set_id(h, 0xFFFFu);
     TEST_ASSERT_EQUAL_HEX16(0xFFFFu, idemip_ip4_id(h));
     TEST_ASSERT_EQUAL_HEX16(0u, idemip_ip4_total_len(h));
     TEST_ASSERT_EQUAL_HEX16(0u, idemip_ip4_flags_frag(h));
 
-    mmgr_buf_zero(h, sizeof h);
+    mmgr_buf_zero(h, EMBED_SIZEOF(h));
     idemip_ip4_set_flags_frag(h, 0xFFFFu);
     TEST_ASSERT_EQUAL_HEX16(0xFFFFu, idemip_ip4_flags_frag(h));
     TEST_ASSERT_EQUAL_HEX16(0u, idemip_ip4_id(h));
     TEST_ASSERT_EQUAL_UINT8(0u, idemip_ip4_ttl(h));
 
-    mmgr_buf_zero(h, sizeof h);
+    mmgr_buf_zero(h, EMBED_SIZEOF(h));
     idemip_ip4_set_ttl(h, 0xFFu);
     TEST_ASSERT_EQUAL_UINT8(0xFFu, idemip_ip4_ttl(h));
     TEST_ASSERT_EQUAL_UINT8(0u, idemip_ip4_proto(h));
     TEST_ASSERT_EQUAL_HEX16(0u, idemip_ip4_flags_frag(h));
 
-    mmgr_buf_zero(h, sizeof h);
+    mmgr_buf_zero(h, EMBED_SIZEOF(h));
     idemip_ip4_set_proto(h, 0xFFu);
     TEST_ASSERT_EQUAL_UINT8(0xFFu, idemip_ip4_proto(h));
     TEST_ASSERT_EQUAL_UINT8(0u, idemip_ip4_ttl(h));
     TEST_ASSERT_EQUAL_HEX16(0u, idemip_ip4_cksum(h));
 
-    mmgr_buf_zero(h, sizeof h);
+    mmgr_buf_zero(h, EMBED_SIZEOF(h));
     idemip_ip4_set_cksum(h, 0xFFFFu);
     TEST_ASSERT_EQUAL_HEX16(0xFFFFu, idemip_ip4_cksum(h));
     TEST_ASSERT_EQUAL_UINT8(0u, idemip_ip4_proto(h));
     TEST_ASSERT_EQUAL_HEX32(0u, idemip_ip4_src(h));
 
-    mmgr_buf_zero(h, sizeof h);
+    mmgr_buf_zero(h, EMBED_SIZEOF(h));
     idemip_ip4_set_src(h, 0xFFFFFFFFu);
     TEST_ASSERT_EQUAL_HEX32(0xFFFFFFFFu, idemip_ip4_src(h));
     TEST_ASSERT_EQUAL_HEX16(0u, idemip_ip4_cksum(h));
     TEST_ASSERT_EQUAL_HEX32(0u, idemip_ip4_dst(h));
 
-    mmgr_buf_zero(h, sizeof h);
+    mmgr_buf_zero(h, EMBED_SIZEOF(h));
     idemip_ip4_set_dst(h, 0xFFFFFFFFu);
     TEST_ASSERT_EQUAL_HEX32(0xFFFFFFFFu, idemip_ip4_dst(h));
     TEST_ASSERT_EQUAL_HEX32(0u, idemip_ip4_src(h));
@@ -199,38 +199,38 @@ void test_each_accessor_reads_only_its_own_field(void)
 // is Figure 9's eight-word one.
 void test_version_and_ihl_share_the_first_octet(void)
 {
-    uint8_t h[20];
+    embed_u8 h[20];
 
-    mmgr_buf_zero(h, sizeof h);
+    mmgr_buf_zero(h, EMBED_SIZEOF(h));
     idemip_ip4_set_ver_ihl(h, 5u);
     TEST_ASSERT_EQUAL_HEX8(0x45u, h[IDEMIP_IP4_OFF_VER_IHL]);
     TEST_ASSERT_EQUAL_UINT8(4u, idemip_ip4_version(h));
     TEST_ASSERT_EQUAL_UINT8(5u, idemip_ip4_ihl(h));
-    TEST_ASSERT_EQUAL_size_t(20u, idemip_ip4_hdr_len(h));
+    TEST_ASSERT_EQUAL_UINT(20u, idemip_ip4_hdr_len(h));
 
     idemip_ip4_set_ver_ihl(h, 8u);
     TEST_ASSERT_EQUAL_HEX8(0x48u, h[IDEMIP_IP4_OFF_VER_IHL]);
     TEST_ASSERT_EQUAL_UINT8(4u, idemip_ip4_version(h));
     TEST_ASSERT_EQUAL_UINT8(8u, idemip_ip4_ihl(h));
-    TEST_ASSERT_EQUAL_size_t(32u, idemip_ip4_hdr_len(h));
+    TEST_ASSERT_EQUAL_UINT(32u, idemip_ip4_hdr_len(h));
 
     idemip_ip4_set_ver_ihl(h, 15u);
     TEST_ASSERT_EQUAL_HEX8(0x4Fu, h[IDEMIP_IP4_OFF_VER_IHL]);
-    TEST_ASSERT_EQUAL_size_t(60u, idemip_ip4_hdr_len(h));
+    TEST_ASSERT_EQUAL_UINT(60u, idemip_ip4_hdr_len(h));
 }
 
 // RFC 791 sec 3.1: "the minimum value for a correct header is 5", and IHL is 4 bits so 15 is the
 // most. RFC 791 sec 3.2 fixes the byte figure: "an internet header may be up to 60 octets".
 void test_ihl_bounds_are_five_through_fifteen(void)
 {
-    uint8_t h[20];
-    mmgr_buf_zero(h, sizeof h);
+    embed_u8 h[20];
+    mmgr_buf_zero(h, EMBED_SIZEOF(h));
 
     TEST_ASSERT_EQUAL_UINT8(5u, IDEMIP_IP4_IHL_MIN);
     TEST_ASSERT_EQUAL_UINT8(15u, IDEMIP_IP4_IHL_MAX);
-    TEST_ASSERT_EQUAL_size_t(60u, IDEMIP_IP4_HDR_MAX);
+    TEST_ASSERT_EQUAL_UINT(60u, IDEMIP_IP4_HDR_MAX);
 
-    for (uint8_t ihl = 0u; ihl <= 15u; ihl++)
+    for (embed_u8 ihl = 0u; ihl <= 15u; ihl++)
     {
         idemip_ip4_set_ver_ihl(h, ihl);
         if (ihl < IDEMIP_IP4_IHL_MIN)
@@ -250,11 +250,11 @@ void test_ihl_word_count_scales_by_a_shift_of_two(void)
 {
     for (unsigned ihl = 0u; ihl <= 15u; ihl++)
     {
-        TEST_ASSERT_EQUAL_size_t(ihl * 4u, IDEMIP_IP4_HDR_BYTES(ihl));
-        TEST_ASSERT_EQUAL_size_t(ihl << IDEMIP_IP4_IHL_SHIFT, IDEMIP_IP4_HDR_BYTES(ihl));
+        TEST_ASSERT_EQUAL_UINT(ihl * 4u, IDEMIP_IP4_HDR_BYTES(ihl));
+        TEST_ASSERT_EQUAL_UINT(ihl << IDEMIP_IP4_IHL_SHIFT, IDEMIP_IP4_HDR_BYTES(ihl));
     }
-    TEST_ASSERT_EQUAL_size_t(20u, IDEMIP_IP4_HDR_BYTES(IDEMIP_IP4_IHL_MIN));
-    TEST_ASSERT_EQUAL_size_t(60u, IDEMIP_IP4_HDR_BYTES(IDEMIP_IP4_IHL_MAX));
+    TEST_ASSERT_EQUAL_UINT(20u, IDEMIP_IP4_HDR_BYTES(IDEMIP_IP4_IHL_MIN));
+    TEST_ASSERT_EQUAL_UINT(60u, IDEMIP_IP4_HDR_BYTES(IDEMIP_IP4_IHL_MAX));
 }
 
 // --- flags and fragment offset, RFC 791 sec 3.1 ------------------------------
@@ -267,17 +267,17 @@ void test_flag_bit_positions(void)
     TEST_ASSERT_EQUAL_HEX16(0x4000u, IDEMIP_IP4_FLAG_DF);
     TEST_ASSERT_EQUAL_HEX16(0x2000u, IDEMIP_IP4_FLAG_MF);
     TEST_ASSERT_EQUAL_HEX16(0x1FFFu, IDEMIP_IP4_FRAG_OFF_MASK);
-    TEST_ASSERT_EQUAL_HEX16(0xFFFFu, (uint16_t)(IDEMIP_IP4_FLAG_RESERVED | IDEMIP_IP4_FLAG_DF | IDEMIP_IP4_FLAG_MF |
-                                                IDEMIP_IP4_FRAG_OFF_MASK));
-    TEST_ASSERT_EQUAL_HEX16(0u, (uint16_t)(IDEMIP_IP4_FRAG_OFF_MASK &
-                                           (IDEMIP_IP4_FLAG_RESERVED | IDEMIP_IP4_FLAG_DF | IDEMIP_IP4_FLAG_MF)));
+    TEST_ASSERT_EQUAL_HEX16(0xFFFFu, (embed_u16)(IDEMIP_IP4_FLAG_RESERVED | IDEMIP_IP4_FLAG_DF | IDEMIP_IP4_FLAG_MF |
+                                                 IDEMIP_IP4_FRAG_OFF_MASK));
+    TEST_ASSERT_EQUAL_HEX16(0u, (embed_u16)(IDEMIP_IP4_FRAG_OFF_MASK &
+                                            (IDEMIP_IP4_FLAG_RESERVED | IDEMIP_IP4_FLAG_DF | IDEMIP_IP4_FLAG_MF)));
 }
 
 // Each flag predicate reads its own bit: one bit set at a time, and the offset stays zero.
 void test_each_flag_predicate_reads_its_own_bit(void)
 {
-    uint8_t h[20];
-    mmgr_buf_zero(h, sizeof h);
+    embed_u8 h[20];
+    mmgr_buf_zero(h, EMBED_SIZEOF(h));
 
     idemip_ip4_set_flags_frag(h, IDEMIP_IP4_FLAG_RESERVED);
     TEST_ASSERT_TRUE(idemip_ip4_reserved(h));
@@ -309,13 +309,13 @@ void test_each_flag_predicate_reads_its_own_bit(void)
 // = 8192 fragments of 8 octets each for a total of 65,536 octets."
 void test_fragment_offset_is_units_of_eight_octets(void)
 {
-    uint8_t h[20];
-    mmgr_buf_zero(h, sizeof h);
+    embed_u8 h[20];
+    mmgr_buf_zero(h, EMBED_SIZEOF(h));
 
-    TEST_ASSERT_EQUAL_size_t(8u, IDEMIP_IP4_FRAG_UNIT);
-    TEST_ASSERT_EQUAL_size_t(8u, (size_t)1u << IDEMIP_IP4_FRAG_SHIFT);
-    TEST_ASSERT_EQUAL_size_t(8192u, IDEMIP_IP4_FRAG_MAX_UNITS);
-    TEST_ASSERT_EQUAL_size_t(65536u, (size_t)IDEMIP_IP4_FRAG_MAX_UNITS * IDEMIP_IP4_FRAG_UNIT);
+    TEST_ASSERT_EQUAL_UINT(8u, IDEMIP_IP4_FRAG_UNIT);
+    TEST_ASSERT_EQUAL_UINT(8u, (embed_word)1u << IDEMIP_IP4_FRAG_SHIFT);
+    TEST_ASSERT_EQUAL_UINT(8192u, IDEMIP_IP4_FRAG_MAX_UNITS);
+    TEST_ASSERT_EQUAL_UINT(65536u, (embed_word)IDEMIP_IP4_FRAG_MAX_UNITS * IDEMIP_IP4_FRAG_UNIT);
 
     idemip_ip4_set_flags_frag(h, 0u);
     TEST_ASSERT_EQUAL_UINT32(0u, idemip_ip4_frag_offset_bytes(h));
@@ -324,7 +324,7 @@ void test_fragment_offset_is_units_of_eight_octets(void)
     TEST_ASSERT_EQUAL_UINT32(8u, idemip_ip4_frag_offset_bytes(h));
 
     // Every flag set must not leak into the offset.
-    idemip_ip4_set_flags_frag(h, (uint16_t)(IDEMIP_IP4_FLAG_RESERVED | IDEMIP_IP4_FLAG_DF | IDEMIP_IP4_FLAG_MF | 1u));
+    idemip_ip4_set_flags_frag(h, (embed_u16)(IDEMIP_IP4_FLAG_RESERVED | IDEMIP_IP4_FLAG_DF | IDEMIP_IP4_FLAG_MF | 1u));
     TEST_ASSERT_EQUAL_UINT32(8u, idemip_ip4_frag_offset_bytes(h));
 
     idemip_ip4_set_flags_frag(h, IDEMIP_IP4_FRAG_OFF_MASK);
@@ -336,8 +336,8 @@ void test_fragment_offset_is_units_of_eight_octets(void)
 // fragment offset = 0)", so either one nonzero makes a fragment and DF alone does not.
 void test_unfragmented_has_all_zero_fragmentation_information(void)
 {
-    uint8_t h[20];
-    mmgr_buf_zero(h, sizeof h);
+    embed_u8 h[20];
+    mmgr_buf_zero(h, EMBED_SIZEOF(h));
 
     idemip_ip4_set_flags_frag(h, 0u);
     TEST_ASSERT_FALSE(idemip_ip4_is_fragment(h));
@@ -361,13 +361,13 @@ void test_unfragmented_has_all_zero_fragmentation_information(void)
 //   4500 + 0015 + 006f + 0000 + 7b01 + 0000 + 0a00 + 0001 + 0a00 + 0002 = d488, ~d488 = 2b77
 void test_rfc791_figure5_minimal_datagram(void)
 {
-    uint8_t buf[32];
-    arm(buf, sizeof buf, 21u);
+    embed_u8 buf[32];
+    arm(buf, EMBED_SIZEOF(buf), 21u);
     build_figure5(buf);
 
     TEST_ASSERT_EQUAL_UINT8(4u, idemip_ip4_version(buf));
     TEST_ASSERT_EQUAL_UINT8(5u, idemip_ip4_ihl(buf));
-    TEST_ASSERT_EQUAL_size_t(20u, idemip_ip4_hdr_len(buf));
+    TEST_ASSERT_EQUAL_UINT(20u, idemip_ip4_hdr_len(buf));
     TEST_ASSERT_EQUAL_UINT8(0u, idemip_ip4_tos(buf));
     TEST_ASSERT_EQUAL_UINT16(21u, idemip_ip4_total_len(buf));
     TEST_ASSERT_EQUAL_UINT16(111u, idemip_ip4_id(buf));
@@ -388,7 +388,7 @@ void test_rfc791_figure5_minimal_datagram(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, idemip_ip4_verify(buf, 21u));
 
     // The build wrote the twenty header octets and nothing else.
-    check_canary(buf, sizeof buf, 21u);
+    check_canary(buf, EMBED_SIZEOF(buf), 21u);
     TEST_ASSERT_EQUAL_UINT8(0u, buf[20]);
 }
 
@@ -397,8 +397,8 @@ void test_rfc791_figure5_minimal_datagram(void)
 // Figure 6: 452 data octets in a datagram of total length 472.
 void test_rfc791_figure6_moderate_datagram(void)
 {
-    uint8_t buf[32];
-    arm(buf, sizeof buf, 20u);
+    embed_u8 buf[32];
+    arm(buf, EMBED_SIZEOF(buf), 20u);
     build_figure6(buf);
 
     TEST_ASSERT_EQUAL_UINT8(5u, idemip_ip4_ihl(buf));
@@ -410,7 +410,7 @@ void test_rfc791_figure6_moderate_datagram(void)
 
     // "a moderate size internet datagram (452 data octets)"
     TEST_ASSERT_EQUAL_UINT16(452u, idemip_ip4_payload_len(buf));
-    check_canary(buf, sizeof buf, 20u);
+    check_canary(buf, EMBED_SIZEOF(buf), 20u);
 }
 
 // Figure 7: "the first fragment that results from splitting the datagram after 256 data octets."
@@ -420,8 +420,8 @@ void test_rfc791_figure6_moderate_datagram(void)
 //   4500 + 0114 + 006f + 2000 + 7706 + 0000 + 0a00 + 0001 + 0a00 + 0002 = f18c, ~f18c = 0e73
 void test_rfc791_figure7_first_fragment(void)
 {
-    uint8_t buf[32];
-    arm(buf, sizeof buf, 20u);
+    embed_u8 buf[32];
+    arm(buf, EMBED_SIZEOF(buf), 20u);
     build_figure7(buf);
 
     TEST_ASSERT_EQUAL_UINT16(276u, idemip_ip4_total_len(buf));
@@ -440,15 +440,15 @@ void test_rfc791_figure7_first_fragment(void)
     TEST_ASSERT_EQUAL_UINT16(256u, idemip_ip4_payload_len(buf));
 
     TEST_ASSERT_EQUAL_HEX16(0x0E73u, idemip_ip4_cksum(buf));
-    check_canary(buf, sizeof buf, 20u);
+    check_canary(buf, EMBED_SIZEOF(buf), 20u);
 }
 
 // Figure 8: the second fragment. Flg=0, "Fragment Offset = 32", TL 216. The offset counts eight-
 // octet units, so 32 units is byte 256, exactly where the first fragment's data ended.
 void test_rfc791_figure8_second_fragment(void)
 {
-    uint8_t buf[32];
-    arm(buf, sizeof buf, 20u);
+    embed_u8 buf[32];
+    arm(buf, EMBED_SIZEOF(buf), 20u);
     build_figure8(buf);
 
     TEST_ASSERT_EQUAL_UINT16(216u, idemip_ip4_total_len(buf));
@@ -462,25 +462,25 @@ void test_rfc791_figure8_second_fragment(void)
 
     // 196 data octets
     TEST_ASSERT_EQUAL_UINT16(196u, idemip_ip4_payload_len(buf));
-    check_canary(buf, sizeof buf, 20u);
+    check_canary(buf, EMBED_SIZEOF(buf), 20u);
 }
 
 // The two fragments account for Figure 6's data exactly: 256 + 196 = 452, and the second starts
 // where the first ended.
 void test_rfc791_appendix_a_fragments_cover_the_original(void)
 {
-    uint8_t whole[32];
-    uint8_t first[32];
-    uint8_t second[32];
-    mmgr_buf_zero(whole, sizeof whole);
-    mmgr_buf_zero(first, sizeof first);
-    mmgr_buf_zero(second, sizeof second);
+    embed_u8 whole[32];
+    embed_u8 first[32];
+    embed_u8 second[32];
+    mmgr_buf_zero(whole, EMBED_SIZEOF(whole));
+    mmgr_buf_zero(first, EMBED_SIZEOF(first));
+    mmgr_buf_zero(second, EMBED_SIZEOF(second));
     build_figure6(whole);
     build_figure7(first);
     build_figure8(second);
 
     TEST_ASSERT_EQUAL_UINT16(idemip_ip4_payload_len(whole),
-                             (uint16_t)(idemip_ip4_payload_len(first) + idemip_ip4_payload_len(second)));
+                             (embed_u16)(idemip_ip4_payload_len(first) + idemip_ip4_payload_len(second)));
     TEST_ASSERT_EQUAL_UINT32(idemip_ip4_payload_len(first), idemip_ip4_frag_offset_bytes(second));
 
     // One Identification ties the fragments to the datagram (RFC 791 sec 3.2).
@@ -511,10 +511,10 @@ void test_rfc791_example_fragmentation_procedure(void)
 
     // RFC 791 sec 3.2: "If an internet datagram is fragmented, its data portion must be broken on 8
     // octet boundaries", so the first fragment's data is a whole number of units.
-    uint8_t first[32];
-    mmgr_buf_zero(first, sizeof first);
+    embed_u8 first[32];
+    mmgr_buf_zero(first, EMBED_SIZEOF(first));
     build_figure7(first);
-    TEST_ASSERT_EQUAL_UINT16(0u, (uint16_t)(idemip_ip4_payload_len(first) & (IDEMIP_IP4_FRAG_UNIT - 1u)));
+    TEST_ASSERT_EQUAL_UINT16(0u, (embed_u16)(idemip_ip4_payload_len(first) & (IDEMIP_IP4_FRAG_UNIT - 1u)));
 }
 
 // --- Appendix A, Figure 9: a datagram with options ---------------------------
@@ -525,9 +525,9 @@ void test_rfc791_example_fragmentation_procedure(void)
 // and Internet Timestamp (class 2 number 4) from RFC 791 sec 3.1's option table.
 void test_rfc791_figure9_options_datagram(void)
 {
-    static const uint8_t opts[12] = {0x07u, 3u, 0x00u, 0x07u, 4u, 0x00u, 0x00u, 1u, 0x44u, 3u, 0x00u, 0u};
-    uint8_t buf[584];
-    arm(buf, sizeof buf, 576u);
+    static const embed_u8 opts[12] = {0x07u, 3u, 0x00u, 0x07u, 4u, 0x00u, 0x00u, 1u, 0x44u, 3u, 0x00u, 0u};
+    embed_u8 buf[584];
+    arm(buf, EMBED_SIZEOF(buf), 576u);
 
     IdemIpIp4Fields f;
     f = (IdemIpIp4Fields){0};
@@ -540,14 +540,14 @@ void test_rfc791_figure9_options_datagram(void)
     idemip_ip4_build(buf, &f);
 
     // The options raise IHL from 5 to 8 words, and the checksum is taken again over all of it.
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf + IDEMIP_IP4_OFF_OPTIONS, .at = opts, .size = sizeof opts);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = buf + IDEMIP_IP4_OFF_OPTIONS, .at = opts, .size = EMBED_SIZEOF(opts));
     idemip_ip4_set_ver_ihl(buf, 8u);
     idemip_ip4_recksum(buf);
 
     TEST_ASSERT_EQUAL_UINT8(4u, idemip_ip4_version(buf));
     TEST_ASSERT_EQUAL_UINT8(8u, idemip_ip4_ihl(buf));
-    TEST_ASSERT_EQUAL_size_t(32u, idemip_ip4_hdr_len(buf));
-    TEST_ASSERT_EQUAL_size_t(12u, idemip_ip4_options_len(buf));
+    TEST_ASSERT_EQUAL_UINT(32u, idemip_ip4_hdr_len(buf));
+    TEST_ASSERT_EQUAL_UINT(12u, idemip_ip4_options_len(buf));
     TEST_ASSERT_EQUAL_PTR(buf + 20, idemip_ip4_options(buf));
     TEST_ASSERT_EQUAL_UINT8_ARRAY(opts, idemip_ip4_options(buf), 12);
 
@@ -559,32 +559,32 @@ void test_rfc791_figure9_options_datagram(void)
     TEST_ASSERT_FALSE(idemip_cksum_valid(buf, 20u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, idemip_ip4_verify(buf, 576u));
 
-    check_canary(buf, sizeof buf, 576u);
+    check_canary(buf, EMBED_SIZEOF(buf), 576u);
 }
 
 // An option-free header has no option area at all.
 void test_five_word_header_has_no_options(void)
 {
-    uint8_t buf[32];
-    arm(buf, sizeof buf, 21u);
+    embed_u8 buf[32];
+    arm(buf, EMBED_SIZEOF(buf), 21u);
     build_figure5(buf);
-    TEST_ASSERT_EQUAL_size_t(0u, idemip_ip4_options_len(buf));
+    TEST_ASSERT_EQUAL_UINT(0u, idemip_ip4_options_len(buf));
     TEST_ASSERT_EQUAL_PTR(buf + IDEMIP_IPV4_HDR_LEN, idemip_ip4_options(buf));
 }
 
 // --- the Router Alert, RFC 2113 ----------------------------------------------
 
 // A Figure 5 header with an option area of words words, which holds the n octets at opts.
-static embed_bool router_alert_in(const uint8_t *opts, size_t n, uint8_t words)
+static embed_bool router_alert_in(const embed_u8 *opts, embed_word n, embed_u8 words)
 {
-    uint8_t buf[64];
+    embed_u8 buf[64];
     build_figure5(buf);
     if (n != 0u)
     {
         EMBED_CALL(proxim.read, ProximusCfg, .dst = buf + IDEMIP_IP4_OFF_OPTIONS, .at = opts, .size = n);
     }
     // Explicit cast narrows the IHL sum to its four-bit field; every case keeps it at 7 or under.
-    idemip_ip4_set_ver_ihl(buf, (uint8_t)(IDEMIP_IP4_IHL_MIN + words));
+    idemip_ip4_set_ver_ihl(buf, (embed_u8)(IDEMIP_IP4_IHL_MIN + words));
     return ip4_read.router_alert(buf);
 }
 
@@ -594,32 +594,32 @@ static embed_bool router_alert_in(const uint8_t *opts, size_t n, uint8_t words)
 // the two octets of its own type and length, ends the walk with no answer.
 void test_the_router_alert_is_found_wherever_the_option_list_holds_it(void)
 {
-    static const uint8_t alone[4] = {0x94u, 4u, 0u, 0u};
-    static const uint8_t after_nops[8] = {1u, 1u, 1u, 1u, 0x94u, 4u, 0u, 0u};
-    static const uint8_t after_other[8] = {0x07u, 3u, 0u, 1u, 0x94u, 4u, 0u, 0u};
-    static const uint8_t after_wrong[8] = {0x94u, 3u, 0u, 1u, 0x94u, 4u, 0u, 0u};
-    TEST_ASSERT_TRUE(router_alert_in(alone, sizeof alone, 1u));
-    TEST_ASSERT_TRUE(router_alert_in(after_nops, sizeof after_nops, 2u));
-    TEST_ASSERT_TRUE(router_alert_in(after_other, sizeof after_other, 2u));
-    TEST_ASSERT_TRUE_MESSAGE(router_alert_in(after_wrong, sizeof after_wrong, 2u),
+    static const embed_u8 alone[4] = {0x94u, 4u, 0u, 0u};
+    static const embed_u8 after_nops[8] = {1u, 1u, 1u, 1u, 0x94u, 4u, 0u, 0u};
+    static const embed_u8 after_other[8] = {0x07u, 3u, 0u, 1u, 0x94u, 4u, 0u, 0u};
+    static const embed_u8 after_wrong[8] = {0x94u, 3u, 0u, 1u, 0x94u, 4u, 0u, 0u};
+    TEST_ASSERT_TRUE(router_alert_in(alone, EMBED_SIZEOF(alone), 1u));
+    TEST_ASSERT_TRUE(router_alert_in(after_nops, EMBED_SIZEOF(after_nops), 2u));
+    TEST_ASSERT_TRUE(router_alert_in(after_other, EMBED_SIZEOF(after_other), 2u));
+    TEST_ASSERT_TRUE_MESSAGE(router_alert_in(after_wrong, EMBED_SIZEOF(after_wrong), 2u),
                              "a type 148 option of the wrong length hid the real one behind it");
 }
 
 void test_no_router_alert_is_read_out_of_a_list_that_does_not_hold_one(void)
 {
-    static const uint8_t past_eol[4] = {0u, 0x94u, 4u, 0u};
-    static const uint8_t no_length[4] = {1u, 1u, 1u, 0x94u};
-    static const uint8_t short_length[4] = {0x94u, 1u, 0u, 0u};
-    static const uint8_t long_length[4] = {0x07u, 8u, 0u, 0u};
-    static const uint8_t wrong_length[4] = {0x94u, 3u, 0u, 1u};
-    static const uint8_t other[4] = {0x07u, 4u, 0u, 0u};
-    TEST_ASSERT_FALSE_MESSAGE(router_alert_in(NULL, 0u, 0u), "a header with no options");
-    TEST_ASSERT_FALSE_MESSAGE(router_alert_in(past_eol, sizeof past_eol, 1u), "an option past End of List");
-    TEST_ASSERT_FALSE_MESSAGE(router_alert_in(no_length, sizeof no_length, 1u), "a type with no length octet");
-    TEST_ASSERT_FALSE_MESSAGE(router_alert_in(short_length, sizeof short_length, 1u), "a length under two");
-    TEST_ASSERT_FALSE_MESSAGE(router_alert_in(long_length, sizeof long_length, 1u), "a length past the area");
-    TEST_ASSERT_FALSE_MESSAGE(router_alert_in(wrong_length, sizeof wrong_length, 1u), "type 148 at length 3");
-    TEST_ASSERT_FALSE_MESSAGE(router_alert_in(other, sizeof other, 1u), "another option alone");
+    static const embed_u8 past_eol[4] = {0u, 0x94u, 4u, 0u};
+    static const embed_u8 no_length[4] = {1u, 1u, 1u, 0x94u};
+    static const embed_u8 short_length[4] = {0x94u, 1u, 0u, 0u};
+    static const embed_u8 long_length[4] = {0x07u, 8u, 0u, 0u};
+    static const embed_u8 wrong_length[4] = {0x94u, 3u, 0u, 1u};
+    static const embed_u8 other[4] = {0x07u, 4u, 0u, 0u};
+    TEST_ASSERT_FALSE_MESSAGE(router_alert_in(EMBED_NULL, 0u, 0u), "a header with no options");
+    TEST_ASSERT_FALSE_MESSAGE(router_alert_in(past_eol, EMBED_SIZEOF(past_eol), 1u), "an option past End of List");
+    TEST_ASSERT_FALSE_MESSAGE(router_alert_in(no_length, EMBED_SIZEOF(no_length), 1u), "a type with no length octet");
+    TEST_ASSERT_FALSE_MESSAGE(router_alert_in(short_length, EMBED_SIZEOF(short_length), 1u), "a length under two");
+    TEST_ASSERT_FALSE_MESSAGE(router_alert_in(long_length, EMBED_SIZEOF(long_length), 1u), "a length past the area");
+    TEST_ASSERT_FALSE_MESSAGE(router_alert_in(wrong_length, EMBED_SIZEOF(wrong_length), 1u), "type 148 at length 3");
+    TEST_ASSERT_FALSE_MESSAGE(router_alert_in(other, EMBED_SIZEOF(other), 1u), "another option alone");
 }
 
 // --- the header checksum, RFC 791 sec 3.1 ------------------------------------
@@ -629,12 +629,12 @@ void test_no_router_alert_is_read_out_of_a_list_that_does_not_hold_one(void)
 // zero." Zeroing the field and summing must reproduce what recksum stored.
 void test_recksum_computes_with_the_field_zero(void)
 {
-    uint8_t buf[32];
-    uint8_t zeroed[32];
-    arm(buf, sizeof buf, 21u);
+    embed_u8 buf[32];
+    embed_u8 zeroed[32];
+    arm(buf, EMBED_SIZEOF(buf), 21u);
     build_figure5(buf);
 
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = zeroed, .at = buf, .size = sizeof zeroed);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = zeroed, .at = buf, .size = EMBED_SIZEOF(zeroed));
     idemip_ip4_set_cksum(zeroed, 0u);
     TEST_ASSERT_EQUAL_HEX16(idemip_cksum(zeroed, 20u), idemip_ip4_cksum(buf));
 }
@@ -643,8 +643,8 @@ void test_recksum_computes_with_the_field_zero(void)
 // zero. RFC 1122 sec 3.2.1.2 is what makes a receiver run it on every datagram.
 void test_a_built_header_checks_out_over_itself(void)
 {
-    uint8_t buf[32];
-    arm(buf, sizeof buf, 21u);
+    embed_u8 buf[32];
+    arm(buf, EMBED_SIZEOF(buf), 21u);
     build_figure5(buf);
     TEST_ASSERT_TRUE(idemip_cksum_valid(buf, 20u));
     TEST_ASSERT_TRUE(idemip_ip4_cksum_ok(buf));
@@ -658,18 +658,18 @@ void test_a_built_header_checks_out_over_itself(void)
 // RFC 1812 sec 5.2.2: "A router MUST NOT have a configuration option that allows disabling any of these tests."
 void test_verify_rejects_every_single_bit_flip(void)
 {
-    uint8_t good[32];
-    arm(good, sizeof good, 21u);
+    embed_u8 good[32];
+    arm(good, EMBED_SIZEOF(good), 21u);
     build_figure5(good);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, idemip_ip4_verify(good, 21u));
 
-    for (size_t i = 0u; i < 20u; i++)
+    for (embed_word i = 0u; i < 20u; i++)
     {
         for (unsigned b = 0u; b < 8u; b++)
         {
-            uint8_t bad[32];
-            EMBED_CALL(proxim.read, ProximusCfg, .dst = bad, .at = good, .size = sizeof bad);
-            bad[i] ^= (uint8_t)(1u << b);
+            embed_u8 bad[32];
+            EMBED_CALL(proxim.read, ProximusCfg, .dst = bad, .at = good, .size = EMBED_SIZEOF(bad));
+            bad[i] ^= (embed_u8)(1u << b);
             TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, idemip_ip4_verify(bad, 21u),
                                           "a one-bit change in the header was accepted");
         }
@@ -680,8 +680,8 @@ void test_verify_rejects_every_single_bit_flip(void)
 // fields which may be affected by fragmentation".
 void test_recksum_after_a_field_edit(void)
 {
-    uint8_t buf[32];
-    arm(buf, sizeof buf, 21u);
+    embed_u8 buf[32];
+    arm(buf, EMBED_SIZEOF(buf), 21u);
     build_figure5(buf);
 
     idemip_ip4_set_ttl(buf, 122u);
@@ -696,12 +696,12 @@ void test_recksum_after_a_field_edit(void)
 // RFC 1122 sec 3.2.1.1: "A datagram whose version number is not 4 MUST be silently discarded."
 void test_verify_rejects_a_version_other_than_four(void)
 {
-    uint8_t buf[32];
+    embed_u8 buf[32];
     for (unsigned v = 0u; v < 16u; v++)
     {
-        arm(buf, sizeof buf, 21u);
+        arm(buf, EMBED_SIZEOF(buf), 21u);
         build_figure5(buf);
-        buf[IDEMIP_IP4_OFF_VER_IHL] = (uint8_t)((v << IDEMIP_IP4_VER_SHIFT) | 5u);
+        buf[IDEMIP_IP4_OFF_VER_IHL] = (embed_u8)((v << IDEMIP_IP4_VER_SHIFT) | 5u);
         idemip_ip4_recksum(buf); // a good checksum, so version is the only fault
         if (v == 4u)
         {
@@ -721,10 +721,10 @@ void test_verify_rejects_a_version_other_than_four(void)
 // with a checksum that holds over the twenty octets present.
 void test_verify_rejects_an_ihl_below_five(void)
 {
-    uint8_t buf[32];
-    for (uint8_t ihl = 0u; ihl < IDEMIP_IP4_IHL_MIN; ihl++)
+    embed_u8 buf[32];
+    for (embed_u8 ihl = 0u; ihl < IDEMIP_IP4_IHL_MIN; ihl++)
     {
-        arm(buf, sizeof buf, 21u);
+        arm(buf, EMBED_SIZEOF(buf), 21u);
         build_figure5(buf);
         idemip_ip4_set_ver_ihl(buf, ihl);
         idemip_ip4_set_cksum(buf, 0u);
@@ -736,10 +736,10 @@ void test_verify_rejects_an_ihl_below_five(void)
 // Fewer than twenty readable octets is not a header at all.
 void test_verify_rejects_a_buffer_shorter_than_the_fixed_header(void)
 {
-    uint8_t buf[32];
-    arm(buf, sizeof buf, 21u);
+    embed_u8 buf[32];
+    arm(buf, EMBED_SIZEOF(buf), 21u);
     build_figure5(buf);
-    for (size_t avail = 0u; avail < IDEMIP_IPV4_HDR_LEN; avail++)
+    for (embed_word avail = 0u; avail < IDEMIP_IPV4_HDR_LEN; avail++)
     {
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, idemip_ip4_verify(buf, avail), "a short buffer was accepted");
     }
@@ -748,8 +748,8 @@ void test_verify_rejects_a_buffer_shorter_than_the_fixed_header(void)
 // An IHL that claims more octets than the caller holds is refused.
 void test_verify_rejects_a_header_longer_than_the_buffer(void)
 {
-    uint8_t buf[64];
-    arm(buf, sizeof buf, 40u);
+    embed_u8 buf[64];
+    arm(buf, EMBED_SIZEOF(buf), 40u);
     build_figure5(buf);
     idemip_ip4_set_ver_ihl(buf, 8u); // 32 octets of header
     idemip_ip4_set_total_len(buf, 40u);
@@ -764,10 +764,10 @@ void test_verify_rejects_a_header_longer_than_the_buffer(void)
 // header is not interpretable.
 void test_verify_rejects_total_length_below_the_header(void)
 {
-    uint8_t buf[32];
-    for (uint16_t tl = 0u; tl < IDEMIP_IPV4_HDR_LEN; tl++)
+    embed_u8 buf[32];
+    for (embed_u16 tl = 0u; tl < IDEMIP_IPV4_HDR_LEN; tl++)
     {
-        arm(buf, sizeof buf, 21u);
+        arm(buf, EMBED_SIZEOF(buf), 21u);
         build_figure5(buf);
         idemip_ip4_set_total_len(buf, tl);
         idemip_ip4_recksum(buf);
@@ -780,8 +780,8 @@ void test_verify_rejects_total_length_below_the_header(void)
 // A Total Length past what the caller holds cannot be read.
 void test_verify_rejects_total_length_past_the_buffer(void)
 {
-    uint8_t buf[32];
-    arm(buf, sizeof buf, 21u);
+    embed_u8 buf[32];
+    arm(buf, EMBED_SIZEOF(buf), 21u);
     build_figure5(buf);
     idemip_ip4_set_total_len(buf, 22u);
     idemip_ip4_recksum(buf);
@@ -793,8 +793,8 @@ void test_verify_rejects_total_length_past_the_buffer(void)
 // the IP header", so more readable octets than Total Length is a good datagram.
 void test_verify_accepts_a_buffer_longer_than_total_length(void)
 {
-    uint8_t buf[64];
-    arm(buf, sizeof buf, 21u);
+    embed_u8 buf[64];
+    arm(buf, EMBED_SIZEOF(buf), 21u);
     build_figure5(buf);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, idemip_ip4_verify(buf, 21u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, idemip_ip4_verify(buf, 46u));
@@ -810,8 +810,8 @@ void test_verify_accepts_a_buffer_longer_than_total_length(void)
 // meaning is still clear)"
 void test_reserved_flag_is_readable_and_does_not_fail_verify(void)
 {
-    uint8_t buf[32];
-    arm(buf, sizeof buf, 21u);
+    embed_u8 buf[32];
+    arm(buf, EMBED_SIZEOF(buf), 21u);
     build_figure5(buf);
     idemip_ip4_set_flags_frag(buf, IDEMIP_IP4_FLAG_RESERVED);
     idemip_ip4_recksum(buf);
@@ -825,10 +825,10 @@ void test_reserved_flag_is_readable_and_does_not_fail_verify(void)
 // The same fields give the same octets, in any buffer and however often.
 void test_build_is_a_function_of_its_fields_alone(void)
 {
-    uint8_t a[32];
-    uint8_t b[32];
-    arm(a, sizeof a, 21u);
-    arm(b, sizeof b, 21u);
+    embed_u8 a[32];
+    embed_u8 b[32];
+    arm(a, EMBED_SIZEOF(a), 21u);
+    arm(b, EMBED_SIZEOF(b), 21u);
 
     build_figure5(a);
     build_figure5(b);
@@ -836,22 +836,22 @@ void test_build_is_a_function_of_its_fields_alone(void)
 
     build_figure5(a);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(b, a, 20);
-    check_canary(a, sizeof a, 21u);
-    check_canary(b, sizeof b, 21u);
+    check_canary(a, EMBED_SIZEOF(a), 21u);
+    check_canary(b, EMBED_SIZEOF(b), 21u);
 }
 
 // Every field the build takes lands where Figure 4 puts it, read back through the accessors.
 void test_build_round_trips_every_field(void)
 {
-    uint8_t buf[32];
-    arm(buf, sizeof buf, 20u);
+    embed_u8 buf[32];
+    arm(buf, EMBED_SIZEOF(buf), 20u);
 
     IdemIpIp4Fields f;
     f = (IdemIpIp4Fields){0};
     f.tos = 0xB8u;
     f.total_len = 1500u;
     f.id = 0xBEEFu;
-    f.flags_frag = (uint16_t)(IDEMIP_IP4_FLAG_DF | IDEMIP_IP4_FLAG_MF | 0x0123u);
+    f.flags_frag = (embed_u16)(IDEMIP_IP4_FLAG_DF | IDEMIP_IP4_FLAG_MF | 0x0123u);
     f.ttl = IDEMIP_IP_DEFAULT_TTL;
     f.proto = IDEMIP_IP4_PROTO_UDP;
     f.src = 0xC0A80001u;
@@ -874,7 +874,7 @@ void test_build_round_trips_every_field(void)
     TEST_ASSERT_EQUAL_HEX32(0xC0A800C7u, idemip_ip4_dst(buf));
     TEST_ASSERT_TRUE(idemip_ip4_cksum_ok(buf));
 
-    check_canary(buf, sizeof buf, 20u);
+    check_canary(buf, EMBED_SIZEOF(buf), 20u);
 }
 
 // --- the constants sec 3.1 and sec 3.2 fix -----------------------------------
@@ -916,8 +916,8 @@ void test_mask_ones_counts_every_prefix_length(void)
 {
     for (unsigned len = 0; len <= 32u; len++)
     {
-        const uint32_t mask = (len == 0u) ? 0u : (uint32_t)(0xFFFFFFFFu << (32u - len));
-        TEST_ASSERT_EQUAL_UINT8_MESSAGE((uint8_t)len, idemip_ip4_addr_mask_ones(mask),
+        const embed_u32 mask = (len == 0u) ? 0u : (embed_u32)(0xFFFFFFFFu << (32u - len));
+        TEST_ASSERT_EQUAL_UINT8_MESSAGE((embed_u8)len, idemip_ip4_addr_mask_ones(mask),
                                         "a contiguous mask must count as its own prefix length");
     }
 }
@@ -939,7 +939,7 @@ void test_every_leading_run_of_ones_is_contiguous(void)
 {
     for (unsigned len = 0; len <= 32u; len++)
     {
-        const uint32_t mask = (len == 0u) ? 0u : (uint32_t)(0xFFFFFFFFu << (32u - len));
+        const embed_u32 mask = (len == 0u) ? 0u : (embed_u32)(0xFFFFFFFFu << (32u - len));
         TEST_ASSERT_TRUE_MESSAGE(idemip_ip4_addr_mask_contiguous(mask),
                                  "a mask that is a leading run of ones must read as contiguous");
     }
@@ -960,9 +960,9 @@ void test_a_contiguous_mask_is_rebuilt_from_its_own_count(void)
 {
     for (unsigned len = 0; len <= 32u; len++)
     {
-        const uint32_t mask = (len == 0u) ? 0u : (uint32_t)(0xFFFFFFFFu << (32u - len));
-        const uint8_t ones = idemip_ip4_addr_mask_ones(mask);
-        const uint32_t rebuilt = (ones == 0u) ? 0u : (uint32_t)(0xFFFFFFFFu << (32u - ones));
+        const embed_u32 mask = (len == 0u) ? 0u : (embed_u32)(0xFFFFFFFFu << (32u - len));
+        const embed_u8 ones = idemip_ip4_addr_mask_ones(mask);
+        const embed_u32 rebuilt = (ones == 0u) ? 0u : (embed_u32)(0xFFFFFFFFu << (32u - ones));
         TEST_ASSERT_EQUAL_UINT32_MESSAGE(mask, rebuilt, "route.length must name the mask it came from");
     }
 }
@@ -972,17 +972,17 @@ void test_a_contiguous_mask_is_rebuilt_from_its_own_count(void)
 // bits is the longest header the field can name.
 void test_a_header_length_below_the_minimum_is_not_a_header(void)
 {
-    uint8_t h[IDEMIP_IPV4_HDR_LEN];
-    mmgr_buf_zero(h, sizeof h);
+    embed_u8 h[IDEMIP_IPV4_HDR_LEN];
+    mmgr_buf_zero(h, EMBED_SIZEOF(h));
 
-    for (uint8_t ihl = 0u; ihl < (uint8_t)IDEMIP_IP4_IHL_MIN; ihl++)
+    for (embed_u8 ihl = 0u; ihl < (embed_u8)IDEMIP_IP4_IHL_MIN; ihl++)
     {
         idemip_ip4_set_ver_ihl(h, ihl);
         TEST_ASSERT_FALSE_MESSAGE(idemip_ip4_ihl_ok(h), "a header length below the minimum was taken as one");
     }
 
-    idemip_ip4_set_ver_ihl(h, (uint8_t)IDEMIP_IP4_IHL_MIN);
+    idemip_ip4_set_ver_ihl(h, (embed_u8)IDEMIP_IP4_IHL_MIN);
     TEST_ASSERT_TRUE(idemip_ip4_ihl_ok(h));
-    idemip_ip4_set_ver_ihl(h, (uint8_t)IDEMIP_IP4_IHL_MAX);
+    idemip_ip4_set_ver_ihl(h, (embed_u8)IDEMIP_IP4_IHL_MAX);
     TEST_ASSERT_TRUE_MESSAGE(idemip_ip4_ihl_ok(h), "the longest header the field can name was refused");
 }

@@ -25,20 +25,20 @@ EMBED_STATIC_ASSERT(ECDSA_LEN == IDEMIP_SHA256_LEN, "the digest must have the bi
 typedef struct
 {
     P256Work curve;
-    uint32_t hash[IDEMIP_SHA256_STREAM_BYTES / 4u];
-    uint8_t key[ECDSA_LEN];        ///< Key of FIPS 186-5 sec A.3.3
-    uint8_t value[ECDSA_LEN];      ///< V of FIPS 186-5 sec A.3.3
-    uint8_t seed[2u * ECDSA_LEN];  ///< seed_material: the private key and the digest
-    uint32_t digest[ECDSA_WORDS];  ///< e
-    uint32_t inverse[ECDSA_WORDS]; ///< the form of 1 / k, or of 1 / s
-    uint32_t sig_r[ECDSA_WORDS];   ///< r
-    uint32_t sig_s[ECDSA_WORDS];   ///< s
+    embed_u32 hash[IDEMIP_SHA256_STREAM_BYTES / 4u];
+    embed_u8 key[ECDSA_LEN];        ///< Key of FIPS 186-5 sec A.3.3
+    embed_u8 value[ECDSA_LEN];      ///< V of FIPS 186-5 sec A.3.3
+    embed_u8 seed[2u * ECDSA_LEN];  ///< seed_material: the private key and the digest
+    embed_u32 digest[ECDSA_WORDS];  ///< e
+    embed_u32 inverse[ECDSA_WORDS]; ///< the form of 1 / k, or of 1 / s
+    embed_u32 sig_r[ECDSA_WORDS];   ///< r
+    embed_u32 sig_s[ECDSA_WORDS];   ///< s
 } EcdsaWork;
-EMBED_STATIC_ASSERT(sizeof(EcdsaWork) == IDEMIP_ECDSA_P256_WORK_BYTES,
+EMBED_STATIC_ASSERT(EMBED_SIZEOF(EcdsaWork) == IDEMIP_ECDSA_P256_WORK_BYTES,
                     "IDEMIP_ECDSA_P256_WORK_BYTES must span the curve, the hash, the generator and the numbers");
 
 #define ECDSA_WORK(w) ((EcdsaWork *)(void *)(w))
-#define ECDSA_HASH(set) ((uint8_t *)(void *)(set)->hash)
+#define ECDSA_HASH(set) ((embed_u8 *)(void *)(set)->hash)
 
 // The number e of the message, less than the order.
 //
@@ -59,7 +59,7 @@ EMBED_STATIC_ASSERT(sizeof(EcdsaWork) == IDEMIP_ECDSA_P256_WORK_BYTES,
 // should be the same". SHA-256 and the curve have the same strength.
 //
 // FIPS 186-5 sec 6.4: "ordinarily should not be used".
-static void ecdsa_digest(EcdsaWork *set, const uint8_t *msg, size_t len)
+static void ecdsa_digest(EcdsaWork *set, const embed_u8 *msg, embed_word len)
 {
     sha256.begin(ECDSA_HASH(set));
     sha256.take(ECDSA_HASH(set), msg, len);
@@ -75,18 +75,18 @@ static void ecdsa_next(EcdsaWork *set)
     sha256.hmac_begin(ECDSA_HASH(set), set->key, ECDSA_LEN);
     sha256.take(ECDSA_HASH(set), set->value, ECDSA_LEN);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = set->value, .at = sha256.hmac_finish(ECDSA_HASH(set)),
-               .size = (size_t)ECDSA_LEN);
+               .size = (embed_word)ECDSA_LEN);
 }
 
 // Key = HMAC(Key, V || mark || the first seed_len octets of the seed), and then the next V.
-static void ecdsa_update(EcdsaWork *set, uint8_t mark, size_t seed_len)
+static void ecdsa_update(EcdsaWork *set, embed_u8 mark, embed_word seed_len)
 {
     sha256.hmac_begin(ECDSA_HASH(set), set->key, ECDSA_LEN);
     sha256.take(ECDSA_HASH(set), set->value, ECDSA_LEN);
     sha256.take(ECDSA_HASH(set), &mark, 1u);
     sha256.take(ECDSA_HASH(set), set->seed, seed_len);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = set->key, .at = sha256.hmac_finish(ECDSA_HASH(set)),
-               .size = (size_t)ECDSA_LEN);
+               .size = (embed_word)ECDSA_LEN);
     ecdsa_next(set);
 }
 
@@ -111,14 +111,14 @@ static void ecdsa_update(EcdsaWork *set, uint8_t mark, size_t seed_len)
 // FIPS 186-5 sec A.3.3: "HMAC_DRBG shall be used with the same hash function as the one used to process the message M".
 //
 // FIPS 186-5 sec A.3.3 steps 1 to 3 have the inputs.
-static void ecdsa_number(EcdsaWork *set, const uint8_t *secret)
+static void ecdsa_number(EcdsaWork *set, const embed_u8 *secret)
 {
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = set->seed, .at = secret, .size = (size_t)ECDSA_LEN);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = set->seed, .at = secret, .size = (embed_word)ECDSA_LEN);
     idemip_modn_write(set->seed + ECDSA_LEN, ECDSA_LEN, set->digest);
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = set->key, .val = 0x00, .bytes = (size_t)ECDSA_LEN);
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = set->value, .val = 0x01, .bytes = (size_t)ECDSA_LEN);
-    ecdsa_update(set, 0x00u, sizeof set->seed);
-    ecdsa_update(set, 0x01u, sizeof set->seed);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = set->key, .val = 0x00, .bytes = (embed_word)ECDSA_LEN);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = set->value, .val = 0x01, .bytes = (embed_word)ECDSA_LEN);
+    ecdsa_update(set, 0x00u, EMBED_SIZEOF(set->seed));
+    ecdsa_update(set, 0x01u, EMBED_SIZEOF(set->seed));
     ecdsa_next(set);
     while (idemip_p256_scalar(set->curve.scalar, set->value) == 0u)
     {
@@ -131,9 +131,9 @@ static void ecdsa_number(EcdsaWork *set, const uint8_t *secret)
 
 // The affine x of the point in the curve, modulo the order. The prime is less than two times the order. The return is 1
 // for a point of the curve, and 0 for the identity or after a fault.
-static uint32_t ecdsa_point_x(EcdsaWork *set, uint32_t *out)
+static embed_u32 ecdsa_point_x(EcdsaWork *set, embed_u32 *out)
 {
-    const uint32_t good = idemip_p256_affine(&set->curve, out, set->curve.chosen.y);
+    const embed_u32 good = idemip_p256_affine(&set->curve, out, set->curve.chosen.y);
     idemip_modn_once(out, 0u, &idemip_p256_order);
     return good;
 }
@@ -142,17 +142,17 @@ static uint32_t ecdsa_point_x(EcdsaWork *set, uint32_t *out)
 // place of it.
 //
 // FIPS 186-5 sec 6.4.1 steps 3b to 9b.
-static embed_bool ecdsa_make(EcdsaWork *set, const uint8_t *secret, uint8_t *out)
+static embed_bool ecdsa_make(EcdsaWork *set, const embed_u8 *secret, embed_u8 *out)
 {
     const ModnModulus *const order = &idemip_p256_order;
-    uint32_t *const wide = set->curve.wide;
+    embed_u32 *const wide = set->curve.wide;
     ecdsa_number(set, secret);
     idemip_modn_begin();
     idemip_modn_enter(set->sig_s, set->curve.scalar, order, wide);
     idemip_p256_inverse(set->inverse, set->sig_s, order, wide);
     idemip_p256_base(&set->curve);
     idemip_p256_mul(&set->curve, set->curve.scalar);
-    uint32_t good = ecdsa_point_x(set, set->sig_r);
+    embed_u32 good = ecdsa_point_x(set, set->sig_r);
     // The product of a form and a number is a number.
     idemip_modn_read(set->sig_s, ECDSA_WORDS, secret, ECDSA_LEN);
     idemip_modn_enter(set->sig_s, set->sig_s, order, wide);
@@ -162,7 +162,7 @@ static embed_bool ecdsa_make(EcdsaWork *set, const uint8_t *secret, uint8_t *out
     idemip_modn_end();
     good &= (idemip_modn_zero(set->sig_r, ECDSA_WORDS) | idemip_modn_zero(set->sig_s, ECDSA_WORDS)) ^ 1u;
     // The caller has a signature or a failure, so the verdict is public.
-    idemip_reveal(&good, sizeof good);
+    idemip_reveal(&good, EMBED_SIZEOF(good));
     // The words behind the first one of the number 1 are zeros.
     idemip_modn_take(set->sig_r, idemip_modn_one + 1, good ^ 1u, ECDSA_WORDS);
     idemip_modn_take(set->sig_s, idemip_modn_one + 1, good ^ 1u, ECDSA_WORDS);
@@ -188,7 +188,8 @@ static embed_bool ecdsa_make(EcdsaWork *set, const uint8_t *secret, uint8_t *out
 // occur, the signature generation algorithm aborts and outputs failure."
 //
 // FIPS 186-5 sec 6.4.1 steps 1 to 3 have the inputs.
-embed_bool idemip_ecdsa_p256_sign(uint8_t *work, const uint8_t *secret, const uint8_t *msg, size_t len, uint8_t *out)
+embed_bool idemip_ecdsa_p256_sign(embed_u8 *work, const embed_u8 *secret, const embed_u8 *msg, embed_word len,
+                                  embed_u8 *out)
 {
     EcdsaWork *const set = ECDSA_WORK(work);
     embed_bool good = EMBED_FALSE;
@@ -200,13 +201,13 @@ embed_bool idemip_ecdsa_p256_sign(uint8_t *work, const uint8_t *secret, const ui
     return good;
 }
 
-embed_bool idemip_ecdsa_p256_generate(uint8_t *work, RandomOctets random, uint8_t *secret, uint8_t *out)
+embed_bool idemip_ecdsa_p256_generate(embed_u8 *work, RandomOctets random, embed_u8 *secret, embed_u8 *out)
 {
     const embed_bool good = idemip_p256_generate(&ECDSA_WORK(work)->curve, random, secret, out);
     return good;
 }
 
-embed_bool idemip_ecdsa_p256_public_key(uint8_t *work, const uint8_t *secret, uint8_t *out)
+embed_bool idemip_ecdsa_p256_public_key(embed_u8 *work, const embed_u8 *secret, embed_u8 *out)
 {
     const embed_bool good = idemip_p256_public(&ECDSA_WORK(work)->curve, secret, out);
     return good;
@@ -218,15 +219,15 @@ embed_bool idemip_ecdsa_p256_public_key(uint8_t *work, const uint8_t *secret, ui
 static embed_bool ecdsa_check(EcdsaWork *set)
 {
     const ModnModulus *const order = &idemip_p256_order;
-    uint32_t *const wide = set->curve.wide;
-    uint32_t *const left = set->sig_s;
-    uint32_t *const right = set->curve.scalar;
+    embed_u32 *const wide = set->curve.wide;
+    embed_u32 *const left = set->sig_s;
+    embed_u32 *const right = set->curve.scalar;
     idemip_modn_enter(set->curve.scalar, set->sig_s, order, wide);
     idemip_p256_inverse(set->inverse, set->curve.scalar, order, wide);
     idemip_modn_mul(left, set->digest, set->inverse, order, wide);
     idemip_modn_mul(right, set->sig_r, set->inverse, order, wide);
     idemip_p256_mul_two(&set->curve, left, right);
-    const uint32_t good = ecdsa_point_x(set, set->inverse);
+    const embed_u32 good = ecdsa_point_x(set, set->inverse);
     idemip_modn_sub(set->inverse, set->inverse, set->sig_r, order);
     return (embed_bool)((good & idemip_modn_zero(set->inverse, ECDSA_WORDS)) != 0u);
 }
@@ -241,8 +242,8 @@ static embed_bool ecdsa_check(EcdsaWork *set)
 // FIPS 186-5 sec 6.4: "A digital signature shall be verified as specified in Section 6.4.2".
 //
 // FIPS 186-5 sec 6.4.2 steps 1 to 3 have the inputs.
-embed_bool idemip_ecdsa_p256_verify(uint8_t *work, const uint8_t *key, const uint8_t *msg, size_t len,
-                                    const uint8_t *sig)
+embed_bool idemip_ecdsa_p256_verify(embed_u8 *work, const embed_u8 *key, const embed_u8 *msg, embed_word len,
+                                    const embed_u8 *sig)
 {
     EcdsaWork *const set = ECDSA_WORK(work);
     if ((idemip_p256_scalar(set->sig_r, sig) & idemip_p256_scalar(set->sig_s, sig + ECDSA_LEN)) == 0u)

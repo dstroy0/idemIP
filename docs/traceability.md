@@ -29,7 +29,7 @@ No person writes a link a second time. The comment that explains the code is the
 
 ```c
 // FIPS 180-4 sec 5.3.3: "For SHA-256, the initial hash value, H(0), shall consist of the following eight 32-bit words".
-static const uint32_t sha256_h0[IDEMIP_SHA256_WORDS] = {
+static const embed_u32 sha256_h0[IDEMIP_SHA256_WORDS] = {
 ```
 
 1. **Clause to code.** A comment links the function, macro or data object that it stands on or in. It quotes the words of

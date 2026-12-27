@@ -21,79 +21,79 @@ EMBED_BEGIN_DECLS
 /** @brief One packet access. */
 typedef struct
 {
-    const uint8_t *h;   /**< The packet a read takes its fields out of. */
-    uint8_t *w;         /**< The packet a build writes into. */
-    const uint8_t *sha; /**< Sender hardware address a build writes, or the local one. */
-    const uint8_t *tha; /**< Target hardware address a reply writes. */
-    uint32_t spa;       /**< Sender protocol address a build writes. */
-    uint32_t tpa;       /**< Target protocol address a build writes, or the one a test asks about. */
-    uint16_t op;        /**< The opcode a build writes. */
+    const embed_u8 *h;   /**< The packet a read takes its fields out of. */
+    embed_u8 *w;         /**< The packet a build writes into. */
+    const embed_u8 *sha; /**< Sender hardware address a build writes, or the local one. */
+    const embed_u8 *tha; /**< Target hardware address a reply writes. */
+    embed_u32 spa;       /**< Sender protocol address a build writes. */
+    embed_u32 tpa;       /**< Target protocol address a build writes, or the one a test asks about. */
+    embed_u16 op;        /**< The opcode a build writes. */
 } ArpCtx;
 
 // --- reading a received packet ---------------------------------------------
 
 /** @brief Hardware address space (ar$hrd). */
-EMBED_INLINE uint16_t arp_hrd(const ArpCtx *c)
+EMBED_INLINE embed_u16 arp_hrd(const ArpCtx *c)
 {
     // Explicit cast narrows the read to its width.
-    return (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_ARP_OFF_HRD,
-                                .width = MMGR_ENDIAN_16);
+    return (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_ARP_OFF_HRD,
+                                 .width = MMGR_ENDIAN_16);
 }
 
 /** @brief Protocol address space (ar$pro). */
-EMBED_INLINE uint16_t arp_pro(const ArpCtx *c)
+EMBED_INLINE embed_u16 arp_pro(const ArpCtx *c)
 {
     // Explicit cast narrows the read to its width.
-    return (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_ARP_OFF_PRO,
-                                .width = MMGR_ENDIAN_16);
+    return (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_ARP_OFF_PRO,
+                                 .width = MMGR_ENDIAN_16);
 }
 
 /** @brief Byte length of each hardware address (ar$hln). */
-EMBED_INLINE uint8_t arp_hln(const ArpCtx *c)
+EMBED_INLINE embed_u8 arp_hln(const ArpCtx *c)
 {
     return c->h[IDEMIP_ARP_OFF_HLN];
 }
 
 /** @brief Byte length of each protocol address (ar$pln). */
-EMBED_INLINE uint8_t arp_pln(const ArpCtx *c)
+EMBED_INLINE embed_u8 arp_pln(const ArpCtx *c)
 {
     return c->h[IDEMIP_ARP_OFF_PLN];
 }
 
 /** @brief Opcode (ar$op). */
-EMBED_INLINE uint16_t arp_op(const ArpCtx *c)
+EMBED_INLINE embed_u16 arp_op(const ArpCtx *c)
 {
     // Explicit cast narrows the read to its width.
-    return (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_ARP_OFF_OP,
-                                .width = MMGR_ENDIAN_16);
+    return (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_ARP_OFF_OP,
+                                 .width = MMGR_ENDIAN_16);
 }
 
 /** @brief Sender hardware address (ar$sha), IDEMIP_ARP_HLN_ETHERNET bytes where they lie. */
-EMBED_INLINE const uint8_t *arp_sha(const ArpCtx *c)
+EMBED_INLINE const embed_u8 *arp_sha(const ArpCtx *c)
 {
     return c->h + IDEMIP_ARP_OFF_SHA;
 }
 
 /** @brief Sender protocol address (ar$spa). */
-EMBED_INLINE uint32_t arp_spa(const ArpCtx *c)
+EMBED_INLINE embed_u32 arp_spa(const ArpCtx *c)
 {
     // Explicit cast narrows the read to its width.
-    return (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_ARP_OFF_SPA,
-                                .width = MMGR_ENDIAN_32);
+    return (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_ARP_OFF_SPA,
+                                 .width = MMGR_ENDIAN_32);
 }
 
 /** @brief Target hardware address (ar$tha), IDEMIP_ARP_HLN_ETHERNET bytes where they lie. */
-EMBED_INLINE const uint8_t *arp_tha(const ArpCtx *c)
+EMBED_INLINE const embed_u8 *arp_tha(const ArpCtx *c)
 {
     return c->h + IDEMIP_ARP_OFF_THA;
 }
 
 /** @brief Target protocol address (ar$tpa). */
-EMBED_INLINE uint32_t arp_tpa(const ArpCtx *c)
+EMBED_INLINE embed_u32 arp_tpa(const ArpCtx *c)
 {
     // Explicit cast narrows the read to its width.
-    return (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_ARP_OFF_TPA,
-                                .width = MMGR_ENDIAN_32);
+    return (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_ARP_OFF_TPA,
+                                 .width = MMGR_ENDIAN_32);
 }
 
 /**
@@ -113,13 +113,13 @@ EMBED_INLINE embed_bool arp_is_ethernet_ipv4(const ArpCtx *c)
 /** @brief RFC 826 "Packet Reception": "?Is the opcode ares_op$REQUEST?" */
 EMBED_INLINE embed_bool arp_is_request(const ArpCtx *c)
 {
-    return (embed_bool)(arp_op(c) == (uint16_t)IDEMIP_ARP_OP_REQUEST);
+    return (embed_bool)(arp_op(c) == (embed_u16)IDEMIP_ARP_OP_REQUEST);
 }
 
 /** @brief The reply form of the packet, ar$op ares_op$REPLY. */
 EMBED_INLINE embed_bool arp_is_reply(const ArpCtx *c)
 {
-    return (embed_bool)(arp_op(c) == (uint16_t)IDEMIP_ARP_OP_REPLY);
+    return (embed_bool)(arp_op(c) == (embed_u16)IDEMIP_ARP_OP_REPLY);
 }
 
 /** @brief RFC 826 "Packet Reception": "?Am I the target protocol address?" */
@@ -139,11 +139,11 @@ EMBED_INLINE embed_bool arp_is_target(const ArpCtx *c)
 EMBED_INLINE void arp_build_pkt(const ArpCtx *c)
 {
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_ARP_OFF_HRD,
-               .val = (uint16_t)IDEMIP_ARP_HRD_ETHERNET, .width = MMGR_ENDIAN_16);
-    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_ARP_OFF_PRO, .val = (uint16_t)IDEMIP_ARP_PRO_IPV4,
+               .val = (embed_u16)IDEMIP_ARP_HRD_ETHERNET, .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_ARP_OFF_PRO, .val = (embed_u16)IDEMIP_ARP_PRO_IPV4,
                .width = MMGR_ENDIAN_16);
-    c->w[IDEMIP_ARP_OFF_HLN] = (uint8_t)IDEMIP_ARP_HLN_ETHERNET;
-    c->w[IDEMIP_ARP_OFF_PLN] = (uint8_t)IDEMIP_ARP_PLN_IPV4;
+    c->w[IDEMIP_ARP_OFF_HLN] = (embed_u8)IDEMIP_ARP_HLN_ETHERNET;
+    c->w[IDEMIP_ARP_OFF_PLN] = (embed_u8)IDEMIP_ARP_PLN_IPV4;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_ARP_OFF_OP, .val = c->op, .width = MMGR_ENDIAN_16);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = c->w + IDEMIP_ARP_OFF_SHA, .at = c->sha,
                .size = IDEMIP_ARP_HLN_ETHERNET);
@@ -164,7 +164,7 @@ EMBED_INLINE void arp_build_pkt(const ArpCtx *c)
  */
 EMBED_INLINE void arp_request(const ArpCtx *c)
 {
-    idemip_arp_build(c->w, (uint16_t)IDEMIP_ARP_OP_REQUEST, c->sha, c->spa, c->tpa);
+    idemip_arp_build(c->w, (embed_u16)IDEMIP_ARP_OP_REQUEST, c->sha, c->spa, c->tpa);
     mmgr_buf_zero(c->w + IDEMIP_ARP_OFF_THA, IDEMIP_ARP_HLN_ETHERNET);
 }
 
@@ -176,7 +176,7 @@ EMBED_INLINE void arp_request(const ArpCtx *c)
  */
 EMBED_INLINE void arp_reply(const ArpCtx *c)
 {
-    idemip_arp_build(c->w, (uint16_t)IDEMIP_ARP_OP_REPLY, c->sha, c->spa, c->tpa);
+    idemip_arp_build(c->w, (embed_u16)IDEMIP_ARP_OP_REPLY, c->sha, c->spa, c->tpa);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = c->w + IDEMIP_ARP_OFF_THA, .at = c->tha,
                .size = IDEMIP_ARP_HLN_ETHERNET);
 }
@@ -196,107 +196,107 @@ EMBED_INLINE void arp_reply(const ArpCtx *c)
 EMBED_INLINE void arp_reply_in_place(const ArpCtx *c)
 {
     // Explicit cast narrows the read to its width.
-    uint32_t spa =
-        (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->w + IDEMIP_ARP_OFF_SPA, .width = MMGR_ENDIAN_32);
+    embed_u32 spa = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->w + IDEMIP_ARP_OFF_SPA,
+                                          .width = MMGR_ENDIAN_32);
     // Explicit cast narrows the read to its width.
-    uint32_t tpa =
-        (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->w + IDEMIP_ARP_OFF_TPA, .width = MMGR_ENDIAN_32);
+    embed_u32 tpa = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->w + IDEMIP_ARP_OFF_TPA,
+                                          .width = MMGR_ENDIAN_32);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = c->w + IDEMIP_ARP_OFF_THA, .at = c->w + IDEMIP_ARP_OFF_SHA,
                .size = IDEMIP_ARP_HLN_ETHERNET);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = c->w + IDEMIP_ARP_OFF_SHA, .at = c->sha,
                .size = IDEMIP_ARP_HLN_ETHERNET);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_ARP_OFF_SPA, .val = tpa, .width = MMGR_ENDIAN_32);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_ARP_OFF_TPA, .val = spa, .width = MMGR_ENDIAN_32);
-    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_ARP_OFF_OP, .val = (uint16_t)IDEMIP_ARP_OP_REPLY,
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_ARP_OFF_OP, .val = (embed_u16)IDEMIP_ARP_OP_REPLY,
                .width = MMGR_ENDIAN_16);
 }
 
 /* The namespaces are tables of function pointers with the caller's argument lists in their types,
    so these are what they point at. Each builds the context and hands it to the body above. */
 
-uint16_t idemip_arp_hrd(const uint8_t *h)
+embed_u16 idemip_arp_hrd(const embed_u8 *h)
 {
     return EMBED_CALL(arp_hrd, ArpCtx, .h = h);
 }
 
-uint16_t idemip_arp_pro(const uint8_t *h)
+embed_u16 idemip_arp_pro(const embed_u8 *h)
 {
     return EMBED_CALL(arp_pro, ArpCtx, .h = h);
 }
 
-uint8_t idemip_arp_hln(const uint8_t *h)
+embed_u8 idemip_arp_hln(const embed_u8 *h)
 {
     return EMBED_CALL(arp_hln, ArpCtx, .h = h);
 }
 
-uint8_t idemip_arp_pln(const uint8_t *h)
+embed_u8 idemip_arp_pln(const embed_u8 *h)
 {
     return EMBED_CALL(arp_pln, ArpCtx, .h = h);
 }
 
-uint16_t idemip_arp_op(const uint8_t *h)
+embed_u16 idemip_arp_op(const embed_u8 *h)
 {
     return EMBED_CALL(arp_op, ArpCtx, .h = h);
 }
 
-const uint8_t *idemip_arp_sha(const uint8_t *h)
+const embed_u8 *idemip_arp_sha(const embed_u8 *h)
 {
     return EMBED_CALL(arp_sha, ArpCtx, .h = h);
 }
 
-uint32_t idemip_arp_spa(const uint8_t *h)
+embed_u32 idemip_arp_spa(const embed_u8 *h)
 {
     return EMBED_CALL(arp_spa, ArpCtx, .h = h);
 }
 
-const uint8_t *idemip_arp_tha(const uint8_t *h)
+const embed_u8 *idemip_arp_tha(const embed_u8 *h)
 {
     return EMBED_CALL(arp_tha, ArpCtx, .h = h);
 }
 
-uint32_t idemip_arp_tpa(const uint8_t *h)
+embed_u32 idemip_arp_tpa(const embed_u8 *h)
 {
     return EMBED_CALL(arp_tpa, ArpCtx, .h = h);
 }
 
-embed_bool idemip_arp_is_ethernet_ipv4(const uint8_t *h)
+embed_bool idemip_arp_is_ethernet_ipv4(const embed_u8 *h)
 {
     return EMBED_CALL(arp_is_ethernet_ipv4, ArpCtx, .h = h);
 }
 
-embed_bool idemip_arp_is_request(const uint8_t *h)
+embed_bool idemip_arp_is_request(const embed_u8 *h)
 {
     return EMBED_CALL(arp_is_request, ArpCtx, .h = h);
 }
 
-embed_bool idemip_arp_is_reply(const uint8_t *h)
+embed_bool idemip_arp_is_reply(const embed_u8 *h)
 {
     return EMBED_CALL(arp_is_reply, ArpCtx, .h = h);
 }
 
-embed_bool idemip_arp_is_target(const uint8_t *h, uint32_t pa)
+embed_bool idemip_arp_is_target(const embed_u8 *h, embed_u32 pa)
 {
     return EMBED_CALL(arp_is_target, ArpCtx, .h = h, .tpa = pa);
 }
 
 // RFC 826 has the octets of each word in one order on the wire: "Therefore, special care must be taken with the opcode
 // field (ar$op) described below."
-void idemip_arp_build(uint8_t *p, uint16_t op, const uint8_t *sha, uint32_t spa, uint32_t tpa)
+void idemip_arp_build(embed_u8 *p, embed_u16 op, const embed_u8 *sha, embed_u32 spa, embed_u32 tpa)
 {
     EMBED_CALL(arp_build_pkt, ArpCtx, .w = p, .op = op, .sha = sha, .spa = spa, .tpa = tpa);
 }
 
-void idemip_arp_build_request(uint8_t *p, const uint8_t *sha, uint32_t spa, uint32_t tpa)
+void idemip_arp_build_request(embed_u8 *p, const embed_u8 *sha, embed_u32 spa, embed_u32 tpa)
 {
     EMBED_CALL(arp_request, ArpCtx, .w = p, .sha = sha, .spa = spa, .tpa = tpa);
 }
 
-void idemip_arp_build_reply(uint8_t *p, const uint8_t *sha, uint32_t spa, const uint8_t *tha, uint32_t tpa)
+void idemip_arp_build_reply(embed_u8 *p, const embed_u8 *sha, embed_u32 spa, const embed_u8 *tha, embed_u32 tpa)
 {
     EMBED_CALL(arp_reply, ArpCtx, .w = p, .sha = sha, .spa = spa, .tha = tha, .tpa = tpa);
 }
 
-void idemip_arp_reply_in_place(uint8_t *p, const uint8_t *local_sha)
+void idemip_arp_reply_in_place(embed_u8 *p, const embed_u8 *local_sha)
 {
     EMBED_CALL(arp_reply_in_place, ArpCtx, .w = p, .sha = local_sha);
 }

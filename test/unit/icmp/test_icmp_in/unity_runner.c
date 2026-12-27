@@ -235,8 +235,8 @@ int main(void)
   run_test(test_a_reply_has_the_precedence_of_its_request, "test_a_reply_has_the_precedence_of_its_request", 1532);
   run_test(test_an_error_has_the_precedence_of_network_control, "test_an_error_has_the_precedence_of_network_control", 1555);
   run_test(test_an_error_quotes_as_much_as_576_octets_hold, "test_an_error_quotes_as_much_as_576_octets_hold", 1579);
-  run_test(test_a_gateway_originates_a_redirect_for_a_host, "test_a_gateway_originates_a_redirect_for_a_host", 1623);
-  run_test(test_an_error_of_a_gateway_has_no_address_of_another_host, "test_an_error_of_a_gateway_has_no_address_of_another_host", 1650);
+  run_test(test_a_gateway_originates_a_redirect_for_a_host, "test_a_gateway_originates_a_redirect_for_a_host", 1624);
+  run_test(test_an_error_of_a_gateway_has_no_address_of_another_host, "test_an_error_of_a_gateway_has_no_address_of_another_host", 1651);
 
   return UNITY_END();
 }

@@ -13,9 +13,9 @@
 
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
 
-#include "src/ethernet/phy.h"
 #include "src/ethernet/ethernet_defines.h"
 #include "src/ethernet/mii_defines.h"
+#include "src/ethernet/phy.h"
 
 EMBED_BEGIN_DECLS
 
@@ -24,18 +24,18 @@ EMBED_BEGIN_DECLS
 typedef struct
 {
     const IdemIpPhyDriver *drv;
-    const uint8_t *frame; ///< the buffer of the claim, which rx_release gives back to the driver
-    uint8_t addr;
+    const embed_u8 *frame; ///< the buffer of the claim, which rx_release gives back to the driver
+    embed_u8 addr;
     embed_bool claimed;
 } PhyCtx;
 
 // Where this unit's context sits, as a compile-time fact: on the alignment, and inside what
 // holds it. common.h's IDEMIP_ASSERT_REGION states both.
-IDEMIP_ASSERT_REGION(IDEMIP_PHY_OFF_CTX, sizeof(PhyCtx), IDEMIP_PHY_BORROW, "phy's context");
+IDEMIP_ASSERT_REGION(IDEMIP_PHY_OFF_CTX, EMBED_SIZEOF(PhyCtx), IDEMIP_PHY_BORROW, "phy's context");
 
 // The caller's borrow, split: the operand block, then the context. phy.h publishes the offsets; the
 // assert below proves the span covers them before anything runs.
-EMBED_STATIC_ASSERT(IDEMIP_PHY_OFF_CTX + sizeof(PhyCtx) <= IDEMIP_PHY_BORROW,
+EMBED_STATIC_ASSERT(IDEMIP_PHY_OFF_CTX + EMBED_SIZEOF(PhyCtx) <= IDEMIP_PHY_BORROW,
                     "IDEMIP_PHY_BORROW is short of the operand block and the context - raise it in idemip_config.h");
 
 // The region, at its offset in the caller's borrow.
@@ -46,7 +46,7 @@ EMBED_STATIC_ASSERT(IDEMIP_PHY_OFF_CTX + sizeof(PhyCtx) <= IDEMIP_PHY_BORROW,
 
 // Every member is called without a null test on the frame path, so an incomplete driver is
 // refused here rather than faulting at the first frame.
-void idemip_phy_bind(uint8_t *work)
+void idemip_phy_bind(embed_u8 *work)
 {
     if (!work)
     {
@@ -55,14 +55,14 @@ void idemip_phy_bind(uint8_t *work)
     PhyIo *io = PHY_IO(work);
     io->status = IDEMIP_ERR;
     const IdemIpPhyDriver *drv = io->bind_args.drv;
-    if (drv == NULL || io->bind_args.addr >= IDEMIP_MII_PHY_ADDR_MAX)
+    if (drv == EMBED_NULL || io->bind_args.addr >= IDEMIP_MII_PHY_ADDR_MAX)
     {
         return;
     }
-    if (drv->link == NULL || drv->mac == NULL || drv->rx_claim == NULL || drv->rx_open == NULL ||
-        drv->rx_release == NULL ||
-        drv->tx_claim == NULL || drv->tx_commit == NULL || drv->cache_invalidate == NULL || drv->cache_clean == NULL ||
-        drv->mdio_read == NULL || drv->mdio_write == NULL)
+    if (drv->link == EMBED_NULL || drv->mac == EMBED_NULL || drv->rx_claim == EMBED_NULL ||
+        drv->rx_open == EMBED_NULL || drv->rx_release == EMBED_NULL || drv->tx_claim == EMBED_NULL ||
+        drv->tx_commit == EMBED_NULL || drv->cache_invalidate == EMBED_NULL || drv->cache_clean == EMBED_NULL ||
+        drv->mdio_read == EMBED_NULL || drv->mdio_write == EMBED_NULL)
     {
         return;
     }
@@ -73,7 +73,7 @@ void idemip_phy_bind(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
-void idemip_phy_poll_link(uint8_t *work)
+void idemip_phy_poll_link(embed_u8 *work)
 {
     if (!work)
     {
@@ -82,7 +82,7 @@ void idemip_phy_poll_link(uint8_t *work)
     PhyIo *io = PHY_IO(work);
     const PhyCtx *ctx = PHY_CTX(work);
     io->status = IDEMIP_ERR;
-    if (ctx->drv == NULL)
+    if (ctx->drv == EMBED_NULL)
     {
         return;
     }
@@ -93,7 +93,7 @@ void idemip_phy_poll_link(uint8_t *work)
 
 // The engine wrote the buffer, so any cached copy of it is stale and is discarded before the
 // frame is read. An empty ring is BUSY: the caller comes back on a later tick.
-void idemip_phy_rx_claim(uint8_t *work)
+void idemip_phy_rx_claim(embed_u8 *work)
 {
     if (!work)
     {
@@ -102,15 +102,15 @@ void idemip_phy_rx_claim(uint8_t *work)
     PhyIo *io = PHY_IO(work);
     PhyCtx *ctx = PHY_CTX(work);
     io->status = IDEMIP_ERR;
-    io->frame = NULL;
+    io->frame = EMBED_NULL;
     io->len = 0;
-    if (ctx->drv == NULL || ctx->claimed)
+    if (ctx->drv == EMBED_NULL || ctx->claimed)
     {
         return;
     }
-    const uint8_t *frame = NULL;
-    size_t len = ctx->drv->rx_claim(&frame);
-    if (len == 0 || frame == NULL)
+    const embed_u8 *frame = EMBED_NULL;
+    embed_word len = ctx->drv->rx_claim(&frame);
+    if (len == 0 || frame == EMBED_NULL)
     {
         io->status = IDEMIP_BUSY;
         return;
@@ -123,7 +123,7 @@ void idemip_phy_rx_claim(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
-void idemip_phy_rx_release(uint8_t *work)
+void idemip_phy_rx_release(embed_u8 *work)
 {
     if (!work)
     {
@@ -132,14 +132,14 @@ void idemip_phy_rx_release(uint8_t *work)
     PhyIo *io = PHY_IO(work);
     PhyCtx *ctx = PHY_CTX(work);
     io->status = IDEMIP_ERR;
-    if (ctx->drv == NULL || !ctx->claimed)
+    if (ctx->drv == EMBED_NULL || !ctx->claimed)
     {
         return;
     }
     ctx->drv->rx_release(ctx->frame);
     ctx->claimed = EMBED_FALSE;
-    ctx->frame = NULL;
-    io->frame = NULL;
+    ctx->frame = EMBED_NULL;
+    io->frame = EMBED_NULL;
     io->len = 0;
     io->status = IDEMIP_OK;
 }
@@ -147,7 +147,7 @@ void idemip_phy_rx_release(uint8_t *work)
 // A full ring is BUSY, which is a retry on a later tick. A length no frame can ever carry (RFC 894)
 // is ERR, which is not: the driver answers both with a null buffer, so the length is bounded here
 // rather than letting a request that can never fit be retried forever.
-void idemip_phy_tx_claim(uint8_t *work)
+void idemip_phy_tx_claim(embed_u8 *work)
 {
     if (!work)
     {
@@ -156,18 +156,18 @@ void idemip_phy_tx_claim(uint8_t *work)
     PhyIo *io = PHY_IO(work);
     const PhyCtx *ctx = PHY_CTX(work);
     io->status = IDEMIP_ERR;
-    io->tx = NULL;
-    if (ctx->drv == NULL || io->tx_args.len == 0 || io->tx_args.len > IDEMIP_ETH_FRAME_MAX)
+    io->tx = EMBED_NULL;
+    if (ctx->drv == EMBED_NULL || io->tx_args.len == 0 || io->tx_args.len > IDEMIP_ETH_FRAME_MAX)
     {
         return;
     }
     io->tx = ctx->drv->tx_claim(io->tx_args.len);
-    io->status = (io->tx != NULL) ? IDEMIP_OK : IDEMIP_BUSY;
+    io->status = (io->tx != EMBED_NULL) ? IDEMIP_OK : IDEMIP_BUSY;
 }
 
 // The engine reads the buffer, so what the build left in cache is written back before the
 // descriptor is handed over. A driver that could not queue it reports BUSY.
-void idemip_phy_tx_commit(uint8_t *work)
+void idemip_phy_tx_commit(embed_u8 *work)
 {
     if (!work)
     {
@@ -176,7 +176,7 @@ void idemip_phy_tx_commit(uint8_t *work)
     PhyIo *io = PHY_IO(work);
     const PhyCtx *ctx = PHY_CTX(work);
     io->status = IDEMIP_ERR;
-    if (ctx->drv == NULL || io->tx == NULL || io->tx_args.len == 0)
+    if (ctx->drv == EMBED_NULL || io->tx == EMBED_NULL || io->tx_args.len == 0)
     {
         return;
     }
@@ -190,11 +190,11 @@ void idemip_phy_tx_commit(uint8_t *work)
         io->status = IDEMIP_BUSY;
         return;
     }
-    io->tx = NULL;
+    io->tx = EMBED_NULL;
     io->status = IDEMIP_OK;
 }
 
-void idemip_phy_mdio_read(uint8_t *work)
+void idemip_phy_mdio_read(embed_u8 *work)
 {
     if (!work)
     {
@@ -204,14 +204,14 @@ void idemip_phy_mdio_read(uint8_t *work)
     const PhyCtx *ctx = PHY_CTX(work);
     io->status = IDEMIP_ERR;
     io->reg = 0;
-    if (ctx->drv == NULL || io->reg_args.reg >= IDEMIP_MII_REG_MAX)
+    if (ctx->drv == EMBED_NULL || io->reg_args.reg >= IDEMIP_MII_REG_MAX)
     {
         return;
     }
     io->status = ctx->drv->mdio_read(ctx->addr, io->reg_args.reg, &io->reg) ? IDEMIP_OK : IDEMIP_BUSY;
 }
 
-void idemip_phy_mdio_write(uint8_t *work)
+void idemip_phy_mdio_write(embed_u8 *work)
 {
     if (!work)
     {
@@ -220,7 +220,7 @@ void idemip_phy_mdio_write(uint8_t *work)
     PhyIo *io = PHY_IO(work);
     const PhyCtx *ctx = PHY_CTX(work);
     io->status = IDEMIP_ERR;
-    if (ctx->drv == NULL || io->reg_args.reg >= IDEMIP_MII_REG_MAX)
+    if (ctx->drv == EMBED_NULL || io->reg_args.reg >= IDEMIP_MII_REG_MAX)
     {
         return;
     }

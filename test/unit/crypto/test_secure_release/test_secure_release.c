@@ -17,7 +17,7 @@
 #include "support/borrows.h"
 #include <unity.h>
 
-static const uint8_t g_secret[64] = {0x5Au, 0xC3u, 0x11u, 0x7Eu, 0x99u, 0x42u, 0x0Fu, 0xE1u};
+static const embed_u8 g_secret[64] = {0x5Au, 0xC3u, 0x11u, 0x7Eu, 0x99u, 0x42u, 0x0Fu, 0xE1u};
 
 void setUp(void)
 {
@@ -28,10 +28,10 @@ void tearDown(void)
     // Nothing to release: every case gives its cell back.
 }
 
-static uint32_t octets_set(const uint8_t *cell, size_t bytes)
+static embed_u32 octets_set(const embed_u8 *cell, embed_word bytes)
 {
-    uint32_t count = 0u;
-    for (size_t at = 0u; at < bytes; at++)
+    embed_u32 count = 0u;
+    for (embed_word at = 0u; at < bytes; at++)
     {
         count += (cell[at] != 0u) ? 1u : 0u;
     }
@@ -39,16 +39,16 @@ static uint32_t octets_set(const uint8_t *cell, size_t bytes)
 }
 
 // The cell has something of the secret before the release, or the case shows nothing. It has no octet after it.
-static void released(uint8_t *cell, size_t bytes)
+static void released(embed_u8 *cell, embed_word bytes)
 {
     TEST_ASSERT_TRUE_MESSAGE(octets_set(cell, bytes) != 0u, "the call left nothing in the cell");
     idemip_test_give(cell, idemip_test_owner_node);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, octets_set(cell, bytes), "an octet stayed in a released cell");
 }
 
-static uint8_t *taken(size_t bytes)
+static embed_u8 *taken(embed_word bytes)
 {
-    return (uint8_t *)idemip_test_take_work(bytes, idemip_test_owner_node);
+    return (embed_u8 *)idemip_test_take_work(bytes, idemip_test_owner_node);
 }
 
 // FIPS 198-1 sec 6: "These stored intermediate values shall be treated and protected in the same manner as secret
@@ -57,24 +57,24 @@ static uint8_t *taken(size_t bytes)
 // secret."
 void test_the_release_takes_the_key_of_a_mac(void)
 {
-    uint8_t *cell = taken(IDEMIP_AES_CMAC_WORK_BYTES);
+    embed_u8 *cell = taken(IDEMIP_AES_CMAC_WORK_BYTES);
     aes_cmac.begin(cell, g_secret);
     released(cell, IDEMIP_AES_CMAC_WORK_BYTES);
 
     cell = taken(IDEMIP_MD5_WORK_BYTES);
-    md5.hmac_begin(cell, g_secret, sizeof g_secret);
+    md5.hmac_begin(cell, g_secret, EMBED_SIZEOF(g_secret));
     released(cell, IDEMIP_MD5_WORK_BYTES);
 
     cell = taken(IDEMIP_SHA1_WORK_BYTES);
-    sha1.hmac_begin(cell, g_secret, sizeof g_secret);
+    sha1.hmac_begin(cell, g_secret, EMBED_SIZEOF(g_secret));
     released(cell, IDEMIP_SHA1_WORK_BYTES);
 
     cell = taken(IDEMIP_SHA256_STREAM_BYTES);
-    sha256.hmac_begin(cell, g_secret, sizeof g_secret);
+    sha256.hmac_begin(cell, g_secret, EMBED_SIZEOF(g_secret));
     released(cell, IDEMIP_SHA256_STREAM_BYTES);
 #if IDEMIP_ENABLE_SHA512
     cell = taken(IDEMIP_SHA512_WORK_BYTES);
-    sha512.hmac_begin(cell, g_secret, sizeof g_secret);
+    sha512.hmac_begin(cell, g_secret, EMBED_SIZEOF(g_secret));
     released(cell, IDEMIP_SHA512_WORK_BYTES);
 #endif
 }
@@ -90,11 +90,11 @@ void test_the_release_takes_the_state_of_a_generator(void)
 {
 #if IDEMIP_ENABLE_HMAC_DRBG
     const HmacDrbgInput input = {.entropy = g_secret, .entropy_len = 32u, .nonce = g_secret + 32, .nonce_len = 16u};
-    uint8_t out[32];
-    uint8_t *const cell = taken(IDEMIP_HMAC_DRBG_WORK_BYTES);
-    hmac_drbg.begin(cell, NULL, 0u);
+    embed_u8 out[32];
+    embed_u8 *const cell = taken(IDEMIP_HMAC_DRBG_WORK_BYTES);
+    hmac_drbg.begin(cell, EMBED_NULL, 0u);
     TEST_ASSERT_TRUE(hmac_drbg.instantiate(cell, &input));
-    TEST_ASSERT_TRUE(hmac_drbg.generate(cell, NULL, 0u, out, sizeof out));
+    TEST_ASSERT_TRUE(hmac_drbg.generate(cell, EMBED_NULL, 0u, out, EMBED_SIZEOF(out)));
     TEST_ASSERT_EQUAL(HMAC_DRBG_SEEDED, hmac_drbg.state(cell));
     released(cell, IDEMIP_HMAC_DRBG_WORK_BYTES);
 #else
@@ -106,18 +106,19 @@ void test_the_release_takes_the_state_of_a_generator(void)
 // cell, and the release of that work leaves the key as it was.
 void test_the_work_of_a_call_is_at_the_other_end_from_the_key(void)
 {
-    uint8_t *const key = (uint8_t *)idemip_test_take(sizeof g_secret, idemip_test_owner_node);
-    uint8_t *const other = (uint8_t *)idemip_test_take(256u, idemip_test_owner_node);
-    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = key, .src = g_secret, .bytes = sizeof g_secret);
-    uint8_t *const work = taken(IDEMIP_SHA256_STREAM_BYTES);
+    embed_u8 *const key = (embed_u8 *)idemip_test_take(EMBED_SIZEOF(g_secret), idemip_test_owner_node);
+    embed_u8 *const other = (embed_u8 *)idemip_test_take(256u, idemip_test_owner_node);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = key, .src = g_secret, .bytes = EMBED_SIZEOF(g_secret));
+    embed_u8 *const work = taken(IDEMIP_SHA256_STREAM_BYTES);
     TEST_ASSERT_TRUE(key < other);
     TEST_ASSERT_TRUE(other < work);
-    TEST_ASSERT_TRUE_MESSAGE((size_t)(work - (other + 256u)) > IDEMIP_SHA256_STREAM_BYTES, "no gap is before the work");
-    sha256.hmac_begin(work, key, sizeof g_secret);
+    TEST_ASSERT_TRUE_MESSAGE((embed_word)(work - (other + 256u)) > IDEMIP_SHA256_STREAM_BYTES,
+                             "no gap is before the work");
+    sha256.hmac_begin(work, key, EMBED_SIZEOF(g_secret));
     released(work, IDEMIP_SHA256_STREAM_BYTES);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_secret, key, sizeof g_secret);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_secret, key, EMBED_SIZEOF(g_secret));
     idemip_test_give(other, idemip_test_owner_node);
-    released(key, sizeof g_secret);
+    released(key, EMBED_SIZEOF(g_secret));
     TEST_ASSERT_TRUE_MESSAGE(idemip_test_take(16u, idemip_test_owner_node) == key,
                              "the first take is not at the start");
     idemip_test_give(key, idemip_test_owner_node);

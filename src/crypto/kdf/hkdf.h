@@ -48,11 +48,11 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    const uint8_t *secret;
+    const embed_u8 *secret;
     const char *prefix;
     const char *label;
-    const uint8_t *context;
-    size_t context_len;
+    const embed_u8 *context;
+    embed_word context_len;
 } HkdfLabel;
 
 /**
@@ -68,21 +68,23 @@ typedef struct
  */
 typedef struct
 {
-    embed_bool (*extract)(uint8_t *work, size_t digest, const uint8_t *salt, size_t salt_len, const uint8_t *ikm,
-                          size_t ikm_len, uint8_t *prk);
-    embed_bool (*expand)(uint8_t *work, size_t digest, const uint8_t *prk, const uint8_t *info, size_t info_len,
-                         uint8_t *out, size_t out_len);
-    embed_bool (*expand_label)(uint8_t *work, size_t digest, const HkdfLabel *label, uint8_t *out, size_t out_len);
+    embed_bool (*extract)(embed_u8 *work, embed_word digest, const embed_u8 *salt, embed_word salt_len,
+                          const embed_u8 *ikm, embed_word ikm_len, embed_u8 *prk);
+    embed_bool (*expand)(embed_u8 *work, embed_word digest, const embed_u8 *prk, const embed_u8 *info,
+                         embed_word info_len, embed_u8 *out, embed_word out_len);
+    embed_bool (*expand_label)(embed_u8 *work, embed_word digest, const HkdfLabel *label, embed_u8 *out,
+                               embed_word out_len);
 } HkdfNs;
 EMBED_TABLE_LAYOUT(HkdfNs, extract, expand, expand_label);
 
 /** @name The entries the table points at.
  *  @{ */
-embed_bool idemip_hkdf_extract(uint8_t *work, size_t digest, const uint8_t *salt, size_t salt_len, const uint8_t *ikm,
-                               size_t ikm_len, uint8_t *prk);
-embed_bool idemip_hkdf_expand(uint8_t *work, size_t digest, const uint8_t *prk, const uint8_t *info, size_t info_len,
-                              uint8_t *out, size_t out_len);
-embed_bool idemip_hkdf_expand_label(uint8_t *work, size_t digest, const HkdfLabel *label, uint8_t *out, size_t out_len);
+embed_bool idemip_hkdf_extract(embed_u8 *work, embed_word digest, const embed_u8 *salt, embed_word salt_len,
+                               const embed_u8 *ikm, embed_word ikm_len, embed_u8 *prk);
+embed_bool idemip_hkdf_expand(embed_u8 *work, embed_word digest, const embed_u8 *prk, const embed_u8 *info,
+                              embed_word info_len, embed_u8 *out, embed_word out_len);
+embed_bool idemip_hkdf_expand_label(embed_u8 *work, embed_word digest, const HkdfLabel *label, embed_u8 *out,
+                                    embed_word out_len);
 /** @} */
 
 EMBED_TABLE_STORAGE HkdfNs hkdf EMBED_UNUSED = {

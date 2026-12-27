@@ -50,7 +50,7 @@ EMBED_BEGIN_DECLS
 #define IDEMIP_ENTROPY_SOURCE_WORK_BYTES 96u
 
 /** @brief The noise source of the caller: write @p count raw samples at @p samples, or return EMBED_FALSE. */
-typedef embed_bool (*EntropyNoise)(uint8_t *samples, size_t count);
+typedef embed_bool (*EntropyNoise)(embed_u8 *samples, embed_word count);
 
 /** @brief The states of a source. */
 typedef enum
@@ -76,21 +76,21 @@ typedef enum
  */
 typedef struct
 {
-    void (*begin)(uint8_t *work, EntropyNoise noise);
-    embed_bool (*get)(uint8_t *work, uint8_t *out, uint32_t bits);
-    embed_bool (*test)(uint8_t *work);
-    EntropyState (*state)(const uint8_t *work);
-    uint32_t (*cutoff)(uint32_t eighths);
+    void (*begin)(embed_u8 *work, EntropyNoise noise);
+    embed_bool (*get)(embed_u8 *work, embed_u8 *out, embed_u32 bits);
+    embed_bool (*test)(embed_u8 *work);
+    EntropyState (*state)(const embed_u8 *work);
+    embed_u32 (*cutoff)(embed_u32 eighths);
 } EntropySourceNs;
 EMBED_TABLE_LAYOUT(EntropySourceNs, begin, get, test, state, cutoff);
 
 /** @name The entries the table points at.
  *  @{ */
-void idemip_entropy_source_begin(uint8_t *work, EntropyNoise noise);
-embed_bool idemip_entropy_source_get(uint8_t *work, uint8_t *out, uint32_t bits);
-embed_bool idemip_entropy_source_test(uint8_t *work);
-EntropyState idemip_entropy_source_state(const uint8_t *work);
-uint32_t idemip_entropy_source_cutoff(uint32_t eighths);
+void idemip_entropy_source_begin(embed_u8 *work, EntropyNoise noise);
+embed_bool idemip_entropy_source_get(embed_u8 *work, embed_u8 *out, embed_u32 bits);
+embed_bool idemip_entropy_source_test(embed_u8 *work);
+EntropyState idemip_entropy_source_state(const embed_u8 *work);
+embed_u32 idemip_entropy_source_cutoff(embed_u32 eighths);
 /** @} */
 
 EMBED_TABLE_STORAGE EntropySourceNs entropy_source EMBED_UNUSED = {

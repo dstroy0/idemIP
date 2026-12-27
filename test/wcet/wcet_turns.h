@@ -11,10 +11,10 @@
 #include "src/idemip_config.h"
 
 // Loop @p loop is in its turn @p turns, and its ceiling is @p top.
-void wcet_turn(uint32_t loop, uint64_t turns, uint64_t top);
+void wcet_turn(embed_u32 loop, embed_u64 turns, embed_u64 top);
 
 // The size @p size of a span, whose ceiling is @p top. It has its number in the same row as a loop. The return is the
 // size.
-size_t wcet_size(uint32_t loop, uint64_t top, size_t size);
+embed_word wcet_size(embed_u32 loop, embed_u64 top, embed_word size);
 
 #endif // IDEMIP_TEST_WCET_WCET_TURNS_H

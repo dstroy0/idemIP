@@ -20,40 +20,40 @@
 #include <unity.h>
 
 #define CANARY 0x5Au
-#define CTR_BYTES ((size_t)IDEMIP_STAT_COUNT << IDEMIP_STATS_CTR_SHIFT)
-#define IF_BYTES ((size_t)(IDEMIP_NETIF_COUNT) << IDEMIP_STATS_IF_ENTRY_SHIFT)
+#define CTR_BYTES ((embed_word)IDEMIP_STAT_COUNT << IDEMIP_STATS_CTR_SHIFT)
+#define IF_BYTES ((embed_word)(IDEMIP_NETIF_COUNT) << IDEMIP_STATS_IF_ENTRY_SHIFT)
 
 // The borrow, the caller's. Two of them, because the borrow is the instance. A canary follows each so
 // a write past the map is visible.
-#define WORK_A_BYTES ((size_t)(IDEMIP_STATS_BORROW + 16))
-static uint8_t *work_a;
-#define WORK_B_BYTES ((size_t)(IDEMIP_STATS_BORROW + 16))
-static uint8_t *work_b;
+#define WORK_A_BYTES ((embed_word)(IDEMIP_STATS_BORROW + 16))
+static embed_u8 *work_a;
+#define WORK_B_BYTES ((embed_word)(IDEMIP_STATS_BORROW + 16))
+static embed_u8 *work_b;
 
-static void arm_canary(uint8_t *w, size_t cap)
+static void arm_canary(embed_u8 *w, embed_word cap)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w, .val = 0, .bytes = cap);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w + IDEMIP_STATS_BORROW, .val = CANARY,
-               .bytes = cap - IDEMIP_STATS_BORROW);
+               .bytes = (embed_word)(cap - IDEMIP_STATS_BORROW));
 }
 
-static void check_canary(const uint8_t *w, size_t cap)
+static void check_canary(const embed_u8 *w, embed_word cap)
 {
-    for (size_t i = IDEMIP_STATS_BORROW; i < cap; i++)
+    for (embed_word i = IDEMIP_STATS_BORROW; i < cap; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, w[i], "a write landed past IDEMIP_STATS_BORROW");
     }
 }
 
 // Fill the mapped span, leaving the canary alone, so a region a call fails to touch is visible.
-static void dirty(uint8_t *w, uint8_t v)
+static void dirty(embed_u8 *w, embed_u8 v)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w, .val = v, .bytes = IDEMIP_STATS_BORROW);
 }
 
-static void expect_span(const uint8_t *w, size_t off, size_t len, uint8_t v, const char *what)
+static void expect_span(const embed_u8 *w, embed_word off, embed_word len, embed_u8 v, const char *what)
 {
-    for (size_t i = off; i < off + len; i++)
+    for (embed_word i = off; i < off + len; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(v, w[i], what);
     }
@@ -73,7 +73,7 @@ void tearDown(void)
 }
 
 // Plausible operands for every entry, so a case can drive the whole namespace.
-static void load_operands(uint8_t *w)
+static void load_operands(embed_u8 *w)
 {
     IDEMIP_STATS_IO(w)->ctr_args.id = IDEMIP_STAT_IP4_IN_RECEIVES;
     IDEMIP_STATS_IO(w)->ctr_args.value = 1u;
@@ -87,13 +87,13 @@ static void load_operands(uint8_t *w)
 // Nothing to report into, so nothing is written and nothing faults.
 void test_every_entry_survives_a_null_borrow(void)
 {
-    Stats.clear(NULL);
-    Stats.bump(NULL);
-    Stats.set(NULL);
-    Stats.read(NULL);
-    Stats.if_bump(NULL);
-    Stats.if_set(NULL);
-    Stats.if_read(NULL);
+    Stats.clear(EMBED_NULL);
+    Stats.bump(EMBED_NULL);
+    Stats.set(EMBED_NULL);
+    Stats.read(EMBED_NULL);
+    Stats.if_bump(EMBED_NULL);
+    Stats.if_set(EMBED_NULL);
+    Stats.if_read(EMBED_NULL);
     TEST_PASS();
 }
 
@@ -129,7 +129,7 @@ void test_a_call_is_a_function_of_its_borrow_alone(void)
 
     Stats.clear(work_a);
     IdemIpStatus first = IDEMIP_STATS_IO(work_a)->status;
-    uint32_t first_value = IDEMIP_STATS_IO(work_a)->value;
+    embed_u32 first_value = IDEMIP_STATS_IO(work_a)->value;
 
     Stats.clear(work_b);
     Stats.clear(work_a);
@@ -143,8 +143,8 @@ void test_a_call_is_a_function_of_its_borrow_alone(void)
 // last region ends inside the borrow.
 void test_the_published_offsets_are_ordered_and_do_not_overlap(void)
 {
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_STATS_OFF_IO);
-    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_STATS_OFF_CTR >= IDEMIP_STATS_OFF_IO + sizeof(StatsIo),
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_STATS_OFF_IO);
+    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_STATS_OFF_CTR >= IDEMIP_STATS_OFF_IO + EMBED_SIZEOF(StatsIo),
                              "the counter block overlaps the operand block");
     TEST_ASSERT_TRUE_MESSAGE(IDEMIP_STATS_OFF_CTX >= IDEMIP_STATS_OFF_CTR + CTR_BYTES,
                              "the context overlaps the counter block");
@@ -154,12 +154,12 @@ void test_the_published_offsets_are_ordered_and_do_not_overlap(void)
     TEST_ASSERT_TRUE_MESSAGE(IDEMIP_STATS_OFF_ICMP + IDEMIP_STATS_ICMP_BYTES <= IDEMIP_STATS_BORROW,
                              "the ICMP table runs past IDEMIP_STATS_BORROW");
     // Every region starts on the alignment the tree takes its borrows at.
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_STATS_OFF_CTR & (IDEMIP_ALIGN - 1u));
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_STATS_OFF_IF & (IDEMIP_ALIGN - 1u));
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_STATS_OFF_CTR & (IDEMIP_ALIGN - 1u));
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_STATS_OFF_IF & (IDEMIP_ALIGN - 1u));
     // A counter is one word or two, and an interface entry a power of two wide, so both index by a shift.
-    TEST_ASSERT_EQUAL_size_t(sizeof(uint32_t) * (IDEMIP_ENABLE_STATS_HC ? 2u : 1u),
-                             (size_t)1u << IDEMIP_STATS_CTR_SHIFT);
-    TEST_ASSERT_EQUAL_size_t(0u, (1u << IDEMIP_STATS_IF_ENTRY_SHIFT) & ((1u << IDEMIP_STATS_IF_ENTRY_SHIFT) - 1u));
+    TEST_ASSERT_EQUAL_UINT(EMBED_SIZEOF(embed_u32) * (IDEMIP_ENABLE_STATS_HC ? 2u : 1u),
+                           (embed_word)1u << IDEMIP_STATS_CTR_SHIFT);
+    TEST_ASSERT_EQUAL_UINT(0u, (1u << IDEMIP_STATS_IF_ENTRY_SHIFT) & ((1u << IDEMIP_STATS_IF_ENTRY_SHIFT) - 1u));
 }
 
 // --- the MIB field sets ------------------------------------------------------
@@ -187,9 +187,9 @@ void test_the_counter_ids_are_the_mib_group_field_sets(void)
     TEST_ASSERT_EQUAL_INT(3, IDEMIP_STAT_ICMP6_OUT_ERRORS - IDEMIP_STAT_ICMP6_IN_MSGS);
     // RFC 2863 sec 6, ifEntry and ifXEntry: 15 counters and gauges.
     TEST_ASSERT_EQUAL_INT(15, IDEMIP_STAT_IF_COUNT);
-    TEST_ASSERT_EQUAL_size_t(79u * (IDEMIP_ENABLE_STATS_HC ? 8u : 4u), CTR_BYTES);
-    TEST_ASSERT_TRUE_MESSAGE(((size_t)IDEMIP_STAT_IF_COUNT << IDEMIP_STATS_CTR_SHIFT) <=
-                                 (size_t)(1u << IDEMIP_STATS_IF_ENTRY_SHIFT),
+    TEST_ASSERT_EQUAL_UINT(79u * (IDEMIP_ENABLE_STATS_HC ? 8u : 4u), CTR_BYTES);
+    TEST_ASSERT_TRUE_MESSAGE(((embed_word)IDEMIP_STAT_IF_COUNT << IDEMIP_STATS_CTR_SHIFT) <=
+                                 (embed_word)(1u << IDEMIP_STATS_IF_ENTRY_SHIFT),
                              "an interface entry is narrower than the ifEntry counters");
 }
 
@@ -202,7 +202,7 @@ void test_the_ip_ids_follow_the_rfc_4293_entry_order(void)
     {
         IdemIpStatsCounter id;
         IdemIpStatsCounter first;
-        uint8_t number;
+        embed_u8 number;
     } rows[] = {
         {IDEMIP_STAT_IP4_IN_RECEIVES, IDEMIP_STAT_IP4_IN_RECEIVES, 3u},
         {IDEMIP_STAT_IP4_IN_OCTETS, IDEMIP_STAT_IP4_IN_RECEIVES, 5u},
@@ -261,11 +261,11 @@ void test_the_ip_ids_follow_the_rfc_4293_entry_order(void)
         {IDEMIP_STAT_IP6_OUT_MCAST_PKTS, IDEMIP_STAT_IP6_IN_RECEIVES, 38u},
         {IDEMIP_STAT_IP6_OUT_MCAST_OCTETS, IDEMIP_STAT_IP6_IN_RECEIVES, 40u},
     };
-    static const uint8_t wide[] = {4u, 6u, 13u, 19u, 21u, 24u, 31u, 33u, 35u, 37u, 39u, 41u, 43u};
-    for (size_t row = 0u; row < sizeof rows / sizeof rows[0]; row++)
+    static const embed_u8 wide[] = {4u, 6u, 13u, 19u, 21u, 24u, 31u, 33u, 35u, 37u, 39u, 41u, 43u};
+    for (embed_word row = 0u; row < EMBED_SIZEOF(rows) / EMBED_SIZEOF(rows[0]); row++)
     {
         int before = 0;
-        for (size_t i = 0u; i < sizeof wide; i++)
+        for (embed_word i = 0u; i < EMBED_SIZEOF(wide); i++)
         {
             before += (wide[i] < rows[row].number) ? 1 : 0;
         }
@@ -280,7 +280,7 @@ void test_the_ip_ids_follow_the_rfc_4293_entry_order(void)
 // RFC 4293 sec 5: "For those objects, the 32-bit value MUST be the low"
 void test_a_wrap_of_the_low_half_carries_into_the_high_half(void)
 {
-    static const uint32_t high = IDEMIP_ENABLE_STATS_HC ? 1u : 0u;
+    static const embed_u32 high = IDEMIP_ENABLE_STATS_HC ? 1u : 0u;
     StatsIo *io = IDEMIP_STATS_IO(work_a);
     Stats.clear(work_a);
     io->ctr_args.id = IDEMIP_STAT_IP4_IN_OCTETS;
@@ -404,7 +404,7 @@ void test_an_interface_this_build_does_not_carry_is_refused(void)
 {
     Stats.clear(work_a);
     load_operands(work_a);
-    IDEMIP_STATS_IO(work_a)->if_args.netif = (uint8_t)IDEMIP_NETIF_COUNT;
+    IDEMIP_STATS_IO(work_a)->if_args.netif = (embed_u8)IDEMIP_NETIF_COUNT;
     Stats.if_bump(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_STATS_IO(work_a)->status);
     Stats.if_set(work_a);
@@ -448,21 +448,21 @@ void test_every_entry_stays_inside_the_borrow(void)
 // ifHighSpeed the same. Every other object here is a counter.
 #define GROUP_GAUGE IDEMIP_STAT_TCP_CURR_ESTAB
 
-static void bump_by(uint8_t *w, IdemIpStatsCounter id, uint32_t by)
+static void bump_by(embed_u8 *w, IdemIpStatsCounter id, embed_u32 by)
 {
     IDEMIP_STATS_IO(w)->ctr_args.id = id;
     IDEMIP_STATS_IO(w)->ctr_args.value = by;
     Stats.bump(w);
 }
 
-static void set_to(uint8_t *w, IdemIpStatsCounter id, uint32_t v)
+static void set_to(embed_u8 *w, IdemIpStatsCounter id, embed_u32 v)
 {
     IDEMIP_STATS_IO(w)->ctr_args.id = id;
     IDEMIP_STATS_IO(w)->ctr_args.value = v;
     Stats.set(w);
 }
 
-static uint32_t read_ctr(uint8_t *w, IdemIpStatsCounter id)
+static embed_u32 read_ctr(embed_u8 *w, IdemIpStatsCounter id)
 {
     IDEMIP_STATS_IO(w)->ctr_args.id = id;
     Stats.read(w);
@@ -470,7 +470,7 @@ static uint32_t read_ctr(uint8_t *w, IdemIpStatsCounter id)
     return IDEMIP_STATS_IO(w)->value;
 }
 
-static void if_bump_by(uint8_t *w, uint8_t netif, IdemIpStatsIfCounter id, uint32_t by)
+static void if_bump_by(embed_u8 *w, embed_u8 netif, IdemIpStatsIfCounter id, embed_u32 by)
 {
     IDEMIP_STATS_IO(w)->if_args.netif = netif;
     IDEMIP_STATS_IO(w)->if_args.id = id;
@@ -478,7 +478,7 @@ static void if_bump_by(uint8_t *w, uint8_t netif, IdemIpStatsIfCounter id, uint3
     Stats.if_bump(w);
 }
 
-static void if_set_to(uint8_t *w, uint8_t netif, IdemIpStatsIfCounter id, uint32_t v)
+static void if_set_to(embed_u8 *w, embed_u8 netif, IdemIpStatsIfCounter id, embed_u32 v)
 {
     IDEMIP_STATS_IO(w)->if_args.netif = netif;
     IDEMIP_STATS_IO(w)->if_args.id = id;
@@ -486,7 +486,7 @@ static void if_set_to(uint8_t *w, uint8_t netif, IdemIpStatsIfCounter id, uint32
     Stats.if_set(w);
 }
 
-static uint32_t if_read_ctr(uint8_t *w, uint8_t netif, IdemIpStatsIfCounter id)
+static embed_u32 if_read_ctr(embed_u8 *w, embed_u8 netif, IdemIpStatsIfCounter id)
 {
     IDEMIP_STATS_IO(w)->if_args.netif = netif;
     IDEMIP_STATS_IO(w)->if_args.id = id;
@@ -528,11 +528,11 @@ void test_bump_accumulates_and_read_reports_the_total(void)
 void test_a_counter_increases_monotonically(void)
 {
     Stats.clear(work_a);
-    uint32_t prev = 0u;
-    for (uint32_t i = 1u; i <= 64u; i++)
+    embed_u32 prev = 0u;
+    for (embed_u32 i = 1u; i <= 64u; i++)
     {
         bump_by(work_a, IDEMIP_STAT_IP4_IN_HDR_ERRORS, i);
-        uint32_t now = read_ctr(work_a, IDEMIP_STAT_IP4_IN_HDR_ERRORS);
+        embed_u32 now = read_ctr(work_a, IDEMIP_STAT_IP4_IN_HDR_ERRORS);
         TEST_ASSERT_TRUE_MESSAGE(now > prev, "a bump did not increase the counter");
         prev = now;
     }
@@ -810,7 +810,7 @@ void test_every_group_object_is_its_own_cell(void)
     Stats.clear(work_a);
     for (int id = 0; id < IDEMIP_STAT_COUNT; id++)
     {
-        uint32_t v = 0x01000000u + (uint32_t)id;
+        embed_u32 v = 0x01000000u + (embed_u32)id;
         if (group_is_gauge(id))
         {
             set_to(work_a, (IdemIpStatsCounter)id, v);
@@ -823,7 +823,7 @@ void test_every_group_object_is_its_own_cell(void)
     }
     for (int id = 0; id < IDEMIP_STAT_COUNT; id++)
     {
-        TEST_ASSERT_EQUAL_HEX32_MESSAGE(0x01000000u + (uint32_t)id, read_ctr(work_a, (IdemIpStatsCounter)id),
+        TEST_ASSERT_EQUAL_HEX32_MESSAGE(0x01000000u + (embed_u32)id, read_ctr(work_a, (IdemIpStatsCounter)id),
                                         "a group object aliased another");
     }
 }
@@ -831,11 +831,11 @@ void test_every_group_object_is_its_own_cell(void)
 void test_every_interface_object_is_its_own_cell(void)
 {
     Stats.clear(work_a);
-    for (uint8_t netif = 0u; netif < (uint8_t)IDEMIP_NETIF_COUNT; netif++)
+    for (embed_u8 netif = 0u; netif < (embed_u8)IDEMIP_NETIF_COUNT; netif++)
     {
         for (int id = 0; id < IDEMIP_STAT_IF_COUNT; id++)
         {
-            uint32_t v = 0x02000000u + ((uint32_t)netif << 8) + (uint32_t)id;
+            embed_u32 v = 0x02000000u + ((embed_u32)netif << 8) + (embed_u32)id;
             if (if_is_gauge(id))
             {
                 if_set_to(work_a, netif, (IdemIpStatsIfCounter)id, v);
@@ -848,11 +848,11 @@ void test_every_interface_object_is_its_own_cell(void)
                                           "an interface id the map carries was refused");
         }
     }
-    for (uint8_t netif = 0u; netif < (uint8_t)IDEMIP_NETIF_COUNT; netif++)
+    for (embed_u8 netif = 0u; netif < (embed_u8)IDEMIP_NETIF_COUNT; netif++)
     {
         for (int id = 0; id < IDEMIP_STAT_IF_COUNT; id++)
         {
-            TEST_ASSERT_EQUAL_HEX32_MESSAGE(0x02000000u + ((uint32_t)netif << 8) + (uint32_t)id,
+            TEST_ASSERT_EQUAL_HEX32_MESSAGE(0x02000000u + ((embed_u32)netif << 8) + (embed_u32)id,
                                             if_read_ctr(work_a, netif, (IdemIpStatsIfCounter)id),
                                             "an interface object aliased another");
         }
@@ -904,14 +904,14 @@ void test_the_ipv4_and_ipv6_groups_are_separate_sets(void)
 
 // --- the ICMP messages by type, RFC 4293 sec 5 --------------------------------
 
-static IdemIpStatus icmp_bump(uint8_t *w, uint8_t ip_version, uint8_t type, embed_bool out, uint32_t value)
+static IdemIpStatus icmp_bump(embed_u8 *w, embed_u8 ip_version, embed_u8 type, embed_bool out, embed_u32 value)
 {
     IDEMIP_STATS_IO(w)->icmp_args = (StatsIcmpArgs){.value = value, .ip_version = ip_version, .type = type, .out = out};
     Stats.icmp_bump(w);
     return IDEMIP_STATS_IO(w)->status;
 }
 
-static uint32_t icmp_read(uint8_t *w, uint8_t ip_version, uint8_t type, embed_bool out)
+static embed_u32 icmp_read(embed_u8 *w, embed_u8 ip_version, embed_u8 type, embed_bool out)
 {
     IDEMIP_STATS_IO(w)->icmp_args = (StatsIcmpArgs){.ip_version = ip_version, .type = type, .out = out};
     Stats.icmp_read(w);
@@ -926,28 +926,28 @@ static uint32_t icmp_read(uint8_t *w, uint8_t ip_version, uint8_t type, embed_bo
 // RFC 4293 sec 5: "MUST be instantiated after the first message with Type=X is received or transmitted."
 void test_each_icmp_type_has_its_own_counters(void)
 {
-    static const uint8_t versions[2] = {4u, 6u};
-    static const uint32_t counted[2] = {IDEMIP_ENABLE_ICMP_MSG_STATS * IDEMIP_ENABLE_IPV4,
-                                        IDEMIP_ENABLE_ICMP_MSG_STATS * IDEMIP_ENABLE_IPV6};
+    static const embed_u8 versions[2] = {4u, 6u};
+    static const embed_u32 counted[2] = {IDEMIP_ENABLE_ICMP_MSG_STATS * IDEMIP_ENABLE_IPV4,
+                                         IDEMIP_ENABLE_ICMP_MSG_STATS * IDEMIP_ENABLE_IPV6};
     Stats.clear(work_a);
     for (int pass = 0; pass < 2; pass++)
     {
-        for (size_t v = 0u; v < 2u; v++)
+        for (embed_word v = 0u; v < 2u; v++)
         {
             const IdemIpStatus status = (counted[v] != 0u) ? IDEMIP_OK : IDEMIP_ERR;
-            for (uint32_t type = 0u; type < 256u; type++)
+            for (embed_u32 type = 0u; type < 256u; type++)
             {
-                for (uint32_t out = 0u; out < 2u; out++)
+                for (embed_u32 out = 0u; out < 2u; out++)
                 {
-                    const uint32_t want = 1u + (uint32_t)(v * 512u) + (out * 256u) + type;
+                    const embed_u32 want = 1u + (embed_u32)(v * 512u) + (out * 256u) + type;
                     if (pass == 0)
                     {
                         TEST_ASSERT_EQUAL_INT(status,
-                                              icmp_bump(work_a, versions[v], (uint8_t)type, (embed_bool)out, want));
+                                              icmp_bump(work_a, versions[v], (embed_u8)type, (embed_bool)out, want));
                         continue;
                     }
                     TEST_ASSERT_EQUAL_UINT32(want * counted[v],
-                                             icmp_read(work_a, versions[v], (uint8_t)type, (embed_bool)out));
+                                             icmp_read(work_a, versions[v], (embed_u8)type, (embed_bool)out));
                     TEST_ASSERT_EQUAL_INT(status, IDEMIP_STATS_IO(work_a)->status);
                 }
             }
@@ -966,7 +966,7 @@ void test_each_icmp_type_has_its_own_counters(void)
 // zero.
 void test_an_icmp_type_counter_wraps_at_32_bits(void)
 {
-    const uint8_t version = IDEMIP_ENABLE_IPV4 ? 4u : 6u;
+    const embed_u8 version = IDEMIP_ENABLE_IPV4 ? 4u : 6u;
     Stats.clear(work_a);
     (void)icmp_bump(work_a, version, 8u, EMBED_FALSE, 0xFFFFFFFFu);
     (void)icmp_bump(work_a, version, 8u, EMBED_FALSE, 3u);
@@ -979,8 +979,8 @@ void test_an_icmp_type_counter_wraps_at_32_bits(void)
 void test_an_icmp_counter_that_is_not_there_is_refused(void)
 {
     Stats.clear(work_a);
-    static const uint8_t none[] = {0u, 5u, 255u, IDEMIP_ENABLE_IPV4 ? 5u : 4u, IDEMIP_ENABLE_IPV6 ? 5u : 6u};
-    for (size_t i = 0u; i < sizeof none; i++)
+    static const embed_u8 none[] = {0u, 5u, 255u, IDEMIP_ENABLE_IPV4 ? 5u : 4u, IDEMIP_ENABLE_IPV6 ? 5u : 6u};
+    for (embed_word i = 0u; i < EMBED_SIZEOF(none); i++)
     {
         IDEMIP_STATS_IO(work_a)->value = 7u;
         IDEMIP_STATS_IO(work_a)->value_high = 7u;
@@ -994,14 +994,14 @@ void test_an_icmp_counter_that_is_not_there_is_refused(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, icmp_bump(work_a, 6u, 8u, EMBED_FALSE, 1u));
     TEST_ASSERT_EQUAL_UINT32(0u, icmp_read(work_a, 4u, 8u, EMBED_FALSE));
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_STATS_IO(work_a)->status);
-    Stats.icmp_bump(NULL);
-    Stats.icmp_read(NULL);
+    Stats.icmp_bump(EMBED_NULL);
+    Stats.icmp_read(EMBED_NULL);
 }
 
 // --- the published offset, not just a consistent one -------------------------
 
 // The four octets at a published offset, read as bytes so nothing is assumed about the region type.
-static uint32_t raw_ctr(const uint8_t *w, size_t off)
+static embed_u32 raw_ctr(const embed_u8 *w, embed_word off)
 {
     return EMBED_CALL(proxim.load32, ProximusCfg, .at = w + off);
 }
@@ -1018,7 +1018,7 @@ void test_a_group_object_lands_at_its_published_offset(void)
     Stats.clear(work_a);
     for (int id = 0; id < IDEMIP_STAT_COUNT; id++)
     {
-        uint32_t v = 0x11000000u + (uint32_t)id;
+        embed_u32 v = 0x11000000u + (embed_u32)id;
         if (group_is_gauge(id))
         {
             set_to(work_a, (IdemIpStatsCounter)id, v);
@@ -1030,8 +1030,8 @@ void test_a_group_object_lands_at_its_published_offset(void)
     }
     for (int id = 0; id < IDEMIP_STAT_COUNT; id++)
     {
-        size_t off = IDEMIP_STATS_OFF_CTR + ((size_t)id << IDEMIP_STATS_CTR_SHIFT);
-        TEST_ASSERT_EQUAL_HEX32_MESSAGE(0x11000000u + (uint32_t)id, raw_ctr(work_a, off),
+        embed_word off = (embed_word)(IDEMIP_STATS_OFF_CTR + ((embed_word)id << IDEMIP_STATS_CTR_SHIFT));
+        TEST_ASSERT_EQUAL_HEX32_MESSAGE(0x11000000u + (embed_u32)id, raw_ctr(work_a, off),
                                         "a group object is not at its published offset");
     }
 }
@@ -1043,13 +1043,13 @@ void test_ip_in_receives_is_the_first_counter_of_the_block(void)
     Stats.clear(work_a);
     bump_by(work_a, IDEMIP_STAT_IP4_IN_RECEIVES, 0x0000002Au);
     TEST_ASSERT_EQUAL_HEX32(0x0000002Au, raw_ctr(work_a, IDEMIP_STATS_OFF_CTR));
-    TEST_ASSERT_EQUAL_HEX32(0u, raw_ctr(work_a, IDEMIP_STATS_OFF_CTR + ((size_t)1u << IDEMIP_STATS_CTR_SHIFT)));
+    TEST_ASSERT_EQUAL_HEX32(0u, raw_ctr(work_a, IDEMIP_STATS_OFF_CTR + ((embed_word)1u << IDEMIP_STATS_CTR_SHIFT)));
 
     // ipSystemStatsInOctets is the next one, and its count does not move ipSystemStatsInReceives.
     bump_by(work_a, IDEMIP_STAT_IP4_IN_OCTETS, 0x0000000Bu);
     TEST_ASSERT_EQUAL_HEX32(0x0000002Au, raw_ctr(work_a, IDEMIP_STATS_OFF_CTR));
-    TEST_ASSERT_EQUAL_HEX32(0x0000000Bu,
-                            raw_ctr(work_a, (size_t)IDEMIP_STATS_OFF_CTR + ((size_t)1u << IDEMIP_STATS_CTR_SHIFT)));
+    TEST_ASSERT_EQUAL_HEX32(
+        0x0000000Bu, raw_ctr(work_a, (embed_word)IDEMIP_STATS_OFF_CTR + ((embed_word)1u << IDEMIP_STATS_CTR_SHIFT)));
 }
 
 // The same for the interface table: interface i's row is at IDEMIP_STATS_OFF_IF plus
@@ -1057,11 +1057,11 @@ void test_ip_in_receives_is_the_first_counter_of_the_block(void)
 void test_an_interface_object_lands_at_its_published_offset(void)
 {
     Stats.clear(work_a);
-    for (uint8_t netif = 0u; netif < (uint8_t)IDEMIP_NETIF_COUNT; netif++)
+    for (embed_u8 netif = 0u; netif < (embed_u8)IDEMIP_NETIF_COUNT; netif++)
     {
         for (int id = 0; id < IDEMIP_STAT_IF_COUNT; id++)
         {
-            uint32_t v = 0x22000000u + ((uint32_t)netif << 8) + (uint32_t)id;
+            embed_u32 v = 0x22000000u + ((embed_u32)netif << 8) + (embed_u32)id;
             if (if_is_gauge(id))
             {
                 if_set_to(work_a, netif, (IdemIpStatsIfCounter)id, v);
@@ -1072,13 +1072,14 @@ void test_an_interface_object_lands_at_its_published_offset(void)
             }
         }
     }
-    for (uint8_t netif = 0u; netif < (uint8_t)IDEMIP_NETIF_COUNT; netif++)
+    for (embed_u8 netif = 0u; netif < (embed_u8)IDEMIP_NETIF_COUNT; netif++)
     {
         for (int id = 0; id < IDEMIP_STAT_IF_COUNT; id++)
         {
-            size_t off = (size_t)IDEMIP_STATS_OFF_IF + ((size_t)netif << IDEMIP_STATS_IF_ENTRY_SHIFT) +
-                         ((size_t)id << IDEMIP_STATS_CTR_SHIFT);
-            TEST_ASSERT_EQUAL_HEX32_MESSAGE(0x22000000u + ((uint32_t)netif << 8) + (uint32_t)id, raw_ctr(work_a, off),
+            embed_word off =
+                (embed_word)((embed_word)IDEMIP_STATS_OFF_IF + ((embed_word)netif << IDEMIP_STATS_IF_ENTRY_SHIFT) +
+                             ((embed_word)id << IDEMIP_STATS_CTR_SHIFT));
+            TEST_ASSERT_EQUAL_HEX32_MESSAGE(0x22000000u + ((embed_u32)netif << 8) + (embed_u32)id, raw_ctr(work_a, off),
                                             "an interface object is not at its published offset");
         }
     }
@@ -1089,12 +1090,12 @@ void test_an_interface_object_lands_at_its_published_offset(void)
 void test_counting_never_reaches_the_context(void)
 {
     Stats.clear(work_a);
-    uint32_t magic = raw_ctr(work_a, IDEMIP_STATS_OFF_CTX);
+    embed_u32 magic = raw_ctr(work_a, IDEMIP_STATS_OFF_CTX);
     TEST_ASSERT_NOT_EQUAL_UINT32(0u, magic);
 
     // The last group object and the last object of the last interface row, both at the ceiling.
     bump_by(work_a, (IdemIpStatsCounter)(IDEMIP_STAT_COUNT - 1), RFC1155_MAX);
-    if_set_to(work_a, (uint8_t)((int)IDEMIP_NETIF_COUNT - 1), IDEMIP_STAT_IF_HIGH_SPEED, RFC1155_MAX);
+    if_set_to(work_a, (embed_u8)((int)IDEMIP_NETIF_COUNT - 1), IDEMIP_STAT_IF_HIGH_SPEED, RFC1155_MAX);
     TEST_ASSERT_EQUAL_HEX32_MESSAGE(magic, raw_ctr(work_a, IDEMIP_STATS_OFF_CTX), "a count reached the context");
 
     // Still bound afterwards.
@@ -1234,10 +1235,10 @@ void test_an_interface_far_past_the_count_is_refused(void)
 
     for (int bad = (int)IDEMIP_NETIF_COUNT; bad <= 255; bad++)
     {
-        if_bump_by(work_a, (uint8_t)bad, IDEMIP_STAT_IF_IN_OCTETS, 1u);
+        if_bump_by(work_a, (embed_u8)bad, IDEMIP_STAT_IF_IN_OCTETS, 1u);
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_STATS_IO(work_a)->status,
                                       "an if_bump on an absent interface was accepted");
-        if_set_to(work_a, (uint8_t)bad, IDEMIP_STAT_IF_SPEED, 1u);
+        if_set_to(work_a, (embed_u8)bad, IDEMIP_STAT_IF_SPEED, 1u);
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_STATS_IO(work_a)->status,
                                       "an if_set on an absent interface was accepted");
     }
@@ -1265,11 +1266,11 @@ void test_no_entry_ever_reports_busy(void)
     {
         for (int id = 0; id < IDEMIP_STAT_IF_COUNT + 2; id++)
         {
-            if_bump_by(work_a, (uint8_t)netif, (IdemIpStatsIfCounter)id, 1u);
+            if_bump_by(work_a, (embed_u8)netif, (IdemIpStatsIfCounter)id, 1u);
             TEST_ASSERT_NOT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_STATS_IO(work_a)->status, "if_bump reported BUSY");
-            if_set_to(work_a, (uint8_t)netif, (IdemIpStatsIfCounter)id, 1u);
+            if_set_to(work_a, (embed_u8)netif, (IdemIpStatsIfCounter)id, 1u);
             TEST_ASSERT_NOT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_STATS_IO(work_a)->status, "if_set reported BUSY");
-            IDEMIP_STATS_IO(work_a)->if_args.netif = (uint8_t)netif;
+            IDEMIP_STATS_IO(work_a)->if_args.netif = (embed_u8)netif;
             IDEMIP_STATS_IO(work_a)->if_args.id = (IdemIpStatsIfCounter)id;
             Stats.if_read(work_a);
             TEST_ASSERT_NOT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_STATS_IO(work_a)->status, "if_read reported BUSY");
@@ -1289,7 +1290,7 @@ void test_a_refused_read_reports_zero(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_STATS_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT32(0u, IDEMIP_STATS_IO(work_a)->value);
 
-    IDEMIP_STATS_IO(work_a)->if_args.netif = (uint8_t)IDEMIP_NETIF_COUNT;
+    IDEMIP_STATS_IO(work_a)->if_args.netif = (embed_u8)IDEMIP_NETIF_COUNT;
     IDEMIP_STATS_IO(work_a)->if_args.id = IDEMIP_STAT_IF_IN_OCTETS;
     Stats.if_read(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_STATS_IO(work_a)->status);

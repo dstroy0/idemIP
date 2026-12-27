@@ -30,7 +30,7 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    void (*encrypt)(const uint8_t *key, size_t key_len, const uint8_t *in, uint8_t *out, size_t blocks);
+    void (*encrypt)(const embed_u8 *key, embed_word key_len, const embed_u8 *in, embed_u8 *out, embed_word blocks);
 } AesEngine;
 EMBED_TABLE_LAYOUT(AesEngine, encrypt);
 

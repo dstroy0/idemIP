@@ -5,7 +5,7 @@ than written against the absence of one: it asks for no allocation, no thread, n
 so it runs on bare hardware and under an OS alike. Where there is one, the OS is the caller - it hands
 the stack the memory, reads it the clock, gives it the frames, and calls it on its own schedule.
 
-The library allocates nothing. Every unit that holds state is handed one `uint8_t` array by the
+The library allocates nothing. Every unit that holds state is handed one `embed_u8` array by the
 caller, sized by a macro that unit publishes, and reads and writes nothing outside it. There is no
 file-scope mutable anywhere in `src/`, so two instances of a unit share not one byte and the whole
 footprint of a build is the arrays the application declared.
@@ -47,9 +47,9 @@ ParsMemoriaeInternae(net_pool, IDEMIP_TOTAL_BORROW + 1024u);
 LocusCarcerum(net_site, MMGR_MAXIMUM_SECURITY(net_pool));
 MMGR_OWNERS(IDEMIP_OWNERS)
 
-uint8_t *isn_w = net_site.net_pool.persistent_buf_alloc(IDEMIP_TCP_ISN_BORROW, idemip_owner_tcp_isn); // a key: first
-uint8_t *netif_w = net_site.net_pool.persistent_buf_alloc(IDEMIP_NETIF_BORROW, idemip_owner_netif);
-uint8_t *arp_w = net_site.net_pool.persistent_buf_alloc(IDEMIP_ARP_BORROW, idemip_owner_arp);
+embed_u8 *isn_w = net_site.net_pool.persistent_buf_alloc(IDEMIP_TCP_ISN_BORROW, idemip_owner_tcp_isn); // a key: first
+embed_u8 *netif_w = net_site.net_pool.persistent_buf_alloc(IDEMIP_NETIF_BORROW, idemip_owner_netif);
+embed_u8 *arp_w = net_site.net_pool.persistent_buf_alloc(IDEMIP_ARP_BORROW, idemip_owner_arp);
 ```
 
 The borrows with a key come first, so they are at the start of the pool. The temporary work of a call is at the other end,
@@ -117,6 +117,11 @@ indirection. `IDEMIP_LTO=OFF` turns the latter off.
 
 `IDEMIP_WORD_BITS` sets the machine word the whole build takes: 16, 32 or 64 bits. The default is 32,
 the word of the ESP32.
+
+A length, a count and an offset are an `embed_word`, so a word of 16 bits counts 65535 octets at most. Each sum
+that a header of a packet can take past that number has 32 bits. An MMgr pool then has 65535 octets at most, and the borrows
+of a build with each capability need more than one pool. An IPv6 packet of more than 65535 octets with its header does
+not fit in the buffer of a reassembly, and a UDP-Lite Jumbogram with a Coverage of zero gets `IDEMIP_UDPLITE_REASON_ARG`.
 
 ## Capabilities
 
@@ -434,20 +439,20 @@ header and never wired to a caller is invisible to a green test run.
 
 `harness.py check` and CI run these over the source. Each one fails the push:
 
-| Gate                                         | It fails for                                                                                                                                                                                                                                        |
-| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tools/dev_env/guards.py`                    | a table that sets a member which its build does not have, a namespace that `src/idemip.h` does not reach, a header of the C library or a call of one of its functions, a file name of a stray copy, a document that names a case which no suite has |
-| `tools/dev_env/deadstate.py`                 | a field that a unit writes into its borrow and never reads                                                                                                                                                                                          |
-| `tools/dev_env/counters.py`                  | a counter of the MIB that no code writes, or a register of them that is not true                                                                                                                                                                    |
-| `test/unwired_entries.py`                    | an entry of a unit that no code of `src/` calls and that `test/entries.txt` does not give to the application                                                                                                                                        |
-| `tools/dev_env/marks.py`                     | a mark that takes code out of the coverage and has no reason, or hides nothing                                                                                                                                                                      |
-| `test/harness.py suites --strict`            | a case that a build does not run                                                                                                                                                                                                                    |
-| `tools/dev_env/rfc.py --audit`               | a quotation of a document that the document does not have                                                                                                                                                                                           |
-| `tools/dev_env/wcet.py --check`              | a loop of `src/` with no ceiling, a function that calls itself, and a row of `docs/wcet.tsv` or `docs/wcet.md` that is not what the source gives                                                                                                    |
-| `tools/dev_env/secrets_scan.py`              | a private key, a token of a service, a password, or a file that holds one                                                                                                                                                                           |
-| `tools/dev_env/tracematrix.py --check`       | a clause with no code or no test, and a function that changed while its test did not                                                                                                                                                                |
-| `tools/crypto/test_gen_crypto_vectors.py`    | a table of known answers that its file in `test/vectors` does not give                                                                                                                                                                              |
-| `tools/crypto/test_curate_crypto_vectors.py` | a vector that is not the one of Wycheproof, of the RFC or of openssl                                                                                                                                                                                |
+| Gate                                         | It fails for                                                                                                                                                                                                                                                                              |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tools/dev_env/guards.py`                    | a table that sets a member which its build does not have, a namespace that `src/idemip.h` does not reach, a header of the C library, a type, macro or null pointer of it, or a call of one of its functions, a file name of a stray copy, a document that names a case which no suite has |
+| `tools/dev_env/deadstate.py`                 | a field that a unit writes into its borrow and never reads                                                                                                                                                                                                                                |
+| `tools/dev_env/counters.py`                  | a counter of the MIB that no code writes, or a register of them that is not true                                                                                                                                                                                                          |
+| `test/unwired_entries.py`                    | an entry of a unit that no code of `src/` calls and that `test/entries.txt` does not give to the application                                                                                                                                                                              |
+| `tools/dev_env/marks.py`                     | a mark that takes code out of the coverage and has no reason, or hides nothing                                                                                                                                                                                                            |
+| `test/harness.py suites --strict`            | a case that a build does not run                                                                                                                                                                                                                                                          |
+| `tools/dev_env/rfc.py --audit`               | a quotation of a document that the document does not have                                                                                                                                                                                                                                 |
+| `tools/dev_env/wcet.py --check`              | a loop of `src/` with no ceiling, a function that calls itself, and a row of `docs/wcet.tsv` or `docs/wcet.md` that is not what the source gives                                                                                                                                          |
+| `tools/dev_env/secrets_scan.py`              | a private key, a token of a service, a password, or a file that holds one                                                                                                                                                                                                                 |
+| `tools/dev_env/tracematrix.py --check`       | a clause with no code or no test, and a function that changed while its test did not                                                                                                                                                                                                      |
+| `tools/crypto/test_gen_crypto_vectors.py`    | a table of known answers that its file in `test/vectors` does not give                                                                                                                                                                                                                    |
+| `tools/crypto/test_curate_crypto_vectors.py` | a vector that is not the one of Wycheproof, of the RFC or of openssl                                                                                                                                                                                                                      |
 
 A gate that passes says nothing when it cannot fail. So `test/tools_test.py` puts a defect of each kind into a copy of
 this tree, and the gate must fail and must name it. It then empties each function of the gate, and that must show too.
@@ -514,8 +519,10 @@ the matrix does not prove.
 ## Style
 
 `src/` is C11 with no heap, no `auto`, and no array with automatic storage duration. No file of this
-tree includes a header of the C library, and `tools/dev_env/guards.py` checks it. The fixed widths,
-`size_t`, the dispatch tables, `EMBED_CALL`, `EMBED_STATIC_ASSERT`, `embed_bool` and
+tree includes a header of the C library or has a name of one, as `size_t`, `uint8_t` and `NULL` are, and
+`tools/dev_env/guards.py` checks it. A size is `EMBED_SIZEOF`, and no file has `sizeof`. A length, a count and
+an offset are an `embed_word`. The fixed widths,
+the dispatch tables, `EMBED_CALL`, `EMBED_STATIC_ASSERT`, `embed_bool` and
 `embed_word` are embedded_types', which `deps/` fetches. The copy, the fill, the compare and the text are MMgr's,
 from `deps/mmgr`. A program of `test/` or `tools/` takes the calls of its OS from `test/support/idemip_os.h`. Names are flat `idemip_snake_case` in one namespace. Sizes are
 powers of two so an index is a shift, because hardware divide is not on every target in the list.

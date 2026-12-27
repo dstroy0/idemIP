@@ -239,14 +239,14 @@ EMBED_ENUM_BYTE(IdemIpIgmpVersion,
  */
 typedef struct
 {
-    uint32_t group;
-    const uint32_t *sources;
-    uint32_t source;
-    uint32_t rand;
-    uint32_t now_ms;
-    uint8_t netif;
+    embed_u32 group;
+    const embed_u32 *sources;
+    embed_u32 source;
+    embed_u32 rand;
+    embed_u32 now_ms;
+    embed_u8 netif;
     IdemIpIgmpMode mode;
-    uint8_t nsrc;
+    embed_u8 nsrc;
 } IgmpGroupArgs;
 
 /**
@@ -271,14 +271,14 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t group;
-    const uint8_t *sources;
-    uint32_t max_resp_ms;
-    uint32_t rand;
-    uint32_t now_ms;
-    uint16_t nsrc;
-    uint8_t netif;
-    uint8_t qrv;
+    embed_u32 group;
+    const embed_u8 *sources;
+    embed_u32 max_resp_ms;
+    embed_u32 rand;
+    embed_u32 now_ms;
+    embed_u16 nsrc;
+    embed_u8 netif;
+    embed_u8 qrv;
     embed_bool general;
     embed_bool v1;
     embed_bool v3;
@@ -296,8 +296,8 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t group;
-    uint8_t netif;
+    embed_u32 group;
+    embed_u8 netif;
 } IgmpReportArgs;
 
 /**
@@ -309,8 +309,8 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t now_ms;
-    uint32_t rand;
+    embed_u32 now_ms;
+    embed_u32 rand;
 } IgmpTickArgs;
 
 /**
@@ -323,8 +323,8 @@ typedef struct
  */
 typedef struct
 {
-    uint8_t *out;
-    size_t cap;
+    embed_u8 *out;
+    embed_word cap;
 } IgmpWriteArgs;
 
 /**
@@ -335,7 +335,7 @@ typedef struct
  */
 typedef struct
 {
-    uint8_t *output;
+    embed_u8 *output;
 } IgmpBindArgs;
 
 /**
@@ -392,19 +392,19 @@ typedef struct
     IgmpWriteArgs write_args;
     IgmpBindArgs bind_args;
 
-    size_t out_len;
-    uint32_t group;
-    uint32_t dest;
-    uint32_t deadline_ms;
+    embed_word out_len;
+    embed_u32 group;
+    embed_u32 dest;
+    embed_u32 deadline_ms;
     IdemIpStatus status;
-    uint32_t until_ms;
+    embed_u32 until_ms;
     IdemIpIgmpState state;
     IdemIpIgmpMode mode;
     IdemIpIgmpVersion version;
-    uint8_t nsrc;
-    uint8_t index;
-    uint8_t netif;
-    uint8_t expired;
+    embed_u8 nsrc;
+    embed_u8 index;
+    embed_u8 netif;
+    embed_u8 expired;
     embed_bool last_reporter;
     embed_bool send_report;
     embed_bool send_leave;
@@ -426,7 +426,7 @@ typedef struct
 // covers both, so the table starts at a constant that no growth in either moves.
 
 #define IDEMIP_IGMP_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_IGMP_OFF_CTX (IDEMIP_IGMP_OFF_IO + IDEMIP_ROUND_UP(sizeof(IgmpIo), IDEMIP_ALIGN))
+#define IDEMIP_IGMP_OFF_CTX (IDEMIP_IGMP_OFF_IO + IDEMIP_ROUND_UP(EMBED_SIZEOF(IgmpIo), IDEMIP_ALIGN))
 #define IDEMIP_IGMP_OFF_GROUPS (IDEMIP_IGMP_OFF_IO + IDEMIP_IGMP_CTX_BYTES)
 /** @brief The octets of the message that this unit builds to send. */
 #define IDEMIP_IGMP_OFF_REPORT (IDEMIP_IGMP_OFF_GROUPS + (IDEMIP_IGMP_GROUPS << IDEMIP_IGMP_ENTRY_SHIFT))
@@ -485,33 +485,33 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const bind)(uint8_t *work);
-    void (*const join)(uint8_t *work);
-    void (*const leave)(uint8_t *work);
-    void (*const listen)(uint8_t *work);
-    void (*const find)(uint8_t *work);
-    void (*const query_in)(uint8_t *work);
-    void (*const report_in)(uint8_t *work);
-    void (*const tick)(uint8_t *work);
-    void (*const wait)(uint8_t *work);
-    void (*const write)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const bind)(embed_u8 *work);
+    void (*const join)(embed_u8 *work);
+    void (*const leave)(embed_u8 *work);
+    void (*const listen)(embed_u8 *work);
+    void (*const find)(embed_u8 *work);
+    void (*const query_in)(embed_u8 *work);
+    void (*const report_in)(embed_u8 *work);
+    void (*const tick)(embed_u8 *work);
+    void (*const wait)(embed_u8 *work);
+    void (*const write)(embed_u8 *work);
 } IgmpNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
 // entry reads is an operand in the block at offset zero, or a region of the borrow
 // at a fixed offset.
-void idemip_igmp_clear(uint8_t *work);
-void idemip_igmp_bind(uint8_t *work);
-void idemip_igmp_join(uint8_t *work);
-void idemip_igmp_leave(uint8_t *work);
-void idemip_igmp_listen(uint8_t *work);
-void idemip_igmp_find(uint8_t *work);
-void idemip_igmp_query_in(uint8_t *work);
-void idemip_igmp_report_in(uint8_t *work);
-void idemip_igmp_tick(uint8_t *work);
-void idemip_igmp_wait(uint8_t *work);
-void idemip_igmp_write(uint8_t *work);
+void idemip_igmp_clear(embed_u8 *work);
+void idemip_igmp_bind(embed_u8 *work);
+void idemip_igmp_join(embed_u8 *work);
+void idemip_igmp_leave(embed_u8 *work);
+void idemip_igmp_listen(embed_u8 *work);
+void idemip_igmp_find(embed_u8 *work);
+void idemip_igmp_query_in(embed_u8 *work);
+void idemip_igmp_report_in(embed_u8 *work);
+void idemip_igmp_tick(embed_u8 *work);
+void idemip_igmp_wait(embed_u8 *work);
+void idemip_igmp_write(embed_u8 *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.
@@ -543,19 +543,19 @@ EMBED_TABLE_STORAGE IgmpNs Igmp EMBED_UNUSED = {.clear = idemip_igmp_clear,
  */
 typedef struct
 {
-    uint32_t (*max_resp_ms)(const uint8_t *m);
-    uint8_t (*qrv)(const uint8_t *m);
-    uint32_t (*qqi_s)(const uint8_t *m);
-    uint16_t (*nsrc)(const uint8_t *m);
-    const uint8_t *(*sources)(const uint8_t *m);
+    embed_u32 (*max_resp_ms)(const embed_u8 *m);
+    embed_u8 (*qrv)(const embed_u8 *m);
+    embed_u32 (*qqi_s)(const embed_u8 *m);
+    embed_u16 (*nsrc)(const embed_u8 *m);
+    const embed_u8 *(*sources)(const embed_u8 *m);
 } IgmpMsgNs;
 EMBED_TABLE_LAYOUT(IgmpMsgNs, max_resp_ms, qrv, qqi_s, nsrc, sources);
 
-uint32_t idemip_igmp_msg_max_resp_ms(const uint8_t *m);
-uint8_t idemip_igmp_msg_qrv(const uint8_t *m);
-uint32_t idemip_igmp_msg_qqi_s(const uint8_t *m);
-uint16_t idemip_igmp_msg_nsrc(const uint8_t *m);
-const uint8_t *idemip_igmp_msg_sources(const uint8_t *m);
+embed_u32 idemip_igmp_msg_max_resp_ms(const embed_u8 *m);
+embed_u8 idemip_igmp_msg_qrv(const embed_u8 *m);
+embed_u32 idemip_igmp_msg_qqi_s(const embed_u8 *m);
+embed_u16 idemip_igmp_msg_nsrc(const embed_u8 *m);
+const embed_u8 *idemip_igmp_msg_sources(const embed_u8 *m);
 
 /** @brief The IGMPv3 Query reads. static const, like every other module's namespace. */
 EMBED_TABLE_STORAGE IgmpMsgNs IgmpMsg EMBED_UNUSED = {

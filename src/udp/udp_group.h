@@ -42,10 +42,10 @@ EMBED_ENUM_BYTE(IdemIpUdpGroupMode,
 typedef struct
 {
 #if IDEMIP_ENABLE_IPV4
-    uint8_t *igmp;
+    embed_u8 *igmp;
 #endif
 #if IDEMIP_ENABLE_IPV6
-    uint8_t *mld6;
+    embed_u8 *mld6;
 #endif
 } UdpGroupBindArgs;
 
@@ -64,23 +64,23 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *group;
-    const uint8_t *sources;
-    uint32_t now_ms;
-    uint32_t rand;
-    uint16_t pcb;
-    uint8_t netif;
-    uint8_t nsrc;
-    uint8_t ip_version;
+    const embed_u8 *group;
+    const embed_u8 *sources;
+    embed_u32 now_ms;
+    embed_u32 rand;
+    embed_u16 pcb;
+    embed_u8 netif;
+    embed_u8 nsrc;
+    embed_u8 ip_version;
     IdemIpUdpGroupMode mode;
 } UdpGroupListenArgs;
 
 /** @brief What a drop takes: a binding that closes, and the clock and the random word of the Reports. */
 typedef struct
 {
-    uint32_t now_ms;
-    uint32_t rand;
-    uint16_t pcb;
+    embed_u32 now_ms;
+    embed_u32 rand;
+    embed_u16 pcb;
 } UdpGroupDropArgs;
 
 /**
@@ -94,11 +94,11 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *group;
-    const uint8_t *source;
-    uint16_t pcb;
-    uint8_t netif;
-    uint8_t ip_version;
+    const embed_u8 *group;
+    const embed_u8 *source;
+    embed_u16 pcb;
+    embed_u8 netif;
+    embed_u8 ip_version;
 } UdpGroupTakesArgs;
 
 /**
@@ -120,7 +120,7 @@ typedef struct
     UdpGroupTakesArgs takes_args;
 
     IdemIpStatus status;
-    uint8_t records;
+    embed_u8 records;
     embed_bool taken;
 } UdpGroupIo;
 
@@ -131,7 +131,7 @@ typedef struct
 // next, which a listen makes there, and then the records.
 
 #define IDEMIP_UDP_GROUP_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_UDP_GROUP_OFF_CTX (IDEMIP_UDP_GROUP_OFF_IO + IDEMIP_ROUND_UP(sizeof(UdpGroupIo), IDEMIP_ALIGN))
+#define IDEMIP_UDP_GROUP_OFF_CTX (IDEMIP_UDP_GROUP_OFF_IO + IDEMIP_ROUND_UP(EMBED_SIZEOF(UdpGroupIo), IDEMIP_ALIGN))
 #define IDEMIP_UDP_GROUP_OFF_UNION (IDEMIP_UDP_GROUP_OFF_IO + IDEMIP_UDP_GROUP_CTX_BYTES)
 #define IDEMIP_UDP_GROUP_OFF_ROWS (IDEMIP_UDP_GROUP_OFF_UNION + IDEMIP_UDP_GROUP_UNION_BYTES)
 #define IDEMIP_UDP_GROUP_OFF_END (IDEMIP_UDP_GROUP_OFF_ROWS + (IDEMIP_UDP_GROUP_RECORDS * IDEMIP_UDP_GROUP_STRIDE))
@@ -161,18 +161,18 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const bind)(uint8_t *work);
-    void (*const listen)(uint8_t *work);
-    void (*const drop)(uint8_t *work);
-    void (*const takes)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const bind)(embed_u8 *work);
+    void (*const listen)(embed_u8 *work);
+    void (*const drop)(embed_u8 *work);
+    void (*const takes)(embed_u8 *work);
 } UdpGroupNs;
 
-void idemip_udp_group_clear(uint8_t *work);
-void idemip_udp_group_bind(uint8_t *work);
-void idemip_udp_group_listen(uint8_t *work);
-void idemip_udp_group_drop(uint8_t *work);
-void idemip_udp_group_takes(uint8_t *work);
+void idemip_udp_group_clear(embed_u8 *work);
+void idemip_udp_group_bind(embed_u8 *work);
+void idemip_udp_group_listen(embed_u8 *work);
+void idemip_udp_group_drop(embed_u8 *work);
+void idemip_udp_group_takes(embed_u8 *work);
 
 /** @brief The one symbol this module exports. It is constant, so it costs no RAM. */
 EMBED_TABLE_STORAGE UdpGroupNs UdpGroup EMBED_UNUSED = {.clear = idemip_udp_group_clear,

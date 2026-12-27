@@ -30,7 +30,7 @@ EMBED_BEGIN_DECLS
 #define IDEMIP_IP4_ROUTE_HOPS 9u
 
 /** @brief The octets that a route of @p hops addresses adds to a header, with one No Operation in front of it. */
-#define IDEMIP_IP4_ROUTE_BYTES(hops) (((size_t)(hops) << 2) + 4u)
+#define IDEMIP_IP4_ROUTE_BYTES(hops) (((embed_word)(hops) << 2) + 4u)
 
 /**
  * @brief A route from this host, in the order of travel.
@@ -41,8 +41,8 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    uint32_t hop[IDEMIP_IP4_ROUTE_HOPS];
-    uint8_t count;
+    embed_u32 hop[IDEMIP_IP4_ROUTE_HOPS];
+    embed_u8 count;
     embed_bool strict;
 } Ip4SourceRoute;
 
@@ -64,9 +64,9 @@ EMBED_ENUM_BYTE(IdemIpIp4RouteKind,
  */
 typedef struct
 {
-    const uint8_t *hdr;
+    const embed_u8 *hdr;
     Ip4SourceRoute *return_route;
-    uint8_t *problem;
+    embed_u8 *problem;
 } Ip4RouteReadArgs;
 
 /**
@@ -79,7 +79,7 @@ typedef struct
  */
 typedef struct
 {
-    uint8_t *hdr;
+    embed_u8 *hdr;
     const Ip4SourceRoute *route;
 } Ip4RouteWriteArgs;
 
@@ -87,11 +87,11 @@ typedef struct
 typedef struct
 {
     IdemIpIp4RouteKind (*read)(const Ip4RouteReadArgs *args);
-    size_t (*write)(const Ip4RouteWriteArgs *args);
-    const uint8_t *(*destination)(const uint8_t *hdr);
+    embed_word (*write)(const Ip4RouteWriteArgs *args);
+    const embed_u8 *(*destination)(const embed_u8 *hdr);
     embed_bool (*valid)(const Ip4SourceRoute *route);
-    size_t (*len)(const Ip4SourceRoute *route);
-    void (*back)(const uint8_t *hdr, uint8_t pointer, Ip4SourceRoute *route);
+    embed_word (*len)(const Ip4SourceRoute *route);
+    void (*back)(const embed_u8 *hdr, embed_u8 pointer, Ip4SourceRoute *route);
 } Ip4SourceRouteNs;
 EMBED_TABLE_LAYOUT(Ip4SourceRouteNs, read, write, destination, valid, len, back);
 
@@ -113,7 +113,7 @@ IdemIpIp4RouteKind idemip_ip4_source_route_read(const Ip4RouteReadArgs *args);
  * @return The octets that the header grew by. Zero where the route has no address or a bad one, where the header has
  *         options, or where the datagram would be too long. The header then stays as it was.
  */
-size_t idemip_ip4_source_route_write(const Ip4RouteWriteArgs *args);
+embed_word idemip_ip4_source_route_write(const Ip4RouteWriteArgs *args);
 
 /**
  * @brief The last destination of a header that this host sent, from the quote of an ICMP error.
@@ -121,7 +121,7 @@ size_t idemip_ip4_source_route_write(const Ip4RouteWriteArgs *args);
  * @param hdr the header, whole
  * @return The last address of a route that is not complete, and else the Destination Address. Network order.
  */
-const uint8_t *idemip_ip4_source_route_destination(const uint8_t *hdr);
+const embed_u8 *idemip_ip4_source_route_destination(const embed_u8 *hdr);
 
 /**
  * @brief The route of an ICMP error message about a datagram: the part of its source route that it went by, in reverse.
@@ -134,7 +134,7 @@ const uint8_t *idemip_ip4_source_route_destination(const uint8_t *hdr);
  * @param pointer the octet that a Parameter Problem names, and zero for each other message
  * @param route   takes the route. Its count is zero where the message goes straight to the source
  */
-void idemip_ip4_source_route_back(const uint8_t *hdr, uint8_t pointer, Ip4SourceRoute *route);
+void idemip_ip4_source_route_back(const embed_u8 *hdr, embed_u8 pointer, Ip4SourceRoute *route);
 
 /**
  * @brief Whether each address of a route names one host.
@@ -151,7 +151,7 @@ embed_bool idemip_ip4_source_route_valid(const Ip4SourceRoute *route);
  * @param route the route
  * @return Zero for a route of zero addresses.
  */
-size_t idemip_ip4_source_route_len(const Ip4SourceRoute *route);
+embed_word idemip_ip4_source_route_len(const Ip4SourceRoute *route);
 
 EMBED_TABLE_STORAGE Ip4SourceRouteNs ip4_source_route EMBED_UNUSED = {
     .read = idemip_ip4_source_route_read,

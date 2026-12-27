@@ -28,16 +28,16 @@ EMBED_BEGIN_DECLS
 // by. Padded to 1 << IDEMIP_ARP_ENTRY_SHIFT so row i sits at (i << IDEMIP_ARP_ENTRY_SHIFT).
 typedef struct
 {
-    uint32_t spa;
-    uint32_t used_ms;
-    uint32_t req_ms;
-    uint16_t pro;
-    uint8_t sha[IDEMIP_ARP_HLN_ETHERNET];
-    uint8_t state;
-    uint8_t netif;
-    uint8_t pending;
-    uint8_t tries;
-    uint8_t reserved[8];
+    embed_u32 spa;
+    embed_u32 used_ms;
+    embed_u32 req_ms;
+    embed_u16 pro;
+    embed_u8 sha[IDEMIP_ARP_HLN_ETHERNET];
+    embed_u8 state;
+    embed_u8 netif;
+    embed_u8 pending;
+    embed_u8 tries;
+    embed_u8 reserved[8];
 } ArpEntry;
 
 // One hold: the pinned receive descriptor, its frame length, the address it waits on, the row it
@@ -45,28 +45,28 @@ typedef struct
 // 1 << IDEMIP_ARP_PENDING_ENTRY_SHIFT.
 typedef struct
 {
-    uint32_t deadline_ms;
-    uint32_t spa;
-    uint16_t desc;
-    uint16_t len;
-    uint8_t entry;
-    uint8_t next;
-    uint8_t state;
-    uint8_t reserved[1];
+    embed_u32 deadline_ms;
+    embed_u32 spa;
+    embed_u16 desc;
+    embed_u16 len;
+    embed_u8 entry;
+    embed_u8 next;
+    embed_u8 state;
+    embed_u8 reserved[1];
 } ArpPending;
 
 // The context: the mark, the millisecond of the last sweep, and how many descriptors are held.
 typedef struct
 {
-    uint32_t ready;
-    uint32_t tick_ms;
-    uint8_t held;
-    uint8_t reserved[3];
+    embed_u32 ready;
+    embed_u32 tick_ms;
+    embed_u8 held;
+    embed_u8 reserved[3];
 } ArpCtx;
 
 // Where this unit's context sits, as a compile-time fact: on the alignment, and inside what
 // holds it. common.h's IDEMIP_ASSERT_REGION states both.
-IDEMIP_ASSERT_REGION(IDEMIP_ARP_OFF_CTX, sizeof(ArpCtx), IDEMIP_ARP_OFF_TAB, "arp_table's context");
+IDEMIP_ASSERT_REGION(IDEMIP_ARP_OFF_CTX, EMBED_SIZEOF(ArpCtx), IDEMIP_ARP_OFF_TAB, "arp_table's context");
 
 // What a hold is doing. A hold off every row list still pins a descriptor, so it stays taken until
 // tick hands the descriptor back.
@@ -77,14 +77,14 @@ EMBED_ENUM_BYTE(ArpHoldState,
 );
 
 // Row i is at (i << SHIFT), so the width has to be exactly the shift.
-EMBED_STATIC_ASSERT(sizeof(ArpEntry) == (1u << IDEMIP_ARP_ENTRY_SHIFT),
+EMBED_STATIC_ASSERT(EMBED_SIZEOF(ArpEntry) == (1u << IDEMIP_ARP_ENTRY_SHIFT),
                     "an ArpEntry must be exactly 1 << IDEMIP_ARP_ENTRY_SHIFT wide - pad it, or raise the shift");
 EMBED_STATIC_ASSERT(
-    sizeof(ArpPending) == (1u << IDEMIP_ARP_PENDING_ENTRY_SHIFT),
+    EMBED_SIZEOF(ArpPending) == (1u << IDEMIP_ARP_PENDING_ENTRY_SHIFT),
     "an ArpPending must be exactly 1 << IDEMIP_ARP_PENDING_ENTRY_SHIFT wide - pad it, or raise the shift");
 
 // The head region carries the operand block and the context, both outside either table.
-EMBED_STATIC_ASSERT(IDEMIP_ARP_OFF_CTX + sizeof(ArpCtx) <= IDEMIP_ARP_CTX_BYTES,
+EMBED_STATIC_ASSERT(IDEMIP_ARP_OFF_CTX + EMBED_SIZEOF(ArpCtx) <= IDEMIP_ARP_CTX_BYTES,
                     "IDEMIP_ARP_CTX_BYTES is short of the operand block and the context - raise it in idemip_config.h");
 
 // The caller's borrow, split: the head region, then the rows, then the holds. arp_table.h publishes
@@ -118,21 +118,21 @@ EMBED_STATIC_ASSERT(ARP_MAXPENDING_MS < 0x80000000u,
 // The regions, at their offsets in the caller's borrow.
 #define ARP_IO(w) IDEMIP_ARP_IO(w)
 #define ARP_CTX(w) ((ArpCtx *)(void *)((w) + IDEMIP_ARP_OFF_CTX))
-#define ARP_AT(w, i) ((ArpEntry *)(void *)((w) + IDEMIP_ARP_OFF_TAB + ((size_t)(i) << IDEMIP_ARP_ENTRY_SHIFT)))
+#define ARP_AT(w, i) ((ArpEntry *)(void *)((w) + IDEMIP_ARP_OFF_TAB + ((embed_word)(i) << IDEMIP_ARP_ENTRY_SHIFT)))
 #define ARP_PENDING_AT(w, i)                                                                                           \
-    ((ArpPending *)(void *)((w) + IDEMIP_ARP_OFF_PENDING + ((size_t)(i) << IDEMIP_ARP_PENDING_ENTRY_SHIFT)))
+    ((ArpPending *)(void *)((w) + IDEMIP_ARP_OFF_PENDING + ((embed_word)(i) << IDEMIP_ARP_PENDING_ENTRY_SHIFT)))
 
-#define ARP_NONE ((uint8_t)IDEMIP_ARP_INDEX_NONE)
+#define ARP_NONE ((embed_u8)IDEMIP_ARP_INDEX_NONE)
 
 // A borrow clear has not run on holds no list terminator, so every entry but clear refuses it.
-static embed_bool arp_ready(uint8_t *work)
+static embed_bool arp_ready(embed_u8 *work)
 {
     return (embed_bool)(ARP_CTX(work)->ready == ARP_READY);
 }
 
 // True when @p now_ms is at or past @p deadline_ms. The difference is read in the low half of the
 // 32-bit range, so a clock that wrapped past the deadline still reads as due.
-static embed_bool arp_due(uint32_t now_ms, uint32_t deadline_ms)
+static embed_bool arp_due(embed_u32 now_ms, embed_u32 deadline_ms)
 {
     return (embed_bool)((now_ms - deadline_ms) < 0x80000000u);
 }
@@ -142,14 +142,14 @@ static embed_bool arp_due(uint32_t now_ms, uint32_t deadline_ms)
 // The row holding the RFC 826 key <ar$pro, ar$spa>, or ARP_NONE. RFC 826 "Packet Reception" keys on
 // that pair alone, so a row matches whatever interface it was learned on. The walk is bounded by
 // IDEMIP_ARP_ENTRIES.
-static uint8_t arp_row_find(uint8_t *work, uint16_t pro, uint32_t spa, uint8_t netif)
+static embed_u8 arp_row_find(embed_u8 *work, embed_u16 pro, embed_u32 spa, embed_u8 netif)
 {
-    for (uint8_t i = 0u; i < (uint8_t)IDEMIP_ARP_ENTRIES; i++)
+    for (embed_u8 i = 0u; i < (embed_u8)IDEMIP_ARP_ENTRIES; i++)
     {
         const ArpEntry *e = ARP_AT(work, i);
         // RFC 3927 sec 3.2: an address can be a different host on each link, so the row is of one interface.
         const embed_bool here =
-            (embed_bool)(e->state != (uint8_t)IDEMIP_ARP_STATE_FREE && e->spa == spa && e->netif == netif);
+            (embed_bool)(e->state != (embed_u8)IDEMIP_ARP_STATE_FREE && e->spa == spa && e->netif == netif);
         // Not measured on the protocol: every entry refuses a pair whose protocol is not
         // IDEMIP_ARP_PRO_IPV4 before it reaches this walk, so every row in use is on that one and so
         // is every lookup. It is written because RFC 826 has its algorithm over the pair rather than
@@ -166,20 +166,20 @@ static uint8_t arp_row_find(uint8_t *work, uint16_t pro, uint32_t spa, uint8_t n
 // Every hold waiting on row @p i stops waiting and becomes reclaimable, so tick hands its pinned
 // descriptor back; then the row is the zero state with a terminated list. The walk is bounded by
 // IDEMIP_ARP_PENDING.
-static void arp_row_free(uint8_t *work, uint8_t i)
+static void arp_row_free(embed_u8 *work, embed_u8 i)
 {
     ArpEntry *e = ARP_AT(work, i);
-    uint8_t h = e->pending;
-    for (uint8_t n = 0u; n < (uint8_t)IDEMIP_ARP_PENDING && h != ARP_NONE; n++)
+    embed_u8 h = e->pending;
+    for (embed_u8 n = 0u; n < (embed_u8)IDEMIP_ARP_PENDING && h != ARP_NONE; n++)
     {
         ArpPending *p = ARP_PENDING_AT(work, h);
-        uint8_t next = p->next;
+        embed_u8 next = p->next;
         p->entry = ARP_NONE;
         p->next = ARP_NONE;
-        p->state = (uint8_t)ARP_HOLD_RECLAIM;
+        p->state = (embed_u8)ARP_HOLD_RECLAIM;
         h = next;
     }
-    mmgr_buf_zero(e, sizeof *e);
+    mmgr_buf_zero(e, EMBED_SIZEOF(*e));
     e->pending = ARP_NONE;
 }
 
@@ -189,21 +189,21 @@ static void arp_row_free(uint8_t *work, uint8_t i)
 //
 // RFC 826 "Related issue": "if no packets are received from a host for a suitable length of time, the
 // address resolution entry is forgotten."
-static uint8_t arp_row_take(uint8_t *work, uint32_t now_ms)
+static embed_u8 arp_row_take(embed_u8 *work, embed_u32 now_ms)
 {
-    for (uint8_t i = 0u; i < (uint8_t)IDEMIP_ARP_ENTRIES; i++)
+    for (embed_u8 i = 0u; i < (embed_u8)IDEMIP_ARP_ENTRIES; i++)
     {
-        if (ARP_AT(work, i)->state == (uint8_t)IDEMIP_ARP_STATE_FREE)
+        if (ARP_AT(work, i)->state == (embed_u8)IDEMIP_ARP_STATE_FREE)
         {
             return i;
         }
     }
-    uint8_t victim = ARP_NONE;
-    uint32_t oldest = 0u;
-    for (uint8_t i = 0u; i < (uint8_t)IDEMIP_ARP_ENTRIES; i++)
+    embed_u8 victim = ARP_NONE;
+    embed_u32 oldest = 0u;
+    for (embed_u8 i = 0u; i < (embed_u8)IDEMIP_ARP_ENTRIES; i++)
     {
         const ArpEntry *e = ARP_AT(work, i);
-        uint32_t age = (now_ms - e->used_ms);
+        embed_u32 age = (now_ms - e->used_ms);
         if (e->pending == ARP_NONE && age >= oldest)
         {
             oldest = age;
@@ -222,10 +222,10 @@ static uint8_t arp_row_take(uint8_t *work, uint32_t now_ms)
 }
 
 // The row, keyed and stamped, with no hardware address and no holds.
-static void arp_row_open(uint8_t *work, uint8_t i, uint16_t pro, uint32_t spa, uint32_t now_ms)
+static void arp_row_open(embed_u8 *work, embed_u8 i, embed_u16 pro, embed_u32 spa, embed_u32 now_ms)
 {
     ArpEntry *e = ARP_AT(work, i);
-    mmgr_buf_zero(e, sizeof *e);
+    mmgr_buf_zero(e, EMBED_SIZEOF(*e));
     e->pro = pro;
     e->spa = spa;
     e->used_ms = now_ms;
@@ -234,14 +234,14 @@ static void arp_row_open(uint8_t *work, uint8_t i, uint16_t pro, uint32_t spa, u
 
 // A row that waits for the REPLY about @p ip, with the interface that its REQUESTs go out on. ARP_NONE where the table
 // has no row to give.
-static uint8_t arp_row_wait(uint8_t *work, uint32_t ip, uint8_t netif, uint32_t now_ms)
+static embed_u8 arp_row_wait(embed_u8 *work, embed_u32 ip, embed_u8 netif, embed_u32 now_ms)
 {
-    const uint8_t row = arp_row_take(work, now_ms);
+    const embed_u8 row = arp_row_take(work, now_ms);
     // Not measured, for the reason written at arp_row_take.
     if (row != ARP_NONE) // GCOVR_EXCL_BR_LINE
     {
-        arp_row_open(work, row, (uint16_t)IDEMIP_ARP_PRO_IPV4, ip, now_ms);
-        ARP_AT(work, row)->state = (uint8_t)IDEMIP_ARP_STATE_PENDING;
+        arp_row_open(work, row, (embed_u16)IDEMIP_ARP_PRO_IPV4, ip, now_ms);
+        ARP_AT(work, row)->state = (embed_u8)IDEMIP_ARP_STATE_PENDING;
         ARP_AT(work, row)->netif = netif;
     }
     return row;
@@ -254,8 +254,8 @@ static uint8_t arp_row_wait(uint8_t *work, uint32_t ip, uint8_t netif, uint32_t 
 // @p add_absent is that second step's condition, "?Am I the target protocol address?". False leaves a
 // pair that is not in the table out of it, which is what keeps a REQUEST for a third party from
 // creating a row. Reports the row, or ARP_NONE when nothing was merged and nothing was added.
-static uint8_t arp_learn(uint8_t *work, uint16_t pro, uint32_t spa, const uint8_t *sha, uint8_t netif, uint32_t now_ms,
-                         embed_bool add_absent, embed_bool *merged)
+static embed_u8 arp_learn(embed_u8 *work, embed_u16 pro, embed_u32 spa, const embed_u8 *sha, embed_u8 netif,
+                          embed_u32 now_ms, embed_bool add_absent, embed_bool *merged)
 {
     // RFC 1812 sec 3.3.2: "A router MUST not believe any ARP reply that claims that the Link Layer
     // address of another host or router is a broadcast or multicast address." Bit 0 of the first
@@ -265,7 +265,7 @@ static uint8_t arp_learn(uint8_t *work, uint16_t pro, uint32_t spa, const uint8_
         *merged = EMBED_FALSE;
         return ARP_NONE;
     }
-    uint8_t i = arp_row_find(work, pro, spa, netif);
+    embed_u8 i = arp_row_find(work, pro, spa, netif);
     *merged = (embed_bool)(i != ARP_NONE);
     if (i == ARP_NONE)
     {
@@ -283,7 +283,7 @@ static uint8_t arp_learn(uint8_t *work, uint16_t pro, uint32_t spa, const uint8_
     }
     ArpEntry *e = ARP_AT(work, i);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = e->sha, .at = sha, .size = IDEMIP_ARP_HLN_ETHERNET);
-    e->state = (uint8_t)IDEMIP_ARP_STATE_STABLE;
+    e->state = (embed_u8)IDEMIP_ARP_STATE_STABLE;
     e->netif = netif;
     e->used_ms = now_ms; // RFC 1122 sec 2.3.2.1: the timeout restarts when the entry is refreshed
     e->req_ms = 0u;
@@ -293,11 +293,11 @@ static uint8_t arp_learn(uint8_t *work, uint16_t pro, uint32_t spa, const uint8_
 
 // The first hold in the zero state, or ARP_NONE. Nothing is claimed here, so a caller that cannot go
 // on leaves the table as it found it.
-static uint8_t arp_hold_free(uint8_t *work)
+static embed_u8 arp_hold_free(embed_u8 *work)
 {
-    for (uint8_t h = 0u; h < (uint8_t)IDEMIP_ARP_PENDING; h++)
+    for (embed_u8 h = 0u; h < (embed_u8)IDEMIP_ARP_PENDING; h++)
     {
-        if (ARP_PENDING_AT(work, h)->state == (uint8_t)ARP_HOLD_FREE)
+        if (ARP_PENDING_AT(work, h)->state == (embed_u8)ARP_HOLD_FREE)
         {
             return h;
         }
@@ -307,7 +307,7 @@ static uint8_t arp_hold_free(uint8_t *work)
 
 // Hold @p h at the tail of row @p i's list, so holds come off in the order they went on. The walk is
 // bounded by IDEMIP_ARP_PENDING.
-static void arp_hold_link(uint8_t *work, uint8_t i, uint8_t h)
+static void arp_hold_link(embed_u8 *work, embed_u8 i, embed_u8 h)
 {
     ArpEntry *e = ARP_AT(work, i);
     ARP_PENDING_AT(work, h)->next = ARP_NONE;
@@ -316,12 +316,12 @@ static void arp_hold_link(uint8_t *work, uint8_t i, uint8_t h)
         e->pending = h;
         return;
     }
-    uint8_t cur = e->pending;
+    embed_u8 cur = e->pending;
     // Not measured where the count runs out: a list holds packets drawn from a table of
     // IDEMIP_ARP_PENDING, each on one row's list at a time, so a walk of that many steps has been
     // over every hold there is and the link it followed ended first. The count is written because the
     // walk is over next fields a caller's borrow holds, and one that cannot end is one that hangs.
-    for (uint8_t n = 0u; n < (uint8_t)IDEMIP_ARP_PENDING; n++) // GCOVR_EXCL_BR_LINE
+    for (embed_u8 n = 0u; n < (embed_u8)IDEMIP_ARP_PENDING; n++) // GCOVR_EXCL_BR_LINE
     {
         ArpPending *p = ARP_PENDING_AT(work, cur);
         if (p->next == ARP_NONE)
@@ -335,14 +335,14 @@ static void arp_hold_link(uint8_t *work, uint8_t i, uint8_t h)
 
 // Hold @p h off row @p i's list, the list left terminated either way. The walk is bounded by
 // IDEMIP_ARP_PENDING.
-static void arp_hold_unlink(uint8_t *work, uint8_t i, uint8_t h)
+static void arp_hold_unlink(embed_u8 *work, embed_u8 i, embed_u8 h)
 {
     ArpEntry *e = ARP_AT(work, i);
-    uint8_t cur = e->pending;
-    uint8_t prev = ARP_NONE;
+    embed_u8 cur = e->pending;
+    embed_u8 prev = ARP_NONE;
     // Not measured where the count runs out, for the reason written at arp_hold_link.
-    for (uint8_t n = 0u; n < (uint8_t)IDEMIP_ARP_PENDING && // GCOVR_EXCL_BR_LINE
-                         cur != ARP_NONE;
+    for (embed_u8 n = 0u; n < (embed_u8)IDEMIP_ARP_PENDING && // GCOVR_EXCL_BR_LINE
+                          cur != ARP_NONE;
          n++)
     {
         ArpPending *p = ARP_PENDING_AT(work, cur);
@@ -371,17 +371,17 @@ static void arp_hold_unlink(uint8_t *work, uint8_t i, uint8_t h)
 //
 // RFC 1122 sec 2.3.2.1: "An implementation of the Address Resolution Protocol (ARP) [LINK:2] MUST provide a mechanism
 // to flush out-of-date cache entries."
-static void arp_age_rows(uint8_t *work, uint32_t now_ms)
+static void arp_age_rows(embed_u8 *work, embed_u32 now_ms)
 {
-    for (uint8_t i = 0u; i < (uint8_t)IDEMIP_ARP_ENTRIES; i++)
+    for (embed_u8 i = 0u; i < (embed_u8)IDEMIP_ARP_ENTRIES; i++)
     {
         const ArpEntry *e = ARP_AT(work, i);
-        if (e->state == (uint8_t)IDEMIP_ARP_STATE_FREE)
+        if (e->state == (embed_u8)IDEMIP_ARP_STATE_FREE)
         {
             continue;
         }
-        uint32_t age = (now_ms - e->used_ms);
-        uint32_t bound = (e->state == (uint8_t)IDEMIP_ARP_STATE_PENDING) ? ARP_MAXPENDING_MS : ARP_MAXAGE_MS;
+        embed_u32 age = (now_ms - e->used_ms);
+        embed_u32 bound = (e->state == (embed_u8)IDEMIP_ARP_STATE_PENDING) ? ARP_MAXPENDING_MS : ARP_MAXAGE_MS;
         if (age >= bound)
         {
             arp_row_free(work, i);
@@ -390,12 +390,12 @@ static void arp_age_rows(uint8_t *work, uint32_t now_ms)
 }
 
 // Holds past their deadline stop waiting and become reclaimable, their descriptors still pinned.
-static void arp_expire_holds(uint8_t *work, uint32_t now_ms)
+static void arp_expire_holds(embed_u8 *work, embed_u32 now_ms)
 {
-    for (uint8_t h = 0u; h < (uint8_t)IDEMIP_ARP_PENDING; h++)
+    for (embed_u8 h = 0u; h < (embed_u8)IDEMIP_ARP_PENDING; h++)
     {
         ArpPending *p = ARP_PENDING_AT(work, h);
-        if (p->state != (uint8_t)ARP_HOLD_WAIT || !arp_due(now_ms, p->deadline_ms))
+        if (p->state != (embed_u8)ARP_HOLD_WAIT || !arp_due(now_ms, p->deadline_ms))
         {
             continue;
         }
@@ -408,26 +408,26 @@ static void arp_expire_holds(uint8_t *work, uint32_t now_ms)
             arp_hold_unlink(work, p->entry, h);
         }
         p->entry = ARP_NONE;
-        p->state = (uint8_t)ARP_HOLD_RECLAIM;
+        p->state = (embed_u8)ARP_HOLD_RECLAIM;
     }
 }
 
 // One reclaimable hold's descriptor, into the operand block, and the hold goes free. len is the
 // octets of a frame, never zero, so it is what tells a handed-back descriptor from a REQUEST report.
-static embed_bool arp_report_reclaim(uint8_t *work)
+static embed_bool arp_report_reclaim(embed_u8 *work)
 {
     ArpTableIo *io = ARP_IO(work);
-    for (uint8_t h = 0u; h < (uint8_t)IDEMIP_ARP_PENDING; h++)
+    for (embed_u8 h = 0u; h < (embed_u8)IDEMIP_ARP_PENDING; h++)
     {
         ArpPending *p = ARP_PENDING_AT(work, h);
-        if (p->state != (uint8_t)ARP_HOLD_RECLAIM)
+        if (p->state != (embed_u8)ARP_HOLD_RECLAIM)
         {
             continue;
         }
         io->desc = p->desc;
         io->len = p->len;
         io->ip = p->spa;
-        mmgr_buf_zero(p, sizeof *p);
+        mmgr_buf_zero(p, EMBED_SIZEOF(*p));
         // Not measured on the empty arm: the count rises with the hold that is being given back
         // here, so it cannot be at zero while one is in hand. It is written because the count is what
         // idemip_arp_queue reads to refuse a packet, and a count that wrapped would refuse every one.
@@ -443,13 +443,13 @@ static embed_bool arp_report_reclaim(uint8_t *work)
 // The address of one row a REQUEST is due for, into the operand block. RFC 1122 sec 2.3.2.1 holds the
 // rate to one per second per destination, so a row that has had one inside ARP_REQUEST_MIN_MS is
 // passed over; a row that has had none is due at once.
-static embed_bool arp_report_request(uint8_t *work, uint32_t now_ms)
+static embed_bool arp_report_request(embed_u8 *work, embed_u32 now_ms)
 {
     ArpTableIo *io = ARP_IO(work);
-    for (uint8_t i = 0u; i < (uint8_t)IDEMIP_ARP_ENTRIES; i++)
+    for (embed_u8 i = 0u; i < (embed_u8)IDEMIP_ARP_ENTRIES; i++)
     {
         ArpEntry *e = ARP_AT(work, i);
-        if (e->state != (uint8_t)IDEMIP_ARP_STATE_PENDING)
+        if (e->state != (embed_u8)IDEMIP_ARP_STATE_PENDING)
         {
             continue;
         }
@@ -480,14 +480,14 @@ static embed_bool arp_report_request(uint8_t *work, uint32_t now_ms)
 
 // The context and both tables, zeroed, then the mark. The operand block is the caller's and is left
 // as it stands.
-void idemip_arp_clear(uint8_t *work)
+void idemip_arp_clear(embed_u8 *work)
 {
     if (!work)
     {
         return; // no borrow, so nowhere to report
     }
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work + IDEMIP_ARP_OFF_CTX, .val = 0,
-               .bytes = (size_t)IDEMIP_ARP_BORROW - IDEMIP_ARP_OFF_CTX);
+               .bytes = (embed_word)IDEMIP_ARP_BORROW - IDEMIP_ARP_OFF_CTX);
     ARP_CTX(work)->ready = ARP_READY;
     ARP_IO(work)->status = IDEMIP_OK;
 }
@@ -495,7 +495,7 @@ void idemip_arp_clear(uint8_t *work)
 // RFC 826 "Packet Reception", the merge and the add over one triplet the caller already trusts. A
 // full table whose every row carries pinned holds is BUSY, because a hold's deadline frees one; a
 // triplet this end cannot key is ERR, because no retry changes the operands.
-void idemip_arp_add(uint8_t *work)
+void idemip_arp_add(embed_u8 *work)
 {
     if (!work)
     {
@@ -512,14 +512,14 @@ void idemip_arp_add(uint8_t *work)
     // RFC 826 "?Do I speak the protocol in ar$pro?": this end speaks IPv4, and a row keyed on
     // {0,0} names no host (RFC 1122 sec 3.2.1.3 (a)). arp_learn refuses a group ar$sha (RFC 1812
     // sec 3.3.2), and no retry changes the address, so that refusal is ERR here and not BUSY.
-    if (io->add_args.sha == NULL || io->add_args.pro != (uint16_t)IDEMIP_ARP_PRO_IPV4 || io->add_args.spa == 0u ||
-        (io->add_args.sha[0] & 0x01u) != 0u)
+    if (io->add_args.sha == EMBED_NULL || io->add_args.pro != (embed_u16)IDEMIP_ARP_PRO_IPV4 ||
+        io->add_args.spa == 0u || (io->add_args.sha[0] & 0x01u) != 0u)
     {
         return;
     }
     embed_bool merged = EMBED_FALSE;
-    uint8_t i = arp_learn(work, io->add_args.pro, io->add_args.spa, io->add_args.sha, io->add_args.netif, io->now_ms,
-                          EMBED_TRUE, &merged);
+    embed_u8 i = arp_learn(work, io->add_args.pro, io->add_args.spa, io->add_args.sha, io->add_args.netif, io->now_ms,
+                           EMBED_TRUE, &merged);
     // Not measured: the test above refuses a group ar$sha, and arp_row_take finds a row for the rest,
     // for the reason written there. The arm stays because arp_learn reports ARP_NONE, and a full
     // table of held rows is a state that a retry can leave.
@@ -543,7 +543,7 @@ void idemip_arp_add(uint8_t *work)
 // queue the frame, which opens the row and starts the REQUESTs. The timeout is not restarted here:
 // RFC 1122 sec 2.3.2.1 mechanism (1) times an entry out "even if they are in use", and restarts only
 // on observing the peer's own ARP.
-void idemip_arp_find(uint8_t *work)
+void idemip_arp_find(embed_u8 *work)
 {
     if (!work)
     {
@@ -551,7 +551,7 @@ void idemip_arp_find(uint8_t *work)
     }
     ArpTableIo *io = ARP_IO(work);
     io->status = IDEMIP_ERR;
-    io->mac = NULL;
+    io->mac = EMBED_NULL;
     io->index = ARP_NONE;
     io->state = IDEMIP_ARP_STATE_FREE;
     io->netif = 0;
@@ -559,11 +559,11 @@ void idemip_arp_find(uint8_t *work)
     {
         return;
     }
-    if (io->find_args.pro != (uint16_t)IDEMIP_ARP_PRO_IPV4 || io->find_args.spa == 0u)
+    if (io->find_args.pro != (embed_u16)IDEMIP_ARP_PRO_IPV4 || io->find_args.spa == 0u)
     {
         return;
     }
-    uint8_t i = arp_row_find(work, io->find_args.pro, io->find_args.spa, io->find_args.netif);
+    embed_u8 i = arp_row_find(work, io->find_args.pro, io->find_args.spa, io->find_args.netif);
     if (i == ARP_NONE)
     {
         return;
@@ -572,7 +572,7 @@ void idemip_arp_find(uint8_t *work)
     io->index = i;
     io->state = (IdemIpArpState)e->state;
     io->netif = e->netif;
-    if (e->state == (uint8_t)IDEMIP_ARP_STATE_PENDING)
+    if (e->state == (embed_u8)IDEMIP_ARP_STATE_PENDING)
     {
         io->status = IDEMIP_BUSY;
         return;
@@ -582,7 +582,7 @@ void idemip_arp_find(uint8_t *work)
 }
 
 // One row by its place. The report does not touch the two stamps, so a reader does not keep a row that no traffic uses.
-void idemip_arp_get(uint8_t *work)
+void idemip_arp_get(embed_u8 *work)
 {
     if (!work)
     {
@@ -590,13 +590,13 @@ void idemip_arp_get(uint8_t *work)
     }
     ArpTableIo *const io = ARP_IO(work);
     io->status = IDEMIP_ERR;
-    io->mac = NULL;
-    if (!arp_ready(work) || io->get_args.index >= (uint8_t)IDEMIP_ARP_ENTRIES)
+    io->mac = EMBED_NULL;
+    if (!arp_ready(work) || io->get_args.index >= (embed_u8)IDEMIP_ARP_ENTRIES)
     {
         return;
     }
     const ArpEntry *const row = ARP_AT(work, io->get_args.index);
-    if (row->state == (uint8_t)IDEMIP_ARP_STATE_FREE)
+    if (row->state == (embed_u8)IDEMIP_ARP_STATE_FREE)
     {
         return;
     }
@@ -604,14 +604,14 @@ void idemip_arp_get(uint8_t *work)
     io->index = io->get_args.index;
     io->state = (IdemIpArpState)row->state;
     io->netif = row->netif;
-    io->mac = (row->state == (uint8_t)IDEMIP_ARP_STATE_STABLE) ? row->sha : NULL;
+    io->mac = (row->state == (embed_u8)IDEMIP_ARP_STATE_STABLE) ? row->sha : EMBED_NULL;
     io->status = IDEMIP_OK;
 }
 
 // RFC 1122 sec 2.3.2.1 mechanisms (3) and (4), the link-layer and higher-layer flush. The row goes,
 // and whatever it held becomes reclaimable so tick hands each pinned descriptor back. A pair with no
 // row is ERR: there is nothing to flush and no retry puts one there.
-void idemip_arp_remove(uint8_t *work)
+void idemip_arp_remove(embed_u8 *work)
 {
     if (!work)
     {
@@ -624,11 +624,11 @@ void idemip_arp_remove(uint8_t *work)
     {
         return;
     }
-    if (io->remove_args.pro != (uint16_t)IDEMIP_ARP_PRO_IPV4 || io->remove_args.spa == 0u)
+    if (io->remove_args.pro != (embed_u16)IDEMIP_ARP_PRO_IPV4 || io->remove_args.spa == 0u)
     {
         return;
     }
-    uint8_t i = arp_row_find(work, io->remove_args.pro, io->remove_args.spa, io->remove_args.netif);
+    embed_u8 i = arp_row_find(work, io->remove_args.pro, io->remove_args.spa, io->remove_args.netif);
     if (i == ARP_NONE)
     {
         return;
@@ -654,7 +654,7 @@ void idemip_arp_remove(uint8_t *work)
 // RFC 919 sec 7.1 has the temptation to give "the mapping between an IP broadcast address and the hardware broadcast
 // address", and: "This temptation must be resisted." The target is an address of this end, and a broadcast address is
 // none.
-void idemip_arp_input(uint8_t *work)
+void idemip_arp_input(embed_u8 *work)
 {
     if (!work)
     {
@@ -670,8 +670,8 @@ void idemip_arp_input(uint8_t *work)
     {
         return;
     }
-    const uint8_t *packet = io->input_args.packet;
-    if (packet == NULL)
+    const embed_u8 *packet = io->input_args.packet;
+    if (packet == EMBED_NULL)
     {
         return;
     }
@@ -683,9 +683,9 @@ void idemip_arp_input(uint8_t *work)
     }
     // RFC 826: "?Am I the target protocol address?" RFC 1122 sec 3.2.1.3 (a) makes {0,0} no host's address,
     // so an end without one is the target of nothing.
-    uint32_t local_pa = io->input_args.local_pa;
+    embed_u32 local_pa = io->input_args.local_pa;
     embed_bool target = (embed_bool)(local_pa != 0u && idemip_arp_is_target(packet, local_pa));
-    uint32_t spa = idemip_arp_spa(packet);
+    embed_u32 spa = idemip_arp_spa(packet);
     // RFC 5227 sec 2.4: a packet whose sender IP address is this end's own is a conflicting ARP
     // packet. Keying a row on it would point this end's own address at another station's hardware
     // address, so it is reported to the caller for sec 2.4's (a), (b) or (c) and learned from never.
@@ -693,8 +693,8 @@ void idemip_arp_input(uint8_t *work)
     if (spa != 0u && !io->conflict)
     {
         embed_bool merged = EMBED_FALSE;
-        uint8_t i = arp_learn(work, idemip_arp_pro(packet), spa, idemip_arp_sha(packet), io->input_args.netif,
-                              io->now_ms, target, &merged);
+        embed_u8 i = arp_learn(work, idemip_arp_pro(packet), spa, idemip_arp_sha(packet), io->input_args.netif,
+                               io->now_ms, target, &merged);
         io->merged = merged;
         io->index = i;
         if (i != ARP_NONE)
@@ -723,7 +723,7 @@ void idemip_arp_input(uint8_t *work)
 // What is held is the descriptor the caller pinned, so the octets stay in the engine's buffer. Every
 // hold taken is BUSY, because a deadline or a REPLY frees one. A resolved address is ERR: the frame
 // needs no hold and the caller transmits it, and holding it would pin a descriptor for nothing.
-void idemip_arp_queue(uint8_t *work)
+void idemip_arp_queue(embed_u8 *work)
 {
     if (!work)
     {
@@ -736,24 +736,24 @@ void idemip_arp_queue(uint8_t *work)
     {
         return;
     }
-    if (io->queue_args.ip == 0u || io->queue_args.len == 0u || io->queue_args.len > (uint16_t)IDEMIP_ETH_FRAME_MAX)
+    if (io->queue_args.ip == 0u || io->queue_args.len == 0u || io->queue_args.len > (embed_u16)IDEMIP_ETH_FRAME_MAX)
     {
         return;
     }
-    uint8_t i = arp_row_find(work, (uint16_t)IDEMIP_ARP_PRO_IPV4, io->queue_args.ip, io->queue_args.netif);
-    if (i != ARP_NONE && ARP_AT(work, i)->state == (uint8_t)IDEMIP_ARP_STATE_STABLE)
+    embed_u8 i = arp_row_find(work, (embed_u16)IDEMIP_ARP_PRO_IPV4, io->queue_args.ip, io->queue_args.netif);
+    if (i != ARP_NONE && ARP_AT(work, i)->state == (embed_u8)IDEMIP_ARP_STATE_STABLE)
     {
         io->index = i;
         io->state = IDEMIP_ARP_STATE_STABLE;
         return;
     }
     ArpCtx *ctx = ARP_CTX(work);
-    uint8_t h = arp_hold_free(work);
+    embed_u8 h = arp_hold_free(work);
     // Not measured on the count: the walk above reports ARP_NONE exactly when every hold is taken,
     // which is when the count is at IDEMIP_ARP_PENDING, so the first test answers first. It is
     // written because the count is what the borrow carries and the walk is what the table says, and
     // a packet must not be saved against a count that has already been spent.
-    if (h == ARP_NONE || ctx->held >= (uint8_t)IDEMIP_ARP_PENDING) // GCOVR_EXCL_BR_LINE
+    if (h == ARP_NONE || ctx->held >= (embed_u8)IDEMIP_ARP_PENDING) // GCOVR_EXCL_BR_LINE
     {
         io->status = IDEMIP_BUSY;
         return;
@@ -776,7 +776,7 @@ void idemip_arp_queue(uint8_t *work)
     p->desc = io->queue_args.desc;
     p->len = io->queue_args.len;
     p->entry = i;
-    p->state = (uint8_t)ARP_HOLD_WAIT;
+    p->state = (embed_u8)ARP_HOLD_WAIT;
     arp_hold_link(work, i, h);
     ctx->held++;
     io->index = i;
@@ -786,7 +786,7 @@ void idemip_arp_queue(uint8_t *work)
 
 // RFC 826 "Packet Generation", for a caller that keeps its own frame. The row that waits is the record of the REQUEST,
 // so a call for an address that has one opens no other.
-void idemip_arp_resolve(uint8_t *work)
+void idemip_arp_resolve(embed_u8 *work)
 {
     if (!work)
     {
@@ -794,14 +794,14 @@ void idemip_arp_resolve(uint8_t *work)
     }
     ArpTableIo *const io = ARP_IO(work);
     io->status = IDEMIP_ERR;
-    io->mac = NULL;
+    io->mac = EMBED_NULL;
     io->index = ARP_NONE;
     io->state = IDEMIP_ARP_STATE_FREE;
     if (!arp_ready(work) || io->resolve_args.ip == 0u)
     {
         return;
     }
-    uint8_t row = arp_row_find(work, (uint16_t)IDEMIP_ARP_PRO_IPV4, io->resolve_args.ip, io->resolve_args.netif);
+    embed_u8 row = arp_row_find(work, (embed_u16)IDEMIP_ARP_PRO_IPV4, io->resolve_args.ip, io->resolve_args.netif);
     if (row == ARP_NONE)
     {
         row = arp_row_wait(work, io->resolve_args.ip, io->resolve_args.netif, io->now_ms);
@@ -816,7 +816,7 @@ void idemip_arp_resolve(uint8_t *work)
     io->index = row;
     io->state = (IdemIpArpState)entry->state;
     io->netif = entry->netif;
-    if (entry->state == (uint8_t)IDEMIP_ARP_STATE_STABLE)
+    if (entry->state == (embed_u8)IDEMIP_ARP_STATE_STABLE)
     {
         io->mac = entry->sha;
         io->status = IDEMIP_OK;
@@ -827,7 +827,7 @@ void idemip_arp_resolve(uint8_t *work)
 // whose row now carries ar$sha, oldest first. Its descriptor and the hardware address to send it to
 // go in the operand block, and the hold goes free. Nothing resolved is BUSY, because a REPLY can land
 // on a later tick.
-void idemip_arp_dequeue(uint8_t *work)
+void idemip_arp_dequeue(embed_u8 *work)
 {
     if (!work)
     {
@@ -843,14 +843,14 @@ void idemip_arp_dequeue(uint8_t *work)
         return;
     }
     io->status = IDEMIP_BUSY;
-    for (uint8_t i = 0u; i < (uint8_t)IDEMIP_ARP_ENTRIES; i++)
+    for (embed_u8 i = 0u; i < (embed_u8)IDEMIP_ARP_ENTRIES; i++)
     {
         const ArpEntry *e = ARP_AT(work, i);
-        if (e->state != (uint8_t)IDEMIP_ARP_STATE_STABLE || e->pending == ARP_NONE)
+        if (e->state != (embed_u8)IDEMIP_ARP_STATE_STABLE || e->pending == ARP_NONE)
         {
             continue;
         }
-        uint8_t h = e->pending;
+        embed_u8 h = e->pending;
         ArpPending *p = ARP_PENDING_AT(work, h);
         arp_hold_unlink(work, i, h);
         io->desc = p->desc;
@@ -860,7 +860,7 @@ void idemip_arp_dequeue(uint8_t *work)
         io->state = IDEMIP_ARP_STATE_STABLE;
         io->netif = e->netif;
         io->mac = e->sha;
-        mmgr_buf_zero(p, sizeof *p);
+        mmgr_buf_zero(p, EMBED_SIZEOF(*p));
         // Not measured on the empty arm: the count rises with the hold that is being given back
         // here, so it cannot be at zero while one is in hand. It is written because the count is what
         // idemip_arp_queue reads to refuse a packet, and a count that wrapped would refuse every one.
@@ -881,7 +881,7 @@ void idemip_arp_dequeue(uint8_t *work)
 // address it was waiting on. A report with len zero is an address a REQUEST is due for, in ip, with
 // index and netif naming its row. The row sweep runs at most once per IDEMIP_ARP_TMR_INTERVAL_MS;
 // the holds and the REQUESTs are looked at on every call.
-void idemip_arp_tick(uint8_t *work)
+void idemip_arp_tick(embed_u8 *work)
 {
     if (!work)
     {
@@ -898,7 +898,7 @@ void idemip_arp_tick(uint8_t *work)
         return;
     }
     ArpCtx *ctx = ARP_CTX(work);
-    uint32_t now_ms = io->now_ms;
+    embed_u32 now_ms = io->now_ms;
     if (ctx->tick_ms == 0u || (now_ms - ctx->tick_ms) >= IDEMIP_ARP_TMR_INTERVAL_MS)
     {
         ctx->tick_ms = now_ms;
@@ -920,7 +920,7 @@ void idemip_arp_tick(uint8_t *work)
 
 // The next work of the sweep, of the REQUESTs, of the holds and of dequeue. The sweep of the rows runs once in
 // IDEMIP_ARP_TMR_INTERVAL_MS, so a row goes at the later of its own end and the next sweep.
-void idemip_arp_wait(uint8_t *work)
+void idemip_arp_wait(embed_u8 *work)
 {
     if (!work)
     {
@@ -933,22 +933,22 @@ void idemip_arp_wait(uint8_t *work)
     {
         return;
     }
-    const uint32_t now = io->now_ms;
-    const uint32_t swept = ARP_CTX(work)->tick_ms;
-    const uint32_t sweep =
+    const embed_u32 now = io->now_ms;
+    const embed_u32 swept = ARP_CTX(work)->tick_ms;
+    const embed_u32 sweep =
         (swept == 0u) ? 0u : ms.sooner(IDEMIP_TIMEOUT_FOREVER, now, swept + IDEMIP_ARP_TMR_INTERVAL_MS);
-    uint32_t until = IDEMIP_TIMEOUT_FOREVER;
-    for (uint8_t i = 0u; i < (uint8_t)IDEMIP_ARP_ENTRIES; i++)
+    embed_u32 until = IDEMIP_TIMEOUT_FOREVER;
+    for (embed_u8 i = 0u; i < (embed_u8)IDEMIP_ARP_ENTRIES; i++)
     {
         const ArpEntry *const row = ARP_AT(work, i);
-        if (row->state == (uint8_t)IDEMIP_ARP_STATE_FREE)
+        if (row->state == (embed_u8)IDEMIP_ARP_STATE_FREE)
         {
             continue;
         }
-        const embed_bool pending = (embed_bool)(row->state == (uint8_t)IDEMIP_ARP_STATE_PENDING);
-        const uint32_t end =
+        const embed_bool pending = (embed_bool)(row->state == (embed_u8)IDEMIP_ARP_STATE_PENDING);
+        const embed_u32 end =
             ms.sooner(IDEMIP_TIMEOUT_FOREVER, now, row->used_ms + (pending ? ARP_MAXPENDING_MS : ARP_MAXAGE_MS));
-        const uint32_t gone = (end > sweep) ? end : sweep;
+        const embed_u32 gone = (end > sweep) ? end : sweep;
         until = (gone < until) ? gone : until;
         if (pending)
         {
@@ -959,14 +959,14 @@ void idemip_arp_wait(uint8_t *work)
             until = 0u; // dequeue has a frame
         }
     }
-    for (uint8_t i = 0u; i < (uint8_t)IDEMIP_ARP_PENDING; i++)
+    for (embed_u8 i = 0u; i < (embed_u8)IDEMIP_ARP_PENDING; i++)
     {
         const ArpPending *const hold = ARP_PENDING_AT(work, i);
-        if (hold->state == (uint8_t)ARP_HOLD_WAIT)
+        if (hold->state == (embed_u8)ARP_HOLD_WAIT)
         {
             until = ms.sooner(until, now, hold->deadline_ms);
         }
-        else if (hold->state == (uint8_t)ARP_HOLD_RECLAIM)
+        else if (hold->state == (embed_u8)ARP_HOLD_RECLAIM)
         {
             until = 0u; // tick has a descriptor
         }

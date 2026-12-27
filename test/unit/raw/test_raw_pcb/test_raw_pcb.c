@@ -27,26 +27,26 @@
 // The borrow, the caller's. Two of them, because the borrow is the instance. A canary follows each
 // so a write past the map is visible.
 #define CANARY 0x5Au
-#define WORK_A_BYTES ((size_t)(IDEMIP_RAW_PCB_BORROW + 16))
-static uint8_t *work_a;
-#define WORK_B_BYTES ((size_t)(IDEMIP_RAW_PCB_BORROW + 16))
-static uint8_t *work_b;
+#define WORK_A_BYTES ((embed_word)(IDEMIP_RAW_PCB_BORROW + 16))
+static embed_u8 *work_a;
+#define WORK_B_BYTES ((embed_word)(IDEMIP_RAW_PCB_BORROW + 16))
+static embed_u8 *work_b;
 
-#define TAB_BYTES ((size_t)IDEMIP_RAW_PCBS << IDEMIP_RAW_PCB_ENTRY_SHIFT)
+#define TAB_BYTES ((embed_word)IDEMIP_RAW_PCBS << IDEMIP_RAW_PCB_ENTRY_SHIFT)
 
-static const uint8_t g_local[IDEMIP_RAW_PCB_ADDR_BYTES] = {192u, 0u, 2u, 1u};
-static const uint8_t g_remote[IDEMIP_RAW_PCB_ADDR_BYTES] = {192u, 0u, 2u, 9u};
+static const embed_u8 g_local[IDEMIP_RAW_PCB_ADDR_BYTES] = {192u, 0u, 2u, 1u};
+static const embed_u8 g_remote[IDEMIP_RAW_PCB_ADDR_BYTES] = {192u, 0u, 2u, 9u};
 
-static void arm(uint8_t *w, size_t cap)
+static void arm(embed_u8 *w, embed_word cap)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w, .val = 0, .bytes = cap);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w + IDEMIP_RAW_PCB_BORROW, .val = CANARY,
-               .bytes = cap - IDEMIP_RAW_PCB_BORROW);
+               .bytes = (embed_word)(cap - IDEMIP_RAW_PCB_BORROW));
 }
 
-static void check_canary(const uint8_t *w, size_t cap)
+static void check_canary(const embed_u8 *w, embed_word cap)
 {
-    for (size_t i = IDEMIP_RAW_PCB_BORROW; i < cap; i++)
+    for (embed_word i = IDEMIP_RAW_PCB_BORROW; i < cap; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, w[i], "a write landed past IDEMIP_RAW_PCB_BORROW");
     }
@@ -66,7 +66,7 @@ void tearDown(void)
     check_canary(work_b, WORK_B_BYTES);
 }
 
-static void call_every_entry(uint8_t *w)
+static void call_every_entry(embed_u8 *w)
 {
     RawPcb.open(w);
     RawPcb.close(w);
@@ -83,8 +83,8 @@ static void call_every_entry(uint8_t *w)
 // Nothing to report into, so nothing is written and nothing faults.
 void test_every_entry_survives_a_null_borrow(void)
 {
-    RawPcb.clear(NULL);
-    call_every_entry(NULL);
+    RawPcb.clear(EMBED_NULL);
+    call_every_entry(EMBED_NULL);
     TEST_PASS();
 }
 
@@ -92,13 +92,13 @@ void test_every_entry_survives_a_null_borrow(void)
 // where the one before it ends, and the last one ends inside the borrow.
 void test_the_published_offsets_are_ordered_and_do_not_overlap(void)
 {
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_RAW_PCB_OFF_IO);
-    TEST_ASSERT_EQUAL_size_t(IDEMIP_RAW_PCB_OFF_IO + sizeof(RawPcbIo), (size_t)IDEMIP_RAW_PCB_OFF_CTX);
-    TEST_ASSERT_TRUE_MESSAGE((size_t)IDEMIP_RAW_PCB_OFF_TAB >= (size_t)IDEMIP_RAW_PCB_OFF_CTX,
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_RAW_PCB_OFF_IO);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_RAW_PCB_OFF_IO + EMBED_SIZEOF(RawPcbIo), (embed_word)IDEMIP_RAW_PCB_OFF_CTX);
+    TEST_ASSERT_TRUE_MESSAGE((embed_word)IDEMIP_RAW_PCB_OFF_TAB >= (embed_word)IDEMIP_RAW_PCB_OFF_CTX,
                              "the table overlaps the context");
-    TEST_ASSERT_TRUE_MESSAGE((size_t)IDEMIP_RAW_PCB_OFF_TAB + TAB_BYTES <= (size_t)IDEMIP_RAW_PCB_BORROW,
+    TEST_ASSERT_TRUE_MESSAGE((embed_word)IDEMIP_RAW_PCB_OFF_TAB + TAB_BYTES <= (embed_word)IDEMIP_RAW_PCB_BORROW,
                              "the table runs past IDEMIP_RAW_PCB_BORROW");
-    TEST_ASSERT_TRUE_MESSAGE(sizeof(RawPcbIo) <= (size_t)IDEMIP_RAW_PCB_CTX_BYTES,
+    TEST_ASSERT_TRUE_MESSAGE(EMBED_SIZEOF(RawPcbIo) <= (embed_word)IDEMIP_RAW_PCB_CTX_BYTES,
                              "the operand block runs into the table");
     TEST_ASSERT_EQUAL_PTR(work_a + IDEMIP_RAW_PCB_OFF_IO, IDEMIP_RAW_PCB_IO(work_a));
 }
@@ -134,10 +134,10 @@ void test_an_uncleared_borrow_is_refused(void)
 void test_clear_zeroes_the_table(void)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work_a + IDEMIP_RAW_PCB_OFF_CTX, .val = 0xEE,
-               .bytes = (size_t)IDEMIP_RAW_PCB_BORROW - IDEMIP_RAW_PCB_OFF_CTX);
+               .bytes = (embed_word)IDEMIP_RAW_PCB_BORROW - IDEMIP_RAW_PCB_OFF_CTX);
     RawPcb.clear(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_RAW_PCB_IO(work_a)->status);
-    for (size_t i = 0; i < TAB_BYTES; i++)
+    for (embed_word i = 0; i < TAB_BYTES; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0u, work_a[IDEMIP_RAW_PCB_OFF_TAB + i], "clear left an entry unzeroed");
     }
@@ -196,12 +196,12 @@ void test_a_clear_on_one_borrow_leaves_the_other_table_untouched(void)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work_b + IDEMIP_RAW_PCB_OFF_TAB, .val = 0xC3, .bytes = TAB_BYTES);
     RawPcb.clear(work_a);
-    for (size_t i = 0; i < TAB_BYTES; i++)
+    for (embed_word i = 0; i < TAB_BYTES; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xC3u, work_b[IDEMIP_RAW_PCB_OFF_TAB + i], "a clear crossed into b's table");
     }
     RawPcb.clear(work_b);
-    for (size_t i = 0; i < TAB_BYTES; i++)
+    for (embed_word i = 0; i < TAB_BYTES; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0u, work_b[IDEMIP_RAW_PCB_OFF_TAB + i], "clear left an entry unzeroed");
     }
@@ -214,7 +214,7 @@ void test_a_clear_on_one_borrow_leaves_the_other_table_untouched(void)
 void test_an_index_past_the_table_is_refused(void)
 {
     RawPcb.clear(work_a);
-    IDEMIP_RAW_PCB_IO(work_a)->pcb_args.index = (uint16_t)IDEMIP_RAW_PCBS;
+    IDEMIP_RAW_PCB_IO(work_a)->pcb_args.index = (embed_u16)IDEMIP_RAW_PCBS;
     RawPcb.close(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_RAW_PCB_IO(work_a)->status);
     RawPcb.disconnect(work_a);
@@ -222,12 +222,12 @@ void test_an_index_past_the_table_is_refused(void)
     RawPcb.load(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_RAW_PCB_IO(work_a)->status);
 
-    IDEMIP_RAW_PCB_IO(work_a)->bind_args.index = (uint16_t)IDEMIP_RAW_PCBS;
+    IDEMIP_RAW_PCB_IO(work_a)->bind_args.index = (embed_u16)IDEMIP_RAW_PCBS;
     IDEMIP_RAW_PCB_IO(work_a)->bind_args.ip = g_local;
     RawPcb.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_RAW_PCB_IO(work_a)->status);
 
-    IDEMIP_RAW_PCB_IO(work_a)->opt_args.index = (uint16_t)IDEMIP_RAW_PCBS;
+    IDEMIP_RAW_PCB_IO(work_a)->opt_args.index = (embed_u16)IDEMIP_RAW_PCBS;
     RawPcb.set_opts(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_RAW_PCB_IO(work_a)->status);
 }
@@ -238,17 +238,17 @@ void test_a_missing_address_operand_is_refused(void)
 {
     RawPcb.clear(work_a);
     IDEMIP_RAW_PCB_IO(work_a)->bind_args.index = 0u;
-    IDEMIP_RAW_PCB_IO(work_a)->bind_args.ip = NULL;
+    IDEMIP_RAW_PCB_IO(work_a)->bind_args.ip = EMBED_NULL;
     RawPcb.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_RAW_PCB_IO(work_a)->status);
 
     IDEMIP_RAW_PCB_IO(work_a)->connect_args.index = 0u;
-    IDEMIP_RAW_PCB_IO(work_a)->connect_args.ip = NULL;
+    IDEMIP_RAW_PCB_IO(work_a)->connect_args.ip = EMBED_NULL;
     RawPcb.connect(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_RAW_PCB_IO(work_a)->status);
 
     IDEMIP_RAW_PCB_IO(work_a)->find_args.local_ip = g_local;
-    IDEMIP_RAW_PCB_IO(work_a)->find_args.remote_ip = NULL;
+    IDEMIP_RAW_PCB_IO(work_a)->find_args.remote_ip = EMBED_NULL;
     RawPcb.find(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_RAW_PCB_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_RAW_PCB_NONE, IDEMIP_RAW_PCB_IO(work_a)->index);
@@ -260,7 +260,7 @@ void test_a_refused_load_reports_no_binding(void)
     RawPcb.clear(work_a);
     IDEMIP_RAW_PCB_IO(work_a)->info.proto = 253u;
     IDEMIP_RAW_PCB_IO(work_a)->info.local_ip = g_local;
-    IDEMIP_RAW_PCB_IO(work_a)->pcb_args.index = (uint16_t)IDEMIP_RAW_PCBS;
+    IDEMIP_RAW_PCB_IO(work_a)->pcb_args.index = (embed_u16)IDEMIP_RAW_PCBS;
     RawPcb.load(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_RAW_PCB_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_RAW_PCB_IO(work_a)->info.proto);
@@ -278,24 +278,24 @@ void test_a_refused_load_reports_no_binding(void)
 #define PROTO_ICMPV6 58u
 
 // RFC 5737 sec 3 documentation addresses, and the two forms RFC 1122 sec 3.2.1.3 bars from a source.
-static const uint8_t v4_any[IDEMIP_RAW_PCB_ADDR_BYTES] = {0};
-static const uint8_t v4_a[IDEMIP_RAW_PCB_ADDR_BYTES] = {192u, 0u, 2u, 1u};
-static const uint8_t v4_b[IDEMIP_RAW_PCB_ADDR_BYTES] = {192u, 0u, 2u, 2u};
-static const uint8_t v4_peer[IDEMIP_RAW_PCB_ADDR_BYTES] = {192u, 0u, 2u, 9u};
-static const uint8_t v4_other[IDEMIP_RAW_PCB_ADDR_BYTES] = {198u, 51u, 100u, 7u};
-static const uint8_t v4_bcast[IDEMIP_RAW_PCB_ADDR_BYTES] = {255u, 255u, 255u, 255u};
-static const uint8_t v4_mc_low[IDEMIP_RAW_PCB_ADDR_BYTES] = {224u, 0u, 0u, 1u};
-static const uint8_t v4_mc_high[IDEMIP_RAW_PCB_ADDR_BYTES] = {239u, 255u, 255u, 250u};
+static const embed_u8 v4_any[IDEMIP_RAW_PCB_ADDR_BYTES] = {0};
+static const embed_u8 v4_a[IDEMIP_RAW_PCB_ADDR_BYTES] = {192u, 0u, 2u, 1u};
+static const embed_u8 v4_b[IDEMIP_RAW_PCB_ADDR_BYTES] = {192u, 0u, 2u, 2u};
+static const embed_u8 v4_peer[IDEMIP_RAW_PCB_ADDR_BYTES] = {192u, 0u, 2u, 9u};
+static const embed_u8 v4_other[IDEMIP_RAW_PCB_ADDR_BYTES] = {198u, 51u, 100u, 7u};
+static const embed_u8 v4_bcast[IDEMIP_RAW_PCB_ADDR_BYTES] = {255u, 255u, 255u, 255u};
+static const embed_u8 v4_mc_low[IDEMIP_RAW_PCB_ADDR_BYTES] = {224u, 0u, 0u, 1u};
+static const embed_u8 v4_mc_high[IDEMIP_RAW_PCB_ADDR_BYTES] = {239u, 255u, 255u, 250u};
 
 // RFC 3849 sec 4 documentation prefix 2001:db8::/32, an RFC 4291 sec 2.5.6 link-local, and an
 // RFC 4291 sec 2.7 multicast.
-static const uint8_t v6_any[IDEMIP_RAW_PCB_ADDR_BYTES] = {0};
-static const uint8_t v6_a[IDEMIP_RAW_PCB_ADDR_BYTES] = {0x20u, 0x01u, 0x0Du, 0xB8u, 0, 0, 0, 0,
-                                                        0,     0,     0,     0,     0, 0, 0, 0x01u};
-static const uint8_t v6_peer[IDEMIP_RAW_PCB_ADDR_BYTES] = {0x20u, 0x01u, 0x0Du, 0xB8u, 0, 0, 0, 0,
-                                                           0,     0,     0,     0,     0, 0, 0, 0x09u};
-static const uint8_t v6_ll[IDEMIP_RAW_PCB_ADDR_BYTES] = {0xFEu, 0x80u, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01u};
-static const uint8_t v6_mc[IDEMIP_RAW_PCB_ADDR_BYTES] = {0xFFu, 0x02u, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01u};
+static const embed_u8 v6_any[IDEMIP_RAW_PCB_ADDR_BYTES] = {0};
+static const embed_u8 v6_a[IDEMIP_RAW_PCB_ADDR_BYTES] = {0x20u, 0x01u, 0x0Du, 0xB8u, 0, 0, 0, 0,
+                                                         0,     0,     0,     0,     0, 0, 0, 0x01u};
+static const embed_u8 v6_peer[IDEMIP_RAW_PCB_ADDR_BYTES] = {0x20u, 0x01u, 0x0Du, 0xB8u, 0, 0, 0, 0,
+                                                            0,     0,     0,     0,     0, 0, 0, 0x09u};
+static const embed_u8 v6_ll[IDEMIP_RAW_PCB_ADDR_BYTES] = {0xFEu, 0x80u, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01u};
+static const embed_u8 v6_mc[IDEMIP_RAW_PCB_ADDR_BYTES] = {0xFFu, 0x02u, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01u};
 
 // A build with no IPv6 layer has no version 6 to bind, so open refuses it and a v6 case stops there.
 static int v6_absent(void)
@@ -307,7 +307,7 @@ static int v6_absent(void)
 #endif
 }
 
-static uint16_t do_open(uint8_t *w, uint8_t proto, uint8_t ver)
+static embed_u16 do_open(embed_u8 *w, embed_u8 proto, embed_u8 ver)
 {
     IDEMIP_RAW_PCB_IO(w)->open_args.proto = proto;
     IDEMIP_RAW_PCB_IO(w)->open_args.ip_version = ver;
@@ -315,14 +315,14 @@ static uint16_t do_open(uint8_t *w, uint8_t proto, uint8_t ver)
     return IDEMIP_RAW_PCB_IO(w)->index;
 }
 
-static IdemIpStatus do_close(uint8_t *w, uint16_t idx)
+static IdemIpStatus do_close(embed_u8 *w, embed_u16 idx)
 {
     IDEMIP_RAW_PCB_IO(w)->pcb_args.index = idx;
     RawPcb.close(w);
     return IDEMIP_RAW_PCB_IO(w)->status;
 }
 
-static IdemIpStatus do_bind(uint8_t *w, uint16_t idx, const uint8_t *ip, uint8_t zone, uint8_t pin)
+static IdemIpStatus do_bind(embed_u8 *w, embed_u16 idx, const embed_u8 *ip, embed_u8 zone, embed_u8 pin)
 {
     IDEMIP_RAW_PCB_IO(w)->bind_args.index = idx;
     IDEMIP_RAW_PCB_IO(w)->bind_args.ip = ip;
@@ -332,7 +332,7 @@ static IdemIpStatus do_bind(uint8_t *w, uint16_t idx, const uint8_t *ip, uint8_t
     return IDEMIP_RAW_PCB_IO(w)->status;
 }
 
-static IdemIpStatus do_connect(uint8_t *w, uint16_t idx, const uint8_t *ip, uint8_t zone)
+static IdemIpStatus do_connect(embed_u8 *w, embed_u16 idx, const embed_u8 *ip, embed_u8 zone)
 {
     IDEMIP_RAW_PCB_IO(w)->connect_args.index = idx;
     IDEMIP_RAW_PCB_IO(w)->connect_args.ip = ip;
@@ -342,14 +342,14 @@ static IdemIpStatus do_connect(uint8_t *w, uint16_t idx, const uint8_t *ip, uint
     return IDEMIP_RAW_PCB_IO(w)->status;
 }
 
-static IdemIpStatus do_disconnect(uint8_t *w, uint16_t idx)
+static IdemIpStatus do_disconnect(embed_u8 *w, embed_u16 idx)
 {
     IDEMIP_RAW_PCB_IO(w)->pcb_args.index = idx;
     RawPcb.disconnect(w);
     return IDEMIP_RAW_PCB_IO(w)->status;
 }
 
-static IdemIpStatus do_opts(uint8_t *w, uint16_t idx, uint8_t tos, uint8_t ttl, uint8_t flags, int16_t cks)
+static IdemIpStatus do_opts(embed_u8 *w, embed_u16 idx, embed_u8 tos, embed_u8 ttl, embed_u8 flags, embed_i16 cks)
 {
     IDEMIP_RAW_PCB_IO(w)->opt_args.index = idx;
     IDEMIP_RAW_PCB_IO(w)->opt_args.tos = tos;
@@ -360,7 +360,7 @@ static IdemIpStatus do_opts(uint8_t *w, uint16_t idx, uint8_t tos, uint8_t ttl, 
     return IDEMIP_RAW_PCB_IO(w)->status;
 }
 
-static IdemIpStatus do_load(uint8_t *w, uint16_t idx)
+static IdemIpStatus do_load(embed_u8 *w, embed_u16 idx)
 {
     IDEMIP_RAW_PCB_IO(w)->pcb_args.index = idx;
     RawPcb.load(w);
@@ -370,14 +370,14 @@ static IdemIpStatus do_load(uint8_t *w, uint16_t idx)
 // The RFC 1122 sec 3.4 RECV parameters of one received datagram: dst, src, prot, and the interface.
 typedef struct
 {
-    uint8_t *w;
-    uint8_t proto;
-    uint8_t ver;
-    const uint8_t *dst;
-    const uint8_t *src;
-    uint8_t lzone;
-    uint8_t rzone;
-    uint8_t nif;
+    embed_u8 *w;
+    embed_u8 proto;
+    embed_u8 ver;
+    const embed_u8 *dst;
+    const embed_u8 *src;
+    embed_u8 lzone;
+    embed_u8 rzone;
+    embed_u8 nif;
 } DoFindArgs;
 
 static IdemIpStatus do_find_ctx(const DoFindArgs *args)
@@ -396,7 +396,7 @@ static IdemIpStatus do_find_ctx(const DoFindArgs *args)
 #define do_find(...) EMBED_CALL(do_find_ctx, DoFindArgs, __VA_ARGS__)
 
 // A v4 datagram addressed to this host from its peer, on no particular interface.
-static IdemIpStatus find4(uint8_t *w, uint8_t proto, const uint8_t *dst, const uint8_t *src)
+static IdemIpStatus find4(embed_u8 *w, embed_u8 proto, const embed_u8 *dst, const embed_u8 *src)
 {
     return do_find(w, proto, 4u, dst, src, 0u, 0u, 0u);
 }
@@ -447,8 +447,8 @@ void test_a_new_binding_carries_the_rfc_defaults(void)
 void test_open_refuses_a_version_that_is_not_4_or_6(void)
 {
     RawPcb.clear(work_a);
-    static const uint8_t bad[] = {0u, 1u, 2u, 3u, 5u, 7u, 8u, 15u, 255u};
-    for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++)
+    static const embed_u8 bad[] = {0u, 1u, 2u, 3u, 5u, 7u, 8u, 15u, 255u};
+    for (embed_word i = 0; i < EMBED_SIZEOF(bad) / EMBED_SIZEOF(bad[0]); i++)
     {
         TEST_ASSERT_EQUAL_UINT16(IDEMIP_RAW_PCB_NONE, do_open(work_a, PROTO_A, bad[i]));
         TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_RAW_PCB_IO(work_a)->status);
@@ -459,7 +459,7 @@ void test_open_refuses_a_version_that_is_not_4_or_6(void)
 void test_a_full_table_is_busy_and_a_close_frees_an_entry(void)
 {
     RawPcb.clear(work_a);
-    for (uint16_t i = 0; i < (uint16_t)IDEMIP_RAW_PCBS; i++)
+    for (embed_u16 i = 0; i < (embed_u16)IDEMIP_RAW_PCBS; i++)
     {
         TEST_ASSERT_EQUAL_UINT16(i, do_open(work_a, PROTO_A, 4u));
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_RAW_PCB_IO(work_a)->status);
@@ -512,7 +512,7 @@ void test_bind_sets_the_send_src_and_load_reports_it(void)
     TEST_ASSERT_EQUAL_UINT8(3u, IDEMIP_RAW_PCB_IO(work_a)->info.pin);
 
     // The address load reports is the entry's own storage inside this borrow, not the operand.
-    const uint8_t *reported = IDEMIP_RAW_PCB_IO(work_a)->info.local_ip;
+    const embed_u8 *reported = IDEMIP_RAW_PCB_IO(work_a)->info.local_ip;
     TEST_ASSERT_TRUE_MESSAGE(reported >= work_a + IDEMIP_RAW_PCB_OFF_TAB, "load reported an address outside the table");
     TEST_ASSERT_TRUE_MESSAGE(reported < work_a + IDEMIP_RAW_PCB_BORROW, "load reported an address past the borrow");
 }
@@ -783,8 +783,8 @@ void test_a_specific_binding_matches_only_its_own_local_address(void)
 void test_a_v4_binding_compares_four_octets(void)
 {
     RawPcb.clear(work_a);
-    static uint8_t dirty[IDEMIP_RAW_PCB_ADDR_BYTES];
-    fill_bytes(dirty, 0xA7, sizeof dirty);
+    static embed_u8 dirty[IDEMIP_RAW_PCB_ADDR_BYTES];
+    fill_bytes(dirty, 0xA7, EMBED_SIZEOF(dirty));
     dirty[0] = 192u;
     dirty[1] = 0u;
     dirty[2] = 2u;
@@ -979,9 +979,9 @@ void test_a_binding_on_one_borrow_matches_nothing_on_the_other(void)
 void test_a_binding_takes_no_broadcast_source_and_no_index_past_the_table(void)
 {
     RawPcb.clear(work_a);
-    const uint16_t idx = do_open(work_a, 253u, 4u);
+    const embed_u16 idx = do_open(work_a, 253u, 4u);
 
-    static const uint8_t limited[IDEMIP_RAW_PCB_ADDR_BYTES] = {255u, 255u, 255u, 255u};
+    static const embed_u8 limited[IDEMIP_RAW_PCB_ADDR_BYTES] = {255u, 255u, 255u, 255u};
     IDEMIP_RAW_PCB_IO(work_a)->bind_args.index = idx;
     IDEMIP_RAW_PCB_IO(work_a)->bind_args.ip = limited;
     IDEMIP_RAW_PCB_IO(work_a)->bind_args.zone = 0u;
@@ -992,7 +992,7 @@ void test_a_binding_takes_no_broadcast_source_and_no_index_past_the_table(void)
 
     // The bar is on that address and not on the octet: an address differing from it in any one of
     // the four is not the limited broadcast, and each octet is read.
-    static const uint8_t near_bcast[3][IDEMIP_RAW_PCB_ADDR_BYTES] = {
+    static const embed_u8 near_bcast[3][IDEMIP_RAW_PCB_ADDR_BYTES] = {
         {255u, 0u, 0u, 0u}, {255u, 255u, 0u, 0u}, {255u, 255u, 255u, 0u}};
     for (unsigned k = 0; k < 3u; k++)
     {
@@ -1003,7 +1003,7 @@ void test_a_binding_takes_no_broadcast_source_and_no_index_past_the_table(void)
                                       "an address differing from the limited broadcast was barred as one");
     }
 
-    IDEMIP_RAW_PCB_IO(work_a)->connect_args.index = (uint16_t)IDEMIP_RAW_PCBS;
+    IDEMIP_RAW_PCB_IO(work_a)->connect_args.index = (embed_u16)IDEMIP_RAW_PCBS;
     IDEMIP_RAW_PCB_IO(work_a)->connect_args.ip = g_remote;
     IDEMIP_RAW_PCB_IO(work_a)->connect_args.zone = 0u;
     IDEMIP_RAW_PCB_IO(work_a)->connect_args.pin = 0u;
@@ -1017,12 +1017,12 @@ void test_a_binding_takes_no_broadcast_source_and_no_index_past_the_table(void)
 void test_a_lookup_with_no_destination_address_is_refused(void)
 {
     RawPcb.clear(work_a);
-    const uint16_t idx = do_open(work_a, 253u, 4u);
+    const embed_u16 idx = do_open(work_a, 253u, 4u);
     (void)idx;
 
     IDEMIP_RAW_PCB_IO(work_a)->find_args.ip_version = 4u;
     IDEMIP_RAW_PCB_IO(work_a)->find_args.proto = 253u;
-    IDEMIP_RAW_PCB_IO(work_a)->find_args.local_ip = NULL;
+    IDEMIP_RAW_PCB_IO(work_a)->find_args.local_ip = EMBED_NULL;
     IDEMIP_RAW_PCB_IO(work_a)->find_args.remote_ip = g_remote;
     IDEMIP_RAW_PCB_IO(work_a)->find_args.local_zone = 0u;
     IDEMIP_RAW_PCB_IO(work_a)->find_args.remote_zone = 0u;

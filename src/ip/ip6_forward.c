@@ -50,17 +50,17 @@ EMBED_BEGIN_DECLS
 // there is nothing else to hold.
 typedef struct
 {
-    uint32_t ready;
+    embed_u32 ready;
 } Ip6ForwardCtx;
 
 // Where this unit's context sits, as a compile-time fact: on the alignment, and inside what
 // holds it. common.h's IDEMIP_ASSERT_REGION states both.
-IDEMIP_ASSERT_REGION(IDEMIP_IP6_FORWARD_OFF_CTX, sizeof(Ip6ForwardCtx), IDEMIP_IP6_FORWARD_BORROW,
+IDEMIP_ASSERT_REGION(IDEMIP_IP6_FORWARD_OFF_CTX, EMBED_SIZEOF(Ip6ForwardCtx), IDEMIP_IP6_FORWARD_BORROW,
                      "ip6_forward's context");
 
 // The caller's borrow, split: the operand block, then the context. ip6_forward.h publishes the
 // offsets; the assert proves the span covers them before anything runs.
-EMBED_STATIC_ASSERT(IDEMIP_IP6_FORWARD_OFF_CTX + sizeof(Ip6ForwardCtx) <= IDEMIP_IP6_FORWARD_BORROW,
+EMBED_STATIC_ASSERT(IDEMIP_IP6_FORWARD_OFF_CTX + EMBED_SIZEOF(Ip6ForwardCtx) <= IDEMIP_IP6_FORWARD_BORROW,
                     "IDEMIP_IP6_FORWARD_BORROW is short of the operand block and the context - raise "
                     "IDEMIP_IP6_FORWARD_CTX_BYTES in idemip_config.h");
 
@@ -77,7 +77,7 @@ EMBED_STATIC_ASSERT(IDEMIP_IP6_FORWARD_R_OK == 0,
 #define IP6_FORWARD_CTX(w) ((Ip6ForwardCtx *)(void *)((w) + IDEMIP_IP6_FORWARD_OFF_CTX))
 
 // A borrow clear has not run on carries no mark, so decide refuses it.
-static embed_bool ip6_forward_ready(uint8_t *work)
+static embed_bool ip6_forward_ready(embed_u8 *work)
 {
     return (embed_bool)(IP6_FORWARD_CTX(work)->ready == IP6_FORWARD_READY);
 }
@@ -85,42 +85,42 @@ static embed_bool ip6_forward_ready(uint8_t *work)
 // --- the addresses ---------------------------------------------------------
 
 // RFC 4291 sec 2.7: FF00::/8.
-static embed_bool ip6_forward_is_multicast(const uint8_t *a)
+static embed_bool ip6_forward_is_multicast(const embed_u8 *a)
 {
     return (embed_bool)(a[0] == IP6_FORWARD_MULTICAST_TAG);
 }
 
 // RFC 4291 sec 2.5.6: FE80::/10.
-static embed_bool ip6_forward_is_link_local(const uint8_t *a)
+static embed_bool ip6_forward_is_link_local(const embed_u8 *a)
 {
     return (embed_bool)(a[0] == IP6_FORWARD_LINK_LOCAL_HI &&
-                        (uint8_t)(a[1] & IP6_FORWARD_LINK_LOCAL_MASK) == IP6_FORWARD_LINK_LOCAL_LO);
+                        (embed_u8)(a[1] & IP6_FORWARD_LINK_LOCAL_MASK) == IP6_FORWARD_LINK_LOCAL_LO);
 }
 
 // RFC 4291 sec 2.5.2: "The address 0:0:0:0:0:0:0:0 is called the unspecified address."
-static embed_bool ip6_forward_is_unspecified(const uint8_t *a)
+static embed_bool ip6_forward_is_unspecified(const embed_u8 *a)
 {
     return idemip_bytes_zero(a, IDEMIP_IP6_ADDR_LEN);
 }
 
 // RFC 4291 sec 2.5.3: fifteen zero octets and a low octet of one.
-static embed_bool ip6_forward_is_loopback(const uint8_t *a)
+static embed_bool ip6_forward_is_loopback(const embed_u8 *a)
 {
     return (embed_bool)(idemip_bytes_zero(a, IDEMIP_IP6_ADDR_LEN - 1u) &&
                         a[IDEMIP_IP6_ADDR_LEN - 1u] == IP6_FORWARD_LOOPBACK_LOW);
 }
 
 // RFC 4291 sec 2.7's scop nibble, the low half of the second octet.
-static uint8_t ip6_forward_scope(const uint8_t *a)
+static embed_u8 ip6_forward_scope(const embed_u8 *a)
 {
-    return (uint8_t)(a[1] & IP6_FORWARD_SCOP_MASK);
+    return (embed_u8)(a[1] & IP6_FORWARD_SCOP_MASK);
 }
 
 // --- the header ------------------------------------------------------------
 
 // RFC 8200 sec 3: the Version is 6, and the Payload Length is "the rest of the packet following this
 // IPv6 header, in octets", so the header and it together fit the span the link layer delivered.
-static embed_bool ip6_forward_header_ok(const uint8_t *h, size_t len)
+static embed_bool ip6_forward_header_ok(const embed_u8 *h, embed_word len)
 {
     if (len < IDEMIP_IPV6_HDR_LEN)
     {
@@ -130,7 +130,7 @@ static embed_bool ip6_forward_header_ok(const uint8_t *h, size_t len)
     {
         return EMBED_FALSE;
     }
-    return (embed_bool)(((size_t)idemip_ip6_payload_len(h) + (size_t)IDEMIP_IPV6_HDR_LEN) <= len);
+    return (embed_bool)(((embed_word)idemip_ip6_payload_len(h) + (embed_word)IDEMIP_IPV6_HDR_LEN) <= len);
 }
 
 // --- when an ICMPv6 error may be sent --------------------------------------
@@ -139,10 +139,10 @@ static embed_bool ip6_forward_header_ok(const uint8_t *h, size_t len)
 // walked to the upper-layer header, which RFC 8200 sec 4 reaches by "the first one that is not an
 // extension header". A packet carrying a Fragment header at a nonzero offset holds no upper-layer
 // header to read, so nothing is claimed about it.
-static embed_bool ip6_forward_carries_icmp_error(const uint8_t *h, size_t len)
+static embed_bool ip6_forward_carries_icmp_error(const embed_u8 *h, embed_word len)
 {
     IdemIpIp6Chain c = idemip_ip6_walk(h, len);
-    if (!c.ok || c.next_hdr != (uint8_t)IDEMIP_IP6_NH_ICMPV6)
+    if (!c.ok || c.next_hdr != (embed_u8)IDEMIP_IP6_NH_ICMPV6)
     {
         return EMBED_FALSE;
     }
@@ -154,11 +154,11 @@ static embed_bool ip6_forward_carries_icmp_error(const uint8_t *h, size_t len)
     {
         return EMBED_FALSE; // GCOVR_EXCL_LINE
     }
-    if (c.offset + (size_t)IDEMIP_ICMP6_OFF_TYPE + 1u > len)
+    if (c.offset + (embed_word)IDEMIP_ICMP6_OFF_TYPE + 1u > len)
     {
         return EMBED_FALSE;
     }
-    uint8_t type = h[c.offset + IDEMIP_ICMP6_OFF_TYPE];
+    embed_u8 type = h[c.offset + IDEMIP_ICMP6_OFF_TYPE];
     return (embed_bool)(type < IDEMIP_ICMP6_INFORMATIONAL || type == IP6_FORWARD_TYPE_REDIRECT);
 }
 
@@ -166,10 +166,11 @@ static embed_bool ip6_forward_carries_icmp_error(const uint8_t *h, size_t len)
 // and (e.5): "Unlike other messages, it is sent in response to a packet received with an IPv6
 // multicast destination address, or with a link-layer multicast or link-layer broadcast address."
 // (e.6) has no exception, so a source that names no single node suppresses every message.
-static embed_bool ip6_forward_icmp_allowed(const uint8_t *h, size_t len, const Ip6ForwardArgs *a, embed_bool too_big)
+static embed_bool ip6_forward_icmp_allowed(const embed_u8 *h, embed_word len, const Ip6ForwardArgs *a,
+                                           embed_bool too_big)
 {
-    const uint8_t *src = idemip_ip6_src(h);
-    const uint8_t *dst = idemip_ip6_dst(h);
+    const embed_u8 *src = idemip_ip6_src(h);
+    const embed_u8 *dst = idemip_ip6_dst(h);
     // Not measured: sec 5.3.7's source filter refuses the unspecified address and a multicast one
     // before any decision reaches this, so a packet that gets here carries neither. It is written
     // because (e.6) is a rule about the message this router would originate rather than about the
@@ -195,8 +196,8 @@ static embed_bool ip6_forward_icmp_allowed(const uint8_t *h, size_t len, const I
 // Every result member, back to the state a decision that reached no rule leaves.
 static void ip6_forward_reset(Ip6ForwardIo *io)
 {
-    io->next_hop = NULL;
-    io->redirect_target = NULL;
+    io->next_hop = EMBED_NULL;
+    io->redirect_target = EMBED_NULL;
     io->mtu = 0;
     io->action = IDEMIP_IP6_FORWARD_DISCARD;
     io->reason = IDEMIP_IP6_FORWARD_R_OK;
@@ -217,7 +218,7 @@ static void ip6_forward_drop(Ip6ForwardIo *io, IdemIpIp6ForwardReason reason)
 }
 
 // A discard with a message owed, subject to the sec 2.4 (e) list.
-static void ip6_forward_drop_icmp(Ip6ForwardIo *io, IdemIpIp6ForwardReason reason, uint8_t type, uint8_t code,
+static void ip6_forward_drop_icmp(Ip6ForwardIo *io, IdemIpIp6ForwardReason reason, embed_u8 type, embed_u8 code,
                                   embed_bool allowed)
 {
     ip6_forward_drop(io, reason);
@@ -240,14 +241,14 @@ static embed_bool ip6_forward_crosses_link(const Ip6ForwardArgs *a)
 // --- the entries -----------------------------------------------------------
 
 // The context, zeroed, then the mark. The operand block is the caller's and is left as it stands.
-void idemip_ip6_forward_clear(uint8_t *work)
+void idemip_ip6_forward_clear(embed_u8 *work)
 {
     if (!work)
     {
         return; // no borrow, so nowhere to report
     }
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work + IDEMIP_IP6_FORWARD_OFF_CTX, .val = 0,
-               .bytes = (size_t)IDEMIP_IP6_FORWARD_BORROW - IDEMIP_IP6_FORWARD_OFF_CTX);
+               .bytes = (embed_word)IDEMIP_IP6_FORWARD_BORROW - IDEMIP_IP6_FORWARD_OFF_CTX);
     IP6_FORWARD_CTX(work)->ready = IP6_FORWARD_READY;
     IP6_FORWARD_IO(work)->status = IDEMIP_OK;
 }
@@ -275,7 +276,7 @@ void idemip_ip6_forward_clear(uint8_t *work)
 // the packet is larger than the MTU of the outgoing link."
 // RFC 4443 sec 3.3: "it MUST discard the packet and originate an ICMPv6 Time Exceeded message with Code 0 to the source
 // of the packet."
-void idemip_ip6_forward_decide(uint8_t *work)
+void idemip_ip6_forward_decide(embed_u8 *work)
 {
     if (!work)
     {
@@ -289,13 +290,13 @@ void idemip_ip6_forward_decide(uint8_t *work)
         return;
     }
     const Ip6ForwardArgs *a = &io->fwd_args;
-    const uint8_t *h = a->hdr;
-    if (h == NULL || a->in_netif >= (uint8_t)IDEMIP_NETIF_COUNT)
+    const embed_u8 *h = a->hdr;
+    if (h == EMBED_NULL || a->in_netif >= (embed_u8)IDEMIP_NETIF_COUNT)
     {
         return;
     }
     if (a->routed &&
-        (a->out_netif >= (uint8_t)IDEMIP_NETIF_COUNT || a->next_hop == NULL || a->out_mtu < IDEMIP_IPV6_MIN_MTU))
+        (a->out_netif >= (embed_u8)IDEMIP_NETIF_COUNT || a->next_hop == EMBED_NULL || a->out_mtu < IDEMIP_IPV6_MIN_MTU))
     {
         return;
     }
@@ -308,8 +309,8 @@ void idemip_ip6_forward_decide(uint8_t *work)
         return;
     }
 
-    const uint8_t *src = idemip_ip6_src(h);
-    const uint8_t *dst = idemip_ip6_dst(h);
+    const embed_u8 *src = idemip_ip6_src(h);
+    const embed_u8 *dst = idemip_ip6_dst(h);
 
     // RFC 4291 sec 2.5.2, sec 2.5.3 and sec 2.7 on the source: an unspecified source "must never be
     // forwarded by an IPv6 router", a loopback source "must not be used ... outside of a single
@@ -351,7 +352,7 @@ void idemip_ip6_forward_decide(uint8_t *work)
     // link it arrived on.
     if (ip6_forward_is_multicast(dst))
     {
-        uint8_t scop = ip6_forward_scope(dst);
+        embed_u8 scop = ip6_forward_scope(dst);
         if (scop == IP6_FORWARD_SCOP_RESERVED || scop == IP6_FORWARD_SCOP_INTERFACE ||
             (scop == IP6_FORWARD_SCOP_LINK && ip6_forward_crosses_link(a)))
         {
@@ -367,8 +368,8 @@ void idemip_ip6_forward_decide(uint8_t *work)
     // scope of the destination address", so a link-local destination gets no message.
     if ((ip6_forward_is_link_local(src) || ip6_forward_is_link_local(dst)) && ip6_forward_crosses_link(a))
     {
-        ip6_forward_drop_icmp(io, IDEMIP_IP6_FORWARD_R_LINK_LOCAL, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE,
-                              (uint8_t)IDEMIP_ICMP6_DU_BEYOND_SCOPE,
+        ip6_forward_drop_icmp(io, IDEMIP_IP6_FORWARD_R_LINK_LOCAL, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE,
+                              (embed_u8)IDEMIP_ICMP6_DU_BEYOND_SCOPE,
                               (embed_bool)(icmp_ok && !ip6_forward_is_link_local(dst)));
         return;
     }
@@ -378,8 +379,8 @@ void idemip_ip6_forward_decide(uint8_t *work)
     // invalidated."
     if (a->src_ended)
     {
-        ip6_forward_drop_icmp(io, IDEMIP_IP6_FORWARD_R_SRC_ENDED, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE,
-                              (uint8_t)IDEMIP_ICMP6_DU_SRC_POLICY, icmp_ok);
+        ip6_forward_drop_icmp(io, IDEMIP_IP6_FORWARD_R_SRC_ENDED, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE,
+                              (embed_u8)IDEMIP_ICMP6_DU_SRC_POLICY, icmp_ok);
         return;
     }
 
@@ -387,8 +388,8 @@ void idemip_ip6_forward_decide(uint8_t *work)
     // allowed due to ingress or egress filtering policies, the Code field is set to 5."
     if (a->src_failed)
     {
-        ip6_forward_drop_icmp(io, IDEMIP_IP6_FORWARD_R_SRC_PATH, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE,
-                              (uint8_t)IDEMIP_ICMP6_DU_SRC_POLICY, icmp_ok);
+        ip6_forward_drop_icmp(io, IDEMIP_IP6_FORWARD_R_SRC_PATH, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE,
+                              (embed_u8)IDEMIP_ICMP6_DU_SRC_POLICY, icmp_ok);
         return;
     }
 
@@ -397,33 +398,33 @@ void idemip_ip6_forward_decide(uint8_t *work)
     // than congestion".
     if (!a->routed)
     {
-        ip6_forward_drop_icmp(io, IDEMIP_IP6_FORWARD_R_NO_ROUTE, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE,
-                              (uint8_t)IDEMIP_ICMP6_DU_NO_ROUTE, icmp_ok);
+        ip6_forward_drop_icmp(io, IDEMIP_IP6_FORWARD_R_NO_ROUTE, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE,
+                              (embed_u8)IDEMIP_ICMP6_DU_NO_ROUTE, icmp_ok);
         return;
     }
 
     // RFC 8200 sec 3: "When forwarding, the packet is discarded if Hop Limit was zero when received or
     // is decremented to zero." RFC 4443 sec 3.3 answers both with Time Exceeded Code 0, "Hop limit
     // exceeded in transit".
-    uint8_t hop = idemip_ip6_hop_limit(h);
+    embed_u8 hop = idemip_ip6_hop_limit(h);
     if (hop <= 1u)
     {
-        ip6_forward_drop_icmp(io, IDEMIP_IP6_FORWARD_R_HOP_LIMIT, (uint8_t)IDEMIP_ICMP6_TIME_EXCEEDED,
-                              (uint8_t)IDEMIP_ICMP6_TE_HOP_LIMIT, icmp_ok);
+        ip6_forward_drop_icmp(io, IDEMIP_IP6_FORWARD_R_HOP_LIMIT, (embed_u8)IDEMIP_ICMP6_TIME_EXCEEDED,
+                              (embed_u8)IDEMIP_ICMP6_TE_HOP_LIMIT, icmp_ok);
         return;
     }
-    io->hop_limit = (uint8_t)(hop - 1u);
+    io->hop_limit = (embed_u8)(hop - 1u);
 
     // RFC 8200 sec 4.5: "fragmentation in IPv6 is performed only by source nodes, not by routers along
     // a packet's delivery path", so an oversized packet is discarded rather than split. RFC 4443
     // sec 3.2 carries "The Maximum Transmission Unit of the next-hop link", and its own suppression
     // exception applies, so the allowance is taken again with the Packet Too Big flag raised.
-    size_t total = (size_t)idemip_ip6_payload_len(h) + (size_t)IDEMIP_IPV6_HDR_LEN;
-    if (total > (size_t)a->out_mtu)
+    embed_word total = (embed_word)idemip_ip6_payload_len(h) + (embed_word)IDEMIP_IPV6_HDR_LEN;
+    if (total > (embed_word)a->out_mtu)
     {
-        ip6_forward_drop_icmp(io, IDEMIP_IP6_FORWARD_R_TOO_BIG, (uint8_t)IDEMIP_ICMP6_PACKET_TOO_BIG,
-                              (uint8_t)IDEMIP_ICMP6_CODE_PTB, ip6_forward_icmp_allowed(h, a->len, a, EMBED_TRUE));
-        io->mtu = (uint32_t)a->out_mtu;
+        ip6_forward_drop_icmp(io, IDEMIP_IP6_FORWARD_R_TOO_BIG, (embed_u8)IDEMIP_ICMP6_PACKET_TOO_BIG,
+                              (embed_u8)IDEMIP_ICMP6_CODE_PTB, ip6_forward_icmp_allowed(h, a->len, a, EMBED_TRUE));
+        io->mtu = (embed_u32)a->out_mtu;
         return;
     }
 

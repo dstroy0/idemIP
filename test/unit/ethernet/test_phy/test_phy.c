@@ -22,15 +22,15 @@
 
 // --- a recording driver ------------------------------------------------------
 
-static uint8_t g_frame[64];
-static size_t g_frame_len;
+static embed_u8 g_frame[64];
+static embed_word g_frame_len;
 // Wide enough for the full-length RFC 894 frame phy_tx_claim must admit, so the bound can be driven
 // from the accepting side and not only from the rejecting one.
-static uint8_t g_txbuf[IDEMIP_ETH_FRAME_MAX];
+static embed_u8 g_txbuf[IDEMIP_ETH_FRAME_MAX];
 static int g_released;
-static const uint8_t *g_released_frame;
+static const embed_u8 *g_released_frame;
 static int g_committed;
-static size_t g_commit_len;
+static embed_word g_commit_len;
 
 // A driver answers a full ring and an impossible length the same way, with a null buffer. Both are
 // driven here so the suite can show phy separates them.
@@ -48,55 +48,55 @@ static int g_ev_n;
 
 static void ev(int what)
 {
-    if (g_ev_n < (int)(sizeof g_ev / sizeof g_ev[0]))
+    if (g_ev_n < (int)(EMBED_SIZEOF(g_ev) / EMBED_SIZEOF(g_ev[0])))
     {
         g_ev[g_ev_n++] = what;
     }
 }
 
-static const uint8_t g_mac[6] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x01};
+static const embed_u8 g_mac[6] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x01};
 
 static IdemIpPhyLink fake_link(void)
 {
     IdemIpPhyLink l = {IDEMIP_PHY_SPEED_100, 1u, 1u};
     return l;
 }
-static const uint8_t *fake_mac(void)
+static const embed_u8 *fake_mac(void)
 {
     return g_mac;
 }
 static int g_claim_no_addr; // when set, rx_claim reports a length and no address at all
 
-static size_t fake_rx_claim(const uint8_t **frame)
+static embed_word fake_rx_claim(const embed_u8 **frame)
 {
     ev(EV_RX_CLAIM);
     if (g_frame_len == 0)
     {
         return 0;
     }
-    *frame = g_claim_no_addr ? NULL : g_frame;
+    *frame = g_claim_no_addr ? EMBED_NULL : g_frame;
     return g_frame_len;
 }
 static void fake_rx_open(void)
 {
     // The fake engine fills no frame during a pass, so a pass needs no bound.
 }
-static void fake_rx_release(const uint8_t *frame)
+static void fake_rx_release(const embed_u8 *frame)
 {
     ev(EV_RX_RELEASE);
     g_released++;
     g_released_frame = frame;
     g_frame_len = 0;
 }
-static uint8_t *fake_tx_claim(size_t len)
+static embed_u8 *fake_tx_claim(embed_word len)
 {
-    if (g_tx_full || len > sizeof g_txbuf)
+    if (g_tx_full || len > EMBED_SIZEOF(g_txbuf))
     {
-        return NULL;
+        return EMBED_NULL;
     }
     return g_txbuf;
 }
-static embed_bool fake_tx_commit(size_t len)
+static embed_bool fake_tx_commit(embed_word len)
 {
     ev(EV_TX_COMMIT);
     if (g_tx_commit_fails)
@@ -107,26 +107,26 @@ static embed_bool fake_tx_commit(size_t len)
     g_commit_len = len;
     return EMBED_TRUE;
 }
-static void fake_invalidate(const void *p, size_t len)
+static void fake_invalidate(const void *p, embed_word len)
 {
     (void)p;
     (void)len;
     ev(EV_INVALIDATE);
 }
-static void fake_clean(const void *p, size_t len)
+static void fake_clean(const void *p, embed_word len)
 {
     (void)p;
     (void)len;
     ev(EV_CLEAN);
 }
-static uint16_t g_regs[32];
-static embed_bool fake_mdio_read(uint8_t addr, uint8_t reg, uint16_t *out)
+static embed_u16 g_regs[32];
+static embed_bool fake_mdio_read(embed_u8 addr, embed_u8 reg, embed_u16 *out)
 {
     (void)addr;
     *out = g_regs[reg];
     return EMBED_TRUE;
 }
-static embed_bool fake_mdio_write(uint8_t addr, uint8_t reg, uint16_t val)
+static embed_bool fake_mdio_write(embed_u8 addr, embed_u8 reg, embed_u16 val)
 {
     (void)addr;
     g_regs[reg] = val;
@@ -150,20 +150,21 @@ static const IdemIpPhyDriver g_drv = {
 // The borrow, the caller's. Two of them, because the borrow is the instance. A canary follows each
 // so a write past the map is visible.
 #define CANARY 0x5Au
-#define WORK_A_BYTES ((size_t)(IDEMIP_PHY_BORROW + 16))
-static uint8_t *work_a;
-#define WORK_B_BYTES ((size_t)(IDEMIP_PHY_BORROW + 16))
-static uint8_t *work_b;
+#define WORK_A_BYTES ((embed_word)(IDEMIP_PHY_BORROW + 16))
+static embed_u8 *work_a;
+#define WORK_B_BYTES ((embed_word)(IDEMIP_PHY_BORROW + 16))
+static embed_u8 *work_b;
 
-static void arm(uint8_t *w, size_t cap)
+static void arm(embed_u8 *w, embed_word cap)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w, .val = 0, .bytes = cap);
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = w + IDEMIP_PHY_BORROW, .val = CANARY, .bytes = cap - IDEMIP_PHY_BORROW);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = w + IDEMIP_PHY_BORROW, .val = CANARY,
+               .bytes = (embed_word)(cap - IDEMIP_PHY_BORROW));
 }
 
-static void check_canary(const uint8_t *w, size_t cap)
+static void check_canary(const embed_u8 *w, embed_word cap)
 {
-    for (size_t i = IDEMIP_PHY_BORROW; i < cap; i++)
+    for (embed_word i = IDEMIP_PHY_BORROW; i < cap; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, w[i], "a write landed past IDEMIP_PHY_BORROW");
     }
@@ -175,16 +176,16 @@ void setUp(void)
     idemip_test_borrow(&work_b, WORK_B_BYTES, idemip_owner_phy);
     arm(work_a, WORK_A_BYTES);
     arm(work_b, WORK_B_BYTES);
-    fill_bytes(g_frame, 0xA5, sizeof g_frame);
+    fill_bytes(g_frame, 0xA5, EMBED_SIZEOF(g_frame));
     g_frame_len = 0;
     g_released = 0;
-    g_released_frame = NULL;
+    g_released_frame = EMBED_NULL;
     g_committed = 0;
     g_commit_len = 0;
     g_ev_n = 0;
     g_tx_full = 0;
     g_tx_commit_fails = 0;
-    mmgr_buf_zero(g_regs, sizeof g_regs);
+    mmgr_buf_zero(g_regs, EMBED_SIZEOF(g_regs));
 }
 void tearDown(void)
 {
@@ -192,7 +193,7 @@ void tearDown(void)
     check_canary(work_b, WORK_B_BYTES);
 }
 
-static void bind_ok(uint8_t *w)
+static void bind_ok(embed_u8 *w)
 {
     IDEMIP_PHY_IO(w)->bind_args.drv = &g_drv;
     IDEMIP_PHY_IO(w)->bind_args.addr = 1u;
@@ -205,14 +206,14 @@ static void bind_ok(uint8_t *w)
 // Nothing to report into, so nothing is written and nothing faults.
 void test_every_entry_survives_a_null_borrow(void)
 {
-    Phy.bind(NULL);
-    Phy.poll_link(NULL);
-    Phy.rx_claim(NULL);
-    Phy.rx_release(NULL);
-    Phy.tx_claim(NULL);
-    Phy.tx_commit(NULL);
-    Phy.mdio_read(NULL);
-    Phy.mdio_write(NULL);
+    Phy.bind(EMBED_NULL);
+    Phy.poll_link(EMBED_NULL);
+    Phy.rx_claim(EMBED_NULL);
+    Phy.rx_release(EMBED_NULL);
+    Phy.tx_claim(EMBED_NULL);
+    Phy.tx_commit(EMBED_NULL);
+    Phy.mdio_read(EMBED_NULL);
+    Phy.mdio_write(EMBED_NULL);
     TEST_PASS();
 }
 
@@ -251,10 +252,10 @@ void test_a_call_is_a_function_of_its_borrow_alone(void)
 
     // Interleave: a, then b, then a again. a's answer must be identical both times.
     Phy.mdio_read(work_a);
-    uint16_t first = IDEMIP_PHY_IO(work_a)->reg;
+    embed_u16 first = IDEMIP_PHY_IO(work_a)->reg;
     Phy.mdio_read(work_b);
     Phy.mdio_read(work_a);
-    uint16_t second = IDEMIP_PHY_IO(work_a)->reg;
+    embed_u16 second = IDEMIP_PHY_IO(work_a)->reg;
 
     TEST_ASSERT_EQUAL_HEX16(0x1234u, first);
     TEST_ASSERT_EQUAL_HEX16(first, second);
@@ -275,7 +276,7 @@ void test_unbound_borrow_refuses_work(void)
 
 void test_bind_refuses_null_driver(void)
 {
-    IDEMIP_PHY_IO(work_a)->bind_args.drv = NULL;
+    IDEMIP_PHY_IO(work_a)->bind_args.drv = EMBED_NULL;
     Phy.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_PHY_IO(work_a)->status);
 }
@@ -284,7 +285,7 @@ void test_bind_refuses_null_driver(void)
 void test_bind_refuses_out_of_range_address(void)
 {
     IDEMIP_PHY_IO(work_a)->bind_args.drv = &g_drv;
-    IDEMIP_PHY_IO(work_a)->bind_args.addr = (uint8_t)IDEMIP_MII_PHY_ADDR_MAX;
+    IDEMIP_PHY_IO(work_a)->bind_args.addr = (embed_u8)IDEMIP_MII_PHY_ADDR_MAX;
     Phy.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_PHY_IO(work_a)->status);
 }
@@ -294,11 +295,11 @@ void test_bind_refuses_out_of_range_address(void)
 void test_bind_refuses_an_incomplete_driver(void)
 {
     IdemIpPhyDriver partial;
-    const size_t members = sizeof(IdemIpPhyDriver) / sizeof(void (*)(void));
-    for (size_t i = 0; i < members; i++)
+    const embed_word members = EMBED_SIZEOF(IdemIpPhyDriver) / EMBED_SIZEOF(void (*)(void));
+    for (embed_word i = 0; i < members; i++)
     {
         partial = g_drv;
-        ((void **)&partial)[i] = NULL;
+        ((void **)&partial)[i] = EMBED_NULL;
         IDEMIP_PHY_IO(work_a)->bind_args.drv = &partial;
         IDEMIP_PHY_IO(work_a)->bind_args.addr = 1u;
         Phy.bind(work_a);
@@ -327,7 +328,7 @@ void test_empty_ring_is_busy(void)
     g_frame_len = 0;
     Phy.rx_claim(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_PHY_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_size_t(0u, IDEMIP_PHY_IO(work_a)->len);
+    TEST_ASSERT_EQUAL_UINT(0u, IDEMIP_PHY_IO(work_a)->len);
     TEST_ASSERT_NULL(IDEMIP_PHY_IO(work_a)->frame);
 }
 
@@ -340,7 +341,7 @@ void test_claim_invalidates_before_the_frame_is_readable(void)
     g_ev_n = 0;
     Phy.rx_claim(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_PHY_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_size_t(32u, IDEMIP_PHY_IO(work_a)->len);
+    TEST_ASSERT_EQUAL_UINT(32u, IDEMIP_PHY_IO(work_a)->len);
     TEST_ASSERT_EQUAL_PTR(g_frame, IDEMIP_PHY_IO(work_a)->frame);
 
     TEST_ASSERT_EQUAL_INT(2, g_ev_n);
@@ -359,7 +360,7 @@ void test_claim_and_release_round_trip(void)
     TEST_ASSERT_EQUAL_INT(1, g_released);
     TEST_ASSERT_EQUAL_PTR_MESSAGE(g_frame, g_released_frame, "the release did not name the buffer of the claim");
     TEST_ASSERT_NULL(IDEMIP_PHY_IO(work_a)->frame);
-    TEST_ASSERT_EQUAL_size_t(0u, IDEMIP_PHY_IO(work_a)->len);
+    TEST_ASSERT_EQUAL_UINT(0u, IDEMIP_PHY_IO(work_a)->len);
 }
 
 // A second claim before a release would hand out a descriptor the engine still owns.
@@ -420,7 +421,7 @@ void test_commit_cleans_before_handing_over(void)
     TEST_ASSERT_EQUAL_INT(2, g_ev_n);
     TEST_ASSERT_EQUAL_INT(EV_CLEAN, g_ev[0]);
     TEST_ASSERT_EQUAL_INT(EV_TX_COMMIT, g_ev[1]);
-    TEST_ASSERT_EQUAL_size_t(24u, g_commit_len);
+    TEST_ASSERT_EQUAL_UINT(24u, g_commit_len);
 }
 
 // A length no Ethernet frame can ever carry (RFC 894) is ERR, because retrying it can never
@@ -428,7 +429,7 @@ void test_commit_cleans_before_handing_over(void)
 void test_tx_claim_refuses_a_length_no_frame_can_carry(void)
 {
     bind_ok(work_a);
-    IDEMIP_PHY_IO(work_a)->tx_args.len = (size_t)IDEMIP_ETH_FRAME_MAX + 1u;
+    IDEMIP_PHY_IO(work_a)->tx_args.len = (embed_word)IDEMIP_ETH_FRAME_MAX + 1u;
     Phy.tx_claim(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_PHY_IO(work_a)->status);
     TEST_ASSERT_NULL(IDEMIP_PHY_IO(work_a)->tx);
@@ -440,7 +441,7 @@ void test_tx_claim_refuses_a_length_no_frame_can_carry(void)
 void test_tx_claim_admits_a_full_length_frame(void)
 {
     bind_ok(work_a);
-    IDEMIP_PHY_IO(work_a)->tx_args.len = (size_t)IDEMIP_ETH_FRAME_MAX;
+    IDEMIP_PHY_IO(work_a)->tx_args.len = (embed_word)IDEMIP_ETH_FRAME_MAX;
     Phy.tx_claim(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_PHY_IO(work_a)->status, "a full-length RFC 894 frame was refused");
     TEST_ASSERT_NOT_NULL(IDEMIP_PHY_IO(work_a)->tx);
@@ -474,7 +475,7 @@ void test_commit_that_could_not_queue_is_busy_and_the_retry_succeeds(void)
     IDEMIP_PHY_IO(work_a)->tx_args.len = 24u;
     Phy.tx_claim(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_PHY_IO(work_a)->status);
-    uint8_t *claimed = IDEMIP_PHY_IO(work_a)->tx;
+    embed_u8 *claimed = IDEMIP_PHY_IO(work_a)->tx;
     TEST_ASSERT_NOT_NULL(claimed);
 
     g_tx_commit_fails = 1;
@@ -499,7 +500,7 @@ void test_commit_that_could_not_queue_is_busy_and_the_retry_succeeds(void)
 void test_commit_without_claim_is_refused(void)
 {
     bind_ok(work_a);
-    IDEMIP_PHY_IO(work_a)->tx = NULL;
+    IDEMIP_PHY_IO(work_a)->tx = EMBED_NULL;
     IDEMIP_PHY_IO(work_a)->tx_args.len = 8u;
     Phy.tx_commit(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_PHY_IO(work_a)->status);
@@ -512,7 +513,7 @@ void test_commit_without_claim_is_refused(void)
 void test_mdio_refuses_an_out_of_range_register(void)
 {
     bind_ok(work_a);
-    IDEMIP_PHY_IO(work_a)->reg_args.reg = (uint8_t)IDEMIP_MII_REG_MAX;
+    IDEMIP_PHY_IO(work_a)->reg_args.reg = (embed_u8)IDEMIP_MII_REG_MAX;
     Phy.mdio_read(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_PHY_IO(work_a)->status);
     Phy.mdio_write(work_a);

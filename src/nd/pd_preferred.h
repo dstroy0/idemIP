@@ -31,15 +31,15 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    const uint8_t *option;
-    size_t len;
-    uint32_t now_ms;
+    const embed_u8 *option;
+    embed_word len;
+    embed_u32 now_ms;
 } PdPreferredOptionArgs;
 
 /** @brief What a tick takes: the clock that each deadline is compared against. */
 typedef struct
 {
-    uint32_t now_ms;
+    embed_u32 now_ms;
 } PdPreferredTickArgs;
 
 /**
@@ -68,9 +68,9 @@ typedef struct
     PdPreferredOptionArgs option_args;
     PdPreferredTickArgs tick_args;
 
-    uint32_t until_ms;
+    embed_u32 until_ms;
     IdemIpStatus status;
-    uint8_t prefixes;
+    embed_u8 prefixes;
     embed_bool plain;
     embed_bool ignored;
     embed_bool changed;
@@ -84,7 +84,8 @@ typedef struct
 // IDEMIP_PD_PREFERRED_CTX_BYTES spans the operand block and the context together, so the list starts at a constant.
 
 #define IDEMIP_PD_PREFERRED_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_PD_PREFERRED_OFF_CTX (IDEMIP_PD_PREFERRED_OFF_IO + IDEMIP_ROUND_UP(sizeof(PdPreferredIo), IDEMIP_ALIGN))
+#define IDEMIP_PD_PREFERRED_OFF_CTX                                                                                    \
+    (IDEMIP_PD_PREFERRED_OFF_IO + IDEMIP_ROUND_UP(EMBED_SIZEOF(PdPreferredIo), IDEMIP_ALIGN))
 #define IDEMIP_PD_PREFERRED_OFF_ENTRIES (IDEMIP_PD_PREFERRED_OFF_IO + IDEMIP_PD_PREFERRED_CTX_BYTES)
 #define IDEMIP_PD_PREFERRED_OFF_END                                                                                    \
     (IDEMIP_PD_PREFERRED_OFF_ENTRIES + (IDEMIP_PD_PREFERRED_PREFIXES << IDEMIP_PD_PREFERRED_ENTRY_SHIFT))
@@ -128,16 +129,16 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const option_in)(uint8_t *work);
-    void (*const tick)(uint8_t *work);
-    void (*const wait)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const option_in)(embed_u8 *work);
+    void (*const tick)(embed_u8 *work);
+    void (*const wait)(embed_u8 *work);
 } PdPreferredNs;
 
-void idemip_pd_preferred_clear(uint8_t *work);
-void idemip_pd_preferred_option_in(uint8_t *work);
-void idemip_pd_preferred_tick(uint8_t *work);
-void idemip_pd_preferred_wait(uint8_t *work);
+void idemip_pd_preferred_clear(embed_u8 *work);
+void idemip_pd_preferred_option_in(embed_u8 *work);
+void idemip_pd_preferred_tick(embed_u8 *work);
+void idemip_pd_preferred_wait(embed_u8 *work);
 
 /** @brief The one symbol this module exports. It is constant, so it costs no RAM. */
 EMBED_TABLE_STORAGE PdPreferredNs PdPreferred EMBED_UNUSED = {.clear = idemip_pd_preferred_clear,

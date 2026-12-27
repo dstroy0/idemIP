@@ -64,15 +64,15 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    embed_bool (*key)(uint8_t *work, const uint8_t *key, size_t len);
-    void (*encrypt)(uint8_t *work, const uint8_t *in, uint8_t *out, size_t blocks);
+    embed_bool (*key)(embed_u8 *work, const embed_u8 *key, embed_word len);
+    void (*encrypt)(embed_u8 *work, const embed_u8 *in, embed_u8 *out, embed_word blocks);
 } AesNs;
 EMBED_TABLE_LAYOUT(AesNs, key, encrypt);
 
 /** @name The entries the table points at.
  *  @{ */
-embed_bool idemip_aes_key(uint8_t *work, const uint8_t *key, size_t len);
-void idemip_aes_encrypt(uint8_t *work, const uint8_t *in, uint8_t *out, size_t blocks);
+embed_bool idemip_aes_key(embed_u8 *work, const embed_u8 *key, embed_word len);
+void idemip_aes_encrypt(embed_u8 *work, const embed_u8 *in, embed_u8 *out, embed_word blocks);
 /** @} */
 
 EMBED_TABLE_STORAGE AesNs aes EMBED_UNUSED = {

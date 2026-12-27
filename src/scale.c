@@ -15,12 +15,12 @@ EMBED_BEGIN_DECLS
 
 // One digit of the quotient. @p over has its high bit set, and @p rest is less than it. The top half of the divisor
 // gives a guess that is at most two too high, and the low half of the divisor corrects it.
-static uint32_t scale_digit(uint32_t *rest, uint32_t next, uint32_t over)
+static embed_u32 scale_digit(embed_u32 *rest, embed_u32 next, embed_u32 over)
 {
-    const uint32_t top = over >> 16;
-    const uint32_t bottom = over & 0xFFFFu;
-    uint32_t digit = *rest / top;
-    uint32_t left = *rest % top;
+    const embed_u32 top = over >> 16;
+    const embed_u32 bottom = over & 0xFFFFu;
+    embed_u32 digit = *rest / top;
+    embed_u32 left = *rest % top;
     while (left <= 0xFFFFu && (digit > 0xFFFFu || (digit * bottom) > ((left << 16) | next)))
     {
         digit--;
@@ -31,16 +31,16 @@ static uint32_t scale_digit(uint32_t *rest, uint32_t next, uint32_t over)
     return digit;
 }
 
-uint32_t idemip_scale(uint32_t value, uint32_t by, uint32_t over, uint32_t *rest)
+embed_u32 idemip_scale(embed_u32 value, embed_u32 by, embed_u32 over, embed_u32 *rest)
 {
     // The product, from four products of halves. No sum below wraps, but for the one with the carry.
-    const uint32_t low = (value & 0xFFFFu) * (by & 0xFFFFu);
-    const uint32_t middle = ((value >> 16) * (by & 0xFFFFu)) + (low >> 16);
-    const uint32_t cross = ((value & 0xFFFFu) * (by >> 16)) + (middle & 0xFFFFu);
-    const uint32_t product = (cross << 16) | (low & 0xFFFFu);
-    uint32_t below = product + *rest;
-    const uint32_t carry = (below < product) ? 1u : 0u;
-    uint32_t above = ((value >> 16) * (by >> 16)) + (middle >> 16) + (cross >> 16) + carry;
+    const embed_u32 low = (value & 0xFFFFu) * (by & 0xFFFFu);
+    const embed_u32 middle = ((value >> 16) * (by & 0xFFFFu)) + (low >> 16);
+    const embed_u32 cross = ((value & 0xFFFFu) * (by >> 16)) + (middle & 0xFFFFu);
+    const embed_u32 product = (cross << 16) | (low & 0xFFFFu);
+    embed_u32 below = product + *rest;
+    const embed_u32 carry = (below < product) ? 1u : 0u;
+    embed_u32 above = ((value >> 16) * (by >> 16)) + (middle >> 16) + (cross >> 16) + carry;
     if (above >= over)
     {
         *rest = 0u;
@@ -49,13 +49,13 @@ uint32_t idemip_scale(uint32_t value, uint32_t by, uint32_t over, uint32_t *rest
     if (over <= 0xFFFFu)
     {
         // The remainder has 16 bits, so it and the next digit are one word.
-        const uint32_t first = (above << 16) | (below >> 16);
-        const uint32_t second = ((first % over) << 16) | (below & 0xFFFFu);
+        const embed_u32 first = (above << 16) | (below >> 16);
+        const embed_u32 second = ((first % over) << 16) | (below & 0xFFFFu);
         *rest = second % over;
         return ((first / over) << 16) | (second / over);
     }
-    uint32_t shift = 0u;
-    uint32_t divisor = over;
+    embed_u32 shift = 0u;
+    embed_u32 divisor = over;
     while ((divisor & 0x80000000u) == 0u)
     {
         divisor <<= 1;
@@ -64,8 +64,8 @@ uint32_t idemip_scale(uint32_t value, uint32_t by, uint32_t over, uint32_t *rest
     // Two shifts, because one by 32 has no value.
     above = (above << shift) | ((below >> 1) >> (31u - shift));
     below <<= shift;
-    const uint32_t first = scale_digit(&above, below >> 16, divisor);
-    const uint32_t second = scale_digit(&above, below & 0xFFFFu, divisor);
+    const embed_u32 first = scale_digit(&above, below >> 16, divisor);
+    const embed_u32 second = scale_digit(&above, below & 0xFFFFu, divisor);
     *rest = above >> shift;
     return (first << 16) | second;
 }

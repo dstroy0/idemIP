@@ -49,11 +49,11 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    void (*begin)(uint8_t *work);
-    void (*take)(uint8_t *work, const uint8_t *msg, size_t len);
-    const uint8_t *(*finish)(uint8_t *work);
-    void (*hmac_begin)(uint8_t *work, const uint8_t *key, size_t len);
-    const uint8_t *(*hmac_finish)(uint8_t *work);
+    void (*begin)(embed_u8 *work);
+    void (*take)(embed_u8 *work, const embed_u8 *msg, embed_word len);
+    const embed_u8 *(*finish)(embed_u8 *work);
+    void (*hmac_begin)(embed_u8 *work, const embed_u8 *key, embed_word len);
+    const embed_u8 *(*hmac_finish)(embed_u8 *work);
 } Md5Ns;
 EMBED_TABLE_LAYOUT(Md5Ns, begin, take, finish, hmac_begin, hmac_finish);
 
@@ -61,11 +61,11 @@ EMBED_TABLE_LAYOUT(Md5Ns, begin, take, finish, hmac_begin, hmac_finish);
  *  @brief Nameable so a static const table can name them, and for no other reason. The table is
  *         still the whole surface: call through it.
  *  @{ */
-void idemip_md5_begin(uint8_t *work);
-void idemip_md5_take(uint8_t *work, const uint8_t *msg, size_t len);
-const uint8_t *idemip_md5_finish(uint8_t *work);
-void idemip_md5_hmac_begin(uint8_t *work, const uint8_t *key, size_t len);
-const uint8_t *idemip_md5_hmac_finish(uint8_t *work);
+void idemip_md5_begin(embed_u8 *work);
+void idemip_md5_take(embed_u8 *work, const embed_u8 *msg, embed_word len);
+const embed_u8 *idemip_md5_finish(embed_u8 *work);
+void idemip_md5_hmac_begin(embed_u8 *work, const embed_u8 *key, embed_word len);
+const embed_u8 *idemip_md5_hmac_finish(embed_u8 *work);
 /** @} */
 
 /**

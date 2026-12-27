@@ -167,16 +167,16 @@ int main(void)
   run_test(test_a_group_object_lands_at_its_published_offset, "test_a_group_object_lands_at_its_published_offset", 1016);
   run_test(test_ip_in_receives_is_the_first_counter_of_the_block, "test_ip_in_receives_is_the_first_counter_of_the_block", 1041);
   run_test(test_an_interface_object_lands_at_its_published_offset, "test_an_interface_object_lands_at_its_published_offset", 1057);
-  run_test(test_counting_never_reaches_the_context, "test_counting_never_reaches_the_context", 1089);
-  run_test(test_the_tcp_group_ids_follow_the_rfc_4022_oid_order, "test_the_tcp_group_ids_follow_the_rfc_4022_oid_order", 1110);
-  run_test(test_clear_zeroes_counters_that_were_bumped, "test_clear_zeroes_counters_that_were_bumped", 1128);
-  run_test(test_counts_on_two_borrows_are_independent, "test_counts_on_two_borrows_are_independent", 1150);
-  run_test(test_a_count_is_a_function_of_its_borrow_alone_at_the_ceiling, "test_a_count_is_a_function_of_its_borrow_alone_at_the_ceiling", 1172);
-  run_test(test_an_id_far_past_the_count_is_refused, "test_an_id_far_past_the_count_is_refused", 1191);
-  run_test(test_an_interface_id_far_past_the_count_is_refused, "test_an_interface_id_far_past_the_count_is_refused", 1212);
-  run_test(test_an_interface_far_past_the_count_is_refused, "test_an_interface_far_past_the_count_is_refused", 1230);
-  run_test(test_no_entry_ever_reports_busy, "test_no_entry_ever_reports_busy", 1249);
-  run_test(test_a_refused_read_reports_zero, "test_a_refused_read_reports_zero", 1281);
+  run_test(test_counting_never_reaches_the_context, "test_counting_never_reaches_the_context", 1090);
+  run_test(test_the_tcp_group_ids_follow_the_rfc_4022_oid_order, "test_the_tcp_group_ids_follow_the_rfc_4022_oid_order", 1111);
+  run_test(test_clear_zeroes_counters_that_were_bumped, "test_clear_zeroes_counters_that_were_bumped", 1129);
+  run_test(test_counts_on_two_borrows_are_independent, "test_counts_on_two_borrows_are_independent", 1151);
+  run_test(test_a_count_is_a_function_of_its_borrow_alone_at_the_ceiling, "test_a_count_is_a_function_of_its_borrow_alone_at_the_ceiling", 1173);
+  run_test(test_an_id_far_past_the_count_is_refused, "test_an_id_far_past_the_count_is_refused", 1192);
+  run_test(test_an_interface_id_far_past_the_count_is_refused, "test_an_interface_id_far_past_the_count_is_refused", 1213);
+  run_test(test_an_interface_far_past_the_count_is_refused, "test_an_interface_far_past_the_count_is_refused", 1231);
+  run_test(test_no_entry_ever_reports_busy, "test_no_entry_ever_reports_busy", 1250);
+  run_test(test_a_refused_read_reports_zero, "test_a_refused_read_reports_zero", 1282);
 
   return UNITY_END();
 }

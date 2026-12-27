@@ -46,8 +46,8 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    uint8_t proto;
-    uint8_t ip_version;
+    embed_u8 proto;
+    embed_u8 ip_version;
 } RawPcbOpenArgs;
 
 /**
@@ -61,10 +61,10 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *ip;
-    uint16_t index;
-    uint8_t zone;
-    uint8_t pin;
+    const embed_u8 *ip;
+    embed_u16 index;
+    embed_u8 zone;
+    embed_u8 pin;
 } RawPcbAddrArgs;
 
 /**
@@ -74,7 +74,7 @@ typedef struct
  */
 typedef struct
 {
-    uint16_t index;
+    embed_u16 index;
 } RawPcbPcbArgs;
 
 /**
@@ -91,11 +91,11 @@ typedef struct
  */
 typedef struct
 {
-    uint16_t index;
-    int16_t cksum_offset;
-    uint8_t tos;
-    uint8_t ttl;
-    uint8_t flags;
+    embed_u16 index;
+    embed_i16 cksum_offset;
+    embed_u8 tos;
+    embed_u8 ttl;
+    embed_u8 flags;
 } RawPcbOptArgs;
 
 /**
@@ -111,13 +111,13 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *local_ip;
-    const uint8_t *remote_ip;
-    uint8_t proto;
-    uint8_t ip_version;
-    uint8_t local_zone;
-    uint8_t remote_zone;
-    uint8_t netif;
+    const embed_u8 *local_ip;
+    const embed_u8 *remote_ip;
+    embed_u8 proto;
+    embed_u8 ip_version;
+    embed_u8 local_zone;
+    embed_u8 remote_zone;
+    embed_u8 netif;
 } RawPcbFindArgs;
 
 /**
@@ -141,17 +141,17 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *local_ip;
-    const uint8_t *remote_ip;
-    int16_t cksum_offset;
-    uint8_t local_zone;
-    uint8_t remote_zone;
-    uint8_t pin;
-    uint8_t proto;
-    uint8_t tos;
-    uint8_t ttl;
-    uint8_t flags;
-    uint8_t ip_version;
+    const embed_u8 *local_ip;
+    const embed_u8 *remote_ip;
+    embed_i16 cksum_offset;
+    embed_u8 local_zone;
+    embed_u8 remote_zone;
+    embed_u8 pin;
+    embed_u8 proto;
+    embed_u8 tos;
+    embed_u8 ttl;
+    embed_u8 flags;
+    embed_u8 ip_version;
     embed_bool connected;
 } RawPcbInfo;
 
@@ -183,7 +183,7 @@ typedef struct
     RawPcbFindArgs find_args;
 
     IdemIpStatus status;
-    uint16_t index;
+    embed_u16 index;
     RawPcbInfo info;
 } RawPcbIo;
 
@@ -196,8 +196,9 @@ typedef struct
 // operand block and the context growing does not move an entry.
 
 #define IDEMIP_RAW_PCB_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_RAW_PCB_OFF_CTX (IDEMIP_RAW_PCB_OFF_IO + IDEMIP_ROUND_UP(sizeof(RawPcbIo), IDEMIP_ALIGN)) ///< the running context
-#define IDEMIP_RAW_PCB_OFF_TAB IDEMIP_RAW_PCB_CTX_BYTES ///< IDEMIP_RAW_PCBS entries follow
+#define IDEMIP_RAW_PCB_OFF_CTX                                                                                         \
+    (IDEMIP_RAW_PCB_OFF_IO + IDEMIP_ROUND_UP(EMBED_SIZEOF(RawPcbIo), IDEMIP_ALIGN)) ///< the running context
+#define IDEMIP_RAW_PCB_OFF_TAB IDEMIP_RAW_PCB_CTX_BYTES                             ///< IDEMIP_RAW_PCBS entries follow
 
 /** @brief The operand block, at its offset in the caller's borrow. */
 #define IDEMIP_RAW_PCB_IO(w) ((RawPcbIo *)(void *)((w) + IDEMIP_RAW_PCB_OFF_IO))
@@ -238,29 +239,29 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const open)(uint8_t *work);
-    void (*const close)(uint8_t *work);
-    void (*const bind)(uint8_t *work);
-    void (*const connect)(uint8_t *work);
-    void (*const disconnect)(uint8_t *work);
-    void (*const set_opts)(uint8_t *work);
-    void (*const load)(uint8_t *work);
-    void (*const find)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const open)(embed_u8 *work);
+    void (*const close)(embed_u8 *work);
+    void (*const bind)(embed_u8 *work);
+    void (*const connect)(embed_u8 *work);
+    void (*const disconnect)(embed_u8 *work);
+    void (*const set_opts)(embed_u8 *work);
+    void (*const load)(embed_u8 *work);
+    void (*const find)(embed_u8 *work);
 } RawPcbNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
 // entry reads is an operand in the block at offset zero, or a region of the borrow
 // at a fixed offset.
-void idemip_raw_pcb_clear(uint8_t *work);
-void idemip_raw_pcb_open(uint8_t *work);
-void idemip_raw_pcb_close(uint8_t *work);
-void idemip_raw_pcb_bind(uint8_t *work);
-void idemip_raw_pcb_connect(uint8_t *work);
-void idemip_raw_pcb_disconnect(uint8_t *work);
-void idemip_raw_pcb_set_opts(uint8_t *work);
-void idemip_raw_pcb_load(uint8_t *work);
-void idemip_raw_pcb_find(uint8_t *work);
+void idemip_raw_pcb_clear(embed_u8 *work);
+void idemip_raw_pcb_open(embed_u8 *work);
+void idemip_raw_pcb_close(embed_u8 *work);
+void idemip_raw_pcb_bind(embed_u8 *work);
+void idemip_raw_pcb_connect(embed_u8 *work);
+void idemip_raw_pcb_disconnect(embed_u8 *work);
+void idemip_raw_pcb_set_opts(embed_u8 *work);
+void idemip_raw_pcb_load(embed_u8 *work);
+void idemip_raw_pcb_find(embed_u8 *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.

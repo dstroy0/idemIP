@@ -38,15 +38,15 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    void (*public_key)(uint8_t *work, const uint8_t *scalar, uint8_t *out);
-    embed_bool (*shared)(uint8_t *work, const uint8_t *scalar, const uint8_t *point, uint8_t *out);
+    void (*public_key)(embed_u8 *work, const embed_u8 *scalar, embed_u8 *out);
+    embed_bool (*shared)(embed_u8 *work, const embed_u8 *scalar, const embed_u8 *point, embed_u8 *out);
 } X25519Ns;
 EMBED_TABLE_LAYOUT(X25519Ns, public_key, shared);
 
 /** @name The entries the table points at.
  *  @{ */
-void idemip_x25519_public_key(uint8_t *work, const uint8_t *scalar, uint8_t *out);
-embed_bool idemip_x25519_shared(uint8_t *work, const uint8_t *scalar, const uint8_t *point, uint8_t *out);
+void idemip_x25519_public_key(embed_u8 *work, const embed_u8 *scalar, embed_u8 *out);
+embed_bool idemip_x25519_shared(embed_u8 *work, const embed_u8 *scalar, const embed_u8 *point, embed_u8 *out);
 /** @} */
 
 EMBED_TABLE_STORAGE X25519Ns x25519 EMBED_UNUSED = {

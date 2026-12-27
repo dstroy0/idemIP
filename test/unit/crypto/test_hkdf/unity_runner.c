@@ -74,8 +74,8 @@ int main(void)
 {
   UnityBegin("test/unit/crypto/test_hkdf/test_hkdf.c");
   run_test(test_the_cases_of_rfc_5869, "test_the_cases_of_rfc_5869", 75);
-  run_test(test_each_hash_gives_the_values_of_the_second_program, "test_each_hash_gives_the_values_of_the_second_program", 148);
-  run_test(test_what_hkdf_refuses, "test_what_hkdf_refuses", 158);
+  run_test(test_each_hash_gives_the_values_of_the_second_program, "test_each_hash_gives_the_values_of_the_second_program", 156);
+  run_test(test_what_hkdf_refuses, "test_what_hkdf_refuses", 166);
 
   return UNITY_END();
 }

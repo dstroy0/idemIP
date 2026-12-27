@@ -34,13 +34,13 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    const uint8_t *nonce;
-    size_t nonce_len;
-    const uint8_t *aad;
-    size_t aad_len;
-    const uint8_t *in;
-    size_t len;
-    uint8_t *out;
+    const embed_u8 *nonce;
+    embed_word nonce_len;
+    const embed_u8 *aad;
+    embed_word aad_len;
+    const embed_u8 *in;
+    embed_word len;
+    embed_u8 *out;
 } AeadRecord;
 
 /**
@@ -55,9 +55,9 @@ typedef struct
  */
 typedef struct
 {
-    embed_bool (*key)(uint8_t *work, const uint8_t *key, size_t len);
-    embed_bool (*seal)(uint8_t *work, const AeadRecord *record, uint8_t *tag);
-    embed_bool (*open)(uint8_t *work, const AeadRecord *record, const uint8_t *tag);
+    embed_bool (*key)(embed_u8 *work, const embed_u8 *key, embed_word len);
+    embed_bool (*seal)(embed_u8 *work, const AeadRecord *record, embed_u8 *tag);
+    embed_bool (*open)(embed_u8 *work, const AeadRecord *record, const embed_u8 *tag);
 } AeadNs;
 EMBED_TABLE_LAYOUT(AeadNs, key, seal, open);
 

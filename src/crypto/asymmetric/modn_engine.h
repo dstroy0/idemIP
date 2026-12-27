@@ -37,7 +37,7 @@ EMBED_BEGIN_DECLS
 typedef struct
 {
     void (*begin)(void);
-    void (*mul)(uint32_t *out, const uint32_t *left, const uint32_t *right, const ModnModulus *modulus);
+    void (*mul)(embed_u32 *out, const embed_u32 *left, const embed_u32 *right, const ModnModulus *modulus);
     void (*end)(void);
 } ModnEngine;
 EMBED_TABLE_LAYOUT(ModnEngine, begin, mul, end);

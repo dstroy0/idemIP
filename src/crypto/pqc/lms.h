@@ -50,19 +50,19 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    embed_bool (*verify)(uint8_t *work, const uint8_t *key, size_t key_len, const uint8_t *message, size_t message_len,
-                         const uint8_t *signature, size_t signature_len);
-    embed_bool (*verify_hss)(uint8_t *work, const uint8_t *key, size_t key_len, const uint8_t *message,
-                             size_t message_len, const uint8_t *signature, size_t signature_len);
+    embed_bool (*verify)(embed_u8 *work, const embed_u8 *key, embed_word key_len, const embed_u8 *message,
+                         embed_word message_len, const embed_u8 *signature, embed_word signature_len);
+    embed_bool (*verify_hss)(embed_u8 *work, const embed_u8 *key, embed_word key_len, const embed_u8 *message,
+                             embed_word message_len, const embed_u8 *signature, embed_word signature_len);
 } LmsNs;
 EMBED_TABLE_LAYOUT(LmsNs, verify, verify_hss);
 
 /** @name The entries the table points at.
  *  @{ */
-embed_bool idemip_lms_verify(uint8_t *work, const uint8_t *key, size_t key_len, const uint8_t *message,
-                             size_t message_len, const uint8_t *signature, size_t signature_len);
-embed_bool idemip_lms_verify_hss(uint8_t *work, const uint8_t *key, size_t key_len, const uint8_t *message,
-                                 size_t message_len, const uint8_t *signature, size_t signature_len);
+embed_bool idemip_lms_verify(embed_u8 *work, const embed_u8 *key, embed_word key_len, const embed_u8 *message,
+                             embed_word message_len, const embed_u8 *signature, embed_word signature_len);
+embed_bool idemip_lms_verify_hss(embed_u8 *work, const embed_u8 *key, embed_word key_len, const embed_u8 *message,
+                                 embed_word message_len, const embed_u8 *signature, embed_word signature_len);
 /** @} */
 
 EMBED_TABLE_STORAGE LmsNs lms EMBED_UNUSED = {

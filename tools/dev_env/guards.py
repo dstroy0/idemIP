@@ -20,10 +20,10 @@ two units it would not let the caller call. Every header defining a namespace ta
 in idemip.h's include closure, capability gate or no: a header behind an #if that is off still has
 to be NAMED, because whether it contributes anything is that header's own business.
 
-THE LIBRARY CHECK. No file of this tree includes a header of the C library or calls a function of it. A header of another
-library can bring the declaration in, so the check reads the calls and not only the includes. The headers of embedded_types give the
-fixed widths, size_t, NULL and offsetof, MMgr gives the memory and the text, and test/support/idemip_os.h gives a
-program on this host the calls of its OS.
+THE LIBRARY CHECK. No file of this tree includes a header of the C library, calls a function of it, or has a type or a
+macro of it. A header of another library can bring the declaration in, so the check reads the code and not only the
+includes. The headers of embedded_types give the types and the null pointer, MMgr gives the memory and the text, and
+test/support/idemip_os.h gives a program on this host the calls of its OS.
 
 This reads the headers rather than building them, so it answers in a second where the capability
 matrix takes minutes. It is the static half; the matrix is the other half, and neither replaces the
@@ -153,6 +153,13 @@ CALLED = re.compile(
     r"|v?(?:f|s|sn|d|as)?printf|v?[fs]?scanf|f?puts|f?putc|putchar|f?getc|getchar|f?gets|f(?:open|close|read|write|flush|seek|tell)"
     r"|perror|malloc|calloc|realloc|free|abort|exit|_Exit|atexit|getenv|system|setjmp|longjmp|qsort|bsearch|rand|srand"
     r"|ato(?:i|l|ll|f)|assert)\s*\(")
+# The types and the macros of C11 sec 7.15, 7.16, 7.18, 7.19, 7.20 and 7.23. The operator sizeof gives a size_t, so
+# EMBED_SIZEOF of embedded_types is in its place.
+STANDARD = re.compile(
+    r"(?<![\w.])(u?int(?:_least|_fast)?(?:8|16|32|64)_t|u?int(?:ptr|max)_t|ssize_t|ptrdiff_t|wchar_t|max_align_t|NULL"
+    r"|offsetof|bool|true|false|static_assert|alignas|alignof|noreturn|va_(?:list|start|arg|end|copy)"
+    r"|U?INT(?:_LEAST|_FAST)?(?:8|16|32|64)_(?:MAX|MIN)|U?INT(?:8|16|32|64|MAX)_C|U?INT(?:PTR|MAX)_(?:MAX|MIN)|SIZE_MAX"
+    r"|PTRDIFF_(?:MAX|MIN)|size_t|sizeof)\b")
 # A function of this tree or of its tests that has one of those names is a definition or a prototype, and not a call.
 QUIET = re.compile(r"//[^\n]*|/\*.*?\*/|\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'", re.S)
 
@@ -163,7 +170,7 @@ def without_text(text):
 
 
 def check_library():
-    """Count each include of a header of the C library, and each call of a function of it, in a C file of this tree."""
+    """Count each include of a header of the C library, and each name of it, in a C file of this tree."""
     bad = 0
     for top in ("src", "test", "tools", "examples"):
         for folder, _, names in os.walk(os.path.join(ROOT, top)):
@@ -177,6 +184,9 @@ def check_library():
                     code = without_text(text)
                     for m in CALLED.finditer(code):
                         print("%s:%d: a call of %s" % (rel, code.count("\n", 0, m.start()) + 1, m.group(1)))
+                        bad += 1
+                    for m in STANDARD.finditer(code):
+                        print("%s:%d: the standard name %s" % (rel, code.count("\n", 0, m.start()) + 1, m.group(1)))
                         bad += 1
     return bad
 
@@ -241,7 +251,7 @@ def main():
     if front:
         print(f"\n{front} namespace(s) are unreachable from {FRONT_DOOR}")
     if library:
-        print(f"\n{library} include(s) of a header of the C library, or call(s) of a function of it")
+        print(f"\n{library} include(s) of a header of the C library, or name(s) of it")
     if names:
         print(f"\n{names} tracked file(s) with a name that is not plain")
     if documents:
@@ -249,7 +259,7 @@ def main():
     if bad or front or library or names or documents:
         return 1
     print(f"every namespace table matches its struct, and {FRONT_DOOR} names all {len(exporters)}")
-    print("no file includes a header of the C library or calls a function of it")
+    print("no file includes a header of the C library or has a name of it")
     return 0
 
 

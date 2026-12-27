@@ -14,9 +14,9 @@ static const Addr6 g_own3 = {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 1u, [15] = 0x57u};
 static const Addr6 g_net2 = {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 0u, 0u, 0x22u};
 static const Addr6 g_better = {0xFEu, 0x80u, [15] = 0xA1u};
 
-#define NS ((uint8_t)IDEMIP_ICMP6_NEIGHBOR_SOLICIT)
-#define NA ((uint8_t)IDEMIP_ICMP6_NEIGHBOR_ADVERT)
-#define RS ((uint8_t)IDEMIP_ICMP6_ROUTER_SOLICIT)
+#define NS ((embed_u8)IDEMIP_ICMP6_NEIGHBOR_SOLICIT)
+#define NA ((embed_u8)IDEMIP_ICMP6_NEIGHBOR_ADVERT)
+#define RS ((embed_u8)IDEMIP_ICMP6_ROUTER_SOLICIT)
 
 void setUp(void)
 {
@@ -40,7 +40,7 @@ static void bind_again(void)
 }
 
 // The message of the suite, to the unit itself.
-static IdemIpStatus input(const uint8_t *src, const uint8_t *dst)
+static IdemIpStatus input(const embed_u8 *src, const embed_u8 *dst)
 {
     g_at = 0u;
     unit()->input_args =
@@ -57,7 +57,7 @@ static IdemIpStatus solicit(void)
     return unit()->status;
 }
 
-static IdemIpStatus remove_one(const uint8_t *addr)
+static IdemIpStatus remove_one(const embed_u8 *addr)
 {
     g_at = 0u;
     unit()->addr_args = (NdpAddrArgs){.addr = addr, .now_ms = g_now};
@@ -79,14 +79,14 @@ static void fill_the_ring(void)
 {
     g_host[0].room = 0u;
     unsigned held = 0u;
-    while (send_data(0u, g_all_nodes, NULL) == IDEMIP_OK)
+    while (send_data(0u, g_all_nodes, EMBED_NULL) == IDEMIP_OK)
     {
         held++;
     }
     TEST_ASSERT_EQUAL_UINT(IDEMIP_OUTPUT_DATAGRAMS, held);
 }
 
-static void offer(const uint8_t *prefix, uint8_t bits, uint8_t flags)
+static void offer(const embed_u8 *prefix, embed_u8 bits, embed_u8 flags)
 {
     advertisement(1800u, 0u);
     option_prefix(prefix, flags, 9000u, 9000u);
@@ -105,37 +105,37 @@ static void take_address(const Packet *test)
 
 // --- the operands ------------------------------------------------------------
 
-static void (*const g_calls[])(uint8_t *) = {idemip_ndp_bind,   idemip_ndp_input,   idemip_ndp_assign,
-                                             idemip_ndp_remove, idemip_ndp_solicit, idemip_ndp_tick,
+static void (*const g_calls[])(embed_u8 *) = {idemip_ndp_bind,   idemip_ndp_input,   idemip_ndp_assign,
+                                              idemip_ndp_remove, idemip_ndp_solicit, idemip_ndp_tick,
 #if IDEMIP_ENABLE_ND6_ROUTER
-                                             idemip_ndp_subnet,
+                                              idemip_ndp_subnet,
 #endif
-                                             idemip_ndp_wait};
+                                              idemip_ndp_wait};
 
 void test_a_unit_that_is_not_ready_refuses_each_call(void)
 {
-    uint8_t *const w = g_host[0].u.ndp;
+    embed_u8 *const w = g_host[0].u.ndp;
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w, .val = 0, .bytes = IDEMIP_NDP_BORROW);
     for (unsigned pass = 0u; pass < 2u; pass++)
     {
-        for (size_t i = 0u; i < sizeof g_calls / sizeof g_calls[0]; i++)
+        for (embed_word i = 0u; i < EMBED_SIZEOF(g_calls) / EMBED_SIZEOF(g_calls[0]); i++)
         {
             unit()->status = IDEMIP_OK;
             g_calls[i](w);
             TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, unit()->status);
-            g_calls[i](NULL);
+            g_calls[i](EMBED_NULL);
         }
         TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, unit()->until_ms);
         // A clear is not enough, since the unit has no borrow to run.
         Ndp.clear(w);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, unit()->status);
-        Ndp.clear(NULL);
+        Ndp.clear(EMBED_NULL);
     }
 }
 
 void test_a_bind_with_a_wrong_operand_is_refused(void)
 {
-    static const uint8_t name[3] = {1u, 2u, 3u};
+    static const embed_u8 name[3] = {1u, 2u, 3u};
     hosts_up(1u);
     const NdpBindArgs good = unit()->bind_args;
     EMBED_CALL(memor.set, MemoriaCfg, .dst = g_host[1].u.dad, .val = 0, .bytes = IDEMIP_DAD_BORROW);
@@ -143,24 +143,24 @@ void test_a_bind_with_a_wrong_operand_is_refused(void)
     {
         NdpBindArgs *const a = &unit()->bind_args;
         *a = good;
-        a->netif = (i == 0u) ? NULL : a->netif;
-        a->nd6 = (i == 1u) ? NULL : a->nd6;
-        a->dad = (i == 2u) ? NULL : a->dad;
-        a->slaac = (i == 3u) ? NULL : a->slaac;
-        a->output = (i == 4u) ? NULL : a->output;
+        a->netif = (i == 0u) ? EMBED_NULL : a->netif;
+        a->nd6 = (i == 1u) ? EMBED_NULL : a->nd6;
+        a->dad = (i == 2u) ? EMBED_NULL : a->dad;
+        a->slaac = (i == 3u) ? EMBED_NULL : a->slaac;
+        a->output = (i == 4u) ? EMBED_NULL : a->output;
         a->network_id_len = (i == 5u) ? 3u : 0u;
-        a->network_id = (i == 6u) ? name : NULL;
-        a->network_id_len = (i == 6u) ? (uint8_t)(IDEMIP_IID_NETWORK_ID_MAX + 1u) : a->network_id_len;
-        a->index = (i == 7u) ? (uint8_t)IDEMIP_NETIF_COUNT : 0u;
+        a->network_id = (i == 6u) ? name : EMBED_NULL;
+        a->network_id_len = (i == 6u) ? (embed_u8)(IDEMIP_IID_NETWORK_ID_MAX + 1u) : a->network_id_len;
+        a->index = (i == 7u) ? (embed_u8)IDEMIP_NETIF_COUNT : 0u;
         a->temporary = (embed_bool)(i == 8u);
-        a->iid = (i == 8u) ? NULL : a->iid;
+        a->iid = (i == 8u) ? EMBED_NULL : a->iid;
         a->dad = (i == 9u) ? g_host[1].u.dad : a->dad; // one with no clear
         Ndp.bind(g_host[0].u.ndp);
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, unit()->status, "a wrong operand passed");
     }
     unit()->bind_args = good;
     unit()->bind_args.network_id = name;
-    unit()->bind_args.network_id_len = sizeof name;
+    unit()->bind_args.network_id_len = EMBED_SIZEOF(name);
     bind_again();
 }
 
@@ -170,12 +170,12 @@ void test_a_message_with_a_wrong_operand_is_refused(void)
     Addr6 own;
     keep(own, link_local(0u));
     solicitation(own, g_mac[ROUTER]);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, input(NULL, own));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, input(g_router, NULL));
-    unit()->input_args = (NdpInputArgs){.src = g_router, .dst = own, .msg = NULL, .len = 32u, .now_ms = g_now};
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, input(EMBED_NULL, own));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, input(g_router, EMBED_NULL));
+    unit()->input_args = (NdpInputArgs){.src = g_router, .dst = own, .msg = EMBED_NULL, .len = 32u, .now_ms = g_now};
     Ndp.input(g_host[0].u.ndp);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, unit()->status);
-    const size_t whole = g_msg_len;
+    const embed_word whole = g_msg_len;
     g_msg_len = 7u; // no header at all
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, input(g_router, own));
     g_msg_len = 23u; // no whole Target Address
@@ -184,7 +184,7 @@ void test_a_message_with_a_wrong_operand_is_refused(void)
     g_msg[IDEMIP_ICMP6_NS_HDR_LEN + 1u] = 0u; // an option with no length
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, input(g_router, own));
     g_msg[IDEMIP_ICMP6_NS_HDR_LEN + 1u] = 1u;
-    g_msg[0] = (uint8_t)IDEMIP_ICMP6_ECHO_REQUEST;
+    g_msg[0] = (embed_u8)IDEMIP_ICMP6_ECHO_REQUEST;
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, input(g_router, own));
     TEST_ASSERT_EQUAL_UINT(0u, count(0u, NA));
     g_msg[0] = NS;
@@ -197,7 +197,7 @@ void test_an_address_with_a_wrong_operand_is_refused(void)
     one_host();
     Addr6 local;
     keep(local, link_local(0u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, assign(0u, NULL, 10u, EMBED_FALSE));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, assign(0u, EMBED_NULL, 10u, EMBED_FALSE));
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, assign(0u, g_own, 0u, EMBED_FALSE));
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, assign(0u, g_all_nodes, 10u, EMBED_FALSE));
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, assign(0u, g_all_nodes, 10u, EMBED_TRUE));
@@ -205,7 +205,7 @@ void test_an_address_with_a_wrong_operand_is_refused(void)
     unit()->addr_args = (NdpAddrArgs){.addr = g_own, .preferred_s = 11u, .valid_s = 10u, .now_ms = g_now};
     Ndp.assign(g_host[0].u.ndp);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, unit()->status);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, remove_one(NULL));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, remove_one(EMBED_NULL));
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, remove_one(g_own));
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, remove_one(local), "the unit owns this one");
     TEST_ASSERT_NOT_NULL(link_local(0u));
@@ -252,23 +252,23 @@ void test_an_interface_that_is_down_does_nothing(void)
 void test_a_link_that_comes_late_starts_the_configuration(void)
 {
     hosts_up(1u);
-    set_flags(0u, 0u, (uint16_t)IDEMIP_NETIF_FLAG_LINK_UP);
+    set_flags(0u, 0u, (embed_u16)IDEMIP_NETIF_FLAG_LINK_UP);
     run_for(3000u);
     TEST_ASSERT_EQUAL_UINT(0u, g_logged);
-    set_flags(0u, (uint16_t)IDEMIP_NETIF_FLAG_LINK_UP, 0u);
+    set_flags(0u, (embed_u16)IDEMIP_NETIF_FLAG_LINK_UP, 0u);
     run_for(4000u);
     TEST_ASSERT_NOT_NULL(link_local(0u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, assign(0u, g_own, 3000u, EMBED_FALSE));
     run_for(10u);
     const unsigned tests = count(0u, NS);
     const unsigned asked = count(0u, RS);
-    set_flags(0u, 0u, (uint16_t)IDEMIP_NETIF_FLAG_LINK_UP);
+    set_flags(0u, 0u, (embed_u16)IDEMIP_NETIF_FLAG_LINK_UP);
     run_for(5000u);
     TEST_ASSERT_NULL_MESSAGE(global(0u), "a test passed on a link that was down");
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, solicit());
     TEST_ASSERT_EQUAL_UINT(tests, count(0u, NS));
     TEST_ASSERT_EQUAL_UINT(asked, count(0u, RS));
-    set_flags(0u, (uint16_t)IDEMIP_NETIF_FLAG_LINK_UP, 0u);
+    set_flags(0u, (embed_u16)IDEMIP_NETIF_FLAG_LINK_UP, 0u);
     run_for(4000u);
     TEST_ASSERT_EQUAL_UINT(tests + 1u, count(0u, NS));
     TEST_ASSERT_GREATER_THAN_UINT(asked, count(0u, RS));
@@ -290,14 +290,14 @@ void test_an_interface_that_is_off_needs_a_new_start(void)
     advertisement(1800u, 0u);
     option_prefix(g_net, PREFIX_LA, 900u, 900u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input(g_router, g_all_nodes));
-    set_flags(0u, 0u, (uint16_t)IDEMIP_NETIF_FLAG_LINK_UP);
+    set_flags(0u, 0u, (embed_u16)IDEMIP_NETIF_FLAG_LINK_UP);
     run_for(5u);
-    set_flags(0u, (uint16_t)IDEMIP_NETIF_FLAG_LINK_UP, 0u);
+    set_flags(0u, (embed_u16)IDEMIP_NETIF_FLAG_LINK_UP, 0u);
     run_for(4000u);
     TEST_ASSERT_EQUAL_UINT(0u, g_logged);
-    set_flags(0u, 0u, (uint16_t)IDEMIP_NETIF_FLAG_UP);
+    set_flags(0u, 0u, (embed_u16)IDEMIP_NETIF_FLAG_UP);
     run_for(5u);
-    set_flags(0u, (uint16_t)IDEMIP_NETIF_FLAG_UP, 0u);
+    set_flags(0u, (embed_u16)IDEMIP_NETIF_FLAG_UP, 0u);
     run_for(4000u);
     TEST_ASSERT_NOT_NULL(link_local(0u));
 }
@@ -328,7 +328,7 @@ void test_a_full_table_takes_no_more_addresses(void)
 {
     g_config[0].temporary = EMBED_TRUE;
     one_host();
-    for (uint8_t i = 0u; i < IDEMIP_IP6_ADDRESSES - 2u; i++)
+    for (embed_u8 i = 0u; i < IDEMIP_IP6_ADDRESSES - 2u; i++)
     {
         Addr6 one;
         keep(one, g_own);
@@ -413,12 +413,13 @@ void test_an_interface_that_comes_up_waits_for_a_row(void)
         (NetifBindArgs){.phy = u->phy, .hwaddr = g_mac[1], .mtu = 1500u, .index = 1u};
     Netif.bind(u->netif);
     IDEMIP_NETIF_IO(u->netif)->if_args = (NetifIfArgs){
-        .set = (uint16_t)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP | IDEMIP_NETIF_FLAG_MULTICAST), .index = 1u};
+        .set = (embed_u16)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP | IDEMIP_NETIF_FLAG_MULTICAST),
+        .index = 1u};
     Netif.set_flags(u->netif);
     IDEMIP_OUTPUT_IO(u->output)->if_args = (OutputIfArgs){.dma = u->dma, .nd6 = u->nd, .index = 1u};
     Output.if_bind(u->output);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_OUTPUT_IO(u->output)->status);
-    for (uint8_t i = 0u; i < IDEMIP_IP6_ADDRESSES - 1u; i++)
+    for (embed_u8 i = 0u; i < IDEMIP_IP6_ADDRESSES - 1u; i++)
     {
         Addr6 one;
         keep(one, g_own);
@@ -428,7 +429,7 @@ void test_an_interface_that_comes_up_waits_for_a_row(void)
     run_for(3000u);
     g_host[0].room = 0u;
     // The Reports of the other interface fill the rows of the send path, and one more waits in the group table.
-    for (uint8_t i = 0u; i < IDEMIP_OUTPUT_DATAGRAMS + 1u; i++)
+    for (embed_u8 i = 0u; i < IDEMIP_OUTPUT_DATAGRAMS + 1u; i++)
     {
         Addr6 group;
         idemip_ip6_addr_solicited(group, g_far);
@@ -437,9 +438,9 @@ void test_an_interface_that_comes_up_waits_for_a_row(void)
         Mld6.join(u->mld);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_MLD6_IO(u->mld)->status);
     }
-    set_flags(0u, 0u, (uint16_t)IDEMIP_NETIF_FLAG_UP);
+    set_flags(0u, 0u, (embed_u16)IDEMIP_NETIF_FLAG_UP);
     run_for(5u);
-    set_flags(0u, (uint16_t)IDEMIP_NETIF_FLAG_UP, 0u);
+    set_flags(0u, (embed_u16)IDEMIP_NETIF_FLAG_UP, 0u);
     run_for(100u);
     TEST_ASSERT_NULL(address(0u, 0xFEu, IDEMIP_NETIF_ADDR6_TENTATIVE, 0u));
     g_host[0].room = 1000u;
@@ -598,9 +599,9 @@ void test_each_prefix_has_its_own_temporary_address(void)
     run_for(4000u);
     TEST_ASSERT_NOT_NULL(address(0u, 0x20u, IDEMIP_NETIF_ADDR6_PREFERRED, 2u));
     // The same host after a new start.
-    set_flags(0u, 0u, (uint16_t)IDEMIP_NETIF_FLAG_UP);
+    set_flags(0u, 0u, (embed_u16)IDEMIP_NETIF_FLAG_UP);
     run_for(5u);
-    set_flags(0u, (uint16_t)IDEMIP_NETIF_FLAG_UP, 0u);
+    set_flags(0u, (embed_u16)IDEMIP_NETIF_FLAG_UP, 0u);
     run_for(4000u);
     const unsigned tests = count(0u, NS);
     advertise_prefix(9000u, 0u);
@@ -611,13 +612,13 @@ void test_each_prefix_has_its_own_temporary_address(void)
 }
 
 // The number of preferred addresses that the host has in the prefix @p net, the stable one among them.
-static unsigned addresses_in(const uint8_t *net)
+static unsigned addresses_in(const embed_u8 *net)
 {
     unsigned found = 0u;
     for (unsigned nth = 0u; nth < IDEMIP_IP6_ADDRESSES; nth++)
     {
-        const uint8_t *const own = address(0u, 0x20u, IDEMIP_NETIF_ADDR6_PREFERRED, nth);
-        found += (own != NULL && idemip_bytes_eq(own, net, 8u)) ? 1u : 0u;
+        const embed_u8 *const own = address(0u, 0x20u, IDEMIP_NETIF_ADDR6_PREFERRED, nth);
+        found += (own != EMBED_NULL && idemip_bytes_eq(own, net, 8u)) ? 1u : 0u;
     }
     return found;
 }
@@ -691,14 +692,14 @@ void test_a_rule_that_is_not_valid_is_refused(void)
     static const NdpTemporaryRule good = {.prefix = g_net, .len = 128u, .allow = EMBED_TRUE};
     static const NdpTemporaryRule nameless = {.len = 64u};
     static const NdpTemporaryRule wide = {.prefix = g_net, .len = 129u};
-    static const NdpTemporaryRule *const rules[] = {&good, NULL, &nameless, &wide, &good};
+    static const NdpTemporaryRule *const rules[] = {&good, EMBED_NULL, &nameless, &wide, &good};
     one_host();
     for (unsigned i = 0u; i < 5u; i++)
     {
         const NdpBindArgs kept = unit()->bind_args;
         unit()->bind_args.temporary_rules = rules[i];
         unit()->bind_args.temporary_rule_count = 1u;
-        unit()->bind_args.iid = (i == 4u) ? NULL : kept.iid; // a temporary address needs a random identifier
+        unit()->bind_args.iid = (i == 4u) ? EMBED_NULL : kept.iid; // a temporary address needs a random identifier
         Ndp.bind(g_host[0].u.ndp);
         TEST_ASSERT_EQUAL_INT((i == 0u) ? IDEMIP_OK : IDEMIP_ERR, unit()->status);
         unit()->bind_args = kept;
@@ -713,7 +714,7 @@ void test_a_rule_that_is_not_valid_is_refused(void)
 void test_two_duplicates_of_one_prefix_both_come_back(void)
 {
     g_config[0].temporary = EMBED_TRUE;
-    for (uint32_t seed = 1u; seed < 9u; seed++)
+    for (embed_u32 seed = 1u; seed < 9u; seed++)
     {
         g_logged = 0u;
         g_random = seed * 0x9E3779B9u;
@@ -734,11 +735,11 @@ void test_two_duplicates_of_one_prefix_both_come_back(void)
 void test_an_identifier_in_use_is_not_taken_again(void)
 {
     const Units *const u = &g_host[0].u;
-    static const uint32_t advance_ms = IDEMIP_SLAAC_REGEN_ADVANCE_S * 1000u;
+    static const embed_u32 advance_ms = IDEMIP_SLAAC_REGEN_ADVANCE_S * 1000u;
     one_host();
     advertise_prefix(2592000u, 604800u);
     run_for(3000u);
-    const uint32_t due = g_now + (IDEMIP_SLAAC_TEMP_PREFERRED_S * 1000u) - advance_ms;
+    const embed_u32 due = g_now + (IDEMIP_SLAAC_TEMP_PREFERRED_S * 1000u) - advance_ms;
     IidIo *const iid = IDEMIP_IID_IO(u->iid);
     iid->gen_args = (IidGenArgs){
         .prefix = g_net, .net_iface = g_mac[0], .now_ms = due, .prefix_len = 64u, .net_iface_len = IDEMIP_MAC_LEN};
@@ -758,7 +759,7 @@ void test_an_identifier_in_use_is_not_taken_again(void)
     TEST_ASSERT_EQUAL_UINT(0u, count(0u, NS));
     run_for(3000u);
     TEST_ASSERT_EQUAL_UINT(1u, count(0u, NS));
-    const uint8_t *const target = icmp_of(sent(0u, NS, 0u)) + IDEMIP_ICMP6_OFF_NS_TARGET;
+    const embed_u8 *const target = icmp_of(sent(0u, NS, 0u)) + IDEMIP_ICMP6_OFF_NS_TARGET;
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_net, target, 8u);
     TEST_ASSERT_FALSE(idemip_bytes_eq(taken, target, IDEMIP_IP6_ADDR_LEN));
 }
@@ -774,7 +775,7 @@ void test_an_interface_with_no_key_has_no_address(void)
     const Packet *const p = sent(0u, RS, 0u);
     TEST_ASSERT_NOT_NULL(p);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_unspecified, idemip_ip6_src(ip_of(p)), IDEMIP_IP6_ADDR_LEN);
-    TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_ETH_HDR_LEN + IDEMIP_IPV6_HDR_LEN + IDEMIP_ICMP6_RS_HDR_LEN, p->len);
+    TEST_ASSERT_EQUAL_UINT((embed_word)IDEMIP_ETH_HDR_LEN + IDEMIP_IPV6_HDR_LEN + IDEMIP_ICMP6_RS_HDR_LEN, p->len);
 }
 
 // --- what a router says ------------------------------------------------------
@@ -795,7 +796,7 @@ void test_a_prefix_gives_an_address_by_its_flag_and_length(void)
     advertisement(1800u, 0u);
     option_prefix(g_net2, PREFIX_LA, 9000u, 9000u);
     g_msg[g_msg_len - 31u] = 3u;
-    g_msg_len -= 8u;
+    g_msg_len = (embed_word)(g_msg_len - 8u);
     tell(g_router, g_all_nodes);
     run_for(3000u);
     TEST_ASSERT_EQUAL_UINT(tests, count(0u, NS));
@@ -843,9 +844,9 @@ void test_a_route_of_a_router_gives_the_next_hop(void)
     option_prefix(g_net, IDEMIP_ICMP6_ND_PREFIX_FLAG_A, 9000u, 9000u);
     tell(g_router, g_all_nodes);
     run_for(3000u);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, send_data(0u, g_far, NULL), "there is a route before the option");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, send_data(0u, g_far, EMBED_NULL), "there is a route before the option");
     advertisement(0u, 0u);
-    uint8_t *const o = &g_msg[g_msg_len];
+    embed_u8 *const o = &g_msg[g_msg_len];
     o[0] = IDEMIP_ICMP6_ND_OPT_ROUTE_INFO;
     o[1] = 2u;
     o[IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_PREFIX_LEN] = 64u;
@@ -855,13 +856,13 @@ void test_a_route_of_a_router_gives_the_next_hop(void)
     g_msg_len += 16u;
     tell(g_router, g_all_nodes);
     run_for(2u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_data(0u, g_far, NULL));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_data(0u, g_far, EMBED_NULL));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_router, IDEMIP_OUTPUT_IO(g_host[0].u.output)->next_hop6, IDEMIP_IP6_ADDR_LEN);
 }
 
 static void option_servers(void)
 {
-    uint8_t *const o = &g_msg[g_msg_len];
+    embed_u8 *const o = &g_msg[g_msg_len];
     o[0] = IDEMIP_RDNSS_OPT_TYPE;
     o[1] = 3u;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = o + IDEMIP_RDNSS_OPT_OFF_LIFETIME, .val = 100u,
@@ -870,10 +871,10 @@ static void option_servers(void)
                .bytes = IDEMIP_IP6_ADDR_LEN);
     g_msg_len += 24u;
 #if IDEMIP_ENABLE_NAT64
-    uint8_t *const p = &g_msg[g_msg_len];
+    embed_u8 *const p = &g_msg[g_msg_len];
     p[0] = IDEMIP_NAT64_OPT_TYPE;
     p[1] = IDEMIP_NAT64_OPT_LEN;
-    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = p + IDEMIP_NAT64_OPT_OFF_LIFETIME, .val = (uint16_t)(10u << 3),
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = p + IDEMIP_NAT64_OPT_OFF_LIFETIME, .val = (embed_u16)(10u << 3),
                .width = MMGR_ENDIAN_16);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = p + IDEMIP_NAT64_OPT_OFF_PREFIX, .val = 0x0064FF9Bu,
                .width = MMGR_ENDIAN_32);
@@ -885,13 +886,13 @@ static void option_servers(void)
 void test_a_unit_runs_without_the_lists(void)
 {
     hosts_up(1u);
-    unit()->bind_args.mld6 = NULL;
-    unit()->bind_args.rdnss = NULL;
+    unit()->bind_args.mld6 = EMBED_NULL;
+    unit()->bind_args.rdnss = EMBED_NULL;
 #if IDEMIP_ENABLE_DNSSL
-    unit()->bind_args.dnssl = NULL;
+    unit()->bind_args.dnssl = EMBED_NULL;
 #endif
 #if IDEMIP_ENABLE_NAT64
-    unit()->bind_args.nat64 = NULL;
+    unit()->bind_args.nat64 = EMBED_NULL;
 #endif
     bind_again();
     run_for(4000u);
@@ -900,9 +901,9 @@ void test_a_unit_runs_without_the_lists(void)
     advertisement(1800u, 0u);
     option_servers();
     // RFC 8106 sec 5.2: an option for the search list, with the name "a".
-    static const uint8_t names[16] = {31u, 2u, [7] = 100u, [8] = 1u, [9] = 'a'};
-    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &g_msg[g_msg_len], .src = names, .bytes = sizeof names);
-    g_msg_len += sizeof names;
+    static const embed_u8 names[16] = {31u, 2u, [7] = 100u, [8] = 1u, [9] = 'a'};
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &g_msg[g_msg_len], .src = names, .bytes = EMBED_SIZEOF(names));
+    g_msg_len += EMBED_SIZEOF(names);
     tell(g_router, g_all_nodes);
     run_for(101000u);
     TEST_ASSERT_EQUAL_HEX8(0u, events(0u));
@@ -933,7 +934,7 @@ void test_a_prefix_for_delegation_has_an_end(void)
     for (unsigned i = 0u; i < 2u; i++)
     {
         advertisement(1800u, 0u);
-        option_prefix(g_net, (uint8_t)(PREFIX_LA | IDEMIP_ICMP6_ND_PREFIX_FLAG_P), 20u, 20u);
+        option_prefix(g_net, (embed_u8)(PREFIX_LA | IDEMIP_ICMP6_ND_PREFIX_FLAG_P), 20u, 20u);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input(g_router, g_all_nodes));
         TEST_ASSERT_EQUAL_HEX8((i == 0u) ? IDEMIP_NDP_EV_DELEGATE : 0u, events(0u));
     }
@@ -955,7 +956,7 @@ void test_an_unknown_router_gives_no_optimistic_address(void)
 {
     g_config[0].optimistic = EMBED_TRUE;
     one_host();
-    message((uint8_t)IDEMIP_ICMP6_ROUTER_ADVERT, IDEMIP_ICMP6_RA_HDR_LEN);
+    message((embed_u8)IDEMIP_ICMP6_ROUTER_ADVERT, IDEMIP_ICMP6_RA_HDR_LEN);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + IDEMIP_ICMP6_OFF_RA_LIFETIME, .val = 1800u,
                .width = MMGR_ENDIAN_16);
     option_prefix(g_net, PREFIX_LA, 9000u, 9000u);
@@ -1001,7 +1002,7 @@ void test_an_interface_with_no_test_has_its_address_at_once(void)
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_NDP_EV_ADDRESS, events(0u));
 }
 
-static IdemIpStatus found(const uint8_t *addr)
+static IdemIpStatus found(const embed_u8 *addr)
 {
     unit()->addr_args = (NdpAddrArgs){.addr = addr, .now_ms = g_now};
     Ndp.find(g_host[0].u.ndp);
@@ -1011,18 +1012,18 @@ static IdemIpStatus found(const uint8_t *addr)
 // The state of an address: in its test, in use, or not there.
 void test_find_tells_where_an_address_is(void)
 {
-    Ndp.find(NULL);
+    Ndp.find(EMBED_NULL);
     hosts_up(1u);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, found(NULL), "the interface has no tick yet");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, found(EMBED_NULL), "the interface has no tick yet");
     TEST_ASSERT_NULL(unit()->found);
-    uint8_t *const unbound = g_host[1].u.ndp;
+    embed_u8 *const unbound = g_host[1].u.ndp;
     Ndp.clear(unbound);
     Ndp.find(unbound);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_NDP_IO(unbound)->status, "no bind ran");
     run_for(1u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, found(NULL));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, found(EMBED_NULL));
     run_for(4000u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, found(NULL));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, found(EMBED_NULL));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(link_local(0u), unit()->found, IDEMIP_IP6_ADDR_LEN);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, found(g_own));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, assign(0u, g_own, 3000u, EMBED_FALSE));
@@ -1036,10 +1037,10 @@ void test_find_tells_where_an_address_is(void)
 void test_the_changes_of_the_prefixes_have_a_count(void)
 {
     one_host();
-    static const uint32_t preferred_s[] = {9000u, 8000u, 0u, 0u};
-    static const uint8_t want[] = {1u, 1u, 2u, 2u};
+    static const embed_u32 preferred_s[] = {9000u, 8000u, 0u, 0u};
+    static const embed_u8 want[] = {1u, 1u, 2u, 2u};
     TEST_ASSERT_EQUAL_UINT8(0u, unit()->links);
-    for (size_t i = 0u; i < sizeof want; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(want); i++)
     {
         advertise_prefix(9000u, preferred_s[i]);
         run_for(1u);
@@ -1047,9 +1048,9 @@ void test_the_changes_of_the_prefixes_have_a_count(void)
     }
 }
 
-static void redirect(const uint8_t *target)
+static void redirect(const embed_u8 *target)
 {
-    message((uint8_t)IDEMIP_ICMP6_REDIRECT, IDEMIP_ICMP6_RD_HDR_LEN);
+    message((embed_u8)IDEMIP_ICMP6_REDIRECT, IDEMIP_ICMP6_RD_HDR_LEN);
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = g_msg + IDEMIP_ICMP6_OFF_RD_TARGET, .src = target,
                .bytes = IDEMIP_IP6_ADDR_LEN);
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = g_msg + IDEMIP_ICMP6_OFF_RD_DEST, .src = g_far,
@@ -1063,7 +1064,7 @@ void test_a_redirect_with_no_options_changes_the_next_hop(void)
     one_host();
     advertise_prefix(9000u, 9000u);
     run_for(3000u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_data(0u, g_far, NULL));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_data(0u, g_far, EMBED_NULL));
 #if IDEMIP_ENABLE_ND6_SOURCE_ROUTER
     redirect(g_better);
     g_msg[g_msg_len] = IDEMIP_ICMP6_ND_OPT_RD_HDR; // with no packet in it
@@ -1090,7 +1091,7 @@ void test_a_router_keeps_its_next_hop_after_a_redirect(void)
         one_host();
         advertise_prefix(9000u, 9000u);
         run_for(3000u);
-        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_data(0u, g_far, NULL));
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_data(0u, g_far, EMBED_NULL));
         IDEMIP_NDP_IO(g_host[0].u.ndp)->bind_args.router = (embed_bool)(router != 0u);
         Ndp.bind(g_host[0].u.ndp);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NDP_IO(g_host[0].u.ndp)->status);
@@ -1149,7 +1150,7 @@ void test_a_solicitation_says_that_its_sender_is_no_router(void)
 {
     static const Addr6 asker = {0xFEu, 0x80u, [15] = 0xC1u};
     static const Addr6 other = {0xFEu, 0x80u, [15] = 0xC2u};
-    const uint8_t says = (uint8_t)(IDEMIP_ICMP6_NA_FLAG_R | IDEMIP_ICMP6_NA_FLAG_S | IDEMIP_ICMP6_NA_FLAG_O);
+    const embed_u8 says = (embed_u8)(IDEMIP_ICMP6_NA_FLAG_R | IDEMIP_ICMP6_NA_FLAG_S | IDEMIP_ICMP6_NA_FLAG_O);
     g_config[0].router = EMBED_TRUE;
     one_host();
     Addr6 local;
@@ -1186,23 +1187,23 @@ void test_a_solicitation_says_that_its_sender_is_no_router(void)
 // --- the options and the reserved bits ----------------------------------------
 
 // The end of @p len octets of options that @p from has.
-static void option_copy(const uint8_t *from, size_t len)
+static void option_copy(const embed_u8 *from, embed_word len)
 {
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &g_msg[g_msg_len], .src = from, .bytes = len);
     g_msg_len += len;
 }
 
-static void option_mtu(uint32_t mtu)
+static void option_mtu(embed_u32 mtu)
 {
-    static const uint8_t head[8] = {IDEMIP_ICMP6_ND_OPT_MTU, 1u, 0xFFu, 0xFFu};
-    option_copy(head, sizeof head);
+    static const embed_u8 head[8] = {IDEMIP_ICMP6_ND_OPT_MTU, 1u, 0xFFu, 0xFFu};
+    option_copy(head, EMBED_SIZEOF(head));
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = &g_msg[g_msg_len - 4u], .val = mtu, .width = MMGR_ENDIAN_32);
 }
 
 // The Redirected Header option of a packet from @p src to g_far. Its reserved bits are set.
-static void option_packet(const uint8_t *src)
+static void option_packet(const embed_u8 *src)
 {
-    uint8_t *const o = &g_msg[g_msg_len];
+    embed_u8 *const o = &g_msg[g_msg_len];
     EMBED_CALL(memor.set, MemoriaCfg, .dst = o, .val = 0xFF, .bytes = 8u);
     o[0] = IDEMIP_ICMP6_ND_OPT_RD_HDR;
     o[1] = 7u;
@@ -1215,17 +1216,17 @@ static void option_packet(const uint8_t *src)
 // those of another message.
 static void option_useless(void)
 {
-    static const uint8_t unknown[8] = {200u, 1u, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu};
-    static const uint8_t wrong[IDEMIP_MAC_LEN] = {0x02u, 0u, 0u, 0u, 0xEEu, 0xEEu};
-    const embed_bool targets = (embed_bool)(g_msg[0] == NA || g_msg[0] == (uint8_t)IDEMIP_ICMP6_REDIRECT);
-    option_copy(unknown, sizeof unknown);
+    static const embed_u8 unknown[8] = {200u, 1u, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu};
+    static const embed_u8 wrong[IDEMIP_MAC_LEN] = {0x02u, 0u, 0u, 0u, 0xEEu, 0xEEu};
+    const embed_bool targets = (embed_bool)(g_msg[0] == NA || g_msg[0] == (embed_u8)IDEMIP_ICMP6_REDIRECT);
+    option_copy(unknown, EMBED_SIZEOF(unknown));
     option_mac(targets ? IDEMIP_ICMP6_ND_OPT_SLLA : IDEMIP_ICMP6_ND_OPT_TLLA, wrong);
-    if (g_msg[0] != (uint8_t)IDEMIP_ICMP6_ROUTER_ADVERT)
+    if (g_msg[0] != (embed_u8)IDEMIP_ICMP6_ROUTER_ADVERT)
     {
         option_prefix(g_net2, PREFIX_LA, 9000u, 9000u);
         option_mtu(1300u);
     }
-    if (g_msg[0] != (uint8_t)IDEMIP_ICMP6_REDIRECT)
+    if (g_msg[0] != (embed_u8)IDEMIP_ICMP6_REDIRECT)
     {
         g_msg[g_msg_len] = IDEMIP_ICMP6_ND_OPT_RD_HDR;
         g_msg[g_msg_len + 1u] = 1u;
@@ -1234,7 +1235,7 @@ static void option_useless(void)
 }
 
 // The options @p used of a message, with those of no use in front of them or behind them.
-static void options_both(const uint8_t *used, size_t len, embed_bool behind)
+static void options_both(const embed_u8 *used, embed_word len, embed_bool behind)
 {
     if (behind)
     {
@@ -1284,39 +1285,39 @@ static const Nd6Io *params(void)
 void test_what_a_message_does_not_use_changes_nothing(void)
 {
     static const Addr6 peer = {0xFEu, 0x80u, [15] = 0xC1u};
-    static const uint8_t first[8] = LLADDR(IDEMIP_ICMP6_ND_OPT_SLLA, 0xA1u);
-    static const uint8_t second[8] = LLADDR(IDEMIP_ICMP6_ND_OPT_TLLA, 0xA2u);
-    static const uint8_t third[8] = LLADDR(IDEMIP_ICMP6_ND_OPT_SLLA, 0xA3u);
-    static const uint8_t fourth[8] = LLADDR(IDEMIP_ICMP6_ND_OPT_TLLA, 0xA4u);
+    static const embed_u8 first[8] = LLADDR(IDEMIP_ICMP6_ND_OPT_SLLA, 0xA1u);
+    static const embed_u8 second[8] = LLADDR(IDEMIP_ICMP6_ND_OPT_TLLA, 0xA2u);
+    static const embed_u8 third[8] = LLADDR(IDEMIP_ICMP6_ND_OPT_SLLA, 0xA3u);
+    static const embed_u8 fourth[8] = LLADDR(IDEMIP_ICMP6_ND_OPT_TLLA, 0xA4u);
     for (unsigned behind = 0u; behind < 2u; behind++)
     {
         g_logged = 0u;
         one_host();
         Addr6 local;
         keep(local, link_local(0u));
-        solicitation(local, NULL);
+        solicitation(local, EMBED_NULL);
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + 4u, .val = 0xFFFFFFFFu, .width = MMGR_ENDIAN_32);
-        options_both(first, sizeof first, (embed_bool)(behind != 0u));
+        options_both(first, EMBED_SIZEOF(first), (embed_bool)(behind != 0u));
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input(peer, local));
         TEST_ASSERT_EQUAL_UINT(1u, count(0u, NA));
         TEST_ASSERT_EQUAL_HEX8_ARRAY(first + 2, neighbor(0u, peer)->lladdr, IDEMIP_MAC_LEN);
 
-        answer(peer, 0u, NULL);
+        answer(peer, 0u, EMBED_NULL);
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + 4u, .val = 0x7FFFFFFFu,
                    .width = MMGR_ENDIAN_32); // each bit but the Router flag
-        options_both(second, sizeof second, (embed_bool)(behind != 0u));
+        options_both(second, EMBED_SIZEOF(second), (embed_bool)(behind != 0u));
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input(peer, local));
         TEST_ASSERT_EQUAL_HEX8_ARRAY(second + 2, neighbor(0u, peer)->lladdr, IDEMIP_MAC_LEN);
         TEST_ASSERT_EQUAL_INT(IDEMIP_ND6_REACHABLE, neighbor(0u, peer)->state);
         TEST_ASSERT_FALSE(neighbor(0u, peer)->is_router);
 
         // The bits of the prefix past its length are of no use too.
-        message((uint8_t)IDEMIP_ICMP6_ROUTER_ADVERT, IDEMIP_ICMP6_RA_HDR_LEN);
+        message((embed_u8)IDEMIP_ICMP6_ROUTER_ADVERT, IDEMIP_ICMP6_RA_HDR_LEN);
         g_msg[IDEMIP_ICMP6_OFF_RA_FLAGS] = 0x03u;
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + IDEMIP_ICMP6_OFF_RA_LIFETIME, .val = 1800u,
                    .width = MMGR_ENDIAN_16);
-        options_both(third, sizeof third, (embed_bool)(behind != 0u));
-        option_prefix(g_net, (uint8_t)(PREFIX_LA | 0x0Fu), 9000u, 9000u);
+        options_both(third, EMBED_SIZEOF(third), (embed_bool)(behind != 0u));
+        option_prefix(g_net, (embed_u8)(PREFIX_LA | 0x0Fu), 9000u, 9000u);
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = &g_msg[g_msg_len - 20u], .val = 0xFFFFFFFFu,
                    .width = MMGR_ENDIAN_32);
         g_msg[g_msg_len - 1u] = 0xFFu;
@@ -1329,10 +1330,10 @@ void test_what_a_message_does_not_use_changes_nothing(void)
         TEST_ASSERT_EQUAL_HEX8_ARRAY(third + 2, neighbor(0u, g_router)->lladdr, IDEMIP_MAC_LEN);
         TEST_ASSERT_EQUAL_UINT32(1400u, params()->link_mtu);
 
-        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_data(0u, g_far, NULL));
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_data(0u, g_far, EMBED_NULL));
         redirect(g_better);
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + 4u, .val = 0xFFFFFFFFu, .width = MMGR_ENDIAN_32);
-        options_both(fourth, sizeof fourth, (embed_bool)(behind != 0u));
+        options_both(fourth, EMBED_SIZEOF(fourth), (embed_bool)(behind != 0u));
         option_packet(own);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input(g_router, own));
         (void)path_to(0u, g_far);
@@ -1349,7 +1350,7 @@ void test_what_a_message_does_not_use_changes_nothing(void)
         one_host();
         message(RS, IDEMIP_ICMP6_RS_HDR_LEN);
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + 4u, .val = 0xFFFFFFFFu, .width = MMGR_ENDIAN_32);
-        options_both(first, sizeof first, (embed_bool)(behind != 0u));
+        options_both(first, EMBED_SIZEOF(first), (embed_bool)(behind != 0u));
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input(peer, g_all_routers));
         TEST_ASSERT_EQUAL_HEX8_ARRAY(first + 2, neighbor(0u, peer)->lladdr, IDEMIP_MAC_LEN);
     }
@@ -1366,18 +1367,18 @@ void test_a_message_goes_out_with_its_reserved_field_at_zero(void)
     solicitation(link_local(0u), g_mac[1]);
     tell(peer, link_local(0u));
     run_for(2u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_data(0u, g_better, NULL));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_data(0u, g_better, EMBED_NULL));
     run_for(2u);
-    TEST_ASSERT_EQUAL_HEX32(0u, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
-                                                     .src = icmp_of(sent(0u, RS, 0u)) + 4, .width = MMGR_ENDIAN_32));
-    TEST_ASSERT_EQUAL_HEX32(0u, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
-                                                     .src = icmp_of(sent(0u, NS, 0u)) + 4, .width = MMGR_ENDIAN_32));
-    const uint8_t *const asked = icmp_of(sent(0u, NS, count(0u, NS) - 1u));
+    TEST_ASSERT_EQUAL_HEX32(0u, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                      .src = icmp_of(sent(0u, RS, 0u)) + 4, .width = MMGR_ENDIAN_32));
+    TEST_ASSERT_EQUAL_HEX32(0u, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                      .src = icmp_of(sent(0u, NS, 0u)) + 4, .width = MMGR_ENDIAN_32));
+    const embed_u8 *const asked = icmp_of(sent(0u, NS, count(0u, NS) - 1u));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_better, asked + IDEMIP_ICMP6_OFF_NS_TARGET, IDEMIP_IP6_ADDR_LEN);
     TEST_ASSERT_EQUAL_HEX32(
-        0u, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = asked + 4, .width = MMGR_ENDIAN_32));
-    TEST_ASSERT_EQUAL_HEX32(0u, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
-                                                     .src = icmp_of(sent(0u, NA, 0u)) + 4, .width = MMGR_ENDIAN_32) &
+        0u, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = asked + 4, .width = MMGR_ENDIAN_32));
+    TEST_ASSERT_EQUAL_HEX32(0u, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                      .src = icmp_of(sent(0u, NA, 0u)) + 4, .width = MMGR_ENDIAN_32) &
                                     0x1FFFFFFFu);
 }
 
@@ -1390,7 +1391,7 @@ void test_a_message_goes_out_with_its_reserved_field_at_zero(void)
 void test_a_solicitation_keeps_the_router_flag(void)
 {
     static const Addr6 peer = {0xFEu, 0x80u, [15] = 0xC1u};
-    const uint8_t says = (uint8_t)(IDEMIP_ICMP6_NA_FLAG_R | IDEMIP_ICMP6_NA_FLAG_S | IDEMIP_ICMP6_NA_FLAG_O);
+    const embed_u8 says = (embed_u8)(IDEMIP_ICMP6_NA_FLAG_R | IDEMIP_ICMP6_NA_FLAG_S | IDEMIP_ICMP6_NA_FLAG_O);
     one_host();
     Addr6 local;
     keep(local, link_local(0u));
@@ -1430,12 +1431,12 @@ void test_the_target_of_a_redirect_is_a_stale_router(void)
         run_for(3000u);
         Addr6 own;
         keep(own, global(0u));
-        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_data(0u, g_far, NULL));
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_data(0u, g_far, EMBED_NULL));
         if (known != 0u)
         {
             solicitation(own, g_mac[ROUTER]);
             TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input(g_better, own));
-            answer(g_better, (uint8_t)(IDEMIP_ICMP6_NA_FLAG_S | IDEMIP_ICMP6_NA_FLAG_O), g_mac[ROUTER]);
+            answer(g_better, (embed_u8)(IDEMIP_ICMP6_NA_FLAG_S | IDEMIP_ICMP6_NA_FLAG_O), g_mac[ROUTER]);
             TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input(g_better, own));
             TEST_ASSERT_EQUAL_INT(IDEMIP_ND6_REACHABLE, neighbor(0u, g_better)->state);
             TEST_ASSERT_FALSE(neighbor(0u, g_better)->is_router);
@@ -1474,11 +1475,11 @@ void test_an_advertisement_takes_nothing_of_another_back(void)
     option_mtu(1400u);
     tell(g_router, g_all_nodes);
     run_for(4000u);
-    const uint32_t reachable_ms = params()->reachable_ms;
+    const embed_u32 reachable_ms = params()->reachable_ms;
     TEST_ASSERT_UINT32_WITHIN(50000u, 100000u, reachable_ms);
     for (unsigned i = 0u; i < 2u; i++)
     {
-        message((uint8_t)IDEMIP_ICMP6_ROUTER_ADVERT, IDEMIP_ICMP6_RA_HDR_LEN);
+        message((embed_u8)IDEMIP_ICMP6_ROUTER_ADVERT, IDEMIP_ICMP6_RA_HDR_LEN);
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + IDEMIP_ICMP6_OFF_RA_LIFETIME,
                    .val = (i == 0u) ? 0u : 1800u, .width = MMGR_ENDIAN_16);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input((i == 0u) ? g_better : g_router, g_all_nodes));
@@ -1488,7 +1489,7 @@ void test_an_advertisement_takes_nothing_of_another_back(void)
         TEST_ASSERT_EQUAL_UINT32(reachable_ms, nd->reachable_ms);
         TEST_ASSERT_EQUAL_UINT32(1400u, nd->link_mtu);
         TEST_ASSERT_NOT_NULL(global(0u));
-        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_data(0u, g_far, NULL));
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_data(0u, g_far, EMBED_NULL));
         TEST_ASSERT_EQUAL_HEX8_ARRAY(g_router, IDEMIP_OUTPUT_IO(g_host[0].u.output)->next_hop6, IDEMIP_IP6_ADDR_LEN);
     }
 }
@@ -1513,7 +1514,7 @@ void test_the_router_flag_goes_with_the_configuration(void)
         solicitation(link_local(0u), g_mac[1]);
         tell(peer, link_local(0u));
         run_for(2u);
-        const uint8_t flags = (router != 0u) ? IDEMIP_ICMP6_NA_FLAG_R : 0u;
+        const embed_u8 flags = (router != 0u) ? IDEMIP_ICMP6_NA_FLAG_R : 0u;
         TEST_ASSERT_EQUAL_HEX8(flags | IDEMIP_ICMP6_NA_FLAG_S | IDEMIP_ICMP6_NA_FLAG_O,
                                icmp_of(sent(0u, NA, 0u))[IDEMIP_ICMP6_OFF_NA_FLAGS]);
     }
@@ -1589,7 +1590,7 @@ void test_an_advertisement_of_our_address(void)
     answer(local, IDEMIP_ICMP6_NA_FLAG_O, g_mac[0]);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input(local, g_all_nodes));
     TEST_ASSERT_EQUAL_HEX8(0u, events(0u));
-    answer(local, IDEMIP_ICMP6_NA_FLAG_O, NULL);
+    answer(local, IDEMIP_ICMP6_NA_FLAG_O, EMBED_NULL);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input(local, g_all_nodes));
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_NDP_EV_DUPLICATE, events(0u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, assign(0u, g_own, 3000u, EMBED_TRUE));
@@ -1621,7 +1622,7 @@ void test_the_answer_goes_straight_to_the_neighbor(void)
 // An entry that no row of the unit has: its end is no event, and its test sends nothing.
 void test_an_entry_of_another_owner_changes_no_row(void)
 {
-    static const uint8_t iid[8] = {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u};
+    static const embed_u8 iid[8] = {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u};
     const Units *const u = &g_host[0].u;
     one_host();
     SlaacIo *const list = IDEMIP_SLAAC_IO(u->slaac);
@@ -1653,7 +1654,7 @@ void test_a_tick_without_the_unit_asks_for_no_router(void)
     {
         IDEMIP_TICK_IO(u->tick)->if_args = (TickIfArgs){.dma = u->dma,
                                                         .nd6 = u->nd,
-                                                        .ndp = (with != 0u) ? u->ndp : NULL,
+                                                        .ndp = (with != 0u) ? u->ndp : EMBED_NULL,
                                                         .out = g_scratch[0],
                                                         .out_cap = IDEMIP_ETH_FRAME_MAX,
                                                         .index = 0u};
@@ -1673,7 +1674,7 @@ void test_a_tick_without_the_unit_asks_for_no_router(void)
 
 #if IDEMIP_ENABLE_ND6_ROUTER
 
-#define RA ((uint8_t)IDEMIP_ICMP6_ROUTER_ADVERT)
+#define RA ((embed_u8)IDEMIP_ICMP6_ROUTER_ADVERT)
 
 // A router that sent its first messages, and whose next one is a long time away.
 static void one_router(void)
@@ -1698,7 +1699,7 @@ static void hurry(void)
 #if IDEMIP_ENABLE_ND6_ROUTER
 
 // A subnet of the router for an hour. A null @p prefix has none, and a null @p route has no route.
-static IdemIpStatus subnet(const uint8_t *prefix, const uint8_t *route, uint32_t valid_s)
+static IdemIpStatus subnet(const embed_u8 *prefix, const embed_u8 *route, embed_u32 valid_s)
 {
     g_at = 0u;
     unit()->subnet_args = (NdpSubnetArgs){.prefix = prefix,
@@ -1712,7 +1713,7 @@ static IdemIpStatus subnet(const uint8_t *prefix, const uint8_t *route, uint32_t
     return unit()->status;
 }
 
-static uint8_t items(void)
+static embed_u8 items(void)
 {
     return IDEMIP_RA_IO(g_host[0].u.ra)->items;
 }
@@ -1729,25 +1730,25 @@ void test_a_subnet_has_a_prefix_or_a_route(void)
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, subnet(g_net, g_net, 3600u), "the interface has no IPv6 yet");
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, subnet(g_net, g_net, 0u));
     run_for(4000u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, subnet(NULL, NULL, 3600u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, subnet(EMBED_NULL, EMBED_NULL, 3600u));
     unit()->subnet_args = (NdpSubnetArgs){.prefix = g_net, .valid_s = 1u, .preferred_s = 2u, .now_ms = g_now};
     Ndp.subnet(g_host[0].u.ndp);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, unit()->status, "the preferred lifetime is the longer one");
     unit()->subnet_args = (NdpSubnetArgs){.route = g_net, .valid_s = 1u, .now_ms = g_now, .route_len = 129u};
     Ndp.subnet(g_host[0].u.ndp);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, unit()->status, "no such length");
-    const uint8_t before = items();
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, subnet(NULL, site, 3600u));
+    const embed_u8 before = items();
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, subnet(EMBED_NULL, site, 3600u));
     TEST_ASSERT_EQUAL_UINT8(before + 1u, items());
     TEST_ASSERT_NULL(global(0u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, subnet(g_net2, NULL, 3600u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, subnet(g_net2, EMBED_NULL, 3600u));
     TEST_ASSERT_EQUAL_UINT8(before + 2u, items());
     run_for(2000u);
     TEST_ASSERT_NOT_NULL(global(0u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, subnet(g_net2, NULL, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, subnet(g_net2, EMBED_NULL, 0u));
     TEST_ASSERT_NULL(global(0u));
     // A router that sends no message has the address alone.
-    unit()->bind_args.ra = NULL;
+    unit()->bind_args.ra = EMBED_NULL;
     Ndp.bind(g_host[0].u.ndp);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, subnet(g_net2, g_net2, 3600u));
     TEST_ASSERT_EQUAL_UINT8(before + 2u, items());
@@ -1768,10 +1769,10 @@ void test_a_subnet_with_no_room_is_busy(void)
     IdemIpStatus status = IDEMIP_OK;
     for (other[5] = 1u; status == IDEMIP_OK; other[5]++)
     {
-        status = subnet(NULL, other, 3600u);
+        status = subnet(EMBED_NULL, other, 3600u);
     }
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, subnet(g_net2, NULL, 3600u), "no room in the messages");
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, subnet(NULL, g_net2, 3600u), "no room in the messages");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, subnet(g_net2, EMBED_NULL, 3600u), "no room in the messages");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, subnet(EMBED_NULL, g_net2, 3600u), "no room in the messages");
     run_for(2000u);
     TEST_ASSERT_NOT_NULL_MESSAGE(global(0u), "the address has room");
 
@@ -1788,7 +1789,7 @@ void test_a_subnet_with_no_room_is_busy(void)
             (Nd6PrefixArgs){.prefix = other, .lifetime_s = 3600u, .prefix_len = 64u, .on_link = EMBED_TRUE};
         Nd6.prefix_set(g_host[0].u.nd);
     }
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, subnet(g_net2, NULL, 3600u), "no room in the Prefix List");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, subnet(g_net2, EMBED_NULL, 3600u), "no room in the Prefix List");
 
     // The interface table has room for one of the two addresses.
     setUp();
@@ -1796,7 +1797,7 @@ void test_a_subnet_with_no_room_is_busy(void)
     hosts_up(1u);
     run_for(4000u);
     NetifIo *const nf = IDEMIP_NETIF_IO(g_host[0].u.netif);
-    for (uint8_t i = 2u; i < IDEMIP_IP6_ADDRESSES; i++)
+    for (embed_u8 i = 2u; i < IDEMIP_IP6_ADDRESSES; i++)
     {
         other[5] = i;
         nf->now_ms = g_now;
@@ -1805,7 +1806,7 @@ void test_a_subnet_with_no_room_is_busy(void)
         Netif.add_addr6(g_host[0].u.netif);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nf->status);
     }
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, subnet(g_net2, NULL, 3600u), "no room for the anycast address");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, subnet(g_net2, EMBED_NULL, 3600u), "no room for the anycast address");
 #else
     TEST_IGNORE_MESSAGE("the build has no router");
 #endif
@@ -1819,12 +1820,12 @@ void test_a_subnet_whose_address_is_a_duplicate(void)
     hosts_up(1u);
     run_for(4000u);
     g_logged = 0u;
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, subnet(g_net2, NULL, 3600u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, subnet(g_net2, EMBED_NULL, 3600u));
     Addr6 first;
     keep(first, icmp_of(next_test(0u)) + IDEMIP_ICMP6_OFF_NS_TARGET);
-    take_address(sent(0u, (uint8_t)IDEMIP_ICMP6_NEIGHBOR_SOLICIT, 0u));
+    take_address(sent(0u, (embed_u8)IDEMIP_ICMP6_NEIGHBOR_SOLICIT, 0u));
     run_for(1u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, subnet(g_net2, NULL, 1800u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, subnet(g_net2, EMBED_NULL, 1800u));
     run_for(IDEMIP_IID_IDGEN_DELAY_MS + 3000u);
     TEST_ASSERT_NOT_NULL(global(0u));
     TEST_ASSERT_FALSE(idemip_bytes_eq(first, global(0u), IDEMIP_IP6_ADDR_LEN));
@@ -1842,9 +1843,9 @@ void test_a_subnet_with_no_identifier(void)
     run_for(4000u);
     (void)events(0u);
     Iid.clear(g_host[0].u.iid);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, subnet(g_net2, NULL, 3600u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, subnet(g_net2, EMBED_NULL, 3600u));
     TEST_ASSERT_BITS_HIGH(IDEMIP_NDP_EV_FAILED, events(0u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, subnet(g_net2, NULL, 3600u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, subnet(g_net2, EMBED_NULL, 3600u));
     run_for(1000u);
     TEST_ASSERT_EQUAL_UINT(0u, events(0u) & IDEMIP_NDP_EV_FAILED);
 #else
@@ -1865,7 +1866,7 @@ void test_a_host_does_not_advertise(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, unit()->status);
     // With no such borrow, the interface sends none.
     unit()->bind_args.router = EMBED_TRUE;
-    unit()->bind_args.ra = NULL;
+    unit()->bind_args.ra = EMBED_NULL;
     bind_again();
     router_start(0u);
     run_for(70000u);
@@ -1913,8 +1914,8 @@ void test_a_full_ring_does_not_lose_an_advertisement(void)
     run_for(2u);
     TEST_ASSERT_EQUAL_UINT(1u, count(0u, RA));
     const Packet *const p = sent(0u, RA, 0u);
-    const uint8_t *const ip = ip_of(p);
-    TEST_ASSERT_EQUAL_size_t(IDEMIP_ICMP6_RA_HDR_LEN + 8u + 32u, idemip_ip6_payload_len(ip));
+    const embed_u8 *const ip = ip_of(p);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_ICMP6_RA_HDR_LEN + 8u + 32u, idemip_ip6_payload_len(ip));
     TEST_ASSERT_EQUAL_HEX16(
         0u, idemip_icmp6_cksum_compute(icmp_of(p), idemip_ip6_payload_len(ip), idemip_ip6_src(ip), idemip_ip6_dst(ip)));
 #else
@@ -1927,7 +1928,7 @@ void test_a_full_ring_does_not_lose_an_advertisement(void)
 void test_a_router_advertises_again_when_its_link_comes_back(void)
 {
 #if IDEMIP_ENABLE_ND6_ROUTER
-    static const uint16_t flags[2] = {(uint16_t)IDEMIP_NETIF_FLAG_LINK_UP, (uint16_t)IDEMIP_NETIF_FLAG_UP};
+    static const embed_u16 flags[2] = {(embed_u16)IDEMIP_NETIF_FLAG_LINK_UP, (embed_u16)IDEMIP_NETIF_FLAG_UP};
     for (unsigned i = 0u; i < 2u; i++)
     {
         one_router();

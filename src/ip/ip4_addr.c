@@ -28,11 +28,11 @@ typedef struct
 
 // Where this unit's context sits, as a compile-time fact: on the alignment, and inside what
 // holds it. common.h's IDEMIP_ASSERT_REGION states both.
-IDEMIP_ASSERT_REGION(IDEMIP_IP4_ADDR_OFF_CTX, sizeof(Ip4AddrCtx), IDEMIP_IP4_ADDR_OFF_END, "ip4_addr's context");
+IDEMIP_ASSERT_REGION(IDEMIP_IP4_ADDR_OFF_CTX, EMBED_SIZEOF(Ip4AddrCtx), IDEMIP_IP4_ADDR_OFF_END, "ip4_addr's context");
 
 // The caller's borrow, split: the operand block, then the context. ip4_addr.h publishes the
 // offsets; these two asserts prove the span covers them before anything runs.
-EMBED_STATIC_ASSERT(IDEMIP_IP4_ADDR_OFF_CTX + sizeof(Ip4AddrCtx) <= IDEMIP_IP4_ADDR_OFF_END,
+EMBED_STATIC_ASSERT(IDEMIP_IP4_ADDR_OFF_CTX + EMBED_SIZEOF(Ip4AddrCtx) <= IDEMIP_IP4_ADDR_OFF_END,
                     "IDEMIP_IP4_ADDR_CTX_BYTES is short of the operand block and the context - raise it in "
                     "idemip_config.h");
 EMBED_STATIC_ASSERT(IDEMIP_IP4_ADDR_OFF_END <= IDEMIP_IP4_ADDR_BORROW,
@@ -47,7 +47,7 @@ EMBED_STATIC_ASSERT(IDEMIP_IP4_ADDR_OFF_END <= IDEMIP_IP4_ADDR_BORROW,
 
 // --- the entries -----------------------------------------------------------
 
-void idemip_ip4_addr_clear(uint8_t *work)
+void idemip_ip4_addr_clear(embed_u8 *work)
 {
     if (!work)
     {
@@ -58,7 +58,7 @@ void idemip_ip4_addr_clear(uint8_t *work)
     IP4_ADDR_IO(work)->status = IDEMIP_OK;
 }
 
-void idemip_ip4_addr_classify(uint8_t *work)
+void idemip_ip4_addr_classify(embed_u8 *work)
 {
     if (!work)
     {
@@ -70,7 +70,7 @@ void idemip_ip4_addr_classify(uint8_t *work)
     {
         return;
     }
-    uint32_t addr = io->classify_args.addr;
+    embed_u32 addr = io->classify_args.addr;
     io->addr_class = idemip_ip4_addr_class(addr);
     io->type = idemip_ip4_addr_type(addr);
     io->status = IDEMIP_OK;
@@ -80,7 +80,7 @@ void idemip_ip4_addr_classify(uint8_t *work)
 // the specified subnet", is the network number with every masked-off bit set. A mask of all ones
 // leaves no host field, and the same section requires each field "will be at least two bits long",
 // so a /32 has no directed broadcast and only the limited one of case (c) answers.
-void idemip_ip4_addr_match(uint8_t *work)
+void idemip_ip4_addr_match(embed_u8 *work)
 {
     if (!work)
     {
@@ -100,8 +100,8 @@ void idemip_ip4_addr_match(uint8_t *work)
     {
         return;
     }
-    uint32_t addr = io->match_args.addr;
-    uint32_t mask = io->match_args.mask;
+    embed_u32 addr = io->match_args.addr;
+    embed_u32 mask = io->match_args.mask;
     io->network = io->match_args.net & mask;
     // RFC 3021 sec 2.2.1: on a 31-bit prefix a directed broadcast "is not possible", sec 2.1 making
     // both of the link's addresses host addresses. A 32-bit prefix names one host and no subnet. RFC 3021 sec 2.2: "The
@@ -124,7 +124,7 @@ void idemip_ip4_addr_match(uint8_t *work)
 
 // RFC 1112 sec 6.4 maps a host group address, which sec 4 fixes at class D. An address outside it
 // has no mapping at all, so it is ERR: no later call maps it either.
-void idemip_ip4_addr_mcast_mac_io(uint8_t *work)
+void idemip_ip4_addr_mcast_mac_io(embed_u8 *work)
 {
     if (!work)
     {
@@ -137,7 +137,7 @@ void idemip_ip4_addr_mcast_mac_io(uint8_t *work)
     {
         return;
     }
-    uint32_t group = io->mcast_args.group;
+    embed_u32 group = io->mcast_args.group;
     if (!idemip_ip4_addr_is_mcast(group))
     {
         return;

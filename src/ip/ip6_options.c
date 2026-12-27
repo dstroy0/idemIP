@@ -18,8 +18,8 @@ EMBED_BEGIN_DECLS
 // One options header.
 typedef struct
 {
-    const uint8_t *header;
-    size_t len;
+    const embed_u8 *header;
+    embed_word len;
     embed_bool hop_by_hop;
 } Ip6OptionsHeader;
 
@@ -27,14 +27,14 @@ typedef struct
 //
 // RFC 8504 sec 5.3: "If a packet is received and the number of destination or hop-by-hop options exceeds the limit,
 // then the packet SHOULD be silently discarded."
-static embed_bool ip6_options_past(size_t number, size_t limit)
+static embed_bool ip6_options_past(embed_word number, embed_word limit)
 {
     return (embed_bool)(limit != 0u && number > limit);
 }
 
 // RFC 8504 sec 5.3: "If a packet with unknown options is received and the host is configured to disallow them, then the
 // packet SHOULD be silently discarded."
-static embed_bool ip6_options_known(const uint8_t *option, embed_bool hop_by_hop)
+static embed_bool ip6_options_known(const embed_u8 *option, embed_bool hop_by_hop)
 {
     return (embed_bool)(hop_by_hop && option[IDEMIP_IP6_OPT_OFF_TYPE] == IDEMIP_IP6_OPT_ROUTER_ALERT &&
                         option[IDEMIP_IP6_OPT_OFF_LEN] == IDEMIP_IP6_OPT_ROUTER_ALERT_LEN);
@@ -51,13 +51,13 @@ static embed_bool ip6_options_known(const uint8_t *option, embed_bool hop_by_hop
 // RFC 8504 sec 5.3: "This value SHOULD be configurable, and the default is to accept options of any length."
 static embed_bool ip6_options_header_over(const Ip6OptionsHeader *of, const Ip6OptionLimits *limits)
 {
-    size_t at = 2u;
-    size_t pad1 = 0u;
-    size_t count = 0u;
+    embed_word at = 2u;
+    embed_word pad1 = 0u;
+    embed_word count = 0u;
     embed_bool over = ip6_options_past(of->len, limits->header_max);
     while (at < of->len && !over)
     {
-        const uint8_t *const option = of->header + at;
+        const embed_u8 *const option = of->header + at;
         if (option[IDEMIP_IP6_OPT_OFF_TYPE] == IDEMIP_IP6_OPT_PAD1)
         {
             pad1++;
@@ -65,7 +65,7 @@ static embed_bool ip6_options_header_over(const Ip6OptionsHeader *of, const Ip6O
             over = ip6_options_past(pad1, limits->pad1_max);
             continue;
         }
-        const size_t left = of->len - at;
+        const embed_word left = of->len - at;
         if (left < 2u || idemip_ip6_opt_len(option) > left)
         {
             break;
@@ -92,15 +92,15 @@ static embed_bool ip6_options_header_over(const Ip6OptionsHeader *of, const Ip6O
 // RFC 8504 sec 5.3: "if padding of 8 or more bytes is required, then the PADN option SHOULD be used."
 // RFC 8504 sec 5.3: "if a PADN option is present that has a length greater than 7, the packet SHOULD be silently
 // discarded."
-embed_bool idemip_ip6_options_over(const uint8_t *packet, const IdemIpIp6Chain *chain, const Ip6OptionLimits *limits)
+embed_bool idemip_ip6_options_over(const embed_u8 *packet, const IdemIpIp6Chain *chain, const Ip6OptionLimits *limits)
 {
-    uint8_t type = idemip_ip6_next_hdr(packet);
-    size_t at = IDEMIP_IPV6_HDR_LEN;
+    embed_u8 type = idemip_ip6_next_hdr(packet);
+    embed_word at = IDEMIP_IPV6_HDR_LEN;
     embed_bool over = EMBED_FALSE;
     while (at < chain->offset && !over)
     {
-        const uint8_t *const header = packet + at;
-        const size_t len = (type == IDEMIP_IP6_NH_FRAGMENT) ? IDEMIP_IP6_FRAG_HDR_LEN : idemip_ip6_ext_len(header);
+        const embed_u8 *const header = packet + at;
+        const embed_word len = (type == IDEMIP_IP6_NH_FRAGMENT) ? IDEMIP_IP6_FRAG_HDR_LEN : idemip_ip6_ext_len(header);
         if (type == IDEMIP_IP6_NH_HOPOPT || type == IDEMIP_IP6_NH_DSTOPTS)
         {
             const Ip6OptionsHeader of = {

@@ -28,17 +28,17 @@ EMBED_STATIC_ASSERT(IDEMIP_ENTROPY_STARTUP_SAMPLES % ENTROPY_PART == 0u,
 // The working set. No array here has automatic storage duration, so all of it is the caller's.
 typedef struct
 {
-    EntropyNoise noise;    ///< the noise source of the caller
-    uint32_t repeat_count; ///< B of SP 800-90B sec 4.4.1, and 0 in front of the first sample
-    uint32_t window_count; ///< B of SP 800-90B sec 4.4.2
-    uint32_t window_at;    ///< the place of the next sample in its window
-    uint8_t state;         ///< an EntropyState
-    uint8_t repeat_value;  ///< A of SP 800-90B sec 4.4.1
-    uint8_t window_value;  ///< A of SP 800-90B sec 4.4.2
-    uint8_t pad;
-    uint8_t part[ENTROPY_PART]; ///< the startup samples
+    EntropyNoise noise;     ///< the noise source of the caller
+    embed_u32 repeat_count; ///< B of SP 800-90B sec 4.4.1, and 0 in front of the first sample
+    embed_u32 window_count; ///< B of SP 800-90B sec 4.4.2
+    embed_u32 window_at;    ///< the place of the next sample in its window
+    embed_u8 state;         ///< an EntropyState
+    embed_u8 repeat_value;  ///< A of SP 800-90B sec 4.4.1
+    embed_u8 window_value;  ///< A of SP 800-90B sec 4.4.2
+    embed_u8 pad;
+    embed_u8 part[ENTROPY_PART]; ///< the startup samples
 } EntropyWork;
-EMBED_STATIC_ASSERT(sizeof(EntropyWork) <= IDEMIP_ENTROPY_SOURCE_WORK_BYTES,
+EMBED_STATIC_ASSERT(EMBED_SIZEOF(EntropyWork) <= IDEMIP_ENTROPY_SOURCE_WORK_BYTES,
                     "IDEMIP_ENTROPY_SOURCE_WORK_BYTES must span the source, the two tests and the startup samples");
 
 #define ENTROPY_WORK(w) ((EntropyWork *)(void *)(w))
@@ -53,9 +53,9 @@ EMBED_STATIC_ASSERT(sizeof(EntropyWork) <= IDEMIP_ENTROPY_SOURCE_WORK_BYTES,
 // SP 800-90B sec 4.4: "The developer of the entropy source shall determine a reasonable probability of type I error
 // (and corresponding cutoff values), based the details of the entropy source and its consuming application."
 // SP 800-90B sec 4.3 step 3.
-uint32_t idemip_entropy_source_cutoff(uint32_t eighths)
+embed_u32 idemip_entropy_source_cutoff(embed_u32 eighths)
 {
-    static const uint16_t cutoffs[ENTROPY_EIGHTHS_MAX] = {
+    static const embed_u16 cutoffs[ENTROPY_EIGHTHS_MAX] = {
         506u, 483u, 458u, 432u, 406u, 382u, 358u, 336u, 315u, 296u, 277u, 260u, 244u, 229u, 215u, 201u,
         189u, 178u, 167u, 157u, 148u, 139u, 131u, 123u, 116u, 109u, 103u, 97u,  92u,  87u,  82u,  78u,
         74u,  70u,  66u,  63u,  60u,  57u,  54u,  51u,  49u,  47u,  44u,  42u,  41u,  39u,  37u,  35u,
@@ -65,7 +65,7 @@ uint32_t idemip_entropy_source_cutoff(uint32_t eighths)
 }
 
 // 1 where the count is at the cutoff or past it. The two are below 2^31.
-static uint32_t entropy_past(uint32_t count, uint32_t cutoff)
+static embed_u32 entropy_past(embed_u32 count, embed_u32 cutoff)
 {
     return (cutoff - 1u - count) >> 31;
 }
@@ -74,9 +74,9 @@ static uint32_t entropy_past(uint32_t count, uint32_t cutoff)
 // each value, so the first sample needs no step of its own. A sample is a part of a seed, so no branch depends on it.
 //
 // SP 800-90B sec 4.4.1 steps 1, 2, 3, 4 and 5.
-static uint32_t entropy_repeat(EntropyWork *set, uint8_t sample)
+static embed_u32 entropy_repeat(EntropyWork *set, embed_u8 sample)
 {
-    const uint32_t keep = 0u - idemip_same_octet(sample, set->repeat_value);
+    const embed_u32 keep = 0u - idemip_same_octet(sample, set->repeat_value);
     set->repeat_value = sample;
     set->repeat_count = (set->repeat_count & keep) + 1u;
     return entropy_past(set->repeat_count, IDEMIP_ENTROPY_RCT_CUTOFF);
@@ -88,7 +88,7 @@ static uint32_t entropy_repeat(EntropyWork *set, uint8_t sample)
 // SP 800-90B sec 4.4.2: "The window size W is selected based on the alphabet size, and shall be assigned to 1024 if
 // the noise source is binary (that is, the noise"
 // SP 800-90B sec 4.4.2 steps 1, 2, 3 and 4.
-static uint32_t entropy_window(EntropyWork *set, uint8_t sample)
+static embed_u32 entropy_window(EntropyWork *set, embed_u8 sample)
 {
     if (set->window_at == 0u)
     {
@@ -111,20 +111,20 @@ static uint32_t entropy_window(EntropyWork *set, uint8_t sample)
 //
 // SP 800-90C sec 3.1: "Any entropy collected by the failed entropy source during the execution of the
 // Get_entropy_bitstring process in which the error is reported shall not be used."
-static embed_bool entropy_samples(EntropyWork *set, uint8_t *out, size_t count)
+static embed_bool entropy_samples(EntropyWork *set, embed_u8 *out, embed_word count)
 {
     if (!set->noise(out, count))
     {
         mmgr_buf_zero(out, count);
         return EMBED_FALSE;
     }
-    uint32_t failed = 0u;
-    for (size_t at = 0u; at < count; at++)
+    embed_u32 failed = 0u;
+    for (embed_word at = 0u; at < count; at++)
     {
         failed |= entropy_repeat(set, out[at]);
         failed |= entropy_window(set, out[at]);
     }
-    idemip_reveal(&failed, sizeof failed);
+    idemip_reveal(&failed, EMBED_SIZEOF(failed));
     if (failed != 0u)
     {
         set->state = ENTROPY_FAILED;
@@ -134,7 +134,7 @@ static embed_bool entropy_samples(EntropyWork *set, uint8_t *out, size_t count)
     return EMBED_TRUE;
 }
 
-void idemip_entropy_source_begin(uint8_t *work, EntropyNoise noise)
+void idemip_entropy_source_begin(embed_u8 *work, EntropyNoise noise)
 {
     mmgr_buf_zero(work, IDEMIP_ENTROPY_SOURCE_WORK_BYTES);
     ENTROPY_WORK(work)->noise = noise;
@@ -158,13 +158,13 @@ void idemip_entropy_source_begin(uint8_t *work, EntropyNoise noise)
 // SP 800-90B sec 4.3: "The documentation shall include a description of the health tests, source code, the rate and
 // conditions under"
 // SP 800-90B sec 4.3 steps 4, 5 and 7.
-embed_bool idemip_entropy_source_test(uint8_t *work)
+embed_bool idemip_entropy_source_test(embed_u8 *work)
 {
     EntropyWork *const set = ENTROPY_WORK(work);
     set->state = ENTROPY_UNTESTED;
     set->repeat_count = 0u;
     set->window_at = 0u;
-    for (uint32_t done = 0u; done < IDEMIP_ENTROPY_STARTUP_SAMPLES; done += ENTROPY_PART)
+    for (embed_u32 done = 0u; done < IDEMIP_ENTROPY_STARTUP_SAMPLES; done += ENTROPY_PART)
     {
         if (!entropy_samples(set, set->part, ENTROPY_PART))
         {
@@ -188,14 +188,15 @@ embed_bool idemip_entropy_source_test(uint8_t *work)
 // SP 800-90C sec 3.1: "The Get_entropy_bitstring process shall not provide output for RBG operations unless the
 // bitstring contains sufficient entropy to fulfill the entropy request."
 // SP 800-90C sec 3.1 steps 4 and 5; SP 800-90C sec 2.6 steps 5, 7 and 10.
-embed_bool idemip_entropy_source_get(uint8_t *work, uint8_t *out, uint32_t bits)
+embed_bool idemip_entropy_source_get(embed_u8 *work, embed_u8 *out, embed_u32 bits)
 {
     EntropyWork *const set = ENTROPY_WORK(work);
     if (bits == 0u || bits > IDEMIP_ENTROPY_BITS_MAX)
     {
         return EMBED_FALSE;
     }
-    const size_t count = IDEMIP_ENTROPY_SAMPLES(bits);
+    // Explicit cast narrows a count that the test above bounds.
+    const embed_word count = (embed_word)(IDEMIP_ENTROPY_SAMPLES(bits));
     if (set->state == ENTROPY_FAILED || (set->state == ENTROPY_UNTESTED && !idemip_entropy_source_test(work)))
     {
         mmgr_buf_zero(out, count);
@@ -204,7 +205,7 @@ embed_bool idemip_entropy_source_get(uint8_t *work, uint8_t *out, uint32_t bits)
     return entropy_samples(set, out, count);
 }
 
-EntropyState idemip_entropy_source_state(const uint8_t *work)
+EntropyState idemip_entropy_source_state(const embed_u8 *work)
 {
     // Explicit cast gives the octet its enumeration. Each write of it is an EntropyState.
     return (EntropyState)((const EntropyWork *)(const void *)work)->state;

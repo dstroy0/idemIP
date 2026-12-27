@@ -47,7 +47,7 @@ EMBED_BEGIN_DECLS
 /** @brief Octets of the working set of a verification: the modulus, the hash, four numbers, two encoded messages, the
  * scratch of a product, a digest and eight octets. It must start on IDEMIP_ALIGN, because it has words. */
 #define IDEMIP_RSA_VERIFY_BYTES                                                                                        \
-    (sizeof(ModnModulus) + IDEMIP_RSA_HASH_BYTES + (7u * IDEMIP_RSA_LEN_MAX) + 8u + IDEMIP_RSA_DIGEST_MAX + 8u)
+    (EMBED_SIZEOF(ModnModulus) + IDEMIP_RSA_HASH_BYTES + (7u * IDEMIP_RSA_LEN_MAX) + 8u + IDEMIP_RSA_DIGEST_MAX + 8u)
 
 /** @brief Octets of the working set of a signature: that of a verification, the exponent and the table of the power. It
  * must start on IDEMIP_ALIGN. */
@@ -59,18 +59,18 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    const uint8_t *modulus;  ///< n
-    size_t modulus_len;      ///< the octets of n, which are the octets of a signature
-    const uint8_t *exponent; ///< e in the key of a verification, and d in the key of a signature
-    size_t exponent_len;     ///< the octets of the exponent, modulus_len at most
+    const embed_u8 *modulus;  ///< n
+    embed_word modulus_len;   ///< the octets of n, which are the octets of a signature
+    const embed_u8 *exponent; ///< e in the key of a verification, and d in the key of a signature
+    embed_word exponent_len;  ///< the octets of the exponent, modulus_len at most
 } RsaKey;
 
 /** @brief One message with the choice of its hash. */
 typedef struct
 {
-    const uint8_t *text;
-    size_t len;
-    size_t digest; ///< the octets of the digest: 32, 48 or 64
+    const embed_u8 *text;
+    embed_word len;
+    embed_word digest; ///< the octets of the digest: 32, 48 or 64
 } RsaMessage;
 
 /**
@@ -92,25 +92,25 @@ typedef struct
  */
 typedef struct
 {
-    embed_bool (*pkcs1_sign)(uint8_t *work, const RsaKey *key, const RsaMessage *message, uint8_t *out);
-    embed_bool (*pss_sign)(uint8_t *work, const RsaKey *key, const RsaMessage *message, RandomOctets random,
-                           uint8_t *out);
-    embed_bool (*pkcs1_verify)(uint8_t *work, const RsaKey *key, const RsaMessage *message, const uint8_t *sig,
-                               size_t sig_len);
-    embed_bool (*pss_verify)(uint8_t *work, const RsaKey *key, const RsaMessage *message, const uint8_t *sig,
-                             size_t sig_len);
+    embed_bool (*pkcs1_sign)(embed_u8 *work, const RsaKey *key, const RsaMessage *message, embed_u8 *out);
+    embed_bool (*pss_sign)(embed_u8 *work, const RsaKey *key, const RsaMessage *message, RandomOctets random,
+                           embed_u8 *out);
+    embed_bool (*pkcs1_verify)(embed_u8 *work, const RsaKey *key, const RsaMessage *message, const embed_u8 *sig,
+                               embed_word sig_len);
+    embed_bool (*pss_verify)(embed_u8 *work, const RsaKey *key, const RsaMessage *message, const embed_u8 *sig,
+                             embed_word sig_len);
 } RsaNs;
 EMBED_TABLE_LAYOUT(RsaNs, pkcs1_sign, pss_sign, pkcs1_verify, pss_verify);
 
 /** @name The entries the table points at.
  *  @{ */
-embed_bool idemip_rsa_pkcs1_sign(uint8_t *work, const RsaKey *key, const RsaMessage *message, uint8_t *out);
-embed_bool idemip_rsa_pss_sign(uint8_t *work, const RsaKey *key, const RsaMessage *message, RandomOctets random,
-                               uint8_t *out);
-embed_bool idemip_rsa_pkcs1_verify(uint8_t *work, const RsaKey *key, const RsaMessage *message, const uint8_t *sig,
-                                   size_t sig_len);
-embed_bool idemip_rsa_pss_verify(uint8_t *work, const RsaKey *key, const RsaMessage *message, const uint8_t *sig,
-                                 size_t sig_len);
+embed_bool idemip_rsa_pkcs1_sign(embed_u8 *work, const RsaKey *key, const RsaMessage *message, embed_u8 *out);
+embed_bool idemip_rsa_pss_sign(embed_u8 *work, const RsaKey *key, const RsaMessage *message, RandomOctets random,
+                               embed_u8 *out);
+embed_bool idemip_rsa_pkcs1_verify(embed_u8 *work, const RsaKey *key, const RsaMessage *message, const embed_u8 *sig,
+                                   embed_word sig_len);
+embed_bool idemip_rsa_pss_verify(embed_u8 *work, const RsaKey *key, const RsaMessage *message, const embed_u8 *sig,
+                                 embed_word sig_len);
 /** @} */
 
 EMBED_TABLE_STORAGE RsaNs rsa EMBED_UNUSED = {

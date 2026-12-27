@@ -84,13 +84,13 @@ EMBED_ENUM_BYTE(IdemIpNd6State,
  */
 typedef struct
 {
-    const uint8_t *addr;
-    const uint8_t *lladdr;
+    const embed_u8 *addr;
+    const embed_u8 *lladdr;
     IdemIpNd6State state;
     embed_bool is_router;
     embed_bool solicited;
     embed_bool override;
-    uint8_t index;
+    embed_u8 index;
 } Nd6NeighborArgs;
 
 /**
@@ -105,18 +105,18 @@ typedef struct
  *                            the last call that gave one (RFC 8201 sec 5.3)
  * @var Nd6DestArgs::neighbor the Neighbor Cache entry this destination shares, which sec 5.1
  *                            requires be shared by every destination using that router
- * @var Nd6DestArgs::src      the source address of the pair, IDEMIP_IP6_ADDR_LEN octets, or NULL for
+ * @var Nd6DestArgs::src      the source address of the pair, IDEMIP_IP6_ADDR_LEN octets, or EMBED_NULL for
  *                            the unspecified address. With IDEMIP_ENABLE_ND6_SOURCE_ROUTER the cache
  *                            keys on the pair, as RFC 8028 sec 3.4 says: "the host's Destination Cache
  *                            might need to contain appropriate source-specific entries".
  */
 typedef struct
 {
-    const uint8_t *src;
-    const uint8_t *dst;
-    const uint8_t *next_hop;
-    uint16_t pmtu;
-    uint8_t neighbor;
+    const embed_u8 *src;
+    const embed_u8 *dst;
+    const embed_u8 *next_hop;
+    embed_u16 pmtu;
+    embed_u8 neighbor;
 } Nd6DestArgs;
 
 /**
@@ -127,7 +127,7 @@ typedef struct
  *                           least
  * @var Nd6RedirectArgs::len octets of the Redirect
  * @var Nd6RedirectArgs::redirected_src the Source Address of the IP header in the sec 4.6.3
- *                           Redirected Header option, IDEMIP_IP6_ADDR_LEN octets, or NULL when the
+ *                           Redirected Header option, IDEMIP_IP6_ADDR_LEN octets, or EMBED_NULL when the
  *                           Redirect holds no such option or the option is too short to hold it. With
  *                           IDEMIP_ENABLE_ND6_SOURCE_ROUTER an off-link Redirect needs it, since RFC
  *                           8028 sec 3.4 says: "Hosts SHOULD apply off-link redirects only for the
@@ -135,10 +135,10 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *src;
-    const uint8_t *msg;
-    const uint8_t *redirected_src;
-    size_t len;
+    const embed_u8 *src;
+    const embed_u8 *msg;
+    const embed_u8 *redirected_src;
+    embed_word len;
 } Nd6RedirectArgs;
 
 /**
@@ -159,11 +159,11 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *router;
-    const uint8_t *prefix;
-    uint32_t lifetime_s;
-    uint32_t preferred_s;
-    uint8_t prefix_len;
+    const embed_u8 *router;
+    const embed_u8 *prefix;
+    embed_u32 lifetime_s;
+    embed_u32 preferred_s;
+    embed_u8 prefix_len;
     embed_bool on_link;
     embed_bool autonomous;
 } Nd6PrefixArgs;
@@ -183,9 +183,9 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t on_link_s;
-    uint32_t valid_s;
-    uint32_t preferred_s;
+    embed_u32 on_link_s;
+    embed_u32 valid_s;
+    embed_u32 preferred_s;
     embed_bool on_link;
     embed_bool autonomous;
 } Nd6PrefixView;
@@ -195,13 +195,13 @@ typedef struct
  *
  * @var Nd6RouterArgs::addr       the advertising router's source address, IDEMIP_IP6_ADDR_LEN octets
  * @var Nd6RouterArgs::lladdr     the sec 4.6.1 Source Link-Layer Address option the advertisement
- *                                carried, IDEMIP_MAC_LEN octets, or NULL when it carried none. sec
+ *                                carried, IDEMIP_MAC_LEN octets, or EMBED_NULL when it carried none. sec
  *                                4.2 says that option "MAY be omitted to facilitate in-bound load
  *                                balancing over replicated interfaces", and sec 7.2 makes the
  *                                difference matter: a message without one "MUST NOT create or update
  *                                neighbor cache entries, except with respect to the IsRouter flag".
  * @var Nd6RouterArgs::dst        the destination that @ref Nd6Ns::router_select determines a next hop
- *                                for, IDEMIP_IP6_ADDR_LEN octets, or NULL for a default router alone.
+ *                                for, IDEMIP_IP6_ADDR_LEN octets, or EMBED_NULL for a default router alone.
  *                                router_set does not read it.
  * @var Nd6RouterArgs::lifetime_s the sec 4.2 Router Lifetime in seconds. sec 6.3.4: a zero one
  *                                "immediately time-out the entry".
@@ -209,7 +209,7 @@ typedef struct
  *                                IDEMIP_ICMP6_RA_PRF_MASK shifted down. "If the Reserved (10) value is
  *                                received, the receiver MUST treat the value as if it were (00)."
  * @var Nd6RouterArgs::src        the source address of the packet that router_select determines a next
- *                                hop for, IDEMIP_IP6_ADDR_LEN octets, or NULL when it has none yet. With
+ *                                hop for, IDEMIP_IP6_ADDR_LEN octets, or EMBED_NULL when it has none yet. With
  *                                IDEMIP_ENABLE_ND6_SOURCE_ROUTER, a router that advertised a prefix
  *                                which holds it goes first. router_set does not read it.
  * @var Nd6RouterArgs::share_key  a word that the caller draws at random once per boot, and gives router_select
@@ -219,13 +219,13 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *addr;
-    const uint8_t *lladdr;
-    const uint8_t *dst;
-    const uint8_t *src;
-    uint16_t lifetime_s;
-    uint8_t prf;
-    uint32_t share_key;
+    const embed_u8 *addr;
+    const embed_u8 *lladdr;
+    const embed_u8 *dst;
+    const embed_u8 *src;
+    embed_u16 lifetime_s;
+    embed_u8 prf;
+    embed_u32 share_key;
 } Nd6RouterArgs;
 
 /**
@@ -238,9 +238,9 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *router;
-    const uint8_t *option;
-    size_t len;
+    const embed_u8 *router;
+    const embed_u8 *option;
+    embed_word len;
 } Nd6RouteArgs;
 
 /**
@@ -255,9 +255,9 @@ typedef struct
  */
 typedef struct
 {
-    uint16_t desc;
-    uint16_t len;
-    uint8_t neighbor;
+    embed_u16 desc;
+    embed_u16 len;
+    embed_u8 neighbor;
 } Nd6PendingArgs;
 
 /**
@@ -282,11 +282,11 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t reachable_time_ms;
-    uint32_t retrans_timer_ms;
-    uint32_t link_mtu;
-    uint32_t rand;
-    uint8_t cur_hop_limit;
+    embed_u32 reachable_time_ms;
+    embed_u32 retrans_timer_ms;
+    embed_u32 link_mtu;
+    embed_u32 rand;
+    embed_u8 cur_hop_limit;
     embed_bool managed;
     embed_bool other;
 } Nd6ParamsArgs;
@@ -315,12 +315,12 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t now_ms;
+    embed_u32 now_ms;
     /** A random word. RFC 4861 sec 6.3.2 asks that ReachableTime be re-computed "at least every few
      *  hours even if no Router Advertisements are received", and sec 6.3.4 gives the reason: "Using a
      *  random component eliminates the possibility that Neighbor Unreachability Detection messages
      *  will synchronize with each other." The sweep draws from this when that interval comes round. */
-    uint32_t rand;
+    embed_u32 rand;
 } Nd6TickArgs;
 
 /**
@@ -399,27 +399,27 @@ typedef struct
     Nd6TickArgs tick_args;
 
     IdemIpStatus status;
-    uint32_t until_ms;
-    const uint8_t *lladdr;
-    const uint8_t *next_hop;
-    const uint8_t *target;
-    uint32_t next_event_ms;
-    uint32_t reachable_ms;
-    uint32_t retrans_ms;
-    uint32_t link_mtu;
-    uint16_t pmtu;
-    uint16_t desc;
-    uint16_t len;
-    uint8_t neighbor;
-    uint8_t destination;
-    uint8_t prefix;
-    uint8_t router;
-    uint8_t route;
-    uint8_t pending;
+    embed_u32 until_ms;
+    const embed_u8 *lladdr;
+    const embed_u8 *next_hop;
+    const embed_u8 *target;
+    embed_u32 next_event_ms;
+    embed_u32 reachable_ms;
+    embed_u32 retrans_ms;
+    embed_u32 link_mtu;
+    embed_u16 pmtu;
+    embed_u16 desc;
+    embed_u16 len;
+    embed_u8 neighbor;
+    embed_u8 destination;
+    embed_u8 prefix;
+    embed_u8 router;
+    embed_u8 route;
+    embed_u8 pending;
     IdemIpNd6State state;
-    uint8_t probes;
-    uint8_t cur_hop_limit;
-    uint8_t expired;
+    embed_u8 probes;
+    embed_u8 cur_hop_limit;
+    embed_u8 expired;
     embed_bool is_router;
     embed_bool on_link;
     embed_bool solicit;
@@ -445,7 +445,7 @@ typedef struct
 // covers both, so the tables start at a constant that no growth in either moves.
 
 #define IDEMIP_ND6_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_ND6_OFF_CTX (IDEMIP_ND6_OFF_IO + IDEMIP_ROUND_UP(sizeof(Nd6Io), IDEMIP_ALIGN))
+#define IDEMIP_ND6_OFF_CTX (IDEMIP_ND6_OFF_IO + IDEMIP_ROUND_UP(EMBED_SIZEOF(Nd6Io), IDEMIP_ALIGN))
 #define IDEMIP_ND6_OFF_NEIGHBORS (IDEMIP_ND6_OFF_IO + IDEMIP_ND6_CTX_BYTES)
 #define IDEMIP_ND6_OFF_DESTINATIONS                                                                                    \
     (IDEMIP_ND6_OFF_NEIGHBORS + (IDEMIP_ND6_NUM_NEIGHBORS << IDEMIP_ND6_NEIGHBOR_ENTRY_SHIFT))
@@ -525,7 +525,7 @@ typedef struct
  * @var Nd6Ns::router_any       OK where the Default Router List has a router, and BUSY where it has none
  * @var Nd6Ns::router_select    next-hop determination for an off-link destination by RFC 4191 sec
  *                              3.2: the longest route that matches, the preference as the tie-breaker,
- *                              and a reachable router over one that is not. With a NULL
+ *                              and a reachable router over one that is not. With a EMBED_NULL
  *                              destination only the default routers take part. With no reachable
  *                              router it falls back to sec 6.3.6's round robin over the default
  *                              routers, and with no route at all it is ERR. With
@@ -570,61 +570,61 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const neighbor_find)(uint8_t *work);
-    void (*const neighbor_get)(uint8_t *work);
-    void (*const neighbor_set)(uint8_t *work);
-    void (*const neighbor_confirm)(uint8_t *work);
-    void (*const neighbor_used)(uint8_t *work);
-    void (*const neighbor_remove)(uint8_t *work);
-    void (*const dest_find)(uint8_t *work);
-    void (*const dest_set)(uint8_t *work);
-    void (*const redirect)(uint8_t *work);
-    void (*const prefix_set)(uint8_t *work);
-    void (*const prefix_on_link)(uint8_t *work);
-    void (*const router_set)(uint8_t *work);
-    void (*const route_set)(uint8_t *work);
-    void (*const router_any)(uint8_t *work);
-    void (*const router_select)(uint8_t *work);
-    void (*const router_prefix_set)(uint8_t *work);
-    void (*const router_prefix_find)(uint8_t *work);
-    void (*const pending_push)(uint8_t *work);
-    void (*const pending_pop)(uint8_t *work);
-    void (*const params_set)(uint8_t *work);
-    void (*const params_get)(uint8_t *work);
-    void (*const solicit_start)(uint8_t *work);
-    void (*const tick)(uint8_t *work);
-    void (*const wait)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const neighbor_find)(embed_u8 *work);
+    void (*const neighbor_get)(embed_u8 *work);
+    void (*const neighbor_set)(embed_u8 *work);
+    void (*const neighbor_confirm)(embed_u8 *work);
+    void (*const neighbor_used)(embed_u8 *work);
+    void (*const neighbor_remove)(embed_u8 *work);
+    void (*const dest_find)(embed_u8 *work);
+    void (*const dest_set)(embed_u8 *work);
+    void (*const redirect)(embed_u8 *work);
+    void (*const prefix_set)(embed_u8 *work);
+    void (*const prefix_on_link)(embed_u8 *work);
+    void (*const router_set)(embed_u8 *work);
+    void (*const route_set)(embed_u8 *work);
+    void (*const router_any)(embed_u8 *work);
+    void (*const router_select)(embed_u8 *work);
+    void (*const router_prefix_set)(embed_u8 *work);
+    void (*const router_prefix_find)(embed_u8 *work);
+    void (*const pending_push)(embed_u8 *work);
+    void (*const pending_pop)(embed_u8 *work);
+    void (*const params_set)(embed_u8 *work);
+    void (*const params_get)(embed_u8 *work);
+    void (*const solicit_start)(embed_u8 *work);
+    void (*const tick)(embed_u8 *work);
+    void (*const wait)(embed_u8 *work);
 } Nd6Ns;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
 // entry reads is an operand in the block at offset zero, or a region of the borrow
 // at a fixed offset.
-void idemip_nd6_clear(uint8_t *work);
-void idemip_nd6_neighbor_find(uint8_t *work);
-void idemip_nd6_neighbor_get(uint8_t *work);
-void idemip_nd6_neighbor_set(uint8_t *work);
-void idemip_nd6_neighbor_confirm(uint8_t *work);
-void idemip_nd6_neighbor_used(uint8_t *work);
-void idemip_nd6_neighbor_remove(uint8_t *work);
-void idemip_nd6_dest_find(uint8_t *work);
-void idemip_nd6_dest_set(uint8_t *work);
-void idemip_nd6_redirect(uint8_t *work);
-void idemip_nd6_prefix_set(uint8_t *work);
-void idemip_nd6_prefix_on_link(uint8_t *work);
-void idemip_nd6_router_set(uint8_t *work);
-void idemip_nd6_route_set(uint8_t *work);
-void idemip_nd6_router_any(uint8_t *work);
-void idemip_nd6_router_select(uint8_t *work);
-void idemip_nd6_router_prefix_set(uint8_t *work);
-void idemip_nd6_router_prefix_find(uint8_t *work);
-void idemip_nd6_pending_push(uint8_t *work);
-void idemip_nd6_pending_pop(uint8_t *work);
-void idemip_nd6_params_set(uint8_t *work);
-void idemip_nd6_params_get(uint8_t *work);
-void idemip_nd6_solicit_start(uint8_t *work);
-void idemip_nd6_tick(uint8_t *work);
-void idemip_nd6_wait(uint8_t *work);
+void idemip_nd6_clear(embed_u8 *work);
+void idemip_nd6_neighbor_find(embed_u8 *work);
+void idemip_nd6_neighbor_get(embed_u8 *work);
+void idemip_nd6_neighbor_set(embed_u8 *work);
+void idemip_nd6_neighbor_confirm(embed_u8 *work);
+void idemip_nd6_neighbor_used(embed_u8 *work);
+void idemip_nd6_neighbor_remove(embed_u8 *work);
+void idemip_nd6_dest_find(embed_u8 *work);
+void idemip_nd6_dest_set(embed_u8 *work);
+void idemip_nd6_redirect(embed_u8 *work);
+void idemip_nd6_prefix_set(embed_u8 *work);
+void idemip_nd6_prefix_on_link(embed_u8 *work);
+void idemip_nd6_router_set(embed_u8 *work);
+void idemip_nd6_route_set(embed_u8 *work);
+void idemip_nd6_router_any(embed_u8 *work);
+void idemip_nd6_router_select(embed_u8 *work);
+void idemip_nd6_router_prefix_set(embed_u8 *work);
+void idemip_nd6_router_prefix_find(embed_u8 *work);
+void idemip_nd6_pending_push(embed_u8 *work);
+void idemip_nd6_pending_pop(embed_u8 *work);
+void idemip_nd6_params_set(embed_u8 *work);
+void idemip_nd6_params_get(embed_u8 *work);
+void idemip_nd6_solicit_start(embed_u8 *work);
+void idemip_nd6_tick(embed_u8 *work);
+void idemip_nd6_wait(embed_u8 *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.

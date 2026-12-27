@@ -95,9 +95,9 @@ EMBED_ENUM_BYTE(IdemIpIp4FragError,
  */
 typedef struct
 {
-    const uint8_t *dgram;
-    size_t len;
-    uint16_t mtu;
+    const embed_u8 *dgram;
+    embed_word len;
+    embed_u16 mtu;
 } Ip4FragBeginArgs;
 
 /**
@@ -108,8 +108,8 @@ typedef struct
  */
 typedef struct
 {
-    uint8_t *out;
-    size_t cap;
+    embed_u8 *out;
+    embed_word cap;
 } Ip4FragNextArgs;
 
 /**
@@ -140,12 +140,12 @@ typedef struct
     IdemIpIp4FragError err;
     embed_bool split;
     embed_bool more;
-    uint16_t index;
-    uint16_t units;
-    uint16_t offset;
-    uint16_t len;
-    uint16_t hdr_len;
-    uint16_t data_len;
+    embed_u16 index;
+    embed_u16 units;
+    embed_u16 offset;
+    embed_u16 len;
+    embed_u16 hdr_len;
+    embed_u16 data_len;
 } Ip4FragIo;
 
 // ---------------------------------------------------------------------------
@@ -156,7 +156,7 @@ typedef struct
 // block and the context are the whole borrow.
 
 #define IDEMIP_IP4_FRAG_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_IP4_FRAG_OFF_CTX (IDEMIP_IP4_FRAG_OFF_IO + IDEMIP_ROUND_UP(sizeof(Ip4FragIo), IDEMIP_ALIGN))
+#define IDEMIP_IP4_FRAG_OFF_CTX (IDEMIP_IP4_FRAG_OFF_IO + IDEMIP_ROUND_UP(EMBED_SIZEOF(Ip4FragIo), IDEMIP_ALIGN))
 
 /** @brief The operand block, at its offset in the caller's borrow. */
 #define IDEMIP_IP4_FRAG_IO(w) ((Ip4FragIo *)(void *)((w) + IDEMIP_IP4_FRAG_OFF_IO))
@@ -191,7 +191,7 @@ EMBED_STATIC_ASSERT((IDEMIP_IP4_FRAG_OPT_EOL & IDEMIP_IP4_FRAG_OPT_COPIED) == 0u
  *   IDEMIP_IP4_FRAG_IO(work)->begin_args.mtu = mtu;
  *   Ip4Frag.begin(work);
  *   IDEMIP_IP4_FRAG_IO(work)->next_args.out = buf;
- *   IDEMIP_IP4_FRAG_IO(work)->next_args.cap = sizeof buf;
+ *   IDEMIP_IP4_FRAG_IO(work)->next_args.cap = EMBED_SIZEOF(buf);
  *   while (Ip4Frag.next(work), IDEMIP_IP4_FRAG_IO(work)->status == IDEMIP_OK) { send(buf, io->len); }
  *
  * @c work is IDEMIP_IP4_FRAG_BORROW bytes the CALLER took, at an address it knows. It is
@@ -220,17 +220,17 @@ EMBED_STATIC_ASSERT((IDEMIP_IP4_FRAG_OPT_EOL & IDEMIP_IP4_FRAG_OPT_COPIED) == 0u
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const begin)(uint8_t *work);
-    void (*const next)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const begin)(embed_u8 *work);
+    void (*const next)(embed_u8 *work);
 } Ip4FragNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
 // entry reads is an operand in the block at offset zero, or a region of the borrow
 // at a fixed offset.
-void idemip_ip4_frag_clear(uint8_t *work);
-void idemip_ip4_frag_begin(uint8_t *work);
-void idemip_ip4_frag_next(uint8_t *work);
+void idemip_ip4_frag_clear(embed_u8 *work);
+void idemip_ip4_frag_begin(embed_u8 *work);
+void idemip_ip4_frag_next(embed_u8 *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.

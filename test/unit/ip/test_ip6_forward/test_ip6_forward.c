@@ -34,34 +34,34 @@
 #define CANARY 0x5Au
 #define DIRT 0xCCu
 
-#define WORK_A_BYTES ((size_t)(IDEMIP_IP6_FORWARD_BORROW + 16))
-static uint8_t *work_a;
-#define WORK_B_BYTES ((size_t)(IDEMIP_IP6_FORWARD_BORROW + 16))
-static uint8_t *work_b;
+#define WORK_A_BYTES ((embed_word)(IDEMIP_IP6_FORWARD_BORROW + 16))
+static embed_u8 *work_a;
+#define WORK_B_BYTES ((embed_word)(IDEMIP_IP6_FORWARD_BORROW + 16))
+static embed_u8 *work_b;
 
 // One packet, built where the suite can reach it. 1500 octets is an Ethernet payload, so a case that
 // claims a long packet is claiming octets that are really there.
-static uint8_t g_pkt[1500];
+static embed_u8 g_pkt[1500];
 
 // RFC 3849 sec 4: 2001:DB8::/32, "for use in documentation".
-static const uint8_t DOC_HOST_A[16] = {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0x10};
-static const uint8_t DOC_HOST_B[16] = {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0x05};
-static const uint8_t DOC_ROUTER[16] = {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0x01};
+static const embed_u8 DOC_HOST_A[16] = {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0x10};
+static const embed_u8 DOC_HOST_B[16] = {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0x05};
+static const embed_u8 DOC_ROUTER[16] = {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0x01};
 
 // RFC 4291 sec 2.5.2 and sec 2.5.3.
-static const uint8_t UNSPECIFIED[16] = {0};
-static const uint8_t LOOPBACK[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
+static const embed_u8 UNSPECIFIED[16] = {0};
+static const embed_u8 LOOPBACK[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
 
 // RFC 4291 sec 2.5.6, FE80::/10.
-static const uint8_t LINK_LOCAL_A[16] = {0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
-static const uint8_t LINK_LOCAL_B[16] = {0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02};
+static const embed_u8 LINK_LOCAL_A[16] = {0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
+static const embed_u8 LINK_LOCAL_B[16] = {0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02};
 
 // RFC 4291 sec 2.7.1's NTP servers group at each scope, plus the sec 2.7 reserved scope 0.
-static const uint8_t MCAST_SCOP0[16] = {0xff, 0x00, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01, 0x01};
-static const uint8_t MCAST_IFACE[16] = {0xff, 0x01, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01, 0x01};
-static const uint8_t MCAST_LINK[16] = {0xff, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01, 0x01};
-static const uint8_t MCAST_SITE[16] = {0xff, 0x05, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01, 0x01};
-static const uint8_t MCAST_GLOBAL[16] = {0xff, 0x0e, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01, 0x01};
+static const embed_u8 MCAST_SCOP0[16] = {0xff, 0x00, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01, 0x01};
+static const embed_u8 MCAST_IFACE[16] = {0xff, 0x01, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01, 0x01};
+static const embed_u8 MCAST_LINK[16] = {0xff, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01, 0x01};
+static const embed_u8 MCAST_SITE[16] = {0xff, 0x05, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01, 0x01};
+static const embed_u8 MCAST_GLOBAL[16] = {0xff, 0x0e, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01, 0x01};
 
 // RFC 4861 sec 4.5: the Redirect Message Type, which RFC 4443 sec 2.4 (e.2) suppresses errors for.
 #define ICMP6_REDIRECT 137u
@@ -70,16 +70,16 @@ static const uint8_t MCAST_GLOBAL[16] = {0xff, 0x0e, 0, 0, 0, 0, 0, 0, 0, 0, 0, 
 // calls common, and nothing in RFC 8200 revises it.
 #define HOP_COMMON 64u
 
-static void arm(uint8_t *w, size_t cap)
+static void arm(embed_u8 *w, embed_word cap)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w, .val = 0, .bytes = cap);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w + IDEMIP_IP6_FORWARD_BORROW, .val = CANARY,
-               .bytes = cap - IDEMIP_IP6_FORWARD_BORROW);
+               .bytes = (embed_word)(cap - IDEMIP_IP6_FORWARD_BORROW));
 }
 
-static void check_canary(const uint8_t *w, size_t cap)
+static void check_canary(const embed_u8 *w, embed_word cap)
 {
-    for (size_t i = IDEMIP_IP6_FORWARD_BORROW; i < cap; i++)
+    for (embed_word i = IDEMIP_IP6_FORWARD_BORROW; i < cap; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, w[i], "a write landed past IDEMIP_IP6_FORWARD_BORROW");
     }
@@ -91,7 +91,7 @@ void setUp(void)
     idemip_test_borrow(&work_b, WORK_B_BYTES, idemip_owner_ip6_forward);
     arm(work_a, WORK_A_BYTES);
     arm(work_b, WORK_B_BYTES);
-    mmgr_buf_zero(g_pkt, sizeof g_pkt);
+    mmgr_buf_zero(g_pkt, EMBED_SIZEOF(g_pkt));
 }
 
 void tearDown(void)
@@ -103,7 +103,8 @@ void tearDown(void)
 // --- building a packet --------------------------------------------------------
 
 // An RFC 8200 sec 3 header and @p payload_len octets after it. Returns the whole packet length.
-static size_t build6(const uint8_t *src, const uint8_t *dst, uint8_t hop, uint8_t next_hdr, uint16_t payload_len)
+static embed_word build6(const embed_u8 *src, const embed_u8 *dst, embed_u8 hop, embed_u8 next_hdr,
+                         embed_u16 payload_len)
 {
     IdemIpIp6BuildArgs a;
     a.src = src;
@@ -114,25 +115,25 @@ static size_t build6(const uint8_t *src, const uint8_t *dst, uint8_t hop, uint8_
     a.next_hdr = next_hdr;
     a.hop_limit = hop;
     idemip_ip6_build(g_pkt, &a);
-    return (size_t)IDEMIP_IPV6_HDR_LEN + (size_t)payload_len;
+    return (embed_word)IDEMIP_IPV6_HDR_LEN + (embed_word)payload_len;
 }
 
-static size_t build_plain(const uint8_t *src, const uint8_t *dst, uint8_t hop)
+static embed_word build_plain(const embed_u8 *src, const embed_u8 *dst, embed_u8 hop)
 {
-    return build6(src, dst, hop, (uint8_t)IDEMIP_IP6_NH_TCP, 0u);
+    return build6(src, dst, hop, (embed_u8)IDEMIP_IP6_NH_TCP, 0u);
 }
 
 // A packet whose upper layer is ICMPv6, with @p type in the Type octet RFC 4443 sec 2.1 puts first.
-static size_t build_icmp6(const uint8_t *src, const uint8_t *dst, uint8_t hop, uint8_t type)
+static embed_word build_icmp6(const embed_u8 *src, const embed_u8 *dst, embed_u8 hop, embed_u8 type)
 {
-    size_t len = build6(src, dst, hop, (uint8_t)IDEMIP_IP6_NH_ICMPV6, (uint16_t)IDEMIP_ICMP6_HDR_LEN);
+    embed_word len = build6(src, dst, hop, (embed_u8)IDEMIP_IP6_NH_ICMPV6, (embed_u16)IDEMIP_ICMP6_HDR_LEN);
     g_pkt[IDEMIP_IP6_OFF_PAYLOAD + IDEMIP_ICMP6_OFF_TYPE] = type;
     return len;
 }
 
 // The default operand set: a routed unicast leaving a second interface, so no scope rule and no
 // Redirect condition is in play unless a case sets one.
-static void args_default(uint8_t *w, size_t len)
+static void args_default(embed_u8 *w, embed_word len)
 {
     Ip6ForwardArgs *a = &IDEMIP_IP6_FORWARD_IO(w)->fwd_args;
     *a = (Ip6ForwardArgs){0};
@@ -145,7 +146,7 @@ static void args_default(uint8_t *w, size_t len)
     a->routed = EMBED_TRUE;
 }
 
-static void clear_ok(uint8_t *w)
+static void clear_ok(embed_u8 *w)
 {
     Ip6Forward.clear(w);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_FORWARD_IO(w)->status);
@@ -156,8 +157,8 @@ static void clear_ok(uint8_t *w)
 // Nothing to report into, so nothing is written and nothing faults.
 void test_every_entry_survives_a_null_borrow(void)
 {
-    Ip6Forward.clear(NULL);
-    Ip6Forward.decide(NULL);
+    Ip6Forward.clear(EMBED_NULL);
+    Ip6Forward.decide(EMBED_NULL);
     TEST_PASS();
 }
 
@@ -166,7 +167,7 @@ void test_two_borrows_share_no_byte(void)
 {
     clear_ok(work_a);
     // b is never cleared, so it refuses while a works, on the same packet and the same operands.
-    size_t len = build_plain(DOC_HOST_A, DOC_HOST_B, HOP_COMMON);
+    embed_word len = build_plain(DOC_HOST_A, DOC_HOST_B, HOP_COMMON);
     args_default(work_a, len);
     args_default(work_b, len);
 
@@ -185,10 +186,10 @@ void test_a_decision_is_a_function_of_its_borrow_alone(void)
     clear_ok(work_a);
     clear_ok(work_b);
 
-    size_t len = build_plain(DOC_HOST_A, DOC_HOST_B, HOP_COMMON);
+    embed_word len = build_plain(DOC_HOST_A, DOC_HOST_B, HOP_COMMON);
     args_default(work_a, len);
     Ip6Forward.decide(work_a);
-    uint8_t first = IDEMIP_IP6_FORWARD_IO(work_a)->hop_limit;
+    embed_u8 first = IDEMIP_IP6_FORWARD_IO(work_a)->hop_limit;
 
     (void)build_plain(DOC_HOST_B, DOC_HOST_A, 3u);
     args_default(work_b, IDEMIP_IPV6_HDR_LEN);
@@ -204,7 +205,7 @@ void test_a_decision_is_a_function_of_its_borrow_alone(void)
 // A borrow clear has not run on carries no mark, so decide refuses it.
 void test_an_uncleared_borrow_is_refused(void)
 {
-    size_t len = build_plain(DOC_HOST_A, DOC_HOST_B, HOP_COMMON);
+    embed_word len = build_plain(DOC_HOST_A, DOC_HOST_B, HOP_COMMON);
     args_default(work_a, len);
     Ip6Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IP6_FORWARD_IO(work_a)->status);
@@ -213,11 +214,11 @@ void test_an_uncleared_borrow_is_refused(void)
 // The operand block is the caller's, so clear touches nothing in it but the status.
 void test_clear_leaves_the_operand_block_alone(void)
 {
-    size_t len = build_plain(DOC_HOST_A, DOC_HOST_B, HOP_COMMON);
+    embed_word len = build_plain(DOC_HOST_A, DOC_HOST_B, HOP_COMMON);
     args_default(work_a, len);
     Ip6Forward.clear(work_a);
     TEST_ASSERT_EQUAL_PTR(g_pkt, IDEMIP_IP6_FORWARD_IO(work_a)->fwd_args.hdr);
-    TEST_ASSERT_EQUAL_size_t(len, IDEMIP_IP6_FORWARD_IO(work_a)->fwd_args.len);
+    TEST_ASSERT_EQUAL_UINT(len, IDEMIP_IP6_FORWARD_IO(work_a)->fwd_args.len);
     TEST_ASSERT_EQUAL_PTR(DOC_ROUTER, IDEMIP_IP6_FORWARD_IO(work_a)->fwd_args.next_hop);
 }
 
@@ -226,7 +227,7 @@ void test_clear_reclaims_a_dirty_borrow(void)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work_a, .val = DIRT, .bytes = IDEMIP_IP6_FORWARD_BORROW);
     clear_ok(work_a);
-    size_t len = build_plain(DOC_HOST_A, DOC_HOST_B, HOP_COMMON);
+    embed_word len = build_plain(DOC_HOST_A, DOC_HOST_B, HOP_COMMON);
     args_default(work_a, len);
     Ip6Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_FORWARD_SEND, IDEMIP_IP6_FORWARD_IO(work_a)->action);
@@ -235,10 +236,10 @@ void test_clear_reclaims_a_dirty_borrow(void)
 // The published map is ordered, the context lies past the operand block, and the whole map fits.
 void test_the_offset_map_is_ordered_and_fits(void)
 {
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_IP6_FORWARD_OFF_IO);
-    TEST_ASSERT_TRUE((size_t)IDEMIP_IP6_FORWARD_OFF_CTX >= sizeof(Ip6ForwardIo));
-    TEST_ASSERT_TRUE((size_t)IDEMIP_IP6_FORWARD_OFF_CTX < (size_t)IDEMIP_IP6_FORWARD_BORROW);
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_IP6_FORWARD_OFF_CTX & 7u);
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_IP6_FORWARD_OFF_IO);
+    TEST_ASSERT_TRUE((embed_word)IDEMIP_IP6_FORWARD_OFF_CTX >= EMBED_SIZEOF(Ip6ForwardIo));
+    TEST_ASSERT_TRUE((embed_word)IDEMIP_IP6_FORWARD_OFF_CTX < (embed_word)IDEMIP_IP6_FORWARD_BORROW);
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_IP6_FORWARD_OFF_CTX & 7u);
     TEST_ASSERT_EQUAL_PTR(work_a, IDEMIP_IP6_FORWARD_IO(work_a));
 }
 
@@ -247,7 +248,7 @@ void test_the_offset_map_is_ordered_and_fits(void)
 void test_a_routed_packet_is_forwarded(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(DOC_HOST_A, DOC_HOST_B, HOP_COMMON);
+    embed_word len = build_plain(DOC_HOST_A, DOC_HOST_B, HOP_COMMON);
     args_default(work_a, len);
     Ip6Forward.decide(work_a);
 
@@ -265,13 +266,13 @@ void test_a_routed_packet_is_forwarded(void)
 void test_the_hop_limit_is_decremented_by_one(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(DOC_HOST_A, DOC_HOST_B, HOP_COMMON);
+    embed_word len = build_plain(DOC_HOST_A, DOC_HOST_B, HOP_COMMON);
     args_default(work_a, len);
     Ip6Forward.decide(work_a);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)(HOP_COMMON - 1u), IDEMIP_IP6_FORWARD_IO(work_a)->hop_limit);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)(HOP_COMMON - 1u), IDEMIP_IP6_FORWARD_IO(work_a)->hop_limit);
 
     // And the packet itself is untouched: this unit reports the value, the caller writes it.
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)HOP_COMMON, idemip_ip6_hop_limit(g_pkt));
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)HOP_COMMON, idemip_ip6_hop_limit(g_pkt));
 }
 
 // RFC 8200 sec 3: "the packet is discarded if ... [the Hop Limit] is decremented to zero." RFC 4443
@@ -280,7 +281,7 @@ void test_the_hop_limit_is_decremented_by_one(void)
 void test_a_hop_limit_of_one_expires_with_time_exceeded(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(DOC_HOST_A, DOC_HOST_B, 1u);
+    embed_word len = build_plain(DOC_HOST_A, DOC_HOST_B, 1u);
     args_default(work_a, len);
     Ip6Forward.decide(work_a);
 
@@ -289,8 +290,8 @@ void test_a_hop_limit_of_one_expires_with_time_exceeded(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_FORWARD_DISCARD, io->action);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_FORWARD_R_HOP_LIMIT, io->reason);
     TEST_ASSERT_TRUE(io->icmp);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_ICMP6_TIME_EXCEEDED, io->icmp_type);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_ICMP6_TE_HOP_LIMIT, io->icmp_code);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_ICMP6_TIME_EXCEEDED, io->icmp_type);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_ICMP6_TE_HOP_LIMIT, io->icmp_code);
 }
 
 // RFC 8200 sec 3: "the packet is discarded if Hop Limit was zero when received". RFC 4443 sec 3.3
@@ -299,7 +300,7 @@ void test_a_hop_limit_of_one_expires_with_time_exceeded(void)
 void test_a_hop_limit_of_zero_expires_too(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(DOC_HOST_A, DOC_HOST_B, 0u);
+    embed_word len = build_plain(DOC_HOST_A, DOC_HOST_B, 0u);
     args_default(work_a, len);
     Ip6Forward.decide(work_a);
 
@@ -317,7 +318,7 @@ void test_a_hop_limit_of_zero_expires_too(void)
 void test_no_route_answers_destination_unreachable_code_zero(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(DOC_HOST_A, DOC_HOST_B, HOP_COMMON);
+    embed_word len = build_plain(DOC_HOST_A, DOC_HOST_B, HOP_COMMON);
     args_default(work_a, len);
     IDEMIP_IP6_FORWARD_IO(work_a)->fwd_args.routed = EMBED_FALSE;
     Ip6Forward.decide(work_a);
@@ -327,8 +328,8 @@ void test_no_route_answers_destination_unreachable_code_zero(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_FORWARD_DISCARD, io->action);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_FORWARD_R_NO_ROUTE, io->reason);
     TEST_ASSERT_TRUE(io->icmp);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, io->icmp_type);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_ICMP6_DU_NO_ROUTE, io->icmp_code);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, io->icmp_type);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_ICMP6_DU_NO_ROUTE, io->icmp_code);
 }
 
 // --- the packet size, RFC 8200 sec 4.5 and sec 5 ------------------------------
@@ -340,28 +341,28 @@ void test_no_route_answers_destination_unreachable_code_zero(void)
 void test_a_packet_larger_than_the_link_answers_packet_too_big(void)
 {
     clear_ok(work_a);
-    size_t len = build6(DOC_HOST_A, DOC_HOST_B, HOP_COMMON, (uint8_t)IDEMIP_IP6_NH_TCP, 1400u);
+    embed_word len = build6(DOC_HOST_A, DOC_HOST_B, HOP_COMMON, (embed_u8)IDEMIP_IP6_NH_TCP, 1400u);
     args_default(work_a, len);
-    IDEMIP_IP6_FORWARD_IO(work_a)->fwd_args.out_mtu = (uint16_t)IDEMIP_IPV6_MIN_MTU;
+    IDEMIP_IP6_FORWARD_IO(work_a)->fwd_args.out_mtu = (embed_u16)IDEMIP_IPV6_MIN_MTU;
     Ip6Forward.decide(work_a);
 
     const Ip6ForwardIo *io = IDEMIP_IP6_FORWARD_IO(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_FORWARD_DISCARD, io->action);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_FORWARD_R_TOO_BIG, io->reason);
     TEST_ASSERT_TRUE(io->icmp);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_ICMP6_PACKET_TOO_BIG, io->icmp_type);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_ICMP6_CODE_PTB, io->icmp_code);
-    TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_IPV6_MIN_MTU, io->mtu);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_ICMP6_PACKET_TOO_BIG, io->icmp_type);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_ICMP6_CODE_PTB, io->icmp_code);
+    TEST_ASSERT_EQUAL_UINT32((embed_u32)IDEMIP_IPV6_MIN_MTU, io->mtu);
 }
 
 // A packet exactly the size of the link's MTU is not too big.
 void test_a_packet_the_size_of_the_link_mtu_is_forwarded(void)
 {
     clear_ok(work_a);
-    size_t len = build6(DOC_HOST_A, DOC_HOST_B, HOP_COMMON, (uint8_t)IDEMIP_IP6_NH_TCP,
-                        (uint16_t)(IDEMIP_IPV6_MIN_MTU - IDEMIP_IPV6_HDR_LEN));
+    embed_word len = build6(DOC_HOST_A, DOC_HOST_B, HOP_COMMON, (embed_u8)IDEMIP_IP6_NH_TCP,
+                            (embed_u16)(IDEMIP_IPV6_MIN_MTU - IDEMIP_IPV6_HDR_LEN));
     args_default(work_a, len);
-    IDEMIP_IP6_FORWARD_IO(work_a)->fwd_args.out_mtu = (uint16_t)IDEMIP_IPV6_MIN_MTU;
+    IDEMIP_IP6_FORWARD_IO(work_a)->fwd_args.out_mtu = (embed_u16)IDEMIP_IPV6_MIN_MTU;
     Ip6Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_FORWARD_SEND, IDEMIP_IP6_FORWARD_IO(work_a)->action);
 }
@@ -373,23 +374,23 @@ void test_a_packet_the_size_of_the_link_mtu_is_forwarded(void)
 void test_packet_too_big_is_sent_even_to_a_multicast_destination(void)
 {
     clear_ok(work_a);
-    size_t len = build6(DOC_HOST_A, MCAST_GLOBAL, HOP_COMMON, (uint8_t)IDEMIP_IP6_NH_TCP, 1400u);
+    embed_word len = build6(DOC_HOST_A, MCAST_GLOBAL, HOP_COMMON, (embed_u8)IDEMIP_IP6_NH_TCP, 1400u);
     args_default(work_a, len);
-    IDEMIP_IP6_FORWARD_IO(work_a)->fwd_args.out_mtu = (uint16_t)IDEMIP_IPV6_MIN_MTU;
+    IDEMIP_IP6_FORWARD_IO(work_a)->fwd_args.out_mtu = (embed_u16)IDEMIP_IPV6_MIN_MTU;
     IDEMIP_IP6_FORWARD_IO(work_a)->fwd_args.ll_multicast = EMBED_TRUE;
     Ip6Forward.decide(work_a);
 
     const Ip6ForwardIo *io = IDEMIP_IP6_FORWARD_IO(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_FORWARD_R_TOO_BIG, io->reason);
     TEST_ASSERT_TRUE(io->icmp);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_ICMP6_PACKET_TOO_BIG, io->icmp_type);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_ICMP6_PACKET_TOO_BIG, io->icmp_type);
 }
 
 // RFC 4443 sec 2.4 (e.3): the same multicast destination suppresses every other error.
 void test_a_multicast_destination_gets_no_time_exceeded(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(DOC_HOST_A, MCAST_GLOBAL, 1u);
+    embed_word len = build_plain(DOC_HOST_A, MCAST_GLOBAL, 1u);
     args_default(work_a, len);
     Ip6Forward.decide(work_a);
 
@@ -403,7 +404,7 @@ void test_a_multicast_destination_gets_no_time_exceeded(void)
 void test_a_link_layer_multicast_gets_no_time_exceeded(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(DOC_HOST_A, DOC_HOST_B, 1u);
+    embed_word len = build_plain(DOC_HOST_A, DOC_HOST_B, 1u);
     args_default(work_a, len);
     IDEMIP_IP6_FORWARD_IO(work_a)->fwd_args.ll_multicast = EMBED_TRUE;
     Ip6Forward.decide(work_a);
@@ -415,7 +416,7 @@ void test_a_link_layer_multicast_gets_no_time_exceeded(void)
 void test_a_link_layer_broadcast_gets_no_time_exceeded(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(DOC_HOST_A, DOC_HOST_B, 1u);
+    embed_word len = build_plain(DOC_HOST_A, DOC_HOST_B, 1u);
     args_default(work_a, len);
     IDEMIP_IP6_FORWARD_IO(work_a)->fwd_args.ll_broadcast = EMBED_TRUE;
     Ip6Forward.decide(work_a);
@@ -429,7 +430,7 @@ void test_a_link_layer_broadcast_gets_no_time_exceeded(void)
 void test_an_unspecified_source_is_never_forwarded(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(UNSPECIFIED, DOC_HOST_B, HOP_COMMON);
+    embed_word len = build_plain(UNSPECIFIED, DOC_HOST_B, HOP_COMMON);
     args_default(work_a, len);
     Ip6Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_FORWARD_DISCARD, IDEMIP_IP6_FORWARD_IO(work_a)->action);
@@ -440,7 +441,7 @@ void test_an_unspecified_source_is_never_forwarded(void)
 void test_a_multicast_source_is_never_forwarded(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(MCAST_GLOBAL, DOC_HOST_B, HOP_COMMON);
+    embed_word len = build_plain(MCAST_GLOBAL, DOC_HOST_B, HOP_COMMON);
     args_default(work_a, len);
     Ip6Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_FORWARD_R_SRC_MCAST, IDEMIP_IP6_FORWARD_IO(work_a)->reason);
@@ -451,7 +452,7 @@ void test_a_multicast_source_is_never_forwarded(void)
 void test_a_loopback_source_is_never_forwarded(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(LOOPBACK, DOC_HOST_B, HOP_COMMON);
+    embed_word len = build_plain(LOOPBACK, DOC_HOST_B, HOP_COMMON);
     args_default(work_a, len);
     Ip6Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_FORWARD_R_SRC_LOOP, IDEMIP_IP6_FORWARD_IO(work_a)->reason);
@@ -461,7 +462,7 @@ void test_a_loopback_source_is_never_forwarded(void)
 void test_an_unspecified_destination_is_never_forwarded(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(DOC_HOST_A, UNSPECIFIED, HOP_COMMON);
+    embed_word len = build_plain(DOC_HOST_A, UNSPECIFIED, HOP_COMMON);
     args_default(work_a, len);
     Ip6Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_FORWARD_R_DST_UNSPEC, IDEMIP_IP6_FORWARD_IO(work_a)->reason);
@@ -472,7 +473,7 @@ void test_an_unspecified_destination_is_never_forwarded(void)
 void test_a_loopback_destination_is_never_forwarded(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(DOC_HOST_A, LOOPBACK, HOP_COMMON);
+    embed_word len = build_plain(DOC_HOST_A, LOOPBACK, HOP_COMMON);
     args_default(work_a, len);
     Ip6Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_FORWARD_R_DST_LOOP, IDEMIP_IP6_FORWARD_IO(work_a)->reason);
@@ -483,10 +484,10 @@ void test_a_loopback_destination_is_never_forwarded(void)
 // first eight octets, so neither would notice a test that read only that far.
 void test_an_address_that_only_resembles_loopback_is_forwarded(void)
 {
-    static const uint8_t NEAR_LOOPBACK[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x20, 1};
+    static const embed_u8 NEAR_LOOPBACK[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x20, 1};
 
     clear_ok(work_a);
-    size_t len = build_plain(NEAR_LOOPBACK, DOC_HOST_B, HOP_COMMON);
+    embed_word len = build_plain(NEAR_LOOPBACK, DOC_HOST_B, HOP_COMMON);
     args_default(work_a, len);
     Ip6Forward.decide(work_a);
     TEST_ASSERT_NOT_EQUAL_INT_MESSAGE(IDEMIP_IP6_FORWARD_R_SRC_LOOP, IDEMIP_IP6_FORWARD_IO(work_a)->reason,
@@ -505,7 +506,7 @@ void test_an_address_that_only_resembles_loopback_is_forwarded(void)
 void test_a_link_local_destination_is_not_forwarded_to_another_link(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(DOC_HOST_A, LINK_LOCAL_B, HOP_COMMON);
+    embed_word len = build_plain(DOC_HOST_A, LINK_LOCAL_B, HOP_COMMON);
     args_default(work_a, len);
     Ip6Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_FORWARD_DISCARD, IDEMIP_IP6_FORWARD_IO(work_a)->action);
@@ -518,7 +519,7 @@ void test_a_link_local_destination_is_not_forwarded_to_another_link(void)
 void test_a_link_local_source_is_not_forwarded_to_another_link(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(LINK_LOCAL_A, DOC_HOST_B, HOP_COMMON);
+    embed_word len = build_plain(LINK_LOCAL_A, DOC_HOST_B, HOP_COMMON);
     args_default(work_a, len);
     Ip6Forward.decide(work_a);
     const Ip6ForwardIo *const io = IDEMIP_IP6_FORWARD_IO(work_a);
@@ -529,7 +530,7 @@ void test_a_link_local_source_is_not_forwarded_to_another_link(void)
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_DU_BEYOND_SCOPE, io->icmp_code);
 
     // RFC 4443 sec 2.4 (e.1) has no message about an ICMPv6 error message.
-    args_default(work_a, build_icmp6(LINK_LOCAL_A, DOC_HOST_B, HOP_COMMON, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE));
+    args_default(work_a, build_icmp6(LINK_LOCAL_A, DOC_HOST_B, HOP_COMMON, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE));
     Ip6Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_FORWARD_R_LINK_LOCAL, io->reason);
     TEST_ASSERT_FALSE(io->icmp);
@@ -548,7 +549,7 @@ void test_a_link_local_source_is_not_forwarded_to_another_link(void)
 void test_a_link_local_packet_stays_on_its_own_link(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(LINK_LOCAL_A, LINK_LOCAL_B, HOP_COMMON);
+    embed_word len = build_plain(LINK_LOCAL_A, LINK_LOCAL_B, HOP_COMMON);
     args_default(work_a, len);
     IDEMIP_IP6_FORWARD_IO(work_a)->fwd_args.out_netif = 0u;
     Ip6Forward.decide(work_a);
@@ -562,7 +563,7 @@ void test_a_link_local_packet_stays_on_its_own_link(void)
 void test_a_reserved_scope_multicast_is_silently_dropped(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(DOC_HOST_A, MCAST_SCOP0, HOP_COMMON);
+    embed_word len = build_plain(DOC_HOST_A, MCAST_SCOP0, HOP_COMMON);
     args_default(work_a, len);
     Ip6Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_FORWARD_DISCARD, IDEMIP_IP6_FORWARD_IO(work_a)->action);
@@ -575,7 +576,7 @@ void test_a_reserved_scope_multicast_is_silently_dropped(void)
 void test_an_interface_local_multicast_is_never_forwarded(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(DOC_HOST_A, MCAST_IFACE, HOP_COMMON);
+    embed_word len = build_plain(DOC_HOST_A, MCAST_IFACE, HOP_COMMON);
     args_default(work_a, len);
     IDEMIP_IP6_FORWARD_IO(work_a)->fwd_args.out_netif = 0u;
     Ip6Forward.decide(work_a);
@@ -587,7 +588,7 @@ void test_an_interface_local_multicast_is_never_forwarded(void)
 void test_a_link_local_multicast_does_not_cross_a_link(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(DOC_HOST_A, MCAST_LINK, HOP_COMMON);
+    embed_word len = build_plain(DOC_HOST_A, MCAST_LINK, HOP_COMMON);
     args_default(work_a, len);
     Ip6Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_FORWARD_R_SCOPE, IDEMIP_IP6_FORWARD_IO(work_a)->reason);
@@ -598,7 +599,7 @@ void test_a_link_local_multicast_does_not_cross_a_link(void)
 void test_a_site_local_multicast_crosses_a_link(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(DOC_HOST_A, MCAST_SITE, HOP_COMMON);
+    embed_word len = build_plain(DOC_HOST_A, MCAST_SITE, HOP_COMMON);
     args_default(work_a, len);
     Ip6Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_FORWARD_SEND, IDEMIP_IP6_FORWARD_IO(work_a)->action);
@@ -608,7 +609,7 @@ void test_a_site_local_multicast_crosses_a_link(void)
 void test_a_global_multicast_crosses_a_link(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(DOC_HOST_A, MCAST_GLOBAL, HOP_COMMON);
+    embed_word len = build_plain(DOC_HOST_A, MCAST_GLOBAL, HOP_COMMON);
     args_default(work_a, len);
     Ip6Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_FORWARD_SEND, IDEMIP_IP6_FORWARD_IO(work_a)->action);
@@ -620,7 +621,7 @@ void test_a_global_multicast_crosses_a_link(void)
 void test_an_icmpv6_error_draws_no_icmpv6_error(void)
 {
     clear_ok(work_a);
-    size_t len = build_icmp6(DOC_HOST_A, DOC_HOST_B, 1u, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE);
+    embed_word len = build_icmp6(DOC_HOST_A, DOC_HOST_B, 1u, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE);
     args_default(work_a, len);
     Ip6Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_FORWARD_R_HOP_LIMIT, IDEMIP_IP6_FORWARD_IO(work_a)->reason);
@@ -632,7 +633,7 @@ void test_an_icmpv6_error_draws_no_icmpv6_error(void)
 void test_an_icmpv6_redirect_draws_no_icmpv6_error(void)
 {
     clear_ok(work_a);
-    size_t len = build_icmp6(DOC_HOST_A, DOC_HOST_B, 1u, ICMP6_REDIRECT);
+    embed_word len = build_icmp6(DOC_HOST_A, DOC_HOST_B, 1u, ICMP6_REDIRECT);
     args_default(work_a, len);
     Ip6Forward.decide(work_a);
     TEST_ASSERT_FALSE(IDEMIP_IP6_FORWARD_IO(work_a)->icmp);
@@ -642,7 +643,7 @@ void test_an_icmpv6_redirect_draws_no_icmpv6_error(void)
 void test_an_icmpv6_echo_still_draws_the_error(void)
 {
     clear_ok(work_a);
-    size_t len = build_icmp6(DOC_HOST_A, DOC_HOST_B, 1u, (uint8_t)IDEMIP_ICMP6_ECHO_REQUEST);
+    embed_word len = build_icmp6(DOC_HOST_A, DOC_HOST_B, 1u, (embed_u8)IDEMIP_ICMP6_ECHO_REQUEST);
     args_default(work_a, len);
     Ip6Forward.decide(work_a);
     TEST_ASSERT_TRUE(IDEMIP_IP6_FORWARD_IO(work_a)->icmp);
@@ -654,8 +655,8 @@ void test_an_icmpv6_echo_still_draws_the_error(void)
 void test_a_wrong_version_is_discarded(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(DOC_HOST_A, DOC_HOST_B, HOP_COMMON);
-    g_pkt[0] = (uint8_t)((g_pkt[0] & 0x0Fu) | 0x40u);
+    embed_word len = build_plain(DOC_HOST_A, DOC_HOST_B, HOP_COMMON);
+    g_pkt[0] = (embed_u8)((g_pkt[0] & 0x0Fu) | 0x40u);
     args_default(work_a, len);
     Ip6Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_FORWARD_IO(work_a)->status);
@@ -668,7 +669,7 @@ void test_a_wrong_version_is_discarded(void)
 void test_a_payload_length_past_the_span_is_discarded(void)
 {
     clear_ok(work_a);
-    (void)build6(DOC_HOST_A, DOC_HOST_B, HOP_COMMON, (uint8_t)IDEMIP_IP6_NH_TCP, 100u);
+    (void)build6(DOC_HOST_A, DOC_HOST_B, HOP_COMMON, (embed_u8)IDEMIP_IP6_NH_TCP, 100u);
     args_default(work_a, IDEMIP_IPV6_HDR_LEN + 8u);
     Ip6Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_FORWARD_R_HEADER, IDEMIP_IP6_FORWARD_IO(work_a)->reason);
@@ -678,7 +679,7 @@ void test_a_payload_length_past_the_span_is_discarded(void)
 void test_a_span_longer_than_the_payload_length_is_forwarded(void)
 {
     clear_ok(work_a);
-    (void)build6(DOC_HOST_A, DOC_HOST_B, HOP_COMMON, (uint8_t)IDEMIP_IP6_NH_TCP, 8u);
+    (void)build6(DOC_HOST_A, DOC_HOST_B, HOP_COMMON, (embed_u8)IDEMIP_IP6_NH_TCP, 8u);
     args_default(work_a, IDEMIP_IPV6_HDR_LEN + 64u);
     Ip6Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_FORWARD_SEND, IDEMIP_IP6_FORWARD_IO(work_a)->action);
@@ -692,7 +693,7 @@ void test_a_span_longer_than_the_payload_length_is_forwarded(void)
 void test_a_redirect_is_owed_when_the_source_is_a_neighbor_on_the_same_link(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(DOC_HOST_A, DOC_HOST_B, HOP_COMMON);
+    embed_word len = build_plain(DOC_HOST_A, DOC_HOST_B, HOP_COMMON);
     args_default(work_a, len);
     Ip6ForwardArgs *a = &IDEMIP_IP6_FORWARD_IO(work_a)->fwd_args;
     a->out_netif = 0u;
@@ -714,7 +715,7 @@ void test_a_redirect_is_owed_when_the_source_is_a_neighbor_on_the_same_link(void
 void test_no_redirect_to_a_next_hop_that_is_not_link_local(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(DOC_HOST_A, DOC_HOST_B, HOP_COMMON);
+    embed_word len = build_plain(DOC_HOST_A, DOC_HOST_B, HOP_COMMON);
     args_default(work_a, len);
     Ip6ForwardArgs *a = &IDEMIP_IP6_FORWARD_IO(work_a)->fwd_args;
     a->out_netif = 0u;
@@ -736,7 +737,7 @@ void test_no_redirect_to_a_next_hop_that_is_not_link_local(void)
 void test_a_redirect_to_the_destination_itself_is_owed(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(DOC_HOST_A, DOC_HOST_B, HOP_COMMON);
+    embed_word len = build_plain(DOC_HOST_A, DOC_HOST_B, HOP_COMMON);
     args_default(work_a, len);
     Ip6ForwardArgs *a = &IDEMIP_IP6_FORWARD_IO(work_a)->fwd_args;
     a->out_netif = 0u;
@@ -753,7 +754,7 @@ void test_a_redirect_to_the_destination_itself_is_owed(void)
 void test_no_redirect_across_interfaces(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(DOC_HOST_A, DOC_HOST_B, HOP_COMMON);
+    embed_word len = build_plain(DOC_HOST_A, DOC_HOST_B, HOP_COMMON);
     args_default(work_a, len);
     IDEMIP_IP6_FORWARD_IO(work_a)->fwd_args.src_neighbor = EMBED_TRUE;
     Ip6Forward.decide(work_a);
@@ -764,7 +765,7 @@ void test_no_redirect_across_interfaces(void)
 void test_no_redirect_to_a_multicast_destination(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(DOC_HOST_A, MCAST_SITE, HOP_COMMON);
+    embed_word len = build_plain(DOC_HOST_A, MCAST_SITE, HOP_COMMON);
     args_default(work_a, len);
     Ip6ForwardArgs *a = &IDEMIP_IP6_FORWARD_IO(work_a)->fwd_args;
     a->out_netif = 0u;
@@ -777,7 +778,7 @@ void test_no_redirect_to_a_multicast_destination(void)
 void test_no_redirect_when_the_source_is_not_a_neighbor(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(DOC_HOST_A, DOC_HOST_B, HOP_COMMON);
+    embed_word len = build_plain(DOC_HOST_A, DOC_HOST_B, HOP_COMMON);
     args_default(work_a, len);
     IDEMIP_IP6_FORWARD_IO(work_a)->fwd_args.out_netif = 0u;
     Ip6Forward.decide(work_a);
@@ -791,13 +792,13 @@ void test_no_redirect_when_the_source_is_not_a_neighbor(void)
 void test_an_mtu_below_the_ipv6_minimum_is_refused(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(DOC_HOST_A, DOC_HOST_B, HOP_COMMON);
+    embed_word len = build_plain(DOC_HOST_A, DOC_HOST_B, HOP_COMMON);
     args_default(work_a, len);
-    IDEMIP_IP6_FORWARD_IO(work_a)->fwd_args.out_mtu = (uint16_t)(IDEMIP_IPV6_MIN_MTU - 1u);
+    IDEMIP_IP6_FORWARD_IO(work_a)->fwd_args.out_mtu = (embed_u16)(IDEMIP_IPV6_MIN_MTU - 1u);
     Ip6Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IP6_FORWARD_IO(work_a)->status);
 
-    IDEMIP_IP6_FORWARD_IO(work_a)->fwd_args.out_mtu = (uint16_t)IDEMIP_IPV6_MIN_MTU;
+    IDEMIP_IP6_FORWARD_IO(work_a)->fwd_args.out_mtu = (embed_u16)IDEMIP_IPV6_MIN_MTU;
     Ip6Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_FORWARD_IO(work_a)->status);
 }
@@ -806,7 +807,7 @@ void test_a_null_packet_is_refused(void)
 {
     clear_ok(work_a);
     args_default(work_a, IDEMIP_IPV6_HDR_LEN);
-    IDEMIP_IP6_FORWARD_IO(work_a)->fwd_args.hdr = NULL;
+    IDEMIP_IP6_FORWARD_IO(work_a)->fwd_args.hdr = EMBED_NULL;
     Ip6Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IP6_FORWARD_IO(work_a)->status);
 }
@@ -816,9 +817,9 @@ void test_a_null_packet_is_refused(void)
 void test_a_routed_call_with_no_next_hop_is_refused(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(DOC_HOST_A, DOC_HOST_B, HOP_COMMON);
+    embed_word len = build_plain(DOC_HOST_A, DOC_HOST_B, HOP_COMMON);
     args_default(work_a, len);
-    IDEMIP_IP6_FORWARD_IO(work_a)->fwd_args.next_hop = NULL;
+    IDEMIP_IP6_FORWARD_IO(work_a)->fwd_args.next_hop = EMBED_NULL;
     Ip6Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IP6_FORWARD_IO(work_a)->status);
 }
@@ -826,14 +827,14 @@ void test_a_routed_call_with_no_next_hop_is_refused(void)
 void test_an_interface_index_past_the_count_is_refused(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(DOC_HOST_A, DOC_HOST_B, HOP_COMMON);
+    embed_word len = build_plain(DOC_HOST_A, DOC_HOST_B, HOP_COMMON);
     args_default(work_a, len);
-    IDEMIP_IP6_FORWARD_IO(work_a)->fwd_args.in_netif = (uint8_t)IDEMIP_NETIF_COUNT;
+    IDEMIP_IP6_FORWARD_IO(work_a)->fwd_args.in_netif = (embed_u8)IDEMIP_NETIF_COUNT;
     Ip6Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IP6_FORWARD_IO(work_a)->status);
 
     args_default(work_a, len);
-    IDEMIP_IP6_FORWARD_IO(work_a)->fwd_args.out_netif = (uint8_t)IDEMIP_NETIF_COUNT;
+    IDEMIP_IP6_FORWARD_IO(work_a)->fwd_args.out_netif = (embed_u8)IDEMIP_NETIF_COUNT;
     Ip6Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IP6_FORWARD_IO(work_a)->status);
 }
@@ -843,7 +844,7 @@ void test_an_interface_index_past_the_count_is_refused(void)
 void test_nothing_is_ever_busy(void)
 {
     clear_ok(work_a);
-    size_t len = build_plain(DOC_HOST_A, DOC_HOST_B, 1u);
+    embed_word len = build_plain(DOC_HOST_A, DOC_HOST_B, 1u);
     args_default(work_a, len);
     Ip6Forward.decide(work_a);
     TEST_ASSERT_NOT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_IP6_FORWARD_IO(work_a)->status);
@@ -865,12 +866,12 @@ void test_nothing_is_ever_busy(void)
 // neither the loopback nor the unspecified address. Each of the three is read to its whole width.
 void test_the_prefixes_are_read_to_their_whole_width(void)
 {
-    static const uint8_t site_local[16] = {0xfe, 0xc0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
-    static const uint8_t low_two[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02};
+    static const embed_u8 site_local[16] = {0xfe, 0xc0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
+    static const embed_u8 low_two[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02};
 
     // FEC0::/10 as a destination: not link-local, so it is forwarded like any other address.
     clear_ok(work_a);
-    size_t len = build_plain(DOC_HOST_A, site_local, HOP_COMMON);
+    embed_word len = build_plain(DOC_HOST_A, site_local, HOP_COMMON);
     args_default(work_a, len);
     Ip6Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_IP6_FORWARD_SEND, IDEMIP_IP6_FORWARD_IO(work_a)->action,
@@ -892,7 +893,7 @@ void test_the_error_rules_read_the_source_and_the_chain(void)
 {
     // A multicast source, with a hop limit that would otherwise be answered with Time Exceeded.
     clear_ok(work_a);
-    size_t len = build_plain(MCAST_LINK, DOC_HOST_B, 1u);
+    embed_word len = build_plain(MCAST_LINK, DOC_HOST_B, 1u);
     args_default(work_a, len);
     Ip6Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_FORWARD_DISCARD, IDEMIP_IP6_FORWARD_IO(work_a)->action);
@@ -901,7 +902,7 @@ void test_the_error_rules_read_the_source_and_the_chain(void)
 
     // An ICMPv6 packet with no room for the octet its Type stands in.
     clear_ok(work_a);
-    len = build6(DOC_HOST_A, DOC_HOST_B, 1u, (uint8_t)IDEMIP_IP6_NH_ICMPV6, 0u);
+    len = build6(DOC_HOST_A, DOC_HOST_B, 1u, (embed_u8)IDEMIP_IP6_NH_ICMPV6, 0u);
     args_default(work_a, len);
     Ip6Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_FORWARD_DISCARD, IDEMIP_IP6_FORWARD_IO(work_a)->action);
@@ -911,9 +912,9 @@ void test_the_error_rules_read_the_source_and_the_chain(void)
     // A Hop-by-Hop header with fewer octets behind it than sec 4.3 gives one: the chain does not
     // close, so there is no ICMPv6 type to read and the packet is not carrying an error.
     clear_ok(work_a);
-    len = build6(DOC_HOST_A, DOC_HOST_B, 1u, (uint8_t)IDEMIP_IP6_NH_HOPOPT, 4u);
+    len = build6(DOC_HOST_A, DOC_HOST_B, 1u, (embed_u8)IDEMIP_IP6_NH_HOPOPT, 4u);
     mmgr_buf_zero(g_pkt + IDEMIP_IPV6_HDR_LEN, 4u);
-    g_pkt[IDEMIP_IPV6_HDR_LEN] = (uint8_t)IDEMIP_IP6_NH_ICMPV6;
+    g_pkt[IDEMIP_IPV6_HDR_LEN] = (embed_u8)IDEMIP_IP6_NH_ICMPV6;
     args_default(work_a, len);
     Ip6Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_FORWARD_DISCARD, IDEMIP_IP6_FORWARD_IO(work_a)->action);
@@ -927,7 +928,7 @@ void test_the_error_rules_read_the_source_and_the_chain(void)
 void test_a_link_scope_group_may_be_sent_back_out_the_interface_it_arrived_on(void)
 {
     clear_ok(work_a);
-    const size_t len = build_plain(DOC_HOST_A, MCAST_LINK, HOP_COMMON);
+    const embed_word len = build_plain(DOC_HOST_A, MCAST_LINK, HOP_COMMON);
     args_default(work_a, len);
     IDEMIP_IP6_FORWARD_IO(work_a)->fwd_args.out_netif = IDEMIP_IP6_FORWARD_IO(work_a)->fwd_args.in_netif;
     Ip6Forward.decide(work_a);

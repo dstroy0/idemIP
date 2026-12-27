@@ -23,8 +23,8 @@ void tearDown(void)
     // Nothing to release: this suite holds no allocation, only file-scope storage.
 }
 
-static uint64_t g_hash_words[(IDEMIP_SHA256_STREAM_BYTES + 7u) / 8u];
-#define HASH ((uint8_t *)(void *)g_hash_words)
+static embed_u64 g_hash_words[(IDEMIP_SHA256_STREAM_BYTES + 7u) / 8u];
+#define HASH ((embed_u8 *)(void *)g_hash_words)
 
 static const char *const POINT = "04b0a1f58fe3e991c56fb54053ded00cba1f1caef91b1009f2b37dcf58bca519359d240905a3e6eb0b75b"
                                  "b669c3a2238d24487258e4dca0196ca1917a60ab603fc";
@@ -48,7 +48,7 @@ static const char *const SCALARS[18] = {
     "d7a7836fcaf25f54c66f555c240a97759009eb69b50f9ca5376f3052c49915f5",
     "5e0466a76c3472ad2271615630ce9ba502f93eb042e9c091a7d0ba3f0605fca2",
 };
-static const uint8_t SWEEP[32] = {
+static const embed_u8 SWEEP[32] = {
     0xb9, 0xd3, 0x21, 0x1c, 0x9b, 0x44, 0x6c, 0x8d, 0x58, 0xcf, 0xd2, 0xf5, 0x87, 0x26, 0x98, 0x6f,
     0x14, 0x53, 0xb4, 0x65, 0x34, 0x0e, 0x83, 0xc9, 0xf9, 0x57, 0x75, 0x0e, 0xa4, 0xbe, 0x35, 0x3b,
 };
@@ -58,10 +58,10 @@ static P256Work g_set;
 // The octets of the point, or zeros for the identity.
 static void take(void)
 {
-    uint8_t out[IDEMIP_P256_PUBLIC_LEN] = {0u};
-    uint32_t x[IDEMIP_P256_WORDS];
-    uint32_t y[IDEMIP_P256_WORDS];
-    const uint32_t identity = idemip_modn_zero(g_set.point.z, IDEMIP_P256_WORDS);
+    embed_u8 out[IDEMIP_P256_PUBLIC_LEN] = {0u};
+    embed_u32 x[IDEMIP_P256_WORDS];
+    embed_u32 y[IDEMIP_P256_WORDS];
+    const embed_u32 identity = idemip_modn_zero(g_set.point.z, IDEMIP_P256_WORDS);
     TEST_ASSERT_EQUAL_UINT32(identity ^ 1u, idemip_p256_affine(&g_set, x, y));
     if (identity == 0u)
     {
@@ -69,14 +69,14 @@ static void take(void)
         idemip_modn_write(out + 1, 32u, x);
         idemip_modn_write(out + 33, 32u, y);
     }
-    sha256.take(HASH, out, sizeof out);
+    sha256.take(HASH, out, EMBED_SIZEOF(out));
 }
 
-static void load(uint32_t *out, size_t row)
+static void load(embed_u32 *out, embed_word row)
 {
-    uint8_t in[32];
+    embed_u8 in[32];
     from_hex(in, SCALARS[row]);
-    idemip_modn_read(out, IDEMIP_P256_WORDS, in, sizeof in);
+    idemip_modn_read(out, IDEMIP_P256_WORDS, in, EMBED_SIZEOF(in));
 }
 
 // FIPS 186-5 sec 3.1: "the intended signatory shall first obtain appropriate domain parameters" and "shall obtain
@@ -100,18 +100,18 @@ static void load(uint32_t *out, size_t row)
 // RFC 5903 sec 3.1: "IKE and IKEv2 implementations SHOULD support an ECP group with the following characteristics."
 void test_the_multiplications_give_the_points_of_the_affine_formulas(void)
 {
-    uint8_t key[IDEMIP_P256_PUBLIC_LEN];
+    embed_u8 key[IDEMIP_P256_PUBLIC_LEN];
     from_hex(key, POINT);
     sha256.begin(HASH);
-    for (size_t row = 0u; row < sizeof SCALARS / sizeof SCALARS[0]; row++)
+    for (embed_word row = 0u; row < EMBED_SIZEOF(SCALARS) / EMBED_SIZEOF(SCALARS[0]); row++)
     {
-        uint32_t left[IDEMIP_P256_WORDS];
-        uint32_t right[IDEMIP_P256_WORDS];
+        embed_u32 left[IDEMIP_P256_WORDS];
+        embed_u32 right[IDEMIP_P256_WORDS];
         load(left, row);
         TEST_ASSERT_EQUAL_UINT32(1u, idemip_p256_read(&g_set, key));
         idemip_p256_mul(&g_set, left);
         take();
-        for (size_t other = 0u; other < sizeof SCALARS / sizeof SCALARS[0]; other++)
+        for (embed_word other = 0u; other < EMBED_SIZEOF(SCALARS) / EMBED_SIZEOF(SCALARS[0]); other++)
         {
             load(right, other);
             TEST_ASSERT_EQUAL_UINT32(1u, idemip_p256_read(&g_set, key));
@@ -122,16 +122,16 @@ void test_the_multiplications_give_the_points_of_the_affine_formulas(void)
             take();
         }
     }
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(SWEEP, sha256.finish(HASH), sizeof SWEEP);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(SWEEP, sha256.finish(HASH), EMBED_SIZEOF(SWEEP));
 }
 
 // FIPS 186-5 sec 6: "Care must be taken to protect implementations against attacks, such as side-channel attacks or
 // fault attacks". A point with another number is no point of the curve, and the return tells it.
 void test_a_point_with_a_fault_is_no_point_of_the_curve(void)
 {
-    uint8_t key[IDEMIP_P256_PUBLIC_LEN];
-    uint32_t x[IDEMIP_P256_WORDS];
-    uint32_t y[IDEMIP_P256_WORDS];
+    embed_u8 key[IDEMIP_P256_PUBLIC_LEN];
+    embed_u32 x[IDEMIP_P256_WORDS];
+    embed_u32 y[IDEMIP_P256_WORDS];
     from_hex(key, POINT);
     TEST_ASSERT_EQUAL_UINT32(1u, idemip_p256_read(&g_set, key));
     TEST_ASSERT_EQUAL_UINT32(1u, idemip_p256_affine(&g_set, x, y));

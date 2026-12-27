@@ -41,25 +41,25 @@ EMBED_BEGIN_DECLS
 // over an address another host answered for.
 typedef struct
 {
-    uint32_t ready;
-    uint32_t ipaddr;
-    uint32_t deadline_ms;
-    uint32_t seed;
+    embed_u32 ready;
+    embed_u32 ipaddr;
+    embed_u32 deadline_ms;
+    embed_u32 seed;
     IdemIpAutoIpState state;
-    uint8_t tried;
-    uint8_t conflicts;
+    embed_u8 tried;
+    embed_u8 conflicts;
     embed_bool held;
 } AutoIpCtx;
 
 // Where this unit's context sits, as a compile-time fact: on the alignment, and inside what
 // holds it. common.h's IDEMIP_ASSERT_REGION states both.
-IDEMIP_ASSERT_REGION(IDEMIP_AUTOIP_OFF_CTX, sizeof(AutoIpCtx), IDEMIP_AUTOIP_OFF_END, "autoip's context");
+IDEMIP_ASSERT_REGION(IDEMIP_AUTOIP_OFF_CTX, EMBED_SIZEOF(AutoIpCtx), IDEMIP_AUTOIP_OFF_END, "autoip's context");
 
 // The caller's borrow, split: the operand block, then the context. autoip.h publishes the offsets;
 // these two asserts prove the span covers them before anything runs. The first keeps the context
 // inside the region IDEMIP_AUTOIP_CTX_BYTES names, the second the whole map inside the borrow.
 EMBED_STATIC_ASSERT(
-    IDEMIP_AUTOIP_OFF_CTX + sizeof(AutoIpCtx) <= IDEMIP_AUTOIP_OFF_END,
+    IDEMIP_AUTOIP_OFF_CTX + EMBED_SIZEOF(AutoIpCtx) <= IDEMIP_AUTOIP_OFF_END,
     "IDEMIP_AUTOIP_CTX_BYTES is short of the operand block and the context - raise it in idemip_config.h");
 EMBED_STATIC_ASSERT(IDEMIP_AUTOIP_OFF_END <= IDEMIP_AUTOIP_BORROW,
                     "IDEMIP_AUTOIP_BORROW is short of the map - raise IDEMIP_AUTOIP_CTX_BYTES in idemip_config.h");
@@ -83,10 +83,10 @@ EMBED_STATIC_ASSERT((IDEMIP_AUTOIP_PREFIX | ~IDEMIP_AUTOIP_NETMASK) - AUTOIP_SPA
 #define AUTOIP_CTX(w) ((AutoIpCtx *)(void *)((w) + IDEMIP_AUTOIP_OFF_CTX))
 
 // Octets the context spans, which is what clear zeroes.
-#define AUTOIP_STATE_BYTES ((size_t)IDEMIP_AUTOIP_OFF_END - (size_t)IDEMIP_AUTOIP_OFF_CTX)
+#define AUTOIP_STATE_BYTES ((embed_word)IDEMIP_AUTOIP_OFF_END - (embed_word)IDEMIP_AUTOIP_OFF_CTX)
 
 // A borrow clear has not run on holds no mark, so every entry but clear refuses it.
-static embed_bool autoip_ready(uint8_t *work)
+static embed_bool autoip_ready(embed_u8 *work)
 {
     return (embed_bool)(AUTOIP_CTX(work)->ready == AUTOIP_READY);
 }
@@ -95,9 +95,9 @@ static embed_bool autoip_ready(uint8_t *work)
 
 // One step of the generator: three shifts and three xors over the state. A zero state reads as
 // AUTOIP_MIX, the sequence having no way out of zero.
-static uint32_t autoip_next(uint32_t seed)
+static embed_u32 autoip_next(embed_u32 seed)
 {
-    uint32_t s = (seed != 0u) ? seed : AUTOIP_MIX;
+    embed_u32 s = (seed != 0u) ? seed : AUTOIP_MIX;
     s ^= s << 13;
     s ^= s >> 17;
     s ^= s << 5;
@@ -111,12 +111,12 @@ static uint32_t autoip_next(uint32_t seed)
 //
 // RFC 3927 sec 2.1: "The pseudo-random number generation algorithm MUST be chosen so that different hosts do not
 // generate the same sequence of numbers."
-static uint32_t autoip_seed(const uint8_t *mac, uint32_t rand)
+static embed_u32 autoip_seed(const embed_u8 *mac, embed_u32 rand)
 {
-    uint32_t s = rand;
-    for (uint32_t i = 0; i < IDEMIP_ARP_HLN_ETHERNET; i++)
+    embed_u32 s = rand;
+    for (embed_u32 i = 0; i < IDEMIP_ARP_HLN_ETHERNET; i++)
     {
-        s = autoip_next(s ^ (uint32_t)mac[i] ^ AUTOIP_MIX);
+        s = autoip_next(s ^ (embed_u32)mac[i] ^ AUTOIP_MIX);
     }
     return s;
 }
@@ -126,10 +126,10 @@ static uint32_t autoip_seed(const uint8_t *mac, uint32_t rand)
 // addresses in the 169.254/16 prefix", which the section reserves, or on the address taken. After
 // AUTOIP_DRAW_TRIES draws the last value is folded by the span into the range and stepped one past a
 // taken address, so the walk is bounded and lands in the range either way.
-static uint32_t autoip_draw(AutoIpCtx *ctx, uint32_t taken)
+static embed_u32 autoip_draw(AutoIpCtx *ctx, embed_u32 taken)
 {
-    uint32_t addr = 0;
-    for (uint32_t i = 0; i < AUTOIP_DRAW_TRIES; i++)
+    embed_u32 addr = 0;
+    for (embed_u32 i = 0; i < AUTOIP_DRAW_TRIES; i++)
     {
         ctx->seed = autoip_next(ctx->seed);
         addr = IDEMIP_AUTOIP_PREFIX | (ctx->seed & 0xFFFFu);
@@ -165,14 +165,14 @@ static uint32_t autoip_draw(AutoIpCtx *ctx, uint32_t taken)
 // The next candidate and the count of addresses drawn on this interface. The word the caller carried
 // is folded into the generator first, and the address just answered for is what the draw steps off,
 // sec 2.2.1 requiring "a new pseudo-random address".
-static void autoip_select(uint8_t *work, uint32_t rand)
+static void autoip_select(embed_u8 *work, embed_u32 rand)
 {
     AutoIpCtx *ctx = AUTOIP_CTX(work);
     ctx->seed = autoip_next(ctx->seed ^ rand);
     ctx->ipaddr = autoip_draw(ctx, ctx->ipaddr);
     if (ctx->tried < AUTOIP_COUNT_MAX)
     {
-        ctx->tried = (uint8_t)(ctx->tried + 1u);
+        ctx->tried = (embed_u8)(ctx->tried + 1u);
     }
     ctx->held = EMBED_FALSE;
     ctx->deadline_ms = 0;
@@ -182,7 +182,7 @@ static void autoip_select(uint8_t *work, uint32_t rand)
 // at which it probes for new addresses to no more than one new address per RATE_LIMIT_INTERVAL". Over
 // that count the draw is stamped RATE_LIMIT_INTERVAL out and the tick releases it; at or under it the
 // draw happens now. Reports whether a candidate is ready to hand to acd.
-static embed_bool autoip_advance(uint8_t *work, uint32_t rand, uint32_t now_ms)
+static embed_bool autoip_advance(embed_u8 *work, embed_u32 rand, embed_u32 now_ms)
 {
     AutoIpCtx *ctx = AUTOIP_CTX(work);
     if (ctx->conflicts > IDEMIP_ACD_MAX_CONFLICTS)
@@ -197,16 +197,16 @@ static embed_bool autoip_advance(uint8_t *work, uint32_t rand, uint32_t now_ms)
 
 // The difference of two millisecond clocks read as signed, so a clock past its rollover still orders
 // against a deadline stamped before it.
-static embed_bool autoip_due(uint32_t now_ms, uint32_t deadline_ms)
+static embed_bool autoip_due(embed_u32 now_ms, embed_u32 deadline_ms)
 {
-    return (embed_bool)((int32_t)(now_ms - deadline_ms) >= 0);
+    return (embed_bool)((embed_i32)(now_ms - deadline_ms) >= 0);
 }
 
 // What the context reports out: the address the interface holds, the mask sec 2.8 fixes at the prefix
 // length once it is bound, the state, the count of addresses drawn, and the deadline a held draw waits
 // on. An interface with nothing selected, and one whose candidate is the address another host answered
 // for, both report no address.
-static void autoip_report(uint8_t *work)
+static void autoip_report(embed_u8 *work)
 {
     AutoIpIo *io = AUTOIP_IO(work);
     const AutoIpCtx *ctx = AUTOIP_CTX(work);
@@ -221,7 +221,7 @@ static void autoip_report(uint8_t *work)
 
 // The context, zeroed, then the mark. A zeroed context is IDEMIP_AUTOIP_STATE_OFF with no address
 // selected. The operand block is the caller's and is left as it stands.
-void idemip_autoip_clear(uint8_t *work)
+void idemip_autoip_clear(embed_u8 *work)
 {
     if (!work)
     {
@@ -241,7 +241,7 @@ void idemip_autoip_clear(uint8_t *work)
 // claim: OK when it is claiming or bound, BUSY while its draw waits out sec 2.2.1's rate limit, since
 // the same call on a later tick makes progress. A refused call reports the status and clears the
 // claim, leaving the state the other members mirror as it stands.
-void idemip_autoip_start(uint8_t *work)
+void idemip_autoip_start(embed_u8 *work)
 {
     if (!work)
     {
@@ -250,7 +250,7 @@ void idemip_autoip_start(uint8_t *work)
     AutoIpIo *io = AUTOIP_IO(work);
     io->status = IDEMIP_ERR;
     io->claim = EMBED_FALSE;
-    if (!autoip_ready(work) || io->start_args.mac == NULL)
+    if (!autoip_ready(work) || io->start_args.mac == EMBED_NULL)
     {
         return;
     }
@@ -286,7 +286,7 @@ void idemip_autoip_start(uint8_t *work)
 // An interface with no address out reports ERR: nothing was handed to acd for another host to answer
 // for, and calling again cannot change that. A conflict inside sec 2.2.1's rate limit reports BUSY,
 // the draw being due on a later tick.
-void idemip_autoip_conflict(uint8_t *work)
+void idemip_autoip_conflict(embed_u8 *work)
 {
     if (!work)
     {
@@ -306,7 +306,7 @@ void idemip_autoip_conflict(uint8_t *work)
     }
     if (ctx->conflicts < AUTOIP_COUNT_MAX)
     {
-        ctx->conflicts = (uint8_t)(ctx->conflicts + 1u);
+        ctx->conflicts = (embed_u8)(ctx->conflicts + 1u);
     }
     ctx->state = IDEMIP_AUTOIP_STATE_CHECKING;
     embed_bool ready = autoip_advance(work, io->conflict_args.rand, io->conflict_args.now_ms);
@@ -321,7 +321,7 @@ void idemip_autoip_conflict(uint8_t *work)
 // starts over.
 //
 // An interface with no address out reports ERR: there is nothing acd could have announced.
-void idemip_autoip_bound(uint8_t *work)
+void idemip_autoip_bound(embed_u8 *work)
 {
     if (!work)
     {
@@ -351,7 +351,7 @@ void idemip_autoip_bound(uint8_t *work)
 // The candidate, the count of addresses drawn and any rate limit stay in the context, sec 2.1 using
 // "a previously recorded address" as "their first candidate when probing" and sec 2.2.1's limit
 // counting new addresses rather than starts.
-void idemip_autoip_stop(uint8_t *work)
+void idemip_autoip_stop(embed_u8 *work)
 {
     if (!work)
     {
@@ -373,7 +373,7 @@ void idemip_autoip_stop(uint8_t *work)
 // the address another host answered for is taken and handed to acd. A sweep with no draw held ran and
 // found nothing due, which is OK; a sweep inside the interval reports BUSY, the draw being due later.
 // An interface stopped while a draw was held stays stopped: only start puts an address back on it.
-void idemip_autoip_tick(uint8_t *work)
+void idemip_autoip_tick(embed_u8 *work)
 {
     if (!work)
     {

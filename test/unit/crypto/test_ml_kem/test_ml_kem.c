@@ -17,29 +17,29 @@
 #define CIPHER_LEN IDEMIP_ML_KEM_CIPHER_LEN
 
 // The working sets, on eight octets so their words are aligned.
-static uint64_t g_words[(IDEMIP_ML_KEM_WORK_BYTES + 7u) / 8u];
-#define WORK ((uint8_t *)(void *)g_words)
-static uint64_t g_hash_words[(IDEMIP_SHA256_STREAM_BYTES + 7u) / 8u];
-#define HASH ((uint8_t *)(void *)g_hash_words)
+static embed_u64 g_words[(IDEMIP_ML_KEM_WORK_BYTES + 7u) / 8u];
+#define WORK ((embed_u8 *)(void *)g_words)
+static embed_u64 g_hash_words[(IDEMIP_SHA256_STREAM_BYTES + 7u) / 8u];
+#define HASH ((embed_u8 *)(void *)g_hash_words)
 
-static uint8_t g_key[KEY_LEN];
-static uint8_t g_secret[SECRET_LEN];
-static uint8_t g_cipher[CIPHER_LEN];
-static uint8_t g_shared[2][IDEMIP_ML_KEM_SHARED_LEN];
+static embed_u8 g_key[KEY_LEN];
+static embed_u8 g_secret[SECRET_LEN];
+static embed_u8 g_cipher[CIPHER_LEN];
+static embed_u8 g_shared[2][IDEMIP_ML_KEM_SHARED_LEN];
 
 // The source of random octets. It gives the seeds of a vector where there are some, and a pattern where there are none.
 static const char *g_seeds[2];
-static uint32_t g_draws;
-static uint32_t g_last; // the draw that has no octets
+static embed_u32 g_draws;
+static embed_u32 g_last; // the draw that has no octets
 
-static embed_bool draw(uint8_t *out, size_t len)
+static embed_bool draw(embed_u8 *out, embed_word len)
 {
     TEST_ASSERT_EQUAL(32u, len);
-    for (size_t at = 0u; at < len; at++)
+    for (embed_word at = 0u; at < len; at++)
     {
-        out[at] = (uint8_t)((at * 5u) + (g_draws * 31u) + ((at * g_draws) >> 3));
+        out[at] = (embed_u8)((at * 5u) + (g_draws * 31u) + ((at * g_draws) >> 3));
     }
-    if (g_seeds[0] != NULL)
+    if (g_seeds[0] != EMBED_NULL)
     {
         from_hex(out, g_seeds[g_draws]);
     }
@@ -49,7 +49,7 @@ static embed_bool draw(uint8_t *out, size_t len)
 
 void setUp(void)
 {
-    g_seeds[0] = NULL;
+    g_seeds[0] = EMBED_NULL;
     g_draws = 0u;
     g_last = 0u;
 }
@@ -165,17 +165,17 @@ static const char *const DECAP_CIPHER =
     "83ff3c1d19761b7421685f1f6c9c93eb35900e54f10744d90f4d444e06c45e2a9faef1a96f0b752d4df1df86a9503d8d99cd"
     "f8a62622184a919e19df8230e7017d5f411a89da304b67e63cc3e3d901f998f563ca9bd4c9be";
 static const char *const DECAP_SHARED = "34cfae7f2ca3b0b9c3e06afeed554c053f6e51d875d3bd3ff0eda2086ee79f3a";
-static const uint8_t SWEEP[32] = {0x29, 0xed, 0x97, 0x3a, 0x72, 0x75, 0xc1, 0x34, 0xc8, 0x74, 0x73,
-                                  0x82, 0x08, 0x35, 0xc5, 0xa0, 0xea, 0x99, 0xe8, 0x51, 0xa2, 0x9f,
-                                  0xe8, 0xb8, 0xd0, 0xc0, 0x59, 0xdb, 0xa6, 0xcc, 0x9e, 0x51};
+static const embed_u8 SWEEP[32] = {0x29, 0xed, 0x97, 0x3a, 0x72, 0x75, 0xc1, 0x34, 0xc8, 0x74, 0x73,
+                                   0x82, 0x08, 0x35, 0xc5, 0xa0, 0xea, 0x99, 0xe8, 0x51, 0xa2, 0x9f,
+                                   0xe8, 0xb8, 0xd0, 0xc0, 0x59, 0xdb, 0xa6, 0xcc, 0x9e, 0x51};
 
-static void same_hash(const char *want_hex, const uint8_t *octets, size_t len)
+static void same_hash(const char *want_hex, const embed_u8 *octets, embed_word len)
 {
-    uint8_t want[32];
+    embed_u8 want[32];
     from_hex(want, want_hex);
     sha256.begin(HASH);
     sha256.take(HASH, octets, len);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(want, sha256.finish(HASH), sizeof want);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(want, sha256.finish(HASH), EMBED_SIZEOF(want));
 }
 
 // FIPS 203 sec 7.1 Algorithm 19 steps 1 to 7. FIPS 203 sec 6.1 Algorithm 16 steps 1 to 4. FIPS 203 sec 5.1 Algorithm 13
@@ -212,25 +212,25 @@ static void same_hash(const char *want_hex, const uint8_t *octets, size_t len)
 // FIPS 203 sec 4.3.1 Algorithm 11 steps 1 to 4. FIPS 203 sec 4.3.1 Algorithm 12 steps 1 to 3.
 void test_the_vectors_of_nist(void)
 {
-    uint8_t want[IDEMIP_ML_KEM_SHARED_LEN];
+    embed_u8 want[IDEMIP_ML_KEM_SHARED_LEN];
     g_seeds[0] = KEYGEN_D;
     g_seeds[1] = KEYGEN_Z;
     TEST_ASSERT_TRUE(ml_kem.generate(WORK, draw, g_key, g_secret));
-    same_hash(KEYGEN_KEY, g_key, sizeof g_key);
-    same_hash(KEYGEN_SECRET, g_secret, sizeof g_secret);
+    same_hash(KEYGEN_KEY, g_key, EMBED_SIZEOF(g_key));
+    same_hash(KEYGEN_SECRET, g_secret, EMBED_SIZEOF(g_secret));
     g_seeds[0] = ENCAP_SEED;
     g_draws = 0u;
     from_hex(g_key, ENCAP_KEY);
     TEST_ASSERT_TRUE(ml_kem.encaps(WORK, draw, g_key, KEY_LEN, g_cipher, g_shared[0]));
-    same_hash(ENCAP_CIPHER, g_cipher, sizeof g_cipher);
+    same_hash(ENCAP_CIPHER, g_cipher, EMBED_SIZEOF(g_cipher));
     from_hex(want, ENCAP_SHARED);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(want, g_shared[0], sizeof want);
-    const size_t half = from_hex(g_secret, DECAP_SECRET_FIRST);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(want, g_shared[0], EMBED_SIZEOF(want));
+    const embed_word half = from_hex(g_secret, DECAP_SECRET_FIRST);
     from_hex(g_secret + half, DECAP_SECRET_LAST);
     from_hex(g_cipher, DECAP_CIPHER);
     TEST_ASSERT_TRUE(ml_kem.decaps(WORK, g_secret, SECRET_LEN, g_cipher, CIPHER_LEN, g_shared[0]));
     from_hex(want, DECAP_SHARED);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(want, g_shared[0], sizeof want);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(want, g_shared[0], EMBED_SIZEOF(want));
 }
 
 // The last value of a row is the secret of a ciphertext with one wrong bit.
@@ -253,39 +253,39 @@ void test_the_vectors_of_nist(void)
 // FIPS 203 sec 4.1: "it shall be instantiated as PRFη (s,b) ∶= SHAKE256(s‖b,8⋅64⋅η)".
 void test_the_values_of_kyber_py(void)
 {
-    static uint64_t running[(IDEMIP_SHA256_STREAM_BYTES + 7u) / 8u];
-    uint8_t *const all = (uint8_t *)(void *)running;
+    static embed_u64 running[(IDEMIP_SHA256_STREAM_BYTES + 7u) / 8u];
+    embed_u8 *const all = (embed_u8 *)(void *)running;
     sha256.begin(all);
-    for (uint32_t row = 0u; row < 24u; row++)
+    for (embed_u32 row = 0u; row < 24u; row++)
     {
         TEST_ASSERT_TRUE(ml_kem.generate(WORK, draw, g_key, g_secret));
         TEST_ASSERT_TRUE(ml_kem.encaps(WORK, draw, g_key, KEY_LEN, g_cipher, g_shared[0]));
-        sha256.take(all, g_key, sizeof g_key);
-        sha256.take(all, g_secret, sizeof g_secret);
-        sha256.take(all, g_cipher, sizeof g_cipher);
-        sha256.take(all, g_shared[0], sizeof g_shared[0]);
+        sha256.take(all, g_key, EMBED_SIZEOF(g_key));
+        sha256.take(all, g_secret, EMBED_SIZEOF(g_secret));
+        sha256.take(all, g_cipher, EMBED_SIZEOF(g_cipher));
+        sha256.take(all, g_shared[0], EMBED_SIZEOF(g_shared[0]));
         TEST_ASSERT_TRUE(ml_kem.decaps(WORK, g_secret, SECRET_LEN, g_cipher, CIPHER_LEN, g_shared[1]));
-        TEST_ASSERT_EQUAL_HEX8_ARRAY(g_shared[0], g_shared[1], sizeof g_shared[0]);
-        sha256.take(all, g_shared[1], sizeof g_shared[1]);
-        g_cipher[(row * 47u) % CIPHER_LEN] ^= (uint8_t)(1u << (row % 8u));
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(g_shared[0], g_shared[1], EMBED_SIZEOF(g_shared[0]));
+        sha256.take(all, g_shared[1], EMBED_SIZEOF(g_shared[1]));
+        g_cipher[(row * 47u) % CIPHER_LEN] ^= (embed_u8)(1u << (row % 8u));
         TEST_ASSERT_TRUE(ml_kem.decaps(WORK, g_secret, SECRET_LEN, g_cipher, CIPHER_LEN, g_shared[1]));
-        sha256.take(all, g_shared[1], sizeof g_shared[1]);
+        sha256.take(all, g_shared[1], EMBED_SIZEOF(g_shared[1]));
     }
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(SWEEP, sha256.finish(all), sizeof SWEEP);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(SWEEP, sha256.finish(all), EMBED_SIZEOF(SWEEP));
 }
 
 // Put a number of 12 bits in the place of a coefficient of the key.
-static void coefficient(uint32_t at, uint32_t value)
+static void coefficient(embed_u32 at, embed_u32 value)
 {
-    uint8_t *const place = g_key + ((at / 2u) * 3u);
+    embed_u8 *const place = g_key + ((at / 2u) * 3u);
     if ((at % 2u) == 0u)
     {
-        place[0] = (uint8_t)value;
-        place[1] = (uint8_t)((place[1] & 0xF0u) | (value >> 8));
+        place[0] = (embed_u8)value;
+        place[1] = (embed_u8)((place[1] & 0xF0u) | (value >> 8));
         return;
     }
-    place[1] = (uint8_t)((place[1] & 0x0Fu) | ((value & 0x0Fu) << 4));
-    place[2] = (uint8_t)(value >> 4);
+    place[1] = (embed_u8)((place[1] & 0x0Fu) | ((value & 0x0Fu) << 4));
+    place[2] = (embed_u8)(value >> 4);
 }
 
 // FIPS 203 sec 7.2 steps 1 to 2.
@@ -304,7 +304,7 @@ void test_an_encapsulation_key_that_is_not_valid_is_refused(void)
     TEST_ASSERT_TRUE(ml_kem.generate(WORK, draw, g_key, g_secret));
     TEST_ASSERT_FALSE(ml_kem.encaps(WORK, draw, g_key, KEY_LEN - 1u, g_cipher, g_shared[0]));
     TEST_ASSERT_FALSE(ml_kem.encaps(WORK, draw, g_key, KEY_LEN + 1u, g_cipher, g_shared[0]));
-    for (uint32_t at = 0u; at < 768u; at += 59u)
+    for (embed_u32 at = 0u; at < 768u; at += 59u)
     {
         coefficient(at, 3329u);
         TEST_ASSERT_FALSE(ml_kem.encaps(WORK, draw, g_key, KEY_LEN, g_cipher, g_shared[0]));
@@ -327,20 +327,20 @@ void test_an_encapsulation_key_that_is_not_valid_is_refused(void)
 void test_a_decapsulation_key_or_a_ciphertext_that_is_not_valid_is_refused(void)
 {
     // An octet of the encapsulation key and one of its hash, each one in the decapsulation key.
-    static const size_t place[4] = {1152u, 2335u, 2336u, 2367u};
+    static const embed_word place[4] = {1152u, 2335u, 2336u, 2367u};
     TEST_ASSERT_TRUE(ml_kem.generate(WORK, draw, g_key, g_secret));
     TEST_ASSERT_TRUE(ml_kem.encaps(WORK, draw, g_key, KEY_LEN, g_cipher, g_shared[0]));
     TEST_ASSERT_FALSE(ml_kem.decaps(WORK, g_secret, SECRET_LEN, g_cipher, CIPHER_LEN - 1u, g_shared[1]));
     TEST_ASSERT_FALSE(ml_kem.decaps(WORK, g_secret, SECRET_LEN, g_cipher, CIPHER_LEN + 1u, g_shared[1]));
     TEST_ASSERT_FALSE(ml_kem.decaps(WORK, g_secret, SECRET_LEN - 1u, g_cipher, CIPHER_LEN, g_shared[1]));
-    for (size_t row = 0u; row < 4u; row++)
+    for (embed_word row = 0u; row < 4u; row++)
     {
         g_secret[place[row]] ^= 1u;
         TEST_ASSERT_FALSE(ml_kem.decaps(WORK, g_secret, SECRET_LEN, g_cipher, CIPHER_LEN, g_shared[1]));
         g_secret[place[row]] ^= 1u;
     }
     TEST_ASSERT_TRUE(ml_kem.decaps(WORK, g_secret, SECRET_LEN, g_cipher, CIPHER_LEN, g_shared[1]));
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_shared[0], g_shared[1], sizeof g_shared[0]);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_shared[0], g_shared[1], EMBED_SIZEOF(g_shared[0]));
 }
 
 // A wrong octet anywhere in the ciphertext gives another secret, and the return is the same.
@@ -350,15 +350,15 @@ void test_each_part_of_a_ciphertext_is_in_the_compare(void)
 {
     TEST_ASSERT_TRUE(ml_kem.generate(WORK, draw, g_key, g_secret));
     TEST_ASSERT_TRUE(ml_kem.encaps(WORK, draw, g_key, KEY_LEN, g_cipher, g_shared[0]));
-    for (size_t at = 0u; at < CIPHER_LEN; at += (at == CIPHER_LEN - 64u) ? 63u : 64u)
+    for (embed_word at = 0u; at < CIPHER_LEN; at = (embed_word)(at + ((at == CIPHER_LEN - 64u) ? 63u : 64u)))
     {
         g_cipher[at] ^= 0x80u;
         TEST_ASSERT_TRUE(ml_kem.decaps(WORK, g_secret, SECRET_LEN, g_cipher, CIPHER_LEN, g_shared[1]));
-        TEST_ASSERT_FALSE(span.eq(g_shared[0], g_shared[1], sizeof g_shared[0]));
+        TEST_ASSERT_FALSE(span.eq(g_shared[0], g_shared[1], EMBED_SIZEOF(g_shared[0])));
         g_cipher[at] ^= 0x80u;
     }
     TEST_ASSERT_TRUE(ml_kem.decaps(WORK, g_secret, SECRET_LEN, g_cipher, CIPHER_LEN, g_shared[1]));
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_shared[0], g_shared[1], sizeof g_shared[0]);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_shared[0], g_shared[1], EMBED_SIZEOF(g_shared[0]));
 }
 
 // FIPS 203 sec 7.1 Algorithm 19 steps 3 to 5. FIPS 203 sec 7.2 Algorithm 20 steps 2 to 4.
@@ -377,7 +377,7 @@ void test_each_part_of_a_ciphertext_is_in_the_compare(void)
 void test_a_source_with_no_octets_gives_no_key_and_no_secret(void)
 {
     TEST_ASSERT_TRUE(ml_kem.generate(WORK, draw, g_key, g_secret));
-    for (uint32_t last = 1u; last <= 2u; last++)
+    for (embed_u32 last = 1u; last <= 2u; last++)
     {
         g_draws = 0u;
         g_last = last;
@@ -394,8 +394,8 @@ void test_a_source_with_no_octets_gives_no_key_and_no_secret(void)
 // FIPS 203 sec 7.1 steps 2 to 4.
 void test_the_check_of_a_key_pair(void)
 {
-    static uint8_t room[IDEMIP_ML_KEM_CHECK_BYTES];
-    static uint8_t key[KEY_LEN];
+    static embed_u8 room[IDEMIP_ML_KEM_CHECK_BYTES];
+    static embed_u8 key[KEY_LEN];
     TEST_ASSERT_TRUE(ml_kem.generate(WORK, draw, key, g_secret));
     TEST_ASSERT_TRUE(ml_kem.generate(WORK, draw, g_key, g_secret));
     TEST_ASSERT_TRUE(ml_kem.check(WORK, draw, g_key, KEY_LEN, g_secret, SECRET_LEN, room));

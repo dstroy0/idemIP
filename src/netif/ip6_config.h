@@ -57,14 +57,14 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    uint8_t *ndp;
-    uint8_t *dhcp6;
+    embed_u8 *ndp;
+    embed_u8 *dhcp6;
     const IdemIpDhcp6Cfg *cfg;
 #if IDEMIP_RUNS_RESOLVER
-    uint8_t *resolver;
+    embed_u8 *resolver;
 #endif
 #if IDEMIP_RUNS_IP6_SUBNETS
-    uint8_t *subnets;
+    embed_u8 *subnets;
 #endif
     embed_bool always;
 } Ip6ConfigBindArgs;
@@ -82,19 +82,19 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *msg;
-    size_t len;
-    const uint8_t *src;
-    uint32_t now_ms;
-    uint32_t rand;
+    const embed_u8 *msg;
+    embed_word len;
+    const embed_u8 *src;
+    embed_u32 now_ms;
+    embed_u32 rand;
     embed_bool multicast;
 } Ip6ConfigDhcpArgs;
 
 /** @brief What a tick, a wait, a release and a request take. */
 typedef struct
 {
-    uint32_t now_ms; ///< the millisecond clock
-    uint32_t rand;   ///< a random word
+    embed_u32 now_ms; ///< the millisecond clock
+    embed_u32 rand;   ///< a random word
 } Ip6ConfigTickArgs;
 
 /**
@@ -111,10 +111,10 @@ typedef struct
     Ip6ConfigDhcpArgs dhcp_args;
     Ip6ConfigTickArgs tick_args;
 
-    uint32_t until_ms;
-    uint8_t conflict[IDEMIP_IP6_ADDR_LEN];
+    embed_u32 until_ms;
+    embed_u8 conflict[IDEMIP_IP6_ADDR_LEN];
     IdemIpStatus status;
-    uint8_t events;
+    embed_u8 events;
 } Ip6ConfigIo;
 
 // ---------------------------------------------------------------------------
@@ -122,7 +122,7 @@ typedef struct
 // ---------------------------------------------------------------------------
 
 #define IDEMIP_IP6_CONFIG_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_IP6_CONFIG_OFF_CTX IDEMIP_ROUND_UP(IDEMIP_IP6_CONFIG_OFF_IO + sizeof(Ip6ConfigIo), IDEMIP_ALIGN)
+#define IDEMIP_IP6_CONFIG_OFF_CTX IDEMIP_ROUND_UP(IDEMIP_IP6_CONFIG_OFF_IO + EMBED_SIZEOF(Ip6ConfigIo), IDEMIP_ALIGN)
 /** @brief The message that waits for room in the send path. */
 #define IDEMIP_IP6_CONFIG_OFF_MSG IDEMIP_IP6_CONFIG_CTX_BYTES
 #define IDEMIP_IP6_CONFIG_OFF_END (IDEMIP_IP6_CONFIG_OFF_MSG + IDEMIP_IP6_CONFIG_MSG_BYTES)
@@ -154,22 +154,22 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const bind)(uint8_t *work);
-    void (*const release)(uint8_t *work);
-    void (*const request)(uint8_t *work);
-    void (*const dhcp_in)(uint8_t *work);
-    void (*const tick)(uint8_t *work);
-    void (*const wait)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const bind)(embed_u8 *work);
+    void (*const release)(embed_u8 *work);
+    void (*const request)(embed_u8 *work);
+    void (*const dhcp_in)(embed_u8 *work);
+    void (*const tick)(embed_u8 *work);
+    void (*const wait)(embed_u8 *work);
 } Ip6ConfigNs;
 
-void idemip_ip6_config_clear(uint8_t *work);
-void idemip_ip6_config_bind(uint8_t *work);
-void idemip_ip6_config_release(uint8_t *work);
-void idemip_ip6_config_request(uint8_t *work);
-void idemip_ip6_config_dhcp_in(uint8_t *work);
-void idemip_ip6_config_tick(uint8_t *work);
-void idemip_ip6_config_wait(uint8_t *work);
+void idemip_ip6_config_clear(embed_u8 *work);
+void idemip_ip6_config_bind(embed_u8 *work);
+void idemip_ip6_config_release(embed_u8 *work);
+void idemip_ip6_config_request(embed_u8 *work);
+void idemip_ip6_config_dhcp_in(embed_u8 *work);
+void idemip_ip6_config_tick(embed_u8 *work);
+void idemip_ip6_config_wait(embed_u8 *work);
 
 /** @brief The one symbol this module exports. Immutable, so it costs no RAM. */
 EMBED_TABLE_STORAGE Ip6ConfigNs Ip6Config EMBED_UNUSED = {.clear = idemip_ip6_config_clear,

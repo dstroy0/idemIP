@@ -23,8 +23,8 @@ void tearDown(void)
 }
 
 // The working set, on eight octets so its words are aligned.
-static uint64_t g_words[(IDEMIP_AES_CTR_WORK_BYTES + 7u) / 8u];
-#define WORK ((uint8_t *)(void *)g_words)
+static embed_u64 g_words[(IDEMIP_AES_CTR_WORK_BYTES + 7u) / 8u];
+#define WORK ((embed_u8 *)(void *)g_words)
 
 static const char PLAIN[] = "6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e51"
                             "30c81c46a35ce411e5fbc1191a0a52eff69f2445df4f9b17ad2b417be66c3710";
@@ -32,34 +32,34 @@ static const char FIRST[] = "f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff";
 
 static void expect(const char *key_text, const char *cipher_text)
 {
-    uint8_t key[32];
-    uint8_t in[64];
-    uint8_t want[64];
-    uint8_t counter[16];
-    uint8_t after[16];
-    uint8_t out[65];
-    const size_t key_len = from_hex(key, key_text);
+    embed_u8 key[32];
+    embed_u8 in[64];
+    embed_u8 want[64];
+    embed_u8 counter[16];
+    embed_u8 after[16];
+    embed_u8 out[65];
+    const embed_word key_len = from_hex(key, key_text);
     from_hex(in, PLAIN);
     from_hex(want, cipher_text);
     from_hex(after, "f0f1f2f3f4f5f6f7f8f9fafbfcfdff03");
     TEST_ASSERT_TRUE(aes_ctr.key(WORK, key, key_len));
-    for (size_t len = 0u; len <= sizeof in; len++)
+    for (embed_word len = 0u; len <= EMBED_SIZEOF(in); len++)
     {
-        EMBED_CALL(memor.set, MemoriaCfg, .dst = out, .val = 0xEE, .bytes = sizeof out);
+        EMBED_CALL(memor.set, MemoriaCfg, .dst = out, .val = 0xEE, .bytes = EMBED_SIZEOF(out));
         from_hex(counter, FIRST);
         TEST_ASSERT_TRUE(aes_ctr.crypt(WORK, counter, 16u, in, out, len));
-        for (size_t at = 0u; at < len; at++)
+        for (embed_word at = 0u; at < len; at++)
         {
             TEST_ASSERT_EQUAL_HEX8(want[at], out[at]);
         }
         TEST_ASSERT_EQUAL_HEX8(0xEEu, out[len]);
     }
     // The counter is behind the last block, and the decryption is the same call.
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(after, counter, sizeof counter);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(after, counter, EMBED_SIZEOF(counter));
     from_hex(counter, FIRST);
     TEST_ASSERT_TRUE(aes_ctr.crypt(WORK, counter, 16u, out, out, 16u));
     TEST_ASSERT_TRUE(aes_ctr.crypt(WORK, counter, 16u, out + 16, out + 16, 48u));
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(in, out, sizeof in);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(in, out, EMBED_SIZEOF(in));
 }
 
 // SP 800-38A sec B.2: "Procedures should be established to ensure the maintenance of the state of the final counter
@@ -79,24 +79,25 @@ void test_the_vectors_of_sp_800_38a(void)
 // stay.
 void test_a_counter_turns_in_its_own_octets(void)
 {
-    static const uint32_t widths[4] = {2u, 4u, 8u, 16u};
+    static const embed_u32 widths[4] = {2u, 4u, 8u, 16u};
     static const char *const streams[4] = {"a05a54a0e5674b697c63af594c595852cbe674249c88485e64016b7f097107fc",
                                            "cc863b3f68a7b7516ab01f63586803805a2c94cd05826e9db16430495a9f5a27",
                                            "d804394c6e2ad3ebdaa799958c0b4846f02b0f19d530e5f7b992e6262487425b",
                                            "8af2860142f786f409307c1a3f7eaaac7df76b0c1ab899b33e42f047b91b546f"};
-    uint8_t key[16];
+    embed_u8 key[16];
     from_hex(key, "2b7e151628aed2a6abf7158809cf4f3c");
-    TEST_ASSERT_TRUE(aes_ctr.key(WORK, key, sizeof key));
-    for (size_t row = 0u; row < 4u; row++)
+    TEST_ASSERT_TRUE(aes_ctr.key(WORK, key, EMBED_SIZEOF(key)));
+    for (embed_word row = 0u; row < 4u; row++)
     {
-        uint8_t counter[16];
-        uint8_t want[32];
-        uint8_t out[32] = {0u};
-        EMBED_CALL(memor.set, MemoriaCfg, .dst = counter, .val = 0xAB, .bytes = sizeof counter);
-        EMBED_CALL(memor.set, MemoriaCfg, .dst = counter + 16u - widths[row], .val = 0xFF, .bytes = widths[row]);
+        embed_u8 counter[16];
+        embed_u8 want[32];
+        embed_u8 out[32] = {0u};
+        EMBED_CALL(memor.set, MemoriaCfg, .dst = counter, .val = 0xAB, .bytes = EMBED_SIZEOF(counter));
+        EMBED_CALL(memor.set, MemoriaCfg, .dst = counter + 16u - widths[row], .val = 0xFF,
+                   .bytes = (embed_word)widths[row]);
         from_hex(want, streams[row]);
-        TEST_ASSERT_TRUE(aes_ctr.crypt(WORK, counter, widths[row], out, out, sizeof out));
-        TEST_ASSERT_EQUAL_HEX8_ARRAY(want, out, sizeof out);
+        TEST_ASSERT_TRUE(aes_ctr.crypt(WORK, counter, widths[row], out, out, EMBED_SIZEOF(out)));
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(want, out, EMBED_SIZEOF(out));
         TEST_ASSERT_EQUAL_HEX8(1u, counter[15]);
         TEST_ASSERT_EACH_EQUAL_HEX8(0u, counter + 16u - widths[row], widths[row] - 1u);
         if (widths[row] < 16u)
@@ -111,13 +112,13 @@ void test_a_counter_turns_in_its_own_octets(void)
 // A counter of one octet has 255 blocks at most.
 void test_a_text_with_too_many_blocks_is_a_refusal(void)
 {
-    static uint8_t text[4096];
-    static const uint8_t key[16] = {0u};
-    uint8_t counter[16] = {0u};
-    TEST_ASSERT_TRUE(aes_ctr.key(WORK, key, sizeof key));
+    static embed_u8 text[4096];
+    static const embed_u8 key[16] = {0u};
+    embed_u8 counter[16] = {0u};
+    TEST_ASSERT_TRUE(aes_ctr.key(WORK, key, EMBED_SIZEOF(key)));
     TEST_ASSERT_FALSE(aes_ctr.crypt(WORK, counter, 1u, text, text, 4081u));
-    TEST_ASSERT_EACH_EQUAL_HEX8(0u, text, sizeof text);
-    TEST_ASSERT_EACH_EQUAL_HEX8(0u, counter, sizeof counter);
+    TEST_ASSERT_EACH_EQUAL_HEX8(0u, text, EMBED_SIZEOF(text));
+    TEST_ASSERT_EACH_EQUAL_HEX8(0u, counter, EMBED_SIZEOF(counter));
     TEST_ASSERT_TRUE(aes_ctr.crypt(WORK, counter, 1u, text, text, 4080u));
     TEST_ASSERT_EQUAL_HEX8(255u, counter[15]);
     TEST_ASSERT_FALSE(aes_ctr.crypt(WORK, counter, 0u, text, text, 1u));
@@ -127,14 +128,14 @@ void test_a_text_with_too_many_blocks_is_a_refusal(void)
 // The one block of the encrypt entry is the cipher (FIPS 197 appendix B). A key of another length is a refusal.
 void test_the_block_and_the_refusal(void)
 {
-    uint8_t key[17] = {0u};
-    uint8_t block[16];
-    uint8_t want[16];
+    embed_u8 key[17] = {0u};
+    embed_u8 block[16];
+    embed_u8 want[16];
     from_hex(key, "2b7e151628aed2a6abf7158809cf4f3c");
     from_hex(block, "3243f6a8885a308d313198a2e0370734");
     from_hex(want, "3925841d02dc09fbdc118597196a0b32");
     TEST_ASSERT_TRUE(aes_ctr.key(WORK, key, 16u));
     aes_ctr.encrypt(WORK, block, block);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(want, block, sizeof want);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(want, block, EMBED_SIZEOF(want));
     TEST_ASSERT_FALSE(aes_ctr.key(WORK, key, 17u));
 }

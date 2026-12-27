@@ -92,13 +92,13 @@ int main(void)
   run_test(test_the_attempts_end_with_no_signature, "test_the_attempts_end_with_no_signature", 311);
   run_test(test_the_random_octets, "test_the_random_octets", 354);
   run_test(test_a_message_representative, "test_a_message_representative", 376);
-  run_test(test_a_message_that_is_not_permitted, "test_a_message_that_is_not_permitted", 410);
-  run_test(test_a_weak_hash, "test_a_weak_hash", 430);
-  run_test(test_an_unknown_set_and_a_wrong_length, "test_an_unknown_set_and_a_wrong_length", 460);
-  run_test(test_a_changed_signature, "test_a_changed_signature", 493);
-  run_test(test_a_response_out_of_its_range, "test_a_response_out_of_its_range", 512);
-  run_test(test_a_list_of_hints_that_is_malformed, "test_a_list_of_hints_that_is_malformed", 524);
-  run_test(test_a_hint_on_a_low_part_of_zero, "test_a_hint_on_a_low_part_of_zero", 562);
+  run_test(test_a_message_that_is_not_permitted, "test_a_message_that_is_not_permitted", 413);
+  run_test(test_a_weak_hash, "test_a_weak_hash", 433);
+  run_test(test_an_unknown_set_and_a_wrong_length, "test_an_unknown_set_and_a_wrong_length", 463);
+  run_test(test_a_changed_signature, "test_a_changed_signature", 499);
+  run_test(test_a_response_out_of_its_range, "test_a_response_out_of_its_range", 518);
+  run_test(test_a_list_of_hints_that_is_malformed, "test_a_list_of_hints_that_is_malformed", 530);
+  run_test(test_a_hint_on_a_low_part_of_zero, "test_a_hint_on_a_low_part_of_zero", 568);
 
   return UNITY_END();
 }

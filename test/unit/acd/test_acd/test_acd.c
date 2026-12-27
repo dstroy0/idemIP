@@ -24,30 +24,31 @@
 // The borrow, the caller's. Two of them, because the borrow is the interface. A canary follows each so
 // a write past the map is visible.
 #define CANARY 0x5Au
-#define WORK_A_BYTES ((size_t)(IDEMIP_ACD_BORROW + 16))
-static uint8_t *work_a;
-#define WORK_B_BYTES ((size_t)(IDEMIP_ACD_BORROW + 16))
-static uint8_t *work_b;
+#define WORK_A_BYTES ((embed_word)(IDEMIP_ACD_BORROW + 16))
+static embed_u8 *work_a;
+#define WORK_B_BYTES ((embed_word)(IDEMIP_ACD_BORROW + 16))
+static embed_u8 *work_b;
 
 // The span clear owns: the context, behind the operand block.
-#define STATE_OFF ((size_t)IDEMIP_ACD_OFF_CTX)
-#define STATE_END ((size_t)IDEMIP_ACD_OFF_END)
+#define STATE_OFF ((embed_word)IDEMIP_ACD_OFF_CTX)
+#define STATE_END ((embed_word)IDEMIP_ACD_OFF_END)
 
 // Two addresses out of the RFC 3927 sec 2.1 link-local range, which is where RFC 5227's probing is
 // most used, and one 48-bit address for the 'sender hardware address' of a probe.
 #define ADDR_A 0xA9FE0102u
 #define ADDR_B 0xA9FE0203u
-static const uint8_t g_mac[IDEMIP_ARP_HLN_ETHERNET] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x01};
+static const embed_u8 g_mac[IDEMIP_ARP_HLN_ETHERNET] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x01};
 
-static void arm(uint8_t *w, size_t cap)
+static void arm(embed_u8 *w, embed_word cap)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w, .val = 0, .bytes = cap);
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = w + IDEMIP_ACD_BORROW, .val = CANARY, .bytes = cap - IDEMIP_ACD_BORROW);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = w + IDEMIP_ACD_BORROW, .val = CANARY,
+               .bytes = (embed_word)(cap - IDEMIP_ACD_BORROW));
 }
 
-static void check_canary(const uint8_t *w, size_t cap)
+static void check_canary(const embed_u8 *w, embed_word cap)
 {
-    for (size_t i = IDEMIP_ACD_BORROW; i < cap; i++)
+    for (embed_word i = IDEMIP_ACD_BORROW; i < cap; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, w[i], "a write landed past IDEMIP_ACD_BORROW");
     }
@@ -68,7 +69,7 @@ void tearDown(void)
 }
 
 // Every entry, in namespace order, so a new one added to AcdNs is added here too.
-static void call_every_entry(uint8_t *w)
+static void call_every_entry(embed_u8 *w)
 {
     Acd.clear(w);
     Acd.start(w);
@@ -78,7 +79,7 @@ static void call_every_entry(uint8_t *w)
 }
 
 // The operands a started machine needs, so a case exercises the path rather than the argument checks.
-static void arm_start(uint8_t *w, uint32_t addr)
+static void arm_start(embed_u8 *w, embed_u32 addr)
 {
     IDEMIP_ACD_IO(w)->start_args.mac = g_mac;
     IDEMIP_ACD_IO(w)->start_args.ipaddr = addr;
@@ -92,7 +93,7 @@ static void arm_start(uint8_t *w, uint32_t addr)
 // Nothing to report into, so nothing is written and nothing faults.
 void test_every_entry_survives_a_null_borrow(void)
 {
-    call_every_entry(NULL);
+    call_every_entry(EMBED_NULL);
     TEST_PASS();
 }
 
@@ -136,7 +137,7 @@ void test_clear_on_one_borrow_leaves_the_other_untouched(void)
 
     Acd.clear(work_a);
 
-    for (size_t i = STATE_OFF; i < STATE_END; i++)
+    for (embed_word i = STATE_OFF; i < STATE_END; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xC3u, work_b[i], "clear on one borrow wrote into another");
     }
@@ -168,26 +169,26 @@ void test_a_call_is_a_function_of_its_borrow_alone(void)
 // where the operand block ends, so nothing overlaps and nothing is unreachable.
 void test_the_published_offsets_are_ordered_and_do_not_overlap(void)
 {
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_ACD_OFF_IO);
-    TEST_ASSERT_TRUE_MESSAGE(STATE_OFF >= sizeof(AcdIo), "the context starts inside the operand block");
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_ACD_OFF_IO);
+    TEST_ASSERT_TRUE_MESSAGE(STATE_OFF >= EMBED_SIZEOF(AcdIo), "the context starts inside the operand block");
     TEST_ASSERT_TRUE_MESSAGE(STATE_END > STATE_OFF, "the context region has no room in it");
-    TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_ACD_CTX_BYTES, STATE_END);
-    TEST_ASSERT_TRUE_MESSAGE(STATE_END <= (size_t)IDEMIP_ACD_BORROW, "the map runs past IDEMIP_ACD_BORROW");
+    TEST_ASSERT_EQUAL_UINT((embed_word)IDEMIP_ACD_CTX_BYTES, STATE_END);
+    TEST_ASSERT_TRUE_MESSAGE(STATE_END <= (embed_word)IDEMIP_ACD_BORROW, "the map runs past IDEMIP_ACD_BORROW");
 }
 
 // The context is reached at a constant offset from the borrow the caller took at IDEMIP_ALIGN, so a
 // misaligned offset would misalign every word in it.
 void test_every_published_offset_is_aligned(void)
 {
-    TEST_ASSERT_EQUAL_size_t(0u, STATE_OFF & (IDEMIP_ALIGN - 1u));
-    TEST_ASSERT_EQUAL_size_t(0u, STATE_END & (IDEMIP_ALIGN - 1u));
+    TEST_ASSERT_EQUAL_UINT(0u, STATE_OFF & (IDEMIP_ALIGN - 1u));
+    TEST_ASSERT_EQUAL_UINT(0u, STATE_END & (IDEMIP_ALIGN - 1u));
 }
 
 // The operand block is reached at its published offset and nowhere else.
 void test_the_io_macro_reaches_the_operand_block(void)
 {
-    TEST_ASSERT_EQUAL_PTR(work_a + IDEMIP_ACD_OFF_IO, (uint8_t *)IDEMIP_ACD_IO(work_a));
-    TEST_ASSERT_EQUAL_PTR(work_b + IDEMIP_ACD_OFF_IO, (uint8_t *)IDEMIP_ACD_IO(work_b));
+    TEST_ASSERT_EQUAL_PTR(work_a + IDEMIP_ACD_OFF_IO, (embed_u8 *)IDEMIP_ACD_IO(work_a));
+    TEST_ASSERT_EQUAL_PTR(work_b + IDEMIP_ACD_OFF_IO, (embed_u8 *)IDEMIP_ACD_IO(work_b));
 }
 
 // --- clear -------------------------------------------------------------------
@@ -215,8 +216,8 @@ void test_clear_zeroes_the_context_apart_from_the_mark(void)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work_a, .val = 0xFF, .bytes = IDEMIP_ACD_BORROW);
     Acd.clear(work_a);
-    size_t set = 0;
-    for (size_t i = STATE_OFF; i < STATE_END; i++)
+    embed_word set = 0;
+    for (embed_word i = STATE_OFF; i < STATE_END; i++)
     {
         if (work_a[i] != 0x00u)
         {
@@ -284,7 +285,7 @@ void test_start_refuses_no_address_and_no_hardware_address(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ACD_IO(work_a)->status);
 
     arm_start(work_a, ADDR_A);
-    IDEMIP_ACD_IO(work_a)->start_args.mac = NULL;
+    IDEMIP_ACD_IO(work_a)->start_args.mac = EMBED_NULL;
     Acd.start(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ACD_IO(work_a)->status);
 }
@@ -294,7 +295,7 @@ void test_start_refuses_no_address_and_no_hardware_address(void)
 void test_arp_in_refuses_no_packet(void)
 {
     Acd.clear(work_a);
-    IDEMIP_ACD_IO(work_a)->arp_in_args.packet = NULL;
+    IDEMIP_ACD_IO(work_a)->arp_in_args.packet = EMBED_NULL;
     Acd.arp_in(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ACD_IO(work_a)->status);
 }
@@ -336,7 +337,7 @@ void test_the_states_are_distinct_and_one_octet(void)
     TEST_ASSERT_EQUAL_INT(4, IDEMIP_ACD_STATE_ANNOUNCING);
     TEST_ASSERT_EQUAL_INT(5, IDEMIP_ACD_STATE_ONGOING);
     TEST_ASSERT_EQUAL_INT(6, IDEMIP_ACD_STATE_RATE_LIMIT);
-    TEST_ASSERT_EQUAL_size_t(1u, sizeof(IdemIpAcdState));
+    TEST_ASSERT_EQUAL_UINT(1u, EMBED_SIZEOF(IdemIpAcdState));
 }
 
 // RFC 5227 sec 2.4: "a host MUST respond to a conflicting ARP packet as described in either (a), (b),
@@ -346,7 +347,7 @@ void test_the_three_conflict_responses_are_distinct_and_one_octet(void)
     TEST_ASSERT_EQUAL_INT(0, IDEMIP_ACD_DEFEND_NEVER);
     TEST_ASSERT_EQUAL_INT(1, IDEMIP_ACD_DEFEND_ONCE);
     TEST_ASSERT_EQUAL_INT(2, IDEMIP_ACD_DEFEND_ALWAYS);
-    TEST_ASSERT_EQUAL_size_t(1u, sizeof(IdemIpAcdDefense));
+    TEST_ASSERT_EQUAL_UINT(1u, EMBED_SIZEOF(IdemIpAcdDefense));
 }
 
 // sec 1.1 states every constant in seconds, and this tree holds every deadline in milliseconds, so
@@ -368,33 +369,33 @@ void test_every_deadline_is_seconds_scaled_to_milliseconds(void)
 // =============================================================================
 
 // A second 48-bit address, so a packet can carry a 'sender hardware address' that is not this host's.
-static const uint8_t g_other_mac[IDEMIP_ARP_HLN_ETHERNET] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x02};
+static const embed_u8 g_other_mac[IDEMIP_ARP_HLN_ETHERNET] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x02};
 
 // One ARP packet, IDEMIP_ARP_LEN octets, built by arp.h.
-static uint8_t g_pkt[IDEMIP_ARP_LEN];
+static embed_u8 g_pkt[IDEMIP_ARP_LEN];
 
 // sec 1.1: an 'ARP Probe' is "an ARP Request packet, broadcast on the local link, with an all-zero
 // 'sender IP address'", its 'target IP address' set to the address being probed.
-static void mk_probe(const uint8_t *sha, uint32_t tpa)
+static void mk_probe(const embed_u8 *sha, embed_u32 tpa)
 {
     idemip_arp_build_request(g_pkt, sha, 0u, tpa);
 }
 
 // A plain ARP Request, with whatever sender and target addresses a case needs. sec 1.1's 'ARP
 // Announcement' is this with spa == tpa == the address being announced.
-static void mk_request(const uint8_t *sha, uint32_t spa, uint32_t tpa)
+static void mk_request(const embed_u8 *sha, embed_u32 spa, embed_u32 tpa)
 {
     idemip_arp_build_request(g_pkt, sha, spa, tpa);
 }
 
-static void mk_reply(const uint8_t *sha, uint32_t spa, uint32_t tpa)
+static void mk_reply(const embed_u8 *sha, embed_u32 spa, embed_u32 tpa)
 {
     idemip_arp_build_reply(g_pkt, sha, spa, g_mac, tpa);
 }
 
 // --- driving the machine -----------------------------------------------------
 
-static void start_at(uint8_t *w, uint32_t addr, IdemIpAcdDefense defense, uint32_t now, uint32_t rand)
+static void start_at(embed_u8 *w, embed_u32 addr, IdemIpAcdDefense defense, embed_u32 now, embed_u32 rand)
 {
     IDEMIP_ACD_IO(w)->start_args.mac = g_mac;
     IDEMIP_ACD_IO(w)->start_args.ipaddr = addr;
@@ -404,14 +405,14 @@ static void start_at(uint8_t *w, uint32_t addr, IdemIpAcdDefense defense, uint32
     Acd.start(w);
 }
 
-static void clear_and_start(uint8_t *w, uint32_t addr, IdemIpAcdDefense defense, uint32_t now, uint32_t rand)
+static void clear_and_start(embed_u8 *w, embed_u32 addr, IdemIpAcdDefense defense, embed_u32 now, embed_u32 rand)
 {
     Acd.clear(w);
     start_at(w, addr, defense, now, rand);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ACD_IO(w)->status);
 }
 
-static void tick_at(uint8_t *w, uint32_t now, uint32_t rand)
+static void tick_at(embed_u8 *w, embed_u32 now, embed_u32 rand)
 {
     IDEMIP_ACD_IO(w)->tick_args.now_ms = now;
     IDEMIP_ACD_IO(w)->tick_args.rand = rand;
@@ -419,12 +420,12 @@ static void tick_at(uint8_t *w, uint32_t now, uint32_t rand)
 }
 
 // Fire whatever deadline the machine is holding, exactly on it.
-static void tick_due(uint8_t *w, uint32_t rand)
+static void tick_due(embed_u8 *w, embed_u32 rand)
 {
     tick_at(w, IDEMIP_ACD_IO(w)->deadline_ms, rand);
 }
 
-static void arp_at(uint8_t *w, uint32_t now)
+static void arp_at(embed_u8 *w, embed_u32 now)
 {
     IDEMIP_ACD_IO(w)->arp_in_args.packet = g_pkt;
     IDEMIP_ACD_IO(w)->arp_in_args.now_ms = now;
@@ -435,7 +436,7 @@ static void arp_at(uint8_t *w, uint32_t now)
 // Run sec 2.1.1's PROBE_NUM probes, its ANNOUNCE_WAIT, and sec 2.3's ANNOUNCE_NUM announcements, firing
 // every deadline exactly. The bound is a multiple of the two counts, so a machine that never settles
 // fails rather than spinning.
-static void drive_to(uint8_t *w, IdemIpAcdState want)
+static void drive_to(embed_u8 *w, IdemIpAcdState want)
 {
     int guard = 4 * (int)(IDEMIP_ACD_PROBE_NUM + IDEMIP_ACD_ANNOUNCE_NUM) + 8;
     while (IDEMIP_ACD_IO(w)->state != want && guard > 0)
@@ -453,10 +454,10 @@ static void drive_to(uint8_t *w, IdemIpAcdState want)
 // to PROBE_WAIT seconds".
 void test_start_waits_out_a_delay_inside_probe_wait(void)
 {
-    for (uint32_t r = 0; r < 0x10000u; r += 0x101u)
+    for (embed_u32 r = 0; r < 0x10000u; r += 0x101u)
     {
         clear_and_start(work_a, ADDR_A, IDEMIP_ACD_DEFEND_ONCE, 5000u, r);
-        uint32_t delay = IDEMIP_ACD_IO(work_a)->deadline_ms - 5000u;
+        embed_u32 delay = IDEMIP_ACD_IO(work_a)->deadline_ms - 5000u;
         TEST_ASSERT_EQUAL_INT(IDEMIP_ACD_STATE_PROBE_WAIT, IDEMIP_ACD_IO(work_a)->state);
         TEST_ASSERT_TRUE_MESSAGE(delay <= IDEMIP_ACD_PROBE_WAIT_MS, "the initial delay ran past PROBE_WAIT");
     }
@@ -530,12 +531,12 @@ void test_the_tick_on_the_deadline_sends_the_first_probe(void)
 // sec 2.1.1: the probes are "spaced randomly and uniformly, PROBE_MIN to PROBE_MAX seconds apart".
 void test_every_probe_gap_lies_between_probe_min_and_probe_max(void)
 {
-    for (uint32_t r = 0; r < 0x10000u; r += 0x101u)
+    for (embed_u32 r = 0; r < 0x10000u; r += 0x101u)
     {
         clear_and_start(work_a, ADDR_A, IDEMIP_ACD_DEFEND_ONCE, 0u, 0u);
         tick_at(work_a, 0u, r);
         TEST_ASSERT_EQUAL_INT(IDEMIP_ACD_STATE_PROBING, IDEMIP_ACD_IO(work_a)->state);
-        uint32_t gap = IDEMIP_ACD_IO(work_a)->deadline_ms;
+        embed_u32 gap = IDEMIP_ACD_IO(work_a)->deadline_ms;
         TEST_ASSERT_TRUE_MESSAGE(gap >= IDEMIP_ACD_PROBE_MIN_MS, "a probe gap fell under PROBE_MIN");
         TEST_ASSERT_TRUE_MESSAGE(gap <= IDEMIP_ACD_PROBE_MAX_MS, "a probe gap ran past PROBE_MAX");
     }
@@ -560,11 +561,11 @@ void test_the_probe_gap_reaches_probe_min_and_probe_max(void)
 void test_exactly_probe_num_probes_go_out_then_announce_wait(void)
 {
     clear_and_start(work_a, ADDR_A, IDEMIP_ACD_DEFEND_ONCE, 0u, 0u);
-    uint32_t probes = 0;
-    uint32_t last_probe_ms = 0;
+    embed_u32 probes = 0;
+    embed_u32 last_probe_ms = 0;
     while (IDEMIP_ACD_IO(work_a)->state != IDEMIP_ACD_STATE_ANNOUNCE_WAIT)
     {
-        uint32_t due = IDEMIP_ACD_IO(work_a)->deadline_ms;
+        embed_u32 due = IDEMIP_ACD_IO(work_a)->deadline_ms;
         tick_at(work_a, due, 0u);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ACD_IO(work_a)->status);
         TEST_ASSERT_TRUE(IDEMIP_ACD_IO(work_a)->send_probe);
@@ -586,11 +587,11 @@ void test_exactly_announce_num_announcements_go_out_announce_interval_apart(void
     clear_and_start(work_a, ADDR_A, IDEMIP_ACD_DEFEND_ONCE, 0u, 0u);
     drive_to(work_a, IDEMIP_ACD_STATE_ANNOUNCE_WAIT);
 
-    uint32_t announcements = 0;
-    uint32_t prev_ms = 0;
+    embed_u32 announcements = 0;
+    embed_u32 prev_ms = 0;
     while (IDEMIP_ACD_IO(work_a)->state != IDEMIP_ACD_STATE_ONGOING)
     {
-        uint32_t due = IDEMIP_ACD_IO(work_a)->deadline_ms;
+        embed_u32 due = IDEMIP_ACD_IO(work_a)->deadline_ms;
         // One millisecond short of the deadline nothing goes out. A caller sweeping at
         // IDEMIP_ACD_TMR_INTERVAL_MS would otherwise emit the next Announcement 100 ms after the
         // last, where sec 2.3 spaces them ANNOUNCE_INTERVAL apart.
@@ -648,7 +649,7 @@ void test_a_deadline_survives_the_clock_wrap(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_ACD_IO(work_a)->status);
     TEST_ASSERT_FALSE(IDEMIP_ACD_IO(work_a)->send_probe);
 
-    tick_at(work_a, (uint32_t)(0xFFFFFF00u + IDEMIP_ACD_PROBE_WAIT_MS), 0u);
+    tick_at(work_a, (embed_u32)(0xFFFFFF00u + IDEMIP_ACD_PROBE_WAIT_MS), 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ACD_IO(work_a)->status);
     TEST_ASSERT_TRUE(IDEMIP_ACD_IO(work_a)->send_probe);
 }
@@ -964,7 +965,7 @@ void test_defend_always_announces_and_never_ceases(void)
     drive_to(work_a, IDEMIP_ACD_STATE_ONGOING);
 
     mk_request(g_other_mac, ADDR_A, ADDR_A);
-    for (uint32_t k = 0; k < 5u; k++)
+    for (embed_u32 k = 0; k < 5u; k++)
     {
         arp_at(work_a, 20000u + k * IDEMIP_ACD_DEFEND_INTERVAL_MS);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ACD_IO(work_a)->status);
@@ -1000,11 +1001,11 @@ void test_defend_always_sends_nothing_on_a_second_conflict_inside_the_interval(v
 // --- sec 2.1.1, the rate limit -----------------------------------------------
 
 // Ten probe-phase conflicts, one per attempt, so the counter walks to MAX_CONFLICTS.
-static uint32_t run_conflicts_to_the_limit(uint8_t *w)
+static embed_u32 run_conflicts_to_the_limit(embed_u8 *w)
 {
     Acd.clear(w);
-    uint32_t at = 0;
-    for (uint32_t i = 0; i < IDEMIP_ACD_MAX_CONFLICTS; i++)
+    embed_u32 at = 0;
+    for (embed_u32 i = 0; i < IDEMIP_ACD_MAX_CONFLICTS; i++)
     {
         at = i * 1000u;
         start_at(w, ADDR_A, IDEMIP_ACD_DEFEND_NEVER, at, 0u);
@@ -1013,7 +1014,7 @@ static uint32_t run_conflicts_to_the_limit(uint8_t *w)
         arp_at(w, at);
         TEST_ASSERT_TRUE(IDEMIP_ACD_IO(w)->conflict);
         TEST_ASSERT_TRUE(IDEMIP_ACD_IO(w)->abandon);
-        TEST_ASSERT_EQUAL_UINT8((uint8_t)(i + 1u), IDEMIP_ACD_IO(w)->conflicts);
+        TEST_ASSERT_EQUAL_UINT8((embed_u8)(i + 1u), IDEMIP_ACD_IO(w)->conflicts);
     }
     return at;
 }
@@ -1029,9 +1030,9 @@ static uint32_t run_conflicts_to_the_limit(uint8_t *w)
 // address per RATE_LIMIT_INTERVAL."
 void test_max_conflicts_enters_the_rate_limit(void)
 {
-    uint32_t at = run_conflicts_to_the_limit(work_a);
+    embed_u32 at = run_conflicts_to_the_limit(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ACD_STATE_RATE_LIMIT, IDEMIP_ACD_IO(work_a)->state);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_ACD_MAX_CONFLICTS, IDEMIP_ACD_IO(work_a)->conflicts);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_ACD_MAX_CONFLICTS, IDEMIP_ACD_IO(work_a)->conflicts);
     TEST_ASSERT_EQUAL_UINT32(at + IDEMIP_ACD_RATE_LIMIT_INTERVAL_MS, IDEMIP_ACD_IO(work_a)->deadline_ms);
     TEST_ASSERT_EQUAL_HEX32(0u, IDEMIP_ACD_IO(work_a)->ipaddr);
 }
@@ -1065,19 +1066,19 @@ void test_defended_conflicts_reach_the_rate_limit_without_an_abandon(void)
     drive_to(work_a, IDEMIP_ACD_STATE_ONGOING);
 
     mk_request(g_other_mac, ADDR_A, ADDR_A);
-    uint32_t at = 20000u;
-    for (uint32_t k = 0; k < IDEMIP_ACD_MAX_CONFLICTS; k++)
+    embed_u32 at = 20000u;
+    for (embed_u32 k = 0; k < IDEMIP_ACD_MAX_CONFLICTS; k++)
     {
         at = 20000u + (k * IDEMIP_ACD_DEFEND_INTERVAL_MS);
         arp_at(work_a, at);
         TEST_ASSERT_TRUE(IDEMIP_ACD_IO(work_a)->conflict);
         TEST_ASSERT_FALSE_MESSAGE(IDEMIP_ACD_IO(work_a)->abandon, "(c) never gives up the address");
     }
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_ACD_MAX_CONFLICTS, IDEMIP_ACD_IO(work_a)->conflicts);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_ACD_MAX_CONFLICTS, IDEMIP_ACD_IO(work_a)->conflicts);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ACD_STATE_ONGOING, IDEMIP_ACD_IO(work_a)->state,
                                   "a defended machine keeps its address, so it never enters RATE_LIMIT");
 
-    uint32_t ends = at + IDEMIP_ACD_RATE_LIMIT_INTERVAL_MS;
+    embed_u32 ends = at + IDEMIP_ACD_RATE_LIMIT_INTERVAL_MS;
     start_at(work_a, ADDR_B, IDEMIP_ACD_DEFEND_NEVER, ends - 1u, 0u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_ACD_IO(work_a)->status,
                                   "a host past MAX_CONFLICTS probed a new address inside the interval");
@@ -1097,8 +1098,8 @@ void test_defended_conflicts_reach_the_rate_limit_without_an_abandon(void)
 // address. Reported as ERR a caller would abandon a healthy address for good.
 void test_a_claim_inside_the_rate_limit_interval_is_busy(void)
 {
-    uint32_t at = run_conflicts_to_the_limit(work_a);
-    uint32_t ends = at + IDEMIP_ACD_RATE_LIMIT_INTERVAL_MS;
+    embed_u32 at = run_conflicts_to_the_limit(work_a);
+    embed_u32 ends = at + IDEMIP_ACD_RATE_LIMIT_INTERVAL_MS;
 
     start_at(work_a, ADDR_B, IDEMIP_ACD_DEFEND_NEVER, ends - 1u, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_ACD_IO(work_a)->status);
@@ -1116,8 +1117,8 @@ void test_a_claim_inside_the_rate_limit_interval_is_busy(void)
 // A tick inside the interval is BUSY, and the tick on it ends the wait with no packet due.
 void test_a_tick_ends_the_rate_limit_interval(void)
 {
-    uint32_t at = run_conflicts_to_the_limit(work_a);
-    uint32_t ends = at + IDEMIP_ACD_RATE_LIMIT_INTERVAL_MS;
+    embed_u32 at = run_conflicts_to_the_limit(work_a);
+    embed_u32 ends = at + IDEMIP_ACD_RATE_LIMIT_INTERVAL_MS;
 
     tick_at(work_a, ends - 1u, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_ACD_IO(work_a)->status);
@@ -1128,7 +1129,7 @@ void test_a_tick_ends_the_rate_limit_interval(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ACD_STATE_OFF, IDEMIP_ACD_IO(work_a)->state);
     TEST_ASSERT_FALSE(IDEMIP_ACD_IO(work_a)->send_probe);
     TEST_ASSERT_FALSE(IDEMIP_ACD_IO(work_a)->send_announce);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_ACD_MAX_CONFLICTS, IDEMIP_ACD_IO(work_a)->conflicts);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_ACD_MAX_CONFLICTS, IDEMIP_ACD_IO(work_a)->conflicts);
 }
 
 // sec 2.1.1's count is of "address conflicts on a given interface", and the rule "applies not only to
@@ -1170,7 +1171,7 @@ void test_the_conflict_count_holds_at_its_ceiling(void)
     drive_to(work_a, IDEMIP_ACD_STATE_ONGOING);
 
     mk_request(g_other_mac, ADDR_A, ADDR_A);
-    for (uint32_t k = 0; k < 400u; k++)
+    for (embed_u32 k = 0; k < 400u; k++)
     {
         arp_at(work_a, 20000u + k * IDEMIP_ACD_DEFEND_INTERVAL_MS);
         TEST_ASSERT_TRUE(IDEMIP_ACD_IO(work_a)->conflict);
@@ -1184,7 +1185,7 @@ void test_the_conflict_count_holds_at_its_ceiling(void)
 void test_clear_takes_the_conflict_count_back_to_zero(void)
 {
     run_conflicts_to_the_limit(work_a);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_ACD_MAX_CONFLICTS, IDEMIP_ACD_IO(work_a)->conflicts);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_ACD_MAX_CONFLICTS, IDEMIP_ACD_IO(work_a)->conflicts);
     Acd.clear(work_a);
     start_at(work_a, ADDR_A, IDEMIP_ACD_DEFEND_NEVER, 0u, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ACD_IO(work_a)->status);
@@ -1227,8 +1228,8 @@ void test_stop_is_idempotent(void)
 // second attempt inside one RATE_LIMIT_INTERVAL, which is exactly what sec 2.1.1 forbids.
 void test_stop_does_not_clear_a_standing_rate_limit(void)
 {
-    uint32_t at = run_conflicts_to_the_limit(work_a);
-    uint32_t ends = at + IDEMIP_ACD_RATE_LIMIT_INTERVAL_MS;
+    embed_u32 at = run_conflicts_to_the_limit(work_a);
+    embed_u32 ends = at + IDEMIP_ACD_RATE_LIMIT_INTERVAL_MS;
 
     Acd.stop(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ACD_IO(work_a)->status);
@@ -1291,13 +1292,13 @@ void test_off_and_rate_limit_find_no_conflict_in_any_packet(void)
     TEST_ASSERT_FALSE(IDEMIP_ACD_IO(work_a)->conflict);
     TEST_ASSERT_FALSE(IDEMIP_ACD_IO(work_a)->abandon);
 
-    uint32_t at = run_conflicts_to_the_limit(work_a);
+    embed_u32 at = run_conflicts_to_the_limit(work_a);
     mk_request(g_other_mac, ADDR_A, ADDR_A);
     arp_at(work_a, at + 1000u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ACD_IO(work_a)->status);
     TEST_ASSERT_FALSE(IDEMIP_ACD_IO(work_a)->conflict);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ACD_STATE_RATE_LIMIT, IDEMIP_ACD_IO(work_a)->state);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_ACD_MAX_CONFLICTS, IDEMIP_ACD_IO(work_a)->conflicts);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_ACD_MAX_CONFLICTS, IDEMIP_ACD_IO(work_a)->conflicts);
 }
 
 // --- the operand block is a result of one call and never of the last ----------

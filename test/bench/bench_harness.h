@@ -34,8 +34,8 @@
 
 // No such barrier here, so the fallback pays for one volatile store per iteration. The nop row in
 // the results is what that costs; on a compiler that reaches the arm above it costs nothing.
-extern volatile uint64_t idemip_bench_sink;
-#define BENCH_KEEP(v) (idemip_bench_sink = (uint64_t)(v))
+extern volatile embed_u64 idemip_bench_sink;
+#define BENCH_KEEP(v) (idemip_bench_sink = (embed_u64)(v))
 #define BENCH_CLOBBER() ((void)0)
 
 #endif
@@ -60,25 +60,25 @@ static inline double bench_now(void)
 // of thing.
 
 #if defined(__x86_64__) || defined(__i386__)
-static inline uint64_t bench_cycles(void)
+static inline embed_u64 bench_cycles(void)
 {
-    uint32_t lo;
-    uint32_t hi;
+    embed_u32 lo;
+    embed_u32 hi;
     // lfence on both sides, so the read does not drift across the work being measured.
     __asm__ __volatile__("lfence; rdtsc; lfence" : "=a"(lo), "=d"(hi)::"memory");
-    return ((uint64_t)hi << 32) | (uint64_t)lo;
+    return ((embed_u64)hi << 32) | (embed_u64)lo;
 }
 #define BENCH_HAS_CYCLES 1
 #elif defined(__aarch64__)
-static inline uint64_t bench_cycles(void)
+static inline embed_u64 bench_cycles(void)
 {
-    uint64_t v;
+    embed_u64 v;
     __asm__ __volatile__("isb; mrs %0, cntvct_el0" : "=r"(v)::"memory");
     return v;
 }
 #define BENCH_HAS_CYCLES 1
 #else
-static inline uint64_t bench_cycles(void)
+static inline embed_u64 bench_cycles(void)
 {
     return 0u;
 }
@@ -94,13 +94,13 @@ static inline double bench_cycles_per_s(void)
         return rate;
     }
     const double t0 = bench_now();
-    const uint64_t c0 = bench_cycles();
+    const embed_u64 c0 = bench_cycles();
     double t1 = t0;
     while ((t1 - t0) < 0.05) // long enough that the clock's own resolution does not decide this
     {
         t1 = bench_now();
     }
-    const uint64_t c1 = bench_cycles();
+    const embed_u64 c1 = bench_cycles();
     rate = (double)(c1 - c0) / (t1 - t0);
     return rate;
 }
@@ -148,17 +148,17 @@ static inline double bench_cycles_per_s(void)
 #define BENCH_TIME_CYCLES(OUT, ITERS, CALL)                                                                            \
     do                                                                                                                 \
     {                                                                                                                  \
-        uint64_t bench_best_ = (uint64_t)-1;                                                                           \
+        embed_u64 bench_best_ = (embed_u64) - 1;                                                                       \
         for (unsigned bench_r_ = 0; bench_r_ < BENCH_REPEATS; bench_r_++)                                              \
         {                                                                                                              \
             BENCH_CLOBBER();                                                                                           \
-            const uint64_t bench_c0_ = bench_cycles();                                                                 \
+            const embed_u64 bench_c0_ = bench_cycles();                                                                \
             for (unsigned long bench_i_ = 0; bench_i_ < (ITERS); bench_i_++)                                           \
             {                                                                                                          \
                 BENCH_CLOBBER();                                                                                       \
                 CALL;                                                                                                  \
             }                                                                                                          \
-            const uint64_t bench_dc_ = bench_cycles() - bench_c0_;                                                     \
+            const embed_u64 bench_dc_ = bench_cycles() - bench_c0_;                                                    \
             if (bench_dc_ < bench_best_)                                                                               \
             {                                                                                                          \
                 bench_best_ = bench_dc_;                                                                               \

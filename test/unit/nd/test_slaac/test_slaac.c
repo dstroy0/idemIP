@@ -32,14 +32,14 @@
 // The borrow, the caller's. Two of them, because RFC 4862 sec 5 performs autoconfiguration "on a
 // per-interface basis". A canary follows each so a write past the map is visible.
 #define CANARY 0x5Au
-#define WORK_A_BYTES ((size_t)(IDEMIP_SLAAC_BORROW + 16))
-static uint8_t *work_a;
-#define WORK_B_BYTES ((size_t)(IDEMIP_SLAAC_BORROW + 16))
-static uint8_t *work_b;
+#define WORK_A_BYTES ((embed_word)(IDEMIP_SLAAC_BORROW + 16))
+static embed_u8 *work_a;
+#define WORK_B_BYTES ((embed_word)(IDEMIP_SLAAC_BORROW + 16))
+static embed_u8 *work_b;
 
-#define STATE_OFF ((size_t)IDEMIP_SLAAC_OFF_CTX)
-#define TABLE_OFF ((size_t)IDEMIP_SLAAC_OFF_ENTRIES)
-#define STATE_END ((size_t)IDEMIP_SLAAC_OFF_END)
+#define STATE_OFF ((embed_word)IDEMIP_SLAAC_OFF_CTX)
+#define TABLE_OFF ((embed_word)IDEMIP_SLAAC_OFF_ENTRIES)
+#define STATE_END ((embed_word)IDEMIP_SLAAC_OFF_END)
 
 #define IO(w) IDEMIP_SLAAC_IO(w)
 
@@ -48,31 +48,31 @@ static uint8_t *work_b;
 
 // RFC 2464 sec 4: "the Interface Identifier for an Ethernet interface whose built-in address is, in
 // hexadecimal, 34-56-78-9A-BC-DE would be 36-56-78-FF-FE-9A-BC-DE."
-static const uint8_t g_iid[8] = {0x36, 0x56, 0x78, 0xFF, 0xFE, 0x9A, 0xBC, 0xDE};
-static const uint8_t g_iid2[8] = {0x02, 0x00, 0x00, 0xFF, 0xFE, 0x00, 0x00, 0x02};
+static const embed_u8 g_iid[8] = {0x36, 0x56, 0x78, 0xFF, 0xFE, 0x9A, 0xBC, 0xDE};
+static const embed_u8 g_iid2[8] = {0x02, 0x00, 0x00, 0xFF, 0xFE, 0x00, 0x00, 0x02};
 
 // RFC 2464 sec 5: the link-local address is that identifier appended to FE80::/64.
-static const uint8_t g_link_local[IDEMIP_IP6_ADDR_LEN] = {0xFE, 0x80, 0,    0,    0,    0,    0,    0,
-                                                          0x36, 0x56, 0x78, 0xFF, 0xFE, 0x9A, 0xBC, 0xDE};
+static const embed_u8 g_link_local[IDEMIP_IP6_ADDR_LEN] = {0xFE, 0x80, 0,    0,    0,    0,    0,    0,
+                                                           0x36, 0x56, 0x78, 0xFF, 0xFE, 0x9A, 0xBC, 0xDE};
 
 // RFC 3849 reserves 2001:DB8::/32 for documentation.
-static const uint8_t g_prefix[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 0x01, 0, 0, 0, 0, 0, 0, 0, 0};
-static const uint8_t g_prefix2[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 0x02, 0, 0, 0, 0, 0, 0, 0, 0};
-static const uint8_t g_formed[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0,    0,    0,    0x01,
-                                                      0x36, 0x56, 0x78, 0xFF, 0xFE, 0x9A, 0xBC, 0xDE};
+static const embed_u8 g_prefix[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 0x01, 0, 0, 0, 0, 0, 0, 0, 0};
+static const embed_u8 g_prefix2[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 0x02, 0, 0, 0, 0, 0, 0, 0, 0};
+static const embed_u8 g_formed[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0,    0,    0,    0x01,
+                                                       0x36, 0x56, 0x78, 0xFF, 0xFE, 0x9A, 0xBC, 0xDE};
 // RFC 4291 sec 2.5.6 gives the link-local prefix as FE80::/10.
-static const uint8_t g_ll_prefix[IDEMIP_IP6_ADDR_LEN] = {0xFE, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+static const embed_u8 g_ll_prefix[IDEMIP_IP6_ADDR_LEN] = {0xFE, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 
-static void arm(uint8_t *w, size_t cap)
+static void arm(embed_u8 *w, embed_word cap)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w, .val = 0, .bytes = cap);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w + IDEMIP_SLAAC_BORROW, .val = CANARY,
-               .bytes = cap - IDEMIP_SLAAC_BORROW);
+               .bytes = (embed_word)(cap - IDEMIP_SLAAC_BORROW));
 }
 
-static void check_canary(const uint8_t *w, size_t cap)
+static void check_canary(const embed_u8 *w, embed_word cap)
 {
-    for (size_t i = IDEMIP_SLAAC_BORROW; i < cap; i++)
+    for (embed_word i = IDEMIP_SLAAC_BORROW; i < cap; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, w[i], "a write landed past IDEMIP_SLAAC_BORROW");
     }
@@ -93,7 +93,7 @@ void tearDown(void)
 }
 
 // Every entry, in namespace order, so a new one added to SlaacNs is added here too.
-static void call_every_entry(uint8_t *w)
+static void call_every_entry(embed_u8 *w)
 {
     Slaac.clear(w);
     Slaac.link_local(w);
@@ -106,7 +106,7 @@ static void call_every_entry(uint8_t *w)
     Slaac.drop_temporaries(w);
 }
 
-static void link_local(uint8_t *w, const uint8_t *iid, uint8_t iid_bits)
+static void link_local(embed_u8 *w, const embed_u8 *iid, embed_u8 iid_bits)
 {
     IO(w)->link_local_args.iid = iid;
     IO(w)->link_local_args.iid_bits = iid_bits;
@@ -115,12 +115,12 @@ static void link_local(uint8_t *w, const uint8_t *iid, uint8_t iid_bits)
 
 typedef struct
 {
-    uint8_t *w;
-    const uint8_t *prefix;
-    uint8_t prefix_len;
-    uint32_t valid_s;
-    uint32_t preferred_s;
-    uint32_t now_ms;
+    embed_u8 *w;
+    const embed_u8 *prefix;
+    embed_u8 prefix_len;
+    embed_u32 valid_s;
+    embed_u32 preferred_s;
+    embed_u32 now_ms;
     embed_bool autonomous;
     embed_bool authenticated;
 } FeedPrefixArgs;
@@ -141,13 +141,13 @@ static void feed_prefix_ctx(const FeedPrefixArgs *args)
 
 #define feed_prefix(...) EMBED_CALL(feed_prefix_ctx, FeedPrefixArgs, __VA_ARGS__)
 
-static void tick_at(uint8_t *w, uint32_t now_ms)
+static void tick_at(embed_u8 *w, embed_u32 now_ms)
 {
     IO(w)->tick_args.now_ms = now_ms;
     Slaac.tick(w);
 }
 
-static void find_addr(uint8_t *w, const uint8_t *addr)
+static void find_addr(embed_u8 *w, const embed_u8 *addr)
 {
     IO(w)->addr_args.addr = addr;
     Slaac.find(w);
@@ -158,7 +158,7 @@ static void find_addr(uint8_t *w, const uint8_t *addr)
 // Nothing to report into, so nothing is written and nothing faults.
 void test_every_entry_survives_a_null_borrow(void)
 {
-    call_every_entry(NULL);
+    call_every_entry(EMBED_NULL);
     TEST_PASS();
 }
 
@@ -183,7 +183,7 @@ void test_clear_on_one_borrow_leaves_the_other_untouched(void)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work_b + STATE_OFF, .val = 0xC3, .bytes = STATE_END - STATE_OFF);
     Slaac.clear(work_a);
-    for (size_t i = STATE_OFF; i < STATE_END; i++)
+    for (embed_word i = STATE_OFF; i < STATE_END; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xC3u, work_b[i], "clear on one borrow wrote into another");
     }
@@ -209,24 +209,24 @@ void test_a_call_is_a_function_of_its_borrow_alone(void)
 
 void test_the_published_offsets_are_ordered_and_do_not_overlap(void)
 {
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_SLAAC_OFF_IO);
-    TEST_ASSERT_TRUE_MESSAGE((size_t)IDEMIP_SLAAC_OFF_CTX >= sizeof(SlaacIo),
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_SLAAC_OFF_IO);
+    TEST_ASSERT_TRUE_MESSAGE((embed_word)IDEMIP_SLAAC_OFF_CTX >= EMBED_SIZEOF(SlaacIo),
                              "the context starts inside the operand block");
-    TEST_ASSERT_TRUE_MESSAGE(TABLE_OFF >= (size_t)IDEMIP_SLAAC_OFF_CTX, "the list starts before the context");
-    TEST_ASSERT_EQUAL_size_t(TABLE_OFF + ((size_t)IDEMIP_IP6_ADDRESSES << IDEMIP_SLAAC_ENTRY_SHIFT), STATE_END);
-    TEST_ASSERT_TRUE_MESSAGE(STATE_END <= (size_t)IDEMIP_SLAAC_BORROW, "the map runs past IDEMIP_SLAAC_BORROW");
+    TEST_ASSERT_TRUE_MESSAGE(TABLE_OFF >= (embed_word)IDEMIP_SLAAC_OFF_CTX, "the list starts before the context");
+    TEST_ASSERT_EQUAL_UINT(TABLE_OFF + ((embed_word)IDEMIP_IP6_ADDRESSES << IDEMIP_SLAAC_ENTRY_SHIFT), STATE_END);
+    TEST_ASSERT_TRUE_MESSAGE(STATE_END <= (embed_word)IDEMIP_SLAAC_BORROW, "the map runs past IDEMIP_SLAAC_BORROW");
 }
 
 void test_every_published_offset_is_aligned(void)
 {
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_SLAAC_OFF_CTX & (IDEMIP_ALIGN - 1u));
-    TEST_ASSERT_EQUAL_size_t(0u, TABLE_OFF & (IDEMIP_ALIGN - 1u));
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_SLAAC_OFF_CTX & (IDEMIP_ALIGN - 1u));
+    TEST_ASSERT_EQUAL_UINT(0u, TABLE_OFF & (IDEMIP_ALIGN - 1u));
 }
 
 void test_the_io_macro_reaches_the_operand_block(void)
 {
-    TEST_ASSERT_EQUAL_PTR(work_a + IDEMIP_SLAAC_OFF_IO, (uint8_t *)IO(work_a));
-    TEST_ASSERT_EQUAL_PTR(work_b + IDEMIP_SLAAC_OFF_IO, (uint8_t *)IO(work_b));
+    TEST_ASSERT_EQUAL_PTR(work_a + IDEMIP_SLAAC_OFF_IO, (embed_u8 *)IO(work_a));
+    TEST_ASSERT_EQUAL_PTR(work_b + IDEMIP_SLAAC_OFF_IO, (embed_u8 *)IO(work_b));
 }
 
 // --- clear -------------------------------------------------------------------
@@ -241,7 +241,7 @@ void test_clear_zeroes_the_list(void)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work_a, .val = 0xFF, .bytes = IDEMIP_SLAAC_BORROW);
     Slaac.clear(work_a);
-    for (size_t i = TABLE_OFF; i < STATE_END; i++)
+    for (embed_word i = TABLE_OFF; i < STATE_END; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x00u, work_a[i], "clear left a list byte set");
     }
@@ -251,15 +251,15 @@ void test_clear_zeroes_the_context_apart_from_the_mark(void)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work_a, .val = 0xFF, .bytes = IDEMIP_SLAAC_BORROW);
     Slaac.clear(work_a);
-    size_t set = 0;
-    for (size_t i = STATE_OFF; i < TABLE_OFF; i++)
+    embed_word set = 0;
+    for (embed_word i = STATE_OFF; i < TABLE_OFF; i++)
     {
         if (work_a[i] != 0x00u)
         {
             set++;
         }
     }
-    TEST_ASSERT_EQUAL_size_t_MESSAGE(4u, set, "clear must zero the context apart from the cleared mark");
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(4u, set, "clear must zero the context apart from the cleared mark");
 }
 
 void test_clear_leaves_the_operand_block_alone(void)
@@ -323,7 +323,7 @@ void test_the_link_local_address_carries_the_prefix_and_zeroes_between(void)
     link_local(work_a, g_iid, 64u);
     TEST_ASSERT_EQUAL_HEX8(0xFEu, IO(work_a)->addr[0]);
     TEST_ASSERT_EQUAL_HEX8(0x80u, IO(work_a)->addr[1]);
-    for (size_t i = 2; i < 8; i++)
+    for (embed_word i = 2; i < 8; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x00u, IO(work_a)->addr[i], "sec 5.3 zeroes the bits below the prefix");
     }
@@ -332,7 +332,7 @@ void test_the_link_local_address_carries_the_prefix_and_zeroes_between(void)
 void test_link_local_refuses_a_null_identifier(void)
 {
     Slaac.clear(work_a);
-    link_local(work_a, NULL, 64u);
+    link_local(work_a, EMBED_NULL, 64u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
 }
 
@@ -489,11 +489,11 @@ void test_a_prefix_length_past_128_is_refused(void)
 void test_a_full_list_is_busy_and_a_removal_frees_a_slot(void)
 {
     Slaac.clear(work_a);
-    uint8_t prefix[IDEMIP_IP6_ADDR_LEN];
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = prefix, .at = g_prefix, .size = sizeof prefix);
-    for (uint8_t i = 0; i < (uint8_t)IDEMIP_IP6_ADDRESSES; i++)
+    embed_u8 prefix[IDEMIP_IP6_ADDR_LEN];
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = prefix, .at = g_prefix, .size = EMBED_SIZEOF(prefix));
+    for (embed_u8 i = 0; i < (embed_u8)IDEMIP_IP6_ADDRESSES; i++)
     {
-        prefix[7] = (uint8_t)(0x10u + i);
+        prefix[7] = (embed_u8)(0x10u + i);
         feed_prefix(work_a, prefix, 64u, HOUR_S, HOUR_S, 0u, EMBED_TRUE, EMBED_FALSE);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
         TEST_ASSERT_TRUE(IO(work_a)->created);
@@ -502,8 +502,8 @@ void test_a_full_list_is_busy_and_a_removal_frees_a_slot(void)
     feed_prefix(work_a, prefix, 64u, HOUR_S, HOUR_S, 0u, EMBED_TRUE, EMBED_FALSE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IO(work_a)->status);
 
-    uint8_t held[IDEMIP_IP6_ADDR_LEN];
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = held, .at = g_formed, .size = sizeof held);
+    embed_u8 held[IDEMIP_IP6_ADDR_LEN];
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = held, .at = g_formed, .size = EMBED_SIZEOF(held));
     held[7] = 0x10u;
     IO(work_a)->addr_args.addr = held;
     Slaac.remove(work_a);
@@ -548,8 +548,8 @@ void test_the_same_prefix_updates_rather_than_adding(void)
 // what a 32-bit millisecond deadline could hold, and both must be kept whole.
 void test_a_lifetime_past_a_32_bit_millisecond_deadline_is_kept_whole(void)
 {
-    const uint32_t valid_s = 2592000u;    // sec 6.2.1 AdvValidLifetime, 30 days
-    const uint32_t preferred_s = 604800u; // sec 6.2.1 AdvPreferredLifetime, 7 days
+    const embed_u32 valid_s = 2592000u;    // sec 6.2.1 AdvValidLifetime, 30 days
+    const embed_u32 preferred_s = 604800u; // sec 6.2.1 AdvPreferredLifetime, 7 days
 
     Slaac.clear(work_a);
     feed_prefix(work_a, g_prefix, 64u, valid_s, preferred_s, 0u, EMBED_TRUE, EMBED_FALSE);
@@ -655,7 +655,7 @@ void test_rule_3_a_short_lifetime_against_a_long_one_resets_to_two_hours(void)
     feed_prefix(work_a, g_prefix, 64u, 10u * HOUR_S, 10u * HOUR_S, 0u, EMBED_TRUE, EMBED_FALSE);
     feed_prefix(work_a, g_prefix, 64u, 300u, 300u, 1000u, EMBED_TRUE, EMBED_FALSE);
     TEST_ASSERT_EQUAL_UINT32(
-        1000u + (uint32_t)IDEMIP_SLAAC_TWO_HOURS_MS,
+        1000u + (embed_u32)IDEMIP_SLAAC_TWO_HOURS_MS,
         EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &IO(work_a)->valid_at));
     TEST_ASSERT_TRUE(IO(work_a)->two_hour);
 }
@@ -668,7 +668,7 @@ void test_rule_3_holds_at_exactly_two_hours(void)
     feed_prefix(work_a, g_prefix, 64u, 10u * HOUR_S, 10u * HOUR_S, 0u, EMBED_TRUE, EMBED_FALSE);
     feed_prefix(work_a, g_prefix, 64u, TWO_HOURS_S, TWO_HOURS_S, 1000u, EMBED_TRUE, EMBED_FALSE);
     TEST_ASSERT_EQUAL_UINT32(
-        1000u + (uint32_t)IDEMIP_SLAAC_TWO_HOURS_MS,
+        1000u + (embed_u32)IDEMIP_SLAAC_TWO_HOURS_MS,
         EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &IO(work_a)->valid_at));
     TEST_ASSERT_TRUE(IO(work_a)->two_hour);
 }
@@ -692,7 +692,7 @@ void test_the_two_hour_rule_stops_an_advertisement_expiring_an_address_early(voi
     find_addr(work_a, g_formed);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT32(
-        (uint32_t)IDEMIP_SLAAC_TWO_HOURS_MS,
+        (embed_u32)IDEMIP_SLAAC_TWO_HOURS_MS,
         EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &IO(work_a)->valid_at));
 }
 
@@ -718,7 +718,7 @@ void test_a_short_lifetime_against_an_infinite_one_resets_to_two_hours(void)
     feed_prefix(work_a, g_prefix, 64u, 300u, 300u, 1000u, EMBED_TRUE, EMBED_FALSE);
     TEST_ASSERT_FALSE(IO(work_a)->valid_infinite);
     TEST_ASSERT_EQUAL_UINT32(
-        1000u + (uint32_t)IDEMIP_SLAAC_TWO_HOURS_MS,
+        1000u + (embed_u32)IDEMIP_SLAAC_TWO_HOURS_MS,
         EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &IO(work_a)->valid_at));
     TEST_ASSERT_TRUE(IO(work_a)->two_hour);
 }
@@ -732,7 +732,7 @@ void test_a_zero_valid_lifetime_on_a_held_prefix_takes_the_two_hour_rule(void)
     feed_prefix(work_a, g_prefix, 64u, 0u, 0u, 1000u, EMBED_TRUE, EMBED_FALSE);
     TEST_ASSERT_TRUE(IO(work_a)->updated);
     TEST_ASSERT_EQUAL_UINT32(
-        1000u + (uint32_t)IDEMIP_SLAAC_TWO_HOURS_MS,
+        1000u + (embed_u32)IDEMIP_SLAAC_TWO_HOURS_MS,
         EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &IO(work_a)->valid_at));
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_SLAAC_ADDR_DEPRECATED, IO(work_a)->state,
                                   "a zero preferred lifetime deprecates the address at once");
@@ -847,7 +847,7 @@ void test_get_refuses_a_slot_that_holds_nothing(void)
     Slaac.get(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
 
-    IO(work_a)->addr_args.index = (uint8_t)IDEMIP_IP6_ADDRESSES;
+    IO(work_a)->addr_args.index = (embed_u8)IDEMIP_IP6_ADDRESSES;
     Slaac.get(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
 }
@@ -912,8 +912,8 @@ void test_a_prefix_option_outside_its_own_fields_is_refused(void)
                 .now_ms = 1000u, .autonomous = EMBED_TRUE, .authenticated = EMBED_TRUE);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IO(work_a)->status, "a Prefix Length past 128 was taken");
 
-    feed_prefix(.w = work_a, .prefix = NULL, .prefix_len = 64u, .valid_s = 100u, .preferred_s = 100u, .now_ms = 1000u,
-                .autonomous = EMBED_TRUE, .authenticated = EMBED_TRUE);
+    feed_prefix(.w = work_a, .prefix = EMBED_NULL, .prefix_len = 64u, .valid_s = 100u, .preferred_s = 100u,
+                .now_ms = 1000u, .autonomous = EMBED_TRUE, .authenticated = EMBED_TRUE);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IO(work_a)->status, "an option with no prefix was taken");
 }
 
@@ -923,7 +923,7 @@ void test_the_link_local_prefix_is_the_first_ten_bits_and_not_the_first_octet(vo
 {
     Slaac.clear(work_a);
 
-    static const uint8_t site_local[IDEMIP_IP6_ADDR_LEN] = {0xFE, 0xC0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+    static const embed_u8 site_local[IDEMIP_IP6_ADDR_LEN] = {0xFE, 0xC0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
     feed_prefix(.w = work_a, .prefix = site_local, .prefix_len = 64u, .valid_s = 100u, .preferred_s = 100u,
                 .now_ms = 1000u, .autonomous = EMBED_TRUE, .authenticated = EMBED_TRUE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
@@ -943,7 +943,7 @@ void test_an_identifier_this_unit_cannot_lay_into_an_address_forms_none(void)
     // The sum is right and there is no identifier.
     IO(work_a)->prefix_args.prefix = g_prefix;
     IO(work_a)->prefix_args.prefix_len = 64u;
-    IO(work_a)->prefix_args.iid = NULL;
+    IO(work_a)->prefix_args.iid = EMBED_NULL;
     IO(work_a)->prefix_args.iid_bits = 64u;
     IO(work_a)->prefix_args.valid_s = 100u;
     IO(work_a)->prefix_args.preferred_s = 100u;
@@ -974,12 +974,12 @@ void test_an_address_already_in_the_list_is_reported_rather_than_added_twice(voi
                 .now_ms = 1000u, .autonomous = EMBED_TRUE, .authenticated = EMBED_TRUE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT8(1u, IO(work_a)->addresses);
-    uint8_t formed[IDEMIP_IP6_ADDR_LEN];
+    embed_u8 formed[IDEMIP_IP6_ADDR_LEN];
     EMBED_CALL(proxim.read, ProximusCfg, .dst = formed, .at = IO(work_a)->addr, .size = IDEMIP_IP6_ADDR_LEN);
 
     // The same address, out of a shorter prefix and a longer identifier: the option is a new one to
     // the list, and the address it forms is not.
-    uint8_t wide_iid[IDEMIP_IP6_ADDR_LEN];
+    embed_u8 wide_iid[IDEMIP_IP6_ADDR_LEN];
     EMBED_CALL(proxim.read, ProximusCfg, .dst = wide_iid, .at = &formed[IDEMIP_IP6_ADDR_LEN - 9u], .size = 9u);
     IO(work_a)->prefix_args.prefix = g_prefix;
     IO(work_a)->prefix_args.prefix_len = 56u;
@@ -1003,11 +1003,11 @@ void test_a_full_list_is_busy_for_a_link_local_address(void)
 {
     Slaac.clear(work_a);
 
-    uint8_t iid[8];
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = iid, .at = g_iid, .size = sizeof iid);
-    for (uint8_t k = 0u; k < (uint8_t)IDEMIP_IP6_ADDRESSES; k++)
+    embed_u8 iid[8];
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = iid, .at = g_iid, .size = EMBED_SIZEOF(iid));
+    for (embed_u8 k = 0u; k < (embed_u8)IDEMIP_IP6_ADDRESSES; k++)
     {
-        iid[7] = (uint8_t)(0x10u + k);
+        iid[7] = (embed_u8)(0x10u + k);
         link_local(work_a, iid, 64u);
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IO(work_a)->status, "a link-local address was refused a free slot");
     }
@@ -1029,7 +1029,7 @@ void test_a_prefix_is_compared_over_the_bits_its_length_names(void)
 
     // Same first octet as the link-local prefix, different second: the two bits are what separate
     // them, and this is not link-local, so it is not silently ignored on the way in either.
-    static const uint8_t near_ll[IDEMIP_IP6_ADDR_LEN] = {0xFE, 0x40, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+    static const embed_u8 near_ll[IDEMIP_IP6_ADDR_LEN] = {0xFE, 0x40, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
     feed_prefix(.w = work_a, .prefix = near_ll, .prefix_len = 10u, .valid_s = 100u, .preferred_s = 100u,
                 .now_ms = 1000u, .autonomous = EMBED_TRUE, .authenticated = EMBED_TRUE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
@@ -1037,9 +1037,9 @@ void test_a_prefix_is_compared_over_the_bits_its_length_names(void)
 
     // A prefix of no bits at all is compared over no octets, and 128 bits of identifier is the whole
     // address: sec 5.3's sum is met, so this one does form.
-    static const uint8_t any[IDEMIP_IP6_ADDR_LEN] = {0};
-    static const uint8_t whole_iid[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 0x02,
-                                                           0,    0,    0,    0,    0, 0, 0, 0x01};
+    static const embed_u8 any[IDEMIP_IP6_ADDR_LEN] = {0};
+    static const embed_u8 whole_iid[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 0x02,
+                                                            0,    0,    0,    0,    0, 0, 0, 0x01};
     IO(work_a)->prefix_args.prefix = any;
     IO(work_a)->prefix_args.prefix_len = 0u;
     IO(work_a)->prefix_args.iid = whole_iid;
@@ -1087,18 +1087,18 @@ void test_the_address_entries_refuse_what_names_no_address(void)
     link_local(work_a, g_iid, 64u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
 
-    IO(work_a)->addr_args.addr = NULL;
+    IO(work_a)->addr_args.addr = EMBED_NULL;
     Slaac.find(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IO(work_a)->status, "a lookup for no address was answered");
     Slaac.remove(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IO(work_a)->status, "a removal of no address was made");
 
-    IO(work_a)->addr_args.index = (uint8_t)IDEMIP_IP6_ADDRESSES;
+    IO(work_a)->addr_args.index = (embed_u8)IDEMIP_IP6_ADDRESSES;
     Slaac.get(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IO(work_a)->status, "a slot past the list was read");
 
     // A slot inside the list that nobody has taken is not an address either.
-    IO(work_a)->addr_args.index = (uint8_t)(IDEMIP_IP6_ADDRESSES - 1u);
+    IO(work_a)->addr_args.index = (embed_u8)(IDEMIP_IP6_ADDRESSES - 1u);
     Slaac.get(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IO(work_a)->status, "a slot nobody took was read as an address");
 
@@ -1156,17 +1156,17 @@ void test_an_advertisement_meeting_an_address_with_nothing_left_takes_the_two_ho
 #define T0_MS 1000u
 #define REGEN_MS (IDEMIP_SLAAC_REGEN_ADVANCE_S * 1000u)
 
-static const uint8_t g_temp_iid[8] = {0x5Cu, 0x13u, 0x77u, 0x02u, 0x9Eu, 0x41u, 0xD0u, 0x08u};
-static const uint8_t g_temp_iid2[8] = {0x6Au, 0x24u, 0x88u, 0x13u, 0xAFu, 0x52u, 0xE1u, 0x19u};
-static const uint8_t g_temp_addr[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0,    0,    0,    0x01,
-                                                         0x5C, 0x13, 0x77, 0x02, 0x9E, 0x41, 0xD0, 0x08};
+static const embed_u8 g_temp_iid[8] = {0x5Cu, 0x13u, 0x77u, 0x02u, 0x9Eu, 0x41u, 0xD0u, 0x08u};
+static const embed_u8 g_temp_iid2[8] = {0x6Au, 0x24u, 0x88u, 0x13u, 0xAFu, 0x52u, 0xE1u, 0x19u};
+static const embed_u8 g_temp_addr[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0,    0,    0,    0x01,
+                                                          0x5C, 0x13, 0x77, 0x02, 0x9E, 0x41, 0xD0, 0x08};
 
 static IdemIpMs stored(const embed_stored_u64 *at)
 {
     return EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = at);
 }
 
-static void temp_in(uint8_t *w, const uint8_t *prefix, const uint8_t *iid, uint32_t now_ms, uint32_t rand)
+static void temp_in(embed_u8 *w, const embed_u8 *prefix, const embed_u8 *iid, embed_u32 now_ms, embed_u32 rand)
 {
     IO(w)->prefix_args.prefix = prefix;
     IO(w)->prefix_args.prefix_len = 64u;
@@ -1179,7 +1179,7 @@ static void temp_in(uint8_t *w, const uint8_t *prefix, const uint8_t *iid, uint3
 
 // A stable address on g_prefix, valid for a week and preferred for three days, then one temporary
 // address on it at T0_MS with a DESYNC_FACTOR of zero.
-static void stable_and_temporary(uint8_t *w)
+static void stable_and_temporary(embed_u8 *w)
 {
     Slaac.clear(w);
     feed_prefix(w, g_prefix, 64u, 7u * DAY_S, 3u * DAY_S, T0_MS, EMBED_TRUE, EMBED_FALSE);
@@ -1299,9 +1299,9 @@ void test_temporary_in_refuses_what_it_cannot_form(void)
     temp_in(work_a, g_prefix, g_temp_iid, T0_MS, 0u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IO(work_a)->status, "a prefix with no stable address took one");
     feed_prefix(work_a, g_prefix, 64u, HOUR_S, HOUR_S, T0_MS, EMBED_TRUE, EMBED_FALSE);
-    temp_in(work_a, NULL, g_temp_iid, T0_MS, 0u);
+    temp_in(work_a, EMBED_NULL, g_temp_iid, T0_MS, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
-    temp_in(work_a, g_prefix, NULL, T0_MS, 0u);
+    temp_in(work_a, g_prefix, EMBED_NULL, T0_MS, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
     IO(work_a)->prefix_args.iid = g_temp_iid;
     IO(work_a)->prefix_args.iid_bits = 56u;
@@ -1316,7 +1316,7 @@ void test_temporary_in_refuses_what_it_cannot_form(void)
 void test_an_identifier_already_on_the_prefix_is_refused(void)
 {
     stable_and_temporary(work_a);
-    const uint8_t temp_slot = IO(work_a)->entry;
+    const embed_u8 temp_slot = IO(work_a)->entry;
     temp_in(work_a, g_prefix, g_temp_iid, T0_MS, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT8(temp_slot, IO(work_a)->entry);
@@ -1344,7 +1344,7 @@ void test_a_full_list_is_busy_for_a_temporary_address(void)
 void test_a_tick_asks_for_a_successor_regen_advance_before_deprecation(void)
 {
     stable_and_temporary(work_a);
-    const uint32_t deprecate_ms = T0_MS + DAY_MS;
+    const embed_u32 deprecate_ms = T0_MS + DAY_MS;
     tick_at(work_a, deprecate_ms - REGEN_MS - 1u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IO(work_a)->status);
     tick_at(work_a, deprecate_ms - REGEN_MS);
@@ -1390,7 +1390,7 @@ void test_an_option_bounds_a_temporary_address_by_its_creation_time(void)
     stable_and_temporary(work_a);
     const IdemIpMs valid_cap = (IdemIpMs)T0_MS + (IdemIpMs)IDEMIP_SLAAC_TEMP_VALID_S * 1000u;
     const IdemIpMs preferred_cap = (IdemIpMs)T0_MS + (IdemIpMs)IDEMIP_SLAAC_TEMP_PREFERRED_S * 1000u;
-    const uint32_t later = T0_MS + (HOUR_S * 1000u);
+    const embed_u32 later = T0_MS + (HOUR_S * 1000u);
 
     // Lifetimes past the bounds are held at them.
     feed_prefix(work_a, g_prefix, 64u, 7u * DAY_S, 3u * DAY_S, later, EMBED_TRUE, EMBED_FALSE);
@@ -1499,7 +1499,7 @@ void test_drop_temporaries_removes_only_the_temporary_addresses(void)
 
 // --- the wait ----------------------------------------------------------------
 
-static uint32_t wait_at(uint32_t now_ms)
+static embed_u32 wait_at(embed_u32 now_ms)
 {
     IO(work_a)->tick_args.now_ms = now_ms;
     Slaac.wait(work_a);
@@ -1516,8 +1516,8 @@ void test_the_wait_ends_at_the_next_step(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, wait_at(T0_MS));
     feed_prefix(work_a, g_prefix, 64u, 200u, 100u, T0_MS, EMBED_TRUE, EMBED_FALSE);
-    const uint32_t ends[2] = {T0_MS + 100000u, T0_MS + 200000u};
-    uint32_t now = T0_MS;
+    const embed_u32 ends[2] = {T0_MS + 100000u, T0_MS + 200000u};
+    embed_u32 now = T0_MS;
     for (unsigned i = 0u; i < 2u; i++)
     {
         TEST_ASSERT_EQUAL_UINT32(ends[i] - now, wait_at(now));
@@ -1531,7 +1531,7 @@ void test_the_wait_ends_at_the_next_step(void)
     TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, wait_at(now));
     // RFC 8981 sec 3.5 has the successor REGEN_ADVANCE before the end.
     stable_and_temporary(work_a);
-    const uint32_t due = T0_MS + (IDEMIP_SLAAC_TEMP_PREFERRED_S * 1000u) - REGEN_MS;
+    const embed_u32 due = T0_MS + (IDEMIP_SLAAC_TEMP_PREFERRED_S * 1000u) - REGEN_MS;
     TEST_ASSERT_EQUAL_UINT32(due - T0_MS, wait_at(T0_MS));
     tick_at(work_a, due);
     TEST_ASSERT_TRUE(IO(work_a)->regenerate);
@@ -1540,7 +1540,7 @@ void test_the_wait_ends_at_the_next_step(void)
     stable_and_temporary(work_a);
     feed_prefix(work_a, g_prefix, 64u, 7u * DAY_S, 1u, T0_MS, EMBED_TRUE, EMBED_FALSE);
     TEST_ASSERT_EQUAL_UINT32(0u, wait_at(T0_MS));
-    Slaac.wait(NULL);
+    Slaac.wait(EMBED_NULL);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work_a, .val = 0, .bytes = IDEMIP_SLAAC_BORROW);
     Slaac.wait(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);

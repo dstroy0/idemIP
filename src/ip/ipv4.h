@@ -39,14 +39,14 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    uint8_t tos;
-    uint16_t total_len;
-    uint16_t id;
-    uint16_t flags_frag;
-    uint8_t ttl;
-    uint8_t proto;
-    uint32_t src;
-    uint32_t dst;
+    embed_u8 tos;
+    embed_u16 total_len;
+    embed_u16 id;
+    embed_u16 flags_frag;
+    embed_u8 ttl;
+    embed_u8 proto;
+    embed_u32 src;
+    embed_u32 dst;
 } IdemIpIp4Fields;
 
 // ---------------------------------------------------------------------------
@@ -58,28 +58,28 @@ typedef struct
 /** @brief Reading a field out of a header. Every multi-byte field is assembled from its bytes. */
 typedef struct
 {
-    uint8_t (*version)(const uint8_t *h);
-    uint8_t (*ihl)(const uint8_t *h);
-    size_t (*hdr_len)(const uint8_t *h);
-    uint8_t (*tos)(const uint8_t *h);
-    uint16_t (*total_len)(const uint8_t *h);
-    uint16_t (*id)(const uint8_t *h);
-    uint16_t (*flags_frag)(const uint8_t *h);
-    embed_bool (*reserved)(const uint8_t *h);
-    embed_bool (*df)(const uint8_t *h);
-    embed_bool (*mf)(const uint8_t *h);
-    uint16_t (*frag_units)(const uint8_t *h);
-    uint32_t (*frag_offset_bytes)(const uint8_t *h);
-    embed_bool (*is_fragment)(const uint8_t *h);
-    uint8_t (*ttl)(const uint8_t *h);
-    uint8_t (*proto)(const uint8_t *h);
-    uint16_t (*cksum)(const uint8_t *h);
-    uint32_t (*src)(const uint8_t *h);
-    uint32_t (*dst)(const uint8_t *h);
-    uint16_t (*payload_len)(const uint8_t *h);
-    const uint8_t *(*options)(const uint8_t *h);
-    size_t (*options_len)(const uint8_t *h);
-    embed_bool (*router_alert)(const uint8_t *h);
+    embed_u8 (*version)(const embed_u8 *h);
+    embed_u8 (*ihl)(const embed_u8 *h);
+    embed_word (*hdr_len)(const embed_u8 *h);
+    embed_u8 (*tos)(const embed_u8 *h);
+    embed_u16 (*total_len)(const embed_u8 *h);
+    embed_u16 (*id)(const embed_u8 *h);
+    embed_u16 (*flags_frag)(const embed_u8 *h);
+    embed_bool (*reserved)(const embed_u8 *h);
+    embed_bool (*df)(const embed_u8 *h);
+    embed_bool (*mf)(const embed_u8 *h);
+    embed_u16 (*frag_units)(const embed_u8 *h);
+    embed_u32 (*frag_offset_bytes)(const embed_u8 *h);
+    embed_bool (*is_fragment)(const embed_u8 *h);
+    embed_u8 (*ttl)(const embed_u8 *h);
+    embed_u8 (*proto)(const embed_u8 *h);
+    embed_u16 (*cksum)(const embed_u8 *h);
+    embed_u32 (*src)(const embed_u8 *h);
+    embed_u32 (*dst)(const embed_u8 *h);
+    embed_u16 (*payload_len)(const embed_u8 *h);
+    const embed_u8 *(*options)(const embed_u8 *h);
+    embed_word (*options_len)(const embed_u8 *h);
+    embed_bool (*router_alert)(const embed_u8 *h);
 } Ip4ReadNs;
 EMBED_TABLE_LAYOUT(Ip4ReadNs, version, ihl, hdr_len, tos, total_len, id, flags_frag, reserved, df, mf, frag_units,
                    frag_offset_bytes, is_fragment, ttl, proto, cksum, src, dst, payload_len, options, options_len,
@@ -88,18 +88,18 @@ EMBED_TABLE_LAYOUT(Ip4ReadNs, version, ihl, hdr_len, tos, total_len, id, flags_f
 /** @brief Writing a field into a header, in network order, and sealing one. */
 typedef struct
 {
-    void (*set_ver_ihl)(uint8_t *h, uint8_t ihl);
-    void (*set_tos)(uint8_t *h, uint8_t tos);
-    void (*set_total_len)(uint8_t *h, uint16_t len);
-    void (*set_id)(uint8_t *h, uint16_t id);
-    void (*set_flags_frag)(uint8_t *h, uint16_t flags_frag);
-    void (*set_ttl)(uint8_t *h, uint8_t ttl);
-    void (*set_proto)(uint8_t *h, uint8_t proto);
-    void (*set_cksum)(uint8_t *h, uint16_t sum);
-    void (*set_src)(uint8_t *h, uint32_t addr);
-    void (*set_dst)(uint8_t *h, uint32_t addr);
-    void (*recksum)(uint8_t *h);
-    void (*build)(uint8_t *h, const IdemIpIp4Fields *f);
+    void (*set_ver_ihl)(embed_u8 *h, embed_u8 ihl);
+    void (*set_tos)(embed_u8 *h, embed_u8 tos);
+    void (*set_total_len)(embed_u8 *h, embed_u16 len);
+    void (*set_id)(embed_u8 *h, embed_u16 id);
+    void (*set_flags_frag)(embed_u8 *h, embed_u16 flags_frag);
+    void (*set_ttl)(embed_u8 *h, embed_u8 ttl);
+    void (*set_proto)(embed_u8 *h, embed_u8 proto);
+    void (*set_cksum)(embed_u8 *h, embed_u16 sum);
+    void (*set_src)(embed_u8 *h, embed_u32 addr);
+    void (*set_dst)(embed_u8 *h, embed_u32 addr);
+    void (*recksum)(embed_u8 *h);
+    void (*build)(embed_u8 *h, const IdemIpIp4Fields *f);
 } Ip4WriteNs;
 EMBED_TABLE_LAYOUT(Ip4WriteNs, set_ver_ihl, set_tos, set_total_len, set_id, set_flags_frag, set_ttl, set_proto,
                    set_cksum, set_src, set_dst, recksum, build);
@@ -107,11 +107,11 @@ EMBED_TABLE_LAYOUT(Ip4WriteNs, set_ver_ihl, set_tos, set_total_len, set_id, set_
 /** @brief The checks RFC 1122 sec 3.2.1 puts on a received datagram. */
 typedef struct
 {
-    embed_bool (*version_ok)(const uint8_t *h);
-    embed_bool (*ihl_ok)(const uint8_t *h);
-    embed_bool (*len_ok)(const uint8_t *h, size_t avail);
-    embed_bool (*cksum_ok)(const uint8_t *h);
-    IdemIpStatus (*verify)(const uint8_t *h, size_t avail);
+    embed_bool (*version_ok)(const embed_u8 *h);
+    embed_bool (*ihl_ok)(const embed_u8 *h);
+    embed_bool (*len_ok)(const embed_u8 *h, embed_word avail);
+    embed_bool (*cksum_ok)(const embed_u8 *h);
+    IdemIpStatus (*verify)(const embed_u8 *h, embed_word avail);
 } Ip4VerifyNs;
 EMBED_TABLE_LAYOUT(Ip4VerifyNs, version_ok, ihl_ok, len_ok, cksum_ok, verify);
 
@@ -129,8 +129,8 @@ EMBED_TABLE_LAYOUT(Ip4VerifyNs, version_ok, ihl_ok, len_ok, cksum_ok, verify);
  */
 typedef struct
 {
-    uint8_t (*ones)(uint32_t mask);
-    embed_bool (*contiguous)(uint32_t mask);
+    embed_u8 (*ones)(embed_u32 mask);
+    embed_bool (*contiguous)(embed_u32 mask);
 } Ip4MaskNs;
 EMBED_TABLE_LAYOUT(Ip4MaskNs, ones, contiguous);
 
@@ -138,50 +138,50 @@ EMBED_TABLE_LAYOUT(Ip4MaskNs, ones, contiguous);
  *  @brief Nameable so a static const table can name them, and for no other reason. The tables are
  *         still the whole surface: call through them.
  *  @{ */
-uint8_t idemip_ip4_version(const uint8_t *h);
-uint8_t idemip_ip4_ihl(const uint8_t *h);
-size_t idemip_ip4_hdr_len(const uint8_t *h);
-uint8_t idemip_ip4_tos(const uint8_t *h);
-uint16_t idemip_ip4_total_len(const uint8_t *h);
-uint16_t idemip_ip4_id(const uint8_t *h);
-uint16_t idemip_ip4_flags_frag(const uint8_t *h);
-embed_bool idemip_ip4_reserved(const uint8_t *h);
-embed_bool idemip_ip4_df(const uint8_t *h);
-embed_bool idemip_ip4_mf(const uint8_t *h);
-uint16_t idemip_ip4_frag_units(const uint8_t *h);
-uint32_t idemip_ip4_frag_offset_bytes(const uint8_t *h);
-embed_bool idemip_ip4_is_fragment(const uint8_t *h);
-uint8_t idemip_ip4_ttl(const uint8_t *h);
-uint8_t idemip_ip4_proto(const uint8_t *h);
-uint16_t idemip_ip4_cksum(const uint8_t *h);
-uint32_t idemip_ip4_src(const uint8_t *h);
-uint32_t idemip_ip4_dst(const uint8_t *h);
-uint16_t idemip_ip4_payload_len(const uint8_t *h);
-const uint8_t *idemip_ip4_options(const uint8_t *h);
-size_t idemip_ip4_options_len(const uint8_t *h);
-embed_bool idemip_ip4_router_alert(const uint8_t *h);
+embed_u8 idemip_ip4_version(const embed_u8 *h);
+embed_u8 idemip_ip4_ihl(const embed_u8 *h);
+embed_word idemip_ip4_hdr_len(const embed_u8 *h);
+embed_u8 idemip_ip4_tos(const embed_u8 *h);
+embed_u16 idemip_ip4_total_len(const embed_u8 *h);
+embed_u16 idemip_ip4_id(const embed_u8 *h);
+embed_u16 idemip_ip4_flags_frag(const embed_u8 *h);
+embed_bool idemip_ip4_reserved(const embed_u8 *h);
+embed_bool idemip_ip4_df(const embed_u8 *h);
+embed_bool idemip_ip4_mf(const embed_u8 *h);
+embed_u16 idemip_ip4_frag_units(const embed_u8 *h);
+embed_u32 idemip_ip4_frag_offset_bytes(const embed_u8 *h);
+embed_bool idemip_ip4_is_fragment(const embed_u8 *h);
+embed_u8 idemip_ip4_ttl(const embed_u8 *h);
+embed_u8 idemip_ip4_proto(const embed_u8 *h);
+embed_u16 idemip_ip4_cksum(const embed_u8 *h);
+embed_u32 idemip_ip4_src(const embed_u8 *h);
+embed_u32 idemip_ip4_dst(const embed_u8 *h);
+embed_u16 idemip_ip4_payload_len(const embed_u8 *h);
+const embed_u8 *idemip_ip4_options(const embed_u8 *h);
+embed_word idemip_ip4_options_len(const embed_u8 *h);
+embed_bool idemip_ip4_router_alert(const embed_u8 *h);
 
-void idemip_ip4_set_ver_ihl(uint8_t *h, uint8_t ihl);
-void idemip_ip4_set_tos(uint8_t *h, uint8_t tos);
-void idemip_ip4_set_total_len(uint8_t *h, uint16_t len);
-void idemip_ip4_set_id(uint8_t *h, uint16_t id);
-void idemip_ip4_set_flags_frag(uint8_t *h, uint16_t flags_frag);
-void idemip_ip4_set_ttl(uint8_t *h, uint8_t ttl);
-void idemip_ip4_set_proto(uint8_t *h, uint8_t proto);
-void idemip_ip4_set_cksum(uint8_t *h, uint16_t sum);
-void idemip_ip4_set_src(uint8_t *h, uint32_t addr);
-void idemip_ip4_set_dst(uint8_t *h, uint32_t addr);
-void idemip_ip4_recksum(uint8_t *h);
-void idemip_ip4_build(uint8_t *h, const IdemIpIp4Fields *f);
+void idemip_ip4_set_ver_ihl(embed_u8 *h, embed_u8 ihl);
+void idemip_ip4_set_tos(embed_u8 *h, embed_u8 tos);
+void idemip_ip4_set_total_len(embed_u8 *h, embed_u16 len);
+void idemip_ip4_set_id(embed_u8 *h, embed_u16 id);
+void idemip_ip4_set_flags_frag(embed_u8 *h, embed_u16 flags_frag);
+void idemip_ip4_set_ttl(embed_u8 *h, embed_u8 ttl);
+void idemip_ip4_set_proto(embed_u8 *h, embed_u8 proto);
+void idemip_ip4_set_cksum(embed_u8 *h, embed_u16 sum);
+void idemip_ip4_set_src(embed_u8 *h, embed_u32 addr);
+void idemip_ip4_set_dst(embed_u8 *h, embed_u32 addr);
+void idemip_ip4_recksum(embed_u8 *h);
+void idemip_ip4_build(embed_u8 *h, const IdemIpIp4Fields *f);
 
-embed_bool idemip_ip4_version_ok(const uint8_t *h);
-embed_bool idemip_ip4_ihl_ok(const uint8_t *h);
-embed_bool idemip_ip4_len_ok(const uint8_t *h, size_t avail);
-embed_bool idemip_ip4_cksum_ok(const uint8_t *h);
-IdemIpStatus idemip_ip4_verify(const uint8_t *h, size_t avail);
+embed_bool idemip_ip4_version_ok(const embed_u8 *h);
+embed_bool idemip_ip4_ihl_ok(const embed_u8 *h);
+embed_bool idemip_ip4_len_ok(const embed_u8 *h, embed_word avail);
+embed_bool idemip_ip4_cksum_ok(const embed_u8 *h);
+IdemIpStatus idemip_ip4_verify(const embed_u8 *h, embed_word avail);
 
-uint8_t idemip_ip4_addr_mask_ones(uint32_t mask);
-embed_bool idemip_ip4_addr_mask_contiguous(uint32_t mask);
+embed_u8 idemip_ip4_addr_mask_ones(embed_u32 mask);
+embed_bool idemip_ip4_addr_mask_contiguous(embed_u32 mask);
 /** @} */
 
 /**

@@ -9,21 +9,21 @@
 
 #include "support/secret.h"
 
-static volatile uint8_t g_sink;
+static volatile embed_u8 g_sink;
 
 int main(int count, char **words)
 {
-    static const uint8_t table[4] = {3u, 1u, 0u, 2u};
-    static const uint8_t guess[4] = {1u, 2u, 3u, 0u};
-    uint8_t key[4] = {1u, 2u, 0u, 3u};
+    static const embed_u8 table[4] = {3u, 1u, 0u, 2u};
+    static const embed_u8 guess[4] = {1u, 2u, 3u, 0u};
+    embed_u8 key[4] = {1u, 2u, 0u, 3u};
     (void)words;
-    secret_mark(key, sizeof key);
+    secret_mark(key, EMBED_SIZEOF(key));
     if (count == 1)
     {
         g_sink = table[key[0]];
         return 0;
     }
-    for (size_t at = 0u; at < sizeof key; at++)
+    for (embed_word at = 0u; at < EMBED_SIZEOF(key); at++)
     {
         if (key[at] != guess[at])
         {

@@ -68,13 +68,13 @@ EMBED_STATIC_ASSERT(IDEMIP_IP4_IDENT_MDL_MS > 0u && IDEMIP_IP4_IDENT_MDL_MS < 0x
 typedef struct
 {
 #if IDEMIP_ENABLE_IP4_IDENT_PERMUTE
-    const uint8_t *key;
+    const embed_u8 *key;
 #endif
-    uint32_t now_ms;
-    uint16_t start;
+    embed_u32 now_ms;
+    embed_u16 start;
 
     IdemIpStatus status;
-    uint16_t id;
+    embed_u16 id;
 } Ip4IdentIo;
 
 // ---------------------------------------------------------------------------
@@ -85,7 +85,7 @@ typedef struct
 // block and the context are the whole borrow.
 
 #define IDEMIP_IP4_IDENT_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_IP4_IDENT_OFF_CTX (IDEMIP_IP4_IDENT_OFF_IO + IDEMIP_ROUND_UP(sizeof(Ip4IdentIo), IDEMIP_ALIGN))
+#define IDEMIP_IP4_IDENT_OFF_CTX (IDEMIP_IP4_IDENT_OFF_IO + IDEMIP_ROUND_UP(EMBED_SIZEOF(Ip4IdentIo), IDEMIP_ALIGN))
 
 #define IDEMIP_IP4_IDENT_OFF_PERMUTE IDEMIP_IP4_IDENT_CTX_BYTES ///< the work region of permute.h
 
@@ -121,15 +121,15 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const take)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const take)(embed_u8 *work);
 } Ip4IdentNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
 // entry reads is an operand in the block at offset zero, or a region of the borrow
 // at a fixed offset.
-void idemip_ip4_ident_clear(uint8_t *work);
-void idemip_ip4_ident_take(uint8_t *work);
+void idemip_ip4_ident_clear(embed_u8 *work);
+void idemip_ip4_ident_take(embed_u8 *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.

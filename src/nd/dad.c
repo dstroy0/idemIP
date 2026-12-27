@@ -38,57 +38,58 @@ EMBED_BEGIN_DECLS
 // of this entry that came back in it. nonces holds the last IDEMIP_DAD_NONCES nonces, held of them
 // written, next the slot the next one takes.
 #if IDEMIP_ENABLE_ND6_ENHANCED_DAD
-#define DAD_ENHANCED_BYTES (5u + ((size_t)IDEMIP_DAD_NONCES * IDEMIP_DAD_NONCE_LEN))
+#define DAD_ENHANCED_BYTES (5u + ((embed_word)IDEMIP_DAD_NONCES * IDEMIP_DAD_NONCE_LEN))
 #else
 #define DAD_ENHANCED_BYTES 0u
 #endif
 #define DAD_ENTRY_USED                                                                                                 \
-    (sizeof(IdemIpMs) + 4u + IDEMIP_IP6_ADDR_LEN + sizeof(IdemIpDadState) + 3u + (2u * sizeof(embed_bool)))
+    (EMBED_SIZEOF(IdemIpMs) + 4u + IDEMIP_IP6_ADDR_LEN + EMBED_SIZEOF(IdemIpDadState) + 3u +                           \
+     (2u * EMBED_SIZEOF(embed_bool)))
 EMBED_STATIC_ASSERT(DAD_ENTRY_USED + DAD_ENHANCED_BYTES < (1u << IDEMIP_DAD_ENTRY_SHIFT),
                     "a DAD entry is short of its fields and nonces - raise IDEMIP_DAD_ENTRY_SHIFT in idemip_config.h");
 typedef struct
 {
     embed_stored_u64 deadline;
-    uint32_t retrans_ms;
-    uint8_t addr[IDEMIP_IP6_ADDR_LEN];
+    embed_u32 retrans_ms;
+    embed_u8 addr[IDEMIP_IP6_ADDR_LEN];
     IdemIpDadState state;
-    uint8_t sent;
-    uint8_t received;
-    uint8_t announced;
+    embed_u8 sent;
+    embed_u8 received;
+    embed_u8 announced;
     embed_bool hw_derived;
     embed_bool optimistic;
 #if IDEMIP_ENABLE_ND6_ENHANCED_DAD
-    uint8_t goal;
-    uint8_t round_sent;
-    uint8_t looped;
-    uint8_t held;
-    uint8_t next;
-    uint8_t nonces[IDEMIP_DAD_NONCES][IDEMIP_DAD_NONCE_LEN];
+    embed_u8 goal;
+    embed_u8 round_sent;
+    embed_u8 looped;
+    embed_u8 held;
+    embed_u8 next;
+    embed_u8 nonces[IDEMIP_DAD_NONCES][IDEMIP_DAD_NONCE_LEN];
 #endif
-    uint8_t pad[(1u << IDEMIP_DAD_ENTRY_SHIFT) - (DAD_ENTRY_USED + DAD_ENHANCED_BYTES)];
+    embed_u8 pad[(1u << IDEMIP_DAD_ENTRY_SHIFT) - (DAD_ENTRY_USED + DAD_ENHANCED_BYTES)];
 } DadEntry;
 
 // The running context: the sec 5.1 configuration this interface was bound to, and the mark.
 typedef struct
 {
-    uint32_t ready;
+    embed_u32 ready;
     const IdemIpDadCfg *cfg;
-    uint32_t tick_ms; // the last reading of the caller's 32-bit millisecond clock
-    uint32_t tick_hi; // its high word, raised each time that reading wraps
+    embed_u32 tick_ms; // the last reading of the caller's 32-bit millisecond clock
+    embed_u32 tick_hi; // its high word, raised each time that reading wraps
 } DadCtx;
 
 // Where this unit's context sits, as a compile-time fact: on the alignment, and inside what
 // holds it. common.h's IDEMIP_ASSERT_REGION states both.
-IDEMIP_ASSERT_REGION(IDEMIP_DAD_OFF_CTX, sizeof(DadCtx), IDEMIP_DAD_OFF_ENTRIES, "dad's context");
+IDEMIP_ASSERT_REGION(IDEMIP_DAD_OFF_CTX, EMBED_SIZEOF(DadCtx), IDEMIP_DAD_OFF_ENTRIES, "dad's context");
 
 // An index is (i << SHIFT), so each entry is exactly its width.
-EMBED_STATIC_ASSERT(sizeof(DadEntry) == (1u << IDEMIP_DAD_ENTRY_SHIFT),
+EMBED_STATIC_ASSERT(EMBED_SIZEOF(DadEntry) == (1u << IDEMIP_DAD_ENTRY_SHIFT),
                     "a DAD entry must be 1 << IDEMIP_DAD_ENTRY_SHIFT wide");
 
 // The caller's borrow, split: the operand block, the context, then the table. dad.h publishes the
 // offsets; these two asserts prove the span covers them before anything runs. The first keeps the
 // context inside the region ahead of the table, the second the whole map inside the borrow.
-EMBED_STATIC_ASSERT(IDEMIP_DAD_OFF_CTX + sizeof(DadCtx) <= IDEMIP_DAD_OFF_ENTRIES,
+EMBED_STATIC_ASSERT(IDEMIP_DAD_OFF_CTX + EMBED_SIZEOF(DadCtx) <= IDEMIP_DAD_OFF_ENTRIES,
                     "IDEMIP_DAD_CTX_BYTES is short of the operand block and the context - raise it in idemip_config.h");
 EMBED_STATIC_ASSERT(IDEMIP_DAD_OFF_END <= IDEMIP_DAD_BORROW,
                     "IDEMIP_DAD_BORROW is short of the map - raise IDEMIP_DAD_CTX_BYTES in idemip_config.h");
@@ -104,54 +105,55 @@ EMBED_STATIC_ASSERT(IDEMIP_ND6_MAX_RTR_SOLICITATION_DELAY_MS < 0x10000u,
 // The regions, at their offsets in the caller's borrow.
 #define DAD_IO(w) IDEMIP_DAD_IO(w)
 #define DAD_CTX(w) ((DadCtx *)(void *)((w) + IDEMIP_DAD_OFF_CTX))
-#define DAD_AT(w, i) ((DadEntry *)(void *)((w) + IDEMIP_DAD_OFF_ENTRIES + ((size_t)(i) << IDEMIP_DAD_ENTRY_SHIFT)))
+#define DAD_AT(w, i) ((DadEntry *)(void *)((w) + IDEMIP_DAD_OFF_ENTRIES + ((embed_word)(i) << IDEMIP_DAD_ENTRY_SHIFT)))
 
 // Octets the context and the table span, which is what clear zeroes.
-#define DAD_STATE_BYTES ((size_t)IDEMIP_DAD_OFF_END - (size_t)IDEMIP_DAD_OFF_CTX)
+#define DAD_STATE_BYTES ((embed_word)IDEMIP_DAD_OFF_END - (embed_word)IDEMIP_DAD_OFF_CTX)
 
 // The count as the octet an index is compared against.
-#define DAD_ENTRIES ((uint8_t)IDEMIP_IP6_ADDRESSES)
+#define DAD_ENTRIES ((embed_u8)IDEMIP_IP6_ADDRESSES)
 
 // RFC 4291 sec 2.7.1: a solicited-node multicast address "is formed by taking the low-order 24 bits
 // of an address (unicast or anycast) and appending those bits to the prefix
 // FF02:0:0:0:0:1:FF00::/104", which is these 13 octets.
-static const uint8_t dad_solicited_prefix[13] = {0xFFu, 0x02u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0x01u, 0xFFu};
+static const embed_u8 dad_solicited_prefix[13] = {0xFFu, 0x02u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0x01u, 0xFFu};
 
 // A borrow clear has not run on holds no mark, so every entry but clear refuses it.
-static embed_bool dad_ready(uint8_t *work)
+static embed_bool dad_ready(embed_u8 *work)
 {
     return (embed_bool)(DAD_CTX(work)->ready == DAD_READY);
 }
 
 // --- addresses -------------------------------------------------------------
 
-static embed_bool dad_addr_eq(const uint8_t *a, const uint8_t *b)
+static embed_bool dad_addr_eq(const embed_u8 *a, const embed_u8 *b)
 {
     return (idemip_bytes_eq(a, b, IDEMIP_IP6_ADDR_LEN));
 }
 
 // RFC 4291 sec 2.7: a multicast address begins with FF.
-static embed_bool dad_is_multicast(const uint8_t *addr)
+static embed_bool dad_is_multicast(const embed_u8 *addr)
 {
     return (embed_bool)(addr[0] == 0xFFu);
 }
 
 // RFC 4291 sec 2.5.2: "The address 0:0:0:0:0:0:0:0 is called the unspecified address."
-static embed_bool dad_is_unspecified(const uint8_t *addr)
+static embed_bool dad_is_unspecified(const embed_u8 *addr)
 {
     return idemip_bytes_zero(addr, IDEMIP_IP6_ADDR_LEN);
 }
 
 // RFC 4291 sec 2.5.6: the first ten bits of a link-local address are 1111111010.
-static embed_bool dad_is_link_local(const uint8_t *addr)
+static embed_bool dad_is_link_local(const embed_u8 *addr)
 {
-    return (embed_bool)(addr[0] == 0xFEu && (uint8_t)(addr[1] & 0xC0u) == 0x80u);
+    return (embed_bool)(addr[0] == 0xFEu && (embed_u8)(addr[1] & 0xC0u) == 0x80u);
 }
 
 // RFC 4291 sec 2.7.1's FF02:0:0:0:0:1:FFXX:XXXX over the low-order 24 bits of @p addr.
-static void dad_solicited(uint8_t *out, const uint8_t *addr)
+static void dad_solicited(embed_u8 *out, const embed_u8 *addr)
 {
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = out, .at = dad_solicited_prefix, .size = sizeof dad_solicited_prefix);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = out, .at = dad_solicited_prefix,
+               .size = EMBED_SIZEOF(dad_solicited_prefix));
     out[13] = addr[13];
     out[14] = addr[14];
     out[15] = addr[15];
@@ -169,9 +171,9 @@ static embed_bool dad_due(IdemIpMs now, IdemIpMs deadline)
 // A draw over [0, span]. sec 5.4.2 delays "by a random delay between 0 and
 // MAX_RTR_SOLICITATION_DELAY". The low 16 bits scale by span + 1 and shift back, so the result covers
 // 0 through span and no divide runs.
-static uint32_t dad_draw(uint32_t rand, uint32_t range)
+static embed_u32 dad_draw(embed_u32 rand, embed_u32 range)
 {
-    return (uint32_t)(((rand & 0xFFFFu) * (range + 1u)) >> 16);
+    return (embed_u32)(((rand & 0xFFFFu) * (range + 1u)) >> 16);
 }
 
 // --- the table -------------------------------------------------------------
@@ -185,9 +187,9 @@ static embed_bool dad_running(IdemIpDadState state)
 }
 
 // The slot holding @p addr, or IDEMIP_DAD_NONE.
-static uint8_t dad_find_addr(uint8_t *work, const uint8_t *addr)
+static embed_u8 dad_find_addr(embed_u8 *work, const embed_u8 *addr)
 {
-    for (uint8_t i = 0; i < DAD_ENTRIES; i++)
+    for (embed_u8 i = 0; i < DAD_ENTRIES; i++)
     {
         const DadEntry *e = DAD_AT(work, i);
         if (e->state != IDEMIP_DAD_STATE_FREE && dad_addr_eq(e->addr, addr))
@@ -195,31 +197,31 @@ static uint8_t dad_find_addr(uint8_t *work, const uint8_t *addr)
             return i;
         }
     }
-    return (uint8_t)IDEMIP_DAD_NONE;
+    return (embed_u8)IDEMIP_DAD_NONE;
 }
 
 // The lowest free slot, or IDEMIP_DAD_NONE.
-static uint8_t dad_free_slot(uint8_t *work)
+static embed_u8 dad_free_slot(embed_u8 *work)
 {
-    for (uint8_t i = 0; i < DAD_ENTRIES; i++)
+    for (embed_u8 i = 0; i < DAD_ENTRIES; i++)
     {
         if (DAD_AT(work, i)->state == IDEMIP_DAD_STATE_FREE)
         {
             return i;
         }
     }
-    return (uint8_t)IDEMIP_DAD_NONE;
+    return (embed_u8)IDEMIP_DAD_NONE;
 }
 
 // Every result member, cleared, so an entry reports what this call found and never what the last one
 // did.
 static void dad_clear_results(DadIo *io)
 {
-    io->target = NULL;
-    io->nonce = NULL;
+    io->target = EMBED_NULL;
+    io->nonce = EMBED_NULL;
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &io->deadline, .count = 0u);
-    mmgr_buf_zero(io->solicited, sizeof io->solicited);
-    io->entry = (uint8_t)IDEMIP_DAD_NONE;
+    mmgr_buf_zero(io->solicited, EMBED_SIZEOF(io->solicited));
+    io->entry = (embed_u8)IDEMIP_DAD_NONE;
     io->state = IDEMIP_DAD_STATE_FREE;
     io->sent = 0u;
     io->received = 0u;
@@ -236,7 +238,7 @@ static void dad_clear_results(DadIo *io)
 
 // One entry, into the result members of the operand block. target and solicited are what sec 5.4.2
 // puts in a solicitation's Target Address and IP destination.
-static void dad_publish(uint8_t *work, uint8_t index)
+static void dad_publish(embed_u8 *work, embed_u8 index)
 {
     DadIo *io = DAD_IO(work);
     const DadEntry *e = DAD_AT(work, index);
@@ -257,7 +259,7 @@ static void dad_publish(uint8_t *work, uint8_t index)
 // address formed from an interface identifier based on the hardware address ... IP operation on the
 // interface SHOULD be disabled". The address stays in the table in the duplicate state, so a caller
 // that asks again gets the same answer until it stops the machine.
-static void dad_fail(uint8_t *work, uint8_t index)
+static void dad_fail(embed_u8 *work, embed_u8 index)
 {
     DadIo *io = DAD_IO(work);
     DadEntry *e = DAD_AT(work, index);
@@ -271,14 +273,14 @@ static void dad_fail(uint8_t *work, uint8_t index)
 // RFC 9131 sec 6.1.2: "a node SHOULD send up to MAX_NEIGHBOR_ADVERTISEMENT Neighbor Advertisement
 // messages", and "These advertisements MUST be separated by at least RetransTimer seconds." The
 // deadline is the next one, or zero after the last.
-static void dad_announce(uint8_t *work, uint8_t index, IdemIpMs now)
+static void dad_announce(embed_u8 *work, embed_u8 index, IdemIpMs now)
 {
     DadEntry *e = DAD_AT(work, index);
     DAD_IO(work)->send_na = EMBED_TRUE;
     e->announced++;
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &e->deadline,
-               .count = (e->announced < (uint8_t)IDEMIP_ND6_MAX_NEIGHBOR_ADVERTISEMENT) ? now + (IdemIpMs)e->retrans_ms
-                                                                                        : 0u);
+               .count = (e->announced < (embed_u8)IDEMIP_ND6_MAX_NEIGHBOR_ADVERTISEMENT) ? now + (IdemIpMs)e->retrans_ms
+                                                                                         : 0u);
 }
 #endif
 
@@ -287,7 +289,7 @@ static void dad_announce(uint8_t *work, uint8_t index, IdemIpMs now)
 static embed_bool dad_settled(const DadEntry *e)
 {
     const embed_bool owed =
-        (embed_bool)(e->announced != 0u && e->announced < (uint8_t)IDEMIP_ND6_MAX_NEIGHBOR_ADVERTISEMENT);
+        (embed_bool)(e->announced != 0u && e->announced < (embed_u8)IDEMIP_ND6_MAX_NEIGHBOR_ADVERTISEMENT);
     return (embed_bool)(e->state == IDEMIP_DAD_STATE_DUPLICATE || (e->state == IDEMIP_DAD_STATE_UNIQUE && !owed));
 }
 
@@ -298,14 +300,14 @@ static embed_bool dad_settled(const DadEntry *e)
 // to preferred", and it is for "a new global IPv6 address", so a link-local address sends none. An
 // optimistic address began its advertisements with its first solicitation, so it sends here only the
 // ones it still owes.
-static void dad_pass(uint8_t *work, uint8_t index, IdemIpMs now)
+static void dad_pass(embed_u8 *work, embed_u8 index, IdemIpMs now)
 {
     DadEntry *e = DAD_AT(work, index);
     e->state = IDEMIP_DAD_STATE_UNIQUE;
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &e->deadline, .count = 0u);
     DAD_IO(work)->unique = EMBED_TRUE;
 #if IDEMIP_ENABLE_ND6_GRATUITOUS_NA
-    if (!dad_is_link_local(e->addr) && e->announced < (uint8_t)IDEMIP_ND6_MAX_NEIGHBOR_ADVERTISEMENT)
+    if (!dad_is_link_local(e->addr) && e->announced < (embed_u8)IDEMIP_ND6_MAX_NEIGHBOR_ADVERTISEMENT)
     {
         dad_announce(work, index, now);
     }
@@ -326,7 +328,7 @@ static void dad_pass(uint8_t *work, uint8_t index, IdemIpMs now)
 // RFC 3971 sec 5.3.2: "The length of the random number MUST be at least 6 bytes."
 // RFC 3971 sec 5.3.3: "the sender MUST store the nonce internally so that it can recognize any replies containing that
 // particular nonce."
-static void dad_send(uint8_t *work, uint8_t index, IdemIpMs now)
+static void dad_send(embed_u8 *work, embed_u8 index, IdemIpMs now)
 {
     DadIo *io = DAD_IO(work);
     DadEntry *e = DAD_AT(work, index);
@@ -342,19 +344,19 @@ static void dad_send(uint8_t *work, uint8_t index, IdemIpMs now)
     // the node interface", and "These advertisements MUST be separated by at least RetransTimer
     // seconds." The solicitations of RFC 4429 run RetransTimer apart from that same moment, so each
     // owed advertisement goes with one. The deadline stays the solicitation's.
-    if (e->optimistic && !dad_is_link_local(e->addr) && e->announced < (uint8_t)IDEMIP_ND6_MAX_NEIGHBOR_ADVERTISEMENT)
+    if (e->optimistic && !dad_is_link_local(e->addr) && e->announced < (embed_u8)IDEMIP_ND6_MAX_NEIGHBOR_ADVERTISEMENT)
     {
         io->send_na = EMBED_TRUE;
         e->announced++;
     }
 #endif
 #if IDEMIP_ENABLE_ND6_ENHANCED_DAD
-    uint8_t *const nonce = e->nonces[e->next];
+    embed_u8 *const nonce = e->nonces[e->next];
     EMBED_CALL(proxim.read, ProximusCfg, .dst = nonce, .at = io->tick_args.nonce, .size = IDEMIP_DAD_NONCE_LEN);
     io->nonce = nonce;
     // Explicit cast narrows the next slot, which stays below IDEMIP_DAD_NONCES and so inside one octet.
-    e->next = (uint8_t)((e->next + 1u) % IDEMIP_DAD_NONCES);
-    if (e->held < (uint8_t)IDEMIP_DAD_NONCES)
+    e->next = (embed_u8)((e->next + 1u) % IDEMIP_DAD_NONCES);
+    if (e->held < (embed_u8)IDEMIP_DAD_NONCES)
     {
         e->held++;
     }
@@ -371,17 +373,17 @@ static void dad_send(uint8_t *work, uint8_t index, IdemIpMs now)
 // number of NS(DAD) messages transmitted RetransTimer milliseconds apart." An interface that loops its
 // own multicast back returns one copy of each solicitation of the round, which RFC 4862 sec 5.4.3
 // expects, so only a copy past those counts.
-static embed_bool dad_round_looped(uint8_t *work, const DadEntry *e)
+static embed_bool dad_round_looped(embed_u8 *work, const DadEntry *e)
 {
-    const uint8_t expected = DAD_CTX(work)->cfg->loopback ? e->round_sent : 0u;
+    const embed_u8 expected = DAD_CTX(work)->cfg->loopback ? e->round_sent : 0u;
     return (embed_bool)(e->looped > expected);
 }
 
 // The next round of sec 4.1, its first solicitation sent now, RetransTimer after the last.
-static void dad_round(uint8_t *work, uint8_t index, IdemIpMs now)
+static void dad_round(embed_u8 *work, embed_u8 index, IdemIpMs now)
 {
     DadEntry *e = DAD_AT(work, index);
-    e->goal = (uint8_t)IDEMIP_ND6_MAX_MULTICAST_SOLICIT;
+    e->goal = (embed_u8)IDEMIP_ND6_MAX_MULTICAST_SOLICIT;
     e->round_sent = 0u;
     e->looped = 0u;
     dad_send(work, index, now);
@@ -391,13 +393,13 @@ static void dad_round(uint8_t *work, uint8_t index, IdemIpMs now)
 // nonce of another length is not one this entry sent.
 //
 // RFC 8504 sec 6.3: "Nodes SHOULD implement this behavior where such detection is beneficial."
-static embed_bool dad_nonce_held(const DadEntry *e, const uint8_t *nonce, uint8_t nonce_len)
+static embed_bool dad_nonce_held(const DadEntry *e, const embed_u8 *nonce, embed_u8 nonce_len)
 {
-    if (nonce == NULL || nonce_len != (uint8_t)IDEMIP_DAD_NONCE_LEN)
+    if (nonce == EMBED_NULL || nonce_len != (embed_u8)IDEMIP_DAD_NONCE_LEN)
     {
         return EMBED_FALSE;
     }
-    for (uint8_t i = 0u; i < e->held; i++)
+    for (embed_u8 i = 0u; i < e->held; i++)
     {
         if (idemip_bytes_eq(e->nonces[i], nonce, IDEMIP_DAD_NONCE_LEN))
         {
@@ -414,12 +416,12 @@ static embed_bool dad_nonce_held(const DadEntry *e, const uint8_t *nonce, uint8_
 //
 // A slot whose deadline is still ahead is passed over, and a call that found none reports BUSY, since
 // the same call on a later tick fires one.
-static void dad_fire(uint8_t *work)
+static void dad_fire(embed_u8 *work)
 {
     DadIo *io = DAD_IO(work);
     const IdemIpMs now = idemip_ms_extend(&DAD_CTX(work)->tick_ms, &DAD_CTX(work)->tick_hi, io->tick_args.now_ms);
 
-    for (uint8_t i = 0; i < DAD_ENTRIES; i++)
+    for (embed_u8 i = 0; i < DAD_ENTRIES; i++)
     {
         const DadEntry *e = DAD_AT(work, i);
         if (e->state == IDEMIP_DAD_STATE_FREE || dad_settled(e) ||
@@ -479,7 +481,7 @@ static void dad_fire(uint8_t *work)
 // duplicate." An interface that loops its own multicast back expects the ones it sent. RFC 7527 tells
 // its own solicitations apart by their nonces, so a build with it has no use for the count.
 #if !IDEMIP_ENABLE_ND6_ENHANCED_DAD
-static void dad_solicitation(uint8_t *work, uint8_t index)
+static void dad_solicitation(embed_u8 *work, embed_u8 index)
 {
     DadEntry *e = DAD_AT(work, index);
     const DadCtx *ctx = DAD_CTX(work);
@@ -492,7 +494,7 @@ static void dad_solicitation(uint8_t *work, uint8_t index)
     {
         e->received++;
     }
-    uint8_t expected = ctx->cfg->loopback ? e->sent : 0u;
+    embed_u8 expected = ctx->cfg->loopback ? e->sent : 0u;
     if (e->received > expected)
     {
         dad_fail(work, index);
@@ -504,7 +506,7 @@ static void dad_solicitation(uint8_t *work, uint8_t index)
 
 // The context and the table, zeroed, then the mark. A zeroed slot is IDEMIP_DAD_STATE_FREE and holds
 // no address. The operand block is the caller's and is left as it stands.
-void idemip_dad_clear(uint8_t *work)
+void idemip_dad_clear(embed_u8 *work)
 {
     if (!work)
     {
@@ -519,7 +521,7 @@ void idemip_dad_clear(uint8_t *work)
 //
 // RFC 4862 sec 5.1: "A node MUST allow the following autoconfiguration-related variable to be configured by system
 // management for each multicast-capable interface"
-void idemip_dad_bind(uint8_t *work)
+void idemip_dad_bind(embed_u8 *work)
 {
     if (!work)
     {
@@ -528,7 +530,7 @@ void idemip_dad_bind(uint8_t *work)
     DadIo *io = DAD_IO(work);
     io->status = IDEMIP_ERR;
     dad_clear_results(io);
-    if (!dad_ready(work) || io->bind_args.cfg == NULL)
+    if (!dad_ready(work) || io->bind_args.cfg == EMBED_NULL)
     {
         return;
     }
@@ -542,7 +544,7 @@ void idemip_dad_bind(uint8_t *work)
 //
 // sec 5.4: "An interface whose DupAddrDetectTransmits variable is set to zero does not perform
 // Duplicate Address Detection", so the address is unique on the call that opened it.
-void idemip_dad_start(uint8_t *work)
+void idemip_dad_start(embed_u8 *work)
 {
     if (!work)
     {
@@ -552,7 +554,7 @@ void idemip_dad_start(uint8_t *work)
     io->status = IDEMIP_ERR;
     dad_clear_results(io);
     const DadCtx *ctx = DAD_CTX(work);
-    if (!dad_ready(work) || ctx->cfg == NULL || io->start_args.addr == NULL)
+    if (!dad_ready(work) || ctx->cfg == EMBED_NULL || io->start_args.addr == EMBED_NULL)
     {
         return;
     }
@@ -570,13 +572,13 @@ void idemip_dad_start(uint8_t *work)
         return;
     }
 #endif
-    if (dad_find_addr(work, io->start_args.addr) != (uint8_t)IDEMIP_DAD_NONE)
+    if (dad_find_addr(work, io->start_args.addr) != (embed_u8)IDEMIP_DAD_NONE)
     {
         return;
     }
     // A full table frees a slot when the caller stops a machine, so this is a retry and not a fault.
-    uint8_t index = dad_free_slot(work);
-    if (index == (uint8_t)IDEMIP_DAD_NONE)
+    embed_u8 index = dad_free_slot(work);
+    if (index == (embed_u8)IDEMIP_DAD_NONE)
     {
         io->status = IDEMIP_BUSY;
         return;
@@ -584,8 +586,8 @@ void idemip_dad_start(uint8_t *work)
 
     DadEntry *e = DAD_AT(work, index);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = e->addr, .at = io->start_args.addr, .size = IDEMIP_IP6_ADDR_LEN);
-    const uint32_t retrans =
-        (io->start_args.retrans_ms != 0u) ? io->start_args.retrans_ms : (uint32_t)IDEMIP_ND6_RETRANS_TIMER_MS;
+    const embed_u32 retrans =
+        (io->start_args.retrans_ms != 0u) ? io->start_args.retrans_ms : (embed_u32)IDEMIP_ND6_RETRANS_TIMER_MS;
     e->retrans_ms = retrans;
     e->sent = 0u;
     e->received = 0u;
@@ -613,7 +615,7 @@ void idemip_dad_start(uint8_t *work)
         EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &e->deadline,
                    .count = (io->start_args.delay && !e->optimistic)
                                 ? start + (IdemIpMs)dad_draw(io->start_args.rand,
-                                                             (uint32_t)IDEMIP_ND6_MAX_RTR_SOLICITATION_DELAY_MS)
+                                                             (embed_u32)IDEMIP_ND6_MAX_RTR_SOLICITATION_DELAY_MS)
                                 : start);
     }
     dad_publish(work, index);
@@ -621,7 +623,7 @@ void idemip_dad_start(uint8_t *work)
 }
 
 // The machine over an address, dropped, freeing its slot.
-void idemip_dad_stop(uint8_t *work)
+void idemip_dad_stop(embed_u8 *work)
 {
     if (!work)
     {
@@ -630,21 +632,21 @@ void idemip_dad_stop(uint8_t *work)
     DadIo *io = DAD_IO(work);
     io->status = IDEMIP_ERR;
     dad_clear_results(io);
-    if (!dad_ready(work) || io->addr_args.addr == NULL)
+    if (!dad_ready(work) || io->addr_args.addr == EMBED_NULL)
     {
         return;
     }
-    uint8_t index = dad_find_addr(work, io->addr_args.addr);
-    if (index == (uint8_t)IDEMIP_DAD_NONE)
+    embed_u8 index = dad_find_addr(work, io->addr_args.addr);
+    if (index == (embed_u8)IDEMIP_DAD_NONE)
     {
         return;
     }
     io->entry = index;
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = DAD_AT(work, index), .val = 0, .bytes = sizeof(DadEntry));
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = DAD_AT(work, index), .val = 0, .bytes = EMBED_SIZEOF(DadEntry));
     io->status = IDEMIP_OK;
 }
 
-void idemip_dad_find(uint8_t *work)
+void idemip_dad_find(embed_u8 *work)
 {
     if (!work)
     {
@@ -653,12 +655,12 @@ void idemip_dad_find(uint8_t *work)
     DadIo *io = DAD_IO(work);
     io->status = IDEMIP_ERR;
     dad_clear_results(io);
-    if (!dad_ready(work) || io->addr_args.addr == NULL)
+    if (!dad_ready(work) || io->addr_args.addr == EMBED_NULL)
     {
         return;
     }
-    uint8_t index = dad_find_addr(work, io->addr_args.addr);
-    if (index == (uint8_t)IDEMIP_DAD_NONE)
+    embed_u8 index = dad_find_addr(work, io->addr_args.addr);
+    if (index == (embed_u8)IDEMIP_DAD_NONE)
     {
         return;
     }
@@ -676,7 +678,7 @@ void idemip_dad_find(uint8_t *work)
 // RFC 4429 sec 3.3 runs the same two tests on an Optimistic Address: "Receipt of such an NS indicates
 // that the address is a duplicate", and the address is deconfigured as a tentative one is. A
 // solicitation from a unicast address gets a reply with O=0, which optimistic true reports.
-void idemip_dad_ns_in(uint8_t *work)
+void idemip_dad_ns_in(embed_u8 *work)
 {
     if (!work)
     {
@@ -685,12 +687,12 @@ void idemip_dad_ns_in(uint8_t *work)
     DadIo *io = DAD_IO(work);
     io->status = IDEMIP_ERR;
     dad_clear_results(io);
-    if (!dad_ready(work) || io->ns_in_args.target == NULL)
+    if (!dad_ready(work) || io->ns_in_args.target == EMBED_NULL)
     {
         return;
     }
-    uint8_t index = dad_find_addr(work, io->ns_in_args.target);
-    if (index == (uint8_t)IDEMIP_DAD_NONE)
+    embed_u8 index = dad_find_addr(work, io->ns_in_args.target);
+    if (index == (embed_u8)IDEMIP_DAD_NONE)
     {
         io->status = IDEMIP_OK;
         return;
@@ -731,7 +733,7 @@ void idemip_dad_ns_in(uint8_t *work)
 // RFC 4861's, which tentative false reports. RFC 4429 sec 4.2 treats an Optimistic Address the same
 // way: "When an NA is received from the collidee defending the address, the ON immediately stops using
 // the address and deconfigures it."
-void idemip_dad_na_in(uint8_t *work)
+void idemip_dad_na_in(embed_u8 *work)
 {
     if (!work)
     {
@@ -740,12 +742,12 @@ void idemip_dad_na_in(uint8_t *work)
     DadIo *io = DAD_IO(work);
     io->status = IDEMIP_ERR;
     dad_clear_results(io);
-    if (!dad_ready(work) || io->na_in_args.target == NULL)
+    if (!dad_ready(work) || io->na_in_args.target == EMBED_NULL)
     {
         return;
     }
-    uint8_t index = dad_find_addr(work, io->na_in_args.target);
-    if (index == (uint8_t)IDEMIP_DAD_NONE)
+    embed_u8 index = dad_find_addr(work, io->na_in_args.target);
+    if (index == (embed_u8)IDEMIP_DAD_NONE)
     {
         io->status = IDEMIP_OK;
         return;
@@ -764,7 +766,7 @@ void idemip_dad_na_in(uint8_t *work)
 
 // The solicitation goes back to the state before it. Its nonce stays, and no message has that nonce, so it matches
 // none.
-void idemip_dad_unsent(uint8_t *work)
+void idemip_dad_unsent(embed_u8 *work)
 {
     if (!work)
     {
@@ -773,12 +775,12 @@ void idemip_dad_unsent(uint8_t *work)
     DadIo *const io = DAD_IO(work);
     io->status = IDEMIP_ERR;
     dad_clear_results(io);
-    if (!dad_ready(work) || io->addr_args.addr == NULL)
+    if (!dad_ready(work) || io->addr_args.addr == EMBED_NULL)
     {
         return;
     }
-    const uint8_t index = dad_find_addr(work, io->addr_args.addr);
-    if (index == (uint8_t)IDEMIP_DAD_NONE || DAD_AT(work, index)->sent == 0u ||
+    const embed_u8 index = dad_find_addr(work, io->addr_args.addr);
+    if (index == (embed_u8)IDEMIP_DAD_NONE || DAD_AT(work, index)->sent == 0u ||
         !dad_running(DAD_AT(work, index)->state))
     {
         return;
@@ -794,7 +796,7 @@ void idemip_dad_unsent(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
-void idemip_dad_tick(uint8_t *work)
+void idemip_dad_tick(embed_u8 *work)
 {
     if (!work)
     {
@@ -803,14 +805,14 @@ void idemip_dad_tick(uint8_t *work)
     DadIo *io = DAD_IO(work);
     io->status = IDEMIP_ERR;
     dad_clear_results(io);
-    if (!dad_ready(work) || DAD_CTX(work)->cfg == NULL)
+    if (!dad_ready(work) || DAD_CTX(work)->cfg == EMBED_NULL)
     {
         return;
     }
 #if IDEMIP_ENABLE_ND6_ENHANCED_DAD
     // RFC 7527 sec 4.1: each solicitation carries a random nonce, so a tick that could send one and has
     // none to give is refused.
-    if (io->tick_args.nonce == NULL)
+    if (io->tick_args.nonce == EMBED_NULL)
     {
         return;
     }
@@ -818,7 +820,7 @@ void idemip_dad_tick(uint8_t *work)
     dad_fire(work);
 }
 
-void idemip_dad_wait(uint8_t *work)
+void idemip_dad_wait(embed_u8 *work)
 {
     if (!work)
     {
@@ -831,10 +833,10 @@ void idemip_dad_wait(uint8_t *work)
     {
         return;
     }
-    uint32_t last = DAD_CTX(work)->tick_ms;
-    uint32_t high = DAD_CTX(work)->tick_hi;
+    embed_u32 last = DAD_CTX(work)->tick_ms;
+    embed_u32 high = DAD_CTX(work)->tick_hi;
     const IdemIpMs now = idemip_ms_extend(&last, &high, io->tick_args.now_ms);
-    for (uint8_t i = 0u; i < DAD_ENTRIES; i++)
+    for (embed_u8 i = 0u; i < DAD_ENTRIES; i++)
     {
         const DadEntry *const e = DAD_AT(work, i);
         if (e->state != IDEMIP_DAD_STATE_FREE && !dad_settled(e))

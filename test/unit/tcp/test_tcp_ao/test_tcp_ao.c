@@ -26,8 +26,8 @@
 
 // A canary follows the borrow, so a write past the map is visible.
 #define CANARY 0x5Au
-#define WORK_BYTES ((size_t)(IDEMIP_TCP_AO_BORROW + 16))
-static uint8_t *work_a;
+#define WORK_BYTES ((embed_word)(IDEMIP_TCP_AO_BORROW + 16))
+static embed_u8 *work_a;
 
 static TcpPcbAo g_state;
 
@@ -42,7 +42,7 @@ void setUp(void)
 
 void tearDown(void)
 {
-    for (size_t i = IDEMIP_TCP_AO_BORROW; i < WORK_BYTES; i++)
+    for (embed_word i = IDEMIP_TCP_AO_BORROW; i < WORK_BYTES; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, work_a[i], "a write landed past IDEMIP_TCP_AO_BORROW");
     }
@@ -57,24 +57,25 @@ static TcpAoIo *io(void)
 
 void test_every_entry_survives_a_null_borrow(void)
 {
-    TcpAo.clear(NULL);
-    TcpAo.policy(NULL);
-    TcpAo.add(NULL);
-    TcpAo.remove(NULL);
-    TcpAo.info(NULL);
-    TcpAo.open(NULL);
-    TcpAo.select(NULL);
-    TcpAo.sign(NULL);
-    TcpAo.check(NULL);
+    TcpAo.clear(EMBED_NULL);
+    TcpAo.policy(EMBED_NULL);
+    TcpAo.add(EMBED_NULL);
+    TcpAo.remove(EMBED_NULL);
+    TcpAo.info(EMBED_NULL);
+    TcpAo.open(EMBED_NULL);
+    TcpAo.select(EMBED_NULL);
+    TcpAo.sign(EMBED_NULL);
+    TcpAo.check(EMBED_NULL);
     TEST_PASS();
 }
 
 void test_the_published_offsets_are_ordered_and_do_not_overlap(void)
 {
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_TCP_AO_OFF_IO);
-    TEST_ASSERT_TRUE((size_t)IDEMIP_TCP_AO_OFF_CTX >= sizeof(TcpAoIo));
-    TEST_ASSERT_TRUE((size_t)IDEMIP_TCP_AO_OFF_WORK >= (size_t)IDEMIP_TCP_AO_OFF_CTX);
-    TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_TCP_AO_BORROW, (size_t)IDEMIP_TCP_AO_OFF_BLOCK + IDEMIP_TCP_AO_BLOCK_BYTES);
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_TCP_AO_OFF_IO);
+    TEST_ASSERT_TRUE((embed_word)IDEMIP_TCP_AO_OFF_CTX >= EMBED_SIZEOF(TcpAoIo));
+    TEST_ASSERT_TRUE((embed_word)IDEMIP_TCP_AO_OFF_WORK >= (embed_word)IDEMIP_TCP_AO_OFF_CTX);
+    TEST_ASSERT_EQUAL_UINT((embed_word)IDEMIP_TCP_AO_BORROW,
+                           (embed_word)IDEMIP_TCP_AO_OFF_BLOCK + IDEMIP_TCP_AO_BLOCK_BYTES);
 }
 
 // With the feature off, a check has each segment as one without the option, and no other entry but clear works.
@@ -88,9 +89,9 @@ void test_with_the_feature_off_a_check_passes_each_segment(void)
     TcpAo.check(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_AO_ABSENT, io()->verdict);
-    void (*const refused[])(uint8_t *) = {TcpAo.policy, TcpAo.add,    TcpAo.remove, TcpAo.info,
-                                          TcpAo.open,   TcpAo.select, TcpAo.sign};
-    for (size_t i = 0u; i < sizeof refused / sizeof refused[0]; i++)
+    void (*const refused[])(embed_u8 *) = {TcpAo.policy, TcpAo.add,    TcpAo.remove, TcpAo.info,
+                                           TcpAo.open,   TcpAo.select, TcpAo.sign};
+    for (embed_word i = 0u; i < EMBED_SIZEOF(refused) / EMBED_SIZEOF(refused[0]); i++)
     {
         io()->status = IDEMIP_OK;
         refused[i](work_a);
@@ -106,13 +107,13 @@ void test_with_the_feature_off_a_check_passes_each_segment(void)
 #define CLIENT_ID 0x3Du // RFC 9235 sec 3.1.1
 #define SERVER_ID 0x54u
 
-static const uint8_t g_master[10] = {'t', 'e', 's', 't', 'v', 'e', 'c', 't', 'o', 'r'};
-static const uint8_t g_client4[4] = {10u, 11u, 12u, 13u};
-static const uint8_t g_server4[4] = {172u, 27u, 28u, 29u};
-static const uint8_t g_client6[16] = {0xFDu, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u};
-static const uint8_t g_server6[16] = {0xFDu, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 2u};
+static const embed_u8 g_master[10] = {'t', 'e', 's', 't', 'v', 'e', 'c', 't', 'o', 'r'};
+static const embed_u8 g_client4[4] = {10u, 11u, 12u, 13u};
+static const embed_u8 g_server4[4] = {172u, 27u, 28u, 29u};
+static const embed_u8 g_client6[16] = {0xFDu, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u};
+static const embed_u8 g_server6[16] = {0xFDu, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 2u};
 
-static uint8_t g_seg[176];
+static embed_u8 g_seg[176];
 
 // --- helpers -----------------------------------------------------------------
 
@@ -130,7 +131,7 @@ static TcpAoKeyArgs rfc_key(const AoPacket *p, embed_bool at_server)
     const embed_bool six = (embed_bool)(p->ip_version == 6u);
     TcpAoKeyArgs args = {0};
     args.key = g_master;
-    args.key_len = sizeof g_master;
+    args.key_len = EMBED_SIZEOF(g_master);
     args.ip_version = p->ip_version;
     args.remote_bits = six ? 128u : 32u;
     args.alg = p->alg;
@@ -158,14 +159,14 @@ static TcpAoKeyArgs rfc_key(const AoPacket *p, embed_bool at_server)
 static void load(const AoPacket *p, embed_bool at_server)
 {
     const embed_bool six = (embed_bool)(p->ip_version == 6u);
-    const size_t start = six ? 40u : 20u;
-    for (size_t i = start; i < p->len; i++)
+    const embed_word start = six ? 40u : 20u;
+    for (embed_word i = start; i < p->len; i++)
     {
         g_seg[i - start] = p->packet[i];
     }
     TcpAoSegArgs *const a = &io()->seg_args;
     a->seg = g_seg;
-    a->len = (size_t)p->len - start;
+    a->len = (embed_word)p->len - start;
     a->state = &g_state;
     a->ip_version = p->ip_version;
     a->iss = at_server ? p->server_isn : p->client_isn;
@@ -185,7 +186,7 @@ static void load(const AoPacket *p, embed_bool at_server)
 // The packet of a section.
 static const AoPacket *packet(const char *section)
 {
-    for (size_t i = 0u; i < sizeof g_packets / sizeof g_packets[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(g_packets) / EMBED_SIZEOF(g_packets[0]); i++)
     {
         if (section[0] == g_packets[i].section[0] && section[2] == g_packets[i].section[2] &&
             section[4] == g_packets[i].section[4])
@@ -194,7 +195,7 @@ static const AoPacket *packet(const char *section)
         }
     }
     TEST_FAIL_MESSAGE("no such section");
-    return NULL;
+    return EMBED_NULL;
 }
 
 // The parameters that a connection has when a packet of RFC 9235 comes to its receiver.
@@ -234,12 +235,12 @@ static const AoPacket *at_the_receiver(const char *section)
 }
 
 // Where the option is in g_seg.
-static size_t option_at(void)
+static embed_word option_at(void)
 {
-    size_t at = IDEMIP_TCP_HDR_LEN;
+    embed_word at = IDEMIP_TCP_HDR_LEN;
     while (g_seg[at] != IDEMIP_TCP_OPT_AO)
     {
-        at += (g_seg[at] == IDEMIP_TCP_OPT_NOP) ? 1u : g_seg[at + 1u];
+        at = (embed_word)(at + ((g_seg[at] == IDEMIP_TCP_OPT_NOP) ? 1u : g_seg[at + 1u]));
     }
     return at;
 }
@@ -255,19 +256,19 @@ static size_t option_at(void)
 // RFC 5925 sec 7.4: "TCP-AO MUST be the last TCP option processed on outgoing segments,"
 void test_sign_gives_each_packet_of_rfc_9235(void)
 {
-    for (size_t i = 0u; i < sizeof g_packets / sizeof g_packets[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(g_packets) / EMBED_SIZEOF(g_packets[0]); i++)
     {
         const AoPacket *const p = &g_packets[i];
         TcpAo.clear(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, add(rfc_key(p, p->from_server)));
         load(p, p->from_server);
-        const size_t start = p->len - io()->seg_args.len;
+        const embed_word start = p->len - io()->seg_args.len;
         g_state = (TcpPcbAo){.on = EMBED_TRUE,
                              .send_id = p->from_server ? SERVER_ID : CLIENT_ID,
                              .recv_id = p->from_server ? CLIENT_ID : SERVER_ID,
                              .snd_seq = io()->seg_args.iss};
-        const size_t at = option_at();
-        for (size_t octet = 2u; octet < IDEMIP_TCP_OPT_AO_LEN; octet++)
+        const embed_word at = option_at();
+        for (embed_word octet = 2u; octet < IDEMIP_TCP_OPT_AO_LEN; octet++)
         {
             g_seg[at + octet] = 0u;
         }
@@ -275,9 +276,9 @@ void test_sign_gives_each_packet_of_rfc_9235(void)
                    .width = MMGR_ENDIAN_16);
         TcpAo.sign(work_a);
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, io()->status, p->section);
-        uint32_t sum = 0u;
-        TEST_ASSERT_TRUE(idemip_pseudo_accum(&sum, p->ip_version, (uint8_t)IDEMIP_TCP_PROTO, io()->seg_args.local_ip,
-                                             io()->seg_args.remote_ip, (uint32_t)io()->seg_args.len));
+        embed_u32 sum = 0u;
+        TEST_ASSERT_TRUE(idemip_pseudo_accum(&sum, p->ip_version, (embed_u8)IDEMIP_TCP_PROTO, io()->seg_args.local_ip,
+                                             io()->seg_args.remote_ip, (embed_u32)io()->seg_args.len));
         TEST_ASSERT_EQUAL_HEX16_MESSAGE(0u, idemip_cksum_final(idemip_cksum_accum(sum, g_seg, io()->seg_args.len)),
                                         p->section);
         if (p->ip_version == 4u)
@@ -291,7 +292,7 @@ void test_sign_gives_each_packet_of_rfc_9235(void)
 
 void test_check_takes_each_packet_of_rfc_9235(void)
 {
-    for (size_t i = 0u; i < sizeof g_packets / sizeof g_packets[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(g_packets) / EMBED_SIZEOF(g_packets[0]); i++)
     {
         const AoPacket *const p = at_the_receiver(g_packets[i].section);
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_TCP_AO_VALID, check(), p->section);
@@ -308,22 +309,22 @@ void test_check_takes_each_packet_of_rfc_9235(void)
 // RFC 5925 sec 7.3: "TCP segments whose TCP-AO does not validate MUST be silently discarded."
 void test_no_bit_of_a_packet_can_change(void)
 {
-    for (size_t i = 0u; i < sizeof g_packets / sizeof g_packets[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(g_packets) / EMBED_SIZEOF(g_packets[0]); i++)
     {
         const AoPacket *const p = &g_packets[i];
         if (p->skip_options)
         {
             continue;
         }
-        const size_t len = (size_t)p->len - ((p->ip_version == 6u) ? 40u : 20u);
-        for (size_t octet = 0u; octet < len; octet++)
+        const embed_word len = (embed_word)((embed_word)p->len - ((p->ip_version == 6u) ? 40u : 20u));
+        for (embed_word octet = 0u; octet < len; octet++)
         {
             if (octet == IDEMIP_TCP_OFF_CKSUM || octet == IDEMIP_TCP_OFF_CKSUM + 1u || octet == 2u || octet == 3u)
             {
                 continue; // the checksum, and the port of the key
             }
             (void)at_the_receiver(p->section);
-            g_seg[octet] ^= (uint8_t)(1u << (octet & 7u));
+            g_seg[octet] ^= (embed_u8)(1u << (octet & 7u));
             TcpAo.check(work_a);
             TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io()->status, p->section);
         }
@@ -342,7 +343,7 @@ void test_the_option_flag_says_what_the_mac_covers(void)
 }
 
 // The three cases of the independent implementation.
-static void signs_as(const char *section, const uint8_t *key, uint16_t key_len, uint32_t sne, const uint8_t *mac)
+static void signs_as(const char *section, const embed_u8 *key, embed_u16 key_len, embed_u32 sne, const embed_u8 *mac)
 {
     const AoPacket *const p = packet(section);
     TcpAoKeyArgs args = rfc_key(p, EMBED_FALSE);
@@ -356,8 +357,8 @@ static void signs_as(const char *section, const uint8_t *key, uint16_t key_len, 
                          .send_id = CLIENT_ID,
                          .recv_id = SERVER_ID,
                          .snd_sne = sne,
-                         .snd_seq = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
-                                                         .src = g_seg + IDEMIP_TCP_OFF_SEQ, .width = MMGR_ENDIAN_32)};
+                         .snd_seq = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                          .src = g_seg + IDEMIP_TCP_OFF_SEQ, .width = MMGR_ENDIAN_32)};
     TcpAo.sign(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(mac, g_seg + option_at() + IDEMIP_TCP_OPT_AO_OFF_MAC, IDEMIP_TCP_OPT_AO_MAC_LEN);
@@ -365,22 +366,24 @@ static void signs_as(const char *section, const uint8_t *key, uint16_t key_len, 
 
 void test_the_macs_of_an_independent_implementation(void)
 {
-    static const uint8_t aes16[] = {0x3Du, 0x75u, 0x16u, 0x3Cu, 0x27u, 0x4Au, 0xE1u, 0x80u, 0x28u, 0x3Eu, 0x7Eu, 0xA2u};
-    static const uint8_t sha80[] = {0x9Au, 0x62u, 0x0Eu, 0xD3u, 0xA6u, 0x2Eu, 0x00u, 0x7Bu, 0xDAu, 0x4Bu, 0x3Bu, 0xE2u};
-    static const uint8_t sne1[] = {0x32u, 0x68u, 0x9Eu, 0xE0u, 0x89u, 0xE3u, 0x3Fu, 0xA8u, 0xFCu, 0x86u, 0xB4u, 0xA6u};
-    static const uint8_t sne4[] = {0xE6u, 0xB1u, 0xC2u, 0x7Fu, 0xDFu, 0x37u, 0xF0u, 0xBAu, 0xCCu, 0x87u, 0xDBu, 0xC8u};
-    static uint8_t counted[80];
-    for (size_t i = 0u; i < sizeof counted; i++)
+    static const embed_u8 aes16[] = {0x3Du, 0x75u, 0x16u, 0x3Cu, 0x27u, 0x4Au,
+                                     0xE1u, 0x80u, 0x28u, 0x3Eu, 0x7Eu, 0xA2u};
+    static const embed_u8 sha80[] = {0x9Au, 0x62u, 0x0Eu, 0xD3u, 0xA6u, 0x2Eu,
+                                     0x00u, 0x7Bu, 0xDAu, 0x4Bu, 0x3Bu, 0xE2u};
+    static const embed_u8 sne1[] = {0x32u, 0x68u, 0x9Eu, 0xE0u, 0x89u, 0xE3u, 0x3Fu, 0xA8u, 0xFCu, 0x86u, 0xB4u, 0xA6u};
+    static const embed_u8 sne4[] = {0xE6u, 0xB1u, 0xC2u, 0x7Fu, 0xDFu, 0x37u, 0xF0u, 0xBAu, 0xCCu, 0x87u, 0xDBu, 0xC8u};
+    static embed_u8 counted[80];
+    for (embed_word i = 0u; i < EMBED_SIZEOF(counted); i++)
     {
-        counted[i] = (uint8_t)i;
+        counted[i] = (embed_u8)i;
     }
     signs_as("5.1.3", counted, 16u, 0u, aes16);
-    if (IDEMIP_TCP_AO_KEY_MAX >= sizeof counted)
+    if (IDEMIP_TCP_AO_KEY_MAX >= EMBED_SIZEOF(counted))
     {
-        signs_as("4.1.3", counted, (uint16_t)sizeof counted, 0u, sha80);
+        signs_as("4.1.3", counted, (embed_u16)EMBED_SIZEOF(counted), 0u, sha80);
     }
-    signs_as("4.1.3", g_master, sizeof g_master, 1u, sne1);
-    signs_as("7.1.3", g_master, sizeof g_master, 0x01020304u, sne4);
+    signs_as("4.1.3", g_master, EMBED_SIZEOF(g_master), 1u, sne1);
+    signs_as("7.1.3", g_master, EMBED_SIZEOF(g_master), 0x01020304u, sne4);
 }
 
 // --- the Sequence Number Extension -------------------------------------------
@@ -389,7 +392,7 @@ void test_the_macs_of_an_independent_implementation(void)
 // only the numbers must find the same extension.
 void test_the_receiver_extends_the_sequence_of_rfc_9187(void)
 {
-    static const uint32_t sequence[][2] = {
+    static const embed_u32 sequence[][2] = {
         {0u, 0x00000000u}, {0u, 0x30000000u}, {0u, 0x90000000u}, {0u, 0x70000000u}, {0u, 0xA0000000u},
         {1u, 0x00000001u}, {0u, 0xE0000000u}, {1u, 0x00000000u}, {1u, 0x7FFFFFFFu}, {1u, 0x00000000u},
         {1u, 0x50000000u}, {1u, 0x80000000u}, {1u, 0x00000001u}, {1u, 0x40000000u}, {1u, 0x90000000u},
@@ -398,7 +401,7 @@ void test_the_receiver_extends_the_sequence_of_rfc_9187(void)
         {3u, 0x70000000u}, {3u, 0xA0000000u}, {4u, 0x00004000u}, {3u, 0xD0000000u}};
     const AoPacket *const p = packet("4.1.3");
     TcpPcbAo receiver = {.on = EMBED_TRUE, .send_id = SERVER_ID, .recv_id = CLIENT_ID};
-    for (size_t i = 0u; i < sizeof sequence / sizeof sequence[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(sequence) / EMBED_SIZEOF(sequence[0]); i++)
     {
         TcpAo.clear(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, add(rfc_key(p, EMBED_FALSE)));
@@ -433,7 +436,7 @@ void test_the_receiver_extends_the_sequence_of_rfc_9187(void)
 void test_the_sender_extends_its_sequence_numbers(void)
 {
     const AoPacket *const p = packet("4.1.3");
-    static uint8_t first[IDEMIP_TCP_OPT_AO_MAC_LEN];
+    static embed_u8 first[IDEMIP_TCP_OPT_AO_MAC_LEN];
     TcpAo.clear(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, add(rfc_key(p, EMBED_FALSE)));
     load(p, EMBED_FALSE);
@@ -442,7 +445,7 @@ void test_the_sender_extends_its_sequence_numbers(void)
                .width = MMGR_ENDIAN_32);
     TcpAo.sign(work_a);
     TEST_ASSERT_EQUAL_UINT32(0u, g_state.snd_sne);
-    for (size_t i = 0u; i < sizeof first; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(first); i++)
     {
         first[i] = g_seg[option_at() + IDEMIP_TCP_OPT_AO_OFF_MAC + i];
     }
@@ -455,7 +458,7 @@ void test_the_sender_extends_its_sequence_numbers(void)
                .width = MMGR_ENDIAN_32);
     TcpAo.sign(work_a);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(1u, g_state.snd_sne, "a retransmission moved the mark");
-    TEST_ASSERT_EQUAL_HEX8_ARRAY_MESSAGE(first, g_seg + option_at() + IDEMIP_TCP_OPT_AO_OFF_MAC, sizeof first,
+    TEST_ASSERT_EQUAL_HEX8_ARRAY_MESSAGE(first, g_seg + option_at() + IDEMIP_TCP_OPT_AO_OFF_MAC, EMBED_SIZEOF(first),
                                          "a retransmission got another extension");
 }
 
@@ -467,8 +470,8 @@ void test_a_bad_segment_moves_no_state(void)
     const TcpPcbAo before = g_state;
     g_seg[io()->seg_args.len - 1u] ^= 1u;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_seg + IDEMIP_TCP_OFF_SEQ,
-               .val = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_seg + IDEMIP_TCP_OFF_SEQ,
-                                           .width = MMGR_ENDIAN_32) +
+               .val = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_seg + IDEMIP_TCP_OFF_SEQ,
+                                            .width = MMGR_ENDIAN_32) +
                       0x70000000u,
                .width = MMGR_ENDIAN_32);
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_AO_DROP_MAC, check());
@@ -498,8 +501,8 @@ void test_the_ack_of_a_cookie_checks_without_a_tcb(void)
     // Explicit cast narrows the read to its width.
     g_state = (TcpPcbAo){0};
     TEST_ASSERT_EQUAL_UINT32(p->client_isn + 1u,
-                             (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_seg + IDEMIP_TCP_OFF_SEQ,
-                                                  .width = MMGR_ENDIAN_32));
+                             (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_seg + IDEMIP_TCP_OFF_SEQ,
+                                                   .width = MMGR_ENDIAN_32));
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_AO_VALID, check());
     TEST_ASSERT_EQUAL_UINT32(p->server_isn, g_state.snd_seq);
     TEST_ASSERT_EQUAL_UINT32(p->client_isn + 1u, g_state.rcv_seq);
@@ -556,11 +559,11 @@ void test_open_starts_the_option_where_a_key_matches(void)
 
     const TcpAoConnArgs good = *c;
     TcpAoConnArgs bad[4] = {good, good, good, good};
-    bad[0].state = NULL;
-    bad[1].local_ip = NULL;
-    bad[2].remote_ip = NULL;
+    bad[0].state = EMBED_NULL;
+    bad[1].local_ip = EMBED_NULL;
+    bad[2].remote_ip = EMBED_NULL;
     bad[3].ip_version = 5u;
-    for (size_t i = 0u; i < 4u; i++)
+    for (embed_word i = 0u; i < 4u; i++)
     {
         *c = bad[i];
         TcpAo.open(work_a);
@@ -626,7 +629,7 @@ void test_select_changes_the_keys_of_a_connection(void)
     g_state.on = EMBED_FALSE;
     TcpAo.select(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
-    c->state = NULL;
+    c->state = EMBED_NULL;
     TcpAo.select(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
 }
@@ -644,11 +647,11 @@ void test_the_next_key_of_the_peer_moves_the_current_key(void)
     }
     static const struct
     {
-        uint8_t asked;
-        uint8_t send_id;
+        embed_u8 asked;
+        embed_u8 send_id;
     } cases[] = {{SERVER_ID, SERVER_ID}, {SERVER_ID + 1u, SERVER_ID + 1u}, {0x77u, SERVER_ID}};
     const AoPacket *const p = packet("4.1.3");
-    for (size_t i = 0u; i < sizeof cases / sizeof cases[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(cases) / EMBED_SIZEOF(cases[0]); i++)
     {
         TcpAo.clear(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, add(rfc_key(p, EMBED_FALSE)));
@@ -676,10 +679,10 @@ void test_the_next_key_of_the_peer_moves_the_current_key(void)
 // --- the verdicts ------------------------------------------------------------
 
 // Rewrites the options of g_seg: octets, then NOP up to the length of the header.
-static void set_options(const uint8_t *octets, size_t len)
+static void set_options(const embed_u8 *octets, embed_word len)
 {
-    const size_t hdr_len = (size_t)(g_seg[12] >> 4) << 2;
-    for (size_t i = IDEMIP_TCP_HDR_LEN; i < hdr_len; i++)
+    const embed_word hdr_len = (embed_word)(g_seg[12] >> 4) << 2;
+    for (embed_word i = IDEMIP_TCP_HDR_LEN; i < hdr_len; i++)
     {
         g_seg[i] = (i - IDEMIP_TCP_HDR_LEN < len) ? octets[i - IDEMIP_TCP_HDR_LEN] : IDEMIP_TCP_OPT_NOP;
     }
@@ -697,41 +700,41 @@ static void set_options(const uint8_t *octets, size_t len)
 // RFC 5925 sec 2.2: "When the Length value is invalid, TCP MUST discard the segment."
 void test_a_bad_option_drops_the_segment(void)
 {
-    static const uint8_t two[] = {29u, 4u, CLIENT_ID, SERVER_ID, 29u, 4u, CLIENT_ID, SERVER_ID};
-    static const uint8_t three_long[] = {29u, 3u, CLIENT_ID};
-    static const uint8_t with_md5[] = {29u, 4u, CLIENT_ID, SERVER_ID, 19u, 18u, 0u, 0u, 0u, 0u, 0u,
-                                       0u,  0u, 0u,        0u,        0u,  0u,  0u, 0u, 0u, 0u, 0u};
-    static const uint8_t md5_first[] = {19u, 2u, 29u, 4u, CLIENT_ID, SERVER_ID};
-    static const uint8_t short_mac[] = {29u, 8u, CLIENT_ID, SERVER_ID, 0u, 0u, 0u, 0u};
-    static const uint8_t other_key[] = {29u, 16u, 0x77u, SERVER_ID, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u};
-    static const uint8_t no_option[] = {8u, 10u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u};
-    static const uint8_t after_the_end[] = {0u, 29u, 4u, CLIENT_ID, SERVER_ID};
-    static const uint8_t after_a_short_one[] = {8u, 1u, 29u, 4u, CLIENT_ID, SERVER_ID};
-    static const uint8_t past_the_header[] = {29u, 60u, CLIENT_ID, SERVER_ID};
-    static const uint8_t no_length[] = {29u, 0u, CLIENT_ID, SERVER_ID};
-    static const uint8_t length_of_one[] = {29u, 1u, CLIENT_ID, SERVER_ID};
-    static const uint8_t second_is_bad[] = {29u, 4u, CLIENT_ID, SERVER_ID, 29u, 0u};
+    static const embed_u8 two[] = {29u, 4u, CLIENT_ID, SERVER_ID, 29u, 4u, CLIENT_ID, SERVER_ID};
+    static const embed_u8 three_long[] = {29u, 3u, CLIENT_ID};
+    static const embed_u8 with_md5[] = {29u, 4u, CLIENT_ID, SERVER_ID, 19u, 18u, 0u, 0u, 0u, 0u, 0u,
+                                        0u,  0u, 0u,        0u,        0u,  0u,  0u, 0u, 0u, 0u, 0u};
+    static const embed_u8 md5_first[] = {19u, 2u, 29u, 4u, CLIENT_ID, SERVER_ID};
+    static const embed_u8 short_mac[] = {29u, 8u, CLIENT_ID, SERVER_ID, 0u, 0u, 0u, 0u};
+    static const embed_u8 other_key[] = {29u, 16u, 0x77u, SERVER_ID, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u};
+    static const embed_u8 no_option[] = {8u, 10u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u};
+    static const embed_u8 after_the_end[] = {0u, 29u, 4u, CLIENT_ID, SERVER_ID};
+    static const embed_u8 after_a_short_one[] = {8u, 1u, 29u, 4u, CLIENT_ID, SERVER_ID};
+    static const embed_u8 past_the_header[] = {29u, 60u, CLIENT_ID, SERVER_ID};
+    static const embed_u8 no_length[] = {29u, 0u, CLIENT_ID, SERVER_ID};
+    static const embed_u8 length_of_one[] = {29u, 1u, CLIENT_ID, SERVER_ID};
+    static const embed_u8 second_is_bad[] = {29u, 4u, CLIENT_ID, SERVER_ID, 29u, 0u};
     static const struct
     {
-        const uint8_t *octets;
-        size_t len;
+        const embed_u8 *octets;
+        embed_word len;
         IdemIpTcpAoVerdict verdict;
-    } cases[] = {{two, sizeof two, IDEMIP_TCP_AO_DROP_OPTION},
-                 {three_long, sizeof three_long, IDEMIP_TCP_AO_DROP_OPTION},
-                 {with_md5, sizeof with_md5, IDEMIP_TCP_AO_DROP_OPTION},
-                 {md5_first, sizeof md5_first, IDEMIP_TCP_AO_DROP_OPTION},
-                 {short_mac, sizeof short_mac, IDEMIP_TCP_AO_DROP_LENGTH},
-                 {other_key, sizeof other_key, IDEMIP_TCP_AO_DROP_KEY},
-                 {no_option, sizeof no_option, IDEMIP_TCP_AO_DROP_MISSING},
-                 {after_the_end, sizeof after_the_end, IDEMIP_TCP_AO_DROP_MISSING},
-                 {after_a_short_one, sizeof after_a_short_one, IDEMIP_TCP_AO_DROP_MISSING},
-                 {past_the_header, sizeof past_the_header, IDEMIP_TCP_AO_DROP_OPTION},
-                 {no_length, sizeof no_length, IDEMIP_TCP_AO_DROP_OPTION},
-                 {length_of_one, sizeof length_of_one, IDEMIP_TCP_AO_DROP_OPTION},
-                 {second_is_bad, sizeof second_is_bad, IDEMIP_TCP_AO_DROP_OPTION}};
-    for (size_t held = 0u; held < 2u; held++)
+    } cases[] = {{two, EMBED_SIZEOF(two), IDEMIP_TCP_AO_DROP_OPTION},
+                 {three_long, EMBED_SIZEOF(three_long), IDEMIP_TCP_AO_DROP_OPTION},
+                 {with_md5, EMBED_SIZEOF(with_md5), IDEMIP_TCP_AO_DROP_OPTION},
+                 {md5_first, EMBED_SIZEOF(md5_first), IDEMIP_TCP_AO_DROP_OPTION},
+                 {short_mac, EMBED_SIZEOF(short_mac), IDEMIP_TCP_AO_DROP_LENGTH},
+                 {other_key, EMBED_SIZEOF(other_key), IDEMIP_TCP_AO_DROP_KEY},
+                 {no_option, EMBED_SIZEOF(no_option), IDEMIP_TCP_AO_DROP_MISSING},
+                 {after_the_end, EMBED_SIZEOF(after_the_end), IDEMIP_TCP_AO_DROP_MISSING},
+                 {after_a_short_one, EMBED_SIZEOF(after_a_short_one), IDEMIP_TCP_AO_DROP_MISSING},
+                 {past_the_header, EMBED_SIZEOF(past_the_header), IDEMIP_TCP_AO_DROP_OPTION},
+                 {no_length, EMBED_SIZEOF(no_length), IDEMIP_TCP_AO_DROP_OPTION},
+                 {length_of_one, EMBED_SIZEOF(length_of_one), IDEMIP_TCP_AO_DROP_OPTION},
+                 {second_is_bad, EMBED_SIZEOF(second_is_bad), IDEMIP_TCP_AO_DROP_OPTION}};
+    for (embed_word held = 0u; held < 2u; held++)
     {
-        for (size_t i = 0u; i < sizeof cases / sizeof cases[0]; i++)
+        for (embed_word i = 0u; i < EMBED_SIZEOF(cases) / EMBED_SIZEOF(cases[0]); i++)
         {
             (void)at_the_receiver("4.1.3");
             io()->seg_args.held = (embed_bool)(held != 0u);
@@ -741,8 +744,8 @@ void test_a_bad_option_drops_the_segment(void)
     }
     // A kind in the last octet of the header has no room for its length.
     (void)at_the_receiver("4.1.3");
-    set_options(NULL, 0u);
-    g_seg[((size_t)(g_seg[12] >> 4) << 2) - 1u] = IDEMIP_TCP_OPT_AO;
+    set_options(EMBED_NULL, 0u);
+    g_seg[((embed_word)(g_seg[12] >> 4) << 2) - 1u] = IDEMIP_TCP_OPT_AO;
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_AO_DROP_OPTION, check());
     // sec 2.2 discards such a segment with no key for its pair too.
     TcpAo.clear(work_a);
@@ -767,7 +770,7 @@ void test_the_policy_says_what_an_unmatched_option_is(void)
     TcpAo.policy(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_AO_DROP_UNMATCHED, check());
-    set_options(NULL, 0u);
+    set_options(EMBED_NULL, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_AO_ABSENT, check());
 
     io()->index = 0u;
@@ -786,7 +789,7 @@ void test_a_key_does_not_change_a_connection_without_the_option(void)
     (void)at_the_receiver("4.1.3");
     g_state.on = EMBED_FALSE;
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_AO_UNMATCHED, check());
-    set_options(NULL, 0u);
+    set_options(EMBED_NULL, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_AO_ABSENT, check());
 }
 
@@ -801,18 +804,18 @@ void test_a_key_does_not_change_a_connection_without_the_option(void)
 // (for confirmation)."
 void test_a_key_matches_by_each_part_of_its_connection_identifier(void)
 {
-    static const uint8_t near4[4] = {10u, 11u, 8u, 1u}; // the same first 20 bits as 10.11.12.13, and no more than 21
-    static const uint8_t other4[4] = {10u, 12u, 12u, 13u};
+    static const embed_u8 near4[4] = {10u, 11u, 8u, 1u}; // the same first 20 bits as 10.11.12.13, and no more than 21
+    static const embed_u8 other4[4] = {10u, 12u, 12u, 13u};
     const TcpAoKeyArgs base = rfc_key(packet("4.1.1"), EMBED_TRUE);
     TcpAoKeyArgs keys[11];
     embed_bool matches[11];
-    size_t count = 0u;
+    embed_word count = 0u;
 #define CASE(member_, value_, matches_)                                                                                \
     keys[count] = base;                                                                                                \
     keys[count].member_ = (value_);                                                                                    \
     matches[count] = (matches_);                                                                                       \
     count++
-    CASE(local_ip, NULL, EMBED_TRUE);
+    CASE(local_ip, EMBED_NULL, EMBED_TRUE);
     CASE(local_ip, other4, EMBED_FALSE);
     CASE(remote_ip, other4, EMBED_FALSE);
     CASE(remote_bits, 0u, EMBED_TRUE);
@@ -827,7 +830,7 @@ void test_a_key_matches_by_each_part_of_its_connection_identifier(void)
     CASE(remote_ip, other4, EMBED_FALSE);
     keys[count - 1u].remote_bits = 20u;
 #undef CASE
-    for (size_t i = 0u; i < count; i++)
+    for (embed_word i = 0u; i < count; i++)
     {
         (void)at_the_receiver("4.1.1");
         io()->index = 0u;
@@ -853,7 +856,7 @@ void test_a_key_matches_by_each_part_of_its_connection_identifier(void)
 // (for confirmation)."
 void test_add_refuses_an_id_that_overlaps(void)
 {
-    static const uint8_t other4[4] = {10u, 12u, 12u, 13u};
+    static const embed_u8 other4[4] = {10u, 12u, 12u, 13u};
     if (IDEMIP_TCP_AO_KEYS < 2u)
     {
         TEST_IGNORE_MESSAGE("one place for a key");
@@ -870,18 +873,18 @@ void test_add_refuses_an_id_that_overlaps(void)
     TcpAoKeyArgs over[7] = {base, base, base, base, base, base, base};
     over[1].send_id++; // the RecvID is the same
     over[2].recv_id++;
-    over[3].local_ip = NULL;
+    over[3].local_ip = EMBED_NULL;
     over[4].local_port = 0u;
     over[5].remote_port = 0u;
     over[6].remote_ip = other4;
     over[6].remote_bits = 8u; // 10.0.0.0/8 has 10.11.12.13
-    for (size_t i = 0u; i < 5u; i++)
+    for (embed_word i = 0u; i < 5u; i++)
     {
         TcpAo.clear(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, add(base));
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, add(apart[i]));
     }
-    for (size_t i = 0u; i < 7u; i++)
+    for (embed_word i = 0u; i < 7u; i++)
     {
         TcpAo.clear(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, add(base));
@@ -902,15 +905,15 @@ void test_add_refuses_a_bad_operand(void)
 {
     const TcpAoKeyArgs base = rfc_key(packet("4.1.1"), EMBED_TRUE);
     TcpAoKeyArgs bad[7] = {base, base, base, base, base, base, base};
-    bad[0].key = NULL;
-    bad[1].remote_ip = NULL;
+    bad[0].key = EMBED_NULL;
+    bad[1].remote_ip = EMBED_NULL;
     bad[2].ip_version = 0u;
     bad[3].key_len = 0u;
     bad[4].key_len = IDEMIP_TCP_AO_KEY_MAX + 1u;
     bad[5].alg = IDEMIP_TCP_AO_ALGS;
     bad[6].remote_bits = 33u;
     TcpAo.clear(work_a);
-    for (size_t i = 0u; i < 7u; i++)
+    for (embed_word i = 0u; i < 7u; i++)
     {
         TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, add(bad[i]));
         TEST_ASSERT_EQUAL_UINT8(IDEMIP_TCP_AO_NONE, io()->index);
@@ -926,7 +929,7 @@ void test_a_full_table_is_busy_and_a_remove_frees_a_place(void)
 {
     TcpAoKeyArgs args = rfc_key(packet("4.1.1"), EMBED_TRUE);
     TcpAo.clear(work_a);
-    for (uint8_t i = 0u; i < IDEMIP_TCP_AO_KEYS; i++)
+    for (embed_u8 i = 0u; i < IDEMIP_TCP_AO_KEYS; i++)
     {
         args.send_id = i;
         args.recv_id = i;
@@ -963,9 +966,9 @@ void test_a_borrow_that_was_not_cleared_is_refused(void)
     io()->conn_args =
         (TcpAoConnArgs){.state = &g_state, .local_ip = g_server4, .remote_ip = g_client4, .ip_version = 4u};
     io()->key_args = rfc_key(packet("4.1.1"), EMBED_TRUE);
-    void (*const refused[])(uint8_t *) = {TcpAo.policy, TcpAo.add,    TcpAo.remove, TcpAo.info,
-                                          TcpAo.open,   TcpAo.select, TcpAo.sign,   TcpAo.check};
-    for (size_t i = 0u; i < sizeof refused / sizeof refused[0]; i++)
+    void (*const refused[])(embed_u8 *) = {TcpAo.policy, TcpAo.add,    TcpAo.remove, TcpAo.info,
+                                           TcpAo.open,   TcpAo.select, TcpAo.sign,   TcpAo.check};
+    for (embed_word i = 0u; i < EMBED_SIZEOF(refused) / EMBED_SIZEOF(refused[0]); i++)
     {
         io()->status = IDEMIP_OK;
         io()->index = 0u;
@@ -979,14 +982,18 @@ void test_a_bad_segment_operand_is_refused(void)
     (void)at_the_receiver("4.1.3");
     const TcpAoSegArgs good = io()->seg_args;
     TcpAoSegArgs bad[7] = {good, good, good, good, good, good, good};
-    bad[0].seg = NULL;
-    bad[1].state = NULL;
-    bad[2].local_ip = NULL;
-    bad[3].remote_ip = NULL;
+    bad[0].seg = EMBED_NULL;
+    bad[1].state = EMBED_NULL;
+    bad[2].local_ip = EMBED_NULL;
+    bad[3].remote_ip = EMBED_NULL;
     bad[4].ip_version = 5u;
     bad[5].len = IDEMIP_TCP_HDR_LEN - 1u;
+#if EMBED_WORD_BITS > 16
     bad[6].len = 0x10000u;
-    for (size_t i = 0u; i < 7u; i++)
+#else
+    bad[6].len = 0u;
+#endif
+    for (embed_word i = 0u; i < 7u; i++)
     {
         io()->seg_args = bad[i];
         TcpAo.check(work_a);
@@ -1009,7 +1016,7 @@ void test_sign_refuses_a_segment_that_it_cannot_sign(void)
 {
     const AoPacket *const p = at_the_receiver("4.1.4"); // the client signs here, and its key is there
     // Explicit cast narrows the read to its width.
-    static const uint8_t two[] = {29u, 4u, 0u, 0u, 29u, 4u, 0u, 0u};
+    static const embed_u8 two[] = {29u, 4u, 0u, 0u, 29u, 4u, 0u, 0u};
     load(p, EMBED_FALSE);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_seg, .val = 59863u, .width = MMGR_ENDIAN_16);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_seg + 2u, .val = 179u, .width = MMGR_ENDIAN_16);
@@ -1019,21 +1026,21 @@ void test_sign_refuses_a_segment_that_it_cannot_sign(void)
     TcpAo.sign(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io()->status, "a key that is gone signed");
     g_state.send_id = CLIENT_ID;
-    set_options(NULL, 0u);
+    set_options(EMBED_NULL, 0u);
     TcpAo.sign(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io()->status, "a segment with no option is signed");
-    set_options(two, sizeof two);
+    set_options(two, EMBED_SIZEOF(two));
     TcpAo.sign(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
     // Without the option on the connection, the segment goes as it is.
     g_state.on = EMBED_FALSE;
     // Explicit cast narrows the read to its width.
-    const uint16_t sum = (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_seg + IDEMIP_TCP_OFF_CKSUM,
-                                              .width = MMGR_ENDIAN_16);
+    const embed_u16 sum = (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_seg + IDEMIP_TCP_OFF_CKSUM,
+                                                .width = MMGR_ENDIAN_16);
     TcpAo.sign(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
-    TEST_ASSERT_EQUAL_HEX16(sum, (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
-                                                      .src = g_seg + IDEMIP_TCP_OFF_CKSUM, .width = MMGR_ENDIAN_16));
+    TEST_ASSERT_EQUAL_HEX16(sum, (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                       .src = g_seg + IDEMIP_TCP_OFF_CKSUM, .width = MMGR_ENDIAN_16));
 }
 
 #endif // IDEMIP_ENABLE_TCP_AO

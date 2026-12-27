@@ -39,17 +39,17 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    void (*begin)(uint8_t *work, const uint8_t *key);
-    void (*take)(uint8_t *work, const uint8_t *msg, size_t len);
-    const uint8_t *(*finish)(uint8_t *work);
+    void (*begin)(embed_u8 *work, const embed_u8 *key);
+    void (*take)(embed_u8 *work, const embed_u8 *msg, embed_word len);
+    const embed_u8 *(*finish)(embed_u8 *work);
 } Poly1305Ns;
 EMBED_TABLE_LAYOUT(Poly1305Ns, begin, take, finish);
 
 /** @name The entries the table points at.
  *  @{ */
-void idemip_poly1305_begin(uint8_t *work, const uint8_t *key);
-void idemip_poly1305_take(uint8_t *work, const uint8_t *msg, size_t len);
-const uint8_t *idemip_poly1305_finish(uint8_t *work);
+void idemip_poly1305_begin(embed_u8 *work, const embed_u8 *key);
+void idemip_poly1305_take(embed_u8 *work, const embed_u8 *msg, embed_word len);
+const embed_u8 *idemip_poly1305_finish(embed_u8 *work);
 /** @} */
 
 EMBED_TABLE_STORAGE Poly1305Ns poly1305 EMBED_UNUSED = {

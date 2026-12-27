@@ -46,18 +46,18 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    uint8_t *netif;
-    uint8_t *select;
-    uint8_t *loopif;
-    uint8_t *const *nd6;
+    embed_u8 *netif;
+    embed_u8 *select;
+    embed_u8 *loopif;
+    embed_u8 *const *nd6;
 #if IDEMIP_RUNS_IP6_SUBNETS
-    uint8_t *subnets;
+    embed_u8 *subnets;
 #endif
-    const uint8_t *dst;
-    const uint8_t *src;
-    uint32_t now_ms;
-    uint32_t share_key;
-    uint8_t on;
+    const embed_u8 *dst;
+    const embed_u8 *src;
+    embed_u32 now_ms;
+    embed_u32 share_key;
+    embed_u8 on;
     embed_bool neighbor;
     embed_bool forwarding;
 #if IDEMIP_ENABLE_IP6_SOURCE_PREFERENCE
@@ -78,13 +78,13 @@ typedef struct
  */
 typedef struct
 {
-    uint8_t src[IDEMIP_IP6_ADDR_LEN];
-    uint8_t next_hop[IDEMIP_IP6_ADDR_LEN];
-    uint8_t probe[IDEMIP_IP6_ADDR_LEN];
-    uint16_t mtu;
-    uint16_t link_mtu; ///< the MTU of the link, which bounds a probe of the path MTU (RFC 4821 sec 9)
-    uint8_t hop_limit;
-    uint8_t netif;
+    embed_u8 src[IDEMIP_IP6_ADDR_LEN];
+    embed_u8 next_hop[IDEMIP_IP6_ADDR_LEN];
+    embed_u8 probe[IDEMIP_IP6_ADDR_LEN];
+    embed_u16 mtu;
+    embed_u16 link_mtu; ///< the MTU of the link, which bounds a probe of the path MTU (RFC 4821 sec 9)
+    embed_u8 hop_limit;
+    embed_u8 netif;
     IdemIpPathCast cast;
     embed_bool probed;
 } Ip6Path;

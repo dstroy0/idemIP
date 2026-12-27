@@ -30,11 +30,11 @@ EMBED_BEGIN_DECLS
 /** @brief One accumulate, RFC 768's form. */
 typedef struct
 {
-    uint32_t *sum;      /**< The running sum, accumulated into in place. */
-    const uint8_t *src; /**< Source address, four octets. */
-    const uint8_t *dst; /**< Destination address, four octets. */
-    uint32_t upper_len; /**< Length of the upper-layer header and data. */
-    uint8_t proto;      /**< The IANA protocol number, RFC 791 sec 3.1's Protocol field. */
+    embed_u32 *sum;      /**< The running sum, accumulated into in place. */
+    const embed_u8 *src; /**< Source address, four octets. */
+    const embed_u8 *dst; /**< Destination address, four octets. */
+    embed_u32 upper_len; /**< Length of the upper-layer header and data. */
+    embed_u8 proto;      /**< The IANA protocol number, RFC 791 sec 3.1's Protocol field. */
 } Pseudo4Ctx;
 
 /**
@@ -49,20 +49,20 @@ typedef struct
  */
 EMBED_INLINE embed_bool pseudo4_accum(const Pseudo4Ctx *c)
 {
-    if (c->upper_len > (uint32_t)IDEMIP_PSEUDO_V4_LEN_MAX)
+    if (c->upper_len > (embed_u32)IDEMIP_PSEUDO_V4_LEN_MAX)
     {
         return EMBED_FALSE;
     }
     // Explicit cast narrows the read to its width.
-    uint32_t s = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->src, .width = MMGR_ENDIAN_32);
+    embed_u32 s = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->src, .width = MMGR_ENDIAN_32);
     // Explicit cast narrows the read to its width.
-    uint32_t d = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->dst, .width = MMGR_ENDIAN_32);
-    uint32_t a = *c->sum;
+    embed_u32 d = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->dst, .width = MMGR_ENDIAN_32);
+    embed_u32 a = *c->sum;
     a += (s >> 16) & 0xFFFFu;
     a += s & 0xFFFFu;
     a += (d >> 16) & 0xFFFFu;
     a += d & 0xFFFFu;
-    a += (uint32_t)c->proto; // the zero octet leaves the protocol as the low half
+    a += (embed_u32)c->proto; // the zero octet leaves the protocol as the low half
     a += c->upper_len;
     *c->sum = a;
     return EMBED_TRUE;
@@ -71,8 +71,8 @@ EMBED_INLINE embed_bool pseudo4_accum(const Pseudo4Ctx *c)
 /* The namespace is a table of function pointers with the caller's argument lists in their types,
    so this is what it points at. It builds the context and hands it to the body above. */
 
-embed_bool idemip_pseudo4_accum(uint32_t *sum, uint8_t proto, const uint8_t *src, const uint8_t *dst,
-                                uint32_t upper_len)
+embed_bool idemip_pseudo4_accum(embed_u32 *sum, embed_u8 proto, const embed_u8 *src, const embed_u8 *dst,
+                                embed_u32 upper_len)
 {
     return EMBED_CALL(pseudo4_accum, Pseudo4Ctx, .sum = sum, .proto = proto, .src = src, .dst = dst,
                       .upper_len = upper_len);

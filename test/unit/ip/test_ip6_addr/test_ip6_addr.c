@@ -26,51 +26,51 @@
 // Eight 16-bit pieces, the "preferred form" of RFC 4291 sec 2.2.
 typedef struct
 {
-    uint8_t *out;
-    uint16_t g0;
-    uint16_t g1;
-    uint16_t g2;
-    uint16_t g3;
-    uint16_t g4;
-    uint16_t g5;
-    uint16_t g6;
-    uint16_t g7;
+    embed_u8 *out;
+    embed_u16 g0;
+    embed_u16 g1;
+    embed_u16 g2;
+    embed_u16 g3;
+    embed_u16 g4;
+    embed_u16 g5;
+    embed_u16 g6;
+    embed_u16 g7;
 } A6Args;
 
 static void a6_ctx(const A6Args *args)
 {
-    const uint16_t g[8] = {args->g0, args->g1, args->g2, args->g3, args->g4, args->g5, args->g6, args->g7};
+    const embed_u16 g[8] = {args->g0, args->g1, args->g2, args->g3, args->g4, args->g5, args->g6, args->g7};
     for (int i = 0; i < 8; i++)
     {
-        args->out[i * 2] = (uint8_t)(g[i] >> 8);
-        args->out[i * 2 + 1] = (uint8_t)(g[i] & 0xFFu);
+        args->out[i * 2] = (embed_u8)(g[i] >> 8);
+        args->out[i * 2 + 1] = (embed_u8)(g[i] & 0xFFu);
     }
 }
 
 #define a6(...) EMBED_CALL(a6_ctx, A6Args, __VA_ARGS__)
 
-static uint8_t addr_a[IDEMIP_IP6_ADDR_LEN];
-static uint8_t addr_b[IDEMIP_IP6_ADDR_LEN];
-static uint8_t want[IDEMIP_IP6_ADDR_LEN];
+static embed_u8 addr_a[IDEMIP_IP6_ADDR_LEN];
+static embed_u8 addr_b[IDEMIP_IP6_ADDR_LEN];
+static embed_u8 want[IDEMIP_IP6_ADDR_LEN];
 
 // The borrow, the caller's. Two of them, because the borrow is the instance. A canary follows each
 // so a write past the map is visible.
 #define CANARY 0x5Au
-#define WORK_A_BYTES ((size_t)(IDEMIP_IP6_ADDR_BORROW + 16))
-static uint8_t *work_a;
-#define WORK_B_BYTES ((size_t)(IDEMIP_IP6_ADDR_BORROW + 16))
-static uint8_t *work_b;
+#define WORK_A_BYTES ((embed_word)(IDEMIP_IP6_ADDR_BORROW + 16))
+static embed_u8 *work_a;
+#define WORK_B_BYTES ((embed_word)(IDEMIP_IP6_ADDR_BORROW + 16))
+static embed_u8 *work_b;
 
-static void arm(uint8_t *w, size_t cap)
+static void arm(embed_u8 *w, embed_word cap)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w, .val = 0, .bytes = cap);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w + IDEMIP_IP6_ADDR_BORROW, .val = CANARY,
-               .bytes = cap - IDEMIP_IP6_ADDR_BORROW);
+               .bytes = (embed_word)(cap - IDEMIP_IP6_ADDR_BORROW));
 }
 
-static void check_canary(const uint8_t *w, size_t cap)
+static void check_canary(const embed_u8 *w, embed_word cap)
 {
-    for (size_t i = IDEMIP_IP6_ADDR_BORROW; i < cap; i++)
+    for (embed_word i = IDEMIP_IP6_ADDR_BORROW; i < cap; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, w[i], "a write landed past IDEMIP_IP6_ADDR_BORROW");
     }
@@ -82,9 +82,9 @@ void setUp(void)
     idemip_test_borrow(&work_b, WORK_B_BYTES, idemip_owner_ip6_addr);
     arm(work_a, WORK_A_BYTES);
     arm(work_b, WORK_B_BYTES);
-    mmgr_buf_zero(addr_a, sizeof addr_a);
-    mmgr_buf_zero(addr_b, sizeof addr_b);
-    mmgr_buf_zero(want, sizeof want);
+    mmgr_buf_zero(addr_a, EMBED_SIZEOF(addr_a));
+    mmgr_buf_zero(addr_b, EMBED_SIZEOF(addr_b));
+    mmgr_buf_zero(want, EMBED_SIZEOF(want));
 }
 
 void tearDown(void)
@@ -93,14 +93,14 @@ void tearDown(void)
     check_canary(work_b, WORK_B_BYTES);
 }
 
-static void classify(uint8_t *w, const uint8_t *addr)
+static void classify(embed_u8 *w, const embed_u8 *addr)
 {
     IDEMIP_IP6_ADDR_IO(w)->classify_args.addr = addr;
     Ip6Addr.classify(w);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_ADDR_IO(w)->status);
 }
 
-static void zone_of(uint8_t *w, const uint8_t *addr, uint8_t netif)
+static void zone_of(embed_u8 *w, const embed_u8 *addr, embed_u8 netif)
 {
     IDEMIP_IP6_ADDR_IO(w)->zone_args.addr = addr;
     IDEMIP_IP6_ADDR_IO(w)->zone_args.netif = netif;
@@ -111,11 +111,11 @@ static void zone_of(uint8_t *w, const uint8_t *addr, uint8_t netif)
 
 void test_every_entry_survives_a_null_borrow(void)
 {
-    Ip6Addr.clear(NULL);
-    Ip6Addr.classify(NULL);
-    Ip6Addr.solicited(NULL);
-    Ip6Addr.zone(NULL);
-    Ip6Addr.match(NULL);
+    Ip6Addr.clear(EMBED_NULL);
+    Ip6Addr.classify(EMBED_NULL);
+    Ip6Addr.solicited(EMBED_NULL);
+    Ip6Addr.zone(EMBED_NULL);
+    Ip6Addr.match(EMBED_NULL);
     TEST_PASS();
 }
 
@@ -148,7 +148,7 @@ void test_a_call_is_a_function_of_its_borrow_alone(void)
     IDEMIP_IP6_ADDR_IO(work_b)->solicited_args.addr = addr_b;
 
     Ip6Addr.solicited(work_a);
-    uint8_t first[IDEMIP_IP6_ADDR_LEN];
+    embed_u8 first[IDEMIP_IP6_ADDR_LEN];
     EMBED_CALL(proxim.read, ProximusCfg, .dst = first, .at = IDEMIP_IP6_ADDR_IO(work_a)->solicited,
                .size = IDEMIP_IP6_ADDR_LEN);
     Ip6Addr.solicited(work_b);
@@ -181,10 +181,10 @@ void test_uncleared_borrow_refuses_work(void)
 void test_a_null_address_is_refused(void)
 {
     Ip6Addr.clear(work_a);
-    IDEMIP_IP6_ADDR_IO(work_a)->classify_args.addr = NULL;
+    IDEMIP_IP6_ADDR_IO(work_a)->classify_args.addr = EMBED_NULL;
     Ip6Addr.classify(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IP6_ADDR_IO(work_a)->status);
-    IDEMIP_IP6_ADDR_IO(work_a)->solicited_args.addr = NULL;
+    IDEMIP_IP6_ADDR_IO(work_a)->solicited_args.addr = EMBED_NULL;
     Ip6Addr.solicited(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IP6_ADDR_IO(work_a)->status);
 }
@@ -317,14 +317,14 @@ void test_sec2_7_transient_flag(void)
 // RFC 8504 sec 6.1: "Implementations MUST also support the multicast flag updates documented in [RFC7371]."
 void test_rfc7371_each_flag_is_a_separate_bit(void)
 {
-    static const uint8_t each[4] = {IDEMIP_IP6_MCAST_FLAG_T, IDEMIP_IP6_MCAST_FLAG_P, IDEMIP_IP6_MCAST_FLAG_R,
-                                    IDEMIP_IP6_MCAST_FLAG_X};
+    static const embed_u8 each[4] = {IDEMIP_IP6_MCAST_FLAG_T, IDEMIP_IP6_MCAST_FLAG_P, IDEMIP_IP6_MCAST_FLAG_R,
+                                     IDEMIP_IP6_MCAST_FLAG_X};
     Ip6Addr.clear(work_a);
-    for (uint16_t flags = 0u; flags < 16u; flags++)
+    for (embed_u16 flags = 0u; flags < 16u; flags++)
     {
-        a6(addr_a, (uint16_t)(0xFF05u | (flags << 4)), 0xF000u, 0, 0, 0, 0, 0, 0x0101u);
+        a6(addr_a, (embed_u16)(0xFF05u | (flags << 4)), 0xF000u, 0, 0, 0, 0, 0, 0x0101u);
         classify(work_a, addr_a);
-        for (size_t i = 0u; i < 4u; i++)
+        for (embed_word i = 0u; i < 4u; i++)
         {
             TEST_ASSERT_EQUAL_UINT8(flags & each[i], IDEMIP_IP6_ADDR_IO(work_a)->flags & each[i]);
         }
@@ -441,13 +441,13 @@ void test_rfc4007_interface_zero_does_not_derive_the_default_zone(void)
     zone_of(work_a, addr_a, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_ADDR_IO(work_a)->status);
     TEST_ASSERT_TRUE(IDEMIP_IP6_ADDR_IO(work_a)->zone_derived);
-    uint32_t zone0 = IDEMIP_IP6_ADDR_IO(work_a)->zone;
+    embed_u32 zone0 = IDEMIP_IP6_ADDR_IO(work_a)->zone;
     TEST_ASSERT_NOT_EQUAL_MESSAGE(IDEMIP_IP6_ZONE_DEFAULT, zone0,
                                   "interface zero must not derive the reserved default-zone index");
 
     // The same fe80::1 on interface 0 and on interface 2 names two different interfaces.
     zone_of(work_a, addr_a, 2u);
-    uint32_t zone2 = IDEMIP_IP6_ADDR_IO(work_a)->zone;
+    embed_u32 zone2 = IDEMIP_IP6_ADDR_IO(work_a)->zone;
     Ip6Addr.clear(work_a);
     a6(addr_b, 0xFE80u, 0, 0, 0, 0, 0, 0, 1u);
     IDEMIP_IP6_ADDR_IO(work_a)->match_args.a = addr_a;
@@ -684,20 +684,20 @@ void test_no_entry_ever_reports_busy(void)
 void test_the_type_of_an_address_is_read_to_the_width_of_its_prefix(void)
 {
     // FE00::/10 shares the site-local first octet and differs in the two bits behind it.
-    static const uint8_t near_site[16] = {0xFE, 0x00, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
+    static const embed_u8 near_site[16] = {0xFE, 0x00, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
     TEST_ASSERT_NOT_EQUAL_INT_MESSAGE(IDEMIP_IP6_TYPE_SITE_LOCAL, idemip_ip6_addr_type(near_site),
                                       "an address sharing the site-local first octet was read as site-local");
 
     // Eighty zero bits and two octets that are neither FFFF nor 0000: not an embedded IPv4 address.
-    static const uint8_t neither[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x12, 0x34, 192u, 0u, 2u, 1u};
+    static const embed_u8 neither[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x12, 0x34, 192u, 0u, 2u, 1u};
     TEST_ASSERT_NOT_EQUAL_INT_MESSAGE(IDEMIP_IP6_TYPE_V4_MAPPED, idemip_ip6_addr_type(neither),
                                       "an address with neither tag was read as a mapped one");
 
     // FFFF in one octet and not the other, which is neither tag: the two octets are read as a pair.
-    static const uint8_t half_mapped[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0x00, 192u, 0u, 2u, 1u};
+    static const embed_u8 half_mapped[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0x00, 192u, 0u, 2u, 1u};
     TEST_ASSERT_NOT_EQUAL_INT_MESSAGE(IDEMIP_IP6_TYPE_V4_MAPPED, idemip_ip6_addr_type(half_mapped),
                                       "an address with half the mapped tag was read as mapped");
-    static const uint8_t half_compat[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x00, 0x12, 192u, 0u, 2u, 1u};
+    static const embed_u8 half_compat[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x00, 0x12, 192u, 0u, 2u, 1u};
     TEST_ASSERT_NOT_EQUAL_INT_MESSAGE(IDEMIP_IP6_TYPE_V4_MAPPED, idemip_ip6_addr_type(half_compat),
                                       "an address with half the compatible tag was read as mapped");
 }
@@ -707,11 +707,11 @@ void test_the_type_of_an_address_is_read_to_the_width_of_its_prefix(void)
 // not multicast at all is not that group either.
 void test_the_all_nodes_group_is_the_assigned_one_and_not_a_transient_copy(void)
 {
-    static const uint8_t flagged[16] = {0xFF, 0x12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
+    static const embed_u8 flagged[16] = {0xFF, 0x12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
     TEST_ASSERT_FALSE_MESSAGE(idemip_ip6_addr_is_all_nodes(flagged),
                               "a transient group with the all-nodes identifier was read as the assigned one");
 
-    static const uint8_t unicast[16] = {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
+    static const embed_u8 unicast[16] = {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
     TEST_ASSERT_FALSE_MESSAGE(idemip_ip6_addr_is_all_nodes(unicast), "a unicast address was read as a group");
 }
 
@@ -723,12 +723,12 @@ void test_the_entries_refuse_what_no_address_can_answer(void)
     a6(addr_a, 0xFE80u, 0, 0, 0, 0, 0, 0, 1u);
     a6(addr_b, 0x2001u, 0x0DB8u, 0, 0, 0, 0, 0, 1u);
 
-    IDEMIP_IP6_ADDR_IO(work_a)->zone_args.addr = NULL;
+    IDEMIP_IP6_ADDR_IO(work_a)->zone_args.addr = EMBED_NULL;
     IDEMIP_IP6_ADDR_IO(work_a)->zone_args.netif = 1u;
     Ip6Addr.zone(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_IP6_ADDR_IO(work_a)->status, "a zone was derived for no address");
 
-    IDEMIP_IP6_ADDR_IO(work_a)->match_args.a = NULL;
+    IDEMIP_IP6_ADDR_IO(work_a)->match_args.a = EMBED_NULL;
     IDEMIP_IP6_ADDR_IO(work_a)->match_args.b = addr_b;
     IDEMIP_IP6_ADDR_IO(work_a)->match_args.prefix_len = 64u;
     Ip6Addr.match(work_a);
@@ -736,13 +736,13 @@ void test_the_entries_refuse_what_no_address_can_answer(void)
                                   "a match was made against no address");
 
     IDEMIP_IP6_ADDR_IO(work_a)->match_args.a = addr_b;
-    IDEMIP_IP6_ADDR_IO(work_a)->match_args.b = NULL;
+    IDEMIP_IP6_ADDR_IO(work_a)->match_args.b = EMBED_NULL;
     Ip6Addr.match(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_IP6_ADDR_IO(work_a)->status,
                                   "a match was made with no second address");
 
     IDEMIP_IP6_ADDR_IO(work_a)->match_args.b = addr_b;
-    IDEMIP_IP6_ADDR_IO(work_a)->match_args.prefix_len = (uint8_t)(IDEMIP_IP6_ADDR_BITS + 1u);
+    IDEMIP_IP6_ADDR_IO(work_a)->match_args.prefix_len = (embed_u8)(IDEMIP_IP6_ADDR_BITS + 1u);
     Ip6Addr.match(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_IP6_ADDR_IO(work_a)->status,
                                   "a prefix longer than an address was matched on");

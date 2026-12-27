@@ -41,9 +41,9 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    const uint8_t *key;
+    const embed_u8 *key;
 
-    uint32_t ident;
+    embed_u32 ident;
     IdemIpStatus status;
 } Ip6IdentIo;
 
@@ -52,7 +52,7 @@ typedef struct
 // ---------------------------------------------------------------------------
 
 #define IDEMIP_IP6_IDENT_OFF_IO 0u ///< the operand block
-#define IDEMIP_IP6_IDENT_OFF_CTX (IDEMIP_IP6_IDENT_OFF_IO + IDEMIP_ROUND_UP(sizeof(Ip6IdentIo), IDEMIP_ALIGN))
+#define IDEMIP_IP6_IDENT_OFF_CTX (IDEMIP_IP6_IDENT_OFF_IO + IDEMIP_ROUND_UP(EMBED_SIZEOF(Ip6IdentIo), IDEMIP_ALIGN))
 #define IDEMIP_IP6_IDENT_OFF_PERMUTE IDEMIP_IP6_IDENT_CTX_BYTES ///< the work region of permute.h
 
 /** @brief The operand block, at its offset in the caller's borrow. */
@@ -78,14 +78,14 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const seed)(uint8_t *work);
-    void (*const take)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const seed)(embed_u8 *work);
+    void (*const take)(embed_u8 *work);
 } Ip6IdentNs;
 
-void idemip_ip6_ident_clear(uint8_t *work);
-void idemip_ip6_ident_seed(uint8_t *work);
-void idemip_ip6_ident_take(uint8_t *work);
+void idemip_ip6_ident_clear(embed_u8 *work);
+void idemip_ip6_ident_seed(embed_u8 *work);
+void idemip_ip6_ident_take(embed_u8 *work);
 
 /** @brief The one symbol this module exports. Immutable, so it costs no RAM. */
 EMBED_TABLE_STORAGE Ip6IdentNs Ip6Ident EMBED_UNUSED = {

@@ -17,21 +17,21 @@
 // One question that a name server got.
 typedef struct
 {
-    uint32_t at;
-    uint32_t server;
-    uint32_t client;
-    uint16_t port;
-    uint16_t id;
-    uint8_t name[80]; // the QNAME as it was on the wire
-    size_t name_len;
+    embed_u32 at;
+    embed_u32 server;
+    embed_u32 client;
+    embed_u16 port;
+    embed_u16 id;
+    embed_u8 name[80]; // the QNAME as it was on the wire
+    embed_word name_len;
 } Question;
 
 static Question g_asked[ASKED];
 static unsigned g_asks;
 
 // What the name servers do.
-static uint32_t g_silent; // the server that does not answer. BROADCAST is each one
-static uint8_t g_rcode;
+static embed_u32 g_silent; // the server that does not answer. BROADCAST is each one
+static embed_u8 g_rcode;
 static embed_bool g_empty;     // the reply has no record
 static embed_bool g_truncated; // each reply over UDP has the TC bit
 static unsigned g_records;     // the A records of a reply
@@ -39,36 +39,37 @@ static embed_bool g_behind;    // the first A record of a reply is BEHIND
 
 typedef struct
 {
-    uint32_t src;
-    uint32_t dst;
-    uint16_t src_port;
-    uint16_t dst_port;
-    uint16_t id;
-    uint32_t addr;
+    embed_u32 src;
+    embed_u32 dst;
+    embed_u16 src_port;
+    embed_u16 dst_port;
+    embed_u16 id;
+    embed_u32 addr;
 } Reply;
 
 // The type of a question, which is behind its name.
-static uint16_t type_of(const Question *q)
+static embed_u16 type_of(const Question *q)
 {
-    static const uint8_t arpa[] = {4u, 'a', 'r', 'p', 'a', 0u};
-    const embed_bool ends = (embed_bool)(q->name_len > sizeof arpa &&
-                                         idemip_bytes_eq(q->name + q->name_len - sizeof arpa, arpa, sizeof arpa));
-    return ends ? (uint16_t)IDEMIP_DNS_TYPE_PTR : (uint16_t)IDEMIP_DNS_TYPE_A;
+    static const embed_u8 arpa[] = {4u, 'a', 'r', 'p', 'a', 0u};
+    const embed_bool ends =
+        (embed_bool)(q->name_len > EMBED_SIZEOF(arpa) &&
+                     idemip_bytes_eq(q->name + q->name_len - EMBED_SIZEOF(arpa), arpa, EMBED_SIZEOF(arpa)));
+    return ends ? (embed_u16)IDEMIP_DNS_TYPE_PTR : (embed_u16)IDEMIP_DNS_TYPE_A;
 }
 
 // The octets of a reply, with A records of a minute. The first one has the address of @p r. A PTR record has POINTED.
-static size_t write_reply(uint8_t *msg, const Question *q, const Reply *r, embed_bool cut)
+static embed_word write_reply(embed_u8 *msg, const Question *q, const Reply *r, embed_bool cut)
 {
-    static const uint8_t pointed[] = {4u, 'h', 'o', 's', 't', 7u, 'e', 'x', 'a', 'm', 'p', 'l', 'e', 0u};
-    const uint16_t type = type_of(q);
+    static const embed_u8 pointed[] = {4u, 'h', 'o', 's', 't', 7u, 'e', 'x', 'a', 'm', 'p', 'l', 'e', 0u};
+    const embed_u16 type = type_of(q);
     const unsigned records = (g_rcode == 0u && !g_empty && !cut) ? g_records : 0u;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg, .val = r->id, .width = MMGR_ENDIAN_16);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + 2u,
-               .val = (uint16_t)(0x8180u | g_rcode | (cut ? 0x0200u : 0u)), .width = MMGR_ENDIAN_16);
+               .val = (embed_u16)(0x8180u | g_rcode | (cut ? 0x0200u : 0u)), .width = MMGR_ENDIAN_16);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + 4u, .val = 1u, .width = MMGR_ENDIAN_16);
-    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + 6u, .val = (uint16_t)records, .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + 6u, .val = (embed_u16)records, .width = MMGR_ENDIAN_16);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + 8u, .val = 0u, .width = MMGR_ENDIAN_32);
-    size_t len = IDEMIP_DNS_HDR_LEN;
+    embed_word len = IDEMIP_DNS_HDR_LEN;
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = msg + len, .src = q->name, .bytes = q->name_len);
     len += q->name_len;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + len, .val = type, .width = MMGR_ENDIAN_16);
@@ -80,12 +81,12 @@ static size_t write_reply(uint8_t *msg, const Question *q, const Reply *r, embed
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + len + 2u, .val = type, .width = MMGR_ENDIAN_16);
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + len + 4u, .val = 1u, .width = MMGR_ENDIAN_16);
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + len + 6u, .val = 60u, .width = MMGR_ENDIAN_32);
-        if (type == (uint16_t)IDEMIP_DNS_TYPE_PTR)
+        if (type == (embed_u16)IDEMIP_DNS_TYPE_PTR)
         {
-            EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + len + 10u, .val = sizeof pointed,
+            EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + len + 10u, .val = EMBED_SIZEOF(pointed),
                        .width = MMGR_ENDIAN_16);
-            EMBED_CALL(memor.cpy, MemoriaCfg, .dst = msg + len + 12u, .src = pointed, .bytes = sizeof pointed);
-            len += 12u + sizeof pointed;
+            EMBED_CALL(memor.cpy, MemoriaCfg, .dst = msg + len + 12u, .src = pointed, .bytes = EMBED_SIZEOF(pointed));
+            len += 12u + EMBED_SIZEOF(pointed);
             continue;
         }
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + len + 10u, .val = 4u, .width = MMGR_ENDIAN_16);
@@ -99,15 +100,15 @@ static size_t write_reply(uint8_t *msg, const Question *q, const Reply *r, embed
 // One reply on the wire.
 static void give(const Question *q, const Reply *r)
 {
-    static uint8_t frame[FRAME];
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = frame, .val = 0, .bytes = sizeof frame);
-    uint8_t *const ip = frame + IDEMIP_ETH_HDR_LEN;
-    uint8_t *const msg = ip + IDEMIP_IPV4_HDR_LEN + IDEMIP_UDP_HDR_LEN;
-    const size_t len = write_reply(msg, q, r, g_truncated);
-    const uint16_t udp_len = (uint16_t)(len + IDEMIP_UDP_HDR_LEN);
+    static embed_u8 frame[FRAME];
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = frame, .val = 0, .bytes = EMBED_SIZEOF(frame));
+    embed_u8 *const ip = frame + IDEMIP_ETH_HDR_LEN;
+    embed_u8 *const msg = ip + IDEMIP_IPV4_HDR_LEN + IDEMIP_UDP_HDR_LEN;
+    const embed_word len = write_reply(msg, q, r, g_truncated);
+    const embed_u16 udp_len = (embed_u16)(len + IDEMIP_UDP_HDR_LEN);
     idemip_eth_build(frame, (r->dst == BROADCAST) ? g_everyone : g_mac[HOST], g_mac[SERVER],
-                     (uint16_t)IDEMIP_ETHERTYPE_IPV4);
-    const IdemIpIp4Fields fields = {.total_len = (uint16_t)(udp_len + IDEMIP_IPV4_HDR_LEN),
+                     (embed_u16)IDEMIP_ETHERTYPE_IPV4);
+    const IdemIpIp4Fields fields = {.total_len = (embed_u16)(udp_len + IDEMIP_IPV4_HDR_LEN),
                                     .ttl = 64u,
                                     .proto = IDEMIP_IP4_PROTO_UDP,
                                     .src = r->src,
@@ -115,7 +116,7 @@ static void give(const Question *q, const Reply *r)
     idemip_ip4_build(ip, &fields);
     idemip_udp_build(ip + IDEMIP_IPV4_HDR_LEN, r->src_port, r->dst_port, udp_len);
     idemip_udp_cksum_write(ip + IDEMIP_IPV4_HDR_LEN, udp_len, r->src, r->dst);
-    take_frame(frame, IDEMIP_ETH_HDR_LEN + IDEMIP_IPV4_HDR_LEN + (size_t)udp_len);
+    take_frame(frame, IDEMIP_ETH_HDR_LEN + IDEMIP_IPV4_HDR_LEN + (embed_word)udp_len);
 }
 
 // The reply that belongs to the question.
@@ -126,17 +127,17 @@ static Reply right(const Question *q)
 }
 
 // The name and the ID of the question at @p msg.
-static void read_question(Question *q, const uint8_t *msg)
+static void read_question(Question *q, const embed_u8 *msg)
 {
     // Explicit cast narrows the read to its width.
-    q->id = (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg, .width = MMGR_ENDIAN_16);
+    q->id = (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg, .width = MMGR_ENDIAN_16);
     q->name_len = 0u;
     while (msg[IDEMIP_DNS_HDR_LEN + q->name_len] != 0u)
     {
-        q->name_len += 1u + (size_t)msg[IDEMIP_DNS_HDR_LEN + q->name_len];
+        q->name_len = (embed_word)(q->name_len + (1u + (embed_word)msg[IDEMIP_DNS_HDR_LEN + q->name_len]));
     }
     q->name_len++;
-    TEST_ASSERT_LESS_OR_EQUAL_size_t(sizeof q->name, q->name_len);
+    TEST_ASSERT_LESS_OR_EQUAL_UINT(EMBED_SIZEOF(q->name), q->name_len);
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = q->name, .src = msg + IDEMIP_DNS_HDR_LEN, .bytes = q->name_len);
 }
 
@@ -147,15 +148,15 @@ static void read_question(Question *q, const uint8_t *msg)
 // One connection of a name server.
 typedef struct
 {
-    uint32_t server;
-    uint32_t client;
-    uint32_t rcv_nxt;
-    uint32_t snd_nxt;
-    uint32_t end; // the end of what the host acknowledged
-    uint16_t port;
-    uint8_t in[STREAM];
-    size_t in_len;
-    size_t read; // the octets of the questions with an answer
+    embed_u32 server;
+    embed_u32 client;
+    embed_u32 rcv_nxt;
+    embed_u32 snd_nxt;
+    embed_u32 end; // the end of what the host acknowledged
+    embed_u16 port;
+    embed_u8 in[STREAM];
+    embed_word in_len;
+    embed_word read; // the octets of the questions with an answer
     unsigned questions;
     unsigned resets;
     unsigned fins;
@@ -167,9 +168,9 @@ static unsigned g_calls;
 // What the servers do over TCP.
 static struct
 {
-    uint32_t refuses;  // the server that resets each SYN
+    embed_u32 refuses; // the server that resets each SYN
     unsigned batch;    // the questions that it waits for before it answers. The last one is answered first
-    size_t piece;      // the octets of data in a segment
+    embed_word piece;  // the octets of data in a segment
     unsigned hangs_up; // the connections that it closes with no answer
     embed_bool mute;   // it takes questions and says nothing
     embed_bool giant;  // the length of its message is 65535
@@ -179,15 +180,15 @@ static struct
     embed_bool blames; // a router says that the host of the server is not there, and it is
 } g_tcp;
 
-static void speak(Call *c, uint8_t flags, uint32_t seq, const uint8_t *data, size_t len)
+static void speak(Call *c, embed_u8 flags, embed_u32 seq, const embed_u8 *data, embed_word len)
 {
-    static uint8_t frame[FRAME];
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = frame, .val = 0, .bytes = sizeof frame);
-    uint8_t *const ip = frame + IDEMIP_ETH_HDR_LEN;
-    uint8_t *const seg = ip + IDEMIP_IPV4_HDR_LEN;
-    const uint16_t seg_len = (uint16_t)(IDEMIP_TCP_HDR_LEN + len);
-    idemip_eth_build(frame, g_mac[HOST], g_mac[SERVER], (uint16_t)IDEMIP_ETHERTYPE_IPV4);
-    const IdemIpIp4Fields fields = {.total_len = (uint16_t)(seg_len + IDEMIP_IPV4_HDR_LEN),
+    static embed_u8 frame[FRAME];
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = frame, .val = 0, .bytes = EMBED_SIZEOF(frame));
+    embed_u8 *const ip = frame + IDEMIP_ETH_HDR_LEN;
+    embed_u8 *const seg = ip + IDEMIP_IPV4_HDR_LEN;
+    const embed_u16 seg_len = (embed_u16)(IDEMIP_TCP_HDR_LEN + len);
+    idemip_eth_build(frame, g_mac[HOST], g_mac[SERVER], (embed_u16)IDEMIP_ETHERTYPE_IPV4);
+    const IdemIpIp4Fields fields = {.total_len = (embed_u16)(seg_len + IDEMIP_IPV4_HDR_LEN),
                                     .ttl = 64u,
                                     .proto = IDEMIP_IP4_PROTO_TCP,
                                     .src = c->server,
@@ -206,54 +207,54 @@ static void speak(Call *c, uint8_t flags, uint32_t seq, const uint8_t *data, siz
     }
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + 16u,
                .val = idemip_tcp_cksum_compute(seg, seg_len, c->server, c->client), .width = MMGR_ENDIAN_16);
-    take_frame(frame, IDEMIP_ETH_HDR_LEN + IDEMIP_IPV4_HDR_LEN + (size_t)seg_len);
+    take_frame(frame, IDEMIP_ETH_HDR_LEN + IDEMIP_IPV4_HDR_LEN + (embed_word)seg_len);
     const DispatchIo *const io = IDEMIP_DISPATCH_IO(u.dispatch);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_PCB_NONE, io->pcb_kind, "the application heard of the connection");
     TEST_ASSERT_EQUAL_HEX32(0u, io->act & IDEMIP_DISPATCH_ACT_DELIVER);
     // A segment to no connection has a reset, and that is no news of one.
-    TEST_ASSERT_EQUAL_HEX32(0u, io->tcp_act & ~(uint32_t)IDEMIP_TCP_IN_ACT_RST);
+    TEST_ASSERT_EQUAL_HEX32(0u, io->tcp_act & ~(embed_u32)IDEMIP_TCP_IN_ACT_RST);
 }
 
-static void send_stream(Call *c, const uint8_t *data, size_t len)
+static void send_stream(Call *c, const embed_u8 *data, embed_word len)
 {
-    for (size_t at = 0u; at < len; at += g_tcp.piece)
+    for (embed_word at = 0u; at < len; at += g_tcp.piece)
     {
-        const size_t left = len - at;
-        const size_t now = (left < g_tcp.piece) ? left : g_tcp.piece;
+        const embed_word left = len - at;
+        const embed_word now = (left < g_tcp.piece) ? left : g_tcp.piece;
         if (g_tcp.swaps && left > now)
         {
-            const size_t after = (left - now < g_tcp.piece) ? left - now : g_tcp.piece;
-            speak(c, IDEMIP_TCP_ACK, c->snd_nxt + (uint32_t)now, data + at + now, after);
+            const embed_word after = (embed_word)((left - now < g_tcp.piece) ? left - now : g_tcp.piece);
+            speak(c, IDEMIP_TCP_ACK, c->snd_nxt + (embed_u32)now, data + at + now, after);
         }
         speak(c, IDEMIP_TCP_ACK, c->snd_nxt, data + at, now);
-        c->snd_nxt += (uint32_t)now;
+        c->snd_nxt += (embed_u32)now;
     }
 }
 
 // Each question of the batch has its reply, the last one first.
 static void answer_call(Call *c)
 {
-    static uint8_t reply[CALLS][STREAM];
-    size_t lens[CALLS] = {0u};
+    static embed_u8 reply[CALLS][STREAM];
+    embed_word lens[CALLS] = {0u};
     unsigned found = 0u;
-    for (size_t at = c->read; at < c->in_len; found++)
+    for (embed_word at = c->read; at < c->in_len; found++)
     {
         Question q = {.server = c->server, .client = c->client, .port = c->port};
         read_question(&q, c->in + at + 2u);
         const Reply r = right(&q);
-        const size_t len = write_reply(reply[found] + 2u, &q, &r, EMBED_FALSE);
-        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = reply[found], .val = g_tcp.giant ? 0xFFFFu : (uint16_t)len,
+        const embed_word len = write_reply(reply[found] + 2u, &q, &r, EMBED_FALSE);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = reply[found], .val = g_tcp.giant ? 0xFFFFu : (embed_u16)len,
                    .width = MMGR_ENDIAN_16);
         lens[found] = len + 2u;
         // Explicit cast narrows the read to its width.
-        at += 2u +
-              (size_t)(uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->in + at, .width = MMGR_ENDIAN_16);
+        at = (embed_word)(at + (2u + (embed_word)(embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                                       .src = c->in + at, .width = MMGR_ENDIAN_16)));
     }
     c->read = c->in_len;
     if (g_tcp.stray)
     {
-        static const uint8_t message[] = {0u, 5u, 1u, 2u, 3u, 4u, 5u};
-        send_stream(c, message, sizeof message);
+        static const embed_u8 message[] = {0u, 5u, 1u, 2u, 3u, 4u, 5u};
+        send_stream(c, message, EMBED_SIZEOF(message));
     }
     while (found != 0u)
     {
@@ -266,35 +267,35 @@ static unsigned waiting(const Call *c)
 {
     unsigned found = 0u;
     // Explicit cast narrows the read to its width.
-    for (size_t at = c->read;
+    for (embed_word at = c->read;
          at + 2u <= c->in_len &&
-         at + 2u + (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->in + at, .width = MMGR_ENDIAN_16) <=
+         at + 2u + (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->in + at, .width = MMGR_ENDIAN_16) <=
              c->in_len;
          found++)
     {
         // Explicit cast narrows the read to its width.
-        at += 2u +
-              (size_t)(uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->in + at, .width = MMGR_ENDIAN_16);
+        at = (embed_word)(at + (2u + (embed_word)(embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                                       .src = c->in + at, .width = MMGR_ENDIAN_16)));
     }
     return found;
 }
 
 static void hang_up(Call *c)
 {
-    speak(c, IDEMIP_TCP_FIN | IDEMIP_TCP_ACK, c->snd_nxt, NULL, 0u);
+    speak(c, IDEMIP_TCP_FIN | IDEMIP_TCP_ACK, c->snd_nxt, EMBED_NULL, 0u);
     c->snd_nxt++;
 }
 
 // RFC 1122 sec 4.2.3.9 has code 1 as a soft error, so the connection goes on. The application hears nothing of it.
-static void blame(const uint8_t *quoted)
+static void blame(const embed_u8 *quoted)
 {
-    static uint8_t frame[FRAME];
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = frame, .val = 0, .bytes = sizeof frame);
-    uint8_t *const ip = frame + IDEMIP_ETH_HDR_LEN;
-    uint8_t *const icmp = ip + IDEMIP_IPV4_HDR_LEN;
-    const size_t quote = IDEMIP_IPV4_HDR_LEN + IDEMIP_TCP_HDR_LEN;
-    idemip_eth_build(frame, g_mac[HOST], g_mac[SERVER], (uint16_t)IDEMIP_ETHERTYPE_IPV4);
-    const IdemIpIp4Fields fields = {.total_len = (uint16_t)(IDEMIP_IPV4_HDR_LEN + 8u + quote),
+    static embed_u8 frame[FRAME];
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = frame, .val = 0, .bytes = EMBED_SIZEOF(frame));
+    embed_u8 *const ip = frame + IDEMIP_ETH_HDR_LEN;
+    embed_u8 *const icmp = ip + IDEMIP_IPV4_HDR_LEN;
+    const embed_word quote = IDEMIP_IPV4_HDR_LEN + IDEMIP_TCP_HDR_LEN;
+    idemip_eth_build(frame, g_mac[HOST], g_mac[SERVER], (embed_u16)IDEMIP_ETHERTYPE_IPV4);
+    const IdemIpIp4Fields fields = {.total_len = (embed_u16)(IDEMIP_IPV4_HDR_LEN + 8u + quote),
                                     .ttl = 64u,
                                     .proto = IDEMIP_IP4_PROTO_ICMP,
                                     .src = SERVER_IP,
@@ -313,19 +314,19 @@ static void blame(const uint8_t *quoted)
 #endif
 }
 
-static void tcp_server(const uint8_t *ip)
+static void tcp_server(const embed_u8 *ip)
 {
-    const uint8_t *const seg = ip + IDEMIP_IPV4_HDR_LEN;
-    const uint16_t seg_len = (uint16_t)(idemip_ip4_total_len(ip) - IDEMIP_IPV4_HDR_LEN);
-    const size_t len = seg_len - idemip_tcp_hdr_len(seg);
-    const uint8_t flags = idemip_tcp_flags(seg);
+    const embed_u8 *const seg = ip + IDEMIP_IPV4_HDR_LEN;
+    const embed_u16 seg_len = (embed_u16)(idemip_ip4_total_len(ip) - IDEMIP_IPV4_HDR_LEN);
+    const embed_word len = seg_len - idemip_tcp_hdr_len(seg);
+    const embed_u8 flags = idemip_tcp_flags(seg);
     TEST_ASSERT_EQUAL_HEX16(0u, idemip_tcp_cksum_compute(seg, seg_len, idemip_ip4_src(ip), idemip_ip4_dst(ip)));
-    Call *c = NULL;
+    Call *c = EMBED_NULL;
     for (unsigned i = 0u; i < g_calls; i++)
     {
         c = (g_call[i].port == idemip_tcp_src_port(seg) && g_call[i].server == idemip_ip4_dst(ip)) ? &g_call[i] : c;
     }
-    if ((flags & IDEMIP_TCP_SYN) != 0u && c == NULL)
+    if ((flags & IDEMIP_TCP_SYN) != 0u && c == EMBED_NULL)
     {
         TEST_ASSERT_LESS_THAN_UINT(CALLS, g_calls);
         c = &g_call[g_calls];
@@ -340,8 +341,8 @@ static void tcp_server(const uint8_t *ip)
         {
             blame(ip);
         }
-        speak(c, (uint8_t)(refused ? IDEMIP_TCP_RST | IDEMIP_TCP_ACK : IDEMIP_TCP_SYN | IDEMIP_TCP_ACK), c->snd_nxt,
-              NULL, 0u);
+        speak(c, (embed_u8)(refused ? IDEMIP_TCP_RST | IDEMIP_TCP_ACK : IDEMIP_TCP_SYN | IDEMIP_TCP_ACK), c->snd_nxt,
+              EMBED_NULL, 0u);
         c->snd_nxt++;
         return;
     }
@@ -353,11 +354,11 @@ static void tcp_server(const uint8_t *ip)
     {
         return;
     }
-    TEST_ASSERT_LESS_OR_EQUAL_size_t(STREAM, c->in_len + len);
+    TEST_ASSERT_LESS_OR_EQUAL_UINT(STREAM, c->in_len + len);
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = c->in + c->in_len, .src = seg + idemip_tcp_hdr_len(seg), .bytes = len);
     c->in_len += len;
-    c->rcv_nxt += (uint32_t)len + (((flags & IDEMIP_TCP_FIN) != 0u) ? 1u : 0u);
-    speak(c, IDEMIP_TCP_ACK, c->snd_nxt, NULL, 0u);
+    c->rcv_nxt += (embed_u32)len + (((flags & IDEMIP_TCP_FIN) != 0u) ? 1u : 0u);
+    speak(c, IDEMIP_TCP_ACK, c->snd_nxt, EMBED_NULL, 0u);
     if ((flags & IDEMIP_TCP_FIN) != 0u)
     {
         c->fins++;
@@ -384,7 +385,7 @@ static void tcp_server(const uint8_t *ip)
 // The name servers hear each datagram to port 53, and each segment.
 static void name_server(const Packet *p)
 {
-    const uint8_t *const ip = p->bytes + IDEMIP_ETH_HDR_LEN;
+    const embed_u8 *const ip = p->bytes + IDEMIP_ETH_HDR_LEN;
 #if IDEMIP_ENABLE_TCP
     if (idemip_eth_type(p->bytes) == IDEMIP_ETHERTYPE_IPV4 && idemip_ip4_proto(ip) == IDEMIP_IP4_PROTO_TCP)
     {
@@ -395,8 +396,8 @@ static void name_server(const Packet *p)
         return;
     }
 #endif
-    const uint8_t *const udp = ip + IDEMIP_IPV4_HDR_LEN;
-    const uint8_t *const msg = udp + IDEMIP_UDP_HDR_LEN;
+    const embed_u8 *const udp = ip + IDEMIP_IPV4_HDR_LEN;
+    const embed_u8 *const msg = udp + IDEMIP_UDP_HDR_LEN;
     if (idemip_eth_type(p->bytes) != IDEMIP_ETHERTYPE_IPV4 || idemip_ip4_proto(ip) != IDEMIP_IP4_PROTO_UDP ||
         idemip_udp_dst_port(udp) != 53u)
     {
@@ -429,7 +430,7 @@ void setUp(void)
     g_behind = EMBED_FALSE;
 #if IDEMIP_ENABLE_TCP
     g_calls = 0u;
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = &g_tcp, .val = 0, .bytes = sizeof g_tcp);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = &g_tcp, .val = 0, .bytes = EMBED_SIZEOF(g_tcp));
     g_tcp.batch = 1u;
     g_tcp.piece = 100u;
 #endif
@@ -449,13 +450,13 @@ static const ResolverIo *resolve(const char *name)
     return io;
 }
 
-static void has_answer(const ResolverIo *io, uint32_t addr)
+static void has_answer(const ResolverIo *io, embed_u32 addr)
 {
     // Explicit cast narrows the read to its width.
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     TEST_ASSERT_FALSE(io->ipv6);
     TEST_ASSERT_EQUAL_HEX32(
-        addr, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = io->addr, .width = MMGR_ENDIAN_32));
+        addr, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = io->addr, .width = MMGR_ENDIAN_32));
 }
 
 // From here on the host has the hardware address of the server. A table that waits for one keeps the latest packet of a
@@ -464,7 +465,7 @@ static void know_the_server(void)
 {
     if (g_alone)
     {
-        static const uint8_t server[4] = {192u, 0u, 2u, 2u};
+        static const embed_u8 server[4] = {192u, 0u, 2u, 2u};
         IDEMIP_RESOLVER_IO(u.resolver)->learn_args =
             (ResolverLearnArgs){.addrs = server, .count = 1u, .source = IDEMIP_RESOLVER_FIXED};
         Resolver.learn(u.resolver);
@@ -491,7 +492,7 @@ static void know_the_server(void)
 // RFC 7766 sec 5: "All general-purpose DNS implementations MUST support both UDP and TCP transport."
 void test_a_name_has_the_answer_of_the_server_of_the_lease(void)
 {
-    static const uint8_t wire[] = {4u, 'h', 'o', 's', 't', 7u, 'e', 'x', 'a', 'm', 'p', 'l', 'e', 0u};
+    static const embed_u8 wire[] = {4u, 'h', 'o', 's', 't', 7u, 'e', 'x', 'a', 'm', 'p', 'l', 'e', 0u};
     lease_up();
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, resolve(NAME)->status);
     run_for(5u);
@@ -499,8 +500,8 @@ void test_a_name_has_the_answer_of_the_server_of_the_lease(void)
     TEST_ASSERT_EQUAL_HEX32(SERVER_IP, g_asked[0].server);
     TEST_ASSERT_EQUAL_HEX32(LEASE, g_asked[0].client);
     TEST_ASSERT_GREATER_OR_EQUAL_UINT16(1024u, g_asked[0].port);
-    TEST_ASSERT_EQUAL_size_t(sizeof wire, g_asked[0].name_len);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(wire, g_asked[0].name, sizeof wire);
+    TEST_ASSERT_EQUAL_UINT(EMBED_SIZEOF(wire), g_asked[0].name_len);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(wire, g_asked[0].name, EMBED_SIZEOF(wire));
     const ResolverIo *const io = resolve(NAME);
     has_answer(io, ANSWER);
     TEST_ASSERT_EQUAL_UINT32(60u, io->ttl_s);
@@ -531,12 +532,13 @@ void test_a_name_has_each_of_its_addresses(void)
     has_answer(io, ANSWER);
     TEST_ASSERT_EQUAL_UINT8(3u, io->count);
     TEST_ASSERT_FALSE(io->more);
-    for (uint32_t i = 0u; i < 3u; i++)
+    for (embed_u32 i = 0u; i < 3u; i++)
     {
         // Explicit cast narrows the read to its width.
-        TEST_ASSERT_EQUAL_HEX32(ANSWER + i, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
-                                                                 .src = io->addrs + ((size_t)i * IDEMIP_DNS_ADDR_LEN),
-                                                                 .width = MMGR_ENDIAN_32));
+        TEST_ASSERT_EQUAL_HEX32(ANSWER + i,
+                                (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                      .src = io->addrs + ((embed_word)i * IDEMIP_DNS_ADDR_LEN),
+                                                      .width = MMGR_ENDIAN_32));
     }
 }
 
@@ -555,8 +557,8 @@ void test_the_address_on_the_link_of_the_host_goes_first(void)
     has_answer(io, ANSWER + 1u);
     TEST_ASSERT_EQUAL_UINT8(2u, io->count);
     TEST_ASSERT_EQUAL_HEX32(BEHIND,
-                            (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = io->addrs + IDEMIP_DNS_ADDR_LEN,
-                                                 .width = MMGR_ENDIAN_32));
+                            (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                  .src = io->addrs + IDEMIP_DNS_ADDR_LEN, .width = MMGR_ENDIAN_32));
 }
 
 // An application can ask before the interface has an address.
@@ -574,7 +576,7 @@ void test_a_question_waits_for_the_lease(void)
 }
 
 #if IDEMIP_ENABLE_DNS_PTR
-static const ResolverIo *reverse(const uint8_t *addr, embed_bool ipv6)
+static const ResolverIo *reverse(const embed_u8 *addr, embed_bool ipv6)
 {
     ResolverIo *const io = IDEMIP_RESOLVER_IO(u.resolver);
     io->reverse_args = (ResolverReverseArgs){.addr = addr, .now_ms = g_now, .rand = draw(), .ipv6 = ipv6};
@@ -586,13 +588,13 @@ static const ResolverIo *reverse(const uint8_t *addr, embed_bool ipv6)
 static void asked_for(const Question *q, const char *want)
 {
     char text[IDEMIP_DNS_NAME_MAX] = {0};
-    size_t at = 0u;
+    embed_word at = 0u;
     while (q->name[at] != 0u)
     {
-        const size_t count = q->name[at];
+        const embed_word count = q->name[at];
         EMBED_CALL(memor.cpy, MemoriaCfg, .dst = text + at, .src = q->name + at + 1u, .bytes = count);
         text[at + count] = '.';
-        at += count + 1u;
+        at = (embed_word)(at + (count + 1u));
     }
     text[at - 1u] = '\0';
     TEST_ASSERT_EQUAL_STRING(want, text);
@@ -611,15 +613,15 @@ static void asked_for(const Question *q, const char *want)
 void test_an_address_has_the_name_of_its_host(void)
 {
 #if IDEMIP_ENABLE_DNS_PTR
-    static const uint8_t four[] = {10u, 2u, 0u, 52u};
-    static const uint8_t wide[] = {255u, 100u, 99u, 1u};
-    static const uint8_t six[] = {0x43, 0x21, 0, 0, 0, 1, 0, 2, 0, 3, 0, 4, 0x05, 0x67, 0x89, 0xab};
+    static const embed_u8 four[] = {10u, 2u, 0u, 52u};
+    static const embed_u8 wide[] = {255u, 100u, 99u, 1u};
+    static const embed_u8 six[] = {0x43, 0x21, 0, 0, 0, 1, 0, 2, 0, 3, 0, 4, 0x05, 0x67, 0x89, 0xab};
     static const char *const names[] = {"52.0.2.10.in-addr.arpa", "1.99.100.255.in-addr.arpa",
                                         "b.a.9.8.7.6.5.0.4.0.0.0.3.0.0.0.2.0.0.0.1.0.0.0.0.0.0.0.1.2.3.4.ip6.arpa"};
     lease_up();
     for (unsigned i = 0u; i < 3u; i++)
     {
-        const uint8_t *const addr = (i == 0u) ? four : ((i == 1u) ? wide : six);
+        const embed_u8 *const addr = (i == 0u) ? four : ((i == 1u) ? wide : six);
         const embed_bool ipv6 = (embed_bool)(i == 2u);
         TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, reverse(addr, ipv6)->status);
         run_for(1000u);
@@ -629,8 +631,8 @@ void test_an_address_has_the_name_of_its_host(void)
         TEST_ASSERT_EQUAL_STRING("host.example", IDEMIP_RESOLVER_IO(u.resolver)->text);
     }
     TEST_ASSERT_NULL(resolve(NAME)->text);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, reverse(NULL, EMBED_FALSE)->status);
-    Resolver.reverse(NULL);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, reverse(EMBED_NULL, EMBED_FALSE)->status);
+    Resolver.reverse(EMBED_NULL);
 #endif
 }
 
@@ -639,7 +641,7 @@ void test_an_address_has_the_name_of_its_host(void)
 void test_a_link_local_address_has_no_question(void)
 {
 #if IDEMIP_ENABLE_DNS_PTR
-    static const uint8_t link_local[] = {169u, 254u, 2u, 1u};
+    static const embed_u8 link_local[] = {169u, 254u, 2u, 1u};
     lease_up();
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, reverse(link_local, EMBED_FALSE)->status);
     run_for(5000u);
@@ -710,9 +712,9 @@ void test_a_reply_that_does_not_match_is_no_answer(void)
         r.src = (fault == WRONG_SERVER) ? SECOND_DNS : r.src;
         r.dst = (fault == WRONG_CLIENT) ? BROADCAST : r.dst;
         r.src_port = (fault == WRONG_SERVER_PORT) ? 54u : r.src_port;
-        r.dst_port = (fault == WRONG_PORT) ? (uint16_t)(r.dst_port ^ 1u) : r.dst_port;
-        r.id = (fault == WRONG_ID) ? (uint16_t)(r.id ^ 1u) : r.id;
-        q.name[1] = (fault == WRONG_NAME) ? (uint8_t)'l' : q.name[1];
+        r.dst_port = (fault == WRONG_PORT) ? (embed_u16)(r.dst_port ^ 1u) : r.dst_port;
+        r.id = (fault == WRONG_ID) ? (embed_u16)(r.id ^ 1u) : r.id;
+        q.name[1] = (fault == WRONG_NAME) ? (embed_u8)'l' : q.name[1];
         give(&q, &r);
         run_for(5u);
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, resolve(NAME)->status, "a reply that does not match had an effect");
@@ -733,7 +735,7 @@ void test_a_reply_after_the_end_is_to_no_port(void)
     StatsIo *const st = IDEMIP_STATS_IO(u.stats);
     st->ctr_args.id = IDEMIP_STAT_UDP_NO_PORTS;
     Stats.read(u.stats);
-    const uint32_t before = st->value;
+    const embed_u32 before = st->value;
     const Reply r = right(&g_asked[0]);
     give(&g_asked[0], &r);
     Stats.read(u.stats);
@@ -863,7 +865,7 @@ static unsigned tcbs(void)
 {
     unsigned found = 0u;
     TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(u.tcp_pcb);
-    for (uint16_t i = 0u; i < IDEMIP_TCP_PCBS; i++)
+    for (embed_u16 i = 0u; i < IDEMIP_TCP_PCBS; i++)
     {
         tp->pcb_args.index = i;
         TcpPcb.load(u.tcp_pcb);
@@ -1079,7 +1081,7 @@ void test_a_message_that_is_too_long_ends_the_connection(void)
 void test_data_after_the_close_has_a_reset(void)
 {
 #if IDEMIP_ENABLE_TCP
-    static const uint8_t more[] = {0u, 1u, 2u};
+    static const embed_u8 more[] = {0u, 1u, 2u};
     lease_up();
     g_truncated = EMBED_TRUE;
     g_tcp.stays = EMBED_TRUE;
@@ -1088,7 +1090,7 @@ void test_data_after_the_close_has_a_reset(void)
     has_answer(resolve(NAME), ANSWER);
     TEST_ASSERT_EQUAL_UINT(1u, g_call[0].fins);
     TEST_ASSERT_EQUAL_UINT(0u, g_call[0].resets);
-    send_stream(&g_call[0], more, sizeof more);
+    send_stream(&g_call[0], more, EMBED_SIZEOF(more));
     run_for(10u);
     TEST_ASSERT_EQUAL_UINT(0u, tcbs());
 #else
@@ -1198,13 +1200,13 @@ void test_an_open_that_is_refused_gives_the_tcb_back(void)
 void test_a_question_with_no_place_in_the_queue(void)
 {
 #if IDEMIP_ENABLE_TCP
-    static const uint8_t octet[1] = {0u};
+    static const embed_u8 octet[1] = {0u};
     truncated(NAME);
     TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(u.tcp_pcb);
     tp->open_args.ip_version = 4u;
     TcpPcb.open(u.tcp_pcb);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
-    const uint16_t own = tp->index;
+    const embed_u16 own = tp->index;
     do
     {
         tp->seg_args = (TcpPcbSegArgs){.data = octet, .pcb = own, .len = 1u};
@@ -1223,8 +1225,8 @@ void test_a_resolver_with_no_connections_fails_the_try(void)
 {
 #if IDEMIP_ENABLE_TCP
     truncated(NAME);
-    IDEMIP_RESOLVER_IO(u.resolver)->bind_args.tcp_out = NULL;
-    IDEMIP_RESOLVER_IO(u.resolver)->bind_args.tcp_pcb = NULL;
+    IDEMIP_RESOLVER_IO(u.resolver)->bind_args.tcp_out = EMBED_NULL;
+    IDEMIP_RESOLVER_IO(u.resolver)->bind_args.tcp_pcb = EMBED_NULL;
     Resolver.bind(u.resolver);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_RESOLVER_IO(u.resolver)->status);
     run_for(100u);
@@ -1287,7 +1289,7 @@ void test_a_question_for_another_server_has_another_connection(void)
 void test_octets_past_the_window_end_the_connection(void)
 {
 #if IDEMIP_ENABLE_TCP
-    static uint8_t octets[IDEMIP_RESOLVER_STREAM_BYTES + 1u];
+    static embed_u8 octets[IDEMIP_RESOLVER_STREAM_BYTES + 1u];
     for (unsigned i = 0u; i < 2u; i++)
     {
         setUp();
@@ -1298,10 +1300,10 @@ void test_octets_past_the_window_end_the_connection(void)
         run_for(100u);
         TEST_ASSERT_EQUAL_UINT(1u, tcbs());
         ResolverIo *const io = IDEMIP_RESOLVER_IO(u.resolver);
-        io->tcp_args = (ResolverTcpArgs){.data = (i == 0u) ? octets : NULL,
+        io->tcp_args = (ResolverTcpArgs){.data = (i == 0u) ? octets : EMBED_NULL,
                                          .now_ms = g_now,
                                          .pcb = 0u,
-                                         .len = (i == 0u) ? (uint16_t)sizeof octets : 1u};
+                                         .len = (i == 0u) ? (embed_u16)EMBED_SIZEOF(octets) : 1u};
         Resolver.tcp_in(u.resolver);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
         run_for(5u);
@@ -1316,14 +1318,14 @@ void test_octets_past_the_window_end_the_connection(void)
 void test_a_connection_of_the_application_is_news(void)
 {
 #if IDEMIP_ENABLE_TCP
-    static const uint8_t remote[4] = {192u, 0u, 2u, 2u};
-    uint8_t local[4];
+    static const embed_u8 remote[4] = {192u, 0u, 2u, 2u};
+    embed_u8 local[4];
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = local, .val = LEASE, .width = MMGR_ENDIAN_32);
     lease_up();
     TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(u.tcp_pcb);
     tp->open_args.ip_version = 4u;
     TcpPcb.open(u.tcp_pcb);
-    const uint16_t own = tp->index;
+    const embed_u16 own = tp->index;
     tp->bind_args = (TcpPcbAddrArgs){.ip = local, .port = 5000u, .index = own};
     TcpPcb.bind(u.tcp_pcb);
     tp->connect_args = (TcpPcbAddrArgs){.ip = remote, .port = 80u, .index = own};

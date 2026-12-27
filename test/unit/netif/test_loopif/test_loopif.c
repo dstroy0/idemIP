@@ -25,34 +25,34 @@
 // The borrow, the caller's. Two of them, because the borrow is the instance. A canary follows each
 // so a write past the map is visible.
 #define CANARY 0x5Au
-#define WORK_A_BYTES ((size_t)(IDEMIP_LOOPIF_BORROW + 16))
-static uint8_t *work_a;
-#define WORK_B_BYTES ((size_t)(IDEMIP_LOOPIF_BORROW + 16))
-static uint8_t *work_b;
+#define WORK_A_BYTES ((embed_word)(IDEMIP_LOOPIF_BORROW + 16))
+static embed_u8 *work_a;
+#define WORK_B_BYTES ((embed_word)(IDEMIP_LOOPIF_BORROW + 16))
+static embed_u8 *work_b;
 
 // A frame to loop. RFC 1122 sec 3.2.1.3 case (g) keeps it inside the host, so nothing about its
 // contents matters here beyond its length.
-static uint8_t g_frame[64];
+static embed_u8 g_frame[64];
 
 // RFC 1122 sec 3.2.1.3 case (g), "{ 127, <any> }".
 #define LO4 0x7F000001u
 
 #if IDEMIP_ENABLE_IPV6
 // RFC 4291 sec 2.5.3, "The unicast address 0:0:0:0:0:0:0:1 is called the loopback address."
-static const uint8_t g_lo6[IDEMIP_IP6_ADDR_LEN] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
-static const uint8_t g_other6[IDEMIP_IP6_ADDR_LEN] = {0xFE, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
+static const embed_u8 g_lo6[IDEMIP_IP6_ADDR_LEN] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
+static const embed_u8 g_other6[IDEMIP_IP6_ADDR_LEN] = {0xFE, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
 #endif
 
-static void arm(uint8_t *w, size_t cap)
+static void arm(embed_u8 *w, embed_word cap)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w, .val = 0, .bytes = cap);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w + IDEMIP_LOOPIF_BORROW, .val = CANARY,
-               .bytes = cap - IDEMIP_LOOPIF_BORROW);
+               .bytes = (embed_word)(cap - IDEMIP_LOOPIF_BORROW));
 }
 
-static void check_canary(const uint8_t *w, size_t cap)
+static void check_canary(const embed_u8 *w, embed_word cap)
 {
-    for (size_t i = IDEMIP_LOOPIF_BORROW; i < cap; i++)
+    for (embed_word i = IDEMIP_LOOPIF_BORROW; i < cap; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, w[i], "a write landed past IDEMIP_LOOPIF_BORROW");
     }
@@ -64,7 +64,7 @@ void setUp(void)
     idemip_test_borrow(&work_b, WORK_B_BYTES, idemip_owner_loopif);
     arm(work_a, WORK_A_BYTES);
     arm(work_b, WORK_B_BYTES);
-    fill_bytes(g_frame, 0xA5, sizeof g_frame);
+    fill_bytes(g_frame, 0xA5, EMBED_SIZEOF(g_frame));
 }
 
 void tearDown(void)
@@ -74,7 +74,7 @@ void tearDown(void)
 }
 
 // Every entry, so a case that walks the whole namespace cannot miss one.
-static void call_every_entry(uint8_t *w)
+static void call_every_entry(embed_u8 *w)
 {
     Loopif.clear(w);
     Loopif.bind(w);
@@ -87,7 +87,7 @@ static void call_every_entry(uint8_t *w)
 #endif
 }
 
-static void set_bind_args(uint8_t *w)
+static void set_bind_args(embed_u8 *w)
 {
     IDEMIP_LOOPIF_IO(w)->bind_args.addr4 = LO4;
     IDEMIP_LOOPIF_IO(w)->bind_args.mtu = 1500u;
@@ -102,7 +102,7 @@ static void set_bind_args(uint8_t *w)
 // Nothing to report into, so nothing is written and nothing faults.
 void test_every_entry_survives_a_null_borrow(void)
 {
-    call_every_entry(NULL);
+    call_every_entry(EMBED_NULL);
     TEST_PASS();
 }
 
@@ -145,7 +145,7 @@ void test_no_entry_writes_past_the_borrow(void)
     Loopif.clear(work_a);
     set_bind_args(work_a);
     IDEMIP_LOOPIF_IO(work_a)->output_args.frame = g_frame;
-    IDEMIP_LOOPIF_IO(work_a)->output_args.len = sizeof g_frame;
+    IDEMIP_LOOPIF_IO(work_a)->output_args.len = EMBED_SIZEOF(g_frame);
     IDEMIP_LOOPIF_IO(work_a)->match_args.addr4 = LO4;
 #if IDEMIP_ENABLE_IPV6
     IDEMIP_LOOPIF_IO(work_a)->match_args.addr6 = g_lo6;
@@ -160,18 +160,18 @@ void test_no_entry_writes_past_the_borrow(void)
 // inside IDEMIP_LOOPIF_BORROW.
 void test_the_published_offsets_are_ordered_and_do_not_overlap(void)
 {
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_LOOPIF_OFF_IO);
-    TEST_ASSERT_TRUE(IDEMIP_LOOPIF_OFF_IO + sizeof(LoopifIo) <= (size_t)IDEMIP_LOOPIF_OFF_CTX);
-    TEST_ASSERT_TRUE((size_t)IDEMIP_LOOPIF_OFF_CTX < (size_t)IDEMIP_LOOPIF_OFF_FRAMES);
-    TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_LOOPIF_OFF_FRAMES + (IDEMIP_LOOPIF_FRAMES << IDEMIP_LOOPIF_FRAME_SHIFT),
-                             (size_t)IDEMIP_LOOPIF_OFF_END);
-    TEST_ASSERT_TRUE((size_t)IDEMIP_LOOPIF_OFF_END <= (size_t)IDEMIP_LOOPIF_BORROW);
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_LOOPIF_OFF_IO);
+    TEST_ASSERT_TRUE(IDEMIP_LOOPIF_OFF_IO + EMBED_SIZEOF(LoopifIo) <= (embed_word)IDEMIP_LOOPIF_OFF_CTX);
+    TEST_ASSERT_TRUE((embed_word)IDEMIP_LOOPIF_OFF_CTX < (embed_word)IDEMIP_LOOPIF_OFF_FRAMES);
+    TEST_ASSERT_EQUAL_UINT((embed_word)IDEMIP_LOOPIF_OFF_FRAMES + (IDEMIP_LOOPIF_FRAMES << IDEMIP_LOOPIF_FRAME_SHIFT),
+                           (embed_word)IDEMIP_LOOPIF_OFF_END);
+    TEST_ASSERT_TRUE((embed_word)IDEMIP_LOOPIF_OFF_END <= (embed_word)IDEMIP_LOOPIF_BORROW);
 }
 
 // Region i sits at i << IDEMIP_LOOPIF_FRAME_SHIFT from the first, so the run has to start aligned.
 void test_the_frame_regions_start_aligned(void)
 {
-    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_LOOPIF_OFF_FRAMES & (IDEMIP_ALIGN - 1u));
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_LOOPIF_OFF_FRAMES & (IDEMIP_ALIGN - 1u));
 }
 
 // A looped frame is held in the borrow, so a region carries a whole one (RFC 894's maximum).
@@ -193,7 +193,7 @@ void test_clear_zeroes_the_frame_regions(void)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work_a, .val = 0xFF, .bytes = IDEMIP_LOOPIF_BORROW);
     Loopif.clear(work_a);
-    for (size_t i = (size_t)IDEMIP_LOOPIF_OFF_FRAMES; i < (size_t)IDEMIP_LOOPIF_OFF_END; i++)
+    for (embed_word i = (embed_word)IDEMIP_LOOPIF_OFF_FRAMES; i < (embed_word)IDEMIP_LOOPIF_OFF_END; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0u, work_a[i], "clear left a frame byte set");
     }
@@ -206,7 +206,7 @@ void test_clear_leaves_the_operands_alone(void)
     IDEMIP_LOOPIF_IO(work_a)->output_args.len = 42u;
     Loopif.clear(work_a);
     TEST_ASSERT_EQUAL_PTR(g_frame, IDEMIP_LOOPIF_IO(work_a)->output_args.frame);
-    TEST_ASSERT_EQUAL_size_t(42u, IDEMIP_LOOPIF_IO(work_a)->output_args.len);
+    TEST_ASSERT_EQUAL_UINT(42u, IDEMIP_LOOPIF_IO(work_a)->output_args.len);
 }
 
 // Clearing one borrow does not clear the other.
@@ -214,7 +214,7 @@ void test_clear_reaches_one_borrow_only(void)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work_b, .val = 0xFF, .bytes = IDEMIP_LOOPIF_BORROW);
     Loopif.clear(work_a);
-    for (size_t i = (size_t)IDEMIP_LOOPIF_OFF_FRAMES; i < (size_t)IDEMIP_LOOPIF_OFF_END; i++)
+    for (embed_word i = (embed_word)IDEMIP_LOOPIF_OFF_FRAMES; i < (embed_word)IDEMIP_LOOPIF_OFF_END; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFFu, work_b[i], "clear on one borrow reached another");
     }
@@ -233,7 +233,7 @@ void test_an_uncleared_borrow_is_refused(void)
 
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work_a, .val = 0xFF, .bytes = IDEMIP_LOOPIF_BORROW);
     IDEMIP_LOOPIF_IO(work_a)->output_args.frame = g_frame;
-    IDEMIP_LOOPIF_IO(work_a)->output_args.len = sizeof g_frame;
+    IDEMIP_LOOPIF_IO(work_a)->output_args.len = EMBED_SIZEOF(g_frame);
     Loopif.output(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_LOOPIF_IO(work_a)->status);
 
@@ -261,7 +261,7 @@ void test_output_refuses_a_frame_no_region_can_hold(void)
     Loopif.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_LOOPIF_IO(work_a)->status);
     IDEMIP_LOOPIF_IO(work_a)->output_args.frame = g_frame;
-    IDEMIP_LOOPIF_IO(work_a)->output_args.len = (size_t)IDEMIP_ETH_FRAME_MAX + 1u;
+    IDEMIP_LOOPIF_IO(work_a)->output_args.len = (embed_word)IDEMIP_ETH_FRAME_MAX + 1u;
     Loopif.output(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_LOOPIF_IO(work_a)->status);
 }
@@ -269,7 +269,7 @@ void test_output_refuses_a_frame_no_region_can_hold(void)
 void test_output_refuses_a_null_frame_and_a_zero_length(void)
 {
     Loopif.clear(work_a);
-    IDEMIP_LOOPIF_IO(work_a)->output_args.frame = NULL;
+    IDEMIP_LOOPIF_IO(work_a)->output_args.frame = EMBED_NULL;
     IDEMIP_LOOPIF_IO(work_a)->output_args.len = 16u;
     Loopif.output(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_LOOPIF_IO(work_a)->status);
@@ -291,7 +291,7 @@ void test_bind_refuses_an_unusable_mtu(void)
     Loopif.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_LOOPIF_IO(work_a)->status);
 
-    IDEMIP_LOOPIF_IO(work_a)->bind_args.mtu = (uint16_t)(IDEMIP_ETH_MAX_PAYLOAD + 1u);
+    IDEMIP_LOOPIF_IO(work_a)->bind_args.mtu = (embed_u16)(IDEMIP_ETH_MAX_PAYLOAD + 1u);
     Loopif.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_LOOPIF_IO(work_a)->status);
 }
@@ -302,7 +302,7 @@ void test_bind_refuses_an_index_past_the_netif_table(void)
 {
     Loopif.clear(work_a);
     set_bind_args(work_a);
-    IDEMIP_LOOPIF_IO(work_a)->bind_args.index = (uint8_t)IDEMIP_NETIF_COUNT;
+    IDEMIP_LOOPIF_IO(work_a)->bind_args.index = (embed_u8)IDEMIP_NETIF_COUNT;
     Loopif.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_LOOPIF_IO(work_a)->status);
 }
@@ -313,7 +313,7 @@ void test_a_claim_that_found_nothing_reports_no_frame(void)
     Loopif.clear(work_a);
     Loopif.claim(work_a);
     TEST_ASSERT_NULL(IDEMIP_LOOPIF_IO(work_a)->frame);
-    TEST_ASSERT_EQUAL_size_t(0u, IDEMIP_LOOPIF_IO(work_a)->len);
+    TEST_ASSERT_EQUAL_UINT(0u, IDEMIP_LOOPIF_IO(work_a)->len);
 }
 
 #if IDEMIP_ENABLE_IPV6
@@ -321,7 +321,7 @@ void test_a_claim_that_found_nothing_reports_no_frame(void)
 void test_owns6_refuses_a_null_address(void)
 {
     Loopif.clear(work_a);
-    IDEMIP_LOOPIF_IO(work_a)->match_args.addr6 = NULL;
+    IDEMIP_LOOPIF_IO(work_a)->match_args.addr6 = EMBED_NULL;
     Loopif.owns6(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_LOOPIF_IO(work_a)->status);
 }
@@ -330,7 +330,7 @@ void test_bind_refuses_a_missing_ipv6_address(void)
 {
     Loopif.clear(work_a);
     set_bind_args(work_a);
-    IDEMIP_LOOPIF_IO(work_a)->bind_args.addr6 = NULL;
+    IDEMIP_LOOPIF_IO(work_a)->bind_args.addr6 = EMBED_NULL;
     Loopif.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_LOOPIF_IO(work_a)->status);
 }
@@ -351,7 +351,7 @@ void test_match_operands_on_two_borrows_are_independent(void)
 
 // --- bind: the two address forms ---------------------------------------------
 
-static void bind_ok(uint8_t *w)
+static void bind_ok(embed_u8 *w)
 {
     Loopif.clear(w);
     set_bind_args(w);
@@ -371,8 +371,8 @@ void test_bind_accepts_the_loopback_addresses(void)
 // of those cases).
 void test_bind_accepts_any_host_part_on_network_127(void)
 {
-    static const uint32_t forms[] = {0x7F000000u, 0x7F000001u, 0x7F0000FFu, 0x7F010203u, 0x7FFFFFFFu};
-    for (size_t i = 0; i < sizeof forms / sizeof forms[0]; i++)
+    static const embed_u32 forms[] = {0x7F000000u, 0x7F000001u, 0x7F0000FFu, 0x7F010203u, 0x7FFFFFFFu};
+    for (embed_word i = 0; i < EMBED_SIZEOF(forms) / EMBED_SIZEOF(forms[0]); i++)
     {
         Loopif.clear(work_a);
         set_bind_args(work_a);
@@ -388,8 +388,8 @@ void test_bind_accepts_any_host_part_on_network_127(void)
 // side of the network number. A build with no IPv4 has no such address, and reads none.
 void test_bind_refuses_an_address_off_network_127(void)
 {
-    static const uint32_t forms[] = {0x00000000u, 0x0A000001u, 0x7EFFFFFFu, 0x80000001u, 0xC0A80001u, 0xFFFFFFFFu};
-    for (size_t i = 0; i < sizeof forms / sizeof forms[0]; i++)
+    static const embed_u32 forms[] = {0x00000000u, 0x0A000001u, 0x7EFFFFFFu, 0x80000001u, 0xC0A80001u, 0xFFFFFFFFu};
+    for (embed_word i = 0; i < EMBED_SIZEOF(forms) / EMBED_SIZEOF(forms[0]); i++)
     {
         Loopif.clear(work_a);
         set_bind_args(work_a);
@@ -406,14 +406,14 @@ void test_bind_refuses_an_address_off_network_127(void)
 // 2.5.2 and an address carrying the 1 one octet early are both refused.
 void test_bind_refuses_an_ipv6_address_that_is_not_the_loopback(void)
 {
-    static const uint8_t forms[][IDEMIP_IP6_ADDR_LEN] = {
+    static const embed_u8 forms[][IDEMIP_IP6_ADDR_LEN] = {
         {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},          // sec 2.5.2, the unspecified address
         {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01, 0},       // the 1 one octet early
         {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02},       // ::2
         {0x01, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01},    // 100::1
         {0xFE, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01}, // fe80::1
     };
-    for (size_t i = 0; i < sizeof forms / sizeof forms[0]; i++)
+    for (embed_word i = 0; i < EMBED_SIZEOF(forms) / EMBED_SIZEOF(forms[0]); i++)
     {
         Loopif.clear(work_a);
         set_bind_args(work_a);
@@ -432,9 +432,9 @@ void test_bind_refuses_an_ipv6_address_that_is_not_the_loopback(void)
 // number is the whole test, so 127.0.0.1 and 127.255.255.255 answer alike.
 void test_owns4_answers_for_every_host_part_on_network_127(void)
 {
-    static const uint32_t forms[] = {0x7F000000u, 0x7F000001u, 0x7F0000FFu, 0x7F010203u, 0x7FFFFFFFu};
+    static const embed_u32 forms[] = {0x7F000000u, 0x7F000001u, 0x7F0000FFu, 0x7F010203u, 0x7FFFFFFFu};
     Loopif.clear(work_a);
-    for (size_t i = 0; i < sizeof forms / sizeof forms[0]; i++)
+    for (embed_word i = 0; i < EMBED_SIZEOF(forms) / EMBED_SIZEOF(forms[0]); i++)
     {
         IDEMIP_LOOPIF_IO(work_a)->match_args.addr4 = forms[i];
         Loopif.owns4(work_a);
@@ -447,9 +447,9 @@ void test_owns4_answers_for_every_host_part_on_network_127(void)
 // The call still finishes, so the status is OK and the answer is in owned.
 void test_owns4_disowns_addresses_off_network_127(void)
 {
-    static const uint32_t forms[] = {0x00000000u, 0x0A000001u, 0x7EFFFFFFu, 0x80000000u, 0xC0A80001u, 0xFFFFFFFFu};
+    static const embed_u32 forms[] = {0x00000000u, 0x0A000001u, 0x7EFFFFFFu, 0x80000000u, 0xC0A80001u, 0xFFFFFFFFu};
     Loopif.clear(work_a);
-    for (size_t i = 0; i < sizeof forms / sizeof forms[0]; i++)
+    for (embed_word i = 0; i < EMBED_SIZEOF(forms) / EMBED_SIZEOF(forms[0]); i++)
     {
         IDEMIP_LOOPIF_IO(work_a)->match_args.addr4 = forms[i];
         Loopif.owns4(work_a);
@@ -485,7 +485,7 @@ void test_owns6_answers_for_the_one_loopback_address(void)
 // 2.5.2, the 1 one octet early, ::2, and a link-local address.
 void test_owns6_disowns_every_other_address(void)
 {
-    static const uint8_t forms[][IDEMIP_IP6_ADDR_LEN] = {
+    static const embed_u8 forms[][IDEMIP_IP6_ADDR_LEN] = {
         {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
         {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01, 0},
         {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02},
@@ -493,7 +493,7 @@ void test_owns6_disowns_every_other_address(void)
         {0xFE, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01},
     };
     Loopif.clear(work_a);
-    for (size_t i = 0; i < sizeof forms / sizeof forms[0]; i++)
+    for (embed_word i = 0; i < EMBED_SIZEOF(forms) / EMBED_SIZEOF(forms[0]); i++)
     {
         IDEMIP_LOOPIF_IO(work_a)->match_args.addr6 = forms[i];
         Loopif.owns6(work_a);
@@ -506,12 +506,12 @@ void test_owns6_disowns_every_other_address(void)
 // something other than ::1.
 void test_owns6_disowns_an_address_one_bit_off(void)
 {
-    uint8_t addr[IDEMIP_IP6_ADDR_LEN];
+    embed_u8 addr[IDEMIP_IP6_ADDR_LEN];
     Loopif.clear(work_a);
-    for (size_t bit = 0; bit < (IDEMIP_IP6_ADDR_LEN * 8u); bit++)
+    for (embed_word bit = 0; bit < (IDEMIP_IP6_ADDR_LEN * 8u); bit++)
     {
-        EMBED_CALL(proxim.read, ProximusCfg, .dst = addr, .at = g_lo6, .size = sizeof addr);
-        addr[bit >> 3] ^= (uint8_t)(0x80u >> (bit & 7u));
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = addr, .at = g_lo6, .size = EMBED_SIZEOF(addr));
+        addr[bit >> 3] ^= (embed_u8)(0x80u >> (bit & 7u));
         IDEMIP_LOOPIF_IO(work_a)->match_args.addr6 = addr;
         Loopif.owns6(work_a);
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_LOOPIF_IO(work_a)->status, "owns6 did not finish");
@@ -524,15 +524,15 @@ void test_owns6_disowns_an_address_one_bit_off(void)
 // --- the queue ---------------------------------------------------------------
 
 // A frame whose every octet names which frame it is, so the order they come back in is visible.
-static void fill(uint8_t *buf, size_t len, uint8_t tag)
+static void fill(embed_u8 *buf, embed_word len, embed_u8 tag)
 {
-    for (size_t i = 0; i < len; i++)
+    for (embed_word i = 0; i < len; i++)
     {
-        buf[i] = (uint8_t)(tag + (uint8_t)i);
+        buf[i] = (embed_u8)(tag + (embed_u8)i);
     }
 }
 
-static void output_ok(uint8_t *w, const uint8_t *frame, size_t len)
+static void output_ok(embed_u8 *w, const embed_u8 *frame, embed_word len)
 {
     IDEMIP_LOOPIF_IO(w)->output_args.frame = frame;
     IDEMIP_LOOPIF_IO(w)->output_args.len = len;
@@ -544,16 +544,16 @@ static void output_ok(uint8_t *w, const uint8_t *frame, size_t len)
 // input path, octet for octet.
 void test_a_frame_written_comes_back_on_the_next_claim(void)
 {
-    uint8_t sent[64];
-    fill(sent, sizeof sent, 0x10u);
+    embed_u8 sent[64];
+    fill(sent, EMBED_SIZEOF(sent), 0x10u);
     bind_ok(work_a);
-    output_ok(work_a, sent, sizeof sent);
+    output_ok(work_a, sent, EMBED_SIZEOF(sent));
 
     Loopif.claim(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_LOOPIF_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_size_t(sizeof sent, IDEMIP_LOOPIF_IO(work_a)->len);
+    TEST_ASSERT_EQUAL_UINT(EMBED_SIZEOF(sent), IDEMIP_LOOPIF_IO(work_a)->len);
     TEST_ASSERT_NOT_NULL(IDEMIP_LOOPIF_IO(work_a)->frame);
-    TEST_ASSERT_EQUAL_UINT8_ARRAY(sent, IDEMIP_LOOPIF_IO(work_a)->frame, sizeof sent);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(sent, IDEMIP_LOOPIF_IO(work_a)->frame, EMBED_SIZEOF(sent));
 
     Loopif.release(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_LOOPIF_IO(work_a)->status);
@@ -562,32 +562,33 @@ void test_a_frame_written_comes_back_on_the_next_claim(void)
 // The frame is handed back where it lies, which is a frame region of this borrow and nowhere else.
 void test_the_frame_comes_back_inside_the_borrow(void)
 {
-    uint8_t sent[32];
-    fill(sent, sizeof sent, 0x20u);
+    embed_u8 sent[32];
+    fill(sent, EMBED_SIZEOF(sent), 0x20u);
     bind_ok(work_a);
-    output_ok(work_a, sent, sizeof sent);
+    output_ok(work_a, sent, EMBED_SIZEOF(sent));
     Loopif.claim(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_LOOPIF_IO(work_a)->status);
 
-    const uint8_t *got = IDEMIP_LOOPIF_IO(work_a)->frame;
+    const embed_u8 *got = IDEMIP_LOOPIF_IO(work_a)->frame;
     TEST_ASSERT_TRUE(got >= work_a + IDEMIP_LOOPIF_OFF_FRAMES);
-    TEST_ASSERT_TRUE(got + sizeof sent <= work_a + IDEMIP_LOOPIF_OFF_END);
-    TEST_ASSERT_EQUAL_PTR(
-        work_a + IDEMIP_LOOPIF_OFF_FRAMES + ((size_t)IDEMIP_LOOPIF_IO(work_a)->slot << IDEMIP_LOOPIF_FRAME_SHIFT), got);
+    TEST_ASSERT_TRUE(got + EMBED_SIZEOF(sent) <= work_a + IDEMIP_LOOPIF_OFF_END);
+    TEST_ASSERT_EQUAL_PTR(work_a + IDEMIP_LOOPIF_OFF_FRAMES +
+                              ((embed_word)IDEMIP_LOOPIF_IO(work_a)->slot << IDEMIP_LOOPIF_FRAME_SHIFT),
+                          got);
 }
 
 // The caller's buffer is the caller's: output takes a copy, so overwriting the source after the call
 // does not change what comes back.
 void test_the_looped_frame_does_not_follow_the_callers_buffer(void)
 {
-    uint8_t sent[48];
-    uint8_t expect[48];
-    fill(sent, sizeof sent, 0x30u);
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = expect, .at = sent, .size = sizeof expect);
+    embed_u8 sent[48];
+    embed_u8 expect[48];
+    fill(sent, EMBED_SIZEOF(sent), 0x30u);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = expect, .at = sent, .size = EMBED_SIZEOF(expect));
 
     bind_ok(work_a);
-    output_ok(work_a, sent, sizeof sent);
-    fill_bytes(sent, 0xEE, sizeof sent);
+    output_ok(work_a, sent, EMBED_SIZEOF(sent));
+    fill_bytes(sent, 0xEE, EMBED_SIZEOF(sent));
 
     // Nothing reads sent after the overwrite, so a compiler may drop the memset as a dead store, and
     // a dropped one leaves sent holding what it was written with: the case would then pass whether
@@ -595,28 +596,28 @@ void test_the_looped_frame_does_not_follow_the_callers_buffer(void)
     // apart. Reading the overwrite back is what makes it observable, and what makes the case mean
     // anything.
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(0xEEu, sent[0], "the caller's buffer was not overwritten");
-    TEST_ASSERT_EQUAL_UINT8(0xEEu, sent[sizeof sent - 1u]);
+    TEST_ASSERT_EQUAL_UINT8(0xEEu, sent[EMBED_SIZEOF(sent) - 1u]);
 
     Loopif.claim(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_LOOPIF_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_UINT8_ARRAY(expect, IDEMIP_LOOPIF_IO(work_a)->frame, sizeof expect);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expect, IDEMIP_LOOPIF_IO(work_a)->frame, EMBED_SIZEOF(expect));
 }
 
 // The oldest waiting frame is the one claim reports, so the order out is the order in.
 void test_frames_come_back_in_the_order_they_were_written(void)
 {
-    uint8_t sent[IDEMIP_LOOPIF_FRAMES][32];
+    embed_u8 sent[IDEMIP_LOOPIF_FRAMES][32];
     bind_ok(work_a);
     for (unsigned i = 0; i < IDEMIP_LOOPIF_FRAMES; i++)
     {
-        fill(sent[i], sizeof sent[i], (uint8_t)(0x40u + (i << 4)));
-        output_ok(work_a, sent[i], sizeof sent[i]);
+        fill(sent[i], EMBED_SIZEOF(sent[i]), (embed_u8)(0x40u + (i << 4)));
+        output_ok(work_a, sent[i], EMBED_SIZEOF(sent[i]));
     }
     for (unsigned i = 0; i < IDEMIP_LOOPIF_FRAMES; i++)
     {
         Loopif.claim(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_LOOPIF_IO(work_a)->status);
-        TEST_ASSERT_EQUAL_UINT8_ARRAY_MESSAGE(sent[i], IDEMIP_LOOPIF_IO(work_a)->frame, sizeof sent[i],
+        TEST_ASSERT_EQUAL_UINT8_ARRAY_MESSAGE(sent[i], IDEMIP_LOOPIF_IO(work_a)->frame, EMBED_SIZEOF(sent[i]),
                                               "a frame came back out of order");
         Loopif.release(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_LOOPIF_IO(work_a)->status);
@@ -627,17 +628,17 @@ void test_frames_come_back_in_the_order_they_were_written(void)
 // here would abandon a healthy queue.
 void test_every_region_full_is_busy_and_a_release_frees_one(void)
 {
-    uint8_t sent[16];
-    fill(sent, sizeof sent, 0x50u);
+    embed_u8 sent[16];
+    fill(sent, EMBED_SIZEOF(sent), 0x50u);
     bind_ok(work_a);
     for (unsigned i = 0; i < IDEMIP_LOOPIF_FRAMES; i++)
     {
-        output_ok(work_a, sent, sizeof sent);
+        output_ok(work_a, sent, EMBED_SIZEOF(sent));
         TEST_ASSERT_EQUAL_UINT8(i + 1u, IDEMIP_LOOPIF_IO(work_a)->held);
     }
 
     IDEMIP_LOOPIF_IO(work_a)->output_args.frame = sent;
-    IDEMIP_LOOPIF_IO(work_a)->output_args.len = sizeof sent;
+    IDEMIP_LOOPIF_IO(work_a)->output_args.len = EMBED_SIZEOF(sent);
     Loopif.output(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_LOOPIF_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_LOOPIF_FRAMES, IDEMIP_LOOPIF_IO(work_a)->held);
@@ -655,16 +656,16 @@ void test_every_region_full_is_busy_and_a_release_frees_one(void)
 // call an empty queue broken. The caller comes back after the next output.
 void test_nothing_waiting_is_busy_and_the_retry_succeeds(void)
 {
-    uint8_t sent[16];
-    fill(sent, sizeof sent, 0x60u);
+    embed_u8 sent[16];
+    fill(sent, EMBED_SIZEOF(sent), 0x60u);
     bind_ok(work_a);
 
     Loopif.claim(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_LOOPIF_IO(work_a)->status);
     TEST_ASSERT_NULL(IDEMIP_LOOPIF_IO(work_a)->frame);
-    TEST_ASSERT_EQUAL_size_t(0u, IDEMIP_LOOPIF_IO(work_a)->len);
+    TEST_ASSERT_EQUAL_UINT(0u, IDEMIP_LOOPIF_IO(work_a)->len);
 
-    output_ok(work_a, sent, sizeof sent);
+    output_ok(work_a, sent, EMBED_SIZEOF(sent));
     Loopif.claim(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_LOOPIF_IO(work_a)->status);
 }
@@ -673,11 +674,11 @@ void test_nothing_waiting_is_busy_and_the_retry_succeeds(void)
 // while the first claim is out, so it is ERR.
 void test_a_second_claim_before_release_is_refused(void)
 {
-    uint8_t sent[16];
-    fill(sent, sizeof sent, 0x70u);
+    embed_u8 sent[16];
+    fill(sent, EMBED_SIZEOF(sent), 0x70u);
     bind_ok(work_a);
-    output_ok(work_a, sent, sizeof sent);
-    output_ok(work_a, sent, sizeof sent);
+    output_ok(work_a, sent, EMBED_SIZEOF(sent));
+    output_ok(work_a, sent, EMBED_SIZEOF(sent));
 
     Loopif.claim(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_LOOPIF_IO(work_a)->status);
@@ -690,14 +691,14 @@ void test_a_second_claim_before_release_is_refused(void)
 // after the claim it belongs to.
 void test_release_without_a_claim_is_refused(void)
 {
-    uint8_t sent[16];
-    fill(sent, sizeof sent, 0x80u);
+    embed_u8 sent[16];
+    fill(sent, EMBED_SIZEOF(sent), 0x80u);
     bind_ok(work_a);
 
     Loopif.release(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_LOOPIF_IO(work_a)->status);
 
-    output_ok(work_a, sent, sizeof sent);
+    output_ok(work_a, sent, EMBED_SIZEOF(sent));
     Loopif.claim(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_LOOPIF_IO(work_a)->status);
     Loopif.release(work_a);
@@ -710,15 +711,15 @@ void test_release_without_a_claim_is_refused(void)
 // hands every frame back intact.
 void test_the_queue_wraps(void)
 {
-    uint8_t sent[24];
+    embed_u8 sent[24];
     bind_ok(work_a);
     for (unsigned round = 0; round < (IDEMIP_LOOPIF_FRAMES * 4u) + 1u; round++)
     {
-        fill(sent, sizeof sent, (uint8_t)(0x90u + round));
-        output_ok(work_a, sent, sizeof sent);
+        fill(sent, EMBED_SIZEOF(sent), (embed_u8)(0x90u + round));
+        output_ok(work_a, sent, EMBED_SIZEOF(sent));
         Loopif.claim(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_LOOPIF_IO(work_a)->status);
-        TEST_ASSERT_EQUAL_UINT8_ARRAY_MESSAGE(sent, IDEMIP_LOOPIF_IO(work_a)->frame, sizeof sent,
+        TEST_ASSERT_EQUAL_UINT8_ARRAY_MESSAGE(sent, IDEMIP_LOOPIF_IO(work_a)->frame, EMBED_SIZEOF(sent),
                                               "a frame came back wrong after the queue wrapped");
         TEST_ASSERT_TRUE(IDEMIP_LOOPIF_IO(work_a)->slot < IDEMIP_LOOPIF_FRAMES);
         Loopif.release(work_a);
@@ -730,14 +731,14 @@ void test_the_queue_wraps(void)
 // it.
 void test_output_writes_no_octet_past_the_frame(void)
 {
-    uint8_t sent[8];
-    fill(sent, sizeof sent, 0xA0u);
+    embed_u8 sent[8];
+    fill(sent, EMBED_SIZEOF(sent), 0xA0u);
     Loopif.clear(work_a);
     set_bind_args(work_a);
     Loopif.bind(work_a);
-    output_ok(work_a, sent, sizeof sent);
-    for (size_t i = (size_t)IDEMIP_LOOPIF_OFF_FRAMES + sizeof sent;
-         i < (size_t)IDEMIP_LOOPIF_OFF_FRAMES + (1u << IDEMIP_LOOPIF_FRAME_SHIFT); i++)
+    output_ok(work_a, sent, EMBED_SIZEOF(sent));
+    for (embed_word i = (embed_word)IDEMIP_LOOPIF_OFF_FRAMES + EMBED_SIZEOF(sent);
+         i < (embed_word)IDEMIP_LOOPIF_OFF_FRAMES + (1u << IDEMIP_LOOPIF_FRAME_SHIFT); i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0u, work_a[i], "output wrote past the frame it was given");
     }
@@ -746,14 +747,14 @@ void test_output_writes_no_octet_past_the_frame(void)
 // A region carries a whole Ethernet II frame (RFC 894's maximum), so the longest one round trips.
 void test_the_longest_frame_round_trips(void)
 {
-    static uint8_t sent[IDEMIP_ETH_FRAME_MAX];
-    fill(sent, sizeof sent, 0xB0u);
+    static embed_u8 sent[IDEMIP_ETH_FRAME_MAX];
+    fill(sent, EMBED_SIZEOF(sent), 0xB0u);
     bind_ok(work_a);
-    output_ok(work_a, sent, sizeof sent);
+    output_ok(work_a, sent, EMBED_SIZEOF(sent));
     Loopif.claim(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_LOOPIF_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_size_t(sizeof sent, IDEMIP_LOOPIF_IO(work_a)->len);
-    TEST_ASSERT_EQUAL_UINT8_ARRAY(sent, IDEMIP_LOOPIF_IO(work_a)->frame, sizeof sent);
+    TEST_ASSERT_EQUAL_UINT(EMBED_SIZEOF(sent), IDEMIP_LOOPIF_IO(work_a)->len);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(sent, IDEMIP_LOOPIF_IO(work_a)->frame, EMBED_SIZEOF(sent));
 }
 
 // The MTU bind takes is the octets of payload one looped frame may carry, so the frame it bounds is
@@ -762,38 +763,38 @@ void test_the_longest_frame_round_trips(void)
 // a word. The bound is checked here at the octet either side of it.
 void test_output_refuses_a_frame_the_bound_mtu_cannot_carry(void)
 {
-    static uint8_t sent[IDEMIP_ETH_FRAME_MAX];
-    fill(sent, sizeof sent, 0xD0u);
+    static embed_u8 sent[IDEMIP_ETH_FRAME_MAX];
+    fill(sent, EMBED_SIZEOF(sent), 0xD0u);
 
     Loopif.clear(work_a);
     set_bind_args(work_a);
-    IDEMIP_LOOPIF_IO(work_a)->bind_args.mtu = (uint16_t)IDEMIP_IPV6_MIN_MTU;
+    IDEMIP_LOOPIF_IO(work_a)->bind_args.mtu = (embed_u16)IDEMIP_IPV6_MIN_MTU;
     Loopif.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_LOOPIF_IO(work_a)->status);
 
     // One past the MTU is ERR and not BUSY: no retry shortens that frame.
     IDEMIP_LOOPIF_IO(work_a)->output_args.frame = sent;
-    IDEMIP_LOOPIF_IO(work_a)->output_args.len = (size_t)IDEMIP_IPV6_MIN_MTU + IDEMIP_ETH_HDR_LEN + 1u;
+    IDEMIP_LOOPIF_IO(work_a)->output_args.len = (embed_word)IDEMIP_IPV6_MIN_MTU + IDEMIP_ETH_HDR_LEN + 1u;
     Loopif.output(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_LOOPIF_IO(work_a)->status,
                                   "a frame past the bound MTU was looped");
 
     // A full MTU of payload behind its header is exactly what the link carries.
-    output_ok(work_a, sent, (size_t)IDEMIP_IPV6_MIN_MTU + IDEMIP_ETH_HDR_LEN);
+    output_ok(work_a, sent, (embed_word)IDEMIP_IPV6_MIN_MTU + IDEMIP_ETH_HDR_LEN);
     Loopif.claim(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_LOOPIF_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_IPV6_MIN_MTU + IDEMIP_ETH_HDR_LEN, IDEMIP_LOOPIF_IO(work_a)->len);
+    TEST_ASSERT_EQUAL_UINT((embed_word)IDEMIP_IPV6_MIN_MTU + IDEMIP_ETH_HDR_LEN, IDEMIP_LOOPIF_IO(work_a)->len);
 }
 
 // An interface no bind has run on has no address and no MTU, so there is nothing for a frame to be
 // within. clear alone leaves the borrow usable, not the interface configured.
 void test_output_before_a_bind_loops_nothing(void)
 {
-    uint8_t sent[64];
-    fill(sent, sizeof sent, 0xE0u);
+    embed_u8 sent[64];
+    fill(sent, EMBED_SIZEOF(sent), 0xE0u);
     Loopif.clear(work_a);
     IDEMIP_LOOPIF_IO(work_a)->output_args.frame = sent;
-    IDEMIP_LOOPIF_IO(work_a)->output_args.len = sizeof sent;
+    IDEMIP_LOOPIF_IO(work_a)->output_args.len = EMBED_SIZEOF(sent);
     Loopif.output(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_LOOPIF_IO(work_a)->status,
                                   "a frame was looped on an interface with no MTU");
@@ -805,11 +806,11 @@ void test_output_before_a_bind_loops_nothing(void)
 // other. This is the storage model applied to held state.
 void test_two_borrows_queue_independently(void)
 {
-    uint8_t sent[16];
-    fill(sent, sizeof sent, 0xC0u);
+    embed_u8 sent[16];
+    fill(sent, EMBED_SIZEOF(sent), 0xC0u);
     bind_ok(work_a);
     bind_ok(work_b);
-    output_ok(work_a, sent, sizeof sent);
+    output_ok(work_a, sent, EMBED_SIZEOF(sent));
 
     Loopif.claim(work_b);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_LOOPIF_IO(work_b)->status);
@@ -829,10 +830,10 @@ void test_two_borrows_queue_independently(void)
 // clear takes the queue back to empty, claim included, so a frame written before it is gone.
 void test_clear_empties_the_queue(void)
 {
-    uint8_t sent[16];
-    fill(sent, sizeof sent, 0xD0u);
+    embed_u8 sent[16];
+    fill(sent, EMBED_SIZEOF(sent), 0xD0u);
     bind_ok(work_a);
-    output_ok(work_a, sent, sizeof sent);
+    output_ok(work_a, sent, EMBED_SIZEOF(sent));
     Loopif.claim(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_LOOPIF_IO(work_a)->status);
 
@@ -846,13 +847,13 @@ void test_clear_empties_the_queue(void)
 // paths too.
 void test_held_counts_the_frames_waiting(void)
 {
-    uint8_t sent[16];
-    fill(sent, sizeof sent, 0xE0u);
+    embed_u8 sent[16];
+    fill(sent, EMBED_SIZEOF(sent), 0xE0u);
     bind_ok(work_a);
     Loopif.claim(work_a);
     TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_LOOPIF_IO(work_a)->held);
 
-    output_ok(work_a, sent, sizeof sent);
+    output_ok(work_a, sent, EMBED_SIZEOF(sent));
     TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_LOOPIF_IO(work_a)->held);
 
     Loopif.claim(work_a);
@@ -868,25 +869,25 @@ void test_held_counts_the_frames_waiting(void)
 // frame every time. This is the determinism the design is named for.
 void test_a_call_is_a_function_of_its_borrow_alone(void)
 {
-    uint8_t sent_a[16];
-    uint8_t sent_b[16];
-    fill(sent_a, sizeof sent_a, 0xF0u);
-    fill(sent_b, sizeof sent_b, 0x11u);
+    embed_u8 sent_a[16];
+    embed_u8 sent_b[16];
+    fill(sent_a, EMBED_SIZEOF(sent_a), 0xF0u);
+    fill(sent_b, EMBED_SIZEOF(sent_b), 0x11u);
     bind_ok(work_a);
     bind_ok(work_b);
-    output_ok(work_a, sent_a, sizeof sent_a);
-    output_ok(work_b, sent_b, sizeof sent_b);
+    output_ok(work_a, sent_a, EMBED_SIZEOF(sent_a));
+    output_ok(work_b, sent_b, EMBED_SIZEOF(sent_b));
 
     // Interleave: a, then b, then a again. a's answer must be identical both times.
     Loopif.claim(work_a);
-    const uint8_t *first = IDEMIP_LOOPIF_IO(work_a)->frame;
+    const embed_u8 *first = IDEMIP_LOOPIF_IO(work_a)->frame;
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_LOOPIF_IO(work_a)->status);
     Loopif.claim(work_b);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_LOOPIF_IO(work_b)->status);
 
     TEST_ASSERT_EQUAL_PTR(first, IDEMIP_LOOPIF_IO(work_a)->frame);
-    TEST_ASSERT_EQUAL_UINT8_ARRAY(sent_a, IDEMIP_LOOPIF_IO(work_a)->frame, sizeof sent_a);
-    TEST_ASSERT_EQUAL_UINT8_ARRAY(sent_b, IDEMIP_LOOPIF_IO(work_b)->frame, sizeof sent_b);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(sent_a, IDEMIP_LOOPIF_IO(work_a)->frame, EMBED_SIZEOF(sent_a));
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(sent_b, IDEMIP_LOOPIF_IO(work_b)->frame, EMBED_SIZEOF(sent_b));
 
     // Each frame came out of its own borrow's regions, so the two queues are different bytes.
     TEST_ASSERT_TRUE(IDEMIP_LOOPIF_IO(work_a)->frame >= work_a + IDEMIP_LOOPIF_OFF_FRAMES);
@@ -926,7 +927,7 @@ void test_every_entry_is_present(void)
 void test_a_match_that_names_no_address_is_refused(void)
 {
     Loopif.clear(work_a);
-    IDEMIP_LOOPIF_IO(work_a)->match_args.addr6 = NULL;
+    IDEMIP_LOOPIF_IO(work_a)->match_args.addr6 = EMBED_NULL;
     Loopif.owns6(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_LOOPIF_IO(work_a)->status, "a match was made against no address");
 
@@ -943,12 +944,12 @@ void test_a_copy_has_the_interface_that_sent_it(void)
 {
     LoopifIo *const io = IDEMIP_LOOPIF_IO(work_a);
     bind_ok(work_a);
-    fill(g_frame, sizeof g_frame, 3u);
-    io->output_args =
-        (LoopifOutputArgs){.frame = g_frame, .len = sizeof g_frame, .netif = IDEMIP_NETIF_COUNT, .copy = EMBED_TRUE};
+    fill(g_frame, EMBED_SIZEOF(g_frame), 3u);
+    io->output_args = (LoopifOutputArgs){
+        .frame = g_frame, .len = EMBED_SIZEOF(g_frame), .netif = IDEMIP_NETIF_COUNT, .copy = EMBED_TRUE};
     Loopif.output(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "no such interface");
-    const uint8_t other = (uint8_t)(IDEMIP_NETIF_COUNT - 1u);
+    const embed_u8 other = (embed_u8)(IDEMIP_NETIF_COUNT - 1u);
     for (unsigned i = 0u; i < 2u; i++)
     {
         io->output_args.netif = other;

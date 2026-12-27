@@ -17,10 +17,10 @@
 #ifndef IDEMIP_ETHIP6_H
 #define IDEMIP_ETHIP6_H
 
-#include "src/ethernet/ethernet.h"
-#include "src/ip/ipv6.h"
 #include "src/common_defines.h"
+#include "src/ethernet/ethernet.h"
 #include "src/ethernet/ethernet_defines.h"
+#include "src/ip/ipv6.h"
 #include "src/ip/ipv6_defines.h"
 
 #if IDEMIP_ENABLE_IPV6
@@ -133,7 +133,7 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    const uint8_t *dst;
+    const embed_u8 *dst;
 } Ethip6MulticastArgs;
 
 /**
@@ -148,7 +148,7 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *mac;
+    const embed_u8 *mac;
 } Ethip6MacArgs;
 
 /**
@@ -173,9 +173,9 @@ typedef struct
     Ethip6MacArgs mac_args;
 
     IdemIpStatus status;
-    uint8_t mac[IDEMIP_MAC_LEN];
-    uint8_t iid[IDEMIP_ETHIP6_IID_LEN];
-    uint8_t addr[IDEMIP_IP6_ADDR_LEN];
+    embed_u8 mac[IDEMIP_MAC_LEN];
+    embed_u8 iid[IDEMIP_ETHIP6_IID_LEN];
+    embed_u8 addr[IDEMIP_IP6_ADDR_LEN];
     embed_bool universal;
 } Ethip6Io;
 
@@ -187,7 +187,7 @@ typedef struct
 // the map is public.
 
 #define IDEMIP_ETHIP6_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_ETHIP6_OFF_CTX (IDEMIP_ETHIP6_OFF_IO + IDEMIP_ROUND_UP(sizeof(Ethip6Io), IDEMIP_ALIGN))
+#define IDEMIP_ETHIP6_OFF_CTX (IDEMIP_ETHIP6_OFF_IO + IDEMIP_ROUND_UP(EMBED_SIZEOF(Ethip6Io), IDEMIP_ALIGN))
 #define IDEMIP_ETHIP6_OFF_END (IDEMIP_ETHIP6_OFF_IO + IDEMIP_ETHIP6_CTX_BYTES)
 
 /** @brief The operand block, at its offset in the caller's borrow. */
@@ -225,19 +225,19 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const multicast_map)(uint8_t *work);
-    void (*const eui64)(uint8_t *work);
-    void (*const linklocal)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const multicast_map)(embed_u8 *work);
+    void (*const eui64)(embed_u8 *work);
+    void (*const linklocal)(embed_u8 *work);
 } Ethip6Ns;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
 // entry reads is an operand in the block at offset zero, or a region of the borrow
 // at a fixed offset.
-void idemip_ethip6_clear(uint8_t *work);
-void idemip_ethip6_multicast_map(uint8_t *work);
-void idemip_ethip6_eui64(uint8_t *work);
-void idemip_ethip6_linklocal(uint8_t *work);
+void idemip_ethip6_clear(embed_u8 *work);
+void idemip_ethip6_multicast_map(embed_u8 *work);
+void idemip_ethip6_eui64(embed_u8 *work);
+void idemip_ethip6_linklocal(embed_u8 *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.

@@ -91,14 +91,14 @@ int main(void)
   run_test(test_each_type, "test_each_type", 278);
   run_test(test_a_leaf_behind_the_tree, "test_a_leaf_behind_the_tree", 304);
   run_test(test_a_changed_signature, "test_a_changed_signature", 322);
-  run_test(test_a_changed_message_or_key, "test_a_changed_message_or_key", 343);
-  run_test(test_a_wrong_length, "test_a_wrong_length", 365);
-  run_test(test_a_signature_that_ends_in_the_next_key, "test_a_signature_that_ends_in_the_next_key", 392);
-  run_test(test_unknown_types, "test_unknown_types", 406);
-  run_test(test_a_one_time_type_that_the_key_does_not_have, "test_a_one_time_type_that_the_key_does_not_have", 430);
-  run_test(test_each_count_of_levels, "test_each_count_of_levels", 484);
-  run_test(test_two_hash_functions_in_one_tree, "test_two_hash_functions_in_one_tree", 505);
-  run_test(test_a_signed_key_with_an_unknown_type, "test_a_signed_key_with_an_unknown_type", 520);
+  run_test(test_a_changed_message_or_key, "test_a_changed_message_or_key", 349);
+  run_test(test_a_wrong_length, "test_a_wrong_length", 371);
+  run_test(test_a_signature_that_ends_in_the_next_key, "test_a_signature_that_ends_in_the_next_key", 399);
+  run_test(test_unknown_types, "test_unknown_types", 413);
+  run_test(test_a_one_time_type_that_the_key_does_not_have, "test_a_one_time_type_that_the_key_does_not_have", 437);
+  run_test(test_each_count_of_levels, "test_each_count_of_levels", 491);
+  run_test(test_two_hash_functions_in_one_tree, "test_two_hash_functions_in_one_tree", 512);
+  run_test(test_a_signed_key_with_an_unknown_type, "test_a_signed_key_with_an_unknown_type", 527);
 
   return UNITY_END();
 }

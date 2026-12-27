@@ -286,8 +286,8 @@ EMBED_ENUM_BYTE(
  */
 typedef struct
 {
-    uint8_t netif;
-    uint8_t retries;
+    embed_u8 netif;
+    embed_u8 retries;
 } IdemIpDnsCfg;
 
 /** @brief What bind takes. */
@@ -307,10 +307,10 @@ typedef struct
  */
 typedef struct
 {
-    uint8_t index;
-    const uint8_t *addr;
-    uint32_t zone;
-    uint16_t port;
+    embed_u8 index;
+    const embed_u8 *addr;
+    embed_u32 zone;
+    embed_u16 port;
     embed_bool ipv6;
 } DnsServerArgs;
 
@@ -327,9 +327,9 @@ typedef struct
 typedef struct
 {
     const char *name;
-    uint16_t type;
-    uint16_t xid;
-    uint16_t src_port;
+    embed_u16 type;
+    embed_u16 xid;
+    embed_u16 src_port;
 } DnsQueryArgs;
 
 /**
@@ -343,7 +343,7 @@ typedef struct
 typedef struct
 {
     const char *name;
-    uint16_t type;
+    embed_u16 type;
     embed_bool fresh;
 } DnsLookupArgs;
 
@@ -360,10 +360,10 @@ typedef struct
  */
 typedef struct
 {
-    uint8_t *out;
-    size_t cap;
-    const uint8_t *src;
-    uint8_t query;
+    embed_u8 *out;
+    embed_word cap;
+    const embed_u8 *src;
+    embed_u8 query;
 } DnsBuildArgs;
 
 /**
@@ -384,12 +384,12 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *msg;
-    size_t len;
-    const uint8_t *src;
-    const uint8_t *dst;
-    uint16_t src_port;
-    uint16_t dst_port;
+    const embed_u8 *msg;
+    embed_word len;
+    const embed_u8 *src;
+    const embed_u8 *dst;
+    embed_u16 src_port;
+    embed_u16 dst_port;
     embed_bool ipv6;
     embed_bool tcp;
 } DnsInputArgs;
@@ -397,7 +397,7 @@ typedef struct
 /** @brief What cancel and fail take. */
 typedef struct
 {
-    uint8_t query; ///< the query slot, below IDEMIP_DNS_QUERIES
+    embed_u8 query; ///< the query slot, below IDEMIP_DNS_QUERIES
 } DnsCancelArgs;
 
 // The clock is an operand of each call that reads it, and not of tick alone. A clock that only tick
@@ -471,25 +471,25 @@ typedef struct
     DnsCancelArgs cancel_args;
 
     const char *text;
-    const uint8_t *addrs;
-    uint32_t now_ms;
-    uint32_t until_ms;
+    const embed_u8 *addrs;
+    embed_u32 now_ms;
+    embed_u32 until_ms;
     IdemIpStatus status;
-    uint8_t count;
+    embed_u8 count;
     embed_bool more;
-    uint8_t addr[IDEMIP_DNS_ADDR_LEN];
+    embed_u8 addr[IDEMIP_DNS_ADDR_LEN];
     embed_bool ipv6;
-    uint16_t type;
-    uint32_t ttl_s;
-    uint8_t query;
-    uint16_t rcode;
-    uint16_t answers;
-    size_t len;
-    uint8_t dst[IDEMIP_DNS_ADDR_LEN];
-    uint32_t dst_zone;
-    uint16_t dst_port;
-    uint16_t src_port;
-    uint16_t xid;
+    embed_u16 type;
+    embed_u32 ttl_s;
+    embed_u8 query;
+    embed_u16 rcode;
+    embed_u16 answers;
+    embed_word len;
+    embed_u8 dst[IDEMIP_DNS_ADDR_LEN];
+    embed_u32 dst_zone;
+    embed_u16 dst_port;
+    embed_u16 src_port;
+    embed_u16 xid;
     embed_bool failed;
     embed_bool tcp;
     embed_bool tcp_busy;
@@ -505,7 +505,7 @@ typedef struct
 // tables.
 
 #define IDEMIP_DNS_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_DNS_OFF_CTX IDEMIP_ROUND_UP(IDEMIP_DNS_OFF_IO + sizeof(DnsIo), IDEMIP_ALIGN)
+#define IDEMIP_DNS_OFF_CTX IDEMIP_ROUND_UP(IDEMIP_DNS_OFF_IO + EMBED_SIZEOF(DnsIo), IDEMIP_ALIGN)
 
 /** @brief The outstanding questions, IDEMIP_DNS_QUERIES of them. */
 #define IDEMIP_DNS_OFF_QUERIES IDEMIP_DNS_CTX_BYTES
@@ -615,37 +615,37 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const bind)(uint8_t *work);
-    void (*const set_server)(uint8_t *work);
-    void (*const forget_servers)(uint8_t *work);
-    void (*const query)(uint8_t *work);
-    void (*const lookup)(uint8_t *work);
-    void (*const build)(uint8_t *work);
-    void (*const input)(uint8_t *work);
-    void (*const tick)(uint8_t *work);
-    void (*const wait)(uint8_t *work);
-    void (*const fail)(uint8_t *work);
-    void (*const cancel)(uint8_t *work);
-    void (*const flush)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const bind)(embed_u8 *work);
+    void (*const set_server)(embed_u8 *work);
+    void (*const forget_servers)(embed_u8 *work);
+    void (*const query)(embed_u8 *work);
+    void (*const lookup)(embed_u8 *work);
+    void (*const build)(embed_u8 *work);
+    void (*const input)(embed_u8 *work);
+    void (*const tick)(embed_u8 *work);
+    void (*const wait)(embed_u8 *work);
+    void (*const fail)(embed_u8 *work);
+    void (*const cancel)(embed_u8 *work);
+    void (*const flush)(embed_u8 *work);
 } DnsNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
 // entry reads is an operand in the block at offset zero, or a region of the borrow
 // at a fixed offset.
-void idemip_dns_clear(uint8_t *work);
-void idemip_dns_bind(uint8_t *work);
-void idemip_dns_set_server(uint8_t *work);
-void idemip_dns_forget_servers(uint8_t *work);
-void idemip_dns_query(uint8_t *work);
-void idemip_dns_lookup(uint8_t *work);
-void idemip_dns_build(uint8_t *work);
-void idemip_dns_input(uint8_t *work);
-void idemip_dns_tick(uint8_t *work);
-void idemip_dns_wait(uint8_t *work);
-void idemip_dns_fail(uint8_t *work);
-void idemip_dns_cancel(uint8_t *work);
-void idemip_dns_flush(uint8_t *work);
+void idemip_dns_clear(embed_u8 *work);
+void idemip_dns_bind(embed_u8 *work);
+void idemip_dns_set_server(embed_u8 *work);
+void idemip_dns_forget_servers(embed_u8 *work);
+void idemip_dns_query(embed_u8 *work);
+void idemip_dns_lookup(embed_u8 *work);
+void idemip_dns_build(embed_u8 *work);
+void idemip_dns_input(embed_u8 *work);
+void idemip_dns_tick(embed_u8 *work);
+void idemip_dns_wait(embed_u8 *work);
+void idemip_dns_fail(embed_u8 *work);
+void idemip_dns_cancel(embed_u8 *work);
+void idemip_dns_flush(embed_u8 *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.
@@ -681,7 +681,7 @@ EMBED_STATIC_ASSERT((IDEMIP_DNS_FLAG_OPCODE >> IDEMIP_DNS_OPCODE_SHIFT) == 0xFu,
                     "the Opcode is four bits at IDEMIP_DNS_OPCODE_SHIFT (RFC 1035 sec 4.1.1)");
 // sec 2.3.4 bounds a label at 63 octets, which is what leaves the two high bits of a length octet
 // free for the sec 4.1.4 pointer form.
-EMBED_STATIC_ASSERT(IDEMIP_DNS_LABEL_MAX == (uint8_t)~IDEMIP_DNS_LABEL_PTR,
+EMBED_STATIC_ASSERT(IDEMIP_DNS_LABEL_MAX == (embed_u8)~IDEMIP_DNS_LABEL_PTR,
                     "a label length shares its octet with the sec 4.1.4 pointer bits");
 EMBED_STATIC_ASSERT(IDEMIP_DNS_ADDR_LEN == IDEMIP_DNS_AAAA_RDLEN,
                     "an answer address holds an AAAA record's RDATA (RFC 3596 sec 2.2)");

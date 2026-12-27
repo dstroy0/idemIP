@@ -66,25 +66,25 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    embed_bool (*generate)(uint8_t *work, RandomOctets random, uint8_t *key, uint8_t *secret);
-    embed_bool (*encaps)(uint8_t *work, RandomOctets random, const uint8_t *key, size_t key_len, uint8_t *cipher,
-                         uint8_t *shared);
-    embed_bool (*decaps)(uint8_t *work, const uint8_t *secret, size_t secret_len, const uint8_t *cipher,
-                         size_t cipher_len, uint8_t *shared);
-    embed_bool (*check)(uint8_t *work, RandomOctets random, const uint8_t *key, size_t key_len, const uint8_t *secret,
-                        size_t secret_len, uint8_t *room);
+    embed_bool (*generate)(embed_u8 *work, RandomOctets random, embed_u8 *key, embed_u8 *secret);
+    embed_bool (*encaps)(embed_u8 *work, RandomOctets random, const embed_u8 *key, embed_word key_len, embed_u8 *cipher,
+                         embed_u8 *shared);
+    embed_bool (*decaps)(embed_u8 *work, const embed_u8 *secret, embed_word secret_len, const embed_u8 *cipher,
+                         embed_word cipher_len, embed_u8 *shared);
+    embed_bool (*check)(embed_u8 *work, RandomOctets random, const embed_u8 *key, embed_word key_len,
+                        const embed_u8 *secret, embed_word secret_len, embed_u8 *room);
 } MlKemNs;
 EMBED_TABLE_LAYOUT(MlKemNs, generate, encaps, decaps, check);
 
 /** @name The entries the table points at.
  *  @{ */
-embed_bool idemip_ml_kem_generate(uint8_t *work, RandomOctets random, uint8_t *key, uint8_t *secret);
-embed_bool idemip_ml_kem_encaps(uint8_t *work, RandomOctets random, const uint8_t *key, size_t key_len, uint8_t *cipher,
-                                uint8_t *shared);
-embed_bool idemip_ml_kem_decaps(uint8_t *work, const uint8_t *secret, size_t secret_len, const uint8_t *cipher,
-                                size_t cipher_len, uint8_t *shared);
-embed_bool idemip_ml_kem_check(uint8_t *work, RandomOctets random, const uint8_t *key, size_t key_len,
-                               const uint8_t *secret, size_t secret_len, uint8_t *room);
+embed_bool idemip_ml_kem_generate(embed_u8 *work, RandomOctets random, embed_u8 *key, embed_u8 *secret);
+embed_bool idemip_ml_kem_encaps(embed_u8 *work, RandomOctets random, const embed_u8 *key, embed_word key_len,
+                                embed_u8 *cipher, embed_u8 *shared);
+embed_bool idemip_ml_kem_decaps(embed_u8 *work, const embed_u8 *secret, embed_word secret_len, const embed_u8 *cipher,
+                                embed_word cipher_len, embed_u8 *shared);
+embed_bool idemip_ml_kem_check(embed_u8 *work, RandomOctets random, const embed_u8 *key, embed_word key_len,
+                               const embed_u8 *secret, embed_word secret_len, embed_u8 *room);
 /** @} */
 
 EMBED_TABLE_STORAGE MlKemNs ml_kem EMBED_UNUSED = {

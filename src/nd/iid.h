@@ -60,8 +60,8 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    const uint8_t *stable_key;
-    const uint8_t *temporary_key;
+    const embed_u8 *stable_key;
+    const embed_u8 *temporary_key;
 } IidSeedArgs;
 
 /**
@@ -73,7 +73,7 @@ typedef struct
  *                                 with the network interface". It "MUST be different for each network
  *                                 interface simultaneously in use". RFC 8981 sec 3.3.2 uses "The MAC
  *                                 address" for a temporary identifier.
- * @var IidGenArgs::network_id     Network_ID, such as an SSID, or NULL. RFC 7217 sec 5: "This
+ * @var IidGenArgs::network_id     Network_ID, such as an SSID, or EMBED_NULL. RFC 7217 sec 5: "This
  *                                 parameter is OPTIONAL."
  * @var IidGenArgs::now_ms         Time, which only a temporary identifier reads: "An
  *                                 implementation-dependent representation of time"
@@ -87,20 +87,20 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *prefix;
-    const uint8_t *net_iface;
-    const uint8_t *network_id;
-    uint32_t now_ms;
-    uint8_t prefix_len;
-    uint8_t net_iface_len;
-    uint8_t network_id_len;
-    uint8_t dad_counter;
+    const embed_u8 *prefix;
+    const embed_u8 *net_iface;
+    const embed_u8 *network_id;
+    embed_u32 now_ms;
+    embed_u8 prefix_len;
+    embed_u8 net_iface_len;
+    embed_u8 network_id_len;
+    embed_u8 dad_counter;
 } IidGenArgs;
 
 /** @brief What a reserved check takes: the identifier, IDEMIP_IID_LEN octets. */
 typedef struct
 {
-    const uint8_t *iid;
+    const embed_u8 *iid;
 } IidCheckArgs;
 
 /**
@@ -125,9 +125,9 @@ typedef struct
     IidGenArgs gen_args;
     IidCheckArgs check_args;
 
-    uint8_t iid[IDEMIP_IID_LEN];
+    embed_u8 iid[IDEMIP_IID_LEN];
     IdemIpStatus status;
-    uint8_t dad_counter;
+    embed_u8 dad_counter;
     embed_bool reserved;
 } IidIo;
 
@@ -138,10 +138,11 @@ typedef struct
 // idemip_config.h asserts is a multiple of IDEMIP_ALIGN, so a larger operand block or context does
 // not move either.
 
-#define IDEMIP_IID_OFF_IO 0u                                                                  ///< the operand block
-#define IDEMIP_IID_OFF_CTX (IDEMIP_IID_OFF_IO + IDEMIP_ROUND_UP(sizeof(IidIo), IDEMIP_ALIGN)) ///< the mark, the keys
-#define IDEMIP_IID_OFF_BLOCK IDEMIP_IID_CTX_BYTES                           ///< the parameters F() is fed
-#define IDEMIP_IID_OFF_HASH (IDEMIP_IID_OFF_BLOCK + IDEMIP_IID_BLOCK_BYTES) ///< the PRF's working set
+#define IDEMIP_IID_OFF_IO 0u ///< the operand block
+#define IDEMIP_IID_OFF_CTX                                                                                             \
+    (IDEMIP_IID_OFF_IO + IDEMIP_ROUND_UP(EMBED_SIZEOF(IidIo), IDEMIP_ALIGN)) ///< the mark, the keys
+#define IDEMIP_IID_OFF_BLOCK IDEMIP_IID_CTX_BYTES                            ///< the parameters F() is fed
+#define IDEMIP_IID_OFF_HASH (IDEMIP_IID_OFF_BLOCK + IDEMIP_IID_BLOCK_BYTES)  ///< the PRF's working set
 
 /** @brief The operand block, at its offset in the caller's borrow. */
 #define IDEMIP_IID_IO(w) ((IidIo *)(void *)((w) + IDEMIP_IID_OFF_IO))
@@ -179,19 +180,19 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const seed)(uint8_t *work);
-    void (*const stable)(uint8_t *work);
-    void (*const temporary)(uint8_t *work);
-    void (*const reserved)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const seed)(embed_u8 *work);
+    void (*const stable)(embed_u8 *work);
+    void (*const temporary)(embed_u8 *work);
+    void (*const reserved)(embed_u8 *work);
 } IidNs;
 
 // What the table binds. Each takes the one borrow and nothing else.
-void idemip_iid_clear(uint8_t *work);
-void idemip_iid_seed(uint8_t *work);
-void idemip_iid_stable(uint8_t *work);
-void idemip_iid_temporary(uint8_t *work);
-void idemip_iid_reserved(uint8_t *work);
+void idemip_iid_clear(embed_u8 *work);
+void idemip_iid_seed(embed_u8 *work);
+void idemip_iid_stable(embed_u8 *work);
+void idemip_iid_temporary(embed_u8 *work);
+void idemip_iid_reserved(embed_u8 *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.

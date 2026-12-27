@@ -59,34 +59,34 @@ EMBED_BEGIN_DECLS
 // A destination that asked for a label (RFC 1108 sec 2.7.3). An address of zero is a free row.
 typedef struct
 {
-    uint32_t dst;
-    uint32_t used_ms;
+    embed_u32 dst;
+    embed_u32 used_ms;
 } OutLabelled;
 #endif
 
 typedef struct
 {
     OutputBindArgs units;
-    uint32_t next_order; // the order that the next datagram gets
-    uint32_t ready;
+    embed_u32 next_order; // the order that the next datagram gets
+    embed_u32 ready;
 #if IDEMIP_ENABLE_IPV6
-    uint8_t *nd6[IDEMIP_NETIF_COUNT];
+    embed_u8 *nd6[IDEMIP_NETIF_COUNT];
 #if !IDEMIP_ENABLE_IP6_IDENT
-    uint32_t ident6;
+    embed_u32 ident6;
 #endif
 #endif
 #if !IDEMIP_ENABLE_IP4_IDENT
-    uint16_t ident;
+    embed_u16 ident;
 #endif
 #if IDEMIP_ENABLE_IP4_DEAD_GATEWAY
-    uint16_t probes; // the Sequence Number of the next probe
+    embed_u16 probes; // the Sequence Number of the next probe
 #endif
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
     OutLabelled labelled[IDEMIP_IP4_SECURITY_DESTS];
 #endif
 } OutputCtx;
 
-IDEMIP_ASSERT_REGION(IDEMIP_OUTPUT_OFF_CTX, sizeof(OutputCtx), IDEMIP_OUTPUT_OFF_END, "output's context");
+IDEMIP_ASSERT_REGION(IDEMIP_OUTPUT_OFF_CTX, EMBED_SIZEOF(OutputCtx), IDEMIP_OUTPUT_OFF_END, "output's context");
 
 // The mark clear leaves.
 #define OUTPUT_READY 0x4F555450u
@@ -95,16 +95,16 @@ IDEMIP_ASSERT_REGION(IDEMIP_OUTPUT_OFF_CTX, sizeof(OutputCtx), IDEMIP_OUTPUT_OFF
 typedef union {
     struct
     {
-        uint8_t *dma;
-        uint16_t vid;
-        uint16_t held_len;
-        uint8_t held_index;
+        embed_u8 *dma;
+        embed_u16 vid;
+        embed_u16 held_len;
+        embed_u8 held_index;
         embed_bool tagged;
     } f;
-    uint8_t pad[1u << IDEMIP_OUTPUT_IF_ENTRY_SHIFT];
+    embed_u8 pad[1u << IDEMIP_OUTPUT_IF_ENTRY_SHIFT];
 } OutIfRow;
 
-EMBED_STATIC_ASSERT(sizeof(OutIfRow) == (1u << IDEMIP_OUTPUT_IF_ENTRY_SHIFT),
+EMBED_STATIC_ASSERT(EMBED_SIZEOF(OutIfRow) == (1u << IDEMIP_OUTPUT_IF_ENTRY_SHIFT),
                     "an OutIfRow is not 1 << IDEMIP_OUTPUT_IF_ENTRY_SHIFT octets wide - raise the shift in "
                     "idemip_config.h");
 
@@ -124,9 +124,9 @@ EMBED_ENUM_BYTE(OutState,
 // What a row takes from a path of either version.
 typedef struct
 {
-    uint8_t next_hop[OUT_HOP_LEN];
-    uint8_t netif;
-    uint8_t version;
+    embed_u8 next_hop[OUT_HOP_LEN];
+    embed_u8 netif;
+    embed_u8 version;
     IdemIpPathCast cast;
 } OutWay;
 
@@ -135,26 +135,26 @@ typedef struct
 typedef union {
     struct
     {
-        uint8_t next_hop[OUT_HOP_LEN];
-        uint32_t since_ms;
-        uint32_t order;
-        uint8_t mac[IDEMIP_MAC_LEN];
-        uint8_t netif;
-        uint8_t copy; // the interface whose group this host is in and has a copy for, or IDEMIP_OUTPUT_NETIF_ANY
-        uint8_t from; // the interface that a datagram of another host came on, or IDEMIP_OUTPUT_NETIF_ANY
-        uint8_t version;
+        embed_u8 next_hop[OUT_HOP_LEN];
+        embed_u32 since_ms;
+        embed_u32 order;
+        embed_u8 mac[IDEMIP_MAC_LEN];
+        embed_u8 netif;
+        embed_u8 copy; // the interface whose group this host is in and has a copy for, or IDEMIP_OUTPUT_NETIF_ANY
+        embed_u8 from; // the interface that a datagram of another host came on, or IDEMIP_OUTPUT_NETIF_ANY
+        embed_u8 version;
         embed_bool asked; // the Neighbor Cache has had an entry for the next hop
         OutState state;
         IdemIpPathCast cast;
     } f;
-    uint8_t pad[1u << IDEMIP_OUTPUT_ROW_ENTRY_SHIFT];
+    embed_u8 pad[1u << IDEMIP_OUTPUT_ROW_ENTRY_SHIFT];
 } OutRow;
 
-EMBED_STATIC_ASSERT(sizeof(OutRow) == (1u << IDEMIP_OUTPUT_ROW_ENTRY_SHIFT),
+EMBED_STATIC_ASSERT(EMBED_SIZEOF(OutRow) == (1u << IDEMIP_OUTPUT_ROW_ENTRY_SHIFT),
                     "an OutRow is not 1 << IDEMIP_OUTPUT_ROW_ENTRY_SHIFT octets wide - raise the shift in "
                     "idemip_config.h");
 
-EMBED_STATIC_ASSERT(IDEMIP_OUTPUT_OFF_CTX + sizeof(OutputCtx) <= IDEMIP_OUTPUT_CTX_BYTES,
+EMBED_STATIC_ASSERT(IDEMIP_OUTPUT_OFF_CTX + EMBED_SIZEOF(OutputCtx) <= IDEMIP_OUTPUT_CTX_BYTES,
                     "IDEMIP_OUTPUT_CTX_BYTES is short of the operand block and the context - raise it in "
                     "idemip_config.h");
 EMBED_STATIC_ASSERT(IDEMIP_OUTPUT_OFF_END <= IDEMIP_OUTPUT_BORROW,
@@ -172,12 +172,12 @@ EMBED_STATIC_ASSERT(IDEMIP_NETIF_COUNT < IDEMIP_OUTPUT_NETIF_ANY, "IDEMIP_OUTPUT
 #define OUT_IO(w) IDEMIP_OUTPUT_IO(w)
 #define OUT_CTX(w) ((OutputCtx *)(void *)((w) + IDEMIP_OUTPUT_OFF_CTX))
 #define OUT_IF_AT(w, i)                                                                                                \
-    ((OutIfRow *)(void *)((w) + IDEMIP_OUTPUT_OFF_IF + ((size_t)(i) << IDEMIP_OUTPUT_IF_ENTRY_SHIFT)))
+    ((OutIfRow *)(void *)((w) + IDEMIP_OUTPUT_OFF_IF + ((embed_word)(i) << IDEMIP_OUTPUT_IF_ENTRY_SHIFT)))
 #define OUT_ROW_AT(w, i)                                                                                               \
-    ((OutRow *)(void *)((w) + IDEMIP_OUTPUT_OFF_ROW + ((size_t)(i) << IDEMIP_OUTPUT_ROW_ENTRY_SHIFT)))
-#define OUT_FRAG_AT(w, i) ((w) + IDEMIP_OUTPUT_OFF_FRAG + ((size_t)(i) * IDEMIP_OUTPUT_FRAG_BYTES))
+    ((OutRow *)(void *)((w) + IDEMIP_OUTPUT_OFF_ROW + ((embed_word)(i) << IDEMIP_OUTPUT_ROW_ENTRY_SHIFT)))
+#define OUT_FRAG_AT(w, i) ((w) + IDEMIP_OUTPUT_OFF_FRAG + ((embed_word)(i) * IDEMIP_OUTPUT_FRAG_BYTES))
 // The Ethernet header starts two octets in, so the datagram behind it is on a 4-octet boundary.
-#define OUT_FRAME_AT(w, i) ((w) + IDEMIP_OUTPUT_OFF_DATA + ((size_t)(i) * IDEMIP_OUTPUT_ROOM) + 2u)
+#define OUT_FRAME_AT(w, i) ((w) + IDEMIP_OUTPUT_OFF_DATA + ((embed_word)(i) * IDEMIP_OUTPUT_ROOM) + 2u)
 #define OUT_DGRAM_AT(w, i) (OUT_FRAME_AT((w), (i)) + IDEMIP_ETH_HDR_LEN)
 
 #define OUT_ROW_NONE 0xFFu
@@ -189,7 +189,7 @@ typedef struct
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
     Ip4SecurityLabel label;
 #endif
-    uint8_t len;
+    embed_u8 len;
 } OutLabel;
 
 #define OUT_TIMESTAMP_OTHER_CLOCK 0x80000000u
@@ -242,11 +242,11 @@ static const OutCounters g_out_counters[2] = {{.requests = IDEMIP_STAT_IP4_OUT_R
 #define OUT_LINK_LOCAL 0xA9FE0000u
 #define OUT_LINK_LOCAL_MASK 0xFFFF0000u
 
-static const uint8_t g_out_broadcast[IDEMIP_MAC_LEN] = {0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu};
+static const embed_u8 g_out_broadcast[IDEMIP_MAC_LEN] = {0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu};
 #endif
-static const uint8_t g_out_no_mac[IDEMIP_MAC_LEN] = {0u};
+static const embed_u8 g_out_no_mac[IDEMIP_MAC_LEN] = {0u};
 
-static embed_bool out_ready(uint8_t *work)
+static embed_bool out_ready(embed_u8 *work)
 {
     return (embed_bool)(OUT_CTX(work)->ready == OUTPUT_READY);
 }
@@ -272,10 +272,10 @@ static void out_reset(OutputIo *io)
 #endif
 }
 
-static void out_count(uint8_t *work, IdemIpStatsCounter id, uint32_t value)
+static void out_count(embed_u8 *work, IdemIpStatsCounter id, embed_u32 value)
 {
-    uint8_t *const stats = OUT_CTX(work)->units.stats;
-    if (stats == NULL)
+    embed_u8 *const stats = OUT_CTX(work)->units.stats;
+    if (stats == EMBED_NULL)
     {
         return;
     }
@@ -283,10 +283,10 @@ static void out_count(uint8_t *work, IdemIpStatsCounter id, uint32_t value)
     Stats.bump(stats);
 }
 
-static void out_if_count(uint8_t *work, uint8_t netif, IdemIpStatsIfCounter id, uint32_t value)
+static void out_if_count(embed_u8 *work, embed_u8 netif, IdemIpStatsIfCounter id, embed_u32 value)
 {
-    uint8_t *const stats = OUT_CTX(work)->units.stats;
-    if (stats == NULL)
+    embed_u8 *const stats = OUT_CTX(work)->units.stats;
+    if (stats == EMBED_NULL)
     {
         return;
     }
@@ -295,11 +295,11 @@ static void out_if_count(uint8_t *work, uint8_t netif, IdemIpStatsIfCounter id, 
 }
 
 // One ICMP message of this unit itself, which is a request to IP too.
-static void out_count_message(uint8_t *work, uint8_t version, uint8_t type)
+static void out_count_message(embed_u8 *work, embed_u8 version, embed_u8 type)
 {
-    uint8_t *const stats = OUT_CTX(work)->units.stats;
+    embed_u8 *const stats = OUT_CTX(work)->units.stats;
     out_count(work, OUT_COUNTERS(version)->icmp_msgs, 1u);
-    if (stats != NULL)
+    if (stats != EMBED_NULL)
     {
         IDEMIP_STATS_IO(stats)->icmp_args =
             (StatsIcmpArgs){.value = 1u, .ip_version = version, .type = type, .out = EMBED_TRUE};
@@ -308,7 +308,7 @@ static void out_count_message(uint8_t *work, uint8_t version, uint8_t type)
 }
 
 // The same, for a message that this unit makes.
-static void out_count_icmp(uint8_t *work, uint8_t version, uint8_t type)
+static void out_count_icmp(embed_u8 *work, embed_u8 version, embed_u8 type)
 {
     out_count(work, OUT_COUNTERS(version)->requests, 1u);
     out_count_message(work, version, type);
@@ -316,7 +316,7 @@ static void out_count_icmp(uint8_t *work, uint8_t version, uint8_t type)
 
 // RFC 4293 sec 5: icmpStatsOutMsgs is "The total number of ICMP messages that the entity attempted to send". One that
 // is BUSY comes again, and one with operands that are wrong is no message.
-static void out_count_payload(uint8_t *work, uint8_t version, const uint8_t *payload, uint16_t len)
+static void out_count_payload(embed_u8 *work, embed_u8 version, const embed_u8 *payload, embed_u16 len)
 {
     const OutputIo *const io = OUT_IO(work);
     if (len != 0u && io->status != IDEMIP_BUSY && io->error != IDEMIP_OUTPUT_ERR_ARGS)
@@ -327,7 +327,7 @@ static void out_count_payload(uint8_t *work, uint8_t version, const uint8_t *pay
 
 // RFC 4113 sec 3: udpOutDatagrams is "The total number of UDP datagrams sent from this entity." RFC 5097 has objects of
 // its own for UDP-Lite.
-static void out_count_udp(uint8_t *work, uint8_t proto)
+static void out_count_udp(embed_u8 *work, embed_u8 proto)
 {
     if (proto == IDEMIP_UDP_PROTO && OUT_IO(work)->status == IDEMIP_OK)
     {
@@ -337,9 +337,9 @@ static void out_count_udp(uint8_t *work, uint8_t proto)
 
 // --- the interfaces ----------------------------------------------------------
 
-static const NetifIo *out_netif(uint8_t *work, uint8_t index)
+static const NetifIo *out_netif(embed_u8 *work, embed_u8 index)
 {
-    uint8_t *const netif = OUT_CTX(work)->units.netif;
+    embed_u8 *const netif = OUT_CTX(work)->units.netif;
     IDEMIP_NETIF_IO(netif)->if_args.index = index;
     Netif.get(netif);
     return IDEMIP_NETIF_IO(netif);
@@ -347,9 +347,9 @@ static const NetifIo *out_netif(uint8_t *work, uint8_t index)
 
 #if IDEMIP_ENABLE_IPV4
 // The same record, with the address of the interface that has @p peer on its network (RFC 1122 sec 3.3.4.3).
-static const NetifIo *out_netif_near(uint8_t *work, uint8_t index, uint32_t peer)
+static const NetifIo *out_netif_near(embed_u8 *work, embed_u8 index, embed_u32 peer)
 {
-    uint8_t *const netif = OUT_CTX(work)->units.netif;
+    embed_u8 *const netif = OUT_CTX(work)->units.netif;
     IDEMIP_NETIF_IO(netif)->route_args = (NetifRouteArgs){.dst = peer, .index = index};
     Netif.near4(netif);
     return IDEMIP_NETIF_IO(netif);
@@ -358,21 +358,21 @@ static const NetifIo *out_netif_near(uint8_t *work, uint8_t index, uint32_t peer
 
 static embed_bool out_usable(const NetifIo *nf)
 {
-    const uint16_t both = (uint16_t)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP);
+    const embed_u16 both = (embed_u16)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP);
     return (embed_bool)(nf->status == IDEMIP_OK && (nf->flags & both) == both);
 }
 
-static size_t out_link_header(uint8_t *work, uint8_t netif)
+static embed_word out_link_header(embed_u8 *work, embed_u8 netif)
 {
-    return OUT_IF_AT(work, netif)->f.tagged ? (size_t)IDEMIP_VLAN_OFF_PAYLOAD : (size_t)IDEMIP_ETH_HDR_LEN;
+    return OUT_IF_AT(work, netif)->f.tagged ? (embed_word)IDEMIP_VLAN_OFF_PAYLOAD : (embed_word)IDEMIP_ETH_HDR_LEN;
 }
 
 // The octets of a datagram that a buffer of the ring has room for. A buffer has the header of the link too, and the tag
 // of IEEE 802.1Q takes four octets of it.
-static uint16_t out_room(uint8_t *work, uint8_t netif, uint16_t mtu)
+static embed_u16 out_room(embed_u8 *work, embed_u8 netif, embed_u16 mtu)
 {
     // Explicit cast narrows the room of a buffer, which IDEMIP_DMA_FRAME_MAX bounds under 65536
-    const uint16_t room = (uint16_t)(IDEMIP_DMA_FRAME_MAX - out_link_header(work, netif));
+    const embed_u16 room = (embed_u16)(IDEMIP_DMA_FRAME_MAX - out_link_header(work, netif));
     return (mtu < room) ? mtu : room;
 }
 
@@ -380,7 +380,7 @@ static uint16_t out_room(uint8_t *work, uint8_t netif, uint16_t mtu)
 
 #if IDEMIP_ENABLE_IPV4
 
-static Ip4PathArgs out_path_args(uint8_t *work)
+static Ip4PathArgs out_path_args(embed_u8 *work)
 {
     const OutputBindArgs *const units = &OUT_CTX(work)->units;
     return (Ip4PathArgs){.netif = units->netif,
@@ -388,12 +388,12 @@ static Ip4PathArgs out_path_args(uint8_t *work)
                          .ip4_addr = units->ip4_addr,
                          .ip4_route = units->ip4_route,
                          .now_ms = OUT_IO(work)->now_ms,
-                         .on = (uint8_t)IDEMIP_PATH_NETIF_ANY};
+                         .on = (embed_u8)IDEMIP_PATH_NETIF_ANY};
 }
 
 // The path of one destination, in datagrams that a buffer of the ring has room for. unnumbered is a datagram that can
 // go to a group before the interface has an address.
-static IdemIpOutputError out_path(uint8_t *work, const OutputPath4Args *ask, embed_bool unnumbered, Ip4Path *path)
+static IdemIpOutputError out_path(embed_u8 *work, const OutputPath4Args *ask, embed_bool unnumbered, Ip4Path *path)
 {
     Ip4PathArgs args = out_path_args(work);
     args.dst = ask->dst;
@@ -420,10 +420,10 @@ static void out_report_path(OutputIo *io, const Ip4Path *path)
 }
 
 // The advice of another layer on a gateway, RFC 1122 sec 3.3.1.4. BUSY where no row goes through that address.
-static IdemIpStatus out_advise(uint8_t *work, uint32_t gw, uint8_t netif, IdemIpIp4Advice advice)
+static IdemIpStatus out_advise(embed_u8 *work, embed_u32 gw, embed_u8 netif, IdemIpIp4Advice advice)
 {
-    uint8_t *const table = OUT_CTX(work)->units.ip4_route;
-    if (table == NULL)
+    embed_u8 *const table = OUT_CTX(work)->units.ip4_route;
+    if (table == EMBED_NULL)
     {
         return IDEMIP_ERR;
     }
@@ -452,7 +452,7 @@ static void out_report_path6(OutputIo *io, const Ip6Path *path)
 // --- the frames of one interface ---------------------------------------------
 
 // The built frame of an interface, to its driver. True where the interface has no frame after it.
-static embed_bool out_flush(uint8_t *work, uint8_t netif)
+static embed_bool out_flush(embed_u8 *work, embed_u8 netif)
 {
     OutIfRow *const row = OUT_IF_AT(work, netif);
     if (row->f.held_len == 0u)
@@ -469,7 +469,7 @@ static embed_bool out_flush(uint8_t *work, uint8_t netif)
     if (dma->status == IDEMIP_OK)
     {
         OUT_IO(work)->frames++;
-        out_if_count(work, netif, IDEMIP_STAT_IF_OUT_OCTETS, (uint32_t)row->f.held_len + IDEMIP_ETH_FCS_LEN);
+        out_if_count(work, netif, IDEMIP_STAT_IF_OUT_OCTETS, (embed_u32)row->f.held_len + IDEMIP_ETH_FCS_LEN);
     }
     else
     {
@@ -481,9 +481,9 @@ static embed_bool out_flush(uint8_t *work, uint8_t netif)
 }
 
 // The next buffer of the ring. BUSY where the driver has none, or has not taken the frame before it.
-static IdemIpStatus out_claim(uint8_t *work, uint8_t netif)
+static IdemIpStatus out_claim(embed_u8 *work, embed_u8 netif)
 {
-    uint8_t *const dma = OUT_IF_AT(work, netif)->f.dma;
+    embed_u8 *const dma = OUT_IF_AT(work, netif)->f.dma;
     if (!out_flush(work, netif))
     {
         return IDEMIP_BUSY;
@@ -499,23 +499,25 @@ static IdemIpStatus out_claim(uint8_t *work, uint8_t netif)
 // RFC 8504 sec 4: "An IPv6 node MUST include support for one or more IPv6 link-layer specifications."
 // RFC 7084 sec 4.2: "If the WAN interface supports Ethernet encapsulation, then the IPv6 CE router MUST support IPv6
 // over Ethernet [RFC2464]."
-static void out_emit(uint8_t *work, uint8_t netif, const uint8_t *mac, uint16_t type, size_t len, IdemIpPathCast cast)
+static void out_emit(embed_u8 *work, embed_u8 netif, const embed_u8 *mac, embed_u16 type, embed_word len,
+                     IdemIpPathCast cast)
 {
     OutIfRow *const row = OUT_IF_AT(work, netif);
     const DmaIo *const dma = IDEMIP_DMA_IO(row->f.dma);
-    uint8_t *const frame = dma->buf;
+    embed_u8 *const frame = dma->buf;
     idemip_eth_build(frame, mac, out_netif(work, netif)->hwaddr, type);
     if (row->f.tagged)
     {
-        uint8_t *const vlan = OUT_CTX(work)->units.vlan;
+        embed_u8 *const vlan = OUT_CTX(work)->units.vlan;
         IDEMIP_VLAN_IO(vlan)->build_args = (VlanBuildArgs){.frame = frame, .type = type};
         IDEMIP_VLAN_IO(vlan)->tag_args = (VlanTagArgs){.vid = row->f.vid};
         Vlan.build(vlan);
     }
     // The pad of RFC 894 counts each octet behind the Ethernet header, the tag among them.
-    const size_t behind = out_link_header(work, netif) - IDEMIP_ETH_HDR_LEN + len;
+    // Explicit cast narrows a frame, which IDEMIP_DMA_FRAME_MAX bounds under 65536.
+    const embed_word behind = (embed_word)(out_link_header(work, netif) - IDEMIP_ETH_HDR_LEN + len);
     // Explicit cast narrows the frame, which IDEMIP_DMA_FRAME_MAX bounds under 65536
-    row->f.held_len = (uint16_t)(IDEMIP_ETH_HDR_LEN + idemip_eth_pad(frame, behind));
+    row->f.held_len = (embed_u16)(IDEMIP_ETH_HDR_LEN + idemip_eth_pad(frame, behind));
     row->f.held_index = dma->index;
     static const IdemIpStatsIfCounter by_cast[] = {[IDEMIP_PATH_UNICAST] = IDEMIP_STAT_IF_OUT_UCAST_PKTS,
                                                    [IDEMIP_PATH_GROUP] = IDEMIP_STAT_IF_OUT_MULTICAST_PKTS,
@@ -527,12 +529,12 @@ static void out_emit(uint8_t *work, uint8_t netif, const uint8_t *mac, uint16_t 
 // --- the rows ----------------------------------------------------------------
 
 // How many datagrams came in since this one, itself among them. The order wraps, and the difference does not.
-static uint32_t out_age(uint8_t *work, uint8_t index)
+static embed_u32 out_age(embed_u8 *work, embed_u8 index)
 {
     return OUT_CTX(work)->next_order - OUT_ROW_AT(work, index)->f.order;
 }
 
-static void out_discard(uint8_t *work, uint8_t index)
+static void out_discard(embed_u8 *work, embed_u8 index)
 {
     OutRow *const row = OUT_ROW_AT(work, index);
     out_count(work, OUT_COUNTERS(row->f.version)->discards, 1u);
@@ -540,7 +542,7 @@ static void out_discard(uint8_t *work, uint8_t index)
 }
 
 // No neighbor has the next hop. A datagram of another host stays for the message to its source (RFC 1812 sec 4.3.3.1).
-static void out_fail(uint8_t *work, uint8_t index)
+static void out_fail(embed_u8 *work, embed_u8 index)
 {
     out_discard(work, index);
 #if IDEMIP_ENABLE_FORWARD && IDEMIP_ENABLE_ICMP_ERRORS
@@ -553,7 +555,7 @@ static void out_fail(uint8_t *work, uint8_t index)
 //
 // RFC 4293 sec 5: "Octets from datagrams counted in ipSystemStatsOutTransmits MUST be counted here."
 // RFC 4293 sec 5: "Octets from datagrams counted in ipSystemStatsOutMcastPkts MUST be counted here."
-static void out_count_datagram(uint8_t *work, uint8_t version, uint32_t len, IdemIpPathCast cast)
+static void out_count_datagram(embed_u8 *work, embed_u8 version, embed_u32 len, IdemIpPathCast cast)
 {
     const OutCounters *const counters = OUT_COUNTERS(version);
     out_count(work, counters->transmits, 1u);
@@ -569,17 +571,17 @@ static void out_count_datagram(uint8_t *work, uint8_t version, uint32_t len, Ide
     }
 }
 
-static uint16_t out_type(uint8_t version)
+static embed_u16 out_type(embed_u8 version)
 {
-    return (version == IDEMIP_IP6_VERSION) ? (uint16_t)IDEMIP_ETHERTYPE_IPV6 : (uint16_t)IDEMIP_ETHERTYPE_IPV4;
+    return (version == IDEMIP_IP6_VERSION) ? (embed_u16)IDEMIP_ETHERTYPE_IPV6 : (embed_u16)IDEMIP_ETHERTYPE_IPV4;
 }
 
 // The length of the datagram of a row, its header included.
-static uint16_t out_len(uint8_t *work, uint8_t index)
+static embed_u16 out_len(embed_u8 *work, embed_u8 index)
 {
-    const uint8_t version = OUT_ROW_AT(work, index)->f.version;
-    const uint8_t *const dgram = OUT_DGRAM_AT(work, index);
-    uint16_t len = 0u;
+    const embed_u8 version = OUT_ROW_AT(work, index)->f.version;
+    const embed_u8 *const dgram = OUT_DGRAM_AT(work, index);
+    embed_u16 len = 0u;
 #if IDEMIP_ENABLE_IPV4
     if (version == IDEMIP_IP4_VERSION)
     {
@@ -590,17 +592,17 @@ static uint16_t out_len(uint8_t *work, uint8_t index)
     if (version == IDEMIP_IP6_VERSION)
     {
         // Explicit cast narrows the length, which IDEMIP_OUTPUT_BYTES bounds at 65535
-        len = (uint16_t)(IDEMIP_IPV6_HDR_LEN + idemip_ip6_payload_len(dgram));
+        len = (embed_u16)(IDEMIP_IPV6_HDR_LEN + idemip_ip6_payload_len(dgram));
     }
 #endif
     return len;
 }
 
 // An older datagram on the same interface waits for the ring, so this one is not next.
-static embed_bool out_behind(uint8_t *work, uint8_t index)
+static embed_bool out_behind(embed_u8 *work, embed_u8 index)
 {
     const OutRow *const row = OUT_ROW_AT(work, index);
-    for (uint8_t i = 0u; i < IDEMIP_OUTPUT_DATAGRAMS; i++)
+    for (embed_u8 i = 0u; i < IDEMIP_OUTPUT_DATAGRAMS; i++)
     {
         const OutRow *const other = OUT_ROW_AT(work, i);
         if (other->f.state == OUT_STATE_SEND && other->f.netif == row->f.netif &&
@@ -614,7 +616,7 @@ static embed_bool out_behind(uint8_t *work, uint8_t index)
 
 // The loopback interface has no place for the row, now or later. A copy is no discard, because the link sent the
 // datagram.
-static void out_end_host(uint8_t *work, uint8_t index, embed_bool copy)
+static void out_end_host(embed_u8 *work, embed_u8 index, embed_bool copy)
 {
     if (copy)
     {
@@ -625,15 +627,15 @@ static void out_end_host(uint8_t *work, uint8_t index, embed_bool copy)
 }
 
 // A datagram to this host, into a region of the loopback interface. True where the row ended.
-static embed_bool out_go_host(uint8_t *work, uint8_t index)
+static embed_bool out_go_host(embed_u8 *work, embed_u8 index)
 {
-    uint8_t *const loopif = OUT_CTX(work)->units.loopif;
-    uint8_t *const frame = OUT_FRAME_AT(work, index);
-    const uint8_t version = OUT_ROW_AT(work, index)->f.version;
-    const uint16_t len = out_len(work, index);
-    const uint8_t on = OUT_ROW_AT(work, index)->f.copy;
+    embed_u8 *const loopif = OUT_CTX(work)->units.loopif;
+    embed_u8 *const frame = OUT_FRAME_AT(work, index);
+    const embed_u8 version = OUT_ROW_AT(work, index)->f.version;
+    const embed_u16 len = out_len(work, index);
+    const embed_u8 on = OUT_ROW_AT(work, index)->f.copy;
     const embed_bool copy = (embed_bool)(on != IDEMIP_OUTPUT_NETIF_ANY);
-    if (loopif == NULL)
+    if (loopif == EMBED_NULL)
     {
         out_end_host(work, index, copy);
         return EMBED_TRUE;
@@ -641,7 +643,7 @@ static embed_bool out_go_host(uint8_t *work, uint8_t index)
     idemip_eth_build(frame, copy ? OUT_ROW_AT(work, index)->f.mac : g_out_no_mac,
                      copy ? out_netif(work, on)->hwaddr : g_out_no_mac, out_type(version));
     IDEMIP_LOOPIF_IO(loopif)->output_args =
-        (LoopifOutputArgs){.frame = frame, .len = (size_t)IDEMIP_ETH_HDR_LEN + len, .netif = on, .copy = copy};
+        (LoopifOutputArgs){.frame = frame, .len = (embed_word)IDEMIP_ETH_HDR_LEN + len, .netif = on, .copy = copy};
     Loopif.output(loopif);
     if (IDEMIP_LOOPIF_IO(loopif)->status == IDEMIP_BUSY)
     {
@@ -658,10 +660,10 @@ static embed_bool out_go_host(uint8_t *work, uint8_t index)
         // The link has the datagram, and the counters have it from there.
         return EMBED_TRUE;
     }
-    const uint8_t netif = IDEMIP_LOOPIF_IO(loopif)->index;
+    const embed_u8 netif = IDEMIP_LOOPIF_IO(loopif)->index;
     out_count_datagram(work, version, len, IDEMIP_PATH_HOST);
     out_if_count(work, netif, IDEMIP_STAT_IF_OUT_UCAST_PKTS, 1u);
-    out_if_count(work, netif, IDEMIP_STAT_IF_OUT_OCTETS, (uint32_t)IDEMIP_ETH_HDR_LEN + len + IDEMIP_ETH_FCS_LEN);
+    out_if_count(work, netif, IDEMIP_STAT_IF_OUT_OCTETS, (embed_u32)IDEMIP_ETH_HDR_LEN + len + IDEMIP_ETH_FCS_LEN);
     return EMBED_TRUE;
 }
 
@@ -678,14 +680,14 @@ EMBED_ENUM_BYTE(OutAnswer,
 //
 // RFC 1042 sec 0: "must be done via the dynamic discovery procedure of the Address Resolution Protocol (ARP) [2]."
 // RFC 1042 sec 0: "It must also use ARP to translate Internet addresses to IEEE 802 addresses when needed."
-static OutAnswer out_ask4(uint8_t *work, OutRow *row)
+static OutAnswer out_ask4(embed_u8 *work, OutRow *row)
 {
-    uint8_t *const arp = OUT_CTX(work)->units.arp;
-    const uint32_t now_ms = OUT_IO(work)->now_ms;
+    embed_u8 *const arp = OUT_CTX(work)->units.arp;
+    const embed_u32 now_ms = OUT_IO(work)->now_ms;
     IDEMIP_ARP_IO(arp)->now_ms = now_ms;
     // Explicit cast narrows the read to its width.
     IDEMIP_ARP_IO(arp)->resolve_args = (ArpResolveArgs){
-        .ip = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = row->f.next_hop, .width = MMGR_ENDIAN_32),
+        .ip = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = row->f.next_hop, .width = MMGR_ENDIAN_32),
         .netif = row->f.netif};
     ArpTable.resolve(arp);
     if (IDEMIP_ARP_IO(arp)->status == IDEMIP_OK)
@@ -693,7 +695,8 @@ static OutAnswer out_ask4(uint8_t *work, OutRow *row)
         EMBED_CALL(memor.cpy, MemoriaCfg, .dst = row->f.mac, .src = IDEMIP_ARP_IO(arp)->mac, .bytes = IDEMIP_MAC_LEN);
         return OUT_ANSWER_MAC;
     }
-    return (now_ms - row->f.since_ms < (uint32_t)IDEMIP_ARP_MAXPENDING_S * 1000u) ? OUT_ANSWER_NONE : OUT_ANSWER_FAILED;
+    return (now_ms - row->f.since_ms < (embed_u32)IDEMIP_ARP_MAXPENDING_S * 1000u) ? OUT_ANSWER_NONE
+                                                                                   : OUT_ANSWER_FAILED;
 }
 
 #endif // IDEMIP_ENABLE_IPV4
@@ -701,7 +704,7 @@ static OutAnswer out_ask4(uint8_t *work, OutRow *row)
 #if IDEMIP_ENABLE_IPV6
 
 // The time that a resolution takes at most, for a packet that the Neighbor Cache has no place for.
-#define OUT_ND6_WAIT_MS ((uint32_t)IDEMIP_ND6_MAX_MULTICAST_SOLICIT * IDEMIP_ND6_RETRANS_TIMER_MS)
+#define OUT_ND6_WAIT_MS ((embed_u32)IDEMIP_ND6_MAX_MULTICAST_SOLICIT * IDEMIP_ND6_RETRANS_TIMER_MS)
 
 // RFC 4861 sec 7.2.2: with no entry for the next hop, the sender creates one that is INCOMPLETE. The tick of that cache
 // sends the solicitations. It deletes the entry after the last one, and that is the failure.
@@ -709,14 +712,14 @@ static OutAnswer out_ask4(uint8_t *work, OutRow *row)
 // RFC 4861 sec 7.2.2: "While waiting for address resolution to complete, the sender MUST, for each neighbor, retain a
 // small queue of packets waiting for address resolution to complete."
 // RFC 4861 sec 7.2.2: "The queue MUST hold at least one packet, and MAY contain more."
-static OutAnswer out_ask6(uint8_t *work, OutRow *row)
+static OutAnswer out_ask6(embed_u8 *work, OutRow *row)
 {
-    uint8_t *const cache = OUT_CTX(work)->nd6[row->f.netif];
-    if (cache == NULL)
+    embed_u8 *const cache = OUT_CTX(work)->nd6[row->f.netif];
+    if (cache == EMBED_NULL)
     {
         return OUT_ANSWER_FAILED;
     }
-    const uint32_t now_ms = OUT_IO(work)->now_ms;
+    const embed_u32 now_ms = OUT_IO(work)->now_ms;
     Nd6Io *const nd = IDEMIP_ND6_IO(cache);
     nd->tick_args.now_ms = now_ms;
     nd->neighbor_args = (Nd6NeighborArgs){.addr = row->f.next_hop, .state = IDEMIP_ND6_INCOMPLETE};
@@ -744,15 +747,15 @@ static OutAnswer out_ask6(uint8_t *work, OutRow *row)
 // RFC 4861 sec 7.2.2: a packet that waited for no answer has a Destination Unreachable with code 3. Where the source of
 // the packet is this host, the message takes the row of the packet and goes to the loopback interface. A resolution
 // takes seconds, and each row has one message at most from it, which bounds the rate as RFC 4443 sec 2.4 (f) has it.
-static void out_unreachable(uint8_t *work, uint8_t index)
+static void out_unreachable(embed_u8 *work, embed_u8 index)
 {
     OutRow *const row = OUT_ROW_AT(work, index);
-    const uint16_t len = out_len(work, index);
+    const embed_u16 len = out_len(work, index);
     const embed_bool own = (embed_bool)(row->f.from == IDEMIP_OUTPUT_NETIF_ANY);
     out_fail(work, index);
-    if (own && OUT_CTX(work)->units.loopif != NULL && ip6_packet.unreachable(OUT_DGRAM_AT(work, index), len))
+    if (own && OUT_CTX(work)->units.loopif != EMBED_NULL && ip6_packet.unreachable(OUT_DGRAM_AT(work, index), len))
     {
-        out_count_icmp(work, IDEMIP_IP6_VERSION, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE);
+        out_count_icmp(work, IDEMIP_IP6_VERSION, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE);
         row->f.cast = IDEMIP_PATH_HOST;
         row->f.netif = IDEMIP_OUTPUT_NETIF_ANY;
         row->f.state = OUT_STATE_SEND;
@@ -773,7 +776,7 @@ static void out_unreachable(uint8_t *work, uint8_t index)
 // RFC 1812 sec 3.3.2: "The link layer MUST NOT report a Destination Unreachable error to IP solely because there is no
 // ARP cache entry for a destination; it SHOULD queue up to a small number of datagrams breifly while performing the ARP
 // request/reply sequence"
-static embed_bool out_resolve(uint8_t *work, uint8_t index)
+static embed_bool out_resolve(embed_u8 *work, embed_u8 index)
 {
     OutRow *const row = OUT_ROW_AT(work, index);
     OutAnswer answer = OUT_ANSWER_NONE;
@@ -787,7 +790,7 @@ static embed_bool out_resolve(uint8_t *work, uint8_t index)
             // Explicit cast narrows the read to its width.
             (void)out_advise(
                 work,
-                (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = row->f.next_hop, .width = MMGR_ENDIAN_32),
+                (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = row->f.next_hop, .width = MMGR_ENDIAN_32),
                 row->f.netif, IDEMIP_IP4_ADVICE_BAD);
             out_fail(work, index);
         }
@@ -813,18 +816,18 @@ static embed_bool out_resolve(uint8_t *work, uint8_t index)
 // One frame of octets for the link, and what is left behind it.
 typedef struct
 {
-    uint16_t len;
+    embed_u16 len;
     embed_bool split;
     embed_bool more;
 } OutPart;
 
 // The next fragment of a row, or the whole datagram, at a buffer of cap octets.
-static OutPart out_part(uint8_t *work, uint8_t index, uint8_t *at, size_t cap)
+static OutPart out_part(embed_u8 *work, embed_u8 index, embed_u8 *at, embed_word cap)
 {
-    const uint8_t version = OUT_ROW_AT(work, index)->f.version;
-    uint8_t *const frag = OUT_FRAG_AT(work, index);
+    const embed_u8 version = OUT_ROW_AT(work, index)->f.version;
+    embed_u8 *const frag = OUT_FRAG_AT(work, index);
     OutPart part;
-    mmgr_buf_zero(&part, sizeof part);
+    mmgr_buf_zero(&part, EMBED_SIZEOF(part));
 #if IDEMIP_ENABLE_IPV4
     if (version == IDEMIP_IP4_VERSION)
     {
@@ -849,13 +852,13 @@ static OutPart out_part(uint8_t *work, uint8_t index, uint8_t *at, size_t cap)
 // The next fragment of a row, or the whole datagram, into the claimed buffer and out.
 //
 // RFC 8504 sec 5.1: "Nodes MUST always be able to send, receive, and process Fragment headers."
-static void out_fragment(uint8_t *work, uint8_t index)
+static void out_fragment(embed_u8 *work, embed_u8 index)
 {
     OutRow *const row = OUT_ROW_AT(work, index);
     const OutCounters *const counters = OUT_COUNTERS(row->f.version);
-    const size_t header = out_link_header(work, row->f.netif);
+    const embed_word header = out_link_header(work, row->f.netif);
     const OutPart part = out_part(work, index, IDEMIP_DMA_IO(OUT_IF_AT(work, row->f.netif)->f.dma)->buf + header,
-                                  (size_t)IDEMIP_DMA_FRAME_MAX - header);
+                                  (embed_word)IDEMIP_DMA_FRAME_MAX - header);
     out_count_datagram(work, row->f.version, part.len, row->f.cast);
     if (part.split)
     {
@@ -881,14 +884,14 @@ static void out_fragment(uint8_t *work, uint8_t index)
 }
 
 // One row, as far as it goes now. True where a frame went into the ring or the row ended.
-static embed_bool out_go(uint8_t *work, uint8_t index)
+static embed_bool out_go(embed_u8 *work, embed_u8 index)
 {
     OutRow *const row = OUT_ROW_AT(work, index);
     if (row->f.cast == IDEMIP_PATH_HOST)
     {
         return out_go_host(work, index);
     }
-    if (OUT_IF_AT(work, row->f.netif)->f.dma == NULL || !out_usable(out_netif(work, row->f.netif)))
+    if (OUT_IF_AT(work, row->f.netif)->f.dma == EMBED_NULL || !out_usable(out_netif(work, row->f.netif)))
     {
         out_discard(work, index);
         return EMBED_TRUE;
@@ -931,17 +934,17 @@ static embed_bool out_go(uint8_t *work, uint8_t index)
 }
 
 // Whether the datagram of a row can still go somewhere.
-static embed_bool out_live(uint8_t *work, uint8_t index)
+static embed_bool out_live(embed_u8 *work, embed_u8 index)
 {
     const OutState state = OUT_ROW_AT(work, index)->f.state;
     return (embed_bool)(state == OUT_STATE_RESOLVE || state == OUT_STATE_SEND);
 }
 
 // The oldest datagram whose age is below the limit.
-static uint8_t out_oldest(uint8_t *work, uint32_t below)
+static embed_u8 out_oldest(embed_u8 *work, embed_u32 below)
 {
-    uint8_t oldest = OUT_ROW_NONE;
-    for (uint8_t i = 0u; i < IDEMIP_OUTPUT_DATAGRAMS; i++)
+    embed_u8 oldest = OUT_ROW_NONE;
+    for (embed_u8 i = 0u; i < IDEMIP_OUTPUT_DATAGRAMS; i++)
     {
         if (out_live(work, i) && out_age(work, i) < below &&
             (oldest == OUT_ROW_NONE || out_age(work, i) > out_age(work, oldest)))
@@ -953,17 +956,17 @@ static uint8_t out_oldest(uint8_t *work, uint32_t below)
 }
 
 // One step of this unit: the built frame of an interface, or the oldest datagram that can go on.
-static embed_bool out_turn(uint8_t *work)
+static embed_bool out_turn(embed_u8 *work)
 {
-    for (uint8_t i = 0u; i < IDEMIP_NETIF_COUNT; i++)
+    for (embed_u8 i = 0u; i < IDEMIP_NETIF_COUNT; i++)
     {
         if (OUT_IF_AT(work, i)->f.held_len != 0u && out_flush(work, i))
         {
             return EMBED_TRUE;
         }
     }
-    uint32_t age = 0xFFFFFFFFu;
-    for (uint8_t at = out_oldest(work, age); at != OUT_ROW_NONE; at = out_oldest(work, age))
+    embed_u32 age = 0xFFFFFFFFu;
+    for (embed_u8 at = out_oldest(work, age); at != OUT_ROW_NONE; at = out_oldest(work, age))
     {
         age = out_age(work, at);
         if (out_go(work, at))
@@ -975,7 +978,7 @@ static embed_bool out_turn(uint8_t *work)
 }
 
 // Each datagram that can go on does, the oldest first. A turn sends a frame or ends a row, so the turns end.
-static void out_run(uint8_t *work)
+static void out_run(embed_u8 *work)
 {
     embed_bool moved = EMBED_TRUE;
     while (moved)
@@ -986,11 +989,11 @@ static void out_run(uint8_t *work)
 
 // The row for a new datagram: the one that waits for the same hardware address, a free one, one that failed, or the
 // oldest that waits.
-static uint8_t out_row(uint8_t *work, const OutWay *way)
+static embed_u8 out_row(embed_u8 *work, const OutWay *way)
 {
-    uint8_t unused = OUT_ROW_NONE;
-    uint8_t oldest = OUT_ROW_NONE;
-    for (uint8_t i = 0u; i < IDEMIP_OUTPUT_DATAGRAMS; i++)
+    embed_u8 unused = OUT_ROW_NONE;
+    embed_u8 oldest = OUT_ROW_NONE;
+    for (embed_u8 i = 0u; i < IDEMIP_OUTPUT_DATAGRAMS; i++)
     {
         const OutRow *const row = OUT_ROW_AT(work, i);
         const embed_bool ended = (embed_bool)!out_live(work, i);
@@ -1017,7 +1020,7 @@ static uint8_t out_row(uint8_t *work, const OutWay *way)
 
 // The row for a new datagram, which waits for its next hop or for the ring from now on. mac is the hardware address
 // where no resolution is due.
-static void out_start(uint8_t *work, uint8_t index, const OutWay *way, uint8_t copy, const uint8_t *mac)
+static void out_start(embed_u8 *work, embed_u8 index, const OutWay *way, embed_u8 copy, const embed_u8 *mac)
 {
     OutRow *const row = OUT_ROW_AT(work, index);
     if (row->f.state == OUT_STATE_RESOLVE)
@@ -1049,7 +1052,7 @@ static OutWay out_way4(const Ip4Path *path)
 // --- step 3, the header ------------------------------------------------------
 
 // RFC 6864 sec 4.1: an atomic datagram can have any value. sec 4.3 has each other one with a value of its own.
-static IdemIpStatus out_identify(uint8_t *work, embed_bool atomic, uint16_t *ident)
+static IdemIpStatus out_identify(embed_u8 *work, embed_bool atomic, embed_u16 *ident)
 {
     *ident = 0u;
     if (atomic)
@@ -1057,7 +1060,7 @@ static IdemIpStatus out_identify(uint8_t *work, embed_bool atomic, uint16_t *ide
         return IDEMIP_OK;
     }
 #if IDEMIP_ENABLE_IP4_IDENT
-    uint8_t *const source = OUT_CTX(work)->units.ip4_ident;
+    embed_u8 *const source = OUT_CTX(work)->units.ip4_ident;
     IDEMIP_IP4_IDENT_IO(source)->now_ms = OUT_IO(work)->now_ms;
     Ip4Ident.take(source);
     *ident = IDEMIP_IP4_IDENT_IO(source)->id;
@@ -1095,18 +1098,18 @@ static IdemIpStatus out_identify(uint8_t *work, embed_bool atomic, uint16_t *ide
 //
 // RFC 1108 sec 2: "Some security systems require this to be the first option if more than one option is carried in the
 // IP header"
-static void out_build(uint8_t *work, uint8_t *dgram, const Ip4Path *path, const OutputSend4Args *args, uint16_t ident,
-                      const OutLabel *label)
+static void out_build(embed_u8 *work, embed_u8 *dgram, const Ip4Path *path, const OutputSend4Args *args,
+                      embed_u16 ident, const OutLabel *label)
 {
-    const size_t hdr_len = (size_t)IDEMIP_IPV4_HDR_LEN + args->options_len;
+    const embed_word hdr_len = (embed_word)IDEMIP_IPV4_HDR_LEN + args->options_len;
     // RFC 1112 sec 6.1 has the default for a group at 1, "so that an explicit choice is required to multicast beyond a
     // single network".
-    const uint8_t usual = (path->cast == IDEMIP_PATH_GROUP) ? 1u : (uint8_t)IDEMIP_IP_DEFAULT_TTL;
+    const embed_u8 usual = (path->cast == IDEMIP_PATH_GROUP) ? 1u : (embed_u8)IDEMIP_IP_DEFAULT_TTL;
     // Explicit cast narrows the length, which IDEMIP_OUTPUT_BYTES bounds at 65535
     const IdemIpIp4Fields fields = {.tos = args->tos,
-                                    .total_len = (uint16_t)(hdr_len + args->payload_len),
+                                    .total_len = (embed_u16)(hdr_len + args->payload_len),
                                     .id = ident,
-                                    .flags_frag = (args->df || args->probe) ? (uint16_t)IDEMIP_IP4_FLAG_DF : 0u,
+                                    .flags_frag = (args->df || args->probe) ? (embed_u16)IDEMIP_IP4_FLAG_DF : 0u,
                                     .ttl = (args->ttl != 0u) ? args->ttl : usual,
                                     .proto = args->proto,
                                     .src = path->src,
@@ -1117,12 +1120,12 @@ static void out_build(uint8_t *work, uint8_t *dgram, const Ip4Path *path, const 
         EMBED_CALL(memor.cpy, MemoriaCfg, .dst = dgram + IDEMIP_IPV4_HDR_LEN, .src = args->options,
                    .bytes = args->options_len);
         // Explicit cast narrows the count of words, which is 15 at most
-        idemip_ip4_set_ver_ihl(dgram, (uint8_t)(hdr_len >> IDEMIP_IP4_IHL_SHIFT));
+        idemip_ip4_set_ver_ihl(dgram, (embed_u8)(hdr_len >> IDEMIP_IP4_IHL_SHIFT));
         idemip_ip4_recksum(dgram);
     }
 #if IDEMIP_ENABLE_IP4_SOURCE_ROUTE
     // The option has the destination, and the Destination Address the first gateway.
-    if (args->route != NULL && args->route->count != 0u)
+    if (args->route != EMBED_NULL && args->route->count != 0u)
     {
         const Ip4RouteWriteArgs write = {.hdr = dgram, .route = args->route};
         (void)ip4_source_route.write(&write);
@@ -1139,7 +1142,7 @@ static void out_build(uint8_t *work, uint8_t *dgram, const Ip4Path *path, const 
 #if IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
     // RFC 1122 sec 3.2.2.6. The clock of this host is one from its start, so RFC 791 sec 3.1 has the high order bit
     // set. Options that have no place behind a source route stay out, and the reply goes without them.
-    if (args->request != NULL)
+    if (args->request != EMBED_NULL)
     {
         const Ip4OptionReplyArgs reply = {.request = args->request,
                                           .hdr = dgram,
@@ -1160,9 +1163,9 @@ static void out_build(uint8_t *work, uint8_t *dgram, const Ip4Path *path, const 
 
 static embed_bool out_args_ok(const OutputSend4Args *args)
 {
-    const embed_bool payload_ok = (embed_bool)(args->payload != NULL || args->payload_len == 0u);
+    const embed_bool payload_ok = (embed_bool)(args->payload != EMBED_NULL || args->payload_len == 0u);
     const embed_bool options_ok =
-        (embed_bool)(args->options_len == 0u || (args->options != NULL && args->options_len <= OUT_OPTIONS_MAX &&
+        (embed_bool)(args->options_len == 0u || (args->options != EMBED_NULL && args->options_len <= OUT_OPTIONS_MAX &&
                                                  (args->options_len & ((1u << IDEMIP_IP4_IHL_SHIFT) - 1u)) == 0u));
     const embed_bool netif_ok =
         (embed_bool)(args->netif == IDEMIP_OUTPUT_NETIF_ANY || args->netif < IDEMIP_NETIF_COUNT);
@@ -1170,7 +1173,7 @@ static embed_bool out_args_ok(const OutputSend4Args *args)
 }
 
 // A datagram that IP took and could not send. RFC 4293 sec 5 has it in the requests too.
-static void out_refuse(uint8_t *work, IdemIpOutputError error, IdemIpStatsCounter id)
+static void out_refuse(embed_u8 *work, IdemIpOutputError error, IdemIpStatsCounter id)
 {
     out_count(work, IDEMIP_STAT_IP4_OUT_REQUESTS, 1u);
     out_count(work, id, 1u);
@@ -1183,10 +1186,10 @@ static void out_refuse(uint8_t *work, IdemIpOutputError error, IdemIpStatsCounte
 //
 // RFC 1112 sec 6.2: "a copy of the outgoing datagram must be looped-back for local delivery, unless inhibited by the
 // sender."
-static uint8_t out_copy(uint8_t *work, const Ip4Path *path, embed_bool inhibited)
+static embed_u8 out_copy(embed_u8 *work, const Ip4Path *path, embed_bool inhibited)
 {
     const OutputBindArgs *const units = &OUT_CTX(work)->units;
-    if (path->cast != IDEMIP_PATH_GROUP || inhibited || units->loopif == NULL)
+    if (path->cast != IDEMIP_PATH_GROUP || inhibited || units->loopif == EMBED_NULL)
     {
         return IDEMIP_OUTPUT_NETIF_ANY;
     }
@@ -1194,25 +1197,25 @@ static uint8_t out_copy(uint8_t *work, const Ip4Path *path, embed_bool inhibited
     {
         return path->netif;
     }
-    if (units->igmp == NULL)
+    if (units->igmp == EMBED_NULL)
     {
         return IDEMIP_OUTPUT_NETIF_ANY;
     }
     IgmpIo *const groups = IDEMIP_IGMP_IO(units->igmp);
     groups->group_args = (IgmpGroupArgs){.group = path->next_hop, .source = path->src, .netif = path->netif};
     Igmp.find(units->igmp);
-    return (groups->status == IDEMIP_OK) ? path->netif : (uint8_t)IDEMIP_OUTPUT_NETIF_ANY;
+    return (groups->status == IDEMIP_OK) ? path->netif : (embed_u8)IDEMIP_OUTPUT_NETIF_ANY;
 }
 
 #if IDEMIP_ENABLE_IP4_SECURITY
 
 // RFC 1108 sec 2.7.3 has a cache of the destinations that asked for a label, and "use of a timer and activity flag may
 // be appropriate" there. Each use starts the time of a row again.
-static OutLabelled *out_labelled(uint8_t *work, uint32_t dst)
+static OutLabelled *out_labelled(embed_u8 *work, embed_u32 dst)
 {
     OutLabelled *const rows = OUT_CTX(work)->labelled;
-    const uint32_t now_ms = OUT_IO(work)->now_ms;
-    for (uint8_t i = 0u; i < IDEMIP_IP4_SECURITY_DESTS; i++)
+    const embed_u32 now_ms = OUT_IO(work)->now_ms;
+    for (embed_u8 i = 0u; i < IDEMIP_IP4_SECURITY_DESTS; i++)
     {
         if (rows[i].dst == dst && now_ms - rows[i].used_ms < IDEMIP_IP4_SECURITY_DEST_S * 1000u)
         {
@@ -1220,19 +1223,19 @@ static OutLabelled *out_labelled(uint8_t *work, uint32_t dst)
             return &rows[i];
         }
     }
-    return NULL;
+    return EMBED_NULL;
 }
 
-static void out_label_dst(uint8_t *work, uint32_t dst)
+static void out_label_dst(embed_u8 *work, embed_u32 dst)
 {
     OutLabelled *const rows = OUT_CTX(work)->labelled;
-    const uint32_t now_ms = OUT_IO(work)->now_ms;
-    if (out_labelled(work, dst) != NULL)
+    const embed_u32 now_ms = OUT_IO(work)->now_ms;
+    if (out_labelled(work, dst) != EMBED_NULL)
     {
         return;
     }
-    uint8_t oldest = 0u;
-    for (uint8_t i = 1u; i < IDEMIP_IP4_SECURITY_DESTS; i++)
+    embed_u8 oldest = 0u;
+    for (embed_u8 i = 1u; i < IDEMIP_IP4_SECURITY_DESTS; i++)
     {
         const embed_bool older = (embed_bool)(now_ms - rows[i].used_ms > now_ms - rows[oldest].used_ms);
         oldest = (rows[oldest].dst != 0u && (rows[i].dst == 0u || older)) ? i : oldest;
@@ -1260,13 +1263,13 @@ static embed_bool out_same_label(const Ip4SecurityLabel *one, const Ip4SecurityL
 // the range for which the system is configured."
 // RFC 1108 sec 2.7.3: "this RFC recommends that the default be transmission of unlabelled datagrams."
 // RFC 1108 sec 2.7.3: "the originator can respond by labelling successive packets transmitted to this destination."
-static IdemIpOutputError out_label(uint8_t *work, const Ip4Path *path, const OutputSend4Args *args, OutLabel *out)
+static IdemIpOutputError out_label(embed_u8 *work, const Ip4Path *path, const OutputSend4Args *args, OutLabel *out)
 {
-    mmgr_buf_zero(out, sizeof *out);
+    mmgr_buf_zero(out, EMBED_SIZEOF(*out));
 #if IDEMIP_ENABLE_IP4_SECURITY
     const Ip4SecurityPort *const port = out_netif(work, path->netif)->security;
     const embed_bool named = (embed_bool)(args->label.level != 0u);
-    if (port == NULL)
+    if (port == EMBED_NULL)
     {
         return named ? IDEMIP_OUTPUT_ERR_SECURITY : IDEMIP_OUTPUT_ERR_NONE;
     }
@@ -1278,10 +1281,10 @@ static IdemIpOutputError out_label(uint8_t *work, const Ip4Path *path, const Out
         return IDEMIP_OUTPUT_ERR_SECURITY;
     }
     if (port->required_transmit || args->label_error || !out_same_label(&out->label, &port->implicit) ||
-        out_labelled(work, args->dst) != NULL)
+        out_labelled(work, args->dst) != EMBED_NULL)
     {
         // Explicit cast narrows the length, which is 8 at most
-        out->len = (uint8_t)ip4_security.len(&out->label);
+        out->len = (embed_u8)ip4_security.len(&out->label);
     }
 #else
     (void)work;
@@ -1301,12 +1304,12 @@ static IdemIpOutputError out_label(uint8_t *work, const Ip4Path *path, const Out
 // legal IP broadcast or IP multicast address."
 // RFC 4821 sec 8: "they SHOULD be fragmented to the Path MTU in the host IP layer even if they are smaller than the MTU
 // of the first link, directly attached to the host."
-static void out_place(uint8_t *work, uint8_t index, const Ip4Path *path, const OutputSend4Args *args, uint16_t ident,
+static void out_place(embed_u8 *work, embed_u8 index, const Ip4Path *path, const OutputSend4Args *args, embed_u16 ident,
                       const OutLabel *label)
 {
     const OutputCtx *const ctx = OUT_CTX(work);
-    uint8_t *const dgram = OUT_DGRAM_AT(work, index);
-    const uint8_t *mac = g_out_broadcast;
+    embed_u8 *const dgram = OUT_DGRAM_AT(work, index);
+    const embed_u8 *mac = g_out_broadcast;
     if (path->cast == IDEMIP_PATH_GROUP)
     {
         IDEMIP_IP4_ADDR_IO(ctx->units.ip4_addr)->mcast_args.group = path->next_hop;
@@ -1317,7 +1320,7 @@ static void out_place(uint8_t *work, uint8_t index, const Ip4Path *path, const O
     out_start(work, index, &way, out_copy(work, path, args->no_copy), mac);
     out_build(work, dgram, path, args, ident, label);
     // send4 refused each datagram that a begin refuses: the header is one from above, and the MTU is long enough.
-    uint8_t *const frag = OUT_FRAG_AT(work, index);
+    embed_u8 *const frag = OUT_FRAG_AT(work, index);
     Ip4Frag.clear(frag);
     IDEMIP_IP4_FRAG_IO(frag)->begin_args =
         (Ip4FragBeginArgs){.dgram = dgram, .len = idemip_ip4_total_len(dgram), .mtu = path->mtu};
@@ -1329,10 +1332,10 @@ static void out_place(uint8_t *work, uint8_t index, const Ip4Path *path, const O
 // The Identifier of each probe. RFC 792 has a host use it to match a reply, and the source address does that here.
 #define OUT_PROBE_ID 0x4757u
 
-static uint8_t out_free_row(uint8_t *work)
+static embed_u8 out_free_row(embed_u8 *work)
 {
-    uint8_t unused = OUT_ROW_NONE;
-    for (uint8_t i = 0u; i < IDEMIP_OUTPUT_DATAGRAMS; i++)
+    embed_u8 unused = OUT_ROW_NONE;
+    for (embed_u8 i = 0u; i < IDEMIP_OUTPUT_DATAGRAMS; i++)
     {
         unused = (OUT_ROW_AT(work, i)->f.state == OUT_STATE_FREE) ? i : unused;
     }
@@ -1342,10 +1345,10 @@ static uint8_t out_free_row(uint8_t *work)
 // RFC 1122 sec 3.3.1.4: "the IP layer would send a ping to the gateway, followed immediately by the datagram." A probe
 // takes no row from a datagram, so with none free a later datagram asks for it again. A gateway with no hardware
 // address gets an ARP REQUEST in place of the Echo Request, and no answer to that counts as well.
-static void out_probe(uint8_t *work, uint32_t gw, uint8_t netif)
+static void out_probe(embed_u8 *work, embed_u32 gw, embed_u8 netif)
 {
     OutputCtx *const ctx = OUT_CTX(work);
-    const uint8_t index = out_free_row(work);
+    const embed_u8 index = out_free_row(work);
     const NetifIo *const nf = out_netif_near(work, netif, gw);
     if (index == OUT_ROW_NONE || nf->status != IDEMIP_OK || nf->addr == 0u)
     {
@@ -1360,15 +1363,19 @@ static void out_probe(uint8_t *work, uint32_t gw, uint8_t netif)
     {
         return;
     }
-    uint8_t message[IDEMIP_ICMP_ECHO_HDR_LEN];
-    idemip_icmp_build_echo(message, (uint8_t)IDEMIP_ICMP_ECHO, (uint16_t)OUT_PROBE_ID, ctx->probes++, sizeof message);
+    embed_u8 message[IDEMIP_ICMP_ECHO_HDR_LEN];
+    idemip_icmp_build_echo(message, (embed_u8)IDEMIP_ICMP_ECHO, (embed_u16)OUT_PROBE_ID, ctx->probes++,
+                           EMBED_SIZEOF(message));
     const Ip4Path path = {.src = nf->addr, .next_hop = gw, .mtu = nf->mtu, .netif = netif, .cast = IDEMIP_PATH_UNICAST};
-    const OutputSend4Args echo = {
-        .payload = message, .payload_len = sizeof message, .dst = gw, .proto = IDEMIP_IP4_PROTO_ICMP, .df = EMBED_TRUE};
+    const OutputSend4Args echo = {.payload = message,
+                                  .payload_len = EMBED_SIZEOF(message),
+                                  .dst = gw,
+                                  .proto = IDEMIP_IP4_PROTO_ICMP,
+                                  .df = EMBED_TRUE};
     OutLabel label;
     // It has the implicit label, which the parameters of each interface let out.
     (void)out_label(work, &path, &echo, &label);
-    out_count_icmp(work, IDEMIP_IP4_VERSION, (uint8_t)IDEMIP_ICMP_ECHO);
+    out_count_icmp(work, IDEMIP_IP4_VERSION, (embed_u8)IDEMIP_ICMP_ECHO);
     out_place(work, index, &path, &echo, 0u, &label);
     out_run(work);
 }
@@ -1388,7 +1395,7 @@ static void out_probe(uint8_t *work, uint32_t gw, uint8_t netif)
 // RFC 1812 sec 4.2.3.2: "it SHOULD use that mapping, and MAY be configurable to use the link layer broadcast instead."
 // RFC 1812 sec 5.3.4: "When a router sends a packet as a Link Layer broadcast, the IP destination address MUST be a
 // legal IP broadcast or IP multicast address."
-static void out_group_mac(uint8_t *mac, const uint8_t *group)
+static void out_group_mac(embed_u8 *mac, const embed_u8 *group)
 {
     mac[0] = IDEMIP_ETHIP6_MCAST_0;
     mac[1] = IDEMIP_ETHIP6_MCAST_1;
@@ -1398,9 +1405,9 @@ static void out_group_mac(uint8_t *mac, const uint8_t *group)
 }
 
 // The state of one place of an interface, whose address is then in the interface table's operand block.
-static IdemIpNetifAddr6State out_addr6(uint8_t *work, uint8_t netif, uint8_t slot)
+static IdemIpNetifAddr6State out_addr6(embed_u8 *work, embed_u8 netif, embed_u8 slot)
 {
-    uint8_t *const table = OUT_CTX(work)->units.netif;
+    embed_u8 *const table = OUT_CTX(work)->units.netif;
     NetifIo *const nf = IDEMIP_NETIF_IO(table);
     nf->addr6_args = (NetifAddr6Args){.index = netif, .slot = slot};
     Netif.get_addr6(table);
@@ -1409,18 +1416,18 @@ static IdemIpNetifAddr6State out_addr6(uint8_t *work, uint8_t netif, uint8_t slo
 
 // RFC 4291 sec 2.8: each host is in the all-nodes group and in the solicited-node group of each of its addresses. The
 // group table has the others, with the source in a membership (RFC 9777 sec 4.2).
-static embed_bool out_member6(uint8_t *work, const Ip6Path *path)
+static embed_bool out_member6(embed_u8 *work, const Ip6Path *path)
 {
     const OutputBindArgs *const units = &OUT_CTX(work)->units;
     if (idemip_ip6_addr_is_all_nodes(path->next_hop))
     {
         return EMBED_TRUE;
     }
-    for (uint8_t slot = 0u; slot < IDEMIP_IP6_ADDRESSES; slot++)
+    for (embed_u8 slot = 0u; slot < IDEMIP_IP6_ADDRESSES; slot++)
     {
         if (out_addr6(work, path->netif, slot) != IDEMIP_NETIF_ADDR6_INVALID)
         {
-            uint8_t group[IDEMIP_IP6_ADDR_LEN];
+            embed_u8 group[IDEMIP_IP6_ADDR_LEN];
             idemip_ip6_addr_solicited(group, IDEMIP_NETIF_IO(units->netif)->addr6);
             if (idemip_bytes_eq(group, path->next_hop, IDEMIP_IP6_ADDR_LEN))
             {
@@ -1428,7 +1435,7 @@ static embed_bool out_member6(uint8_t *work, const Ip6Path *path)
             }
         }
     }
-    if (units->mld6 == NULL)
+    if (units->mld6 == EMBED_NULL)
     {
         return EMBED_FALSE;
     }
@@ -1438,26 +1445,26 @@ static embed_bool out_member6(uint8_t *work, const Ip6Path *path)
     return (embed_bool)(groups->status == IDEMIP_OK);
 }
 
-static embed_bool out_link_message(uint8_t type)
+static embed_bool out_link_message(embed_u8 type)
 {
     return (embed_bool)(idemip_icmp6_is_nd(type) || idemip_icmp6_is_mld(type) || type == IDEMIP_ICMP6_MLD2_REPORT);
 }
 
 // RFC 3493 sec 5.2: the interface that this host has a copy of the packet for, or IDEMIP_OUTPUT_NETIF_ANY. A message of
 // Neighbor Discovery or MLD has none, because this host is no other node of the link.
-static uint8_t out_copy6(uint8_t *work, const Ip6Path *path, const OutputSend6Args *args)
+static embed_u8 out_copy6(embed_u8 *work, const Ip6Path *path, const OutputSend6Args *args)
 {
     const embed_bool link_message = (embed_bool)(args->proto == IDEMIP_IP6_NH_ICMPV6 && args->payload_len != 0u &&
                                                  out_link_message(args->payload[0]));
-    if (path->cast != IDEMIP_PATH_GROUP || args->no_copy || link_message || OUT_CTX(work)->units.loopif == NULL)
+    if (path->cast != IDEMIP_PATH_GROUP || args->no_copy || link_message || OUT_CTX(work)->units.loopif == EMBED_NULL)
     {
         return IDEMIP_OUTPUT_NETIF_ANY;
     }
-    return out_member6(work, path) ? path->netif : (uint8_t)IDEMIP_OUTPUT_NETIF_ANY;
+    return out_member6(work, path) ? path->netif : (embed_u8)IDEMIP_OUTPUT_NETIF_ANY;
 }
 
 // RFC 8200 sec 4.5 has an Identification for each packet that goes in fragments. False where the unit of it has no key.
-static embed_bool out_identify6(uint8_t *work, embed_bool divide, uint32_t *ident)
+static embed_bool out_identify6(embed_u8 *work, embed_bool divide, embed_u32 *ident)
 {
     *ident = 0u;
     if (!divide)
@@ -1465,7 +1472,7 @@ static embed_bool out_identify6(uint8_t *work, embed_bool divide, uint32_t *iden
         return EMBED_TRUE;
     }
 #if IDEMIP_ENABLE_IP6_IDENT
-    uint8_t *const source = OUT_CTX(work)->units.ip6_ident;
+    embed_u8 *const source = OUT_CTX(work)->units.ip6_ident;
     Ip6Ident.take(source);
     *ident = IDEMIP_IP6_IDENT_IO(source)->ident;
     return (embed_bool)(IDEMIP_IP6_IDENT_IO(source)->status == IDEMIP_OK);
@@ -1478,10 +1485,10 @@ static embed_bool out_identify6(uint8_t *work, embed_bool divide, uint32_t *iden
 // The source of a solicitation about the target. RFC 4861 sec 7.2.2: "If the source address of the packet prompting the
 // solicitation is the same as one of the addresses assigned to the outgoing interface, that address SHOULD be placed in
 // the IP Source Address of the outgoing solicitation." RFC 4429 sec 3.2 has an Optimistic Address as no source of one.
-static embed_bool out_solicitor(uint8_t *work, uint8_t netif, const uint8_t *target, uint8_t *src)
+static embed_bool out_solicitor(embed_u8 *work, embed_u8 netif, const embed_u8 *target, embed_u8 *src)
 {
-    const uint8_t *wanted = NULL;
-    for (uint8_t i = 0u; i < IDEMIP_OUTPUT_DATAGRAMS; i++)
+    const embed_u8 *wanted = EMBED_NULL;
+    for (embed_u8 i = 0u; i < IDEMIP_OUTPUT_DATAGRAMS; i++)
     {
         const OutRow *const row = OUT_ROW_AT(work, i);
         if (row->f.state == OUT_STATE_RESOLVE && row->f.version == IDEMIP_IP6_VERSION && row->f.netif == netif &&
@@ -1491,15 +1498,15 @@ static embed_bool out_solicitor(uint8_t *work, uint8_t netif, const uint8_t *tar
         }
     }
     embed_bool found = EMBED_FALSE;
-    for (uint8_t slot = 0u; slot < IDEMIP_IP6_ADDRESSES; slot++)
+    for (embed_u8 slot = 0u; slot < IDEMIP_IP6_ADDRESSES; slot++)
     {
         const IdemIpNetifAddr6State state = out_addr6(work, netif, slot);
         if (state != IDEMIP_NETIF_ADDR6_PREFERRED && state != IDEMIP_NETIF_ADDR6_DEPRECATED)
         {
             continue;
         }
-        const uint8_t *const own = IDEMIP_NETIF_IO(OUT_CTX(work)->units.netif)->addr6;
-        if (!found || (wanted != NULL && idemip_bytes_eq(own, wanted, IDEMIP_IP6_ADDR_LEN)))
+        const embed_u8 *const own = IDEMIP_NETIF_IO(OUT_CTX(work)->units.netif)->addr6;
+        if (!found || (wanted != EMBED_NULL && idemip_bytes_eq(own, wanted, IDEMIP_IP6_ADDR_LEN)))
         {
             EMBED_CALL(memor.cpy, MemoriaCfg, .dst = src, .src = own, .bytes = IDEMIP_IP6_ADDR_LEN);
             found = EMBED_TRUE;
@@ -1509,11 +1516,11 @@ static embed_bool out_solicitor(uint8_t *work, uint8_t netif, const uint8_t *tar
 }
 
 // One Neighbor Solicitation, straight into the ring. mac is null for one to the solicited-node group.
-static IdemIpStatus out_solicit(uint8_t *work, uint8_t netif, const uint8_t *target, const uint8_t *mac)
+static IdemIpStatus out_solicit(embed_u8 *work, embed_u8 netif, const embed_u8 *target, const embed_u8 *mac)
 {
-    uint8_t *const dma = OUT_IF_AT(work, netif)->f.dma;
-    uint8_t src[IDEMIP_IP6_ADDR_LEN];
-    if (dma == NULL || !out_usable(out_netif(work, netif)) || !out_solicitor(work, netif, target, src))
+    embed_u8 *const dma = OUT_IF_AT(work, netif)->f.dma;
+    embed_u8 src[IDEMIP_IP6_ADDR_LEN];
+    if (dma == EMBED_NULL || !out_usable(out_netif(work, netif)) || !out_solicitor(work, netif, target, src))
     {
         return IDEMIP_ERR;
     }
@@ -1522,21 +1529,21 @@ static IdemIpStatus out_solicit(uint8_t *work, uint8_t netif, const uint8_t *tar
     {
         return room;
     }
-    const embed_bool probe = (embed_bool)(mac != NULL);
-    uint8_t *const packet = IDEMIP_DMA_IO(dma)->buf + out_link_header(work, netif);
-    const size_t len = ip6_packet.solicitation(packet, src, target, out_netif(work, netif)->hwaddr, probe);
-    uint8_t group_mac[IDEMIP_MAC_LEN];
+    const embed_bool probe = (embed_bool)(mac != EMBED_NULL);
+    embed_u8 *const packet = IDEMIP_DMA_IO(dma)->buf + out_link_header(work, netif);
+    const embed_word len = ip6_packet.solicitation(packet, src, target, out_netif(work, netif)->hwaddr, probe);
+    embed_u8 group_mac[IDEMIP_MAC_LEN];
     out_group_mac(group_mac, idemip_ip6_dst(packet));
     const IdemIpPathCast cast = probe ? IDEMIP_PATH_UNICAST : IDEMIP_PATH_GROUP;
-    out_count_icmp(work, IDEMIP_IP6_VERSION, (uint8_t)IDEMIP_ICMP6_NEIGHBOR_SOLICIT);
+    out_count_icmp(work, IDEMIP_IP6_VERSION, (embed_u8)IDEMIP_ICMP6_NEIGHBOR_SOLICIT);
     // Explicit cast narrows the length of a packet of 72 octets
-    out_count_datagram(work, IDEMIP_IP6_VERSION, (uint32_t)len, cast);
-    out_emit(work, netif, probe ? mac : group_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6, len, cast);
+    out_count_datagram(work, IDEMIP_IP6_VERSION, (embed_u32)len, cast);
+    out_emit(work, netif, probe ? mac : group_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6, len, cast);
     return IDEMIP_OK;
 }
 
 // The tables of an IPv6 path.
-static Ip6PathArgs out_path6_args(uint8_t *work)
+static Ip6PathArgs out_path6_args(embed_u8 *work)
 {
     const OutputCtx *const ctx = OUT_CTX(work);
     return (Ip6PathArgs){.netif = ctx->units.netif,
@@ -1553,7 +1560,7 @@ static Ip6PathArgs out_path6_args(uint8_t *work)
 
 // RFC 4191 sec 3.5 has one solicitation for a better router that is not reachable. The path is in the Destination Cache
 // from now on and has no other probe, so the solicitation goes with the choice.
-static IdemIpOutputError out_path6(uint8_t *work, const OutputPath6Args *ask, Ip6Path *path)
+static IdemIpOutputError out_path6(embed_u8 *work, const OutputPath6Args *ask, Ip6Path *path)
 {
     Ip6PathArgs args = out_path6_args(work);
     args.dst = ask->dst;
@@ -1572,7 +1579,7 @@ static IdemIpOutputError out_path6(uint8_t *work, const OutputPath6Args *ask, Ip
     if (error == IDEMIP_PATH_ERR_NONE && path->probed)
     {
         // One that finds no room in the ring is one that the link lost.
-        (void)out_solicit(work, path->netif, path->probe, NULL);
+        (void)out_solicit(work, path->netif, path->probe, EMBED_NULL);
     }
     // The two lists have one order, which the asserts above hold.
     return (IdemIpOutputError)error;
@@ -1591,10 +1598,10 @@ static OutWay out_way6(const Ip6Path *path)
 // Flow Label specification [RFC6437]."
 // RFC 8504 sec 5.12: "Nodes SHOULD support ECN [RFC3168] by implementing an interface for the upper layer to access and
 // by setting the ECN bits in the IP header."
-static void out_place6(uint8_t *work, uint8_t index, const OutWay *way, const Ip6Path *path, uint32_t ident)
+static void out_place6(embed_u8 *work, embed_u8 index, const OutWay *way, const Ip6Path *path, embed_u32 ident)
 {
     const OutputSend6Args *const args = &OUT_IO(work)->send6_args;
-    uint8_t mac[IDEMIP_MAC_LEN];
+    embed_u8 mac[IDEMIP_MAC_LEN];
     out_group_mac(mac, path->next_hop);
     out_start(work, index, way, out_copy6(work, path, args), mac);
     const Ip6PacketArgs packet = {.payload = args->payload,
@@ -1609,10 +1616,10 @@ static void out_place6(uint8_t *work, uint8_t index, const OutWay *way, const Ip
                                   .proto = args->proto,
                                   .traffic_class = args->traffic_class,
                                   .hop_limit = (args->hop_limit != 0u) ? args->hop_limit : path->hop_limit};
-    uint8_t *const dgram = OUT_DGRAM_AT(work, index);
+    embed_u8 *const dgram = OUT_DGRAM_AT(work, index);
     ip6_packet.build(&packet, dgram);
     // send6 refused each packet that a begin refuses: the headers are valid, and the MTU is 1280 at least.
-    uint8_t *const frag = OUT_FRAG_AT(work, index);
+    embed_u8 *const frag = OUT_FRAG_AT(work, index);
     Ip6Frag.clear(frag);
     IDEMIP_IP6_FRAG_IO(frag)->begin_args = (Ip6FragBeginArgs){.pkt = dgram,
                                                               .len = out_len(work, index),
@@ -1623,7 +1630,7 @@ static void out_place6(uint8_t *work, uint8_t index, const OutWay *way, const Ip
 }
 
 // A packet that IP took and could not send, as out_refuse has it.
-static void out_refuse6(uint8_t *work, IdemIpOutputError error, IdemIpStatsCounter id)
+static void out_refuse6(embed_u8 *work, IdemIpOutputError error, IdemIpStatsCounter id)
 {
     out_count(work, IDEMIP_STAT_IP6_OUT_REQUESTS, 1u);
     out_count(work, id, 1u);
@@ -1634,7 +1641,7 @@ static void out_refuse6(uint8_t *work, IdemIpOutputError error, IdemIpStatsCount
 
 // --- the entries -------------------------------------------------------------
 
-void idemip_output_clear(uint8_t *work)
+void idemip_output_clear(embed_u8 *work)
 {
     if (!work)
     {
@@ -1648,7 +1655,7 @@ void idemip_output_clear(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
-void idemip_output_bind(uint8_t *work)
+void idemip_output_bind(embed_u8 *work)
 {
     if (!work)
     {
@@ -1657,34 +1664,35 @@ void idemip_output_bind(uint8_t *work)
     OutputIo *const io = OUT_IO(work);
     const OutputBindArgs *const units = &io->bind_args;
     out_reset(io);
-    if (!out_ready(work) || units->netif == NULL)
+    if (!out_ready(work) || units->netif == EMBED_NULL)
     {
         return;
     }
 #if IDEMIP_ENABLE_IPV4
-    if (units->arp == NULL || units->ip4_addr == NULL)
+    if (units->arp == EMBED_NULL || units->ip4_addr == EMBED_NULL)
     {
         return;
     }
 #endif
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_IDENT
-    if (units->ip4_ident == NULL)
+    if (units->ip4_ident == EMBED_NULL)
     {
         return;
     }
 #endif
 #if IDEMIP_ENABLE_IPV6 && IDEMIP_ENABLE_IP6_IDENT
-    if (units->ip6_select != NULL && units->ip6_ident == NULL)
+    if (units->ip6_select != EMBED_NULL && units->ip6_ident == EMBED_NULL)
     {
         return;
     }
 #endif
-    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &OUT_CTX(work)->units, .src = units, .bytes = sizeof OUT_CTX(work)->units);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &OUT_CTX(work)->units, .src = units,
+               .bytes = EMBED_SIZEOF(OUT_CTX(work)->units));
     io->error = IDEMIP_OUTPUT_ERR_NONE;
     io->status = IDEMIP_OK;
 }
 
-void idemip_output_if_bind(uint8_t *work)
+void idemip_output_if_bind(embed_u8 *work)
 {
     if (!work)
     {
@@ -1698,7 +1706,8 @@ void idemip_output_if_bind(uint8_t *work)
         return;
     }
     // IEEE 802.1Q has 0 as no VLAN and 0xFFF as reserved, so neither one is a membership.
-    if (args->tagged && (OUT_CTX(work)->units.vlan == NULL || args->vid == 0u || args->vid >= IDEMIP_VLAN_VID_RESERVED))
+    if (args->tagged &&
+        (OUT_CTX(work)->units.vlan == EMBED_NULL || args->vid == 0u || args->vid >= IDEMIP_VLAN_VID_RESERVED))
     {
         return;
     }
@@ -1718,7 +1727,7 @@ void idemip_output_if_bind(uint8_t *work)
 // RFC 1122 sec 3.3.3: "A host MUST implement a mechanism to allow the transport layer to learn MMS_S"
 //
 // RFC 1122 sec 4.1.3.5: "There SHOULD be a way to communicate the chosen source address up to the application layer"
-void idemip_output_path4(uint8_t *work)
+void idemip_output_path4(embed_u8 *work)
 {
     if (!work)
     {
@@ -1726,7 +1735,7 @@ void idemip_output_path4(uint8_t *work)
     }
     OutputIo *const io = OUT_IO(work);
     out_reset(io);
-    if (!out_ready(work) || OUT_CTX(work)->units.netif == NULL ||
+    if (!out_ready(work) || OUT_CTX(work)->units.netif == EMBED_NULL ||
         (io->path4_args.netif != IDEMIP_OUTPUT_NETIF_ANY && io->path4_args.netif >= IDEMIP_NETIF_COUNT))
     {
         return;
@@ -1736,7 +1745,7 @@ void idemip_output_path4(uint8_t *work)
 #if IDEMIP_ENABLE_IP4_SECURITY
     if (io->error == IDEMIP_OUTPUT_ERR_NONE)
     {
-        const uint32_t last = (io->path4_args.last != 0u) ? io->path4_args.last : io->path4_args.dst;
+        const embed_u32 last = (io->path4_args.last != 0u) ? io->path4_args.last : io->path4_args.dst;
         const OutputSend4Args each = {.dst = last, .label = io->path4_args.label};
         OutLabel label;
         io->error = out_label(work, &path, &each, &label);
@@ -1777,27 +1786,27 @@ void idemip_output_path4(uint8_t *work)
 // RFC 8899 sec 3: "The network interface below the PL is REQUIRED to provide a way to transmit a probe packet that is
 // larger than the PLPMTU."
 // RFC 8899 sec 4.5: "MUST suspend network layer processing of outgoing packets that enforces a PMTU"
-static void out_send4(uint8_t *work)
+static void out_send4(embed_u8 *work)
 {
     OutputIo *const io = OUT_IO(work);
     const OutputSend4Args *const args = &io->send4_args;
     out_reset(io);
-    if (!out_ready(work) || OUT_CTX(work)->units.netif == NULL || !out_args_ok(args))
+    if (!out_ready(work) || OUT_CTX(work)->units.netif == EMBED_NULL || !out_args_ok(args))
     {
         return;
     }
-    size_t options_len = args->options_len;
+    embed_word options_len = args->options_len;
     OutputPath4Args ask = {.dst = args->dst, .src = args->src, .tos = args->tos, .netif = args->netif};
     embed_bool strict = EMBED_FALSE;
 #if IDEMIP_ENABLE_IP4_SOURCE_ROUTE
     // RFC 1122 sec 3.2.1.8 (c): the route of the datagram is the one to the first address of the source route.
-    if (args->route != NULL && args->route->count != 0u)
+    if (args->route != EMBED_NULL && args->route->count != 0u)
     {
         // RFC 1112 sec 6.2: "A host group address must never be placed in the source address field or anywhere in a
         // source route or record route option of an outgoing IP datagram." The destination is the last address of the
         // option.
         Ip4SourceRoute last;
-        mmgr_buf_zero(&last, sizeof last);
+        mmgr_buf_zero(&last, EMBED_SIZEOF(last));
         last.hop[0] = args->dst;
         last.count = 1u;
         if (options_len != 0u || !ip4_source_route.valid(args->route) || !ip4_source_route.valid(&last))
@@ -1841,13 +1850,14 @@ static void out_send4(uint8_t *work)
         return;
     }
 #if IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
-    if (args->request != NULL)
+    if (args->request != EMBED_NULL)
     {
-        const size_t with = options_len + ip4_forward_options.reply_len(args->request);
+        const embed_word with = options_len + ip4_forward_options.reply_len(args->request);
         options_len = (with <= OUT_OPTIONS_MAX) ? with : options_len;
     }
 #endif
-    const size_t total = (size_t)IDEMIP_IPV4_HDR_LEN + options_len + args->payload_len;
+    // The sum can pass 65535. Explicit cast changes the width of the options, 40 octets at most.
+    const embed_u32 total = IDEMIP_IPV4_HDR_LEN + (embed_u32)options_len + args->payload_len;
     if (total > IDEMIP_OUTPUT_BYTES)
     {
         out_refuse(work, IDEMIP_OUTPUT_ERR_TOO_BIG, IDEMIP_STAT_IP4_OUT_DISCARDS);
@@ -1874,8 +1884,8 @@ static void out_send4(uint8_t *work)
     }
 #endif
     const OutWay way = out_way4(&path);
-    const uint8_t index = out_row(work, &way);
-    uint16_t ident = 0u;
+    const embed_u8 index = out_row(work, &way);
+    embed_u16 ident = 0u;
     if (index == OUT_ROW_NONE || out_identify(work, df, &ident) != IDEMIP_OK)
     {
         io->status = IDEMIP_BUSY;
@@ -1891,7 +1901,7 @@ static void out_send4(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
-void idemip_output_send4(uint8_t *work)
+void idemip_output_send4(embed_u8 *work)
 {
     if (!work)
     {
@@ -1927,7 +1937,7 @@ void idemip_output_send4(uint8_t *work)
 // hosts on the same link"
 // RFC 3927 sec 2.2.1: "The 'target hardware address' field is ignored and SHOULD be set to all zeroes."
 // RFC 3927 sec 2.2.1: "The 'target IP address' field MUST be set to the address being probed."
-void idemip_output_arp(uint8_t *work)
+void idemip_output_arp(embed_u8 *work)
 {
     if (!work)
     {
@@ -1936,8 +1946,8 @@ void idemip_output_arp(uint8_t *work)
     OutputIo *const io = OUT_IO(work);
     const OutputArpArgs *const args = &io->arp_args;
     out_reset(io);
-    if (!out_ready(work) || OUT_CTX(work)->units.netif == NULL || args->netif >= IDEMIP_NETIF_COUNT ||
-        OUT_IF_AT(work, args->netif)->f.dma == NULL || !out_usable(out_netif(work, args->netif)))
+    if (!out_ready(work) || OUT_CTX(work)->units.netif == EMBED_NULL || args->netif >= IDEMIP_NETIF_COUNT ||
+        OUT_IF_AT(work, args->netif)->f.dma == EMBED_NULL || !out_usable(out_netif(work, args->netif)))
     {
         return;
     }
@@ -1947,13 +1957,13 @@ void idemip_output_arp(uint8_t *work)
         return;
     }
     const NetifIo *const nf = out_netif_near(work, args->netif, args->tpa);
-    const uint32_t spa = (args->spa != 0u) ? args->spa : nf->addr;
-    uint8_t *const packet =
+    const embed_u32 spa = (args->spa != 0u) ? args->spa : nf->addr;
+    embed_u8 *const packet =
         IDEMIP_DMA_IO(OUT_IF_AT(work, args->netif)->f.dma)->buf + out_link_header(work, args->netif);
-    if (args->tha == NULL)
+    if (args->tha == EMBED_NULL)
     {
         idemip_arp_build_request(packet, nf->hwaddr, args->probe ? 0u : spa, args->tpa);
-        out_emit(work, args->netif, g_out_broadcast, (uint16_t)IDEMIP_ETHERTYPE_ARP, IDEMIP_ARP_LEN,
+        out_emit(work, args->netif, g_out_broadcast, (embed_u16)IDEMIP_ETHERTYPE_ARP, IDEMIP_ARP_LEN,
                  IDEMIP_PATH_BROADCAST);
     }
     else
@@ -1962,7 +1972,7 @@ void idemip_output_arp(uint8_t *work)
         // address' MUST be sent using link-layer broadcast instead of link-layer unicast."
         const embed_bool all = (embed_bool)((spa & OUT_LINK_LOCAL_MASK) == OUT_LINK_LOCAL);
         idemip_arp_build_reply(packet, nf->hwaddr, spa, args->tha, args->tpa);
-        out_emit(work, args->netif, all ? g_out_broadcast : args->tha, (uint16_t)IDEMIP_ETHERTYPE_ARP, IDEMIP_ARP_LEN,
+        out_emit(work, args->netif, all ? g_out_broadcast : args->tha, (embed_u16)IDEMIP_ETHERTYPE_ARP, IDEMIP_ARP_LEN,
                  all ? IDEMIP_PATH_BROADCAST : IDEMIP_PATH_UNICAST);
     }
     io->error = IDEMIP_OUTPUT_ERR_NONE;
@@ -1970,10 +1980,10 @@ void idemip_output_arp(uint8_t *work)
 }
 
 // RFC 1122 sec 3.2.2.2 and sec 3.3.1.2 (c). The gateway is not this host, which has no other one to send it to.
-static IdemIpStatus out_redirect(uint8_t *work, const uint8_t *quote)
+static IdemIpStatus out_redirect(embed_u8 *work, const embed_u8 *quote)
 {
     const OutputIcmp4Args *const args = &OUT_IO(work)->icmp4_args;
-    const uint32_t gw = idemip_icmp_gateway(args->msg);
+    const embed_u32 gw = idemip_icmp_gateway(args->msg);
     if (ip4_path.owner(OUT_CTX(work)->units.netif, gw) != IDEMIP_OUTPUT_NETIF_ANY)
     {
         return IDEMIP_ERR;
@@ -1991,16 +2001,17 @@ static IdemIpStatus out_redirect(uint8_t *work, const uint8_t *quote)
 //
 // RFC 1812 sec 4.2.3.3: "When a router is originating an IP datagram, it SHOULD use the scheme described in
 // [INTERNET:14] to limit the datagram's size."
-static IdemIpStatus out_too_big(uint8_t *work, const uint8_t *quote)
+static IdemIpStatus out_too_big(embed_u8 *work, const embed_u8 *quote)
 {
     const OutputBindArgs *const units = &OUT_CTX(work)->units;
     const OutputIcmp4Args *const args = &OUT_IO(work)->icmp4_args;
     const OutputPath4Args ask = {.dst = idemip_ip4_dst(quote),
                                  .src = idemip_ip4_src(quote),
                                  .tos = idemip_ip4_tos(quote),
-                                 .netif = (uint8_t)IDEMIP_OUTPUT_NETIF_ANY};
+                                 .netif = (embed_u8)IDEMIP_OUTPUT_NETIF_ANY};
     Ip4Path path;
-    if (units->pmtu4 == NULL || out_path(work, &ask, EMBED_FALSE, &path) != IDEMIP_OUTPUT_ERR_NONE || !path.routed)
+    if (units->pmtu4 == EMBED_NULL || out_path(work, &ask, EMBED_FALSE, &path) != IDEMIP_OUTPUT_ERR_NONE ||
+        !path.routed)
     {
         return IDEMIP_ERR;
     }
@@ -2027,32 +2038,32 @@ static IdemIpStatus out_too_big(uint8_t *work, const uint8_t *quote)
 #if IDEMIP_ENABLE_IP4_SECURITY
 // RFC 1108 sec 2.8.1: "The Pointer field of the ICMP should be set to the value '130' to indicate the type of option
 // missing."
-static embed_bool out_asks_label(uint8_t *work, const OutputIcmp4Args *args)
+static embed_bool out_asks_label(embed_u8 *work, const OutputIcmp4Args *args)
 {
-    return (embed_bool)(idemip_icmp_type(args->msg) == (uint8_t)IDEMIP_ICMP_PARAMETER_PROBLEM &&
-                        idemip_icmp_code(args->msg) == (uint8_t)IDEMIP_ICMP_PP_MISSING_OPTION &&
-                        idemip_icmp_pointer(args->msg) == (uint8_t)IDEMIP_IP4_OPT_SEC &&
-                        out_netif(work, args->netif)->security != NULL);
+    return (embed_bool)(idemip_icmp_type(args->msg) == (embed_u8)IDEMIP_ICMP_PARAMETER_PROBLEM &&
+                        idemip_icmp_code(args->msg) == (embed_u8)IDEMIP_ICMP_PP_MISSING_OPTION &&
+                        idemip_icmp_pointer(args->msg) == (embed_u8)IDEMIP_IP4_OPT_SEC &&
+                        out_netif(work, args->netif)->security != EMBED_NULL);
 }
 #endif
 
 // An error is about a path of this host where it quotes a datagram that this host sent.
-static IdemIpStatus out_path_error(uint8_t *work)
+static IdemIpStatus out_path_error(embed_u8 *work)
 {
     const OutputIcmp4Args *const args = &OUT_IO(work)->icmp4_args;
-    const uint8_t type = idemip_icmp_type(args->msg);
-    const embed_bool too_big = (embed_bool)(type == (uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE &&
-                                            idemip_icmp_code(args->msg) == (uint8_t)IDEMIP_ICMP_DU_FRAG_NEEDED);
+    const embed_u8 type = idemip_icmp_type(args->msg);
+    const embed_bool too_big = (embed_bool)(type == (embed_u8)IDEMIP_ICMP_DEST_UNREACHABLE &&
+                                            idemip_icmp_code(args->msg) == (embed_u8)IDEMIP_ICMP_DU_FRAG_NEEDED);
 #if IDEMIP_ENABLE_IP4_SECURITY
     const embed_bool label = out_asks_label(work, args);
 #else
     const embed_bool label = EMBED_FALSE;
 #endif
-    if ((!too_big && !label && type != (uint8_t)IDEMIP_ICMP_REDIRECT) || args->len < IDEMIP_PMTU4_MSG_MIN)
+    if ((!too_big && !label && type != (embed_u8)IDEMIP_ICMP_REDIRECT) || args->len < IDEMIP_PMTU4_MSG_MIN)
     {
         return IDEMIP_ERR;
     }
-    const uint8_t *const quote = idemip_icmp_quote(args->msg);
+    const embed_u8 *const quote = idemip_icmp_quote(args->msg);
     if (ip4_path.owner(OUT_CTX(work)->units.netif, idemip_ip4_src(quote)) == IDEMIP_OUTPUT_NETIF_ANY)
     {
         return IDEMIP_ERR;
@@ -2061,8 +2072,8 @@ static IdemIpStatus out_path_error(uint8_t *work)
     if (label)
     {
         // Explicit cast narrows the read to its width. A datagram with a source route has its last address here.
-        out_label_dst(work, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
-                                                 .src = ip4_source_route.destination(quote), .width = MMGR_ENDIAN_32));
+        out_label_dst(work, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                  .src = ip4_source_route.destination(quote), .width = MMGR_ENDIAN_32));
         return IDEMIP_OK;
     }
 #endif
@@ -2074,7 +2085,7 @@ static IdemIpStatus out_path_error(uint8_t *work)
 //
 // RFC 4821 sec 5.2: "the minimum value SHOULD be stored."
 // RFC 4821 sec 5.2: "Network or subnet numbers MUST NOT be used as representations of a path,"
-void idemip_output_icmp4(uint8_t *work)
+void idemip_output_icmp4(embed_u8 *work)
 {
     if (!work)
     {
@@ -2084,14 +2095,14 @@ void idemip_output_icmp4(uint8_t *work)
     const OutputIcmp4Args *const args = &io->icmp4_args;
     out_reset(io);
     // bind has the table and the interfaces together, so a table is enough of a test.
-    if (!out_ready(work) || OUT_CTX(work)->units.ip4_route == NULL || args->msg == NULL ||
+    if (!out_ready(work) || OUT_CTX(work)->units.ip4_route == EMBED_NULL || args->msg == EMBED_NULL ||
         args->len < IDEMIP_ICMP_ECHO_HDR_LEN)
     {
         return;
     }
     // RFC 1122 sec 3.3.1.4: "A successful ping guarantees that the addressed interface and its associated machine are
     // up".
-    io->status = (idemip_icmp_type(args->msg) == (uint8_t)IDEMIP_ICMP_ECHO_REPLY)
+    io->status = (idemip_icmp_type(args->msg) == (embed_u8)IDEMIP_ICMP_ECHO_REPLY)
                      ? out_advise(work, args->src, args->netif, IDEMIP_IP4_ADVICE_GOOD)
                      : out_path_error(work);
     io->error = (io->status == IDEMIP_ERR) ? IDEMIP_OUTPUT_ERR_ARGS : IDEMIP_OUTPUT_ERR_NONE;
@@ -2103,10 +2114,10 @@ void idemip_output_icmp4(uint8_t *work)
 
 // RFC 4861 sec 7.3.1: "'forward progress' is a confirmation that the next-hop neighbor is reachable." sec 7.3.1: "When
 // available, this upper-layer information SHOULD be used."
-static void out_confirm6(uint8_t *work, const Ip6Path *path)
+static void out_confirm6(embed_u8 *work, const Ip6Path *path)
 {
-    uint8_t *const cache = (path->cast == IDEMIP_PATH_UNICAST) ? OUT_CTX(work)->nd6[path->netif] : NULL;
-    if (cache == NULL)
+    embed_u8 *const cache = (path->cast == IDEMIP_PATH_UNICAST) ? OUT_CTX(work)->nd6[path->netif] : EMBED_NULL;
+    if (cache == EMBED_NULL)
     {
         return;
     }
@@ -2121,7 +2132,7 @@ static void out_confirm6(uint8_t *work, const Ip6Path *path)
     }
 }
 
-void idemip_output_path6(uint8_t *work)
+void idemip_output_path6(embed_u8 *work)
 {
     if (!work)
     {
@@ -2161,7 +2172,7 @@ void idemip_output_path6(uint8_t *work)
 // RFC 8899 sec 3: "The network interface below the PL is REQUIRED to provide a way to transmit a probe packet that is
 // larger than the PLPMTU."
 // RFC 8899 sec 4.5: "MUST suspend network layer processing of outgoing packets that enforces a PMTU"
-static void out_send6(uint8_t *work)
+static void out_send6(embed_u8 *work)
 {
     OutputIo *const io = OUT_IO(work);
     const OutputSend6Args *const args = &io->send6_args;
@@ -2199,7 +2210,7 @@ static void out_send6(uint8_t *work)
     }
     out_report_path6(io, &path);
 
-    const size_t total = (size_t)IDEMIP_IPV6_HDR_LEN + args->ext_len + args->payload_len;
+    const embed_u32 total = (embed_u32)IDEMIP_IPV6_HDR_LEN + args->ext_len + args->payload_len; // it can pass 65535
     if (total > IDEMIP_OUTPUT_BYTES)
     {
         out_refuse6(work, IDEMIP_OUTPUT_ERR_TOO_BIG, IDEMIP_STAT_IP6_OUT_DISCARDS);
@@ -2216,13 +2227,13 @@ static void out_send6(uint8_t *work)
         return;
     }
     const OutWay way = out_way6(&path);
-    const uint8_t index = out_row(work, &way);
+    const embed_u8 index = out_row(work, &way);
     if (index == OUT_ROW_NONE)
     {
         io->status = IDEMIP_BUSY;
         return;
     }
-    uint32_t ident = 0u;
+    embed_u32 ident = 0u;
     if (!out_identify6(work, divide, &ident))
     {
         io->error = IDEMIP_OUTPUT_ERR_ARGS;
@@ -2245,7 +2256,7 @@ static void out_send6(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
-void idemip_output_send6(uint8_t *work)
+void idemip_output_send6(embed_u8 *work)
 {
     if (!work)
     {
@@ -2264,7 +2275,7 @@ void idemip_output_send6(uint8_t *work)
 // in the near future."
 // RFC 8201 sec 4: "The node must reduce the size of the packets it is sending along the path."
 // RFC 8201 sec 4: "nodes using Path MTU Discovery must detect decreases in PMTU as fast as possible."
-void idemip_output_icmp6(uint8_t *work)
+void idemip_output_icmp6(embed_u8 *work)
 {
     if (!work)
     {
@@ -2273,25 +2284,25 @@ void idemip_output_icmp6(uint8_t *work)
     OutputIo *const io = OUT_IO(work);
     const OutputIcmp6Args *const args = &io->icmp6_args;
     out_reset(io);
-    const uint8_t *const dst = pmtu6.destination(args->msg, args->len);
-    if (!out_ready(work) || dst == NULL)
+    const embed_u8 *const dst = pmtu6.destination(args->msg, args->len);
+    if (!out_ready(work) || dst == EMBED_NULL)
     {
         return;
     }
-    const uint8_t *const src = idemip_ip6_src(args->msg + IDEMIP_ICMP6_ERR_HDR_LEN);
+    const embed_u8 *const src = idemip_ip6_src(args->msg + IDEMIP_ICMP6_ERR_HDR_LEN);
     const embed_bool zoned = (embed_bool)(idemip_ip6_addr_type(src) == IDEMIP_IP6_TYPE_LINK_LOCAL);
     // The source is one of this host, or there is no path. RFC 4007 sec 6 has a link-local one on the link of the
     // message.
     const OutputPath6Args ask = {
-        .dst = dst, .src = src, .netif = zoned ? args->netif : (uint8_t)IDEMIP_OUTPUT_NETIF_ANY};
+        .dst = dst, .src = src, .netif = zoned ? args->netif : (embed_u8)IDEMIP_OUTPUT_NETIF_ANY};
     Ip6Path path;
     io->error = out_path6(work, &ask, &path);
     if (io->error != IDEMIP_OUTPUT_ERR_NONE)
     {
         return;
     }
-    uint8_t *const cache = (path.cast == IDEMIP_PATH_HOST) ? NULL : OUT_CTX(work)->nd6[path.netif];
-    if (cache == NULL)
+    embed_u8 *const cache = (path.cast == IDEMIP_PATH_HOST) ? EMBED_NULL : OUT_CTX(work)->nd6[path.netif];
+    if (cache == EMBED_NULL)
     {
         io->error = IDEMIP_OUTPUT_ERR_ARGS;
         return;
@@ -2313,7 +2324,7 @@ void idemip_output_icmp6(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
-void idemip_output_solicit6(uint8_t *work)
+void idemip_output_solicit6(embed_u8 *work)
 {
     if (!work)
     {
@@ -2322,7 +2333,7 @@ void idemip_output_solicit6(uint8_t *work)
     OutputIo *const io = OUT_IO(work);
     const OutputSolicit6Args *const args = &io->solicit6_args;
     out_reset(io);
-    if (!out_ready(work) || OUT_CTX(work)->units.netif == NULL || args->target == NULL ||
+    if (!out_ready(work) || OUT_CTX(work)->units.netif == EMBED_NULL || args->target == EMBED_NULL ||
         args->netif >= IDEMIP_NETIF_COUNT)
     {
         return;
@@ -2340,7 +2351,7 @@ void idemip_output_solicit6(uint8_t *work)
 #if IDEMIP_ENABLE_FORWARD
 
 // The octets of a next hop, by the version in the header.
-static size_t out_hop_len(uint8_t version)
+static embed_word out_hop_len(embed_u8 version)
 {
     return (version == IDEMIP_IP6_VERSION) ? IDEMIP_IP6_ADDR_LEN : IDEMIP_ARP_PLN_IPV4;
 }
@@ -2348,19 +2359,19 @@ static size_t out_hop_len(uint8_t version)
 // The header says the same of the datagram as the operands, so a row can have it.
 static embed_bool out_forward_ok(const OutputForwardArgs *args)
 {
-    if (args->hdr == NULL || args->payload == NULL || args->next_hop == NULL || args->netif >= IDEMIP_NETIF_COUNT ||
-        args->from >= IDEMIP_NETIF_COUNT)
+    if (args->hdr == EMBED_NULL || args->payload == EMBED_NULL || args->next_hop == EMBED_NULL ||
+        args->netif >= IDEMIP_NETIF_COUNT || args->from >= IDEMIP_NETIF_COUNT)
     {
         return EMBED_FALSE;
     }
     // Explicit cast narrows the four bits of the version
-    const uint8_t version = (uint8_t)(args->hdr[0] >> OUT_VERSION_SHIFT);
+    const embed_u8 version = (embed_u8)(args->hdr[0] >> OUT_VERSION_SHIFT);
 #if IDEMIP_ENABLE_IPV4
     if (version == IDEMIP_IP4_VERSION)
     {
         return (embed_bool)((args->cast == IDEMIP_PATH_UNICAST || args->cast == IDEMIP_PATH_BROADCAST) &&
                             args->mtu >= IDEMIP_IP4_MIN_FORWARD_MTU && idemip_ip4_hdr_len(args->hdr) == args->hdr_len &&
-                            idemip_ip4_total_len(args->hdr) == (uint32_t)args->hdr_len + args->payload_len);
+                            idemip_ip4_total_len(args->hdr) == (embed_u32)args->hdr_len + args->payload_len);
     }
 #endif
 #if IDEMIP_ENABLE_IPV6
@@ -2376,14 +2387,14 @@ static embed_bool out_forward_ok(const OutputForwardArgs *args)
 
 // RFC 791 sec 3.1 has Don't Fragment, and RFC 8200 sec 4.5 has "fragmentation in IPv6 is performed only by source
 // nodes, not by routers along a packet's delivery path".
-static embed_bool out_may_divide(const uint8_t *hdr, uint8_t version)
+static embed_bool out_may_divide(const embed_u8 *hdr, embed_u8 version)
 {
 #if IDEMIP_ENABLE_IPV4
     if (version == IDEMIP_IP4_VERSION)
     {
         // Explicit cast narrows the read to its width.
-        return (embed_bool)(((uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
-                                                  .src = hdr + IDEMIP_IP4_OFF_FLAGS_FRAG, .width = MMGR_ENDIAN_16) &
+        return (embed_bool)(((embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                   .src = hdr + IDEMIP_IP4_OFF_FLAGS_FRAG, .width = MMGR_ENDIAN_16) &
                              IDEMIP_IP4_FLAG_DF) == 0u);
     }
 #else
@@ -2394,16 +2405,16 @@ static embed_bool out_may_divide(const uint8_t *hdr, uint8_t version)
 }
 
 // The datagram into its row, whose way out_row had.
-static void out_place_forward(uint8_t *work, uint8_t index, const OutWay *way)
+static void out_place_forward(embed_u8 *work, embed_u8 index, const OutWay *way)
 {
     const OutputForwardArgs *const args = &OUT_IO(work)->forward_args;
-    uint8_t *const dgram = OUT_DGRAM_AT(work, index);
-    uint8_t *const frag = OUT_FRAG_AT(work, index);
+    embed_u8 *const dgram = OUT_DGRAM_AT(work, index);
+    embed_u8 *const frag = OUT_FRAG_AT(work, index);
     out_start(work, index, way, IDEMIP_OUTPUT_NETIF_ANY, g_out_broadcast);
     OUT_ROW_AT(work, index)->f.from = args->from;
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = dgram, .src = args->hdr, .bytes = args->hdr_len);
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = dgram + args->hdr_len, .src = args->payload, .bytes = args->payload_len);
-    const size_t len = (size_t)args->hdr_len + args->payload_len;
+    const embed_word len = (embed_word)args->hdr_len + args->payload_len;
 #if IDEMIP_ENABLE_IPV4
     if (way->version == IDEMIP_IP4_VERSION)
     {
@@ -2422,7 +2433,7 @@ static void out_place_forward(uint8_t *work, uint8_t index, const OutWay *way)
 #endif
 }
 
-void idemip_output_forward(uint8_t *work)
+void idemip_output_forward(embed_u8 *work)
 {
     if (!work)
     {
@@ -2431,7 +2442,7 @@ void idemip_output_forward(uint8_t *work)
     OutputIo *const io = OUT_IO(work);
     const OutputForwardArgs *const args = &io->forward_args;
     out_reset(io);
-    if (!out_ready(work) || OUT_CTX(work)->units.netif == NULL || !out_forward_ok(args))
+    if (!out_ready(work) || OUT_CTX(work)->units.netif == EMBED_NULL || !out_forward_ok(args))
     {
         return;
     }
@@ -2439,10 +2450,10 @@ void idemip_output_forward(uint8_t *work)
     out_run(work);
 
     // Explicit cast narrows the four bits of the version
-    OutWay way = {.netif = args->netif, .version = (uint8_t)(args->hdr[0] >> OUT_VERSION_SHIFT), .cast = args->cast};
+    OutWay way = {.netif = args->netif, .version = (embed_u8)(args->hdr[0] >> OUT_VERSION_SHIFT), .cast = args->cast};
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = way.next_hop, .src = args->next_hop, .bytes = out_hop_len(way.version));
     const OutCounters *const counters = OUT_COUNTERS(way.version);
-    const uint32_t total = (uint32_t)args->hdr_len + args->payload_len;
+    const embed_u32 total = (embed_u32)args->hdr_len + args->payload_len;
     const embed_bool divide = (embed_bool)(total > args->mtu);
     // RFC 4293 sec 5: each datagram that "was successful in finding a path" counts, and a discard after that too.
     out_count(work, counters->forwards, 1u);
@@ -2468,7 +2479,7 @@ void idemip_output_forward(uint8_t *work)
         out_probe(work, args->probe, args->probe_netif);
     }
 #endif
-    const uint8_t index = out_row(work, &way);
+    const embed_u8 index = out_row(work, &way);
     if (index == OUT_ROW_NONE)
     {
         out_count(work, counters->discards, 1u);
@@ -2480,7 +2491,7 @@ void idemip_output_forward(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
-void idemip_output_undelivered(uint8_t *work)
+void idemip_output_undelivered(embed_u8 *work)
 {
     if (!work)
     {
@@ -2488,16 +2499,16 @@ void idemip_output_undelivered(uint8_t *work)
     }
     OutputIo *const io = OUT_IO(work);
     out_reset(io);
-    io->frame = NULL;
+    io->frame = EMBED_NULL;
     io->frame_len = 0u;
-    if (!out_ready(work) || OUT_CTX(work)->units.netif == NULL)
+    if (!out_ready(work) || OUT_CTX(work)->units.netif == EMBED_NULL)
     {
         return;
     }
     io->error = IDEMIP_OUTPUT_ERR_NONE;
     io->status = IDEMIP_BUSY;
 #if IDEMIP_ENABLE_ICMP_ERRORS
-    for (uint8_t i = 0u; i < IDEMIP_OUTPUT_DATAGRAMS && io->status == IDEMIP_BUSY; i++)
+    for (embed_u8 i = 0u; i < IDEMIP_OUTPUT_DATAGRAMS && io->status == IDEMIP_BUSY; i++)
     {
         OutRow *const row = OUT_ROW_AT(work, i);
         if (row->f.state != OUT_STATE_FAILED)
@@ -2510,11 +2521,11 @@ void idemip_output_undelivered(uint8_t *work)
         {
             continue; // the interface to the source went away
         }
-        uint8_t *const frame = OUT_FRAME_AT(work, i);
+        embed_u8 *const frame = OUT_FRAME_AT(work, i);
         idemip_eth_build(frame, nf->hwaddr, g_out_no_mac, out_type(row->f.version));
         io->frame = frame;
         // Explicit cast narrows the frame, which IDEMIP_OUTPUT_ROOM bounds
-        io->frame_len = (uint16_t)(IDEMIP_ETH_HDR_LEN + out_len(work, i));
+        io->frame_len = (embed_u16)(IDEMIP_ETH_HDR_LEN + out_len(work, i));
         io->netif = row->f.from;
         io->status = IDEMIP_OK;
     }
@@ -2525,7 +2536,7 @@ void idemip_output_undelivered(uint8_t *work)
 
 #if IDEMIP_ENABLE_IPV4
 // The place of an IPv4 address: 0 on a connected network, 1 behind a gateway, and 2 with no path.
-static uint8_t out_place4(uint8_t *work, uint32_t dst)
+static embed_u8 out_place4(embed_u8 *work, embed_u32 dst)
 {
     const OutputPath4Args ask = {.dst = dst, .netif = IDEMIP_OUTPUT_NETIF_ANY};
     Ip4Path path;
@@ -2533,32 +2544,32 @@ static uint8_t out_place4(uint8_t *work, uint32_t dst)
     {
         return 2u;
     }
-    return (uint8_t)((path.next_hop == dst) ? 0u : 1u); // Explicit cast narrows a place, which is 0 or 1
+    return (embed_u8)((path.next_hop == dst) ? 0u : 1u); // Explicit cast narrows a place, which is 0 or 1
 }
 
 // RFC 1123 sec 6.1.3.4: "When the host name-to-address function encounters a host with multiple addresses, it SHOULD
 // rank or sort the addresses using knowledge of the immediately connected network number(s) and any other applicable
 // performance or history information."
 // Two addresses of one place keep the order of the server.
-static void out_rank4(uint8_t *work, const OutputRankArgs *args)
+static void out_rank4(embed_u8 *work, const OutputRankArgs *args)
 {
-    uint8_t place[IDEMIP_DNS_ADDRESSES];
-    for (uint8_t i = 0u; i < args->count; i++)
+    embed_u8 place[IDEMIP_DNS_ADDRESSES];
+    for (embed_u8 i = 0u; i < args->count; i++)
     {
         // Explicit cast narrows the read to its width.
-        place[i] = out_place4(work, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
-                                                         .src = args->addrs + ((size_t)i * IDEMIP_IP6_ADDR_LEN),
-                                                         .width = MMGR_ENDIAN_32));
+        place[i] = out_place4(work, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                          .src = args->addrs + ((embed_word)i * IDEMIP_IP6_ADDR_LEN),
+                                                          .width = MMGR_ENDIAN_32));
     }
-    uint8_t *out = args->out;
-    for (uint8_t now = 0u; now <= 2u; now++)
+    embed_u8 *out = args->out;
+    for (embed_u8 now = 0u; now <= 2u; now++)
     {
-        for (uint8_t i = 0u; i < args->count; i++)
+        for (embed_u8 i = 0u; i < args->count; i++)
         {
             if (place[i] == now)
             {
-                EMBED_CALL(memor.cpy, MemoriaCfg, .dst = out, .src = args->addrs + ((size_t)i * IDEMIP_IP6_ADDR_LEN),
-                           .bytes = IDEMIP_IP6_ADDR_LEN);
+                EMBED_CALL(memor.cpy, MemoriaCfg, .dst = out,
+                           .src = args->addrs + ((embed_word)i * IDEMIP_IP6_ADDR_LEN), .bytes = IDEMIP_IP6_ADDR_LEN);
                 out += IDEMIP_IP6_ADDR_LEN;
             }
         }
@@ -2572,21 +2583,21 @@ static void out_rank4(uint8_t *work, const OutputRankArgs *args)
 // RFC 1123 sec 6.1.3.4: "When the host name-to-address function encounters a host with multiple addresses, it SHOULD
 // rank or sort the addresses using knowledge of the immediately connected network number(s) and any other applicable
 // performance or history information."
-static void out_rank6(uint8_t *work, const OutputRankArgs *args)
+static void out_rank6(embed_u8 *work, const OutputRankArgs *args)
 {
-    uint8_t *const select = OUT_CTX(work)->units.ip6_select;
+    embed_u8 *const select = OUT_CTX(work)->units.ip6_select;
     Ip6SelectIo *const io = IDEMIP_IP6_SELECT_IO(select);
     Ip6Select.dest_clear(select);
-    for (uint8_t i = 0u; i < args->count; i++)
+    for (embed_u8 i = 0u; i < args->count; i++)
     {
-        const uint8_t *const dst = args->addrs + ((size_t)i * IDEMIP_IP6_ADDR_LEN);
+        const embed_u8 *const dst = args->addrs + ((embed_word)i * IDEMIP_IP6_ADDR_LEN);
         const OutputPath6Args ask = {.dst = dst,
 #if IDEMIP_ENABLE_IP6_SOURCE_PREFERENCE
                                      .prefer = args->prefer,
 #endif
                                      .netif = IDEMIP_OUTPUT_NETIF_ANY};
         Ip6Path path;
-        mmgr_buf_zero(&path, sizeof path);
+        mmgr_buf_zero(&path, EMBED_SIZEOF(path));
         path.netif = IDEMIP_OUTPUT_NETIF_ANY;
         const IdemIpOutputError error = out_path6(work, &ask, &path);
         io->dest_args = (Ip6SelectDestArgs){
@@ -2599,17 +2610,17 @@ static void out_rank6(uint8_t *work, const OutputRankArgs *args)
     io->query_args.prefer = args->prefer;
 #endif
     Ip6Select.dest_sort(select);
-    for (uint8_t i = 0u; i < args->count; i++)
+    for (embed_u8 i = 0u; i < args->count; i++)
     {
         io->query_args.index = i;
         Ip6Select.dest_at(select);
-        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = args->out + ((size_t)i * IDEMIP_IP6_ADDR_LEN), .src = io->dest,
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = args->out + ((embed_word)i * IDEMIP_IP6_ADDR_LEN), .src = io->dest,
                    .bytes = IDEMIP_IP6_ADDR_LEN);
     }
 }
 #endif
 
-void idemip_output_rank(uint8_t *work)
+void idemip_output_rank(embed_u8 *work)
 {
     if (!work)
     {
@@ -2618,13 +2629,13 @@ void idemip_output_rank(uint8_t *work)
     OutputIo *const io = OUT_IO(work);
     const OutputRankArgs *const args = &io->rank_args;
     out_reset(io);
-    if (!out_ready(work) || OUT_CTX(work)->units.netif == NULL || args->addrs == NULL || args->out == NULL ||
-        args->count > IDEMIP_DNS_ADDRESSES)
+    if (!out_ready(work) || OUT_CTX(work)->units.netif == EMBED_NULL || args->addrs == EMBED_NULL ||
+        args->out == EMBED_NULL || args->count > IDEMIP_DNS_ADDRESSES)
     {
         return;
     }
 #if IDEMIP_ENABLE_IPV6
-    if (args->ipv6 && OUT_CTX(work)->units.ip6_select != NULL)
+    if (args->ipv6 && OUT_CTX(work)->units.ip6_select != EMBED_NULL)
     {
         out_rank6(work, args);
         io->status = IDEMIP_OK;
@@ -2639,7 +2650,7 @@ void idemip_output_rank(uint8_t *work)
 #endif
 }
 
-void idemip_output_tick(uint8_t *work)
+void idemip_output_tick(embed_u8 *work)
 {
     if (!work)
     {
@@ -2647,14 +2658,14 @@ void idemip_output_tick(uint8_t *work)
     }
     OutputIo *const io = OUT_IO(work);
     out_reset(io);
-    if (!out_ready(work) || OUT_CTX(work)->units.netif == NULL)
+    if (!out_ready(work) || OUT_CTX(work)->units.netif == EMBED_NULL)
     {
         return;
     }
 #if IDEMIP_ENABLE_IPV4
     // RFC 1191 sec 6.3 has the estimates end after a time, and a "timer-driven procedure" that looks for them.
-    uint8_t *const table = OUT_CTX(work)->units.ip4_route;
-    if (table != NULL)
+    embed_u8 *const table = OUT_CTX(work)->units.ip4_route;
+    if (table != EMBED_NULL)
     {
         IDEMIP_IP4_ROUTE_IO(table)->now_ms = io->now_ms;
         Ip4Route.tick(table);
@@ -2666,31 +2677,32 @@ void idemip_output_tick(uint8_t *work)
 
 // The time to the end of the wait of one row for its hardware address. An answer that is in the table is work at once.
 // Each request and each solicitation is a timer of the table.
-static uint32_t out_until(uint8_t *work, uint8_t index)
+static embed_u32 out_until(embed_u8 *work, embed_u8 index)
 {
     const OutRow *const row = OUT_ROW_AT(work, index);
-    const uint32_t now = OUT_IO(work)->now_ms;
-    uint32_t until = 0u;
+    const embed_u32 now = OUT_IO(work)->now_ms;
+    embed_u32 until = 0u;
 #if IDEMIP_ENABLE_IPV4
     if (row->f.version == IDEMIP_IP4_VERSION)
     {
-        uint8_t *const arp = OUT_CTX(work)->units.arp;
+        embed_u8 *const arp = OUT_CTX(work)->units.arp;
         IDEMIP_ARP_IO(arp)->find_args =
             (ArpFindArgs){// Explicit cast narrows the read to its width.
-                          .spa = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = row->f.next_hop,
-                                                      .width = MMGR_ENDIAN_32),
-                          .pro = (uint16_t)IDEMIP_ARP_PRO_IPV4,
+                          .spa = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = row->f.next_hop,
+                                                       .width = MMGR_ENDIAN_32),
+                          .pro = (embed_u16)IDEMIP_ARP_PRO_IPV4,
                           .netif = row->f.netif};
         ArpTable.find(arp);
         if (IDEMIP_ARP_IO(arp)->status == IDEMIP_BUSY)
         {
-            until = ms.sooner(IDEMIP_TIMEOUT_FOREVER, now, row->f.since_ms + (uint32_t)IDEMIP_ARP_MAXPENDING_S * 1000u);
+            until =
+                ms.sooner(IDEMIP_TIMEOUT_FOREVER, now, row->f.since_ms + (embed_u32)IDEMIP_ARP_MAXPENDING_S * 1000u);
         }
     }
 #endif
 #if IDEMIP_ENABLE_IPV6
-    uint8_t *const cache = OUT_CTX(work)->nd6[row->f.netif];
-    if (row->f.version == IDEMIP_IP6_VERSION && cache != NULL)
+    embed_u8 *const cache = OUT_CTX(work)->nd6[row->f.netif];
+    if (row->f.version == IDEMIP_IP6_VERSION && cache != EMBED_NULL)
     {
         Nd6Io *const nd = IDEMIP_ND6_IO(cache);
         nd->neighbor_args = (Nd6NeighborArgs){.addr = row->f.next_hop};
@@ -2708,7 +2720,7 @@ static uint32_t out_until(uint8_t *work, uint8_t index)
     return until;
 }
 
-void idemip_output_wait(uint8_t *work)
+void idemip_output_wait(embed_u8 *work)
 {
     if (!work)
     {
@@ -2717,25 +2729,25 @@ void idemip_output_wait(uint8_t *work)
     OutputIo *const io = OUT_IO(work);
     io->status = IDEMIP_ERR;
     io->until_ms = IDEMIP_TIMEOUT_FOREVER;
-    if (!out_ready(work) || OUT_CTX(work)->units.netif == NULL)
+    if (!out_ready(work) || OUT_CTX(work)->units.netif == EMBED_NULL)
     {
         return;
     }
-    uint32_t until = IDEMIP_TIMEOUT_FOREVER;
+    embed_u32 until = IDEMIP_TIMEOUT_FOREVER;
 #if IDEMIP_ENABLE_IPV4
-    uint8_t *const table = OUT_CTX(work)->units.ip4_route;
-    if (table != NULL)
+    embed_u8 *const table = OUT_CTX(work)->units.ip4_route;
+    if (table != EMBED_NULL)
     {
         IDEMIP_IP4_ROUTE_IO(table)->now_ms = io->now_ms;
         Ip4Route.wait(table);
         until = IDEMIP_IP4_ROUTE_IO(table)->until_ms;
     }
 #endif
-    for (uint8_t i = 0u; i < IDEMIP_NETIF_COUNT; i++)
+    for (embed_u8 i = 0u; i < IDEMIP_NETIF_COUNT; i++)
     {
         until = (OUT_IF_AT(work, i)->f.held_len != 0u) ? 0u : until;
     }
-    for (uint8_t i = 0u; i < IDEMIP_OUTPUT_DATAGRAMS && until != 0u; i++)
+    for (embed_u8 i = 0u; i < IDEMIP_OUTPUT_DATAGRAMS && until != 0u; i++)
     {
         const OutRow *const row = OUT_ROW_AT(work, i);
         if (row->f.state == OUT_STATE_FREE)
@@ -2744,9 +2756,9 @@ void idemip_output_wait(uint8_t *work)
         }
         // A datagram to this host does not resolve. An interface that went away ends its datagrams at once.
         const embed_bool asks =
-            (embed_bool)(row->f.state == OUT_STATE_RESOLVE && OUT_IF_AT(work, row->f.netif)->f.dma != NULL &&
+            (embed_bool)(row->f.state == OUT_STATE_RESOLVE && OUT_IF_AT(work, row->f.netif)->f.dma != EMBED_NULL &&
                          out_usable(out_netif(work, row->f.netif)));
-        const uint32_t one = asks ? out_until(work, i) : 0u;
+        const embed_u32 one = asks ? out_until(work, i) : 0u;
         until = (one < until) ? one : until;
     }
     io->until_ms = until;

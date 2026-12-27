@@ -41,14 +41,14 @@ EMBED_ENUM_BYTE(IdemIpResolverSource,
  */
 typedef struct
 {
-    uint8_t *dns;
-    uint8_t *output;
-    uint8_t *udp_pcb;
+    embed_u8 *dns;
+    embed_u8 *output;
+    embed_u8 *udp_pcb;
 #if IDEMIP_ENABLE_TCP
-    uint8_t *tcp_out;
-    uint8_t *tcp_pcb;
+    embed_u8 *tcp_out;
+    embed_u8 *tcp_pcb;
 #endif
-    uint8_t retries;
+    embed_u8 retries;
 } ResolverBindArgs;
 
 /**
@@ -62,9 +62,9 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *addrs;
-    uint8_t count;
-    uint8_t netif;
+    const embed_u8 *addrs;
+    embed_u8 count;
+    embed_u8 netif;
     IdemIpResolverSource source;
     embed_bool ipv6;
 } ResolverLearnArgs;
@@ -83,11 +83,11 @@ typedef struct
 typedef struct
 {
     const char *name;
-    uint16_t type;
+    embed_u16 type;
     embed_bool fresh;
     embed_bool as_given;
-    uint32_t now_ms;
-    uint32_t rand;
+    embed_u32 now_ms;
+    embed_u32 rand;
 } ResolverNameArgs;
 
 #if IDEMIP_ENABLE_DNS_PTR
@@ -101,9 +101,9 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *addr;
-    uint32_t now_ms;
-    uint32_t rand;
+    const embed_u8 *addr;
+    embed_u32 now_ms;
+    embed_u32 rand;
     embed_bool ipv6;
 } ResolverReverseArgs;
 #endif
@@ -119,10 +119,10 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *udp;
-    const uint8_t *src;
-    const uint8_t *dst;
-    uint32_t now_ms;
+    const embed_u8 *udp;
+    const embed_u8 *src;
+    const embed_u8 *dst;
+    embed_u32 now_ms;
     embed_bool ipv6;
 } ResolverUdpArgs;
 
@@ -136,17 +136,17 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *data;
-    uint32_t now_ms;
-    uint16_t pcb;
-    uint16_t len;
+    const embed_u8 *data;
+    embed_u32 now_ms;
+    embed_u16 pcb;
+    embed_u16 len;
 } ResolverTcpArgs;
 
 /** @brief What a tick and a wait take. */
 typedef struct
 {
-    uint32_t now_ms; ///< the millisecond clock
-    uint32_t rand;   ///< a random word
+    embed_u32 now_ms; ///< the millisecond clock
+    embed_u32 rand;   ///< a random word
 } ResolverTickArgs;
 
 /**
@@ -181,16 +181,16 @@ typedef struct
     ResolverTickArgs tick_args;
 
     const char *text;
-    const uint8_t *addrs;
-    uint32_t until_ms;
-    uint32_t ttl_s;
-    uint8_t addr[IDEMIP_DNS_ADDR_LEN];
-    uint16_t rcode;
-    uint8_t servers;
+    const embed_u8 *addrs;
+    embed_u32 until_ms;
+    embed_u32 ttl_s;
+    embed_u8 addr[IDEMIP_DNS_ADDR_LEN];
+    embed_u16 rcode;
+    embed_u8 servers;
     IdemIpStatus status;
     embed_bool ipv6;
     embed_bool failed;
-    uint8_t count;
+    embed_u8 count;
     embed_bool more;
 } ResolverIo;
 
@@ -199,7 +199,7 @@ typedef struct
 // ---------------------------------------------------------------------------
 
 #define IDEMIP_RESOLVER_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_RESOLVER_OFF_CTX IDEMIP_ROUND_UP(IDEMIP_RESOLVER_OFF_IO + sizeof(ResolverIo), IDEMIP_ALIGN)
+#define IDEMIP_RESOLVER_OFF_CTX IDEMIP_ROUND_UP(IDEMIP_RESOLVER_OFF_IO + EMBED_SIZEOF(ResolverIo), IDEMIP_ALIGN)
 #define IDEMIP_RESOLVER_OFF_MSG IDEMIP_RESOLVER_CTX_BYTES ///< the UDP header, and the question behind it
 #define IDEMIP_RESOLVER_OFF_ASK (IDEMIP_RESOLVER_OFF_MSG + IDEMIP_RESOLVER_MSG_BYTES)    ///< the question over TCP
 #define IDEMIP_RESOLVER_OFF_STREAM (IDEMIP_RESOLVER_OFF_ASK + IDEMIP_RESOLVER_MSG_BYTES) ///< what came over TCP
@@ -239,32 +239,32 @@ typedef struct
  */
 typedef struct
 {
-    void (*const clear)(uint8_t *work);
-    void (*const bind)(uint8_t *work);
-    void (*const learn)(uint8_t *work);
-    void (*const resolve)(uint8_t *work);
+    void (*const clear)(embed_u8 *work);
+    void (*const bind)(embed_u8 *work);
+    void (*const learn)(embed_u8 *work);
+    void (*const resolve)(embed_u8 *work);
 #if IDEMIP_ENABLE_DNS_PTR
-    void (*const reverse)(uint8_t *work);
+    void (*const reverse)(embed_u8 *work);
 #endif
-    void (*const udp_in)(uint8_t *work);
-    void (*const owns)(uint8_t *work);
-    void (*const tcp_in)(uint8_t *work);
-    void (*const tick)(uint8_t *work);
-    void (*const wait)(uint8_t *work);
+    void (*const udp_in)(embed_u8 *work);
+    void (*const owns)(embed_u8 *work);
+    void (*const tcp_in)(embed_u8 *work);
+    void (*const tick)(embed_u8 *work);
+    void (*const wait)(embed_u8 *work);
 } ResolverNs;
 
-void idemip_resolver_clear(uint8_t *work);
-void idemip_resolver_bind(uint8_t *work);
-void idemip_resolver_learn(uint8_t *work);
-void idemip_resolver_resolve(uint8_t *work);
+void idemip_resolver_clear(embed_u8 *work);
+void idemip_resolver_bind(embed_u8 *work);
+void idemip_resolver_learn(embed_u8 *work);
+void idemip_resolver_resolve(embed_u8 *work);
 #if IDEMIP_ENABLE_DNS_PTR
-void idemip_resolver_reverse(uint8_t *work);
+void idemip_resolver_reverse(embed_u8 *work);
 #endif
-void idemip_resolver_udp_in(uint8_t *work);
-void idemip_resolver_owns(uint8_t *work);
-void idemip_resolver_tcp_in(uint8_t *work);
-void idemip_resolver_tick(uint8_t *work);
-void idemip_resolver_wait(uint8_t *work);
+void idemip_resolver_udp_in(embed_u8 *work);
+void idemip_resolver_owns(embed_u8 *work);
+void idemip_resolver_tcp_in(embed_u8 *work);
+void idemip_resolver_tick(embed_u8 *work);
+void idemip_resolver_wait(embed_u8 *work);
 
 /** @brief The one symbol this module exports. Immutable, so it costs no RAM. */
 EMBED_TABLE_STORAGE ResolverNs Resolver EMBED_UNUSED = {.clear = idemip_resolver_clear,

@@ -37,15 +37,15 @@ def planted(code, ceilings):
                     order.append(loop)
                     said = ceilings[(loop.path, loop.function, loop.head)]
                     # A name of its own, because a function can have an n.
-                    top = "(uint64_t)(%s)" % re.sub(r"\bn\b", "wcet_n_%d" % number, said.ceiling)
-                    start = "uint64_t wcet_turns_%d = 0u; " % number
+                    top = "(embed_u64)(%s)" % re.sub(r"\bn\b", "wcet_n_%d" % number, said.ceiling)
+                    start = "embed_u64 wcet_turns_%d = 0u; " % number
                     if said.value:
-                        start += "const uint64_t wcet_n_%d = (uint64_t)(%s); " % (number, said.value)
-                    start += "const uint64_t wcet_top_%d = %s; " % (number, top)
+                        start += "const embed_u64 wcet_n_%d = (embed_u64)(%s); " % (number, said.value)
+                    start += "const embed_u64 wcet_top_%d = %s; " % (number, top)
                     if said.mode == "all":
                         # The count is of the call, so it starts with the function.
-                        puts.append((function.begin + 1, 0, " uint64_t wcet_turns_%d = 0u; " % number))
-                        start = start.replace("uint64_t wcet_turns_%d = 0u; " % number, "")
+                        puts.append((function.begin + 1, 0, " embed_u64 wcet_turns_%d = 0u; " % number))
+                        start = start.replace("embed_u64 wcet_turns_%d = 0u; " % number, "")
                     puts.append((loop.begin, 1, "{ " + start))
                     puts.append((loop.body + 1, 1, " wcet_turn(%du, ++wcet_turns_%d, wcet_top_%d); " % (number, number, number)))
                     puts.append((loop.end, 0, " }"))
@@ -58,7 +58,7 @@ def planted(code, ceilings):
                                             at, at, at, said.ceiling))
                 begin, end = wcet_code.argument_place(function.text, at, wcet.SIZED[name])
                 # The call gives its size through the counter, which gives the same number back.
-                puts.append((begin, 1, " wcet_size(%du, (uint64_t)(%s), " % (number, said.ceiling)))
+                puts.append((begin, 1, " wcet_size(%du, (embed_u64)(%s), " % (number, said.ceiling)))
                 puts.append((end, 0, ")"))
         if puts:
             for at, _, new in sorted(puts, key=lambda one: (one[0], one[1]), reverse=True):

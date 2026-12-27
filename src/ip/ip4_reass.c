@@ -25,7 +25,7 @@ EMBED_BEGIN_DECLS
 #define IP4_REASS_READY 0x52415334u
 
 // The list terminator and the "no row" result, as the octet a link field holds.
-#define IP4_REASS_NONE ((uint8_t)IDEMIP_IP4_REASS_INDEX_NONE)
+#define IP4_REASS_NONE ((embed_u8)IDEMIP_IP4_REASS_INDEX_NONE)
 
 // RFC 791 sec 3.2 states the reassembly timer in seconds and PLAN sec 5.2 holds every deadline in
 // milliseconds, so a seconds value scales by this and no conversion divide exists.
@@ -37,24 +37,24 @@ EMBED_BEGIN_DECLS
 // 1 << IDEMIP_IP4_REASS_DATAGRAM_ENTRY_SHIFT.
 typedef struct
 {
-    uint32_t src;
-    uint32_t dst;
-    uint32_t deadline_ms;
-    uint16_t id;
-    uint16_t total_len;
-    uint8_t proto;
-    uint8_t frag_head;
-    uint8_t hole_head;
-    uint8_t first_frag;
-    uint8_t state;
-    uint8_t ecn_bits;     ///< the ECN codepoints of the held fragments, one bit each
+    embed_u32 src;
+    embed_u32 dst;
+    embed_u32 deadline_ms;
+    embed_u16 id;
+    embed_u16 total_len;
+    embed_u8 proto;
+    embed_u8 frag_head;
+    embed_u8 hole_head;
+    embed_u8 first_frag;
+    embed_u8 state;
+    embed_u8 ecn_bits;    ///< the ECN codepoints of the held fragments, one bit each
     embed_bool timed_out; ///< the timer ended the row, and reclaim has not reported its first descriptor
 #if IDEMIP_ENABLE_IP4_SECURITY
-    uint8_t spare;
+    embed_u8 spare;
     Ip4SecurityLabel label;
-    uint8_t reserved[4];
+    embed_u8 reserved[4];
 #else
-    uint8_t reserved[9];
+    embed_u8 reserved[9];
 #endif
 } Ip4ReassDatagram;
 
@@ -64,14 +64,14 @@ typedef struct
 typedef struct
 {
     union {
-        const uint8_t *hdr;
-        uint8_t hdr_room[8];
+        const embed_u8 *hdr;
+        embed_u8 hdr_room[8];
     };
-    uint16_t desc;
-    uint16_t off;
-    uint16_t len;
-    uint8_t next;
-    uint8_t state;
+    embed_u16 desc;
+    embed_u16 off;
+    embed_u16 len;
+    embed_u8 next;
+    embed_u8 state;
 } Ip4ReassFrag;
 
 // One hole, RFC 815 sec 4: "To store hole.first and hole.last will presumably require two octets
@@ -79,11 +79,11 @@ typedef struct
 // descriptor list." Padded to 1 << IDEMIP_IP4_REASS_HOLE_ENTRY_SHIFT.
 typedef struct
 {
-    uint16_t first;
-    uint16_t last;
-    uint8_t next;
-    uint8_t state;
-    uint8_t reserved[2];
+    embed_u16 first;
+    embed_u16 last;
+    embed_u8 next;
+    embed_u8 state;
+    embed_u8 reserved[2];
 } Ip4ReassHole;
 
 // The context: the mark, and how many descriptors are pinned across the fragment table. No sweep
@@ -92,31 +92,32 @@ typedef struct
 // sweep ages every route on a period and has no per-row deadline to compare.
 typedef struct
 {
-    uint32_t ready;
-    uint8_t held;
-    uint8_t reserved[3];
+    embed_u32 ready;
+    embed_u8 held;
+    embed_u8 reserved[3];
 } Ip4ReassCtx;
 
 // Where this unit's context sits, as a compile-time fact: on the alignment, and inside what
 // holds it. common.h's IDEMIP_ASSERT_REGION states both.
-IDEMIP_ASSERT_REGION(IDEMIP_IP4_REASS_OFF_CTX, sizeof(Ip4ReassCtx), IDEMIP_IP4_REASS_BORROW, "ip4_reass's context");
+IDEMIP_ASSERT_REGION(IDEMIP_IP4_REASS_OFF_CTX, EMBED_SIZEOF(Ip4ReassCtx), IDEMIP_IP4_REASS_BORROW,
+                     "ip4_reass's context");
 
 // Row i of each table is at (i << SHIFT), so each width has to be exactly its shift.
 EMBED_STATIC_ASSERT(
-    sizeof(Ip4ReassDatagram) == (1u << IDEMIP_IP4_REASS_DATAGRAM_ENTRY_SHIFT),
+    EMBED_SIZEOF(Ip4ReassDatagram) == (1u << IDEMIP_IP4_REASS_DATAGRAM_ENTRY_SHIFT),
     "an Ip4ReassDatagram must be exactly 1 << IDEMIP_IP4_REASS_DATAGRAM_ENTRY_SHIFT wide - pad it, or raise "
     "the shift");
 EMBED_STATIC_ASSERT(
-    sizeof(Ip4ReassFrag) == (1u << IDEMIP_IP4_REASS_FRAG_ENTRY_SHIFT),
+    EMBED_SIZEOF(Ip4ReassFrag) == (1u << IDEMIP_IP4_REASS_FRAG_ENTRY_SHIFT),
     "an Ip4ReassFrag must be exactly 1 << IDEMIP_IP4_REASS_FRAG_ENTRY_SHIFT wide - pad it, or raise the "
     "shift");
 EMBED_STATIC_ASSERT(
-    sizeof(Ip4ReassHole) == (1u << IDEMIP_IP4_REASS_HOLE_ENTRY_SHIFT),
+    EMBED_SIZEOF(Ip4ReassHole) == (1u << IDEMIP_IP4_REASS_HOLE_ENTRY_SHIFT),
     "an Ip4ReassHole must be exactly 1 << IDEMIP_IP4_REASS_HOLE_ENTRY_SHIFT wide - pad it, or raise the "
     "shift");
 
 // The head region carries the operand block and the context, both outside all three tables.
-EMBED_STATIC_ASSERT(IDEMIP_IP4_REASS_OFF_CTX + sizeof(Ip4ReassCtx) <= IDEMIP_IP4_REASS_CTX_BYTES,
+EMBED_STATIC_ASSERT(IDEMIP_IP4_REASS_OFF_CTX + EMBED_SIZEOF(Ip4ReassCtx) <= IDEMIP_IP4_REASS_CTX_BYTES,
                     "IDEMIP_IP4_REASS_CTX_BYTES is short of the operand block and the context - raise it in "
                     "idemip_config.h");
 
@@ -145,14 +146,14 @@ EMBED_STATIC_ASSERT(IDEMIP_IP4_TOTAL_LEN_MAX - IDEMIP_IPV4_HDR_LEN < IDEMIP_IP4_
 #define IP4_REASS_CTX(w) ((Ip4ReassCtx *)(void *)((w) + IDEMIP_IP4_REASS_OFF_CTX))
 #define IP4_REASS_DGRAM_AT(w, i)                                                                                       \
     ((Ip4ReassDatagram *)(void *)((w) + IDEMIP_IP4_REASS_OFF_DGRAM +                                                   \
-                                  ((size_t)(i) << IDEMIP_IP4_REASS_DATAGRAM_ENTRY_SHIFT)))
+                                  ((embed_word)(i) << IDEMIP_IP4_REASS_DATAGRAM_ENTRY_SHIFT)))
 #define IP4_REASS_FRAG_AT(w, i)                                                                                        \
-    ((Ip4ReassFrag *)(void *)((w) + IDEMIP_IP4_REASS_OFF_FRAG + ((size_t)(i) << IDEMIP_IP4_REASS_FRAG_ENTRY_SHIFT)))
+    ((Ip4ReassFrag *)(void *)((w) + IDEMIP_IP4_REASS_OFF_FRAG + ((embed_word)(i) << IDEMIP_IP4_REASS_FRAG_ENTRY_SHIFT)))
 #define IP4_REASS_HOLE_AT(w, i)                                                                                        \
-    ((Ip4ReassHole *)(void *)((w) + IDEMIP_IP4_REASS_OFF_HOLE + ((size_t)(i) << IDEMIP_IP4_REASS_HOLE_ENTRY_SHIFT)))
+    ((Ip4ReassHole *)(void *)((w) + IDEMIP_IP4_REASS_OFF_HOLE + ((embed_word)(i) << IDEMIP_IP4_REASS_HOLE_ENTRY_SHIFT)))
 
 // A borrow clear has not run on holds no list terminator, so every entry but clear refuses it.
-static embed_bool ip4_reass_ready(uint8_t *work)
+static embed_bool ip4_reass_ready(embed_u8 *work)
 {
     return (embed_bool)(IP4_REASS_CTX(work)->ready == IP4_REASS_READY);
 }
@@ -162,7 +163,7 @@ static embed_bool ip4_reass_ready(uint8_t *work)
 // True once the millisecond clock has reached the deadline. The difference is taken in the clock's
 // own width and read against a half span, so a clock that wrapped past the deadline still compares
 // as reached.
-static embed_bool ip4_reass_reached(uint32_t now_ms, uint32_t deadline_ms)
+static embed_bool ip4_reass_reached(embed_u32 now_ms, embed_u32 deadline_ms)
 {
     return (embed_bool)((now_ms - deadline_ms) < 0x80000000u);
 }
@@ -182,39 +183,39 @@ static embed_bool ip4_reass_same_label(const Ip4ReassDatagram *row, const Ip4Rea
 
 // The row still gathering fragments under this RFC 791 sec 3.2 buffer identifier, "the concatenation
 // of the source, destination, protocol, and identification fields".
-static uint8_t ip4_reass_find(uint8_t *work, uint32_t src, uint32_t dst, uint8_t proto, uint16_t id)
+static embed_u8 ip4_reass_find(embed_u8 *work, embed_u32 src, embed_u32 dst, embed_u8 proto, embed_u16 id)
 {
     for (unsigned int i = 0u; i < IDEMIP_IP4_REASS_DATAGRAMS; i++)
     {
         const Ip4ReassDatagram *row = IP4_REASS_DGRAM_AT(work, i);
         // An abandoned row is matched as well as a gathering one: it holds its buffer identifier so
         // a later fragment of the datagram it gave up on cannot start the reassembly over.
-        if ((row->state == (uint8_t)IDEMIP_IP4_REASS_HOLDING || row->state == (uint8_t)IDEMIP_IP4_REASS_ABANDONED) &&
+        if ((row->state == (embed_u8)IDEMIP_IP4_REASS_HOLDING || row->state == (embed_u8)IDEMIP_IP4_REASS_ABANDONED) &&
             row->src == src && row->dst == dst && row->proto == proto && row->id == id &&
             ip4_reass_same_label(row, &IDEMIP_IP4_REASS_IO(work)->hold_args))
         {
-            return (uint8_t)i;
+            return (embed_u8)i;
         }
     }
     return IP4_REASS_NONE;
 }
 
 // The first row in the zero state, claimed as gathering so a second call cannot reach it.
-static uint8_t ip4_reass_row_alloc(uint8_t *work)
+static embed_u8 ip4_reass_row_alloc(embed_u8 *work)
 {
     for (unsigned int i = 0u; i < IDEMIP_IP4_REASS_DATAGRAMS; i++)
     {
         Ip4ReassDatagram *row = IP4_REASS_DGRAM_AT(work, i);
-        if (row->state == (uint8_t)IDEMIP_IP4_REASS_FREE)
+        if (row->state == (embed_u8)IDEMIP_IP4_REASS_FREE)
         {
-            row->state = (uint8_t)IDEMIP_IP4_REASS_HOLDING;
+            row->state = (embed_u8)IDEMIP_IP4_REASS_HOLDING;
             row->frag_head = IP4_REASS_NONE;
             row->hole_head = IP4_REASS_NONE;
             row->first_frag = IP4_REASS_NONE;
             row->timed_out = EMBED_FALSE;
             row->total_len = 0u;
             row->ecn_bits = 0u;
-            return (uint8_t)i;
+            return (embed_u8)i;
         }
     }
     return IP4_REASS_NONE;
@@ -225,16 +226,16 @@ static uint8_t ip4_reass_row_alloc(uint8_t *work)
 // state - one up at the link, one down at reclaim, and nowhere else - and ip4_reass_take answers BUSY
 // at ctx->held >= IDEMIP_IP4_REASS_FRAGS before it asks for one. The search is empty only when the
 // count it mirrors is already at the bound.
-static uint8_t ip4_reass_frag_alloc(uint8_t *work)
+static embed_u8 ip4_reass_frag_alloc(embed_u8 *work)
 {
     for (unsigned int i = 0u; i < IDEMIP_IP4_REASS_FRAGS; i++) // GCOVR_EXCL_BR_LINE
     {
         Ip4ReassFrag *frag = IP4_REASS_FRAG_AT(work, i);
-        if (frag->state == (uint8_t)IDEMIP_IP4_REASS_FREE)
+        if (frag->state == (embed_u8)IDEMIP_IP4_REASS_FREE)
         {
-            frag->state = (uint8_t)IDEMIP_IP4_REASS_HOLDING;
+            frag->state = (embed_u8)IDEMIP_IP4_REASS_HOLDING;
             frag->next = IP4_REASS_NONE;
-            return (uint8_t)i;
+            return (embed_u8)i;
         }
     }
     return IP4_REASS_NONE; // GCOVR_EXCL_LINE
@@ -246,18 +247,18 @@ static uint8_t ip4_reass_frag_alloc(uint8_t *work)
 // descriptors, and the EMBED_STATIC_ASSERT there holds the table at or above that. Both bounds are enforced
 // ahead of every call - a row by IDEMIP_IP4_REASS_DATAGRAMS, a fragment by ctx->held - so the search
 // has an entry every time it is made.
-static uint8_t ip4_reass_hole_alloc(uint8_t *work, uint32_t first, uint32_t last)
+static embed_u8 ip4_reass_hole_alloc(embed_u8 *work, embed_u32 first, embed_u32 last)
 {
     for (unsigned int i = 0u; i < IDEMIP_IP4_REASS_HOLES; i++) // GCOVR_EXCL_BR_LINE
     {
         Ip4ReassHole *hole = IP4_REASS_HOLE_AT(work, i);
-        if (hole->state == (uint8_t)IDEMIP_IP4_REASS_FREE)
+        if (hole->state == (embed_u8)IDEMIP_IP4_REASS_FREE)
         {
-            hole->first = (uint16_t)first;
-            hole->last = (uint16_t)last;
+            hole->first = (embed_u16)first;
+            hole->last = (embed_u16)last;
             hole->next = IP4_REASS_NONE;
-            hole->state = (uint8_t)IDEMIP_IP4_REASS_HOLDING;
-            return (uint8_t)i;
+            hole->state = (embed_u8)IDEMIP_IP4_REASS_HOLDING;
+            return (embed_u8)i;
         }
     }
     return IP4_REASS_NONE; // GCOVR_EXCL_LINE
@@ -265,14 +266,14 @@ static uint8_t ip4_reass_hole_alloc(uint8_t *work, uint32_t first, uint32_t last
 
 // RFC 791 sec 3.2 step (16), "free all reassembly resources for this BUFID": the hole list goes back
 // to the table, and the row waits on reclaim while its fragments still pin receive descriptors.
-static void ip4_reass_free_holes(uint8_t *work, Ip4ReassDatagram *row)
+static void ip4_reass_free_holes(embed_u8 *work, Ip4ReassDatagram *row)
 {
-    uint8_t h = row->hole_head;
+    embed_u8 h = row->hole_head;
     while (h != IP4_REASS_NONE)
     {
         Ip4ReassHole *hole = IP4_REASS_HOLE_AT(work, h);
-        const uint8_t next = hole->next;
-        hole->state = (uint8_t)IDEMIP_IP4_REASS_FREE;
+        const embed_u8 next = hole->next;
+        hole->state = (embed_u8)IDEMIP_IP4_REASS_FREE;
         hole->next = IP4_REASS_NONE;
         h = next;
     }
@@ -281,12 +282,12 @@ static void ip4_reass_free_holes(uint8_t *work, Ip4ReassDatagram *row)
 
 // A flushed row goes free if it holds nothing and waits on reclaim if it does. An abandoned row can hold
 // nothing, because reclaim takes its descriptors while the row keeps the buffer identifier.
-static void ip4_reass_flush(uint8_t *work, uint8_t index)
+static void ip4_reass_flush(embed_u8 *work, embed_u8 index)
 {
     Ip4ReassDatagram *row = IP4_REASS_DGRAM_AT(work, index);
     ip4_reass_free_holes(work, row);
     row->state =
-        (row->frag_head == IP4_REASS_NONE) ? (uint8_t)IDEMIP_IP4_REASS_FREE : (uint8_t)IDEMIP_IP4_REASS_RECLAIM;
+        (row->frag_head == IP4_REASS_NONE) ? (embed_u8)IDEMIP_IP4_REASS_FREE : (embed_u8)IDEMIP_IP4_REASS_RECLAIM;
 }
 
 // Give up on a datagram without giving up its buffer identifier. The hole list goes back, because
@@ -294,29 +295,29 @@ static void ip4_reass_flush(uint8_t *work, uint8_t index)
 // fragment of the same datagram lands on the dead row rather than opening a fresh one - which is the
 // disposition RFC 5722 sec 4 states for the IPv6 twin, "any constituent fragments, including those
 // not yet received". Reclaim gives the descriptors back from the next call on.
-static void ip4_reass_abandon(uint8_t *work, uint8_t index)
+static void ip4_reass_abandon(embed_u8 *work, embed_u8 index)
 {
     Ip4ReassDatagram *row = IP4_REASS_DGRAM_AT(work, index);
     ip4_reass_free_holes(work, row);
-    row->state = (uint8_t)IDEMIP_IP4_REASS_ABANDONED;
+    row->state = (embed_u8)IDEMIP_IP4_REASS_ABANDONED;
 }
 
 // RFC 791 sec 3.2 step (14), as RFC 791 erratum 6356 corrects it: the Total Length of the datagram is TDL and the
 // header of the first fragment, whose options the other fragments need not carry. True when the length that is known
 // so far, with the fragment at hand, is past @p limit. The fragment that completes a datagram knows both parts, so no
 // datagram completes past the limit.
-static embed_bool ip4_reass_too_long(uint8_t *work, const Ip4ReassDatagram *row, const uint8_t *hdr, uint32_t end,
-                                     uint32_t limit)
+static embed_bool ip4_reass_too_long(embed_u8 *work, const Ip4ReassDatagram *row, const embed_u8 *hdr, embed_u32 end,
+                                     embed_u32 limit)
 {
-    const uint32_t total = (end > (uint32_t)row->total_len) ? end : (uint32_t)row->total_len;
-    uint32_t first_hdr = 0u;
+    const embed_u32 total = (end > (embed_u32)row->total_len) ? end : (embed_u32)row->total_len;
+    embed_u32 first_hdr = 0u;
     if (idemip_ip4_frag_offset_bytes(hdr) == 0u)
     {
-        first_hdr = (uint32_t)idemip_ip4_hdr_len(hdr);
+        first_hdr = (embed_u32)idemip_ip4_hdr_len(hdr);
     }
     else if (row->first_frag != IP4_REASS_NONE)
     {
-        first_hdr = (uint32_t)idemip_ip4_hdr_len(IP4_REASS_FRAG_AT(work, row->first_frag)->hdr);
+        first_hdr = (embed_u32)idemip_ip4_hdr_len(IP4_REASS_FRAG_AT(work, row->first_frag)->hdr);
     }
     return (embed_bool)(total + first_hdr > limit);
 }
@@ -324,15 +325,15 @@ static embed_bool ip4_reass_too_long(uint8_t *work, const Ip4ReassDatagram *row,
 // Octets of [first, last] that lie in a hole, which is what this fragment would contribute. RFC 815
 // sec 2 keeps the holes disjoint and ascending, so summing the intersections counts every octet once
 // and the answer is between zero and the fragment's own length.
-static uint32_t ip4_reass_fills(uint8_t *work, uint8_t index, uint32_t first, uint32_t last)
+static embed_u32 ip4_reass_fills(embed_u8 *work, embed_u8 index, embed_u32 first, embed_u32 last)
 {
-    uint32_t fills = 0u;
-    uint8_t h = IP4_REASS_DGRAM_AT(work, index)->hole_head;
+    embed_u32 fills = 0u;
+    embed_u8 h = IP4_REASS_DGRAM_AT(work, index)->hole_head;
     while (h != IP4_REASS_NONE)
     {
         const Ip4ReassHole *hole = IP4_REASS_HOLE_AT(work, h);
-        const uint32_t lo = (first > hole->first) ? first : hole->first;
-        const uint32_t hi = (last < hole->last) ? last : (uint32_t)hole->last;
+        const embed_u32 lo = (first > hole->first) ? first : hole->first;
+        const embed_u32 hi = (last < hole->last) ? last : (embed_u32)hole->last;
         if (lo <= hi)
         {
             fills += (hi - lo) + 1u;
@@ -343,12 +344,12 @@ static uint32_t ip4_reass_fills(uint8_t *work, uint8_t index, uint32_t first, ui
 }
 
 // The fragment list in ascending fragment offset, which is the order next reports it in.
-static void ip4_reass_frag_link(uint8_t *work, uint8_t index, uint8_t frag)
+static void ip4_reass_frag_link(embed_u8 *work, embed_u8 index, embed_u8 frag)
 {
     Ip4ReassDatagram *row = IP4_REASS_DGRAM_AT(work, index);
     Ip4ReassFrag *added = IP4_REASS_FRAG_AT(work, frag);
-    uint8_t prev = IP4_REASS_NONE;
-    uint8_t cur = row->frag_head;
+    embed_u8 prev = IP4_REASS_NONE;
+    embed_u8 cur = row->frag_head;
     while (cur != IP4_REASS_NONE && IP4_REASS_FRAG_AT(work, cur)->off <= added->off)
     {
         prev = cur;
@@ -371,14 +372,14 @@ static void ip4_reass_frag_link(uint8_t *work, uint8_t index, uint8_t frag)
 // ip4_reass_frag_link keeps the list in ascending Fragment Offset, and a fragment is only linked
 // after the measure above found every octet of it missing, so no two held fragments share an octet
 // and their ends ascend with their offsets. Each is past the one before it.
-static uint32_t ip4_reass_end(uint8_t *work, uint8_t index)
+static embed_u32 ip4_reass_end(embed_u8 *work, embed_u8 index)
 {
-    uint32_t end = 0u;
-    uint8_t f = IP4_REASS_DGRAM_AT(work, index)->frag_head;
+    embed_u32 end = 0u;
+    embed_u8 f = IP4_REASS_DGRAM_AT(work, index)->frag_head;
     while (f != IP4_REASS_NONE)
     {
         const Ip4ReassFrag *frag = IP4_REASS_FRAG_AT(work, f);
-        const uint32_t frag_end = (uint32_t)frag->off + (uint32_t)frag->len;
+        const embed_u32 frag_end = (embed_u32)frag->off + (embed_u32)frag->len;
         if (frag_end > end) // GCOVR_EXCL_BR_LINE
         {
             end = frag_end;
@@ -390,7 +391,7 @@ static uint32_t ip4_reass_end(uint8_t *work, uint8_t index)
 
 // RFC 815 sec 4 threads the hole descriptors onto a list, so the entry after @p at is whatever @p to
 // names, and an empty @p at is the head of the row's list.
-static void ip4_reass_hole_thread(uint8_t *work, uint8_t index, uint8_t at, uint8_t to)
+static void ip4_reass_hole_thread(embed_u8 *work, embed_u8 index, embed_u8 at, embed_u8 to)
 {
     if (at == IP4_REASS_NONE)
     {
@@ -407,30 +408,30 @@ static void ip4_reass_hole_thread(uint8_t *work, uint8_t index, uint8_t at, uint
 // the fragment". Reports the holes step 4 deleted, so zero means steps 2 and 3 passed over every
 // hole and the fragment covers nothing missing, and IP4_REASS_NONE means the hole table ran out.
 // Step 8 is the caller's: it reads hole_head.
-static uint8_t ip4_reass_holes(uint8_t *work, uint8_t index, uint32_t first, uint32_t last, embed_bool mf)
+static embed_u8 ip4_reass_holes(embed_u8 *work, embed_u8 index, embed_u32 first, embed_u32 last, embed_bool mf)
 {
-    uint8_t prev = IP4_REASS_NONE;
-    uint8_t h = IP4_REASS_DGRAM_AT(work, index)->hole_head;
-    uint8_t deleted = 0u;
+    embed_u8 prev = IP4_REASS_NONE;
+    embed_u8 h = IP4_REASS_DGRAM_AT(work, index)->hole_head;
+    embed_u8 deleted = 0u;
     while (h != IP4_REASS_NONE) // step 1, and step 7 returns here
     {
         Ip4ReassHole *hole = IP4_REASS_HOLE_AT(work, h);
-        const uint8_t next = hole->next;
-        const uint32_t hole_first = hole->first;
-        const uint32_t hole_last = hole->last;
+        const embed_u8 next = hole->next;
+        const embed_u32 hole_first = hole->first;
+        const embed_u32 hole_last = hole->last;
         if (first > hole_last || last < hole_first) // steps 2 and 3
         {
             prev = h;
             h = next;
             continue;
         }
-        hole->state = (uint8_t)IDEMIP_IP4_REASS_FREE; // step 4
+        hole->state = (embed_u8)IDEMIP_IP4_REASS_FREE; // step 4
         hole->next = IP4_REASS_NONE;
         deleted++;
-        uint8_t tail = prev;
+        embed_u8 tail = prev;
         if (first > hole_first) // step 5
         {
-            const uint8_t piece = ip4_reass_hole_alloc(work, hole_first, first - 1u);
+            const embed_u8 piece = ip4_reass_hole_alloc(work, hole_first, first - 1u);
             // Neither piece can fail to be made, for the reason written at ip4_reass_hole_alloc: the
             // table is sized for one hole per datagram and one more per fragment, and both bounds are
             // enforced before this walk is entered. The arms are here because a walk that hands the
@@ -448,7 +449,7 @@ static uint8_t ip4_reass_holes(uint8_t *work, uint8_t index, uint32_t first, uin
         }
         if (last < hole_last && mf) // step 6
         {
-            const uint8_t piece = ip4_reass_hole_alloc(work, last + 1u, hole_last);
+            const embed_u8 piece = ip4_reass_hole_alloc(work, last + 1u, hole_last);
             if (piece == IP4_REASS_NONE) // GCOVR_EXCL_BR_LINE
             {
                 // GCOVR_EXCL_START
@@ -478,22 +479,22 @@ static uint8_t ip4_reass_holes(uint8_t *work, uint8_t index, uint32_t first, uin
 // RFC 791 sec 3.2 steps (14) and (15): the header of the first fragment and the data of each fragment at its offset.
 // The fields that only a fragment has go to zero, and the Total Length is the one of the whole. RFC 3168 sec 5.3: a
 // router can set CE on any fragment, so the ECN codepoint comes from all of them.
-static void ip4_reass_write(uint8_t *work, const Ip4ReassDatagram *row)
+static void ip4_reass_write(embed_u8 *work, const Ip4ReassDatagram *row)
 {
-    uint8_t *const whole = IP4_REASS_IO(work)->hold_args.whole;
-    const uint8_t *const first = IP4_REASS_FRAG_AT(work, row->first_frag)->hdr;
-    const size_t hdr_len = idemip_ip4_hdr_len(first);
+    embed_u8 *const whole = IP4_REASS_IO(work)->hold_args.whole;
+    const embed_u8 *const first = IP4_REASS_FRAG_AT(work, row->first_frag)->hdr;
+    const embed_word hdr_len = idemip_ip4_hdr_len(first);
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = whole, .src = first, .bytes = hdr_len);
-    for (uint8_t at = row->frag_head; at != IP4_REASS_NONE; at = IP4_REASS_FRAG_AT(work, at)->next)
+    for (embed_u8 at = row->frag_head; at != IP4_REASS_NONE; at = IP4_REASS_FRAG_AT(work, at)->next)
     {
         const Ip4ReassFrag *const held = IP4_REASS_FRAG_AT(work, at);
         EMBED_CALL(memor.cpy, MemoriaCfg, .dst = whole + hdr_len + held->off,
                    .src = held->hdr + idemip_ip4_hdr_len(held->hdr), .bytes = held->len);
     }
-    const uint8_t tos = idemip_ip4_tos(first);
-    idemip_ip4_set_tos(whole, (uint8_t)((tos & (uint8_t)~IDEMIP_ECN_MASK) | idemip_ecn_whole(row->ecn_bits, tos)));
+    const embed_u8 tos = idemip_ip4_tos(first);
+    idemip_ip4_set_tos(whole, (embed_u8)((tos & (embed_u8)~IDEMIP_ECN_MASK) | idemip_ecn_whole(row->ecn_bits, tos)));
     // Explicit cast narrows the sum, which ip4_reass_too_long holds inside the 16 bits of the field.
-    idemip_ip4_set_total_len(whole, (uint16_t)(hdr_len + row->total_len));
+    idemip_ip4_set_total_len(whole, (embed_u16)(hdr_len + row->total_len));
     idemip_ip4_set_flags_frag(whole, 0u);
     idemip_ip4_recksum(whole);
 }
@@ -515,26 +516,26 @@ static void ip4_reass_write(uint8_t *work, const Ip4ReassDatagram *row)
 // Not-ECT codepoint."
 // RFC 3168 sec 5.3: "Reassembly of a fragmented packet MUST NOT change the ECN codepoint when all of the fragments
 // carry the same codepoint."
-static void ip4_reass_take(uint8_t *work)
+static void ip4_reass_take(embed_u8 *work)
 {
     Ip4ReassIo *io = IP4_REASS_IO(work);
     Ip4ReassCtx *ctx = IP4_REASS_CTX(work);
-    const uint8_t *hdr = io->hold_args.hdr;
+    const embed_u8 *hdr = io->hold_args.hdr;
 
     // The unit indexes on IHL, Total Length and the Fragment Offset, so the header carrying them is
     // put through RFC 1122 sec 3.2.1's checks over the octets the caller says are readable.
-    if (hdr == NULL || idemip_ip4_verify(hdr, (size_t)io->hold_args.len) != IDEMIP_OK)
+    if (hdr == EMBED_NULL || idemip_ip4_verify(hdr, (embed_word)io->hold_args.len) != IDEMIP_OK)
     {
         return;
     }
-    const uint8_t hdr_len = (uint8_t)idemip_ip4_hdr_len(hdr);
-    const uint32_t data_len = (uint32_t)idemip_ip4_payload_len(hdr);
-    const uint32_t off = idemip_ip4_frag_offset_bytes(hdr);
+    const embed_u8 hdr_len = (embed_u8)idemip_ip4_hdr_len(hdr);
+    const embed_u32 data_len = (embed_u32)idemip_ip4_payload_len(hdr);
+    const embed_u32 off = idemip_ip4_frag_offset_bytes(hdr);
     const embed_bool mf = idemip_ip4_mf(hdr);
-    const uint32_t src = idemip_ip4_src(hdr);
-    const uint32_t dst = idemip_ip4_dst(hdr);
-    const uint8_t proto = idemip_ip4_proto(hdr);
-    const uint16_t id = idemip_ip4_id(hdr);
+    const embed_u32 src = idemip_ip4_src(hdr);
+    const embed_u32 dst = idemip_ip4_dst(hdr);
+    const embed_u8 proto = idemip_ip4_proto(hdr);
+    const embed_u16 id = idemip_ip4_id(hdr);
 
     // RFC 791 sec 3.2 steps (2) through (5): "IF FO = 0 AND MF = 0 THEN IF buffer with BUFID is
     // allocated THEN flush all reassembly for this BUFID; Submit datagram to next step". The submit
@@ -559,7 +560,7 @@ static void ip4_reass_take(uint8_t *work)
         return;
     }
     // RFC 791 sec 3.2 step (14), "TL <- TDL+(IHL*4)": the reassembled Total Length is 16 bits.
-    if (off + data_len + (uint32_t)hdr_len > (uint32_t)IDEMIP_IP4_TOTAL_LEN_MAX)
+    if (off + data_len + (embed_u32)hdr_len > (embed_u32)IDEMIP_IP4_TOTAL_LEN_MAX)
     {
         return;
     }
@@ -572,7 +573,7 @@ static void ip4_reass_take(uint8_t *work)
     }
 
     embed_bool opened = EMBED_FALSE;
-    uint8_t index = ip4_reass_find(work, src, dst, proto, id);
+    embed_u8 index = ip4_reass_find(work, src, dst, proto, id);
     if (index == IP4_REASS_NONE)
     {
         // RFC 791 sec 3.2 step (7): "allocate reassembly resources with BUFID; TIMER <- TLB;
@@ -593,7 +594,7 @@ static void ip4_reass_take(uint8_t *work)
         if (fresh->hole_head == IP4_REASS_NONE) // GCOVR_EXCL_BR_LINE
         {
             // GCOVR_EXCL_START
-            fresh->state = (uint8_t)IDEMIP_IP4_REASS_FREE;
+            fresh->state = (embed_u8)IDEMIP_IP4_REASS_FREE;
             io->status = IDEMIP_BUSY;
             return;
             // GCOVR_EXCL_STOP
@@ -605,16 +606,16 @@ static void ip4_reass_take(uint8_t *work)
 #if IDEMIP_ENABLE_IP4_SECURITY
         fresh->label = IDEMIP_IP4_REASS_IO(work)->hold_args.label;
 #endif
-        fresh->deadline_ms = io->now_ms + ((uint32_t)IDEMIP_IP_REASS_MAXAGE_S * IP4_REASS_MS_PER_S);
+        fresh->deadline_ms = io->now_ms + ((embed_u32)IDEMIP_IP_REASS_MAXAGE_S * IP4_REASS_MS_PER_S);
         opened = EMBED_TRUE;
     }
 
     Ip4ReassDatagram *row = IP4_REASS_DGRAM_AT(work, index);
-    const uint32_t frag_end = off + data_len;
+    const embed_u32 frag_end = off + data_len;
 
     // The row gave up on this datagram. Its buffer identifier is held until the deadline retires it,
     // so this fragment goes no further and opens nothing.
-    if (row->state == (uint8_t)IDEMIP_IP4_REASS_ABANDONED)
+    if (row->state == (embed_u8)IDEMIP_IP4_REASS_ABANDONED)
     {
         io->index = index;
         io->state = IDEMIP_IP4_REASS_ABANDONED;
@@ -625,7 +626,8 @@ static void ip4_reass_take(uint8_t *work)
     // fragment cannot name a TDL below what is already held. A second last fragment with a different
     // TDL has one of the two: the row holds the first one, which ends at the TDL. Neither changes on
     // a retry.
-    if ((row->total_len != 0u && frag_end > (uint32_t)row->total_len) || (!mf && frag_end < ip4_reass_end(work, index)))
+    if ((row->total_len != 0u && frag_end > (embed_u32)row->total_len) ||
+        (!mf && frag_end < ip4_reass_end(work, index)))
     {
         // A row this call opened holds one hole from zero to infinity and no TDL, so neither of the
         // two contradictions above can be its first fragment's answer and the flush is not
@@ -658,7 +660,7 @@ static void ip4_reass_take(uint8_t *work)
     //
     // A row opened by this fragment holds one hole spanning the whole datagram, so it always takes
     // the first branch below and neither of the other two can be its first fragment's answer.
-    const uint32_t fills = ip4_reass_fills(work, index, off, frag_end - 1u);
+    const embed_u32 fills = ip4_reass_fills(work, index, off, frag_end - 1u);
     if (fills == 0u)
     {
         io->index = index;
@@ -666,9 +668,9 @@ static void ip4_reass_take(uint8_t *work)
         return;
     }
     // RFC 3168 sec 5.3 drops the datagram where one fragment has CE and another has Not-ECT.
-    const uint8_t ecn_bits = (uint8_t)(row->ecn_bits | idemip_ecn_bit(idemip_ip4_tos(hdr)));
+    const embed_u8 ecn_bits = (embed_u8)(row->ecn_bits | idemip_ecn_bit(idemip_ip4_tos(hdr)));
     // A caller with no buffer has room for no datagram.
-    const uint32_t limit = (io->hold_args.whole != NULL) ? (uint32_t)io->hold_args.whole_cap : 0u;
+    const embed_u32 limit = (io->hold_args.whole != EMBED_NULL) ? (embed_u32)io->hold_args.whole_cap : 0u;
     if (fills != data_len || ip4_reass_too_long(work, row, hdr, frag_end, limit) || idemip_ecn_conflict(ecn_bits))
     {
         ip4_reass_abandon(work, index);
@@ -677,7 +679,7 @@ static void ip4_reass_take(uint8_t *work)
         return;
     }
 
-    const uint8_t frag = ip4_reass_frag_alloc(work);
+    const embed_u8 frag = ip4_reass_frag_alloc(work);
     // Not measured, for the reason written at ip4_reass_frag_alloc: ctx->held answered BUSY at the
     // bound before this call was made. The arm is here because a table that can be full must be read
     // as though it is.
@@ -693,14 +695,14 @@ static void ip4_reass_take(uint8_t *work)
         // GCOVR_EXCL_STOP
     }
 
-    const uint8_t deleted = ip4_reass_holes(work, index, off, frag_end - 1u, mf);
+    const embed_u8 deleted = ip4_reass_holes(work, index, off, frag_end - 1u, mf);
     if (deleted == IP4_REASS_NONE) // GCOVR_EXCL_BR_LINE
     {
         // GCOVR_EXCL_START
         // The hole table ran out inside the eight steps, which the IDEMIP_IP4_REASS_HOLES bound in
         // idemip_config.h rules out. The list no longer describes what is missing, so the row is
         // flushed and its descriptors go back. BUSY, because a freed row lets the fragment land.
-        IP4_REASS_FRAG_AT(work, frag)->state = (uint8_t)IDEMIP_IP4_REASS_FREE;
+        IP4_REASS_FRAG_AT(work, frag)->state = (embed_u8)IDEMIP_IP4_REASS_FREE;
         ip4_reass_flush(work, index);
         io->status = IDEMIP_BUSY;
         return;
@@ -712,15 +714,15 @@ static void ip4_reass_take(uint8_t *work)
     Ip4ReassFrag *held = IP4_REASS_FRAG_AT(work, frag);
     held->hdr = hdr;
     held->desc = io->hold_args.desc;
-    held->off = (uint16_t)off;
-    held->len = (uint16_t)data_len;
+    held->off = (embed_u16)off;
+    held->len = (embed_u16)data_len;
     ip4_reass_frag_link(work, index, frag);
     ctx->held++;
     row->ecn_bits = ecn_bits;
 
     if (!mf)
     {
-        row->total_len = (uint16_t)frag_end; // step (10): "IF MF = 0 THEN TDL <- TL-(IHL*4)+(FO*8)"
+        row->total_len = (embed_u16)frag_end; // step (10): "IF MF = 0 THEN TDL <- TL-(IHL*4)+(FO*8)"
     }
     if (off == 0u)
     {
@@ -751,14 +753,14 @@ static void ip4_reass_take(uint8_t *work)
 // on completion or timeout". One descriptor per call, off the front of the fragment list of a row that is
 // done. The row is free once its last one has gone back, except for an abandoned one, which keeps its
 // buffer identifier until the deadline.
-static void ip4_reass_unpin(uint8_t *work)
+static void ip4_reass_unpin(embed_u8 *work)
 {
     Ip4ReassIo *io = IP4_REASS_IO(work);
     Ip4ReassCtx *ctx = IP4_REASS_CTX(work);
     for (unsigned int i = 0u; i < IDEMIP_IP4_REASS_DATAGRAMS; i++)
     {
         Ip4ReassDatagram *row = IP4_REASS_DGRAM_AT(work, i);
-        if ((row->state != (uint8_t)IDEMIP_IP4_REASS_RECLAIM && row->state != (uint8_t)IDEMIP_IP4_REASS_ABANDONED) ||
+        if ((row->state != (embed_u8)IDEMIP_IP4_REASS_RECLAIM && row->state != (embed_u8)IDEMIP_IP4_REASS_ABANDONED) ||
             row->frag_head == IP4_REASS_NONE)
         {
             continue;
@@ -766,11 +768,11 @@ static void ip4_reass_unpin(uint8_t *work)
         Ip4ReassFrag *held = IP4_REASS_FRAG_AT(work, row->frag_head);
         io->desc = held->desc;
         io->len = held->len;
-        io->index = (uint8_t)i;
+        io->index = (embed_u8)i;
         io->timed_out = row->timed_out;
         row->timed_out = EMBED_FALSE;
         row->frag_head = held->next;
-        held->state = (uint8_t)IDEMIP_IP4_REASS_FREE;
+        held->state = (embed_u8)IDEMIP_IP4_REASS_FREE;
         held->next = IP4_REASS_NONE;
         // The count is what ip4_reass_take reads to answer BUSY, so it is never let below zero. It
         // cannot reach here at zero - the entry just freed was counted when it was linked - and the
@@ -781,9 +783,9 @@ static void ip4_reass_unpin(uint8_t *work)
         }
         if (row->frag_head == IP4_REASS_NONE)
         {
-            if (row->state == (uint8_t)IDEMIP_IP4_REASS_RECLAIM)
+            if (row->state == (embed_u8)IDEMIP_IP4_REASS_RECLAIM)
             {
-                row->state = (uint8_t)IDEMIP_IP4_REASS_FREE;
+                row->state = (embed_u8)IDEMIP_IP4_REASS_FREE;
             }
             row->first_frag = IP4_REASS_NONE;
             row->total_len = 0u;
@@ -798,14 +800,14 @@ static void ip4_reass_unpin(uint8_t *work)
 // so RFC 1122 sec 3.3.2's "an ICMP Time Exceeded message sent to the source host (if fragment zero has
 // been received)" can be built for each: the source and the fragment-zero mark are read out of the
 // row before the flush clears it. BUSY once no row the clock has reached is left.
-static void ip4_reass_expire(uint8_t *work)
+static void ip4_reass_expire(embed_u8 *work)
 {
     Ip4ReassIo *io = IP4_REASS_IO(work);
     for (unsigned int i = 0u; i < IDEMIP_IP4_REASS_DATAGRAMS; i++)
     {
         Ip4ReassDatagram *row = IP4_REASS_DGRAM_AT(work, i);
-        const embed_bool abandoned = (embed_bool)(row->state == (uint8_t)IDEMIP_IP4_REASS_ABANDONED);
-        if (row->state != (uint8_t)IDEMIP_IP4_REASS_HOLDING && !abandoned)
+        const embed_bool abandoned = (embed_bool)(row->state == (embed_u8)IDEMIP_IP4_REASS_ABANDONED);
+        if (row->state != (embed_u8)IDEMIP_IP4_REASS_HOLDING && !abandoned)
         {
             continue;
         }
@@ -823,9 +825,9 @@ static void ip4_reass_expire(uint8_t *work)
         io->src = abandoned ? 0u : row->src;
         io->frag_zero = (embed_bool)(!abandoned && row->first_frag != IP4_REASS_NONE);
         row->timed_out = (embed_bool)!abandoned;
-        ip4_reass_flush(work, (uint8_t)i);
+        ip4_reass_flush(work, (embed_u8)i);
         io->state = (IdemIpIp4ReassState)row->state;
-        io->index = (uint8_t)i;
+        io->index = (embed_u8)i;
         io->status = IDEMIP_OK;
         return;
     }
@@ -836,19 +838,19 @@ static void ip4_reass_expire(uint8_t *work)
 
 // The context and all three tables, zeroed, then the mark. The operand block is the caller's and is
 // left as it stands.
-void idemip_ip4_reass_clear(uint8_t *work)
+void idemip_ip4_reass_clear(embed_u8 *work)
 {
     if (!work)
     {
         return; // no borrow, so nowhere to report
     }
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work + IDEMIP_IP4_REASS_OFF_CTX, .val = 0,
-               .bytes = (size_t)IDEMIP_IP4_REASS_BORROW - IDEMIP_IP4_REASS_OFF_CTX);
+               .bytes = (embed_word)IDEMIP_IP4_REASS_BORROW - IDEMIP_IP4_REASS_OFF_CTX);
     IP4_REASS_CTX(work)->ready = IP4_REASS_READY;
     IP4_REASS_IO(work)->status = IDEMIP_OK;
 }
 
-void idemip_ip4_reass_hold(uint8_t *work)
+void idemip_ip4_reass_hold(embed_u8 *work)
 {
     if (!work)
     {
@@ -858,7 +860,7 @@ void idemip_ip4_reass_hold(uint8_t *work)
     io->status = IDEMIP_ERR;
     io->complete = EMBED_FALSE;
     io->total_len = 0;
-    io->index = (uint8_t)IDEMIP_IP4_REASS_INDEX_NONE;
+    io->index = (embed_u8)IDEMIP_IP4_REASS_INDEX_NONE;
     io->state = IDEMIP_IP4_REASS_FREE;
     if (!ip4_reass_ready(work))
     {
@@ -867,7 +869,7 @@ void idemip_ip4_reass_hold(uint8_t *work)
     ip4_reass_take(work);
 }
 
-void idemip_ip4_reass_reclaim(uint8_t *work)
+void idemip_ip4_reass_reclaim(embed_u8 *work)
 {
     if (!work)
     {
@@ -878,7 +880,7 @@ void idemip_ip4_reass_reclaim(uint8_t *work)
     io->desc = 0;
     io->len = 0;
     io->timed_out = EMBED_FALSE;
-    io->index = (uint8_t)IDEMIP_IP4_REASS_INDEX_NONE;
+    io->index = (embed_u8)IDEMIP_IP4_REASS_INDEX_NONE;
     if (!ip4_reass_ready(work))
     {
         return;
@@ -886,7 +888,7 @@ void idemip_ip4_reass_reclaim(uint8_t *work)
     ip4_reass_unpin(work);
 }
 
-void idemip_ip4_reass_tick(uint8_t *work)
+void idemip_ip4_reass_tick(embed_u8 *work)
 {
     if (!work)
     {
@@ -894,7 +896,7 @@ void idemip_ip4_reass_tick(uint8_t *work)
     }
     Ip4ReassIo *io = IP4_REASS_IO(work);
     io->status = IDEMIP_ERR;
-    io->index = (uint8_t)IDEMIP_IP4_REASS_INDEX_NONE;
+    io->index = (embed_u8)IDEMIP_IP4_REASS_INDEX_NONE;
     io->state = IDEMIP_IP4_REASS_FREE;
     io->src = 0u;
     io->frag_zero = EMBED_FALSE;
@@ -905,7 +907,7 @@ void idemip_ip4_reass_tick(uint8_t *work)
     ip4_reass_expire(work);
 }
 
-void idemip_ip4_reass_wait(uint8_t *work)
+void idemip_ip4_reass_wait(embed_u8 *work)
 {
     if (!work)
     {
@@ -921,11 +923,11 @@ void idemip_ip4_reass_wait(uint8_t *work)
     for (unsigned int i = 0u; i < IDEMIP_IP4_REASS_DATAGRAMS; i++)
     {
         const Ip4ReassDatagram *const row = IP4_REASS_DGRAM_AT(work, i);
-        if (row->state == (uint8_t)IDEMIP_IP4_REASS_RECLAIM)
+        if (row->state == (embed_u8)IDEMIP_IP4_REASS_RECLAIM)
         {
             io->until_ms = 0u;
         }
-        else if (row->state != (uint8_t)IDEMIP_IP4_REASS_FREE)
+        else if (row->state != (embed_u8)IDEMIP_IP4_REASS_FREE)
         {
             io->until_ms = ms.sooner(io->until_ms, io->now_ms, row->deadline_ms);
         }

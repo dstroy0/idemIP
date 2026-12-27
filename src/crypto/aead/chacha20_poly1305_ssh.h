@@ -65,28 +65,30 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    uint32_t (*length)(uint8_t *work, const uint8_t *key, uint32_t sequence, const uint8_t *in);
-    void (*seal)(uint8_t *work, const uint8_t *key, uint32_t sequence, const uint8_t *in, uint8_t *out, size_t len);
-    embed_bool (*open)(uint8_t *work, const uint8_t *key, uint32_t sequence, const uint8_t *in, uint8_t *out,
-                       size_t len);
-    void (*begin)(uint8_t *work, const uint8_t *key, uint32_t sequence, const uint8_t *in);
-    embed_bool (*take)(uint8_t *work, const uint8_t *in, size_t len);
-    embed_bool (*check)(uint8_t *work, const uint8_t *tag);
-    embed_bool (*part)(uint8_t *work, const uint8_t *in, uint8_t *out, size_t len);
+    embed_u32 (*length)(embed_u8 *work, const embed_u8 *key, embed_u32 sequence, const embed_u8 *in);
+    void (*seal)(embed_u8 *work, const embed_u8 *key, embed_u32 sequence, const embed_u8 *in, embed_u8 *out,
+                 embed_word len);
+    embed_bool (*open)(embed_u8 *work, const embed_u8 *key, embed_u32 sequence, const embed_u8 *in, embed_u8 *out,
+                       embed_word len);
+    void (*begin)(embed_u8 *work, const embed_u8 *key, embed_u32 sequence, const embed_u8 *in);
+    embed_bool (*take)(embed_u8 *work, const embed_u8 *in, embed_word len);
+    embed_bool (*check)(embed_u8 *work, const embed_u8 *tag);
+    embed_bool (*part)(embed_u8 *work, const embed_u8 *in, embed_u8 *out, embed_word len);
 } Chacha20Poly1305SshNs;
 EMBED_TABLE_LAYOUT(Chacha20Poly1305SshNs, length, seal, open, begin, take, check, part);
 
 /** @name The entries the table points at.
  *  @{ */
-uint32_t idemip_chacha20_poly1305_ssh_length(uint8_t *work, const uint8_t *key, uint32_t sequence, const uint8_t *in);
-void idemip_chacha20_poly1305_ssh_seal(uint8_t *work, const uint8_t *key, uint32_t sequence, const uint8_t *in,
-                                       uint8_t *out, size_t len);
-embed_bool idemip_chacha20_poly1305_ssh_open(uint8_t *work, const uint8_t *key, uint32_t sequence, const uint8_t *in,
-                                             uint8_t *out, size_t len);
-void idemip_chacha20_poly1305_ssh_begin(uint8_t *work, const uint8_t *key, uint32_t sequence, const uint8_t *in);
-embed_bool idemip_chacha20_poly1305_ssh_take(uint8_t *work, const uint8_t *in, size_t len);
-embed_bool idemip_chacha20_poly1305_ssh_check(uint8_t *work, const uint8_t *tag);
-embed_bool idemip_chacha20_poly1305_ssh_part(uint8_t *work, const uint8_t *in, uint8_t *out, size_t len);
+embed_u32 idemip_chacha20_poly1305_ssh_length(embed_u8 *work, const embed_u8 *key, embed_u32 sequence,
+                                              const embed_u8 *in);
+void idemip_chacha20_poly1305_ssh_seal(embed_u8 *work, const embed_u8 *key, embed_u32 sequence, const embed_u8 *in,
+                                       embed_u8 *out, embed_word len);
+embed_bool idemip_chacha20_poly1305_ssh_open(embed_u8 *work, const embed_u8 *key, embed_u32 sequence,
+                                             const embed_u8 *in, embed_u8 *out, embed_word len);
+void idemip_chacha20_poly1305_ssh_begin(embed_u8 *work, const embed_u8 *key, embed_u32 sequence, const embed_u8 *in);
+embed_bool idemip_chacha20_poly1305_ssh_take(embed_u8 *work, const embed_u8 *in, embed_word len);
+embed_bool idemip_chacha20_poly1305_ssh_check(embed_u8 *work, const embed_u8 *tag);
+embed_bool idemip_chacha20_poly1305_ssh_part(embed_u8 *work, const embed_u8 *in, embed_u8 *out, embed_word len);
 /** @} */
 
 EMBED_TABLE_STORAGE Chacha20Poly1305SshNs chacha20_poly1305_ssh EMBED_UNUSED = {

@@ -90,11 +90,11 @@ def field(use):
     return add("src/planted/planted.c", """
 typedef struct
 {
-    uint32_t kept;
-    uint32_t planted[4];
+    embed_u32 kept;
+    embed_u32 planted[4];
 } PlantedCtx;
 #define PLANTED_CTX(w) ((PlantedCtx *)(void *)((w) + 0u))
-uint32_t planted_use(uint8_t *work, const uint8_t *from)
+embed_u32 planted_use(embed_u8 *work, const embed_u8 *from)
 {
     PlantedCtx *const ctx = PLANTED_CTX(work);
     ctx->kept = 1u;
@@ -107,9 +107,9 @@ uint32_t planted_use(uint8_t *work, const uint8_t *from)
 TABLE = """
 typedef struct
 {
-    void (*%(form)sfirst)(uint8_t *work);
+    void (*%(form)sfirst)(embed_u8 *work);
 #if IDEMIP_ENABLE_PLANTED
-    uint32_t (*%(form)ssecond)(uint8_t *work);
+    embed_u32 (*%(form)ssecond)(embed_u8 *work);
 #endif
 } PlantedNs;
 EMBED_TABLE_STORAGE PlantedNs Planted EMBED_UNUSED = {.first = idemip_planted_first, .second = idemip_planted_second};
@@ -149,6 +149,17 @@ GUARDS = Gate(
              r"test_ip4_forward\.c:\d+: a call of snprintf"),
         Need("a file of src/ calls one, with no header", add("src/ip/ipv4.c", "\nvoid planted(void *out);\nvoid planted(void *out)\n{\n    memset(out, 0, 4u);\n}\n"),
              r"src/ip/ipv4\.c:\d+: a call of memset"),
+        Need("a file of src/ has a type of the C library", add("src/ip/ipv4.c", "\nuint8_t planted;\n"),
+             r"src/ip/ipv4\.c:\d+: the standard name uint8_t"),
+        Need("a file of src/ has the size type of it", add("src/ip/ipv4.c", "\nsize_t planted;\n"),
+             r"src/ip/ipv4\.c:\d+: the standard name size_t"),
+        Need("a file of src/ has the operator sizeof", add("src/ip/ipv4.c", "\nenum { PLANTED = sizeof(int) };\n"),
+             r"src/ip/ipv4\.c:\d+: the standard name sizeof"),
+        Need("a file of src/ has a macro of it", add("src/ip/ipv4.c", "\nvoid *planted = NULL;\n"),
+             r"src/ip/ipv4\.c:\d+: the standard name NULL"),
+        Need("a header of test/ has the offset of a member from it",
+             add("test/support/router.h", "\nenum { PLANTED = offsetof(NodeUnits, stats) };\n"),
+             r"test/support/router\.h:\d+: the standard name offsetof"),
         Need("a tracked file has a name of a stray copy", tracked("src/a stray copy.c"), r"'src/a stray copy\.c'"),
     ],
     ["It reads the text of a header and does not run the preprocessor. An #if inside a macro is not seen.",
@@ -363,10 +374,10 @@ SECRETS = Gate(
      "A key that a document published is in test/vectors and in the suites, and it is no secret."])
 
 LOOP = """
-uint32_t idemip_planted(uint32_t n);
-uint32_t idemip_planted(uint32_t n)
+embed_u32 idemip_planted(embed_u32 n);
+embed_u32 idemip_planted(embed_u32 n)
 {
-    uint32_t sum = 0u;
+    embed_u32 sum = 0u;
     %s
     {
         sum += n;%s
@@ -384,16 +395,16 @@ WCET = Gate(
     ["tools/dev_env/wcet.py", "--check"], ["tools/dev_env/wcet.py", "tools/dev_env/wcet_code.py"],
     [
         Need("a loop with no ceiling", loop("while (sum < n)"), r"src/checksum\.c:\d+ idemip_planted: a loop with no ceiling"),
-        Need("a loop that ends at a NONE value", loop("for (uint32_t i = 0u; i != IDEMIP_PLANTED_NONE; i++)"), r"idemip_planted: a loop with no ceiling"),
-        Need("a loop whose body changes its counter", loop("for (uint32_t i = 0u; i < 4u; i++)", "\n        i -= sum;"),
+        Need("a loop that ends at a NONE value", loop("for (embed_u32 i = 0u; i != IDEMIP_PLANTED_NONE; i++)"), r"idemip_planted: a loop with no ceiling"),
+        Need("a loop whose body changes its counter", loop("for (embed_u32 i = 0u; i < 4u; i++)", "\n        i -= sum;"),
              r"idemip_planted: a loop with no ceiling"),
-        Need("a loop that changed its head", swap("src/arp/arp_table.c", "i < (uint8_t)IDEMIP_ARP_ENTRIES", "i < arp_rows()"),
+        Need("a loop that changed its head", swap("src/arp/arp_table.c", "i < (embed_u8)IDEMIP_ARP_ENTRIES", "i < arp_rows()"),
              r"src/arp/arp_table\.c:\d+ \w+: a loop with no ceiling"),
         Need("a line of the register with no loop", add("tools/dev_env/wcet_loops.txt", "\n[src/checksum.c]\ngone | while one | constant | 3 | why\n"),
              r"src/checksum\.c: gone has no such loop"),
         Need("a line of the register for a loop whose head has the ceiling",
-             lambda tree: (loop("for (uint32_t i = 0u; i < 4u; i++)")(tree),
-                           add("tools/dev_env/wcet_loops.txt", "\n[src/checksum.c]\nidemip_planted | for uint32_t i = 0u; i < 4u; i++ | constant | 9 | why\n")(tree)),
+             lambda tree: (loop("for (embed_u32 i = 0u; i < 4u; i++)")(tree),
+                           add("tools/dev_env/wcet_loops.txt", "\n[src/checksum.c]\nidemip_planted | for embed_u32 i = 0u; i < 4u; i++ | constant | 9 | why\n")(tree)),
              r"idemip_planted has its ceiling in its head"),
         Need("a class that is none", swap("tools/dev_env/wcet_loops.txt", " | caller | ", " | often | "), r"wcet_loops\.txt:\d+: not a function"),
         Need("a loop that no define bounds, and no reason", add("tools/dev_env/wcet_loops.txt", "\n[src/checksum.c]\ngone | while one | packet | 3\n"),
@@ -406,11 +417,11 @@ WCET = Gate(
              r"a function calls itself: .*cksum_accum > cksum_accum"),
         Need("a size that changed", swap("src/idemip_config.h", "#define IDEMIP_ARP_ENTRIES 10u", "#define IDEMIP_ARP_ENTRIES 11u"),
              r"docs/wcet\.tsv is not what src/ gives"),
-        Need("a call that src/ has and the table has not", swap("src/arp/arp_table.c", "void idemip_arp_find(uint8_t *work)\n{",
-                                                                 "void idemip_arp_find(uint8_t *work)\n{\n    idemip_arp_tick(work);"),
+        Need("a call that src/ has and the table has not", swap("src/arp/arp_table.c", "void idemip_arp_find(embed_u8 *work)\n{",
+                                                                 "void idemip_arp_find(embed_u8 *work)\n{\n    idemip_arp_tick(work);"),
              r"docs/wcet\.tsv is not what src/ gives"),
-        Need("a function that goes to a macro by its name", swap("src/arp/arp_table.c", "void idemip_arp_find(uint8_t *work)\n{",
-                                                                 "void idemip_arp_find(uint8_t *work)\n{\n    EMBED_CALL(idemip_arp_tick, ArpCfg, .x = 1);"),
+        Need("a function that goes to a macro by its name", swap("src/arp/arp_table.c", "void idemip_arp_find(embed_u8 *work)\n{",
+                                                                 "void idemip_arp_find(embed_u8 *work)\n{\n    EMBED_CALL(idemip_arp_tick, ArpCfg, .x = 1);"),
              r"docs/wcet\.tsv is not what src/ gives"),
         Need("a table of the document that a person changed", swap("docs/wcet.md", "| `ArpTable.find` |", "| `ArpTable.found` |"),
              r"docs/wcet\.md is not what src/ gives"),

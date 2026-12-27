@@ -17,21 +17,21 @@
 // how a crash file is reproduced by someone who has no clang.
 int main(int argc, char **argv)
 {
-    static uint8_t buf[64u * 1024u];
+    static embed_u8 buf[64u * 1024u];
     int first = 1;
     // The cap is the size of "-v" with its terminator. cellul.eq loads the last word whole, so the flag has room for
     // it.
-    static const char verbose_flag[sizeof("-v") + MMGR_SWAR_BYTES - 1u] = "-v";
-    if (argc > 1 && EMBED_CALL(cellul.eq, CatenaFinitaCfg, .src = argv[1], .other = verbose_flag, .cap = sizeof("-v"),
-                               .ci = EMBED_FALSE))
+    static const char verbose_flag[EMBED_SIZEOF("-v") + MMGR_SWAR_BYTES - 1u] = "-v";
+    if (argc > 1 && EMBED_CALL(cellul.eq, CatenaFinitaCfg, .src = argv[1], .other = verbose_flag,
+                               .cap = EMBED_SIZEOF("-v"), .ci = EMBED_FALSE))
     {
         fuzz_verbose = 1;
         first = 2;
     }
     // With this flag, each input gives its name and what the library did, for test/verify/verify.py.
-    static const char traced_flag[sizeof("-t") + MMGR_SWAR_BYTES - 1u] = "-t";
-    if (argc > 1 && EMBED_CALL(cellul.eq, CatenaFinitaCfg, .src = argv[1], .other = traced_flag, .cap = sizeof("-t"),
-                               .ci = EMBED_FALSE))
+    static const char traced_flag[EMBED_SIZEOF("-t") + MMGR_SWAR_BYTES - 1u] = "-t";
+    if (argc > 1 && EMBED_CALL(cellul.eq, CatenaFinitaCfg, .src = argv[1], .other = traced_flag,
+                               .cap = EMBED_SIZEOF("-t"), .ci = EMBED_FALSE))
     {
         fuzz_traced = 1;
         first = 2;
@@ -47,8 +47,8 @@ int main(int argc, char **argv)
         {
             (void)IDEMIP_OS_PRINT(IDEMIP_OS_OUT, TEXT_SPEC(MMGR_STR, TEXT_LIT("\n")), MMGR_VSTR(argv[i]));
         }
-        const intptr_t file = idemip_os_open(argv[i], IDEMIP_OS_READ);
-        const int32_t n = (file != -1) ? idemip_os_read(file, buf, (uint32_t)sizeof buf) : -1;
+        const IdemIpOsHandle file = idemip_os_open(argv[i], IDEMIP_OS_READ);
+        const embed_i32 n = (file != -1) ? idemip_os_read(file, buf, (embed_u32)EMBED_SIZEOF(buf)) : -1;
         if (file != -1)
         {
             idemip_os_close(file);
@@ -60,12 +60,12 @@ int main(int argc, char **argv)
                                   MMGR_VSTR(argv[i]));
             return 1;
         }
-        (void)LLVMFuzzerTestOneInput(buf, (size_t)n);
+        (void)LLVMFuzzerTestOneInput(buf, (embed_u32)n);
     }
     (void)IDEMIP_OS_PRINT(
         IDEMIP_OS_OUT,
         TEXT_SPEC(TEXT_LIT("fuzz_replay: "), MMGR_U32, TEXT_LIT(" inputs replayed, every invariant held\n")),
-        MMGR_VU32((uint32_t)(argc - first)));
+        MMGR_VU32((embed_u32)(argc - first)));
     return 0;
 }
 

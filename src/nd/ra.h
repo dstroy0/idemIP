@@ -88,12 +88,12 @@ typedef enum
  *
  * The caller can change a member and then call @ref RaNs::announce.
  *
- * @var IdemIpRaCfg::mac             the link-layer address of the interface, or NULL to leave the option out
- * @var IdemIpRaCfg::options         more options, whole and ready to send, or NULL
+ * @var IdemIpRaCfg::mac             the link-layer address of the interface, or EMBED_NULL to leave the option out
+ * @var IdemIpRaCfg::options         more options, whole and ready to send, or EMBED_NULL
  * @var IdemIpRaCfg::options_len     the octets of them, at most IDEMIP_RA_OPTIONS_BYTES
- * @var IdemIpRaCfg::search          the domain names of the DNS Search List (RFC 8106 sec 5.2), or NULL. Each name is
- * in the form of RFC 1035 sec 3.1, and one follows the other. A DHCPv6 server gives its list in the same form. Bind
- * refuses a list in a build with IDEMIP_ENABLE_RA_SEARCH_LIST at 0
+ * @var IdemIpRaCfg::search          the domain names of the DNS Search List (RFC 8106 sec 5.2), or EMBED_NULL. Each
+ * name is in the form of RFC 1035 sec 3.1, and one follows the other. A DHCPv6 server gives its list in the same form.
+ * Bind refuses a list in a build with IDEMIP_ENABLE_RA_SEARCH_LIST at 0
  * @var IdemIpRaCfg::search_len      the octets of them. The option of the list has 8 octets more, and goes up to a
  *                                   multiple of 8. With @c options_len it is at most IDEMIP_RA_OPTIONS_BYTES
  * @var IdemIpRaCfg::search_s        the lifetime of the list, or 0 for three times MaxRtrAdvInterval
@@ -120,22 +120,22 @@ typedef enum
  */
 typedef struct
 {
-    const uint8_t *mac;
-    const uint8_t *options;
-    size_t options_len;
-    const uint8_t *search;
-    size_t search_len;
-    uint32_t search_s;
-    uint32_t reachable_ms;
-    uint32_t retrans_ms;
-    uint32_t mtu;
-    uint32_t preferred_max_s;
-    uint32_t valid_max_s;
-    uint16_t lifetime_s;
-    uint16_t max_interval_s;
-    uint16_t min_interval_s;
-    uint8_t cur_hop;
-    uint8_t preference;
+    const embed_u8 *mac;
+    const embed_u8 *options;
+    embed_word options_len;
+    const embed_u8 *search;
+    embed_word search_len;
+    embed_u32 search_s;
+    embed_u32 reachable_ms;
+    embed_u32 retrans_ms;
+    embed_u32 mtu;
+    embed_u32 preferred_max_s;
+    embed_u32 valid_max_s;
+    embed_u16 lifetime_s;
+    embed_u16 max_interval_s;
+    embed_u16 min_interval_s;
+    embed_u8 cur_hop;
+    embed_u8 preference;
     embed_bool managed;
     embed_bool other;
     embed_bool answer_unicast;
@@ -151,8 +151,8 @@ typedef struct
 /** @brief What a start, a stop, an announce and a tick take: the clock, and a random word for the next interval. */
 typedef struct
 {
-    uint32_t now_ms;
-    uint32_t rand;
+    embed_u32 now_ms;
+    embed_u32 rand;
 } RaTimeArgs;
 
 /**
@@ -176,13 +176,13 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *prefix;
-    uint32_t valid_s;
-    uint32_t preferred_s;
-    uint32_t hold_s;
-    uint8_t kind;
-    uint8_t len;
-    uint8_t preference;
+    const embed_u8 *prefix;
+    embed_u32 valid_s;
+    embed_u32 preferred_s;
+    embed_u32 hold_s;
+    embed_u8 kind;
+    embed_u8 len;
+    embed_u8 preference;
     embed_bool on_link;
     embed_bool autonomous;
     embed_bool pd_preferred;
@@ -199,10 +199,10 @@ typedef struct
  */
 typedef struct
 {
-    const uint8_t *msg;
-    size_t len;
-    const uint8_t *src;
-    uint8_t hop_limit;
+    const embed_u8 *msg;
+    embed_word len;
+    const embed_u8 *src;
+    embed_u8 hop_limit;
 } RaMsgArgs;
 
 /**
@@ -214,9 +214,9 @@ typedef struct
  */
 typedef struct
 {
-    uint8_t *out;
-    const uint8_t *src;
-    size_t cap;
+    embed_u8 *out;
+    const embed_u8 *src;
+    embed_word cap;
 } RaBuildArgs;
 
 /**
@@ -263,14 +263,14 @@ typedef struct
     RaEdgeArgs edge_args;
 
     embed_stored_u64 next_at;
-    size_t len;
-    uint32_t until_ms;
-    uint8_t dst[IDEMIP_IP6_ADDR_LEN];
+    embed_word len;
+    embed_u32 until_ms;
+    embed_u8 dst[IDEMIP_IP6_ADDR_LEN];
     IdemIpStatus status;
     IdemIpRaState state;
-    uint8_t entry;
-    uint8_t items;
-    uint8_t conflict;
+    embed_u8 entry;
+    embed_u8 items;
+    embed_u8 conflict;
     embed_bool owed;
 } RaIo;
 
@@ -279,7 +279,7 @@ typedef struct
 // ---------------------------------------------------------------------------
 
 #define IDEMIP_RA_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_RA_OFF_CTX (IDEMIP_RA_OFF_IO + IDEMIP_ROUND_UP(sizeof(RaIo), IDEMIP_ALIGN))
+#define IDEMIP_RA_OFF_CTX (IDEMIP_RA_OFF_IO + IDEMIP_ROUND_UP(EMBED_SIZEOF(RaIo), IDEMIP_ALIGN))
 #define IDEMIP_RA_OFF_ITEMS (IDEMIP_RA_OFF_IO + IDEMIP_RA_CTX_BYTES)
 #define IDEMIP_RA_OFF_ANSWERS (IDEMIP_RA_OFF_ITEMS + (IDEMIP_RA_ITEMS << IDEMIP_RA_ITEM_SHIFT))
 #define IDEMIP_RA_OFF_END                                                                                              \
@@ -325,30 +325,30 @@ typedef struct
  */
 typedef struct
 {
-    void (*const bind)(uint8_t *work);
-    void (*const item_set)(uint8_t *work);
-    void (*const start)(uint8_t *work);
-    void (*const announce)(uint8_t *work);
-    void (*const stop)(uint8_t *work);
-    void (*const solicit)(uint8_t *work);
-    void (*const check)(uint8_t *work);
-    void (*const edge)(uint8_t *work);
-    void (*const tick)(uint8_t *work);
-    void (*const build)(uint8_t *work);
-    void (*const wait)(uint8_t *work);
+    void (*const bind)(embed_u8 *work);
+    void (*const item_set)(embed_u8 *work);
+    void (*const start)(embed_u8 *work);
+    void (*const announce)(embed_u8 *work);
+    void (*const stop)(embed_u8 *work);
+    void (*const solicit)(embed_u8 *work);
+    void (*const check)(embed_u8 *work);
+    void (*const edge)(embed_u8 *work);
+    void (*const tick)(embed_u8 *work);
+    void (*const build)(embed_u8 *work);
+    void (*const wait)(embed_u8 *work);
 } RaNs;
 
-void idemip_ra_bind(uint8_t *work);
-void idemip_ra_item_set(uint8_t *work);
-void idemip_ra_start(uint8_t *work);
-void idemip_ra_announce(uint8_t *work);
-void idemip_ra_stop(uint8_t *work);
-void idemip_ra_solicit(uint8_t *work);
-void idemip_ra_check(uint8_t *work);
-void idemip_ra_edge(uint8_t *work);
-void idemip_ra_tick(uint8_t *work);
-void idemip_ra_build(uint8_t *work);
-void idemip_ra_wait(uint8_t *work);
+void idemip_ra_bind(embed_u8 *work);
+void idemip_ra_item_set(embed_u8 *work);
+void idemip_ra_start(embed_u8 *work);
+void idemip_ra_announce(embed_u8 *work);
+void idemip_ra_stop(embed_u8 *work);
+void idemip_ra_solicit(embed_u8 *work);
+void idemip_ra_check(embed_u8 *work);
+void idemip_ra_edge(embed_u8 *work);
+void idemip_ra_tick(embed_u8 *work);
+void idemip_ra_build(embed_u8 *work);
+void idemip_ra_wait(embed_u8 *work);
 
 /** @brief The one symbol this module exports. It is constant, so it costs no RAM. */
 EMBED_TABLE_STORAGE RaNs Ra EMBED_UNUSED = {.bind = idemip_ra_bind,

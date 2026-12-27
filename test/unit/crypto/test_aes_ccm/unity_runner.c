@@ -81,13 +81,13 @@ int main(void)
   UnityBegin("test/unit/crypto/test_aes_ccm/test_aes_ccm.c");
   run_test(test_the_operands_of_the_examples, "test_the_operands_of_the_examples", 158);
   run_test(test_long_associated_data, "test_long_associated_data", 168);
-  run_test(test_each_length_gives_the_values_of_openssl, "test_each_length_gives_the_values_of_openssl", 211);
-  run_test(test_a_record_that_is_not_right_does_not_open, "test_a_record_that_is_not_right_does_not_open", 222);
-  run_test(test_the_length_in_front_of_the_associated_data, "test_the_length_in_front_of_the_associated_data", 281);
-  run_test(test_a_key_has_a_last_call, "test_a_key_has_a_last_call", 299);
-  run_test(test_a_tag_alone_does_not_open, "test_a_tag_alone_does_not_open", 327);
-  run_test(test_a_record_that_ccm_does_not_have, "test_a_record_that_ccm_does_not_have", 355);
-  run_test(test_a_key_of_another_length_is_a_refusal, "test_a_key_of_another_length_is_a_refusal", 369);
+  run_test(test_each_length_gives_the_values_of_openssl, "test_each_length_gives_the_values_of_openssl", 212);
+  run_test(test_a_record_that_is_not_right_does_not_open, "test_a_record_that_is_not_right_does_not_open", 223);
+  run_test(test_the_length_in_front_of_the_associated_data, "test_the_length_in_front_of_the_associated_data", 282);
+  run_test(test_a_key_has_a_last_call, "test_a_key_has_a_last_call", 300);
+  run_test(test_a_tag_alone_does_not_open, "test_a_tag_alone_does_not_open", 328);
+  run_test(test_a_record_that_ccm_does_not_have, "test_a_record_that_ccm_does_not_have", 356);
+  run_test(test_a_key_of_another_length_is_a_refusal, "test_a_key_of_another_length_is_a_refusal", 372);
 
   return UNITY_END();
 }

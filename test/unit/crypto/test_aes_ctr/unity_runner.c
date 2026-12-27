@@ -76,8 +76,8 @@ int main(void)
   UnityBegin("test/unit/crypto/test_aes_ctr/test_aes_ctr.c");
   run_test(test_the_vectors_of_sp_800_38a, "test_the_vectors_of_sp_800_38a", 69);
   run_test(test_a_counter_turns_in_its_own_octets, "test_a_counter_turns_in_its_own_octets", 80);
-  run_test(test_a_text_with_too_many_blocks_is_a_refusal, "test_a_text_with_too_many_blocks_is_a_refusal", 112);
-  run_test(test_the_block_and_the_refusal, "test_the_block_and_the_refusal", 128);
+  run_test(test_a_text_with_too_many_blocks_is_a_refusal, "test_a_text_with_too_many_blocks_is_a_refusal", 113);
+  run_test(test_the_block_and_the_refusal, "test_the_block_and_the_refusal", 129);
 
   return UNITY_END();
 }

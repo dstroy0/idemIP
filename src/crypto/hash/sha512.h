@@ -64,15 +64,15 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
-    void (*begin)(uint8_t *work);
-    void (*begin384)(uint8_t *work);
-    void (*begin512_224)(uint8_t *work);
-    void (*begin512_256)(uint8_t *work);
-    void (*take)(uint8_t *work, const uint8_t *msg, size_t len);
-    const uint8_t *(*finish)(uint8_t *work);
-    void (*hmac_begin)(uint8_t *work, const uint8_t *key, size_t len);
-    void (*hmac_begin384)(uint8_t *work, const uint8_t *key, size_t len);
-    const uint8_t *(*hmac_finish)(uint8_t *work);
+    void (*begin)(embed_u8 *work);
+    void (*begin384)(embed_u8 *work);
+    void (*begin512_224)(embed_u8 *work);
+    void (*begin512_256)(embed_u8 *work);
+    void (*take)(embed_u8 *work, const embed_u8 *msg, embed_word len);
+    const embed_u8 *(*finish)(embed_u8 *work);
+    void (*hmac_begin)(embed_u8 *work, const embed_u8 *key, embed_word len);
+    void (*hmac_begin384)(embed_u8 *work, const embed_u8 *key, embed_word len);
+    const embed_u8 *(*hmac_finish)(embed_u8 *work);
 } Sha512Ns;
 EMBED_TABLE_LAYOUT(Sha512Ns, begin, begin384, begin512_224, begin512_256, take, finish, hmac_begin, hmac_begin384,
                    hmac_finish);
@@ -80,15 +80,15 @@ EMBED_TABLE_LAYOUT(Sha512Ns, begin, begin384, begin512_224, begin512_256, take, 
 /** @name The entries the table points at.
  *  @brief Nameable so a static const table can name them, and for no other reason. The table is the surface.
  *  @{ */
-void idemip_sha512_begin(uint8_t *work);
-void idemip_sha512_begin384(uint8_t *work);
-void idemip_sha512_begin512_224(uint8_t *work);
-void idemip_sha512_begin512_256(uint8_t *work);
-void idemip_sha512_take(uint8_t *work, const uint8_t *msg, size_t len);
-const uint8_t *idemip_sha512_finish(uint8_t *work);
-void idemip_sha512_hmac_begin(uint8_t *work, const uint8_t *key, size_t len);
-void idemip_sha512_hmac_begin384(uint8_t *work, const uint8_t *key, size_t len);
-const uint8_t *idemip_sha512_hmac_finish(uint8_t *work);
+void idemip_sha512_begin(embed_u8 *work);
+void idemip_sha512_begin384(embed_u8 *work);
+void idemip_sha512_begin512_224(embed_u8 *work);
+void idemip_sha512_begin512_256(embed_u8 *work);
+void idemip_sha512_take(embed_u8 *work, const embed_u8 *msg, embed_word len);
+const embed_u8 *idemip_sha512_finish(embed_u8 *work);
+void idemip_sha512_hmac_begin(embed_u8 *work, const embed_u8 *key, embed_word len);
+void idemip_sha512_hmac_begin384(embed_u8 *work, const embed_u8 *key, embed_word len);
+const embed_u8 *idemip_sha512_hmac_finish(embed_u8 *work);
 /** @} */
 
 /**

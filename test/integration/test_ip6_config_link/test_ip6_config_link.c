@@ -14,40 +14,40 @@
 #include "src/udp/udp.h"
 
 #define LIFE 40000u // each lifetime of the server, in seconds, where a case has no other one
-#define P_FLAG ((uint8_t)IDEMIP_ICMP6_ND_PREFIX_FLAG_P)
+#define P_FLAG ((embed_u8)IDEMIP_ICMP6_ND_PREFIX_FLAG_P)
 
-static const uint8_t g_duid[] = {0u, 3u, 0u, 1u, 0x02u, 0u, 0u, 0u, 0u, 0x0Au};
-static const uint8_t g_server_duid[] = {0u, 3u, 0u, 1u, 0x02u, 0u, 0u, 0u, 0u, 0xA0u};
-static const IdemIpDhcp6Cfg g_plain = {.duid = g_duid, .iaid = 7u, .pd_iaid = 9u, .duid_len = sizeof g_duid};
+static const embed_u8 g_duid[] = {0u, 3u, 0u, 1u, 0x02u, 0u, 0u, 0u, 0u, 0x0Au};
+static const embed_u8 g_server_duid[] = {0u, 3u, 0u, 1u, 0x02u, 0u, 0u, 0u, 0u, 0xA0u};
+static const IdemIpDhcp6Cfg g_plain = {.duid = g_duid, .iaid = 7u, .pd_iaid = 9u, .duid_len = EMBED_SIZEOF(g_duid)};
 
 // What the server does, and what it heard.
 static struct
 {
     Addr6 addr;
-    uint32_t t1_s;
-    uint32_t t2_s;
-    uint32_t preferred_s;
-    uint32_t valid_s;
-    uint32_t pd_iaid;
-    uint32_t pd_valid_s;
+    embed_u32 t1_s;
+    embed_u32 t2_s;
+    embed_u32 preferred_s;
+    embed_u32 valid_s;
+    embed_u32 pd_iaid;
+    embed_u32 pd_valid_s;
     embed_bool no_prefix; // the server has no answer for the prefix
     embed_bool names;     // a Reply with the leases has a server of names too
     embed_bool silent;
     embed_bool key;      // a Reply has the key for a Reconfigure
     embed_bool stranger; // no address of a Confirm is of this link
     unsigned heard[IDEMIP_DHCP6_RELAY_REPL + 1u];
-    uint8_t hint;        // the prefix-length that the last Solicit asked for
-    const uint8_t *from; // the address that the Replies come from, or null for the router
-    uint8_t request[FRAME];
-    size_t request_len;
-    uint8_t reply[FRAME];
-    size_t reply_len;
+    embed_u8 hint;        // the prefix-length that the last Solicit asked for
+    const embed_u8 *from; // the address that the Replies come from, or null for the router
+    embed_u8 request[FRAME];
+    embed_word request_len;
+    embed_u8 reply[FRAME];
+    embed_word reply_len;
 } g_server;
 
 void setUp(void)
 {
     hosts_reset();
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = &g_server, .val = 0, .bytes = sizeof g_server);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = &g_server, .val = 0, .bytes = EMBED_SIZEOF(g_server));
     static const Addr6 first = {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 0x55u, [15] = 1u};
     keep(g_server.addr, first);
     g_server.t1_s = LIFE / 2u;
@@ -65,65 +65,66 @@ void tearDown(void)
 // --- the server ----------------------------------------------------------------
 
 // An option of the last message to the server, or null.
-static const uint8_t *asked(uint16_t code)
+static const embed_u8 *asked(embed_u16 code)
 {
-    for (size_t at = IDEMIP_DHCP6_MSG_OFF_OPTIONS; at + IDEMIP_DHCP6_OPT_HDR_LEN <= g_server.request_len;)
+    for (embed_word at = IDEMIP_DHCP6_MSG_OFF_OPTIONS; at + IDEMIP_DHCP6_OPT_HDR_LEN <= g_server.request_len;)
     {
         // Explicit cast narrows the read to its width.
-        const uint8_t *const option = g_server.request + at;
-        if ((uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = option, .width = MMGR_ENDIAN_16) == code)
+        const embed_u8 *const option = g_server.request + at;
+        if ((embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = option, .width = MMGR_ENDIAN_16) == code)
         {
             return option;
         }
         // Explicit cast narrows the read to its width.
-        at += IDEMIP_DHCP6_OPT_HDR_LEN +
-              (size_t)(uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = option + 2u, .width = MMGR_ENDIAN_16);
+        at = (embed_word)(at + (IDEMIP_DHCP6_OPT_HDR_LEN +
+                                (embed_word)(embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = option + 2u,
+                                                                  .width = MMGR_ENDIAN_16)));
     }
-    return NULL;
+    return EMBED_NULL;
 }
 
-static uint8_t *put(uint16_t code, uint16_t len)
+static embed_u8 *put(embed_u16 code, embed_u16 len)
 {
-    uint8_t *const option = g_server.reply + g_server.reply_len;
+    embed_u8 *const option = g_server.reply + g_server.reply_len;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = option, .val = code, .width = MMGR_ENDIAN_16);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = option + 2u, .val = len, .width = MMGR_ENDIAN_16);
-    g_server.reply_len += IDEMIP_DHCP6_OPT_HDR_LEN + (size_t)len;
+    g_server.reply_len = (embed_word)(g_server.reply_len + (IDEMIP_DHCP6_OPT_HDR_LEN + (embed_word)len));
     return option + IDEMIP_DHCP6_OPT_HDR_LEN;
 }
 
-static void put_octets(uint16_t code, const uint8_t *from, uint16_t len)
+static void put_octets(embed_u16 code, const embed_u8 *from, embed_u16 len)
 {
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = put(code, len), .src = from, .bytes = len);
 }
 
 // The reply, from the router to the link-local address of the host. @p sum adds to the checksum, and 0 is right.
-static void give_reply(uint16_t sum)
+static void give_reply(embed_u16 sum)
 {
-    static uint8_t frame[FRAME];
-    uint8_t *const ip = frame + IDEMIP_ETH_HDR_LEN;
-    uint8_t *const udp = ip + IDEMIP_IPV6_HDR_LEN;
-    const uint16_t len = (uint16_t)(IDEMIP_UDP_HDR_LEN + g_server.reply_len);
-    const uint8_t *const dst = link_local(0u);
-    const uint8_t *const src = (g_server.from != NULL) ? g_server.from : g_router;
+    static embed_u8 frame[FRAME];
+    embed_u8 *const ip = frame + IDEMIP_ETH_HDR_LEN;
+    embed_u8 *const udp = ip + IDEMIP_IPV6_HDR_LEN;
+    const embed_u16 len = (embed_u16)(IDEMIP_UDP_HDR_LEN + g_server.reply_len);
+    const embed_u8 *const dst = link_local(0u);
+    const embed_u8 *const src = (g_server.from != EMBED_NULL) ? g_server.from : g_router;
     TEST_ASSERT_NOT_NULL(dst);
-    idemip_eth_build(frame, g_mac[0], g_mac[ROUTER], (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    idemip_eth_build(frame, g_mac[0], g_mac[ROUTER], (embed_u16)IDEMIP_ETHERTYPE_IPV6);
     const IdemIpIp6BuildArgs header = {
         .src = src, .dst = dst, .payload_len = len, .next_hdr = IDEMIP_UDP_PROTO, .hop_limit = 64u};
     idemip_ip6_build(ip, &header);
     udp_write.build(udp, IDEMIP_DHCP6_PORT_SERVER, IDEMIP_DHCP6_PORT_CLIENT, len);
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = udp + IDEMIP_UDP_HDR_LEN, .src = g_server.reply,
                .bytes = g_server.reply_len);
-    uint32_t pseudo_sum = 0u;
+    embed_u32 pseudo_sum = 0u;
     TEST_ASSERT_TRUE(pseudo.accum6(&pseudo_sum, IDEMIP_UDP_PROTO, src, dst, len));
-    idemip_udp_set_cksum(udp, (uint16_t)(idemip_cksum_final(idemip_cksum_accum(pseudo_sum, udp, len)) + sum));
-    put_on_wire(ROUTER, frame, (size_t)IDEMIP_ETH_HDR_LEN + IDEMIP_IPV6_HDR_LEN + len);
+    idemip_udp_set_cksum(udp, (embed_u16)(idemip_cksum_final(idemip_cksum_accum(pseudo_sum, udp, len)) + sum));
+    put_on_wire(ROUTER, frame, (embed_word)IDEMIP_ETH_HDR_LEN + IDEMIP_IPV6_HDR_LEN + len);
 }
 
 static void put_leases(void)
 {
-    if (asked(IDEMIP_DHCP6_OPT_IA_NA) != NULL)
+    if (asked(IDEMIP_DHCP6_OPT_IA_NA) != EMBED_NULL)
     {
-        uint8_t *const ia = put(IDEMIP_DHCP6_OPT_IA_NA, 40u);
+        embed_u8 *const ia = put(IDEMIP_DHCP6_OPT_IA_NA, 40u);
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ia, .val = g_plain.iaid, .width = MMGR_ENDIAN_32);
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ia + 4u, .val = g_server.t1_s, .width = MMGR_ENDIAN_32);
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ia + 8u, .val = g_server.t2_s, .width = MMGR_ENDIAN_32);
@@ -135,10 +136,10 @@ static void put_leases(void)
                    .width = MMGR_ENDIAN_32);
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ia + 36u, .val = g_server.valid_s, .width = MMGR_ENDIAN_32);
     }
-    if (asked(IDEMIP_DHCP6_OPT_IA_PD) != NULL && !g_server.no_prefix)
+    if (asked(IDEMIP_DHCP6_OPT_IA_PD) != EMBED_NULL && !g_server.no_prefix)
     {
         static const Addr6 prefix = {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 0x66u};
-        uint8_t *const ia = put(IDEMIP_DHCP6_OPT_IA_PD, 41u);
+        embed_u8 *const ia = put(IDEMIP_DHCP6_OPT_IA_PD, 41u);
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ia, .val = g_server.pd_iaid, .width = MMGR_ENDIAN_32);
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ia + 4u, .val = g_server.t1_s, .width = MMGR_ENDIAN_32);
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ia + 8u, .val = g_server.t2_s, .width = MMGR_ENDIAN_32);
@@ -156,26 +157,26 @@ static void put_leases(void)
 }
 
 #if IDEMIP_ENABLE_DHCP6_RECONFIGURE
-static const uint8_t g_server_key[IDEMIP_DHCP6_AUTH_VALUE_LEN] = {0x5Au, 1u, 2u, 3u, [15] = 0xA5u};
+static const embed_u8 g_server_key[IDEMIP_DHCP6_AUTH_VALUE_LEN] = {0x5Au, 1u, 2u, 3u, [15] = 0xA5u};
 
 // RFC 9915 sec 20.4.1. The return is where the value of the option is.
-static uint8_t *put_auth(uint8_t type, uint8_t replay)
+static embed_u8 *put_auth(embed_u8 type, embed_u8 replay)
 {
-    uint8_t *const auth = put(IDEMIP_DHCP6_OPT_AUTH, IDEMIP_DHCP6_AUTH_LEN);
+    embed_u8 *const auth = put(IDEMIP_DHCP6_OPT_AUTH, IDEMIP_DHCP6_AUTH_LEN);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = auth, .val = 0, .bytes = IDEMIP_DHCP6_AUTH_LEN);
     auth[IDEMIP_DHCP6_AUTH_OFF_PROTOCOL] = IDEMIP_DHCP6_AUTH_RKAP;
     auth[IDEMIP_DHCP6_AUTH_OFF_ALGORITHM] = IDEMIP_DHCP6_AUTH_HMAC_MD5;
     auth[IDEMIP_DHCP6_AUTH_OFF_TYPE - 1u] = replay;
     auth[IDEMIP_DHCP6_AUTH_OFF_TYPE] = type;
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = auth + IDEMIP_DHCP6_AUTH_OFF_VALUE, .src = g_server_key,
-               .bytes = sizeof g_server_key);
+               .bytes = EMBED_SIZEOF(g_server_key));
     return auth + IDEMIP_DHCP6_AUTH_OFF_VALUE;
 }
 
 // The key goes one time, with the first lease.
 static void put_key(void)
 {
-    if (g_server.key && asked(IDEMIP_DHCP6_OPT_RECONF_ACCEPT) != NULL)
+    if (g_server.key && asked(IDEMIP_DHCP6_OPT_RECONF_ACCEPT) != EMBED_NULL)
     {
         (void)put(IDEMIP_DHCP6_OPT_RECONF_ACCEPT, 0u);
         (void)put_auth(IDEMIP_DHCP6_AUTH_TYPE_KEY, 1u);
@@ -184,42 +185,42 @@ static void put_key(void)
 }
 #endif
 
-static void put_status(uint16_t code)
+static void put_status(embed_u16 code)
 {
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = put(IDEMIP_DHCP6_OPT_STATUS_CODE, 2u), .val = code,
                .width = MMGR_ENDIAN_16);
 }
 
 // RFC 9915 sec 18.3: the server answers each message of the client.
-static void serve(const uint8_t *frame)
+static void serve(const embed_u8 *frame)
 {
     static const Addr6 servers = {0xFFu, 0x02u, [13] = 1u, [15] = 2u};
-    const uint8_t *const ip = frame + IDEMIP_ETH_HDR_LEN;
-    const uint8_t *const udp = ip + IDEMIP_IPV6_HDR_LEN;
+    const embed_u8 *const ip = frame + IDEMIP_ETH_HDR_LEN;
+    const embed_u8 *const udp = ip + IDEMIP_IPV6_HDR_LEN;
     if (idemip_eth_type(frame) != IDEMIP_ETHERTYPE_IPV6 || idemip_ip6_next_hdr(ip) != IDEMIP_UDP_PROTO ||
         idemip_udp_dst_port(udp) == 53u) // the server of names is silent
     {
         return;
     }
-    const uint16_t len = idemip_udp_len(udp);
-    uint32_t sum = 0u;
+    const embed_u16 len = idemip_udp_len(udp);
+    embed_u32 sum = 0u;
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_DHCP6_PORT_SERVER, idemip_udp_dst_port(udp));
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_DHCP6_PORT_CLIENT, idemip_udp_src_port(udp));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(servers, idemip_ip6_dst(ip), IDEMIP_IP6_ADDR_LEN);
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFEu, idemip_ip6_src(ip)[0], "the source is the link-local address");
     TEST_ASSERT_TRUE(pseudo.accum6(&sum, IDEMIP_UDP_PROTO, idemip_ip6_src(ip), servers, len));
     TEST_ASSERT_EQUAL_HEX16(0u, idemip_cksum_final(idemip_cksum_accum(sum, udp, len)));
-    g_server.request_len = (size_t)len - IDEMIP_UDP_HDR_LEN;
+    g_server.request_len = (embed_word)((embed_word)len - IDEMIP_UDP_HDR_LEN);
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = g_server.request, .src = udp + IDEMIP_UDP_HDR_LEN,
                .bytes = g_server.request_len);
-    const uint8_t type = g_server.request[0];
+    const embed_u8 type = g_server.request[0];
     g_server.heard[type]++;
-    const uint8_t *const wanted = (type == IDEMIP_DHCP6_SOLICIT) ? asked(IDEMIP_DHCP6_OPT_IA_PD) : NULL;
-    if (wanted != NULL)
+    const embed_u8 *const wanted = (type == IDEMIP_DHCP6_SOLICIT) ? asked(IDEMIP_DHCP6_OPT_IA_PD) : EMBED_NULL;
+    if (wanted != EMBED_NULL)
     {
         // Explicit cast narrows the read to its width.
-        const uint16_t octets =
-            (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = wanted + 2u, .width = MMGR_ENDIAN_16);
+        const embed_u16 octets =
+            (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = wanted + 2u, .width = MMGR_ENDIAN_16);
         g_server.hint = (octets > 12u) ? wanted[(2u * IDEMIP_DHCP6_OPT_HDR_LEN) + 12u + 8u] : 0u;
     }
     if (g_server.silent)
@@ -228,13 +229,13 @@ static void serve(const uint8_t *frame)
     }
     // Explicit cast narrows the read to its width.
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = g_server.reply, .src = g_server.request, .bytes = 4u);
-    g_server.reply[0] = (uint8_t)((type == IDEMIP_DHCP6_SOLICIT) ? IDEMIP_DHCP6_ADVERTISE : IDEMIP_DHCP6_REPLY);
+    g_server.reply[0] = (embed_u8)((type == IDEMIP_DHCP6_SOLICIT) ? IDEMIP_DHCP6_ADVERTISE : IDEMIP_DHCP6_REPLY);
     g_server.reply_len = 4u;
-    const uint8_t *const client = asked(IDEMIP_DHCP6_OPT_CLIENTID);
+    const embed_u8 *const client = asked(IDEMIP_DHCP6_OPT_CLIENTID);
     TEST_ASSERT_NOT_NULL(client);
     put_octets(IDEMIP_DHCP6_OPT_CLIENTID, client + 4u,
-               (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = client + 2u, .width = MMGR_ENDIAN_16));
-    put_octets(IDEMIP_DHCP6_OPT_SERVERID, g_server_duid, sizeof g_server_duid);
+               (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = client + 2u, .width = MMGR_ENDIAN_16));
+    put_octets(IDEMIP_DHCP6_OPT_SERVERID, g_server_duid, EMBED_SIZEOF(g_server_duid));
     switch (type)
     {
     case IDEMIP_DHCP6_SOLICIT:
@@ -281,14 +282,14 @@ static const Dhcp6Io *client(void)
 }
 
 // The events since the last call.
-static uint8_t news(void)
+static embed_u8 news(void)
 {
-    const uint8_t seen = conf()->events;
+    const embed_u8 seen = conf()->events;
     conf()->events = 0u;
     return seen;
 }
 
-static unsigned heard(uint8_t type)
+static unsigned heard(embed_u8 type)
 {
     return g_server.heard[type];
 }
@@ -304,14 +305,14 @@ static void host_with(const IdemIpDhcp6Cfg *cfg, embed_bool always)
 }
 
 // A Router Advertisement with @p flags and no prefix.
-static void router_says(uint8_t flags)
+static void router_says(embed_u8 flags)
 {
     advertisement(1800u, flags);
     tell(g_router, g_all_nodes);
 }
 
 // One with the prefix of the case, with a last octet that is @p which.
-static void router_has(uint8_t flags, uint8_t which, uint8_t prefix_flags, uint32_t preferred_s)
+static void router_has(embed_u8 flags, embed_u8 which, embed_u8 prefix_flags, embed_u32 preferred_s)
 {
     Addr6 prefix;
     keep(prefix, g_net);
@@ -323,7 +324,7 @@ static void router_has(uint8_t flags, uint8_t which, uint8_t prefix_flags, uint3
 
 static void link_goes(embed_bool up)
 {
-    const uint16_t flag = (uint16_t)IDEMIP_NETIF_FLAG_LINK_UP;
+    const embed_u16 flag = (embed_u16)IDEMIP_NETIF_FLAG_LINK_UP;
     set_flags(0u, up ? flag : 0u, up ? 0u : flag);
 }
 
@@ -364,7 +365,7 @@ void test_a_router_with_the_m_flag_gives_an_address(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_IDLE, client()->state);
     g_logged = 0u;
     router_says(IDEMIP_ICMP6_RA_FLAG_M);
-    const uint8_t *const target = icmp_of(next_test(0u)) + IDEMIP_ICMP6_OFF_NS_TARGET;
+    const embed_u8 *const target = icmp_of(next_test(0u)) + IDEMIP_ICMP6_OFF_NS_TARGET;
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_server.addr, target, IDEMIP_IP6_ADDR_LEN);
     TEST_ASSERT_NULL(global(0u));
     TEST_ASSERT_EQUAL_UINT(1u, heard(IDEMIP_DHCP6_SOLICIT));
@@ -573,7 +574,7 @@ void test_a_lease_puts_no_prefix_on_the_link(void)
     keep(prefix, g_server.addr);
     prefix[15] = 0u;
     advertisement(1800u, 0u);
-    option_prefix(prefix, (uint8_t)IDEMIP_ICMP6_ND_PREFIX_FLAG_L, LIFE, LIFE);
+    option_prefix(prefix, (embed_u8)IDEMIP_ICMP6_ND_PREFIX_FLAG_L, LIFE, LIFE);
     tell(g_router, g_all_nodes);
     run_for(100u);
     nd->tick_args.now_ms = g_now;
@@ -878,9 +879,9 @@ void test_a_link_that_comes_back_with_no_p_flag_has_a_rebind(void)
 #if IDEMIP_ENABLE_DHCP6_PD && IDEMIP_ENABLE_PD_PREFERRED
     g_config[0].pd_preferred = g_msg;
     host_with(&g_plain, EMBED_FALSE);
-    router_has(0u, 1u, (uint8_t)(PREFIX_LA | P_FLAG), LIFE);
+    router_has(0u, 1u, (embed_u8)(PREFIX_LA | P_FLAG), LIFE);
     run_for(6000u);
-    router_has(0u, 1u, (uint8_t)(PREFIX_LA | P_FLAG), 0u);
+    router_has(0u, 1u, (embed_u8)(PREFIX_LA | P_FLAG), 0u);
     run_for(1000u);
     link_goes(EMBED_FALSE);
     run_for(1000u);
@@ -933,27 +934,27 @@ void test_a_router_with_the_p_flag_gives_a_prefix(void)
     g_server.t1_s = 1000u;
     g_server.t2_s = 2000u;
     host_with(&g_plain, EMBED_FALSE);
-    router_has(0u, 1u, (uint8_t)(PREFIX_LA | P_FLAG), LIFE);
+    router_has(0u, 1u, (embed_u8)(PREFIX_LA | P_FLAG), LIFE);
     run_for(6000u);
     TEST_ASSERT_EQUAL_UINT8(1u, client()->prefix_count);
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(64u, g_server.hint, "a prefix that is short enough for SLAAC");
     TEST_ASSERT_NULL(asked(IDEMIP_DHCP6_OPT_IA_NA));
     TEST_ASSERT_NULL(global(0u));
     TEST_ASSERT_EQUAL_UINT(0u, heard(IDEMIP_DHCP6_REBIND));
-    router_has(0u, 2u, (uint8_t)(PREFIX_LA | P_FLAG), LIFE);
+    router_has(0u, 2u, (embed_u8)(PREFIX_LA | P_FLAG), LIFE);
     run_for(6000u);
     TEST_ASSERT_EQUAL_UINT(1u, heard(IDEMIP_DHCP6_REBIND));
     // The list goes to no prefix. "The lifetimes of any prefixes already obtained via DHCPv6 are unaffected."
-    router_has(0u, 1u, (uint8_t)(PREFIX_LA | P_FLAG), 0u);
+    router_has(0u, 1u, (embed_u8)(PREFIX_LA | P_FLAG), 0u);
     run_for(6000u);
     TEST_ASSERT_EQUAL_UINT(2u, heard(IDEMIP_DHCP6_REBIND));
-    router_has(0u, 2u, (uint8_t)(PREFIX_LA | P_FLAG), 0u);
+    router_has(0u, 2u, (embed_u8)(PREFIX_LA | P_FLAG), 0u);
     run_for(1200000u);
     TEST_ASSERT_EQUAL_UINT(2u, heard(IDEMIP_DHCP6_REBIND));
     TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, heard(IDEMIP_DHCP6_RENEW), "T1 is over, and the client is on hold");
     TEST_ASSERT_EQUAL_UINT8(1u, client()->prefix_count);
     // The flag comes back, and the client asks if its prefix is still right.
-    router_has(0u, 1u, (uint8_t)(PREFIX_LA | P_FLAG), LIFE);
+    router_has(0u, 1u, (embed_u8)(PREFIX_LA | P_FLAG), LIFE);
     run_for(6000u);
     TEST_ASSERT_EQUAL_UINT(3u, heard(IDEMIP_DHCP6_REBIND));
     // The M flag is no reason to ask for an address while each prefix has the P flag.
@@ -974,10 +975,10 @@ void test_a_router_with_the_p_flag_gives_a_prefix(void)
 
 #if IDEMIP_ENABLE_DHCP6_PD && IDEMIP_ENABLE_PD_PREFERRED && IDEMIP_ENABLE_ND6_SOURCE_ROUTER
 // Whether the prefix of the server is one of @p from.
-static embed_bool gave(const uint8_t *from)
+static embed_bool gave(const embed_u8 *from)
 {
     static const Addr6 addr = {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 0x66u, [15] = 1u};
-    uint8_t *const cache = IDEMIP_NDP_IO(g_host[0].u.ndp)->bind_args.nd6;
+    embed_u8 *const cache = IDEMIP_NDP_IO(g_host[0].u.ndp)->bind_args.nd6;
     Nd6Io *const nd = IDEMIP_ND6_IO(cache);
     nd->tick_args.now_ms = g_now;
     nd->prefix_args = (Nd6PrefixArgs){.router = from, .prefix = addr};
@@ -995,14 +996,14 @@ void test_a_prefix_belongs_to_each_sender_of_a_reply(void)
     static const Addr6 senders[2] = {{0xFEu, 0x80u, [15] = 0xB1u}, {0x20u, 0x01u, 0x0Du, 0xB8u, [15] = 0xB2u}};
     g_config[0].pd_preferred = g_msg;
     host_with(&g_plain, EMBED_FALSE);
-    router_has(0u, 1u, (uint8_t)(PREFIX_LA | P_FLAG), LIFE);
+    router_has(0u, 1u, (embed_u8)(PREFIX_LA | P_FLAG), LIFE);
     run_for(6000u);
     TEST_ASSERT_TRUE(gave(g_router));
-    for (uint8_t i = 0u; i < 2u; i++)
+    for (embed_u8 i = 0u; i < 2u; i++)
     {
         TEST_ASSERT_FALSE(gave(senders[i]));
         g_server.from = senders[i];
-        router_has(0u, (uint8_t)(i + 2u), (uint8_t)(PREFIX_LA | P_FLAG), LIFE);
+        router_has(0u, (embed_u8)(i + 2u), (embed_u8)(PREFIX_LA | P_FLAG), LIFE);
         run_for(6000u);
         TEST_ASSERT_EQUAL_UINT((unsigned)i + 1u, heard(IDEMIP_DHCP6_REBIND));
         TEST_ASSERT_EQUAL_INT(i == 0u, gave(senders[i]));
@@ -1017,7 +1018,7 @@ void test_a_client_with_an_address_takes_a_prefix_later(void)
 #if IDEMIP_ENABLE_DHCP6_PD && IDEMIP_ENABLE_PD_PREFERRED
     g_config[0].pd_preferred = g_msg;
     bound_host(&g_plain);
-    router_has(IDEMIP_ICMP6_RA_FLAG_M, 1u, (uint8_t)(PREFIX_LA | P_FLAG), LIFE);
+    router_has(IDEMIP_ICMP6_RA_FLAG_M, 1u, (embed_u8)(PREFIX_LA | P_FLAG), LIFE);
     run_for(6000u);
     TEST_ASSERT_EQUAL_UINT(1u, heard(IDEMIP_DHCP6_RENEW));
     TEST_ASSERT_EQUAL_UINT8(1u, client()->prefix_count);
@@ -1041,21 +1042,21 @@ void test_a_client_with_no_lease_asks_for_what_the_prefixes_say(void)
         router_says(IDEMIP_ICMP6_RA_FLAG_M);
         run_for(3000u);
         TEST_ASSERT_NOT_NULL(asked(IDEMIP_DHCP6_OPT_IA_NA));
-        router_has(IDEMIP_ICMP6_RA_FLAG_M, 1u, (uint8_t)(PREFIX_LA | P_FLAG), LIFE);
+        router_has(IDEMIP_ICMP6_RA_FLAG_M, 1u, (embed_u8)(PREFIX_LA | P_FLAG), LIFE);
         if (plain != 0u)
         {
             router_has(IDEMIP_ICMP6_RA_FLAG_M, 3u, IDEMIP_ICMP6_ND_PREFIX_FLAG_L, LIFE);
         }
         run_for(1000u);
         // The client has no prefix yet, so a change of the list starts no Rebind.
-        router_has(IDEMIP_ICMP6_RA_FLAG_M, 2u, (uint8_t)(PREFIX_LA | P_FLAG), LIFE);
+        router_has(IDEMIP_ICMP6_RA_FLAG_M, 2u, (embed_u8)(PREFIX_LA | P_FLAG), LIFE);
         run_for(1000u);
         g_server.silent = EMBED_FALSE;
         run_for(30000u);
         TEST_ASSERT_EQUAL_UINT8(1u, client()->prefix_count);
         TEST_ASSERT_EQUAL_UINT8(64u, g_server.hint);
-        TEST_ASSERT_EQUAL_INT(plain != 0u, asked(IDEMIP_DHCP6_OPT_IA_NA) != NULL);
-        TEST_ASSERT_EQUAL_INT(plain != 0u, global(0u) != NULL);
+        TEST_ASSERT_EQUAL_INT(plain != 0u, asked(IDEMIP_DHCP6_OPT_IA_NA) != EMBED_NULL);
+        TEST_ASSERT_EQUAL_INT(plain != 0u, global(0u) != EMBED_NULL);
         TEST_ASSERT_EQUAL_UINT(0u, heard(IDEMIP_DHCP6_RENEW));
         TEST_ASSERT_EQUAL_UINT(0u, heard(IDEMIP_DHCP6_REBIND));
     }
@@ -1068,9 +1069,9 @@ void test_a_client_on_hold_asks_for_an_address(void)
 #if IDEMIP_ENABLE_DHCP6_PD && IDEMIP_ENABLE_PD_PREFERRED
     g_config[0].pd_preferred = g_msg;
     host_with(&g_plain, EMBED_FALSE);
-    router_has(0u, 1u, (uint8_t)(PREFIX_LA | P_FLAG), LIFE);
+    router_has(0u, 1u, (embed_u8)(PREFIX_LA | P_FLAG), LIFE);
     run_for(6000u);
-    router_has(0u, 1u, (uint8_t)(PREFIX_LA | P_FLAG), 0u);
+    router_has(0u, 1u, (embed_u8)(PREFIX_LA | P_FLAG), 0u);
     run_for(60000u);
     router_has(0u, 3u, IDEMIP_ICMP6_ND_PREFIX_FLAG_L, LIFE);
     run_for(60000u);
@@ -1121,10 +1122,10 @@ void test_an_anonymous_client_renews_its_prefix(void)
     g_server.pd_iaid = 0u;
     g_config[0].pd_preferred = g_msg;
     host_with(&hidden, EMBED_FALSE);
-    router_has(0u, 1u, (uint8_t)(PREFIX_LA | P_FLAG), LIFE);
+    router_has(0u, 1u, (embed_u8)(PREFIX_LA | P_FLAG), LIFE);
     run_for(6000u);
     TEST_ASSERT_EQUAL_UINT8(1u, client()->prefix_count);
-    router_has(0u, 2u, (uint8_t)(PREFIX_LA | P_FLAG), LIFE);
+    router_has(0u, 2u, (embed_u8)(PREFIX_LA | P_FLAG), LIFE);
     run_for(6000u);
     TEST_ASSERT_EQUAL_UINT(0u, heard(IDEMIP_DHCP6_REBIND));
     TEST_ASSERT_EQUAL_UINT(1u, heard(IDEMIP_DHCP6_RENEW));
@@ -1168,7 +1169,7 @@ void test_a_release_takes_the_address_first(void)
 // A release has a message for a lease that the client can give back, and the first call has it alone.
 void test_a_release_with_nothing_to_give_back(void)
 {
-    uint8_t *const work = g_host[0].u.conf;
+    embed_u8 *const work = g_host[0].u.conf;
     bound_host(&g_plain);
     conf()->tick_args = (Ip6ConfigTickArgs){.now_ms = g_now, .rand = draw()};
     g_server.silent = EMBED_TRUE;
@@ -1251,7 +1252,7 @@ void test_a_message_that_is_not_for_the_client(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_CKSUM, di->drop);
     TEST_ASSERT_EQUAL_HEX8(0u, news());
     // A zero Checksum. The frame of the harness has it after the sum that makes it 0.
-    static uint8_t frame[FRAME];
+    static embed_u8 frame[FRAME];
     const Packet last = g_log[g_logged - 1u];
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = frame, .src = last.bytes, .bytes = last.len);
     idemip_udp_set_cksum(frame + IDEMIP_ETH_HDR_LEN + IDEMIP_IPV6_HDR_LEN, 0u);
@@ -1271,17 +1272,17 @@ void test_a_message_that_is_not_for_the_client(void)
 
 void test_an_entry_with_no_borrow_or_no_bind_does_nothing(void)
 {
-    void (*const entries[])(uint8_t *) = {Ip6Config.clear,   Ip6Config.bind, Ip6Config.release, Ip6Config.request,
-                                          Ip6Config.dhcp_in, Ip6Config.tick, Ip6Config.wait};
+    void (*const entries[])(embed_u8 *) = {Ip6Config.clear,   Ip6Config.bind, Ip6Config.release, Ip6Config.request,
+                                           Ip6Config.dhcp_in, Ip6Config.tick, Ip6Config.wait};
     host_with(&g_plain, EMBED_FALSE);
-    uint8_t *const work = g_host[0].u.conf;
+    embed_u8 *const work = g_host[0].u.conf;
     const Ip6ConfigBindArgs good = conf()->bind_args;
-    for (size_t i = 0u; i < sizeof entries / sizeof entries[0]; i++)
+    for (embed_word i = 0u; i < EMBED_SIZEOF(entries) / EMBED_SIZEOF(entries[0]); i++)
     {
-        entries[i](NULL);
+        entries[i](EMBED_NULL);
     }
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0, .bytes = IDEMIP_IP6_CONFIG_BORROW);
-    for (size_t i = 1u; i < sizeof entries / sizeof entries[0]; i++)
+    for (embed_word i = 1u; i < EMBED_SIZEOF(entries) / EMBED_SIZEOF(entries[0]); i++)
     {
         conf()->bind_args = good;
         conf()->status = IDEMIP_OK;
@@ -1290,7 +1291,7 @@ void test_an_entry_with_no_borrow_or_no_bind_does_nothing(void)
     }
     Ip6Config.clear(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, conf()->status);
-    for (size_t i = 2u; i < sizeof entries / sizeof entries[0]; i++)
+    for (embed_word i = 2u; i < EMBED_SIZEOF(entries) / EMBED_SIZEOF(entries[0]); i++)
     {
         entries[i](work);
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, conf()->status, "no bind ran");
@@ -1298,21 +1299,21 @@ void test_an_entry_with_no_borrow_or_no_bind_does_nothing(void)
     TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, conf()->until_ms);
     static IdemIpDhcp6Cfg bad;
     bad = g_plain;
-    bad.duid = NULL;
+    bad.duid = EMBED_NULL;
     for (unsigned i = 0u; i < 4u; i++)
     {
         conf()->bind_args = good;
-        conf()->bind_args.ndp = (i == 0u) ? NULL : good.ndp;
-        conf()->bind_args.dhcp6 = (i == 1u) ? NULL : good.dhcp6;
-        conf()->bind_args.cfg = (i == 2u) ? NULL : ((i == 3u) ? &bad : good.cfg);
+        conf()->bind_args.ndp = (i == 0u) ? EMBED_NULL : good.ndp;
+        conf()->bind_args.dhcp6 = (i == 1u) ? EMBED_NULL : good.dhcp6;
+        conf()->bind_args.cfg = (i == 2u) ? EMBED_NULL : ((i == 3u) ? &bad : good.cfg);
         Ip6Config.bind(work);
         TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, conf()->status);
     }
     // The unit of the addresses has no bind, or it has another interface.
     NdpIo *const ndp = IDEMIP_NDP_IO(good.ndp);
-    uint8_t *const netif = ndp->bind_args.netif;
+    embed_u8 *const netif = ndp->bind_args.netif;
     conf()->bind_args = good;
-    ndp->bind_args.netif = NULL;
+    ndp->bind_args.netif = EMBED_NULL;
     Ip6Config.bind(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, conf()->status);
     ndp->bind_args.netif = netif;
@@ -1333,22 +1334,22 @@ void test_an_entry_with_no_borrow_or_no_bind_does_nothing(void)
 // --- the Reconfigure of a server ---------------------------------------------------
 
 static const IdemIpDhcp6Cfg g_willing = {
-    .duid = g_duid, .iaid = 7u, .pd_iaid = 9u, .duid_len = sizeof g_duid, .reconfigure = EMBED_TRUE};
+    .duid = g_duid, .iaid = 7u, .pd_iaid = 9u, .duid_len = EMBED_SIZEOF(g_duid), .reconfigure = EMBED_TRUE};
 
 // RFC 9915 sec 20.4.2: the server signs the message with the key that its Reply had.
-static void reconfigure(uint8_t asked, uint8_t replay)
+static void reconfigure(embed_u8 asked, embed_u8 replay)
 {
-    static uint64_t work[(IDEMIP_MD5_WORK_BYTES + 7u) / 8u];
-    uint8_t *const hash = (uint8_t *)(void *)work;
+    static embed_u64 work[(IDEMIP_MD5_WORK_BYTES + 7u) / 8u];
+    embed_u8 *const hash = (embed_u8 *)(void *)work;
     EMBED_CALL(memor.set, MemoriaCfg, .dst = g_server.reply, .val = 0, .bytes = 4u);
-    g_server.reply[0] = (uint8_t)IDEMIP_DHCP6_RECONFIGURE;
+    g_server.reply[0] = (embed_u8)IDEMIP_DHCP6_RECONFIGURE;
     g_server.reply_len = 4u;
-    put_octets(IDEMIP_DHCP6_OPT_CLIENTID, g_duid, sizeof g_duid);
-    put_octets(IDEMIP_DHCP6_OPT_SERVERID, g_server_duid, sizeof g_server_duid);
+    put_octets(IDEMIP_DHCP6_OPT_CLIENTID, g_duid, EMBED_SIZEOF(g_duid));
+    put_octets(IDEMIP_DHCP6_OPT_SERVERID, g_server_duid, EMBED_SIZEOF(g_server_duid));
     *put(IDEMIP_DHCP6_OPT_RECONF_MSG, 1u) = asked;
-    uint8_t *const digest = put_auth(IDEMIP_DHCP6_AUTH_TYPE_DIGEST, replay);
+    embed_u8 *const digest = put_auth(IDEMIP_DHCP6_AUTH_TYPE_DIGEST, replay);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = digest, .val = 0, .bytes = IDEMIP_DHCP6_AUTH_VALUE_LEN);
-    md5.hmac_begin(hash, g_server_key, sizeof g_server_key);
+    md5.hmac_begin(hash, g_server_key, EMBED_SIZEOF(g_server_key));
     md5.take(hash, g_server.reply, g_server.reply_len);
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = digest, .src = md5.hmac_finish(hash),
                .bytes = IDEMIP_DHCP6_AUTH_VALUE_LEN);
@@ -1362,14 +1363,14 @@ void test_a_server_tells_the_host_to_ask_again(void)
     g_server.key = EMBED_TRUE;
     bound_host(&g_willing);
     g_server.names = EMBED_TRUE;
-    reconfigure((uint8_t)IDEMIP_DHCP6_RENEW, 2u);
+    reconfigure((embed_u8)IDEMIP_DHCP6_RENEW, 2u);
     run_for(3000u);
     TEST_ASSERT_EQUAL_UINT(1u, heard(IDEMIP_DHCP6_RENEW));
     TEST_ASSERT_EQUAL_UINT8(1u, client()->dns_count);
     TEST_ASSERT_NOT_NULL(global(0u));
     // The server is silent, so the exchange stays open. A link that goes and comes back has its Confirm.
     g_server.silent = EMBED_TRUE;
-    reconfigure((uint8_t)IDEMIP_DHCP6_INFORMATION_REQUEST, 3u);
+    reconfigure((embed_u8)IDEMIP_DHCP6_INFORMATION_REQUEST, 3u);
     run_for(5000u);
     TEST_ASSERT_GREATER_THAN_UINT(0u, heard(IDEMIP_DHCP6_INFORMATION_REQUEST));
     TEST_ASSERT_NOT_NULL_MESSAGE(global(0u), "the lease stays with an exchange for the configuration");
@@ -1383,7 +1384,7 @@ void test_a_server_tells_the_host_to_ask_again(void)
     TEST_ASSERT_NOT_NULL(global(0u));
     // A release of the lease takes the place of the exchange too.
     g_server.silent = EMBED_TRUE;
-    reconfigure((uint8_t)IDEMIP_DHCP6_INFORMATION_REQUEST, 4u);
+    reconfigure((embed_u8)IDEMIP_DHCP6_INFORMATION_REQUEST, 4u);
     run_for(3000u);
     conf()->tick_args = (Ip6ConfigTickArgs){.now_ms = g_now};
     Ip6Config.release(g_host[0].u.conf);
@@ -1406,10 +1407,10 @@ void test_a_new_link_local_address_has_a_renew(void)
         bound_host((willing != 0u) ? &g_willing : &g_plain);
         Addr6 old;
         keep(old, link_local(0u));
-        set_flags(0u, 0u, (uint16_t)IDEMIP_NETIF_FLAG_UP);
+        set_flags(0u, 0u, (embed_u16)IDEMIP_NETIF_FLAG_UP);
         run_for(1000u);
         g_logged = 0u;
-        set_flags(0u, (uint16_t)IDEMIP_NETIF_FLAG_UP, 0u);
+        set_flags(0u, (embed_u16)IDEMIP_NETIF_FLAG_UP, 0u);
         TEST_ASSERT_EQUAL_HEX8_ARRAY(old, icmp_of(next_test(0u)) + IDEMIP_ICMP6_OFF_NS_TARGET, IDEMIP_IP6_ADDR_LEN);
         answer(old, IDEMIP_ICMP6_NA_FLAG_O, g_mac[ROUTER]);
         tell(old, g_all_nodes);

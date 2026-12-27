@@ -19,8 +19,8 @@ EMBED_BEGIN_DECLS
 
 typedef struct
 {
-    uint8_t len;       ///< the octets of the digest
-    uint16_t strength; ///< the bits against a collision, which is the lower one of the two strengths
+    embed_u8 len;       ///< the octets of the digest
+    embed_u16 strength; ///< the bits against a collision, which is the lower one of the two strengths
 } PrehashRow;
 
 // The strengths of FIPS 202 Appendix A.1, and the same ones for the hashes of FIPS 180-4 with the same digests.
@@ -30,21 +30,21 @@ static const PrehashRow PREHASH_ROWS[PREHASH_COUNT] = {
 };
 
 // The tag, the length and the octets of 2.16.840.1.101.3.4.2 in the distinguished encoding rules.
-static const uint8_t PREHASH_IDENTIFIER[PREHASH_HEAD] = {0x06u, 0x09u, 0x60u, 0x86u, 0x48u,
-                                                         0x01u, 0x65u, 0x03u, 0x04u, 0x02u};
+static const embed_u8 PREHASH_IDENTIFIER[PREHASH_HEAD] = {0x06u, 0x09u, 0x60u, 0x86u, 0x48u,
+                                                          0x01u, 0x65u, 0x03u, 0x04u, 0x02u};
 
-uint32_t idemip_prehash_strength(uint32_t hash)
+embed_u32 idemip_prehash_strength(embed_u32 hash)
 {
     return (hash < PREHASH_COUNT) ? PREHASH_ROWS[hash].strength : 0u;
 }
 
-static void prehash_copy(uint8_t *out, const uint8_t *in, size_t len)
+static void prehash_copy(embed_u8 *out, const embed_u8 *in, embed_word len)
 {
     EMBED_CALL(proxim.read, ProximusCfg, .dst = out, .at = in, .size = len);
 }
 
 // A digest of SHA-256 or SHA-224.
-static void prehash_short(uint8_t *work, uint32_t hash, const uint8_t *msg, size_t len, uint8_t *digest)
+static void prehash_short(embed_u8 *work, embed_u32 hash, const embed_u8 *msg, embed_word len, embed_u8 *digest)
 {
     if (hash == IDEMIP_PREHASH_SHA256)
     {
@@ -59,7 +59,7 @@ static void prehash_short(uint8_t *work, uint32_t hash, const uint8_t *msg, size
 }
 
 // A digest of SHA-512 or of one of its three short forms.
-static void prehash_long(uint8_t *work, uint32_t hash, const uint8_t *msg, size_t len, uint8_t *digest)
+static void prehash_long(embed_u8 *work, embed_u32 hash, const embed_u8 *msg, embed_word len, embed_u8 *digest)
 {
     switch (hash)
     {
@@ -81,7 +81,7 @@ static void prehash_long(uint8_t *work, uint32_t hash, const uint8_t *msg, size_
 }
 
 // A digest of SHA-3, or the first octets of SHAKE128 or SHAKE256.
-static void prehash_sponge(uint8_t *work, uint32_t hash, const uint8_t *msg, size_t len, uint8_t *digest)
+static void prehash_sponge(embed_u8 *work, embed_u32 hash, const embed_u8 *msg, embed_word len, embed_u8 *digest)
 {
     if (hash < IDEMIP_PREHASH_SHAKE128)
     {
@@ -89,13 +89,13 @@ static void prehash_sponge(uint8_t *work, uint32_t hash, const uint8_t *msg, siz
     }
     else
     {
-        const uint32_t rate = (hash == IDEMIP_PREHASH_SHAKE128) ? IDEMIP_SHAKE128_RATE : IDEMIP_SHAKE256_RATE;
+        const embed_u32 rate = (hash == IDEMIP_PREHASH_SHAKE128) ? IDEMIP_SHAKE128_RATE : IDEMIP_SHAKE256_RATE;
         (void)sha3.xof(work, rate, msg, len, digest, PREHASH_ROWS[hash].len);
     }
 }
 
 // FIPS 204 sec 5.4.1: "The DER encoding of the OID includes the tag and length."
-size_t idemip_prehash_make(uint8_t *work, uint32_t hash, const uint8_t *msg, size_t len, uint8_t *out)
+embed_word idemip_prehash_make(embed_u8 *work, embed_u32 hash, const embed_u8 *msg, embed_word len, embed_u8 *out)
 {
     if (hash == 0u || hash >= PREHASH_COUNT)
     {
@@ -103,8 +103,8 @@ size_t idemip_prehash_make(uint8_t *work, uint32_t hash, const uint8_t *msg, siz
     }
     prehash_copy(out, PREHASH_IDENTIFIER, PREHASH_HEAD);
     // Explicit cast narrows a number that is 12 at most.
-    out[PREHASH_HEAD] = (uint8_t)hash;
-    uint8_t *const digest = out + PREHASH_HEAD + 1u;
+    out[PREHASH_HEAD] = (embed_u8)hash;
+    embed_u8 *const digest = out + PREHASH_HEAD + 1u;
     if (hash >= IDEMIP_PREHASH_SHA3_224)
     {
         prehash_sponge(work, hash, msg, len, digest);
@@ -117,7 +117,7 @@ size_t idemip_prehash_make(uint8_t *work, uint32_t hash, const uint8_t *msg, siz
     {
         prehash_long(work, hash, msg, len, digest);
     }
-    return (size_t)PREHASH_HEAD + 1u + PREHASH_ROWS[hash].len;
+    return (embed_word)PREHASH_HEAD + 1u + PREHASH_ROWS[hash].len;
 }
 
 EMBED_END_DECLS
