@@ -1934,7 +1934,12 @@ EMBED_STATIC_ASSERT((IDEMIP_MLD6_SSM_GROUP & ~IDEMIP_MLD6_SSM_MASK) == 0u,
 #define IDEMIP_TCP_AO_KEY_MAX 80u
 #endif
 
-/** @brief The window RFC 5961 sec 7 counts those challenge ACKs in, in milliseconds. */
+/**
+ * @brief The window RFC 5961 sec 7 counts those challenge ACKs in, in milliseconds.
+ *
+ * RFC 5961 sec 7: "The time limit SHOULD be tunable to help timeout brute force attacks faster than a potential
+ * legitimate flood of RSTs."
+ */
 #ifndef IDEMIP_TCP_CHALLENGE_WINDOW_MS
 #define IDEMIP_TCP_CHALLENGE_WINDOW_MS 5000u
 #endif

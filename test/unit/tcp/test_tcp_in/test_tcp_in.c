@@ -834,6 +834,8 @@ void test_an_in_window_reset_that_is_not_rcv_nxt_draws_a_challenge_ack(void)
 // expected sequence number (RCV.NXT), then TCP MUST reset the connection."
 // RFC 9293 MUST-12: the application hears of an abort.
 // RFC 9293 sec 3.10.7.4: "TCP endpoints MUST reset the connection in the manner prescribed below".
+// RFC 5961 sec 3.2: "implementations SHOULD implement the following steps in place of those specified in [RFC0793]".
+// RFC 5961 sec 4.2: "Upon receipt of a valid RST, the local TCP endpoint MUST terminate its connection."
 void test_a_reset_at_rcv_nxt_resets_the_connection(void)
 {
     conn(work_a, IDEMIP_TCP_STATE_ESTABLISHED, 100u, 140u, 500u, 100u);
@@ -908,6 +910,8 @@ void test_a_reset_in_closing_and_last_ack_closes_without_a_user_signal(void)
 // RFC 5961 sec 3.2 step 1: "If the RST bit is set and the sequence number is outside the current
 // receive window, silently drop the segment." Not even a challenge ACK goes out, so the exchange sec
 // 10 warns about cannot be provoked from outside the window.
+// RFC 5961 sec 3.2: "In all other cases, where the SEQ-field does not match and is outside the window, the receiver
+// MUST silently discard the segment."
 void test_a_reset_outside_the_window_is_silently_dropped(void)
 {
     conn(work_a, IDEMIP_TCP_STATE_ESTABLISHED, 100u, 140u, 500u, 100u);
@@ -1013,6 +1017,7 @@ void test_a_syn_in_a_synchronized_state_draws_a_challenge_ack_not_a_reset(void)
 }
 
 // "irrespective of the sequence number": a SYN outside the window is challenged too.
+// RFC 5961 sec 4.2: "the handling of the SYN in the synchronized state SHOULD be performed as follows".
 void test_a_syn_outside_the_window_draws_a_challenge_ack_too(void)
 {
     conn(work_a, IDEMIP_TCP_STATE_ESTABLISHED, 100u, 140u, 500u, 100u);
@@ -1075,6 +1080,8 @@ void test_a_syn_in_syn_received_from_an_active_open_draws_a_challenge_ack(void)
 
 // RFC 5961 sec 7: "in any 5 second window, no more than 10 challenge ACKs should be sent" and "no
 // timer is needed to implement the above mechanism, instead a timestamp and a counter can be used."
+// RFC 5961 sec 7: "The time limit SHOULD be tunable to help timeout brute force attacks faster than a potential
+// legitimate flood of RSTs."
 void test_the_challenge_ack_throttle_bounds_them_per_window(void)
 {
     conn(work_a, IDEMIP_TCP_STATE_ESTABLISHED, 100u, 140u, 500u, 100u);
@@ -1138,6 +1145,8 @@ void test_one_connection_does_not_use_up_the_challenges_of_another(void)
 // Remove that range and RFC 793's own rule takes over, under which "the ACK value of any data segment
 // is considered valid as long as it does not acknowledge data ahead of the next segment to send"
 // (sec 5.1), so an attacker has to guess only the sequence number and the data lands in the window.
+// RFC 5961 sec 5.2: "TCP stacks that implement this mitigation MUST add an additional input check to any incoming
+// segment."
 void test_an_ack_outside_the_max_snd_wnd_range_is_discarded_and_acknowledged(void)
 {
     static const char *why = "RFC 5961 sec 5.2's ACK range must reject an ACK below SND.UNA - MAX.SND.WND";
@@ -2126,8 +2135,9 @@ void test_syn_sent_enters_syn_received_on_the_simultaneous_open_of_figure_7(void
     TEST_ASSERT_EQUAL_UINT16((embed_u16)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK), IO(work_a)->reply.flags);
 }
 
-// "If the ACK was acceptable, then signal to the user 'error: connection reset', drop the segment,
-// enter CLOSED state, delete TCB, and return. Otherwise (no ACK), drop the segment and return."
+// RFC 9293 sec 3.10.7.3: "If the ACK was acceptable, then signal to the user 'error: connection reset', drop the
+// segment, enter CLOSED state, delete TCB, and return. Otherwise (no ACK), drop the segment and return." RFC 5961
+// sec 3.2: "In all other cases the receiver MUST silently discard the segment."
 void test_syn_sent_closes_only_on_a_reset_that_acknowledges_the_syn(void)
 {
     conn(work_a, IDEMIP_TCP_STATE_SYN_SENT, 100u, 101u, 0u, 4096u);

@@ -232,6 +232,7 @@ static void tcp_in_put_rst(TcpInIo *io)
 // The count is one connection's, as RFC 5961 erratum 4772 asks. A count of the whole host is a side channel: a node
 // that uses it up on its own connection sees from what remains whether a forged segment drew a challenge on another
 // connection (CVE-2016-5696).
+// RFC 5961 sec 7: "An implementation SHOULD include an ACK throttling mechanism to be conservative."
 static void tcp_in_put_counted(TcpInIo *io)
 {
     if (tcp_in_from(io->now_ms, io->ctl.challenge_ms) >= (embed_u32)IDEMIP_TCP_CHALLENGE_WINDOW_MS)
@@ -949,6 +950,7 @@ static void tcp_in_check_fin(TcpInIo *io);
 
 // RFC 9293 sec 3.10.7.3 SYN-SENT STATE, its five checks in order. The third, the security and
 // compartment of Appendix A.1, has nothing in a TCB here to compare and is not made.
+// RFC 5961 sec 3.2: "In all other cases the receiver MUST silently discard the segment."
 void idemip_tcp_in_syn_sent(embed_u8 *work)
 {
     if (!work)
@@ -1130,6 +1132,13 @@ static void tcp_in_end(TcpInIo *io)
 
 // RFC 9293 sec 3.10.7.4 second, in the three steps that section takes from RFC 5961 sec 3.2.
 // Reports true when processing stops here.
+// RFC 5961 sec 3.2: "implementations SHOULD implement the following steps in place of those specified in [RFC0793]".
+// RFC 5961 sec 3.2: "If the RST bit is set and the sequence number exactly matches the next expected sequence number
+// (RCV.NXT), then TCP MUST reset the connection."
+// RFC 5961 sec 3.2: "TCP MUST send an acknowledgment (challenge ACK)" and "TCP MUST drop the unacceptable segment and
+// stop processing the incoming packet further." RFC 5961 sec 3.2: "In all other cases, where the SEQ-field does not
+// match and is outside the window, the receiver MUST silently discard the segment." RFC 5961 sec 4.2: "Upon receipt of
+// a valid RST, the local TCP endpoint MUST terminate its connection."
 static embed_bool tcp_in_check_rst(TcpInIo *io)
 {
     if ((io->seg.flags & IDEMIP_TCP_RST) == 0u)
@@ -1231,6 +1240,7 @@ static embed_bool tcp_in_ecn_again(TcpInIo *io)
 // stop processing further." Reports true when processing stops here.
 // RFC 9293 sec 3.10.7.4 has it as "TCP endpoints MUST send a 'challenge ACK' to the remote peer", and "TCP
 // implementations MUST drop the unacceptable segment and stop processing further".
+// RFC 5961 sec 4.2: "the handling of the SYN in the synchronized state SHOULD be performed as follows".
 static embed_bool tcp_in_check_syn(TcpInIo *io)
 {
     if ((io->seg.flags & IDEMIP_TCP_SYN) == 0u)
