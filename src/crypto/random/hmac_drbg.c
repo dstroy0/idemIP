@@ -135,8 +135,15 @@ static void drbg_fresh(DrbgWork *set)
     set->state = HMAC_DRBG_SEEDED;
 }
 
-// Whether an input has more octets than SP 800-90A sec 10.1 Table 2 permits.
-#define DRBG_LONG(len_) IDEMIP_WORD_PAST_32(len_, IDEMIP_HMAC_DRBG_INPUT_MAX)
+#if EMBED_WORD_BITS > 32
+// Whether no input has more octets than SP 800-90A sec 10.1 Table 2 permits. A shorter word has no such length.
+static embed_bool drbg_fits(const HmacDrbgInput *input)
+{
+    return (embed_bool)(input->entropy_len <= IDEMIP_HMAC_DRBG_INPUT_MAX &&
+                        input->nonce_len <= IDEMIP_HMAC_DRBG_INPUT_MAX &&
+                        input->more_len <= IDEMIP_HMAC_DRBG_INPUT_MAX);
+}
+#endif
 
 // SP 800-90A sec 9.4 step 2: no octet of the internal state stays. The address of the personalization string does.
 static void drbg_clear(embed_u8 *work, embed_u32 state)
@@ -210,11 +217,16 @@ embed_bool idemip_hmac_drbg_instantiate(embed_u8 *work, const HmacDrbgInput *inp
 {
     DrbgWork *const set = DRBG_WORK(work);
     if (set->state == HMAC_DRBG_ERROR || input->entropy_len < IDEMIP_HMAC_DRBG_ENTROPY_MIN ||
-        input->nonce_len < IDEMIP_HMAC_DRBG_NONCE_MIN || DRBG_LONG(input->entropy_len) || DRBG_LONG(input->nonce_len) ||
-        DRBG_LONG(input->more_len))
+        input->nonce_len < IDEMIP_HMAC_DRBG_NONCE_MIN)
     {
         return EMBED_FALSE;
     }
+#if EMBED_WORD_BITS > 32
+    if (!drbg_fits(input))
+    {
+        return EMBED_FALSE;
+    }
+#endif
     if (set->state == HMAC_DRBG_UNTESTED && !idemip_hmac_drbg_self_test(work))
     {
         return EMBED_FALSE;
@@ -242,11 +254,16 @@ embed_bool idemip_hmac_drbg_instantiate(embed_u8 *work, const HmacDrbgInput *inp
 embed_bool idemip_hmac_drbg_reseed(embed_u8 *work, const HmacDrbgInput *input)
 {
     DrbgWork *const set = DRBG_WORK(work);
-    if (set->state != HMAC_DRBG_SEEDED || input->entropy_len < IDEMIP_HMAC_DRBG_ENTROPY_MIN || input->nonce_len != 0u ||
-        DRBG_LONG(input->entropy_len) || DRBG_LONG(input->more_len))
+    if (set->state != HMAC_DRBG_SEEDED || input->entropy_len < IDEMIP_HMAC_DRBG_ENTROPY_MIN || input->nonce_len != 0u)
     {
         return EMBED_FALSE;
     }
+#if EMBED_WORD_BITS > 32
+    if (!drbg_fits(input))
+    {
+        return EMBED_FALSE;
+    }
+#endif
     drbg_update(set, input);
     drbg_fresh(set);
     return EMBED_TRUE;
@@ -307,10 +324,16 @@ embed_bool idemip_hmac_drbg_generate(embed_u8 *work, const embed_u8 *more, embed
     DrbgWork *const set = DRBG_WORK(work);
     const HmacDrbgInput input = {.more = more, .more_len = more_len};
     if (set->state != HMAC_DRBG_SEEDED || drbg_spent(set) || len == 0u ||
-        IDEMIP_WORD_PAST(len, IDEMIP_HMAC_DRBG_REQUEST_MAX) || DRBG_LONG(more_len))
+        IDEMIP_WORD_PAST(len, IDEMIP_HMAC_DRBG_REQUEST_MAX))
     {
         return EMBED_FALSE;
     }
+#if EMBED_WORD_BITS > 32
+    if (!drbg_fits(&input))
+    {
+        return EMBED_FALSE;
+    }
+#endif
     if (more_len != 0u)
     {
         drbg_update(set, &input);

@@ -14,6 +14,7 @@
 #include "src/idemip_config.h" // the entry point: the widths
 
 #include "src/crypto/pqc/ml_dsa.h"
+#include "src/crypto/pqc/twiddle.h"
 #include "src/crypto/reveal.h"
 
 #if IDEMIP_ENABLE_ML_DSA
@@ -61,6 +62,10 @@ typedef struct
     embed_u8 mask[DSA_LONG_LEN];       ///< rho'', the seed of the masks
     embed_u8 commit[DSA_LONG_LEN];     ///< the hash of the commitment
     embed_u8 part[DSA_PART_LEN];       ///< a packed polynomial, or one block of a sample
+#if IDEMIP_ENABLE_TWIDDLE_CHECK
+    embed_u32 fault; ///< not 0 where a twiddle constant was wrong
+    embed_u32 spare; ///< makes the size a multiple of 8
+#endif
     DsaPoly poly[11];
 } DsaWork;
 EMBED_STATIC_ASSERT(EMBED_SIZEOF(DsaWork) == IDEMIP_ML_DSA_WORK_BYTES,
@@ -216,12 +221,88 @@ static embed_u32 dsa_within(const DsaPoly *poly, embed_u32 bound)
     return good;
 }
 
+// --- the check of the twiddle constants --------------------------------------
+
+#if IDEMIP_ENABLE_TWIDDLE_CHECK
+#define DSA_ONE 4193792u ///< 1 with the factor R
+#define DSA_MINUS_ONE (DSA_Q - DSA_ONE)
+#define DSA_HALF_ORDER ((DSA_Q - 1u) >> 1) ///< the exponent of the witness
+#define DSA_TOP 128u                       ///< the place of the root to the power of 1
+#define DSA_FIRST 2091667u                 ///< the root 1753 with the factor R
+
+// The witness 5 with the factor R. 8380417 is 1023 * 2^13 + 1.
+static const embed_u32 DSA_WITNESS = 4208126u;
+#endif
+
+// The root at a place of the table.
+EMBED_INLINE embed_u32 dsa_root(embed_u32 place)
+{
+    return IDEMIP_TWIDDLE(embed_u32, &DSA_ROOTS[place]);
+}
+
+// The butterflies of a group took @p zeta for the root at @p place, and the working set keeps each difference.
+//
+// The place of a root has its exponent with the bits in reverse. So a place with more than one bit has the product of
+// the roots at its lowest bit and at the others. The root at one bit is the square of the root at the next higher bit,
+// the root at the highest bit is 1753, the root of the standard, and the square of the first root is -1. Only one table
+// obeys all of that, so no set of wrong roots does. A comparison of a product with the same product made again has no
+// such power, because the two have the same wrong root (Gupta, arXiv 2610.30383 sec 5.1).
+//
+// The place and the root are public.
+EMBED_INLINE void dsa_hold(DsaWork *set, embed_u32 place, embed_u32 zeta)
+{
+#if IDEMIP_ENABLE_TWIDDLE_CHECK
+    const embed_u32 low = place & (0u - place);
+    if (low != place)
+    {
+        set->fault |= zeta ^ dsa_mul(dsa_root(place ^ low), dsa_root(low));
+        return;
+    }
+    const embed_u32 above = dsa_root((place == DSA_TOP) ? place : (place << 1));
+    set->fault |= zeta ^ ((place == DSA_TOP) ? DSA_FIRST : dsa_mul(above, above));
+    set->fault |= (place == 1u) ? (dsa_mul(zeta, zeta) ^ DSA_MINUS_ONE) : 0u;
+#else
+    (void)set;
+    (void)place;
+    (void)zeta;
+#endif
+}
+
+// The start of an entry: the certificate of Proth for the modulus. A witness to the power of half of q - 1 gives -1
+// only where q is prime, and the products are those of the transform.
+EMBED_INLINE void dsa_certify(DsaWork *set)
+{
+#if IDEMIP_ENABLE_TWIDDLE_CHECK
+    const embed_u32 witness = IDEMIP_TWIDDLE(embed_u32, &DSA_WITNESS);
+    embed_u32 power = DSA_ONE;
+    for (embed_u32 bit = 1u << 21; bit > 0u; bit >>= 1)
+    {
+        power = dsa_mul(power, power);
+        power = ((DSA_HALF_ORDER & bit) != 0u) ? dsa_mul(power, witness) : power;
+    }
+    set->fault = power ^ DSA_MINUS_ONE;
+#else
+    (void)set;
+#endif
+}
+
+// The end of an entry: whether each constant that it used is right. The answer is about public numbers.
+EMBED_INLINE embed_bool dsa_sound(const DsaWork *set)
+{
+#if IDEMIP_ENABLE_TWIDDLE_CHECK
+    return (embed_bool)(set->fault == 0u);
+#else
+    (void)set;
+    return EMBED_TRUE;
+#endif
+}
+
 // --- the transform ----------------------------------------------------------
 
 // FIPS 204 sec 7.5 Algorithm 41 steps 1 to 20.
 //
 // FIPS 204 sec 7.5 has the transform.
-static void dsa_transform(DsaPoly *poly)
+static void dsa_transform(DsaWork *set, DsaPoly *poly)
 {
     embed_u32 root = 0u;
     // The count of the groups of a layer is a power of two, so the compiler has no divide to make for it.
@@ -232,7 +313,7 @@ static void dsa_transform(DsaPoly *poly)
         {
             const embed_u32 start = group * (len << 1);
             root++;
-            const embed_u32 zeta = DSA_ROOTS[root];
+            const embed_u32 zeta = dsa_root(root);
             for (embed_u32 at = start; at < start + len; at++)
             {
                 const embed_u32 low = poly->value[at];
@@ -240,6 +321,7 @@ static void dsa_transform(DsaPoly *poly)
                 poly->value[at] = dsa_once(low + high);
                 poly->value[at + len] = dsa_once((low + DSA_Q) - high);
             }
+            dsa_hold(set, root, zeta);
         }
     }
 }
@@ -248,7 +330,7 @@ static void dsa_transform(DsaPoly *poly)
 // difference changes its sign in its place.
 //
 // FIPS 204 sec 7.5 Algorithm 42 steps 1 to 25.
-static void dsa_inverse(DsaPoly *poly)
+static void dsa_inverse(DsaWork *set, DsaPoly *poly)
 {
     embed_u32 root = DSA_N;
     for (embed_u32 layer = DSA_LAYERS; layer > 0u; layer--)
@@ -258,7 +340,7 @@ static void dsa_inverse(DsaPoly *poly)
         {
             const embed_u32 start = group * (len << 1);
             root--;
-            const embed_u32 zeta = DSA_ROOTS[root];
+            const embed_u32 zeta = dsa_root(root);
             for (embed_u32 at = start; at < start + len; at++)
             {
                 const embed_u32 low = poly->value[at];
@@ -266,6 +348,7 @@ static void dsa_inverse(DsaPoly *poly)
                 poly->value[at] = dsa_once(low + high);
                 poly->value[at + len] = dsa_mul(zeta, (high + DSA_Q) - low);
             }
+            dsa_hold(set, root, zeta);
         }
     }
     for (embed_u32 at = 0u; at < DSA_N; at++)
@@ -289,14 +372,14 @@ static void dsa_multiply_add(DsaPoly *sum, const DsaPoly *left, const DsaPoly *r
 // has one polynomial of a vector at a time.
 //
 // FIPS 204 sec 7.6 Algorithm 47 steps 1 to 4.
-static void dsa_challenge_times(DsaPoly *poly, const DsaPoly *challenge)
+static void dsa_challenge_times(DsaWork *set, DsaPoly *poly, const DsaPoly *challenge)
 {
-    dsa_transform(poly);
+    dsa_transform(set, poly);
     for (embed_u32 at = 0u; at < DSA_N; at++)
     {
         poly->value[at] = dsa_mul(challenge->value[at], poly->value[at]);
     }
-    dsa_inverse(poly);
+    dsa_inverse(set, poly);
 }
 
 // --- the high part and the low part -----------------------------------------
@@ -566,7 +649,7 @@ static void dsa_challenge(DsaWork *set, const DsaSet *param, const embed_u8 *com
         out->value[pick] = ((signs & 1u) != 0u) ? (DSA_Q - 1u) : 1u;
         signs >>= 1;
     }
-    dsa_transform(out);
+    dsa_transform(set, out);
 }
 
 // tr: the digest of the public key.
@@ -634,7 +717,7 @@ static void dsa_row(DsaWork *set, const DsaSet *param, const embed_u8 *rho, embe
         dsa_matrix(set, rho, row, column, high);
         dsa_multiply_add(low, high, &set->poly[column]);
     }
-    dsa_inverse(low);
+    dsa_inverse(set, low);
     for (embed_u32 at = 0u; at < DSA_N; at++)
     {
         const embed_u32 value = dsa_once(low->value[at] + second->value[at]);
@@ -667,7 +750,7 @@ static void dsa_make(DsaWork *set, const DsaSet *param, const embed_u8 *seed, em
     {
         dsa_short(set, param, column, &set->poly[column]);
         dsa_pack(place, &set->poly[column], param->eta_bits, param->eta);
-        dsa_transform(&set->poly[column]);
+        dsa_transform(set, &set->poly[column]);
         place += short_len;
     }
     embed_u8 *last = place + ((embed_word)param->rows * short_len);
@@ -686,6 +769,17 @@ static void dsa_make(DsaWork *set, const DsaSet *param, const embed_u8 *seed, em
     }
     dsa_key_digest(set, param, key);
     dsa_copy(secret + DSA_AT_TR, set->digest, DSA_LONG_LEN);
+}
+
+// The pair, or zeros where a constant was wrong.
+static embed_bool dsa_pair(DsaWork *set, const DsaSet *param, const embed_u8 *seed, embed_u8 *key, embed_u8 *secret)
+{
+    dsa_certify(set);
+    dsa_make(set, param, seed, key, secret);
+    const embed_bool sound = dsa_sound(set);
+    dsa_zero(key, sound ? 0u : param->sizes.public_len);
+    dsa_zero(secret, sound ? 0u : param->sizes.secret_len);
+    return sound;
 }
 
 const MlDsaSizes *idemip_ml_dsa_sizes(embed_u32 set)
@@ -708,16 +802,16 @@ embed_bool idemip_ml_dsa_generate(embed_u8 *work, embed_u32 set, RandomOctets ra
     {
         return EMBED_FALSE;
     }
-    const embed_bool good = random(own->commit, DSA_SEED_LEN);
-    if (good)
+    if (!random(own->commit, DSA_SEED_LEN))
     {
-        dsa_make(own, &DSA_SETS[set], own->commit, key, secret);
-        if (seed != EMBED_NULL)
-        {
-            dsa_copy(seed, own->commit, DSA_SEED_LEN);
-        }
+        return EMBED_FALSE;
     }
-    return good;
+    const embed_bool sound = dsa_pair(own, &DSA_SETS[set], own->commit, key, secret);
+    if (sound && seed != EMBED_NULL)
+    {
+        dsa_copy(seed, own->commit, DSA_SEED_LEN);
+    }
+    return sound;
 }
 
 // FIPS 204 sec 3.6.3 step 1.
@@ -728,8 +822,7 @@ embed_bool idemip_ml_dsa_expand(embed_u8 *work, embed_u32 set, const embed_u8 *s
     {
         return EMBED_FALSE;
     }
-    dsa_make(own, &DSA_SETS[set], seed, key, secret);
-    return EMBED_TRUE;
+    return dsa_pair(own, &DSA_SETS[set], seed, key, secret);
 }
 
 // Make t from rho, s1 and s2 again. Its low part must be t0, and the digest of the public key must be tr.
@@ -739,7 +832,7 @@ static embed_u32 dsa_check(DsaWork *set, const DsaSet *param, const embed_u8 *se
     for (embed_u32 column = 0u; column < param->columns; column++)
     {
         good &= dsa_secret(param, secret, column, &set->poly[column]);
-        dsa_transform(&set->poly[column]);
+        dsa_transform(set, &set->poly[column]);
     }
     DsaPoly *const low = &set->poly[param->columns];
     DsaPoly *const high = low + 1;
@@ -768,7 +861,9 @@ embed_bool idemip_ml_dsa_check(embed_u8 *work, embed_u32 set, const embed_u8 *se
     {
         return EMBED_FALSE;
     }
-    const embed_bool good = (embed_bool)(dsa_check(own, &DSA_SETS[set], secret, key) != 0u);
+    dsa_certify(own);
+    const embed_u32 right = dsa_check(own, &DSA_SETS[set], secret, key);
+    const embed_bool good = (embed_bool)(right != 0u && dsa_sound(own));
     if (!good)
     {
         dsa_zero(key, DSA_SETS[set].sizes.public_len);
@@ -789,7 +884,7 @@ static void dsa_commit(DsaWork *set, const DsaSet *param, const embed_u8 *secret
     for (embed_u32 column = 0u; column < param->columns; column++)
     {
         dsa_mask(set, param, count + column, mask);
-        dsa_transform(mask);
+        dsa_transform(set, mask);
         for (embed_u32 row = 0u; row < param->rows; row++)
         {
             dsa_matrix(set, secret, row, column, entry);
@@ -799,7 +894,7 @@ static void dsa_commit(DsaWork *set, const DsaSet *param, const embed_u8 *secret
     dsa_begin(DSA_HASH(set), IDEMIP_SHAKE256_RATE, set->represent, DSA_LONG_LEN);
     for (embed_u32 row = 0u; row < param->rows; row++)
     {
-        dsa_inverse(&set->poly[row]);
+        dsa_inverse(set, &set->poly[row]);
         for (embed_u32 at = 0u; at < DSA_N; at++)
         {
             entry->value[at] = dsa_high(param, set->poly[row].value[at]);
@@ -832,7 +927,7 @@ static embed_u32 dsa_respond(DsaWork *set, const DsaSet *param, const embed_u8 *
     for (embed_u32 column = 0u; column < param->columns; column++)
     {
         (void)dsa_secret(param, secret, column, entry);
-        dsa_challenge_times(entry, challenge);
+        dsa_challenge_times(set, entry, challenge);
         dsa_mask(set, param, count + column, mask);
         for (embed_u32 at = 0u; at < DSA_N; at++)
         {
@@ -855,7 +950,7 @@ static embed_u32 dsa_low_good(DsaWork *set, const DsaSet *param, const embed_u8 
 {
     DsaPoly *const commit = &set->poly[row];
     (void)dsa_secret(param, secret, param->columns + row, entry);
-    dsa_challenge_times(entry, challenge);
+    dsa_challenge_times(set, entry, challenge);
     for (embed_u32 at = 0u; at < DSA_N; at++)
     {
         commit->value[at] = dsa_once((commit->value[at] + DSA_Q) - entry->value[at]);
@@ -869,14 +964,14 @@ static embed_u32 dsa_low_good(DsaWork *set, const DsaSet *param, const embed_u8 
 // good here. Thus the hints are public: they come from the response, the challenge and t.
 //
 // FIPS 204 sec 7.4 Algorithm 39 steps 1 to 3.
-static embed_u32 dsa_hint(const DsaWork *set, const DsaSet *param, const embed_u8 *secret, embed_u32 row,
-                          DsaPoly *challenge, embed_u8 *list, embed_u32 count)
+static embed_u32 dsa_hint(DsaWork *set, const DsaSet *param, const embed_u8 *secret, embed_u32 row, DsaPoly *challenge,
+                          embed_u8 *list, embed_u32 count)
 {
     DsaPoly *const entry = challenge + 2;
     const embed_u32 failed = (embed_u32)param->hints + 1u;
     const DsaPoly *const commit = &set->poly[row];
     dsa_unpack(entry, dsa_at_t0(param, secret, row), DSA_DROP, DSA_T0_TOP);
-    dsa_challenge_times(entry, challenge);
+    dsa_challenge_times(set, entry, challenge);
     if (dsa_verdict(entry, param->low_top) == 0u)
     {
         return failed;
@@ -958,6 +1053,10 @@ static embed_u32 dsa_sign(DsaWork *set, const DsaSet *param, const embed_u8 *sec
         {
             return 1u;
         }
+        if (!dsa_sound(set))
+        {
+            break; // with a wrong constant, no attempt can be good
+        }
     }
     dsa_zero(signature, param->sizes.signature_len);
     return 0u;
@@ -997,10 +1096,16 @@ embed_bool idemip_ml_dsa_sign(embed_u8 *work, embed_u32 set, RandomOctets random
         return EMBED_FALSE;
     }
     const DsaSet *const param = &DSA_SETS[set];
+    dsa_certify(own);
     const embed_bool good =
         (embed_bool)(dsa_represent(own, param, secret + DSA_AT_TR, message) &&
                      dsa_secret_good(own, param, secret) != 0u && random(own->seeds, DSA_SEED_LEN) &&
                      dsa_sign(own, param, secret, signature) != 0u);
+    if (good && !dsa_sound(own))
+    {
+        dsa_zero(signature, param->sizes.signature_len);
+        return EMBED_FALSE;
+    }
     return good;
 }
 
@@ -1052,7 +1157,7 @@ static void dsa_verify_row(DsaWork *set, const DsaSet *param, const embed_u8 *ke
         dsa_matrix(set, key, row, column, entry);
         dsa_unpack(other, signature + param->commit_len + ((embed_word)column * 32u * param->mask_bits),
                    param->mask_bits, param->mask_top);
-        dsa_transform(other);
+        dsa_transform(set, other);
         dsa_multiply_add(sum, entry, other);
     }
     dsa_unpack(entry, key + DSA_SEED_LEN + ((embed_word)row * 32u * DSA_T1_BITS), DSA_T1_BITS, 0u);
@@ -1061,9 +1166,9 @@ static void dsa_verify_row(DsaWork *set, const DsaSet *param, const embed_u8 *ke
         // The negative of t1 * 2^d, modulo q. The largest t1 is 1023, and its product is less than q.
         entry->value[at] = dsa_once(DSA_Q - (entry->value[at] << DSA_DROP));
     }
-    dsa_transform(entry);
+    dsa_transform(set, entry);
     dsa_multiply_add(sum, entry, challenge);
-    dsa_inverse(sum);
+    dsa_inverse(set, sum);
     for (embed_u32 at = 0u; at < DSA_N; at++)
     {
         const embed_bool hint = (embed_bool)(place != end && *place == at);
@@ -1130,10 +1235,11 @@ embed_bool idemip_ml_dsa_verify(embed_u8 *work, embed_u32 set, const embed_u8 *k
         return EMBED_FALSE;
     }
     const DsaSet *const param = &DSA_SETS[set];
+    dsa_certify(own);
     dsa_key_digest(own, param, key);
-    const embed_bool good =
-        (embed_bool)(dsa_represent(own, param, own->digest, message) && dsa_verify(own, param, key, signature));
-    return good;
+    // A wrong constant can make a forged signature agree, so the verdict takes the check too.
+    return (embed_bool)(dsa_represent(own, param, own->digest, message) && dsa_verify(own, param, key, signature) &&
+                        dsa_sound(own));
 }
 
 // FIPS 204 sec 6.2: the message representative can come from a different module.

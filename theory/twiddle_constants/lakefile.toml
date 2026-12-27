@@ -1,0 +1,5 @@
+name = "TwiddleConstants"
+defaultTargets = ["TwiddleConstants"]
+
+[[lean_lib]]
+name = "TwiddleConstants"

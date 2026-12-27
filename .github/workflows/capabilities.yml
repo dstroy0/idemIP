@@ -101,6 +101,11 @@ jobs:
           python3 test/build_proof.py cases build
           python3 test/build_proof.py runners build
 
+      # The two suites put faults into the twiddle constants. Each part of the check goes away in turn, and a suite must fail.
+      - name: Prove that the faults of the twiddle constants need each part of the check
+        if: matrix.tag == 'all'
+        run: python3 test/build_proof.py twiddles build
+
   # Each suite with the address sanitizer and the undefined behavior sanitizer. The first finding ends the program.
   sanitizers:
     name: sanitizers
@@ -402,7 +407,8 @@ jobs:
         run: ctest --test-dir build --output-on-failure --timeout 120
 
   # theory/time_determinism proves the padded call: the release window, the held result, the
-  # ratchet, and the masks of the C. A proof that no longer checks fails the run.
+  # ratchet, and the masks of the C. theory/twiddle_constants proves the tables of ML-KEM and ML-DSA, and it reads them
+  # out of the C. A proof that no longer checks fails the run.
   theory:
     name: theory
     runs-on: ubuntu-latest
@@ -423,6 +429,27 @@ jobs:
         run: |
           lake build
           ! grep -rnE '\b(sorry|admit|native_decide)\b|^axiom ' TimeDeterminism TimeDeterminism.lean
+
+      - name: Check the proof of the twiddle constants
+        working-directory: theory/twiddle_constants
+        run: |
+          lake build
+          ! grep -rnE '\b(sorry|admit|native_decide)\b|^axiom ' TwiddleConstants TwiddleConstants.lean
+
+      # The proof must stop at a wrong number in the C. This writes in the tree, so it is the last step.
+      - name: Prove that a wrong constant in the C stops the proof
+        run: |
+          stops() {
+            sed -i "$2" "$1"
+            git diff --quiet -- "$1" && { echo "no defect went into $1"; exit 1; }
+            rm -rf theory/twiddle_constants/.lake/build
+            if (cd theory/twiddle_constants && lake build > /dev/null 2>&1); then echo "the proof takes: $2"; exit 1; fi
+            git checkout -- "$1"
+          }
+          stops src/crypto/pqc/ml_kem.c 's/2571u, 2970u/2572u, 2970u/'
+          stops src/crypto/pqc/ml_dsa.c 's/5771523u/0u/'
+          stops src/crypto/pqc/ml_dsa.c 's/#define DSA_Q 8380417u/#define DSA_Q 8380419u/'
+          stops src/crypto/pqc/ml_kem.c 's/#define KEM_FIRST 2226u/#define KEM_FIRST 2227u/'
 
   guards:
     name: source guards
@@ -481,6 +508,13 @@ jobs:
       # A marked line is not in the coverage, so each mark says why no test can reach it.
       - name: Check that each mark which takes code out of the coverage has a reason
         run: python3 tools/dev_env/marks.py
+
+      # The hook of the commit writes and signs manifest.tsv. The key of the signature is docs/signing-key.asc.
+      - name: Prove the check of the manifest
+        run: python3 test/manifest_test.py
+
+      - name: Check each file against the signed manifest
+        run: python3 tools/dev_env/manifest.py --check
 
       - name: Look for a private key, a token or a password in each file
         run: python3 tools/dev_env/secrets_scan.py

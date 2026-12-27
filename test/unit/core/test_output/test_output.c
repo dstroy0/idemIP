@@ -422,7 +422,7 @@ static unsigned run_ticks(embed_u32 now_ms)
             return turns;
         }
     }
-    TEST_FAIL_MESSAGE("the tick did not end");
+    TEST_ASSERT_TRUE_MESSAGE(EMBED_FALSE, "the tick did not end");
     return 0u;
 }
 

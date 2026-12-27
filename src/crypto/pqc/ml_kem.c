@@ -10,6 +10,7 @@
 #include "src/idemip_config.h" // the entry point: the widths
 
 #include "src/crypto/pqc/ml_kem.h"
+#include "src/crypto/pqc/twiddle.h"
 #include "src/crypto/reveal.h"
 
 #if IDEMIP_ENABLE_ML_KEM
@@ -67,7 +68,7 @@ typedef struct
     embed_u8 noise[KEM_SEED_LEN];        ///< the second half of G: sigma, or r
     embed_u8 hash[KEM_SEED_LEN];         ///< H of the encapsulation key
     embed_u32 differs;                   ///< not 0 where the two ciphertexts differ
-    embed_u32 spare;                     ///< makes the size a multiple of 8
+    embed_u32 fault;                     ///< not 0 where a twiddle constant was wrong
 } KemWork;
 EMBED_STATIC_ASSERT(EMBED_SIZEOF(KemWork) == IDEMIP_ML_KEM_WORK_BYTES,
                     "IDEMIP_ML_KEM_WORK_BYTES must span the sponge, the polynomials, the octets and the seeds");
@@ -131,10 +132,86 @@ static void kem_scale(KemPoly *poly, embed_u32 factor)
     }
 }
 
+// --- the check of the twiddle constants --------------------------------------
+
+#if IDEMIP_ENABLE_TWIDDLE_CHECK
+#define KEM_ONE 2285u ///< 1 with the factor R
+#define KEM_MINUS_ONE (KEM_Q - KEM_ONE)
+#define KEM_HALF_ORDER ((KEM_Q - 1u) >> 1) ///< the exponent of the witness
+#define KEM_TOP 64u                        ///< the place of the root to the power of 1
+#define KEM_FIRST 2226u                    ///< the root 17 with the factor R
+
+// The witness 3 with the factor R. 3329 is 13 * 2^8 + 1.
+static const embed_u16 KEM_WITNESS = 197u;
+#endif
+
+// The root at a place of the table.
+EMBED_INLINE embed_u32 kem_root(embed_u32 place)
+{
+    return IDEMIP_TWIDDLE(embed_u16, &KEM_ROOTS[place]);
+}
+
+// The butterflies of a group took @p zeta for the root at @p place, and the working set keeps each difference.
+//
+// The place of a root has its exponent with the bits in reverse. So a place with more than one bit has the product of
+// the roots at its lowest bit and at the others. The root at one bit is the square of the root at the next higher bit,
+// the root at the highest bit is 17, the root of the standard, and the square of the first root is -1. Only one table
+// obeys all of that, so no set of wrong roots does. A comparison of a product with the same product made again has no
+// such power, because the two have the same wrong root (Gupta, arXiv 2610.30383 sec 5.1).
+//
+// The place and the root are public.
+EMBED_INLINE void kem_hold(KemWork *set, embed_u32 place, embed_u32 zeta)
+{
+#if IDEMIP_ENABLE_TWIDDLE_CHECK
+    const embed_u32 low = place & (0u - place);
+    if (low != place)
+    {
+        set->fault |= zeta ^ kem_mul(kem_root(place ^ low), kem_root(low));
+        return;
+    }
+    const embed_u32 above = kem_root((place == KEM_TOP) ? place : (place << 1));
+    set->fault |= zeta ^ ((place == KEM_TOP) ? KEM_FIRST : kem_mul(above, above));
+    set->fault |= (place == 1u) ? (kem_mul(zeta, zeta) ^ KEM_MINUS_ONE) : 0u;
+#else
+    (void)set;
+    (void)place;
+    (void)zeta;
+#endif
+}
+
+// The start of an entry: the certificate of Proth for the modulus. A witness to the power of half of q - 1 gives -1
+// only where q is prime, and the products are those of the transform.
+EMBED_INLINE void kem_certify(KemWork *set)
+{
+#if IDEMIP_ENABLE_TWIDDLE_CHECK
+    const embed_u32 witness = IDEMIP_TWIDDLE(embed_u16, &KEM_WITNESS);
+    embed_u32 power = KEM_ONE;
+    for (embed_u32 bit = 1u << 10; bit > 0u; bit >>= 1)
+    {
+        power = kem_mul(power, power);
+        power = ((KEM_HALF_ORDER & bit) != 0u) ? kem_mul(power, witness) : power;
+    }
+    set->fault = power ^ KEM_MINUS_ONE;
+#else
+    (void)set;
+#endif
+}
+
+// The end of an entry: whether each constant that it used is right. The answer is about public numbers.
+EMBED_INLINE embed_bool kem_sound(const KemWork *set)
+{
+#if IDEMIP_ENABLE_TWIDDLE_CHECK
+    return (embed_bool)(set->fault == 0u);
+#else
+    (void)set;
+    return EMBED_TRUE;
+#endif
+}
+
 // --- the transform ----------------------------------------------------------
 
 // FIPS 203 sec 4.3 Algorithm 9 steps 1 to 14.
-static void kem_transform(KemPoly *poly)
+static void kem_transform(KemWork *set, KemPoly *poly)
 {
     embed_u32 root = 1u;
     // The count of the groups of a layer is a power of two, so the compiler has no divide to make for it.
@@ -144,8 +221,7 @@ static void kem_transform(KemPoly *poly)
         for (embed_u32 group = 0u; group < (1u << layer); group++)
         {
             const embed_u32 start = group * (len << 1);
-            const embed_u32 zeta = KEM_ROOTS[root];
-            root++;
+            const embed_u32 zeta = kem_root(root);
             for (embed_u32 at = start; at < start + len; at++)
             {
                 const embed_u32 low = poly->value[at];
@@ -153,6 +229,8 @@ static void kem_transform(KemPoly *poly)
                 poly->value[at] = kem_once(low + high);
                 poly->value[at + len] = kem_once((low + KEM_Q) - high);
             }
+            kem_hold(set, root, zeta);
+            root++;
         }
     }
 }
@@ -160,7 +238,7 @@ static void kem_transform(KemPoly *poly)
 // The input is a sum of products, and the last factor takes 1 / R out of it.
 //
 // FIPS 203 sec 4.3 Algorithm 10 steps 1 to 15.
-static void kem_inverse(KemPoly *poly)
+static void kem_inverse(KemWork *set, KemPoly *poly)
 {
     embed_u32 root = 127u;
     for (embed_u32 layer = KEM_LAYERS; layer > 0u; layer--)
@@ -169,8 +247,7 @@ static void kem_inverse(KemPoly *poly)
         for (embed_u32 group = 0u; group < (1u << (layer - 1u)); group++)
         {
             const embed_u32 start = group * (len << 1);
-            const embed_u32 zeta = KEM_ROOTS[root];
-            root--;
+            const embed_u32 zeta = kem_root(root);
             for (embed_u32 at = start; at < start + len; at++)
             {
                 const embed_u32 low = poly->value[at];
@@ -178,6 +255,8 @@ static void kem_inverse(KemPoly *poly)
                 poly->value[at] = kem_once(low + high);
                 poly->value[at + len] = kem_mul(zeta, (high + KEM_Q) - low);
             }
+            kem_hold(set, root, zeta);
+            root--;
         }
     }
     kem_scale(poly, KEM_LAST);
@@ -197,13 +276,15 @@ static void kem_multiply_pair(embed_u16 *sum, const embed_u16 *left, const embed
 // Add the product of two transforms to the sum. The number gamma of the second pair is the negative of the first one.
 //
 // FIPS 203 sec 4.3.1 Algorithm 11 steps 1 to 4.
-static void kem_multiply_add(KemPoly *sum, const KemPoly *left, const KemPoly *right)
+static void kem_multiply_add(KemWork *set, KemPoly *sum, const KemPoly *left, const KemPoly *right)
 {
     for (embed_u32 at = 0u; at < KEM_N; at += 4u)
     {
-        const embed_u32 gamma = KEM_ROOTS[64u + (at >> 2)];
+        const embed_u32 place = 64u + (at >> 2);
+        const embed_u32 gamma = kem_root(place);
         kem_multiply_pair(&sum->value[at], &left->value[at], &right->value[at], gamma);
         kem_multiply_pair(&sum->value[at + 2u], &left->value[at + 2u], &right->value[at + 2u], KEM_Q - gamma);
+        kem_hold(set, place, gamma);
     }
 }
 
@@ -373,6 +454,12 @@ static void kem_sample(KemWork *set, embed_u32 count, KemPoly *out)
     }
 }
 
+// An output stays where @p sound is true. Where a constant was wrong, it goes to zeros.
+static void kem_keep(embed_u8 *out, embed_word len, embed_bool sound)
+{
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = out, .val = 0, .bytes = sound ? 0u : len);
+}
+
 // --- the encryption inside the mechanism ------------------------------------
 
 // The key pair of the seed. The steps go row by row, so the matrix and the noise e need the room of one polynomial.
@@ -393,7 +480,7 @@ static void kem_make(KemWork *set, embed_u8 *key, embed_u8 *secret)
     for (embed_u32 row = 0u; row < KEM_K; row++)
     {
         kem_sample(set, row, &set->vector[row]);
-        kem_transform(&set->vector[row]);
+        kem_transform(set, &set->vector[row]);
         kem_pack(secret + (row * KEM_POLY_LEN), &set->vector[row], KEM_FULL);
     }
     for (embed_u32 row = 0u; row < KEM_K; row++)
@@ -402,11 +489,11 @@ static void kem_make(KemWork *set, embed_u8 *key, embed_u8 *secret)
         for (embed_u32 column = 0u; column < KEM_K; column++)
         {
             kem_matrix(set, KEM_SHARED(set), column, row);
-            kem_multiply_add(&set->sum, &set->part, &set->vector[column]);
+            kem_multiply_add(set, &set->sum, &set->part, &set->vector[column]);
         }
         kem_scale(&set->sum, KEM_TO_FORM);
         kem_sample(set, KEM_K + row, &set->part);
-        kem_transform(&set->part);
+        kem_transform(set, &set->part);
         kem_add(&set->sum, &set->part);
         kem_pack(key + (row * KEM_POLY_LEN), &set->sum, KEM_FULL);
     }
@@ -438,7 +525,7 @@ static void kem_encrypt(KemWork *set, const embed_u8 *key, embed_u8 *out, const 
     for (embed_u32 row = 0u; row < KEM_K; row++)
     {
         kem_sample(set, row, &set->vector[row]);
-        kem_transform(&set->vector[row]);
+        kem_transform(set, &set->vector[row]);
     }
     for (embed_u32 row = 0u; row < KEM_K; row++)
     {
@@ -446,9 +533,9 @@ static void kem_encrypt(KemWork *set, const embed_u8 *key, embed_u8 *out, const 
         for (embed_u32 column = 0u; column < KEM_K; column++)
         {
             kem_matrix(set, key + KEM_AT_KEY, row, column);
-            kem_multiply_add(&set->sum, &set->part, &set->vector[column]);
+            kem_multiply_add(set, &set->sum, &set->part, &set->vector[column]);
         }
-        kem_inverse(&set->sum);
+        kem_inverse(set, &set->sum);
         kem_sample(set, KEM_K + row, &set->part);
         kem_add(&set->sum, &set->part);
         kem_give(set, KEM_DU, out, given, (embed_word)row * KEM_ROW_LEN);
@@ -457,9 +544,9 @@ static void kem_encrypt(KemWork *set, const embed_u8 *key, embed_u8 *out, const 
     for (embed_u32 row = 0u; row < KEM_K; row++)
     {
         (void)kem_unpack(&set->part, key + (row * KEM_POLY_LEN), KEM_FULL);
-        kem_multiply_add(&set->sum, &set->part, &set->vector[row]);
+        kem_multiply_add(set, &set->sum, &set->part, &set->vector[row]);
     }
-    kem_inverse(&set->sum);
+    kem_inverse(set, &set->sum);
     kem_sample(set, 2u * KEM_K, &set->part);
     kem_add(&set->sum, &set->part);
     (void)kem_unpack(&set->part, set->seed, 1u);
@@ -478,11 +565,11 @@ static void kem_decrypt(KemWork *set, const embed_u8 *secret, const embed_u8 *ci
     for (embed_u32 row = 0u; row < KEM_K; row++)
     {
         (void)kem_unpack(&set->vector[0], cipher + (row * KEM_ROW_LEN), KEM_DU);
-        kem_transform(&set->vector[0]);
+        kem_transform(set, &set->vector[0]);
         (void)kem_unpack(&set->part, secret + (row * KEM_POLY_LEN), KEM_FULL);
-        kem_multiply_add(&set->sum, &set->vector[0], &set->part);
+        kem_multiply_add(set, &set->sum, &set->vector[0], &set->part);
     }
-    kem_inverse(&set->sum);
+    kem_inverse(set, &set->sum);
     (void)kem_unpack(&set->part, cipher + (KEM_K * KEM_ROW_LEN), KEM_DV);
     for (embed_u32 at = 0u; at < KEM_N; at++)
     {
@@ -510,15 +597,20 @@ embed_bool idemip_ml_kem_generate(embed_u8 *work, RandomOctets random, embed_u8 
 {
     KemWork *const set = KEM_WORK(work);
     const embed_bool good = (embed_bool)(random(set->seed, KEM_SEED_LEN) && random(KEM_REJECT(set), KEM_SEED_LEN));
-    if (good)
+    if (!good)
     {
-        kem_make(set, key, secret);
-        kem_hash(set, key);
-        kem_copy(secret + KEM_AT_KEY, key, IDEMIP_ML_KEM_PUBLIC_LEN);
-        kem_copy(secret + KEM_AT_HASH, set->hash, KEM_SEED_LEN);
-        kem_copy(secret + KEM_AT_REJECT, KEM_REJECT(set), KEM_SEED_LEN);
+        return EMBED_FALSE;
     }
-    return good;
+    kem_certify(set);
+    kem_make(set, key, secret);
+    kem_hash(set, key);
+    kem_copy(secret + KEM_AT_KEY, key, IDEMIP_ML_KEM_PUBLIC_LEN);
+    kem_copy(secret + KEM_AT_HASH, set->hash, KEM_SEED_LEN);
+    kem_copy(secret + KEM_AT_REJECT, KEM_REJECT(set), KEM_SEED_LEN);
+    const embed_bool sound = kem_sound(set);
+    kem_keep(key, IDEMIP_ML_KEM_PUBLIC_LEN, sound);
+    kem_keep(secret, IDEMIP_ML_KEM_SECRET_LEN, sound);
+    return sound;
 }
 
 // The check of an encapsulation key, FIPS 203 sec 7.2 steps 1 to 2. A number of 12 bits that is q or more does not come
@@ -553,14 +645,19 @@ embed_bool idemip_ml_kem_encaps(embed_u8 *work, RandomOctets random, const embed
 {
     KemWork *const set = KEM_WORK(work);
     const embed_bool good = (embed_bool)(kem_valid(set, key, key_len) && random(set->seed, KEM_SEED_LEN));
-    if (good)
+    if (!good)
     {
-        kem_hash(set, key);
-        kem_expand(set, set->hash, KEM_SEED_LEN);
-        kem_encrypt(set, key, cipher, EMBED_NULL);
-        kem_copy(shared, KEM_SHARED(set), IDEMIP_ML_KEM_SHARED_LEN);
+        return EMBED_FALSE;
     }
-    return good;
+    kem_certify(set);
+    kem_hash(set, key);
+    kem_expand(set, set->hash, KEM_SEED_LEN);
+    kem_encrypt(set, key, cipher, EMBED_NULL);
+    kem_copy(shared, KEM_SHARED(set), IDEMIP_ML_KEM_SHARED_LEN);
+    const embed_bool sound = kem_sound(set);
+    kem_keep(cipher, IDEMIP_ML_KEM_CIPHER_LEN, sound);
+    kem_keep(shared, IDEMIP_ML_KEM_SHARED_LEN, sound);
+    return sound;
 }
 
 // The shared secret of the seed, or the one of the rejection where the two ciphertexts differ. The words of the two
@@ -608,11 +705,15 @@ embed_bool idemip_ml_kem_decaps(embed_u8 *work, const embed_u8 *secret, embed_wo
     kem_hash(set, secret + KEM_AT_KEY);
     const embed_bool good = span.eq(set->hash, secret + KEM_AT_HASH, KEM_SEED_LEN);
     idemip_reveal(&good, EMBED_SIZEOF(good)); // the hash of the public key says nothing of the secret
-    if (good)
+    if (!good)
     {
-        kem_open(set, secret, cipher, shared);
+        return EMBED_FALSE;
     }
-    return good;
+    kem_certify(set);
+    kem_open(set, secret, cipher, shared);
+    const embed_bool sound = kem_sound(set);
+    kem_keep(shared, IDEMIP_ML_KEM_SHARED_LEN, sound);
+    return sound;
 }
 
 // The encapsulation makes the check of the encapsulation key, and the decapsulation makes the one of the decapsulation

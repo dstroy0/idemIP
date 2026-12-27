@@ -345,6 +345,8 @@ ELSEWHERE = {
     "test/verify/verify_test.py": "it has the cases of test/verify/verify.py, and `test/build_proof.py verify-behavior`, verify-ir and verify-code "
                                  "plant a defect of each kind",
     "test/build_proof.py": "it is the proof of the builds, and each job of CI runs its part of it",
+    "test/manifest_test.py": "these are the cases of tools/dev_env/manifest.py",
+    "tools/dev_env/manifest.py": "test/manifest_test.py, with a defect of each kind in a repository of its own",
     "test/fuzz/seed_corpus.py": "it writes inputs, and it judges nothing",
     "test/fuzz/mutate.py": "it writes inputs, and it judges nothing",
     "test/fuzz/message_corpus.py": "it writes inputs, and it judges nothing",

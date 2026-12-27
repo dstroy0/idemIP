@@ -144,6 +144,21 @@ ALIGN = "    static const embed_u32 words[2] = {1u, 2u};\n    static volatile em
         "    got = *(const volatile embed_u32 *)(const void *)((const embed_u8 *)words + 1);\n"
 
 
+def without_check(kind):
+    """The check of the twiddle constants with one part of it gone, for ML-KEM or ML-DSA."""
+    name, low, top = "src/crypto/pqc/ml_%s.c" % kind, kind, kind.upper()
+    parts = (
+        ("the product of two roots", "set->fault |= zeta ^ %s_mul(%s_root(place ^ low), %s_root(low));" % (low, low, low),
+         "set->fault |= (zeta ^ %s_mul(%s_root(place ^ low), %s_root(low))) & 0u;" % (low, low, low)),
+        ("the square of the next root", "set->fault |= zeta ^ ((place == %s_TOP) ? %s_FIRST : %s_mul(above, above));" % (top, top, low),
+         "set->fault |= (zeta ^ ((place == %s_TOP) ? %s_FIRST : %s_mul(above, above))) & 0u;" % (top, top, low)),
+        ("the order of the first root", "(%s_mul(zeta, zeta) ^ %s_MINUS_ONE) : 0u;" % (low, top), "((%s_mul(zeta, zeta) ^ %s_MINUS_ONE) & 0u) : 0u;" % (low, top)),
+        ("the certificate of the modulus", "set->fault = power ^ %s_MINUS_ONE;" % top, "set->fault = (power ^ %s_MINUS_ONE) & 0u;" % top),
+        ("the verdict", "return (embed_bool)(set->fault == 0u);", "return (embed_bool)((set->fault & 0u) == 0u);"),
+    )
+    return [("ML-%s without %s" % (top, what), once(name, old, new), r"test_ml_%s_fault \.*\*\*\*Failed" % kind) for what, old, new in parts]
+
+
 def jobs(tree):
     suite = [tree.make(SUITE), tree.test()]
     fuzz = [tree.make("fuzz_dispatch", "fuzz_message"), ["%s/fuzz_message" % tree.build] + (seeds(tree, "message_corpus") or ["no seed"]),
@@ -162,6 +177,8 @@ def jobs(tree):
             ("a case that does not hold", in_case("    TEST_ASSERT_EQUAL_UINT32(1u, 2u);\n"), r":FAIL: Expected 1 Was 2"),
             ("a case that never ends its suite", in_case("    __builtin_trap();\n"), r"\*\*\*(?:Exception|Failed)"),
         ]),
+        "twiddles": ([tree.make("test_ml_kem_fault", "test_ml_dsa_fault"), tree.test("test_ml_(kem|dsa)_fault")],
+                     without_check("kem") + without_check("dsa")),
         "runners": ([tree.make(SUITE), ["git", "diff", "--exit-code", "--", "test/unit"]], [
             ("a case that the committed runner does not have", behind(CASES, "\nvoid test_planted(void)\n{\n}\n"),
              r"run_test\(test_planted"),
@@ -246,7 +263,7 @@ def jobs(tree):
              r"src/checksum\.c:idemip_planted has other instructions from its IR"),
         ]),
         "verify-code": (verify_steps(tree, "code"), [
-            ("a clause whose function nobody calls", swapped("src/crypto/asymmetric/rsa.c", "!rsa_has(message->digest) || ", "", ""),
+            ("a clause whose function nobody calls", swapped("src/crypto/asymmetric/rsa.c", "!rsa_has(message->digest) ||", "", ""),
              r"rsa_has has no code in clang clang-lto clang-older gcc"),
             ("an instruction that no source line has", behind(LIBRARY, "\n__asm__(\".globl idemip_planted\\nidemip_planted:\\n    ret\\n\");\n"),
              r"src/checksum\.c: ret\w* in idemip_planted has no source"),

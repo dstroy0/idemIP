@@ -63,7 +63,8 @@ EMBED_BEGIN_DECLS
 
 /** @brief Octets of the working set of represent and verify: two sponges, the digests, one packed part and four
  * polynomials. It must start on IDEMIP_ALIGN, because it has words. */
-#define IDEMIP_ML_DSA_VERIFY_WORK_BYTES ((2u * IDEMIP_SHA3_WORK_BYTES) + 384u + 640u + (4u * 1024u))
+#define IDEMIP_ML_DSA_VERIFY_WORK_BYTES                                                                                \
+    ((2u * IDEMIP_SHA3_WORK_BYTES) + 384u + 640u + (4u * 1024u) + (8u * IDEMIP_ENABLE_TWIDDLE_CHECK))
 
 /** @brief Octets of the working set of each other entry, which has 11 polynomials. */
 #define IDEMIP_ML_DSA_WORK_BYTES (IDEMIP_ML_DSA_VERIFY_WORK_BYTES + (7u * 1024u))

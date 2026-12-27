@@ -174,6 +174,7 @@ lms_check | for embed_u32 level = 0u; level < key->height; level++ | table | 25 
 idemip_lms_verify_hss | for embed_u32 level = 0u; level < below; level++ | define | IDEMIP_HSS_LEVELS_MAX
 
 [src/crypto/pqc/ml_dsa.c]
+dsa_certify | for embed_u32 bit = 1u << 21; bit > 0u; bit >>= 1 | constant | 22 | the bits of (DSA_Q - 1) / 2, from bit 21 down
 dsa_transform | for embed_u32 group = 0u; group < (1u << layer); group++ | define | all DSA_N - 1 | over all the layers together
 dsa_transform | for embed_u32 at = start; at < start + len; at++ | define | all DSA_LAYERS * DSA_N / 2 | over all the layers together
 dsa_inverse | for embed_u32 layer = DSA_LAYERS; layer > 0u; layer-- | define | DSA_LAYERS
@@ -205,6 +206,7 @@ dsa_verify | for embed_u32 column = 0u; column < param->columns; column++ | tabl
 dsa_verify | for embed_u32 row = 0u; row < param->rows; row++ | table | 8 | k of ML-DSA-87, FIPS 204 sec 4 Table 1
 
 [src/crypto/pqc/ml_kem.c]
+kem_certify | for embed_u32 bit = 1u << 10; bit > 0u; bit >>= 1 | constant | 11 | the bits of (KEM_Q - 1) / 2, from bit 10 down
 kem_transform | for embed_u32 group = 0u; group < (1u << layer); group++ | define | all KEM_N / 2 - 1 | over all the layers together
 kem_transform | for embed_u32 at = start; at < start + len; at++ | define | all KEM_LAYERS * KEM_N / 2 | over all the layers together
 kem_inverse | for embed_u32 layer = KEM_LAYERS; layer > 0u; layer-- | define | KEM_LAYERS

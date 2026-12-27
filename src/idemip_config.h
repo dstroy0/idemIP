@@ -2351,6 +2351,12 @@ EMBED_STATIC_ASSERT(IDEMIP_UDP_GROUP_SOURCE_BYTES >= 16u && IDEMIP_UDP_GROUP_SOU
 #define IDEMIP_ENABLE_ML_DSA 0
 #endif
 
+/** @brief The proof of each twiddle constant of ML-KEM and ML-DSA at its use, against a fault: 1 compiled in, 0 left
+ * out. src/crypto/pqc/twiddle.h has what it proves. */
+#ifndef IDEMIP_ENABLE_TWIDDLE_CHECK
+#define IDEMIP_ENABLE_TWIDDLE_CHECK 0
+#endif
+
 /** @brief FIPS 205 SLH-DSA signatures: 1 compiled in, 0 left out. */
 #ifndef IDEMIP_ENABLE_SLH_DSA
 #define IDEMIP_ENABLE_SLH_DSA 0

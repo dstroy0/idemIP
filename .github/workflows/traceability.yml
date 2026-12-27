@@ -149,6 +149,18 @@ jobs:
           gcovr --merge-mode-functions=separate --gcov-suspicious-hits-threshold=0 --root . --filter src/ --json build/cov.json build/cov
           python3 tools/dev_env/marks.py --report build/cov.json --report build/mcdc.json
 
+      - name: Put the two reports together with their SHA-256
+        run: |
+          mkdir -p evidence
+          cp build/cov.json build/mcdc.json evidence/
+          python3 tools/dev_env/manifest.py --of evidence
+
+      - name: Keep the coverage of the lines, the branches and the conditions
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: coverage-and-mcdc
+          path: evidence
+
       # This writes in the build, so it is the last step.
       - name: Prove that both checks stop at a defect
         run: |

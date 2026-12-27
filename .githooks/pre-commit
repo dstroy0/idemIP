@@ -1,0 +1,18 @@
+#!/bin/sh
+# idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+# SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
+#
+# Writes manifest.tsv, the SHA-256 of each file of this commit, signs it, and puts both files in the commit. No signature
+# stops the commit. Turn the hook on one time in each clone:
+#
+#     git config core.hooksPath .githooks
+
+root=$(git rev-parse --show-toplevel) || exit 1
+cd "$root" || exit 1
+for python in python3 python; do
+    if "$python" -c "" >/dev/null 2>&1; then
+        exec "$python" tools/dev_env/manifest.py --write
+    fi
+done
+echo "pre-commit: no python to write the manifest" >&2
+exit 1

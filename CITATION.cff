@@ -1,0 +1,30 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using these metadata."
+title: idemIP
+abstract: >-
+  Zero-heap asynchronous TCP/IP stack in C11, from the link layer to the transport, with
+  its host configuration and its cryptography. Each unit works in one borrow of the
+  caller at an offset that is a constant of the build. A traceability matrix links each
+  clause of an RFC or a NIST document to its code and its case, and Lean 4 proves the
+  padded call and the twiddle constants of ML-KEM and ML-DSA.
+type: software
+authors:
+  - given-names: Douglas
+    family-names: Quigg
+    email: dquigg123@gmail.com
+    alias: dstroy0
+    orcid: "https://orcid.org/0009-0009-8668-2308"
+repository-code: "https://github.com/dstroy0/idemIP"
+url: "https://github.com/dstroy0/idemIP"
+license: AGPL-3.0-or-later
+version: 0.3.0
+date-released: "2026-12-09"
+keywords:
+  - tcp-ip
+  - ipv6
+  - zero-heap
+  - deterministic
+  - post-quantum
+  - traceability
+  - embedded
+  - c11

@@ -1,5 +1,19 @@
 # idemIP
 
+[![capabilities](https://github.com/dstroy0/idemIP/actions/workflows/capabilities.yml/badge.svg)](https://github.com/dstroy0/idemIP/actions/workflows/capabilities.yml)
+[![verify](https://github.com/dstroy0/idemIP/actions/workflows/verify.yml/badge.svg)](https://github.com/dstroy0/idemIP/actions/workflows/verify.yml)
+[![traceability](https://github.com/dstroy0/idemIP/actions/workflows/traceability.yml/badge.svg)](https://github.com/dstroy0/idemIP/actions/workflows/traceability.yml)
+[![wcet](https://github.com/dstroy0/idemIP/actions/workflows/wcet.yml/badge.svg)](https://github.com/dstroy0/idemIP/actions/workflows/wcet.yml)
+[![fuzz](https://github.com/dstroy0/idemIP/actions/workflows/fuzz.yml/badge.svg)](https://github.com/dstroy0/idemIP/actions/workflows/fuzz.yml)
+
+| At a glance  |                                                                                                                                                                                                                                                       |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Dependencies | [embedded_types](https://github.com/dstroy0/embedded_types) and [MMgr](https://github.com/dstroy0/MMgr) alone. No libc, no libm and no C++ library                                                                                                    |
+| Memory       | 90,104 octets of static borrows at the default counts, 0 octets of heap, and no mutable variable at file scope in `src/`                                                                                                                              |
+| Cryptography | ML-KEM-768, ML-DSA, SLH-DSA, LMS and HSS, sntrup761, X25519, Ed25519, ECDH and ECDSA on P-256, RSA, AES-GCM, AES-CCM, ChaCha20-Poly1305. CI follows the secrets of each module that has one, and fails at a branch or an address that comes from them |
+| Tests        | 100 % of the lines, the branches and the conditions (MC/DC) of `src/`, less the code with a mark and its reason                                                                                                                                       |
+| Standards    | [docs/verification.md](docs/verification.md) has the evidence for the objectives of DO-178C, DO-330, ISO 26262-8, IEC 61508-3 and NIST IR 8397, and what is open. Nobody certified this library                                                       |
+
 A TCP/IP stack in C11 for targets that have no heap. It is independent of the operating system rather
 than written against the absence of one: it asks for no allocation, no thread, no timer and no socket,
 so it runs on bare hardware and under an OS alike. Where there is one, the OS is the caller - it hands
@@ -55,6 +69,34 @@ embed_u8 *arp_w = net_site.net_pool.persistent_buf_alloc(IDEMIP_ARP_BORROW, idem
 The borrows with a key come first, so they are at the start of the pool. The temporary work of a call is at the other end,
 with each other cell between the two. The release of a `MMGR_MAXIMUM_SECURITY` cell zeroes it, and idemIP zeroes no key by
 itself. [SECURITY.md](SECURITY.md) has the units that hold one.
+
+The run is one loop. No call of idemIP goes back into the program: each one returns, and the program reads what it says.
+
+```c
+for (;;)
+{
+    IDEMIP_TICK_IO(tick_w)->open_args = (TickOpenArgs){.now_ms = my_clock_ms(), .rand = my_random_word()};
+    Tick.open(tick_w);
+    while (Tick.drain(tick_w), IDEMIP_TICK_IO(tick_w)->status == IDEMIP_OK) // one frame of the driver, through the stack
+    {
+        const DispatchIo *const in = IDEMIP_DISPATCH_IO(dispatch_w);
+        if ((in->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u && in->pcb_kind == IDEMIP_DISPATCH_PCB_TCP)
+        {
+            TcpOutRunArgs *const run = &IDEMIP_TCP_OUT_IO(tcp_w)->run_args;
+            *run = (TcpOutRunArgs){.pcb = in->pcb, .len = (embed_u16)in->payload_len, .now_ms = my_clock_ms()};
+            TcpOut.taken(tcp_w); // the program took the data, and the window opens
+            *run = (TcpOutRunArgs){.pcb = in->pcb, .data = my_answer, .len = my_answer_len, .now_ms = my_clock_ms()};
+            TcpOut.write(tcp_w); // builds the segments, and sends what the windows let out
+        }
+    }
+    while (Tick.service(tick_w), IDEMIP_TICK_IO(tick_w)->status == IDEMIP_OK) {} // one timer that is due, each turn
+    while (Tick.flush(tick_w), IDEMIP_TICK_IO(tick_w)->status == IDEMIP_OK) {}   // what waited for an address or the ring
+    Tick.wait(tick_w);
+    my_sleep_or_frame(IDEMIP_TICK_IO(tick_w)->until_ms); // to the next work, or to the next frame
+}
+```
+
+`Tick.drain` hands each frame to `Dispatch.input`. A program with no scheduler of its own calls that entry itself.
 
 `src/idemip.h` is the only header an application includes. It adds no type, macro or call of its
 own; it names every unit's header, what the caller allocates, and the order things run in. Read its
@@ -230,31 +272,32 @@ Each value reaches the library and every consumer as a compile definition, becau
 The cryptography that no unit of the stack uses is off. A program turns on what it uses, and
 `-DIDEMIP_CRYPTO_ALL=ON` turns on each module.
 
-| module                            | default | document                                                                                      |
-| --------------------------------- | ------- | --------------------------------------------------------------------------------------------- |
-| `IDEMIP_ENABLE_SHA512`            | OFF     | SHA-512, SHA-384, SHA-512/224 and SHA-512/256 (FIPS 180-4), with HMAC (FIPS 198-1)            |
-| `IDEMIP_ENABLE_SHA3`              | OFF     | SHA3-224, SHA3-256, SHA3-384, SHA3-512, SHAKE128 and SHAKE256 (FIPS 202)                      |
-| `IDEMIP_ENABLE_MD4`               | OFF     | The MD4 Message-Digest Algorithm (RFC 1320), for the NT hash of NTLM alone                    |
-| `IDEMIP_ENABLE_AES_CTR`           | OFF     | The counter mode of AES-128 and AES-256 (SP 800-38A)                                          |
-| `IDEMIP_ENABLE_AES_GCM`           | OFF     | AES-GCM with a nonce of 96 bits and a tag of 128 bits (SP 800-38D, RFC 5116)                  |
-| `IDEMIP_ENABLE_AES_CCM`           | OFF     | AES-CCM with a tag of 128 bits (SP 800-38C, RFC 5116)                                         |
-| `IDEMIP_ENABLE_CHACHA20_POLY1305` | OFF     | ChaCha20 and Poly1305 (RFC 8439), and the packet cipher of OpenSSH over the two               |
-| `IDEMIP_ENABLE_HKDF`              | OFF     | HKDF with SHA-256 and SHA-384 (RFC 5869), with HKDF-Expand-Label (RFC 8446 sec 7.1)           |
-| `IDEMIP_ENABLE_KDF_COUNTER`       | OFF     | The KDF in counter mode with HMAC-SHA-256 (SP 800-108)                                        |
-| `IDEMIP_ENABLE_ENTROPY_SOURCE`    | OFF     | The health tests of an entropy source, over the noise of the program (SP 800-90B sec 4)       |
-| `IDEMIP_ENABLE_HMAC_DRBG`         | OFF     | HMAC_DRBG with SHA-512 (SP 800-90A sec 10.1.2), with the seeds of SP 800-90C sec 5            |
-| `IDEMIP_ENABLE_CHACHA20_RNG`      | OFF     | A generator over ChaCha20, with a key from the platform and a new key at each call            |
-| `IDEMIP_ENABLE_X25519`            | OFF     | The key exchange X25519 (RFC 7748)                                                            |
-| `IDEMIP_ENABLE_ED25519`           | OFF     | The signature Ed25519 (RFC 8032 sec 5.1)                                                      |
-| `IDEMIP_ENABLE_DH_GROUP14`        | OFF     | Diffie-Hellman with the group of 2048 bits (RFC 3526 sec 3), and the limits of RFC 8268 sec 4 |
-| `IDEMIP_ENABLE_RSA`               | OFF     | RSASSA-PSS and RSASSA-PKCS1-v1_5 with 2048 bits or more (RFC 8017, FIPS 186-5 sec 5)          |
-| `IDEMIP_ENABLE_ECDSA_P256`        | OFF     | Deterministic ECDSA on P-256 with SHA-256, and its key pairs (FIPS 186-5 sec 6, RFC 6979)     |
-| `IDEMIP_ENABLE_ECDH_P256`         | OFF     | The key exchange ECDH on P-256 (RFC 5903)                                                     |
-| `IDEMIP_ENABLE_ML_KEM`            | OFF     | ML-KEM-768 (FIPS 203), with the checks of its keys                                            |
-| `IDEMIP_ENABLE_ML_DSA`            | OFF     | ML-DSA-44, ML-DSA-65 and ML-DSA-87 with random octets in each signature (FIPS 204)            |
-| `IDEMIP_ENABLE_SLH_DSA`           | OFF     | SLH-DSA, the twelve sets of FIPS 205, with random octets in each signature                    |
-| `IDEMIP_ENABLE_SNTRUP761`         | OFF     | sntrup761 (Streamlined NTRU Prime), for the key exchange of OpenSSH                           |
-| `IDEMIP_ENABLE_LMS`               | OFF     | LMS and HSS (RFC 8554, RFC 9858), the check of a signature                                    |
+| module                            | default | document                                                                                                                                                                                                |
+| --------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `IDEMIP_ENABLE_SHA512`            | OFF     | SHA-512, SHA-384, SHA-512/224 and SHA-512/256 (FIPS 180-4), with HMAC (FIPS 198-1)                                                                                                                      |
+| `IDEMIP_ENABLE_SHA3`              | OFF     | SHA3-224, SHA3-256, SHA3-384, SHA3-512, SHAKE128 and SHAKE256 (FIPS 202)                                                                                                                                |
+| `IDEMIP_ENABLE_MD4`               | OFF     | The MD4 Message-Digest Algorithm (RFC 1320), for the NT hash of NTLM alone                                                                                                                              |
+| `IDEMIP_ENABLE_AES_CTR`           | OFF     | The counter mode of AES-128 and AES-256 (SP 800-38A)                                                                                                                                                    |
+| `IDEMIP_ENABLE_AES_GCM`           | OFF     | AES-GCM with a nonce of 96 bits and a tag of 128 bits (SP 800-38D, RFC 5116)                                                                                                                            |
+| `IDEMIP_ENABLE_AES_CCM`           | OFF     | AES-CCM with a tag of 128 bits (SP 800-38C, RFC 5116)                                                                                                                                                   |
+| `IDEMIP_ENABLE_CHACHA20_POLY1305` | OFF     | ChaCha20 and Poly1305 (RFC 8439), and the packet cipher of OpenSSH over the two                                                                                                                         |
+| `IDEMIP_ENABLE_HKDF`              | OFF     | HKDF with SHA-256 and SHA-384 (RFC 5869), with HKDF-Expand-Label (RFC 8446 sec 7.1)                                                                                                                     |
+| `IDEMIP_ENABLE_KDF_COUNTER`       | OFF     | The KDF in counter mode with HMAC-SHA-256 (SP 800-108)                                                                                                                                                  |
+| `IDEMIP_ENABLE_ENTROPY_SOURCE`    | OFF     | The health tests of an entropy source, over the noise of the program (SP 800-90B sec 4)                                                                                                                 |
+| `IDEMIP_ENABLE_HMAC_DRBG`         | OFF     | HMAC_DRBG with SHA-512 (SP 800-90A sec 10.1.2), with the seeds of SP 800-90C sec 5                                                                                                                      |
+| `IDEMIP_ENABLE_CHACHA20_RNG`      | OFF     | A generator over ChaCha20, with a key from the platform and a new key at each call                                                                                                                      |
+| `IDEMIP_ENABLE_X25519`            | OFF     | The key exchange X25519 (RFC 7748)                                                                                                                                                                      |
+| `IDEMIP_ENABLE_ED25519`           | OFF     | The signature Ed25519 (RFC 8032 sec 5.1)                                                                                                                                                                |
+| `IDEMIP_ENABLE_DH_GROUP14`        | OFF     | Diffie-Hellman with the group of 2048 bits (RFC 3526 sec 3), and the limits of RFC 8268 sec 4                                                                                                           |
+| `IDEMIP_ENABLE_RSA`               | OFF     | RSASSA-PSS and RSASSA-PKCS1-v1_5 with 2048 bits or more (RFC 8017, FIPS 186-5 sec 5)                                                                                                                    |
+| `IDEMIP_ENABLE_ECDSA_P256`        | OFF     | Deterministic ECDSA on P-256 with SHA-256, and its key pairs (FIPS 186-5 sec 6, RFC 6979)                                                                                                               |
+| `IDEMIP_ENABLE_ECDH_P256`         | OFF     | The key exchange ECDH on P-256 (RFC 5903)                                                                                                                                                               |
+| `IDEMIP_ENABLE_ML_KEM`            | OFF     | ML-KEM-768 (FIPS 203), with the checks of its keys                                                                                                                                                      |
+| `IDEMIP_ENABLE_ML_DSA`            | OFF     | ML-DSA-44, ML-DSA-65 and ML-DSA-87 with random octets in each signature (FIPS 204)                                                                                                                      |
+| `IDEMIP_ENABLE_TWIDDLE_CHECK`     | OFF     | A proof of each twiddle constant of ML-KEM and ML-DSA at its use: a certificate of Proth for the modulus, and a chain of squares for each root. An entry that finds a fault clears its output and fails |
+| `IDEMIP_ENABLE_SLH_DSA`           | OFF     | SLH-DSA, the twelve sets of FIPS 205, with random octets in each signature                                                                                                                              |
+| `IDEMIP_ENABLE_SNTRUP761`         | OFF     | sntrup761 (Streamlined NTRU Prime), for the key exchange of OpenSSH                                                                                                                                     |
+| `IDEMIP_ENABLE_LMS`               | OFF     | LMS and HSS (RFC 8554, RFC 9858), the check of a signature                                                                                                                                              |
 
 With `-DIDEMIP_SHA_ENGINE=ON`, the block compression of SHA-1 and SHA-2 comes from an accelerator. The
 program defines the table of `src/sha_engine.h`, and the library then has no software rounds.
@@ -349,6 +392,50 @@ X25519 and Ed25519 have the vectors of RFC 7748 and RFC 8032.
 RSA, ECDSA, ECDH and Diffie-Hellman have the vectors of their documents, and values that OpenSSL made.
 ML-KEM, ML-DSA and SLH-DSA have vectors of NIST, and sntrup761 has values of the program in OpenSSH.
 LMS has the vectors of its two documents and of NIST.
+
+## Provenance and evidence
+
+**The source.** `manifest.tsv` has the SHA-256 of each file of the tree and the commit of each submodule. The hook of the commit
+writes it and signs it, and CI fails where a file, a line or the signature is not right. The commits have a signature of
+the same key. An auditor with no network checks a copy with two commands:
+
+```
+gpg --import docs/signing-key.asc && gpg --verify manifest.tsv.asc manifest.tsv
+grep -v '^#' manifest.tsv | cut -f1,3 | sed 's/\t/  /' | sha256sum -c --quiet
+```
+
+The fingerprint of the key is `4F5C 90B6 1FAA D427 F7DC B150 E603 975E 472D 00FE`. Compare it with one that did not come with the copy.
+
+**The archive.** Zenodo keeps a copy of each new GitHub release and gives it a DOI. [CITATION.cff](CITATION.cff) has the metadata of a
+citation, with the ORCID of the author: [0009-0009-8668-2308](https://orcid.org/0009-0009-8668-2308).
+
+**The evidence.** Each push makes these again from the source, and fails where one of them is not right:
+
+| Evidence                                                                 | Where                                                                 |
+| ------------------------------------------------------------------------ | --------------------------------------------------------------------- |
+| Each clause of an RFC or a NIST document, with its code and its case     | The file `tracematrix.csv` of the run `traceability`                  |
+| Each clause down to its LLVM IR and to the instructions of each compiler | `clauses.tsv`, `functions.tsv` and `audit/` of the run `verify`       |
+| The coverage of the lines, the branches and the conditions               | `cov.json` and `mcdc.json` of the run `traceability`                  |
+| The worst-case path and the time of each entry                           | [`docs/wcet.tsv`](docs/wcet.tsv), in the tree and under the signature |
+
+The artifacts of `verify` and of the coverage have a `manifest.tsv` of their own. They are of the sets of options that CI builds.
+`harness.py` makes the same for a different set on your machine.
+
+**The constants of the cryptography.** The twiddle constants of ML-KEM and ML-DSA are not a table to trust. A witness of Proth
+proves each modulus prime, a double exponentiation proves the order of each root, and Lean proves that each entry of the C is the
+power that its standard gives. With `IDEMIP_ENABLE_TWIDDLE_CHECK`, the program makes that check again at each use, so a glitch
+that changes a constant gives no key and no signature.
+
+## Formal proofs
+
+[`theory/`](theory) has the proofs in Lean 4, with the axioms of Lean alone and no `sorry`. CI checks each one.
+
+| Proof                                                                        | What it proves                                                                                                                                                                                                                                                                                          |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`theory/time_determinism`](theory/time_determinism)                         | The padded call. A difference of two readings of a 32-bit clock is right through its wrap. A result never comes before its pad ends, and it comes less than one gap of the polls after. The pad never goes down and never goes over its ceiling. A held result does not depend on the work that made it |
+| [`theory/twiddle_constants`](theory/twiddle_constants)                       | The theorem of Proth for a witness, the order of a root by two exponentiations, the two tables of the C, and that only one table passes the check of the C. The research paper is beside it                                                                                                             |
+| [MMgr](https://github.com/dstroy0/MMgr/tree/main/theory)                     | The memory that each borrow comes from, and the ring that holds a frame                                                                                                                                                                                                                                 |
+| [embedded_types](https://github.com/dstroy0/embedded_types/tree/main/theory) | The words, the atomics and the claims under both                                                                                                                                                                                                                                                        |
 
 ## Footprint
 
@@ -534,8 +621,16 @@ Warnings are attached to an INTERFACE target so they reach the suites as well as
 
 ## Licensing - This library is dual licensed.
 
-Licensed AGPL-3.0-or-later. // various commercial contracts available
-It will always be free to use under the AGPL.
+Licensed AGPL-3.0-or-later. It will always be free to use under the AGPL.
+
+**One tree.** Each feature is in this public tree and stays there: each protocol, each algorithm of the cryptography with the
+post-quantum ones, and all of the evidence. No edition has more. The one thing that waits is a fix of a critical security
+defect, which comes out when the patch is ready.
+
+**A commercial seat** lets an organization build closed products from this same tree. While its subscription is active, it
+pulls each update from here, and it does not have to publish its own code or its changes to idemIP. When the seats end, the terms
+are those of the AGPL again: the organization takes idemIP out of what it conveys, or it publishes its changes under the AGPL.
+A signed contract has the terms, and this text grants no seat. Write to dstroy0 (Douglas Quigg) <dquigg123@gmail.com>.
 
 **A consumer game** takes the AGPL with the consumer game exception, and needs no permission. A
 gambling program, a program that sells a chance at a random reward such as a loot box, a machine

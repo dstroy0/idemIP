@@ -86,9 +86,14 @@ embed_bool idemip_aes_gcm_key(embed_u8 *work, const embed_u8 *key, embed_word le
 // length of twelve (12) octets."
 static embed_bool gcm_has(const AeadRecord *record)
 {
-    return (embed_bool)(record->nonce_len == IDEMIP_AEAD_NONCE_LEN &&
-                        !(IDEMIP_WORD_PAST_32(record->len, GCM_TEXT_MAX) ||
-                          IDEMIP_WORD_PAST_32(record->aad_len, GCM_AAD_MAX)));
+#if EMBED_WORD_BITS > 32
+    // A shorter word has no length past these limits.
+    if (record->len > GCM_TEXT_MAX || record->aad_len > GCM_AAD_MAX)
+    {
+        return EMBED_FALSE;
+    }
+#endif
+    return (embed_bool)(record->nonce_len == IDEMIP_AEAD_NONCE_LEN);
 }
 
 // SP 800-38D sec 7.1 step 2 and SP 800-38D sec 7.2 step 3, the counter block of a nonce of 96 bits, with @p count in
@@ -199,13 +204,17 @@ embed_bool idemip_aes_gcm_take(embed_u8 *work, const embed_u8 *in, embed_word le
     GcmWork *const set = GCM_WORK(work);
     const embed_u64 before = EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = set->len, .width = MMGR_ENDIAN_64);
     if (EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = set->aad_len, .width = MMGR_ENDIAN_64) == GCM_RIGHT ||
-        (before % IDEMIP_AES_BLOCK) != 0u ||
-        // Not measured: with a word of 32 bits, the calls have to give 64 GiB to get here. The suite takes this branch
-        // in the build whose word has 64 bits.
-        (embed_u64)len > GCM_TEXT_MAX - before) // GCOVR_EXCL_BR_LINE
+        (before % IDEMIP_AES_BLOCK) != 0u)
     {
         gcm_over(set);
         return EMBED_FALSE;
+    }
+    // Not measured: with a word of 32 bits, the calls have to give 64 GiB to get here. The suite takes this branch in
+    // the build whose word has 64 bits.
+    if ((embed_u64)len > GCM_TEXT_MAX - before) // GCOVR_EXCL_BR_LINE
+    {
+        gcm_over(set);      // GCOVR_EXCL_LINE
+        return EMBED_FALSE; // GCOVR_EXCL_LINE
     }
     ghash.take(GCM_HASH(set), in, len);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = set->len, .val = before + len, .width = MMGR_ENDIAN_64);

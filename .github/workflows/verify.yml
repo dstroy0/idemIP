@@ -33,17 +33,20 @@ jobs:
       - name: Compare what each compiler makes
         run: python3 test/harness.py verify --compiler gcc-16 --root ~/idemip_harness
 
+      - name: List the SHA-256 of each file of the evidence
+        if: always()
+        run: |
+          mkdir -p evidence
+          cp -r ~/idemip_harness/verify/build/verified/{clauses.tsv,functions.tsv,problems.txt,audit} evidence/ || true
+          python3 tools/dev_env/manifest.py --of evidence
+
       # For each clause: the function, its IR, and its instructions in each build. A person can read a rule down to the machine.
       - name: Keep the machine code of each clause
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: clauses-in-machine-code
-          path: |
-            ~/idemip_harness/verify/build/verified/clauses.tsv
-            ~/idemip_harness/verify/build/verified/functions.tsv
-            ~/idemip_harness/verify/build/verified/problems.txt
-            ~/idemip_harness/verify/build/verified/audit
+          path: evidence
           if-no-files-found: ignore
 
   # The comparison says nothing when it cannot fail. So each part of it gets a defect of each kind that it is there for, and it

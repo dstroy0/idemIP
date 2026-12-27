@@ -54,6 +54,12 @@ process is not in this model.
 | A datagram with a label that is too high                           | Off the path | An interface with parameters refuses it (RFC 1108)                                                                      | `test_a_label_out_of_range_gets_an_error`                                                                                                |
 | A segment of one label in a connection of another                  | The peer     | The label is a part of the name of the connection                                                                       | `test_a_segment_with_another_label_gets_a_reset`                                                                                         |
 
+### The machine under the program
+
+| Attack                                                                                                                                                                                | From           | What stops it                                                                                                     | Case                                                                                                                                                     |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A glitch or a changed word of the memory puts a wrong twiddle constant into ML-KEM or ML-DSA, and a faulty key or signature gives the secret (IACR ePrint 2022/824, arXiv 2610.30383) | At the machine | With `IDEMIP_ENABLE_TWIDDLE_CHECK`: each constant is proven at its use, and an entry with a fault gives no output | `test_a_fault_of_one_load`, `test_a_fault_of_one_place`, `test_a_fault_in_each_layer`, `test_each_twiddle_at_zero`, `test_the_table_of_a_different_root` |
+
 ### The host as a weapon
 
 | Attack                                                            | From         | What stops it                                           | Case                                                                                                                          |
@@ -93,3 +99,5 @@ process is not in this model.
   application closes the connection.
 - **A key that somebody can guess.** The caller makes each key. idemIP checks its length alone.
 - **A fault in the electric supply, or a measure of the power,** of the machine. The checks of the time do not see them.
+  The check of the twiddle constants sees a wrong constant and no other fault. A second fault that goes over the test of the
+  verdict itself gets past it.
