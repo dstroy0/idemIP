@@ -1626,6 +1626,9 @@ static void dhcp4_add(embed_u8 *codes, embed_u8 *count, embed_u8 code, embed_boo
 // RFC 2131 sec 3.2: "the client MUST use the same 'client identifier' in the DHCPREQUEST message."
 // RFC 2131 sec 4.2: "the client MUST use the same 'client identifier' in all subsequent messages"
 // RFC 4039 sec 3.1: "it MUST use the same 'client identifier' in the DHCPRELEASE message."
+// RFC 4361 sec 6.4: "The client MUST explicitly provide a client identifier through the 'client identifier' option."
+// RFC 4361 sec 6.4: "The DHCP client MUST NOT rely on the 'chaddr' field to identify it."
+// RFC 4361 sec 6.4: "The client MUST include a unique identifier"
 static embed_word dhcp4_opt_client_id(embed_u8 *out, embed_word at, const IdemIpDhcp4Cfg *cfg)
 {
     out[at] = IDEMIP_DHCP4_OPT_CLIENT_ID;
@@ -2227,6 +2230,8 @@ static embed_bool dhcp4_anonymous_ok(const IdemIpDhcp4Cfg *cfg)
 
 // 'chaddr' is 16 octets and 'hlen' counts how many of them carry the address (RFC 2131 sec 2), so a
 // length past that, or no address, is refused here and not read past at the first build.
+//
+// RFC 4361 sec 6.1: "Such clients SHOULD also provide a means by which the operator can configure the DUID."
 void idemip_dhcp4_bind(embed_u8 *work)
 {
     if (!work)

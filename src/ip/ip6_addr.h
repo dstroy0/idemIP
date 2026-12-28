@@ -244,7 +244,12 @@ EMBED_INLINE IdemIpIp6Scope idemip_ip6_addr_scope(const embed_u8 *addr)
     return idemip_ip6_addr_scope_of(addr, idemip_ip6_addr_type(addr));
 }
 
-/** @brief The sec 2.7 flgs nibble of a multicast address, RFC 7371's ff1, and zero for anything else. */
+/**
+ * @brief The sec 2.7 flgs nibble of a multicast address, RFC 7371's ff1, and zero for anything else.
+ *
+ * The four flags of ff2 are not in it. RFC 7371 sec 4.1.1: "r bits MUST each be sent as zero and MUST be ignored on
+ * receipt." RFC 7371 sec 4.2.1: "r bits MUST each be sent as zero and MUST be ignored on receipt."
+ */
 EMBED_INLINE embed_u8 idemip_ip6_addr_mcast_flags(const embed_u8 *addr)
 {
     return (addr[0] == IDEMIP_IP6_MULTICAST_TAG)

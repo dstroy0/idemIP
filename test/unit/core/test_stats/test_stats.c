@@ -278,6 +278,11 @@ void test_the_ip_ids_follow_the_rfc_4293_entry_order(void)
 // is the Counter32 of the same object (sec 7.1.6), which wraps alone. The interface counters and the gauges come next.
 //
 // RFC 4293 sec 5: "For those objects, the 32-bit value MUST be the low"
+// RFC 2863 sec 3.1.6: "For interfaces that operate at 20,000,000 (20 million) bits per second or less, 32-bit byte and
+// packet counters MUST be supported."
+// RFC 2863 sec 3.1.6: "32-bit packet counters MUST be supported and 64-bit octet counters MUST be supported."
+// RFC 2863 sec 3.1.6: "64-bit packet counters AND 64-bit octet counters MUST be supported."
+// RFC 2863 sec 3.1.6: "When 64-bit counters are in use, the 32-bit counters MUST still be available."
 void test_a_wrap_of_the_low_half_carries_into_the_high_half(void)
 {
     static const embed_u32 high = IDEMIP_ENABLE_STATS_HC ? 1u : 0u;

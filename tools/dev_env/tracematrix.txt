@@ -895,6 +895,30 @@ RFC4039-3.1-SHOULD-9 6ee22ba1 the application has the user, and Ip4ConfigIo::eve
 RFC7413-6.1-MUST-1 34670c6f the application asks for Fast Open at each OPEN, with TcpOutRunArgs::fastopen
 RFC7413-6.1-MUST-2 3ebbfe7b the application turns Fast Open on for a listener, with TcpPcbListenArgs::fastopen
 RFC7413-6.2-SHOULD-1 32eae7f7 the application decides when it closes a connection
+RFC4361-6.1-MUST-1 ea3d4950 the application makes the DUID, keeps it, and gives it to each client with IdemIpDhcp4Cfg::duid and IdemIpDhcp6Cfg::duid
+RFC4361-6.1-MUST-2 81207a8c the application makes the DUID, keeps it, and gives it to each client with IdemIpDhcp4Cfg::duid and IdemIpDhcp6Cfg::duid
+RFC4361-6.1-SHOULD-1 d1cbd6e7 the application makes the DUID, keeps it, and gives it to each client with IdemIpDhcp4Cfg::duid and IdemIpDhcp6Cfg::duid
+RFC4361-6.1-SHOULD-3 caf77241 the application makes the DUID, keeps it, and gives it to each client with IdemIpDhcp4Cfg::duid and IdemIpDhcp6Cfg::duid
+RFC4361-6.1-SHOULD-4 8593fce6 the application makes the DUID, keeps it, and gives it to each client with IdemIpDhcp4Cfg::duid and IdemIpDhcp6Cfg::duid
+RFC4361-6.1-MUST-4 a813a7a1 the application makes the DUID, keeps it, and gives it to each client with IdemIpDhcp4Cfg::duid and IdemIpDhcp6Cfg::duid
+RFC4361-6.2-SHOULD-1 30028899 the application makes the DUID, keeps it, and gives it to each client with IdemIpDhcp4Cfg::duid and IdemIpDhcp6Cfg::duid
+RFC4361-6.2-SHOULD-3 caf77241 the application makes the DUID, keeps it, and gives it to each client with IdemIpDhcp4Cfg::duid and IdemIpDhcp6Cfg::duid
+RFC4361-6.1-SHOULD-5 f06866be the application gives each interface its IAID with IdemIpDhcp4Cfg::iaid
+RFC7371-4.1.1-MUST-1 b65ad7e6 the application chooses the group that it joins or sends to, and the library makes no multicast address from a prefix
+RFC7371-4.1.1-MUST-2 c7404fda the application chooses the group that it joins or sends to, and the library makes no multicast address from a prefix
+RFC7371-4.1.1-MUST-3 6ecfbec9.1 the application chooses the group that it joins or sends to, and the library makes no multicast address from a prefix
+RFC7371-4.2.2-MUST-1 c80b3054.1 the application chooses the group that it joins or sends to, and the library makes no multicast address from a prefix
+RFC7371-4.2.2-MUST-2 c80b3054.2 the application chooses the group that it joins or sends to, and the library makes no multicast address from a prefix
+RFC7371-4.2.2-MUST-3 1c65fd03.1 the application chooses the group that it joins or sends to, and the library makes no multicast address from a prefix
+RFC7371-4.2.2-MUST-4 1c65fd03.2 the application chooses the group that it joins or sends to, and the library makes no multicast address from a prefix
+RFC7371-4.2.3-MUST-3 b9d1e94d the application chooses the group that it joins or sends to, and the library makes no multicast address from a prefix
+RFC3956-3-MUST-1 c80b3054.1 the application chooses the group that it joins or sends to, and the library makes no multicast address from a prefix
+RFC3956-3-MUST-2 c80b3054.2 the application chooses the group that it joins or sends to, and the library makes no multicast address from a prefix
+RFC3956-3-MUST-3 c9d8d6aa.1 the application chooses the group that it joins or sends to, and the library makes no multicast address from a prefix
+RFC3956-4-MUST-4 b3779b26 the application chooses the group that it joins or sends to, and the library makes no multicast address from a prefix
+RFC2863-3.1.18-MUST-1 dece67fa.1 the SNMP agent is above this library, and it answers each request for an object
+RFC2863-3.1.18-MUST-2 dece67fa.2 the SNMP agent is above this library, and it answers each request for an object
+RFC2863-3.1.18-MUST-3 a3c7f491 the SNMP agent is above this library, and it answers each request for an object
 
 [not-applicable]
 RFC3396-4-MUST-2 791c60ec the client puts no option in the sname field or in the file field, so no option goes in two of them
@@ -1945,6 +1969,38 @@ RFC6298-1-SHOULD-1 fd1b695b.1 it tells what the document changes in RFC 1122
 RFC6298-1-MUST-1 fd1b695b.2 it tells what the document changes in RFC 1122
 RFC7413-4.1.2-SHOULD-2 dc285662 it gives the reason for the word SHOULD of the sentence before it
 RFC7413-9-SHOULD-2 1cd62a66 the library has no option 254
+RFC4361-6.3-MUST-1 d053df7d the clause is for a DHCPv4 server, and the library has the client
+RFC4361-6.4-MUST-2 a62b0a5a.2 the clause is for a DHCPv4 server, and the library has the client
+RFC4361-6.4-MUST-3 9b4ab0d4.1 the clause is for a DHCPv4 server, and the library has the client
+RFC4361-6.4-MUST-8 d53e8951 the clause is for a DHCPv4 server, and the library has the client
+RFC7371-4.2.2-SHOULD-1 4923ed28 the clause is for a multicast router with PIM-SM, and the library has no multicast routing
+RFC7371-4.2.3-MUST-1 2c895ced.1 the clause is for a multicast router with PIM-SM, and the library has no multicast routing
+RFC7371-4.2.3-MUST-2 2c895ced.2 the clause is for a multicast router with PIM-SM, and the library has no multicast routing
+RFC7371-4.2.4-MUST-1 c632c867 the clause is for a multicast router with PIM-SM, and the library has no multicast routing
+RFC7371-4.2.4-MUST-2 a1e85e02 the clause is for a multicast router with PIM-SM, and the library has no multicast routing
+RFC3956-3-SHOULD-1 4923ed28 the clause is for a multicast router with PIM-SM, and the library has no multicast routing
+RFC3956-3-MUST-4 c9d8d6aa.2 the clause is for a multicast router with PIM-SM, and the library has no multicast routing
+RFC3956-4-MUST-1 11369a10.1 the clause is for a multicast router with PIM-SM, and the library has no multicast routing
+RFC3956-4-MUST-2 11369a10.2 the clause is for a multicast router with PIM-SM, and the library has no multicast routing
+RFC3956-4-MUST-3 11369a10.3 the clause is for a multicast router with PIM-SM, and the library has no multicast routing
+RFC3956-4-SHOULD-1 547410fb the clause is for a multicast router with PIM-SM, and the library has no multicast routing
+RFC3956-4-MUST-5 d9b16f02 the clause is for a multicast router with PIM-SM, and the library has no multicast routing
+RFC3956-4-MUST-6 51898ebb the clause is for a multicast router with PIM-SM, and the library has no multicast routing
+RFC3956-7.1-MUST-1 13cc6f37 the clause is for a multicast router with PIM-SM, and the library has no multicast routing
+RFC3956-8-MUST-1 82338279 the clause is for a multicast router with PIM-SM, and the library has no multicast routing
+RFC3956-10-SHOULD-1 3c5ed44e the clause is for a multicast router with PIM-SM, and the library has no multicast routing
+RFC3956-10-SHOULD-2 3e3e7334 the clause is for a multicast router with PIM-SM, and the library has no multicast routing
+RFC3956-10-MUST-1 b7e8ab54 the clause is for a multicast router with PIM-SM, and the library has no multicast routing
+RFC2863-3.1.2-MUST-1 34f4f56d the clause is for the writer of a media-specific MIB module
+RFC2863-4-MUST-1 cc2c0849 the clause is for the writer of a media-specific MIB module
+RFC2863-4-MUST-2 21c1ef1d the clause is for the writer of a media-specific MIB module
+RFC2863-4-MUST-3 970d26d9 the clause is for the writer of a media-specific MIB module
+RFC2863-4-MUST-4 fa437d9a the clause is for the writer of a media-specific MIB module
+RFC2863-4-MUST-5 1b3f18c8 the clause is for the writer of a media-specific MIB module
+RFC2863-6-MUST-1 09298062 the clause is for the writer of a media-specific MIB module
+RFC2863-6-MUST-2 9dd0f7e1 the clause is for the writer of a media-specific MIB module
+RFC2863-6-MUST-3 b17e82f1 the clause is for the writer of a media-specific MIB module
+RFC2863-3.1.18-MUST-4 e6c85f07 the clause is for a management application
 
 [deviation]
 RFC1122-3.3.3-SHOULD-1 8121e79d the first estimate is the MTU of the first hop, as RFC 1191 sec 3 has it, and RFC 1191 sec 1 says that 576 octets waste resources
@@ -2290,7 +2346,9 @@ src/core/output.c:out_unreachable 54a660d7ebf0 5919abbeceee
 src/core/output.c:out_usable 4153c89db7de 94436bd9c3c3
 src/core/output.c:out_way4 1323ae072003 6ad4953ebba5
 src/core/output.c:out_way6 e72eee7ef02d 32e4a7357c5f
+src/core/stats.c:idemip_stats_if_read 3e1be3b6291f 98f5778d68f3
 src/core/stats.c:stats_icmp_at 75eba54caa63 e1b73de37d14
+src/core/stats.c:stats_if_at 315704050c18 98f5778d68f3
 src/core/stats.c:stats_report 26177b12f438 98f5778d68f3
 src/core/tick.c:t_flush_tcp_ack 12ccbbf7c6d3 e5c43f080572
 src/core/tick.c:t_service_ip4_reass 914fa0ddf7bc 9a5151cbd58d
@@ -2721,8 +2779,8 @@ src/dhcp/dhcp6.c:dhcp6_deadline ba503433ac33 7d1ca802a80d
 src/dhcp/dhcp6.c:dhcp6_digest_ok 7b6d40bbee36 68251690f6bc
 src/dhcp/dhcp6.c:dhcp6_draw 7bfc857364fd bb125b62e624
 src/dhcp/dhcp6.c:dhcp6_drop_config 44bbc70023f8 ed293fa5959f
-src/dhcp/dhcp6.c:dhcp6_drop_key efda633dda62 b0230ca82fc0
-src/dhcp/dhcp6.c:dhcp6_drop_leases 799ee20d66fe d7b172bdd12e
+src/dhcp/dhcp6.c:dhcp6_drop_key efda633dda62 7f600a7b2314
+src/dhcp/dhcp6.c:dhcp6_drop_leases 799ee20d66fe 93700802fd0b
 src/dhcp/dhcp6.c:dhcp6_drop_unnamed 498e962e5ef4 ccda1fcfca4a
 src/dhcp/dhcp6.c:dhcp6_elapsed_cs a19791a95092 55ee80f436bf
 src/dhcp/dhcp6.c:dhcp6_enter_bound b06483101212 c0595f98527a
@@ -2734,8 +2792,8 @@ src/dhcp/dhcp6.c:dhcp6_exclude_read 3720c66e25e8 b51dc34377d7
 src/dhcp/dhcp6.c:dhcp6_expire 518bc0a0fcf4 d5bc18a5f4d2
 src/dhcp/dhcp6.c:dhcp6_find f28345085358 aa18759e9c9b
 src/dhcp/dhcp6.c:dhcp6_first_rt 6de266bfc59f a68c577bfb31
-src/dhcp/dhcp6.c:dhcp6_forget_lease ed6a73d3d5ee fea58479af69
-src/dhcp/dhcp6.c:dhcp6_holds 887f3490e008 760d7212f0d6
+src/dhcp/dhcp6.c:dhcp6_forget_lease ed6a73d3d5ee 6fe57756d6a6
+src/dhcp/dhcp6.c:dhcp6_holds 887f3490e008 e445375422c8
 src/dhcp/dhcp6.c:dhcp6_holds_any 8302e855bd1b 0c6b8f506294
 src/dhcp/dhcp6.c:dhcp6_ia_find a995a0d6d0a2 6f258a489410
 src/dhcp/dhcp6.c:dhcp6_informs 50d3efed24ec d5bc18a5f4d2
@@ -2758,8 +2816,8 @@ src/dhcp/dhcp6.c:dhcp6_ntp_source a204218aef38 2d871644b6a0
 src/dhcp/dhcp6.c:dhcp6_offer_count bf6a43349933 c2da4ca90e55
 src/dhcp/dhcp6.c:dhcp6_opts_ok b0b1a6cad71c 2d871644b6a0
 src/dhcp/dhcp6.c:dhcp6_pace 6f1f4b0768cd 6807a249d284
-src/dhcp/dhcp6.c:dhcp6_publish 03064665cdf7 2e8a689844a7
-src/dhcp/dhcp6.c:dhcp6_publish_prefix 4a2f4600b1db 2e8a689844a7
+src/dhcp/dhcp6.c:dhcp6_publish 03064665cdf7 bfaef53066b2
+src/dhcp/dhcp6.c:dhcp6_publish_prefix 4a2f4600b1db bfaef53066b2
 src/dhcp/dhcp6.c:dhcp6_put 3aa8973cd670 a38c8bd3693a
 src/dhcp/dhcp6.c:dhcp6_put_code 56a1cf430f98 dc23a96e75c7
 src/dhcp/dhcp6.c:dhcp6_put_elapsed c20a2f135126 55ee80f436bf
@@ -2776,8 +2834,8 @@ src/dhcp/dhcp6.c:dhcp6_replay_ok 3d005be93597 dc3d595ace08
 src/dhcp/dhcp6.c:dhcp6_replay_set 95c0dae06e66 dc3d595ace08
 src/dhcp/dhcp6.c:dhcp6_shuffle 6abe1586e337 5fcdeb9f81b1
 src/dhcp/dhcp6.c:dhcp6_slot acfc557cd069 f2e54d06074d
-src/dhcp/dhcp6.c:dhcp6_slot_end 37467335f6af 3fc29dfc2a69
-src/dhcp/dhcp6.c:dhcp6_slot_first 69ad833dacdf 3fc29dfc2a69
+src/dhcp/dhcp6.c:dhcp6_slot_end 37467335f6af f016e8c94092
+src/dhcp/dhcp6.c:dhcp6_slot_first 69ad833dacdf f016e8c94092
 src/dhcp/dhcp6.c:dhcp6_status_of 8f4f4c4dd501 b08dc6e9259c
 src/dhcp/dhcp6.c:dhcp6_subnet_octets c9ad13ea74b9 fc478e6cb0ef
 src/dhcp/dhcp6.c:dhcp6_take_advertise 16a2b15045bc c721c3628fdf
@@ -2793,11 +2851,11 @@ src/dhcp/dhcp6.c:dhcp6_take_search 5e6a1246e167 393bf38d8426
 src/dhcp/dhcp6.c:dhcp6_take_server f1ff801151d7 c721c3628fdf
 src/dhcp/dhcp6.c:dhcp6_take_server_duid 26b8e5a9cacc bf0cb8acb110
 src/dhcp/dhcp6.c:dhcp6_time_due 13b97e80cd61 a4ce8d498125
-src/dhcp/dhcp6.c:dhcp6_time_s d5344b101e5f 2e8a689844a7
-src/dhcp/dhcp6.c:dhcp6_timed 06a3715af9fa d406307318c3
+src/dhcp/dhcp6.c:dhcp6_time_s d5344b101e5f bfaef53066b2
+src/dhcp/dhcp6.c:dhcp6_timed 06a3715af9fa 9fd55d246634
 src/dhcp/dhcp6.c:dhcp6_wants 526bc21a6904 4dac36f9a797
 src/dhcp/dhcp6.c:dhcp6_write fb6bb8e57c61 dc23a96e75c7
-src/dhcp/dhcp6.c:idemip_dhcp6_bind 718a492c9787 2f5afe2ea93a
+src/dhcp/dhcp6.c:idemip_dhcp6_bind 718a492c9787 fed2a7d20f79
 src/dhcp/dhcp6.c:idemip_dhcp6_confirm 685292ee6cf9 b7a2a8b23907
 src/dhcp/dhcp6.c:idemip_dhcp6_hold 8ca15c61dc6f 75dd13055659
 src/dhcp/dhcp6.c:idemip_dhcp6_input 85bafd6c9917 d100ddf05551
@@ -3309,6 +3367,7 @@ src/ip/ip6_addr.c:idemip_ip6_addr_zone 3bbcc8227b26 738885de4d2d
 src/ip/ip6_addr.h:IDEMIP_IP6_MCAST_FLAG_T c09cd274e145 48682b18b361
 src/ip/ip6_addr.h:IDEMIP_IP6_MULTICAST_TAG 925fa4f5fed1 d4686ab5c91d
 src/ip/ip6_addr.h:IDEMIP_IP6_ZONE_DEFAULT fc0026adba7f 0942a3a6ba4b
+src/ip/ip6_addr.h:idemip_ip6_addr_mcast_flags 0081dfeaf03d a79110446653
 src/ip/ip6_addr.h:idemip_ip6_addr_scope_of 120f9a07efe7 7be01a893392
 src/ip/ip6_forward.c:IP6_FORWARD_MULTICAST_TAG 1e5f92b0b1b7 d4686ab5c91d
 src/ip/ip6_forward.c:idemip_ip6_forward_decide b1451dead0d9 126e2e6abbf1
@@ -8348,24 +8407,6 @@ RFC2711-2.2-SHOULD-1 cf4e105a
 RFC2711-3-MUST-1 bb91bcd4
 RFC2711-3-MUST-2 6cc729a6
 RFC2827-11-MUST-1 2b15b073
-RFC2863-3.1.2-MUST-1 34f4f56d
-RFC2863-3.1.6-MUST-1 8b50bba0
-RFC2863-3.1.6-MUST-2 a1705832.1
-RFC2863-3.1.6-MUST-3 a1705832.2
-RFC2863-3.1.6-MUST-4 d2f96848
-RFC2863-3.1.6-MUST-5 fff3c958
-RFC2863-3.1.18-MUST-1 dece67fa.1
-RFC2863-3.1.18-MUST-2 dece67fa.2
-RFC2863-3.1.18-MUST-3 a3c7f491
-RFC2863-3.1.18-MUST-4 e6c85f07
-RFC2863-4-MUST-1 cc2c0849
-RFC2863-4-MUST-2 21c1ef1d
-RFC2863-4-MUST-3 970d26d9
-RFC2863-4-MUST-4 fa437d9a
-RFC2863-4-MUST-5 1b3f18c8
-RFC2863-6-MUST-1 09298062
-RFC2863-6-MUST-2 9dd0f7e1
-RFC2863-6-MUST-3 b17e82f1
 RFC3042-2-MUST-2 eceda586
 RFC3118-2-MUST-1 94ab22c5
 RFC3118-2-MUST-2 2f294ab3
@@ -8459,23 +8500,6 @@ RFC3828-6-MUST-1 9fa962b5
 RFC3879-4-MUST-1 706d05cf
 RFC3879-4-MUST-2 95e22386
 RFC3879-4-SHOULD-1 3bbc0bea
-RFC3956-3-MUST-1 c80b3054.1
-RFC3956-3-MUST-2 c80b3054.2
-RFC3956-3-SHOULD-1 4923ed28
-RFC3956-3-MUST-3 c9d8d6aa.1
-RFC3956-3-MUST-4 c9d8d6aa.2
-RFC3956-4-MUST-1 11369a10.1
-RFC3956-4-MUST-2 11369a10.2
-RFC3956-4-MUST-3 11369a10.3
-RFC3956-4-SHOULD-1 547410fb
-RFC3956-4-MUST-4 b3779b26
-RFC3956-4-MUST-5 d9b16f02
-RFC3956-4-MUST-6 51898ebb
-RFC3956-7.1-MUST-1 13cc6f37
-RFC3956-8-MUST-1 82338279
-RFC3956-10-SHOULD-1 3c5ed44e
-RFC3956-10-SHOULD-2 3e3e7334
-RFC3956-10-MUST-1 b7e8ab54
 RFC4007-6-SHOULD-2 c6886448
 RFC4007-9-MUST-1 00f3f816
 RFC4007-10-MUST-1 0f8d11d2
@@ -8522,24 +8546,6 @@ RFC4311-2-SHOULD-2 a7e9a998
 RFC4343-3-MUST-1 6e6b2900
 RFC4343-3-MUST-2 0bbde74d
 RFC4343-4-MUST-1 c308f389
-RFC4361-6.1-MUST-1 ea3d4950
-RFC4361-6.1-MUST-2 81207a8c
-RFC4361-6.1-SHOULD-1 d1cbd6e7
-RFC4361-6.1-SHOULD-2 49bf9782
-RFC4361-6.1-SHOULD-3 caf77241
-RFC4361-6.1-SHOULD-4 8593fce6
-RFC4361-6.1-SHOULD-5 f06866be
-RFC4361-6.1-MUST-4 a813a7a1
-RFC4361-6.2-SHOULD-1 30028899
-RFC4361-6.2-SHOULD-2 49bf9782
-RFC4361-6.2-SHOULD-3 caf77241
-RFC4361-6.3-MUST-1 d053df7d
-RFC4361-6.4-MUST-2 a62b0a5a.2
-RFC4361-6.4-MUST-3 9b4ab0d4.1
-RFC4361-6.4-MUST-4 9b4ab0d4.2
-RFC4361-6.4-MUST-6 bf67cc8f.1
-RFC4361-6.4-MUST-7 bf67cc8f.2
-RFC4361-6.4-MUST-8 d53e8951
 RFC4493-2.1-MUST-1 699c1f38.1
 RFC4493-2.1-MUST-2 699c1f38.2
 RFC4493-2.2-MUST-1 47f63afd
@@ -8785,23 +8791,6 @@ RFC7217-5-MUST-7 f10a2de9
 RFC7217-5-MUST-8 6ff98e8d
 RFC7217-5-MUST-9 490e2246
 RFC7217-5-MUST-10 6b5e696e
-RFC7371-4.1.1-MUST-1 b65ad7e6
-RFC7371-4.1.1-MUST-2 c7404fda
-RFC7371-4.1.1-MUST-3 6ecfbec9.1
-RFC7371-4.1.1-MUST-4 6ecfbec9.2
-RFC7371-4.1.1-MUST-5 6ecfbec9.3
-RFC7371-4.2.1-MUST-1 3e0e732f.1
-RFC7371-4.2.1-MUST-2 3e0e732f.2
-RFC7371-4.2.2-MUST-1 c80b3054.1
-RFC7371-4.2.2-MUST-2 c80b3054.2
-RFC7371-4.2.2-SHOULD-1 4923ed28
-RFC7371-4.2.2-MUST-3 1c65fd03.1
-RFC7371-4.2.2-MUST-4 1c65fd03.2
-RFC7371-4.2.3-MUST-1 2c895ced.1
-RFC7371-4.2.3-MUST-2 2c895ced.2
-RFC7371-4.2.3-MUST-3 b9d1e94d
-RFC7371-4.2.4-MUST-1 c632c867
-RFC7371-4.2.4-MUST-2 a1e85e02
 RFC7527-3.1-SHOULD-1 0172ee31
 RFC7527-3.2-MUST-1 5a128193
 RFC7527-3.2-MUST-2 f115f40d

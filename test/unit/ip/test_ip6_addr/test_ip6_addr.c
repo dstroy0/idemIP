@@ -315,6 +315,9 @@ void test_sec2_7_transient_flag(void)
 // others hold, X of ff1 and the four of ff2 also, and none of them moves the type or the scope.
 //
 // RFC 8504 sec 6.1: "Implementations MUST also support the multicast flag updates documented in [RFC7371]."
+//
+// RFC 7371 sec 4.1.1: "r bits MUST each be sent as zero and MUST be ignored on receipt."
+// RFC 7371 sec 4.2.1: "r bits MUST each be sent as zero and MUST be ignored on receipt."
 void test_rfc7371_each_flag_is_a_separate_bit(void)
 {
     static const embed_u8 each[4] = {IDEMIP_IP6_MCAST_FLAG_T, IDEMIP_IP6_MCAST_FLAG_P, IDEMIP_IP6_MCAST_FLAG_R,

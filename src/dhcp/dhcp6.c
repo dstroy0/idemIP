@@ -2018,6 +2018,7 @@ void idemip_dhcp6_clear(embed_u8 *work)
 //
 // RFC 7844 sec 4.3: "DHCPv6 clients MUST use DUID format number 3 -- link-layer address."
 // RFC 7844 sec 4.3: "The DUID type SHOULD be set to 1 (DUID-LLT)."
+// RFC 4361 sec 6.2: "Such clients SHOULD also provide a means by which the operator can configure the DUID."
 void idemip_dhcp6_bind(embed_u8 *work)
 {
     if (!work)

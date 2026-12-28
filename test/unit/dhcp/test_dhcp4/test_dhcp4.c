@@ -1334,6 +1334,11 @@ static void check_client_id(embed_u32 iaid)
 // same 'client identifier' option for all messages."
 //
 // RFC 4039 sec 3.1: "it MUST use the same 'client identifier' in the DHCPRELEASE message."
+//
+// RFC 4361 sec 6.1: "Such clients SHOULD also provide a means by which the operator can configure the DUID."
+// RFC 4361 sec 6.4: "The client MUST explicitly provide a client identifier through the 'client identifier' option."
+// RFC 4361 sec 6.4: "The DHCP client MUST NOT rely on the 'chaddr' field to identify it."
+// RFC 4361 sec 6.4: "The client MUST include a unique identifier"
 void test_every_message_carries_the_rfc_4361_client_identifier(void)
 {
     to_selecting(work_a);

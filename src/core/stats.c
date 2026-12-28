@@ -270,6 +270,11 @@ void idemip_stats_if_set(embed_u8 *work)
 }
 
 // Reports one interface's counter in io->value, RFC 2863 sec 6, Counter and Gauge alike.
+// RFC 2863 sec 3.1.6: "For interfaces that operate at 20,000,000 (20 million) bits per second or less, 32-bit byte and
+// packet counters MUST be supported."
+// RFC 2863 sec 3.1.6: "32-bit packet counters MUST be supported and 64-bit octet counters MUST be supported."
+// RFC 2863 sec 3.1.6: "64-bit packet counters AND 64-bit octet counters MUST be supported."
+// RFC 2863 sec 3.1.6: "When 64-bit counters are in use, the 32-bit counters MUST still be available."
 void idemip_stats_if_read(embed_u8 *work)
 {
     if (!work)
