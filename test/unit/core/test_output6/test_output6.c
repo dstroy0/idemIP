@@ -655,6 +655,9 @@ void test_advice_on_a_path_with_no_neighbor_changes_nothing(void)
     TEST_ASSERT_EQUAL_UINT(0u, g_logged);
 }
 
+// RFC 4191 sec 3.2: "If there are no routes matching the destination (i.e., no default routes and no more-specific
+// routes), then a type C host SHOULD discard the packet and report a Destination Unreachable/No Route To Destination
+// error to the upper layer."
 void test_a_far_host_is_behind_a_router(void)
 {
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, send_to(g_far, 8u));
@@ -1107,6 +1110,8 @@ void test_an_interface_that_goes_takes_its_packets_along(void)
 }
 
 // RFC 4191 sec 3.5: a packet that goes to another router than the best one has a solicitation to the best one.
+// RFC 4191 sec 3.5: "A host MUST NOT probe a router's reachability in the absence of useful traffic that the host would
+// have sent to the router if it were reachable."
 void test_a_router_that_was_passed_over_gets_a_probe(void)
 {
     add_router(0u, g_router[0], IDEMIP_ICMP6_PRF_MEDIUM);
@@ -1118,6 +1123,7 @@ void test_a_router_that_was_passed_over_gets_a_probe(void)
     nd(0u)->neighbor_args =
         (Nd6NeighborArgs){.addr = g_router[1], .state = IDEMIP_ND6_INCOMPLETE, .is_router = EMBED_TRUE};
     Nd6Cache.neighbor_set(nd_mem[0]);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, g_logged, "a probe went with no packet for the router");
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(g_far, 20u));
     TEST_ASSERT_EQUAL_UINT(2u, g_logged);
     solicitation(0u, 0u, EMBED_NULL, g_ll[0], g_router[1]);

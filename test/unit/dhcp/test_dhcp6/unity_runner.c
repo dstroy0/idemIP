@@ -166,6 +166,7 @@ extern void test_the_prefixes_stop_at_their_bound(void);
 #if (IDEMIP_ENABLE_DHCP6_PD && IDEMIP_ENABLE_DHCP6_PD_EXCLUDE)
 extern void test_a_client_of_prefixes_asks_for_the_exclude_option(void);
 extern void test_the_excluded_prefix_is_that_of_the_rfc_example(void);
+extern void test_an_advertise_with_or_without_an_exclusion_gets_a_request(void);
 extern void test_the_longest_excluded_prefix_goes_there_and_back(void);
 extern void test_a_prefix_whose_exclusion_is_unusable_is_passed_over(void);
 extern void test_a_withdrawal_does_not_need_a_usable_exclusion(void);
@@ -408,36 +409,37 @@ int main(void)
   run_test(test_the_prefixes_stop_at_their_bound, "test_the_prefixes_stop_at_their_bound", 4438);
 #endif
 #if (IDEMIP_ENABLE_DHCP6_PD && IDEMIP_ENABLE_DHCP6_PD_EXCLUDE)
-  run_test(test_a_client_of_prefixes_asks_for_the_exclude_option, "test_a_client_of_prefixes_asks_for_the_exclude_option", 4490);
-  run_test(test_the_excluded_prefix_is_that_of_the_rfc_example, "test_the_excluded_prefix_is_that_of_the_rfc_example", 4510);
-  run_test(test_the_longest_excluded_prefix_goes_there_and_back, "test_the_longest_excluded_prefix_goes_there_and_back", 4542);
-  run_test(test_a_prefix_whose_exclusion_is_unusable_is_passed_over, "test_a_prefix_whose_exclusion_is_unusable_is_passed_over", 4565);
-  run_test(test_a_withdrawal_does_not_need_a_usable_exclusion, "test_a_withdrawal_does_not_need_a_usable_exclusion", 4586);
+  run_test(test_a_client_of_prefixes_asks_for_the_exclude_option, "test_a_client_of_prefixes_asks_for_the_exclude_option", 4494);
+  run_test(test_the_excluded_prefix_is_that_of_the_rfc_example, "test_the_excluded_prefix_is_that_of_the_rfc_example", 4522);
+  run_test(test_an_advertise_with_or_without_an_exclusion_gets_a_request, "test_an_advertise_with_or_without_an_exclusion_gets_a_request", 4556);
+  run_test(test_the_longest_excluded_prefix_goes_there_and_back, "test_the_longest_excluded_prefix_goes_there_and_back", 4589);
+  run_test(test_a_prefix_whose_exclusion_is_unusable_is_passed_over, "test_a_prefix_whose_exclusion_is_unusable_is_passed_over", 4616);
+  run_test(test_a_withdrawal_does_not_need_a_usable_exclusion, "test_a_withdrawal_does_not_need_a_usable_exclusion", 4637);
 #endif
-  run_test(test_the_profile_takes_the_duid_types_of_sec_4_3_alone, "test_the_profile_takes_the_duid_types_of_sec_4_3_alone", 4620);
+  run_test(test_the_profile_takes_the_duid_types_of_sec_4_3_alone, "test_the_profile_takes_the_duid_types_of_sec_4_3_alone", 4671);
 #if (IDEMIP_ENABLE_DHCP_ANONYMITY)
-  run_test(test_the_anonymous_solicit_comes_in_every_order, "test_the_anonymous_solicit_comes_in_every_order", 4650);
-  run_test(test_the_anonymous_information_request_names_no_client, "test_the_anonymous_information_request_names_no_client", 4698);
-  run_test(test_the_profile_sends_no_confirm, "test_the_profile_sends_no_confirm", 4726);
+  run_test(test_the_anonymous_solicit_comes_in_every_order, "test_the_anonymous_solicit_comes_in_every_order", 4701);
+  run_test(test_the_anonymous_information_request_names_no_client, "test_the_anonymous_information_request_names_no_client", 4749);
+  run_test(test_the_profile_sends_no_confirm, "test_the_profile_sends_no_confirm", 4777);
 #endif
-  run_test(test_rfc9762_a_hold_sends_nothing_and_keeps_the_prefix, "test_rfc9762_a_hold_sends_nothing_and_keeps_the_prefix", 4775);
-  run_test(test_rfc9762_a_hold_ends_the_exchange_that_runs, "test_rfc9762_a_hold_ends_the_exchange_that_runs", 4808);
-  run_test(test_rfc9762_a_rebind_ends_the_hold, "test_rfc9762_a_rebind_ends_the_hold", 4839);
-  run_test(test_rfc9762_a_hold_is_for_a_client_of_prefixes_alone, "test_rfc9762_a_hold_is_for_a_client_of_prefixes_alone", 4865);
-  run_test(test_a_confirm_after_a_sleep_goes_out, "test_a_confirm_after_a_sleep_goes_out", 4882);
-  run_test(test_a_confirm_that_waits_through_a_sleep_goes_out, "test_a_confirm_that_waits_through_a_sleep_goes_out", 4899);
+  run_test(test_rfc9762_a_hold_sends_nothing_and_keeps_the_prefix, "test_rfc9762_a_hold_sends_nothing_and_keeps_the_prefix", 4826);
+  run_test(test_rfc9762_a_hold_ends_the_exchange_that_runs, "test_rfc9762_a_hold_ends_the_exchange_that_runs", 4859);
+  run_test(test_rfc9762_a_rebind_ends_the_hold, "test_rfc9762_a_rebind_ends_the_hold", 4890);
+  run_test(test_rfc9762_a_hold_is_for_a_client_of_prefixes_alone, "test_rfc9762_a_hold_is_for_a_client_of_prefixes_alone", 4916);
+  run_test(test_a_confirm_after_a_sleep_goes_out, "test_a_confirm_after_a_sleep_goes_out", 4933);
+  run_test(test_a_confirm_that_waits_through_a_sleep_goes_out, "test_a_confirm_that_waits_through_a_sleep_goes_out", 4950);
 #if (IDEMIP_ENABLE_DHCP6_RECONFIGURE)
-  run_test(test_a_reconfigure_starts_the_exchange_that_the_server_asks_for, "test_a_reconfigure_starts_the_exchange_that_the_server_asks_for", 5002);
-  run_test(test_a_reconfigure_can_ask_for_an_information_request, "test_a_reconfigure_can_ask_for_an_information_request", 5030);
-  run_test(test_an_information_request_does_not_stop_the_lease, "test_an_information_request_does_not_stop_the_lease", 5059);
-  run_test(test_a_reconfigure_with_a_fault_is_discarded, "test_a_reconfigure_with_a_fault_is_discarded", 5092);
-  run_test(test_a_client_takes_a_key_from_its_server_alone, "test_a_client_takes_a_key_from_its_server_alone", 5163);
-  run_test(test_a_stateless_client_answers_a_reconfigure, "test_a_stateless_client_answers_a_reconfigure", 5200);
+  run_test(test_a_reconfigure_starts_the_exchange_that_the_server_asks_for, "test_a_reconfigure_starts_the_exchange_that_the_server_asks_for", 5053);
+  run_test(test_a_reconfigure_can_ask_for_an_information_request, "test_a_reconfigure_can_ask_for_an_information_request", 5081);
+  run_test(test_an_information_request_does_not_stop_the_lease, "test_an_information_request_does_not_stop_the_lease", 5110);
+  run_test(test_a_reconfigure_with_a_fault_is_discarded, "test_a_reconfigure_with_a_fault_is_discarded", 5143);
+  run_test(test_a_client_takes_a_key_from_its_server_alone, "test_a_client_takes_a_key_from_its_server_alone", 5214);
+  run_test(test_a_stateless_client_answers_a_reconfigure, "test_a_stateless_client_answers_a_reconfigure", 5251);
 #endif
 #if (IDEMIP_ENABLE_DHCP6_RECONFIGURE) && (IDEMIP_ENABLE_DHCP6_PD && IDEMIP_ENABLE_PD_PREFERRED)
-  run_test(test_a_client_on_hold_answers_no_reconfigure, "test_a_client_on_hold_answers_no_reconfigure", 5242);
+  run_test(test_a_client_on_hold_answers_no_reconfigure, "test_a_client_on_hold_answers_no_reconfigure", 5293);
 #endif
-  run_test(test_a_configuration_that_cannot_have_a_reconfigure_is_refused, "test_a_configuration_that_cannot_have_a_reconfigure_is_refused", 5268);
+  run_test(test_a_configuration_that_cannot_have_a_reconfigure_is_refused, "test_a_configuration_that_cannot_have_a_reconfigure_is_refused", 5319);
 
   return UNITY_END();
 }

@@ -539,6 +539,28 @@ void test_a_packet_goes_on_with_one_less_hop(void)
 #endif
 }
 
+// RFC 6437 sec 2: "A forwarding node MUST either leave a non-zero flow label value unchanged or change it only for
+// compelling operational security reasons as described in Section 6.1."
+void test_a_router_leaves_the_flow_label(void)
+{
+#if IDEMIP_ENABLE_IPV6
+    static const embed_u32 labels[3] = {0x12345u, IDEMIP_IP6_FLOW_MASK, 0u};
+    for (unsigned i = 0u; i < 3u; i++)
+    {
+        embed_u8 *const ip = r_packet6(r6_host[0], r6_host[1], 100u);
+        // Explicit casts narrow each part of the label to its octet.
+        ip[1] = (embed_u8)((ip[1] & 0xF0u) | (labels[i] >> 16));
+        ip[2] = (embed_u8)(labels[i] >> 8);
+        ip[3] = (embed_u8)labels[i];
+        TEST_ASSERT_EQUAL_HEX32(labels[i], idemip_ip6_flow_label(ip));
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, from(0u));
+        TEST_ASSERT_EQUAL_HEX32(labels[i], idemip_ip6_flow_label(r_sent(i, 1u, r_host_mac[1])));
+    }
+#else
+    TEST_IGNORE_MESSAGE("IPv6 is off");
+#endif
+}
+
 // RFC 4293 sec 5: a packet that finds no place is an output discard.
 //
 // RFC 4443 sec 3.1: "An ICMPv6 message MUST NOT be generated if a packet is dropped due to congestion."

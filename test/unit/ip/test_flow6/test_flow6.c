@@ -111,6 +111,11 @@ void test_one_flow_has_one_label(void)
 // The flow is the whole 5-tuple, so a change in any member is another flow. sec 6: the hash "SHOULD
 // include a step that makes the flow label value significantly difficult to predict", and a label
 // under another key is another label.
+//
+// RFC 6437 sec 3: "To enable Flow-Label-based classification, source nodes SHOULD assign each unrelated transport
+// connection and application data stream to a new flow." RFC 6437 sec 3: "The algorithm SHOULD ensure that the
+// resulting flow label values are unique with high probability." RFC 6437 sec 3: "An implementation in which flow
+// labels are assigned sequentially is NOT RECOMMENDED"
 void test_each_member_of_the_five_tuple_and_the_key_move_the_label(void)
 {
     Flow6.clear(work);

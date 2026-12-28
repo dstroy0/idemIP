@@ -606,6 +606,9 @@ static embed_bool forward_is_open(const Ip6PathArgs *ask, embed_u8 from, embed_u
 // microflow."
 //
 // RFC 4443 sec 3.1: "An ICMPv6 message MUST NOT be generated if a packet is dropped due to congestion."
+//
+// RFC 6437 sec 2: "A forwarding node MUST either leave a non-zero flow label value unchanged or change it only for
+// compelling operational security reasons as described in Section 6.1."
 static void forward_ip6(embed_u8 *work)
 {
     ForwardIo *const io = FORWARD_IO(work);

@@ -1637,6 +1637,8 @@ static Ip6PathArgs out_path6_args(embed_u8 *work)
 
 // RFC 4191 sec 3.5 has one solicitation for a better router that is not reachable. The path is in the Destination Cache
 // from now on and has no other probe, so the solicitation goes with the choice.
+// RFC 4191 sec 3.5: "A host MUST NOT probe a router's reachability in the absence of useful traffic that the host would
+// have sent to the router if it were reachable."
 static IdemIpOutputError out_path6(embed_u8 *work, const OutputPath6Args *ask, Ip6Path *path)
 {
     Ip6PathArgs args = out_path6_args(work);

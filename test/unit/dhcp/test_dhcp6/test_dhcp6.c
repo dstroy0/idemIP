@@ -4487,6 +4487,10 @@ static void ex_reply(embed_u8 *w, const embed_u8 *prefix, embed_u8 len, const em
 
 // RFC 6603 sec 4.1: the client names the option "in a Solicit, Request, Renew, or Rebind message". One that wants no
 // prefix does not.
+//
+// RFC 6603 sec 5.1: "the requesting router SHOULD include the OPTION_PD_EXCLUDE option code in the OPTION_ORO option in
+// Solicit messages." RFC 6603 sec 6.1: "The requesting router SHOULD include the OPTION_PD_EXCLUDE option code in the
+// OPTION_ORO option for DHCPv6 messages"
 void test_a_client_of_prefixes_asks_for_the_exclude_option(void)
 {
     embed_u16 len = 0u;
@@ -4507,6 +4511,14 @@ void test_a_client_of_prefixes_asks_for_the_exclude_option(void)
 // has the Release carry it back, and a Renew does not have it.
 //
 // RFC 7084 sec 4.2: "The IPv6 CE router SHOULD support the [RFC6603] Prefix Exclude option."
+// RFC 6603 sec 4.2: "The extracted subnet ID MUST be left-shifted to start from a full octet boundary"
+// RFC 6603 sec 4.2: "The subnet ID MUST be zero-padded to the next full octet boundary."
+// RFC 6603 sec 4.2: "The OPTION_PD_EXCLUDE option MUST only be included in the OPTION_IAPREFIX IAprefix-options
+// [RFC3633] field." RFC 6603 sec 4.2: "Any prefix excluded from the delegated prefix MUST be contained in
+// OPTION_PD_EXCLUDE options within the corresponding OPTION_IAPREFIX." RFC 6603 sec 6.1: "The prefix(es) to be released
+// MUST be included in the IA_PDs along with the excluded prefix included in the OPTION_PD_EXCLUDE option." RFC 6603
+// sec 6.1: "The requesting router MUST NOT use the OPTION_PD_EXCLUDE option to introduce an additional excluded prefix
+// in the Release message for which it originally got a valid binding."
 void test_the_excluded_prefix_is_that_of_the_rfc_example(void)
 {
     static const embed_u8 delegated[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0d, 0xb8, 0xde, 0xad, 0xbe, 0xe0};
@@ -4538,6 +4550,41 @@ void test_the_excluded_prefix_is_that_of_the_rfc_example(void)
     TEST_ASSERT_EQUAL_HEX8_ARRAY(option, back + 4, EMBED_SIZEOF(option));
 }
 
+// RFC 6603 sec 5.1: "The requesting router MUST proceed to the Prefix Delegation procedure described in Section 6.1."
+// RFC 6603 sec 5.1: "If the Advertise message did not include the OPTION_PD_EXCLUDE option, then the requesting router
+// MUST fall back to normal behavior"
+void test_an_advertise_with_or_without_an_exclusion_gets_a_request(void)
+{
+    static const embed_u8 option[] = {56u, 1u};
+    for (unsigned with = 0u; with < 2u; with++)
+    {
+        embed_u16 len = 0u;
+        arm_start(work_a, &g_cfg_pd, PD_XID);
+        (void)build(work_a);
+        reply_begin(work_a, (embed_u8)IDEMIP_DHCP6_ADVERTISE);
+        msg_pref(IDEMIP_DHCP6_PREF_IMMEDIATE);
+        msg_ia_na(g_cfg_pd.iaid, 0u, 0u, g_lease, 100u, 200u, 0, 0u);
+        pd_begin(PD_IAID, 0u, 0u);
+        if (with != 0u)
+        {
+            ex_prefix(g_pfx[0], 48u, 200u, option, (embed_u16)EMBED_SIZEOF(option));
+        }
+        else
+        {
+            (void)pd_prefix(g_pfx[0], 48u, 100u, 200u);
+        }
+        feed(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_REQUESTING, IDEMIP_DHCP6_IO(work_a)->state);
+        tick(work_a, 0u, 0u);
+        (void)build(work_a);
+        const embed_u8 *const ia = out_pd(&len);
+        TEST_ASSERT_NOT_NULL(ia);
+        TEST_ASSERT_EQUAL_UINT16(IDEMIP_DHCP6_IA_NA_FIXED_LEN + 4u + IDEMIP_DHCP6_IAPREFIX_FIXED_LEN, len);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(g_pfx[0], ia + 16u + IDEMIP_DHCP6_IAPREFIX_OFF_PREFIX, 16u);
+        Dhcp6.clear(work_a);
+    }
+}
+
 // The longest subnet ID is 16 octets: 127 bits, from bit 1 to the end of the address. It comes back as it was sent.
 void test_the_longest_excluded_prefix_goes_there_and_back(void)
 {
@@ -4562,6 +4609,10 @@ void test_the_longest_excluded_prefix_goes_there_and_back(void)
 // RFC 6603 sec 4.2 has the prefix-len "between 'OPTION_IAPREFIX prefix-length'+1 and 128", and an option-len that goes
 // with it. With an option that breaks a rule the client does not know what to leave out, so it does not take the
 // prefix.
+//
+// RFC 6603 sec 4.2: "The prefix-len MUST be between 'OPTION_IAPREFIX prefix-length'+1 and 128."
+// RFC 6603 sec 4.2: "The prefix in the OPTION_PD_EXCLUDE option MUST be part of the delegated prefix in the
+// OPTION_IAPREFIX."
 void test_a_prefix_whose_exclusion_is_unusable_is_passed_over(void)
 {
     static const embed_u8 option[5][4] = {{56u}, {48u, 0u}, {129u, 0u}, {56u, 1u, 0u}, {64u, 1u}};

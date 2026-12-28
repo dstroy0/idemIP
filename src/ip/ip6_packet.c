@@ -87,6 +87,9 @@ embed_u16 idemip_ip6_packet_upper_len(const Ip6PacketArgs *args)
 }
 
 // RFC 6437 sec 3 has one label for the packets of a flow. A flow with no ports is the two addresses and the protocol.
+// RFC 6437 sec 1: "IPv6 source nodes SHOULD be able to label known flows (e.g., TCP connections and application
+// streams), even if the node itself does not require any flow-specific treatment." RFC 6437 sec 3: "A source node that
+// does not otherwise set the flow label MUST set its value to zero."
 static embed_u32 ip6_packet_label(const Ip6PacketArgs *args)
 {
     if (args->flow_label != 0u || args->flow6 == EMBED_NULL)

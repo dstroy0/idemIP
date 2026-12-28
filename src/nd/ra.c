@@ -223,8 +223,9 @@ static embed_bool ra_search_ok(const IdemIpRaCfg *cfg)
 }
 
 // The bounds of RFC 4861 sec 6.2.1, with those that RFC 8319 sec 4 raises to 65535. RFC 8200 sec 5 has no link with an
-// MTU under 1280, and RFC 4191 sec 2.2 has the reserved preference "MUST NOT be sent".
+// MTU under 1280.
 //
+// RFC 4191 sec 2.1: "10 Reserved - MUST NOT be sent"
 // RFC 4861 sec 6.2.1: "MUST be no less than 4 seconds and no greater than 1800 seconds."
 // RFC 4861 sec 6.2.1: "MUST be no less than 3 seconds and no greater than .75 * MaxRtrAdvInterval."
 // RFC 4861 sec 6.2.1: "MUST be no greater than 3,600,000 milliseconds (1 hour)."
@@ -514,6 +515,7 @@ static embed_word ra_item_bytes(const RaItem *item)
 // RFC 8781 sec 4.1: "Router vendors SHOULD allow administrators to specify nonzero lifetime values that are not
 // divisible by 8."
 // RFC 8781 sec 4.1: "is less than 8, then the Scaled Lifetime field SHOULD be set to 1."
+// RFC 4191 sec 2.3: "They MUST be initialized to zero by the sender and MUST be ignored by the receiver."
 static void ra_item_write(const RaCtx *ctx, RaItem *item, embed_u8 *opt)
 {
     const embed_word bytes = ra_item_bytes(item);
@@ -725,6 +727,7 @@ void idemip_ra_bind(embed_u8 *work)
 // that are no longer valid."
 // RFC 4861 sec 4.6.2: "A router SHOULD NOT send a prefix option for the link-local prefix and a host SHOULD ignore such
 // a prefix option."
+// RFC 4191 sec 2.1: "10 Reserved - MUST NOT be sent"
 static embed_bool ra_item_ok(const RaItemArgs *args)
 {
     if (args->prefix == EMBED_NULL)
@@ -797,6 +800,8 @@ static void ra_go_stale(embed_u8 *work, RaItem *item, const RaItemArgs *args)
 }
 
 // RFC 9096 sec 3.5: "The CE router MUST advertise this information with unsolicited Router Advertisement messages"
+// RFC 4191 sec 2.3: "Routers MUST NOT include two Route Information Options with the same Prefix and Prefix Length in
+// the same Router Advertisement."
 void idemip_ra_item_set(embed_u8 *work)
 {
     if (!ra_begin(work))

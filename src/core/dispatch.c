@@ -4477,6 +4477,8 @@ static DispatchDest d_ip6_dest(embed_u8 *work, const embed_u8 *dst, const embed_
 // addresses (unicast or multicast) assigned to the interface on which the Query arrives."
 // RFC 9777 sec 5.2.15: "a node MUST accept and process any version 1 Report whose IP Destination Address field contains
 // any of the IPv6 addresses (unicast or multicast) assigned to the interface on which the Report arrives."
+// RFC 2710 sec 3.7: "An implementation of the version of MLD specified in this document MUST NOT send an MLD message
+// longer than 24 octets and MUST ignore anything past the first 24 octets of a received MLD message."
 static void d_mld(embed_u8 *work, const embed_u8 *msg, embed_word msg_len, embed_u8 type)
 {
     embed_u8 *const table = D_CTX(work)->mld6;
@@ -4571,6 +4573,12 @@ static embed_bool d_ndp(embed_u8 *work, const embed_u8 *ip6, const embed_u8 *msg
 // RFC 9777 sec 5.1.14: "it MUST silently discard the message and SHOULD log a warning."
 // RFC 4890 sec 4.3.3: "Address Configuration and Router Selection messages (must be received with hop limit = 255)"
 // RFC 4890 sec 4.3.3: "Link-local multicast receiver notification messages (must have link- local source address)"
+// RFC 2710 sec 5: "To be valid, the Query message MUST come from a link- local IPv6 Source Address"
+// RFC 2710 sec 5: "To be valid, the Report message MUST come from a link- local IPv6 Source Address"
+// RFC 2710 sec 6: "To be valid, the Query message MUST come from a link-local IPv6 Source Address"
+// RFC 2710 sec 6: "To be valid, the Report message MUST come from a link-local IPv6 Source Address"
+// RFC 2710 sec 3.7: "In all cases, the MLD checksum MUST be computed over the entire MLD message, not just the first 24
+// octets."
 static void d_icmp6_nd(embed_u8 *work, const embed_u8 *ip6, const embed_u8 *msg, embed_word msg_len, embed_u8 type)
 {
     DispatchIo *io = D_IO(work);

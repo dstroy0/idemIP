@@ -443,6 +443,8 @@ void test_a_change_goes_out_soon(void)
 // RFC 4861 sec 4.6.4: "It MUST be initialized to zero by the sender and MUST be ignored by the receiver."
 // RFC 4861 sec 6.2.1: "A router MUST allow for the following conceptual variables to be configured by system
 // management."
+// RFC 4191 sec 2.2: "If the Router Lifetime is zero, the preference value MUST be set to (00) by the sender and MUST be
+// ignored by the receiver."
 void test_the_message_has_each_field_of_the_configuration(void)
 {
     static const embed_u8 options[] = {31u, 1u, 9u, 9u, 9u, 9u, 9u, 9u};
@@ -673,6 +675,7 @@ void test_the_wait_ends_with_the_next_message(void)
 // RFC 8781 sec 4.1: "the router SHOULD round the provided value up to the nearest integer that is divisible by 8 and
 // smaller than 65536"
 // RFC 8781 sec 4.1: "is less than 8, then the Scaled Lifetime field SHOULD be set to 1."
+// RFC 4191 sec 2.3: "They MUST be initialized to zero by the sender and MUST be ignored by the receiver."
 void test_each_kind_of_item_goes_out_as_its_option(void)
 {
     static const embed_u8 long_route[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 0, 0xAB, 0xFF, 0xFF};
@@ -800,6 +803,7 @@ void test_the_items_that_do_not_fit_go_in_more_messages(void)
 // a prefix option."
 // RFC 4861 sec 6.2.1: "The link-local prefix SHOULD NOT be included in the list of advertised prefixes."
 // RFC 4861 sec 6.2.1: "This value MUST NOT be larger than AdvValidLifetime."
+// RFC 4191 sec 2.1: "10 Reserved - MUST NOT be sent"
 void test_an_item_that_no_message_can_carry_is_refused(void)
 {
     const RaItemArgs bad[] = {
@@ -819,6 +823,44 @@ void test_an_item_that_no_message_can_carry_is_refused(void)
         TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, item(&bad[i], 0u));
         TEST_ASSERT_EQUAL_UINT8(IDEMIP_RA_NONE, IO(work_a)->entry);
     }
+}
+
+// The bits past the Prefix Length do not make another route. The last values go out.
+//
+// RFC 4191 sec 2.3: "Routers MUST NOT include two Route Information Options with the same Prefix and Prefix Length in
+// the same Router Advertisement."
+void test_a_route_goes_out_one_time(void)
+{
+    static const embed_u8 host_bits[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0, 0x05, 0, 0,
+                                                            0,    0,    0,    0,    0, 0,    0, 1};
+    embed_u8 prefix[IDEMIP_IP6_ADDR_LEN];
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = prefix, .src = host_bits, .bytes = IDEMIP_IP6_ADDR_LEN);
+    prefix[15] = 0u;
+    const RaItemArgs args[] = {
+        {.prefix = prefix, .valid_s = 100u, .kind = IDEMIP_RA_ROUTE, .len = 48u},
+        {.prefix = host_bits,
+         .valid_s = 200u,
+         .kind = IDEMIP_RA_ROUTE,
+         .len = 48u,
+         .preference = IDEMIP_ICMP6_PRF_HIGH},
+        {.prefix = prefix, .valid_s = 300u, .kind = IDEMIP_RA_ROUTE, .len = 56u},
+    };
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, bind(&g_cfg));
+    for (embed_word i = 0u; i < EMBED_SIZEOF(args) / EMBED_SIZEOF(args[0]); i++)
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, item(&args[i], 0u));
+    }
+    TEST_ASSERT_EQUAL_UINT8(2u, IO(work_a)->items);
+    to_due(0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_cap(EMBED_SIZEOF(g_out)));
+    const embed_u8 *const first = out_opt(IDEMIP_ICMP6_ND_OPT_ROUTE_INFO, 0u);
+    TEST_ASSERT_NOT_NULL(first);
+    TEST_ASSERT_EQUAL_UINT8(48u, first[2]);
+    TEST_ASSERT_EQUAL_HEX8(0x08u, first[3]);
+    const embed_u8 *const second = out_opt(IDEMIP_ICMP6_ND_OPT_ROUTE_INFO, 1u);
+    TEST_ASSERT_NOT_NULL(second);
+    TEST_ASSERT_EQUAL_UINT8(56u, second[2]);
+    TEST_ASSERT_NULL(out_opt(IDEMIP_ICMP6_ND_OPT_ROUTE_INFO, 2u));
 }
 
 // --- RFC 9096 ------------------------------------------------------------------------

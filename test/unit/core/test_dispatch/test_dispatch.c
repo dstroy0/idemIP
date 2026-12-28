@@ -4225,6 +4225,10 @@ void test_an_mld_query_of_a_length_rfc_9777_does_not_define_is_ignored(void)
 //
 // RFC 9777 sec 5.1.14: "it MUST silently discard the message and SHOULD log a warning."
 // RFC 4890 sec 4.3.3: "Link-local multicast receiver notification messages (must have link- local source address)"
+// RFC 2710 sec 5: "To be valid, the Query message MUST come from a link- local IPv6 Source Address"
+// RFC 2710 sec 5: "To be valid, the Report message MUST come from a link- local IPv6 Source Address"
+// RFC 2710 sec 6: "To be valid, the Query message MUST come from a link-local IPv6 Source Address"
+// RFC 2710 sec 6: "To be valid, the Report message MUST come from a link-local IPv6 Source Address"
 void test_an_mld_query_or_report_from_a_source_that_is_not_link_local_is_dropped(void)
 {
     static const embed_u8 unspecified[IDEMIP_IP6_ADDR_LEN] = {0};
@@ -4852,6 +4856,33 @@ void test_an_mld_report_of_another_node_stops_the_timer(void)
     mld_message((embed_u8)IDEMIP_ICMP6_MLD_REPORT, g_joined6, g_joined6, 0u, 0u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_MLD6_IDLE_LISTENER, joined6()->view.state,
                                   "the Report did not stop the timer");
+}
+
+// RFC 2710 sec 3.7: "An implementation of the version of MLD specified in this document MUST NOT send an MLD message
+// longer than 24 octets and MUST ignore anything past the first 24 octets of a received MLD message." RFC 2710 sec 3.7:
+// "In all cases, the MLD checksum MUST be computed over the entire MLD message, not just the first 24 octets."
+void test_octets_past_an_mld_report_count_in_the_sum_alone(void)
+{
+    const embed_word len = (embed_word)IDEMIP_ICMP6_MLD_MSG_LEN + 8u;
+    join6();
+    mld_message((embed_u8)IDEMIP_ICMP6_MLD_QUERY, g_nodes6, g_zero6, 0u, 10000u);
+    for (unsigned turn = 0u; turn < 2u; turn++)
+    {
+        const embed_u8 damage = (turn == 0u) ? 1u : 0u;
+        const embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+        const embed_word msg =
+            build_icmp6_msg(g_frame, off, (embed_u8)IDEMIP_ICMP6_MLD_REPORT, g_remote_ll6, g_joined6, len);
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = g_frame + msg + IDEMIP_ICMP6_OFF_MLD_GROUP, .src = g_joined6,
+                   .bytes = IDEMIP_IP6_ADDR_LEN);
+        EMBED_CALL(memor.set, MemoriaCfg, .dst = g_frame + msg + len - 8u, .val = 0xA5u, .bytes = 8u);
+        seal_icmp6(g_frame, msg, len, g_remote_ll6, g_joined6);
+        g_frame[msg + len - 1u] ^= damage;
+        input(work_a, msg + len, 0u, IDEMIP_DISPATCH_DESC_NONE);
+        TEST_ASSERT_EQUAL_INT((damage != 0u) ? IDEMIP_DISPATCH_DROP_CKSUM : IDEMIP_DISPATCH_DROP_NONE,
+                              IDEMIP_DISPATCH_IO(work_a)->drop);
+        TEST_ASSERT_EQUAL_INT_MESSAGE((damage != 0u) ? IDEMIP_MLD6_DELAYING_LISTENER : IDEMIP_MLD6_IDLE_LISTENER,
+                                      joined6()->view.state, "the good Report alone stops the timer");
+    }
 }
 
 // The same walk, over an option whose Length reaches past the octets the message carries.

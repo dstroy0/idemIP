@@ -631,6 +631,10 @@ static embed_u8 dhcp6_subnet_octets(embed_u8 len, embed_u8 excluded_len)
 // The octets of the RFC 6603 option in the IA Prefix option of a lease, with its header. sec 6.1 has a Release
 // carry the prefixes "along with the excluded prefix included in the OPTION_PD_EXCLUDE option", and no other
 // message carries it.
+// RFC 6603 sec 6.1: "The prefix(es) to be released MUST be included in the IA_PDs along with the excluded prefix
+// included in the OPTION_PD_EXCLUDE option." RFC 6603 sec 6.1: "The requesting router MUST NOT use the
+// OPTION_PD_EXCLUDE option to introduce an additional excluded prefix in the Release message for which it originally
+// got a valid binding."
 static embed_u16 dhcp6_exclude_octets(embed_u8 type, const Dhcp6Lease *lease)
 {
     if (type != (embed_u8)IDEMIP_DHCP6_RELEASE || lease->excluded_len == 0u)
@@ -643,6 +647,8 @@ static embed_u16 dhcp6_exclude_octets(embed_u8 type, const Dhcp6Lease *lease)
 
 // That option. sec 4.2: the subnet ID "MUST be left-shifted to start from a full octet boundary", and it is
 // zero-padded because the excluded prefix has no bit past its length.
+// RFC 6603 sec 4.2: "The extracted subnet ID MUST be left-shifted to start from a full octet boundary"
+// RFC 6603 sec 4.2: "The subnet ID MUST be zero-padded to the next full octet boundary."
 static void dhcp6_put_exclude(embed_u8 *to, const Dhcp6Lease *lease)
 {
     const embed_u8 octets = dhcp6_subnet_octets(lease->len, lease->excluded_len);
@@ -688,6 +694,9 @@ static embed_u16 dhcp6_lease_octets(embed_u8 type, embed_u8 ia, const Dhcp6Lease
 // SHOULD be set to 0."
 // RFC 9915 sec 21.22: "In a message sent by a client to a server, the preferred-lifetime and valid-lifetime fields
 // SHOULD be set to 0."
+// RFC 6603 sec 4.2: "The OPTION_PD_EXCLUDE option MUST only be included in the OPTION_IAPREFIX IAprefix-options
+// [RFC3633] field." RFC 6603 sec 4.2: "Any prefix excluded from the delegated prefix MUST be contained in
+// OPTION_PD_EXCLUDE options within the corresponding OPTION_IAPREFIX."
 static embed_word dhcp6_put_lease(embed_u8 *out, embed_word cap, embed_word at, embed_u8 type, embed_u8 ia,
                                   const Dhcp6Lease *lease)
 {
@@ -911,6 +920,9 @@ static embed_word dhcp6_put_elapsed(const Dhcp6Ctx *ctx, embed_u8 *out, embed_wo
 // will expect that these options are available."
 // RFC 7844 sec 4.6: "The client intending to protect its privacy SHOULD only request a minimal subset of options and
 // SHOULD randomly shuffle the ordering of option codes in the ORO."
+// RFC 6603 sec 5.1: "the requesting router SHOULD include the OPTION_PD_EXCLUDE option code in the OPTION_ORO option in
+// Solicit messages." RFC 6603 sec 6.1: "The requesting router SHOULD include the OPTION_PD_EXCLUDE option code in the
+// OPTION_ORO option for DHCPv6 messages"
 static embed_word dhcp6_put_oro(Dhcp6Ctx *ctx, embed_u8 type, embed_u8 *out, embed_word cap, embed_word at)
 {
     const embed_bool info = (embed_bool)(type == (embed_u8)IDEMIP_DHCP6_INFORMATION_REQUEST);
@@ -1694,6 +1706,11 @@ static void dhcp6_mask(embed_u8 *addr, embed_u8 len)
 // delegated one.
 //
 // RFC 7084 sec 4.2: "The IPv6 CE router SHOULD support the [RFC6603] Prefix Exclude option."
+// RFC 6603 sec 4.2: "The prefix-len MUST be between 'OPTION_IAPREFIX prefix-length'+1 and 128."
+// RFC 6603 sec 4.2: "The prefix in the OPTION_PD_EXCLUDE option MUST be part of the delegated prefix in the
+// OPTION_IAPREFIX." RFC 6603 sec 5.1: "The requesting router MUST proceed to the Prefix Delegation procedure described
+// in Section 6.1." RFC 6603 sec 5.1: "If the Advertise message did not include the OPTION_PD_EXCLUDE option, then the
+// requesting router MUST fall back to normal behavior"
 static embed_bool dhcp6_exclude_read(const embed_u8 *subs, embed_word len, Dhcp6Lease *out)
 {
     embed_u16 dlen = 0u;

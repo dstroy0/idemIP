@@ -1532,6 +1532,7 @@ void test_a_join_on_a_cleared_table_owes_a_to_ex_report(void)
 // default of 2 that is one more, inside a second and never at the clock of the change.
 //
 // RFC 9777 sec 9.1: "The value of the Robustness Variable MUST NOT be zero and SHOULD NOT be one."
+// RFC 2710 sec 7.1: "The Robustness Variable MUST NOT be zero, and SHOULD NOT be one."
 void test_a_state_change_report_goes_robustness_times(void)
 {
     Mld6.clear(work_a);

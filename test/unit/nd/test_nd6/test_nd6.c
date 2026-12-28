@@ -3412,6 +3412,9 @@ void test_a_default_prefix_route_on_a_full_router_list_is_busy(void)
 // RFC 4191 sec 2.2 carries a Default Router Preference in the advertisement header, and sec 3.2 ranks
 // the default routers by it. "If the Reserved (10) value is received, the receiver MUST treat the
 // value as if it were (00)."
+//
+// RFC 4191 sec 2.2: "If the Router Lifetime is zero, the preference value MUST be set to (00) by the sender and MUST be
+// ignored by the receiver."
 void test_a_router_advertisement_carries_its_preference(void)
 {
     Nd6.clear(work_a);
@@ -3429,6 +3432,27 @@ void test_a_router_advertisement_carries_its_preference(void)
 
     rtr_set_prf(work_a, g_addr_a, IDEMIP_ICMP6_PRF_HIGH);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, select_for(work_a, EMBED_NULL));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_addr_a, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN);
+
+    // The high preference has no effect with a Router Lifetime of zero.
+    IDEMIP_ND6_IO(work_a)->router_args.prf = (embed_u8)IDEMIP_ICMP6_PRF_HIGH;
+    rtr_set(work_a, g_addr_a, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, select_for(work_a, EMBED_NULL));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_addr_b, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN);
+}
+
+// RFC 4191 sec 2.3: "They MUST be initialized to zero by the sender and MUST be ignored by the receiver."
+void test_the_reserved_bits_of_a_route_option_change_nothing(void)
+{
+    Nd6.clear(work_a);
+    at(work_a, 1000u);
+    const embed_word len = rio_build(g_pfx64, 64u, IDEMIP_ICMP6_PRF_HIGH, 600u);
+    // Explicit casts narrow the complement of the mask to the reserved bits of one octet.
+    g_rio[IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_FLAGS] =
+        (embed_u8)(g_rio[IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_FLAGS] | (embed_u8)~IDEMIP_ICMP6_ND_ROUTE_PRF_MASK);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rio_raw(work_a, g_addr_a, len));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rio_set(work_a, g_addr_b, g_pfx64, 64u, IDEMIP_ICMP6_PRF_MEDIUM, 600u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, select_for(work_a, g_in64));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_addr_a, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN);
 }
 

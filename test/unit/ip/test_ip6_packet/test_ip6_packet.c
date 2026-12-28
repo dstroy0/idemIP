@@ -150,8 +150,14 @@ void test_extension_headers_that_make_no_packet(void)
 }
 
 // RFC 6437 sec 3 has a label for each flow, and sec 2 the ports in what makes one. A label of the caller stays.
+//
+// RFC 6437 sec 1: "IPv6 source nodes SHOULD be able to label known flows (e.g., TCP connections and application
+// streams), even if the node itself does not require any flow-specific treatment." RFC 6437 sec 3: "A source node that
+// does not otherwise set the flow label MUST set its value to zero."
 void test_the_flow_label_is_the_one_of_the_flow(void)
 {
+    build();
+    TEST_ASSERT_EQUAL_HEX32_MESSAGE(0u, idemip_ip6_flow_label(g_out), "a label with no unit that makes one");
     static const embed_u8 with_ports[] = {IDEMIP_IP6_NH_TCP, IDEMIP_IP6_NH_UDP, NH_UDPLITE};
     g_args.flow6 = flow_mem;
     for (embed_word i = 0u; i < EMBED_SIZEOF(with_ports); i++)

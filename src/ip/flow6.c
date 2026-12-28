@@ -100,6 +100,10 @@ void idemip_flow6_seed(embed_u8 *work)
 //
 // RFC 8504 sec 5.1: "source hosts support the flow label by setting the Flow Label field for all packets of a given
 // flow to the same value chosen from an approximation to a discrete uniform distribution."
+// RFC 6437 sec 3: "To enable Flow-Label-based classification, source nodes SHOULD assign each unrelated transport
+// connection and application data stream to a new flow." RFC 6437 sec 3: "The algorithm SHOULD ensure that the
+// resulting flow label values are unique with high probability." RFC 6437 sec 3: "An implementation in which flow
+// labels are assigned sequentially is NOT RECOMMENDED"
 void idemip_flow6_label(embed_u8 *work)
 {
     if (!work)

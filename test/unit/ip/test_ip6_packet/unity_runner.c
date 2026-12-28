@@ -81,8 +81,8 @@ int main(void)
   run_test(test_a_packet_with_extension_headers, "test_a_packet_with_extension_headers", 91);
   run_test(test_operands_that_make_no_packet, "test_operands_that_make_no_packet", 108);
   run_test(test_extension_headers_that_make_no_packet, "test_extension_headers_that_make_no_packet", 121);
-  run_test(test_the_flow_label_is_the_one_of_the_flow, "test_the_flow_label_is_the_one_of_the_flow", 153);
-  run_test(test_the_length_of_the_upper_layer_header, "test_the_length_of_the_upper_layer_header", 182);
+  run_test(test_the_flow_label_is_the_one_of_the_flow, "test_the_flow_label_is_the_one_of_the_flow", 157);
+  run_test(test_the_length_of_the_upper_layer_header, "test_the_length_of_the_upper_layer_header", 188);
 
   return UNITY_END();
 }

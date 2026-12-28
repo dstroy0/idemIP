@@ -1970,9 +1970,9 @@ void idemip_nd6_router_set(embed_u8 *work)
         }
     }
     // RFC 4191 sec 3.1: "a type C host first updates a ::/0 route based on the Router Lifetime and
-    // Default Router Preference in the Router Advertisement message header". sec 2.2: "If the Router
-    // Lifetime is zero, the preference value ... MUST be ignored by the receiver", which the drop above
-    // does.
+    // Default Router Preference in the Router Advertisement message header". RFC 4191 sec 2.2: "If the Router
+    // Lifetime is zero, the preference value MUST be set to (00) by the sender and MUST be ignored by the receiver."
+    // The drop above does that.
     if (default_router)
     {
         const embed_bool fresh = (embed_bool)(ri == IDEMIP_ND6_NONE);
@@ -2001,6 +2001,7 @@ void idemip_nd6_router_set(embed_u8 *work)
 
 // RFC 8504 sec 5.9: "IPv6 nodes MUST implement [RFC4191] and SHOULD implement the Type C host role defined in RFC
 // 4191."
+// RFC 4191 sec 2.3: "They MUST be initialized to zero by the sender and MUST be ignored by the receiver."
 void idemip_nd6_route_set(embed_u8 *work)
 {
     if (!work)

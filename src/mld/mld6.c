@@ -331,6 +331,7 @@ static void mld6_release(Mld6GroupFields *g)
 }
 
 // The interface's [Robustness Variable]: the QRV the last Query gave, or the sec 9.1 default.
+// RFC 2710 sec 7.1: "The Robustness Variable MUST NOT be zero, and SHOULD NOT be one."
 static embed_u8 mld6_robustness(const Mld6Link *l)
 {
     return (l->robustness != 0u) ? l->robustness : (embed_u8)IDEMIP_MLD6_ROBUSTNESS;
