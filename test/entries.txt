@@ -33,7 +33,7 @@ Ip6Config bind
 Ip6Forward clear
 Ip6Ident clear seed
 Ip6Reass clear
-Ip6Select clear known_local_add policy_set
+Ip6Select clear policy_set
 Ip6Subnets clear if_bind
 IrdpHost configure forget
 Loopif bind clear

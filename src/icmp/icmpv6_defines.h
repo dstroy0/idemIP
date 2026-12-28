@@ -238,13 +238,14 @@
  * @brief RFC 5175 sec 4: "The bit fields within the option are numbered from left to right, from 8 to 55",
  * and "Flag bits 0 to 7 are found in the Router Advertisement message header".
  */
-#define IDEMIP_ICMP6_RA_BIT_M 0u    ///< Managed Address Configuration Flag (RFC 4861)
-#define IDEMIP_ICMP6_RA_BIT_O 1u    ///< Other Configuration Flag (RFC 4861)
-#define IDEMIP_ICMP6_RA_BIT_H 2u    ///< Mobile IPv6 Home Agent Flag
-#define IDEMIP_ICMP6_RA_BIT_P 5u    ///< Neighbor Discovery Proxy Flag
-#define IDEMIP_ICMP6_RA_BIT_S 6u    ///< SNAC Router Flag (RFC 10075 sec 3)
-#define IDEMIP_ICMP6_RA_BIT_EXT 8u  ///< the first flag of the option
-#define IDEMIP_ICMP6_RA_BIT_MAX 55u ///< the last flag of the option
+#define IDEMIP_ICMP6_RA_BIT_M 0u     ///< Managed Address Configuration Flag (RFC 4861)
+#define IDEMIP_ICMP6_RA_BIT_O 1u     ///< Other Configuration Flag (RFC 4861)
+#define IDEMIP_ICMP6_RA_BIT_H 2u     ///< Mobile IPv6 Home Agent Flag
+#define IDEMIP_ICMP6_RA_BIT_P 5u     ///< Neighbor Discovery Proxy Flag
+#define IDEMIP_ICMP6_RA_BIT_S 6u     ///< SNAC Router Flag (RFC 10075 sec 3)
+#define IDEMIP_ICMP6_RA_FLAG_S 0x02u ///< the same flag in the octet of the flags
+#define IDEMIP_ICMP6_RA_BIT_EXT 8u   ///< the first flag of the option
+#define IDEMIP_ICMP6_RA_BIT_MAX 55u  ///< the last flag of the option
 
 #define IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_PREFIX_LEN 2u ///< 8-bit Prefix Length (RFC 4191 sec 2.3)
 #define IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_FLAGS 3u      ///< Resvd, Prf, Resvd (RFC 4191 sec 2.3)

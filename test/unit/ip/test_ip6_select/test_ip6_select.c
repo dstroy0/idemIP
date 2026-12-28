@@ -2177,6 +2177,13 @@ void test_rfc10076_a_snac_or_fc00_source_makes_no_known_local(void)
 
 // Rule 3: "RIOs within fd00::/8 that are of length /40 or longer MUST be added to the known-local ULA list. RIOs for
 // shorter prefixes MUST NOT be used". Rule 4 gives a PIO the length /48. Rule 1 ignores a SNAC router.
+// RFC 10076 sec 3.3: "is set MUST be ignored when considering the following rules."
+// RFC 10076 sec 3.3: "RIOs within fd00::/8 that are of length /40 or longer MUST be added to the known-local ULA list."
+// RFC 10076 sec 3.3: "RIOs for shorter prefixes MUST NOT be used to insert known-local ULA entries in the address
+// selection policy table" RFC 10076 sec 3.3: "When inserting known-local ULA entries into the policy table, they MUST
+// have a label of 14 (rather than the default ULA label of 13) and a precedence of 45." RFC 10076 sec 3.3: "Mechanisms
+// and techniques used to display a node's current policy table MUST show all currently inserted known-local ULA
+// prefixes."
 void test_rfc10076_routes_and_prefixes_of_an_advertisement(void)
 {
     Ip6Select.clear(work_a);
@@ -2225,6 +2232,36 @@ void test_a_row_of_an_advertisement_overrides_no_row_of_the_administrator(void)
     TEST_ASSERT_EQUAL_UINT8(8u, io->label);
 }
 
+// A learned prefix is one of the set of candidates. The other prefixes and the rows of the administrator stay.
+//
+// RFC 10076 sec 3.3: "Entries MUST be removed from the known-local ULA list and the Policy Table when the announced
+// RIOs or PIOs become invalid, or an interface address is removed, and there is no covering RIO or PIO."
+void test_rfc10076_a_learned_prefix_goes_with_the_candidates(void)
+{
+    Ip6Select.clear(work_a);
+    Ip6SelectIo *const io = IDEMIP_IP6_SELECT_IO(work_a);
+    const embed_u8 rows = io->policies;
+    const embed_u8 *const learned = A(0xFD05u, 0x0505u, 0x0505u, 0, 0, 0, 0, 0);
+    const embed_u8 *const set = A(0xFD06u, 0x0606u, 0x0606u, 0, 0, 0, 0, 0);
+    local_add(work_a, A(0xFD07u, 0x0707u, 0x0707u, 0, 0, 0, 0, 0), 48u, 1, 0);
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        io->local_args = (Ip6SelectLocalArgs){
+            .prefix = (i == 0u) ? learned : set, .prefix_len = 48u, .route = EMBED_TRUE, .learned = EMBED_TRUE};
+        Ip6Select.known_local_add(work_a);
+    }
+    TEST_ASSERT_EQUAL_UINT8(rows + (IDEMIP_ENABLE_IP6_KNOWN_LOCAL ? 3u : 0u), io->policies);
+    // The administrator takes the row of the second one over.
+    io->policy_args = (Ip6SelectPolicyArgs){.prefix = set, .prefix_len = 48u, .precedence = 7u, .label = 8u};
+    Ip6Select.policy_set(work_a);
+    Ip6Select.source_clear(work_a);
+    TEST_ASSERT_EQUAL_UINT8(rows + (IDEMIP_ENABLE_IP6_KNOWN_LOCAL ? 2u : 1u), io->policies);
+    local_is(work_a, A(0xFD05u, 0x0505u, 0x0505u, 0, 0, 0, 0, 1u), 0, "the learned prefix stayed");
+    local_is(work_a, A(0xFD07u, 0x0707u, 0x0707u, 0, 0, 0, 0, 1u), 1, "the other prefix went");
+    lookup(work_a, A(0xFD06u, 0x0606u, 0x0606u, 0, 0, 0, 0, 1u));
+    TEST_ASSERT_EQUAL_UINT8(7u, io->precedence);
+}
+
 // Rule 4 adds a PIO only when it is "not already in the node's known-local ULA list", and a repeat takes no row.
 void test_rfc10076_a_prefix_that_the_list_covers_takes_no_row(void)
 {
@@ -2258,6 +2295,8 @@ void test_rfc10076_a_prefix_after_a_longer_route_still_makes_a_48(void)
 //
 // RFC 6724 sec 2.1: "An implementation SHOULD provide a means (the Automatic Row Additions flag) for an administrator
 // to disable automatic row additions."
+// RFC 10076 sec 3.3: "it MUST default to on, but a mechanism SHOULD be supported to administratively toggle the
+// behavior off and on."
 void test_rfc10076_the_administrator_can_turn_the_known_locals_off(void)
 {
     IDEMIP_IP6_SELECT_IO(work_a)->known_local_off = EMBED_TRUE;

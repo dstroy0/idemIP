@@ -76,6 +76,7 @@ EMBED_BEGIN_DECLS
 #define IDEMIP_IP6_SELECT_LOCAL_LABEL 14u
 #define IDEMIP_IP6_SELECT_LOCAL_LEN 48u
 #define IDEMIP_IP6_SELECT_LOCAL_ROUTE_MIN 40u
+#define IDEMIP_IP6_SELECT_LOCAL_TAG 0xFDu ///< the first octet of fd00::/8 (RFC 4193 sec 3.1)
 
 // ---------------------------------------------------------------------------
 // Operands
@@ -172,13 +173,15 @@ typedef struct
  *
  * Give each valid Route Information Option and Prefix Information Option after a clear, "regardless of how the PIO
  * flags are set", and each address that is not a candidate source. The candidates count by themselves. Rule 7 removes
- * an entry "when the announced RIOs or PIOs become invalid": give only the valid ones after the next clear.
+ * an entry "when the announced RIOs or PIOs become invalid". A prefix with @c learned goes at the next source_clear,
+ * and ip6_path.h gives the valid ones again behind it. A prefix without it stays until the next clear.
  *
  * @var Ip6SelectLocalArgs::prefix     IDEMIP_IP6_ADDR_LEN octets, a prefix or an address of this node
  * @var Ip6SelectLocalArgs::prefix_len the length that a Route Information Option has, unread without @p route
  * @var Ip6SelectLocalArgs::route      the prefix is of a Route Information Option (rules 2 and 3)
  * @var Ip6SelectLocalArgs::snac       the Router Advertisement had the SNAC Router flag, IDEMIP_ICMP6_RA_BIT_S. Rule 1
  *                                     ignores such a prefix
+ * @var Ip6SelectLocalArgs::learned    the row is one of this set of candidates alone
  */
 typedef struct
 {
@@ -186,6 +189,7 @@ typedef struct
     embed_u8 prefix_len;
     embed_bool route;
     embed_bool snac;
+    embed_bool learned;
 } Ip6SelectLocalArgs;
 
 /**
@@ -341,8 +345,8 @@ typedef struct
  *                                 @ref Ip6SelectIo::index the answer is from a candidate source of the same /48
  * @var Ip6SelectNs::scope_of      the sec 3 scope of one address, IPv4 mappings included
  * @var Ip6SelectNs::common_prefix CommonPrefixLen(S, D) (sec 2.2)
- * @var Ip6SelectNs::source_clear  drop each candidate source address. The policies, the known-local prefixes and the
- *                                 destinations stay
+ * @var Ip6SelectNs::source_clear  drop each candidate source address and each learned prefix. The policies, the other
+ *                                 known-local prefixes and the destinations stay
  * @var Ip6SelectNs::dest_clear    drop each destination. The policies and the candidates stay
  * @var Ip6SelectNs::source_add    add one candidate source address (sec 4)
  * @var Ip6SelectNs::dest_add      add one destination to the list

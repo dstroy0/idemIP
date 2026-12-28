@@ -880,6 +880,86 @@ void test_a_route_of_a_router_gives_the_next_hop(void)
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_router, IDEMIP_OUTPUT_IO(g_host[0].u.output)->path.next_hop6, IDEMIP_IP6_ADDR_LEN);
 }
 
+// A Route Information Option of 48 bits.
+static void option_route(const embed_u8 *prefix, embed_u32 lifetime_s)
+{
+    embed_u8 *const o = &g_msg[g_msg_len];
+    o[0] = IDEMIP_ICMP6_ND_OPT_ROUTE_INFO;
+    o[1] = 2u;
+    o[IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_PREFIX_LEN] = 48u;
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = o + IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_LIFETIME, .val = lifetime_s,
+               .width = MMGR_ENDIAN_32);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = o + 8u, .src = prefix, .bytes = 8u);
+    g_msg_len += 16u;
+}
+
+// Whether the address selection has the address as a known-local one, after the choice of a path.
+static embed_bool known_local(const embed_u8 *addr)
+{
+    embed_u8 *const select = g_host[0].u.select6;
+    (void)path_to(0u, g_far);
+    IDEMIP_IP6_SELECT_IO(select)->query_args.addr = addr;
+    Ip6Select.policy_lookup(select);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_SELECT_IO(select)->status);
+    return (embed_bool)(IDEMIP_IP6_SELECT_IO(select)->label == IDEMIP_IP6_SELECT_LOCAL_LABEL);
+}
+
+// Two unique local prefixes, and an address of another subnet of each one.
+static const Addr6 g_ula[2] = {{0xFDu, 1u, 1u, 1u, 1u, 0u, 0u, 1u}, {0xFDu, 2u, 2u, 2u, 2u, 0u, 0u, 1u}};
+static const Addr6 g_in_ula[2] = {{0xFDu, 1u, 1u, 1u, 1u, 0u, 0u, 9u, [15] = 9u},
+                                  {0xFDu, 2u, 2u, 2u, 2u, 0u, 0u, 9u, [15] = 9u}};
+
+// A prefix with neither flag, and a route. Each one counts while its lifetime runs.
+//
+// RFC 10076 sec 3.3: "This document thus elevates the MAY requirement above for insertion to a MUST for the specific
+// case of known-local ULAs." RFC 10076 sec 3.3: "Entries MUST be removed from the known-local ULA list and the Policy
+// Table when the announced RIOs or PIOs become invalid, or an interface address is removed, and there is no covering
+// RIO or PIO."
+void test_rfc10076_a_local_prefix_counts_while_a_router_has_it(void)
+{
+    one_host();
+    advertisement(1800u, 0u);
+    option_prefix(g_ula[0], 0u, 30u, 30u);
+    option_route(g_ula[1], 60u);
+    tell(g_router, g_all_nodes);
+    run_for(2u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ENABLE_IP6_KNOWN_LOCAL && IDEMIP_ENABLE_ND6_SOURCE_ROUTER, known_local(g_in_ula[0]));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ENABLE_IP6_KNOWN_LOCAL, known_local(g_in_ula[1]));
+    run_for(31000u);
+    TEST_ASSERT_FALSE_MESSAGE(known_local(g_in_ula[0]), "the prefix outlasts its lifetime");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ENABLE_IP6_KNOWN_LOCAL, known_local(g_in_ula[1]));
+    run_for(30000u);
+    TEST_ASSERT_FALSE_MESSAGE(known_local(g_in_ula[1]), "the route outlasts its lifetime");
+}
+
+// The address of a prefix that a SNAC router alone advertises makes no known-local prefix either.
+//
+// RFC 10076 sec 3.3: "Any RIO or PIO that is delivered in an RA in which the "SNAC Router" RA header flag bit
+// [RFC10075] is set MUST be ignored when considering the following rules." RFC 10076 sec 3.3: "this ULA prefix MUST NOT
+// be used as described in this rule (rule 5)."
+void test_rfc10076_the_prefixes_of_a_snac_router_do_not_count(void)
+{
+    one_host();
+    advertisement(1800u, (embed_u8)(0x80u >> IDEMIP_ICMP6_RA_BIT_S));
+    option_prefix(g_ula[0], PREFIX_LA, 9000u, 9000u);
+    option_route(g_ula[1], 9000u);
+    tell(g_router, g_all_nodes);
+    run_for(4000u);
+    TEST_ASSERT_NOT_NULL(address(0u, 0xFDu, IDEMIP_NETIF_ADDR6_PREFERRED, 0u));
+#if IDEMIP_ENABLE_ND6_SOURCE_ROUTER
+    TEST_ASSERT_FALSE(known_local(g_in_ula[0]));
+#endif
+    TEST_ASSERT_FALSE(known_local(g_in_ula[1]));
+    // The same router with the flag clear.
+    advertisement(1800u, 0u);
+    option_prefix(g_ula[0], PREFIX_LA, 9000u, 9000u);
+    option_route(g_ula[1], 9000u);
+    tell(g_router, g_all_nodes);
+    run_for(2u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ENABLE_IP6_KNOWN_LOCAL, known_local(g_in_ula[0]));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ENABLE_IP6_KNOWN_LOCAL, known_local(g_in_ula[1]));
+}
+
 static void option_servers(void)
 {
     embed_u8 *const o = &g_msg[g_msg_len];
@@ -1651,6 +1731,73 @@ void test_an_advertisement_of_our_address(void)
     answer(g_own, 0u, g_mac[ROUTER]);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input(g_own, g_all_nodes));
     TEST_ASSERT_EQUAL_HEX8(0u, events(0u));
+}
+
+#if IDEMIP_ENABLE_ND6_GRATUITOUS_NA
+// The first one of an optimistic address goes during its test, and that of another one goes after it.
+//
+// RFC 9131 sec 6.1.2: "If the address is preferred, then the Override flag SHOULD NOT be set."
+// RFC 9131 sec 6.1.2: "If the address is in the Optimistic state, then the Override flag MUST NOT be set."
+// RFC 9131 sec 6.1.2: "The destination address SHOULD be set to the all-routers multicast address."
+void test_rfc9131_a_new_address_goes_to_the_routers(void)
+{
+    for (unsigned optimistic = 0u; optimistic < 2u; optimistic++)
+    {
+        setUp();
+        g_config[0].flag.optimistic = (embed_bool)(optimistic != 0u);
+        one_host();
+        advertise_prefix(9000u, 9000u);
+        run_for(4000u);
+        TEST_ASSERT_NOT_EQUAL_UINT(0u, count(0u, NA));
+        for (unsigned i = 0u; i < count(0u, NA); i++)
+        {
+            const Packet *const p = sent(0u, NA, i);
+            TEST_ASSERT_EQUAL_HEX8_ARRAY(g_all_routers, idemip_ip6_dst(ip_of(p)), IDEMIP_IP6_ADDR_LEN);
+            TEST_ASSERT_EQUAL_HEX8(0u, icmp_of(p)[IDEMIP_ICMP6_OFF_NA_FLAGS]);
+        }
+        tearDown();
+    }
+    setUp();
+}
+#endif
+
+// An advertisement about an address that the cache does not have. A router makes an entry from its option, and a host
+// makes none.
+//
+// RFC 9131 sec 6.1.1: "Hosts SHOULD silently discard the advertisement."
+// RFC 9131 sec 6.1.1: "Routers SHOULD create a new entry for the target address with the link-layer address set to the
+// Target Link-Layer Address Option (if supplied)."
+// RFC 9131 sec 6.1.1: "The entry's reachability state MUST be set to STALE."
+// RFC 9131 sec 6.1.1: "If the received Neighbor Advertisement does not contain the Target Link-Layer Address Option,
+// the advertisement SHOULD be silently discarded."
+void test_a_router_takes_a_new_neighbor_from_its_advertisement(void)
+{
+    for (unsigned router = 0u; router < 2u; router++)
+    {
+        setUp();
+        g_config[0].flag.router = (embed_bool)(router != 0u);
+        one_host();
+        embed_u8 *const cache = g_host[0].u.near.nd;
+        Nd6Io *const nd = IDEMIP_ND6_IO(cache);
+        answer(g_own3, 0u, EMBED_NULL);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input(g_own3, g_all_nodes));
+        nd->neighbor_args.addr = g_own3;
+        Nd6Cache.neighbor_find(cache);
+        TEST_ASSERT_NOT_EQUAL_INT_MESSAGE(IDEMIP_OK, nd->status, "there is an entry with no hardware address");
+        answer(g_own3, 0u, g_mac[ROUTER]);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input(g_own3, g_all_nodes));
+        nd->neighbor_args.addr = g_own3;
+        Nd6Cache.neighbor_find(cache);
+        const embed_bool made = (embed_bool)(IDEMIP_ENABLE_ND6_GRATUITOUS_NA && router != 0u);
+        TEST_ASSERT_EQUAL_INT(made ? 1 : 0, (nd->status == IDEMIP_OK) ? 1 : 0);
+        if (made)
+        {
+            TEST_ASSERT_EQUAL_INT(IDEMIP_ND6_STALE, nd->state);
+            TEST_ASSERT_EQUAL_HEX8_ARRAY(g_mac[ROUTER], nd->lladdr, IDEMIP_MAC_LEN);
+        }
+        tearDown();
+    }
+    setUp();
 }
 
 // RFC 4861 sec 7.1.1 has the hop limit of 255 as the proof that the sender is on the link. So the answer goes straight

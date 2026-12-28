@@ -92,6 +92,7 @@ static void call_every_entry(embed_u8 *w)
     Nd6.router_select(w);
     Nd6.router_prefix_set(w);
     Nd6.router_prefix_find(w);
+    Nd6.known_prefix(w);
     Nd6Cache.pending_push(w);
     Nd6Cache.pending_pop(w);
     Nd6.params_set(w);
@@ -3894,6 +3895,67 @@ static IdemIpStatus rp_set(embed_u8 *w, const embed_u8 *router, const embed_u8 *
     io->prefix_args.lifetime_s = life_s;
     Nd6.router_prefix_set(w);
     return io->status;
+}
+
+static IdemIpStatus known_at(embed_u8 *w, embed_u8 index)
+{
+    IDEMIP_ND6_IO(w)->known_index = index;
+    Nd6.known_prefix(w);
+    return IDEMIP_ND6_IO(w)->status;
+}
+
+// Each record while its lifetime runs: the routes come first, and the prefixes of the routers come behind them. No
+// sweep runs here.
+//
+// RFC 10076 sec 3.3: "Entries MUST be removed from the known-local ULA list and the Policy Table when the announced
+// RIOs or PIOs become invalid, or an interface address is removed, and there is no covering RIO or PIO."
+void test_the_records_of_the_routers_while_they_are_valid(void)
+{
+    const Nd6Io *const io = IDEMIP_ND6_IO(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, known_at(work_a, 0u), "no clear came first");
+    Nd6.clear(work_a);
+    at(work_a, 1000u);
+    for (embed_u8 i = 0u; i < IDEMIP_ND6_KNOWN_PREFIXES; i++)
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, known_at(work_a, i));
+        TEST_ASSERT_NULL(io->known.prefix);
+    }
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, known_at(work_a, IDEMIP_ND6_KNOWN_PREFIXES));
+
+    IDEMIP_ND6_IO(work_a)->route_args.snac = EMBED_TRUE;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rio_set(work_a, g_addr_a, g_pfx64, 64u, IDEMIP_ICMP6_PRF_MEDIUM, 60u));
+    IDEMIP_ND6_IO(work_a)->route_args.snac = EMBED_FALSE;
+    TEST_ASSERT_EQUAL_INT(
+        IDEMIP_OK, rio_set(work_a, g_addr_b, g_pfx64, 56u, IDEMIP_ICMP6_PRF_MEDIUM, IDEMIP_ND6_LIFETIME_INFINITE));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, known_at(work_a, 0u));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_pfx64, io->known.prefix, 8u);
+    TEST_ASSERT_EQUAL_UINT8(64u, io->known.prefix_len);
+    TEST_ASSERT_TRUE(io->known.route);
+    TEST_ASSERT_TRUE(io->known.snac);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, known_at(work_a, 1u));
+    TEST_ASSERT_EQUAL_UINT8(56u, io->known.prefix_len);
+    TEST_ASSERT_FALSE(io->known.snac);
+#if IDEMIP_ENABLE_ND6_SOURCE_ROUTER
+    IDEMIP_ND6_IO(work_a)->prefix_args.snac = EMBED_TRUE;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rp_set(work_a, g_addr_a, g_pfx64, 64u, 30u));
+    IDEMIP_ND6_IO(work_a)->prefix_args.snac = EMBED_FALSE;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rp_set(work_a, g_addr_b, g_pfx64, 64u, IDEMIP_ND6_LIFETIME_INFINITE));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, known_at(work_a, IDEMIP_ND6_NUM_ROUTES));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_pfx64, io->known.prefix, 8u);
+    TEST_ASSERT_EQUAL_UINT8(64u, io->known.prefix_len);
+    TEST_ASSERT_FALSE(io->known.route);
+    TEST_ASSERT_TRUE(io->known.snac);
+    at(work_a, 30999u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, known_at(work_a, IDEMIP_ND6_NUM_ROUTES));
+    at(work_a, 31000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, known_at(work_a, IDEMIP_ND6_NUM_ROUTES));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, known_at(work_a, IDEMIP_ND6_NUM_ROUTES + 1u));
+#endif
+    at(work_a, 60999u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, known_at(work_a, 0u));
+    at(work_a, 61000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, known_at(work_a, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, known_at(work_a, 1u));
 }
 
 // Whether the record says @p router advertised a prefix that holds @p addr.

@@ -101,6 +101,7 @@ extern void test_rfc10076_a_ula_source_makes_its_48_known_local(void);
 extern void test_rfc10076_a_snac_or_fc00_source_makes_no_known_local(void);
 extern void test_rfc10076_routes_and_prefixes_of_an_advertisement(void);
 extern void test_a_row_of_an_advertisement_overrides_no_row_of_the_administrator(void);
+extern void test_rfc10076_a_learned_prefix_goes_with_the_candidates(void);
 extern void test_rfc10076_a_prefix_that_the_list_covers_takes_no_row(void);
 extern void test_rfc10076_a_prefix_after_a_longer_route_still_makes_a_48(void);
 extern void test_rfc10076_the_administrator_can_turn_the_known_locals_off(void);
@@ -261,17 +262,18 @@ int main(void)
   run_test(test_adding_after_a_sort_invalidates_it, "test_adding_after_a_sort_invalidates_it", 2109);
   run_test(test_rfc10076_a_ula_source_makes_its_48_known_local, "test_rfc10076_a_ula_source_makes_its_48_known_local", 2148);
   run_test(test_rfc10076_a_snac_or_fc00_source_makes_no_known_local, "test_rfc10076_a_snac_or_fc00_source_makes_no_known_local", 2167);
-  run_test(test_rfc10076_routes_and_prefixes_of_an_advertisement, "test_rfc10076_routes_and_prefixes_of_an_advertisement", 2180);
-  run_test(test_a_row_of_an_advertisement_overrides_no_row_of_the_administrator, "test_a_row_of_an_advertisement_overrides_no_row_of_the_administrator", 2208);
-  run_test(test_rfc10076_a_prefix_that_the_list_covers_takes_no_row, "test_rfc10076_a_prefix_that_the_list_covers_takes_no_row", 2229);
-  run_test(test_rfc10076_a_prefix_after_a_longer_route_still_makes_a_48, "test_rfc10076_a_prefix_after_a_longer_route_still_makes_a_48", 2248);
-  run_test(test_rfc10076_the_administrator_can_turn_the_known_locals_off, "test_rfc10076_the_administrator_can_turn_the_known_locals_off", 2261);
-  run_test(test_rfc10076_the_entry_refuses_what_no_retry_mends, "test_rfc10076_the_entry_refuses_what_no_retry_mends", 2278);
-  run_test(test_rfc10076_sec5_3_known_local_ula_over_gua, "test_rfc10076_sec5_3_known_local_ula_over_gua", 2307);
-  run_test(test_rfc10076_sec5_4_and_5_5_ula_against_ipv4, "test_rfc10076_sec5_4_and_5_5_ula_against_ipv4", 2335);
-  run_test(test_no_entry_ever_reports_busy, "test_no_entry_ever_reports_busy", 2356);
-  run_test(test_a_dest_clear_drops_the_destinations_alone, "test_a_dest_clear_drops_the_destinations_alone", 2370);
-  run_test(test_a_source_clear_drops_the_candidates_alone, "test_a_source_clear_drops_the_candidates_alone", 2393);
+  run_test(test_rfc10076_routes_and_prefixes_of_an_advertisement, "test_rfc10076_routes_and_prefixes_of_an_advertisement", 2187);
+  run_test(test_a_row_of_an_advertisement_overrides_no_row_of_the_administrator, "test_a_row_of_an_advertisement_overrides_no_row_of_the_administrator", 2215);
+  run_test(test_rfc10076_a_learned_prefix_goes_with_the_candidates, "test_rfc10076_a_learned_prefix_goes_with_the_candidates", 2239);
+  run_test(test_rfc10076_a_prefix_that_the_list_covers_takes_no_row, "test_rfc10076_a_prefix_that_the_list_covers_takes_no_row", 2266);
+  run_test(test_rfc10076_a_prefix_after_a_longer_route_still_makes_a_48, "test_rfc10076_a_prefix_after_a_longer_route_still_makes_a_48", 2285);
+  run_test(test_rfc10076_the_administrator_can_turn_the_known_locals_off, "test_rfc10076_the_administrator_can_turn_the_known_locals_off", 2300);
+  run_test(test_rfc10076_the_entry_refuses_what_no_retry_mends, "test_rfc10076_the_entry_refuses_what_no_retry_mends", 2317);
+  run_test(test_rfc10076_sec5_3_known_local_ula_over_gua, "test_rfc10076_sec5_3_known_local_ula_over_gua", 2346);
+  run_test(test_rfc10076_sec5_4_and_5_5_ula_against_ipv4, "test_rfc10076_sec5_4_and_5_5_ula_against_ipv4", 2374);
+  run_test(test_no_entry_ever_reports_busy, "test_no_entry_ever_reports_busy", 2395);
+  run_test(test_a_dest_clear_drops_the_destinations_alone, "test_a_dest_clear_drops_the_destinations_alone", 2409);
+  run_test(test_a_source_clear_drops_the_candidates_alone, "test_a_source_clear_drops_the_candidates_alone", 2432);
 
   return UNITY_END();
 }

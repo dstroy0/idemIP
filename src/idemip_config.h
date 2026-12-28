@@ -733,8 +733,9 @@ EMBED_STATIC_ASSERT(IDEMIP_MLD6_SOURCES >= 1u && IDEMIP_MLD6_SOURCES <= 16u,
 EMBED_STATIC_ASSERT(IDEMIP_ND6_MAX_NEIGHBOR_ADVERTISEMENT >= 1u && IDEMIP_ND6_MAX_NEIGHBOR_ADVERTISEMENT <= 0xFFu,
                     "MAX_NEIGHBOR_ADVERTISEMENT must be 1..255, the count one octet of a DAD entry holds");
 /**
- * @brief RFC 9131 sec 6.1.2 unsolicited Neighbor Advertisements for a new global address: 1 on, 0 off.
+ * @brief The unsolicited Neighbor Advertisements of RFC 9131: 1 on, 0 off.
  *
+ * A router makes an entry of its Neighbor Cache from one (sec 6.1.1), and a node sends them for a new global address.
  * "A node may also wish to notify its first-hop routers when it configures a new global IPv6 address
  * so the routers can proactively populate their Neighbor Caches with the corresponding entries. In
  * such cases, a node SHOULD send up to MAX_NEIGHBOR_ADVERTISEMENT Neighbor Advertisement messages."
@@ -1851,6 +1852,10 @@ EMBED_STATIC_ASSERT(IDEMIP_IP6_OPT_PAD1_MAX <= 255u && IDEMIP_IP6_OPT_PADN_MAX <
  * A node "MUST" give the unique local prefixes that it knows are local a precedence above the global addresses. The
  * section has the support "default to on", and "a mechanism SHOULD be supported to administratively toggle the
  * behavior": that is @c Ip6SelectIo::known_local_off.
+ *
+ * The prefixes come from the Router Advertisements and from the addresses of the node. Without
+ * IDEMIP_ENABLE_ND6_SOURCE_ROUTER no record has the Prefix Information options, so those that gave no address do not
+ * count.
  *
  * With 0, each unique local address has the fc00::/7 row, and @c Ip6Select.known_local_add reports ERR.
  */
@@ -3688,7 +3693,7 @@ EMBED_STATIC_ASSERT(IDEMIP_IGMP_REPORT_BYTES >= 24u + (8u * IDEMIP_IGMP_SOURCES)
 // borrow. nd6.h puts Nd6Io at offset zero and the context behind it, and the assert in nd6.c fires
 // naming this macro if the pair outgrows it.
 #ifndef IDEMIP_ND6_CTX_BYTES
-#define IDEMIP_ND6_CTX_BYTES 376u
+#define IDEMIP_ND6_CTX_BYTES 400u
 #endif
 #define IDEMIP_ND6_BORROW                                                                                              \
     (IDEMIP_ND6_CTX_BYTES + (IDEMIP_ND6_NUM_NEIGHBORS << IDEMIP_ND6_NEIGHBOR_ENTRY_SHIFT) +                            \
@@ -4571,9 +4576,19 @@ EMBED_STATIC_ASSERT(!IDEMIP_ENABLE_IPV6 || (IDEMIP_OUTPUT_BYTES >= 1280u && IDEM
 #endif
 EMBED_STATIC_ASSERT(IDEMIP_IP6_SELECT_DESTS >= IDEMIP_DNS_ADDRESSES,
                     "IDEMIP_IP6_SELECT_DESTS must have room for each address of a name");
-/** @brief Rows the sec 2.1 policy table holds, the nine default ones included. */
+/**
+ * @brief Rows the sec 2.1 policy table holds, the nine default ones included.
+ *
+ * RFC 10076 sec 3.3 has a row for each unique local prefix that a router advertises, so the default has room for each
+ * route and each prefix that the interfaces hold.
+ */
 #ifndef IDEMIP_IP6_SELECT_POLICIES
+#if IDEMIP_ENABLE_IP6_KNOWN_LOCAL
+#define IDEMIP_IP6_SELECT_POLICIES                                                                                     \
+    (16u + (IDEMIP_NETIF_COUNT * (IDEMIP_ND6_NUM_ROUTES + IDEMIP_ND6_ROUTER_PREFIX_SLOTS)))
+#else
 #define IDEMIP_IP6_SELECT_POLICIES 16u
+#endif
 #endif
 #ifndef IDEMIP_IP6_SELECT_SOURCE_ENTRY_SHIFT
 #define IDEMIP_IP6_SELECT_SOURCE_ENTRY_SHIFT 5u

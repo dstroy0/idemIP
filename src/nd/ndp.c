@@ -818,6 +818,9 @@ static void ndp_duplicate(embed_u8 *work, embed_u8 index, embed_bool disable)
 //
 // RFC 4861 sec 7.2.6: "The Solicited flag MUST be set to zero, in order to avoid confusing the Neighbor Unreachability
 // Detection algorithm."
+// RFC 9131 sec 6.1.2: "If the address is preferred, then the Override flag SHOULD NOT be set."
+// RFC 9131 sec 6.1.2: "If the address is in the Optimistic state, then the Override flag MUST NOT be set."
+// RFC 9131 sec 6.1.2: "The destination address SHOULD be set to the all-routers multicast address."
 static embed_bool ndp_tested(embed_u8 *work, embed_u8 index)
 {
     NdpRow *const row = NDP_ROW_AT(work, index);
@@ -1207,6 +1210,13 @@ static void ndp_autonomous(embed_u8 *work, const NdpMake *make)
     }
 }
 
+// RFC 10075 sec 3 has the flag of a router that connects a stub network. RFC 10076 sec 3.3 has no known-local prefix of
+// its messages.
+static embed_bool ndp_is_snac(const NdpInputArgs *args)
+{
+    return (embed_bool)((idemip_icmp6_ra_flags(args->msg) & IDEMIP_ICMP6_RA_FLAG_S) != 0u);
+}
+
 // A Prefix Information option. RFC 4861 sec 6.3.4 has the prefix list, RFC 8028 erratum 6035 what all the routers say
 // of the prefix, and RFC 9762 the P flag.
 //
@@ -1217,7 +1227,7 @@ static void ndp_autonomous(embed_u8 *work, const NdpMake *make)
 // RFC 9762 sec 7.1: "the client SHOULD prefer to form addresses from the delegated prefix instead of using individual
 // addresses in the on-link prefix(es)."
 // RFC 9762 sec 7.1: "the client SHOULD NOT use SLAAC to obtain IPv6 addresses from PIOs with the P and A bits set."
-static void ndp_prefix(embed_u8 *work, const embed_u8 *option, const embed_u8 *router, embed_bool delay,
+static void ndp_prefix(embed_u8 *work, const embed_u8 *option, const NdpInputArgs *args, embed_bool delay,
                        embed_bool optimistic)
 {
     embed_u8 *const cache = NDP_CTX(work)->cfg.nd6;
@@ -1225,7 +1235,7 @@ static void ndp_prefix(embed_u8 *work, const embed_u8 *option, const embed_u8 *r
     Nd6Io *const nd = ndp_cache(work);
     // Explicit cast narrows the read to its width.
     nd->prefix_args = (Nd6PrefixArgs){
-        .router = router,
+        .router = args->src,
         .prefix = option + IDEMIP_ICMP6_ND_OPT_OFF_PREFIX,
         .lifetime_s = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg,
                                             .src = option + IDEMIP_ICMP6_ND_OPT_OFF_VALID, .width = MMGR_ENDIAN_32),
@@ -1233,7 +1243,8 @@ static void ndp_prefix(embed_u8 *work, const embed_u8 *option, const embed_u8 *r
             magna_extremitas.rd, EndianCfg, .src = option + IDEMIP_ICMP6_ND_OPT_OFF_PREFERRED, .width = MMGR_ENDIAN_32),
         .prefix_len = option[IDEMIP_ICMP6_ND_OPT_OFF_PREFIX_LEN],
         .on_link = (embed_bool)((flags & IDEMIP_ICMP6_ND_PREFIX_FLAG_L) != 0u),
-        .autonomous = (embed_bool)((flags & IDEMIP_ICMP6_ND_PREFIX_FLAG_A) != 0u)};
+        .autonomous = (embed_bool)((flags & IDEMIP_ICMP6_ND_PREFIX_FLAG_A) != 0u),
+        .snac = ndp_is_snac(args)};
 #if IDEMIP_ENABLE_ND6_SOURCE_ROUTER
     Nd6.router_prefix_set(cache);
     if (nd->status == IDEMIP_ERR)
@@ -1325,13 +1336,14 @@ static void ndp_servers(embed_u8 *work)
 // RFC 8106 sec 1.2: "Hosts conforming to this specification MUST extract DNS information from RA messages, unless
 // static DNS configuration has been specified by the user."
 // RFC 8781 sec 5.1: "The host SHOULD treat the PREF64 as being specific to the network interface it was received on."
-static void ndp_option_in(embed_u8 *work, const embed_u8 *option, const embed_u8 *router)
+static void ndp_option_in(embed_u8 *work, const embed_u8 *option, const NdpInputArgs *args)
 {
     const NdpCtx *const ctx = NDP_CTX(work);
     const embed_word len = idemip_icmp6_nd_opt_len(option);
     if (option[0] == IDEMIP_ICMP6_ND_OPT_ROUTE_INFO)
     {
-        ndp_cache(work)->route_args = (Nd6RouteArgs){.router = router, .option = option, .len = len};
+        ndp_cache(work)->route_args =
+            (Nd6RouteArgs){.router = args->src, .option = option, .len = len, .snac = ndp_is_snac(args)};
         Nd6.route_set(ctx->cfg.nd6);
     }
     if (option[0] == IDEMIP_RDNSS_OPT_TYPE && ctx->cfg.rdnss != EMBED_NULL)
@@ -1460,11 +1472,11 @@ static embed_bool ndp_router_advert(embed_u8 *work, const NdpInputArgs *args)
     {
         if (msg[at] == IDEMIP_ICMP6_ND_OPT_PREFIX && msg[at + 1u] == IDEMIP_ICMP6_ND_OPT_PREFIX_LEN)
         {
-            ndp_prefix(work, msg + at, args->src, delay, optimistic);
+            ndp_prefix(work, msg + at, args, delay, optimistic);
         }
         else
         {
-            ndp_option_in(work, msg + at, args->src);
+            ndp_option_in(work, msg + at, args);
         }
     }
     return EMBED_TRUE;
@@ -1643,6 +1655,25 @@ static embed_bool ndp_solicited(embed_u8 *work, const NdpInputArgs *args)
     return EMBED_TRUE;
 }
 
+// Whether an advertisement about an address with no entry makes one. nd6.h makes it in the state STALE.
+//
+// RFC 9131 sec 6.1.1: "Hosts SHOULD silently discard the advertisement."
+// RFC 9131 sec 6.1.1: "Routers SHOULD create a new entry for the target address with the link-layer address set to the
+// Target Link-Layer Address Option (if supplied)."
+// RFC 9131 sec 6.1.1: "The entry's reachability state MUST be set to STALE."
+// RFC 9131 sec 6.1.1: "If the received Neighbor Advertisement does not contain the Target Link-Layer Address Option,
+// the advertisement SHOULD be silently discarded."
+static embed_bool ndp_makes_entry(const NdpBindArgs *cfg, const embed_u8 *lladdr)
+{
+#if IDEMIP_ENABLE_ND6_GRATUITOUS_NA
+    return (embed_bool)(cfg->flag.router && lladdr != EMBED_NULL);
+#else
+    (void)cfg;
+    (void)lladdr;
+    return EMBED_FALSE;
+#endif
+}
+
 // RFC 4861 sec 7.1.2 and sec 7.2.5, and RFC 4862 sec 5.4.4 for an address of this interface.
 //
 // RFC 4861 sec 4.4: "The Target Address MUST NOT be a multicast address."
@@ -1674,7 +1705,7 @@ static embed_bool ndp_advertised(embed_u8 *work, const NdpInputArgs *args)
         Nd6Io *const nd = ndp_cache(work);
         nd->neighbor_args = says;
         Nd6Cache.neighbor_find(cfg->nd6);
-        if (nd->status == IDEMIP_OK)
+        if (nd->status == IDEMIP_OK || ndp_makes_entry(cfg, lladdr))
         {
             Nd6Cache.neighbor_set(cfg->nd6);
         }

@@ -564,6 +564,8 @@ static void d_if_deliver(embed_u8 *work)
 
 // RFC 3635 sec 3.2.5: the octets include "the MAC header and FCS", and "do not include octets in received invalid
 // frames". The loopback interface is no Ethernet, so its frame has no FCS.
+// RFC 3635 sec 3.2.5: "The Interface MIB octet counters, ifInOctets, ifOutOctets, ifHCInOctets and ifHCOutOctets, MUST
+// include all octets in valid frames sent or received on the interface, including the MAC header and FCS"
 static void d_if_octets(embed_u8 *work)
 {
     const DispatchIo *io = D_IO(work);

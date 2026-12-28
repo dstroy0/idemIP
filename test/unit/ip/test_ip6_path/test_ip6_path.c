@@ -515,11 +515,14 @@ void test_a_neighbor_and_a_group_have_an_estimate_too(void)
     }
 }
 
-// An interface with no Neighbor Discovery has no neighbor and no router. A group needs neither.
+// An interface with no Neighbor Discovery has no neighbor and no router. A group needs neither, and a unique local
+// address of the interface is its own proof that the prefix is known-local.
 void test_an_interface_without_neighbor_discovery_has_groups_alone(void)
 {
     static const Addr6 peer = G6(0u, 9u);
     static const Addr6 group = MC6(2u, 5u);
+    static const Addr6 local = {0xFDu, 1u, 1u, 1u, 1u, 0u, 0u, 1u, [15] = 1u};
+    add_addr(0u, local, IDEMIP_NETIF_ADDR6_PREFERRED);
     embed_u8 *const held = nd_mem[0];
     nd_mem[0] = EMBED_NULL;
     const IdemIpPathError unicast = ask(peer, EMBED_NULL, ANY);
@@ -530,6 +533,10 @@ void test_an_interface_without_neighbor_discovery_has_groups_alone(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NO_ROUTE, link_local);
     TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, to_group);
     TEST_ASSERT_EQUAL_UINT16(1500u, g_path.mtu);
+    IDEMIP_IP6_SELECT_IO(select_mem)->query_args.addr = local;
+    Ip6Select.policy_lookup(select_mem);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ENABLE_IP6_KNOWN_LOCAL ? IDEMIP_IP6_SELECT_LOCAL_LABEL : 13u,
+                            IDEMIP_IP6_SELECT_IO(select_mem)->label);
 }
 
 // --- the source ----------------------------------------------------------------

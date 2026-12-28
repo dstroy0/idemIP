@@ -63,7 +63,8 @@ typedef struct
     embed_u8 precedence;
     embed_u8 label;
     embed_bool used;
-    embed_u8 pad[8];
+    embed_bool learned; // the next source_clear drops the row
+    embed_u8 pad[7];
 } Ip6SelectPolicy;
 
 // The occupancy of each region, whether the order region is current, and the mark clear leaves.
@@ -137,9 +138,6 @@ EMBED_STATIC_ASSERT((1u << IDEMIP_IP6_SELECT_SOURCE_ENTRY_SHIFT) >= IDEMIP_ALIGN
 #define IP6_SELECT_V4_LINK_LOCAL_0 169u
 #define IP6_SELECT_V4_LINK_LOCAL_1 254u
 #define IP6_SELECT_V4_LOOPBACK_0 127u
-
-// The first octet of fd00::/8, the locally assigned unique local addresses of RFC 4193 sec 3.1.
-#define IP6_SELECT_ULA_PREFIX 0xFDu
 
 // The default policy table: the nine rows of RFC 6724 sec 2.1, with the values that RFC 10076 sec 3.1 gives
 // them. The table is immutable, so it lives in rodata and no borrow holds a second copy of it.
@@ -294,7 +292,7 @@ static embed_u8 ip6_select_policy_find(embed_u8 *work, const embed_u8 *addr, emb
 // known-local prefix from there alone.
 static embed_bool ip6_select_is_ula(const embed_u8 *addr)
 {
-    return (addr[0] == IP6_SELECT_ULA_PREFIX) ? EMBED_TRUE : EMBED_FALSE;
+    return (addr[0] == IDEMIP_IP6_SELECT_LOCAL_TAG) ? EMBED_TRUE : EMBED_FALSE;
 }
 
 // RFC 10076 sec 3.3 rule 5: whether a candidate source makes the /48 of the address known-local.
@@ -837,6 +835,7 @@ static embed_u8 ip6_select_row_put(embed_u8 *work, const Ip6SelectPolicyArgs *a)
     row->precedence = a->precedence;
     row->label = a->label;
     row->used = EMBED_TRUE;
+    row->learned = EMBED_FALSE;
     IP6_SELECT_IO(work)->policies = ctx->policies;
     return slot;
 }
@@ -895,6 +894,12 @@ static embed_bool ip6_select_is_configured(embed_u8 *work, const embed_u8 *prefi
 //
 // RFC 6724 sec 2.1: "An implementation SHOULD provide a means (the Automatic Row Additions flag) for an administrator
 // to disable automatic row additions."
+// RFC 10076 sec 3.3: "is set MUST be ignored when considering the following rules."
+// RFC 10076 sec 3.3: "RIOs within fd00::/8 that are of length /40 or longer MUST be added to the known-local ULA list."
+// RFC 10076 sec 3.3: "RIOs for shorter prefixes MUST NOT be used to insert known-local ULA entries in the address
+// selection policy table" RFC 10076 sec 3.3: "When inserting known-local ULA entries into the policy table, they MUST
+// have a label of 14 (rather than the default ULA label of 13) and a precedence of 45." RFC 10076 sec 3.3: "it MUST
+// default to on, but a mechanism SHOULD be supported to administratively toggle the behavior off and on."
 void idemip_ip6_select_known_local_add(embed_u8 *work)
 {
     if (!work)
@@ -940,6 +945,7 @@ void idemip_ip6_select_known_local_add(embed_u8 *work)
     io->index = ip6_select_row_put(work, &row);
     if (io->index != IDEMIP_IP6_SELECT_NONE)
     {
+        IP6_SELECT_POLICY_AT(work, io->index)->learned = a->learned;
         io->status = IDEMIP_OK;
     }
 #endif
@@ -947,6 +953,8 @@ void idemip_ip6_select_known_local_add(embed_u8 *work)
 
 // RFC 6724 sec 6: "To find the attributes of an IPv4 address in the policy table, the IPv4 address MUST be represented
 // as an IPv4-mapped address."
+// RFC 10076 sec 3.3: "Mechanisms and techniques used to display a node's current policy table MUST show all currently
+// inserted known-local ULA prefixes."
 void idemip_ip6_select_policy_lookup(embed_u8 *work)
 {
     if (!work)
@@ -1009,7 +1017,11 @@ void idemip_ip6_select_common_prefix_entry(embed_u8 *work)
     io->status = IDEMIP_OK;
 }
 
-// RFC 6724 sec 4 has a candidate set for each destination, so the set of the one before goes.
+// RFC 6724 sec 4 has a candidate set for each destination, so the set of the one before goes. So do the prefixes that
+// the routers advertised at that time.
+//
+// RFC 10076 sec 3.3: "Entries MUST be removed from the known-local ULA list and the Policy Table when the announced
+// RIOs or PIOs become invalid, or an interface address is removed, and there is no covering RIO or PIO."
 void idemip_ip6_select_source_clear(embed_u8 *work)
 {
     if (!work)
@@ -1025,6 +1037,18 @@ void idemip_ip6_select_source_clear(embed_u8 *work)
     }
     mmgr_buf_zero(work + IDEMIP_IP6_SELECT_OFF_SOURCES,
                   (embed_word)IDEMIP_IP6_SELECT_OFF_DESTS - IDEMIP_IP6_SELECT_OFF_SOURCES);
+#if IDEMIP_ENABLE_IP6_KNOWN_LOCAL
+    for (embed_u8 i = 0u; i < IP6_SELECT_POLICIES; i++)
+    {
+        Ip6SelectPolicy *const row = IP6_SELECT_POLICY_AT(work, i);
+        if (row->learned)
+        {
+            mmgr_buf_zero(row, EMBED_SIZEOF(*row));
+            ctx->policies = (embed_u8)(ctx->policies - 1u);
+        }
+    }
+    io->policies = ctx->policies;
+#endif
     ctx->sources = 0u;
     ctx->sorted = EMBED_FALSE;
     io->sources = 0u;

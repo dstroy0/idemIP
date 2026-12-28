@@ -690,6 +690,7 @@ void test_solicitations_are_spaced_by_retrans_timer(void)
 // sent DupAddrDetectTransmits Neighbor Solicitations", which sec 5.1 states as "the time a node waits
 // after sending the last Neighbor Solicitation before ending the Duplicate Address Detection
 // process".
+// RFC 9131 sec 5: "DAD MUST be performed on all unicast addresses prior to assigning them to an interface."
 void test_the_procedure_ends_one_retrans_timer_after_the_last_solicitation(void)
 {
     bind_cfg(work_a, &g_cfg_one);
@@ -820,6 +821,7 @@ void test_a_looped_back_solicitation_is_not_a_duplicate(void)
 // solicitation's sender is performing address resolution on the target; the solicitation should be
 // silently ignored." RFC 4862 sec 5.4.3: "In all cases, a node MUST NOT respond to a Neighbor Solicitation for a
 // tentative address", and tentative reports that.
+// RFC 9131 sec 8.5: "the host SHOULD silently ignore the received Neighbor Solicitation from the router"
 void test_a_solicitation_from_a_unicast_source_is_ignored(void)
 {
     bind_cfg(work_a, &g_cfg_one);

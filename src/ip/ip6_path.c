@@ -306,6 +306,80 @@ static embed_u8 path6_link_of(const Ip6PathArgs *args, embed_u8 netif, embed_u8 
     return netif;
 }
 
+#if IDEMIP_ENABLE_IP6_KNOWN_LOCAL
+// The record @p index of what the routers of one interface advertise, or null for one that is not valid now.
+static const Nd6KnownPrefix *path6_known(const Ip6PathArgs *args, embed_u8 netif, embed_u8 index)
+{
+    Nd6Io *const nd = path6_nd(args, netif);
+    nd->known_index = index;
+    Nd6.known_prefix(args->nd6[netif]);
+    return (nd->status == IDEMIP_OK) ? &nd->known : EMBED_NULL;
+}
+#endif
+
+// Whether each router that advertises a prefix of this address is a SNAC router, and there is one.
+//
+// RFC 10076 sec 3.3: "if the ULA interface address was generated on the basis of a PIO that has only been seen in RAs
+// in which the SNAC Router flag bit is set, this ULA prefix MUST NOT be used as described in this rule (rule 5)."
+static embed_bool path6_is_snac(const Ip6PathArgs *args, embed_u8 netif, const embed_u8 *addr)
+{
+    embed_bool snac = EMBED_FALSE;
+#if IDEMIP_ENABLE_IP6_KNOWN_LOCAL
+    if (addr[0] != IDEMIP_IP6_SELECT_LOCAL_TAG || args->nd6[netif] == EMBED_NULL)
+    {
+        return EMBED_FALSE;
+    }
+    for (embed_u8 i = 0u; i < IDEMIP_ND6_KNOWN_PREFIXES; i++)
+    {
+        const Nd6KnownPrefix *const known = path6_known(args, netif, i);
+        if (known == EMBED_NULL || known->route || !idemip_ip6_addr_prefix_eq(known->prefix, addr, known->prefix_len))
+        {
+            continue;
+        }
+        if (!known->snac)
+        {
+            return EMBED_FALSE;
+        }
+        snac = EMBED_TRUE;
+    }
+#else
+    (void)args;
+    (void)netif;
+    (void)addr;
+#endif
+    return snac;
+}
+
+// An empty set of candidates, with the prefixes that the routers of each interface advertise now. ip6_select.h has the
+// rules that say which of them are known-local.
+//
+// RFC 10076 sec 3.3: "This document thus elevates the MAY requirement above for insertion to a MUST for the specific
+// case of known-local ULAs." RFC 10076 sec 3.3: "PIOs received within fd00::/8 that are not already in the node's
+// known-local ULA list MUST be added to the list with an assumed prefix length of /48, regardless of how the PIO flags
+// are set."
+static void path6_begin(const Ip6PathArgs *args)
+{
+    Ip6Select.source_clear(args->select);
+#if IDEMIP_ENABLE_IP6_KNOWN_LOCAL
+    for (embed_u8 netif = 0u; netif < IDEMIP_NETIF_COUNT; netif++)
+    {
+        for (embed_u8 i = 0u; i < IDEMIP_ND6_KNOWN_PREFIXES && args->nd6[netif] != EMBED_NULL; i++)
+        {
+            const Nd6KnownPrefix *const known = path6_known(args, netif, i);
+            if (known != EMBED_NULL)
+            {
+                IDEMIP_IP6_SELECT_IO(args->select)->local_args = (Ip6SelectLocalArgs){.prefix = known->prefix,
+                                                                                      .prefix_len = known->prefix_len,
+                                                                                      .route = known->route,
+                                                                                      .snac = known->snac,
+                                                                                      .learned = EMBED_TRUE};
+                Ip6Select.known_local_add(args->select);
+            }
+        }
+    }
+#endif
+}
+
 // The addresses of one interface as candidates, for a packet that goes out by @p out. router is null for a destination
 // on the link, and for one with no interface yet. RFC 10076 sec 3.2 has rule 5.5 for each node: the source is of a
 // prefix of that router.
@@ -336,8 +410,12 @@ static void path6_candidates(const Ip6PathArgs *args, embed_u8 netif, embed_u8 o
             Nd6.router_prefix_find(args->nd6[out]);
             assigned = nd->advertised;
         }
-        select->source_args = (Ip6SelectSourceArgs){
-            .addr = addr, .netif = link, .deprecated = deprecated, .temporary = temporary, .next_hop = assigned};
+        select->source_args = (Ip6SelectSourceArgs){.addr = addr,
+                                                    .netif = link,
+                                                    .deprecated = deprecated,
+                                                    .temporary = temporary,
+                                                    .next_hop = assigned,
+                                                    .snac = path6_is_snac(args, netif, addr)};
         Ip6Select.source_add(args->select);
     }
 }
@@ -345,7 +423,7 @@ static void path6_candidates(const Ip6PathArgs *args, embed_u8 netif, embed_u8 o
 // The set of a sort of destinations, which can go out of more than one interface.
 void idemip_ip6_path_candidates(const Ip6PathArgs *args)
 {
-    Ip6Select.source_clear(args->select);
+    path6_begin(args);
     for (embed_u8 i = 0u; i < IDEMIP_NETIF_COUNT; i++)
     {
         path6_candidates(args, i, i, EMBED_NULL);
@@ -362,7 +440,7 @@ void idemip_ip6_path_candidates(const Ip6PathArgs *args)
 static embed_bool path6_source(const Ip6PathArgs *args, embed_u8 netif, const embed_u8 *router, Ip6Path *path)
 {
     Ip6SelectIo *const select = IDEMIP_IP6_SELECT_IO(args->select);
-    Ip6Select.source_clear(args->select);
+    path6_begin(args);
     path6_candidates(args, netif, netif, router);
 #if IDEMIP_RUNS_IP6_SUBNETS
     for (embed_u8 i = 0u; i < IDEMIP_NETIF_COUNT && args->subnets != EMBED_NULL; i++)

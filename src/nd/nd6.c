@@ -122,7 +122,8 @@ typedef struct
     embed_bool used;
     embed_bool infinite;
     embed_bool probed;
-    embed_u8 pad[19];
+    embed_bool snac; // the SNAC Router flag of the last advertisement with it
+    embed_u8 pad[18];
 } Nd6Route;
 
 // One frame held while address resolution completes (RFC 4861 sec 7.2.2). The octets stay in the
@@ -154,7 +155,8 @@ typedef struct
     embed_bool on_link;
     embed_bool autonomous;
     embed_bool used;
-    embed_u8 pad[18];
+    embed_bool snac; // the SNAC Router flag of the last advertisement with it
+    embed_u8 pad[17];
 } Nd6RouterPrefix;
 
 // The Router Solicitations of RFC 4861 sec 6.3.7.
@@ -2100,6 +2102,7 @@ void idemip_nd6_route_set(embed_u8 *work)
     Nd6Route *rt = ND6_ROUTE_AT(work, k);
     changed = (embed_bool)(changed || rt->rank != rank);
     rt->rank = rank;
+    rt->snac = a->snac;
     rt->infinite = (embed_bool)(lifetime_s == IDEMIP_ND6_LIFETIME_INFINITE);
     rt->invalidate_ms = ctx->now_ms + nd6_lifetime_ms(lifetime_s);
     // sec 3.3: a new route or a new preference can move a destination under the prefix to it.
@@ -2538,6 +2541,7 @@ void idemip_nd6_router_prefix_set(embed_u8 *work)
     e->deprecate_ms = ctx->now_ms + nd6_lifetime_ms(a->preferred_s);
     e->on_link = a->on_link;
     e->autonomous = nd6_option_autonomous(a);
+    e->snac = a->snac;
     io->status = IDEMIP_OK;
 #endif
 }
@@ -2564,6 +2568,46 @@ void idemip_nd6_router_prefix_find(embed_u8 *work)
     ctx->now_ms = io->tick_args.now_ms;
     io->advertised = nd6_router_advertised(work, a->router, a->prefix);
     io->status = IDEMIP_OK;
+}
+
+// RFC 10076 sec 3.3: "Entries MUST be removed from the known-local ULA list and the Policy Table when the announced
+// RIOs or PIOs become invalid, or an interface address is removed, and there is no covering RIO or PIO." So one whose
+// lifetime ended is not here, with no wait for the sweep that frees it.
+void idemip_nd6_known_prefix(embed_u8 *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    Nd6Io *const io = ND6_IO(work);
+    const embed_u32 now_ms = io->tick_args.now_ms;
+    const embed_u8 index = io->known_index;
+    io->status = IDEMIP_ERR;
+    mmgr_buf_zero(&io->known, EMBED_SIZEOF(io->known));
+    if (!ND6_CTX(work)->ready || index >= (embed_u8)IDEMIP_ND6_KNOWN_PREFIXES)
+    {
+        return;
+    }
+    io->status = IDEMIP_BUSY;
+    if (index < ND6_ROUTES)
+    {
+        const Nd6Route *const rt = ND6_ROUTE_AT(work, index);
+        if (rt->used && (rt->infinite || !nd6_due(now_ms, rt->invalidate_ms)))
+        {
+            io->known = (Nd6KnownPrefix){
+                .prefix = rt->prefix, .prefix_len = rt->prefix_len, .route = EMBED_TRUE, .snac = rt->snac};
+            io->status = IDEMIP_OK;
+        }
+        return;
+    }
+#if IDEMIP_ENABLE_ND6_SOURCE_ROUTER
+    const Nd6RouterPrefix *const e = ND6_ROUTER_PREFIX_AT(work, index - ND6_ROUTES);
+    if (e->used && (e->infinite || !nd6_due(now_ms, e->invalidate_ms)))
+    {
+        io->known = (Nd6KnownPrefix){.prefix = e->prefix, .prefix_len = e->prefix_len, .snac = e->snac};
+        io->status = IDEMIP_OK;
+    }
+#endif
 }
 
 // RFC 4861 sec 7.2.2: "the number of queued packets per neighbor SHOULD be limited to some small value."

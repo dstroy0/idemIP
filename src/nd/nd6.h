@@ -153,6 +153,8 @@ typedef struct
  * @var Nd6PrefixArgs::prefix_len leading valid bits, "from 0 to 128" (sec 4.6.2)
  * @var Nd6PrefixArgs::on_link    the sec 4.6.2 L flag
  * @var Nd6PrefixArgs::autonomous the sec 4.6.2 A flag
+ * @var Nd6PrefixArgs::snac       the advertisement had the SNAC Router flag, IDEMIP_ICMP6_RA_BIT_S. @ref
+ *                                Nd6Ns::router_prefix_set reads it
  * @var Nd6PrefixArgs::router     the IP Source Address of the Router Advertisement that carried the
  *                                option, IDEMIP_IP6_ADDR_LEN octets. @ref Nd6Ns::router_prefix_set and
  *                                @ref Nd6Ns::router_prefix_find read it, and prefix_set does not.
@@ -166,6 +168,7 @@ typedef struct
     embed_u8 prefix_len;
     embed_bool on_link;
     embed_bool autonomous;
+    embed_bool snac;
 } Nd6PrefixArgs;
 
 /**
@@ -235,13 +238,34 @@ typedef struct
  *                           sec 3.1 makes the route's "next-hop router"
  * @var Nd6RouteArgs::option the Route Information Option from its Type field
  * @var Nd6RouteArgs::len    octets of the option the message holds
+ * @var Nd6RouteArgs::snac   the advertisement had the SNAC Router flag, IDEMIP_ICMP6_RA_BIT_S
  */
 typedef struct
 {
     const embed_u8 *router;
     const embed_u8 *option;
     embed_word len;
+    embed_bool snac;
 } Nd6RouteArgs;
+
+/** @brief The records that @ref Nd6Ns::known_prefix goes through: each route, then each prefix of a router. */
+#define IDEMIP_ND6_KNOWN_PREFIXES (IDEMIP_ND6_NUM_ROUTES + IDEMIP_ND6_ROUTER_PREFIX_SLOTS)
+
+/**
+ * @brief One prefix that a router advertises now, which known_prefix gives.
+ *
+ * @var Nd6KnownPrefix::prefix     the prefix, IDEMIP_IP6_ADDR_LEN octets where it lies
+ * @var Nd6KnownPrefix::prefix_len its length in bits
+ * @var Nd6KnownPrefix::route      it is of a Route Information Option, and not of a Prefix Information option
+ * @var Nd6KnownPrefix::snac       the last advertisement with it had the SNAC Router flag (RFC 10075 sec 3)
+ */
+typedef struct
+{
+    const embed_u8 *prefix;
+    embed_u8 prefix_len;
+    embed_bool route;
+    embed_bool snac;
+} Nd6KnownPrefix;
 
 /**
  * @brief What a queued frame takes (RFC 4861 sec 7.2.2).
@@ -335,6 +359,7 @@ typedef struct
  * @var Nd6Io::prefix_args    the Prefix List operands
  * @var Nd6Io::router_args    the Default Router List operands
  * @var Nd6Io::route_args     the Routing Table operands
+ * @var Nd6Io::known_index    the record that known_prefix gives, less than IDEMIP_ND6_KNOWN_PREFIXES
  * @var Nd6Io::pending_args   the queued frame operands
  * @var Nd6Io::params_args    the sec 6.3.4 host variables
  * @var Nd6Io::solicit_args   the sec 6.3.7 Router Solicitation operands
@@ -382,6 +407,7 @@ typedef struct
  * @var Nd6Io::changed        prefix_set put a prefix in the list, or one of the list has no Preferred or no Valid
  *                             Lifetime any more. RFC 9915 sec 18.2.12 has a DHCPv6 client hear of both
  * @var Nd6Io::view           what router_prefix_set found all the routers to say of the prefix
+ * @var Nd6Io::known          what known_prefix found
  * @var Nd6Io::advertised     router_prefix_find found that the router advertised a prefix which holds
  *                            the address
  */
@@ -430,7 +456,9 @@ typedef struct
     embed_bool other;
     embed_bool advertised;
     embed_bool changed;
+    embed_u8 known_index;
     Nd6PrefixView view;
+    Nd6KnownPrefix known;
 } Nd6Io;
 
 // ---------------------------------------------------------------------------
@@ -573,6 +601,10 @@ EMBED_TABLE_LAYOUT(Nd6CacheNs, neighbor_find, neighbor_get, neighbor_set, neighb
  *                              RFC 6724 sec 5 Rule 5.5 asks this of each candidate source, and RFC
  *                              10076 sec 3.2 makes the rule "a requirement for all nodes". A build without
  *                              IDEMIP_ENABLE_ND6_SOURCE_ROUTER keeps no record, so it answers FALSE.
+ * @var Nd6Ns::known_prefix     the record at @ref Nd6Io::known_index, in @ref Nd6Io::known. OK for one whose lifetime
+ *                              runs, BUSY for an empty or an old one, and ERR past the last. The address selection
+ *                              has its known-local prefixes from here (RFC 10076 sec 3.3). A build without
+ *                              IDEMIP_ENABLE_ND6_SOURCE_ROUTER has the routes alone
  * @var Nd6Ns::params_set       copy the sec 6.3.4 host variables out of a Router Advertisement
  * @var Nd6Ns::params_get       report the same host variables, and change none
  * @var Nd6Ns::solicit_start    begin the sec 6.3.7 Router Solicitation schedule after one of its
@@ -602,6 +634,7 @@ typedef struct
     void (*const router_select)(embed_u8 *work);
     void (*const router_prefix_set)(embed_u8 *work);
     void (*const router_prefix_find)(embed_u8 *work);
+    void (*const known_prefix)(embed_u8 *work);
     void (*const params_set)(embed_u8 *work);
     void (*const params_get)(embed_u8 *work);
     void (*const solicit_start)(embed_u8 *work);
@@ -630,6 +663,7 @@ void idemip_nd6_router_any(embed_u8 *work);
 void idemip_nd6_router_select(embed_u8 *work);
 void idemip_nd6_router_prefix_set(embed_u8 *work);
 void idemip_nd6_router_prefix_find(embed_u8 *work);
+void idemip_nd6_known_prefix(embed_u8 *work);
 void idemip_nd6_pending_push(embed_u8 *work);
 void idemip_nd6_pending_pop(embed_u8 *work);
 void idemip_nd6_params_set(embed_u8 *work);
@@ -658,6 +692,7 @@ EMBED_TABLE_STORAGE Nd6Ns Nd6 EMBED_UNUSED = {.clear = idemip_nd6_clear,
                                               .router_select = idemip_nd6_router_select,
                                               .router_prefix_set = idemip_nd6_router_prefix_set,
                                               .router_prefix_find = idemip_nd6_router_prefix_find,
+                                              .known_prefix = idemip_nd6_known_prefix,
                                               .params_set = idemip_nd6_params_set,
                                               .params_get = idemip_nd6_params_get,
                                               .solicit_start = idemip_nd6_solicit_start,

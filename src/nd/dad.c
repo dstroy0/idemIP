@@ -681,6 +681,7 @@ void idemip_dad_find(embed_u8 *work)
 // RFC 4429 sec 3.3: "The node MUST NOT reply to a Neighbor Solicitation for an Optimistic Address from the unspecified
 // address." RFC 4429 sec 3.3: "Receipt of such an NS indicates that the address is a duplicate, and it MUST be
 // deconfigured".
+// RFC 9131 sec 8.5: "the host SHOULD silently ignore the received Neighbor Solicitation from the router"
 void idemip_dad_ns_in(embed_u8 *work)
 {
     if (!work)
