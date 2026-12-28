@@ -281,22 +281,22 @@ EMBED_ENUM_BYTE(IdemIpDispatchPcb,
                 IDEMIP_DISPATCH_PCB_ND, ///< the message is one of RFC 4861 sec 4's five, for nd6, dad, slaac or rdnss
 );
 
+#if IDEMIP_ENABLE_UDP
 /** @brief The units of UDP. */
 typedef struct
 {
-#if IDEMIP_ENABLE_UDP
     embed_u8 *pcb;
 #if IDEMIP_RUNS_UDP_GROUPS
     embed_u8 *group;
 #endif
     embed_u8 *lite;
-#endif
 } DispatchUdpUnits;
+#endif
 
+#if IDEMIP_ENABLE_TCP
 /** @brief The units of TCP. */
 typedef struct
 {
-#if IDEMIP_ENABLE_TCP
     embed_u8 *pcb;
     embed_u8 *in;
     embed_u8 *isn;
@@ -306,8 +306,8 @@ typedef struct
 #if IDEMIP_ENABLE_TCP_AO
     embed_u8 *ao;
 #endif
-#endif
 } DispatchTcpUnits;
+#endif
 
 /**
  * @brief The borrows the receive path calls into, each the caller's own.
@@ -397,8 +397,12 @@ typedef struct
     embed_u8 *resolver;
 #endif
 #endif
+#if IDEMIP_ENABLE_UDP
     DispatchUdpUnits udp;
+#endif
+#if IDEMIP_ENABLE_TCP
     DispatchTcpUnits tcp;
+#endif
 } DispatchBindArgs;
 
 /**
