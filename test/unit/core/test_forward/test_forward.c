@@ -272,6 +272,8 @@ void test_a_datagram_that_a_router_discards_in_silence(void)
 //
 // RFC 1812 sec 4.2.2.7: "Fragmentation, as described in [INTERNET:1], MUST be supported by a router."
 // RFC 1812 sec 5.2.6: "a router MUST support IP fragmentation."
+//
+// RFC 894: "Gateway implementations MUST be prepared to accept full-length packets and fragment them if necessary."
 void test_a_long_datagram_goes_in_fragments(void)
 {
 #if IDEMIP_ENABLE_IPV4
@@ -585,6 +587,8 @@ void test_a_router_leaves_the_flow_label(void)
 
 // RFC 4291 sec 2.5.7: "The special behavior of this prefix defined in [RFC3513] must no longer be supported in new
 // implementations (i.e., new implementations must treat this prefix as Global Unicast)."
+//
+// RFC 3879 sec 4: "The special behavior of this prefix MUST no longer be supported in new implementations."
 void test_a_router_sends_a_site_local_destination_on(void)
 {
 #if IDEMIP_ENABLE_IPV6

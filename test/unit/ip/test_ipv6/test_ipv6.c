@@ -720,6 +720,10 @@ static IdemIpIp6Chain walk_options(embed_u8 nh, const embed_u8 opts[6])
 // that does not read it skips it. RFC 9777 sec 6.2 asks whether a Query carried one, so the walk reports
 // it. An option of type 5 with another length is not this option, and one in a Destination Options
 // header is not where sec 2.1 puts it.
+//
+// RFC 2711 sec 2.2: "The final destination of the IPv6 datagram MUST ignore this option upon receipt to prevent
+// multiple evaluations of the datagram." RFC 2711 sec 2.2: "Unrecognized value fields MUST be silently ignored and the
+// processing of the header continued."
 void test_walk_reports_a_router_alert_in_hop_by_hop_options(void)
 {
     static const embed_u8 alert[6] = {IDEMIP_IP6_OPT_ROUTER_ALERT, 2u, 0u, 0u, IDEMIP_IP6_OPT_PADN, 0u};
@@ -731,6 +735,11 @@ void test_walk_reports_a_router_alert_in_hop_by_hop_options(void)
     TEST_ASSERT_TRUE(c.ok);
     TEST_ASSERT_FALSE(c.refused);
     TEST_ASSERT_TRUE(c.alert);
+
+    static const embed_u8 unknown[6] = {IDEMIP_IP6_OPT_ROUTER_ALERT, 2u, 0xABu, 0xCDu, IDEMIP_IP6_OPT_PADN, 0u};
+    c = walk_options(IDEMIP_IP6_NH_HOPOPT, unknown);
+    TEST_ASSERT_TRUE_MESSAGE(c.ok, "a value that no document has stopped the walk");
+    TEST_ASSERT_FALSE(c.refused);
 
     c = walk_options(IDEMIP_IP6_NH_HOPOPT, after_pad1);
     TEST_ASSERT_TRUE_MESSAGE(c.alert, "a Router Alert after a Pad1 was missed");

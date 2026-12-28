@@ -837,6 +837,10 @@ void test_a_prefix_gives_an_address_by_its_flag_and_length(void)
 }
 
 // A second prefix gives a second address, and the advertisement of one of them leaves the other as it is.
+//
+// RFC 8064 sec 3: "Nodes SHOULD implement and employ [RFC7217] as the default scheme for generating stable IPv6
+// addresses with SLAAC." RFC 8064 sec 3: "nodes SHOULD NOT employ IPv6 address generation schemes that embed a stable
+// link-layer address in the IID."
 void test_each_prefix_has_its_address(void)
 {
     one_host();
@@ -846,6 +850,9 @@ void test_each_prefix_has_its_address(void)
     tell(g_router, g_all_nodes);
     run_for(3000u);
     TEST_ASSERT_NOT_NULL(address(0u, 0x20u, IDEMIP_NETIF_ADDR6_PREFERRED, 2u));
+    const embed_u8 *const made = address(0u, 0x20u, IDEMIP_NETIF_ADDR6_PREFERRED, 1u);
+    TEST_ASSERT_NOT_NULL(made);
+    TEST_ASSERT_FALSE_MESSAGE(made[11] == 0xFFu && made[12] == 0xFEu, "the address has the link-layer address in it");
     advertise_prefix(9000u, 0u);
     run_for(2u);
     TEST_ASSERT_NOT_NULL(address(0u, 0x20u, IDEMIP_NETIF_ADDR6_DEPRECATED, 0u));

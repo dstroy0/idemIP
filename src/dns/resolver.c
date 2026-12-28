@@ -830,6 +830,9 @@ void idemip_resolver_bind(embed_u8 *work)
 // corresponding link zone indices of the links that receive the RDNSS option(s) for them."
 //
 // RFC 8106 sec 5.3.1: "the IPv6 host SHOULD keep some DNS options from all sources."
+//
+// RFC 3646 sec 6: "Where DNS parameters such as the domain searchlist or DNS servers have been manually configured,
+// these parameters SHOULD NOT be overridden by DHCP."
 void idemip_resolver_learn(embed_u8 *work)
 {
     if (!work)

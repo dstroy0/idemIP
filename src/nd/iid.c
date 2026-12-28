@@ -93,6 +93,11 @@ static const embed_u8 iid_iana_eui48[5] = {0x02u, 0x00u, 0x5Eu, 0xFFu, 0xFEu};
 // RFC 7217 sec 5: "The resulting Interface Identifier SHOULD be compared against the reserved IPv6 Interface
 // Identifiers [RFC5453] [IANA-RESERVED-IID] and against those Interface Identifiers already employed in an address of
 // the same network interface and the same network prefix."
+//
+// RFC 2526 sec 2: "They MUST NOT be used for unicast addresses assigned to any interface."
+//
+// RFC 5453 sec 2: "such reserved interface identifiers MUST NOT be used for autonomous autoconfiguration or for managed
+// address configuration."
 static embed_bool iid_is_reserved(const embed_u8 *iid)
 {
     if (idemip_bytes_eq(iid, iid_subnet_router, IDEMIP_IID_LEN) ||

@@ -381,6 +381,8 @@ static void forward_discard4(embed_u8 *work, const Ip4ForwardIo *decision)
 //
 // RFC 6864 sec 4.1: "All devices that examine IPv4 headers MUST ignore the IPv4 ID field of atomic datagrams."
 // RFC 6864 sec 4.3: "IPv4 datagram transit devices MUST NOT clear the DF bit."
+//
+// RFC 894: "Gateway implementations MUST be prepared to accept full-length packets and fragment them if necessary."
 static void forward_ip4(embed_u8 *work)
 {
     ForwardIo *const io = FORWARD_IO(work);
@@ -614,6 +616,8 @@ static embed_bool forward_is_open(const Ip6PathArgs *ask, embed_u8 from, embed_u
 // compelling operational security reasons as described in Section 6.1."
 // RFC 4291 sec 2.5.7: "The special behavior of this prefix defined in [RFC3513] must no longer be supported in new
 // implementations (i.e., new implementations must treat this prefix as Global Unicast)."
+//
+// RFC 3879 sec 4: "The special behavior of this prefix MUST no longer be supported in new implementations."
 static void forward_ip6(embed_u8 *work)
 {
     ForwardIo *const io = FORWARD_IO(work);

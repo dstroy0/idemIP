@@ -281,6 +281,8 @@ static void ip6_frag_emit(const Ip6FragCtx *ctx, embed_u8 *out, embed_u16 chunk,
 // The fragment packet the cursor stands on, into the caller's buffer.
 //
 // RFC 8504 sec 5.1: "IPv6 nodes MUST not create overlapping fragments."
+//
+// RFC 5722 sec 4: "IPv6 nodes transmitting datagrams that need to be fragmented MUST NOT create overlapping fragments."
 static void ip6_frag_write(embed_u8 *work)
 {
     Ip6FragIo *io = IP6_FRAG_IO(work);

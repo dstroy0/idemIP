@@ -266,6 +266,8 @@ void idemip_tcp_isn_generate(embed_u8 *work)
 // RFC 4987 Appendix A: the top 5 bits are the counter, the next 3 bits name an MSS, and the bottom 24 bits are the MAC.
 // The MSS is the largest value of the table that is not above the MSS of the client. A client with no MSS option has
 // the default of 536 (RFC 9293 sec 3.7.1), which is the first value.
+//
+// RFC 4987 sec 3.6: "to prevent replay, some time-dependent random bits must be embedded in the sequence number."
 void idemip_tcp_isn_cookie(embed_u8 *work)
 {
     if (!work)

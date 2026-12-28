@@ -276,6 +276,8 @@ EMBED_INLINE embed_bool udplite_cov_valid(const UdpCtx *c)
  * bounds only the span summed. sec 3.1 again: "If the computed checksum is 0, it is transmitted as
  * all ones."
  */
+// RFC 3828 sec 3.1: "Irrespective of the Checksum Coverage, the computed Checksum field MUST include a pseudo-header,
+// based on the IP header (see below)."
 EMBED_INLINE embed_u16 udplite_cksum_compute(const UdpCtx *c)
 {
     embed_u32 sum = idemip_udp_pseudo_accum(0u, c->src, c->dst, c->ip_payload_len, (embed_u8)IDEMIP_UDPLITE_PROTO);

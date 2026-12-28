@@ -544,8 +544,12 @@ void test_the_build_refuses_what_no_retry_fixes(void)
 
 // --- the sender's algorithm (RFC 9293 sec 3.8.6.2.1, sec 3.7.4) ---------------
 
-// "The 'usable window' is: U = SND.UNA + SND.WND - SND.NXT, i.e., the offered window less the amount
-// of data sent but not acknowledged."
+// RFC 9293 sec 3.8.6.2.1: "The 'usable window' is: U = SND.UNA + SND.WND - SND.NXT, i.e., the offered window less the
+// amount of data sent but not acknowledged."
+//
+// RFC 9937 sec 3: "a connection MUST NOT send data with a sequence number higher than the sum of SND.UNA and rwnd."
+// RFC 9406 sec 3: "a TCP MUST NOT send data with a sequence number higher than the sum of the highest acknowledged
+// sequence number and the minimum of the cwnd and rwnd."
 void test_the_usable_window_is_the_offered_window_less_what_is_in_flight(void)
 {
     conn(work_a, 1000u, 1400u, 2000u);
@@ -1049,6 +1053,13 @@ void test_a_segment_already_retransmitted_holds_ssthresh_constant(void)
 //
 // RFC 5681 sec 3.1: "The slow start and congestion avoidance algorithms MUST be used by a TCP sender to control the
 // amount of outstanding data being injected into the network."
+//
+// RFC 3465 sec 2.2: "a TCP sender SHOULD increase cwnd by the number of previously unacknowledged bytes ACKed by each
+// incoming acknowledgment, provided the increase is not more than L bytes." RFC 3465 sec 2.3: "TCP stacks will see
+// little performance change, ABC SHOULD be used." RFC 3465 sec 2.3: "In this situation, a TCP MUST use L=1*SMSS as" RFC
+// 3465 sec 3.2: "ABC with L > 1*SMSS bytes is inappropriate for such slow start based loss recovery and MUST NOT be
+// used." RFC 3465 sec 3.2: "this document mandates that L MUST NOT be > 1*SMSS bytes in any slow start-based loss
+// recovery."
 void test_slow_start_grows_cwnd_by_the_lesser_of_n_and_smss(void)
 {
     conn(work_a, 0u, 0u, 0u);
@@ -1359,6 +1370,8 @@ void test_a_partial_acknowledgment_deflates_cwnd_in_part_and_asks_for_a_retransm
 // RFC 5681 sec 3.2: "On the first and second duplicate ACKs received at a sender, a TCP SHOULD send a segment of
 // previously unsent data per [RFC3042]"
 // RFC 5681 sec 3.2: "the TCP sender MUST NOT change cwnd to reflect these two segments [RFC3042]."
+//
+// RFC 3390 sec 6: "it is RECOMMENDED that TCPs use limited transmit [RFC3042]."
 void test_limited_transmit_lets_one_segment_past_cwnd_on_each_of_the_first_two_duplicates(void)
 {
     // cwnd is all in flight, so without a duplicate ACK nothing may go.
@@ -2449,6 +2462,12 @@ void test_sack_next_refuses_a_connection_without_sack_and_a_zero_segment_size(vo
 //
 // RFC 5681 sec 3.2: "a sender using SACK [RFC2018] MUST NOT send new data unless the incoming duplicate acknowledgment
 // contains new SACK information."
+//
+// RFC 9937 sec 3: "a connection MUST NOT send data if inflight (see below) matches or exceeds cwnd."
+//
+// RFC 3042 sec 2: "the data sender MUST NOT send new segments in response to duplicate ACKs that contain no new SACK
+// information, as a misbehaving receiver can generate such ACKs to trigger inappropriate transmission of data
+// segments."
 void test_sack_next_out_of_loss_recovery_sends_new_data_while_cwnd_less_pipe_allows(void)
 {
     sack_conn(work_a);
@@ -3372,6 +3391,10 @@ void test_a_packet_too_big_bounds_the_path_and_ends_a_probe_it_matches(void)
 // RFC 4821 sec 4: "the congestion state variable SHOULD be rescaled so as not to raise the window size in packets."
 // RFC 5681 sec 3.1: "the congestion window cwnd SHOULD be reduced to prevent large bursts of smaller segments."
 // RFC 5681 sec 3.1: "cwnd SHOULD be reduced by the ratio of the old segment size to the new segment size."
+//
+// RFC 3390 sec 2: "the congestion window `cwnd' SHOULD be reduced to prevent large bursts of smaller segments."
+// RFC 3390 sec 2: "Specifically, `cwnd' SHOULD be reduced by the ratio of the old segment size to the new segment
+// size."
 void test_a_lower_mtu_raises_no_window_in_packets(void)
 {
     pmtu_conn(work_a);
@@ -4936,6 +4959,11 @@ static void rack_prr_recovery(embed_u8 *w)
 //
 // RFC 8985 sec 9.3: "is RECOMMENDED for the specific congestion control actions taken upon the losses detected by RACK-
 // TLP."
+//
+// RFC 9937 sec 5: "it is RECOMMENDED that PRR is implemented together with RACK-TLP loss recovery [RFC8985]."
+// RFC 9937 sec 6.2: "MUST calculate inflight by starting with SND.NXT - SND.UNA, subtracting out bytes SACKed in the
+// scoreboard, subtracting out bytes marked lost in the scoreboard, and adding bytes in the scoreboard that have been
+// retransmitted since they were last marked lost."
 void test_rack_paces_its_recovery_with_prr(void)
 {
     rack_prr_recovery(work_a);
@@ -4988,6 +5016,9 @@ void test_rack_prr_holds_a_quotient_past_32_bits(void)
 
 // RecoverFS counts the unSACKed octets from SND.UNA to SND.NXT. Where the scoreboard holds each of them,
 // it is 0.
+//
+// RFC 9937 sec 6.1: "At the beginning of a congestion control response episode initiated by the congestion control
+// algorithm, a data sender using PRR MUST initialize the PRR state."
 void test_rack_recover_fs_is_zero_where_the_scoreboard_holds_the_flight(void)
 {
     rack_conn(work_a);
@@ -5000,6 +5031,7 @@ void test_rack_recover_fs_is_zero_where_the_scoreboard_holds_the_flight(void)
     IO(work_a)->ctl.rack_timer = (embed_u8)IDEMIP_TCP_RACK_TIMER_REO;
     IO(work_a)->timer_args.now_ms = 1100u;
     IO(work_a)->timer_args.flight = 1000u;
+    IO(work_a)->ctl.prr_recover_fs = 777u; // of the recovery before
     TcpRack.expire(work_a);
     TEST_ASSERT_TRUE(IO(work_a)->res.loss.rack);
     TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->ctl.prr_recover_fs);
@@ -5342,6 +5374,8 @@ void test_hystart_starts_at_cc_init(void)
 
 // sec 4.2: "cwnd = cwnd + min(N, L * SMSS)", with L at 8 for a sender that does not pace. An ACK with
 // no RTT sample grows cwnd and counts no sample.
+//
+// RFC 9406 sec 4.3: "It is RECOMMENDED that a HyStart++ implementation use the following constants"
 void test_hystart_grows_cwnd_by_up_to_l_segments_for_each_ack(void)
 {
     hystart_conn(work_a);
@@ -5360,6 +5394,9 @@ void test_hystart_grows_cwnd_by_up_to_l_segments_for_each_ack(void)
 // sec 4.2 exits slow start to CSS on "if (currentRoundMinRTT >= (lastRoundMinRTT + RttThresh))" with
 // N_RTT_SAMPLE samples. The first round has no lastRoundMinRTT. RttThresh from a minimum of 100 is 100 / 8, 12, so 111
 // stays in slow start. From 111 it is 13, so 124 starts CSS. A ninth sample in a round counts no more.
+//
+// RFC 9406 sec 4.3: "While all TCP implementations are REQUIRED to take at least one RTT sample each round,
+// implementations of HyStart++ are RECOMMENDED to take at least N_RTT_SAMPLE RTT samples."
 void test_hystart_enters_css_on_a_rise_of_the_minimum_rtt(void)
 {
     hystart_conn(work_a);
@@ -5452,6 +5489,8 @@ void test_hystart_resumes_slow_start_when_the_rtt_falls_in_css(void)
 // RFC 9406 sec 4.2: "If loss or Explicit Congestion Notification (ECN) marking is observed at any time during
 // standard slow start or CSS, enter congestion avoidance". The third duplicate ACK ends HyStart++, and
 // the next slow start is the one of RFC 5681: one SMSS for an ACK of 2000 octets.
+//
+// RFC 9406 sec 4.3: "An implementation SHOULD use HyStart++ only for the initial slow start"
 void test_hystart_ends_at_a_congestion_event(void)
 {
     hystart_conn(work_a);

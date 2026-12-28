@@ -93,7 +93,7 @@ int main(void)
   run_test(test_a_dad_counter_past_the_limit_is_refused, "test_a_dad_counter_past_the_limit_is_refused", 249);
   run_test(test_a_parameter_out_of_range_is_refused, "test_a_parameter_out_of_range_is_refused", 266);
   run_test(test_the_temporary_identifier_reads_the_clock_and_its_own_key, "test_the_temporary_identifier_reads_the_clock_and_its_own_key", 315);
-  run_test(test_the_reserved_ranges, "test_the_reserved_ranges", 347);
+  run_test(test_the_reserved_ranges, "test_the_reserved_ranges", 349);
 
   return UNITY_END();
 }

@@ -99,23 +99,23 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/dns/test_resolver/test_resolver.c");
-  run_test(test_the_servers_of_dhcp_are_in_front_of_those_of_a_router, "test_the_servers_of_dhcp_are_in_front_of_those_of_a_router", 130);
-  run_test(test_a_new_set_takes_the_place_of_the_old_one, "test_a_new_set_takes_the_place_of_the_old_one", 144);
-  run_test(test_the_two_families_of_a_source_are_two_sets, "test_the_two_families_of_a_source_are_two_sets", 163);
-  run_test(test_a_set_with_another_order_is_another_set, "test_a_set_with_another_order_is_another_set", 178);
-  run_test(test_a_server_of_two_sources_has_one_place, "test_a_server_of_two_sources_has_one_place", 193);
-  run_test(test_a_source_has_a_bound_and_the_table_has_one, "test_a_source_has_a_bound_and_the_table_has_one", 206);
-  run_test(test_a_link_local_server_has_the_zone_of_its_interface, "test_a_link_local_server_has_the_zone_of_its_interface", 225);
-  run_test(test_a_question_does_not_have_the_port_of_a_binding, "test_a_question_does_not_have_the_port_of_a_binding", 293);
-  run_test(test_the_ports_go_round_at_the_end_of_their_range, "test_the_ports_go_round_at_the_end_of_their_range", 322);
-  run_test(test_each_question_has_its_own_port_and_id, "test_each_question_has_its_own_port_and_id", 349);
-  run_test(test_an_entry_with_no_borrow_does_nothing, "test_an_entry_with_no_borrow_does_nothing", 381);
-  run_test(test_an_entry_before_its_bind_is_refused, "test_an_entry_before_its_bind_is_refused", 396);
-  run_test(test_a_learn_with_a_bad_operand_is_refused, "test_a_learn_with_a_bad_operand_is_refused", 436);
-  run_test(test_a_name_that_is_no_name_is_refused, "test_a_name_that_is_no_name_is_refused", 458);
-  run_test(test_a_question_with_no_server_has_no_work, "test_a_question_with_no_server_has_no_work", 477);
-  run_test(test_a_tcb_of_another_unit_is_not_owned, "test_a_tcb_of_another_unit_is_not_owned", 493);
-  run_test(test_a_datagram_with_a_missing_part_is_refused, "test_a_datagram_with_a_missing_part_is_refused", 508);
+  run_test(test_the_servers_of_dhcp_are_in_front_of_those_of_a_router, "test_the_servers_of_dhcp_are_in_front_of_those_of_a_router", 133);
+  run_test(test_a_new_set_takes_the_place_of_the_old_one, "test_a_new_set_takes_the_place_of_the_old_one", 147);
+  run_test(test_the_two_families_of_a_source_are_two_sets, "test_the_two_families_of_a_source_are_two_sets", 166);
+  run_test(test_a_set_with_another_order_is_another_set, "test_a_set_with_another_order_is_another_set", 181);
+  run_test(test_a_server_of_two_sources_has_one_place, "test_a_server_of_two_sources_has_one_place", 196);
+  run_test(test_a_source_has_a_bound_and_the_table_has_one, "test_a_source_has_a_bound_and_the_table_has_one", 209);
+  run_test(test_a_link_local_server_has_the_zone_of_its_interface, "test_a_link_local_server_has_the_zone_of_its_interface", 228);
+  run_test(test_a_question_does_not_have_the_port_of_a_binding, "test_a_question_does_not_have_the_port_of_a_binding", 296);
+  run_test(test_the_ports_go_round_at_the_end_of_their_range, "test_the_ports_go_round_at_the_end_of_their_range", 325);
+  run_test(test_each_question_has_its_own_port_and_id, "test_each_question_has_its_own_port_and_id", 352);
+  run_test(test_an_entry_with_no_borrow_does_nothing, "test_an_entry_with_no_borrow_does_nothing", 384);
+  run_test(test_an_entry_before_its_bind_is_refused, "test_an_entry_before_its_bind_is_refused", 399);
+  run_test(test_a_learn_with_a_bad_operand_is_refused, "test_a_learn_with_a_bad_operand_is_refused", 439);
+  run_test(test_a_name_that_is_no_name_is_refused, "test_a_name_that_is_no_name_is_refused", 461);
+  run_test(test_a_question_with_no_server_has_no_work, "test_a_question_with_no_server_has_no_work", 480);
+  run_test(test_a_tcb_of_another_unit_is_not_owned, "test_a_tcb_of_another_unit_is_not_owned", 496);
+  run_test(test_a_datagram_with_a_missing_part_is_refused, "test_a_datagram_with_a_missing_part_is_refused", 511);
 
   return UNITY_END();
 }

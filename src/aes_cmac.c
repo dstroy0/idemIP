@@ -94,6 +94,12 @@ void idemip_aes_cmac_take(embed_u8 *work, const embed_u8 *msg, embed_word len)
 // SP 800-38B sec 6.2 steps 1, 4, 7 and 8: a full last block takes K1. A short one takes the bit 1, zeros and K2. The
 // subkeys come from the cipher of the zero block, SP 800-38B sec 6.1 steps 1 and 4, so the last block folds into the
 // chain value and waits. A shorter tag is the first octets of the value.
+//
+// RFC 4493 sec 2.2: "If the size of the input message block is equal to a positive multiple of the block size (namely,
+// 128 bits), the last block shall be exclusive-OR'ed with K1 before processing." RFC 4493 sec 2.2: "Otherwise, the last
+// block shall be padded with 10^i (notation is described in section 2.1) and exclusive-OR'ed with K2." RFC 4493
+// sec 2.4: "If the input length is 0 (null), the number of blocks to be processed shall be 1, and the flag shall be
+// marked as not-complete-block (false)."
 const embed_u8 *idemip_aes_cmac_finish(embed_u8 *work)
 {
     AesCmacWork *const set = AES_WORK(work);

@@ -1120,6 +1120,7 @@ void test_the_elapsed_time_counts_from_the_first_message(void)
 // RFC 9915 sec 16.11: "Clients MUST discard any Reconfigure message that meets any of the following conditions:"
 // RFC 9915 sec 18.2.11: "The message MUST be dropped if it doesn't pass the validation, as explained in Section 16.11"
 // RFC 9915 sec 22.3: "a DHCP client MUST discard any Reconfigure message that does not include authentication"
+// RFC 5908 sec 5: "If this option appears in messages other than those specified above, the receiver MUST ignore it."
 void test_the_client_discards_every_type_it_must(void)
 {
     static const embed_u8 reject[12] = {(embed_u8)IDEMIP_DHCP6_SOLICIT,
@@ -3036,6 +3037,8 @@ void test_an_ntp_server_option_without_exactly_one_valid_source_is_ignored(void)
 
 // RFC 9915 sec 10: "The message compression scheme in Section 4.1.4 of [RFC1035] MUST NOT be used." A name is one list
 // of labels, and the label of no octets ends it.
+//
+// RFC 5908 sec 4.3: "This field MUST be encoded as described in [RFC3315], Section 8."
 void test_an_ntp_server_name_that_is_malformed_is_ignored(void)
 {
     static const struct

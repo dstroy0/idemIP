@@ -1921,6 +1921,9 @@ void test_the_answer_of_a_syn_starts_the_connection(void)
 // RFC 5681 sec 3.1: "the initial window used by a sender after a correctly transmitted SYN MUST be one segment
 // consisting of at most SMSS bytes."
 // RFC 7323 sec 2.3: "it SHOULD send its own Window Scale option in the <SYN,ACK> segment."
+//
+// RFC 3390 sec 1: "If the SYN or SYN/ACK is lost, the initial window used by a sender after a correctly transmitted SYN
+// MUST be one segment consisting of MSS bytes."
 void test_a_listener_answers_and_comes_again(void)
 {
     static const embed_u16 offers[] = {0u, IDEMIP_TCP_OUT_OPT_WS, IDEMIP_TCP_OUT_OPT_TS, IDEMIP_TCP_OUT_OPT_SACK_PERM,

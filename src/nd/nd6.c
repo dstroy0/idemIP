@@ -310,6 +310,11 @@ static embed_bool nd6_addr_eq(const embed_u8 *a, const embed_u8 *b)
 
 // RFC 4861 sec 5.2 longest prefix match over the first len bits: (len >> 3) whole octets compare
 // exactly, and the remaining (len & 7) bits compare under a mask of that many leading bits.
+//
+// RFC 7608 sec 2: "IPv6 implementations MUST conform to the rules specified in Section 5.1 of [RFC4632]."
+// RFC 7608 sec 2: "Decision-making processes for forwarding MUST NOT restrict the length of IPv6 prefixes by design."
+// RFC 7608 sec 2: "forwarding processes MUST be designed to process prefixes of any length up to /128, by increments
+// of 1."
 static embed_bool nd6_prefix_eq(const embed_u8 *a, const embed_u8 *b, embed_u8 len)
 {
     embed_word whole = (embed_word)(len >> 3);
@@ -412,6 +417,8 @@ static embed_u32 nd6_rand_term(embed_u32 base_ms, embed_u32 span_ms, embed_u32 r
 //
 // RFC 8504 sec 5.4: "nodes MUST use a specific exponential backoff algorithm for retransmission of Router
 // Solicitations."
+//
+// RFC 7559 sec 2: "The hosts SHOULD use the following variables as input to the retransmission algorithm"
 static embed_u32 nd6_solicit_rt(embed_u32 prev_ms, embed_u32 rand_word)
 {
     if (prev_ms == 0u)
@@ -527,6 +534,9 @@ static embed_bool nd6_has_timer(const Nd6Neighbor *n)
 //
 // RFC 8504 sec 5.4: "if a node transmits more than a certain number of packets, then it SHOULD use the exponential
 // backoff of the retransmit timer, up to a certain threshold point."
+//
+// RFC 7048 sec 3: "If an implementation transmits more than MAX_UNICAST_SOLICIT/ MAX_MULTICAST_SOLICIT packets, then it
+// SHOULD use the exponential backoff of the retransmit timer."
 static embed_u32 nd6_backoff_ms(const Nd6Ctx *ctx, embed_u8 probes)
 {
     const embed_u32 retrans = nd6_retrans_ms(ctx);
@@ -1897,6 +1907,9 @@ void idemip_nd6_router_any(embed_u8 *work)
 
 // RFC 4861 sec 4.2: "A Lifetime of 0 indicates that the router is not a default router and SHOULD NOT appear on the
 // default router list."
+//
+// RFC 7559 sec 2.1: "the hosts following this specification SHOULD stop retransmitting the RSs when Router Discovery is
+// successful"
 void idemip_nd6_router_set(embed_u8 *work)
 {
     if (!work)
@@ -2142,6 +2155,8 @@ typedef struct
 // sec 3 prefers a hash that is hard to predict, and share_key is what makes it so.
 #define ND6_SHARE_STEP 0x9E3779B1u  // odd, near 2^32 over the golden ratio
 #define ND6_SHARE_FINAL 0x85EBCA6Bu // odd, for the last mix
+// RFC 4311 sec 2: "a host that does attempt to distribute load among routers SHOULD use a hash-based scheme that takes
+// (at least) the destination IP address into account"
 static embed_u32 nd6_share_mix(embed_u32 hash, const embed_u8 *addr)
 {
     embed_u32 mixed = hash;
@@ -2969,6 +2984,10 @@ static embed_bool nd6_pending_ended(embed_u8 *work, embed_u32 now)
 // Solicitations are multicast (to the solicited-node multicast address), using a timeout that
 // follows an exponential backoff", and only while packets use the entry. The count holds at its
 // ceiling there, since that state has no last solicitation.
+//
+// RFC 7048 sec 3: "it MUST switch to multicast Neighbor Solicitations within 60 seconds of the initial retransmission
+// to be able to handle a link-layer address change for the target." RFC 7048 sec 4: "the implementation needs to follow
+// the "SHOULD" in Section 3 to switch to multicast solutions within 60 seconds after the initial transmission."
 static embed_bool nd6_solicit_due(embed_u8 *work, embed_u32 now, embed_u32 retrans)
 {
     const Nd6Ctx *const ctx = ND6_CTX(work);

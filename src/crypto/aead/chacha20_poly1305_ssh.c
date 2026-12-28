@@ -112,6 +112,9 @@ void idemip_chacha20_poly1305_ssh_seal(embed_u8 *work, const embed_u8 *key, embe
 
 // RFC 8439 sec 4: "any protocol using this algorithm MUST include the complete tag", and "Tag truncation MUST NOT be
 // done."
+//
+// RFC 8439 sec 4: "implementation MUST use a constant-time comparison function rather than relying on optimized but
+// insecure library functions such as the C language's memcmp()."
 embed_bool idemip_chacha20_poly1305_ssh_open(embed_u8 *work, const embed_u8 *key, embed_u32 sequence,
                                              const embed_u8 *in, embed_u8 *out, embed_word len)
 {

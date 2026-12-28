@@ -628,6 +628,10 @@ embed_u8 idemip_ip6_rt_type(const embed_u8 *r)
 // header and process that header prior to processing all preceding ones."
 // RFC 8200 sec 4.2: "a receiver must not, for example, scan through the header looking for a particular kind of option
 // and process that option prior to processing all preceding ones."
+//
+// RFC 2711 sec 2.2: "The final destination of the IPv6 datagram MUST ignore this option upon receipt to prevent
+// multiple evaluations of the datagram." RFC 2711 sec 2.2: "Unrecognized value fields MUST be silently ignored and the
+// processing of the header continued."
 IdemIpIp6Chain idemip_ip6_walk(const embed_u8 *p, embed_word len)
 {
     return EMBED_CALL(ip6_walk, Ip6Ctx, .h = p, .len = len);

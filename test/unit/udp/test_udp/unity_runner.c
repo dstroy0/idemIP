@@ -144,18 +144,18 @@ int main(void)
   run_test(test_coverage_of_one_through_seven_is_discarded, "test_coverage_of_one_through_seven_is_discarded", 381);
   run_test(test_coverage_past_the_ip_length_is_discarded, "test_coverage_past_the_ip_length_is_discarded", 394);
   run_test(test_a_payload_shorter_than_the_header_is_discarded, "test_a_payload_shorter_than_the_header_is_discarded", 403);
-  run_test(test_udplite_build_writes_coverage_and_clears_the_checksum, "test_udplite_build_writes_coverage_and_clears_the_checksum", 415);
-  run_test(test_checksum_at_coverage_eight, "test_checksum_at_coverage_eight", 427);
-  run_test(test_octets_past_the_coverage_do_not_enter_the_sum, "test_octets_past_the_coverage_do_not_enter_the_sum", 434);
-  run_test(test_coverage_of_twelve_covers_four_payload_octets, "test_coverage_of_twelve_covers_four_payload_octets", 450);
-  run_test(test_checksum_at_full_coverage, "test_checksum_at_full_coverage", 464);
-  run_test(test_the_pseudo_header_length_comes_from_the_ip_module, "test_the_pseudo_header_length_comes_from_the_ip_module", 480);
-  run_test(test_a_computed_zero_at_partial_coverage_is_all_ones, "test_a_computed_zero_at_partial_coverage_is_all_ones", 487);
-  run_test(test_udplite_cksum_write_stores_what_compute_returned, "test_udplite_cksum_write_stores_what_compute_returned", 497);
-  run_test(test_udplite_verifies_over_its_coverage_only, "test_udplite_verifies_over_its_coverage_only", 507);
-  run_test(test_udplite_never_transmits_an_all_zero_checksum, "test_udplite_never_transmits_an_all_zero_checksum", 532);
-  run_test(test_coverage_eight_still_covers_the_coverage_field, "test_coverage_eight_still_covers_the_coverage_field", 545);
-  run_test(test_coverage_is_sixteen_bits, "test_coverage_is_sixteen_bits", 555);
+  run_test(test_udplite_build_writes_coverage_and_clears_the_checksum, "test_udplite_build_writes_coverage_and_clears_the_checksum", 416);
+  run_test(test_checksum_at_coverage_eight, "test_checksum_at_coverage_eight", 431);
+  run_test(test_octets_past_the_coverage_do_not_enter_the_sum, "test_octets_past_the_coverage_do_not_enter_the_sum", 438);
+  run_test(test_coverage_of_twelve_covers_four_payload_octets, "test_coverage_of_twelve_covers_four_payload_octets", 454);
+  run_test(test_checksum_at_full_coverage, "test_checksum_at_full_coverage", 468);
+  run_test(test_the_pseudo_header_length_comes_from_the_ip_module, "test_the_pseudo_header_length_comes_from_the_ip_module", 484);
+  run_test(test_a_computed_zero_at_partial_coverage_is_all_ones, "test_a_computed_zero_at_partial_coverage_is_all_ones", 491);
+  run_test(test_udplite_cksum_write_stores_what_compute_returned, "test_udplite_cksum_write_stores_what_compute_returned", 501);
+  run_test(test_udplite_verifies_over_its_coverage_only, "test_udplite_verifies_over_its_coverage_only", 511);
+  run_test(test_udplite_never_transmits_an_all_zero_checksum, "test_udplite_never_transmits_an_all_zero_checksum", 536);
+  run_test(test_coverage_eight_still_covers_the_coverage_field, "test_coverage_eight_still_covers_the_coverage_field", 549);
+  run_test(test_coverage_is_sixteen_bits, "test_coverage_is_sixteen_bits", 559);
 
   return UNITY_END();
 }

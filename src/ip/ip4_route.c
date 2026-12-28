@@ -564,6 +564,9 @@ void idemip_ip4_route_clear(embed_u8 *work)
 // RFC 1812 sec 4.2.3.4: "Routers MUST support variable length network prefixes in both their interface configurations
 // and their routing databases."
 // RFC 1812 sec 5.3.2: "A router MUST maintain a TOS value for each route in its routing table."
+//
+// RFC 4632 sec 5.1: "the degenerate route to prefix 0.0.0.0/0 is used as a default route and MUST be accepted by all
+// implementations."
 void idemip_ip4_route_add(embed_u8 *work)
 {
     if (!work)

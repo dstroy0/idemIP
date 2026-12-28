@@ -188,6 +188,8 @@ void test_the_map_is_ordered_and_in_the_borrow(void)
 // RFC 4861 sec 6.2.1: "MUST be no less than 3 seconds and no greater than .75 * MaxRtrAdvInterval."
 // RFC 4861 sec 6.2.1: "MUST be no greater than 3,600,000 milliseconds (1 hour)."
 // RFC 4861 sec 6.2.1: "MUST be either zero or between MaxRtrAdvInterval and 9000 seconds."
+//
+// RFC 8319 sec 3: "AdvDefaultLifetime MUST be set to a value greater than or equal to the selected MaxRtrAdvInterval."
 void test_bind_holds_the_configuration_to_the_bounds_of_the_rfc(void)
 {
     static const embed_u8 options[] = {31u, 1u, 0, 0, 0, 0, 0, 0};

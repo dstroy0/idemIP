@@ -127,6 +127,9 @@ static IdemIpStatus resolve(const char *name)
 // so that information from DHCP appears there first and therefore takes precedence."
 //
 // RFC 8106 sec 1.2: "the host MUST maintain an ordered list of this information as specified in Section 5.3.1."
+//
+// RFC 3646 sec 6: "Where DNS parameters such as the domain searchlist or DNS servers have been manually configured,
+// these parameters SHOULD NOT be overridden by DHCP."
 void test_the_servers_of_dhcp_are_in_front_of_those_of_a_router(void)
 {
     unit_up();

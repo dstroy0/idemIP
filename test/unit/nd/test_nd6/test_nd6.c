@@ -1698,6 +1698,12 @@ static void used_at(embed_u8 *w, embed_u8 i, embed_u32 now)
 //
 // RFC 8504 sec 5.4: "if a node transmits more than a certain number of packets, then it SHOULD use the exponential
 // backoff of the retransmit timer, up to a certain threshold point."
+//
+// RFC 7048 sec 3: "it MUST switch to multicast Neighbor Solicitations within 60 seconds of the initial retransmission
+// to be able to handle a link-layer address change for the target." RFC 7048 sec 4: "the implementation needs to follow
+// the "SHOULD" in Section 3 to switch to multicast solutions within 60 seconds after the initial transmission." RFC
+// 7048 sec 3: "If an implementation transmits more than MAX_UNICAST_SOLICIT/ MAX_MULTICAST_SOLICIT packets, then it
+// SHOULD use the exponential backoff of the retransmit timer."
 void test_an_unreachable_entry_multicasts_with_a_backoff_to_the_max_retrans_timer(void)
 {
     Nd6.clear(work_a);
@@ -2436,6 +2442,9 @@ static void two_routers(IdemIpNd6State state_a, IdemIpNd6State state_b)
 //
 // RFC 8504 sec 5.4: "additional recommendations on how to select from a set of available routers. [RFC4311] SHOULD
 // be supported."
+//
+// RFC 4311 sec 2: "a host that does attempt to distribute load among routers SHOULD use a hash-based scheme that takes
+// (at least) the destination IP address into account"
 void test_the_load_goes_to_each_of_two_equivalent_routers(void)
 {
     static const IdemIpNd6State states[2] = {IDEMIP_ND6_REACHABLE, IDEMIP_ND6_STALE};
@@ -3361,6 +3370,31 @@ void test_a_malformed_route_information_option_is_refused(void)
     TEST_ASSERT_NOT_EQUAL_UINT8(IDEMIP_ND6_NONE, IDEMIP_ND6_IO(work_a)->route);
 }
 
+// A route of each length takes the destinations of its prefix, and one that differs in the last bit of the prefix goes
+// to the default router.
+//
+// RFC 7608 sec 2: "IPv6 implementations MUST conform to the rules specified in Section 5.1 of [RFC4632]."
+// RFC 7608 sec 2: "Decision-making processes for forwarding MUST NOT restrict the length of IPv6 prefixes by design."
+// RFC 7608 sec 2: "forwarding processes MUST be designed to process prefixes of any length up to /128, by increments
+// of 1."
+void test_a_route_of_each_length_has_its_own_destinations(void)
+{
+    for (embed_u8 bits = 1u; bits <= 128u; bits++)
+    {
+        Nd6.clear(work_a);
+        at(work_a, 1000u);
+        rtr_set(work_a, g_addr_b, 1800u);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rio_set(work_a, g_addr_a, g_in64, bits, IDEMIP_ICMP6_PRF_MEDIUM, 600u));
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, select_for(work_a, g_in64));
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(g_addr_a, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN);
+        embed_u8 other[IDEMIP_IP6_ADDR_LEN];
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = other, .at = g_in64, .size = IDEMIP_IP6_ADDR_LEN);
+        other[(bits - 1u) >> 3] ^= (embed_u8)(0x80u >> ((bits - 1u) & 7u));
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, select_for(work_a, other));
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(g_addr_b, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN);
+    }
+}
+
 // RFC 4191 sec 2.3: "If the Reserved (10) value is received, the Route Information Option MUST be
 // ignored."
 void test_a_reserved_route_preference_drops_the_option(void)
@@ -3799,6 +3833,9 @@ void test_router_solicitations_go_past_max_rtr_solicitations_only_by_rfc_7559(vo
 //
 // RFC 8504 sec 5.4: "nodes MUST use a specific exponential backoff algorithm for retransmission of Router
 // Solicitations."
+//
+// RFC 7559 sec 2: "The hosts SHOULD use the following variables as input to the retransmission algorithm"
+// RFC 7559 sec 3: "If a configuration option is provided, it MUST enable RS retransmissions by default."
 void test_router_solicitations_back_off_to_the_mrt_and_go_on(void)
 {
     Nd6.clear(work_a);
@@ -3839,6 +3876,9 @@ void test_the_router_solicitation_rt_takes_a_rand_term_either_side(void)
 // non-zero Router Lifetime, the host MUST desist from sending additional solicitations on that
 // interface, until the next time one of the above events occurs." RFC 7559 sec 2.1: with a zero
 // Router Lifetime, "the host MUST continue retransmitting the RSs".
+//
+// RFC 7559 sec 2.1: "the hosts following this specification SHOULD stop retransmitting the RSs when Router Discovery is
+// successful"
 void test_a_router_lifetime_ends_the_router_solicitations(void)
 {
     const embed_u32 irt = (embed_u32)IDEMIP_ND6_RTR_SOLICITATION_INTERVAL_MS;

@@ -154,22 +154,22 @@ int main(void)
   run_test(test_walk_records_a_routing_header_with_segments_left, "test_walk_records_a_routing_header_with_segments_left", 603);
   run_test(test_walk_refuses_an_option_whose_action_bits_are_not_skip, "test_walk_refuses_an_option_whose_action_bits_are_not_skip", 636);
   run_test(test_walk_steps_over_hop_by_hop_options_when_it_is_first, "test_walk_steps_over_hop_by_hop_options_when_it_is_first", 692);
-  run_test(test_walk_reports_a_router_alert_in_hop_by_hop_options, "test_walk_reports_a_router_alert_in_hop_by_hop_options", 723);
-  run_test(test_walk_refuses_hop_by_hop_options_below_the_ipv6_header, "test_walk_refuses_hop_by_hop_options_below_the_ipv6_header", 750);
-  run_test(test_walk_stops_at_no_next_header, "test_walk_stops_at_no_next_header", 765);
-  run_test(test_walk_steps_the_recommended_order, "test_walk_steps_the_recommended_order", 778);
-  run_test(test_walk_refuses_a_chain_truncated_inside_a_header, "test_walk_refuses_a_chain_truncated_inside_a_header", 796);
-  run_test(test_walk_refuses_a_header_longer_than_the_span, "test_walk_refuses_a_header_longer_than_the_span", 808);
-  run_test(test_walk_refuses_a_span_shorter_than_the_fixed_header, "test_walk_refuses_a_span_shorter_than_the_fixed_header", 819);
-  run_test(test_walk_does_not_write_the_packet, "test_walk_does_not_write_the_packet", 830);
-  run_test(test_upper_layer_length_subtracts_the_extension_headers, "test_upper_layer_length_subtracts_the_extension_headers", 845);
-  run_test(test_upper_layer_length_is_the_payload_length_with_no_extensions, "test_upper_layer_length_is_the_payload_length_with_no_extensions", 855);
-  run_test(test_upper_layer_length_floors_at_zero, "test_upper_layer_length_floors_at_zero", 865);
-  run_test(test_the_pseudo_header_next_header_is_the_upper_layer_not_the_packets, "test_the_pseudo_header_next_header_is_the_upper_layer_not_the_packets", 876);
-  run_test(test_pseudo_header_sum_matches_the_section_8_1_figure, "test_pseudo_header_sum_matches_the_section_8_1_figure", 890);
-  run_test(test_pseudo_header_sums_both_halves_of_the_length, "test_pseudo_header_sums_both_halves_of_the_length", 907);
-  run_test(test_an_option_area_that_ends_inside_an_option_is_malformed, "test_an_option_area_that_ends_inside_an_option_is_malformed", 928);
-  run_test(test_the_first_refused_option_is_the_one_the_walk_keeps, "test_the_first_refused_option_is_the_one_the_walk_keeps", 965);
+  run_test(test_walk_reports_a_router_alert_in_hop_by_hop_options, "test_walk_reports_a_router_alert_in_hop_by_hop_options", 727);
+  run_test(test_walk_refuses_hop_by_hop_options_below_the_ipv6_header, "test_walk_refuses_hop_by_hop_options_below_the_ipv6_header", 759);
+  run_test(test_walk_stops_at_no_next_header, "test_walk_stops_at_no_next_header", 774);
+  run_test(test_walk_steps_the_recommended_order, "test_walk_steps_the_recommended_order", 787);
+  run_test(test_walk_refuses_a_chain_truncated_inside_a_header, "test_walk_refuses_a_chain_truncated_inside_a_header", 805);
+  run_test(test_walk_refuses_a_header_longer_than_the_span, "test_walk_refuses_a_header_longer_than_the_span", 817);
+  run_test(test_walk_refuses_a_span_shorter_than_the_fixed_header, "test_walk_refuses_a_span_shorter_than_the_fixed_header", 828);
+  run_test(test_walk_does_not_write_the_packet, "test_walk_does_not_write_the_packet", 839);
+  run_test(test_upper_layer_length_subtracts_the_extension_headers, "test_upper_layer_length_subtracts_the_extension_headers", 854);
+  run_test(test_upper_layer_length_is_the_payload_length_with_no_extensions, "test_upper_layer_length_is_the_payload_length_with_no_extensions", 864);
+  run_test(test_upper_layer_length_floors_at_zero, "test_upper_layer_length_floors_at_zero", 874);
+  run_test(test_the_pseudo_header_next_header_is_the_upper_layer_not_the_packets, "test_the_pseudo_header_next_header_is_the_upper_layer_not_the_packets", 885);
+  run_test(test_pseudo_header_sum_matches_the_section_8_1_figure, "test_pseudo_header_sum_matches_the_section_8_1_figure", 899);
+  run_test(test_pseudo_header_sums_both_halves_of_the_length, "test_pseudo_header_sums_both_halves_of_the_length", 916);
+  run_test(test_an_option_area_that_ends_inside_an_option_is_malformed, "test_an_option_area_that_ends_inside_an_option_is_malformed", 937);
+  run_test(test_the_first_refused_option_is_the_one_the_walk_keeps, "test_the_first_refused_option_is_the_one_the_walk_keeps", 974);
 
   return UNITY_END();
 }

@@ -650,6 +650,9 @@ void test_longest_match_does_not_depend_on_the_row_order(void)
 // and RFC 1122 sec 3.3.1.2 (a) sends to it when nothing else holds the destination.
 //
 // RFC 1122 sec 3.3.1.2: "the IP layer MUST pick a gateway from its list of "default" gateways"
+//
+// RFC 4632 sec 5.1: "the degenerate route to prefix 0.0.0.0/0 is used as a default route and MUST be accepted by all
+// implementations."
 void test_the_default_route_carries_what_no_prefix_matches(void)
 {
     Ip4Route.clear(work_a);

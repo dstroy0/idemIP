@@ -1222,6 +1222,8 @@ static embed_bool mld6_source(embed_u8 *work, embed_u8 netif, embed_u32 now_ms, 
 // place for one at times, and it then waits for the next tick. One that has no path ends, as one that the link loses
 // does: RFC 9777 sec 6.1 sends a change again, and a router asks again. The results of the call stay, less the
 // messages, which the caller has no part in.
+//
+// RFC 2711 sec 2.1: "There MUST only be one option of this type, regardless of value, per Hop-by-Hop header."
 static void mld6_send(embed_u8 *work, embed_u32 now_ms)
 {
     static const embed_u8 alert[IDEMIP_IP6_EXT_UNIT] = {
@@ -1291,6 +1293,9 @@ static embed_bool mld6_waits(embed_u8 *work, embed_u32 now_ms)
 
 // RFC 9777 sec 5.2.14: "Once a valid link-local address is available, a node SHOULD generate new MLDv2 Report messages
 // for all multicast addresses joined on the interface."
+//
+// RFC 3590 sec 4: "Once a valid link-local address is available, a node SHOULD generate new MLD Report messages for all
+// multicast addresses joined on the interface."
 static void mld6_rename(embed_u8 *work, embed_u32 now_ms)
 {
     Mld6Ctx *const ctx = MLD6_CTX(work);
@@ -1496,6 +1501,8 @@ void idemip_mld6_find(embed_u8 *work)
 // RFC 9777 sec 8.2.1: "This configuration option SHOULD be disabled by default."
 // RFC 4604 sec 2.2.3: "A host SHOULD log an error if it receives an IGMPv1, IGMPv2, or MLDv1 query for an SSM address"
 // RFC 4604 sec 2.2.5: "A host SHOULD log an error in this case"
+//
+// RFC 5790 sec 6.3: "LW-MLDv2 hosts and routers MUST interoperate with hosts and routers running MLDv1."
 void idemip_mld6_query_in(embed_u8 *work)
 {
     if (!work)

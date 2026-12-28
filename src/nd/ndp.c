@@ -909,6 +909,10 @@ typedef struct
 // generating the Interface Identifiers with SLAAC for all the stable addresses, including IPv6 global, link-local, and
 // unique-local addresses." RFC 7217 sec 5: "SHOULD provide the means for a system administrator to enable or disable
 // the use of this algorithm for generating Interface Identifiers."
+//
+// RFC 8064 sec 3: "Nodes SHOULD implement and employ [RFC7217] as the default scheme for generating stable IPv6
+// addresses with SLAAC." RFC 8064 sec 3: "nodes SHOULD NOT employ IPv6 address generation schemes that embed a stable
+// link-layer address in the IID."
 static embed_bool ndp_identify(embed_u8 *work, const embed_u8 *prefix, NdpKind kind, embed_u8 *counter, embed_u8 *iid)
 {
     const NdpBindArgs *const cfg = &NDP_CTX(work)->cfg;

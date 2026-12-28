@@ -41,6 +41,7 @@ typedef struct
     embed_u8 neighbor;
     Path6Rank rank;
     embed_bool probed;
+    embed_bool cached; ///< the Destination Cache has it
 } Path6Way;
 
 static const embed_u8 g_path6_loopback[IDEMIP_IP6_ADDR_LEN] = {[IDEMIP_IP6_ADDR_LEN - 1u] = 1u};
@@ -171,6 +172,7 @@ static embed_bool path6_cached(const Ip6PathArgs *args, embed_u8 netif, const em
     }
     path6_copy(way->next_hop, nd->next_hop);
     way->neighbor = nd->neighbor;
+    way->cached = EMBED_TRUE;
     // A Redirect can have put the destination itself there (RFC 4861 sec 8.3).
     way->rank = idemip_bytes_eq(way->next_hop, args->dst, IDEMIP_IP6_ADDR_LEN) ? PATH6_ON_LINK : PATH6_ROUTE;
     return EMBED_TRUE;
@@ -257,6 +259,12 @@ static embed_bool path6_is_null(const Ip6PathArgs *args, const Path6Way *way)
 
 // The best way over each interface that on allows. Between two that are equal, the one of the source address goes
 // first.
+//
+// A Redirect gives a destination a next hop with no neighbor. The entry gets the neighbor here, so it ends when the
+// neighbor does not answer, and the packets go to a router again.
+//
+// RFC 7048 sec 3: "In any case, the node SHOULD NOT use an NCE created by a Redirect to send packets if that NCE is in
+// the UNREACHABLE state."
 static void path6_find(const Ip6PathArgs *args, embed_u8 on, const embed_u8 *src, embed_u8 home, Path6Way *best)
 {
     mmgr_buf_zero(best, EMBED_SIZEOF(*best));
@@ -276,7 +284,7 @@ static void path6_find(const Ip6PathArgs *args, embed_u8 on, const embed_u8 *src
             EMBED_CALL(memor.cpy, MemoriaCfg, .dst = best, .src = &way, .bytes = EMBED_SIZEOF(*best));
         }
     }
-    if (!args->forwarding && (best->rank == PATH6_DEFAULT || best->rank == PATH6_ROUTE))
+    if (!args->forwarding && (best->cached || best->rank == PATH6_DEFAULT || best->rank == PATH6_ROUTE))
     {
         path6_keep(args, src, best);
     }

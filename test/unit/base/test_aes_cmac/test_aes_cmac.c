@@ -70,6 +70,12 @@ static const CmacVector g_rfc4493[4] = {
 
 // RFC 4493 sec 4: no octet, one full block, a short last block, and four full blocks. The parts that a message comes in
 // do not change its MAC. The key is the one that FIPS 197 sec A.1 expands.
+//
+// RFC 4493 sec 2.2: "If the size of the input message block is equal to a positive multiple of the block size (namely,
+// 128 bits), the last block shall be exclusive-OR'ed with K1 before processing." RFC 4493 sec 2.2: "Otherwise, the last
+// block shall be padded with 10^i (notation is described in section 2.1) and exclusive-OR'ed with K2." RFC 4493
+// sec 2.4: "If the input length is 0 (null), the number of blocks to be processed shall be 1, and the flag shall be
+// marked as not-complete-block (false)."
 void test_rfc4493_sec4_the_four_examples(void)
 {
     embed_u8 key[16];

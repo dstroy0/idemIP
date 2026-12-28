@@ -279,6 +279,33 @@ void test_a_redirect_can_make_a_destination_a_neighbor(void)
     expect(IDEMIP_PATH_UNICAST, 0u, g_ll[0], g_far);
 }
 
+// The packets of such a destination go to the router again when it does not answer. A Redirect gives no neighbor, so
+// the entry gets it from the packet that follows.
+//
+// RFC 7048 sec 3: "In any case, the node SHOULD NOT use an NCE created by a Redirect to send packets if that NCE is in
+// the UNREACHABLE state."
+void test_a_redirected_destination_that_does_not_answer_goes_through_the_router(void)
+{
+    add_router(0u, g_router[0], IDEMIP_ICMP6_PRF_MEDIUM);
+    nd(0u)->dest_args = (Nd6DestArgs){.src = g_own[0], .dst = g_far, .next_hop = g_far, .neighbor = IDEMIP_ND6_NONE};
+    Nd6Cache.dest_set(nd_mem[0]);
+    const embed_u8 index = neighbor(0u, g_far, IDEMIP_ND6_STALE, EMBED_FALSE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(g_far, g_own[0], ANY));
+    expect(IDEMIP_PATH_UNICAST, 0u, g_own[0], g_far);
+    nd(0u)->neighbor_args.index = index;
+    Nd6Cache.neighbor_used(nd_mem[0]);
+    for (unsigned sweep = 0u; sweep <= IDEMIP_ND6_MAX_UNICAST_SOLICIT; sweep++)
+    {
+        g_args.now_ms += IDEMIP_ND6_DELAY_FIRST_PROBE_MS + IDEMIP_ND6_RETRANS_TIMER_MS;
+        (void)nd(0u);
+        Nd6.tick(nd_mem[0]);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nd(0u)->status);
+    }
+    TEST_ASSERT_FALSE_MESSAGE(cached(0u, g_own[0], g_far), "the redirect stayed after its target did not answer");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(g_far, g_own[0], ANY));
+    expect(IDEMIP_PATH_UNICAST, 0u, g_own[0], g_router[0]);
+}
+
 // The path of a packet that comes from another host.
 static IdemIpPathError ask_forward(const embed_u8 *dst, const embed_u8 *src, embed_u8 on)
 {

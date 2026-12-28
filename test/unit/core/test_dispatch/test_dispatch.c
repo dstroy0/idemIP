@@ -3206,6 +3206,9 @@ static embed_word build_ip6_routing(embed_u8 *f, embed_word off, embed_u8 segs_l
 //
 // RFC 8504 sec 5.2: "which was deprecated by [RFC5095] due to security concerns and which MUST be treated as an
 // unrecognized routing type."
+//
+// RFC 5095 sec 3: "contains an RH0 extension header MUST NOT execute the algorithm specified in the latter part of
+// Section 4.4 of"
 void test_a_routing_header_with_segments_left_is_discarded(void)
 {
     (void)bind_udp6(4001u);
@@ -3227,6 +3230,8 @@ void test_a_routing_header_with_segments_left_is_discarded(void)
 
 // "If Segments Left is zero, the node must ignore the Routing header and proceed to process the next
 // header in the packet, whose type is identified by the Next Header field in the Routing header."
+//
+// RFC 5095 sec 3: "Instead, such packets MUST be processed according to the behaviour specified in Section 4.4 of"
 void test_a_routing_header_with_no_segments_left_is_ignored(void)
 {
     embed_u16 pcb = bind_udp6(4001u);
@@ -8711,6 +8716,14 @@ static void owed_refill(void)
 //
 // RFC 4443 sec 3.1: "A destination node SHOULD originate a Destination Unreachable message with Code 4 in response to a
 // packet for which the transport protocol (e.g., UDP) has no listener"
+//
+// RFC 7112 sec 5: "SHOULD discard the packet and SHOULD send an ICMPv6 error message to the source address of the
+// offending packet"
+//
+// RFC 7112 sec 5: "then the ICMPv6 error message MUST be Type 4 ('Parameter Problem') and MUST use Code 3 ('First
+// Fragment has incomplete IPv6 Header Chain')."
+//
+// RFC 7112 sec 5: "The Pointer field contained by the ICMPv6 Parameter Problem message MUST be set to zero."
 void test_a_drop_sends_the_icmp_error_that_it_owes(void)
 {
 #if IDEMIP_ENABLE_ICMP_ERRORS

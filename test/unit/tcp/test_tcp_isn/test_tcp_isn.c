@@ -794,6 +794,8 @@ void test_a_cookie_does_not_check_for_another_syn(void)
 
 // The check takes the counter of now and of the period before it. Thus a cookie of one period checks in the next,
 // and not in the one after that.
+//
+// RFC 4987 sec 3.6: "to prevent replay, some time-dependent random bits must be embedded in the sequence number."
 void test_a_cookie_holds_for_its_period_and_the_next(void)
 {
     const embed_u32 period = 1u << IDEMIP_TCP_COOKIE_TIME_SHIFT;

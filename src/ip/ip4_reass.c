@@ -408,6 +408,11 @@ static void ip4_reass_hole_thread(embed_u8 *work, embed_u8 index, embed_u8 at, e
 // the fragment". Reports the holes step 4 deleted, so zero means steps 2 and 3 passed over every
 // hole and the fragment covers nothing missing, and IP4_REASS_NONE means the hole table ran out.
 // Step 8 is the caller's: it reads hole_head.
+//
+// RFC 815 sec 1: "The IP layer at the receiving host must accumulate these fragments until enough have arrived to
+// completely reconstitute the original datagram." RFC 815 sec 4: "One must execute the eight step algorithm above
+// before copying the data from the fragment into the reassembly buffer." RFC 815 sec 5: "This in turn implies that
+// there must be a pointer to the head of the list."
 static embed_u8 ip4_reass_holes(embed_u8 *work, embed_u8 index, embed_u32 first, embed_u32 last, embed_bool mf)
 {
     embed_u8 prev = IP4_REASS_NONE;

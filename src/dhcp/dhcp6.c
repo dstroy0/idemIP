@@ -1327,6 +1327,8 @@ static void dhcp6_take_dns(embed_u8 *work, const embed_u8 *opts, embed_word olen
 // One domain name in the form of RFC 1035 sec 3.1, with a label at least and the root at its end. RFC 9915 sec 10: "The
 // message compression scheme in Section 4.1.4 of [RFC1035] MUST NOT be used." A pointer has the two high bits, so it is
 // more than the 63 octets of the longest label.
+//
+// RFC 5908 sec 4.3: "This field MUST be encoded as described in [RFC3315], Section 8."
 static embed_bool dhcp6_name_ok(const embed_u8 *name, embed_u16 len)
 {
     if (len > IDEMIP_DHCP6_NTP_FQDN_MAX)
@@ -1347,6 +1349,9 @@ static embed_bool dhcp6_name_ok(const embed_u8 *name, embed_u16 len)
 //
 // RFC 7084 sec 4.2: "The IPv6 CE router SHOULD be able to support the DNS Search List (DNSSL) option as specified in
 // [RFC3646]."
+//
+// RFC 3646 sec 4: "The list of domain names in the 'searchlist' MUST be encoded as specified in section "Representation
+// and use of domain names" of RFC 3315."
 static void dhcp6_take_search(embed_u8 *work, const embed_u8 *opts, embed_word olen)
 {
     Dhcp6Io *const io = DHCP6_IO(work);
@@ -2283,6 +2288,7 @@ static embed_bool dhcp6_take_reply(embed_u8 *work, embed_u16 status, const embed
 // RFC 9915 sec 16.14: "Clients and servers MUST discard any received Relay-reply messages."
 // RFC 9915 sec 16.11: "Clients MUST discard any Reconfigure message that meets any of the following conditions:"
 // RFC 9915 sec 18.2.11: "The message MUST be dropped if it doesn't pass the validation, as explained in Section 16.11"
+// RFC 5908 sec 5: "If this option appears in messages other than those specified above, the receiver MUST ignore it."
 void idemip_dhcp6_input(embed_u8 *work)
 {
     if (!work)

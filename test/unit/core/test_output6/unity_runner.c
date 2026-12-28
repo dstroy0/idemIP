@@ -203,19 +203,19 @@ int main(void)
   run_test(test_a_listener_sends_its_reports, "test_a_listener_sends_its_reports", 1922);
   run_test(test_an_older_querier_has_its_own_messages, "test_an_older_querier_has_its_own_messages", 1974);
   run_test(test_a_report_waits_for_its_place, "test_a_report_waits_for_its_place", 2001);
-  run_test(test_a_report_from_no_address_goes_again, "test_a_report_from_no_address_goes_again", 2050);
-  run_test(test_a_report_with_no_path_ends, "test_a_report_with_no_path_ends", 2091);
-  run_test(test_a_report_has_its_checksum_after_each_wait, "test_a_report_has_its_checksum_after_each_wait", 2115);
-  run_test(test_a_bind_ends_the_message_that_waits, "test_a_bind_ends_the_message_that_waits", 2141);
-  run_test(test_a_bind_takes_no_message_from_before_it, "test_a_bind_takes_no_message_from_before_it", 2167);
-  run_test(test_a_message_of_the_caller_counts, "test_a_message_of_the_caller_counts", 2183);
-  run_test(test_a_tick_resolves_and_sends, "test_a_tick_resolves_and_sends", 2214);
-  run_test(test_the_two_versions_have_the_rows_in_common, "test_the_two_versions_have_the_rows_in_common", 2298);
-  run_test(test_a_packet_that_goes_at_once_takes_no_row, "test_a_packet_that_goes_at_once_takes_no_row", 2335);
-  run_test(test_a_packet_that_goes_at_once_has_no_fragments, "test_a_packet_that_goes_at_once_has_no_fragments", 2377);
-  run_test(test_a_packet_to_a_neighbor_needs_no_route, "test_a_packet_to_a_neighbor_needs_no_route", 2395);
-  run_test(test_a_packet_of_another_host_goes_out_as_it_is, "test_a_packet_of_another_host_goes_out_as_it_is", 2447);
-  run_test(test_a_packet_of_another_host_with_no_answer_comes_back, "test_a_packet_of_another_host_with_no_answer_comes_back", 2485);
+  run_test(test_a_report_from_no_address_goes_again, "test_a_report_from_no_address_goes_again", 2054);
+  run_test(test_a_report_with_no_path_ends, "test_a_report_with_no_path_ends", 2095);
+  run_test(test_a_report_has_its_checksum_after_each_wait, "test_a_report_has_its_checksum_after_each_wait", 2119);
+  run_test(test_a_bind_ends_the_message_that_waits, "test_a_bind_ends_the_message_that_waits", 2145);
+  run_test(test_a_bind_takes_no_message_from_before_it, "test_a_bind_takes_no_message_from_before_it", 2171);
+  run_test(test_a_message_of_the_caller_counts, "test_a_message_of_the_caller_counts", 2187);
+  run_test(test_a_tick_resolves_and_sends, "test_a_tick_resolves_and_sends", 2218);
+  run_test(test_the_two_versions_have_the_rows_in_common, "test_the_two_versions_have_the_rows_in_common", 2302);
+  run_test(test_a_packet_that_goes_at_once_takes_no_row, "test_a_packet_that_goes_at_once_takes_no_row", 2339);
+  run_test(test_a_packet_that_goes_at_once_has_no_fragments, "test_a_packet_that_goes_at_once_has_no_fragments", 2384);
+  run_test(test_a_packet_to_a_neighbor_needs_no_route, "test_a_packet_to_a_neighbor_needs_no_route", 2402);
+  run_test(test_a_packet_of_another_host_goes_out_as_it_is, "test_a_packet_of_another_host_goes_out_as_it_is", 2454);
+  run_test(test_a_packet_of_another_host_with_no_answer_comes_back, "test_a_packet_of_another_host_with_no_answer_comes_back", 2492);
 
   return UNITY_END();
 }

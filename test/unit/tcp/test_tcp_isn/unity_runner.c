@@ -164,20 +164,20 @@ int main(void)
   run_test(test_a_cookie_checks_and_gives_its_mss, "test_a_cookie_checks_and_gives_its_mss", 756);
   run_test(test_the_mss_of_a_cookie_is_the_largest_value_not_above_the_client, "test_the_mss_of_a_cookie_is_the_largest_value_not_above_the_client", 766);
   run_test(test_a_cookie_does_not_check_for_another_syn, "test_a_cookie_does_not_check_for_another_syn", 781);
-  run_test(test_a_cookie_holds_for_its_period_and_the_next, "test_a_cookie_holds_for_its_period_and_the_next", 797);
-  run_test(test_a_cookie_of_one_key_does_not_check_under_another, "test_a_cookie_of_one_key_does_not_check_under_another", 807);
+  run_test(test_a_cookie_holds_for_its_period_and_the_next, "test_a_cookie_holds_for_its_period_and_the_next", 799);
+  run_test(test_a_cookie_of_one_key_does_not_check_under_another, "test_a_cookie_of_one_key_does_not_check_under_another", 809);
 #if (IDEMIP_ENABLE_TCP_TS_OFFSET)
-  run_test(test_the_timestamp_offset_is_one_value_for_a_connection, "test_the_timestamp_offset_is_one_value_for_a_connection", 837);
+  run_test(test_the_timestamp_offset_is_one_value_for_a_connection, "test_the_timestamp_offset_is_one_value_for_a_connection", 839);
 #endif
-  run_test(test_the_timestamp_offset_is_refused_without_a_key_or_an_address, "test_the_timestamp_offset_is_refused_without_a_key_or_an_address", 849);
-  run_test(test_the_fastopen_entries_survive_a_null_borrow, "test_the_fastopen_entries_survive_a_null_borrow", 865);
-  run_test(test_the_fastopen_entries_refuse_each_call_with_the_feature_off, "test_the_fastopen_entries_refuse_each_call_with_the_feature_off", 873);
+  run_test(test_the_timestamp_offset_is_refused_without_a_key_or_an_address, "test_the_timestamp_offset_is_refused_without_a_key_or_an_address", 851);
+  run_test(test_the_fastopen_entries_survive_a_null_borrow, "test_the_fastopen_entries_survive_a_null_borrow", 867);
+  run_test(test_the_fastopen_entries_refuse_each_call_with_the_feature_off, "test_the_fastopen_entries_refuse_each_call_with_the_feature_off", 875);
 #if (IDEMIP_ENABLE_TCP_FASTOPEN)
-  run_test(test_a_fastopen_cookie_is_the_mac_over_the_client_the_server_and_the_counter, "test_a_fastopen_cookie_is_the_mac_over_the_client_the_server_and_the_counter", 917);
-  run_test(test_a_fastopen_cookie_with_no_key_no_reset_or_no_address_is_refused, "test_a_fastopen_cookie_with_no_key_no_reset_or_no_address_is_refused", 932);
-  run_test(test_a_fastopen_cookie_holds_for_its_period_and_the_next, "test_a_fastopen_cookie_holds_for_its_period_and_the_next", 958);
-  run_test(test_a_fastopen_cookie_names_the_address_pair_and_no_port, "test_a_fastopen_cookie_names_the_address_pair_and_no_port", 971);
-  run_test(test_a_fastopen_check_refuses_another_length_or_a_changed_octet, "test_a_fastopen_check_refuses_another_length_or_a_changed_octet", 994);
+  run_test(test_a_fastopen_cookie_is_the_mac_over_the_client_the_server_and_the_counter, "test_a_fastopen_cookie_is_the_mac_over_the_client_the_server_and_the_counter", 919);
+  run_test(test_a_fastopen_cookie_with_no_key_no_reset_or_no_address_is_refused, "test_a_fastopen_cookie_with_no_key_no_reset_or_no_address_is_refused", 934);
+  run_test(test_a_fastopen_cookie_holds_for_its_period_and_the_next, "test_a_fastopen_cookie_holds_for_its_period_and_the_next", 960);
+  run_test(test_a_fastopen_cookie_names_the_address_pair_and_no_port, "test_a_fastopen_cookie_names_the_address_pair_and_no_port", 973);
+  run_test(test_a_fastopen_check_refuses_another_length_or_a_changed_octet, "test_a_fastopen_check_refuses_another_length_or_a_changed_octet", 996);
 #endif
 
   return UNITY_END();

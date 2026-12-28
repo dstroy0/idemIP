@@ -123,6 +123,8 @@ void idemip_ip6_addr_solicited_io(embed_u8 *work)
 // RFC 4291 sec 2.7 drops a multicast scop of 0 outright, so that is ERR, and treats scop F "the same
 // as packets destined to a global (scop E)", so that takes the single global zone. The unspecified
 // address has no scope (RFC 4007 sec 4) and so no zone either.
+//
+// RFC 4007 sec 6: "Zero SHOULD be reserved to represent the default zone."
 void idemip_ip6_addr_zone(embed_u8 *work)
 {
     if (!work)

@@ -2339,6 +2339,8 @@ static void out_send6(embed_u8 *work)
     io->status = IDEMIP_OK;
 }
 
+// RFC 6980 sec 5: "Nodes MUST NOT employ IPv6 fragmentation for sending any of the following Neighbor Discovery and
+// SEcure Neighbor Discovery messages"
 void idemip_output_send6(embed_u8 *work)
 {
     if (!work)

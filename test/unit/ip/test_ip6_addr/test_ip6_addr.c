@@ -439,6 +439,8 @@ void test_rfc4007_link_local_takes_the_interface_index(void)
 // Interface zero is a real interface here, and sec 6 reserves zone index zero for the default zone,
 // so a derived index must never land on it. sec 5 is what breaks if it does: "addresses of a given
 // (non-global) scope may be re-used in different zones of that scope."
+//
+// RFC 4007 sec 6: "Zero SHOULD be reserved to represent the default zone."
 void test_rfc4007_interface_zero_does_not_derive_the_default_zone(void)
 {
     Ip6Addr.clear(work_a);

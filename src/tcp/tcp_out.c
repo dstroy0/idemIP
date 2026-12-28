@@ -723,6 +723,10 @@ static void tcp_out_pmtu_hold(TcpOutIo *io, embed_bool timeout)
 // RFC 4821 sec 4: "the congestion state variable SHOULD be rescaled so as not to raise the window size in packets."
 // RFC 5681 sec 3.1: "the congestion window cwnd SHOULD be reduced to prevent large bursts of smaller segments."
 // RFC 5681 sec 3.1: "cwnd SHOULD be reduced by the ratio of the old segment size to the new segment size."
+//
+// RFC 3390 sec 2: "the congestion window `cwnd' SHOULD be reduced to prevent large bursts of smaller segments."
+// RFC 3390 sec 2: "Specifically, `cwnd' SHOULD be reduced by the ratio of the old segment size to the new segment
+// size."
 static void tcp_out_pmtu_lower(TcpOutIo *io, embed_u16 mtu)
 {
     if (mtu < io->ctl.eff_pmtu)
@@ -1002,6 +1006,12 @@ void idemip_tcp_out_build(embed_u8 *work)
 // RFC 5681 sec 3.2: "the TCP sender MUST NOT change cwnd to reflect these two segments [RFC3042]."
 // RFC 7323 sec 2.4: "Implementations MUST ensure that they handle a shrinking window,"
 // RFC 7323 sec 2.4: "The initial transmission MUST be within the window announced by the most recent <ACK>."
+//
+// RFC 9937 sec 3: "a connection MUST NOT send data with a sequence number higher than the sum of SND.UNA and rwnd."
+// RFC 9406 sec 3: "a TCP MUST NOT send data with a sequence number higher than the sum of the highest acknowledged
+// sequence number and the minimum of the cwnd and rwnd."
+//
+// RFC 3390 sec 6: "it is RECOMMENDED that TCPs use limited transmit [RFC3042]."
 void idemip_tcp_out_send(embed_u8 *work)
 {
     if (!work)
@@ -1718,6 +1728,9 @@ static void tcp_out_hystart_round(TcpOutIo *io)
 // the round has N_RTT_SAMPLE samples, a currentRoundMinRTT of lastRoundMinRTT + RttThresh or more
 // starts CSS, and in CSS "if (currentRoundMinRTT < cssBaselineMinRtt)" slow start resumes. A sample
 // sets currentRoundMinRTT below infinity, so only lastRoundMinRTT needs the infinity check.
+//
+// RFC 9406 sec 4.3: "While all TCP implementations are REQUIRED to take at least one RTT sample each round,
+// implementations of HyStart++ are RECOMMENDED to take at least N_RTT_SAMPLE RTT samples."
 static void tcp_out_hystart_ack(TcpOutIo *io, embed_u32 acked)
 {
     if ((embed_i32)(io->vars.snd_una - io->ctl.hystart_window_end) >= 0)
@@ -1851,6 +1864,13 @@ void idemip_tcp_out_cc_init(embed_u8 *work)
 // that have been acknowledged by ACKs for new data."
 // RFC 5681 sec 3.1: "during congestion avoidance, cwnd MUST NOT be increased by more than SMSS bytes per RTT."
 // RFC 5681 sec 4.3: "congestion avoidance MUST be used to further increase cwnd."
+//
+// RFC 3465 sec 2.2: "a TCP sender SHOULD increase cwnd by the number of previously unacknowledged bytes ACKed by each
+// incoming acknowledgment, provided the increase is not more than L bytes." RFC 3465 sec 2.3: "TCP stacks will see
+// little performance change, ABC SHOULD be used." RFC 3465 sec 2.3: "In this situation, a TCP MUST use L=1*SMSS as" RFC
+// 3465 sec 3.2: "ABC with L > 1*SMSS bytes is inappropriate for such slow start based loss recovery and MUST NOT be
+// used." RFC 3465 sec 3.2: "this document mandates that L MUST NOT be > 1*SMSS bytes in any slow start-based loss
+// recovery."
 void idemip_tcp_out_cc_ack(embed_u8 *work)
 {
     if (!work)
@@ -2245,6 +2265,9 @@ static void tcp_out_prr_step(TcpOutIo *io, embed_u32 delivered, embed_u32 inflig
 // ACK triggering recovery, and the bytes between SND.UNA and SND.NXT that have been marked lost". That
 // sum is the unSACKed octets from SND.UNA to SND.NXT before the ACK, which the record holds. The ACK
 // shows a loss, so it is not a SafeACK. @p inflight is the estimate of the loss detection in use.
+//
+// RFC 9937 sec 6.1: "At the beginning of a congestion control response episode initiated by the congestion control
+// algorithm, a data sender using PRR MUST initialize the PRR state."
 static void tcp_out_prr_begin(TcpOutIo *io, embed_u32 inflight)
 {
     io->ctl.prr_delivered = 0u;
@@ -2855,6 +2878,8 @@ void idemip_tcp_out_rack_sent(embed_u8 *work)
 // the congestion response and the timers. timer_args gives the time, SMSS, FlightSize before the ACK,
 // and the octets that it acknowledged; rack_args gives the timestamp, the D-SACK block and the kind of
 // duplicate. With IDEMIP_ENABLE_TCP_PRR, RFC 9937 sec 6.2 runs here on each ACK of a fast recovery.
+//
+// RFC 9937 sec 5: "it is RECOMMENDED that PRR is implemented together with RACK-TLP loss recovery [RFC8985]."
 void idemip_tcp_out_rack_ack(embed_u8 *work)
 {
     if (!work)
@@ -3157,6 +3182,12 @@ void idemip_tcp_out_cc_recover(embed_u8 *work)
 // RFC 6675 sec 4: "NextSeg () MUST return the sequence number range of the next segment that is to be transmitted"
 // RFC 6675 sec 4: "If the conditions for each of (1), (2), (3), and (4) are not met, then NextSeg () MUST indicate
 // failure, and no segment is returned."
+//
+// RFC 9937 sec 3: "a connection MUST NOT send data if inflight (see below) matches or exceeds cwnd."
+//
+// RFC 3042 sec 2: "the data sender MUST NOT send new segments in response to duplicate ACKs that contain no new SACK
+// information, as a misbehaving receiver can generate such ACKs to trigger inappropriate transmission of data
+// segments."
 void idemip_tcp_out_sack_next(embed_u8 *work)
 {
     if (!work)
@@ -4903,6 +4934,9 @@ static void tcp_out_syn_send(embed_u8 *work, TcpOutWay *way)
 // sender after a correctly transmitted SYN MUST be one segment consisting of at most SMSS bytes."
 // RFC 7413 sec 4.2.2: "If the FastOpened flag is set, the server MUST follow [RFC5681] (based on [RFC3390]) to set the
 // initial congestion window for sending more data packets."
+//
+// RFC 3390 sec 1: "If the SYN or SYN/ACK is lost, the initial window used by a sender after a correctly transmitted SYN
+// MUST be one segment consisting of MSS bytes."
 static void tcp_out_start(embed_u8 *work, TcpOutWay *way)
 {
     TcpOutIo *const io = TCP_OUT_IO(work);

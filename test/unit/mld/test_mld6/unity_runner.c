@@ -261,17 +261,17 @@ int main(void)
   run_test(test_a_source_response_left_empty_sends_nothing, "test_a_source_response_left_empty_sends_nothing", 2047);
   run_test(test_a_v2_query_for_a_group_not_listened_to_is_refused, "test_a_v2_query_for_a_group_not_listened_to_is_refused", 2075);
   run_test(test_the_qrv_of_a_query_sets_the_robustness_variable, "test_the_qrv_of_a_query_sets_the_robustness_variable", 2104);
-  run_test(test_an_mldv1_query_runs_mldv1_until_the_older_querier_timer_expires, "test_an_mldv1_query_runs_mldv1_until_the_older_querier_timer_expires", 2125);
-  run_test(test_the_older_querier_timeout_takes_the_last_qrv_and_qqi, "test_the_older_querier_timeout_takes_the_last_qrv_and_qqi", 2160);
-  run_test(test_two_older_querier_timers_due_at_once_switch_one_per_sweep, "test_two_older_querier_timers_due_at_once_switch_one_per_sweep", 2178);
-  run_test(test_an_mldv2_query_in_mldv1_mode_runs_the_rfc_2710_rules, "test_an_mldv2_query_in_mldv1_mode_runs_the_rfc_2710_rules", 2200);
-  run_test(test_an_mldv1_specific_query_does_not_change_the_mode, "test_an_mldv1_specific_query_does_not_change_the_mode", 2222);
-  run_test(test_resend_restates_every_group_of_the_interface, "test_resend_restates_every_group_of_the_interface", 2250);
-  run_test(test_rfc4604_a_listen_with_no_source_is_refused_in_the_ssm_range, "test_rfc4604_a_listen_with_no_source_is_refused_in_the_ssm_range", 2305);
-  run_test(test_rfc9777_an_older_query_is_reported_for_the_log, "test_rfc9777_an_older_query_is_reported_for_the_log", 2346);
-  run_test(test_rfc9777_the_host_compatibility_mode_can_be_disabled, "test_rfc9777_the_host_compatibility_mode_can_be_disabled", 2366);
-  run_test(test_rfc4604_an_older_report_does_not_suppress_the_record_of_a_channel, "test_rfc4604_an_older_report_does_not_suppress_the_record_of_a_channel", 2389);
-  run_test(test_the_wait_reaches_each_timer, "test_the_wait_reaches_each_timer", 2446);
+  run_test(test_an_mldv1_query_runs_mldv1_until_the_older_querier_timer_expires, "test_an_mldv1_query_runs_mldv1_until_the_older_querier_timer_expires", 2127);
+  run_test(test_the_older_querier_timeout_takes_the_last_qrv_and_qqi, "test_the_older_querier_timeout_takes_the_last_qrv_and_qqi", 2162);
+  run_test(test_two_older_querier_timers_due_at_once_switch_one_per_sweep, "test_two_older_querier_timers_due_at_once_switch_one_per_sweep", 2180);
+  run_test(test_an_mldv2_query_in_mldv1_mode_runs_the_rfc_2710_rules, "test_an_mldv2_query_in_mldv1_mode_runs_the_rfc_2710_rules", 2202);
+  run_test(test_an_mldv1_specific_query_does_not_change_the_mode, "test_an_mldv1_specific_query_does_not_change_the_mode", 2224);
+  run_test(test_resend_restates_every_group_of_the_interface, "test_resend_restates_every_group_of_the_interface", 2252);
+  run_test(test_rfc4604_a_listen_with_no_source_is_refused_in_the_ssm_range, "test_rfc4604_a_listen_with_no_source_is_refused_in_the_ssm_range", 2307);
+  run_test(test_rfc9777_an_older_query_is_reported_for_the_log, "test_rfc9777_an_older_query_is_reported_for_the_log", 2348);
+  run_test(test_rfc9777_the_host_compatibility_mode_can_be_disabled, "test_rfc9777_the_host_compatibility_mode_can_be_disabled", 2368);
+  run_test(test_rfc4604_an_older_report_does_not_suppress_the_record_of_a_channel, "test_rfc4604_an_older_report_does_not_suppress_the_record_of_a_channel", 2391);
+  run_test(test_the_wait_reaches_each_timer, "test_the_wait_reaches_each_timer", 2448);
 
   return UNITY_END();
 }

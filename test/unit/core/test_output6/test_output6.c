@@ -2047,6 +2047,10 @@ void test_a_report_waits_for_its_place(void)
 // RFC 9777 sec 5.2.14: a Report has the unspecified address "if the sending interface has not acquired a valid
 // link-local address yet", and "Once a valid link-local address is available, a node SHOULD generate new MLDv2 Report
 // messages for all multicast addresses joined on the interface." No caller has to say so.
+//
+// RFC 3590 sec 4: "Once a valid link-local address is available, a node SHOULD generate new MLD Report messages for all
+// multicast addresses joined on the interface."
+// RFC 2711 sec 2.1: "There MUST only be one option of this type, regardless of value, per Hop-by-Hop header."
 void test_a_report_from_no_address_goes_again(void)
 {
     for (unsigned older = 0u; older < 2u; older++)
@@ -2374,6 +2378,9 @@ void test_a_packet_that_goes_at_once_takes_no_row(void)
 // RFC 8504 sec 5.4: "nodes MUST NOT employ IPv6 fragmentation for sending any of the following Neighbor Discovery and
 // SEcure Neighbor Discovery messages: Neighbor Solicitation, Neighbor Advertisement, Router Solicitation, Router
 // Advertisement, Redirect, or Certification Path Solicitation."
+//
+// RFC 6980 sec 5: "Nodes MUST NOT employ IPv6 fragmentation for sending any of the following Neighbor Discovery and
+// SEcure Neighbor Discovery messages"
 void test_a_packet_that_goes_at_once_has_no_fragments(void)
 {
     learn(0u, g_peer, g_peer_mac);

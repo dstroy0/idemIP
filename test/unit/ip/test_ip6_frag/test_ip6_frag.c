@@ -378,6 +378,9 @@ void test_extension_headers_that_fill_the_fragment_exactly_are_refused(void)
 //
 // RFC 8504 sec 5.2: "when a node fragments an IPv6 datagram, it MUST include the entire IPv6 Header Chain in the first
 // fragment."
+//
+// RFC 7112 sec 5: "When a host fragments an IPv6 datagram, it MUST include the entire IPv6 Header Chain in the First
+// Fragment."
 void test_the_first_fragment_must_reach_into_the_upper_layer_header(void)
 {
     pkt_start(IDEMIP_IP6_NH_DSTOPTS);
@@ -534,6 +537,8 @@ void test_every_fragment_but_the_last_is_a_multiple_of_eight_with_m_set(void)
 // of the Fragmentable Part of the original packet. The Fragment Offset of the first ('leftmost') fragment is 0."
 //
 // RFC 8504 sec 5.1: "IPv6 nodes MUST not create overlapping fragments."
+//
+// RFC 5722 sec 4: "IPv6 nodes transmitting datagrams that need to be fragmented MUST NOT create overlapping fragments."
 void test_offsets_are_contiguous_from_zero(void)
 {
     make_plain(4000u);

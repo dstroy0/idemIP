@@ -738,6 +738,8 @@ static void delack_conn(embed_u8 *w)
 // RFC 5681 sec 4.2: "a TCP receiver MUST NOT excessively delay acknowledgments."
 // RFC 5681 sec 4.2: "MUST be generated within 500 ms of the arrival of the first unacknowledged packet."
 // RFC 5681 sec 4.2: "an ACK MUST NOT be delayed for more than 500 ms waiting on a second full-sized segment to arrive."
+//
+// RFC 3465 sec 3.2: "Furthermore, a receiver MUST NOT withhold an ACK for more than 500 ms."
 void test_the_first_in_order_segment_waits_for_the_delayed_acknowledgment(void)
 {
     delack_conn(work_a);
@@ -756,6 +758,8 @@ void test_the_first_in_order_segment_waits_for_the_delayed_acknowledgment(void)
 // segment takes the acknowledgment at once, and no delayed acknowledgment waits after it.
 //
 // RFC 5681 sec 4.2: "an ACK SHOULD be generated for at least every second full-sized segment,"
+//
+// RFC 3465 sec 3.2: "However, a receiver SHOULD send an ACK for every second full-sized segment that arrives."
 void test_the_second_in_order_segment_takes_the_acknowledgment_at_once(void)
 {
     delack_conn(work_a);
@@ -778,6 +782,8 @@ void test_the_second_in_order_segment_takes_the_acknowledgment_at_once(void)
 // RFC 5681 sec 3.2: "A TCP receiver SHOULD send an immediate duplicate ACK when an out- of-order segment arrives."
 // RFC 5681 sec 3.2: "a TCP receiver SHOULD send an immediate ACK when the incoming segment fills in all or part of a
 // gap in the sequence space."
+//
+// RFC 6582 sec 5: "Out-of-order data segments SHOULD be acknowledged immediately, in order to accelerate loss recovery"
 void test_a_segment_above_a_gap_or_into_a_gap_takes_the_acknowledgment_at_once(void)
 {
     delack_conn(work_a);

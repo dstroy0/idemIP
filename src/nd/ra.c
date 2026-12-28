@@ -230,6 +230,8 @@ static embed_bool ra_search_ok(const IdemIpRaCfg *cfg)
 // RFC 4861 sec 6.2.1: "MUST be no less than 3 seconds and no greater than .75 * MaxRtrAdvInterval."
 // RFC 4861 sec 6.2.1: "MUST be no greater than 3,600,000 milliseconds (1 hour)."
 // RFC 4861 sec 6.2.1: "MUST be either zero or between MaxRtrAdvInterval and 9000 seconds."
+//
+// RFC 8319 sec 3: "AdvDefaultLifetime MUST be set to a value greater than or equal to the selected MaxRtrAdvInterval."
 static embed_bool ra_cfg_ok(const IdemIpRaCfg *cfg)
 {
     if (cfg == EMBED_NULL || cfg->options_len > IDEMIP_RA_OPTIONS_BYTES)

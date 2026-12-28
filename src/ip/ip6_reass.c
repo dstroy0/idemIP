@@ -544,6 +544,14 @@ static embed_bool ip6_reass_fields(const embed_u8 *pkt, embed_word len, embed_wo
 // RFC 8504 sec 5.1: "if one or more of its constituent fragments is determined to be an overlapping fragment, the
 // entire datagram (and any constituent fragments) MUST be silently discarded."
 // RFC 8504 sec 5.7.1: "The rules in [RFC8200] and [RFC5722] MUST be followed for packet fragmentation and reassembly."
+//
+// RFC 7112 sec 5: "SHOULD discard the packet and SHOULD send an ICMPv6 error message to the source address of the
+// offending packet"
+//
+// RFC 6946 sec 4: "MUST process that packet in isolation from any other packets/fragments, even if such
+// packets/fragments contain the same set {IPv6 Source Address, IPv6 Destination Address, Fragment Identification}." RFC
+// 6946 sec 4: "such fragments MUST NOT be discarded upon receipt of the 'colliding' IPv6 atomic fragment, since IPv6
+// atomic fragments MUST NOT interfere with 'normal' fragmented traffic."
 static void ip6_reass_file(embed_u8 *work)
 {
     Ip6ReassIo *io = IP6_REASS_IO(work);

@@ -183,6 +183,11 @@ static void tcp_in_put_ack(TcpInIo *io)
 // RFC 5681 sec 4.2: "the receiver SHOULD send an immediate ACK when it receives a data segment that fills in all or
 // part of a gap in the sequence space."
 // RFC 5681 sec 4.2: "A TCP receiver MUST NOT generate more than one ACK for every incoming segment,"
+//
+// RFC 3465 sec 3.2: "However, a receiver SHOULD send an ACK for every second full-sized segment that arrives."
+// RFC 3465 sec 3.2: "Furthermore, a receiver MUST NOT withhold an ACK for more than 500 ms."
+//
+// RFC 6582 sec 5: "Out-of-order data segments SHOULD be acknowledged immediately, in order to accelerate loss recovery"
 static void tcp_in_ack_text(TcpInIo *io)
 {
     if (io->ctl.delack_ms == 0u || io->ctl.ack_segs != 0u || io->held)

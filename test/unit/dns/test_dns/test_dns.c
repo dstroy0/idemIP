@@ -939,6 +939,11 @@ void test_query_coalesces_a_question_already_outstanding(void)
 
 // RFC 1035 sec 2.3.3: "all comparisons between character strings (e.g., labels, domain names, etc.)
 // are done in a case-insensitive manner", so a differently cased ask is the same question.
+//
+// RFC 4343 sec 3: "the uppercase ASCII letters, MUST match the identical value and also match the corresponding value
+// in the inclusive range from 0x61 to 0x7A, the lowercase ASCII letters." RFC 4343 sec 3: "A lookup string octet with a
+// lowercase ASCII letter value MUST similarly match the identical value and also match the corresponding value in the
+// uppercase ASCII letter range."
 void test_query_matches_a_held_name_case_insensitively(void)
 {
     embed_u8 first = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
@@ -1972,6 +1977,8 @@ void test_lookup_matches_the_name_case_insensitively_and_the_type_exactly(void)
 //
 // RFC 1035 sec 2.3.3: "Loss of case sensitive data must be minimized."
 // RFC 1035 sec 3.1: "Non-alphabetic codes must match exactly."
+//
+// RFC 4343 sec 4: "case MUST be preserved on output and preserved when convenient on input."
 void test_a_name_keeps_its_case_and_no_other_code_has_one(void)
 {
     static const char *const other[] = {"a`Z{.com", "a@Z[.com", "A@z[.COM"};

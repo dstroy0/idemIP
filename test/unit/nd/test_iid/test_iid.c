@@ -344,6 +344,8 @@ static embed_bool reserved(const embed_u8 *iid)
 // RFC 7217 sec 5: "The resulting Interface Identifier SHOULD be compared against the reserved IPv6 Interface
 // Identifiers [RFC5453] [IANA-RESERVED-IID] and against those Interface Identifiers already employed in an address of
 // the same network interface and the same network prefix."
+//
+// RFC 2526 sec 2: "They MUST NOT be used for unicast addresses assigned to any interface."
 void test_the_reserved_ranges(void)
 {
     static const embed_u8 zero[8] = {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u};

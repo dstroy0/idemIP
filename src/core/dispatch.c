@@ -4585,6 +4585,9 @@ static embed_bool d_ndp(embed_u8 *work, const embed_u8 *ip6, const embed_u8 *msg
 // RFC 2710 sec 6: "To be valid, the Report message MUST come from a link-local IPv6 Source Address"
 // RFC 2710 sec 3.7: "In all cases, the MLD checksum MUST be computed over the entire MLD message, not just the first 24
 // octets."
+//
+// RFC 3590 sec 4: "If a node (router or host) receives a query message with an IPv6 source address set to the
+// unspecified address (::), it MUST silently discard the message and SHOULD log a warning."
 static void d_icmp6_nd(embed_u8 *work, const embed_u8 *ip6, const embed_u8 *msg, embed_word msg_len, embed_u8 type)
 {
     DispatchIo *io = D_IO(work);
@@ -4893,6 +4896,14 @@ static void d_icmp6(embed_u8 *work, const embed_u8 *ip6, embed_word total_len)
 // RFC 8504 sec 5.2: "if the first fragment does not include all headers through an upper-layer header, then that
 // fragment SHOULD be discarded and an ICMP Parameter Problem, Code 3, message SHOULD be sent to the source of the
 // fragment, with the Pointer field set to zero."
+//
+// RFC 7112 sec 5: "SHOULD discard the packet and SHOULD send an ICMPv6 error message to the source address of the
+// offending packet"
+//
+// RFC 7112 sec 5: "then the ICMPv6 error message MUST be Type 4 ('Parameter Problem') and MUST use Code 3 ('First
+// Fragment has incomplete IPv6 Header Chain')."
+//
+// RFC 7112 sec 5: "The Pointer field contained by the ICMPv6 Parameter Problem message MUST be set to zero."
 static void d_owe_fragment(embed_u8 *work, IdemIpIp6ReassError err, embed_word frag_hdr)
 {
     const embed_u8 problem = (embed_u8)IDEMIP_ICMP6_PARAMETER_PROBLEM;
@@ -5015,6 +5026,10 @@ static void d_owe_chain(embed_u8 *work, const IdemIpIp6Chain *chain)
 // RFC 7084 sec 4.2: "As a router, the IPv6 CE router MUST follow the weak host (Weak End System) model [RFC1122]."
 // RFC 8200 sec 4.7: "those octets must be ignored and passed on unchanged if the packet is forwarded."
 // RFC 9673 sec 5.1: "Hosts SHOULD process the Hop-by-Hop Options header in received packets."
+//
+// RFC 5095 sec 3: "contains an RH0 extension header MUST NOT execute the algorithm specified in the latter part of
+// Section 4.4 of" RFC 5095 sec 3: "Instead, such packets MUST be processed according to the behaviour specified in
+// Section 4.4 of"
 static embed_bool d_ip6_local(embed_u8 *work, const embed_u8 *ip6, embed_word total_len)
 {
     DispatchIo *io = D_IO(work);
@@ -5176,6 +5191,9 @@ static embed_bool d_ip6_off(embed_u8 *work)
 // forwarding rules."
 // RFC 4293 sec 5: "Octets from datagrams counted in ipSystemStatsInReceives MUST be counted here."
 // RFC 4293 sec 5: "Octets from datagrams counted in ipSystemStatsInMcastPkts MUST be counted here."
+//
+// RFC 6085 sec 3: "An IPv6 node receiving an IPv6 packet with a multicast destination address and an Ethernet
+// link-layer unicast address MUST NOT drop the packet as a result of the use of this form of address mapping."
 static void d_ip6(embed_u8 *work, const embed_u8 *ip6, embed_word avail)
 {
     DispatchIo *io = D_IO(work);

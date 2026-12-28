@@ -823,6 +823,9 @@ void test_a_completed_packet_at_the_payload_field_is_taken(void)
 // RFC 8504 sec 5.2: "if the first fragment does not include all headers through an upper-layer header, then that
 // fragment SHOULD be discarded and an ICMP Parameter Problem, Code 3, message SHOULD be sent to the source of the
 // fragment, with the Pointer field set to zero."
+//
+// RFC 7112 sec 5: "SHOULD discard the packet and SHOULD send an ICMPv6 error message to the source address of the
+// offending packet"
 void test_a_first_fragment_without_its_upper_layer_header_is_a_header_chain_problem(void)
 {
     ready();
@@ -978,6 +981,11 @@ void test_two_last_fragments_naming_different_ends_abandon_the_packet(void)
 // RFC 6946 is why this matters: an attacker who guesses a reassembly's {Source, Destination,
 // Identification} sends one atomic fragment, and if it were filed into that reassembly it would either
 // overlap the offset-zero fragment already held and abandon the whole packet, or displace it.
+//
+// RFC 6946 sec 4: "MUST process that packet in isolation from any other packets/fragments, even if such
+// packets/fragments contain the same set {IPv6 Source Address, IPv6 Destination Address, Fragment Identification}." RFC
+// 6946 sec 4: "such fragments MUST NOT be discarded upon receipt of the 'colliding' IPv6 atomic fragment, since IPv6
+// atomic fragments MUST NOT interfere with 'normal' fragmented traffic."
 void test_an_atomic_fragment_is_processed_independently_of_a_reassembly_it_matches(void)
 {
     ready();

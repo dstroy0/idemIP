@@ -412,6 +412,7 @@ void test_a_payload_shorter_than_the_header_is_discarded(void)
     TEST_ASSERT_TRUE(idemip_udplite_cov_valid(IDEMIP_UDPLITE_COV_ALL, IDEMIP_UDPLITE_COV_MIN));
 }
 
+// RFC 3828 sec 3.1: "Prior to computation, the checksum field MUST be set to zero."
 void test_udplite_build_writes_coverage_and_clears_the_checksum(void)
 {
     idemip_udplite_build(buf, 0xABCDu, 0x1000u, 8u);
@@ -424,6 +425,9 @@ void test_udplite_build_writes_coverage_and_clears_the_checksum(void)
 }
 
 // Coverage 8 covers the header and nothing else.
+//
+// RFC 3828 sec 3.1: "Irrespective of the Checksum Coverage, the computed Checksum field MUST include a pseudo-header,
+// based on the IP header (see below)."
 void test_checksum_at_coverage_eight(void)
 {
     TEST_ASSERT_EQUAL_HEX16(V_LITE_COV8_CKSUM, idemip_udplite_cksum_compute(v_lite, 8u, V_LITE_IPL, SRC, DST));

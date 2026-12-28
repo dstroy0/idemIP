@@ -2122,6 +2122,8 @@ void test_the_qrv_of_a_query_sets_the_robustness_variable(void)
 // RFC 9777 sec 8.2.1: "In order to be compatible with MLDv1 routers, MLDv2 hosts MUST operate in version 1
 // compatibility mode."
 // RFC 9777 sec 8.2.1: "This configuration option SHOULD be disabled by default."
+//
+// RFC 5790 sec 6.3: "LW-MLDv2 hosts and routers MUST interoperate with hosts and routers running MLDv1."
 void test_an_mldv1_query_runs_mldv1_until_the_older_querier_timer_expires(void)
 {
     Mld6.clear(work_a);

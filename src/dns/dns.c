@@ -489,6 +489,8 @@ static embed_bool dns_text_wire_len(const char *text, embed_word *out_wire, embe
 // fits.
 //
 // RFC 1035 sec 2.3.3: "Loss of case sensitive data must be minimized."
+//
+// RFC 4343 sec 4: "case MUST be preserved on output and preserved when convenient on input."
 static void dns_name_store(embed_u8 *work, embed_word idx, const char *text, embed_word text_len)
 {
     char *dst = DNS_NAME_AT(work, idx);
@@ -554,6 +556,11 @@ static embed_bool dns_pointed_read(const embed_u8 *msg, embed_word len, embed_wo
 
 // Two names held as dotted forms, compared sec 2.3.3 case insensitively. The region is bounded, so a
 // caller's string that never terminates inside it simply does not match.
+//
+// RFC 4343 sec 3: "the uppercase ASCII letters, MUST match the identical value and also match the corresponding value
+// in the inclusive range from 0x61 to 0x7A, the lowercase ASCII letters." RFC 4343 sec 3: "A lookup string octet with a
+// lowercase ASCII letter value MUST similarly match the identical value and also match the corresponding value in the
+// uppercase ASCII letter range."
 static embed_bool dns_held_eq(const char *held, const char *text)
 {
     embed_word k = 0;

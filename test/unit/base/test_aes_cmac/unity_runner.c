@@ -70,8 +70,8 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/base/test_aes_cmac/test_aes_cmac.c");
-  run_test(test_rfc4493_sec4_the_four_examples, "test_rfc4493_sec4_the_four_examples", 73);
-  run_test(test_other_keys_and_lengths_match_openssl, "test_other_keys_and_lengths_match_openssl", 103);
+  run_test(test_rfc4493_sec4_the_four_examples, "test_rfc4493_sec4_the_four_examples", 79);
+  run_test(test_other_keys_and_lengths_match_openssl, "test_other_keys_and_lengths_match_openssl", 109);
 
   return UNITY_END();
 }

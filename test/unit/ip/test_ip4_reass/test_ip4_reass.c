@@ -477,6 +477,11 @@ void test_two_fragments_in_order_complete_the_datagram(void)
 
 // RFC 815 sec 1: the algorithm "can reassemble a datagram from any number of fragments arriving in
 // any order". The last fragment first, then the first.
+//
+// RFC 815 sec 1: "The IP layer at the receiving host must accumulate these fragments until enough have arrived to
+// completely reconstitute the original datagram." RFC 815 sec 4: "One must execute the eight step algorithm above
+// before copying the data from the fragment into the reassembly buffer." RFC 815 sec 5: "This in turn implies that
+// there must be a pointer to the head of the list."
 void test_fragments_out_of_order_complete_the_datagram(void)
 {
     Ip4Reass.clear(work_a);
