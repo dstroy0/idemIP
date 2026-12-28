@@ -134,6 +134,14 @@ void test_a_solicitation_that_comes_back_is_no_duplicate(void)
 // [RFC4862]."
 //
 // RFC 4862 sec 5.4.5: "the node SHOULD log a system management error."
+// RFC 7217 sec 5: "IPv6 implementations conforming to this specification MUST generate Interface Identifiers using the
+// algorithm specified in this section". RFC 7217 sec 5: "The method specified in this document MUST be employed for
+// generating the Interface Identifiers with SLAAC for all the stable addresses, including IPv6 global, link-local, and
+// unique-local addresses." RFC 7217 sec 5: "It MUST be initialized to 0, and incremented by 1 for each new tentative
+// address that is configured as a result of a DAD conflict." RFC 7217 sec 6: "it SHOULD resolve the address conflict by
+// trying a new tentative address". RFC 7217 sec 6: "Hosts SHOULD try at least IDGEN_RETRIES (see Section 7) tentative
+// addresses if DAD fails for successive generated addresses". RFC 7217 sec 6: "hosts MUST NOT automatically fall back
+// to employing other algorithms for generating Interface Identifiers."
 void test_a_duplicate_address_gets_a_new_identifier(void)
 {
     hosts_up(1u);
@@ -190,6 +198,8 @@ void test_a_test_of_the_same_address_by_another_node_is_a_duplicate(void)
 }
 
 // RFC 4862 sec 5.4.5: a duplicate that comes from the hardware address turns IPv6 off on the interface.
+// RFC 7217 sec 5: "SHOULD provide the means for a system administrator to enable or disable the use of this algorithm
+// for generating Interface Identifiers."
 void test_a_duplicate_hardware_address_turns_the_interface_off(void)
 {
     g_config[0].iid = g_msg;

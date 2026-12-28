@@ -895,6 +895,9 @@ RFC4039-3.1-SHOULD-9 6ee22ba1 the application has the user, and Ip4ConfigIo::eve
 RFC7413-6.1-MUST-1 34670c6f the application asks for Fast Open at each OPEN, with TcpOutRunArgs::fastopen
 RFC7413-6.1-MUST-2 3ebbfe7b the application turns Fast Open on for a listener, with TcpPcbListenArgs::fastopen
 RFC7413-6.2-SHOULD-1 32eae7f7 the application decides when it closes a connection
+RFC7217-5-MUST-8 6ff98e8d the application draws the key and keeps it, and Iid.seed takes it
+RFC7217-5-MUST-9 490e2246 the application gives each interface its hardware address, with NetifBindArgs::hwaddr, and that is Net_Iface
+RFC7217-5-MUST-10 6b5e696e the application gives each interface its hardware address, with NetifBindArgs::hwaddr, and that is Net_Iface
 
 [not-applicable]
 RFC3396-4-MUST-2 791c60ec the client puts no option in the sname field or in the file field, so no option goes in two of them
@@ -1945,6 +1948,7 @@ RFC6298-1-SHOULD-1 fd1b695b.1 it tells what the document changes in RFC 1122
 RFC6298-1-MUST-1 fd1b695b.2 it tells what the document changes in RFC 1122
 RFC7413-4.1.2-SHOULD-2 dc285662 it gives the reason for the word SHOULD of the sentence before it
 RFC7413-9-SHOULD-2 1cd62a66 the library has no option 254
+RFC7217-5-MUST-7 f10a2de9 the library writes no DAD_Counter to a memory that keeps it
 
 [deviation]
 RFC1122-3.3.3-SHOULD-1 8121e79d the first estimate is the MTU of the first hop, as RFC 1191 sec 3 has it, and RFC 1191 sec 1 says that 576 octets waste resources
@@ -3511,11 +3515,11 @@ src/nd/iid.c:idemip_iid_seed d335783e803e 648effafc638
 src/nd/iid.c:idemip_iid_stable 0b9343a1c9f8 0df92d35efb2
 src/nd/iid.c:idemip_iid_temporary 967f8e12aaed 4f473fd2ac88
 src/nd/iid.c:iid_args_ok 11e68db92740 7e6ee1953967
-src/nd/iid.c:iid_derive 75233f78fac3 092e0e8ece65
-src/nd/iid.c:iid_generate 8c71ba73f161 092e0e8ece65
-src/nd/iid.c:iid_is_reserved 74d40e5d6d73 9736aeee77f3
-src/nd/iid.c:iid_lay 3c940bd456ec 092e0e8ece65
-src/nd/iid.c:iid_lay_counted 19daf0e7e144 092e0e8ece65
+src/nd/iid.c:iid_derive 75233f78fac3 ce9ae59341d8
+src/nd/iid.c:iid_generate 8c71ba73f161 ce9ae59341d8
+src/nd/iid.c:iid_is_reserved 74d40e5d6d73 c736d3069a1d
+src/nd/iid.c:iid_lay 3c940bd456ec 9a70a47c9746
+src/nd/iid.c:iid_lay_counted 19daf0e7e144 9a70a47c9746
 src/nd/iid.c:iid_ready 06692bda464d 7e6ee1953967
 src/nd/nat64.c:idemip_nat64_aaaa_in 3e5845e004a9 6f971a03c367
 src/nd/nat64.c:idemip_nat64_extract 24d0dc9e565e a8ca26bf72da
@@ -3624,7 +3628,7 @@ src/nd/ndp.c:idemip_ndp_assign 2d507cefc315 c6c16bbb9cd7
 src/nd/ndp.c:idemip_ndp_bind 01d435d31061 e1e6f9ce62fc
 src/nd/ndp.c:idemip_ndp_input ac739b2cdaaf 5ce01e8f9a6c
 src/nd/ndp.c:idemip_ndp_solicit 0d3f84e2a7e2 813b1cd4900d
-src/nd/ndp.c:ndp_active 55ee181cabf9 8f33a4bec66c
+src/nd/ndp.c:ndp_active 55ee181cabf9 628ff1e09adb
 src/nd/ndp.c:ndp_advert 1e1f3cff485a 21ec4ee50428
 src/nd/ndp.c:ndp_advertise 6c90340c55eb 730ae33c049f
 src/nd/ndp.c:ndp_advertised 46e4b375d3ab 8cf2febdc49d
@@ -3635,29 +3639,29 @@ src/nd/ndp.c:ndp_autonomous 9b29e2b1e0fa b9f9db2ec579
 src/nd/ndp.c:ndp_begin 50899b5333df accd5bbddd85
 src/nd/ndp.c:ndp_cache 03a4a79d91ed 987a0fd431a8
 src/nd/ndp.c:ndp_compare 785673e52298 cb29059cb26a
-src/nd/ndp.c:ndp_copy f317e0c9cc0f 1c7c64fd676d
-src/nd/ndp.c:ndp_disable b98d4e13971f e5e861ef3437
-src/nd/ndp.c:ndp_draw 2da436735247 4b5e9548c5eb
-src/nd/ndp.c:ndp_drop_all b5c9e6169bcf 9eba65d61879
+src/nd/ndp.c:ndp_copy f317e0c9cc0f da76dd0933b6
+src/nd/ndp.c:ndp_disable b98d4e13971f 98024e1f81c8
+src/nd/ndp.c:ndp_draw 2da436735247 4923b6887f58
+src/nd/ndp.c:ndp_drop_all b5c9e6169bcf ebffea04cf4a
 src/nd/ndp.c:ndp_drop_temporaries c2c2595038a4 c9a7d4f22978
-src/nd/ndp.c:ndp_duplicate 98df33d005bd 9eba65d61879
-src/nd/ndp.c:ndp_end eb8dd9e61c7c 3743b7f89b43
+src/nd/ndp.c:ndp_duplicate 98df33d005bd ebffea04cf4a
+src/nd/ndp.c:ndp_end eb8dd9e61c7c be8b99191437
 src/nd/ndp.c:ndp_find 7b01f8b03366 8376c390f314
 src/nd/ndp.c:ndp_give 2a4951203aa9 f641c8df21de
 src/nd/ndp.c:ndp_group_due 4b3dfaa79e61 d88ebf542fb2
-src/nd/ndp.c:ndp_identify 391cb33db1ac 8b14df73f9ab
-src/nd/ndp.c:ndp_interface b6a3ba03f42f a234f84c1f77
+src/nd/ndp.c:ndp_identify 391cb33db1ac 46de9fbe363d
+src/nd/ndp.c:ndp_interface b6a3ba03f42f 85ba2af2c644
 src/nd/ndp.c:ndp_join c2d40188d896 623da1575f54
 src/nd/ndp.c:ndp_keep 34e3430cf980 85d599df1553
-src/nd/ndp.c:ndp_leave 62b13c74b0ab 4ff9aaaddc20
-src/nd/ndp.c:ndp_left 1667fbf0eff7 0e25d849fc9e
+src/nd/ndp.c:ndp_leave 62b13c74b0ab 8312f659271a
+src/nd/ndp.c:ndp_left 1667fbf0eff7 7c30f009b465
 src/nd/ndp.c:ndp_list 929015cc8b68 70517b74ad4d
 src/nd/ndp.c:ndp_lladdr 734980165fbb 568cfb2fb977
 src/nd/ndp.c:ndp_make 4e18e75a1909 70517b74ad4d
 src/nd/ndp.c:ndp_make_anycast 166618982ac9 70ddc0bb7dfa
 src/nd/ndp.c:ndp_make_subnet b1455a5b472a 70517b74ad4d
 src/nd/ndp.c:ndp_may_be_temporary e574b9d7343f c466b1d9c2e6
-src/nd/ndp.c:ndp_member b7e5d66573ab 84fe549ff04c
+src/nd/ndp.c:ndp_member b7e5d66573ab ac6706330c00
 src/nd/ndp.c:ndp_neighbor 4f401f04140a 725f73b89210
 src/nd/ndp.c:ndp_offer d58e8ceadeaa 23569b79ca90
 src/nd/ndp.c:ndp_option 84e1e90d0e83 b3903d5a2eb5
@@ -3667,11 +3671,11 @@ src/nd/ndp.c:ndp_own 4e418a66f76d ad0815817607
 src/nd/ndp.c:ndp_post 5e555b09fde7 154e564fc7b5
 src/nd/ndp.c:ndp_prefix a34f94f76398 b9f9db2ec579
 src/nd/ndp.c:ndp_probe a938372050f4 154e564fc7b5
-src/nd/ndp.c:ndp_quit 35f7880256be 3743b7f89b43
+src/nd/ndp.c:ndp_quit 35f7880256be be8b99191437
 src/nd/ndp.c:ndp_ra 8d46b89f3c74 e08b7a4ad7cd
 src/nd/ndp.c:ndp_ra_announce 83b492eed5e0 e05911e89a06
 src/nd/ndp.c:ndp_ra_hear 96a0608532e9 022aac80d1af
-src/nd/ndp.c:ndp_random cc1bfeee9fb5 57ea863e2d1d
+src/nd/ndp.c:ndp_random cc1bfeee9fb5 d2abfa798f00
 src/nd/ndp.c:ndp_redirect 91bb2e0b6078 ffdc233dae14
 src/nd/ndp.c:ndp_refresh 182b04143825 d712101a0672
 src/nd/ndp.c:ndp_reply 7c6fd6c5a4c7 1d17bd9dd383
@@ -3681,18 +3685,18 @@ src/nd/ndp.c:ndp_router_solicited 00597c743e62 8f3706ed02d8
 src/nd/ndp.c:ndp_routers 6e6644d49a29 0486c390738e
 src/nd/ndp.c:ndp_routers_due e80ad4881b3a 8bf0f48e29ba
 src/nd/ndp.c:ndp_rules_ok 492fdc8bfeec e1e6f9ce62fc
-src/nd/ndp.c:ndp_same 7ebd12a07c7a f7ca5f041db2
+src/nd/ndp.c:ndp_same 7ebd12a07c7a 507bfd74eb6f
 src/nd/ndp.c:ndp_send 5d830d81c99a 85d599df1553
 src/nd/ndp.c:ndp_servers db700e1250b2 74bfdc0983c4
 src/nd/ndp.c:ndp_show 3a4825726087 e05911e89a06
-src/nd/ndp.c:ndp_slaac d8e6275171e9 3743b7f89b43
+src/nd/ndp.c:ndp_slaac d8e6275171e9 be8b99191437
 src/nd/ndp.c:ndp_solicited 2e8eb16c150c 87414fd06daa
 src/nd/ndp.c:ndp_spare b208efb92cb6 07368eb34b90
 src/nd/ndp.c:ndp_stable 4672476680b1 b9f9db2ec579
 src/nd/ndp.c:ndp_subnet_address 1955b9cf0502 70ddc0bb7dfa
 src/nd/ndp.c:ndp_subnet_row 5a68be9f3a52 70ddc0bb7dfa
 src/nd/ndp.c:ndp_take_nat64 6f91cec1efe9 bd8791f0ff21
-src/nd/ndp.c:ndp_tell b8603f9b9c23 5607d597d308
+src/nd/ndp.c:ndp_tell b8603f9b9c23 14bccd9b94f2
 src/nd/ndp.c:ndp_temporary 72f22ab20ebd 5bd96d420290
 src/nd/ndp.c:ndp_test e7cf2ea9808d e05911e89a06
 src/nd/ndp.c:ndp_tested 8c121e3e6bb4 e05911e89a06
@@ -5698,7 +5702,6 @@ test_iid.test_a_parameter_out_of_range_is_refused
 test_iid.test_an_identifier_before_a_seed_is_refused
 test_iid.test_an_uncleared_borrow_is_refused
 test_iid.test_clear_drops_the_keys
-test_iid.test_each_parameter_moves_the_stable_identifier
 test_iid.test_every_entry_survives_a_null_borrow
 test_iid.test_only_the_prefix_bits_reach_f
 test_ip4_addr.test_a_call_is_a_function_of_its_borrow_alone
@@ -6814,7 +6817,6 @@ test_ndp.test_an_address_with_a_wrong_operand_is_refused
 test_ndp.test_an_advertisement_of_our_address
 test_ndp.test_an_advertisement_reaches_an_address_that_waits
 test_ndp.test_an_entry_of_another_owner_changes_no_row
-test_ndp.test_an_identifier_in_use_is_not_taken_again
 test_ndp.test_an_interface_that_comes_up_waits_for_a_row
 test_ndp.test_an_interface_that_is_down_does_nothing
 test_ndp.test_an_interface_that_is_off_needs_a_new_start
@@ -6832,7 +6834,6 @@ test_ndp.test_the_groups_wait_for_the_ring
 test_ndp.test_the_messages_that_wait_have_a_bound
 test_ndp.test_the_next_identifier_waits_for_the_ring
 test_ndp.test_two_duplicates_of_one_prefix_both_come_back
-test_ndp_link.test_a_duplicate_hardware_address_turns_the_interface_off
 test_ndp_link.test_a_full_ring_does_not_lose_the_test
 test_ndp_link.test_a_router_configures_nothing_from_another_router
 test_ndp_link.test_an_advertisement_that_is_not_valid_configures_nothing
@@ -8798,22 +8799,6 @@ RFC7112-5-MUST-2 97bc4f6d.1
 RFC7112-5-MUST-3 97bc4f6d.2
 RFC7112-5-MUST-4 695e2cf3
 RFC7112-5-MUST-5 05eb8e3b
-RFC7217-5-MUST-1 5d6a2567
-RFC7217-5-MUST-2 27499821
-RFC7217-5-SHOULD-1 4db354d9
-RFC7217-5-MUST-3 05fe987e
-RFC7217-5-SHOULD-2 c656da69
-RFC7217-5-MUST-6 0fd8fef9
-RFC7217-5-MUST-7 f10a2de9
-RFC7217-5-MUST-8 6ff98e8d
-RFC7217-5-SHOULD-4 cb8e41ac
-RFC7217-5-SHOULD-5 536bd855
-RFC7217-5-MUST-9 490e2246
-RFC7217-5-MUST-10 6b5e696e
-RFC7217-6-SHOULD-1 890498f7
-RFC7217-6-SHOULD-2 197dfd2e
-RFC7217-6-SHOULD-3 4d79d0b1
-RFC7217-6-MUST-2 a577677b
 RFC7371-4.1.1-MUST-1 b65ad7e6
 RFC7371-4.1.1-MUST-2 c7404fda
 RFC7371-4.1.1-MUST-3 6ecfbec9.1

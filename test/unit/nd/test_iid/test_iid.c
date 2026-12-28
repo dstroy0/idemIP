@@ -170,6 +170,7 @@ void test_clear_drops_the_keys(void)
 //
 // RFC 8504 sec 6.3: "nodes follow the procedure in [RFC7217] to generate SLAAC-based addresses, rather than use
 // [RFC4862]."
+// RFC 7217 sec 5: "F() SHOULD produce an output of at least 64 bits."
 void test_the_stable_identifier_is_the_low_64_bits_of_f(void)
 {
     static const embed_u8 want[8] = {0xCBu, 0x31u, 0xC2u, 0x40u, 0x73u, 0x5Du, 0x50u, 0x92u};
@@ -204,6 +205,8 @@ void test_only_the_prefix_bits_reach_f(void)
 // The same parameters give the same identifier, which is what makes it stable. A change in any one of
 // them gives another. sec 5: "Including the SLAAC prefix in the PRF computation causes the Interface
 // Identifier to vary across each prefix".
+// RFC 7217 sec 5: "all of the parameters included in the expression below MUST be included when generating an Interface
+// Identifier."
 void test_each_parameter_moves_the_stable_identifier(void)
 {
     static const embed_u8 want_ssid[8] = {0x60u, 0x4Fu, 0x5Eu, 0xDFu, 0x3Eu, 0xF5u, 0xC7u, 0x42u};
@@ -338,6 +341,9 @@ static embed_bool reserved(const embed_u8 *iid)
 
 // RFC 5453 sec 3, Table 1, and RFC 7042 sec 2.2.2's block under the IANA OUI. RFC 5453 sec 2: "such
 // reserved interface identifiers MUST NOT be used for autonomous autoconfiguration".
+// RFC 7217 sec 5: "The resulting Interface Identifier SHOULD be compared against the reserved IPv6 Interface
+// Identifiers [RFC5453] [IANA-RESERVED-IID] and against those Interface Identifiers already employed in an address of
+// the same network interface and the same network prefix."
 void test_the_reserved_ranges(void)
 {
     static const embed_u8 zero[8] = {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u};

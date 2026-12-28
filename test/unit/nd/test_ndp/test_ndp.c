@@ -383,6 +383,25 @@ void test_the_groups_wait_for_the_ring(void)
     TEST_ASSERT_NOT_NULL_MESSAGE(address(0u, 0x20u, IDEMIP_NETIF_ADDR6_PREFERRED, 1u), "an address got no test");
 }
 
+// RFC 7217 sec 6: "Hosts SHOULD introduce a random delay between 0 and IDGEN_DELAY seconds (see Section 7) before
+// trying a new tentative address, to avoid lockstep behavior of multiple hosts."
+void test_the_next_identifier_comes_after_a_random_delay(void)
+{
+    hosts_up(1u);
+    embed_u32 first = 0u;
+    embed_bool same = EMBED_TRUE;
+    for (unsigned i = 0u; i < IDEMIP_IID_IDGEN_RETRIES; i++)
+    {
+        take_address(next_test(i));
+        const embed_u32 from = g_now;
+        const embed_u32 wait = next_test(i + 1u)->at - from;
+        TEST_ASSERT_LESS_OR_EQUAL_UINT32(IDEMIP_IID_IDGEN_DELAY_MS, wait);
+        first = (i == 0u) ? wait : first;
+        same = (embed_bool)(same && wait == first);
+    }
+    TEST_ASSERT_FALSE_MESSAGE(same, "each delay is the same");
+}
+
 // The next identifier of a duplicate waits for the group of the one before it.
 void test_the_next_identifier_waits_for_the_ring(void)
 {
@@ -732,6 +751,7 @@ void test_two_duplicates_of_one_prefix_both_come_back(void)
 
 // The next temporary address compares its identifier with those in use, and it takes the one after an equal one (RFC
 // 8981 sec 3.3.1 step 3). The unit makes the successor at one known time, so the case knows its identifier.
+// RFC 7217 sec 5: "this situation SHOULD be handled in the same way as the case of duplicate addresses".
 void test_an_identifier_in_use_is_not_taken_again(void)
 {
     const Units *const u = &g_host[0].u;

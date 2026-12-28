@@ -90,6 +90,9 @@ static const embed_u8 iid_subnet_anycast[6] = {0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu
 // so the first five octets decide it.
 static const embed_u8 iid_iana_eui48[5] = {0x02u, 0x00u, 0x5Eu, 0xFFu, 0xFEu};
 
+// RFC 7217 sec 5: "The resulting Interface Identifier SHOULD be compared against the reserved IPv6 Interface
+// Identifiers [RFC5453] [IANA-RESERVED-IID] and against those Interface Identifiers already employed in an address of
+// the same network interface and the same network prefix."
 static embed_bool iid_is_reserved(const embed_u8 *iid)
 {
     if (idemip_bytes_eq(iid, iid_subnet_router, IDEMIP_IID_LEN) ||
@@ -132,6 +135,8 @@ static embed_word iid_lay_counted(embed_u8 *blk, embed_word at, const embed_u8 *
 // that share their leading bits are two prefixes. @p key is the one secret_key the caller picks.
 //
 // RFC 8981 sec 3.3.2: "This parameter SHOULD be employed if some form of 'Network_ID' is available."
+// RFC 7217 sec 5: "all of the parameters included in the expression below MUST be included when generating an Interface
+// Identifier."
 static embed_word iid_lay(embed_u8 *work, const embed_u8 *key, embed_u8 dad_counter, embed_bool with_time)
 {
     const IidGenArgs *a = &IID_IO(work)->gen_args;
@@ -168,6 +173,7 @@ static embed_word iid_lay(embed_u8 *work, const embed_u8 *key, embed_u8 dad_coun
 //
 // RFC 8981 sec 3.3.2: "F() MUST also be difficult to reverse,"
 // RFC 8981 sec 3.3.2: "F() SHOULD produce an output of at least as many bits as required for the IID."
+// RFC 7217 sec 5: "F() SHOULD produce an output of at least 64 bits."
 static void iid_derive(embed_u8 *work, const embed_u8 *key, embed_u8 dad_counter, embed_bool with_time)
 {
     const embed_word len = iid_lay(work, key, dad_counter, with_time);
@@ -180,6 +186,7 @@ static void iid_derive(embed_u8 *work, const embed_u8 *key, embed_u8 dad_counter
 
 // One identifier, from the caller's DAD_Counter up to @p limit. A reserved identifier steps the
 // counter, and RFC 7217 sec 6 has the host "limit the number of tentative addresses that are tried".
+// RFC 7217 sec 5: "this situation SHOULD be handled in the same way as the case of duplicate addresses".
 static void iid_generate(embed_u8 *work, const embed_u8 *key, embed_u8 limit, embed_bool with_time)
 {
     IidIo *io = IID_IO(work);

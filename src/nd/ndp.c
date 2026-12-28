@@ -771,6 +771,11 @@ static void ndp_drop_all(embed_u8 *work)
 // RFC 8981 sec 3.4: "the host is unable to generate a unique temporary address, the host MUST log a system error"
 //
 // RFC 4862 sec 5.4.5: "the node SHOULD log a system management error."
+// RFC 7217 sec 5: "It MUST be initialized to 0, and incremented by 1 for each new tentative address that is configured
+// as a result of a DAD conflict." RFC 7217 sec 6: "it SHOULD resolve the address conflict by trying a new tentative
+// address". RFC 7217 sec 6: "Hosts SHOULD introduce a random delay between 0 and IDGEN_DELAY seconds (see Section 7)
+// before trying a new tentative address, to avoid lockstep behavior of multiple hosts." RFC 7217 sec 6: "hosts MUST NOT
+// automatically fall back to employing other algorithms for generating Interface Identifiers."
 static void ndp_duplicate(embed_u8 *work, embed_u8 index, embed_bool disable)
 {
     const NdpCtx *const ctx = NDP_CTX(work);
@@ -893,6 +898,11 @@ typedef struct
 // RFC 4861 sec 2.3: "All interfaces on routers MUST have a link-local address."
 // RFC 8504 sec 6.3: "nodes follow the procedure in [RFC7217] to generate SLAAC-based addresses, rather than use
 // [RFC4862]."
+// RFC 7217 sec 5: "IPv6 implementations conforming to this specification MUST generate Interface Identifiers using the
+// algorithm specified in this section". RFC 7217 sec 5: "The method specified in this document MUST be employed for
+// generating the Interface Identifiers with SLAAC for all the stable addresses, including IPv6 global, link-local, and
+// unique-local addresses." RFC 7217 sec 5: "SHOULD provide the means for a system administrator to enable or disable
+// the use of this algorithm for generating Interface Identifiers."
 static embed_bool ndp_identify(embed_u8 *work, const embed_u8 *prefix, NdpKind kind, embed_u8 *counter, embed_u8 *iid)
 {
     const NdpBindArgs *const cfg = &NDP_CTX(work)->cfg;
