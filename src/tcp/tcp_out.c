@@ -1194,6 +1194,10 @@ void idemip_tcp_out_rst(embed_u8 *work)
 // "RTO <- SRTT + max (G, K*RTTVAR)". alpha is 1/8, beta is 1/4 and K is 4, so each is a shift.
 // A connection that has taken no measurement carries SRTT of zero, which (2.1) leaves at RTO of one
 // second.
+// RFC 6298 sec 1: "a TCP MUST NOT be more aggressive than the following algorithms allow."
+// RFC 6298 sec 2: "updating RTTVAR and SRTT MUST be computed in the above order."
+// RFC 6298 sec 2: "The above SHOULD be computed using alpha=1/8 and beta=1/4".
+// RFC 6298 sec 2: "After the computation, a host MUST update RTO <- SRTT + max (G, K*RTTVAR)".
 void idemip_tcp_out_rtt(embed_u8 *work)
 {
     if (!work)
@@ -1242,6 +1246,8 @@ void idemip_tcp_out_rtt(embed_u8 *work)
 
 // RFC 6298 (5.1): "Every time a packet containing data is sent (including a retransmission), if the
 // timer is not running, start it running so that it will expire after RTO seconds."
+// RFC 6298 sec 5: "An implementation MUST manage the retransmission timer(s) in such a way that a segment is never
+// retransmitted too early, i.e., less than one RTO after the previous transmission of that segment."
 void idemip_tcp_out_rtx_arm(embed_u8 *work)
 {
     if (!work)
@@ -5041,6 +5047,7 @@ static void tcp_out_end(embed_u8 *work, embed_u8 event)
 // --- the data ----------------------------------------------------------------------------------------
 
 // The octets from @p seq go out or went out. A FIN is the last one of them where @p len is past the data.
+// RFC 6298 sec 3: "A TCP implementation MUST take at least one RTT measurement per RTT".
 static void tcp_out_went(embed_u8 *work, const TcpOutWay *way, embed_u32 seq, embed_u32 len)
 {
     TcpOutIo *const io = TCP_OUT_IO(work);

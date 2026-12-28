@@ -408,7 +408,7 @@ grep -v '^#' manifest.tsv | cut -f1,3 | sed 's/\t/  /' | sha256sum -c --quiet
 The fingerprint of the key is `4F5C 90B6 1FAA D427 F7DC B150 E603 975E 472D 00FE`. Compare it with one that did not come with the copy.
 
 **The archive.** Zenodo keeps a copy of each GitHub release from 0.4.0 on, and gives it a DOI. [10.5281/zenodo.25700103](https://doi.org/10.5281/zenodo.25700103) is the newest
-one, and [10.5281/zenodo.25700104](https://doi.org/10.5281/zenodo.25700104) is 0.4.0. [CITATION.cff](CITATION.cff) has the metadata of a
+one, and its page has the DOI of each release. [CITATION.cff](CITATION.cff) has the metadata of a
 citation, with the ORCID of the author: [0009-0009-8668-2308](https://orcid.org/0009-0009-8668-2308).
 
 **The evidence.** Each push makes these again from the source, and fails where one of them is not right:

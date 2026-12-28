@@ -796,6 +796,9 @@ void test_the_first_measurement_takes_rule_2_2(void)
 
 // RFC 6298 (2.3): "RTTVAR <- (1 - beta) * RTTVAR + beta * |SRTT - R'|" then "SRTT <- (1 - alpha) *
 // SRTT + alpha * R'", "computed using alpha=1/8 and beta=1/4", and in that order.
+// RFC 6298 sec 2: "updating RTTVAR and SRTT MUST be computed in the above order."
+// RFC 6298 sec 2: "The above SHOULD be computed using alpha=1/8 and beta=1/4".
+// RFC 6298 sec 2: "After the computation, a host MUST update RTO <- SRTT + max (G, K*RTTVAR)".
 void test_a_later_measurement_takes_rule_2_3_in_the_stated_order(void)
 {
     conn(work_a, 0u, 0u, 0u);
@@ -813,6 +816,7 @@ void test_a_later_measurement_takes_rule_2_3_in_the_stated_order(void)
 // RFC 6298 (2.4): "Whenever RTO is computed, if it is less than 1 second, then the RTO SHOULD be
 // rounded up to 1 second", and (2.5): "A maximum value MAY be placed on RTO provided it is at least
 // 60 seconds."
+// RFC 6298 sec 1: "a TCP MUST NOT be more aggressive than the following algorithms allow."
 void test_the_rto_is_floored_at_a_second_and_capped_at_the_maximum(void)
 {
     conn(work_a, 0u, 0u, 0u);

@@ -2406,7 +2406,42 @@ void test_data_goes_in_full_segments_and_the_rest_waits(void)
     TEST_ASSERT_EQUAL_UINT32(3u + 2u, ctr(IDEMIP_STAT_TCP_OUT_SEGS));
 }
 
-// An ECN connection with cwnd at one segment, whose first @p len octets went and came back with an ECN-Echo.
+// RFC 6298 sec 3: "A TCP implementation MUST take at least one RTT measurement per RTT".
+void test_each_round_trip_has_a_measurement(void)
+{
+    static const embed_u32 trips[] = {200u, 440u, 120u, 1000u};
+    const embed_u16 pcb = established(0u, PEER_WINDOW);
+    for (embed_u32 i = 0u; i < EMBED_SIZEOF(trips) / EMBED_SIZEOF(trips[0]); i++)
+    {
+        const embed_u32 before = loaded(pcb)->srtt;
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, i * 100u, 100u));
+        g_now += trips[i];
+        acknowledge((i + 1u) * 100u, PEER_WINDOW);
+        const embed_u32 want = (before == 0u) ? trips[i] : (before - (before >> 3) + (trips[i] >> 3));
+        TEST_ASSERT_EQUAL_UINT32(want, loaded(pcb)->srtt);
+    }
+}
+
+// RFC 6298 sec 5: "An implementation MUST manage the retransmission timer(s) in such a way that a segment is never
+// retransmitted too early, i.e., less than one RTO after the previous transmission of that segment."
+void test_no_segment_goes_again_before_one_rto(void)
+{
+    const embed_u16 pcb = established(0u, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, 100u));
+    embed_u32 last = g_now;
+    for (unsigned sent_so_far = 1u; sent_so_far < 4u; sent_so_far++)
+    {
+        const embed_u32 rto = loaded(pcb)->rto;
+        TEST_ASSERT_EQUAL_UINT32(last + rto, table()->ctl.rtx_deadline);
+        tick_at(last + rto - 1u);
+        TEST_ASSERT_EQUAL_UINT_MESSAGE(sent_so_far, g_logged, "a segment went again before its RTO");
+        tick_at(last + rto);
+        TEST_ASSERT_EQUAL_UINT(sent_so_far + 1u, g_logged);
+        last += rto;
+    }
+}
+
+// An ECN connection with cwnd at one segment, whose first @p acked octets came back with an ECN-Echo.
 static embed_u16 echoed_at_one_segment(embed_u16 opts, embed_u16 queued, embed_u16 acked, embed_u16 wnd)
 {
     const embed_u16 pcb = established(opts, PEER_WINDOW);

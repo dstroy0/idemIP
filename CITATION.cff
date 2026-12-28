@@ -18,13 +18,6 @@ repository-code: "https://github.com/dstroy0/idemIP"
 url: "https://github.com/dstroy0/idemIP"
 license: AGPL-3.0-or-later
 doi: 10.5281/zenodo.25700103
-identifiers:
-  - type: doi
-    value: 10.5281/zenodo.25700103
-    description: Each release
-  - type: doi
-    value: 10.5281/zenodo.25700104
-    description: Release 0.4.0
 version: 0.4.1
 date-released: "2026-12-27"
 keywords:
