@@ -4358,6 +4358,8 @@ static const embed_u8 *d_ip6_answer(embed_u8 *work, const embed_u8 *ip6)
 //
 // RFC 4862 sec 5.4.2: "an interface MUST receive and process datagrams sent to the all-nodes multicast address or
 // solicited-node multicast address of the tentative address during the delay period."
+//
+// RFC 4291 sec 2.5.3: "A packet received on an interface with a destination address of loopback must be dropped."
 static DispatchDest d_ip6_dest(embed_u8 *work, const embed_u8 *dst, const embed_u8 *src)
 {
     DispatchCtx *ctx = D_CTX(work);

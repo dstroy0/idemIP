@@ -402,37 +402,37 @@ int main(void)
 #endif
   run_test(test_bind_takes_forcerenew_with_rfc_6704_alone, "test_bind_takes_forcerenew_with_rfc_6704_alone", 3900);
 #if (IDEMIP_ENABLE_DHCP4_FORCERENEW)
-  run_test(test_the_discover_and_the_request_carry_option_145, "test_the_discover_and_the_request_carry_option_145", 4016);
-  run_test(test_a_signed_forcerenew_starts_a_renewal, "test_a_signed_forcerenew_starts_a_renewal", 4036);
-  run_test(test_a_forcerenew_that_fails_a_check_is_discarded, "test_a_forcerenew_that_fails_a_check_is_discarded", 4060);
-  run_test(test_a_forcerenew_with_no_nonce_held_is_discarded, "test_a_forcerenew_with_no_nonce_held_is_discarded", 4104);
-  run_test(test_a_forcerenew_does_not_replace_an_owed_release, "test_a_forcerenew_does_not_replace_an_owed_release", 4123);
-  run_test(test_a_forcerenew_in_renewing_and_in_rebinding_asks_at_once, "test_a_forcerenew_in_renewing_and_in_rebinding_asks_at_once", 4135);
-  run_test(test_a_forcerenew_renews_an_infinite_lease, "test_a_forcerenew_renews_an_infinite_lease", 4162);
-  run_test(test_an_ack_without_the_nonce_its_offer_promised_returns_to_init, "test_an_ack_without_the_nonce_its_offer_promised_returns_to_init", 4177);
-  run_test(test_a_server_that_promised_no_nonce_binds_without_one, "test_a_server_that_promised_no_nonce_binds_without_one", 4198);
-  run_test(test_the_nonce_follows_the_server_that_gave_it, "test_the_nonce_follows_the_server_that_gave_it", 4213);
+  run_test(test_the_discover_and_the_request_carry_option_145, "test_the_discover_and_the_request_carry_option_145", 4020);
+  run_test(test_a_signed_forcerenew_starts_a_renewal, "test_a_signed_forcerenew_starts_a_renewal", 4045);
+  run_test(test_a_forcerenew_that_fails_a_check_is_discarded, "test_a_forcerenew_that_fails_a_check_is_discarded", 4072);
+  run_test(test_a_forcerenew_with_no_nonce_held_is_discarded, "test_a_forcerenew_with_no_nonce_held_is_discarded", 4116);
+  run_test(test_a_forcerenew_does_not_replace_an_owed_release, "test_a_forcerenew_does_not_replace_an_owed_release", 4135);
+  run_test(test_a_forcerenew_in_renewing_and_in_rebinding_asks_at_once, "test_a_forcerenew_in_renewing_and_in_rebinding_asks_at_once", 4147);
+  run_test(test_a_forcerenew_renews_an_infinite_lease, "test_a_forcerenew_renews_an_infinite_lease", 4174);
+  run_test(test_an_ack_without_the_nonce_its_offer_promised_returns_to_init, "test_an_ack_without_the_nonce_its_offer_promised_returns_to_init", 4192);
+  run_test(test_a_server_that_promised_no_nonce_binds_without_one, "test_a_server_that_promised_no_nonce_binds_without_one", 4213);
+  run_test(test_the_nonce_follows_the_server_that_gave_it, "test_the_nonce_follows_the_server_that_gave_it", 4228);
 #endif
 #if (IDEMIP_ENABLE_DHCP4_FORCERENEW && IDEMIP_ENABLE_DHCP4_RAPID_COMMIT)
-  run_test(test_a_rapid_ack_owes_a_nonce_only_to_the_server_that_offered, "test_a_rapid_ack_owes_a_nonce_only_to_the_server_that_offered", 4244);
+  run_test(test_a_rapid_ack_owes_a_nonce_only_to_the_server_that_offered, "test_a_rapid_ack_owes_a_nonce_only_to_the_server_that_offered", 4259);
 #endif
-  run_test(test_bind_takes_the_anonymity_profile_with_rfc_7844_alone, "test_bind_takes_the_anonymity_profile_with_rfc_7844_alone", 4293);
+  run_test(test_bind_takes_the_anonymity_profile_with_rfc_7844_alone, "test_bind_takes_the_anonymity_profile_with_rfc_7844_alone", 4308);
 #if (IDEMIP_ENABLE_DHCP_ANONYMITY)
-  run_test(test_the_profile_refuses_each_option_that_it_leaves_out, "test_the_profile_refuses_each_option_that_it_leaves_out", 4305);
+  run_test(test_the_profile_refuses_each_option_that_it_leaves_out, "test_the_profile_refuses_each_option_that_it_leaves_out", 4320);
 #endif
 #if (IDEMIP_ENABLE_DHCP_ANONYMITY) && (IDEMIP_ENABLE_DHCP4_CLIENT_ID)
-  run_test(test_the_profile_takes_no_duid_but_that_of_the_hardware_address, "test_the_profile_takes_no_duid_but_that_of_the_hardware_address", 4329);
+  run_test(test_the_profile_takes_no_duid_but_that_of_the_hardware_address, "test_the_profile_takes_no_duid_but_that_of_the_hardware_address", 4344);
 #endif
 #if (IDEMIP_ENABLE_DHCP_ANONYMITY)
-  run_test(test_each_anonymous_message_has_the_options_of_sec_3_alone, "test_each_anonymous_message_has_the_options_of_sec_3_alone", 4420);
-  run_test(test_the_anonymous_options_come_in_every_order, "test_the_anonymous_options_come_in_every_order", 4447);
-  run_test(test_the_profile_asks_for_no_earlier_address, "test_the_profile_asks_for_no_earlier_address", 4484);
+  run_test(test_each_anonymous_message_has_the_options_of_sec_3_alone, "test_each_anonymous_message_has_the_options_of_sec_3_alone", 4435);
+  run_test(test_the_anonymous_options_come_in_every_order, "test_the_anonymous_options_come_in_every_order", 4462);
+  run_test(test_the_profile_asks_for_no_earlier_address, "test_the_profile_asks_for_no_earlier_address", 4499);
 #endif
-  run_test(test_each_message_keeps_to_table_5, "test_each_message_keeps_to_table_5", 4564);
-  run_test(test_bind_takes_a_vendor_class_with_the_feature_alone, "test_bind_takes_a_vendor_class_with_the_feature_alone", 4630);
+  run_test(test_each_message_keeps_to_table_5, "test_each_message_keeps_to_table_5", 4579);
+  run_test(test_bind_takes_a_vendor_class_with_the_feature_alone, "test_bind_takes_a_vendor_class_with_the_feature_alone", 4645);
 #if (IDEMIP_ENABLE_DHCP4_VENDOR_CLASS)
-  run_test(test_the_vendor_class_goes_in_each_message_that_asks, "test_the_vendor_class_goes_in_each_message_that_asks", 4672);
-  run_test(test_bind_refuses_an_unusable_vendor_class, "test_bind_refuses_an_unusable_vendor_class", 4706);
+  run_test(test_the_vendor_class_goes_in_each_message_that_asks, "test_the_vendor_class_goes_in_each_message_that_asks", 4687);
+  run_test(test_bind_refuses_an_unusable_vendor_class, "test_bind_refuses_an_unusable_vendor_class", 4721);
 #endif
 
   return UNITY_END();

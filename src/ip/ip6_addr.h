@@ -168,6 +168,9 @@ EMBED_INLINE embed_bool idemip_ip6_addr_leading_zero(const embed_u8 *addr, embed
  * loopback address and both embedded-IPv4 forms, so those four are split apart inside that branch:
  * sec 2.5.2's all-zero address and sec 2.5.3's ::1 both also match sec 2.5.5.1's shape and are taken
  * before it.
+ *
+ * RFC 4291 sec 2.4: "implementations must treat all addresses that do not start with any of the above-listed prefixes
+ * as Global Unicast addresses."
  */
 EMBED_INLINE IdemIpIp6Type idemip_ip6_addr_type(const embed_u8 *addr)
 {
@@ -286,7 +289,7 @@ EMBED_INLINE embed_bool idemip_ip6_addr_prefix_eq(const embed_u8 *a, const embed
  * @brief Write the RFC 4291 sec 2.7.1 solicited-node address of @p addr into @p out.
  *
  * The prefix FF02:0:0:0:0:1:FF00::/104 is thirteen octets, and the low-order 24 bits of @p addr are
- * the three that follow.
+ * the three that follow. RFC 4291 sec 2.7.1: "thereby reducing the number of multicast addresses a node must join."
  */
 EMBED_INLINE void idemip_ip6_addr_solicited(embed_u8 *out, const embed_u8 *addr)
 {

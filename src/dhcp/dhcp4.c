@@ -1227,6 +1227,8 @@ static embed_bool dhcp4_rapid_ack(embed_u8 *work, const Dhcp4Opts *o, const embe
 // selecting state omits a valid DHCP authentication option for the Forcerenew Nonce Authentication
 // protocol, the client MUST discard the message and return to the INIT state." A rapid DHCPACK can come
 // from a server that is not the one that offered, and that server has indicated nothing.
+// RFC 6704 sec 3.1.4: "The client MUST validate the DHCP ACK message contains a Forcerenew Nonce in a DHCP
+// authentication option."
 static embed_bool dhcp4_nonce_missing(const Dhcp4Ctx *ctx, const Dhcp4Opts *o)
 {
     if (!ctx->nonce_due || dhcp4_auth_is(o, IDEMIP_DHCP4_AUTH_TYPE_NONCE))
@@ -1277,6 +1279,8 @@ static embed_bool dhcp4_digest_ok(Dhcp4Ctx *ctx, const Dhcp4Opts *o, const embed
 // has the receiver check the replay detection value first and then the digest, and RFC 6704 sec 5: "FORCERENEW
 // messages failing the authentication should be silently discarded by the client." A machine holds a nonce
 // only with a lease. One with a DHCPRELEASE or a DHCPDECLINE to send gives the lease up and does not renew it.
+// RFC 6704 sec 3: "The Forcerenew message MUST be authenticated using either"
+// RFC 6704 sec 5: "the FORCERENEW message MUST be authenticated using the procedures"
 static embed_bool dhcp4_forcerenew(embed_u8 *work, const Dhcp4Opts *o, const embed_u8 *msg, embed_word len)
 {
     Dhcp4Ctx *ctx = DHCP4_CTX(work);
@@ -1858,6 +1862,9 @@ static embed_u16 dhcp4_count_secs(Dhcp4Ctx *ctx, IdemIpMs now)
 // remaining octets of the 'vend' field SHOULD be set to zero."
 // RFC 4039 sec 3.1: "MUST include the 'server identifier' option to indicate which server it has selected"
 // RFC 4039 sec 4: "A client MUST include this option in a DHCPDISCOVER message"
+// RFC 6704 sec 3.1.1: "A DHCP client MUST NOT send DHCP messages with authentication options where the protocol value
+// is Forcerenew Nonce Authentication." RFC 6704 sec 3.1.3: "The DHCP Discovery or Request message from the client MUST
+// contain the FORCERENEW_NONCE_CAPABLE (145) option if the Forcerenew Nonce Protocol is to be used by the server."
 static void dhcp4_write(embed_u8 *work)
 {
     Dhcp4Io *io = DHCP4_IO(work);

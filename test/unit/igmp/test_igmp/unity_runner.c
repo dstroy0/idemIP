@@ -297,12 +297,12 @@ int main(void)
   run_test(test_an_igmpv1_timer_that_expires_first_leaves_the_igmpv2_mode, "test_an_igmpv1_timer_that_expires_first_leaves_the_igmpv2_mode", 2498);
   run_test(test_a_passed_igmpv2_timer_is_kept_by_a_later_query, "test_a_passed_igmpv2_timer_is_kept_by_a_later_query", 2519);
   run_test(test_a_write_without_room_is_refused_and_the_retry_writes_it, "test_a_write_without_room_is_refused_and_the_retry_writes_it", 2533);
-  run_test(test_rfc4604_a_listen_with_no_source_is_refused_in_the_ssm_range, "test_rfc4604_a_listen_with_no_source_is_refused_in_the_ssm_range", 2576);
-  run_test(test_rfc9776_an_older_query_is_reported_for_the_log, "test_rfc9776_an_older_query_is_reported_for_the_log", 2612);
-  run_test(test_rfc9776_the_host_compatibility_mode_can_be_disabled, "test_rfc9776_the_host_compatibility_mode_can_be_disabled", 2637);
-  run_test(test_rfc4604_an_older_report_does_not_suppress_the_record_of_a_channel, "test_rfc4604_an_older_report_does_not_suppress_the_record_of_a_channel", 2672);
-  run_test(test_the_query_fields_decode_as_sec_4_1_prints, "test_the_query_fields_decode_as_sec_4_1_prints", 2695);
-  run_test(test_the_wait_reaches_each_timer, "test_the_wait_reaches_each_timer", 2743);
+  run_test(test_rfc4604_a_listen_with_no_source_is_refused_in_the_ssm_range, "test_rfc4604_a_listen_with_no_source_is_refused_in_the_ssm_range", 2581);
+  run_test(test_rfc9776_an_older_query_is_reported_for_the_log, "test_rfc9776_an_older_query_is_reported_for_the_log", 2619);
+  run_test(test_rfc9776_the_host_compatibility_mode_can_be_disabled, "test_rfc9776_the_host_compatibility_mode_can_be_disabled", 2644);
+  run_test(test_rfc4604_an_older_report_does_not_suppress_the_record_of_a_channel, "test_rfc4604_an_older_report_does_not_suppress_the_record_of_a_channel", 2681);
+  run_test(test_the_query_fields_decode_as_sec_4_1_prints, "test_the_query_fields_decode_as_sec_4_1_prints", 2709);
+  run_test(test_the_wait_reaches_each_timer, "test_the_wait_reaches_each_timer", 2757);
 
   return UNITY_END();
 }

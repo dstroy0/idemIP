@@ -267,11 +267,11 @@ int main(void)
   run_test(test_an_mldv2_query_in_mldv1_mode_runs_the_rfc_2710_rules, "test_an_mldv2_query_in_mldv1_mode_runs_the_rfc_2710_rules", 2200);
   run_test(test_an_mldv1_specific_query_does_not_change_the_mode, "test_an_mldv1_specific_query_does_not_change_the_mode", 2222);
   run_test(test_resend_restates_every_group_of_the_interface, "test_resend_restates_every_group_of_the_interface", 2250);
-  run_test(test_rfc4604_a_listen_with_no_source_is_refused_in_the_ssm_range, "test_rfc4604_a_listen_with_no_source_is_refused_in_the_ssm_range", 2300);
-  run_test(test_rfc9777_an_older_query_is_reported_for_the_log, "test_rfc9777_an_older_query_is_reported_for_the_log", 2339);
-  run_test(test_rfc9777_the_host_compatibility_mode_can_be_disabled, "test_rfc9777_the_host_compatibility_mode_can_be_disabled", 2359);
-  run_test(test_rfc4604_an_older_report_does_not_suppress_the_record_of_a_channel, "test_rfc4604_an_older_report_does_not_suppress_the_record_of_a_channel", 2380);
-  run_test(test_the_wait_reaches_each_timer, "test_the_wait_reaches_each_timer", 2432);
+  run_test(test_rfc4604_a_listen_with_no_source_is_refused_in_the_ssm_range, "test_rfc4604_a_listen_with_no_source_is_refused_in_the_ssm_range", 2305);
+  run_test(test_rfc9777_an_older_query_is_reported_for_the_log, "test_rfc9777_an_older_query_is_reported_for_the_log", 2346);
+  run_test(test_rfc9777_the_host_compatibility_mode_can_be_disabled, "test_rfc9777_the_host_compatibility_mode_can_be_disabled", 2366);
+  run_test(test_rfc4604_an_older_report_does_not_suppress_the_record_of_a_channel, "test_rfc4604_an_older_report_does_not_suppress_the_record_of_a_channel", 2389);
+  run_test(test_the_wait_reaches_each_timer, "test_the_wait_reaches_each_timer", 2446);
 
   return UNITY_END();
 }

@@ -4013,12 +4013,18 @@ static embed_bool sends_capable(void)
 
 // RFC 6704 sec 3.1.4: the client includes option 145 "in all DHCP Discover and Request messages". No other message, and
 // no message of a client that is not configured for it, carries the option.
+//
+// RFC 6704 sec 3.1.1: "A DHCP client MUST NOT send DHCP messages with authentication options where the protocol value
+// is Forcerenew Nonce Authentication." RFC 6704 sec 3.1.3: "The DHCP Discovery or Request message from the client MUST
+// contain the FORCERENEW_NONCE_CAPABLE (145) option if the Forcerenew Nonce Protocol is to be used by the server."
 void test_the_discover_and_the_request_carry_option_145(void)
 {
     renew_to_selecting(&g_cfg_renew);
     TEST_ASSERT_TRUE(sends_capable());
+    TEST_ASSERT_NULL(opt_find(g_out, IDEMIP_DHCP4_IO(work_a)->len, IDEMIP_DHCP4_OPT_AUTH, EMBED_NULL));
     renew_offer_in(g_capable, EMBED_SIZEOF(g_capable));
     TEST_ASSERT_TRUE(sends_capable());
+    TEST_ASSERT_NULL(opt_find(g_out, IDEMIP_DHCP4_IO(work_a)->len, IDEMIP_DHCP4_OPT_AUTH, EMBED_NULL));
     auth_fill(IDEMIP_DHCP4_AUTH_TYPE_NONCE, 5u, g_nonce);
     renew_ack_in(IP_SERVER, 3600u, EMBED_SIZEOF(g_auth));
     Dhcp4.release(work_a);
@@ -4033,6 +4039,9 @@ void test_the_discover_and_the_request_carry_option_145(void)
 // RFC 3203 sec 2.2: the client "will change its state to the RENEW state, and will then try to renew its lease". The
 // DHCPREQUEST is the unicast one of T1. A relay can change 'hops' and 'giaddr', and RFC 3118 sec 3 hashes them as zero.
 // The answer to the renewal has no nonce, so the first one stays good, and its counter must rise.
+//
+// RFC 6704 sec 3.1.4: "The client MUST record the Forcerenew Nonce from any valid ACK it receives, if the ACK contains
+// one."
 void test_a_signed_forcerenew_starts_a_renewal(void)
 {
     renew_to_bound(3600u);
@@ -4057,6 +4066,9 @@ void test_a_signed_forcerenew_starts_a_renewal(void)
 
 // RFC 6704 sec 5: "FORCERENEW messages failing the authentication should be silently discarded by the client." RFC 3203
 // sec 2.2 discards one that is not unicast. Each of these leaves the lease as it was.
+//
+// RFC 6704 sec 3: "The Forcerenew message MUST be authenticated using either"
+// RFC 6704 sec 5: "the FORCERENEW message MUST be authenticated using the procedures"
 void test_a_forcerenew_that_fails_a_check_is_discarded(void)
 {
     renew_to_bound(3600u);
@@ -4174,6 +4186,9 @@ void test_a_forcerenew_renews_an_infinite_lease(void)
 
 // RFC 6704 sec 3.1.4: a DHCPACK that "omits a valid DHCP authentication option", from a server whose offer had option
 // 145, returns the client to INIT. Each row breaks one field of a good option, and the last leaves it out.
+//
+// RFC 6704 sec 3.1.4: "The client MUST validate the DHCP ACK message contains a Forcerenew Nonce in a DHCP
+// authentication option."
 void test_an_ack_without_the_nonce_its_offer_promised_returns_to_init(void)
 {
     static const embed_u8 field[4] = {IDEMIP_DHCP4_AUTH_OFF_PROTOCOL, IDEMIP_DHCP4_AUTH_OFF_ALGORITHM,

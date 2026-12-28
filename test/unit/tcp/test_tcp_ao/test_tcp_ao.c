@@ -256,6 +256,10 @@ static embed_word option_at(void)
 //
 // RFC 5925 sec 1.2: "TCP-AO SHOULD be implemented where the protection afforded by TCP authentication is needed,"
 // RFC 5925 sec 7.4: "TCP-AO MUST be the last TCP option processed on outgoing segments,"
+// RFC 5926 sec 2.2: "All four components MUST be implemented in order for the implementation to be fully compliant with
+// this RFC." RFC 5926 sec 2.2: "MUST KDF_HMAC_SHA1 MUST KDF_AES_128_CMAC" RFC 5926 sec 2.2: "Requirement Authentication
+// Algorithm ------------ ------------------------ MUST HMAC-SHA-1-96" RFC 5926 sec 2.2: "MUST AES-128-CMAC-96
+// [NIST-SP800-38B][FIPS197] Requirement Key Derivation Function (KDF)"
 void test_sign_gives_each_packet_of_rfc_9235(void)
 {
     for (embed_word i = 0u; i < EMBED_SIZEOF(g_packets) / EMBED_SIZEOF(g_packets[0]); i++)

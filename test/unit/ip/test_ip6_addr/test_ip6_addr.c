@@ -226,6 +226,8 @@ void test_sec2_4_multicast_and_link_local(void)
 // "Global Unicast (everything else)", with sec 2.2's own example 2001:DB8:0:0:8:800:200C:417A.
 //
 // RFC 8504 sec 6.1: "The IPv6 Addressing Architecture [RFC4291] MUST be supported."
+// RFC 4291 sec 2.4: "implementations must treat all addresses that do not start with any of the above-listed prefixes
+// as Global Unicast addresses."
 void test_sec2_4_global_unicast_is_everything_else(void)
 {
     Ip6Addr.clear(work_a);
@@ -385,11 +387,11 @@ void test_sec2_7_1_high_order_bits_alias(void)
     Ip6Addr.clear(work_a);
     a6(addr_a, 0x4037u, 0, 0, 0, 0x0001u, 0x0800u, 0x200Eu, 0x8C6Cu);
     a6(addr_b, 0x2001u, 0x0DB8u, 0x1234u, 0, 0, 0, 0x110Eu, 0x8C6Cu);
+    a6(want, 0xFF02u, 0, 0, 0, 0, 0x0001u, 0xFF0Eu, 0x8C6Cu);
 
     IDEMIP_IP6_ADDR_IO(work_a)->solicited_args.addr = addr_a;
     Ip6Addr.solicited(work_a);
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = want, .at = IDEMIP_IP6_ADDR_IO(work_a)->solicited,
-               .size = IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(want, IDEMIP_IP6_ADDR_IO(work_a)->solicited, IDEMIP_IP6_ADDR_LEN);
 
     IDEMIP_IP6_ADDR_IO(work_a)->solicited_args.addr = addr_b;
     Ip6Addr.solicited(work_a);

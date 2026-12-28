@@ -184,22 +184,22 @@ int main(void)
   run_test(test_an_advertisement_takes_nothing_of_another_back, "test_an_advertisement_takes_nothing_of_another_back", 1517);
   run_test(test_the_router_flag_goes_with_the_configuration, "test_the_router_flag_goes_with_the_configuration", 1554);
   run_test(test_a_router_uses_the_values_that_it_advertises, "test_a_router_uses_the_values_that_it_advertises", 1577);
-  run_test(test_the_answers_of_an_anycast_address, "test_the_answers_of_an_anycast_address", 1612);
-  run_test(test_an_advertisement_of_our_address, "test_an_advertisement_of_our_address", 1637);
-  run_test(test_the_answer_goes_straight_to_the_neighbor, "test_the_answer_goes_straight_to_the_neighbor", 1658);
-  run_test(test_an_entry_of_another_owner_changes_no_row, "test_an_entry_of_another_owner_changes_no_row", 1675);
-  run_test(test_a_tick_without_the_unit_asks_for_no_router, "test_a_tick_without_the_unit_asks_for_no_router", 1701);
-  run_test(test_a_subnet_has_a_prefix_or_a_route, "test_a_subnet_has_a_prefix_or_a_route", 1776);
-  run_test(test_a_subnet_with_no_room_is_busy, "test_a_subnet_with_no_room_is_busy", 1813);
-  run_test(test_a_subnet_whose_address_is_a_duplicate, "test_a_subnet_whose_address_is_a_duplicate", 1870);
-  run_test(test_a_subnet_with_no_identifier, "test_a_subnet_with_no_identifier", 1892);
-  run_test(test_a_host_does_not_advertise, "test_a_host_does_not_advertise", 1913);
-  run_test(test_the_first_message_waits_for_the_link_local_address, "test_the_first_message_waits_for_the_link_local_address", 1938);
-  run_test(test_a_full_ring_does_not_lose_an_advertisement, "test_a_full_ring_does_not_lose_an_advertisement", 1958);
-  run_test(test_a_router_advertises_again_when_its_link_comes_back, "test_a_router_advertises_again_when_its_link_comes_back", 1982);
-  run_test(test_the_group_of_the_routers_waits_for_the_ring, "test_the_group_of_the_routers_waits_for_the_ring", 2006);
-  run_test(test_a_router_with_a_configuration_that_is_not_valid_is_silent, "test_a_router_with_a_configuration_that_is_not_valid_is_silent", 2028);
-  run_test(test_a_message_that_is_due_goes_out, "test_a_message_that_is_due_goes_out", 2045);
+  run_test(test_the_answers_of_an_anycast_address, "test_the_answers_of_an_anycast_address", 1614);
+  run_test(test_an_advertisement_of_our_address, "test_an_advertisement_of_our_address", 1639);
+  run_test(test_the_answer_goes_straight_to_the_neighbor, "test_the_answer_goes_straight_to_the_neighbor", 1660);
+  run_test(test_an_entry_of_another_owner_changes_no_row, "test_an_entry_of_another_owner_changes_no_row", 1677);
+  run_test(test_a_tick_without_the_unit_asks_for_no_router, "test_a_tick_without_the_unit_asks_for_no_router", 1703);
+  run_test(test_a_subnet_has_a_prefix_or_a_route, "test_a_subnet_has_a_prefix_or_a_route", 1778);
+  run_test(test_a_subnet_with_no_room_is_busy, "test_a_subnet_with_no_room_is_busy", 1815);
+  run_test(test_a_subnet_whose_address_is_a_duplicate, "test_a_subnet_whose_address_is_a_duplicate", 1872);
+  run_test(test_a_subnet_with_no_identifier, "test_a_subnet_with_no_identifier", 1894);
+  run_test(test_a_host_does_not_advertise, "test_a_host_does_not_advertise", 1915);
+  run_test(test_the_first_message_waits_for_the_link_local_address, "test_the_first_message_waits_for_the_link_local_address", 1940);
+  run_test(test_a_full_ring_does_not_lose_an_advertisement, "test_a_full_ring_does_not_lose_an_advertisement", 1960);
+  run_test(test_a_router_advertises_again_when_its_link_comes_back, "test_a_router_advertises_again_when_its_link_comes_back", 1984);
+  run_test(test_the_group_of_the_routers_waits_for_the_ring, "test_the_group_of_the_routers_waits_for_the_ring", 2008);
+  run_test(test_a_router_with_a_configuration_that_is_not_valid_is_silent, "test_a_router_with_a_configuration_that_is_not_valid_is_silent", 2030);
+  run_test(test_a_message_that_is_due_goes_out, "test_a_message_that_is_due_goes_out", 2047);
 
   return UNITY_END();
 }

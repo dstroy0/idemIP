@@ -609,6 +609,8 @@ static embed_bool forward_is_open(const Ip6PathArgs *ask, embed_u8 from, embed_u
 //
 // RFC 6437 sec 2: "A forwarding node MUST either leave a non-zero flow label value unchanged or change it only for
 // compelling operational security reasons as described in Section 6.1."
+// RFC 4291 sec 2.5.7: "The special behavior of this prefix defined in [RFC3513] must no longer be supported in new
+// implementations (i.e., new implementations must treat this prefix as Global Unicast)."
 static void forward_ip6(embed_u8 *work)
 {
     ForwardIo *const io = FORWARD_IO(work);

@@ -561,6 +561,20 @@ void test_a_router_leaves_the_flow_label(void)
 #endif
 }
 
+// RFC 4291 sec 2.5.7: "The special behavior of this prefix defined in [RFC3513] must no longer be supported in new
+// implementations (i.e., new implementations must treat this prefix as Global Unicast)."
+void test_a_router_sends_a_site_local_destination_on(void)
+{
+#if IDEMIP_ENABLE_IPV6
+    static const RouterAddr6 site = {0xFEu, 0xC0u, [15] = 9u};
+    (void)r_packet6(r6_host[0], site, 8u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, from(0u));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(site, idemip_ip6_dst(r_sent(0u, 1u, r_gateway_mac)), IDEMIP_IP6_ADDR_LEN);
+#else
+    TEST_IGNORE_MESSAGE("IPv6 is off");
+#endif
+}
+
 // RFC 4293 sec 5: a packet that finds no place is an output discard.
 //
 // RFC 4443 sec 3.1: "An ICMPv6 message MUST NOT be generated if a packet is dropped due to congestion."

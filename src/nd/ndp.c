@@ -2228,6 +2228,8 @@ void idemip_ndp_input(embed_u8 *work)
 
 // RFC 8504 sec 6.2: "A host SHOULD support assigning multiple addresses as described in [RFC7934]."
 // RFC 4429 sec 3.1: "Optimistic DAD SHOULD NOT be used for manually entered addresses."
+// RFC 4291 sec 2.6: "the nodes to which the address is assigned must be explicitly configured to know that it is an
+// anycast address."
 void idemip_ndp_assign(embed_u8 *work)
 {
     if (!work)

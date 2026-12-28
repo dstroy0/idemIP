@@ -687,6 +687,9 @@ static embed_bool igmp_same(const embed_u32 *rows, embed_u8 n, const embed_u32 *
 
 // RFC 4607 sec 1: "IPv4 addresses in the 232/8 (232.0.0.0 to 232.255.255.255) range are currently
 // designated as source-specific multicast (SSM) destination addresses". The knobs set the range.
+// RFC 4604 sec 2: "The GMP module on a host or router SHOULD have a configuration option to set the SSM address
+// range(s)." RFC 4604 sec 2: "If this configuration option exists, it MUST default to the IANA-allocated SSM range."
+// RFC 4604 sec 2: "The mechanism for setting this configuration option MUST at least allow for manual configuration."
 static embed_bool igmp_ssm(embed_u32 group)
 {
 #if IDEMIP_ENABLE_SSM
@@ -712,6 +715,8 @@ static embed_bool igmp_ssm(embed_u32 group)
 // fall within the SSM address range"
 // RFC 9776 sec 4.2.13: "An SSM-aware host SHOULD NOT send a CHANGE_TO_EXCLUDE_MODE record type for multicast addresses
 // that fall within the SSM address range."
+// RFC 4604 sec 2.1: "it SHOULD return an error to the application"
+// RFC 4604 sec 2.2.2: "An SSM-aware host SHOULD NOT send any of the following record types for an SSM address."
 static void igmp_listen_to(embed_u8 *work, IdemIpIgmpMode mode, const embed_u32 *sources, embed_u8 nsrc)
 {
     IgmpIo *io = IGMP_IO(work);
@@ -1533,6 +1538,8 @@ void idemip_igmp_find(embed_u8 *work)
 // RFC 9776 sec 7.2.1: "This configuration option SHOULD be disabled by default."
 // RFC 9776 sec 7.2.1: "An SSM-aware host that receives an IGMPv1 Query, an IGMPv2 General Query, or an IGMPv2 Group
 // Specific Query for a multicast address in the SSM address range SHOULD log an error."
+// RFC 4604 sec 2.2.3: "A host SHOULD log an error if it receives an IGMPv1, IGMPv2, or MLDv1 query for an SSM address"
+// RFC 4604 sec 2.2.5: "A host SHOULD log an error in this case"
 void idemip_igmp_query_in(embed_u8 *work)
 {
     if (!work)
@@ -1607,6 +1614,7 @@ void idemip_igmp_query_in(embed_u8 *work)
 // This one does not, since the Report carries no source.
 //
 // RFC 9776 sec 7.2.2: "SSM-aware hosts MUST NOT allow its IGMPv3 Membership Record to be suppressed."
+// RFC 4604 sec 2.2.1: "An SSM-aware host, however, MUST NOT allow its report to be suppressed in this situation"
 void idemip_igmp_report_in(embed_u8 *work)
 {
     if (!work)

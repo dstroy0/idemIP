@@ -244,6 +244,8 @@ typedef struct
 
 // RFC 5926 sec 3.1.1: the traffic key is the PRF of ( i || Label || Context || Output_Length ), with i at 1. One run of
 // the PRF gives all the bits of either algorithm. The Context is that of RFC 5925 sec 5.2, Figures 7 and 8.
+// RFC 5926 sec 2.2: "All four components MUST be implemented in order for the implementation to be fully compliant with
+// this RFC." RFC 5926 sec 2.2: "MUST KDF_HMAC_SHA1 MUST KDF_AES_128_CMAC"
 static void tcp_ao_derive(embed_u8 *work, const TcpAoKey *key, const TcpAoSeen *seen)
 {
     static const embed_u8 label[TCP_AO_LABEL_LEN] = {'T', 'C', 'P', '-', 'A', 'O'};
@@ -288,6 +290,8 @@ static void tcp_ao_derive(embed_u8 *work, const TcpAoKey *key, const TcpAoSeen *
 
 // RFC 5925 sec 5.1: the SNE, the pseudo-header, the TCP header with its checksum and the MAC field at zero, and the
 // data. Without the options, the MAC skips each option but this one. The return is in the work region.
+// RFC 5926 sec 2.2: "Requirement Authentication Algorithm ------------ ------------------------ MUST HMAC-SHA-1-96"
+// RFC 5926 sec 2.2: "MUST AES-128-CMAC-96 [NIST-SP800-38B][FIPS197] Requirement Key Derivation Function (KDF)"
 static const embed_u8 *tcp_ao_mac(embed_u8 *work, const TcpAoKey *key, const TcpAoSeen *seen)
 {
     const embed_word hdr_len = idemip_tcp_hdr_len(seen->seg);

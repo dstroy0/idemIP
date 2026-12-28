@@ -206,6 +206,9 @@ static embed_bool mld6_is_multicast(const embed_u8 *addr)
 
 // RFC 4607 sec 1: "the address prefix FF3x::/32 is reserved for source-specific multicast use, where 'x' is
 // any valid scope identifier". The knobs set the range.
+// RFC 4604 sec 2: "The GMP module on a host or router SHOULD have a configuration option to set the SSM address
+// range(s)." RFC 4604 sec 2: "If this configuration option exists, it MUST default to the IANA-allocated SSM range."
+// RFC 4604 sec 2: "The mechanism for setting this configuration option MUST at least allow for manual configuration."
 static embed_bool mld6_ssm(const embed_u8 *addr)
 {
 #if IDEMIP_ENABLE_SSM
@@ -713,6 +716,8 @@ static embed_bool mld6_same(const Mld6Row *rows, embed_u8 n, const Mld6Row *othe
 // fall within the SSM address range"
 // RFC 9777 sec 5.2.13: "An SSM-aware host SHOULD NOT send a CHANGE_TO_EXCLUDE_MODE record type for multicast addresses
 // that fall within the SSM address range."
+// RFC 4604 sec 2.1: "it SHOULD return an error to the application"
+// RFC 4604 sec 2.2.2: "An SSM-aware host SHOULD NOT send any of the following record types for an SSM address."
 static void mld6_listen_to(embed_u8 *work, IdemIpMld6Mode mode, const embed_u8 *sources, embed_u8 nsrc)
 {
     Mld6Io *io = MLD6_IO(work);
@@ -1489,6 +1494,8 @@ void idemip_mld6_find(embed_u8 *work)
 // RFC 9777 sec 8.2.1: "It is RECOMMENDED that implementations provide a configuration option to disable the use of Host
 // Compatibility Mode to allow networks to operate only in SSM mode."
 // RFC 9777 sec 8.2.1: "This configuration option SHOULD be disabled by default."
+// RFC 4604 sec 2.2.3: "A host SHOULD log an error if it receives an IGMPv1, IGMPv2, or MLDv1 query for an SSM address"
+// RFC 4604 sec 2.2.5: "A host SHOULD log an error in this case"
 void idemip_mld6_query_in(embed_u8 *work)
 {
     if (!work)
@@ -1554,6 +1561,8 @@ void idemip_mld6_query_in(embed_u8 *work)
 // says a host in MLDv2 mode "MAY allow its MLD Version 2 Multicast Listener Report to be
 // suppressed by an MLDv1 Multicast Listener Report". This one does not, since the Report carries no source. A
 // Report for a group this node does not listen to on that interface is ERR.
+//
+// RFC 4604 sec 2.2.1: "An SSM-aware host, however, MUST NOT allow its report to be suppressed in this situation"
 void idemip_mld6_report_in(embed_u8 *work)
 {
     if (!work)

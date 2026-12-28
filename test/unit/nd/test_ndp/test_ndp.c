@@ -1609,6 +1609,8 @@ void test_a_router_uses_the_values_that_it_advertises(void)
 // random time between 0 and MAX_ANYCAST_DELAY_TIME seconds."
 // RFC 4861 sec 7.2.7: "Neighbor Advertisements sent in response to a Neighbor Solicitation SHOULD be delayed by a
 // random time between 0 and MAX_ANYCAST_DELAY_TIME to reduce the probability of network congestion."
+// RFC 4291 sec 2.6: "the nodes to which the address is assigned must be explicitly configured to know that it is an
+// anycast address."
 void test_the_answers_of_an_anycast_address(void)
 {
     one_host();

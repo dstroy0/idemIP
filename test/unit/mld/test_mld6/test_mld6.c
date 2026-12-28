@@ -2297,6 +2297,11 @@ static const embed_u8 g_ssm[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x3E, 0, 0, 0, 0, 0, 0
 // fall within the SSM address range"
 // RFC 9777 sec 5.2.13: "An SSM-aware host SHOULD NOT send a CHANGE_TO_EXCLUDE_MODE record type for multicast addresses
 // that fall within the SSM address range."
+// RFC 4604 sec 2: "The GMP module on a host or router SHOULD have a configuration option to set the SSM address
+// range(s)." RFC 4604 sec 2: "If this configuration option exists, it MUST default to the IANA-allocated SSM range."
+// RFC 4604 sec 2: "The mechanism for setting this configuration option MUST at least allow for manual configuration."
+// RFC 4604 sec 2.1: "it SHOULD return an error to the application"
+// RFC 4604 sec 2.2.2: "An SSM-aware host SHOULD NOT send any of the following record types for an SSM address."
 void test_rfc4604_a_listen_with_no_source_is_refused_in_the_ssm_range(void)
 {
     static const embed_u8 in_range[][IDEMIP_IP6_ADDR_LEN] = {
@@ -2336,6 +2341,8 @@ void test_rfc4604_a_listen_with_no_source_is_refused_in_the_ssm_range(void)
 
 // RFC 9777 sec 8.2.1: "An SSM-aware host that receives an MLDv1 General Query or MLDv1 Group Specific Query for a
 // multicast address in the SSM address range SHOULD log an error."
+// RFC 4604 sec 2.2.3: "A host SHOULD log an error if it receives an IGMPv1, IGMPv2, or MLDv1 query for an SSM address"
+// RFC 4604 sec 2.2.5: "A host SHOULD log an error in this case"
 void test_rfc9777_an_older_query_is_reported_for_the_log(void)
 {
     const int on = IDEMIP_ENABLE_SSM;
@@ -2377,6 +2384,8 @@ void test_rfc9777_the_host_compatibility_mode_can_be_disabled(void)
 
 // RFC 4604 sec 2.2.1: an SSM-aware host "MUST NOT allow its report to be suppressed in this situation", since an
 // attacker could deny the channel to the other hosts of the link.
+//
+// RFC 4604 sec 2.2.1: "An SSM-aware host, however, MUST NOT allow its report to be suppressed in this situation"
 void test_rfc4604_an_older_report_does_not_suppress_the_record_of_a_channel(void)
 {
     Mld6.clear(work_a);
@@ -2388,6 +2397,11 @@ void test_rfc4604_an_older_report_does_not_suppress_the_record_of_a_channel(void
     TEST_ASSERT_EQUAL_INT_MESSAGE(1, sweep2(work_a, 21000u), "the MLDv1 Report suppressed the record");
     TEST_ASSERT_NOT_EQUAL(0u, do_write(work_a, EMBED_SIZEOF(g_out)));
     expect_rec(0, IS_IN, g_ssm, 1u);
+    // In MLDv1 mode, RFC 2710 sec 4 has the same Report stop the timer.
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query1(work_a, EMBED_NULL, 10000u, 30000u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_DELAYING_LISTENER, state_of(work_a, g_ssm, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_report_in(work_a, g_ssm, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_IDLE_LISTENER, state_of(work_a, g_ssm, 0u));
 }
 
 static void sweep_once(embed_u8 *w, embed_u32 now_ms)

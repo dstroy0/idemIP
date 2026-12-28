@@ -7820,6 +7820,8 @@ void test_an_arp_packet_with_no_netif_borrow_is_refused(void)
 // must never be sent outside of a single node and must never be forwarded by an IPv6 router. A packet
 // received on an interface with a destination address of loopback must be dropped." With no loopif
 // borrow there is no interface that could own it, and that last sentence is what is left.
+//
+// RFC 4291 sec 2.5.3: "A packet received on an interface with a destination address of loopback must be dropped."
 void test_a_loopback_destination_off_a_wire_is_dropped(void)
 {
     BIND_WITHOUT(work_a, loopif);

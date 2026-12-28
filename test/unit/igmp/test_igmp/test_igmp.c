@@ -2573,6 +2573,11 @@ void test_a_write_without_room_is_refused_and_the_retry_writes_it(void)
 // fall within the SSM address range"
 // RFC 9776 sec 4.2.13: "An SSM-aware host SHOULD NOT send a CHANGE_TO_EXCLUDE_MODE record type for multicast addresses
 // that fall within the SSM address range."
+// RFC 4604 sec 2: "The GMP module on a host or router SHOULD have a configuration option to set the SSM address
+// range(s)." RFC 4604 sec 2: "If this configuration option exists, it MUST default to the IANA-allocated SSM range."
+// RFC 4604 sec 2: "The mechanism for setting this configuration option MUST at least allow for manual configuration."
+// RFC 4604 sec 2.1: "it SHOULD return an error to the application"
+// RFC 4604 sec 2.2.2: "An SSM-aware host SHOULD NOT send any of the following record types for an SSM address."
 void test_rfc4604_a_listen_with_no_source_is_refused_in_the_ssm_range(void)
 {
     static const embed_u32 in_range[] = {0xE8000001u, SSM_GROUP, 0xE8FFFFFFu};
@@ -2609,6 +2614,8 @@ void test_rfc4604_a_listen_with_no_source_is_refused_in_the_ssm_range(void)
 
 // RFC 9776 sec 7.2.1: "An SSM-aware host that receives an IGMPv1 Query, an IGMPv2 General Query, or an IGMPv2 Group
 // Specific Query for a multicast address in the SSM address range SHOULD log an error."
+// RFC 4604 sec 2.2.3: "A host SHOULD log an error if it receives an IGMPv1, IGMPv2, or MLDv1 query for an SSM address"
+// RFC 4604 sec 2.2.5: "A host SHOULD log an error in this case"
 void test_rfc9776_an_older_query_is_reported_for_the_log(void)
 {
     const embed_bool on = (embed_bool)IDEMIP_ENABLE_SSM;
@@ -2669,6 +2676,8 @@ void test_rfc9776_the_host_compatibility_mode_can_be_disabled(void)
 // RFC 9776 sec 7.2.2: "SSM-aware hosts MUST NOT allow its IGMPv3 Membership Record to be suppressed." RFC 4604
 // sec 2.2.1 gives the reason: an attacker could deny the channel to the other hosts of the link. RFC 4604 sec 2.2.5 has
 // the host answer the older Query for the group.
+//
+// RFC 4604 sec 2.2.1: "An SSM-aware host, however, MUST NOT allow its report to be suppressed in this situation"
 void test_rfc4604_an_older_report_does_not_suppress_the_record_of_a_channel(void)
 {
     static const embed_u32 sources[] = {SRC_1};
@@ -2685,6 +2694,11 @@ void test_rfc4604_an_older_report_does_not_suppress_the_record_of_a_channel(void
     TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->owe.v3, "the older Report suppressed the record");
     write_into(work_a, out, EMBED_SIZEOF(out));
     check_record(out + 8, IDEMIP_IGMP_IS_IN, 1u, SSM_GROUP);
+    // In IGMPv2 mode, RFC 2236 sec 3 has the same Report stop the timer.
+    query_at(.w = work_a, .general = EMBED_TRUE, .max_resp_ms = MAXRESP_10S, .now_ms = 70000u, .rand = 5u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_DELAYING_MEMBER, state_of(work_a, SSM_GROUP, 0u));
+    report_at(work_a, SSM_GROUP, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_IDLE_MEMBER, state_of(work_a, SSM_GROUP, 0u));
 }
 
 // --- the IGMPv3 Query fields ---------------------------------------------------
