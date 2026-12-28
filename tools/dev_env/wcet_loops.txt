@@ -529,7 +529,6 @@ idemip_rdnss_wait | for embed_u8 i = 0u; i < count; i++ | define | RDNSS_ENTRIES
 [src/netif/ip4_config.c]
 conf_servers | for embed_u8 i = 0u; i < count; i++ | define | IDEMIP_DHCP4_DNS_MAX
 conf_route | for embed_u8 i = 0u; i < ctx->lease.route_count; i++ | define | IDEMIP_DHCP4_ROUTE_MAX
-conf_defaults | for IrdpHost.change(ctx->cfg.irdp_host); list->status == IDEMIP_OK; IrdpHost.change(ctx->cfg.irdp_host) | define | 2 * IDEMIP_IRDP_HOST_ROUTERS | a row says one time that a router went and one time that one came
 conf_advertised | for embed_u8 i = 0u; i < count; i++ | config | 255 | the count of the configuration has one octet
 
 [src/netif/ip6_config.c]
@@ -594,7 +593,6 @@ tcp_out_rack_deliver | while io->ctl.rack_count != 0u && (embed_i32)(io->vars.sn
 tcp_out_rack_detect | for embed_u8 left = io->ctl.rack_count; left != 0u; left-- | define | IDEMIP_TCP_RACK_SEGS
 tcp_out_tlp_probe | while walk != io->ctl.rack_tail | define | IDEMIP_TCP_RACK_SEGS
 tcp_out_accecn_option | for embed_u8 left = blocks;; left-- | define | IDEMIP_TCP_SACK_BLOCKS_MAX + 1
-tcp_out_data_end | while at != IDEMIP_TCP_PCB_NONE | define | IDEMIP_TCP_SEGS | each row is in the list one time
 tcp_out_gather | while at != IDEMIP_TCP_PCB_NONE && done < len | define | IDEMIP_TCP_SEGS | each row is in the list one time
 tcp_out_release | while tp->info.unsent != IDEMIP_TCP_PCB_NONE | define | IDEMIP_TCP_SEGS | each row is in the list one time
 tcp_out_go_back | for embed_u8 i = 0u; i < io->ctl.sacked_count; i++ | define | IDEMIP_TCP_SACK_RANGES

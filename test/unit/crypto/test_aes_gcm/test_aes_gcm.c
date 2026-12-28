@@ -264,6 +264,10 @@ void test_a_record_that_gcm_does_not_have(void)
 #if EMBED_WORD_BITS > 32
     expect_refused(12u, 0u, 0xFFFFFFFE1u);
     expect_refused(12u, 0x2000000000000000u, 4u);
+    static const embed_u8 nonce[12] = {0u};
+    const AeadRecord long_aad = {
+        .nonce = nonce, .nonce_len = EMBED_SIZEOF(nonce), .aad = key, .aad_len = 0x2000000000000000u};
+    TEST_ASSERT_FALSE(aes_gcm_parts.begin(WORK, &long_aad));
 #endif
 }
 

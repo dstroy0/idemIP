@@ -85,9 +85,9 @@ int main(void)
   run_test(test_a_record_that_is_not_right_does_not_open, "test_a_record_that_is_not_right_does_not_open", 223);
   run_test(test_the_length_in_front_of_the_associated_data, "test_the_length_in_front_of_the_associated_data", 282);
   run_test(test_a_key_has_a_last_call, "test_a_key_has_a_last_call", 300);
-  run_test(test_a_tag_alone_does_not_open, "test_a_tag_alone_does_not_open", 328);
-  run_test(test_a_record_that_ccm_does_not_have, "test_a_record_that_ccm_does_not_have", 356);
-  run_test(test_a_key_of_another_length_is_a_refusal, "test_a_key_of_another_length_is_a_refusal", 372);
+  run_test(test_a_tag_alone_does_not_open, "test_a_tag_alone_does_not_open", 337);
+  run_test(test_a_record_that_ccm_does_not_have, "test_a_record_that_ccm_does_not_have", 365);
+  run_test(test_a_key_of_another_length_is_a_refusal, "test_a_key_of_another_length_is_a_refusal", 381);
 
   return UNITY_END();
 }

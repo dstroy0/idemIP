@@ -83,11 +83,11 @@ int main(void)
   run_test(test_each_length_gives_the_values_of_openssl, "test_each_length_gives_the_values_of_openssl", 185);
   run_test(test_a_record_that_is_not_right_does_not_open, "test_a_record_that_is_not_right_does_not_open", 195);
   run_test(test_a_record_that_gcm_does_not_have, "test_a_record_that_gcm_does_not_have", 258);
-  run_test(test_a_key_of_another_length_is_a_refusal, "test_a_key_of_another_length_is_a_refusal", 274);
-  run_test(test_a_record_in_parts_opens, "test_a_record_in_parts_opens", 302);
-  run_test(test_a_record_in_parts_that_is_not_right, "test_a_record_in_parts_that_is_not_right", 338);
-  run_test(test_the_order_of_a_record_in_parts, "test_the_order_of_a_record_in_parts", 379);
-  run_test(test_a_part_that_has_no_place, "test_a_part_that_has_no_place", 435);
+  run_test(test_a_key_of_another_length_is_a_refusal, "test_a_key_of_another_length_is_a_refusal", 278);
+  run_test(test_a_record_in_parts_opens, "test_a_record_in_parts_opens", 306);
+  run_test(test_a_record_in_parts_that_is_not_right, "test_a_record_in_parts_that_is_not_right", 342);
+  run_test(test_the_order_of_a_record_in_parts, "test_the_order_of_a_record_in_parts", 383);
+  run_test(test_a_part_that_has_no_place, "test_a_part_that_has_no_place", 439);
 
   return UNITY_END();
 }

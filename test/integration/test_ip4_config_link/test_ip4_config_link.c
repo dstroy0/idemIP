@@ -653,6 +653,7 @@ void test_the_routes_of_a_lease_are_in_the_table(void)
     Ip4Route.lookup(u.route);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, table->status);
     TEST_ASSERT_EQUAL_HEX32(NET + 7u, table->path.next_hop);
+    TEST_ASSERT_EQUAL_UINT8(0u, table->add_args.netif);
     table->lookup_args = (Ip4RouteLookupArgs){.dst = THIRD};
     Ip4Route.lookup(u.route);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, table->status);
@@ -960,6 +961,29 @@ void test_a_request_with_no_answer_is_reported(void)
 #endif
 }
 
+// RFC 2131 sec 3.2 has the client ask for its last address first. A link that comes back to no server gives an event
+// too.
+void test_a_reboot_with_no_answer_is_reported(void)
+{
+#if IDEMIP_ENABLE_UDP
+    lease_up();
+    g_serves = EMBED_FALSE;
+    link_goes(EMBED_FALSE);
+    run_for(1000u);
+    link_goes(EMBED_TRUE);
+    (void)events();
+    embed_u8 seen = 0u;
+    for (unsigned i = 0u; i < 200u && (seen & IDEMIP_IP4_CONFIG_EV_NO_ANSWER) == 0u; i++)
+    {
+        run_for(1000u);
+        seen |= events();
+    }
+    TEST_ASSERT_NOT_EQUAL_UINT8(0u, seen & IDEMIP_IP4_CONFIG_EV_NO_ANSWER);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(1u, dhcp_count((embed_u8)IDEMIP_DHCP4_DISCOVER),
+                                   "the client did not ask for its address");
+#endif
+}
+
 // A static first address has the place of the lease, so the client stops while the address is there.
 void test_a_static_first_address_stops_the_client(void)
 {
@@ -1085,6 +1109,36 @@ void test_a_link_with_no_other_configuration_has_a_link_local_address(void)
     link_goes(EMBED_TRUE);
     run_for(20000u);
     TEST_ASSERT_EQUAL_HEX32(addr, local());
+}
+
+// The claim of an address is a step of its own, so the caller calls again. A borrow with a clear still has the report
+// of its last use, and that report starts nothing.
+void test_the_claim_of_an_address_is_a_step(void)
+{
+    IDEMIP_AUTOIP_IO(u.autoip)->state = IDEMIP_AUTOIP_STATE_BOUND;
+    host_up(EMBED_FALSE, EMBED_TRUE);
+    link_goes(EMBED_TRUE);
+    AutoIpIo *const machine = IDEMIP_AUTOIP_IO(u.autoip);
+    unsigned turns = 0u;
+    do
+    {
+        g_now++;
+        conf()->tick_args = (Ip4ConfigTickArgs){.now_ms = g_now, .rand = draw()};
+        Ip4Config.tick(u.conf);
+        turns++;
+        TEST_ASSERT_LESS_THAN_UINT(60000u, turns);
+    } while (machine->state == IDEMIP_AUTOIP_STATE_OFF);
+    TEST_ASSERT_TRUE(machine->claim);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, conf()->status);
+}
+
+// A borrow with no clear has no state, so the bind of it is refused.
+void test_a_link_local_unit_with_no_clear_is_refused(void)
+{
+    host_up(EMBED_FALSE, EMBED_TRUE);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = u.autoip, .val = 0, .bytes = IDEMIP_AUTOIP_BORROW);
+    Ip4Config.bind(u.conf);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, conf()->status);
 }
 
 // RFC 3927 sec 2.2.1: the host "MUST select a new pseudo-random address and repeat the process", and past MAX_CONFLICTS
@@ -1345,6 +1399,12 @@ void test_a_host_asks_for_the_routers_of_its_link(void)
     run_for(10000u);
     TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, solicitations(), "the host has no address yet");
     (void)assign(STATIC, 0u, EMBED_TRUE);
+    for (unsigned i = 0u; i < 20000u && solicitations() == 0u; i++)
+    {
+        run_for(1u);
+    }
+    run_for(5u);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(1u, solicitations(), "one solicitation goes one time");
     run_for(30000u);
     TEST_ASSERT_EQUAL_UINT(IDEMIP_IRDP_SOLICITATIONS, solicitations());
     const embed_u8 *const ip = solicited(0u)->bytes + IDEMIP_ETH_HDR_LEN;
@@ -1385,6 +1445,10 @@ void test_a_router_of_an_advertisement_is_a_default_route(void)
     advertise(IDEMIP_IRDP_ADVERTISEMENT, ROUTER, 600u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, IDEMIP_DISPATCH_IO(u.dispatch)->drop);
     TEST_ASSERT_EQUAL_HEX32(ROUTER, way_out());
+    const Ip4RouteAddArgs *const row = &IDEMIP_IP4_ROUTE_IO(u.route)->add_args;
+    TEST_ASSERT_EQUAL_HEX32(ROUTER, row->gw);
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, row->metric, "the only router is the best one");
+    TEST_ASSERT_EQUAL_UINT8(0u, row->netif);
     const unsigned asked = solicitations();
     run_for(599999u);
     TEST_ASSERT_EQUAL_UINT_MESSAGE(asked, solicitations(), "the host has its answer");
@@ -1410,6 +1474,65 @@ void test_a_router_of_an_advertisement_is_a_default_route(void)
     conf()->bind_args.irdp_host = EMBED_NULL;
     advertise(IDEMIP_IRDP_ADVERTISEMENT, ROUTER, 600u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NO_PCB, IDEMIP_DISPATCH_IO(u.dispatch)->drop);
+#endif
+}
+
+#if IDEMIP_ENABLE_IRDP_HOST
+// A Router Advertisement with each router that the list has room for, from @p first on.
+static void advertise_many(embed_u32 first, embed_i32 preference)
+{
+    embed_u8 frame[IDEMIP_ETH_HDR_LEN + IDEMIP_IPV4_HDR_LEN + 8u + (8u * IDEMIP_IRDP_HOST_ROUTERS)] = {0u};
+    embed_u8 *const ip = frame + IDEMIP_ETH_HDR_LEN;
+    embed_u8 *const msg = ip + IDEMIP_IPV4_HDR_LEN;
+    const embed_word len = 8u + (8u * (embed_word)IDEMIP_IRDP_HOST_ROUTERS);
+    idemip_eth_build(frame, g_everyone, g_mac[PEER], (embed_u16)IDEMIP_ETHERTYPE_IPV4);
+    // Explicit cast narrows a length of the suite.
+    const IdemIpIp4Fields fields = {.total_len = (embed_u16)(IDEMIP_IPV4_HDR_LEN + len),
+                                    .ttl = 1u,
+                                    .proto = IDEMIP_IP4_PROTO_ICMP,
+                                    .src = first,
+                                    .dst = BROADCAST};
+    idemip_ip4_build(ip, &fields);
+    msg[0] = IDEMIP_IRDP_ADVERTISEMENT;
+    msg[4] = IDEMIP_IRDP_HOST_ROUTERS;
+    msg[5] = 2u;
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + 6u, .val = 600u, .width = MMGR_ENDIAN_16);
+    for (embed_u32 i = 0u; i < IDEMIP_IRDP_HOST_ROUTERS; i++)
+    {
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + 8u + (8u * i), .val = first + i,
+                   .width = MMGR_ENDIAN_32);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + 12u + (8u * i), .val = (embed_u32)preference,
+                   .width = MMGR_ENDIAN_32);
+    }
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + 2u, .val = idemip_cksum(msg, len), .width = MMGR_ENDIAN_16);
+    take_frame(frame, EMBED_SIZEOF(frame));
+}
+#endif
+
+// RFC 1256 sec 5.3 keeps the routers with the highest preference levels. One message can change each place of the list,
+// and each route goes with it.
+void test_a_message_changes_each_router_of_the_list(void)
+{
+#if IDEMIP_ENABLE_IRDP_HOST
+    discovery_up(EMBED_FALSE, EMBED_FALSE, EMBED_FALSE);
+    (void)assign(STATIC, 0u, EMBED_TRUE);
+    link_goes(EMBED_TRUE);
+    run_for(20000u);
+    // The routers of one message have one preference level, so each of them is a good way out.
+    advertise_many(NET + 100u, 1);
+    TEST_ASSERT_UINT32_WITHIN(IDEMIP_IRDP_HOST_ROUTERS - 1u, NET + 100u, way_out());
+    advertise_many(NET + 120u, 2);
+    TEST_ASSERT_UINT32_WITHIN(IDEMIP_IRDP_HOST_ROUTERS - 1u, NET + 120u, way_out());
+    Ip4RouteIo *const table = IDEMIP_IP4_ROUTE_IO(u.route);
+    for (embed_u32 i = 0u; i < IDEMIP_IRDP_HOST_ROUTERS; i++)
+    {
+        table->remove_args = (Ip4RouteRemoveArgs){.gw = NET + 100u + i};
+        Ip4Route.remove(u.route);
+        TEST_ASSERT_NOT_EQUAL_INT_MESSAGE(IDEMIP_OK, table->status, "the route of a router that went");
+        table->remove_args = (Ip4RouteRemoveArgs){.gw = NET + 120u + i};
+        Ip4Route.remove(u.route);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, table->status, "a router of the list has no route");
+    }
 #endif
 }
 

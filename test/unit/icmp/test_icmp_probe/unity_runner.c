@@ -118,22 +118,22 @@ int main(void)
   run_test(test_the_reply_to_a_query_by_name, "test_the_reply_to_a_query_by_name", 422);
   run_test(test_a_query_by_index, "test_a_query_by_index", 446);
   run_test(test_a_query_by_address, "test_a_query_by_address", 463);
-  run_test(test_a_query_about_a_second_address, "test_a_query_about_a_second_address", 507);
-  run_test(test_the_three_bits_of_an_interface, "test_the_three_bits_of_an_interface", 533);
-  run_test(test_the_state_of_an_arp_row, "test_the_state_of_an_arp_row", 583);
-  run_test(test_the_state_of_a_neighbor_cache_entry, "test_the_state_of_a_neighbor_cache_entry", 624);
-  run_test(test_a_neighbor_by_its_link_address, "test_a_neighbor_by_its_link_address", 663);
-  run_test(test_a_malformed_query, "test_a_malformed_query", 688);
-  run_test(test_the_extension_structure_of_a_query, "test_the_extension_structure_of_a_query", 753);
-  run_test(test_a_malformed_query_of_a_stranger_gets_no_reply, "test_a_malformed_query_of_a_stranger_gets_no_reply", 769);
-  run_test(test_a_name_is_of_one_interface, "test_a_name_is_of_one_interface", 782);
-  run_test(test_a_call_that_cannot_be_judged_is_refused, "test_a_call_that_cannot_be_judged_is_refused", 803);
-  run_test(test_a_node_with_no_tables, "test_a_node_with_no_tables", 838);
-  run_test(test_a_row_by_its_place, "test_a_row_by_its_place", 854);
-  run_test(test_a_request_that_this_node_sends, "test_a_request_that_this_node_sends", 911);
-  run_test(test_a_request_that_no_node_may_send, "test_a_request_that_no_node_may_send", 985);
-  run_test(test_a_frame_with_a_request_gets_a_reply, "test_a_frame_with_a_request_gets_a_reply", 1110);
-  run_test(test_a_frame_with_a_request_that_gets_none, "test_a_frame_with_a_request_that_gets_none", 1169);
+  run_test(test_a_query_about_a_second_address, "test_a_query_about_a_second_address", 528);
+  run_test(test_the_three_bits_of_an_interface, "test_the_three_bits_of_an_interface", 554);
+  run_test(test_the_state_of_an_arp_row, "test_the_state_of_an_arp_row", 604);
+  run_test(test_the_state_of_a_neighbor_cache_entry, "test_the_state_of_a_neighbor_cache_entry", 645);
+  run_test(test_a_neighbor_by_its_link_address, "test_a_neighbor_by_its_link_address", 684);
+  run_test(test_a_malformed_query, "test_a_malformed_query", 709);
+  run_test(test_the_extension_structure_of_a_query, "test_the_extension_structure_of_a_query", 774);
+  run_test(test_a_malformed_query_of_a_stranger_gets_no_reply, "test_a_malformed_query_of_a_stranger_gets_no_reply", 790);
+  run_test(test_a_name_is_of_one_interface, "test_a_name_is_of_one_interface", 803);
+  run_test(test_a_call_that_cannot_be_judged_is_refused, "test_a_call_that_cannot_be_judged_is_refused", 824);
+  run_test(test_a_node_with_no_tables, "test_a_node_with_no_tables", 859);
+  run_test(test_a_row_by_its_place, "test_a_row_by_its_place", 875);
+  run_test(test_a_request_that_this_node_sends, "test_a_request_that_this_node_sends", 932);
+  run_test(test_a_request_that_no_node_may_send, "test_a_request_that_no_node_may_send", 1006);
+  run_test(test_a_frame_with_a_request_gets_a_reply, "test_a_frame_with_a_request_gets_a_reply", 1131);
+  run_test(test_a_frame_with_a_request_that_gets_none, "test_a_frame_with_a_request_that_gets_none", 1190);
 
   return UNITY_END();
 }

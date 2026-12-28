@@ -111,19 +111,19 @@ int main(void)
   run_test(test_a_sum_of_zero_goes_as_all_ones, "test_a_sum_of_zero_goes_as_all_ones", 396);
   run_test(test_a_datagram_goes_from_one_binding_to_another, "test_a_datagram_goes_from_one_binding_to_another", 402);
   run_test(test_a_connected_binding_has_its_destination, "test_a_connected_binding_has_its_destination", 423);
-  run_test(test_a_datagram_has_the_options_of_its_binding, "test_a_datagram_has_the_options_of_its_binding", 480);
-  run_test(test_a_zero_checksum_needs_the_permission_of_the_binding, "test_a_zero_checksum_needs_the_permission_of_the_binding", 520);
-  run_test(test_a_lite_binding_sends_with_its_coverage, "test_a_lite_binding_sends_with_its_coverage", 582);
+  run_test(test_a_datagram_has_the_options_of_its_binding, "test_a_datagram_has_the_options_of_its_binding", 495);
+  run_test(test_a_zero_checksum_needs_the_permission_of_the_binding, "test_a_zero_checksum_needs_the_permission_of_the_binding", 535);
+  run_test(test_a_lite_binding_sends_with_its_coverage, "test_a_lite_binding_sends_with_its_coverage", 598);
 #if (IDEMIP_ENABLE_UDP_OPTIONS)
-  run_test(test_a_datagram_goes_with_its_options, "test_a_datagram_goes_with_its_options", 628);
-  run_test(test_a_long_datagram_goes_in_udp_fragments, "test_a_long_datagram_goes_in_udp_fragments", 730);
-  run_test(test_a_datagram_is_no_longer_than_the_peer_takes, "test_a_datagram_is_no_longer_than_the_peer_takes", 788);
-  run_test(test_a_datagram_goes_on_where_the_send_path_was_full, "test_a_datagram_goes_on_where_the_send_path_was_full", 810);
-  run_test(test_a_sender_with_no_key_sends_no_fragment, "test_a_sender_with_no_key_sends_no_fragment", 828);
+  run_test(test_a_datagram_goes_with_its_options, "test_a_datagram_goes_with_its_options", 644);
+  run_test(test_a_long_datagram_goes_in_udp_fragments, "test_a_long_datagram_goes_in_udp_fragments", 746);
+  run_test(test_a_datagram_is_no_longer_than_the_peer_takes, "test_a_datagram_is_no_longer_than_the_peer_takes", 804);
+  run_test(test_a_datagram_goes_on_where_the_send_path_was_full, "test_a_datagram_goes_on_where_the_send_path_was_full", 826);
+  run_test(test_a_sender_with_no_key_sends_no_fragment, "test_a_sender_with_no_key_sends_no_fragment", 844);
 #endif
-  run_test(test_a_binding_to_a_group_sends_from_the_host, "test_a_binding_to_a_group_sends_from_the_host", 901);
-  run_test(test_a_bad_operand_sends_nothing, "test_a_bad_operand_sends_nothing", 906);
-  run_test(test_a_sender_that_is_not_bound_sends_nothing, "test_a_sender_that_is_not_bound_sends_nothing", 943);
+  run_test(test_a_binding_to_a_group_sends_from_the_host, "test_a_binding_to_a_group_sends_from_the_host", 917);
+  run_test(test_a_bad_operand_sends_nothing, "test_a_bad_operand_sends_nothing", 922);
+  run_test(test_a_sender_that_is_not_bound_sends_nothing, "test_a_sender_that_is_not_bound_sends_nothing", 959);
 
   return UNITY_END();
 }

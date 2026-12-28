@@ -85,17 +85,17 @@ int main(void)
   UnityBegin("test/integration/test_nat64_link/test_nat64_link.c");
   run_test(test_the_host_asks_for_the_prefixes_by_itself, "test_the_host_asks_for_the_prefixes_by_itself", 194);
   run_test(test_the_prefixes_have_the_order_of_the_server, "test_the_prefixes_have_the_order_of_the_server", 220);
-  run_test(test_one_prefix_makes_an_address_and_finds_one, "test_one_prefix_makes_an_address_and_finds_one", 234);
-  run_test(test_the_question_goes_again_ten_seconds_before_the_end, "test_the_question_goes_again_ten_seconds_before_the_end", 258);
-  run_test(test_the_next_answer_takes_the_place_of_the_last, "test_the_next_answer_takes_the_place_of_the_last", 277);
-  run_test(test_a_network_with_no_nat64_has_one_question, "test_a_network_with_no_nat64_has_one_question", 297);
-  run_test(test_an_answer_with_another_address_gives_no_prefix, "test_an_answer_with_another_address_gives_no_prefix", 319);
-  run_test(test_a_silent_server_has_the_question_again, "test_a_silent_server_has_the_question_again", 331);
-  run_test(test_the_prefix_of_a_router_needs_no_question, "test_the_prefix_of_a_router_needs_no_question", 347);
-  run_test(test_a_new_link_has_a_new_question, "test_a_new_link_has_a_new_question", 382);
-  run_test(test_a_host_that_is_told_so_asks_nothing, "test_a_host_that_is_told_so_asks_nothing", 390);
-  run_test(test_a_host_with_no_server_does_not_ask, "test_a_host_with_no_server_does_not_ask", 400);
-  run_test(test_the_question_of_the_application_stays, "test_the_question_of_the_application_stays", 419);
+  run_test(test_one_prefix_makes_an_address_and_finds_one, "test_one_prefix_makes_an_address_and_finds_one", 239);
+  run_test(test_the_question_goes_again_ten_seconds_before_the_end, "test_the_question_goes_again_ten_seconds_before_the_end", 263);
+  run_test(test_the_next_answer_takes_the_place_of_the_last, "test_the_next_answer_takes_the_place_of_the_last", 282);
+  run_test(test_a_network_with_no_nat64_has_one_question, "test_a_network_with_no_nat64_has_one_question", 304);
+  run_test(test_an_answer_with_another_address_gives_no_prefix, "test_an_answer_with_another_address_gives_no_prefix", 326);
+  run_test(test_a_silent_server_has_the_question_again, "test_a_silent_server_has_the_question_again", 338);
+  run_test(test_the_prefix_of_a_router_needs_no_question, "test_the_prefix_of_a_router_needs_no_question", 354);
+  run_test(test_a_new_link_has_a_new_question, "test_a_new_link_has_a_new_question", 389);
+  run_test(test_a_host_that_is_told_so_asks_nothing, "test_a_host_that_is_told_so_asks_nothing", 397);
+  run_test(test_a_host_with_no_server_does_not_ask, "test_a_host_with_no_server_does_not_ask", 407);
+  run_test(test_the_question_of_the_application_stays, "test_the_question_of_the_application_stays", 426);
 
   return UNITY_END();
 }

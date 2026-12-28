@@ -401,6 +401,9 @@ void test_a_router_with_the_o_flag_gives_the_other_configuration(void)
     TEST_ASSERT_EQUAL_UINT8(1u, client()->dns_count);
     TEST_ASSERT_NULL(global(0u));
 #if IDEMIP_RUNS_RESOLVER
+    const ResolverLearnArgs *const told = &IDEMIP_RESOLVER_IO(g_host[0].u.names.resolver)->learn_args;
+    TEST_ASSERT_EQUAL_UINT8(0u, told->netif);
+    TEST_ASSERT_TRUE(told->ipv6);
     TEST_ASSERT_EQUAL_UINT8(1u, servers_known());
 #endif
     // RFC 9915 sec 18.2.12: on a new link the client "MUST initiate an Information-request/Reply message exchange".
@@ -433,15 +436,30 @@ void test_an_exchange_for_the_configuration_goes_on(void)
     router_says(IDEMIP_ICMP6_RA_FLAG_O);
     run_for(3000u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_INFO_REQUESTING, client()->state);
+    embed_u8 first[4];
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = first, .src = g_server.request, .bytes = EMBED_SIZEOF(first));
+    const unsigned before = heard(IDEMIP_DHCP6_INFORMATION_REQUEST);
     link_goes(EMBED_FALSE);
     run_for(1000u);
     link_goes(EMBED_TRUE);
     run_for(1000u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_INFO_REQUESTING, client()->state);
+    for (unsigned i = 0u; i < 60u && heard(IDEMIP_DHCP6_INFORMATION_REQUEST) == before; i++)
+    {
+        run_for(1000u);
+    }
+    TEST_ASSERT_EQUAL_HEX8_ARRAY_MESSAGE(first, g_server.request, EMBED_SIZEOF(first), "the exchange began again");
     router_has(IDEMIP_ICMP6_RA_FLAG_O, 1u, IDEMIP_ICMP6_ND_PREFIX_FLAG_L, LIFE);
     run_for(1000u);
     g_server.silent = EMBED_FALSE;
-    run_for(30000u);
+    for (unsigned i = 0u; i < 200000u && client()->state != IDEMIP_DHCP6_BOUND; i++)
+    {
+        run_for(1u);
+    }
+    const unsigned answered = heard(IDEMIP_DHCP6_INFORMATION_REQUEST);
+    run_for(35000u);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(answered, heard(IDEMIP_DHCP6_INFORMATION_REQUEST),
+                                   "the prefix came before the reply");
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_BOUND, client()->state);
     TEST_ASSERT_EQUAL_UINT8(1u, client()->dns_count);
     const unsigned asked_for = heard(IDEMIP_DHCP6_INFORMATION_REQUEST);
@@ -1010,6 +1028,27 @@ void test_a_prefix_belongs_to_each_sender_of_a_reply(void)
         TEST_ASSERT_EQUAL_INT(i == 0u, gave(senders[i]));
         TEST_ASSERT_TRUE(gave(g_router));
     }
+#endif
+}
+
+// RFC 6724 sec 5 rule 5.5 has the prefixes of a router. The one of a lease is preferred as long as the lease says.
+void test_the_router_of_a_lease_has_its_preferred_lifetime(void)
+{
+#if IDEMIP_ENABLE_DHCP6_PD && IDEMIP_ENABLE_PD_PREFERRED && IDEMIP_ENABLE_ND6_SOURCE_ROUTER
+    g_config[0].pd_preferred = g_msg;
+    g_server.preferred_s = LIFE / 2u;
+    host_with(&g_plain, EMBED_FALSE);
+    router_has(0u, 1u, (embed_u8)(PREFIX_LA | P_FLAG), LIFE);
+    Nd6Io *const nd = IDEMIP_ND6_IO(g_host[0].u.near.nd);
+    embed_bool seen = EMBED_FALSE;
+    for (unsigned i = 0u; i < 20000u && !seen; i++)
+    {
+        nd->prefix_args = (Nd6PrefixArgs){0};
+        run_for(1u);
+        seen = (embed_bool)(nd->prefix_args.prefix_len == 56u);
+    }
+    TEST_ASSERT_TRUE(seen);
+    TEST_ASSERT_EQUAL_UINT32(LIFE / 2u, nd->prefix_args.preferred_s);
 #endif
 }
 

@@ -219,7 +219,12 @@ void test_the_host_asks_for_the_prefixes_by_itself(void)
 // RFC 6724 has another order for these addresses, because the host has an address in 2001:db8::/32.
 void test_the_prefixes_have_the_order_of_the_server(void)
 {
-    host_with_a_server();
+    hosts_up(1u);
+    run_for(3000u);
+    advertise_prefix(9000u, 9000u);
+    run_for(3000u);
+    TEST_ASSERT_NOT_NULL_MESSAGE(global(0u), "the address comes before the question");
+    router_says(FOREVER_S, 0u);
     run_for(5000u);
     has_prefix(0u, g_wkp);
     has_prefix(1u, g_nsp43);
@@ -264,10 +269,10 @@ void test_the_question_goes_again_ten_seconds_before_the_end(void)
     const embed_u32 first = g_server.at;
     run_for(280000u);
     TEST_ASSERT_EQUAL_UINT(1u, g_server.asks);
+    (void)events(0u);
     run_for(10000u);
     TEST_ASSERT_EQUAL_UINT(2u, g_server.asks);
     TEST_ASSERT_UINT32_WITHIN(200u, first + 290000u, g_server.at);
-    (void)events(0u);
     run_for(100000u);
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(3u, prefixes(), "a prefix ended with the first answer");
     TEST_ASSERT_EQUAL_HEX16_MESSAGE(0u, events(0u), "the same answer is no news");
@@ -283,8 +288,10 @@ void test_the_next_answer_takes_the_place_of_the_last(void)
     g_server.records[0] = g_nsp43;
     run_for(280000u);
     TEST_ASSERT_EQUAL_UINT(1u, g_server.asks);
+    (void)events(0u);
     run_for(10000u);
     TEST_ASSERT_EQUAL_UINT(2u, g_server.asks);
+    TEST_ASSERT_EQUAL_HEX16(IDEMIP_NDP_EV_SERVERS, events(0u));
     TEST_ASSERT_EQUAL_UINT8(1u, prefixes());
     has_prefix(0u, g_nsp43);
 }

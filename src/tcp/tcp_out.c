@@ -4989,7 +4989,7 @@ static embed_u32 tcp_out_data_end(embed_u8 *work)
     TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(pcbs);
     embed_u32 end = io->vars.snd_nxt - (((io->ctl.tx & IDEMIP_TCP_TX_FIN_SENT) != 0u) ? 1u : 0u);
     embed_u16 at = tp->info.unsent;
-    while (at != IDEMIP_TCP_PCB_NONE)
+    for (embed_u16 turn = 0u; turn < IDEMIP_TCP_SEGS && at != IDEMIP_TCP_PCB_NONE; turn++)
     {
         tp->segment.args.index = at;
         TcpSeg.load(pcbs);
@@ -6064,8 +6064,8 @@ void idemip_tcp_out_connect(embed_u8 *work)
     io->ctl.rcv_scale = ((io->ctl.refuse & IDEMIP_TCP_REFUSE_WS) == 0u) ? idemip_tcp_wnd_shift(args->rcv_wnd) : 0u;
     io->build_args.wnd = args->rcv_wnd;
 #if IDEMIP_ENABLE_TCP_AO
-    way.iss = isn->isn;
-    way.irs = 0u; // the peer has given no ISN yet
+    way.irs =
+        0u; // the peer has given no ISN yet, and the signature of a SYN takes the one of this end from the segment
 #endif
     tcp_out_bump(work, IDEMIP_STAT_TCP_ACTIVE_OPENS);
     tcp_out_syn_send(work, &way);

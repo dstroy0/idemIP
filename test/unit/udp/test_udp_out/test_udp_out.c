@@ -434,11 +434,13 @@ static void run_header(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, up->status);
     UdpOutSendArgs args = plain(4u);
     args.df = EMBED_TRUE;
+    OutputIo *const out = IDEMIP_OUTPUT_IO(out_mem);
+    out->now_ms = 0u;
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send(&args));
+    TEST_ASSERT_EQUAL_UINT32(io()->now_ms, out->now_ms);
     TEST_ASSERT_TRUE(arrive());
     received(4u);
     const embed_u8 *const ip = g_frame + IDEMIP_ETH_HDR_LEN;
-    const OutputIo *const out = IDEMIP_OUTPUT_IO(out_mem);
 #if IDEMIP_ENABLE_IPV4
     if (g_version == 4u)
     {
@@ -447,6 +449,15 @@ static void run_header(void)
         TEST_ASSERT_EQUAL_UINT8(9u, idemip_ip4_ttl(ip));
         TEST_ASSERT_EQUAL_HEX8(0xB8u, idemip_ip4_tos(ip));
         TEST_ASSERT_TRUE(out->send4_args.df);
+        TEST_ASSERT_FALSE(out->send4_args.probe);
+        TEST_ASSERT_EQUAL_HEX8(0xB8u, out->path4_args.tos);
+        TEST_ASSERT_EQUAL_UINT8_MESSAGE(IDEMIP_OUTPUT_NETIF_ANY, out->path4_args.netif, "the binding has no interface");
+        // A datagram with no path has the clock of its call too.
+        static const embed_u8 class_e[4] = {240u, 0u, 0u, 1u};
+        args.dst = class_e;
+        out->now_ms = 0u;
+        refused(&args, IDEMIP_OUTPUT_ERR_DESTINATION);
+        TEST_ASSERT_EQUAL_UINT32(io()->now_ms, out->now_ms);
         args.dst = group;
         args.no_copy = EMBED_TRUE;
         (void)send(&args);
@@ -468,6 +479,10 @@ static void run_header(void)
         TEST_ASSERT_EQUAL_UINT8(9u, idemip_ip6_hop_limit(ip));
         TEST_ASSERT_EQUAL_HEX8(0xB8u, idemip_ip6_traffic_class(ip));
         TEST_ASSERT_TRUE(out->send6_args.df);
+        TEST_ASSERT_FALSE(out->send6_args.probe);
+        TEST_ASSERT_FALSE(out->send6_args.no_copy);
+        TEST_ASSERT_NULL_MESSAGE(out->path6_args.src, "the binding has no address");
+        TEST_ASSERT_EQUAL_UINT8_MESSAGE(IDEMIP_OUTPUT_NETIF_ANY, out->path6_args.netif, "the binding has no interface");
         args.dst = group;
         (void)send(&args);
         TEST_ASSERT_EQUAL_UINT8(1u, out->path6_args.netif);
@@ -550,6 +565,7 @@ static void run_lite(void)
         TEST_ASSERT_EQUAL_UINT16(to, in()->pcb);
         TEST_ASSERT_EQUAL_UINT8(IDEMIP_UDPLITE_PROTO, in()->proto);
         const embed_u8 *const at = in()->frame + in()->payload_off;
+        TEST_ASSERT_EQUAL_UINT16(FROM, idemip_udp_src_port(at));
         // A coverage past the end is the one of the whole datagram.
         TEST_ASSERT_EQUAL_UINT16((covers[i] == 200u) ? 0u : covers[i], idemip_udplite_cov(at));
         TEST_ASSERT_EQUAL_MEMORY(g_buf + IDEMIP_UDP_HDR_LEN, at + IDEMIP_UDP_HDR_LEN, 30u);

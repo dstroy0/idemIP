@@ -312,6 +312,51 @@ void test_a_redirect_for_a_host_of_the_same_link(void)
 #endif
 }
 
+// RFC 1812 sec 5.2.4.3 rule 3 has the Type of Service of the datagram in the choice of its route, and in the look for
+// the way back to its source.
+void test_the_type_of_service_is_in_the_choice_of_a_route(void)
+{
+#if IDEMIP_ENABLE_IPV4
+    embed_u8 *const ip = r_datagram4(R4_HOST0, R4_HOST1, 0u, 8u);
+    idemip_ip4_set_tos(ip, 0x10u);
+    idemip_ip4_recksum(ip);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, from(0u));
+    const Ip4RouteIo *const table = IDEMIP_IP4_ROUTE_IO(r.ip4_route);
+    TEST_ASSERT_EQUAL_HEX8(0x10u, table->lookup_args.tos);
+    TEST_ASSERT_TRUE(table->lookup_args.forwarding);
+#if IDEMIP_ENABLE_IP4_REVERSE_PATH
+    io()->if_args.index = 0u;
+    io()->if_args.check_source = EMBED_TRUE;
+    io()->if_args.source_method = IDEMIP_IP4_REVERSE_PATH_STRICT;
+    Forward.if_bind(r.forward);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, from(0u));
+    TEST_ASSERT_EQUAL_HEX8(0x10u, table->reverse_path_args.tos);
+#endif
+#endif
+}
+
+// RFC 1812 sec 5.3.13.5 has the address of this router on the network of the next hop, where the interface has two.
+void test_a_recorded_route_has_the_address_of_the_network(void)
+{
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS && IDEMIP_IP4_ADDRESSES > 1u
+    static const embed_u8 record[8] = {IDEMIP_IP4_OPT_RR, 7u, 4u, 0u, 0u, 0u, 0u, 0u};
+    const embed_u32 own = 0xC6120001u; // RFC 2544 has 198.18.0.0/15 for tests
+    const embed_u32 host = 0xC6120009u;
+    NetifIo *const nf = IDEMIP_NETIF_IO(r.netif);
+    nf->addr4_args = (NetifAddr4Args){.addr = own, .netmask = R4_MASK, .index = 1u};
+    Netif.add_addr4(r.netif);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nf->status);
+    r_learn4(1u, host, r_host_mac[1]);
+    embed_u8 *const ip = r_datagram4(R4_HOST0, host, 8u, 8u);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = ip + IDEMIP_IPV4_HDR_LEN, .src = record, .bytes = EMBED_SIZEOF(record));
+    idemip_ip4_recksum(ip);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, from(0u));
+    const embed_u8 *const out = r_sent(0u, 1u, r_host_mac[1]);
+    TEST_ASSERT_EQUAL_HEX32(own, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                       .src = out + IDEMIP_IPV4_HDR_LEN + 3u, .width = MMGR_ENDIAN_32));
+#endif
+}
+
 // RFC 1812 sec 5.3.8 has the check as an option per interface, and "it MUST be disabled by default".
 //
 // RFC 1812 sec 5.3.8: "A router SHOULD IMPLEMENT the ability to filter traffic based on a comparison of the source
@@ -741,8 +786,10 @@ void test_the_message_for_a_packet_that_goes_no_further(void)
 
     // A datagram that comes by interface 1 has no way out of interface 0 for a far host, once its router is gone.
     Nd6.clear(r.nd6[1]);
+    const embed_u32 tried = r_count(IDEMIP_STAT_IP6_IN_FORW_DATAGRAMS);
     (void)r_packet6(r6_host[0], r6_far, 8u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, from(0u));
+    TEST_ASSERT_EQUAL_UINT32(tried + 1u, r_count(IDEMIP_STAT_IP6_IN_FORW_DATAGRAMS));
     owes((embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE, 0u, 0u);
     TEST_ASSERT_EQUAL_UINT32(1u, r_count(IDEMIP_STAT_IP6_IN_NO_ROUTES));
 
@@ -773,6 +820,18 @@ void test_a_redirect_for_a_neighbor(void)
     owes((embed_u8)IDEMIP_ICMP6_REDIRECT, 0u, 0u);
     TEST_ASSERT_EQUAL_MEMORY(r6_other, io()->owed_target, IDEMIP_IP6_ADDR_LEN);
     TEST_ASSERT_EQUAL_MEMORY(r_gateway_mac, io()->owed_target_ll, IDEMIP_MAC_LEN);
+    TEST_ASSERT_EQUAL_UINT32(ROUTER_NOW, IDEMIP_ND6_IO(r.nd6[0])->tick_args.now_ms);
+
+    // The prefix of the link says that a source is a neighbor, also where the cache does not have it.
+    static const RouterAddr6 quiet = R6(0u, 0x33u);
+    (void)r_packet6(quiet, r6_other, 8u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, from(0u));
+    TEST_ASSERT_TRUE(io()->owed);
+    IDEMIP_ND6_IO(r.nd6[0])->tick_args.now_ms = 0u;
+    (void)r_packet6(quiet, r6_host[1], 8u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, from(0u));
+    TEST_ASSERT_FALSE(io()->owed);
+    TEST_ASSERT_EQUAL_UINT32(ROUTER_NOW, IDEMIP_ND6_IO(r.nd6[0])->tick_args.now_ms);
 
     // A neighbor that the cache does not have yet has no known address.
     static const RouterAddr6 unknown = R6(0u, 0x0Bu);

@@ -1783,6 +1783,46 @@ void test_the_closed_state_discards_a_reset(void)
 
 // --- RFC 9293 sec 3.10.7.2, the LISTEN state ----------------------------------
 
+// RFC 2018 sec 4: a segment that joins blocks leaves one, which is the first. The places behind the last block are
+// empty.
+void test_a_joined_block_leaves_no_old_edge(void)
+{
+    TcpPcbCtl *const ctl = &IO(work_a)->ctl;
+    *ctl = (TcpPcbCtl){.sack_left = {10u, 30u, 50u, 70u}, .sack_right = {20u, 40u, 60u, 80u}};
+    tcp_sack.hold(ctl, 25u, 45u);
+    static const embed_u32 left[IDEMIP_TCP_SACK_BLOCKS_MAX] = {25u, 10u, 50u, 70u};
+    static const embed_u32 right[IDEMIP_TCP_SACK_BLOCKS_MAX] = {45u, 20u, 60u, 80u};
+    TEST_ASSERT_EQUAL_UINT32_ARRAY(left, ctl->sack_left, IDEMIP_TCP_SACK_BLOCKS_MAX);
+    TEST_ASSERT_EQUAL_UINT32_ARRAY(right, ctl->sack_right, IDEMIP_TCP_SACK_BLOCKS_MAX);
+    tcp_sack.hold(ctl, 5u, 75u);
+    static const embed_u32 joined_left[IDEMIP_TCP_SACK_BLOCKS_MAX] = {5u, 70u};
+    static const embed_u32 joined_right[IDEMIP_TCP_SACK_BLOCKS_MAX] = {75u, 80u};
+    TEST_ASSERT_EQUAL_UINT32_ARRAY(joined_left, ctl->sack_left, IDEMIP_TCP_SACK_BLOCKS_MAX);
+    TEST_ASSERT_EQUAL_UINT32_ARRAY(joined_right, ctl->sack_right, IDEMIP_TCP_SACK_BLOCKS_MAX);
+    // The data below RCV.NXT is in no block.
+    TEST_ASSERT_EQUAL_UINT8(1u, tcp_sack.blocks(ctl, 60u));
+    static const embed_u32 rest_left[IDEMIP_TCP_SACK_BLOCKS_MAX] = {70u};
+    static const embed_u32 rest_right[IDEMIP_TCP_SACK_BLOCKS_MAX] = {80u};
+    TEST_ASSERT_EQUAL_UINT32_ARRAY(rest_left, ctl->sack_left, IDEMIP_TCP_SACK_BLOCKS_MAX);
+    TEST_ASSERT_EQUAL_UINT32_ARRAY(rest_right, ctl->sack_right, IDEMIP_TCP_SACK_BLOCKS_MAX);
+}
+
+#if IDEMIP_ENABLE_TCP_ACCECN
+// RFC 9768 Appendix A.1 compares the timestamp of an ACK with the last one whose feedback counted. The SYN has the
+// first.
+void test_a_syn_has_the_first_timestamp_of_the_feedback(void)
+{
+    conn(work_a, IDEMIP_TCP_STATE_LISTEN, 0u, 0u, 0u, 4096u);
+    IO(work_a)->vars.iss = 300u;
+    IO(work_a)->ctl.flags = (embed_u16)IDEMIP_TCP_CTL_ECN_SETUP;
+    IO(work_a)->opts = (TcpInOpts){.present = (embed_u8)IDEMIP_TCP_IN_OPT_TS, .tsval = 0x01020304u};
+    seg(work_a, 100u, 0u, 1u, 0u, (embed_u8)IDEMIP_TCP_SYN);
+    TcpIn.listen(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_HEX32(0x01020304u, IO(work_a)->ctl.accecn.s_tsval);
+}
+#endif
+
 // RFC 9293 sec 3.5 Figure 6 lines 2 and 3: "<SEQ=100><CTL=SYN>" arrives and "<SEQ=300><ACK=101>
 // <CTL=SYN,ACK>" goes back, the listener taking ISS 300.
 void test_listen_answers_the_syn_of_figure_6(void)

@@ -762,10 +762,7 @@ static void conf6_up(embed_u8 *work)
     }
     if (ctx->mode.stateless)
     {
-        if (dhcp->state == IDEMIP_DHCP6_INFO_REQUESTING)
-        {
-            return;
-        }
+        // An exchange that goes on stays as it is: refresh begins one from the state BOUND alone.
         Dhcp6.refresh(client);
         conf6_note(work);
         return;

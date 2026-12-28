@@ -43,6 +43,7 @@
 #include "src/udp/udp_defines.h"
 #include "src/udp/udp_pcb.h"
 #include "test/support/borrows.h"
+#include "test/support/idle_wake.h"
 #include "test/support/phase_step.h"
 #include "test/support/time_given.h"
 
@@ -332,6 +333,7 @@ static inline void borrow_all(void)
 static inline void host_reset(void)
 {
     g_now = START;
+    g_idle_wakes = 0u;
     g_ticked = START - 1u;
     g_random = 0x1234567u;
     g_wired = 0u;
@@ -556,6 +558,7 @@ static inline void units_clock(embed_bool look)
     ONE_TIME(IDEMIP_AUTOIP_IO(u.autoip)->conflict_args, look);
 #if IDEMIP_ENABLE_UDP
     ONE_TIME(IDEMIP_DHCP4_IO(u.dhcp)->start_args, look);
+    ONE_WORD(IDEMIP_DHCP4_IO(u.dhcp)->start_args.xid, look);
     ONE_TIME(IDEMIP_DHCP4_IO(u.dhcp)->tick_args, look);
     ONE_WORD(IDEMIP_DHCP4_IO(u.dhcp)->input_args.rand, look);
 #endif
@@ -841,10 +844,12 @@ static inline embed_u32 run_tick(void)
     EXPECT_GIVEN(IDEMIP_IGMP_IO(u.igmp)->tick_args, g_now, word, "the tick of igmp");
     while (clocked_step(Tick.flush))
     {
+        steps++;
         early = (until != 0u && early < 0) ? (int)ti->unit : early;
     }
     TEST_ASSERT_EQUAL_INT_MESSAGE(-1, early, "this unit had work before the wait ended");
     TEST_ASSERT_FALSE_MESSAGE(until != 0u && g_claims != claims, "a frame went before the wait ended");
+    idle_wake(g_now, (embed_bool)(until == 0u && g_room != 0u), (embed_bool)(steps != 0u || g_claims != claims));
     Tick.wait(u.tick);
     TEST_ASSERT_TRUE_MESSAGE(ti->until_ms != 0u || g_room == 0u, "a tick has just run");
     return (ti->until_ms != 0u) ? ti->until_ms : 1u;

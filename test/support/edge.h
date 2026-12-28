@@ -13,6 +13,7 @@
 #include "src/idemip_owners.h"
 #include "src/ip/pseudo.h"
 #include "test/support/borrows.h"
+#include "test/support/idle_wake.h"
 #include "test/support/phase_step.h"
 #include "test/support/time_given.h"
 
@@ -761,7 +762,22 @@ static inline void take_frame(embed_u8 port, const Packet *p)
                                          .rand = draw(),
                                          .desc = IDEMIP_DISPATCH_DESC_NONE,
                                          .netif = index_of(port)};
+    subnets()->learn_args.now_ms = NOT_GIVEN;
+    const Dhcp6Io *const with = IDEMIP_DHCP6_IO(g_node[0].lease.dhcp6);
+    const embed_bool renews =
+        (embed_bool)(with->state == IDEMIP_DHCP6_RENEWING || with->state == IDEMIP_DHCP6_REBINDING);
+    const embed_u8 held = with->prefix_count;
     Dispatch.input(n->dispatch);
+    if (port == WAN && subnets()->learn_args.now_ms != NOT_GIVEN)
+    {
+        // The Reply to a Renew names each prefix again. The prefixes of an Advertise are an offer alone.
+        const embed_bool again =
+            (embed_bool)(renews && with->state == IDEMIP_DHCP6_BOUND && with->prefix_count == held);
+        TEST_ASSERT_TRUE(!again || subnets()->learn_args.renewed);
+        TEST_ASSERT_TRUE(!subnets()->learn_args.renewed || with->configured);
+        TEST_ASSERT_TRUE_MESSAGE(with->state != IDEMIP_DHCP6_REQUESTING || subnets()->learn_args.count == 0u,
+                                 "an offer gives a subnet");
+    }
     if (io->proto == DATA && port == HOST)
     {
         g_got++;
@@ -823,8 +839,18 @@ static inline embed_u32 run_tick(embed_u8 at)
     {
         // The head of the loop has each step.
     }
+    if (at == 0u)
+    {
+        IDEMIP_RA_IO(g_port[LAN].ra)->time_args.rand = NOT_GIVEN;
+        IDEMIP_NDP_IO(g_port[LAN].ndp)->subnet_args.rand = NOT_GIVEN;
+    }
     while (phase_step(tick, Tick.service))
     {
+        if (at == 0u)
+        {
+            TEST_ASSERT_NOT_EQUAL_UINT32(0u, IDEMIP_RA_IO(g_port[LAN].ra)->time_args.rand);
+            TEST_ASSERT_NOT_EQUAL_UINT32(0u, IDEMIP_NDP_IO(g_port[LAN].ndp)->subnet_args.rand);
+        }
         steps++;
         early = (until != 0u && early < 0) ? (int)ti->unit : early;
         TEST_ASSERT_LESS_THAN_UINT_MESSAGE(1000u, steps, "a timer runs without an end");
@@ -835,9 +861,14 @@ static inline embed_u32 run_tick(embed_u8 at)
     }
     while (phase_step(tick, Tick.flush))
     {
+        steps++;
         early = (until != 0u && early < 0) ? (int)ti->unit : early;
     }
     TEST_ASSERT_EQUAL_INT_MESSAGE(-1, early, "this unit had work before the wait ended");
+    if (at == 0u)
+    {
+        idle_wake(g_now, (embed_bool)(until == 0u), (embed_bool)(steps != 0u));
+    }
     Tick.wait(tick);
     TEST_ASSERT_NOT_EQUAL_UINT32_MESSAGE(0u, ti->until_ms, "a tick has just run");
     return ti->until_ms;

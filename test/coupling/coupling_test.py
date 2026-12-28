@@ -135,13 +135,14 @@ class Register(unittest.TestCase):
         self.assertIn("no suite takes the value there", self.said({1}, {1}, "")[0])
 
     def test_a_line_with_a_reason(self):
-        self.assertEqual(self.said({1}, {0, 1}, self.FIRST + " | open\n"), [])
+        self.assertEqual(self.said({1}, {0, 1}, self.FIRST + " | the call behind it writes the value again\n"), [])
 
     def test_a_line_with_no_reason(self):
-        self.assertIn("the register has no reason", self.said({1}, {0, 1}, self.FIRST + " | \n")[0])
+        for text in ("", "open"):
+            self.assertIn("the register has no reason", self.said({1}, {0, 1}, self.FIRST + " | " + text + "\n")[0])
 
     def test_a_line_for_a_value_that_a_suite_shows(self):
-        self.assertIn("a suite shows it, and the register has it", self.said({0, 1}, {0, 1}, self.FIRST + " | open\n")[0])
+        self.assertIn("a suite shows it, and the register has it", self.said({0, 1}, {0, 1}, self.FIRST + " | a reason\n")[0])
 
     def test_a_line_for_no_value(self):
         self.assertEqual(self.said({0, 1}, {0, 1}, "src/gone.c | go | reads | 1 | x | open\n"),

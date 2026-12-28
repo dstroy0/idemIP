@@ -146,14 +146,8 @@ static embed_bool ip6_forward_carries_icmp_error(const embed_u8 *h, embed_word l
     {
         return EMBED_FALSE;
     }
-    // Not measured on the offset: idemip_ip6_walk stops at a Fragment header whose offset is not
-    // zero and leaves the Fragment header as the next one, so the test above has already answered a
-    // later fragment. It is written because RFC 8200 sec 4.5 puts the upper-layer header "in the
-    // first fragment" alone, and the type read below is out of that header.
-    if (c.fragmented && idemip_ip6_frag_offset_bytes(h + c.frag_hdr) != 0u) // GCOVR_EXCL_BR_LINE
-    {
-        return EMBED_FALSE; // GCOVR_EXCL_LINE
-    }
+    // RFC 8200 sec 4.5 puts the upper-layer header "in the first fragment" alone. The walk stops at the Fragment
+    // header of a later one, so the test above has answered it.
     if (c.offset + (embed_word)IDEMIP_ICMP6_OFF_TYPE + 1u > len)
     {
         return EMBED_FALSE;

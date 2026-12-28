@@ -1239,17 +1239,21 @@ static void ndp_prefix(embed_u8 *work, const embed_u8 *option, const NdpInputArg
     const embed_u8 flags = option[IDEMIP_ICMP6_ND_OPT_OFF_PREFIX_FLAGS];
     Nd6Io *const nd = ndp_cache(work);
     // Explicit cast narrows the read to its width.
-    nd->prefix_args = (Nd6PrefixArgs){
-        .router = args->src,
-        .prefix = option + IDEMIP_ICMP6_ND_OPT_OFF_PREFIX,
-        .lifetime_s = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg,
-                                            .src = option + IDEMIP_ICMP6_ND_OPT_OFF_VALID, .width = MMGR_ENDIAN_32),
-        .preferred_s = (embed_u32)EMBED_CALL(
-            magna_extremitas.rd, EndianCfg, .src = option + IDEMIP_ICMP6_ND_OPT_OFF_PREFERRED, .width = MMGR_ENDIAN_32),
-        .prefix_len = option[IDEMIP_ICMP6_ND_OPT_OFF_PREFIX_LEN],
-        .on_link = (embed_bool)((flags & IDEMIP_ICMP6_ND_PREFIX_FLAG_L) != 0u),
-        .autonomous = (embed_bool)((flags & IDEMIP_ICMP6_ND_PREFIX_FLAG_A) != 0u),
-        .snac = ndp_is_snac(args)};
+    const embed_u32 valid_s = (embed_u32)EMBED_CALL(
+        magna_extremitas.rd, EndianCfg, .src = option + IDEMIP_ICMP6_ND_OPT_OFF_VALID, .width = MMGR_ENDIAN_32);
+    // Explicit cast narrows the read to its width.
+    const embed_u32 preferred_s = (embed_u32)EMBED_CALL(
+        magna_extremitas.rd, EndianCfg, .src = option + IDEMIP_ICMP6_ND_OPT_OFF_PREFERRED, .width = MMGR_ENDIAN_32);
+    const embed_bool on_link = (embed_bool)((flags & IDEMIP_ICMP6_ND_PREFIX_FLAG_L) != 0u);
+    const embed_bool autonomous = (embed_bool)((flags & IDEMIP_ICMP6_ND_PREFIX_FLAG_A) != 0u);
+    nd->prefix_args = (Nd6PrefixArgs){.router = args->src,
+                                      .prefix = option + IDEMIP_ICMP6_ND_OPT_OFF_PREFIX,
+                                      .lifetime_s = valid_s,
+                                      .preferred_s = preferred_s,
+                                      .prefix_len = option[IDEMIP_ICMP6_ND_OPT_OFF_PREFIX_LEN],
+                                      .on_link = on_link,
+                                      .autonomous = autonomous,
+                                      .snac = ndp_is_snac(args)};
 #if IDEMIP_ENABLE_ND6_SOURCE_ROUTER
     Nd6.router_prefix_set(cache);
     if (nd->status == IDEMIP_ERR)
@@ -1258,11 +1262,11 @@ static void ndp_prefix(embed_u8 *work, const embed_u8 *option, const NdpInputArg
     }
     const Nd6PrefixView view = nd->view;
 #else
-    const Nd6PrefixView view = {.on_link_s = nd->prefix_args.lifetime_s,
-                                .valid_s = nd->prefix_args.lifetime_s,
-                                .preferred_s = nd->prefix_args.preferred_s,
-                                .on_link = nd->prefix_args.on_link,
-                                .autonomous = nd->prefix_args.autonomous};
+    const Nd6PrefixView view = {.on_link_s = valid_s,
+                                .valid_s = valid_s,
+                                .preferred_s = preferred_s,
+                                .on_link = on_link,
+                                .autonomous = autonomous};
 #endif
     if (view.on_link)
     {
@@ -1951,6 +1955,7 @@ static embed_bool ndp_age_lists(embed_u8 *work)
 {
     const NdpCtx *const ctx = NDP_CTX(work);
     embed_u8 event = 0u;
+    embed_bool asks = EMBED_FALSE;
     if (ctx->cfg.rdnss != EMBED_NULL)
     {
         RdnssIo *const dns = IDEMIP_RDNSS_IO(ctx->cfg.rdnss);
@@ -1977,9 +1982,11 @@ static embed_bool ndp_age_lists(embed_u8 *work)
         Nat64Io *const nat = IDEMIP_NAT64_IO(ctx->cfg.nat64);
         nat->tick_args.now_ms = ctx->now_ms;
         Nat64.tick(ctx->cfg.nat64);
-        event |= (nat->status == IDEMIP_OK) ? IDEMIP_NDP_EV_SERVERS : 0u;
+        // A prefix whose question is due stays in the list, so that is a step and no news.
+        event |= nat->expired ? IDEMIP_NDP_EV_SERVERS : 0u;
+        asks = nat->refresh;
 #if IDEMIP_RUNS_NAT64_DNS
-        NDP_CTX(work)->renew = (embed_bool)(ctx->renew || nat->refresh);
+        NDP_CTX(work)->renew = (embed_bool)(ctx->renew || asks);
 #endif
     }
 #endif
@@ -1993,7 +2000,7 @@ static embed_bool ndp_age_lists(embed_u8 *work)
     }
 #endif
     ndp_tell(work, event);
-    return (embed_bool)(event != 0u);
+    return (embed_bool)(event != 0u || asks);
 }
 
 // RFC 7217 sec 6 and RFC 8981 sec 3.4 step 7: the next identifier after a duplicate. The row left its group first.

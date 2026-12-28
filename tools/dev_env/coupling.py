@@ -5,7 +5,7 @@
 
   coupling.py plant              put a fault that a run can choose on each such value, in src/ of this tree, which must be a copy
   coupling.py measure <build>... run the suites of the builds of that copy with each fault, and compare with the register
-      --write                    put each value that no test shows into the register, as open
+      --write                    put each value that no test shows into the register, as open, for a person to write the reason
       --file PATH                the places of this one file
       --part K/N                 the places of one part of N, for N runs at the same time
       --jobs N                   the programs that run at the same time
@@ -16,8 +16,8 @@ zero, its lowest bit turned over, and each of its bits turned over. At least one
 the zero, and a null one gets the address of octets that nobody gave. A value that a pointer reaches in memory, and the
 parameters of a plain function, are not places.
 
-tools/dev_env/coupling.txt has each place that no suite shows, with the reason, or with the word open where it needs a case. A
-place that is not there fails, and so does a line of the register for a place that a suite shows, and a line with no reason.
+tools/dev_env/coupling.txt has each place that no suite shows, with the reason. A place that is not there fails, and so does a
+line of the register for a place that a suite shows. A line with no reason fails, and the word open is no reason.
 """
 import argparse
 import collections
@@ -297,7 +297,7 @@ def compare(order, shown, entered, reasons, some=None):
                 out.append("%s: a suite shows it, and the register has it" % place)
         elif key not in reasons:
             out.append("%s: %s" % (place, "no suite shows a fault of the value" if number in entered else "no suite takes the value there"))
-        elif not reasons[key]:
+        elif reasons[key] in ("", "open"):
             out.append("%s: the register has no reason" % place)
     known = {key_of(row) for row in order}
     return out + ["%s: src/ has no such value" % key for key in reasons if key not in known]
@@ -344,8 +344,8 @@ def measure(builds, jobs, write, only="", part="1/1"):
             handle.write(head + "".join(rows))
         reasons = read_register(head + "".join(rows))
     bad = compare(order, shown, entered, reasons, set(some))
-    print("\n".join(bad + ["%d values, %d that a suite shows, %d in the register, %d of them open, %d faults of the comparison" %
-                           (len(some), len(shown), len(reasons), sum(one == "open" for one in reasons.values()), len(bad))]))
+    print("\n".join(bad + ["%d values, %d that a suite shows, %d in the register, %d faults of the comparison" %
+                           (len(some), len(shown), len(reasons), len(bad))]))
     return 1 if bad else 0
 
 

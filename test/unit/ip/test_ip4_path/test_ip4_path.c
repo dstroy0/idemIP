@@ -230,6 +230,12 @@ void test_a_datagram_of_another_host_takes_the_longest_prefix(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_UNICAST, g_path.cast);
     TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, forward(FAR));
     expect(1u, GATEWAY1, EMBED_FALSE);
+    TEST_ASSERT_EQUAL_HEX32(0u, g_path.probe);
+    // A gateway with no news gets a probe on its own interface.
+    g_args.now_ms += IDEMIP_IP4_GATEWAY_REROUTE_MS;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, forward(FAR));
+    TEST_ASSERT_EQUAL_HEX32(GATEWAY1, g_path.probe);
+    TEST_ASSERT_EQUAL_UINT8(1u, g_path.probe_netif);
 
     // A row with a longer prefix than the connected network is before it, and one with the same length is not.
     route_add(PEER, 0xFFFFFFFFu, GATEWAY1, 1u, 0u);

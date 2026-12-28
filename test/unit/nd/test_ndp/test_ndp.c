@@ -546,6 +546,83 @@ void test_an_advertisement_reaches_an_address_that_waits(void)
     TEST_ASSERT_NULL(address(0u, 0x20u, IDEMIP_NETIF_ADDR6_DEPRECATED, 0u));
 }
 
+// The wait of the unit gives its clock to each list that has a lifetime.
+void test_the_wait_gives_its_clock_to_each_list(void)
+{
+#if IDEMIP_ENABLE_PD_PREFERRED
+    g_config[0].pd_preferred = g_msg; // the harness has the list
+#endif
+    one_host();
+    const Units *const own = &g_host[0].u;
+    const embed_u32 later = g_now + 7u;
+    SlaacIo *const slaac = IDEMIP_SLAAC_IO(own->near.slaac);
+    RdnssIo *const rdnss = IDEMIP_RDNSS_IO(own->near.rdnss);
+    slaac->tick_args.now_ms = NOT_GIVEN;
+    rdnss->tick_args.now_ms = NOT_GIVEN;
+    IDEMIP_NETIF_IO(own->netif)->now_ms = NOT_GIVEN;
+#if IDEMIP_ENABLE_DNSSL
+    IDEMIP_DNSSL_IO(own->near.dnssl)->tick_args.now_ms = NOT_GIVEN;
+#endif
+#if IDEMIP_ENABLE_NAT64
+    IDEMIP_NAT64_IO(own->near.nat64)->tick_args.now_ms = NOT_GIVEN;
+#endif
+#if IDEMIP_ENABLE_PD_PREFERRED
+    IDEMIP_PD_PREFERRED_IO(own->near.pd)->tick_args.now_ms = NOT_GIVEN;
+#endif
+    unit()->tick_args.now_ms = later;
+    Ndp.wait(own->near.ndp);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, unit()->status);
+    TEST_ASSERT_EQUAL_UINT32(later, slaac->tick_args.now_ms);
+    TEST_ASSERT_EQUAL_UINT32(later, rdnss->tick_args.now_ms);
+    TEST_ASSERT_EQUAL_UINT32(later, IDEMIP_NETIF_IO(own->netif)->now_ms);
+#if IDEMIP_ENABLE_DNSSL
+    TEST_ASSERT_EQUAL_UINT32(later, IDEMIP_DNSSL_IO(own->near.dnssl)->tick_args.now_ms);
+#endif
+#if IDEMIP_ENABLE_NAT64
+    TEST_ASSERT_EQUAL_UINT32(later, IDEMIP_NAT64_IO(own->near.nat64)->tick_args.now_ms);
+#endif
+#if IDEMIP_ENABLE_PD_PREFERRED
+    TEST_ASSERT_EQUAL_UINT32(later, IDEMIP_PD_PREFERRED_IO(own->near.pd)->tick_args.now_ms);
+#endif
+}
+
+// RFC 7217 sec 5 has the Network_ID in the hash of a stable identifier.
+void test_the_name_of_the_network_is_in_the_identifier(void)
+{
+    static const embed_u8 name[] = {'l', 'a', 'b'};
+    one_host();
+    advertise_prefix(9000u, 9000u);
+    run_for(3000u);
+    Addr6 plain;
+    keep(plain, global(0u));
+    hosts_reset();
+    g_config[0].network_id = name;
+    g_config[0].network_id_len = EMBED_SIZEOF(name);
+    one_host();
+    advertise_prefix(9000u, 9000u);
+    run_for(3000u);
+    TEST_ASSERT_NOT_NULL(global(0u));
+    TEST_ASSERT_EQUAL_PTR(name, IDEMIP_IID_IO(g_host[0].u.near.iid)->gen_args.network_id);
+    TEST_ASSERT_FALSE(idemip_bytes_eq(plain, global(0u), IDEMIP_IP6_ADDR_LEN));
+}
+
+// RFC 4191 sec 2.1: the preference of a router decides between two that a host can use.
+void test_the_preference_of_a_router_decides(void)
+{
+    static const Addr6 better = {0xFEu, 0x80u, [15] = 0xB7u};
+    one_host();
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        advertisement(1800u, (i == 0u) ? 0u : (embed_u8)(IDEMIP_ICMP6_PRF_HIGH << IDEMIP_ICMP6_RA_PRF_SHIFT));
+        option_prefix(g_net, PREFIX_LA, 9000u, 9000u);
+        tell((i == 0u) ? g_router : better, g_all_nodes);
+        run_for(3000u);
+        (void)path_to(0u, g_far);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY((i == 0u) ? g_router : better,
+                                     IDEMIP_OUTPUT_IO(g_host[0].u.output)->path.next_hop6, IDEMIP_IP6_ADDR_LEN);
+    }
+}
+
 // A lifetime that ends in that wait leaves nothing to make, and a later advertisement starts again.
 void test_a_lifetime_ends_in_the_wait(void)
 {
@@ -2000,6 +2077,7 @@ void test_a_subnet_has_a_prefix_or_a_route(void)
     TEST_ASSERT_EQUAL_UINT8(before + 1u, items());
     TEST_ASSERT_NULL(global(0u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, subnet(g_net2, EMBED_NULL, 3600u));
+    TEST_ASSERT_EQUAL_UINT32(3600u, IDEMIP_ND6_IO(g_host[0].u.near.nd)->prefix_args.preferred_s);
     TEST_ASSERT_EQUAL_UINT8(before + 2u, items());
     run_for(2000u);
     TEST_ASSERT_NOT_NULL(global(0u));

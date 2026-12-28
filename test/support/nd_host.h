@@ -50,6 +50,7 @@
 #include "src/tcp/tcp_out.h"
 #include "src/tcp/tcp_pcb.h"
 #include "test/support/borrows.h"
+#include "test/support/idle_wake.h"
 #include "test/support/phase_step.h"
 #include "test/support/time_given.h"
 
@@ -639,9 +640,29 @@ static inline void hosts_up(unsigned count)
     }
 }
 
+// The last packet of the send path. A message of Neighbor Discovery is not for its sender, and a datagram over UDP has
+// its source from the unit that sends it.
+static inline void look_at_the_packet(const Units *u)
+{
+    const OutputSend6Args *const last = &IDEMIP_OUTPUT_IO(u->output)->send6_args;
+    if (last->proto == IDEMIP_IP6_NH_ICMPV6 && last->hop_limit == IDEMIP_ICMP6_ND_HOP_LIMIT)
+    {
+        TEST_ASSERT_TRUE_MESSAGE(last->no_copy, "a node takes its own message of Neighbor Discovery");
+    }
+#if IDEMIP_ENABLE_UDP
+    if (last->proto == IDEMIP_UDP_PROTO)
+    {
+        TEST_ASSERT_NOT_NULL_MESSAGE(last->src, "a message of DHCPv6 or of the resolver names no source");
+        const embed_bool global = (embed_bool)((last->dst[0] & 0xE0u) == 0x20u);
+        TEST_ASSERT_TRUE_MESSAGE(global || last->netif == 0u, "a link-local server is on the link of the host");
+    }
+#endif
+}
+
 // The clock and the random word of each unit that ndp and ip6_config drive, ahead of a call and behind it.
 static inline void units_clock(const Units *u, embed_bool look)
 {
+    look_at_the_packet(u);
     ONE_CLOCK(IDEMIP_OUTPUT_IO(u->output)->now_ms, look);
     ONE_CLOCK(IDEMIP_NETIF_IO(u->netif)->now_ms, look);
     // A call that only finds a group has no time, and each other one has both operands.
@@ -676,6 +697,7 @@ static inline void units_clock(const Units *u, embed_bool look)
 #if IDEMIP_RUNS_IP6_CONFIG
     ONE_CLOCK(IDEMIP_NDP_IO(u->near.ndp)->addr_args.now_ms, look);
     ONE_TIME(IDEMIP_DHCP6_IO(u->lease.dhcp6)->start_args, look);
+    ONE_WORD(IDEMIP_DHCP6_IO(u->lease.dhcp6)->start_args.xid, look);
     ONE_TIME(IDEMIP_DHCP6_IO(u->lease.dhcp6)->tick_args, look);
 #endif
 }
@@ -774,6 +796,11 @@ static inline embed_u32 run_tick(embed_u8 at)
     }
     TEST_ASSERT_EQUAL_INT_MESSAGE(-1, early, "this unit had work before the wait ended");
     TEST_ASSERT_FALSE_MESSAGE(until != 0u && g_claims[at] != claims, "a frame went before the wait ended");
+    if (at == 0u)
+    {
+        idle_wake(g_now, (embed_bool)(until == 0u && g_host[at].room != 0u),
+                  (embed_bool)(steps != 0u || g_claims[at] != claims));
+    }
     Tick.wait(tick);
     TEST_ASSERT_NOT_EQUAL_UINT32_MESSAGE(0u, ti->until_ms, "a tick has just run");
     return ti->until_ms;

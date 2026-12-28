@@ -498,6 +498,26 @@ void test_a_syn_starts_the_parameters_of_its_connection(void)
     TEST_ASSERT_EQUAL_UINT32(0u, g_state.rcv_sne);
 }
 
+// sec 7.5 step 2.e: the peer asks for a key that this end does not have, so "no action is required". The connection
+// keeps the key of its first segment.
+void test_a_syn_that_asks_for_no_key_leaves_the_one_of_its_connection(void)
+{
+    static embed_u8 copy[EMBED_SIZEOF(g_seg)];
+    const AoPacket *const p = packet("4.1.1");
+    TcpAo.clear(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, add(rfc_key(p, EMBED_FALSE)));
+    load(p, EMBED_FALSE);
+    g_state = (TcpPcbAo){.on = EMBED_TRUE, .send_id = CLIENT_ID, .recv_id = 0x77u, .snd_seq = p->client_isn};
+    TcpAo.sign(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = copy, .src = g_seg, .bytes = EMBED_SIZEOF(copy));
+    (void)at_the_receiver("4.1.1");
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = g_seg, .src = copy, .bytes = EMBED_SIZEOF(copy));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_AO_VALID, check());
+    TEST_ASSERT_EQUAL_UINT8(0x77u, g_state.peer_next_id);
+    TEST_ASSERT_EQUAL_UINT8(SERVER_ID, g_state.send_id);
+}
+
 // The ACK of a handshake with a SYN cookie has no TCB. It is one past the ISN of each side, and those give its keys.
 void test_the_ack_of_a_cookie_checks_without_a_tcb(void)
 {

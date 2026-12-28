@@ -500,6 +500,7 @@ void test_a_name_has_the_answer_of_the_server_of_the_lease(void)
     TEST_ASSERT_EQUAL_UINT(1u, g_asks);
     TEST_ASSERT_EQUAL_HEX32(SERVER_IP, g_asked[0].server);
     TEST_ASSERT_EQUAL_HEX32(LEASE, g_asked[0].client);
+    TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_RESOLVER_IO(u.names.resolver)->learn_args.netif);
     TEST_ASSERT_GREATER_OR_EQUAL_UINT16(1024u, g_asked[0].port);
     TEST_ASSERT_EQUAL_UINT(EMBED_SIZEOF(wire), g_asked[0].name_len);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(wire, g_asked[0].name, EMBED_SIZEOF(wire));
@@ -727,6 +728,45 @@ void test_a_reply_that_does_not_match_is_no_answer(void)
     TEST_ASSERT_EQUAL_UINT(1u, g_asks);
 }
 
+#if IDEMIP_ENABLE_UDP
+// The datagrams that came to a port of no binding.
+static embed_u32 no_ports(void)
+{
+    StatsIo *const st = IDEMIP_STATS_IO(u.stats);
+    st->ctr_args.id = IDEMIP_STAT_UDP_NO_PORTS;
+    Stats.read(u.stats);
+    return st->value;
+}
+#endif
+
+// Two questions are out. The end of one of them leaves the port of the other one as it is. A reply that is about no
+// question goes to nobody.
+void test_the_end_of_a_question_leaves_the_other_one(void)
+{
+    lease_up();
+    know_the_server();
+    g_silent = BROADCAST;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, resolve(NAME)->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, resolve("other.example")->status);
+    run_for(5u);
+    TEST_ASSERT_EQUAL_UINT(2u, g_asks);
+    const embed_u32 before = no_ports();
+    Reply r = right(&g_asked[1]);
+    r.id ^= 1u;
+    give(&g_asked[1], &r);
+    TEST_ASSERT_EQUAL_UINT32(before + 1u, no_ports());
+    r = right(&g_asked[1]);
+    give(&g_asked[1], &r);
+    IDEMIP_OUTPUT_IO(u.output)->now_ms = NOT_GIVEN;
+    has_answer(resolve("other.example"), ANSWER);
+    TEST_ASSERT_EQUAL_UINT32(g_now, IDEMIP_OUTPUT_IO(u.output)->now_ms);
+    r = right(&g_asked[0]);
+    give(&g_asked[0], &r);
+    has_answer(resolve(NAME), ANSWER);
+    TEST_ASSERT_EQUAL_UINT(2u, g_asks);
+    TEST_ASSERT_EQUAL_UINT32(before + 1u, no_ports());
+}
+
 // The port of a question belongs to it until its end. A reply after that is to a port that nothing has.
 void test_a_reply_after_the_end_is_to_no_port(void)
 {
@@ -908,6 +948,11 @@ void test_a_truncated_answer_comes_over_tcp(void)
     TEST_ASSERT_EQUAL_UINT(1u, g_calls);
     TEST_ASSERT_EQUAL_HEX32(SERVER_IP, g_call[0].server);
     TEST_ASSERT_EQUAL_HEX32(LEASE, g_call[0].client);
+    // The TCB has the address of the path from the start, and no interface.
+    const TcpPcbAddrArgs *const bound = &IDEMIP_TCP_PCB_IO(u.tcp.pcb)->addr.bind;
+    TEST_ASSERT_NOT_NULL(bound->ip);
+    TEST_ASSERT_EQUAL_UINT16(0u, bound->index);
+    TEST_ASSERT_EQUAL_UINT8(idemip_pin(IDEMIP_OUTPUT_NETIF_ANY), bound->pin);
     TEST_ASSERT_EQUAL_UINT(1u, g_call[0].questions);
     has_answer(resolve(NAME), ANSWER);
     // RFC 7766 sec 6.2.3 has the client close a session that it has no use for.
@@ -1308,6 +1353,10 @@ void test_octets_past_the_window_end_the_connection(void)
                                          .len = (i == 0u) ? (embed_u16)EMBED_SIZEOF(octets) : 1u};
         Resolver.tcp_in(u.names.resolver);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+        io->tick_args = (ResolverTickArgs){.now_ms = g_now, .rand = draw()};
+        Resolver.tick(u.names.resolver);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, io->status, "the reset is a step of the tick");
+        TEST_ASSERT_EQUAL_UINT_MESSAGE(1u, tcbs(), "the next connection is a step of its own");
         run_for(5u);
         TEST_ASSERT_EQUAL_UINT(1u, g_call[0].resets);
     }

@@ -1426,11 +1426,9 @@ void test_the_units_that_can_be_missing(void)
     TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_TCP_OUT_SEGS));
 }
 
-// RFC 3927 sec 2.6.2 has a link-local peer of IPv4 on the link too.
-void test_a_link_local_peer_of_ip4_is_on_its_link(void)
+// A second interface, and the address @p mine on each of the two, with the mask of 169.254.0.0/16.
+static void two_links(const embed_u8 *mine)
 {
-    static const embed_u8 mine[IDEMIP_TCP_PCB_ADDR_BYTES] = {169u, 254u, 0u, 1u};
-    static const embed_u8 theirs[IDEMIP_TCP_PCB_ADDR_BYTES] = {169u, 254u, 0u, 9u};
     NetifIo *const nf = IDEMIP_NETIF_IO(netif_mem);
     OutputIo *const out = IDEMIP_OUTPUT_IO(output_mem);
     nf->bind_args = (NetifBindArgs){.phy = phy_mem, .hwaddr = g_mac, .mtu = 1500u, .index = 1u};
@@ -1451,6 +1449,15 @@ void test_a_link_local_peer_of_ip4_is_on_its_link(void)
         Netif.set_addr4(netif_mem);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nf->status);
     }
+}
+
+// RFC 3927 sec 2.6.2 has a link-local peer of IPv4 on the link too.
+void test_a_link_local_peer_of_ip4_is_on_its_link(void)
+{
+    static const embed_u8 mine[IDEMIP_TCP_PCB_ADDR_BYTES] = {169u, 254u, 0u, 1u};
+    static const embed_u8 theirs[IDEMIP_TCP_PCB_ADDR_BYTES] = {169u, 254u, 0u, 9u};
+    const OutputIo *const out = IDEMIP_OUTPUT_IO(output_mem);
+    two_links(mine);
     for (embed_u8 i = 0u; i < 2u; i++)
     {
         io()->reply_args = (TcpOutReplyArgs){.pcb = IDEMIP_TCP_PCB_NONE,
@@ -1761,12 +1768,26 @@ void test_an_open_with_no_local_address_gets_the_one_of_its_path(void)
         // The addresses were in the frame of the call, so no operand names them after it.
         TEST_ASSERT_NULL(table()->addr.bind.ip);
         TEST_ASSERT_NULL(table()->addr.connect.ip);
+        TEST_ASSERT_EQUAL_UINT8(0u, table()->addr.bind.zone);
+        TEST_ASSERT_EQUAL_UINT8(0u, table()->addr.bind.pin);
+        TEST_ASSERT_NOT_EQUAL_UINT32_MESSAGE(0u, table()->addr.bind.rand, "the port has no random word");
+        TEST_ASSERT_EQUAL_UINT8(0u, table()->addr.connect.zone);
         (void)loaded(pcb);
         TEST_ASSERT_EQUAL_HEX8_ARRAY(local(), table()->info.local_ip, (g_ver == 4u) ? 4u : IDEMIP_IP6_ADDR_LEN);
         const embed_u16 port = table()->info.local_port;
         g_local_port = port;
         const Sent got = sent(0u);
         expect_numbers(&got, table()->vars.iss, 0u, IDEMIP_TCP_SYN);
+        // RFC 6528 sec 3: the ISS is the one of the four numbers and of the clock.
+        TcpIsnIo *const drawn = IDEMIP_TCP_ISN_IO(isn_mem);
+        drawn->gen_args = (TcpIsnGenArgs){.local_ip = local(),
+                                          .remote_ip = remote(),
+                                          .now_ms = g_now,
+                                          .local_port = port,
+                                          .remote_port = PEER_PORT,
+                                          .ip_version = g_ver};
+        TcpIsn.generate(isn_mem);
+        TEST_ASSERT_EQUAL_HEX32(drawn->isn, table()->vars.iss);
         if (named != IDEMIP_TCP_PCB_PORT_ANY)
         {
             TEST_ASSERT_EQUAL_UINT16(named, port);
@@ -2403,6 +2424,13 @@ void test_data_goes_in_full_segments_and_the_rest_waits(void)
     const embed_u16 pcb = established(0u, PEER_WINDOW);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, (2u * SEG) + 200u));
     TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+    const OutputPath4Args *const asked = &IDEMIP_OUTPUT_IO(output_mem)->path4_args;
+    TEST_ASSERT_EQUAL_UINT8(0u, asked->tos);
+#if IDEMIP_ENABLE_IP4_SECURITY
+    // Explicit cast narrows the read to its width.
+    TEST_ASSERT_EQUAL_HEX32(
+        (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_peer4, .width = MMGR_ENDIAN_32), asked->last);
+#endif
     expect_data(0u, 0u, SEG, IDEMIP_TCP_ACK);
     expect_data(1u, SEG, SEG, IDEMIP_TCP_ACK);
     TEST_ASSERT_EQUAL_UINT32(NOW + IDEMIP_TCP_RTO_INIT_MS, loaded(pcb)->rtx_deadline);
@@ -4419,6 +4447,31 @@ void test_a_path_that_is_too_small_gets_one_octet(void)
 #endif
 }
 
+// Two interfaces have the network 169.254.0.0/16, and the pin of a connection names the one of its peer (RFC 3927 sec
+// 3.2).
+void test_a_link_local_peer_is_on_the_interface_of_its_pin(void)
+{
+    static const embed_u8 mine[IDEMIP_TCP_PCB_ADDR_BYTES] = {169u, 254u, 0u, 1u};
+    static const embed_u8 theirs[IDEMIP_TCP_PCB_ADDR_BYTES] = {169u, 254u, 0u, 9u};
+    const OutputIo *const out = IDEMIP_OUTPUT_IO(output_mem);
+    two_links(mine);
+    for (embed_u8 i = 0u; i < 2u; i++)
+    {
+        const embed_u16 pcb = opening();
+        table()->addr.bind =
+            (TcpPcbAddrArgs){.ip = mine, .port = (embed_u16)(LOCAL_PORT + 1u + i), .index = pcb, .pin = idemip_pin(i)};
+        TcpPcb.bind(pcb_mem);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, table()->status);
+        table()->addr.connect = (TcpPcbAddrArgs){.ip = theirs, .port = PEER_PORT, .index = pcb};
+        TcpPcb.connect(pcb_mem);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, table()->status);
+        TcpOut.connect(work);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+        TEST_ASSERT_EQUAL_UINT8(i, out->path4_args.netif);
+        TEST_ASSERT_EQUAL_UINT8(i, out->path.netif);
+    }
+}
+
 // RFC 3927 sec 2.6.2 and RFC 4007 sec 6: a link-local peer is on the interface of the connection.
 void test_a_link_local_peer_is_on_its_interface(void)
 {
@@ -4448,6 +4501,15 @@ void test_data_goes_over_ipv6(void)
     g_ver = 6u;
     const embed_u16 pcb = established(0u, PEER_WINDOW);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, SEG + 30u));
+    // The packet has the fields of its connection, and no node on the way divides it.
+    const OutputIo *const out = IDEMIP_OUTPUT_IO(output_mem);
+    TEST_ASSERT_NOT_NULL(out->path6_args.src);
+    TEST_ASSERT_NOT_NULL(out->send6_args.src);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(local(), out->send6_args.src, IDEMIP_IP6_ADDR_LEN);
+    (void)loaded(pcb);
+    TEST_ASSERT_EQUAL_UINT8(table()->info.tos, out->send6_args.traffic_class);
+    TEST_ASSERT_EQUAL_UINT8(table()->info.ttl, out->send6_args.hop_limit);
+    TEST_ASSERT_TRUE(out->send6_args.df);
     expect_data(0u, 0u, SEG, IDEMIP_TCP_ACK);
     acknowledge(SEG, PEER_WINDOW);
     expect_data(1u, SEG, 30u, IDEMIP_TCP_ACK | IDEMIP_TCP_PSH);
@@ -4617,10 +4679,10 @@ void test_each_entry_refuses_what_is_not_there(void)
 
 // --- the signature -----------------------------------------------------------------------------
 
-// RFC 5925 sec 7.4: each segment of a connection with the option has its MAC, and the peer takes it.
-void test_an_ack_has_the_signature_of_its_connection(void)
-{
 #if IDEMIP_ENABLE_TCP_AO
+// One key of the two ends, each with its own IDs.
+static void ao_keys(void)
+{
     static const embed_u8 key[16] = {0x61u, 0x62u, 0x63u};
     TcpAoIo *const mine = IDEMIP_TCP_AO_IO(ao_mem);
     TcpAoIo *const theirs = IDEMIP_TCP_AO_IO(ao_peer_mem);
@@ -4640,6 +4702,41 @@ void test_an_ack_has_the_signature_of_its_connection(void)
                                       .recv_id = 61u};
     TcpAo.add(ao_peer_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, theirs->status);
+}
+#endif
+
+// RFC 5925 sec 5.2: the traffic key of a SYN has the ISN of its sender, and zero for the one of the peer.
+void test_a_syn_has_the_signature_of_its_connection(void)
+{
+#if IDEMIP_ENABLE_TCP_AO
+    ao_keys();
+    TcpAoIo *const theirs = IDEMIP_TCP_AO_IO(ao_peer_mem);
+    const embed_u16 pcb = opening();
+    (void)loaded(pcb);
+    table()->ctl.ao = (TcpPcbAo){.on = EMBED_TRUE, .send_id = 61u, .recv_id = 84u};
+    TcpPcb.store(pcb_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, table()->status);
+    TcpOut.connect(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    const Sent got = sent(0u);
+    static embed_u8 copy[64];
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = copy, .src = got.seg, .bytes = got.len);
+    TcpPcbAo state = {0};
+    theirs->seg_args = (TcpAoSegArgs){
+        .seg = copy, .state = &state, .local_ip = g_peer4, .remote_ip = g_local4, .len = got.len, .ip_version = 4u};
+    TcpAo.check(ao_peer_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_AO_VALID, theirs->verdict);
+#endif
+}
+
+// RFC 5925 sec 7.4: each segment of a connection with the option has its MAC, and the peer takes it.
+void test_an_ack_has_the_signature_of_its_connection(void)
+{
+#if IDEMIP_ENABLE_TCP_AO
+    ao_keys();
+    TcpAoIo *const mine = IDEMIP_TCP_AO_IO(ao_mem);
+    TcpAoIo *const theirs = IDEMIP_TCP_AO_IO(ao_peer_mem);
     const embed_u16 pcb = connection(0u);
     (void)loaded(pcb);
     table()->ctl.ao = (TcpPcbAo){.on = EMBED_TRUE, .send_id = 61u, .recv_id = 84u, .snd_seq = ISS, .rcv_seq = IRS};

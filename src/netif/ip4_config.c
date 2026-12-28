@@ -344,8 +344,14 @@ static embed_bool conf_defaults(embed_u8 *work)
     const IrdpHostIo *const list = conf_routers(work);
     Ip4RouteIo *const table = IDEMIP_IP4_ROUTE_IO(ctx->cfg.ip4_route);
     embed_bool moved = EMBED_FALSE;
-    for (IrdpHost.change(ctx->cfg.irdp_host); list->status == IDEMIP_OK; IrdpHost.change(ctx->cfg.irdp_host))
+    // A row says one time that a router went, and one time that one came.
+    for (embed_u16 turn = 0u; turn < 2u * IDEMIP_IRDP_HOST_ROUTERS; turn++)
     {
+        IrdpHost.change(ctx->cfg.irdp_host);
+        if (list->status != IDEMIP_OK)
+        {
+            break;
+        }
         moved = EMBED_TRUE;
         table->now_ms = ctx->now_ms;
         if (list->gone)
@@ -1470,6 +1476,15 @@ void idemip_ip4_config_bind(embed_u8 *work)
         }
     }
 #endif
+    if (args->autoip != EMBED_NULL)
+    {
+        // A clear leaves the report of autoip as it was. This unit reads the state there, so the bind makes it true.
+        AutoIp.stop(args->autoip);
+        if (IDEMIP_AUTOIP_IO(args->autoip)->status != IDEMIP_OK)
+        {
+            return;
+        }
+    }
 #if IDEMIP_ENABLE_IRDP_ROUTER
     if (args->irdp_router != EMBED_NULL)
     {

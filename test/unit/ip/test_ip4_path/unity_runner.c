@@ -87,8 +87,8 @@ int main(void)
   run_test(test_the_loopback_record_is_no_link, "test_the_loopback_record_is_no_link", 132);
   run_test(test_an_interface_with_a_second_address_alone, "test_an_interface_with_a_second_address_alone", 150);
   run_test(test_a_datagram_of_another_host_takes_the_longest_prefix, "test_a_datagram_of_another_host_takes_the_longest_prefix", 223);
-  run_test(test_a_datagram_of_another_host_with_no_route, "test_a_datagram_of_another_host_with_no_route", 257);
-  run_test(test_a_source_address_has_its_way_back, "test_a_source_address_has_its_way_back", 299);
+  run_test(test_a_datagram_of_another_host_with_no_route, "test_a_datagram_of_another_host_with_no_route", 263);
+  run_test(test_a_source_address_has_its_way_back, "test_a_source_address_has_its_way_back", 305);
 
   return UNITY_END();
 }

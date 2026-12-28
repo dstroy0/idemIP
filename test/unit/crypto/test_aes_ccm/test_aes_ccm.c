@@ -320,6 +320,15 @@ void test_a_key_has_a_last_call(void)
     TEST_ASSERT_TRUE(aes_ccm.key(WORK, key, EMBED_SIZEOF(key)));
     TEST_ASSERT_TRUE(aes_ccm.open(WORK, &record, tag));
     TEST_ASSERT_EQUAL_HEX8(7u, text[0]);
+
+    // Two calls, two for the block of the text, and the blocks of 33 octets with their length ahead of them.
+    static const embed_u8 aad[33] = {1u};
+    AeadRecord with = record;
+    with.aad = aad;
+    with.aad_len = EMBED_SIZEOF(aad);
+    TEST_ASSERT_TRUE(aes_ccm.key(WORK, key, EMBED_SIZEOF(key)));
+    TEST_ASSERT_TRUE(aes_ccm.seal(WORK, &with, tag));
+    TEST_ASSERT_EQUAL(2u + 2u + 4u, g_words[0]);
 }
 
 // SP 800-38C sec 6.2 step 1: a ciphertext that is a tag alone does not open, and its tag is the right one here. RFC

@@ -6,6 +6,7 @@
 #include "src/igmp/igmp.h"
 #include "src/mld/mld6.h"
 #include "support/borrows.h"
+#include "support/time_given.h"
 
 /*=======External Functions This Runner Calls=====*/
 extern void setUp(void);
@@ -85,20 +86,20 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/udp/test_udp_group/test_udp_group.c");
-  run_test(test_two_bindings_have_their_own_sources, "test_two_bindings_have_their_own_sources", 215);
-  run_test(test_a_binding_that_excludes_sources, "test_a_binding_that_excludes_sources", 247);
-  run_test(test_a_record_is_of_its_group_and_its_interface, "test_a_record_is_of_its_group_and_its_interface", 275);
-  run_test(test_each_binding_takes_the_group_of_all_systems, "test_each_binding_takes_the_group_of_all_systems", 298);
-  run_test(test_a_list_that_no_interface_has_room_for_changes_nothing, "test_a_list_that_no_interface_has_room_for_changes_nothing", 313);
-  run_test(test_a_list_longer_than_the_one_of_the_interface_is_refused, "test_a_list_longer_than_the_one_of_the_interface_is_refused", 351);
-  run_test(test_a_binding_can_always_leave, "test_a_binding_can_always_leave", 384);
-  run_test(test_a_record_with_no_room_is_refused, "test_a_record_with_no_room_is_refused", 415);
-  run_test(test_a_full_group_table_holds_a_listen_up, "test_a_full_group_table_holds_a_listen_up", 445);
-  run_test(test_a_channel_needs_its_source, "test_a_channel_needs_its_source", 467);
-  run_test(test_a_binding_that_closes_leaves_its_groups, "test_a_binding_that_closes_leaves_its_groups", 483);
-  run_test(test_operands_that_no_record_can_have, "test_operands_that_no_record_can_have", 506);
-  run_test(test_a_version_with_no_group_table, "test_a_version_with_no_group_table", 555);
-  run_test(test_a_borrow_that_is_not_ready_is_refused, "test_a_borrow_that_is_not_ready_is_refused", 571);
+  run_test(test_two_bindings_have_their_own_sources, "test_two_bindings_have_their_own_sources", 228);
+  run_test(test_a_binding_that_excludes_sources, "test_a_binding_that_excludes_sources", 260);
+  run_test(test_a_record_is_of_its_group_and_its_interface, "test_a_record_is_of_its_group_and_its_interface", 288);
+  run_test(test_each_binding_takes_the_group_of_all_systems, "test_each_binding_takes_the_group_of_all_systems", 311);
+  run_test(test_a_list_that_no_interface_has_room_for_changes_nothing, "test_a_list_that_no_interface_has_room_for_changes_nothing", 326);
+  run_test(test_a_list_longer_than_the_one_of_the_interface_is_refused, "test_a_list_longer_than_the_one_of_the_interface_is_refused", 364);
+  run_test(test_a_binding_can_always_leave, "test_a_binding_can_always_leave", 397);
+  run_test(test_a_record_with_no_room_is_refused, "test_a_record_with_no_room_is_refused", 428);
+  run_test(test_a_full_group_table_holds_a_listen_up, "test_a_full_group_table_holds_a_listen_up", 458);
+  run_test(test_a_channel_needs_its_source, "test_a_channel_needs_its_source", 480);
+  run_test(test_a_binding_that_closes_leaves_its_groups, "test_a_binding_that_closes_leaves_its_groups", 496);
+  run_test(test_operands_that_no_record_can_have, "test_operands_that_no_record_can_have", 519);
+  run_test(test_a_version_with_no_group_table, "test_a_version_with_no_group_table", 568);
+  run_test(test_a_borrow_that_is_not_ready_is_refused, "test_a_borrow_that_is_not_ready_is_refused", 584);
 
   return UNITY_END();
 }

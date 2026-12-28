@@ -465,7 +465,28 @@ void test_a_query_by_address(void)
     static const embed_u8 none[16] = {9u, 9u, 9u, 9u};
     allow_everything();
     TEST_ASSERT_EQUAL_UINT8(0u, ask_address(EMBED_TRUE, IDEMIP_ICMP_PROBE_AFI_IP4, g_ip4[1], 4u));
+    // The second interface alone is down, so the reply says which one the query found.
+    NetifIo *const nf = IDEMIP_NETIF_IO(netif_mem);
+    nf->if_args = (NetifIfArgs){.clear = (embed_u16)IDEMIP_NETIF_FLAG_UP, .index = 1u};
+    Netif.set_flags(netif_mem);
+    TEST_ASSERT_EQUAL_UINT8(0u, ask_address(EMBED_TRUE, IDEMIP_ICMP_PROBE_AFI_IP4, g_ip4[1], 4u));
+    TEST_ASSERT_EQUAL_HEX8(0u, g_out[7] & (embed_u8)IDEMIP_ICMP_PROBE_ACTIVE);
+    TEST_ASSERT_EQUAL_UINT8(0u, ask_address(EMBED_TRUE, IDEMIP_ICMP_PROBE_AFI_IP4, g_ip4[0], 4u));
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_ICMP_PROBE_ACTIVE, g_out[7] & (embed_u8)IDEMIP_ICMP_PROBE_ACTIVE);
+    nf->if_args = (NetifIfArgs){.set = (embed_u16)IDEMIP_NETIF_FLAG_UP, .index = 1u};
+    Netif.set_flags(netif_mem);
     TEST_ASSERT_EQUAL_UINT8(0u, ask_address(EMBED_TRUE, IDEMIP_ICMP_PROBE_AFI_IP6, g_ip6, 16u));
+    // The first interface alone runs IPv6 now, and each bit is one of the interface that has the address.
+    nf->addr6_args = (NetifAddr6Args){.addr = g_local6, .index = 1u};
+    NetifAddr6.remove(netif_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nf->status);
+    for (embed_u8 i = 0u; i < 2u; i++)
+    {
+        TEST_ASSERT_EQUAL_UINT8(0u, ask_address(EMBED_TRUE, IDEMIP_ICMP_PROBE_AFI_IP4, g_ip4[i], 4u));
+        TEST_ASSERT_EQUAL_HEX8((i == 0u) ? IDEMIP_ICMP_PROBE_RUNS_IP6 : 0u,
+                               g_out[7] & (embed_u8)IDEMIP_ICMP_PROBE_RUNS_IP6);
+    }
+    addr6_add(1u, g_local6, IDEMIP_NETIF_ADDR6_PREFERRED);
     TEST_ASSERT_EQUAL_UINT8(0u, ask_address(EMBED_TRUE, IDEMIP_ICMP_PROBE_AFI_802, g_mac[0], 6u));
     TEST_ASSERT_EQUAL_UINT8(0u, ask_address(EMBED_TRUE, IDEMIP_ICMP_PROBE_AFI_MAC48, g_mac[1], 6u));
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_PROBE_NO_INTERFACE,

@@ -1943,6 +1943,7 @@ static const embed_u8 *expect_mld(unsigned index, embed_u8 netif, const embed_u8
     TEST_ASSERT_EQUAL_UINT16(EMBED_SIZEOF(alert) + len, idemip_ip6_payload_len(ip));
     TEST_ASSERT_EQUAL_UINT8(type, msg[0]);
     TEST_ASSERT_EQUAL_HEX16(0u, idemip_icmp6_cksum_compute(msg, len, src, dst));
+    TEST_ASSERT_TRUE_MESSAGE(io()->send6_args.no_copy, "a node takes no Report of its own");
     return msg;
 }
 

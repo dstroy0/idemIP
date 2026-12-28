@@ -9665,7 +9665,8 @@ void test_the_user_has_the_lowest_timestamps_of_the_fragments(void)
     const DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
     for (embed_u16 i = 0u; i < 2u; i++)
     {
-        const UdpOptions set = {.present = IDEMIP_UDP_HAS_FRAG | IDEMIP_UDP_HAS_TIME,
+        const UdpOptions set = {.present = IDEMIP_UDP_HAS_FRAG | IDEMIP_UDP_HAS_TIME | IDEMIP_UDP_HAS_MDS,
+                                .mds = (embed_u16)(1300u + (100u * i)),
                                 .frag_id = 78u,
                                 .frag_offset = (embed_u16)(16u * i),
                                 .frag_last = (embed_bool)(i != 0u),
@@ -9681,6 +9682,7 @@ void test_the_user_has_the_lowest_timestamps_of_the_fragments(void)
     TEST_ASSERT_EQUAL_UINT32(80u, io->udp_tsecr_min);
     TEST_ASSERT_EQUAL_UINT32(500u, io->udp_fragment_options.tsval);
     TEST_ASSERT_EQUAL_UINT32(90u, io->udp_fragment_options.tsecr);
+    TEST_ASSERT_EQUAL_UINT16(1300u, io->udp_fragment_options.mds);
 }
 
 // RFC 9868 sec 12: the datagram is dropped "if any fragment or the entire datagram includes an UNSAFE Option whose Kind

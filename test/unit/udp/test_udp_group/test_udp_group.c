@@ -11,6 +11,7 @@
 #include "src/igmp/igmp.h"
 #include "src/mld/mld6.h"
 #include "support/borrows.h"
+#include "support/time_given.h"
 #include <unity.h>
 
 #define CANARY 0x5Au
@@ -130,7 +131,19 @@ static IdemIpStatus listen_on(embed_u16 pcb, embed_u8 netif, unsigned m, IdemIpU
                                              .nsrc = n,
                                              .ip_version = g_f->version,
                                              .mode = mode};
+#if IDEMIP_ENABLE_IPV4
+    GIVE_NOTHING(IDEMIP_IGMP_IO(igmp_mem)->group_args);
+#endif
+#if IDEMIP_ENABLE_IPV6
+    GIVE_NOTHING(IDEMIP_MLD6_IO(mld_mem)->group_args);
+#endif
     UdpGroup.listen(work);
+#if IDEMIP_ENABLE_IPV4
+    EXPECT_GIVEN(IDEMIP_IGMP_IO(igmp_mem)->group_args, NOW, 7u, "the group of igmp");
+#endif
+#if IDEMIP_ENABLE_IPV6
+    EXPECT_GIVEN(IDEMIP_MLD6_IO(mld_mem)->group_args, NOW, 7u, "the group of mld6");
+#endif
     return io()->status;
 }
 

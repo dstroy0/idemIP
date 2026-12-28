@@ -788,18 +788,18 @@ int main(void)
   run_test(test_a_binding_can_need_or_refuse_options, "test_a_binding_can_need_or_refuse_options", 9543);
   run_test(test_a_datagram_in_udp_fragments_reaches_its_user, "test_a_datagram_in_udp_fragments_reaches_its_user", 9597);
   run_test(test_the_user_has_the_lowest_timestamps_of_the_fragments, "test_the_user_has_the_lowest_timestamps_of_the_fragments", 9658);
-  run_test(test_an_unsafe_option_in_a_udp_fragment_drops_the_datagram, "test_an_unsafe_option_in_a_udp_fragment_drops_the_datagram", 9694);
+  run_test(test_an_unsafe_option_in_a_udp_fragment_drops_the_datagram, "test_an_unsafe_option_in_a_udp_fragment_drops_the_datagram", 9696);
 #endif
 #if (IDEMIP_ENABLE_UDP_GROUPS)
-  run_test(test_a_group_datagram_reaches_each_binding_that_takes_its_source, "test_a_group_datagram_reaches_each_binding_that_takes_its_source", 9874);
-  run_test(test_a_group_datagram_that_no_binding_takes, "test_a_group_datagram_that_no_binding_takes", 9911);
-  run_test(test_one_binding_has_the_datagram_of_a_host, "test_one_binding_has_the_datagram_of_a_host", 9927);
-  run_test(test_each_binding_of_a_group_has_its_own_rule_for_a_zero_checksum, "test_each_binding_of_a_group_has_its_own_rule_for_a_zero_checksum", 9948);
-  run_test(test_a_group_datagram_of_udp_lite, "test_a_group_datagram_of_udp_lite", 9966);
+  run_test(test_a_group_datagram_reaches_each_binding_that_takes_its_source, "test_a_group_datagram_reaches_each_binding_that_takes_its_source", 9876);
+  run_test(test_a_group_datagram_that_no_binding_takes, "test_a_group_datagram_that_no_binding_takes", 9913);
+  run_test(test_one_binding_has_the_datagram_of_a_host, "test_one_binding_has_the_datagram_of_a_host", 9929);
+  run_test(test_each_binding_of_a_group_has_its_own_rule_for_a_zero_checksum, "test_each_binding_of_a_group_has_its_own_rule_for_a_zero_checksum", 9950);
+  run_test(test_a_group_datagram_of_udp_lite, "test_a_group_datagram_of_udp_lite", 9968);
 #endif
 #if (IDEMIP_ENABLE_UDP_GROUPS) && (IDEMIP_ENABLE_UDP_OPTIONS)
-  run_test(test_the_options_of_a_group_datagram_are_for_each_binding, "test_the_options_of_a_group_datagram_are_for_each_binding", 9996);
-  run_test(test_each_binding_of_a_group_makes_a_fragmented_datagram_whole, "test_each_binding_of_a_group_makes_a_fragmented_datagram_whole", 10035);
+  run_test(test_the_options_of_a_group_datagram_are_for_each_binding, "test_the_options_of_a_group_datagram_are_for_each_binding", 9998);
+  run_test(test_each_binding_of_a_group_makes_a_fragmented_datagram_whole, "test_each_binding_of_a_group_makes_a_fragmented_datagram_whole", 10037);
 #endif
 
   return UNITY_END();

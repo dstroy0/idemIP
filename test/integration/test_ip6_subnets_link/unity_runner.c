@@ -32,6 +32,8 @@ extern void test_the_address_of_the_router_has_a_test(void);
 extern void test_a_table_with_no_room_has_another_try(void);
 extern void test_the_table_of_the_prefixes_has_a_bound(void);
 extern void test_the_hint_has_room_for_each_interface(void);
+extern void test_the_server_gets_the_hint_of_two_interfaces(void);
+extern void test_an_excluded_prefix_is_longer_than_its_prefix(void);
 extern void test_a_person_can_ask_for_a_larger_prefix(void);
 extern void test_a_call_with_a_missing_part_is_refused(void);
 
@@ -120,8 +122,10 @@ int main(void)
   run_test(test_a_table_with_no_room_has_another_try, "test_a_table_with_no_room_has_another_try", 644);
   run_test(test_the_table_of_the_prefixes_has_a_bound, "test_the_table_of_the_prefixes_has_a_bound", 700);
   run_test(test_the_hint_has_room_for_each_interface, "test_the_hint_has_room_for_each_interface", 732);
-  run_test(test_a_person_can_ask_for_a_larger_prefix, "test_a_person_can_ask_for_a_larger_prefix", 757);
-  run_test(test_a_call_with_a_missing_part_is_refused, "test_a_call_with_a_missing_part_is_refused", 769);
+  run_test(test_the_server_gets_the_hint_of_two_interfaces, "test_the_server_gets_the_hint_of_two_interfaces", 757);
+  run_test(test_an_excluded_prefix_is_longer_than_its_prefix, "test_an_excluded_prefix_is_longer_than_its_prefix", 770);
+  run_test(test_a_person_can_ask_for_a_larger_prefix, "test_a_person_can_ask_for_a_larger_prefix", 792);
+  run_test(test_a_call_with_a_missing_part_is_refused, "test_a_call_with_a_missing_part_is_refused", 804);
 
   return UNITY_END();
 }

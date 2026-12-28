@@ -183,7 +183,7 @@ embed_bool idemip_aes_gcm_open(embed_u8 *work, const AeadRecord *record, const e
 embed_bool idemip_aes_gcm_begin(embed_u8 *work, const AeadRecord *record)
 {
     GcmWork *const set = GCM_WORK(work);
-    const AeadRecord head = {.nonce = record->nonce, .nonce_len = record->nonce_len, .aad_len = record->aad_len};
+    const AeadRecord head = {.nonce_len = record->nonce_len, .aad_len = record->aad_len};
     gcm_over(set);
     if (!gcm_has(&head))
     {

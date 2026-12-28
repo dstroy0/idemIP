@@ -596,9 +596,10 @@ static void rslv_read(embed_u8 *work)
                                          .ipv6 = ctx->far.ipv6,
                                          .tcp = EMBED_TRUE};
         Dns.input(ctx->cfg.dns);
-        if (dns->query < IDEMIP_DNS_QUERIES)
+        const embed_u8 query = dns->query;
+        if (query < IDEMIP_DNS_QUERIES)
         {
-            ctx->asked &= ~(1u << dns->query);
+            ctx->asked &= ~(1u << query);
         }
         // Explicit cast narrows the length, which IDEMIP_RESOLVER_STREAM_BYTES bounds.
         const embed_u16 used = (embed_u16)whole;
@@ -938,15 +939,16 @@ static void rslv_answer(embed_u8 *work, const ResolverNameArgs *question)
     {
         rslv_rank(work, args.as_given);
     }
+    const embed_u8 query = dns->query;
     if (dns->status != IDEMIP_BUSY)
     {
-        if (dns->query < IDEMIP_DNS_QUERIES)
+        if (query < IDEMIP_DNS_QUERIES)
         {
-            ctx->questions[dns->query].out = EMBED_FALSE;
+            ctx->questions[query].out = EMBED_FALSE;
         }
         return;
     }
-    if (dns->query < IDEMIP_DNS_QUERIES)
+    if (query < IDEMIP_DNS_QUERIES)
     {
         return;
     }

@@ -753,6 +753,41 @@ void test_the_hint_has_room_for_each_interface(void)
     TEST_ASSERT_EQUAL_UINT8(0u, subnets()->hint_len);
 }
 
+// The hint goes to the server where no person gave another one.
+void test_the_server_gets_the_hint_of_two_interfaces(void)
+{
+    nodes_up();
+    bind_subnets(WAN, EMBED_FALSE);
+    TEST_ASSERT_EQUAL_UINT8(60u, subnets()->hint_len);
+    run_for(4000u);
+    provider_advertises(65000u);
+    run_for(5000u);
+    TEST_ASSERT_EQUAL_UINT8(60u, g_server.asked_len);
+}
+
+// RFC 6603 sec 4.2: the excluded prefix is one inside the delegated prefix, so its length is the larger one. Another
+// one takes no subnet away.
+void test_an_excluded_prefix_is_longer_than_its_prefix(void)
+{
+#if IDEMIP_ENABLE_DHCP6_PD_EXCLUDE
+    static Dhcp6Prefix one;
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        setUp();
+        nodes_up();
+        run_for(4000u);
+        one = (Dhcp6Prefix){.preferred_s = LIFE, .valid_s = LIFE, .len = 56u, .excluded_len = (i == 0u) ? 64u : 48u};
+        copy_addr(one.prefix, g_first);
+        copy_addr(one.excluded, g_first);
+        subnets()->learn_args =
+            (Ip6SubnetsLearnArgs){.prefixes = &one, .now_ms = g_now, .count = 1u, .netif = index_of(WAN)};
+        Ip6Subnets.learn(g_node[0].subnets);
+        run_for(4000u);
+        TEST_ASSERT_EQUAL(i != 0u, offer(IDEMIP_ICMP6_ND_OPT_PREFIX, g_first) != EMBED_NULL);
+    }
+#endif
+}
+
 // RFC 7084 sec 4.2: "and SHOULD be configurable to ask for more."
 void test_a_person_can_ask_for_a_larger_prefix(void)
 {
