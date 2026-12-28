@@ -638,6 +638,46 @@ static inline void hosts_up(unsigned count)
     }
 }
 
+// The clock and the random word of each unit that ndp and ip6_config drive, ahead of a call and behind it.
+static inline void units_clock(const Units *u, embed_bool look)
+{
+    ONE_CLOCK(IDEMIP_OUTPUT_IO(u->output)->now_ms, look);
+    ONE_CLOCK(IDEMIP_NETIF_IO(u->netif)->now_ms, look);
+    // A call that only finds a group has no time, and each other one has both operands.
+    Mld6GroupArgs *const group = &IDEMIP_MLD6_IO(u->mld)->group_args;
+    if (!look || group->now_ms != 0u || group->rand != 0u)
+    {
+        ONE_TIME(*group, look);
+    }
+    ONE_TIME(IDEMIP_ND6_IO(u->near.nd)->tick_args, look);
+    ONE_WORD(IDEMIP_ND6_IO(u->near.nd)->params_args.rand, look);
+    ONE_TIME(IDEMIP_DAD_IO(u->near.dad)->start_args, look);
+    ONE_CLOCK(IDEMIP_DAD_IO(u->near.dad)->tick_args.now_ms, look);
+    ONE_TIME(IDEMIP_SLAAC_IO(u->near.slaac)->prefix_args, look);
+    ONE_CLOCK(IDEMIP_SLAAC_IO(u->near.slaac)->tick_args.now_ms, look);
+    ONE_CLOCK(IDEMIP_RDNSS_IO(u->near.rdnss)->option_args.now_ms, look);
+    ONE_CLOCK(IDEMIP_RDNSS_IO(u->near.rdnss)->tick_args.now_ms, look);
+#if IDEMIP_ENABLE_DNSSL
+    ONE_CLOCK(IDEMIP_DNSSL_IO(u->near.dnssl)->option_args.now_ms, look);
+    ONE_CLOCK(IDEMIP_DNSSL_IO(u->near.dnssl)->tick_args.now_ms, look);
+#endif
+#if IDEMIP_ENABLE_NAT64
+    ONE_CLOCK(IDEMIP_NAT64_IO(u->near.nat64)->option_args.now_ms, look);
+    ONE_CLOCK(IDEMIP_NAT64_IO(u->near.nat64)->tick_args.now_ms, look);
+#endif
+#if IDEMIP_ENABLE_PD_PREFERRED
+    ONE_CLOCK(IDEMIP_PD_PREFERRED_IO(u->near.pd)->tick_args.now_ms, look);
+#endif
+#if IDEMIP_ENABLE_ND6_ROUTER
+    ONE_TIME(IDEMIP_RA_IO(u->near.ra)->time_args, look);
+#endif
+#if IDEMIP_RUNS_IP6_CONFIG
+    ONE_CLOCK(IDEMIP_NDP_IO(u->near.ndp)->addr_args.now_ms, look);
+    ONE_TIME(IDEMIP_DHCP6_IO(u->lease.dhcp6)->start_args, look);
+    ONE_TIME(IDEMIP_DHCP6_IO(u->lease.dhcp6)->tick_args, look);
+#endif
+}
+
 static inline void take_frame(embed_u8 at, const Packet *p)
 {
     Host *const h = &g_host[at];
@@ -657,7 +697,9 @@ static inline void take_frame(embed_u8 at, const Packet *p)
 #if IDEMIP_RUNS_IP6_CONFIG
     GIVE_NOTHING(IDEMIP_IP6_CONFIG_IO(h->u.lease.conf)->dhcp_args);
 #endif
+    units_clock(&h->u, EMBED_FALSE);
     Dispatch.input(h->u.dispatch);
+    units_clock(&h->u, EMBED_TRUE);
     EXPECT_GIVEN(IDEMIP_NDP_IO(h->u.near.ndp)->input_args, g_now, word, "a message of ndp");
 #if IDEMIP_RUNS_IP6_CONFIG
     EXPECT_GIVEN(IDEMIP_IP6_CONFIG_IO(h->u.lease.conf)->dhcp_args, g_now, word, "a message of DHCPv6");
@@ -693,6 +735,7 @@ static inline embed_u32 run_tick(embed_u8 at)
     const embed_u32 claims = g_claims[at];
     unsigned steps = 0u;
     int early = -1;
+    units_clock(u, EMBED_FALSE);
     Tick.open(tick);
     for (Tick.drain(tick); ti->status == IDEMIP_OK; Tick.drain(tick))
     {
@@ -717,6 +760,7 @@ static inline embed_u32 run_tick(embed_u8 at)
         steps++;
         early = (until != 0u && early < 0) ? (int)ti->unit : early;
     }
+    units_clock(u, EMBED_TRUE);
     TEST_ASSERT_EQUAL_INT_MESSAGE(-1, early, "this unit had work before the wait ended");
     TEST_ASSERT_FALSE_MESSAGE(until != 0u && g_claims[at] != claims, "a frame went before the wait ended");
     Tick.wait(tick);

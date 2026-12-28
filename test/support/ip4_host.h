@@ -544,6 +544,35 @@ static inline void host_up(embed_bool dhcp, embed_bool local)
 
 // --- the neighbor and the server ------------------------------------------------
 
+// The clock and the random word of each unit that ip4_config drives, ahead of a call and behind it.
+static inline void units_clock(embed_bool look)
+{
+    ONE_CLOCK(IDEMIP_OUTPUT_IO(u.output)->now_ms, look);
+    ONE_CLOCK(IDEMIP_IP4_ROUTE_IO(u.route)->now_ms, look);
+    ONE_TIME(IDEMIP_IGMP_IO(u.igmp)->group_args, look);
+    ONE_TIME(IDEMIP_AUTOIP_IO(u.autoip)->start_args, look);
+    ONE_TIME(IDEMIP_AUTOIP_IO(u.autoip)->tick_args, look);
+    ONE_TIME(IDEMIP_AUTOIP_IO(u.autoip)->conflict_args, look);
+#if IDEMIP_ENABLE_UDP
+    ONE_TIME(IDEMIP_DHCP4_IO(u.dhcp)->start_args, look);
+    ONE_TIME(IDEMIP_DHCP4_IO(u.dhcp)->tick_args, look);
+    ONE_WORD(IDEMIP_DHCP4_IO(u.dhcp)->input_args.rand, look);
+#endif
+#if IDEMIP_ENABLE_IRDP_HOST
+    ONE_TIME(IDEMIP_IRDP_HOST_IO(u.irdp)->time_args, look);
+#endif
+#if IDEMIP_ENABLE_IRDP_ROUTER
+    ONE_TIME(IDEMIP_IRDP_ROUTER_IO(u.router)->time_args, look);
+#endif
+    for (embed_word row = 0u; row < IDEMIP_IP4_CONFIG_ROWS; row++)
+    {
+        AcdIo *const acd = IDEMIP_ACD_IO(u.conf + IDEMIP_IP4_CONFIG_OFF_ROWS + (row * IDEMIP_IP4_CONFIG_ROW_BYTES));
+        ONE_TIME(acd->start_args, look);
+        ONE_TIME(acd->tick_args, look);
+        ONE_TIME(acd->arp_in_args, look);
+    }
+}
+
 static inline void take_frame(const embed_u8 *frame, embed_word len)
 {
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = g_in, .src = frame, .bytes = len);
@@ -560,7 +589,9 @@ static inline void take_frame(const embed_u8 *frame, embed_word len)
     const embed_u32 word = io->input_args.rand;
     GIVE_NOTHING(conf()->dhcp_args);
 #endif
+    units_clock(EMBED_FALSE);
     Dispatch.input(u.dispatch);
+    units_clock(EMBED_TRUE);
 #if IDEMIP_ENABLE_UDP
     EXPECT_GIVEN(conf()->dhcp_args, g_now, word, "a message of DHCP");
 #endif
@@ -759,6 +790,7 @@ static inline embed_u32 run_tick(void)
     const embed_u32 claims = g_claims;
     unsigned steps = 0u;
     int early = -1;
+    units_clock(EMBED_FALSE);
     Tick.open(u.tick);
     for (Tick.drain(u.tick); ti->status == IDEMIP_OK; Tick.drain(u.tick))
     {
@@ -782,6 +814,7 @@ static inline embed_u32 run_tick(void)
     {
         early = (until != 0u && early < 0) ? (int)ti->unit : early;
     }
+    units_clock(EMBED_TRUE);
     TEST_ASSERT_EQUAL_INT_MESSAGE(-1, early, "this unit had work before the wait ended");
     TEST_ASSERT_FALSE_MESSAGE(until != 0u && g_claims != claims, "a frame went before the wait ended");
     Tick.wait(u.tick);

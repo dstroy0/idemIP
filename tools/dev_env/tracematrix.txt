@@ -2460,17 +2460,17 @@ src/common_defines.h:IDEMIP_IPV4_MIN_MTU 52a3f72ee584 69346ce5d045
 src/common_defines.h:IDEMIP_IPV6_MIN_REASSEMBLY 1a8d89a11ecc 1d05846310fd
 src/core/dispatch.c:D_DHCP6_CLIENT_PORT f2b63a911b46 93973210ccee
 src/core/dispatch.c:D_UDP_SUM_OK d31906386ea2 a14e6607ccb4
-src/core/dispatch.c:d_add 1684c2e6a5bd f39bf9f057b3
+src/core/dispatch.c:d_add 1684c2e6a5bd 93c068c38e13
 src/core/dispatch.c:d_answer 3e53fa052e70 e71b421e96e7
-src/core/dispatch.c:d_arp 8c1bb2636f53 5f900f78ca37
-src/core/dispatch.c:d_bump 5ceef30127c5 f39bf9f057b3
-src/core/dispatch.c:d_counts c12411a3854a f39bf9f057b3
+src/core/dispatch.c:d_arp 8c1bb2636f53 4ef8ca182b80
+src/core/dispatch.c:d_bump 5ceef30127c5 93c068c38e13
+src/core/dispatch.c:d_counts c12411a3854a 93c068c38e13
 src/core/dispatch.c:d_dhcp 3c220741503c e71b421e96e7
 src/core/dispatch.c:d_dhcp6 57a75452e2c9 e71b421e96e7
 src/core/dispatch.c:d_dhcp6_unit c57a0088379f e71b421e96e7
 src/core/dispatch.c:d_dhcp_to d7a73f623f88 e71b421e96e7
 src/core/dispatch.c:d_dhcp_unit 6795e8caf4ea e71b421e96e7
-src/core/dispatch.c:d_drop 36cf0d42d46b fa4e4a595cf4
+src/core/dispatch.c:d_drop 36cf0d42d46b f2e3de09a1d6
 src/core/dispatch.c:d_error_about 74943a4a5eeb 88cc660d7c93
 src/core/dispatch.c:d_forward f3b14398cc73 a8165b8c327a
 src/core/dispatch.c:d_icmp4 0110e846a61a 99a75fe53b1b
@@ -2483,8 +2483,8 @@ src/core/dispatch.c:d_icmp_type 5ceab7ef1f28 f753e379e9b2
 src/core/dispatch.c:d_if_bump 47c741f7c88f 3988659700a6
 src/core/dispatch.c:d_if_drop 1445070613d5 49e1040a477f
 src/core/dispatch.c:d_if_octets f1eed7a42c3e 337fcaabc49f
-src/core/dispatch.c:d_igmp 894a2aea2e5b 433462724fe1
-src/core/dispatch.c:d_igmp_query 75f133d64013 3d96e767fe76
+src/core/dispatch.c:d_igmp 894a2aea2e5b 09746e48dbf6
+src/core/dispatch.c:d_igmp_query 75f133d64013 e7af024934e2
 src/core/dispatch.c:d_ip4 2997b048a24c 367c1d37a53f
 src/core/dispatch.c:d_ip4_at_end 5b54b85416a1 367c1d37a53f
 src/core/dispatch.c:d_ip4_dest 61e962b1b5f8 fc0efced1018
@@ -2505,9 +2505,9 @@ src/core/dispatch.c:d_ip6_local 14d43b7610a8 55b41a32a24a
 src/core/dispatch.c:d_ip6_off bcf43417db5d 9e51856d25db
 src/core/dispatch.c:d_ip6_own 513b0d93bf46 8f5e8a014b91
 src/core/dispatch.c:d_ip6_src_invalid 3b54c96b0c93 296120b8cfeb
-src/core/dispatch.c:d_ip_ctr cc81f15dde69 8b86cd0772fa
-src/core/dispatch.c:d_ip_deliver 1dfc5263db52 faecf765f4a3
-src/core/dispatch.c:d_ip_unbound 8be094fde399 faecf765f4a3
+src/core/dispatch.c:d_ip_ctr cc81f15dde69 27b77896c574
+src/core/dispatch.c:d_ip_deliver 1dfc5263db52 23749b6ed7b8
+src/core/dispatch.c:d_ip_unbound 8be094fde399 23749b6ed7b8
 src/core/dispatch.c:d_irdp a160665517c6 99a75fe53b1b
 src/core/dispatch.c:d_irdp_reads 8f4e4adf4cbd 99a75fe53b1b
 src/core/dispatch.c:d_is_ended 73f32a068a34 5bfd06799fc4
@@ -2518,16 +2518,16 @@ src/core/dispatch.c:d_labelled 052f3e62d71e f55a044d2ef3
 src/core/dispatch.c:d_link fb9726341d50 49e1040a477f
 src/core/dispatch.c:d_mld eb43ccdc8011 5ef85b42b735
 src/core/dispatch.c:d_ndp 4dc853c63e33 97bf59005296
-src/core/dispatch.c:d_netif_get 7124c63058e7 0d68bbfc5348
+src/core/dispatch.c:d_netif_get 7124c63058e7 9d1c585c38c1
 src/core/dispatch.c:d_netif_near 6ed195f3c786 70ea2cc932b5
 src/core/dispatch.c:d_no_buffer 90f053dcb539 bb752c92772f
 src/core/dispatch.c:d_on_loopback d2f9c187580a 68dbcf4d4243
-src/core/dispatch.c:d_owe 633913ad6e53 66ff1a2022ae
+src/core/dispatch.c:d_owe 633913ad6e53 cfd7cba97965
 src/core/dispatch.c:d_owe_chain c8aab25ace1b fc85a8406129
 src/core/dispatch.c:d_owe_cut e7be8062fce5 5f676ab4c19d
 src/core/dispatch.c:d_owe_fragment d54f8c5a9205 0a9a5d5618ca
 src/core/dispatch.c:d_owe_port 60e6002052f3 a317948aebaf
-src/core/dispatch.c:d_owe_protocol e3d13182947e a677e9e51a71
+src/core/dispatch.c:d_owe_protocol e3d13182947e 1e547e2aee89
 src/core/dispatch.c:d_owed_done 8b66c69a64ff bd69a72da92c
 src/core/dispatch.c:d_owed_switch 44a16cd516c3 f254ab59b041
 src/core/dispatch.c:d_path4 d096cdb6eb26 99a75fe53b1b
@@ -3590,10 +3590,10 @@ src/igmp/igmp.c:igmp_store c40ed899cac9 0917ace4a11b
 src/igmp/igmp.c:igmp_version ddee285dc1f9 7b2e7b4b1a00
 src/igmp/igmp.c:igmp_waits 9cda446e1010 6458f5fe8b09
 src/igmp/igmp.c:igmp_write_general 770a8bb70b7b 045fb2bb00dd
-src/igmp/igmp.h:IDEMIP_IGMP_MSG_LEN de4b63664b9a d14c9c2bf81e
+src/igmp/igmp.h:IDEMIP_IGMP_MSG_LEN de4b63664b9a b95d87be7839
 src/igmp/igmp.h:IDEMIP_IGMP_RA_TYPE cf53d80cb896 907b8be1d45a
 src/igmp/igmp.h:IDEMIP_IGMP_V1_MAX_RESP f5a96a341889 170063ef817c
-src/igmp/igmp.h:IDEMIP_IGMP_V3_QUERY_LEN 94056904e4f7 d14c9c2bf81e
+src/igmp/igmp.h:IDEMIP_IGMP_V3_QUERY_LEN 94056904e4f7 b95d87be7839
 src/ip/flow6.c:flow6_lay 8ffd26cee88f 242a119bdc75
 src/ip/flow6.c:idemip_flow6_label 96575bfca50e 242a119bdc75
 src/ip/ip4_addr.c:idemip_ip4_addr_match a0966db32c01 09f594eac32e
@@ -5510,6 +5510,7 @@ test_dispatch.test_a_segment_ahead_of_a_full_out_of_order_queue_is_dropped
 test_dispatch.test_a_segment_for_a_pcb_in_closed_answers_with_a_reset
 test_dispatch.test_a_segment_for_a_pcb_in_syn_sent_takes_the_syn_sent_entry
 test_dispatch.test_a_segment_in_fragments_ahead_of_the_window_is_not_held
+test_dispatch.test_a_segment_with_no_connection_meets_the_closed_state
 test_dispatch.test_a_segment_with_no_tcb_reaches_the_closed_state
 test_dispatch.test_a_short_arp_packet_is_an_error
 test_dispatch.test_a_short_frame_is_an_error_not_a_discard
@@ -5575,6 +5576,7 @@ test_dispatch.test_an_mld_query_sets_the_timer_of_a_group
 test_dispatch.test_an_mld_query_with_no_group_table_goes_to_the_caller
 test_dispatch.test_an_mld_query_without_hop_limit_1_or_a_router_alert_is_dropped
 test_dispatch.test_an_mldv2_query_makes_a_report_due
+test_dispatch.test_an_mldv2_query_reaches_the_table_with_its_fields
 test_dispatch.test_an_nd_option_running_past_the_message_discards_the_packet
 test_dispatch.test_an_orderly_close_counts_no_reset
 test_dispatch.test_an_unclaimed_ip_protocol_counts_unknown_protos
@@ -5601,6 +5603,7 @@ test_dispatch.test_the_icmp_errors_have_a_rate_limit
 test_dispatch.test_the_icmpv6_echo_reply_this_path_builds_takes_its_two_out_counters
 test_dispatch.test_the_igmp_report_delay_is_drawn_from_the_random_word_and_not_the_clock
 test_dispatch.test_the_interface_local_all_nodes_address_identifies_this_host_on_loopback
+test_dispatch.test_the_iss_of_a_syn_has_its_connection_and_its_clock
 test_dispatch.test_the_last_fragment_completes_the_datagram
 test_dispatch.test_the_last_ipv6_fragment_completes_the_datagram
 test_dispatch.test_the_mac_address_picks_the_packet_counter

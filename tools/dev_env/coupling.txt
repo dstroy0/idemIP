@@ -1,9 +1,6 @@
 # The values that go from one unit to another and that no suite shows, for tools/dev_env/coupling.py.
 # path | function | gives or reads | which one of its text | text | the reason, or open where the value needs a case
 src/core/dispatch.c | d_unpin | gives | 1 | (embed_u8)desc | open
-src/core/dispatch.c | d_raw | gives | 1 | 0u | open
-src/core/dispatch.c | d_raw | gives | 2 | 0u | open
-src/core/dispatch.c | d_raw | gives | 1 | io->netif | open
 src/core/dispatch.c | d_dhcp | gives | 1 | (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = local_ip, .width = MMGR_ENDIAN_32) | open
 src/core/dispatch.c | d_dhcp | gives | 1 | (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = remote_ip, .width = MMGR_ENDIAN_32) | open
 src/core/dispatch.c | d_dhcp | gives | 1 | (embed_bool)(nf->status == IDEMIP_OK) | open
@@ -25,8 +22,6 @@ src/core/dispatch.c | d_tcp_arrive | reads | 1 | ti->res.dsack_right | open
 src/core/dispatch.c | d_tcp_arrive | gives | 1 | (embed_bool)((ti->opts.present & IDEMIP_TCP_IN_OPT_SACK) != 0u) | open
 src/core/dispatch.c | d_tcp_arrive | reads | 2 | ti->opts.present | open
 src/core/dispatch.c | d_tcp_recycle | reads | 1 | tp->ctl.rtx_deadline | open
-src/core/dispatch.c | d_tcp_cookie_id | gives | 1 | idemip_tcp_dst_port(seg) | open
-src/core/dispatch.c | d_tcp_cookie_id | gives | 1 | io->input_args.now_ms | open
 src/core/dispatch.c | d_tcp_cookie_reply | reads | 1 | ti->seg.ecn | open
 src/core/dispatch.c | d_tcp_cookie_open | gives | 1 | d_tcp_pin(work, remote_ip, ip_version) | open
 src/core/dispatch.c | d_tcp_cookie_open | gives | 1 | ti->seg.wnd | open
@@ -37,14 +32,7 @@ src/core/dispatch.c | d_tcp_cookie_open | gives | 4 | iss | open
 src/core/dispatch.c | d_tcp_fastopen_synack | reads | 2 | tp->cookie.info.cookie_len | open
 src/core/dispatch.c | d_tcp | gives | 1 | tp->ctl.snd_scale | open
 src/core/dispatch.c | d_tcp | reads | 1 | tp->ctl.snd_scale | open
-src/core/dispatch.c | d_tcp | gives | 4 | 0u | open
-src/core/dispatch.c | d_tcp | gives | 5 | 0u | open
-src/core/dispatch.c | d_tcp | gives | 1 | IDEMIP_TCP_STATE_CLOSED | open
-src/core/dispatch.c | d_tcp | gives | 1 | IDEMIP_TCP_PCB_NONE | open
-src/core/dispatch.c | d_tcp | gives | 1 | a->now_ms | open
-src/core/dispatch.c | d_tcp | gives | 2 | idemip_tcp_dst_port(seg) | open
 src/core/dispatch.c | d_tcp | reads | 2 | isn->isn | open
-src/core/dispatch.c | d_tcp | gives | 1 | listener.index | open
 src/core/dispatch.c | d_tcp | reads | 1 | ti->res.acked | open
 src/core/dispatch.c | d_tcp_icmp | gives | 1 | io->netif | open
 src/core/dispatch.c | d_tcp_icmp | reads | 1 | tp->info.listener | open
@@ -55,23 +43,13 @@ src/core/dispatch.c | d_path4 | reads | 2 | ic->code | open
 src/core/dispatch.c | d_icmp4 | gives | 1 | idemip_eth_is_broadcast(idemip_eth_dst(a->frame)) | open
 src/core/dispatch.c | d_icmp4 | reads | 3 | ic->act | open
 src/core/dispatch.c | d_igmp_query | gives | 1 | EMBED_NULL | open
-src/core/dispatch.c | d_igmp_query | gives | 1 | IgmpMsg.qrv(msg) | open
-src/core/dispatch.c | d_igmp_query | gives | 1 | nsrc | open
 src/core/dispatch.c | d_ip4_frag | reads | 1 | re->index | open
 src/core/dispatch.c | d_arp | gives | 1 | a->rand | open
-src/core/dispatch.c | d_arp | reads | 1 | IDEMIP_NETIF_IO(ctx->netif)->addr | open
-src/core/dispatch.c | d_arp | gives | 2 | a->now_ms | open
-src/core/dispatch.c | d_arp | gives | 3 | a->now_ms | open
-src/core/dispatch.c | d_arp | gives | 1 | io->pcp | open
-src/core/dispatch.c | d_arp | gives | 1 | EMBED_FALSE | open
 src/core/dispatch.c | d_ip6_first | gives | 1 | slot | open
 src/core/dispatch.c | d_ip6_answer | gives | 1 | D_IO(work)->input_args.now_ms | open
 src/core/dispatch.c | d_ip6_dest | gives | 2 | EMBED_FALSE | open
 src/core/dispatch.c | d_ip6_dest | gives | 1 | src | open
 src/core/dispatch.c | d_ip6_dest | gives | 1 | slot | open
-src/core/dispatch.c | d_mld | gives | 1 | (nsrc != 0u) ? idemip_icmp6_mld2_sources(msg) : EMBED_NULL | open
-src/core/dispatch.c | d_mld | gives | 1 | v2 ? idemip_icmp6_mld2_qqi_s(msg) : 0u | open
-src/core/dispatch.c | d_mld | gives | 1 | v2 ? idemip_icmp6_mld2_qrv(msg) : 0u | open
 src/core/dispatch.c | d_ndp | reads | 1 | IDEMIP_NDP_IO(unit)->status | open
 src/core/dispatch.c | d_zero_sent | gives | 1 | idemip_udp_dst_port(udp) | open
 src/core/dispatch.c | d_zero_sent | gives | 1 | D_IO(work)->netif | open
@@ -81,9 +59,7 @@ src/core/dispatch.c | d_owe_chain | reads | 1 | chain->frag_hdr | open
 src/core/dispatch.c | d_ip6_local | reads | 2 | chain.next_hdr_off | open
 src/core/dispatch.c | d_ip6_off | gives | 1 | D_IO(work)->netif | open
 src/core/dispatch.c | d_ip6_off | reads | 1 | IDEMIP_NETIF_IO(netif)->status | open
-src/core/dispatch.c | d_link | reads | 1 | v->pcp | open
 src/core/dispatch.c | d_link | reads | 4 | v->vid | open
-src/core/dispatch.c | d_send6 | gives | 1 | io->input_args.now_ms | open
 src/core/dispatch.c | d_label_room | reads | 1 | port->level_min | open
 src/core/dispatch.c | d_send_owed4 | reads | 1 | IDEMIP_NETIF_IO(ctx->netif)->netmask | open
 src/core/dispatch.c | d_send_owed4 | gives | 1 | mask | open
@@ -131,7 +107,6 @@ src/core/output.c | out_too_big | reads | 2 | path.mtu | open
 src/core/output.c | out_too_big | reads | 1 | path.netif | open
 src/core/output.c | out_too_big | gives | 1 | ip4_path.owner(OUT_CTX(work)->units.netif, ask.src) | open
 src/core/output.c | out_too_big | gives | 1 | IDEMIP_IP4_ROUTE_SCOPE_PREFER | open
-src/core/output.c | out_confirm6 | gives | 1 | OUT_IO(work)->now_ms | open
 src/core/output.c | out_confirm6 | gives | 1 | IDEMIP_ND6_INCOMPLETE | open
 src/core/output.c | idemip_output_icmp6 | gives | 1 | IDEMIP_ND6_NONE | open
 src/core/output.c | out_rank6 | gives | 1 | IDEMIP_OUTPUT_NETIF_ANY | open
@@ -165,7 +140,6 @@ src/crypto/aead/aes_gcm.c | gcm_has | reads | 1 | record->aad_len | open
 src/crypto/aead/aes_gcm.c | idemip_aes_gcm_begin | reads | 1 | record->nonce | open
 src/crypto/aead/aes_gcm.c | idemip_aes_gcm_begin | reads | 1 | record->aad_len | open
 src/dns/resolver.c | rslv_send | gives | 1 | local | open
-src/dns/resolver.c | rslv_path | gives | 1 | ctx->now_ms | open
 src/dns/resolver.c | rslv_path | gives | 1 | IDEMIP_ERR | open
 src/dns/resolver.c | rslv_connection | reads | 1 | out->status | open
 src/dns/resolver.c | rslv_open | gives | 1 | local | open
@@ -188,21 +162,15 @@ src/ip/ip6_forward.c | ip6_forward_carries_icmp_error | reads | 1 | c.fragmented
 src/ip/ip6_forward.c | ip6_forward_carries_icmp_error | reads | 1 | c.frag_hdr | open
 src/ip/ip6_path.c | path6_way | gives | 1 | args->share_key | open
 src/ip/ip6_path.c | path6_host | gives | 1 | args->dst | open
-src/mld/mld6.c | mld6_source | gives | 1 | now_ms | open
 src/mld/mld6.c | mld6_send | gives | 1 | EMBED_TRUE | open
-src/nd/ndp.c | ndp_member | gives | 1 | ndp_random(work) | open
 src/nd/ndp.c | ndp_give | gives | 1 | EMBED_TRUE | open
-src/nd/ndp.c | ndp_ra | gives | 1 | ndp_random(work) | open
 src/nd/ndp.c | ndp_identify | gives | 1 | cfg->network_id | open
-src/nd/ndp.c | ndp_list | gives | 1 | ndp_random(work) | open
 src/nd/ndp.c | ndp_prefix | reads | 1 | nd->status | open
 src/nd/ndp.c | ndp_prefix | reads | 1 | nd->prefix_args.lifetime_s | open
 src/nd/ndp.c | ndp_prefix | reads | 2 | nd->prefix_args.lifetime_s | open
 src/nd/ndp.c | ndp_prefix | reads | 1 | nd->prefix_args.preferred_s | open
 src/nd/ndp.c | ndp_prefix | reads | 1 | nd->prefix_args.on_link | open
 src/nd/ndp.c | ndp_prefix | reads | 1 | nd->prefix_args.autonomous | open
-src/nd/ndp.c | ndp_option_in | gives | 1 | ctx->now_ms | open
-src/nd/ndp.c | ndp_variables | gives | 1 | ndp_random(work) | open
 src/nd/ndp.c | ndp_router_advert | gives | 1 | (embed_u8)((flags & IDEMIP_ICMP6_RA_PRF_MASK) >> IDEMIP_ICMP6_RA_PRF_SHIFT) | open
 src/nd/ndp.c | ndp_take_nat64 | reads | 1 | nat->changed | open
 src/nd/ndp.c | ndp_ask_nat64 | gives | 2 | EMBED_TRUE | open
@@ -212,52 +180,29 @@ src/nd/ndp.c | ndp_until_age | gives | 2 | now_ms | open
 src/nd/ndp.c | ndp_until_age | gives | 3 | now_ms | open
 src/nd/ndp.c | ndp_until_age | gives | 5 | now_ms | open
 src/netif/ip4_config.c | conf_servers | gives | 1 | ctx->cfg.index | open
-src/netif/ip4_config.c | conf_route | gives | 1 | ctx->now_ms | open
 src/netif/ip4_config.c | conf_route | gives | 1 | ctx->cfg.index | open
-src/netif/ip4_config.c | conf_defaults | gives | 1 | ctx->now_ms | open
 src/netif/ip4_config.c | conf_defaults | gives | 1 | list->rank | open
 src/netif/ip4_config.c | conf_defaults | reads | 1 | list->rank | open
 src/netif/ip4_config.c | conf_defaults | gives | 1 | ctx->cfg.index | open
-src/netif/ip4_config.c | conf_router | gives | 1 | conf_random(work) | open
 src/netif/ip4_config.c | conf_post | gives | 1 | ctx->now_ms | open
-src/netif/ip4_config.c | conf_group | gives | 1 | conf_random(work) | open
-src/netif/ip4_config.c | conf_group | gives | 1 | ctx->now_ms | open
 src/netif/ip4_config.c | conf_discover | gives | 1 | ctx->now_ms | open
 src/netif/ip4_config.c | conf_test | reads | 1 | acd->deadline_ms | open
-src/netif/ip4_config.c | conf_ask | gives | 2 | conf_random(work) | open
-src/netif/ip4_config.c | conf_ask | gives | 3 | conf_random(work) | open
 src/netif/ip4_config.c | conf_dhcp | gives | 1 | conf_random(work) | open
 src/netif/ip4_config.c | conf_dhcp | reads | 3 | dhcp->state | open
-src/netif/ip4_config.c | conf_dhcp | gives | 3 | conf_random(work) | open
-src/netif/ip4_config.c | conf_local | gives | 1 | conf_random(work) | open
-src/netif/ip4_config.c | conf_local | gives | 1 | ctx->now_ms | open
 src/netif/ip4_config.c | conf_local | reads | 1 | local->claim | open
-src/netif/ip4_config.c | conf_local | gives | 2 | conf_random(work) | open
-src/netif/ip4_config.c | conf_reset | gives | 1 | ctx->now_ms | open
-src/netif/ip4_config.c | conf_lose | gives | 1 | conf_random(work) | open
-src/netif/ip4_config.c | conf_lose | gives | 1 | ctx->now_ms | open
-src/netif/ip4_config.c | conf_arp | gives | 1 | ctx->now_ms | open
-src/netif/ip4_config.c | conf_run | gives | 1 | conf_random(work) | open
 src/netif/ip4_config.c | idemip_ip4_config_dhcp_in | gives | 1 | args->src | open
-src/netif/ip4_config.c | idemip_ip4_config_dhcp_in | gives | 1 | conf_random(work) | open
 src/netif/ip4_config.c | idemip_ip4_config_dhcp_in | gives | 1 | args->unicast | open
-src/netif/ip4_config.c | idemip_ip4_config_arp_in | gives | 1 | conf_random(work) | open
 src/netif/ip6_config.c | conf6_servers | gives | 1 | conf6_interface(work)->index | open
 src/netif/ip6_config.c | conf6_servers | gives | 1 | EMBED_TRUE | open
 src/netif/ip6_config.c | conf6_subnets | gives | 1 | renewed | open
 src/netif/ip6_config.c | conf6_local | gives | 1 | EMBED_NULL | open
-src/netif/ip6_config.c | conf6_local | gives | 1 | CONF6_CTX(work)->now_ms | open
 src/netif/ip6_config.c | conf6_named_prefixes | reads | 1 | dhcp->prefix_count | open
 src/netif/ip6_config.c | conf6_hint | reads | 1 | IDEMIP_IP6_SUBNETS_IO(cfg->subnets)->hint_len | open
-src/netif/ip6_config.c | conf6_send | gives | 1 | ctx->now_ms | open
 src/netif/ip6_config.c | conf6_send | gives | 1 | conf6_local(work) | open
-src/netif/ip6_config.c | conf6_take | gives | 1 | ctx->now_ms | open
 src/netif/ip6_config.c | conf6_start | gives | 1 | conf6_random(work) | open
 src/netif/ip6_config.c | conf6_choose_refresh | reads | 1 | dhcp->state | open
 src/netif/ip6_config.c | conf6_up | reads | 1 | dhcp->state | open
 src/netif/ip6_config.c | conf6_up | gives | 1 | conf6_random(work) | open
-src/netif/ip6_config.c | conf6_step | gives | 1 | conf6_random(work) | open
-src/netif/ip6_config.c | conf6_associate | gives | 1 | CONF6_CTX(work)->now_ms | open
 src/netif/ip6_config.c | conf6_associate | gives | 1 | prefix->preferred_s | open
 src/netif/ip6_config.c | conf6_associate | reads | 1 | prefix->preferred_s | open
 src/netif/ip6_config.c | idemip_ip6_config_dhcp_in | reads | 3 | dhcp->configured | open

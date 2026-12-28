@@ -1509,9 +1509,18 @@ void test_an_igmp_query_with_a_good_checksum_is_processed(void)
     off = build_ip4_ra(g_frame, off, 0xE0000102u, IDEMIP_IGMP_MSG_LEN);
     embed_word end = build_igmp(g_frame, off, (embed_u8)IDEMIP_IGMP_TYPE_QUERY, 100u, 0xE0000102u);
 
+    // A Query of version 2 has none of the fields of version 3, whatever the message before it left there.
+    IgmpQueryArgs *const q = &IDEMIP_IGMP_IO(igmp_mem)->query_args;
+    q->qrv = 7u;
+    q->nsrc = 3u;
+    q->sources = g_frame;
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, IDEMIP_DISPATCH_IO(work_a)->drop);
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u);
+    TEST_ASSERT_EQUAL_UINT8(0u, q->qrv);
+    TEST_ASSERT_EQUAL_UINT16(0u, q->nsrc);
+    TEST_ASSERT_NULL(q->sources);
+    TEST_ASSERT_EQUAL_UINT32(10000u, q->max_resp_ms);
 }
 
 // RFC 9776 sec 9.1: "Hosts SHOULD ignore v2 or v3 Queries without the Router-Alert option", and "Hosts
@@ -1712,6 +1721,11 @@ void test_an_igmpv3_query_reaches_the_table_with_its_sources(void)
     const embed_u32 deadline = igmp_deadline(group);
     TEST_ASSERT_TRUE_MESSAGE(deadline > 1000u && deadline <= 2000u, "outside (0, Max Resp Time]");
     TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_V3, IDEMIP_IGMP_IO(igmp_mem)->view.version);
+    const IgmpQueryArgs *const q = &IDEMIP_IGMP_IO(igmp_mem)->query_args;
+    TEST_ASSERT_EQUAL_UINT8(2u, q->qrv);
+    TEST_ASSERT_EQUAL_UINT16(1u, q->nsrc);
+    TEST_ASSERT_EQUAL_PTR(g_frame + end - IDEMIP_IGMP_ADDR_LEN, q->sources);
+    TEST_ASSERT_EQUAL_UINT32(1000u, q->max_resp_ms);
 
     off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4_ra(g_frame, off, group, IDEMIP_IGMP_V3_QUERY_LEN);
@@ -2568,9 +2582,16 @@ void test_a_raw_binding_takes_an_unclaimed_protocol(void)
     bind_raw4();
     embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, 253u, REMOTE_IP4, LOCAL_IP4, 8u, 0u);
+    RawPcbIo *const rp = IDEMIP_RAW_PCB_IO(raw_mem);
+    rp->find_args.local_zone = 9u;
+    rp->find_args.remote_zone = 9u;
+    rp->find_args.netif = 9u;
     input(work_a, off + 8u, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_RAW, IDEMIP_DISPATCH_IO(work_a)->pcb_kind);
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u);
+    TEST_ASSERT_EQUAL_UINT8(0u, rp->find_args.local_zone);
+    TEST_ASSERT_EQUAL_UINT8(0u, rp->find_args.remote_zone);
+    TEST_ASSERT_EQUAL_UINT8(0u, rp->find_args.netif);
 }
 
 // The receiver of a datagram gets the frame with the header in it: the Time to Live, the Type of Service and each
@@ -2808,6 +2829,8 @@ void test_an_arp_request_for_someone_else_neither_answers_nor_is_learned(void)
     embed_word end = build_arp(g_frame, off, IDEMIP_ARP_OP_REQUEST, OTHER_IP4);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_SEND) == 0u);
+    TEST_ASSERT_EQUAL_HEX32(LOCAL_IP4, IDEMIP_ARP_IO(arp_mem)->input_args.local_pa);
+    TEST_ASSERT_EQUAL_UINT32(1000u, IDEMIP_ARP_IO(arp_mem)->now_ms);
     IDEMIP_ARP_IO(arp_mem)->find_args.pro = (embed_u16)IDEMIP_ARP_PRO_IPV4;
     IDEMIP_ARP_IO(arp_mem)->find_args.spa = REMOTE_IP4;
     ArpTable.find(arp_mem);
@@ -2832,10 +2855,15 @@ void test_an_arp_reply_on_a_tagged_interface_carries_the_tag(void)
 {
     // Explicit cast narrows the read to its width.
     if_tagged(work_a, 0u, VID_OURS);
-    embed_word off = build_eth_tagged(g_frame, g_bcast_mac, (embed_u16)IDEMIP_ETHERTYPE_ARP, VID_OURS);
+    // The frame has a priority of 5 and is one that a switch can drop. The reply has the priority alone.
+    embed_word off = build_eth_tagged_raw(g_frame, g_bcast_mac, (embed_u16)IDEMIP_ETHERTYPE_ARP,
+                                          (embed_u16)((5u << 13) | (1u << 12) | VID_OURS));
     embed_word end = build_arp(g_frame, off, IDEMIP_ARP_OP_REQUEST, LOCAL_IP4);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_SEND) != 0u);
+    TEST_ASSERT_EQUAL_HEX16((5u << 13) | VID_OURS,
+                            (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_out + IDEMIP_VLAN_OFF_TCI,
+                                                  .width = MMGR_ENDIAN_16));
     TEST_ASSERT_EQUAL_UINT16((embed_u16)IDEMIP_VLAN_TPID,
                              (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_out + IDEMIP_VLAN_OFF_TPID,
                                                    .width = MMGR_ENDIAN_16));
@@ -4800,6 +4828,35 @@ void test_an_mldv2_query_makes_a_report_due(void)
     TEST_ASSERT_TRUE_MESSAGE(ml->until_ms <= 5000u, "no Report answers the Query");
 }
 
+// The fields of an MLDv2 Query reach the group table (RFC 9777 sec 5.1.8 to sec 5.1.11), and an MLDv1 Query has none of
+// them.
+void test_an_mldv2_query_reaches_the_table_with_its_fields(void)
+{
+    const embed_word len = (embed_word)IDEMIP_ICMP6_MLD2_QUERY_LEN + IDEMIP_IP6_ADDR_LEN;
+    const Mld6QueryArgs *const q = &IDEMIP_MLD6_IO(mld6_mem)->query_args;
+    join6();
+    const embed_word end = build_mld_query(len, 1u);
+    embed_u8 *const msg = g_frame + end - len;
+    msg[IDEMIP_ICMP6_OFF_MLD2_FLAGS] = 5u;
+    msg[IDEMIP_ICMP6_OFF_MLD2_QQIC] = 60u;
+    seal_icmp6(g_frame, end - len, len, g_remote_ll6, g_local_ip6);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, IDEMIP_DISPATCH_IO(work_a)->drop);
+    TEST_ASSERT_TRUE(q->v2);
+    TEST_ASSERT_EQUAL_UINT8(5u, q->qrv);
+    TEST_ASSERT_EQUAL_UINT32(60u, q->qqi_s);
+    TEST_ASSERT_EQUAL_UINT16(1u, q->nsrc);
+    TEST_ASSERT_EQUAL_PTR(msg + IDEMIP_ICMP6_OFF_MLD2_SOURCES, q->sources);
+
+    input(work_a, build_mld_query((embed_word)IDEMIP_ICMP6_MLD_MSG_LEN, 0u), 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, IDEMIP_DISPATCH_IO(work_a)->drop);
+    TEST_ASSERT_FALSE(q->v2);
+    TEST_ASSERT_EQUAL_UINT8(0u, q->qrv);
+    TEST_ASSERT_EQUAL_UINT32(0u, q->qqi_s);
+    TEST_ASSERT_EQUAL_UINT16(0u, q->nsrc);
+    TEST_ASSERT_NULL(q->sources);
+}
+
 // RFC 9777 sec 5.1.15: "a node MUST accept and process any Query whose IP Destination Address field contains any of the
 // addresses (unicast or multicast) assigned to the interface on which the Query arrives."
 // RFC 9777 sec 5.2.15: "a node MUST accept and process any version 1 Report whose IP Destination Address field contains
@@ -5602,6 +5659,56 @@ void test_a_cookie_ack_opens_a_free_control_block_with_the_mss_of_its_syn(void)
     TEST_ASSERT_EQUAL_UINT8(0u, tp->info.remote_zone);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(tp->vars.rcv_nxt, tp->vars.rcv_up, "RCV.UP did not start at RCV.NXT");
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(tp->vars.iss, tp->vars.snd_up, "SND.UP did not start at ISS");
+}
+
+// RFC 9293 sec 3.10.7.1: a segment with no connection meets the CLOSED state, and not what the segment before it left
+// in the unit.
+void test_a_segment_with_no_connection_meets_the_closed_state(void)
+{
+    TcpInIo *const ti = IDEMIP_TCP_IN_IO(tcp_in_mem);
+    ti->state = IDEMIP_TCP_STATE_ESTABLISHED;
+    ti->listener = 0u;
+    ti->now_ms = 77u;
+    ti->vars.snd_nxt = 0x55555555u;
+    ti->vars.rcv_nxt = 0x66666666u;
+    ti->parse_args.snd_scale = 9u;
+    const embed_word end = build_tcp4(g_frame, 5000u, 5009u, 100u, 0u, (embed_u8)IDEMIP_TCP_SYN, 0u);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_NONE, IDEMIP_DISPATCH_IO(work_a)->pcb_kind);
+    TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->tcp_act & IDEMIP_TCP_IN_ACT_RST) != 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_CLOSED, ti->state);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_TCP_PCB_NONE, ti->listener);
+    TEST_ASSERT_EQUAL_UINT32(1000u, ti->now_ms);
+    TEST_ASSERT_EQUAL_UINT32(0u, ti->vars.snd_nxt);
+    TEST_ASSERT_EQUAL_UINT32(0u, ti->vars.rcv_nxt);
+    TEST_ASSERT_EQUAL_UINT8(0u, ti->parse_args.snd_scale);
+}
+
+// RFC 6528 sec 3: the ISS is a function of the four numbers of the connection and of the clock, for a SYN that gets a
+// TCB and for one that gets a cookie.
+void test_the_iss_of_a_syn_has_its_connection_and_its_clock(void)
+{
+    const TcpIsnGenArgs *const gen = &IDEMIP_TCP_ISN_IO(tcp_isn_mem)->gen_args;
+    (void)listen_on(5000u);
+    const embed_u16 listener = listen_on(5001u);
+    for (unsigned full = 0u; full < 2u; full++)
+    {
+        if (full != 0u)
+        {
+            fill_the_table();
+        }
+        IDEMIP_TCP_ISN_IO(tcp_isn_mem)->gen_args = (TcpIsnGenArgs){0};
+        const embed_word end =
+            build_tcp4(g_frame, (embed_u16)(5010u + full), 5001u, 100u, 0u, (embed_u8)IDEMIP_TCP_SYN, 0u);
+        input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+        TEST_ASSERT_EQUAL_INT((full != 0u) ? IDEMIP_DISPATCH_PCB_NONE : IDEMIP_DISPATCH_PCB_TCP,
+                              IDEMIP_DISPATCH_IO(work_a)->pcb_kind);
+        TEST_ASSERT_EQUAL_UINT16(5001u, gen->local_port);
+        TEST_ASSERT_EQUAL_UINT16(5010u + full, gen->remote_port);
+        TEST_ASSERT_EQUAL_UINT32(1000u, gen->now_ms);
+        TEST_ASSERT_EQUAL_UINT8(4u, gen->ip_version);
+        TEST_ASSERT_EQUAL_UINT16(listener, IDEMIP_TCP_IN_IO(tcp_in_mem)->listener);
+    }
 }
 
 // Write the retransmission count and the timer deadline of the TCB at @p pcb.

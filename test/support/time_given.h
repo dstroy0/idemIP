@@ -28,4 +28,32 @@ static inline void expect_given(embed_u32 got, embed_u32 right, const char *what
     (expect_given((args_).now_ms, (now_), what_ " has another clock"),                                                 \
      expect_given((args_).rand, (rand_), what_ " has another random word"))
 
+// One operand of a unit behind another unit: NOT_GIVEN ahead of a call, and with @p look the clock of the call behind
+// it.
+static inline void one_clock(embed_u32 *now_ms, embed_bool look, embed_u32 right, const char *what)
+{
+    if (look)
+    {
+        expect_given(*now_ms, right, what);
+        return;
+    }
+    *now_ms = NOT_GIVEN;
+}
+
+// The same for a random word that a unit draws itself. No call has it, so it must have a value that is not zero.
+static inline void one_word(embed_u32 *word, embed_bool look, const char *what)
+{
+    if (look)
+    {
+        TEST_ASSERT_NOT_EQUAL_UINT32_MESSAGE(0u, *word, what);
+        return;
+    }
+    *word = NOT_GIVEN;
+}
+
+#define ONE_CLOCK(operand_, look_) one_clock(&(operand_), (look_), g_now, #operand_ " has another clock")
+#define ONE_WORD(operand_, look_) one_word(&(operand_), (look_), #operand_ " has no random word")
+// The two operands of one unit.
+#define ONE_TIME(args_, look_) (ONE_CLOCK((args_).now_ms, (look_)), ONE_WORD((args_).rand, (look_)))
+
 #endif // IDEMIP_TEST_SUPPORT_TIME_GIVEN_H
