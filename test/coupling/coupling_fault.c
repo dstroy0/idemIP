@@ -3,9 +3,12 @@
 //
 // One fault for each run, for the build whose src/ has the places of tools/dev_env/coupling.py.
 //
-// IDEMIP_COUPLING_FAULT has the kind of the fault and its place: "z12" makes value 12 zero, and "f12" turns its lowest
-// bit over, and "i12" turns each bit over. With no such variable the program has no fault. IDEMIP_COUPLING_SEEN names a
-// file, and the end of the program writes the number of each place that a value went through.
+// IDEMIP_COUPLING_FAULT has the kind of the fault and its place: "z12" makes value 12 zero, "f12" turns its lowest bit
+// over, and "i12" turns each bit over. With no such variable the program has no fault.
+//
+// IDEMIP_COUPLING_SEEN names a file. The end of the program writes how many values went through a place, and then the
+// number of each such place. IDEMIP_COUPLING_LIMIT has the most values of one run. A run that goes over it ends with
+// the code 97, so a loop with no end stops at the same turn on each machine.
 //
 // test/ is exempt from the src/ style rules, so this reads as plain host C.
 
@@ -17,18 +20,36 @@
 #endif
 
 #define PLACES_MAX 16384u
-#define DIGITS_MAX 6u
+#define DIGITS_MAX 10u
 #define NO_PLACE 0xFFFFFFFFu
+#define OVER_LIMIT 97
 
 static embed_bool g_seen[PLACES_MAX];
 static embed_u32 g_place = NO_PLACE;
 static char g_kind;
+static embed_u32 g_values;
+static embed_u32 g_limit;
+
+static embed_u32 number_of(const char *text)
+{
+    embed_u32 value = 0u;
+    for (const char *at = text; *at >= '0' && *at <= '9'; at++)
+    {
+        value = (value * 10u) + (embed_u32)(*at - '0');
+    }
+    return value;
+}
 
 __attribute__((constructor)) static void coupling_begin(void)
 {
-    static const char variable[32] = "IDEMIP_COUPLING_FAULT";
+    static const char fault[32] = "IDEMIP_COUPLING_FAULT";
+    static const char limit[32] = "IDEMIP_COUPLING_LIMIT";
     char text[32];
-    if (idemip_os_variable(variable, text, EMBED_SIZEOF(text)) <= 1)
+    if (idemip_os_variable(limit, text, EMBED_SIZEOF(text)) > 0)
+    {
+        g_limit = number_of(text);
+    }
+    if (idemip_os_variable(fault, text, EMBED_SIZEOF(text)) <= 1)
     {
         return;
     }
@@ -37,11 +58,7 @@ __attribute__((constructor)) static void coupling_begin(void)
     (void)prctl(PR_SET_DUMPABLE, 0, 0, 0, 0);
 #endif
     g_kind = text[0];
-    g_place = 0u;
-    for (embed_word i = 1u; text[i] >= '0' && text[i] <= '9' && i <= DIGITS_MAX; i++)
-    {
-        g_place = (g_place * 10u) + (embed_u32)(text[i] - '0');
-    }
+    g_place = number_of(text + 1);
 }
 
 embed_bool coupling_here(embed_u32 place)
@@ -51,6 +68,11 @@ embed_bool coupling_here(embed_u32 place)
         idemip_os_crash();
     }
     g_seen[place] = EMBED_TRUE;
+    g_values++;
+    if (g_limit != 0u && g_values > g_limit)
+    {
+        idemip_os_end(OVER_LIMIT);
+    }
     return (embed_bool)(place == g_place);
 }
 
@@ -73,37 +95,40 @@ void coupling_spoil(void *value, embed_word size, embed_bool pointer)
     }
 }
 
+// One number and the end of its line. The return is its octets.
+static embed_word put_number(char *out, embed_u32 value)
+{
+    char digits[DIGITS_MAX];
+    embed_word count = 0u;
+    for (embed_u32 left = value; count == 0u || left != 0u; left /= 10u)
+    {
+        digits[count] = (char)('0' + (left % 10u));
+        count++;
+    }
+    for (embed_word i = 0u; i < count; i++)
+    {
+        out[i] = digits[count - 1u - i];
+    }
+    out[count] = '\n';
+    return count + 1u;
+}
+
 __attribute__((destructor)) static void coupling_end(void)
 {
     static const char variable[32] = "IDEMIP_COUPLING_SEEN";
-    static char text[PLACES_MAX * (DIGITS_MAX + 1u)];
+    static char text[(PLACES_MAX + 1u) * (DIGITS_MAX + 1u)];
     char name[512];
     if (idemip_os_variable(variable, name, EMBED_SIZEOF(name)) <= 0)
     {
         return;
     }
-    embed_word len = 0u;
+    embed_word len = put_number(text, g_values);
     for (embed_u32 i = 0u; i < PLACES_MAX; i++)
     {
-        if (!g_seen[i])
+        if (g_seen[i])
         {
-            continue;
+            len += put_number(text + len, i);
         }
-        char digits[DIGITS_MAX];
-        embed_word count = 0u;
-        for (embed_u32 left = i; count == 0u || left != 0u; left /= 10u)
-        {
-            digits[count] = (char)('0' + (left % 10u));
-            count++;
-        }
-        while (count != 0u)
-        {
-            count--;
-            text[len] = digits[count];
-            len++;
-        }
-        text[len] = '\n';
-        len++;
     }
     const IdemIpOsHandle out = idemip_os_open(name, IDEMIP_OS_WRITE);
     if (out < 0 || idemip_os_file_write(out, text, (embed_u32)len) != (embed_i32)len)

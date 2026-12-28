@@ -33,6 +33,8 @@ import wcet_code
 
 ROOT = os.getcwd()
 REGISTER = "tools/dev_env/coupling.txt"
+TURNS = 3  # a run with a fault has this many times the values of the run with none, and then it ends
+OVER_LIMIT = 97  # the exit code of such a run
 SLOW = 0.1  # the seconds of a suite that runs as its cases
 # A case that takes many seconds for each fault. It shows nothing here, so a value that it alone shows needs another case.
 LONG = ("test_a_slow_reader",)
@@ -220,11 +222,12 @@ class Suite:
         begin = time.monotonic()
         self.code = self.run({"IDEMIP_COUPLING_SEEN": seen}, 300)
         self.seconds = time.monotonic() - begin
-        self.seen = set()
+        self.seen, self.values = set(), 0
         # The unit of the faults is in a program that uses a unit with a place, and only such a program writes the file.
         if os.path.isfile(seen):
             with open(seen, encoding="utf-8") as handle:
-                self.seen = {int(line) for line in handle}
+                self.values, *seen = [int(line) for line in handle]
+                self.seen = set(seen)
 
     def run(self, more, limit):
         if self.case:
@@ -234,11 +237,13 @@ class Suite:
             return subprocess.run([self.program], cwd=self.folder, env=dict(os.environ, **more), stdin=subprocess.DEVNULL,
                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=limit, check=False).returncode
         except subprocess.TimeoutExpired:
-            return -1
+            return None
 
     def shows(self, number):
-        """True where a fault at the place makes this suite fail. A program with no end fails too."""
-        return any(self.run({"IDEMIP_COUPLING_FAULT": "%s%d" % (kind, number), "IDEMIP_FIRST_FAULT": "1"}, 1 + 10 * self.seconds) != 0
+        """True where a fault at the place makes this suite fail. A run that ends at the limit of its values shows
+        nothing, and neither does one that the clock ends: a run with no end looks the same as a long one."""
+        more = {"IDEMIP_FIRST_FAULT": "1", "IDEMIP_COUPLING_LIMIT": str(TURNS * self.values + 20000)}
+        return any(self.run(dict(more, IDEMIP_COUPLING_FAULT="%s%d" % (kind, number)), 10 + 20 * self.seconds) not in (0, OVER_LIMIT, None)
                    for kind in "zfi")
 
 

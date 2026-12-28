@@ -101,6 +101,23 @@ class Plant(unittest.TestCase):
                 self.assertEqual(handle.read(), coupling.HOOK + "\nstatic void go(const OtherIo *io)\n{\n    use(COUPLING(0u, io->left)); // io->left\n}\n")
 
 
+class Runs(unittest.TestCase):
+    def shows(self, *codes):
+        suite, left = object.__new__(coupling.Suite), list(codes)
+        suite.seconds, suite.values, suite.run = 0.0, 5, lambda more, limit: left.pop(0)
+        return suite.shows(1)
+
+    def test_a_case_that_fails_shows_the_fault(self):
+        self.assertTrue(self.shows(0, 0, 1))
+        self.assertTrue(self.shows(-11, 0, 0))
+
+    def test_a_run_that_reaches_its_limit_shows_nothing(self):
+        self.assertFalse(self.shows(None, None, None))
+        self.assertFalse(self.shows(0, None, 0))
+        self.assertFalse(self.shows(97, 0, 97))
+        self.assertTrue(self.shows(None, 1, 0))
+
+
 class Register(unittest.TestCase):
     ORDER = [["src/unit.c", "go", "reads", "1", "io->a | io->b", "7"], ["src/unit.c", "go", "gives", "1", "now", "9"]]
     FIRST = "src/unit.c | go | reads | 1 | io->a | io->b"
