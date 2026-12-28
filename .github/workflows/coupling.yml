@@ -1,0 +1,44 @@
+# Data coupling (DO-178C Table A-7 objective 8): docs/verification.md.
+#
+# Each value that goes from one unit of src/ to another gets a fault, and a suite must fail. tools/dev_env/coupling.txt has the
+# values that no suite shows. The values are in four parts, so that no part takes long.
+name: coupling
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  values:
+    name: values ${{ matrix.part }} of 4
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          submodules: true # deps/mmgr, which this tree tracks as a commit and not as files
+
+      - name: Install Ninja
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build
+
+      - name: Check the cases of the tool
+        run: python3 test/coupling/coupling_test.py
+
+      - name: Put a fault on each value, and compare what the suites show with the register
+        run: python3 test/harness.py coupling --part ${{ matrix.part }}/4 --root ~/idemip_harness
+
+      # The comparison says nothing when it cannot fail, so it gets a defect of each kind that it must stop at.
+      - name: Plant a defect
+        if: matrix.part == 1
+        run: python3 test/build_proof.py coupling build/all --tree ~/idemip_harness/coupling

@@ -233,6 +233,16 @@ extern "C"
 #endif
     }
 
+    /** @brief End the program now with the exit code @p code, with no work at its end. */
+    static inline void idemip_os_end(int code)
+    {
+#if defined(_WIN32)
+        ExitProcess((UINT)code);
+#else
+    _exit(code);
+#endif
+    }
+
     /** @brief The seconds of a monotonic clock. Only the difference of two readings has a meaning. */
     static inline double idemip_os_monotonic_seconds(void)
     {

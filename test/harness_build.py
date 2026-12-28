@@ -49,6 +49,7 @@ CHECKS = (
     ("marks", ["tools/dev_env/marks.py"]),
     ("wcet", ["tools/dev_env/wcet.py", "--check"]),
     ("wcet cases", ["test/wcet/wcet_test.py"]),
+    ("coupling cases", ["test/coupling/coupling_test.py"]),
     ("quotations", ["tools/dev_env/rfc.py", "--audit"]),
     ("secrets", ["tools/dev_env/secrets_scan.py"]),
     ("traceability", ["tools/dev_env/tracematrix.py", "--check"]),
@@ -539,6 +540,29 @@ def cmd_wcet(a):
     return 0
 
 
+def cmd_coupling(a):
+    """The values that go from one unit to another, each with a fault that a suite must show."""
+    libs = libraries(a)
+    trees = [copied(a, name) for name in ("coupling", "coupling2")]
+    tool = [sys.executable, "tools/dev_env/coupling.py"]
+    if any(subprocess.run(tool + ["plant"], cwd=tree, check=False).returncode for tree in trees):
+        return 1
+    jobs = max(1, (os.cpu_count() or 2) // 2)
+    common = ["CMAKE_BUILD_TYPE=Release", "IDEMIP_LTO=OFF", "IDEMIP_CRYPTO_ALL=ON", "IDEMIP_COUPLING=ON", "IDEMIP_CASE_SELECT=ON"] + libs
+
+    def work(tree, more):
+        return build_one(os.path.basename(tree), common + more, tree, jobs, [], tested=False)
+
+    if not at_once(a, [lambda one=one: work(*one) for one in zip(trees, ([], OLDER))]):
+        return 1
+    builds = [os.path.join(tree, "build", "all") for tree in trees]
+    status = subprocess.run(tool + ["measure"] + builds + (["--write"] if a.write else ["--part", a.part]), cwd=trees[0], check=False).returncode
+    made = os.path.join(trees[0], "tools", "dev_env", "coupling.txt")
+    if a.write and os.path.isfile(made):
+        shutil.copyfile(made, os.path.join(ROOT, "tools", "dev_env", "coupling.txt"))
+    return status
+
+
 def cmd_footprint(a):
     tree = copied(a, "footprint")
     for count in (5, 2):
@@ -692,6 +716,9 @@ def add_commands(sub):
     p = command("verify", cmd_verify, "compare the behavior, the IR and the machine code of each compiler; needs Linux, gcc, clang and llvm-objdump")
     p.add_argument("--compiler", action="append", metavar="CC", help="one more compiler, with LTO and with none")
     p.add_argument("--no-compare", action="store_true", help="make the builds alone, for test/build_proof.py")
+    p = command("coupling", cmd_coupling, "a fault on each value that goes from one unit to another")
+    p.add_argument("--write", action="store_true", help="put the values that no suite shows into the register")
+    p.add_argument("--part", default="1/1", metavar="K/N", help="the values of one part of N, for N runs at the same time")
     p = command("wcet", cmd_wcet, "the turns of each loop against its ceiling, and the time of each entry; needs Linux on x86-64")
     p.add_argument("what", nargs="?", choices=("all", "turns", "times"), default="all")
     p.add_argument("--runs", type=int, default=7, help="how many times each program runs")

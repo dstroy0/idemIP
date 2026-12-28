@@ -50,6 +50,9 @@ endif()
 # The counters of the loops. tools/dev_env/wcet_count.py puts them into the src/ of a copy, and this gives them their unit.
 option(IDEMIP_WCET_COUNT "Link the counters that tools/dev_env/wcet_count.py put into the loops of this copy" OFF)
 
+# The faults of the values that go from one unit to another. tools/dev_env/coupling.py puts them into the src/ of a copy.
+option(IDEMIP_COUPLING "Link the faults that tools/dev_env/coupling.py put on the values between the units of this copy" OFF)
+
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
 endif()
@@ -621,6 +624,13 @@ if(IDEMIP_WCET_COUNT)
     target_sources(idemip PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/test/wcet/wcet_turns.c")
     set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/test/wcet/wcet_turns.c" PROPERTY COMPILE_DEFINITIONS _POSIX_C_SOURCE=200809L)
     set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/test/wcet/wcet_turns.c" PROPERTY
+                 INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/test")
+endif()
+
+if(IDEMIP_COUPLING)
+    target_sources(idemip PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/test/coupling/coupling_fault.c")
+    set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/test/coupling/coupling_fault.c" PROPERTY COMPILE_DEFINITIONS _POSIX_C_SOURCE=200809L)
+    set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/test/coupling/coupling_fault.c" PROPERTY
                  INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/test")
 endif()
 

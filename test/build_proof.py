@@ -11,7 +11,7 @@ after its own steps, so the compiler, the flags and the runner are the ones of t
     python test/build_proof.py sanitizers build/all --tree ~/idemip_harness/sanitizers
 
 The jobs are warnings, cases, runners, sanitizers, coverage, conditions, marks, objects, fuzz, verify-behavior,
-verify-ir, verify-code, wcet-turns, wcet-times, vectors and each. A directory of a build is relative to the tree.
+verify-ir, verify-code, wcet-turns, wcet-times, coupling, vectors and each. A directory of a build is relative to the tree.
 This tool writes in the tree, so it needs a copy, or the checkout of CI.
 """
 import argparse
@@ -112,6 +112,14 @@ def in_case(body):
         at = re.search(r"^void test_\w+\(void\)\n\{\n", text, re.M).end()
         return CASES, text[:at] + body + text[at:]
     return plant
+
+
+def unshown(tree):
+    """The first value of a function goes on without its fault, as one does that no suite looks at."""
+    name = "src/ip/ip6_forward.c"
+    text, count = re.subn(r"COUPLING\((\d+u), c\.ok\)", r"((void)COUPLING(\1, c.ok), c.ok)", tree.read(name), count=1)
+    assert count == 1, name
+    return name, text
 
 
 def behind(name, text):
@@ -224,6 +232,14 @@ def jobs(tree):
             # The build beside this one has no RACK, so nothing else counts this loop.
             ("a loop that no program enters", once("src/tcp/tcp_out.c", "while (more)\n    { wcet_turn(", "while (more)\n    { if (0) wcet_turn("),
              r"src/tcp/tcp_out\.c:\d+ tcp_out_rack_resent: no program enters the loop"),
+        ]),
+        # The copy has the place of each value, and the register beside it.
+        "coupling": ([tree.make(), [sys.executable, "tools/dev_env/coupling.py", "measure", tree.build, "--file", "src/ip/ip6_forward.c"]], [
+            ("a value that no suite shows", unshown, r"src/ip/ip6_forward\.c:\d+ \w+: it reads c\.ok: no suite shows a fault of the value"),
+            ("a line of the register for a value that a suite shows", behind("tools/dev_env/coupling.txt",
+             "src/ip/ip6_forward.c | ip6_forward_carries_icmp_error | reads | 1 | c.ok | open\n"), r"it reads c\.ok: a suite shows it"),
+            ("a line of the register for no value", behind("tools/dev_env/coupling.txt", "src/gone.c | go | reads | 1 | x | open\n"),
+             r"src/gone\.c .*: src/ has no such value"),
         ]),
         "wcet-times": ([tree.make(), [sys.executable, "test/wcet/run.py", "times", tree.build, "--runs", "3"],
                         [sys.executable, "tools/dev_env/wcet.py", "--against", tree.build + "/wcet"]], [

@@ -6,7 +6,8 @@
  *
  * The runner asks UnityTestMatches() before each case. The environment variable IDEMIP_CASE has the full name of the
  * one case that runs. Without it, each case runs. tools/dev_env/tracecover.py and tools/dev_env/tracemutate.py use this
- * to see what one case does.
+ * to see what one case does. With the variable IDEMIP_FIRST_FAULT, the program ends behind the first case that fails,
+ * for tools/dev_env/coupling.py.
  */
 
 #include "support/idemip_os.h"
@@ -22,7 +23,12 @@ int UnityTestMatches(void)
     // cellul loads the last word of a text whole, so these two have room for it. Unity has the name of the case, and
     // the load of its last word stays in the aligned word that has its end.
     static const char variable[EMBED_SIZEOF("IDEMIP_CASE") + MMGR_SWAR_BYTES - 1u] = "IDEMIP_CASE";
+    static const char first[EMBED_SIZEOF("IDEMIP_FIRST_FAULT") + MMGR_SWAR_BYTES - 1u] = "IDEMIP_FIRST_FAULT";
     static char wanted[NAME_MAX_BYTES + MMGR_SWAR_BYTES];
+    if (Unity.TestFailures != 0 && idemip_os_variable(first, wanted, NAME_MAX_BYTES) >= 0)
+    {
+        idemip_os_end(1);
+    }
     if (idemip_os_variable(variable, wanted, NAME_MAX_BYTES) < 0)
     {
         return 1;

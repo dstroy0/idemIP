@@ -510,6 +510,7 @@ python test/harness.py format                      clang-format over the changed
 python test/harness.py trace                       measure the traceability matrix and write its register
 python test/harness.py fuzz 60                     replay the seeds and the mutated inputs, then search for 60 seconds; needs clang
 python test/harness.py verify                      the machine code of each compiler, compared; needs Linux, gcc, clang and llvm-objdump
+python test/harness.py coupling                    a fault on each value that goes from one unit to another; needs Linux
 python test/harness.py wcet                        the turns of each loop against its ceiling, and the time of each entry; needs Linux on x86-64
 python test/harness.py footprint                   the memory of each unit
 python test/harness.py docs                        the generated parts of docs/index.html
@@ -540,6 +541,7 @@ header and never wired to a caller is invisible to a green test run.
 | `tools/dev_env/wcet.py --check`              | a loop of `src/` with no ceiling, a function that calls itself, and a row of `docs/wcet.tsv` or `docs/wcet.md` that is not what the source gives                                                                                                                                          |
 | `tools/dev_env/secrets_scan.py`              | a private key, a token of a service, a password, or a file that holds one                                                                                                                                                                                                                 |
 | `tools/dev_env/tracematrix.py --check`       | a clause with no code or no test, and a function that changed while its test did not                                                                                                                                                                                                      |
+| `harness.py coupling`                        | a value that goes from one unit to another, where no suite fails for a fault of it and `tools/dev_env/coupling.txt` does not have it                                                                                                                                                      |
 | `tools/crypto/test_gen_crypto_vectors.py`    | a table of known answers that its file in `test/vectors` does not give                                                                                                                                                                                                                    |
 | `tools/crypto/test_curate_crypto_vectors.py` | a vector that is not the one of Wycheproof, of the RFC or of openssl                                                                                                                                                                                                                      |
 

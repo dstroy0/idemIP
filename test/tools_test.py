@@ -342,6 +342,7 @@ ELSEWHERE = {
     "tools/dev_env/objects.py": "`test/build_proof.py objects`, with a defect of each kind in the library and each function empty in turn",
     "test/wcet/wcet_test.py": "it has the cases of the tools behind docs/wcet.md, and `test/build_proof.py wcet-turns` and wcet-times plant "
                               "a defect into the programs",
+    "test/coupling/coupling_test.py": "it has the cases of tools/dev_env/coupling.py, and `test/build_proof.py coupling` plants a defect of each kind",
     "test/verify/verify_test.py": "it has the cases of test/verify/verify.py, and `test/build_proof.py verify-behavior`, verify-ir and verify-code "
                                  "plant a defect of each kind",
     "test/build_proof.py": "it is the proof of the builds, and each job of CI runs its part of it",
