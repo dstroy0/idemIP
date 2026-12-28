@@ -156,8 +156,8 @@ int main(void)
   run_test(test_rfc5175_the_first_eight_flags_come_from_the_header, "test_rfc5175_the_first_eight_flags_come_from_the_header", 715);
   run_test(test_rfc5175_a_flag_of_no_router_advertisement_reads_clear, "test_rfc5175_a_flag_of_no_router_advertisement_reads_clear", 735);
   run_test(test_rfc5175_the_option_carries_flags_8_to_55, "test_rfc5175_the_option_carries_flags_8_to_55", 757);
-  run_test(test_rfc5175_a_longer_flags_option_has_the_same_flags, "test_rfc5175_a_longer_flags_option_has_the_same_flags", 781);
-  run_test(test_rfc5175_a_second_flags_option_is_ignored, "test_rfc5175_a_second_flags_option_is_ignored", 801);
+  run_test(test_rfc5175_a_longer_flags_option_has_the_same_flags, "test_rfc5175_a_longer_flags_option_has_the_same_flags", 782);
+  run_test(test_rfc5175_a_second_flags_option_is_ignored, "test_rfc5175_a_second_flags_option_is_ignored", 802);
 
   return UNITY_END();
 }
