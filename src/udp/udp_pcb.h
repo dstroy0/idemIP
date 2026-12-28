@@ -295,7 +295,7 @@ typedef struct
     embed_u8 need_frag;
     embed_u8 *reass;
 #endif
-    UdpPcbCksum cksum;
+    UdpPcbCksum checksum;
     UdpPcbMcast mcast;
 } UdpPcbInfo;
 

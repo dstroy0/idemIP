@@ -975,7 +975,7 @@ static embed_bool d_udp_zero_rx(embed_u8 *work, embed_u16 pcb)
     UdpPcbIo *up = IDEMIP_UDP_PCB_IO(D_CTX(work)->udp_pcb);
     up->pcb_args.index = pcb;
     UdpPcb.load(D_CTX(work)->udp_pcb);
-    return up->info.cksum.zero_rx;
+    return up->info.checksum.zero_rx;
 }
 #endif
 
@@ -4709,7 +4709,7 @@ static embed_bool d_zero_sent(embed_u8 *work, const embed_u8 *quoted)
     }
     up->pcb_args.index = up->index;
     UdpPcb.load(ctx->udp_pcb);
-    return up->info.cksum.zero_tx;
+    return up->info.checksum.zero_tx;
 #else
     (void)work;
     (void)quoted;

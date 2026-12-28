@@ -428,8 +428,8 @@ void test_open_stamps_the_rfc1112_multicast_ttl_default_of_one(void)
     const UdpPcbIo *io = IDEMIP_UDP_PCB_IO(work_a);
     TEST_ASSERT_EQUAL_UINT8(1u, io->info.mcast.ttl);
     TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_IP_DEFAULT_TTL, io->info.ttl);
-    TEST_ASSERT_EQUAL_UINT16(0u, io->info.cksum.len_tx);
-    TEST_ASSERT_EQUAL_UINT16(0u, io->info.cksum.len_rx);
+    TEST_ASSERT_EQUAL_UINT16(0u, io->info.checksum.len_tx);
+    TEST_ASSERT_EQUAL_UINT16(0u, io->info.checksum.len_rx);
     TEST_ASSERT_TRUE(io->info.lite);
     TEST_ASSERT_FALSE(io->info.connected);
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_UDP_PCB_PORT_ANY, io->info.local_port);
@@ -889,8 +889,8 @@ void test_set_opts_admits_a_coverage_of_zero_and_eight_on_a_lite_binding(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
 
     load_ok(work_a, i);
-    TEST_ASSERT_EQUAL_UINT16(8u, io->info.cksum.len_tx);
-    TEST_ASSERT_EQUAL_UINT16(0u, io->info.cksum.len_rx);
+    TEST_ASSERT_EQUAL_UINT16(8u, io->info.checksum.len_tx);
+    TEST_ASSERT_EQUAL_UINT16(0u, io->info.checksum.len_rx);
 }
 
 // RFC 768 carries a Length in the octets RFC 3828 sec 3 replaces with a Checksum Coverage, so a
@@ -1605,8 +1605,8 @@ void test_a_binding_opens_with_both_zero_checksum_modes_off(void)
     const UdpPcbIo *io = IDEMIP_UDP_PCB_IO(work_a);
     const embed_u16 i = open_binding(work_a, 6u, EMBED_FALSE);
     load_ok(work_a, i);
-    TEST_ASSERT_FALSE(io->info.cksum.zero_tx);
-    TEST_ASSERT_FALSE(io->info.cksum.zero_rx);
+    TEST_ASSERT_FALSE(io->info.checksum.zero_tx);
+    TEST_ASSERT_FALSE(io->info.checksum.zero_rx);
 }
 
 // Items 3 and 6: the application names the ports that send and receive a zero Checksum. A second
@@ -1619,13 +1619,13 @@ void test_set_opts_enables_both_zero_checksum_modes_on_an_ipv6_binding(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ENABLE_UDP_ZERO_CKSUM ? IDEMIP_OK : IDEMIP_ERR,
                           set_zero_modes(work_a, i, EMBED_TRUE, EMBED_TRUE));
     load_ok(work_a, i);
-    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ENABLE_UDP_ZERO_CKSUM ? 1u : 0u, io->info.cksum.zero_tx);
-    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ENABLE_UDP_ZERO_CKSUM ? 1u : 0u, io->info.cksum.zero_rx);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ENABLE_UDP_ZERO_CKSUM ? 1u : 0u, io->info.checksum.zero_tx);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ENABLE_UDP_ZERO_CKSUM ? 1u : 0u, io->info.checksum.zero_rx);
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, set_zero_modes(work_a, i, EMBED_FALSE, EMBED_FALSE));
     load_ok(work_a, i);
-    TEST_ASSERT_FALSE(io->info.cksum.zero_tx);
-    TEST_ASSERT_FALSE(io->info.cksum.zero_rx);
+    TEST_ASSERT_FALSE(io->info.checksum.zero_tx);
+    TEST_ASSERT_FALSE(io->info.checksum.zero_rx);
 }
 
 // RFC 1122 sec 4.1.3.4: "An application MAY optionally be able to control whether a UDP checksum
@@ -1640,8 +1640,8 @@ void test_set_opts_takes_only_the_transmission_mode_on_an_ipv4_binding(void)
                           set_zero_modes(work_a, i, EMBED_TRUE, EMBED_FALSE));
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, set_zero_modes(work_a, i, EMBED_FALSE, EMBED_TRUE));
     load_ok(work_a, i);
-    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ENABLE_UDP_ZERO_CKSUM ? 1u : 0u, io->info.cksum.zero_tx);
-    TEST_ASSERT_FALSE(io->info.cksum.zero_rx);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ENABLE_UDP_ZERO_CKSUM ? 1u : 0u, io->info.checksum.zero_tx);
+    TEST_ASSERT_FALSE(io->info.checksum.zero_rx);
 }
 
 // RFC 3828 sec 3.1: "the transmitted checksum MUST NOT be all zeroes", so a UDP-Lite binding takes
@@ -1655,8 +1655,8 @@ void test_set_opts_refuses_a_zero_checksum_mode_on_a_udp_lite_binding(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, set_zero_modes(work_a, i, EMBED_FALSE, EMBED_TRUE));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, set_zero_modes(work_a, i, EMBED_FALSE, EMBED_FALSE));
     load_ok(work_a, i);
-    TEST_ASSERT_FALSE(io->info.cksum.zero_tx);
-    TEST_ASSERT_FALSE(io->info.cksum.zero_rx);
+    TEST_ASSERT_FALSE(io->info.checksum.zero_tx);
+    TEST_ASSERT_FALSE(io->info.checksum.zero_rx);
 }
 
 #if IDEMIP_ENABLE_UDP_OPTIONS

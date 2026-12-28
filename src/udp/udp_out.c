@@ -182,7 +182,7 @@ static embed_bool udp_out_address(embed_u8 *work, const UdpOutSendArgs *args)
     to->label = args->label;
 #endif
     // RFC 6936 sec 4 item 3 has the application permit a zero Checksum for a port. No UDP-Lite binding has that.
-    if (to->dst_port == 0u || (args->no_cksum && !info->cksum.zero_tx) ||
+    if (to->dst_port == 0u || (args->no_cksum && !info->checksum.zero_tx) ||
         (info->lite && ctx->units.udplite == EMBED_NULL))
     {
         return EMBED_FALSE;
@@ -277,7 +277,7 @@ static void udp_out_head(const UdpOutTo *to, embed_u8 *udp, embed_u16 len, embed
 static embed_bool udp_out_lite(embed_u8 *work, embed_u16 len)
 {
     UdpOutCtx *const ctx = UDP_OUT_CTX(work);
-    const embed_u16 cov = IDEMIP_UDP_PCB_IO(ctx->units.udp_pcb)->info.cksum.len_tx;
+    const embed_u16 cov = IDEMIP_UDP_PCB_IO(ctx->units.udp_pcb)->info.checksum.len_tx;
     IDEMIP_UDPLITE_IO(ctx->units.udplite)->build_args =
         (UdpLiteBuildArgs){.dgram = ctx->buf,
                            .src = ctx->to.src,

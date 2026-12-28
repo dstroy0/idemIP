@@ -132,6 +132,22 @@ typedef struct
     embed_u16 len;  ///< their count
 } Dhcp4Folded;
 
+// Options 51, 58 and 59.
+typedef struct
+{
+    Dhcp4Folded lease;
+    Dhcp4Folded t1;
+    Dhcp4Folded t2;
+} Dhcp4Times;
+
+// Options 3, 6 and 42: the address in progress, and the octets of the option.
+typedef struct
+{
+    Dhcp4Folded router;
+    Dhcp4Folded dns;
+    Dhcp4Folded ntp;
+} Dhcp4Lists;
+
 // Option 121, one octet at a time (RFC 3442).
 typedef struct
 {
@@ -176,15 +192,11 @@ typedef struct
     embed_u32 router_first; ///< the first address of option 3
     Dhcp4Folded subnet_mask;
     Dhcp4Folded server_id;
-    Dhcp4Folded lease;
-    Dhcp4Folded t1;
-    Dhcp4Folded t2;
+    Dhcp4Times time;
     Dhcp4Folded type;     ///< option 53
     Dhcp4Folded overload; ///< option 52
     Dhcp4Folded v6only;   ///< option 108
-    Dhcp4Folded router;   ///< the address of option 3 in progress, and the octets of the option
-    Dhcp4Folded dns;
-    Dhcp4Folded ntp;
+    Dhcp4Lists list;
     Dhcp4RouteOpt route;
     Dhcp4ClientIdOpt client_id;
     Dhcp4FqdnOpt fqdn;
@@ -651,16 +663,16 @@ static void dhcp4_octet(Dhcp4Opts *o, embed_u8 code, embed_u8 octet)
         dhcp4_fold(&o->subnet_mask, octet);
         break;
     case IDEMIP_DHCP4_OPT_ROUTER: // sec 3.5: "Routers SHOULD be listed in order of preference"
-        dhcp4_fold_list(&o->router, octet, &o->router_first, 1u);
+        dhcp4_fold_list(&o->list.router, octet, &o->router_first, 1u);
         break;
     case IDEMIP_DHCP4_OPT_DNS_SERVER:
-        dhcp4_fold_list(&o->dns, octet, o->io->dns, IDEMIP_DHCP4_DNS_MAX);
+        dhcp4_fold_list(&o->list.dns, octet, o->io->dns, IDEMIP_DHCP4_DNS_MAX);
         break;
     case IDEMIP_DHCP4_OPT_NTP_SERVER:
-        dhcp4_fold_list(&o->ntp, octet, o->io->ntp, IDEMIP_DHCP4_NTP_MAX);
+        dhcp4_fold_list(&o->list.ntp, octet, o->io->ntp, IDEMIP_DHCP4_NTP_MAX);
         break;
     case IDEMIP_DHCP4_OPT_LEASE_TIME:
-        dhcp4_fold(&o->lease, octet);
+        dhcp4_fold(&o->time.lease, octet);
         break;
     case IDEMIP_DHCP4_OPT_OVERLOAD:
         dhcp4_fold(&o->overload, octet);
@@ -672,10 +684,10 @@ static void dhcp4_octet(Dhcp4Opts *o, embed_u8 code, embed_u8 octet)
         dhcp4_fold(&o->server_id, octet);
         break;
     case IDEMIP_DHCP4_OPT_T1:
-        dhcp4_fold(&o->t1, octet);
+        dhcp4_fold(&o->time.t1, octet);
         break;
     case IDEMIP_DHCP4_OPT_T2:
-        dhcp4_fold(&o->t2, octet);
+        dhcp4_fold(&o->time.t2, octet);
         break;
     case IDEMIP_DHCP4_OPT_CLIENT_ID:
         dhcp4_fold_client_id(o, octet);
@@ -808,13 +820,13 @@ static embed_bool dhcp4_whole(const Dhcp4Opts *o)
 {
     const embed_bool fixed = dhcp4_fixed_ok(o->has, DHCP4_HAS_MSG_TYPE, o->type.len, 1u) &&       // sec 9.6
                              dhcp4_fixed_ok(o->has, DHCP4_HAS_MASK, o->subnet_mask.len, 4u) &&    // sec 3.3
-                             dhcp4_fixed_ok(o->has, DHCP4_HAS_LEASE, o->lease.len, 4u) &&         // sec 9.2
+                             dhcp4_fixed_ok(o->has, DHCP4_HAS_LEASE, o->time.lease.len, 4u) &&    // sec 9.2
                              dhcp4_fixed_ok(o->has, DHCP4_HAS_SERVER_ID, o->server_id.len, 4u) && // sec 9.7
-                             dhcp4_fixed_ok(o->has, DHCP4_HAS_T1, o->t1.len, 4u) &&               // sec 9.11
-                             dhcp4_fixed_ok(o->has, DHCP4_HAS_T2, o->t2.len, 4u);                 // sec 9.12
-    const embed_bool lists = dhcp4_list_ok(o->has, DHCP4_HAS_ROUTER, o->router.len) &&
-                             dhcp4_list_ok(o->has, DHCP4_HAS_DNS, o->dns.len) &&
-                             dhcp4_list_ok(o->has, DHCP4_HAS_NTP, o->ntp.len);
+                             dhcp4_fixed_ok(o->has, DHCP4_HAS_T1, o->time.t1.len, 4u) &&          // sec 9.11
+                             dhcp4_fixed_ok(o->has, DHCP4_HAS_T2, o->time.t2.len, 4u);            // sec 9.12
+    const embed_bool lists = dhcp4_list_ok(o->has, DHCP4_HAS_ROUTER, o->list.router.len) &&
+                             dhcp4_list_ok(o->has, DHCP4_HAS_DNS, o->list.dns.len) &&
+                             dhcp4_list_ok(o->has, DHCP4_HAS_NTP, o->list.ntp.len);
     // RFC 3442: "its minimum length is 5 bytes", and the last route ends where the option does.
     const embed_bool routes = ((o->has & DHCP4_HAS_ROUTES) == 0u) ||
                               ((o->route.len >= DHCP4_ROUTE_MIN) && (o->route.at == 0u) && !o->route.bad);
@@ -949,9 +961,9 @@ static void dhcp4_adopt(embed_u8 *work, const Dhcp4Opts *o)
     // The addresses decoded into the operand block as the message was read. A list with more than
     // its bound reports the first of them, which are the ones the server prefers.
     // Explicit casts narrow the counts: each is a quarter of a 16-bit octet count.
-    io->dns_total = (embed_u16)(o->dns.len >> 2);
+    io->dns_total = (embed_u16)(o->list.dns.len >> 2);
     io->dns_count = dhcp4_least(io->dns_total, IDEMIP_DHCP4_DNS_MAX);
-    io->ntp_total = (embed_u16)(o->ntp.len >> 2);
+    io->ntp_total = (embed_u16)(o->list.ntp.len >> 2);
     io->ntp_count = dhcp4_least(io->ntp_total, IDEMIP_DHCP4_NTP_MAX);
 #if IDEMIP_ENABLE_DHCP4_FQDN
     dhcp4_report_fqdn(io, o);
@@ -1034,7 +1046,7 @@ static void dhcp4_lease(embed_u8 *work, const Dhcp4Opts *o, const embed_u8 *msg)
                                             .width = MMGR_ENDIAN_32); // sec 2, 'yiaddr'
     if ((o->has & DHCP4_HAS_LEASE) != 0u)
     {
-        ctx->lease_s = o->lease.word;
+        ctx->lease_s = o->time.lease.word;
     }
     embed_u32 lease = ctx->lease_s;
     const embed_u32 word = DHCP4_IO(work)->input_args.rand;
@@ -1047,8 +1059,8 @@ static void dhcp4_lease(embed_u8 *work, const Dhcp4Opts *o, const embed_u8 *msg)
         // ordering test then runs over whatever pair that leaves, and an inconsistent one falls back
         // to both defaults: "T1 MUST be earlier than T2, which, in turn, MUST be earlier than the
         // time at which the client's lease will expire."
-        embed_u32 want_t1 = ((o->has & DHCP4_HAS_T1) != 0u) ? o->t1.word : t1;
-        embed_u32 want_t2 = ((o->has & DHCP4_HAS_T2) != 0u) ? o->t2.word : t2;
+        embed_u32 want_t1 = ((o->has & DHCP4_HAS_T1) != 0u) ? o->time.t1.word : t1;
+        embed_u32 want_t2 = ((o->has & DHCP4_HAS_T2) != 0u) ? o->time.t2.word : t2;
         if ((want_t1 < want_t2) && (want_t2 < lease))
         {
             t1 = want_t1;
@@ -1162,7 +1174,7 @@ static embed_bool dhcp4_offer(embed_u8 *work, const Dhcp4Opts *o, const embed_u8
     dhcp4_adopt(work, o);
     if ((o->has & DHCP4_HAS_LEASE) != 0u)
     {
-        ctx->lease_s = o->lease.word; // RFC 2132 sec 9.2: the lease "it is willing to offer"
+        ctx->lease_s = o->time.lease.word; // RFC 2132 sec 9.2: the lease "it is willing to offer"
     }
     // Explicit cast narrows the read to its width.
     ctx->offered_ip = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + IDEMIP_DHCP4_MSG_OFF_YIADDR,

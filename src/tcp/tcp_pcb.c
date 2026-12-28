@@ -1678,6 +1678,30 @@ void idemip_tcp_pcb_oos_overlap(embed_u8 *work)
 #endif
 }
 
+// The held segment of one TCB that comes just ahead of @p seq in the order from RCV.NXT, or IDEMIP_TCP_PCB_NONE where
+// the queue has none.
+static embed_u16 tcp_pcb_oos_before(embed_u8 *work, const TcpPcbTcbFields *t, embed_u32 seq)
+{
+    embed_u16 before = IDEMIP_TCP_PCB_NONE;
+    embed_u16 at = t->queue.ooseq;
+    // Not measured, for the reason written at tcp_pcb_seg_unlink.
+    for (embed_u16 n = 0u; n < (embed_u16)TCP_PCB_OOSEQ_ENTRIES; n++) // GCOVR_EXCL_BR_LINE
+    {
+        if (at >= (embed_u16)TCP_PCB_OOSEQ_ENTRIES)
+        {
+            return before;
+        }
+        const TcpPcbOosFields *const held = &TCP_PCB_OOS_AT(work, at)->f;
+        if (tcp_pcb_seq_from(seq, t->vars.rcv_nxt) < tcp_pcb_seq_from(held->seq, t->vars.rcv_nxt))
+        {
+            return before;
+        }
+        before = at;
+        at = held->next;
+    }
+    return before; // GCOVR_EXCL_LINE
+}
+
 // RFC 9293 sec 3.10.7.4, where "Segments are processed in sequence. Initial tests on arrival are used
 // to discard old duplicates, but further processing is done in SEG.SEQ order." The queue is kept in
 // that order, measured from RCV.NXT, which sec 3.3.1 Figure 4 calls "the left or lower edge of the
@@ -1738,32 +1762,11 @@ void idemip_tcp_pcb_oos_alloc(embed_u8 *work)
         o->offset = io->held.args.offset;
         o->len = io->held.args.len;
         o->in_use = EMBED_TRUE;
-        embed_u16 prev = IDEMIP_TCP_PCB_NONE;
-        embed_u16 cur = t->queue.ooseq;
-        // Not measured, for the reason written at tcp_pcb_seg_unlink.
-        for (embed_u16 n = 0u; n < (embed_u16)TCP_PCB_OOSEQ_ENTRIES; n++) // GCOVR_EXCL_BR_LINE
-        {
-            if (cur >= (embed_u16)TCP_PCB_OOSEQ_ENTRIES)
-            {
-                break;
-            }
-            const TcpPcbOosFields *c = &TCP_PCB_OOS_AT(work, cur)->f;
-            if (tcp_pcb_seq_from(o->seq, t->vars.rcv_nxt) < tcp_pcb_seq_from(c->seq, t->vars.rcv_nxt))
-            {
-                break;
-            }
-            prev = cur;
-            cur = c->next;
-        }
-        o->next = cur;
-        if (prev >= (embed_u16)TCP_PCB_OOSEQ_ENTRIES)
-        {
-            t->queue.ooseq = i;
-        }
-        else
-        {
-            TCP_PCB_OOS_AT(work, prev)->f.next = i;
-        }
+        const embed_u16 before = tcp_pcb_oos_before(work, t, o->seq);
+        embed_u16 *const link =
+            (before >= (embed_u16)TCP_PCB_OOSEQ_ENTRIES) ? &t->queue.ooseq : &TCP_PCB_OOS_AT(work, before)->f.next;
+        o->next = *link;
+        *link = i;
         tcp_pcb_oos_block(work, t->queue.ooseq, o->seq, o->seq + (embed_u32)o->len);
         io->index = i;
         io->status = IDEMIP_OK;
