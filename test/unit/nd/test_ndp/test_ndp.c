@@ -972,6 +972,8 @@ void test_a_prefix_for_delegation_has_an_end(void)
 
 // RFC 4429 sec 3.3: "A host that does not know the SLLAO of its router SHOULD NOT configure a new address as
 // Optimistic."
+// RFC 4429 sec 3.2: "it MUST leave the address Tentative until DAD completes despite being unable to send any packets
+// to the router."
 void test_an_unknown_router_gives_no_optimistic_address(void)
 {
     g_config[0].flag.optimistic = EMBED_TRUE;
@@ -981,6 +983,27 @@ void test_an_unknown_router_gives_no_optimistic_address(void)
                .width = MMGR_ENDIAN_16);
     option_prefix(g_net, PREFIX_LA, 9000u, 9000u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input(g_router, g_all_nodes));
+    TEST_ASSERT_NOT_NULL(address(0u, 0x20u, IDEMIP_NETIF_ADDR6_TENTATIVE, 0u));
+}
+
+// RFC 4429 sec 3.1: "Optimistic DAD SHOULD NOT be used for manually entered addresses."
+void test_an_address_of_the_caller_is_not_optimistic(void)
+{
+    g_config[0].flag.optimistic = EMBED_TRUE;
+    one_host();
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, assign(0u, g_own, 9000u, EMBED_FALSE));
+    TEST_ASSERT_NOT_NULL(address(0u, 0x20u, IDEMIP_NETIF_ADDR6_TENTATIVE, 0u));
+}
+
+// RFC 4429 sec 3.3: "A router SHOULD NOT configure an Optimistic Address."
+void test_a_router_makes_no_optimistic_address(void)
+{
+    g_config[0].flag.optimistic = EMBED_TRUE;
+    g_config[0].flag.router = EMBED_TRUE;
+    one_host();
+    advertise_prefix(9000u, 9000u);
+    TEST_ASSERT_NULL(address(0u, 0x20u, IDEMIP_NETIF_ADDR6_OPTIMISTIC, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, assign(0u, g_own, 9000u, EMBED_FALSE));
     TEST_ASSERT_NOT_NULL(address(0u, 0x20u, IDEMIP_NETIF_ADDR6_TENTATIVE, 0u));
 }
 

@@ -678,6 +678,9 @@ void idemip_dad_find(embed_u8 *work)
 // RFC 4429 sec 3.3 runs the same two tests on an Optimistic Address: "Receipt of such an NS indicates
 // that the address is a duplicate", and the address is deconfigured as a tentative one is. A
 // solicitation from a unicast address gets a reply with O=0, which optimistic true reports.
+// RFC 4429 sec 3.3: "The node MUST NOT reply to a Neighbor Solicitation for an Optimistic Address from the unspecified
+// address." RFC 4429 sec 3.3: "Receipt of such an NS indicates that the address is a duplicate, and it MUST be
+// deconfigured".
 void idemip_dad_ns_in(embed_u8 *work)
 {
     if (!work)
@@ -796,6 +799,8 @@ void idemip_dad_unsent(embed_u8 *work)
     io->status = IDEMIP_OK;
 }
 
+// RFC 4429 sec 3.3: "The host MUST join the all-nodes multicast address and the solicited-node multicast address of the
+// Tentative address."
 void idemip_dad_tick(embed_u8 *work)
 {
     if (!work)

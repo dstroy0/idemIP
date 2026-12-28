@@ -658,6 +658,8 @@ void test_an_unacceptable_segment_draws_an_acknowledgment(void)
 
 // RFC 9293: "(unless the RST bit is set, if so drop the segment and return)". An out-of-window reset draws
 // nothing at all, which is also RFC 5961 sec 3.2 step 1.
+// RFC 5961 sec 3.2: "In all other cases, where the SEQ-field does not match and is outside the window, the receiver
+// MUST silently discard the segment."
 void test_an_unacceptable_reset_is_dropped_without_an_acknowledgment(void)
 {
     conn(work_a, IDEMIP_TCP_STATE_ESTABLISHED, 100u, 140u, 500u, 100u);

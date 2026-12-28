@@ -1460,6 +1460,8 @@ void test_start_takes_an_optimistic_address_only_with_rfc_4429(void)
 #if IDEMIP_ENABLE_ND6_OPTIMISTIC_DAD
 // sec 3.3: "The host SHOULD NOT delay before sending Neighbor Solicitation messages." The start asks
 // for the longest sec 5.4.2 delay, and the first tick still joins and solicits.
+// RFC 4429 sec 3.3: "The host MUST join the all-nodes multicast address and the solicited-node multicast address of the
+// Tentative address."
 void test_an_optimistic_address_solicits_without_the_delay(void)
 {
     start_optimistic(work_a, g_global, &g_cfg_one);
@@ -1486,6 +1488,9 @@ void test_a_solicitation_from_a_unicast_source_for_an_optimistic_address_is_answ
 
 // sec 3.3: "The node MUST NOT reply to a Neighbor Solicitation for an Optimistic Address from the
 // unspecified address. Receipt of such an NS indicates that the address is a duplicate".
+// RFC 4429 sec 3.3: "The node MUST NOT reply to a Neighbor Solicitation for an Optimistic Address from the unspecified
+// address." RFC 4429 sec 3.3: "Receipt of such an NS indicates that the address is a duplicate, and it MUST be
+// deconfigured".
 void test_a_solicitation_from_the_unspecified_address_for_an_optimistic_address_is_a_duplicate(void)
 {
     start_optimistic(work_a, g_global, &g_cfg_one);

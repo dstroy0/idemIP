@@ -1140,8 +1140,7 @@ static void tcp_in_end(TcpInIo *io)
 // RFC 5961 sec 3.2: "If the RST bit is set and the sequence number exactly matches the next expected sequence number
 // (RCV.NXT), then TCP MUST reset the connection."
 // RFC 5961 sec 3.2: "TCP MUST send an acknowledgment (challenge ACK)" and "TCP MUST drop the unacceptable segment and
-// stop processing the incoming packet further." RFC 5961 sec 3.2: "In all other cases, where the SEQ-field does not
-// match and is outside the window, the receiver MUST silently discard the segment." RFC 5961 sec 4.2: "Upon receipt of
+// stop processing the incoming packet further."  RFC 5961 sec 4.2: "Upon receipt of
 // a valid RST, the local TCP endpoint MUST terminate its connection."
 static embed_bool tcp_in_check_rst(TcpInIo *io)
 {
@@ -1912,6 +1911,8 @@ static void tcp_in_duplicate(TcpInIo *io)
 // RFC 9293 sec 3.10.7.4 Other States, its eight checks in the order that section lists them. The
 // third, the security and compartment of Appendix A.1, has nothing in a TCB here to compare and is
 // not made; every other check is.
+// RFC 5961 sec 3.2: "In all other cases, where the SEQ-field does not match and is outside the window, the receiver
+// MUST silently discard the segment."
 static void tcp_in_other_states(TcpInIo *io)
 {
     // RFC 7323 sec 3.2: "If a non-<RST> segment is received without a TSopt, a TCP SHOULD silently drop

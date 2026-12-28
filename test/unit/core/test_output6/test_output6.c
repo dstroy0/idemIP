@@ -841,6 +841,87 @@ void test_a_solicitation_has_an_address_that_is_the_hosts_own(void)
     solicitation(0u, 0u, EMBED_NULL, g_own[0], g_peer);
 }
 
+#if IDEMIP_ENABLE_ND6_OPTIMISTIC_DAD
+
+// The peer has no entry of the Neighbor Cache.
+static void expect_no_entry(const embed_u8 *addr)
+{
+    nd(0u)->neighbor_args.addr = addr;
+    Nd6Cache.neighbor_find(nd_mem[0]);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, nd(0u)->status, "an address resolution began");
+}
+
+static void send_optimistic(void)
+{
+    add_addr(0u, g_own[0], IDEMIP_NETIF_ADDR6_OPTIMISTIC);
+    OutputSend6Args args = packet(g_peer, 20u);
+    args.src = g_own[0];
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send(&args));
+}
+
+// RFC 4429 sec 3.2: "When a node has a unicast packet to send from an Optimistic Address to a neighbor, but does not
+// know the neighbor's link-layer address, it MUST NOT perform Address Resolution." RFC 4429 sec 3.2: "It SHOULD forward
+// the packet to a default router on the link in the hope that the packet will be redirected."
+void test_a_packet_from_an_optimistic_address_goes_by_the_router(void)
+{
+    add_router(0u, g_router[0], 0u);
+    send_optimistic();
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    const embed_u8 *const ip = sent(0u, 0u, g_router_mac);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_peer, idemip_ip6_dst(ip), IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_own[0], idemip_ip6_src(ip), IDEMIP_IP6_ADDR_LEN);
+    expect_no_entry(g_peer);
+    // A neighbor that the cache knows gets its packet itself.
+    learn(0u, g_peer, g_peer_mac);
+    send_optimistic();
+    (void)sent(1u, 0u, g_peer_mac);
+}
+
+// RFC 4429 sec 3.2: "Otherwise, it SHOULD buffer the packet until DAD is complete."
+void test_a_packet_from_an_optimistic_address_waits_for_the_end_of_its_test(void)
+{
+    send_optimistic();
+    TEST_ASSERT_EQUAL_UINT(0u, run_ticks(NOW + 20000u));
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, io()->until_ms);
+    expect_no_entry(g_peer);
+    // A router whose hardware address is not known is no way out.
+    nd(0u)->router_args = (Nd6RouterArgs){.addr = g_router[0], .lifetime_s = 1800u};
+    Nd6.router_set(nd_mem[0]);
+    TEST_ASSERT_EQUAL_UINT(0u, run_ticks(NOW + 20000u));
+    TEST_ASSERT_EQUAL_UINT(0u, g_logged);
+    expect_no_entry(g_peer);
+    nd(0u)->neighbor_args = (Nd6NeighborArgs){.addr = g_router[0], .state = IDEMIP_ND6_INCOMPLETE};
+    Nd6Cache.neighbor_set(nd_mem[0]);
+    TEST_ASSERT_EQUAL_UINT(0u, run_ticks(NOW + 20000u));
+    TEST_ASSERT_EQUAL_UINT(0u, g_logged);
+    // The end of the test starts the resolution, and its answer lets the packet out.
+    add_addr(0u, g_own[0], IDEMIP_NETIF_ADDR6_PREFERRED);
+    Output.wait(work);
+    TEST_ASSERT_EQUAL_UINT32(0u, io()->until_ms);
+    (void)run_ticks(NOW + 20000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ND6_INCOMPLETE, state_of(0u, g_peer));
+    learn(0u, g_peer, g_peer_mac);
+    TEST_ASSERT_EQUAL_UINT(1u, run_ticks(NOW + 20000u));
+    (void)sent(0u, 0u, g_peer_mac);
+}
+
+// RFC 4862 sec 5.4.5: the address of a duplicate is no address of this host, so its packet goes nowhere.
+void test_a_packet_from_an_optimistic_address_ends_with_a_duplicate(void)
+{
+    send_optimistic();
+    NetifIo *const nf = IDEMIP_NETIF_IO(netif_mem);
+    nf->addr6_args = (NetifAddr6Args){.addr = g_own[0], .index = 0u};
+    NetifAddr6.remove(netif_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nf->status);
+    (void)run_ticks(NOW + 1u);
+    TEST_ASSERT_EQUAL_UINT(0u, g_logged);
+    expect_no_entry(g_peer);
+    Output.wait(work);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, io()->until_ms);
+}
+
+#endif // IDEMIP_ENABLE_ND6_OPTIMISTIC_DAD
+
 void test_a_solicitation_that_cannot_go_out(void)
 {
     io()->solicit6_args = (OutputSolicit6Args){.target = g_peer, .netif = 0u};

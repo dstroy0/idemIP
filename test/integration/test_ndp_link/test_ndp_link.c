@@ -77,6 +77,8 @@ void test_an_interface_that_comes_up_tests_its_link_local_address(void)
 // according to [RFC4862] prior to sending any Router Solicitations on the interface."
 // RFC 7084 sec 4.2: "The source address used in the subsequent Router Solicitation MUST be the link-local address on
 // the WAN interface."
+// RFC 4429 sec 3.2: "A node MUST NOT send a Router Solicitation with a SLLAO from an Optimistic Address."
+// RFC 4429 sec 3.2: "Router Solicitations SHOULD be sent from a non-Optimistic or the Unspecified Address".
 void test_a_host_asks_for_a_router(void)
 {
     hosts_up(1u);
@@ -730,6 +732,10 @@ void test_a_datagram_can_prefer_the_public_address(void)
 }
 
 // RFC 4429 has an address in use while its test runs, and its answers have the Override flag at zero.
+// RFC 4429 sec 3.1: "Optimistic DAD SHOULD only be used when the implementation is aware that the address is based on a
+// most likely unique interface identifier". RFC 4429 sec 3.3: "The address MUST be flagged as 'Optimistic'." RFC 4429
+// sec 3.3: "The node MUST reply to a Neighbor Solicitation for an Optimistic Address from a unicast address, but the
+// reply MUST have the Override flag cleared (O=0)."
 void test_an_optimistic_address_is_in_use_at_once(void)
 {
 #if IDEMIP_ENABLE_ND6_OPTIMISTIC_DAD

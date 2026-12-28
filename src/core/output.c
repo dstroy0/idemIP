@@ -144,6 +144,7 @@ typedef union {
         embed_u8 from; // the interface that a datagram of another host came on, or IDEMIP_OUTPUT_NETIF_ANY
         embed_u8 version;
         embed_bool asked; // the Neighbor Cache has had an entry for the next hop
+        embed_bool held;  // it waits for the end of the test of its source address
         OutState state;
         IdemIpPathCast cast;
     } f;
@@ -672,6 +673,7 @@ EMBED_ENUM_BYTE(OutAnswer,
                 OUT_ANSWER_NONE = 0, // none yet
                 OUT_ANSWER_MAC,      // the hardware address, which is in the row now
                 OUT_ANSWER_FAILED,   // no neighbor has the next hop
+                OUT_ANSWER_ASK,      // the Neighbor Cache has to ask for it
 );
 
 #if IDEMIP_ENABLE_IPV4
@@ -706,14 +708,75 @@ static OutAnswer out_ask4(embed_u8 *work, OutRow *row)
 // The time that a resolution takes at most, for a packet that the Neighbor Cache has no place for.
 #define OUT_ND6_WAIT_MS ((embed_u32)IDEMIP_ND6_MAX_MULTICAST_SOLICIT * IDEMIP_ND6_RETRANS_TIMER_MS)
 
+#if IDEMIP_ENABLE_ND6_OPTIMISTIC_DAD
+
+// The state of the source address of a row, INVALID where this host does not have it.
+static IdemIpNetifAddr6State out_source6(embed_u8 *work, embed_u8 index)
+{
+    embed_u8 *const table = OUT_CTX(work)->units.netif;
+    NetifIo *const nf = IDEMIP_NETIF_IO(table);
+    nf->addr6_args = (NetifAddr6Args){.addr = idemip_ip6_src(OUT_DGRAM_AT(work, index)), .tentative = EMBED_TRUE};
+    NetifAddr6.find(table);
+    return (nf->status == IDEMIP_OK) ? nf->addr6_state : IDEMIP_NETIF_ADDR6_INVALID;
+}
+
+// The hardware address of a default router into a row whose neighbor is not known. The router keeps the packet alive,
+// and its Redirect names the neighbor. A probe that the choice asks for is one that the link lost. RFC 4429 sec 3.2:
+// "It SHOULD forward the packet to a default router on the link in the hope that the packet will be redirected."
+static embed_bool out_by_router(embed_u8 *work, OutRow *row)
+{
+    embed_u8 *const cache = OUT_CTX(work)->nd6[row->f.netif];
+    Nd6Io *const nd = IDEMIP_ND6_IO(cache);
+    embed_u8 router[IDEMIP_IP6_ADDR_LEN];
+    nd->router_args = (Nd6RouterArgs){.dst = row->f.next_hop, .share_key = OUT_CTX(work)->units.share_key};
+    Nd6.router_select(cache);
+    if (nd->status != IDEMIP_OK)
+    {
+        return EMBED_FALSE;
+    }
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = router, .src = nd->next_hop, .bytes = IDEMIP_IP6_ADDR_LEN);
+    nd->neighbor_args = (Nd6NeighborArgs){.addr = router};
+    Nd6Cache.neighbor_find(cache);
+    if (nd->status != IDEMIP_OK || nd->state == IDEMIP_ND6_INCOMPLETE)
+    {
+        return EMBED_FALSE;
+    }
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = row->f.mac, .src = nd->lladdr, .bytes = IDEMIP_MAC_LEN);
+    nd->neighbor_args.index = nd->neighbor;
+    Nd6Cache.neighbor_used(cache);
+    return EMBED_TRUE;
+}
+
+// What a packet does whose neighbor is not known, by the state of its source address.
+// RFC 4429 sec 3.2: "When a node has a unicast packet to send from an Optimistic Address to a neighbor, but does not
+// know the neighbor's link-layer address, it MUST NOT perform Address Resolution." RFC 4429 sec 3.2: "Otherwise, it
+// SHOULD buffer the packet until DAD is complete."
+static OutAnswer out_hold6(embed_u8 *work, embed_u8 index)
+{
+    OutRow *const row = OUT_ROW_AT(work, index);
+    const IdemIpNetifAddr6State state = out_source6(work, index);
+    if (state == IDEMIP_NETIF_ADDR6_OPTIMISTIC)
+    {
+        row->f.held = EMBED_TRUE;
+        return out_by_router(work, row) ? OUT_ANSWER_MAC : OUT_ANSWER_NONE;
+    }
+    // Another node has the address, so no packet has it as a source any more (RFC 4862 sec 5.4.5).
+    const embed_bool lost = (embed_bool)(row->f.held && state == IDEMIP_NETIF_ADDR6_INVALID);
+    row->f.held = EMBED_FALSE;
+    return lost ? OUT_ANSWER_FAILED : OUT_ANSWER_ASK;
+}
+
+#endif // IDEMIP_ENABLE_ND6_OPTIMISTIC_DAD
+
 // RFC 4861 sec 7.2.2: with no entry for the next hop, the sender creates one that is INCOMPLETE. The tick of that cache
 // sends the solicitations. It deletes the entry after the last one, and that is the failure.
 //
 // RFC 4861 sec 7.2.2: "While waiting for address resolution to complete, the sender MUST, for each neighbor, retain a
 // small queue of packets waiting for address resolution to complete."
 // RFC 4861 sec 7.2.2: "The queue MUST hold at least one packet, and MAY contain more."
-static OutAnswer out_ask6(embed_u8 *work, OutRow *row)
+static OutAnswer out_ask6(embed_u8 *work, embed_u8 index)
 {
+    OutRow *const row = OUT_ROW_AT(work, index);
     embed_u8 *const cache = OUT_CTX(work)->nd6[row->f.netif];
     if (cache == EMBED_NULL)
     {
@@ -736,6 +799,16 @@ static OutAnswer out_ask6(embed_u8 *work, OutRow *row)
     {
         return OUT_ANSWER_FAILED;
     }
+#if IDEMIP_ENABLE_ND6_OPTIMISTIC_DAD
+    if (nd->status != IDEMIP_OK)
+    {
+        const OutAnswer hold = out_hold6(work, index);
+        if (hold != OUT_ANSWER_ASK)
+        {
+            return hold;
+        }
+    }
+#endif
     if (nd->status != IDEMIP_OK)
     {
         Nd6Cache.neighbor_set(cache);
@@ -799,7 +872,7 @@ static embed_bool out_resolve(embed_u8 *work, embed_u8 index)
 #if IDEMIP_ENABLE_IPV6
     if (row->f.version == IDEMIP_IP6_VERSION)
     {
-        answer = out_ask6(work, row);
+        answer = out_ask6(work, index);
         if (answer == OUT_ANSWER_FAILED)
         {
             out_unreachable(work, index);
@@ -1036,6 +1109,7 @@ static void out_start(embed_u8 *work, embed_u8 index, const OutWay *way, embed_u
     row->f.netif = way->netif;
     row->f.version = way->version;
     row->f.asked = EMBED_FALSE;
+    row->f.held = EMBED_FALSE;
     row->f.copy = copy;
     row->f.from = IDEMIP_OUTPUT_NETIF_ANY;
     row->f.cast = way->cast;
@@ -1487,6 +1561,7 @@ static embed_bool out_identify6(embed_u8 *work, embed_bool divide, embed_u32 *id
 // The source of a solicitation about the target. RFC 4861 sec 7.2.2: "If the source address of the packet prompting the
 // solicitation is the same as one of the addresses assigned to the outgoing interface, that address SHOULD be placed in
 // the IP Source Address of the outgoing solicitation." RFC 4429 sec 3.2 has an Optimistic Address as no source of one.
+// RFC 4429 sec 3.2: "A node MUST NOT use an Optimistic Address as the source address of a Neighbor Solicitation."
 static embed_bool out_solicitor(embed_u8 *work, embed_u8 netif, const embed_u8 *target, embed_u8 *src)
 {
     const embed_u8 *wanted = EMBED_NULL;
@@ -2713,6 +2788,13 @@ static embed_u32 out_until(embed_u8 *work, embed_u8 index)
         {
             until = (nd->state == IDEMIP_ND6_INCOMPLETE) ? IDEMIP_TIMEOUT_FOREVER : 0u;
         }
+#if IDEMIP_ENABLE_ND6_OPTIMISTIC_DAD
+        else if (row->f.held)
+        {
+            // The end of the test wakes the tick, and the packet then asks for its neighbor.
+            until = (out_source6(work, index) == IDEMIP_NETIF_ADDR6_OPTIMISTIC) ? IDEMIP_TIMEOUT_FOREVER : 0u;
+        }
+#endif
         else if (!row->f.asked)
         {
             until = ms.sooner(IDEMIP_TIMEOUT_FOREVER, now, row->f.since_ms + OUT_ND6_WAIT_MS); // the cache is full

@@ -285,6 +285,7 @@ static embed_u32 ndp_left(embed_u32 life_s, embed_u32 spent_ms)
 
 // The address of a row, in the interface table. RFC 4862 sec 5.4: a tentative address "is not considered 'assigned to
 // an interface' in the traditional sense". One of a prefix has no end there, since slaac has its lifetimes.
+// RFC 4429 sec 3.3: "The address MUST be flagged as 'Optimistic'."
 static IdemIpStatus ndp_show(embed_u8 *work, embed_u8 index)
 {
     const NdpCtx *const ctx = NDP_CTX(work);
@@ -322,6 +323,8 @@ static IdemIpStatus ndp_show(embed_u8 *work, embed_u8 index)
 }
 
 // The row of the link-local address, after its test.
+// RFC 4429 sec 3.2: "A node MUST NOT send a Router Solicitation with a SLLAO from an Optimistic Address."
+// RFC 4429 sec 3.2: "Router Solicitations SHOULD be sent from a non-Optimistic or the Unspecified Address".
 static embed_u8 ndp_own(embed_u8 *work)
 {
     embed_u8 own = NDP_NONE;
@@ -1421,6 +1424,10 @@ static void ndp_variables(embed_u8 *work, const NdpInputArgs *args)
 // (RAs)."
 // RFC 7084 sec 4.2: "the IPv6 CE router MUST use Router Discovery as specified in [RFC4861] to discover a default
 // router(s) and install a default route(s) in its routing table with the discovered router's address as the next hop."
+// RFC 4429 sec 3.1: "Optimistic DAD SHOULD only be used when the implementation is aware that the address is based on a
+// most likely unique interface identifier". RFC 4429 sec 3.1: "Optimistic DAD SHOULD NOT be used for manually entered
+// addresses." RFC 4429 sec 3.2: "it MUST leave the address Tentative until DAD completes despite being unable to send
+// any packets to the router." RFC 4429 sec 3.3: "A router SHOULD NOT configure an Optimistic Address."
 static embed_bool ndp_router_advert(embed_u8 *work, const NdpInputArgs *args)
 {
     const NdpBindArgs *const cfg = &NDP_CTX(work)->cfg;
@@ -1551,6 +1558,8 @@ static embed_bool ndp_redirect(embed_u8 *work, const NdpInputArgs *args)
 // RFC 4861 sec 7.2.7: "the Override flag in Neighbor Advertisements SHOULD be set to 0, so that when multiple
 // advertisements are received, the first received advertisement is used rather than the most recently received
 // advertisement."
+// RFC 4429 sec 3.3: "The node MUST reply to a Neighbor Solicitation for an Optimistic Address from a unicast address,
+// but the reply MUST have the Override flag cleared (O=0)."
 static void ndp_reply(embed_u8 *work, embed_u8 index, const embed_u8 *asker, embed_bool optimistic)
 {
     const embed_bool anycast = (embed_bool)((NDP_ROW_AT(work, index)->flags & NDP_ANYCAST) != 0u);
