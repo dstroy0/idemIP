@@ -2285,6 +2285,7 @@ static void d_tcp_fastopen_syn(embed_u8 *work, embed_bool open)
 // information in the cookie cache." sec 4.1.3.1: "Negative responses include the server not
 // acknowledging the data in the SYN". sec 4.2.1: "We also RECOMMEND the client to record the set of
 // servers that failed to respond to cookie requests". A negative response stops Fast Open on the path.
+// RFC 7413 sec 4.2.2: "The client SHOULD perform the following steps upon receiving the SYN-ACK".
 static void d_tcp_fastopen_synack(embed_u8 *work, const embed_u8 *seg, const embed_u8 *local_ip,
                                   const embed_u8 *remote_ip, embed_u8 ip_version)
 {

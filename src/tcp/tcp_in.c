@@ -333,6 +333,8 @@ void idemip_tcp_in_clear(embed_u8 *work)
 #if IDEMIP_ENABLE_TCP_FASTOPEN
 // RFC 7413 sec 4.1.1: the Cookie is "0, or 4 to 16 bytes (Length - 2)", and the Length "MUST be even".
 // A Length of 2 carries no cookie, which is a cookie request.
+// RFC 7413 sec 4.1.1: "limited by remaining space in the options field. The number MUST be even."
+// RFC 7413 sec 9: "Current and new implementations SHOULD use option (34)."
 static embed_bool tcp_in_fastopen_len_ok(embed_u8 len)
 {
     if (len == (embed_u8)IDEMIP_TCP_OPT_LEN_MIN)

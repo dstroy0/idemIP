@@ -534,17 +534,17 @@ int main(void)
   run_test(test_a_syn_carries_the_fast_open_cookie_it_is_given, "test_a_syn_carries_the_fast_open_cookie_it_is_given", 5521);
   run_test(test_a_cookie_request_is_a_fast_open_option_of_length_2, "test_a_cookie_request_is_a_fast_open_option_of_length_2", 5542);
   run_test(test_a_segment_without_a_syn_carries_no_fast_open_option, "test_a_segment_without_a_syn_carries_no_fast_open_option", 5568);
-  run_test(test_a_build_refuses_a_fast_open_cookie_that_sec_4_1_1_does_not_allow, "test_a_build_refuses_a_fast_open_cookie_that_sec_4_1_1_does_not_allow", 5583);
-  run_test(test_a_fast_open_cookie_past_the_option_space_is_refused, "test_a_fast_open_cookie_past_the_option_space_is_refused", 5612);
+  run_test(test_a_build_refuses_a_fast_open_cookie_that_sec_4_1_1_does_not_allow, "test_a_build_refuses_a_fast_open_cookie_that_sec_4_1_1_does_not_allow", 5584);
+  run_test(test_a_fast_open_cookie_past_the_option_space_is_refused, "test_a_fast_open_cookie_past_the_option_space_is_refused", 5613);
 #endif
 #if (IDEMIP_ENABLE_TCP_AO)
-  run_test(test_a_build_leaves_room_for_the_authentication_option, "test_a_build_leaves_room_for_the_authentication_option", 5635);
-  run_test(test_the_authentication_option_leaves_room_for_one_sack_block, "test_the_authentication_option_leaves_room_for_one_sack_block", 5662);
+  run_test(test_a_build_leaves_room_for_the_authentication_option, "test_a_build_leaves_room_for_the_authentication_option", 5636);
+  run_test(test_the_authentication_option_leaves_room_for_one_sack_block, "test_the_authentication_option_leaves_room_for_one_sack_block", 5663);
 #endif
-  run_test(test_each_segment_before_the_urgent_pointer_has_the_urg_bit, "test_each_segment_before_the_urgent_pointer_has_the_urg_bit", 5697);
-  run_test(test_urgent_data_longer_than_the_field_goes_out_as_the_largest_pointer, "test_urgent_data_longer_than_the_field_goes_out_as_the_largest_pointer", 5734);
-  run_test(test_an_old_send_urgent_pointer_does_not_come_ahead_again, "test_an_old_send_urgent_pointer_does_not_come_ahead_again", 5750);
-  run_test(test_a_syn_and_a_reset_have_no_urgent_pointer, "test_a_syn_and_a_reset_have_no_urgent_pointer", 5767);
+  run_test(test_each_segment_before_the_urgent_pointer_has_the_urg_bit, "test_each_segment_before_the_urgent_pointer_has_the_urg_bit", 5698);
+  run_test(test_urgent_data_longer_than_the_field_goes_out_as_the_largest_pointer, "test_urgent_data_longer_than_the_field_goes_out_as_the_largest_pointer", 5735);
+  run_test(test_an_old_send_urgent_pointer_does_not_come_ahead_again, "test_an_old_send_urgent_pointer_does_not_come_ahead_again", 5751);
+  run_test(test_a_syn_and_a_reset_have_no_urgent_pointer, "test_a_syn_and_a_reset_have_no_urgent_pointer", 5768);
 
   return UNITY_END();
 }

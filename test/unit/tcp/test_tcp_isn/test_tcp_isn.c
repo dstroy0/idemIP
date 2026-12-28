@@ -913,6 +913,7 @@ static IdemIpStatus fastopen_check_of(embed_u8 *w, const embed_u8 *cookie, embed
 
 // RFC 7413 sec 4.1.2: "The cookie authenticates the client's (source) IP address of the SYN packet." The cookie is
 // the MAC over the client, the server, the key and the counter, and no octet past its length is set.
+// RFC 7413 sec 4.1.2: "The cookie SHOULD be a MAC tag with the following properties."
 void test_a_fastopen_cookie_is_the_mac_over_the_client_the_server_and_the_counter(void)
 {
     embed_u8 cookie[IDEMIP_TCP_FASTOPEN_COOKIE_MAX];

@@ -2100,6 +2100,8 @@ void test_a_cookie_request_gets_its_cookie(void)
 // RFC 7413 sec 4.2.2 step 4: "Buffer the data and notify the application." So the application takes the data before the
 // connection is ESTABLISHED, and the window opens. The peer can have no connection yet, so no segment goes for the
 // window until the connection is there.
+// RFC 7413 sec 4.2.2: "If the FastOpened flag is set, the server MUST follow [RFC5681] (based on [RFC3390]) to set the
+// initial congestion window for sending more data packets."
 void test_an_application_takes_the_data_of_a_syn(void)
 {
 #if IDEMIP_ENABLE_TCP_FASTOPEN
@@ -2142,12 +2144,17 @@ void test_an_application_takes_the_data_of_a_syn(void)
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(g_now, table()->ctl.ack_deadline, "the peer stopped, so the update does not wait");
     tick_at(g_now + 1u);
     TEST_ASSERT_EQUAL_UINT_MESSAGE(1u, g_logged, "the peer has no connection yet");
-    receive(IRS + 51u, table()->vars.iss + 1u, IDEMIP_TCP_ACK, 0u);
+    // A tick leaves another TCB in the operand block, so the numbers of this one come out of the table again.
+    const embed_u32 first = (loaded(pcb), table()->vars.iss + 1u);
+    receive(IRS + 51u, first, IDEMIP_TCP_ACK, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_ESTABLISHED, (loaded(pcb), table()->state));
     tick_at(g_now + 1u);
     TEST_ASSERT_EQUAL_UINT(2u, g_logged);
     const Sent update = sent(1u);
-    expect_numbers(&update, table()->vars.iss + 1u, IRS + 51u, IDEMIP_TCP_ACK);
+    expect_numbers(&update, first, IRS + 51u, IDEMIP_TCP_ACK);
     TEST_ASSERT_EQUAL_HEX16(60u, idemip_tcp_window(update.seg));
+    // The SYN has no MSS option, so SMSS is the default, and RFC 5681 sec 3.1 has 4 segments for it.
+    TEST_ASSERT_EQUAL_UINT32(4u * (embed_u32)IDEMIP_TCP_MSS_DEFAULT_IP4, loaded(pcb)->cwnd);
 #else
     TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_TCP_FASTOPEN is 0");
 #endif

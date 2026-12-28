@@ -686,95 +686,95 @@ int main(void)
   run_test(test_a_syn_ack_with_the_option_at_a_listener_gets_no_cookie, "test_a_syn_ack_with_the_option_at_a_listener_gets_no_cookie", 7062);
   run_test(test_a_listener_at_its_pending_limit_takes_no_fast_open, "test_a_listener_at_its_pending_limit_takes_no_fast_open", 7077);
   run_test(test_a_syn_cookie_reply_carries_no_fast_open_cookie, "test_a_syn_cookie_reply_carries_no_fast_open_cookie", 7103);
-  run_test(test_a_syn_ack_with_a_cookie_and_an_mss_fills_the_cache, "test_a_syn_ack_with_a_cookie_and_an_mss_fills_the_cache", 7184);
-  run_test(test_a_syn_ack_without_a_cookie_keeps_the_cookie_of_the_cache, "test_a_syn_ack_without_a_cookie_keeps_the_cookie_of_the_cache", 7206);
-  run_test(test_a_syn_ack_that_leaves_the_data_unacknowledged_stops_the_path, "test_a_syn_ack_that_leaves_the_data_unacknowledged_stops_the_path", 7242);
-  run_test(test_a_cookie_request_without_an_answer_stops_the_path, "test_a_cookie_request_without_an_answer_stops_the_path", 7258);
-  run_test(test_a_syn_ack_with_an_empty_fast_open_option_stops_the_path, "test_a_syn_ack_with_an_empty_fast_open_option_stops_the_path", 7270);
-  run_test(test_a_syn_ack_leaves_the_cache_alone_without_fast_open_or_without_the_handshake, "test_a_syn_ack_leaves_the_cache_alone_without_fast_open_or_without_the_handshake", 7285);
+  run_test(test_a_syn_ack_with_a_cookie_and_an_mss_fills_the_cache, "test_a_syn_ack_with_a_cookie_and_an_mss_fills_the_cache", 7185);
+  run_test(test_a_syn_ack_without_a_cookie_keeps_the_cookie_of_the_cache, "test_a_syn_ack_without_a_cookie_keeps_the_cookie_of_the_cache", 7207);
+  run_test(test_a_syn_ack_that_leaves_the_data_unacknowledged_stops_the_path, "test_a_syn_ack_that_leaves_the_data_unacknowledged_stops_the_path", 7243);
+  run_test(test_a_cookie_request_without_an_answer_stops_the_path, "test_a_cookie_request_without_an_answer_stops_the_path", 7259);
+  run_test(test_a_syn_ack_with_an_empty_fast_open_option_stops_the_path, "test_a_syn_ack_with_an_empty_fast_open_option_stops_the_path", 7271);
+  run_test(test_a_syn_ack_leaves_the_cache_alone_without_fast_open_or_without_the_handshake, "test_a_syn_ack_leaves_the_cache_alone_without_fast_open_or_without_the_handshake", 7286);
 #endif
 #if (IDEMIP_ENABLE_TCP) && (IDEMIP_ENABLE_IPV6)
-  run_test(test_a_syn_at_an_ipv6_listener_takes_a_connection, "test_a_syn_at_an_ipv6_listener_takes_a_connection", 7362);
-  run_test(test_a_ce_mark_in_the_ipv6_traffic_class_starts_the_echo, "test_a_ce_mark_in_the_ipv6_traffic_class_starts_the_echo", 7381);
-  run_test(test_a_tcp_segment_over_ipv6_with_a_bad_checksum_reaches_no_connection, "test_a_tcp_segment_over_ipv6_with_a_bad_checksum_reaches_no_connection", 7423);
+  run_test(test_a_syn_at_an_ipv6_listener_takes_a_connection, "test_a_syn_at_an_ipv6_listener_takes_a_connection", 7363);
+  run_test(test_a_ce_mark_in_the_ipv6_traffic_class_starts_the_echo, "test_a_ce_mark_in_the_ipv6_traffic_class_starts_the_echo", 7382);
+  run_test(test_a_tcp_segment_over_ipv6_with_a_bad_checksum_reaches_no_connection, "test_a_tcp_segment_over_ipv6_with_a_bad_checksum_reaches_no_connection", 7424);
 #endif
 #if (IDEMIP_ENABLE_UDP)
-  run_test(test_a_udp_lite_datagram_reaches_a_lite_binding, "test_a_udp_lite_datagram_reaches_a_lite_binding", 7445);
-  run_test(test_a_udp_length_below_its_own_header_is_refused, "test_a_udp_length_below_its_own_header_is_refused", 7504);
-  run_test(test_a_udp_lite_datagram_with_an_illegal_coverage_is_discarded, "test_a_udp_lite_datagram_with_an_illegal_coverage_is_discarded", 7522);
-  run_test(test_a_udp_lite_coverage_of_zero_is_the_whole_packet, "test_a_udp_lite_coverage_of_zero_is_the_whole_packet", 7539);
-  run_test(test_a_udp_lite_datagram_with_a_bad_checksum_is_refused_as_a_checksum_fault, "test_a_udp_lite_datagram_with_a_bad_checksum_is_refused_as_a_checksum_fault", 7584);
+  run_test(test_a_udp_lite_datagram_reaches_a_lite_binding, "test_a_udp_lite_datagram_reaches_a_lite_binding", 7446);
+  run_test(test_a_udp_length_below_its_own_header_is_refused, "test_a_udp_length_below_its_own_header_is_refused", 7505);
+  run_test(test_a_udp_lite_datagram_with_an_illegal_coverage_is_discarded, "test_a_udp_lite_datagram_with_an_illegal_coverage_is_discarded", 7523);
+  run_test(test_a_udp_lite_coverage_of_zero_is_the_whole_packet, "test_a_udp_lite_coverage_of_zero_is_the_whole_packet", 7540);
+  run_test(test_a_udp_lite_datagram_with_a_bad_checksum_is_refused_as_a_checksum_fault, "test_a_udp_lite_datagram_with_a_bad_checksum_is_refused_as_a_checksum_fault", 7585);
 #endif
 #if (IDEMIP_ENABLE_UDP) && (IDEMIP_ENABLE_IPV6)
-  run_test(test_a_udp_lite_datagram_over_ipv6_reaches_a_lite_binding, "test_a_udp_lite_datagram_over_ipv6_reaches_a_lite_binding", 7620);
+  run_test(test_a_udp_lite_datagram_over_ipv6_reaches_a_lite_binding, "test_a_udp_lite_datagram_over_ipv6_reaches_a_lite_binding", 7621);
 #endif
-  run_test(test_a_frame_with_no_stats_borrow_is_still_delivered, "test_a_frame_with_no_stats_borrow_is_still_delivered", 7701);
-  run_test(test_a_unicast_destination_with_no_netif_borrow_is_an_address_error, "test_a_unicast_destination_with_no_netif_borrow_is_an_address_error", 7733);
-  run_test(test_a_multicast_destination_with_no_igmp_borrow_is_not_ours, "test_a_multicast_destination_with_no_igmp_borrow_is_not_ours", 7752);
-  run_test(test_an_arp_packet_with_no_netif_borrow_is_refused, "test_an_arp_packet_with_no_netif_borrow_is_refused", 7773);
+  run_test(test_a_frame_with_no_stats_borrow_is_still_delivered, "test_a_frame_with_no_stats_borrow_is_still_delivered", 7702);
+  run_test(test_a_unicast_destination_with_no_netif_borrow_is_an_address_error, "test_a_unicast_destination_with_no_netif_borrow_is_an_address_error", 7734);
+  run_test(test_a_multicast_destination_with_no_igmp_borrow_is_not_ours, "test_a_multicast_destination_with_no_igmp_borrow_is_not_ours", 7753);
+  run_test(test_an_arp_packet_with_no_netif_borrow_is_refused, "test_an_arp_packet_with_no_netif_borrow_is_refused", 7774);
 #if (IDEMIP_ENABLE_IPV6)
-  run_test(test_a_loopback_destination_off_a_wire_is_dropped, "test_a_loopback_destination_off_a_wire_is_dropped", 7791);
-  run_test(test_a_multicast_destination_with_no_ip6_addr_borrow_is_not_ours, "test_a_multicast_destination_with_no_ip6_addr_borrow_is_not_ours", 7812);
+  run_test(test_a_loopback_destination_off_a_wire_is_dropped, "test_a_loopback_destination_off_a_wire_is_dropped", 7792);
+  run_test(test_a_multicast_destination_with_no_ip6_addr_borrow_is_not_ours, "test_a_multicast_destination_with_no_ip6_addr_borrow_is_not_ours", 7813);
 #endif
-  run_test(test_a_source_that_would_be_a_directed_broadcast_needs_a_mask_to_be_one, "test_a_source_that_would_be_a_directed_broadcast_needs_a_mask_to_be_one", 7839);
-  run_test(test_an_echo_request_at_a_build_with_no_netif_borrow_is_still_answered, "test_an_echo_request_at_a_build_with_no_netif_borrow_is_still_answered", 7875);
+  run_test(test_a_source_that_would_be_a_directed_broadcast_needs_a_mask_to_be_one, "test_a_source_that_would_be_a_directed_broadcast_needs_a_mask_to_be_one", 7840);
+  run_test(test_an_echo_request_at_a_build_with_no_netif_borrow_is_still_answered, "test_an_echo_request_at_a_build_with_no_netif_borrow_is_still_answered", 7876);
 #if (IDEMIP_ENABLE_IPV6)
-  run_test(test_an_ipv6_unicast_destination_with_no_netif_borrow_is_not_ours, "test_an_ipv6_unicast_destination_with_no_netif_borrow_is_not_ours", 7892);
-  run_test(test_an_mld_query_with_no_group_table_goes_to_the_caller, "test_an_mld_query_with_no_group_table_goes_to_the_caller", 7909);
-  run_test(test_an_ipv6_multicast_destination_with_no_mld6_borrow_is_not_ours, "test_an_ipv6_multicast_destination_with_no_mld6_borrow_is_not_ours", 7927);
-  run_test(test_an_icmpv6_echo_request_at_a_build_with_no_netif_borrow_is_still_answered, "test_an_icmpv6_echo_request_at_a_build_with_no_netif_borrow_is_still_answered", 7948);
+  run_test(test_an_ipv6_unicast_destination_with_no_netif_borrow_is_not_ours, "test_an_ipv6_unicast_destination_with_no_netif_borrow_is_not_ours", 7893);
+  run_test(test_an_mld_query_with_no_group_table_goes_to_the_caller, "test_an_mld_query_with_no_group_table_goes_to_the_caller", 7910);
+  run_test(test_an_ipv6_multicast_destination_with_no_mld6_borrow_is_not_ours, "test_an_ipv6_multicast_destination_with_no_mld6_borrow_is_not_ours", 7928);
+  run_test(test_an_icmpv6_echo_request_at_a_build_with_no_netif_borrow_is_still_answered, "test_an_icmpv6_echo_request_at_a_build_with_no_netif_borrow_is_still_answered", 7949);
 #endif
 #if (IDEMIP_ENABLE_TCP)
-  run_test(test_a_delivery_at_a_build_with_no_tcp_pcb_borrow_is_refused, "test_a_delivery_at_a_build_with_no_tcp_pcb_borrow_is_refused", 7979);
+  run_test(test_a_delivery_at_a_build_with_no_tcp_pcb_borrow_is_refused, "test_a_delivery_at_a_build_with_no_tcp_pcb_borrow_is_refused", 7980);
 #endif
-  run_test(test_a_reply_with_no_transmit_buffer_at_all_is_busy, "test_a_reply_with_no_transmit_buffer_at_all_is_busy", 7998);
+  run_test(test_a_reply_with_no_transmit_buffer_at_all_is_busy, "test_a_reply_with_no_transmit_buffer_at_all_is_busy", 7999);
 #if (IDEMIP_ENABLE_IPV6)
-  run_test(test_an_echo_request_is_answered_with_no_preferred_address_to_take, "test_an_echo_request_is_answered_with_no_preferred_address_to_take", 8042);
+  run_test(test_an_echo_request_is_answered_with_no_preferred_address_to_take, "test_an_echo_request_is_answered_with_no_preferred_address_to_take", 8043);
 #endif
-  run_test(test_an_802_3_length_field_with_no_snap_header_counts_unknown_protos, "test_an_802_3_length_field_with_no_snap_header_counts_unknown_protos", 8085);
+  run_test(test_an_802_3_length_field_with_no_snap_header_counts_unknown_protos, "test_an_802_3_length_field_with_no_snap_header_counts_unknown_protos", 8086);
 #if (IDEMIP_ENABLE_TCP)
-  run_test(test_a_held_segment_rcv_nxt_has_passed_entirely_is_freed_without_a_delivery, "test_a_held_segment_rcv_nxt_has_passed_entirely_is_freed_without_a_delivery", 8105);
+  run_test(test_a_held_segment_rcv_nxt_has_passed_entirely_is_freed_without_a_delivery, "test_a_held_segment_rcv_nxt_has_passed_entirely_is_freed_without_a_delivery", 8106);
 #endif
-  run_test(test_a_frame_with_no_vlan_borrow_is_refused, "test_a_frame_with_no_vlan_borrow_is_refused", 8143);
+  run_test(test_a_frame_with_no_vlan_borrow_is_refused, "test_a_frame_with_no_vlan_borrow_is_refused", 8144);
 #if (IDEMIP_ENABLE_IPV4)
-  run_test(test_an_ipv4_frame_with_an_unbound_unit_is_refused, "test_an_ipv4_frame_with_an_unbound_unit_is_refused", 8154);
+  run_test(test_an_ipv4_frame_with_an_unbound_unit_is_refused, "test_an_ipv4_frame_with_an_unbound_unit_is_refused", 8155);
 #endif
 #if (IDEMIP_ENABLE_IPV6)
-  run_test(test_an_ipv6_frame_with_an_unbound_unit_is_refused, "test_an_ipv6_frame_with_an_unbound_unit_is_refused", 8198);
+  run_test(test_an_ipv6_frame_with_an_unbound_unit_is_refused, "test_an_ipv6_frame_with_an_unbound_unit_is_refused", 8199);
 #endif
 #if (IDEMIP_ENABLE_UDP)
-  run_test(test_a_udp_datagram_with_an_unbound_unit_is_refused, "test_a_udp_datagram_with_an_unbound_unit_is_refused", 8224);
+  run_test(test_a_udp_datagram_with_an_unbound_unit_is_refused, "test_a_udp_datagram_with_an_unbound_unit_is_refused", 8225);
 #endif
 #if (IDEMIP_ENABLE_TCP)
-  run_test(test_a_tcp_segment_with_an_unbound_unit_is_refused, "test_a_tcp_segment_with_an_unbound_unit_is_refused", 8255);
+  run_test(test_a_tcp_segment_with_an_unbound_unit_is_refused, "test_a_tcp_segment_with_an_unbound_unit_is_refused", 8256);
 #endif
-  run_test(test_the_router_discovery_messages_go_to_the_caller, "test_the_router_discovery_messages_go_to_the_caller", 8275);
-  run_test(test_an_interface_can_ignore_each_echo_request, "test_an_interface_can_ignore_each_echo_request", 8327);
-  run_test(test_a_drop_sends_the_icmp_error_that_it_owes, "test_a_drop_sends_the_icmp_error_that_it_owes", 8677);
-  run_test(test_an_interface_can_send_no_destination_unreachable, "test_an_interface_can_send_no_destination_unreachable", 8719);
-  run_test(test_an_icmp_error_with_no_transmit_buffer_counts_as_not_sent, "test_an_icmp_error_with_no_transmit_buffer_counts_as_not_sent", 8741);
-  run_test(test_the_icmp_errors_have_a_rate_limit, "test_the_icmp_errors_have_a_rate_limit", 8771);
-  run_test(test_a_reassembly_timeout_has_a_time_exceeded, "test_a_reassembly_timeout_has_a_time_exceeded", 8812);
-  run_test(test_an_icmp_error_needs_its_unit_and_an_address, "test_an_icmp_error_needs_its_unit_and_an_address", 8854);
-  run_test(test_a_reassembly_timeout_with_no_whole_datagram_is_refused, "test_a_reassembly_timeout_with_no_whole_datagram_is_refused", 8896);
-  run_test(test_a_packet_with_too_many_options_is_silently_discarded, "test_a_packet_with_too_many_options_is_silently_discarded", 8949);
+  run_test(test_the_router_discovery_messages_go_to_the_caller, "test_the_router_discovery_messages_go_to_the_caller", 8276);
+  run_test(test_an_interface_can_ignore_each_echo_request, "test_an_interface_can_ignore_each_echo_request", 8328);
+  run_test(test_a_drop_sends_the_icmp_error_that_it_owes, "test_a_drop_sends_the_icmp_error_that_it_owes", 8678);
+  run_test(test_an_interface_can_send_no_destination_unreachable, "test_an_interface_can_send_no_destination_unreachable", 8720);
+  run_test(test_an_icmp_error_with_no_transmit_buffer_counts_as_not_sent, "test_an_icmp_error_with_no_transmit_buffer_counts_as_not_sent", 8742);
+  run_test(test_the_icmp_errors_have_a_rate_limit, "test_the_icmp_errors_have_a_rate_limit", 8772);
+  run_test(test_a_reassembly_timeout_has_a_time_exceeded, "test_a_reassembly_timeout_has_a_time_exceeded", 8813);
+  run_test(test_an_icmp_error_needs_its_unit_and_an_address, "test_an_icmp_error_needs_its_unit_and_an_address", 8855);
+  run_test(test_a_reassembly_timeout_with_no_whole_datagram_is_refused, "test_a_reassembly_timeout_with_no_whole_datagram_is_refused", 8897);
+  run_test(test_a_packet_with_too_many_options_is_silently_discarded, "test_a_packet_with_too_many_options_is_silently_discarded", 8950);
 #if (IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_UDP_OPTIONS && IDEMIP_ENABLE_IPV4)
-  run_test(test_the_options_of_a_datagram_go_to_its_user, "test_the_options_of_a_datagram_go_to_its_user", 9047);
-  run_test(test_an_unsafe_option_drops_the_datagram, "test_an_unsafe_option_drops_the_datagram", 9098);
-  run_test(test_a_binding_can_need_or_refuse_options, "test_a_binding_can_need_or_refuse_options", 9122);
-  run_test(test_a_datagram_in_udp_fragments_reaches_its_user, "test_a_datagram_in_udp_fragments_reaches_its_user", 9173);
-  run_test(test_an_unsafe_option_in_a_udp_fragment_drops_the_datagram, "test_an_unsafe_option_in_a_udp_fragment_drops_the_datagram", 9239);
+  run_test(test_the_options_of_a_datagram_go_to_its_user, "test_the_options_of_a_datagram_go_to_its_user", 9048);
+  run_test(test_an_unsafe_option_drops_the_datagram, "test_an_unsafe_option_drops_the_datagram", 9099);
+  run_test(test_a_binding_can_need_or_refuse_options, "test_a_binding_can_need_or_refuse_options", 9123);
+  run_test(test_a_datagram_in_udp_fragments_reaches_its_user, "test_a_datagram_in_udp_fragments_reaches_its_user", 9174);
+  run_test(test_an_unsafe_option_in_a_udp_fragment_drops_the_datagram, "test_an_unsafe_option_in_a_udp_fragment_drops_the_datagram", 9240);
 #endif
 #if (IDEMIP_ENABLE_UDP_GROUPS)
-  run_test(test_a_group_datagram_reaches_each_binding_that_takes_its_source, "test_a_group_datagram_reaches_each_binding_that_takes_its_source", 9419);
-  run_test(test_a_group_datagram_that_no_binding_takes, "test_a_group_datagram_that_no_binding_takes", 9456);
-  run_test(test_one_binding_has_the_datagram_of_a_host, "test_one_binding_has_the_datagram_of_a_host", 9472);
-  run_test(test_each_binding_of_a_group_has_its_own_rule_for_a_zero_checksum, "test_each_binding_of_a_group_has_its_own_rule_for_a_zero_checksum", 9493);
-  run_test(test_a_group_datagram_of_udp_lite, "test_a_group_datagram_of_udp_lite", 9511);
+  run_test(test_a_group_datagram_reaches_each_binding_that_takes_its_source, "test_a_group_datagram_reaches_each_binding_that_takes_its_source", 9420);
+  run_test(test_a_group_datagram_that_no_binding_takes, "test_a_group_datagram_that_no_binding_takes", 9457);
+  run_test(test_one_binding_has_the_datagram_of_a_host, "test_one_binding_has_the_datagram_of_a_host", 9473);
+  run_test(test_each_binding_of_a_group_has_its_own_rule_for_a_zero_checksum, "test_each_binding_of_a_group_has_its_own_rule_for_a_zero_checksum", 9494);
+  run_test(test_a_group_datagram_of_udp_lite, "test_a_group_datagram_of_udp_lite", 9512);
 #endif
 #if (IDEMIP_ENABLE_UDP_GROUPS) && (IDEMIP_ENABLE_UDP_OPTIONS)
-  run_test(test_the_options_of_a_group_datagram_are_for_each_binding, "test_the_options_of_a_group_datagram_are_for_each_binding", 9541);
-  run_test(test_each_binding_of_a_group_makes_a_fragmented_datagram_whole, "test_each_binding_of_a_group_makes_a_fragmented_datagram_whole", 9580);
+  run_test(test_the_options_of_a_group_datagram_are_for_each_binding, "test_the_options_of_a_group_datagram_are_for_each_binding", 9542);
+  run_test(test_each_binding_of_a_group_makes_a_fragmented_datagram_whole, "test_each_binding_of_a_group_makes_a_fragmented_datagram_whole", 9581);
 #endif
 
   return UNITY_END();

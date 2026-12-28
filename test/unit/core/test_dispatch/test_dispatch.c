@@ -7181,6 +7181,7 @@ static const TcpPcbFastOpenInfo *fo_cache(embed_u32 now_ms)
 
 // RFC 7413 sec 4.2.2: "If the SYN-ACK has a Fast Open option, an MSS option, or both, update the corresponding cookie
 // and MSS information in the cookie cache." A SYN-ACK that acknowledges the data of the SYN is no negative response.
+// RFC 7413 sec 4.2.2: "The client SHOULD perform the following steps upon receiving the SYN-ACK".
 void test_a_syn_ack_with_a_cookie_and_an_mss_fills_the_cache(void)
 {
     static const embed_u8 cookie[8] = {0xC0u, 0xC1u, 0xC2u, 0xC3u, 0xC4u, 0xC5u, 0xC6u, 0xC7u};

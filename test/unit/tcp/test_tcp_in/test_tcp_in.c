@@ -3249,6 +3249,7 @@ static void fastopen_parse(embed_u8 *w, embed_u8 flags, const embed_u8 *opts, em
 
 // RFC 7413 sec 4.1.1: "Kind 1 byte: value = 34", and the Cookie is "0, or 4 to 16 bytes (Length - 2)". A parse reads
 // the Cookie of a SYN, from the shortest to the longest.
+// RFC 7413 sec 9: "Current and new implementations SHOULD use option (34)."
 void test_parse_reads_the_fast_open_cookie_of_a_syn(void)
 {
     static const embed_u8 eight[12] = {34u, 10u, 0xC0u, 0xC1u, 0xC2u, 0xC3u, 0xC4u, 0xC5u, 0xC6u, 0xC7u, 1u, 1u};
@@ -3279,6 +3280,7 @@ void test_parse_reads_a_cookie_request(void)
 }
 
 // RFC 7413 sec 4.1.1: "Options with invalid Length values or without the SYN flag set MUST be ignored."
+// RFC 7413 sec 4.1.1: "limited by remaining space in the options field. The number MUST be even."
 void test_parse_ignores_a_fast_open_option_at_an_invalid_length_or_without_a_syn(void)
 {
     static const embed_u8 len4[4] = {34u, 4u, 0xA0u, 0xA1u};

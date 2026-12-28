@@ -173,11 +173,11 @@ int main(void)
   run_test(test_the_fastopen_entries_survive_a_null_borrow, "test_the_fastopen_entries_survive_a_null_borrow", 865);
   run_test(test_the_fastopen_entries_refuse_each_call_with_the_feature_off, "test_the_fastopen_entries_refuse_each_call_with_the_feature_off", 873);
 #if (IDEMIP_ENABLE_TCP_FASTOPEN)
-  run_test(test_a_fastopen_cookie_is_the_mac_over_the_client_the_server_and_the_counter, "test_a_fastopen_cookie_is_the_mac_over_the_client_the_server_and_the_counter", 916);
-  run_test(test_a_fastopen_cookie_with_no_key_no_reset_or_no_address_is_refused, "test_a_fastopen_cookie_with_no_key_no_reset_or_no_address_is_refused", 931);
-  run_test(test_a_fastopen_cookie_holds_for_its_period_and_the_next, "test_a_fastopen_cookie_holds_for_its_period_and_the_next", 957);
-  run_test(test_a_fastopen_cookie_names_the_address_pair_and_no_port, "test_a_fastopen_cookie_names_the_address_pair_and_no_port", 970);
-  run_test(test_a_fastopen_check_refuses_another_length_or_a_changed_octet, "test_a_fastopen_check_refuses_another_length_or_a_changed_octet", 993);
+  run_test(test_a_fastopen_cookie_is_the_mac_over_the_client_the_server_and_the_counter, "test_a_fastopen_cookie_is_the_mac_over_the_client_the_server_and_the_counter", 917);
+  run_test(test_a_fastopen_cookie_with_no_key_no_reset_or_no_address_is_refused, "test_a_fastopen_cookie_with_no_key_no_reset_or_no_address_is_refused", 932);
+  run_test(test_a_fastopen_cookie_holds_for_its_period_and_the_next, "test_a_fastopen_cookie_holds_for_its_period_and_the_next", 958);
+  run_test(test_a_fastopen_cookie_names_the_address_pair_and_no_port, "test_a_fastopen_cookie_names_the_address_pair_and_no_port", 971);
+  run_test(test_a_fastopen_check_refuses_another_length_or_a_changed_octet, "test_a_fastopen_check_refuses_another_length_or_a_changed_octet", 994);
 #endif
 
   return UNITY_END();

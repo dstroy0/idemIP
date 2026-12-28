@@ -414,6 +414,7 @@ static void tcp_isn_fastopen_mac(embed_u8 *work, embed_word addr_len, embed_u32 
 // sec 4.1.2 GetCookie(IP_Address), "returns a (new) cookie": the first IDEMIP_TCP_FASTOPEN_COOKIE_BYTES octets of the
 // MAC over the counter of now. sec 4.1.2 item 5 lets the cookie expire by "including a timestamp when generating the
 // cookie", and the counter is that timestamp.
+// RFC 7413 sec 4.1.2: "The cookie SHOULD be a MAC tag with the following properties."
 void idemip_tcp_isn_fastopen_cookie(embed_u8 *work)
 {
     if (!work)

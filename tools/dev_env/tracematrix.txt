@@ -892,6 +892,9 @@ RFC6936-5-SHOULD-2 1be80e8d it is a rule for the protocol over UDP, which is abo
 RFC6936-5-SHOULD-3 b6942c7a it is a rule for the protocol over UDP, which is above this library
 RFC6936-5-SHOULD-4 869edb3a it is a rule for the protocol over UDP, which is above this library
 RFC4039-3.1-SHOULD-9 6ee22ba1 the application has the user, and Ip4ConfigIo::events has the conflict
+RFC7413-6.1-MUST-1 34670c6f the application asks for Fast Open at each OPEN, with TcpOutRunArgs::fastopen
+RFC7413-6.1-MUST-2 3ebbfe7b the application turns Fast Open on for a listener, with TcpPcbListenArgs::fastopen
+RFC7413-6.2-SHOULD-1 32eae7f7 the application decides when it closes a connection
 
 [not-applicable]
 RFC3396-4-MUST-2 791c60ec the client puts no option in the sname field or in the file field, so no option goes in two of them
@@ -1940,6 +1943,8 @@ RFC6298-0-SHOULD-1 133b9d24.1 it tells what the document changes in RFC 1122
 RFC6298-0-MUST-1 133b9d24.2 it tells what the document changes in RFC 1122
 RFC6298-1-SHOULD-1 fd1b695b.1 it tells what the document changes in RFC 1122
 RFC6298-1-MUST-1 fd1b695b.2 it tells what the document changes in RFC 1122
+RFC7413-4.1.2-SHOULD-2 dc285662 it gives the reason for the word SHOULD of the sentence before it
+RFC7413-9-SHOULD-2 1cd62a66 the library has no option 254
 
 [deviation]
 RFC1122-3.3.3-SHOULD-1 8121e79d the first estimate is the MTU of the first hop, as RFC 1191 sec 3 has it, and RFC 1191 sec 1 says that 576 octets waste resources
@@ -2144,7 +2149,7 @@ src/core/dispatch.c:d_tcp_cookie_reply 214b36a5ae1d d8eeed76c8b4
 src/core/dispatch.c:d_tcp_duplicate d755100673bc d8eeed76c8b4
 src/core/dispatch.c:d_tcp_ended 49ce7e4e6ce0 464e1677ae46
 src/core/dispatch.c:d_tcp_fastopen_syn 65c414c67e66 aa67f7eb0a45
-src/core/dispatch.c:d_tcp_fastopen_synack 4ee35416f02c d8eeed76c8b4
+src/core/dispatch.c:d_tcp_fastopen_synack 4ee35416f02c bf872fccd0b3
 src/core/dispatch.c:d_tcp_hold 40aef40dd60e 7a8a9e00be8d
 src/core/dispatch.c:d_tcp_icmp 97ff8999792f 046ca3179ef0
 src/core/dispatch.c:d_tcp_label 95096758bfe3 d8eeed76c8b4
@@ -4102,7 +4107,7 @@ src/tcp/tcp_in.c:tcp_in_ecn_setup 0f6a4b342248 1ac4f5d0b41e
 src/tcp/tcp_in.c:tcp_in_ecn_take 4c4552b3d653 e9f50cc6ce43
 src/tcp/tcp_in.c:tcp_in_ecn_zeroed c7e0adff99f0 31d946835dff
 src/tcp/tcp_in.c:tcp_in_end cfbc50108df8 59bf3b9ac2bb
-src/tcp/tcp_in.c:tcp_in_fastopen_len_ok 1530d0a21248 0a8077f020c9
+src/tcp/tcp_in.c:tcp_in_fastopen_len_ok 1530d0a21248 86445ee73754
 src/tcp/tcp_in.c:tcp_in_from 862fbb484897 65574a9c85a2
 src/tcp/tcp_in.c:tcp_in_keep_rearm 8d43cfef39af ce4c8da4d5de
 src/tcp/tcp_in.c:tcp_in_other_states 5a2fd6f20b72 a4dbaa93a146
@@ -4132,12 +4137,14 @@ src/tcp/tcp_in.c:tcp_time_wait_past 4b46f472f24d 188925dab760
 src/tcp/tcp_in.h:IDEMIP_TCP_IN_ACT_ACK 653164151cd4 e5c43f080572
 src/tcp/tcp_in.h:IDEMIP_TCP_IN_ACT_ECE 509e29196d1a 7fa184fff52b
 src/tcp/tcp_in.h:IDEMIP_TCP_IN_ACT_PAWS 493098a57eb3 02643c067db9
+src/tcp/tcp_isn.c:idemip_tcp_isn_fastopen_cookie 181052773ee3 fa5bea32dd20
 src/tcp/tcp_isn.c:idemip_tcp_isn_ts_offset 87d6a9863114 994b059931c0
-src/tcp/tcp_isn.c:tcp_isn_addr_len 3341a70d350e 994b059931c0
-src/tcp/tcp_isn.c:tcp_isn_cookie_ready 5846ce81e783 994b059931c0
+src/tcp/tcp_isn.c:tcp_isn_addr_len 3341a70d350e 526785e3b28f
+src/tcp/tcp_isn.c:tcp_isn_cookie_ready 5846ce81e783 526785e3b28f
 src/tcp/tcp_isn.c:tcp_isn_derive 062b9348579d 42cbe6fcaba2
+src/tcp/tcp_isn.c:tcp_isn_fastopen_mac f8ed192f7120 fa5bea32dd20
 src/tcp/tcp_isn.c:tcp_isn_lay a167afea16bd 60e125d31b36
-src/tcp/tcp_isn.c:tcp_isn_prf 633eec3cad2d 1da4b3dae878
+src/tcp/tcp_isn.c:tcp_isn_prf 633eec3cad2d e59250b47926
 src/tcp/tcp_isn.h:IDEMIP_TCP_ISN_TICKS_PER_MS a48309f3d0b6 42cbe6fcaba2
 src/tcp/tcp_out.c:TCP_OUT_CUBIC_BETA 15ae1a9a5e16 637d3b9692d9
 src/tcp/tcp_out.c:idemip_tcp_out_build 2aedde18e3da 8664b18c2cfc
@@ -4196,8 +4203,8 @@ src/tcp/tcp_out.c:tcp_out_emit 750e410fca3e f6072e79047b
 src/tcp/tcp_out.c:tcp_out_end 4b2febd544e3 297c29bec3ca
 src/tcp/tcp_out.c:tcp_out_fastopen_data a7a76a42039d fcd7b42c4225
 src/tcp/tcp_out.c:tcp_out_fastopen_dead bf368c9c3235 8cf70dd4db4e
-src/tcp/tcp_out.c:tcp_out_fastopen_left ac4196da73a8 43c7e6cf87a5
-src/tcp/tcp_out.c:tcp_out_fastopen_ok 09e85e6a0002 8664b18c2cfc
+src/tcp/tcp_out.c:tcp_out_fastopen_left ac4196da73a8 fa0669af89ce
+src/tcp/tcp_out.c:tcp_out_fastopen_ok 09e85e6a0002 de2467fe9058
 src/tcp/tcp_out.c:tcp_out_fastopen_option 1718235801cd 1b9af46b9e49
 src/tcp/tcp_out.c:tcp_out_fastopen_path afa56d79d0db 1cefe6435d0a
 src/tcp/tcp_out.c:tcp_out_first_ack 1570882b19e0 cd43c4c8382a
@@ -4205,7 +4212,7 @@ src/tcp/tcp_out.c:tcp_out_fit f97d76ee50b8 8bed7e6fea71
 src/tcp/tcp_out.c:tcp_out_from a78f7f525dcb 14cdcd489111
 src/tcp/tcp_out.c:tcp_out_gather 95fb4c8b1e5f 6c42e05285cc
 src/tcp/tcp_out.c:tcp_out_go_back a3789f726765 85c284a4e19c
-src/tcp/tcp_out.c:tcp_out_headers b8e0815850b2 4607f1688fca
+src/tcp/tcp_out.c:tcp_out_headers b8e0815850b2 9c537fcec8bf
 src/tcp/tcp_out.c:tcp_out_hole_end b68b4c0a1131 1e5eb8e30608
 src/tcp/tcp_out.c:tcp_out_hystart_ack 7b1a44305f54 190fe5d76b75
 src/tcp/tcp_out.c:tcp_out_hystart_round bb5ded1ca8d5 d6c9b5b8da36
@@ -4221,9 +4228,9 @@ src/tcp/tcp_out.c:tcp_out_mark 57a1943a5038 c2ed9c6bc1d0
 src/tcp/tcp_out.c:tcp_out_mss_option 7fa5d305b561 fcd7b42c4225
 src/tcp/tcp_out.c:tcp_out_next 92f99dff58fc 8bed7e6fea71
 src/tcp/tcp_out.c:tcp_out_options d4b326ae1490 ef5159e8cfcf
-src/tcp/tcp_out.c:tcp_out_opts_len e24fa5cb9616 f400face540c
-src/tcp/tcp_out.c:tcp_out_opts_octets 3b8150ce7c33 d0e256f7b46f
-src/tcp/tcp_out.c:tcp_out_path 86c6a8f730b7 4d9b377e62d1
+src/tcp/tcp_out.c:tcp_out_opts_len e24fa5cb9616 0372bb81aef7
+src/tcp/tcp_out.c:tcp_out_opts_octets 3b8150ce7c33 aec07d5fbc27
+src/tcp/tcp_out.c:tcp_out_path 86c6a8f730b7 2e3de7e28b6b
 src/tcp/tcp_out.c:tcp_out_persist de2a9ec76530 2c6f083af333
 src/tcp/tcp_out.c:tcp_out_persist_set 17bd4a30930b e5c43f080572
 src/tcp/tcp_out.c:tcp_out_persist_want 4ba0ab95ec76 e5c43f080572
@@ -4257,7 +4264,7 @@ src/tcp/tcp_out.c:tcp_out_rack_full 0da90ecc1e78 a853f9822518
 src/tcp/tcp_out.c:tcp_out_rack_inflight 34e41c7c3a97 867ecb167a0a
 src/tcp/tcp_out.c:tcp_out_rack_next bc55bc2db54d 867ecb167a0a
 src/tcp/tcp_out.c:tcp_out_rack_off cf27592cf82f 867ecb167a0a
-src/tcp/tcp_out.c:tcp_out_rack_on d62e9e19ce92 12a8802da2f7
+src/tcp/tcp_out.c:tcp_out_rack_on d62e9e19ce92 d989cf84566e
 src/tcp/tcp_out.c:tcp_out_rack_recovering 5f0fe8548158 b9aeab481291
 src/tcp/tcp_out.c:tcp_out_rack_reo_wnd b20007cdab6c a27a689dcb35
 src/tcp/tcp_out.c:tcp_out_rack_resent fda08faa2af0 ae75da80cb1a
@@ -4270,7 +4277,7 @@ src/tcp/tcp_out.c:tcp_out_rack_too_long cabaffe1eef9 5deecaf1dec3
 src/tcp/tcp_out.c:tcp_out_rack_unsacked 053b75903020 867ecb167a0a
 src/tcp/tcp_out.c:tcp_out_range a9e3b88ecc1f 8bed7e6fea71
 src/tcp/tcp_out.c:tcp_out_recover_follow f86728bb632b 2373938c44cc
-src/tcp/tcp_out.c:tcp_out_release e2bd69a77d69 d47ca1cef9a2
+src/tcp/tcp_out.c:tcp_out_release e2bd69a77d69 c2c1a9bcea5d
 src/tcp/tcp_out.c:tcp_out_reset_stamp 142ab40415bf f76f9e90e26a
 src/tcp/tcp_out.c:tcp_out_rto_at 458561802eb7 b1024b02941e
 src/tcp/tcp_out.c:tcp_out_rto_bound 969a72391ad7 8c32e3596000
@@ -4283,8 +4290,8 @@ src/tcp/tcp_out.c:tcp_out_send_lost 831595a7c20c ccff8cbb622d
 src/tcp/tcp_out.c:tcp_out_sends 03a67d4c9e72 8bed7e6fea71
 src/tcp/tcp_out.c:tcp_out_shrunk 39b6242ae745 5deecaf1dec3
 src/tcp/tcp_out.c:tcp_out_sign e6d426084efe f6072e79047b
-src/tcp/tcp_out.c:tcp_out_sizes 0efef06bf99b 4607f1688fca
-src/tcp/tcp_out.c:tcp_out_start 3a5e94426a8c d54d67247cad
+src/tcp/tcp_out.c:tcp_out_sizes 0efef06bf99b 9c537fcec8bf
+src/tcp/tcp_out.c:tcp_out_start 3a5e94426a8c e86d7f7190e1
 src/tcp/tcp_out.c:tcp_out_store bb8caf9c7c6a a21940128499
 src/tcp/tcp_out.c:tcp_out_syn b5386dfde8fe 8258b1b5e5a7
 src/tcp/tcp_out.c:tcp_out_syn_send 353b3c7c6153 b7d68c6ccddd
@@ -4404,9 +4411,6 @@ src/udp/udplite.c:udplite_refuse 21d0f3c63bf3 -
 src/udp/udplite.c:udplite_report 30084d08acd6 -
 
 [unreached]
-RFC9438-4.3-SHOULD-2
-RFC9438-5.1-SHOULD-1
-RFC9438-5.1-SHOULD-2
 
 [absent]
 
@@ -5070,7 +5074,6 @@ test_dispatch.test_a_short_frame_is_an_error_not_a_discard
 test_dispatch.test_a_short_tcp_segment_is_an_error
 test_dispatch.test_a_syn_ack_leaves_the_cache_alone_without_fast_open_or_without_the_handshake
 test_dispatch.test_a_syn_ack_that_leaves_the_data_unacknowledged_stops_the_path
-test_dispatch.test_a_syn_ack_with_a_cookie_and_an_mss_fills_the_cache
 test_dispatch.test_a_syn_ack_with_an_empty_fast_open_option_stops_the_path
 test_dispatch.test_a_syn_ack_with_the_option_at_a_listener_gets_no_cookie
 test_dispatch.test_a_syn_ack_without_a_cookie_keeps_the_cookie_of_the_cache
@@ -7539,7 +7542,6 @@ test_tcp_in.test_one_connection_does_not_use_up_the_challenges_of_another
 test_tcp_in.test_parse_counts_the_syn_and_fin_in_seg_len
 test_tcp_in.test_parse_keeps_the_two_bits_of_the_ecn_field
 test_tcp_in.test_parse_reads_a_cookie_request
-test_tcp_in.test_parse_reads_the_fast_open_cookie_of_a_syn
 test_tcp_in.test_parse_refuses_a_call_missing_any_of_the_three_pointers
 test_tcp_in.test_parse_refuses_a_data_offset_that_names_no_header
 test_tcp_in.test_parse_refuses_a_version_that_names_no_pseudo_header
@@ -7586,7 +7588,6 @@ test_tcp_isn.test_a_cookie_with_no_reset_or_no_address_is_refused
 test_tcp_isn.test_a_different_secret_moves_the_isn_space
 test_tcp_isn.test_a_fastopen_check_refuses_another_length_or_a_changed_octet
 test_tcp_isn.test_a_fastopen_cookie_holds_for_its_period_and_the_next
-test_tcp_isn.test_a_fastopen_cookie_is_the_mac_over_the_client_the_server_and_the_counter
 test_tcp_isn.test_a_fastopen_cookie_names_the_address_pair_and_no_port
 test_tcp_isn.test_a_fastopen_cookie_with_no_key_no_reset_or_no_address_is_refused
 test_tcp_isn.test_a_key_shorter_than_the_secret_is_refused
@@ -7633,7 +7634,6 @@ test_tcp_link.test_fast_open
 test_tcp_link.test_marks_of_congestion
 test_tcp_link.test_no_nagle_and_one_way
 test_tcp_out.test_a_build_leaves_room_for_the_authentication_option
-test_tcp_out.test_a_build_refuses_a_fast_open_cookie_that_sec_4_1_1_does_not_allow
 test_tcp_out.test_a_built_ipv6_segment_checks_out_against_the_rfc_8200_pseudo_header
 test_tcp_out.test_a_cookie_request_is_a_fast_open_option_of_length_2
 test_tcp_out.test_a_cumulative_ack_delivers_the_segments_below_it
@@ -7888,7 +7888,6 @@ test_tcp_send.test_an_ack_waits_for_its_place
 test_tcp_send.test_an_ack_with_no_path_ends
 test_tcp_send.test_an_active_open_refuses_what_it_cannot_do
 test_tcp_send.test_an_address_that_makes_the_pair_of_another_connection_is_refused
-test_tcp_send.test_an_application_takes_the_data_of_a_syn
 test_tcp_send.test_an_echo_from_the_future_is_no_sample
 test_tcp_send.test_an_echo_that_nobody_asked_for_is_no_sample
 test_tcp_send.test_an_ecn_echo_at_one_segment_with_no_data_ends_with_its_timer
@@ -8832,16 +8831,6 @@ RFC7371-4.2.3-MUST-2 2c895ced.2
 RFC7371-4.2.3-MUST-3 b9d1e94d
 RFC7371-4.2.4-MUST-1 c632c867
 RFC7371-4.2.4-MUST-2 a1e85e02
-RFC7413-4.1.1-MUST-1 ef0cfd89
-RFC7413-4.1.2-SHOULD-1 83461dad
-RFC7413-4.1.2-SHOULD-2 dc285662
-RFC7413-4.2.2-MUST-2 a59e8b8b
-RFC7413-4.2.2-SHOULD-3 cd732991
-RFC7413-6.1-MUST-1 34670c6f
-RFC7413-6.1-MUST-2 3ebbfe7b
-RFC7413-6.2-SHOULD-1 32eae7f7
-RFC7413-9-SHOULD-1 28d861a8
-RFC7413-9-SHOULD-2 1cd62a66
 RFC7527-3.1-SHOULD-1 0172ee31
 RFC7527-3.2-MUST-1 5a128193
 RFC7527-3.2-MUST-2 f115f40d

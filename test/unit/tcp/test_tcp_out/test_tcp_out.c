@@ -5580,6 +5580,7 @@ void test_a_segment_without_a_syn_carries_no_fast_open_option(void)
 
 // RFC 7413 sec 4.1.1: the Cookie is "0, or 4 to 16 bytes (Length - 2)", and the Length "MUST be even". A build refuses
 // a cookie of another length, and a cookie with no octets to copy.
+// RFC 7413 sec 4.1.1: "limited by remaining space in the options field. The number MUST be even."
 void test_a_build_refuses_a_fast_open_cookie_that_sec_4_1_1_does_not_allow(void)
 {
     static const embed_u8 cookie[18] = {0};

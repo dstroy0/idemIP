@@ -379,13 +379,13 @@ int main(void)
   run_test(test_a_ce_window_probe_starts_the_echo, "test_a_ce_window_probe_starts_the_echo", 3192);
   run_test(test_an_ece_ack_on_an_ecn_connection_reports_congestion, "test_an_ece_ack_on_an_ecn_connection_reports_congestion", 3215);
 #if (IDEMIP_ENABLE_TCP_FASTOPEN)
-  run_test(test_parse_reads_the_fast_open_cookie_of_a_syn, "test_parse_reads_the_fast_open_cookie_of_a_syn", 3252);
-  run_test(test_parse_reads_a_cookie_request, "test_parse_reads_a_cookie_request", 3273);
-  run_test(test_parse_ignores_a_fast_open_option_at_an_invalid_length_or_without_a_syn, "test_parse_ignores_a_fast_open_option_at_an_invalid_length_or_without_a_syn", 3282);
-  run_test(test_listen_takes_the_data_of_a_syn_that_fast_opened, "test_listen_takes_the_data_of_a_syn_that_fast_opened", 3301);
-  run_test(test_listen_takes_only_the_window_of_a_fast_open_syn, "test_listen_takes_only_the_window_of_a_fast_open_syn", 3322);
-  run_test(test_listen_acknowledges_only_the_syn_without_fast_open_data, "test_listen_acknowledges_only_the_syn_without_fast_open_data", 3338);
-  run_test(test_syn_sent_takes_a_syn_ack_that_acknowledges_only_the_syn, "test_syn_sent_takes_a_syn_ack_that_acknowledges_only_the_syn", 3359);
+  run_test(test_parse_reads_the_fast_open_cookie_of_a_syn, "test_parse_reads_the_fast_open_cookie_of_a_syn", 3253);
+  run_test(test_parse_reads_a_cookie_request, "test_parse_reads_a_cookie_request", 3274);
+  run_test(test_parse_ignores_a_fast_open_option_at_an_invalid_length_or_without_a_syn, "test_parse_ignores_a_fast_open_option_at_an_invalid_length_or_without_a_syn", 3284);
+  run_test(test_listen_takes_the_data_of_a_syn_that_fast_opened, "test_listen_takes_the_data_of_a_syn_that_fast_opened", 3303);
+  run_test(test_listen_takes_only_the_window_of_a_fast_open_syn, "test_listen_takes_only_the_window_of_a_fast_open_syn", 3324);
+  run_test(test_listen_acknowledges_only_the_syn_without_fast_open_data, "test_listen_acknowledges_only_the_syn_without_fast_open_data", 3340);
+  run_test(test_syn_sent_takes_a_syn_ack_that_acknowledges_only_the_syn, "test_syn_sent_takes_a_syn_ack_that_acknowledges_only_the_syn", 3361);
 #endif
 
   return UNITY_END();

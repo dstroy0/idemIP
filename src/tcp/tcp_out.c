@@ -546,6 +546,7 @@ static embed_bool tcp_out_accecn_ok(const TcpOutBuildArgs *a)
 #if IDEMIP_ENABLE_TCP_FASTOPEN
 // RFC 7413 sec 4.1.1: the Cookie is "0, or 4 to 16 bytes (Length - 2)", and the Length "MUST be even".
 // A Cookie of octets must name them.
+// RFC 7413 sec 4.1.1: "limited by remaining space in the options field. The number MUST be even."
 static embed_bool tcp_out_fastopen_ok(const TcpOutBuildArgs *a)
 {
     if (a->fastopen_len == 0u)
@@ -4898,6 +4899,8 @@ static void tcp_out_syn_send(embed_u8 *work, TcpOutWay *way)
 // The connection is ESTABLISHED. RFC 6298 (2.2) takes the first sample from the SYN, unless it went again (sec 3), and
 // RFC 5681 sec 3.1 gives the first congestion window: "if the SYN or SYN/ACK is lost, the initial window used by a
 // sender after a correctly transmitted SYN MUST be one segment consisting of at most SMSS bytes."
+// RFC 7413 sec 4.2.2: "If the FastOpened flag is set, the server MUST follow [RFC5681] (based on [RFC3390]) to set the
+// initial congestion window for sending more data packets."
 static void tcp_out_start(embed_u8 *work, TcpOutWay *way)
 {
     TcpOutIo *const io = TCP_OUT_IO(work);
