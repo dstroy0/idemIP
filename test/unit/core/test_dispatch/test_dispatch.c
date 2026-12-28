@@ -5551,20 +5551,55 @@ void test_a_cookie_ack_opens_a_free_control_block_with_the_mss_of_its_syn(void)
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     const embed_u32 cookie = expect_a_cookie(opens, ctr(IDEMIP_STAT_TCP_OUT_RSTS));
 
-    tp->pcb_args.index = 0u;
+    // A TCB that open made has the thresholds and the delay that this one must have.
+    tp->pcb_args.index = 2u;
+    TcpPcb.load(tcp_pcb_mem);
+    const embed_u8 r2 = tp->ctl.r2;
+    const embed_u8 r2_syn = tp->ctl.r2_syn;
+    const embed_u16 delack_ms = tp->ctl.delack_ms;
+    TEST_ASSERT_NOT_EQUAL_UINT8(0u, r2);
+    TEST_ASSERT_NOT_EQUAL_UINT8(0u, r2_syn);
+    TEST_ASSERT_NOT_EQUAL_UINT16(0u, delack_ms);
+    tp->pcb_args.index = 1u;
     TcpPcb.close(tcp_pcb_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
     end = build_tcp4(g_frame, 5000u, 5001u, 101u, cookie + 1u, (embed_u8)IDEMIP_TCP_ACK, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_PCB_TCP, IDEMIP_DISPATCH_IO(work_a)->pcb_kind,
                                   "a valid cookie opened no connection");
-    TEST_ASSERT_EQUAL_UINT16(0u, IDEMIP_DISPATCH_IO(work_a)->pcb);
+    TEST_ASSERT_EQUAL_UINT16(1u, IDEMIP_DISPATCH_IO(work_a)->pcb);
     TEST_ASSERT_TRUE_MESSAGE((IDEMIP_DISPATCH_IO(work_a)->tcp_act & IDEMIP_TCP_IN_ACT_ESTABLISHED) != 0u,
                              "the ACK of the cookie did not complete the handshake");
     TEST_ASSERT_EQUAL_UINT32(opens + 1u, ctr(IDEMIP_STAT_TCP_PASSIVE_OPENS));
-    tp->pcb_args.index = 0u;
+    tp->pcb_args.index = 1u;
     TcpPcb.load(tcp_pcb_mem);
     TEST_ASSERT_EQUAL_UINT16_MESSAGE(1460u, tp->ctl.mss, "the TCB did not get the MSS of the cookie");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_ESTABLISHED, tp->state);
+    TEST_ASSERT_EQUAL_UINT8(r2, tp->ctl.r2);
+    TEST_ASSERT_EQUAL_UINT8(r2_syn, tp->ctl.r2_syn);
+    TEST_ASSERT_EQUAL_UINT16(delack_ms, tp->ctl.delack_ms);
+    // The SYN had the sequence number 100, and the SYN,ACK had the cookie.
+    TEST_ASSERT_EQUAL_UINT32(100u, tp->vars.irs);
+    TEST_ASSERT_EQUAL_UINT32(101u, tp->vars.rcv_nxt);
+    TEST_ASSERT_EQUAL_UINT32(101u, tp->ctl.rcv_read);
+    TEST_ASSERT_EQUAL_UINT32(101u, tp->ctl.last_ack_sent);
+    TEST_ASSERT_EQUAL_UINT32(cookie, tp->vars.iss);
+    TEST_ASSERT_EQUAL_UINT32(cookie + 1u, tp->vars.snd_una);
+    TEST_ASSERT_EQUAL_UINT32(cookie + 1u, tp->vars.snd_nxt);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TCP_WND, tp->vars.snd_wnd);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TCP_WND, tp->ctl.max_snd_wnd);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TCP_WND, tp->vars.rcv_wnd);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TCP_WND, tp->ctl.rcv_buff);
+    static const embed_u8 local[4] = {(embed_u8)(LOCAL_IP4 >> 24), (embed_u8)(LOCAL_IP4 >> 16),
+                                      (embed_u8)(LOCAL_IP4 >> 8), (embed_u8)LOCAL_IP4};
+    static const embed_u8 remote[4] = {(embed_u8)(REMOTE_IP4 >> 24), (embed_u8)(REMOTE_IP4 >> 16),
+                                       (embed_u8)(REMOTE_IP4 >> 8), (embed_u8)REMOTE_IP4};
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(local, tp->info.local_ip, 4);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(remote, tp->info.remote_ip, 4);
+    TEST_ASSERT_EQUAL_UINT16(5001u, tp->info.local_port);
+    TEST_ASSERT_EQUAL_UINT16(5000u, tp->info.remote_port);
+    TEST_ASSERT_EQUAL_UINT8(0u, tp->info.local_zone);
+    TEST_ASSERT_EQUAL_UINT8(0u, tp->info.remote_zone);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(tp->vars.rcv_nxt, tp->vars.rcv_up, "RCV.UP did not start at RCV.NXT");
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(tp->vars.iss, tp->vars.snd_up, "SND.UP did not start at ISS");
 }

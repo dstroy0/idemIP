@@ -13,6 +13,7 @@
 #include "src/idemip_owners.h"
 #include "src/ip/pseudo.h"
 #include "test/support/borrows.h"
+#include "test/support/time_given.h"
 
 #include "unity.h"
 
@@ -806,6 +807,11 @@ static inline embed_u32 run_tick(embed_u8 at)
     embed_u8 *const tick = g_node[at].tick;
     TickIo *const ti = IDEMIP_TICK_IO(tick);
     ti->open_args = (TickOpenArgs){.now_ms = g_now, .rand = draw()};
+    const embed_u32 word = ti->open_args.rand;
+    if (at == 0u)
+    {
+        GIVE_NOTHING(subnets()->tick_args);
+    }
     Tick.wait(tick);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ti->status);
     const embed_u32 until = ti->until_ms;
@@ -821,6 +827,10 @@ static inline embed_u32 run_tick(embed_u8 at)
         steps++;
         early = (until != 0u && early < 0) ? (int)ti->unit : early;
         TEST_ASSERT_LESS_THAN_UINT_MESSAGE(1000u, steps, "a timer runs without an end");
+    }
+    if (at == 0u)
+    {
+        EXPECT_GIVEN(subnets()->tick_args, g_now, word, "the tick of ip6_subnets");
     }
     for (Tick.flush(tick); ti->status == IDEMIP_OK; Tick.flush(tick))
     {

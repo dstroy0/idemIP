@@ -50,6 +50,7 @@
 #include "src/tcp/tcp_out.h"
 #include "src/tcp/tcp_pcb.h"
 #include "test/support/borrows.h"
+#include "test/support/time_given.h"
 
 #include "unity.h"
 
@@ -651,7 +652,16 @@ static inline void take_frame(embed_u8 at, const Packet *p)
                                          .rand = draw(),
                                          .desc = IDEMIP_DISPATCH_DESC_NONE,
                                          .netif = 0u};
+    const embed_u32 word = io->input_args.rand;
+    GIVE_NOTHING(IDEMIP_NDP_IO(h->u.near.ndp)->input_args);
+#if IDEMIP_RUNS_IP6_CONFIG
+    GIVE_NOTHING(IDEMIP_IP6_CONFIG_IO(h->u.lease.conf)->dhcp_args);
+#endif
     Dispatch.input(h->u.dispatch);
+    EXPECT_GIVEN(IDEMIP_NDP_IO(h->u.near.ndp)->input_args, g_now, word, "a message of ndp");
+#if IDEMIP_RUNS_IP6_CONFIG
+    EXPECT_GIVEN(IDEMIP_IP6_CONFIG_IO(h->u.lease.conf)->dhcp_args, g_now, word, "a message of DHCPv6");
+#endif
     if (io->proto == DATA)
     {
         h->got++;
@@ -667,6 +677,16 @@ static inline embed_u32 run_tick(embed_u8 at)
     TickIo *const ti = IDEMIP_TICK_IO(tick);
     g_at = at;
     ti->open_args = (TickOpenArgs){.now_ms = g_now, .rand = draw()};
+    const embed_u32 word = ti->open_args.rand;
+    const Units *const u = &g_host[at].u;
+    GIVE_NOTHING(IDEMIP_NDP_IO(u->near.ndp)->tick_args);
+    GIVE_NOTHING(IDEMIP_MLD6_IO(u->mld)->tick_args);
+#if IDEMIP_RUNS_IP6_CONFIG
+    GIVE_NOTHING(IDEMIP_IP6_CONFIG_IO(u->lease.conf)->tick_args);
+#endif
+#if IDEMIP_RUNS_RESOLVER
+    GIVE_NOTHING(IDEMIP_RESOLVER_IO(u->names.resolver)->tick_args);
+#endif
     Tick.wait(tick);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ti->status);
     const embed_u32 until = ti->until_ms;
@@ -684,6 +704,14 @@ static inline embed_u32 run_tick(embed_u8 at)
         early = (until != 0u && early < 0) ? (int)ti->unit : early;
         TEST_ASSERT_LESS_THAN_UINT_MESSAGE(1000u, steps, "a timer runs without an end");
     }
+    EXPECT_GIVEN(IDEMIP_NDP_IO(u->near.ndp)->tick_args, g_now, word, "the tick of ndp");
+    EXPECT_GIVEN(IDEMIP_MLD6_IO(u->mld)->tick_args, g_now, word, "the tick of mld6");
+#if IDEMIP_RUNS_IP6_CONFIG
+    EXPECT_GIVEN(IDEMIP_IP6_CONFIG_IO(u->lease.conf)->tick_args, g_now, word, "the tick of ip6_config");
+#endif
+#if IDEMIP_RUNS_RESOLVER
+    EXPECT_GIVEN(IDEMIP_RESOLVER_IO(u->names.resolver)->tick_args, g_now, word, "the tick of the resolver");
+#endif
     for (Tick.flush(tick); ti->status == IDEMIP_OK; Tick.flush(tick))
     {
         steps++;

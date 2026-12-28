@@ -4,11 +4,8 @@ src/core/dispatch.c | d_unpin | gives | 1 | (embed_u8)desc | open
 src/core/dispatch.c | d_raw | gives | 1 | 0u | open
 src/core/dispatch.c | d_raw | gives | 2 | 0u | open
 src/core/dispatch.c | d_raw | gives | 1 | io->netif | open
-src/core/dispatch.c | d_dhcp6 | gives | 1 | io->input_args.rand | open
 src/core/dispatch.c | d_dhcp | gives | 1 | (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = local_ip, .width = MMGR_ENDIAN_32) | open
 src/core/dispatch.c | d_dhcp | gives | 1 | (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = remote_ip, .width = MMGR_ENDIAN_32) | open
-src/core/dispatch.c | d_dhcp | gives | 1 | io->input_args.now_ms | open
-src/core/dispatch.c | d_dhcp | gives | 1 | io->input_args.rand | open
 src/core/dispatch.c | d_dhcp | gives | 1 | (embed_bool)(nf->status == IDEMIP_OK) | open
 src/core/dispatch.c | d_dhcp | reads | 1 | nf->status | open
 src/core/dispatch.c | d_udp_has | reads | 1 | options->present | open
@@ -23,47 +20,21 @@ src/core/dispatch.c | d_udp | reads | 1 | ul->res.covered | open
 src/core/dispatch.c | d_udp | reads | 1 | ul->res.cov | open
 src/core/dispatch.c | d_tcp_arrive | gives | 1 | ti->res.dsack_left | open
 src/core/dispatch.c | d_tcp_arrive | reads | 1 | ti->res.dsack_left | open
-src/core/dispatch.c | d_tcp_arrive | reads | 1 | ti->res.dsack_right | open
 src/core/dispatch.c | d_tcp_arrive | gives | 1 | ti->res.dsack_right | open
+src/core/dispatch.c | d_tcp_arrive | reads | 1 | ti->res.dsack_right | open
 src/core/dispatch.c | d_tcp_arrive | gives | 1 | (embed_bool)((ti->opts.present & IDEMIP_TCP_IN_OPT_SACK) != 0u) | open
 src/core/dispatch.c | d_tcp_arrive | reads | 2 | ti->opts.present | open
 src/core/dispatch.c | d_tcp_recycle | reads | 1 | tp->ctl.rtx_deadline | open
 src/core/dispatch.c | d_tcp_cookie_id | gives | 1 | idemip_tcp_dst_port(seg) | open
 src/core/dispatch.c | d_tcp_cookie_id | gives | 1 | io->input_args.now_ms | open
 src/core/dispatch.c | d_tcp_cookie_reply | reads | 1 | ti->seg.ecn | open
-src/core/dispatch.c | d_tcp_cookie_open | gives | 1 | pcb | open
-src/core/dispatch.c | d_tcp_cookie_open | gives | 1 | local_ip | open
-src/core/dispatch.c | d_tcp_cookie_open | gives | 1 | idemip_tcp_dst_port(seg) | open
-src/core/dispatch.c | d_tcp_cookie_open | gives | 1 | 0u | open
 src/core/dispatch.c | d_tcp_cookie_open | gives | 1 | d_tcp_pin(work, remote_ip, ip_version) | open
-src/core/dispatch.c | d_tcp_cookie_open | gives | 2 | pcb | open
-src/core/dispatch.c | d_tcp_cookie_open | gives | 1 | remote_ip | open
-src/core/dispatch.c | d_tcp_cookie_open | gives | 1 | idemip_tcp_src_port(seg) | open
-src/core/dispatch.c | d_tcp_cookie_open | gives | 2 | 0u | open
-src/core/dispatch.c | d_tcp_cookie_open | gives | 6 | pcb | open
-src/core/dispatch.c | d_tcp_cookie_open | reads | 1 | tp->ctl.r2 | open
-src/core/dispatch.c | d_tcp_cookie_open | reads | 1 | tp->ctl.r2_syn | open
-src/core/dispatch.c | d_tcp_cookie_open | reads | 1 | tp->ctl.delack_ms | open
-src/core/dispatch.c | d_tcp_cookie_open | gives | 1 | r2 | open
-src/core/dispatch.c | d_tcp_cookie_open | gives | 1 | r2_syn | open
-src/core/dispatch.c | d_tcp_cookie_open | gives | 1 | delack_ms | open
-src/core/dispatch.c | d_tcp_cookie_open | gives | 2 | ti->seg.seq - 1u | open
-src/core/dispatch.c | d_tcp_cookie_open | reads | 2 | ti->seg.seq | open
-src/core/dispatch.c | d_tcp_cookie_open | gives | 1 | listener->wnd | open
-src/core/dispatch.c | d_tcp_cookie_open | gives | 2 | listener->wnd | open
-src/core/dispatch.c | d_tcp_cookie_open | reads | 5 | ti->seg.seq | open
-src/core/dispatch.c | d_tcp_cookie_open | gives | 3 | ti->seg.seq | open
-src/core/dispatch.c | d_tcp_cookie_open | reads | 1 | ti->seg.wnd | open
 src/core/dispatch.c | d_tcp_cookie_open | gives | 1 | ti->seg.wnd | open
+src/core/dispatch.c | d_tcp_cookie_open | reads | 1 | ti->seg.wnd | open
 src/core/dispatch.c | d_tcp_cookie_open | gives | 1 | ti->vars.irs | open
 src/core/dispatch.c | d_tcp_cookie_open | reads | 1 | ti->vars.irs | open
 src/core/dispatch.c | d_tcp_cookie_open | gives | 4 | iss | open
-src/core/dispatch.c | d_tcp_cookie_open | reads | 2 | ti->seg.wnd | open
-src/core/dispatch.c | d_tcp_cookie_open | gives | 2 | ti->seg.wnd | open
-src/core/dispatch.c | d_tcp_cookie_open | reads | 1 | ti->vars.rcv_nxt | open
-src/core/dispatch.c | d_tcp_cookie_open | gives | 1 | ti->vars.rcv_nxt | open
 src/core/dispatch.c | d_tcp_fastopen_synack | reads | 2 | tp->cookie.info.cookie_len | open
-src/core/dispatch.c | d_tcp | gives | 3 | 0u | open
 src/core/dispatch.c | d_tcp | gives | 1 | tp->ctl.snd_scale | open
 src/core/dispatch.c | d_tcp | reads | 1 | tp->ctl.snd_scale | open
 src/core/dispatch.c | d_tcp | gives | 4 | 0u | open
@@ -101,7 +72,6 @@ src/core/dispatch.c | d_ip6_dest | gives | 1 | slot | open
 src/core/dispatch.c | d_mld | gives | 1 | (nsrc != 0u) ? idemip_icmp6_mld2_sources(msg) : EMBED_NULL | open
 src/core/dispatch.c | d_mld | gives | 1 | v2 ? idemip_icmp6_mld2_qqi_s(msg) : 0u | open
 src/core/dispatch.c | d_mld | gives | 1 | v2 ? idemip_icmp6_mld2_qrv(msg) : 0u | open
-src/core/dispatch.c | d_ndp | gives | 1 | io->input_args.rand | open
 src/core/dispatch.c | d_ndp | reads | 1 | IDEMIP_NDP_IO(unit)->status | open
 src/core/dispatch.c | d_zero_sent | gives | 1 | idemip_udp_dst_port(udp) | open
 src/core/dispatch.c | d_zero_sent | gives | 1 | D_IO(work)->netif | open
@@ -118,8 +88,8 @@ src/core/dispatch.c | d_label_room | reads | 1 | port->level_min | open
 src/core/dispatch.c | d_send_owed4 | reads | 1 | IDEMIP_NETIF_IO(ctx->netif)->netmask | open
 src/core/dispatch.c | d_send_owed4 | gives | 1 | mask | open
 src/core/dispatch.c | d_send_owed4 | gives | 1 | a->now_ms | open
-src/core/dispatch.c | d_send_redirect6 | reads | 1 | fw->owed_target_ll | open
 src/core/dispatch.c | d_send_redirect6 | gives | 1 | fw->owed_target_ll | open
+src/core/dispatch.c | d_send_redirect6 | reads | 1 | fw->owed_target_ll | open
 src/core/dispatch.c | d_send_redirect6 | gives | 1 | D_IO(work)->input_args.now_ms | open
 src/core/dispatch.c | d_send_redirect6 | reads | 1 | ic->suppress | open
 src/core/dispatch.c | d_send_owed6 | gives | 1 | a->now_ms | open
@@ -144,8 +114,8 @@ src/core/output.c | out_path | reads | 2 | path->netif | open
 src/core/output.c | out_source6 | gives | 1 | EMBED_TRUE | open
 src/core/output.c | out_by_router | gives | 1 | row->f.next_hop | open
 src/core/output.c | out_by_router | gives | 1 | OUT_CTX(work)->units.share_key | open
-src/core/output.c | out_by_router | reads | 1 | nd->neighbor | open
 src/core/output.c | out_by_router | gives | 1 | nd->neighbor | open
+src/core/output.c | out_by_router | reads | 1 | nd->neighbor | open
 src/core/output.c | out_probe | gives | 1 | OUT_IO(work)->now_ms | open
 src/core/output.c | out_probe | reads | 2 | nf->addr | open
 src/core/output.c | out_member6 | reads | 1 | path->netif | open
@@ -172,17 +142,11 @@ src/core/tick.c | t_time_exceeded | gives | 1 | ctx->rand | open
 src/core/tick.c | t_time_exceeded | gives | 1 | io->desc | open
 src/core/tick.c | t_time_exceeded | gives | 1 | io->netif | open
 src/core/tick.c | t_dispatch | reads | 1 | di->out_len | open
-src/core/tick.c | t_service_resolver | gives | 1 | ctx->rand | open
-src/core/tick.c | t_service_ip6_subnets | gives | 1 | ctx->rand | open
-src/core/tick.c | t_service_ip6_config | gives | 1 | ctx->rand | open
 src/core/tick.c | t_service_arp | reads | 1 | ar->ip | open
 src/core/tick.c | t_service_arp | gives | 2 | ctx->now_ms | open
-src/core/tick.c | t_service_ip4_config | gives | 1 | ctx->rand | open
-src/core/tick.c | t_service_igmp | gives | 1 | ctx->rand | open
 src/core/tick.c | t_service_nd6 | gives | 2 | ctx->now_ms | open
 src/core/tick.c | t_service_nd6 | gives | 3 | ctx->now_ms | open
 src/core/tick.c | t_service_nd6 | gives | 2 | ctx->rand | open
-src/core/tick.c | t_service_mld6 | gives | 1 | ctx->rand | open
 src/core/tick.c | t_flush_arp | gives | 1 | ctx->now_ms | open
 src/core/tick.c | t_flush_ip4_reass | gives | 1 | ctx->now_ms | open
 src/core/tick.c | t_undelivered | reads | 1 | out->path.netif | open
@@ -321,10 +285,10 @@ src/tcp/tcp_out.c | tcp_out_path | gives | 1 | any ? EMBED_NULL : a->local_ip | 
 src/tcp/tcp_out.c | tcp_out_local_ends | gives | 1 | EMBED_NULL | open
 src/tcp/tcp_out.c | tcp_out_local_ends | gives | 2 | EMBED_NULL | open
 src/tcp/tcp_out.c | tcp_out_local_ends | gives | 3 | EMBED_NULL | open
-src/tcp/tcp_out.c | tcp_out_local | reads | 1 | info->local_zone | open
 src/tcp/tcp_out.c | tcp_out_local | gives | 1 | info->local_zone | open
-src/tcp/tcp_out.c | tcp_out_local | reads | 1 | info->pin | open
+src/tcp/tcp_out.c | tcp_out_local | reads | 1 | info->local_zone | open
 src/tcp/tcp_out.c | tcp_out_local | gives | 1 | info->pin | open
+src/tcp/tcp_out.c | tcp_out_local | reads | 1 | info->pin | open
 src/tcp/tcp_out.c | tcp_out_local | gives | 1 | isn->isn | open
 src/tcp/tcp_out.c | tcp_out_local | reads | 1 | isn->isn | open
 src/tcp/tcp_out.c | tcp_out_local | gives | 1 | info->remote_zone | open

@@ -72,6 +72,12 @@ class Places(unittest.TestCase):
     def test_a_literal_is_the_places_of_its_members(self):
         self.assertEqual(found("    OtherIo *const io = IDEMIP_OTHER_IO(work);\n    io->args = (OtherArgs){.now_ms = 1u};\n"), [("gives", "1u")])
 
+    def test_a_value_that_goes_from_one_unit_to_another_one(self):
+        # Two places can have one expression. Their order is always the same, because two copies of the tree have one numbering.
+        for _ in range(20):
+            self.assertEqual(found("    IDEMIP_OTHER_IO(work)->left = got->left;\n", "static void go(embed_u8 *work, const OtherIo *got)"),
+                             [("gives", "got->left"), ("reads", "got->left")])
+
     def test_the_same_text_two_times_is_two_places(self):
         files = {"src/a/other.h": OTHER, "src/b/unit.c": "\nstatic void go(const OtherIo *io)\n{\n    use(io->left, io->left);\n}\n"}
         self.assertEqual([one.ordinal for one in coupling.places(files)], [1, 2])

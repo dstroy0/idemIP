@@ -43,6 +43,7 @@
 #include "src/udp/udp_defines.h"
 #include "src/udp/udp_pcb.h"
 #include "test/support/borrows.h"
+#include "test/support/time_given.h"
 
 #include "unity.h"
 
@@ -555,7 +556,14 @@ static inline void take_frame(const embed_u8 *frame, embed_word len)
                                          .rand = draw(),
                                          .desc = IDEMIP_DISPATCH_DESC_NONE,
                                          .netif = 0u};
+#if IDEMIP_ENABLE_UDP
+    const embed_u32 word = io->input_args.rand;
+    GIVE_NOTHING(conf()->dhcp_args);
+#endif
     Dispatch.input(u.dispatch);
+#if IDEMIP_ENABLE_UDP
+    EXPECT_GIVEN(conf()->dhcp_args, g_now, word, "a message of DHCP");
+#endif
 }
 
 static inline void say_arp(embed_u8 who, embed_u16 op, embed_u32 spa, embed_u32 tpa)
@@ -739,6 +747,12 @@ static inline embed_u32 run_tick(void)
 {
     TickIo *const ti = IDEMIP_TICK_IO(u.tick);
     ti->open_args = (TickOpenArgs){.now_ms = g_now, .rand = draw()};
+    const embed_u32 word = ti->open_args.rand;
+    GIVE_NOTHING(conf()->tick_args);
+#if IDEMIP_RUNS_RESOLVER
+    GIVE_NOTHING(IDEMIP_RESOLVER_IO(u.names.resolver)->tick_args);
+#endif
+    GIVE_NOTHING(IDEMIP_IGMP_IO(u.igmp)->tick_args);
     Tick.wait(u.tick);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ti->status);
     const embed_u32 until = ti->until_ms;
@@ -759,6 +773,11 @@ static inline embed_u32 run_tick(void)
 #endif
         TEST_ASSERT_LESS_THAN_UINT_MESSAGE(1000u, steps, "a timer runs without an end");
     }
+    EXPECT_GIVEN(conf()->tick_args, g_now, word, "the tick of ip4_config");
+#if IDEMIP_RUNS_RESOLVER
+    EXPECT_GIVEN(IDEMIP_RESOLVER_IO(u.names.resolver)->tick_args, g_now, word, "the tick of the resolver");
+#endif
+    EXPECT_GIVEN(IDEMIP_IGMP_IO(u.igmp)->tick_args, g_now, word, "the tick of igmp");
     for (Tick.flush(u.tick); ti->status == IDEMIP_OK; Tick.flush(u.tick))
     {
         early = (until != 0u && early < 0) ? (int)ti->unit : early;

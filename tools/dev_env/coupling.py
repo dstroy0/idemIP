@@ -170,7 +170,7 @@ def places(files):
         # Each arm of a choice of the preprocessor has places, and the line that chooses has none.
         for function in wcet_code.functions(path, DIRECTIVE.sub(wcet_code.blank, text)):
             count = collections.Counter()
-            for kind, begin, end in sorted(set(places_of(function, units)), key=lambda one: (one[1], -one[2])):
+            for kind, begin, end in sorted(set(places_of(function, units)), key=lambda one: (one[1], -one[2], one[0])):
                 while text[end - 1].isspace():
                     end -= 1
                 said = " ".join(text[begin:end].split())
