@@ -1,4 +1,4 @@
-// idemIP v0.4.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+// idemIP v0.4.1 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
 //
 // HMAC_DRBG of SP 800-90A sec 10.1.2 with SHA-512, and the draws of SP 800-90C sec 5. The values are from a second

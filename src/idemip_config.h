@@ -1,4 +1,4 @@
-// idemIP v0.4.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+// idemIP v0.4.1 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
 
 /**
@@ -86,8 +86,8 @@
  */
 #define IDEMIP_VERSION_MAJOR 0
 #define IDEMIP_VERSION_MINOR 4
-#define IDEMIP_VERSION_PATCH 0
-#define IDEMIP_VERSION_STRING "0.4.0"
+#define IDEMIP_VERSION_PATCH 1
+#define IDEMIP_VERSION_STRING "0.4.1"
 
 // ---------------------------------------------------------------------------
 // Vocabulary

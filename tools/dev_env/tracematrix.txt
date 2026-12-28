@@ -4135,7 +4135,7 @@ src/tcp/tcp_isn.c:tcp_isn_derive 062b9348579d 42cbe6fcaba2
 src/tcp/tcp_isn.c:tcp_isn_lay a167afea16bd 60e125d31b36
 src/tcp/tcp_isn.c:tcp_isn_prf 633eec3cad2d 1da4b3dae878
 src/tcp/tcp_isn.h:IDEMIP_TCP_ISN_TICKS_PER_MS a48309f3d0b6 42cbe6fcaba2
-src/tcp/tcp_out.c:TCP_OUT_CUBIC_BETA 15ae1a9a5e16 239344873232
+src/tcp/tcp_out.c:TCP_OUT_CUBIC_BETA 15ae1a9a5e16 637d3b9692d9
 src/tcp/tcp_out.c:idemip_tcp_out_build 2aedde18e3da 8664b18c2cfc
 src/tcp/tcp_out.c:idemip_tcp_out_cc_ack d6d038f46080 190fe5d76b75
 src/tcp/tcp_out.c:idemip_tcp_out_cc_dupack 092009808496 e876a932bab4
@@ -4178,10 +4178,10 @@ src/tcp/tcp_out.c:tcp_out_board_sacked 8c5f70e6709d d4553212f053
 src/tcp/tcp_out.c:tcp_out_bump 3dc9467274b6 f6072e79047b
 src/tcp/tcp_out.c:tcp_out_cc_cut c55dc9668703 ead2115e2f64
 src/tcp/tcp_out.c:tcp_out_cc_lost 278e6d4d5ee4 48cf56e34dc7
-src/tcp/tcp_out.c:tcp_out_cube 838546392368 c5f4f3315d45
+src/tcp/tcp_out.c:tcp_out_cube 838546392368 e60ef5855210
 src/tcp/tcp_out.c:tcp_out_cubic_ack 039ac049b13a 00fa4efbdfc9
 src/tcp/tcp_out.c:tcp_out_cubic_epoch 65160a75afc5 c5f4f3315d45
-src/tcp/tcp_out.c:tcp_out_cubic_k c37404821f4b c5f4f3315d45
+src/tcp/tcp_out.c:tcp_out_cubic_k c37404821f4b e60ef5855210
 src/tcp/tcp_out.c:tcp_out_cubic_past 7411b89cc830 00fa4efbdfc9
 src/tcp/tcp_out.c:tcp_out_cwr_owed 7e5fa0174281 bb245a7a9550
 src/tcp/tcp_out.c:tcp_out_data_end 4e70edc6a1ea 8ba01c8a8330
@@ -4400,7 +4400,9 @@ src/udp/udplite.c:udplite_refuse 21d0f3c63bf3 -
 src/udp/udplite.c:udplite_report 30084d08acd6 -
 
 [unreached]
-RFC5961-5.2-MUST-1
+RFC9438-4.3-SHOULD-2
+RFC9438-5.1-SHOULD-1
+RFC9438-5.1-SHOULD-2
 
 [absent]
 

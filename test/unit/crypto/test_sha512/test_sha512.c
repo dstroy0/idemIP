@@ -1,4 +1,4 @@
-// idemIP v0.4.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+// idemIP v0.4.1 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
 //
 // FIPS 180-4 SHA-512, SHA-384, SHA-512/224 and SHA-512/256. The vectors of SHA-512 and SHA-384 are the rows of RFC

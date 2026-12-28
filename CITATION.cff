@@ -25,7 +25,7 @@ identifiers:
   - type: doi
     value: 10.5281/zenodo.25700104
     description: Release 0.4.0
-version: 0.4.0
+version: 0.4.1
 date-released: "2026-12-27"
 keywords:
   - tcp-ip

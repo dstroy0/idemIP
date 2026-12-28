@@ -1,4 +1,4 @@
-// idemIP v0.4.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+// idemIP v0.4.1 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
 
 /**
@@ -1341,8 +1341,6 @@ void idemip_tcp_out_rtx_restart(embed_u8 *work)
 // α__cubic_ as 3 * (1 - β__cubic_) / (1 + β__cubic_), 9/17 at that β, and "the sender SHOULD set
 // α__cubic_ to 1" once W_est reaches cwnd_prior. sec 5.1: "_C_ SHOULD be set to 0.4", so K^3 is the
 // octets below W_max times 10^9 / (0.4 * SMSS) in cubic milliseconds.
-// RFC 9438 sec 5.1: "Therefore, _C_ SHOULD be set to 0.4."
-// RFC 9438 sec 5.1: "it is NOT RECOMMENDED to set _C_ to a very low value like 0.04".
 #if IDEMIP_ENABLE_TCP_CUBIC
 #define TCP_OUT_CUBIC_BETA 7u
 #define TCP_OUT_CUBIC_TENTHS 10u
@@ -1423,6 +1421,8 @@ static embed_u32 tcp_out_cube(embed_u32 time_ms, embed_u32 *rest)
 
 // The most milliseconds t with C * SMSS * t^3 at @p below or less, one bit at a time from the top. C is 0.4, so that is
 // t^3 * SMSS over TCP_OUT_CUBIC_K_CUBE, rounded up.
+// RFC 9438 sec 5.1: "Therefore, _C_ SHOULD be set to 0.4."
+// RFC 9438 sec 5.1: "it is NOT RECOMMENDED to set _C_ to a very low value like 0.04".
 static embed_u32 tcp_out_cubic_k(embed_u32 below, embed_u32 smss)
 {
     embed_u32 root = 0u;
@@ -1525,6 +1525,7 @@ static void tcp_out_cubic_epoch(TcpOutIo *io, embed_u32 now)
 // bits of the MSS Option.
 // RFC 9438 sec 4.4: "In this region, _cwnd_ MUST be incremented by" (target - cwnd) / cwnd.
 // RFC 9438 sec 4.5: "In this region, _cwnd_ MUST be incremented by" (target - cwnd) / cwnd.
+// RFC 9438 sec 4.3: "the sender SHOULD set α__cubic_ to 1".
 static void tcp_out_cubic_ack(TcpOutIo *io, embed_u32 acked)
 {
     const embed_u32 now = io->timer_args.now_ms;

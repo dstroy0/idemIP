@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# idemIP v0.4.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+# idemIP v0.4.1 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
 """Inputs for the fuzz harness that are near an edge of a rule and have a good checksum.
 
