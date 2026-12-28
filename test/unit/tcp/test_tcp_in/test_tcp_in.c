@@ -668,6 +668,10 @@ void test_an_unacceptable_reset_is_dropped_without_an_acknowledgment(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->res.act);
     TEST_ASSERT_EQUAL_INT((int)IDEMIP_TCP_STATE_ESTABLISHED, (int)IO(work_a)->state);
+    // The same place with data and no reset draws an acknowledgment.
+    seg(work_a, 900u, 140u, 1u, 0u, (embed_u8)IDEMIP_TCP_ACK);
+    TcpIn.segment(work_a);
+    TEST_ASSERT_TRUE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_ACK);
 }
 
 // --- RFC 9293 sec 3.8.4, the keep-alive interval -------------------------------

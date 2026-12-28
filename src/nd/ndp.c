@@ -1425,9 +1425,9 @@ static void ndp_variables(embed_u8 *work, const NdpInputArgs *args)
 // RFC 7084 sec 4.2: "the IPv6 CE router MUST use Router Discovery as specified in [RFC4861] to discover a default
 // router(s) and install a default route(s) in its routing table with the discovered router's address as the next hop."
 // RFC 4429 sec 3.1: "Optimistic DAD SHOULD only be used when the implementation is aware that the address is based on a
-// most likely unique interface identifier". RFC 4429 sec 3.1: "Optimistic DAD SHOULD NOT be used for manually entered
-// addresses." RFC 4429 sec 3.2: "it MUST leave the address Tentative until DAD completes despite being unable to send
-// any packets to the router." RFC 4429 sec 3.3: "A router SHOULD NOT configure an Optimistic Address."
+// most likely unique interface identifier". RFC 4429 sec 3.2: "it MUST leave the address Tentative until DAD completes
+// despite being unable to send any packets to the router." RFC 4429 sec 3.3: "A router SHOULD NOT configure an
+// Optimistic Address."
 static embed_bool ndp_router_advert(embed_u8 *work, const NdpInputArgs *args)
 {
     const NdpBindArgs *const cfg = &NDP_CTX(work)->cfg;
@@ -2227,6 +2227,7 @@ void idemip_ndp_input(embed_u8 *work)
 }
 
 // RFC 8504 sec 6.2: "A host SHOULD support assigning multiple addresses as described in [RFC7934]."
+// RFC 4429 sec 3.1: "Optimistic DAD SHOULD NOT be used for manually entered addresses."
 void idemip_ndp_assign(embed_u8 *work)
 {
     if (!work)

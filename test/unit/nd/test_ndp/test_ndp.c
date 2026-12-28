@@ -998,13 +998,20 @@ void test_an_address_of_the_caller_is_not_optimistic(void)
 // RFC 4429 sec 3.3: "A router SHOULD NOT configure an Optimistic Address."
 void test_a_router_makes_no_optimistic_address(void)
 {
-    g_config[0].flag.optimistic = EMBED_TRUE;
-    g_config[0].flag.router = EMBED_TRUE;
-    one_host();
-    advertise_prefix(9000u, 9000u);
-    TEST_ASSERT_NULL(address(0u, 0x20u, IDEMIP_NETIF_ADDR6_OPTIMISTIC, 0u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, assign(0u, g_own, 9000u, EMBED_FALSE));
-    TEST_ASSERT_NOT_NULL(address(0u, 0x20u, IDEMIP_NETIF_ADDR6_TENTATIVE, 0u));
+    // A host makes one from the same advertisement.
+    for (unsigned router = 0u; router < 2u; router++)
+    {
+        setUp();
+        g_config[0].flag.optimistic = EMBED_TRUE;
+        g_config[0].flag.router = (embed_bool)(router != 0u);
+        one_host();
+        advertise_prefix(9000u, 9000u);
+        run_for(2u);
+        const embed_u8 *const made = address(0u, 0x20u, IDEMIP_NETIF_ADDR6_OPTIMISTIC, 0u);
+        TEST_ASSERT_EQUAL_INT((IDEMIP_ENABLE_ND6_OPTIMISTIC_DAD && router == 0u) ? 1 : 0, (made != EMBED_NULL) ? 1 : 0);
+        tearDown();
+    }
+    setUp();
 }
 
 // RFC 7527 sec 4.2 has a node drop its own solicitation, and an optimistic address gives no answer to it. The test ends
