@@ -125,11 +125,11 @@ void test_the_published_offsets_abut_and_fill_the_borrow(void)
 // Every region starts on IDEMIP_ALIGN, since a table entry is read through a struct pointer.
 void test_every_published_offset_is_aligned(void)
 {
-    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_DNS_OFF_CTX & 7u);
-    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_DNS_OFF_QUERIES & 7u);
-    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_DNS_OFF_ENTRIES & 7u);
-    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_DNS_OFF_NAMES & 7u);
-    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_DNS_OFF_SERVERS & 7u);
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_DNS_OFF_CTX % IDEMIP_ALIGN);
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_DNS_OFF_QUERIES % IDEMIP_ALIGN);
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_DNS_OFF_ENTRIES % IDEMIP_ALIGN);
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_DNS_OFF_NAMES % IDEMIP_ALIGN);
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_DNS_OFF_SERVERS % IDEMIP_ALIGN);
 }
 
 // One name per question and one per cached answer, at fixed indices, so a name region is reached by a

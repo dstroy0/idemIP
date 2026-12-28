@@ -12,7 +12,8 @@ if(IDEMIP_SEED_COUNT EQUAL 0)
     message(FATAL_ERROR "fuzz_corpus: no seed in ${IDEMIP_CORPUS} - seed_corpus.py wrote nothing")
 endif()
 
-execute_process(COMMAND "${IDEMIP_REPLAY}" ${IDEMIP_SEEDS} RESULT_VARIABLE IDEMIP_RC)
+# A build for another target runs its programs in an emulator. A build for this machine names none.
+execute_process(COMMAND ${IDEMIP_EMULATOR} "${IDEMIP_REPLAY}" ${IDEMIP_SEEDS} RESULT_VARIABLE IDEMIP_RC)
 if(NOT IDEMIP_RC EQUAL 0)
     message(FATAL_ERROR "fuzz_corpus: the replay of ${IDEMIP_SEED_COUNT} seeds reported ${IDEMIP_RC}")
 endif()

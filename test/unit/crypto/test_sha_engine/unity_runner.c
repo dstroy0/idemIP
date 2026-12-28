@@ -77,12 +77,12 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/crypto/test_sha_engine/test_sha_engine.c");
-  run_test(test_sha1_takes_its_blocks_from_the_engine, "test_sha1_takes_its_blocks_from_the_engine", 221);
-  run_test(test_the_digest_takes_its_blocks_from_the_engine, "test_the_digest_takes_its_blocks_from_the_engine", 246);
-  run_test(test_the_stream_takes_its_blocks_from_the_engine, "test_the_stream_takes_its_blocks_from_the_engine", 259);
-  run_test(test_the_whole_blocks_of_a_message_are_one_call, "test_the_whole_blocks_of_a_message_are_one_call", 275);
-  run_test(test_a_block_at_an_odd_address_gives_the_same_digest, "test_a_block_at_an_odd_address_gives_the_same_digest", 311);
-  run_test(test_sha512_takes_its_blocks_from_the_engine, "test_sha512_takes_its_blocks_from_the_engine", 335);
+  run_test(test_sha1_takes_its_blocks_from_the_engine, "test_sha1_takes_its_blocks_from_the_engine", 225);
+  run_test(test_the_digest_takes_its_blocks_from_the_engine, "test_the_digest_takes_its_blocks_from_the_engine", 250);
+  run_test(test_the_stream_takes_its_blocks_from_the_engine, "test_the_stream_takes_its_blocks_from_the_engine", 263);
+  run_test(test_the_whole_blocks_of_a_message_are_one_call, "test_the_whole_blocks_of_a_message_are_one_call", 279);
+  run_test(test_a_block_at_an_odd_address_gives_the_same_digest, "test_a_block_at_an_odd_address_gives_the_same_digest", 315);
+  run_test(test_sha512_takes_its_blocks_from_the_engine, "test_sha512_takes_its_blocks_from_the_engine", 339);
 
   return UNITY_END();
 }

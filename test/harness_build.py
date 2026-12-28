@@ -39,6 +39,14 @@ VERIFIED = (
     ("clang-lto", "clang", "-g", True, []),
     ("clang-older", "clang", "-g", False, OLDER),
 )
+# The targets whose programs run in an emulator: the name of the set, the start of the names of the compiler and of the
+# emulator, and the flags. Thumb-2 has words of 32 bits with the low octet first. The other two have the high octet first,
+# with 32 and with 64 bits. A program has its C library inside, so the emulator needs no other file.
+TARGETS = (
+    ("thumb2", "arm-linux-gnueabihf", "arm", "-mthumb"),
+    ("powerpc", "powerpc-linux-gnu", "ppc", ""),
+    ("s390x", "s390x-linux-gnu", "s390x", ""),
+)
 CHECKS = (
     ("suites", ["test/harness.py", "suites", "--strict"]),
     ("harness", ["test/harness_test.py"]),
@@ -86,6 +94,10 @@ def build_sets():
         sets["word-" + bits] = ["IDEMIP_WORD_BITS=" + bits, "IDEMIP_CRYPTO_ALL=ON"]
     sets["sanitizers"] = ["CMAKE_BUILD_TYPE=Debug", "IDEMIP_LTO=OFF", "IDEMIP_CRYPTO_ALL=ON",
                           "CMAKE_C_FLAGS=-O1 -fsanitize=address,undefined -fno-sanitize-recover=all"]
+    for name, compiler, emulator, flags in TARGETS:
+        sets["target-" + name] = ["CMAKE_SYSTEM_NAME=Linux", "CMAKE_SYSTEM_PROCESSOR=" + name, "CMAKE_C_COMPILER=%s-gcc" % compiler,
+                                  "CMAKE_C_FLAGS=" + flags, "CMAKE_EXE_LINKER_FLAGS=-static",
+                                  "CMAKE_CROSSCOMPILING_EMULATOR=qemu-%s-static" % emulator, "IDEMIP_LTO=OFF", "IDEMIP_CRYPTO_ALL=ON"]
     for kind in ("Debug", "Release"):
         sets["constant-time-" + kind.lower()] = ["CMAKE_C_COMPILER=clang", "CMAKE_BUILD_TYPE=" + kind,
                                                  "IDEMIP_CONSTANT_TIME=ON", "IDEMIP_CRYPTO_ALL=ON"]
@@ -669,7 +681,7 @@ def cmd_round(a):
     """Everything that a push needs, with the shorter parts first."""
     a.name, a.suite, a.define, a.list, a.lines, a.what, a.review, a.only = [], [], [], False, 25, "all", [], []
     a.seconds = 60
-    a.set = [one for one in build_sets() if not one.startswith(("constant-time", "word-"))]
+    a.set = [one for one in build_sets() if not one.startswith(("constant-time", "word-", "target-"))]
     passed = True
     steps = (("build", cmd_build), ("each", cmd_each), ("coverage", cmd_coverage), ("fuzz", cmd_fuzz), ("trace", cmd_trace),
              ("check", cmd_check))

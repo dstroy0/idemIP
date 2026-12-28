@@ -129,7 +129,7 @@ void test_the_published_offsets_are_ordered_and_fit(void)
     TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_DHCP4_OFF_IO);
     TEST_ASSERT_TRUE(IDEMIP_DHCP4_OFF_IO + EMBED_SIZEOF(Dhcp4Io) <= IDEMIP_DHCP4_OFF_CTX);
     TEST_ASSERT_TRUE(IDEMIP_DHCP4_OFF_CTX < IDEMIP_DHCP4_BORROW);
-    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_DHCP4_OFF_CTX & 7u);
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_DHCP4_OFF_CTX % IDEMIP_ALIGN);
 }
 
 // The operand block is at its published offset in the caller's bytes and nowhere else.

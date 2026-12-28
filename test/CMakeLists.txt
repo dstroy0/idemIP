@@ -239,6 +239,8 @@ if(IDEMIP_CASE_SELECT)
 endif()
 target_include_directories(idemip_unity PRIVATE "${unity_SOURCE_DIR}/src" "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(idemip_unity PRIVATE idemip idemip_warnings idemip_host_hooks)
+# Unity compares 64-bit values by itself where a pointer has 64 bits alone. The suites have such values on each target.
+target_compile_definitions(idemip_unity PRIVATE UNITY_SUPPORT_64)
 
 foreach(suite_src ${IDEMIP_SUITE_SOURCES})
     get_filename_component(suite_dir "${suite_src}" DIRECTORY)
@@ -284,6 +286,7 @@ foreach(suite_src ${IDEMIP_SUITE_SOURCES})
         "${CMAKE_CURRENT_SOURCE_DIR}"
     )
     target_link_libraries(${suite_name} PRIVATE idemip idemip_warnings idemip_test_program idemip_host_hooks)
+    target_compile_definitions(${suite_name} PRIVATE UNITY_SUPPORT_64)
     # The build links many suites at the same time, so each link takes one job. The program is the same.
     if(IDEMIP_LTO AND IDEMIP_IPO_OK)
         target_link_options(${suite_name} PRIVATE $<$<C_COMPILER_ID:GNU>:-flto=1>)
@@ -389,6 +392,7 @@ idemip_time_the_calls(fuzz_replay program)
 set_target_properties(fuzz_replay PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/test")
 add_test(NAME fuzz_corpus COMMAND ${CMAKE_COMMAND}
          -DIDEMIP_REPLAY=$<TARGET_FILE:fuzz_replay> -DIDEMIP_CORPUS=${IDEMIP_FUZZ_CORPUS}
+         "-DIDEMIP_EMULATOR=${CMAKE_CROSSCOMPILING_EMULATOR}"
          -P "${CMAKE_CURRENT_SOURCE_DIR}/fuzz/replay.cmake")
 list(APPEND IDEMIP_BUILT "fuzz_corpus")
 
@@ -412,6 +416,7 @@ idemip_time_the_calls(message_replay program)
 set_target_properties(message_replay PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/test")
 add_test(NAME message_corpus COMMAND ${CMAKE_COMMAND}
          -DIDEMIP_REPLAY=$<TARGET_FILE:message_replay> -DIDEMIP_CORPUS=${IDEMIP_MESSAGE_CORPUS}
+         "-DIDEMIP_EMULATOR=${CMAKE_CROSSCOMPILING_EMULATOR}"
          -P "${CMAKE_CURRENT_SOURCE_DIR}/fuzz/replay.cmake")
 list(APPEND IDEMIP_BUILT "message_corpus")
 

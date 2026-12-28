@@ -114,8 +114,8 @@ void test_the_published_offsets_are_ordered_and_do_not_overlap(void)
     TEST_ASSERT_TRUE(IDEMIP_DHCP6_OFF_CTX < IDEMIP_DHCP6_OFF_SERVER_DUID);
     TEST_ASSERT_EQUAL_UINT((embed_word)IDEMIP_DHCP6_BORROW,
                            (embed_word)IDEMIP_DHCP6_OFF_SERVER_DUID + IDEMIP_DHCP6_SERVER_DUID_BYTES);
-    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_DHCP6_OFF_CTX & 7u);
-    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_DHCP6_OFF_SERVER_DUID & 7u);
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_DHCP6_OFF_CTX % IDEMIP_ALIGN);
+    TEST_ASSERT_EQUAL_UINT(0u, (embed_word)IDEMIP_DHCP6_OFF_SERVER_DUID % IDEMIP_ALIGN);
 }
 
 // RFC 9915 sec 11.1 bounds a DUID at 128 octets behind its 2-octet type code, so the region carries a

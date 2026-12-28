@@ -155,7 +155,10 @@ static void engine_one512(embed_stored_u64 *state, const embed_u8 *block)
         const embed_u64 s1 = rotr64(w[t - 2u], 19u) ^ rotr64(w[t - 2u], 61u) ^ (w[t - 2u] >> 6);
         w[t] = s1 + w[t - 7u] + s0 + w[t - 16u];
     }
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = v, .at = state, .size = EMBED_SIZEOF(v));
+    for (embed_word i = 0u; i < 8u; i++)
+    {
+        v[i] = EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = state + i);
+    }
     for (embed_word t = 0u; t < 80u; t++)
     {
         const embed_u64 e1 = rotr64(v[4], 14u) ^ rotr64(v[4], 18u) ^ rotr64(v[4], 41u);
@@ -168,7 +171,8 @@ static void engine_one512(embed_stored_u64 *state, const embed_u8 *block)
     }
     for (embed_word i = 0u; i < 8u; i++)
     {
-        state[i] += v[i];
+        v[i] += EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = state + i);
+        EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = state + i, .count = v[i]);
     }
 }
 
