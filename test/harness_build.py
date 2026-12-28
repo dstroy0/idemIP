@@ -221,14 +221,19 @@ def report(result):
     return result.passed
 
 
-def copied(a, name):
-    """A copy of the tree for one set, with the libraries that it builds on."""
-    base = os.path.abspath(a.root)
-    first = os.path.join(base, "source")
+def first_copy(a):
+    """The copy of the tree that each other copy comes from. One run of a command makes it one time."""
+    first = os.path.join(os.path.abspath(a.root), "source")
     if not getattr(a, "is_copied", False):
         mirror(ROOT, first)
         a.is_copied = True
-    tree = os.path.join(base, name)
+    return first
+
+
+def copied(a, name):
+    """A copy of the tree for one set, with the libraries that it builds on."""
+    first = first_copy(a)
+    tree = os.path.join(os.path.abspath(a.root), name)
     mirror(first, tree)
     return tree
 
@@ -257,6 +262,18 @@ def at_once(a, works):
     return passed
 
 
+def largest_first(names, trees):
+    """The sets in the order of their suites, the most first, so that no large set runs alone at the end.
+
+    The last configure of a tree has the count. A set with no configure goes first, because its size is not known.
+    """
+    def size(name):
+        path = os.path.join(trees[name], "build", "all", "test", "CTestTestfile.cmake")
+        return text_of(path).count("add_test(") if os.path.isfile(path) else float("inf")
+
+    return sorted(names, key=size, reverse=True)
+
+
 def cmd_build(a):
     sets = build_sets()
     if a.list:
@@ -270,14 +287,16 @@ def cmd_build(a):
     more = libraries(a) + (a.define or [])
     label = "".join("+" + re.sub(r"\W+", "-", one.replace("IDEMIP_", "")) for one in a.define or [])[:80]
     jobs = max(1, (os.cpu_count() or 2) // min(a.parallel, len(names)))
-    trees = {one: copied(a, one + label) for one in names}
+    trees = {one: os.path.join(os.path.abspath(a.root), one + label) for one in names}
+    first_copy(a)
 
     def work(name):
+        copied(a, name + label)
         defines = sets[name]
         flags = [] if any(one.startswith(("CMAKE_C_FLAGS=", "CMAKE_C_COMPILER=")) for one in defines) else [WARNINGS, "IDEMIP_WERROR=ON"]
         return build_one(name + label, flags + defines + more, trees[name], jobs, a.suite or [])
 
-    passed = at_once(a, [lambda name=one: work(name) for one in names])
+    passed = at_once(a, [lambda name=one: work(name) for one in largest_first(names, trees)])
     if "all" in names and not a.suite and not label:
         for one in runners_back(trees["all"], ROOT):
             print("runner written: " + one)

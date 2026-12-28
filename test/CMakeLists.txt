@@ -232,6 +232,14 @@ set(IDEMIP_SUITE_CAP_test_loopback IPV4 TCP UDP)
 
 set(IDEMIP_SKIPPED "")
 
+# Unity is the same for each suite, so a build compiles it one time.
+add_library(idemip_unity OBJECT "${unity_SOURCE_DIR}/src/unity.c")
+if(IDEMIP_CASE_SELECT)
+    target_sources(idemip_unity PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/support/case_select.c")
+endif()
+target_include_directories(idemip_unity PRIVATE "${unity_SOURCE_DIR}/src" "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(idemip_unity PRIVATE idemip idemip_warnings idemip_host_hooks)
+
 foreach(suite_src ${IDEMIP_SUITE_SOURCES})
     get_filename_component(suite_dir "${suite_src}" DIRECTORY)
     get_filename_component(suite_name "${suite_dir}" NAME)
@@ -270,14 +278,17 @@ foreach(suite_src ${IDEMIP_SUITE_SOURCES})
         VERBATIM
     )
 
-    add_executable(${suite_name} "${suite_src}" "${runner}" "${unity_SOURCE_DIR}/src/unity.c")
+    add_executable(${suite_name} "${suite_src}" "${runner}" $<TARGET_OBJECTS:idemip_unity>)
     target_include_directories(${suite_name} PRIVATE
         "${unity_SOURCE_DIR}/src"
         "${CMAKE_CURRENT_SOURCE_DIR}"
     )
     target_link_libraries(${suite_name} PRIVATE idemip idemip_warnings idemip_test_program idemip_host_hooks)
+    # The build links many suites at the same time, so each link takes one job. The program is the same.
+    if(IDEMIP_LTO AND IDEMIP_IPO_OK)
+        target_link_options(${suite_name} PRIVATE $<$<C_COMPILER_ID:GNU>:-flto=1>)
+    endif()
     if(IDEMIP_CASE_SELECT)
-        target_sources(${suite_name} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/support/case_select.c")
         set_property(SOURCE "${runner}" APPEND PROPERTY COMPILE_DEFINITIONS UNITY_USE_COMMAND_LINE_ARGS)
     endif()
 

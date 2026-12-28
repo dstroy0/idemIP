@@ -149,6 +149,32 @@ class Sets(unittest.TestCase):
         self.assertEqual(listed - ours, set())
         self.assertNotIn("IDEMIP_ENABLE_IPV4=OFF", ours)
 
+    def test_the_set_with_the_most_suites_begins_first(self):
+        with tempfile.TemporaryDirectory() as work:
+            trees = {}
+            for name, count in (("small", 1), ("new", None), ("large", 3), ("middle", 2)):
+                trees[name] = os.path.join(work, name)
+                if count is not None:
+                    text = "".join("add_test([=[test_%d]=] \"test_%d\")\n" % (one, one) for one in range(count))
+                    write(trees[name], "build/all/test/CTestTestfile.cmake", text)
+            self.assertEqual(hb.largest_first(list(trees), trees), ["new", "large", "middle", "small"])
+
+    def test_each_set_makes_its_own_copy_ahead_of_its_build(self):
+        steps = []
+
+        def built(name, _defines, tree, _jobs, _suites):
+            steps.append(("build", tree))
+            return hb.Result(name, True, "test", [], 0.0)
+
+        with tempfile.TemporaryDirectory() as work:
+            a = mock.Mock(list=False, set=["eth-only", "ip4-bare"], define=None, suite=None, root=work, parallel=1, is_copied=False)
+            with mock.patch.object(hb, "mirror", side_effect=lambda _source, to: steps.append(("copy", to))), \
+                 mock.patch.object(hb, "libraries", return_value=[]), mock.patch.object(hb, "build_one", side_effect=built):
+                self.assertEqual(hb.cmd_build(a), 0)
+            one, two = (os.path.join(os.path.abspath(work), name) for name in ("eth-only", "ip4-bare"))
+        self.assertEqual(steps, [("copy", os.path.join(os.path.abspath(work), "source")),
+                                 ("copy", one), ("build", one), ("copy", two), ("build", two)])
+
 
 class Copy(unittest.TestCase):
     def test_a_copy_has_the_tree_and_no_build(self):
