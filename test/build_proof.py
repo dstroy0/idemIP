@@ -101,7 +101,8 @@ def once(name, old, new):
 def verify_steps(tree, part):
     """The builds of the job, which are the folders beside the one that the command names, and one part of their comparison."""
     home = os.path.dirname(tree.build)
-    builds = ["%s/%s" % (home, name) for name in ("gcc", "clang", "gcc-m32", "clang-lto", "gcc-older", "clang-older")]
+    names = ("gcc", "clang", "gcc-m32", "clang-lto", "gcc-older", "clang-older") + (("powerpc",) if part == "behavior" else ())
+    builds = ["%s/%s" % (home, name) for name in names]
     return [["cmake", "--build", one, "--target", "fuzz_replay", "message_replay"] for one in builds] + \
         [[sys.executable, "test/verify/verify.py", home + "/planted", "--seeds", "--part", part] + builds]
 
@@ -270,6 +271,8 @@ def jobs(tree):
              r"gcc and clang differ in fuzz_replay, input \S+ step \w+\n    frame \w+\n    frame \w+"),
             ("the same for a build of 32 bits", swapped("src/ip/ipv4.c", "c->f->ttl", "(embed_u8)(c->f->ttl - (EMBED_SIZEOF(void *) == 4u))", ""),
              r"gcc and gcc-m32 differ in fuzz_replay"),
+            ("a value in the order of the octets of the machine", swapped("src/ip/ipv4.c", "c->f->ttl",
+             "(embed_u8)(c->f->ttl - *(const embed_u8 *)&(const embed_u16){1u})", ""), r"gcc and powerpc differ in fuzz_replay"),
         ]),
         "verify-ir": (verify_steps(tree, "ir"), [
             ("a function that the link of an LTO build does not have", behind(LIBRARY, "\n#ifndef NDEBUG\nembed_u32 idemip_planted(void);\n"

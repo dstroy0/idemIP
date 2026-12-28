@@ -24,6 +24,8 @@ the build with no LTO define. The image must then define each of them, and the p
 
     python test/verify/verify.py OUT BUILD BUILD...
 
+A build can be for another target. CMake then has the emulator that runs its harnesses, and behavior and code read it too.
+
 BUILD is a build with the two harnesses and -g. The first one has no LTO. The name of a build names its compiler. A build whose
 name ends with -older has the options that let RFC 6675 and RFC 5681 run, and it goes with the other builds of that name. A
 clause must have code in each build of one of the two groups.
@@ -85,13 +87,21 @@ def inputs_of(build, folders, seeds):
     return out
 
 
+def emulator_of(cache):
+    """The command that runs a program of a build, from the text of its CMakeCache.txt. A build for this machine has none."""
+    found = re.search(r"^CMAKE_CROSSCOMPILING_EMULATOR:\w+=(.+)$", cache, re.M)
+    return found.group(1).strip().split(";") if found else []
+
+
 def traced(build, program, inputs):
     """The text of one harness over @p inputs."""
     if not os.path.isfile(os.path.join(build, "test", program)):
         return ["exit: the build has no %s" % program]
-    lines = []
+    lines, runs = [], []
+    if os.path.isfile(os.path.join(build, "CMakeCache.txt")):
+        runs = emulator_of(rfc.read(os.path.join(build, "CMakeCache.txt")))
     for at in range(0, len(inputs), AT_ONCE):
-        done = subprocess.run([os.path.join(build, "test", program), "-t"] + inputs[at:at + AT_ONCE], stdout=subprocess.PIPE,
+        done = subprocess.run(runs + [os.path.join(build, "test", program), "-t"] + inputs[at:at + AT_ONCE], stdout=subprocess.PIPE,
                               stderr=subprocess.STDOUT, check=False)
         lines += done.stdout.decode("ascii", "replace").splitlines()
         if done.returncode:
@@ -215,14 +225,14 @@ def objects_of(build, images):
 
 def without_places(line):
     """An instruction with no address, because the place of a function in its section is no part of it. A constant stays."""
-    line = re.sub(r"\s+#.*$", "", line.strip())
+    line = re.sub(r"\s+(?:# |@ ).*$|\s+#$", "", line.strip()) if "%" not in line else re.sub(r"\s+#.*$", "", line.strip())
     line = re.sub(r"(?:0x)?[0-9a-f]+\s*<[^>]*>|<[^>]*>", "#", line)
     return re.sub(r"\s+", " ", re.sub(r"-?(?:0x[0-9a-f]+)?\(%rip\)", "#(%rip)", line))
 
 
 def is_filler(instruction):
     """Alignment, which does nothing. It depends on the place of a function in its section."""
-    return bool(re.match(r"(?:data16\w* |cs )*(?:nop\w*|int3|xchgw %ax, %ax)(?: |$)", instruction))
+    return bool(re.match(r"(?:data16\w* |cs )*(?:nop[\w.]*|int3|xchgw %ax, %ax|bcr? 0, ?(?:%r)?0|jgnop .*)(?: |$)", instruction))
 
 
 def listing(objdump, path):

@@ -578,8 +578,9 @@ worst that the tests saw on one machine, and not a proven bound: a product measu
 
 A test shows that the build of one compiler obeys a clause. The program on the wire is what your compiler made of the source.
 So `harness.py verify` builds the library many ways and compares the machine code: GCC, the newest GCC and Clang, for 64 bits
-and for 32 bits, with link-time optimization and with none. CI has a job of its own for it, and the job fails at the first
-difference:
+and for 32 bits, with link-time optimization and with none. It builds it for Thumb-2, PowerPC and s390x too, and their
+programs run in an emulator. The last two have the high octet first. CI has a job of its own for it, and the job fails at the
+first difference:
 
 | Part     | What must be true                                                                                                                                                         |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -592,7 +593,7 @@ The job keeps a file for each function that carries a clause. It has the text of
 each compiler, so an auditor can follow a rule from the RFC to the machine. `clauses.tsv` has each clause with the number of
 its instructions in each build, or the caller that the compiler folded it into.
 
-The other jobs of that workflow prove that it can fail. They plant a defect of each kind: a value that one compiler or one word size gets wrong, an object that its
+The other jobs of that workflow prove that it can fail. They plant a defect of each kind: a value that one compiler or one word size gets wrong, a value in the order of the octets of the machine, an object that its
 IR does not give, a function that LTO drops, a clause that nobody calls, and an instruction with no source. The comparison
 must stop at each one.
 

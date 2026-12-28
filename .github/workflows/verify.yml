@@ -1,8 +1,8 @@
 # The machine code of the library, for each compiler and for each link.
 #
 # The other workflows show that the source obeys an RFC. The program on the wire is what a compiler made of that source. So
-# this job builds the library with GCC, the newest GCC and Clang, for 64 bits and for 32 bits, with LTO and with none, and it
-# fails where two of them do not do the same. It fails too where the machine code is not what the IR gives, where a clause of
+# this job builds the library with GCC, the newest GCC and Clang, for 64 bits and for 32 bits, with LTO and with none, and for
+# Thumb-2, PowerPC and s390x. It fails where two of them do not do the same. It fails too where the machine code is not what the IR gives, where a clause of
 # an RFC has no machine code, and where an instruction has no source. test/verify/verify.py says how.
 name: verify
 
@@ -22,16 +22,17 @@ jobs:
         with:
           submodules: true # deps/mmgr, which this tree tracks as a commit and not as files
 
-      - name: Install Ninja, the newest GCC, and the tools of LLVM
+      # gcc-multilib conflicts with each cross compiler. gcc-13-multilib has the libraries of 32 bits, and it does not.
+      - name: Install Ninja, the newest GCC, the compilers of the other targets, their emulator, and the tools of LLVM
         run: |
           sudo add-apt-repository -y ppa:ubuntu-toolchain-r/test
-          sudo apt-get install -y ninja-build gcc-multilib gcc-16 llvm
+          sudo apt-get install -y ninja-build gcc-13-multilib gcc-16 llvm qemu-user-static gcc-arm-linux-gnueabihf gcc-powerpc-linux-gnu gcc-s390x-linux-gnu
 
       - name: Run the cases of the comparison
         run: python3 test/verify/verify_test.py
 
       - name: Compare what each compiler makes
-        run: python3 test/harness.py verify --compiler gcc-16 --root ~/idemip_harness
+        run: python3 test/harness.py verify --compiler gcc-16 --target thumb2 --target powerpc --target s390x --root ~/idemip_harness
 
       - name: List the SHA-256 of each file of the evidence
         if: always()
@@ -63,13 +64,13 @@ jobs:
         with:
           submodules: true # deps/mmgr, which this tree tracks as a commit and not as files
 
-      - name: Install Ninja and the tools of LLVM
+      - name: Install Ninja, a compiler with the high octet first, its emulator, and the tools of LLVM
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build gcc-multilib llvm
+          sudo apt-get install -y ninja-build gcc-13-multilib llvm qemu-user-static gcc-powerpc-linux-gnu
 
       - name: Build the library with each compiler
-        run: python3 test/harness.py verify --no-compare --root ~/idemip_harness
+        run: python3 test/harness.py verify --no-compare --target powerpc --root ~/idemip_harness
 
       - name: Plant each defect
         run: python3 test/build_proof.py verify-${{ matrix.part }} build/verify/gcc --tree ~/idemip_harness/verify

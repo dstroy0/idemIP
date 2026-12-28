@@ -25,6 +25,11 @@ class Behavior(unittest.TestCase):
         other = self.TEXT[:5] + ["frame ce"]
         self.assertEqual(verify.first_difference(self.TEXT, other), ("two.bin", "step 00000000", "frame cd", "frame ce"))
 
+    def test_the_emulator_of_a_build(self):
+        self.assertEqual(verify.emulator_of("A:STRING=1\nCMAKE_CROSSCOMPILING_EMULATOR:UNINITIALIZED=qemu-ppc-static\n"), ["qemu-ppc-static"])
+        self.assertEqual(verify.emulator_of("CMAKE_CROSSCOMPILING_EMULATOR:STRING=qemu-arm;-L;/usr/arm\n"), ["qemu-arm", "-L", "/usr/arm"])
+        self.assertEqual(verify.emulator_of("CMAKE_CROSSCOMPILING_EMULATOR:STRING=\nB:STRING=2\n"), [])
+
     def test_a_text_that_ends_early_or_late_differs(self):
         self.assertEqual(verify.first_difference(self.TEXT, self.TEXT[:-1])[2:], ("frame cd", ""))
         self.assertEqual(verify.first_difference(self.TEXT, self.TEXT + ["frame ef"])[2:], ("", "frame ef"))

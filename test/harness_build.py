@@ -488,6 +488,12 @@ def cmd_verify(a):
     for one in a.compiler or []:
         name = re.sub(r"^x86_64-linux-gnu-", "", os.path.basename(one))
         rows += [(name, one, "-g", False, []), (name + "-lto", one, "-g", True, [])]
+    for name, compiler, _, flags in TARGETS:
+        if name in (a.target or []):
+            # A target can have no instruction for an atomic of 64 bits, so the link leaves out each function that nobody calls.
+            options = [one for one in build_sets()["target-" + name] if not one.startswith(("CMAKE_C_", "CMAKE_EXE_", "IDEMIP_"))]
+            rows.append((name, compiler + "-gcc", ("-g -O2 -ffunction-sections -fdata-sections " + flags).strip(), False,
+                         options + ["CMAKE_EXE_LINKER_FLAGS=-static -Wl,--gc-sections"]))
     more = fetched(tree, ["IDEMIP_CRYPTO_ALL=ON"] + libraries(a))
     jobs = max(1, (os.cpu_count() or 2) // a.parallel)
 
@@ -727,6 +733,7 @@ def add_commands(sub):
     p.add_argument("--review", action="append", metavar="ITEM", help="accept a function that changed alone, after a read")
     p = command("verify", cmd_verify, "compare the behavior, the IR and the machine code of each compiler; needs Linux, gcc, clang and llvm-objdump")
     p.add_argument("--compiler", action="append", metavar="CC", help="one more compiler, with LTO and with none")
+    p.add_argument("--target", action="append", choices=[one[0] for one in TARGETS], help="a target too, in its emulator")
     p.add_argument("--no-compare", action="store_true", help="make the builds alone, for test/build_proof.py")
     p = command("coupling", cmd_coupling, "a fault on each value that goes from one unit to another")
     p.add_argument("--write", action="store_true", help="put the values that no suite shows into the register")
