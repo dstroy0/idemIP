@@ -10,7 +10,7 @@ after its own steps, so the compiler, the flags and the runner are the ones of t
     python test/build_proof.py warnings build
     python test/build_proof.py sanitizers build/all --tree ~/idemip_harness/sanitizers
 
-The jobs are warnings, cases, runners, sanitizers, coverage, conditions, marks, objects, fuzz, verify-behavior,
+The jobs are warnings, cases, runners, sanitizers, coverage, conditions, marks, included, objects, fuzz, verify-behavior,
 verify-ir, verify-code, wcet-turns, wcet-times, coupling, vectors and each. A directory of a build is relative to the tree.
 This tool writes in the tree, so it needs a copy, or the checkout of CI.
 """
@@ -20,6 +20,8 @@ import os
 import re
 import subprocess
 import sys
+
+import harness_build
 
 LIBRARY = "src/checksum.c"
 SUITE = "test_checksum"
@@ -205,6 +207,16 @@ def jobs(tree):
             ("a condition that no case has true", in_library("    static volatile embed_u32 never = 0u;\n    never = (never != 0u) ? 0u : never;\n"),
              4),
         ]),
+        # The tree is the copy of MMgr that `harness.py included` makes.
+        # Some suites have many threads that wait for each other, so half of the processors run them.
+        "included": ([tree.make(), ["ctest", "--test-dir", tree.build, "--output-on-failure", "--timeout", "900", "-j", str(max(1, (os.cpu_count() or 2) // 2))],
+                      harness_build.INCLUDED], [
+            ("a compare that orders two texts the wrong way", once("src/memoria_operor/memoria_operor.c",
+             "return (embed_iword)args->src[first_diff] - (embed_iword)args->other[first_diff];",
+             "return (embed_iword)args->other[first_diff] - (embed_iword)args->src[first_diff];"), r"\*\*\*(?:Failed|Exception)"),
+            ("a function that no suite of it calls", behind("src/endian/endian.c", "\nembed_u32 mmgr_planted(embed_u32 word);\n"
+             "embed_u32 mmgr_planted(embed_u32 word)\n{\n    return word + 1u;\n}\n"), 2),
+        ]),
         "objects": ([tree.make("idemip"), [sys.executable, "tools/dev_env/objects.py", tree.build]], [
             ("a call of a function that nobody named", behind(LIBRARY, "\nint planted_outside(int one);\nint idemip_planted(int one);\n"
              "int idemip_planted(int one)\n{\n    return planted_outside(one) + 1;\n}\n"), r"planted_outside: the object code needs it"),
@@ -302,6 +314,8 @@ def tables(tree):
     """Each table of the known answers."""
     out = []
     for name in ("test/unit/crypto/test_crypto_kat/kat_data.inc", "test/unit/crypto/test_rsa_kat/rsa_kat_data.inc"):
+        if not os.path.isfile(os.path.join(tree.root, name)):
+            continue  # the copy of MMgr has no table, and main refuses a job with no defect
         out += [(name, table) for table in re.findall(r"^static const \w+ (\w+)\[\] = \{$", tree.read(name), re.M)]
     return out
 
@@ -367,6 +381,8 @@ def main():
     if args.job not in known:
         parser.error("the jobs are: " + ", ".join(known))
     steps, defects = known[args.job]
+    if not defects:
+        parser.error("%s has no defect to put into this tree" % args.job)
     # The runner of the suite can differ from the committed one in a copy, so that job starts with its defect.
     code, said = tree.run(*steps) if args.job not in ("coverage", "conditions", "marks", "runners") else (0, "")
     if code != 0:

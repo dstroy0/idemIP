@@ -1470,17 +1470,12 @@ static void d_udp(embed_u8 *work, const embed_u8 *local_ip, const embed_u8 *remo
         UdpLite.check(ctx->udplite);
         if (ul->status != IDEMIP_OK)
         {
-            // udplite separates the two RFC 3828 sec 3.1 refusals, and so does the RFC 768 arm above:
-            // a Coverage the section bars is a length fault, and a sum that does not come out is a
-            // checksum fault. Both are udpInErrors either way; the reason is what says which happened.
-            // The second reason is not measured: udplite reports the zero-checksum one only where
-            // sec 3.1's "the transmitted checksum MUST NOT be all zeroes" is broken, and it reports
-            // the bad-sum one for every other failed sum. Both are written because the two are
-            // separate refusals in udplite.h and a reader should see which map to a sum here.
+            // RFC 3828 sec 3.1 has two refusals. A Coverage that the section bars is a fault of the length. A sum
+            // that is wrong, or that is zero, is a fault of the checksum. Each one counts as udpInErrors.
             const embed_bool bad_sum =
                 (ul->reason == IDEMIP_UDPLITE_REASON_CKSUM_BAD || ul->reason == IDEMIP_UDPLITE_REASON_CKSUM_ZERO)
                     ? EMBED_TRUE
-                    : EMBED_FALSE; // GCOVR_EXCL_BR_LINE
+                    : EMBED_FALSE;
             d_drop(work, bad_sum ? IDEMIP_DISPATCH_DROP_CKSUM : IDEMIP_DISPATCH_DROP_SHORT);
             d_bump(work, IDEMIP_STAT_UDP_IN_ERRORS);
             return;

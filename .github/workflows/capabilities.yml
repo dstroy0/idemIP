@@ -388,10 +388,32 @@ jobs:
       - name: Install Ninja, the compiler and the emulator
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build qemu-user-static ${{ matrix.package }}
+          sudo apt-get install -y ninja-build qemu-user ${{ matrix.package }}
 
       - name: Build the full set and run each suite
         run: python3 test/harness.py build target-${{ matrix.target }} --root ~/idemip_harness
+
+  # MMgr goes into each program that has this library. So its own suites run here too, at the commit that this tree has, and
+  # each line of its source must have a case.
+  included:
+    name: included code
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          submodules: true # deps/mmgr, which this tree tracks as a commit and not as files
+
+      - name: Install Ninja and gcovr
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build
+          pip install gcovr
+
+      - name: Run the suites of MMgr and measure its source
+        run: python3 test/harness.py included --root ~/idemip_harness
+
+      - name: Prove that a defect of MMgr and code with no case stop the job
+        run: python3 test/build_proof.py included build/cov --tree ~/idemip_harness/included
 
   # The padded call at each grade and each word. The build states the clock that a pad counts, a
   # clock of one gigahertz that the caller runs, so embed_clock.h takes no default and gives no

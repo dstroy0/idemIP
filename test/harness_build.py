@@ -97,7 +97,7 @@ def build_sets():
     for name, compiler, emulator, flags in TARGETS:
         sets["target-" + name] = ["CMAKE_SYSTEM_NAME=Linux", "CMAKE_SYSTEM_PROCESSOR=" + name, "CMAKE_C_COMPILER=%s-gcc" % compiler,
                                   "CMAKE_C_FLAGS=" + flags, "CMAKE_EXE_LINKER_FLAGS=-static",
-                                  "CMAKE_CROSSCOMPILING_EMULATOR=qemu-%s-static" % emulator, "IDEMIP_LTO=OFF", "IDEMIP_CRYPTO_ALL=ON"]
+                                  "CMAKE_CROSSCOMPILING_EMULATOR=qemu-" + emulator, "IDEMIP_LTO=OFF", "IDEMIP_CRYPTO_ALL=ON"]
     for kind in ("Debug", "Release"):
         sets["constant-time-" + kind.lower()] = ["CMAKE_C_COMPILER=clang", "CMAKE_BUILD_TYPE=" + kind,
                                                  "IDEMIP_CONSTANT_TIME=ON", "IDEMIP_CRYPTO_ALL=ON"]
@@ -355,6 +355,31 @@ def cmd_coverage(a):
     lines = uncovered(xml, tree)
     print("\n".join(lines) if lines else "each line and each branch of src/ is covered")
     return 1 if lines else 0
+
+
+# The branches of MMgr that no green suite can take, as its own coverage job names them.
+APART = r".*(MMGR_ASSERT|embed_atomic_word_table\.store, EmbedAtomicWordStoreCfg, \.word = &series->closed,).*"
+INCLUDED = ["gcovr", "--merge-mode-functions=separate", "--gcov-suspicious-hits-threshold=0", "--root", ".", "--filter", "src/",
+            "--exclude-branches-by-pattern", APART, "--fail-under-line", "100", "--fail-under-branch", "99", "--print-summary", "build/cov"]
+
+
+def cmd_included(a):
+    """MMgr goes into each program of this library, so its suites run here too, at the commit that this tree has."""
+    more = [one for one in libraries(a) if not one.startswith("IDEMIP_")]
+    tree = os.path.join(os.path.abspath(a.root), "included")
+    mirror(os.path.join(os.path.abspath(a.root), "libraries", "deps", "mmgr"), tree)
+    for where, _, names in os.walk(os.path.join(tree, "build")):
+        for name in names:
+            if name.endswith(".gcda"):
+                os.remove(os.path.join(where, name))
+    # Its header takes always_inline off, so gcov counts the branches of the source and not those of each copy.
+    flags = "--coverage -fprofile-update=atomic -O0 -g -include %s/test/support/coverage_inline.h" % tree.replace(os.sep, "/")
+    defines = ["CMAKE_BUILD_TYPE=Debug", "MMGR_BUILD_TESTS=ON", "MMGR_LTO=OFF", "MMGR_MODULE_OPTIMIZE=OFF", "CMAKE_C_FLAGS=" + flags,
+               "CMAKE_EXE_LINKER_FLAGS=--coverage"] + more
+    # Some suites have many threads that wait for each other, so half of the processors run them.
+    if not report(build_one("included", defines, tree, max(1, (os.cpu_count() or 2) // 2), [], "build/cov")):
+        return 1
+    return subprocess.run(INCLUDED, cwd=tree, check=False).returncode
 
 
 def cmd_check(a):
@@ -720,6 +745,7 @@ def add_commands(sub):
     build_words(p)
     command("each", cmd_each, "compile the library with each feature off alone")
     build_words(command("coverage", cmd_coverage, "run the suites and name each line and branch that no case takes"))
+    command("included", cmd_included, "the suites of MMgr at the commit of this tree, and the coverage of its source; needs gcovr")
     p = command("check", cmd_check, "the checks of the tree that need no build")
     p.add_argument("name", nargs="*", help="these checks alone")
     p.add_argument("--lines", type=int, default=25, help="how much of the output of a check that fails")

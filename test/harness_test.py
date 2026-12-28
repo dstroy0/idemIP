@@ -141,7 +141,7 @@ class Sets(unittest.TestCase):
         with open(os.path.join(ROOT, ".github", "workflows", "capabilities.yml"), encoding="utf-8") as handle:
             jobs = re.findall(r"\{ target: ([a-z0-9]+), package: gcc-([a-z0-9-]+) \}", handle.read())
         self.assertEqual(jobs, [(name, compiler) for name, compiler, _, _ in hb.TARGETS])
-        self.assertIn("CMAKE_CROSSCOMPILING_EMULATOR=qemu-s390x-static", hb.build_sets()["target-s390x"])
+        self.assertIn("CMAKE_CROSSCOMPILING_EMULATOR=qemu-s390x", hb.build_sets()["target-s390x"])
 
     def test_the_set_with_no_ipv6_turns_it_off(self):
         self.assertIn("IDEMIP_ENABLE_IPV6=OFF", hb.build_sets()["ip4-only"])

@@ -97,7 +97,7 @@ That each reason is true is not proven by a tool. It is a review, and nobody ind
 | Cases for earlier defects               | A repair starts with a case that fails. No check proves it for each repair                                                                                                                                                                  | in work        |
 | Fuzzing                                 | The receive path, DHCPv4, DHCPv6, the answers of DNS, and each call of the cryptography that takes a key, a signature or a ciphertext of a peer                                                                                             | done           |
 | Web scanner                             | The library has no web service                                                                                                                                                                                                              | not applicable |
-| Included code                           | The library needs MMgr alone, and `objects.py` proves it. The sanitizers and the cases run through its functions. The coverage of their own code is open                                                                                    | in work        |
+| Included code | The library needs MMgr alone, and `objects.py` proves it. `harness.py included` runs the suites of MMgr in CI at the commit that this tree has. It fails for a suite that fails, for a line of MMgr with no case, and below 99 % of the branches. The headers of embedded_types have the suites of their own repository. The sanitizers and the cases of this library run through both | done |
 
 ## The guides
 

@@ -22,11 +22,12 @@ jobs:
         with:
           submodules: true # deps/mmgr, which this tree tracks as a commit and not as files
 
-      # gcc-multilib conflicts with each cross compiler. gcc-13-multilib has the libraries of 32 bits, and it does not.
+      # gcc-multilib conflicts with each cross compiler. The package with the version of GCC in its name has the libraries of
+      # 32 bits, and it does not.
       - name: Install Ninja, the newest GCC, the compilers of the other targets, their emulator, and the tools of LLVM
         run: |
           sudo add-apt-repository -y ppa:ubuntu-toolchain-r/test
-          sudo apt-get install -y ninja-build gcc-13-multilib gcc-16 llvm qemu-user-static gcc-arm-linux-gnueabihf gcc-powerpc-linux-gnu gcc-s390x-linux-gnu
+          sudo apt-get install -y ninja-build "gcc-$(gcc -dumpversion)-multilib" gcc-16 llvm qemu-user gcc-arm-linux-gnueabihf gcc-powerpc-linux-gnu gcc-s390x-linux-gnu
 
       - name: Run the cases of the comparison
         run: python3 test/verify/verify_test.py
@@ -67,7 +68,7 @@ jobs:
       - name: Install Ninja, a compiler with the high octet first, its emulator, and the tools of LLVM
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build gcc-13-multilib llvm qemu-user-static gcc-powerpc-linux-gnu
+          sudo apt-get install -y ninja-build "gcc-$(gcc -dumpversion)-multilib" llvm qemu-user gcc-powerpc-linux-gnu
 
       - name: Build the library with each compiler
         run: python3 test/harness.py verify --no-compare --target powerpc --root ~/idemip_harness
