@@ -38,6 +38,7 @@ EMBED_BEGIN_DECLS
 #define IDEMIP_NDP_EV_DELEGATE 0x80u  ///< the list of pd_preferred.h changed, and Dhcp6 has to hear of it
 #define IDEMIP_NDP_EV_DISABLED 0x40u  ///< the hardware address is not unique, and IPv6 is off here (RFC 4862 sec 5.4.5)
 #define IDEMIP_NDP_EV_CONFLICT 0x100u ///< another router of the link does not agree, and RaIo::conflict has what
+#define IDEMIP_NDP_EV_LOOPED 0x200u   ///< the link gave a solicitation of an address test back (RFC 7527 sec 4.2)
 
 #if IDEMIP_ENABLE_ND6_TEMPORARY_RULES
 /**

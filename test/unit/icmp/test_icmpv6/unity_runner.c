@@ -52,6 +52,7 @@ extern void test_an_error_about_a_packet_of_no_octets_carries_no_quote(void);
 extern void test_rfc5175_the_first_eight_flags_come_from_the_header(void);
 extern void test_rfc5175_a_flag_of_no_router_advertisement_reads_clear(void);
 extern void test_rfc5175_the_option_carries_flags_8_to_55(void);
+extern void test_rfc5175_a_longer_flags_option_has_the_same_flags(void);
 extern void test_rfc5175_a_second_flags_option_is_ignored(void);
 
 
@@ -153,9 +154,10 @@ int main(void)
   run_test(test_a_type_outside_the_five_has_no_neighbor_discovery_header, "test_a_type_outside_the_five_has_no_neighbor_discovery_header", 676);
   run_test(test_an_error_about_a_packet_of_no_octets_carries_no_quote, "test_an_error_about_a_packet_of_no_octets_carries_no_quote", 692);
   run_test(test_rfc5175_the_first_eight_flags_come_from_the_header, "test_rfc5175_the_first_eight_flags_come_from_the_header", 715);
-  run_test(test_rfc5175_a_flag_of_no_router_advertisement_reads_clear, "test_rfc5175_a_flag_of_no_router_advertisement_reads_clear", 732);
-  run_test(test_rfc5175_the_option_carries_flags_8_to_55, "test_rfc5175_the_option_carries_flags_8_to_55", 752);
-  run_test(test_rfc5175_a_second_flags_option_is_ignored, "test_rfc5175_a_second_flags_option_is_ignored", 774);
+  run_test(test_rfc5175_a_flag_of_no_router_advertisement_reads_clear, "test_rfc5175_a_flag_of_no_router_advertisement_reads_clear", 735);
+  run_test(test_rfc5175_the_option_carries_flags_8_to_55, "test_rfc5175_the_option_carries_flags_8_to_55", 757);
+  run_test(test_rfc5175_a_longer_flags_option_has_the_same_flags, "test_rfc5175_a_longer_flags_option_has_the_same_flags", 781);
+  run_test(test_rfc5175_a_second_flags_option_is_ignored, "test_rfc5175_a_second_flags_option_is_ignored", 801);
 
   return UNITY_END();
 }

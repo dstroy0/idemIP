@@ -4141,6 +4141,8 @@ void idemip_tcp_out_cc_ecn(embed_u8 *work)
 // The MSS Option value takes the other half of RFC 6691 sec 2: "the MTU value SHOULD be decreased by
 // only the size of the fixed IP and TCP headers". MUST-67 holds it at "MMS_R - 20", and MMS_R is
 // EMTU_R less the fixed IP header. A bound that leaves no data octet is ERR, since no segment fits it.
+//
+// RFC 1191 sec 3.1: "hosts SHOULD no longer lower the value they send"
 void idemip_tcp_out_mss(embed_u8 *work)
 {
     if (!work)

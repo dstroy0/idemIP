@@ -686,10 +686,11 @@ void test_solicitations_are_spaced_by_retrans_timer(void)
     TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->tentative, "an address the procedure passed is no longer tentative");
 }
 
-// sec 5.4: the address is unique when no test fires "within RetransTimer milliseconds after having
+// RFC 4862 sec 5.4: the address is unique when no test fires "within RetransTimer milliseconds after having
 // sent DupAddrDetectTransmits Neighbor Solicitations", which sec 5.1 states as "the time a node waits
 // after sending the last Neighbor Solicitation before ending the Duplicate Address Detection
 // process".
+//
 // RFC 9131 sec 5: "DAD MUST be performed on all unicast addresses prior to assigning them to an interface."
 void test_the_procedure_ends_one_retrans_timer_after_the_last_solicitation(void)
 {
@@ -1319,6 +1320,8 @@ void test_a_solicitation_with_a_nonce_this_node_sent_is_its_own_come_back(void)
 // sec 4.2: "If the received NS(DAD) message includes a nonce and no match is found with any stored
 // nonce, the node SHOULD log a system management message for a DAD-failed state". A nonce of another
 // length, or none, is not one this node sent either.
+// RFC 7527 sec 4.2: "If the received NS(DAD) message includes a nonce and no match is found with any stored nonce, the
+// node SHOULD log a system management message for a DAD-failed state and SHOULD update any statistics counter."
 void test_a_solicitation_without_a_nonce_this_node_sent_is_a_duplicate(void)
 {
     static const embed_u8 other[IDEMIP_DAD_NONCE_LEN] = {1u, 2u, 3u, 4u, 5u, 6u};

@@ -392,6 +392,11 @@ void test_a_lease_comes_and_its_address_is_tested(void)
     TEST_ASSERT_EQUAL_HEX32(BROADCAST, to(discover));
     TEST_ASSERT_EQUAL_UINT16(68u, idemip_udp_src_port(udp));
     TEST_ASSERT_TRUE(idemip_udp_cksum_valid(udp, idemip_udp_len(udp), 0u, BROADCAST));
+    // RFC 3442: the size that the client takes is the MTU of the interface at least.
+    TEST_ASSERT_EQUAL_UINT16(1500u,
+                             (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                   .src = option(dhcp_of(discover), IDEMIP_DHCP4_OPT_MAX_MSG_SIZE),
+                                                   .width = MMGR_ENDIAN_16));
     TEST_ASSERT_EQUAL_HEX32(0u, from(request));
     TEST_ASSERT_EQUAL_HEX32(LEASE, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg,
                                                          .src = option(dhcp_of(request), IDEMIP_DHCP4_OPT_REQUESTED_IP),

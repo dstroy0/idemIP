@@ -538,12 +538,14 @@ void idemip_dad_bind(embed_u8 *work)
     io->status = IDEMIP_OK;
 }
 
-// sec 5.4: the procedure runs on a unicast address "prior to assigning them to an interface". A
+// RFC 4862 sec 5.4: the procedure runs on a unicast address "prior to assigning them to an interface". A
 // multicast or unspecified address carries no such assignment, and neither does an address already in
 // the table, so all three are refused rather than retried.
 //
-// sec 5.4: "An interface whose DupAddrDetectTransmits variable is set to zero does not perform
+// RFC 4862 sec 5.4: "An interface whose DupAddrDetectTransmits variable is set to zero does not perform
 // Duplicate Address Detection", so the address is unique on the call that opened it.
+// RFC 7527 sec 3.1: "A service provider router, such as an access concentrator, or network core router, SHOULD support
+// the DAD deactivation per interface."
 void idemip_dad_start(embed_u8 *work)
 {
     if (!work)
@@ -682,6 +684,10 @@ void idemip_dad_find(embed_u8 *work)
 // address." RFC 4429 sec 3.3: "Receipt of such an NS indicates that the address is a duplicate, and it MUST be
 // deconfigured".
 // RFC 9131 sec 8.5: "the host SHOULD silently ignore the received Neighbor Solicitation from the router"
+// RFC 7527 sec 4.2: "If a match is found, the node SHOULD log a system management message, SHOULD update any statistics
+// counter, and MUST drop the received message." RFC 7527 sec 4.2: "If the received NS(DAD) message includes a nonce and
+// no match is found with any stored nonce, the node SHOULD log a system management message for a DAD-failed state and
+// SHOULD update any statistics counter."
 void idemip_dad_ns_in(embed_u8 *work)
 {
     if (!work)

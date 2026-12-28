@@ -284,6 +284,8 @@ void test_the_mtu_boundary_is_where_the_cut_starts(void)
 }
 
 // RFC 791: "ELSE IF DF = 1 THEN discard the datagram". RFC 1191 sec 4 is what the caller answers with.
+//
+// RFC 6864 sec 4.3: "IPv4 datagrams whose DF=1 MUST NOT be fragmented."
 void test_df_on_an_oversized_datagram_is_refused(void)
 {
     make_dgram(200u, EMBED_NULL, 0u, IDEMIP_IP4_FLAG_DF);

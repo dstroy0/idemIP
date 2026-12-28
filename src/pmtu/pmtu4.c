@@ -132,6 +132,14 @@ void idemip_pmtu4_clear(embed_u8 *work)
 // an internet header, a next-hop MTU below the 68 octets sec 4 states the field never falls under,
 // and a search that lands under that floor are all ERR: none of them can be applied, now or on a
 // later call. Nothing here waits on a resource, so nothing here is BUSY.
+//
+// RFC 1191 sec 3: "When a host receives a Datagram Too Big message, it MUST reduce its estimate of the PMTU for the
+// relevant path, based on the value of the Next-Hop MTU field in the message" RFC 1191 sec 3: "after receiving a
+// Datagram Too Big message, a host MUST attempt to avoid eliciting more such messages in the near future." RFC 1191 sec
+// 3: "Hosts using PMTU Discovery MUST detect decreases in Path MTU as fast as possible." RFC 1191 sec 3: "the host MUST
+// force the PMTU Discovery process to converge." RFC 1191 sec 3: "Hosts MUST be able to deal with Datagram Too Big
+// messages that do not include the next-hop MTU" RFC 1191 sec 3: "A host MUST never reduce its estimate of the Path MTU
+// below 68 octets."
 void idemip_pmtu4_too_big(embed_u8 *work)
 {
     if (!work)
@@ -294,6 +302,9 @@ void idemip_pmtu4_plateau_above(embed_u8 *work)
 // BUSY, sec 3 forbidding the attempt before it. An estimate already at the first hop's MTU is BUSY,
 // since a later decrease is what leaves something to raise. A first hop that cannot carry RFC 791's
 // 68 octets is ERR.
+//
+// RFC 1191 sec 3: "because the likelihood is that the PMTU will not have increased, this MUST be done at infrequent
+// intervals."
 void idemip_pmtu4_age(embed_u8 *work)
 {
     if (!work)

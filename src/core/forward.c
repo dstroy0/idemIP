@@ -378,6 +378,9 @@ static void forward_discard4(embed_u8 *work, const Ip4ForwardIo *decision)
 // Default PHB."
 // RFC 2474 sec 5: "It is RECOMMENDED that PHB implementations do not introduce any packet re-ordering within a
 // microflow."
+//
+// RFC 6864 sec 4.1: "All devices that examine IPv4 headers MUST ignore the IPv4 ID field of atomic datagrams."
+// RFC 6864 sec 4.3: "IPv4 datagram transit devices MUST NOT clear the DF bit."
 static void forward_ip4(embed_u8 *work)
 {
     ForwardIo *const io = FORWARD_IO(work);

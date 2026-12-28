@@ -757,6 +757,7 @@ static embed_bool ra_item_ok(const RaItemArgs *args)
 // RFC 9762 sec 6: "Routers MUST allow the P flag to be configured separately from the A flag."
 // RFC 9762 sec 6: "enabling or disabling the P flag MUST NOT trigger automatic changes in the A flag value set by the
 // router."
+// RFC 8028 sec 2.1: "A router SHOULD be able to send such a PIO"
 static embed_u8 ra_item_flags(const RaItemArgs *args)
 {
     if (args->kind == IDEMIP_RA_PREFIX)

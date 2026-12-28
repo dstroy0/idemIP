@@ -156,6 +156,8 @@ void test_the_first_pass_gives_every_value_once_in_order(void)
 //
 // RFC 791 sec 3.2: "the sender must choose the Identifier to be unique for this source, destination pair and
 // protocol for the time the datagram (or any fragment of it) could be alive in the internet"
+// RFC 6864 sec 5.2: "Sources of non-atomic IPv4 datagrams MUST rate-limit their output to comply with the ID uniqueness
+// requirements."
 void test_a_value_comes_back_only_one_mdl_after_it_went(void)
 {
     start_at(work_a, 0u);

@@ -290,6 +290,11 @@ void test_no_plateau_lies_above_the_first_row(void)
 
 // sec 4: the router "MUST include the MTU of that next-hop network in the low-order 16 bits of the
 // ICMP header field that is labelled unused".
+//
+// RFC 1191 sec 3: "When a host receives a Datagram Too Big message, it MUST reduce its estimate of the PMTU for the
+// relevant path, based on the value of the Next-Hop MTU field in the message" RFC 1191 sec 3: "after receiving a
+// Datagram Too Big message, a host MUST attempt to avoid eliciting more such messages in the near future." RFC 1191 sec
+// 3: "Hosts using PMTU Discovery MUST detect decreases in Path MTU as fast as possible."
 void test_the_next_hop_mtu_is_the_estimate(void)
 {
     ready(work_a);
@@ -335,6 +340,7 @@ void test_the_path_comes_from_the_quoted_header(void)
 // sec 4: "This field will never contain a value less than 68, since every router must be able to
 // forward a datagram of 68 octets without fragmentation", and sec 3 forbids reducing below it. A
 // message claiming less can never be applied, so it is ERR and not BUSY.
+// RFC 1191 sec 3: "A host MUST never reduce its estimate of the Path MTU below 68 octets."
 void test_a_next_hop_mtu_below_68_is_refused(void)
 {
     ready(work_a);
@@ -400,6 +406,9 @@ void test_a_message_without_a_whole_quoted_header_is_refused(void)
 // sec 3: "A Datagram Too Big message from an unmodified router can be recognized by the presence of
 // a zero in the (newly-defined) Next-Hop MTU field", and sec 5 then searches Table 7-1 from the
 // returned Total Length.
+//
+// RFC 1191 sec 3: "the host MUST force the PMTU Discovery process to converge."
+// RFC 1191 sec 3: "Hosts MUST be able to deal with Datagram Too Big messages that do not include the next-hop MTU"
 void test_an_old_style_message_searches_the_plateau_table(void)
 {
     ready(work_a);
@@ -526,6 +535,8 @@ void test_a_row_that_was_never_decreased_is_busy(void)
 // sec 3: an increase attempt "MUST NOT be done less than 5 minutes after a Datagram Too Big message
 // has been received for the given destination", and IDEMIP_PMTU4_INCREASE_MS is the recommended
 // twice that. One millisecond short is BUSY; the interval itself is due.
+// RFC 1191 sec 3: "because the likelihood is that the PMTU will not have increased, this MUST be done at infrequent
+// intervals."
 void test_the_raise_waits_out_the_interval(void)
 {
     ready(work_a);

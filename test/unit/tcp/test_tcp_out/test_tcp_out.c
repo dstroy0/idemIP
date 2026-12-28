@@ -3776,6 +3776,8 @@ static IdemIpStatus run_mss(TcpOutMssArgs args)
 
 // RFC 9293 sec 3.7.1 MUST-16: "Eff.snd.MSS = min(SendMSS+20, MMS_S) - TCPhdrsize - IPoptionsize".
 // With no option, the smaller of the two bounds sets it, less the fixed TCP header.
+//
+// RFC 1191 sec 3.1: "hosts SHOULD no longer lower the value they send"
 void test_mss_is_the_smaller_of_send_mss_plus_twenty_and_mms_s_less_twenty(void)
 {
     TEST_ASSERT_EQUAL_INT(
@@ -3786,6 +3788,7 @@ void test_mss_is_the_smaller_of_send_mss_plus_twenty_and_mms_s_less_twenty(void)
     TEST_ASSERT_EQUAL_INT(
         MSS_STATUS, run_mss((TcpOutMssArgs){.send_mss = 1460u, .mms_s = 556u, .emtu_r = 1500u, .ip_version = 4u}));
     TEST_ASSERT_EQUAL_UINT16_MESSAGE(MSS_VALUE(536u), IO(work_a)->res.eff_snd_mss, "MMS_S is the smaller bound");
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(MSS_VALUE(1460u), IO(work_a)->res.mss_option, "a low path MTU lowered the option");
 
     TEST_ASSERT_EQUAL_INT(
         MSS_STATUS, run_mss((TcpOutMssArgs){.send_mss = 1000u, .mms_s = 1480u, .emtu_r = 1500u, .ip_version = 4u}));

@@ -915,6 +915,7 @@ static const Addr6 g_in_ula[2] = {{0xFDu, 1u, 1u, 1u, 1u, 0u, 0u, 9u, [15] = 9u}
 // case of known-local ULAs." RFC 10076 sec 3.3: "Entries MUST be removed from the known-local ULA list and the Policy
 // Table when the announced RIOs or PIOs become invalid, or an interface address is removed, and there is no covering
 // RIO or PIO."
+// RFC 8028 sec 2.1: "A host SHOULD NOT ignore a PIO simply because both L and A flags are cleared"
 void test_rfc10076_a_local_prefix_counts_while_a_router_has_it(void)
 {
     one_host();
@@ -1094,6 +1095,27 @@ void test_a_router_makes_no_optimistic_address(void)
     setUp();
 }
 
+// RFC 7527 sec 4.2: "If a match is found, the node SHOULD log a system management message, SHOULD update any statistics
+// counter, and MUST drop the received message."
+void test_rfc7527_a_link_that_gives_a_solicitation_back_is_an_event(void)
+{
+#if IDEMIP_ENABLE_ND6_ENHANCED_DAD
+    g_echo = EMBED_TRUE;
+    hosts_up(1u);
+    run_for(3000u);
+    TEST_ASSERT_NULL(link_local(0u));
+    TEST_ASSERT_EQUAL_HEX16(IDEMIP_NDP_EV_LOOPED, events(0u));
+    g_echo = EMBED_FALSE;
+    run_for(9000u);
+    TEST_ASSERT_NOT_NULL(link_local(0u));
+    TEST_ASSERT_EQUAL_HEX16(IDEMIP_NDP_EV_ADDRESS, events(0u) & (embed_u16)~IDEMIP_NDP_EV_LOOPED);
+    run_for(1000u);
+    TEST_ASSERT_EQUAL_HEX16(0u, events(0u));
+#else
+    TEST_IGNORE_MESSAGE("a solicitation has no nonce");
+#endif
+}
+
 // RFC 7527 sec 4.2 has a node drop its own solicitation, and an optimistic address gives no answer to it. The test ends
 // after the link gives none back.
 void test_an_optimistic_address_does_not_answer_itself(void)
@@ -1108,7 +1130,7 @@ void test_an_optimistic_address_does_not_answer_itself(void)
     g_echo = EMBED_FALSE;
     run_for(9000u);
     TEST_ASSERT_NOT_NULL(global(0u));
-    TEST_ASSERT_EQUAL_HEX8(IDEMIP_NDP_EV_ADDRESS, events(0u));
+    TEST_ASSERT_EQUAL_HEX16(IDEMIP_NDP_EV_ADDRESS | IDEMIP_NDP_EV_LOOPED, events(0u));
     for (unsigned i = 0u; i < count(0u, NA); i++)
     {
         TEST_ASSERT_EQUAL_HEX8_ARRAY_MESSAGE(g_all_routers, idemip_ip6_dst(ip_of(sent(0u, NA, i))), IDEMIP_IP6_ADDR_LEN,
@@ -1120,6 +1142,9 @@ void test_an_optimistic_address_does_not_answer_itself(void)
 }
 
 // RFC 4862 sec 5.1: a DupAddrDetectTransmits of zero has no test, and the address is there at once.
+//
+// RFC 7527 sec 3.1: "A service provider router, such as an access concentrator, or network core router, SHOULD support
+// the DAD deactivation per interface."
 void test_an_interface_with_no_test_has_its_address_at_once(void)
 {
     static const IdemIpDadCfg none = {.transmits = 0u};
@@ -1760,6 +1785,31 @@ void test_rfc9131_a_new_address_goes_to_the_routers(void)
     setUp();
 }
 #endif
+
+// RFC 5942 sec 4: "The assignment of an IPv6 address -- whether through IPv6 stateless address autoconfiguration
+// [RFC4862], DHCPv6 [RFC3315], or manual configuration -- MUST NOT implicitly cause a prefix derived from that address
+// to be treated as on-link and added to the Prefix List."
+void test_an_address_alone_puts_no_prefix_on_the_link(void)
+{
+    static const Addr6 peer = {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 1u, [15] = 0x99u};
+    const OutputIo *const out = IDEMIP_OUTPUT_IO(g_host[0].u.output);
+    one_host();
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, assign(0u, g_own, 3000u, EMBED_FALSE));
+    advertisement(1800u, 0u);
+    tell(g_router, g_all_nodes);
+    run_for(3000u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_own, global(0u), IDEMIP_IP6_ADDR_LEN);
+    (void)path_to(0u, peer);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_router, out->path.next_hop6, IDEMIP_IP6_ADDR_LEN);
+    // The same prefix with the L flag.
+    advertisement(1800u, 0u);
+    option_prefix(g_own, IDEMIP_ICMP6_ND_PREFIX_FLAG_L, 9000u, 9000u);
+    tell(g_router, g_all_nodes);
+    run_for(2u);
+    (void)path_to(0u, peer);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(peer, out->path.next_hop6, IDEMIP_IP6_ADDR_LEN);
+}
 
 // An advertisement about an address that the cache does not have. A router makes an entry from its option, and a host
 // makes none.

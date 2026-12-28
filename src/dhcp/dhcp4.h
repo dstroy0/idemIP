@@ -439,11 +439,14 @@ typedef struct
  *
  * @var Dhcp4BuildArgs::out the buffer, IDEMIP_DHCP4_FIXED_LEN or more
  * @var Dhcp4BuildArgs::cap octets of it
+ * @var Dhcp4BuildArgs::mtu the MTU of the interface, which option 57 gives the server (RFC 3442). One below
+ *                          IDEMIP_DHCP4_MSG_MIN, such as 0, sends IDEMIP_DHCP4_MSG_MIN
  */
 typedef struct
 {
     embed_u8 *out;
     embed_word cap;
+    embed_u16 mtu;
 } Dhcp4BuildArgs;
 
 /**

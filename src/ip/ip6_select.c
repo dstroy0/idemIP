@@ -540,7 +540,8 @@ static int ip6_select_cmp_source(embed_u8 *work, embed_u8 ia, embed_u8 ib, const
     // RFC 6724 sec 5 rule 5.5: "If SA or SA's prefix is assigned by the selected next-hop that will be used to send
     // to D and SB or SB's prefix is assigned by a different next-hop, then prefer SA." RFC 10076 sec 3.2
     // makes this rule "a requirement for all nodes". The flag comes with the candidate, since the table of the
-    // routers and their prefixes is in nd6 (RFC 8028 sec 3.1).
+    // routers and their prefixes is in nd6 (RFC 8028 sec 3.1). RFC 8028 sec 3.3: "this selection rule SHOULD be
+    // implemented in a host following the recommendation in the previous section."
     *rule = IDEMIP_IP6_SELECT_RULE_5_5;
     if (sa->next_hop != sb->next_hop)
     {

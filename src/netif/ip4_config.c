@@ -791,7 +791,8 @@ static embed_bool conf_build(embed_u8 *work)
     Dhcp4Io *const dhcp = IDEMIP_DHCP4_IO(ctx->cfg.dhcp4);
     embed_u8 *const datagram = work + IDEMIP_IP4_CONFIG_OFF_MSG;
     dhcp->build_args = (Dhcp4BuildArgs){.out = datagram + IDEMIP_UDP_HDR_LEN,
-                                        .cap = (embed_word)IDEMIP_IP4_CONFIG_MSG_BYTES - IDEMIP_UDP_HDR_LEN};
+                                        .cap = (embed_word)IDEMIP_IP4_CONFIG_MSG_BYTES - IDEMIP_UDP_HDR_LEN,
+                                        .mtu = conf_interface(work)->mtu};
     Dhcp4.build(ctx->cfg.dhcp4);
     if (dhcp->status != IDEMIP_OK)
     {

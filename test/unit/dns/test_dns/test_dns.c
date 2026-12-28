@@ -768,6 +768,7 @@ void test_two_questions_that_are_out_have_two_ids(void)
 //
 // RFC 1035 sec 2.3.1: "Labels must be 63 characters or less."
 // RFC 1035 sec 3.1: "The high order two bits of every length octet must be zero"
+// RFC 1034 sec 3.5: "Labels must be 63 characters or less."
 void test_query_refuses_a_label_past_sixty_three_octets(void)
 {
     static char big[80];

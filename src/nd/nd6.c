@@ -880,6 +880,9 @@ static embed_bool nd6_dest_is(const Nd6Destination *d, const embed_u8 *dst, cons
 //
 // RFC 8504 sec 5.10: "Hosts that may be deployed in such multihomed environments SHOULD follow the guidance given in
 // [RFC8028]."
+// RFC 8028 sec 3.2: "A host SHOULD select default routers for each prefix it is assigned an address in."
+// RFC 8028 sec 3.2: "when a host sends a packet using a source address in one of those prefixes and has no history
+// directing it otherwise, it SHOULD send it to the indicated default router."
 static embed_bool nd6_router_advertised(embed_u8 *work, const embed_u8 *router, const embed_u8 *src)
 {
 #if IDEMIP_ENABLE_ND6_SOURCE_ROUTER
@@ -1555,6 +1558,8 @@ static embed_u8 nd6_destination_add(embed_u8 *work, const embed_u8 *dst, const e
 }
 
 // RFC 8201 sec 5.2: "a node must associate a PMTU value with some local representation of a path."
+// RFC 8028 sec 3.5: "the host SHOULD include the prefix in such history, whatever the setting of the L and A flags in
+// the PIO."
 void idemip_nd6_dest_set(embed_u8 *work)
 {
     if (!work)
@@ -1809,6 +1814,12 @@ void idemip_nd6_prefix_set(embed_u8 *work)
     io->status = IDEMIP_OK;
 }
 
+// RFC 5942 sec 4: "A correctly implemented IPv6 host MUST adhere to the following rules: 1."
+// RFC 5942 sec 4: "Implementations compliant with [RFC4861] MUST adhere to the following rules."
+// RFC 5942 sec 4: "The host MUST NOT assume that all destinations are on-link."
+// RFC 5942 sec 4: "The assignment of an IPv6 address -- whether through IPv6 stateless address autoconfiguration
+// [RFC4862], DHCPv6 [RFC3315], or manual configuration -- MUST NOT implicitly cause a prefix derived from that address
+// to be treated as on-link and added to the Prefix List."
 static embed_bool nd6_on_link(embed_u8 *work, const embed_u8 *addr, embed_u8 *index)
 {
     embed_u8 best_len = 0u;
@@ -2467,6 +2478,7 @@ static void nd6_view_prefix(embed_u8 *work)
 }
 #endif
 
+// RFC 8028 sec 3.1: "the host's characterization of each default router SHOULD include the prefixes it has announced"
 void idemip_nd6_router_prefix_set(embed_u8 *work)
 {
     if (!work)
@@ -3002,6 +3014,8 @@ static embed_bool nd6_solicit_due(embed_u8 *work, embed_u32 now, embed_u32 retra
 // neighbor invokes the next-hop determination procedure again."
 // RFC 8504 sec 5.4: "Hosts MUST also implement Neighbor Unreachability Detection (NUD) for all paths between hosts and
 // neighboring nodes."
+// RFC 5942 sec 4: "the host MUST then consider addresses of the prefix to be off-link"
+// RFC 5942 sec 4: "the host MUST then update its Prefix List with respect to the entry."
 static void nd6_sweep(embed_u8 *work)
 {
     Nd6Io *io = ND6_IO(work);

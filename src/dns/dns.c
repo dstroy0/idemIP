@@ -420,6 +420,7 @@ static embed_bool dns_name_eq_wire(const embed_u8 *msg, embed_word len, embed_wo
  * IDEMIP_DNS_LABEL_MAX, and an encoding past IDEMIP_DNS_NAME_WIRE_MAX are each refused.
  *
  * RFC 1035 sec 2.3.1: "Labels must be 63 characters or less."
+ * RFC 1034 sec 3.5: "Labels must be 63 characters or less."
  *
  * RFC 1035 sec 3.1: "The high order two bits of every length octet must be zero"
  */

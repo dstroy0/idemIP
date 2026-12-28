@@ -546,6 +546,10 @@ void test_the_header_has_what_the_caller_asked_for(void)
 }
 
 // RFC 6864 sec 4.3: no two datagrams that can be fragmented have one Identification. sec 4.1 frees one with DF from it.
+// RFC 6864 sec 4.1: "The IPv4 ID field MUST NOT be used for purposes other than fragmentation and reassembly."
+// RFC 6864 sec 4.2: "The IPv4 ID of non-atomic datagrams MUST NOT be reused when sending a copy of an earlier
+// non-atomic datagram." RFC 6864 sec 4.3: "Sources emitting non-atomic datagrams MUST NOT repeat IPv4 ID values within
+// one MDL for a given source address/destination address/protocol tuple."
 void test_each_datagram_that_can_be_fragmented_has_its_own_identification(void)
 {
     learn(PEER0, g_peer_mac, 0u);

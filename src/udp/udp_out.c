@@ -259,6 +259,8 @@ static embed_u16 udp_out_path(embed_u8 *work)
 // RFC 768: "If the computed checksum is zero, it is transmitted as all ones"
 // RFC 8200 sec 8.1: "an IPv6 node must compute a UDP checksum over the packet and the pseudo-header, and, if that
 // computation yields a result of zero, it must be changed to hex FFFF for placement in the UDP header."
+// RFC 6935 sec 5: "an IPv6 node MUST compute a UDP checksum over the packet and the pseudo-header, and, if that
+// computation yields a result of zero, the checksum MUST be changed to hex FFFF for placement in the UDP header"
 static void udp_out_head(const UdpOutTo *to, embed_u8 *udp, embed_u16 len, embed_bool sum)
 {
     idemip_udp_build(udp, to->src_port, to->dst_port, len);

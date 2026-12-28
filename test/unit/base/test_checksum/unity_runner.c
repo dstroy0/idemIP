@@ -87,9 +87,9 @@ int main(void)
   run_test(test_odd_length_pads_high_half, "test_odd_length_pads_high_half", 87);
   run_test(test_accumulation_splits, "test_accumulation_splits", 96);
   run_test(test_empty_span, "test_empty_span", 104);
-  run_test(test_the_word_path_matches_the_section_1_definition, "test_the_word_path_matches_the_section_1_definition", 139);
-  run_test(test_a_split_sum_matches_a_whole_one_at_every_cut, "test_a_split_sum_matches_a_whole_one_at_every_cut", 170);
-  run_test(test_a_sealed_span_verifies_at_every_length, "test_a_sealed_span_verifies_at_every_length", 191);
+  run_test(test_the_word_path_matches_the_section_1_definition, "test_the_word_path_matches_the_section_1_definition", 140);
+  run_test(test_a_split_sum_matches_a_whole_one_at_every_cut, "test_a_split_sum_matches_a_whole_one_at_every_cut", 171);
+  run_test(test_a_sealed_span_verifies_at_every_length, "test_a_sealed_span_verifies_at_every_length", 192);
 
   return UNITY_END();
 }

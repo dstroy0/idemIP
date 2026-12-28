@@ -394,6 +394,9 @@ EMBED_INLINE embed_bool icmp6_nd_opts_ok(const Icmp6Ctx *c)
  * Router Advertisement message." The caller has proved that each option closes in the message, and that no
  * Length is zero.
  */
+// RFC 5175 sec 4: "The length MUST be checked when processing the option in order to allow for future expansion of this
+// option." RFC 5175 sec 4: "MUST ignore any unrecognized data, and MUST be able to recognize the specific length in
+// order to skip over unrecognized bits."
 EMBED_INLINE embed_u8 icmp6_ra_flags_ext(const Icmp6Ctx *c)
 {
     embed_word at = (embed_word)IDEMIP_ICMP6_RA_HDR_LEN;
@@ -416,6 +419,8 @@ EMBED_INLINE embed_u8 icmp6_ra_flags_ext(const Icmp6Ctx *c)
  * RFC 5175 sec 4: a receiver "MUST ignore the option if it occurs in a message other than a Router
  * Advertisement." RFC 4861 sec 6.1.2 discards a message whose options do not close.
  */
+// RFC 5175 sec 4: "MUST ignore the option if the Length is less than 1."
+// RFC 5175 sec 4: "MUST ignore any unknown flag bits."
 EMBED_INLINE embed_bool icmp6_ra_flag(const Icmp6Ctx *c)
 {
     if (c->len < (embed_word)IDEMIP_ICMP6_RA_HDR_LEN || c->bit > IDEMIP_ICMP6_RA_BIT_MAX ||

@@ -729,6 +729,9 @@ void test_rfc5175_the_first_eight_flags_come_from_the_header(void)
 
 // The flags read clear in a message cut short, in another type, in one whose options do not close, and past bit 55. RFC
 // 5175 sec 4: a receiver "MUST ignore the option if the Length is less than 1."
+//
+// RFC 5175 sec 4: "MUST ignore the option if it occurs in a message other than a Router Advertisement."
+// RFC 5175 sec 4: "MUST ignore the option if the Length is less than 1."
 void test_rfc5175_a_flag_of_no_router_advertisement_reads_clear(void)
 {
     ra_begin();
@@ -749,6 +752,8 @@ void test_rfc5175_a_flag_of_no_router_advertisement_reads_clear(void)
 
 // RFC 5175 sec 4: "The bit fields within the option are numbered from left to right, from 8 to 55 (starting as bit
 // offset 16 in the option)". The table carries the same entry. With the feature off, the option is ignored.
+//
+// RFC 5175 sec 4: "MUST ignore any unknown flag bits."
 void test_rfc5175_the_option_carries_flags_8_to_55(void)
 {
     const embed_bool on = IDEMIP_ENABLE_ND6_RA_FLAGS ? EMBED_TRUE : EMBED_FALSE;
@@ -767,6 +772,29 @@ void test_rfc5175_the_option_carries_flags_8_to_55(void)
         const embed_bool want = (on && (bit == 8u || bit == 35u || bit == 55u)) ? EMBED_TRUE : EMBED_FALSE;
         TEST_ASSERT_EQUAL_INT(want, icmp6_nd.ra_flag(msg, len, bit));
     }
+}
+
+// An option of two units has the 48 flags in its first one. The octets behind them are no flags of the next option.
+//
+// RFC 5175 sec 4: "The length MUST be checked when processing the option in order to allow for future expansion of this
+// option." RFC 5175 sec 4: "MUST ignore any unrecognized data, and MUST be able to recognize the specific length in
+// order to skip over unrecognized bits."
+void test_rfc5175_a_longer_flags_option_has_the_same_flags(void)
+{
+    ra_begin();
+    embed_u8 *const option = msg + IDEMIP_ICMP6_RA_HDR_LEN;
+    fill_bytes(option, 0xFFu, 16u);
+    option[0] = (embed_u8)IDEMIP_ICMP6_ND_OPT_RA_FLAGS;
+    option[1] = 2u;
+    option[2] = 0x40u;
+    option[7] = 0xFEu;
+    option[16] = (embed_u8)IDEMIP_ICMP6_ND_OPT_MTU;
+    option[17] = 1u;
+    const embed_word len = IDEMIP_ICMP6_RA_HDR_LEN + 24u;
+    TEST_ASSERT_FALSE(idemip_icmp6_ra_flag(msg, len, IDEMIP_ICMP6_RA_BIT_EXT));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ENABLE_ND6_RA_FLAGS, idemip_icmp6_ra_flag(msg, len, IDEMIP_ICMP6_RA_BIT_EXT + 1u));
+    TEST_ASSERT_FALSE(idemip_icmp6_ra_flag(msg, len, IDEMIP_ICMP6_RA_BIT_MAX));
+    TEST_ASSERT_FALSE(idemip_icmp6_ra_flag(msg, len, IDEMIP_ICMP6_RA_BIT_MAX + 1u));
 }
 
 // RFC 5175 sec 4: a receiver "MUST ignore all instances of the option except the first one encountered in the Router

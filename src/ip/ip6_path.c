@@ -178,6 +178,8 @@ static embed_bool path6_cached(const Ip6PathArgs *args, embed_u8 netif, const em
 
 // RFC 4861 sec 5.2 on one interface. src is null while no source is there, and the Destination Cache has such an entry
 // too, so the routers that take turns do not change the source address of a destination.
+//
+// RFC 5942 sec 4: "The host MUST NOT perform address resolution for non-link- local addresses."
 static void path6_way(const Ip6PathArgs *args, embed_u8 netif, const embed_u8 *src, Path6Way *way)
 {
     embed_u8 *const work = args->nd6[netif];

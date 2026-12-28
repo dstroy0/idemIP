@@ -101,11 +101,17 @@ void test_a_field_that_fills_the_body_carries_no_structure(void)
 }
 
 // sec 4: a structure follows a field of at least 128 octets.
+//
+// RFC 4884 sec 3: "the "original datagram" field MUST contain at least 128 octets."
+// RFC 4884 sec 4: "the "original datagram" field MUST contain at least 128 octets."
 void test_a_structure_behind_a_short_field_is_refused(void)
 {
     put_ext_hdr(124u, IDEMIP_ICMP_EXT_VERSION);
     put_obj(128u, 4u);
     assert_refused(icmp_ext.split(body, 132u, 124u));
+    put_ext_hdr(128u, IDEMIP_ICMP_EXT_VERSION);
+    put_obj(132u, 4u);
+    assert_split(icmp_ext.split(body, 136u, 128u), 128u, 8u);
 }
 
 // sec 7: "An all-zero value means that no checksum was transmitted."

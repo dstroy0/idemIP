@@ -265,6 +265,13 @@ static embed_bool icmp_in_quote_split(IcmpInIo *io, const embed_u8 *msg, embed_w
 // layer."
 // RFC 1812 sec 4.3.3.4: "When the router receives (i.e., is destined for the router) a Time Exceeded message, it MUST
 // comply with [INTRO:2]."
+// RFC 6633 sec 3: "TCP MUST silently discard any received ICMP Source Quench messages."
+// RFC 6633 sec 4: "A router MUST ignore any ICMP Source Quench messages it receives."
+// RFC 6633 sec 5: "UDP endpoints MUST silently discard received ICMP Source Quench messages."
+// RFC 6633 sec 5: "DCCP and SCTP endpoints MUST silently discard received ICMP Source Quench messages."
+// RFC 6633 sec 6: "If a Source Quench message is received by any other transport- protocol instance, it MUST be
+// silently ignored." RFC 6633 sec 8: "Hosts, security gateways, and firewalls MUST silently discard received ICMP
+// Source Quench packets"
 static void icmp_in_error_arrived(IcmpInIo *io, const embed_u8 *msg, embed_word msg_len)
 {
     // RFC 6633 sec 3: "If a Source Quench message is received, the IP layer MAY silently discard it",

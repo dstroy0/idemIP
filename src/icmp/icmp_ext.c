@@ -62,6 +62,8 @@ embed_bool idemip_icmp_ext_valid(const embed_u8 *ext, embed_word ext_len)
 // "Improperly specified length attributes and other syntax problems may result in buffer overruns."
 // A field that fills the body carries no structure behind it. A structure behind a field shorter
 // than IDEMIP_ICMP_EXT_QUOTE_MIN, or one that fails its checks, refuses the whole message.
+// RFC 4884 sec 3: "the "original datagram" field MUST contain at least 128 octets."
+// RFC 4884 sec 4: "the "original datagram" field MUST contain at least 128 octets."
 IdemIpIcmpExtSplit idemip_icmp_ext_split(const embed_u8 *body, embed_word body_len, embed_word field_len)
 {
     IdemIpIcmpExtSplit split = {.quote_len = 0u, .ext_len = 0u, .ok = EMBED_FALSE};

@@ -1227,6 +1227,7 @@ static embed_bool ndp_is_snac(const NdpInputArgs *args)
 // RFC 9762 sec 7.1: "the client SHOULD prefer to form addresses from the delegated prefix instead of using individual
 // addresses in the on-link prefix(es)."
 // RFC 9762 sec 7.1: "the client SHOULD NOT use SLAAC to obtain IPv6 addresses from PIOs with the P and A bits set."
+// RFC 8028 sec 2.1: "A host SHOULD NOT ignore a PIO simply because both L and A flags are cleared"
 static void ndp_prefix(embed_u8 *work, const embed_u8 *option, const NdpInputArgs *args, embed_bool delay,
                        embed_bool optimistic)
 {
@@ -1606,6 +1607,8 @@ static void ndp_reply(embed_u8 *work, embed_u8 index, const embed_u8 *asker, emb
 // RFC 4862 sec 5.4.1: "A node MUST silently discard any Neighbor Solicitation or Advertisement message that does not
 // pass the validity checks specified in [RFC4861]."
 // RFC 4890 sec 4.1: "Node implementations must accept these messages delivered locally on a link"
+// RFC 7527 sec 4.2: "If a match is found, the node SHOULD log a system management message, SHOULD update any statistics
+// counter, and MUST drop the received message."
 static embed_bool ndp_solicited(embed_u8 *work, const NdpInputArgs *args)
 {
     static const embed_u8 groups[IDEMIP_IP6_ADDR_LEN] = {0xFFu, 0x02u, [11] = 0x01u, [12] = 0xFFu};
@@ -1639,6 +1642,7 @@ static embed_bool ndp_solicited(embed_u8 *work, const NdpInputArgs *args)
         ndp_duplicate(work, index, dad->verdict.disable_ip);
         return EMBED_TRUE;
     }
+    ndp_tell(work, dad->verdict.looped ? IDEMIP_NDP_EV_LOOPED : 0u);
     if (dad->tentative || dad->verdict.looped)
     {
         return EMBED_TRUE;

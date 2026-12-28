@@ -1210,6 +1210,10 @@ void test_start_is_refused_while_a_transaction_runs(void)
 // RFC 1542 sec 3.5: "It is RECOMMENDED that a BOOTP client always fill the first four octets of the 'vend' (vendor
 // information) field" RFC 1542 sec 3.5: "A BOOTP client SHOULD do this even if it has no special information to
 // communicate to the BOOTP server" RFC 1542 sec 3.5: "a BOOTP client SHOULD use the dotted decimal value 99.130.83.99"
+// RFC 3442: "DHCP clients that support this option and that send a DHCP Parameter Request List option MUST request both
+// this option and the Router option [4] in the DHCP Parameter Request List." RFC 3442: "The Classless Static Routes
+// option code MUST appear in the parameter request list prior to both the Router option code and the Static Routes
+// option code, if present."
 void test_the_discover_carries_the_table_5_fields(void)
 {
     to_selecting(work_a);
@@ -1263,6 +1267,27 @@ void test_the_discover_carries_the_table_5_fields(void)
 
     // Table 5: "Server identifier ... MUST NOT" in a DHCPDISCOVER.
     TEST_ASSERT_NULL(opt_find(g_out, IDEMIP_DHCP4_IO(work_a)->len, IDEMIP_DHCP4_OPT_SERVER_ID, &n));
+}
+
+// RFC 2132 sec 9.10 has 576 as the least value of the option.
+//
+// RFC 3442: "clients implementing the Classless Static Route option SHOULD send a Maximum DHCP Message Size [4] option
+// if the DHCP client's TCP/IP stack is capable of receiving larger IP datagrams." RFC 3442: "the client SHOULD set the
+// value of this option to at least the MTU of the interface that the client is configuring."
+void test_the_discover_says_how_large_a_message_the_interface_takes(void)
+{
+    static const embed_u16 mtu[4] = {0u, 575u, 1500u, 9000u};
+    for (unsigned i = 0u; i < 4u; i++)
+    {
+        embed_u8 n = 0u;
+        Dhcp4.clear(work_a);
+        IDEMIP_DHCP4_IO(work_a)->build_args.mtu = mtu[i];
+        to_selecting(work_a);
+        const embed_u8 *const v = opt_find(g_out, IDEMIP_DHCP4_IO(work_a)->len, IDEMIP_DHCP4_OPT_MAX_MSG_SIZE, &n);
+        TEST_ASSERT_NOT_NULL(v);
+        TEST_ASSERT_EQUAL_UINT8(2u, n);
+        TEST_ASSERT_EQUAL_UINT16((i < 2u) ? IDEMIP_DHCP4_MSG_MIN : mtu[i], get16(v));
+    }
 }
 
 // RFC 1542 sec 2.1: every BOOTP entity checks that the message is "large enough to contain the
@@ -1374,6 +1399,9 @@ void test_a_reply_with_the_client_identifier_this_client_sends_matches_only_when
 // client MUST compare that client identifier to the one it is configured to send. If the two client
 // identifiers do not match, the client MUST silently discard the message." Each row differs from the
 // identifier of g_cfg_a in one place.
+//
+// RFC 6842 sec 3: "not sent by client) When a client receives a DHCP message containing a 'client identifier' option,
+// the client MUST compare that client identifier to the one it is configured to send."
 void test_a_reply_with_another_client_identifier_is_discarded(void)
 {
     enum
@@ -1602,6 +1630,13 @@ void test_a_list_past_its_bound_keeps_the_preferred_addresses(void)
 // corresponding bit in the mask is zero", as its example 129.210.177.132/25 shows, and a router of
 // 0.0.0.0 is a subnet on the link. With option 121 present, "the DHCP client MUST ignore the Router
 // option", and the route of width 0 names the router. RFC 3396 joins the option from its two parts.
+//
+// RFC 3442: "DHCP clients that support this option MUST NOT install the routes specified in the Static Routes option
+// (option code 33) if both a Static Routes option and the Classless Static Routes option are provided." RFC 3442: "if
+// the DHCP server returns both a Classless Static Routes option and a Static Routes option, the DHCP client MUST ignore
+// the Static Routes option." RFC 3442: "DHCP clients requesting this option, and DHCP servers sending this option, MUST
+// implement DHCP option concatenation [5]." RFC 3442: "the DHCP client MUST zero any bits in the subnet number where
+// the corresponding bit in the mask is zero."
 void test_the_classless_routes_are_decoded_and_the_router_option_ignored(void)
 {
     embed_u8 routes[29];
@@ -1632,6 +1667,8 @@ void test_the_classless_routes_are_decoded_and_the_router_option_ignored(void)
     msg_opt32(IDEMIP_DHCP4_OPT_SERVER_ID, IP_SERVER);
     msg_opt(IDEMIP_DHCP4_OPT_ROUTES, 13u, routes);
     msg_opt32(IDEMIP_DHCP4_OPT_ROUTER, 0x0A0A0A0Au);
+    static const embed_u8 classful[8] = {10u, 9u, 9u, 9u, 10u, 8u, 8u, 8u};
+    msg_opt(33u, EMBED_SIZEOF(classful), classful); // RFC 2132 sec 5.8, the Static Routes option
     msg_opt(IDEMIP_DHCP4_OPT_ROUTES, 16u, routes + 13);
     msg_end();
     feed(work_a);
@@ -4042,6 +4079,10 @@ void test_the_discover_and_the_request_carry_option_145(void)
 //
 // RFC 6704 sec 3.1.4: "The client MUST record the Forcerenew Nonce from any valid ACK it receives, if the ACK contains
 // one."
+// RFC 3118 sec 2: "If the RDM field contains 0x00, the replay detection field MUST be set to the value of a
+// monotonically increasing counter." RFC 3118 sec 2: "This method MUST be supported by all protocols." RFC 3118 sec 3:
+// "Because a DHCP relay agent may alter the values of the 'giaddr' and 'hops' fields in the DHCP message, the contents
+// of those two fields MUST be set to zero for the computation of any hash function over the message header."
 void test_a_signed_forcerenew_starts_a_renewal(void)
 {
     renew_to_bound(3600u);

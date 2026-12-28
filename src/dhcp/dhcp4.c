@@ -472,6 +472,7 @@ static void dhcp4_fold_list(Dhcp4Folded *option, embed_u8 octet, embed_u32 *out,
 // The route in progress is whole. RFC 3442: "the subnet number installed in the routing table is the
 // logical AND of the subnet number and subnet mask". A width past 32 gives no mask, and the message
 // that carried it is discarded.
+// RFC 3442: "the DHCP client MUST zero any bits in the subnet number where the corresponding bit in the mask is zero."
 static void dhcp4_route_done(Dhcp4Opts *o)
 {
     o->route.at = 0u;
@@ -500,6 +501,8 @@ static void dhcp4_route_done(Dhcp4Opts *o)
 // of the subnet mask, followed by all the significant octets of the subnet number", and "The number of
 // significant octets is the width of the subnet mask divided by eight, rounding up". The router's 4
 // octets follow it.
+// RFC 3442: "DHCP clients requesting this option, and DHCP servers sending this option, MUST implement DHCP option
+// concatenation [5]."
 static void dhcp4_fold_route(Dhcp4Opts *o, embed_u8 octet)
 {
     // Explicit cast narrows the count: input refuses a message past IDEMIP_DHCP4_MSG_MAX octets.
@@ -535,6 +538,11 @@ static void dhcp4_fold_route(Dhcp4Opts *o, embed_u8 octet)
 }
 
 // The bit of DHCP4_HAS_* an option code sets, or 0 for an option this client does not read.
+//
+// RFC 3442: "DHCP clients that support this option MUST NOT install the routes specified in the Static Routes option
+// (option code 33) if both a Static Routes option and the Classless Static Routes option are provided." RFC 3442: "if
+// the DHCP server returns both a Classless Static Routes option and a Static Routes option, the DHCP client MUST ignore
+// the Static Routes option."
 static embed_u32 dhcp4_bit(embed_u8 code)
 {
     switch (code)
@@ -816,6 +824,9 @@ static embed_bool dhcp4_list_ok(embed_u32 has, embed_u32 bit, embed_u16 len)
 // RFC 3396 sec 4 joins the instances first, and the lengths RFC 2132 and RFC 3442 give each option
 // hold for the whole. A fixed option of another length, a list that is not whole addresses, or a route
 // with a bad width or cut short makes the message one to discard.
+//
+// RFC 6842 sec 3: "not sent by client) When a client receives a DHCP message containing a 'client identifier' option,
+// the client MUST compare that client identifier to the one it is configured to send."
 static embed_bool dhcp4_whole(const Dhcp4Opts *o)
 {
     const embed_bool fixed = dhcp4_fixed_ok(o->has, DHCP4_HAS_MSG_TYPE, o->type.len, 1u) &&       // sec 9.6
@@ -993,6 +1004,8 @@ static embed_u64 dhcp4_replay(const Dhcp4Opts *o)
 // Whether the replay detection value of option 90 is past the last one. RFC 3118 sec 2: "If the RDM field
 // contains 0x00, the replay detection field MUST be set to the value of a monotonically increasing
 // counter."
+// RFC 3118 sec 2: "If the RDM field contains 0x00, the replay detection field MUST be set to the value of a
+// monotonically increasing counter." RFC 3118 sec 2: "This method MUST be supported by all protocols."
 static embed_bool dhcp4_replay_ok(const Dhcp4Ctx *ctx, const Dhcp4Opts *o)
 {
     const embed_u64 last = EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->replay);
@@ -1680,6 +1693,8 @@ static void dhcp4_shuffle_params(Dhcp4Ctx *ctx, embed_u8 *list, embed_u8 count)
 // RFC 8925 sec 3.2: "The IPv6-Only Preferred option SHOULD be included in the Parameter Request List in DHCPREQUEST
 // messages"
 // RFC 4039 sec 3: "The Rapid Commit option MUST NOT appear in a Parameter Request List option [RFC2132]."
+// RFC 3442: "DHCP clients that support this option and that send a DHCP Parameter Request List option MUST request both
+// this option and the Router option [4] in the DHCP Parameter Request List."
 static embed_word dhcp4_opt_params(Dhcp4Ctx *ctx, embed_u8 *out, embed_word at, embed_u8 type)
 {
     const IdemIpDhcp4Cfg *const cfg = ctx->cfg;
@@ -1718,6 +1733,10 @@ static embed_word dhcp4_opt_params(Dhcp4Ctx *ctx, embed_u8 *out, embed_word at, 
 //
 // RFC 4039 sec 3.1: "The 'requested IP address' option MUST be set to the value of 'yiaddr' in the DHCPOFFER message
 // from the server."
+//
+// RFC 3442: "clients implementing the Classless Static Route option SHOULD send a Maximum DHCP Message Size [4] option
+// if the DHCP client's TCP/IP stack is capable of receiving larger IP datagrams." RFC 3442: "the client SHOULD set the
+// value of this option to at least the MTU of the interface that the client is configuring."
 static embed_word dhcp4_opt(embed_u8 *work, embed_u8 *out, embed_word at, embed_u8 code, embed_u8 type)
 {
     Dhcp4Ctx *const ctx = DHCP4_CTX(work);
@@ -1753,7 +1772,10 @@ static embed_word dhcp4_opt(embed_u8 *work, embed_u8 *out, embed_word at, embed_
                    ? dhcp4_opt_octets(out, at, code, dhcp4_in_use, (embed_u8)(EMBED_SIZEOF(dhcp4_in_use) - 1u))
                    : dhcp4_opt_octets(out, at, code, dhcp4_over, (embed_u8)(EMBED_SIZEOF(dhcp4_over) - 1u));
     case IDEMIP_DHCP4_OPT_MAX_MSG_SIZE: // sec 9.10's minimum legal value is 576
-        return dhcp4_opt_u16(out, at, code, (embed_u16)IDEMIP_DHCP4_MSG_MIN);
+    {
+        const embed_u16 mtu = DHCP4_IO(work)->build_args.mtu;
+        return dhcp4_opt_u16(out, at, code, (mtu > IDEMIP_DHCP4_MSG_MIN) ? mtu : (embed_u16)IDEMIP_DHCP4_MSG_MIN);
+    }
     case IDEMIP_DHCP4_OPT_REQUESTED_IP:
         return dhcp4_opt_u32(out, at, code, ctx->offered_ip);
     case IDEMIP_DHCP4_OPT_SERVER_ID:

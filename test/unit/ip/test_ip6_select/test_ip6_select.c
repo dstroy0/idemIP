@@ -767,6 +767,8 @@ void test_rule5_prefer_the_outgoing_interface(void)
 //
 // RFC 8504 sec 6.6: "The rules specified in the Default Address Selection for IPv6 document [RFC6724] MUST be
 // implemented. [RFC8028] updates Rule 5.5 from [RFC6724]; implementations SHOULD implement this rule."
+// RFC 8028 sec 3.3: "this selection rule SHOULD be implemented in a host following the recommendation in the previous
+// section."
 void test_rule5_5_prefer_a_prefix_from_the_next_hop(void)
 {
     Ip6Select.clear(work_a);

@@ -825,6 +825,22 @@ void test_an_item_that_no_message_can_carry_is_refused(void)
     }
 }
 
+// A prefix that is not on the link and makes no address still tells the hosts of its router.
+//
+// RFC 8028 sec 2.1: "A router SHOULD be able to send such a PIO"
+void test_a_prefix_with_neither_flag_goes_out(void)
+{
+    const RaItemArgs args = {
+        .prefix = g_pfx[0], .valid_s = 7200u, .preferred_s = 3600u, .kind = IDEMIP_RA_PREFIX, .len = 64u};
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, bind(&g_cfg));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, item(&args, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, prefix_item(g_pfx[1], 7200u, 3600u, EMBED_FALSE, 0u));
+    to_due(0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_cap(EMBED_SIZEOF(g_out)));
+    TEST_ASSERT_EQUAL_HEX8(0u, out_opt(IDEMIP_ICMP6_ND_OPT_PREFIX, 0u)[3]);
+    TEST_ASSERT_EQUAL_HEX8(0xC0u, out_opt(IDEMIP_ICMP6_ND_OPT_PREFIX, 1u)[3]);
+}
+
 // The bits past the Prefix Length do not make another route. The last values go out.
 //
 // RFC 4191 sec 2.3: "Routers MUST NOT include two Route Information Options with the same Prefix and Prefix Length in

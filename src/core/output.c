@@ -1128,6 +1128,10 @@ static OutWay out_way4(const Ip4Path *path)
 // --- step 3, the header ------------------------------------------------------
 
 // RFC 6864 sec 4.1: an atomic datagram can have any value. sec 4.3 has each other one with a value of its own.
+// RFC 6864 sec 4.1: "The IPv4 ID field MUST NOT be used for purposes other than fragmentation and reassembly."
+// RFC 6864 sec 4.2: "The IPv4 ID of non-atomic datagrams MUST NOT be reused when sending a copy of an earlier
+// non-atomic datagram." RFC 6864 sec 4.3: "Sources emitting non-atomic datagrams MUST NOT repeat IPv4 ID values within
+// one MDL for a given source address/destination address/protocol tuple."
 static IdemIpStatus out_identify(embed_u8 *work, embed_bool atomic, embed_u16 *ident)
 {
     *ident = 0u;

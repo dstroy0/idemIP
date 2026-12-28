@@ -605,6 +605,13 @@ void test_time_exceeded_and_parameter_problem_reach_the_transport(void)
 // sec 4.2.3.9 of RFC 1122 as it updates reads "TCP MUST silently discard any received ICMP Source
 // Quench messages". RFC 9293 sec 3.9.2.2 has the same rule as MUST-55. No transport acts on one, so the IP layer
 // discards it and passes it to none.
+// RFC 6633 sec 3: "TCP MUST silently discard any received ICMP Source Quench messages."
+// RFC 6633 sec 4: "A router MUST ignore any ICMP Source Quench messages it receives."
+// RFC 6633 sec 5: "UDP endpoints MUST silently discard received ICMP Source Quench messages."
+// RFC 6633 sec 5: "DCCP and SCTP endpoints MUST silently discard received ICMP Source Quench messages."
+// RFC 6633 sec 6: "If a Source Quench message is received by any other transport- protocol instance, it MUST be
+// silently ignored." RFC 6633 sec 8: "Hosts, security gateways, and firewalls MUST silently discard received ICMP
+// Source Quench packets"
 void test_a_source_quench_is_discarded_and_reaches_no_transport(void)
 {
     const embed_word len = put_error((embed_u8)IDEMIP_ICMP_SOURCE_QUENCH, 0u, 0u);

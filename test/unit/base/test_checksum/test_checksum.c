@@ -136,6 +136,7 @@ static embed_u16 reference_sum(const embed_u8 *p, embed_word len)
 // offsets crosses every alignment a word load can meet, and lengths through 96 cross the word loop's
 // entry, its body and its tail. The bytes are a fixed pattern with a 0xFF run and a zero run in it,
 // so a carry lands inside the loop rather than only at the fold.
+// RFC 1071 sec 2: "Each 16-bit addition may produce new end-around carries that must be added."
 void test_the_word_path_matches_the_section_1_definition(void)
 {
     static embed_u8 buf[128];

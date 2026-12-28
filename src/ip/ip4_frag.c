@@ -346,6 +346,7 @@ void idemip_ip4_frag_clear(embed_u8 *work)
 }
 
 // RFC 1812 sec 5.2.6: "a router MUST support IP fragmentation."
+// RFC 6864 sec 4.3: "IPv4 datagrams whose DF=1 MUST NOT be fragmented."
 void idemip_ip4_frag_begin(embed_u8 *work)
 {
     if (!work)

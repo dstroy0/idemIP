@@ -2054,6 +2054,9 @@ void test_a_second_advertisement_resets_the_invalidation_timer(void)
 
 // RFC 5942 sec 4 rule 2: "if the RA advertises a prefix with the on-link (L) bit set and later the
 // Valid Lifetime expires, the host MUST then consider addresses of the prefix to be off-link".
+//
+// RFC 5942 sec 4: "the host MUST then consider addresses of the prefix to be off-link"
+// RFC 5942 sec 4: "the host MUST then update its Prefix List with respect to the entry."
 void test_an_expired_prefix_makes_its_addresses_off_link_again(void)
 {
     Nd6.clear(work_a);
@@ -2156,6 +2159,10 @@ void test_the_longest_matching_prefix_wins(void)
 
 // RFC 5942 sec 3 point 2: "a destination is assumed to be off-link, unless there is explicit
 // information indicating that it is on-link", and sec 4 rule 1 forbids inventing one.
+//
+// RFC 5942 sec 4: "A correctly implemented IPv6 host MUST adhere to the following rules: 1."
+// RFC 5942 sec 4: "Implementations compliant with [RFC4861] MUST adhere to the following rules."
+// RFC 5942 sec 4: "The host MUST NOT assume that all destinations are on-link."
 void test_an_address_with_no_on_link_information_is_off_link(void)
 {
     Nd6.clear(work_a);
@@ -4042,6 +4049,10 @@ static void rtr_incomplete(embed_u8 *w, const embed_u8 *addr)
 //
 // RFC 8504 sec 5.10: "Hosts that may be deployed in such multihomed environments SHOULD follow the guidance given in
 // [RFC8028]."
+// RFC 8028 sec 3.1: "the host's characterization of each default router SHOULD include the prefixes it has announced"
+// RFC 8028 sec 3.2: "A host SHOULD select default routers for each prefix it is assigned an address in."
+// RFC 8028 sec 3.2: "when a host sends a packet using a source address in one of those prefixes and has no history
+// directing it otherwise, it SHOULD send it to the indicated default router."
 void test_a_router_that_advertised_the_prefix_of_the_source_goes_first(void)
 {
     Nd6.clear(work_a);
@@ -4217,6 +4228,9 @@ void test_a_full_router_prefix_record_gives_up_an_entry_of_a_router_on_no_list(v
 
 // RFC 8028 sec 3.4: "the host's Destination Cache might need to contain appropriate source-specific
 // entries". Two sources to one destination hold two entries, each with its own next hop.
+//
+// RFC 8028 sec 3.5: "the host SHOULD include the prefix in such history, whatever the setting of the L and A flags in
+// the PIO."
 void test_the_destination_cache_keys_on_the_source_and_the_destination(void)
 {
     Nd6.clear(work_a);

@@ -658,12 +658,14 @@ void test_advice_on_a_path_with_no_neighbor_changes_nothing(void)
 // RFC 4191 sec 3.2: "If there are no routes matching the destination (i.e., no default routes and no more-specific
 // routes), then a type C host SHOULD discard the packet and report a Destination Unreachable/No Route To Destination
 // error to the upper layer."
+// RFC 5942 sec 4: "The host MUST NOT perform address resolution for non-link- local addresses."
 void test_a_far_host_is_behind_a_router(void)
 {
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, send_to(g_far, 8u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_NO_ROUTE, io()->error);
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP6_OUT_REQUESTS));
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP6_OUT_NO_ROUTES));
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, g_logged, "a solicitation went about a host that is not on the link");
     add_router(1u, g_router[0], IDEMIP_ICMP6_PRF_MEDIUM);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(g_far, 8u));
     const embed_u8 *const ip = sent(0u, 1u, g_router_mac);

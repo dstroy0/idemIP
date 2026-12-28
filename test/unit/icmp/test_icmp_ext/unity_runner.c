@@ -84,16 +84,16 @@ int main(void)
   run_test(test_a_zero_length_attribute_means_no_extensions, "test_a_zero_length_attribute_means_no_extensions", 81);
   run_test(test_a_length_attribute_past_the_body_is_refused, "test_a_length_attribute_past_the_body_is_refused", 92);
   run_test(test_a_field_that_fills_the_body_carries_no_structure, "test_a_field_that_fills_the_body_carries_no_structure", 98);
-  run_test(test_a_structure_behind_a_short_field_is_refused, "test_a_structure_behind_a_short_field_is_refused", 104);
-  run_test(test_a_structure_with_no_checksum_is_split, "test_a_structure_with_no_checksum_is_split", 112);
-  run_test(test_a_checked_structure_of_two_objects_is_split, "test_a_checked_structure_of_two_objects_is_split", 120);
-  run_test(test_a_structure_whose_checksum_fails_is_refused, "test_a_structure_whose_checksum_fails_is_refused", 130);
-  run_test(test_a_structure_with_no_object_is_refused, "test_a_structure_with_no_object_is_refused", 140);
-  run_test(test_a_structure_of_another_version_is_refused, "test_a_structure_of_another_version_is_refused", 147);
-  run_test(test_an_object_shorter_than_its_header_is_refused, "test_an_object_shorter_than_its_header_is_refused", 155);
-  run_test(test_an_object_of_part_words_is_refused, "test_an_object_of_part_words_is_refused", 163);
-  run_test(test_an_object_past_the_structure_is_refused, "test_an_object_past_the_structure_is_refused", 171);
-  run_test(test_a_tail_shorter_than_an_object_header_is_refused, "test_a_tail_shorter_than_an_object_header_is_refused", 179);
+  run_test(test_a_structure_behind_a_short_field_is_refused, "test_a_structure_behind_a_short_field_is_refused", 107);
+  run_test(test_a_structure_with_no_checksum_is_split, "test_a_structure_with_no_checksum_is_split", 118);
+  run_test(test_a_checked_structure_of_two_objects_is_split, "test_a_checked_structure_of_two_objects_is_split", 126);
+  run_test(test_a_structure_whose_checksum_fails_is_refused, "test_a_structure_whose_checksum_fails_is_refused", 136);
+  run_test(test_a_structure_with_no_object_is_refused, "test_a_structure_with_no_object_is_refused", 146);
+  run_test(test_a_structure_of_another_version_is_refused, "test_a_structure_of_another_version_is_refused", 153);
+  run_test(test_an_object_shorter_than_its_header_is_refused, "test_an_object_shorter_than_its_header_is_refused", 161);
+  run_test(test_an_object_of_part_words_is_refused, "test_an_object_of_part_words_is_refused", 169);
+  run_test(test_an_object_past_the_structure_is_refused, "test_an_object_past_the_structure_is_refused", 177);
+  run_test(test_a_tail_shorter_than_an_object_header_is_refused, "test_a_tail_shorter_than_an_object_header_is_refused", 185);
 
   return UNITY_END();
 }

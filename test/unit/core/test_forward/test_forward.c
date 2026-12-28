@@ -103,6 +103,28 @@ void test_a_datagram_goes_on_with_one_less_time_to_live(void)
 #endif
 }
 
+// Two datagrams with the DF bit and one Identification go on, and each keeps the two.
+//
+// RFC 6864 sec 4.1: "All devices that examine IPv4 headers MUST ignore the IPv4 ID field of atomic datagrams."
+// RFC 6864 sec 4.3: "IPv4 datagram transit devices MUST NOT clear the DF bit."
+void test_a_router_leaves_the_identification_and_the_df_bit(void)
+{
+#if IDEMIP_ENABLE_IPV4
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        embed_u8 *const ip = r_datagram4(R4_HOST0, R4_HOST1, 0u, 100u);
+        ip[IDEMIP_IP4_OFF_FLAGS_FRAG] |= 0x40u;
+        set_ttl(ip, 64u);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, from(0u));
+        const embed_u8 *const out = r_sent(i, 1u, r_host_mac[1]);
+        TEST_ASSERT_TRUE(idemip_ip4_df(out));
+        TEST_ASSERT_EQUAL_HEX16(0x1234u, idemip_ip4_id(out));
+    }
+#else
+    TEST_IGNORE_MESSAGE("IPv4 is off");
+#endif
+}
+
 // RFC 1812 sec 4.3.3.1, sec 4.3.3.4 and RFC 1191 sec 4: what the source hears of a datagram that goes no further.
 //
 // RFC 1812 sec 5.2.4.3: "the packet MUST be discarded and an appropriate ICMP error generated"

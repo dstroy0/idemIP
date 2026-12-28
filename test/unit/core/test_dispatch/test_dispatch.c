@@ -3558,6 +3558,9 @@ void test_an_icmpv6_echo_request_with_no_room_for_the_reply_is_busy(void)
 // RFC 8200 sec 8.1: "IPv6 receivers must discard UDP packets containing a zero checksum". The
 // IPv4 exemption does not carry over, because an IPv6 header carries no checksum of its own, so a
 // zero here leaves the whole datagram unprotected.
+//
+// RFC 6935 sec 5: "IPv6 receivers MUST by default discard UDP packets containing a zero checksum and SHOULD log the
+// error."
 void test_a_zero_udp_checksum_is_discarded_over_ipv6(void)
 {
     UdpPcbIo *up = IDEMIP_UDP_PCB_IO(udp_mem);

@@ -390,6 +390,9 @@ static void run_zero_sum(void)
 //
 // RFC 8200 sec 8.1: "an IPv6 node must compute a UDP checksum over the packet and the pseudo-header, and, if that
 // computation yields a result of zero, it must be changed to hex FFFF for placement in the UDP header."
+//
+// RFC 6935 sec 5: "an IPv6 node MUST compute a UDP checksum over the packet and the pseudo-header, and, if that
+// computation yields a result of zero, the checksum MUST be changed to hex FFFF for placement in the UDP header"
 void test_a_sum_of_zero_goes_as_all_ones(void)
 {
     each_version(run_zero_sum);

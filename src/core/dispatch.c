@@ -940,6 +940,8 @@ static void d_raw(embed_u8 *work, const embed_u8 *local_ip, const embed_u8 *remo
 // checksum on all ports configured to allow zero UDP checksum usage."
 // RFC 6936 sec 4: "The receiving endpoint MUST use the reception method specified in RFC2460 when the checksum field is
 // not zero."
+// RFC 6935 sec 5: "IPv6 receivers MUST by default discard UDP packets containing a zero checksum and SHOULD log the
+// error."
 static embed_u8 d_udp_cksum_kind(const embed_u8 *udp, const embed_u8 *local_ip, const embed_u8 *remote_ip,
                                  embed_u8 ip_version)
 {
