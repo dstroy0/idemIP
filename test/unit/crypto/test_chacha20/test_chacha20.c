@@ -1,4 +1,4 @@
-// idemIP v0.4.1 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+// idemIP v0.4.2 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
 //
 // ChaCha20, RFC 8439 sec 2.3 and sec 2.4, and its first form with a nonce of 64 bits. The values of the sweep and of

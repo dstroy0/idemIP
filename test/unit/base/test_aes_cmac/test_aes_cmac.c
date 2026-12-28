@@ -1,4 +1,4 @@
-// idemIP v0.4.1 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+// idemIP v0.4.2 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
 //
 // AES-128 as a CMAC. The values are the examples of RFC 4493 sec 4, which are those of NIST SP 800-38B, and seven more
