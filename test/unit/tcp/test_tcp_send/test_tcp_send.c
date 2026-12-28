@@ -2406,6 +2406,118 @@ void test_data_goes_in_full_segments_and_the_rest_waits(void)
     TEST_ASSERT_EQUAL_UINT32(3u + 2u, ctr(IDEMIP_STAT_TCP_OUT_SEGS));
 }
 
+// An ECN connection with cwnd at one segment, whose first @p len octets went and came back with an ECN-Echo.
+static embed_u16 echoed_at_one_segment(embed_u16 opts, embed_u16 queued, embed_u16 acked, embed_u16 wnd)
+{
+    const embed_u16 pcb = established(opts, PEER_WINDOW);
+    (void)loaded(pcb);
+    table()->ctl.flags |= (embed_u16)IDEMIP_TCP_CTL_ECN_OK;
+    table()->ctl.cwnd = SEG;
+    TcpPcb.store(pcb_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, queued));
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    g_now = NOW + 30u;
+    receive_with(
+        (TcpOutBuildArgs){
+            .seq = IRS + 1u, .ack = g_first + acked, .flags = (embed_u16)(IDEMIP_TCP_ACK | IDEMIP_TCP_ECE), .wnd = wnd},
+        0u);
+    return pcb;
+}
+
+// RFC 3168 sec 6.1.2: "The sending TCP will then be able to send a new packet only when the retransmit timer expires."
+// RFC 9438 sec 4.6: "If congestion events indicated by ECN-Echo ACKs persist, a sender with a _cwnd_ of 1 SMSS MUST
+// reduce its sending rate even further."
+void test_an_ecn_echo_at_one_segment_holds_the_next_one_until_the_timer(void)
+{
+    static const embed_u16 offers[] = {0u, IDEMIP_TCP_OUT_OPT_SACK_PERM};
+    for (unsigned i = 0u; i < EMBED_SIZEOF(offers) / EMBED_SIZEOF(offers[0]); i++)
+    {
+        setUp();
+        const embed_u16 pcb = echoed_at_one_segment(offers[i], 2u * SEG, SEG, PEER_WINDOW);
+        TEST_ASSERT_EQUAL_UINT_MESSAGE(1u, g_logged, "a segment went ahead of the timer");
+        const embed_u32 rto = loaded(pcb)->rto;
+        const embed_u32 due = table()->ctl.rtx_deadline;
+        TEST_ASSERT_EQUAL_UINT32(g_now + rto, due);
+        tick_at(due - 1u);
+        TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+        tick_at(due);
+        TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+        TEST_ASSERT_EQUAL_UINT32(g_first + (2u * SEG), (loaded(pcb), table()->vars.snd_nxt));
+        TEST_ASSERT_EQUAL_UINT32_MESSAGE(rto, loaded(pcb)->rto, "no segment was lost, so the RTO does not double");
+        TEST_ASSERT_EQUAL_UINT32(SEG, table()->ctl.cwnd);
+        if (offers[i] == 0u)
+        {
+            TEST_ASSERT_EQUAL_UINT32(due + rto, table()->ctl.rtx_deadline);
+        }
+    }
+}
+
+// The same with an empty queue: the timer ends with no segment and no loss, and the next SEND goes at once.
+void test_an_ecn_echo_at_one_segment_with_no_data_ends_with_its_timer(void)
+{
+    const embed_u16 pcb = echoed_at_one_segment(0u, SEG, SEG, PEER_WINDOW);
+    const embed_u32 rto = loaded(pcb)->rto;
+    const embed_u32 due = table()->ctl.rtx_deadline;
+    TEST_ASSERT_EQUAL_UINT32(g_now + rto, due);
+    tick_at(due);
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TCP_TIMER_OFF, loaded(pcb)->rtx_deadline);
+    TEST_ASSERT_EQUAL_UINT32(rto, table()->ctl.rto);
+    TEST_ASSERT_EQUAL_UINT32(SEG, table()->ctl.cwnd);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, SEG, SEG));
+    TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+}
+
+// A SEND while the sender waits goes with the timer, and an ACK of the rest with no echo ends the wait.
+void test_a_send_waits_with_an_ecn_echo_until_the_rest_is_acknowledged(void)
+{
+    const embed_u16 pcb = echoed_at_one_segment(0u, SEG, SEG - 100u, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, SEG, SEG));
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    acknowledge(SEG, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+    TEST_ASSERT_EQUAL_UINT32(g_now + loaded(pcb)->rto, table()->ctl.rtx_deadline);
+}
+
+// With octets in flight, the timer that expires is the one of a loss: the octets go again, and the wait ends.
+void test_the_timer_of_an_ecn_echo_sends_what_is_in_flight_again(void)
+{
+    static const embed_u16 offers[] = {0u, IDEMIP_TCP_OUT_OPT_SACK_PERM};
+    for (unsigned i = 0u; i < EMBED_SIZEOF(offers) / EMBED_SIZEOF(offers[0]); i++)
+    {
+        setUp();
+        const embed_u16 pcb = echoed_at_one_segment(offers[i], 2u * SEG, SEG - 100u, PEER_WINDOW);
+        TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+        const embed_u32 due = loaded(pcb)->rtx_deadline;
+        TEST_ASSERT_EQUAL_UINT32(g_now + table()->ctl.rto, due);
+#if IDEMIP_ENABLE_TCP_RACK
+        TEST_ASSERT_EQUAL_UINT8(IDEMIP_TCP_RACK_TIMER_NONE, table()->ctl.rack_timer);
+#endif
+        tick_at(due - 1u);
+        TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+        tick_at(due);
+        TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+        TEST_ASSERT_EQUAL_UINT32(g_first + SEG, (loaded(pcb), table()->vars.snd_nxt));
+        g_now = due + 30u;
+        acknowledge(SEG, PEER_WINDOW);
+        TEST_ASSERT_EQUAL_UINT(3u, g_logged);
+        TEST_ASSERT_EQUAL_UINT32(g_first + (2u * SEG), (loaded(pcb), table()->vars.snd_nxt));
+    }
+}
+
+#if IDEMIP_ENABLE_TCP_PERSIST
+// A zero window has the persist timer in place of the retransmission timer, so the wait of the echo ends there.
+void test_a_zero_window_ends_the_wait_of_an_ecn_echo(void)
+{
+    const embed_u16 pcb = echoed_at_one_segment(0u, 2u * SEG, SEG, 0u);
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TCP_TIMER_OFF, loaded(pcb)->rtx_deadline);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_TCP_PERSIST_PROBE, table()->ctl.persist_kind);
+    acknowledge(SEG, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+}
+#endif
+
 // RFC 9293 sec 3.7.4 MUST-17: the application can turn the Nagle algorithm off.
 void test_no_segment_waits_with_nagle_off(void)
 {

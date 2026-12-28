@@ -1300,6 +1300,8 @@ void idemip_tcp_out_rtx_stop(embed_u8 *work)
         return;
     }
     io->ctl.rtx_deadline = TCP_OUT_RTX_OFF;
+    // Explicit cast narrows the mask result, which keeps the other bits.
+    io->ctl.tx = (embed_u16)(io->ctl.tx & ~IDEMIP_TCP_TX_ECN_HOLD);
     io->ctl.nrtx = 0u;
     io->ctl.backoff = 0u;
 #if IDEMIP_ENABLE_TCP_RACK
@@ -1339,6 +1341,8 @@ void idemip_tcp_out_rtx_restart(embed_u8 *work)
 // α__cubic_ as 3 * (1 - β__cubic_) / (1 + β__cubic_), 9/17 at that β, and "the sender SHOULD set
 // α__cubic_ to 1" once W_est reaches cwnd_prior. sec 5.1: "_C_ SHOULD be set to 0.4", so K^3 is the
 // octets below W_max times 10^9 / (0.4 * SMSS) in cubic milliseconds.
+// RFC 9438 sec 5.1: "Therefore, _C_ SHOULD be set to 0.4."
+// RFC 9438 sec 5.1: "it is NOT RECOMMENDED to set _C_ to a very low value like 0.04".
 #if IDEMIP_ENABLE_TCP_CUBIC
 #define TCP_OUT_CUBIC_BETA 7u
 #define TCP_OUT_CUBIC_TENTHS 10u
@@ -1355,6 +1359,7 @@ void idemip_tcp_out_rtx_restart(embed_u8 *work)
 // congestion avoidance stage. The return is the reduced window before the floor of 2*SMSS.
 //
 // RFC 5681 sec 3.1: "but ssthresh MUST be reduced in response to congestion."
+// RFC 9438 sec 4.6: "the sender MUST reduce _cwnd_ and _ssthresh_ immediately upon entering loss recovery".
 static embed_u32 tcp_out_cc_cut(TcpOutIo *io)
 {
     const embed_u32 flight = io->timer_args.flight;
@@ -1481,6 +1486,8 @@ static embed_u32 tcp_out_cubic_past(const TcpOutIo *io, embed_u32 elapsed, embed
 // the start of the congestion avoidance stage." sec 4.8 and sec 4.10 take W_max as that cwnd, with K
 // at 0, where no congestion event set it, and sec 4.10 sets cwnd_prior too where none did. Else Figure
 // 2 gives K as the cube root of (W_max - cwnd_epoch) / C.
+// RFC 9438 sec 4.8: "_W_est_ SHOULD be set to the congestion window size at the beginning of the current congestion
+// avoidance stage."
 static void tcp_out_cubic_epoch(TcpOutIo *io, embed_u32 now)
 {
     const embed_u32 cwnd = io->ctl.cwnd;
@@ -1516,6 +1523,8 @@ static void tcp_out_cubic_epoch(TcpOutIo *io, embed_u32 now)
 // - cwnd) / cwnd for each segment acknowledged, where target is W_cubic(t + RTT) held between cwnd and
 // 1.5 * cwnd. cc_ack calls this only with cwnd above ssthresh, so cwnd is not zero. SMSS fits the 16
 // bits of the MSS Option.
+// RFC 9438 sec 4.4: "In this region, _cwnd_ MUST be incremented by" (target - cwnd) / cwnd.
+// RFC 9438 sec 4.5: "In this region, _cwnd_ MUST be incremented by" (target - cwnd) / cwnd.
 static void tcp_out_cubic_ack(TcpOutIo *io, embed_u32 acked)
 {
     const embed_u32 now = io->timer_args.now_ms;
@@ -3559,7 +3568,9 @@ static embed_u8 tcp_out_persist_want(const TcpOutIo *io)
     {
         return (embed_u8)IDEMIP_TCP_PERSIST_PROBE;
     }
-    return flight ? (embed_u8)IDEMIP_TCP_PERSIST_NONE : (embed_u8)IDEMIP_TCP_PERSIST_OVERRIDE;
+    // Data that waits for the timer of an ECN-Echo is not in that deadlock.
+    return (flight || (io->ctl.tx & IDEMIP_TCP_TX_ECN_HOLD) != 0u) ? (embed_u8)IDEMIP_TCP_PERSIST_NONE
+                                                                   : (embed_u8)IDEMIP_TCP_PERSIST_OVERRIDE;
 }
 
 // Bring the persist timer in line with the window. SHLD-29: "The transmitting host SHOULD send the first zero-window
@@ -3573,6 +3584,8 @@ static embed_bool tcp_out_persist_set(TcpOutIo *io)
     if (want == (embed_u8)IDEMIP_TCP_PERSIST_PROBE)
     {
         io->ctl.rtx_deadline = TCP_OUT_RTX_OFF;
+        // Explicit cast narrows the mask result, which keeps the other bits.
+        io->ctl.tx = (embed_u16)(io->ctl.tx & ~IDEMIP_TCP_TX_ECN_HOLD);
 #if IDEMIP_ENABLE_TCP_RACK
         io->ctl.rack_timer = (embed_u8)IDEMIP_TCP_RACK_TIMER_NONE;
         io->ctl.rack_deadline = (embed_u32)IDEMIP_TCP_TIMER_OFF;
@@ -4040,7 +4053,11 @@ static embed_bool tcp_out_window_cut(const TcpOutIo *io)
 // receipt of an ECN-Echo ACK packet."
 //
 // With cwnd at one segment, "the sending TCP MUST reset the retransmit timer on receiving the ECN-Echo
-// packet when the congestion window is one." A connection that did not negotiate ECN changes nothing.
+// packet when the congestion window is one", and "will then be able to send a new packet only when the retransmit timer
+// expires." A connection that did not negotiate ECN changes nothing.
+//
+// RFC 9438 sec 4.6: "If congestion events indicated by ECN-Echo ACKs persist, a sender with a _cwnd_ of 1 SMSS MUST
+// reduce its sending rate even further." That timer is the way that the section gives.
 //
 // RFC 9768 sec 4 has a CE mark in the AccECN feedback take the place of the ECN-Echo, and "the requirements to set the
 // CWR flag no longer apply".
@@ -4077,6 +4094,12 @@ void idemip_tcp_out_cc_ecn(embed_u8 *work)
             io->ctl.rto = (embed_u32)IDEMIP_TCP_RTO_INIT_MS;
         }
         io->ctl.rtx_deadline = tcp_out_deadline(io->timer_args.now_ms, io->ctl.rto);
+        io->ctl.tx |= (embed_u16)IDEMIP_TCP_TX_ECN_HOLD;
+#if IDEMIP_ENABLE_TCP_RACK
+        // The loss probe of RFC 8985 sec 7.3 can have new data, so the retransmission timer takes its place.
+        io->ctl.rack_timer = (embed_u8)IDEMIP_TCP_RACK_TIMER_NONE;
+        io->ctl.rack_deadline = (embed_u32)IDEMIP_TCP_TIMER_OFF;
+#endif
     }
     if (tcp_out_window_cut(io))
     {
@@ -5239,6 +5262,10 @@ static embed_bool tcp_out_next(embed_u8 *work, TcpOutWay *way, embed_bool force)
     {
         return EMBED_FALSE;
     }
+    if ((io->ctl.tx & IDEMIP_TCP_TX_ECN_HOLD) != 0u)
+    {
+        return EMBED_FALSE;
+    }
     const embed_bool fin = (embed_bool)((io->ctl.tx & IDEMIP_TCP_TX_FIN_OWED) != 0u);
     const embed_u32 fit = tcp_out_fit(work, way);
     io->send_args = (TcpOutSendArgs){.queued = tcp_out_queued(work),
@@ -5568,9 +5595,20 @@ static embed_bool tcp_out_timers(embed_u8 *work, embed_u16 pcb, TcpOutWay *way)
                                        .resent = (embed_bool)(io->ctl.nrtx != 0u)};
     io->send_args.queued = tcp_out_queued(work);
     io->send_args.eff_snd_mss = way->smss;
-    // RFC 6298 sec 5.2 turns the timer off with the last acknowledgment, so a timer that is on has a flight.
+    // RFC 6298 sec 5.2 turns the timer off with the last acknowledgment, so a timer that is on has a flight, or it
+    // holds the next segment after an ECN-Echo. That one ends with no loss, so the RTO does not double.
+    if (tcp_out_due(io->ctl.rtx_deadline, now) && io->timer_args.flight == 0u)
+    {
+        idemip_tcp_out_rtx_stop(work);
+        tcp_out_store(work, pcb);
+        (void)tcp_out_push(work, pcb, way, EMBED_FALSE);
+        tcp_out_persist(work, pcb, way);
+        return EMBED_TRUE;
+    }
     if (tcp_out_due(io->ctl.rtx_deadline, now))
     {
+        // Explicit cast narrows the mask result, which keeps the other bits.
+        io->ctl.tx = (embed_u16)(io->ctl.tx & ~IDEMIP_TCP_TX_ECN_HOLD);
         idemip_tcp_out_rtx_expire(work);
         if (tcp_out_timed_out(work, pcb, way))
         {

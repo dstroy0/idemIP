@@ -23,6 +23,11 @@ on:
   schedule:
     - cron: '43 9 * * 3'
 
+# The analysis is of the newest commit, so a push ends the one of the commit before it.
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   analyze:
     name: Analyze (${{ matrix.language }})

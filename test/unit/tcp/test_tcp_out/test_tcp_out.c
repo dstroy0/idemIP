@@ -3619,6 +3619,8 @@ void test_an_ecn_echo_still_cuts_past_half_of_the_sequence_space(void)
 // Equation (4) keeps ssthresh at two segments or more. RFC 3168: "The sending TCP SHOULD NOT increase the
 // congestion window in response to the receipt of an ECN-Echo ACK packet." RFC 9438 sec 4.6 takes
 // cwnd down to the cut, and no lower than SMSS, with IDEMIP_ENABLE_TCP_CUBIC.
+// RFC 9438 sec 4.6: "CUBIC MUST continue to reduce _cwnd_ in response to congestion events detected by ECN-Echo ACKs
+// until it reaches a value of 1 SMSS."
 void test_an_ecn_echo_never_raises_cwnd_and_keeps_ssthresh_at_two_segments(void)
 {
     ecn_conn(work_a);
@@ -5027,6 +5029,8 @@ static void cubic_ack(embed_u8 *w, embed_u32 acked, embed_u32 now)
 // avoidance", with K at 0 and W_max at the cwnd of the stage. W_est starts there, and with W_est at
 // cwnd_prior, α__cubic_ is 1: one SMSS of 500 at a cwnd of 10000 adds 25, as Reno does. W_cubic(0) is
 // below W_est, so the Reno-friendly region gives cwnd.
+// RFC 9438 sec 4.3: "_cwnd_ SHOULD be set to _W_est_ at each reception of a new ACK."
+// RFC 9438 sec 4.3: "the sender SHOULD set α__cubic_ to 1".
 void test_cubic_starts_congestion_avoidance_with_no_congestion_event(void)
 {
     cubic_conn(work_a);
@@ -5046,6 +5050,9 @@ void test_cubic_starts_congestion_avoidance_with_no_congestion_event(void)
 // algorithm", so cwnd at ssthresh still grows by slow start. The stage then starts at 7500, with K the
 // cube root of (W_max - cwnd_epoch) / C: 12.5 cubic seconds, 2320 milliseconds. α__cubic_ is 9/17 below
 // cwnd_prior. At t = K, W_cubic is W_max, past W_est, so cwnd grows by (target - cwnd) / cwnd.
+// RFC 9438 sec 4.4: "In this region, _cwnd_ MUST be incremented by" (target - cwnd) / cwnd.
+// RFC 9438 sec 4.6: "the sender MUST reduce _cwnd_ and _ssthresh_ immediately upon entering loss recovery".
+// RFC 9438 sec 4.6: "The parameter β__cubic_ SHOULD be set to 0.7".
 void test_cubic_grows_toward_w_max_after_a_congestion_event(void)
 {
     cubic_conn(work_a);
@@ -5082,6 +5089,7 @@ void test_cubic_grows_toward_w_max_after_a_congestion_event(void)
 // sec 4.2 holds the target at 1.5 * cwnd where W_cubic(t + RTT) is above that, and at cwnd where it is
 // below cwnd. Far past K, each octet acknowledged adds half an octet. An offset from K of 2^21
 // milliseconds or more takes the same bound. A target below cwnd adds nothing.
+// RFC 9438 sec 4.5: "In this region, _cwnd_ MUST be incremented by" (target - cwnd) / cwnd.
 void test_cubic_holds_its_target_between_cwnd_and_one_and_a_half_cwnd(void)
 {
     cubic_conn(work_a);
@@ -5121,6 +5129,8 @@ void test_cubic_keeps_a_cwnd_above_w_est(void)
 // RFC 9438 sec 4.2 Figure 2: K is the cube root of (W_max - cwnd_epoch) / C, here the most whole milliseconds that do
 // not pass it. An oracle of whole numbers of any size gave each value. 25 octets at SMSS 500 are the curve at 500 ms,
 // with nothing left. The last two are the longest offset that the unit has, and the largest W_max.
+// RFC 9438 sec 5.1: "Therefore, _C_ SHOULD be set to 0.4."
+// RFC 9438 sec 5.1: "it is NOT RECOMMENDED to set _C_ to a very low value like 0.04".
 void test_cubic_k_is_the_last_millisecond_that_the_curve_does_not_pass(void)
 {
     static const struct
@@ -5191,6 +5201,8 @@ void test_cubic_holds_w_est_and_cwnd_to_32_bits(void)
 // leaves out "application-limited periods, such as idle periods". An ACK with SMSS or more of cwnd
 // unused grows nothing, starts no stage, and moves t_epoch past the time since the last update. send
 // moves it past each interval with nothing in flight.
+// RFC 9438 sec 4.2: "The elapsed time _t_ in Figure 1 MUST NOT include periods during which _cwnd_ has not been updated
+// due to application-limited behavior".
 void test_cubic_leaves_application_limited_time_out_of_t(void)
 {
     cubic_conn(work_a);
@@ -5233,6 +5245,7 @@ void test_cubic_ends_its_stage_at_the_restart_window(void)
 
 // sec 4.7: "With fast convergence, when a congestion event occurs, _W_max_ is updated as follows,
 // before the window reduction". A cwnd below W_max gives cwnd * (1 + β__cubic_) / 2.
+// RFC 9438 sec 4.7: "the following fast convergence mechanism SHOULD be implemented."
 void test_cubic_fast_convergence_lowers_w_max(void)
 {
     cubic_conn(work_a);
@@ -5247,6 +5260,8 @@ void test_cubic_fast_convergence_lowers_w_max(void)
 
 // sec 4.8: after a timeout, the first stage takes K at 0 and W_max at its cwnd. A timeout of a segment
 // that the timer sent again holds ssthresh and cwnd_prior, and still ends the stage.
+// RFC 9438 sec 4.8: "_W_est_ SHOULD be set to the congestion window size at the beginning of the current congestion
+// avoidance stage."
 void test_cubic_starts_again_from_the_cwnd_of_the_stage_after_a_timeout(void)
 {
     cubic_conn(work_a);
@@ -5452,6 +5467,7 @@ void test_hystart_ends_at_a_congestion_event(void)
 // incurring any packet loss and thus _W_max_ is undefined. In this special case, CUBIC sets
 // _cwnd_prior = cwnd_ and switches to congestion avoidance." cwnd at ssthresh takes one more ACK of slow
 // start, and the next ACK starts the stage with W_max at cwnd and K at 0.
+// RFC 9438 sec 4.10: "CUBIC SHOULD use the HyStart++ slow start algorithm [RFC9406]".
 void test_cubic_takes_w_max_from_the_cwnd_that_hystart_left(void)
 {
     hystart_css(work_a);

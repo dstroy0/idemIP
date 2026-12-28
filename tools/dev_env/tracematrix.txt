@@ -3028,7 +3028,7 @@ src/idemip_config.h:IDEMIP_ENABLE_ND6_LOAD_SHARING d71823858e59 7a8a1b544167
 src/idemip_config.h:IDEMIP_ENABLE_ND6_RS_RETRANSMIT f3776035ba83 8651b33210b1
 src/idemip_config.h:IDEMIP_ENABLE_ND6_SOURCE_ROUTER 35b5ba67e5d0 2fd6892ed426
 src/idemip_config.h:IDEMIP_ENABLE_RA_UNICAST a0d1efad1331 7e6f9f935aa0
-src/idemip_config.h:IDEMIP_ENABLE_TCP_CUBIC deca9107ede5 -
+src/idemip_config.h:IDEMIP_ENABLE_TCP_CUBIC deca9107ede5 6726a74f66b6
 src/idemip_config.h:IDEMIP_ENABLE_TCP_DSACK 1750d5955fc7 38c337bf5b38
 src/idemip_config.h:IDEMIP_ENABLE_TCP_FASTOPEN 6b9f8e844b1d ef6ef38ff28c
 src/idemip_config.h:IDEMIP_ENABLE_TCP_HYSTART 006db16c6131 -
@@ -3075,7 +3075,7 @@ src/idemip_config.h:IDEMIP_SLAAC_TEMP_PREFERRED_S 23016001ed01 6e2142b48325
 src/idemip_config.h:IDEMIP_SLAAC_TEMP_VALID_S 865552a4cdbb 6e2142b48325
 src/idemip_config.h:IDEMIP_TCP_CHALLENGE_ACKS 1731bcac5575 a222cc1c9394
 src/idemip_config.h:IDEMIP_TCP_CHALLENGE_WINDOW_MS 5c1517d2a59b a222cc1c9394
-src/idemip_config.h:IDEMIP_TCP_CUBIC_FAST_CONVERGENCE bb844b5c4f3d -
+src/idemip_config.h:IDEMIP_TCP_CUBIC_FAST_CONVERGENCE bb844b5c4f3d 61235dcd7c58
 src/idemip_config.h:IDEMIP_TCP_DELACK_MS 7ff60e23a65c e5c43f080572
 src/idemip_config.h:IDEMIP_TCP_FASTOPEN_CACHE 012f5135b24f 2117eacf0803
 src/idemip_config.h:IDEMIP_TCP_FASTOPEN_OFF_MS 043c28a86b48 2a3a5e709cba
@@ -4135,11 +4135,11 @@ src/tcp/tcp_isn.c:tcp_isn_derive 062b9348579d 42cbe6fcaba2
 src/tcp/tcp_isn.c:tcp_isn_lay a167afea16bd 60e125d31b36
 src/tcp/tcp_isn.c:tcp_isn_prf 633eec3cad2d 1da4b3dae878
 src/tcp/tcp_isn.h:IDEMIP_TCP_ISN_TICKS_PER_MS a48309f3d0b6 42cbe6fcaba2
-src/tcp/tcp_out.c:TCP_OUT_CUBIC_BETA 15ae1a9a5e16 -
+src/tcp/tcp_out.c:TCP_OUT_CUBIC_BETA 15ae1a9a5e16 239344873232
 src/tcp/tcp_out.c:idemip_tcp_out_build 2aedde18e3da 8664b18c2cfc
 src/tcp/tcp_out.c:idemip_tcp_out_cc_ack d6d038f46080 190fe5d76b75
 src/tcp/tcp_out.c:idemip_tcp_out_cc_dupack 092009808496 e876a932bab4
-src/tcp/tcp_out.c:idemip_tcp_out_cc_ecn 0b35e4a41b56 c0cf261ec1c0
+src/tcp/tcp_out.c:idemip_tcp_out_cc_ecn 99b675a771fb b72d0f08a4a4
 src/tcp/tcp_out.c:idemip_tcp_out_cc_init c897481e3563 161b0e3b6c44
 src/tcp/tcp_out.c:idemip_tcp_out_cc_recover 0dee7f6574c9 2373938c44cc
 src/tcp/tcp_out.c:idemip_tcp_out_connect a9239022edf6 b7d68c6ccddd
@@ -4176,16 +4176,16 @@ src/tcp/tcp_out.c:tcp_out_bare a6b13ea267c8 cd43c4c8382a
 src/tcp/tcp_out.c:tcp_out_board_load 9ab660262d95 99ef07d01e13
 src/tcp/tcp_out.c:tcp_out_board_sacked 8c5f70e6709d d4553212f053
 src/tcp/tcp_out.c:tcp_out_bump 3dc9467274b6 f6072e79047b
-src/tcp/tcp_out.c:tcp_out_cc_cut c55dc9668703 111b3d8b7183
+src/tcp/tcp_out.c:tcp_out_cc_cut c55dc9668703 ead2115e2f64
 src/tcp/tcp_out.c:tcp_out_cc_lost 278e6d4d5ee4 48cf56e34dc7
-src/tcp/tcp_out.c:tcp_out_cube 838546392368 190fe5d76b75
-src/tcp/tcp_out.c:tcp_out_cubic_ack 039ac049b13a 190fe5d76b75
-src/tcp/tcp_out.c:tcp_out_cubic_epoch 65160a75afc5 190fe5d76b75
-src/tcp/tcp_out.c:tcp_out_cubic_k c37404821f4b 190fe5d76b75
-src/tcp/tcp_out.c:tcp_out_cubic_past 7411b89cc830 190fe5d76b75
-src/tcp/tcp_out.c:tcp_out_cwr_owed 7e5fa0174281 80dd567720c9
+src/tcp/tcp_out.c:tcp_out_cube 838546392368 c5f4f3315d45
+src/tcp/tcp_out.c:tcp_out_cubic_ack 039ac049b13a 00fa4efbdfc9
+src/tcp/tcp_out.c:tcp_out_cubic_epoch 65160a75afc5 c5f4f3315d45
+src/tcp/tcp_out.c:tcp_out_cubic_k c37404821f4b c5f4f3315d45
+src/tcp/tcp_out.c:tcp_out_cubic_past 7411b89cc830 00fa4efbdfc9
+src/tcp/tcp_out.c:tcp_out_cwr_owed 7e5fa0174281 bb245a7a9550
 src/tcp/tcp_out.c:tcp_out_data_end 4e70edc6a1ea 8ba01c8a8330
-src/tcp/tcp_out.c:tcp_out_deadline 6b341b284444 aac082572a6a
+src/tcp/tcp_out.c:tcp_out_deadline 6b341b284444 9af513c09ada
 src/tcp/tcp_out.c:tcp_out_due 7a2d5e4fb19f ccff8cbb622d
 src/tcp/tcp_out.c:tcp_out_echo 5e1d3a94fa88 e53bf6172f9f
 src/tcp/tcp_out.c:tcp_out_emit 750e410fca3e f6072e79047b
@@ -4215,14 +4215,14 @@ src/tcp/tcp_out.c:tcp_out_lost b2d46425de96 1ae73d0ce853
 src/tcp/tcp_out.c:tcp_out_lost_end 7836a11123b9 66a5c37fe78a
 src/tcp/tcp_out.c:tcp_out_mark 57a1943a5038 c2ed9c6bc1d0
 src/tcp/tcp_out.c:tcp_out_mss_option 7fa5d305b561 fcd7b42c4225
-src/tcp/tcp_out.c:tcp_out_next 7a267b5637f3 8bed7e6fea71
+src/tcp/tcp_out.c:tcp_out_next 92f99dff58fc 8bed7e6fea71
 src/tcp/tcp_out.c:tcp_out_options d4b326ae1490 ef5159e8cfcf
 src/tcp/tcp_out.c:tcp_out_opts_len e24fa5cb9616 f400face540c
 src/tcp/tcp_out.c:tcp_out_opts_octets 3b8150ce7c33 d0e256f7b46f
 src/tcp/tcp_out.c:tcp_out_path 86c6a8f730b7 4d9b377e62d1
 src/tcp/tcp_out.c:tcp_out_persist de2a9ec76530 2c6f083af333
-src/tcp/tcp_out.c:tcp_out_persist_set 201ff0b5bab1 e5c43f080572
-src/tcp/tcp_out.c:tcp_out_persist_want f876bd749612 e5c43f080572
+src/tcp/tcp_out.c:tcp_out_persist_set 17bd4a30930b e5c43f080572
+src/tcp/tcp_out.c:tcp_out_persist_want 4ba0ab95ec76 e5c43f080572
 src/tcp/tcp_out.c:tcp_out_pipe e88d3cc2868b 1ae73d0ce853
 src/tcp/tcp_out.c:tcp_out_pmtu_black_hole bd0fe1d9e54b 750d14e720dc
 src/tcp/tcp_out.c:tcp_out_pmtu_converged ee5035e93408 a91acaeb4373
@@ -4285,13 +4285,13 @@ src/tcp/tcp_out.c:tcp_out_store bb8caf9c7c6a a21940128499
 src/tcp/tcp_out.c:tcp_out_syn b5386dfde8fe 8258b1b5e5a7
 src/tcp/tcp_out.c:tcp_out_syn_send 353b3c7c6153 b7d68c6ccddd
 src/tcp/tcp_out.c:tcp_out_timed_out 25745c6abf73 297c29bec3ca
-src/tcp/tcp_out.c:tcp_out_timers 9156865ea4d9 ccff8cbb622d
+src/tcp/tcp_out.c:tcp_out_timers b39beaa79b85 ccff8cbb622d
 src/tcp/tcp_out.c:tcp_out_tlp_ack 07324952ed3a de7e6e9afd50
 src/tcp/tcp_out.c:tcp_out_tlp_arm 91939b335052 b1024b02941e
 src/tcp/tcp_out.c:tcp_out_tlp_probe 4bdbdb0b164a d06fe5a22b3a
 src/tcp/tcp_out.c:tcp_out_ts_offset f497079b7aef d1586ee3028d
 src/tcp/tcp_out.c:tcp_out_went 81980b6a1b62 8bed7e6fea71
-src/tcp/tcp_out.c:tcp_out_window_cut fffd3071f5c4 c0cf261ec1c0
+src/tcp/tcp_out.c:tcp_out_window_cut fffd3071f5c4 b72d0f08a4a4
 src/tcp/tcp_out.h:IDEMIP_TCP_OUT_EV_R1 e6bf233fed4e e5c43f080572
 src/tcp/tcp_pcb.c:idemip_tcp_pcb_accept 75d4cbfd2c9f e5c43f080572
 src/tcp/tcp_pcb.c:idemip_tcp_pcb_bind 2bace3260623 e5c43f080572
@@ -4400,6 +4400,7 @@ src/udp/udplite.c:udplite_refuse 21d0f3c63bf3 -
 src/udp/udplite.c:udplite_report 30084d08acd6 -
 
 [unreached]
+RFC5961-5.2-MUST-1
 
 [absent]
 
@@ -7671,17 +7672,10 @@ test_tcp_out.test_an_uncleared_borrow_is_refused
 test_tcp_out.test_cc_ecn_changes_nothing_without_ecn_and_refuses_a_zero_segment_size
 test_tcp_out.test_clear_repeats
 test_tcp_out.test_cubic_ends_its_stage_at_the_restart_window
-test_tcp_out.test_cubic_fast_convergence_lowers_w_max
-test_tcp_out.test_cubic_holds_its_target_between_cwnd_and_one_and_a_half_cwnd
 test_tcp_out.test_cubic_holds_w_est_and_cwnd_to_32_bits
-test_tcp_out.test_cubic_k_is_the_last_millisecond_that_the_curve_does_not_pass
 test_tcp_out.test_cubic_keeps_a_cwnd_above_w_est
-test_tcp_out.test_cubic_leaves_application_limited_time_out_of_t
-test_tcp_out.test_cubic_starts_again_from_the_cwnd_of_the_stage_after_a_timeout
-test_tcp_out.test_cubic_starts_congestion_avoidance_with_no_congestion_event
 test_tcp_out.test_cubic_starts_with_a_cwnd_below_one_segment
 test_tcp_out.test_cubic_takes_an_ack_of_more_than_the_window
-test_tcp_out.test_cubic_takes_w_max_from_the_cwnd_that_hystart_left
 test_tcp_out.test_every_acknowledgment_of_the_timers_carries_the_owed_echo
 test_tcp_out.test_every_entry_survives_a_null_borrow
 test_tcp_out.test_fast_retransmit_still_starts_past_half_of_the_sequence_space
@@ -7868,6 +7862,7 @@ test_tcp_send.test_a_reset_with_no_place_ends
 test_tcp_send.test_a_sack_block_with_a_new_window_counts
 test_tcp_send.test_a_segment_that_reaches_r1_has_the_gateway_asked
 test_tcp_send.test_a_segment_to_no_connection_gets_a_reset
+test_tcp_send.test_a_send_waits_with_an_ecn_echo_until_the_rest_is_acknowledged
 test_tcp_send.test_a_server_that_does_not_answer_gets_an_ordinary_syn
 test_tcp_send.test_a_shut_window_holds_the_lost_segments
 test_tcp_send.test_a_smaller_path_in_a_recovery
@@ -7878,6 +7873,7 @@ test_tcp_send.test_a_syn_that_comes_again_waits_for_its_place
 test_tcp_send.test_a_syn_waits_for_its_place
 test_tcp_send.test_a_syn_with_no_space_for_the_cookie_is_an_ordinary_one
 test_tcp_send.test_a_write_refuses_and_waits
+test_tcp_send.test_a_zero_window_ends_the_wait_of_an_ecn_echo
 test_tcp_send.test_an_abort_in_each_state
 test_tcp_send.test_an_abort_sends_a_reset
 test_tcp_send.test_an_ack_has_the_signature_of_its_connection
@@ -7889,6 +7885,7 @@ test_tcp_send.test_an_address_that_makes_the_pair_of_another_connection_is_refus
 test_tcp_send.test_an_application_takes_the_data_of_a_syn
 test_tcp_send.test_an_echo_from_the_future_is_no_sample
 test_tcp_send.test_an_echo_that_nobody_asked_for_is_no_sample
+test_tcp_send.test_an_ecn_echo_at_one_segment_with_no_data_ends_with_its_timer
 test_tcp_send.test_data_and_window_updates_are_no_duplicate_acks
 test_tcp_send.test_data_goes_over_ipv6
 test_tcp_send.test_data_of_a_syn_waits_with_a_timer
@@ -7911,6 +7908,7 @@ test_tcp_send.test_the_old_part_of_a_segment_gets_its_ack_at_once
 test_tcp_send.test_the_old_part_of_a_segment_is_reported
 test_tcp_send.test_the_open_window_waits_for_its_place
 test_tcp_send.test_the_path_mtu_search_starts_again
+test_tcp_send.test_the_timer_of_an_ecn_echo_sends_what_is_in_flight_again
 test_tcp_send.test_the_units_that_can_be_missing
 test_tcp_send.test_too_big_refuses_what_is_not_there
 test_tcp_send.test_two_syns_that_cross_get_their_answers
@@ -8926,24 +8924,10 @@ RFC9416-5-MUST-2 a307b4e1
 RFC9416-5-SHOULD-1 6b7abe02
 RFC9416-5-SHOULD-2 51bf790d
 RFC9416-5-MUST-3 b9cce9d9
-RFC9438-4.2-MUST-1 458daf43
-RFC9438-4.3-SHOULD-1 4230e58d
-RFC9438-4.3-SHOULD-2 473e5352
-RFC9438-4.4-MUST-1 26c2ef32
-RFC9438-4.5-MUST-1 26c2ef32
-RFC9438-4.6-MUST-1 9179a969
-RFC9438-4.6-SHOULD-1 ca233eaa
 RFC9438-4.6-MUST-2 7c47264f
 RFC9438-4.6-MUST-3 179b9fca
-RFC9438-4.6-MUST-4 b21413f4
-RFC9438-4.6-MUST-5 91f0b906
-RFC9438-4.7-SHOULD-1 df4a9503
 RFC9438-4.7-SHOULD-2 bb60b036
-RFC9438-4.8-SHOULD-1 b73fe11f
 RFC9438-4.9.2-SHOULD-1 8a02776d
-RFC9438-4.10-SHOULD-1 a3f44e81
-RFC9438-5.1-SHOULD-1 bade1ca5
-RFC9438-5.1-SHOULD-2 9abaf6ef
 RFC9937-3-MUST-1 20517631
 RFC9937-3-MUST-2 0d47a13e
 RFC9937-5-SHOULD-1 d13bce7c

@@ -20,7 +20,8 @@ CALL = re.compile(r"(?<![\w.>])([A-Za-z_]\w*)\s*(?:\.\s*(\w+))?")
 TABLE = re.compile(r"EMBED_TABLE_STORAGE\s+\w+Ns\s+(\w+)\s+EMBED_UNUSED\s*=\s*\{(.*?)\};", re.S)
 MEMBER = re.compile(r"\.(\w+)\s*=\s*(idemip_\w+)")
 CAST = re.compile(r"\(\s*(?:const\s+)?(?:embed_[ui](?:8|16|32|64)|embed_i?word|embed_index|unsigned|int)\s*\)")
-CONSTANT = re.compile(r"^(?:[A-Z][A-Z0-9_]*|\d+[uUlL]*|0x[0-9A-Fa-f]+[uUlL]*|EMBED_SIZEOF|[ ()+\-*/<>]|\w+_t)+$")
+# A word ends where no word character follows, so an expression has one way to split.
+CONSTANT = re.compile(r"^(?:[ ()+\-*/<>]|(?:[A-Z][A-Z0-9_]*|\d+[uUlL]*|0x[0-9A-Fa-f]+[uUlL]*|\w+_t)(?!\w))+$")
 
 Loop = collections.namedtuple("Loop", "path function head ordinal line begin body end ceiling")
 Function = collections.namedtuple("Function", "path name shown begin end text")

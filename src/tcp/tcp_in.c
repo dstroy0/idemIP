@@ -75,6 +75,8 @@ static embed_bool tcp_in_ack_within(embed_u32 ack, embed_u32 una, embed_u32 nxt)
 // ((SND.UNA - MAX.SND.WND) <= SEG.ACK <= SND.NXT)", MAX.SND.WND being "the largest window that the
 // local sender has ever received from its peer". The left edge is that subtraction modulo 2^32, and
 // every comparison is a distance from it.
+// RFC 5961 sec 5.2: "TCP stacks that implement this mitigation MUST add an additional input check to any incoming
+// segment."
 static embed_bool tcp_in_ack_in_range(embed_u32 ack, embed_u32 una, embed_u32 nxt, embed_u32 max_snd_wnd)
 {
     embed_u32 left = una - max_snd_wnd;

@@ -357,6 +357,12 @@ static inline void idemip_tcp_rcv_advance(IdemIpTcpVars *vars, embed_u32 count)
 #define IDEMIP_TCP_TX_SIGN (1u << 10)
 
 /**
+ * @brief An ECN-Echo came with the congestion window at one segment, so nothing new goes until the retransmission timer
+ * expires (RFC 3168 sec 6.1.2). The timer runs as long as this is set.
+ */
+#define IDEMIP_TCP_TX_ECN_HOLD (1u << 11)
+
+/**
  * @brief The values of @ref TcpPcbCtl::hystart_phase, where RFC 9406 HyStart++ stands.
  *
  * @var IDEMIP_TCP_HYSTART_OFF  HyStart++ does not run: cc_init has not started it, or a congestion
