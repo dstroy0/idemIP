@@ -89,19 +89,19 @@ int main(void)
   UnityBegin("test/integration/test_security_host/test_security_host.c");
   run_test(test_a_label_goes_out_where_the_link_does_not_read_it, "test_a_label_goes_out_where_the_link_does_not_read_it", 140);
   run_test(test_a_label_out_of_range_does_not_go_out, "test_a_label_out_of_range_does_not_go_out", 160);
-  run_test(test_a_destination_that_asks_gets_the_option, "test_a_destination_that_asks_gets_the_option", 232);
-  run_test(test_a_destination_is_forgotten_after_a_time_with_no_datagram, "test_a_destination_is_forgotten_after_a_time_with_no_datagram", 250);
-  run_test(test_the_oldest_destination_gives_its_row, "test_the_oldest_destination_gives_its_row", 262);
-  run_test(test_a_listener_takes_its_label_alone, "test_a_listener_takes_its_label_alone", 335);
-  run_test(test_two_connections_differ_in_their_label_alone, "test_two_connections_differ_in_their_label_alone", 351);
-  run_test(test_a_segment_with_another_label_gets_a_reset, "test_a_segment_with_another_label_gets_a_reset", 377);
-  run_test(test_an_active_connection_has_the_label_of_its_application, "test_an_active_connection_has_the_label_of_its_application", 427);
-  run_test(test_a_segment_has_room_for_the_label, "test_a_segment_has_room_for_the_label", 449);
-  run_test(test_a_label_that_no_connection_can_have_is_refused, "test_a_label_that_no_connection_can_have_is_refused", 465);
+  run_test(test_a_destination_that_asks_gets_the_option, "test_a_destination_that_asks_gets_the_option", 234);
+  run_test(test_a_destination_is_forgotten_after_a_time_with_no_datagram, "test_a_destination_is_forgotten_after_a_time_with_no_datagram", 252);
+  run_test(test_the_oldest_destination_gives_its_row, "test_the_oldest_destination_gives_its_row", 264);
+  run_test(test_a_listener_takes_its_label_alone, "test_a_listener_takes_its_label_alone", 337);
+  run_test(test_two_connections_differ_in_their_label_alone, "test_two_connections_differ_in_their_label_alone", 353);
+  run_test(test_a_segment_with_another_label_gets_a_reset, "test_a_segment_with_another_label_gets_a_reset", 379);
+  run_test(test_an_active_connection_has_the_label_of_its_application, "test_an_active_connection_has_the_label_of_its_application", 429);
+  run_test(test_a_segment_has_room_for_the_label, "test_a_segment_has_room_for_the_label", 451);
+  run_test(test_a_label_that_no_connection_can_have_is_refused, "test_a_label_that_no_connection_can_have_is_refused", 467);
 #if (IDEMIP_ENABLE_TCP_ICMP)
-  run_test(test_an_error_goes_to_the_connection_of_its_label, "test_an_error_goes_to_the_connection_of_its_label", 487);
+  run_test(test_an_error_goes_to_the_connection_of_its_label, "test_an_error_goes_to_the_connection_of_its_label", 489);
 #endif
-  run_test(test_a_udp_datagram_has_the_label_of_its_sender, "test_a_udp_datagram_has_the_label_of_its_sender", 513);
+  run_test(test_a_udp_datagram_has_the_label_of_its_sender, "test_a_udp_datagram_has_the_label_of_its_sender", 515);
 
   return UNITY_END();
 }

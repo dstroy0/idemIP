@@ -210,7 +210,9 @@ static void wants(embed_u32 dst, embed_u8 code, embed_u8 pointer)
     (void)header(about, 253u, STATIC, dst, &g_none, 8u);
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = msg + 8, .src = about + IDEMIP_ETH_HDR_LEN, .bytes = 28u);
     idemip_icmp_build_parameter_problem(msg, code, pointer, 36u);
+    out()->icmp4_args.len = 0u;
     take_frame(frame, IDEMIP_ETH_HDR_LEN + 20u + 36u);
+    TEST_ASSERT_EQUAL_UINT((code == IDEMIP_ICMP_PP_MISSING_OPTION) ? 36u : 0u, out()->icmp4_args.len);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, IDEMIP_DISPATCH_IO(u.dispatch)->drop);
     // A program with a receive path of its own gives each message to the send path.
     out()->now_ms = g_now;

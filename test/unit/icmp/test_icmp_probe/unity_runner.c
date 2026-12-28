@@ -133,7 +133,7 @@ int main(void)
   run_test(test_a_request_that_this_node_sends, "test_a_request_that_this_node_sends", 911);
   run_test(test_a_request_that_no_node_may_send, "test_a_request_that_no_node_may_send", 985);
   run_test(test_a_frame_with_a_request_gets_a_reply, "test_a_frame_with_a_request_gets_a_reply", 1110);
-  run_test(test_a_frame_with_a_request_that_gets_none, "test_a_frame_with_a_request_that_gets_none", 1167);
+  run_test(test_a_frame_with_a_request_that_gets_none, "test_a_frame_with_a_request_that_gets_none", 1169);
 
   return UNITY_END();
 }

@@ -40,6 +40,7 @@
 #include "src/ip/ipv6_defines.h"
 #include "support/borrows.h"
 #include "support/fill_bytes.h"
+#include "support/phase_step.h"
 #include <unity.h>
 
 #define CANARY 0x5Au
@@ -553,15 +554,15 @@ static void flush(void)
     TickIo *const ti = IDEMIP_TICK_IO(tick_mem);
     ti->open_args = (TickOpenArgs){.now_ms = g_now, .rand = 7u};
     Tick.open(tick_mem);
-    for (Tick.drain(tick_mem); ti->status == IDEMIP_OK; Tick.drain(tick_mem))
+    while (phase_step(tick_mem, Tick.drain))
     {
         // The head of the loop has each step.
     }
-    for (Tick.service(tick_mem); ti->status == IDEMIP_OK; Tick.service(tick_mem))
+    while (phase_step(tick_mem, Tick.service))
     {
         // The head of the loop has each step.
     }
-    for (Tick.flush(tick_mem); ti->status == IDEMIP_OK; Tick.flush(tick_mem))
+    while (phase_step(tick_mem, Tick.flush))
     {
         // The head of the loop has each step.
     }
@@ -1621,19 +1622,19 @@ static void tick_at(embed_u32 now_ms)
     const embed_u32 until = ti->until_ms;
     const unsigned logged = g_logged;
     Tick.open(tick_mem);
-    for (Tick.drain(tick_mem); ti->status == IDEMIP_OK; Tick.drain(tick_mem))
+    while (phase_step(tick_mem, Tick.drain))
     {
         // The head of the loop has each step.
     }
     unsigned steps = 0u;
-    for (Tick.service(tick_mem); ti->status == IDEMIP_OK; Tick.service(tick_mem))
+    while (phase_step(tick_mem, Tick.service))
     {
         g_events |= ti->tcp_events;
         g_event_pcb = (ti->tcp_events != 0u) ? ti->tcp_pcb : g_event_pcb;
         steps++;
         TEST_ASSERT_LESS_THAN_UINT_MESSAGE(100u, steps, "a timer runs without an end");
     }
-    for (Tick.flush(tick_mem); ti->status == IDEMIP_OK; Tick.flush(tick_mem))
+    while (phase_step(tick_mem, Tick.flush))
     {
         steps++;
     }

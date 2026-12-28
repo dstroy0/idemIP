@@ -95,21 +95,21 @@ int main(void)
   UnityBegin("test/unit/tcp/test_tcp_time_wait/test_tcp_time_wait.c");
   run_test(test_each_rule_of_rfc_6191_judges_the_syn, "test_each_rule_of_rfc_6191_judges_the_syn", 134);
   run_test(test_the_iss_is_past_each_old_sequence_number, "test_the_iss_is_past_each_old_sequence_number", 179);
-  run_test(test_a_newer_syn_opens_a_new_connection_from_time_wait, "test_a_newer_syn_opens_a_new_connection_from_time_wait", 355);
-  run_test(test_the_iss_of_the_syn_ack_is_past_the_old_connection, "test_the_iss_of_the_syn_ack_is_past_the_old_connection", 370);
-  run_test(test_an_old_syn_draws_the_challenge, "test_an_old_syn_draws_the_challenge", 390);
-  run_test(test_a_newer_timestamp_opens_a_new_connection, "test_a_newer_timestamp_opens_a_new_connection", 400);
-  run_test(test_a_connection_without_timestamps_goes_by_its_sequence_number, "test_a_connection_without_timestamps_goes_by_its_sequence_number", 418);
-  run_test(test_a_syn_without_the_option_at_a_listener_with_timestamps, "test_a_syn_without_the_option_at_a_listener_with_timestamps", 429);
-  run_test(test_a_reset_of_the_new_connection_returns_it_to_time_wait, "test_a_reset_of_the_new_connection_returns_it_to_time_wait", 442);
-  run_test(test_a_syn_in_the_window_of_the_new_connection_returns_it_to_time_wait, "test_a_syn_in_the_window_of_the_new_connection_returns_it_to_time_wait", 482);
-  run_test(test_other_segments_and_states_open_nothing, "test_other_segments_and_states_open_nothing", 495);
-  run_test(test_a_full_backlog_leaves_the_old_connection, "test_a_full_backlog_leaves_the_old_connection", 520);
-  run_test(test_a_held_segment_keeps_the_old_connection, "test_a_held_segment_keeps_the_old_connection", 538);
-  run_test(test_a_syn_that_dispatch_drops_leaves_the_old_connection, "test_a_syn_that_dispatch_drops_leaves_the_old_connection", 550);
-  run_test(test_a_first_connection_took_the_place_of_none, "test_a_first_connection_took_the_place_of_none", 561);
+  run_test(test_a_newer_syn_opens_a_new_connection_from_time_wait, "test_a_newer_syn_opens_a_new_connection_from_time_wait", 357);
+  run_test(test_the_iss_of_the_syn_ack_is_past_the_old_connection, "test_the_iss_of_the_syn_ack_is_past_the_old_connection", 372);
+  run_test(test_an_old_syn_draws_the_challenge, "test_an_old_syn_draws_the_challenge", 392);
+  run_test(test_a_newer_timestamp_opens_a_new_connection, "test_a_newer_timestamp_opens_a_new_connection", 402);
+  run_test(test_a_connection_without_timestamps_goes_by_its_sequence_number, "test_a_connection_without_timestamps_goes_by_its_sequence_number", 420);
+  run_test(test_a_syn_without_the_option_at_a_listener_with_timestamps, "test_a_syn_without_the_option_at_a_listener_with_timestamps", 431);
+  run_test(test_a_reset_of_the_new_connection_returns_it_to_time_wait, "test_a_reset_of_the_new_connection_returns_it_to_time_wait", 444);
+  run_test(test_a_syn_in_the_window_of_the_new_connection_returns_it_to_time_wait, "test_a_syn_in_the_window_of_the_new_connection_returns_it_to_time_wait", 484);
+  run_test(test_other_segments_and_states_open_nothing, "test_other_segments_and_states_open_nothing", 497);
+  run_test(test_a_full_backlog_leaves_the_old_connection, "test_a_full_backlog_leaves_the_old_connection", 522);
+  run_test(test_a_held_segment_keeps_the_old_connection, "test_a_held_segment_keeps_the_old_connection", 540);
+  run_test(test_a_syn_that_dispatch_drops_leaves_the_old_connection, "test_a_syn_that_dispatch_drops_leaves_the_old_connection", 552);
+  run_test(test_a_first_connection_took_the_place_of_none, "test_a_first_connection_took_the_place_of_none", 563);
 #if (IDEMIP_ENABLE_TCP_AO)
-  run_test(test_a_connection_with_tcp_ao_stays_in_time_wait, "test_a_connection_with_tcp_ao_stays_in_time_wait", 577);
+  run_test(test_a_connection_with_tcp_ao_stays_in_time_wait, "test_a_connection_with_tcp_ao_stays_in_time_wait", 579);
 #endif
 
   return UNITY_END();

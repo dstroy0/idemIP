@@ -418,6 +418,8 @@ void test_a_hard_error_ends_an_opening_connection(void)
     TEST_ASSERT_EQUAL_HEX32(IDEMIP_TCP_IN_ACT_RESET | IDEMIP_TCP_IN_ACT_FLUSH | IDEMIP_TCP_IN_ACT_DELETE,
                             io()->tcp_act);
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_CLOSED, state_of(pcb));
+    TEST_ASSERT_EQUAL_UINT8(0u, tcb()->find_args.netif);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_TCP_PCB_NONE, IDEMIP_TCP_IN_IO(tcp_in_mem)->listener);
     // RFC 4022 sec 3: SYN-SENT to CLOSED is a tcpAttemptFails.
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_TCP_ATTEMPT_FAILS));
     TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_TCP_ESTAB_RESETS));
@@ -548,6 +550,8 @@ void test_an_error_stops_fast_open_on_its_path(void)
 void test_an_icmpv6_error_finds_its_connection(void)
 {
     const embed_u16 pcb = connection(6u, IDEMIP_TCP_STATE_SYN_SENT);
+    error6(IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_ADDR_UNREACH, IDEMIP_IP6_NH_TCP, -1, 7u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_TCP_ICMP_NONE, io()->tcp_icmp_verdict, "the quote stops in the segment");
     error6(IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH, IDEMIP_IP6_NH_UDP, -1, 8u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_NONE, io()->tcp_icmp_verdict);
     error6(IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH, IDEMIP_IP6_NH_TCP, 1, 8u);

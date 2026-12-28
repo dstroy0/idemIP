@@ -32,6 +32,7 @@
 #include "src/netif/netif.h"
 #include "src/raw/raw_pcb.h"
 #include "support/borrows.h"
+#include "support/phase_step.h"
 #include <unity.h>
 
 #define CANARY 0x5Au
@@ -323,6 +324,7 @@ static unsigned run_ticks(embed_u32 now_ms)
     while (io()->status == IDEMIP_OK)
     {
         turns++;
+        TEST_ASSERT_LESS_THAN_UINT_MESSAGE(PHASE_STEPS_MAX, turns, "the tick of the send path has no end");
         Output.tick(work);
     }
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, io()->status);
@@ -668,6 +670,7 @@ void test_a_far_host_is_behind_a_router(void)
     TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, g_logged, "a solicitation went about a host that is not on the link");
     add_router(1u, g_router[0], IDEMIP_ICMP6_PRF_MEDIUM);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(g_far, 8u));
+    TEST_ASSERT_EQUAL_UINT32(7u, IDEMIP_ND6_IO(nd_mem[1])->router_args.share_key);
     const embed_u8 *const ip = sent(0u, 1u, g_router_mac);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_far, idemip_ip6_dst(ip), IDEMIP_IP6_ADDR_LEN);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_router[0], io()->path.next_hop6, IDEMIP_IP6_ADDR_LEN);
@@ -770,6 +773,8 @@ void test_a_packet_waits_for_the_address_of_its_neighbor(void)
     TEST_ASSERT_EQUAL_UINT(0u, g_logged);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ND6_INCOMPLETE, state_of(0u, g_peer));
     TEST_ASSERT_EQUAL_UINT(0u, run_ticks(NOW));
+    Output.wait(work);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(IDEMIP_TIMEOUT_FOREVER, io()->until_ms, "the neighbor cache has the timer");
     io()->solicit6_args = (OutputSolicit6Args){.target = g_peer, .netif = 0u};
     Output.solicit6(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
@@ -870,8 +875,18 @@ static void send_optimistic(void)
 void test_a_packet_from_an_optimistic_address_goes_by_the_router(void)
 {
     add_router(0u, g_router[0], 0u);
+    nd(0u)->neighbor_args = (Nd6NeighborArgs){.addr = g_peer1, .lladdr = g_peer_mac, .state = IDEMIP_ND6_STALE};
+    Nd6Cache.neighbor_set(nd_mem[0]);
+    nd(0u)->neighbor_args = (Nd6NeighborArgs){
+        .addr = g_router[0], .lladdr = g_router_mac, .state = IDEMIP_ND6_STALE, .is_router = EMBED_TRUE};
+    Nd6Cache.neighbor_set(nd_mem[0]);
     send_optimistic();
     TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    TEST_ASSERT_NOT_NULL(IDEMIP_ND6_IO(nd_mem[0])->router_args.dst);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_peer, IDEMIP_ND6_IO(nd_mem[0])->router_args.dst, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_UINT32(7u, IDEMIP_ND6_IO(nd_mem[0])->router_args.share_key);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ND6_DELAY, state_of(0u, g_router[0]), "the packet went to a STALE router");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ND6_STALE, state_of(0u, g_peer1));
     const embed_u8 *const ip = sent(0u, 0u, g_router_mac);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_peer, idemip_ip6_dst(ip), IDEMIP_IP6_ADDR_LEN);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_own[0], idemip_ip6_src(ip), IDEMIP_IP6_ADDR_LEN);
@@ -888,6 +903,7 @@ void test_a_packet_from_an_optimistic_address_waits_for_the_end_of_its_test(void
     send_optimistic();
     TEST_ASSERT_EQUAL_UINT(0u, run_ticks(NOW + 20000u));
     TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, io()->until_ms);
+    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_NETIF_IO(netif_mem)->addr6_args.tentative, "an address in its test counts too");
     expect_no_entry(g_peer);
     // A router whose hardware address is not known is no way out.
     nd(0u)->router_args = (Nd6RouterArgs){.addr = g_router[0], .lifetime_s = 1800u};
@@ -1288,6 +1304,8 @@ void test_a_host_in_the_group_has_a_copy(void)
 {
     static const Addr6 own_node = {0xFFu, 2u, [11] = 1u, [12] = 0xFFu, [15] = 1u};
     static const Addr6 other_node = {0xFFu, 2u, [11] = 1u, [12] = 0xFFu, [15] = 0x55u};
+    static const Addr6 second = G6(1u, 0x42u);
+    static const Addr6 second_node = {0xFFu, 2u, [11] = 1u, [12] = 0xFFu, [15] = 0x42u};
     IDEMIP_MLD6_IO(mld_mem)->group_args = (Mld6GroupArgs){.group = g_group, .now_ms = NOW, .rand = 1u, .netif = 0u};
     Mld6.join(mld_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_MLD6_IO(mld_mem)->status);
@@ -1297,17 +1315,23 @@ void test_a_host_in_the_group_has_a_copy(void)
         embed_u8 netif;
         embed_bool copy;
     } cases[] = {
-        {g_all_nodes, 0u, EMBED_TRUE}, {own_node, 0u, EMBED_TRUE}, {other_node, 0u, EMBED_FALSE},
-        {g_group, 0u, EMBED_TRUE},     {g_group, 1u, EMBED_FALSE},
+        {g_all_nodes, 0u, EMBED_TRUE},  {own_node, 0u, EMBED_TRUE}, {other_node, 0u, EMBED_FALSE},
+        {g_group, 0u, EMBED_TRUE},      {g_group, 1u, EMBED_FALSE}, {second_node, 1u, EMBED_TRUE},
+        {second_node, 0u, EMBED_FALSE},
     };
+    add_addr(1u, second, IDEMIP_NETIF_ADDR6_PREFERRED);
     OutputSend6Args args = packet(g_all_nodes, 20u);
     for (embed_word i = 0u; i < EMBED_SIZEOF(cases) / EMBED_SIZEOF(cases[0]); i++)
     {
         g_logged = 0u;
         args.dst = cases[i].group;
         args.netif = cases[i].netif;
+        IDEMIP_MLD6_IO(mld_mem)->group_args = (Mld6GroupArgs){0};
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send(&args));
         TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+        const Mld6GroupArgs *const asked = &IDEMIP_MLD6_IO(mld_mem)->group_args;
+        TEST_ASSERT_EQUAL_MESSAGE(asked->group != EMBED_NULL, asked->source != EMBED_NULL,
+                                  "a group has the source too");
         const embed_u8 *const ip = looped();
         TEST_ASSERT_EQUAL_INT(cases[i].copy, ip != EMBED_NULL);
         if (ip != EMBED_NULL)
@@ -1611,6 +1635,34 @@ void test_a_probe_goes_past_the_estimate_of_the_path(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_TOO_BIG, io()->error);
 }
 
+// IEEE 802.1Q: the tag takes 4 octets of the buffer of a frame, so a path by a tagged interface has a smaller MTU. The
+// path of a packet to this host has no tag.
+void test_a_path_has_the_room_of_its_own_interface(void)
+{
+    (void)receiver_up();
+    io()->bind_args.vlan = vlan_mem;
+    Output.bind(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    bind_if(0u, nd_mem[0]);
+    learn(1u, g_peer1, g_peer_mac);
+    io()->if_args = (OutputIfArgs){.dma = dma_mem[1], .nd6 = nd_mem[1], .vid = 100u, .tagged = EMBED_TRUE, .index = 1u};
+    Output.if_bind(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    TEST_ASSERT_EQUAL_UINT16(1500u, mtu_of(g_peer, EMBED_NULL));
+    TEST_ASSERT_EQUAL_UINT16(1496u, mtu_of(g_peer1, EMBED_NULL));
+    OutputSend6Args args = packet(g_peer1, 1457u);
+    args.probe = EMBED_TRUE;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, send(&args));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_TOO_BIG, io()->error);
+    io()->if_args.dma = dma_mem[0];
+    io()->if_args.nd6 = nd_mem[0];
+    io()->if_args.index = 0u;
+    Output.if_bind(work);
+    IDEMIP_LOOPIF_IO(loopif_mem)->bind_args.mtu = 1500u;
+    Loopif.bind(loopif_mem);
+    TEST_ASSERT_EQUAL_UINT16(1500u, mtu_of(g_own[0], EMBED_NULL));
+}
+
 // RFC 8201 sec 4 counts the time from the last message, and not from the last decrease.
 void test_the_last_packet_too_big_starts_the_clock_again(void)
 {
@@ -1643,6 +1695,8 @@ void test_a_packet_too_big_without_a_router(void)
     static const Addr6 link_group = MC6(2u, 0x99u);
     (void)receiver_up();
     too_big(1300u, g_own[0], g_peer, IDEMIP_IP6_NH_UDP);
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(IDEMIP_ND6_NONE, IDEMIP_ND6_IO(nd_mem[0])->dest_args.neighbor,
+                                    "no message names one");
     TEST_ASSERT_EQUAL_UINT16(1300u, mtu_of(g_peer, g_own[0]));
     too_big(1300u, g_own[0], group, IDEMIP_IP6_NH_UDP);
     TEST_ASSERT_EQUAL_UINT16(1300u, mtu_of(group, g_own[0]));
@@ -1943,11 +1997,11 @@ void test_a_listener_sends_its_reports(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ti->status);
     ti->open_args = (TickOpenArgs){.now_ms = NOW + IDEMIP_MLD6_UNSOLICITED_MS, .rand = 7u};
     Tick.open(tick_mem);
-    for (Tick.drain(tick_mem); ti->status == IDEMIP_OK; Tick.drain(tick_mem))
+    while (phase_step(tick_mem, Tick.drain))
     {
         // The head of the loop has each step.
     }
-    for (Tick.service(tick_mem); ti->status == IDEMIP_OK; Tick.service(tick_mem))
+    while (phase_step(tick_mem, Tick.service))
     {
         // The head of the loop has each step.
     }
@@ -2245,17 +2299,17 @@ void test_a_tick_resolves_and_sends(void)
     {
         ti->open_args = (TickOpenArgs){.now_ms = NOW + (second * IDEMIP_ND6_RETRANS_TIMER_MS), .rand = 7u};
         Tick.open(tick_mem);
-        for (Tick.drain(tick_mem); ti->status == IDEMIP_OK; Tick.drain(tick_mem))
+        while (phase_step(tick_mem, Tick.drain))
         {
             looped_frames++;
             TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, di->drop);
             TEST_ASSERT_EQUAL_HEX32(0u, di->act & IDEMIP_DISPATCH_ACT_SEND);
         }
-        for (Tick.service(tick_mem); ti->status == IDEMIP_OK; Tick.service(tick_mem))
+        while (phase_step(tick_mem, Tick.service))
         {
             // The head of the loop has each step.
         }
-        for (Tick.flush(tick_mem); ti->status == IDEMIP_OK; Tick.flush(tick_mem))
+        while (phase_step(tick_mem, Tick.flush))
         {
             // The head of the loop has each step.
         }
@@ -2273,7 +2327,7 @@ void test_a_tick_resolves_and_sends(void)
     Nd6Cache.neighbor_set(nd_mem[0]);
     ti->open_args.now_ms = NOW + 60000u;
     Tick.open(tick_mem);
-    for (Tick.drain(tick_mem); ti->status == IDEMIP_OK; Tick.drain(tick_mem))
+    while (phase_step(tick_mem, Tick.drain))
     {
         // The head of the loop has each step.
     }
@@ -2287,7 +2341,7 @@ void test_a_tick_resolves_and_sends(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ti->status);
     ti->open_args.now_ms += IDEMIP_ND6_RETRANS_TIMER_MS;
     Tick.open(tick_mem);
-    for (Tick.drain(tick_mem); ti->status == IDEMIP_OK; Tick.drain(tick_mem))
+    while (phase_step(tick_mem, Tick.drain))
     {
         // The head of the loop has each step.
     }

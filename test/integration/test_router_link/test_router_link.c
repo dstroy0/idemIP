@@ -6,6 +6,7 @@
 //
 // test/ is exempt from the src/ style rules, so this reads as plain host C.
 
+#include "test/support/phase_step.h"
 #include "test/support/router.h"
 
 #include "src/core/dispatch.h"
@@ -137,19 +138,29 @@ void tearDown(void)
 static void run_tick(void)
 {
     TickIo *const ti = IDEMIP_TICK_IO(g_tick);
-    ti->open_args.now_ms = g_now;
+    ti->open_args = (TickOpenArgs){.now_ms = g_now, .rand = 0x7A5Cu};
     Tick.open(g_tick);
-    for (Tick.drain(g_tick); ti->status == IDEMIP_OK; Tick.drain(g_tick))
+    while (phase_step(g_tick, Tick.drain))
     {
         g_last = *seen();
     }
-    for (Tick.service(g_tick); ti->status == IDEMIP_OK; Tick.service(g_tick))
+    while (phase_step(g_tick, Tick.service))
     {
         // The head of the loop has each step.
     }
-    for (Tick.flush(g_tick); ti->status == IDEMIP_OK; Tick.flush(g_tick))
+    seen()->input_args.frame = EMBED_NULL;
+    while (phase_step(g_tick, Tick.flush))
     {
-        // The head of the loop has each step.
+        const DispatchInputArgs *const back = &seen()->input_args;
+        if (back->frame != EMBED_NULL)
+        {
+            TEST_ASSERT_EQUAL_UINT32(g_now, back->now_ms);
+            TEST_ASSERT_EQUAL_HEX32(0x7A5Cu, back->rand);
+            TEST_ASSERT_EQUAL_UINT16(IDEMIP_DISPATCH_DESC_NONE, back->desc);
+            TEST_ASSERT_EQUAL_UINT8(IDEMIP_OUTPUT_IO(r.output)->path.netif, back->netif);
+            TEST_ASSERT_EQUAL_PTR(g_out[back->netif], back->out);
+        }
+        seen()->input_args.frame = EMBED_NULL;
     }
 }
 
@@ -1121,6 +1132,21 @@ void test_an_ipv6_router_redirects_a_host(void)
     TEST_ASSERT_EQUAL_UINT8(255u, idemip_ip6_hop_limit(msg - IDEMIP_IPV6_HDR_LEN));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(r6_other, msg + 8, IDEMIP_IP6_ADDR_LEN);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(r6_other, msg + 24, IDEMIP_IP6_ADDR_LEN);
+    const Icmp6InRedirectArgs *const given = &IDEMIP_ICMP6_IN_IO(g_icmp6)->redirect_args;
+    TEST_ASSERT_EQUAL_UINT32(g_now, given->now_ms);
+    TEST_ASSERT_NOT_NULL(given->target_ll);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(r_gateway_mac, given->target_ll, IDEMIP_MAC_LEN);
+
+    // The rate limit holds some of these back, and a message that a rule holds back is no error.
+    unsigned frames = 0u;
+    for (unsigned i = 0u; i < 40u; i++)
+    {
+        r_logged = 0u;
+        arrive(0u, r_packet6(r6_host[0], r6_other, 8u), 48u);
+        frames += r_logged;
+    }
+    TEST_ASSERT_LESS_THAN_UINT(80u, frames);
+    TEST_ASSERT_EQUAL_UINT32(0u, r_count(IDEMIP_STAT_ICMP6_OUT_ERRORS));
 
     // An interface with no link-local address in use has no source for one.
     r_logged = 0u;

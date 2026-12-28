@@ -349,6 +349,8 @@ void test_a_message_that_is_not_valid_changes_nothing(void)
     // A target that is a group.
     solicitation(g_all_nodes, g_mac[ROUTER]);
     tell(peer, own);
+    deliver_wire();
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_IP_HEADER, IDEMIP_DISPATCH_IO(g_host[0].u.dispatch)->drop);
     // One that a router forwarded.
     solicitation(own, g_mac[ROUTER]);
     tell_from(peer, own, 254u);
@@ -1172,6 +1174,24 @@ static embed_u16 too_big(embed_u16 mtu, embed_u16 from, embed_u16 sum, embed_u16
 }
 #endif
 
+// RFC 4443 sec 4.2 has a reply to a request that goes to a group. A host with no path to the sender has no address for
+// it.
+void test_a_request_to_a_group_from_a_host_with_no_path_has_no_reply(void)
+{
+    hosts_up(1u);
+    run_for(4000u);
+    for (unsigned turn = 0u; turn < 2u; turn++)
+    {
+        const unsigned replies = count(0u, (embed_u8)IDEMIP_ICMP6_ECHO_REPLY);
+        message((embed_u8)IDEMIP_ICMP6_ECHO_REQUEST, IDEMIP_ICMP6_ECHO_HDR_LEN);
+        tell_from((turn == 0u) ? g_far : g_router, g_all_nodes, 64u);
+        deliver_wire();
+        run_for(20u);
+        TEST_ASSERT_EQUAL_UINT32(g_now, IDEMIP_OUTPUT_IO(g_host[0].u.output)->now_ms);
+        TEST_ASSERT_EQUAL_UINT(replies, count(0u, (embed_u8)IDEMIP_ICMP6_ECHO_REPLY));
+    }
+}
+
 // RFC 6936 sec 4 item 10: an ICMPv6 message about a datagram with a zero Checksum counts where this node can have sent
 // that datagram. Its address, its port and the permission of the binding say so.
 //
@@ -1207,6 +1227,8 @@ void test_an_error_about_a_zero_checksum_needs_the_binding_that_sent_it(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, up->status);
     TEST_ASSERT_EQUAL_UINT16_MESSAGE(1500u, too_big(1400u, 5001u, 0u, 8u), "no binding has the port");
     TEST_ASSERT_EQUAL_UINT16(1400u, too_big(1400u, 5000u, 0u, 8u));
+    TEST_ASSERT_EQUAL_UINT16(6000u, up->find_args.remote_port);
+    TEST_ASSERT_EQUAL_UINT8(0u, up->find_args.netif);
     // One with a checksum, and one that stops before it, have the rule of each other message.
     TEST_ASSERT_EQUAL_UINT16(1390u, too_big(1390u, 5001u, 0x1234u, 8u));
     TEST_ASSERT_EQUAL_UINT16(1380u, too_big(1380u, 5001u, 0u, 7u));

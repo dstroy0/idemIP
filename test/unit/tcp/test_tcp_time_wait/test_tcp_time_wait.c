@@ -346,6 +346,8 @@ static embed_u16 expect_new(embed_u16 old, embed_u16 listener, embed_u32 seq)
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_SYN_RECEIVED, tcb()->state);
     TEST_ASSERT_EQUAL_UINT16(listener, tcb()->info.listener);
     TEST_ASSERT_EQUAL_HEX32(io()->reply.seq, tcb()->vars.iss);
+    const TcpTimeWaitArgs drawn = {.snd_nxt = OLD_SND, .isn = IDEMIP_TCP_ISN_IO(tcp_isn_mem)->isn};
+    TEST_ASSERT_EQUAL_HEX32(tcp_time_wait.iss(&drawn), tcb()->vars.iss);
     TEST_ASSERT_EQUAL_UINT32(seq + 1u, tcb()->vars.rcv_nxt);
     return pcb;
 }

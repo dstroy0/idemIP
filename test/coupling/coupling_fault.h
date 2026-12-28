@@ -14,8 +14,8 @@
 embed_bool coupling_here(embed_u32 place);
 
 // The fault on the @p size octets at @p value: zero in each octet, the lowest bit turned over, or each bit turned over.
-// One octet has no fault of the last kind, because an embed_bool has two values. A pointer gets the zero alone, because
-// each other fault of a pointer stops the program and shows nothing.
+// One octet has no fault of the last kind, because an embed_bool has two values. A pointer gets the zero, and a null
+// one gets the address of octets that nobody gave. Each other fault of a pointer stops the program and shows nothing.
 void coupling_spoil(void *value, embed_word size, embed_bool pointer);
 
 // The value of the expression, with its fault where the run asks for one. __auto_type has the type that the expression

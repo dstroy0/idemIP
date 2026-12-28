@@ -6256,7 +6256,6 @@ void idemip_dispatch_tcp_deliver(embed_u8 *work)
         io->act |= IDEMIP_DISPATCH_ACT_ACK_OWED;
     }
     tp->held.args.index = head;
-    tp->held.args.pcb = pcb;
     TcpOos.free(ctx->tcp_pcb);
     ctx->hold_desc = held.desc;
     ctx->hold_netif = io->netif;

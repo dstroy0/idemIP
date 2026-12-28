@@ -56,7 +56,6 @@ out_rank6 | for embed_u8 i = 0u; i < args->count; i++ | define | IDEMIP_DNS_ADDR
 [src/core/tick.c]
 t_service_ip6_config | for ; ctx->if_cursor < (embed_u8)IDEMIP_NETIF_COUNT; ctx->if_cursor++ | define | IDEMIP_NETIF_COUNT
 t_service_ip4_config | for ; ctx->if_cursor < (embed_u8)IDEMIP_NETIF_COUNT; ctx->if_cursor++ | define | IDEMIP_NETIF_COUNT
-t_service_ip6_reass | do IDEMIP_IP6_REASS_IO(ctx->unit.ip6_reass)->status == IDEMIP_OK | define | IDEMIP_IP6_REASS_DATAGRAMS + 1 | each turn but the last ends a datagram
 idemip_tick_drain | while ctx->if_cursor < (embed_u8)IDEMIP_NETIF_COUNT | define | IDEMIP_NETIF_COUNT
 idemip_tick_service | while ctx->cursor <= (embed_u8)IDEMIP_TICK_UNIT_TIMEOUTS | define | once IDEMIP_TICK_UNIT_COUNT | each turn runs one unit
 idemip_tick_service | while ctx->if_cursor < (embed_u8)IDEMIP_NETIF_COUNT && !ran | define | IDEMIP_NETIF_COUNT

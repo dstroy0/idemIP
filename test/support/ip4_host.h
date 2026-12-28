@@ -43,6 +43,7 @@
 #include "src/udp/udp_defines.h"
 #include "src/udp/udp_pcb.h"
 #include "test/support/borrows.h"
+#include "test/support/phase_step.h"
 #include "test/support/time_given.h"
 
 #include "unity.h"
@@ -586,14 +587,32 @@ static inline void take_frame(const embed_u8 *frame, embed_word len)
                                          .desc = IDEMIP_DISPATCH_DESC_NONE,
                                          .netif = 0u};
 #if IDEMIP_ENABLE_UDP
-    const embed_u32 word = io->input_args.rand;
     GIVE_NOTHING(conf()->dhcp_args);
+    // Only a message of DHCP reads these two.
+    NetifIo *const nf = IDEMIP_NETIF_IO(u.netif);
+    nf->route_args.dst = idemip_ip4_dst(g_in + IDEMIP_ETH_HDR_LEN);
+    Netif.find4(u.netif);
+    const embed_bool own = (embed_bool)(nf->status == IDEMIP_OK);
 #endif
+    const embed_u32 word = io->input_args.rand;
+    GIVE_NOTHING(conf()->arp_args);
     units_clock(EMBED_FALSE);
     Dispatch.input(u.dispatch);
     units_clock(EMBED_TRUE);
+    EXPECT_GIVEN(conf()->arp_args, g_now, word, "an ARP packet");
 #if IDEMIP_ENABLE_UDP
     EXPECT_GIVEN(conf()->dhcp_args, g_now, word, "a message of DHCP");
+    if (conf()->dhcp_args.now_ms != NOT_GIVEN)
+    {
+        const Dhcp4InputArgs *const read = &IDEMIP_DHCP4_IO(u.dhcp)->input_args;
+        TEST_ASSERT_EQUAL_HEX32(idemip_ip4_src(g_in + IDEMIP_ETH_HDR_LEN), conf()->dhcp_args.src);
+        TEST_ASSERT_EQUAL_MESSAGE(own, conf()->dhcp_args.unicast, "a message to an address of the host is a unicast");
+        if (read->rand != NOT_GIVEN)
+        {
+            TEST_ASSERT_EQUAL_HEX32(conf()->dhcp_args.src, read->src);
+            TEST_ASSERT_EQUAL(own, read->unicast);
+        }
+    }
 #endif
 }
 
@@ -773,6 +792,15 @@ static inline void answer(const Packet *p)
 
 // --- the clock ------------------------------------------------------------------
 
+// One step of a phase, and the clock and the random word that it gives to each unit.
+static inline embed_bool clocked_step(void (*const phase)(embed_u8 *work))
+{
+    units_clock(EMBED_FALSE);
+    const embed_bool took = phase_step(u.tick, phase);
+    units_clock(EMBED_TRUE);
+    return took;
+}
+
 // One tick. A host that sleeps for the wait misses nothing, and one whose wait ended has work.
 static inline embed_u32 run_tick(void)
 {
@@ -784,19 +812,20 @@ static inline embed_u32 run_tick(void)
     GIVE_NOTHING(IDEMIP_RESOLVER_IO(u.names.resolver)->tick_args);
 #endif
     GIVE_NOTHING(IDEMIP_IGMP_IO(u.igmp)->tick_args);
+    IDEMIP_OUTPUT_IO(u.output)->now_ms = NOT_GIVEN;
     Tick.wait(u.tick);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ti->status);
     const embed_u32 until = ti->until_ms;
     const embed_u32 claims = g_claims;
     unsigned steps = 0u;
     int early = -1;
-    units_clock(EMBED_FALSE);
+    TEST_ASSERT_EQUAL_UINT32(g_now, IDEMIP_OUTPUT_IO(u.output)->now_ms);
     Tick.open(u.tick);
-    for (Tick.drain(u.tick); ti->status == IDEMIP_OK; Tick.drain(u.tick))
+    while (clocked_step(Tick.drain))
     {
         // The head of the loop has each step.
     }
-    for (Tick.service(u.tick); ti->status == IDEMIP_OK; Tick.service(u.tick))
+    while (clocked_step(Tick.service))
     {
         steps++;
         early = (until != 0u && early < 0) ? (int)ti->unit : early;
@@ -810,11 +839,10 @@ static inline embed_u32 run_tick(void)
     EXPECT_GIVEN(IDEMIP_RESOLVER_IO(u.names.resolver)->tick_args, g_now, word, "the tick of the resolver");
 #endif
     EXPECT_GIVEN(IDEMIP_IGMP_IO(u.igmp)->tick_args, g_now, word, "the tick of igmp");
-    for (Tick.flush(u.tick); ti->status == IDEMIP_OK; Tick.flush(u.tick))
+    while (clocked_step(Tick.flush))
     {
         early = (until != 0u && early < 0) ? (int)ti->unit : early;
     }
-    units_clock(EMBED_TRUE);
     TEST_ASSERT_EQUAL_INT_MESSAGE(-1, early, "this unit had work before the wait ended");
     TEST_ASSERT_FALSE_MESSAGE(until != 0u && g_claims != claims, "a frame went before the wait ended");
     Tick.wait(u.tick);

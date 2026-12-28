@@ -13,6 +13,7 @@
 #include "src/idemip_owners.h"
 #include "src/ip/pseudo.h"
 #include "test/support/borrows.h"
+#include "test/support/phase_step.h"
 #include "test/support/time_given.h"
 
 #include "unity.h"
@@ -818,11 +819,11 @@ static inline embed_u32 run_tick(embed_u8 at)
     unsigned steps = 0u;
     int early = -1;
     Tick.open(tick);
-    for (Tick.drain(tick); ti->status == IDEMIP_OK; Tick.drain(tick))
+    while (phase_step(tick, Tick.drain))
     {
         // The head of the loop has each step.
     }
-    for (Tick.service(tick); ti->status == IDEMIP_OK; Tick.service(tick))
+    while (phase_step(tick, Tick.service))
     {
         steps++;
         early = (until != 0u && early < 0) ? (int)ti->unit : early;
@@ -832,7 +833,7 @@ static inline embed_u32 run_tick(embed_u8 at)
     {
         EXPECT_GIVEN(subnets()->tick_args, g_now, word, "the tick of ip6_subnets");
     }
-    for (Tick.flush(tick); ti->status == IDEMIP_OK; Tick.flush(tick))
+    while (phase_step(tick, Tick.flush))
     {
         early = (until != 0u && early < 0) ? (int)ti->unit : early;
     }

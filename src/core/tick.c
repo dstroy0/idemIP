@@ -600,10 +600,15 @@ static embed_bool t_service_ip6_reass(embed_u8 *work)
         return EMBED_FALSE;
     }
     IDEMIP_IP6_REASS_IO(ctx->unit.ip6_reass)->tick_args.now_ms = ctx->now_ms;
-    do
+    // Each turn but the last one ends one datagram.
+    for (embed_u8 turn = 0u; turn < (embed_u8)IDEMIP_IP6_REASS_DATAGRAMS; turn++)
     {
         Ip6Reass.tick(ctx->unit.ip6_reass);
-    } while (IDEMIP_IP6_REASS_IO(ctx->unit.ip6_reass)->status == IDEMIP_OK);
+        if (IDEMIP_IP6_REASS_IO(ctx->unit.ip6_reass)->status != IDEMIP_OK)
+        {
+            break;
+        }
+    }
     return EMBED_FALSE;
 }
 

@@ -32,6 +32,7 @@
 #include "src/ip/ipv4_defines.h"
 #include "support/borrows.h"
 #include "support/fill_bytes.h"
+#include "support/time_given.h"
 #include <unity.h>
 
 #define CANARY 0x5Au
@@ -89,6 +90,7 @@ ParsMemoriaeInternae(tx1_bufs, IDEMIP_TX_DESCRIPTORS *IDEMIP_DMA_BUF_STRIDE);
 #define FAR 0xCB007105u
 #define MASK 0xFFFFFF00u
 #define NOW 5000u
+#define OTHER 0xCB007100u // a network behind a router of the second interface
 
 static const embed_u8 g_mac[2][IDEMIP_MAC_LEN] = {{0x02, 0, 0, 0, 0, 0x01}, {0x02, 0, 0, 0, 0, 0x02}};
 static const embed_u8 g_peer_mac[IDEMIP_MAC_LEN] = {0x02, 0, 0, 0, 0, 0x09};
@@ -411,6 +413,10 @@ static unsigned run_ticks(embed_u32 now_ms)
     io()->now_ms = now_ms;
     Output.wait(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    if (io()->bind_args.ip4_route != EMBED_NULL)
+    {
+        TEST_ASSERT_EQUAL_UINT32(now_ms, IDEMIP_IP4_ROUTE_IO(route_mem)->now_ms);
+    }
     const embed_u32 until = io()->until_ms;
     for (unsigned turns = 0u; turns < 64u; turns++)
     {
@@ -1042,6 +1048,10 @@ void test_a_path_has_its_source_and_its_size(void)
     set_mtu(0u, 900u);
     Output.path4(work);
     TEST_ASSERT_EQUAL_UINT16(900u, io()->path.mtu);
+    // RFC 1122 sec 3.3.1.3 has the Type of Service in the choice of a route.
+    io()->path4_args.tos = 0x10u;
+    Output.path4(work);
+    TEST_ASSERT_EQUAL_HEX8(0x10u, IDEMIP_IP4_ROUTE_IO(route_mem)->lookup_args.tos);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, ctr(IDEMIP_STAT_IP4_OUT_REQUESTS), "a question sends nothing");
 }
 
@@ -1945,6 +1955,9 @@ void test_a_datagram_too_big_lowers_the_path(void)
     about(PEER2, 0x0304u, 1006u, IP0, 0xF0000001u, 17u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io()->status, "no datagram of this host went to class E");
     about(PEER2, 0x0304u, 1006u, IP0, FAR, 17u);
+    TEST_ASSERT_EQUAL_UINT16(1500u, IDEMIP_PMTU4_IO(pmtu4_mem)->too_big_args.first_hop_mtu);
+    TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_IP4_ROUTE_IO(route_mem)->pmtu_args.netif);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_ROUTE_SCOPE_PREFER, IDEMIP_IP4_ROUTE_IO(route_mem)->pmtu_args.scope);
     TEST_ASSERT_EQUAL_UINT16(1006u, mtu_of(FAR));
     TEST_ASSERT_EQUAL_UINT16(1500u, mtu_of(FAR + 1u));
     about(PEER2, 0x0304u, 1400u, IP0, FAR, 17u);
@@ -2006,6 +2019,31 @@ void test_a_probe_goes_past_the_estimate_of_the_path(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_args(&args));
 }
 
+// IEEE 802.1Q: the tag takes 4 octets of the buffer of a frame, so a path by a tagged interface has a smaller MTU. The
+// path of a datagram to this host has no tag.
+void test_a_path_has_the_room_of_its_own_interface(void)
+{
+    (void)receiver_up();
+    learn(PEER_IF1, g_peer_mac, 1u);
+    bind_if(1u, dma_mem[1], 100u, EMBED_TRUE);
+    TEST_ASSERT_EQUAL_UINT16(1500u, mtu_of(PEER0));
+    TEST_ASSERT_EQUAL_UINT16(1496u, mtu_of(PEER_IF1));
+    OutputSend4Args args = {.payload = g_payload,
+                            .payload_len = 1477u,
+                            .dst = PEER_IF1,
+                            .proto = 253u,
+                            .netif = IDEMIP_OUTPUT_NETIF_ANY,
+                            .probe = EMBED_TRUE};
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, send_args(&args));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_TOO_BIG, io()->error);
+    args.payload_len = 1476u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_args(&args));
+    bind_if(0u, dma_mem[0], 100u, EMBED_TRUE);
+    IDEMIP_LOOPIF_IO(loopif_mem)->bind_args.mtu = 1500u;
+    Loopif.bind(loopif_mem);
+    TEST_ASSERT_EQUAL_UINT16(1500u, mtu_of(IP0));
+}
+
 // RFC 1191 sec 3: an attempt to detect an increase "MUST NOT be done less than 5 minutes after a Datagram Too Big
 // message has been received for the given destination". A message that does not lower the estimate is one too.
 void test_the_last_datagram_too_big_starts_the_clock_again(void)
@@ -2033,6 +2071,16 @@ void test_the_last_datagram_too_big_starts_the_clock_again(void)
     Ip4Route.lookup(route_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(route_mem)->status);
     TEST_ASSERT_EQUAL_UINT16(0u, IDEMIP_IP4_ROUTE_IO(route_mem)->path.pmtu);
+    // The MTU of the link that the path takes says whether there is an estimate.
+    set_mtu(1u, 1400u);
+    route_add(OTHER, MASK, PEER_IF1, 1u);
+    about(PEER2, 0x0304u, 1400u, IP0, OTHER + 1u, 17u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    TEST_ASSERT_EQUAL_UINT16(1400u, mtu_of(OTHER + 1u));
+    TEST_ASSERT_EQUAL_UINT8(1u, io()->path.netif);
+    IDEMIP_IP4_ROUTE_IO(route_mem)->lookup_args = (Ip4RouteLookupArgs){.dst = OTHER + 1u};
+    Ip4Route.lookup(route_mem);
+    TEST_ASSERT_EQUAL_UINT16(0u, IDEMIP_IP4_ROUTE_IO(route_mem)->path.pmtu);
 }
 
 // RFC 5927 sec 4.1: an ICMP error that names no segment in flight is not to be believed. This host has no such
@@ -2053,8 +2101,13 @@ void test_a_message_of_the_caller_counts(void)
                             .proto = IDEMIP_IP4_PROTO_ICMP,
                             .netif = IDEMIP_OUTPUT_NETIF_ANY};
     learn(PEER0, g_peer_mac, 0u);
+    g_payload[0] = IDEMIP_ICMP_ECHO;
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_args(&args));
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_ICMP4_OUT_MSGS));
+    StatsIo *const st = IDEMIP_STATS_IO(stats_mem);
+    st->icmp_args = (StatsIcmpArgs){.ip_version = 4u, .type = IDEMIP_ICMP_ECHO, .out = EMBED_TRUE};
+    Stats.icmp_count(stats_mem);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_ENABLE_ICMP_MSG_STATS, st->value);
     args.proto = 200u;
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_args(&args));
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_ICMP4_OUT_MSGS));
@@ -2075,6 +2128,7 @@ static void expect_probe(unsigned index, embed_u32 gw)
     const embed_u8 *const ip = sent_ip(index);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, idemip_ip4_verify(ip, (embed_word)(g_log_len[index] - IDEMIP_ETH_HDR_LEN)));
     TEST_ASSERT_EQUAL_HEX32(gw, idemip_ip4_dst(ip));
+    TEST_ASSERT_EQUAL_HEX32((g_log_if[index] == 0u) ? IP0 : IP1, idemip_ip4_src(ip));
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP4_PROTO_ICMP, idemip_ip4_proto(ip));
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_ECHO, ip[IDEMIP_IPV4_HDR_LEN]);
     TEST_ASSERT_EQUAL_HEX16(0u, idemip_cksum(ip + IDEMIP_IPV4_HDR_LEN, IDEMIP_ICMP_ECHO_HDR_LEN));
@@ -2204,6 +2258,25 @@ void test_a_gateway_that_arp_does_not_find_is_dead(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(FAR, 40u));
     TEST_ASSERT_EQUAL_HEX32(GW1, io()->path.next_hop);
     expect_frame(0u, 1u, g_peer_mac, IP1, FAR, 40u);
+#endif
+}
+
+// The gateway of a probe has no entry of the ARP table. The entry that the probe opens starts at the clock of the call.
+void test_a_probe_asks_for_its_gateway(void)
+{
+#if IDEMIP_ENABLE_IP4_DEAD_GATEWAY
+    learn(GW0, g_gw_mac, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(FAR, 40u));
+    ArpTable.clear(arp_mem);
+    const embed_u32 now = NOW + (4u * TR);
+    io()->now_ms = now;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(FAR, 41u));
+    ArpTableIo *const ar = IDEMIP_ARP_IO(arp_mem);
+    ar->now_ms = now + 1u;
+    ArpTable.tick(arp_mem);
+    ar->find_args = (ArpFindArgs){.spa = GW0, .pro = (embed_u16)IDEMIP_ARP_PRO_IPV4, .netif = 0u};
+    ArpTable.find(arp_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, ar->status);
 #endif
 }
 
@@ -2373,7 +2446,9 @@ static unsigned whole_tick(embed_u32 now_ms)
     {
         for (unsigned turns = 0u; turns < 64u; turns++)
         {
+            io()->now_ms = NOT_GIVEN;
             phases[i](tick_mem);
+            expect_given(io()->now_ms, now_ms, "the send path has another clock");
             if (ti->status != IDEMIP_OK)
             {
                 break;

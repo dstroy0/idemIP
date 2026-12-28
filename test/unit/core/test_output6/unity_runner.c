@@ -27,6 +27,7 @@
 #include "src/netif/netif.h"
 #include "src/raw/raw_pcb.h"
 #include "support/borrows.h"
+#include "support/phase_step.h"
 
 /*=======External Functions This Runner Calls=====*/
 extern void setUp(void);
@@ -67,6 +68,7 @@ extern void test_a_packet_to_this_host_stays_in_it(void);
 extern void test_a_packet_with_no_next_header_has_no_answer(void);
 extern void test_a_packet_too_big_lowers_the_path(void);
 extern void test_a_probe_goes_past_the_estimate_of_the_path(void);
+extern void test_a_path_has_the_room_of_its_own_interface(void);
 extern void test_the_last_packet_too_big_starts_the_clock_again(void);
 extern void test_a_packet_too_big_without_a_router(void);
 extern void test_a_packet_too_big_for_no_connection_changes_nothing(void);
@@ -154,68 +156,69 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/core/test_output6/test_output6.c");
-  run_test(test_a_packet_to_a_known_neighbor_goes_out_at_once, "test_a_packet_to_a_known_neighbor_goes_out_at_once", 488);
-  run_test(test_a_packet_to_a_stale_neighbor_starts_its_probe, "test_a_packet_to_a_stale_neighbor_starts_its_probe", 520);
-  run_test(test_the_addresses_of_a_name_have_the_order_of_rfc_6724, "test_the_addresses_of_a_name_have_the_order_of_rfc_6724", 534);
-  run_test(test_a_send_can_prefer_a_public_address, "test_a_send_can_prefer_a_public_address", 570);
-  run_test(test_good_advice_on_a_path_confirms_its_neighbor, "test_good_advice_on_a_path_confirms_its_neighbor", 626);
-  run_test(test_advice_on_a_path_with_no_neighbor_changes_nothing, "test_advice_on_a_path_with_no_neighbor_changes_nothing", 648);
-  run_test(test_a_far_host_is_behind_a_router, "test_a_far_host_is_behind_a_router", 662);
-  run_test(test_operands_that_no_packet_can_have, "test_operands_that_no_packet_can_have", 676);
-  run_test(test_a_send_path_that_is_not_ready, "test_a_send_path_that_is_not_ready", 703);
-  run_test(test_path6_reports_and_sends_nothing, "test_path6_reports_and_sends_nothing", 736);
-  run_test(test_a_packet_waits_for_the_address_of_its_neighbor, "test_a_packet_waits_for_the_address_of_its_neighbor", 765);
-  run_test(test_a_solicitation_has_the_source_of_the_packet_that_waits, "test_a_solicitation_has_the_source_of_the_packet_that_waits", 799);
-  run_test(test_a_neighbor_of_each_link_with_one_address, "test_a_neighbor_of_each_link_with_one_address", 813);
-  run_test(test_a_solicitation_has_an_address_that_is_the_hosts_own, "test_a_solicitation_has_an_address_that_is_the_hosts_own", 833);
+  run_test(test_a_packet_to_a_known_neighbor_goes_out_at_once, "test_a_packet_to_a_known_neighbor_goes_out_at_once", 490);
+  run_test(test_a_packet_to_a_stale_neighbor_starts_its_probe, "test_a_packet_to_a_stale_neighbor_starts_its_probe", 522);
+  run_test(test_the_addresses_of_a_name_have_the_order_of_rfc_6724, "test_the_addresses_of_a_name_have_the_order_of_rfc_6724", 536);
+  run_test(test_a_send_can_prefer_a_public_address, "test_a_send_can_prefer_a_public_address", 572);
+  run_test(test_good_advice_on_a_path_confirms_its_neighbor, "test_good_advice_on_a_path_confirms_its_neighbor", 628);
+  run_test(test_advice_on_a_path_with_no_neighbor_changes_nothing, "test_advice_on_a_path_with_no_neighbor_changes_nothing", 650);
+  run_test(test_a_far_host_is_behind_a_router, "test_a_far_host_is_behind_a_router", 664);
+  run_test(test_operands_that_no_packet_can_have, "test_operands_that_no_packet_can_have", 679);
+  run_test(test_a_send_path_that_is_not_ready, "test_a_send_path_that_is_not_ready", 706);
+  run_test(test_path6_reports_and_sends_nothing, "test_path6_reports_and_sends_nothing", 739);
+  run_test(test_a_packet_waits_for_the_address_of_its_neighbor, "test_a_packet_waits_for_the_address_of_its_neighbor", 768);
+  run_test(test_a_solicitation_has_the_source_of_the_packet_that_waits, "test_a_solicitation_has_the_source_of_the_packet_that_waits", 804);
+  run_test(test_a_neighbor_of_each_link_with_one_address, "test_a_neighbor_of_each_link_with_one_address", 818);
+  run_test(test_a_solicitation_has_an_address_that_is_the_hosts_own, "test_a_solicitation_has_an_address_that_is_the_hosts_own", 838);
 #if (IDEMIP_ENABLE_ND6_OPTIMISTIC_DAD)
-  run_test(test_a_packet_from_an_optimistic_address_goes_by_the_router, "test_a_packet_from_an_optimistic_address_goes_by_the_router", 870);
-  run_test(test_a_packet_from_an_optimistic_address_waits_for_the_end_of_its_test, "test_a_packet_from_an_optimistic_address_waits_for_the_end_of_its_test", 886);
-  run_test(test_a_packet_from_an_optimistic_address_ends_with_a_duplicate, "test_a_packet_from_an_optimistic_address_ends_with_a_duplicate", 914);
+  run_test(test_a_packet_from_an_optimistic_address_goes_by_the_router, "test_a_packet_from_an_optimistic_address_goes_by_the_router", 875);
+  run_test(test_a_packet_from_an_optimistic_address_waits_for_the_end_of_its_test, "test_a_packet_from_an_optimistic_address_waits_for_the_end_of_its_test", 901);
+  run_test(test_a_packet_from_an_optimistic_address_ends_with_a_duplicate, "test_a_packet_from_an_optimistic_address_ends_with_a_duplicate", 930);
 #endif
-  run_test(test_a_solicitation_that_cannot_go_out, "test_a_solicitation_that_cannot_go_out", 930);
-  run_test(test_a_new_packet_takes_the_place_of_the_one_before_it, "test_a_new_packet_takes_the_place_of_the_one_before_it", 956);
-  run_test(test_a_neighbor_that_gives_no_answer_is_unreachable, "test_a_neighbor_that_gives_no_answer_is_unreachable", 997);
-  run_test(test_no_message_about_a_message, "test_no_message_about_a_message", 1030);
-  run_test(test_a_full_neighbor_cache_holds_a_packet_up, "test_a_full_neighbor_cache_holds_a_packet_up", 1074);
-  run_test(test_an_interface_that_goes_takes_its_packets_along, "test_an_interface_that_goes_takes_its_packets_along", 1100);
-  run_test(test_a_router_that_was_passed_over_gets_a_probe, "test_a_router_that_was_passed_over_gets_a_probe", 1117);
-  run_test(test_a_long_packet_goes_in_fragments, "test_a_long_packet_goes_in_fragments", 1160);
-  run_test(test_the_extension_headers_of_a_long_packet, "test_the_extension_headers_of_a_long_packet", 1198);
-  run_test(test_a_packet_that_is_too_big, "test_a_packet_that_is_too_big", 1219);
-  run_test(test_a_full_ring_holds_a_packet_up, "test_a_full_ring_holds_a_packet_up", 1245);
-  run_test(test_a_packet_to_a_group_needs_no_resolution, "test_a_packet_to_a_group_needs_no_resolution", 1270);
-  run_test(test_a_host_in_the_group_has_a_copy, "test_a_host_in_the_group_has_a_copy", 1287);
-  run_test(test_a_packet_to_this_host_stays_in_it, "test_a_packet_to_this_host_stays_in_it", 1354);
-  run_test(test_a_packet_with_no_next_header_has_no_answer, "test_a_packet_with_no_next_header_has_no_answer", 1529);
-  run_test(test_a_packet_too_big_lowers_the_path, "test_a_packet_too_big_lowers_the_path", 1554);
-  run_test(test_a_probe_goes_past_the_estimate_of_the_path, "test_a_probe_goes_past_the_estimate_of_the_path", 1591);
-  run_test(test_the_last_packet_too_big_starts_the_clock_again, "test_the_last_packet_too_big_starts_the_clock_again", 1615);
-  run_test(test_a_packet_too_big_without_a_router, "test_a_packet_too_big_without_a_router", 1640);
-  run_test(test_a_packet_too_big_for_no_connection_changes_nothing, "test_a_packet_too_big_for_no_connection_changes_nothing", 1657);
-  run_test(test_an_echo_request_has_its_reply_on_the_link, "test_an_echo_request_has_its_reply_on_the_link", 1668);
-  run_test(test_a_reply_to_a_link_local_address_goes_by_its_own_link, "test_a_reply_to_a_link_local_address_goes_by_its_own_link", 1693);
-  run_test(test_one_address_on_two_links, "test_one_address_on_two_links", 1712);
-  run_test(test_an_answer_to_a_group_has_the_source_of_its_path, "test_an_answer_to_a_group_has_the_source_of_its_path", 1740);
-  run_test(test_a_drop_has_its_icmp_error_on_the_link, "test_a_drop_has_its_icmp_error_on_the_link", 1772);
-  run_test(test_a_reply_with_no_row_is_a_discard, "test_a_reply_with_no_row_is_a_discard", 1793);
-  run_test(test_a_probe_has_its_reply_on_the_link, "test_a_probe_has_its_reply_on_the_link", 1821);
-  run_test(test_a_listener_sends_its_reports, "test_a_listener_sends_its_reports", 1922);
-  run_test(test_an_older_querier_has_its_own_messages, "test_an_older_querier_has_its_own_messages", 1974);
-  run_test(test_a_report_waits_for_its_place, "test_a_report_waits_for_its_place", 2001);
-  run_test(test_a_report_from_no_address_goes_again, "test_a_report_from_no_address_goes_again", 2054);
-  run_test(test_a_report_with_no_path_ends, "test_a_report_with_no_path_ends", 2095);
-  run_test(test_a_report_has_its_checksum_after_each_wait, "test_a_report_has_its_checksum_after_each_wait", 2119);
-  run_test(test_a_bind_ends_the_message_that_waits, "test_a_bind_ends_the_message_that_waits", 2145);
-  run_test(test_a_bind_takes_no_message_from_before_it, "test_a_bind_takes_no_message_from_before_it", 2171);
-  run_test(test_a_message_of_the_caller_counts, "test_a_message_of_the_caller_counts", 2187);
-  run_test(test_a_tick_resolves_and_sends, "test_a_tick_resolves_and_sends", 2218);
-  run_test(test_the_two_versions_have_the_rows_in_common, "test_the_two_versions_have_the_rows_in_common", 2302);
-  run_test(test_a_packet_that_goes_at_once_takes_no_row, "test_a_packet_that_goes_at_once_takes_no_row", 2339);
-  run_test(test_a_packet_that_goes_at_once_has_no_fragments, "test_a_packet_that_goes_at_once_has_no_fragments", 2384);
-  run_test(test_a_packet_to_a_neighbor_needs_no_route, "test_a_packet_to_a_neighbor_needs_no_route", 2402);
-  run_test(test_a_packet_of_another_host_goes_out_as_it_is, "test_a_packet_of_another_host_goes_out_as_it_is", 2454);
-  run_test(test_a_packet_of_another_host_with_no_answer_comes_back, "test_a_packet_of_another_host_with_no_answer_comes_back", 2492);
+  run_test(test_a_solicitation_that_cannot_go_out, "test_a_solicitation_that_cannot_go_out", 946);
+  run_test(test_a_new_packet_takes_the_place_of_the_one_before_it, "test_a_new_packet_takes_the_place_of_the_one_before_it", 972);
+  run_test(test_a_neighbor_that_gives_no_answer_is_unreachable, "test_a_neighbor_that_gives_no_answer_is_unreachable", 1013);
+  run_test(test_no_message_about_a_message, "test_no_message_about_a_message", 1046);
+  run_test(test_a_full_neighbor_cache_holds_a_packet_up, "test_a_full_neighbor_cache_holds_a_packet_up", 1090);
+  run_test(test_an_interface_that_goes_takes_its_packets_along, "test_an_interface_that_goes_takes_its_packets_along", 1116);
+  run_test(test_a_router_that_was_passed_over_gets_a_probe, "test_a_router_that_was_passed_over_gets_a_probe", 1133);
+  run_test(test_a_long_packet_goes_in_fragments, "test_a_long_packet_goes_in_fragments", 1176);
+  run_test(test_the_extension_headers_of_a_long_packet, "test_the_extension_headers_of_a_long_packet", 1214);
+  run_test(test_a_packet_that_is_too_big, "test_a_packet_that_is_too_big", 1235);
+  run_test(test_a_full_ring_holds_a_packet_up, "test_a_full_ring_holds_a_packet_up", 1261);
+  run_test(test_a_packet_to_a_group_needs_no_resolution, "test_a_packet_to_a_group_needs_no_resolution", 1286);
+  run_test(test_a_host_in_the_group_has_a_copy, "test_a_host_in_the_group_has_a_copy", 1303);
+  run_test(test_a_packet_to_this_host_stays_in_it, "test_a_packet_to_this_host_stays_in_it", 1378);
+  run_test(test_a_packet_with_no_next_header_has_no_answer, "test_a_packet_with_no_next_header_has_no_answer", 1553);
+  run_test(test_a_packet_too_big_lowers_the_path, "test_a_packet_too_big_lowers_the_path", 1578);
+  run_test(test_a_probe_goes_past_the_estimate_of_the_path, "test_a_probe_goes_past_the_estimate_of_the_path", 1615);
+  run_test(test_a_path_has_the_room_of_its_own_interface, "test_a_path_has_the_room_of_its_own_interface", 1640);
+  run_test(test_the_last_packet_too_big_starts_the_clock_again, "test_the_last_packet_too_big_starts_the_clock_again", 1667);
+  run_test(test_a_packet_too_big_without_a_router, "test_a_packet_too_big_without_a_router", 1692);
+  run_test(test_a_packet_too_big_for_no_connection_changes_nothing, "test_a_packet_too_big_for_no_connection_changes_nothing", 1711);
+  run_test(test_an_echo_request_has_its_reply_on_the_link, "test_an_echo_request_has_its_reply_on_the_link", 1722);
+  run_test(test_a_reply_to_a_link_local_address_goes_by_its_own_link, "test_a_reply_to_a_link_local_address_goes_by_its_own_link", 1747);
+  run_test(test_one_address_on_two_links, "test_one_address_on_two_links", 1766);
+  run_test(test_an_answer_to_a_group_has_the_source_of_its_path, "test_an_answer_to_a_group_has_the_source_of_its_path", 1794);
+  run_test(test_a_drop_has_its_icmp_error_on_the_link, "test_a_drop_has_its_icmp_error_on_the_link", 1826);
+  run_test(test_a_reply_with_no_row_is_a_discard, "test_a_reply_with_no_row_is_a_discard", 1847);
+  run_test(test_a_probe_has_its_reply_on_the_link, "test_a_probe_has_its_reply_on_the_link", 1875);
+  run_test(test_a_listener_sends_its_reports, "test_a_listener_sends_its_reports", 1976);
+  run_test(test_an_older_querier_has_its_own_messages, "test_an_older_querier_has_its_own_messages", 2028);
+  run_test(test_a_report_waits_for_its_place, "test_a_report_waits_for_its_place", 2055);
+  run_test(test_a_report_from_no_address_goes_again, "test_a_report_from_no_address_goes_again", 2108);
+  run_test(test_a_report_with_no_path_ends, "test_a_report_with_no_path_ends", 2149);
+  run_test(test_a_report_has_its_checksum_after_each_wait, "test_a_report_has_its_checksum_after_each_wait", 2173);
+  run_test(test_a_bind_ends_the_message_that_waits, "test_a_bind_ends_the_message_that_waits", 2199);
+  run_test(test_a_bind_takes_no_message_from_before_it, "test_a_bind_takes_no_message_from_before_it", 2225);
+  run_test(test_a_message_of_the_caller_counts, "test_a_message_of_the_caller_counts", 2241);
+  run_test(test_a_tick_resolves_and_sends, "test_a_tick_resolves_and_sends", 2272);
+  run_test(test_the_two_versions_have_the_rows_in_common, "test_the_two_versions_have_the_rows_in_common", 2356);
+  run_test(test_a_packet_that_goes_at_once_takes_no_row, "test_a_packet_that_goes_at_once_takes_no_row", 2393);
+  run_test(test_a_packet_that_goes_at_once_has_no_fragments, "test_a_packet_that_goes_at_once_has_no_fragments", 2438);
+  run_test(test_a_packet_to_a_neighbor_needs_no_route, "test_a_packet_to_a_neighbor_needs_no_route", 2456);
+  run_test(test_a_packet_of_another_host_goes_out_as_it_is, "test_a_packet_of_another_host_goes_out_as_it_is", 2508);
+  run_test(test_a_packet_of_another_host_with_no_answer_comes_back, "test_a_packet_of_another_host_with_no_answer_comes_back", 2546);
 
   return UNITY_END();
 }

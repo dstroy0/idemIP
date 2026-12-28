@@ -45,6 +45,7 @@
 #include "src/tcp/tcp_out.h"
 #include "src/tcp/tcp_pcb.h"
 #include "test/support/borrows.h"
+#include "test/support/phase_step.h"
 #include "test/support/secret.h"
 #include "test/support/text_fields.h"
 
@@ -620,6 +621,12 @@ static void take_frame(Host *h, const Packet *p)
     {
         return;
     }
+    // The send path has the SACK option of the segment, and the segment that it repeats (RFC 2883).
+    const TcpInIo *const ti = IDEMIP_TCP_IN_IO(h->u.conn.in);
+    const TcpOutRunArgs *const given = &IDEMIP_TCP_OUT_IO(h->u.conn.out)->run_args;
+    TEST_ASSERT_EQUAL_HEX32(ti->res.dsack_left, given->dsack_left);
+    TEST_ASSERT_EQUAL_HEX32(ti->res.dsack_right, given->dsack_right);
+    TEST_ASSERT_EQUAL((ti->opts.present & IDEMIP_TCP_IN_OPT_SACK) != 0u, given->sack);
     if (h->conn == IDEMIP_TCP_PCB_NONE)
     {
         h->conn = io->pcb;
@@ -656,18 +663,18 @@ static void run_tick(Host *h)
     const embed_u32 until = ti->until_ms;
     const embed_u32 claims = g_claims[g_at];
     Tick.open(h->u.tick);
-    for (Tick.drain(h->u.tick); ti->status == IDEMIP_OK; Tick.drain(h->u.tick))
+    while (phase_step(h->u.tick, Tick.drain))
     {
         // The head of the loop has each step.
     }
     unsigned steps = 0u;
-    for (Tick.service(h->u.tick); ti->status == IDEMIP_OK; Tick.service(h->u.tick))
+    while (phase_step(h->u.tick, Tick.service))
     {
         h->events |= ti->tcp_events;
         steps++;
         TEST_ASSERT_LESS_THAN_UINT_MESSAGE(1000u, steps, "a timer runs without an end");
     }
-    for (Tick.flush(h->u.tick); ti->status == IDEMIP_OK; Tick.flush(h->u.tick))
+    while (phase_step(h->u.tick, Tick.flush))
     {
         steps++;
     }

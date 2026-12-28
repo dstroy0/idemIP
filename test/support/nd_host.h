@@ -50,6 +50,7 @@
 #include "src/tcp/tcp_out.h"
 #include "src/tcp/tcp_pcb.h"
 #include "test/support/borrows.h"
+#include "test/support/phase_step.h"
 #include "test/support/time_given.h"
 
 #include "unity.h"
@@ -650,6 +651,7 @@ static inline void units_clock(const Units *u, embed_bool look)
         ONE_TIME(*group, look);
     }
     ONE_TIME(IDEMIP_ND6_IO(u->near.nd)->tick_args, look);
+    ONE_TIME(IDEMIP_NDP_IO(u->near.ndp)->tick_args, look);
     ONE_WORD(IDEMIP_ND6_IO(u->near.nd)->params_args.rand, look);
     ONE_TIME(IDEMIP_DAD_IO(u->near.dad)->start_args, look);
     ONE_CLOCK(IDEMIP_DAD_IO(u->near.dad)->tick_args.now_ms, look);
@@ -712,6 +714,15 @@ static inline void take_frame(embed_u8 at, const Packet *p)
     }
 }
 
+// One step of a phase, and the clock and the random word that it gives to each unit.
+static inline embed_bool clocked_step(const Units *u, void (*const phase)(embed_u8 *work))
+{
+    units_clock(u, EMBED_FALSE);
+    const embed_bool took = phase_step(u->tick, phase);
+    units_clock(u, EMBED_TRUE);
+    return took;
+}
+
 // One tick. A host that sleeps for the wait misses nothing, and one whose wait ended has work.
 static inline embed_u32 run_tick(embed_u8 at)
 {
@@ -729,19 +740,20 @@ static inline embed_u32 run_tick(embed_u8 at)
 #if IDEMIP_RUNS_RESOLVER
     GIVE_NOTHING(IDEMIP_RESOLVER_IO(u->names.resolver)->tick_args);
 #endif
+    IDEMIP_OUTPUT_IO(u->output)->now_ms = NOT_GIVEN;
     Tick.wait(tick);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ti->status);
     const embed_u32 until = ti->until_ms;
     const embed_u32 claims = g_claims[at];
     unsigned steps = 0u;
     int early = -1;
-    units_clock(u, EMBED_FALSE);
+    TEST_ASSERT_EQUAL_UINT32(g_now, IDEMIP_OUTPUT_IO(u->output)->now_ms);
     Tick.open(tick);
-    for (Tick.drain(tick); ti->status == IDEMIP_OK; Tick.drain(tick))
+    while (clocked_step(u, Tick.drain))
     {
         // The head of the loop has each step.
     }
-    for (Tick.service(tick); ti->status == IDEMIP_OK; Tick.service(tick))
+    while (clocked_step(u, Tick.service))
     {
         steps++;
         early = (until != 0u && early < 0) ? (int)ti->unit : early;
@@ -755,12 +767,11 @@ static inline embed_u32 run_tick(embed_u8 at)
 #if IDEMIP_RUNS_RESOLVER
     EXPECT_GIVEN(IDEMIP_RESOLVER_IO(u->names.resolver)->tick_args, g_now, word, "the tick of the resolver");
 #endif
-    for (Tick.flush(tick); ti->status == IDEMIP_OK; Tick.flush(tick))
+    while (clocked_step(u, Tick.flush))
     {
         steps++;
         early = (until != 0u && early < 0) ? (int)ti->unit : early;
     }
-    units_clock(u, EMBED_TRUE);
     TEST_ASSERT_EQUAL_INT_MESSAGE(-1, early, "this unit had work before the wait ended");
     TEST_ASSERT_FALSE_MESSAGE(until != 0u && g_claims[at] != claims, "a frame went before the wait ended");
     Tick.wait(tick);

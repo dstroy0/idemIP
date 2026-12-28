@@ -13,7 +13,8 @@
 A unit is one file of src/, with its header. Two kinds of values go from one unit to another: a unit gives a member of a type
 that the header of another unit defines, and a unit reads such a member. Each one is a place. A place gets three faults in turn: a
 zero, its lowest bit turned over, and each of its bits turned over. At least one suite must fail for one of them. A pointer gets
-the zero alone. A value that a pointer reaches in memory, and the parameters of a plain function, are not places.
+the zero, and a null one gets the address of octets that nobody gave. A value that a pointer reaches in memory, and the
+parameters of a plain function, are not places.
 
 tools/dev_env/coupling.txt has each place that no suite shows, with the reason, or with the word open where it needs a case. A
 place that is not there fails, and so does a line of the register for a place that a suite shows, and a line with no reason.

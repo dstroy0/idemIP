@@ -4,7 +4,8 @@
 // One fault for each run, for the build whose src/ has the places of tools/dev_env/coupling.py.
 //
 // IDEMIP_COUPLING_FAULT has the kind of the fault and its place: "z12" makes value 12 zero, "f12" turns its lowest bit
-// over, and "i12" turns each bit over. With no such variable the program has no fault.
+// over, and "i12" turns each bit over. A null pointer gets the address of octets that nobody gave. With no such
+// variable the program has no fault.
 //
 // IDEMIP_COUPLING_SEEN names a file. The end of the program writes how many values went through a place, and then the
 // number of each such place. IDEMIP_COUPLING_LIMIT has the most values of one run. A run that goes over it ends with
@@ -78,10 +79,17 @@ embed_bool coupling_here(embed_u32 place)
 
 void coupling_spoil(void *value, embed_word size, embed_bool pointer)
 {
+    static embed_u8 nobody[256];
     embed_u8 *const octets = (embed_u8 *)value;
+    if (g_kind == 'f' && pointer)
+    {
+        void **const at = (void **)value;
+        *at = (*at == EMBED_NULL) ? nobody : *at;
+        return;
+    }
     if (g_kind == 'f')
     {
-        octets[0] ^= pointer ? 0u : 1u;
+        octets[0] ^= 1u;
         return;
     }
     if (g_kind == 'i' && (pointer || size == 1u))

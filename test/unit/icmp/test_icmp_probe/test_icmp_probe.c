@@ -1121,6 +1121,8 @@ void test_a_frame_with_a_request_gets_a_reply(void)
         TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_SEND | IDEMIP_DISPATCH_ACT_PROBE | IDEMIP_DISPATCH_ACT_DELIVER,
                                 io->act);
         TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_ICMP, io->pcb_kind);
+        TEST_ASSERT_EQUAL_UINT32(g_now, IDEMIP_ICMP_PROBE_IO(probe)->recv_args.now_ms);
+        TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_ICMP_PROBE_IO(probe)->recv_args.netif);
         TEST_ASSERT_EQUAL_UINT(8u, io->out_len);
         TEST_ASSERT_EQUAL_UINT8(ask + 1u, g_reply_frame[0]);
         TEST_ASSERT_EQUAL_HEX8(0x07u, g_reply_frame[7]);

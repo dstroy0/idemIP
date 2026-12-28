@@ -35,6 +35,8 @@
 #include "src/udp/udp_reass.h"
 #include "support/borrows.h"
 #include "support/fill_bytes.h"
+#include "support/phase_step.h"
+#include "support/time_given.h"
 #include <unity.h>
 
 #define CANARY 0x5Au
@@ -581,7 +583,7 @@ void test_a_phase_entry_before_its_turn_is_refused(void)
 void test_a_phase_entry_after_its_turn_is_refused(void)
 {
     open_tick(work_a, 1000u);
-    while (Tick.drain(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
+    while (phase_step(work_a, Tick.drain))
     {
         // The condition is the body: drain takes one frame per call and reports OK while it took one, so the loop runs
         // it dry.
@@ -607,20 +609,20 @@ void test_no_phase_runs_before_the_tick_is_opened(void)
 void test_the_three_phases_run_in_order_to_done(void)
 {
     open_tick(work_a, 1000u);
-    while (Tick.drain(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
+    while (phase_step(work_a, Tick.drain))
     {
         // The condition is the body: drain takes one frame per call and reports OK while it took one, so the loop runs
         // it dry.
     }
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_TICK_IO(work_a)->status);
     TEST_ASSERT_EQUAL_INT(IDEMIP_TICK_PHASE_SERVICE, IDEMIP_TICK_IO(work_a)->phase);
-    while (Tick.service(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
+    while (phase_step(work_a, Tick.service))
     {
         // The condition is the body: service runs one unit per call and reports OK while one was due, so the loop runs
         // it dry.
     }
     TEST_ASSERT_EQUAL_INT(IDEMIP_TICK_PHASE_FLUSH, IDEMIP_TICK_IO(work_a)->phase);
-    while (Tick.flush(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
+    while (phase_step(work_a, Tick.flush))
     {
         // The condition is the body: flush posts one deferred transmit per call and reports OK while one went out, so
         // the loop runs it dry.
@@ -632,17 +634,17 @@ void test_the_three_phases_run_in_order_to_done(void)
 void test_opening_again_starts_the_order_over(void)
 {
     open_tick(work_a, 1000u);
-    while (Tick.drain(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
+    while (phase_step(work_a, Tick.drain))
     {
         // The condition is the body: drain takes one frame per call and reports OK while it took one, so the loop runs
         // it dry.
     }
-    while (Tick.service(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
+    while (phase_step(work_a, Tick.service))
     {
         // The condition is the body: service runs one unit per call and reports OK while one was due, so the loop runs
         // it dry.
     }
-    while (Tick.flush(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
+    while (phase_step(work_a, Tick.flush))
     {
         // The condition is the body: flush posts one deferred transmit per call and reports OK while one went out, so
         // the loop runs it dry.
@@ -668,14 +670,14 @@ void test_the_service_phase_reports_its_units_in_dependency_order(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ig->status);
 
     open_tick(work_a, 100000u);
-    while (Tick.drain(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
+    while (phase_step(work_a, Tick.drain))
     {
         // The condition is the body: drain takes one frame per call and reports OK while it took one, so the loop runs
         // it dry.
     }
     int last = 0;
     int steps = 0;
-    while (Tick.service(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
+    while (phase_step(work_a, Tick.service))
     {
         int unit = (int)IDEMIP_TICK_IO(work_a)->unit;
         TEST_ASSERT_TRUE_MESSAGE(unit >= last, "a service step ran out of the fixed dependency order");
@@ -727,13 +729,13 @@ void test_an_expired_deadline_is_reported_with_its_unit(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, to->status);
 
     open_tick(work_a, 1000u);
-    while (Tick.drain(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
+    while (phase_step(work_a, Tick.drain))
     {
         // The condition is the body: drain takes one frame per call and reports OK while it took one, so the loop runs
         // it dry.
     }
     int found = 0;
-    while (Tick.service(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
+    while (phase_step(work_a, Tick.service))
     {
         if (IDEMIP_TICK_IO(work_a)->unit == IDEMIP_TICK_UNIT_TIMEOUTS)
         {
@@ -786,6 +788,7 @@ void test_a_frame_is_dispatched_and_its_descriptor_returned(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_TICK_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT16(1u, IDEMIP_TICK_IO(work_a)->frames);
     TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_TICK_IO(work_a)->netif);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_DISPATCH_IO(dispatch_mem)->out_len, IDEMIP_TICK_IO(work_a)->out_len);
 
     // The receive path saw it: nothing claims the protocol, so ipSystemStatsInUnknownProtos counts it.
     IDEMIP_STATS_IO(stats_mem)->ctr_args.id = IDEMIP_STAT_IP4_IN_UNKNOWN_PROTOS;
@@ -993,7 +996,7 @@ void test_a_completed_datagram_returns_its_descriptors(void)
     engine_queue(1u, len);
 
     open_tick(work_a, 1000u);
-    while (Tick.drain(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
+    while (phase_step(work_a, Tick.drain))
     {
         // The condition is the body: drain takes one frame per call and reports OK while it took one, so the loop runs
         // it dry.
@@ -1005,7 +1008,7 @@ void test_a_completed_datagram_returns_its_descriptors(void)
 
     const int released = g_released;
     TEST_ASSERT_TRUE(run_phase(work_a, Tick.service));
-    while (Tick.flush(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
+    while (phase_step(work_a, Tick.flush))
     {
         TEST_ASSERT_FALSE_MESSAGE(IDEMIP_TICK_IO(work_a)->reasm_timeout, "a complete datagram reported a timeout");
     }
@@ -1145,7 +1148,7 @@ void test_a_completed_ipv6_datagram_returns_its_descriptors(void)
     engine_queue(1u, len);
 
     open_tick(work_a, 1000u);
-    while (Tick.drain(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
+    while (phase_step(work_a, Tick.drain))
     {
         // The condition is the body: drain takes one frame per call and reports OK while it took one, so the loop runs
         // it dry.
@@ -1157,7 +1160,7 @@ void test_a_completed_ipv6_datagram_returns_its_descriptors(void)
 
     const int released = g_released;
     TEST_ASSERT_TRUE(run_phase(work_a, Tick.service));
-    while (Tick.flush(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
+    while (phase_step(work_a, Tick.flush))
     {
         TEST_ASSERT_FALSE_MESSAGE(IDEMIP_TICK_IO(work_a)->reasm_timeout, "a complete datagram reported a timeout");
     }
@@ -1241,7 +1244,7 @@ void test_the_drain_takes_every_waiting_frame(void)
 
     open_tick(work_a, 1000u);
     int taken = 0;
-    while (Tick.drain(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
+    while (phase_step(work_a, Tick.drain))
     {
         taken++;
     }
@@ -1409,17 +1412,20 @@ void test_a_resolved_hold_is_reported_and_unpinned_one_step_later(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ar->status);
 
     open_tick(work_a, 1000u);
-    while (Tick.drain(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
+    while (phase_step(work_a, Tick.drain))
     {
         // The condition is the body: drain takes one frame per call and reports OK while it took one, so the loop runs
         // it dry.
     }
-    while (Tick.service(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
+    while (phase_step(work_a, Tick.service))
     {
         // The condition is the body: service runs one unit per call and reports OK while one was due, so the loop runs
         // it dry.
     }
+    ar->now_ms = NOT_GIVEN;
+    IDEMIP_IP4_REASS_IO(ip4_reass_mem)->now_ms = NOT_GIVEN;
     Tick.flush(work_a);
+    TEST_ASSERT_EQUAL_UINT32(1000u, ar->now_ms);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_TICK_IO(work_a)->status);
     TEST_ASSERT_EQUAL_INT(IDEMIP_TICK_UNIT_ARP_HOLD, IDEMIP_TICK_IO(work_a)->unit);
     TEST_ASSERT_EQUAL_UINT16(desc, IDEMIP_TICK_IO(work_a)->desc);
@@ -1433,6 +1439,7 @@ void test_a_resolved_hold_is_reported_and_unpinned_one_step_later(void)
 
     // The next step drops that pin.
     Tick.flush(work_a);
+    TEST_ASSERT_EQUAL_UINT32(1000u, IDEMIP_IP4_REASS_IO(ip4_reass_mem)->now_ms);
     Dma.pinned(dma_mem);
     TEST_ASSERT_EQUAL_UINT16_MESSAGE(0u, IDEMIP_DMA_IO(dma_mem)->pinned,
                                      "the pin outlived the step after the one that reported it");
@@ -1597,6 +1604,7 @@ void test_the_flush_phase_sends_the_acknowledgment_the_batch_aggregated(void)
         }
         if (IDEMIP_TICK_IO(work_a)->unit == IDEMIP_TICK_UNIT_TCP_ACK)
         {
+            TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_TICK_IO(work_a)->netif);
             seen = EMBED_TRUE;
             break;
         }
@@ -1630,7 +1638,7 @@ void test_the_flush_phase_reports_its_units_in_order(void)
     embed_u16 len6 = fill_ip6_fragment(1u, 0u, EMBED_TRUE);
     engine_queue(1u, len6);
     open_tick(work_a, 1000u);
-    while (Tick.drain(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
+    while (phase_step(work_a, Tick.drain))
     {
         // The condition is the body: drain takes one frame per call and reports OK while it took one, so the loop runs
         // it dry.
@@ -1639,12 +1647,12 @@ void test_the_flush_phase_reports_its_units_in_order(void)
     // Past both fixed bounds, so both rows are reached by one sweep.
     const embed_u32 at = 1000u + TICK_REASS_MS + (embed_u32)IDEMIP_IP6_REASS_MAXAGE_MS;
     open_tick(work_a, at);
-    while (Tick.drain(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
+    while (phase_step(work_a, Tick.drain))
     {
         // The condition is the body: drain takes one frame per call and reports OK while it took one, so the loop runs
         // it dry.
     }
-    while (Tick.service(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
+    while (phase_step(work_a, Tick.service))
     {
         // The condition is the body: service runs one unit per call and reports OK while one was due, so the loop runs
         // it dry.
@@ -1653,7 +1661,7 @@ void test_the_flush_phase_reports_its_units_in_order(void)
     int steps = 0;
     int saw_ip4 = 0;
     int saw_ip6 = 0;
-    while (Tick.flush(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
+    while (phase_step(work_a, Tick.flush))
     {
         int unit = (int)IDEMIP_TICK_IO(work_a)->unit;
         TEST_ASSERT_TRUE_MESSAGE(unit >= last, "a flush step ran out of the fixed order");
@@ -1680,6 +1688,74 @@ void test_the_flush_phase_reports_its_units_in_order(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_TICK_PHASE_DONE, IDEMIP_TICK_IO(work_a)->phase);
 }
 
+// The datagrams of one fragment each that fill a table: its rows, or its places for fragments where those are fewer.
+#define FILLS(rows_, fragments_) (((rows_) < (fragments_)) ? (unsigned)(rows_) : (unsigned)(fragments_))
+
+// Each datagram of a full table ends in the tick that its timer ends in, and each buffer goes back.
+void test_a_full_reassembly_table_ends_in_one_tick(void)
+{
+    unsigned slot = 0u;
+    for (unsigned i = 0u; i < FILLS(IDEMIP_IP4_REASS_DATAGRAMS, IDEMIP_IP4_REASS_FRAGS); i++)
+    {
+        engine_queue(slot, fill_ip4_id(slot, LOCAL_IP4, IDEMIP_IP4_FLAG_MF, (embed_u16)(0x100u + i)));
+        slot++;
+    }
+    open_tick(work_a, 1000u);
+    TEST_ASSERT_TRUE(run_phase(work_a, Tick.drain));
+    Dma.pinned(dma_mem);
+    TEST_ASSERT_EQUAL_UINT16(slot, IDEMIP_DMA_IO(dma_mem)->pinned);
+    open_tick(work_a, 1000u + TICK_REASS_MS);
+    TEST_ASSERT_TRUE(run_phase(work_a, Tick.drain));
+    TEST_ASSERT_TRUE(run_phase(work_a, Tick.service));
+    TEST_ASSERT_TRUE(run_phase(work_a, Tick.flush));
+    Dma.pinned(dma_mem);
+    TEST_ASSERT_EQUAL_UINT16(0u, IDEMIP_DMA_IO(dma_mem)->pinned);
+#if IDEMIP_ENABLE_IPV6
+    give_the_interface_an_ipv6_address();
+    const unsigned first = slot;
+    for (unsigned i = 0u; i < FILLS(IDEMIP_IP6_REASS_DATAGRAMS, IDEMIP_IP6_REASS_FRAGS); i++)
+    {
+        const unsigned at = slot & (IDEMIP_RX_DESCRIPTORS - 1u);
+        const embed_u16 len = fill_ip6_fragment(at, 0u, EMBED_TRUE);
+        idemip_ip6_frag_build(rx_buf_at(at) + IDEMIP_ETH_OFF_PAYLOAD + IDEMIP_IPV6_HDR_LEN, TICK_TEST_PROTO, 0u,
+                              EMBED_TRUE, 0x100u + i);
+        engine_queue(at, len);
+        slot++;
+    }
+    open_tick(work_a, 2000u);
+    TEST_ASSERT_TRUE(run_phase(work_a, Tick.drain));
+    Dma.pinned(dma_mem);
+    TEST_ASSERT_EQUAL_UINT16(slot - first, IDEMIP_DMA_IO(dma_mem)->pinned);
+    open_tick(work_a, 2000u + (embed_u32)IDEMIP_IP6_REASS_MAXAGE_MS);
+    TEST_ASSERT_TRUE(run_phase(work_a, Tick.drain));
+    TEST_ASSERT_TRUE(run_phase(work_a, Tick.service));
+    TEST_ASSERT_TRUE(run_phase(work_a, Tick.flush));
+    Dma.pinned(dma_mem);
+    TEST_ASSERT_EQUAL_UINT16(0u, IDEMIP_DMA_IO(dma_mem)->pinned);
+#endif
+}
+
+// RFC 826: a step of the table names the address that it asks for.
+void test_the_step_of_a_request_names_its_address(void)
+{
+    ArpTableIo *const ar = IDEMIP_ARP_IO(arp_mem);
+    ar->now_ms = 1000u;
+    ar->resolve_args = (ArpResolveArgs){.ip = REMOTE_IP4, .netif = 0u};
+    ArpTable.resolve(arp_mem);
+    open_tick(work_a, 1000u);
+    TEST_ASSERT_TRUE(run_phase(work_a, Tick.drain));
+    embed_bool named = EMBED_FALSE;
+    while (phase_step(work_a, Tick.service))
+    {
+        if (IDEMIP_TICK_IO(work_a)->unit == IDEMIP_TICK_UNIT_ARP)
+        {
+            TEST_ASSERT_EQUAL_HEX32(REMOTE_IP4, IDEMIP_TICK_IO(work_a)->ip);
+            named = EMBED_TRUE;
+        }
+    }
+    TEST_ASSERT_TRUE(named);
+}
+
 // RFC 1122 sec 3.3.2: "If this timeout expires, the partially-reassembled datagram MUST be discarded
 // and an ICMP Time Exceeded message sent to the source host (if fragment zero has been received)",
 // and the same section saves the first fragment's header "for inclusion in a possible ICMP Time
@@ -1690,20 +1766,20 @@ void test_an_expired_ipv4_datagram_is_reported_for_a_time_exceeded(void)
     embed_u16 len = fill_ip4(0u, LOCAL_IP4, IDEMIP_IP4_FLAG_MF);
     engine_queue(0u, len);
     open_tick(work_a, 1000u);
-    while (Tick.drain(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
+    while (phase_step(work_a, Tick.drain))
     {
         // The condition is the body: drain takes one frame per call and reports OK while it took one, so the loop runs
         // it dry.
     }
 
     open_tick(work_a, 1000u + TICK_REASS_MS);
-    while (Tick.drain(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
+    while (phase_step(work_a, Tick.drain))
     {
         // The condition is the body: drain takes one frame per call and reports OK while it took one, so the loop runs
         // it dry.
     }
     int saw_sweep = 0;
-    while (Tick.service(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
+    while (phase_step(work_a, Tick.service))
     {
         if (IDEMIP_TICK_IO(work_a)->unit == IDEMIP_TICK_UNIT_IP4_REASS)
         {
@@ -1714,7 +1790,7 @@ void test_an_expired_ipv4_datagram_is_reported_for_a_time_exceeded(void)
     TEST_ASSERT_EQUAL_INT_MESSAGE(1, saw_sweep, "the sweep never reported the expired row");
 
     int saw_reclaim = 0;
-    while (Tick.flush(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
+    while (phase_step(work_a, Tick.flush))
     {
         if (IDEMIP_TICK_IO(work_a)->unit != IDEMIP_TICK_UNIT_IP4_RECLAIM)
         {
@@ -1743,25 +1819,25 @@ void test_an_abandoned_ipv6_datagram_is_reported_for_a_time_exceeded(void)
     embed_u16 len = fill_ip6_fragment(0u, 0u, EMBED_TRUE);
     engine_queue(0u, len);
     open_tick(work_a, 1000u);
-    while (Tick.drain(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
+    while (phase_step(work_a, Tick.drain))
     {
         // The condition is the body: drain takes one frame per call and reports OK while it took one, so the loop runs
         // it dry.
     }
 
     open_tick(work_a, 1000u + (embed_u32)IDEMIP_IP6_REASS_MAXAGE_MS);
-    while (Tick.drain(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
+    while (phase_step(work_a, Tick.drain))
     {
         // The condition is the body: drain takes one frame per call and reports OK while it took one, so the loop runs
         // it dry.
     }
-    while (Tick.service(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
+    while (phase_step(work_a, Tick.service))
     {
         // The condition is the body: service runs one unit per call and reports OK while one was due, so the loop runs
         // it dry.
     }
     int saw = 0;
-    while (Tick.flush(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
+    while (phase_step(work_a, Tick.flush))
     {
         if (IDEMIP_TICK_IO(work_a)->unit != IDEMIP_TICK_UNIT_IP6_DROP)
         {
@@ -1770,6 +1846,7 @@ void test_an_abandoned_ipv6_datagram_is_reported_for_a_time_exceeded(void)
         if (saw == 0)
         {
             TEST_ASSERT_TRUE_MESSAGE(IDEMIP_TICK_IO(work_a)->reasm_timeout, "the abandon was a timeout");
+            TEST_ASSERT_EQUAL_UINT16(TICK_TEST_DATA, IDEMIP_TICK_IO(work_a)->len);
             TEST_ASSERT_NOT_EQUAL_MESSAGE(IDEMIP_DISPATCH_DESC_NONE, IDEMIP_TICK_IO(work_a)->desc,
                                           "the source address cannot be read from a dropped descriptor");
         }
@@ -1800,6 +1877,14 @@ static embed_word whole_tick(embed_u32 now_ms, embed_u32 *sent)
         if (io->status != IDEMIP_OK)
         {
             break;
+        }
+        if (io->reasm_timeout && IDEMIP_ENABLE_ICMP_ERRORS)
+        {
+            const DispatchInputArgs *const given = &IDEMIP_DISPATCH_IO(dispatch_mem)->input_args;
+            TEST_ASSERT_EQUAL_UINT32(now_ms, given->now_ms);
+            TEST_ASSERT_EQUAL_HEX32(g_open_rand, given->rand);
+            TEST_ASSERT_EQUAL_UINT16(io->desc, given->desc);
+            TEST_ASSERT_EQUAL_UINT8(io->netif, given->netif);
         }
         *sent += (io->out_len != 0u) ? 1u : 0u;
         out_len = (io->out_len != 0u) ? io->out_len : out_len;

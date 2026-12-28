@@ -403,10 +403,11 @@ static IdemIpOutputError out_path(embed_u8 *work, const OutputPath4Args *ask, em
     args.on = ask->netif;
     args.unnumbered = unnumbered;
     const IdemIpPathError error = ip4_path.choose(&args, path);
-    if (error == IDEMIP_PATH_ERR_NONE && path->cast != IDEMIP_PATH_HOST)
+    const embed_u8 netif = path->netif; // none for a path that stays in this host
+    if (error == IDEMIP_PATH_ERR_NONE && netif != IDEMIP_OUTPUT_NETIF_ANY)
     {
-        path->mtu = out_room(work, path->netif, path->mtu);
-        path->link_mtu = out_room(work, path->netif, path->link_mtu);
+        path->mtu = out_room(work, netif, path->mtu);
+        path->link_mtu = out_room(work, netif, path->link_mtu);
     }
     // The two lists have one order, which the asserts above hold.
     return (IdemIpOutputError)error;
@@ -1654,10 +1655,11 @@ static IdemIpOutputError out_path6(embed_u8 *work, const OutputPath6Args *ask, I
     args.prefer = ask->prefer;
 #endif
     const IdemIpPathError error = ip6_path.choose(&args, path);
-    if (error == IDEMIP_PATH_ERR_NONE && path->cast != IDEMIP_PATH_HOST)
+    const embed_u8 netif = path->netif; // none for a path that stays in this host
+    if (error == IDEMIP_PATH_ERR_NONE && netif != IDEMIP_OUTPUT_NETIF_ANY)
     {
-        path->mtu = out_room(work, path->netif, path->mtu);
-        path->link_mtu = out_room(work, path->netif, path->link_mtu);
+        path->mtu = out_room(work, netif, path->mtu);
+        path->link_mtu = out_room(work, netif, path->link_mtu);
     }
     if (error == IDEMIP_PATH_ERR_NONE && path->probed)
     {
@@ -2206,7 +2208,7 @@ static void out_confirm6(embed_u8 *work, const Ip6Path *path)
     }
     Nd6Io *const nd = IDEMIP_ND6_IO(cache);
     nd->tick_args.now_ms = OUT_IO(work)->now_ms;
-    nd->neighbor_args = (Nd6NeighborArgs){.addr = path->next_hop, .state = IDEMIP_ND6_INCOMPLETE};
+    nd->neighbor_args = (Nd6NeighborArgs){.addr = path->next_hop};
     Nd6Cache.neighbor_find(cache);
     if (nd->status == IDEMIP_OK)
     {
@@ -2682,8 +2684,6 @@ static void out_rank6(embed_u8 *work, const OutputRankArgs *args)
 #endif
                                      .netif = IDEMIP_OUTPUT_NETIF_ANY};
         Ip6Path path;
-        mmgr_buf_zero(&path, EMBED_SIZEOF(path));
-        path.netif = IDEMIP_OUTPUT_NETIF_ANY;
         const IdemIpOutputError error = out_path6(work, &ask, &path);
         io->dest_args = (Ip6SelectDestArgs){
             .addr = dst, .netif = path.netif, .unreachable = (embed_bool)(error != IDEMIP_OUTPUT_ERR_NONE)};

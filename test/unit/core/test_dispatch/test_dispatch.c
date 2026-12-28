@@ -43,8 +43,14 @@
 #include "src/udp/udp_options.h"
 #include "src/udp/udp_reass.h"
 #include "support/borrows.h"
+#include "support/fake_phy.h"
 #include "support/fill_bytes.h"
 #include <unity.h>
+
+#if IDEMIP_ENABLE_TCP
+IDEMIP_FAKE_PHY_STORAGE;
+IDEMIP_FAKE_PHY_DRIVER(0);
+#endif
 
 // The borrow, the caller's. Two of them, because the borrow is the instance. A canary follows each
 // so a write past the map is visible.
@@ -962,6 +968,7 @@ void test_a_policy_drop_records_the_offending_vid(void)
     embed_word off = build_eth_tagged(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4, VID_THEIRS);
     embed_word end = build_ip4_echo(g_frame, off, REMOTE_IP4, LOCAL_IP4);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_EQUAL_UINT16(VID_THEIRS, IDEMIP_DISPATCH_IO(work_a)->last_vid);
 
     IDEMIP_DISPATCH_IO(work_a)->if_args.index = 0u;
     Dispatch.if_get(work_a);
@@ -1376,6 +1383,23 @@ void test_a_fragment_with_no_octet_after_its_header_is_not_matched_against_the_t
 }
 
 #endif // IDEMIP_ENABLE_IPV6
+
+// RFC 768: the two ports and the two addresses name a binding. The checksum of the datagram covers each octet.
+void test_the_binding_of_a_datagram_is_found_by_its_two_ends(void)
+{
+    const UdpPcbFindArgs *const find = &IDEMIP_UDP_PCB_IO(udp_mem)->find_args;
+    (void)bind_udp4(4001u);
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
+    off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, LOCAL_IP4, IDEMIP_UDP_HDR_LEN, 0u);
+    const embed_word end = build_udp(g_frame, off, 4000u, 4001u, 0u);
+    seal_udp4(g_frame, off, REMOTE_IP4, LOCAL_IP4);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u);
+    TEST_ASSERT_EQUAL_UINT16(4001u, find->local_port);
+    TEST_ASSERT_EQUAL_UINT16(4000u, find->remote_port);
+    TEST_ASSERT_EQUAL_UINT8(0u, find->netif);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_UDPLITE_COV_ALL, find->cksum_len);
+}
 
 // RFC 1122 sec 4.1.3.1: with no binding, "UDP SHOULD send an ICMP Port Unreachable message", and
 // udpNoPorts is what counts it.
@@ -2209,6 +2233,9 @@ void test_a_broadcast_delivery_counts_as_broadcast(void)
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_UINT32(1u, if_ctr(0u, IDEMIP_STAT_IF_IN_BROADCAST_PKTS));
     TEST_ASSERT_EQUAL_UINT32(0u, if_ctr(0u, IDEMIP_STAT_IF_IN_UCAST_PKTS));
+    TEST_ASSERT_TRUE(IDEMIP_ICMP_IN_IO(icmp_in_mem)->recv_args.link_bcast);
+    TEST_ASSERT_TRUE_MESSAGE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_USER) != 0u,
+                             "a reply is for the user");
 }
 
 // RFC 4293 sec 5 icmpStatsInMsgs: "The total number of ICMP messages that the entity received. Note that this counter
@@ -2273,6 +2300,8 @@ void test_each_icmp_error_type_counts_itself_by_type(void)
         TEST_ASSERT_EQUAL_UINT32_MESSAGE(TYPED(1u), icmp_in(4u, rows[r].type), rows[r].name);
         TEST_ASSERT_EQUAL_UINT32_MESSAGE(1u, ctr(IDEMIP_STAT_IP4_IN_DELIVERS), rows[r].name);
         TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, ctr(IDEMIP_STAT_ICMP4_IN_ERRORS), rows[r].name);
+        TEST_ASSERT_EQUAL_MESSAGE((IDEMIP_ICMP_IN_IO(icmp_in_mem)->act & IDEMIP_ICMP_IN_ACT_USER) != 0u,
+                                  (IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_USER) != 0u, rows[r].name);
     }
 }
 
@@ -2483,6 +2512,7 @@ void test_an_unclaimed_ipv6_next_header_counts_unknown_protos(void)
     mmgr_buf_zero(g_frame + off, 8u);
     input(work_a, off + 8u, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_IP_PROTO, IDEMIP_DISPATCH_IO(work_a)->drop);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_IP6_OFF_NEXT_HDR, IDEMIP_DISPATCH_IO(work_a)->err_ptr);
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP6_IN_UNKNOWN_PROTOS));
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, ctr(IDEMIP_STAT_IP4_IN_UNKNOWN_PROTOS),
                                      "an IPv6 packet was counted against the IPv4 counter");
@@ -2959,6 +2989,7 @@ void test_a_fragment_the_reassembler_kept_pins_its_descriptor(void)
     // The reassembler's own state, not dispatch's report of it.
     const Ip4ReassIo *re = IDEMIP_IP4_REASS_IO(ip4_reass_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_REASS_HOLDING, re->state);
+    TEST_ASSERT_EQUAL_UINT16(re->index, IDEMIP_DISPATCH_IO(work_a)->datagram);
     Ip4Reass.reclaim(ip4_reass_mem);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, re->status, "a row with a hole left gave a descriptor back");
 }
@@ -3781,6 +3812,29 @@ void test_a_packet_for_a_tentative_address_is_dropped(void)
     TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_DROP, io->act);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_IP_ADDRESS, io->drop);
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP6_IN_ADDR_ERRORS));
+    TEST_ASSERT_FALSE_MESSAGE(ni->addr6_args.tentative, "the next look for an address takes a tentative one");
+}
+
+// RFC 4862 sec 5.4.5: a node whose IPv6 is off on an interface will "silently drop any IP packets received on the
+// interface".
+void test_an_interface_with_no_ipv6_drops_each_packet(void)
+{
+    (void)bind_udp6(4001u);
+    NetifIo *const ni = IDEMIP_NETIF_IO(netif_mem);
+    for (embed_u32 is_off = 0u; is_off < 2u; is_off++)
+    {
+        ni->if_args = (NetifIfArgs){.set = is_off ? (embed_u16)IDEMIP_NETIF_FLAG_IP6_OFF : 0u, .index = 0u};
+        Netif.set_flags(netif_mem);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ni->status);
+        embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+        off = build_ip6(g_frame, off, IDEMIP_IP6_NH_UDP, g_remote_ip6, g_local_ip6, IDEMIP_UDP_HDR_LEN);
+        const embed_word end = build_udp(g_frame, off, 4000u, 4001u, 0u);
+        seal_udp6(g_frame, off, g_remote_ip6, g_local_ip6);
+        input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+        TEST_ASSERT_EQUAL_HEX32(is_off ? IDEMIP_DISPATCH_ACT_DROP : IDEMIP_DISPATCH_ACT_DELIVER,
+                                IDEMIP_DISPATCH_IO(work_a)->act);
+        TEST_ASSERT_EQUAL_UINT32(is_off, ctr(IDEMIP_STAT_IP6_IN_DISCARDS));
+    }
 }
 
 // A header that only the destination reads is an error in a packet for this node alone.
@@ -4722,6 +4776,7 @@ void test_a_multicast_group_this_node_joined_is_local(void)
                              "a group the node joined was not recognized as its own");
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_FORWARD) == 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_GROUP, IDEMIP_DISPATCH_IO(work_a)->pcb_kind);
+    TEST_ASSERT_EQUAL_PTR(g_frame + IDEMIP_ETH_HDR_LEN + IDEMIP_IP6_OFF_SRC, ml->group_args.source);
 
     // Leaving takes it back off the list.
     ml->group_args.group = joined;
@@ -5027,6 +5082,7 @@ void test_an_ipv6_fragment_the_reassembler_kept_pins_its_descriptor(void)
     // The reassembler's own state, not just dispatch's report of it.
     const Ip6ReassIo *re = IDEMIP_IP6_REASS_IO(ip6_reass_mem);
     TEST_ASSERT_EQUAL_UINT8(1u, re->frag_count);
+    TEST_ASSERT_EQUAL_UINT16(re->datagram, IDEMIP_DISPATCH_IO(work_a)->datagram);
     Ip6Reass.reclaim(ip6_reass_mem);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, re->status, "an open packet gave a descriptor back");
 }
@@ -5657,6 +5713,7 @@ void test_a_cookie_ack_opens_a_free_control_block_with_the_mss_of_its_syn(void)
     TEST_ASSERT_EQUAL_UINT16(5000u, tp->info.remote_port);
     TEST_ASSERT_EQUAL_UINT8(0u, tp->info.local_zone);
     TEST_ASSERT_EQUAL_UINT8(0u, tp->info.remote_zone);
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, tp->info.pin, "a peer that is not link-local has no pin");
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(tp->vars.rcv_nxt, tp->vars.rcv_up, "RCV.UP did not start at RCV.NXT");
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(tp->vars.iss, tp->vars.snd_up, "SND.UP did not start at ISS");
 }
@@ -5784,6 +5841,30 @@ void test_a_cookie_ack_with_no_free_control_block_recycles_the_oldest_of_any_lis
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, tp->status, "the oldest TCB of the full backlog stayed");
     // RFC 4022 sec 3 tcpAttemptFails: the two TCBs went from SYN-RECEIVED to CLOSED, and only dispatch sees it.
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(2u, ctr(IDEMIP_STAT_TCP_ATTEMPT_FAILS), "a recycled TCB is a failed attempt");
+}
+
+// RFC 4987 sec 3.4: of two half-open connections with the same count of retransmissions, the one whose timer ends first
+// goes, also where it has the lower index.
+void test_the_recycled_connection_has_the_first_deadline(void)
+{
+    TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
+    (void)listen_on(5001u);
+    const embed_u16 first = half_open(5000u, 5001u);
+    const embed_u16 second = half_open(5001u, 5001u);
+    age_tcb(first, 0u, 4990u);
+    age_tcb(second, 0u, 5000u);
+    embed_word end = build_tcp4(g_frame, 5002u, 5001u, 100u, 0u, (embed_u8)IDEMIP_TCP_SYN, 0u);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    const embed_u32 cookie = expect_a_cookie(ctr(IDEMIP_STAT_TCP_PASSIVE_OPENS), ctr(IDEMIP_STAT_TCP_OUT_RSTS));
+    end = build_tcp4(g_frame, 5002u, 5001u, 101u, cookie + 1u, (embed_u8)IDEMIP_TCP_ACK, 0u);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_TCP, IDEMIP_DISPATCH_IO(work_a)->pcb_kind);
+    tp->pcb_args.index = first;
+    TcpPcb.load(tcp_pcb_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, tp->status);
+    tp->pcb_args.index = second;
+    TcpPcb.load(tcp_pcb_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
 }
 
 // A listen again on 5001 with a backlog of 1 finds two half-open TCBs of the first listen. The ACK of a cookie
@@ -6714,6 +6795,27 @@ void test_a_delivery_asked_for_against_a_closed_connection_is_refused(void)
     TEST_ASSERT_FALSE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u);
 }
 
+// RFC 7323 sec 2.3: the window of a segment has the shift of its connection. The user hears of each octet that the
+// segment acknowledged.
+void test_a_segment_has_the_window_shift_of_its_connection(void)
+{
+    const embed_u16 pcb = establish();
+    TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
+    tp->pcb_args.index = pcb;
+    TcpPcb.load(tcp_pcb_mem);
+    const embed_u32 una = tp->vars.snd_una;
+    tp->vars.snd_nxt = una + 10u;
+    tp->ctl.snd_scale = 3u;
+    TcpPcb.store(tcp_pcb_mem);
+    const embed_word end = build_tcp4(g_frame, 5000u, 5001u, 101u, una + 10u, IDEMIP_TCP_ACK, 0u);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_EQUAL_UINT32(10u, IDEMIP_DISPATCH_IO(work_a)->acked);
+    TEST_ASSERT_EQUAL_UINT8(3u, IDEMIP_TCP_IN_IO(tcp_in_mem)->parse_args.snd_scale);
+    tp->pcb_args.index = pcb;
+    TcpPcb.load(tcp_pcb_mem);
+    TEST_ASSERT_EQUAL_UINT32((embed_u32)IDEMIP_TCP_WND << 3, tp->vars.snd_wnd);
+}
+
 // Nothing owed is BUSY, not ERR: a segment on a later tick makes the same call succeed.
 void test_an_ack_flush_with_nothing_owed_is_busy(void)
 {
@@ -6917,6 +7019,7 @@ void test_a_redelivery_owes_the_aggregate_acknowledgment(void)
     Dispatch.tcp_ack(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DISPATCH_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT32(109u, IDEMIP_DISPATCH_IO(work_a)->reply.ack);
+    TEST_ASSERT_EQUAL_UINT32(iss + 1u, IDEMIP_DISPATCH_IO(work_a)->reply.seq);
 }
 
 // build_tcp4 writes three headers in front of the text of a segment: Ethernet, IPv4 with no options,
@@ -7012,6 +7115,65 @@ void test_a_redelivery_takes_no_more_than_the_window(void)
     TEST_ASSERT_EQUAL_UINT32(107u, tp->vars.rcv_nxt);
     TEST_ASSERT_EQUAL_UINT32(0u, tp->vars.rcv_wnd);
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_TCP_PCB_NONE, tp->info.ooseq);
+}
+
+// A buffer that the receive path has gives back the pin of its own descriptor: one that the reassembler refuses at
+// once, and one of a held segment at the call after its delivery.
+void test_a_buffer_gives_back_the_pin_of_its_own_descriptor(void)
+{
+    static EMBED_ALIGN(IDEMIP_CACHE_LINE_BYTES) embed_u8 rx[(embed_word)IDEMIP_RX_DESCRIPTORS * IDEMIP_DMA_BUF_STRIDE];
+    static EMBED_ALIGN(IDEMIP_CACHE_LINE_BYTES) embed_u8 tx[(embed_word)IDEMIP_TX_DESCRIPTORS * IDEMIP_DMA_BUF_STRIDE];
+    static embed_u8 *dma;
+    idemip_test_borrow(&dma, IDEMIP_DMA_BORROW, idemip_owner_dma);
+    DmaIo *const di = IDEMIP_DMA_IO(dma);
+    idemip_fake_phy_attach(&g_idemip_fake_phy[0], rx, tx, g_local_mac);
+    Dma.clear(dma);
+    di->bind_args = (DmaBindArgs){.drv = &idemip_fake_phy_drv_0, .rx_base = rx, .tx_base = tx};
+    Dma.bind(dma);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, di->status);
+    for (embed_u8 i = 0u; i < 4u; i++)
+    {
+        TEST_ASSERT_TRUE(idemip_fake_phy_feed(&g_idemip_fake_phy[0], g_frame, 60u));
+        idemip_fake_phy_poll(&g_idemip_fake_phy[0]);
+        Dma.rx_take(dma);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, di->status);
+        TEST_ASSERT_EQUAL_UINT8(i, di->index);
+    }
+    DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
+    io->if_args = (DispatchIfArgs){.dma = dma, .index = 0u};
+    Dispatch.if_bind(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+
+    // The second fragment goes past the end that the first one fixed.
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
+    off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, LOCAL_IP4, 8u, 1u);
+    input(work_a, off + 8u, 0u, 1u);
+    off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
+    off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, LOCAL_IP4, 8u, 2u | IDEMIP_IP4_FLAG_MF);
+    input(work_a, off + 8u, 0u, 3u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_REASS, io->drop);
+    TEST_ASSERT_EQUAL_UINT8(3u, di->desc_args.index);
+    Dma.pinned(dma);
+    TEST_ASSERT_EQUAL_UINT16(1u, di->pinned);
+
+    const embed_u16 pcb = establish();
+    TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
+    const embed_u32 ack = tp->vars.snd_nxt;
+    input(work_a, build_tcp4(g_frame, 5000u, 5001u, 105u, ack, IDEMIP_TCP_ACK, 4u), 0u, 2u);
+    Dma.pinned(dma);
+    TEST_ASSERT_EQUAL_UINT16(2u, di->pinned);
+    input(work_a, build_tcp4(g_frame, 5000u, 5001u, 101u, ack, IDEMIP_TCP_ACK, 4u), 0u, IDEMIP_DISPATCH_DESC_NONE);
+    io->tcp_args.pcb = pcb;
+    Dispatch.tcp_deliver(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    Dma.pinned(dma);
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(2u, di->pinned, "the user has the octets of the delivery until the next call");
+    io->tcp_args.pcb = pcb;
+    Dispatch.tcp_deliver(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, io->status);
+    TEST_ASSERT_EQUAL_UINT8(2u, di->desc_args.index);
+    Dma.pinned(dma);
+    TEST_ASSERT_EQUAL_UINT16(1u, di->pinned);
 }
 
 void test_tcp_deliver_refuses_a_pcb_past_the_table(void)
@@ -7402,6 +7564,8 @@ void test_a_syn_ack_without_a_cookie_keeps_the_cookie_of_the_cache(void)
     opts[0] = (embed_u8)IDEMIP_TCP_OPT_MSS;
     opts[1] = (embed_u8)IDEMIP_TCP_OPT_MSS_LEN;
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = opts + 2u, .val = 1200u, .width = MMGR_ENDIAN_16);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = tp->cookie.args.cookie, .val = 0xEE,
+               .bytes = EMBED_SIZEOF(tp->cookie.args.cookie));
     fo_syn_ack(iss + 4u, opts, IDEMIP_TCP_OPT_MSS_LEN);
     const TcpPcbFastOpenInfo *info = fo_cache(1000u);
     TEST_ASSERT_EQUAL_UINT8(4u, info->cookie_len);
@@ -7674,6 +7838,7 @@ void test_a_udp_lite_datagram_reaches_a_lite_binding(void)
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_UDP, IDEMIP_DISPATCH_IO(work_a)->pcb_kind);
     TEST_ASSERT_EQUAL_UINT16(pcb, IDEMIP_DISPATCH_IO(work_a)->pcb);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_UDPLITE_COV_MIN, up->find_args.cksum_len);
 }
 
 // RFC 768: Length "is the length in octets of this user datagram including this header and the data",
@@ -7757,6 +7922,19 @@ void test_a_udp_lite_coverage_of_zero_is_the_whole_packet(void)
     TEST_ASSERT_TRUE_MESSAGE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u,
                              "a Coverage of zero did not reach the binding");
     TEST_ASSERT_EQUAL_UINT16(pcb, IDEMIP_DISPATCH_IO(work_a)->pcb);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_UDPLITE_COV_ALL, up->find_args.cksum_len);
+}
+
+// RFC 3828 sec 3.1: "the transmitted checksum MUST NOT be all zeroes". It is a fault of the checksum.
+void test_a_udp_lite_datagram_with_no_checksum_is_refused_as_a_checksum_fault(void)
+{
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
+    off = build_ip4(g_frame, off, (embed_u8)IDEMIP_UDPLITE_PROTO, REMOTE_IP4, LOCAL_IP4, IDEMIP_UDP_HDR_LEN + 4u, 0u);
+    idemip_udp_build(g_frame + off, 4000u, 4001u, IDEMIP_UDPLITE_COV_MIN);
+    fill_bytes(g_frame + off + IDEMIP_UDP_HDR_LEN, 0xC3, 4u);
+    input(work_a, off + IDEMIP_UDP_HDR_LEN + 4u, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_UDP_IN_ERRORS));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_CKSUM, IDEMIP_DISPATCH_IO(work_a)->drop);
 }
 
 // RFC 3828 sec 3.1: "Irrespective of the Checksum Coverage, the computed Checksum field MUST include
@@ -8214,6 +8392,44 @@ void test_a_reply_with_no_transmit_buffer_at_all_is_busy(void)
 }
 
 #if IDEMIP_ENABLE_IPV6
+
+// The addresses of an interface are in more than one slot. The first preferred one answers for a group, and each of
+// them has its solicited-node address (RFC 4291 sec 2.7.1).
+void test_the_second_address_of_an_interface_is_of_this_node_too(void)
+{
+    static const embed_u8 all_nodes[IDEMIP_IP6_ADDR_LEN] = {0xFFu, 0x02u, [15] = 1u};
+    static const embed_u8 second[IDEMIP_IP6_ADDR_LEN] = {0x20u,        0x01u,     0x0Du,    0xB8u,
+                                                         [13] = 0x77u, [14] = 1u, [15] = 2u};
+    NetifIo *const ni = IDEMIP_NETIF_IO(netif_mem);
+    ni->addr6_args = (NetifAddr6Args){.addr = g_local_ip6};
+    NetifAddr6.remove(netif_mem);
+    for (embed_u32 i = 0u; i < 2u; i++)
+    {
+        ni->addr6_args =
+            (NetifAddr6Args){.addr = (i == 0u) ? g_local_ip6 : second,
+                             .preferred_s = (i == 0u) ? 0u : IDEMIP_NETIF_LIFETIME_INFINITE,
+                             .valid_s = IDEMIP_NETIF_LIFETIME_INFINITE,
+                             .state = (i == 0u) ? IDEMIP_NETIF_ADDR6_DEPRECATED : IDEMIP_NETIF_ADDR6_PREFERRED};
+        NetifAddr6.add(netif_mem);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ni->status);
+    }
+    embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    embed_word msg = build_icmp6_msg(g_frame, off, (embed_u8)IDEMIP_ICMP6_ECHO_REQUEST, g_remote_ip6, all_nodes,
+                                     IDEMIP_ICMP6_ECHO_HDR_LEN);
+    seal_icmp6(g_frame, msg, IDEMIP_ICMP6_ECHO_HDR_LEN, g_remote_ip6, all_nodes);
+    input(work_a, msg + IDEMIP_ICMP6_ECHO_HDR_LEN, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_SEND) != 0u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(second, IDEMIP_ICMP6_IN_IO(icmp6_in_mem)->src, IDEMIP_IP6_ADDR_LEN);
+
+    embed_u8 solicited[IDEMIP_IP6_ADDR_LEN];
+    idemip_ip6_addr_solicited(solicited, second);
+    off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    msg = build_icmp6_msg(g_frame, off, (embed_u8)IDEMIP_ICMP6_ECHO_REQUEST, g_remote_ip6, solicited,
+                          IDEMIP_ICMP6_ECHO_HDR_LEN);
+    seal_icmp6(g_frame, msg, IDEMIP_ICMP6_ECHO_HDR_LEN, g_remote_ip6, solicited);
+    input(work_a, msg + IDEMIP_ICMP6_ECHO_HDR_LEN, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, IDEMIP_DISPATCH_IO(work_a)->drop);
+}
 
 // RFC 4443 sec 2.2 (b) picks the source of a reply from "a unicast address belonging to the node",
 // and RFC 4862 sec 2 bars one still being checked for duplicates: a tentative address is "an address
@@ -8893,6 +9109,19 @@ void test_a_drop_sends_the_icmp_error_that_it_owes(void)
         TEST_ASSERT_EQUAL_UINT32_MESSAGE(typed + TYPED(1u), icmp_out(owed->ip_version, owed->type), owed->what);
         TEST_ASSERT_EQUAL_UINT8_MESSAGE(owed->type, g_out[0], owed->what);
         TEST_ASSERT_EQUAL_UINT8_MESSAGE(owed->code, g_out[1], owed->what);
+#if IDEMIP_ENABLE_IPV4
+        if (!v6)
+        {
+            TEST_ASSERT_EQUAL_HEX32(NETMASK4, IDEMIP_ICMP_IN_IO(icmp_in_mem)->err_args.if_mask);
+            TEST_ASSERT_EQUAL_UINT32(1000u, IDEMIP_ICMP_IN_IO(icmp_in_mem)->err_args.now_ms);
+        }
+#endif
+#if IDEMIP_ENABLE_IPV6
+        if (v6)
+        {
+            TEST_ASSERT_EQUAL_UINT32(1000u, IDEMIP_ICMP6_IN_IO(icmp6_in_mem)->err_args.now_ms);
+        }
+#endif
         TEST_ASSERT_EQUAL_HEX32_MESSAGE(
             owed->word,
             (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_out + 4u, .width = MMGR_ENDIAN_32),
@@ -9331,6 +9560,9 @@ void test_a_binding_can_need_or_refuse_options(void)
     const DispatchIo *const io = udp_arrives(len);
     udp_delivered(io, 4u);
     TEST_ASSERT_TRUE(io->udp_datagram_options.apc_failed);
+    // The other options of that area are there.
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, set_options(pcb, EMBED_NULL, IDEMIP_UDP_HAS_MDS, 0u, EMBED_FALSE));
+    udp_delivered(udp_arrives(len), 4u);
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, set_options(pcb, EMBED_NULL, 0u, 0u, EMBED_TRUE));
     udp_dropped(udp_arrives(with_options(4u, (UdpOptionsBuildArgs){.set = &one})));
@@ -9396,6 +9628,8 @@ void test_a_datagram_in_udp_fragments_reaches_its_user(void)
     TEST_ASSERT_EQUAL_HEX32(0x0A0B0C0Du, io->udp_datagram_options.res);
     TEST_ASSERT_EQUAL_HEX16(IDEMIP_UDP_HAS_MDS, io->udp_fragment_options.present);
     TEST_ASSERT_EQUAL_UINT16(1300u, io->udp_fragment_options.mds);
+    TEST_ASSERT_EQUAL_UINT32(1000u, IDEMIP_UDP_REASS_IO(g_udp_reass)->hold_args.now_ms);
+    TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_UDP_REASS_IO(g_udp_reass)->hold_args.netif);
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_UDP_IN_DATAGRAMS));
 
     // The row is free again, so the same datagram comes one more time. This binding needs an MDS in each fragment and
@@ -9418,6 +9652,35 @@ void test_a_datagram_in_udp_fragments_reaches_its_user(void)
     // The binding refuses each fragment.
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, set_options(pcb, g_udp_reass, 0u, 0u, EMBED_TRUE));
     udp_dropped(udp_arrives(one_fragment(whole, 0u, 24u, 0u, 1400u)));
+}
+
+// RFC 9868 sec 11.8 has the lowest and the highest timestamp of the fragments for the user.
+void test_the_user_has_the_lowest_timestamps_of_the_fragments(void)
+{
+    static embed_u8 whole[64];
+    const embed_u16 pcb = bind_udp4(4001u);
+    UdpReass.clear(g_udp_reass);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, set_options(pcb, g_udp_reass, 0u, 0u, EMBED_FALSE));
+    idemip_udp_build(whole, 4000u, 4001u, IDEMIP_UDP_HDR_LEN + 32u);
+    const DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
+    for (embed_u16 i = 0u; i < 2u; i++)
+    {
+        const UdpOptions set = {.present = IDEMIP_UDP_HAS_FRAG | IDEMIP_UDP_HAS_TIME,
+                                .frag_id = 78u,
+                                .frag_offset = (embed_u16)(16u * i),
+                                .frag_last = (embed_bool)(i != 0u),
+                                .rdos = (embed_u16)((i != 0u) ? IDEMIP_UDP_HDR_LEN + 32u : 0u),
+                                .tsval = 500u - (100u * i),
+                                .tsecr = 80u + (10u * i)};
+        (void)udp_arrives(with_options(
+            0u, (UdpOptionsBuildArgs){
+                    .set = &set, .frag_data = whole + IDEMIP_UDP_HDR_LEN + (16u * (embed_word)i), .frag_len = 16u}));
+    }
+    udp_delivered(io, 32u);
+    TEST_ASSERT_EQUAL_UINT32(400u, io->udp_tsval_min);
+    TEST_ASSERT_EQUAL_UINT32(80u, io->udp_tsecr_min);
+    TEST_ASSERT_EQUAL_UINT32(500u, io->udp_fragment_options.tsval);
+    TEST_ASSERT_EQUAL_UINT32(90u, io->udp_fragment_options.tsecr);
 }
 
 // RFC 9868 sec 12: the datagram is dropped "if any fragment or the entire datagram includes an UNSAFE Option whose Kind
