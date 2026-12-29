@@ -30,7 +30,7 @@ EMBED_BEGIN_DECLS
  * @brief Dispatch table. The assert below holds its layout.
  *
  * @var KdfCounterNs::derive write @p out_len octets at @p out from the key @p key and the fixed input data @p fixed. It
- *                           returns EMBED_FALSE for no octets, and for more octets than the counter has blocks for.
+ *                           returns EMBED_FALSE for no octets, and for more than IDEMIP_KDF_COUNTER_BLOCKS_MAX blocks.
  */
 typedef struct
 {

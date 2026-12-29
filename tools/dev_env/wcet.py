@@ -23,6 +23,7 @@ import struct
 import sys
 
 import wcet_code
+import wcet_length
 from objects import EDGE, short
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -36,18 +37,19 @@ KINDS = {
     "caller": "the octets or the entries that the caller gives, `n`",
     "chance": "none. The standard draws again until a number is good, and the ceiling has a small chance to be passed",
 }
-COLUMNS = ("entry", "function", "file", "classes", "ceilings", "path", "formula", "turns", "outside", "worst_ns", "case")
+COLUMNS = ("entry", "function", "file", "classes", "ceilings", "path", "formula", "turns", "chunk", "chunk_turns", "outside",
+           "worst_ns", "case")
 MEASURED = 2  # the last columns are of a machine
 SIZES = {"embed_word": 4, "embed_bool": 1}
+N = wcet_length.N
 COMPARE = {ast.Eq: operator.eq, ast.NotEq: operator.ne, ast.Lt: operator.lt, ast.Gt: operator.gt, ast.LtE: operator.le,
            ast.GtE: operator.ge}
 BINARY = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.floordiv, ast.Mod: operator.mod,
           ast.LShift: operator.lshift, ast.RShift: operator.rshift, ast.BitAnd: operator.and_, ast.BitOr: operator.or_}
-# The functions whose one count of octets is an argument, with its place. A call that gives a constant there has its own bound.
-SIZED = {"idemip_bytes_eq": 2, "idemip_bytes_zero": 1, "idemip_mix": 3, "idemip_mix_octet": 2}
 FLOOR = 1000  # nanoseconds. A shorter call has more of the clock in it than of the entry
 TERMS = 6  # the terms of a formula in the TSV. --entry has them all
-OCTETS = 1500  # `n` for the value of a formula: one Ethernet payload
+OCTETS = 1500  # `n` for the value of a formula with no end: one Ethernet payload
+CHUNKS = 16  # the bound of a stream is the worst of so many whole chunks in a row
 
 LINE = re.compile(r"^(\w+) \| (.+) \| (%s) \| ([^|]+?)(?: \| ([^|]+))?$" % "|".join(KINDS))
 Said = collections.namedtuple("Said", "kind ceiling value mode why text")
@@ -55,7 +57,7 @@ Said = collections.namedtuple("Said", "kind ceiling value mode why text")
 
 def said(kind, text, why):
     ceiling, _, value = [one.strip() for one in text.partition(" : ")]
-    mode = re.match(r"^(?:(all|once) )?(.*)$", ceiling)
+    mode = re.match(r"^(?:(all|once|parts|stream) )?(.*)$", ceiling)
     return Said(kind, mode.group(2), value, mode.group(1) or "", why, mode.group(2))
 
 
@@ -83,22 +85,14 @@ def register(root):
     return out, bad
 
 
-def spans(code):
-    """(function, place of the call, called function, its size as a text) for each call of a span whose size is no constant."""
-    values, out = Values(code), []
-    for bodies in code.functions.values():
-        for one in bodies:
-            for at, key in code.calls(one):
-                if key[1] in SIZED:
-                    size = wcet_code.argument(one.text, at, SIZED[key[1]])
-                    if size and not constant_size(values, size, one.path):
-                        out.append((one, at, key[1], size))
-    return out
-
-
 def constant_size(values, size, path):
     """The size without its casts, where it is a constant of the file, or an empty text."""
     size = wcet_code.simple(size)
+    # The octets of an array of the file that has a constant number of them.
+    held = re.fullmatch(r"EMBED_SIZEOF\((\w+)\)", size)
+    if held:
+        found = set(re.findall(r"\bembed_u8\s+%s\[([^\]]+)\]" % held.group(1), values.code.files[path]))
+        size = found.pop() if len(found) == 1 else size
     try:
         return size if wcet_code.is_constant(size) and values.of(size, path) >= 0 else ""
     except (KeyError, SyntaxError, ValueError):
@@ -106,14 +100,9 @@ def constant_size(values, size, path):
 
 
 def ceilings(code, root):
-    """The ceiling of each loop and of each size that the register has, and what is wrong with the register."""
+    """The ceiling of each loop and of each length that a call gives, and what is wrong with the register."""
     lines, bad = register(root)
     out, used = {}, set()
-    for one, _, name, size in spans(code):
-        key = (one.path, one.name, "size %s %s" % (name, size))
-        if key in lines:
-            out[key] = lines[key]
-            used.add(key)
     for one in code.all_loops():
         key = (one.path, one.function, one.head)
         if one.ceiling:
@@ -127,11 +116,54 @@ def ceilings(code, root):
             used.add(key)
         else:
             bad.append("%s:%d %s: a loop with no ceiling: %s" % (one.path, one.line, one.function, one.head))
-    bad += ["%s: %s has no such loop: %s" % key for key in lines if key not in used]
-    return out, bad
+    out.update({key: line for key, line in lines.items() if key[2].startswith(("size ", "stream"))})
+    follow = lengths(code, out)
+    for bodies in code.functions.values():
+        for one in bodies:
+            used.add((one.path, one.name, "stream"))
+            for at, other in code.calls(one):
+                used |= {(one.path, one.name, "size %s %s" % (other[1], size.text)) for size, _ in follow.sizes(one, at, other)}
+    for one, at, other, size in follow.missing:
+        key = (one.path, one.name, "size %s %s" % (other, size.text))
+        if wcet_length.is_stream(one.path):
+            bad.append("%s:%d %s: the length that %s gets has no ceiling: %s" % (
+                one.path, one.text.count("\n", 0, at) + 1, one.name, other, size.text))
+        out[key] = said("packet", wcet_length.MESSAGE, "")
+    bad += ["%s: %s has no such loop: %s" % key for key in lines if key not in used or key[:2] not in code.functions]
+    return out, list(dict.fromkeys(bad))
+
+
+def lengths(code, tops):
+    values = Values(code)
+    return wcet_length.Lengths(code, tops, lambda size, path: constant_size(values, size, path))
 
 
 # --- the value of an expression -------------------------------------------------------------------
+
+
+def choice(text):
+    """The form of Python for each `a ? b : c` of a text, the ones in brackets too."""
+    out, at, marks = "", 0, []
+    while at < len(text):
+        if text[at] == "(":
+            end = wcet_code.closing(text, at)
+            out += "(" + choice(text[at + 1:end]) + ")"
+            at = end + 1
+            continue
+        if text[at] in "?:":
+            marks.append((text[at], len(out)))
+        out += text[at]
+        at += 1
+    if not marks:
+        return out
+    first = marks[0][1]
+    # The `:` of the first `?` is the one behind as many pairs as there are between them.
+    depth = 0
+    for mark, place in marks:
+        depth += 1 if mark == "?" else -1
+        if depth == 0:
+            return "((%s) if (%s) else (%s))" % (choice(out[first + 1:place]), out[:first], choice(out[place + 1:]))
+    raise ValueError("a choice with no end: " + text)
 
 
 class Values:
@@ -142,7 +174,11 @@ class Values:
         self.known, self.whole = {}, {}
 
     def text(self, name, path):
-        return self.code.macros[path].get(name)
+        """The body of a macro. A term whose length came from a call has the names of the two files, with a `|` between the paths."""
+        found = {self.code.macros[one][name] for one in path.split("|") if name in self.code.macros[one]}
+        if len(found) > 1:
+            raise ValueError("%s: %s has more than one value there" % (path, name))
+        return found.pop() if found else None
 
     def member(self, name):
         """The value of a name with no define: a feature, which is on, or a member of an enumeration that counts from 0."""
@@ -167,12 +203,9 @@ class Values:
 
     @staticmethod
     def python(text):
-        """An expression of C as one of Python. The choice of a word comes in the form `(a) ? b : c`."""
+        """An expression of C as one of Python."""
         text = re.sub(r"\b(0x[0-9A-Fa-f]+|\d+)[uUlL]+\b", r"\1", wcet_code.CAST.sub("", text.replace("\\\n", " ")))
-        choice = re.match(r"^\s*\(?\s*\((.*?)\)\s*\?\s*(.*?)\s*:\s*(.*?)\)?\s*$", text, re.S)
-        if choice:
-            text = "(%s) if (%s) else (%s)" % (choice.group(2), choice.group(1), choice.group(3))
-        return " ".join(text.split()).replace("&&", " and ").replace("||", " or ")
+        return " ".join(choice(text).split()).replace("&&", " and ").replace("||", " or ")
 
     def number(self, node, path):
         if isinstance(node, ast.Constant):
@@ -245,6 +278,7 @@ class Costs:
 
     def __init__(self, code, tops):
         self.code, self.tops, self.values = code, tops, Values(code)
+        self.follow = lengths(code, tops)
         self.done, self.busy = {}, []
 
     def of(self, key):
@@ -257,31 +291,71 @@ class Costs:
             self.busy.pop()
         return self.done[key]
 
+    def amount(self, formula):
+        """The value of a sum of products, with its `n` at OCTETS."""
+        out = 0
+        for names, times in formula.items():
+            for name, path in names:
+                times *= self.values.of(shown(name), path)
+            out += times
+        return out
+
+    def with_length(self, cost, size, path):
+        """A cost with the text @p size of a file in the place of `n`."""
+        text = re.sub(r"EMBED_SIZEOF\s*\(\s*(\w+)\s*\)", r"sizeof_\1", size)
+        formula = {}
+        for names, times in cost.terms.items():
+            product_of = {(): times}
+            for name, home in names:
+                if N.search(name):
+                    home = "|".join(dict.fromkeys(home.split("|") + path.split("|")))
+                    name = N.sub("(%s)" % text if re.search(r"\W", text) else text, name)
+                product_of = product(product_of, {((name, home),): 1})
+            formula = plus(formula, product_of)
+        seen = collections.OrderedDict(((kind if text == new else "define" if not N.search(new) else kind, new), None)
+                                       for kind, text, new in ((kind, text, N.sub(size, text)) for kind, text in cost.ceilings))
+        return cost._replace(turns=self.amount(formula), terms=formula, ceilings=seen)
+
     def sized(self, one, at, key):
-        """The cost of a call. Where it gives a constant number of octets, that number takes the place of `n`."""
-        cost = self.of(key)
-        if key[1] not in SIZED:
-            return cost
-        given = wcet_code.argument(one.text, at, SIZED[key[1]])
-        said_size = self.tops.get((one.path, one.name, "size %s %s" % (key[1], given)))
-        size = said_size.ceiling if said_size else constant_size(self.values, given, one.path)
-        if not size:
-            return cost  # the size is of the message or of the caller, so the bound is the one with n
+        """(the cost of a call, whether its lengths are parts of one text). The lengths that the call gives take the place of `n`."""
+        cost, given = self.of(key), []
+        if not any(N.search(name) for names in cost.terms for name, _ in names):
+            return cost, False
+        parts = False
+        for size, carried in self.follow.sizes(one, at, key):
+            top = self.follow.line(one, key, size)
+            if top:
+                parts = parts or top.mode == "parts"
+                given.append(self.follow.closed(one, top))
+            else:
+                text = constant_size(self.values, size.text, one.path) or "n"
+                given.append(text if carried.scale == "1" else "(%s) * %s" % (text, carried.scale))
+        if wcet_length.HELD in self.follow.of(key):
+            given.append("n")
+        if not given:
+            given = ["0"]  # the call names no member, and it is then 0
+        size = max(given, key=lambda text: self.values.of(text, one.path))
         place = (key, size, one.path)
         if place not in self.done:
-            text = re.sub(r"EMBED_SIZEOF\s*\(\s*(\w+)\s*\)", r"sizeof_\1", size)
-            formula, turns = {}, 0
-            for names, times in cost.terms.items():
-                names = tuple(sorted((re.sub(r"\bn\b", "(%s)" % text if re.search(r"\W", text) else text, name), one.path) for name, _ in names))
-                formula = plus(formula, {names: times})
-                value = times
-                for name, path in names:
-                    value *= self.values.of(shown(name), path)
-                turns += value
-            seen = collections.OrderedDict(((kind if text == new else "define", new), None) for kind, text, new in
-                                           ((kind, text, re.sub(r"\bn\b", size, text)) for kind, text in cost.ceilings))
-            self.done[place] = cost._replace(turns=turns, terms=formula, ceilings=seen)
-        return self.done[place]
+            self.done[place] = cost if size == "n" else self.with_length(cost, size, one.path)
+        return self.done[place], parts
+
+    @staticmethod
+    def is_long(names):
+        return any(re.search(r"\bn\b|\b%s\b" % wcet_length.MESSAGE, name) for name, _ in names)
+
+    def stream(self, cost, chunk, path):
+        """(the turns of a stream with no octet, the turns of one chunk). The turns of n octets are not more than the first and the
+        second one for each chunk that the octets need, up to CHUNKS of them. A cost with a square of `n` has no such form."""
+        if any(sum(1 for name, _ in names if N.search(name)) > 1 for names in cost.terms):
+            return None
+        size = self.values.of(chunk, path)
+
+        def at(octets):
+            return self.with_length(cost, str(octets), path).turns
+
+        each = max(at((i + 1) * size) - at(i * size) for i in range(CHUNKS))
+        return max(at(i * size) - (i * each) for i in range(CHUNKS + 1)), each
 
     def body(self, one):
         loops = self.code.loops[(one.path, one.begin)]
@@ -290,7 +364,8 @@ class Costs:
         turns, formula, seen, own = 0, {}, collections.OrderedDict(), 0
         for loop in loops:
             top = self.tops[(loop.path, loop.function, loop.head)]
-            count, sums = self.values.of(top.ceiling, one.path), terms(top.ceiling, one.path)
+            ceiling = self.follow.closed(one, top)
+            count, sums = self.values.of(ceiling, one.path), terms(ceiling, one.path)
             around = [other for other in loops if other.begin < loop.begin and loop.end <= other.end]
             before = (1, {(): 1})
             if around and top.mode != "all":
@@ -299,20 +374,26 @@ class Costs:
             factor[loop.begin] = (count, sums)
             paid[loop.begin] = before if top.mode == "once" else factor[loop.begin]
             turns, formula = turns + count, plus(formula, sums)
-            seen[(top.kind, top.text)] = None
+            seen[(top.kind, top.text.replace(top.ceiling, ceiling))] = None
         own, best, outside = turns, (0, None), set()
         for at, _ in self.code.pointers(one):
             outside.add(one.name)
         for at, key in self.code.calls(one):
-            cost = self.sized(one, at, key)
+            cost, parts = self.sized(one, at, key)
             around = [loop for loop in loops if loop.begin <= at < loop.end]
             count, sums = paid[max(around, key=lambda loop: loop.begin).begin] if around else (1, {(): 1})
-            turns += count * cost.turns
-            formula = plus(formula, product(sums, cost.terms))
+            pays, all_of = product(sums, cost.terms), count * cost.turns
+            if parts:
+                # The parts of a text have the octets of the text together, so a turn pays for what needs no octet alone.
+                bare = {names: times for names, times in cost.terms.items() if not self.is_long(names)}
+                pays = plus(product(sums, bare), {names: times for names, times in cost.terms.items() if names not in bare})
+                all_of = self.amount(pays)
+            turns += all_of
+            formula = plus(formula, pays)
             seen.update(cost.ceilings)
             outside |= cost.outside
-            if count * cost.turns > best[0]:
-                best = (count * cost.turns, key)
+            if all_of > best[0]:
+                best = (all_of, key)
         way = (one.name,) + (self.of(best[1]).path if best[1] and best[0] > own else ())
         return Cost(turns, formula, way, seen, outside)
 
@@ -354,15 +435,31 @@ def rows_of(root, most=TERMS):
     costs = Costs(code, tops)
     out = []
     for (unit, entry), function in sorted(code.entries.items(), key=lambda one: (code.shared[one[1]], one[0])):
-        cost = costs.of(code.place("", function))
+        cost, path = costs.of(code.place("", function)), code.shared[function]
+        chunk, fixed, each = "-", cost.turns, "-"
+        if any(N.search(name) for names in cost.terms for name, _ in names):
+            if wcet_length.is_stream(path):
+                top = tops.get((path, function, "stream"))
+                form = costs.stream(cost, top.ceiling, path) if top else None
+                if not form:
+                    bad.append("%s: %s takes a text of any length, and %s" % (path, function, "its turns have a square of it" if top else
+                                                                              "it has no line with `stream`"))
+                    continue
+                chunk, fixed, each = top.ceiling, form[0], str(form[1])
+            else:
+                cost = costs.with_length(cost, wcet_length.MESSAGE, path)
+                fixed = cost.turns
+        elif (path, function, "stream") in tops:
+            bad.append("%s: %s has a line with `stream`, and no length" % (path, function))
         out.append({
             "entry": "%s.%s" % (unit, entry), "function": function, "file": code.shared[function],
             "classes": " ".join(one for one in KINDS if any(kind == one for kind, _ in cost.ceilings)) or "none",
             "ceilings": "; ".join(sorted({text for _, text in cost.ceilings})) or "no loop",
-            "path": " > ".join(cost.path), "formula": formula_text(costs, cost, TERMS), "turns": str(cost.turns),
+            "path": " > ".join(cost.path), "formula": formula_text(costs, cost, TERMS), "turns": str(fixed),
+            "chunk": chunk, "chunk_turns": each,
             "outside": " ".join(sorted(cost.outside)) or "-", "worst_ns": "-", "case": "-",
             "short": formula_text(costs, cost, 3)})
-    return out, []
+    return ([], bad) if bad else (out, [])
 
 
 def read_tsv(root):
@@ -371,7 +468,8 @@ def read_tsv(root):
         return {}
     with open(path, encoding="utf-8") as handle:
         lines = [line.rstrip("\n").split("\t") for line in handle if not line.startswith("#")]
-    return {line[0]: dict(zip(COLUMNS, line)) for line in lines[1:]}
+    # The names of the columns are of the file, so a file with other columns keeps its times.
+    return {line[0]: dict(zip(lines[0], line)) for line in lines[1:]}
 
 
 def times_of(folder):
@@ -408,7 +506,10 @@ def tables(rows):
                 "| Entry | Worst-case path | Ceilings of its loops | Class | Turns | Largest terms | Seen, ns |",
                 "| --- | --- | --- | --- | ---: | --- | ---: |"]
         for row in some:
-            cells = (row["entry"], row["path"], row["ceilings"], row["classes"], "{:,}".format(int(row["turns"])), row["short"],
+            turns = "{:,}".format(int(row["turns"]))
+            if row["chunk"] != "-":
+                turns += " + {:,} for each `{}`".format(int(row["chunk_turns"]), row["chunk"])
+            cells = (row["entry"], row["path"], row["ceilings"], row["classes"], turns, row["short"],
                      row["worst_ns"])
             out.append("| `%s` | `%s` | %s | %s | %s | `%s` | %s |" % (
                 cells[0], cells[1], "`%s`" % cells[2].replace("; ", "`, `").replace("|", "\\|") if cells[2] != "no loop" else cells[2],

@@ -2257,6 +2257,18 @@ EMBED_STATIC_ASSERT(IDEMIP_UDP_GROUP_SOURCE_BYTES >= 16u && IDEMIP_UDP_GROUP_SOU
 #ifndef IDEMIP_ENABLE_KDF_COUNTER
 #define IDEMIP_ENABLE_KDF_COUNTER 0
 #endif
+/**
+ * @brief The most blocks of one output of the KDF in counter mode, 32 octets each.
+ *
+ * SP 800-108 sec 4: "When using the counter mode, n shall not be larger than 2r-1". The counter has 32 bits, and each
+ * block hashes the whole input again. So this limit bounds the time of a call. The default is the limit of HKDF, RFC
+ * 5869 sec 2.3.
+ */
+#ifndef IDEMIP_KDF_COUNTER_BLOCKS_MAX
+#define IDEMIP_KDF_COUNTER_BLOCKS_MAX 255u
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_KDF_COUNTER_BLOCKS_MAX >= 1u && IDEMIP_KDF_COUNTER_BLOCKS_MAX <= 2047u,
+                    "IDEMIP_KDF_COUNTER_BLOCKS_MAX must be 1 to 2047, so that the octets fit a word of 16 bits");
 
 /** @brief SP 800-90B entropy source with its health tests: 1 compiled in, 0 left out. */
 #ifndef IDEMIP_ENABLE_ENTROPY_SOURCE
@@ -4486,6 +4498,17 @@ EMBED_STATIC_ASSERT(IDEMIP_REASS_BYTES >= (IDEMIP_ENABLE_IPV6 ? 1500u : 576u) &&
 #ifndef IDEMIP_OUTPUT_BYTES
 #define IDEMIP_OUTPUT_BYTES 1500u
 #endif
+#define IDEMIP_LARGER(a, b) (((a) > (b)) ? (a) : (b))
+/**
+ * @brief The octets of the longest message that the stack handles in one step: a frame, a datagram that comes together,
+ * one that goes out, or the answer of a DNS server over TCP.
+ *
+ * A length inside the stack is of a part of one message, so this bounds each loop over such a part. docs/wcet.md has
+ * the bound of each entry from it.
+ */
+#define IDEMIP_MESSAGE_BYTES                                                                                           \
+    IDEMIP_LARGER(IDEMIP_LARGER(IDEMIP_DMA_FRAME_MAX, IDEMIP_REASS_BYTES),                                             \
+                  IDEMIP_LARGER(IDEMIP_OUTPUT_BYTES, IDEMIP_RESOLVER_STREAM_BYTES))
 EMBED_STATIC_ASSERT(IDEMIP_OUTPUT_DATAGRAMS >= 1u && IDEMIP_OUTPUT_DATAGRAMS < 0xFFu,
                     "IDEMIP_OUTPUT_DATAGRAMS must be 1 to 254: a row index is one octet");
 EMBED_STATIC_ASSERT(

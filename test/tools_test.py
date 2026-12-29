@@ -424,7 +424,7 @@ def loop(head, more=""):
 
 
 WCET = Gate(
-    ["tools/dev_env/wcet.py", "--check"], ["tools/dev_env/wcet.py", "tools/dev_env/wcet_code.py"],
+    ["tools/dev_env/wcet.py", "--check"], ["tools/dev_env/wcet.py", "tools/dev_env/wcet_code.py", "tools/dev_env/wcet_length.py"],
     [
         Need("a loop with no ceiling", loop("while (sum < n)"), r"src/checksum\.c:\d+ idemip_planted: a loop with no ceiling"),
         Need("a loop that ends at a NONE value", loop("for (embed_u32 i = 0u; i != IDEMIP_PLANTED_NONE; i++)"), r"idemip_planted: a loop with no ceiling"),
@@ -447,6 +447,13 @@ WCET = Gate(
              r"out_rank4 has two loops with one head and two ceilings"),
         Need("a function that calls itself", swap("src/checksum.c", "cksum_accum(const ChecksumCtx *c)\n{", "cksum_accum(const ChecksumCtx *c)\n{\n    (void)cksum_accum(c);"),
              r"a function calls itself: .*cksum_accum > cksum_accum"),
+        Need("a length of a stream with no ceiling", swap("src/sha256.c", "sha256_run(state, msg, blocks);", "sha256_run(state, msg, blocks >> 1);"),
+             r"src/sha256\.c:\d+ sha256_whole: the length that sha256_run gets has no ceiling: blocks >> 1"),
+        Need("a stream with no chunk", swap("tools/dev_env/wcet_loops.txt", "idemip_sha256_take | stream | ", "# "),
+             r"idemip_sha256_take takes a text of any length, and it has no line with `stream`"),
+        Need("a line of the register for a length that no call gives",
+             add("tools/dev_env/wcet_loops.txt", "\n[src/checksum.c]\nidemip_cksum | size gone len | constant | 3 | why\n"),
+             r"src/checksum\.c: idemip_cksum has no such loop: size gone len"),
         Need("a size that changed", swap("src/idemip_config.h", "#define IDEMIP_ARP_ENTRIES 10u", "#define IDEMIP_ARP_ENTRIES 11u"),
              r"docs/wcet\.tsv is not what src/ gives"),
         Need("a call that src/ has and the table has not", swap("src/arp/arp_table.c", "void idemip_arp_find(embed_u8 *work)\n{",
@@ -462,6 +469,7 @@ WCET = Gate(
     ["It reads the text of the code, with each feature on and with no accelerator. Each arm of an if counts.",
      "That a ceiling is true is a claim. `harness.py wcet turns` tests it over the suites and the corpora, and it is no proof.",
      "The loops of MMgr are not in the turns. Their time is in what was measured.",
+     "The bound of the stack is for a message of IDEMIP_MESSAGE_BYTES at most. An application that gives a longer one has a larger bound.",
      "The times of the TSV are of one machine, and this check does not measure."],
     ("against", "times_of", "read_tsv", "machine_of", "product", "plus", "graph", "reach_of"))
 

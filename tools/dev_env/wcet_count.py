@@ -26,6 +26,15 @@ INCLUDE = '#include "%s"\n' % HOOK
 def planted(code, ceilings):
     """The new text of each file, and the loops in the order of their numbers."""
     order, out = [], {}
+    follow = wcet.lengths(code, ceilings)
+    sizes = collections.defaultdict(list)
+    for bodies in code.functions.values():
+        for one in bodies:
+            for at, other in code.calls(one):
+                for size, carried in follow.sizes(one, at, other):
+                    line = follow.line(one, other, size)
+                    if line:
+                        sizes[one.path].append((one, at, other[1], size, carried.scale, line))
     for path, text in code.files.items():
         with open(os.path.join(wcet.ROOT, path), encoding="utf-8", newline="") as handle:
             raw = handle.read().replace("\r\n", "\n")
@@ -49,17 +58,20 @@ def planted(code, ceilings):
                     puts.append((loop.begin, 1, "{ " + start))
                     puts.append((loop.body + 1, 1, " wcet_turn(%du, ++wcet_turns_%d, wcet_top_%d); " % (number, number, number)))
                     puts.append((loop.end, 0, " }"))
-        for at, order_of in [(one[1], one) for one in wcet.spans(code) if one[0].path == path]:
-            function, _, name, size = order_of
-            said = ceilings.get((path, function.name, "size %s %s" % (name, size)))
-            if said:
-                number = len(order)
-                order.append(wcet_code.Loop(path, function.name, "size %s %s" % (name, size), 1, function.text.count("\n", 0, at) + 1,
-                                            at, at, at, said.ceiling))
-                begin, end = wcet_code.argument_place(function.text, at, wcet.SIZED[name])
-                # The call gives its size through the counter, which gives the same number back.
-                puts.append((begin, 1, " wcet_size(%du, (embed_u64)(%s), " % (number, said.ceiling)))
-                puts.append((end, 0, ")"))
+        for function, at, name, size, scale, said in sizes[path]:
+            number = len(order)
+            order.append(wcet_code.Loop(path, function.name, "size %s %s" % (name, size.text), 1, function.text.count("\n", 0, at) + 1,
+                                        at, at, at, said.ceiling))
+            top = "(embed_u64)(%s)" % re.sub(r"\bn\b", "((embed_u64)(%s))" % said.value, said.ceiling)
+            # The function that is called refuses a null pointer, and this comes ahead of it.
+            here = size.text if not size.pointer or size.pointer.startswith("&") else "((%s) ? (%s) : 0u)" % (size.pointer, size.text)
+            call = "wcet_size(%du, %s, (embed_word)((%s) * (%s)))" % (number, top, here, scale)
+            if said.mode == "parts":
+                puts.append((function.begin + 1, 0, " embed_u64 wcet_parts_%d = 0u; " % number))
+                call = "wcet_part(%du, %s, (embed_word)((%s) * (%s)), &wcet_parts_%d)" % (number, top, here, scale, number)
+            # The argument goes through the counter behind a comma, so its value and its type stay.
+            puts.append((size.begin, 1, " (%s, " % call))
+            puts.append((size.end, 0, ")"))
         if puts:
             for at, _, new in sorted(puts, key=lambda one: (one[0], one[1]), reverse=True):
                 raw = raw[:at] + new + raw[at:]

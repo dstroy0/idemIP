@@ -548,7 +548,8 @@ def cmd_wcet(a):
         return subprocess.run([sys.executable] + list(words), cwd=tree, check=False).returncode
 
     if a.what in ("all", "turns"):
-        # RFC 6675 and its like do not run where a later method takes their place, so the loops need two builds.
+        # RFC 6675 and its like do not run where a later method takes their place, so the loops need two builds. The second one
+        # has the arm of a UDP datagram with no options too.
         trees = [copied(a, name) for name in ("turns", "turns2")]
         jobs = max(1, (os.cpu_count() or 2) // 2)
         if any(run(tree, "tools/dev_env/wcet_count.py", "plant") for tree in trees):
@@ -561,7 +562,7 @@ def cmd_wcet(a):
                 return done._replace(passed=False, step="run")
             return done
 
-        if not at_once(a, [lambda one=one: count(*one) for one in zip(trees, ([], OLDER))]):
+        if not at_once(a, [lambda one=one: count(*one) for one in zip(trees, ([], OLDER + ["IDEMIP_ENABLE_UDP_OPTIONS=OFF"]))]):
             return 1
         # The calls of the compiler show that the tool sees each call of the source. The counters are in this source too.
         if any([run(tree, "tools/dev_env/wcet.py", "--graph", "build/all/CMakeFiles/idemip.dir") for tree in trees]):

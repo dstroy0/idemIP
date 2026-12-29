@@ -2875,7 +2875,7 @@ src/crypto/hash/sha512.h:IDEMIP_SHA512_224_LEN 47293918d963 -
 src/crypto/hash/sha512.h:IDEMIP_SHA512_256_LEN 872301b0e273 -
 src/crypto/hash/sha512.h:IDEMIP_SHA512_BLOCK 0f58f192071d 45287675be2d
 src/crypto/hash/sha512.h:IDEMIP_SHA512_LEN fb9ea4cfbe1d -
-src/crypto/kdf/kdf_counter.c:idemip_kdf_counter_derive 3be030d9317e a1f9b8c939d3
+src/crypto/kdf/kdf_counter.c:idemip_kdf_counter_derive 3ef249621b1f c3066f8ffa09
 src/crypto/mac/ghash.c:ghash_multiply f3ac86a835e6 526518ee1283
 src/crypto/mac/ghash.c:ghash_product f5f548b94bd8 526518ee1283
 src/crypto/mac/ghash.c:ghash_reverse 729faa96c77f 526518ee1283
@@ -3487,6 +3487,7 @@ src/idemip_config.h:IDEMIP_IP6_REASS_MAXAGE_MS bd4a556288bb a6f3b4bfa4cc
 src/idemip_config.h:IDEMIP_IP6_SELECT_SOURCES 3f44c5c22d31 a8e612856381
 src/idemip_config.h:IDEMIP_IP_DEFAULT_TTL b91fc708bdda 32eb3386a327
 src/idemip_config.h:IDEMIP_IP_REASS_MAXAGE_S 4849ab7f7eaf 8cac4a396f75
+src/idemip_config.h:IDEMIP_KDF_COUNTER_BLOCKS_MAX 88d805e1f739 250eff9d8c9e
 src/idemip_config.h:IDEMIP_MLD6_DONE_ALWAYS b611ed16e6e2 2fc811156ad9
 src/idemip_config.h:IDEMIP_MLD6_ROBUSTNESS b78a9bbd5759 4d8329967e02
 src/idemip_config.h:IDEMIP_MLD6_SOURCES 16f3cfe221e1 a615f9e2ec1d

@@ -75,14 +75,15 @@ void test_the_vectors_of_the_cavp(void)
 }
 
 // SP 800-108 sec 4: "When using the counter mode, n shall not be larger than 2r-1".
-// SP 800-108 sec 4.1 step 2. No octets, and more blocks than a counter of 32 bits has.
+// SP 800-108 sec 4.1 step 2. No octets, and more blocks than IDEMIP_KDF_COUNTER_BLOCKS_MAX.
 void test_what_the_kdf_refuses(void)
 {
     static const embed_u8 key[32] = {0u};
-    embed_u8 out[1] = {9u};
+    static embed_u8 out[(IDEMIP_KDF_COUNTER_BLOCKS_MAX * IDEMIP_SHA256_LEN) + 1u];
+    out[0] = 9u;
     TEST_ASSERT_FALSE(kdf_counter.derive(WORK, key, EMBED_SIZEOF(key), key, 1u, out, 0u));
-#if EMBED_WORD_BITS > 32
-    TEST_ASSERT_FALSE(kdf_counter.derive(WORK, key, EMBED_SIZEOF(key), key, 1u, out, (0xFFFFFFFFULL * 32u) + 1u));
-#endif
+    TEST_ASSERT_FALSE(kdf_counter.derive(WORK, key, EMBED_SIZEOF(key), key, 1u, out, EMBED_SIZEOF(out)));
     TEST_ASSERT_EQUAL_HEX8(9u, out[0]);
+    TEST_ASSERT_TRUE(kdf_counter.derive(WORK, key, EMBED_SIZEOF(key), key, 1u, out, EMBED_SIZEOF(out) - 1u));
+    TEST_ASSERT_EQUAL_HEX8(0u, out[EMBED_SIZEOF(out) - 1u]);
 }

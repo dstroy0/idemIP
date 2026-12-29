@@ -41,6 +41,13 @@ embed_word wcet_size(embed_u32 loop, embed_u64 top, embed_word size)
     return size;
 }
 
+embed_word wcet_part(embed_u32 loop, embed_u64 top, embed_word size, embed_u64 *sum)
+{
+    *sum += size;
+    wcet_turn(loop, *sum + 1u, top + 1u);
+    return size;
+}
+
 static embed_word put_number(char *out, embed_u64 value, char end)
 {
     char digits[20];

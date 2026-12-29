@@ -30,14 +30,14 @@ EMBED_STATIC_ASSERT(EMBED_SIZEOF(KdfCounterWork) == IDEMIP_KDF_COUNTER_WORK_BYTE
 // KOUT, and the fixed input data has the label, the zero octet, the context and the length.
 // SP 800-108 sec 6.7: "If key control security is a desired property, then HMAC or KMAC should be used as PRFs".
 // SP 800-108 sec 4.1 steps 1 to 5: K(i) is the HMAC of the counter and the fixed input data, and the counter starts
-// at 1. The output is the first octets of the blocks. A number of blocks above 2^32 - 1 is an error, because the
-// counter has 32 bits.
+// at 1. The output is the first octets of the blocks. A number of blocks above IDEMIP_KDF_COUNTER_BLOCKS_MAX is an
+// error.
 embed_bool idemip_kdf_counter_derive(embed_u8 *work, const embed_u8 *key, embed_word key_len, const embed_u8 *fixed,
                                      embed_word fixed_len, embed_u8 *out, embed_word out_len)
 {
     KdfCounterWork *const set = (KdfCounterWork *)(void *)work;
     embed_u8 *const hmac = (embed_u8 *)(void *)set->hmac;
-    if (out_len == 0u || IDEMIP_WORD_PAST_32(out_len, 0xFFFFFFFFULL * IDEMIP_SHA256_LEN))
+    if (out_len == 0u || out_len > (IDEMIP_KDF_COUNTER_BLOCKS_MAX * IDEMIP_SHA256_LEN))
     {
         return EMBED_FALSE;
     }

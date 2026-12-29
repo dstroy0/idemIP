@@ -18,10 +18,12 @@ import run  # noqa: E402
 import wcet  # noqa: E402
 import wcet_code  # noqa: E402
 import wcet_count  # noqa: E402
+import wcet_length  # noqa: E402
 import wrap  # noqa: E402
 
 HEADER = """
 #define IDEMIP_ROWS 6u
+#define IDEMIP_MESSAGE_BYTES 1600u
 #define IDEMIP_WIDE ((EMBED_WORD_BITS == 16) ? 2u : 5u)
 #define IDEMIP_TWICE(x) ((x) * 2u)
 EMBED_TABLE_STORAGE UnitNs Unit EMBED_UNUSED = {.go = idemip_unit_go, .leaf = idemip_unit_leaf};
@@ -68,6 +70,7 @@ class Tree(unittest.TestCase):
         self.put("src/unit.c", SOURCE)
 
     def put(self, name, text):
+        os.makedirs(os.path.dirname(os.path.join(self.root, name)), exist_ok=True)
         with open(os.path.join(self.root, name), "w", encoding="utf-8", newline="\n") as handle:
             handle.write(text)
 
@@ -138,7 +141,8 @@ class Formulas(Tree):
         self.assertEqual(set(cost.ceilings), {("define", "IDEMIP_ROWS"), ("define", "IDEMIP_WIDE"), ("constant", "3")})
 
     def test_a_ceiling_over_the_whole_call(self):
-        self.assertEqual(self.go("packet | all n / 2 : work[0] | why")[1].turns, 6 + 750 + 750 * 5 + 5)
+        # The length is no parameter, so it is of one message.
+        self.assertEqual(self.go("packet | all n / 2 : work[0] | why")[1].turns, 6 + 800 + 800 * 5 + 5)
 
     def test_a_loop_of_arms_makes_its_calls_one_time(self):
         self.assertEqual(self.go("constant | once 3 | why")[1].turns, 6 + 18 + 6 * 5 + 5)
@@ -153,7 +157,7 @@ class Formulas(Tree):
         costs = self.costs("idemip_bytes_eq | while n != 0u | caller | n : n | why")
         cost = costs.of(("src/unit.c", "idemip_unit_go"))
         self.assertEqual((cost.turns, list(cost.ceilings)), (6, [("define", "IDEMIP_ROWS")]))
-        self.assertEqual(costs.of(("src/unit.c", "idemip_unit_leaf")).turns, wcet.OCTETS)
+        self.assertEqual(costs.of(("src/unit.c", "idemip_unit_leaf")).turns, 1600)
 
     def test_a_function_that_goes_to_a_macro_by_its_name(self):
         self.put("src/unit.c", SOURCE.replace("(void)inner(1u);", "EMBED_CALL(inner, Cfg, .n = 1u);"))
@@ -162,6 +166,126 @@ class Formulas(Tree):
     def test_the_largest_terms_alone(self):
         costs, cost = self.go("constant | 3 | why")
         self.assertEqual(wcet.formula_text(costs, cost, 1), "3 * IDEMIP_ROWS * IDEMIP_WIDE + 2 terms")
+
+
+TAKE = "static void take(const Ctx *c)\n{\n    while (c->len != 0u)\n    {\n        step(c);\n    }\n}\n"
+LINE = "take | while c->len != 0u | caller | n / 4 : c->len | why"
+
+
+class Followed(Tree):
+    """A length goes from the call to the loop that it bounds."""
+
+    def unit(self, body, head="embed_u8 *work", take=TAKE):
+        self.put("src/unit.c", take + "void idemip_unit_go(%s)\n{\n%s}\nvoid idemip_unit_leaf(embed_u8 *work)\n{\n}\n" % (head, body))
+
+    def turns(self, *lines):
+        return self.costs("\n".join(lines or (LINE,))).of(("src/unit.c", "idemip_unit_go")).turns
+
+    def test_the_forms_of_a_call(self):
+        for call in ("take(&(Ctx){.len = 40u});", "take(&(const Ctx){.work = pair(work, 1u), .len = 40u});",
+                     "EMBED_CALL(take, Ctx, .work = work, .len = 40u);"):
+            self.unit("    %s\n" % call)
+            self.assertEqual(self.turns(), 10, call)
+        # A member that the call does not name is 0.
+        self.unit("    take(&(Ctx){.work = work});\n")
+        self.assertEqual(self.turns(), 0)
+
+    def test_the_octets_of_an_array_of_the_file(self):
+        self.unit("    embed_u8 text[IDEMIP_ROWS * 4u];\n    EMBED_CALL(take, Ctx, .len = EMBED_SIZEOF(text));\n")
+        self.assertEqual(self.turns(), 6)
+
+    def test_a_length_that_is_a_part_of_a_message(self):
+        for call in ("take(ctx);", "take(&ctx);", "take(&(Ctx){.len = work[0]});"):
+            self.unit("    %s\n" % call)
+            self.assertEqual(self.turns(), 400, call)
+
+    def test_a_length_that_the_register_has(self):
+        self.unit("    take(&(Ctx){.len = work[0]});\n")
+        self.assertEqual(self.turns(LINE, "idemip_unit_go | size take work[0] | define | IDEMIP_ROWS * 2 | why"), 3)
+
+    def test_a_length_from_a_first_octet_to_a_last_one(self):
+        self.unit("    EMBED_CALL(take, Ctx, .first = 8u, .len = work[0]);\n")
+        line = "take | while c->len != 0u | caller | n / 4 : c->len - c->first | why"
+        self.assertEqual(self.turns(line, "idemip_unit_go | size take (work[0]) - (8u) | constant | 12 | why"), 3)
+
+    def test_the_parts_of_a_message_have_its_octets_together(self):
+        body = "    for (embed_u32 i = 0u; i < IDEMIP_ROWS; i++)\n    {\n        take(&(Ctx){.len = work[i]});\n    }\n"
+        self.unit(body)
+        self.assertEqual(self.turns(), 6 + 6 * 400)
+        self.assertEqual(self.turns(LINE, "idemip_unit_go | size take work[i] | packet | parts n : work[9] | why"), 6 + 400)
+
+    def test_a_parameter_that_grows_is_no_length_of_the_call(self):
+        names = {"len": ("len -= 1u;", True), "more": ("more += 1u;", False), "less": ("less--;", True), "set": ("set = 9u;", False)}
+        for name, (text, whole) in names.items():
+            one = wcet_code.Function("src/unit.c", "f", "const embed_u8 *data, embed_word %s" % name, 0, len(text), text)
+            self.assertEqual(wcet_length.carried(one, name), wcet_length.Carried(1, "", "1") if whole else None, name)
+        one = wcet_code.Function("src/unit.c", "f", "const Ctx *c", 0, 0, "")
+        self.assertEqual(wcet_length.carried(one, "(embed_word)c->blocks * IDEMIP_ROWS"), wcet_length.Carried(0, "blocks", "IDEMIP_ROWS"))
+        self.assertIsNone(wcet_length.carried(one, "c->len + 1u"))
+
+    def test_a_macro_that_hides_a_call_with_a_length(self):
+        self.unit("    HIDDEN(work);\n", take="#define HIDDEN(w) take((w))\n" + TAKE)
+        with self.assertRaisesRegex(ValueError, "a macro in idemip_unit_go hides a call of take"):
+            self.turns()
+
+
+class Streams(Tree):
+    """An entry that takes a text of any length has the turns with none, and the turns of a chunk."""
+    LOOP = "idemip_unit_go | while len != 0u | caller | n / 8 + 2 : len | why"
+
+    def rows(self, inner, *lines):
+        self.put("src/unit.h", HEADER.split("EMBED_TABLE")[0])
+        self.put("src/crypto/unit.h", "EMBED_TABLE_STORAGE UnitNs Unit EMBED_UNUSED = {.go = idemip_unit_go};\n")
+        self.put("src/unit.c", "")
+        self.put("src/crypto/unit.c", "static void inner(embed_word n)\n{\n    while (n != 0u)\n    {\n        n--;\n    }\n}\n"
+                 "void idemip_unit_go(embed_u8 *work, embed_word len)\n{\n    while (len != 0u)\n    {\n        inner(%s);\n        len--;\n    }\n}\n" % inner)
+        self.put(wcet.REGISTER, "[src/crypto/unit.c]\ninner | while n != 0u | caller | n : n | why\n" + "\n".join((self.LOOP,) + lines) + "\n")
+        return wcet.rows_of(self.root)
+
+    def test_the_turns_of_a_chunk(self):
+        rows, bad = self.rows("4u", "idemip_unit_go | stream | caller | 16 | why")
+        self.assertEqual(bad, [])
+        # Two turns with no octet and two for a chunk of 16, each with the four turns of the call.
+        self.assertEqual((rows[0]["turns"], rows[0]["chunk"], rows[0]["chunk_turns"]), ("10", "16", "10"))
+
+    def test_the_bound_holds_between_two_chunks(self):
+        self.rows("4u", "idemip_unit_go | stream | caller | 12 | why")
+        code = wcet_code.Code(self.root)
+        tops, _ = wcet.ceilings(code, self.root)
+        costs = wcet.Costs(code, tops)
+        cost = costs.of(("src/crypto/unit.c", "idemip_unit_go"))
+        fixed, each = costs.stream(cost, "12", "src/crypto/unit.c")
+        for octets in range(0, 200):
+            have = costs.with_length(cost, str(octets), "src/crypto/unit.c").turns
+            self.assertLessEqual(have, fixed + each * -(-octets // 12), octets)
+
+    def test_a_stream_with_no_chunk(self):
+        self.assertIn("it has no line with `stream`", self.rows("4u")[1][0])
+
+    def test_a_length_of_a_stream_with_no_ceiling(self):
+        self.assertIn("the length that inner gets has no ceiling: work[0]", self.rows("work[0]", "idemip_unit_go | stream | caller | 16 | why")[1][0])
+
+    def test_a_cost_with_a_square(self):
+        self.assertIn("its turns have a square of it", self.rows("len", "idemip_unit_go | stream | caller | 16 | why")[1][0])
+
+    def test_a_line_of_a_stream_with_no_length(self):
+        self.LOOP = "idemip_unit_go | while len != 0u | constant | 3 | why"
+        self.assertIn("has a line with `stream`, and no length", self.rows("4u", "idemip_unit_go | stream | caller | 16 | why")[1][0])
+
+
+class Choices(unittest.TestCase):
+    def test_a_choice_in_brackets(self):
+        for text, value in (("(1 > 2) ? 3 : 4", 4), ("(((1) > (0)) ? ((2 > 3) ? 5 : 6) : 7) + 1", 7), ("0 ? 1 : 0 ? 2 : 3", 3)):
+            self.assertEqual(eval(wcet.Values.python(text)), value, text)
+        with self.assertRaises(ValueError):
+            wcet.choice("a ? b")
+
+
+class Table(Tree):
+    def test_a_table_with_other_columns_keeps_its_times(self):
+        self.put(wcet.TSV, "# one\nentry\tturns\tworst_ns\tcase\nUnit.go\t5\t90\ttest_a.one\n")
+        have = wcet.read_tsv(self.root)["Unit.go"]
+        self.assertEqual((have["worst_ns"], have["case"]), ("90", "test_a.one"))
 
 
 class Times(Tree):
@@ -234,6 +358,21 @@ class Counters(Tree):
         head = text[text.index("void idemip_unit_go"):]
         self.assertLess(head.index("embed_u64 wcet_turns_2 = 0u;"), head.index("for (embed_u8 row"))
         self.assertLess(head.index("for (embed_u8 row"), head.index("const embed_u64 wcet_n_2 = (embed_u64)(work[0]);"))
+
+    def test_the_counters_of_the_lengths(self):
+        self.put("src/unit.c", TAKE + "void idemip_unit_go(embed_u8 *work)\n{\n    take(ctx);\n    take(&(Ctx){.len = work[0]});\n}\n"
+                                      "void idemip_unit_leaf(embed_u8 *work)\n{\n}\n")
+        self.put(wcet.REGISTER, "[src/unit.c]\n%s\nidemip_unit_go | size take work[0] | packet | parts n / 2 : work[9] | why\n" % LINE)
+        code = wcet_code.Code(self.root)
+        tops, bad = wcet.ceilings(code, self.root)
+        self.assertEqual(bad, [])
+        before, wcet.ROOT = wcet.ROOT, self.root
+        self.addCleanup(setattr, wcet, "ROOT", before)
+        text = wcet_count.planted(code, tops)[0]["src/unit.c"]
+        # A member of what a pointer points at, which can be null, and one of the parts of a text.
+        self.assertIn("take( (wcet_size(1u, (embed_u64)(IDEMIP_MESSAGE_BYTES), (embed_word)((((ctx) ? (ctx->len) : 0u)) * (1))), ctx));", text)
+        self.assertIn(".len =  (wcet_part(2u, (embed_u64)(((embed_u64)(work[9])) / 2), (embed_word)((work[0]) * (1)), &wcet_parts_2), work[0])", text)
+        self.assertEqual(text.count("embed_u64 wcet_parts_2 = 0u;"), 1)
 
     def read(self, *files):
         os.makedirs(os.path.join(self.root, "build"), exist_ok=True)

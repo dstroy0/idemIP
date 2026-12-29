@@ -17,4 +17,7 @@ void wcet_turn(embed_u32 loop, embed_u64 turns, embed_u64 top);
 // size.
 embed_word wcet_size(embed_u32 loop, embed_u64 top, embed_word size);
 
+// One of the sizes that together have @p top octets at most. @p sum has the ones ahead of it.
+embed_word wcet_part(embed_u32 loop, embed_u64 top, embed_word size, embed_u64 *sum);
+
 #endif // IDEMIP_TEST_WCET_WCET_TURNS_H
