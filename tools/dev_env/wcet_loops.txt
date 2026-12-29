@@ -91,6 +91,11 @@ idemip_shuffle_run | stream | caller | 1 | the entries of the list
 d_udp_binding | while to->group && pcb != IDEMIP_UDP_PCB_NONE && !d_udp_group_takes(work, pcb) | define | IDEMIP_UDP_PCBS | each turn goes past one binding
 d_ip6_first | for embed_u8 slot = 0u; slot < (embed_u8)IDEMIP_IP6_ADDRESSES; slot++ | define | IDEMIP_IP6_ADDRESSES
 d_ip6_dest | for embed_u8 slot = 0u; slot < (embed_u8)IDEMIP_IP6_ADDRESSES; slot++ | define | IDEMIP_IP6_ADDRESSES
+d_ip4_route_ends | size mmgr_memor_cpy idemip_ip4_hdr_len(ip4) | define | IDEMIP_IP4_HDR_MAX | a header of IPv4, RFC 791 sec 3.1
+d_tcp_fastopen_syn | size mmgr_proxim_read (embed_word)isn->fastopen_args.cookie_len | define | IDEMIP_TCP_FASTOPEN_COOKIE_MAX | a cookie, RFC 7413 sec 4.1.1
+d_tcp_fastopen_syn | size mmgr_proxim_read (embed_word)ti->opts.fastopen_len | define | IDEMIP_TCP_FASTOPEN_COOKIE_MAX | a cookie, RFC 7413 sec 4.1.1
+d_tcp_fastopen_synack | size mmgr_proxim_read (embed_word)ti->opts.fastopen_len | define | IDEMIP_TCP_FASTOPEN_COOKIE_MAX | a cookie, RFC 7413 sec 4.1.1
+d_tcp_fastopen_synack | size mmgr_proxim_read (embed_word)tp->cookie.info.cookie_len | define | IDEMIP_TCP_FASTOPEN_COOKIE_MAX | a cookie, RFC 7413 sec 4.1.1
 
 [src/core/output.c]
 out_go | while row->f.state == OUT_STATE_SEND && row->f.cast != IDEMIP_PATH_HOST | define | IDEMIP_OUTPUT_BYTES / 8 + 1 | each frame has eight octets of the datagram or more, and the last one ends the row
@@ -101,6 +106,9 @@ out_rank4 | for embed_u8 i = 0u; i < args->count; i++ | define | IDEMIP_DNS_ADDR
 out_rank4 | for embed_u8 i = 0u; i < args->count; i++ | define | IDEMIP_DNS_ADDRESSES
 out_rank6 | for embed_u8 i = 0u; i < args->count; i++ | define | IDEMIP_DNS_ADDRESSES
 out_rank6 | for embed_u8 i = 0u; i < args->count; i++ | define | IDEMIP_DNS_ADDRESSES
+idemip_output_forward | size mmgr_memor_cpy out_hop_len(way.version) | define | IDEMIP_IP6_ADDR_LEN | 4 or 16
+out_send4 | size out_place args->options_len | define | IDEMIP_IP4_HDR_MAX - IDEMIP_IPV4_HDR_LEN | the options of a header, RFC 791 sec 3.1
+out_probe | size out_place echo.options_len | define | IDEMIP_IP4_HDR_MAX - IDEMIP_IPV4_HDR_LEN | the options of a header, RFC 791 sec 3.1
 
 [src/core/tick.c]
 t_service_ip6_config | for ; ctx->if_cursor < (embed_u8)IDEMIP_NETIF_COUNT; ctx->if_cursor++ | define | IDEMIP_NETIF_COUNT
@@ -465,6 +473,7 @@ dhcp4_name_ok | while at < len | packet | n / 2 + 1 : len | each label has two o
 dhcp4_walk | while i < bytes | packet | n : bytes | a pad option has one octet
 dhcp4_walk | for embed_word k = 0; k < olen; k++ | packet | all n : bytes | the octets of all the options together
 dhcp4_write | for embed_u8 i = 0u; i < count; i++ | define | DHCP4_SENT_OPTIONS
+dhcp4_write | size mmgr_proxim_read cfg->hlen | define | IDEMIP_DHCP4_CHADDR_LEN | hlen is the octets of chaddr in use, RFC 2131 sec 2
 
 [src/dhcp/dhcp6.c]
 dhcp6_find | while at + IDEMIP_DHCP6_OPT_HDR_LEN <= len | packet | n / IDEMIP_DHCP6_OPT_HDR_LEN : len | each option has a header of four octets
@@ -488,6 +497,10 @@ dhcp6_offer_count | while more && lease.valid_s == 0u | packet | n / IDEMIP_DHCP
 dhcp6_slot | for embed_u8 at = dhcp6_slot_first(ia); at < dhcp6_slot_end(ia); at++ | define | DHCP6_LEASE_COUNT | the leases of one association are a part of the table
 dhcp6_take_ia | for embed_u8 at = dhcp6_slot_first(ia); at < dhcp6_slot_end(ia); at++ | define | DHCP6_LEASE_COUNT | the leases of one association are a part of the table
 dhcp6_take_ia | while dhcp6_lease_next(&view, &lease) | packet | n / IDEMIP_DHCP6_OPT_HDR_LEN + 1 : view.len | each option has a header of four octets
+dhcp6_mask | size mmgr_buf_zero (embed_word)(IDEMIP_IP6_ADDR_LEN - whole - 1u) | define | IDEMIP_IP6_ADDR_LEN | a part of an address
+dhcp6_put_code | size dhcp6_put ctx->cfg->duid_len | define | IDEMIP_DHCP6_DUID_MAX | bind refuses a longer one, RFC 9915 sec 11.1
+dhcp6_put_code | size dhcp6_put ctx->server_duid_len | define | IDEMIP_DHCP6_DUID_MAX | the client keeps no longer one, RFC 9915 sec 11.1
+dhcp6_take_server_duid | size mmgr_proxim_read dlen | define | IDEMIP_DHCP6_DUID_MAX | the client keeps no longer one, RFC 9915 sec 11.1
 
 [src/dns/dns.c]
 dns_deref | while *off < len | define | IDEMIP_DNS_PTR_HOPS_MAX + 1
@@ -510,6 +523,13 @@ dns_answers_read | for embed_u16 n = 0; n < ancount; n++ | packet | n / (IDEMIP_
 dns_opt_read | for embed_u32 n = 0u; n < skip; n++ | packet | n / (IDEMIP_DNS_RR_FIXED_LEN + 1) + 1 : len | each record has a name of one octet and ten more, and the first bad one ends the walk
 dns_opt_read | for embed_u16 n = 0u; n < arcount; n++ | packet | n / (IDEMIP_DNS_RR_FIXED_LEN + 1) + 1 : len | each record has a name of one octet and ten more, and the first bad one ends the walk
 dns_take | while (text < (DNS_NAME_BYTES - 1u)) && (name[text] != ) | define | DNS_NAME_BYTES
+dns_build_query | size mmgr_proxim_read label | constant | 63 | a label, RFC 1035 sec 2.3.4
+dns_build_query | size mmgr_proxim_read s->ipv6 ? (embed_word)IDEMIP_DNS_ADDR_LEN : (embed_word)IDEMIP_DNS_A_RDLEN | define | IDEMIP_DNS_ADDR_LEN | 4 or 16
+idemip_dns_set_server | size mmgr_proxim_read a->ipv6 ? (embed_word)IDEMIP_DNS_ADDR_LEN : (embed_word)IDEMIP_DNS_A_RDLEN | define | IDEMIP_DNS_ADDR_LEN | 4 or 16
+dns_match | size idemip_bytes_eq alen | define | IDEMIP_DNS_ADDR_LEN | 4 or 16
+dns_cache_absence | size dns_name_store text | define | DNS_NAME_BYTES | a name, RFC 1035 sec 2.3.4
+dns_query_register | size dns_name_store text | define | DNS_NAME_BYTES | a name, RFC 1035 sec 2.3.4
+dns_take | size dns_name_store text | define | DNS_NAME_BYTES | a name, RFC 1035 sec 2.3.4
 
 [src/dns/resolver.c]
 idemip_resolver_udp_in | size idemip_bytes_eq rslv_width(args.ipv6) | define | IDEMIP_IP6_ADDR_LEN | 4 or 16
@@ -519,6 +539,8 @@ rslv_is_repeated | for embed_u8 i = 0u; i < count; i++ | define | RSLV_ROWS
 rslv_read | while ctx->have >= IDEMIP_DNS_TCP_LEN_FIELD | define | IDEMIP_RESOLVER_STREAM_BYTES / IDEMIP_DNS_TCP_LEN_FIELD | each message has its two octets of length
 rslv_reverse4 | for embed_word left = IDEMIP_DNS_A_RDLEN; left != 0u; left-- | define | IDEMIP_DNS_A_RDLEN
 rslv_reverse6 | for embed_word left = IDEMIP_DNS_ADDR_LEN; left != 0u; left-- | define | IDEMIP_DNS_ADDR_LEN
+idemip_resolver_learn | size mmgr_memor_cpy width | define | IDEMIP_IP6_ADDR_LEN | 4 or 16
+rslv_rank | size mmgr_memor_cpy (embed_word)dns->count * IDEMIP_DNS_ADDR_LEN | define | IDEMIP_DNS_ADDRESSES * IDEMIP_DNS_ADDR_LEN | the addresses of a name
 
 [src/icmp/icmp6_in.c]
 icmp6_in_refill | while elapsed >= (embed_u32)IDEMIP_ICMP6_ERR_TOKEN_MS && ctx->tokens < (embed_u8)IDEMIP_ICMP6_ERR_BUCKET | define | IDEMIP_ICMP6_ERR_BUCKET
@@ -533,6 +555,9 @@ icmp_in_refill | while elapsed >= (embed_u32)IDEMIP_ICMP4_ERR_TOKEN_MS && ctx->t
 probe_parse | for embed_word at = IDEMIP_ICMP_EXT_HDR_LEN; at < ext_len; at += (embed_u16)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = ext + at, .width = MMGR_ENDIAN_16) | packet | n / IDEMIP_ICMP_EXT_OBJ_HDR_LEN : ext_len | each object has a header of four octets
 probe_if_addr6 | for embed_u8 slot = 0u; slot < (embed_u8)IDEMIP_IP6_ADDRESSES; slot++ | define | IDEMIP_IP6_ADDRESSES
 probe_local | for embed_u8 index = 0u; index < (embed_u8)IDEMIP_NETIF_COUNT; index++ | define | IDEMIP_NETIF_COUNT
+probe_if_matches | size idemip_bytes_zero PROBE_NAME_BYTES - query->len | define | PROBE_NAME_BYTES | the rest of a name
+probe_prefix | size mmgr_memor_cpy whole | define | IDEMIP_IP6_ADDR_LEN | a part of an address
+probe_address | size idemip_bytes_zero padded - addr_len | constant | 3 | the pad of an address
 
 [src/icmp/icmpv6.c]
 icmp6_nd_opts_ok | while at != len | packet | n / 8 + 1 : c->len | each option has eight octets or more
@@ -579,9 +604,14 @@ idemip_ip4_forward_options_update | while at.len != 0u && !at.bad | define | IDE
 ip4_forward_options_collect | for ; at.len != 0u && !at.bad; at = ip4_forward_options_at(area, len, at.at + at.len) | define | IDEMIP_IP4_HDR_MAX - IDEMIP_IPV4_HDR_LEN | each option has one octet or more
 idemip_ip4_forward_options_here | while step.found && ip4_forward_options_own(netif, step.address) | define | (IDEMIP_IP4_HDR_MAX - IDEMIP_IPV4_HDR_LEN) / 4 | each turn takes one address of the route
 idemip_ip4_forward_options_reply | while at.len != 0u && !at.bad | define | IDEMIP_IP4_HDR_MAX - IDEMIP_IPV4_HDR_LEN | each option has one octet or more
+idemip_ip4_forward_options_reply | size mmgr_memor_cpy grown | define | IDEMIP_IP4_HDR_MAX | a header of IPv4, RFC 791 sec 3.1
+ip4_forward_options_collect | size mmgr_memor_cpy at.len | define | parts IDEMIP_IP4_HDR_MAX - IDEMIP_IPV4_HDR_LEN | the options of a header, RFC 791 sec 3.1
 
 [src/ip/ip4_frag.c]
 ip4_frag_copy_options | while i < hdr_len | define | IDEMIP_IP4_HDR_MAX - IDEMIP_IPV4_HDR_LEN | each option has one octet or more
+ip4_frag_copy_options | size mmgr_proxim_read step | define | parts IDEMIP_IP4_HDR_MAX - IDEMIP_IPV4_HDR_LEN | the options of a header, RFC 791 sec 3.1
+ip4_frag_emit_rest | size mmgr_buf_zero (embed_word)(ctx->hdr2_len - IDEMIP_IPV4_HDR_LEN - kept) | define | IDEMIP_IP4_HDR_MAX - IDEMIP_IPV4_HDR_LEN | the options of a header, RFC 791 sec 3.1
+ip4_frag_write | size ip4_frag_emit_first ctx->hdr_len | define | IDEMIP_IP4_HDR_MAX | a header of IPv4, RFC 791 sec 3.1
 
 [src/ip/ip4_reass.c]
 ip4_reass_free_holes | while h != IP4_REASS_NONE | define | IDEMIP_IP4_REASS_HOLES | each row is in the list one time
@@ -592,12 +622,15 @@ ip4_reass_holes | while h != IP4_REASS_NONE | define | IDEMIP_IP4_REASS_HOLES | 
 ip4_reass_write | for embed_u8 at = row->frag_head; at != IP4_REASS_NONE; at = IP4_REASS_FRAG_AT(work, at)->next | define | IDEMIP_IP4_REASS_FRAGS | each row is in the list one time
 ip4_reass_write | size mmgr_memor_cpy held->len | packet | parts n : row->total_len | the fragments have the octets of the datagram together
 ip4_reass_take | size ip4_reass_write row->total_len | packet | n : IP4_REASS_IO(work)->hold_args.whole_cap | the place that the caller gives for the whole, which has IDEMIP_REASS_BYTES in dispatch
+ip4_reass_write | size mmgr_memor_cpy hdr_len | define | IDEMIP_IP4_HDR_MAX | a header of IPv4, RFC 791 sec 3.1
 
 [src/ip/ip4_security.c]
 ip4_security_find | while at < len && options[at] != (embed_u8)IDEMIP_IP4_OPT_EOL && found.fault == EMBED_NULL | define | IDEMIP_IP4_HDR_MAX - IDEMIP_IPV4_HDR_LEN | each option has one octet or more
 ip4_security_formed | for embed_u8 at = IP4_SECURITY_OFF_AUTHORITY; at < len; at++ | define | IDEMIP_IP4_HDR_MAX - IDEMIP_IPV4_HDR_LEN | each option has one octet or more
 ip4_security_in_set | for embed_u16 i = 0u; i < set->count && !in; i++ | config | n : set->count | the terms of a label set of the application
 ip4_security_includes | do authority != 0u | define | IDEMIP_IP4_SECURITY_AUTHORITIES / 2048 + 1 | each set of the authorities that are assigned
+idemip_ip4_security_write | size mmgr_memor_move_up held | define | IDEMIP_IP4_HDR_MAX - IDEMIP_IPV4_HDR_LEN | the options of a header, RFC 791 sec 3.1
+idemip_ip4_security_write | size mmgr_memor_set grown | define | IDEMIP_IP4_HDR_MAX - IDEMIP_IPV4_HDR_LEN | the options of a header, RFC 791 sec 3.1
 
 [src/ip/ip4_source_route.c]
 ip4_source_route_find | while at < len && options[at] != (embed_u8)IDEMIP_IP4_OPT_EOL | define | IDEMIP_IP4_HDR_MAX - IDEMIP_IPV4_HDR_LEN | each option has one octet or more
@@ -690,6 +723,7 @@ idemip_dnssl_name_len | while at < most && name[at] != 0u && name[at] <= IDEMIP_
 [src/nd/iid.c]
 iid_generate | for embed_u8 counter = io->gen_args.dad_counter; counter <= limit; counter++ | define | IID_STABLE_LIMIT + IID_TEMPORARY_LIMIT + 1 | the counter goes up to the limit of its kind
 iid_generate | size mmgr_buf_zero EMBED_SIZEOF(io->iid) | define | IDEMIP_IID_LEN | no program comes here, as the comment says
+iid_lay | size mmgr_proxim_read whole | define | IDEMIP_IP6_ADDR_LEN | a part of an address
 
 [src/nd/nat64.c]
 nat64_wka_len | for embed_u32 at = 0u; at + 4u <= IDEMIP_IP6_ADDR_LEN; at++ | define | IDEMIP_IP6_ADDR_LEN
@@ -700,6 +734,7 @@ nat64_keep_alone | for embed_u8 at = nat64_count(work); at > 0u; at-- | define |
 idemip_nat64_extract | for embed_u8 at = 0u; at < io->prefixes; at++ | define | NAT64_ENTRIES
 idemip_nat64_tick | for embed_u8 at = 0u; at < io->prefixes; at++ | define | NAT64_ENTRIES
 idemip_nat64_wait | for embed_u8 at = 0u; at < count; at++ | define | NAT64_ENTRIES
+nat64_prefix_take | size mmgr_proxim_read whole | define | IDEMIP_IP6_ADDR_LEN | a part of an address
 
 [src/nd/nd6.c]
 nd6_prefix_eq | size idemip_bytes_eq whole | define | IDEMIP_IP6_ADDR_LEN | a part of an address
@@ -707,6 +742,7 @@ nd6_backoff_ms | while step < power && timeout < ceiling | constant | 21 | three
 nd6_pending_link | while ND6_PENDING_AT(work, t)->next < ND6_PENDINGS | define | ND6_PENDINGS
 nd6_pending_unlink | while t < ND6_PENDINGS | define | ND6_PENDINGS
 nd6_router_round_robin | while i >= ND6_ROUTERS | constant | 1 | the cursor and the counter are each below ND6_ROUTERS
+nd6_route_prefix | size mmgr_proxim_read take | define | IDEMIP_IP6_ADDR_LEN | a part of an address
 
 [src/nd/ndp.c]
 ndp_make | while again | define | IDEMIP_IID_IDGEN_RETRIES + IDEMIP_SLAAC_TEMP_IDGEN_RETRIES + 1 | the counter goes up each turn, and no identifier comes past its limit
@@ -726,6 +762,8 @@ ra_next_item | while at < RA_SLOTS && (RA_AT(work, at)->state == RA_FREE || (!al
 ra_slla_units | while at < args->len && args->msg[at] != IDEMIP_ICMP6_ND_OPT_SLLA | packet | n / 8 : args->len | each option has eight octets or more
 idemip_ra_check | while at < args->len | packet | n / 8 : args->len | each option has eight octets or more
 idemip_ra_build | while slot < RA_SLOTS && ra_item_bytes(RA_AT(work, slot)) <= cap - len | define | RA_SLOTS
+ra_item_write | size mmgr_proxim_read (embed_word)(bytes - IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_PREFIX) | define | IDEMIP_IP6_ADDR_LEN | a part of an address
+ra_mask | size mmgr_buf_zero (embed_word)(IDEMIP_IP6_ADDR_LEN - whole - 1u) | define | IDEMIP_IP6_ADDR_LEN | a part of an address
 
 [src/nd/rdnss.c]
 rdnss_count | while n < RDNSS_ENTRIES && RDNSS_AT(work, n)->used | define | RDNSS_ENTRIES
@@ -768,6 +806,11 @@ tcp_ao_matches | size idemip_bytes_eq tcp_ao_addr_len(pair->ip_version) | define
 tcp_ao_overlaps | size idemip_bytes_eq tcp_ao_addr_len(a->ip_version) | define | IDEMIP_TCP_AO_ADDR_BYTES | 4 or 16
 tcp_ao_prefix_eq | size idemip_bytes_eq whole | define | IDEMIP_TCP_AO_ADDR_BYTES | a part of an address
 tcp_ao_scan | while at < hdr_len && seg[at] != IDEMIP_TCP_OPT_END | define | IDEMIP_TCP_OPTS_MAX | each option has one octet or more
+idemip_tcp_ao_add | size mmgr_proxim_read addr_len | define | IDEMIP_TCP_AO_ADDR_BYTES | 4 or 16
+tcp_ao_derive | size mmgr_proxim_read addr_len | define | IDEMIP_TCP_AO_ADDR_BYTES | 4 or 16
+tcp_ao_derive | size mmgr_proxim_read tcp_ao_key_len(key->alg) | define | IDEMIP_SHA1_LEN | a traffic key, RFC 5926 sec 3.1.1
+tcp_ao_mac | size mmgr_proxim_read addr_len | define | IDEMIP_TCP_AO_ADDR_BYTES | 4 or 16
+tcp_ao_mac | size tcp_ao_begin tcp_ao_key_len(alg) | define | IDEMIP_SHA1_LEN | a traffic key, RFC 5926 sec 3.1.1
 
 [src/tcp/tcp_in.c]
 idemip_tcp_in_parse | while idemip_tcp_opt_next(&w) | define | IDEMIP_TCP_OPTS_MAX | each option has one octet or more
@@ -779,6 +822,7 @@ tcp_in_sack_update | for embed_u8 b = 0u; b < io->opts.sack_blocks; b++ | define
 tcp_in_sacked_octets | for embed_u8 i = 0u; i < io->ctl.sacked_count; i++ | define | IDEMIP_TCP_SACK_RANGES
 idemip_tcp_accecn_option_plan | for embed_u8 at = 0u; at < count; at++ | constant | 3 | the counters of RFC 9768 sec 3.2.3
 idemip_tcp_accecn_option_put | for embed_u8 index = 0u; index < count; index++ | constant | 3 | the counters of RFC 9768 sec 3.2.3
+idemip_tcp_in_parse | size mmgr_proxim_read (embed_word)io->opts.fastopen_len | define | IDEMIP_TCP_FASTOPEN_COOKIE_MAX | a cookie, RFC 7413 sec 4.1.1
 
 [src/tcp/tcp_out.c]
 tcp_out_rack_resent | while more | define | IDEMIP_TCP_RACK_SEGS + 1 | a segment can be split one time
@@ -810,11 +854,21 @@ tcp_out_release | while tp->info.unsent != IDEMIP_TCP_PCB_NONE | define | IDEMIP
 tcp_out_go_back | for embed_u8 i = 0u; i < io->ctl.sacked_count; i++ | define | IDEMIP_TCP_SACK_RANGES
 tcp_out_rack_any_lost | for embed_u8 i = 0u; i < io->ctl.rack_count; i++ | define | IDEMIP_TCP_RACK_SEGS
 tcp_out_rack_too_long | for embed_u8 left = io->ctl.rack_count; left != 0u; left-- | define | IDEMIP_TCP_RACK_SEGS
+idemip_tcp_out_build | size tcp_out_put_opts a->fastopen_len | define | IDEMIP_TCP_FASTOPEN_COOKIE_MAX | a cookie, RFC 7413 sec 4.1.1
+tcp_out_put_opts | size mmgr_buf_zero (embed_word)room - n | define | IDEMIP_TCP_OPTS_MAX | the options of a segment, RFC 9293 sec 3.1
 
 [src/tcp/tcp_pcb.c]
 tcp_pcb_addr_eq | size idemip_bytes_eq (embed_word)n | define | IDEMIP_TCP_PCB_ADDR_BYTES | 4 or 16
 tcp_pcb_addr_unspecified | size idemip_bytes_zero (embed_word)n | define | IDEMIP_TCP_PCB_ADDR_BYTES | 4 or 16
 tcp_pcb_oos_block | while cur != IDEMIP_TCP_PCB_NONE | define | IDEMIP_TCP_OOSEQ_SEGS | each row is in the list one time
+idemip_tcp_pcb_bind | size tcp_pcb_addr_set n | define | IDEMIP_TCP_PCB_ADDR_BYTES | 4 or 16
+idemip_tcp_pcb_connect | size tcp_pcb_addr_set n | define | IDEMIP_TCP_PCB_ADDR_BYTES | 4 or 16
+idemip_tcp_pcb_listen | size tcp_pcb_addr_set n | define | IDEMIP_TCP_PCB_ADDR_BYTES | 4 or 16
+idemip_tcp_pcb_fastopen_off | size tcp_pcb_fastopen_write n | define | IDEMIP_TCP_PCB_ADDR_BYTES | 4 or 16
+idemip_tcp_pcb_fastopen_put | size tcp_pcb_fastopen_write n | define | IDEMIP_TCP_PCB_ADDR_BYTES | 4 or 16
+idemip_tcp_pcb_fastopen_get | size mmgr_proxim_read (embed_word)e->cookie_len | define | IDEMIP_TCP_FASTOPEN_COOKIE_MAX | a cookie, RFC 7413 sec 4.1.1
+idemip_tcp_pcb_fastopen_put | size mmgr_proxim_read (embed_word)len | define | IDEMIP_TCP_FASTOPEN_COOKIE_MAX | a cookie, RFC 7413 sec 4.1.1
+tcp_pcb_addr_set | size mmgr_buf_zero (embed_word)IDEMIP_TCP_PCB_ADDR_BYTES - n | define | IDEMIP_TCP_PCB_ADDR_BYTES | 4 or 16
 
 [src/udp/udp_options.c]
 udp_opt_walk | while walk->at < walk->limit | packet | n : walk->limit - walk->at | a NOP has one octet
@@ -824,10 +878,12 @@ idemip_udp_options_crc32c | for embed_word i = 0u; i < len; i++ | packet | n : l
 udp_out_run | while !last | caller | n / 8 + 1 : ctx->total | each fragment has eight octets or more, but for the last
 udp_out_build | size udp_out_head len | packet | n : IDEMIP_UDP_HDR_LEN + args->len | the operand of the call
 idemip_udp_out_send | size udp_out_head ctx->total | packet | n : IDEMIP_UDP_HDR_LEN + args->len | the operand of the call
+udp_out_address | size mmgr_memor_cpy width | define | IDEMIP_IP6_ADDR_LEN | 4 or 16
 
 [src/udp/udp_reass.c]
 udp_reass_same | size idemip_bytes_eq addr_len | define | IDEMIP_IP6_ADDR_LEN | 4 or 16
 udp_reass_fit | for embed_u8 at = 0u; at < row->ranges; at++ | define | IDEMIP_UDP_REASS_FRAGS
+udp_reass_row | size mmgr_memor_cpy addr_len | define | IDEMIP_IP6_ADDR_LEN | 4 or 16
 
 [src/ip/ip6_addr.h]
 idemip_ip6_addr_leading_zero | size idemip_bytes_zero n | define | IDEMIP_IP6_ADDR_LEN | a part of an address
@@ -835,19 +891,32 @@ idemip_ip6_addr_prefix_eq | size idemip_bytes_eq whole | define | IDEMIP_IP6_ADD
 
 [src/nd/slaac.c]
 slaac_prefix_eq | size idemip_bytes_eq whole | define | IDEMIP_IP6_ADDR_LEN | a part of an address
+slaac_form_global | size mmgr_proxim_read (embed_word)(prefix_len >> 3) | define | IDEMIP_IP6_ADDR_LEN | a part of an address
+slaac_place_iid | size mmgr_proxim_read octets | define | IDEMIP_IP6_ADDR_LEN | a part of an address
 
 [src/raw/raw_pcb.c]
 raw_pcb_is_any | size idemip_bytes_zero len | define | IDEMIP_IP6_ADDR_LEN | 4 or 16
 raw_pcb_score | size idemip_bytes_eq len | define | IDEMIP_IP6_ADDR_LEN | 4 or 16
+raw_pcb_set_local | size mmgr_proxim_read len | define | IDEMIP_IP6_ADDR_LEN | 4 or 16
+raw_pcb_set_remote | size mmgr_proxim_read len | define | IDEMIP_IP6_ADDR_LEN | 4 or 16
 
 [src/udp/udp_pcb.c]
 udp_pcb_addr_any | size idemip_bytes_zero (embed_word)n | define | IDEMIP_UDP_PCB_ADDR_BYTES | 4 or 16
 udp_pcb_addr_eq | size idemip_bytes_eq (embed_word)n | define | IDEMIP_UDP_PCB_ADDR_BYTES | 4 or 16
+idemip_udp_pcb_bind | size udp_pcb_addr_store udp_pcb_addr_len(e->f.ip_version) | define | IDEMIP_UDP_PCB_ADDR_BYTES | 4 or 16
+idemip_udp_pcb_connect | size udp_pcb_addr_store n | define | IDEMIP_UDP_PCB_ADDR_BYTES | 4 or 16
+udp_pcb_addr_store | size mmgr_buf_zero (embed_word)IDEMIP_UDP_PCB_ADDR_BYTES - (embed_word)n | define | IDEMIP_UDP_PCB_ADDR_BYTES | 4 or 16
 
 [src/udp/udp_group.c]
 udp_group_has | for embed_u8 i = 0u; i < count; i++ | define | IDEMIP_IGMP_SOURCES + IDEMIP_MLD6_SOURCES | the list has the room of its version, which is one of the two
 udp_group_add | for embed_u8 i = 0u; i < nsrc; i++ | caller | 255 | the count of the call has one octet
 udp_group_tell | for embed_u8 i = 0u; i < count; i++ | define | IDEMIP_IGMP_SOURCES + IDEMIP_MLD6_SOURCES | the list has the room of its version, which is one of the two
+idemip_udp_group_listen | size mmgr_memor_cpy width | define | IDEMIP_IP6_ADDR_LEN | 4 or 16
+idemip_udp_group_listen | size udp_group_add width | define | IDEMIP_IP6_ADDR_LEN | 4 or 16
+idemip_udp_group_takes | size udp_group_has width | define | IDEMIP_IP6_ADDR_LEN | 4 or 16
+udp_group_derive | size idemip_bytes_eq width | define | IDEMIP_IP6_ADDR_LEN | 4 or 16
+udp_group_derive | size udp_group_add width | define | IDEMIP_IP6_ADDR_LEN | 4 or 16
+udp_group_find | size idemip_bytes_eq udp_group_width(ip_version) | define | IDEMIP_IP6_ADDR_LEN | 4 or 16
 
 [src/crypto/aead/chacha20_poly1305_ssh.c]
 ssh_crypt | size idemip_chacha20_crypt (embed_word)(len - IDEMIP_CHACHA20_POLY1305_SSH_LENGTH) | caller | n : len | the packet with no length field
@@ -876,3 +945,18 @@ idemip_chacha20_rng_fill | stream | caller | IDEMIP_CHACHA20_BLOCK | the octets 
 [src/udp/udplite.c]
 idemip_udplite_check | size idemip_cksum_accum (embed_word)coverage | packet | n : a->ip_payload_len | the operand of the call
 idemip_udplite_build_io | size idemip_cksum_accum (embed_word)coverage | packet | n : a->ip_payload_len | the operand of the call
+
+[src/ethernet/ethernet.c]
+eth_pad | size mmgr_buf_zero padded - c->payload_len | constant | 46 | the shortest payload of a frame, IEEE 802.3
+
+[src/tcp/tcp_isn.c]
+idemip_tcp_isn_cookie | size tcp_isn_cookie_mac addr_len | constant | 16 | 4 or 16
+idemip_tcp_isn_cookie_check | size tcp_isn_cookie_mac addr_len | constant | 16 | 4 or 16
+idemip_tcp_isn_fastopen_check | size tcp_isn_fastopen_mac addr_len | constant | 16 | 4 or 16
+idemip_tcp_isn_fastopen_cookie | size tcp_isn_fastopen_mac addr_len | constant | 16 | 4 or 16
+idemip_tcp_isn_generate | size tcp_isn_derive addr_len | constant | 16 | 4 or 16
+idemip_tcp_isn_ts_offset | size tcp_isn_lay addr_len | constant | 16 | 4 or 16
+idemip_tcp_isn_ts_offset | size tcp_isn_prf len | define | 2 * IDEMIP_SHA256_BLOCK | a secret, two addresses and the ports
+tcp_isn_cookie_mac | size tcp_isn_prf len | define | 2 * IDEMIP_SHA256_BLOCK | a secret, two addresses and the ports
+tcp_isn_derive | size tcp_isn_prf len | define | 2 * IDEMIP_SHA256_BLOCK | a secret, two addresses and the ports
+tcp_isn_fastopen_mac | size tcp_isn_prf len | define | 2 * IDEMIP_SHA256_BLOCK | a secret, two addresses and the ports
