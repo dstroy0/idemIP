@@ -79,6 +79,10 @@ jobs:
       - name: Prove that the coverage gate stops at a line and at a branch
         run: python3 test/build_proof.py coverage build/cov
 
+      - name: Record the version of each tool
+        if: always()
+        run: python3 tools/dev_env/versions.py
+
   # A case can enter a function and test nothing of it. So each linked function goes empty, and a linked case must fail.
   faults:
     name: faults
@@ -116,6 +120,10 @@ jobs:
 
       - name: Prove that this check stops at a defect of each kind
         run: python3 test/build_proof.py regress build/mutate
+
+      - name: Record the version of each tool
+        if: always()
+        run: python3 tools/dev_env/versions.py
 
   # Modified condition/decision coverage: each condition of a decision shows its own effect. GCC has it from version 14. The
   # build of the default compiler is here too, because a mark is idle only where neither of the two compilers needs it.
@@ -173,3 +181,7 @@ jobs:
         run: |
           python3 test/build_proof.py conditions build/mcdc
           python3 test/build_proof.py marks build/mcdc
+
+      - name: Record the version of each tool
+        if: always()
+        run: python3 tools/dev_env/versions.py

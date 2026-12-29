@@ -13,6 +13,9 @@
 # BUILD_TESTING=OFF because test/ is the measuring instrument. The suites pass null borrows and
 # malformed frames on purpose, and every one of those is a finding about the test and not the
 # library.
+#
+# The action itself passes with any number of alerts, so test/analyzers/codeql.py reads its report and stops the job at an
+# alert. It then gives the analyzer the files of test/analyzers, and each defect in them must be in the report.
 name: "CodeQL"
 
 on:
@@ -45,12 +48,15 @@ jobs:
         include:
           # The workflows in this directory.
           - language: actions
+            corpus: actions
             build-mode: none
           # src/ and tools/, which is the library and the two programs that link it.
           - language: c-cpp
+            corpus: cpp
             build-mode: manual
           # tools/dev_env/, the readers and guards.
           - language: python
+            corpus: python
             build-mode: none
 
     steps:
@@ -70,8 +76,10 @@ jobs:
           sudo apt-get install -y ninja-build
 
       - name: Initialize CodeQL
+        id: init
         uses: github/codeql-action/init@v4
         with:
+          config-file: ./.github/codeql/codeql-config.yml
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
 
@@ -87,3 +95,16 @@ jobs:
         uses: github/codeql-action/analyze@v4
         with:
           category: "/language:${{matrix.language}}"
+          output: ${{ runner.temp }}/sarif
+
+      - name: Stop at an alert
+        run: python3 test/analyzers/codeql.py alerts "$RUNNER_TEMP/sarif"
+
+      # The build above fetched the header of the types, which the C file includes.
+      - name: Prove that the analyzer finds the known defects
+        if: always()
+        run: python3 test/analyzers/codeql.py corpus ${{ matrix.corpus }} --codeql "${{ steps.init.outputs.codeql-path }}"
+
+      - name: Record the version of each tool
+        if: always()
+        run: python3 tools/dev_env/versions.py

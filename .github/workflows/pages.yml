@@ -51,6 +51,10 @@ jobs:
         with:
           path: docs
 
+      - name: Record the version of each tool
+        if: always()
+        run: python3 tools/dev_env/versions.py
+
   deploy:
     name: deploy
     needs: build

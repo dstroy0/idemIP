@@ -3583,6 +3583,9 @@ EMBED_STATIC_ASSERT(
 EMBED_STATIC_ASSERT(IDEMIP_IGMP_REPORT_BYTES >= 24u + (8u * IDEMIP_IGMP_SOURCES) && IDEMIP_IGMP_REPORT_BYTES <= 552u,
                     "IDEMIP_IGMP_REPORT_BYTES must have room for one State-Change Report, and fit 576 octets with the "
                     "IPv4 header and the Router Alert option");
+// The most Reports that one General Query gets. Each one but the last has so many records or more.
+#define IDEMIP_IGMP_ANSWER_RECORDS ((IDEMIP_IGMP_REPORT_BYTES - 8u) / (8u + (4u * IDEMIP_IGMP_SOURCES)))
+#define IDEMIP_IGMP_ANSWERS ((IDEMIP_IGMP_GROUPS + IDEMIP_IGMP_ANSWER_RECORDS - 1u) / IDEMIP_IGMP_ANSWER_RECORDS)
 #define IDEMIP_IGMP_REPORT_ROOM (IDEMIP_ENABLE_IP_OUTPUT ? IDEMIP_ROUND_UP(IDEMIP_IGMP_REPORT_BYTES, IDEMIP_ALIGN) : 0u)
 #define IDEMIP_IGMP_BORROW                                                                                             \
     (IDEMIP_IGMP_CTX_BYTES + (IDEMIP_IGMP_GROUPS << IDEMIP_IGMP_ENTRY_SHIFT) + IDEMIP_IGMP_REPORT_ROOM)
@@ -4005,6 +4008,9 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 EMBED_STATIC_ASSERT(IDEMIP_MLD6_REPORT_BYTES >= 48u + (32u * IDEMIP_MLD6_SOURCES) && IDEMIP_MLD6_REPORT_BYTES <= 1232u,
                     "IDEMIP_MLD6_REPORT_BYTES must have room for one State Change Report, and fit 1280 octets with the "
                     "IPv6 header and the Router Alert option");
+// The most Reports that one General Query gets. Each one but the last has so many records or more.
+#define IDEMIP_MLD6_ANSWER_RECORDS ((IDEMIP_MLD6_REPORT_BYTES - 8u) / (20u + (16u * IDEMIP_MLD6_SOURCES)))
+#define IDEMIP_MLD6_ANSWERS ((IDEMIP_MLD6_GROUPS + IDEMIP_MLD6_ANSWER_RECORDS - 1u) / IDEMIP_MLD6_ANSWER_RECORDS)
 #define IDEMIP_MLD6_REPORT_ROOM (IDEMIP_ENABLE_IP_OUTPUT ? IDEMIP_ROUND_UP(IDEMIP_MLD6_REPORT_BYTES, IDEMIP_ALIGN) : 0u)
 #define IDEMIP_MLD6_BORROW                                                                                             \
     (IDEMIP_MLD6_CTX_BYTES + (IDEMIP_MLD6_GROUPS << IDEMIP_MLD6_ENTRY_SHIFT) + IDEMIP_MLD6_REPORT_ROOM)

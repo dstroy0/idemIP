@@ -67,6 +67,9 @@ CHECKS = (
     ("crypto tables", ["tools/crypto/test_gen_crypto_vectors.py"]),
     ("crypto sources", ["tools/crypto/test_curate_crypto_vectors.py"]),
     ("verify cases", ["test/verify/verify_test.py"]),
+    ("analyzer cases", ["test/analyzers/codeql_test.py"]),
+    ("tool versions", ["tools/dev_env/versions.py", "--check"]),
+    ("version cases", ["test/analyzers/versions_test.py"]),
 )
 
 Result = collections.namedtuple("Result", "name passed step lines seconds")

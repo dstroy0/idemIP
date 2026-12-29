@@ -42,3 +42,7 @@ jobs:
       - name: Plant a defect
         if: matrix.part == 1
         run: python3 test/build_proof.py coupling build/all --tree ~/idemip_harness/coupling
+
+      - name: Record the version of each tool
+        if: always()
+        run: python3 tools/dev_env/versions.py

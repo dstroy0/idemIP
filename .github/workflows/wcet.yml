@@ -12,6 +12,10 @@ on:
   pull_request:
     types: [opened, synchronize, reopened]
 
+# The token of a job reads the tree and writes nothing.
+permissions:
+  contents: read
+
 jobs:
   bound:
     name: ${{ matrix.part }}
@@ -41,3 +45,7 @@ jobs:
       # The comparison says nothing when it cannot fail, so it gets a defect that it must stop at.
       - name: Plant a defect
         run: python3 test/build_proof.py wcet-${{ matrix.part }} build/all --tree ~/idemip_harness/${{ matrix.part == 'turns' && 'turns' || 'wcet' }}
+
+      - name: Record the version of each tool
+        if: always()
+        run: python3 tools/dev_env/versions.py

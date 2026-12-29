@@ -1,1 +1,5 @@
-name: "ProtoCore CodeQL config"
+name: "idemIP"
+
+# The files with known defects. test/analyzers/codeql.py gives them to the analyzer by themselves.
+paths-ignore:
+  - test/analyzers

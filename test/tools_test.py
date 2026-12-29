@@ -374,6 +374,10 @@ ELSEWHERE = {
     "test/coupling/coupling_test.py": "it has the cases of tools/dev_env/coupling.py, and `test/build_proof.py coupling` plants a defect of each kind",
     "test/verify/verify_test.py": "it has the cases of test/verify/verify.py, and `test/build_proof.py verify-behavior`, verify-ir and verify-code "
                                  "plant a defect of each kind",
+    "test/analyzers/codeql.py": "test/analyzers/codeql_test.py, and its `corpus` part, which the workflow of CodeQL runs",
+    "test/analyzers/codeql_test.py": "it has the cases of test/analyzers/codeql.py, and `codeql.py corpus` gives the analyzer files with known defects",
+    "test/analyzers/versions_test.py": "it has the cases of tools/dev_env/versions.py",
+    "tools/dev_env/versions.py": "test/analyzers/versions_test.py, with a workflow of each kind",
     "test/build_proof.py": "it is the proof of the builds, and each job of CI runs its part of it",
     "test/manifest_test.py": "these are the cases of tools/dev_env/manifest.py",
     "tools/dev_env/manifest.py": "test/manifest_test.py, with a defect of each kind in a repository of its own",

@@ -18,6 +18,10 @@ on:
   pull_request:
     types: [opened, synchronize, reopened]
 
+# The token of a job reads the tree and writes nothing.
+permissions:
+  contents: read
+
 jobs:
   build:
     name: ${{ matrix.tag }}
@@ -107,6 +111,10 @@ jobs:
         if: matrix.tag == 'all'
         run: python3 test/build_proof.py twiddles build
 
+      - name: Record the version of each tool
+        if: always()
+        run: python3 tools/dev_env/versions.py
+
   # Each suite with the address sanitizer and the undefined behavior sanitizer. The first finding ends the program.
   sanitizers:
     name: sanitizers
@@ -140,6 +148,10 @@ jobs:
           python3 test/build_proof.py sanitizers build
           python3 test/build_proof.py vectors build
 
+      - name: Record the version of each tool
+        if: always()
+        run: python3 tools/dev_env/versions.py
+
   # The compiler can add a call that no source line has, and the source does not show the use of the stack. The build of 32 bits
   # is the one that would need a helper for a division of 64 bits.
   objects:
@@ -171,6 +183,10 @@ jobs:
 
       - name: Prove that the check stops at a defect of each kind
         run: python3 test/build_proof.py objects build/objects
+
+      - name: Record the version of each tool
+        if: always()
+        run: python3 tools/dev_env/versions.py
 
   # Each RFC feature inside a capability is on by default, and a build can turn it off. This set turns
   # every one off, builds the full set of capabilities with the same -Werror flags and runs every
@@ -276,6 +292,10 @@ jobs:
       - name: Test
         run: ctest --test-dir build --output-on-failure --timeout 120
 
+      - name: Record the version of each tool
+        if: always()
+        run: python3 tools/dev_env/versions.py
+
   # The job above has every feature off at one time, and the matrix has every feature on. A function that one #if holds,
   # and that code outside that #if calls, compiles in both. This job turns off one feature at a time.
   each:
@@ -296,6 +316,10 @@ jobs:
 
       - name: Prove that it stops at a call that needs a feature which is off
         run: python3 test/build_proof.py each build/each
+
+      - name: Record the version of each tool
+        if: always()
+        run: python3 tools/dev_env/versions.py
 
   # The keys and the messages of the cryptography have the mark of a secret, and MemorySanitizer reports a branch or an
   # address that one of them decides (FIPS 197 sec 6.4). It also reports each suite that reads memory with no value. Two
@@ -333,6 +357,10 @@ jobs:
         # A signature of ML-DSA is many tries, and each one has the checks of the sanitizer. A slow machine needs the time.
         run: ctest --test-dir build --output-on-failure --timeout 900 -j 4
 
+      - name: Record the version of each tool
+        if: always()
+        run: python3 tools/dev_env/versions.py
+
   # idemIP takes every machine word whose width is a power of two, as MMgr and embedded_types do. Each
   # word builds the full set with the same -Werror flags and runs every suite, so a defect at one word
   # fails the run at that word.
@@ -368,6 +396,10 @@ jobs:
       - name: Test
         run: ctest --test-dir build --output-on-failure --timeout 120
 
+      - name: Record the version of each tool
+        if: always()
+        run: python3 tools/dev_env/versions.py
+
   # Each suite on the machine code of a target that is not this machine, in an emulator. Two of them have the high octet
   # first, so a place that reads a word in the order of this machine fails there. test/harness_build.py has the flags.
   targets:
@@ -394,6 +426,10 @@ jobs:
       - name: Build the full set and run each suite
         run: python3 test/harness.py build target-${{ matrix.target }} --root ~/idemip_harness
 
+      - name: Record the version of each tool
+        if: always()
+        run: python3 tools/dev_env/versions.py
+
   # MMgr goes into each program that has this library. So its own suites run here too, at the commit that this tree has, and
   # each line of its source must have a case.
   included:
@@ -415,6 +451,10 @@ jobs:
 
       - name: Prove that a defect of MMgr and code with no case stop the job
         run: python3 test/build_proof.py included build/cov --tree ~/idemip_harness/included
+
+      - name: Record the version of each tool
+        if: always()
+        run: python3 tools/dev_env/versions.py
 
   # The padded call at each grade and each word. The build states the clock that a pad counts, a
   # clock of one gigahertz that the caller runs, so embed_clock.h takes no default and gives no
@@ -454,6 +494,10 @@ jobs:
 
       - name: Test
         run: ctest --test-dir build --output-on-failure --timeout 120
+
+      - name: Record the version of each tool
+        if: always()
+        run: python3 tools/dev_env/versions.py
 
   # theory/time_determinism proves the padded call: the release window, the held result, the
   # ratchet, and the masks of the C. theory/twiddle_constants proves the tables of ML-KEM and ML-DSA, and it reads them
@@ -499,6 +543,10 @@ jobs:
           stops src/crypto/pqc/ml_dsa.c 's/5771523u/0u/'
           stops src/crypto/pqc/ml_dsa.c 's/#define DSA_Q 8380417u/#define DSA_Q 8380419u/'
           stops src/crypto/pqc/ml_kem.c 's/#define KEM_FIRST 2226u/#define KEM_FIRST 2227u/'
+
+      - name: Record the version of each tool
+        if: always()
+        run: python3 tools/dev_env/versions.py
 
   guards:
     name: source guards
@@ -579,3 +627,7 @@ jobs:
       # tree, and the gate must name it. Each function of a gate goes empty, and that must show too.
       - name: Prove that each gate above finds its defects
         run: python3 test/tools_test.py
+
+      - name: Record the version of each tool
+        if: always()
+        run: python3 tools/dev_env/versions.py

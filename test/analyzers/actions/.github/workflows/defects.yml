@@ -1,0 +1,29 @@
+# One defect for each query of CodeQL that can find a fault in the workflows of this tree. GitHub runs the workflows of the
+# root alone, so nothing runs this file. test/analyzers/codeql.py gives it to the analyzer, which must report each line with
+# a `finds:` mark and no other line.
+name: defects
+on:
+  issues:
+    types: [opened]
+
+jobs:
+  no_permissions:
+    runs-on: ubuntu-latest # finds: actions/missing-workflow-permissions
+    steps:
+      - run: echo ready
+
+  title_in_the_shell:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - run: echo "${{ github.event.issue.title }}" # finds: actions/code-injection/critical
+
+  title_in_the_environment:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - env:
+          TITLE: ${{ github.event.issue.title }}
+        run: echo "$TITLE"

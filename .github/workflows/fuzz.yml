@@ -17,6 +17,10 @@ on:
   pull_request:
     types: [opened, synchronize, reopened]
 
+# The token of a job reads the tree and writes nothing.
+permissions:
+  contents: read
+
 jobs:
   fuzz:
     name: frames and messages
@@ -100,3 +104,7 @@ jobs:
       # This writes in the build, so it is the last step.
       - name: Prove that the replay stops at a defect
         run: python3 test/build_proof.py fuzz build
+
+      - name: Record the version of each tool
+        if: always()
+        run: python3 tools/dev_env/versions.py
