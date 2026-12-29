@@ -275,7 +275,6 @@ static embed_u16 bind_udp4(embed_u16 port)
     up->bind_args.index = pcb;
     up->bind_args.ip = local;
     up->bind_args.port = port;
-    up->bind_args.zone = 0u;
     up->bind_args.pin = 0u;
     UdpPcb.bind(udp_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, up->status);
@@ -294,7 +293,6 @@ static embed_u16 bind_udp6(embed_u16 port)
     up->bind_args.index = pcb;
     up->bind_args.ip = g_local_ip6;
     up->bind_args.port = port;
-    up->bind_args.zone = 0u;
     up->bind_args.pin = 0u;
     UdpPcb.bind(udp_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, up->status);
@@ -2016,7 +2014,6 @@ void test_an_rfc_1042_encapsulated_datagram_is_received(void)
     up->bind_args.index = up->index;
     up->bind_args.ip = local;
     up->bind_args.port = 4001u;
-    up->bind_args.zone = 0u;
     up->bind_args.pin = 0u;
     UdpPcb.bind(udp_mem);
 
@@ -2535,7 +2532,6 @@ void test_a_raw_ipv6_binding_with_ipv6_checksum_verifies_the_received_checksum(v
     const embed_u16 pcb = rp->index;
     rp->bind_args.index = pcb;
     rp->bind_args.ip = g_local_ip6;
-    rp->bind_args.zone = 0u;
     rp->bind_args.pin = 0u;
     RawPcb.bind(raw_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rp->status);
@@ -2599,7 +2595,6 @@ static void bind_raw4(void)
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = local, .val = LOCAL_IP4, .width = MMGR_ENDIAN_32);
     rp->bind_args.index = pcb;
     rp->bind_args.ip = local;
-    rp->bind_args.zone = 0u;
     rp->bind_args.pin = 0u;
     RawPcb.bind(raw_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rp->status);
@@ -2613,14 +2608,10 @@ void test_a_raw_binding_takes_an_unclaimed_protocol(void)
     embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, 253u, REMOTE_IP4, LOCAL_IP4, 8u, 0u);
     RawPcbIo *const rp = IDEMIP_RAW_PCB_IO(raw_mem);
-    rp->find_args.local_zone = 9u;
-    rp->find_args.remote_zone = 9u;
     rp->find_args.netif = 9u;
     input(work_a, off + 8u, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_RAW, IDEMIP_DISPATCH_IO(work_a)->pcb_kind);
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u);
-    TEST_ASSERT_EQUAL_UINT8(0u, rp->find_args.local_zone);
-    TEST_ASSERT_EQUAL_UINT8(0u, rp->find_args.remote_zone);
     TEST_ASSERT_EQUAL_UINT8(0u, rp->find_args.netif);
 }
 
@@ -3142,7 +3133,6 @@ void test_an_ipv6_packet_for_our_address_is_delivered(void)
     up->bind_args.index = up->index;
     up->bind_args.ip = g_local_ip6;
     up->bind_args.port = 4001u;
-    up->bind_args.zone = 0u;
     up->bind_args.pin = 0u;
     UdpPcb.bind(udp_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, up->status);
@@ -3634,7 +3624,6 @@ void test_a_zero_udp_checksum_is_discarded_over_ipv6(void)
     up->bind_args.index = up->index;
     up->bind_args.ip = g_local_ip6;
     up->bind_args.port = 4001u;
-    up->bind_args.zone = 0u;
     up->bind_args.pin = 0u;
     UdpPcb.bind(udp_mem);
 
@@ -3659,7 +3648,6 @@ void test_a_bad_udp_checksum_is_discarded_over_ipv6(void)
     up->bind_args.index = up->index;
     up->bind_args.ip = g_local_ip6;
     up->bind_args.port = 4001u;
-    up->bind_args.zone = 0u;
     up->bind_args.pin = 0u;
     UdpPcb.bind(udp_mem);
 
@@ -3687,7 +3675,6 @@ static void bind_udp6_zero_rx(void)
     up->bind_args.index = index;
     up->bind_args.ip = g_local_ip6;
     up->bind_args.port = 4001u;
-    up->bind_args.zone = 0u;
     up->bind_args.pin = 0u;
     UdpPcb.bind(udp_mem);
     up->opt_args.index = index;
@@ -3996,7 +3983,6 @@ void test_the_solicited_node_address_of_our_own_is_local(void)
     up->bind_args.index = up->index;
     up->bind_args.ip = g_ip6_any;
     up->bind_args.port = 4001u;
-    up->bind_args.zone = 0u;
     up->bind_args.pin = 0u;
     UdpPcb.bind(udp_mem);
 
@@ -5400,7 +5386,6 @@ static embed_u16 listen_with_backlog(embed_u16 port, embed_u8 backlog)
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = local, .val = LOCAL_IP4, .width = MMGR_ENDIAN_32);
     tp->listen_args.ip = local;
     tp->listen_args.port = port;
-    tp->listen_args.zone = 0u;
     tp->listen_args.pin = 0u;
     tp->listen_args.backlog = backlog;
     tp->listen_args.rcv_wnd = IDEMIP_TCP_WND;
@@ -5711,8 +5696,6 @@ void test_a_cookie_ack_opens_a_free_control_block_with_the_mss_of_its_syn(void)
     TEST_ASSERT_EQUAL_HEX8_ARRAY(remote, tp->info.remote_ip, 4);
     TEST_ASSERT_EQUAL_UINT16(5001u, tp->info.local_port);
     TEST_ASSERT_EQUAL_UINT16(5000u, tp->info.remote_port);
-    TEST_ASSERT_EQUAL_UINT8(0u, tp->info.local_zone);
-    TEST_ASSERT_EQUAL_UINT8(0u, tp->info.remote_zone);
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, tp->info.pin, "a peer that is not link-local has no pin");
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(tp->vars.rcv_nxt, tp->vars.rcv_up, "RCV.UP did not start at RCV.NXT");
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(tp->vars.iss, tp->vars.snd_up, "SND.UP did not start at ISS");
@@ -6150,7 +6133,6 @@ static embed_u16 active_open(embed_u16 local_port, embed_u16 remote_port)
     tp->addr.bind.index = pcb;
     tp->addr.bind.ip = local;
     tp->addr.bind.port = local_port;
-    tp->addr.bind.zone = 0u;
     tp->addr.bind.pin = 0u;
     TcpPcb.bind(tcp_pcb_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
@@ -6158,7 +6140,6 @@ static embed_u16 active_open(embed_u16 local_port, embed_u16 remote_port)
     tp->addr.connect.index = pcb;
     tp->addr.connect.ip = remote;
     tp->addr.connect.port = remote_port;
-    tp->addr.connect.zone = 0u;
     tp->addr.connect.pin = 0u;
     TcpPcb.connect(tcp_pcb_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
@@ -7666,7 +7647,6 @@ static embed_u16 listen_on6(embed_u16 port)
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
     tp->listen_args.ip = g_local_ip6;
     tp->listen_args.port = port;
-    tp->listen_args.zone = 0u;
     tp->listen_args.pin = 0u;
     tp->listen_args.backlog = 2u;
     tp->listen_args.rcv_wnd = IDEMIP_TCP_WND;
@@ -7801,7 +7781,6 @@ void test_a_udp_lite_datagram_reaches_a_lite_binding(void)
     up->bind_args.index = pcb;
     up->bind_args.ip = local;
     up->bind_args.port = 4001u;
-    up->bind_args.zone = 0u;
     up->bind_args.pin = 0u;
     UdpPcb.bind(udp_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, up->status);
@@ -7896,7 +7875,6 @@ void test_a_udp_lite_coverage_of_zero_is_the_whole_packet(void)
     up->bind_args.index = pcb;
     up->bind_args.ip = local;
     up->bind_args.port = 4001u;
-    up->bind_args.zone = 0u;
     up->bind_args.pin = 0u;
     UdpPcb.bind(udp_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, up->status);
@@ -7988,7 +7966,6 @@ void test_a_udp_lite_datagram_over_ipv6_reaches_a_lite_binding(void)
     up->bind_args.index = pcb;
     up->bind_args.ip = g_local_ip6;
     up->bind_args.port = 4001u;
-    up->bind_args.zone = 0u;
     up->bind_args.pin = 0u;
     UdpPcb.bind(udp_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, up->status);

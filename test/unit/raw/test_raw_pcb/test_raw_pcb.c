@@ -322,21 +322,19 @@ static IdemIpStatus do_close(embed_u8 *w, embed_u16 idx)
     return IDEMIP_RAW_PCB_IO(w)->status;
 }
 
-static IdemIpStatus do_bind(embed_u8 *w, embed_u16 idx, const embed_u8 *ip, embed_u8 zone, embed_u8 pin)
+static IdemIpStatus do_bind(embed_u8 *w, embed_u16 idx, const embed_u8 *ip, embed_u8 pin)
 {
     IDEMIP_RAW_PCB_IO(w)->bind_args.index = idx;
     IDEMIP_RAW_PCB_IO(w)->bind_args.ip = ip;
-    IDEMIP_RAW_PCB_IO(w)->bind_args.zone = zone;
     IDEMIP_RAW_PCB_IO(w)->bind_args.pin = pin;
     RawPcb.bind(w);
     return IDEMIP_RAW_PCB_IO(w)->status;
 }
 
-static IdemIpStatus do_connect(embed_u8 *w, embed_u16 idx, const embed_u8 *ip, embed_u8 zone)
+static IdemIpStatus do_connect(embed_u8 *w, embed_u16 idx, const embed_u8 *ip)
 {
     IDEMIP_RAW_PCB_IO(w)->connect_args.index = idx;
     IDEMIP_RAW_PCB_IO(w)->connect_args.ip = ip;
-    IDEMIP_RAW_PCB_IO(w)->connect_args.zone = zone;
     IDEMIP_RAW_PCB_IO(w)->connect_args.pin = 0u;
     RawPcb.connect(w);
     return IDEMIP_RAW_PCB_IO(w)->status;
@@ -375,8 +373,6 @@ typedef struct
     embed_u8 ver;
     const embed_u8 *dst;
     const embed_u8 *src;
-    embed_u8 lzone;
-    embed_u8 rzone;
     embed_u8 nif;
 } DoFindArgs;
 
@@ -386,8 +382,6 @@ static IdemIpStatus do_find_ctx(const DoFindArgs *args)
     IDEMIP_RAW_PCB_IO(args->w)->find_args.ip_version = args->ver;
     IDEMIP_RAW_PCB_IO(args->w)->find_args.local_ip = args->dst;
     IDEMIP_RAW_PCB_IO(args->w)->find_args.remote_ip = args->src;
-    IDEMIP_RAW_PCB_IO(args->w)->find_args.local_zone = args->lzone;
-    IDEMIP_RAW_PCB_IO(args->w)->find_args.remote_zone = args->rzone;
     IDEMIP_RAW_PCB_IO(args->w)->find_args.netif = args->nif;
     RawPcb.find(args->w);
     return IDEMIP_RAW_PCB_IO(args->w)->status;
@@ -398,7 +392,7 @@ static IdemIpStatus do_find_ctx(const DoFindArgs *args)
 // A v4 datagram addressed to this host from its peer, on no particular interface.
 static IdemIpStatus find4(embed_u8 *w, embed_u8 proto, const embed_u8 *dst, const embed_u8 *src)
 {
-    return do_find(w, proto, 4u, dst, src, 0u, 0u, 0u);
+    return do_find(w, proto, 4u, dst, src, 0u);
 }
 
 // --- open --------------------------------------------------------------------
@@ -490,7 +484,7 @@ void test_a_closed_binding_matches_nothing(void)
 {
     RawPcb.clear(work_a);
     TEST_ASSERT_EQUAL_UINT16(0u, do_open(work_a, PROTO_A, 4u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_bind(work_a, 0u, v4_a, 0u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_bind(work_a, 0u, v4_a, 0u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, find4(work_a, PROTO_A, v4_a, v4_peer));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_close(work_a, 0u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, find4(work_a, PROTO_A, v4_a, v4_peer));
@@ -506,7 +500,7 @@ void test_bind_sets_the_send_src_and_load_reports_it(void)
 {
     RawPcb.clear(work_a);
     TEST_ASSERT_EQUAL_UINT16(0u, do_open(work_a, PROTO_A, 4u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_bind(work_a, 0u, v4_a, 0u, 3u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_bind(work_a, 0u, v4_a, 3u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_load(work_a, 0u));
     TEST_ASSERT_EQUAL_MEMORY(v4_a, IDEMIP_RAW_PCB_IO(work_a)->info.local_ip, 4u);
     TEST_ASSERT_EQUAL_UINT8(3u, IDEMIP_RAW_PCB_IO(work_a)->info.pin);
@@ -523,7 +517,7 @@ void test_bind_accepts_the_all_zero_wildcard(void)
 {
     RawPcb.clear(work_a);
     TEST_ASSERT_EQUAL_UINT16(0u, do_open(work_a, PROTO_A, 4u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_bind(work_a, 0u, v4_any, 0u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_bind(work_a, 0u, v4_any, 0u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_load(work_a, 0u));
     TEST_ASSERT_EQUAL_MEMORY(v4_any, IDEMIP_RAW_PCB_IO(work_a)->info.local_ip, 4u);
 }
@@ -535,16 +529,16 @@ void test_bind_refuses_a_broadcast_or_multicast_source(void)
 {
     RawPcb.clear(work_a);
     TEST_ASSERT_EQUAL_UINT16(0u, do_open(work_a, PROTO_A, 4u));
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, do_bind(work_a, 0u, v4_bcast, 0u, 0u),
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, do_bind(work_a, 0u, v4_bcast, 0u),
                                   "RFC 1122 sec 3.2.1.3 (c) bars { -1, -1 } from a source address");
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, do_bind(work_a, 0u, v4_mc_low, 0u, 0u),
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, do_bind(work_a, 0u, v4_mc_low, 0u),
                                   "224.0.0.1 is a Class D multicast address");
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, do_bind(work_a, 0u, v4_mc_high, 0u, 0u),
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, do_bind(work_a, 0u, v4_mc_high, 0u),
                                   "239.255.255.250 is the top of Class D");
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_bind(work_a, 0u, v4_a, 0u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_bind(work_a, 0u, v4_a, 0u));
 
     // A refused bind left the binding as it was, so the entry still holds nothing.
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, do_bind(work_a, 0u, v4_mc_low, 0u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, do_bind(work_a, 0u, v4_mc_low, 0u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_load(work_a, 0u));
     TEST_ASSERT_EQUAL_MEMORY(v4_a, IDEMIP_RAW_PCB_IO(work_a)->info.local_ip, 4u);
 }
@@ -561,8 +555,8 @@ void test_bind_refuses_an_ipv6_multicast_source(void)
         return;
     }
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_RAW_PCB_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, do_bind(work_a, 0u, v6_mc, 0u, 0u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_bind(work_a, 0u, v6_a, 0u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, do_bind(work_a, 0u, v6_mc, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_bind(work_a, 0u, v6_a, 0u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_load(work_a, 0u));
     TEST_ASSERT_EQUAL_MEMORY(v6_a, IDEMIP_RAW_PCB_IO(work_a)->info.local_ip, IDEMIP_RAW_PCB_ADDR_BYTES);
 }
@@ -571,8 +565,8 @@ void test_bind_refuses_an_ipv6_multicast_source(void)
 void test_bind_and_connect_refuse_an_entry_no_open_holds(void)
 {
     RawPcb.clear(work_a);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, do_bind(work_a, 0u, v4_a, 0u, 0u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, do_connect(work_a, 0u, v4_peer, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, do_bind(work_a, 0u, v4_a, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, do_connect(work_a, 0u, v4_peer));
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, do_disconnect(work_a, 0u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, do_opts(work_a, 0u, 0u, 64u, 0u, -1));
 }
@@ -584,7 +578,7 @@ void test_connect_sets_the_send_dst_and_disconnect_clears_it(void)
 {
     RawPcb.clear(work_a);
     TEST_ASSERT_EQUAL_UINT16(0u, do_open(work_a, PROTO_A, 4u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_connect(work_a, 0u, v4_peer, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_connect(work_a, 0u, v4_peer));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_load(work_a, 0u));
     TEST_ASSERT_EQUAL_UINT8(EMBED_TRUE, IDEMIP_RAW_PCB_IO(work_a)->info.connected);
     TEST_ASSERT_EQUAL_MEMORY(v4_peer, IDEMIP_RAW_PCB_IO(work_a)->info.remote_ip, 4u);
@@ -612,7 +606,7 @@ void test_connect_refuses_the_unspecified_destination(void)
 {
     RawPcb.clear(work_a);
     TEST_ASSERT_EQUAL_UINT16(0u, do_open(work_a, PROTO_A, 4u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, do_connect(work_a, 0u, v4_any, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, do_connect(work_a, 0u, v4_any));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_load(work_a, 0u));
     TEST_ASSERT_EQUAL_UINT8(EMBED_FALSE, IDEMIP_RAW_PCB_IO(work_a)->info.connected);
 
@@ -622,8 +616,8 @@ void test_connect_refuses_the_unspecified_destination(void)
         TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_RAW_PCB_IO(work_a)->status);
         return;
     }
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, do_connect(work_a, 1u, v6_any, 0u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_connect(work_a, 1u, v6_peer, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, do_connect(work_a, 1u, v6_any));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_connect(work_a, 1u, v6_peer));
 }
 
 // --- set_opts ----------------------------------------------------------------
@@ -758,7 +752,7 @@ void test_a_wildcard_binding_matches_any_local_address(void)
 {
     RawPcb.clear(work_a);
     TEST_ASSERT_EQUAL_UINT16(0u, do_open(work_a, PROTO_A, 4u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_bind(work_a, 0u, v4_any, 0u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_bind(work_a, 0u, v4_any, 0u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, find4(work_a, PROTO_A, v4_a, v4_peer));
     TEST_ASSERT_EQUAL_UINT16(0u, IDEMIP_RAW_PCB_IO(work_a)->index);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, find4(work_a, PROTO_A, v4_other, v4_peer));
@@ -771,7 +765,7 @@ void test_a_specific_binding_matches_only_its_own_local_address(void)
 {
     RawPcb.clear(work_a);
     TEST_ASSERT_EQUAL_UINT16(0u, do_open(work_a, PROTO_A, 4u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_bind(work_a, 0u, v4_a, 0u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_bind(work_a, 0u, v4_a, 0u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, find4(work_a, PROTO_A, v4_a, v4_peer));
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, find4(work_a, PROTO_A, v4_b, v4_peer));
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, find4(work_a, PROTO_A, v4_other, v4_peer));
@@ -790,7 +784,7 @@ void test_a_v4_binding_compares_four_octets(void)
     dirty[2] = 2u;
     dirty[3] = 1u;
     TEST_ASSERT_EQUAL_UINT16(0u, do_open(work_a, PROTO_A, 4u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_bind(work_a, 0u, dirty, 0u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_bind(work_a, 0u, dirty, 0u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, find4(work_a, PROTO_A, v4_a, v4_peer));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_load(work_a, 0u));
     TEST_ASSERT_EQUAL_MEMORY_MESSAGE(v4_any, IDEMIP_RAW_PCB_IO(work_a)->info.local_ip + 4u,
@@ -802,7 +796,7 @@ void test_a_connected_binding_matches_only_its_own_remote_address(void)
 {
     RawPcb.clear(work_a);
     TEST_ASSERT_EQUAL_UINT16(0u, do_open(work_a, PROTO_A, 4u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_connect(work_a, 0u, v4_peer, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_connect(work_a, 0u, v4_peer));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, find4(work_a, PROTO_A, v4_a, v4_peer));
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, find4(work_a, PROTO_A, v4_a, v4_other));
 
@@ -817,8 +811,8 @@ void test_a_specific_binding_outranks_a_wildcard(void)
     RawPcb.clear(work_a);
     TEST_ASSERT_EQUAL_UINT16(0u, do_open(work_a, PROTO_A, 4u));
     TEST_ASSERT_EQUAL_UINT16(1u, do_open(work_a, PROTO_A, 4u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_bind(work_a, 0u, v4_any, 0u, 0u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_bind(work_a, 1u, v4_a, 0u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_bind(work_a, 0u, v4_any, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_bind(work_a, 1u, v4_a, 0u));
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, find4(work_a, PROTO_A, v4_a, v4_peer));
     TEST_ASSERT_EQUAL_UINT16_MESSAGE(1u, IDEMIP_RAW_PCB_IO(work_a)->index, "the specific binding takes it");
@@ -833,7 +827,7 @@ void test_a_connected_binding_outranks_an_unconnected_one(void)
     RawPcb.clear(work_a);
     TEST_ASSERT_EQUAL_UINT16(0u, do_open(work_a, PROTO_A, 4u));
     TEST_ASSERT_EQUAL_UINT16(1u, do_open(work_a, PROTO_A, 4u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_connect(work_a, 1u, v4_peer, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_connect(work_a, 1u, v4_peer));
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, find4(work_a, PROTO_A, v4_a, v4_peer));
     TEST_ASSERT_EQUAL_UINT16_MESSAGE(1u, IDEMIP_RAW_PCB_IO(work_a)->index, "the connected binding takes it");
@@ -860,7 +854,7 @@ void test_find_matches_only_the_version_the_binding_was_opened_on(void)
 {
     RawPcb.clear(work_a);
     TEST_ASSERT_EQUAL_UINT16(0u, do_open(work_a, PROTO_A, 4u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, do_find(work_a, PROTO_A, 6u, v6_a, v6_peer, 0u, 0u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, do_find(work_a, PROTO_A, 6u, v6_a, v6_peer, 0u));
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_RAW_PCB_NONE, IDEMIP_RAW_PCB_IO(work_a)->index);
 
     // The other way too: a version 6 binding answers no version 4 datagram.
@@ -871,7 +865,7 @@ void test_find_matches_only_the_version_the_binding_was_opened_on(void)
         return;
     }
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, find4(work_a, PROTO_B, v4_a, v4_peer));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_find(work_a, PROTO_B, 6u, v6_a, v6_peer, 0u, 0u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_find(work_a, PROTO_B, 6u, v6_a, v6_peer, 0u));
     TEST_ASSERT_EQUAL_UINT16(1u, IDEMIP_RAW_PCB_IO(work_a)->index);
 }
 
@@ -880,8 +874,8 @@ void test_find_refuses_a_version_that_is_not_4_or_6(void)
 {
     RawPcb.clear(work_a);
     TEST_ASSERT_EQUAL_UINT16(0u, do_open(work_a, PROTO_A, 4u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, do_find(work_a, PROTO_A, 0u, v4_a, v4_peer, 0u, 0u, 0u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, do_find(work_a, PROTO_A, 5u, v4_a, v4_peer, 0u, 0u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, do_find(work_a, PROTO_A, 0u, v4_a, v4_peer, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, do_find(work_a, PROTO_A, 5u, v4_a, v4_peer, 0u));
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_RAW_PCB_NONE, IDEMIP_RAW_PCB_IO(work_a)->index);
 }
 
@@ -891,23 +885,23 @@ void test_a_netif_pinned_binding_answers_only_that_interface(void)
 {
     RawPcb.clear(work_a);
     TEST_ASSERT_EQUAL_UINT16(0u, do_open(work_a, PROTO_A, 4u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_bind(work_a, 0u, v4_any, 0u, idemip_pin(2u)));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_find(work_a, PROTO_A, 4u, v4_a, v4_peer, 0u, 0u, 2u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, do_find(work_a, PROTO_A, 4u, v4_a, v4_peer, 0u, 0u, 3u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, do_find(work_a, PROTO_A, 4u, v4_a, v4_peer, 0u, 0u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_bind(work_a, 0u, v4_any, idemip_pin(2u)));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_find(work_a, PROTO_A, 4u, v4_a, v4_peer, 2u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, do_find(work_a, PROTO_A, 4u, v4_a, v4_peer, 3u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, do_find(work_a, PROTO_A, 4u, v4_a, v4_peer, 0u));
 
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_bind(work_a, 0u, v4_any, 0u, idemip_pin(0u)));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_find(work_a, PROTO_A, 4u, v4_a, v4_peer, 0u, 0u, 0u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, do_find(work_a, PROTO_A, 4u, v4_a, v4_peer, 0u, 0u, 1u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_bind(work_a, 0u, v4_any, idemip_pin(0u)));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_find(work_a, PROTO_A, 4u, v4_a, v4_peer, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, do_find(work_a, PROTO_A, 4u, v4_a, v4_peer, 1u));
 
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_bind(work_a, 0u, v4_any, 0u, 0u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_find(work_a, PROTO_A, 4u, v4_a, v4_peer, 0u, 0u, 3u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_find(work_a, PROTO_A, 4u, v4_a, v4_peer, 0u, 0u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_bind(work_a, 0u, v4_any, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_find(work_a, PROTO_A, 4u, v4_a, v4_peer, 3u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_find(work_a, PROTO_A, 4u, v4_a, v4_peer, 0u));
 }
 
 // RFC 4007 sec 6: "the same non-global address may be in use in more than one zone of the same
-// scope", so the zone index qualifies the address. Index zero is that section's default zone, which
-// names no one zone.
+// scope", so the zone index qualifies the address. The pin has the interface, which is the zone index of a link. A
+// binding with no pin is on each link.
 void test_the_rfc_4007_zone_index_qualifies_a_link_local_address(void)
 {
     RawPcb.clear(work_a);
@@ -917,16 +911,16 @@ void test_the_rfc_4007_zone_index_qualifies_a_link_local_address(void)
         TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_RAW_PCB_IO(work_a)->status);
         return;
     }
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_bind(work_a, 0u, v6_ll, 2u, 0u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_find(work_a, PROTO_A, 6u, v6_ll, v6_peer, 2u, 0u, 0u));
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, do_find(work_a, PROTO_A, 6u, v6_ll, v6_peer, 3u, 0u, 0u),
-                                  "fe80::1 in zone 3 is not fe80::1 in zone 2");
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, do_find(work_a, PROTO_A, 6u, v6_ll, v6_peer, 0u, 0u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_bind(work_a, 0u, v6_ll, idemip_pin(2u)));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_find(work_a, PROTO_A, 6u, v6_ll, v6_peer, 2u));
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, do_find(work_a, PROTO_A, 6u, v6_ll, v6_peer, 3u),
+                                  "fe80::1 on link 3 is not fe80::1 on link 2");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, do_find(work_a, PROTO_A, 6u, v6_ll, v6_peer, 0u));
 
-    // Rebound with the default zone, the octets alone decide.
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_bind(work_a, 0u, v6_ll, 0u, 0u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_find(work_a, PROTO_A, 6u, v6_ll, v6_peer, 3u, 0u, 0u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_find(work_a, PROTO_A, 6u, v6_ll, v6_peer, 0u, 0u, 0u));
+    // Rebound with no pin, the octets alone decide.
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_bind(work_a, 0u, v6_ll, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_find(work_a, PROTO_A, 6u, v6_ll, v6_peer, 3u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_find(work_a, PROTO_A, 6u, v6_ll, v6_peer, 0u));
 }
 
 // The zone of a connected dst qualifies it the same way.
@@ -939,9 +933,10 @@ void test_the_rfc_4007_zone_index_qualifies_a_connected_remote(void)
         TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_RAW_PCB_IO(work_a)->status);
         return;
     }
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_connect(work_a, 0u, v6_ll, 4u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_find(work_a, PROTO_A, 6u, v6_a, v6_ll, 0u, 4u, 0u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, do_find(work_a, PROTO_A, 6u, v6_a, v6_ll, 0u, 5u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_bind(work_a, 0u, v6_a, idemip_pin(4u)));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_connect(work_a, 0u, v6_ll));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_find(work_a, PROTO_A, 6u, v6_a, v6_ll, 4u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, do_find(work_a, PROTO_A, 6u, v6_a, v6_ll, 5u));
 }
 
 // An empty table is ERR and never BUSY: the table is the whole answer, so waiting changes nothing.
@@ -961,7 +956,7 @@ void test_a_binding_on_one_borrow_matches_nothing_on_the_other(void)
     RawPcb.clear(work_a);
     RawPcb.clear(work_b);
     TEST_ASSERT_EQUAL_UINT16(0u, do_open(work_a, PROTO_A, 4u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_bind(work_a, 0u, v4_a, 0u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_bind(work_a, 0u, v4_a, 0u));
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, find4(work_a, PROTO_A, v4_a, v4_peer));
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, find4(work_b, PROTO_A, v4_a, v4_peer));
@@ -984,7 +979,6 @@ void test_a_binding_takes_no_broadcast_source_and_no_index_past_the_table(void)
     static const embed_u8 limited[IDEMIP_RAW_PCB_ADDR_BYTES] = {255u, 255u, 255u, 255u};
     IDEMIP_RAW_PCB_IO(work_a)->bind_args.index = idx;
     IDEMIP_RAW_PCB_IO(work_a)->bind_args.ip = limited;
-    IDEMIP_RAW_PCB_IO(work_a)->bind_args.zone = 0u;
     IDEMIP_RAW_PCB_IO(work_a)->bind_args.pin = 0u;
     RawPcb.bind(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_RAW_PCB_IO(work_a)->status,
@@ -1005,7 +999,6 @@ void test_a_binding_takes_no_broadcast_source_and_no_index_past_the_table(void)
 
     IDEMIP_RAW_PCB_IO(work_a)->connect_args.index = (embed_u16)IDEMIP_RAW_PCBS;
     IDEMIP_RAW_PCB_IO(work_a)->connect_args.ip = g_remote;
-    IDEMIP_RAW_PCB_IO(work_a)->connect_args.zone = 0u;
     IDEMIP_RAW_PCB_IO(work_a)->connect_args.pin = 0u;
     RawPcb.connect(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_RAW_PCB_IO(work_a)->status,
@@ -1024,8 +1017,6 @@ void test_a_lookup_with_no_destination_address_is_refused(void)
     IDEMIP_RAW_PCB_IO(work_a)->find_args.proto = 253u;
     IDEMIP_RAW_PCB_IO(work_a)->find_args.local_ip = EMBED_NULL;
     IDEMIP_RAW_PCB_IO(work_a)->find_args.remote_ip = g_remote;
-    IDEMIP_RAW_PCB_IO(work_a)->find_args.local_zone = 0u;
-    IDEMIP_RAW_PCB_IO(work_a)->find_args.remote_zone = 0u;
     IDEMIP_RAW_PCB_IO(work_a)->find_args.netif = 0u;
     RawPcb.find(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_RAW_PCB_IO(work_a)->status,

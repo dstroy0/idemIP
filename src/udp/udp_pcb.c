@@ -20,7 +20,7 @@
 EMBED_BEGIN_DECLS
 
 // One binding: the RFC 768 Source Port and Destination Port with the addresses they belong to, the
-// RFC 4007 sec 6 zone of each address, the RFC 1122 sec 3.4 Type-of-Service and Time-to-Live, the
+// interface that the binding is pinned to, the RFC 1122 sec 3.4 Type-of-Service and Time-to-Live, the
 // RFC 1112 sec 6.1 multicast time-to-live and outgoing interface, the two RFC 3828 sec 3.1
 // Checksum Coverage lengths, and the two RFC 6936 sec 4 zero checksum modes.
 typedef struct
@@ -33,8 +33,6 @@ typedef struct
     embed_u16 local_port;
     embed_u16 remote_port;
     UdpPcbCksum checksum;
-    embed_u8 local_zone;
-    embed_u8 remote_zone;
     embed_u8 pin;
     embed_u8 tos;
     embed_u8 ttl;
@@ -202,13 +200,6 @@ static embed_u16 udp_pcb_free_port(embed_u8 *work, embed_u16 skip, embed_u32 ran
     return IDEMIP_UDP_PCB_PORT_ANY; // GCOVR_EXCL_LINE
 }
 
-// True when two endpoints name the same address in the same RFC 4007 sec 6 zone. Two unspecified
-// addresses are the same endpoint; an unspecified one and a named one are not.
-static embed_bool udp_pcb_addr_same(const embed_u8 *a, embed_u8 az, const embed_u8 *b, embed_u8 bz, embed_u8 n)
-{
-    return (udp_pcb_addr_eq(a, b, n) && az == bz) ? EMBED_TRUE : EMBED_FALSE;
-}
-
 // True when two pins admit a common datagram: either takes any interface, or both take the one.
 static embed_bool udp_pcb_pins_overlap(embed_u8 a, embed_u8 b)
 {
@@ -223,7 +214,7 @@ static embed_bool udp_pcb_both_share(const UdpPcbFields *one, const UdpPcbFields
 
 // True when an open entry other than @p skip already carries the identity a bind of @p port with
 // operand @p a would give entry @p e: the same version, the same one of UDP and UDP-Lite, the same RFC 768 Source Port
-// on the same address in the same zone, an overlapping interface, and the same Destination Port and address. Two
+// on the same address, an overlapping interface, and the same Destination Port and address. Two
 // entries carrying it rank the same in a find, so nothing separates them and the second is refused. Two that share are
 // in one group, where each one gets the datagram.
 // A Source Port of zero is RFC 768's "not used", so an entry no bind has named collides with none.
@@ -239,12 +230,11 @@ static embed_bool udp_pcb_bind_taken(embed_u8 *work, embed_u16 skip, const UdpPc
         {
             continue;
         }
-        if (!udp_pcb_addr_same(o->local_ip, o->local_zone, a->ip, a->zone, n) || !udp_pcb_pins_overlap(o->pin, a->pin))
+        if (!udp_pcb_addr_eq(o->local_ip, a->ip, n) || !udp_pcb_pins_overlap(o->pin, a->pin))
         {
             continue;
         }
-        if (!e->connected || (udp_pcb_addr_same(o->remote_ip, o->remote_zone, e->remote_ip, e->remote_zone, n) &&
-                              o->remote_port == e->remote_port))
+        if (!e->connected || (udp_pcb_addr_eq(o->remote_ip, e->remote_ip, n) && o->remote_port == e->remote_port))
         {
             return EMBED_TRUE;
         }
@@ -270,8 +260,8 @@ static embed_bool udp_pcb_connect_taken(embed_u8 *work, embed_u16 skip, const Ud
         {
             continue;
         }
-        if (udp_pcb_addr_same(o->local_ip, o->local_zone, e->local_ip, e->local_zone, n) &&
-            udp_pcb_addr_same(o->remote_ip, o->remote_zone, a->ip, a->zone, n) && udp_pcb_pins_overlap(o->pin, pin))
+        if (udp_pcb_addr_eq(o->local_ip, e->local_ip, n) && udp_pcb_addr_eq(o->remote_ip, a->ip, n) &&
+            udp_pcb_pins_overlap(o->pin, pin))
         {
             return EMBED_TRUE;
         }
@@ -280,25 +270,22 @@ static embed_bool udp_pcb_connect_taken(embed_u8 *work, embed_u16 skip, const Ud
 }
 
 // The entry's local endpoint admits the datagram's destination: an unspecified address takes any,
-// which is RFC 1122 sec 4.1.3.5's wild local address, and a specific one takes only its own octets
-// in its own RFC 4007 sec 6 zone.
+// which is RFC 1122 sec 4.1.3.5's wild local address, and a specific one takes only its own octets.
+// The pin has the interface, which is the RFC 4007 sec 6 zone index of a link-local address.
 static embed_bool udp_pcb_local_admits(const UdpPcbFields *f, const UdpPcbFindArgs *a, embed_u8 n)
 {
     if (udp_pcb_addr_any(f->local_ip, n))
     {
         return EMBED_TRUE;
     }
-    return (udp_pcb_addr_eq(f->local_ip, a->local_ip, n) && f->local_zone == a->local_zone) ? EMBED_TRUE : EMBED_FALSE;
+    return udp_pcb_addr_eq(f->local_ip, a->local_ip, n);
 }
 
 // The entry's remote endpoint admits the datagram's source: a connected binding takes only the
-// RFC 768 Source Port and address its connect set, in that address's zone.
+// RFC 768 Source Port and address its connect set.
 static embed_bool udp_pcb_remote_admits(const UdpPcbFields *f, const UdpPcbFindArgs *a, embed_u8 n)
 {
-    return (f->remote_port == a->remote_port && udp_pcb_addr_eq(f->remote_ip, a->remote_ip, n) &&
-            f->remote_zone == a->remote_zone)
-               ? EMBED_TRUE
-               : EMBED_FALSE;
+    return (embed_bool)(f->remote_port == a->remote_port && udp_pcb_addr_eq(f->remote_ip, a->remote_ip, n));
 }
 
 // The entry accepts the coverage the datagram arrived with. RFC 3828 sec 3.1: "A Checksum Coverage
@@ -517,7 +504,6 @@ void idemip_udp_pcb_bind(embed_u8 *work)
         return;
     }
     udp_pcb_addr_store(e->f.local_ip, io->bind_args.ip, udp_pcb_addr_len(e->f.ip_version));
-    e->f.local_zone = io->bind_args.zone;
     e->f.pin = io->bind_args.pin;
     e->f.local_port = port;
     io->port = port;
@@ -554,7 +540,6 @@ void idemip_udp_pcb_connect(embed_u8 *work)
         return;
     }
     udp_pcb_addr_store(e->f.remote_ip, io->connect_args.ip, n);
-    e->f.remote_zone = io->connect_args.zone;
     if (io->connect_args.pin != 0u)
     {
         e->f.pin = io->connect_args.pin;
@@ -586,7 +571,6 @@ void idemip_udp_pcb_disconnect(embed_u8 *work)
     // RFC 768, clearing the Destination Port and address a connect set
     mmgr_buf_zero(e->f.remote_ip, EMBED_SIZEOF(e->f.remote_ip));
     e->f.remote_port = IDEMIP_UDP_PCB_PORT_ANY;
-    e->f.remote_zone = 0u;
     e->f.connected = EMBED_FALSE;
     io->status = IDEMIP_OK;
 }
@@ -728,8 +712,6 @@ void idemip_udp_pcb_load(embed_u8 *work)
     io->info.remote_port = e->f.remote_port;
     io->info.checksum.len_tx = e->f.checksum.len_tx;
     io->info.checksum.len_rx = e->f.checksum.len_rx;
-    io->info.local_zone = e->f.local_zone;
-    io->info.remote_zone = e->f.remote_zone;
     io->info.pin = e->f.pin;
     io->info.tos = e->f.tos;
     io->info.ttl = e->f.ttl;

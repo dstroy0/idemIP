@@ -1549,7 +1549,6 @@ void test_the_flush_phase_sends_the_acknowledgment_the_batch_aggregated(void)
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = local, .val = LOCAL_IP4, .width = MMGR_ENDIAN_32);
     tp->listen_args.ip = local;
     tp->listen_args.port = 5001u;
-    tp->listen_args.zone = 0u;
     tp->listen_args.pin = 0u;
     tp->listen_args.backlog = 2u;
     tp->listen_args.rcv_wnd = IDEMIP_TCP_WND;

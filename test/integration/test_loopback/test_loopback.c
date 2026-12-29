@@ -434,8 +434,6 @@ static void node_udp_in(Node *n, const embed_u8 *ip, embed_word len)
     io->find_args.remote_port = idemip_udp_src_port(udp);
     io->find_args.cksum_len = 0u;
     io->find_args.ip_version = 4u;
-    io->find_args.local_zone = 0u;
-    io->find_args.remote_zone = 0u;
     io->find_args.netif = 0u;
     UdpPcb.find(n->b->udp);
     if (io->status != IDEMIP_OK)
@@ -694,8 +692,6 @@ static void node_tcp_in(Node *n, const embed_u8 *ip, embed_word len, embed_u16 d
     tp->find_args.local_port = idemip_tcp_dst_port(seg);
     tp->find_args.remote_port = idemip_tcp_src_port(seg);
     tp->find_args.ip_version = 4u;
-    tp->find_args.local_zone = 0u;
-    tp->find_args.remote_zone = 0u;
     tp->find_args.netif = 0u;
     TcpPcb.find(n->b->tpcb);
 
@@ -725,13 +721,11 @@ static void node_tcp_in(Node *n, const embed_u8 *ip, embed_word len, embed_u16 d
         tp->addr.bind.index = index;
         tp->addr.bind.ip = local16;
         tp->addr.bind.port = idemip_tcp_dst_port(seg);
-        tp->addr.bind.zone = 0u;
         tp->addr.bind.pin = 0u;
         TcpPcb.bind(n->b->tpcb);
         tp->addr.connect.index = index;
         tp->addr.connect.ip = remote16;
         tp->addr.connect.port = idemip_tcp_src_port(seg);
-        tp->addr.connect.zone = 0u;
         tp->addr.connect.pin = 0u;
         TcpPcb.connect(n->b->tpcb);
         tp->accept_args.index = index;
@@ -1248,7 +1242,6 @@ static void node_open_udp(Node *n, embed_u16 port)
     io->bind_args.index = n->udp_pcb;
     io->bind_args.ip = local16;
     io->bind_args.port = port;
-    io->bind_args.zone = 0u;
     io->bind_args.pin = 0u;
     UdpPcb.bind(n->b->udp);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
@@ -1369,7 +1362,6 @@ static void tcp_connect(Node *n, embed_u32 remote_ip, embed_u16 local_port, embe
     tp->addr.bind.index = n->tcp.tcb;
     tp->addr.bind.ip = local16;
     tp->addr.bind.port = local_port;
-    tp->addr.bind.zone = 0u;
     tp->addr.bind.pin = 0u;
     TcpPcb.bind(n->b->tpcb);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
@@ -1378,7 +1370,6 @@ static void tcp_connect(Node *n, embed_u32 remote_ip, embed_u16 local_port, embe
     tp->addr.connect.index = n->tcp.tcb;
     tp->addr.connect.ip = remote16;
     tp->addr.connect.port = remote_port;
-    tp->addr.connect.zone = 0u;
     tp->addr.connect.pin = 0u;
     TcpPcb.connect(n->b->tpcb);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
@@ -1412,7 +1403,6 @@ static void tcp_listen(Node *n, embed_u16 port)
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(n->b->tpcb);
     tp->listen_args.ip = local16;
     tp->listen_args.port = port;
-    tp->listen_args.zone = 0u;
     tp->listen_args.pin = 0u;
     tp->listen_args.backlog = 1u;
     tp->listen_args.rcv_wnd = IDEMIP_TCP_WND;

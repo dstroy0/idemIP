@@ -87,8 +87,8 @@ typedef struct
  * @var UdpPcbAddrArgs::index the entry an open reported
  * @var UdpPcbAddrArgs::port  the RFC 768 Source Port on a bind, Destination Port on a connect,
  *                            IDEMIP_UDP_PCB_PORT_ANY to be assigned one
- * @var UdpPcbAddrArgs::zone  the RFC 4007 sec 6 zone index qualifying a non-global IPv6 address
- * @var UdpPcbAddrArgs::pin   the pin to an interface, which idemip_pin gives, or 0 for none
+ * @var UdpPcbAddrArgs::pin   the pin to an interface, which idemip_pin gives, or 0 for none. It is the zone index of a
+ * link-local address (RFC 4007 sec 6)
  * @var UdpPcbAddrArgs::rand  a random word, read only on a bind of IDEMIP_UDP_PCB_PORT_ANY. RFC 6056
  *                            sec 3.3: "Ephemeral port selection algorithms SHOULD obfuscate the
  *                            selection of their ephemeral ports, since this helps to mitigate a
@@ -104,7 +104,6 @@ typedef struct
     embed_u32 rand;
     embed_u16 index;
     embed_u16 port;
-    embed_u8 zone;
     embed_u8 pin;
 } UdpPcbAddrArgs;
 
@@ -205,8 +204,6 @@ typedef struct
  *                                  full-coverage RFC 768 datagram
  * @var UdpPcbFindArgs::ip_version  4 or 6
  * @var UdpPcbFindArgs::lite        it is UDP-Lite, protocol 136, whose ports are not the ones of UDP
- * @var UdpPcbFindArgs::local_zone  the RFC 4007 sec 6 zone index of the destination
- * @var UdpPcbFindArgs::remote_zone the zone index of the source
  * @var UdpPcbFindArgs::netif       the interface it arrived on
  * @var UdpPcbFindArgs::from        the first binding that the search looks at, with @c each
  * @var UdpPcbFindArgs::each        give the first binding from @c from on that admits the datagram, and not the one
@@ -220,8 +217,6 @@ typedef struct
     embed_u16 remote_port;
     embed_u16 cksum_len;
     embed_u8 ip_version;
-    embed_u8 local_zone;
-    embed_u8 remote_zone;
     embed_u16 from;
     embed_u8 netif;
     embed_bool lite;
@@ -256,8 +251,6 @@ typedef struct
  * @var UdpPcbInfo::remote_port  RFC 768 Destination Port
  * @var UdpPcbCksum::len_tx RFC 3828 sec 3.1 Checksum Coverage sent
  * @var UdpPcbCksum::len_rx the least coverage accepted
- * @var UdpPcbInfo::local_zone   the RFC 4007 sec 6 zone index of the local address
- * @var UdpPcbInfo::remote_zone  the zone index of the remote address
  * @var UdpPcbInfo::pin          the pin to an interface, which idemip_pin gives, or 0 for none
  * @var UdpPcbInfo::tos          RFC 791 sec 3.1 Type of Service
  * @var UdpPcbInfo::ttl          RFC 791 sec 3.1 Time to Live
@@ -280,8 +273,6 @@ typedef struct
     const embed_u8 *remote_ip;
     embed_u16 local_port;
     embed_u16 remote_port;
-    embed_u8 local_zone;
-    embed_u8 remote_zone;
     embed_u8 pin;
     embed_u8 tos;
     embed_u8 ttl;

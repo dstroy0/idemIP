@@ -43,8 +43,6 @@ typedef struct
     embed_u16 remote_port;
     embed_u16 listener;
     TcpPcbQueues queue;
-    embed_u8 local_zone;
-    embed_u8 remote_zone;
     embed_u8 pin;
     embed_u8 tos;
     embed_u8 ttl;
@@ -67,7 +65,6 @@ typedef struct
 {
     embed_u8 local_ip[IDEMIP_TCP_PCB_ADDR_BYTES];
     embed_u16 local_port;
-    embed_u8 local_zone;
     embed_u8 pin;
     embed_u8 backlog;
     embed_u8 ip_version;
@@ -592,8 +589,8 @@ static embed_bool tcp_pcb_label_matches(const Ip4SecurityLabel *own, const TcpPc
 #endif
 
 // RFC 9293 sec 3.3.1 keys a TCB on "the local and remote IP addresses and port numbers". The
-// segment's own pair is swapped against it: its Destination Port is the local port. RFC 4007 sec 6
-// zone indices qualify a non-global IPv6 address, so they are compared only over IPv6.
+// segment's own pair is swapped against it: its Destination Port is the local port. The pin
+// has the interface, which is the RFC 4007 sec 6 zone index of a link-local address.
 static embed_bool tcp_pcb_tcb_matches(const TcpPcbTcbFields *t, const TcpPcbFindArgs *a, embed_u8 n)
 {
     if (!t->in_use || t->ip_version != a->ip_version)
@@ -615,10 +612,6 @@ static embed_bool tcp_pcb_tcb_matches(const TcpPcbTcbFields *t, const TcpPcbFind
     }
 #endif
     if (!tcp_pcb_addr_eq(t->local_ip, a->local_ip, n) || !tcp_pcb_addr_eq(t->remote_ip, a->remote_ip, n))
-    {
-        return EMBED_FALSE;
-    }
-    if (a->ip_version == 6u && (t->local_zone != a->local_zone || t->remote_zone != a->remote_zone))
     {
         return EMBED_FALSE;
     }
@@ -651,10 +644,6 @@ static embed_bool tcp_pcb_listener_matches(const TcpPcbListenFields *l, const Tc
         return tcp_pcb_addr_unspecified(l->local_ip, n);
     }
     if (tcp_pcb_addr_unspecified(l->local_ip, n) || !tcp_pcb_addr_eq(l->local_ip, a->local_ip, n))
-    {
-        return EMBED_FALSE;
-    }
-    if (a->ip_version == 6u && l->local_zone != a->local_zone)
     {
         return EMBED_FALSE;
     }
@@ -907,7 +896,6 @@ void idemip_tcp_pcb_bind(embed_u8 *work)
     }
     tcp_pcb_addr_set(t->local_ip, io->addr.bind.ip, n);
     t->local_port = port;
-    t->local_zone = io->addr.bind.zone;
     t->pin = io->addr.bind.pin;
     io->port = port;
     io->status = IDEMIP_OK;
@@ -1001,7 +989,6 @@ void idemip_tcp_pcb_connect(embed_u8 *work)
     }
     tcp_pcb_addr_set(t->remote_ip, io->addr.connect.ip, n);
     t->remote_port = io->addr.connect.port;
-    t->remote_zone = io->addr.connect.zone;
     io->status = IDEMIP_OK;
 }
 
@@ -1039,8 +1026,6 @@ void idemip_tcp_pcb_load(embed_u8 *work)
     io->info.unsent = t->queue.unsent;
     io->info.unacked = t->queue.unacked;
     io->info.ooseq = t->queue.ooseq;
-    io->info.local_zone = t->local_zone;
-    io->info.remote_zone = t->remote_zone;
     io->info.pin = t->pin;
     io->info.tos = t->tos;
     io->info.ttl = t->ttl;
@@ -1267,7 +1252,6 @@ void idemip_tcp_pcb_listen(embed_u8 *work)
                    .bytes = EMBED_SIZEOF(TcpPcbListenEntry));
         tcp_pcb_addr_set(l->local_ip, io->listen_args.ip, n);
         l->local_port = io->listen_args.port;
-        l->local_zone = io->listen_args.zone;
         l->pin = io->listen_args.pin;
         l->backlog = io->listen_args.backlog;
         l->ip_version = io->listen_args.ip_version;

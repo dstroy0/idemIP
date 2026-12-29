@@ -1768,10 +1768,8 @@ void test_an_open_with_no_local_address_gets_the_one_of_its_path(void)
         // The addresses were in the frame of the call, so no operand names them after it.
         TEST_ASSERT_NULL(table()->addr.bind.ip);
         TEST_ASSERT_NULL(table()->addr.connect.ip);
-        TEST_ASSERT_EQUAL_UINT8(0u, table()->addr.bind.zone);
         TEST_ASSERT_EQUAL_UINT8(0u, table()->addr.bind.pin);
         TEST_ASSERT_NOT_EQUAL_UINT32_MESSAGE(0u, table()->addr.bind.rand, "the port has no random word");
-        TEST_ASSERT_EQUAL_UINT8(0u, table()->addr.connect.zone);
         (void)loaded(pcb);
         TEST_ASSERT_EQUAL_HEX8_ARRAY(local(), table()->info.local_ip, (g_ver == 4u) ? 4u : IDEMIP_IP6_ADDR_LEN);
         const embed_u16 port = table()->info.local_port;

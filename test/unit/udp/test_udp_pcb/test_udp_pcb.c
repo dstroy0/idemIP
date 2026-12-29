@@ -314,22 +314,20 @@ static embed_u16 open_binding(embed_u8 *w, embed_u8 version, embed_bool lite)
     return io->index;
 }
 
-static void bind_rand(embed_u8 *w, embed_u16 index, const embed_u8 *ip, embed_u16 port, embed_u8 zone, embed_u8 pin,
-                      embed_u32 rand)
+static void bind_rand(embed_u8 *w, embed_u16 index, const embed_u8 *ip, embed_u16 port, embed_u8 pin, embed_u32 rand)
 {
     UdpPcbIo *io = IDEMIP_UDP_PCB_IO(w);
     io->bind_args.index = index;
     io->bind_args.ip = ip;
     io->bind_args.port = port;
-    io->bind_args.zone = zone;
     io->bind_args.pin = pin;
     io->bind_args.rand = rand;
     UdpPcb.bind(w);
 }
 
-static void bind_ok(embed_u8 *w, embed_u16 index, const embed_u8 *ip, embed_u16 port, embed_u8 zone, embed_u8 pin)
+static void bind_ok(embed_u8 *w, embed_u16 index, const embed_u8 *ip, embed_u16 port, embed_u8 pin)
 {
-    bind_rand(w, index, ip, port, zone, pin, 0u);
+    bind_rand(w, index, ip, port, pin, 0u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_UDP_PCB_IO(w)->status, "a bind of a free port was refused");
 }
 
@@ -339,7 +337,6 @@ static void connect_ok(embed_u8 *w, embed_u16 index, const embed_u8 *ip, embed_u
     io->connect_args.index = index;
     io->connect_args.ip = ip;
     io->connect_args.port = port;
-    io->connect_args.zone = 0u;
     io->connect_args.pin = 0u;
     UdpPcb.connect(w);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, io->status, "a connect to a real destination was refused");
@@ -376,8 +373,6 @@ static void set_datagram_ctx(const SetDatagramArgs *args)
     io->find_args.remote_ip = args->remote_ip;
     io->find_args.remote_port = args->remote_port;
     io->find_args.cksum_len = args->cksum_len;
-    io->find_args.local_zone = 0u;
-    io->find_args.remote_zone = 0u;
     io->find_args.netif = args->netif;
 }
 
@@ -466,7 +461,7 @@ void test_close_frees_the_entry_and_a_load_then_refuses_it(void)
     UdpPcb.clear(work_a);
     UdpPcbIo *io = IDEMIP_UDP_PCB_IO(work_a);
     embed_u16 i = open_binding(work_a, 4u, EMBED_FALSE);
-    bind_ok(work_a, i, g_local, 53u, 0u, 0u);
+    bind_ok(work_a, i, g_local, 53u, 0u);
 
     io->pcb_args.index = i;
     UdpPcb.close(work_a);
@@ -517,7 +512,7 @@ void test_bind_reports_the_port_it_was_given(void)
     UdpPcb.clear(work_a);
     const UdpPcbIo *io = IDEMIP_UDP_PCB_IO(work_a);
     embed_u16 i = open_binding(work_a, 4u, EMBED_FALSE);
-    bind_ok(work_a, i, g_local, 69u, 0u, 3u);
+    bind_ok(work_a, i, g_local, 69u, 3u);
     TEST_ASSERT_EQUAL_UINT16(69u, io->port);
 
     load_ok(work_a, i);
@@ -533,7 +528,7 @@ void test_bind_of_port_any_settles_in_the_rfc6335_dynamic_range(void)
     UdpPcb.clear(work_a);
     const UdpPcbIo *io = IDEMIP_UDP_PCB_IO(work_a);
     embed_u16 i = open_binding(work_a, 4u, EMBED_FALSE);
-    bind_ok(work_a, i, g_any, IDEMIP_UDP_PCB_PORT_ANY, 0u, 0u);
+    bind_ok(work_a, i, g_any, IDEMIP_UDP_PCB_PORT_ANY, 0u);
     TEST_ASSERT_GREATER_OR_EQUAL_UINT16((embed_u16)IDEMIP_UDP_PCB_PORT_FIRST, io->port);
     TEST_ASSERT_LESS_OR_EQUAL_UINT16((embed_u16)IDEMIP_UDP_PCB_PORT_LAST, io->port);
 
@@ -548,9 +543,9 @@ void test_two_binds_of_port_any_settle_on_different_ports(void)
     const UdpPcbIo *io = IDEMIP_UDP_PCB_IO(work_a);
     embed_u16 a = open_binding(work_a, 4u, EMBED_FALSE);
     embed_u16 b = open_binding(work_a, 4u, EMBED_FALSE);
-    bind_ok(work_a, a, g_any, IDEMIP_UDP_PCB_PORT_ANY, 0u, 0u);
+    bind_ok(work_a, a, g_any, IDEMIP_UDP_PCB_PORT_ANY, 0u);
     embed_u16 first = io->port;
-    bind_ok(work_a, b, g_any, IDEMIP_UDP_PCB_PORT_ANY, 0u, 0u);
+    bind_ok(work_a, b, g_any, IDEMIP_UDP_PCB_PORT_ANY, 0u);
     TEST_ASSERT_NOT_EQUAL_UINT16(first, io->port);
 }
 
@@ -565,7 +560,7 @@ void test_the_ephemeral_draw_follows_the_callers_random_word(void)
     UdpPcb.clear(work_a);
     const UdpPcbIo *io = IDEMIP_UDP_PCB_IO(work_a);
     embed_u16 i = open_binding(work_a, 4u, EMBED_FALSE);
-    bind_rand(work_a, i, g_any, IDEMIP_UDP_PCB_PORT_ANY, 0u, 0u, 0x0F0F0F0Fu);
+    bind_rand(work_a, i, g_any, IDEMIP_UDP_PCB_PORT_ANY, 0u, 0x0F0F0F0Fu);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     const embed_u16 first = io->port;
     TEST_ASSERT_GREATER_OR_EQUAL_UINT16((embed_u16)IDEMIP_UDP_PCB_PORT_FIRST, first);
@@ -573,7 +568,7 @@ void test_the_ephemeral_draw_follows_the_callers_random_word(void)
     // The same empty table, a different word: a counter would hand out the same port either way.
     UdpPcb.clear(work_a);
     i = open_binding(work_a, 4u, EMBED_FALSE);
-    bind_rand(work_a, i, g_any, IDEMIP_UDP_PCB_PORT_ANY, 0u, 0u, 0xF0F0F0F0u);
+    bind_rand(work_a, i, g_any, IDEMIP_UDP_PCB_PORT_ANY, 0u, 0xF0F0F0F0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     const embed_u16 second = io->port;
     TEST_ASSERT_NOT_EQUAL_MESSAGE(first, second, "the draw did not follow the caller's word");
@@ -582,7 +577,7 @@ void test_the_ephemeral_draw_follows_the_callers_random_word(void)
     // the word rather than of a cursor the last call moved.
     UdpPcb.clear(work_a);
     i = open_binding(work_a, 4u, EMBED_FALSE);
-    bind_rand(work_a, i, g_any, IDEMIP_UDP_PCB_PORT_ANY, 0u, 0u, 0x0F0F0F0Fu);
+    bind_rand(work_a, i, g_any, IDEMIP_UDP_PCB_PORT_ANY, 0u, 0x0F0F0F0Fu);
     TEST_ASSERT_EQUAL_UINT16(first, io->port);
 }
 
@@ -594,12 +589,11 @@ void test_bind_refuses_an_endpoint_another_binding_carries(void)
     UdpPcbIo *io = IDEMIP_UDP_PCB_IO(work_a);
     embed_u16 a = open_binding(work_a, 4u, EMBED_FALSE);
     embed_u16 b = open_binding(work_a, 4u, EMBED_FALSE);
-    bind_ok(work_a, a, g_local, 161u, 0u, 0u);
+    bind_ok(work_a, a, g_local, 161u, 0u);
 
     io->bind_args.index = b;
     io->bind_args.ip = g_local;
     io->bind_args.port = 161u;
-    io->bind_args.zone = 0u;
     io->bind_args.pin = 0u;
     UdpPcb.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
@@ -613,8 +607,8 @@ void test_bind_admits_the_same_port_on_two_different_addresses(void)
     UdpPcb.clear(work_a);
     embed_u16 a = open_binding(work_a, 4u, EMBED_FALSE);
     embed_u16 b = open_binding(work_a, 4u, EMBED_FALSE);
-    bind_ok(work_a, a, g_local, 161u, 0u, 0u);
-    bind_ok(work_a, b, g_local2, 161u, 0u, 0u);
+    bind_ok(work_a, a, g_local, 161u, 0u);
+    bind_ok(work_a, b, g_local2, 161u, 0u);
 }
 
 // The wild address of RFC 1122 sec 4.1.3.5 and a named one are two local endpoints on one port, and a
@@ -624,8 +618,8 @@ void test_a_wildcard_and_a_named_address_are_two_bindings_of_one_port(void)
     UdpPcb.clear(work_a);
     embed_u16 a = open_binding(work_a, 4u, EMBED_FALSE);
     embed_u16 b = open_binding(work_a, 4u, EMBED_FALSE);
-    bind_ok(work_a, a, g_any, 514u, 0u, 0u);
-    bind_ok(work_a, b, g_local, 514u, 0u, 0u);
+    bind_ok(work_a, a, g_any, 514u, 0u);
+    bind_ok(work_a, b, g_local, 514u, 0u);
 }
 
 // Two wild binds of one port are the same endpoint, and nothing in a find separates them.
@@ -635,12 +629,11 @@ void test_two_wildcard_binds_of_one_port_are_refused(void)
     UdpPcbIo *io = IDEMIP_UDP_PCB_IO(work_a);
     embed_u16 a = open_binding(work_a, 4u, EMBED_FALSE);
     embed_u16 b = open_binding(work_a, 4u, EMBED_FALSE);
-    bind_ok(work_a, a, g_any, 514u, 0u, 0u);
+    bind_ok(work_a, a, g_any, 514u, 0u);
 
     io->bind_args.index = b;
     io->bind_args.ip = g_any;
     io->bind_args.port = 514u;
-    io->bind_args.zone = 0u;
     io->bind_args.pin = 0u;
     UdpPcb.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
@@ -654,13 +647,12 @@ void test_one_endpoint_on_two_interfaces_is_two_bindings(void)
     embed_u16 a = open_binding(work_a, 4u, EMBED_FALSE);
     embed_u16 b = open_binding(work_a, 4u, EMBED_FALSE);
     embed_u16 c = open_binding(work_a, 4u, EMBED_FALSE);
-    bind_ok(work_a, a, g_any, 68u, 0u, 1u);
-    bind_ok(work_a, b, g_any, 68u, 0u, 2u);
+    bind_ok(work_a, a, g_any, 68u, 1u);
+    bind_ok(work_a, b, g_any, 68u, 2u);
 
     io->bind_args.index = c;
     io->bind_args.ip = g_any;
     io->bind_args.port = 68u;
-    io->bind_args.zone = 0u;
     io->bind_args.pin = 0u;
     UdpPcb.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
@@ -674,17 +666,16 @@ void test_two_connects_off_one_local_endpoint_are_two_bindings(void)
     UdpPcbIo *io = IDEMIP_UDP_PCB_IO(work_a);
     embed_u16 a = open_binding(work_a, 4u, EMBED_FALSE);
     embed_u16 b = open_binding(work_a, 4u, EMBED_FALSE);
-    bind_ok(work_a, a, g_local, 4444u, 0u, 0u);
+    bind_ok(work_a, a, g_local, 4444u, 0u);
     connect_ok(work_a, a, g_remote, 53u);
-    bind_ok(work_a, b, g_local, 4444u, 0u, 0u);
+    bind_ok(work_a, b, g_local, 4444u, 0u);
     connect_ok(work_a, b, g_remote2, 53u);
 
     embed_u16 c = open_binding(work_a, 4u, EMBED_FALSE);
-    bind_ok(work_a, c, g_local, 4444u, 0u, 0u);
+    bind_ok(work_a, c, g_local, 4444u, 0u);
     io->connect_args.index = c;
     io->connect_args.ip = g_remote;
     io->connect_args.port = 53u;
-    io->connect_args.zone = 0u;
     io->connect_args.pin = 0u;
     UdpPcb.connect(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
@@ -696,8 +687,8 @@ void test_two_versions_do_not_conflict_on_one_port(void)
     UdpPcb.clear(work_a);
     embed_u16 a = open_binding(work_a, 4u, EMBED_FALSE);
     embed_u16 b = open_binding(work_a, 6u, EMBED_FALSE);
-    bind_ok(work_a, a, g_local, 546u, 0u, 0u);
-    bind_ok(work_a, b, g_v6_a, 546u, 0u, 0u);
+    bind_ok(work_a, a, g_local, 546u, 0u);
+    bind_ok(work_a, b, g_v6_a, 546u, 0u);
 }
 
 // --- connect and disconnect --------------------------------------------------
@@ -707,7 +698,7 @@ void test_connect_sets_the_remote_pair(void)
     UdpPcb.clear(work_a);
     const UdpPcbIo *io = IDEMIP_UDP_PCB_IO(work_a);
     embed_u16 i = open_binding(work_a, 4u, EMBED_FALSE);
-    bind_ok(work_a, i, g_local, 1024u, 0u, 0u);
+    bind_ok(work_a, i, g_local, 1024u, 0u);
     connect_ok(work_a, i, g_remote, 53u);
 
     load_ok(work_a, i);
@@ -756,7 +747,7 @@ void test_disconnect_clears_the_remote_pair_and_keeps_the_local_one(void)
     UdpPcb.clear(work_a);
     UdpPcbIo *io = IDEMIP_UDP_PCB_IO(work_a);
     embed_u16 i = open_binding(work_a, 4u, EMBED_FALSE);
-    bind_ok(work_a, i, g_local, 1025u, 0u, 7u);
+    bind_ok(work_a, i, g_local, 1025u, 7u);
     connect_ok(work_a, i, g_remote, 53u);
 
     io->pcb_args.index = i;
@@ -919,7 +910,7 @@ void test_find_delivers_to_the_only_binding(void)
     UdpPcb.clear(work_a);
     const UdpPcbIo *io = IDEMIP_UDP_PCB_IO(work_a);
     embed_u16 i = open_binding(work_a, 4u, EMBED_FALSE);
-    bind_ok(work_a, i, g_local, 69u, 0u, 0u);
+    bind_ok(work_a, i, g_local, 69u, 0u);
 
     set_datagram(work_a, 4u, g_local, 69u, g_remote, 32000u, 0u, 1u);
     UdpPcb.find(work_a);
@@ -935,8 +926,8 @@ void test_find_prefers_a_specific_local_address_over_the_wildcard(void)
     const UdpPcbIo *io = IDEMIP_UDP_PCB_IO(work_a);
     embed_u16 wild = open_binding(work_a, 4u, EMBED_FALSE);
     embed_u16 spec = open_binding(work_a, 4u, EMBED_FALSE);
-    bind_ok(work_a, wild, g_any, 123u, 0u, 0u);
-    bind_ok(work_a, spec, g_local, 123u, 0u, 0u);
+    bind_ok(work_a, wild, g_any, 123u, 0u);
+    bind_ok(work_a, spec, g_local, 123u, 0u);
 
     set_datagram(work_a, 4u, g_local, 123u, g_remote, 40000u, 0u, 1u);
     UdpPcb.find(work_a);
@@ -958,9 +949,9 @@ void test_find_prefers_a_connected_binding_over_an_unconnected_one(void)
     const UdpPcbIo *io = IDEMIP_UDP_PCB_IO(work_a);
     embed_u16 open_pcb = open_binding(work_a, 4u, EMBED_FALSE);
     embed_u16 conn_pcb = open_binding(work_a, 4u, EMBED_FALSE);
-    bind_ok(work_a, conn_pcb, g_local, 500u, 0u, 0u);
+    bind_ok(work_a, conn_pcb, g_local, 500u, 0u);
     connect_ok(work_a, conn_pcb, g_remote, 4500u);
-    bind_ok(work_a, open_pcb, g_local, 500u, 0u, 0u);
+    bind_ok(work_a, open_pcb, g_local, 500u, 0u);
 
     set_datagram(work_a, 4u, g_local, 500u, g_remote, 4500u, 0u, 1u);
     UdpPcb.find(work_a);
@@ -976,9 +967,9 @@ void test_find_passes_over_a_connected_binding_whose_remote_pair_differs(void)
     const UdpPcbIo *io = IDEMIP_UDP_PCB_IO(work_a);
     embed_u16 open_pcb = open_binding(work_a, 4u, EMBED_FALSE);
     embed_u16 conn_pcb = open_binding(work_a, 4u, EMBED_FALSE);
-    bind_ok(work_a, conn_pcb, g_local, 500u, 0u, 0u);
+    bind_ok(work_a, conn_pcb, g_local, 500u, 0u);
     connect_ok(work_a, conn_pcb, g_remote, 4500u);
-    bind_ok(work_a, open_pcb, g_local, 500u, 0u, 0u);
+    bind_ok(work_a, open_pcb, g_local, 500u, 0u);
 
     // Same source address, another Source Port.
     set_datagram(work_a, 4u, g_local, 500u, g_remote, 4501u, 0u, 1u);
@@ -1000,7 +991,7 @@ void test_find_reports_no_binding_when_the_port_is_unbound(void)
     UdpPcb.clear(work_a);
     const UdpPcbIo *io = IDEMIP_UDP_PCB_IO(work_a);
     embed_u16 i = open_binding(work_a, 4u, EMBED_FALSE);
-    bind_ok(work_a, i, g_local, 69u, 0u, 0u);
+    bind_ok(work_a, i, g_local, 69u, 0u);
 
     set_datagram(work_a, 4u, g_local, 70u, g_remote, 32000u, 0u, 1u);
     UdpPcb.find(work_a);
@@ -1028,7 +1019,7 @@ void test_find_honors_the_interface_a_binding_is_pinned_to(void)
     UdpPcb.clear(work_a);
     const UdpPcbIo *io = IDEMIP_UDP_PCB_IO(work_a);
     embed_u16 i = open_binding(work_a, 4u, EMBED_FALSE);
-    bind_ok(work_a, i, g_any, 68u, 0u, idemip_pin(0u));
+    bind_ok(work_a, i, g_any, 68u, idemip_pin(0u));
     set_datagram(work_a, 4u, g_local, 68u, g_remote, 67u, 0u, 0u);
     UdpPcb.find(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_UDP_PCB_IO(work_a)->status);
@@ -1036,7 +1027,7 @@ void test_find_honors_the_interface_a_binding_is_pinned_to(void)
     UdpPcb.find(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_UDP_PCB_IO(work_a)->status,
                                   "a pin to interface 0 took interface 1");
-    bind_ok(work_a, i, g_any, 68u, 0u, idemip_pin(2u));
+    bind_ok(work_a, i, g_any, 68u, idemip_pin(2u));
 
     set_datagram(work_a, 4u, g_local, 68u, g_remote, 67u, 0u, 1u);
     UdpPcb.find(work_a);
@@ -1055,7 +1046,7 @@ void test_find_discards_a_coverage_of_one_through_seven(void)
     UdpPcb.clear(work_a);
     UdpPcbIo *io = IDEMIP_UDP_PCB_IO(work_a);
     embed_u16 i = open_binding(work_a, 4u, EMBED_TRUE);
-    bind_ok(work_a, i, g_any, 5004u, 0u, 0u);
+    bind_ok(work_a, i, g_any, 5004u, 0u);
     io->find_args.lite = EMBED_TRUE;
 
     for (embed_u16 cov = 1u; cov < 8u; cov++)
@@ -1109,7 +1100,7 @@ void test_find_blocks_a_coverage_under_the_bindings_minimum(void)
     UdpPcb.clear(work_a);
     UdpPcbIo *io = IDEMIP_UDP_PCB_IO(work_a);
     embed_u16 i = open_binding(work_a, 4u, EMBED_TRUE);
-    bind_ok(work_a, i, g_any, 5006u, 0u, 0u);
+    bind_ok(work_a, i, g_any, 5006u, 0u);
     io->opt_args.index = i;
     io->opt_args.ttl = 64u;
     io->opt_args.mcast_ttl = 1u;
@@ -1143,7 +1134,7 @@ void test_find_keeps_a_partial_coverage_off_a_binding_that_is_not_lite(void)
     UdpPcb.clear(work_a);
     const UdpPcbIo *io = IDEMIP_UDP_PCB_IO(work_a);
     embed_u16 i = open_binding(work_a, 4u, EMBED_FALSE);
-    bind_ok(work_a, i, g_any, 5008u, 0u, 0u);
+    bind_ok(work_a, i, g_any, 5008u, 0u);
 
     set_datagram(work_a, 4u, g_local, 5008u, g_remote, 40000u, 8u, 1u);
     UdpPcb.find(work_a);
@@ -1162,7 +1153,7 @@ void test_find_compares_four_octets_for_version_4(void)
     UdpPcb.clear(work_a);
     const UdpPcbIo *io = IDEMIP_UDP_PCB_IO(work_a);
     embed_u16 i = open_binding(work_a, 4u, EMBED_FALSE);
-    bind_ok(work_a, i, g_local_tail, 7u, 0u, 0u);
+    bind_ok(work_a, i, g_local_tail, 7u, 0u);
 
     load_ok(work_a, i);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(g_local, io->info.local_ip, IDEMIP_UDP_PCB_ADDR_BYTES);
@@ -1183,7 +1174,7 @@ void test_find_compares_sixteen_octets_for_version_6(void)
     UdpPcb.clear(work_a);
     const UdpPcbIo *io = IDEMIP_UDP_PCB_IO(work_a);
     embed_u16 i = open_binding(work_a, 6u, EMBED_FALSE);
-    bind_ok(work_a, i, g_v6_a, 546u, 0u, 0u);
+    bind_ok(work_a, i, g_v6_a, 546u, 0u);
 
     set_datagram(work_a, 6u, g_v6_a, 546u, g_v6_r, 547u, 0u, 1u);
     UdpPcb.find(work_a);
@@ -1196,28 +1187,27 @@ void test_find_compares_sixteen_octets_for_version_6(void)
 }
 
 // RFC 4007 sec 6 has "all internal uses of an address to be qualified by a zone index", so the same
-// octets in two zones are two local endpoints.
+// octets on two links are two local endpoints. The pin has the interface, which is the zone index of a link.
 void test_find_separates_two_zones_of_one_address(void)
 {
     UdpPcb.clear(work_a);
     UdpPcbIo *io = IDEMIP_UDP_PCB_IO(work_a);
     embed_u16 one = open_binding(work_a, 6u, EMBED_FALSE);
     embed_u16 two = open_binding(work_a, 6u, EMBED_FALSE);
-    bind_ok(work_a, one, g_v6_a, 5353u, 1u, 0u);
-    bind_ok(work_a, two, g_v6_a, 5353u, 2u, 0u);
+    bind_ok(work_a, one, g_v6_a, 5353u, idemip_pin(1u));
+    bind_ok(work_a, two, g_v6_a, 5353u, idemip_pin(2u));
 
-    set_datagram(work_a, 6u, g_v6_a, 5353u, g_v6_r, 5353u, 0u, 1u);
-    io->find_args.local_zone = 2u;
+    set_datagram(work_a, 6u, g_v6_a, 5353u, g_v6_r, 5353u, 0u, 2u);
     UdpPcb.find(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     TEST_ASSERT_EQUAL_UINT16(two, io->index);
 
-    io->find_args.local_zone = 1u;
+    io->find_args.netif = 1u;
     UdpPcb.find(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     TEST_ASSERT_EQUAL_UINT16(one, io->index);
 
-    io->find_args.local_zone = 3u;
+    io->find_args.netif = 3u;
     UdpPcb.find(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
 }
@@ -1228,7 +1218,7 @@ void test_find_refuses_a_version_the_binding_does_not_carry(void)
     UdpPcb.clear(work_a);
     const UdpPcbIo *io = IDEMIP_UDP_PCB_IO(work_a);
     embed_u16 i = open_binding(work_a, 4u, EMBED_FALSE);
-    bind_ok(work_a, i, g_any, 5060u, 0u, 0u);
+    bind_ok(work_a, i, g_any, 5060u, 0u);
 
     set_datagram(work_a, 6u, g_v6_a, 5060u, g_v6_r, 5060u, 0u, 1u);
     UdpPcb.find(work_a);
@@ -1247,7 +1237,7 @@ void test_find_repeats(void)
     UdpPcb.clear(work_a);
     const UdpPcbIo *io = IDEMIP_UDP_PCB_IO(work_a);
     embed_u16 i = open_binding(work_a, 4u, EMBED_FALSE);
-    bind_ok(work_a, i, g_local, 161u, 0u, 0u);
+    bind_ok(work_a, i, g_local, 161u, 0u);
 
     set_datagram(work_a, 4u, g_local, 161u, g_remote, 40000u, 0u, 1u);
     UdpPcb.find(work_a);
@@ -1264,10 +1254,10 @@ void test_a_find_is_a_function_of_its_borrow_alone(void)
     UdpPcb.clear(work_a);
     UdpPcb.clear(work_b);
     embed_u16 a = open_binding(work_a, 4u, EMBED_FALSE);
-    bind_ok(work_a, a, g_local, 161u, 0u, 0u);
+    bind_ok(work_a, a, g_local, 161u, 0u);
     embed_u16 b0 = open_binding(work_b, 4u, EMBED_FALSE);
     embed_u16 b1 = open_binding(work_b, 4u, EMBED_FALSE);
-    bind_ok(work_b, b1, g_local, 161u, 0u, 0u);
+    bind_ok(work_b, b1, g_local, 161u, 0u);
     (void)b0;
 
     set_datagram(work_a, 4u, g_local, 161u, g_remote, 40000u, 0u, 1u);
@@ -1291,8 +1281,8 @@ void test_two_tables_do_not_share_a_port(void)
     UdpPcb.clear(work_b);
     embed_u16 a = open_binding(work_a, 4u, EMBED_FALSE);
     embed_u16 b = open_binding(work_b, 4u, EMBED_FALSE);
-    bind_ok(work_a, a, g_local, 161u, 0u, 0u);
-    bind_ok(work_b, b, g_local, 161u, 0u, 0u);
+    bind_ok(work_a, a, g_local, 161u, 0u);
+    bind_ok(work_b, b, g_local, 161u, 0u);
 }
 
 // --- the five-tuple a connect claims -------------------------------------------
@@ -1307,28 +1297,26 @@ void test_a_connect_claims_the_whole_five_tuple_and_not_a_part_of_it(void)
 
     // Bound and connected: 192.0.2.1:5000 to 192.0.2.9:53.
     const embed_u16 first = open_binding(work_a, 4u, EMBED_FALSE);
-    bind_ok(work_a, first, g_local, 5000u, 0u, 0u);
+    bind_ok(work_a, first, g_local, 5000u, 0u);
     connect_ok(work_a, first, g_remote, 53u);
 
     // The same local port to another remote port stands beside it, and so does the same remote
     // socket from another local address.
     const embed_u16 second = open_binding(work_a, 4u, EMBED_FALSE);
-    bind_ok(work_a, second, g_local, 5000u, 0u, 0u);
+    bind_ok(work_a, second, g_local, 5000u, 0u);
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.index = second;
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.ip = g_remote;
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.port = 54u;
-    IDEMIP_UDP_PCB_IO(work_a)->connect_args.zone = 0u;
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.pin = 0u;
     UdpPcb.connect(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_UDP_PCB_IO(work_a)->status,
                                   "a connect to another remote port was taken for the same five-tuple");
 
     const embed_u16 third = open_binding(work_a, 4u, EMBED_FALSE);
-    bind_ok(work_a, third, g_local2, 5000u, 0u, 0u);
+    bind_ok(work_a, third, g_local2, 5000u, 0u);
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.index = third;
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.ip = g_remote;
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.port = 53u;
-    IDEMIP_UDP_PCB_IO(work_a)->connect_args.zone = 0u;
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.pin = 0u;
     UdpPcb.connect(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_UDP_PCB_IO(work_a)->status,
@@ -1336,11 +1324,10 @@ void test_a_connect_claims_the_whole_five_tuple_and_not_a_part_of_it(void)
 
     // The one that repeats all of it is refused.
     const embed_u16 fourth = open_binding(work_a, 4u, EMBED_FALSE);
-    bind_ok(work_a, fourth, g_local, 5000u, 0u, 0u);
+    bind_ok(work_a, fourth, g_local, 5000u, 0u);
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.index = fourth;
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.ip = g_remote;
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.port = 53u;
-    IDEMIP_UDP_PCB_IO(work_a)->connect_args.zone = 0u;
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.pin = 0u;
     UdpPcb.connect(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_UDP_PCB_IO(work_a)->status,
@@ -1351,7 +1338,6 @@ void test_a_connect_claims_the_whole_five_tuple_and_not_a_part_of_it(void)
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.index = loose;
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.ip = g_remote;
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.port = 53u;
-    IDEMIP_UDP_PCB_IO(work_a)->connect_args.zone = 0u;
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.pin = 0u;
     UdpPcb.connect(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_UDP_PCB_IO(work_a)->status,
@@ -1371,11 +1357,10 @@ void test_a_connect_pins_the_interface_the_caller_names(void)
 {
     UdpPcb.clear(work_a);
     const embed_u16 first = open_binding(work_a, 4u, EMBED_FALSE);
-    bind_ok(work_a, first, g_local, 5000u, 0u, 1u);
+    bind_ok(work_a, first, g_local, 5000u, 1u);
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.index = first;
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.ip = g_remote;
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.port = 53u;
-    IDEMIP_UDP_PCB_IO(work_a)->connect_args.zone = 0u;
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.pin = 2u;
     UdpPcb.connect(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_UDP_PCB_IO(work_a)->status);
@@ -1385,11 +1370,10 @@ void test_a_connect_pins_the_interface_the_caller_names(void)
 
     // The same five-tuple on a third interface: no datagram reaches both, so both bindings stand.
     const embed_u16 second = open_binding(work_a, 4u, EMBED_FALSE);
-    bind_ok(work_a, second, g_local, 5000u, 0u, 3u);
+    bind_ok(work_a, second, g_local, 5000u, 3u);
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.index = second;
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.ip = g_remote;
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.port = 53u;
-    IDEMIP_UDP_PCB_IO(work_a)->connect_args.zone = 0u;
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.pin = 0u;
     UdpPcb.connect(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_UDP_PCB_IO(work_a)->status,
@@ -1406,26 +1390,23 @@ void test_a_zone_is_part_of_the_endpoint_a_connect_names(void)
 {
     UdpPcb.clear(work_a);
     const embed_u16 first = open_binding(work_a, 6u, EMBED_FALSE);
-    bind_ok(work_a, first, g_v6_a, 5000u, 1u, 0u);
+    bind_ok(work_a, first, g_v6_a, 5000u, 0u);
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.index = first;
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.ip = g_v6_r;
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.port = 53u;
-    IDEMIP_UDP_PCB_IO(work_a)->connect_args.zone = 1u;
-    IDEMIP_UDP_PCB_IO(work_a)->connect_args.pin = 0u;
+    IDEMIP_UDP_PCB_IO(work_a)->connect_args.pin = idemip_pin(1u);
     UdpPcb.connect(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_UDP_PCB_IO(work_a)->status);
 
     // The same datagram out of another zone is not from the endpoint this binding connected to.
     set_datagram(.w = work_a, .version = 6u, .local_ip = g_v6_a, .local_port = 5000u, .remote_ip = g_v6_r,
                  .remote_port = 53u, .cksum_len = IDEMIP_UDPLITE_COV_ALL, .netif = 0u);
-    IDEMIP_UDP_PCB_IO(work_a)->find_args.local_zone = 1u;
-    IDEMIP_UDP_PCB_IO(work_a)->find_args.remote_zone = 2u;
     UdpPcb.find(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_UDP_PCB_IO(work_a)->status,
                                   "a datagram from another zone answered a connected binding");
 
     // In its own zone it is the endpoint, and the binding takes it.
-    IDEMIP_UDP_PCB_IO(work_a)->find_args.remote_zone = 1u;
+    IDEMIP_UDP_PCB_IO(work_a)->find_args.netif = 1u;
     UdpPcb.find(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_UDP_PCB_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT16(first, IDEMIP_UDP_PCB_IO(work_a)->index);
@@ -1441,9 +1422,9 @@ void test_the_most_specific_binding_takes_a_datagram_whatever_order_the_table_ho
     // The specific one first, so a walk that kept the last match would hand the datagram to the
     // wildcard standing behind it.
     const embed_u16 specific = open_binding(work_a, 4u, EMBED_FALSE);
-    bind_ok(work_a, specific, g_local, 5000u, 0u, 0u);
+    bind_ok(work_a, specific, g_local, 5000u, 0u);
     const embed_u16 wildcard = open_binding(work_a, 4u, EMBED_FALSE);
-    bind_ok(work_a, wildcard, g_any, 5000u, 0u, 0u);
+    bind_ok(work_a, wildcard, g_any, 5000u, 0u);
 
     set_datagram(.w = work_a, .version = 4u, .local_ip = g_local, .local_port = 5000u, .remote_ip = g_remote,
                  .remote_port = 53u, .cksum_len = IDEMIP_UDPLITE_COV_ALL, .netif = 0u);
@@ -1459,7 +1440,7 @@ void test_a_lookup_with_no_source_address_is_refused(void)
 {
     UdpPcb.clear(work_a);
     const embed_u16 idx = open_binding(work_a, 4u, EMBED_FALSE);
-    bind_ok(work_a, idx, g_local, 5000u, 0u, 0u);
+    bind_ok(work_a, idx, g_local, 5000u, 0u);
 
     set_datagram(.w = work_a, .version = 4u, .local_ip = g_local, .local_port = 5000u, .remote_ip = g_remote,
                  .remote_port = 53u, .cksum_len = IDEMIP_UDPLITE_COV_ALL, .netif = 0u);
@@ -1476,7 +1457,7 @@ void test_a_binding_that_is_not_udp_lite_takes_no_partial_coverage_at_either_end
 {
     UdpPcb.clear(work_a);
     const embed_u16 idx = open_binding(work_a, 4u, EMBED_FALSE);
-    bind_ok(work_a, idx, g_local, 5000u, 0u, 0u);
+    bind_ok(work_a, idx, g_local, 5000u, 0u);
 
     for (unsigned k = 0; k < 2u; k++)
     {
@@ -1502,31 +1483,31 @@ void test_a_rebind_of_a_connected_binding_is_refused_only_where_the_whole_tuple_
 {
     UdpPcb.clear(work_a);
     const embed_u16 first = open_binding(work_a, 4u, EMBED_FALSE);
-    bind_ok(work_a, first, g_local, 5000u, 0u, 0u);
+    bind_ok(work_a, first, g_local, 5000u, 0u);
     connect_ok(work_a, first, g_remote, 53u);
 
     // A second binding on the same local endpoint, to another remote port.
     const embed_u16 second = open_binding(work_a, 4u, EMBED_FALSE);
-    bind_ok(work_a, second, g_local, 5000u, 0u, 0u);
+    bind_ok(work_a, second, g_local, 5000u, 0u);
     connect_ok(work_a, second, g_remote, 54u);
 
     // A third on that endpoint too, to another remote address altogether.
     const embed_u16 other = open_binding(work_a, 4u, EMBED_FALSE);
-    bind_ok(work_a, other, g_local, 5000u, 0u, 0u);
+    bind_ok(work_a, other, g_local, 5000u, 0u);
     connect_ok(work_a, other, g_remote2, 53u);
 
     // Rebinding the first to where it already stands: of the two bindings sharing its local
     // endpoint, one differs in the remote port and the other in the remote address, so the tuple is
     // still its own.
-    bind_ok(work_a, first, g_local, 5000u, 0u, 0u);
+    bind_ok(work_a, first, g_local, 5000u, 0u);
 
     // A third on another local address, to the remote socket the first holds.
     const embed_u16 third = open_binding(work_a, 4u, EMBED_FALSE);
-    bind_ok(work_a, third, g_local2, 5000u, 0u, 0u);
+    bind_ok(work_a, third, g_local2, 5000u, 0u);
     connect_ok(work_a, third, g_remote, 53u);
 
     // Moving it onto the first's local address would make the two the same five-tuple.
-    bind_rand(work_a, third, g_local, 5000u, 0u, 0u, 0u);
+    bind_rand(work_a, third, g_local, 5000u, 0u, 0u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_UDP_PCB_IO(work_a)->status,
                                   "a rebind landed a second binding on a five-tuple already held");
 }
@@ -1542,11 +1523,10 @@ void test_the_connect_scan_passes_over_what_cannot_be_the_same_tuple(void)
 
     // The other version, on the same port and the same numbers as far as they go.
     const embed_u16 sixer = open_binding(work_a, 6u, EMBED_FALSE);
-    bind_ok(work_a, sixer, g_v6_a, 5000u, 0u, 0u);
+    bind_ok(work_a, sixer, g_v6_a, 5000u, 0u);
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.index = sixer;
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.ip = g_v6_r;
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.port = 53u;
-    IDEMIP_UDP_PCB_IO(work_a)->connect_args.zone = 0u;
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.pin = 0u;
     UdpPcb.connect(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_UDP_PCB_IO(work_a)->status);
@@ -1555,24 +1535,23 @@ void test_the_connect_scan_passes_over_what_cannot_be_the_same_tuple(void)
     // host's: two unconnected bindings on one endpoint rank the same in a find, so the table does
     // not carry both, and it is the port the scan below walks past it on.
     const embed_u16 listening = open_binding(work_a, 4u, EMBED_FALSE);
-    bind_ok(work_a, listening, g_local2, 5000u, 0u, 0u);
+    bind_ok(work_a, listening, g_local2, 5000u, 0u);
 
     // The connect that walks past both of them.
     const embed_u16 talker = open_binding(work_a, 4u, EMBED_FALSE);
-    bind_ok(work_a, talker, g_local, 5000u, 0u, 0u);
+    bind_ok(work_a, talker, g_local, 5000u, 0u);
     connect_ok(work_a, talker, g_remote, 53u);
 
     // Two bindings pinned to one interface do share the endpoint, so the second is refused.
     UdpPcb.clear(work_b);
     const embed_u16 pinned = open_binding(work_b, 4u, EMBED_FALSE);
-    bind_ok(work_b, pinned, g_local, 5000u, 0u, 2u);
+    bind_ok(work_b, pinned, g_local, 5000u, 2u);
     connect_ok(work_b, pinned, g_remote, 53u);
     const embed_u16 same_pin = open_binding(work_b, 4u, EMBED_FALSE);
-    bind_ok(work_b, same_pin, g_local, 5000u, 0u, 2u);
+    bind_ok(work_b, same_pin, g_local, 5000u, 2u);
     IDEMIP_UDP_PCB_IO(work_b)->connect_args.index = same_pin;
     IDEMIP_UDP_PCB_IO(work_b)->connect_args.ip = g_remote;
     IDEMIP_UDP_PCB_IO(work_b)->connect_args.port = 53u;
-    IDEMIP_UDP_PCB_IO(work_b)->connect_args.zone = 0u;
     IDEMIP_UDP_PCB_IO(work_b)->connect_args.pin = 2u;
     UdpPcb.connect(work_b);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_UDP_PCB_IO(work_b)->status,
@@ -1740,11 +1719,11 @@ void test_udp_and_udp_lite_have_ports_of_their_own(void)
     io->find_args = (UdpPcbFindArgs){
         .local_ip = g_local, .remote_ip = g_remote, .local_port = 4001u, .remote_port = 9u, .ip_version = 4u};
     const embed_u16 lite = open_binding(work_a, 4u, EMBED_TRUE);
-    bind_ok(work_a, lite, g_local, 4001u, 0u, 0u);
+    bind_ok(work_a, lite, g_local, 4001u, 0u);
     UdpPcb.find(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "a UDP datagram went to a UDP-Lite binding");
     const embed_u16 udp = open_binding(work_a, 4u, EMBED_FALSE);
-    bind_ok(work_a, udp, g_local, 4001u, 0u, 0u);
+    bind_ok(work_a, udp, g_local, 4001u, 0u);
     UdpPcb.find(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     TEST_ASSERT_EQUAL_UINT16(udp, io->index);
@@ -1825,11 +1804,11 @@ void test_a_find_gives_each_binding_in_turn(void)
     UdpPcb.clear(work_a);
     UdpPcbIo *const io = IDEMIP_UDP_PCB_IO(work_a);
     const embed_u16 wild = open_binding(work_a, 4u, EMBED_FALSE);
-    bind_ok(work_a, wild, any, 4001u, 0u, 0u);
+    bind_ok(work_a, wild, any, 4001u, 0u);
     const embed_u16 other = open_binding(work_a, 4u, EMBED_FALSE);
-    bind_ok(work_a, other, g_local, 4002u, 0u, 0u);
+    bind_ok(work_a, other, g_local, 4002u, 0u);
     const embed_u16 exact = open_binding(work_a, 4u, EMBED_FALSE);
-    bind_ok(work_a, exact, g_local, 4001u, 0u, 0u);
+    bind_ok(work_a, exact, g_local, 4001u, 0u);
     io->find_args = (UdpPcbFindArgs){
         .local_ip = g_local, .remote_ip = g_remote, .local_port = 4001u, .remote_port = 9u, .ip_version = 4u};
     UdpPcb.find(work_a);

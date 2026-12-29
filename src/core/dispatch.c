@@ -879,8 +879,6 @@ static void d_raw(embed_u8 *work, const embed_u8 *local_ip, const embed_u8 *remo
         rp->find_args.remote_ip = remote_ip;
         rp->find_args.proto = io->proto;
         rp->find_args.ip_version = ip_version;
-        rp->find_args.local_zone = 0u;
-        rp->find_args.remote_zone = 0u;
         rp->find_args.netif = io->netif;
         RawPcb.find(ctx->raw_pcb);
         if (rp->status == IDEMIP_OK)
@@ -2157,7 +2155,6 @@ static DCookie d_tcp_cookie_open(embed_u8 *work, const embed_u8 *local_ip, const
     tp->addr.bind.index = pcb;
     tp->addr.bind.ip = local_ip;
     tp->addr.bind.port = idemip_tcp_dst_port(seg);
-    tp->addr.bind.zone = 0u;
     tp->addr.bind.pin = d_tcp_pin(work, remote_ip, ip_version);
     TcpPcb.bind(ctx->tcp_pcb);
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
@@ -2166,7 +2163,6 @@ static DCookie d_tcp_cookie_open(embed_u8 *work, const embed_u8 *local_ip, const
     tp->addr.connect.index = pcb;
     tp->addr.connect.ip = remote_ip;
     tp->addr.connect.port = idemip_tcp_src_port(seg);
-    tp->addr.connect.zone = 0u;
     TcpPcb.connect(ctx->tcp_pcb);
     tp->accept_args.index = pcb;
     tp->accept_args.listener = listener->index;
@@ -2490,8 +2486,6 @@ static void d_tcp(embed_u8 *work, const embed_u8 *local_ip, const embed_u8 *remo
     tp->find_args.local_port = idemip_tcp_dst_port(seg);
     tp->find_args.remote_port = idemip_tcp_src_port(seg);
     tp->find_args.ip_version = ip_version;
-    tp->find_args.local_zone = 0u;
-    tp->find_args.remote_zone = 0u;
     tp->find_args.netif = io->netif;
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
     tp->find_args.label = io->label;
@@ -2720,7 +2714,6 @@ static void d_tcp(embed_u8 *work, const embed_u8 *local_ip, const embed_u8 *remo
         tp->addr.bind.index = pcb;
         tp->addr.bind.ip = local_ip;
         tp->addr.bind.port = idemip_tcp_dst_port(seg);
-        tp->addr.bind.zone = 0u;
         tp->addr.bind.pin = d_tcp_pin(work, remote_ip, ip_version);
         TcpPcb.bind(ctx->tcp_pcb);
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
@@ -2729,7 +2722,6 @@ static void d_tcp(embed_u8 *work, const embed_u8 *local_ip, const embed_u8 *remo
         tp->addr.connect.index = pcb;
         tp->addr.connect.ip = remote_ip;
         tp->addr.connect.port = idemip_tcp_src_port(seg);
-        tp->addr.connect.zone = 0u;
         TcpPcb.connect(ctx->tcp_pcb);
         tp->accept_args.index = pcb;
         tp->accept_args.listener = listener.index;

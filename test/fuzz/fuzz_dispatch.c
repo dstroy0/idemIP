@@ -948,7 +948,6 @@ static void fuzz_wire(void)
         up->bind_args.index = up->index;
         up->bind_args.ip = local4;
         up->bind_args.port = (embed_u16)FUZZ_UDP_PORT;
-        up->bind_args.zone = 0u;
         up->bind_args.pin = 0u;
         UdpPcb.bind(udp_mem);
     }
@@ -963,7 +962,6 @@ static void fuzz_wire(void)
         up6->bind_args.index = up6->index;
         up6->bind_args.ip = fuzz_local_ip6;
         up6->bind_args.port = (embed_u16)FUZZ_UDP_PORT;
-        up6->bind_args.zone = 0u;
         up6->bind_args.pin = 0u;
         UdpPcb.bind(udp_mem);
     }
@@ -976,7 +974,6 @@ static void fuzz_wire(void)
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = tcp_local, .val = FUZZ_LOCAL_IP4, .width = MMGR_ENDIAN_32);
     tp->listen_args.ip = tcp_local;
     tp->listen_args.port = (embed_u16)FUZZ_TCP_PORT;
-    tp->listen_args.zone = 0u;
     tp->listen_args.pin = 0u;
     tp->listen_args.backlog = 2u;
     tp->listen_args.rcv_wnd = IDEMIP_TCP_WND;
@@ -993,7 +990,6 @@ static void fuzz_wire(void)
 #if IDEMIP_ENABLE_IPV6
     tp->listen_args.ip = fuzz_local_ip6;
     tp->listen_args.port = (embed_u16)FUZZ_TCP_PORT;
-    tp->listen_args.zone = 0u;
     tp->listen_args.pin = 0u;
     tp->listen_args.backlog = 2u;
     tp->listen_args.rcv_wnd = IDEMIP_TCP_WND;

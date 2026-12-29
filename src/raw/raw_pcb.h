@@ -56,14 +56,13 @@ typedef struct
  * @var RawPcbAddrArgs::ip    IDEMIP_RAW_PCB_ADDR_BYTES octets in the caller's storage, the first
  *                            four read when the binding's version is 4
  * @var RawPcbAddrArgs::index the entry an open reported
- * @var RawPcbAddrArgs::zone  the RFC 4007 sec 6 zone index qualifying a non-global IPv6 address
- * @var RawPcbAddrArgs::pin   the pin to an interface, which idemip_pin gives, or 0 for none
+ * @var RawPcbAddrArgs::pin   the pin to an interface, which idemip_pin gives, or 0 for none. It is the zone index of a
+ * link-local address (RFC 4007 sec 6)
  */
 typedef struct
 {
     const embed_u8 *ip;
     embed_u16 index;
-    embed_u8 zone;
     embed_u8 pin;
 } RawPcbAddrArgs;
 
@@ -105,8 +104,6 @@ typedef struct
  * @var RawPcbFindArgs::remote_ip   its Source Address
  * @var RawPcbFindArgs::proto       its Protocol field, the RECV parameter @c prot
  * @var RawPcbFindArgs::ip_version  4 or 6
- * @var RawPcbFindArgs::local_zone  the RFC 4007 sec 6 zone index of the destination
- * @var RawPcbFindArgs::remote_zone the zone index of the source
  * @var RawPcbFindArgs::netif       the interface it arrived on
  */
 typedef struct
@@ -115,8 +112,6 @@ typedef struct
     const embed_u8 *remote_ip;
     embed_u8 proto;
     embed_u8 ip_version;
-    embed_u8 local_zone;
-    embed_u8 remote_zone;
     embed_u8 netif;
 } RawPcbFindArgs;
 
@@ -129,8 +124,6 @@ typedef struct
  * @var RawPcbInfo::local_ip     the SEND parameter @c src
  * @var RawPcbInfo::remote_ip    the SEND parameter @c dst
  * @var RawPcbInfo::cksum_offset the RFC 3542 sec 3.1 IPV6_CHECKSUM offset, or -1 when disabled
- * @var RawPcbInfo::local_zone   the RFC 4007 sec 6 zone index of @c src
- * @var RawPcbInfo::remote_zone  the zone index of @c dst
  * @var RawPcbInfo::pin          the pin to an interface, which idemip_pin gives, or 0 for none
  * @var RawPcbInfo::proto        the SEND parameter @c prot
  * @var RawPcbInfo::tos          the SEND parameter @c TOS
@@ -144,8 +137,6 @@ typedef struct
     const embed_u8 *local_ip;
     const embed_u8 *remote_ip;
     embed_i16 cksum_offset;
-    embed_u8 local_zone;
-    embed_u8 remote_zone;
     embed_u8 pin;
     embed_u8 proto;
     embed_u8 tos;

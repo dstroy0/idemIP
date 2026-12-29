@@ -23,16 +23,14 @@
 
 EMBED_BEGIN_DECLS
 
-// One binding: the RFC 1122 sec 3.4 SEND parameters src, dst, prot, TOS and TTL, the RFC 4007 sec 6
-// zone of each address, the interface it is pinned to, its option bits, and the RFC 3542 sec 3.1
-// IPV6_CHECKSUM offset.
+// One binding: the RFC 1122 sec 3.4 SEND parameters src, dst, prot, TOS and TTL, the interface
+// it is pinned to, which is the RFC 4007 sec 6 zone index of a link-local address, its option bits, and the RFC 3542
+// sec 3.1 IPV6_CHECKSUM offset.
 typedef struct
 {
     embed_u8 local_ip[IDEMIP_RAW_PCB_ADDR_BYTES];
     embed_u8 remote_ip[IDEMIP_RAW_PCB_ADDR_BYTES];
     embed_i16 cksum_offset;
-    embed_u8 local_zone;
-    embed_u8 remote_zone;
     embed_u8 pin;
     embed_u8 proto;
     embed_u8 tos;
@@ -150,19 +148,6 @@ static embed_bool raw_pcb_src_allowed(embed_u8 ip_version, const embed_u8 *addr)
     return (addr[0] == 0xFFu) ? EMBED_FALSE : EMBED_TRUE;
 }
 
-// RFC 4007 sec 6 qualifies a non-global address by a zone index, since "the same non-global address
-// may be in use in more than one zone of the same scope". Index zero is that section's default
-// zone, which names no one zone, so a binding carrying it is compared on the octets alone. Only an
-// RFC 4291 address is scoped.
-static embed_bool raw_pcb_zone_ok(embed_u8 ip_version, embed_u8 entry_zone, embed_u8 dgram_zone)
-{
-    if (ip_version != 6u || entry_zone == 0u)
-    {
-        return EMBED_TRUE;
-    }
-    return (entry_zone == dgram_zone) ? EMBED_TRUE : EMBED_FALSE;
-}
-
 // --- the statics the entries delegate to -----------------------------------
 
 // Takes the first entry no open holds, initialized to the RFC 1122 sec 3.2.1.6 TOS default, "all
@@ -194,7 +179,7 @@ static void raw_pcb_take(embed_u8 *work, embed_u8 proto, embed_u8 ip_version)
     io->status = IDEMIP_BUSY;
 }
 
-// Writes the RFC 1122 sec 3.4 SEND parameter src, its RFC 4007 sec 6 zone, and the interface an
+// Writes the RFC 1122 sec 3.4 SEND parameter src, and the interface an
 // inbound datagram must have arrived on for this binding to match it.
 static void raw_pcb_set_local(embed_u8 *work, const RawPcbAddrArgs *args)
 {
@@ -214,12 +199,11 @@ static void raw_pcb_set_local(embed_u8 *work, const RawPcbAddrArgs *args)
     }
     mmgr_buf_zero(e->f.local_ip, EMBED_SIZEOF(e->f.local_ip));
     EMBED_CALL(proxim.read, ProximusCfg, .dst = e->f.local_ip, .at = args->ip, .size = len);
-    e->f.local_zone = args->zone;
     e->f.pin = args->pin;
     io->status = IDEMIP_OK;
 }
 
-// Writes the RFC 1122 sec 3.4 SEND parameter dst and its RFC 4007 sec 6 zone, and marks the binding
+// Writes the RFC 1122 sec 3.4 SEND parameter dst, and marks the binding
 // connected so a find requires the datagram's source to be it.
 static void raw_pcb_set_remote(embed_u8 *work, const RawPcbAddrArgs *args)
 {
@@ -246,7 +230,6 @@ static void raw_pcb_set_remote(embed_u8 *work, const RawPcbAddrArgs *args)
     }
     mmgr_buf_zero(e->f.remote_ip, EMBED_SIZEOF(e->f.remote_ip));
     EMBED_CALL(proxim.read, ProximusCfg, .dst = e->f.remote_ip, .at = args->ip, .size = len);
-    e->f.remote_zone = args->zone;
     e->f.connected = EMBED_TRUE;
     io->status = IDEMIP_OK;
 }
@@ -291,8 +274,6 @@ static void raw_pcb_read(embed_u8 *work, embed_u16 index)
     io->info.local_ip = e->f.local_ip;
     io->info.remote_ip = e->f.remote_ip;
     io->info.cksum_offset = e->f.cksum_offset;
-    io->info.local_zone = e->f.local_zone;
-    io->info.remote_zone = e->f.remote_zone;
     io->info.pin = e->f.pin;
     io->info.proto = e->f.proto;
     io->info.tos = e->f.tos;
@@ -329,8 +310,7 @@ static embed_bool raw_pcb_score(const RawPcbEntry *e, const RawPcbFindArgs *a, e
     embed_u8 s = 0u;
     if (!raw_pcb_is_any(e->f.local_ip, len))
     {
-        if (!idemip_bytes_eq(e->f.local_ip, a->local_ip, len) ||
-            !raw_pcb_zone_ok(e->f.ip_version, e->f.local_zone, a->local_zone))
+        if (!idemip_bytes_eq(e->f.local_ip, a->local_ip, len))
         {
             return EMBED_FALSE;
         }
@@ -338,8 +318,7 @@ static embed_bool raw_pcb_score(const RawPcbEntry *e, const RawPcbFindArgs *a, e
     }
     if (e->f.connected)
     {
-        if (!idemip_bytes_eq(e->f.remote_ip, a->remote_ip, len) ||
-            !raw_pcb_zone_ok(e->f.ip_version, e->f.remote_zone, a->remote_zone))
+        if (!idemip_bytes_eq(e->f.remote_ip, a->remote_ip, len))
         {
             return EMBED_FALSE;
         }
@@ -498,7 +477,6 @@ void idemip_raw_pcb_disconnect(embed_u8 *work)
         return;
     }
     mmgr_buf_zero(e->f.remote_ip, EMBED_SIZEOF(e->f.remote_ip));
-    e->f.remote_zone = 0u;
     e->f.connected = EMBED_FALSE;
     io->status = IDEMIP_OK;
 }

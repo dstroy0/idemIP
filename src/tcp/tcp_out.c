@@ -5969,13 +5969,12 @@ static IdemIpStatus tcp_out_local(embed_u8 *work, TcpOutWay *way)
         tcp_out_local_ends(units, a);
         return IDEMIP_ERR;
     }
-    tp->addr.bind = (TcpPcbAddrArgs){
-        .ip = chosen, .port = named, .index = pcb, .zone = info->local_zone, .pin = info->pin, .rand = isn->isn};
+    tp->addr.bind = (TcpPcbAddrArgs){.ip = chosen, .port = named, .index = pcb, .pin = info->pin, .rand = isn->isn};
     TcpPcb.bind(units->tcp_pcb);
     // The operand cannot be the storage of the TCB, which the call writes.
     embed_u8 peer[IDEMIP_TCP_PCB_ADDR_BYTES];
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = peer, .src = info->remote_ip, .bytes = EMBED_SIZEOF(peer));
-    tp->addr.connect = (TcpPcbAddrArgs){.ip = peer, .port = info->remote_port, .index = pcb, .zone = info->remote_zone};
+    tp->addr.connect = (TcpPcbAddrArgs){.ip = peer, .port = info->remote_port, .index = pcb};
     TcpPcb.connect(units->tcp_pcb);
     const IdemIpStatus status = tp->status;
     if (status != IDEMIP_OK)

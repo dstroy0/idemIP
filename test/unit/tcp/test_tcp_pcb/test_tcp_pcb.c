@@ -788,7 +788,6 @@ void test_bind_sets_the_local_half_of_the_four_tuple(void)
     IO(work_a)->addr.bind.index = idx;
     IO(work_a)->addr.bind.ip = g_local;
     IO(work_a)->addr.bind.port = 80u;
-    IO(work_a)->addr.bind.zone = 0u;
     IO(work_a)->addr.bind.pin = 3u;
     TcpPcb.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
@@ -857,7 +856,6 @@ void test_the_ephemeral_draw_steps_over_a_port_a_listener_holds(void)
     embed_u16 served = (embed_u16)IDEMIP_TCP_PCB_PORT_EPH_FIRST;
     IO(work_a)->listen_args.ip = g_local;
     IO(work_a)->listen_args.port = served;
-    IO(work_a)->listen_args.zone = 0u;
     IO(work_a)->listen_args.pin = 0u;
     IO(work_a)->listen_args.backlog = 1u;
     IO(work_a)->listen_args.rcv_wnd = IDEMIP_TCP_WND;
@@ -970,8 +968,6 @@ void test_a_lookup_at_a_version_that_names_no_address_width_is_refused(void)
     IO(work_a)->find_args.remote_ip = g_remote;
     IO(work_a)->find_args.local_port = 5001u;
     IO(work_a)->find_args.remote_port = 5000u;
-    IO(work_a)->find_args.local_zone = 0u;
-    IO(work_a)->find_args.remote_zone = 0u;
     IO(work_a)->find_args.netif = 0u;
     IO(work_a)->find_args.ip_version = 5u; // neither 4 nor 6
     TcpPcb.find(work_a);
@@ -2092,7 +2088,6 @@ void test_listen_creates_a_record_in_the_listen_state(void)
     TcpPcb.clear(work_a);
     IO(work_a)->listen_args.ip = g_local;
     IO(work_a)->listen_args.port = 80u;
-    IO(work_a)->listen_args.zone = 0u;
     IO(work_a)->listen_args.pin = 0u;
     IO(work_a)->listen_args.backlog = 4u;
     IO(work_a)->listen_args.rcv_wnd = IDEMIP_TCP_WND;
@@ -2931,10 +2926,10 @@ void test_a_connection_in_one_borrow_is_invisible_in_the_other(void)
 
 // RFC 4291 sec 2: "IPv6 addresses are 128-bit identifiers", so all sixteen octets are keyed on, and
 // RFC 4007 sec 6 zone indices qualify a non-global one.
-void test_an_ipv6_connection_keys_on_all_sixteen_octets_and_its_zone(void)
+void test_an_ipv6_connection_keys_on_all_sixteen_octets_and_its_interface(void)
 {
 #if !IDEMIP_ENABLE_IPV6
-    // No IPv6 layer, so no sixteen-octet key and no RFC 4007 zone to carry beside it.
+    // No IPv6 layer, so no sixteen-octet key.
     TEST_PASS();
 #else
     static const embed_u8 l6[IDEMIP_TCP_PCB_ADDR_BYTES] = {0xFEu, 0x80u, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01u};
@@ -2949,13 +2944,12 @@ void test_an_ipv6_connection_keys_on_all_sixteen_octets_and_its_zone(void)
     IO(work_a)->addr.bind.index = idx;
     IO(work_a)->addr.bind.ip = l6;
     IO(work_a)->addr.bind.port = 1025u;
-    IO(work_a)->addr.bind.zone = 2u;
+    IO(work_a)->addr.bind.pin = idemip_pin(1u);
     TcpPcb.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     IO(work_a)->addr.connect.index = idx;
     IO(work_a)->addr.connect.ip = r6;
     IO(work_a)->addr.connect.port = 80u;
-    IO(work_a)->addr.connect.zone = 2u;
     TcpPcb.connect(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
 
@@ -2964,8 +2958,7 @@ void test_an_ipv6_connection_keys_on_all_sixteen_octets_and_its_zone(void)
     IO(work_a)->find_args.local_port = 1025u;
     IO(work_a)->find_args.remote_port = 80u;
     IO(work_a)->find_args.ip_version = 6u;
-    IO(work_a)->find_args.local_zone = 2u;
-    IO(work_a)->find_args.remote_zone = 2u;
+    IO(work_a)->find_args.netif = 1u;
     TcpPcb.find(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT16(idx, IO(work_a)->index);
@@ -2975,27 +2968,21 @@ void test_an_ipv6_connection_keys_on_all_sixteen_octets_and_its_zone(void)
     TcpPcb.find(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
 
-    // The zone alone differs, and RFC 4007 sec 6 makes that a different address. Both halves of the
-    // pair carry one, so either of them differing is a different pair.
+    // The interface alone differs. It is the zone index of a link-local address, so this is a different address.
     IO(work_a)->find_args.remote_ip = r6;
-    IO(work_a)->find_args.remote_zone = 3u;
+    IO(work_a)->find_args.netif = 2u;
     TcpPcb.find(work_a);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IO(work_a)->status, "a remote zone that differs named the TCB anyway");
-
-    IO(work_a)->find_args.remote_zone = 2u;
-    IO(work_a)->find_args.local_zone = 3u;
-    TcpPcb.find(work_a);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IO(work_a)->status, "a local zone that differs named the TCB anyway");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IO(work_a)->status, "another interface named the TCB");
 #endif
 }
 
 // The listener half of the same. RFC 9293 sec 3.9.1.1's passive OPEN names a local socket, and over
-// IPv6 that socket carries the zone the address is scoped in. RFC 4007 sec 5 assigns "within the
+// IPv6 the pin of that socket is the zone of a link-local address. RFC 4007 sec 5 assigns "within the
 // node, a distinct 'zone index' to each zone of the same scope to which that node is attached", and
 // a segment arriving in another zone is arriving at another address.
 // The three fields ahead of it - the version, the port and the interface - each name the listener on
 // their own, and a segment differing in any one of them reaches none.
-void test_a_listener_is_matched_on_its_version_its_port_its_interface_and_its_zone(void)
+void test_a_listener_is_matched_on_its_version_its_port_and_its_interface(void)
 {
 #if !IDEMIP_ENABLE_IPV6
     TEST_PASS();
@@ -3004,7 +2991,6 @@ void test_a_listener_is_matched_on_its_version_its_port_its_interface_and_its_zo
     TcpPcb.clear(work_a);
     IO(work_a)->listen_args.ip = l6;
     IO(work_a)->listen_args.port = 443u;
-    IO(work_a)->listen_args.zone = 2u;
     IO(work_a)->listen_args.pin = idemip_pin(1u);
     IO(work_a)->listen_args.backlog = 1u;
     IO(work_a)->listen_args.rcv_wnd = IDEMIP_TCP_WND;
@@ -3017,8 +3003,6 @@ void test_a_listener_is_matched_on_its_version_its_port_its_interface_and_its_zo
     IO(work_a)->find_args.remote_ip = l6;
     IO(work_a)->find_args.local_port = 443u;
     IO(work_a)->find_args.remote_port = 5000u;
-    IO(work_a)->find_args.local_zone = 2u;
-    IO(work_a)->find_args.remote_zone = 2u;
     IO(work_a)->find_args.netif = 1u;
     IO(work_a)->find_args.ip_version = 6u;
     TcpPcb.find_listener(work_a);
@@ -3040,11 +3024,6 @@ void test_a_listener_is_matched_on_its_version_its_port_its_interface_and_its_zo
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IO(work_a)->status, "another interface reached a bound listener");
 
     IO(work_a)->find_args.netif = 1u;
-    IO(work_a)->find_args.local_zone = 3u;
-    TcpPcb.find_listener(work_a);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IO(work_a)->status, "another zone reached the listener");
-
-    IO(work_a)->find_args.local_zone = 2u;
     TcpPcb.find_listener(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IO(work_a)->status, "the segment that matched before no longer does");
 #endif
@@ -3402,7 +3381,6 @@ void test_a_lookup_differing_in_any_part_of_the_four_tuple_finds_nothing(void)
     IO(work_a)->addr.bind.index = idx;
     IO(work_a)->addr.bind.ip = g_local;
     IO(work_a)->addr.bind.port = 40000u;
-    IO(work_a)->addr.bind.zone = 0u;
     IO(work_a)->addr.bind.pin = 0u;
     TcpPcb.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
@@ -3467,7 +3445,6 @@ void test_an_active_open_is_refused_only_where_all_four_parts_already_stand_toge
         IO(work_a)->addr.bind.index = i;
         IO(work_a)->addr.bind.ip = locals[k];
         IO(work_a)->addr.bind.port = ports[k];
-        IO(work_a)->addr.bind.zone = 0u;
         IO(work_a)->addr.bind.pin = 0u;
         TcpPcb.bind(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
@@ -3483,7 +3460,6 @@ void test_an_active_open_is_refused_only_where_all_four_parts_already_stand_toge
     IO(work_a)->addr.bind.index = idx;
     IO(work_a)->addr.bind.ip = g_local;
     IO(work_a)->addr.bind.port = 40000u;
-    IO(work_a)->addr.bind.zone = 0u;
     IO(work_a)->addr.bind.pin = 0u;
     TcpPcb.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
@@ -3499,7 +3475,6 @@ void test_an_active_open_is_refused_only_where_all_four_parts_already_stand_toge
     IO(work_a)->addr.bind.index = dup;
     IO(work_a)->addr.bind.ip = g_local;
     IO(work_a)->addr.bind.port = 40000u;
-    IO(work_a)->addr.bind.zone = 0u;
     IO(work_a)->addr.bind.pin = 0u;
     TcpPcb.bind(work_a);
     IO(work_a)->addr.connect.index = dup;
@@ -3523,7 +3498,6 @@ void test_a_backlog_counts_only_the_connections_that_came_through_that_listener(
     {
         IO(work_a)->listen_args.ip = g_local;
         IO(work_a)->listen_args.port = (embed_u16)(80u + k);
-        IO(work_a)->listen_args.zone = 0u;
         IO(work_a)->listen_args.pin = 0u;
         IO(work_a)->listen_args.backlog = 1u;
         IO(work_a)->listen_args.rcv_wnd = IDEMIP_TCP_WND;
@@ -3619,7 +3593,6 @@ void test_the_ip_version_is_part_of_the_name_a_socket_is_held_under(void)
     // The same port, listened on over both versions. The second is not the socket the first holds.
     IO(work_a)->listen_args.ip = v4_local;
     IO(work_a)->listen_args.port = 80u;
-    IO(work_a)->listen_args.zone = 0u;
     IO(work_a)->listen_args.pin = 0u;
     IO(work_a)->listen_args.backlog = 2u;
     IO(work_a)->listen_args.rcv_wnd = IDEMIP_TCP_WND;
@@ -3646,7 +3619,6 @@ void test_the_ip_version_is_part_of_the_name_a_socket_is_held_under(void)
         IO(work_a)->addr.bind.index = i;
         IO(work_a)->addr.bind.ip = locals[k];
         IO(work_a)->addr.bind.port = 40000u;
-        IO(work_a)->addr.bind.zone = 0u;
         IO(work_a)->addr.bind.pin = 0u;
         TcpPcb.bind(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
