@@ -108,6 +108,8 @@ typedef struct
  * @var Ip4OptionReplyArgs::netif        the interface table, for the addresses of this host. EMBED_NULL has none.
  * @var Ip4OptionReplyArgs::addr         the Source Address of the reply, host order. The options record it.
  * @var Ip4OptionReplyArgs::timestamp    as @ref Ip4OptionUpdateArgs::timestamp, for the arrival of the request
+ * @var Ip4OptionReplyArgs::stamped      the Timestamp option of the request has the time of this node already, so the
+ *                                       reply takes it as it is
  * @var Ip4OptionReplyArgs::record_route the rule for Record Route. A rule that is not PROCESS leaves the option out.
  * @var Ip4OptionReplyArgs::timestamps   the rule for the Internet Timestamp, which works the same
  */
@@ -118,6 +120,7 @@ typedef struct
     embed_u8 *netif;
     embed_u32 addr;
     embed_u32 timestamp;
+    embed_bool stamped;
     IdemIpIp4OptionRule record_route;
     IdemIpIp4OptionRule timestamps;
 } Ip4OptionReplyArgs;

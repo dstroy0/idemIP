@@ -772,12 +772,9 @@ void idemip_forward_if_bind(embed_u8 *work)
     io->status = IDEMIP_OK;
 }
 
-void idemip_forward_input(embed_u8 *work)
+// The results start again. It returns whether the unit is bound and the operands name a datagram.
+static embed_bool forward_begin(embed_u8 *work)
 {
-    if (!work)
-    {
-        return;
-    }
     ForwardIo *const io = FORWARD_IO(work);
     const ForwardCtx *const ctx = FORWARD_CTX(work);
     const ForwardInputArgs *const args = &io->input_args;
@@ -786,16 +783,78 @@ void idemip_forward_input(embed_u8 *work)
     io->owed_type = 0u;
     io->owed_code = 0u;
     io->owed_word = 0u;
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
+    io->arrived = EMBED_NULL;
+#endif
 #if IDEMIP_ENABLE_IPV6
     io->owed_target = EMBED_NULL;
     io->owed_target_ll = EMBED_NULL;
 #endif
-    if (ctx->ready != FORWARD_READY || !ctx->bound || args->datagram == EMBED_NULL || args->link_dst == EMBED_NULL ||
-        args->netif >= IDEMIP_NETIF_COUNT)
+    return (embed_bool)(ctx->ready == FORWARD_READY && ctx->bound && args->datagram != EMBED_NULL &&
+                        args->link_dst != EMBED_NULL && args->netif < IDEMIP_NETIF_COUNT);
+}
+
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
+// A datagram for this router. The other options stay for the protocol that reads them.
+//
+// RFC 1812 sec 4.2.2.1: "If the router itself receives a datagram containing a Timestamp Option, the router MUST insert
+// the current time into the Timestamp Option (if there is space in the option to do so) before passing the option to
+// the transport layer or to ICMP for processing." RFC 1812 sec 4.2.2.1: "If space is not present, the router MUST
+// increment the Overflow Count in the option." RFC 1812 sec 5.2.1: "when a packet is delivered locally to the router,
+// its IP header MUST NOT be modified in any way (except that a router may be required to insert a timestamp into any
+// Timestamp options in the IP header)." RFC 1812 sec 4.3.3.5: "A router MUST generate a Parameter Problem message for
+// any error not specifically covered by another ICMP message."
+void idemip_forward_arrived(embed_u8 *work)
+{
+    if (!work)
     {
         return;
     }
-    const embed_u8 version = (embed_u8)(args->datagram[0] >> FORWARD_VERSION_SHIFT);
+    if (!forward_begin(work))
+    {
+        return;
+    }
+    ForwardIo *const io = FORWARD_IO(work);
+    ForwardCtx *const ctx = FORWARD_CTX(work);
+    const ForwardInputArgs *const args = &io->input_args;
+    const embed_word len = idemip_ip4_hdr_len(args->datagram);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = ctx->hdr, .src = args->datagram, .bytes = len);
+    const Ip4OptionUpdateArgs update = {.hdr = ctx->hdr,
+                                        .netif = ctx->units.netif,
+                                        .out_addr =
+                                            forward_netif(work, args->netif, idemip_ip4_src(args->datagram))->addr,
+                                        .timestamp = args->now_ms | FORWARD_OTHER_CLOCK,
+                                        .source_route = IDEMIP_IP4_OPTION_PASS,
+                                        .record_route = IDEMIP_IP4_OPTION_PASS,
+                                        .timestamps = ctx->units.timestamps};
+    const Ip4OptionUpdate done = ip4_forward_options.update(&update);
+    if (done.result == IDEMIP_IP4_OPTIONS_PROBLEM)
+    {
+        forward_owe(io, (embed_u8)IDEMIP_ICMP_PARAMETER_PROBLEM, (embed_u8)IDEMIP_ICMP_PP_POINTER,
+                    (embed_u32)done.pointer << IDEMIP_ICMP_POINTER_SHIFT);
+        return;
+    }
+    if (done.result == IDEMIP_IP4_OPTIONS_OK)
+    {
+        const embed_bool same = (embed_bool)(EMBED_CALL(memor.cmp, MemoriaCfg, .src = ctx->hdr, .other = args->datagram,
+                                                        .bytes = len) == 0);
+        io->arrived = same ? EMBED_NULL : ctx->hdr;
+        io->status = IDEMIP_OK;
+    }
+}
+#endif
+
+void idemip_forward_input(embed_u8 *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    if (!forward_begin(work))
+    {
+        return;
+    }
+    const embed_u8 version = (embed_u8)(FORWARD_IO(work)->input_args.datagram[0] >> FORWARD_VERSION_SHIFT);
 #if IDEMIP_ENABLE_IPV4
     if (version == IDEMIP_IP4_VERSION)
     {

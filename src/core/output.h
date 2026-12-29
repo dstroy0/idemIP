@@ -167,6 +167,7 @@ typedef struct
  *                                   at 1, and IDEMIP_IP_DEFAULT_TTL is the other one
  * @var OutputSend4Args::netif       the interface to send on, or IDEMIP_OUTPUT_NETIF_ANY
  * @var OutputSend4Args::df          Don't Fragment
+ * @var OutputSend4Args::stamped     the Timestamp option of @c request has the time of this node already
  * @var OutputSend4Args::probe       Don't Fragment, and the MTU of the link is the only bound of the length. A
  *                                   transport or an application searches the path MTU with it (RFC 4821 sec 9, RFC
  *                                   8899 sec 3)
@@ -188,6 +189,7 @@ typedef struct
 #endif
 #if IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
     const embed_u8 *request;
+    embed_bool stamped;
 #endif
     embed_u32 dst;
     embed_u32 src;

@@ -121,6 +121,8 @@ typedef struct
  * @var ForwardIo::owed_target    with a Redirect of IPv6, the better first hop, IDEMIP_IP6_ADDR_LEN octets. It stands
  *                                until the next call
  * @var ForwardIo::owed_target_ll its hardware address, or null where no cache has it
+ * @var ForwardIo::arrived        with arrived, the header with the time of this router, or null where the datagram
+ * stays as it is. It stands until the next call
  * @var ForwardIo::owed_word      the 32 bits behind the checksum of the message: a pointer, an MTU, or the gateway of a
  *                                Redirect of IPv4
  * @var ForwardIo::status         OK where the datagram went on, BUSY where the send path has no room and the datagram
@@ -138,6 +140,9 @@ typedef struct
 #if IDEMIP_ENABLE_IPV6
     const embed_u8 *owed_target;
     const embed_u8 *owed_target_ll;
+#endif
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
+    const embed_u8 *arrived;
 #endif
     embed_u32 owed_word;
     IdemIpStatus status;
@@ -174,6 +179,8 @@ typedef struct
  * @var ForwardNs::bind    take the units that this one runs. It takes back each interface
  * @var ForwardNs::if_bind take one interface
  * @var ForwardNs::input   route one datagram, and send it or say why not
+ * @var ForwardNs::arrived take a datagram of IPv4 for this router, in the same operands. Its Timestamp option gets the
+ *                         time (RFC 1812 sec 4.2.2.1). ERR for one that goes no further, with a message or with none
  */
 typedef struct
 {
@@ -181,18 +188,29 @@ typedef struct
     void (*const bind)(embed_u8 *work);
     void (*const if_bind)(embed_u8 *work);
     void (*const input)(embed_u8 *work);
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
+    void (*const arrived)(embed_u8 *work);
+#endif
 } ForwardNs;
 
 void idemip_forward_clear(embed_u8 *work);
 void idemip_forward_bind(embed_u8 *work);
 void idemip_forward_if_bind(embed_u8 *work);
 void idemip_forward_input(embed_u8 *work);
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
+void idemip_forward_arrived(embed_u8 *work);
+#endif
 
 /** @brief The one symbol this module exports. Immutable, so it costs no RAM. */
-EMBED_TABLE_STORAGE ForwardNs Forward EMBED_UNUSED = {.clear = idemip_forward_clear,
-                                                      .bind = idemip_forward_bind,
-                                                      .if_bind = idemip_forward_if_bind,
-                                                      .input = idemip_forward_input};
+EMBED_TABLE_STORAGE ForwardNs Forward EMBED_UNUSED = {
+    .clear = idemip_forward_clear,
+    .bind = idemip_forward_bind,
+    .if_bind = idemip_forward_if_bind,
+    .input = idemip_forward_input,
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
+    .arrived = idemip_forward_arrived,
+#endif
+};
 
 EMBED_END_DECLS
 

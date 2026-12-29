@@ -307,3 +307,15 @@ src/tcp/tcp_out.c
 test_tcp_send.test_a_size_that_a_probe_finds_is_for_each_connection_of_the_path
 -            way->probe = EMBED_TRUE;
 +            way->probe = EMBED_FALSE;
+
+[a router leaves its time out of a datagram for itself]
+src/core/forward.c
+test_router_link.test_a_router_puts_its_time_in_a_datagram_for_itself
+-        io->arrived = same ? EMBED_NULL : ctx->hdr;
++        io->arrived = same ? ctx->hdr : EMBED_NULL;
+
+[an Echo Reply of a router has its time two times]
+src/core/dispatch.c
+test_router_link.test_an_echo_reply_of_a_router_has_its_time_once
+-        D_CTX(work)->stamped = EMBED_TRUE;
++        D_CTX(work)->stamped = EMBED_FALSE;

@@ -653,6 +653,240 @@ void test_a_source_route_that_ends_at_this_router(void)
 #endif
 }
 
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
+// A datagram for this router with a Timestamp option of 12 octets, which has room for two times. @p pointer and @p
+// flags are its third and its fourth octet.
+static embed_u8 *timed(embed_u8 proto, embed_u8 pointer, embed_u8 flags)
+{
+    embed_u8 *const ip = r_datagram4(R4_HOST0, R4_OWN0, 12u, 8u);
+    embed_u8 *const option = ip + IDEMIP_IPV4_HDR_LEN;
+    idemip_ip4_set_proto(ip, proto);
+    mmgr_buf_zero(option, 12u);
+    option[0] = IDEMIP_IP4_OPT_TS;
+    option[1] = 12u;
+    option[2] = pointer;
+    option[3] = flags;
+    idemip_ip4_recksum(ip);
+    return ip;
+}
+
+static embed_u32 word_at(const embed_u8 *at)
+{
+    // Explicit cast narrows the read to its width.
+    return (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = at, .width = MMGR_ENDIAN_32);
+}
+#endif
+
+// The router puts its time in the option before the protocol gets the datagram. With no room, the overflow count goes
+// up. The clock counts from the start of this node, so the high order bit is on (RFC 791 sec 3.1).
+//
+// RFC 1812 sec 4.2.2.1: "If the router itself receives a datagram containing a Timestamp Option, the router MUST insert
+// the current time into the Timestamp Option (if there is space in the option to do so) before passing the option to
+// the transport layer or to ICMP for processing." RFC 1812 sec 4.2.2.1: "If space is not present, the router MUST
+// increment the Overflow Count in the option."
+void test_a_router_puts_its_time_in_a_datagram_for_itself(void)
+{
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
+    arrive(0u, timed(OURS, 5u, 0u), 40u);
+    TEST_ASSERT_EQUAL_UINT32(1u, r_count(IDEMIP_STAT_IP4_IN_DELIVERS));
+    const embed_u8 *ip = g_last.frame + g_last.ip_off;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, idemip_ip4_verify(ip, 40u));
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(9u, ip[22], "the pointer names the next free place");
+    TEST_ASSERT_EQUAL_HEX32(0x80000000u | g_now, word_at(ip + 24));
+    TEST_ASSERT_EQUAL_HEX32(0u, word_at(ip + 28));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(r_in + IDEMIP_ETH_HDR_LEN + 32u, ip + 32, 8u);
+
+    arrive(0u, timed(OURS, 13u, 0u), 40u);
+    ip = g_last.frame + g_last.ip_off;
+    TEST_ASSERT_EQUAL_UINT8(13u, ip[22]);
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x10u, ip[23], "the overflow count is the high four bits");
+
+    // A datagram with other options alone stays in its own frame.
+    embed_u8 *const other = timed(OURS, 5u, 0u);
+    other[IDEMIP_IPV4_HDR_LEN] = IDEMIP_IP4_OPT_RR;
+    idemip_ip4_recksum(other);
+    arrive(0u, other, 40u);
+    TEST_ASSERT_EQUAL_HEX32(0u, g_last.act & IDEMIP_DISPATCH_ACT_REASSEMBLED);
+    TEST_ASSERT_EQUAL_UINT8(5u, (g_last.frame + g_last.ip_off)[22]);
+    TEST_ASSERT_EQUAL_UINT32(3u, r_count(IDEMIP_STAT_IP4_IN_DELIVERS));
+#else
+    TEST_IGNORE_MESSAGE("the build has no option of a router");
+#endif
+}
+
+// With flag 1 an address goes ahead of each time. It is the one of the interface that the datagram came by.
+void test_a_time_of_this_router_has_the_address_of_its_interface(void)
+{
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
+    static const embed_u32 host[2] = {R4_HOST0, R4_HOST1};
+    static const embed_u32 own[2] = {R4_OWN0, R4_OWN1};
+    for (embed_u8 port = 0u; port < 2u; port++)
+    {
+        embed_u8 *const ip = timed(OURS, 5u, 1u);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ip + IDEMIP_IP4_OFF_SRC, .val = host[port],
+                   .width = MMGR_ENDIAN_32);
+        idemip_ip4_set_dst(ip, own[port]);
+        idemip_ip4_recksum(ip);
+        arrive(port, ip, 40u);
+        const embed_u8 *const got = g_last.frame + g_last.ip_off;
+        TEST_ASSERT_EQUAL_UINT8(13u, got[22]);
+        TEST_ASSERT_EQUAL_HEX32(own[port], word_at(got + 24));
+        TEST_ASSERT_EQUAL_HEX32(0x80000000u | g_now, word_at(got + 28));
+    }
+#else
+    TEST_IGNORE_MESSAGE("the build has no option of a router");
+#endif
+}
+
+// A host has no such rule, and the rule that the application gives forward.h is for each datagram that this router
+// reads.
+void test_a_time_that_nobody_asked_this_node_for_stays_out(void)
+{
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
+    IDEMIP_FORWARD_IO(r.forward)->bind_args.timestamps = IDEMIP_IP4_OPTION_PASS;
+    Forward.bind(r.forward);
+    arrive(0u, timed(OURS, 5u, 0u), 40u);
+    TEST_ASSERT_EQUAL_UINT8(5u, (g_last.frame + g_last.ip_off)[22]);
+    IDEMIP_FORWARD_IO(r.forward)->bind_args.timestamps = IDEMIP_IP4_OPTION_DROP;
+    Forward.bind(r.forward);
+    arrive(0u, timed(OURS, 5u, 0u), 40u);
+    went_no_further(IDEMIP_DISPATCH_DROP_IP4_OPTION);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, r_logged, "the rule sends no message");
+    bind_receive_path(EMBED_FALSE);
+    arrive(0u, timed(OURS, 5u, 0u), 40u);
+    TEST_ASSERT_EQUAL_UINT8(5u, (g_last.frame + g_last.ip_off)[22]);
+    TEST_ASSERT_EQUAL_UINT32(2u, r_count(IDEMIP_STAT_IP4_IN_DELIVERS));
+#else
+    TEST_IGNORE_MESSAGE("the build has no option of a router");
+#endif
+}
+
+// An option in error gets the message, and its pointer names the octet. The datagram goes no further.
+//
+// RFC 1812 sec 4.3.3.5: "A router MUST generate a Parameter Problem message for any error not specifically covered by
+// another ICMP message."
+void test_a_timestamp_in_error_for_this_router_gets_a_message(void)
+{
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS && IDEMIP_ENABLE_ICMP_ERRORS
+    arrive(0u, timed(OURS, 6u, 0u), 40u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_IP4_OPTION, g_last.drop);
+    TEST_ASSERT_EQUAL_UINT32(1u, r_count(IDEMIP_STAT_IP4_IN_HDR_ERRORS));
+    const embed_u8 *const message = message4(0u, IDEMIP_ICMP_PARAMETER_PROBLEM, IDEMIP_ICMP_PP_POINTER);
+    TEST_ASSERT_EQUAL_UINT8(22u, message[4]);
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(6u, message[8 + 22], "the header in the message is the one that came");
+#else
+    TEST_IGNORE_MESSAGE("the build has no option of a router");
+#endif
+}
+
+// The router writes the time in a borrow of IDEMIP_REASS_BYTES octets. A longer datagram goes no further, and it
+// counts.
+void test_a_timed_datagram_longer_than_the_buffer_is_dropped(void)
+{
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
+    static embed_u8 frame[IDEMIP_ETH_HDR_LEN + IDEMIP_REASS_BYTES + 1u];
+    for (embed_word more = 0u; more < 2u; more++)
+    {
+        embed_u8 *const ip = timed(OURS, 5u, 0u);
+        idemip_ip4_set_total_len(ip, (embed_u16)(IDEMIP_REASS_BYTES + more));
+        idemip_ip4_recksum(ip);
+        idemip_eth_build(frame, r_mac[0], r_host_mac[0], IDEMIP_ETHERTYPE_IPV4);
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = frame + IDEMIP_ETH_HDR_LEN, .src = ip, .bytes = 40u);
+        seen()->input_args = (DispatchInputArgs){.frame = frame,
+                                                 .len = IDEMIP_ETH_HDR_LEN + IDEMIP_REASS_BYTES + more,
+                                                 .now_ms = g_now,
+                                                 .desc = IDEMIP_DISPATCH_DESC_NONE};
+        Dispatch.input(g_dispatch);
+        TEST_ASSERT_EQUAL((more != 0u), seen()->drop == IDEMIP_DISPATCH_DROP_IP4_OPTION);
+        TEST_ASSERT_EQUAL_UINT32((embed_u32)more, r_count(IDEMIP_STAT_IP4_IN_DISCARDS));
+    }
+    TEST_ASSERT_EQUAL_UINT32(1u, r_count(IDEMIP_STAT_IP4_IN_DELIVERS));
+#else
+    TEST_IGNORE_MESSAGE("the build has no option of a router");
+#endif
+}
+
+// A datagram that came in fragments gets the time when it is whole, and an option in error stops it there.
+void test_a_timed_datagram_in_fragments(void)
+{
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
+    embed_u8 *reass = EMBED_NULL;
+    idemip_test_borrow(&reass, IDEMIP_IP4_REASS_BORROW, idemip_owner_ip4_reass);
+    Ip4Reass.clear(reass);
+    seen()->bind_args.ip4_reass = reass;
+    Dispatch.bind(g_dispatch);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, seen()->status);
+    seen()->if_args = (DispatchIfArgs){.index = 0u};
+    Dispatch.if_bind(g_dispatch);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, seen()->status);
+    static embed_u8 frame[4][IDEMIP_ETH_FRAME_MAX];
+    for (unsigned i = 0u; i < 4u; i++)
+    {
+        // The second datagram has a pointer in error, and its own Identification.
+        const embed_bool good = (embed_bool)(i < 2u);
+        embed_u8 *const ip = timed(OURS, good ? 5u : 6u, 0u);
+        idemip_ip4_set_id(ip, good ? 1u : 2u);
+        idemip_ip4_set_flags_frag(ip, ((i & 1u) == 0u) ? IDEMIP_IP4_FLAG_MF : 1u);
+        idemip_ip4_recksum(ip);
+        idemip_eth_build(frame[i], r_mac[0], r_host_mac[0], IDEMIP_ETHERTYPE_IPV4);
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = frame[i] + IDEMIP_ETH_HDR_LEN, .src = ip, .bytes = 40u);
+        seen()->input_args = (DispatchInputArgs){.frame = frame[i],
+                                                 .len = IDEMIP_ETH_HDR_LEN + 40u,
+                                                 .out = g_out[0],
+                                                 .out_cap = IDEMIP_ETH_FRAME_MAX,
+                                                 .now_ms = g_now,
+                                                 .desc = (embed_u16)i,
+                                                 .netif = 0u};
+        Dispatch.input(g_dispatch);
+        if (i == 1u)
+        {
+            const embed_u8 *const whole = seen()->frame + seen()->ip_off;
+            TEST_ASSERT_EQUAL_UINT16(48u, idemip_ip4_total_len(whole));
+            TEST_ASSERT_EQUAL_UINT8(9u, whole[22]);
+            TEST_ASSERT_EQUAL_HEX32(0x80000000u | g_now, word_at(whole + 24));
+        }
+    }
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_IP4_OPTION, seen()->drop);
+    TEST_ASSERT_EQUAL_UINT32(1u, r_count(IDEMIP_STAT_IP4_IN_DELIVERS));
+    TEST_ASSERT_EQUAL_UINT32(1u, r_count(IDEMIP_STAT_IP4_IN_HDR_ERRORS));
+#else
+    TEST_IGNORE_MESSAGE("the build has no option of a router");
+#endif
+}
+
+// The reply to an Echo Request has the time of this router one time.
+//
+// RFC 1812 sec 4.3.3.6: "If a Record Route and/or Timestamp option is received in an ICMP Echo Request, this option
+// (these options) SHOULD be updated to include the current router and included in the IP header of the Echo Reply
+// message"
+void test_an_echo_reply_of_a_router_has_its_time_once(void)
+{
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
+    for (embed_u8 i = 0u; i < 2u; i++)
+    {
+        seen()->if_args =
+            (DispatchIfArgs){.dma = r.dma[i], .index = i, .source_routing = EMBED_TRUE, .echo_options = EMBED_TRUE};
+        Dispatch.if_bind(g_dispatch);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, seen()->status);
+    }
+    embed_u8 *const ip = timed(IDEMIP_IP4_PROTO_ICMP, 5u, 0u);
+    mmgr_buf_zero(ip + 32, 8u);
+    ip[32] = IDEMIP_ICMP_ECHO;
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ip + 34, .val = idemip_cksum(ip + 32, 8u),
+               .width = MMGR_ENDIAN_16);
+    arrive(0u, ip, 40u);
+    TEST_ASSERT_EQUAL_UINT(1u, r_logged);
+    (void)message4(0u, IDEMIP_ICMP_ECHO_REPLY, 0u);
+    const embed_u8 *const out = r_sent(0u, 0u, r_host_mac[0]);
+    TEST_ASSERT_EQUAL_UINT8(32u, idemip_ip4_hdr_len(out));
+    TEST_ASSERT_EQUAL_UINT8(9u, out[22]);
+    TEST_ASSERT_EQUAL_HEX32(0x80000000u | g_now, word_at(out + 24));
+    TEST_ASSERT_EQUAL_HEX32(0u, word_at(out + 28));
+#else
+    TEST_IGNORE_MESSAGE("the build has no option of a router");
+#endif
+}
+
 // RFC 1122 sec 3.2.1.8 (c) has the options before reassembly. The whole datagram then takes the steps.
 //
 // RFC 1812 sec 4.2.2.8: "a router MUST support reassembly of datagrams that it delivers to itself."

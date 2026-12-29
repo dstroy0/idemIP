@@ -1246,7 +1246,8 @@ static void out_build(embed_u8 *work, embed_u8 *dgram, const Ip4Path *path, cons
                                           .hdr = dgram,
                                           .netif = OUT_CTX(work)->units.netif,
                                           .addr = path->src,
-                                          .timestamp = OUT_IO(work)->now_ms | OUT_TIMESTAMP_OTHER_CLOCK};
+                                          .timestamp = OUT_IO(work)->now_ms | OUT_TIMESTAMP_OTHER_CLOCK,
+                                          .stamped = args->stamped};
         (void)ip4_forward_options.reply(&reply);
     }
 #else

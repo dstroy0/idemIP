@@ -266,7 +266,11 @@ EMBED_ENUM_BYTE(
     IDEMIP_DISPATCH_DROP_FORWARD,
     /** udpInErrors: the options of UDP. The binding refuses them or needs one that is not there (RFC 9868 sec 15), an
      *  UNSAFE option is one that this node does not know (sec 12), or the fragment makes no datagram (sec 11.4). */
-    IDEMIP_DISPATCH_DROP_UDP_OPTIONS, );
+    IDEMIP_DISPATCH_DROP_UDP_OPTIONS,
+    /** ipSystemStatsInHdrErrors: the options of a datagram for this router are in error (RFC 1812 sec 4.3.3.5), and
+     *  ipSystemStatsInDiscards: the rule of forward.h drops the Timestamp option, or the borrow is too short for the
+     *  datagram with its time. */
+    IDEMIP_DISPATCH_DROP_IP4_OPTION, );
 
 /** @brief Which table the pcb index a delivery names belongs to. */
 EMBED_ENUM_BYTE(IdemIpDispatchPcb,

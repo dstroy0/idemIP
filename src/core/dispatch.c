@@ -139,6 +139,9 @@ typedef struct
     embed_bool forwarded; ///< the datagram in hand is one of another host, so its message is one of a router
 #endif
 #endif
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
+    embed_bool stamped; ///< the datagram in hand has the time of this router, so its reply takes the option as it is
+#endif
 #endif
 #if IDEMIP_ENABLE_UDP
     embed_u8 *udp_pcb;
@@ -3783,19 +3786,15 @@ static embed_bool d_ip4_route_ends(embed_u8 *work, const embed_u8 *ip4)
 }
 #endif
 
-// The datagram with its last address as the destination, for one whose source route took its last steps here. The steps
-// write the header, so the datagram goes into the borrow for it. Null for one that the borrow has no room for.
-static const embed_u8 *d_ip4_at_end(embed_u8 *work, const embed_u8 *ip4, embed_word total_len)
+#if D_ROUTE_STEPS
+// The datagram in the borrow for it, where this node can write its header. Null for one that the borrow has no room
+// for.
+static embed_u8 *d_ip4_writable(embed_u8 *work, const embed_u8 *ip4, embed_word total_len, IdemIpDispatchDrop too_long)
 {
-#if D_ROUTE_STEPS && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
     embed_u8 *const whole = D_WHOLE(work) + IDEMIP_ETH_HDR_LEN;
-    if (!ip4_forward_options.next(ip4).found)
-    {
-        return ip4;
-    }
     if (total_len > IDEMIP_REASS_BYTES)
     {
-        d_drop(work, IDEMIP_DISPATCH_DROP_SOURCE_ROUTE);
+        d_drop(work, too_long);
         d_bump(work, IDEMIP_STAT_IP4_IN_DISCARDS);
         return EMBED_NULL;
     }
@@ -3804,7 +3803,74 @@ static const embed_u8 *d_ip4_at_end(embed_u8 *work, const embed_u8 *ip4, embed_w
         EMBED_CALL(memor.cpy, MemoriaCfg, .dst = whole, .src = ip4, .bytes = total_len);
         d_whole(work);
     }
-    (void)ip4_forward_options.here(whole, D_CTX(work)->netif);
+    return whole;
+}
+#endif
+
+// A datagram for this node, as the protocol gets it. A router puts its time in the Timestamp option, and the unit of
+// forward.h has the rule for that. Null for one that goes no further.
+//
+// RFC 1812 sec 4.2.2.1: "If the router itself receives a datagram containing a Timestamp Option, the router MUST insert
+// the current time into the Timestamp Option (if there is space in the option to do so) before passing the option to
+// the transport layer or to ICMP for processing."
+static const embed_u8 *d_ip4_stamped(embed_u8 *work, const embed_u8 *ip4, embed_word total_len)
+{
+#if D_ROUTE_STEPS
+    DispatchIo *const io = D_IO(work);
+    embed_u8 *const unit = D_CTX(work)->forward;
+    const embed_word hdr_len = idemip_ip4_hdr_len(ip4);
+    if (unit == EMBED_NULL || hdr_len == IDEMIP_IPV4_HDR_LEN)
+    {
+        return ip4;
+    }
+    ForwardIo *const fw = IDEMIP_FORWARD_IO(unit);
+    fw->input_args = (ForwardInputArgs){.datagram = ip4,
+                                        .link_dst = idemip_eth_dst(io->input_args.frame),
+                                        .now_ms = io->input_args.now_ms,
+                                        .netif = io->netif};
+    Forward.arrived(unit);
+    if (fw->status != IDEMIP_OK)
+    {
+        if (fw->owed)
+        {
+            d_owe(work, fw->owed_type, fw->owed_code, fw->owed_word);
+        }
+        d_drop(work, IDEMIP_DISPATCH_DROP_IP4_OPTION);
+        d_bump(work, fw->owed ? IDEMIP_STAT_IP4_IN_HDR_ERRORS : IDEMIP_STAT_IP4_IN_DISCARDS);
+        return EMBED_NULL;
+    }
+    if (fw->arrived == EMBED_NULL)
+    {
+        return ip4;
+    }
+    embed_u8 *const whole = d_ip4_writable(work, ip4, total_len, IDEMIP_DISPATCH_DROP_IP4_OPTION);
+    if (whole != EMBED_NULL)
+    {
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = whole, .src = fw->arrived, .bytes = hdr_len);
+        D_CTX(work)->stamped = EMBED_TRUE;
+    }
+    return whole;
+#else
+    (void)work;
+    (void)total_len;
+    return ip4;
+#endif
+}
+
+// The datagram with its last address as the destination, for one whose source route took its last steps here. The steps
+// write the header, so the datagram goes into the borrow for it. Null for one that the borrow has no room for.
+static const embed_u8 *d_ip4_at_end(embed_u8 *work, const embed_u8 *ip4, embed_word total_len)
+{
+#if D_ROUTE_STEPS && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
+    if (!ip4_forward_options.next(ip4).found)
+    {
+        return ip4;
+    }
+    embed_u8 *const whole = d_ip4_writable(work, ip4, total_len, IDEMIP_DISPATCH_DROP_SOURCE_ROUTE);
+    if (whole != EMBED_NULL)
+    {
+        (void)ip4_forward_options.here(whole, D_CTX(work)->netif);
+    }
     return whole;
 #else
     (void)work;
@@ -4104,13 +4170,17 @@ static void d_ip4(embed_u8 *work, const embed_u8 *ip4, embed_word avail)
         {
             const embed_u8 *const whole = io->frame + io->ip_off;
             (void)d_ip4_at_end(work, whole, idemip_ip4_total_len(whole));
-            d_ip4_proto(work, whole, idemip_ip4_hdr_len(whole), idemip_ip4_total_len(whole));
+            if (d_ip4_stamped(work, whole, idemip_ip4_total_len(whole)) != EMBED_NULL)
+            {
+                d_ip4_proto(work, whole, idemip_ip4_hdr_len(whole), idemip_ip4_total_len(whole));
+            }
         }
         return;
     }
 
     // (5) passes the encapsulated message to the appropriate transport-layer protocol module
-    const embed_u8 *const ours = d_ip4_at_end(work, ip4, total_len);
+    const embed_u8 *ours = d_ip4_at_end(work, ip4, total_len);
+    ours = (ours != EMBED_NULL) ? d_ip4_stamped(work, ours, total_len) : EMBED_NULL;
     if (ours != EMBED_NULL)
     {
         d_ip4_proto(work, ours, hdr_len, total_len);
@@ -5601,6 +5671,7 @@ static void d_send4(embed_u8 *work)
     reply = (embed_bool)(reply && !ctx->owed);
 #endif
     args.request = reply ? ip4 : EMBED_NULL;
+    args.stamped = ctx->stamped;
 #endif
     // RFC 3927 sec 3.2: a link-local address is one host on each link, so its answer goes by the link of the question.
     if ((args.dst & D_LINK_LOCAL_MASK) == D_LINK_LOCAL)
@@ -6085,6 +6156,9 @@ void idemip_dispatch_input(embed_u8 *work)
     io->status = IDEMIP_OK;
     D_CTX(work)->counted = a->again;
     io->input_args.again = EMBED_FALSE;
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
+    D_CTX(work)->stamped = EMBED_FALSE;
+#endif
 #if IDEMIP_ENABLE_ICMP_ERRORS && (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6)
     D_CTX(work)->owed = EMBED_FALSE;
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY

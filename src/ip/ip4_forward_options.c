@@ -398,8 +398,9 @@ static embed_word ip4_forward_options_collect(const Ip4OptionReplyArgs *args, em
         }
         embed_u8 *const option = out + used;
         EMBED_CALL(memor.cpy, MemoriaCfg, .dst = option, .src = area + at.at, .bytes = at.len);
-        const embed_u8 error =
-            is_record ? ip4_forward_options_record(&here, option) : ip4_forward_options_stamp(&here, option);
+        const embed_u8 error = is_record       ? ip4_forward_options_record(&here, option)
+                               : args->stamped ? 0u
+                                               : ip4_forward_options_stamp(&here, option);
         if (error != 0u)
         {
             return 0u;
