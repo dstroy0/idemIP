@@ -3172,7 +3172,8 @@ src/dhcp/dhcp6.c:dhcp6_name_ok 7b5e34398c34 41eba1ceec04
 src/dhcp/dhcp6.c:dhcp6_names_client 6d13e6b15909 9604d2c87dd3
 src/dhcp/dhcp6.c:dhcp6_next_rt 281f03022f7c 275617846a10
 src/dhcp/dhcp6.c:dhcp6_ntp_source a204218aef38 2d871644b6a0
-src/dhcp/dhcp6.c:dhcp6_offer_count bf6a43349933 c2da4ca90e55
+src/dhcp/dhcp6.c:dhcp6_offer_count 47dec5b9fc60 c2da4ca90e55
+src/dhcp/dhcp6.c:dhcp6_offers 1832e984197f c2da4ca90e55
 src/dhcp/dhcp6.c:dhcp6_opts_ok b0b1a6cad71c 2d871644b6a0
 src/dhcp/dhcp6.c:dhcp6_pace 6f1f4b0768cd 6807a249d284
 src/dhcp/dhcp6.c:dhcp6_publish 03064665cdf7 39129b52464c

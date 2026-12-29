@@ -16,7 +16,8 @@
 #
 # A line with `share` for its head has a function whose loops go around the same work: the loops below it with this quotient in
 # their ceiling have their turns in common over one call, so the loops of the function do not multiply them. The value behind
-# the colon is how many times they have the ceiling together.
+# the colon is how many times they have the ceiling together. A quotient of `n` is of the octets of one message: the value is
+# then the number of times that the loops go over these octets, an @, and the text of the length in the function.
 #
 # A line with `most` and a function for its head has a function that reaches that other one so many times at most in one call,
 # with all the loops between the two.
@@ -497,7 +498,7 @@ dhcp6_take_ntp | while (d != EMBED_NULL) && (io->ntp_count < IDEMIP_DHCP6_NTP_MA
 dhcp6_ia_find | while data != EMBED_NULL && (dlen < IDEMIP_DHCP6_IA_NA_FIXED_LEN || (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = data, .width = MMGR_ENDIAN_32) != iaid) | packet | n / IDEMIP_DHCP6_OPT_HDR_LEN : olen | each option has a header of four octets
 dhcp6_exclude_read | for embed_u32 at = 0u; at + 1u < dlen; at++ | define | IDEMIP_IP6_ADDR_LEN
 dhcp6_lease_next | while data != EMBED_NULL | packet | n / IDEMIP_DHCP6_OPT_HDR_LEN + 1 : view->len | each option has a header of four octets
-dhcp6_offer_count | while more && lease.valid_s == 0u | packet | n / IDEMIP_DHCP6_OPT_HDR_LEN + 1 : olen | each option has a header of four octets
+dhcp6_offers | while more && lease.valid_s == 0u | packet | n / IDEMIP_DHCP6_OPT_HDR_LEN + 1 : olen | each option has a header of four octets
 dhcp6_slot | for embed_u8 at = dhcp6_slot_first(ia); at < dhcp6_slot_end(ia); at++ | define | DHCP6_LEASE_COUNT | the leases of one association are a part of the table
 dhcp6_take_ia | for embed_u8 at = dhcp6_slot_first(ia); at < dhcp6_slot_end(ia); at++ | define | DHCP6_LEASE_COUNT | the leases of one association are a part of the table
 dhcp6_take_ia | while dhcp6_lease_next(&view, &lease) | packet | n / IDEMIP_DHCP6_OPT_HDR_LEN + 1 : view.len | each option has a header of four octets
@@ -505,6 +506,10 @@ dhcp6_mask | size mmgr_buf_zero (embed_word)(IDEMIP_IP6_ADDR_LEN - whole - 1u) |
 dhcp6_put_code | size dhcp6_put ctx->cfg->duid_len | define | IDEMIP_DHCP6_DUID_MAX | bind refuses a longer one, RFC 9915 sec 11.1
 dhcp6_put_code | size dhcp6_put ctx->server_duid_len | define | IDEMIP_DHCP6_DUID_MAX | the client keeps no longer one, RFC 9915 sec 11.1
 dhcp6_take_server_duid | size mmgr_proxim_read dlen | define | IDEMIP_DHCP6_DUID_MAX | the client keeps no longer one, RFC 9915 sec 11.1
+dhcp6_ia_find | share | packet | n / IDEMIP_DHCP6_OPT_HDR_LEN : 2 @ olen | each search goes on behind the option that the last one gave
+dhcp6_lease_next | share | packet | n / IDEMIP_DHCP6_OPT_HDR_LEN : 3 @ view->len | each turn goes on behind the option that it read, and each lease has options of its own
+dhcp6_offers | share | packet | n / IDEMIP_DHCP6_OPT_HDR_LEN : 7 @ olen | each turn goes on behind the option that it read, and each lease has options of its own
+dhcp6_take_ia | share | packet | n / IDEMIP_DHCP6_OPT_HDR_LEN : 7 @ olen | each turn goes on behind the option that it read, and each lease has options of its own
 
 [src/dns/dns.c]
 dns_deref | while *off < len | define | IDEMIP_DNS_PTR_HOPS_MAX + 1
@@ -534,6 +539,9 @@ dns_match | size idemip_bytes_eq alen | define | IDEMIP_DNS_ADDR_LEN | 4 or 16
 dns_cache_absence | size dns_name_store text | define | DNS_NAME_BYTES | a name, RFC 1035 sec 2.3.4
 dns_query_register | size dns_name_store text | define | DNS_NAME_BYTES | a name, RFC 1035 sec 2.3.4
 dns_take | size dns_name_store text | define | DNS_NAME_BYTES | a name, RFC 1035 sec 2.3.4
+dns_name_eq_wire | share | define | IDEMIP_DNS_PTR_HOPS_MAX : 5 | the hops of a name have one count, over all of its labels, and each label of the two names has a turn that is no hop
+dns_name_eq_text | share | define | IDEMIP_DNS_PTR_HOPS_MAX : 3 | the hops of a name have one count, over all of its labels, and each label has a turn that is no hop
+dns_name_read | share | define | IDEMIP_DNS_PTR_HOPS_MAX : 3 | the hops of a name have one count, over all of its labels, and each label has a turn that is no hop
 
 [src/dns/resolver.c]
 idemip_resolver_udp_in | size idemip_bytes_eq rslv_width(args.ipv6) | define | IDEMIP_IP6_ADDR_LEN | 4 or 16
@@ -545,6 +553,7 @@ rslv_reverse4 | for embed_word left = IDEMIP_DNS_A_RDLEN; left != 0u; left-- | d
 rslv_reverse6 | for embed_word left = IDEMIP_DNS_ADDR_LEN; left != 0u; left-- | define | IDEMIP_DNS_ADDR_LEN
 idemip_resolver_learn | size mmgr_memor_cpy width | define | IDEMIP_IP6_ADDR_LEN | 4 or 16
 rslv_rank | size mmgr_memor_cpy (embed_word)dns->count * IDEMIP_DNS_ADDR_LEN | define | IDEMIP_DNS_ADDRESSES * IDEMIP_DNS_ADDR_LEN | the addresses of a name
+rslv_read | octets idemip_dns_input | define | IDEMIP_RESOLVER_STREAM_BYTES | the messages have the octets of the stream together
 
 [src/icmp/icmp6_in.c]
 icmp6_in_refill | while elapsed >= (embed_u32)IDEMIP_ICMP6_ERR_TOKEN_MS && ctx->tokens < (embed_u8)IDEMIP_ICMP6_ERR_BUCKET | define | IDEMIP_ICMP6_ERR_BUCKET
@@ -757,6 +766,7 @@ ndp_option | for embed_word at = header; at < args->len; at += idemip_icmp6_nd_o
 ndp_router_advert | for embed_word at = IDEMIP_ICMP6_RA_HDR_LEN; at < args->len; at += idemip_icmp6_nd_opt_len(msg + at) | packet | n / 8 : args->len | each option has eight octets or more
 ndp_take_nat64 | for embed_u8 i = 0u; i < dns->count; i++ | define | IDEMIP_DNS_ADDRESSES
 ndp_router_advert | most ndp_test | define | NDP_ROWS | each test is of an address with a row of its own
+ndp_router_advert | octets ndp_option_in | define | IDEMIP_MESSAGE_BYTES | the options have the octets of the message together
 
 [src/nd/ra.c]
 ra_seconds | while rest >= 1000u | constant | 8 | each turn leaves less than one part in 1000 of a word of 64 bits

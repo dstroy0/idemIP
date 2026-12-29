@@ -147,8 +147,13 @@ def ceilings(code, root, unknown=None):
                 one.path, one.text.count("\n", 0, at) + 1, one.name, other, size.text))
         out[key] = said("packet", wcet_length.MESSAGE, "")
     bad += ["%s: %s has no such loop: %s" % key for key in lines if key not in used or key[:2] not in code.functions]
-    bad += ["%s: %s %s has a size in %s, and no call gives it" % (key + (wcet_spans.SIZES,)) for key in sizes if key not in fresh]
+    # The build that measures the sizes writes the table again, so a row that no call uses is no fault there.
+    bad += ["%s: %s %s has a size in %s, and no call gives it" % (key + (wcet_spans.SIZES,)) for key in sizes if key not in fresh and not unknown]
     for path, function, head in lines:
+        if head == "share" and bool(N.search(out[(path, function, head)].ceiling)) != ("@" in out[(path, function, head)].value):
+            bad.append("%s: %s shares a quotient of `n` with no length, or a length with no `n`" % (path, function))
+        if head == "share" and re.search(r" [+-] ", re.sub(r"\([^()]*\)", "", out[(path, function, head)].ceiling)):
+            bad.append("%s: %s shares a sum, and each term of a bound has factors alone" % (path, function))
         if head == "share" and not sharing(code, out, path, function):
             bad.append("%s: %s reaches no loop with the ceiling that it shares" % (path, function))
     return out, list(dict.fromkeys(bad))
@@ -433,8 +438,8 @@ class Costs:
 
     @staticmethod
     def has(names, ceiling):
-        """Whether a product has the quotient @p ceiling for one of its factors."""
-        return any(name == ceiling for name, _ in names)
+        """Whether a product has the quotient @p ceiling for one of its factors, or the one of a whole message for its `n`."""
+        return any(name in (ceiling, N.sub(wcet_length.MESSAGE, ceiling)) for name, _ in names)
 
     def stream(self, cost, chunk, path):
         """(the turns of a stream with no octet, the turns of one chunk). The turns of n octets are not more than the first and the

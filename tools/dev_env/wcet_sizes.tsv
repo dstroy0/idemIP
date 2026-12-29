@@ -83,8 +83,8 @@ src/dhcp/dhcp6.c	dhcp6_drop_unnamed	size mmgr_buf_zero EMBED_SIZEOF(ctx->lease[a
 src/dhcp/dhcp6.c	dhcp6_enter_declined	size mmgr_buf_zero EMBED_SIZEOF(ctx->lease[0])	56
 src/dhcp/dhcp6.c	dhcp6_expire	size mmgr_buf_zero EMBED_SIZEOF(*lease)	56
 src/dhcp/dhcp6.c	dhcp6_lease_read	size mmgr_buf_zero EMBED_SIZEOF(*out)	56
-src/dhcp/dhcp6.c	dhcp6_offer_count	size mmgr_buf_zero EMBED_SIZEOF(lease)	56
-src/dhcp/dhcp6.c	dhcp6_offer_count	size mmgr_buf_zero EMBED_SIZEOF(view)	24
+src/dhcp/dhcp6.c	dhcp6_offers	size mmgr_buf_zero EMBED_SIZEOF(lease)	56
+src/dhcp/dhcp6.c	dhcp6_offers	size mmgr_buf_zero EMBED_SIZEOF(view)	24
 src/dhcp/dhcp6.c	dhcp6_publish	size mmgr_memor_set EMBED_SIZEOF(io->prefixes)	88
 src/dhcp/dhcp6.c	dhcp6_put_ia	size mmgr_buf_zero EMBED_SIZEOF(any)	56
 src/dhcp/dhcp6.c	dhcp6_take_ia	size mmgr_buf_zero EMBED_SIZEOF(*slot)	56

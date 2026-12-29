@@ -88,18 +88,26 @@ def planted(code, ceilings, entries, members=True):
                 if line:
                     sizes[one.path].append((one, at, other[1], size, carried.scale, line))
     # A call that shares the turns of the loops below it: its number, and what each turn of such a loop adds to it.
-    shares, shared = {}, collections.defaultdict(str)
+    shares, shared, limits = {}, collections.defaultdict(str), collections.defaultdict(str)
     for (path, function, head), said in sorted(ceilings.items()):
         if head == "share":
             number = len(order)
             one = code.functions[(path, function)][0]
             order.append(wcet_code.Loop(path, function, head, 1, one.text.count("\n", 0, one.begin) + 1, 0, 0, 0, said.ceiling))
+            if "@" in said.value:
+                # The loops go over one message, so their turns together have a limit from its length.
+                times, length = [text.strip() for text in said.value.split("@")]
+                limits[(path, function)] += " WCET_MOST(%d, (embed_u64)(%s) * (embed_u64)(%s)); " % (
+                    number, times, wcet.N.sub("((embed_u64)(%s))" % length, said.ceiling))
+                for loop in wcet.sharing(code, ceilings, path, function):
+                    shared[(loop.path, loop.function, loop.head)] += "wcet_most(%du); " % number
+                continue
             shares[(path, function)] = number
             for loop in wcet.sharing(code, ceilings, path, function):
                 top = ceilings[(loop.path, loop.function, loop.head)].ceiling
                 shared[(loop.path, loop.function, loop.head)] += "wcet_shared(%du, (embed_u64)(%s) * (embed_u64)(%s)); " % (number, said.value, top)
     # A function that another one reaches so many times at most.
-    limits, limited = collections.defaultdict(str), collections.defaultdict(str)
+    limited = collections.defaultdict(str)
     for (path, function, head), said in sorted(ceilings.items()):
         if head.startswith("most "):
             number = len(order)

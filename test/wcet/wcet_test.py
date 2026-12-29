@@ -321,6 +321,11 @@ class Spans(Tree):
         self.assertEqual(self.go(call, ("src/unit.c", "idemip_unit_go", head, "80")), 2 + 2 * 28)
         self.assertIn("and no call gives it", self.go("mmgr_buf_zero(io, 4u)", ("src/unit.c", "idemip_unit_go", head, "80"))[0])
 
+    def test_the_build_that_measures_takes_a_row_that_no_call_uses(self):
+        stale = ("src/unit.c", "idemip_unit_go", "size mmgr_buf_zero EMBED_SIZEOF(*io)", "80")
+        self.assertIn("and no call gives it", self.go("mmgr_buf_zero(io, 4u)", stale)[0])
+        self.assertEqual(wcet.ceilings(wcet_code.Code(self.root), self.root, unknown="1")[1], [])
+
     def test_what_a_compiler_alone_has(self):
         for text, one in (("EMBED_SIZEOF(io->ctl)", True), ("(embed_word)IDEMIP_A - EMBED_SIZEOF(Row)", True), ("ROW_BYTES * 2u", True),
                           ("len - EMBED_SIZEOF(Row)", False), ("held->len", False)):
@@ -428,6 +433,39 @@ class Shared(Tree):
         self.assertEqual(order[0].head, "share")
         self.assertIn("void idemip_unit_go(embed_u8 *work)\n{ WCET_SHARE(0u); ", text)
         self.assertEqual(text.count("wcet_shared(0u, (embed_u64)(4) * (embed_u64)(IDEMIP_ROWS / 2)); "), 1)
+
+    # The leaf goes over what the call before it left of one message.
+    MESSAGE = ("static void leaf(embed_word left)\n{\n    while (left != 0u)\n    {\n        left = step(left);\n    }\n}\n"
+               "void idemip_unit_go(embed_u8 *work, embed_word len)\n{\n    while (more())\n    {\n        leaf(len - at());\n    }\n}\n"
+               "void idemip_unit_leaf(embed_u8 *work)\n{\n}\n")
+    PARTS = "leaf | while left != 0u | packet | n / 4 : left | why\nidemip_unit_go | while more() | constant | 10 | why"
+
+    def test_the_turns_of_one_message_are_not_a_product(self):
+        self.put("src/unit.c", self.MESSAGE)
+        go, share = ("src/unit.c", "idemip_unit_go"), "\nidemip_unit_go | share | packet | n / 4 : 1 @ len | why"
+        # 10 turns, each with a leaf of 400 turns for a message of 1600 octets. Together the leaves have 400.
+        self.assertEqual(self.costs(self.PARTS).of(go).turns, 10 + 10 * 400)
+        self.assertEqual(self.costs(self.PARTS + share).of(go).turns, 10 + 400)
+        code = wcet_code.Code(self.root)
+        tops, bad = wcet.ceilings(code, self.root)
+        self.assertEqual(bad, [])
+        before, wcet.ROOT = wcet.ROOT, self.root
+        self.addCleanup(setattr, wcet, "ROOT", before)
+        text = wcet_count.planted(code, tops, {})[0]["src/unit.c"]
+        self.assertIn("WCET_MOST(0, (embed_u64)(1) * (embed_u64)(((embed_u64)(len)) / 4)); ", text)
+        self.assertEqual(text.count("wcet_most(0u); "), 1)
+
+    def test_a_share_of_a_message_has_the_length(self):
+        self.put("src/unit.c", self.MESSAGE)
+        for value in ("n / 4 : 1", "IDEMIP_ROWS / 2 : 1 @ len"):
+            self.put(wcet.REGISTER, "[src/unit.c]\n%s\nidemip_unit_go | share | packet | %s | why\n" % (self.PARTS, value))
+            self.assertIn("a quotient of `n` with no length, or a length with no `n`", wcet.ceilings(wcet_code.Code(self.root), self.root)[1][0])
+
+    def test_a_share_of_a_sum(self):
+        # A term of the bound has factors and no sum, so a line with a sum changes no bound.
+        self.put(wcet.REGISTER, "[src/unit.c]\nleaf | while going() | define | IDEMIP_ROWS / 2 + 1 | why\nidemip_unit_go | while more() | constant | 10 | why"
+                                "\nidemip_unit_go | share | define | IDEMIP_ROWS / 2 + 1 : 4 | why\n")
+        self.assertIn("shares a sum", wcet.ceilings(wcet_code.Code(self.root), self.root)[1][0])
 
     def test_a_share_with_no_such_loop(self):
         self.put(wcet.REGISTER, "[src/unit.c]\n%s\nidemip_unit_go | share | define | IDEMIP_ROWS / 3 : 4 | why\n" % self.LINES)

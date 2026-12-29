@@ -1835,6 +1835,21 @@ static embed_bool dhcp6_lease_next(Dhcp6Ia *view, Dhcp6Lease *out)
     return EMBED_FALSE;
 }
 
+// Whether a message gives a usable lease for an association that the client wants.
+static embed_bool dhcp6_offers(Dhcp6Ctx *ctx, embed_u8 ia, const embed_u8 *opts, embed_word olen)
+{
+    Dhcp6Ia view;
+    mmgr_buf_zero(&view, EMBED_SIZEOF(view));
+    Dhcp6Lease lease;
+    mmgr_buf_zero(&lease, EMBED_SIZEOF(lease));
+    embed_bool more = dhcp6_wants(ctx, ia) && dhcp6_ia_find(ctx, ia, opts, olen, &view) == DHCP6_SAYS_YES;
+    while (more && lease.valid_s == 0u)
+    {
+        more = dhcp6_lease_next(&view, &lease);
+    }
+    return more;
+}
+
 // How many of the associations that the client wants a message gives a usable lease for.
 //
 // RFC 7084 sec 4.2: "it MUST accept an IA_PD option in DHCPv6 Advertise/Reply messages, even if the message does not
@@ -1844,16 +1859,7 @@ static embed_u8 dhcp6_offer_count(Dhcp6Ctx *ctx, const embed_u8 *opts, embed_wor
     embed_u8 count = 0u;
     for (embed_u8 ia = 0u; ia < DHCP6_IA_COUNT; ia++)
     {
-        Dhcp6Ia view;
-        mmgr_buf_zero(&view, EMBED_SIZEOF(view));
-        Dhcp6Lease lease;
-        mmgr_buf_zero(&lease, EMBED_SIZEOF(lease));
-        embed_bool more = dhcp6_wants(ctx, ia) && dhcp6_ia_find(ctx, ia, opts, olen, &view) == DHCP6_SAYS_YES;
-        while (more && lease.valid_s == 0u)
-        {
-            more = dhcp6_lease_next(&view, &lease);
-        }
-        count = (embed_u8)(count + (more ? 1u : 0u));
+        count = (embed_u8)(count + (dhcp6_offers(ctx, ia, opts, olen) ? 1u : 0u));
     }
     return count;
 }

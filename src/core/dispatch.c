@@ -6093,13 +6093,13 @@ void idemip_dispatch_input(embed_u8 *work)
 #if IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_FORWARD
     D_CTX(work)->forwarded = EMBED_FALSE;
 #endif
+#endif
     d_frame(work);
+#if IDEMIP_ENABLE_ICMP_ERRORS && (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6)
     if (D_CTX(work)->owed)
     {
         d_send_owed(work);
     }
-#else
-    d_frame(work);
 #endif
 #if (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6) && IDEMIP_ENABLE_IP_OUTPUT
     d_send(work);
