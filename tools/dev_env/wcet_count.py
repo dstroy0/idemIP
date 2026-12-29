@@ -18,23 +18,58 @@ import sys
 
 import wcet
 import wcet_code
+import wcet_length
 
 HOOK = "test/wcet/wcet_turns.h"
 INCLUDE = '#include "%s"\n' % HOOK
 
 
-def planted(code, ceilings):
+def bounds(code, ceilings, rows):
+    """(path, function) to the bound of each entry as an expression of C, from the rows of the table. An entry whose length an
+    earlier call gave has no such expression."""
+    follow, out = wcet.lengths(code, ceilings), {}
+    for row in rows:
+        key = (row["file"], row["function"])
+        carried, bodies = follow.of(key), code.functions[key]
+        if wcet_length.HELD in carried:
+            continue
+        # A driver of a suite can call the library itself, and its turns are then in the call around it. So an entry that calls the
+        # driver by itself has no test here, and neither has one whose length is an operand that it reads later.
+        if any(code.pointers(one) for one in bodies) or any(
+                wcet.N.search(top.ceiling) and not wcet_length.carried(one, top.value) for one in bodies
+                for (path, function, _), top in ceilings.items() if (path, function) == (one.path, one.name) and top.value):
+            continue
+        given = []
+        for one in sorted(carried):
+            name = wcet_length.parameters(code.functions[key][0])[one.place]
+            each = "(%s)" % " - ".join("%s->%s" % (name, member) for member in one.member.split(" - ")) if one.member else name
+            given.append("(embed_u64)%s * (%s)" % ("(%s ? %s : 0u)" % (name, each) if one.member else each, one.scale))
+        octets = "0u"
+        for text in given:
+            octets = "(%s > %s ? %s : %s)" % (text, octets, text, octets) if octets != "0u" else "(%s)" % text
+        if row["chunk"] != "-":
+            out[key] = "wcet_stream(%sULL, %sULL, %s, %s)" % (row["turns"], row["chunk_turns"], row["chunk"], octets)
+        elif given:
+            # The bound of the stack is for a message of so many octets.
+            out[key] = "%s <= %s ? %sULL : (~0ULL >> 1)" % (octets, wcet_length.MESSAGE, row["turns"])
+        else:
+            out[key] = row["turns"] + "ULL"
+    return out
+
+
+def planted(code, ceilings, entries):
     """The new text of each file, and the loops in the order of their numbers."""
     order, out = [], {}
     follow = wcet.lengths(code, ceilings)
     sizes = collections.defaultdict(list)
-    for bodies in code.functions.values():
-        for one in bodies:
-            for at, other in code.calls(one):
-                for size, carried in follow.sizes(one, at, other):
-                    line = follow.line(one, other, size)
-                    if line:
-                        sizes[one.path].append((one, at, other[1], size, carried.scale, line))
+    # A function that two files have is in the list of each of them, so each file takes its own ones.
+    own = [one for (path, _), bodies in code.functions.items() for one in bodies if one.path == path]
+    for one in own:
+        for at, other in code.calls(one):
+            for size, carried in follow.sizes(one, at, other):
+                line = follow.line(one, other, size)
+                if line:
+                    sizes[one.path].append((one, at, other[1], size, carried.scale, line))
     # A call that shares the turns of the loops below it: its number, and what each turn of such a loop adds to it.
     shares, shared = {}, collections.defaultdict(str)
     for (path, function, head), said in sorted(ceilings.items()):
@@ -46,32 +81,51 @@ def planted(code, ceilings):
             for loop in wcet.sharing(code, ceilings, path, function):
                 top = ceilings[(loop.path, loop.function, loop.head)].ceiling
                 shared[(loop.path, loop.function, loop.head)] += "wcet_shared(%du, (embed_u64)(%s) * (embed_u64)(%s)); " % (number, said.value, top)
+    # A function that another one reaches so many times at most.
+    limits, limited = collections.defaultdict(str), collections.defaultdict(str)
+    for (path, function, head), said in sorted(ceilings.items()):
+        if head.startswith("most "):
+            number = len(order)
+            one = code.functions[(path, function)][0]
+            order.append(wcet_code.Loop(path, function, head, 1, one.text.count("\n", 0, one.begin) + 1, 0, 0, 0, said.ceiling))
+            limits[(path, function)] += " WCET_MOST(%d, (embed_u64)(%s)); " % (number, said.ceiling)
+            for key in wcet.below(code, (path, function)):
+                if key[1] == head[5:]:
+                    limited[key] += " wcet_most(%du); " % number
+    totals = {}
+    for key, bound in sorted(entries.items()):
+        one = code.functions[key][0]
+        for each in code.functions[key]:
+            totals[(each.path, each.name)] = " WCET_ENTRY(%du, %s); " % (len(order), bound)
+        order.append(wcet_code.Loop(key[0], key[1], "entry", 1, one.text.count("\n", 0, one.begin) + 1, 0, 0, 0, bound))
     for path, text in code.files.items():
         with open(os.path.join(wcet.ROOT, path), encoding="utf-8", newline="") as handle:
             raw = handle.read().replace("\r\n", "\n")
         puts = []
-        for functions in [one for key, one in code.functions.items() if key[0] == path]:
-            for function in functions:
-                if (path, function.name) in shares:
-                    puts.append((function.begin + 1, 0, " WCET_SHARE(%du); " % shares[(path, function.name)]))
-                for loop in code.loops[(path, function.begin)]:
-                    number = len(order)
-                    order.append(loop)
-                    said = ceilings[(loop.path, loop.function, loop.head)]
-                    # A name of its own, because a function can have an n.
-                    top = "(embed_u64)(%s)" % re.sub(r"\bn\b", "wcet_n_%d" % number, said.ceiling)
-                    start = "embed_u64 wcet_turns_%d = 0u; " % number
-                    if said.value:
-                        start += "const embed_u64 wcet_n_%d = (embed_u64)(%s); " % (number, said.value)
-                    start += "const embed_u64 wcet_top_%d = %s; " % (number, top)
-                    if said.mode == "all":
-                        # The count is of the call, so it starts with the function.
-                        puts.append((function.begin + 1, 0, " embed_u64 wcet_turns_%d = 0u; " % number))
-                        start = start.replace("embed_u64 wcet_turns_%d = 0u; " % number, "")
-                    puts.append((loop.begin, 1, "{ " + start))
-                    puts.append((loop.body + 1, 1, " wcet_turn(%du, ++wcet_turns_%d, wcet_top_%d); %s" % (
-                        number, number, number, shared[(loop.path, loop.function, loop.head)])))
-                    puts.append((loop.end, 0, " }"))
+        for function in [one for one in own if one.path == path]:
+            begins = totals.get((path, function.name), "") + limits[(path, function.name)] + limited[(path, function.name)]
+            if begins:
+                puts.append((function.begin + 1, 0, begins))
+            if (path, function.name) in shares:
+                puts.append((function.begin + 1, 0, " WCET_SHARE(%du); " % shares[(path, function.name)]))
+            for loop in code.loops[(path, function.begin)]:
+                number = len(order)
+                order.append(loop)
+                said = ceilings[(loop.path, loop.function, loop.head)]
+                # A name of its own, because a function can have an n.
+                top = "(embed_u64)(%s)" % re.sub(r"\bn\b", "wcet_n_%d" % number, said.ceiling)
+                start = "embed_u64 wcet_turns_%d = 0u; " % number
+                if said.value:
+                    start += "const embed_u64 wcet_n_%d = (embed_u64)(%s); " % (number, said.value)
+                start += "const embed_u64 wcet_top_%d = %s; " % (number, top)
+                if said.mode == "all":
+                    # The count is of the call, so it starts with the function.
+                    puts.append((function.begin + 1, 0, " embed_u64 wcet_turns_%d = 0u; " % number))
+                    start = start.replace("embed_u64 wcet_turns_%d = 0u; " % number, "")
+                puts.append((loop.begin, 1, "{ " + start))
+                puts.append((loop.body + 1, 1, " wcet_turn(%du, ++wcet_turns_%d, wcet_top_%d); %s" % (
+                    number, number, number, shared[(loop.path, loop.function, loop.head)])))
+                puts.append((loop.end, 0, " }"))
         for function, at, name, size, scale, said in sizes[path]:
             number = len(order)
             order.append(wcet_code.Loop(path, function.name, "size %s %s" % (name, size.text), 1, function.text.count("\n", 0, at) + 1,
@@ -102,16 +156,20 @@ def plant():
     if any(INCLUDE in text for text in code.files.values()):
         print("the counters are in this tree already")
         return 1
-    texts, order = planted(code, ceilings)
+    rows, bad = wcet.rows_of(wcet.ROOT)
+    if bad:
+        print("\n".join(bad))
+        return 1
+    texts, order = planted(code, ceilings, bounds(code, ceilings, rows))
     for path, text in texts.items():
         with open(os.path.join(wcet.ROOT, path), "w", encoding="utf-8", newline="\n") as handle:
             handle.write(text)
     os.makedirs(os.path.join(wcet.ROOT, "build"), exist_ok=True)
     with open(os.path.join(wcet.ROOT, "build", "wcet_loops.tsv"), "w", encoding="utf-8", newline="\n") as handle:
         for one in order:
-            said = ceilings[(one.path, one.function, one.head)]
+            said = ceilings.get((one.path, one.function, one.head)) or wcet.said("define", one.ceiling, "")
             handle.write("\t".join((one.path, one.function, str(one.line), one.head, said.kind, said.text)) + "\n")
-    print("%d loops have a counter" % len(order))
+    print("%d loops and entries have a counter" % len(order))
     return 0
 
 
@@ -136,10 +194,14 @@ def read(folders):
         # The ceiling of a loop of chance is a number that it passes only with a small chance.
         bad += 1
         print("%s:%s %s: %d turns in %s, and the ceiling is %d: %s (%s)" % (path, line, function, turns, program, top, text, kind))
-    unseen = [one for number, one in enumerate(order) if number not in most]
+    # Some entries have no caller in any program, and docs/wcet.tsv shows them with no time.
+    entries = [number for number, one in enumerate(order) if one[3] == "entry"]
+    unseen = [one for number, one in enumerate(order) if number not in most and one[3] != "entry"]
     for path, function, line, head, _, _ in unseen:
         print("%s:%s %s: no program enters the loop: %s" % (path, line, function, head[:100]))
-    print("%d loops, %d over their ceiling, %d not entered, %d programs" % (len(order), bad, len(unseen), len(files)))
+    print("%d loops, %d over their ceiling, %d not entered, %d programs" % (len(order) - len(entries), bad, len(unseen), len(files)))
+    print("%d of %d entries have calls, each with its turns below the bound" % (sum(number in most for number in entries), len(entries))
+          if not any(number in over for number in entries) else "an entry has more turns than its bound")
     return 1 if bad or unseen else 0
 
 

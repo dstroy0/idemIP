@@ -22,6 +22,7 @@ import re
 import struct
 import sys
 
+import wcet_arms
 import wcet_code
 import wcet_length
 from objects import EDGE, short
@@ -116,11 +117,13 @@ def ceilings(code, root):
             used.add(key)
         else:
             bad.append("%s:%d %s: a loop with no ceiling: %s" % (one.path, one.line, one.function, one.head))
-    out.update({key: line for key, line in lines.items() if key[2].startswith(("size ", "stream", "share"))})
+    out.update({key: line for key, line in lines.items() if key[2].startswith(("size ", "stream", "share", "most "))})
     follow = lengths(code, out)
     for bodies in code.functions.values():
         for one in bodies:
             used |= {(one.path, one.name, "stream"), (one.path, one.name, "share")}
+            used |= {key for key in lines if key[:2] == (one.path, one.name) and key[2].startswith("most ") and
+                     key[2][5:] in names_below(code, (one.path, one.name))}
             for at, other in code.calls(one):
                 used |= {(one.path, one.name, "size %s %s" % (other[1], size.text)) for size, _ in follow.sizes(one, at, other)}
     for one, at, other, size in follow.missing:
@@ -136,15 +139,24 @@ def ceilings(code, root):
     return out, list(dict.fromkeys(bad))
 
 
+def below(code, key):
+    """The functions that a function reaches, with itself."""
+    out, ahead = set(), [key]
+    while ahead:
+        one = ahead.pop()
+        if one not in out:
+            out.add(one)
+            ahead += [other for body in code.functions.get(one, ()) for _, other in code.calls(body)]
+    return out
+
+
+def names_below(code, key):
+    return {name for _, name in below(code, key) - {key}}
+
+
 def sharing(code, tops, path, function):
     """The loops that the function reaches and whose ceiling has the quotient of its line with `share`."""
-    part = tops[(path, function, "share")].ceiling
-    names, ahead = set(), [(path, function)]
-    while ahead:
-        key = ahead.pop()
-        if key not in names:
-            names.add(key)
-            ahead += [other for one in code.functions.get(key, ()) for _, other in code.calls(one)]
+    part, names = tops[(path, function, "share")].ceiling, below(code, (path, function))
     return [loop for loop in code.all_loops() if (loop.path, loop.function) in names - {(path, function)} and
             (loop.path, loop.function, loop.head) in tops and part in tops[(loop.path, loop.function, loop.head)].ceiling]
 
@@ -190,11 +202,16 @@ class Values:
         self.known, self.whole = {}, {}
 
     def text(self, name, path):
-        """The body of a macro. A term whose length came from a call has the names of the two files, with a `|` between the paths."""
-        found = {self.code.macros[one][name] for one in path.split("|") if name in self.code.macros[one]}
-        if len(found) > 1:
+        """The body of a macro. A term whose length came from a call has the names of the two files, with a `|` between the paths.
+        Where a macro has a body for each arm of an #if, the one with the largest value counts, because each build has a bound."""
+        found = [tuple(self.code.macros[one][name]) for one in path.split("|") if name in self.code.macros[one]]
+        if len(set(found)) > 1:
             raise ValueError("%s: %s has more than one value there" % (path, name))
-        return found.pop() if found else None
+        if not found:
+            return None
+        if len(found[0]) == 1 or name in self.code.parameters:
+            return found[0][-1]
+        return max(found[0], key=lambda body: self.of(body, path))
 
     def member(self, name):
         """The value of a name with no define: a feature, which is on, or a member of an enumeration that counts from 0."""
@@ -242,6 +259,8 @@ class Values:
         if isinstance(node, ast.BinOp):
             left, right = self.number(node.left, path), self.number(node.right, path)
             return BINARY[type(node.op)](left, right)
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Invert):
+            return ~self.number(node.operand, path) & 0xFFFFFFFF
         if isinstance(node, ast.BoolOp):
             some = [self.number(one, path) for one in node.values]
             return int(all(some) if isinstance(node.op, ast.And) else any(some))
@@ -295,17 +314,29 @@ class Costs:
     def __init__(self, code, tops):
         self.code, self.tops, self.values = code, tops, Values(code)
         self.follow = lengths(code, tops)
-        self.done, self.busy = {}, []
+        self.done, self.busy, self.reached, self.irregular = {}, [], {}, []
 
-    def of(self, key):
-        if key not in self.done:
+    def of(self, key, free=frozenset()):
+        """The cost of a function. The functions in @p free cost nothing here, because a function above has them apart."""
+        free = frozenset(name for name in free if name in self.reach(key))
+        place = (key, free)
+        if place not in self.done:
             if key in self.busy:
                 raise ValueError("a function calls itself: " + " > ".join(name for _, name in self.busy + [key]))
             self.busy.append(key)
             # A function with an arm for each build has more than one body, and the dearest one counts.
-            self.done[key] = max((self.body(one) for one in self.code.functions[key]), key=lambda one: one.turns)
+            self.done[place] = max((self.body(one, free) for one in self.code.functions[key]), key=lambda one: one.turns)
             self.busy.pop()
-        return self.done[key]
+        return self.done[place]
+
+    def reach(self, key):
+        """The names of the functions that a function reaches."""
+        if key not in self.reached:
+            self.reached[key] = set()  # a function that calls itself has its error in of()
+            for one in self.code.functions[key]:
+                for _, other in self.code.calls(one):
+                    self.reached[key] |= {other[1]} | self.reach(other)
+        return self.reached[key]
 
     def amount(self, formula):
         """The value of a sum of products, with its `n` at OCTETS."""
@@ -332,9 +363,10 @@ class Costs:
                                        for kind, text, new in ((kind, text, N.sub(size, text)) for kind, text in cost.ceilings))
         return cost._replace(turns=self.amount(formula), terms=formula, ceilings=seen)
 
-    def sized(self, one, at, key):
+    def sized(self, one, at, key, free=frozenset()):
         """(the cost of a call, whether its lengths are parts of one text). The lengths that the call gives take the place of `n`."""
-        cost, given = self.of(key), []
+        cost, given = self.of(key, free), []
+        free = frozenset(name for name in free if name in self.reach(key))
         if not any(N.search(name) for names in cost.terms for name, _ in names):
             return cost, False
         parts = False
@@ -351,7 +383,7 @@ class Costs:
         if not given:
             given = ["0"]  # the call names no member, and it is then 0
         size = max(given, key=lambda text: self.values.of(text, one.path))
-        place = (key, size, one.path)
+        place = (key, size, one.path, free)
         if place not in self.done:
             self.done[place] = cost if size == "n" else self.with_length(cost, size, one.path)
         return self.done[place], parts
@@ -378,51 +410,71 @@ class Costs:
         each = max(at((i + 1) * size) - at(i * size) for i in range(CHUNKS))
         return max(at(i * size) - (i * each) for i in range(CHUNKS + 1)), each
 
-    def body(self, one):
+    def body(self, one, free):
         loops = self.code.loops[(one.path, one.begin)]
-        factor = {}  # what the turns of the loops around a loop multiply, with its own
-        paid = {}  # the same for a call in the loop, which a loop of arms makes one time
-        turns, formula, seen, own = 0, {}, collections.OrderedDict(), 0
+        paid = {}  # what the turns of the loops around a call multiply. A loop of arms makes its calls one time
+        seen, costs, outside, best = collections.OrderedDict(), [], set(), (0, None)
         for loop in loops:
             top = self.tops[(loop.path, loop.function, loop.head)]
             ceiling = self.follow.closed(one, top)
-            count, sums = self.values.of(ceiling, one.path), terms(ceiling, one.path)
+            sums = terms(ceiling, one.path)
             around = [other for other in loops if other.begin < loop.begin and loop.end <= other.end]
-            before = (1, {(): 1})
+            before = {(): 1}
             if around and top.mode != "all":
                 before = paid[max(around, key=lambda other: other.begin).begin]
-                count, sums = count * before[0], product(sums, before[1])
-            factor[loop.begin] = (count, sums)
-            paid[loop.begin] = before if top.mode == "once" else factor[loop.begin]
-            turns, formula = turns + count, plus(formula, sums)
+                sums = product(sums, before)
+            paid[loop.begin] = before if top.mode == "once" else sums
+            costs.append((loop.begin, sums))
             seen[(top.kind, top.text.replace(top.ceiling, ceiling))] = None
-        own, best, outside = turns, (0, None), set()
-        for at, _ in self.code.pointers(one):
+        for _ in self.code.pointers(one):
             outside.add(one.name)
+        # The calls that a function has a limit for go apart: the rest has them for nothing, and their limit pays for them.
+        apart = {name: self.tops[(one.path, one.name, "most " + name)] for name in self.reach((one.path, one.name)) - free
+                 if (one.path, one.name, "most " + name) in self.tops}
+        inside = free | set(apart)
+        shared = self.tops.get((one.path, one.name, "share"))
         for at, key in self.code.calls(one):
-            cost, parts = self.sized(one, at, key)
+            if key[1] in inside:
+                continue
+            cost, parts = self.sized(one, at, key, inside)
             around = [loop for loop in loops if loop.begin <= at < loop.end]
-            count, sums = paid[max(around, key=lambda loop: loop.begin).begin] if around else (1, {(): 1})
-            pays, all_of = product(sums, cost.terms), count * cost.turns
-            shared = self.tops.get((one.path, one.name, "share"))
+            sums = paid[max(around, key=lambda loop: loop.begin).begin] if around else {(): 1}
+            pays = product(sums, cost.terms)
             if shared:
                 # The turns of the loops with this ceiling are of the whole call, so the loops around the call do not multiply them.
-                apart = {names: times for names, times in cost.terms.items() if self.has(names, shared.ceiling)}
-                pays = plus(product(sums, {names: times for names, times in cost.terms.items() if names not in apart}), apart)
-                all_of = self.amount(pays)
+                whole = {names: times for names, times in cost.terms.items() if self.has(names, shared.ceiling)}
+                pays = plus(product(sums, {names: times for names, times in cost.terms.items() if names not in whole}), whole)
             if parts:
                 # The parts of a text have the octets of the text together, so a turn pays for what needs no octet alone.
                 bare = {names: times for names, times in cost.terms.items() if not self.is_long(names)}
                 pays = plus(product(sums, bare), {names: times for names, times in cost.terms.items() if names not in bare})
-                all_of = self.amount(pays)
-            turns += all_of
-            formula = plus(formula, pays)
+            costs.append((at, pays))
             seen.update(cost.ceilings)
             outside |= cost.outside
-            if all_of > best[0]:
-                best = (all_of, key)
-        way = (one.name,) + (self.of(best[1]).path if best[1] and best[0] > own else ())
-        return Cost(turns, formula, way, seen, outside)
+            all_of = self.amount(pays)
+            best = max(best, (all_of, key), key=lambda each: each[0])
+        formula = {}
+        for _, cost in costs:
+            formula = plus(formula, cost)
+        try:
+            # A term with a minus stays in the plain sum alone, so the plain sum can be the lower one of the two bounds.
+            formula = min(formula, wcet_arms.Sum(one.text, costs).of(one.begin + 1, one.end - 1), key=self.amount)
+        except wcet_arms.Irregular:
+            self.irregular.append(one)
+        for name, top in sorted(apart.items()):
+            key = next(other for other in self.code.functions if other[1] == name and name in self.reach((one.path, one.name)))
+            cost = self.of(key, free)
+            if any(N.search(each) for names in cost.terms for each, _ in names):
+                raise ValueError("%s: %s has a limit for %s, whose cost has a length" % (one.path, one.name, name))
+            pays = product(terms(top.ceiling, one.path), cost.terms)
+            formula = plus(formula, pays)
+            seen.update(cost.ceilings)
+            seen[(top.kind, top.text)] = None
+            outside |= cost.outside
+            best = max(best, (self.amount(pays), key), key=lambda each: each[0])
+        own = sum(self.amount(cost) for at, cost in costs if any(at == loop.begin for loop in loops))
+        way = (one.name,) + (self.of(best[1], free).path if best[1] and best[0] > own else ())
+        return Cost(self.amount(formula), formula, way, seen, outside)
 
 
 def shown(name):

@@ -424,7 +424,7 @@ def loop(head, more=""):
 
 
 WCET = Gate(
-    ["tools/dev_env/wcet.py", "--check"], ["tools/dev_env/wcet.py", "tools/dev_env/wcet_code.py", "tools/dev_env/wcet_length.py"],
+    ["tools/dev_env/wcet.py", "--check"], ["tools/dev_env/wcet.py", "tools/dev_env/wcet_code.py", "tools/dev_env/wcet_length.py", "tools/dev_env/wcet_arms.py"],
     [
         Need("a loop with no ceiling", loop("while (sum < n)"), r"src/checksum\.c:\d+ idemip_planted: a loop with no ceiling"),
         Need("a loop that ends at a NONE value", loop("for (embed_u32 i = 0u; i != IDEMIP_PLANTED_NONE; i++)"), r"idemip_planted: a loop with no ceiling"),
@@ -454,6 +454,8 @@ WCET = Gate(
         Need("a line of the register for a length that no call gives",
              add("tools/dev_env/wcet_loops.txt", "\n[src/checksum.c]\nidemip_cksum | size gone len | constant | 3 | why\n"),
              r"src/checksum\.c: idemip_cksum has no such loop: size gone len"),
+        Need("a limit for a function that nothing reaches", swap("tools/dev_env/wcet_loops.txt", "ndp_router_advert | most ndp_test |", "ndp_router_advert | most ndp_gone |"),
+             r"src/nd/ndp\.c: ndp_router_advert has no such loop: most ndp_gone"),
         Need("turns in common of loops that are not there", swap("tools/dev_env/wcet_loops.txt", "out_run | share | define | IDEMIP_OUTPUT_BYTES / 8 ",
                                                                   "out_run | share | define | IDEMIP_OUTPUT_BYTES / 9 "),
              r"src/core/output\.c: out_run reaches no loop with the ceiling that it shares"),
@@ -469,7 +471,7 @@ WCET = Gate(
              r"docs/wcet\.md is not what src/ gives"),
         Need("a document with no marks", swap("docs/wcet.md", "<!-- begin: entries -->", ""), r"the marks of the generated part are not there"),
     ],
-    ["It reads the text of the code, with each feature on and with no accelerator. Each arm of an if counts.",
+    ["It reads the text of the code, with each feature on and with no accelerator. Of the arms of an if, the larger one counts, term by term.",
      "That a ceiling is true is a claim. `harness.py wcet turns` tests it over the suites and the corpora, and it is no proof.",
      "The loops of MMgr are not in the turns. Their time is in what was measured.",
      "The bound of the stack is for a message of IDEMIP_MESSAGE_BYTES at most. An application that gives a longer one has a larger bound.",

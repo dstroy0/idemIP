@@ -161,8 +161,13 @@ def tables(files):
 
 
 def macros(text):
-    """The macros of a file that have a body, for the calls that one hides."""
-    return {name: body for name, _, body in DEFINE.findall(text) if body.strip()}
+    """The bodies of each macro of a file. A macro has one for each arm of an #if that defines it, and the text does not say which
+    one a build takes."""
+    out = {}
+    for name, _, body in DEFINE.findall(text):
+        if body.strip() and body not in out.setdefault(name, []):
+            out[name].append(body)
+    return {name: bodies for name, bodies in out.items() if bodies}
 
 
 def parameters(text):
@@ -183,7 +188,8 @@ def called(text, begin, end, known, entries, bodies, depth=0):
         elif name in known:
             out.append((match.start(), name))
         elif name in bodies and depth < 4:
-            out += [(match.start(), one) for _, one in called(bodies[name], 0, len(bodies[name]), known, entries, bodies, depth + 1)]
+            hidden = [one for body in bodies[name] for _, one in called(body, 0, len(body), known, entries, bodies, depth + 1)]
+            out += [(match.start(), one) for one in dict.fromkeys(hidden)]
     return out
 
 
@@ -227,7 +233,8 @@ class Code:
         header_macros = {}
         for path, text in self.files.items():
             if path.endswith(".h"):
-                header_macros.update(macros(text))
+                for name, bodies in macros(text).items():
+                    header_macros[name] = list(dict.fromkeys(header_macros.get(name, []) + bodies))
         self.macros = {path: {**header_macros, **macros(text)} for path, text in self.files.items()}
         self.parameters = {}
         for text in self.files.values():
@@ -237,7 +244,10 @@ class Code:
                 self.functions[(path, one.name)].append(one)
                 self.loops[(path, one.begin)] = loops(one)
                 if path.endswith(".h") or one.name.startswith("idemip_"):
-                    self.shared[one.name] = path
+                    # Two files can have one function, for two builds. The first file is its home, and it has each of the bodies.
+                    home = self.shared.setdefault(one.name, path)
+                    if home != path:
+                        self.functions[(home, one.name)].append(one)
 
     def place(self, path, name):
         """The key of a function that the code of @p path calls by @p name."""

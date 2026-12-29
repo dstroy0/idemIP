@@ -91,6 +91,15 @@ def swapped(name, old, new, ahead):
     return plant
 
 
+def replaced(name, old, new):
+    """A defect in each place of a pattern. One place must be there."""
+    def plant(tree):
+        text, count = re.subn(old, new, tree.read(name))
+        assert count, "%s has no %s" % (name, old)
+        return name, text
+    return plant
+
+
 def once(name, old, new):
     """The first place that has @p old gets @p new."""
     def plant(tree):
@@ -252,6 +261,10 @@ def jobs(tree):
                         [sys.executable, "tools/dev_env/wcet_count.py", "read", tree.build + "/turns", "../turns2/" + tree.build + "/turns"]], [
             ("a ceiling below what a loop does", once("src/arp/arp_table.c", "(embed_u64)(IDEMIP_ARP_ENTRIES)", "(embed_u64)(2)"),
              r"src/arp/arp_table\.c:\d+ \w+: \d+ turns in \w+\.turns, and the ceiling is 2"),
+            ("an entry whose turns together are more than its bound", replaced("src/arp/arp_table.c", r"(WCET_ENTRY\(\d+u, )10ULL\)", r"\g<1>2ULL)"),
+             r"src/arp/arp_table\.c:\d+ idemip_arp_\w+: \d+ turns in \w+\.turns, and the ceiling is 3: 10ULL"),
+            ("a function that another one reaches too many times", replaced("src/nd/ndp.c", r"(WCET_MOST\(\d+, \(embed_u64\)\()NDP_ROWS\)", r"\g<1>0)"),
+             r"src/nd/ndp\.c:\d+ ndp_router_advert: \d+ turns in \w+\.turns, and the ceiling is 0"),
             # The build beside this one has no RACK, so nothing else counts this loop.
             ("a loop that no program enters", once("src/tcp/tcp_out.c", "while (more)\n    { wcet_turn(", "while (more)\n    { if (0) wcet_turn("),
              r"src/tcp/tcp_out\.c:\d+ tcp_out_rack_resent: no program enters the loop"),

@@ -18,7 +18,9 @@ static embed_u64 g_turns[LOOPS_MAX];
 static embed_u64 g_top[LOOPS_MAX];
 static embed_bool g_over[LOOPS_MAX];
 
-void wcet_turn(embed_u32 loop, embed_u64 turns, embed_u64 top)
+static embed_u64 g_total; // the turns of each loop since the program began
+
+static void note(embed_u32 loop, embed_u64 turns, embed_u64 top)
 {
     if (loop >= LOOPS_MAX)
     {
@@ -34,17 +36,23 @@ void wcet_turn(embed_u32 loop, embed_u64 turns, embed_u64 top)
     }
 }
 
+void wcet_turn(embed_u32 loop, embed_u64 turns, embed_u64 top)
+{
+    g_total++;
+    note(loop, turns, top);
+}
+
 embed_word wcet_size(embed_u32 loop, embed_u64 top, embed_word size)
 {
     // A size of 0 is a call too, so the row counts from 1.
-    wcet_turn(loop, (embed_u64)size + 1u, top + 1u);
+    note(loop, (embed_u64)size + 1u, top + 1u);
     return size;
 }
 
 embed_word wcet_part(embed_u32 loop, embed_u64 top, embed_word size, embed_u64 *sum)
 {
     *sum += size;
-    wcet_turn(loop, *sum + 1u, top + 1u);
+    note(loop, *sum + 1u, top + 1u);
     return size;
 }
 
@@ -73,8 +81,37 @@ void wcet_shared(embed_u32 loop, embed_u64 top)
     if (g_shares[loop])
     {
         g_shared[loop]++;
-        wcet_turn(loop, g_shared[loop], top);
+        note(loop, g_shared[loop], top);
     }
+}
+
+static embed_u64 g_most[LOOPS_MAX];
+
+embed_u32 wcet_most_begin(embed_u32 loop, embed_u64 top)
+{
+    g_most[wcet_share(loop)] = top;
+    return loop;
+}
+
+void wcet_most(embed_u32 loop)
+{
+    wcet_shared(loop, g_most[loop]);
+}
+
+WcetEntry wcet_entry_begin(embed_u32 loop, embed_u64 top)
+{
+    return (WcetEntry){.loop = loop, .begin = g_total, .top = top};
+}
+
+void wcet_entry_end(const WcetEntry *entry)
+{
+    // A call with no turn is a call too, so the row counts from 1.
+    note(entry->loop, (g_total - entry->begin) + 1u, entry->top + 1u);
+}
+
+embed_u64 wcet_stream(embed_u64 fixed, embed_u64 each, embed_u64 chunk, embed_u64 octets)
+{
+    return fixed + (((octets + chunk - 1u) / chunk) * each);
 }
 
 static embed_word put_number(char *out, embed_u64 value, char end)

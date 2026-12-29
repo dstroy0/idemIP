@@ -5,6 +5,7 @@
 import contextlib
 import io
 import os
+import re
 import struct
 import sys
 import tempfile
@@ -16,6 +17,7 @@ sys.path[:0] = [os.path.join(ROOT, "tools", "dev_env"), HERE]
 
 import run  # noqa: E402
 import wcet  # noqa: E402
+import wcet_arms  # noqa: E402
 import wcet_code  # noqa: E402
 import wcet_count  # noqa: E402
 import wcet_length  # noqa: E402
@@ -229,6 +231,92 @@ class Followed(Tree):
             self.turns()
 
 
+class Definitions(Tree):
+    """A name with more than one definition: the text does not say which one a build takes, so the dearest one counts."""
+
+    def test_a_define_with_a_value_for_each_arm(self):
+        for one, other in (("7u", "0u"), ("0u", "7u")):
+            self.put("src/unit.h", HEADER + "#if IDEMIP_ENABLE_X\n#define IDEMIP_SLOTS %s\n#else\n#define IDEMIP_SLOTS %s\n#endif\n" % (one, other))
+            costs = self.costs("idemip_unit_go | while work[row] != 0u | define | IDEMIP_SLOTS")
+            self.assertEqual(costs.values.of("IDEMIP_SLOTS", "src/unit.c"), 7)
+
+    def test_a_macro_that_calls_in_one_arm_alone(self):
+        self.put("src/unit.c", SOURCE.replace("(void)inner(1u);", "STEP();") +
+                 "#if IDEMIP_ENABLE_X\n#define STEP() inner(1u)\n#else\n#define STEP() 0\n#endif\n")
+        costs = self.costs("idemip_unit_go | while work[row] != 0u | constant | 3 | why")
+        self.assertEqual(costs.of(("src/unit.c", "idemip_unit_leaf")).turns, 5)
+
+    def test_a_function_of_two_files(self):
+        self.put("src/unit_off.c", "void idemip_unit_leaf(embed_u8 *work)\n{\n    (void)work;\n}\n")
+        self.put("src/a_unit_off.c", "void idemip_unit_leaf(embed_u8 *work)\n{\n    (void)work;\n}\n")
+        costs = self.costs("idemip_unit_go | while work[row] != 0u | constant | 3 | why")
+        self.assertEqual(costs.of(costs.code.place("", "idemip_unit_leaf")).turns, 5)
+
+
+class Arms(unittest.TestCase):
+    """The sum along the structure. The cost of a call is its letter."""
+
+    def cost(self, body):
+        text = "{\n%s\n}" % body
+        costs = [(match.start(), {(match.group(1),): int(match.group(2) or 1)}) for match in re.finditer(r"\b([a-h])(\d*)\(\)", text)]
+        out = wcet_arms.Sum(text, costs).of(1, len(text) - 1)
+        return " ".join("%s%d" % (names[0], times) for names, times in sorted(out.items()))
+
+    def test_the_arms_of_an_if(self):
+        self.assertEqual(self.cost("if (a()) { b2(); } else { b3(); c(); } d();"), "a1 b3 c1 d1")
+        self.assertEqual(self.cost("if (a()) { b(); } else if (c()) { b(); } else { b(); } b();"), "a1 b2 c1")
+        self.assertEqual(self.cost("if (a()) { b(); } b();"), "a1 b2")
+
+    def test_an_arm_that_leaves(self):
+        self.assertEqual(self.cost("if (a()) { b(); return c(); } b2(); d();"), "a1 b2 c1 d1")
+        self.assertEqual(self.cost("while (a()) { if (x) { b(); break; } if (y) { c(); continue; } b(); } b();"), "a1 b2 c1")
+        # A return that a build can leave out ends nothing.
+        self.assertEqual(self.cost("if (a()) { b();\n#if X\n return c();\n#endif\n } b2(); d();"), "a1 b3 c1 d1")
+
+    def test_the_arms_of_a_build(self):
+        self.assertEqual(self.cost("a();\n#if X\n if (x) { b(); return; }\n#else\n b();\n#endif\n c();"), "a1 b1 c1")
+        self.assertEqual(self.cost("if (x) { a(); }\n#if X\n else if (y) { a(); }\n#endif\n else { b(); }"), "a1 b1")
+
+    def test_a_switch(self):
+        self.assertEqual(self.cost("switch (a()) { case 1: case 2: b2(); break; case 3: b(); default: c(); } d();"), "a1 b2 c1 d1")
+
+    def test_a_loop_and_a_block(self):
+        self.assertEqual(self.cost("do { a(); } while (b()); { c(); } for (d(); e(); f()) { g(); } h((T){.x = 1, .y = 2});".replace("h(", "h() + k(")),
+                         "a1 b1 c1 d1 e1 f1 g1 h1")
+
+    def test_a_form_that_is_not_read(self):
+        for body in ("if (x) a();", "else { a(); }", "while (x) a();", "a()"):
+            with self.assertRaises(wcet_arms.Irregular):
+                self.cost(body)
+
+    def test_a_product_with_a_minus(self):
+        self.assertEqual(wcet_arms.larger({("a",): -2, ("b",): 1}, {("b",): 3}), {("b",): 3})
+
+
+class Limits(Tree):
+    def test_a_function_that_is_reached_so_many_times(self):
+        self.put("src/unit.c", "static void deep(void)\n{\n    for (embed_u32 i = 0u; i < 100u; i++)\n    {\n        step();\n    }\n}\n"
+                               "static void row(void)\n{\n    deep();\n}\n"
+                               "void idemip_unit_go(embed_u8 *work)\n{\n    while (more())\n    {\n        row();\n    }\n}\n"
+                               "void idemip_unit_leaf(embed_u8 *work)\n{\n    idemip_unit_go(work);\n}\n")
+        line, limit = "idemip_unit_go | while more() | constant | 10 | why", "\nidemip_unit_go | most deep | define | IDEMIP_ROWS / 2 | why"
+        self.assertEqual(self.costs(line).of(("src/unit.c", "idemip_unit_leaf")).turns, 10 + 10 * 100)
+        costs = self.costs(line + limit)
+        self.assertEqual(costs.of(("src/unit.c", "idemip_unit_leaf")).turns, 10 + 3 * 100)
+        self.put(wcet.REGISTER, "[src/unit.c]\n%s\n" % (line + limit))
+        code = wcet_code.Code(self.root)
+        tops, _ = wcet.ceilings(code, self.root)
+        before, wcet.ROOT = wcet.ROOT, self.root
+        self.addCleanup(setattr, wcet, "ROOT", before)
+        text = wcet_count.planted(code, tops, wcet_count.bounds(code, tops, wcet.rows_of(self.root)[0]))[0]["src/unit.c"]
+        self.assertIn("static void deep(void)\n{ wcet_most(0u); ", text)
+        self.assertIn("void idemip_unit_go(embed_u8 *work)\n{ WCET_ENTRY(1u, 310ULL);  WCET_MOST(0, (embed_u64)(IDEMIP_ROWS / 2)); ", text)
+
+    def test_a_limit_for_a_function_that_nothing_reaches(self):
+        self.put(wcet.REGISTER, "[src/unit.c]\nidemip_unit_go | while work[row] != 0u | constant | 3 | why\nidemip_unit_leaf | most gone | constant | 3 | why\n")
+        self.assertIn("idemip_unit_leaf has no such loop: most gone", wcet.ceilings(wcet_code.Code(self.root), self.root)[1][0])
+
+
 class Shared(Tree):
     """A loop around calls whose loops have their turns in common."""
     LINES = "leaf | while going() | define | IDEMIP_ROWS / 2 | why\nidemip_unit_go | while more() | constant | 10 | why"
@@ -254,7 +342,7 @@ class Shared(Tree):
         self.assertEqual(bad, [])
         before, wcet.ROOT = wcet.ROOT, self.root
         self.addCleanup(setattr, wcet, "ROOT", before)
-        texts, order = wcet_count.planted(code, tops)
+        texts, order = wcet_count.planted(code, tops, {})
         text = texts["src/unit.c"]
         self.assertEqual(order[0].head, "share")
         self.assertIn("void idemip_unit_go(embed_u8 *work)\n{ WCET_SHARE(0u); ", text)
@@ -411,7 +499,7 @@ class Counters(Tree):
         tops, _ = wcet.ceilings(code, self.root)
         before, wcet.ROOT = wcet.ROOT, self.root
         self.addCleanup(setattr, wcet, "ROOT", before)
-        texts, order = wcet_count.planted(code, tops)
+        texts, order = wcet_count.planted(code, tops, {})
         text = texts["src/unit.c"]
         self.assertEqual(len(order), 3)
         self.assertTrue(text.startswith('#include "test/wcet/wcet_turns.h"\n'))
@@ -431,7 +519,7 @@ class Counters(Tree):
         self.assertEqual(bad, [])
         before, wcet.ROOT = wcet.ROOT, self.root
         self.addCleanup(setattr, wcet, "ROOT", before)
-        text = wcet_count.planted(code, tops)[0]["src/unit.c"]
+        text = wcet_count.planted(code, tops, {})[0]["src/unit.c"]
         # A member of what a pointer points at, which can be null, and one of the parts of a text.
         self.assertIn("take( (wcet_size(1u, (embed_u64)(IDEMIP_MESSAGE_BYTES), (embed_word)((((ctx) ? (ctx->len) : 0u)) * (1))), ctx));", text)
         self.assertIn(".len =  (wcet_part(2u, (embed_u64)(((embed_u64)(work[9])) / 2), (embed_word)((work[0]) * (1)), &wcet_parts_2), work[0])", text)
