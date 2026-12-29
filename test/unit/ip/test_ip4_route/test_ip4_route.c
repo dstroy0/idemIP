@@ -489,6 +489,22 @@ void test_the_host_flag_follows_the_mask(void)
                                     "the /32 row was not recognized as the per-host route");
 }
 
+// A message of a router makes no estimate larger. A packet that arrived does.
+//
+// RFC 4821 sec 7.6.1: "When the probe is delivered, it is an indication that the Path MTU is at least as large as the
+// probe size."
+void test_a_proven_size_raises_the_estimate(void)
+{
+    Ip4Route.clear(work_a);
+    add_net(work_a, IP_10_144_2_5, M32);
+    set_pmtu(work_a, IP_10_144_2_5, 1000u, 1000u);
+    set_pmtu(work_a, IP_10_144_2_5, MTU_1492, 2000u);
+    TEST_ASSERT_EQUAL_UINT16(1000u, IDEMIP_IP4_ROUTE_IO(work_a)->path.pmtu);
+    IDEMIP_IP4_ROUTE_IO(work_a)->pmtu_args.proven = EMBED_TRUE;
+    Ip4Route.set_pmtu(work_a);
+    TEST_ASSERT_EQUAL_UINT16(MTU_1492, IDEMIP_IP4_ROUTE_IO(work_a)->path.pmtu);
+}
+
 // A full table is BUSY, not ERR: RFC 1122 sec 3.3.1.2's cache is finite, and a remove frees a row,
 // so the same add succeeds later. Reported ERR the caller would abandon a healthy table.
 void test_a_full_table_is_busy_and_a_remove_frees_a_row(void)

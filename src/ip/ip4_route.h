@@ -220,12 +220,16 @@ typedef struct
  * RFC 1191 sec 6.2 caches the path MTU on the route, and sec 6.3 stamps it: "Whenever the PMTU is
  * decreased in response to a Datagram Too Big message, the timestamp is set to the current time."
  * A call with the value that the route has sets the timestamp too, because RFC 1191 sec 3 counts from the last message.
+ *
+ * @var Ip4RoutePmtuArgs::proven a packet of this size arrived, so the estimate can go up to it (RFC 4821 sec 7.6.1). A
+ *                               message of a router makes no estimate larger
  */
 typedef struct
 {
     embed_u32 dst;
     embed_u16 mtu;
     embed_u8 netif;
+    embed_bool proven;
     IdemIpIp4RouteScope scope;
 } Ip4RoutePmtuArgs;
 

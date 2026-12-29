@@ -702,6 +702,33 @@ void test_operands_that_no_packet_can_have(void)
     Output.solicit6(EMBED_NULL);
 }
 
+// The Destination Cache has the MTU that a transport found, and the next look at the path reads it.
+//
+// RFC 4821 sec 5.2: "The IP layer SHOULD be used to store the cached PMTU value and other shared state such as MTU
+// values reported by ICMP PTB messages."
+void test_a_size_that_a_transport_finds_is_the_one_of_the_path(void)
+{
+    static const embed_u16 sizes[3] = {1300u, 1400u, 1280u};
+    for (embed_u8 i = 0u; i < 3u; i++)
+    {
+        io()->path6_args = (OutputPath6Args){.dst = g_peer, .netif = ANY};
+        io()->found_mtu = sizes[i];
+        Output.mtu6(work);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+        Output.path6(work);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+        TEST_ASSERT_EQUAL_UINT16(sizes[i], io()->path.mtu);
+    }
+    io()->path6_args.dst = g_far;
+    Output.mtu6(work);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io()->status, "there is no route");
+    Output.mtu6(EMBED_NULL);
+    mmgr_buf_zero(work, IDEMIP_OUTPUT_BORROW);
+    io()->path6_args = (OutputPath6Args){.dst = g_peer, .netif = ANY};
+    Output.mtu6(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
+}
+
 // The unit has a mark that clear leaves, and IPv6 needs its own units.
 void test_a_send_path_that_is_not_ready(void)
 {

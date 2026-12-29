@@ -3237,6 +3237,8 @@ void test_a_probe_lost_alone_lowers_search_high_and_holds_the_next_probe_back(vo
 // first loss past the probe has the response of standard congestion control.
 //
 // RFC 4821 sec 4: "If any other data loss is detected, standard congestion control MUST take place."
+// RFC 4821 sec 7.6.2: "A probe failure event is the one situation under which the Packetization Layer SHOULD ignore
+// loss as a congestion signal."
 void test_the_octets_of_a_lone_probe_go_again_with_no_sack(void)
 {
     upward_conn(work_a);
@@ -3301,6 +3303,8 @@ void test_a_second_loss_inside_the_octets_of_a_probe_cuts_the_window(void)
 // that is lost starts the recovery.
 //
 // RFC 4821 sec 4: "In this case alone, the normal congestion (window or data rate) reduction SHOULD be suppressed."
+// RFC 4821 sec 7.6.2: "A probe failure event is the one situation under which the Packetization Layer SHOULD ignore
+// loss as a congestion signal."
 void test_the_octets_of_a_lone_probe_go_again_by_the_scoreboard(void)
 {
 #if !IDEMIP_ENABLE_TCP_RACK
@@ -3332,6 +3336,33 @@ void test_the_octets_of_a_lone_probe_go_again_by_the_scoreboard(void)
                                 IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_RECOVERY);
         TEST_ASSERT_TRUE((IO(work_a)->ctl.cwnd < 20000u) == (more != 0));
     }
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_TCP_RACK is 1");
+#endif
+}
+
+// RFC 6675 with SACK. The segment behind the probe is lost with it, so the recovery has the cut, and the size of the
+// probe is not the reason.
+//
+// RFC 4821 sec 7.6.4: "The presence of other losses near the loss of the probe may indicate that the probe was lost due
+// to congestion rather than due to an MTU limitation."
+// RFC 4821 sec 4: "If any other data loss is detected, standard congestion control MUST take place."
+void test_a_probe_lost_with_its_neighbor_cuts_the_window_by_the_scoreboard(void)
+{
+#if !IDEMIP_ENABLE_TCP_RACK
+    upward_conn(work_a);
+    TcpPmtu.probe(work_a);
+    IO(work_a)->ctl.flags |= (embed_u16)IDEMIP_TCP_CTL_SACK_OK;
+    IO(work_a)->vars.snd_nxt = 7222u;
+    IO(work_a)->timer_args.flight = 6222u;
+    sacked(work_a, 0u, 2722u, 4222u);
+    TcpCc.dupack(work_a);
+    TEST_ASSERT_TRUE(IO(work_a)->res.loss.fast_rtx);
+    TEST_ASSERT_EQUAL_HEX16(IDEMIP_TCP_CTL_RECOVERY, IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_RECOVERY);
+    TEST_ASSERT_TRUE(IO(work_a)->ctl.cwnd < 20000u);
+    TEST_ASSERT_EQUAL_UINT16(1500u, IO(work_a)->ctl.search_high);
+    TEST_ASSERT_EQUAL_HEX16(IDEMIP_TCP_CTL_PROBE_AGAIN,
+                            IO(work_a)->ctl.flags & (IDEMIP_TCP_CTL_PROBE | IDEMIP_TCP_CTL_PROBE_AGAIN));
 #else
     TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_TCP_RACK is 1");
 #endif

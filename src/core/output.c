@@ -2098,6 +2098,28 @@ static IdemIpStatus out_redirect(embed_u8 *work, const embed_u8 *quote)
     return route->status;
 }
 
+// Put the estimate @p mtu on the row of the path that @p ask found. The path with the MTU of its link and no estimate
+// keeps it.
+//
+// RFC 1191 sec 3 counts its 5 minutes from the last message, so one that does not lower an estimate starts them again.
+static IdemIpStatus out_mtu4(embed_u8 *work, const OutputPath4Args *ask, const Ip4Path *path, embed_u16 mtu,
+                             embed_bool proven)
+{
+    if (mtu >= path->mtu && path->mtu >= out_netif(work, path->netif)->mtu)
+    {
+        return IDEMIP_OK;
+    }
+    embed_u8 *const table = OUT_CTX(work)->units.ip4_route;
+    Ip4RouteIo *const route = IDEMIP_IP4_ROUTE_IO(table);
+    route->pmtu_args = (Ip4RoutePmtuArgs){.dst = ask->dst,
+                                          .mtu = mtu,
+                                          .netif = ip4_path.owner(OUT_CTX(work)->units.netif, ask->src),
+                                          .proven = proven,
+                                          .scope = IDEMIP_IP4_ROUTE_SCOPE_PREFER};
+    Ip4Route.set_pmtu(table);
+    return route->status;
+}
+
 // RFC 1191 sec 6.2: the new estimate goes on the row of its path, which the source address of the quoted datagram is a
 // part of. A destination on a connected network has no router before it, so no message about its path is true.
 //
@@ -2121,20 +2143,34 @@ static IdemIpStatus out_too_big(embed_u8 *work, const embed_u8 *quote)
     pmtu->too_big_args =
         (Pmtu4TooBigArgs){.msg = args->msg, .len = args->len, .held = path.mtu, .first_hop_mtu = path.mtu};
     Pmtu4.too_big(units->pmtu4);
-    // RFC 1191 sec 3 counts its 5 minutes from the last message, so one that does not lower an estimate starts them
-    // again.
-    const embed_bool held = (embed_bool)(path.mtu < out_netif(work, path.netif)->mtu);
-    if (pmtu->status != IDEMIP_OK || (!pmtu->decreased && !held))
+    return (pmtu->status == IDEMIP_OK) ? out_mtu4(work, &ask, &path, pmtu->mtu, EMBED_FALSE) : IDEMIP_ERR;
+}
+
+// A transport found the MTU of its path with probes or with a black hole. The estimate goes where a Datagram Too Big
+// has it, so each connection of the path reads it there.
+//
+// RFC 4821 sec 5.2: "The IP layer SHOULD be used to store the cached PMTU value and other shared state such as MTU
+// values reported by ICMP PTB messages."
+void idemip_output_mtu4(embed_u8 *work)
+{
+    if (!work)
     {
-        return pmtu->status;
+        return;
     }
-    Ip4RouteIo *const route = IDEMIP_IP4_ROUTE_IO(units->ip4_route);
-    route->pmtu_args = (Ip4RoutePmtuArgs){.dst = ask.dst,
-                                          .mtu = pmtu->mtu,
-                                          .netif = ip4_path.owner(OUT_CTX(work)->units.netif, ask.src),
-                                          .scope = IDEMIP_IP4_ROUTE_SCOPE_PREFER};
-    Ip4Route.set_pmtu(units->ip4_route);
-    return route->status;
+    OutputIo *const io = OUT_IO(work);
+    out_reset(io);
+    if (!out_ready(work) || OUT_CTX(work)->units.ip4_route == EMBED_NULL ||
+        (io->path4_args.netif != IDEMIP_OUTPUT_NETIF_ANY && io->path4_args.netif >= IDEMIP_NETIF_COUNT))
+    {
+        return;
+    }
+    Ip4Path path;
+    io->error = out_path(work, &io->path4_args, EMBED_FALSE, &path);
+    // The routing table has no row for a destination on a connected network.
+    if (io->error == IDEMIP_OUTPUT_ERR_NONE && path.routed)
+    {
+        io->status = out_mtu4(work, &io->path4_args, &path, io->found_mtu, EMBED_TRUE);
+    }
 }
 
 #if IDEMIP_ENABLE_IP4_SECURITY
@@ -2375,6 +2411,52 @@ void idemip_output_send6(embed_u8 *work)
     }
 }
 
+// Put the estimate @p mtu in the Destination Cache, for the path that @p ask found. ERR for a path that has no cache.
+//
+// RFC 8201 sec 4 counts its 5 minutes from the last message, so one that does not lower an estimate starts them again.
+static IdemIpStatus out_mtu6(embed_u8 *work, const OutputPath6Args *ask, const Ip6Path *path, embed_u16 mtu)
+{
+    embed_u8 *const cache = (path->cast == IDEMIP_PATH_HOST) ? EMBED_NULL : OUT_CTX(work)->nd6[path->netif];
+    if (cache == EMBED_NULL)
+    {
+        return IDEMIP_ERR;
+    }
+    Nd6Io *const nd = IDEMIP_ND6_IO(cache);
+    nd->tick_args.now_ms = OUT_IO(work)->now_ms;
+    nd->dest_args = (Nd6DestArgs){
+        .src = path->src, .dst = ask->dst, .next_hop = path->next_hop, .pmtu = mtu, .neighbor = IDEMIP_ND6_NONE};
+    Nd6Cache.dest_find(cache);
+    if (nd->pmtu != 0u || mtu < path->mtu)
+    {
+        Nd6Cache.dest_set(cache);
+    }
+    return IDEMIP_OK;
+}
+
+// The part of @ref OutputNs::mtu4 for IPv6.
+//
+// RFC 4821 sec 5.2: "The IP layer SHOULD be used to store the cached PMTU value and other shared state such as MTU
+// values reported by ICMP PTB messages."
+void idemip_output_mtu6(embed_u8 *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    OutputIo *const io = OUT_IO(work);
+    out_reset(io);
+    if (!out_ready(work))
+    {
+        return;
+    }
+    Ip6Path path;
+    io->error = out_path6(work, &io->path6_args, &path);
+    if (io->error == IDEMIP_OUTPUT_ERR_NONE)
+    {
+        io->status = out_mtu6(work, &io->path6_args, &path, io->found_mtu);
+    }
+}
+
 // RFC 8201 sec 4: "After receiving a Packet Too Big message, a node must attempt to avoid eliciting more such messages
 // in the near future."
 // RFC 8201 sec 4: "The node must reduce the size of the packets it is sending along the path."
@@ -2409,27 +2491,8 @@ void idemip_output_icmp6(embed_u8 *work)
     {
         return;
     }
-    embed_u8 *const cache = (path.cast == IDEMIP_PATH_HOST) ? EMBED_NULL : OUT_CTX(work)->nd6[path.netif];
-    if (cache == EMBED_NULL)
-    {
-        io->error = IDEMIP_OUTPUT_ERR_ARGS;
-        return;
-    }
-    Nd6Io *const nd = IDEMIP_ND6_IO(cache);
-    nd->tick_args.now_ms = io->now_ms;
-    nd->dest_args = (Nd6DestArgs){.src = src,
-                                  .dst = dst,
-                                  .next_hop = path.next_hop,
-                                  .pmtu = pmtu6.estimate(args->msg, path.mtu),
-                                  .neighbor = IDEMIP_ND6_NONE};
-    Nd6Cache.dest_find(cache);
-    // RFC 8201 sec 4 counts its 5 minutes from the last message, so one that does not lower an estimate starts them
-    // again.
-    if (nd->pmtu != 0u || nd->dest_args.pmtu < path.mtu)
-    {
-        Nd6Cache.dest_set(cache);
-    }
-    io->status = IDEMIP_OK;
+    io->status = out_mtu6(work, &ask, &path, pmtu6.estimate(args->msg, path.mtu));
+    io->error = (io->status == IDEMIP_OK) ? IDEMIP_OUTPUT_ERR_NONE : IDEMIP_OUTPUT_ERR_ARGS;
 }
 
 void idemip_output_solicit6(embed_u8 *work)

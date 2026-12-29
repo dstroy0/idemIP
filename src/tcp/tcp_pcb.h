@@ -368,6 +368,9 @@ static inline void idemip_tcp_rcv_advance(IdemIpTcpVars *vars, embed_u32 count)
  */
 #define IDEMIP_TCP_TX_KEPT (1u << 12)
 
+/** @brief The search of RFC 4821 changed @ref TcpPcbCtl::eff_pmtu, and the path does not have the new size yet. */
+#define IDEMIP_TCP_TX_FOUND (1u << 13)
+
 /**
  * @brief The values of @ref TcpPcbCtl::hystart_phase, where RFC 9406 HyStart++ stands.
  *
@@ -675,6 +678,8 @@ typedef struct
  * @var TcpPcbCtl::probe_size    the size of the outstanding or last probe, IP headers included
  * @var TcpPcbCtl::probe_len     the data octets of that probe
  * @var TcpPcbCtl::saved_pmtu    the eff_pmtu before a probe raised it, while sec 7.8 verifies the larger one, or 0
+ * @var TcpPcbCtl::path_mtu      the MTU that the path had at the last look, or 0 before the first one. cwnd has the
+ * scale of the smaller one of it and eff_pmtu
  * @var TcpPcbCtl::verify_seq    SND.UNA at that raise
  * @var TcpPcbCtl::verify_lost   the losses since then
  * @var TcpPcbCtl::sign_nxt      SND.NXT at the first sign of a loss, while IDEMIP_TCP_TX_SIGN is set. The data behind
@@ -915,6 +920,7 @@ typedef struct
     embed_u16 probe_size;
     embed_u16 probe_len;
     embed_u16 saved_pmtu;
+    embed_u16 path_mtu;
     embed_u8 verify_lost;
     embed_u8 keep_cnt;
     embed_u8 snd_scale;

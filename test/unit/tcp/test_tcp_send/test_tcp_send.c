@@ -112,6 +112,7 @@ static embed_u16 g_event_pcb;
 
 #define LOG_FRAMES 16u
 static embed_u8 g_log[LOG_FRAMES][IDEMIP_ETH_FRAME_MAX];
+static embed_bool g_log_probe[LOG_FRAMES]; // the send path had the frame as a probe
 static embed_word g_log_len[LOG_FRAMES];
 static unsigned g_logged;
 static unsigned g_room;
@@ -134,6 +135,8 @@ static embed_bool tx_commit(embed_word len)
 {
     TEST_ASSERT_LESS_THAN_UINT_MESSAGE(LOG_FRAMES, g_logged, "the log of the engine is full");
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = g_log[g_logged], .src = g_claimed, .bytes = len);
+    g_log_probe[g_logged] =
+        (g_ver == 4u) ? IDEMIP_OUTPUT_IO(output_mem)->send4_args.probe : IDEMIP_OUTPUT_IO(output_mem)->send6_args.probe;
     g_log_len[g_logged] = len;
     g_logged++;
     return EMBED_TRUE;
@@ -4332,6 +4335,155 @@ void test_a_probe_that_is_too_big_goes_again_in_the_known_size(void)
     TEST_ASSERT_EQUAL_HEX16(0u, table()->ctl.flags & IDEMIP_TCP_CTL_PROBE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, path_takes(pcb, 400u));
     TEST_ASSERT_EQUAL_UINT(before + 1u, g_logged);
+}
+
+// A second connection to the same peer, in the state of @p first.
+static embed_u16 beside(embed_u16 first)
+{
+    TcpPcbIo *const tp = table();
+    tp->open_args.ip_version = g_ver;
+    TcpPcb.open(pcb_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
+    const embed_u16 pcb = tp->index;
+    tp->addr.bind = (TcpPcbAddrArgs){.ip = local(), .port = LOCAL_PORT + 1u, .index = pcb};
+    TcpPcb.bind(pcb_mem);
+    tp->addr.connect = (TcpPcbAddrArgs){.ip = remote(), .port = PEER_PORT, .index = pcb};
+    TcpPcb.connect(pcb_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
+    io()->run_args = (TcpOutRunArgs){.pcb = pcb, .rcv_wnd = WINDOW, .now_ms = g_now};
+    TcpOut.connect(work);
+    flush();
+    (void)loaded(first);
+    tp->pcb_args.index = pcb;
+    TcpPcb.store(pcb_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
+    g_logged = 0u;
+    return pcb;
+}
+
+// The octets of the IP packet in frame @p index.
+static embed_u16 packet_len(unsigned index)
+{
+    const embed_u8 *const ip = g_log[index] + IDEMIP_ETH_HDR_LEN;
+    // Explicit cast narrows the sum, which one frame bounds.
+    return (g_ver == 4u) ? idemip_ip4_total_len(ip) : (embed_u16)(IDEMIP_IPV6_HDR_LEN + idemip_ip6_payload_len(ip));
+}
+
+// The octets of the IP packet that has the next segment of @p pcb.
+static embed_u16 next_packet(embed_u16 pcb, embed_u32 offset)
+{
+    const unsigned before = g_logged;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, offset, 2u * SEG));
+    TEST_ASSERT_TRUE(g_logged > before);
+    return packet_len(before);
+}
+
+// One connection finds a black hole, and the other one to the same peer sends packets of the smaller size from then on.
+// Its window has the same number of packets as before.
+//
+// RFC 4821 sec 4: "If PLPMTUD updates the MTU for a particular path, all Packetization Layer sessions that share the
+// path representation (as described in Section 5.2) SHOULD be notified to make use of the new MTU and make the required
+// congestion control adjustments."
+// RFC 4821 sec 5.2: "The IP layer SHOULD be used to store the cached PMTU value and other shared state such as MTU
+// values reported by ICMP PTB messages."
+void test_a_black_hole_is_for_each_connection_of_the_path(void)
+{
+    behind_a_gateway();
+    const embed_u16 first = established(0u, PEER_WINDOW);
+    table()->opt_args = (TcpPcbOptArgs){.index = first, .ttl = 64u}; // no R2, so the connection stays
+    TcpPcb.opt(pcb_mem);
+    const embed_u16 other = beside(first);
+    const embed_u32 window = loaded(other)->cwnd;
+    const embed_u32 whole = loaded(other)->eff_pmtu;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(first, 0u, 3u * SEG));
+    for (unsigned again = 0u; again <= IDEMIP_TCP_R1; again++)
+    {
+        tick_at(loaded(first)->rtx_deadline);
+    }
+    const embed_u16 found = loaded(first)->eff_pmtu;
+    TEST_ASSERT_TRUE(found < whole);
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(found, next_packet(other, 0u), "the other connection has the size too");
+    TEST_ASSERT_UINT32_WITHIN(1u, (embed_u32)(((embed_u64)window * found) / whole), loaded(other)->cwnd);
+}
+
+// The same with the Destination Cache of IPv6, where the smallest size is 1280.
+void test_a_black_hole_is_for_each_connection_of_an_ipv6_path(void)
+{
+    g_ver = 6u;
+    const embed_u16 pcb = established(0u, PEER_WINDOW);
+    (void)loaded(pcb);
+    table()->ctl.eff_pmtu = 1400u;
+    table()->ctl.search_low = 1300u;
+    table()->ctl.search_high = 1400u;
+    table()->ctl.pmtu_max = 1400u;
+    table()->ctl.pmtu_floor = IDEMIP_IPV6_MIN_MTU;
+    TcpPcb.store(pcb_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, SEG));
+    for (unsigned again = 0u; again < IDEMIP_TCP_R1; again++)
+    {
+        tick_at(loaded(pcb)->rtx_deadline);
+    }
+    TEST_ASSERT_EQUAL_UINT16(1300u, loaded(pcb)->eff_pmtu);
+    OutputIo *const send = IDEMIP_OUTPUT_IO(output_mem);
+    send->now_ms = g_now;
+    send->path6_args = (OutputPath6Args){.dst = remote(), .src = local(), .netif = IDEMIP_OUTPUT_NETIF_ANY};
+    Output.path6(output_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send->status);
+    TEST_ASSERT_EQUAL_UINT16(1300u, send->path.mtu);
+}
+
+// The search of one connection finds that the path takes more than its estimate. The probe goes out at that estimate or
+// above it, and its ACK is the proof, so the other connection has the larger size too. Its window stays in octets.
+//
+// RFC 4821 sec 4: "Whenever the MTU is raised, the congestion state variables MUST be rescaled so as not to raise the
+// window size in bytes"
+void test_a_size_that_a_probe_finds_is_for_each_connection_of_the_path(void)
+{
+    behind_a_gateway();
+    const embed_u16 first = established(0u, PEER_WINDOW);
+    const embed_u16 other = beside(first);
+    path_is(300u);
+    (void)loaded(first);
+    table()->ctl.eff_pmtu = 300u;
+    table()->ctl.search_low = 300u;
+    table()->ctl.search_high = 576u;
+    table()->ctl.cwnd = 20u * SEG;
+    TcpPcb.store(pcb_mem);
+    TEST_ASSERT_EQUAL_UINT16(300u, next_packet(other, 0u));
+    const embed_u32 window = loaded(other)->cwnd;
+    const unsigned before = g_logged;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(first, 0u, 1500u));
+    TEST_ASSERT_TRUE_MESSAGE(g_logged > before, "the estimate is no bound of a probe");
+    TEST_ASSERT_EQUAL_UINT16(438u, packet_len(before));
+    acknowledge(398u, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_UINT16(438u, loaded(first)->eff_pmtu);
+    (void)loaded(other);
+    table()->vars.snd_una = table()->vars.snd_nxt;
+    TcpPcb.store(pcb_mem);
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(438u, next_packet(other, 2u * SEG), "the other connection has the size too");
+    TEST_ASSERT_EQUAL_UINT32(window, loaded(other)->cwnd);
+}
+
+// The send path has the probe as one, and each other segment as none. A probe has the MTU of the link as its only
+// bound.
+//
+// RFC 4821 sec 9: "A third mode is REQUIRED where the datagram is sent even if it is larger than the current estimate
+// of the Path MTU."
+void test_the_send_path_knows_a_probe(void)
+{
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        setUp();
+        g_ver = (i == 0u) ? 4u : 6u;
+        const embed_u16 pcb = after_a_black_hole(300u, 576u);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, 1500u));
+        TEST_ASSERT_TRUE(g_logged >= 3u);
+        TEST_ASSERT_EQUAL_UINT16(438u, packet_len(0u));
+        TEST_ASSERT_TRUE(g_log_probe[0]);
+        TEST_ASSERT_EQUAL_UINT16(300u, packet_len(1u));
+        TEST_ASSERT_FALSE(g_log_probe[1]);
+        TEST_ASSERT_FALSE(g_log_probe[2]);
+    }
 }
 
 // In a recovery the first segment goes again too, because the path dropped its retransmission as well.

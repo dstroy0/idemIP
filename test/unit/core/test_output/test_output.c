@@ -2464,6 +2464,55 @@ void test_a_message_about_no_path_is_refused(void)
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io()->status, "a borrow that nobody cleared");
 }
 
+static IdemIpStatus found(embed_u32 dst, embed_u16 mtu)
+{
+    io()->path4_args = (OutputPath4Args){.dst = dst, .netif = IDEMIP_OUTPUT_NETIF_ANY};
+    io()->found_mtu = mtu;
+    Output.mtu4(work);
+    return io()->status;
+}
+
+// A transport found the MTU of its path. The next look at the path has it, and a larger one that a probe proved too. A
+// destination on a connected network has no row, so its transport keeps the size for itself.
+//
+// RFC 4821 sec 5.2: "The IP layer SHOULD be used to store the cached PMTU value and other shared state such as MTU
+// values reported by ICMP PTB messages."
+void test_a_size_that_a_transport_finds_is_the_one_of_the_path(void)
+{
+    route_add(0u, 0u, GW0, 0u);
+    const embed_u16 link = mtu_of(FAR);
+    // Explicit casts narrow three sizes below the one of the link.
+    const embed_u16 less = (embed_u16)(link - 100u);
+    const embed_u16 lower = (embed_u16)(link - 200u);
+    const embed_u16 least = (embed_u16)(link - 300u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, found(FAR, link));
+    TEST_ASSERT_EQUAL_UINT16(link, mtu_of(FAR));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, found(FAR, lower));
+    TEST_ASSERT_EQUAL_UINT16(link - 200u, mtu_of(FAR));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, found(FAR, less));
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(link - 100u, mtu_of(FAR), "the packet arrived, so the path takes it");
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(link, mtu_of(FAR + 1u), "another destination is another path");
+
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, found(PEER0, lower));
+    TEST_ASSERT_EQUAL_UINT16(link, mtu_of(PEER0));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, found(0u, lower));
+    io()->path4_args = (OutputPath4Args){.dst = FAR, .netif = IDEMIP_NETIF_COUNT};
+    Output.mtu4(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
+    io()->path4_args.netif = 0u;
+    io()->found_mtu = least;
+    Output.mtu4(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    TEST_ASSERT_EQUAL_UINT16(link - 300u, mtu_of(FAR));
+    Output.mtu4(EMBED_NULL);
+    bind_units();
+    io()->bind_args.ip4_route = EMBED_NULL;
+    Output.bind(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, found(FAR, lower));
+    mmgr_buf_zero(work, IDEMIP_OUTPUT_BORROW);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, found(FAR, lower));
+}
+
 // One tick, each phase to its end. Returns the steps of the send path.
 static unsigned whole_tick(embed_u32 now_ms)
 {

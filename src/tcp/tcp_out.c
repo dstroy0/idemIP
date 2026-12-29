@@ -764,8 +764,17 @@ static void tcp_out_pmtu_hold(TcpOutIo *io, embed_bool timeout)
         tcp_out_deadline(io->timer_args.now_ms, (wait < 0x7FFFFFFFULL) ? (embed_u32)wait : 0x7FFFFFFFu);
 }
 
+// The longest packet of the connection: the smaller one of its own size and the one of the path. Zero for none yet.
+static embed_u16 tcp_out_pmtu_now(const TcpPcbCtl *ctl)
+{
+    const embed_bool own = (embed_bool)(ctl->eff_pmtu != 0u && (ctl->path_mtu == 0u || ctl->eff_pmtu < ctl->path_mtu));
+    return own ? ctl->eff_pmtu : ctl->path_mtu;
+}
+
+// The packets got shorter, from @p old octets to @p mtu. A longer one leaves cwnd in octets, as sec 4 has it.
+//
 // RFC 4821 sec 4: "Whenever the MTU is reduced (e.g., when processing ICMP PTB messages), the congestion state variable
-// SHOULD be rescaled so as not to raise the window size in packets." eff_pmtu is not zero here.
+// SHOULD be rescaled so as not to raise the window size in packets."
 //
 // RFC 4821 sec 4: "the congestion state variable SHOULD be rescaled so as not to raise the window size in packets."
 // RFC 5681 sec 3.1: "the congestion window cwnd SHOULD be reduced to prevent large bursts of smaller segments."
@@ -774,15 +783,32 @@ static void tcp_out_pmtu_hold(TcpOutIo *io, embed_bool timeout)
 // RFC 3390 sec 2: "the congestion window `cwnd' SHOULD be reduced to prevent large bursts of smaller segments."
 // RFC 3390 sec 2: "Specifically, `cwnd' SHOULD be reduced by the ratio of the old segment size to the new segment
 // size."
+static void tcp_out_pmtu_scale(TcpOutIo *io, embed_u32 old, embed_u16 mtu)
+{
+    if (mtu < old)
+    {
+        // Each MTU has 16 bits, so the product of the remainder fits
+        io->ctl.cwnd = ((io->ctl.cwnd / old) * mtu) + (((io->ctl.cwnd % old) * mtu) / old);
+    }
+}
+
+// eff_pmtu goes down to @p mtu. The scale of cwnd counts from the size in use, which the path can have below eff_pmtu.
 static void tcp_out_pmtu_lower(TcpOutIo *io, embed_u16 mtu)
 {
     if (mtu < io->ctl.eff_pmtu)
     {
-        // Each MTU has 16 bits, so the product of the remainder fits
-        const embed_u32 old = io->ctl.eff_pmtu;
-        io->ctl.cwnd = ((io->ctl.cwnd / old) * mtu) + (((io->ctl.cwnd % old) * mtu) / old);
+        tcp_out_pmtu_scale(io, tcp_out_pmtu_now(&io->ctl), mtu);
         io->ctl.eff_pmtu = mtu;
         io->ctl.saved_pmtu = 0u;
+    }
+}
+
+// The size that the search found last. The path gets it at the next look or the next push of the connection.
+static void tcp_out_pmtu_found(TcpOutIo *io, embed_u16 before)
+{
+    if (io->ctl.eff_pmtu != before)
+    {
+        io->ctl.tx |= (embed_u16)IDEMIP_TCP_TX_FOUND;
     }
 }
 
@@ -806,10 +832,12 @@ static void tcp_out_pmtu_verify(TcpOutIo *io, embed_bool timeout)
         return;
     }
     const embed_bool was = tcp_out_pmtu_converged(&io->ctl);
+    const embed_u16 before = io->ctl.eff_pmtu;
     // Explicit cast narrows the size, which is larger than the saved one
     io->ctl.search_high = (embed_u16)(io->ctl.eff_pmtu - 1u);
     io->ctl.search_low = io->ctl.saved_pmtu;
     tcp_out_pmtu_lower(io, io->ctl.saved_pmtu);
+    tcp_out_pmtu_found(io, before);
     tcp_out_pmtu_hold(io, timeout);
     tcp_out_pmtu_raise_arm(io, was);
 }
@@ -865,7 +893,9 @@ static void tcp_out_pmtu_lost(TcpOutIo *io, embed_bool timeout, embed_bool alone
     io->ctl.search_high = (embed_u16)(io->ctl.probe_size - 1u);
     if (io->ctl.eff_pmtu > io->ctl.probe_size)
     {
+        const embed_u16 before = io->ctl.eff_pmtu;
         tcp_out_pmtu_lower(io, io->ctl.search_low);
+        tcp_out_pmtu_found(io, before);
     }
     tcp_out_pmtu_hold(io, timeout);
     tcp_out_pmtu_raise_arm(io, was);
@@ -1760,7 +1790,9 @@ void idemip_tcp_out_rtx_expire(embed_u8 *work)
         io->res.r1 = EMBED_TRUE;
         if (io->ctl.eff_pmtu != 0u)
         {
+            const embed_u16 before = io->ctl.eff_pmtu;
             tcp_out_pmtu_black_hole(io);
+            tcp_out_pmtu_found(io, before);
         }
     }
     // RFC 9293 sec 3.8.3 (c): "When the number of transmissions of the same segment reaches a
@@ -3556,6 +3588,7 @@ void idemip_tcp_out_pmtu_acked(embed_u8 *work)
         io->ctl.verify_seq = io->vars.snd_una;
         io->ctl.verify_lost = 0u;
         io->ctl.eff_pmtu = io->ctl.probe_size;
+        tcp_out_pmtu_found(io, io->ctl.saved_pmtu);
     }
     else if (io->pmtu_args.mtu > io->ctl.search_low && io->pmtu_args.mtu <= io->ctl.eff_pmtu)
     {
@@ -4426,6 +4459,7 @@ typedef struct
     embed_u32 room;            // the octets of TCP that one packet of the path has, its options included
     embed_bool again;          // each octet of the segment went out before
     embed_bool noted;          // RFC 8985 has the segment in its table already
+    embed_bool probe;          // the segment is a probe, so the MTU of the path is no bound of it (RFC 4821 sec 9)
     embed_bool echo;           // a reset has the timestamps of RFC 7323 sec 5.2
     IdemIpOutputAdvice advice; // what the connection knows of its path, for the next tcp_out_path alone
     embed_u8 tos;
@@ -4517,6 +4551,7 @@ static void tcp_out_emit(embed_u8 *work, const TcpOutWay *way)
             .tos = way->tos,
             .ttl = way->ttl,
             .netif = link ? way->netif : (embed_u8)IDEMIP_OUTPUT_NETIF_ANY,
+            .probe = way->probe,
             .df = EMBED_TRUE};
 #if IDEMIP_ENABLE_IP4_SOURCE_ROUTE
         send->send4_args.route = (way->route != EMBED_NULL && way->route->count != 0u) ? way->route : EMBED_NULL;
@@ -4539,6 +4574,7 @@ static void tcp_out_emit(embed_u8 *work, const TcpOutWay *way)
                                              .netif = link ? way->netif : (embed_u8)IDEMIP_OUTPUT_NETIF_ANY,
                                              .traffic_class = way->tos,
                                              .hop_limit = way->ttl,
+                                             .probe = way->probe,
                                              .df = EMBED_TRUE};
         Output.send6(units->output);
     }
@@ -4756,11 +4792,16 @@ static void tcp_out_sizes(embed_u8 *work, TcpOutWay *way)
     const embed_u32 options = tcp_out_opts_len(&seg);
     way->smss = (most > options) ? most - options : 1u;
     way->room = way->smss + options;
+    way->probe = EMBED_FALSE;
 }
 
 // The path of the connection that is loaded. RFC 1122 sec 3.2.1.8 (c): with a source route, the segment goes to the
-// first hop.
+// first hop. A size that the search of the connection found goes on the path first, and each connection of the path
+// reads it at its next look.
 //
+// RFC 4821 sec 4: "If PLPMTUD updates the MTU for a particular path, all Packetization Layer sessions that share the
+// path representation (as described in Section 5.2) SHOULD be notified to make use of the new MTU and make the required
+// congestion control adjustments."
 // RFC 8201 sec 5.2: "The packetization layers must be notified about decreases in the PMTU."
 // RFC 8201 sec 5.2: "Any packetization layer instance (for example, a TCP connection) that is actively using the path
 // must be notified if the PMTU estimate is decreased."
@@ -4770,7 +4811,11 @@ static embed_bool tcp_out_path(embed_u8 *work, TcpOutWay *way)
 {
     embed_u8 *const output = TCP_OUT_CTX(work)->units.output;
     OutputIo *const send = IDEMIP_OUTPUT_IO(output);
+    TcpPcbCtl *const ctl = &TCP_OUT_IO(work)->ctl;
     const TcpOutBuildArgs *const a = &TCP_OUT_IO(work)->build_args;
+    const embed_bool share = (embed_bool)((ctl->tx & IDEMIP_TCP_TX_FOUND) != 0u);
+    ctl->tx = (embed_u16)(ctl->tx & ~IDEMIP_TCP_TX_FOUND);
+    send->found_mtu = ctl->eff_pmtu;
     const IdemIpOutputAdvice advice = way->advice;
     way->advice = IDEMIP_OUTPUT_ADVICE_NONE;
     send->now_ms = way->now_ms;
@@ -4796,6 +4841,10 @@ static embed_bool tcp_out_path(embed_u8 *work, TcpOutWay *way)
             .label = way->label,
 #endif
             .advice = advice};
+        if (share)
+        {
+            Output.mtu4(output);
+        }
         Output.path4(output);
 #if IDEMIP_ENABLE_IP4_SECURITY
         way->label_len = send->label_len;
@@ -4814,6 +4863,10 @@ static embed_bool tcp_out_path(embed_u8 *work, TcpOutWay *way)
 #endif
                                              .netif = link ? way->netif : (embed_u8)IDEMIP_OUTPUT_NETIF_ANY,
                                              .advice = advice};
+        if (share)
+        {
+            Output.mtu6(output);
+        }
         Output.path6(output);
     }
 #endif
@@ -4824,6 +4877,12 @@ static embed_bool tcp_out_path(embed_u8 *work, TcpOutWay *way)
                                                                             : (embed_u16)IDEMIP_IPV6_MIN_MTU;
     way->mtu = found ? send->path.mtu : least;
     way->netif = found ? send->path.netif : way->netif;
+    if (found)
+    {
+        const embed_u16 old = tcp_out_pmtu_now(ctl);
+        ctl->path_mtu = way->mtu;
+        tcp_out_pmtu_scale(TCP_OUT_IO(work), old, tcp_out_pmtu_now(ctl));
+    }
     tcp_out_sizes(work, way);
     return found;
 }
@@ -5502,6 +5561,7 @@ static embed_bool tcp_out_next(embed_u8 *work, TcpOutWay *way, embed_bool force)
         {
             // Explicit cast widens the size of the probe, which has its own bound for this one segment.
             way->room = (embed_u32)io->ctl.probe_size - headers;
+            way->probe = EMBED_TRUE;
             return EMBED_TRUE;
         }
     }
@@ -5558,6 +5618,12 @@ static embed_bool tcp_out_push(embed_u8 *work, embed_u16 pcb, TcpOutWay *way, em
     TcpOutIo *const io = TCP_OUT_IO(work);
     embed_bool any = EMBED_FALSE;
     const embed_bool open = tcp_out_sends(io->state);
+    if ((io->ctl.tx & IDEMIP_TCP_TX_FOUND) != 0u)
+    {
+        // The other connections of the path get the size now, with no wait for the next segment of this one.
+        (void)tcp_out_path(work, way);
+        tcp_out_store(work, pcb);
+    }
     for (embed_u8 sent = 0u;
          sent < IDEMIP_TCP_BURST_SEGS && open && tcp_out_next(work, way, (embed_bool)(force && !any)); sent++)
     {

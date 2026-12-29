@@ -40,7 +40,7 @@ src/core/forward.c	forward_source_failed6	size mmgr_memor_cpy EMBED_SIZEOF(back)
 src/core/forward.c	idemip_forward_bind	size mmgr_buf_zero EMBED_SIZEOF(*FORWARD_IFS(work))	24
 src/core/forward.c	idemip_forward_clear	size mmgr_memor_set (embed_word)IDEMIP_FORWARD_OFF_END - (embed_word)IDEMIP_FORWARD_OFF_CTX	216
 src/core/output.c	idemip_output_bind	size mmgr_memor_cpy EMBED_SIZEOF(OUT_CTX(work)->units)	128
-src/core/output.c	idemip_output_clear	size mmgr_buf_zero IDEMIP_OUTPUT_OFF_DATA - IDEMIP_OUTPUT_OFF_CTX	688
+src/core/output.c	idemip_output_clear	size mmgr_buf_zero IDEMIP_OUTPUT_OFF_DATA - IDEMIP_OUTPUT_OFF_CTX	680
 src/core/output.c	out_label	size mmgr_buf_zero EMBED_SIZEOF(*out)	6
 src/core/output.c	out_part	size mmgr_buf_zero EMBED_SIZEOF(part)	4
 src/core/output.c	out_send4	size mmgr_buf_zero EMBED_SIZEOF(last)	40

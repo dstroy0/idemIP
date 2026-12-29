@@ -449,6 +449,7 @@ typedef struct
  * @var OutputPath::mtu      the longest datagram that the path takes in one frame: the MTU of the interface, or the
  * path MTU of RFC 1191 or RFC 8201 where the path has a lower one
  * @var OutputPath::netif    the interface, or IDEMIP_OUTPUT_NETIF_ANY for a datagram to this host
+ * @var OutputIo::found_mtu the operand of mtu4 and mtu6: the longest packet that arrived, in octets with its IP header
  * @var OutputIo::label_len the octets that the label of path4 adds to each header, which come off @c mtu
  * @var OutputIo::frames   frames that the call gave to a ring
  * @var OutputPath::src6      the source address of an IPv6 path
@@ -482,6 +483,7 @@ typedef struct
     embed_u32 now_ms;
 
     embed_u16 frames;
+    embed_u16 found_mtu;
     IdemIpStatus status;
     embed_u32 until_ms;
     IdemIpOutputError error;
@@ -541,6 +543,9 @@ typedef struct
  *                        Datagram Too Big (RFC 1191 sec 3), or an Echo Reply, which says that a gateway works (RFC
  *                        1122 sec 3.3.1.4). BUSY where no row has the path or there is no place for one. ERR for each
  *                        other message, and for one that quotes no datagram of this host
+ * @var OutputNs::mtu4    put @ref OutputIo::found_mtu on the path that @ref OutputIo::path4_args names, as the MTU that
+ * a transport found (RFC 4821 sec 5.2). ERR where the path has no row of the routing table
+ * @var OutputNs::mtu6    the same for @ref OutputIo::path6_args. ERR where the path has no Destination Cache
  * @var OutputNs::path6    the source address, the next hop, the interface and the MTU of an IPv6 destination. A better
  *                         router that is not reachable gets the probe of RFC 4191 sec 3.5
  * @var OutputNs::send6    build one packet of IPv6 and send it, as send4 does
@@ -575,11 +580,13 @@ typedef struct
     void (*const send4)(embed_u8 *work);
     void (*const arp)(embed_u8 *work);
     void (*const icmp4)(embed_u8 *work);
+    void (*const mtu4)(embed_u8 *work);
 #endif
 #if IDEMIP_ENABLE_IPV6
     void (*const path6)(embed_u8 *work);
     void (*const send6)(embed_u8 *work);
     void (*const icmp6)(embed_u8 *work);
+    void (*const mtu6)(embed_u8 *work);
     void (*const solicit6)(embed_u8 *work);
 #endif
 #if IDEMIP_ENABLE_FORWARD
@@ -599,11 +606,13 @@ void idemip_output_path4(embed_u8 *work);
 void idemip_output_send4(embed_u8 *work);
 void idemip_output_arp(embed_u8 *work);
 void idemip_output_icmp4(embed_u8 *work);
+void idemip_output_mtu4(embed_u8 *work);
 #endif
 #if IDEMIP_ENABLE_IPV6
 void idemip_output_path6(embed_u8 *work);
 void idemip_output_send6(embed_u8 *work);
 void idemip_output_icmp6(embed_u8 *work);
+void idemip_output_mtu6(embed_u8 *work);
 void idemip_output_solicit6(embed_u8 *work);
 #endif
 #if IDEMIP_ENABLE_FORWARD
@@ -623,11 +632,13 @@ EMBED_TABLE_STORAGE OutputNs Output EMBED_UNUSED = {.clear = idemip_output_clear
                                                     .send4 = idemip_output_send4,
                                                     .arp = idemip_output_arp,
                                                     .icmp4 = idemip_output_icmp4,
+                                                    .mtu4 = idemip_output_mtu4,
 #endif
 #if IDEMIP_ENABLE_IPV6
                                                     .path6 = idemip_output_path6,
                                                     .send6 = idemip_output_send6,
                                                     .icmp6 = idemip_output_icmp6,
+                                                    .mtu6 = idemip_output_mtu6,
                                                     .solicit6 = idemip_output_solicit6,
 #endif
 #if IDEMIP_ENABLE_FORWARD

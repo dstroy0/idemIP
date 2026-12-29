@@ -295,3 +295,15 @@ src/tcp/tcp_out.c
 test_tcp_out.test_a_probe_lost_in_the_window_of_a_timeout_is_a_failure
 -        if ((io->ctl.flags & IDEMIP_TCP_CTL_PROBE) != 0u)
 +        if (alone && !alone)
+
+[a black hole that one connection finds is not known to the others of the path]
+src/tcp/tcp_out.c
+test_tcp_send.test_a_black_hole_is_for_each_connection_of_the_path
+-        io->ctl.tx |= (embed_u16)IDEMIP_TCP_TX_FOUND;
++        io->ctl.tx &= (embed_u16)~IDEMIP_TCP_TX_FOUND;
+
+[a probe above the estimate of the path does not go out]
+src/tcp/tcp_out.c
+test_tcp_send.test_a_size_that_a_probe_finds_is_for_each_connection_of_the_path
+-            way->probe = EMBED_TRUE;
++            way->probe = EMBED_FALSE;
