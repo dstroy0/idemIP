@@ -63,6 +63,8 @@ void setUp(void)
     g_now_ms = 0u;
     arm(work_a, WORK_A_BYTES);
     arm(work_b, WORK_B_BYTES);
+    Dns.clear(work_a);
+    Dns.clear(work_b);
 }
 
 void tearDown(void)
@@ -147,14 +149,20 @@ void test_the_io_macro_lands_on_the_published_offset(void)
     TEST_ASSERT_EQUAL_PTR(work_b + IDEMIP_DNS_OFF_IO, IDEMIP_DNS_IO(work_b));
 }
 
-// clear zeroes the whole borrow, so every question and every cached answer is free again.
+// clear zeroes the whole borrow apart from its mark, so every question and every cached answer is free again.
 void test_clear_zeroes_the_regions(void)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work_a, .val = 0xA5, .bytes = IDEMIP_DNS_BORROW);
     Dns.clear(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
 
-    for (embed_word i = IDEMIP_DNS_OFF_CTX; i < IDEMIP_DNS_BORROW; i++)
+    embed_u32 marked = 0u;
+    for (embed_word i = IDEMIP_DNS_OFF_CTX; i < IDEMIP_DNS_OFF_QUERIES; i++)
+    {
+        marked += (work_a[i] != 0u) ? 1u : 0u;
+    }
+    TEST_ASSERT_EQUAL_UINT(EMBED_SIZEOF(embed_u32), marked);
+    for (embed_word i = IDEMIP_DNS_OFF_QUERIES; i < IDEMIP_DNS_BORROW; i++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0u, work_a[i], "clear left a byte of a region set");
     }

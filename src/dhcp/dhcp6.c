@@ -100,6 +100,7 @@ typedef struct
     embed_bool answers;  ///< the exchange that runs answers a Reconfigure
     EMBED_ALIGN(IDEMIP_ALIGN) embed_u32 hash[IDEMIP_MD5_WORK_BYTES >> 2]; ///< the md5.h working set, zero between calls
 #endif
+    embed_u32 ready;
 } Dhcp6Ctx;
 #if IDEMIP_ENABLE_DHCP6_RECONFIGURE
 EMBED_STATIC_ASSERT(EMBED_OFFSETOF(Dhcp6Ctx, hash) % IDEMIP_ALIGN == 0u, "md5.h has its working set on IDEMIP_ALIGN");
@@ -129,6 +130,24 @@ EMBED_STATIC_ASSERT((IDEMIP_DHCP6_OFF_CTX & (IDEMIP_ALIGN - 1u)) == 0u &&
 #define DHCP6_CTX(w) ((Dhcp6Ctx *)(void *)((w) + IDEMIP_DHCP6_OFF_CTX))
 #define DHCP6_SERVER_DUID(w) ((embed_u8 *)((w) + IDEMIP_DHCP6_OFF_SERVER_DUID))
 #define DHCP6_IO(w) IDEMIP_DHCP6_IO(w)
+
+// The mark that clear leaves. A borrow of other octets does not have it.
+#define DHCP6_READY 0x44484336u
+
+// The start of each entry but clear. A null borrow has nowhere to report, and one with no clear reports ERR.
+static embed_bool dhcp6_ready(embed_u8 *work)
+{
+    if (!work)
+    {
+        return EMBED_FALSE;
+    }
+    if (DHCP6_CTX(work)->ready != DHCP6_READY)
+    {
+        DHCP6_IO(work)->status = IDEMIP_ERR;
+        return EMBED_FALSE;
+    }
+    return EMBED_TRUE;
+}
 
 // Where an exchange sits in the sec 15 schedule. NEW has no transaction-id yet, DELAY is running the
 // sec 18.2 first-message delay, and RUN has the first message out and RT ticking.
@@ -2031,6 +2050,7 @@ void idemip_dhcp6_clear(embed_u8 *work)
         return; // no borrow, so nowhere to report
     }
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0, .bytes = IDEMIP_DHCP6_BORROW);
+    DHCP6_CTX(work)->ready = DHCP6_READY;
     DHCP6_IO(work)->status = IDEMIP_OK;
 }
 
@@ -2043,7 +2063,7 @@ void idemip_dhcp6_clear(embed_u8 *work)
 // RFC 4361 sec 6.2: "Such clients SHOULD also provide a means by which the operator can configure the DUID."
 void idemip_dhcp6_bind(embed_u8 *work)
 {
-    if (!work)
+    if (!dhcp6_ready(work))
     {
         return;
     }
@@ -2109,7 +2129,7 @@ void idemip_dhcp6_bind(embed_u8 *work)
 // already running and repeating the call cannot change that.
 void idemip_dhcp6_start(embed_u8 *work)
 {
-    if (!work)
+    if (!dhcp6_ready(work))
     {
         return;
     }
@@ -2149,7 +2169,7 @@ void idemip_dhcp6_start(embed_u8 *work)
 // held. Idempotent, so an already-idle client reports OK.
 void idemip_dhcp6_stop(embed_u8 *work)
 {
-    if (!work)
+    if (!dhcp6_ready(work))
     {
         return;
     }
@@ -2291,7 +2311,7 @@ static embed_bool dhcp6_take_reply(embed_u8 *work, embed_u16 status, const embed
 // RFC 5908 sec 5: "If this option appears in messages other than those specified above, the receiver MUST ignore it."
 void idemip_dhcp6_input(embed_u8 *work)
 {
-    if (!work)
+    if (!dhcp6_ready(work))
     {
         return;
     }
@@ -2529,7 +2549,7 @@ static void dhcp6_rate_take(Dhcp6Ctx *ctx)
 // short for the message is ERR, since the same buffer cannot hold it later.
 void idemip_dhcp6_build(embed_u8 *work)
 {
-    if (!work)
+    if (!dhcp6_ready(work))
     {
         return;
     }
@@ -2685,7 +2705,7 @@ static embed_bool dhcp6_informs(const Dhcp6Ctx *ctx)
 // between 0 and INF_MAX_DELAY."
 void idemip_dhcp6_tick(embed_u8 *work)
 {
-    if (!work)
+    if (!dhcp6_ready(work))
     {
         return;
     }
@@ -2933,7 +2953,7 @@ static void dhcp6_age(embed_u8 *work)
 
 void idemip_dhcp6_wait(embed_u8 *work)
 {
-    if (!work)
+    if (!dhcp6_ready(work))
     {
         return;
     }
@@ -2961,7 +2981,7 @@ void idemip_dhcp6_wait(embed_u8 *work)
 // address,"
 void idemip_dhcp6_confirm(embed_u8 *work)
 {
-    if (!work)
+    if (!dhcp6_ready(work))
     {
         return;
     }
@@ -3008,7 +3028,7 @@ static void dhcp6_begin_now(embed_u8 *work, embed_u8 state)
 
 void idemip_dhcp6_renew(embed_u8 *work)
 {
-    if (!work)
+    if (!dhcp6_ready(work))
     {
         return;
     }
@@ -3020,7 +3040,7 @@ void idemip_dhcp6_renew(embed_u8 *work)
 // RFC 9915 sec 21.23: "it SHOULD also refresh all data covered by this option."
 void idemip_dhcp6_refresh(embed_u8 *work)
 {
-    if (!work)
+    if (!dhcp6_ready(work))
     {
         return;
     }
@@ -3044,7 +3064,7 @@ void idemip_dhcp6_refresh(embed_u8 *work)
 // SOLICITING or REQUESTING the leases are only offered, so they go.
 void idemip_dhcp6_hold(embed_u8 *work)
 {
-    if (!work)
+    if (!dhcp6_ready(work))
     {
         return;
     }
@@ -3081,7 +3101,7 @@ void idemip_dhcp6_hold(embed_u8 *work)
 // RFC 9915 sec 18.2.7: "Any leases for the IAs the client wishes to continue to use MUST NOT be added to the IAs."
 void idemip_dhcp6_release(embed_u8 *work)
 {
-    if (!work)
+    if (!dhcp6_ready(work))
     {
         return;
     }
@@ -3110,7 +3130,7 @@ void idemip_dhcp6_release(embed_u8 *work)
 // allocated the address in a sec 21.3 Server Identifier, so a client without one is refused.
 void idemip_dhcp6_decline(embed_u8 *work)
 {
-    if (!work)
+    if (!dhcp6_ready(work))
     {
         return;
     }

@@ -27,6 +27,7 @@ typedef struct
     const embed_u8 *frame; ///< the buffer of the claim, which rx_release gives back to the driver
     embed_u8 addr;
     embed_bool claimed;
+    embed_u32 ready;
 } PhyCtx;
 
 // Where this unit's context sits, as a compile-time fact: on the alignment, and inside what
@@ -41,6 +42,9 @@ EMBED_STATIC_ASSERT(IDEMIP_PHY_OFF_CTX + EMBED_SIZEOF(PhyCtx) <= IDEMIP_PHY_BORR
 // The region, at its offset in the caller's borrow.
 #define PHY_CTX(w) ((PhyCtx *)(void *)((w) + IDEMIP_PHY_OFF_CTX))
 #define PHY_IO(w) IDEMIP_PHY_IO(w)
+
+// The mark that bind leaves. A borrow of other octets does not have it.
+#define PHY_READY 0x50485920u
 
 // --- the entries -----------------------------------------------------------
 
@@ -70,6 +74,7 @@ void idemip_phy_bind(embed_u8 *work)
     ctx->drv = drv;
     ctx->addr = io->bind_args.addr;
     ctx->claimed = EMBED_FALSE;
+    ctx->ready = PHY_READY;
     io->status = IDEMIP_OK;
 }
 
@@ -82,7 +87,7 @@ void idemip_phy_poll_link(embed_u8 *work)
     PhyIo *io = PHY_IO(work);
     const PhyCtx *ctx = PHY_CTX(work);
     io->status = IDEMIP_ERR;
-    if (ctx->drv == EMBED_NULL)
+    if (ctx->ready != PHY_READY)
     {
         return;
     }
@@ -104,7 +109,7 @@ void idemip_phy_rx_claim(embed_u8 *work)
     io->status = IDEMIP_ERR;
     io->frame = EMBED_NULL;
     io->len = 0;
-    if (ctx->drv == EMBED_NULL || ctx->claimed)
+    if (ctx->ready != PHY_READY || ctx->claimed)
     {
         return;
     }
@@ -132,7 +137,7 @@ void idemip_phy_rx_release(embed_u8 *work)
     PhyIo *io = PHY_IO(work);
     PhyCtx *ctx = PHY_CTX(work);
     io->status = IDEMIP_ERR;
-    if (ctx->drv == EMBED_NULL || !ctx->claimed)
+    if (ctx->ready != PHY_READY || !ctx->claimed)
     {
         return;
     }
@@ -157,7 +162,7 @@ void idemip_phy_tx_claim(embed_u8 *work)
     const PhyCtx *ctx = PHY_CTX(work);
     io->status = IDEMIP_ERR;
     io->tx = EMBED_NULL;
-    if (ctx->drv == EMBED_NULL || io->tx_args.len == 0 || io->tx_args.len > IDEMIP_ETH_FRAME_MAX)
+    if (ctx->ready != PHY_READY || io->tx_args.len == 0 || io->tx_args.len > IDEMIP_ETH_FRAME_MAX)
     {
         return;
     }
@@ -176,7 +181,7 @@ void idemip_phy_tx_commit(embed_u8 *work)
     PhyIo *io = PHY_IO(work);
     const PhyCtx *ctx = PHY_CTX(work);
     io->status = IDEMIP_ERR;
-    if (ctx->drv == EMBED_NULL || io->tx == EMBED_NULL || io->tx_args.len == 0)
+    if (ctx->ready != PHY_READY || io->tx == EMBED_NULL || io->tx_args.len == 0)
     {
         return;
     }
@@ -204,7 +209,7 @@ void idemip_phy_mdio_read(embed_u8 *work)
     const PhyCtx *ctx = PHY_CTX(work);
     io->status = IDEMIP_ERR;
     io->reg = 0;
-    if (ctx->drv == EMBED_NULL || io->reg_args.reg >= IDEMIP_MII_REG_MAX)
+    if (ctx->ready != PHY_READY || io->reg_args.reg >= IDEMIP_MII_REG_MAX)
     {
         return;
     }
@@ -220,7 +225,7 @@ void idemip_phy_mdio_write(embed_u8 *work)
     PhyIo *io = PHY_IO(work);
     const PhyCtx *ctx = PHY_CTX(work);
     io->status = IDEMIP_ERR;
-    if (ctx->drv == EMBED_NULL || io->reg_args.reg >= IDEMIP_MII_REG_MAX)
+    if (ctx->ready != PHY_READY || io->reg_args.reg >= IDEMIP_MII_REG_MAX)
     {
         return;
     }

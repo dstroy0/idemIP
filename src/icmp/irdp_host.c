@@ -40,6 +40,7 @@ typedef struct
     embed_u8 left;     // the solicitations still to send
     embed_bool on;     // PerformRouterDiscovery
     embed_bool owed;
+    embed_u32 ready;
 } IrdpHostCtx;
 
 IDEMIP_ASSERT_REGION(IDEMIP_IRDP_HOST_OFF_CTX, EMBED_SIZEOF(IrdpHostCtx), IDEMIP_IRDP_HOST_OFF_LIST,
@@ -51,6 +52,9 @@ EMBED_STATIC_ASSERT(EMBED_SIZEOF(IrdpHostRow) == (1u << IDEMIP_IRDP_HOST_ENTRY_S
 
 #define IRDP_HOST_IO(w) IDEMIP_IRDP_HOST_IO(w)
 #define IRDP_HOST_CTX(w) ((IrdpHostCtx *)(void *)((w) + IDEMIP_IRDP_HOST_OFF_CTX))
+
+// The mark that bind leaves. A borrow of other octets does not have it.
+#define IRDP_HOST_READY 0x49524448u
 #define IRDP_HOST_AT(w, i)                                                                                             \
     ((IrdpHostRow *)(void *)((w) + IDEMIP_IRDP_HOST_OFF_LIST + ((embed_word)(i) << IDEMIP_IRDP_HOST_ENTRY_SHIFT)))
 #define IRDP_HOST_ROWS ((embed_u8)IDEMIP_IRDP_HOST_ROUTERS)
@@ -161,7 +165,7 @@ static embed_bool irdp_host_begin(embed_u8 *work)
     io->router = 0u;
     io->rank = 0u;
     io->gone = EMBED_FALSE;
-    return (embed_bool)(IRDP_HOST_CTX(work)->cfg != EMBED_NULL);
+    return (embed_bool)(IRDP_HOST_CTX(work)->ready == IRDP_HOST_READY && IRDP_HOST_CTX(work)->cfg != EMBED_NULL);
 }
 
 // RFC 1256 sec 5.1: "A host that implements the ICMP router discovery messages must allow for the following variables
@@ -176,6 +180,7 @@ void idemip_irdp_host_bind(embed_u8 *work)
     const embed_bool ok = (embed_bool)(cfg != EMBED_NULL && (cfg->count == 0u || cfg->addresses != EMBED_NULL));
     mmgr_buf_zero(work + IDEMIP_IRDP_HOST_OFF_CTX, IDEMIP_IRDP_HOST_BORROW - IDEMIP_IRDP_HOST_OFF_CTX);
     IRDP_HOST_CTX(work)->cfg = ok ? cfg : EMBED_NULL;
+    IRDP_HOST_CTX(work)->ready = IRDP_HOST_READY;
     (void)irdp_host_begin(work);
     irdp_host_report(work, ok ? IDEMIP_OK : IDEMIP_ERR);
 }

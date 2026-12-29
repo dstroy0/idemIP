@@ -99,6 +99,7 @@ jobs:
         run: |
           python3 test/build_proof.py warnings build
           python3 test/build_proof.py cases build
+          python3 test/build_proof.py refusals build
           python3 test/build_proof.py runners build
 
       # The two suites put faults into the twiddle constants. Each part of the check goes away in turn, and a suite must fail.

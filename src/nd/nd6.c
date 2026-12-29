@@ -193,7 +193,7 @@ typedef struct
     embed_u8 router_cursor;
     embed_bool managed;
     embed_bool other;
-    embed_bool ready;
+    embed_u32 ready;
 } Nd6Ctx;
 
 // Where this unit's context sits, as a compile-time fact: on the alignment, and inside what
@@ -235,6 +235,9 @@ EMBED_STATIC_ASSERT(IDEMIP_ND6_NUM_ROUTERS >= 2u, "a host keeps two default rout
 // The regions, at their offsets in the caller's borrow.
 #define ND6_IO(w) IDEMIP_ND6_IO(w)
 #define ND6_CTX(w) ((Nd6Ctx *)(void *)((w) + IDEMIP_ND6_OFF_CTX))
+
+// The mark that clear leaves. A borrow of other octets does not have it.
+#define ND6_READY 0x4E443620u
 #define ND6_NEIGHBOR_AT(w, i)                                                                                          \
     ((Nd6Neighbor *)(void *)((w) + IDEMIP_ND6_OFF_NEIGHBORS + ((embed_word)(i) << IDEMIP_ND6_NEIGHBOR_ENTRY_SHIFT)))
 #define ND6_DESTINATION_AT(w, i)                                                                                       \
@@ -1202,7 +1205,7 @@ void idemip_nd6_clear(embed_u8 *work)
     }
     Nd6Io *io = ND6_IO(work);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work + IDEMIP_ND6_OFF_CTX, .val = 0, .bytes = ND6_STATE_BYTES);
-    ND6_CTX(work)->ready = EMBED_TRUE;
+    ND6_CTX(work)->ready = ND6_READY;
     io->status = IDEMIP_OK;
 }
 
@@ -1217,7 +1220,7 @@ void idemip_nd6_neighbor_find(embed_u8 *work)
     io->status = IDEMIP_ERR;
     io->neighbor = IDEMIP_ND6_NONE;
     io->lladdr = EMBED_NULL;
-    if (!ctx->ready || io->neighbor_args.addr == EMBED_NULL)
+    if (ctx->ready != ND6_READY || io->neighbor_args.addr == EMBED_NULL)
     {
         return;
     }
@@ -1245,7 +1248,7 @@ void idemip_nd6_neighbor_get(embed_u8 *work)
     io->status = IDEMIP_ERR;
     io->neighbor = IDEMIP_ND6_NONE;
     io->lladdr = EMBED_NULL;
-    if (!ND6_CTX(work)->ready || index >= ND6_NEIGHBORS || !ND6_NEIGHBOR_AT(work, index)->used)
+    if (ND6_CTX(work)->ready != ND6_READY || index >= ND6_NEIGHBORS || !ND6_NEIGHBOR_AT(work, index)->used)
     {
         return;
     }
@@ -1367,7 +1370,7 @@ void idemip_nd6_neighbor_set(embed_u8 *work)
     Nd6Ctx *ctx = ND6_CTX(work);
     io->status = IDEMIP_ERR;
     io->neighbor = IDEMIP_ND6_NONE;
-    if (!ctx->ready || io->neighbor_args.addr == EMBED_NULL || io->neighbor_args.state > IDEMIP_ND6_PROBE)
+    if (ctx->ready != ND6_READY || io->neighbor_args.addr == EMBED_NULL || io->neighbor_args.state > IDEMIP_ND6_PROBE)
     {
         return;
     }
@@ -1384,7 +1387,7 @@ void idemip_nd6_neighbor_confirm(embed_u8 *work)
     Nd6Io *io = ND6_IO(work);
     Nd6Ctx *ctx = ND6_CTX(work);
     io->status = IDEMIP_ERR;
-    if (!ctx->ready || io->neighbor_args.index >= IDEMIP_ND6_NUM_NEIGHBORS)
+    if (ctx->ready != ND6_READY || io->neighbor_args.index >= IDEMIP_ND6_NUM_NEIGHBORS)
     {
         return;
     }
@@ -1416,7 +1419,7 @@ void idemip_nd6_neighbor_used(embed_u8 *work)
     Nd6Io *io = ND6_IO(work);
     Nd6Ctx *ctx = ND6_CTX(work);
     io->status = IDEMIP_ERR;
-    if (!ctx->ready || io->neighbor_args.index >= IDEMIP_ND6_NUM_NEIGHBORS)
+    if (ctx->ready != ND6_READY || io->neighbor_args.index >= IDEMIP_ND6_NUM_NEIGHBORS)
     {
         return;
     }
@@ -1459,7 +1462,7 @@ void idemip_nd6_neighbor_remove(embed_u8 *work)
     io->pending = IDEMIP_ND6_NONE;
     io->desc = 0u;
     io->len = 0u;
-    if (!ctx->ready || io->neighbor_args.index >= IDEMIP_ND6_NUM_NEIGHBORS)
+    if (ctx->ready != ND6_READY || io->neighbor_args.index >= IDEMIP_ND6_NUM_NEIGHBORS)
     {
         return;
     }
@@ -1497,7 +1500,7 @@ void idemip_nd6_dest_find(embed_u8 *work)
     io->destination = IDEMIP_ND6_NONE;
     io->next_hop = EMBED_NULL;
     io->pmtu = 0u;
-    if (!ctx->ready || io->dest_args.dst == EMBED_NULL)
+    if (ctx->ready != ND6_READY || io->dest_args.dst == EMBED_NULL)
     {
         return;
     }
@@ -1580,7 +1583,7 @@ void idemip_nd6_dest_set(embed_u8 *work)
     Nd6Ctx *ctx = ND6_CTX(work);
     io->status = IDEMIP_ERR;
     io->destination = IDEMIP_ND6_NONE;
-    if (!ctx->ready || io->dest_args.dst == EMBED_NULL)
+    if (ctx->ready != ND6_READY || io->dest_args.dst == EMBED_NULL)
     {
         return;
     }
@@ -1668,7 +1671,8 @@ void idemip_nd6_redirect(embed_u8 *work)
     io->is_router = EMBED_FALSE;
     io->on_link = EMBED_FALSE;
     const Nd6RedirectArgs *a = &io->redirect_args;
-    if (!ctx->ready || a->src == EMBED_NULL || a->msg == EMBED_NULL || a->len < (embed_word)IDEMIP_ICMP6_RD_HDR_LEN)
+    if (ctx->ready != ND6_READY || a->src == EMBED_NULL || a->msg == EMBED_NULL ||
+        a->len < (embed_word)IDEMIP_ICMP6_RD_HDR_LEN)
     {
         return;
     }
@@ -1747,7 +1751,7 @@ void idemip_nd6_prefix_set(embed_u8 *work)
     io->status = IDEMIP_ERR;
     io->prefix = IDEMIP_ND6_NONE;
     io->changed = EMBED_FALSE;
-    if (!ctx->ready || io->prefix_args.prefix == EMBED_NULL || io->prefix_args.prefix_len > 128u)
+    if (ctx->ready != ND6_READY || io->prefix_args.prefix == EMBED_NULL || io->prefix_args.prefix_len > 128u)
     {
         return;
     }
@@ -1875,7 +1879,7 @@ void idemip_nd6_prefix_on_link(embed_u8 *work)
     io->status = IDEMIP_ERR;
     io->prefix = IDEMIP_ND6_NONE;
     io->on_link = EMBED_FALSE;
-    if (!ctx->ready || io->prefix_args.prefix == EMBED_NULL)
+    if (ctx->ready != ND6_READY || io->prefix_args.prefix == EMBED_NULL)
     {
         return;
     }
@@ -1898,7 +1902,7 @@ void idemip_nd6_router_any(embed_u8 *work)
         return;
     }
     Nd6Io *const io = ND6_IO(work);
-    io->status = ND6_CTX(work)->ready ? IDEMIP_BUSY : IDEMIP_ERR;
+    io->status = (ND6_CTX(work)->ready == ND6_READY) ? IDEMIP_BUSY : IDEMIP_ERR;
     for (embed_u8 i = 0u; i < ND6_ROUTERS && io->status == IDEMIP_BUSY; i++)
     {
         io->status = ND6_ROUTER_AT(work, i)->used ? IDEMIP_OK : IDEMIP_BUSY;
@@ -1920,7 +1924,7 @@ void idemip_nd6_router_set(embed_u8 *work)
     Nd6Ctx *ctx = ND6_CTX(work);
     io->status = IDEMIP_ERR;
     io->router = IDEMIP_ND6_NONE;
-    if (!ctx->ready || io->router_args.addr == EMBED_NULL)
+    if (ctx->ready != ND6_READY || io->router_args.addr == EMBED_NULL)
     {
         return;
     }
@@ -2040,7 +2044,7 @@ void idemip_nd6_route_set(embed_u8 *work)
     io->route = IDEMIP_ND6_NONE;
     io->router = IDEMIP_ND6_NONE;
     const Nd6RouteArgs *a = &io->route_args;
-    if (!ctx->ready || a->router == EMBED_NULL || a->option == EMBED_NULL)
+    if (ctx->ready != ND6_READY || a->router == EMBED_NULL || a->option == EMBED_NULL)
     {
         return;
     }
@@ -2341,7 +2345,7 @@ void idemip_nd6_router_select(embed_u8 *work)
     io->next_hop = EMBED_NULL;
     io->target = EMBED_NULL;
     io->probe = EMBED_FALSE;
-    if (!ctx->ready)
+    if (ctx->ready != ND6_READY)
     {
         return;
     }
@@ -2504,7 +2508,8 @@ void idemip_nd6_router_prefix_set(embed_u8 *work)
     Nd6Ctx *ctx = ND6_CTX(work);
     io->status = IDEMIP_ERR;
     const Nd6PrefixArgs *a = &io->prefix_args;
-    if (!ctx->ready || a->router == EMBED_NULL || a->prefix == EMBED_NULL || a->prefix_len > (embed_u8)ND6_PREFIX_BITS)
+    if (ctx->ready != ND6_READY || a->router == EMBED_NULL || a->prefix == EMBED_NULL ||
+        a->prefix_len > (embed_u8)ND6_PREFIX_BITS)
     {
         return;
     }
@@ -2584,7 +2589,7 @@ void idemip_nd6_router_prefix_find(embed_u8 *work)
     io->status = IDEMIP_ERR;
     io->advertised = EMBED_FALSE;
     const Nd6PrefixArgs *a = &io->prefix_args;
-    if (!ctx->ready || a->router == EMBED_NULL || a->prefix == EMBED_NULL)
+    if (ctx->ready != ND6_READY || a->router == EMBED_NULL || a->prefix == EMBED_NULL)
     {
         return;
     }
@@ -2611,7 +2616,7 @@ void idemip_nd6_known_prefix(embed_u8 *work)
     const embed_u8 index = io->known_index;
     io->status = IDEMIP_ERR;
     mmgr_buf_zero(&io->known, EMBED_SIZEOF(io->known));
-    if (!ND6_CTX(work)->ready || index >= (embed_u8)IDEMIP_ND6_KNOWN_PREFIXES)
+    if (ND6_CTX(work)->ready != ND6_READY || index >= (embed_u8)IDEMIP_ND6_KNOWN_PREFIXES)
     {
         return;
     }
@@ -2650,7 +2655,7 @@ void idemip_nd6_pending_push(embed_u8 *work)
     io->pending = IDEMIP_ND6_NONE;
     io->desc = 0u;
     io->len = 0u;
-    if (!ctx->ready || io->pending_args.neighbor >= IDEMIP_ND6_NUM_NEIGHBORS || io->pending_args.len == 0u)
+    if (ctx->ready != ND6_READY || io->pending_args.neighbor >= IDEMIP_ND6_NUM_NEIGHBORS || io->pending_args.len == 0u)
     {
         return;
     }
@@ -2714,7 +2719,7 @@ void idemip_nd6_pending_pop(embed_u8 *work)
     io->pending = IDEMIP_ND6_NONE;
     io->desc = 0u;
     io->len = 0u;
-    if (!ctx->ready || io->pending_args.neighbor >= IDEMIP_ND6_NUM_NEIGHBORS)
+    if (ctx->ready != ND6_READY || io->pending_args.neighbor >= IDEMIP_ND6_NUM_NEIGHBORS)
     {
         return;
     }
@@ -2766,7 +2771,7 @@ void idemip_nd6_params_set(embed_u8 *work)
     Nd6Io *io = ND6_IO(work);
     Nd6Ctx *ctx = ND6_CTX(work);
     io->status = IDEMIP_ERR;
-    if (!ctx->ready)
+    if (ctx->ready != ND6_READY)
     {
         return;
     }
@@ -2809,7 +2814,7 @@ void idemip_nd6_params_get(embed_u8 *work)
         return;
     }
     ND6_IO(work)->status = IDEMIP_ERR;
-    if (!ND6_CTX(work)->ready)
+    if (ND6_CTX(work)->ready != ND6_READY)
     {
         return;
     }
@@ -3195,7 +3200,7 @@ void idemip_nd6_tick(embed_u8 *work)
     io->pending = IDEMIP_ND6_NONE;
     io->desc = 0u;
     io->len = 0u;
-    if (!ctx->ready)
+    if (ctx->ready != ND6_READY)
     {
         return;
     }
@@ -3225,7 +3230,7 @@ void idemip_nd6_wait(embed_u8 *work)
     const Nd6Ctx *const ctx = ND6_CTX(work);
     io->status = IDEMIP_ERR;
     io->until_ms = IDEMIP_TIMEOUT_FOREVER;
-    if (!ctx->ready)
+    if (ctx->ready != ND6_READY)
     {
         return;
     }
@@ -3257,7 +3262,7 @@ void idemip_nd6_solicit_start(embed_u8 *work)
     Nd6Io *io = ND6_IO(work);
     Nd6Ctx *ctx = ND6_CTX(work);
     io->status = IDEMIP_ERR;
-    if (!ctx->ready)
+    if (ctx->ready != ND6_READY)
     {
         return;
     }

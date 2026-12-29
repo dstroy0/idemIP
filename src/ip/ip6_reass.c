@@ -98,7 +98,7 @@ typedef struct
     embed_u8 datagrams;
     embed_u8 frags;
     embed_u8 holes;
-    embed_bool ready;
+    embed_u32 ready;
 } Ip6ReassCtx;
 
 // Where this unit's context sits, as a compile-time fact: on the alignment, and inside what
@@ -139,6 +139,9 @@ EMBED_STATIC_ASSERT(IDEMIP_IP6_REASS_HOLES >= IDEMIP_IP6_REASS_DATAGRAMS + IDEMI
 // The regions, at their offsets in the caller's borrow.
 #define IP6_REASS_IO(w) IDEMIP_IP6_REASS_IO(w)
 #define IP6_REASS_CTX(w) ((Ip6ReassCtx *)(void *)((w) + IDEMIP_IP6_REASS_OFF_CTX))
+
+// The mark that clear leaves. A borrow of other octets does not have it.
+#define IP6_REASS_READY 0x52534D36u
 #define IP6_REASS_DATAGRAM_AT(w, i)                                                                                    \
     ((Ip6ReassDatagram *)(void *)((w) + IDEMIP_IP6_REASS_OFF_DATAGRAMS +                                               \
                                   ((embed_word)(i) << IDEMIP_IP6_REASS_DATAGRAM_ENTRY_SHIFT)))
@@ -824,7 +827,7 @@ void idemip_ip6_reass_clear(embed_u8 *work)
     }
     Ip6ReassIo *io = IP6_REASS_IO(work);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work + IDEMIP_IP6_REASS_OFF_CTX, .val = 0, .bytes = IP6_REASS_STATE_BYTES);
-    IP6_REASS_CTX(work)->ready = EMBED_TRUE;
+    IP6_REASS_CTX(work)->ready = IP6_REASS_READY;
     io->status = IDEMIP_OK;
 }
 
@@ -846,7 +849,7 @@ void idemip_ip6_reass_input(embed_u8 *work)
     io->frag_count = 0u;
     io->next_hdr = 0u;
     io->total_len = 0u;
-    if (!ctx->ready || io->input_args.pkt == EMBED_NULL || io->input_args.len < IDEMIP_IPV6_HDR_LEN)
+    if (ctx->ready != IP6_REASS_READY || io->input_args.pkt == EMBED_NULL || io->input_args.len < IDEMIP_IPV6_HDR_LEN)
     {
         return;
     }
@@ -869,7 +872,7 @@ void idemip_ip6_reass_reclaim(embed_u8 *work)
     io->desc = 0u;
     io->len = 0u;
     io->datagram = IDEMIP_IP6_REASS_NONE;
-    if (!ctx->ready)
+    if (ctx->ready != IP6_REASS_READY)
     {
         return;
     }
@@ -916,7 +919,7 @@ void idemip_ip6_reass_tick(embed_u8 *work)
     io->err = IDEMIP_IP6_REASS_ERR_NONE;
     io->datagram = IDEMIP_IP6_REASS_NONE;
     io->frag_count = 0u;
-    if (!ctx->ready)
+    if (ctx->ready != IP6_REASS_READY)
     {
         return;
     }
@@ -954,7 +957,7 @@ void idemip_ip6_reass_wait(embed_u8 *work)
     Ip6ReassIo *const io = IP6_REASS_IO(work);
     io->status = IDEMIP_ERR;
     io->until_ms = IDEMIP_TIMEOUT_FOREVER;
-    if (!IP6_REASS_CTX(work)->ready)
+    if (IP6_REASS_CTX(work)->ready != IP6_REASS_READY)
     {
         return;
     }

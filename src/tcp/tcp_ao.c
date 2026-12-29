@@ -908,7 +908,7 @@ void idemip_tcp_ao_check(embed_u8 *work)
     io->status = (io->verdict <= IDEMIP_TCP_AO_UNMATCHED) ? IDEMIP_OK : IDEMIP_ERR;
 #else
     io->verdict = IDEMIP_TCP_AO_ABSENT;
-    io->status = IDEMIP_OK;
+    io->status = (TCP_AO_CTX(work)->ready == TCP_AO_READY) ? IDEMIP_OK : IDEMIP_ERR;
 #endif
 }
 

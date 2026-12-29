@@ -21,8 +21,7 @@ EMBED_BEGIN_DECLS
 // The running context. ready is the mark clear leaves, so a borrow no one cleared is refused.
 typedef struct
 {
-    embed_bool ready;
-    embed_u8 pad[7];
+    embed_u32 ready;
 } VlanCtx;
 
 // Where this unit's context sits, as a compile-time fact: on the alignment, and inside what
@@ -40,6 +39,9 @@ EMBED_STATIC_ASSERT(IDEMIP_VLAN_OFF_END <= IDEMIP_VLAN_BORROW,
 // The regions, at their offsets in the caller's borrow.
 #define VLAN_IO(w) IDEMIP_VLAN_IO(w)
 #define VLAN_CTX(w) ((VlanCtx *)(void *)((w) + IDEMIP_VLAN_OFF_CTX))
+
+// The mark that clear leaves. A borrow of other octets does not have it.
+#define VLAN_READY 0x564C414Eu
 
 // Octets the context spans, which is what clear zeroes.
 #define VLAN_STATE_BYTES (IDEMIP_VLAN_OFF_END - IDEMIP_VLAN_OFF_CTX)
@@ -102,7 +104,7 @@ void idemip_vlan_clear(embed_u8 *work)
         return; // no borrow, so nowhere to report
     }
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work + IDEMIP_VLAN_OFF_CTX, .val = 0, .bytes = VLAN_STATE_BYTES);
-    VLAN_CTX(work)->ready = EMBED_TRUE;
+    VLAN_CTX(work)->ready = VLAN_READY;
     VLAN_IO(work)->status = IDEMIP_OK;
 }
 
@@ -119,7 +121,7 @@ void idemip_vlan_parse(embed_u8 *work)
     VlanIo *io = VLAN_IO(work);
     vlan_reset(io);
     const embed_u8 *frame = io->parse_args.frame;
-    if (!VLAN_CTX(work)->ready || frame == EMBED_NULL || io->parse_args.len < IDEMIP_ETH_HDR_LEN)
+    if (VLAN_CTX(work)->ready != VLAN_READY || frame == EMBED_NULL || io->parse_args.len < IDEMIP_ETH_HDR_LEN)
     {
         return;
     }
@@ -204,7 +206,7 @@ void idemip_vlan_build(embed_u8 *work)
     embed_u8 *frame = io->build_args.frame;
     embed_u16 type = io->build_args.type;
     vlan_reset(io);
-    if (!VLAN_CTX(work)->ready || frame == EMBED_NULL || !vlan_tag_writable(&io->tag_args))
+    if (VLAN_CTX(work)->ready != VLAN_READY || frame == EMBED_NULL || !vlan_tag_writable(&io->tag_args))
     {
         return;
     }
@@ -232,7 +234,7 @@ void idemip_vlan_pack(embed_u8 *work)
     }
     VlanIo *io = VLAN_IO(work);
     vlan_reset(io);
-    if (!VLAN_CTX(work)->ready || !vlan_tag_writable(&io->tag_args))
+    if (VLAN_CTX(work)->ready != VLAN_READY || !vlan_tag_writable(&io->tag_args))
     {
         return;
     }
@@ -252,7 +254,7 @@ void idemip_vlan_split(embed_u8 *work)
     VlanIo *io = VLAN_IO(work);
     embed_u16 tci = io->tci_args.tci;
     vlan_reset(io);
-    if (!VLAN_CTX(work)->ready)
+    if (VLAN_CTX(work)->ready != VLAN_READY)
     {
         return;
     }

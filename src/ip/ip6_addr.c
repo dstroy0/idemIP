@@ -23,7 +23,7 @@ EMBED_BEGIN_DECLS
 // cleared is refused rather than answered out of whatever was in those bytes.
 typedef struct
 {
-    embed_bool ready;
+    embed_u32 ready;
 } Ip6AddrCtx;
 
 // Where this unit's context sits, as a compile-time fact: on the alignment, and inside what
@@ -42,6 +42,9 @@ EMBED_STATIC_ASSERT(IDEMIP_IP6_ADDR_OFF_END <= IDEMIP_IP6_ADDR_BORROW,
 #define IP6_ADDR_IO(w) IDEMIP_IP6_ADDR_IO(w)
 #define IP6_ADDR_CTX(w) ((Ip6AddrCtx *)(void *)((w) + IDEMIP_IP6_ADDR_OFF_CTX))
 
+// The mark that clear leaves. A borrow of other octets does not have it.
+#define IP6_ADDR_READY 0x49364144u
+
 // Octets the context spans, which is what clear zeroes.
 #define IP6_ADDR_STATE_BYTES (IDEMIP_IP6_ADDR_OFF_END - IDEMIP_IP6_ADDR_OFF_CTX)
 
@@ -54,7 +57,7 @@ void idemip_ip6_addr_clear(embed_u8 *work)
         return; // no borrow, so nowhere to report
     }
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work + IDEMIP_IP6_ADDR_OFF_CTX, .val = 0, .bytes = IP6_ADDR_STATE_BYTES);
-    IP6_ADDR_CTX(work)->ready = EMBED_TRUE;
+    IP6_ADDR_CTX(work)->ready = IP6_ADDR_READY;
     IP6_ADDR_IO(work)->status = IDEMIP_OK;
 }
 
@@ -75,7 +78,7 @@ void idemip_ip6_addr_classify(embed_u8 *work)
     io->scope = IDEMIP_IP6_SCOPE_RESERVED;
     io->flags = 0u;
     const embed_u8 *addr = io->classify_args.addr;
-    if (!IP6_ADDR_CTX(work)->ready || addr == EMBED_NULL)
+    if (IP6_ADDR_CTX(work)->ready != IP6_ADDR_READY || addr == EMBED_NULL)
     {
         return;
     }
@@ -99,7 +102,7 @@ void idemip_ip6_addr_solicited_io(embed_u8 *work)
     io->status = IDEMIP_ERR;
     mmgr_buf_zero(io->solicited, IDEMIP_IP6_ADDR_LEN);
     const embed_u8 *addr = io->solicited_args.addr;
-    if (!IP6_ADDR_CTX(work)->ready || addr == EMBED_NULL)
+    if (IP6_ADDR_CTX(work)->ready != IP6_ADDR_READY || addr == EMBED_NULL)
     {
         return;
     }
@@ -136,7 +139,7 @@ void idemip_ip6_addr_zone(embed_u8 *work)
     io->zone = IDEMIP_IP6_ZONE_DEFAULT;
     io->zone_derived = EMBED_FALSE;
     const embed_u8 *addr = io->zone_args.addr;
-    if (!IP6_ADDR_CTX(work)->ready || addr == EMBED_NULL)
+    if (IP6_ADDR_CTX(work)->ready != IP6_ADDR_READY || addr == EMBED_NULL)
     {
         return;
     }
@@ -189,7 +192,7 @@ void idemip_ip6_addr_match(embed_u8 *work)
     io->prefix_equal = EMBED_FALSE;
     const embed_u8 *a = io->match_args.a;
     const embed_u8 *b = io->match_args.b;
-    if (!IP6_ADDR_CTX(work)->ready || a == EMBED_NULL || b == EMBED_NULL ||
+    if (IP6_ADDR_CTX(work)->ready != IP6_ADDR_READY || a == EMBED_NULL || b == EMBED_NULL ||
         io->match_args.prefix_len > IDEMIP_IP6_ADDR_BITS)
     {
         return;

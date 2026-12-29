@@ -10,7 +10,7 @@ after its own steps, so the compiler, the flags and the runner are the ones of t
     python test/build_proof.py warnings build
     python test/build_proof.py sanitizers build/all --tree ~/idemip_harness/sanitizers
 
-The jobs are warnings, cases, runners, sanitizers, coverage, conditions, marks, included, objects, fuzz, verify-behavior,
+The jobs are warnings, cases, refusals, runners, sanitizers, coverage, conditions, marks, included, objects, fuzz, verify-behavior,
 verify-ir, verify-code, wcet-turns, wcet-times, coupling, vectors and each. A directory of a build is relative to the tree.
 This tool writes in the tree, so it needs a copy, or the checkout of CI.
 """
@@ -187,6 +187,16 @@ def jobs(tree):
         "cases": (suite, [
             ("a case that does not hold", in_case("    TEST_ASSERT_EQUAL_UINT32(1u, 2u);\n"), r":FAIL: Expected 1 Was 2"),
             ("a case that never ends its suite", in_case("    __builtin_trap();\n"), r"\*\*\*(?:Exception|Failed)"),
+        ]),
+        # The table of the suite comes from the headers, so no line of it names the entries that these defects are in.
+        "refusals": ([tree.make("test_refusals"), tree.test("test_refusals")], [
+            ("an entry that reads a null borrow", once("src/ip/ip4_addr.c", "void idemip_ip4_addr_match(embed_u8 *work)\n{\n    if (!work)\n",
+             "void idemip_ip4_addr_match(embed_u8 *work)\n{\n    if (work == (embed_u8 *)1)\n"), r"\*\*\*(?:Failed|Exception)"),
+            ("an entry that does not look for the mark of a clear", in_function("src/ip/ip4_addr.c", "idemip_ip4_addr_match",
+             "    if (work)\n    {\n        IP4_ADDR_IO(work)->status = IDEMIP_OK;\n        return;\n    }\n"),
+             r"idemip_ip4_addr_match: it does not report ERR"),
+            ("an entry that writes ahead of that look", in_function("src/ip/ip4_addr.c", "idemip_ip4_addr_match",
+             "    if (work)\n    {\n        IP4_ADDR_CTX(work)->ready ^= 1u;\n    }\n"), r"idemip_ip4_addr_match: it writes outside its operand block"),
         ]),
         "twiddles": ([tree.make("test_ml_kem_fault", "test_ml_dsa_fault"), tree.test("test_ml_(kem|dsa)_fault")],
                      without_check("kem") + without_check("dsa")),

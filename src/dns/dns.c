@@ -116,6 +116,7 @@ typedef struct
 {
     const IdemIpDnsCfg *cfg;
     embed_u8 first; ///< the server that answered last, or 0 after a change of the table
+    embed_u32 ready;
 } DnsCtx;
 
 // Where this unit's context sits, as a compile-time fact: on the alignment, and inside what
@@ -155,6 +156,24 @@ EMBED_STATIC_ASSERT(((IDEMIP_DNS_OFF_CTX | IDEMIP_DNS_OFF_QUERIES | IDEMIP_DNS_O
 #define DNS_ROW_BYTES ((embed_word)IDEMIP_DNS_ADDRESSES * IDEMIP_DNS_ADDR_LEN)
 #define DNS_ADDRS_AT(w, i) ((w) + IDEMIP_DNS_OFF_ADDRS + ((embed_word)(i) * DNS_ROW_BYTES))
 #define DNS_IO(w) IDEMIP_DNS_IO(w)
+
+// The mark that clear leaves. A borrow of other octets does not have it.
+#define DNS_READY 0x444E5320u
+
+// The start of each entry but clear. A null borrow has nowhere to report, and one with no clear reports ERR.
+static embed_bool dns_ready(embed_u8 *work)
+{
+    if (!work)
+    {
+        return EMBED_FALSE;
+    }
+    if (DNS_CTX(work)->ready != DNS_READY)
+    {
+        DNS_IO(work)->status = IDEMIP_ERR;
+        return EMBED_FALSE;
+    }
+    return EMBED_TRUE;
+}
 
 // Octets one name region spans.
 #define DNS_NAME_BYTES ((embed_word)1u << IDEMIP_DNS_NAME_SHIFT)
@@ -877,12 +896,13 @@ void idemip_dns_clear(embed_u8 *work)
         return; // no borrow, so nowhere to report
     }
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0, .bytes = IDEMIP_DNS_BORROW);
+    DNS_CTX(work)->ready = DNS_READY;
     DNS_IO(work)->status = IDEMIP_OK;
 }
 
 void idemip_dns_bind(embed_u8 *work)
 {
-    if (!work)
+    if (!dns_ready(work))
     {
         return;
     }
@@ -917,7 +937,7 @@ static void dns_forget_failures(embed_u8 *work)
 // IDEMIP_DNS_ADDR_LEN of them, so the entry is zeroed first and the rest of it stays zero.
 void idemip_dns_set_server(embed_u8 *work)
 {
-    if (!work)
+    if (!dns_ready(work))
     {
         return;
     }
@@ -948,7 +968,7 @@ void idemip_dns_set_server(embed_u8 *work)
 
 void idemip_dns_forget_servers(embed_u8 *work)
 {
-    if (!work)
+    if (!dns_ready(work))
     {
         return;
     }
@@ -1121,7 +1141,7 @@ static void dns_query_register(embed_u8 *work)
 
 void idemip_dns_query(embed_u8 *work)
 {
-    if (!work)
+    if (!dns_ready(work))
     {
         return;
     }
@@ -1251,7 +1271,7 @@ static void dns_lookup_cached(embed_u8 *work)
 
 void idemip_dns_lookup(embed_u8 *work)
 {
-    if (!work)
+    if (!dns_ready(work))
     {
         return;
     }
@@ -1459,7 +1479,7 @@ static void dns_build_query(embed_u8 *work)
 
 void idemip_dns_build(embed_u8 *work)
 {
-    if (!work)
+    if (!dns_ready(work))
     {
         return;
     }
@@ -1994,7 +2014,7 @@ static void dns_take(embed_u8 *work)
 
 void idemip_dns_input(embed_u8 *work)
 {
-    if (!work)
+    if (!dns_ready(work))
     {
         return;
     }
@@ -2041,7 +2061,7 @@ static void dns_sweep(embed_u8 *work)
 
 void idemip_dns_tick(embed_u8 *work)
 {
-    if (!work)
+    if (!dns_ready(work))
     {
         return;
     }
@@ -2057,7 +2077,7 @@ void idemip_dns_tick(embed_u8 *work)
 
 void idemip_dns_wait(embed_u8 *work)
 {
-    if (!work)
+    if (!dns_ready(work))
     {
         return;
     }
@@ -2086,7 +2106,7 @@ void idemip_dns_wait(embed_u8 *work)
 
 void idemip_dns_fail(embed_u8 *work)
 {
-    if (!work)
+    if (!dns_ready(work))
     {
         return;
     }
@@ -2106,7 +2126,7 @@ void idemip_dns_fail(embed_u8 *work)
 // rather than BUSY.
 void idemip_dns_cancel(embed_u8 *work)
 {
-    if (!work)
+    if (!dns_ready(work))
     {
         return;
     }
@@ -2130,7 +2150,7 @@ void idemip_dns_cancel(embed_u8 *work)
 // IDEMIP_DNS_QUERIES. The questions and the servers are left as they are.
 void idemip_dns_flush(embed_u8 *work)
 {
-    if (!work)
+    if (!dns_ready(work))
     {
         return;
     }

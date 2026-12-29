@@ -195,7 +195,8 @@ void test_clear_zeroes_the_context_apart_from_the_cleared_mark(void)
             set++;
         }
     }
-    TEST_ASSERT_EQUAL_UINT_MESSAGE(1u, set, "clear must zero the context apart from the cleared mark");
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(EMBED_SIZEOF(embed_u32), set,
+                                   "clear must zero the context apart from the cleared mark");
 }
 
 // The operand block is the caller's, so clear does not touch what the caller put there.

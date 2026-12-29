@@ -68,6 +68,7 @@ static void arm(embed_u8 *w, embed_word cap)
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w, .val = 0, .bytes = cap);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = w + IDEMIP_DHCP4_BORROW, .val = CANARY,
                .bytes = (embed_word)(cap - IDEMIP_DHCP4_BORROW));
+    Dhcp4.clear(w);
 }
 
 static void check_canary(const embed_u8 *w, embed_word cap)
@@ -146,10 +147,13 @@ void test_clear_zeroes_the_regions(void)
     Dhcp4.clear(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP4_IO(work_a)->status);
 
+    // The mark that clear leaves is the last word of the context, and each other octet is zero.
+    embed_u32 marked = 0u;
     for (embed_word i = IDEMIP_DHCP4_OFF_CTX; i < IDEMIP_DHCP4_BORROW; i++)
     {
-        TEST_ASSERT_EQUAL_HEX8_MESSAGE(0u, work_a[i], "clear left a byte of the context set");
+        marked += (work_a[i] != 0u) ? 1u : 0u;
     }
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(EMBED_SIZEOF(embed_u32), marked, "clear left an octet set");
     TEST_ASSERT_NULL(IDEMIP_DHCP4_IO(work_a)->bind_args.cfg);
     TEST_ASSERT_NULL(IDEMIP_DHCP4_IO(work_a)->input_args.msg);
     TEST_ASSERT_NULL(IDEMIP_DHCP4_IO(work_a)->build_args.out);

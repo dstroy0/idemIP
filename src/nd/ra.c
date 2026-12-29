@@ -60,6 +60,7 @@ typedef struct
     embed_bool owed;
     embed_bool edge; ///< the rules of RFC 7084 for the Router Lifetime
     embed_bool open; ///< with them, this router has a default router
+    embed_u32 ready;
 } RaCtx;
 
 #define RA_TOLD_GROUP 1u
@@ -92,6 +93,9 @@ EMBED_STATIC_ASSERT(IDEMIP_RA_OFF_END <= IDEMIP_RA_BORROW,
 
 #define RA_IO(w) IDEMIP_RA_IO(w)
 #define RA_CTX(w) ((RaCtx *)(void *)((w) + IDEMIP_RA_OFF_CTX))
+
+// The mark that bind leaves. A borrow of other octets does not have it.
+#define RA_READY 0x52414456u
 #define RA_AT(w, i) ((RaItem *)(void *)((w) + IDEMIP_RA_OFF_ITEMS + ((embed_word)(i) << IDEMIP_RA_ITEM_SHIFT)))
 #define RA_SLOTS ((embed_u8)IDEMIP_RA_ITEMS)
 #define RA_ANSWER_AT(w, i)                                                                                             \
@@ -697,7 +701,7 @@ static embed_bool ra_begin(embed_u8 *work)
     io->entry = (embed_u8)IDEMIP_RA_NONE;
     io->conflict = 0u;
     io->len = 0u;
-    return (embed_bool)(RA_CTX(work)->cfg != EMBED_NULL);
+    return (embed_bool)(RA_CTX(work)->ready == RA_READY && RA_CTX(work)->cfg != EMBED_NULL);
 }
 
 // RFC 4861 sec 6.2.1: "A router MUST allow for the following conceptual variables to be configured by system
@@ -719,6 +723,7 @@ void idemip_ra_bind(embed_u8 *work)
     (void)ra_begin(work);
     const embed_bool good = ra_cfg_ok(cfg);
     RA_CTX(work)->cfg = good ? cfg : EMBED_NULL;
+    RA_CTX(work)->ready = RA_READY;
     ra_publish(work, good ? IDEMIP_OK : IDEMIP_ERR);
 }
 

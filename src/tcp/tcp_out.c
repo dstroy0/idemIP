@@ -6005,11 +6005,14 @@ void idemip_tcp_out_connect(embed_u8 *work)
 #if IDEMIP_ENABLE_IP_OUTPUT
     const TcpOutBindArgs *const units = &TCP_OUT_CTX(work)->units;
     const TcpOutRunArgs *const args = &io->run_args;
+    if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY)
+    {
+        return;
+    }
     // RFC 7413 sec 2: "TCP implementations MUST NOT use TFO by default, but only use TFO if requested explicitly by the
     // application on a per-service-port basis."
     const embed_bool fast = args->fastopen;
-    if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY || units->output == EMBED_NULL || units->tcp_isn == EMBED_NULL ||
-        args->rcv_wnd == 0u ||
+    if (units->output == EMBED_NULL || units->tcp_isn == EMBED_NULL || args->rcv_wnd == 0u ||
         (fast && (!IDEMIP_ENABLE_TCP_FASTOPEN || (args->len != 0u) != (args->data != EMBED_NULL))))
     {
         return;

@@ -4245,11 +4245,11 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_OUT_SEG_BYTES > 60u && IDEMIP_TCP_OUT_SEG_BYTES <
 // its size is a multiple of 8 on a target with 8-octet pointers. RFC 6704 adds 152 octets to the context:
 // the 16-octet nonce, the server that gave it, the last replay detection value, and the working set of md5.h. The
 // word of RFC 7844 for the order of the options adds 8 octets with its pad, here and in dhcp6. The MTU of RFC 3442 adds
-// 8 octets with its pad to the operand block.
+// 8 octets with its pad to the operand block. The mark that clear leaves adds 8 octets with its pad to the context.
 #define IDEMIP_DHCP4_FQDN_BYTES (IDEMIP_ENABLE_DHCP4_FQDN * IDEMIP_ROUND_UP(IDEMIP_DHCP4_FQDN_MAX + 5u, 8u))
 #ifndef IDEMIP_DHCP4_CTX_BYTES
 #define IDEMIP_DHCP4_CTX_BYTES                                                                                         \
-    (392u + (8u * IDEMIP_ENABLE_DHCP_ANONYMITY) + (8u * IDEMIP_ENABLE_DHCP4_RAPID_COMMIT) +                            \
+    (400u + (8u * IDEMIP_ENABLE_DHCP_ANONYMITY) + (8u * IDEMIP_ENABLE_DHCP4_RAPID_COMMIT) +                            \
      (152u * IDEMIP_ENABLE_DHCP4_FORCERENEW) + IDEMIP_DHCP4_FQDN_BYTES)
 #endif
 #define IDEMIP_DHCP4_BORROW (IDEMIP_DHCP4_CTX_BYTES)

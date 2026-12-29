@@ -2371,8 +2371,12 @@ void idemip_output_icmp6(embed_u8 *work)
     OutputIo *const io = OUT_IO(work);
     const OutputIcmp6Args *const args = &io->icmp6_args;
     out_reset(io);
+    if (!out_ready(work))
+    {
+        return;
+    }
     const embed_u8 *const dst = pmtu6.destination(args->msg, args->len);
-    if (!out_ready(work) || dst == EMBED_NULL)
+    if (dst == EMBED_NULL)
     {
         return;
     }

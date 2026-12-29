@@ -23,7 +23,7 @@ EMBED_BEGIN_DECLS
 // cleared is refused rather than answered out of whatever was in those bytes.
 typedef struct
 {
-    embed_bool ready;
+    embed_u32 ready;
 } Ip4AddrCtx;
 
 // Where this unit's context sits, as a compile-time fact: on the alignment, and inside what
@@ -42,6 +42,9 @@ EMBED_STATIC_ASSERT(IDEMIP_IP4_ADDR_OFF_END <= IDEMIP_IP4_ADDR_BORROW,
 #define IP4_ADDR_IO(w) IDEMIP_IP4_ADDR_IO(w)
 #define IP4_ADDR_CTX(w) ((Ip4AddrCtx *)(void *)((w) + IDEMIP_IP4_ADDR_OFF_CTX))
 
+// The mark that clear leaves. A borrow of other octets does not have it.
+#define IP4_ADDR_READY 0x41444434u
+
 // Octets the context spans, which is what clear zeroes.
 #define IP4_ADDR_STATE_BYTES (IDEMIP_IP4_ADDR_OFF_END - IDEMIP_IP4_ADDR_OFF_CTX)
 
@@ -54,7 +57,7 @@ void idemip_ip4_addr_clear(embed_u8 *work)
         return; // no borrow, so nowhere to report
     }
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work + IDEMIP_IP4_ADDR_OFF_CTX, .val = 0, .bytes = IP4_ADDR_STATE_BYTES);
-    IP4_ADDR_CTX(work)->ready = EMBED_TRUE;
+    IP4_ADDR_CTX(work)->ready = IP4_ADDR_READY;
     IP4_ADDR_IO(work)->status = IDEMIP_OK;
 }
 
@@ -66,7 +69,7 @@ void idemip_ip4_addr_classify(embed_u8 *work)
     }
     Ip4AddrIo *io = IP4_ADDR_IO(work);
     io->status = IDEMIP_ERR;
-    if (!IP4_ADDR_CTX(work)->ready)
+    if (IP4_ADDR_CTX(work)->ready != IP4_ADDR_READY)
     {
         return;
     }
@@ -96,7 +99,7 @@ void idemip_ip4_addr_match(embed_u8 *work)
     io->is_broadcast = EMBED_FALSE;
     io->is_network = EMBED_FALSE;
     io->contiguous = EMBED_FALSE;
-    if (!IP4_ADDR_CTX(work)->ready)
+    if (IP4_ADDR_CTX(work)->ready != IP4_ADDR_READY)
     {
         return;
     }
@@ -133,7 +136,7 @@ void idemip_ip4_addr_mcast_mac_io(embed_u8 *work)
     Ip4AddrIo *io = IP4_ADDR_IO(work);
     io->status = IDEMIP_ERR;
     mmgr_buf_zero(io->mac, IDEMIP_MAC_LEN);
-    if (!IP4_ADDR_CTX(work)->ready)
+    if (IP4_ADDR_CTX(work)->ready != IP4_ADDR_READY)
     {
         return;
     }

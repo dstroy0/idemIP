@@ -74,7 +74,7 @@ typedef struct
     embed_u8 dests;
     embed_u8 policies;
     embed_bool sorted;
-    embed_bool ready;
+    embed_u32 ready;
 } Ip6SelectCtx;
 
 // Where this unit's context sits, as a compile-time fact: on the alignment, and inside what
@@ -113,6 +113,9 @@ EMBED_STATIC_ASSERT((1u << IDEMIP_IP6_SELECT_SOURCE_ENTRY_SHIFT) >= IDEMIP_ALIGN
 // The regions, at their offsets in the caller's borrow.
 #define IP6_SELECT_IO(w) IDEMIP_IP6_SELECT_IO(w)
 #define IP6_SELECT_CTX(w) ((Ip6SelectCtx *)(void *)((w) + IDEMIP_IP6_SELECT_OFF_CTX))
+
+// The mark that clear leaves. A borrow of other octets does not have it.
+#define IP6_SELECT_READY 0x53454C36u
 #define IP6_SELECT_SOURCE_AT(w, i)                                                                                     \
     ((Ip6SelectSource *)(void *)((w) + IDEMIP_IP6_SELECT_OFF_SOURCES +                                                 \
                                  ((embed_word)(i) << IDEMIP_IP6_SELECT_SOURCE_ENTRY_SHIFT)))
@@ -792,7 +795,7 @@ void idemip_ip6_select_clear(embed_u8 *work)
         row->used = EMBED_TRUE;
     }
     ctx->policies = (embed_u8)IDEMIP_IP6_SELECT_DEFAULT_POLICIES;
-    ctx->ready = EMBED_TRUE;
+    ctx->ready = IP6_SELECT_READY;
     Ip6SelectIo *io = IP6_SELECT_IO(work);
     io->status = IDEMIP_OK;
     io->policies = ctx->policies;
@@ -857,7 +860,7 @@ void idemip_ip6_select_policy_set(embed_u8 *work)
     Ip6SelectIo *io = IP6_SELECT_IO(work);
     io->status = IDEMIP_ERR;
     io->index = IDEMIP_IP6_SELECT_NONE;
-    if (!IP6_SELECT_CTX(work)->ready || io->policy_args.prefix == EMBED_NULL ||
+    if (IP6_SELECT_CTX(work)->ready != IP6_SELECT_READY || io->policy_args.prefix == EMBED_NULL ||
         io->policy_args.prefix_len > IDEMIP_IP6_ADDR_BITS)
     {
         return;
@@ -912,7 +915,8 @@ void idemip_ip6_select_known_local_add(embed_u8 *work)
     io->index = IDEMIP_IP6_SELECT_NONE;
 #if IDEMIP_ENABLE_IP6_KNOWN_LOCAL
     const Ip6SelectLocalArgs *a = &io->local_args;
-    if (!IP6_SELECT_CTX(work)->ready || a->prefix == EMBED_NULL || a->prefix_len > IDEMIP_IP6_ADDR_BITS)
+    if (IP6_SELECT_CTX(work)->ready != IP6_SELECT_READY || a->prefix == EMBED_NULL ||
+        a->prefix_len > IDEMIP_IP6_ADDR_BITS)
     {
         return;
     }
@@ -970,7 +974,7 @@ void idemip_ip6_select_policy_lookup(embed_u8 *work)
     io->label = IDEMIP_IP6_SELECT_NONE;
     io->prefix_len = 0u;
     const embed_u8 *addr = io->query_args.addr;
-    if (!IP6_SELECT_CTX(work)->ready || addr == EMBED_NULL)
+    if (IP6_SELECT_CTX(work)->ready != IP6_SELECT_READY || addr == EMBED_NULL)
     {
         return;
     }
@@ -993,7 +997,7 @@ void idemip_ip6_select_scope_of(embed_u8 *work)
     io->status = IDEMIP_ERR;
     io->scope = IDEMIP_IP6_SCOPE_RESERVED;
     const embed_u8 *addr = io->query_args.addr;
-    if (!IP6_SELECT_CTX(work)->ready || addr == EMBED_NULL)
+    if (IP6_SELECT_CTX(work)->ready != IP6_SELECT_READY || addr == EMBED_NULL)
     {
         return;
     }
@@ -1010,7 +1014,8 @@ void idemip_ip6_select_common_prefix_entry(embed_u8 *work)
     Ip6SelectIo *io = IP6_SELECT_IO(work);
     io->status = IDEMIP_ERR;
     io->common = 0u;
-    if (!IP6_SELECT_CTX(work)->ready || io->query_args.addr == EMBED_NULL || io->query_args.peer == EMBED_NULL)
+    if (IP6_SELECT_CTX(work)->ready != IP6_SELECT_READY || io->query_args.addr == EMBED_NULL ||
+        io->query_args.peer == EMBED_NULL)
     {
         return;
     }
@@ -1032,7 +1037,7 @@ void idemip_ip6_select_source_clear(embed_u8 *work)
     Ip6SelectIo *const io = IP6_SELECT_IO(work);
     Ip6SelectCtx *const ctx = IP6_SELECT_CTX(work);
     io->status = IDEMIP_ERR;
-    if (!ctx->ready)
+    if (ctx->ready != IP6_SELECT_READY)
     {
         return;
     }
@@ -1067,7 +1072,7 @@ void idemip_ip6_select_dest_clear(embed_u8 *work)
     Ip6SelectIo *const io = IP6_SELECT_IO(work);
     Ip6SelectCtx *const ctx = IP6_SELECT_CTX(work);
     io->status = IDEMIP_ERR;
-    if (!ctx->ready)
+    if (ctx->ready != IP6_SELECT_READY)
     {
         return;
     }
@@ -1101,7 +1106,7 @@ void idemip_ip6_select_source_add(embed_u8 *work)
     io->status = IDEMIP_ERR;
     io->index = IDEMIP_IP6_SELECT_NONE;
     const embed_u8 *addr = io->source_args.addr;
-    if (!ctx->ready || addr == EMBED_NULL || ctx->sources >= IP6_SELECT_SOURCES)
+    if (ctx->ready != IP6_SELECT_READY || addr == EMBED_NULL || ctx->sources >= IP6_SELECT_SOURCES)
     {
         return;
     }
@@ -1142,7 +1147,7 @@ void idemip_ip6_select_dest_add(embed_u8 *work)
     io->status = IDEMIP_ERR;
     io->index = IDEMIP_IP6_SELECT_NONE;
     const embed_u8 *addr = io->dest_args.addr;
-    if (!ctx->ready || addr == EMBED_NULL || ctx->dests >= IP6_SELECT_DESTS)
+    if (ctx->ready != IP6_SELECT_READY || addr == EMBED_NULL || ctx->dests >= IP6_SELECT_DESTS)
     {
         return;
     }
@@ -1179,7 +1184,7 @@ void idemip_ip6_select_source_select(embed_u8 *work)
     io->rule = IDEMIP_IP6_SELECT_RULE_NONE;
     io->netif = 0u;
     const embed_u8 *d = io->query_args.addr;
-    if (!IP6_SELECT_CTX(work)->ready || d == EMBED_NULL)
+    if (IP6_SELECT_CTX(work)->ready != IP6_SELECT_READY || d == EMBED_NULL)
     {
         return;
     }
@@ -1211,7 +1216,7 @@ void idemip_ip6_select_dest_sort(embed_u8 *work)
     Ip6SelectCtx *ctx = IP6_SELECT_CTX(work);
     io->status = IDEMIP_ERR;
     io->sorted = EMBED_FALSE;
-    if (!ctx->ready)
+    if (ctx->ready != IP6_SELECT_READY)
     {
         return;
     }
@@ -1261,7 +1266,7 @@ void idemip_ip6_select_dest_at(embed_u8 *work)
     io->source_zone = IDEMIP_IP6_ZONE_DEFAULT;
     io->index = IDEMIP_IP6_SELECT_NONE;
     io->found = EMBED_FALSE;
-    if (!ctx->ready || !ctx->sorted || io->query_args.index >= ctx->dests)
+    if (ctx->ready != IP6_SELECT_READY || !ctx->sorted || io->query_args.index >= ctx->dests)
     {
         return;
     }

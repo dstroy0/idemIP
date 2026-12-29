@@ -21,8 +21,7 @@ EMBED_BEGIN_DECLS
 // The running context. ready is the mark clear leaves, so a borrow no one cleared is refused.
 typedef struct
 {
-    embed_bool ready;
-    embed_u8 pad[7];
+    embed_u32 ready;
 } Ethip6Ctx;
 
 // Where this unit's context sits, as a compile-time fact: on the alignment, and inside what
@@ -40,6 +39,9 @@ EMBED_STATIC_ASSERT(IDEMIP_ETHIP6_OFF_END <= IDEMIP_ETHIP6_BORROW,
 // The regions, at their offsets in the caller's borrow.
 #define ETHIP6_IO(w) IDEMIP_ETHIP6_IO(w)
 #define ETHIP6_CTX(w) ((Ethip6Ctx *)(void *)((w) + IDEMIP_ETHIP6_OFF_CTX))
+
+// The mark that clear leaves. A borrow of other octets does not have it.
+#define ETHIP6_READY 0x45544836u
 
 // Octets the context spans, which is what clear zeroes.
 #define ETHIP6_STATE_BYTES (IDEMIP_ETHIP6_OFF_END - IDEMIP_ETHIP6_OFF_CTX)
@@ -74,7 +76,7 @@ void idemip_ethip6_clear(embed_u8 *work)
         return; // no borrow, so nowhere to report
     }
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work + IDEMIP_ETHIP6_OFF_CTX, .val = 0, .bytes = ETHIP6_STATE_BYTES);
-    ETHIP6_CTX(work)->ready = EMBED_TRUE;
+    ETHIP6_CTX(work)->ready = ETHIP6_READY;
     ETHIP6_IO(work)->status = IDEMIP_OK;
 }
 
@@ -92,7 +94,7 @@ void idemip_ethip6_multicast_map(embed_u8 *work)
     Ethip6Io *io = ETHIP6_IO(work);
     io->status = IDEMIP_ERR;
     mmgr_buf_zero(io->mac, IDEMIP_MAC_LEN);
-    if (!ETHIP6_CTX(work)->ready || io->multicast_args.dst == EMBED_NULL)
+    if (ETHIP6_CTX(work)->ready != ETHIP6_READY || io->multicast_args.dst == EMBED_NULL)
     {
         return;
     }
@@ -119,7 +121,7 @@ void idemip_ethip6_eui64(embed_u8 *work)
     io->status = IDEMIP_ERR;
     mmgr_buf_zero(io->iid, IDEMIP_ETHIP6_IID_LEN);
     io->universal = EMBED_FALSE;
-    if (!ETHIP6_CTX(work)->ready || io->mac_args.mac == EMBED_NULL)
+    if (ETHIP6_CTX(work)->ready != ETHIP6_READY || io->mac_args.mac == EMBED_NULL)
     {
         return;
     }
@@ -141,7 +143,7 @@ void idemip_ethip6_linklocal(embed_u8 *work)
     io->status = IDEMIP_ERR;
     mmgr_buf_zero(io->addr, IDEMIP_IP6_ADDR_LEN);
     io->universal = EMBED_FALSE;
-    if (!ETHIP6_CTX(work)->ready || io->mac_args.mac == EMBED_NULL)
+    if (ETHIP6_CTX(work)->ready != ETHIP6_READY || io->mac_args.mac == EMBED_NULL)
     {
         return;
     }

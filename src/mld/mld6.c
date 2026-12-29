@@ -102,7 +102,7 @@ typedef struct
     embed_u8 fired_index;
     embed_u8 cursor;
     embed_bool fired_fm;
-    embed_bool ready;
+    embed_u32 ready;
     embed_u8 pad[2];
 #if IDEMIP_ENABLE_IP_OUTPUT
     embed_u8 *output;                       // the send path, or null
@@ -150,6 +150,9 @@ EMBED_STATIC_ASSERT(IDEMIP_ICMP6_MLD2_REPORT_HDR + (2u * IDEMIP_ICMP6_MLD2_REC_H
 // The regions, at their offsets in the caller's borrow.
 #define MLD6_IO(w) IDEMIP_MLD6_IO(w)
 #define MLD6_CTX(w) ((Mld6Ctx *)(void *)((w) + IDEMIP_MLD6_OFF_CTX))
+
+// The mark that clear leaves. A borrow of other octets does not have it.
+#define MLD6_READY 0x4D4C4436u
 #define MLD6_GROUP_AT(w, i)                                                                                            \
     (&((Mld6Group *)(void *)((w) + IDEMIP_MLD6_OFF_GROUPS + ((embed_word)(i) << IDEMIP_MLD6_ENTRY_SHIFT)))->f)
 
@@ -727,7 +730,7 @@ static void mld6_listen_to(embed_u8 *work, IdemIpMld6Mode mode, const embed_u8 *
     io->owe.report = EMBED_FALSE;
     io->owe.done = EMBED_FALSE;
     io->owe.v2 = EMBED_FALSE;
-    if (!ctx->ready || io->group_args.group == EMBED_NULL || io->group_args.netif >= IDEMIP_NETIF_COUNT)
+    if (io->group_args.group == EMBED_NULL || io->group_args.netif >= IDEMIP_NETIF_COUNT)
     {
         return;
     }
@@ -1338,6 +1341,12 @@ static void mld6_change(embed_u8 *work, IdemIpMld6Mode mode, const embed_u8 *sou
 {
     Mld6Io *const io = MLD6_IO(work);
     const Mld6GroupArgs *const a = &io->group_args;
+    if (MLD6_CTX(work)->ready != MLD6_READY)
+    {
+        io->status = IDEMIP_ERR;
+        io->index = IDEMIP_MLD6_NONE;
+        return;
+    }
     if (a->group != EMBED_NULL && mld6_is_multicast(a->group) && a->netif < IDEMIP_NETIF_COUNT &&
         mld6_waits(work, a->now_ms))
     {
@@ -1360,7 +1369,7 @@ void idemip_mld6_clear(embed_u8 *work)
     }
     Mld6Io *io = MLD6_IO(work);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work + IDEMIP_MLD6_OFF_CTX, .val = 0, .bytes = MLD6_STATE_BYTES);
-    MLD6_CTX(work)->ready = EMBED_TRUE;
+    MLD6_CTX(work)->ready = MLD6_READY;
     io->status = IDEMIP_OK;
 }
 
@@ -1372,7 +1381,7 @@ void idemip_mld6_bind(embed_u8 *work)
     }
     MLD6_IO(work)->status = IDEMIP_ERR;
 #if IDEMIP_ENABLE_IP_OUTPUT
-    if (MLD6_CTX(work)->ready)
+    if (MLD6_CTX(work)->ready == MLD6_READY)
     {
         MLD6_CTX(work)->output = MLD6_IO(work)->bind_args.output;
         MLD6_CTX(work)->held_len = 0u;
@@ -1414,7 +1423,7 @@ void idemip_mld6_leave(embed_u8 *work)
     io->index = IDEMIP_MLD6_NONE;
     io->owe.done = EMBED_FALSE;
     io->owe.v2 = EMBED_FALSE;
-    if (!ctx->ready || io->group_args.group == EMBED_NULL || io->group_args.netif >= IDEMIP_NETIF_COUNT)
+    if (ctx->ready != MLD6_READY || io->group_args.group == EMBED_NULL || io->group_args.netif >= IDEMIP_NETIF_COUNT)
     {
         return;
     }
@@ -1456,7 +1465,7 @@ void idemip_mld6_find(embed_u8 *work)
     io->group = EMBED_NULL;
     io->view.state = IDEMIP_MLD6_NON_LISTENER;
     io->deadline_ms = 0u;
-    if (!ctx->ready || io->group_args.group == EMBED_NULL)
+    if (ctx->ready != MLD6_READY || io->group_args.group == EMBED_NULL)
     {
         return;
     }
@@ -1517,7 +1526,7 @@ void idemip_mld6_query_in(embed_u8 *work)
     io->owe.report = EMBED_FALSE;
     io->owe.v2 = EMBED_FALSE;
     io->ssm_older = EMBED_FALSE;
-    if (!ctx->ready || (!q->general && q->group == EMBED_NULL) || q->netif >= IDEMIP_NETIF_COUNT)
+    if (ctx->ready != MLD6_READY || (!q->general && q->group == EMBED_NULL) || q->netif >= IDEMIP_NETIF_COUNT)
     {
         return;
     }
@@ -1580,7 +1589,7 @@ void idemip_mld6_report_in(embed_u8 *work)
     const Mld6Ctx *ctx = MLD6_CTX(work);
     io->status = IDEMIP_ERR;
     io->index = IDEMIP_MLD6_NONE;
-    if (!ctx->ready || io->group_args.group == EMBED_NULL)
+    if (ctx->ready != MLD6_READY || io->group_args.group == EMBED_NULL)
     {
         return;
     }
@@ -1752,7 +1761,7 @@ void idemip_mld6_tick(embed_u8 *work)
     io->owe.done = EMBED_FALSE;
     io->owe.v2 = EMBED_FALSE;
     io->index = IDEMIP_MLD6_NONE;
-    if (!ctx->ready)
+    if (ctx->ready != MLD6_READY)
     {
         return;
     }
@@ -1777,7 +1786,7 @@ void idemip_mld6_wait(embed_u8 *work)
     const Mld6Ctx *const ctx = MLD6_CTX(work);
     io->status = IDEMIP_ERR;
     io->until_ms = IDEMIP_TIMEOUT_FOREVER;
-    if (!ctx->ready)
+    if (ctx->ready != MLD6_READY)
     {
         return;
     }
@@ -1837,7 +1846,7 @@ void idemip_mld6_write(embed_u8 *work)
     io->out_len = 0u;
     io->owe.more = EMBED_FALSE;
     io->dest = EMBED_NULL;
-    if (!ctx->ready || ctx->fired == MLD6_FIRED_NONE || io->write_args.out == EMBED_NULL ||
+    if (ctx->ready != MLD6_READY || ctx->fired == MLD6_FIRED_NONE || io->write_args.out == EMBED_NULL ||
         io->write_args.cap < (embed_word)IDEMIP_ICMP6_MLD2_REPORT_HDR)
     {
         return;
@@ -1907,7 +1916,7 @@ void idemip_mld6_resend(embed_u8 *work)
     Mld6Io *io = MLD6_IO(work);
     const Mld6Ctx *ctx = MLD6_CTX(work);
     io->status = IDEMIP_ERR;
-    if (!ctx->ready || io->group_args.netif >= IDEMIP_NETIF_COUNT)
+    if (ctx->ready != MLD6_READY || io->group_args.netif >= IDEMIP_NETIF_COUNT)
     {
         return;
     }

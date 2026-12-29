@@ -1044,7 +1044,7 @@ void idemip_resolver_reverse(embed_u8 *work)
     }
     const ResolverReverseArgs args = RSLV_IO(work)->reverse_args;
     char name[RSLV_REVERSE_MAX];
-    if (args.addr == EMBED_NULL)
+    if (RSLV_CTX(work)->ready != RSLV_READY || args.addr == EMBED_NULL)
     {
         RSLV_IO(work)->status = IDEMIP_ERR;
         return;

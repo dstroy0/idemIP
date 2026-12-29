@@ -66,6 +66,7 @@ typedef struct
     embed_u8 nonce[IDEMIP_DHCP4_AUTH_VALUE_LEN];
     EMBED_ALIGN(IDEMIP_ALIGN) embed_u32 hash[IDEMIP_MD5_WORK_BYTES >> 2]; ///< the md5.h working set, zero between calls
 #endif
+    embed_u32 ready;
 } Dhcp4Ctx;
 #if IDEMIP_ENABLE_DHCP4_FORCERENEW
 EMBED_STATIC_ASSERT(EMBED_OFFSETOF(Dhcp4Ctx, hash) % IDEMIP_ALIGN == 0u, "md5.h has its working set on IDEMIP_ALIGN");
@@ -88,6 +89,24 @@ EMBED_STATIC_ASSERT((IDEMIP_DHCP4_OFF_CTX & (IDEMIP_ALIGN - 1u)) == 0u,
 // The regions, at their offsets in the caller's borrow.
 #define DHCP4_CTX(w) ((Dhcp4Ctx *)(void *)((w) + IDEMIP_DHCP4_OFF_CTX))
 #define DHCP4_IO(w) IDEMIP_DHCP4_IO(w)
+
+// The mark that clear leaves. A borrow of other octets does not have it.
+#define DHCP4_READY 0x44484334u
+
+// The start of each entry but clear. A null borrow has nowhere to report, and one with no clear reports ERR.
+static embed_bool dhcp4_ready(embed_u8 *work)
+{
+    if (!work)
+    {
+        return EMBED_FALSE;
+    }
+    if (DHCP4_CTX(work)->ready != DHCP4_READY)
+    {
+        DHCP4_IO(work)->status = IDEMIP_ERR;
+        return EMBED_FALSE;
+    }
+    return EMBED_TRUE;
+}
 
 // RFC 2131 sec 2, Figure 1: the octets 'sname' and 'file' span, which RFC 2132 sec 9.3 lets a server
 // fill with options instead.
@@ -2222,6 +2241,7 @@ void idemip_dhcp4_clear(embed_u8 *work)
         return; // no borrow, so nowhere to report
     }
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0, .bytes = IDEMIP_DHCP4_BORROW);
+    DHCP4_CTX(work)->ready = DHCP4_READY;
     DHCP4_IO(work)->status = IDEMIP_OK;
 }
 
@@ -2263,7 +2283,7 @@ static embed_bool dhcp4_anonymous_ok(const IdemIpDhcp4Cfg *cfg)
 // RFC 4361 sec 6.1: "Such clients SHOULD also provide a means by which the operator can configure the DUID."
 void idemip_dhcp4_bind(embed_u8 *work)
 {
-    if (!work)
+    if (!dhcp4_ready(work))
     {
         return;
     }
@@ -2357,7 +2377,7 @@ void idemip_dhcp4_bind(embed_u8 *work)
 // RFC 4039 sec 3.1: "The client SHOULD wait a minimum of ten seconds before restarting the configuration process"
 void idemip_dhcp4_start(embed_u8 *work)
 {
-    if (!work)
+    if (!dhcp4_ready(work))
     {
         return;
     }
@@ -2429,7 +2449,7 @@ void idemip_dhcp4_start(embed_u8 *work)
 
 void idemip_dhcp4_stop(embed_u8 *work)
 {
-    if (!work)
+    if (!dhcp4_ready(work))
     {
         return;
     }
@@ -2450,7 +2470,7 @@ void idemip_dhcp4_stop(embed_u8 *work)
 
 void idemip_dhcp4_input(embed_u8 *work)
 {
-    if (!work)
+    if (!dhcp4_ready(work))
     {
         return;
     }
@@ -2483,7 +2503,7 @@ void idemip_dhcp4_input(embed_u8 *work)
 
 void idemip_dhcp4_build(embed_u8 *work)
 {
-    if (!work)
+    if (!dhcp4_ready(work))
     {
         return;
     }
@@ -2534,7 +2554,7 @@ void idemip_dhcp4_build(embed_u8 *work)
 
 void idemip_dhcp4_tick(embed_u8 *work)
 {
-    if (!work)
+    if (!dhcp4_ready(work))
     {
         return;
     }
@@ -2588,7 +2608,7 @@ static embed_u32 dhcp4_until(const Dhcp4Ctx *ctx)
 
 void idemip_dhcp4_wait(embed_u8 *work)
 {
-    if (!work)
+    if (!dhcp4_ready(work))
     {
         return;
     }
@@ -2608,7 +2628,7 @@ void idemip_dhcp4_wait(embed_u8 *work)
 
 void idemip_dhcp4_release(embed_u8 *work)
 {
-    if (!work)
+    if (!dhcp4_ready(work))
     {
         return;
     }
@@ -2642,7 +2662,7 @@ void idemip_dhcp4_release(embed_u8 *work)
 
 void idemip_dhcp4_decline(embed_u8 *work)
 {
-    if (!work)
+    if (!dhcp4_ready(work))
     {
         return;
     }
@@ -2673,7 +2693,7 @@ void idemip_dhcp4_decline(embed_u8 *work)
 
 void idemip_dhcp4_inform(embed_u8 *work)
 {
-    if (!work)
+    if (!dhcp4_ready(work))
     {
         return;
     }

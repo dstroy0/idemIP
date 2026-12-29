@@ -42,6 +42,7 @@ typedef struct
     embed_bool owed;
     embed_bool by_broadcast; // the next message answers a solicitation that came by broadcast
     embed_bool lit;          // the last call that looked at the list found an address to advertise
+    embed_u32 ready;
 } IrdpCtx;
 
 IDEMIP_ASSERT_REGION(IDEMIP_IRDP_ROUTER_OFF_CTX, EMBED_SIZEOF(IrdpCtx), IDEMIP_IRDP_ROUTER_BORROW,
@@ -51,6 +52,9 @@ EMBED_STATIC_ASSERT((IDEMIP_IRDP_ROUTER_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
 
 #define IRDP_IO(w) IDEMIP_IRDP_ROUTER_IO(w)
 #define IRDP_CTX(w) ((IrdpCtx *)(void *)((w) + IDEMIP_IRDP_ROUTER_OFF_CTX))
+
+// The mark that bind leaves. A borrow of other octets does not have it.
+#define IRDP_READY 0x49524452u
 
 #define IRDP_MASK_31 0xFFFFFFFEu // RFC 3021 sec 2.1: a subnet with this mask has no broadcast address
 #define IRDP_HALF_CLOCK 0x80000000u
@@ -71,6 +75,11 @@ static embed_bool irdp_begin(embed_u8 *work)
 {
     IRDP_IO(work)->len = 0u;
     IRDP_IO(work)->mismatch = EMBED_FALSE;
+    if (IRDP_CTX(work)->ready != IRDP_READY)
+    {
+        IRDP_IO(work)->status = IDEMIP_ERR;
+        return EMBED_FALSE;
+    }
     irdp_report(work, IDEMIP_ERR);
     return (embed_bool)(IRDP_CTX(work)->cfg != EMBED_NULL);
 }
@@ -198,7 +207,7 @@ void idemip_irdp_router_bind(embed_u8 *work)
     }
     const IrdpRouterCfg *const cfg = IRDP_IO(work)->bind_args.cfg;
     const embed_bool ok = irdp_cfg_ok(cfg);
-    *IRDP_CTX(work) = (IrdpCtx){.cfg = ok ? cfg : EMBED_NULL};
+    *IRDP_CTX(work) = (IrdpCtx){.cfg = ok ? cfg : EMBED_NULL, .ready = IRDP_READY};
     IRDP_IO(work)->len = 0u;
     IRDP_IO(work)->mismatch = EMBED_FALSE;
     irdp_report(work, ok ? IDEMIP_OK : IDEMIP_ERR);

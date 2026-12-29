@@ -297,6 +297,22 @@ foreach(suite_src ${IDEMIP_SUITE_SOURCES})
         set_property(SOURCE "${runner}" APPEND PROPERTY COMPILE_DEFINITIONS UNITY_USE_COMMAND_LINE_ARGS)
     endif()
 
+    # test_refusals has a table of each public entry, from the headers of src/.
+    if(suite_name STREQUAL "test_refusals")
+        set(refusals "${CMAKE_CURRENT_BINARY_DIR}/refusals")
+        file(GLOB_RECURSE headers CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/*.h")
+        file(MAKE_DIRECTORY "${refusals}")
+        add_custom_command(
+            OUTPUT "${refusals}/refusals.inc"
+            COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/refusals.py" "${CMAKE_SOURCE_DIR}/src" "${refusals}/refusals.inc"
+            DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/refusals.py" ${headers}
+            COMMENT "idemIP: listing each entry that takes a borrow"
+            VERBATIM
+        )
+        target_sources(${suite_name} PRIVATE "${refusals}/refusals.inc")
+        target_include_directories(${suite_name} PRIVATE "${refusals}")
+    endif()
+
     # test_clock tests the padded call, which the header gates out unless the build has it. So this
     # one suite turns it on for itself. The value reaches every target as a PUBLIC definition of
     # idemip, so the suite unsets it and sets it again as compile options. CMake writes definitions
