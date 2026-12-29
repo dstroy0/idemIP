@@ -261,10 +261,14 @@ def jobs(tree):
                         [sys.executable, "tools/dev_env/wcet_count.py", "read", tree.build + "/turns", "../turns2/" + tree.build + "/turns"]], [
             ("a ceiling below what a loop does", once("src/arp/arp_table.c", "(embed_u64)(IDEMIP_ARP_ENTRIES)", "(embed_u64)(2)"),
              r"src/arp/arp_table\.c:\d+ \w+: \d+ turns in \w+\.turns, and the ceiling is 2"),
-            ("an entry whose turns together are more than its bound", replaced("src/arp/arp_table.c", r"(WCET_ENTRY\(\d+u, )10ULL\)", r"\g<1>2ULL)"),
+            ("an entry whose turns together are more than its bound", replaced("src/arp/arp_table.c", r"(WCET_ENTRY\(\d+u, )10ULL,", r"\g<1>2ULL,"),
              r"src/arp/arp_table\.c:\d+ idemip_arp_\w+: \d+ turns in \w+\.turns, and the ceiling is 3: 10ULL"),
             ("a function that another one reaches too many times", replaced("src/nd/ndp.c", r"(WCET_MOST\(\d+, \(embed_u64\)\()NDP_ROWS\)", r"\g<1>0)"),
              r"src/nd/ndp\.c:\d+ ndp_router_advert: \d+ turns in \w+\.turns, and the ceiling is 0"),
+            ("a function of MMgr with more turns than its model", replaced("build/wcet_spans.h", r"(WCET_SPAN_memor_cpy\(n\)) .*", r"\g<1> (3)"),
+             r"memor_cpy makes more turns than its ceiling"),
+            ("an object with another size", replaced("tools/dev_env/wcet_sizes.tsv", r"\t\d+\n\Z", "\t1\n"),
+             r"has \d+ octets, and tools/dev_env/wcet_sizes\.tsv has 1$"),
             # The build beside this one has no RACK, so nothing else counts this loop.
             ("a loop that no program enters", once("src/tcp/tcp_out.c", "while (more)\n    { wcet_turn(", "while (more)\n    { if (0) wcet_turn("),
              r"src/tcp/tcp_out\.c:\d+ tcp_out_rack_resent: no program enters the loop"),
@@ -450,7 +454,7 @@ def main():
             tree.write(name, before)
             if kept is not None:
                 tree.write(runner, kept)
-        found = code == says if isinstance(says, int) else code != 0 and re.search(says, said) is not None
+        found = code == says if isinstance(says, int) else code != 0 and re.search(says, said, re.M) is not None
         bad += not found
         print("%-10s %s: %s" % (args.job, text, "it stops" if found else "IT DOES NOT SAY SO"))
         if not found:

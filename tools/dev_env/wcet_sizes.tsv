@@ -1,0 +1,359 @@
+# The octets of each length that is the size of a type or of an object, at the default sizes. tools/dev_env/wcet_count.py
+# writes it from the build that counts the turns, and fails where it is another number.
+# file, function, size and the function that is called and the text, octets
+src/acd/acd.c	idemip_acd_clear	size mmgr_memor_set ACD_STATE_BYTES	64
+src/arp/arp_table.c	arp_report_reclaim	size mmgr_buf_zero EMBED_SIZEOF(*p)	16
+src/arp/arp_table.c	arp_row_free	size mmgr_buf_zero EMBED_SIZEOF(*e)	32
+src/arp/arp_table.c	arp_row_open	size mmgr_buf_zero EMBED_SIZEOF(*e)	32
+src/arp/arp_table.c	idemip_arp_clear	size mmgr_memor_set (embed_word)IDEMIP_ARP_BORROW - IDEMIP_ARP_OFF_CTX	400
+src/arp/arp_table.c	idemip_arp_dequeue	size mmgr_buf_zero EMBED_SIZEOF(*p)	16
+src/autoip/autoip.c	idemip_autoip_clear	size mmgr_memor_set AUTOIP_STATE_BYTES	48
+src/core/dispatch.c	d_ip4_source_route	size mmgr_memor_cpy EMBED_SIZEOF(D_IO(work)->return_route)	40
+src/core/dispatch.c	d_reset	size mmgr_buf_zero EMBED_SIZEOF(io->label)	4
+src/core/dispatch.c	d_reset	size mmgr_buf_zero EMBED_SIZEOF(io->return_route)	40
+src/core/dispatch.c	d_reset	size mmgr_buf_zero EMBED_SIZEOF(io->udp_datagram_options)	44
+src/core/dispatch.c	d_reset	size mmgr_buf_zero EMBED_SIZEOF(io->udp_fragment_options)	44
+src/core/dispatch.c	d_tcp	size mmgr_buf_zero EMBED_SIZEOF(ao)	24
+src/core/dispatch.c	d_tcp	size mmgr_buf_zero EMBED_SIZEOF(io->reply_ao)	24
+src/core/dispatch.c	d_tcp	size mmgr_buf_zero EMBED_SIZEOF(old)	20
+src/core/dispatch.c	d_tcp	size mmgr_buf_zero EMBED_SIZEOF(ti->ctl)	616
+src/core/dispatch.c	d_tcp	size mmgr_buf_zero EMBED_SIZEOF(ti->vars)	44
+src/core/dispatch.c	d_tcp	size mmgr_memor_cpy EMBED_SIZEOF(ti->vars)	44
+src/core/dispatch.c	d_tcp	size mmgr_memor_cpy EMBED_SIZEOF(vars)	44
+src/core/dispatch.c	d_tcp_cookie_open	size mmgr_buf_zero EMBED_SIZEOF(ti->ctl)	616
+src/core/dispatch.c	d_tcp_cookie_open	size mmgr_buf_zero EMBED_SIZEOF(ti->vars)	44
+src/core/dispatch.c	d_tcp_cookie_open	size mmgr_memor_cpy EMBED_SIZEOF(ti->ctl.ao)	24
+src/core/dispatch.c	d_tcp_cookie_reply	size mmgr_buf_zero EMBED_SIZEOF(asked)	36
+src/core/dispatch.c	d_tcp_load_in	size mmgr_memor_cpy EMBED_SIZEOF(ti->ctl)	616
+src/core/dispatch.c	d_tcp_load_in	size mmgr_memor_cpy EMBED_SIZEOF(ti->vars)	44
+src/core/dispatch.c	d_tcp_send	size mmgr_memor_cpy EMBED_SIZEOF(IDEMIP_TCP_OUT_IO(unit)->reply_args)	72
+src/core/dispatch.c	d_tcp_store	size mmgr_memor_cpy EMBED_SIZEOF(tp->ctl)	616
+src/core/dispatch.c	d_tcp_store	size mmgr_memor_cpy EMBED_SIZEOF(tp->vars)	44
+src/core/dispatch.c	d_udp_fragment	size mmgr_buf_zero EMBED_SIZEOF(io->udp_datagram_options)	44
+src/core/dispatch.c	d_udp_fragment	size mmgr_memor_cpy EMBED_SIZEOF(io->udp_fragment_options)	44
+src/core/dispatch.c	d_udp_fragment	size mmgr_memor_cpy EMBED_SIZEOF(part)	44
+src/core/dispatch.c	idemip_dispatch_clear	size mmgr_memor_set IDEMIP_DISPATCH_OFF_END - IDEMIP_DISPATCH_OFF_CTX	2032
+src/core/dispatch.c	idemip_dispatch_udp_next	size mmgr_buf_zero EMBED_SIZEOF(io->udp_datagram_options)	44
+src/core/dispatch.c	idemip_dispatch_udp_next	size mmgr_buf_zero EMBED_SIZEOF(io->udp_fragment_options)	44
+src/core/forward.c	forward_ip4	size mmgr_buf_zero EMBED_SIZEOF(way)	48
+src/core/forward.c	forward_source_failed6	size mmgr_memor_cpy EMBED_SIZEOF(back)	72
+src/core/forward.c	idemip_forward_bind	size mmgr_buf_zero EMBED_SIZEOF(*FORWARD_IFS(work))	24
+src/core/forward.c	idemip_forward_clear	size mmgr_memor_set (embed_word)IDEMIP_FORWARD_OFF_END - (embed_word)IDEMIP_FORWARD_OFF_CTX	216
+src/core/output.c	idemip_output_bind	size mmgr_memor_cpy EMBED_SIZEOF(OUT_CTX(work)->units)	128
+src/core/output.c	idemip_output_clear	size mmgr_buf_zero IDEMIP_OUTPUT_OFF_DATA - IDEMIP_OUTPUT_OFF_CTX	688
+src/core/output.c	out_label	size mmgr_buf_zero EMBED_SIZEOF(*out)	6
+src/core/output.c	out_part	size mmgr_buf_zero EMBED_SIZEOF(part)	4
+src/core/output.c	out_send4	size mmgr_buf_zero EMBED_SIZEOF(last)	40
+src/core/stats.c	idemip_stats_clear	size mmgr_memor_set EMBED_SIZEOF(StatsCtx)	4
+src/core/tick.c	idemip_tick_clear	size mmgr_memor_set IDEMIP_TICK_OFF_END - IDEMIP_TICK_OFF_CTX	296
+src/core/timeouts.c	idemip_timeouts_clear	size mmgr_memor_set EMBED_SIZEOF(TimeoutsCtx)	12
+src/core/timeouts.c	timeouts_drop	size mmgr_memor_set EMBED_SIZEOF(TimeoutEntry)	8
+src/crypto/asymmetric/ed25519.c	ed_base	size mmgr_memor_cpy EMBED_SIZEOF(set->addend)	96
+src/crypto/asymmetric/ed25519.c	ed_expand	size mmgr_proxim_read EMBED_SIZEOF(set->secret)	64
+src/crypto/asymmetric/p256.c	p256_copy	size mmgr_proxim_read EMBED_SIZEOF(P256Point)	96
+src/crypto/asymmetric/p256.c	p256_identity	size mmgr_memor_set EMBED_SIZEOF(*point)	96
+src/crypto/cipher/chacha20.c	chacha_block	size mmgr_proxim_read EMBED_SIZEOF(set->round)	64
+src/crypto/hash/md4.c	idemip_md4_begin	size mmgr_proxim_read EMBED_SIZEOF(md4_init)	16
+src/crypto/hash/sha3.c	idemip_sha3_begin	size mmgr_memor_set EMBED_SIZEOF(Sha3Work)	216
+src/crypto/hash/sha512.c	idemip_sha512_finish	size mmgr_proxim_read EMBED_SIZEOF(set->closed)	64
+src/crypto/hash/sha512.c	idemip_sha512_hmac_finish	size mmgr_proxim_read EMBED_SIZEOF(set->closed)	64
+src/crypto/hash/sha512.c	sha512_hmac	size mmgr_proxim_read EMBED_SIZEOF(set->outer)	64
+src/crypto/pqc/ml_dsa.c	dsa_challenge	size dsa_zero EMBED_SIZEOF(*out)	1024
+src/crypto/pqc/ml_dsa.c	dsa_row	size dsa_zero EMBED_SIZEOF(*low)	1024
+src/crypto/pqc/ml_dsa.c	dsa_verify_row	size dsa_zero EMBED_SIZEOF(*sum)	1024
+src/crypto/pqc/ml_kem.c	kem_decrypt	size mmgr_memor_set EMBED_SIZEOF(set->sum)	512
+src/crypto/pqc/ml_kem.c	kem_encrypt	size mmgr_memor_set EMBED_SIZEOF(set->sum)	512
+src/crypto/pqc/ml_kem.c	kem_make	size mmgr_memor_set EMBED_SIZEOF(set->sum)	512
+src/crypto/pqc/slh_dsa.c	slh_begin	size slh_copy EMBED_SIZEOF(set->seeded)	232
+src/crypto/pqc/slh_dsa.c	slh_begin	size slh_copy EMBED_SIZEOF(set->seeded_wide)	464
+src/crypto/pqc/sntrup761.c	snt_reciprocal	size mmgr_memor_set EMBED_SIZEOF(set->area.poly)	6096
+src/crypto/pqc/sntrup761.c	snt_reciprocal_small	size mmgr_memor_set EMBED_SIZEOF(set->area.planes)	800
+src/dhcp/dhcp4.c	dhcp4_digest_ok	size idemip_md5_hmac_begin EMBED_SIZEOF(ctx->nonce)	16
+src/dhcp/dhcp4.c	dhcp4_halt	size mmgr_buf_zero EMBED_SIZEOF(ctx->nonce)	16
+src/dhcp/dhcp4.c	dhcp4_nonce	size mmgr_proxim_read EMBED_SIZEOF(ctx->nonce)	16
+src/dhcp/dhcp4.c	dhcp4_opt	size dhcp4_opt_octets (embed_u8)(EMBED_SIZEOF(dhcp4_in_use) - 1u)	14
+src/dhcp/dhcp4.c	dhcp4_opt	size dhcp4_opt_octets (embed_u8)(EMBED_SIZEOF(dhcp4_over) - 1u)	13
+src/dhcp/dhcp4.c	dhcp4_parse	size mmgr_buf_zero EMBED_SIZEOF(*o)	160
+src/dhcp/dhcp6.c	dhcp6_digest_ok	size idemip_md5_hmac_begin EMBED_SIZEOF(ctx->key)	16
+src/dhcp/dhcp6.c	dhcp6_drop_config	size mmgr_memor_set EMBED_SIZEOF(io->ntp)	64
+src/dhcp/dhcp6.c	dhcp6_drop_key	size mmgr_buf_zero EMBED_SIZEOF(ctx->key)	16
+src/dhcp/dhcp6.c	dhcp6_drop_leases	size mmgr_memor_set EMBED_SIZEOF(ctx->lease)	168
+src/dhcp/dhcp6.c	dhcp6_drop_leases	size mmgr_memor_set EMBED_SIZEOF(ctx->times)	48
+src/dhcp/dhcp6.c	dhcp6_drop_unnamed	size mmgr_buf_zero EMBED_SIZEOF(ctx->lease[at])	56
+src/dhcp/dhcp6.c	dhcp6_enter_declined	size mmgr_buf_zero EMBED_SIZEOF(ctx->lease[0])	56
+src/dhcp/dhcp6.c	dhcp6_expire	size mmgr_buf_zero EMBED_SIZEOF(*lease)	56
+src/dhcp/dhcp6.c	dhcp6_lease_read	size mmgr_buf_zero EMBED_SIZEOF(*out)	56
+src/dhcp/dhcp6.c	dhcp6_offer_count	size mmgr_buf_zero EMBED_SIZEOF(lease)	56
+src/dhcp/dhcp6.c	dhcp6_offer_count	size mmgr_buf_zero EMBED_SIZEOF(view)	24
+src/dhcp/dhcp6.c	dhcp6_publish	size mmgr_memor_set EMBED_SIZEOF(io->prefixes)	88
+src/dhcp/dhcp6.c	dhcp6_put_ia	size mmgr_buf_zero EMBED_SIZEOF(any)	56
+src/dhcp/dhcp6.c	dhcp6_take_ia	size mmgr_buf_zero EMBED_SIZEOF(*slot)	56
+src/dhcp/dhcp6.c	dhcp6_take_ia	size mmgr_buf_zero EMBED_SIZEOF(lease)	56
+src/dhcp/dhcp6.c	dhcp6_take_ia	size mmgr_buf_zero EMBED_SIZEOF(view)	24
+src/dhcp/dhcp6.c	dhcp6_take_ia	size mmgr_memor_cpy EMBED_SIZEOF(*slot)	56
+src/dhcp/dhcp6.c	dhcp6_take_key	size mmgr_proxim_read EMBED_SIZEOF(ctx->key)	16
+src/dhcp/dhcp6.c	dhcp6_take_ntp	size mmgr_buf_zero EMBED_SIZEOF(src)	16
+src/dns/dns.c	dns_build_query	size mmgr_proxim_read EMBED_SIZEOF(io->dst)	16
+src/dns/dns.c	dns_cache_absence	size mmgr_buf_zero EMBED_SIZEOF(*e)	32
+src/dns/dns.c	dns_forget_failures	size mmgr_buf_zero EMBED_SIZEOF(*e)	32
+src/dns/dns.c	dns_lookup_cached	size mmgr_buf_zero EMBED_SIZEOF(io->addr)	16
+src/dns/dns.c	dns_query_free	size mmgr_memor_set EMBED_SIZEOF(DnsQuery)	64
+src/dns/dns.c	dns_query_register	size mmgr_buf_zero EMBED_SIZEOF(*q)	64
+src/dns/dns.c	dns_report	size mmgr_memor_cpy EMBED_SIZEOF(io->addr)	16
+src/dns/dns.c	dns_sweep	size mmgr_buf_zero EMBED_SIZEOF(*e)	32
+src/dns/dns.c	dns_take	size mmgr_buf_zero EMBED_SIZEOF(*e)	32
+src/dns/dns.c	dns_take	size mmgr_buf_zero EMBED_SIZEOF(io->addr)	16
+src/dns/dns.c	idemip_dns_set_server	size mmgr_buf_zero EMBED_SIZEOF(*s)	32
+src/dns/resolver.c	idemip_resolver_clear	size mmgr_memor_set EMBED_SIZEOF(ResolverCtx)	392
+src/dns/resolver.c	idemip_resolver_learn	size mmgr_buf_zero EMBED_SIZEOF(*row)	20
+src/dns/resolver.c	idemip_resolver_learn	size mmgr_buf_zero EMBED_SIZEOF(ctx->servers[i])	20
+src/dns/resolver.c	rslv_answer	size mmgr_buf_zero EMBED_SIZEOF(io->addr)	16
+src/dns/resolver.c	rslv_ask	size mmgr_memor_cpy EMBED_SIZEOF(ctx->to.addr)	16
+src/dns/resolver.c	rslv_is_same	size idemip_bytes_eq EMBED_SIZEOF(ctx->to)	18
+src/dns/resolver.c	rslv_rank	size mmgr_memor_cpy EMBED_SIZEOF(io->addr)	16
+src/dns/resolver.c	rslv_reverse4	size mmgr_memor_cpy EMBED_SIZEOF(rslv_suffix4)	13
+src/dns/resolver.c	rslv_reverse6	size mmgr_memor_cpy EMBED_SIZEOF(rslv_suffix6)	9
+src/ethernet/ethip6.c	idemip_ethip6_clear	size mmgr_memor_set ETHIP6_STATE_BYTES	16
+src/ethernet/vlan.c	idemip_vlan_clear	size mmgr_memor_set VLAN_STATE_BYTES	24
+src/icmp/icmp_probe.c	idemip_icmp_probe_permit	size mmgr_buf_zero EMBED_SIZEOF(*row)	20
+src/icmp/icmp_probe.c	probe_parse	size mmgr_buf_zero EMBED_SIZEOF(query)	24
+src/icmp/irdp_host.c	idemip_irdp_host_bind	size mmgr_buf_zero IDEMIP_IRDP_HOST_BORROW - IDEMIP_IRDP_HOST_OFF_CTX	168
+src/igmp/igmp.c	idemip_igmp_clear	size mmgr_memor_set IGMP_STATE_BYTES	4784
+src/igmp/igmp.c	igmp_listen_old	size mmgr_memor_set EMBED_SIZEOF(IgmpGroupFields)	988
+src/igmp/igmp.c	igmp_listen_to	size mmgr_memor_set EMBED_SIZEOF(IgmpGroupFields)	988
+src/igmp/igmp.c	igmp_send	size mmgr_memor_cpy EMBED_SIZEOF(*io)	152
+src/igmp/igmp.c	igmp_send	size mmgr_memor_cpy EMBED_SIZEOF(result)	152
+src/ip/flow6.c	idemip_flow6_clear	size mmgr_memor_set FLOW6_STATE_BYTES	248
+src/ip/ip4_addr.c	idemip_ip4_addr_clear	size mmgr_memor_set IP4_ADDR_STATE_BYTES	40
+src/ip/ip4_forward.c	idemip_ip4_forward_clear	size mmgr_memor_set (embed_word)IDEMIP_IP4_FORWARD_BORROW - IDEMIP_IP4_FORWARD_OFF_CTX	48
+src/ip/ip4_frag.c	idemip_ip4_frag_clear	size mmgr_memor_set (embed_word)IDEMIP_IP4_FRAG_BORROW - IDEMIP_IP4_FRAG_OFF_CTX	80
+src/ip/ip4_ident.c	idemip_ip4_ident_clear	size mmgr_memor_set (embed_word)IDEMIP_IP4_IDENT_BORROW - IDEMIP_IP4_IDENT_OFF_CTX	288
+src/ip/ip4_reass.c	idemip_ip4_reass_clear	size mmgr_memor_set (embed_word)IDEMIP_IP4_REASS_BORROW - IDEMIP_IP4_REASS_OFF_CTX	512
+src/ip/ip4_route.c	idemip_ip4_route_clear	size mmgr_memor_set (embed_word)IDEMIP_IP4_ROUTE_BORROW - IDEMIP_IP4_ROUTE_OFF_CTX	272
+src/ip/ip4_route.c	idemip_ip4_route_remove	size mmgr_buf_zero EMBED_SIZEOF(*e)	32
+src/ip/ip4_route.c	idemip_ip4_route_set_link	size mmgr_buf_zero EMBED_SIZEOF(*e)	32
+src/ip/ip4_route.c	ip4_route_drop_made	size mmgr_buf_zero EMBED_SIZEOF(*e)	32
+src/ip/ip4_route.c	ip4_route_drop_own	size mmgr_buf_zero EMBED_SIZEOF(*e)	32
+src/ip/ip4_source_route.c	idemip_ip4_source_route_back	size mmgr_buf_zero EMBED_SIZEOF(*route)	40
+src/ip/ip4_source_route.c	idemip_ip4_source_route_read	size mmgr_buf_zero EMBED_SIZEOF(*args->return_route)	40
+src/ip/ip4_source_route.c	idemip_ip4_source_route_read	size mmgr_memor_cpy EMBED_SIZEOF(*args->return_route)	40
+src/ip/ip4_source_route.c	ip4_source_route_find	size mmgr_buf_zero EMBED_SIZEOF(found)	24
+src/ip/ip4_source_route.c	ip4_source_route_reversed	size mmgr_buf_zero EMBED_SIZEOF(*route)	40
+src/ip/ip6_addr.c	idemip_ip6_addr_clear	size mmgr_memor_set IP6_ADDR_STATE_BYTES	32
+src/ip/ip6_forward.c	idemip_ip6_forward_clear	size mmgr_memor_set (embed_word)IDEMIP_IP6_FORWARD_BORROW - IDEMIP_IP6_FORWARD_OFF_CTX	56
+src/ip/ip6_frag.c	idemip_ip6_frag_clear	size mmgr_memor_set (embed_word)IDEMIP_IP6_FRAG_BORROW - IDEMIP_IP6_FRAG_OFF_CTX	64
+src/ip/ip6_ident.c	idemip_ip6_ident_clear	size mmgr_memor_set IP6_IDENT_STATE_BYTES	216
+src/ip/ip6_path.c	idemip_ip6_path_choose	size mmgr_buf_zero EMBED_SIZEOF(*path)	56
+src/ip/ip6_path.c	path6_choose_way	size mmgr_buf_zero EMBED_SIZEOF(*way)	37
+src/ip/ip6_path.c	path6_choose_way	size mmgr_memor_cpy EMBED_SIZEOF(before)	37
+src/ip/ip6_path.c	path6_find	size mmgr_buf_zero EMBED_SIZEOF(*best)	37
+src/ip/ip6_path.c	path6_find	size mmgr_memor_cpy EMBED_SIZEOF(*best)	37
+src/ip/ip6_reass.c	idemip_ip6_reass_clear	size mmgr_memor_set IP6_REASS_STATE_BYTES	584
+src/ip/ip6_reass.c	ip6_reass_put_datagram	size mmgr_buf_zero EMBED_SIZEOF(*dg)	64
+src/ip/ip6_reass.c	ip6_reass_take_datagram	size mmgr_memor_set EMBED_SIZEOF(Ip6ReassDatagram)	64
+src/ip/ip6_reass.c	ip6_reass_take_frag	size mmgr_memor_set EMBED_SIZEOF(Ip6ReassFrag)	16
+src/ip/ip6_reass.c	ip6_reass_take_hole	size mmgr_memor_set EMBED_SIZEOF(Ip6ReassHole)	8
+src/ip/ip6_select.c	idemip_ip6_select_clear	size mmgr_memor_set IP6_SELECT_STATE_BYTES	1984
+src/ip/ip6_select.c	idemip_ip6_select_source_clear	size mmgr_buf_zero EMBED_SIZEOF(*row)	32
+src/ip/ip6_select.c	ip6_select_rank	size mmgr_buf_zero EMBED_SIZEOF(rank)	5
+src/md5.c	idemip_md5_begin	size mmgr_proxim_read EMBED_SIZEOF(md5_init)	16
+src/md5.c	idemip_md5_hmac_begin	size mmgr_proxim_read EMBED_SIZEOF(set->outer)	16
+src/md5.c	idemip_md5_hmac_finish	size mmgr_proxim_read EMBED_SIZEOF(set->state)	16
+src/md5.c	md5_key_block	size mmgr_proxim_read EMBED_SIZEOF(md5_init)	16
+src/mld/mld6.c	idemip_mld6_clear	size mmgr_memor_set MLD6_STATE_BYTES	2640
+src/mld/mld6.c	mld6_listen_to	size mmgr_memor_set EMBED_SIZEOF(Mld6GroupFields)	168
+src/mld/mld6.c	mld6_listen_v1	size mmgr_memor_set EMBED_SIZEOF(Mld6GroupFields)	168
+src/mld/mld6.c	mld6_send	size mmgr_memor_cpy EMBED_SIZEOF(*io)	160
+src/mld/mld6.c	mld6_send	size mmgr_memor_cpy EMBED_SIZEOF(result)	160
+src/nd/dad.c	dad_clear_results	size mmgr_buf_zero EMBED_SIZEOF(io->solicited)	16
+src/nd/dad.c	idemip_dad_clear	size mmgr_memor_set DAD_STATE_BYTES	280
+src/nd/dad.c	idemip_dad_stop	size mmgr_memor_set EMBED_SIZEOF(DadEntry)	64
+src/nd/dnssl.c	dnssl_apply	size mmgr_buf_zero EMBED_SIZEOF(*made)	272
+src/nd/dnssl.c	idemip_dnssl_clear	size mmgr_buf_zero DNSSL_STATE_BYTES	848
+src/nd/iid.c	idemip_iid_clear	size mmgr_memor_set IID_STATE_BYTES	344
+src/nd/iid.c	iid_ready	size mmgr_buf_zero EMBED_SIZEOF(io->iid)	8
+src/nd/nat64.c	idemip_nat64_clear	size mmgr_memor_set NAT64_STATE_BYTES	152
+src/nd/nat64.c	nat64_clear_results	size mmgr_buf_zero EMBED_SIZEOF(io->addr)	16
+src/nd/nat64.c	nat64_clear_results	size mmgr_buf_zero EMBED_SIZEOF(io->prefix)	16
+src/nd/nat64.c	nat64_delete_at	size mmgr_memor_cpy EMBED_SIZEOF(Nat64Entry)	32
+src/nd/nat64.c	nat64_delete_at	size mmgr_memor_set EMBED_SIZEOF(Nat64Entry)	32
+src/nd/nd6.c	idemip_nd6_clear	size mmgr_memor_set ND6_STATE_BYTES	1984
+src/nd/nd6.c	idemip_nd6_known_prefix	size mmgr_buf_zero EMBED_SIZEOF(io->known)	16
+src/nd/nd6.c	idemip_nd6_prefix_set	size mmgr_buf_zero EMBED_SIZEOF(*p)	32
+src/nd/nd6.c	idemip_nd6_route_set	size mmgr_buf_zero EMBED_SIZEOF(*fresh)	64
+src/nd/nd6.c	idemip_nd6_router_prefix_set	size mmgr_buf_zero EMBED_SIZEOF(*ND6_ROUTER_PREFIX_AT(work, i))	64
+src/nd/nd6.c	idemip_nd6_router_prefix_set	size mmgr_buf_zero EMBED_SIZEOF(*e)	64
+src/nd/nd6.c	idemip_nd6_router_select	size mmgr_buf_zero EMBED_SIZEOF(dead)	12
+src/nd/nd6.c	idemip_nd6_router_select	size mmgr_buf_zero EMBED_SIZEOF(live)	12
+src/nd/nd6.c	nd6_create_neighbor	size mmgr_buf_zero EMBED_SIZEOF(*n)	32
+src/nd/nd6.c	nd6_destination_add	size mmgr_buf_zero EMBED_SIZEOF(*d)	64
+src/nd/nd6.c	nd6_drop_route	size mmgr_buf_zero EMBED_SIZEOF(*rt)	64
+src/nd/nd6.c	nd6_drop_router	size mmgr_buf_zero EMBED_SIZEOF(*r)	32
+src/nd/nd6.c	nd6_free_neighbor	size mmgr_buf_zero EMBED_SIZEOF(*n)	32
+src/nd/nd6.c	nd6_redirect_entry	size mmgr_buf_zero EMBED_SIZEOF(dead)	12
+src/nd/nd6.c	nd6_redirect_entry	size mmgr_buf_zero EMBED_SIZEOF(live)	12
+src/nd/nd6.c	nd6_router_take	size mmgr_buf_zero EMBED_SIZEOF(*r)	32
+src/nd/nd6.c	nd6_sweep	size mmgr_buf_zero EMBED_SIZEOF(*e)	64
+src/nd/nd6.c	nd6_sweep	size mmgr_buf_zero EMBED_SIZEOF(*p)	32
+src/nd/nd6.c	nd6_view_prefix	size mmgr_buf_zero EMBED_SIZEOF(view)	16
+src/nd/ndp.c	idemip_ndp_bind	size mmgr_memor_cpy EMBED_SIZEOF(NDP_CTX(work)->cfg)	144
+src/nd/ndp.c	idemip_ndp_clear	size mmgr_memor_set NDP_STATE_BYTES	872
+src/nd/ndp.c	idemip_ndp_solicit	size mmgr_buf_zero EMBED_SIZEOF(note)	72
+src/nd/ndp.c	ndp_advert	size mmgr_buf_zero EMBED_SIZEOF(*note)	72
+src/nd/ndp.c	ndp_keep	size mmgr_memor_cpy EMBED_SIZEOF(*owed)	72
+src/nd/ndp.c	ndp_probe	size mmgr_buf_zero EMBED_SIZEOF(note)	72
+src/nd/pd_preferred.c	idemip_pd_preferred_clear	size mmgr_memor_set PD_PREFERRED_STATE_BYTES	152
+src/nd/ra.c	idemip_ra_bind	size mmgr_memor_set (embed_word)IDEMIP_RA_OFF_END - (embed_word)IDEMIP_RA_OFF_CTX	696
+src/nd/ra.c	ra_expire	size mmgr_buf_zero EMBED_SIZEOF(*item)	64
+src/nd/rdnss.c	idemip_rdnss_clear	size mmgr_memor_set RDNSS_STATE_BYTES	120
+src/nd/rdnss.c	rdnss_clear_results	size mmgr_buf_zero EMBED_SIZEOF(io->addr)	16
+src/nd/rdnss.c	rdnss_delete_at	size mmgr_memor_cpy EMBED_SIZEOF(RdnssEntry)	32
+src/nd/rdnss.c	rdnss_delete_at	size mmgr_memor_set EMBED_SIZEOF(RdnssEntry)	32
+src/nd/rdnss.c	rdnss_insert_at	size mmgr_memor_cpy EMBED_SIZEOF(RdnssEntry)	32
+src/nd/slaac.c	idemip_slaac_clear	size mmgr_memor_set SLAAC_STATE_BYTES	272
+src/nd/slaac.c	idemip_slaac_drop_temporaries	size mmgr_buf_zero EMBED_SIZEOF(*e)	64
+src/nd/slaac.c	idemip_slaac_remove	size mmgr_memor_set EMBED_SIZEOF(SlaacEntry)	64
+src/nd/slaac.c	idemip_slaac_temporary_in	size mmgr_buf_zero EMBED_SIZEOF(*e)	64
+src/nd/slaac.c	idemip_slaac_tick	size mmgr_buf_zero EMBED_SIZEOF(*e)	64
+src/nd/slaac.c	slaac_clear_results	size mmgr_buf_zero EMBED_SIZEOF(io->addr)	16
+src/netif/dma.c	idemip_dma_clear	size mmgr_memor_set (embed_word)IDEMIP_DMA_OFF_END - IDEMIP_DMA_OFF_CTX	1968
+src/netif/ip4_config.c	conf_end	size mmgr_buf_zero EMBED_SIZEOF(*row)	20
+src/netif/ip4_config.c	idemip_ip4_config_bind	size mmgr_buf_zero EMBED_SIZEOF(ctx->router.cfg)	16
+src/netif/ip4_config.c	idemip_ip4_config_bind	size mmgr_memor_cpy EMBED_SIZEOF(CONF_CTX(work)->cfg)	104
+src/netif/ip4_config.c	idemip_ip4_config_bind	size mmgr_memor_cpy EMBED_SIZEOF(ctx->router.cfg)	16
+src/netif/ip4_config.c	idemip_ip4_config_clear	size mmgr_memor_set CONF_STATE_BYTES	1704
+src/netif/ip4_config.c	idemip_ip4_config_dhcp_in	size mmgr_memor_cpy EMBED_SIZEOF(ctx->lease.dns)	12
+src/netif/ip6_config.c	idemip_ip6_config_clear	size mmgr_memor_set CONF6_STATE_BYTES	672
+src/netif/ip6_subnets.c	subs_place	size idemip_bytes_eq EMBED_SIZEOF(*name)	35
+src/netif/ip6_subnets.c	subs_place	size mmgr_buf_zero EMBED_SIZEOF(*spare)	64
+src/netif/ip6_subnets.c	subs_place	size mmgr_memor_cpy EMBED_SIZEOF(spare->is)	35
+src/netif/ip6_subnets.c	subs_read	size mmgr_buf_zero EMBED_SIZEOF(name)	35
+src/netif/loopif.c	idemip_loopif_clear	size mmgr_memor_set (embed_word)IDEMIP_LOOPIF_OFF_END - IDEMIP_LOOPIF_OFF_CTX	4160
+src/netif/netif.c	idemip_netif_clear	size mmgr_memor_set (embed_word)IDEMIP_NETIF_OFF_END - IDEMIP_NETIF_OFF_CTX	696
+src/netif/netif.c	idemip_netif_remove_addr4	size mmgr_buf_zero EMBED_SIZEOF(*NETIF_ADDR4_AT(work, args->index, slot - 1u))	8
+src/netif/netif.c	idemip_netif_remove_addr6	size mmgr_buf_zero EMBED_SIZEOF(*addr6)	64
+src/netif/netif.c	idemip_netif_set_addr4	size mmgr_buf_zero EMBED_SIZEOF(*NETIF_ADDR4_AT(work, io->addr4_args.index, second - 1u))	8
+src/netif/netif.c	netif_addr4_near	size mmgr_buf_zero EMBED_SIZEOF(best)	8
+src/netif/netif.c	netif_age_addr6	size mmgr_buf_zero EMBED_SIZEOF(*addr6)	64
+src/netif/netif.c	netif_bind_at	size mmgr_buf_zero EMBED_SIZEOF(*entry)	64
+src/netif/netif.c	netif_drop_addr4	size mmgr_buf_zero EMBED_SIZEOF(*NETIF_ADDR4_AT(work, index, s - 1u))	8
+src/netif/netif.c	netif_drop_addr6	size mmgr_memor_set EMBED_SIZEOF(NetifAddr6Entry)	64
+src/netif/netif.c	netif_unbind_at	size mmgr_memor_set EMBED_SIZEOF(NetifEntry)	64
+src/pmtu/pmtu4.c	idemip_pmtu4_clear	size mmgr_memor_set (embed_word)IDEMIP_PMTU4_BORROW - IDEMIP_PMTU4_OFF_CTX	16
+src/raw/raw_pcb.c	idemip_raw_pcb_clear	size mmgr_memor_set (embed_word)IDEMIP_RAW_PCB_BORROW - IDEMIP_RAW_PCB_OFF_CTX	168
+src/raw/raw_pcb.c	idemip_raw_pcb_clear	size mmgr_memor_set EMBED_SIZEOF(io->info)	32
+src/raw/raw_pcb.c	idemip_raw_pcb_close	size mmgr_buf_zero EMBED_SIZEOF(e->raw)	64
+src/raw/raw_pcb.c	idemip_raw_pcb_disconnect	size mmgr_buf_zero EMBED_SIZEOF(e->f.remote_ip)	16
+src/raw/raw_pcb.c	idemip_raw_pcb_load	size mmgr_buf_zero EMBED_SIZEOF(io->info)	32
+src/raw/raw_pcb.c	raw_pcb_set_local	size mmgr_buf_zero EMBED_SIZEOF(e->f.local_ip)	16
+src/raw/raw_pcb.c	raw_pcb_set_remote	size mmgr_buf_zero EMBED_SIZEOF(e->f.remote_ip)	16
+src/raw/raw_pcb.c	raw_pcb_take	size mmgr_buf_zero EMBED_SIZEOF(e->raw)	64
+src/sha1.c	idemip_sha1_begin	size mmgr_proxim_read EMBED_SIZEOF(sha1_init)	20
+src/sha1.c	idemip_sha1_hmac_begin	size mmgr_proxim_read EMBED_SIZEOF(set->outer)	20
+src/sha1.c	idemip_sha1_hmac_finish	size mmgr_proxim_read EMBED_SIZEOF(set->state)	20
+src/sha1.c	sha1_key_block	size mmgr_proxim_read EMBED_SIZEOF(sha1_init)	20
+src/sha256.c	idemip_sha256_digest	size mmgr_proxim_read EMBED_SIZEOF(sha256_h0)	32
+src/sha256.c	idemip_sha256_finish	size mmgr_proxim_read EMBED_SIZEOF(stream->state)	32
+src/sha256.c	idemip_sha256_hmac_begin	size mmgr_proxim_read EMBED_SIZEOF(stream->outer)	32
+src/sha256.c	idemip_sha256_hmac_finish	size mmgr_proxim_read EMBED_SIZEOF(stream->outer)	32
+src/sha256.c	sha256_key_block	size mmgr_proxim_read EMBED_SIZEOF(sha256_h0)	32
+src/sha256.c	sha256_seed	size mmgr_proxim_read EMBED_SIZEOF(stream->state)	32
+src/tcp/tcp_ao.c	idemip_tcp_ao_clear	size mmgr_memor_set (embed_word)IDEMIP_TCP_AO_BORROW - IDEMIP_TCP_AO_OFF_CTX	912
+src/tcp/tcp_ao.c	idemip_tcp_ao_info	size mmgr_buf_zero EMBED_SIZEOF(io->info)	48
+src/tcp/tcp_ao.c	idemip_tcp_ao_info	size mmgr_proxim_read EMBED_SIZEOF(ctx->counts)	36
+src/tcp/tcp_ao.c	idemip_tcp_ao_open	size mmgr_buf_zero EMBED_SIZEOF(*state)	24
+src/tcp/tcp_ao.c	idemip_tcp_ao_remove	size mmgr_memor_set EMBED_SIZEOF(TcpAoKey)	126
+src/tcp/tcp_ao.c	tcp_ao_learn	size mmgr_buf_zero EMBED_SIZEOF(*state)	24
+src/tcp/tcp_ao.c	tcp_ao_scan	size mmgr_buf_zero EMBED_SIZEOF(found)	12
+src/tcp/tcp_in.c	idemip_tcp_in_clear	size mmgr_memor_set (embed_word)IDEMIP_TCP_IN_BORROW - IDEMIP_TCP_IN_OFF_CTX	24
+src/tcp/tcp_in.c	idemip_tcp_in_clear	size mmgr_memor_set EMBED_SIZEOF(io->opts)	80
+src/tcp/tcp_in.c	idemip_tcp_in_clear	size mmgr_memor_set EMBED_SIZEOF(io->seg)	24
+src/tcp/tcp_in.c	idemip_tcp_in_parse	size mmgr_buf_zero EMBED_SIZEOF(io->opts)	80
+src/tcp/tcp_in.c	idemip_tcp_in_parse	size mmgr_buf_zero EMBED_SIZEOF(io->seg)	24
+src/tcp/tcp_in.c	tcp_in_to_listen	size mmgr_buf_zero EMBED_SIZEOF(io->ctl.accecn)	36
+src/tcp/tcp_in.c	tcp_in_to_listen	size mmgr_buf_zero EMBED_SIZEOF(io->ctl.ao)	24
+src/tcp/tcp_isn.c	idemip_tcp_isn_fastopen_cookie	size mmgr_buf_zero EMBED_SIZEOF(io->fastopen_args)	17
+src/tcp/tcp_isn.c	idemip_tcp_isn_reset	size mmgr_memor_set (embed_word)IDEMIP_TCP_ISN_BORROW - IDEMIP_TCP_ISN_OFF_CTX	376
+src/tcp/tcp_out.c	idemip_tcp_out_abort	size mmgr_buf_zero EMBED_SIZEOF(io->build_args)	88
+src/tcp/tcp_out.c	idemip_tcp_out_abort	size mmgr_buf_zero EMBED_SIZEOF(way)	64
+src/tcp/tcp_out.c	idemip_tcp_out_ack	size mmgr_buf_zero EMBED_SIZEOF(io->reply)	12
+src/tcp/tcp_out.c	idemip_tcp_out_arrive	size mmgr_buf_zero EMBED_SIZEOF(io->build_args)	88
+src/tcp/tcp_out.c	idemip_tcp_out_arrive	size mmgr_buf_zero EMBED_SIZEOF(way)	64
+src/tcp/tcp_out.c	idemip_tcp_out_bind	size mmgr_buf_zero EMBED_SIZEOF(TCP_OUT_CTX(work)->units)	48
+src/tcp/tcp_out.c	idemip_tcp_out_bind	size mmgr_memor_cpy EMBED_SIZEOF(TCP_OUT_CTX(work)->units)	48
+src/tcp/tcp_out.c	idemip_tcp_out_clear	size mmgr_memor_set (embed_word)IDEMIP_TCP_OUT_BORROW - IDEMIP_TCP_OUT_OFF_CTX	672
+src/tcp/tcp_out.c	idemip_tcp_out_clear	size mmgr_memor_set EMBED_SIZEOF(io->reply)	12
+src/tcp/tcp_out.c	idemip_tcp_out_clear	size mmgr_memor_set EMBED_SIZEOF(io->res)	48
+src/tcp/tcp_out.c	idemip_tcp_out_close	size mmgr_buf_zero EMBED_SIZEOF(io->build_args)	88
+src/tcp/tcp_out.c	idemip_tcp_out_close	size mmgr_buf_zero EMBED_SIZEOF(way)	64
+src/tcp/tcp_out.c	idemip_tcp_out_connect	size mmgr_buf_zero EMBED_SIZEOF(io->build_args)	88
+src/tcp/tcp_out.c	idemip_tcp_out_connect	size mmgr_buf_zero EMBED_SIZEOF(way)	64
+src/tcp/tcp_out.c	idemip_tcp_out_delack_expire	size mmgr_buf_zero EMBED_SIZEOF(io->reply)	12
+src/tcp/tcp_out.c	idemip_tcp_out_keep_expire	size mmgr_buf_zero EMBED_SIZEOF(io->reply)	12
+src/tcp/tcp_out.c	idemip_tcp_out_mss	size mmgr_buf_zero EMBED_SIZEOF(seg)	88
+src/tcp/tcp_out.c	idemip_tcp_out_reply	size mmgr_buf_zero EMBED_SIZEOF(way)	64
+src/tcp/tcp_out.c	idemip_tcp_out_rst	size mmgr_buf_zero EMBED_SIZEOF(io->reply)	12
+src/tcp/tcp_out.c	idemip_tcp_out_taken	size mmgr_buf_zero EMBED_SIZEOF(io->build_args)	88
+src/tcp/tcp_out.c	idemip_tcp_out_taken	size mmgr_buf_zero EMBED_SIZEOF(way)	64
+src/tcp/tcp_out.c	idemip_tcp_out_too_big	size mmgr_buf_zero EMBED_SIZEOF(io->build_args)	88
+src/tcp/tcp_out.c	idemip_tcp_out_too_big	size mmgr_buf_zero EMBED_SIZEOF(way)	64
+src/tcp/tcp_out.c	idemip_tcp_out_wnd_open	size mmgr_buf_zero EMBED_SIZEOF(io->reply)	12
+src/tcp/tcp_out.c	idemip_tcp_out_write	size mmgr_buf_zero EMBED_SIZEOF(io->build_args)	88
+src/tcp/tcp_out.c	idemip_tcp_out_write	size mmgr_buf_zero EMBED_SIZEOF(way)	64
+src/tcp/tcp_out.c	tcp_out_fit	size mmgr_memor_cpy EMBED_SIZEOF(io->ctl.accecn)	36
+src/tcp/tcp_out.c	tcp_out_fit	size mmgr_memor_cpy EMBED_SIZEOF(kept)	36
+src/tcp/tcp_out.c	tcp_out_load	size mmgr_memor_cpy EMBED_SIZEOF(io->ctl)	616
+src/tcp/tcp_out.c	tcp_out_load	size mmgr_memor_cpy EMBED_SIZEOF(io->vars)	44
+src/tcp/tcp_out.c	tcp_out_rack_free	size mmgr_memor_chr EMBED_SIZEOF(io->ctl.rack_seg_flags)	16
+src/tcp/tcp_out.c	tcp_out_run	size mmgr_buf_zero EMBED_SIZEOF(io->build_args)	88
+src/tcp/tcp_out.c	tcp_out_run	size mmgr_buf_zero EMBED_SIZEOF(way)	64
+src/tcp/tcp_out.c	tcp_out_store	size mmgr_memor_cpy EMBED_SIZEOF(tp->ctl)	616
+src/tcp/tcp_out.c	tcp_out_store	size mmgr_memor_cpy EMBED_SIZEOF(tp->vars)	44
+src/tcp/tcp_out.c	tcp_out_until	size mmgr_buf_zero EMBED_SIZEOF(io->build_args)	88
+src/tcp/tcp_out.c	tcp_out_until	size mmgr_buf_zero EMBED_SIZEOF(way)	64
+src/tcp/tcp_pcb.c	idemip_tcp_pcb_clear	size mmgr_memor_set (embed_word)IDEMIP_TCP_PCB_BORROW - IDEMIP_TCP_PCB_OFF_CTX	7000
+src/tcp/tcp_pcb.c	idemip_tcp_pcb_clear	size mmgr_memor_set EMBED_SIZEOF(io->cookie.info)	20
+src/tcp/tcp_pcb.c	idemip_tcp_pcb_clear	size mmgr_memor_set EMBED_SIZEOF(io->ctl)	616
+src/tcp/tcp_pcb.c	idemip_tcp_pcb_clear	size mmgr_memor_set EMBED_SIZEOF(io->held.info)	16
+src/tcp/tcp_pcb.c	idemip_tcp_pcb_clear	size mmgr_memor_set EMBED_SIZEOF(io->info)	48
+src/tcp/tcp_pcb.c	idemip_tcp_pcb_clear	size mmgr_memor_set EMBED_SIZEOF(io->segment.info)	24
+src/tcp/tcp_pcb.c	idemip_tcp_pcb_clear	size mmgr_memor_set EMBED_SIZEOF(io->vars)	44
+src/tcp/tcp_pcb.c	idemip_tcp_pcb_close	size mmgr_memor_set EMBED_SIZEOF(TcpPcbTcbEntry)	1024
+src/tcp/tcp_pcb.c	idemip_tcp_pcb_fastopen_get	size mmgr_buf_zero EMBED_SIZEOF(io->cookie.info)	20
+src/tcp/tcp_pcb.c	idemip_tcp_pcb_fastopen_get	size mmgr_memor_set EMBED_SIZEOF(TcpPcbFastOpenEntry)	64
+src/tcp/tcp_pcb.c	idemip_tcp_pcb_listen	size mmgr_memor_set EMBED_SIZEOF(TcpPcbListenEntry)	64
+src/tcp/tcp_pcb.c	idemip_tcp_pcb_load	size mmgr_buf_zero EMBED_SIZEOF(io->ctl)	616
+src/tcp/tcp_pcb.c	idemip_tcp_pcb_load	size mmgr_buf_zero EMBED_SIZEOF(io->info)	48
+src/tcp/tcp_pcb.c	idemip_tcp_pcb_load	size mmgr_buf_zero EMBED_SIZEOF(io->vars)	44
+src/tcp/tcp_pcb.c	idemip_tcp_pcb_load	size mmgr_memor_cpy EMBED_SIZEOF(io->ctl)	616
+src/tcp/tcp_pcb.c	idemip_tcp_pcb_load	size mmgr_memor_cpy EMBED_SIZEOF(io->vars)	44
+src/tcp/tcp_pcb.c	idemip_tcp_pcb_oos_alloc	size mmgr_memor_set EMBED_SIZEOF(TcpPcbOosEntry)	16
+src/tcp/tcp_pcb.c	idemip_tcp_pcb_oos_free	size mmgr_memor_set EMBED_SIZEOF(TcpPcbOosEntry)	16
+src/tcp/tcp_pcb.c	idemip_tcp_pcb_oos_load	size mmgr_buf_zero EMBED_SIZEOF(io->held.info)	16
+src/tcp/tcp_pcb.c	idemip_tcp_pcb_open	size mmgr_memor_set EMBED_SIZEOF(TcpPcbTcbEntry)	1024
+src/tcp/tcp_pcb.c	idemip_tcp_pcb_route	size mmgr_memor_cpy EMBED_SIZEOF(tcb->route)	40
+src/tcp/tcp_pcb.c	idemip_tcp_pcb_seg_alloc	size mmgr_memor_set EMBED_SIZEOF(TcpPcbSegEntry)	32
+src/tcp/tcp_pcb.c	idemip_tcp_pcb_seg_free	size mmgr_memor_set EMBED_SIZEOF(TcpPcbSegEntry)	32
+src/tcp/tcp_pcb.c	idemip_tcp_pcb_seg_load	size mmgr_buf_zero EMBED_SIZEOF(io->segment.info)	24
+src/tcp/tcp_pcb.c	idemip_tcp_pcb_store	size mmgr_memor_cpy EMBED_SIZEOF(t->ctl)	616
+src/tcp/tcp_pcb.c	idemip_tcp_pcb_store	size mmgr_memor_cpy EMBED_SIZEOF(t->vars)	44
+src/tcp/tcp_pcb.c	idemip_tcp_pcb_unlisten	size mmgr_memor_set EMBED_SIZEOF(TcpPcbListenEntry)	64
+src/tcp/tcp_pcb.c	tcp_pcb_fastopen_write	size mmgr_memor_set EMBED_SIZEOF(TcpPcbFastOpenEntry)	64
+src/tcp/tcp_pcb.c	tcp_pcb_send_queues_free	size mmgr_memor_set EMBED_SIZEOF(TcpPcbSegEntry)	32
+src/udp/udp_group.c	idemip_udp_group_clear	size mmgr_buf_zero IDEMIP_UDP_GROUP_BORROW	2656
+src/udp/udp_options.c	idemip_udp_options_read	size mmgr_buf_zero EMBED_SIZEOF(*out)	44
+src/udp/udp_out.c	idemip_udp_out_bind	size mmgr_memor_cpy EMBED_SIZEOF(ctx->key)	16
+src/udp/udp_out.c	idemip_udp_out_clear	size mmgr_memor_set EMBED_SIZEOF(UdpOutCtx)	176
+src/udp/udp_out.c	udp_out_address	size mmgr_buf_zero EMBED_SIZEOF(*to)	50
+src/udp/udp_out.c	udp_out_divide	size mmgr_memor_cpy EMBED_SIZEOF(ctx->part)	44
+src/udp/udp_out.c	udp_out_path	size mmgr_memor_cpy EMBED_SIZEOF(out->path.src6)	16
+src/udp/udp_pcb.c	idemip_udp_pcb_clear	size mmgr_memor_set (embed_word)IDEMIP_UDP_PCB_BORROW - IDEMIP_UDP_PCB_OFF_CTX	560
+src/udp/udp_pcb.c	idemip_udp_pcb_clear	size mmgr_memor_set EMBED_SIZEOF(io->info)	48
+src/udp/udp_pcb.c	idemip_udp_pcb_close	size mmgr_buf_zero EMBED_SIZEOF(e->raw)	64
+src/udp/udp_pcb.c	idemip_udp_pcb_disconnect	size mmgr_buf_zero EMBED_SIZEOF(e->f.remote_ip)	16
+src/udp/udp_pcb.c	idemip_udp_pcb_load	size mmgr_buf_zero EMBED_SIZEOF(io->info)	48
+src/udp/udp_pcb.c	idemip_udp_pcb_open	size mmgr_buf_zero EMBED_SIZEOF(e->raw)	64
+src/udp/udp_reass.c	idemip_udp_reass_clear	size mmgr_buf_zero EMBED_SIZEOF(*UDP_REASS_AT(work, at))	104
+src/udp/udp_reass.c	udp_reass_begin	size mmgr_buf_zero EMBED_SIZEOF(io->options)	44
+src/udp/udp_reass.c	udp_reass_row	size mmgr_buf_zero EMBED_SIZEOF(*row)	104
+src/udp/udp_reass.c	udp_reass_whole	size mmgr_memor_cpy EMBED_SIZEOF(io->options)	44

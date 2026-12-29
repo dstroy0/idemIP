@@ -26,6 +26,8 @@
 [src/aes_cmac.c]
 idemip_aes_cmac_take | while left != 0u | caller | n / IDEMIP_AES_CMAC_LEN + 2 : len | the blocks of the text, and one for the part ahead of them and one for the part behind
 idemip_aes_cmac_take | stream | caller | IDEMIP_AES_CMAC_LEN | the octets of the text
+idemip_aes_cmac_take | size mmgr_proxim_read part | define | IDEMIP_AES_CMAC_LEN | a part of one block
+idemip_aes_cmac_finish | size mmgr_buf_zero (embed_word)(IDEMIP_AES_CMAC_LEN - set->held) | define | IDEMIP_AES_CMAC_LEN | a part of one block
 
 [src/checksum.c]
 cksum_accum | do i + EMBED_SIZEOF(embed_word) <= c->len | caller | n / EMBED_SIZEOF(embed_word) : c->len | a word each turn
@@ -39,11 +41,18 @@ span_zero | while i + EMBED_SIZEOF(embed_word) <= c->n | caller | n / EMBED_SIZE
 span_eq | while i + EMBED_SIZEOF(embed_word) <= c->n | caller | n / EMBED_SIZEOF(embed_word) : c->n | a word each turn
 idemip_bytes_eq | stream | caller | 128 | the octets of a span
 idemip_bytes_zero | stream | caller | 128 | the octets of a span
+span_zero | size idemip_span_tail c->n - i | define | EMBED_SIZEOF(embed_word) - 1 | what is left behind the last word
+span_eq | size idemip_span_tail c->n - i | define | EMBED_SIZEOF(embed_word) - 1 | what is left behind the last word
+idemip_span_tail | stream | caller | 8 | the octets behind the last word of a span
 
 [src/md5.c]
 idemip_md5_take | while left != 0u | caller | n / IDEMIP_MD5_BLOCK + 2 : len | the blocks of the text, and one for the part ahead of them and one for the part behind
 idemip_md5_hmac_begin | stream | caller | IDEMIP_MD5_BLOCK | the octets of the key
 idemip_md5_take | stream | caller | IDEMIP_MD5_BLOCK | the octets of the text
+idemip_md5_take | size mmgr_proxim_read part | define | IDEMIP_MD5_BLOCK | a part of one block
+idemip_md5_finish | size mmgr_buf_zero IDEMIP_MD5_BLOCK - held | define | IDEMIP_MD5_BLOCK | a part of one block
+idemip_md5_finish | size mmgr_buf_zero MD5_LEN_OFF - held | define | IDEMIP_MD5_BLOCK | a part of one block
+idemip_md5_hmac_begin | size mmgr_proxim_read take | define | IDEMIP_MD5_BLOCK | a part of one block
 
 [src/scale.c]
 scale_digit | while left <= 0xFFFFu && (digit > 0xFFFFu || (digit * bottom) > ((left << 16) | next)) | constant | 2 | a digit is two too high at most, Knuth volume 2 sec 4.3.1
@@ -54,6 +63,11 @@ sha1_run | for embed_word block = 0u; block < blocks; block++ | caller | n / IDE
 idemip_sha1_take | size sha1_run blocks | caller | n : len | the whole blocks of the text
 idemip_sha1_hmac_begin | stream | caller | IDEMIP_SHA1_BLOCK | the octets of the key
 idemip_sha1_take | stream | caller | IDEMIP_SHA1_BLOCK | the octets of the text
+idemip_sha1_take | size mmgr_memor_cpy left | define | IDEMIP_SHA1_BLOCK | a part of one block
+idemip_sha1_take | size mmgr_proxim_read room | define | IDEMIP_SHA1_BLOCK | a part of one block
+idemip_sha1_finish | size mmgr_buf_zero IDEMIP_SHA1_BLOCK - held | define | IDEMIP_SHA1_BLOCK | a part of one block
+idemip_sha1_finish | size mmgr_buf_zero SHA1_LEN_OFF - held | define | IDEMIP_SHA1_BLOCK | a part of one block
+idemip_sha1_hmac_begin | size mmgr_proxim_read take | define | IDEMIP_SHA1_BLOCK | a part of one block
 
 [src/sha256.c]
 sha256_run | for embed_word block = 0u; block < blocks; block++ | caller | n / IDEMIP_SHA256_BLOCK : blocks * IDEMIP_SHA256_BLOCK | the blocks of the text
@@ -62,6 +76,12 @@ idemip_sha256_take | size sha256_whole left | caller | n : len | the text behind
 idemip_sha256_digest | stream | caller | IDEMIP_SHA256_BLOCK | the octets of the text
 idemip_sha256_hmac_begin | stream | caller | IDEMIP_SHA256_BLOCK | the octets of the key
 idemip_sha256_take | stream | caller | IDEMIP_SHA256_BLOCK | the octets of the text
+idemip_sha256_digest | size sha256_close len - done | define | IDEMIP_SHA256_BLOCK | a part of one block
+idemip_sha256_take | size mmgr_memor_cpy left | define | IDEMIP_SHA256_BLOCK | a part of one block
+idemip_sha256_take | size mmgr_proxim_read room | define | IDEMIP_SHA256_BLOCK | a part of one block
+idemip_sha256_take | size mmgr_memor_cpy left - done | define | IDEMIP_SHA256_BLOCK | a part of one block
+idemip_sha256_finish | size sha256_close (embed_word)(total & (IDEMIP_SHA256_BLOCK - 1u)) | define | IDEMIP_SHA256_BLOCK | a part of one block
+idemip_sha256_hmac_begin | size mmgr_memor_cpy take | define | IDEMIP_SHA256_BLOCK | a part of one block
 
 [src/shuffle.c]
 idemip_shuffle_run | for embed_u32 left = args->count; left > 1u; left-- | caller | n : args->count | each entry of the list one time
@@ -164,6 +184,8 @@ idemip_rsa_pkcs1_sign | stream | caller | IDEMIP_SHA512_BLOCK | the octets of th
 idemip_rsa_pkcs1_verify | stream | caller | IDEMIP_SHA512_BLOCK | the octets of the message
 idemip_rsa_pss_sign | stream | caller | IDEMIP_SHA512_BLOCK | the octets of the message
 idemip_rsa_pss_verify | stream | caller | IDEMIP_SHA512_BLOCK | the octets of the message
+rsa_pkcs1_encode | size mmgr_memor_set info | define | IDEMIP_RSA_LEN_MAX | a part of an encoded message
+rsa_pss_encode | size mmgr_memor_set db_len - digest | define | IDEMIP_RSA_LEN_MAX | a part of an encoded message
 
 [src/crypto/asymmetric/x25519.c]
 x25519_ladder | for embed_u32 left = X25519_BITS; left > 0u; left-- | define | X25519_BITS
@@ -192,6 +214,9 @@ idemip_chacha20_crypt | stream | caller | IDEMIP_CHACHA20_BLOCK | the octets of 
 [src/crypto/hash/md4.c]
 idemip_md4_take | while left != 0u | caller | n / IDEMIP_MD4_BLOCK + 2 : len | the blocks of the text, and one for the part ahead of them and one for the part behind
 idemip_md4_take | stream | caller | IDEMIP_MD4_BLOCK | the octets of the text
+idemip_md4_take | size mmgr_proxim_read part | define | IDEMIP_MD4_BLOCK | a part of one block
+idemip_md4_finish | size mmgr_buf_zero IDEMIP_MD4_BLOCK - used | define | IDEMIP_MD4_BLOCK | a part of one block
+idemip_md4_finish | size mmgr_buf_zero MD4_LEN_OFF - used | define | IDEMIP_MD4_BLOCK | a part of one block
 
 [src/crypto/hash/sha3.c]
 sha3_mix | while done < len | define | IDEMIP_SHAKE128_RATE / SHA3_LANE + 2 * (SHA3_LANE - 1) | the lanes of the longest rate, and single octets ahead and behind
@@ -209,6 +234,11 @@ idemip_sha512_take | size sha512_run blocks | caller | n : len | the whole block
 idemip_sha512_hmac_begin | stream | caller | IDEMIP_SHA512_BLOCK | the octets of the key
 idemip_sha512_hmac_begin384 | stream | caller | IDEMIP_SHA512_BLOCK | the octets of the key
 idemip_sha512_take | stream | caller | IDEMIP_SHA512_BLOCK | the octets of the text
+idemip_sha512_take | size mmgr_memor_cpy left | define | IDEMIP_SHA512_BLOCK | a part of one block
+idemip_sha512_take | size mmgr_proxim_read room | define | IDEMIP_SHA512_BLOCK | a part of one block
+idemip_sha512_finish | size mmgr_memor_cpy used | define | IDEMIP_SHA512_BLOCK | a part of one block
+sha512_hmac | size mmgr_memor_cpy take | define | IDEMIP_SHA512_BLOCK | a part of one block
+idemip_sha512_hmac_finish | size mmgr_buf_zero IDEMIP_SHA512_BLOCK - inner | define | IDEMIP_SHA512_BLOCK | a part of one block
 
 [src/crypto/kdf/hkdf.c]
 hkdf_blocks | while done < out_len | define | HKDF_BLOCKS_MAX | RFC 5869 sec 2.3 has 255 digests at most
@@ -220,10 +250,12 @@ idemip_hkdf_expand | size hkdf_blocks plain.context_len | caller | n : info_len 
 idemip_hkdf_expand | stream | caller | IDEMIP_SHA256_BLOCK | the octets of the info
 idemip_hkdf_expand_label | stream | caller | IDEMIP_SHA256_BLOCK | the octets of the context
 idemip_hkdf_extract | stream | caller | IDEMIP_SHA256_BLOCK | the salt or the input key, whichever is longer
+hkdf_blocks | size mmgr_proxim_read now | define | IDEMIP_SHA384_LEN | one digest
 
 [src/crypto/kdf/kdf_counter.c]
 idemip_kdf_counter_derive | while done < out_len | define | IDEMIP_KDF_COUNTER_BLOCKS_MAX | a digest each turn
 idemip_kdf_counter_derive | stream | caller | IDEMIP_SHA256_BLOCK | the key or the fixed input, whichever is longer
+idemip_kdf_counter_derive | size mmgr_proxim_read now | define | IDEMIP_SHA256_LEN | one digest
 
 [src/crypto/mac/ghash.c]
 ghash_product | for embed_u32 word = (2u * GHASH_WORDS) - 1u; word != 0u; word-- | define | 2 * GHASH_WORDS - 1
@@ -235,6 +267,8 @@ idemip_ghash_take | stream | caller | IDEMIP_GHASH_BLOCK | the octets of the tex
 [src/crypto/mac/poly1305.c]
 idemip_poly1305_take | while left != 0u | caller | n / IDEMIP_POLY1305_LEN + 2 : len | the blocks of the text, and one for the part ahead of them and one for the part behind
 idemip_poly1305_take | stream | caller | IDEMIP_POLY1305_LEN | the octets of the text
+idemip_poly1305_take | size mmgr_proxim_read part | define | IDEMIP_POLY1305_LEN | a part of one block
+idemip_poly1305_finish | size mmgr_buf_zero (embed_word)(IDEMIP_POLY1305_LEN - 1u - set->held) | define | IDEMIP_POLY1305_LEN | a part of one block
 
 [src/crypto/pqc/lms.c]
 lms_digest | for embed_u32 index = 0u; index < ((8u * size) >> lms_power(bits)); index++ | table | 256 | the digits of 32 octets with one bit each, RFC 8554 sec 4.1
@@ -252,6 +286,8 @@ lms_check | size idemip_tree_hash_end (key->hash)->len | define | IDEMIP_TREE_HA
 idemip_lms_verify_hss | size lms_check next_len | define | IDEMIP_LMS_PUBLIC_MAX | the public key of the level below
 idemip_lms_verify | stream | caller | IDEMIP_SHA256_BLOCK | the octets of the message
 idemip_lms_verify_hss | stream | caller | IDEMIP_SHA256_BLOCK | the octets of the message
+lms_once | size lms_copy (embed_word)size | define | IDEMIP_TREE_HASH_MAX | the octets of a hash value
+lms_check | size mmgr_memor_cmp (embed_word)size | define | IDEMIP_TREE_HASH_MAX | the octets of a hash value
 
 [src/crypto/pqc/ml_dsa.c]
 dsa_certify | for embed_u32 bit = 1u << 21; bit > 0u; bit >>= 1 | constant | 22 | the bits of (DSA_Q - 1) / 2, from bit 21 down
@@ -298,6 +334,13 @@ idemip_ml_dsa_verify | size dsa_verify param->commit_len | define | DSA_LONG_LEN
 idemip_ml_dsa_represent | stream | caller | 72 | the octets of the message
 idemip_ml_dsa_sign | stream | caller | 72 | the octets of the message
 idemip_ml_dsa_verify | stream | caller | 72 | the octets of the message
+dsa_pair | size dsa_zero sound ? 0u : param->sizes.public_len | define | IDEMIP_ML_DSA_87_PUBLIC_LEN | the longest public key
+dsa_pair | size dsa_zero sound ? 0u : param->sizes.secret_len | define | IDEMIP_ML_DSA_87_SECRET_LEN | the longest private key
+idemip_ml_dsa_check | size dsa_zero DSA_SETS[set].sizes.public_len | define | IDEMIP_ML_DSA_87_PUBLIC_LEN | the longest public key
+dsa_commit | size dsa_zero param->rows * EMBED_SIZEOF(DsaPoly) | define | 8 * 4 * DSA_N | eight rows of polynomials with words of four octets
+dsa_attempt | size dsa_zero (embed_word)param->hints + param->rows | constant | 84 | the hints and the rows of a set, FIPS 204 sec 4 Table 1
+dsa_sign | size dsa_zero param->sizes.signature_len | define | IDEMIP_ML_DSA_87_SIGNATURE_LEN | the longest signature
+idemip_ml_dsa_sign | size dsa_zero param->sizes.signature_len | define | IDEMIP_ML_DSA_87_SIGNATURE_LEN | the longest signature
 
 [src/crypto/pqc/ml_kem.c]
 kem_certify | for embed_u32 bit = 1u << 10; bit > 0u; bit >>= 1 | constant | 11 | the bits of (KEM_Q - 1) / 2, from bit 10 down
@@ -310,6 +353,8 @@ kem_pack | while have >= 8u | constant | 2 | a value of 12 bits and a rest below
 kem_unpack | while have < bits | constant | 2 | a value of 12 bits
 kem_matrix | while have < KEM_N | chance | 840 / IDEMIP_SHAKE128_RATE | 840 octets are 280 turns of FIPS 203 Appendix B: past them with a chance below 2^-261
 kem_give | size idemip_bytes_eq len | define | KEM_POLY_LEN | a packed polynomial
+kem_keep | size mmgr_memor_set sound ? 0u : len | define | IDEMIP_ML_KEM_SECRET_LEN | the longest key
+kem_give | size kem_copy len | define | KEM_POLY_LEN | a packed polynomial
 
 [src/crypto/pqc/slh_dsa.c]
 slh_digits | for embed_u32 at = 0u; at < count; at++ | define | SLH_DIGITS_MAX
@@ -356,6 +401,12 @@ slh_seed | size idemip_sha512_take len | define | SLH_N_MAX | the octets of a no
 slh_seed | size idemip_sha512_take IDEMIP_SHA512_BLOCK - len | define | IDEMIP_SHA512_BLOCK | the rest of a block
 idemip_slh_dsa_sign | stream | caller | IDEMIP_SHA512_BLOCK | the octets of the message
 idemip_slh_dsa_verify | stream | caller | IDEMIP_SHA512_BLOCK | the octets of the message
+slh_pair_recover | size slh_copy call->param->len | define | SLH_N_MAX | the octets of a node, by the set of parameters
+slh_tree | size slh_copy len | define | SLH_N_MAX | the octets of a node, by the set of parameters
+slh_randomizer | size slh_copy len | define | SLH_N_MAX | the octets of a node, by the set of parameters
+idemip_slh_dsa_generate | size slh_copy 3u * len | define | 3 * SLH_N_MAX | the seeds and the numbers of a key
+idemip_slh_dsa_generate | size slh_copy len | define | SLH_N_MAX | the octets of a node, by the set of parameters
+idemip_slh_dsa_generate | size slh_copy 2u * len | define | 2 * SLH_N_MAX | the public key
 
 [src/crypto/pqc/sntrup761.c]
 snt_draw | while attempt < SNT_ATTEMPTS && !found | define | SNT_ATTEMPTS
@@ -380,6 +431,7 @@ snt_decode | for embed_u32 index = 0u; (8u * index) < bits; index++ | constant |
 [src/crypto/random/entropy_source.c]
 entropy_samples | for embed_word at = 0u; at < count; at++ | caller | n : count | the octets that the caller asks for
 idemip_entropy_source_get | size entropy_samples count | define | IDEMIP_ENTROPY_SAMPLES(IDEMIP_ENTROPY_BITS_MAX) | the test in front of it
+idemip_entropy_source_get | size mmgr_buf_zero count | define | IDEMIP_ENTROPY_SAMPLES(IDEMIP_ENTROPY_BITS_MAX) | the test in front of it
 
 [src/crypto/random/hmac_drbg.c]
 drbg_update | for embed_u32 pass = 0u; pass < rounds; pass++ | constant | 2 | the two rounds of SP 800-90A sec 10.1.2.2
@@ -404,6 +456,7 @@ idemip_hmac_drbg_generate | stream | caller | IDEMIP_SHA512_BLOCK | the output o
 idemip_hmac_drbg_instantiate | stream | caller | IDEMIP_SHA512_BLOCK | the longest of the inputs
 idemip_hmac_drbg_renew | stream | caller | IDEMIP_SHA512_BLOCK | the personalization string
 idemip_hmac_drbg_reseed | stream | caller | IDEMIP_SHA512_BLOCK | the longest of the inputs
+idemip_hmac_drbg_generate | size mmgr_proxim_read now | define | IDEMIP_SHA512_LEN | one digest
 
 [src/dhcp/dhcp4.c]
 dhcp4_anonymous_ok | size idemip_bytes_eq cfg->hlen | define | IDEMIP_DHCP4_CHADDR_LEN | hlen is the octets of chaddr in use, RFC 2131 sec 2
@@ -537,6 +590,8 @@ ip4_reass_frag_link | while cur != IP4_REASS_NONE && IP4_REASS_FRAG_AT(work, cur
 ip4_reass_end | while f != IP4_REASS_NONE | define | IDEMIP_IP4_REASS_FRAGS | each row is in the list one time
 ip4_reass_holes | while h != IP4_REASS_NONE | define | IDEMIP_IP4_REASS_HOLES | each row is in the list one time
 ip4_reass_write | for embed_u8 at = row->frag_head; at != IP4_REASS_NONE; at = IP4_REASS_FRAG_AT(work, at)->next | define | IDEMIP_IP4_REASS_FRAGS | each row is in the list one time
+ip4_reass_write | size mmgr_memor_cpy held->len | packet | parts n : row->total_len | the fragments have the octets of the datagram together
+ip4_reass_take | size ip4_reass_write row->total_len | packet | n : IP4_REASS_IO(work)->hold_args.whole_cap | the place that the caller gives for the whole, which has IDEMIP_REASS_BYTES in dispatch
 
 [src/ip/ip4_security.c]
 ip4_security_find | while at < len && options[at] != (embed_u8)IDEMIP_IP4_OPT_EOL && found.fault == EMBED_NULL | define | IDEMIP_IP4_HDR_MAX - IDEMIP_IPV4_HDR_LEN | each option has one octet or more
@@ -574,6 +629,8 @@ ip6_reass_write | for embed_u8 at = dg->frag_head; at != IDEMIP_IP6_REASS_NONE; 
 ip6_reass_write | while header < dg->hdr_len | packet | n / IDEMIP_IP6_EXT_UNIT : dg->hdr_len | each extension header has eight octets or more
 ip6_reass_past_end | while cur != IDEMIP_IP6_REASS_NONE | define | IDEMIP_IP6_REASS_FRAGS | each row is in the list one time
 ip6_reass_file | size idemip_ip6_walk bound | packet | n : len | the operand of the call
+ip6_reass_write | size mmgr_memor_cpy held->len | packet | parts n : dg->frag_end | the fragments have the octets of the packet together
+ip6_reass_file | size ip6_reass_write dg->frag_end | packet | n : IP6_REASS_IO(work)->input_args.whole_cap | the place that the caller gives for the whole, which has IDEMIP_REASS_BYTES in dispatch
 
 [src/ip/ip6_select.c]
 ip6_select_is_lasting | for embed_word i = 0u; i < EMBED_SIZEOF(lasting) / EMBED_SIZEOF(lasting[0]); i++ | table | 4 | the rows of its table
@@ -632,6 +689,7 @@ idemip_dnssl_name_len | while at < most && name[at] != 0u && name[at] <= IDEMIP_
 
 [src/nd/iid.c]
 iid_generate | for embed_u8 counter = io->gen_args.dad_counter; counter <= limit; counter++ | define | IID_STABLE_LIMIT + IID_TEMPORARY_LIMIT + 1 | the counter goes up to the limit of its kind
+iid_generate | size mmgr_buf_zero EMBED_SIZEOF(io->iid) | define | IDEMIP_IID_LEN | no program comes here, as the comment says
 
 [src/nd/nat64.c]
 nat64_wka_len | for embed_u32 at = 0u; at + 4u <= IDEMIP_IP6_ADDR_LEN; at++ | define | IDEMIP_IP6_ADDR_LEN
@@ -802,6 +860,8 @@ idemip_chacha20_poly1305_ssh_take | stream | caller | IDEMIP_CHACHA20_BLOCK | th
 prehash_sponge | size idemip_sha3_digest PREHASH_ROWS[hash].len | define | IDEMIP_SHA3_512_LEN | the longest digest of the table
 prehash_sponge | size idemip_sha3_xof PREHASH_ROWS[hash].len | define | IDEMIP_SHA3_512_LEN | 32 or 64 octets, FIPS 204 sec 5.4.1
 idemip_prehash_make | stream | caller | IDEMIP_SHA512_BLOCK | the octets of the message
+prehash_short | size prehash_copy PREHASH_ROWS[hash].len | define | IDEMIP_SHA3_512_LEN | the longest digest of the table
+prehash_long | size prehash_copy PREHASH_ROWS[hash].len | define | IDEMIP_SHA3_512_LEN | the longest digest of the table
 
 [src/crypto/aead/aes_gcm.c]
 idemip_aes_gcm_open | stream | caller | IDEMIP_AES_CTR_RUN * IDEMIP_AES_BLOCK | the text or the additional data, whichever is longer

@@ -3,7 +3,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
 """Put a counter into each loop of src/, so that the programs of test/ prove the ceilings of docs/wcet.md.
 
+  wcet_count.py plant --fewer    the same for a build with some features off, whose structs do not have each member
   wcet_count.py plant            write the counters into src/ of this tree, which must be a copy
+  wcet_count.py sizes <folder>.. the same, and write the sizes of the objects to tools/dev_env/wcet_sizes.tsv
   wcet_count.py read <folder>... compare what the programs counted with the ceilings. A loop is entered where one folder has it
 
 Each loop counts its turns from its start, and it has the value of its ceiling from that moment. A loop with `all` in its
@@ -19,15 +21,29 @@ import sys
 import wcet
 import wcet_code
 import wcet_length
+import wcet_spans
 
 HOOK = "test/wcet/wcet_turns.h"
 INCLUDE = '#include "%s"\n' % HOOK
+
+
+def marked(raw):
+    """The lines that the coverage leaves out, because nothing can reach them. No program enters a counter there."""
+    out, open_ = set(), False
+    for number, line in enumerate(raw.split("\n"), 1):
+        open_ = open_ or "GCOVR_EXCL_START" in line
+        if open_ or "GCOVR_EXCL_LINE" in line:
+            out.add(number)
+        open_ = open_ and "GCOVR_EXCL_STOP" not in line
+    return out
 
 
 def bounds(code, ceilings, rows):
     """(path, function) to the bound of each entry as an expression of C, from the rows of the table. An entry whose length an
     earlier call gave has no such expression."""
     follow, out = wcet.lengths(code, ceilings), {}
+    # Where a size is not known yet, a bound can pass the numbers of C.
+    rows = [dict(row, turns=str(min(int(row["turns"]), 1 << 62))) for row in rows]
     for row in rows:
         key = (row["file"], row["function"])
         carried, bodies = follow.of(key), code.functions[key]
@@ -48,22 +64,23 @@ def bounds(code, ceilings, rows):
         for text in given:
             octets = "(%s > %s ? %s : %s)" % (text, octets, text, octets) if octets != "0u" else "(%s)" % text
         if row["chunk"] != "-":
-            out[key] = "wcet_stream(%sULL, %sULL, %s, %s)" % (row["turns"], row["chunk_turns"], row["chunk"], octets)
+            out[key] = "wcet_stream(%sULL, %sULL, %s, %s), EMBED_TRUE" % (row["turns"], row["chunk_turns"], row["chunk"], octets)
         elif given:
             # The bound of the stack is for a message of so many octets.
-            out[key] = "%s <= %s ? %sULL : (~0ULL >> 1)" % (octets, wcet_length.MESSAGE, row["turns"])
+            out[key] = "%s <= %s ? %sULL : (~0ULL >> 1), EMBED_FALSE" % (octets, wcet_length.MESSAGE, row["turns"])
         else:
-            out[key] = row["turns"] + "ULL"
+            out[key] = row["turns"] + "ULL, EMBED_FALSE"
     return out
 
 
-def planted(code, ceilings, entries):
-    """The new text of each file, and the loops in the order of their numbers."""
+def planted(code, ceilings, entries, members=True):
+    """The new text of each file, and the loops in the order of their numbers. With no @p members, a length that is a member of what
+    a pointer points at has no counter: a build with a feature off does not have each member."""
     order, out = [], {}
     follow = wcet.lengths(code, ceilings)
     sizes = collections.defaultdict(list)
     # A function that two files have is in the list of each of them, so each file takes its own ones.
-    own = [one for (path, _), bodies in code.functions.items() for one in bodies if one.path == path]
+    own = [one for (path, _), bodies in code.functions.items() for one in bodies if one.path == path != code.model]
     for one in own:
         for at, other in code.calls(one):
             for size, carried in follow.sizes(one, at, other):
@@ -98,7 +115,7 @@ def planted(code, ceilings, entries):
         for each in code.functions[key]:
             totals[(each.path, each.name)] = " WCET_ENTRY(%du, %s); " % (len(order), bound)
         order.append(wcet_code.Loop(key[0], key[1], "entry", 1, one.text.count("\n", 0, one.begin) + 1, 0, 0, 0, bound))
-    for path, text in code.files.items():
+    for path in code.files:
         with open(os.path.join(wcet.ROOT, path), encoding="utf-8", newline="") as handle:
             raw = handle.read().replace("\r\n", "\n")
         puts = []
@@ -126,7 +143,10 @@ def planted(code, ceilings, entries):
                 puts.append((loop.body + 1, 1, " wcet_turn(%du, ++wcet_turns_%d, wcet_top_%d); %s" % (
                     number, number, number, shared[(loop.path, loop.function, loop.head)])))
                 puts.append((loop.end, 0, " }"))
+        unreached = marked(raw)
         for function, at, name, size, scale, said in sizes[path]:
+            if function.text.count("\n", 0, at) + 1 in unreached:
+                continue
             number = len(order)
             order.append(wcet_code.Loop(path, function.name, "size %s %s" % (name, size.text), 1, function.text.count("\n", 0, at) + 1,
                                         at, at, at, said.ceiling))
@@ -137,6 +157,8 @@ def planted(code, ceilings, entries):
             if said.mode == "parts":
                 puts.append((function.begin + 1, 0, " embed_u64 wcet_parts_%d = 0u; " % number))
                 call = "wcet_part(%du, %s, (embed_word)((%s) * (%s)), &wcet_parts_%d)" % (number, top, here, scale, number)
+            if size.pointer and not members:
+                continue
             # The argument goes through the counter behind a comma, so its value and its type stay.
             puts.append((size.begin, 1, " (%s, " % call))
             puts.append((size.end, 0, ")"))
@@ -147,33 +169,53 @@ def planted(code, ceilings, entries):
     return out, order
 
 
-def plant():
+def plant(members=True):
     code = wcet_code.Code(wcet.ROOT)
-    ceilings, bad = wcet.ceilings(code, wcet.ROOT)
+    # A size that the table does not have is any size here, and the programs then say which one it is.
+    ceilings, bad = wcet.ceilings(code, wcet.ROOT, "0xFFFFFFFF")
     if bad:
         print("\n".join(bad))
         return 1
     if any(INCLUDE in text for text in code.files.values()):
         print("the counters are in this tree already")
         return 1
-    rows, bad = wcet.rows_of(wcet.ROOT)
+    rows, bad = wcet.rows_of(wcet.ROOT, ceilings=ceilings)
     if bad:
         print("\n".join(bad))
         return 1
-    texts, order = planted(code, ceilings, bounds(code, ceilings, rows))
+    texts, order = planted(code, ceilings, bounds(code, ceilings, rows), members)
     for path, text in texts.items():
         with open(os.path.join(wcet.ROOT, path), "w", encoding="utf-8", newline="\n") as handle:
             handle.write(text)
+    spans, loops = wcet_spans.planted(wcet.ROOT)
+    for path, text in spans.items():
+        with open(path, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(text)
     os.makedirs(os.path.join(wcet.ROOT, "build"), exist_ok=True)
+    with open(os.path.join(wcet.ROOT, "build", "wcet_spans.h"), "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(wcet_spans.header())
     with open(os.path.join(wcet.ROOT, "build", "wcet_loops.tsv"), "w", encoding="utf-8", newline="\n") as handle:
         for one in order:
             said = ceilings.get((one.path, one.function, one.head)) or wcet.said("define", one.ceiling, "")
             handle.write("\t".join((one.path, one.function, str(one.line), one.head, said.kind, said.text)) + "\n")
-    print("%d loops and entries have a counter" % len(order))
+    print("%d loops, lengths and entries have a counter, and %d loops of MMgr" % (len(order), loops))
     return 0
 
 
-def read(folders):
+def sizes_of(order, most):
+    """What the programs say of the sizes: the rows of the table, and each one that the table of this tree has with another number."""
+    have, rows, bad = wcet_spans.sizes(wcet.ROOT), [], []
+    for number, (path, function, line, head, kind, _) in enumerate(order):
+        if kind == wcet_spans.KIND and number in most:
+            octets = str(most[number] - 1)  # a counter of a size starts at 1
+            rows.append((path, function, head, octets))
+            if have.get((path, function, head)) != octets:
+                bad.append("%s:%s %s: %s has %s octets, and %s has %s" % (
+                    path, line, function, head, octets, wcet_spans.SIZES, have.get((path, function, head), "no size")))
+    return sorted(set(rows)), bad
+
+
+def read(folders, write=False):
     with open(os.path.join(wcet.ROOT, "build", "wcet_loops.tsv"), encoding="utf-8") as handle:
         order = [line.rstrip("\n").split("\t") for line in handle]
     most, over = collections.Counter(), {}
@@ -186,6 +228,11 @@ def read(folders):
                 if turns > top:
                     over[number] = max(over.get(number, (0, 0, "")), (turns, top, os.path.basename(name)))
     bad = 0
+    rows, other = sizes_of(order, most)
+    if write:
+        with open(os.path.join(wcet.ROOT, *wcet_spans.SIZES.split("/")), "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(wcet_spans.sizes_text(rows))
+        other = []
     if not files:
         print("no program counted a loop: IDEMIP_WCET_TURNS must name a folder")
         return 1
@@ -202,13 +249,14 @@ def read(folders):
     print("%d loops, %d over their ceiling, %d not entered, %d programs" % (len(order) - len(entries), bad, len(unseen), len(files)))
     print("%d of %d entries have calls, each with its turns below the bound" % (sum(number in most for number in entries), len(entries))
           if not any(number in over for number in entries) else "an entry has more turns than its bound")
-    return 1 if bad or unseen else 0
+    print("\n".join(other + ["%d sizes of objects, %d that the table has with another number" % (len(rows), len(other))]))
+    return 1 if bad or unseen or other else 0
 
 
 if __name__ == "__main__":
     words = sys.argv[1:]
-    if words == ["plant"]:
-        sys.exit(plant())
-    if len(words) >= 2 and words[0] == "read":
-        sys.exit(read(words[1:]))
+    if words in (["plant"], ["plant", "--fewer"]):
+        sys.exit(plant(len(words) == 1))
+    if len(words) >= 2 and words[0] in ("read", "sizes"):
+        sys.exit(read(words[1:], words[0] == "sizes"))
     sys.exit(__doc__)

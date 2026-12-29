@@ -108,6 +108,12 @@ def main():
     with concurrent.futures.ThreadPoolExecutor(a.jobs) as pool:
         ends = [pool.submit(one, item, words[0], words[1], folder, end, more) for end, more in kinds for item in some]
         bad = [text for text in [task.result() for task in ends] if text]
+    if not timed:
+        # Each size of a span of MMgr, against the ceilings that the bounds have for it.
+        done = subprocess.run([os.path.join(a.build, "test", "wcet_spans")], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, timeout=600, check=False)
+        print(done.stdout.decode("utf-8", "replace").strip())
+        bad += ["wcet_spans: exit %d" % done.returncode] if done.returncode else []
     if timed:
         # The chunks go last and alone, so that no other program shares the processor.
         chunks = os.path.join(a.build, "test", "wcet_chunks")

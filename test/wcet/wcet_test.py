@@ -21,6 +21,7 @@ import wcet_arms  # noqa: E402
 import wcet_code  # noqa: E402
 import wcet_count  # noqa: E402
 import wcet_length  # noqa: E402
+import wcet_spans  # noqa: E402
 import wrap  # noqa: E402
 
 HEADER = """
@@ -293,6 +294,60 @@ class Arms(unittest.TestCase):
         self.assertEqual(wcet_arms.larger({("a",): -2, ("b",): 1}, {("b",): 3}), {("b",): 3})
 
 
+class Spans(Tree):
+    """A call of a span function of MMgr has the turns of the model, and a size that a compiler alone has comes from the table."""
+    LINE = "[src/unit.c]\nidemip_unit_go | while more() | constant | 2 | why\n"
+
+    def go(self, call, *rows):
+        self.put("src/unit.c", "void idemip_unit_go(embed_u8 *work)\n{\n    while (more())\n    {\n        %s;\n    }\n}\n"
+                               "void idemip_unit_leaf(embed_u8 *work)\n{\n}\n" % call)
+        self.put(wcet.REGISTER, self.LINE)
+        self.put(wcet_spans.SIZES, wcet_spans.sizes_text(rows))
+        code = wcet_code.Code(self.root)
+        tops, bad = wcet.ceilings(code, self.root)
+        return bad or wcet.Costs(code, tops).of(("src/unit.c", "idemip_unit_go")).turns
+
+    def test_a_span_of_a_constant_size(self):
+        # Two turns, each with 40 / 4 words and 2 * 4 octets at the ends.
+        for call in ("mmgr_buf_zero(work, 40u)", "EMBED_CALL(memor.cpy, MemoriaCfg, .dst = work, .src = row, .bytes = 40u)",
+                     "EMBED_CALL(proxim.read, ProximusCfg, .dst = work, .at = row, .size = 40u)"):
+            self.assertEqual(self.go(call), 2 + 2 * 18, call)
+        self.assertEqual(self.go("(void)EMBED_CALL(memor.cmp, MemoriaCfg, .src = work, .other = row, .bytes = 40u)"), 2 + 2 * 42)
+        self.assertEqual(self.go("(void)EMBED_CALL(anularis.init, AnularisCfg, .ring = work)"), 2 + 2 * (8 * 32 + 32))
+
+    def test_the_size_of_an_object(self):
+        call, head = "mmgr_buf_zero(io, EMBED_SIZEOF(*io))", "size mmgr_buf_zero EMBED_SIZEOF(*io)"
+        self.assertIn("has no size of EMBED_SIZEOF(*io)", self.go(call)[0])
+        self.assertEqual(self.go(call, ("src/unit.c", "idemip_unit_go", head, "80")), 2 + 2 * 28)
+        self.assertIn("and no call gives it", self.go("mmgr_buf_zero(io, 4u)", ("src/unit.c", "idemip_unit_go", head, "80"))[0])
+
+    def test_what_a_compiler_alone_has(self):
+        for text, one in (("EMBED_SIZEOF(io->ctl)", True), ("(embed_word)IDEMIP_A - EMBED_SIZEOF(Row)", True), ("ROW_BYTES * 2u", True),
+                          ("len - EMBED_SIZEOF(Row)", False), ("held->len", False)):
+            self.assertEqual(wcet_spans.is_object(text), one, text)
+
+    def test_the_counters_of_mmgr(self):
+        for name in ("memoria_operor/memoria_operor", "proximus_operor/proximus_operor", "locus_carcerum/locus_carcerum",
+                     "cellularum_laboro/cellularum_laboro", "memoria_anularis/memoria_anularis"):
+            self.put("deps/mmgr/src/%s.c" % name, "static void one(void)\n{\n    do\n    {\n        step();\n    } while (more());\n}\n")
+        texts, count = wcet_spans.planted(self.root)
+        self.assertEqual(count, 5)
+        for path, text in texts.items():
+            self.assertEqual(text.count("{ g_wcet_mmgr++; "), 1, path)
+            self.assertEqual(text.startswith("extern unsigned long long g_wcet_mmgr;\nunsigned long long g_wcet_mmgr;\n"), "memoria_operor" in path)
+
+    def test_the_lines_that_nothing_reaches(self):
+        self.assertEqual(wcet_count.marked("a\nb // GCOVR_EXCL_LINE\n// GCOVR_EXCL_START\nc\n// GCOVR_EXCL_STOP\nd\n"), {2, 3, 4, 5})
+
+    def test_a_size_that_is_another_one(self):
+        self.put(wcet_spans.SIZES, wcet_spans.sizes_text([("src/unit.c", "go", "size a EMBED_SIZEOF(b)", "80")]))
+        before, wcet.ROOT = wcet.ROOT, self.root
+        self.addCleanup(setattr, wcet, "ROOT", before)
+        order = [["src/unit.c", "go", "9", "size a EMBED_SIZEOF(b)", wcet_spans.KIND, "80"]]
+        self.assertEqual(wcet_count.sizes_of(order, {0: 81})[1], [])
+        self.assertIn("has 88 octets, and tools/dev_env/wcet_sizes.tsv has 80", wcet_count.sizes_of(order, {0: 89})[1][0])
+
+
 class Limits(Tree):
     def test_a_function_that_is_reached_so_many_times(self):
         self.put("src/unit.c", "static void deep(void)\n{\n    for (embed_u32 i = 0u; i < 100u; i++)\n    {\n        step();\n    }\n}\n"
@@ -310,7 +365,7 @@ class Limits(Tree):
         self.addCleanup(setattr, wcet, "ROOT", before)
         text = wcet_count.planted(code, tops, wcet_count.bounds(code, tops, wcet.rows_of(self.root)[0]))[0]["src/unit.c"]
         self.assertIn("static void deep(void)\n{ wcet_most(0u); ", text)
-        self.assertIn("void idemip_unit_go(embed_u8 *work)\n{ WCET_ENTRY(1u, 310ULL);  WCET_MOST(0, (embed_u64)(IDEMIP_ROWS / 2)); ", text)
+        self.assertIn("void idemip_unit_go(embed_u8 *work)\n{ WCET_ENTRY(1u, 310ULL, EMBED_FALSE);  WCET_MOST(0, (embed_u64)(IDEMIP_ROWS / 2)); ", text)
 
     def test_a_limit_for_a_function_that_nothing_reaches(self):
         self.put(wcet.REGISTER, "[src/unit.c]\nidemip_unit_go | while work[row] != 0u | constant | 3 | why\nidemip_unit_leaf | most gone | constant | 3 | why\n")

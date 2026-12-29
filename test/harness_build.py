@@ -539,6 +539,12 @@ def cmd_verify(a):
                           cwd=tree, check=False).returncode
 
 
+def at_once_quiet(works):
+    """The answers of some steps that do not need each other, which run at the same time."""
+    with concurrent.futures.ThreadPoolExecutor(len(works)) as pool:
+        return [one.result() for one in [pool.submit(work) for work in works]]
+
+
 def cmd_wcet(a):
     """The bound of each entry: the turns of each loop against its ceiling, and the time of each call by the monotonic clock."""
     libs = libraries(a)
@@ -552,12 +558,16 @@ def cmd_wcet(a):
         # has the arm of a UDP datagram with no options too.
         trees = [copied(a, name) for name in ("turns", "turns2")]
         jobs = max(1, (os.cpu_count() or 2) // 2)
-        if any(run(tree, "tools/dev_env/wcet_count.py", "plant") for tree in trees):
+        plants = [["plant"], ["plant", "--fewer"]]
+        if not all(at_once_quiet([lambda tree=tree, words=words: run(tree, "tools/dev_env/wcet_count.py", *words) == 0
+                                  for tree, words in zip(trees, plants)])):
             return 1
 
         def count(tree, more):
             flags = ["IDEMIP_WCET_COUNT=ON", "CMAKE_C_COMPILER=gcc", "CMAKE_C_FLAGS=-fcallgraph-info=su -fno-ipa-icf"]
-            done = build_one(os.path.basename(tree), common + flags + libs + more, tree, jobs, [], tested=False)
+            # MMgr has counters too, so each copy takes its own one.
+            own = [one for one in libs if not one.startswith("IDEMIP_MMGR_DIR=")] + ["IDEMIP_MMGR_DIR=" + os.path.join(tree, "deps", "mmgr")]
+            done = build_one(os.path.basename(tree), common + flags + own + more, tree, jobs, [], tested=False)
             if done.passed and run(tree, "test/wcet/run.py", "turns", "build/all", "--jobs", str(jobs)):
                 return done._replace(passed=False, step="run")
             return done
@@ -567,7 +577,11 @@ def cmd_wcet(a):
         # The calls of the compiler show that the tool sees each call of the source. The counters are in this source too.
         if any([run(tree, "tools/dev_env/wcet.py", "--graph", "build/all/CMakeFiles/idemip.dir") for tree in trees]):
             return 1
-        if run(trees[0], "tools/dev_env/wcet_count.py", "read", *[os.path.join(tree, "build", "all", "turns") for tree in trees]):
+        turns = [os.path.join(tree, "build", "all", "turns") for tree in trees]
+        bad = run(trees[0], "tools/dev_env/wcet_count.py", "sizes" if a.write else "read", *turns)
+        if a.write:
+            shutil.copyfile(os.path.join(trees[0], "tools", "dev_env", "wcet_sizes.tsv"), os.path.join(ROOT, "tools", "dev_env", "wcet_sizes.tsv"))
+        if bad:
             return 1
     if a.what in ("all", "times"):
         # The programs run after the build, and on a part of the processors, so that the runs are quiet.
@@ -788,7 +802,7 @@ def add_commands(sub):
     p = command("wcet", cmd_wcet, "the turns of each loop against its ceiling, and the time of each entry; needs Linux on x86-64")
     p.add_argument("what", nargs="?", choices=("all", "turns", "times"), default="all")
     p.add_argument("--runs", type=int, default=7, help="how many times each program runs")
-    p.add_argument("--write", action="store_true", help="put the times into docs/wcet.tsv and docs/wcet.md")
+    p.add_argument("--write", action="store_true", help="put the times into docs/wcet.tsv and docs/wcet.md, and the sizes into tools/dev_env/wcet_sizes.tsv")
     command("footprint", cmd_footprint, "the memory of each unit, with 5 connections and with 2")
     p = command("docs", cmd_docs, "write the generated parts of docs/index.html from the build of `build all`")
     p.add_argument("--check", action="store_true", help="fail where the page is out of date")

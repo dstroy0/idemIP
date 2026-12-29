@@ -18,7 +18,8 @@ static embed_u64 g_turns[LOOPS_MAX];
 static embed_u64 g_top[LOOPS_MAX];
 static embed_bool g_over[LOOPS_MAX];
 
-static embed_u64 g_total; // the turns of each loop since the program began
+extern unsigned long long g_wcet_mmgr; // the turns of each loop of MMgr since the program began, which MMgr counts
+static embed_u64 g_total;              // the same for the loops of the library
 
 static void note(embed_u32 loop, embed_u64 turns, embed_u64 top)
 {
@@ -42,8 +43,11 @@ void wcet_turn(embed_u32 loop, embed_u64 turns, embed_u64 top)
     note(loop, turns, top);
 }
 
+static embed_u64 g_longer; // the lengths of more than one message since the program began
+
 embed_word wcet_size(embed_u32 loop, embed_u64 top, embed_word size)
 {
+    g_longer += (size > IDEMIP_MESSAGE_BYTES) ? 1u : 0u;
     // A size of 0 is a call too, so the row counts from 1.
     note(loop, (embed_u64)size + 1u, top + 1u);
     return size;
@@ -52,6 +56,7 @@ embed_word wcet_size(embed_u32 loop, embed_u64 top, embed_word size)
 embed_word wcet_part(embed_u32 loop, embed_u64 top, embed_word size, embed_u64 *sum)
 {
     *sum += size;
+    g_longer += (*sum > IDEMIP_MESSAGE_BYTES) ? 1u : 0u;
     note(loop, *sum + 1u, top + 1u);
     return size;
 }
@@ -98,15 +103,19 @@ void wcet_most(embed_u32 loop)
     wcet_shared(loop, g_most[loop]);
 }
 
-WcetEntry wcet_entry_begin(embed_u32 loop, embed_u64 top)
+WcetEntry wcet_entry_begin(embed_u32 loop, embed_u64 top, embed_bool any)
 {
-    return (WcetEntry){.loop = loop, .begin = g_total, .top = top};
+    return (WcetEntry){.loop = loop, .begin = g_total + g_wcet_mmgr, .top = top, .longer = g_longer, .any = any};
 }
 
 void wcet_entry_end(const WcetEntry *entry)
 {
+    if (!entry->any && g_longer != entry->longer)
+    {
+        return;
+    }
     // A call with no turn is a call too, so the row counts from 1.
-    note(entry->loop, (g_total - entry->begin) + 1u, entry->top + 1u);
+    note(entry->loop, ((g_total + g_wcet_mmgr) - entry->begin) + 1u, entry->top + 1u);
 }
 
 embed_u64 wcet_stream(embed_u64 fixed, embed_u64 each, embed_u64 chunk, embed_u64 octets)

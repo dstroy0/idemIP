@@ -16,6 +16,7 @@ A pointer of the caller has its own time: the driver, and the source of random o
 import argparse
 import ast
 import collections
+import functools
 import operator
 import os
 import re
@@ -25,6 +26,7 @@ import sys
 import wcet_arms
 import wcet_code
 import wcet_length
+import wcet_spans
 from objects import EDGE, short
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -36,6 +38,7 @@ KINDS = {
     "packet": "the octets of a message that came in, `n`, or a field of it",
     "config": "a count in the configuration that the application gives",
     "caller": "the octets or the entries that the caller gives, `n`",
+    "object": "the size of a type or of an object, which `tools/dev_env/wcet_sizes.tsv` has from a compiler",
     "chance": "none. The standard draws again until a number is good, and the ceiling has a small chance to be passed",
 }
 COLUMNS = ("entry", "function", "file", "classes", "ceilings", "path", "formula", "turns", "chunk", "chunk_turns", "outside",
@@ -100,8 +103,9 @@ def constant_size(values, size, path):
         return ""
 
 
-def ceilings(code, root):
-    """The ceiling of each loop and of each length that a call gives, and what is wrong with the register."""
+def ceilings(code, root, unknown=None):
+    """The ceiling of each loop and of each length that a call gives, and what is wrong with the register. @p unknown takes the
+    place of a size that the table of the sizes does not have, for the build that measures it."""
     lines, bad = register(root)
     out, used = {}, set()
     for one in code.all_loops():
@@ -118,7 +122,9 @@ def ceilings(code, root):
         else:
             bad.append("%s:%d %s: a loop with no ceiling: %s" % (one.path, one.line, one.function, one.head))
     out.update({key: line for key, line in lines.items() if key[2].startswith(("size ", "stream", "share", "most "))})
+    out.update({key: said("caller" if N.search(line[0]) else "define", "%s : %s" % line, "") for key, line in wcet_spans.lines().items()})
     follow = lengths(code, out)
+    sizes, fresh = wcet_spans.sizes(root), set()
     for bodies in code.functions.values():
         for one in bodies:
             used |= {(one.path, one.name, "stream"), (one.path, one.name, "share")}
@@ -128,11 +134,19 @@ def ceilings(code, root):
                 used |= {(one.path, one.name, "size %s %s" % (other[1], size.text)) for size, _ in follow.sizes(one, at, other)}
     for one, at, other, size in follow.missing:
         key = (one.path, one.name, "size %s %s" % (other, size.text))
+        if wcet_spans.is_object(size.text):
+            fresh.add(key)
+            if key not in sizes and not unknown:
+                bad.append("%s:%d %s: %s has no size of %s: harness.py wcet turns --write" % (
+                    one.path, one.text.count("\n", 0, at) + 1, one.name, wcet_spans.SIZES, size.text))
+            out[key] = said(wcet_spans.KIND, sizes.get(key, unknown or "0"), "")
+            continue
         if wcet_length.is_stream(one.path):
             bad.append("%s:%d %s: the length that %s gets has no ceiling: %s" % (
                 one.path, one.text.count("\n", 0, at) + 1, one.name, other, size.text))
         out[key] = said("packet", wcet_length.MESSAGE, "")
     bad += ["%s: %s has no such loop: %s" % key for key in lines if key not in used or key[:2] not in code.functions]
+    bad += ["%s: %s %s has a size in %s, and no call gives it" % (key + (wcet_spans.SIZES,)) for key in sizes if key not in fresh]
     for path, function, head in lines:
         if head == "share" and not sharing(code, out, path, function):
             bad.append("%s: %s reaches no loop with the ceiling that it shares" % (path, function))
@@ -308,6 +322,16 @@ def terms(expression, path):
 Cost = collections.namedtuple("Cost", "turns terms path ceilings outside")
 
 
+@functools.lru_cache(None)
+def long_name(name):
+    return re.search(r"\bn\b|\b%s\b" % wcet_length.MESSAGE, name) is not None
+
+
+@functools.lru_cache(None)
+def free_name(name):
+    return N.search(name) is not None
+
+
 class Costs:
     """The turns of each function with all that it calls, one time for each function."""
 
@@ -315,6 +339,7 @@ class Costs:
         self.code, self.tops, self.values = code, tops, Values(code)
         self.follow = lengths(code, tops)
         self.done, self.busy, self.reached, self.irregular = {}, [], {}, []
+        self.worth = {}  # the value of each name of a product
 
     def of(self, key, free=frozenset()):
         """The cost of a function. The functions in @p free cost nothing here, because a function above has them apart."""
@@ -340,10 +365,12 @@ class Costs:
 
     def amount(self, formula):
         """The value of a sum of products, with its `n` at OCTETS."""
-        out = 0
+        out, worth = 0, self.worth
         for names, times in formula.items():
-            for name, path in names:
-                times *= self.values.of(shown(name), path)
+            for name in names:
+                if name not in worth:
+                    worth[name] = self.values.of(shown(name[0]), name[1])
+                times *= worth[name]
             out += times
         return out
 
@@ -354,7 +381,7 @@ class Costs:
         for names, times in cost.terms.items():
             product_of = {(): times}
             for name, home in names:
-                if N.search(name):
+                if free_name(name):
                     home = "|".join(dict.fromkeys(home.split("|") + path.split("|")))
                     name = N.sub("(%s)" % text if re.search(r"\W", text) else text, name)
                 product_of = product(product_of, {((name, home),): 1})
@@ -367,7 +394,7 @@ class Costs:
         """(the cost of a call, whether its lengths are parts of one text). The lengths that the call gives take the place of `n`."""
         cost, given = self.of(key, free), []
         free = frozenset(name for name in free if name in self.reach(key))
-        if not any(N.search(name) for names in cost.terms for name, _ in names):
+        if not any(free_name(name) for names in cost.terms for name, _ in names):
             return cost, False
         parts = False
         for size, carried in self.follow.sizes(one, at, key):
@@ -383,6 +410,10 @@ class Costs:
         if not given:
             given = ["0"]  # the call names no member, and it is then 0
         size = max(given, key=lambda text: self.values.of(text, one.path))
+        if key[0] == self.code.model and not self.is_long([(size, "")]):
+            # A span of a constant size is a number of turns, so a formula has no name for each of the hundreds of them.
+            turns = self.with_length(cost, str(self.values.of(size, one.path)), one.path).turns
+            return Cost(turns, {(): turns} if turns else {}, cost.path, collections.OrderedDict(), cost.outside), parts
         place = (key, size, one.path, free)
         if place not in self.done:
             self.done[place] = cost if size == "n" else self.with_length(cost, size, one.path)
@@ -390,7 +421,7 @@ class Costs:
 
     @staticmethod
     def is_long(names):
-        return any(re.search(r"\bn\b|\b%s\b" % wcet_length.MESSAGE, name) for name, _ in names)
+        return any(long_name(name) for name, _ in names)
 
     @staticmethod
     def has(names, ceiling):
@@ -505,18 +536,20 @@ def formula_text(costs, cost, most=0):
 # --- the files ------------------------------------------------------------------------------------
 
 
-def rows_of(root, most=TERMS):
+def rows_of(root, most=TERMS, ceilings=None):
     """The rows of the TSV with no time, and what is wrong. A formula has @p most terms, and 0 is all of them."""
     code = wcet_code.Code(root)
-    tops, bad = ceilings(code, root)
+    tops, bad = (ceilings, []) if ceilings else globals()["ceilings"](code, root)
     if bad:
         return [], bad
     costs = Costs(code, tops)
     out = []
     for (unit, entry), function in sorted(code.entries.items(), key=lambda one: (code.shared[one[1]], one[0])):
+        if code.shared[function] == code.model:
+            continue
         cost, path = costs.of(code.place("", function)), code.shared[function]
         chunk, fixed, each = "-", cost.turns, "-"
-        if any(N.search(name) for names in cost.terms for name, _ in names):
+        if any(free_name(name) for names in cost.terms for name, _ in names):
             if wcet_length.is_stream(path):
                 top = tops.get((path, function, "stream"))
                 form = costs.stream(cost, top.ceiling, path) if top else None
@@ -533,7 +566,7 @@ def rows_of(root, most=TERMS):
         out.append({
             "entry": "%s.%s" % (unit, entry), "function": function, "file": code.shared[function],
             "classes": " ".join(one for one in KINDS if any(kind == one for kind, _ in cost.ceilings)) or "none",
-            "ceilings": "; ".join(sorted({text for _, text in cost.ceilings})) or "no loop",
+            "ceilings": "; ".join(sorted({text for _, text in cost.ceilings if not wcet_spans.is_span(text)})) or "no loop",
             "path": " > ".join(cost.path), "formula": formula_text(costs, cost, TERMS), "turns": str(fixed),
             "chunk": chunk, "chunk_turns": each,
             "outside": " ".join(sorted(cost.outside)) or "-", "chunk_ns": "-", "jitter_ns": "-", "worst_ns": "-", "case": "-",

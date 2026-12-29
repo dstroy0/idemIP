@@ -226,10 +226,13 @@ class Code:
     """What src/ has: the functions by their file and name, their loops, and the entries."""
 
     def __init__(self, root):
+        import wcet_spans  # it reads this file too
         self.files = sources(root)
-        self.entries = tables(self.files)
+        self.model = wcet_spans.MODEL
+        self.entries = {**tables(self.files), **wcet_spans.entries()}
         self.functions, self.loops, self.shared = collections.defaultdict(list), {}, {}
         self.seen = {}  # the names that each file can call
+        self.known_calls = {}  # the calls of each function, by its file and its place
         header_macros = {}
         for path, text in self.files.items():
             if path.endswith(".h"):
@@ -239,11 +242,12 @@ class Code:
         self.parameters = {}
         for text in self.files.values():
             self.parameters.update(parameters(text))
-        for path, text in self.files.items():
+        for path, text in list(self.files.items()) + [(self.model, wcet_spans.model())]:
+            self.macros.setdefault(path, {})
             for one in functions(path, text):
                 self.functions[(path, one.name)].append(one)
                 self.loops[(path, one.begin)] = loops(one)
-                if path.endswith(".h") or one.name.startswith("idemip_"):
+                if path.endswith(".h") or one.name.startswith("idemip_") or path == self.model:
                     # Two files can have one function, for two builds. The first file is its home, and it has each of the bodies.
                     home = self.shared.setdefault(one.name, path)
                     if home != path:
@@ -255,6 +259,12 @@ class Code:
 
     def calls(self, one):
         """(place, key) for each call of a function."""
+        place = (one.path, one.begin)
+        if place not in self.known_calls:
+            self.known_calls[place] = self.read_calls(one)
+        return self.known_calls[place]
+
+    def read_calls(self, one):
         if one.path not in self.seen:
             self.seen[one.path] = {name for path, name in self.functions if path == one.path} | set(self.shared)
         known = self.seen[one.path]
@@ -266,4 +276,5 @@ class Code:
         return pointers(one.text, one.begin, one.end, passed)
 
     def all_loops(self):
-        return [one for part in self.loops.values() for one in part]
+        """The loops of the library. The ones of the model of MMgr have their ceilings in wcet_spans.py."""
+        return [one for (path, _), part in self.loops.items() for one in part if path != self.model]

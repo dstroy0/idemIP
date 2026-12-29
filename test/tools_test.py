@@ -424,7 +424,8 @@ def loop(head, more=""):
 
 
 WCET = Gate(
-    ["tools/dev_env/wcet.py", "--check"], ["tools/dev_env/wcet.py", "tools/dev_env/wcet_code.py", "tools/dev_env/wcet_length.py", "tools/dev_env/wcet_arms.py"],
+    ["tools/dev_env/wcet.py", "--check"], ["tools/dev_env/wcet.py", "tools/dev_env/wcet_code.py", "tools/dev_env/wcet_length.py", "tools/dev_env/wcet_arms.py",
+                                          "tools/dev_env/wcet_spans.py"],
     [
         Need("a loop with no ceiling", loop("while (sum < n)"), r"src/checksum\.c:\d+ idemip_planted: a loop with no ceiling"),
         Need("a loop that ends at a NONE value", loop("for (embed_u32 i = 0u; i != IDEMIP_PLANTED_NONE; i++)"), r"idemip_planted: a loop with no ceiling"),
@@ -454,6 +455,9 @@ WCET = Gate(
         Need("a line of the register for a length that no call gives",
              add("tools/dev_env/wcet_loops.txt", "\n[src/checksum.c]\nidemip_cksum | size gone len | constant | 3 | why\n"),
              r"src/checksum\.c: idemip_cksum has no such loop: size gone len"),
+        Need("an object whose size nobody measured", swap("src/arp/arp_table.c", "void idemip_arp_find(embed_u8 *work)\n{",
+                                                         "void idemip_arp_find(embed_u8 *work)\n{\n    mmgr_buf_zero(work, EMBED_SIZEOF(ArpIo));"),
+             r"src/arp/arp_table\.c:\d+ idemip_arp_find: tools/dev_env/wcet_sizes\.tsv has no size of EMBED_SIZEOF\(ArpIo\)"),
         Need("a limit for a function that nothing reaches", swap("tools/dev_env/wcet_loops.txt", "ndp_router_advert | most ndp_test |", "ndp_router_advert | most ndp_gone |"),
              r"src/nd/ndp\.c: ndp_router_advert has no such loop: most ndp_gone"),
         Need("turns in common of loops that are not there", swap("tools/dev_env/wcet_loops.txt", "out_run | share | define | IDEMIP_OUTPUT_BYTES / 8 ",
@@ -473,7 +477,7 @@ WCET = Gate(
     ],
     ["It reads the text of the code, with each feature on and with no accelerator. Of the arms of an if, the larger one counts, term by term.",
      "That a ceiling is true is a claim. `harness.py wcet turns` tests it over the suites and the corpora, and it is no proof.",
-     "The loops of MMgr are not in the turns. Their time is in what was measured.",
+     "It has a model of the span functions of MMgr and not their source. `test/wcet/spans.c` tests the model, over each size up to 1100.",
      "The bound of the stack is for a message of IDEMIP_MESSAGE_BYTES at most. An application that gives a longer one has a larger bound.",
      "The times of the TSV are of one machine, and this check does not measure."],
     ("against", "times_of", "read_tsv", "machine_of", "product", "plus", "graph", "reach_of", "chunks_of", "slower"))

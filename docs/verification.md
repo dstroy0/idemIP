@@ -66,12 +66,12 @@ DO-178C sec 6.3.4 f asks for the worst-case execution timing. [wcet.md](wcet.md)
 
 - **The bound in turns** comes from the source, and it holds for each target. `tools/dev_env/wcet.py --check` fails for a loop with
   no ceiling and for a function that calls itself. A person wrote the ceiling of each loop whose head does not have it, so each of those is a claim. The job `turns`
-  puts a counter into each loop, and no loop goes over its ceiling in any suite or corpus. That is a test, and not a proof.
+  puts a counter into each loop of the library and of MMgr. No loop goes over its ceiling in any suite or corpus, and no call of an
+  entry goes over its bound as a whole. That is a test, and not a proof.
 - **The time** is a measurement by the monotonic clock. The job `times` measures each entry again, and it fails for one that takes
   ten times its time in the table.
 
-What is open: the time on a target, and the loops of MMgr, which are in the time and not
-in the turns.
+What is open: the time on a target.
 
 ### The code that no test reaches
 
