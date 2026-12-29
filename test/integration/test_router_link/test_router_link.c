@@ -342,6 +342,8 @@ void test_a_router_takes_a_directed_broadcast_with_the_option_alone(void)
 {
 #if IDEMIP_ENABLE_IPV4
     static const embed_u32 none[2] = {R4_OWN0 & R4_MASK, 0u};
+    // The address of the network is of this link, and 0.0.0.0 is of no link, so the unit that forwards discards it.
+    static const IdemIpDispatchDrop why[2] = {IDEMIP_DISPATCH_DROP_IP_ADDRESS, IDEMIP_DISPATCH_DROP_FORWARD};
     const embed_u8 *const ip = raw_datagram4(R4_OWN0 | ~R4_MASK);
     arrive(0u, ip, 28u);
     went_no_further(IDEMIP_DISPATCH_DROP_IP_ADDRESS);
@@ -355,7 +357,7 @@ void test_a_router_takes_a_directed_broadcast_with_the_option_alone(void)
     for (unsigned i = 0u; i < 2u; i++)
     {
         arrive(0u, raw_datagram4(none[i]), 28u);
-        TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_DROP, g_last.act);
+        went_no_further(why[i]);
     }
 
     bind_receive_path(EMBED_FALSE);

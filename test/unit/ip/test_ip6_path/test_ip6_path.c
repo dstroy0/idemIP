@@ -566,6 +566,88 @@ void test_an_interface_without_neighbor_discovery_has_groups_alone(void)
                             IDEMIP_IP6_SELECT_IO(select_mem)->label);
 }
 
+// Two routers advertise a prefix with the address of this host in it: a SNAC router the one of 64 bits that the address
+// is from, and a router of the site a shorter one. The one of the site is a known-local prefix of 48 bits. With 56 bits
+// it is the one of the address, and with 40 bits it is another one, so the address has no known-local prefix then.
+//
+// RFC 10076 sec 3.3: "PIOs received within fd00::/8 that are not already in the node's known-local ULA list MUST be
+// added to the list with an assumed prefix length of /48" and RFC 10076 sec 3.3: "if the ULA interface address was
+// generated on the basis of a PIO that has only been seen in RAs in which the SNAC Router flag bit is set, this ULA
+// prefix MUST NOT be used as described in this rule (rule 5)."
+void test_the_address_of_a_snac_router_makes_no_prefix_known_local(void)
+{
+#if IDEMIP_ENABLE_IP6_KNOWN_LOCAL && IDEMIP_ENABLE_ND6_SOURCE_ROUTER
+    static const Addr6 local = {0xFDu, 1u, 1u, 1u, 1u, 1u, 0u, 1u, [15] = 1u};
+    static const Addr6 wide = {0xFDu, 1u, 1u, 1u, 1u, 0u, 0u, 0u};
+    static const Addr6 site = {0xFDu, 1u, 1u, 1u, 1u, 1u, 1u, 0u, [15] = 9u};
+    static const Addr6 peer = G6(0u, 9u);
+    static const struct
+    {
+        const embed_u8 *prefix;
+        embed_u8 len;
+        embed_u8 label;
+    } of_site[2] = {{local, 56u, IDEMIP_IP6_SELECT_LOCAL_LABEL}, {wide, 40u, 13u}};
+    for (unsigned i = 0u; i < 4u; i++)
+    {
+        const unsigned row = i >> 1;
+        setUp();
+        add_addr(0u, local, IDEMIP_NETIF_ADDR6_PREFERRED);
+        for (unsigned k = 0u; k < 2u; k++)
+        {
+            const embed_bool snac = (embed_bool)(((i + k) & 1u) != 0u);
+            nd(0u)->prefix_args = (Nd6PrefixArgs){.router = g_router[k],
+                                                  .prefix = snac ? local : of_site[row].prefix,
+                                                  .lifetime_s = 9000u,
+                                                  .prefix_len = snac ? 64u : of_site[row].len,
+                                                  .on_link = EMBED_TRUE,
+                                                  .snac = snac};
+            Nd6.router_prefix_set(nd_mem[0]);
+            TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nd(0u)->status);
+        }
+        TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(peer, EMBED_NULL, ANY));
+        IDEMIP_IP6_SELECT_IO(select_mem)->query_args.addr = site;
+        Ip6Select.policy_lookup(select_mem);
+        TEST_ASSERT_EQUAL_UINT8(of_site[row].label, IDEMIP_IP6_SELECT_IO(select_mem)->label);
+    }
+#else
+    TEST_IGNORE_MESSAGE("no record of a prefix has its router");
+#endif
+}
+
+// A SNAC router has a route to the prefix of an address of this host, and it advertises the prefix next to that one.
+// The address is from no advertisement, so its own prefix is known-local.
+//
+// RFC 10076 sec 3.3: "ULA interface addresses from within fd00::/8, particularly ones not created by SLAAC, and not
+// already covered by the known-local ULA list, MUST be added to the list with an assumed prefix length of /48."
+void test_a_route_of_a_snac_router_leaves_the_address_of_this_host(void)
+{
+#if IDEMIP_ENABLE_IP6_KNOWN_LOCAL
+    static const Addr6 local = {0xFDu, 1u, 1u, 1u, 1u, 1u, 0u, 1u, [15] = 1u};
+    static const Addr6 site = {0xFDu, 1u, 1u, 1u, 1u, 1u, 1u, 0u, [15] = 9u};
+    static const Addr6 peer = G6(0u, 9u);
+    static const embed_u8 route[16] = {
+        IDEMIP_ICMP6_ND_OPT_ROUTE_INFO, 2u, 48u, 0u, 0u, 0u, 0x23u, 0x28u, 0xFDu, 1u, 1u, 1u, 1u, 1u, 0u, 0u};
+    add_addr(0u, local, IDEMIP_NETIF_ADDR6_PREFERRED);
+    nd(0u)->route_args =
+        (Nd6RouteArgs){.router = g_router[0], .option = route, .len = EMBED_SIZEOF(route), .snac = EMBED_TRUE};
+    Nd6.route_set(nd_mem[0]);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nd(0u)->status);
+#if IDEMIP_ENABLE_ND6_SOURCE_ROUTER
+    static const Addr6 next = {0xFDu, 1u, 1u, 1u, 1u, 1u, 0u, 2u};
+    nd(0u)->prefix_args = (Nd6PrefixArgs){
+        .router = g_router[0], .prefix = next, .lifetime_s = 9000u, .prefix_len = 64u, .snac = EMBED_TRUE};
+    Nd6.router_prefix_set(nd_mem[0]);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nd(0u)->status);
+#endif
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(peer, EMBED_NULL, ANY));
+    IDEMIP_IP6_SELECT_IO(select_mem)->query_args.addr = site;
+    Ip6Select.policy_lookup(select_mem);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP6_SELECT_LOCAL_LABEL, IDEMIP_IP6_SELECT_IO(select_mem)->label);
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_IP6_KNOWN_LOCAL is off");
+#endif
+}
+
 // --- the source ----------------------------------------------------------------
 
 // RFC 6724 sec 4 and sec 5, and RFC 4862 sec 5.4 for an address that is not assigned yet. RFC 4429 sec 2.1 has an

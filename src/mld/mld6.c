@@ -1336,8 +1336,9 @@ static void mld6_rename(embed_u8 *work, embed_u32 now_ms)
 
 #endif // IDEMIP_ENABLE_IP_OUTPUT
 
-// A change of one group, and the message that it owes. One that can be, and has a message before it, is BUSY.
-static void mld6_change(embed_u8 *work, IdemIpMld6Mode mode, const embed_u8 *sources, embed_u8 nsrc)
+// A change of one group. One that can be, and has a message before it, is BUSY. True where the caller sends the message
+// that the change owes: it does so after the return, so the list of the new sources has left the stack.
+static embed_bool mld6_change(embed_u8 *work, IdemIpMld6Mode mode, const embed_u8 *sources, embed_u8 nsrc)
 {
     Mld6Io *const io = MLD6_IO(work);
     const Mld6GroupArgs *const a = &io->group_args;
@@ -1345,16 +1346,16 @@ static void mld6_change(embed_u8 *work, IdemIpMld6Mode mode, const embed_u8 *sou
     {
         io->status = IDEMIP_ERR;
         io->index = IDEMIP_MLD6_NONE;
-        return;
+        return EMBED_FALSE;
     }
     if (a->group != EMBED_NULL && mld6_is_multicast(a->group) && a->netif < IDEMIP_NETIF_COUNT &&
         mld6_waits(work, a->now_ms))
     {
         io->status = IDEMIP_BUSY;
-        return;
+        return EMBED_FALSE;
     }
     mld6_listen_to(work, mode, sources, nsrc);
-    mld6_send(work, a->now_ms);
+    return EMBED_TRUE;
 }
 
 // Zeroes the context and the table, then marks the borrow this module's. A zeroed entry is in the RFC
@@ -1402,7 +1403,10 @@ void idemip_mld6_join(embed_u8 *work)
     {
         return;
     }
-    mld6_change(work, IDEMIP_MLD6_EXCLUDE, EMBED_NULL, 0u);
+    if (mld6_change(work, IDEMIP_MLD6_EXCLUDE, EMBED_NULL, 0u))
+    {
+        mld6_send(work, MLD6_IO(work)->group_args.now_ms);
+    }
 }
 
 // The leave: RFC 9777 sec 6.1 deletes the record, and the "non-existent" state "is considered to have
@@ -1432,7 +1436,10 @@ void idemip_mld6_leave(embed_u8 *work)
     {
         return;
     }
-    mld6_change(work, IDEMIP_MLD6_INCLUDE, EMBED_NULL, 0u);
+    if (mld6_change(work, IDEMIP_MLD6_INCLUDE, EMBED_NULL, 0u))
+    {
+        mld6_send(work, io->group_args.now_ms);
+    }
 }
 
 // The record @ref Mld6GroupArgs::mode and @ref Mld6GroupArgs::sources name, by mld6_listen_to.
@@ -1446,7 +1453,10 @@ void idemip_mld6_listen(embed_u8 *work)
         return;
     }
     const Mld6GroupArgs *a = &MLD6_IO(work)->group_args;
-    mld6_change(work, a->mode, a->sources, a->nsrc);
+    if (mld6_change(work, a->mode, a->sources, a->nsrc))
+    {
+        mld6_send(work, a->now_ms);
+    }
 }
 
 // RFC 9777 sec 4.2 holds one record per multicast address per interface. A group with no record, or

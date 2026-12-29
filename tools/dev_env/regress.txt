@@ -1,0 +1,256 @@
+# The defects of src/ that a repair took out, for tools/dev_env/regress.py.
+# [the defect], its file, the case that fails for it, then - the code of the repair and + the code of the defect.
+# A repair of src/ goes in with its case and with its part here.
+
+[a TSecr counts in a segment with no ACK bit]
+src/tcp/tcp_in.c
+test_tcp_in.test_parse_reads_the_section_3_2_options
+-            io->opts.tsecr = ((flags & IDEMIP_TCP_ACK) != 0u) ? idemip_tcp_opt_tsecr(w.opt) : 0u;
++            io->opts.tsecr = idemip_tcp_opt_tsecr(w.opt);
+
+[a reset with no ACK bit has no TSecr]
+src/tcp/tcp_out.c
+test_tcp_send.test_a_reset_has_the_timestamp_of_the_segment_that_it_answers
+-        embed_u32 tsecr = ((a->flags & (IDEMIP_TCP_ACK | IDEMIP_TCP_RST)) != 0u) ? a->tsecr : 0u;
++        embed_u32 tsecr = ((a->flags & IDEMIP_TCP_ACK) != 0u) ? a->tsecr : 0u;
+
+[the reset of a connection has no timestamp]
+src/tcp/tcp_out.c
+test_tcp_send.test_a_reset_has_the_timestamp_of_the_segment_that_it_answers
+-    if (way->echo)
++    if (EMBED_FALSE)
+
+[the data of limited transmit counts in the flight at a loss]
+src/tcp/tcp_out.c
+test_tcp_send.test_limited_transmit_is_no_part_of_the_flight_of_a_loss
+-        io->timer_args.flight = flight - (io->vars.snd_nxt - io->ctl.sign_nxt);
++        io->timer_args.flight = flight;
+
+[a send at a clock of 0 is one after an idle interval]
+src/tcp/tcp_out.c
+test_tcp_out.test_a_send_at_a_clock_of_zero_is_not_idle
+-    const embed_u32 stamp = (io->send_args.now_ms == 0u) ? 1u : io->send_args.now_ms;
+-    if (io->ctl.last_send_ms != 0u && io->ctl.rto != 0u && (stamp - io->ctl.last_send_ms) > io->ctl.rto)
++    const embed_u32 stamp = (io->send_args.now_ms == 0u) ? 1u : io->send_args.now_ms;
++    if (io->ctl.last_send_ms != 0u && io->ctl.rto != 0u && (io->send_args.now_ms - io->ctl.last_send_ms) > io->ctl.rto)
+
+[a smaller path MTU leaves the congestion window as it is]
+src/tcp/tcp_out.c
+test_tcp_out.test_a_lower_mtu_raises_no_window_in_packets
+-        io->ctl.cwnd = ((io->ctl.cwnd / old) * mtu) + (((io->ctl.cwnd % old) * mtu) / old);
+
+[an ECN-Echo at a window of one segment does not hold the next segment]
+src/tcp/tcp_out.c
+test_tcp_send.test_an_ecn_echo_at_one_segment_holds_the_next_one_until_the_timer
+-    if ((io->ctl.tx & IDEMIP_TCP_TX_ECN_HOLD) != 0u)
+-    {
+-        return EMBED_FALSE;
+-    }
+
+[the persist timer takes the place of the timer of an ECN-Echo]
+src/tcp/tcp_out.c
+test_tcp_send.test_an_ecn_echo_at_one_segment_holds_the_next_one_until_the_timer
+-    return (flight || (io->ctl.tx & IDEMIP_TCP_TX_ECN_HOLD) != 0u) ? (embed_u8)IDEMIP_TCP_PERSIST_NONE
+-                                                                   : (embed_u8)IDEMIP_TCP_PERSIST_OVERRIDE;
++    return flight ? (embed_u8)IDEMIP_TCP_PERSIST_NONE : (embed_u8)IDEMIP_TCP_PERSIST_OVERRIDE;
+
+[a segment that came two times goes into the list of the held ones again]
+src/core/dispatch.c
+test_tcp_send.test_a_duplicate_takes_no_place_of_the_queue
+-    if ((ti->res.act & IDEMIP_TCP_IN_ACT_HOLD) != 0u && !twice)
++    if ((ti->res.act & IDEMIP_TCP_IN_ACT_HOLD) != 0u)
+
+[the secs field of a renewal counts from the message that got the lease]
+src/dhcp/dhcp4.c
+test_dhcp4.test_the_secs_field_counts_from_the_first_message
+-    ctx->counts = EMBED_FALSE; // the renewal counts from its own first message
+
+[a client that lost its lease waits for an old deadline]
+src/dhcp/dhcp4.c
+test_dhcp4.test_a_client_that_lost_its_lease_starts_again_at_once
+-    ctx->retry_ms = ctx->now_ms;
+
+[a DHCPv4 client asks for messages of 576 octets on each link]
+src/dhcp/dhcp4.c
+test_dhcp4.test_the_discover_says_how_large_a_message_the_interface_takes
+-        return dhcp4_opt_u16(out, at, code, (mtu > IDEMIP_DHCP4_MSG_MIN) ? mtu : (embed_u16)IDEMIP_DHCP4_MSG_MIN);
++        return dhcp4_opt_u16(out, at, code, (embed_u16)IDEMIP_DHCP4_MSG_MIN);
+
+[an ICMPv6 message from no address gets an answer]
+src/icmp/icmp6_in.c
+test_icmp6_in.test_an_echo_request_from_the_unspecified_address_is_discarded
+-    if (icmp6_in_is_unspecified(idemip_ip6_src(a->packet)))
++    if (EMBED_FALSE)
+
+[an ICMPv4 message from no address gets an answer]
+src/icmp/icmp_in.c
+test_icmp_in.test_a_message_from_no_address_is_discarded
+-    if (io->dst == 0u)
++    if (EMBED_FALSE)
+
+[an IGMP Query to the address of the interface has no effect]
+src/core/dispatch.c
+test_dispatch.test_a_general_query_to_the_address_of_the_host_counts
+-        (q->general && idemip_ip4_addr_is_mcast(dst) && dst != IDEMIP_IGMP_ALL_SYSTEMS))
++        (q->general && dst != IDEMIP_IGMP_ALL_SYSTEMS))
+
+[a packet with no next header gets an ICMPv6 error]
+src/core/dispatch.c
+test_dispatch.test_a_packet_with_no_next_header_ends_there
+-    case IDEMIP_IP6_NH_NONE:
+
+[the ARP answer of a link-local address goes to one host]
+src/core/dispatch.c
+test_dispatch.test_an_arp_reply_from_a_link_local_address_goes_to_the_whole_link
+-    idemip_eth_build(a->out, all ? g_d_broadcast : idemip_arp_sha(packet), local_ha, (embed_u16)IDEMIP_ETHERTYPE_ARP);
++    idemip_eth_build(a->out, idemip_arp_sha(packet), local_ha, (embed_u16)IDEMIP_ETHERTYPE_ARP);
+
+[an ARP reply that the program sends from a link-local address goes to one host]
+src/core/output.c
+test_output.test_a_reply_from_a_link_local_address_goes_to_the_whole_link
+-        out_emit(work, args->netif, all ? g_out_broadcast : args->tha, (embed_u16)IDEMIP_ETHERTYPE_ARP, IDEMIP_ARP_LEN,
+-                 all ? IDEMIP_PATH_BROADCAST : IDEMIP_PATH_UNICAST);
++        out_emit(work, args->netif, args->tha, (embed_u16)IDEMIP_ETHERTYPE_ARP, IDEMIP_ARP_LEN, IDEMIP_PATH_UNICAST);
+
+[a router sends on a datagram to the address of its own network]
+src/core/dispatch.c
+test_router_link.test_a_router_takes_a_directed_broadcast_with_the_option_alone
+-            if (ia->is_network)
++            if (EMBED_FALSE)
+
+[a packet to an address whose test is not at its end goes to the forwarding]
+src/core/dispatch.c
+test_router_link.test_a_packet_for_a_tentative_address_of_the_router_does_not_go_on
+-        IDEMIP_NETIF_IO(ctx->netif)->addr6_args.tentative = EMBED_TRUE;
++        IDEMIP_NETIF_IO(ctx->netif)->addr6_args.tentative = EMBED_FALSE;
+
+[a router drops a cut datagram with no Parameter Problem]
+src/core/dispatch.c
+test_router_link.test_a_router_answers_a_truncated_datagram
+-        d_owe_cut(work, ip4, avail);
+
+[a source route can end at a group]
+src/core/output.c
+test_output.test_a_source_route_ends_at_one_host
+-        if (options_len != 0u || !ip4_source_route.valid(args->route) || !ip4_source_route.valid(&last))
++        if (options_len != 0u || !ip4_source_route.valid(args->route))
+
+[an Optimistic Address asks for the hardware address of a neighbor]
+src/core/output.c
+test_output6.test_a_packet_from_an_optimistic_address_goes_by_the_router
+-    if (state == IDEMIP_NETIF_ADDR6_OPTIMISTIC)
++    if (EMBED_FALSE)
+
+[a held packet goes out from an address that another node has]
+src/core/output.c
+test_output6.test_a_packet_from_an_optimistic_address_ends_with_a_duplicate
+-    return lost ? OUT_ANSWER_FAILED : OUT_ANSWER_ASK;
++    return OUT_ANSWER_ASK;
+
+[two DNS questions in flight can have one ID]
+src/dns/dns.c
+test_dns.test_two_questions_that_are_out_have_two_ids
+-    q->id = dns_own_id(work, a->xid);
++    q->id = a->xid;
+
+[a forwarded packet takes the path MTU of the Destination Cache]
+src/ip/ip6_path.c
+test_ip6_path.test_forwarding_does_not_use_the_destination_cache
+-    if (args->forwarding || args->nd6[netif] == EMBED_NULL)
++    if (args->nd6[netif] == EMBED_NULL)
+
+[a host that a Redirect put on the link keeps its packets when it does not answer]
+src/ip/ip6_path.c
+test_ip6_path.test_a_redirected_destination_that_does_not_answer_goes_through_the_router
+-    if (!args->forwarding && (best->cached || best->rank == PATH6_DEFAULT || best->rank == PATH6_ROUTE))
++    if (!args->forwarding && (best->rank == PATH6_DEFAULT || best->rank == PATH6_ROUTE))
+
+[an address of a delegated prefix counts at the interface that has it and not at its link]
+src/ip/ip6_path.c
+test_ip6_subnets_link.test_a_delegated_prefix_belongs_to_the_router_that_gave_it
+-        return (io->live && io->netif == out) ? out : netif;
++        return netif;
+
+[a wide prefix of one more router makes the prefix of a SNAC router known-local]
+src/ip/ip6_path.c
+test_ip6_path.test_the_address_of_a_snac_router_makes_no_prefix_known_local
+-        if (known != EMBED_NULL && known->snac && !known->route &&
+-            idemip_ip6_addr_prefix_eq(known->prefix, addr, known->prefix_len))
+-        {
+-            return EMBED_TRUE;
+-        }
++        if (known != EMBED_NULL && !known->route && idemip_ip6_addr_prefix_eq(known->prefix, addr, known->prefix_len))
++        {
++            return known->snac;
++        }
+
+[a packet past the scope of its source goes away with no message]
+src/ip/ip6_forward.c
+test_forward.test_the_message_for_a_packet_that_goes_no_further
+-        ip6_forward_drop_icmp(io, IDEMIP_IP6_FORWARD_R_LINK_LOCAL, (embed_u8)IDEMIP_ICMP6_DEST_UNREACHABLE,
+-                              (embed_u8)IDEMIP_ICMP6_DU_BEYOND_SCOPE,
+-                              (embed_bool)(icmp_ok && !ip6_forward_is_link_local(dst)));
++        ip6_forward_drop(io, IDEMIP_IP6_FORWARD_R_LINK_LOCAL);
+
+[an IPv4 datagram whose reassembly timer ends does not count]
+src/core/tick.c
+test_full_tables.test_one_tick_has_the_work_of_each_table
+-    t_reasm_failed(work, IDEMIP_STAT_IP4_REASM_FAILS);
+
+[an IPv6 packet whose reassembly timer ends does not count]
+src/core/tick.c
+test_full_tables6.test_one_tick_has_the_work_of_each_table
+-    t_reasm_failed(work, IDEMIP_STAT_IP6_REASM_FAILS);
+
+[each answer about the NAT64 prefixes is an event]
+src/nd/ndp.c
+test_nat64_link.test_the_question_goes_again_ten_seconds_before_the_end
+-    ndp_tell(work, changed ? IDEMIP_NDP_EV_SERVERS : 0u);
++    ndp_tell(work, IDEMIP_NDP_EV_SERVERS);
+
+[a looped solicitation of an address test is no event]
+src/nd/ndp.c
+test_ndp.test_rfc7527_a_link_that_gives_a_solicitation_back_is_an_event
+-    ndp_tell(work, dad->verdict.looped ? IDEMIP_NDP_EV_LOOPED : 0u);
+
+[a link that comes back keeps its temporary addresses]
+src/nd/ndp.c
+test_ndp_link.test_a_link_that_comes_back_has_new_temporary_addresses
+-    ctx->linked = EMBED_TRUE;
+-    ndp_drop_temporaries(work);
++    ctx->linked = EMBED_TRUE;
+
+[a Redirect for a host that the cache does not have changes nothing]
+src/nd/nd6.c
+test_nd6.test_a_redirect_makes_the_entry_that_the_cache_does_not_have
+-        if (i != made && (!d->used || !nd6_addr_eq(d->dst, dst) || !nd6_addr_eq(d->next_hop, a->src)))
++        if (!d->used || !nd6_addr_eq(d->dst, dst) || !nd6_addr_eq(d->next_hop, a->src))
+
+[a bind reads the report of an AutoIP borrow that did not run]
+src/netif/ip4_config.c
+test_ip4_config_link.test_a_link_local_unit_with_no_clear_is_refused
+-        AutoIp.stop(args->autoip);
+
+[an interface takes a mask that is no prefix]
+src/netif/netif.c
+test_netif.test_a_mask_that_is_no_prefix_is_refused
+-    if (addr == NETIF_IP4_LIMITED_BROADCAST || netif_ip4_reserved(addr) || !idemip_netif_mask_ok(mask))
++    if (addr == NETIF_IP4_LIMITED_BROADCAST || netif_ip4_reserved(addr))
+
+[a DHCPv6 client takes a compressed name of a time server]
+src/dhcp/dhcp6.c
+test_dhcp6.test_an_ntp_server_name_that_is_malformed_is_ignored
+-    return (embed_bool)(at != 0u && at + 1u == len && name[at] == 0u);
++    return (embed_bool)(at != 0u);
+
+[a prefix with no P flag that ends sooner takes the place of the one before]
+src/nd/pd_preferred.c
+test_pd_preferred.test_a_prefix_without_the_flag_is_in_use_until_its_end
+-    ctx->plain_end_s = (end_s > ctx->plain_end_s) ? end_s : ctx->plain_end_s;
++    ctx->plain_end_s = end_s;
+
+[a probe of the path MTU goes in fragments of UDP]
+src/udp/udp_out.c
+test_udp_out.test_a_datagram_is_no_longer_than_the_peer_takes
+-    if (args->fragment && !args->probe && ctx->total > part)
++    if (args->fragment && ctx->total > part)

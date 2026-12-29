@@ -327,13 +327,13 @@ static const Nd6KnownPrefix *path6_known(const Ip6PathArgs *args, embed_u8 netif
 }
 #endif
 
-// Whether each router that advertises a prefix of this address is a SNAC router, and there is one.
+// Whether a SNAC router advertises the prefix of this address. A prefix of another router with this address in it is
+// known-local by itself, with its own 48 bits, so it changes nothing here.
 //
 // RFC 10076 sec 3.3: "if the ULA interface address was generated on the basis of a PIO that has only been seen in RAs
 // in which the SNAC Router flag bit is set, this ULA prefix MUST NOT be used as described in this rule (rule 5)."
 static embed_bool path6_is_snac(const Ip6PathArgs *args, embed_u8 netif, const embed_u8 *addr)
 {
-    embed_bool snac = EMBED_FALSE;
 #if IDEMIP_ENABLE_IP6_KNOWN_LOCAL
     if (addr[0] != IDEMIP_IP6_SELECT_LOCAL_TAG || args->nd6[netif] == EMBED_NULL)
     {
@@ -342,22 +342,18 @@ static embed_bool path6_is_snac(const Ip6PathArgs *args, embed_u8 netif, const e
     for (embed_u8 i = 0u; i < IDEMIP_ND6_KNOWN_PREFIXES; i++)
     {
         const Nd6KnownPrefix *const known = path6_known(args, netif, i);
-        if (known == EMBED_NULL || known->route || !idemip_ip6_addr_prefix_eq(known->prefix, addr, known->prefix_len))
+        if (known != EMBED_NULL && known->snac && !known->route &&
+            idemip_ip6_addr_prefix_eq(known->prefix, addr, known->prefix_len))
         {
-            continue;
+            return EMBED_TRUE;
         }
-        if (!known->snac)
-        {
-            return EMBED_FALSE;
-        }
-        snac = EMBED_TRUE;
     }
 #else
     (void)args;
     (void)netif;
     (void)addr;
 #endif
-    return snac;
+    return EMBED_FALSE;
 }
 
 // An empty set of candidates, with the prefixes that the routers of each interface advertise now. ip6_select.h has the

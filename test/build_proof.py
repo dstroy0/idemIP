@@ -287,6 +287,15 @@ def jobs(tree):
              "    if (work[0] == 0xFFu)\n    {\n        return EMBED_TRUE;\n    }\n"),
              r"the verdict depends on the old octets"),
         ]),
+        # The build stays as it is, so a defect of the library shows as one in the control, which compiles the file again.
+        "regress": ([[sys.executable, REGRESS, "measure", tree.build, "--only", FROM_NO_ADDRESS]], [
+            ("a defect that changes nothing", once(DEFECTS, NO_ADDRESS, NO_ADDRESS.replace("+    if (EMBED_FALSE)", "+    if (0u == io->dst)")),
+             r"does not show: its case has the state 'passed'"),
+            ("a defect that the compiler refuses", once(DEFECTS, NO_ADDRESS, NO_ADDRESS.replace("+    if (EMBED_FALSE)", "+    if (")),
+             r"does not show: its case has the state 'no compile'"),
+            ("a case that fails with no defect in the file", in_function("src/icmp/icmp_in.c", "idemip_icmp_in_recv",
+             "    if (work)\n    {\n        return;\n    }\n"), r"failed with no fault in src/icmp/icmp_in\.c"),
+        ]),
         "verify-behavior": (verify_steps(tree, "behavior"), [
             ("a datagram that one compiler sends with another Time to Live", swapped("src/ip/ipv4.c", "c->f->ttl",
              "(embed_u8)(c->f->ttl - PLANTED)", "#ifdef __clang__\n#define PLANTED 1u\n#else\n#define PLANTED 0u\n#endif\n"),
@@ -346,6 +355,17 @@ def wrong_answers(name, table):
 
 
 OBJECTS = "tools/dev_env/objects.py"
+REGRESS = "tools/dev_env/regress.py"
+DEFECTS = "tools/dev_env/regress.txt"
+FROM_NO_ADDRESS = "an ICMPv4 message from no address gets an answer"
+NO_ADDRESS = "-    if (io->dst == 0u)\n+    if (EMBED_FALSE)\n"
+# The tools whose functions go empty in turn: the command on a build, and the functions that no defect here can show.
+EMPTIED = {
+    "objects": (OBJECTS, lambda tree: [sys.executable, OBJECTS, tree.build], ()),
+    # The search names cases and judges nothing, and test/tools_test.py has the functions that read the register.
+    "regress": (REGRESS, lambda tree: [sys.executable, REGRESS, "measure", tree.build, "--only", FROM_NO_ADDRESS],
+                ("whole", "finders", "parts", "planted", "suites", "faults")),
+}
 
 
 def functions_of(tree, name):
@@ -361,14 +381,15 @@ def emptied(tree, name, function):
     raise KeyError(function)
 
 
-def with_empty(tree, function, says):
-    """Whether objects.py with one empty function still fails and says what it must. With no @p says, whether it passes."""
-    whole = tree.read(OBJECTS)
+def with_empty(tree, tool, function, says):
+    """Whether a tool with one empty function still fails and says what it must. With no @p says, whether it passes."""
+    name, command, _ = EMPTIED[tool]
+    whole = tree.read(name)
     try:
-        tree.write(OBJECTS, emptied(tree, OBJECTS, function))
-        code, said = tree.run([sys.executable, OBJECTS, tree.build])
+        tree.write(name, emptied(tree, name, function))
+        code, said = tree.run(command(tree))
     finally:
-        tree.write(OBJECTS, whole)
+        tree.write(name, whole)
     return code == 0 if says is None else code != 0 and re.search(says, said) is not None
 
 
@@ -400,7 +421,9 @@ def main():
         return 1
     bad = 0
     # A function of the tool that goes empty must show: on the clean library, or as a defect that it does not find.
-    unseen = {one for one in functions_of(tree, OBJECTS) if with_empty(tree, one, None)} if args.job == "objects" else set()
+    name, _, skipped = EMPTIED.get(args.job, (None, None, ()))
+    parts = [one for one in functions_of(tree, name) if one not in skipped] if name else []
+    unseen = {one for one in parts if with_empty(tree, args.job, one, None)}
     for text, plant, says in defects:
         name, planted = plant(tree)
         before = tree.read(name)
@@ -409,7 +432,7 @@ def main():
         try:
             tree.write(name, planted)
             code, said = tree.run(*steps)
-            unseen = {one for one in unseen if with_empty(tree, one, says)}
+            unseen = {one for one in unseen if with_empty(tree, args.job, one, says)}
         finally:
             tree.write(name, before)
             if kept is not None:
@@ -420,7 +443,7 @@ def main():
         if not found:
             print("    exit %d\n    %s" % (code, "\n    ".join(said.splitlines()[-12:])))
     for one in sorted(unseen):
-        print("%s: %s is empty, and each defect still shows" % (OBJECTS, one))
+        print("%s: %s is empty, and each defect still shows" % (EMPTIED[args.job][0], one))
     return 1 if bad or unseen else 0
 
 

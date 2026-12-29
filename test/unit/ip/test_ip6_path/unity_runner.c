@@ -31,6 +31,8 @@ extern void test_a_link_local_destination_is_on_one_link(void);
 extern void test_the_mtu_is_the_lowest_one(void);
 extern void test_a_neighbor_and_a_group_have_an_estimate_too(void);
 extern void test_an_interface_without_neighbor_discovery_has_groups_alone(void);
+extern void test_the_address_of_a_snac_router_makes_no_prefix_known_local(void);
+extern void test_a_route_of_a_snac_router_leaves_the_address_of_this_host(void);
 extern void test_the_source_is_an_assigned_address_of_the_interface(void);
 extern void test_the_unspecified_source_goes_to_a_group_alone(void);
 extern void test_a_link_local_source_stays_before_the_router(void);
@@ -115,11 +117,13 @@ int main(void)
   run_test(test_the_mtu_is_the_lowest_one, "test_the_mtu_is_the_lowest_one", 489);
   run_test(test_a_neighbor_and_a_group_have_an_estimate_too, "test_a_neighbor_and_a_group_have_an_estimate_too", 522);
   run_test(test_an_interface_without_neighbor_discovery_has_groups_alone, "test_an_interface_without_neighbor_discovery_has_groups_alone", 547);
-  run_test(test_the_source_is_an_assigned_address_of_the_interface, "test_the_source_is_an_assigned_address_of_the_interface", 588);
-  run_test(test_the_unspecified_source_goes_to_a_group_alone, "test_the_unspecified_source_goes_to_a_group_alone", 622);
-  run_test(test_a_link_local_source_stays_before_the_router, "test_a_link_local_source_stays_before_the_router", 636);
-  run_test(test_the_source_and_the_router_are_a_pair, "test_the_source_and_the_router_are_a_pair", 646);
-  run_test(test_a_choice_keeps_the_policy_table, "test_a_choice_keeps_the_policy_table", 678);
+  run_test(test_the_address_of_a_snac_router_makes_no_prefix_known_local, "test_the_address_of_a_snac_router_makes_no_prefix_known_local", 577);
+  run_test(test_a_route_of_a_snac_router_leaves_the_address_of_this_host, "test_a_route_of_a_snac_router_leaves_the_address_of_this_host", 622);
+  run_test(test_the_source_is_an_assigned_address_of_the_interface, "test_the_source_is_an_assigned_address_of_the_interface", 670);
+  run_test(test_the_unspecified_source_goes_to_a_group_alone, "test_the_unspecified_source_goes_to_a_group_alone", 704);
+  run_test(test_a_link_local_source_stays_before_the_router, "test_a_link_local_source_stays_before_the_router", 718);
+  run_test(test_the_source_and_the_router_are_a_pair, "test_the_source_and_the_router_are_a_pair", 728);
+  run_test(test_a_choice_keeps_the_policy_table, "test_a_choice_keeps_the_policy_table", 760);
 
   return UNITY_END();
 }

@@ -2510,6 +2510,10 @@ void test_an_ecn_echo_at_one_segment_holds_the_next_one_until_the_timer(void)
         const embed_u32 rto = loaded(pcb)->rto;
         const embed_u32 due = table()->ctl.rtx_deadline;
         TEST_ASSERT_EQUAL_UINT32(g_now + rto, due);
+#if IDEMIP_ENABLE_TCP_PERSIST
+        TEST_ASSERT_EQUAL_UINT8_MESSAGE(IDEMIP_TCP_PERSIST_NONE, table()->ctl.persist_kind,
+                                        "the data waits for one timer alone");
+#endif
         tick_at(due - 1u);
         TEST_ASSERT_EQUAL_UINT(1u, g_logged);
         tick_at(due);

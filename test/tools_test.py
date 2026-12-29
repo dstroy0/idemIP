@@ -273,6 +273,35 @@ MARKS = Gate(
     ("lines_of",))
 
 
+DEFECTS = "tools/dev_env/regress.txt"
+REGRESS = Gate(
+    ["tools/dev_env/regress.py"], ["tools/dev_env/regress.py", DEFECTS],
+    [
+        Need("a repair that is no longer in its file", swap("src/icmp/icmp_in.c", "    if (io->dst == 0u)\n", "    if (io->dst == 1u)\n"),
+             r"has a repair that is not in src/icmp/icmp_in\.c one time"),
+        Need("a repair that is in its file two times", add("src/icmp/icmp_in.c", "\n    if (io->dst == 0u)\n"),
+             r"has a repair that is not in src/icmp/icmp_in\.c one time"),
+        Need("a case that is not in its suite",
+             add(DEFECTS, "\n[planted]\nsrc/checksum.c\ntest_checksum.test_planted\n-// The Internet checksum\n+// A\n"),
+             r"\[planted\] names a case that is not in its suite: test_checksum\.test_planted"),
+        Need("a suite that is not there", add(DEFECTS, "\n[planted]\nsrc/checksum.c\ntest_planted.test_planted\n-// A\n+// B\n"),
+             r"\[planted\] names a case that is not in its suite: test_planted\.test_planted"),
+        Need("a defect that is the same as the repair", swap(DEFECTS, "+    if (EMBED_FALSE)\n", "+    if (way->echo)\n"),
+             r"has a defect that is the same as the repair"),
+        Need("a file that is not of the library", swap(DEFECTS, "src/tcp/tcp_in.c\n", "test/tcp_in.c\n"),
+             r"names a file that is not in src/: test/tcp_in\.c"),
+        Need("two defects with one name", swap(DEFECTS, "[the reset of a connection has no timestamp]", "[a reset with no ACK bit has no TSecr]"),
+             r"\[a reset with no ACK bit has no TSecr\] is there 2 times"),
+        Need("a part with no code", add(DEFECTS, "\n[planted]\nsrc/checksum.c\ntest_checksum.test_planted\n"),
+             r"\[planted\] needs a file, a case and the code of the repair"),
+        Need("a line ahead of the first name", swap(DEFECTS, "\n[a TSecr", "\nsrc/tcp/tcp_in.c\n[a TSecr"), r"a line ahead of the first name"),
+        Need("a line that is no code", swap(DEFECTS, "\n+    if (EMBED_FALSE)\n", "\n    if (EMBED_FALSE)\n"), r"has a line that is no code"),
+    ],
+    ["A repair with no part in the register does not show. The person who makes the repair writes the part.",
+     "That the case fails for the defect shows only in a build. `build_proof.py regress` has the proof of that part."],
+    ("whole", "with_defect", "shown", "finders", "controls", "measure"))
+
+
 def hexed(name, after):
     """A defect that changes the first hexadecimal digit behind @p after in a file."""
     def plant(tree):
@@ -438,7 +467,7 @@ WCET = Gate(
 
 GATES = collections.OrderedDict([("wcet", WCET), ("guards", GUARDS), ("deadstate", DEADSTATE), ("counters", COUNTERS), ("entries", ENTRIES),
                                  ("suites", SUITES), ("quotations", QUOTATIONS), ("marks", MARKS),
-                                 ("tables", TABLES), ("sources", SOURCES), ("secrets", SECRETS)])
+                                 ("tables", TABLES), ("sources", SOURCES), ("secrets", SECRETS), ("regress", REGRESS)])
 
 
 # --- the proof ------------------------------------------------------------------------

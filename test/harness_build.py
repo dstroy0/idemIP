@@ -58,6 +58,7 @@ CHECKS = (
     ("wcet", ["tools/dev_env/wcet.py", "--check"]),
     ("wcet cases", ["test/wcet/wcet_test.py"]),
     ("coupling cases", ["test/coupling/coupling_test.py"]),
+    ("defects", ["tools/dev_env/regress.py"]),
     ("quotations", ["tools/dev_env/rfc.py", "--audit"]),
     ("secrets", ["tools/dev_env/secrets_scan.py"]),
     ("traceability", ["tools/dev_env/tracematrix.py", "--check"]),
@@ -606,6 +607,23 @@ def cmd_coupling(a):
     return status
 
 
+def cmd_regress(a):
+    """Each defect of tools/dev_env/regress.txt in its file again, and the case of it, which must fail."""
+    tree = copied(a, "regress")
+    jobs = max(1, (os.cpu_count() or 2) // 2)
+    common = fetched(tree, FAULTS + ["IDEMIP_CRYPTO_ALL=ON"] + libraries(a))
+
+    def work(name, more):
+        return build_one(name, common + more, tree, jobs, None, "build/" + name)
+
+    # A defect can be in code that a later method takes the place of, so there are two builds.
+    names = ("mutate", "mutate2")
+    if not at_once(a, [lambda one=one: work(*one) for one in zip(names, ([], OLDER))]):
+        return 1
+    command = [sys.executable, "tools/dev_env/regress.py", "measure"] + ["build/" + name for name in names]
+    return subprocess.run(command + (["--only", a.only] if a.only else []), cwd=tree, check=False).returncode
+
+
 def cmd_footprint(a):
     tree = copied(a, "footprint")
     for count in (5, 2):
@@ -764,6 +782,8 @@ def add_commands(sub):
     p = command("coupling", cmd_coupling, "a fault on each value that goes from one unit to another")
     p.add_argument("--write", action="store_true", help="put the values that no suite shows into the register")
     p.add_argument("--part", default="1/1", metavar="K/N", help="the values of one part of N, for N runs at the same time")
+    p = command("regress", cmd_regress, "each defect of tools/dev_env/regress.txt, and the case that fails for it")
+    p.add_argument("--only", metavar="NAME", help="the defect with this name alone")
     p = command("wcet", cmd_wcet, "the turns of each loop against its ceiling, and the time of each entry; needs Linux on x86-64")
     p.add_argument("what", nargs="?", choices=("all", "turns", "times"), default="all")
     p.add_argument("--runs", type=int, default=7, help="how many times each program runs")
