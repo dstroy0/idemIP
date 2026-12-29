@@ -280,3 +280,18 @@ src/tcp/tcp_out.c
 test_tcp_out.test_a_round_trip_inside_a_millisecond_leaves_a_window
 -    return (age != 0u) ? age : TCP_OUT_US_PER_MS;
 +    return age;
+
+[the loss of an MTU probe alone cuts the congestion window]
+src/tcp/tcp_out.c
+test_tcp_out.test_a_lone_lost_probe_leaves_the_window
+-    if (alone)
+-    {
+-        // The probe has the mark, so its first octets are what goes.
++    if (alone && smss == 0u)
++    {
+
+[a probe that is lost in the window of a timeout counts as one that arrived]
+src/tcp/tcp_out.c
+test_tcp_out.test_a_probe_lost_in_the_window_of_a_timeout_is_a_failure
+-        if ((io->ctl.flags & IDEMIP_TCP_CTL_PROBE) != 0u)
++        if (alone && !alone)

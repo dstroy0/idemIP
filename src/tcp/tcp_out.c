@@ -728,12 +728,20 @@ static embed_bool tcp_out_pmtu_converged(const TcpPcbCtl *ctl)
 // sec 7.3: "When probing has converged, a timer SHOULD be set. When the timer expires, search_high
 // should be reset to its initial value". @p was tells whether probing had converged before the call.
 //
+// The wait after a failed probe can be the longer one, and it stays then.
+//
 // RFC 4821 sec 7.3: "The value for this timer MUST NOT be less than 5 minutes"
 static void tcp_out_pmtu_raise_arm(TcpOutIo *io, embed_bool was)
 {
-    if (!was && tcp_out_pmtu_converged(&io->ctl))
+    if (was || !tcp_out_pmtu_converged(&io->ctl))
     {
-        io->ctl.pmtu_deadline = tcp_out_deadline(io->timer_args.now_ms, (embed_u32)IDEMIP_TCP_PLPMTU_RAISE_MS);
+        return;
+    }
+    const embed_u32 raise = tcp_out_deadline(io->timer_args.now_ms, (embed_u32)IDEMIP_TCP_PLPMTU_RAISE_MS);
+    // Explicit cast reads a distance on the clock as signed.
+    if (io->ctl.pmtu_deadline == (embed_u32)IDEMIP_TCP_TIMER_OFF || (embed_i32)(raise - io->ctl.pmtu_deadline) > 0)
+    {
+        io->ctl.pmtu_deadline = raise;
     }
 }
 
@@ -744,8 +752,9 @@ static void tcp_out_pmtu_raise_arm(TcpOutIo *io, embed_bool was)
 // packet of the window, and five times that after a timeout.
 static void tcp_out_pmtu_hold(TcpOutIo *io, embed_bool timeout)
 {
-    // Each caller sets cwnd to one SMSS or more first, so the window holds one packet or more.
-    const embed_u32 rounds = io->ctl.cwnd / io->timer_args.smss;
+    // A window that tcp_out_pmtu_lower made less than one packet has one round trip too.
+    const embed_u32 packets = io->ctl.cwnd / io->timer_args.smss;
+    const embed_u32 rounds = (packets != 0u) ? packets : 1u;
     const embed_u32 rtt = (io->ctl.srtt != 0u) ? io->ctl.srtt : (embed_u32)IDEMIP_TCP_RTO_INIT_MS;
     embed_u64 wait = (embed_u64)rounds * (embed_u64)rtt;
     wait = timeout ? (wait * 5u) : wait;
@@ -817,10 +826,14 @@ static void tcp_out_pmtu_verify(TcpOutIo *io, embed_bool timeout)
 // the same number of round trips as the current congestion window in packets." sec 7.6.3: "A time
 // interval that is five times the non-timeout failure case (Section 7.6.2) is RECOMMENDED."
 //
-// The loss takes the full congestion response of RFC 5681. RFC 4821 sec 7.6.2 says it "SHOULD NOT be
-// interpreted as congestion signal" only "When only the probe is lost", and this end cannot know that
-// at the loss. So it takes the response that is safe for the path.
+// @p alone tells that the loss detection has no other segment as lost. The caller then leaves the congestion window as
+// it is, and the wait of tcp_out_pmtu_hold bounds how frequently that occurs.
 //
+// RFC 4821 sec 4: "Suppressed congestion control MUST be rate limited such that it occurs less frequently than the
+// worst-case loss rate for TCP congestion control at a comparable data rate over the same path"
+// RFC 4821 sec 4: "This SHOULD be enforced by requiring a minimum headway between a suppressed congestion adjustment
+// (due to a failed probe) and the next attempted probe, which is equal to one round-trip time for each packet permitted
+// by the congestion window."
 // RFC 4821 sec 4: "To use PLPMTUD, a Packetization Layer MUST have a loss reporting mechanism that provides the sender
 // with timely and accurate indications of which packets were lost in the network."
 // RFC 4821 sec 6.1: "timeouts SHOULD NOT be used as the primary mechanism for loss indication unless there are no other
@@ -828,7 +841,7 @@ static void tcp_out_pmtu_verify(TcpOutIo *io, embed_bool timeout)
 // RFC 4821 sec 7.6: "When a probe has completed, the result SHOULD be processed as follows,"
 // RFC 4821 sec 7.6.4: "the state variables eff_pmtu, search_low, and search_high SHOULD NOT be updated, and the
 // same-sized probe SHOULD be attempted again as soon as the probing preconditions are met"
-static void tcp_out_pmtu_lost(TcpOutIo *io, embed_bool timeout)
+static void tcp_out_pmtu_lost(TcpOutIo *io, embed_bool timeout, embed_bool alone)
 {
     if ((io->ctl.flags & IDEMIP_TCP_CTL_PROBE) == 0u)
     {
@@ -842,7 +855,7 @@ static void tcp_out_pmtu_lost(TcpOutIo *io, embed_bool timeout)
         return;
     }
     io->ctl.flags &= (embed_u16)~IDEMIP_TCP_CTL_PROBE;
-    if (at < 0)
+    if (at < 0 || !alone)
     {
         io->ctl.flags |= (embed_u16)IDEMIP_TCP_CTL_PROBE_AGAIN;
         return;
@@ -856,6 +869,24 @@ static void tcp_out_pmtu_lost(TcpOutIo *io, embed_bool timeout)
     }
     tcp_out_pmtu_hold(io, timeout);
     tcp_out_pmtu_raise_arm(io, was);
+}
+
+// True where the first octet that waits for an ACK is the first one of a probe in flight.
+static embed_bool tcp_out_pmtu_first(const TcpOutIo *io)
+{
+    return (embed_bool)((io->ctl.flags & IDEMIP_TCP_CTL_PROBE) != 0u && io->vars.snd_una == io->ctl.probe_seq);
+}
+
+// The octets of a probe that is lost alone go again, and the congestion window stays. recover is the last one of them.
+//
+// RFC 4821 sec 7.6.2: "In this case alone, the loss SHOULD NOT be interpreted as congestion signal."
+// RFC 4821 sec 7.6.2: "A probe failure event is the one situation under which the Packetization Layer SHOULD ignore
+// loss as a congestion signal."
+static void tcp_out_pmtu_keep(TcpOutIo *io)
+{
+    io->ctl.recover = io->ctl.probe_seq + io->ctl.probe_len - 1u;
+    io->ctl.flags |= (embed_u16)IDEMIP_TCP_CTL_RECOVER_SET;
+    io->ctl.tx |= (embed_u16)IDEMIP_TCP_TX_KEPT;
 }
 
 // sec 7.7, a full-stop timeout at R1: "If eff_pmtu is larger than search_low, set eff_pmtu to
@@ -1691,6 +1722,7 @@ void idemip_tcp_out_rtx_expire(embed_u8 *work)
     io->ctl.recover = io->vars.snd_nxt - 1u;
     io->ctl.flags = (embed_u16)((io->ctl.flags | IDEMIP_TCP_CTL_RECOVER_SET) &
                                 ~(IDEMIP_TCP_CTL_RECOVERY | IDEMIP_TCP_CTL_RESCUE_SET));
+    io->ctl.tx = (embed_u16)(io->ctl.tx & ~IDEMIP_TCP_TX_KEPT);
     io->ctl.sacked_count = 0u;
 #if IDEMIP_ENABLE_TCP_RACK
     tcp_out_rack_rto(io);
@@ -1716,7 +1748,7 @@ void idemip_tcp_out_rtx_expire(embed_u8 *work)
     {
         io->ctl.backoff++;
     }
-    tcp_out_pmtu_lost(io, EMBED_TRUE);
+    tcp_out_pmtu_lost(io, EMBED_TRUE, EMBED_TRUE);
     // SND.WND has no part in this entry: a sender "SHOULD retransmit normally the old unacknowledged data" of a window
     // that shrinks (RFC 9293 sec 3.8.6 SHLD-16).
     //
@@ -2062,7 +2094,7 @@ static embed_bool tcp_out_lost(const TcpOutBoard *board, embed_u32 at, embed_u32
 // to HighACK outside loss recovery, and that offset is zero.
 static embed_u32 tcp_out_rxt_end(const TcpOutIo *io)
 {
-    if ((io->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) == 0u)
+    if ((io->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) == 0u && (io->ctl.tx & IDEMIP_TCP_TX_KEPT) == 0u)
     {
         return 0u;
     }
@@ -2189,9 +2221,6 @@ static void tcp_out_sack_rescue(TcpOutIo *io, const TcpOutBoard *board, embed_u3
 }
 #endif
 
-#if IDEMIP_ENABLE_TCP_PRR
-// --- RFC 9937, Proportional Rate Reduction ----------------------------------
-
 #if !IDEMIP_ENABLE_TCP_RACK
 // The offset of the octet after the highest hole that IsLost () marks, or 0 when it marks none. IsLost
 // () counts the ranges above an octet, so a hole that it marks has each lower hole marked too.
@@ -2212,6 +2241,9 @@ static embed_u32 tcp_out_lost_end(const TcpOutBoard *board, embed_u32 smss)
     return lost_end;
 }
 #endif
+
+#if IDEMIP_ENABLE_TCP_PRR
+// --- RFC 9937, Proportional Rate Reduction ----------------------------------
 
 // RFC 9937 sec 6.2: "With SACK, DeliveredData can be computed precisely as the change in SND.UNA, plus
 // the signed change in quantity of data marked SACKed in the scoreboard." This is that sum between the
@@ -2378,21 +2410,36 @@ static void tcp_out_sack_dupack(TcpOutIo *io)
         return;
     }
     // sec 5.1: "a new recovery phase (as described in Section 5) MUST NOT be initiated until HighACK is
-    // greater than or equal to the new value of RecoveryPoint."
-    if ((io->ctl.flags & IDEMIP_TCP_CTL_RECOVER_SET) != 0u && (embed_i32)(io->vars.snd_una - 1u - io->ctl.recover) < 0)
+    // greater than or equal to the new value of RecoveryPoint." While the octets of a lone probe go again, a hole past
+    // them is another loss.
+    const embed_u32 lost_end = tcp_out_lost_end(&board, smss);
+    const embed_bool further =
+        (embed_bool)((io->ctl.tx & IDEMIP_TCP_TX_KEPT) != 0u && lost_end > io->ctl.recover + 1u - io->vars.snd_una);
+    if (!further && (io->ctl.flags & IDEMIP_TCP_CTL_RECOVER_SET) != 0u &&
+        (embed_i32)(io->vars.snd_una - 1u - io->ctl.recover) < 0)
     {
         return;
     }
-    // (4.1) "RecoveryPoint = HighData"
-    io->ctl.recover = io->vars.snd_nxt - 1u;
-    io->ctl.flags |= (embed_u16)(IDEMIP_TCP_CTL_RECOVER_SET | IDEMIP_TCP_CTL_RECOVERY | IDEMIP_TCP_CTL_RESCUE_SET);
-    tcp_out_cc_lost(io);
+    const embed_bool alone = (embed_bool)(tcp_out_pmtu_first(io) && lost_end <= io->ctl.probe_len);
+    if (alone)
+    {
+        tcp_out_pmtu_keep(io);
+    }
+    else
+    {
+        // (4.1) "RecoveryPoint = HighData"
+        io->ctl.recover = io->vars.snd_nxt - 1u;
+        io->ctl.flags |= (embed_u16)(IDEMIP_TCP_CTL_RECOVER_SET | IDEMIP_TCP_CTL_RECOVERY | IDEMIP_TCP_CTL_RESCUE_SET);
+        io->ctl.tx = (embed_u16)(io->ctl.tx & ~IDEMIP_TCP_TX_KEPT);
+        tcp_out_cc_lost(io);
 #if IDEMIP_ENABLE_TCP_PRR
-    io->ctl.prr_lost_end = io->vars.snd_una + tcp_out_lost_end(&board, smss);
-    tcp_out_prr_begin(io, tcp_out_pipe(&board, 0u, smss));
+        io->ctl.prr_lost_end = io->vars.snd_una + lost_end;
+        tcp_out_prr_begin(io, tcp_out_pipe(&board, 0u, smss));
 #else
-    io->ctl.cwnd = io->ctl.ssthresh;
+        io->ctl.cwnd = io->ctl.ssthresh;
 #endif
+        tcp_out_cwr_owed(io);
+    }
     // (4.3) "Retransmit the first data segment presumed dropped -- the segment starting with sequence
     // number HighACK + 1. To prevent repeated retransmission of the same data or a premature rescue
     // retransmission, set both HighRxt and RescueRxt to the highest sequence number in the retransmitted
@@ -2408,8 +2455,7 @@ static void tcp_out_sack_dupack(TcpOutIo *io)
 #if IDEMIP_ENABLE_TCP_PRR
     io->ctl.prr_out += len; // RFC 9937 sec 6.3: "prr_out += (data sent)"
 #endif
-    tcp_out_cwr_owed(io);
-    tcp_out_pmtu_lost(io, EMBED_FALSE);
+    tcp_out_pmtu_lost(io, EMBED_FALSE, alone);
 }
 #endif
 
@@ -2709,6 +2755,22 @@ static void tcp_out_tlp_ack(TcpOutIo *io)
     }
 }
 
+// The end of the last segment that has the loss mark, as an offset above SND.UNA.
+static embed_u32 tcp_out_rack_lost_end(const TcpOutIo *io)
+{
+    embed_u32 end = 0u;
+    embed_u8 slot = io->ctl.rack_head;
+    for (embed_u8 left = io->ctl.rack_count; left != 0u; left--)
+    {
+        if ((io->ctl.rack_seg_flags[slot] & IDEMIP_TCP_RACK_SEG_LOST) != 0u)
+        {
+            end = tcp_out_rack_off(io, io->ctl.rack_seg_end[slot]);
+        }
+        slot = io->ctl.rack_seg_next[slot];
+    }
+    return end;
+}
+
 // The congestion response to the marks of one detection. RFC 8985 sec 9.3: RACK-TLP "only detects
 // losses; it does not modify the congestion control algorithm". Out of a recovery, the first mark starts
 // RFC 6675 sec 5 step (4)'s, with the fast retransmit of (4.3) on the lowest segment marked lost. sec
@@ -2717,6 +2779,10 @@ static void tcp_out_tlp_ack(TcpOutIo *io)
 // congestion response". RFC 9937 paces the window of a fast recovery, so only RTO
 // recovery takes that response with IDEMIP_ENABLE_TCP_PRR.
 //
+// An MTU probe that is lost alone starts no recovery. sack_next has the rest of its octets by their marks, and the mark
+// of another segment later has the response in full.
+//
+// RFC 4821 sec 4: "In this case alone, the normal congestion (window or data rate) reduction SHOULD be suppressed."
 // RFC 5681 sec 4.3: "cwnd (and ssthresh) MUST be lowered twice in this case."
 static void tcp_out_rack_respond(TcpOutIo *io, const TcpOutBoard *board, embed_u8 marked)
 {
@@ -2726,6 +2792,7 @@ static void tcp_out_rack_respond(TcpOutIo *io, const TcpOutBoard *board, embed_u
     }
     io->res.loss.rack = EMBED_TRUE;
     const embed_u32 smss = io->timer_args.smss;
+    const embed_bool alone = (embed_bool)(tcp_out_pmtu_first(io) && tcp_out_rack_lost_end(io) <= io->ctl.probe_len);
     if (tcp_out_rack_recovering(io))
     {
 #if IDEMIP_ENABLE_TCP_PRR
@@ -2740,6 +2807,17 @@ static void tcp_out_rack_respond(TcpOutIo *io, const TcpOutBoard *board, embed_u
             io->ctl.recover = io->vars.snd_nxt - 1u;
             tcp_out_cwr_owed(io);
         }
+        if ((io->ctl.flags & IDEMIP_TCP_CTL_PROBE) != 0u)
+        {
+            tcp_out_pmtu_lost(io, EMBED_FALSE, alone);
+        }
+        return;
+    }
+    if (alone)
+    {
+        // The probe has the mark, so its first octets are what goes.
+        io->res.loss.fast_rtx = tcp_out_rack_next(io, board, smss);
+        tcp_out_pmtu_lost(io, EMBED_FALSE, EMBED_TRUE);
         return;
     }
     // (4.1) "RecoveryPoint = HighData"
@@ -2760,7 +2838,7 @@ static void tcp_out_rack_respond(TcpOutIo *io, const TcpOutBoard *board, embed_u
 #endif
     }
     tcp_out_cwr_owed(io);
-    tcp_out_pmtu_lost(io, EMBED_FALSE);
+    tcp_out_pmtu_lost(io, EMBED_FALSE, EMBED_FALSE);
 }
 
 // The timers after a detection. RFC 8985 sec 6.2 step 5: "If timeout != 0 Arm the RACK timer to call
@@ -3093,18 +3171,29 @@ void idemip_tcp_out_cc_dupack(embed_u8 *work)
         return;
     }
     const embed_u32 recover = ((io->ctl.flags & IDEMIP_TCP_CTL_RECOVER_SET) != 0u) ? io->ctl.recover : io->vars.iss;
-    // "the acknowledgment 'ack_number' covers more than recover when ack_number - 1 > recover"
-    if ((embed_i32)(io->vars.snd_una - 1u - recover) <= 0)
+    // "the acknowledgment 'ack_number' covers more than recover when ack_number - 1 > recover". While the octets of a
+    // lone probe go again, no recovery covers the ACK.
+    if ((io->ctl.tx & IDEMIP_TCP_TX_KEPT) == 0u && (embed_i32)(io->vars.snd_una - 1u - recover) <= 0)
     {
+        return;
+    }
+    if (tcp_out_pmtu_first(io))
+    {
+        // RFC 4821 sec 6.1: "implicit mechanisms such as TCP Reno style duplicate acknowledgments counting are
+        // sufficient." The three ACKs name the probe, and no other segment.
+        tcp_out_pmtu_keep(io);
+        io->res.loss.fast_rtx = EMBED_TRUE;
+        tcp_out_pmtu_lost(io, EMBED_FALSE, EMBED_TRUE);
         return;
     }
     io->ctl.recover = io->vars.snd_nxt - 1u;
     io->ctl.flags |= (embed_u16)(IDEMIP_TCP_CTL_RECOVER_SET | IDEMIP_TCP_CTL_RECOVERY);
+    io->ctl.tx = (embed_u16)(io->ctl.tx & ~IDEMIP_TCP_TX_KEPT);
     tcp_out_cc_lost(io);
     io->ctl.cwnd = io->ctl.ssthresh + (io->timer_args.smss << 1) + io->timer_args.smss;
     io->res.loss.fast_rtx = EMBED_TRUE;
     tcp_out_cwr_owed(io);
-    tcp_out_pmtu_lost(io, EMBED_FALSE);
+    tcp_out_pmtu_lost(io, EMBED_FALSE, EMBED_FALSE);
 }
 
 // The check of RFC 6582 sec 3.2 step 2 and the once-a-window rule of RFC 3168 sec 6.1.2 compare SND.UNA with a sequence
@@ -3170,6 +3259,18 @@ void idemip_tcp_out_cc_recover(embed_u8 *work)
     if ((io->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) == 0u)
     {
         io->ctl.dupacks = 0u;
+        if ((io->ctl.tx & IDEMIP_TCP_TX_KEPT) != 0u)
+        {
+            // Explicit cast reads a modular distance with its sign.
+            if ((embed_i32)(io->vars.snd_una - 1u - io->ctl.recover) < 0)
+            {
+                // The next octets of the probe. With SACK, sack_next has them.
+                io->res.loss.partial = (embed_bool)((io->ctl.flags & IDEMIP_TCP_CTL_SACK_OK) == 0u);
+                return;
+            }
+            io->ctl.tx = (embed_u16)(io->ctl.tx & ~IDEMIP_TCP_TX_KEPT);
+            io->ctl.recover = io->vars.snd_una - 2u; // this ACK covers it, as tcp_out_recover_follow has it
+        }
         tcp_out_recover_follow(io);
         return;
     }
@@ -3272,7 +3373,8 @@ void idemip_tcp_out_sack_next(embed_u8 *work)
     }
 #else
     const embed_bool recovery = ((io->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) != 0u) ? EMBED_TRUE : EMBED_FALSE;
-    if (recovery && tcp_out_sack_hole(io, &board, smss, EMBED_TRUE))
+    const embed_bool kept = ((io->ctl.tx & IDEMIP_TCP_TX_KEPT) != 0u) ? EMBED_TRUE : EMBED_FALSE;
+    if ((recovery || kept) && tcp_out_sack_hole(io, &board, smss, EMBED_TRUE))
     {
         // NextSeg () rule (1) found a lost hole.
     }
@@ -4108,14 +4210,15 @@ void idemip_tcp_out_urgent(embed_u8 *work)
 // data". True when a reduction already covers the window that SND.UNA is in: fast recovery, a fast
 // retransmit or a timeout under RFC 6582 recover, or an earlier echo under ecn_recover. The test is the
 // one RFC 6582 sec 3.2 step 2 makes, "the acknowledgment 'ack_number' covers more than recover when
-// ack_number - 1 > recover".
+// ack_number - 1 > recover". The recover of a lone probe has no reduction behind it.
 static embed_bool tcp_out_window_cut(const TcpOutIo *io)
 {
     if ((io->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) != 0u)
     {
         return EMBED_TRUE;
     }
-    if ((io->ctl.flags & IDEMIP_TCP_CTL_RECOVER_SET) != 0u && (embed_i32)(io->vars.snd_una - 1u - io->ctl.recover) <= 0)
+    if ((io->ctl.tx & IDEMIP_TCP_TX_KEPT) == 0u && (io->ctl.flags & IDEMIP_TCP_CTL_RECOVER_SET) != 0u &&
+        (embed_i32)(io->vars.snd_una - 1u - io->ctl.recover) <= 0)
     {
         return EMBED_TRUE;
     }
@@ -6435,7 +6538,7 @@ static void tcp_out_shrunk(embed_u8 *work, embed_u16 pcb, TcpOutWay *way)
     {
         io->ctl.recover = io->vars.snd_nxt - 1u;
         io->ctl.flags |= (embed_u16)IDEMIP_TCP_CTL_RECOVER_SET;
-        io->ctl.tx |= (embed_u16)IDEMIP_TCP_TX_GO_BACK;
+        io->ctl.tx = (embed_u16)((io->ctl.tx & ~IDEMIP_TCP_TX_KEPT) | IDEMIP_TCP_TX_GO_BACK);
     }
     io->ctl.tx |= (embed_u16)IDEMIP_TCP_TX_ONE;
     tcp_out_store(work, pcb);

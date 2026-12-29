@@ -363,6 +363,12 @@ static inline void idemip_tcp_rcv_advance(IdemIpTcpVars *vars, embed_u32 count)
 #define IDEMIP_TCP_TX_ECN_HOLD (1u << 11)
 
 /**
+ * @brief An MTU probe was lost alone, and its octets up to @ref TcpPcbCtl::recover go again with no cut of the
+ * congestion window (RFC 4821 sec 7.6.2). With RFC 8985, the marks of its segments say this.
+ */
+#define IDEMIP_TCP_TX_KEPT (1u << 12)
+
+/**
  * @brief The values of @ref TcpPcbCtl::hystart_phase, where RFC 9406 HyStart++ stands.
  *
  * @var IDEMIP_TCP_HYSTART_OFF  HyStart++ does not run: cc_init has not started it, or a congestion

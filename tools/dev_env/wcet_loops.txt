@@ -865,6 +865,7 @@ tcp_out_rack_min_rtt | for embed_u8 left = io->ctl.rack_count; left != 0u; left-
 tcp_out_rack_deliver | for embed_u8 left = io->ctl.rack_count; left != 0u; left-- | define | IDEMIP_TCP_RACK_SEGS
 tcp_out_rack_deliver | while io->ctl.rack_count != 0u && (embed_i32)(io->vars.snd_una - io->ctl.rack_seg_end[io->ctl.rack_head]) >= 0 | define | IDEMIP_TCP_RACK_SEGS
 tcp_out_rack_detect | for embed_u8 left = io->ctl.rack_count; left != 0u; left-- | define | IDEMIP_TCP_RACK_SEGS
+tcp_out_rack_lost_end | for embed_u8 left = io->ctl.rack_count; left != 0u; left-- | define | IDEMIP_TCP_RACK_SEGS
 tcp_out_tlp_probe | while walk != io->ctl.rack_tail | define | IDEMIP_TCP_RACK_SEGS
 tcp_out_accecn_option | for embed_u8 left = blocks;; left-- | define | IDEMIP_TCP_SACK_BLOCKS_MAX + 1
 tcp_out_gather | while at != IDEMIP_TCP_PCB_NONE && done < len | define | IDEMIP_TCP_SEGS | each row is in the list one time

@@ -3671,6 +3671,40 @@ void test_the_path_mtu_search_sends_a_probe(void)
     expect_data(before, 1500u, SEG, IDEMIP_TCP_ACK | IDEMIP_TCP_PSH);
 }
 
+// The path drops the probe and names no size. The peer has the three segments behind it, so the octets of the probe go
+// again in segments of the known size, one for each ACK, and the window stays.
+//
+// RFC 4821 sec 7.6.2: "In this case alone, the loss SHOULD NOT be interpreted as congestion signal."
+// RFC 4821 sec 10.1: "Data in the probe gap will need to be retransmitted with multiple smaller segments."
+void test_a_probe_that_the_path_drops_goes_again_with_the_window_as_it_is(void)
+{
+    const embed_u16 pcb = after_a_black_hole(300u, 576u);
+    // One segment arrives first. RFC 6582 sec 3.2 step 2 has no fast retransmit ahead of an ACK of data.
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, 100u));
+    acknowledge(100u, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 100u, 398u + (3u * 260u)));
+    TEST_ASSERT_EQUAL_UINT(5u, g_logged);
+    expect_data(1u, 100u, 398u, IDEMIP_TCP_ACK);
+    const embed_u32 window = loaded(pcb)->cwnd;
+    g_now = NOW + 20u;
+    for (unsigned i = 0u; i < 3u; i++)
+    {
+        acknowledge(100u, PEER_WINDOW);
+    }
+    TEST_ASSERT_EQUAL_UINT(6u, g_logged);
+    expect_data(5u, 100u, 260u, IDEMIP_TCP_ACK);
+    TEST_ASSERT_EQUAL_UINT32(window, loaded(pcb)->cwnd);
+    TEST_ASSERT_EQUAL_UINT16(300u, table()->ctl.eff_pmtu);
+    TEST_ASSERT_EQUAL_UINT16(437u, table()->ctl.search_high);
+    acknowledge(360u, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_UINT(7u, g_logged);
+    expect_data(6u, 360u, 260u, IDEMIP_TCP_ACK);
+    acknowledge(498u + (3u * 260u), PEER_WINDOW);
+    TEST_ASSERT_EQUAL_UINT(7u, g_logged);
+    TEST_ASSERT_TRUE(loaded(pcb)->cwnd >= window);
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(300u, table()->ctl.eff_pmtu, "the ACK of small segments is no ACK of the probe");
+}
+
 // --- the client of RFC 7413 ------------------------------------------------------------------------------
 
 #if IDEMIP_ENABLE_TCP_FASTOPEN

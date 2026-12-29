@@ -3199,8 +3199,10 @@ void test_losses_after_a_larger_mtu_bring_the_one_before_back(void)
 
 // sec 7.6.2: "set search_high to the probe size minus one", and "PLPMTUD MUST NOT probe again until an
 // interval that is larger than the expected interval between congestion control events", "the same
-// number of round trips as the current congestion window in packets". Fast retransmit sets cwnd to
-// the cut of 4222 and 3 * 500, one round trip of 100 milliseconds for each whole packet of 500.
+// number of round trips as the current congestion window in packets". The window stays at 20000, which is one round
+// trip of 100 milliseconds for each whole packet of 500.
+//
+// RFC 4821 sec 7.6.2: "In this case alone, the loss SHOULD NOT be interpreted as congestion signal."
 //
 // RFC 4821 sec 4: "To use PLPMTUD, a Packetization Layer MUST have a loss reporting mechanism that provides the sender
 // with timely and accurate indications of which packets were lost in the network."
@@ -3222,12 +3224,117 @@ void test_a_probe_lost_alone_lowers_search_high_and_holds_the_next_probe_back(vo
         TcpCc.dupack(work_a);
     }
     TEST_ASSERT_TRUE(IO(work_a)->res.loss.fast_rtx);
-    TEST_ASSERT_EQUAL_UINT32(CC_CUT(4222u) + 1500u, IO(work_a)->ctl.cwnd);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(20000u, IO(work_a)->ctl.cwnd, "the loss of the probe alone is no congestion");
+    TEST_ASSERT_EQUAL_HEX16(0u, IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_RECOVERY);
     TEST_ASSERT_EQUAL_UINT16(1261u, IO(work_a)->ctl.search_high);
     TEST_ASSERT_EQUAL_UINT16(1024u, IO(work_a)->ctl.eff_pmtu);
     TEST_ASSERT_EQUAL_UINT16(0u,
                              (embed_u16)(IO(work_a)->ctl.flags & (IDEMIP_TCP_CTL_PROBE | IDEMIP_TCP_CTL_PROBE_AGAIN)));
-    TEST_ASSERT_EQUAL_UINT32(5000u + (100u * ((CC_CUT(4222u) + 1500u) / 500u)), IO(work_a)->ctl.pmtu_deadline);
+    TEST_ASSERT_EQUAL_UINT32(5000u + (100u * (20000u / 500u)), IO(work_a)->ctl.pmtu_deadline);
+}
+
+// With no SACK, each ACK inside the octets of the probe brings the next segment of them, and the window stays. The
+// first loss past the probe has the response of standard congestion control.
+//
+// RFC 4821 sec 4: "If any other data loss is detected, standard congestion control MUST take place."
+void test_the_octets_of_a_lone_probe_go_again_with_no_sack(void)
+{
+    upward_conn(work_a);
+    TcpPmtu.probe(work_a);
+    IO(work_a)->vars.snd_nxt = 5222u;
+    IO(work_a)->timer_args.flight = 4222u;
+    for (int i = 0; i < 3; i++)
+    {
+        TcpCc.dupack(work_a);
+    }
+    IO(work_a)->vars.snd_una = 1500u;
+    IO(work_a)->timer_args.acked = 500u;
+    TcpCc.recover(work_a);
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->res.loss.partial, "the next octets of the probe go");
+    TEST_ASSERT_EQUAL_UINT32(20000u, IO(work_a)->ctl.cwnd);
+    // An ECN-Echo is a sign of its own. No cut of the window covers it.
+    IO(work_a)->ctl.flags |= (embed_u16)IDEMIP_TCP_CTL_ECN_OK;
+    const TcpPcbCtl kept = IO(work_a)->ctl;
+    IO(work_a)->timer_args.flight = 3722u;
+    TcpCc.ecn(work_a);
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->ctl.cwnd < 20000u, "the ECN-Echo has its response");
+    IO(work_a)->ctl = kept;
+    // The probe is whole, and the segment behind it is lost.
+    IO(work_a)->vars.snd_una = 2222u;
+    IO(work_a)->timer_args.acked = 722u;
+    TcpCc.recover(work_a);
+    TEST_ASSERT_FALSE(IO(work_a)->res.loss.partial);
+    IO(work_a)->timer_args.flight = 3000u;
+    for (int i = 0; i < 3; i++)
+    {
+        TcpCc.dupack(work_a);
+    }
+    TEST_ASSERT_TRUE(IO(work_a)->res.loss.fast_rtx);
+    TEST_ASSERT_EQUAL_HEX16(IDEMIP_TCP_CTL_RECOVERY, IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_RECOVERY);
+    TEST_ASSERT_EQUAL_UINT32(CC_CUT(3000u) + 1500u, IO(work_a)->ctl.cwnd);
+}
+
+// A retransmission of the probe's octets that is lost too is a loss of an ordinary segment.
+void test_a_second_loss_inside_the_octets_of_a_probe_cuts_the_window(void)
+{
+    upward_conn(work_a);
+    TcpPmtu.probe(work_a);
+    IO(work_a)->vars.snd_nxt = 5222u;
+    IO(work_a)->timer_args.flight = 4222u;
+    for (int i = 0; i < 3; i++)
+    {
+        TcpCc.dupack(work_a);
+    }
+    IO(work_a)->vars.snd_una = 1500u;
+    IO(work_a)->timer_args.acked = 500u;
+    TcpCc.recover(work_a);
+    IO(work_a)->timer_args.flight = 3722u;
+    for (int i = 0; i < 3; i++)
+    {
+        TcpCc.dupack(work_a);
+    }
+    TEST_ASSERT_TRUE(IO(work_a)->res.loss.fast_rtx);
+    TEST_ASSERT_EQUAL_UINT32(CC_CUT(3722u) + 1500u, IO(work_a)->ctl.cwnd);
+}
+
+// RFC 6675 with SACK. The octets of the probe go again by rule (1) of NextSeg (), with no cut. A hole past the probe
+// that is lost starts the recovery.
+//
+// RFC 4821 sec 4: "In this case alone, the normal congestion (window or data rate) reduction SHOULD be suppressed."
+void test_the_octets_of_a_lone_probe_go_again_by_the_scoreboard(void)
+{
+#if !IDEMIP_ENABLE_TCP_RACK
+    for (int more = 0; more < 2; more++)
+    {
+        upward_conn(work_a);
+        TcpPmtu.probe(work_a);
+        IO(work_a)->ctl.flags |= (embed_u16)IDEMIP_TCP_CTL_SACK_OK;
+        IO(work_a)->vars.snd_nxt = 7222u;
+        IO(work_a)->timer_args.flight = 6222u;
+        IO(work_a)->send_args.eff_snd_mss = 500u;
+        sacked(work_a, 0u, 2222u, 3722u);
+        TcpCc.dupack(work_a);
+        TEST_ASSERT_TRUE(IO(work_a)->res.loss.fast_rtx);
+        TEST_ASSERT_EQUAL_UINT32(1000u, IO(work_a)->res.seg.seq);
+        TEST_ASSERT_EQUAL_UINT32(500u, IO(work_a)->res.seg.len);
+        TEST_ASSERT_EQUAL_UINT32(20000u, IO(work_a)->ctl.cwnd);
+        TEST_ASSERT_EQUAL_UINT16(1261u, IO(work_a)->ctl.search_high);
+        TcpCc.sack_next(work_a);
+        TEST_ASSERT_EQUAL_UINT32(1500u, IO(work_a)->res.seg.seq);
+        TEST_ASSERT_EQUAL_UINT32(500u, IO(work_a)->res.seg.len);
+        if (more != 0)
+        {
+            sacked(work_a, 1u, 4222u, 5722u);
+        }
+        TcpCc.dupack(work_a);
+        TEST_ASSERT_EQUAL_INT(more, IO(work_a)->res.loss.fast_rtx);
+        TEST_ASSERT_EQUAL_HEX16((more != 0) ? IDEMIP_TCP_CTL_RECOVERY : 0u,
+                                IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_RECOVERY);
+        TEST_ASSERT_TRUE((IO(work_a)->ctl.cwnd < 20000u) == (more != 0));
+    }
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_TCP_RACK is 1");
+#endif
 }
 
 // sec 7.6.3: "A time interval that is five times the non-timeout failure case (Section 7.6.2) is
@@ -3300,6 +3407,15 @@ void test_a_failed_probe_below_eff_pmtu_brings_eff_pmtu_down_and_convergence_set
     TEST_ASSERT_EQUAL_UINT16(1250u, IO(work_a)->ctl.eff_pmtu);
     TEST_ASSERT_EQUAL_UINT16(1261u, IO(work_a)->ctl.search_high);
     TEST_ASSERT_EQUAL_UINT32(5000u + (embed_u32)IDEMIP_TCP_PLPMTU_RAISE_MS, IO(work_a)->ctl.pmtu_deadline);
+
+    // Five round trips of 150 seconds are the longer wait, so the raise timer does not cut it.
+    upward_conn(work_a);
+    TcpPmtu.probe(work_a);
+    IO(work_a)->ctl.eff_pmtu = 1400u;
+    IO(work_a)->ctl.search_low = 1250u;
+    IO(work_a)->ctl.srtt = 150000u;
+    TcpTimer.rtx_expire(work_a);
+    TEST_ASSERT_EQUAL_UINT32(5000u + 750000u, IO(work_a)->ctl.pmtu_deadline);
 }
 
 // sec 7.7 at R1: "If eff_pmtu is larger than search_low, set eff_pmtu to search_low. Otherwise, set both
@@ -4481,6 +4597,117 @@ static void fast_link(embed_u8 *w)
     rack_send(w, 2500u, 500u, clock_at(w, 1000150u));
     sacked(w, 0u, 2500u, 3000u);
     rack_ack_at(w, 2000u, clock_at(w, 1000500u));
+}
+
+// A probe of 980 octets at SND.UNA, and @p behind segments of 500 after it.
+static void probe_flight(embed_u8 *w, embed_u32 behind)
+{
+    rack_conn(w);
+    IO(w)->ctl.flags |= (embed_u16)(IDEMIP_TCP_CTL_PROBE | IDEMIP_TCP_CTL_ECN_OK);
+    IO(w)->ctl.eff_pmtu = 540u;
+    IO(w)->ctl.search_low = 540u;
+    IO(w)->ctl.search_high = 1500u;
+    IO(w)->ctl.probe_size = 1020u;
+    IO(w)->ctl.probe_len = 980u;
+    IO(w)->ctl.probe_seq = 2000u;
+    IO(w)->vars.snd_nxt = 2980u;
+    rack_send(w, 2000u, 980u, 1000u);
+    rack_flight(w, behind, 1000u, 0u);
+}
+
+// The peer has each segment but the probe. The path did not take its size, and nothing says that it is full. The octets
+// of the probe go again in segments of the known size, and the window stays.
+//
+// RFC 4821 sec 4: "Normal congestion control algorithms MUST remain in effect under all conditions except when only an
+// isolated probe packet is detected as lost."
+// RFC 4821 sec 4: "In this case alone, the normal congestion (window or data rate) reduction SHOULD be suppressed."
+// RFC 4821 sec 7.6.2: "In this case alone, the loss SHOULD NOT be interpreted as congestion signal."
+// RFC 4821 sec 7.6.2: "A probe failure event is the one situation under which the Packetization Layer SHOULD ignore
+// loss as a congestion signal."
+// RFC 4821 sec 4: "Suppressed congestion control MUST be rate limited such that it occurs less frequently than the
+// worst-case loss rate for TCP congestion control at a comparable data rate over the same path"
+// RFC 4821 sec 4: "This SHOULD be enforced by requiring a minimum headway between a suppressed congestion adjustment
+// (due to a failed probe) and the next attempted probe, which is equal to one round-trip time for each packet permitted
+// by the congestion window."
+// RFC 4821 sec 7.6.2: "PLPMTUD MUST NOT probe again until an interval that is larger than the expected interval between
+// congestion control events."
+void test_a_lone_lost_probe_leaves_the_window(void)
+{
+    probe_flight(work_a, 4u);
+    sacked(work_a, 0u, 2980u, 4480u);
+    rack_ack_at(work_a, 2000u, 1100u);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(10000u, IO(work_a)->ctl.cwnd, "the loss of the probe alone is no congestion");
+    TEST_ASSERT_EQUAL_UINT32(65535u, IO(work_a)->ctl.ssthresh);
+    TEST_ASSERT_EQUAL_HEX16(0u, IO(work_a)->ctl.flags & (IDEMIP_TCP_CTL_RECOVERY | IDEMIP_TCP_CTL_CWR_OWED |
+                                                         IDEMIP_TCP_CTL_PROBE | IDEMIP_TCP_CTL_PROBE_AGAIN));
+    TEST_ASSERT_EQUAL_UINT16(1019u, IO(work_a)->ctl.search_high);
+    // Twenty packets in the window, and twenty round trips of 100 ms.
+    TEST_ASSERT_EQUAL_UINT32(1100u + (100u * (10000u / 500u)), IO(work_a)->ctl.pmtu_deadline);
+    TEST_ASSERT_TRUE(IO(work_a)->res.loss.fast_rtx);
+    TEST_ASSERT_EQUAL_UINT32(2000u, IO(work_a)->res.seg.seq);
+    TEST_ASSERT_EQUAL_UINT32(500u, IO(work_a)->res.seg.len);
+    rack_send(work_a, 2000u, 500u, 1100u);
+    TcpCc.sack_next(work_a);
+    TEST_ASSERT_EQUAL_UINT32(2500u, IO(work_a)->res.seg.seq);
+    TEST_ASSERT_EQUAL_UINT32(480u, IO(work_a)->res.seg.len);
+    rack_send(work_a, 2500u, 480u, 1100u);
+
+    // A segment that is lost after that is a sign of congestion.
+    rack_flight(work_a, 3u, 1150u, 0u);
+    sacked(work_a, 1u, 4980u, 6480u);
+    rack_ack_at(work_a, 2000u, 1260u);
+    TEST_ASSERT_EQUAL_HEX16(IDEMIP_TCP_CTL_RECOVERY, IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_RECOVERY);
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->ctl.ssthresh < 10000u, "the other loss has the standard response");
+}
+
+// RFC 4821 sec 7.6.4: "The presence of other losses near the loss of the probe may indicate that the probe was lost due
+// to congestion rather than due to an MTU limitation."
+// RFC 4821 sec 4: "If any other data loss is detected, standard congestion control MUST take place."
+void test_a_probe_lost_with_another_segment_cuts_the_window_and_goes_again(void)
+{
+    probe_flight(work_a, 4u);
+    sacked(work_a, 0u, 3480u, 4980u);
+    rack_ack_at(work_a, 2000u, 1100u);
+    TEST_ASSERT_EQUAL_HEX16(IDEMIP_TCP_CTL_RECOVERY, IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_RECOVERY);
+    TEST_ASSERT_TRUE(IO(work_a)->ctl.ssthresh < 10000u);
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(1500u, IO(work_a)->ctl.search_high, "the path can take the size");
+    TEST_ASSERT_EQUAL_HEX16(IDEMIP_TCP_CTL_PROBE_AGAIN,
+                            IO(work_a)->ctl.flags & (IDEMIP_TCP_CTL_PROBE | IDEMIP_TCP_CTL_PROBE_AGAIN));
+}
+
+// The segment ahead of the probe is lost, and the peer has the probe. The loss is one of congestion, and it says
+// nothing of the size of the probe.
+//
+// RFC 4821 sec 7.6.4: "the same-sized probe SHOULD be attempted again as soon as the probing preconditions are met"
+void test_a_loss_ahead_of_a_probe_cuts_the_window(void)
+{
+    probe_flight(work_a, 4u);
+    IO(work_a)->ctl.probe_seq = 2980u;
+    IO(work_a)->ctl.probe_len = 500u;
+    sacked(work_a, 0u, 2980u, 4480u);
+    rack_ack_at(work_a, 2000u, 1100u);
+    TEST_ASSERT_EQUAL_HEX16(IDEMIP_TCP_CTL_RECOVERY, IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_RECOVERY);
+    TEST_ASSERT_TRUE(IO(work_a)->ctl.ssthresh < 10000u);
+    TEST_ASSERT_EQUAL_UINT16(1500u, IO(work_a)->ctl.search_high);
+    TEST_ASSERT_EQUAL_HEX16(IDEMIP_TCP_CTL_PROBE_AGAIN,
+                            IO(work_a)->ctl.flags & (IDEMIP_TCP_CTL_PROBE | IDEMIP_TCP_CTL_PROBE_AGAIN));
+}
+
+// SND.UNA is still in the window of an earlier timeout, which cut cwnd. The octets of the probe go again in small
+// segments, and their ACK is no sign that the path takes the size of the probe.
+void test_a_probe_lost_in_the_window_of_a_timeout_is_a_failure(void)
+{
+    probe_flight(work_a, 4u);
+    IO(work_a)->ctl.flags |= (embed_u16)IDEMIP_TCP_CTL_RECOVER_SET;
+    IO(work_a)->ctl.recover = 2400u;
+    sacked(work_a, 0u, 2980u, 4480u);
+    rack_ack_at(work_a, 2000u, 1100u);
+    TEST_ASSERT_EQUAL_HEX16(0u, IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_PROBE);
+    TEST_ASSERT_EQUAL_UINT16(1019u, IO(work_a)->ctl.search_high);
+    IO(work_a)->vars.snd_una = 4980u;
+    IO(work_a)->pmtu_args.mtu = 0u;
+    TcpPmtu.acked(work_a);
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(540u, IO(work_a)->ctl.eff_pmtu, "no segment of the size of the probe arrived");
 }
 
 // RFC 8985 sec 4: "the sender MUST store its most recent transmission time with a timestamp whose granularity is finer
