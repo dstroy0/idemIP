@@ -152,6 +152,9 @@ extern void test_a_sack_block_marks_the_scoreboard_and_reports_new_information(v
 extern void test_a_cumulative_acknowledgment_trims_the_scoreboard(void);
 extern void test_a_sack_block_outside_the_flight_is_not_kept(void);
 extern void test_a_full_scoreboard_gives_way_from_its_highest_range(void);
+#if (IDEMIP_ENABLE_TCP_DSACK)
+extern void test_a_duplicate_takes_no_place_in_a_full_sack_option(void);
+#endif
 extern void test_a_dsack_block_is_reported_with_its_edges(void);
 extern void test_a_connection_without_sack_keeps_no_scoreboard(void);
 extern void test_parse_keeps_the_two_bits_of_the_ecn_field(void);
@@ -375,25 +378,28 @@ int main(void)
   run_test(test_a_cumulative_acknowledgment_trims_the_scoreboard, "test_a_cumulative_acknowledgment_trims_the_scoreboard", 2981);
   run_test(test_a_sack_block_outside_the_flight_is_not_kept, "test_a_sack_block_outside_the_flight_is_not_kept", 3006);
   run_test(test_a_full_scoreboard_gives_way_from_its_highest_range, "test_a_full_scoreboard_gives_way_from_its_highest_range", 3022);
-  run_test(test_a_dsack_block_is_reported_with_its_edges, "test_a_dsack_block_is_reported_with_its_edges", 3052);
-  run_test(test_a_connection_without_sack_keeps_no_scoreboard, "test_a_connection_without_sack_keeps_no_scoreboard", 3077);
-  run_test(test_parse_keeps_the_two_bits_of_the_ecn_field, "test_parse_keeps_the_two_bits_of_the_ecn_field", 3092);
-  run_test(test_a_listener_that_takes_part_answers_an_ecn_setup_syn_with_an_ecn_setup_syn_ack, "test_a_listener_that_takes_part_answers_an_ecn_setup_syn_with_an_ecn_setup_syn_ack", 3106);
-  run_test(test_a_listener_sends_a_plain_syn_ack_unless_both_ends_take_part, "test_a_listener_sends_a_plain_syn_ack_unless_both_ends_take_part", 3126);
-  run_test(test_the_active_end_uses_ecn_only_after_an_ecn_setup_syn_ack, "test_the_active_end_uses_ecn_only_after_an_ecn_setup_syn_ack", 3151);
-  run_test(test_a_simultaneous_open_answers_an_ecn_setup_syn_with_an_ecn_setup_syn_ack, "test_a_simultaneous_open_answers_an_ecn_setup_syn_with_an_ecn_setup_syn_ack", 3174);
-  run_test(test_a_ce_data_packet_starts_the_echo_and_a_cwr_packet_ends_it, "test_a_ce_data_packet_starts_the_echo_and_a_cwr_packet_ends_it", 3193);
-  run_test(test_ce_on_a_pure_ack_or_off_an_ecn_connection_starts_no_echo, "test_ce_on_a_pure_ack_or_off_an_ecn_connection_starts_no_echo", 3224);
-  run_test(test_a_ce_window_probe_starts_the_echo, "test_a_ce_window_probe_starts_the_echo", 3244);
-  run_test(test_an_ece_ack_on_an_ecn_connection_reports_congestion, "test_an_ece_ack_on_an_ecn_connection_reports_congestion", 3267);
+#if (IDEMIP_ENABLE_TCP_DSACK)
+  run_test(test_a_duplicate_takes_no_place_in_a_full_sack_option, "test_a_duplicate_takes_no_place_in_a_full_sack_option", 3049);
+#endif
+  run_test(test_a_dsack_block_is_reported_with_its_edges, "test_a_dsack_block_is_reported_with_its_edges", 3077);
+  run_test(test_a_connection_without_sack_keeps_no_scoreboard, "test_a_connection_without_sack_keeps_no_scoreboard", 3102);
+  run_test(test_parse_keeps_the_two_bits_of_the_ecn_field, "test_parse_keeps_the_two_bits_of_the_ecn_field", 3117);
+  run_test(test_a_listener_that_takes_part_answers_an_ecn_setup_syn_with_an_ecn_setup_syn_ack, "test_a_listener_that_takes_part_answers_an_ecn_setup_syn_with_an_ecn_setup_syn_ack", 3131);
+  run_test(test_a_listener_sends_a_plain_syn_ack_unless_both_ends_take_part, "test_a_listener_sends_a_plain_syn_ack_unless_both_ends_take_part", 3151);
+  run_test(test_the_active_end_uses_ecn_only_after_an_ecn_setup_syn_ack, "test_the_active_end_uses_ecn_only_after_an_ecn_setup_syn_ack", 3176);
+  run_test(test_a_simultaneous_open_answers_an_ecn_setup_syn_with_an_ecn_setup_syn_ack, "test_a_simultaneous_open_answers_an_ecn_setup_syn_with_an_ecn_setup_syn_ack", 3199);
+  run_test(test_a_ce_data_packet_starts_the_echo_and_a_cwr_packet_ends_it, "test_a_ce_data_packet_starts_the_echo_and_a_cwr_packet_ends_it", 3218);
+  run_test(test_ce_on_a_pure_ack_or_off_an_ecn_connection_starts_no_echo, "test_ce_on_a_pure_ack_or_off_an_ecn_connection_starts_no_echo", 3249);
+  run_test(test_a_ce_window_probe_starts_the_echo, "test_a_ce_window_probe_starts_the_echo", 3269);
+  run_test(test_an_ece_ack_on_an_ecn_connection_reports_congestion, "test_an_ece_ack_on_an_ecn_connection_reports_congestion", 3292);
 #if (IDEMIP_ENABLE_TCP_FASTOPEN)
-  run_test(test_parse_reads_the_fast_open_cookie_of_a_syn, "test_parse_reads_the_fast_open_cookie_of_a_syn", 3305);
-  run_test(test_parse_reads_a_cookie_request, "test_parse_reads_a_cookie_request", 3326);
-  run_test(test_parse_ignores_a_fast_open_option_at_an_invalid_length_or_without_a_syn, "test_parse_ignores_a_fast_open_option_at_an_invalid_length_or_without_a_syn", 3336);
-  run_test(test_listen_takes_the_data_of_a_syn_that_fast_opened, "test_listen_takes_the_data_of_a_syn_that_fast_opened", 3355);
-  run_test(test_listen_takes_only_the_window_of_a_fast_open_syn, "test_listen_takes_only_the_window_of_a_fast_open_syn", 3376);
-  run_test(test_listen_acknowledges_only_the_syn_without_fast_open_data, "test_listen_acknowledges_only_the_syn_without_fast_open_data", 3392);
-  run_test(test_syn_sent_takes_a_syn_ack_that_acknowledges_only_the_syn, "test_syn_sent_takes_a_syn_ack_that_acknowledges_only_the_syn", 3413);
+  run_test(test_parse_reads_the_fast_open_cookie_of_a_syn, "test_parse_reads_the_fast_open_cookie_of_a_syn", 3330);
+  run_test(test_parse_reads_a_cookie_request, "test_parse_reads_a_cookie_request", 3351);
+  run_test(test_parse_ignores_a_fast_open_option_at_an_invalid_length_or_without_a_syn, "test_parse_ignores_a_fast_open_option_at_an_invalid_length_or_without_a_syn", 3361);
+  run_test(test_listen_takes_the_data_of_a_syn_that_fast_opened, "test_listen_takes_the_data_of_a_syn_that_fast_opened", 3380);
+  run_test(test_listen_takes_only_the_window_of_a_fast_open_syn, "test_listen_takes_only_the_window_of_a_fast_open_syn", 3401);
+  run_test(test_listen_acknowledges_only_the_syn_without_fast_open_data, "test_listen_acknowledges_only_the_syn_without_fast_open_data", 3417);
+  run_test(test_syn_sent_takes_a_syn_ack_that_acknowledges_only_the_syn, "test_syn_sent_takes_a_syn_ack_that_acknowledges_only_the_syn", 3438);
 #endif
 
   return UNITY_END();

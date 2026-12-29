@@ -3073,9 +3073,9 @@ EMBED_STATIC_ASSERT(IDEMIP_IP4_CONFIG_LOCAL_WAIT_MS < 0x80000000u && IDEMIP_IP4_
 /**
  * @brief The data segments that RACK-TLP tracks on one connection, 2 to 255.
  *
- * RFC 8985 sec 4 has the sender keep the time of the last transmission of each data segment. The clock
- * has units of 1 ms, so it is as fine as the section asks where the minimum RTT is above 4 ms. Each
- * segment takes ten octets of the TCB. A connection with every slot in use sends no new data until an
+ * RFC 8985 sec 4 has the sender keep the time of the last transmission of each data segment, finer than a quarter of
+ * the smallest round trip. The program gives it in TcpOutIo::now_ticks, from the clock that embed_clock.h selects. Each
+ * segment takes fourteen octets of the TCB. A connection with every slot in use sends no new data until an
  * acknowledgment frees one.
  */
 #ifndef IDEMIP_TCP_RACK_SEGS
@@ -4168,7 +4168,7 @@ EMBED_STATIC_ASSERT(((IDEMIP_UDP_REASS_CTX_BYTES | IDEMIP_UDP_REASS_ROW_BYTES) &
 // the expression rounds up to eight. The RFC 9438 state of IDEMIP_ENABLE_TCP_CUBIC adds 32, and the
 // RFC 9406 state of IDEMIP_ENABLE_TCP_HYSTART adds 19, which the expression rounds up to eight.
 #define IDEMIP_TCP_PRR_BYTES (32u * IDEMIP_ENABLE_TCP_PRR)
-#define IDEMIP_TCP_RACK_BYTES ((((10u * IDEMIP_TCP_RACK_SEGS) + 55u) & ~7u) * IDEMIP_ENABLE_TCP_RACK)
+#define IDEMIP_TCP_RACK_BYTES ((((14u * IDEMIP_TCP_RACK_SEGS) + 59u) & ~7u) * IDEMIP_ENABLE_TCP_RACK)
 #define IDEMIP_TCP_CUBIC_BYTES (32u * IDEMIP_ENABLE_TCP_CUBIC)
 #define IDEMIP_TCP_HYSTART_BYTES (24u * IDEMIP_ENABLE_TCP_HYSTART)
 #define IDEMIP_TCP_CC_BYTES                                                                                            \

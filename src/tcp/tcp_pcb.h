@@ -702,14 +702,16 @@ typedef struct
  *                               first one at @ref TcpPcbCtl::rack_first_seq.
  * @var TcpPcbCtl::rack_seg_ts   Segment.xmit_ts of each slot, "The time of the last transmission of a
  *                               data segment, including retransmissions", in milliseconds
+ * @var TcpPcbCtl::rack_seg_ticks the same time in the ticks of @ref TcpOutIo::now_ticks
  * @var TcpPcbCtl::rack_first_seq the first octet of the first segment of the list
  * @var TcpPcbCtl::rack_xmit_ts  sec 5.3 RACK.xmit_ts, "The latest transmission timestamp of
- *                               RACK.segment"
+ *                               RACK.segment", in milliseconds
+ * @var TcpPcbCtl::rack_xmit_ticks the same time in ticks
  * @var TcpPcbCtl::rack_end_seq  RACK.end_seq, "The Segment.end_seq of RACK.segment"
- * @var TcpPcbCtl::rack_rtt      RACK.rtt, "The RTT of the most recently delivered segment on the
+ * @var TcpPcbCtl::rack_rtt_us   RACK.rtt in microseconds, "The RTT of the most recently delivered segment on the
  *                               connection ... that was not marked as invalid as a possible spurious
  *                               retransmission"
- * @var TcpPcbCtl::rack_min_rtt  RACK.min_RTT, "The estimated minimum round-trip time (RTT) of the
+ * @var TcpPcbCtl::rack_min_rtt_us RACK.min_RTT in microseconds, "The estimated minimum round-trip time (RTT) of the
  *                               connection"
  * @var TcpPcbCtl::rack_min_rtt_ms the millisecond that minimum was taken at
  * @var TcpPcbCtl::rack_fack     RACK.fack, "The highest selectively or cumulatively acknowledged
@@ -857,11 +859,13 @@ typedef struct
 #if IDEMIP_ENABLE_TCP_RACK
     embed_u32 rack_seg_end[IDEMIP_TCP_RACK_SEGS];
     embed_u32 rack_seg_ts[IDEMIP_TCP_RACK_SEGS];
+    embed_u32 rack_seg_ticks[IDEMIP_TCP_RACK_SEGS];
     embed_u32 rack_first_seq;
     embed_u32 rack_xmit_ts;
+    embed_u32 rack_xmit_ticks;
     embed_u32 rack_end_seq;
-    embed_u32 rack_rtt;
-    embed_u32 rack_min_rtt;
+    embed_u32 rack_rtt_us;
+    embed_u32 rack_min_rtt_us;
     embed_u32 rack_min_rtt_ms;
     embed_u32 rack_fack;
     embed_u32 rack_dsack_round;

@@ -17,6 +17,7 @@
 #include "src/tcp/tcp_in.h"
 #include "src/tcp/tcp_out.h"
 
+#include "embed_clock.h" // the ticks in a microsecond
 #include "src/common_defines.h"
 #include "src/ip/ipv6_defines.h"
 #include "src/tcp/tcp_defines.h"
@@ -4073,11 +4074,11 @@ void test_a_cumulative_ack_delivers_the_segments_below_it(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->ctl.rack_count);
     TEST_ASSERT_EQUAL_UINT32(3000u, IO(work_a)->ctl.rack_first_seq);
-    TEST_ASSERT_EQUAL_UINT32(90u, IO(work_a)->ctl.rack_rtt);
+    TEST_ASSERT_EQUAL_UINT32(90000u, IO(work_a)->ctl.rack_rtt_us);
     TEST_ASSERT_EQUAL_UINT32(1010u, IO(work_a)->ctl.rack_xmit_ts);
     TEST_ASSERT_EQUAL_UINT32(3000u, IO(work_a)->ctl.rack_end_seq);
     TEST_ASSERT_EQUAL_UINT32(3000u, IO(work_a)->ctl.rack_fack);
-    TEST_ASSERT_EQUAL_UINT32(90u, IO(work_a)->ctl.rack_min_rtt);
+    TEST_ASSERT_EQUAL_UINT32(90000u, IO(work_a)->ctl.rack_min_rtt_us);
     TEST_ASSERT_EQUAL_UINT32(1100u, IO(work_a)->ctl.rack_min_rtt_ms);
     TEST_ASSERT_TRUE(RACK_HAS(work_a, IDEMIP_TCP_RACK_SEEN | IDEMIP_TCP_RACK_RTT_SAMPLE));
     TEST_ASSERT_FALSE(RACK_HAS(work_a, IDEMIP_TCP_RACK_REORDERING));
@@ -4111,8 +4112,8 @@ void test_a_sack_arms_the_reordering_timer_for_the_segments_sent_before_it(void)
     TEST_ASSERT_FALSE(IO(work_a)->res.loss.rack);
     TEST_ASSERT_TRUE(SEG_HAS(work_a, 2u, IDEMIP_TCP_RACK_SEG_SACKED));
     TEST_ASSERT_FALSE(SEG_HAS(work_a, 0u, IDEMIP_TCP_RACK_SEG_LOST));
-    TEST_ASSERT_EQUAL_UINT32(180u, IO(work_a)->ctl.rack_rtt);
-    TEST_ASSERT_EQUAL_UINT32(180u, IO(work_a)->ctl.rack_min_rtt);
+    TEST_ASSERT_EQUAL_UINT32(180000u, IO(work_a)->ctl.rack_rtt_us);
+    TEST_ASSERT_EQUAL_UINT32(180000u, IO(work_a)->ctl.rack_min_rtt_us);
     TEST_ASSERT_EQUAL_UINT32(1020u, IO(work_a)->ctl.rack_xmit_ts);
     TEST_ASSERT_EQUAL_UINT32(3500u, IO(work_a)->ctl.rack_end_seq);
     TEST_ASSERT_EQUAL_UINT32(3500u, IO(work_a)->ctl.rack_fack);
@@ -4181,7 +4182,7 @@ void test_a_recovery_retransmits_what_rack_marked_lost_as_cwnd_allows(void)
     rack_ack_at(work_a, 2500u, 1300u);
     TEST_ASSERT_EQUAL_UINT8(3u, IO(work_a)->ctl.rack_count);
     TEST_ASSERT_EQUAL_UINT32(2500u, IO(work_a)->ctl.rack_first_seq);
-    TEST_ASSERT_EQUAL_UINT32(180u, IO(work_a)->ctl.rack_rtt);
+    TEST_ASSERT_EQUAL_UINT32(180000u, IO(work_a)->ctl.rack_rtt_us);
     TEST_ASSERT_EQUAL_UINT32(1020u, IO(work_a)->ctl.rack_xmit_ts);
     TEST_ASSERT_FALSE(RACK_HAS(work_a, IDEMIP_TCP_RACK_REORDERING));
     TEST_ASSERT_EQUAL_UINT32(CC_SSTHRESH(2000u, 500u), IO(work_a)->ctl.cwnd);
@@ -4197,7 +4198,7 @@ void test_a_recovery_retransmits_what_rack_marked_lost_as_cwnd_allows(void)
     TEST_ASSERT_TRUE(IO(work_a)->res.loss.rack);
     TEST_ASSERT_FALSE(IO(work_a)->res.loss.fast_rtx);
     TEST_ASSERT_TRUE(SEG_HAS(work_a, 1u, IDEMIP_TCP_RACK_SEG_LOST));
-    TEST_ASSERT_EQUAL_UINT32(290u, IO(work_a)->ctl.rack_rtt);
+    TEST_ASSERT_EQUAL_UINT32(290000u, IO(work_a)->ctl.rack_rtt_us);
     TEST_ASSERT_EQUAL_UINT32(1310u, IO(work_a)->ctl.rack_xmit_ts);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(3000u, IO(work_a)->ctl.ssthresh, "a loss in the recovery reduced again");
     TEST_ASSERT_EQUAL_UINT32(3999u, IO(work_a)->ctl.recover);
@@ -4220,7 +4221,7 @@ void test_a_lost_retransmission_in_fast_recovery_reduces_again_without_prr(void)
     TEST_ASSERT_TRUE(IO(work_a)->res.loss.rack);
     TEST_ASSERT_TRUE(SEG_HAS(work_a, 0u, IDEMIP_TCP_RACK_SEG_LOST));
     TEST_ASSERT_TRUE(SEG_HAS(work_a, 3u, IDEMIP_TCP_RACK_SEG_LOST));
-    TEST_ASSERT_EQUAL_UINT32(350u, IO(work_a)->ctl.rack_rtt);
+    TEST_ASSERT_EQUAL_UINT32(350000u, IO(work_a)->ctl.rack_rtt_us);
     TEST_ASSERT_EQUAL_UINT32(IDEMIP_ENABLE_TCP_PRR ? 3000u : CC_SSTHRESH(2000u, 500u), IO(work_a)->ctl.ssthresh);
 }
 
@@ -4257,7 +4258,7 @@ void test_an_rto_clears_the_sacked_marks_and_marks_the_old_segments_lost(void)
     rack_conn(work_a);
     rack_flight(work_a, 3u, 1000u, 100u);
     SEG_FLAGS(work_a, 2u) |= (embed_u8)IDEMIP_TCP_RACK_SEG_SACKED;
-    IO(work_a)->ctl.rack_rtt = 250u;
+    IO(work_a)->ctl.rack_rtt_us = 250000u;
     IO(work_a)->ctl.rack_flags |= (embed_u8)(IDEMIP_TCP_RACK_TLP | IDEMIP_TCP_RACK_TLP_RETRANS);
     IO(work_a)->timer_args.now_ms = 1400u;
     IO(work_a)->timer_args.flight = 1500u;
@@ -4283,13 +4284,13 @@ void test_a_segment_delivered_below_rack_fack_shows_reordering(void)
     rack_ack_at(work_a, 2000u, 1100u);
     TEST_ASSERT_EQUAL_UINT32(3000u, IO(work_a)->ctl.rack_fack);
     TEST_ASSERT_FALSE(RACK_HAS(work_a, IDEMIP_TCP_RACK_REORDERING));
-    TEST_ASSERT_EQUAL_UINT32(1112u, IO(work_a)->ctl.rack_deadline);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(1113u, IO(work_a)->ctl.rack_deadline, "1000 + 90 + 22.5, up to a millisecond");
 
     rack_ack_at(work_a, 2500u, 1105u);
     TEST_ASSERT_TRUE(RACK_HAS(work_a, IDEMIP_TCP_RACK_REORDERING));
-    TEST_ASSERT_EQUAL_UINT32(105u, IO(work_a)->ctl.rack_rtt);
+    TEST_ASSERT_EQUAL_UINT32(105000u, IO(work_a)->ctl.rack_rtt_us);
     TEST_ASSERT_EQUAL_UINT32(1010u, IO(work_a)->ctl.rack_xmit_ts);
-    TEST_ASSERT_EQUAL_UINT32_MESSAGE(90u, IO(work_a)->ctl.rack_min_rtt, "a larger RTT moved the minimum");
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(90000u, IO(work_a)->ctl.rack_min_rtt_us, "a larger RTT moved the minimum");
     TEST_ASSERT_EQUAL_UINT8(1u, IO(work_a)->ctl.rack_count);
     TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_TCP_RACK_TIMER_NONE, IO(work_a)->ctl.rack_timer);
     TEST_ASSERT_EQUAL_UINT32(2105u, IO(work_a)->ctl.rtx_deadline);
@@ -4384,13 +4385,13 @@ void test_srtt_caps_the_reordering_window(void)
     rack_conn(work_a);
     rack_flight(work_a, 2u, 1000u, 10u);
     IO(work_a)->ctl.rack_flags |= (embed_u8)(IDEMIP_TCP_RACK_REORDERING | IDEMIP_TCP_RACK_MIN_RTT);
-    IO(work_a)->ctl.rack_min_rtt = 400u;
+    IO(work_a)->ctl.rack_min_rtt_us = 400000u;
     IO(work_a)->ctl.rack_min_rtt_ms = 1000u;
     IO(work_a)->ctl.srtt = 50u;
     sacked(work_a, 0u, 2500u, 3000u);
     rack_ack_at(work_a, 2000u, 1500u);
-    TEST_ASSERT_EQUAL_UINT32(400u, IO(work_a)->ctl.rack_min_rtt);
-    TEST_ASSERT_EQUAL_UINT32(490u, IO(work_a)->ctl.rack_rtt);
+    TEST_ASSERT_EQUAL_UINT32(400000u, IO(work_a)->ctl.rack_min_rtt_us);
+    TEST_ASSERT_EQUAL_UINT32(490000u, IO(work_a)->ctl.rack_rtt_us);
     TEST_ASSERT_EQUAL_UINT32(1540u, IO(work_a)->ctl.rack_deadline);
 }
 
@@ -4401,31 +4402,112 @@ void test_an_old_minimum_rtt_gives_way(void)
     rack_conn(work_a);
     rack_flight(work_a, 1u, 400000u, 0u);
     IO(work_a)->ctl.rack_flags |= (embed_u8)IDEMIP_TCP_RACK_MIN_RTT;
-    IO(work_a)->ctl.rack_min_rtt = 10u;
+    IO(work_a)->ctl.rack_min_rtt_us = 10000u;
     IO(work_a)->ctl.rack_min_rtt_ms = 1u;
     rack_ack_at(work_a, 2500u, 400100u);
-    TEST_ASSERT_EQUAL_UINT32(100u, IO(work_a)->ctl.rack_min_rtt);
+    TEST_ASSERT_EQUAL_UINT32(100000u, IO(work_a)->ctl.rack_min_rtt_us);
     TEST_ASSERT_EQUAL_UINT32(400100u, IO(work_a)->ctl.rack_min_rtt_ms);
     rack_flight(work_a, 1u, 400200u, 0u);
     rack_ack_at(work_a, 3000u, 400250u);
-    TEST_ASSERT_EQUAL_UINT32(50u, IO(work_a)->ctl.rack_min_rtt);
+    TEST_ASSERT_EQUAL_UINT32(50000u, IO(work_a)->ctl.rack_min_rtt_us);
 }
 
-// A segment stamped one millisecond ahead of the clock gives a RACK.rtt of 2^32 - 1. The reordering
-// timer then holds its timeout to 32 bits.
-void test_the_reordering_timeout_holds_to_32_bits(void)
+// A segment stamped one millisecond ahead of the clock has an age of zero, which is a round trip below 1 ms.
+void test_a_clock_that_goes_back_gives_an_age_of_zero(void)
 {
     rack_conn(work_a);
     rack_flight(work_a, 2u, 4999u, 1u);
     IO(work_a)->ctl.rack_flags |= (embed_u8)(IDEMIP_TCP_RACK_REORDERING | IDEMIP_TCP_RACK_MIN_RTT);
-    IO(work_a)->ctl.rack_min_rtt = 1000u;
+    IO(work_a)->ctl.rack_min_rtt_us = 1000000u;
     IO(work_a)->ctl.rack_min_rtt_ms = 4999u;
     IO(work_a)->ctl.srtt = 1000u;
     sacked(work_a, 0u, 2500u, 3000u);
     rack_ack_at(work_a, 2000u, 4999u);
-    TEST_ASSERT_EQUAL_UINT32(0xFFFFFFFFu, IO(work_a)->ctl.rack_rtt);
+    TEST_ASSERT_EQUAL_UINT32(1000u, IO(work_a)->ctl.rack_rtt_us);
     TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_TCP_RACK_TIMER_REO, IO(work_a)->ctl.rack_timer);
-    TEST_ASSERT_EQUAL_UINT32(4998u, IO(work_a)->ctl.rack_deadline);
+}
+
+// A program that gives the milliseconds alone. A round trip inside one of them is not zero, so a segment that is late
+// has the window of the timer, and it is not lost at once.
+void test_a_round_trip_inside_a_millisecond_leaves_a_window(void)
+{
+    rack_conn(work_a);
+    IO(work_a)->ctl.srtt = 1u;
+    rack_flight(work_a, 2u, 1000u, 0u);
+    sacked(work_a, 0u, 2500u, 3000u);
+    rack_ack_at(work_a, 2000u, 1000u);
+    TEST_ASSERT_EQUAL_UINT32(1000u, IO(work_a)->ctl.rack_min_rtt_us);
+    TEST_ASSERT_FALSE(SEG_HAS(work_a, 0u, IDEMIP_TCP_RACK_SEG_LOST));
+    TEST_ASSERT_EQUAL_UINT32(1002u, IO(work_a)->ctl.rack_deadline);
+}
+
+// An age and a window have 32 bits of microseconds, which is 71 minutes. A longer one stays at the most.
+void test_an_age_and_a_window_hold_to_32_bits(void)
+{
+    rack_conn(work_a);
+    rack_flight(work_a, 2u, 1000u, 10u);
+    IO(work_a)->ctl.rack_flags |= (embed_u8)(IDEMIP_TCP_RACK_REORDERING | IDEMIP_TCP_RACK_MIN_RTT);
+    IO(work_a)->ctl.rack_min_rtt_us = 0xFFFFFFFFu;
+    IO(work_a)->ctl.rack_min_rtt_ms = 4400000u;
+    IO(work_a)->ctl.rack_reo_mult = 255u;
+    IO(work_a)->ctl.srtt = 0xFFFFFFFFu;
+    sacked(work_a, 0u, 2500u, 3000u);
+    rack_ack_at(work_a, 2000u, 4400000u);
+    TEST_ASSERT_EQUAL_UINT32(0xFFFFFFFFu, IO(work_a)->ctl.rack_rtt_us);
+    TEST_ASSERT_EQUAL_UINT32(4400000u + 4294968u, IO(work_a)->ctl.rack_deadline);
+    // The round trip of an earlier segment and the window go past 32 bits together, and the timer waits for the most.
+    IO(work_a)->ctl.rack_seg_ts[rack_at(work_a, 0u)] = 4399999u;
+    IO(work_a)->ctl.rack_xmit_ts = 4400000u;
+    IO(work_a)->timer_args.now_ms = 4400001u;
+    TcpRack.expire(work_a);
+    TEST_ASSERT_EQUAL_UINT32(4400001u + 4294968u, IO(work_a)->ctl.rack_deadline);
+}
+
+// The clock of embed_clock.h at a microsecond, and the millisecond of the same time.
+static embed_u32 clock_at(embed_u8 *w, embed_u32 us)
+{
+    IO(w)->now_ticks = us * (embed_u32)EMBED_CLOCK_TICKS_PER_MICRO;
+    return us / 1000u;
+}
+
+// Two segments 50 us apart on a link with a round trip of 350 us, and the second one arrives first. A millisecond has
+// all of it. The window is a quarter of the round trip, 87 us, so the first one is late at 437 us and not at 400.
+static void fast_link(embed_u8 *w)
+{
+    rack_conn(w);
+    IO(w)->ctl.srtt = 1u;
+    IO(w)->vars.snd_nxt += 1000u;
+    rack_send(w, 2000u, 500u, clock_at(w, 1000100u));
+    rack_send(w, 2500u, 500u, clock_at(w, 1000150u));
+    sacked(w, 0u, 2500u, 3000u);
+    rack_ack_at(w, 2000u, clock_at(w, 1000500u));
+}
+
+// RFC 8985 sec 4: "the sender MUST store its most recent transmission time with a timestamp whose granularity is finer
+// than 1/4 of the minimum RTT of the connection."
+void test_a_segment_that_is_late_by_microseconds_is_not_lost(void)
+{
+    fast_link(work_a);
+    TEST_ASSERT_FALSE_MESSAGE(SEG_HAS(work_a, 0u, IDEMIP_TCP_RACK_SEG_LOST), "it is late and not lost");
+    TEST_ASSERT_FALSE(IO(work_a)->res.loss.fast_rtx);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_TCP_RACK_TIMER_REO, IO(work_a)->ctl.rack_timer);
+    TEST_ASSERT_EQUAL_UINT32(1001u, IO(work_a)->ctl.rack_deadline);
+    // It arrives 20 us later. The connection saw two segments change places, and it sends nothing again.
+    rack_ack_at(work_a, 3000u, clock_at(work_a, 1000520u));
+    TEST_ASSERT_TRUE(RACK_HAS(work_a, IDEMIP_TCP_RACK_REORDERING));
+    TEST_ASSERT_FALSE(IO(work_a)->res.loss.rack);
+    TEST_ASSERT_EQUAL_UINT32(10000u, IO(work_a)->ctl.cwnd);
+    // A program that stops the reading of its clock leaves the milliseconds, and 21 ms are past the window.
+    fast_link(work_a);
+    IO(work_a)->now_ticks = 0u;
+    rack_ack_at(work_a, 2000u, 1021u);
+    TEST_ASSERT_TRUE(SEG_HAS(work_a, 0u, IDEMIP_TCP_RACK_SEG_LOST));
+    // One that never arrives is lost when the timer of the window ends.
+    fast_link(work_a);
+    IO(work_a)->timer_args.now_ms = clock_at(work_a, 1001000u);
+    TcpRack.expire(work_a);
+    TEST_ASSERT_TRUE(SEG_HAS(work_a, 0u, IDEMIP_TCP_RACK_SEG_LOST));
+    TEST_ASSERT_TRUE(IO(work_a)->res.loss.fast_rtx);
 }
 
 // The reordering timer waits for the segment that went last: the first one went again at 1015, after
@@ -4437,7 +4519,7 @@ void test_the_reordering_timer_waits_for_the_segment_sent_last(void)
     rack_send(work_a, 2000u, 500u, 1015u);
     sacked(work_a, 0u, 3000u, 3500u);
     rack_ack_at(work_a, 2000u, 1100u);
-    TEST_ASSERT_EQUAL_UINT32(80u, IO(work_a)->ctl.rack_rtt);
+    TEST_ASSERT_EQUAL_UINT32(80000u, IO(work_a)->ctl.rack_rtt_us);
     TEST_ASSERT_EQUAL_UINT32(1115u, IO(work_a)->ctl.rack_deadline);
 }
 
@@ -4452,7 +4534,7 @@ void test_segments_of_one_millisecond_order_by_sequence(void)
     rack_ack_at(work_a, 2000u, 1100u);
     TEST_ASSERT_EQUAL_UINT32(1000u, IO(work_a)->ctl.rack_xmit_ts);
     TEST_ASSERT_EQUAL_UINT32(3000u, IO(work_a)->ctl.rack_end_seq);
-    TEST_ASSERT_EQUAL_UINT32(100u, IO(work_a)->ctl.rack_rtt);
+    TEST_ASSERT_EQUAL_UINT32(100000u, IO(work_a)->ctl.rack_rtt_us);
     TEST_ASSERT_FALSE(SEG_HAS(work_a, 2u, IDEMIP_TCP_RACK_SEG_LOST));
     TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_TCP_RACK_TIMER_NONE, IO(work_a)->ctl.rack_timer);
     TEST_ASSERT_EQUAL_UINT32(2100u, IO(work_a)->ctl.rtx_deadline);
@@ -4468,7 +4550,7 @@ void test_an_ack_that_echoes_the_original_takes_no_rtt_from_the_retransmission(v
     IO(work_a)->rack_args.ts = EMBED_TRUE;
     IO(work_a)->rack_args.tsecr = 1050u;
     rack_ack_at(work_a, 3000u, 1200u);
-    TEST_ASSERT_EQUAL_UINT32(190u, IO(work_a)->ctl.rack_rtt);
+    TEST_ASSERT_EQUAL_UINT32(190000u, IO(work_a)->ctl.rack_rtt_us);
     TEST_ASSERT_EQUAL_UINT32(1010u, IO(work_a)->ctl.rack_xmit_ts);
 }
 
@@ -4479,18 +4561,18 @@ void test_a_valid_retransmission_is_rack_segment(void)
     rack_conn(work_a);
     rack_flight(work_a, 3u, 1000u, 10u);
     IO(work_a)->ctl.rack_flags |= (embed_u8)IDEMIP_TCP_RACK_MIN_RTT;
-    IO(work_a)->ctl.rack_min_rtt = 50u;
+    IO(work_a)->ctl.rack_min_rtt_us = 50000u;
     IO(work_a)->ctl.rack_min_rtt_ms = 1000u;
     rack_send(work_a, 2000u, 500u, 1100u);
     IO(work_a)->rack_args.ts = EMBED_TRUE;
     IO(work_a)->rack_args.tsecr = 1100u;
     rack_ack_at(work_a, 3000u, 1200u);
-    TEST_ASSERT_EQUAL_UINT32(100u, IO(work_a)->ctl.rack_rtt);
+    TEST_ASSERT_EQUAL_UINT32(100000u, IO(work_a)->ctl.rack_rtt_us);
     TEST_ASSERT_EQUAL_UINT32(1100u, IO(work_a)->ctl.rack_xmit_ts);
     TEST_ASSERT_EQUAL_UINT32(2500u, IO(work_a)->ctl.rack_end_seq);
     IO(work_a)->rack_args.ts = EMBED_FALSE;
     rack_ack_at(work_a, 3500u, 1300u);
-    TEST_ASSERT_EQUAL_UINT32(280u, IO(work_a)->ctl.rack_rtt);
+    TEST_ASSERT_EQUAL_UINT32(280000u, IO(work_a)->ctl.rack_rtt_us);
     TEST_ASSERT_EQUAL_UINT32(1100u, IO(work_a)->ctl.rack_xmit_ts);
 }
 
@@ -4885,7 +4967,7 @@ void test_a_loss_held_by_the_scoreboard_takes_no_fast_retransmit(void)
     IO(work_a)->ctl.rack_flags |= (embed_u8)IDEMIP_TCP_RACK_SEEN;
     IO(work_a)->ctl.rack_xmit_ts = 1010u;
     IO(work_a)->ctl.rack_end_seq = 3000u;
-    IO(work_a)->ctl.rack_rtt = 50u;
+    IO(work_a)->ctl.rack_rtt_us = 50000u;
     sacked(work_a, 0u, 2000u, 2500u);
     IO(work_a)->ctl.rack_timer = (embed_u8)IDEMIP_TCP_RACK_TIMER_REO;
     IO(work_a)->timer_args.now_ms = 1100u;
@@ -5026,7 +5108,7 @@ void test_rack_recover_fs_is_zero_where_the_scoreboard_holds_the_flight(void)
     IO(work_a)->ctl.rack_flags |= (embed_u8)IDEMIP_TCP_RACK_SEEN;
     IO(work_a)->ctl.rack_xmit_ts = 1010u;
     IO(work_a)->ctl.rack_end_seq = 3000u;
-    IO(work_a)->ctl.rack_rtt = 50u;
+    IO(work_a)->ctl.rack_rtt_us = 50000u;
     sacked(work_a, 0u, 2000u, 3000u);
     IO(work_a)->ctl.rack_timer = (embed_u8)IDEMIP_TCP_RACK_TIMER_REO;
     IO(work_a)->timer_args.now_ms = 1100u;

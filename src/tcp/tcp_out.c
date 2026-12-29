@@ -11,6 +11,7 @@
  * the same thing.
  */
 
+#include "embed_clock.h" // EMBED_CLOCK_MICROS: the ticks of the program's clock as microseconds
 #include "src/common.h"
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
 
@@ -183,13 +184,44 @@ static void tcp_out_rack_begin(TcpOutIo *io)
     }
 }
 
-// RFC 8985 sec 6.2 step 2: "RACK_sent_after(t1, seq1, t2, seq2): If t1 > t2: Return true Else if t1 ==
-// t2 AND seq1 > seq2: Return true Else: Return false". The clock and the sequence space both wrap, so
-// each comparison is on the signed difference.
-static embed_bool tcp_out_rack_after(embed_u32 t1, embed_u32 seq1, embed_u32 t2, embed_u32 seq2)
+#define TCP_OUT_US_PER_MS 1000u
+
+// The microseconds since a time that has a millisecond and a reading of the clock of embed_clock.h. The reading wraps,
+// and the milliseconds tell how often: two readings of the same two times differ by less than one millisecond. Where
+// they do not agree, or a program gives no reading, the milliseconds are what there is.
+//
+// RFC 8985 sec 4: "the sender MUST store its most recent transmission time with a timestamp whose granularity is finer
+// than 1/4 of the minimum RTT of the connection."
+static embed_u32 tcp_out_rack_age(const TcpOutIo *io, embed_u32 now, embed_u32 at_ms, embed_u32 ticks)
 {
-    const embed_i32 later = (embed_i32)(t1 - t2);
-    return (later > 0 || (later == 0 && (embed_i32)(seq1 - seq2) > 0)) ? EMBED_TRUE : EMBED_FALSE;
+    if ((embed_i32)(now - at_ms) < 0)
+    {
+        return 0u; // the clock of the program went back
+    }
+    const embed_u64 coarse = (embed_u64)(now - at_ms) * TCP_OUT_US_PER_MS;
+    const embed_u32 fine = EMBED_CLOCK_MICROS((embed_u32)(io->now_ticks - ticks));
+    const embed_u64 apart = (coarse > fine) ? coarse - fine : fine - coarse;
+    if (apart < TCP_OUT_US_PER_MS)
+    {
+        return fine;
+    }
+    // Explicit cast narrows the age, which the test holds in 32 bits.
+    return (coarse > 0xFFFFFFFFULL) ? 0xFFFFFFFFu : (embed_u32)coarse;
+}
+
+// An age as a round trip. One that has no microsecond is of the milliseconds alone, and it is below one of them, as the
+// round trips of RFC 6298 have it here.
+static embed_u32 tcp_out_rack_trip(embed_u32 age)
+{
+    return (age != 0u) ? age : TCP_OUT_US_PER_MS;
+}
+
+// RFC 8985 sec 6.2 step 2: "RACK_sent_after(t1, seq1, t2, seq2): If t1 > t2: Return true Else if t1 ==
+// t2 AND seq1 > seq2: Return true Else: Return false". The later of two times has the smaller age. The sequence
+// space wraps, so its comparison is on the signed difference.
+static embed_bool tcp_out_rack_after(embed_u32 age1, embed_u32 seq1, embed_u32 age2, embed_u32 seq2)
+{
+    return (age1 < age2 || (age1 == age2 && (embed_i32)(seq1 - seq2) > 0)) ? EMBED_TRUE : EMBED_FALSE;
 }
 
 // A free slot, or TCP_OUT_RACK_SLOTS with none. A free slot holds no flag bit.
@@ -217,6 +249,7 @@ static void tcp_out_rack_append(TcpOutIo *io, embed_u8 slot, embed_u32 seq, embe
     io->ctl.rack_tail = slot;
     io->ctl.rack_seg_end[slot] = end;
     io->ctl.rack_seg_ts[slot] = now;
+    io->ctl.rack_seg_ticks[slot] = io->now_ticks;
     io->ctl.rack_seg_flags[slot] = (embed_u8)IDEMIP_TCP_RACK_SEG_USED;
     io->ctl.rack_count++;
 }
@@ -232,6 +265,7 @@ static embed_bool tcp_out_rack_split(TcpOutIo *io, embed_u8 slot, embed_u32 at)
     }
     io->ctl.rack_seg_end[part] = io->ctl.rack_seg_end[slot];
     io->ctl.rack_seg_ts[part] = io->ctl.rack_seg_ts[slot];
+    io->ctl.rack_seg_ticks[part] = io->ctl.rack_seg_ticks[slot];
     io->ctl.rack_seg_flags[part] = io->ctl.rack_seg_flags[slot];
     io->ctl.rack_seg_next[part] = io->ctl.rack_seg_next[slot];
     io->ctl.rack_seg_end[slot] = at;
@@ -268,6 +302,7 @@ static void tcp_out_rack_resent(TcpOutIo *io, embed_u32 seq, embed_u32 end, embe
             io->ctl.rack_seg_flags[slot] =
                 (embed_u8)((io->ctl.rack_seg_flags[slot] | IDEMIP_TCP_RACK_SEG_RETRANS) & ~IDEMIP_TCP_RACK_SEG_LOST);
             io->ctl.rack_seg_ts[slot] = now;
+            io->ctl.rack_seg_ticks[slot] = io->now_ticks;
         }
         more =
             (slot != io->ctl.rack_tail && (embed_i32)(end - io->ctl.rack_seg_end[slot]) > 0) ? EMBED_TRUE : EMBED_FALSE;
@@ -307,7 +342,7 @@ static embed_bool tcp_out_rack_recovering(const TcpOutIo *io)
 }
 
 // RFC 8985 sec 6.2 step 4, RACK_update_reo_wnd (). @p dsack tells whether the latest ACK carried a
-// D-SACK block. The window is "min(RACK.reo_wnd_mult * RACK.min_RTT / 4, SRTT)", and zero without a
+// D-SACK block. The window is "min(RACK.reo_wnd_mult * RACK.min_RTT / 4, SRTT)" in microseconds, and zero without a
 // measurement of either.
 //
 // RFC 8985 sec 3.3.2: "The reordering window SHOULD be set to zero if no reordering has been observed on the connection
@@ -361,10 +396,12 @@ static embed_u32 tcp_out_rack_reo_wnd(TcpOutIo *io, embed_bool dsack)
     {
         return 0u;
     }
-    const embed_u32 min_rtt = ((io->ctl.rack_flags & IDEMIP_TCP_RACK_MIN_RTT) != 0u) ? io->ctl.rack_min_rtt : 0u;
+    const embed_u32 min_rtt = ((io->ctl.rack_flags & IDEMIP_TCP_RACK_MIN_RTT) != 0u) ? io->ctl.rack_min_rtt_us : 0u;
     const embed_u64 wnd = ((embed_u64)io->ctl.rack_reo_mult * (embed_u64)min_rtt) >> 2;
-    // Explicit cast narrows the window, which the test holds at or below SRTT.
-    return (wnd < (embed_u64)io->ctl.srtt) ? (embed_u32)wnd : io->ctl.srtt;
+    const embed_u64 srtt = (embed_u64)io->ctl.srtt * TCP_OUT_US_PER_MS;
+    const embed_u64 held = (wnd < srtt) ? wnd : srtt;
+    // Explicit cast narrows the window, which the test holds in 32 bits.
+    return (held > 0xFFFFFFFFULL) ? 0xFFFFFFFFu : (embed_u32)held;
 }
 
 // RFC 6298 (5.1) and (5.6): the RTO, as rtx_arm and rtx_expire set it, from @p now.
@@ -436,12 +473,13 @@ static void tcp_out_rack_rto(TcpOutIo *io)
         slot = io->ctl.rack_seg_next[slot];
     }
     const embed_u32 now = io->timer_args.now_ms;
-    const embed_u64 wait = (embed_u64)io->ctl.rack_rtt + (embed_u64)tcp_out_rack_reo_wnd(io, EMBED_FALSE);
+    const embed_u64 wait = (embed_u64)io->ctl.rack_rtt_us + (embed_u64)tcp_out_rack_reo_wnd(io, EMBED_FALSE);
     slot = io->ctl.rack_head;
     for (embed_u8 left = io->ctl.rack_count; left != 0u; left--)
     {
         // The first segment is lost, and so is each one whose time and reordering window are over.
-        if (slot == io->ctl.rack_head || (embed_u64)(now - io->ctl.rack_seg_ts[slot]) >= wait)
+        if (slot == io->ctl.rack_head ||
+            (embed_u64)tcp_out_rack_age(io, now, io->ctl.rack_seg_ts[slot], io->ctl.rack_seg_ticks[slot]) >= wait)
         {
             io->ctl.rack_seg_flags[slot] |= (embed_u8)IDEMIP_TCP_RACK_SEG_LOST;
             io->res.loss.rack = EMBED_TRUE;
@@ -2488,16 +2526,16 @@ static embed_bool tcp_out_rack_newly(const TcpOutIo *io, const TcpOutBoard *boar
 static void tcp_out_rack_min_rtt(TcpOutIo *io, const TcpOutBoard *board, embed_u32 now)
 {
     embed_bool have = EMBED_FALSE;
-    embed_u32 latest = 0u;
+    embed_u32 sample = 0u;
     embed_u8 slot = io->ctl.rack_head;
     embed_u32 start = io->ctl.rack_first_seq;
     for (embed_u8 left = io->ctl.rack_count; left != 0u; left--)
     {
-        const embed_u32 ts = io->ctl.rack_seg_ts[slot];
+        const embed_u32 age = tcp_out_rack_age(io, now, io->ctl.rack_seg_ts[slot], io->ctl.rack_seg_ticks[slot]);
         if ((io->ctl.rack_seg_flags[slot] & IDEMIP_TCP_RACK_SEG_RETRANS) == 0u &&
-            tcp_out_rack_newly(io, board, slot, start) && (!have || (embed_i32)(ts - latest) > 0))
+            tcp_out_rack_newly(io, board, slot, start) && (!have || age < sample))
         {
-            latest = ts;
+            sample = age;
             have = EMBED_TRUE;
         }
         start = io->ctl.rack_seg_end[slot];
@@ -2507,12 +2545,12 @@ static void tcp_out_rack_min_rtt(TcpOutIo *io, const TcpOutBoard *board, embed_u
     {
         return;
     }
-    const embed_u32 sample = now - latest;
+    sample = tcp_out_rack_trip(sample);
     io->ctl.rack_flags |= (embed_u8)IDEMIP_TCP_RACK_RTT_SAMPLE;
-    if ((io->ctl.rack_flags & IDEMIP_TCP_RACK_MIN_RTT) == 0u || sample <= io->ctl.rack_min_rtt ||
+    if ((io->ctl.rack_flags & IDEMIP_TCP_RACK_MIN_RTT) == 0u || sample <= io->ctl.rack_min_rtt_us ||
         (now - io->ctl.rack_min_rtt_ms) > (embed_u32)IDEMIP_TCP_RACK_MIN_RTT_WIN_MS)
     {
-        io->ctl.rack_min_rtt = sample;
+        io->ctl.rack_min_rtt_us = sample;
         io->ctl.rack_min_rtt_ms = now;
         io->ctl.rack_flags |= (embed_u8)IDEMIP_TCP_RACK_MIN_RTT;
     }
@@ -2523,15 +2561,15 @@ static void tcp_out_rack_min_rtt(TcpOutIo *io, const TcpOutBoard *board, embed_u
 // sample of the latest one sent that passes its checks. The segments at or below SND.UNA leave the list.
 static void tcp_out_rack_deliver(TcpOutIo *io, const TcpOutBoard *board, embed_u32 now)
 {
-    embed_bool have = EMBED_FALSE;
-    embed_u32 best_ts = 0u;
-    embed_u32 best_end = 0u;
+    embed_u8 best = TCP_OUT_RACK_SLOTS;
+    embed_u32 best_age = 0u;
     embed_u8 slot = io->ctl.rack_head;
     embed_u32 start = io->ctl.rack_first_seq;
     for (embed_u8 left = io->ctl.rack_count; left != 0u; left--)
     {
         const embed_u32 end = io->ctl.rack_seg_end[slot];
         const embed_u32 ts = io->ctl.rack_seg_ts[slot];
+        const embed_u32 age = tcp_out_rack_age(io, now, ts, io->ctl.rack_seg_ticks[slot]);
         const embed_u8 marks = io->ctl.rack_seg_flags[slot];
         if (tcp_out_rack_newly(io, board, slot, start))
         {
@@ -2552,12 +2590,12 @@ static void tcp_out_rack_deliver(TcpOutIo *io, const TcpOutBoard *board, embed_u
             const embed_bool resent = ((marks & IDEMIP_TCP_RACK_SEG_RETRANS) != 0u) ? EMBED_TRUE : EMBED_FALSE;
             const embed_bool stale =
                 (io->rack_args.ts && (embed_i32)(io->rack_args.tsecr - ts) < 0) ||
-                ((io->ctl.rack_flags & IDEMIP_TCP_RACK_MIN_RTT) != 0u && (now - ts) < io->ctl.rack_min_rtt);
-            if ((!resent || !stale) && (!have || tcp_out_rack_after(ts, end, best_ts, best_end)))
+                ((io->ctl.rack_flags & IDEMIP_TCP_RACK_MIN_RTT) != 0u && age < io->ctl.rack_min_rtt_us);
+            if ((!resent || !stale) &&
+                (best == TCP_OUT_RACK_SLOTS || tcp_out_rack_after(age, end, best_age, io->ctl.rack_seg_end[best])))
             {
-                best_ts = ts;
-                best_end = end;
-                have = EMBED_TRUE;
+                best = slot;
+                best_age = age;
             }
         }
         start = end;
@@ -2571,23 +2609,27 @@ static void tcp_out_rack_deliver(TcpOutIo *io, const TcpOutBoard *board, embed_u
         io->ctl.rack_seg_flags[gone] = 0u;
         io->ctl.rack_count--;
     }
-    if (!have)
+    if (best == TCP_OUT_RACK_SLOTS)
     {
         return;
     }
-    // The round-trip time is the one of the latest segment, and that segment becomes the reference.
-    io->ctl.rack_rtt = now - best_ts;
+    // The round-trip time is the one of the latest segment, and that segment becomes the reference. A slot that left
+    // the list keeps its end and its time until a new segment takes it.
+    io->ctl.rack_rtt_us = tcp_out_rack_trip(best_age);
+    const embed_u32 reference = tcp_out_rack_age(io, now, io->ctl.rack_xmit_ts, io->ctl.rack_xmit_ticks);
     if ((io->ctl.rack_flags & IDEMIP_TCP_RACK_SEEN) == 0u ||
-        tcp_out_rack_after(best_ts, best_end, io->ctl.rack_xmit_ts, io->ctl.rack_end_seq))
+        tcp_out_rack_after(best_age, io->ctl.rack_seg_end[best], reference, io->ctl.rack_end_seq))
     {
-        io->ctl.rack_xmit_ts = best_ts;
-        io->ctl.rack_end_seq = best_end;
+        io->ctl.rack_xmit_ts = io->ctl.rack_seg_ts[best];
+        io->ctl.rack_xmit_ticks = io->ctl.rack_seg_ticks[best];
+        io->ctl.rack_end_seq = io->ctl.rack_seg_end[best];
         io->ctl.rack_flags |= (embed_u8)IDEMIP_TCP_RACK_SEEN;
     }
 }
 
 // RFC 8985 sec 6.2 step 5, RACK_detect_loss (), with step 4 first. The return is the timeout of the
-// reordering timer, zero for none, and the TCP_OUT_RACK_MARKED bits tell what took the loss mark.
+// reordering timer in milliseconds, zero for none, and the TCP_OUT_RACK_MARKED bits tell what took the loss mark. The
+// timers count milliseconds, so the timeout rounds up.
 static embed_u32 tcp_out_rack_detect(TcpOutIo *io, embed_bool dsack, embed_u8 *marked)
 {
     const embed_u32 reo_wnd = tcp_out_rack_reo_wnd(io, dsack);
@@ -2596,21 +2638,22 @@ static embed_u32 tcp_out_rack_detect(TcpOutIo *io, embed_bool dsack, embed_u8 *m
         return 0u;
     }
     const embed_u32 now = io->timer_args.now_ms;
-    const embed_u64 wait = (embed_u64)io->ctl.rack_rtt + (embed_u64)reo_wnd;
+    const embed_u64 wait = (embed_u64)io->ctl.rack_rtt_us + (embed_u64)reo_wnd;
+    const embed_u32 reference = tcp_out_rack_age(io, now, io->ctl.rack_xmit_ts, io->ctl.rack_xmit_ticks);
     embed_u64 timeout = 0u;
     embed_u8 slot = io->ctl.rack_head;
     for (embed_u8 left = io->ctl.rack_count; left != 0u; left--)
     {
         const embed_u8 marks = io->ctl.rack_seg_flags[slot];
-        const embed_u32 ts = io->ctl.rack_seg_ts[slot];
+        const embed_u32 age = tcp_out_rack_age(io, now, io->ctl.rack_seg_ts[slot], io->ctl.rack_seg_ticks[slot]);
         // "For each segment, Segment, not acknowledged yet: If RACK_sent_after(RACK.xmit_ts, RACK.end_seq,
         // Segment.xmit_ts, Segment.end_seq): remaining = Segment.xmit_ts + RACK.rtt + RACK.reo_wnd -
         // Now() If remaining <= 0: Segment.lost = TRUE ... Else: timeout = max(remaining, timeout)". A
         // segment marked lost has the INFINITE_TS of sec 5.2, so no later segment is sent after it.
         if ((marks & (IDEMIP_TCP_RACK_SEG_SACKED | IDEMIP_TCP_RACK_SEG_LOST)) == 0u &&
-            tcp_out_rack_after(io->ctl.rack_xmit_ts, io->ctl.rack_end_seq, ts, io->ctl.rack_seg_end[slot]))
+            tcp_out_rack_after(reference, io->ctl.rack_end_seq, age, io->ctl.rack_seg_end[slot]))
         {
-            const embed_u64 elapsed = (embed_u64)(now - ts);
+            const embed_u64 elapsed = (embed_u64)age;
             if (elapsed >= wait)
             {
                 io->ctl.rack_seg_flags[slot] |= (embed_u8)IDEMIP_TCP_RACK_SEG_LOST;
@@ -2625,9 +2668,9 @@ static embed_u32 tcp_out_rack_detect(TcpOutIo *io, embed_bool dsack, embed_u8 *m
         }
         slot = io->ctl.rack_seg_next[slot];
     }
-    // Explicit cast narrows the timeout, which RACK.rtt and a window of at most SRTT hold below 2^33,
-    // and the clamp holds below 2^32.
-    return (timeout > 0xFFFFFFFFULL) ? 0xFFFFFFFFu : (embed_u32)timeout;
+    // Explicit cast narrows the timeout, which the test holds in 32 bits.
+    const embed_u32 us = (timeout > 0xFFFFFFFFULL) ? 0xFFFFFFFFu : (embed_u32)timeout;
+    return (us / TCP_OUT_US_PER_MS) + (((us % TCP_OUT_US_PER_MS) != 0u) ? 1u : 0u);
 }
 
 // RFC 8985 sec 7.4.2, TLP_process_ack (ACK), on SND.UNA after the ACK.

@@ -3041,6 +3041,31 @@ void test_a_full_scoreboard_gives_way_from_its_highest_range(void)
     TEST_ASSERT_EQUAL_UINT32(4000u, IO(work_a)->ctl.sacked_left[1]);
 }
 
+#if IDEMIP_ENABLE_TCP_DSACK
+// The option has IDEMIP_TCP_SACK_BLOCKS_MAX blocks at most. A duplicate takes the place of one more block where there
+// is room, and with none the blocks of the data above RCV.NXT go alone.
+//
+// RFC 2018 sec 4: "The data receiver SHOULD include as many distinct SACK blocks as possible in the SACK option."
+void test_a_duplicate_takes_no_place_in_a_full_sack_option(void)
+{
+    TcpPcbCtl *const ctl = &IO(work_a)->ctl;
+    for (embed_u8 blocks = 0u; blocks <= IDEMIP_TCP_SACK_BLOCKS_MAX; blocks++)
+    {
+        for (embed_u8 i = 0u; i < IDEMIP_TCP_SACK_BLOCKS_MAX; i++)
+        {
+            ctl->sack_left[i] = (i < blocks) ? 2000u + (i * 1000u) : 0u;
+            ctl->sack_right[i] = (i < blocks) ? 2500u + (i * 1000u) : 0u;
+        }
+        ctl->dup_left = 500u;
+        ctl->dup_right = 1000u;
+        const embed_u8 want = (blocks < IDEMIP_TCP_SACK_BLOCKS_MAX) ? (embed_u8)(blocks + 1u) : blocks;
+        TEST_ASSERT_EQUAL_UINT8(want, idemip_tcp_sack_blocks(ctl, 1000u));
+        idemip_tcp_sack_sent(ctl);
+        TEST_ASSERT_EQUAL_UINT8(blocks, idemip_tcp_sack_blocks(ctl, 1000u));
+    }
+}
+#endif
+
 // RFC 2883 sec 5: "If the SACK sequence space is less than this cumulative ACK, it is an indication that
 // the segment identified by the SACK block has been received more than once by the receiver." Else the
 // first block is a D-SACK block where the second block holds it. A first block that the second does not

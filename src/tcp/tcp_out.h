@@ -567,6 +567,10 @@ typedef struct
  * @var TcpOutIo::status     what the call reports: OK, BUSY, or ERR
  * @var TcpOutIo::reply      what an ack or a rst asks the caller to send
  * @var TcpOutIo::res        what the call decided
+ * @var TcpOutIo::now_ticks  the reading of the clock that embed_clock.h selects, in its ticks, at the time of the
+ *                           millisecond count that a call takes. No call writes it. RFC 8985 sec 4 needs a time that is
+ *                           finer than a quarter of the round trip, and the two readings together give it. A program
+ *                           that leaves it at zero has the milliseconds alone.
  * @var TcpOutIo::pcb        tick: the TCB that it worked on
  * @var TcpOutIo::events     tick: the IDEMIP_TCP_OUT_EV_ bits, what the application hears of that TCB
  */
@@ -592,6 +596,7 @@ typedef struct
 
     IdemIpStatus status;
     embed_u32 until_ms;
+    embed_u32 now_ticks;
     TcpOutReply reply;
     TcpOutResult res;
     embed_u16 pcb;

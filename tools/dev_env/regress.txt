@@ -268,3 +268,15 @@ src/core/output.c
 test_output.test_a_ring_that_fills_gets_one_look
 -        step = OUT_STEP_FULL;
 +        step = OUT_STEP_DONE;
+
+[a segment that is late by microseconds is lost at once]
+src/tcp/tcp_out.c
+test_tcp_out.test_a_segment_that_is_late_by_microseconds_is_not_lost
+-        return fine;
++        return (embed_u32)coarse;
+
+[a round trip inside a millisecond is zero, and it leaves no reordering window]
+src/tcp/tcp_out.c
+test_tcp_out.test_a_round_trip_inside_a_millisecond_leaves_a_window
+-    return (age != 0u) ? age : TCP_OUT_US_PER_MS;
++    return age;
