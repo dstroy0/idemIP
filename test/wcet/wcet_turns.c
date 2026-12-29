@@ -48,6 +48,35 @@ embed_word wcet_part(embed_u32 loop, embed_u64 top, embed_word size, embed_u64 *
     return size;
 }
 
+static embed_u64 g_shared[LOOPS_MAX];
+static embed_bool g_shares[LOOPS_MAX];
+
+embed_u32 wcet_share(embed_u32 loop)
+{
+    if (loop >= LOOPS_MAX)
+    {
+        idemip_os_crash();
+    }
+    // No function calls itself, so one call of it is open at a time.
+    g_shares[loop] = EMBED_TRUE;
+    g_shared[loop] = 0u;
+    return loop;
+}
+
+void wcet_share_end(const embed_u32 *loop)
+{
+    g_shares[*loop] = EMBED_FALSE;
+}
+
+void wcet_shared(embed_u32 loop, embed_u64 top)
+{
+    if (g_shares[loop])
+    {
+        g_shared[loop]++;
+        wcet_turn(loop, g_shared[loop], top);
+    }
+}
+
 static embed_word put_number(char *out, embed_u64 value, char end)
 {
     char digits[20];

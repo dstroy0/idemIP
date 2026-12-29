@@ -2528,6 +2528,35 @@ void test_an_ecn_echo_at_one_segment_holds_the_next_one_until_the_timer(void)
     }
 }
 
+// A peer with an MSS of ten octets and a large window. One call sends IDEMIP_TCP_BURST_SEGS segments, the tick has no
+// wait, and its next step sends the rest.
+void test_a_small_mss_makes_no_long_call(void)
+{
+    static const embed_u16 left = 3u;
+    const embed_u16 mss = 10u;
+    const embed_u16 pcb = established(0u, PEER_WINDOW);
+    nodelay(pcb);
+    (void)loaded(pcb);
+    table()->ctl.mss = mss;
+    table()->ctl.cwnd = 0x4000u;
+    TcpPcb.store(pcb_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, (embed_u16)((IDEMIP_TCP_BURST_SEGS + left) * mss)));
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_TCP_BURST_SEGS, g_logged);
+    TEST_ASSERT_EQUAL_UINT32(g_first + (IDEMIP_TCP_BURST_SEGS * mss), (loaded(pcb), table()->vars.snd_nxt));
+    io()->run_args = (TcpOutRunArgs){.pcb = pcb, .now_ms = g_now};
+    TcpOut.wait(work);
+    TEST_ASSERT_EQUAL_UINT32(0u, io()->until_ms);
+    g_logged = 0u;
+    tick_at(g_now + 1u); // the tick of this millisecond is done
+    TEST_ASSERT_EQUAL_UINT(left, g_logged);
+    for (embed_u16 i = 0u; i < left; i++)
+    {
+        // Explicit cast narrows the flags of the last segment and of each one ahead of it.
+        const embed_u16 push = (embed_u16)((i + 1u == left) ? IDEMIP_TCP_PSH : 0u);
+        expect_data(i, (embed_u32)(IDEMIP_TCP_BURST_SEGS + i) * mss, mss, (embed_u16)(IDEMIP_TCP_ACK | push));
+    }
+}
+
 // The same with an empty queue: the timer ends with no segment and no loss, and the next SEND goes at once.
 void test_an_ecn_echo_at_one_segment_with_no_data_ends_with_its_timer(void)
 {

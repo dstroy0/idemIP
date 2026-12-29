@@ -254,3 +254,11 @@ src/udp/udp_out.c
 test_udp_out.test_a_datagram_is_no_longer_than_the_peer_takes
 -    if (args->fragment && !args->probe && ctx->total > part)
 +    if (args->fragment && ctx->total > part)
+
+[a peer with a small MSS gets each segment of its window in one call]
+src/tcp/tcp_out.c
+test_tcp_send.test_a_small_mss_makes_no_long_call
+-    for (embed_u8 sent = 0u;
+-         sent < IDEMIP_TCP_BURST_SEGS && open && tcp_out_next(work, way, (embed_bool)(force && !any)); sent++)
++    for (embed_u8 sent = 0u;
++         open && tcp_out_next(work, way, (embed_bool)(force && !any)); sent++)

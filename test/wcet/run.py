@@ -109,6 +109,12 @@ def main():
         ends = [pool.submit(one, item, words[0], words[1], folder, end, more) for end, more in kinds for item in some]
         bad = [text for text in [task.result() for task in ends] if text]
     if timed:
+        # The chunks go last and alone, so that no other program shares the processor.
+        chunks = os.path.join(a.build, "test", "wcet_chunks")
+        if os.path.isfile(chunks):
+            env = dict(os.environ, IDEMIP_WCET_CHUNKS=os.path.join(a.build, "wcet", "chunks.txt"))
+            code = subprocess.run([chunks], env=env, stdin=subprocess.DEVNULL, timeout=600, check=False).returncode
+            bad += ["wcet_chunks: exit %d" % code] if code else []
         with open(os.path.join(a.build, "wcet", "machine.txt"), "w", encoding="utf-8", newline="\n") as handle:
             handle.write(machine() + "\n")
         for name in glob.glob(os.path.join(folder, "*.calls")):

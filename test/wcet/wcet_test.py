@@ -229,6 +229,42 @@ class Followed(Tree):
             self.turns()
 
 
+class Shared(Tree):
+    """A loop around calls whose loops have their turns in common."""
+    LINES = "leaf | while going() | define | IDEMIP_ROWS / 2 | why\nidemip_unit_go | while more() | constant | 10 | why"
+    SHARE = "\nidemip_unit_go | share | define | IDEMIP_ROWS / 2 : 4 | why"
+
+    def setUp(self):
+        super().setUp()
+        self.put("src/unit.c", "static void leaf(void)\n{\n    while (going())\n    {\n        step();\n    }\n}\n"
+                               "static void row(void)\n{\n    for (embed_u32 i = 0u; i < 4u; i++)\n    {\n        leaf();\n    }\n}\n"
+                               "void idemip_unit_go(embed_u8 *work)\n{\n    while (more())\n    {\n        row();\n    }\n}\n"
+                               "void idemip_unit_leaf(embed_u8 *work)\n{\n}\n")
+
+    def test_the_turns_in_common_are_not_a_product(self):
+        go = ("src/unit.c", "idemip_unit_go")
+        # 10 turns, each with 4 rows and 4 leaves of 3 turns. Together the leaves have 4 * 3.
+        self.assertEqual(self.costs(self.LINES).of(go).turns, 10 + 10 * (4 + 12))
+        self.assertEqual(self.costs(self.LINES + self.SHARE).of(go).turns, 10 + 10 * 4 + 12)
+
+    def test_the_counters_of_a_share(self):
+        self.put(wcet.REGISTER, "[src/unit.c]\n%s\n" % (self.LINES + self.SHARE))
+        code = wcet_code.Code(self.root)
+        tops, bad = wcet.ceilings(code, self.root)
+        self.assertEqual(bad, [])
+        before, wcet.ROOT = wcet.ROOT, self.root
+        self.addCleanup(setattr, wcet, "ROOT", before)
+        texts, order = wcet_count.planted(code, tops)
+        text = texts["src/unit.c"]
+        self.assertEqual(order[0].head, "share")
+        self.assertIn("void idemip_unit_go(embed_u8 *work)\n{ WCET_SHARE(0u); ", text)
+        self.assertEqual(text.count("wcet_shared(0u, (embed_u64)(4) * (embed_u64)(IDEMIP_ROWS / 2)); "), 1)
+
+    def test_a_share_with_no_such_loop(self):
+        self.put(wcet.REGISTER, "[src/unit.c]\n%s\nidemip_unit_go | share | define | IDEMIP_ROWS / 3 : 4 | why\n" % self.LINES)
+        self.assertIn("reaches no loop with the ceiling that it shares", wcet.ceilings(wcet_code.Code(self.root), self.root)[1][0])
+
+
 class Streams(Tree):
     """An entry that takes a text of any length has the turns with none, and the turns of a chunk."""
     LOOP = "idemip_unit_go | while len != 0u | caller | n / 8 + 2 : len | why"
@@ -320,6 +356,33 @@ class Times(Tree):
         self.assertEqual(self.program("word = 0"), "")
         self.assertIn("its calls differ", self.program("word = 0xFFFFFFFF"))
         self.assertIn("exit 3", self.program("raise SystemExit(3)"))
+
+    def test_the_chunks_of_the_program_are_the_ones_of_the_register(self):
+        folder = self.folder_of({"test_a": [(0, 40, b"one")]})
+        rows = [{"entry": "Unit.go", "function": "idemip_unit_go", "file": "src/unit.c", "chunk": "IDEMIP_ROWS"},
+                {"entry": "Unit.leaf", "function": "idemip_unit_leaf", "file": "src/unit.c", "chunk": "-"}]
+        self.assertEqual(wcet.chunks_of(folder, rows, self.root), {})
+        self.put("times/chunks.txt", "idemip_unit_go 6 90 12\n")
+        self.assertEqual(wcet.chunks_of(folder, rows, self.root), {"idemip_unit_go": (90, 12)})
+        for line in ("idemip_unit_go 7 90 12", "idemip_unit_leaf 6 90 12"):
+            self.put("times/chunks.txt", line + "\n")
+            with self.assertRaisesRegex(ValueError, "the register has"):
+                wcet.chunks_of(folder, rows, self.root)
+
+    def test_a_chunk_out_of_its_time(self):
+        rows = [{"entry": "Unit.go", "function": "idemip_unit_go"}]
+
+        def slower(have, chunks):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = wcet.slower(rows, {"Unit.go": have}, chunks, 10)
+            return code, out.getvalue()
+
+        have = {"chunk_ns": "900", "jitter_ns": "200"}
+        self.assertEqual(slower(have, {"idemip_unit_go": (9000, 1900)})[0], 0)
+        self.assertIn("Unit.go took 11100 ns for a chunk", slower(have, {"idemip_unit_go": (9000, 2100)})[1])
+        self.assertIn("no program measures it", slower(have, {})[1])
+        self.assertIn("has no time of a chunk", slower({}, {"idemip_unit_go": (1, 1)})[1])
 
     def against(self, have, ns):
         rows = [{"entry": "Unit.go", "function": "idemip_unit_go"}]

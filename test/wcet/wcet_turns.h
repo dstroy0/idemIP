@@ -20,4 +20,11 @@ embed_word wcet_size(embed_u32 loop, embed_u64 top, embed_word size);
 // One of the sizes that together have @p top octets at most. @p sum has the ones ahead of it.
 embed_word wcet_part(embed_u32 loop, embed_u64 top, embed_word size, embed_u64 *sum);
 
+// A call whose loops below it share their turns, from its start to each of its returns, and one turn of such a loop. A turn with
+// no such call around it has no count. The turns of one call are @p top at most.
+#define WCET_SHARE(loop_) const embed_u32 wcet_open __attribute__((cleanup(wcet_share_end))) = wcet_share(loop_)
+embed_u32 wcet_share(embed_u32 loop);
+void wcet_share_end(const embed_u32 *loop);
+void wcet_shared(embed_u32 loop, embed_u64 top);
+
 #endif // IDEMIP_TEST_WCET_WCET_TURNS_H

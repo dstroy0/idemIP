@@ -14,6 +14,10 @@
 # together have the octets of the ceiling, because each one takes a part of one text. A length of the stack with no line is a
 # part of one message, and IDEMIP_MESSAGE_BYTES bounds it. The build that counts the turns tests each of these too.
 #
+# A line with `share` for its head has a function whose loops go around the same work: the loops below it with this quotient in
+# their ceiling have their turns in common over one call, so the loops of the function do not multiply them. The value behind
+# the colon is how many times they have the ceiling together.
+#
 # A line with `stream` for its head has an entry that takes a text of any length, and the octets of one chunk of it.
 
 [src/aes_cmac.c]
@@ -23,15 +27,15 @@ idemip_aes_cmac_take | stream | caller | IDEMIP_AES_CMAC_LEN | the octets of the
 [src/checksum.c]
 cksum_accum | do i + EMBED_SIZEOF(embed_word) <= c->len | caller | n / EMBED_SIZEOF(embed_word) : c->len | a word each turn
 cksum_accum | while i + 1u < c->len | constant | EMBED_SIZEOF(embed_word) / 2 | what is left behind the last word
-idemip_cksum_accum | stream | caller | IDEMIP_IP6_EXT_UNIT | the octets of the span
-idemip_cksum | stream | caller | IDEMIP_IP6_EXT_UNIT | the octets of the span
-idemip_cksum_valid | stream | caller | IDEMIP_IP6_EXT_UNIT | the octets of the span
+idemip_cksum_accum | stream | caller | 128 | the octets of the span
+idemip_cksum | stream | caller | 128 | the octets of the span
+idemip_cksum_valid | stream | caller | 128 | the octets of the span
 
 [src/common.c]
 span_zero | while i + EMBED_SIZEOF(embed_word) <= c->n | caller | n / EMBED_SIZEOF(embed_word) : c->n | a word each turn
 span_eq | while i + EMBED_SIZEOF(embed_word) <= c->n | caller | n / EMBED_SIZEOF(embed_word) : c->n | a word each turn
-idemip_bytes_eq | stream | caller | 8 | the octets of a span
-idemip_bytes_zero | stream | caller | 8 | the octets of a span
+idemip_bytes_eq | stream | caller | 128 | the octets of a span
+idemip_bytes_zero | stream | caller | 128 | the octets of a span
 
 [src/md5.c]
 idemip_md5_take | while left != 0u | caller | n / IDEMIP_MD5_BLOCK + 2 : len | the blocks of the text, and one for the part ahead of them and one for the part behind
@@ -69,6 +73,7 @@ d_ip6_dest | for embed_u8 slot = 0u; slot < (embed_u8)IDEMIP_IP6_ADDRESSES; slot
 out_go | while row->f.state == OUT_STATE_SEND && row->f.cast != IDEMIP_PATH_HOST | define | IDEMIP_OUTPUT_BYTES / 8 + 1 | each frame has eight octets of the datagram or more, and the last one ends the row
 out_turn | while at != OUT_ROW_NONE | define | IDEMIP_OUTPUT_DATAGRAMS | the age goes down each turn, and each row has one
 out_run | while moved | define | IDEMIP_OUTPUT_DATAGRAMS * (IDEMIP_OUTPUT_BYTES / 8 + 3) + IDEMIP_NETIF_COUNT + 1 | a turn sends a frame of a row, ends a row or sends the built frame of an interface
+out_run | share | define | IDEMIP_OUTPUT_BYTES / 8 : IDEMIP_OUTPUT_DATAGRAMS | each frame has octets of its own, of one of the datagrams
 out_rank4 | for embed_u8 i = 0u; i < args->count; i++ | define | IDEMIP_DNS_ADDRESSES
 out_rank4 | for embed_u8 i = 0u; i < args->count; i++ | define | IDEMIP_DNS_ADDRESSES
 out_rank6 | for embed_u8 i = 0u; i < args->count; i++ | define | IDEMIP_DNS_ADDRESSES
@@ -740,7 +745,6 @@ tcp_out_gather | while at != IDEMIP_TCP_PCB_NONE && done < len | define | IDEMIP
 tcp_out_release | while tp->info.unsent != IDEMIP_TCP_PCB_NONE | define | IDEMIP_TCP_SEGS | each row is in the list one time
 tcp_out_go_back | for embed_u8 i = 0u; i < io->ctl.sacked_count; i++ | define | IDEMIP_TCP_SACK_RANGES
 tcp_out_rack_any_lost | for embed_u8 i = 0u; i < io->ctl.rack_count; i++ | define | IDEMIP_TCP_RACK_SEGS
-tcp_out_push | while open && tcp_out_next(work, way, (embed_bool)(force && !any)) | caller | n + 2 : tcp_out_data_end(work) - io->vars.snd_una | each segment has one octet or more that the peer did not acknowledge, but for a FIN and an ACK
 tcp_out_rack_too_long | for embed_u8 left = io->ctl.rack_count; left != 0u; left-- | define | IDEMIP_TCP_RACK_SEGS
 
 [src/tcp/tcp_pcb.c]

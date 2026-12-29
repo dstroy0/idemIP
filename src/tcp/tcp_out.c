@@ -5405,13 +5405,15 @@ static embed_bool tcp_out_first_ack(embed_u8 *work, embed_u16 pcb, TcpOutWay *wa
     return EMBED_TRUE;
 }
 
-// Send all that can go now. @return true where a segment went.
+// Send what can go now, IDEMIP_TCP_BURST_SEGS segments at most. A peer can offer an MSS of one octet, so its window
+// puts no useful limit on them. What is left goes at the next step of the tick. @return true where a segment went.
 static embed_bool tcp_out_push(embed_u8 *work, embed_u16 pcb, TcpOutWay *way, embed_bool force)
 {
     TcpOutIo *const io = TCP_OUT_IO(work);
     embed_bool any = EMBED_FALSE;
     const embed_bool open = tcp_out_sends(io->state);
-    while (open && tcp_out_next(work, way, (embed_bool)(force && !any)))
+    for (embed_u8 sent = 0u;
+         sent < IDEMIP_TCP_BURST_SEGS && open && tcp_out_next(work, way, (embed_bool)(force && !any)); sent++)
     {
         const embed_u32 seq = io->res.seg.seq;
         const embed_u32 len = io->res.seg.len;

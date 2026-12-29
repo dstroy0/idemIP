@@ -4697,7 +4697,7 @@ src/tcp/tcp_out.c:tcp_out_prr_begin 65bcae8c72d5 78a62ba16d62
 src/tcp/tcp_out.c:tcp_out_prr_delta a113ab6be609 ed935a18a5ee
 src/tcp/tcp_out.c:tcp_out_prr_step dd9f7d05ba78 089a4866e4c7
 src/tcp/tcp_out.c:tcp_out_prr_track 380705a1c9dc ec11bb413a4c
-src/tcp/tcp_out.c:tcp_out_push 4a5e0fedf186 a6a3109b23bd
+src/tcp/tcp_out.c:tcp_out_push 0d4904178813 a6a3109b23bd
 src/tcp/tcp_out.c:tcp_out_put_opts 5e75354ebc25 829299b3c30e
 src/tcp/tcp_out.c:tcp_out_queued 236a7cf42ba6 9f238a4febb7
 src/tcp/tcp_out.c:tcp_out_quiet d02c133fa564 d9265d25420d
@@ -8325,6 +8325,7 @@ test_tcp_send.test_a_segment_to_no_connection_gets_a_reset
 test_tcp_send.test_a_send_waits_with_an_ecn_echo_until_the_rest_is_acknowledged
 test_tcp_send.test_a_server_that_does_not_answer_gets_an_ordinary_syn
 test_tcp_send.test_a_shut_window_holds_the_lost_segments
+test_tcp_send.test_a_small_mss_makes_no_long_call
 test_tcp_send.test_a_smaller_path_in_a_recovery
 test_tcp_send.test_a_smaller_path_leaves_the_segments_that_fit
 test_tcp_send.test_a_smaller_path_with_no_place_sends_later

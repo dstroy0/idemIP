@@ -29,15 +29,16 @@ process is not in this model.
 
 ### Memory and tables
 
-| Attack                                                   | From         | What stops it                                                    | Case                                                                                                           |
-| -------------------------------------------------------- | ------------ | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| A field gives a length past the frame                    | Off the path | Each length is compared with the octets that came, before a read | `test_an_option_that_runs_past_its_header_ends_the_test`, `test_no_unit_writes_past_its_borrow`                |
-| Fragments overlap, to hide octets from a filter          | Off the path | The datagram is abandoned (RFC 5722, RFC 1858)                   | `test_a_partially_overlapping_fragment_abandons_the_datagram`, `test_overlapping_fragments_abandon_the_packet` |
-| Fragments that never end fill the table                  | Off the path | The table has a fixed size, and a timer ends each row            | `test_a_partial_datagram_times_out_at_the_lower_bound`, `test_a_full_datagram_table_reports_busy`              |
-| A chain of headers or options takes the time of the host | Off the path | A packet with too many options is dropped (RFC 8504 sec 5.3)     | `test_a_packet_with_too_many_options_is_silently_discarded`                                                    |
-| A name of DNS points at itself                           | Off the path | A pointer goes back only                                         | `test_a_pointer_at_itself_is_refused`                                                                          |
-| A flood of SYN segments takes each TCB                   | Off the path | A SYN cookie holds no state (RFC 4987)                           | `test_a_syn_with_no_control_block_left_gets_a_cookie`, `test_a_cookie_of_one_key_does_not_check_under_another` |
-| A flood of addresses fills the Neighbor Cache            | On the link  | The cache has a fixed size, and gives up the oldest stale entry  | `test_a_full_neighbor_cache_gives_up_the_stale_one_that_is_oldest`                                             |
+| Attack                                                                | From         | What stops it                                                    | Case                                                                                                           |
+| --------------------------------------------------------------------- | ------------ | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| A field gives a length past the frame                                 | Off the path | Each length is compared with the octets that came, before a read | `test_an_option_that_runs_past_its_header_ends_the_test`, `test_no_unit_writes_past_its_borrow`                |
+| Fragments overlap, to hide octets from a filter                       | Off the path | The datagram is abandoned (RFC 5722, RFC 1858)                   | `test_a_partially_overlapping_fragment_abandons_the_datagram`, `test_overlapping_fragments_abandon_the_packet` |
+| Fragments that never end fill the table                               | Off the path | The table has a fixed size, and a timer ends each row            | `test_a_partial_datagram_times_out_at_the_lower_bound`, `test_a_full_datagram_table_reports_busy`              |
+| A chain of headers or options takes the time of the host              | Off the path | A packet with too many options is dropped (RFC 8504 sec 5.3)     | `test_a_packet_with_too_many_options_is_silently_discarded`                                                    |
+| A name of DNS points at itself                                        | Off the path | A pointer goes back only                                         | `test_a_pointer_at_itself_is_refused`                                                                          |
+| A flood of SYN segments takes each TCB                                | Off the path | A SYN cookie holds no state (RFC 4987)                           | `test_a_syn_with_no_control_block_left_gets_a_cookie`, `test_a_cookie_of_one_key_does_not_check_under_another` |
+| A peer offers an MSS of few octets, so its window takes many segments | The peer     | One call sends `IDEMIP_TCP_BURST_SEGS` segments at most          | `test_a_small_mss_makes_no_long_call`                                                                          |
+| A flood of addresses fills the Neighbor Cache                         | On the link  | The cache has a fixed size, and gives up the oldest stale entry  | `test_a_full_neighbor_cache_gives_up_the_stale_one_that_is_oldest`                                             |
 
 ### Forged datagrams
 

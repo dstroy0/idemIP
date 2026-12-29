@@ -35,12 +35,25 @@ def planted(code, ceilings):
                     line = follow.line(one, other, size)
                     if line:
                         sizes[one.path].append((one, at, other[1], size, carried.scale, line))
+    # A call that shares the turns of the loops below it: its number, and what each turn of such a loop adds to it.
+    shares, shared = {}, collections.defaultdict(str)
+    for (path, function, head), said in sorted(ceilings.items()):
+        if head == "share":
+            number = len(order)
+            one = code.functions[(path, function)][0]
+            order.append(wcet_code.Loop(path, function, head, 1, one.text.count("\n", 0, one.begin) + 1, 0, 0, 0, said.ceiling))
+            shares[(path, function)] = number
+            for loop in wcet.sharing(code, ceilings, path, function):
+                top = ceilings[(loop.path, loop.function, loop.head)].ceiling
+                shared[(loop.path, loop.function, loop.head)] += "wcet_shared(%du, (embed_u64)(%s) * (embed_u64)(%s)); " % (number, said.value, top)
     for path, text in code.files.items():
         with open(os.path.join(wcet.ROOT, path), encoding="utf-8", newline="") as handle:
             raw = handle.read().replace("\r\n", "\n")
         puts = []
         for functions in [one for key, one in code.functions.items() if key[0] == path]:
             for function in functions:
+                if (path, function.name) in shares:
+                    puts.append((function.begin + 1, 0, " WCET_SHARE(%du); " % shares[(path, function.name)]))
                 for loop in code.loops[(path, function.begin)]:
                     number = len(order)
                     order.append(loop)
@@ -56,7 +69,8 @@ def planted(code, ceilings):
                         puts.append((function.begin + 1, 0, " embed_u64 wcet_turns_%d = 0u; " % number))
                         start = start.replace("embed_u64 wcet_turns_%d = 0u; " % number, "")
                     puts.append((loop.begin, 1, "{ " + start))
-                    puts.append((loop.body + 1, 1, " wcet_turn(%du, ++wcet_turns_%d, wcet_top_%d); " % (number, number, number)))
+                    puts.append((loop.body + 1, 1, " wcet_turn(%du, ++wcet_turns_%d, wcet_top_%d); %s" % (
+                        number, number, number, shared[(loop.path, loop.function, loop.head)])))
                     puts.append((loop.end, 0, " }"))
         for function, at, name, size, scale, said in sizes[path]:
             number = len(order)

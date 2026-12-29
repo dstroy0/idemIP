@@ -1250,6 +1250,19 @@ EMBED_STATIC_ASSERT(IDEMIP_ICMP6_ERR_BUCKET != 0u,
 #define IDEMIP_TCP_SEGS 16u
 #endif
 
+/**
+ * @brief The most segments of new data that one call sends for a connection.
+ *
+ * A peer can offer an MSS of one octet, so its window alone puts no useful limit on the segments. What is left goes at
+ * the next step of the tick: TcpOut.wait has no wait while a segment can go. The default has room for the initial
+ * window of RFC 6928 sec 2, which is ten segments.
+ */
+#ifndef IDEMIP_TCP_BURST_SEGS
+#define IDEMIP_TCP_BURST_SEGS 16u
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_TCP_BURST_SEGS >= 1u && IDEMIP_TCP_BURST_SEGS <= 255u,
+                    "IDEMIP_TCP_BURST_SEGS must be 1 to 255, because the count is one octet");
+
 /** @brief Out-of-order segments held per connection. Each pins a receive descriptor. */
 #ifndef IDEMIP_TCP_OOSEQ_SEGS
 #define IDEMIP_TCP_OOSEQ_SEGS ((EMBED_WORD_BITS == 16) ? 2u : 4u)

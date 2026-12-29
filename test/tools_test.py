@@ -454,6 +454,9 @@ WCET = Gate(
         Need("a line of the register for a length that no call gives",
              add("tools/dev_env/wcet_loops.txt", "\n[src/checksum.c]\nidemip_cksum | size gone len | constant | 3 | why\n"),
              r"src/checksum\.c: idemip_cksum has no such loop: size gone len"),
+        Need("turns in common of loops that are not there", swap("tools/dev_env/wcet_loops.txt", "out_run | share | define | IDEMIP_OUTPUT_BYTES / 8 ",
+                                                                  "out_run | share | define | IDEMIP_OUTPUT_BYTES / 9 "),
+             r"src/core/output\.c: out_run reaches no loop with the ceiling that it shares"),
         Need("a size that changed", swap("src/idemip_config.h", "#define IDEMIP_ARP_ENTRIES 10u", "#define IDEMIP_ARP_ENTRIES 11u"),
              r"docs/wcet\.tsv is not what src/ gives"),
         Need("a call that src/ has and the table has not", swap("src/arp/arp_table.c", "void idemip_arp_find(embed_u8 *work)\n{",
@@ -471,7 +474,7 @@ WCET = Gate(
      "The loops of MMgr are not in the turns. Their time is in what was measured.",
      "The bound of the stack is for a message of IDEMIP_MESSAGE_BYTES at most. An application that gives a longer one has a larger bound.",
      "The times of the TSV are of one machine, and this check does not measure."],
-    ("against", "times_of", "read_tsv", "machine_of", "product", "plus", "graph", "reach_of"))
+    ("against", "times_of", "read_tsv", "machine_of", "product", "plus", "graph", "reach_of", "chunks_of", "slower"))
 
 GATES = collections.OrderedDict([("wcet", WCET), ("guards", GUARDS), ("deadstate", DEADSTATE), ("counters", COUNTERS), ("entries", ENTRIES),
                                  ("suites", SUITES), ("quotations", QUOTATIONS), ("marks", MARKS),

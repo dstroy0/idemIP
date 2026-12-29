@@ -38,8 +38,8 @@ KINDS = {
     "chance": "none. The standard draws again until a number is good, and the ceiling has a small chance to be passed",
 }
 COLUMNS = ("entry", "function", "file", "classes", "ceilings", "path", "formula", "turns", "chunk", "chunk_turns", "outside",
-           "worst_ns", "case")
-MEASURED = 2  # the last columns are of a machine
+           "chunk_ns", "jitter_ns", "worst_ns", "case")
+MEASURED = 4  # the last columns are of a machine
 SIZES = {"embed_word": 4, "embed_bool": 1}
 N = wcet_length.N
 COMPARE = {ast.Eq: operator.eq, ast.NotEq: operator.ne, ast.Lt: operator.lt, ast.Gt: operator.gt, ast.LtE: operator.le,
@@ -116,11 +116,11 @@ def ceilings(code, root):
             used.add(key)
         else:
             bad.append("%s:%d %s: a loop with no ceiling: %s" % (one.path, one.line, one.function, one.head))
-    out.update({key: line for key, line in lines.items() if key[2].startswith(("size ", "stream"))})
+    out.update({key: line for key, line in lines.items() if key[2].startswith(("size ", "stream", "share"))})
     follow = lengths(code, out)
     for bodies in code.functions.values():
         for one in bodies:
-            used.add((one.path, one.name, "stream"))
+            used |= {(one.path, one.name, "stream"), (one.path, one.name, "share")}
             for at, other in code.calls(one):
                 used |= {(one.path, one.name, "size %s %s" % (other[1], size.text)) for size, _ in follow.sizes(one, at, other)}
     for one, at, other, size in follow.missing:
@@ -130,7 +130,23 @@ def ceilings(code, root):
                 one.path, one.text.count("\n", 0, at) + 1, one.name, other, size.text))
         out[key] = said("packet", wcet_length.MESSAGE, "")
     bad += ["%s: %s has no such loop: %s" % key for key in lines if key not in used or key[:2] not in code.functions]
+    for path, function, head in lines:
+        if head == "share" and not sharing(code, out, path, function):
+            bad.append("%s: %s reaches no loop with the ceiling that it shares" % (path, function))
     return out, list(dict.fromkeys(bad))
+
+
+def sharing(code, tops, path, function):
+    """The loops that the function reaches and whose ceiling has the quotient of its line with `share`."""
+    part = tops[(path, function, "share")].ceiling
+    names, ahead = set(), [(path, function)]
+    while ahead:
+        key = ahead.pop()
+        if key not in names:
+            names.add(key)
+            ahead += [other for one in code.functions.get(key, ()) for _, other in code.calls(one)]
+    return [loop for loop in code.all_loops() if (loop.path, loop.function) in names - {(path, function)} and
+            (loop.path, loop.function, loop.head) in tops and part in tops[(loop.path, loop.function, loop.head)].ceiling]
 
 
 def lengths(code, tops):
@@ -344,6 +360,11 @@ class Costs:
     def is_long(names):
         return any(re.search(r"\bn\b|\b%s\b" % wcet_length.MESSAGE, name) for name, _ in names)
 
+    @staticmethod
+    def has(names, ceiling):
+        """Whether a product has the quotient @p ceiling for one of its factors."""
+        return any(name == ceiling for name, _ in names)
+
     def stream(self, cost, chunk, path):
         """(the turns of a stream with no octet, the turns of one chunk). The turns of n octets are not more than the first and the
         second one for each chunk that the octets need, up to CHUNKS of them. A cost with a square of `n` has no such form."""
@@ -383,6 +404,12 @@ class Costs:
             around = [loop for loop in loops if loop.begin <= at < loop.end]
             count, sums = paid[max(around, key=lambda loop: loop.begin).begin] if around else (1, {(): 1})
             pays, all_of = product(sums, cost.terms), count * cost.turns
+            shared = self.tops.get((one.path, one.name, "share"))
+            if shared:
+                # The turns of the loops with this ceiling are of the whole call, so the loops around the call do not multiply them.
+                apart = {names: times for names, times in cost.terms.items() if self.has(names, shared.ceiling)}
+                pays = plus(product(sums, {names: times for names, times in cost.terms.items() if names not in apart}), apart)
+                all_of = self.amount(pays)
             if parts:
                 # The parts of a text have the octets of the text together, so a turn pays for what needs no octet alone.
                 bare = {names: times for names, times in cost.terms.items() if not self.is_long(names)}
@@ -457,7 +484,7 @@ def rows_of(root, most=TERMS):
             "ceilings": "; ".join(sorted({text for _, text in cost.ceilings})) or "no loop",
             "path": " > ".join(cost.path), "formula": formula_text(costs, cost, TERMS), "turns": str(fixed),
             "chunk": chunk, "chunk_turns": each,
-            "outside": " ".join(sorted(cost.outside)) or "-", "worst_ns": "-", "case": "-",
+            "outside": " ".join(sorted(cost.outside)) or "-", "chunk_ns": "-", "jitter_ns": "-", "worst_ns": "-", "case": "-",
             "short": formula_text(costs, cost, 3)})
     return ([], bad) if bad else (out, [])
 
@@ -488,10 +515,36 @@ def times_of(folder):
     return out
 
 
+def chunks_of(folder, rows, root):
+    """The time of a chunk and its jitter for each function that test/wcet/chunks.c measured. Its chunk must be the one of the row."""
+    path, out = os.path.join(folder, "chunks.txt"), {}
+    if not os.path.isfile(path):
+        return out
+    values = Values(wcet_code.Code(root))
+    sizes = {row["function"]: values.of(row["chunk"], row["file"]) for row in rows if row["chunk"] != "-"}
+    with open(path, encoding="utf-8") as handle:
+        for name, octets, each, jitter in (line.split() for line in handle):
+            if sizes.get(name) != int(octets):
+                raise ValueError("test/wcet/chunks.c gives %s chunks of %s octets, and the register has %s" % (name, octets, sizes.get(name)))
+            out[name] = (int(each), int(jitter))
+    return out
+
+
 def tsv_text(rows, machine):
     head = ["# Written by tools/dev_env/wcet.py. docs/wcet.md has the meaning of each column.",
-            "# The last two columns are of one machine: " + machine]
+            "# The last four columns are of one machine: " + machine]
     return "\n".join(head + ["\t".join(COLUMNS)] + ["\t".join(row[one] for one in COLUMNS) for row in rows]) + "\n"
+
+
+def streams(rows):
+    """The table of the chunks: the turns and the time of one, for each stream that has a time."""
+    out = ["| Stream | Octets of a chunk | Turns with no octet | Turns of a chunk | `t_operation`, ns | `t_jitter`, ns |",
+           "| --- | --- | ---: | ---: | ---: | ---: |"]
+    for row in rows:
+        if row["chunk_ns"] != "-":
+            out.append("| `%s` | `%s` | %s | %s | %s | %s |" % (row["entry"], row["chunk"], "{:,}".format(int(row["turns"])),
+                                                              "{:,}".format(int(row["chunk_turns"])), row["chunk_ns"], row["jitter_ns"]))
+    return "\n".join(out) + "\n"
 
 
 def tables(rows):
@@ -520,10 +573,12 @@ def tables(rows):
 def page_text(root, rows):
     with open(os.path.join(root, PAGE), encoding="utf-8", newline="") as handle:
         text = handle.read().replace("\r\n", "\n")
-    begin, end = "<!-- begin: entries -->\n", "<!-- end: entries -->"
-    if text.count(begin) != 1 or text.count(end) != 1:
-        raise SystemExit("%s: the marks of the generated part are not there" % PAGE)
-    return text[: text.index(begin) + len(begin)] + "\n" + tables(rows) + "\n" + text[text.index(end):]
+    for name, made in (("entries", tables(rows)), ("chunks", streams(rows))):
+        begin, end = "<!-- begin: %s -->\n" % name, "<!-- end: %s -->" % name
+        if text.count(begin) != 1 or text.count(end) != 1:
+            raise SystemExit("%s: the marks of the generated part are not there" % PAGE)
+        text = text[: text.index(begin) + len(begin)] + "\n" + made + "\n" + text[text.index(end):]
+    return text
 
 
 def machine_of(root):
@@ -553,6 +608,23 @@ def against(rows, old, found, factor):
         elif have != "-":
             bad.append("%s has a time in %s, and no program calls it" % (row["entry"], TSV))
     print("\n".join(bad + ["%d entries compared, %d out of their time" % (compared, len(bad))]))
+    return 1 if bad else 0
+
+
+def slower(rows, old, chunks, factor):
+    """The time of a chunk of another run, with its jitter, against the TSV."""
+    bad = []
+    for row in rows:
+        have = old.get(row["entry"], {})
+        if row["function"] not in chunks:
+            if have.get("chunk_ns", "-") != "-":
+                bad.append("%s has the time of a chunk in %s, and no program measures it" % (row["entry"], TSV))
+            continue
+        if have.get("chunk_ns", "-") == "-":
+            bad.append("%s has no time of a chunk in %s" % (row["entry"], TSV))
+        elif sum(chunks[row["function"]]) > factor * max(int(have["chunk_ns"]) + int(have["jitter_ns"]), FLOOR):
+            bad.append("%s took %d ns for a chunk, and %s has %s" % (row["entry"], sum(chunks[row["function"]]), TSV, have["chunk_ns"]))
+    print("\n".join(bad + ["%d streams compared, %d out of their time" % (len(chunks), len(bad))]))
     return 1 if bad else 0
 
 
@@ -624,14 +696,18 @@ def main():
         return 1
     old, machine = read_tsv(ROOT), machine_of(ROOT)
     if a.against:
-        return against(rows, old, times_of(a.against), a.factor)
+        chunks = chunks_of(a.against, rows, ROOT)
+        return against(rows, old, times_of(a.against), a.factor) or slower(rows, old, chunks, a.factor)
     if a.times:
         found = times_of(a.times)
         with open(os.path.join(a.times, "machine.txt"), encoding="utf-8") as handle:
             machine = handle.read().strip()
+        chunks = chunks_of(a.times, rows, ROOT)
         for row in rows:
             if row["function"] in found:
                 row["worst_ns"], row["case"] = str(found[row["function"]][0]), found[row["function"]][1]
+            if row["function"] in chunks:
+                row["chunk_ns"], row["jitter_ns"] = [str(one) for one in chunks[row["function"]]]
     else:
         for row in rows:
             for one in COLUMNS[-MEASURED:]:
