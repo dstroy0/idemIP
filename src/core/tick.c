@@ -14,6 +14,7 @@
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
 
 #include "src/core/output.h"
+#include "src/core/stats.h"
 #include "src/core/tick.h"
 #include "src/netif/ip6_subnets.h"
 #include "src/udp/udp_reass.h"
@@ -178,6 +179,19 @@ static void t_hold(embed_u8 *work, embed_u8 netif, embed_u16 desc, embed_u16 len
 #endif
 
 #if IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6
+// RFC 4293 sec 5, ipSystemStatsReasmFails: "The number of failures detected by the IP re-assembly algorithm (for
+// whatever reason: timed out, errors, etc.)." Dispatch counts the refusals, and the timer ends its datagrams here. The
+// first fragment of each one has the mark, so a datagram counts one time.
+static void t_reasm_failed(embed_u8 *work, IdemIpStatsCounter id)
+{
+    embed_u8 *const stats = T_CTX(work)->unit.stats;
+    if (T_IO(work)->reasm_timeout && stats != EMBED_NULL)
+    {
+        IDEMIP_STATS_IO(stats)->ctr_args = (StatsCtrArgs){.id = id, .value = 1u};
+        Stats.bump(stats);
+    }
+}
+
 // RFC 1122 sec 3.3.2 and RFC 8200 sec 4.5: the step gave back the first fragment of a datagram that the timer ended, so
 // the receive path builds the Time Exceeded about it, in the transmit buffer of the interface that it came by.
 static void t_time_exceeded(embed_u8 *work)
@@ -742,6 +756,7 @@ static embed_bool t_flush_ip4_reass(embed_u8 *work)
     }
     // The descriptor stays pinned for this one step. A row that completed has no timeout to report.
     io->reasm_timeout = re->timed_out;
+    t_reasm_failed(work, IDEMIP_STAT_IP4_REASM_FAILS);
     t_hold(work, t_desc_netif(re->desc), re->desc, re->len);
     t_time_exceeded(work);
     return EMBED_TRUE;
@@ -818,6 +833,7 @@ static embed_bool t_flush_ip6_reass(embed_u8 *work)
         return EMBED_FALSE;
     }
     io->reasm_timeout = re->timed_out;
+    t_reasm_failed(work, IDEMIP_STAT_IP6_REASM_FAILS);
     t_hold(work, t_desc_netif(re->desc), re->desc, re->len);
     t_time_exceeded(work);
     return EMBED_TRUE;

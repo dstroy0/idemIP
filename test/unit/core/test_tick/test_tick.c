@@ -1691,7 +1691,16 @@ void test_the_flush_phase_reports_its_units_in_order(void)
 // The datagrams of one fragment each that fill a table: its rows, or its places for fragments where those are fewer.
 #define FILLS(rows_, fragments_) (((rows_) < (fragments_)) ? (unsigned)(rows_) : (unsigned)(fragments_))
 
+static embed_u32 counted(IdemIpStatsCounter id)
+{
+    IDEMIP_STATS_IO(stats_mem)->ctr_args.id = id;
+    Stats.read(stats_mem);
+    return IDEMIP_STATS_IO(stats_mem)->value;
+}
+
 // Each datagram of a full table ends in the tick that its timer ends in, and each buffer goes back.
+//
+// RFC 4293 sec 5 has a datagram that timed out in ipSystemStatsReasmFails.
 void test_a_full_reassembly_table_ends_in_one_tick(void)
 {
     unsigned slot = 0u;
@@ -1710,6 +1719,7 @@ void test_a_full_reassembly_table_ends_in_one_tick(void)
     TEST_ASSERT_TRUE(run_phase(work_a, Tick.flush));
     Dma.pinned(dma_mem);
     TEST_ASSERT_EQUAL_UINT16(0u, IDEMIP_DMA_IO(dma_mem)->pinned);
+    TEST_ASSERT_EQUAL_UINT32(slot, counted(IDEMIP_STAT_IP4_REASM_FAILS));
 #if IDEMIP_ENABLE_IPV6
     give_the_interface_an_ipv6_address();
     const unsigned first = slot;
@@ -1732,7 +1742,26 @@ void test_a_full_reassembly_table_ends_in_one_tick(void)
     TEST_ASSERT_TRUE(run_phase(work_a, Tick.flush));
     Dma.pinned(dma_mem);
     TEST_ASSERT_EQUAL_UINT16(0u, IDEMIP_DMA_IO(dma_mem)->pinned);
+    TEST_ASSERT_EQUAL_UINT32(slot - first, counted(IDEMIP_STAT_IP6_REASM_FAILS));
 #endif
+}
+
+// A tick with no counters ends the datagram as before.
+void test_a_timeout_with_no_counters(void)
+{
+    IDEMIP_TICK_IO(work_a)->bind_args.stats = EMBED_NULL;
+    Tick.bind(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_TICK_IO(work_a)->status);
+    engine_queue(0u, fill_ip4_id(0u, LOCAL_IP4, IDEMIP_IP4_FLAG_MF, 0x100u));
+    open_tick(work_a, 1000u);
+    TEST_ASSERT_TRUE(run_phase(work_a, Tick.drain));
+    open_tick(work_a, 1000u + TICK_REASS_MS);
+    TEST_ASSERT_TRUE(run_phase(work_a, Tick.drain));
+    TEST_ASSERT_TRUE(run_phase(work_a, Tick.service));
+    TEST_ASSERT_TRUE(run_phase(work_a, Tick.flush));
+    Dma.pinned(dma_mem);
+    TEST_ASSERT_EQUAL_UINT16(0u, IDEMIP_DMA_IO(dma_mem)->pinned);
+    TEST_ASSERT_EQUAL_UINT32(0u, counted(IDEMIP_STAT_IP4_REASM_FAILS));
 }
 
 // RFC 826: a step of the table names the address that it asks for.

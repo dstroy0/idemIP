@@ -50,7 +50,9 @@
 #include "unity.h"
 
 #define FRAME 640u
-#define WIRE 16u
+#ifndef WIRE
+#define WIRE 16u // a suite whose host sends more in one tick has its own number
+#endif
 #define LOG 400u
 #define START 5000u
 #define HOST 0u
@@ -236,14 +238,39 @@ static inline const embed_u8 *fake_mac(void)
 {
     return g_mac[HOST];
 }
-static inline embed_word no_rx_claim(const embed_u8 **frame)
+// The next buffer of the ring that the link fills, and the frames in it that no tick took.
+static embed_u32 g_ring_head;
+static embed_u32 g_ring_tail;
+static embed_word g_ring_len[IDEMIP_RX_DESCRIPTORS];
+
+static inline embed_u8 *ring_at(embed_u32 slot)
 {
-    (void)frame;
-    return 0u;
+    return g_rx_bufs + ((embed_word)(slot & (IDEMIP_RX_DESCRIPTORS - 1u)) * IDEMIP_DMA_BUF_STRIDE);
+}
+static inline embed_u8 *ring_buffer(void)
+{
+    TEST_ASSERT_LESS_THAN_UINT32_MESSAGE(IDEMIP_RX_DESCRIPTORS, g_ring_head - g_ring_tail, "the ring is full");
+    return ring_at(g_ring_head);
+}
+static inline void ring_frame(embed_word len)
+{
+    g_ring_len[g_ring_head & (IDEMIP_RX_DESCRIPTORS - 1u)] = len;
+    g_ring_head++;
+}
+static inline embed_word ring_claim(const embed_u8 **frame)
+{
+    if (g_ring_tail == g_ring_head)
+    {
+        return 0u;
+    }
+    const embed_u32 slot = g_ring_tail;
+    g_ring_tail++;
+    *frame = ring_at(slot);
+    return g_ring_len[slot & (IDEMIP_RX_DESCRIPTORS - 1u)];
 }
 static inline void fake_rx_open(void)
 {
-    // The suite gives each frame to dispatch itself.
+    // A suite gives each frame to dispatch itself, or puts it into the ring ahead of a tick.
 }
 static inline void fake_rx_release(const embed_u8 *frame)
 {
@@ -270,7 +297,7 @@ static inline embed_bool fake_mdio_write(embed_u8 addr, embed_u8 reg, embed_u16 
 }
 static const IdemIpPhyDriver g_drv = {.link = fake_link,
                                       .mac = fake_mac,
-                                      .rx_claim = no_rx_claim,
+                                      .rx_claim = ring_claim,
                                       .rx_open = fake_rx_open,
                                       .rx_release = fake_rx_release,
                                       .tx_claim = tx_claim,
@@ -339,6 +366,8 @@ static inline void host_reset(void)
     g_wired = 0u;
     g_logged = 0u;
     g_claims = 0u;
+    g_ring_head = 0u;
+    g_ring_tail = 0u;
     g_room = 100000u;
     g_taken[0] = 0u;
     g_taken[1] = 0u;

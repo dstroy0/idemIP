@@ -68,6 +68,7 @@ extern void test_the_flush_phase_sends_the_acknowledgment_the_batch_aggregated(v
 #endif
 extern void test_the_flush_phase_reports_its_units_in_order(void);
 extern void test_a_full_reassembly_table_ends_in_one_tick(void);
+extern void test_a_timeout_with_no_counters(void);
 extern void test_the_step_of_a_request_names_its_address(void);
 extern void test_an_expired_ipv4_datagram_is_reported_for_a_time_exceeded(void);
 extern void test_an_abandoned_ipv6_datagram_is_reported_for_a_time_exceeded(void);
@@ -190,25 +191,26 @@ int main(void)
   run_test(test_the_flush_phase_sends_the_acknowledgment_the_batch_aggregated, "test_the_flush_phase_sends_the_acknowledgment_the_batch_aggregated", 1542);
 #endif
   run_test(test_the_flush_phase_reports_its_units_in_order, "test_the_flush_phase_reports_its_units_in_order", 1633);
-  run_test(test_a_full_reassembly_table_ends_in_one_tick, "test_a_full_reassembly_table_ends_in_one_tick", 1695);
-  run_test(test_the_step_of_a_request_names_its_address, "test_the_step_of_a_request_names_its_address", 1739);
-  run_test(test_an_expired_ipv4_datagram_is_reported_for_a_time_exceeded, "test_an_expired_ipv4_datagram_is_reported_for_a_time_exceeded", 1764);
-  run_test(test_an_abandoned_ipv6_datagram_is_reported_for_a_time_exceeded, "test_an_abandoned_ipv6_datagram_is_reported_for_a_time_exceeded", 1816);
-  run_test(test_a_reassembly_timeout_sends_one_time_exceeded, "test_a_reassembly_timeout_sends_one_time_exceeded", 1897);
-  run_test(test_an_interface_with_no_ring_is_stepped_over, "test_an_interface_with_no_ring_is_stepped_over", 1969);
+  run_test(test_a_full_reassembly_table_ends_in_one_tick, "test_a_full_reassembly_table_ends_in_one_tick", 1704);
+  run_test(test_a_timeout_with_no_counters, "test_a_timeout_with_no_counters", 1750);
+  run_test(test_the_step_of_a_request_names_its_address, "test_the_step_of_a_request_names_its_address", 1768);
+  run_test(test_an_expired_ipv4_datagram_is_reported_for_a_time_exceeded, "test_an_expired_ipv4_datagram_is_reported_for_a_time_exceeded", 1793);
+  run_test(test_an_abandoned_ipv6_datagram_is_reported_for_a_time_exceeded, "test_an_abandoned_ipv6_datagram_is_reported_for_a_time_exceeded", 1845);
+  run_test(test_a_reassembly_timeout_sends_one_time_exceeded, "test_a_reassembly_timeout_sends_one_time_exceeded", 1926);
+  run_test(test_an_interface_with_no_ring_is_stepped_over, "test_an_interface_with_no_ring_is_stepped_over", 1998);
 #if (IDEMIP_ENABLE_IPV4)
-  run_test(test_a_descriptor_from_the_second_interface_goes_back_to_it, "test_a_descriptor_from_the_second_interface_goes_back_to_it", 1997);
-  run_test(test_a_descriptor_handle_round_trips, "test_a_descriptor_handle_round_trips", 2088);
+  run_test(test_a_descriptor_from_the_second_interface_goes_back_to_it, "test_a_descriptor_from_the_second_interface_goes_back_to_it", 2026);
+  run_test(test_a_descriptor_handle_round_trips, "test_a_descriptor_handle_round_trips", 2117);
 #endif
-  run_test(test_an_unbound_service_is_skipped, "test_an_unbound_service_is_skipped", 2105);
-  run_test(test_the_wait_is_the_first_of_the_units, "test_the_wait_is_the_first_of_the_units", 2156);
-  run_test(test_the_wait_has_the_units_of_ipv6, "test_the_wait_has_the_units_of_ipv6", 2201);
-  run_test(test_an_open_tick_has_no_wait, "test_an_open_tick_has_no_wait", 2221);
+  run_test(test_an_unbound_service_is_skipped, "test_an_unbound_service_is_skipped", 2134);
+  run_test(test_the_wait_is_the_first_of_the_units, "test_the_wait_is_the_first_of_the_units", 2185);
+  run_test(test_the_wait_has_the_units_of_ipv6, "test_the_wait_has_the_units_of_ipv6", 2230);
+  run_test(test_an_open_tick_has_no_wait, "test_an_open_tick_has_no_wait", 2250);
 #if (IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_UDP_OPTIONS && IDEMIP_ENABLE_IPV4)
-  run_test(test_a_tick_ends_the_old_udp_fragments_of_each_binding, "test_a_tick_ends_the_old_udp_fragments_of_each_binding", 2236);
+  run_test(test_a_tick_ends_the_old_udp_fragments_of_each_binding, "test_a_tick_ends_the_old_udp_fragments_of_each_binding", 2265);
 #endif
 #if (IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_UDP_GROUPS && IDEMIP_ENABLE_IPV4)
-  run_test(test_the_frame_of_a_group_stays_for_each_binding, "test_the_frame_of_a_group_stays_for_each_binding", 2298);
+  run_test(test_the_frame_of_a_group_stays_for_each_binding, "test_the_frame_of_a_group_stays_for_each_binding", 2327);
 #endif
 
   return UNITY_END();
