@@ -109,6 +109,17 @@ def planted(code, ceilings, entries, members=True):
             for key in wcet.below(code, (path, function)):
                 if key[1] == head[5:]:
                     limited[key] += " wcet_most(%du); " % number
+    # The lengths below a call that takes a part of a message each time: they have the octets of one message together.
+    together = collections.defaultdict(list)
+    for (path, function, head), said in sorted(ceilings.items()):
+        if head.startswith("octets "):
+            one = code.functions[(path, function)][0]
+            for key in wcet.octet_places(code, ceilings, code.place(path, head[7:])):
+                number = len(order)
+                order.append(wcet_code.Loop(path, function, "%s: %s %s" % (head, key[1], key[2]), 1, one.text.count("\n", 0, one.begin) + 1,
+                                            0, 0, 0, said.ceiling))
+                limits[(path, function)] += " WCET_MOST(%d, (embed_u64)(%s)); " % (number, said.ceiling)
+                together[key].append(number)
     totals = {}
     for key, bound in sorted(entries.items()):
         one = code.functions[key][0]
@@ -159,6 +170,8 @@ def planted(code, ceilings, entries, members=True):
                 call = "wcet_part(%du, %s, (embed_word)((%s) * (%s)), &wcet_parts_%d)" % (number, top, here, scale, number)
             if size.pointer and not members:
                 continue
+            for scope in together[(path, function.name, "size %s %s" % (name, size.text))]:
+                call += ", wcet_octets(%du, (embed_word)((%s) * (%s)))" % (scope, here, scale)
             # The argument goes through the counter behind a comma, so its value and its type stay.
             puts.append((size.begin, 1, " (%s, " % call))
             puts.append((size.end, 0, ")"))
@@ -196,7 +209,8 @@ def plant(members=True):
         handle.write(wcet_spans.header())
     with open(os.path.join(wcet.ROOT, "build", "wcet_loops.tsv"), "w", encoding="utf-8", newline="\n") as handle:
         for one in order:
-            said = ceilings.get((one.path, one.function, one.head)) or wcet.said("define", one.ceiling, "")
+            said = ceilings.get((one.path, one.function, one.head)) or wcet.said("octets" if one.head.startswith("octets ") else "define",
+                                                                                 one.ceiling, "")
             handle.write("\t".join((one.path, one.function, str(one.line), one.head, said.kind, said.text)) + "\n")
     print("%d loops, lengths and entries have a counter, and %d loops of MMgr" % (len(order), loops))
     return 0
@@ -243,7 +257,8 @@ def read(folders, write=False):
         print("%s:%s %s: %d turns in %s, and the ceiling is %d: %s (%s)" % (path, line, function, turns, program, top, text, kind))
     # Some entries have no caller in any program, and docs/wcet.tsv shows them with no time.
     entries = [number for number, one in enumerate(order) if one[3] == "entry"]
-    unseen = [one for number, one in enumerate(order) if number not in most and one[3] != "entry"]
+    # A length below a loop of parts can have no part in it, because the library calls it from another place alone.
+    unseen = [one for number, one in enumerate(order) if number not in most and one[3] != "entry" and one[4] != "octets"]
     for path, function, line, head, _, _ in unseen:
         print("%s:%s %s: no program enters the loop: %s" % (path, line, function, head[:100]))
     print("%d loops, %d over their ceiling, %d not entered, %d programs" % (len(order) - len(entries), bad, len(unseen), len(files)))

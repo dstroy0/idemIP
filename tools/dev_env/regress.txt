@@ -262,3 +262,9 @@ test_tcp_send.test_a_small_mss_makes_no_long_call
 -         sent < IDEMIP_TCP_BURST_SEGS && open && tcp_out_next(work, way, (embed_bool)(force && !any)); sent++)
 +    for (embed_u8 sent = 0u;
 +         open && tcp_out_next(work, way, (embed_bool)(force && !any)); sent++)
+
+[a ring that fills in a datagram gets a second look in the same call]
+src/core/output.c
+test_output.test_a_ring_that_fills_gets_one_look
+-        step = OUT_STEP_FULL;
++        step = OUT_STEP_DONE;

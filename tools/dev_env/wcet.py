@@ -121,7 +121,7 @@ def ceilings(code, root, unknown=None):
             used.add(key)
         else:
             bad.append("%s:%d %s: a loop with no ceiling: %s" % (one.path, one.line, one.function, one.head))
-    out.update({key: line for key, line in lines.items() if key[2].startswith(("size ", "stream", "share", "most "))})
+    out.update({key: line for key, line in lines.items() if key[2].startswith(("size ", "stream", "share", "most ", "octets "))})
     out.update({key: said("caller" if N.search(line[0]) else "define", "%s : %s" % line, "") for key, line in wcet_spans.lines().items()})
     follow = lengths(code, out)
     sizes, fresh = wcet_spans.sizes(root), set()
@@ -130,6 +130,7 @@ def ceilings(code, root, unknown=None):
             used |= {(one.path, one.name, "stream"), (one.path, one.name, "share")}
             used |= {key for key in lines if key[:2] == (one.path, one.name) and key[2].startswith("most ") and
                      key[2][5:] in names_below(code, (one.path, one.name))}
+            used |= {(one.path, one.name, "octets " + other[1]) for _, other in code.calls(one)}
             for at, other in code.calls(one):
                 used |= {(one.path, one.name, "size %s %s" % (other[1], size.text)) for size, _ in follow.sizes(one, at, other)}
     for one, at, other, size in follow.missing:
@@ -151,6 +152,13 @@ def ceilings(code, root, unknown=None):
         if head == "share" and not sharing(code, out, path, function):
             bad.append("%s: %s reaches no loop with the ceiling that it shares" % (path, function))
     return out, list(dict.fromkeys(bad))
+
+
+def octet_places(code, tops, called):
+    """The lengths of a message below a function: (path, function, head) of each line with the octets of a whole one."""
+    names = {key for key in below(code, called)}
+    return sorted(key for key, top in tops.items() if key[:2] in names and key[2].startswith("size ") and
+                  re.search(r"\bn\b|\b%s\b" % wcet_length.MESSAGE, top.ceiling) and top.kind != wcet_spans.KIND)
 
 
 def below(code, key):
@@ -468,6 +476,7 @@ class Costs:
             if key[1] in inside:
                 continue
             cost, parts = self.sized(one, at, key, inside)
+            parts = parts or (one.path, one.name, "octets " + key[1]) in self.tops
             around = [loop for loop in loops if loop.begin <= at < loop.end]
             sums = paid[max(around, key=lambda loop: loop.begin).begin] if around else {(): 1}
             pays = product(sums, cost.terms)

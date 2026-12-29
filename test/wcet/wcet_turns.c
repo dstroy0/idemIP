@@ -103,6 +103,18 @@ void wcet_most(embed_u32 loop)
     wcet_shared(loop, g_most[loop]);
 }
 
+embed_word wcet_octets(embed_u32 loop, embed_word size)
+{
+    if (g_shares[loop])
+    {
+        g_shared[loop] += size;
+        // A longer message is the matter of the caller that gives it, as in wcet_entry_end.
+        g_longer += (g_shared[loop] > IDEMIP_MESSAGE_BYTES) ? 1u : 0u;
+        note(loop, g_shared[loop] + 1u, g_most[loop] + 1u);
+    }
+    return size;
+}
+
 WcetEntry wcet_entry_begin(embed_u32 loop, embed_u64 top, embed_bool any)
 {
     return (WcetEntry){.loop = loop, .begin = g_total + g_wcet_mmgr, .top = top, .longer = g_longer, .any = any};

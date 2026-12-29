@@ -348,6 +348,32 @@ class Spans(Tree):
         self.assertIn("has 88 octets, and tools/dev_env/wcet_sizes.tsv has 80", wcet_count.sizes_of(order, {0: 89})[1][0])
 
 
+class Octets(Tree):
+    """Calls in a loop that each take a part of one message, with no argument that has the length."""
+
+    def test_the_parts_have_the_octets_of_one_message(self):
+        self.put("src/unit.c", "static void part(Ctx *c)\n{\n    mmgr_buf_zero(c->out, 8u);\n    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = c->out, .bytes = c->state.left);\n}\n"
+                               "void idemip_unit_go(embed_u8 *work)\n{\n    while (more())\n    {\n        part(work);\n    }\n}\n"
+                               "void idemip_unit_leaf(embed_u8 *work)\n{\n}\n")
+        line, octets = "idemip_unit_go | while more() | constant | 5 | why", "\nidemip_unit_go | octets part | define | IDEMIP_MESSAGE_BYTES | why"
+        go = ("src/unit.c", "idemip_unit_go")
+        # 5 turns. A fill of 8 octets has 10, and a copy of 1600 octets has 400 and the 8 at its ends.
+        self.assertEqual(self.costs(line).of(go).turns, 5 + 5 * (10 + 408))
+        self.assertEqual(self.costs(line + octets).of(go).turns, 5 + 5 * (10 + 8) + 400)
+        code = wcet_code.Code(self.root)
+        tops, bad = wcet.ceilings(code, self.root)
+        self.assertEqual(bad, [])
+        before, wcet.ROOT = wcet.ROOT, self.root
+        self.addCleanup(setattr, wcet, "ROOT", before)
+        text = wcet_count.planted(code, tops, {})[0]["src/unit.c"]
+        self.assertIn("void idemip_unit_go(embed_u8 *work)\n{ WCET_MOST(0, (embed_u64)(IDEMIP_MESSAGE_BYTES)); ", text)
+        self.assertEqual(text.count("wcet_octets(0u, "), 1)
+
+    def test_a_line_for_a_function_that_is_not_called(self):
+        self.put(wcet.REGISTER, "[src/unit.c]\nidemip_unit_go | while work[row] != 0u | constant | 3 | why\nidemip_unit_go | octets gone | define | IDEMIP_ROWS | why\n")
+        self.assertIn("idemip_unit_go has no such loop: octets gone", wcet.ceilings(wcet_code.Code(self.root), self.root)[1][0])
+
+
 class Limits(Tree):
     def test_a_function_that_is_reached_so_many_times(self):
         self.put("src/unit.c", "static void deep(void)\n{\n    for (embed_u32 i = 0u; i < 100u; i++)\n    {\n        step();\n    }\n}\n"

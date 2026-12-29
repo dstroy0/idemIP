@@ -2649,7 +2649,7 @@ src/core/output.c:out_fail ffcfc878e975 de67814f61ab
 src/core/output.c:out_flush 8fdd42021618 7e70756401d8
 src/core/output.c:out_fragment 2f02201ec97a 829414b62e0d
 src/core/output.c:out_free_row 2f2cccd86c87 aaacd42a2687
-src/core/output.c:out_go 1d6733f70572 28342c828ccd
+src/core/output.c:out_go 67d8f82ed125 28342c828ccd
 src/core/output.c:out_go_host 3c3b803c356e 28342c828ccd
 src/core/output.c:out_group_mac ef72e28050bb c6c6263eff9c
 src/core/output.c:out_hold6 2f97cada08c1 e2dfc9d9e540
@@ -2689,7 +2689,7 @@ src/core/output.c:out_reset 868e6af6f56f de00fab23ff5
 src/core/output.c:out_resolve 69d311a3e153 de67814f61ab
 src/core/output.c:out_room 288d0e4ef46b 9402b86abe2a
 src/core/output.c:out_row 52649ffe46e7 28342c828ccd
-src/core/output.c:out_run 8faaed31cf43 28342c828ccd
+src/core/output.c:out_run 34ffe2488011 28342c828ccd
 src/core/output.c:out_same_label ebd73ed71514 4eacf83e3727
 src/core/output.c:out_send4 24ce8488049f aaacd42a2687
 src/core/output.c:out_send6 1f17569b0b1c 32e4a7357c5f
@@ -2698,7 +2698,7 @@ src/core/output.c:out_solicitor 65778b962e42 410cbb293da5
 src/core/output.c:out_source6 11bd879b55be e2dfc9d9e540
 src/core/output.c:out_start c447c9da85e3 fdd1f360ba91
 src/core/output.c:out_too_big dc21c1aa6d3f 979b3b2718f9
-src/core/output.c:out_turn 04b81da50237 28342c828ccd
+src/core/output.c:out_turn ebbb5e7dc010 28342c828ccd
 src/core/output.c:out_type 33e0ecc5b459 829414b62e0d
 src/core/output.c:out_unreachable 54a660d7ebf0 de67814f61ab
 src/core/output.c:out_usable 4153c89db7de 184cbc221e70
@@ -7398,6 +7398,7 @@ test_output.test_a_redirect_moves_one_destination
 test_output.test_a_reply_to_a_link_local_address_goes_by_its_own_link
 test_output.test_a_report_waits_for_its_place
 test_output.test_a_report_with_no_path_ends
+test_output.test_a_ring_that_fills_gets_one_look
 test_output.test_a_ring_that_was_cleared_ends_its_frames
 test_output.test_a_service_that_answers_itself_does_not_hold_a_tick
 test_output.test_a_tagged_interface_sends_the_tag

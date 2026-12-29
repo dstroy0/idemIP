@@ -957,46 +957,58 @@ static void out_fragment(embed_u8 *work, embed_u8 index)
     row->f.netif = IDEMIP_OUTPUT_NETIF_ANY;
 }
 
-// One row, as far as it goes now. True where a frame went into the ring or the row ended.
-static embed_bool out_go(embed_u8 *work, embed_u8 index)
+// How far a look at the rows came.
+EMBED_ENUM_BYTE(OutStep,
+                OUT_STEP_NONE, // nothing can go on
+                OUT_STEP_FULL, // a row went on, and then its ring was full: no other look can do more
+                OUT_STEP_DONE, // a row ended or left the link for this host, so the rows behind it can go on
+);
+
+// One row, as far as it goes now.
+static OutStep out_go(embed_u8 *work, embed_u8 index)
 {
     const OutRow *const row = OUT_ROW_AT(work, index);
     if (row->f.cast == IDEMIP_PATH_HOST)
     {
-        return out_go_host(work, index);
+        return out_go_host(work, index) ? OUT_STEP_DONE : OUT_STEP_NONE;
     }
     if (OUT_IF_AT(work, row->f.netif)->f.dma == EMBED_NULL || !out_usable(out_netif(work, row->f.netif)))
     {
         out_discard(work, index);
-        return EMBED_TRUE;
+        return OUT_STEP_DONE;
     }
     if (row->f.state == OUT_STATE_RESOLVE && !out_resolve(work, index))
     {
-        return EMBED_FALSE;
+        return OUT_STEP_NONE;
     }
     if (row->f.cast == IDEMIP_PATH_HOST)
     {
         // The message about a next hop that no neighbor has.
         (void)out_go_host(work, index);
-        return EMBED_TRUE;
+        return OUT_STEP_DONE;
     }
-    embed_bool moved = (embed_bool)(row->f.state != OUT_STATE_SEND);
+    if (row->f.state != OUT_STATE_SEND)
+    {
+        // The next hop has no neighbor, and the row ended.
+        return OUT_STEP_DONE;
+    }
     if (out_behind(work, index))
     {
-        return moved;
+        return OUT_STEP_NONE;
     }
+    OutStep step = OUT_STEP_NONE;
     while (row->f.state == OUT_STATE_SEND && row->f.cast != IDEMIP_PATH_HOST)
     {
         const IdemIpStatus room = out_claim(work, row->f.netif);
         if (room == IDEMIP_BUSY)
         {
-            return moved;
+            return step;
         }
-        moved = EMBED_TRUE;
+        step = OUT_STEP_FULL;
         if (room != IDEMIP_OK)
         {
             out_discard(work, index);
-            return moved;
+            return OUT_STEP_DONE;
         }
         out_fragment(work, index);
     }
@@ -1004,7 +1016,7 @@ static embed_bool out_go(embed_u8 *work, embed_u8 index)
     {
         (void)out_go_host(work, index);
     }
-    return moved;
+    return OUT_STEP_DONE;
 }
 
 // Whether the datagram of a row can still go somewhere.
@@ -1029,14 +1041,16 @@ static embed_u8 out_oldest(embed_u8 *work, embed_u32 below)
     return oldest;
 }
 
-// One step of this unit: the built frame of an interface, or the oldest datagram that can go on.
-static embed_bool out_turn(embed_u8 *work)
+// One look: the built frame of an interface, or the oldest datagram that can go on. A datagram with a full ring holds
+// up no one of another interface, so the look goes on behind it.
+static OutStep out_turn(embed_u8 *work)
 {
+    OutStep far = OUT_STEP_NONE;
     for (embed_u8 i = 0u; i < IDEMIP_NETIF_COUNT; i++)
     {
         if (OUT_IF_AT(work, i)->f.held_len != 0u && out_flush(work, i))
         {
-            return EMBED_TRUE;
+            return OUT_STEP_DONE;
         }
     }
     embed_u32 age = 0xFFFFFFFFu;
@@ -1044,22 +1058,25 @@ static embed_bool out_turn(embed_u8 *work)
     while (at != OUT_ROW_NONE)
     {
         age = out_age(work, at);
-        if (out_go(work, at))
+        const OutStep step = out_go(work, at);
+        if (step == OUT_STEP_DONE)
         {
-            return EMBED_TRUE;
+            return OUT_STEP_DONE;
         }
+        far = (step == OUT_STEP_FULL) ? OUT_STEP_FULL : far;
         at = out_oldest(work, age);
     }
-    return EMBED_FALSE;
+    return far;
 }
 
-// Each datagram that can go on does, the oldest first. A turn sends a frame or ends a row, so the turns end.
+// Each datagram that can go on does, the oldest first. Each look but the last one ends a row, moves it
+// from the link to this host or sends the built frame of an interface, so the looks end.
 static void out_run(embed_u8 *work)
 {
-    embed_bool moved = EMBED_TRUE;
-    while (moved)
+    OutStep step = OUT_STEP_DONE;
+    while (step == OUT_STEP_DONE)
     {
-        moved = out_turn(work);
+        step = out_turn(work);
     }
 }
 
@@ -2761,7 +2778,7 @@ void idemip_output_tick(embed_u8 *work)
     }
 #endif
     io->error = IDEMIP_OUTPUT_ERR_NONE;
-    io->status = out_turn(work) ? IDEMIP_OK : IDEMIP_BUSY;
+    io->status = (out_turn(work) != OUT_STEP_NONE) ? IDEMIP_OK : IDEMIP_BUSY;
 }
 
 // The time to the end of the wait of one row for its hardware address. An answer that is in the table is work at once.

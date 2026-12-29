@@ -108,6 +108,7 @@ static unsigned g_logged;
 static unsigned g_room[2];
 static unsigned g_late_room; // buffers that the first engine has free right after it refused a claim
 static unsigned g_claims[2];
+static unsigned g_refused; // the claims that found no buffer in a ring
 static embed_u8 *g_claimed[2];
 static embed_bool g_refuse_commit;
 
@@ -120,6 +121,7 @@ static embed_u8 *port_claim(unsigned port, embed_word len)
 {
     if (len > IDEMIP_DMA_BUF_STRIDE || g_room[port] == 0u)
     {
+        g_refused++;
         g_room[port] = g_late_room;
         g_late_room = 0u;
         return EMBED_NULL;
@@ -1124,6 +1126,35 @@ void test_a_full_ring_loses_no_fragment(void)
         }
     }
     TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_IP4_OUT_DISCARDS));
+}
+
+// A ring that fills in a datagram gets no second look in the same call: nothing more can go. The other interface still
+// has its turn, and the tick says that a frame went.
+void test_a_ring_that_fills_gets_one_look(void)
+{
+    learn(PEER0, g_peer_mac, 0u);
+    learn(PEER_IF1, g_peer_mac, 1u);
+    set_mtu(0u, 576u);
+    g_room[0] = 1u;
+    g_refused = 0u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0, 1400u));
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    TEST_ASSERT_EQUAL_UINT(1u, g_refused);
+    if (IDEMIP_OUTPUT_DATAGRAMS > 1u)
+    {
+        g_room[1] = 0u;
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER_IF1, 60u));
+        TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    }
+    g_room[0] = 1u;
+    g_room[1] = 1u;
+    io()->now_ms = NOW;
+    Output.tick(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    TEST_ASSERT_EQUAL_UINT((IDEMIP_OUTPUT_DATAGRAMS > 1u) ? 3u : 2u, g_logged);
+    g_room[0] = 0u;
+    Output.tick(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, io()->status);
 }
 
 // Each row has a datagram that is in the ring in part or that waits for the ring, so the next one is the caller's

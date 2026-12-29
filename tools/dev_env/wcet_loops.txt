@@ -21,6 +21,9 @@
 # A line with `most` and a function for its head has a function that reaches that other one so many times at most in one call,
 # with all the loops between the two.
 #
+# A line with `octets` and a function for its head has a loop around calls that each take a part of one message, where no
+# argument has the length. All of these calls together have the octets of one message, in each place that goes over them.
+#
 # A line with `stream` for its head has an entry that takes a text of any length, and the octets of one chunk of it.
 
 [src/aes_cmac.c]
@@ -100,7 +103,7 @@ d_tcp_fastopen_synack | size mmgr_proxim_read (embed_word)tp->cookie.info.cookie
 [src/core/output.c]
 out_go | while row->f.state == OUT_STATE_SEND && row->f.cast != IDEMIP_PATH_HOST | define | IDEMIP_OUTPUT_BYTES / 8 + 1 | each frame has eight octets of the datagram or more, and the last one ends the row
 out_turn | while at != OUT_ROW_NONE | define | IDEMIP_OUTPUT_DATAGRAMS | the age goes down each turn, and each row has one
-out_run | while moved | define | IDEMIP_OUTPUT_DATAGRAMS * (IDEMIP_OUTPUT_BYTES / 8 + 3) + IDEMIP_NETIF_COUNT + 1 | a turn sends a frame of a row, ends a row or sends the built frame of an interface
+out_run | while step == OUT_STEP_DONE | define | 2 * IDEMIP_OUTPUT_DATAGRAMS + IDEMIP_NETIF_COUNT + 1 | a look ends a row on the link, ends it on the host or sends the built frame of an interface
 out_run | share | define | IDEMIP_OUTPUT_BYTES / 8 : IDEMIP_OUTPUT_DATAGRAMS | each frame has octets of its own, of one of the datagrams
 out_rank4 | for embed_u8 i = 0u; i < args->count; i++ | define | IDEMIP_DNS_ADDRESSES
 out_rank4 | for embed_u8 i = 0u; i < args->count; i++ | define | IDEMIP_DNS_ADDRESSES
@@ -109,6 +112,7 @@ out_rank6 | for embed_u8 i = 0u; i < args->count; i++ | define | IDEMIP_DNS_ADDR
 idemip_output_forward | size mmgr_memor_cpy out_hop_len(way.version) | define | IDEMIP_IP6_ADDR_LEN | 4 or 16
 out_send4 | size out_place args->options_len | define | IDEMIP_IP4_HDR_MAX - IDEMIP_IPV4_HDR_LEN | the options of a header, RFC 791 sec 3.1
 out_probe | size out_place echo.options_len | define | IDEMIP_IP4_HDR_MAX - IDEMIP_IPV4_HDR_LEN | the options of a header, RFC 791 sec 3.1
+out_go | octets out_fragment | define | IDEMIP_MESSAGE_BYTES | the fragments of a datagram have its octets together
 
 [src/core/tick.c]
 t_service_ip6_config | for ; ctx->if_cursor < (embed_u8)IDEMIP_NETIF_COUNT; ctx->if_cursor++ | define | IDEMIP_NETIF_COUNT
@@ -641,6 +645,7 @@ idemip_ip4_source_route_write | for embed_u8 next = 1u; next < route->count; nex
 [src/ip/ip6_frag.c]
 ip6_frag_walk | while idemip_ip6_nh_is_ext(nh) | packet | n / IDEMIP_IP6_EXT_UNIT + 1 : len | each extension header has eight octets or more
 ip6_frag_take | size ip6_frag_walk pkt_len | packet | n : io->begin_args.len | the operand of the call
+ip6_frag_write | size ip6_frag_emit ctx->unfrag_len | define | IDEMIP_OUTPUT_BYTES | each fragment has these headers again
 
 [src/ip/ip6_options.c]
 ip6_options_header_over | while at < of->len && !over | packet | n : of->len | a Pad1 option has one octet

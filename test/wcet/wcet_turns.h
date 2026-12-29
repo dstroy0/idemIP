@@ -34,6 +34,9 @@ void wcet_shared(embed_u32 loop, embed_u64 top);
 embed_u32 wcet_most_begin(embed_u32 loop, embed_u64 top);
 void wcet_most(embed_u32 loop);
 
+// A part of a message inside such a call. The parts of one call have the octets of the message together.
+embed_word wcet_octets(embed_u32 loop, embed_word size);
+
 // A call of a public entry. Its turns are the ones of each loop that runs until it returns, and its bound has them all.
 // The bound of the stack is for one message of IDEMIP_MESSAGE_BYTES. So a call that has a longer one in it has no test,
 // but for an entry that takes a text of any length.
@@ -45,7 +48,7 @@ typedef struct
     embed_u64 longer; // the lengths of more than one message ahead of this call
     embed_bool any;   // the entry takes a text of any length
 } WcetEntry;
-#define WCET_ENTRY(loop_, top_, any_)                                                                                        \
+#define WCET_ENTRY(loop_, top_, any_)                                                                                  \
     const WcetEntry wcet_entry __attribute__((cleanup(wcet_entry_end))) = wcet_entry_begin(loop_, top_, any_)
 WcetEntry wcet_entry_begin(embed_u32 loop, embed_u64 top, embed_bool any);
 void wcet_entry_end(const WcetEntry *entry);
