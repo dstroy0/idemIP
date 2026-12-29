@@ -52,12 +52,15 @@
 #include "test/support/borrows.h"
 #include "test/support/idle_wake.h"
 #include "test/support/phase_step.h"
+#include "test/support/rx_ring.h"
 #include "test/support/time_given.h"
 
 #include "unity.h"
 
 #define FRAME 512u
-#define WIRE 32u
+#ifndef WIRE
+#define WIRE 32u // a suite whose host sends more in one tick has its own number
+#endif
 #define LOG 96u
 #define START 5000u
 #define DATA 253u // RFC 3692 has this protocol number for experiments
@@ -202,8 +205,6 @@ typedef void (*Station)(const embed_u8 *frame);
 static Station g_station;  // what hears each frame of a host, or null
 static embed_bool g_alone; // the units that hear of servers do not know the resolver
 
-static EMBED_ALIGN(
-    IDEMIP_CACHE_LINE_BYTES) embed_u8 g_rx_bufs[(embed_word)IDEMIP_RX_DESCRIPTORS * IDEMIP_DMA_BUF_STRIDE];
 static EMBED_ALIGN(IDEMIP_CACHE_LINE_BYTES) embed_u8
     g_tx0_bufs[(embed_word)IDEMIP_TX_DESCRIPTORS * IDEMIP_DMA_BUF_STRIDE];
 static EMBED_ALIGN(IDEMIP_CACHE_LINE_BYTES) embed_u8
@@ -285,14 +286,9 @@ static inline const embed_u8 *fake_mac(void)
 {
     return g_mac[g_at];
 }
-static inline embed_word no_rx_claim(const embed_u8 **frame)
-{
-    (void)frame;
-    return 0u;
-}
 static inline void fake_rx_open(void)
 {
-    // The suite gives each frame to dispatch itself.
+    // A suite gives each frame to dispatch itself, or puts it into the ring ahead of a tick.
 }
 static inline void fake_rx_release(const embed_u8 *frame)
 {
@@ -319,7 +315,7 @@ static inline embed_bool fake_mdio_write(embed_u8 addr, embed_u8 reg, embed_u16 
 }
 static const IdemIpPhyDriver g_drv = {.link = fake_link,
                                       .mac = fake_mac,
-                                      .rx_claim = no_rx_claim,
+                                      .rx_claim = ring_claim,
                                       .rx_open = fake_rx_open,
                                       .rx_release = fake_rx_release,
                                       .tx_claim = tx_claim,
@@ -1203,6 +1199,7 @@ static inline void hosts_reset(void)
     g_echo = EMBED_FALSE;
     g_station = EMBED_NULL;
     g_alone = EMBED_FALSE;
+    ring_reset();
     for (unsigned i = 0u; i < 2u; i++)
     {
 #if IDEMIP_RUNS_IP6_CONFIG

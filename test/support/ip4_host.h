@@ -45,6 +45,7 @@
 #include "test/support/borrows.h"
 #include "test/support/idle_wake.h"
 #include "test/support/phase_step.h"
+#include "test/support/rx_ring.h"
 #include "test/support/time_given.h"
 
 #include "unity.h"
@@ -182,8 +183,6 @@ static embed_bool g_alone;  // the host has a resolver, and its configuration do
 static unsigned g_tcp_news; // the steps of a tick that told the application of a connection
 
 static EMBED_ALIGN(
-    IDEMIP_CACHE_LINE_BYTES) embed_u8 g_rx_bufs[(embed_word)IDEMIP_RX_DESCRIPTORS * IDEMIP_DMA_BUF_STRIDE];
-static EMBED_ALIGN(
     IDEMIP_CACHE_LINE_BYTES) embed_u8 g_tx_bufs[(embed_word)IDEMIP_TX_DESCRIPTORS * IDEMIP_DMA_BUF_STRIDE];
 
 static const embed_u8 g_mac[3][IDEMIP_MAC_LEN] = {
@@ -237,36 +236,6 @@ static inline IdemIpPhyLink fake_link(void)
 static inline const embed_u8 *fake_mac(void)
 {
     return g_mac[HOST];
-}
-// The next buffer of the ring that the link fills, and the frames in it that no tick took.
-static embed_u32 g_ring_head;
-static embed_u32 g_ring_tail;
-static embed_word g_ring_len[IDEMIP_RX_DESCRIPTORS];
-
-static inline embed_u8 *ring_at(embed_u32 slot)
-{
-    return g_rx_bufs + ((embed_word)(slot & (IDEMIP_RX_DESCRIPTORS - 1u)) * IDEMIP_DMA_BUF_STRIDE);
-}
-static inline embed_u8 *ring_buffer(void)
-{
-    TEST_ASSERT_LESS_THAN_UINT32_MESSAGE(IDEMIP_RX_DESCRIPTORS, g_ring_head - g_ring_tail, "the ring is full");
-    return ring_at(g_ring_head);
-}
-static inline void ring_frame(embed_word len)
-{
-    g_ring_len[g_ring_head & (IDEMIP_RX_DESCRIPTORS - 1u)] = len;
-    g_ring_head++;
-}
-static inline embed_word ring_claim(const embed_u8 **frame)
-{
-    if (g_ring_tail == g_ring_head)
-    {
-        return 0u;
-    }
-    const embed_u32 slot = g_ring_tail;
-    g_ring_tail++;
-    *frame = ring_at(slot);
-    return g_ring_len[slot & (IDEMIP_RX_DESCRIPTORS - 1u)];
 }
 static inline void fake_rx_open(void)
 {
@@ -366,8 +335,7 @@ static inline void host_reset(void)
     g_wired = 0u;
     g_logged = 0u;
     g_claims = 0u;
-    g_ring_head = 0u;
-    g_ring_tail = 0u;
+    ring_reset();
     g_room = 100000u;
     g_taken[0] = 0u;
     g_taken[1] = 0u;

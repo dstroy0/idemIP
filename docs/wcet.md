@@ -1299,8 +1299,9 @@ What the measurement does not show:
 
 - The caches are warm. The first call after a long time is slower.
 - `test_full_tables` fills each table of an IPv4 host at the same time: the neighbors, the routes, the datagrams in parts, the
-  connections with their queues, the bindings, the groups and the questions of DNS. One tick then has work for each of them. No
-  suite does that for the tables of IPv6.
+  connections with their queues, the bindings, the groups and the questions of DNS. `test_full_tables6` does that for IPv6, with
+  the routers, the prefixes, the addresses, the servers, the names and the NAT64 prefixes. One tick then has work for each of
+  them. No suite has the tables of both versions full together.
 - An accelerator of the target has its own time.
 
 ## Measure a target
