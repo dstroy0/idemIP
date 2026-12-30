@@ -122,6 +122,9 @@ typedef struct
 #if IDEMIP_ENABLE_FORWARD
     embed_u8 *forward;
 #endif
+#if IDEMIP_RUNS_QUERIER
+    embed_u8 *querier;
+#endif
 #endif
 #if IDEMIP_RUNS_RESOLVER
     embed_u8 *resolver;
@@ -763,6 +766,63 @@ static void d_forward(embed_u8 *work, const embed_u8 *datagram, embed_bool sourc
     (void)source_routed;
     d_drop(work, IDEMIP_DISPATCH_DROP_IP_ADDRESS);
     d_bump(work, d_ip_ctr(D_IO(work)->ip_version, IDEMIP_STAT_IP4_IN_ADDR_ERRORS, IDEMIP_STAT_IP6_IN_ADDR_ERRORS));
+}
+
+// A datagram of a multicast group. A router sends a copy to each other link that has a listener. True where one went.
+static embed_bool d_forward_group(embed_u8 *work, const embed_u8 *datagram)
+{
+#if IDEMIP_RUNS_QUERIER
+    DispatchIo *const io = D_IO(work);
+    embed_u8 *const unit = D_CTX(work)->forward;
+    if (unit == EMBED_NULL)
+    {
+        return EMBED_FALSE;
+    }
+    ForwardIo *const fw = IDEMIP_FORWARD_IO(unit);
+    fw->input_args = (ForwardInputArgs){.datagram = datagram,
+                                        .link_dst = idemip_eth_dst(io->input_args.frame),
+                                        .now_ms = io->input_args.now_ms,
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+                                        .label = io->label,
+#endif
+                                        .netif = io->netif};
+    Forward.group(unit);
+    if (fw->status == IDEMIP_OK)
+    {
+        io->act |= IDEMIP_DISPATCH_ACT_FORWARD;
+        return EMBED_TRUE;
+    }
+#else
+    (void)work;
+    (void)datagram;
+#endif
+    return EMBED_FALSE;
+}
+
+// A message of IGMP or MLD, for the router part of the protocol.
+// RFC 1812 sec 5.2.8: "A router SHOULD implement the multicast router part of IGMP."
+static void d_querier(embed_u8 *work, const embed_u8 *msg, embed_word len, const embed_u8 *from, embed_u8 ip_version)
+{
+#if IDEMIP_RUNS_QUERIER
+    const DispatchIo *const io = D_IO(work);
+    embed_u8 *const unit = D_CTX(work)->querier;
+    if (unit != EMBED_NULL)
+    {
+        IDEMIP_QUERIER_IO(unit)->message_args = (QuerierMessageArgs){.msg = msg,
+                                                                     .from = from,
+                                                                     .now_ms = io->input_args.now_ms,
+                                                                     .len = len,
+                                                                     .netif = io->netif,
+                                                                     .ip_version = ip_version};
+        Querier.message(unit);
+    }
+#else
+    (void)work;
+    (void)msg;
+    (void)len;
+    (void)from;
+    (void)ip_version;
+#endif
 }
 
 // This host does not support the protocol of the datagram. RFC 1122 sec 3.2.2.1 has a Protocol Unreachable for that,
@@ -3115,6 +3175,14 @@ static DispatchDest d_ip4_dest(embed_u8 *work, const embed_u8 *ip4)
         {
             return D_DEST_GROUP;
         }
+#if IDEMIP_RUNS_QUERIER
+        // An older Report goes to the group that it names, and a router has that group from no host of its own. RFC
+        // 9776 sec 6: "the router MUST enable reception of multicast address 224.0.0.22 from all sources".
+        if (ctx->querier != EMBED_NULL && idemip_ip4_proto(ip4) == IDEMIP_IGMP_IP_PROTO)
+        {
+            return D_DEST_GROUP;
+        }
+#endif
         if (ctx->igmp == EMBED_NULL)
         {
             return D_DEST_DROP;
@@ -3535,6 +3603,9 @@ static embed_bool d_igmp_query(embed_u8 *work, const embed_u8 *ip4, const embed_
 // RFC 9776 sec 4.1.10: "IGMPv3 implementations MUST include those octets in the computation to verify the received IGMP
 // Checksum"
 // RFC 9776 sec 4.2.2: "When receiving packets, the checksum MUST be verified before processing a message."
+// RFC 9776 sec 4.2.14: "Routers MUST accept a report with a source address of 0.0.0.0."
+// RFC 4607 sec 7.3: "A router SHOULD verify that the source of a subscription request is a valid address for the
+// interface on which it was received."
 static void d_igmp(embed_u8 *work, const embed_u8 *ip4, const embed_u8 *msg)
 {
     DispatchCtx *ctx = D_CTX(work);
@@ -3565,6 +3636,21 @@ static void d_igmp(embed_u8 *work, const embed_u8 *ip4, const embed_u8 *msg)
     {
         d_drop(work, IDEMIP_DISPATCH_DROP_CKSUM);
         return;
+    }
+    // RFC 9776 sec 9.2: "Ignore the Report if you cannot identify the source address of the packet as belonging to a
+    // network assigned to the interface on which the packet was received."
+    // RFC 9776 sec 9.2: "Report messages with a source address of 0.0.0.0 SHOULD be accepted on any interface."
+    const embed_u32 from = idemip_ip4_src(ip4);
+    embed_bool near = (embed_bool)(from == 0u);
+    if (ctx->netif != EMBED_NULL)
+    {
+        (void)d_netif_near(work, io->netif, from);
+        const NetifIo *const nf = IDEMIP_NETIF_IO(ctx->netif);
+        near = (embed_bool)(near || ((nf->addr ^ from) & nf->netmask) == 0u);
+    }
+    if (near)
+    {
+        d_querier(work, msg, io->payload_len, ip4 + IDEMIP_IP4_OFF_SRC, IDEMIP_IP4_VERSION);
     }
     IgmpIo *ig = IDEMIP_IGMP_IO(ctx->igmp);
     const embed_u8 type = msg[IDEMIP_IGMP_OFF_TYPE];
@@ -3955,6 +4041,7 @@ static embed_bool d_ip4_security(embed_u8 *work, const embed_u8 *ip4, embed_bool
 // RFC 1812 sec 4.2.2.1: "A router MUST be able to act as the final destination of a source route."
 // RFC 1812 sec 4.2.2.1: "The option as received (the recorded route) MUST be passed up to the transport layer (or to
 // ICMP message processing)."
+// RFC 4607 sec 7.4: "An SSM router SHOULD by default disallow source routing to an SSM destination address."
 static embed_bool d_ip4_source_route(embed_u8 *work, const embed_u8 *ip4)
 {
     Ip4SourceRoute return_route;
@@ -4053,6 +4140,29 @@ static void d_owe_cut(embed_u8 *work, const embed_u8 *ip4, embed_word avail)
 #endif
 }
 
+// Whether a datagram is one of a multicast group that this router can send to another link.
+//
+// RFC 9776 sec 9.1: "Routers SHOULD NOT forward Queries." A Report is for its own link too.
+static embed_bool d_ip4_group_goes(embed_u8 *work, const embed_u8 *ip4)
+{
+#if IDEMIP_RUNS_QUERIER
+    embed_u8 *const unit = D_CTX(work)->forward;
+    if (unit == EMBED_NULL)
+    {
+        return EMBED_FALSE;
+    }
+    if (IDEMIP_FORWARD_IO(unit)->bind_args.querier == EMBED_NULL)
+    {
+        return EMBED_FALSE;
+    }
+    return (embed_bool)(idemip_ip4_addr_is_mcast(idemip_ip4_dst(ip4)) && idemip_ip4_proto(ip4) != IDEMIP_IGMP_IP_PROTO);
+#else
+    (void)work;
+    (void)ip4;
+    return EMBED_FALSE;
+#endif
+}
+
 // RFC 1122 sec 3.1, steps (1), (2), (4) and (5) over one IPv4 datagram. RFC 792: "If the gateway or host processing a
 // datagram finds a problem with the header parameters such that it cannot complete processing the datagram it must
 // discard the datagram."
@@ -4129,8 +4239,10 @@ static void d_ip4(embed_u8 *work, const embed_u8 *ip4, embed_word avail)
     {
         d_bump(work, IDEMIP_STAT_IP4_IN_BCAST_PKTS);
     }
+    const embed_bool group = d_ip4_group_goes(work, ip4);
 #if IDEMIP_ENABLE_IP4_SECURITY
-    if (dest != D_DEST_DROP && !d_ip4_security(work, ip4, (embed_bool)(dest == D_DEST_FORWARD)))
+    // A datagram of a group can go on where this node is no member of it, so its label counts as well.
+    if ((dest != D_DEST_DROP || group) && !d_ip4_security(work, ip4, (embed_bool)(dest == D_DEST_FORWARD)))
     {
         return;
     }
@@ -4139,6 +4251,10 @@ static void d_ip4(embed_u8 *work, const embed_u8 *ip4, embed_word avail)
     {
         d_forward(work, ip4, EMBED_FALSE);
         return;
+    }
+    if (group && d_forward_group(work, ip4) && dest == D_DEST_DROP)
+    {
+        return; // it went on, and this node is no member of the group
     }
     if (dest == D_DEST_DROP)
     {
@@ -4407,6 +4523,16 @@ static const embed_u8 *d_ip6_answer(embed_u8 *work, const embed_u8 *ip6)
     return d_ip6_own(work);
 }
 
+// Whether a packet has a Hop-by-Hop Options header of one unit with ICMPv6 behind it, as each message of MLD has.
+static embed_bool d_ip6_is_mld(const embed_u8 *ip6, embed_word total_len)
+{
+    const embed_u8 *const ext = ip6 + IDEMIP_IPV6_HDR_LEN;
+    return (embed_bool)(idemip_ip6_next_hdr(ip6) == IDEMIP_IP6_NH_HOPOPT &&
+                        total_len > (embed_word)IDEMIP_IPV6_HDR_LEN + IDEMIP_IP6_EXT_UNIT &&
+                        ext[0] == IDEMIP_IP6_NH_ICMPV6 && ext[1] == 0u &&
+                        idemip_icmp6_is_mld(ext[IDEMIP_IP6_EXT_UNIT]));
+}
+
 // RFC 1122 sec 3.1 (2) over the RFC 4291 forms: one of the interface's own addresses, a group MLD
 // joined, the sec 2.7.1 solicited-node address of one of the interface's own, or sec 2.5.3 ::1.
 //
@@ -4421,7 +4547,7 @@ static const embed_u8 *d_ip6_answer(embed_u8 *work, const embed_u8 *ip6)
 // solicited-node multicast address of the tentative address during the delay period."
 //
 // RFC 4291 sec 2.5.3: "A packet received on an interface with a destination address of loopback must be dropped."
-static DispatchDest d_ip6_dest(embed_u8 *work, const embed_u8 *dst, const embed_u8 *src)
+static DispatchDest d_ip6_dest(embed_u8 *work, const embed_u8 *dst, const embed_u8 *src, embed_bool alert)
 {
     DispatchCtx *ctx = D_CTX(work);
     const DispatchIo *io = D_IO(work);
@@ -4486,6 +4612,14 @@ static DispatchDest d_ip6_dest(embed_u8 *work, const embed_u8 *dst, const embed_
     {
         return D_DEST_GROUP;
     }
+#if IDEMIP_RUNS_QUERIER
+    // A message of MLD, which has a Router Alert in front of it. An older Report goes to the group that it names.
+    if (ctx->querier != EMBED_NULL && alert)
+    {
+        return D_DEST_GROUP;
+    }
+#endif
+    (void)alert;
     if (ctx->mld6 != EMBED_NULL)
     {
         IDEMIP_MLD6_IO(ctx->mld6)->group_args.group = dst;
@@ -4736,6 +4870,7 @@ static void d_icmp6_nd(embed_u8 *work, const embed_u8 *ip6, const embed_u8 *msg,
     }
     if (idemip_icmp6_is_mld(type))
     {
+        d_querier(work, msg, msg_len, idemip_ip6_src(ip6), IDEMIP_IP6_VERSION);
         d_mld(work, msg, msg_len, type);
     }
     else if (!d_ndp(work, ip6, msg, msg_len, type))
@@ -5313,11 +5448,17 @@ static void d_ip6(embed_u8 *work, const embed_u8 *ip6, embed_word avail)
         d_bump(work, IDEMIP_STAT_IP6_IN_HDR_ERRORS);
         return;
     }
-    DispatchDest dest = d_ip6_dest(work, idemip_ip6_dst(ip6), idemip_ip6_src(ip6));
+    const embed_bool mld = d_ip6_is_mld(ip6, total_len);
+    DispatchDest dest = d_ip6_dest(work, idemip_ip6_dst(ip6), idemip_ip6_src(ip6), mld);
     if (dest == D_DEST_FORWARD)
     {
         d_forward(work, ip6, EMBED_FALSE);
         return;
+    }
+    if (idemip_ip6_addr_type(idemip_ip6_dst(ip6)) == IDEMIP_IP6_TYPE_MULTICAST && !mld && d_forward_group(work, ip6) &&
+        dest == D_DEST_DROP)
+    {
+        return; // it went on, and this node is no listener of the group
     }
     if (dest == D_DEST_DROP)
     {
@@ -5483,6 +5624,9 @@ void idemip_dispatch_bind(embed_u8 *work)
     ctx->output = b->output;
 #if IDEMIP_ENABLE_FORWARD
     ctx->forward = b->forward;
+#endif
+#if IDEMIP_RUNS_QUERIER
+    ctx->querier = b->querier;
 #endif
 #endif
 #if IDEMIP_RUNS_RESOLVER

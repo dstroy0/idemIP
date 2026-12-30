@@ -750,6 +750,9 @@ static void tcp_out_pmtu_raise_arm(TcpOutIo *io, embed_bool was)
 
 // RFC 4821 sec 7.6.2 and sec 7.6.3: the time to the next probe after one that failed. It is one round trip for each
 // packet of the window, and five times that after a timeout.
+//
+// RFC 4821 sec 7.6.2: "it is REQUIRED that probe failure events be less frequent than the normal period for losses
+// under standard congestion control."
 static void tcp_out_pmtu_hold(TcpOutIo *io, embed_bool timeout)
 {
     // A window that tcp_out_pmtu_lower made less than one packet has one round trip too.

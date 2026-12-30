@@ -284,6 +284,70 @@ class Gate(unittest.TestCase):
         self.assertEqual(sorted(matrix.open()), [COUNT])
 
 
+class Claims(unittest.TestCase):
+    """The reason of an exemption is a claim, and a claim has a case that fails when it is false, and a positive control."""
+
+    REASON = "the library sends no such frame"
+
+    def setUp(self):
+        self.register = tm.Register()
+        self.matrix = tm.Matrix({"9999": DOCUMENT}, files(), self.register)
+        self.matrix.record()
+        self.register.reasons["section"]["RFC9999-A"] = self.REASON
+        self.cases = sorted(self.matrix.tree.evidence)
+
+    def problems(self):
+        return "\n".join(self.matrix.claim_problems())
+
+    def test_a_claim_in_no_part_fails(self):
+        self.assertIn("no case shows this claim", self.problems())
+
+    def test_a_record_does_not_put_a_claim_into_the_list(self):
+        self.matrix.record()
+        self.assertEqual(self.register.unproven, [])
+        self.assertIn("no case shows this claim", self.problems())
+
+    def test_a_claim_with_a_case_and_a_control_passes(self):
+        self.matrix.tree.evidence["test_unit.test_control"] = lambda: ""
+        self.register.proof[self.REASON] = (self.cases[0], "test_unit.test_control")
+        self.assertEqual(self.problems(), "")
+
+    def test_a_case_or_a_control_that_is_not_there_fails(self):
+        for pair in ((self.cases[0], "test_unit.test_gone"), ("test_unit.test_gone", self.cases[0])):
+            self.register.proof[self.REASON] = pair
+            self.assertIn("test_unit.test_gone is no case", self.problems())
+
+    def test_a_case_is_not_its_own_control(self):
+        self.register.proof[self.REASON] = (self.cases[0], self.cases[0])
+        self.assertIn("its own positive control", self.problems())
+
+    def test_a_claim_in_two_parts_or_two_times_fails(self):
+        self.register.text = [self.REASON]
+        self.assertEqual(self.problems(), "")
+        self.register.unproven = [self.REASON]
+        self.assertIn("in [text] and in [unproven]", self.problems())
+        self.register.unproven = []
+        self.register.text = [self.REASON] * 2
+        self.assertIn("two times", self.problems())
+
+    def test_a_claim_that_no_entry_makes_fails_and_a_record_takes_it_out(self):
+        self.register.unproven = [self.REASON, "the library has no radio"]
+        self.assertIn("a claim that no entry makes: the library has no radio", self.problems())
+        self.matrix.record()
+        self.assertEqual(self.register.unproven, [self.REASON])
+        self.assertEqual(self.problems(), "")
+
+    def test_the_file_of_the_register_keeps_each_part(self):
+        self.register.proof[self.REASON] = ("a.b", "c.d")
+        self.register.text = ["it is a rule for IANA"]
+        self.register.unproven = ["the library has no radio"]
+        self.assertEqual(vars(tm.read_register(tm.register_text(self.register))), vars(self.register))
+
+    def test_a_proof_with_no_reason_is_refused(self):
+        with self.assertRaises(SystemExit):
+            tm.read_register("[proof]\na.b c.d\n")
+
+
 class Drift(unittest.TestCase):
     """A function that changes needs a change of its evidence, or a review."""
 

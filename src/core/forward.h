@@ -17,6 +17,7 @@
 #ifndef IDEMIP_FORWARD_H
 #define IDEMIP_FORWARD_H
 
+#include "src/igmp/querier.h"
 #include "src/ip/ip4_forward_options.h"
 #include "src/ip/ip4_route.h"
 #include "src/ip/ip4_security.h"
@@ -41,6 +42,8 @@ EMBED_BEGIN_DECLS
  * @var ForwardBindArgs::record_route the rule for Record Route
  * @var ForwardBindArgs::timestamps   the rule for the Internet Timestamp. This node has a clock from its start, so its
  *                                    timestamps have the high order bit set (RFC 791 sec 3.1)
+ * @var ForwardBindArgs::querier      the groups that each link has listeners of (querier.h), or null for a router that
+ *                                    forwards no group
  * @var ForwardBindArgs::ip6_forward  the decision of IPv6, or null for a node that forwards no IPv6. Its routes are in
  *                                    the Nd6 borrow of each interface: a prefix of the link, a router, or a route of
  * RFC 4191
@@ -50,6 +53,9 @@ typedef struct
     embed_u8 *stats;
     embed_u8 *netif;
     embed_u8 *output;
+#if IDEMIP_RUNS_QUERIER
+    embed_u8 *querier;
+#endif
 #if IDEMIP_ENABLE_IPV4
     embed_u8 *ip4_addr;
     embed_u8 *ip4_route;
@@ -179,6 +185,8 @@ typedef struct
  * @var ForwardNs::bind    take the units that this one runs. It takes back each interface
  * @var ForwardNs::if_bind take one interface
  * @var ForwardNs::input   route one datagram, and send it or say why not
+ * @var ForwardNs::group   send one datagram of a multicast group to each other link that has a listener of it. OK where
+ *                         one copy or more went. No message goes back for a group
  * @var ForwardNs::arrived take a datagram of IPv4 for this router, in the same operands. Its Timestamp option gets the
  *                         time (RFC 1812 sec 4.2.2.1). ERR for one that goes no further, with a message or with none
  */
@@ -188,6 +196,9 @@ typedef struct
     void (*const bind)(embed_u8 *work);
     void (*const if_bind)(embed_u8 *work);
     void (*const input)(embed_u8 *work);
+#if IDEMIP_RUNS_QUERIER
+    void (*const group)(embed_u8 *work);
+#endif
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
     void (*const arrived)(embed_u8 *work);
 #endif
@@ -197,6 +208,9 @@ void idemip_forward_clear(embed_u8 *work);
 void idemip_forward_bind(embed_u8 *work);
 void idemip_forward_if_bind(embed_u8 *work);
 void idemip_forward_input(embed_u8 *work);
+#if IDEMIP_RUNS_QUERIER
+void idemip_forward_group(embed_u8 *work);
+#endif
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
 void idemip_forward_arrived(embed_u8 *work);
 #endif
@@ -207,6 +221,9 @@ EMBED_TABLE_STORAGE ForwardNs Forward EMBED_UNUSED = {
     .bind = idemip_forward_bind,
     .if_bind = idemip_forward_if_bind,
     .input = idemip_forward_input,
+#if IDEMIP_RUNS_QUERIER
+    .group = idemip_forward_group,
+#endif
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
     .arrived = idemip_forward_arrived,
 #endif

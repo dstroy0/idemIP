@@ -593,6 +593,35 @@ EMBED_STATIC_ASSERT(IDEMIP_IGMP_ROBUSTNESS >= 1u && IDEMIP_IGMP_ROBUSTNESS <= 7u
 #define IDEMIP_IGMP_V3_UNSOLICITED_MS 1000u
 #endif
 
+/**
+ * @brief RFC 9776 sec 8.3 Query Response Interval, "Default: 100 (10 seconds)", in milliseconds.
+ *
+ * "The number of seconds represented by the [Query Response Interval] must be less than the [Query Interval]."
+ */
+#ifndef IDEMIP_QUERIER_RESPONSE_MS
+#define IDEMIP_QUERIER_RESPONSE_MS 10000u
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_QUERIER_RESPONSE_MS < IDEMIP_IGMP_QUERY_INTERVAL_MS,
+                    "RFC 9776 sec 8.3: the Query Response Interval must be less than the Query Interval");
+
+/** @brief RFC 9776 sec 8.8 Last Member Query Interval, "Default: 10 (1 second)", in milliseconds. */
+#ifndef IDEMIP_QUERIER_LMQI_MS
+#define IDEMIP_QUERIER_LMQI_MS 1000u
+#endif
+
+/** @brief The groups that a multicast router keeps, each one on one interface (RFC 9776 sec 6.2). */
+#ifndef IDEMIP_QUERIER_GROUPS
+#define IDEMIP_QUERIER_GROUPS 8u
+#endif
+
+/** @brief The source records of one group. A group with more sources is forwarded from each source. */
+#ifndef IDEMIP_QUERIER_SOURCES
+#define IDEMIP_QUERIER_SOURCES 16u
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_QUERIER_GROUPS >= 1u && IDEMIP_QUERIER_GROUPS < 255u && IDEMIP_QUERIER_SOURCES >= 1u &&
+                        IDEMIP_QUERIER_SOURCES < 255u,
+                    "a group and a source of querier.c each have an index of one octet");
+
 /** @brief Milliseconds between two IGMP ticks. Deadlines are held in milliseconds, so this scales nothing. */
 #ifndef IDEMIP_IGMP_TMR_INTERVAL_MS
 #define IDEMIP_IGMP_TMR_INTERVAL_MS 100u
@@ -2932,6 +2961,15 @@ EMBED_STATIC_ASSERT(IDEMIP_IP4_CONFIG_LOCAL_WAIT_MS < 0x80000000u && IDEMIP_IP4_
 #define IDEMIP_ENABLE_FORWARD 1
 #endif
 
+/** @brief The multicast router part of IGMP and MLD (RFC 9776 sec 6, RFC 9777 sec 7). */
+#ifndef IDEMIP_ENABLE_QUERIER
+#define IDEMIP_ENABLE_QUERIER 1
+#endif
+// The queries go by the send path, and the unit of forward.h sends the datagrams of a group.
+#define IDEMIP_RUNS_QUERIER                                                                                            \
+    (IDEMIP_ENABLE_QUERIER && IDEMIP_ENABLE_FORWARD && IDEMIP_ENABLE_IP_OUTPUT &&                                      \
+     (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6))
+
 /**
  * @brief The P flag of a Prefix Information Option, "DHCPv6-PD Preferred" (RFC 9762): 1 on, 0 off.
  *
@@ -3590,6 +3628,19 @@ EMBED_STATIC_ASSERT(IDEMIP_IGMP_REPORT_BYTES >= 24u + (8u * IDEMIP_IGMP_SOURCES)
 #define IDEMIP_IGMP_BORROW                                                                                             \
     (IDEMIP_IGMP_CTX_BYTES + (IDEMIP_IGMP_GROUPS << IDEMIP_IGMP_ENTRY_SHIFT) + IDEMIP_IGMP_REPORT_ROOM)
 
+// --- querier: RFC 9776 sec 6, RFC 9777 sec 7 -----------------------------------------------------
+// A row has one group of one interface, with 24 octets for each source record.
+#ifndef IDEMIP_QUERIER_ENTRY_SHIFT
+#define IDEMIP_QUERIER_ENTRY_SHIFT 9u
+#endif
+#ifndef IDEMIP_QUERIER_CTX_BYTES
+#define IDEMIP_QUERIER_CTX_BYTES 512u
+#endif
+// The table, and the Query that goes out: 28 octets of fields, and 16 for each source.
+#define IDEMIP_QUERIER_BORROW                                                                                          \
+    (IDEMIP_QUERIER_CTX_BYTES + (IDEMIP_QUERIER_GROUPS << IDEMIP_QUERIER_ENTRY_SHIFT) +                                \
+     IDEMIP_ROUND_UP(28u + (16u * IDEMIP_QUERIER_SOURCES), IDEMIP_ALIGN))
+
 // --- icmp_in: RFC 792, RFC 1122 sec 3.2.2 --------------------------------------------------------
 // icmp_in holds no table, so this region is the whole borrow and carries the operand block of
 // icmp_in.h as well as the context. The block is what an arriving message takes, what originating an
@@ -3927,7 +3978,7 @@ EMBED_STATIC_ASSERT(IDEMIP_NDP_OWED >= 1u && IDEMIP_NDP_OWED < 255u, "IDEMIP_NDP
 // Spans the operand block and the context together, with the header of the datagram in hand. The assert in forward.c
 // refuses a size that does not hold the two.
 #ifndef IDEMIP_FORWARD_CTX_BYTES
-#define IDEMIP_FORWARD_CTX_BYTES 320u
+#define IDEMIP_FORWARD_CTX_BYTES 352u
 #endif
 #define IDEMIP_FORWARD_BORROW                                                                                          \
     (IDEMIP_ENABLE_FORWARD * IDEMIP_ENABLE_IP_OUTPUT *                                                                 \
@@ -4438,7 +4489,7 @@ EMBED_STATIC_ASSERT(IDEMIP_IP6_SUBNETS_PREFIXES >= 1u && IDEMIP_IP6_SUBNETS_PREF
 // 176 on a target with 8-octet pointers and the context is 32, so the assert in tick.c holds at 256.
 #ifndef IDEMIP_TICK_CTX_BYTES
 #define IDEMIP_TICK_CTX_BYTES                                                                                          \
-    (288u + (16u * IDEMIP_RUNS_RESOLVER) + (16u * IDEMIP_RUNS_IP6_SUBNETS) +                                           \
+    (288u + (16u * IDEMIP_RUNS_QUERIER) + (16u * IDEMIP_RUNS_RESOLVER) + (16u * IDEMIP_RUNS_IP6_SUBNETS) +             \
      (16u * IDEMIP_ENABLE_UDP * IDEMIP_ENABLE_UDP_OPTIONS) +                                                           \
      ((32u + (16u * IDEMIP_ENABLE_TCP)) * (IDEMIP_ENABLE_IPV4 | IDEMIP_ENABLE_IPV6) * IDEMIP_ENABLE_IP_OUTPUT))
 #endif
@@ -4548,7 +4599,7 @@ EMBED_STATIC_ASSERT(!IDEMIP_ENABLE_IPV6 || (IDEMIP_OUTPUT_BYTES >= 1280u && IDEM
 #define IDEMIP_OUTPUT_CTX_BYTES                                                                                        \
     (184u + (272u * IDEMIP_ENABLE_IPV4) +                                                                              \
      ((32u + (8u * IDEMIP_IP4_SECURITY_DESTS)) * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP4_SECURITY) +                    \
-     ((264u + (8u * IDEMIP_NETIF_COUNT)) * IDEMIP_ENABLE_IPV6) + (16u * IDEMIP_RUNS_IP6_SUBNETS))
+     ((272u + (8u * IDEMIP_NETIF_COUNT)) * IDEMIP_ENABLE_IPV6) + (16u * IDEMIP_RUNS_IP6_SUBNETS))
 #endif
 // The fragmenter of a row. A row serves one version and then the other, so it has room for the larger one.
 #define IDEMIP_OUTPUT_FRAG_BYTES                                                                                       \

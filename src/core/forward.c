@@ -495,6 +495,22 @@ static const IdemIpStatsCounter g_forward_drop6[] = {
     [IDEMIP_IP6_FORWARD_R_HOP_LIMIT] = IDEMIP_STAT_IP6_IN_HDR_ERRORS,
 };
 
+// The operands of a path for a packet of another host.
+static Ip6PathArgs forward_ask6(embed_u8 *work, const embed_u8 *dst, const embed_u8 *src, embed_u8 on)
+{
+    const ForwardCtx *const ctx = FORWARD_CTX(work);
+    return (Ip6PathArgs){.netif = ctx->units.netif,
+                         .nd6 = FORWARD_IFS(work)->nd6,
+#if IDEMIP_RUNS_IP6_SUBNETS
+                         .subnets = IDEMIP_OUTPUT_IO(ctx->units.output)->bind_args.ip6_subnets,
+#endif
+                         .dst = dst,
+                         .src = src,
+                         .now_ms = FORWARD_IO(work)->input_args.now_ms,
+                         .on = on,
+                         .forwarding = EMBED_TRUE};
+}
+
 // The entry of an address in the cache of an interface.
 static const Nd6Io *forward_neighbor(embed_u8 *work, embed_u8 netif, const embed_u8 *addr)
 {
@@ -633,16 +649,8 @@ static void forward_ip6(embed_u8 *work)
     const embed_u8 *const dst = idemip_ip6_dst(args->datagram);
     const embed_bool link_local = (embed_bool)(idemip_ip6_addr_type(dst) == IDEMIP_IP6_TYPE_LINK_LOCAL);
     // RFC 4007 sec 6 has a link-local address on the link of the packet. An interface with no cache is no way out.
-    const Ip6PathArgs ask = {.netif = ctx->units.netif,
-                             .nd6 = ifs->nd6,
-#if IDEMIP_RUNS_IP6_SUBNETS
-                             .subnets = IDEMIP_OUTPUT_IO(ctx->units.output)->bind_args.ip6_subnets,
-#endif
-                             .dst = dst,
-                             .src = idemip_ip6_src(args->datagram),
-                             .now_ms = args->now_ms,
-                             .on = link_local ? args->netif : (embed_u8)IDEMIP_PATH_NETIF_ANY,
-                             .forwarding = EMBED_TRUE};
+    const Ip6PathArgs ask = forward_ask6(work, dst, idemip_ip6_src(args->datagram),
+                                         link_local ? args->netif : (embed_u8)IDEMIP_PATH_NETIF_ANY);
     Ip6Path path;
     const embed_bool routed = (embed_bool)(ip6_path.choose(&ask, &path) == IDEMIP_PATH_ERR_NONE &&
                                            forward_is_open(&ask, args->netif, path.netif));
@@ -682,6 +690,7 @@ static void forward_ip6(embed_u8 *work)
     const OutputForwardArgs send = {.hdr = ctx->hdr,
                                     .payload = args->datagram + IDEMIP_IPV6_HDR_LEN,
                                     .next_hop = ctx->hop,
+                                    .probe6 = path.probed ? path.probe : EMBED_NULL,
                                     .hdr_len = IDEMIP_IPV6_HDR_LEN,
                                     .payload_len = payload_len,
                                     .mtu = path.mtu,
@@ -772,6 +781,152 @@ void idemip_forward_if_bind(embed_u8 *work)
     io->status = IDEMIP_OK;
 }
 
+#if IDEMIP_RUNS_QUERIER
+// Whether a link has a listener of the datagram in hand.
+// RFC 4607 sec 5.1: "A router that receives an IP datagram with a source-specific destination address MUST silently
+// drop it unless a neighboring host or router has communicated a desire to receive packets sent from the source and to
+// the destination address of the received packet."
+static embed_bool forward_wanted(embed_u8 *work, embed_u8 ip_version, const embed_u8 *group, const embed_u8 *source,
+                                 embed_u8 netif)
+{
+    embed_u8 *const unit = FORWARD_CTX(work)->units.querier;
+    IDEMIP_QUERIER_IO(unit)->find_args = (QuerierFindArgs){.group = group,
+                                                           .source = source,
+                                                           .now_ms = FORWARD_IO(work)->input_args.now_ms,
+                                                           .netif = netif,
+                                                           .ip_version = ip_version};
+    Querier.find(unit);
+    return IDEMIP_QUERIER_IO(unit)->view.forward;
+}
+
+#if IDEMIP_ENABLE_IPV4
+// One datagram of a group. Its source must be behind the link that it came by, so a copy that comes back by another
+// router ends here, and no datagram goes round.
+//
+// RFC 1812 sec 5.3.10: "An IP router SHOULD support forwarding of IP multicast packets, based either on static
+// multicast routes or on routes dynamically determined by a multicast routing protocol (e.g., DVMRP [ROUTE:9])." RFC
+// 1112 sec 7.2 has a datagram with a Time to Live of one stay on its network.
+static void forward_group4(embed_u8 *work)
+{
+    ForwardIo *const io = FORWARD_IO(work);
+    ForwardCtx *const ctx = FORWARD_CTX(work);
+    const ForwardInputArgs *const args = &io->input_args;
+    const embed_u8 *const ip = args->datagram;
+    const embed_u8 ttl = idemip_ip4_ttl(ip);
+    const embed_u32 dst = idemip_ip4_dst(ip);
+    const Ip4PathArgs ask = forward_ask4(work, 0u); // the check reads the source alone
+    if (ctx->units.ip4_forward == EMBED_NULL || ttl <= 1u || !ip4_path.source_ok(&ask, IDEMIP_IP4_REVERSE_PATH_STRICT))
+    {
+        return;
+    }
+    const embed_word hdr_len = idemip_ip4_hdr_len(ip);
+    const embed_word total = idemip_ip4_total_len(ip);
+    for (embed_u8 out = 0u; out < IDEMIP_NETIF_COUNT; out++)
+    {
+        if (out == args->netif || !FORWARD_IFS(work)->bound[out] ||
+            !forward_wanted(work, IDEMIP_IP4_VERSION, ip + IDEMIP_IP4_OFF_DST, ip + IDEMIP_IP4_OFF_SRC, out))
+        {
+            continue;
+        }
+        ForwardWay4 way;
+        mmgr_buf_zero(&way, EMBED_SIZEOF(way));
+        way.hdr_len = hdr_len;
+        way.total = total;
+        way.dst = dst;
+        way.path = (Ip4Path){.netif = out}; // a group is in no subnet, so it has no next hop
+        way.path.mtu = forward_netif(work, out, dst)->mtu;
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = ctx->hdr, .src = ip, .bytes = hdr_len);
+        forward_options4(work, &way);
+        forward_label4(work, &way);
+        if (way.problem || way.dropped || way.barred)
+        {
+            forward_count(work, IDEMIP_STAT_IP4_IN_DISCARDS);
+            continue;
+        }
+        idemip_ip4_set_ttl(ctx->hdr, (embed_u8)(ttl - 1u));
+        idemip_ip4_recksum(ctx->hdr);
+#if IDEMIP_ENABLE_IP4_SECURITY
+        if (way.grown != 0u)
+        {
+            (void)ip4_security.write(ctx->hdr, &args->label);
+        }
+#endif
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ctx->hop, .val = dst, .width = MMGR_ENDIAN_32);
+        const OutputForwardArgs send = {.hdr = ctx->hdr,
+                                        .payload = ip + hdr_len,
+                                        .next_hop = ctx->hop,
+                                        // Explicit casts narrow the lengths, which 16 bits of the header hold
+                                        .hdr_len = (embed_u16)(hdr_len + way.grown),
+                                        .payload_len = (embed_u16)(total - hdr_len),
+                                        .mtu = way.path.mtu,
+                                        .netif = out,
+                                        .from = args->netif,
+                                        .cast = IDEMIP_PATH_GROUP};
+        io->status = (forward_send(work, &send) == IDEMIP_OK) ? IDEMIP_OK : io->status;
+    }
+}
+#endif
+
+#if IDEMIP_ENABLE_IPV6
+// One packet of a group of IPv6, by the same rules.
+//
+// RFC 4291 sec 2.5.6: "Routers must not forward any packets with Link-Local source or destination addresses to other
+// links."
+static void forward_group6(embed_u8 *work)
+{
+    ForwardIo *const io = FORWARD_IO(work);
+    ForwardCtx *const ctx = FORWARD_CTX(work);
+    const ForwardIfs *const ifs = FORWARD_IFS(work);
+    const ForwardInputArgs *const args = &io->input_args;
+    const embed_u8 *const ip = args->datagram;
+    const embed_u8 *const src = idemip_ip6_src(ip);
+    const embed_u8 *const dst = idemip_ip6_dst(ip);
+    const embed_u8 hops = idemip_ip6_hop_limit(ip);
+    if (ctx->units.ip6_forward == EMBED_NULL || ifs->nd6[args->netif] == EMBED_NULL || hops <= 1u ||
+        idemip_ip6_addr_type(src) != IDEMIP_IP6_TYPE_GLOBAL)
+    {
+        return;
+    }
+    const Ip6PathArgs back = forward_ask6(work, src, dst, (embed_u8)IDEMIP_PATH_NETIF_ANY);
+    Ip6Path way;
+    (void)ip6_path.choose(&back, &way); // no path has no interface
+    if (way.netif != args->netif)
+    {
+        return;
+    }
+    for (embed_u8 out = 0u; out < IDEMIP_NETIF_COUNT; out++)
+    {
+        if (out == args->netif || ifs->nd6[out] == EMBED_NULL ||
+            !forward_wanted(work, IDEMIP_IP6_VERSION, dst, src, out))
+        {
+            continue;
+        }
+        // The path of the group on that link has its MTU, and there is none on a link that is down.
+        const Ip6PathArgs ask = forward_ask6(work, dst, src, out);
+        Ip6Path to;
+        (void)ip6_path.choose(&ask, &to);
+        if (to.netif != out)
+        {
+            continue;
+        }
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = ctx->hdr, .src = ip, .bytes = IDEMIP_IPV6_HDR_LEN);
+        idemip_ip6_set_hop_limit(ctx->hdr, (embed_u8)(hops - 1u));
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = ctx->hop, .src = dst, .bytes = IDEMIP_IP6_ADDR_LEN);
+        const OutputForwardArgs send = {.hdr = ctx->hdr,
+                                        .payload = ip + IDEMIP_IPV6_HDR_LEN,
+                                        .next_hop = ctx->hop,
+                                        .hdr_len = IDEMIP_IPV6_HDR_LEN,
+                                        .payload_len = idemip_ip6_payload_len(ip),
+                                        .mtu = to.mtu,
+                                        .netif = out,
+                                        .from = args->netif,
+                                        .cast = IDEMIP_PATH_GROUP};
+        io->status = (forward_send(work, &send) == IDEMIP_OK) ? IDEMIP_OK : io->status;
+    }
+}
+#endif
+#endif // IDEMIP_RUNS_QUERIER
+
 // The results start again. It returns whether the unit is bound and the operands name a datagram.
 static embed_bool forward_begin(embed_u8 *work)
 {
@@ -793,6 +948,34 @@ static embed_bool forward_begin(embed_u8 *work)
     return (embed_bool)(ctx->ready == FORWARD_READY && ctx->bound && args->datagram != EMBED_NULL &&
                         args->link_dst != EMBED_NULL && args->netif < IDEMIP_NETIF_COUNT);
 }
+
+#if IDEMIP_RUNS_QUERIER
+void idemip_forward_group(embed_u8 *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    if (!forward_begin(work) || FORWARD_CTX(work)->units.querier == EMBED_NULL ||
+        !FORWARD_IFS(work)->bound[FORWARD_IO(work)->input_args.netif])
+    {
+        return;
+    }
+    const embed_u8 version = (embed_u8)(FORWARD_IO(work)->input_args.datagram[0] >> FORWARD_VERSION_SHIFT);
+#if IDEMIP_ENABLE_IPV4
+    if (version == IDEMIP_IP4_VERSION)
+    {
+        forward_group4(work);
+    }
+#endif
+#if IDEMIP_ENABLE_IPV6
+    if (version == IDEMIP_IP6_VERSION)
+    {
+        forward_group6(work);
+    }
+#endif
+}
+#endif
 
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
 // A datagram for this router. The other options stay for the protocol that reads them.

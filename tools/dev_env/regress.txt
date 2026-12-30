@@ -319,3 +319,47 @@ src/core/dispatch.c
 test_router_link.test_an_echo_reply_of_a_router_has_its_time_once
 -        D_CTX(work)->stamped = EMBED_TRUE;
 +        D_CTX(work)->stamped = EMBED_FALSE;
+
+[a datagram of a group goes on with no look at its label]
+src/core/dispatch.c
+test_security_router.test_a_group_goes_only_where_its_label_can
+-    if ((dest != D_DEST_DROP || group) && !d_ip4_security(work, ip4, (embed_bool)(dest == D_DEST_FORWARD)))
++    if (dest != D_DEST_DROP && !d_ip4_security(work, ip4, (embed_bool)(dest == D_DEST_FORWARD)))
+
+[a group goes on after its timer ended]
+src/igmp/querier.c
+test_querier.test_an_older_router_on_the_network
+-    io->view.exclude = (embed_bool)(g->exclude && io->view.group_ms != 0u);
++    io->view.exclude = g->exclude;
+
+[a packet of another host sends no probe of a better router]
+src/core/forward.c
+test_forward.test_a_forwarded_packet_has_the_better_router_probed
+-                                    .probe6 = path.probed ? path.probe : EMBED_NULL,
++                                    .probe6 = EMBED_NULL,
+
+[the choice of a router starts the minute of a probe that no packet takes]
+src/nd/nd6.c
+test_forward.test_a_forwarded_packet_has_the_better_router_probed
+-        io->probe = nd6_probe_due(work, skipped);
++        io->probe = nd6_probe_due(work, skipped);
++        io->router_args.addr = skipped;
++        idemip_nd6_router_probed(work);
+
+[each row of a router has a probe in its own minute]
+src/nd/nd6.c
+test_nd6.test_the_minute_of_a_probe_is_one_for_each_row_of_a_router
+-        if (rt->used && rt->probed && !nd6_due(now_ms, rt->probe_ms) && nd6_addr_eq(rt->router, addr))
++        if (rt->used && rt->probed && !nd6_due(now_ms, rt->probe_ms) && addr == rt->router)
+
+[one destination has one probe of the better router, and none a minute later]
+src/ip/ip6_path.c
+test_output6.test_one_destination_goes_back_to_the_better_router
+-    if (nd->status != IDEMIP_OK || nd->look)
++    if (nd->status != IDEMIP_OK)
+
+[a destination stays with its router when the better one answers]
+src/nd/nd6.c
+test_output6.test_one_destination_goes_back_to_the_better_router
+-    if (was_suspect && !nd6_suspect(n->state))
++    if (was_suspect && nd6_suspect(n->state))

@@ -300,6 +300,9 @@ void test_an_uncleared_borrow_is_refused(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ND6_IO(work_a)->status);
     Nd6.router_select(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ND6_IO(work_a)->status);
+    IDEMIP_ND6_IO(work_a)->status = IDEMIP_OK;
+    Nd6.router_probed(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ND6_IO(work_a)->status);
     Nd6Cache.pending_push(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ND6_IO(work_a)->status);
     Nd6Cache.pending_pop(work_a);
@@ -1791,6 +1794,40 @@ void test_a_retrans_timer_above_the_max_retrans_timer_is_the_backoff_ceiling(voi
     at(work_a, now + retrans);
     Nd6.tick(work_a);
     TEST_ASSERT_TRUE(IDEMIP_ND6_IO(work_a)->solicit);
+}
+
+// A router in the UNREACHABLE state answers, or a transport says that it works. A destination that went past it is
+// looked at again with its next packet.
+void test_an_unreachable_router_that_answers_gets_its_destinations_back(void)
+{
+    Nd6Io *const nd = IDEMIP_ND6_IO(work_a);
+    for (unsigned c = 0u; c < 2u; c++)
+    {
+        Nd6.clear(work_a);
+        at(work_a, 0u);
+        embed_u32 now = 0u;
+        const embed_u8 i = to_unreachable(work_a, g_addr_b, T, IDEMIP_ND6_RETRANS_TIMER_MS, &now);
+        nd->dest_args = (Nd6DestArgs){.dst = g_off,
+                                      .next_hop = g_addr_a,
+                                      .neighbor = IDEMIP_ND6_NONE,
+                                      .chosen = EMBED_TRUE,
+                                      .passed_over = EMBED_TRUE};
+        Nd6Cache.dest_set(work_a);
+        Nd6Cache.dest_find(work_a);
+        TEST_ASSERT_FALSE(nd->look);
+        if (c == 0u)
+        {
+            nb_set(work_a, g_addr_b, g_lladdr, IDEMIP_ND6_REACHABLE, T, T, T);
+        }
+        else
+        {
+            nb_index(work_a, i);
+            Nd6Cache.neighbor_confirm(work_a);
+        }
+        TEST_ASSERT_EQUAL_INT(IDEMIP_ND6_REACHABLE, nb_state(work_a, g_addr_b));
+        Nd6Cache.dest_find(work_a);
+        TEST_ASSERT_TRUE(nd->look);
+    }
 }
 
 // sec 3: "if the NCE for the router is in the UNREACHABLE state, it is not known to be reachable", so
@@ -3674,6 +3711,13 @@ void test_a_route_lifetime_expires_and_an_infinite_one_stays(void)
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_addr_c, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN);
 }
 
+// The probe of the router that the last choice asked for went out at @p now.
+static void probe_goes(embed_u8 *w, const embed_u8 *router)
+{
+    IDEMIP_ND6_IO(w)->router_args = (Nd6RouterArgs){.addr = router};
+    Nd6.router_probed(w);
+}
+
 // sec 3.2: "If the best route points to a non-reachable router, this router is remembered for the
 // algorithm described in Section 3.5 below, and the next best route is consulted." sec 3.5 probes it,
 // at most "one per minute per router".
@@ -3690,7 +3734,13 @@ void test_an_unreachable_preferable_route_is_skipped_and_its_router_probed(void)
     TEST_ASSERT_TRUE(IDEMIP_ND6_IO(work_a)->probe);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_addr_b, IDEMIP_ND6_IO(work_a)->target, IDEMIP_IP6_ADDR_LEN);
 
-    at(work_a, 30000u);
+    // A choice with no packet leaves the probe to the next one.
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, select_for(work_a, g_in64));
+    TEST_ASSERT_TRUE(IDEMIP_ND6_IO(work_a)->probe);
+
+    probe_goes(work_a, g_addr_b);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ND6_IO(work_a)->status);
+    at(work_a, 60999u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, select_for(work_a, g_in64));
     TEST_ASSERT_FALSE_MESSAGE(IDEMIP_ND6_IO(work_a)->probe, "a second probe inside the minute");
     TEST_ASSERT_NULL(IDEMIP_ND6_IO(work_a)->target);
@@ -3714,6 +3764,7 @@ void test_an_unreachable_preferable_default_router_is_probed(void)
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_addr_a, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN);
     TEST_ASSERT_TRUE(IDEMIP_ND6_IO(work_a)->probe);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_addr_b, IDEMIP_ND6_IO(work_a)->target, IDEMIP_IP6_ADDR_LEN);
+    probe_goes(work_a, g_addr_b);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, select_for(work_a, EMBED_NULL));
     TEST_ASSERT_FALSE(IDEMIP_ND6_IO(work_a)->probe);
 
@@ -3721,6 +3772,118 @@ void test_an_unreachable_preferable_default_router_is_probed(void)
     at(work_a, 120000u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, select_for(work_a, EMBED_NULL));
     TEST_ASSERT_FALSE_MESSAGE(IDEMIP_ND6_IO(work_a)->probe, "a router of no higher preference was probed");
+}
+
+// A router can be a default router and the router of routes. Its probe is one for all of them, and the row that comes
+// inside the minute has no probe of its own.
+//
+// RFC 4191 sec 3.5: "In any case, these probes MUST be rate-limited to no more than one per minute per router."
+void test_the_minute_of_a_probe_is_one_for_each_row_of_a_router(void)
+{
+    for (unsigned first = 0u; first < 2u; first++)
+    {
+        Nd6.clear(work_a);
+        at(work_a, 1000u);
+        nb_set(work_a, g_addr_b, EMBED_NULL, IDEMIP_ND6_INCOMPLETE, T, F, F);
+        rtr_set_prf(work_a, g_addr_a, IDEMIP_ICMP6_PRF_LOW);
+        for (unsigned row = 0u; row < 2u; row++)
+        {
+            if (row == first)
+            {
+                rtr_set_prf(work_a, g_addr_b, IDEMIP_ICMP6_PRF_HIGH);
+            }
+            else
+            {
+                TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rio_set(work_a, g_addr_b, g_pfx64, 64u, IDEMIP_ICMP6_PRF_HIGH, 600u));
+            }
+            for (unsigned dst = 0u; dst < 2u; dst++)
+            {
+                TEST_ASSERT_EQUAL_INT(IDEMIP_OK, select_for(work_a, (dst == 0u) ? g_in64 : g_off));
+                TEST_ASSERT_EQUAL_HEX8_ARRAY(g_addr_a, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN);
+                TEST_ASSERT_EQUAL(row == 0u && (first == 0u || dst == 0u), IDEMIP_ND6_IO(work_a)->probe);
+            }
+            probe_goes(work_a, g_addr_b);
+            TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ND6_IO(work_a)->status);
+        }
+    }
+    // A router that no row has, no address, and no borrow.
+    probe_goes(work_a, g_addr_c);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ND6_IO(work_a)->status);
+    probe_goes(work_a, EMBED_NULL);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ND6_IO(work_a)->status);
+    Nd6.router_probed(EMBED_NULL);
+}
+
+// The minute of one router is not the one of another router, in the Default Router List and in a route.
+void test_the_minute_of_a_probe_is_of_one_router(void)
+{
+    for (unsigned c = 0u; c < 2u; c++)
+    {
+        Nd6.clear(work_a);
+        at(work_a, 1000u);
+        nb_set(work_a, g_addr_b, EMBED_NULL, IDEMIP_ND6_INCOMPLETE, T, F, F);
+        nb_set(work_a, g_addr_c, EMBED_NULL, IDEMIP_ND6_INCOMPLETE, T, F, F);
+        rtr_set_prf(work_a, g_addr_a, IDEMIP_ICMP6_PRF_LOW);
+        const embed_u8 *const listed = (c == 0u) ? g_addr_b : g_addr_c;
+        const embed_u8 *const routed = (c == 0u) ? g_addr_c : g_addr_b;
+        for (unsigned step = 0u; step < 2u; step++)
+        {
+            const embed_bool list = (embed_bool)(step == c);
+            if (list)
+            {
+                rtr_set_prf(work_a, listed, IDEMIP_ICMP6_PRF_HIGH);
+            }
+            else
+            {
+                TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rio_set(work_a, routed, g_pfx64, 64u, IDEMIP_ICMP6_PRF_HIGH, 600u));
+            }
+            TEST_ASSERT_EQUAL_INT(IDEMIP_OK, select_for(work_a, list ? g_off : g_in64));
+            TEST_ASSERT_TRUE(IDEMIP_ND6_IO(work_a)->probe);
+            TEST_ASSERT_EQUAL_HEX8_ARRAY(list ? listed : routed, IDEMIP_ND6_IO(work_a)->target, IDEMIP_IP6_ADDR_LEN);
+            probe_goes(work_a, list ? listed : routed);
+        }
+    }
+}
+
+// A destination that went past a better router asks for another choice after a minute, and at once when a router that
+// did not answer answers. The path MTU of the entry stays. A choice with nothing better, and a Redirect, ask for none.
+void test_a_destination_past_a_better_router_is_looked_at_again(void)
+{
+    Nd6Io *const nd = IDEMIP_ND6_IO(work_a);
+    for (unsigned c = 0u; c < 3u; c++)
+    {
+        Nd6.clear(work_a);
+        at(work_a, 1000u);
+        nb_set(work_a, g_addr_b, EMBED_NULL, IDEMIP_ND6_INCOMPLETE, T, F, F);
+        nd->dest_args = (Nd6DestArgs){.dst = g_off,
+                                      .next_hop = g_addr_a,
+                                      .pmtu = 1400u,
+                                      .neighbor = IDEMIP_ND6_NONE,
+                                      .chosen = EMBED_TRUE,
+                                      .passed_over = (embed_bool)(c != 0u)};
+        Nd6Cache.dest_set(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nd->status);
+        if (c == 1u)
+        {
+            // The cache gives its next hop back, which is no new choice.
+            nd->dest_args.chosen = EMBED_FALSE;
+            nd->dest_args.passed_over = EMBED_FALSE;
+            Nd6Cache.dest_set(work_a);
+        }
+        if (c == 2u)
+        {
+            nb_set(work_a, g_addr_b, g_lladdr, IDEMIP_ND6_REACHABLE, T, T, F);
+        }
+        nd->dest_args = (Nd6DestArgs){.dst = g_off};
+        Nd6Cache.dest_find(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nd->status);
+        TEST_ASSERT_EQUAL(c == 2u, nd->look);
+        at(work_a, 1000u + IDEMIP_ND6_ROUTER_PROBE_MS + 1u);
+        Nd6Cache.dest_find(work_a);
+        TEST_ASSERT_EQUAL(c != 0u, nd->look);
+        TEST_ASSERT_EQUAL_UINT16(1400u, nd->pmtu);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(g_addr_a, nd->next_hop, IDEMIP_IP6_ADDR_LEN);
+    }
 }
 
 // With no reachable router at all, a route under the destination still names its router. It is a

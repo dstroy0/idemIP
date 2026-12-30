@@ -165,6 +165,7 @@ option(IDEMIP_ENABLE_UDP_OUTPUT "The sender of user datagrams with the options a
 option(IDEMIP_ENABLE_UDP_GROUPS "RFC 9776 sec 3.1, RFC 9777 sec 4.1 and RFC 4607 sec 4.2 groups of each UDP binding" ON)
 option(IDEMIP_ENABLE_RESOLVER "The stub resolver of RFC 1035, run by dispatch and the tick" ON)
 option(IDEMIP_ENABLE_FORWARD "RFC 1812 sec 5.2.1 and RFC 8200 sec 3 for a router, run by dispatch" ON)
+option(IDEMIP_ENABLE_QUERIER "RFC 9776 sec 6 and RFC 9777 sec 7, the multicast router part of IGMP and MLD" ON)
 option(IDEMIP_ENABLE_PD_PREFERRED "RFC 9762 P flag of a prefix, for DHCPv6 prefix delegation" ON)
 option(IDEMIP_ENABLE_TCP_DSACK "RFC 2883 report of the data that came two times" ON)
 add_child_option(IDEMIP_ENABLE_TCP_ACCECN "RFC 9768 Accurate ECN feedback in TCP" ON
@@ -527,6 +528,11 @@ endif()
 # The forwarding path of a router gives each datagram to the send path.
 if(IDEMIP_ENABLE_FORWARD AND IDEMIP_ENABLE_IP_OUTPUT AND (IDEMIP_ENABLE_IPV4 OR IDEMIP_ENABLE_IPV6))
     list(APPEND IDEMIP_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/core/forward.c")
+endif()
+
+# The multicast router part of IGMP and MLD. Its queries go by the send path.
+if(IDEMIP_ENABLE_QUERIER AND IDEMIP_ENABLE_FORWARD AND IDEMIP_ENABLE_IP_OUTPUT AND (IDEMIP_ENABLE_IPV4 OR IDEMIP_ENABLE_IPV6))
+    list(APPEND IDEMIP_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/igmp/querier.c")
 endif()
 
 # The search list is the one of an IPv6 interface.

@@ -39,6 +39,7 @@
 #include "src/dns/resolver.h"
 #include "src/icmp/icmp_in.h"
 #include "src/igmp/igmp.h"
+#include "src/igmp/querier.h"
 #include "src/ip/ip4_addr.h"
 #include "src/ip/ip4_reass.h"
 #include "src/ip/ip4_security.h"
@@ -347,6 +348,8 @@ typedef struct
  * @var DispatchBindArgs::resolver the stub resolver, or null. It gets each datagram to a port of its questions
  * @var DispatchBindArgs::forward  the forwarding path of a router, with IDEMIP_ENABLE_FORWARD. It gets each datagram
  * for another host. Null for a host, which drops such a datagram (RFC 1122 sec 3.2.1.3)
+ * @var DispatchBindArgs::querier  the multicast router part of IGMP and MLD (querier.h), or null. It gets each message
+ * of the two protocols
  * @var DispatchUdpUnits::pcb  the RFC 768 bindings
  * @var DispatchUdpUnits::group the groups of each UDP binding, or null. With it, a datagram to a group goes to each
  * binding whose filter takes its source, one after the other, and to no other binding. Without it, it goes to the one
@@ -396,6 +399,9 @@ typedef struct
     embed_u8 *output;
 #if IDEMIP_ENABLE_FORWARD
     embed_u8 *forward;
+#endif
+#if IDEMIP_RUNS_QUERIER
+    embed_u8 *querier;
 #endif
 #if IDEMIP_RUNS_RESOLVER
     embed_u8 *resolver;

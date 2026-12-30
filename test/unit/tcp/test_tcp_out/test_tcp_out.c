@@ -4662,6 +4662,8 @@ static void probe_flight(embed_u8 *w, embed_u32 behind)
 // by the congestion window."
 // RFC 4821 sec 7.6.2: "PLPMTUD MUST NOT probe again until an interval that is larger than the expected interval between
 // congestion control events."
+// RFC 4821 sec 7.6.2: "it is REQUIRED that probe failure events be less frequent than the normal period for losses
+// under standard congestion control."
 void test_a_lone_lost_probe_leaves_the_window(void)
 {
     probe_flight(work_a, 4u);

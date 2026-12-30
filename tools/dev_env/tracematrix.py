@@ -18,6 +18,9 @@ The gate fails in these conditions:
   - An entry of tracematrix.txt is out of date.
   - A case or a theorem goes back to no clause, and tracematrix.txt does not list it.
   - A comment names a section that its document does not have.
+  - A reason of an exemption is in none of the parts [proof], [text] and [unproven], or in two of them. A reason is a claim
+    in one direction or the other, such as "the library sends no UNSAFE option". [proof] has the case that fails when the
+    claim is false, and its positive control, a case that puts the thing there and sees it found.
   - A linked function changed, and its evidence did not. --review accepts the function after a person read it.
   - With --cover, no linked case enters a linked function, or a branch of a linked function stays open. A feature can take
     the code of an older method out of the build, so --cover takes more than one build.
@@ -63,6 +66,7 @@ MEMBER = re.compile(r"@var (\w+)::(\w+)")
 DECISIONS = ("caller", "not-applicable", "deviation")
 REASONED = ("document", "section") + DECISIONS
 LISTS = ("review", "unreached", "absent", "insensitive", "loose", "open")
+CLAIMS = ("proof", "text", "unproven")  # the parts that each have reasons of the parts of REASONED
 
 # What one comment names. @c target is an item of the code, or the name of a case or a theorem.
 # @c places has each (document, section, step), and the step is "" where the comment names none.
@@ -94,6 +98,9 @@ class Register:
         self.absent = []
         self.insensitive = []
         self.review = {}
+        self.proof = {}  # a reason to its case and its positive control
+        self.text = []
+        self.unproven = []
 
 
 def read_register(text):
@@ -107,16 +114,23 @@ def read_register(text):
             continue
         if line.startswith("["):
             part = line.strip("[]")
-            if part not in REASONED + LISTS:
+            if part not in REASONED + LISTS + CLAIMS:
                 raise SystemExit("tracematrix.txt has no part %s" % line)
             continue
-        words = line.split(None, 2 if part in DECISIONS or part == "review" else 1)
+        if part in ("text", "unproven"):
+            getattr(out, part).append(line)
+            continue
+        words = line.split(None, 2 if part in DECISIONS + ("review", "proof") else 1)
         if part in ("loose", "unreached", "absent", "insensitive"):
             getattr(out, part).append(words[0])
         elif part == "open":
             out.open[words[0]] = words[1]
         elif part == "review":
             out.review[words[0]] = (words[1], words[2])
+        elif part == "proof":
+            if len(words) < 3:
+                raise SystemExit("tracematrix.txt: [proof] %s has no reason" % line)
+            out.proof[words[2]] = (words[0], words[1])
         else:
             if len(words) < (3 if part in DECISIONS else 2):
                 raise SystemExit("tracematrix.txt: [%s] %s has no reason" % (part, line))
@@ -135,6 +149,9 @@ def register_text(register):
             lines += ["", "[%s]" % name]
             for ident, reason in register.reasons[name].items():
                 lines.append(" ".join([ident] + ([register.digests[ident]] if name in DECISIONS else []) + [reason]))
+    lines += ["", "[proof]"] + ["%s %s %s" % (pair + (reason,)) for reason, pair in register.proof.items()]
+    lines += ["", "[text]"] + register.text
+    lines += ["", "[unproven]"] + register.unproven
     lines += ["", "[review]"] + ["%s %s %s" % ((item,) + pair) for item, pair in register.review.items()]
     lines += ["", "[unreached]"] + register.unreached
     lines += ["", "[absent]"] + register.absent
@@ -412,7 +429,35 @@ class Matrix:
     # -- the gate -------------------------------------------------------------
 
     def problems(self):
-        return self.link_problems() + self.drift_problems() + self.section_problems()
+        return self.link_problems() + self.drift_problems() + self.section_problems() + self.claim_problems()
+
+    def claims(self):
+        """Each reason of the register, one time, to the first entry that has it."""
+        out = {}
+        for part in REASONED:
+            if part != "caller":
+                for ident, reason in self.register.reasons[part].items():
+                    out.setdefault(reason, ident)
+        return out
+
+    def claim_problems(self):
+        register, out = self.register, []
+        now = self.claims()
+        parts = [("proof", register.proof), ("text", register.text), ("unproven", register.unproven)]
+        for reason, ident in now.items():
+            have = [name for name, part in parts if reason in part]
+            if not have:
+                out.append("%s: no case shows this claim, and [proof] needs one with its positive control: %s" % (ident, reason))
+            elif len(have) > 1:
+                out.append("%s: the claim is in [%s] and in [%s]: %s" % (ident, have[0], have[1], reason))
+        for name, part in parts:
+            out += ["[%s] has a claim that no entry makes: %s" % (name, reason) for reason in part if reason not in now]
+            out += ["[%s] has a claim two times: %s" % (name, reason) for reason in sorted(set(part)) if list(part).count(reason) > 1]
+        for reason, (case, control) in register.proof.items():
+            out += ["%s is no case, and it is the proof of: %s" % (one, reason) for one in (case, control) if one not in self.tree.evidence]
+            if case == control:
+                out.append("%s is the proof and its own positive control: %s" % (case, reason))
+        return out
 
     def link_problems(self):
         out = []
@@ -541,6 +586,15 @@ class Matrix:
             if not any(line.startswith("a fault: ") for line in self.section_problems()):
                 blind.append("%s has no sec 9999, and the gate did not name it" % number)
             self.tree.cited.pop()
+        for reason in list(self.register.proof):
+            count += 2
+            pair = self.register.proof.pop(reason)
+            if not any(line.endswith(reason) and " no case shows " in line for line in self.claim_problems()):
+                blind.append("a claim lost its proof, and the gate did not name it: %s" % reason)
+            self.register.proof[reason] = (pair[0], "a_suite.a_case_that_is_not_there")
+            if not any(line.startswith("a_suite.") for line in self.claim_problems()):
+                blind.append("a claim lost its positive control, and the gate did not name it: %s" % reason)
+            self.register.proof[reason] = pair
         if not self.by_item or not self.traced:
             raise SystemExit("the tree has no link, so there is nothing to prove")
         return count, blind
@@ -563,6 +617,9 @@ class Matrix:
             else:
                 kept[item] = (code, evidence)
         register.review = kept
+        # A claim with no proof goes out of its list by hand or here, and no command puts one in.
+        now = self.claims()
+        register.unproven = [reason for reason in register.unproven if reason in now and reason not in register.proof and reason not in register.text]
         register.open = self.open()
         register.loose = self.loose()
 

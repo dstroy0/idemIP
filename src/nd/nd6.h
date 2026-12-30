@@ -109,6 +109,10 @@ typedef struct
  *                            the unspecified address. With IDEMIP_ENABLE_ND6_SOURCE_ROUTER the cache
  *                            keys on the pair, as RFC 8028 sec 3.4 says: "the host's Destination Cache
  *                            might need to contain appropriate source-specific entries".
+ * @var Nd6DestArgs::chosen   the next hop is one that @ref Nd6Ns::router_select or the Prefix List gave now, and not
+ *                            the one that the cache already had
+ * @var Nd6DestArgs::passed_over with @c chosen, the value of @ref Nd6Io::passed_over. The choice is due again after a
+ *                            minute, or when a router that did not answer answers
  */
 typedef struct
 {
@@ -117,6 +121,8 @@ typedef struct
     const embed_u8 *next_hop;
     embed_u16 pmtu;
     embed_u8 neighbor;
+    embed_bool chosen;
+    embed_bool passed_over;
 } Nd6DestArgs;
 
 /**
@@ -395,7 +401,11 @@ typedef struct
  *                            sec 3 multicasts the solicitations of an UNREACHABLE entry.
  * @var Nd6Io::probe          router_select asks for one Neighbor Solicitation to
  *                            @ref Nd6Io::target, the RFC 4191 sec 3.5 probe of a preferable router
- *                            that it skipped as not reachable
+ *                            that it skipped as not reachable. The caller that sends it calls
+ *                            @ref Nd6Ns::router_probed, and one that sends no packet leaves it
+ * @var Nd6Io::passed_over    router_select went past a better router that does not answer, with a probe or with none
+ * @var Nd6Io::look           dest_find has a next hop that went past a better router, and it is time for another choice
+ *                            (RFC 4191 sec 3.5). The entry and its path MTU stay until dest_set has the new one
  * @var Nd6Io::router_solicit a sweep asks for one Router Solicitation. RFC 4861 sec 6.3.7: "A host sends Router
  *                            Solicitations to the all-routers multicast address. The IP source address
  *                            is set to either one of the interface's unicast addresses or the
@@ -451,6 +461,8 @@ typedef struct
     embed_bool solicit;
     embed_bool multicast;
     embed_bool probe;
+    embed_bool passed_over;
+    embed_bool look;
     embed_bool router_solicit;
     embed_bool managed;
     embed_bool other;
@@ -588,6 +600,9 @@ EMBED_TABLE_LAYOUT(Nd6CacheNs, neighbor_find, neighbor_get, neighbor_set, neighb
  *                              other route, by RFC 8028 sec 3.2. With IDEMIP_ENABLE_ND6_LOAD_SHARING and a
  *                              destination, a hash of the destination divides the load among the routers that
  *                              tie, by RFC 4311 sec 2.
+ * @var Nd6Ns::router_probed    the solicitation that @ref Nd6Io::probe asks for went out, to the router that
+ *                              @ref Nd6RouterArgs::addr names, at @ref Nd6TickArgs::now_ms. No choice asks for
+ *                              another one until a minute later (RFC 4191 sec 3.5). ERR where no row has the router.
  * @var Nd6Ns::router_prefix_set  record that a router advertised a prefix, from a Prefix Information
  *                              option of any L and A flags, at its Valid Lifetime (RFC 8028 sec 3.1).
  *                              Call it first for each option, with its flags and its two lifetimes. Then give
@@ -632,6 +647,7 @@ typedef struct
     void (*const route_set)(embed_u8 *work);
     void (*const router_any)(embed_u8 *work);
     void (*const router_select)(embed_u8 *work);
+    void (*const router_probed)(embed_u8 *work);
     void (*const router_prefix_set)(embed_u8 *work);
     void (*const router_prefix_find)(embed_u8 *work);
     void (*const known_prefix)(embed_u8 *work);
@@ -661,6 +677,7 @@ void idemip_nd6_router_set(embed_u8 *work);
 void idemip_nd6_route_set(embed_u8 *work);
 void idemip_nd6_router_any(embed_u8 *work);
 void idemip_nd6_router_select(embed_u8 *work);
+void idemip_nd6_router_probed(embed_u8 *work);
 void idemip_nd6_router_prefix_set(embed_u8 *work);
 void idemip_nd6_router_prefix_find(embed_u8 *work);
 void idemip_nd6_known_prefix(embed_u8 *work);
@@ -690,6 +707,7 @@ EMBED_TABLE_STORAGE Nd6Ns Nd6 EMBED_UNUSED = {.clear = idemip_nd6_clear,
                                               .route_set = idemip_nd6_route_set,
                                               .router_any = idemip_nd6_router_any,
                                               .router_select = idemip_nd6_router_select,
+                                              .router_probed = idemip_nd6_router_probed,
                                               .router_prefix_set = idemip_nd6_router_prefix_set,
                                               .router_prefix_find = idemip_nd6_router_prefix_find,
                                               .known_prefix = idemip_nd6_known_prefix,

@@ -285,6 +285,7 @@ jobs:
           -DIDEMIP_ENABLE_PD_PREFERRED=OFF
           -DIDEMIP_ENABLE_NDP=OFF
           -DIDEMIP_ENABLE_FORWARD=OFF
+          -DIDEMIP_ENABLE_QUERIER=OFF
 
       - name: Build
         run: cmake --build build

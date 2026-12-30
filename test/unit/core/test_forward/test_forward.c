@@ -12,6 +12,7 @@
 #include "src/icmp/icmpv6.h"
 #include "src/icmp/icmpv6_defines.h"
 #include "support/router.h"
+#include "support/wire_audit.h"
 #include <unity.h>
 
 static ForwardIo *io(void)
@@ -55,6 +56,7 @@ static void silent(void)
 
 void setUp(void)
 {
+    wire_audit_excused = 0u;
     router_up();
 }
 
@@ -487,6 +489,8 @@ void test_the_options_of_a_datagram(void)
 void test_a_timestamp_has_the_time_by_default(void)
 {
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
+    // The option is one of the host that sent the datagram. The router only fills it.
+    wire_audit_excused = 1u << WIRE_IP4_TIMESTAMP;
     embed_u8 *const ip = r_datagram4(R4_HOST0, R4_HOST1, 8u, 8u);
     static const embed_u8 stamp[8] = {IDEMIP_IP4_OPT_TS, 8u, 5u, 0u, 0u, 0u, 0u, 0u};
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = ip + IDEMIP_IPV4_HDR_LEN, .src = stamp, .bytes = EMBED_SIZEOF(stamp));
@@ -603,6 +607,49 @@ void test_a_packet_goes_on_with_one_less_hop(void)
     }
     TEST_ASSERT_EQUAL_UINT32(2u, r_count(IDEMIP_STAT_IP6_IN_FORW_DATAGRAMS));
     TEST_ASSERT_EQUAL_UINT32(2u, r_count(IDEMIP_STAT_IP6_OUT_FORW_DATAGRAMS));
+#else
+    TEST_IGNORE_MESSAGE("IPv6 is off");
+#endif
+}
+
+// A packet of another host goes to the router that answers, and the better one, which does not, gets its solicitation
+// with it. The look at the way back to a source sends none, and leaves the probe to the packet that comes next.
+//
+// RFC 4191 sec 3.5: "In any case, these probes MUST be rate-limited to no more than one per minute per router."
+void test_a_forwarded_packet_has_the_better_router_probed(void)
+{
+#if IDEMIP_ENABLE_IPV6
+    static const RouterAddr6 better = R6_LL(0xB2u);
+    static const embed_u8 group_mac[IDEMIP_MAC_LEN] = {0x33u, 0x33u, 0xFFu, 0u, 0u, 0xB2u};
+    static const embed_u32 later_ms[3] = {0u, IDEMIP_ND6_ROUTER_PROBE_MS - 1u, IDEMIP_ND6_ROUTER_PROBE_MS};
+    r_nd6(1u)->router_args = (Nd6RouterArgs){.addr = better, .lifetime_s = 1800u, .prf = IDEMIP_ICMP6_PRF_HIGH};
+    Nd6.router_set(r.nd6[1]);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, r_nd6(1u)->status);
+    r_nd6(1u)->neighbor_args =
+        (Nd6NeighborArgs){.addr = better, .state = IDEMIP_ND6_INCOMPLETE, .is_router = EMBED_TRUE};
+    Nd6Cache.neighbor_set(r.nd6[1]);
+
+    (void)r_packet6(r6_far, r6_host[0], 100u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, from(1u));
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(1u, r_logged, "a probe went with no packet for the router");
+    unsigned frames = 1u;
+    for (unsigned i = 0u; i < 3u; i++)
+    {
+        (void)r_packet6(r6_host[0], r6_far, 100u);
+        ForwardInputArgs args = arrival(0u);
+        args.now_ms = ROUTER_NOW + later_ms[i];
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input(&args));
+        if (i != 1u)
+        {
+            const embed_u8 *const ask = r_sent(frames, 1u, group_mac) + IDEMIP_IPV6_HDR_LEN;
+            TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_NEIGHBOR_SOLICIT, ask[0]);
+            TEST_ASSERT_EQUAL_HEX8_ARRAY(better, ask + 8, IDEMIP_IP6_ADDR_LEN);
+            frames++;
+        }
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(r6_far, idemip_ip6_dst(r_sent(frames, 1u, r_gateway_mac)), IDEMIP_IP6_ADDR_LEN);
+        frames++;
+        TEST_ASSERT_EQUAL_UINT(frames, r_logged);
+    }
 #else
     TEST_IGNORE_MESSAGE("IPv6 is off");
 #endif

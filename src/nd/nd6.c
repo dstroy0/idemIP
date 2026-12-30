@@ -43,12 +43,15 @@ typedef struct
 } Nd6Neighbor;
 
 // RFC 4861 sec 5.1 Destination Cache: it "maps a destination IP address to the IP address of the
-// next-hop neighbor", carries "the Path MTU (PMTU) and round-trip timers", and shares the Neighbor
+// next-hop neighbor", carries "the Path MTU (PMTU)", and shares the Neighbor
 // Cache entry every destination through that router uses. RFC 8028 sec 3.4 adds the source of the
 // pair: "the host's Destination Cache might need to contain appropriate source-specific entries".
+//
+// look_ms is the time of the next choice for a destination whose better router did not answer, and zero for one that
+// has its best router. RFC 4191 sec 3.5 has a probe of the better one in each minute of the traffic.
 typedef struct
 {
-    embed_u32 rtt_ms;
+    embed_u32 look_ms;
     embed_u8 dst[IDEMIP_IP6_ADDR_LEN];
     embed_u8 next_hop[IDEMIP_IP6_ADDR_LEN];
 #if IDEMIP_ENABLE_ND6_SOURCE_ROUTER
@@ -760,6 +763,26 @@ static void nd6_drop_destinations_via(embed_u8 *work, embed_u8 ni)
     }
 }
 
+// A router that did not answer answers again. RFC 4191 sec 3.5 has the host "start using router X at that time", so
+// each destination that went past a better router has its router chosen with its next packet.
+static void nd6_look_again(embed_u8 *work)
+{
+    const embed_u32 now_ms = ND6_CTX(work)->now_ms;
+    for (embed_u8 i = 0u; i < ND6_DESTINATIONS; i++)
+    {
+        Nd6Destination *const d = ND6_DESTINATION_AT(work, i);
+        // The lowest bit keeps the time from zero, and no time here is later than now.
+        d->look_ms = (d->look_ms != 0u) ? ((now_ms - 1u) | 1u) : 0u;
+    }
+}
+
+// RFC 7048 sec 3: "if the NCE for the router is in the UNREACHABLE state, it is not known to be reachable", so RFC 4861
+// sec 6.3.6's "in any state other than INCOMPLETE" reads "in any state other than INCOMPLETE or UNREACHABLE".
+static embed_bool nd6_suspect(IdemIpNd6State state)
+{
+    return (embed_bool)(state == IDEMIP_ND6_INCOMPLETE || state == IDEMIP_ND6_UNREACHABLE);
+}
+
 static void nd6_drop_router(embed_u8 *work, embed_u8 ri)
 {
     Nd6Ctx *ctx = ND6_CTX(work);
@@ -1133,10 +1156,7 @@ static embed_u8 nd6_router_level(embed_u8 *work, const embed_u8 *addr)
         return (embed_u8)ND6_LEVEL_UNKNOWN;
     }
     const IdemIpNd6State state = ND6_NEIGHBOR_AT(work, ni)->state;
-    // RFC 7048 sec 3: "if the NCE for the router is in the UNREACHABLE state, it is not known to be
-    // reachable", so sec 6.3.6's "in any state other than INCOMPLETE" reads "in any state other than
-    // INCOMPLETE or UNREACHABLE".
-    if (state == IDEMIP_ND6_INCOMPLETE || state == IDEMIP_ND6_UNREACHABLE)
+    if (nd6_suspect(state))
     {
         return (embed_u8)ND6_LEVEL_SUSPECT;
     }
@@ -1159,17 +1179,30 @@ static embed_u32 nd6_route_key(embed_bool advertised, embed_u8 prefix_len, embed
            (embed_u32)level;
 }
 
-// RFC 4191 sec 3.5: a skipped router takes a probe at most "one per minute per router". Returns
-// whether this one may go now, and if so starts the next minute.
-static embed_bool nd6_probe_due(embed_u32 now_ms, embed_bool *probed, embed_u32 *probe_ms)
+// RFC 4191 sec 3.5: a skipped router takes a probe at most "one per minute per router". A router can be in the Default
+// Router List and in more than one route, and the minute of each of these rows counts. This only looks, because a
+// choice can be one that no packet follows. idemip_nd6_router_probed starts the minute.
+static embed_bool nd6_probe_due(embed_u8 *work, const embed_u8 *addr)
 {
-    if (*probed && !nd6_due(now_ms, *probe_ms))
+    const embed_u32 now_ms = ND6_CTX(work)->now_ms;
+    embed_bool due = EMBED_TRUE;
+    for (embed_u8 i = 0u; i < ND6_ROUTERS; i++)
     {
-        return EMBED_FALSE;
+        const Nd6Router *const r = ND6_ROUTER_AT(work, i);
+        if (r->used && r->probed && !nd6_due(now_ms, r->probe_ms) && nd6_addr_eq(r->addr, addr))
+        {
+            due = EMBED_FALSE;
+        }
     }
-    *probed = EMBED_TRUE;
-    *probe_ms = now_ms + (embed_u32)IDEMIP_ND6_ROUTER_PROBE_MS;
-    return EMBED_TRUE;
+    for (embed_u8 i = 0u; i < ND6_ROUTES; i++)
+    {
+        const Nd6Route *const rt = ND6_ROUTE_AT(work, i);
+        if (rt->used && rt->probed && !nd6_due(now_ms, rt->probe_ms) && nd6_addr_eq(rt->router, addr))
+        {
+            due = EMBED_FALSE;
+        }
+    }
+    return due;
 }
 
 // RFC 4861 sec 7.3.3: "Neighbor Unreachability Detection signals the need for next-hop determination
@@ -1300,6 +1333,7 @@ static void nd6_set_neighbor(embed_u8 *work)
     embed_bool differs =
         (a->lladdr != EMBED_NULL && !idemip_bytes_eq(n->lladdr, a->lladdr, IDEMIP_MAC_LEN)) ? EMBED_TRUE : EMBED_FALSE;
     embed_bool was_router = n->is_router;
+    const embed_bool was_suspect = nd6_suspect(n->state);
 
     if (n->state == IDEMIP_ND6_INCOMPLETE)
     {
@@ -1356,6 +1390,10 @@ static void nd6_set_neighbor(embed_u8 *work)
     {
         nd6_drop_router_of(work, i);
     }
+    if (was_suspect && !nd6_suspect(n->state))
+    {
+        nd6_look_again(work);
+    }
     nd6_report_neighbor(work, i);
     io->status = IDEMIP_OK;
 }
@@ -1402,9 +1440,14 @@ void idemip_nd6_neighbor_confirm(embed_u8 *work)
     ctx->now_ms = io->tick_args.now_ms;
     if (n->state != IDEMIP_ND6_INCOMPLETE)
     {
+        const embed_bool back = nd6_suspect(n->state);
         n->state = IDEMIP_ND6_REACHABLE;
         n->probes = 0u;
         nd6_arm(ctx, n);
+        if (back)
+        {
+            nd6_look_again(work);
+        }
     }
     nd6_report_neighbor(work, io->neighbor_args.index);
     io->status = IDEMIP_OK;
@@ -1500,6 +1543,7 @@ void idemip_nd6_dest_find(embed_u8 *work)
     io->destination = IDEMIP_ND6_NONE;
     io->next_hop = EMBED_NULL;
     io->pmtu = 0u;
+    io->look = EMBED_FALSE;
     if (ctx->ready != ND6_READY || io->dest_args.dst == EMBED_NULL)
     {
         return;
@@ -1518,6 +1562,7 @@ void idemip_nd6_dest_find(embed_u8 *work)
             io->next_hop = d->next_hop;
             io->pmtu = d->pmtu;
             io->neighbor = d->neighbor;
+            io->look = (embed_bool)(d->look_ms != 0u && nd6_due(ctx->now_ms, d->look_ms));
             io->status = IDEMIP_OK;
             return;
         }
@@ -1613,6 +1658,11 @@ void idemip_nd6_dest_set(embed_u8 *work)
     if (a->next_hop != EMBED_NULL)
     {
         EMBED_CALL(proxim.read, ProximusCfg, .dst = d->next_hop, .at = a->next_hop, .size = IDEMIP_IP6_ADDR_LEN);
+    }
+    if (a->chosen)
+    {
+        // The lowest bit keeps the time from zero.
+        d->look_ms = a->passed_over ? ((ctx->now_ms + (embed_u32)IDEMIP_ND6_ROUTER_PROBE_MS) | 1u) : 0u;
     }
     if (a->pmtu != 0u)
     {
@@ -1712,6 +1762,7 @@ void idemip_nd6_redirect(embed_u8 *work)
 #endif
         EMBED_CALL(proxim.read, ProximusCfg, .dst = d->next_hop, .at = target, .size = IDEMIP_IP6_ADDR_LEN);
         d->neighbor = IDEMIP_ND6_NONE; // the next hop changed, so the old neighbor is not this one
+        d->look_ms = 0u;               // the router chose this one, and not the host
         if (io->destination == IDEMIP_ND6_NONE)
         {
             io->destination = i;
@@ -2330,6 +2381,42 @@ static embed_u8 nd6_router_round_robin(embed_u8 *work, embed_bool filtered, embe
     return IDEMIP_ND6_NONE;
 }
 
+void idemip_nd6_router_probed(embed_u8 *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    Nd6Io *const io = ND6_IO(work);
+    const embed_u8 *const addr = io->router_args.addr;
+    io->status = IDEMIP_ERR;
+    if (ND6_CTX(work)->ready != ND6_READY || addr == EMBED_NULL)
+    {
+        return;
+    }
+    const embed_u32 next_ms = io->tick_args.now_ms + (embed_u32)IDEMIP_ND6_ROUTER_PROBE_MS;
+    for (embed_u8 i = 0u; i < ND6_ROUTERS; i++)
+    {
+        Nd6Router *const r = ND6_ROUTER_AT(work, i);
+        if (r->used && nd6_addr_eq(r->addr, addr))
+        {
+            r->probed = EMBED_TRUE;
+            r->probe_ms = next_ms;
+            io->status = IDEMIP_OK;
+        }
+    }
+    for (embed_u8 i = 0u; i < ND6_ROUTES; i++)
+    {
+        Nd6Route *const rt = ND6_ROUTE_AT(work, i);
+        if (rt->used && nd6_addr_eq(rt->router, addr))
+        {
+            rt->probed = EMBED_TRUE;
+            rt->probe_ms = next_ms;
+            io->status = IDEMIP_OK;
+        }
+    }
+}
+
 void idemip_nd6_router_select(embed_u8 *work)
 {
     if (!work)
@@ -2345,6 +2432,7 @@ void idemip_nd6_router_select(embed_u8 *work)
     io->next_hop = EMBED_NULL;
     io->target = EMBED_NULL;
     io->probe = EMBED_FALSE;
+    io->passed_over = EMBED_FALSE;
     if (ctx->ready != ND6_READY)
     {
         return;
@@ -2404,18 +2492,11 @@ void idemip_nd6_router_select(embed_u8 *work)
     // reachable". The level is not part of what it would have used.
     if (live.found && dead.found && dead.key > (live.key | ND6_LEVEL_MASK))
     {
-        if (dead.route)
-        {
-            Nd6Route *rt = ND6_ROUTE_AT(work, dead.index);
-            io->probe = nd6_probe_due(ctx->now_ms, &rt->probed, &rt->probe_ms);
-            io->target = io->probe ? rt->router : EMBED_NULL;
-        }
-        else
-        {
-            Nd6Router *rr = ND6_ROUTER_AT(work, dead.index);
-            io->probe = nd6_probe_due(ctx->now_ms, &rr->probed, &rr->probe_ms);
-            io->target = io->probe ? rr->addr : EMBED_NULL;
-        }
+        const embed_u8 *const skipped =
+            dead.route ? ND6_ROUTE_AT(work, dead.index)->router : ND6_ROUTER_AT(work, dead.index)->addr;
+        io->passed_over = EMBED_TRUE;
+        io->probe = nd6_probe_due(work, skipped);
+        io->target = io->probe ? skipped : EMBED_NULL;
     }
     const embed_u8 ni = nd6_neighbor_lookup(work, hop);
     if (ni != IDEMIP_ND6_NONE)

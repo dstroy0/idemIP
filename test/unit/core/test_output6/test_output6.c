@@ -1188,6 +1188,69 @@ void test_a_router_that_was_passed_over_gets_a_probe(void)
     solicitation(2u, 0u, EMBED_NULL, g_ll[0], g_router[1]);
 }
 
+// An interface whose addresses are still in their test sends no probe, and the minute does not start. The packet goes.
+void test_a_probe_that_cannot_go_starts_no_minute(void)
+{
+    learn(0u, g_router[0], g_router_mac);
+    add_router(0u, g_router[0], IDEMIP_ICMP6_PRF_MEDIUM);
+    nd(0u)->router_args = (Nd6RouterArgs){.addr = g_router[1], .lifetime_s = 1800u, .prf = IDEMIP_ICMP6_PRF_HIGH};
+    Nd6.router_set(nd_mem[0]);
+    nd(0u)->neighbor_args =
+        (Nd6NeighborArgs){.addr = g_router[1], .state = IDEMIP_ND6_INCOMPLETE, .is_router = EMBED_TRUE};
+    Nd6Cache.neighbor_set(nd_mem[0]);
+    add_addr(0u, g_ll[0], IDEMIP_NETIF_ADDR6_OPTIMISTIC);
+    add_addr(0u, g_own[0], IDEMIP_NETIF_ADDR6_OPTIMISTIC);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(g_far, 20u));
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_far, idemip_ip6_dst(sent(0u, 0u, g_router_mac)), IDEMIP_IP6_ADDR_LEN);
+    add_addr(0u, g_ll[0], IDEMIP_NETIF_ADDR6_PREFERRED);
+    add_addr(0u, g_own[0], IDEMIP_NETIF_ADDR6_PREFERRED);
+    static const Addr6 far = G6(0x78u, 9u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(far, 20u));
+    TEST_ASSERT_EQUAL_UINT(3u, g_logged);
+    solicitation(1u, 0u, EMBED_NULL, g_ll[0], g_router[1]);
+}
+
+// The packets of one destination go to the router that answers, and the better one gets a probe in each minute of them.
+// Its answer moves the destination to it with the next packet.
+//
+// RFC 4191 sec 3.5: "This requirement allows the host to discover when router X becomes reachable and to start using
+// router X at that time."
+void test_one_destination_goes_back_to_the_better_router(void)
+{
+    static const embed_u8 other_mac_of[IDEMIP_MAC_LEN] = {0x02u, 0u, 0u, 0u, 0u, 0x77u};
+    learn(0u, g_router[0], g_router_mac);
+    add_router(0u, g_router[0], IDEMIP_ICMP6_PRF_MEDIUM);
+    nd(0u)->router_args = (Nd6RouterArgs){.addr = g_router[1], .lifetime_s = 1800u, .prf = IDEMIP_ICMP6_PRF_HIGH};
+    Nd6.router_set(nd_mem[0]);
+    nd(0u)->neighbor_args =
+        (Nd6NeighborArgs){.addr = g_router[1], .state = IDEMIP_ND6_INCOMPLETE, .is_router = EMBED_TRUE};
+    Nd6Cache.neighbor_set(nd_mem[0]);
+    unsigned frames = 0u;
+    for (embed_u32 half = 0u; half < 8u; half++)
+    {
+        io()->now_ms = NOW + (half * (IDEMIP_ND6_ROUTER_PROBE_MS + 2u) / 2u);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(g_far, 20u));
+        if ((half & 1u) == 0u)
+        {
+            solicitation(frames, 0u, EMBED_NULL, g_ll[0], g_router[1]);
+            frames++;
+        }
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(g_far, idemip_ip6_dst(sent(frames, 0u, g_router_mac)), IDEMIP_IP6_ADDR_LEN);
+        frames++;
+        TEST_ASSERT_EQUAL_UINT(frames, g_logged);
+    }
+    nd(0u)->neighbor_args = (Nd6NeighborArgs){.addr = g_router[1],
+                                              .lladdr = other_mac_of,
+                                              .state = IDEMIP_ND6_REACHABLE,
+                                              .is_router = EMBED_TRUE,
+                                              .solicited = EMBED_TRUE};
+    Nd6Cache.neighbor_set(nd_mem[0]);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(g_far, 20u));
+    TEST_ASSERT_EQUAL_UINT(frames + 1u, g_logged);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_far, idemip_ip6_dst(sent(frames, 0u, other_mac_of)), IDEMIP_IP6_ADDR_LEN);
+}
+
 // --- fragments ---------------------------------------------------------------
 
 static void set_link_mtu(embed_u8 netif, embed_u32 mtu)

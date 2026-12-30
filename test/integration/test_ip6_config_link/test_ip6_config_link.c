@@ -7,6 +7,7 @@
 // test/ is exempt from the src/ style rules, so this reads as plain host C.
 
 #include "test/support/nd_host.h"
+#include "test/support/wire_audit.h"
 
 #include "src/dhcp/dhcp6.h"
 #include "src/ip/pseudo.h"
@@ -379,6 +380,8 @@ void test_a_router_with_the_m_flag_gives_an_address(void)
     run_for((g_server.t1_s + 10u) * 1000u);
     TEST_ASSERT_EQUAL_UINT(1u, heard(IDEMIP_DHCP6_RENEW));
     TEST_ASSERT_NOT_NULL(global(0u));
+    wire_audit_looked(WIRE_DHCP6_OPTION);
+    wire_audit_looked(WIRE_IP6_ROUTING);
 }
 
 // RFC 4861 sec 4.2: the O flag "indicates that other configuration information is available via DHCPv6". "If the M flag

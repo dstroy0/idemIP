@@ -366,6 +366,8 @@ ELSEWHERE = {
     "test/acvp_test.py": "these are the cases of test/acvp/acvp.py, with a wrong engine of each kind",
     "test/tools_test.py": "this file",
     "tools/dev_env/tracematrix.py": "test/tracematrix_test.py, and `tracematrix.py --prove` with a defect in each linked function",
+    "test/behavior_test.py": "these are the cases of tools/dev_env/behavior.py",
+    "tools/dev_env/behavior.py": "test/behavior_test.py, with a page that differs in each way",
     "tools/dev_env/tracemutate.py": "test/tracematrix_test.py, and each file passes with no fault before it has one",
     "tools/dev_env/eachoff.py": "test/harness_test.py",
     "tools/dev_env/objects.py": "`test/build_proof.py objects`, with a defect of each kind in the library and each function empty in turn",

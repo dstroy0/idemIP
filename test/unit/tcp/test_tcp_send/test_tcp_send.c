@@ -41,6 +41,7 @@
 #include "support/borrows.h"
 #include "support/fill_bytes.h"
 #include "support/phase_step.h"
+#include "support/wire_audit.h"
 #include <unity.h>
 
 #define CANARY 0x5Au
@@ -1531,6 +1532,7 @@ void test_an_ack_has_the_echo_of_a_mark(void)
     expect_numbers(&got, ISS + 1u, IRS + 11u, (embed_u16)(IDEMIP_TCP_ACK | IDEMIP_TCP_ECE));
     TEST_ASSERT_EQUAL_HEX8(0xB8u, idemip_ip4_tos(got.ip));
     TEST_ASSERT_EQUAL_UINT8(33u, idemip_ip4_ttl(got.ip));
+    wire_audit_looked(WIRE_TCP_ACK_ECT);
 }
 
 // --- the cookie ------------------------------------------------------------------------------

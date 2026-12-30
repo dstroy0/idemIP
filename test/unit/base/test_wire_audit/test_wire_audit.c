@@ -1,0 +1,357 @@
+// idemIP v0.4.2 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
+//
+// The positive controls of test/support/wire_audit.h. A rule that found nothing in the frames of the suites says
+// something only where it can find something. Each rule gets a frame with the thing that it looks for, and the same
+// frame with none.
+
+#include "test/support/wire_audit.h"
+
+#include <unity.h>
+
+static embed_u8 g_frame[600];
+static embed_word g_len;
+
+static void put(const embed_u8 *octets, embed_word len)
+{
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = g_frame + g_len, .src = octets, .bytes = len);
+    g_len = (embed_word)(g_len + len);
+}
+
+static void put16(embed_word at, embed_word value)
+{
+    g_frame[at] = (embed_u8)(value >> 8);
+    g_frame[at + 1u] = (embed_u8)value;
+}
+
+// The Ethernet header, and one of IPv4 with @p options octets of options and @p ecn in its last two bits.
+static void start4(embed_u8 proto, const embed_u8 *options, embed_word len, embed_u8 ecn)
+{
+    mmgr_buf_zero(g_frame, EMBED_SIZEOF(g_frame));
+    put16(12u, 0x0800u);
+    g_frame[14] = (embed_u8)(0x45u + (len >> 2));
+    g_frame[15] = ecn;
+    g_frame[14 + 9] = proto;
+    g_len = 34u;
+    put(options, len);
+}
+
+static void end4(void)
+{
+    put16(16u, (embed_word)(g_len - 14u));
+}
+
+static void start6(embed_u8 next, embed_u8 ecn)
+{
+    mmgr_buf_zero(g_frame, EMBED_SIZEOF(g_frame));
+    put16(12u, 0x86DDu);
+    g_frame[14] = 0x60u;
+    g_frame[15] = (embed_u8)(ecn << 4);
+    g_frame[14 + 6] = next;
+    g_len = 54u;
+}
+
+static void end6(void)
+{
+    put16(18u, (embed_word)(g_len - 54u));
+}
+
+// A header of UDP for @p len octets, with @p more octets of options behind them.
+static void put_udp(embed_word port, const embed_u8 *data, embed_word len, const embed_u8 *more, embed_word more_len)
+{
+    const embed_word at = g_len;
+    static const embed_u8 head[8] = {0xC0u, 0x01u};
+    put(head, 8u);
+    put16((embed_word)(at + 2u), port);
+    put16((embed_word)(at + 4u), (embed_word)(8u + len));
+    put(data, len);
+    put(more, more_len);
+}
+
+// The rule names the frame, no other rule does, and it says that it looked.
+static void caught(WireRule rule)
+{
+    const embed_u32 before = wire_audit_seen[rule];
+    TEST_ASSERT_EQUAL_HEX32_MESSAGE(1u << (embed_u32)rule, wire_audit_find(g_frame, g_len), wire_audit_name(rule));
+    TEST_ASSERT_EQUAL_UINT32(before + 1u, wire_audit_seen[rule]);
+}
+
+static void clean(WireRule rule)
+{
+    const embed_u32 before = wire_audit_seen[rule];
+    TEST_ASSERT_EQUAL_HEX32_MESSAGE(0u, wire_audit_find(g_frame, g_len), wire_audit_name(rule));
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(before + 1u, wire_audit_seen[rule], "the rule did not look at the frame");
+}
+
+void setUp(void)
+{
+    g_len = 0u;
+}
+
+void tearDown(void)
+{
+    // The frame is one of each case.
+}
+
+void test_the_audit_catches_a_timestamp_option(void)
+{
+    static const embed_u8 stamp[8] = {68u, 8u, 5u};
+    static const embed_u8 alert[4] = {148u, 4u};
+    static const embed_u8 icmp[8] = {8u};
+    start4(1u, stamp, 8u, 0u);
+    put(icmp, 8u);
+    end4();
+    caught(WIRE_IP4_TIMESTAMP);
+    g_frame[42] = 0u; // an Echo Reply has the option of its request
+    clean(WIRE_IP4_TIMESTAMP);
+    start4(1u, alert, 4u, 0u);
+    put(icmp, 8u);
+    end4();
+    clean(WIRE_IP4_TIMESTAMP);
+}
+
+void test_the_audit_catches_an_unknown_ipv4_option(void)
+{
+    static const embed_u8 known[12] = {1u, 7u, 3u, 4u, 148u, 4u, 0u, 0u, 1u, 1u, 0u, 0u};
+    embed_u8 options[12];
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = options, .src = known, .bytes = 12u);
+    start4(17u, options, 12u, 0u);
+    end4();
+    clean(WIRE_IP4_OPTION);
+    options[4] = 25u; // Quick-Start, behind two options that are good
+    start4(17u, options, 12u, 0u);
+    end4();
+    caught(WIRE_IP4_OPTION);
+}
+
+void test_the_audit_catches_a_routing_header(void)
+{
+    static const embed_u8 hop[8] = {43u, 0u, 5u, 2u, 0u, 0u, 1u, 0u};
+    static const embed_u8 routing[8] = {59u};
+    start6(0u, 0u);
+    put(hop, 8u);
+    put(routing, 8u);
+    end6();
+    caught(WIRE_IP6_ROUTING);
+    g_frame[54] = 60u; // a Destination Options header in its place
+    clean(WIRE_IP6_ROUTING);
+}
+
+void test_the_audit_catches_a_retired_icmp_message(void)
+{
+    static const embed_u8 retired[] = {4u, 13u, 14u, 15u, 16u, 17u, 18u};
+    static const embed_u8 good[] = {0u, 3u, 5u, 8u, 9u, 10u, 11u, 12u, 42u, 43u};
+    static const embed_u8 body[8] = {0u};
+    for (embed_word i = 0u; i < EMBED_SIZEOF(retired) + EMBED_SIZEOF(good); i++)
+    {
+        const embed_bool bad = (embed_bool)(i < EMBED_SIZEOF(retired));
+        start4(1u, body, 0u, 0u);
+        put(body, 8u);
+        end4();
+        g_frame[34] = bad ? retired[i] : good[i - EMBED_SIZEOF(retired)];
+        if (bad)
+        {
+            caught(WIRE_ICMP4_RETIRED);
+        }
+        else
+        {
+            clean(WIRE_ICMP4_RETIRED);
+        }
+    }
+}
+
+void test_the_audit_catches_an_experimental_tcp_option(void)
+{
+    embed_u8 segment[28] = {[12] = 0x70u, [13] = 0x10u, [20] = 1u, [21] = 1u, [22] = 254u, [23] = 4u};
+    for (embed_u8 kind = 252u; kind >= 252u; kind++)
+    {
+        segment[22] = kind;
+        start4(6u, segment, 0u, 0u);
+        put(segment, 28u);
+        end4();
+        if (kind >= 253u)
+        {
+            caught(WIRE_TCP_EXPERIMENT);
+        }
+        else
+        {
+            clean(WIRE_TCP_EXPERIMENT);
+        }
+    }
+}
+
+void test_the_audit_catches_ecn_on_a_segment_with_no_data(void)
+{
+    static const embed_u8 segment[21] = {[12] = 0x50u, [13] = 0x10u};
+    for (embed_u8 ecn = 0u; ecn < 4u; ecn++)
+    {
+        start4(6u, segment, 0u, ecn);
+        put(segment, 20u);
+        end4();
+        const embed_u32 found = wire_audit_find(g_frame, g_len);
+        TEST_ASSERT_EQUAL_HEX32((ecn != 0u) ? 1u << WIRE_TCP_ACK_ECT : 0u, found);
+        start6(6u, ecn);
+        put(segment, 20u);
+        end6();
+        TEST_ASSERT_EQUAL_HEX32(found, wire_audit_find(g_frame, g_len));
+        // With data the codepoint is good, and the rule does not look.
+        start6(6u, ecn);
+        put(segment, 21u);
+        end6();
+        TEST_ASSERT_EQUAL_HEX32(0u, wire_audit_find(g_frame, g_len));
+    }
+}
+
+void test_the_audit_catches_the_udp_options_that_are_not_sent(void)
+{
+    static const embed_u8 data[4] = {1u, 2u, 3u, 4u};
+    embed_u8 options[10] = {0u, 0u, 1u, 5u, 4u, 5u, 0xDCu, 0u};
+    for (unsigned c = 0u; c < 3u; c++)
+    {
+        options[3] = (c == 0u) ? 5u : (c == 1u) ? 127u : 192u;
+        start6(17u, 0u);
+        put_udp(9u, data, 4u, options, 10u);
+        end6();
+        if (c == 0u)
+        {
+            clean(WIRE_UDP_UNSAFE);
+            clean(WIRE_UDP_EXPERIMENT);
+        }
+        else
+        {
+            caught((c == 1u) ? WIRE_UDP_EXPERIMENT : WIRE_UDP_UNSAFE);
+        }
+    }
+}
+
+// RFC 9868 sec 9 puts a zero ahead of the OCS where the user data has an odd length.
+void test_the_audit_finds_the_udp_options_behind_an_odd_length(void)
+{
+    static const embed_u8 data[3] = {1u, 2u, 3u};
+    // The octets are the pad, the OCS, a MDS option of four octets, and the option of the case.
+    embed_u8 options[10] = {0u, 0xC0u, 0xC1u, 5u, 4u, 5u, 0xDCu, 6u, 2u, 0u};
+    for (unsigned c = 0u; c < 2u; c++)
+    {
+        options[7] = (c == 0u) ? 6u : 192u;
+        start4(17u, options, 0u, 0u);
+        put_udp(9u, data, 3u, options, 10u);
+        end4();
+        if (c == 0u)
+        {
+            clean(WIRE_UDP_UNSAFE);
+        }
+        else
+        {
+            caught(WIRE_UDP_UNSAFE);
+        }
+    }
+}
+
+// RFC 9868 sec 11.4: "The fragment data follows the remainder of the UDP Options and continues to the end of the IP
+// datagram". The data of a user has any octet, and an option ahead of it is still one of the library.
+void test_the_audit_reads_the_options_of_a_udp_fragment_and_not_its_data(void)
+{
+    embed_u8 options[20] = {0xC0u, 0xC1u, 3u, 10u, 0u,   22u, 0u,   0u, 0u,   7u,
+                            0u,    0u,    6u, 2u,  192u, 2u,  127u, 2u, 200u, 2u};
+    for (unsigned c = 0u; c < 3u; c++)
+    {
+        options[12] = (c == 0u) ? 6u : (c == 1u) ? 192u : 127u;
+        start6(17u, 0u);
+        put_udp(9u, options, 0u, options, 20u);
+        end6();
+        if (c == 0u)
+        {
+            clean(WIRE_UDP_UNSAFE);
+            clean(WIRE_UDP_EXPERIMENT);
+        }
+        else
+        {
+            caught((c == 1u) ? WIRE_UDP_UNSAFE : WIRE_UDP_EXPERIMENT);
+        }
+    }
+}
+
+void test_the_audit_catches_the_name_of_a_host_in_dhcp(void)
+{
+    embed_u8 message[256] = {1u, 1u, 6u};
+    static const embed_u8 options[] = {99u, 130u, 83u, 99u, 53u, 1u, 1u, 0u, 12u, 3u, 'a', 'b', 'c', 255u};
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = message + 236, .src = options, .bytes = EMBED_SIZEOF(options));
+    static const embed_u8 codes[3] = {12u, 81u, 61u};
+    for (unsigned c = 0u; c < 3u; c++)
+    {
+        message[244] = codes[c];
+        start4(17u, options, 0u, 0u);
+        put_udp(67u, message, EMBED_SIZEOF(message), options, 0u);
+        end4();
+        if (c < 2u)
+        {
+            caught(WIRE_DHCP4_HOST_NAME);
+        }
+        else
+        {
+            clean(WIRE_DHCP4_HOST_NAME);
+        }
+    }
+}
+
+void test_the_audit_catches_an_option_of_dhcpv6_that_is_not_sent(void)
+{
+    // A Solicit with a Client Identifier, an Elapsed Time and one more.
+    embed_u8 message[] = {1u, 0u, 0u, 7u, 0u, 1u, 0u, 2u, 9u, 9u, 0u, 8u, 0u, 2u, 0u, 0u, 0u, 11u, 0u, 1u, 0u};
+    static const embed_u8 not_sent[] = {5u,  7u,  9u,  11u, 12u, 13u, 15u, 16u, 17u,
+                                        18u, 19u, 23u, 24u, 26u, 32u, 39u, 56u};
+    static const embed_u8 sent[] = {1u, 2u, 3u, 4u, 6u, 8u, 14u, 20u, 25u};
+    for (embed_word i = 0u; i < EMBED_SIZEOF(not_sent) + EMBED_SIZEOF(sent); i++)
+    {
+        const embed_bool bad = (embed_bool)(i < EMBED_SIZEOF(not_sent));
+        message[17] = bad ? not_sent[i] : sent[i - EMBED_SIZEOF(not_sent)];
+        start6(17u, 0u);
+        put_udp(547u, message, EMBED_SIZEOF(message), message, 0u);
+        end6();
+        if (bad)
+        {
+            caught(WIRE_DHCP6_OPTION);
+        }
+        else
+        {
+            clean(WIRE_DHCP6_OPTION);
+        }
+    }
+}
+
+void test_the_audit_catches_an_edns_option(void)
+{
+    embed_u8 query[] = {0u, 1u, 1u, 0u, 0u,  1u, 0u,    0u, 0u, 0u, 0u, 1u, 1u, 'a', 0u,  0u, 1u,
+                        0u, 1u, 0u, 0u, 41u, 4u, 0xD0u, 0u, 0u, 0u, 0u, 0u, 4u, 0u,  10u, 0u, 0u};
+    start4(17u, query, 0u, 0u);
+    put_udp(53u, query, EMBED_SIZEOF(query), query, 0u);
+    end4();
+    caught(WIRE_DNS_EDNS_OPTION);
+    query[29] = 0u;
+    start4(17u, query, 0u, 0u);
+    put_udp(53u, query, EMBED_SIZEOF(query) - 4u, query, 0u);
+    end4();
+    clean(WIRE_DNS_EDNS_OPTION);
+}
+
+// A tag of 802.1Q moves the packet, and a later fragment has no header of its protocol.
+void test_the_audit_reads_a_tagged_frame_and_no_later_fragment(void)
+{
+    static const embed_u8 icmp[8] = {13u};
+    start4(1u, icmp, 0u, 0u);
+    put(icmp, 8u);
+    end4();
+    TEST_ASSERT_EQUAL_HEX32(1u << WIRE_ICMP4_RETIRED, wire_audit_find(g_frame, g_len));
+    embed_u8 tagged[64] = {0u};
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = tagged + 16, .src = g_frame + 12, .bytes = (embed_word)(g_len - 12u));
+    tagged[12] = 0x81u;
+    TEST_ASSERT_EQUAL_HEX32(1u << WIRE_ICMP4_RETIRED, wire_audit_find(tagged, (embed_word)(g_len + 4u)));
+    g_frame[21] = 1u;
+    TEST_ASSERT_EQUAL_HEX32(0u, wire_audit_find(g_frame, g_len));
+    // No length of a frame makes the audit read behind its end.
+    g_frame[21] = 0u;
+    for (embed_word len = 0u; len < g_len; len++)
+    {
+        TEST_ASSERT_EQUAL_HEX32(0u, wire_audit_find(g_frame, len));
+    }
+}

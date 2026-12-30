@@ -428,6 +428,50 @@ void test_a_label_that_the_next_link_does_not_take(void)
     TEST_ASSERT_EQUAL_UINT32(3u, r_count(IDEMIP_STAT_IP4_IN_DISCARDS));
 }
 
+// A datagram of a group has the same rules for its label on each link. No message goes back.
+//
+// RFC 1108 sec 2.7: "Each datagram transmitted or received by the system must be processed in accordance with the
+// per-port and system-wide security parameters configured for the system."
+void test_a_group_goes_only_where_its_label_can(void)
+{
+#if IDEMIP_RUNS_QUERIER
+    static const embed_u8 group[16] = {0xEFu, 1u, 2u, 3u};
+    static embed_u8 *querier;
+    idemip_test_borrow(&querier, IDEMIP_QUERIER_BORROW, idemip_owner_querier);
+    Querier.clear(querier);
+    QuerierIo *const q = IDEMIP_QUERIER_IO(querier);
+    q->if_args = (QuerierIfArgs){.now_ms = ROUTER_NOW, .netif = 1u, .ip_version = 4u, .on = EMBED_TRUE};
+    Querier.if_set(querier);
+    q->record_args = (QuerierRecordArgs){
+        .group = group, .now_ms = ROUTER_NOW, .netif = 1u, .ip_version = 4u, .type = (embed_u8)IDEMIP_IGMP_IS_EX};
+    Querier.record(querier);
+    IDEMIP_FORWARD_IO(r.forward)->bind_args.querier = querier;
+    Forward.bind(r.forward);
+    r_bind_forward_if(0u);
+    r_bind_forward_if(1u);
+    g_port[1].level_max = CONFIDENTIAL;
+    arrive(labelled(0xEF010203u, 17u, SECRET, NSA, 8u));
+    TEST_ASSERT_EQUAL_UINT(0u, r_logged);
+    g_port[1].level_max = SECRET;
+    arrive(labelled(0xEF010203u, 17u, SECRET, NSA, 8u));
+    TEST_ASSERT_EQUAL_UINT(1u, r_logged);
+    g_port[1].required_transmit = EMBED_TRUE;
+    arrive(plain(0xEF010203u, 17u, 0u, 8u));
+    TEST_ASSERT_EQUAL_UINT(2u, r_logged);
+    const embed_u8 *const out = r_log[1] + IDEMIP_ETH_HDR_LEN;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, idemip_ip4_verify(out, 32u));
+    TEST_ASSERT_EQUAL_UINT32(24u, idemip_ip4_hdr_len(out));
+    TEST_ASSERT_EQUAL_HEX8(CONFIDENTIAL, out[22]);
+    // The link that it comes by does not take the label, and this node is no member of the group.
+    g_port[0].level_max = CONFIDENTIAL;
+    arrive(labelled(0xEF010203u, 17u, SECRET, NSA, 8u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_SECURITY, seen()->drop);
+    TEST_ASSERT_EQUAL_UINT(2u, r_logged);
+#else
+    TEST_IGNORE_MESSAGE("the build has no multicast router");
+#endif
+}
+
 // A header with no room for the label takes the datagram no further.
 void test_a_header_that_is_full_takes_no_label(void)
 {

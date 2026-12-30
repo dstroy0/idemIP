@@ -41,7 +41,8 @@ typedef struct
     embed_u8 neighbor;
     Path6Rank rank;
     embed_bool probed;
-    embed_bool cached; ///< the Destination Cache has it
+    embed_bool passed_over; ///< a better router does not answer
+    embed_bool cached;      ///< the Destination Cache has it
 } Path6Way;
 
 static const embed_u8 g_path6_loopback[IDEMIP_IP6_ADDR_LEN] = {[IDEMIP_IP6_ADDR_LEN - 1u] = 1u};
@@ -160,13 +161,14 @@ static embed_u8 path6_first(const Ip6PathArgs *args, embed_u8 on, embed_u8 home)
 
 // --- the next hop --------------------------------------------------------------
 
-// The way that the Destination Cache has. Reports false where it has none.
+// The way that the Destination Cache has. Reports false where it has none, and where a better router did not answer a
+// minute ago, so the choice runs again.
 static embed_bool path6_cached(const Ip6PathArgs *args, embed_u8 netif, const embed_u8 *src, Path6Way *way)
 {
     Nd6Io *const nd = path6_nd(args, netif);
     nd->dest_args = (Nd6DestArgs){.src = src, .dst = args->dst};
     Nd6Cache.dest_find(args->nd6[netif]);
-    if (nd->status != IDEMIP_OK)
+    if (nd->status != IDEMIP_OK || nd->look)
     {
         return EMBED_FALSE;
     }
@@ -208,6 +210,7 @@ static void path6_way(const Ip6PathArgs *args, embed_u8 netif, const embed_u8 *s
     path6_copy(way->next_hop, nd->next_hop);
     way->neighbor = nd->neighbor;
     way->rank = (nd->route != IDEMIP_ND6_NONE) ? PATH6_ROUTE : PATH6_DEFAULT;
+    way->passed_over = nd->passed_over;
     way->probed = nd->probe;
     if (nd->probe)
     {
@@ -228,7 +231,12 @@ static void path6_keep(const Ip6PathArgs *args, const embed_u8 *src, const Path6
         Nd6Cache.neighbor_find(work);
         neighbor = nd->neighbor;
     }
-    nd->dest_args = (Nd6DestArgs){.src = src, .dst = args->dst, .next_hop = way->next_hop, .neighbor = neighbor};
+    nd->dest_args = (Nd6DestArgs){.src = src,
+                                  .dst = args->dst,
+                                  .next_hop = way->next_hop,
+                                  .neighbor = neighbor,
+                                  .chosen = (embed_bool)!way->cached,
+                                  .passed_over = way->passed_over};
     Nd6Cache.dest_set(work);
 }
 
@@ -532,19 +540,14 @@ static IdemIpPathError path6_choose_way(const Ip6PathArgs *args, embed_u8 on, em
     {
         return IDEMIP_PATH_ERR_SOURCE;
     }
+#if IDEMIP_ENABLE_ND6_SOURCE_ROUTER
     else if (routed)
     {
         // RFC 8028 sec 3.2 has a router for each source. The interface has a router, so there is one for this source
-        // too. RFC 4191 sec 3.5 has one probe in a minute, so the first look can have the probe of the packet.
-        Path6Way before;
-        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &before, .src = way, .bytes = EMBED_SIZEOF(before));
+        // too. With this option off, a source changes no choice, and the first look has the router and its probe.
         path6_find(args, way->netif, path->src, home, way);
-        if (before.probed)
-        {
-            way->probed = EMBED_TRUE;
-            path6_copy(way->probe, before.probe);
-        }
     }
+#endif
     // RFC 4007 sec 9: a router discards a packet that would "leave the zone of the source address", so this one goes to
     // none. The decision of ip6_forward.h judges the source of another host.
     return (routed && !args->forwarding && idemip_ip6_addr_type(path->src) == IDEMIP_IP6_TYPE_LINK_LOCAL)
@@ -617,7 +620,8 @@ IdemIpPathError idemip_ip6_path_choose(const Ip6PathArgs *args, Ip6Path *path)
     IdemIpPathError error = IDEMIP_PATH_ERR_NONE;
     if (args->forwarding)
     {
-        error = group                       ? IDEMIP_PATH_ERR_DESTINATION
+        // The groups of a link are no route, so the caller names the link of a group.
+        error = (group && on == PATH6_ANY)  ? IDEMIP_PATH_ERR_DESTINATION
                 : (args->src == EMBED_NULL) ? IDEMIP_PATH_ERR_SOURCE
                                             : IDEMIP_PATH_ERR_NONE;
     }

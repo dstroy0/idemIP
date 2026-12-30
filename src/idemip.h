@@ -321,6 +321,7 @@
 #include "src/icmp/irdp_host.h"         // RFC 1256 sec 5, the default router list of an IPv4 host
 #include "src/icmp/irdp_router.h"       // RFC 1256 sec 4, the Router Advertisements of an IPv4 router
 #include "src/igmp/igmp.h"              // RFC 2236
+#include "src/igmp/querier.h"           // RFC 9776 sec 6 and RFC 9777 sec 7, for a router
 #include "src/ip/ip4_addr.h"            // RFC 1122 sec 3.2.1.3 address classification
 #include "src/ip/ip4_forward.h"         // RFC 1812 sec 5.2.1.2
 #include "src/ip/ip4_forward_options.h" // RFC 1812 sec 5.3.13

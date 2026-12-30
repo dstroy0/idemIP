@@ -1585,6 +1585,898 @@ void test_a_hop_by_hop_option_does_not_stop_a_packet(void)
 #endif
 }
 
+// --- multicast -----------------------------------------------------------------------------------------------------
+
+#if IDEMIP_RUNS_QUERIER && IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IPV6
+#define GROUP4 0xEF010203u
+static const embed_u8 g_group4[IDEMIP_QUERIER_ADDR_LEN] = {0xEFu, 1u, 2u, 3u};
+static const embed_u8 g_group6[IDEMIP_IP6_ADDR_LEN] = {0xFFu, 0x0Eu, [15] = 0x77u};
+static embed_u8 *g_querier;
+static embed_u8 *g_igmp;
+
+// The router part of the group protocols on both links, and the ticks until its first queries went.
+static void multicast_router(void)
+{
+    idemip_test_borrow(&g_querier, IDEMIP_QUERIER_BORROW, idemip_owner_querier);
+    QuerierIo *const q = IDEMIP_QUERIER_IO(g_querier);
+    Querier.clear(g_querier);
+    idemip_test_borrow(&g_igmp, IDEMIP_IGMP_BORROW, idemip_owner_igmp);
+    Igmp.clear(g_igmp);
+    q->bind_args = (QuerierBindArgs){.output = r.output, .igmp = g_igmp, .mld6 = r.mld6};
+    Querier.bind(g_querier);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, q->status);
+    IDEMIP_FORWARD_IO(r.forward)->bind_args.querier = g_querier;
+    Forward.bind(r.forward);
+    bind_receive_path(EMBED_TRUE);
+    seen()->bind_args.querier = g_querier;
+    seen()->bind_args.igmp = g_igmp;
+    Dispatch.bind(g_dispatch);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, seen()->status);
+    for (embed_u8 i = 0u; i < 2u; i++)
+    {
+        r_bind_forward_if(i);
+        seen()->if_args = (DispatchIfArgs){.dma = r.dma[i], .index = i};
+        Dispatch.if_bind(g_dispatch);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, seen()->status);
+        for (embed_u8 version = 4u; version <= 6u; version += 2u)
+        {
+            q->if_args = (QuerierIfArgs){.now_ms = g_now, .netif = i, .ip_version = version, .on = EMBED_TRUE};
+            Querier.if_set(g_querier);
+            TEST_ASSERT_EQUAL_INT(IDEMIP_OK, q->status);
+        }
+    }
+    bind_tick(g_dispatch);
+    IDEMIP_TICK_IO(g_tick)->bind_args.querier = g_querier;
+    Tick.bind(g_tick);
+    for (embed_u8 i = 0u; i < 2u; i++)
+    {
+        IDEMIP_TICK_IO(g_tick)->if_args = (TickIfArgs){
+            .dma = r.dma[i], .nd6 = r.nd6[i], .out = g_out[i], .out_cap = IDEMIP_ETH_FRAME_MAX, .index = i};
+        Tick.if_bind(g_tick);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_TICK_IO(g_tick)->status);
+    }
+    run_tick();
+}
+
+// The frames that went by a port to the MAC address of a group.
+static unsigned copies(unsigned from, embed_u8 port, const embed_u8 *mac)
+{
+    unsigned count = 0u;
+    for (unsigned i = from; i < r_logged; i++)
+    {
+        count += (r_log_if[i] == port && idemip_bytes_eq(r_log[i], mac, IDEMIP_MAC_LEN)) ? 1u : 0u;
+    }
+    return count;
+}
+
+static embed_bool g_igmp_named; // the case names the source of the next message
+static embed_u32 g_igmp_source;
+
+// An IGMP message of the host on @p port: an IGMPv2 one, or an IGMPv3 Report with one record and one source at most.
+static void igmp_from(embed_u8 port, embed_u8 type, embed_u8 record, embed_u32 source)
+{
+    const embed_bool v3 = (embed_bool)(type == (embed_u8)IDEMIP_IGMP_TYPE_REPORT_V3);
+    const embed_word len = v3 ? 16u + ((source != 0u) ? 4u : 0u) : 8u;
+    const embed_u32 host = g_igmp_named ? g_igmp_source : (port == 0u) ? R4_HOST0 : R4_HOST1;
+    embed_u8 *const ip = r_datagram4(host, v3 ? IDEMIP_IGMP_V3_ROUTERS : GROUP4, 4u, len);
+    static const embed_u8 alert[4] = {IDEMIP_IP4_OPT_RA, 4u, 0u, 0u};
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = ip + IDEMIP_IPV4_HDR_LEN, .src = alert, .bytes = 4u);
+    idemip_ip4_set_proto(ip, IDEMIP_IGMP_IP_PROTO);
+    idemip_ip4_set_ttl(ip, 1u);
+    idemip_ip4_recksum(ip);
+    embed_u8 *const m = ip + 24;
+    mmgr_buf_zero(m, len);
+    m[0] = type;
+    if (v3)
+    {
+        m[7] = 1u;
+        m[8] = record;
+        m[11] = (source != 0u) ? 1u : 0u;
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = m + 12, .val = GROUP4, .width = MMGR_ENDIAN_32);
+        if (source != 0u)
+        {
+            EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = m + 16, .val = source, .width = MMGR_ENDIAN_32);
+        }
+    }
+    else
+    {
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = m + 4, .val = GROUP4, .width = MMGR_ENDIAN_32);
+    }
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = m + 2, .val = idemip_cksum(m, len), .width = MMGR_ENDIAN_16);
+    arrive(port, ip, 24u + len);
+}
+
+// A datagram of the group from @p source, which comes by @p port.
+static void group_from(embed_u8 port, embed_u32 source, embed_u8 ttl)
+{
+    embed_u8 *const ip = r_datagram4(source, GROUP4, 0u, 8u);
+    idemip_ip4_set_ttl(ip, ttl);
+    idemip_ip4_recksum(ip);
+    arrive(port, ip, 28u);
+}
+
+static const embed_u8 g_mac4[IDEMIP_MAC_LEN] = {0x01u, 0u, 0x5Eu, 1u, 2u, 3u};
+static const embed_u8 g_mac6[IDEMIP_MAC_LEN] = {0x33u, 0x33u, 0u, 0u, 0u, 0x77u};
+#endif
+
+// The router asks each link in both protocols, from its own address, with the lifetime and the option of the protocol.
+//
+// RFC 9776 sec 4: "Every IGMP message described in this document is sent with an IP Time-to-Live of 1, IP Precedence of
+// Internetwork Control (e.g., Type of Service 0xc0), and carries an IP Router Alert option [RFC2113] in its IP header."
+// RFC 9777 sec 5.1.14: "All MLDv2 Queries MUST be sent with a valid IPv6 link-local source address."
+// RFC 9777 sec 7.6.2: "All MLDv2 queries MUST be sent with the fe80::/64 link-local source address prefix."
+// RFC 3590 sec 4: "MLD Query messages MUST be sent with a valid link-local address as the IPv6 source address."
+void test_a_multicast_router_asks_each_link(void)
+{
+#if IDEMIP_RUNS_QUERIER && IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IPV6
+    static const embed_u8 all4[IDEMIP_MAC_LEN] = {0x01u, 0u, 0x5Eu, 0u, 0u, 1u};
+    static const embed_u8 all6[IDEMIP_MAC_LEN] = {0x33u, 0x33u, 0u, 0u, 0u, 1u};
+    multicast_router();
+    for (embed_u8 port = 0u; port < 2u; port++)
+    {
+        TEST_ASSERT_EQUAL_UINT(1u, copies(0u, port, all4));
+        TEST_ASSERT_EQUAL_UINT(1u, copies(0u, port, all6));
+    }
+    for (unsigned i = 0u; i < r_logged; i++)
+    {
+        const embed_u8 *const ip = r_log[i] + IDEMIP_ETH_HDR_LEN;
+        if ((ip[0] >> 4) == 4u)
+        {
+            TEST_ASSERT_EQUAL_INT(IDEMIP_OK, idemip_ip4_verify(ip, 36u));
+            TEST_ASSERT_EQUAL_HEX32((r_log_if[i] == 0u) ? R4_OWN0 : R4_OWN1, idemip_ip4_src(ip));
+            TEST_ASSERT_EQUAL_UINT8(1u, idemip_ip4_ttl(ip));
+            TEST_ASSERT_EQUAL_UINT8(2u, idemip_ip4_proto(ip));
+            TEST_ASSERT_EQUAL_HEX8(0xC0u, idemip_ip4_tos(ip));
+            TEST_ASSERT_TRUE(idemip_ip4_router_alert(ip));
+            TEST_ASSERT_TRUE(idemip_cksum_valid(ip + 24, 12u));
+        }
+        else
+        {
+            TEST_ASSERT_EQUAL_UINT8(1u, idemip_ip6_hop_limit(ip));
+            TEST_ASSERT_EQUAL_HEX8_ARRAY(r6_own_ll[r_log_if[i]], idemip_ip6_src(ip), IDEMIP_IP6_ADDR_LEN);
+            TEST_ASSERT_EQUAL_HEX16(0u,
+                                    idemip_icmp6_cksum_compute(ip + 48, 28u, idemip_ip6_src(ip), idemip_ip6_dst(ip)));
+        }
+    }
+#else
+    TEST_IGNORE_MESSAGE("the build has no multicast router");
+#endif
+}
+
+// A datagram of a group goes to a link when a host there asks for the group, and to no other link. It stops when the
+// host leaves and nobody answers.
+//
+// RFC 1812 sec 5.2.8: "A router SHOULD implement the multicast router part of IGMP."
+// RFC 1812 sec 5.3.10: "An IP router SHOULD support forwarding of IP multicast packets, based either on static
+// multicast routes or on routes dynamically determined by a multicast routing protocol (e.g., DVMRP [ROUTE:9])."
+void test_a_group_goes_to_the_links_that_asked(void)
+{
+#if IDEMIP_RUNS_QUERIER && IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IPV6
+    multicast_router();
+    unsigned from = r_logged;
+    group_from(0u, R4_HOST0, 9u);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(from, r_logged, "nobody asked for the group");
+    went_no_further(IDEMIP_DISPATCH_DROP_IP_ADDRESS);
+
+    igmp_from(1u, (embed_u8)IDEMIP_IGMP_TYPE_REPORT_V2, 0u, 0u);
+    from = r_logged;
+    group_from(0u, R4_HOST0, 9u);
+    went_on();
+    TEST_ASSERT_EQUAL_UINT(1u, copies(from, 1u, g_mac4));
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, copies(from, 0u, g_mac4), "the link that it came by has it already");
+    const embed_u8 *const out = r_log[from] + IDEMIP_ETH_HDR_LEN;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, idemip_ip4_verify(out, 28u));
+    TEST_ASSERT_EQUAL_UINT8(8u, idemip_ip4_ttl(out));
+    TEST_ASSERT_EQUAL_HEX32(R4_HOST0, idemip_ip4_src(out));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(r_in + IDEMIP_ETH_HDR_LEN + 20u, out + 20, 8u);
+
+    // One that must stay on its link, one from the wrong side, and one that ends its life here.
+    from = r_logged;
+    group_from(0u, R4_HOST0, 1u);
+    TEST_ASSERT_EQUAL_UINT(from, r_logged);
+    group_from(0u, R4_HOST1, 9u);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(from, r_logged, "its source is behind the other link");
+    group_from(1u, R4_HOST1, 9u);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(from, r_logged, "the other link has no listener");
+
+    // The host leaves. The router asks about the group at once, and one second later, and then it stops.
+    igmp_from(1u, (embed_u8)IDEMIP_IGMP_TYPE_LEAVE, 0u, 0u);
+    TEST_ASSERT_EQUAL_UINT(1u, copies(from, 1u, g_mac4));
+    from = r_logged;
+    group_from(0u, R4_HOST0, 9u);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(1u, copies(from, 1u, g_mac4), "the group goes on while the router asks");
+    g_now += IDEMIP_QUERIER_LMQI_MS;
+    from = r_logged;
+    run_tick();
+    TEST_ASSERT_EQUAL_UINT(1u, copies(from, 1u, g_mac4));
+    g_now += IDEMIP_QUERIER_LMQI_MS;
+    run_tick();
+    from = r_logged;
+    group_from(0u, R4_HOST0, 9u);
+    TEST_ASSERT_EQUAL_UINT(from, r_logged);
+#else
+    TEST_IGNORE_MESSAGE("the build has no multicast router");
+#endif
+}
+
+// The time of a group ends between two ticks. The datagram that comes next stays, and no tick has cleaned the table
+// yet.
+void test_a_group_ends_at_its_time_and_not_at_the_next_tick(void)
+{
+#if IDEMIP_RUNS_QUERIER && IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IPV6
+    multicast_router();
+    const embed_u32 lives =
+        (IDEMIP_IGMP_ROBUSTNESS * IDEMIP_IGMP_QUERY_INTERVAL_MS) + (2u * IDEMIP_QUERIER_RESPONSE_MS);
+    for (embed_u32 late = 0u; late < 2u; late++)
+    {
+        igmp_from(1u, (embed_u8)IDEMIP_IGMP_TYPE_REPORT_V2, 0u, 0u);
+        g_now += lives - 1u + late;
+        const unsigned from = r_logged;
+        group_from(0u, R4_HOST0, 9u);
+        TEST_ASSERT_EQUAL_UINT(1u - late, copies(from, 1u, g_mac4));
+        TEST_ASSERT_EQUAL((late == 0u), (g_last.act & IDEMIP_DISPATCH_ACT_FORWARD) != 0u);
+    }
+#else
+    TEST_IGNORE_MESSAGE("the build has no multicast router");
+#endif
+}
+
+// The router part gives its own time to the send path, for a caller that has no other unit do it.
+void test_a_query_goes_out_at_the_time_of_its_tick(void)
+{
+#if IDEMIP_RUNS_QUERIER && IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IPV6
+    multicast_router();
+    const unsigned from = r_logged;
+    g_now += IDEMIP_IGMP_QUERY_INTERVAL_MS;
+    IDEMIP_OUTPUT_IO(r.output)->now_ms = 0u;
+    IDEMIP_QUERIER_IO(g_querier)->tick_args.now_ms = g_now;
+    Querier.tick(g_querier);
+    TEST_ASSERT_EQUAL_UINT(from + 1u, r_logged);
+    TEST_ASSERT_EQUAL_UINT32(g_now, IDEMIP_OUTPUT_IO(r.output)->now_ms);
+#else
+    TEST_IGNORE_MESSAGE("the build has no multicast router");
+#endif
+}
+
+// The wait of a tick is the one of the router part where nothing else has work.
+void test_the_wait_of_a_tick_has_the_next_query(void)
+{
+#if IDEMIP_RUNS_QUERIER && IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IPV6
+    multicast_router();
+    TickIo *const ti = IDEMIP_TICK_IO(g_tick);
+    embed_u32 least = IDEMIP_TIMEOUT_FOREVER;
+    embed_bool equal = EMBED_FALSE;
+    for (unsigned i = 0u; i < 40u && !equal; i++)
+    {
+        ti->open_args = (TickOpenArgs){.now_ms = g_now};
+        Tick.wait(g_tick);
+        IDEMIP_QUERIER_IO(g_querier)->tick_args.now_ms = g_now;
+        Querier.wait(g_querier);
+        least = IDEMIP_QUERIER_IO(g_querier)->until_ms;
+        TEST_ASSERT_TRUE(ti->until_ms <= least);
+        equal = (embed_bool)(least != 0u && ti->until_ms == least);
+        g_now += ti->until_ms;
+        run_tick();
+    }
+    TEST_ASSERT_TRUE_MESSAGE(equal, "no wait was the one to the next Query");
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(g_now - ROUTER_NOW, IDEMIP_IGMP_QUERY_INTERVAL_MS / 4u, "the first interval");
+#else
+    TEST_IGNORE_MESSAGE("the build has no multicast router");
+#endif
+}
+
+// A host that names its sources gets those alone.
+//
+// RFC 9776 sec 6: "a multicast router to also learn which sources are of interest to neighboring systems, for packets
+// sent to any particular multicast address."
+// RFC 4607 sec 5.1: "A router that receives an IP datagram with a source-specific destination address MUST silently
+// drop it unless a neighboring host or router has communicated a desire to receive packets sent from the source and to
+// the destination address of the received packet."
+void test_a_group_goes_from_the_sources_that_a_host_named(void)
+{
+#if IDEMIP_RUNS_QUERIER && IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IPV6
+    multicast_router();
+    igmp_from(1u, (embed_u8)IDEMIP_IGMP_TYPE_REPORT_V3, (embed_u8)IDEMIP_IGMP_ALLOW, R4_HOST0);
+    unsigned from = r_logged;
+    group_from(0u, R4_HOST0, 9u);
+    TEST_ASSERT_EQUAL_UINT(1u, copies(from, 1u, g_mac4));
+    from = r_logged;
+    group_from(0u, R4_HOST0 + 1u, 9u);
+    TEST_ASSERT_EQUAL_UINT(from, r_logged);
+    igmp_from(1u, (embed_u8)IDEMIP_IGMP_TYPE_REPORT_V3, (embed_u8)IDEMIP_IGMP_TO_EX, R4_HOST0);
+    from = r_logged;
+    group_from(0u, R4_HOST0 + 1u, 9u);
+    TEST_ASSERT_EQUAL_UINT(1u, copies(from, 1u, g_mac4));
+#else
+    TEST_IGNORE_MESSAGE("the build has no multicast router");
+#endif
+}
+
+// A source route whose next step is a group that a host asked for, on an interface that takes source routes and on one
+// that does not. No copy goes to the group. The same route to a host goes on by the first interface alone, so the case
+// sees a datagram that goes.
+// RFC 4607 sec 7.4: "An SSM router SHOULD by default disallow source routing to an SSM destination address."
+void test_no_source_route_leads_to_a_group(void)
+{
+#if IDEMIP_RUNS_QUERIER && IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IPV6 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
+    static const embed_u8 group[2][4] = {{232u, 1u, 2u, 3u}, {231u, 1u, 2u, 3u}};
+    static const embed_u8 source[4] = {R4_HOST0 >> 24, (R4_HOST0 >> 16) & 0xFFu, (R4_HOST0 >> 8) & 0xFFu,
+                                       R4_HOST0 & 0xFFu};
+    multicast_router();
+    for (unsigned c = 0u; c < 4u; c++)
+    {
+        const embed_u8 *const to = group[c & 1u];
+        IDEMIP_QUERIER_IO(g_querier)->record_args = (QuerierRecordArgs){.group = to,
+                                                                        .sources = source,
+                                                                        .now_ms = g_now,
+                                                                        .nsrc = 1u,
+                                                                        .netif = 1u,
+                                                                        .ip_version = 4u,
+                                                                        .type = (embed_u8)IDEMIP_QUERIER_ALLOW};
+        Querier.record(g_querier);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_QUERIER_IO(g_querier)->status);
+        seen()->if_args = (DispatchIfArgs){.dma = r.dma[0], .source_routing = (embed_bool)(c >= 2u)};
+        Dispatch.if_bind(g_dispatch);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, seen()->status);
+        // Explicit cast narrows the read to its width.
+        const embed_u32 dst = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = to, .width = MMGR_ENDIAN_32);
+        const unsigned from = r_logged;
+        arrive(0u, routed(dst, R4_FAR, 8u), 40u);
+        for (unsigned i = from; i < r_logged; i++)
+        {
+            TEST_ASSERT_NOT_EQUAL_HEX32(dst, idemip_ip4_dst(r_log[i] + IDEMIP_ETH_HDR_LEN));
+        }
+        const unsigned again = r_logged;
+        arrive(0u, routed(R4_HOST1, R4_FAR, 8u), 40u);
+        TEST_ASSERT_EQUAL_UINT((c >= 2u) ? 1u : 0u, copies(again, 1u, r_host_mac[1]));
+    }
+#else
+    TEST_IGNORE_MESSAGE("the build has no multicast router");
+#endif
+}
+
+// A Query of another router, in IGMPv3 or shorter.
+#if IDEMIP_RUNS_QUERIER && IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IPV6
+static void query_from(embed_u32 source, embed_u32 dst, embed_u8 code, embed_word len, embed_u8 ttl)
+{
+    embed_u8 *const ip = r_datagram4(source, dst, 4u, len);
+    static const embed_u8 alert[4] = {IDEMIP_IP4_OPT_RA, 4u, 0u, 0u};
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = ip + IDEMIP_IPV4_HDR_LEN, .src = alert, .bytes = 4u);
+    idemip_ip4_set_proto(ip, IDEMIP_IGMP_IP_PROTO);
+    idemip_ip4_set_ttl(ip, ttl);
+    idemip_ip4_recksum(ip);
+    embed_u8 *const m = ip + 24;
+    mmgr_buf_zero(m, len);
+    m[0] = (embed_u8)IDEMIP_IGMP_TYPE_QUERY;
+    m[1] = code;
+    if (dst != IDEMIP_IGMP_ALL_SYSTEMS)
+    {
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = m + 4, .val = dst, .width = MMGR_ENDIAN_32);
+    }
+    if (len >= 12u)
+    {
+        m[8] = 2u;
+        m[9] = 0x89u; // 200 seconds
+    }
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = m + 2, .val = idemip_cksum(m, len), .width = MMGR_ENDIAN_16);
+    arrive(0u, ip, 24u + len);
+}
+#endif
+
+// RFC 9776 sec 6: "On each interface over which this protocol is being run, the router MUST enable reception of
+// multicast address 224.0.0.22 from all sources (and MUST perform the group member part of IGMPv3 for that address on
+// that interface)." RFC 9777 sec 7: "On each interface over which this protocol is being run, the router MUST enable
+// reception of the link-scope "all MLDv2-capable routers" multicast address from all sources and MUST perform the
+// Multicast Address Listener part of MLDv2 for that address on that interface."
+void test_a_multicast_router_is_a_member_of_its_own_group(void)
+{
+#if IDEMIP_RUNS_QUERIER && IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IPV6
+    static const embed_u8 routers6[IDEMIP_IP6_ADDR_LEN] = {0xFFu, 2u, [15] = 0x16u};
+    multicast_router();
+    QuerierIo *const q = IDEMIP_QUERIER_IO(g_querier);
+    // The first Report of each membership goes a moment after the call, and not at once.
+    IDEMIP_IGMP_IO(g_igmp)->tick_args.now_ms = g_now;
+    Igmp.wait(g_igmp);
+    TEST_ASSERT_UINT32_WITHIN(500u, 501u, IDEMIP_IGMP_IO(g_igmp)->until_ms);
+    IDEMIP_MLD6_IO(r.mld6)->tick_args.now_ms = g_now;
+    Mld6.wait(r.mld6);
+    TEST_ASSERT_UINT32_WITHIN(500u, 501u, IDEMIP_MLD6_IO(r.mld6)->until_ms);
+    for (unsigned off = 0u; off < 2u; off++)
+    {
+        for (embed_u8 port = 0u; port < 2u; port++)
+        {
+            IDEMIP_IGMP_IO(g_igmp)->group_args = (IgmpGroupArgs){.group = IDEMIP_IGMP_V3_ROUTERS, .netif = port};
+            Igmp.find(g_igmp);
+            TEST_ASSERT_EQUAL(off == 0u, IDEMIP_IGMP_IO(g_igmp)->status == IDEMIP_OK);
+            IDEMIP_MLD6_IO(r.mld6)->group_args = (Mld6GroupArgs){.group = routers6, .netif = port};
+            Mld6.find(r.mld6);
+            TEST_ASSERT_EQUAL(off == 0u, IDEMIP_MLD6_IO(r.mld6)->status == IDEMIP_OK);
+            for (embed_u8 version = 4u; version <= 6u; version += 2u)
+            {
+                q->if_args = (QuerierIfArgs){.now_ms = g_now, .netif = port, .ip_version = version};
+                Querier.if_set(g_querier);
+            }
+        }
+    }
+#else
+    TEST_IGNORE_MESSAGE("the build has no multicast router");
+#endif
+}
+
+// RFC 9776 sec 6.6.2: "If a router receives an older version General Query, it MUST use the oldest version of IGMP on
+// the network." RFC 9776 sec 7.3.1: "If a router is not explicitly configured to use IGMPv1 or IGMPv2 and receives an
+// IGMPv1 Query or IGMPv2 General Query, it SHOULD log a warning." RFC 9776 sec 7.3.1: "These warnings MUST be
+// rate-limited." RFC 9776 sec 9.1: "Routers SHOULD NOT forward Queries."
+void test_a_query_of_another_router(void)
+{
+#if IDEMIP_RUNS_QUERIER && IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IPV6
+    static const embed_u8 all4[IDEMIP_MAC_LEN] = {0x01u, 0u, 0x5Eu, 0u, 0u, 1u};
+    multicast_router();
+    QuerierIo *const q = IDEMIP_QUERIER_IO(g_querier);
+    igmp_from(1u, (embed_u8)IDEMIP_IGMP_TYPE_REPORT_V2, 0u, 0u);
+    unsigned from = r_logged;
+    query_from(R4_HOST0, GROUP4, 10u, 12u, 9u);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, copies(from, 1u, g_mac4), "a Query stays on its link");
+    // The router asks the send path for its own address, at the time of the message.
+    IDEMIP_OUTPUT_IO(r.output)->now_ms = 0u;
+    query_from(R4_HOST0, GROUP4, 10u, 12u, 1u);
+    TEST_ASSERT_EQUAL_UINT32(g_now, IDEMIP_OUTPUT_IO(r.output)->now_ms);
+    // An older version, one time in each Query Interval, and a length that no version has.
+    query_from(R4_HOST0, IDEMIP_IGMP_ALL_SYSTEMS, 0u, 8u, 1u);
+    TEST_ASSERT_TRUE(q->warn);
+    query_from(R4_HOST0, IDEMIP_IGMP_ALL_SYSTEMS, 100u, 8u, 1u);
+    TEST_ASSERT_FALSE(q->warn);
+    query_from(R4_HOST0, IDEMIP_IGMP_ALL_SYSTEMS, 100u, 10u, 1u);
+    TEST_ASSERT_FALSE(q->warn);
+    g_now += IDEMIP_IGMP_QUERY_INTERVAL_MS;
+    query_from(R4_HOST0, IDEMIP_IGMP_ALL_SYSTEMS, 100u, 8u, 1u);
+    TEST_ASSERT_TRUE(q->warn);
+    // A lower address takes over the first link, and the second one has this router still.
+    while (g_now != 0u && copies(from, 0u, all4) == 0u)
+    {
+        g_now += IDEMIP_IGMP_QUERY_INTERVAL_MS / 4u;
+        run_tick();
+    }
+    query_from(R4_OWN0 - 1u, IDEMIP_IGMP_ALL_SYSTEMS, 100u, 12u, 1u);
+    from = r_logged;
+    for (unsigned i = 0u; i < 4u; i++)
+    {
+        g_now += IDEMIP_IGMP_QUERY_INTERVAL_MS / 4u;
+        run_tick();
+    }
+    TEST_ASSERT_EQUAL_UINT(0u, copies(from, 0u, all4));
+    TEST_ASSERT_EQUAL_UINT(1u, copies(from, 1u, all4));
+    // It said 200 seconds, two times, and half of the Query Response Interval.
+    g_now += 405000u - IDEMIP_IGMP_QUERY_INTERVAL_MS;
+    run_tick();
+    TEST_ASSERT_EQUAL_UINT(1u, copies(from, 0u, all4));
+#else
+    TEST_IGNORE_MESSAGE("the build has no multicast router");
+#endif
+}
+
+// RFC 9776 sec 9.2: "Ignore the Report if you cannot identify the source address of the packet as belonging to a
+// network assigned to the interface on which the packet was received." RFC 9776 sec 9.2: "Report messages with a source
+// address of 0.0.0.0 SHOULD be accepted on any interface." RFC 9776 sec 9.3: "State- Change Report messages with a
+// source address of 0.0.0.0 SHOULD be accepted on any interface." RFC 9776 sec 4.2.14: "Routers MUST accept a report
+// with a source address of 0.0.0.0."
+// RFC 4607 sec 7.3: "A router SHOULD verify that the source of a subscription request is a valid address for the
+// interface on which it was received."
+void test_a_report_from_no_host_of_the_link(void)
+{
+#if IDEMIP_RUNS_QUERIER && IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IPV6
+    static const embed_u32 source[3] = {R4_FAR, R4_HOST0, 0u};
+    for (unsigned i = 0u; i < 3u; i++)
+    {
+        setUp();
+        multicast_router();
+        g_igmp_source = source[i];
+        g_igmp_named = EMBED_TRUE;
+        igmp_from(1u, (embed_u8)IDEMIP_IGMP_TYPE_REPORT_V3, (embed_u8)IDEMIP_IGMP_TO_EX, 0u);
+        g_igmp_named = EMBED_FALSE;
+        const unsigned from = r_logged;
+        group_from(0u, R4_HOST0, 9u);
+        TEST_ASSERT_EQUAL_UINT((i == 2u) ? 1u : 0u, copies(from, 1u, g_mac4));
+    }
+    // A receive path with no interface table knows no network of its link.
+    setUp();
+    multicast_router();
+    seen()->bind_args.netif = EMBED_NULL;
+    Dispatch.bind(g_dispatch);
+    for (embed_u8 i = 0u; i < 2u; i++)
+    {
+        seen()->if_args = (DispatchIfArgs){.dma = r.dma[i], .index = i};
+        Dispatch.if_bind(g_dispatch);
+    }
+    igmp_from(1u, (embed_u8)IDEMIP_IGMP_TYPE_REPORT_V2, 0u, 0u);
+    IDEMIP_QUERIER_IO(g_querier)->find_args =
+        (QuerierFindArgs){.group = g_group4, .source = g_group4, .now_ms = g_now, .netif = 1u, .ip_version = 4u};
+    Querier.find(g_querier);
+    TEST_ASSERT_FALSE(IDEMIP_QUERIER_IO(g_querier)->view.forward);
+#else
+    TEST_IGNORE_MESSAGE("the build has no multicast router");
+#endif
+}
+
+// The cases in which no copy of a group goes, and no message goes back. A host asked for the group on each link.
+//
+// RFC 4291 sec 2.5.6: "Routers must not forward any packets with Link-Local source or destination addresses to other
+// links."
+// RFC 1812 sec 5.3.11: "MUST NOT send packets out that interface, except for datagrams originated by the router"
+void test_a_group_that_does_not_go_on(void)
+{
+#if IDEMIP_RUNS_QUERIER && IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IPV6
+    for (unsigned c = 0u; c < 14u; c++)
+    {
+        setUp();
+        multicast_router();
+        QuerierIo *const q = IDEMIP_QUERIER_IO(g_querier);
+        for (embed_u8 part = 0u; part < 4u; part++)
+        {
+            const embed_bool six = (embed_bool)((part & 1u) != 0u);
+            q->record_args = (QuerierRecordArgs){.group = six ? g_group6 : g_group4,
+                                                 .now_ms = g_now,
+                                                 .netif = (embed_u8)(part >> 1),
+                                                 .ip_version = six ? 6u : 4u,
+                                                 .type = (embed_u8)IDEMIP_IGMP_IS_EX};
+            Querier.record(g_querier);
+            TEST_ASSERT_EQUAL_INT(IDEMIP_OK, q->status);
+        }
+        const embed_bool six = (embed_bool)(c >= 7u);
+        static const embed_u8 local[IDEMIP_IP6_ADDR_LEN] = {0xFEu, 0x80u, [15] = 0x99u};
+        const embed_u8 *source = (c == 8u) ? local : (c == 9u) ? r6_host[1] : (c == 10u) ? r6_far : r6_host[0];
+        IdemIpIp6BuildArgs head = {
+            .src = source, .dst = g_group6, .payload_len = 8u, .next_hdr = 17u, .hop_limit = (c == 7u) ? 1u : 9u};
+        ForwardIo *const fw = IDEMIP_FORWARD_IO(r.forward);
+        embed_u8 *const ip = r_datagram4(R4_HOST0, GROUP4, 4u, 8u);
+        embed_u8 packet[48] = {0u};
+        idemip_ip6_build(packet, &head);
+        if (c == 1u || c == 2u)
+        {
+            // A Timestamp option in error, or one that the rule of the application drops.
+            const embed_u8 stamp[4] = {IDEMIP_IP4_OPT_TS, 4u, 6u, 0u};
+            EMBED_CALL(memor.cpy, MemoriaCfg, .dst = ip + 20, .src = stamp, .bytes = 4u);
+            idemip_ip4_recksum(ip);
+            if (c == 2u)
+            {
+#if IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
+                fw->bind_args.timestamps = IDEMIP_IP4_OPTION_DROP;
+#endif
+                Forward.bind(r.forward);
+                r_bind_forward_if(0u);
+                r_bind_forward_if(1u);
+            }
+        }
+        if (c == 3u || c == 11u)
+        {
+            // The other interface does not forward.
+            Forward.bind(r.forward);
+            r_bind_forward_if(0u);
+        }
+        if (c == 4u || c == 12u)
+        {
+            // Neither version has its forwarding unit.
+            fw->bind_args.ip4_forward = EMBED_NULL;
+            fw->bind_args.ip6_forward = EMBED_NULL;
+            Forward.bind(r.forward);
+            r_bind_forward_if(0u);
+            r_bind_forward_if(1u);
+        }
+        if (c == 5u)
+        {
+            // The interface that it came by does not forward.
+            Forward.bind(r.forward);
+            r_bind_forward_if(1u);
+        }
+        if (c == 6u || c == 13u)
+        {
+            // The other link is down, or the send path has no place.
+            IDEMIP_NETIF_IO(r.netif)->if_args =
+                (NetifIfArgs){.clear = (embed_u16)IDEMIP_NETIF_FLAG_LINK_UP, .index = 1u};
+            Netif.set_flags(r.netif);
+            r_room[1] = 0u;
+        }
+        const unsigned from = r_logged;
+        arrive(0u, six ? packet : ip, six ? 48u : 32u);
+        const embed_bool good = (embed_bool)(c == 0u);
+        TEST_ASSERT_EQUAL_UINT_MESSAGE(good ? 1u : 0u, copies(from, 1u, six ? g_mac6 : g_mac4), "a copy of the group");
+        TEST_ASSERT_EQUAL_UINT_MESSAGE(from + (good ? 1u : 0u), r_logged, "no message goes back for a group");
+    }
+#else
+    TEST_IGNORE_MESSAGE("the build has no multicast router");
+#endif
+}
+
+// A ring that is full holds as many datagrams as the send path has rows. The next copy is lost, as each other datagram
+// is.
+void test_a_group_with_no_place_in_the_send_path(void)
+{
+#if IDEMIP_RUNS_QUERIER && IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IPV6
+    for (unsigned six = 0u; six < 2u; six++)
+    {
+        setUp();
+        multicast_router();
+        QuerierIo *const q = IDEMIP_QUERIER_IO(g_querier);
+        q->record_args = (QuerierRecordArgs){.group = (six != 0u) ? g_group6 : g_group4,
+                                             .now_ms = g_now,
+                                             .netif = 1u,
+                                             .ip_version = (six != 0u) ? 6u : 4u,
+                                             .type = (embed_u8)IDEMIP_IGMP_IS_EX};
+        Querier.record(g_querier);
+        embed_u8 packet[48] = {0u};
+        const IdemIpIp6BuildArgs head = {
+            .src = r6_host[0], .dst = g_group6, .payload_len = 8u, .next_hdr = 17u, .hop_limit = 9u};
+        idemip_ip6_build(packet, &head);
+        r_room[1] = 0u;
+        const unsigned from = r_logged;
+        for (unsigned i = 0u; i <= IDEMIP_OUTPUT_DATAGRAMS; i++)
+        {
+            const embed_u8 *const ip = (six != 0u) ? packet : r_datagram4(R4_HOST0, GROUP4, 0u, 8u);
+            arrive(0u, ip, (six != 0u) ? 48u : 28u);
+            TEST_ASSERT_EQUAL(i < IDEMIP_OUTPUT_DATAGRAMS, (g_last.act & IDEMIP_DISPATCH_ACT_FORWARD) != 0u);
+        }
+        r_room[1] = 100u;
+        for (unsigned i = 0u; i < 4u; i++)
+        {
+            run_tick();
+        }
+        TEST_ASSERT_EQUAL_UINT(IDEMIP_OUTPUT_DATAGRAMS, copies(from, 1u, (six != 0u) ? g_mac6 : g_mac4));
+
+        // The interface that it comes by forwards IPv4 alone.
+        IDEMIP_FORWARD_IO(r.forward)->if_args = (ForwardIfArgs){.index = 0u};
+        Forward.if_bind(r.forward);
+        const unsigned after = r_logged;
+        arrive(0u, (six != 0u) ? packet : r_datagram4(R4_HOST0, GROUP4, 0u, 8u), (six != 0u) ? 48u : 28u);
+        TEST_ASSERT_EQUAL_UINT((six != 0u) ? 0u : 1u, copies(after, 1u, (six != 0u) ? g_mac6 : g_mac4));
+    }
+#else
+    TEST_IGNORE_MESSAGE("the build has no multicast router");
+#endif
+}
+
+// This node is a member too. It has the datagram, and the other link has its copy.
+void test_a_router_that_is_a_member_has_the_group_too(void)
+{
+#if IDEMIP_RUNS_QUERIER && IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IPV6
+    multicast_router();
+    IDEMIP_IGMP_IO(g_igmp)->group_args = (IgmpGroupArgs){.group = GROUP4, .now_ms = g_now, .netif = 0u};
+    Igmp.join(g_igmp);
+    IDEMIP_MLD6_IO(r.mld6)->group_args = (Mld6GroupArgs){.group = g_group6, .now_ms = g_now, .netif = 0u};
+    Mld6.join(r.mld6);
+    igmp_from(1u, (embed_u8)IDEMIP_IGMP_TYPE_REPORT_V2, 0u, 0u);
+    QuerierIo *const q = IDEMIP_QUERIER_IO(g_querier);
+    q->record_args = (QuerierRecordArgs){
+        .group = g_group6, .now_ms = g_now, .netif = 1u, .ip_version = 6u, .type = (embed_u8)IDEMIP_IGMP_IS_EX};
+    Querier.record(g_querier);
+    unsigned from = r_logged;
+    embed_u32 before = r_count(IDEMIP_STAT_IP4_IN_DELIVERS);
+    embed_u8 *const ip = r_datagram4(R4_HOST0, GROUP4, 0u, 8u);
+    idemip_ip4_set_proto(ip, OURS);
+    idemip_ip4_recksum(ip);
+    arrive(0u, ip, 28u);
+    TEST_ASSERT_EQUAL_UINT(1u, copies(from, 1u, g_mac4));
+    TEST_ASSERT_EQUAL_UINT32(before + 1u, r_count(IDEMIP_STAT_IP4_IN_DELIVERS));
+    TEST_ASSERT_TRUE((g_last.act & IDEMIP_DISPATCH_ACT_FORWARD) != 0u);
+
+    // A datagram for one host goes its way as before.
+    from = r_logged;
+    arrive(0u, r_datagram4(R4_HOST0, R4_HOST1, 0u, 8u), 28u);
+    (void)r_sent(from, 1u, r_host_mac[1]);
+
+    // A Hop-by-Hop Options header that is longer, or that has another protocol behind it, is no MLD.
+    for (unsigned c = 0u; c < 3u; c++)
+    {
+        embed_u8 packet[72] = {0u};
+        const IdemIpIp6BuildArgs head = {
+            .src = r6_host[0], .dst = g_group6, .payload_len = 32u, .next_hdr = IDEMIP_IP6_NH_HOPOPT, .hop_limit = 9u};
+        idemip_ip6_build(packet, &head);
+        packet[40] = (c == 0u) ? 17u : IDEMIP_IP6_NH_ICMPV6;
+        packet[41] = (c == 1u) ? 1u : 0u;
+        packet[42] = 1u; // PadN, to the end of the header
+        packet[43] = (c == 1u) ? 12u : 4u;
+        packet[48] = (c == 2u) ? 128u : 0u;
+        from = r_logged;
+        before = r_count(IDEMIP_STAT_IP6_IN_FORW_DATAGRAMS);
+        arrive(0u, packet, 72u);
+        TEST_ASSERT_EQUAL_UINT(1u, copies(from, 1u, g_mac6));
+    }
+    // The wait of the tick has the timers of the router part.
+    g_now += 1u;
+    IDEMIP_TICK_IO(g_tick)->open_args = (TickOpenArgs){.now_ms = g_now};
+    Tick.wait(g_tick);
+    IDEMIP_QUERIER_IO(g_querier)->tick_args.now_ms = g_now;
+    Querier.wait(g_querier);
+    const embed_u32 alone = IDEMIP_QUERIER_IO(g_querier)->until_ms;
+    TEST_ASSERT_TRUE(alone > 0u && alone < IDEMIP_IGMP_QUERY_INTERVAL_MS / 4u);
+    TEST_ASSERT_TRUE(IDEMIP_TICK_IO(g_tick)->until_ms <= alone);
+#else
+    TEST_IGNORE_MESSAGE("the build has no multicast router");
+#endif
+}
+
+// Each form of a Query, over both protocols. The timer of the other querier tells what the router read.
+void test_each_form_of_a_query(void)
+{
+#if IDEMIP_RUNS_QUERIER && IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IPV6
+    static const embed_u8 low[2][IDEMIP_QUERIER_ADDR_LEN] = {{0xC0u, 0u, 2u, 0u}, {0xFEu, 0x80u}};
+    static const embed_u8 high[2][IDEMIP_QUERIER_ADDR_LEN] = {{0xC0u, 0u, 2u, 0xFEu}, {0xFEu, 0x80u, [15] = 0xFEu}};
+    typedef struct
+    {
+        embed_bool higher;
+        embed_bool older;
+        embed_bool cut;
+        embed_u8 qrv;
+        embed_u8 qqic;
+        embed_u8 nsrc;
+        embed_u32 other_ms;
+    } Form;
+    const embed_u32 half = IDEMIP_QUERIER_RESPONSE_MS / 2u;
+    const Form forms[] = {
+        {.qrv = 3u, .qqic = 60u, .other_ms = (3u * 60000u) + half},
+        {.qrv = 1u, .qqic = 0x89u, .other_ms = 200000u + half},
+        {.other_ms = (IDEMIP_IGMP_ROBUSTNESS * IDEMIP_IGMP_QUERY_INTERVAL_MS) + half},
+        {.older = EMBED_TRUE, .other_ms = (IDEMIP_IGMP_ROBUSTNESS * IDEMIP_IGMP_QUERY_INTERVAL_MS) + half},
+        {.higher = EMBED_TRUE, .qrv = 3u, .qqic = 60u},
+        {.nsrc = 1u, .qrv = 3u, .qqic = 60u}, // a General Query has no source
+        {.nsrc = 1u, .cut = EMBED_TRUE, .qrv = 3u, .qqic = 60u},
+    };
+    for (embed_u8 version = 4u; version <= 6u; version += 2u)
+    {
+        const embed_bool six = (embed_bool)(version == 6u);
+        const embed_word tail = six ? 24u : 8u;
+        const embed_word width = six ? 16u : 4u;
+        for (unsigned i = 0u; i < EMBED_SIZEOF(forms) / EMBED_SIZEOF(forms[0]); i++)
+        {
+            setUp();
+            multicast_router();
+            QuerierIo *const q = IDEMIP_QUERIER_IO(g_querier);
+            // The other three parts are off, so the wait has the timers of this one alone.
+            for (embed_u8 part = 0u; part < 4u; part++)
+            {
+                const embed_u8 of = ((part & 1u) != 0u) ? 6u : 4u;
+                if (part > 1u || of != version)
+                {
+                    q->if_args = (QuerierIfArgs){.now_ms = g_now, .netif = (embed_u8)(part >> 1), .ip_version = of};
+                    Querier.if_set(g_querier);
+                }
+            }
+            embed_u8 m[64] = {six ? (embed_u8)IDEMIP_ICMP6_MLD_QUERY : (embed_u8)IDEMIP_IGMP_TYPE_QUERY};
+            m[tail] = forms[i].qrv;
+            m[tail + 1u] = forms[i].qqic;
+            m[tail + 3u] = forms[i].nsrc;
+            const embed_word whole = (embed_word)(tail + 4u + (forms[i].nsrc * width));
+            q->message_args =
+                (QuerierMessageArgs){.msg = m,
+                                     .from = forms[i].higher ? high[six] : low[six],
+                                     .now_ms = g_now,
+                                     .len = forms[i].older ? tail : (embed_word)(whole - (forms[i].cut ? 1u : 0u)),
+                                     .ip_version = version};
+            Querier.message(g_querier);
+            q->tick_args.now_ms = g_now;
+            Querier.wait(g_querier);
+            const embed_u32 next = IDEMIP_IGMP_QUERY_INTERVAL_MS / 4u;
+            TEST_ASSERT_EQUAL_UINT32((forms[i].other_ms != 0u) ? forms[i].other_ms : next, q->until_ms);
+        }
+    }
+#else
+    TEST_IGNORE_MESSAGE("the build has no multicast router");
+#endif
+}
+
+// A Query of another router about a group and one source lowers the timer of that source, and of no other.
+//
+// RFC 9776 sec 6.6.1: "When a router sends or receives a query with a clear Suppress Router-Side Processing flag, it
+// must update its timers to reflect the correct timeout values for the group or sources being queried."
+void test_a_query_of_one_source_lowers_its_timer(void)
+{
+#if IDEMIP_RUNS_QUERIER && IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IPV6
+    static const embed_u8 sources[8] = {0xC0u, 0u, 2u, 9u, 0xC0u, 0u, 2u, 10u};
+    static const embed_u8 from[4] = {0xC0u, 0u, 2u, 0xFEu};
+    multicast_router();
+    QuerierIo *const q = IDEMIP_QUERIER_IO(g_querier);
+    q->record_args = (QuerierRecordArgs){.group = g_group4,
+                                         .sources = sources,
+                                         .now_ms = g_now,
+                                         .nsrc = 2u,
+                                         .ip_version = 4u,
+                                         .type = (embed_u8)IDEMIP_IGMP_ALLOW};
+    Querier.record(g_querier);
+    embed_u8 m[16] = {(embed_u8)IDEMIP_IGMP_TYPE_QUERY, 10u, 0u, 0u, 0xEFu, 1u, 2u, 3u, 2u, 125u, 0u, 1u};
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = m + 12, .src = sources, .bytes = 4u);
+    q->message_args = (QuerierMessageArgs){.msg = m, .from = from, .now_ms = g_now, .len = 16u, .ip_version = 4u};
+    Querier.message(g_querier);
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        q->find_args =
+            (QuerierFindArgs){.group = g_group4, .source = sources + (i * 4u), .now_ms = g_now, .ip_version = 4u};
+        Querier.find(g_querier);
+        TEST_ASSERT_EQUAL(i == 0u, q->view.source_ms == IDEMIP_QUERIER_LMQT_MS);
+    }
+#else
+    TEST_IGNORE_MESSAGE("the build has no multicast router");
+#endif
+}
+
+// A Query that finds no place in the ring waits, and it goes one time. On a link with no address of this router none
+// goes.
+void test_a_query_that_finds_no_place_waits(void)
+{
+#if IDEMIP_RUNS_QUERIER && IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IPV6
+    static const embed_u8 all4[IDEMIP_MAC_LEN] = {0x01u, 0u, 0x5Eu, 0u, 0u, 1u};
+    multicast_router();
+    unsigned from = r_logged;
+    // Each row of the send path has a datagram that the full ring holds.
+    r_room[0] = 0u;
+    for (embed_u32 i = 0u; i <= IDEMIP_OUTPUT_DATAGRAMS; i++)
+    {
+        IDEMIP_OUTPUT_IO(r.output)->now_ms = g_now;
+        IDEMIP_OUTPUT_IO(r.output)->send4_args = (OutputSend4Args){
+            .payload = r_in, .dst = R4_HOST0, .payload_len = 8u, .proto = OURS, .netif = IDEMIP_OUTPUT_NETIF_ANY};
+        Output.send4(r.output);
+    }
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_OUTPUT_IO(r.output)->status);
+    g_now += IDEMIP_IGMP_QUERY_INTERVAL_MS / 4u;
+    run_tick();
+    IDEMIP_QUERIER_IO(g_querier)->tick_args.now_ms = g_now;
+    Querier.wait(g_querier);
+    TEST_ASSERT_EQUAL_UINT32(0u, IDEMIP_QUERIER_IO(g_querier)->until_ms);
+    TEST_ASSERT_EQUAL_UINT(0u, copies(from, 0u, all4));
+    r_room[0] = 100u;
+    run_tick();
+    run_tick();
+    TEST_ASSERT_EQUAL_UINT(1u, copies(from, 0u, all4));
+
+    IDEMIP_NETIF_IO(r.netif)->addr4_args = (NetifAddr4Args){.index = 0u};
+    Netif.set_addr4(r.netif);
+    from = r_logged;
+    g_now += IDEMIP_IGMP_QUERY_INTERVAL_MS;
+    run_tick();
+    TEST_ASSERT_EQUAL_UINT(0u, copies(from, 0u, all4));
+    TEST_ASSERT_EQUAL_UINT(1u, copies(from, 1u, all4));
+#else
+    TEST_IGNORE_MESSAGE("the build has no multicast router");
+#endif
+}
+
+// The same for IPv6, with a Report of MLDv1, which goes to the group itself.
+void test_a_group_of_ipv6_goes_to_the_links_that_asked(void)
+{
+#if IDEMIP_RUNS_QUERIER && IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IPV6
+    static const embed_u8 host[IDEMIP_IP6_ADDR_LEN] = {0xFEu, 0x80u, [15] = 0x99u};
+    multicast_router();
+    embed_u8 packet[72];
+    for (unsigned asked = 0u; asked < 2u; asked++)
+    {
+        const IdemIpIp6BuildArgs data = {
+            .src = r6_host[0], .dst = g_group6, .payload_len = 8u, .next_hdr = 17u, .hop_limit = 9u};
+        mmgr_buf_zero(packet, EMBED_SIZEOF(packet));
+        idemip_ip6_build(packet, &data);
+        const unsigned from = r_logged;
+        arrive(0u, packet, 48u);
+        TEST_ASSERT_EQUAL_UINT(asked, copies(from, 1u, g_mac6));
+        TEST_ASSERT_EQUAL_UINT(0u, copies(from, 0u, g_mac6));
+        if (asked != 0u)
+        {
+            TEST_ASSERT_EQUAL_UINT8(8u, idemip_ip6_hop_limit(r_log[from] + IDEMIP_ETH_HDR_LEN));
+        }
+        static const embed_u8 alert[8] = {IDEMIP_IP6_NH_ICMPV6, 0u, 5u, 2u, 0u, 0u, 1u, 0u};
+        const IdemIpIp6BuildArgs head = {
+            .src = host, .dst = g_group6, .payload_len = 32u, .next_hdr = IDEMIP_IP6_NH_HOPOPT, .hop_limit = 1u};
+        mmgr_buf_zero(packet, EMBED_SIZEOF(packet));
+        idemip_ip6_build(packet, &head);
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = packet + 40, .src = alert, .bytes = 8u);
+        packet[48] = (embed_u8)IDEMIP_ICMP6_MLD_REPORT;
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = packet + 56, .src = g_group6, .bytes = 16u);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = packet + 50,
+                   .val = idemip_icmp6_cksum_compute(packet + 48, 24u, host, g_group6), .width = MMGR_ENDIAN_16);
+        arrive(1u, packet, 72u);
+    }
+    (void)g_group4;
+#else
+    TEST_IGNORE_MESSAGE("the build has no multicast router");
+#endif
+}
+
 // The entry for a datagram that no next hop took has the guard of each entry.
 void test_the_entry_with_no_borrow_does_nothing(void)
 {

@@ -27,6 +27,7 @@ extern void test_a_label_goes_on_with_its_datagram(void);
 extern void test_a_datagram_with_no_option_gets_its_label(void);
 extern void test_the_label_counts_in_the_length_of_the_datagram(void);
 extern void test_a_label_that_the_next_link_does_not_take(void);
+extern void test_a_group_goes_only_where_its_label_can(void);
 extern void test_a_header_that_is_full_takes_no_label(void);
 extern void test_no_datagram_leaves_the_interfaces_with_parameters(void);
 
@@ -102,8 +103,9 @@ int main(void)
   run_test(test_a_datagram_with_no_option_gets_its_label, "test_a_datagram_with_no_option_gets_its_label", 353);
   run_test(test_the_label_counts_in_the_length_of_the_datagram, "test_the_label_counts_in_the_length_of_the_datagram", 379);
   run_test(test_a_label_that_the_next_link_does_not_take, "test_a_label_that_the_next_link_does_not_take", 413);
-  run_test(test_a_header_that_is_full_takes_no_label, "test_a_header_that_is_full_takes_no_label", 432);
-  run_test(test_no_datagram_leaves_the_interfaces_with_parameters, "test_no_datagram_leaves_the_interfaces_with_parameters", 442);
+  run_test(test_a_group_goes_only_where_its_label_can, "test_a_group_goes_only_where_its_label_can", 435);
+  run_test(test_a_header_that_is_full_takes_no_label, "test_a_header_that_is_full_takes_no_label", 476);
+  run_test(test_no_datagram_leaves_the_interfaces_with_parameters, "test_no_datagram_leaves_the_interfaces_with_parameters", 486);
 
   return UNITY_END();
 }

@@ -7,6 +7,7 @@
 // test/ is exempt from the src/ style rules, so this reads as plain host C.
 
 #include "test/support/ip4_host.h"
+#include "test/support/wire_audit.h"
 
 void setUp(void)
 {
@@ -408,6 +409,7 @@ void test_a_lease_comes_and_its_address_is_tested(void)
     TEST_ASSERT_EQUAL_HEX32(GATEWAY, first()->gw);
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_IP4_CONFIG_EV_LEASE | IDEMIP_IP4_CONFIG_EV_ADDRESS, events());
     TEST_ASSERT_EQUAL_UINT(1u, dhcp_count((embed_u8)IDEMIP_DHCP4_DISCOVER));
+    wire_audit_looked(WIRE_DHCP4_HOST_NAME);
 #endif
 }
 
@@ -1422,6 +1424,7 @@ void test_a_host_asks_for_the_routers_of_its_link(void)
     TEST_ASSERT_EQUAL_UINT(IDEMIP_IRDP_SOLICITATIONS, solicitations());
     TEST_ASSERT_EQUAL_HEX32(BROADCAST, idemip_ip4_dst(solicited(0u)->bytes + IDEMIP_ETH_HDR_LEN));
     TEST_ASSERT_EQUAL_UINT8(1u, idemip_ip4_ttl(solicited(0u)->bytes + IDEMIP_ETH_HDR_LEN));
+    wire_audit_looked(WIRE_ICMP4_RETIRED);
 #endif
 }
 

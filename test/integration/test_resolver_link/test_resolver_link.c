@@ -7,6 +7,7 @@
 // test/ is exempt from the src/ style rules, so this reads as plain host C.
 
 #include "test/support/ip4_host.h"
+#include "test/support/wire_audit.h"
 
 #define NAME "host.example"
 #define ANSWER 0xC0000263u
@@ -518,6 +519,7 @@ void test_a_name_has_the_answer_of_the_server_of_the_lease(void)
     TEST_ASSERT_NOT_EQUAL_UINT16(g_asked[0].port, g_asked[1].port);
     TEST_ASSERT_NOT_EQUAL_UINT16(g_asked[0].id, g_asked[1].id);
     has_answer(resolve(NAME), ANSWER);
+    wire_audit_looked(WIRE_DNS_EDNS_OPTION);
 }
 
 // RFC 1123 sec 6.1.4.2: the application gets each address of a name.

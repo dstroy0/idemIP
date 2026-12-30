@@ -36,6 +36,7 @@
 #include "src/tcp/tcp_out.h"
 
 #if IDEMIP_ENABLE_IPV6
+#include "src/igmp/querier.h"
 #include "src/nd/nd6.h"
 #include "src/nd/ndp.h"
 #endif
@@ -74,6 +75,7 @@ EMBED_ENUM_BYTE(IdemIpTickUnit, IDEMIP_TICK_UNIT_NONE = 0,
                 IDEMIP_TICK_UNIT_UDP_REASS,   ///< RFC 9868 sec 11.4, the UDP fragments of each binding
                 IDEMIP_TICK_UNIT_IGMP,        ///< RFC 9776 and RFC 2236 report delays
                 IDEMIP_TICK_UNIT_MLD6,        ///< RFC 2710 report delays
+                IDEMIP_TICK_UNIT_QUERIER,     ///< RFC 9776 sec 6 and RFC 9777 sec 7, the queries of a multicast router
                 IDEMIP_TICK_UNIT_NETIF,       ///< RFC 4862 sec 5.5.4 address lifetimes
                 IDEMIP_TICK_UNIT_TCP,         ///< the timers of each TCP connection
                 IDEMIP_TICK_UNIT_RESOLVER,    ///< the questions of the stub resolver
@@ -100,6 +102,7 @@ EMBED_ENUM_BYTE(IdemIpTickUnit, IDEMIP_TICK_UNIT_NONE = 0,
  * @var TickBindArgs::arp       the RFC 826 table, whose tick ages rows and whose dequeue releases
  *                              the frames held for resolution
  * @var TickBindArgs::ip4_reass the RFC 791 sec 3.2 reassembler
+ * @var TickBindArgs::querier   the multicast router part of IGMP and MLD, or null
  * @var TickBindArgs::igmp      the RFC 9776 and RFC 2236 group table. With a send path from Igmp.bind it sends its own
  *                              messages
  * @var TickBindArgs::output    the send path, with IDEMIP_ENABLE_IP_OUTPUT. With it, the ARP step sends the REQUEST
@@ -118,6 +121,9 @@ typedef struct
     embed_u8 *dispatch;
     embed_u8 *timeouts;
     embed_u8 *stats;
+#if IDEMIP_RUNS_QUERIER
+    embed_u8 *querier;
+#endif
 #if IDEMIP_ENABLE_IPV4
     embed_u8 *arp;
     embed_u8 *ip4_reass;

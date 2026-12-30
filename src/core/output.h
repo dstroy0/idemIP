@@ -370,19 +370,23 @@ typedef struct
  * @var OutputForwardArgs::payload     the octets behind that header, copied before the call returns
  * @var OutputForwardArgs::next_hop    the address to resolve, 4 octets or 16, in the order of the wire
  * @var OutputForwardArgs::probe       a gateway of IPv4 that needs a probe (@ref Ip4RouteAsk::addr), or 0
+ * @var OutputForwardArgs::probe6      a router of IPv6 on the link of @c netif that needs a probe (@ref
+ * Ip6Path::probe), or null
  * @var OutputForwardArgs::hdr_len     octets of @c hdr, the options of IPv4 among them
  * @var OutputForwardArgs::payload_len octets of @c payload
  * @var OutputForwardArgs::mtu         the MTU of the next link. A longer datagram of IPv4 goes in fragments
  * @var OutputForwardArgs::netif       the interface to send on
  * @var OutputForwardArgs::from        the interface it came on
  * @var OutputForwardArgs::probe_netif the interface of @c probe
- * @var OutputForwardArgs::cast        IDEMIP_PATH_UNICAST, or IDEMIP_PATH_BROADCAST for a directed broadcast
+ * @var OutputForwardArgs::cast        IDEMIP_PATH_UNICAST, IDEMIP_PATH_GROUP for a multicast group, or
+ *                                     IDEMIP_PATH_BROADCAST for a directed broadcast of IPv4
  */
 typedef struct
 {
     const embed_u8 *hdr;
     const embed_u8 *payload;
     const embed_u8 *next_hop;
+    const embed_u8 *probe6;
     embed_u32 probe;
     embed_u16 hdr_len;
     embed_u16 payload_len;

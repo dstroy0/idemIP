@@ -162,6 +162,7 @@ set(IDEMIP_SUITE_CAP_test_tcp_link TCP IPV4 IPV6 IP_OUTPUT)
 # The forwarding path has a case for each version of IP, and one version is enough.
 set(IDEMIP_SUITE_CAP_test_forward  IP_OUTPUT FORWARD)
 set(IDEMIP_SUITE_ONE_OF_test_forward IPV4 IPV6)
+set(IDEMIP_SUITE_CAP_test_querier  IP_OUTPUT FORWARD QUERIER IPV4 IPV6)
 set(IDEMIP_SUITE_CAP_test_router_link IP_OUTPUT FORWARD)
 set(IDEMIP_SUITE_ONE_OF_test_router_link IPV4 IPV6)
 set(IDEMIP_SUITE_CAP_test_security_router IPV4 IP4_SECURITY IP_OUTPUT FORWARD ICMP_ERRORS)
@@ -258,6 +259,18 @@ target_link_libraries(idemip_unity PRIVATE idemip idemip_warnings idemip_host_ho
 # Unity compares 64-bit values by itself where a pointer has 64 bits alone. The suites have such values on each target.
 target_compile_definitions(idemip_unity PRIVATE UNITY_SUPPORT_64)
 
+# What the library never sends, tested over each frame of each suite (test/support/wire_audit.h). The linker puts the check
+# in front of the two calls that a frame leaves by, the one to a driver and the one to the loopback interface. A link of the whole program has no such call left, and the build
+# that times the entries has a wrapper of its own.
+set(IDEMIP_WIRE_AUDIT OFF)
+if(UNIX AND NOT APPLE AND NOT IDEMIP_LTO AND NOT IDEMIP_WCET AND IDEMIP_SOURCES MATCHES "src/netif/dma\\.c")
+    set(IDEMIP_WIRE_AUDIT ON)
+endif()
+add_library(idemip_wire_audit OBJECT "${CMAKE_CURRENT_SOURCE_DIR}/support/wire_audit.c")
+target_include_directories(idemip_wire_audit PRIVATE "${unity_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}")
+target_link_libraries(idemip_wire_audit PRIVATE idemip idemip_warnings)
+target_compile_definitions(idemip_wire_audit PRIVATE UNITY_SUPPORT_64 IDEMIP_WIRE_AUDIT_WRAP=$<BOOL:${IDEMIP_WIRE_AUDIT}>)
+
 foreach(suite_src ${IDEMIP_SUITE_SOURCES})
     get_filename_component(suite_dir "${suite_src}" DIRECTORY)
     get_filename_component(suite_name "${suite_dir}" NAME)
@@ -303,6 +316,10 @@ foreach(suite_src ${IDEMIP_SUITE_SOURCES})
     )
     target_link_libraries(${suite_name} PRIVATE idemip idemip_warnings idemip_test_program idemip_host_hooks)
     target_compile_definitions(${suite_name} PRIVATE UNITY_SUPPORT_64)
+    target_sources(${suite_name} PRIVATE $<TARGET_OBJECTS:idemip_wire_audit>)
+    if(IDEMIP_WIRE_AUDIT)
+        target_link_options(${suite_name} PRIVATE "LINKER:--wrap=idemip_dma_tx_post,--wrap=idemip_loopif_output")
+    endif()
     # The build links many suites at the same time, so each link takes one job. The program is the same.
     if(IDEMIP_LTO AND IDEMIP_IPO_OK)
         target_link_options(${suite_name} PRIVATE $<$<C_COMPILER_ID:GNU>:-flto=1>)

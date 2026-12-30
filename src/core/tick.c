@@ -672,6 +672,21 @@ static void t_service_udp_reass(embed_u8 *work)
 
 #endif
 
+#if IDEMIP_RUNS_QUERIER
+// One Query of the router part for each step.
+static embed_bool t_service_querier(embed_u8 *work)
+{
+    const TickCtx *const ctx = T_CTX(work);
+    if (ctx->unit.querier == EMBED_NULL)
+    {
+        return EMBED_FALSE;
+    }
+    IDEMIP_QUERIER_IO(ctx->unit.querier)->tick_args.now_ms = ctx->now_ms;
+    Querier.tick(ctx->unit.querier);
+    return (embed_bool)(IDEMIP_QUERIER_IO(ctx->unit.querier)->status == IDEMIP_OK);
+}
+#endif
+
 // RFC 4862 sec 5.5.4, the address lifetimes.
 static embed_bool t_service_netif(embed_u8 *work)
 {
@@ -1139,6 +1154,11 @@ void idemip_tick_service(embed_u8 *work)
             t_service_udp_reass(work);
             break;
 #endif
+#if IDEMIP_RUNS_QUERIER
+        case IDEMIP_TICK_UNIT_QUERIER:
+            ran = t_service_querier(work);
+            break;
+#endif
         case IDEMIP_TICK_UNIT_NETIF:
             ran = t_service_netif(work);
             break;
@@ -1383,6 +1403,14 @@ static embed_u32 t_until(embed_u8 *work, embed_u32 now)
         Mld6.wait(ctx->unit.mld6);
         until = t_less(until, IDEMIP_MLD6_IO(ctx->unit.mld6)->until_ms);
     }
+#if IDEMIP_RUNS_QUERIER
+    if (ctx->unit.querier != EMBED_NULL)
+    {
+        IDEMIP_QUERIER_IO(ctx->unit.querier)->tick_args.now_ms = now;
+        Querier.wait(ctx->unit.querier);
+        until = t_less(until, IDEMIP_QUERIER_IO(ctx->unit.querier)->until_ms);
+    }
+#endif
     if (ctx->unit.netif != EMBED_NULL)
     {
         IDEMIP_NETIF_IO(ctx->unit.netif)->now_ms = now;

@@ -722,7 +722,7 @@ static IdemIpNetifAddr6State out_source6(embed_u8 *work, embed_u8 index)
 }
 
 // The hardware address of a default router into a row whose neighbor is not known. The router keeps the packet alive,
-// and its Redirect names the neighbor. A probe that the choice asks for is one that the link lost. RFC 4429 sec 3.2:
+// and its Redirect names the neighbor. A probe that the choice asks for goes with the next packet. RFC 4429 sec 3.2:
 // "It SHOULD forward the packet to a default router on the link in the hope that the packet will be redirected."
 static embed_bool out_by_router(embed_u8 *work, OutRow *row)
 {
@@ -1658,6 +1658,18 @@ static Ip6PathArgs out_path6_args(embed_u8 *work)
                          .on = IDEMIP_OUTPUT_NETIF_ANY};
 }
 
+// The probe of a router, whose minute starts now. One that finds no room in the ring goes with a later packet.
+static void out_probe6(embed_u8 *work, embed_u8 netif, const embed_u8 *router)
+{
+    embed_u8 *const cache = OUT_CTX(work)->nd6[netif];
+    if (out_solicit(work, netif, router, EMBED_NULL) == IDEMIP_OK)
+    {
+        IDEMIP_ND6_IO(cache)->tick_args.now_ms = OUT_IO(work)->now_ms;
+        IDEMIP_ND6_IO(cache)->router_args = (Nd6RouterArgs){.addr = router};
+        Nd6.router_probed(cache);
+    }
+}
+
 // RFC 4191 sec 3.5 has one solicitation for a better router that is not reachable. The path is in the Destination Cache
 // from now on and has no other probe, so the solicitation goes with the choice.
 // RFC 4191 sec 3.5: "A host MUST NOT probe a router's reachability in the absence of useful traffic that the host would
@@ -1681,8 +1693,7 @@ static IdemIpOutputError out_path6(embed_u8 *work, const OutputPath6Args *ask, I
     }
     if (error == IDEMIP_PATH_ERR_NONE && path->probed)
     {
-        // One that finds no room in the ring is one that the link lost.
-        (void)out_solicit(work, path->netif, path->probe, EMBED_NULL);
+        out_probe6(work, path->netif, path->probe);
     }
     // The two lists have one order, which the asserts above hold.
     return (IdemIpOutputError)error;
@@ -2541,16 +2552,16 @@ static embed_bool out_forward_ok(const OutputForwardArgs *args)
 #if IDEMIP_ENABLE_IPV4
     if (version == IDEMIP_IP4_VERSION)
     {
-        return (embed_bool)((args->cast == IDEMIP_PATH_UNICAST || args->cast == IDEMIP_PATH_BROADCAST) &&
-                            args->mtu >= IDEMIP_IP4_MIN_FORWARD_MTU && idemip_ip4_hdr_len(args->hdr) == args->hdr_len &&
+        return (embed_bool)(args->cast != IDEMIP_PATH_HOST && args->mtu >= IDEMIP_IP4_MIN_FORWARD_MTU &&
+                            idemip_ip4_hdr_len(args->hdr) == args->hdr_len &&
                             idemip_ip4_total_len(args->hdr) == (embed_u32)args->hdr_len + args->payload_len);
     }
 #endif
 #if IDEMIP_ENABLE_IPV6
     if (version == IDEMIP_IP6_VERSION)
     {
-        return (embed_bool)(args->cast == IDEMIP_PATH_UNICAST && args->mtu >= IDEMIP_IPV6_MIN_MTU &&
-                            args->hdr_len == IDEMIP_IPV6_HDR_LEN &&
+        return (embed_bool)((args->cast == IDEMIP_PATH_UNICAST || args->cast == IDEMIP_PATH_GROUP) &&
+                            args->mtu >= IDEMIP_IPV6_MIN_MTU && args->hdr_len == IDEMIP_IPV6_HDR_LEN &&
                             idemip_ip6_payload_len(args->hdr) == args->payload_len);
     }
 #endif
@@ -2577,12 +2588,42 @@ static embed_bool out_may_divide(const embed_u8 *hdr, embed_u8 version)
 }
 
 // The datagram into its row, whose way out_row had.
+// The hardware address of a datagram that needs no resolution: the one of its group, or the broadcast.
+//
+// RFC 1112 sec 6.4: "An IP host group address is mapped to an Ethernet multicast address by placing the low-order
+// 23-bits of the IP address into the low-order 23 bits of the Ethernet multicast address 01-00-5E-00-00-00 (hex)."
+static void out_forward_mac(embed_u8 *work, const OutWay *way, embed_u8 *mac)
+{
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = mac, .src = g_out_broadcast, .bytes = IDEMIP_MAC_LEN);
+#if IDEMIP_ENABLE_IPV4
+    if (way->cast == IDEMIP_PATH_GROUP && way->version == IDEMIP_IP4_VERSION)
+    {
+        embed_u8 *const unit = OUT_CTX(work)->units.ip4_addr;
+        // Explicit cast narrows the read to its width.
+        IDEMIP_IP4_ADDR_IO(unit)->mcast_args.group =
+            (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = way->next_hop, .width = MMGR_ENDIAN_32);
+        Ip4Addr.mcast_mac(unit);
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = mac, .src = IDEMIP_IP4_ADDR_IO(unit)->mac, .bytes = IDEMIP_MAC_LEN);
+    }
+#endif
+#if IDEMIP_ENABLE_IPV6
+    if (way->cast == IDEMIP_PATH_GROUP && way->version == IDEMIP_IP6_VERSION)
+    {
+        out_group_mac(mac, way->next_hop);
+    }
+#endif
+    (void)work;
+    (void)way;
+}
+
 static void out_place_forward(embed_u8 *work, embed_u8 index, const OutWay *way)
 {
     const OutputForwardArgs *const args = &OUT_IO(work)->forward_args;
     embed_u8 *const dgram = OUT_DGRAM_AT(work, index);
     embed_u8 *const frag = OUT_FRAG_AT(work, index);
-    out_start(work, index, way, IDEMIP_OUTPUT_NETIF_ANY, g_out_broadcast);
+    embed_u8 mac[IDEMIP_MAC_LEN];
+    out_forward_mac(work, way, mac);
+    out_start(work, index, way, IDEMIP_OUTPUT_NETIF_ANY, mac);
     OUT_ROW_AT(work, index)->f.from = args->from;
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = dgram, .src = args->hdr, .bytes = args->hdr_len);
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = dgram + args->hdr_len, .src = args->payload, .bytes = args->payload_len);
@@ -2649,6 +2690,12 @@ void idemip_output_forward(embed_u8 *work)
     if (args->probe != 0u)
     {
         out_probe(work, args->probe, args->probe_netif);
+    }
+#endif
+#if IDEMIP_ENABLE_IPV6
+    if (args->probe6 != EMBED_NULL)
+    {
+        out_probe6(work, args->netif, args->probe6);
     }
 #endif
     const embed_u8 index = out_row(work, &way);

@@ -32,6 +32,7 @@
 #include "src/udp/udp_reass.h"
 #include "src/udp/udplite.h"
 #include "support/borrows.h"
+#include "support/wire_audit.h"
 #include <unity.h>
 
 #define CANARY 0x5Au
@@ -644,6 +645,8 @@ static void run_options(void)
 void test_a_datagram_goes_with_its_options(void)
 {
     each_version(run_options);
+    wire_audit_looked(WIRE_UDP_UNSAFE);
+    wire_audit_looked(WIRE_UDP_EXPERIMENT);
 }
 
 // The octets of user data that make a datagram of @p size octets.

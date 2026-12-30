@@ -610,6 +610,26 @@ igmp_rec_put | for embed_u8 k = 0u; k < n; k++ | define | IGMP_RTX_SOURCES | the
 igmp_write_general | for embed_u8 i = ctx->cursor; i < IDEMIP_IGMP_GROUPS; i++ | define | IDEMIP_IGMP_GROUPS
 igmp_send | while held || igmp_hold(work) | define | IDEMIP_IGMP_ANSWERS + 2 | the message that waited, one of version 1 or 2, and the answers to a query or the one Report of a change
 
+[src/igmp/querier.c]
+querier_same | size idemip_bytes_eq width | define | IDEMIP_QUERIER_ADDR_LEN | one address
+querier_take | size mmgr_memor_cpy width | define | IDEMIP_QUERIER_ADDR_LEN | one address
+querier_write | size mmgr_memor_cpy width | define | IDEMIP_QUERIER_ADDR_LEN | one address
+idemip_querier_record | size mmgr_memor_cpy querier_width(a->ip_version) | define | IDEMIP_QUERIER_ADDR_LEN | one address
+querier_source_of | for embed_u8 i = 0u; i < g->nsrc; i++ | define | IDEMIP_QUERIER_SOURCES
+querier_named | for embed_word at = 0u; at < octets; at += width | packet | n / 4 : octets | the sources of a record
+querier_take | for embed_word next = 0u; next < octets; next += width | packet | n / 4 : octets | the sources of a record
+querier_keep_named | while i < g->nsrc | define | IDEMIP_QUERIER_SOURCES | each turn goes on or takes one source away
+querier_ask | for embed_u8 i = 0u; i < g->nsrc; i++ | define | IDEMIP_QUERIER_SOURCES
+idemip_querier_record | while at < IDEMIP_QUERIER_GROUPS && QUERIER_GROUP_AT(work, at)->ip_version != 0u | define | IDEMIP_QUERIER_GROUPS
+querier_lower | for embed_u8 i = 0u; i < g->nsrc && a->nsrc != 0u; i++ | define | IDEMIP_QUERIER_SOURCES
+querier_records | while left != 0u && at + head <= a->len | packet | n / 8 : a->len | each record has its fields or more
+querier_records | share | packet | n / 4 : 2 * IDEMIP_QUERIER_SOURCES + 1 @ QUERIER_IO(work)->message_args.len | each record has sources of its own, and the rows of the tables look at them for each source of the group two times and take them one time
+querier_age | while i < g->nsrc | define | IDEMIP_QUERIER_SOURCES | each turn goes on or takes one source away
+querier_code | while exp < 7u && (value >> (exp + 3u)) > most | constant | 7 | the exponent has three bits
+querier_write | for embed_u8 i = 0u; i < g->nsrc && owed != QUERIER_OWED_GROUP; i++ | define | IDEMIP_QUERIER_SOURCES
+querier_round | for embed_u8 i = 0u; i < g->nsrc && l->version == 0u; i++ | define | IDEMIP_QUERIER_SOURCES
+idemip_querier_wait | for embed_u8 s = 0u; s < g->nsrc && g->ip_version != 0u; s++ | define | IDEMIP_QUERIER_SOURCES
+
 [src/ip/ip4_forward.c]
 ip4_forward_source_route | while i < n | define | IDEMIP_IP4_HDR_MAX - IDEMIP_IPV4_HDR_LEN | each option has one octet or more
 

@@ -63,6 +63,8 @@ CHECKS = (
     ("secrets", ["tools/dev_env/secrets_scan.py"]),
     ("traceability", ["tools/dev_env/tracematrix.py", "--check"]),
     ("traceability cases", ["test/tracematrix_test.py"]),
+    ("behavior", ["tools/dev_env/behavior.py", "--check"]),
+    ("behavior cases", ["test/behavior_test.py"]),
     ("vector cases", ["test/acvp_test.py"]),
     ("crypto tables", ["tools/crypto/test_gen_crypto_vectors.py"]),
     ("crypto sources", ["tools/crypto/test_curate_crypto_vectors.py"]),

@@ -9,6 +9,7 @@
 // test/ is exempt from the src/ style rules, so this reads as plain host C.
 
 #include "test/support/ip4_host.h"
+#include "test/support/wire_audit.h"
 
 #include "src/icmp/icmp.h"
 #include "src/icmp/icmp_defines.h"
@@ -153,6 +154,8 @@ void test_a_label_goes_out_where_the_link_does_not_read_it(void)
     g_port.required_transmit = EMBED_TRUE;
     TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_NONE, say(&(OutputSend4Args){.netif = 0xFFu}));
     (void)last(g_with_implicit, 4u);
+    wire_audit_looked(WIRE_IP4_OPTION);
+    wire_audit_looked(WIRE_IP4_TIMESTAMP);
 }
 
 // RFC 1108 sec 2.7.3: "no datagram shall be transmitted with a Basic Security Option the value of which is outside of

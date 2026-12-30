@@ -57,6 +57,23 @@ extern void test_an_ipv6_host_does_not_forward(void);
 extern void test_a_packet_for_a_tentative_address_of_the_router_does_not_go_on(void);
 extern void test_a_malformed_extension_header_does_not_stop_a_packet(void);
 extern void test_a_hop_by_hop_option_does_not_stop_a_packet(void);
+extern void test_a_multicast_router_asks_each_link(void);
+extern void test_a_group_goes_to_the_links_that_asked(void);
+extern void test_a_group_ends_at_its_time_and_not_at_the_next_tick(void);
+extern void test_a_query_goes_out_at_the_time_of_its_tick(void);
+extern void test_the_wait_of_a_tick_has_the_next_query(void);
+extern void test_a_group_goes_from_the_sources_that_a_host_named(void);
+extern void test_no_source_route_leads_to_a_group(void);
+extern void test_a_multicast_router_is_a_member_of_its_own_group(void);
+extern void test_a_query_of_another_router(void);
+extern void test_a_report_from_no_host_of_the_link(void);
+extern void test_a_group_that_does_not_go_on(void);
+extern void test_a_group_with_no_place_in_the_send_path(void);
+extern void test_a_router_that_is_a_member_has_the_group_too(void);
+extern void test_each_form_of_a_query(void);
+extern void test_a_query_of_one_source_lowers_its_timer(void);
+extern void test_a_query_that_finds_no_place_waits(void);
+extern void test_a_group_of_ipv6_goes_to_the_links_that_asked(void);
 extern void test_the_entry_with_no_borrow_does_nothing(void);
 
 
@@ -157,7 +174,24 @@ int main(void)
   run_test(test_a_packet_for_a_tentative_address_of_the_router_does_not_go_on, "test_a_packet_for_a_tentative_address_of_the_router_does_not_go_on", 1498);
   run_test(test_a_malformed_extension_header_does_not_stop_a_packet, "test_a_malformed_extension_header_does_not_stop_a_packet", 1529);
   run_test(test_a_hop_by_hop_option_does_not_stop_a_packet, "test_a_hop_by_hop_option_does_not_stop_a_packet", 1564);
-  run_test(test_the_entry_with_no_borrow_does_nothing, "test_the_entry_with_no_borrow_does_nothing", 1589);
+  run_test(test_a_multicast_router_asks_each_link, "test_a_multicast_router_asks_each_link", 1709);
+  run_test(test_a_group_goes_to_the_links_that_asked, "test_a_group_goes_to_the_links_that_asked", 1752);
+  run_test(test_a_group_ends_at_its_time_and_not_at_the_next_tick, "test_a_group_ends_at_its_time_and_not_at_the_next_tick", 1804);
+  run_test(test_a_query_goes_out_at_the_time_of_its_tick, "test_a_query_goes_out_at_the_time_of_its_tick", 1825);
+  run_test(test_the_wait_of_a_tick_has_the_next_query, "test_the_wait_of_a_tick_has_the_next_query", 1842);
+  run_test(test_a_group_goes_from_the_sources_that_a_host_named, "test_a_group_goes_from_the_sources_that_a_host_named", 1875);
+  run_test(test_no_source_route_leads_to_a_group, "test_no_source_route_leads_to_a_group", 1899);
+  run_test(test_a_multicast_router_is_a_member_of_its_own_group, "test_a_multicast_router_is_a_member_of_its_own_group", 1971);
+  run_test(test_a_query_of_another_router, "test_a_query_of_another_router", 2010);
+  run_test(test_a_report_from_no_host_of_the_link, "test_a_report_from_no_host_of_the_link", 2065);
+  run_test(test_a_group_that_does_not_go_on, "test_a_group_that_does_not_go_on", 2106);
+  run_test(test_a_group_with_no_place_in_the_send_path, "test_a_group_with_no_place_in_the_send_path", 2192);
+  run_test(test_a_router_that_is_a_member_has_the_group_too, "test_a_router_that_is_a_member_has_the_group_too", 2238);
+  run_test(test_each_form_of_a_query, "test_each_form_of_a_query", 2298);
+  run_test(test_a_query_of_one_source_lowers_its_timer, "test_a_query_of_one_source_lowers_its_timer", 2370);
+  run_test(test_a_query_that_finds_no_place_waits, "test_a_query_that_finds_no_place_waits", 2402);
+  run_test(test_a_group_of_ipv6_goes_to_the_links_that_asked, "test_a_group_of_ipv6_goes_to_the_links_that_asked", 2442);
+  run_test(test_the_entry_with_no_borrow_does_nothing, "test_the_entry_with_no_borrow_does_nothing", 2481);
 
   return UNITY_END();
 }

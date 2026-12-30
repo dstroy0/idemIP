@@ -35,6 +35,11 @@ jobs:
       - name: Prove that the gate names each fault that goes into the tree
         run: python3 tools/dev_env/tracematrix.py --prove
 
+      - name: Check the pages of the behaviors against the cases
+        run: |
+          python3 test/behavior_test.py
+          python3 tools/dev_env/behavior.py --check
+
       # A server that has a limit of its rate can refuse the vectors of NIST. The files of an earlier run stay here.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
