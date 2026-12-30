@@ -65,12 +65,13 @@ typedef struct
 
 typedef struct
 {
-    embed_u8 *ndp;
+    embed_u8 *ndp;   // for an uplink that is bare, its Neighbor Discovery cache
     embed_u8 number; // its place in the order of the subnets
     embed_u8 runs;   // NdpIo::runs at the last look
     embed_bool uplink;
     embed_bool off_link;
     embed_bool manual;
+    embed_bool bare;
 } SubsPort;
 
 typedef struct
@@ -178,7 +179,7 @@ static embed_bool subs_open(const SubsCtx *ctx)
         const SubsPort *const port = &ctx->port[i];
         if (port->ndp != EMBED_NULL && port->uplink)
         {
-            embed_u8 *const cache = IDEMIP_NDP_IO(port->ndp)->bind_args.nd6;
+            embed_u8 *const cache = port->bare ? port->ndp : IDEMIP_NDP_IO(port->ndp)->bind_args.nd6;
             Nd6.router_any(cache);
             uplink = EMBED_TRUE;
             // Each term is a flag, so the bitwise form is the same truth with no branch for each one.
@@ -568,11 +569,17 @@ void idemip_ip6_subnets_if_bind(embed_u8 *work)
     SubsCtx *const ctx = SUBS_CTX(work);
     const Ip6SubnetsIfArgs *const args = &io->if_args;
     io->status = IDEMIP_ERR;
-    if (ctx->ready != SUBS_READY || args->ndp == EMBED_NULL || IDEMIP_NDP_IO(args->ndp)->bind_args.nd6 == EMBED_NULL)
+    const embed_bool bare = (embed_bool)(args->ndp == EMBED_NULL && args->uplink);
+    if (ctx->ready != SUBS_READY || (args->ndp == EMBED_NULL && !bare))
     {
         return;
     }
-    const embed_u8 index = IDEMIP_NDP_IO(args->ndp)->bind_args.index;
+    const embed_u8 *const cache = bare ? args->nd6 : IDEMIP_NDP_IO(args->ndp)->bind_args.nd6;
+    if (cache == EMBED_NULL)
+    {
+        return;
+    }
+    const embed_u8 index = bare ? args->index : IDEMIP_NDP_IO(args->ndp)->bind_args.index;
     if (index >= (embed_u8)IDEMIP_NETIF_COUNT)
     {
         return;
@@ -580,8 +587,12 @@ void idemip_ip6_subnets_if_bind(embed_u8 *work)
     SubsPort *const port = &ctx->port[index];
     const embed_bool numbered = subs_serves(port);
     const embed_u8 number = numbered ? port->number : ctx->numbers;
-    *port = (SubsPort){
-        .ndp = args->ndp, .number = number, .uplink = args->uplink, .off_link = args->off_link, .manual = args->manual};
+    *port = (SubsPort){.ndp = bare ? args->nd6 : args->ndp,
+                       .number = number,
+                       .uplink = args->uplink,
+                       .off_link = args->off_link,
+                       .manual = args->manual,
+                       .bare = bare};
     if (!numbered && !args->uplink)
     {
         ctx->numbers++;
@@ -696,6 +707,39 @@ void idemip_ip6_subnets_find(embed_u8 *work)
             io->live = (embed_bool)(row->state == SUBS_LIVE);
         }
     }
+}
+
+// RFC 7084 sec 4.4.1: "Each packet sent on a 6rd or native WAN interface MUST be directed such that its source IP
+// address is derived from the delegated prefix associated with the particular interface from which the packet is being
+// sent" RFC 7084 sec 4.4.1: "The CE router MUST allow different as well as identical delegated prefixes to be
+// configured via each (6rd or native) WAN interface."
+void idemip_ip6_subnets_sends(embed_u8 *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    Ip6SubnetsIo *const io = SUBS_IO(work);
+    const SubsCtx *const ctx = SUBS_CTX(work);
+    const Ip6SubnetsSendArgs *const args = &io->send_args;
+    io->status = IDEMIP_ERR;
+    io->live = EMBED_FALSE;
+    if (ctx->ready != SUBS_READY || args->src == EMBED_NULL || args->netif >= (embed_u8)IDEMIP_NETIF_COUNT)
+    {
+        return;
+    }
+    embed_bool other = EMBED_FALSE;
+    for (embed_u8 i = 0u; i < (embed_u8)IDEMIP_IP6_SUBNETS_PREFIXES; i++)
+    {
+        const SubsPrefix *const row = &ctx->prefix[i];
+        if (row->state == SUBS_LIVE && idemip_ip6_addr_prefix_eq(args->src, row->is.prefix, row->is.len))
+        {
+            const embed_bool here = (embed_bool)(row->is.netif == args->netif);
+            io->live = (embed_bool)(io->live || here);
+            other = (embed_bool)(other || (!here && row->is.netif != IDEMIP_IP6_SUBNETS_FIXED));
+        }
+    }
+    io->status = (ctx->port[args->netif].uplink && other && !io->live) ? IDEMIP_ERR : IDEMIP_OK;
 }
 
 // A prefix that ended keeps its row, so a router that had one time a prefix stays open. A packet from an address of an

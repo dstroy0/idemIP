@@ -302,6 +302,7 @@
 #include "src/netif/ip6_subnets.h" // RFC 7084 sec 4.3, RFC 9096
 #include "src/netif/loopif.h"      // RFC 1122 sec 3.2.1.3, RFC 4291 sec 2.5.3
 #include "src/netif/netif.h"       // the interface table
+#include "src/netif/sixrd_if.h"    // RFC 5969, RFC 4213 sec 3
 
 // --- core ----------------------------------------------------------------------------------------
 #include "src/core/stats.h"    // RFC 4293, RFC 4022 and RFC 4113 counters
@@ -351,6 +352,7 @@
 #include "src/ip/ip6_reass.h"    // RFC 8200 sec 4.5 reassembly
 #include "src/ip/ip6_select.h"   // RFC 6724
 #include "src/ip/ipv6.h"         // RFC 8200 sec 3 header
+#include "src/ip/sixrd.h"        // RFC 5969 addresses of a 6rd domain
 #include "src/mld/mld6.h"        // RFC 2710
 #include "src/nd/dad.h"          // RFC 4862 sec 5.4
 #include "src/nd/dnssl.h"        // RFC 8106 sec 5.2, sec 6.1

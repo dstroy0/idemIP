@@ -393,6 +393,8 @@ void test_the_check_of_a_source_address(void)
 // policies, the Code field is set to 5."
 //
 // RFC 7084 sec 4.5: "The IPv6 CE router SHOULD support ingress filtering in accordance with BCP 38 [RFC2827]."
+// RFC 4213 sec 3.6: "It is RECOMMENDED that the implementations provide a single knob to make it easier to for the
+// administrators to enable strict ingress filtering toward edge networks."
 void test_the_check_of_an_ipv6_source_address(void)
 {
 #if IDEMIP_ENABLE_IPV6 && IDEMIP_ENABLE_IP6_REVERSE_PATH
@@ -1063,6 +1065,259 @@ void test_the_operands_of_the_unit(void)
     Forward.if_bind(r.forward);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io()->status, "no bind has run");
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, from(0u));
+}
+
+// --- a 6rd tunnel --------------------------------------------------------------
+
+#if IDEMIP_RUNS_SIXRD_IF
+#define TUNNEL 2u
+static embed_u8 *g_sixrd;
+static embed_u8 *g_caches;
+static embed_u8 g_long[1500];
+
+// The tunnel over link 1, with its relay behind the gateway. Link 1 has no router of IPv6 any more.
+static void tunnel_open(void)
+{
+    static const SixrdDomain domain = {.prefix = {0x20u, 0x01u, 0x48u, 0x60u}, .relay = R4_FAR, .prefix_len = 32u};
+    idemip_test_borrow(&g_sixrd, IDEMIP_SIXRD_IF_BORROW, idemip_owner_sixrd_if);
+    idemip_test_borrow(&g_caches, IDEMIP_ND6_BORROW, idemip_owner_nd6);
+    Nd6.clear(g_caches);
+    SixrdIf.clear(g_sixrd);
+    SixrdIfIo *const tunnel = IDEMIP_SIXRD_IF_IO(g_sixrd);
+    tunnel->bind_args = (SixrdIfBindArgs){.netif = r.netif, .nd6 = g_caches, .index = TUNNEL, .link = 1u};
+    SixrdIf.bind(g_sixrd);
+    tunnel->up_args = (SixrdIfUpArgs){.domain = domain, .site = R4_OWN1, .now_ms = ROUTER_NOW};
+    SixrdIf.up(g_sixrd);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tunnel->status);
+    OutputIo *const out = IDEMIP_OUTPUT_IO(r.output);
+    out->bind_args.sixrd = g_sixrd;
+    Output.bind(r.output);
+    out->if_args = (OutputIfArgs){.nd6 = g_caches, .index = TUNNEL};
+    Output.if_bind(r.output);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
+    io()->if_args = (ForwardIfArgs){.nd6 = g_caches, .index = TUNNEL};
+    Forward.if_bind(r.forward);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    r_nd6(1u)->router_args = (Nd6RouterArgs){.addr = r6_next};
+    Nd6.router_set(r.nd6[1]);
+}
+
+static IdemIpStatus own_sends(embed_u16 len)
+{
+    OutputIo *const out = IDEMIP_OUTPUT_IO(r.output);
+    out->now_ms = ROUTER_NOW;
+    out->send6_args = (OutputSend6Args){.payload = g_long,
+                                        .dst = r6_far,
+                                        .src = r6_own[0],
+                                        .payload_len = len,
+                                        .proto = 253u,
+                                        .netif = IDEMIP_OUTPUT_NETIF_ANY};
+    Output.send6(r.output);
+    return out->status;
+}
+
+static void output_runs(embed_u32 now_ms)
+{
+    do
+    {
+        IDEMIP_OUTPUT_IO(r.output)->now_ms = now_ms;
+        Output.tick(r.output);
+    } while (IDEMIP_OUTPUT_IO(r.output)->status == IDEMIP_OK);
+}
+#endif
+
+// A ring with no room holds the datagrams of the tunnel, and the next packet has no place. One of another host is lost,
+// and this node can send its own again.
+void test_a_full_send_path_loses_the_packet_of_a_tunnel(void)
+{
+#if IDEMIP_RUNS_SIXRD_IF
+    tunnel_open();
+    r_room[1] = 0u;
+    (void)r_packet6(r6_host[0], r6_far, 8u);
+    unsigned taken = 0u;
+    while (from(0u) == IDEMIP_OK)
+    {
+        taken++;
+        TEST_ASSERT_LESS_THAN_UINT(64u, taken);
+    }
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_OUTPUT_DATAGRAMS, taken);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, io()->status);
+    TEST_ASSERT_EQUAL_UINT32(1u, r_count(IDEMIP_STAT_IP6_OUT_DISCARDS));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, own_sends(8u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, own_sends(1400u));
+    TEST_ASSERT_EQUAL_UINT32(1u, r_count(IDEMIP_STAT_IP6_OUT_DISCARDS));
+    r_room[1] = 100u;
+    output_runs(ROUTER_NOW);
+    TEST_ASSERT_EQUAL_UINT(taken, r_logged);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, own_sends(8u));
+#else
+    TEST_IGNORE_MESSAGE("the build has no 6rd tunnel");
+#endif
+}
+
+// A long packet waits in one row, and its fragments need another one. So no second one waits, and a tunnel that goes
+// down ends the rest of the first one.
+void test_a_long_packet_leaves_a_place_for_its_fragments(void)
+{
+#if IDEMIP_RUNS_SIXRD_IF
+    tunnel_open();
+    r_room[1] = 0u;
+    for (unsigned i = 1u; i < IDEMIP_OUTPUT_DATAGRAMS; i++)
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, own_sends(1400u));
+    }
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, own_sends(1400u));
+    r_room[1] = 100u;
+    output_runs(ROUTER_NOW);
+    TEST_ASSERT_EQUAL_UINT(2u * (IDEMIP_OUTPUT_DATAGRAMS - 1u), r_logged);
+#if IDEMIP_OUTPUT_DATAGRAMS == 2u
+    r_room[1] = 0u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, own_sends(1400u));
+    IDEMIP_SIXRD_IF_IO(g_sixrd)->down_args.now_ms = ROUTER_NOW;
+    SixrdIf.down(g_sixrd);
+    r_room[1] = 100u;
+    output_runs(ROUTER_NOW);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(3u, r_logged, "the first fragment had its row");
+    TEST_ASSERT_EQUAL_UINT32(1u, r_count(IDEMIP_STAT_IP6_OUT_DISCARDS));
+#endif
+#else
+    TEST_IGNORE_MESSAGE("the build has no 6rd tunnel");
+#endif
+}
+
+// RFC 4213 sec 3.5 has a new Identification for each datagram, and RFC 8200 sec 4.5 one for each packet in fragments. A
+// unit that gives none stops the packet.
+void test_a_tunnel_sends_nothing_with_no_identification(void)
+{
+#if IDEMIP_RUNS_SIXRD_IF && IDEMIP_ENABLE_IP4_IDENT && IDEMIP_ENABLE_IP6_IDENT
+    static embed_u8 kept[IDEMIP_IP4_IDENT_BORROW];
+    tunnel_open();
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = kept, .src = r.ident4, .bytes = EMBED_SIZEOF(kept));
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = r.ident4, .val = 0u, .bytes = EMBED_SIZEOF(kept));
+    (void)r_packet6(r6_host[0], r6_far, 8u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, from(0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, own_sends(8u));
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, own_sends(1400u), "the packet waits, and each fragment asks again");
+    TEST_ASSERT_EQUAL_UINT(0u, r_logged);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = r.ident4, .src = kept, .bytes = EMBED_SIZEOF(kept));
+    output_runs(ROUTER_NOW);
+    TEST_ASSERT_EQUAL_UINT(2u, r_logged);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = r.ident6, .val = 0u, .bytes = IDEMIP_IP6_IDENT_BORROW);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, own_sends(1400u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_ARGS, IDEMIP_OUTPUT_IO(r.output)->error);
+#else
+    TEST_IGNORE_MESSAGE("the build has no 6rd tunnel, or its identifications cannot fail");
+#endif
+}
+
+// The IPv4 link under the tunnel: one that is down, one with an MTU that no router forwards by (RFC 791 sec 3.2 has 68
+// octets), and one that has each datagram labelled (RFC 1108), which a header with no options cannot be.
+void test_a_link_that_cannot_have_the_datagram_of_a_tunnel(void)
+{
+#if IDEMIP_RUNS_SIXRD_IF
+    static const embed_u16 both = (embed_u16)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP);
+    NetifIo *const nf = IDEMIP_NETIF_IO(r.netif);
+    embed_u32 lost = 0u;
+    tunnel_open();
+    (void)r_packet6(r6_host[0], r6_far, 8u);
+#if IDEMIP_ENABLE_IP4_SECURITY
+    // RFC 1108 sec 2.3 has 0xAB as Unclassified and 0x3D as Top Secret.
+    static const Ip4SecurityTerm none[] = {{0u, 0u}};
+    static const Ip4SecuritySystem system = {
+        .in = {none, 1u}, .out = {none, 1u}, .level_max = 0x3Du, .level_min = 0xABu};
+    static const Ip4SecurityPort marks = {.system = &system,
+                                          .in = {none, 1u},
+                                          .out = {none, 1u},
+                                          .implicit = {.level = 0xABu},
+                                          .level_max = 0x3Du,
+                                          .level_min = 0xABu,
+                                          .required_transmit = EMBED_TRUE};
+    nf->if_args = (NetifIfArgs){.security = &marks, .index = 1u};
+    Netif.set_security(r.netif);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nf->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, own_sends(8u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_SECURITY, IDEMIP_OUTPUT_IO(r.output)->error);
+    lost++;
+    nf->if_args = (NetifIfArgs){.index = 1u};
+    Netif.set_security(r.netif);
+#endif
+    nf->if_args = (NetifIfArgs){.clear = both, .index = 1u};
+    Netif.set_flags(r.netif);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, own_sends(8u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_NO_ROUTE, IDEMIP_OUTPUT_IO(r.output)->error);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, from(0u));
+    lost += 2u;
+    r_bind_netif(1u, 60u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, own_sends(8u));
+    lost++;
+    TEST_ASSERT_EQUAL_UINT32(lost, r_count(IDEMIP_STAT_IP6_OUT_DISCARDS));
+    TEST_ASSERT_EQUAL_UINT(0u, r_logged);
+    // Positive control: a good link has both packets.
+    r_bind_netif(1u, 1500u);
+    r_learn4(1u, R4_GATEWAY, r_gateway_mac);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, own_sends(8u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, from(0u));
+    TEST_ASSERT_EQUAL_UINT(2u, r_logged);
+#else
+    TEST_IGNORE_MESSAGE("the build has no 6rd tunnel");
+#endif
+}
+
+// A datagram with no answer comes back for the message to its source. The packet of the tunnel alone loses its IPv4
+// header: a datagram of protocol 41 of another host is one of IPv4, and so is each other one.
+void test_what_comes_back_is_what_the_host_sent(void)
+{
+#if IDEMIP_RUNS_SIXRD_IF && IDEMIP_ENABLE_ICMP_ERRORS
+    OutputIo *const out = IDEMIP_OUTPUT_IO(r.output);
+    embed_u32 now = ROUTER_NOW;
+    tunnel_open();
+    ArpTable.clear(r.arp);
+    for (unsigned i = 0u; i < 4u; i++)
+    {
+        const embed_bool six = (embed_bool)(i == 0u || i == 3u);
+        embed_u8 *ip = EMBED_NULL;
+        if (six)
+        {
+            static const RouterAddr6 nobody = R6(1u, 0x55u);
+            ip = r_packet6(r6_host[0], (i == 0u) ? r6_far : nobody, 8u);
+        }
+        else
+        {
+            ip = r_datagram4(R4_HOST0, R4_HOST1, 0u, 60u);
+            ip[IDEMIP_IP4_OFF_PROTO] = (i == 1u) ? IDEMIP_SIXRD_PROTO : IDEMIP_IP4_PROTO_UDP;
+            idemip_ip4_recksum(ip);
+        }
+        ForwardInputArgs args = arrival(0u);
+        args.now_ms = now;
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input(&args));
+        // An entry for a neighbor of IPv6 is one of ndp, which this router does not have. It ends here.
+        output_runs(now);
+        if (i == 3u)
+        {
+            static const RouterAddr6 nobody = R6(1u, 0x55u);
+            Nd6Io *const nd = IDEMIP_ND6_IO(r.nd6[1]);
+            nd->neighbor_args = (Nd6NeighborArgs){.addr = nobody};
+            Nd6Cache.neighbor_find(r.nd6[1]);
+            TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nd->status);
+            nd->neighbor_args.index = nd->neighbor;
+            Nd6Cache.neighbor_remove(r.nd6[1]);
+            TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nd->status);
+        }
+        now += 60000u;
+        output_runs(now);
+        Output.undelivered(r.output);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
+        TEST_ASSERT_EQUAL_HEX16(six ? IDEMIP_ETHERTYPE_IPV6 : IDEMIP_ETHERTYPE_IPV4, idemip_eth_type(out->back.frame));
+        TEST_ASSERT_EQUAL_UINT16(IDEMIP_ETH_HDR_LEN + (six ? IDEMIP_IPV6_HDR_LEN + 8u : IDEMIP_IPV4_HDR_LEN + 60u),
+                                 out->back.len);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(r_mac[0], idemip_eth_dst(out->back.frame), IDEMIP_MAC_LEN);
+        const embed_u8 *const back = out->back.frame + IDEMIP_ETH_HDR_LEN;
+        TEST_ASSERT_EQUAL_UINT8(six ? 6u : 4u, back[0] >> 4);
+        TEST_ASSERT_EQUAL_MEMORY(ip + (six ? 8u : 12u), back + (six ? 8u : 12u), 8u);
+    }
+#else
+    TEST_IGNORE_MESSAGE("the build has no 6rd tunnel or no ICMP errors");
+#endif
 }
 
 // The counters are the caller's choice.

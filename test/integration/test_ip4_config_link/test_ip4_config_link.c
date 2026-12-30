@@ -6,6 +6,8 @@
 //
 // test/ is exempt from the src/ style rules, so this reads as plain host C.
 
+#include "src/nd/nd6.h"
+#include "src/netif/sixrd_if.h"
 #include "test/support/ip4_host.h"
 #include "test/support/wire_audit.h"
 
@@ -888,6 +890,134 @@ void test_a_static_address_gets_the_other_values_of_its_network(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, take_out(STATIC));
     run_for(20000u);
     TEST_ASSERT_TRUE(has(LEASE));
+#endif
+}
+
+#if IDEMIP_ENABLE_UDP && IDEMIP_RUNS_SIXRD_IF
+static embed_u8 *g_tunnel;
+// 2001:db8::/32 for the addresses of 192.0.2.0/24, with 192.0.2.1 as the relay.
+static const embed_u8 g_option_212[22] = {24u, 32u, 0x20u, 0x01u, 0x0Du, 0xB8u, [18] = 192u, 0u, 2u, 1u};
+
+static SixrdIfIo *tunnel(void)
+{
+    return IDEMIP_SIXRD_IF_IO(g_tunnel);
+}
+
+// The host is a 6rd router at its link.
+static void tunnel_host(void)
+{
+    static embed_u8 *caches;
+    host_up(EMBED_TRUE, EMBED_FALSE);
+    idemip_test_borrow(&g_tunnel, IDEMIP_SIXRD_IF_BORROW, idemip_owner_sixrd_if);
+    idemip_test_borrow(&caches, IDEMIP_ND6_BORROW, idemip_owner_nd6);
+    Nd6.clear(caches);
+    SixrdIf.clear(g_tunnel);
+    tunnel()->bind_args = (SixrdIfBindArgs){.netif = u.netif, .nd6 = caches, .index = 1u, .link = 0u};
+    SixrdIf.bind(g_tunnel);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tunnel()->status);
+    g_dhcp_cfg.sixrd = EMBED_TRUE;
+    conf()->bind_args.sixrd = g_tunnel;
+    Ip4Config.bind(u.conf);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, conf()->status);
+    g_serves = EMBED_TRUE;
+    g_domain = g_option_212;
+}
+#endif
+
+// RFC 5969 sec 7.1.1: "By default, receipt of a valid 6rd DHCP option by a 6rd-capable CE results in configuration of
+// the 6rd virtual interface and associated delegated prefix for use on the CE's LAN side." The tunnel has its address
+// when the interface has it, and it ends with the lease.
+//
+// RFC 5969 sec 4: "The prefix lifetimes advertised in Router Advertisements or used by DHCP on the CE LAN side MUST be
+// equal to or shorter than the IPv4 address lease time."
+// RFC 7084 sec 4.4.1: "The IPv6 CE router MUST support 6rd configuration via the 6rd DHCPv4 Option 212."
+// RFC 5969 sec 7.1: "A CE that allows IPv4 configuration by DHCP SHOULD implement this option."
+void test_a_lease_with_a_6rd_domain_brings_the_tunnel_up(void)
+{
+#if IDEMIP_ENABLE_UDP && IDEMIP_RUNS_SIXRD_IF
+    static const embed_u8 prefix[16] = {0x20u, 0x01u, 0x0Du, 0xB8u, 51u};
+    tunnel_host();
+    link_goes(EMBED_TRUE);
+    while (!has(LEASE))
+    {
+        TEST_ASSERT_EQUAL_HEX32_MESSAGE(0u, tunnel()->site, "the address is in its test");
+        run_for(10u);
+    }
+    TEST_ASSERT_EQUAL_HEX32(LEASE, tunnel()->site);
+    TEST_ASSERT_EQUAL_UINT8(40u, tunnel()->prefix_len);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(prefix, tunnel()->prefix, 16u);
+    TEST_ASSERT_EQUAL_HEX32(GATEWAY, tunnel()->up_args.domain.relay);
+    TEST_ASSERT_UINT32_WITHIN_MESSAGE(10u, g_now, tunnel()->up_args.now_ms, "the prefix has the clock of the call");
+    TEST_ASSERT_LESS_THAN_UINT32_MESSAGE(1000u, tunnel()->up_args.lease_s, "the test took a part of the lease");
+    TEST_ASSERT_GREATER_THAN_UINT32(980u, tunnel()->up_args.lease_s);
+    // A renewal has the whole lease again. The next one has no option, so the service is gone.
+    tunnel()->up_args.lease_s = 0u;
+    run_for(540000u);
+    TEST_ASSERT_EQUAL_UINT32(1000u, tunnel()->up_args.lease_s);
+    TEST_ASSERT_EQUAL_HEX32(LEASE, tunnel()->site);
+    g_domain = EMBED_NULL;
+    run_for(540000u);
+    TEST_ASSERT_TRUE(has(LEASE));
+    TEST_ASSERT_EQUAL_HEX32(0u, tunnel()->site);
+    // It comes back with the option, and it goes with the link.
+    g_domain = g_option_212;
+    g_lease_s = 0xFFFFFFFFu;
+    run_for(540000u);
+    TEST_ASSERT_EQUAL_HEX32(LEASE, tunnel()->site);
+    TEST_ASSERT_EQUAL_HEX32(0xFFFFFFFFu, tunnel()->up_args.lease_s);
+    link_goes(EMBED_FALSE);
+    run_for(1000u);
+    TEST_ASSERT_EQUAL_HEX32(0u, tunnel()->site);
+#else
+    TEST_IGNORE_MESSAGE("the build has no 6rd tunnel");
+#endif
+}
+
+// A node that sleeps past the end of its lease wakes with the last step of the test of the address due. The lease has
+// no second left, so the tunnel does not come up for it.
+void test_a_lease_that_is_over_brings_no_tunnel_up(void)
+{
+#if IDEMIP_ENABLE_UDP && IDEMIP_RUNS_SIXRD_IF
+    tunnel_host();
+    link_goes(EMBED_TRUE);
+    while (arp_count(0u, LEASE) < IDEMIP_ACD_PROBE_NUM)
+    {
+        run_for(10u);
+    }
+    g_now += 2000000u;
+    tunnel()->up_args.site = 0u;
+    for (unsigned i = 0u; i < 20u; i++)
+    {
+        conf()->tick_args = (Ip4ConfigTickArgs){.now_ms = g_now, .rand = 3u};
+        Ip4Config.tick(u.conf);
+    }
+    TEST_ASSERT_EQUAL_HEX32(0u, tunnel()->up_args.site);
+    TEST_ASSERT_EQUAL_HEX32(0u, tunnel()->site);
+    TEST_ASSERT_EQUAL_UINT32(g_now, tunnel()->down_args.now_ms);
+#else
+    TEST_IGNORE_MESSAGE("the build has no 6rd tunnel");
+#endif
+}
+
+// RFC 7084 sec 4.4.1: "If the CE router has obtained an IPv4 network address through some other means such as PPP, it
+// SHOULD use the DHCPINFORM request message [RFC2131] to request the 6rd DHCPv4 Option." No lease is known then, so the
+// tunnel gets none.
+void test_an_inform_brings_the_tunnel_up_too(void)
+{
+#if IDEMIP_ENABLE_UDP && IDEMIP_RUNS_SIXRD_IF && IDEMIP_ENABLE_DHCP4_INFORM
+    tunnel_host();
+    link_goes(EMBED_TRUE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, assign(STATIC, GATEWAY, EMBED_TRUE));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, inform());
+    tunnel()->up_args.lease_s = 7u;
+    run_for(20000u);
+    TEST_ASSERT_EQUAL_UINT(1u, dhcp_count((embed_u8)IDEMIP_DHCP4_INFORM));
+    TEST_ASSERT_EQUAL_HEX32(STATIC, tunnel()->site);
+    TEST_ASSERT_EQUAL_UINT32(0u, tunnel()->up_args.lease_s);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, take_out(STATIC));
+    TEST_ASSERT_EQUAL_HEX32(0u, tunnel()->site);
+#else
+    TEST_IGNORE_MESSAGE("the build has no 6rd tunnel or no DHCPINFORM");
 #endif
 }
 

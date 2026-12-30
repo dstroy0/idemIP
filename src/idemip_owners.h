@@ -88,6 +88,7 @@
     macro_(idemip_owner_ip4_config, "idemip.ip4_config") \
     macro_(idemip_owner_ip6_config, "idemip.ip6_config") \
     macro_(idemip_owner_ip6_subnets, "idemip.ip6_subnets") \
+    macro_(idemip_owner_sixrd_if, "idemip.sixrd_if") \
     macro_(idemip_owner_resolver, "idemip.resolver") \
     macro_(idemip_owner_ra, "idemip.ra") \
     macro_(idemip_owner_irdp_router, "idemip.irdp_router") \

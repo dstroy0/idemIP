@@ -805,8 +805,8 @@ void test_a_call_with_a_missing_part_is_refused(void)
 {
     embed_u8 *const unit = g_node[0].subnets;
     Ip6SubnetsIo *const io = subnets();
-    void (*const each[])(embed_u8 *) = {Ip6Subnets.if_bind, Ip6Subnets.generate, Ip6Subnets.learn, Ip6Subnets.find,
-                                        Ip6Subnets.passes,  Ip6Subnets.tick,     Ip6Subnets.wait};
+    void (*const each[])(embed_u8 *) = {Ip6Subnets.sends, Ip6Subnets.if_bind, Ip6Subnets.generate, Ip6Subnets.learn,
+                                        Ip6Subnets.find,  Ip6Subnets.passes,  Ip6Subnets.tick,     Ip6Subnets.wait};
     Ip6Subnets.clear(EMBED_NULL);
     for (unsigned i = 0u; i < EMBED_SIZEOF(each) / EMBED_SIZEOF(each[0]); i++)
     {
@@ -822,6 +822,19 @@ void test_a_call_with_a_missing_part_is_refused(void)
     io->if_args.ndp = EMBED_NULL;
     Ip6Subnets.if_bind(unit);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "no interface");
+    io->if_args = (Ip6SubnetsIfArgs){.uplink = EMBED_TRUE};
+    Ip6Subnets.if_bind(unit);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "an uplink with no caches");
+    io->if_args = (Ip6SubnetsIfArgs){.nd6 = g_port[LAN].nd, .index = IDEMIP_NETIF_COUNT, .uplink = EMBED_TRUE};
+    Ip6Subnets.if_bind(unit);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "no such uplink");
+    io->if_args = (Ip6SubnetsIfArgs){.ndp = EMBED_NULL};
+    io->send_args = (Ip6SubnetsSendArgs){.netif = 0u};
+    Ip6Subnets.sends(unit);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "no source");
+    io->send_args = (Ip6SubnetsSendArgs){.src = g_far, .netif = IDEMIP_NETIF_COUNT};
+    Ip6Subnets.sends(unit);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "no such interface for a packet");
     NdpIo *const ndp = IDEMIP_NDP_IO(g_port[LAN].ndp);
     ndp->bind_args = (NdpBindArgs){.index = 0u};
     io->if_args.ndp = g_port[LAN].ndp;

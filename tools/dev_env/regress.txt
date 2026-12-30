@@ -168,7 +168,7 @@ test_ip6_path.test_a_redirected_destination_that_does_not_answer_goes_through_th
 [an address of a delegated prefix counts at the interface that has it and not at its link]
 src/ip/ip6_path.c
 test_ip6_subnets_link.test_a_delegated_prefix_belongs_to_the_router_that_gave_it
--        return (io->live && io->netif == out) ? out : netif;
+-        return io->live ? out : netif;
 +        return netif;
 
 [a wide prefix of one more router makes the prefix of a SNAC router known-local]
@@ -396,3 +396,15 @@ test_tcp_send.test_an_ecn_echo_after_a_smaller_path_cuts_the_window
 -                        (embed_i32)(io->vars.snd_una - 1u - io->ctl.ecn_recover) <= 0);
 +    return (embed_bool)((io->ctl.flags & IDEMIP_TCP_CTL_RECOVER_SET) != 0u &&
 +                        (embed_i32)(io->vars.snd_una - 1u - io->ctl.recover) <= 0);
+
+[a message that came by an interface with no address gets no answer]
+src/core/dispatch.c
+test_sixrd_link.test_the_provider_can_ask_the_router_of_the_site
+-    const embed_u8 *const if_addr = (own != EMBED_NULL || ctx->to_group) ? own : idemip_ip6_dst(ip6);
++    const embed_u8 *const if_addr = own;
+
+[a path of a tunnel in the Destination Cache goes before a native router]
+src/ip/ip6_path.c
+test_sixrd_link.test_native_ipv6_goes_before_the_tunnel
+-        way.rank = (tunnel && way.rank == PATH6_ROUTE) ? PATH6_DEFAULT : way.rank;
++        way.rank = (tunnel && way.rank == PATH6_NONE) ? PATH6_DEFAULT : way.rank;

@@ -108,6 +108,12 @@ typedef struct
     embed_u32 dns[IDEMIP_DHCP4_DNS_MAX]; // the name servers of the lease
     embed_u8 dns_count;
 #endif
+#if IDEMIP_RUNS_SIXRD_IF
+    SixrdDomain sixrd;  // the 6rd domain of the lease
+    embed_u32 sixrd_s;  // the seconds of the lease, or 0 for the answer to an inform
+    embed_u32 sixrd_ms; // the time of its DHCPACK
+    embed_bool sixrd_given;
+#endif
 } ConfLease;
 #endif
 
@@ -280,6 +286,47 @@ static void conf_servers(embed_u8 *work, embed_bool in)
     IDEMIP_RESOLVER_IO(ctx->cfg.resolver)->learn_args =
         (ResolverLearnArgs){.addrs = addrs, .count = count, .netif = ctx->cfg.index, .source = IDEMIP_RESOLVER_DHCP};
     Resolver.learn(ctx->cfg.resolver);
+#else
+    (void)work;
+    (void)in;
+#endif
+}
+
+// The 6rd tunnel is up while the address of the lease is in use, and its prefix has no more time than the lease. A
+// DHCPACK with no option 212 ends it.
+//
+// RFC 5969 sec 7.1.1: "The presence of the OPTION_6RD DHCP option is an indication of the availability of the 6rd
+// service."
+// RFC 5969 sec 7.1: "A CE that allows IPv4 configuration by DHCP SHOULD implement this option."
+// RFC 7084 sec 4.4.1: "The IPv6 CE router MUST support 6rd configuration via the 6rd DHCPv4 Option 212."
+// RFC 7084 sec 4.4.1: "If the CE router has obtained an IPv4 network address through some other means such as PPP, it
+// SHOULD use the DHCPINFORM request message [RFC2131] to request the 6rd DHCPv4 Option."
+static void conf_tunnel(embed_u8 *work, embed_bool in)
+{
+#if IDEMIP_RUNS_SIXRD_IF
+    const ConfCtx *const ctx = CONF_CTX(work);
+    embed_u8 *const unit = ctx->cfg.sixrd;
+    if (unit == EMBED_NULL)
+    {
+        return;
+    }
+    SixrdIfIo *const io = IDEMIP_SIXRD_IF_IO(unit);
+    const embed_u32 lease_s = ctx->lease.sixrd_s;
+    const embed_u32 spent_s = (ctx->now_ms - ctx->lease.sixrd_ms) / 1000u;
+    // Neither the value that has no end nor the one that is not known runs down.
+    const embed_bool runs = (embed_bool)(lease_s != 0u && lease_s != 0xFFFFFFFFu);
+    // A node that slept past the end of the lease has no second of it left. The client takes the address back then.
+    if (in && ctx->lease.sixrd_given && (!runs || lease_s > spent_s))
+    {
+        io->up_args = (SixrdIfUpArgs){.domain = ctx->lease.sixrd,
+                                      .site = CONF_ROW_AT(work, CONF_FIRST)->addr,
+                                      .lease_s = runs ? lease_s - spent_s : lease_s,
+                                      .now_ms = ctx->now_ms};
+        SixrdIf.up(unit);
+        return;
+    }
+    io->down_args.now_ms = ctx->now_ms;
+    SixrdIf.down(unit);
 #else
     (void)work;
     (void)in;
@@ -706,6 +753,7 @@ static void conf_end(embed_u8 *work, embed_u8 index, ConfState state)
     {
         conf_route(work, EMBED_FALSE);
         conf_servers(work, EMBED_FALSE);
+        conf_tunnel(work, EMBED_FALSE);
         ctx->lease.informed = EMBED_FALSE;
     }
 #endif
@@ -1142,6 +1190,7 @@ static void conf_use(embed_u8 *work, embed_u8 index)
     {
         conf_route(work, EMBED_TRUE);
         conf_servers(work, EMBED_TRUE);
+        conf_tunnel(work, EMBED_TRUE);
     }
 #endif
 }
@@ -1736,6 +1785,12 @@ void idemip_ip4_config_dhcp_in(embed_u8 *work)
         EMBED_CALL(memor.cpy, MemoriaCfg, .dst = ctx->lease.dns, .src = dhcp->dns,
                    .bytes = EMBED_SIZEOF(ctx->lease.dns));
 #endif
+#if IDEMIP_RUNS_SIXRD_IF
+        ctx->lease.sixrd = dhcp->sixrd;
+        ctx->lease.sixrd_given = dhcp->sixrd_given;
+        ctx->lease.sixrd_s = informed ? 0u : dhcp->lease_s;
+        ctx->lease.sixrd_ms = ctx->now_ms;
+#endif
         conf_tell(work, IDEMIP_IP4_CONFIG_EV_LEASE);
     }
     // The address, the mask and the router of a static address stay as its user gave them.
@@ -1747,6 +1802,7 @@ void idemip_ip4_config_dhcp_in(embed_u8 *work)
     {
         conf_route(work, EMBED_TRUE);
         conf_servers(work, EMBED_TRUE);
+        conf_tunnel(work, EMBED_TRUE);
     }
     io->status = IDEMIP_OK;
 }

@@ -315,7 +315,7 @@ The cases of `test/` make this page, and `tools/dev_env/behavior.py --write` wri
 | The type of service is in the choice of a route. | RFC 1812 sec 5.2.4.3 rule 3 has the Type of Service of the datagram in the choice of its route, and in the look for the way back to its source. |  |
 | A recorded route has the address of the network. | RFC 1812 sec 5.3.13.5 has the address of this router on the network of the next hop, where the interface has two. |  |
 | The check of a source address. | RFC 1812 sec 5.3.8 has the check as an option per interface, and "it MUST be disabled by default". | RFC1812-5.3.8-SHOULD-1 RFC1812-5.3.8-MUST-1 RFC1812-5.3.8-MUST-2 |
-| The check of an ipv6 source address. | The strict method of RFC 3704 sec 2.2, which is off until a person asks for it. | RFC7084-4.5-SHOULD-3 |
+| The check of an ipv6 source address. | The strict method of RFC 3704 sec 2.2, which is off until a person asks for it. | RFC4213-3.6-SHOULD-6 RFC7084-4.5-SHOULD-3 |
 | The options of a datagram. | RFC 1812 sec 5.3.13.5: the router puts its address in a Record Route, the one of the interface that the datagram leaves by. An option in error gets a Parameter Problem, whose pointer is in the first octet of the word. | RFC1812-5.3.13.5-MUST-2 |
 | An interface with no address is no way out. | A route can name an interface that has no address yet, or none any more. It is no way out: the Record Route option would get 0.0.0.0, and an ARP Request with that sender is a probe. The source learns that there is no route. | RFC1812-4.2.2.2-MUST-1 |
 | A timestamp has the time by default. | RFC 1812 sec 5.3.13.6: the option has the time with no rule from the caller. RFC 791 sec 3.1 has the high order bit on a time that is not from midnight UT. | RFC1812-5.3.13.6-MUST-4 |
@@ -334,6 +334,11 @@ The cases of `test/` make this page, and `tools/dev_env/behavior.py --write` wri
 | A redirect for a neighbor. | RFC 4861 sec 8.2: the source is a neighbor, and the first hop is on its link. The message has the target, and its hardware address "if known". |  |
 | An interface that does not forward. | An interface that if_bind did not take is no way in and no way out. RFC 1122 sec 3.2.1.3 has a host discard what is not for it. | RFC1812-5.3.11-SHOULD-1 RFC1812-5.3.11-MUST-1 RFC1812-5.3.11-MUST-2 |
 | The operands of the unit. |  |  |
+| A full send path loses the packet of a tunnel. | A ring with no room holds the datagrams of the tunnel, and the next packet has no place. One of another host is lost, and this node can send its own again. |  |
+| A long packet leaves a place for its fragments. | A long packet waits in one row, and its fragments need another one. So no second one waits, and a tunnel that goes down ends the rest of the first one. |  |
+| A tunnel sends nothing with no identification. | RFC 4213 sec 3.5 has a new Identification for each datagram, and RFC 8200 sec 4.5 one for each packet in fragments. A unit that gives none stops the packet. |  |
+| A link that cannot have the datagram of a tunnel. | The IPv4 link under the tunnel: one that is down, one with an MTU that no router forwards by (RFC 791 sec 3.2 has 68 octets), and one that has each datagram labelled (RFC 1108), which a header with no options cannot be. |  |
+| What comes back is what the host sent. | A datagram with no answer comes back for the message to its source. The packet of the tunnel alone loses its IPv4 header: a datagram of protocol 41 of another host is one of IPv4, and so is each other one. |  |
 | A router with no counters. | The counters are the caller's choice. |  |
 
 ## `test_output`

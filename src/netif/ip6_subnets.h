@@ -43,10 +43,14 @@ EMBED_BEGIN_DECLS
  * @var Ip6SubnetsIfArgs::off_link the messages of the interface have the L flag clear. RFC 7084 sec 4.3 L-7 has both
  *                                 flags for a person to set
  * @var Ip6SubnetsIfArgs::manual   they have the A flag clear
+ * @var Ip6SubnetsIfArgs::nd6      the Neighbor Discovery cache of an uplink with no @c ndp, as a tunnel is
+ * @var Ip6SubnetsIfArgs::index    that uplink. An interface with @c ndp has its index there
  */
 typedef struct
 {
     embed_u8 *ndp;
+    embed_u8 *nd6;
+    embed_u8 index;
     embed_bool uplink;
     embed_bool off_link;
     embed_bool manual;
@@ -94,6 +98,13 @@ typedef struct
     const embed_u8 *addr; ///< an address, IDEMIP_IP6_ADDR_LEN octets
 } Ip6SubnetsFindArgs;
 
+/** @brief What sends takes: the source of a packet, and the interface that it goes by. */
+typedef struct
+{
+    const embed_u8 *src; ///< an address, IDEMIP_IP6_ADDR_LEN octets
+    embed_u8 netif;      ///< the interface
+} Ip6SubnetsSendArgs;
+
 /** @brief What passes takes: the two interfaces of a packet that a router forwards. */
 typedef struct
 {
@@ -117,7 +128,8 @@ typedef struct
  * @var Ip6SubnetsIo::netif    the interface that the prefix of a find came by, or IDEMIP_IP6_SUBNETS_FIXED
  * @var Ip6SubnetsIo::hint_len the length of a prefix that has room for each interface, or 0 with no interface. RFC 7084
  *                             sec 4.2 WPD-2: "one /64 for each of its interfaces, rounded up to the nearest nibble"
- * @var Ip6SubnetsIo::live     the prefix of a find is a delegated one now. Clear, its time is over
+ * @var Ip6SubnetsIo::live     the prefix of a find is a delegated one now. Clear, its time is over. After sends, the
+ *                             source is in a prefix that came by that interface
  */
 typedef struct
 {
@@ -125,6 +137,7 @@ typedef struct
     Ip6SubnetsGenerateArgs generate_args;
     Ip6SubnetsLearnArgs learn_args;
     Ip6SubnetsFindArgs find_args;
+    Ip6SubnetsSendArgs send_args;
     Ip6SubnetsPassArgs pass_args;
     Ip6SubnetsTickArgs tick_args;
 
@@ -167,6 +180,9 @@ typedef struct
  * @var Ip6SubnetsNs::learn   take the prefixes of one source, in place of those that it gave before
  * @var Ip6SubnetsNs::find    look for the delegated prefix of an address. OK where there is one, and ERR where there is
  *                            none. An address of an excluded prefix (RFC 6603) is in none
+ * @var Ip6SubnetsNs::sends   ask if a packet with a source can go by an interface. ERR for a source in a delegated
+ *                            prefix that another uplink gave, and in none that this one gave (RFC 7084 sec 4.4.1,
+ *                            6RD-5)
  * @var Ip6SubnetsNs::passes  ask if a packet can go between two interfaces. ERR between an uplink and another interface
  *                            until the router has a delegated prefix, or one of a person that is not private (RFC 7084
  *                            sec 4.1 G-3)
@@ -181,6 +197,7 @@ typedef struct
     void (*const generate)(embed_u8 *work);
     void (*const learn)(embed_u8 *work);
     void (*const find)(embed_u8 *work);
+    void (*const sends)(embed_u8 *work);
     void (*const passes)(embed_u8 *work);
     void (*const tick)(embed_u8 *work);
     void (*const wait)(embed_u8 *work);
@@ -191,6 +208,7 @@ void idemip_ip6_subnets_if_bind(embed_u8 *work);
 void idemip_ip6_subnets_generate(embed_u8 *work);
 void idemip_ip6_subnets_learn(embed_u8 *work);
 void idemip_ip6_subnets_find(embed_u8 *work);
+void idemip_ip6_subnets_sends(embed_u8 *work);
 void idemip_ip6_subnets_passes(embed_u8 *work);
 void idemip_ip6_subnets_tick(embed_u8 *work);
 void idemip_ip6_subnets_wait(embed_u8 *work);
@@ -201,6 +219,7 @@ EMBED_TABLE_STORAGE Ip6SubnetsNs Ip6Subnets EMBED_UNUSED = {.clear = idemip_ip6_
                                                             .generate = idemip_ip6_subnets_generate,
                                                             .learn = idemip_ip6_subnets_learn,
                                                             .find = idemip_ip6_subnets_find,
+                                                            .sends = idemip_ip6_subnets_sends,
                                                             .passes = idemip_ip6_subnets_passes,
                                                             .tick = idemip_ip6_subnets_tick,
                                                             .wait = idemip_ip6_subnets_wait};

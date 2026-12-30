@@ -47,6 +47,7 @@
 #include "src/ip/ip_path_defines.h"
 #include "src/ip/ipv4.h"
 #include "src/ip/ipv6_defines.h"
+#include "src/netif/sixrd_if.h"
 
 #if (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6) && IDEMIP_ENABLE_IP_OUTPUT
 
@@ -94,6 +95,9 @@ typedef struct
     embed_u8 *ip6_subnets; ///< the delegated prefixes of a router, or null. The forwarder reads it here too
 #endif
     embed_u32 share_key; ///< the word of RFC 4311 sec 2 load sharing, one draw per boot
+#endif
+#if IDEMIP_RUNS_SIXRD_IF
+    embed_u8 *sixrd; ///< the 6rd tunnel (sixrd_if.h), or null. A packet that goes by it gets an IPv4 header here
 #endif
 } OutputBindArgs;
 

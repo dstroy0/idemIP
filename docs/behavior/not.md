@@ -2,7 +2,7 @@
 
 The decisions of `tools/dev_env/tracematrix.txt` make this page, and `tools/dev_env/behavior.py --write` writes it.
 
-## Shown by a case: 339
+## Shown by a case: 346
 
 | Claim | Case | Positive control | Rules |
 | --- | --- | --- | --- |
@@ -26,7 +26,7 @@ The decisions of `tools/dev_env/tracematrix.txt` make this page, and `tools/dev_
 | The application stack is above this library. | `absent:(^\|_)(http\|mqtt\|ftp\|smtp\|tls\|ssh\|telnet)_(connect\|session\|server\|request\|login\|handshake)` | `http_request` | RFC1123-2 RFC1123-3 RFC1123-4 RFC1123-5 and 3 more |
 | The library has no BOOTP relay agent. | `absent:bootp_relay\|dhcp4_relay` | `bootp_relay` | RFC1542-4 |
 | The library has no BOOTP server. | `absent:bootps?_server\|bootp_reply_send` | `bootp_server` | RFC1542-5 |
-| The library has no PPP link. | `absent:(^\|_)ppp(oe)?(_\|$)` | `ppp_input` | RFC1812-3.3.5 |
+| The library has no PPP link. | `absent:(^\|_)ppp(oe)?(_\|$)` | `ppp_input` | RFC1812-3.3.5 RFC7084-4.4.1-MUST-3 |
 | The packet filter is above this library. | `absent:firewall\|packet_filter\|(^\|_)pf_rule\|netfilter` | `packet_filter_rule` | RFC1812-5.3.9 RFC4890-2.3-MUST-1 RFC4890-2.4-MUST-1 RFC4890-4-MUST-1 and 11 more |
 | A routing protocol is above this library, and gives its routes to the routing table. | `absent:(^\|_)(ospf\|ripng\|rip2\|bgp\|isis\|eigrp\|babel)(_\|$)` | `ospf_input` | RFC1812-7 |
 | The SNMP agent is above this library, and reads the counters of stats. | `absent:snmp_(input\|agent\|get\|set\|trap)` | `snmp_agent` | RFC1812-8 |
@@ -187,7 +187,6 @@ The decisions of `tools/dev_env/tracematrix.txt` make this page, and `tools/dev_
 | The stack has no IPsec. | `absent:ipsec\|isakmp\|(^\|_)(esp\|ah)_(in\|out\|input\|output\|encap\|decap\|sa)` | `esp_output` | RFC4861-11.2-MUST-1 RFC4861-11.2-MUST-2 RFC8504-13-SHOULD-1 RFC8504-13.1-SHOULD-1 and 4 more |
 | The client puts no option in the 'sname' and 'file' fields. | `test_ip4_config_link.test_a_lease_comes_and_its_address_is_tested` | `test_wire_audit.test_the_audit_catches_the_other_fields_of_dhcp` | RFC2131-4.1-MUST-4 RFC2131-4.1-MUST-5 RFC2131-4.1-MUST-6 RFC2131-4.1-MUST-7 and 1 more |
 | No step of the forwarding uses the Flow Label. | `test_router_link.test_a_router_sends_on_what_it_does_not_read` | `test_router_link.test_a_router_reads_the_same_packets_when_they_are_for_itself` | RFC8504-5.1-MUST-8 |
-| The library has no tunnel of IPv6 in IPv4. | `absent:tunnel\|6in4\|sit_(input\|output)` | `ip4_tunnel_output` | RFC8504-10.1.1-MUST-1 |
 | The library has no Mobile IPv6. | `absent:mobile_?ip\|home_agent\|binding_update` | `home_agent_find` | RFC8504-14.2-SHOULD-1 |
 | The library sends no UNSAFE option. | `test_udp_out.test_a_datagram_goes_with_its_options` | `test_wire_audit.test_the_audit_catches_the_udp_options_that_are_not_sent` | RFC9868-10-MUST-13 RFC9868-10-MUST-14 RFC9868-12-MUST-2 |
 | The library sends no EXP option. | `test_udp_out.test_a_datagram_goes_with_its_options` | `test_wire_audit.test_the_audit_catches_the_udp_options_that_are_not_sent` | RFC9868-10-SHOULD-5 |
@@ -203,7 +202,6 @@ The decisions of `tools/dev_env/tracematrix.txt` make this page, and `tools/dev_
 | The library has the Kinds 172 and 174 alone. | `absent:accecn\w*exp\|ACC_ECN_EXP` | `TCP_OPT_ACCECN_EXPERIMENT` | RFC9768-7-SHOULD-1 |
 | The library has no PPP interface. | `absent:(^\|_)ppp(oe)?(_\|$)` | `ppp_input` | RFC7084-4.2-MUST-9 RFC7084-4.2-MUST-10 |
 | The library has no dynamic routing protocol. | `absent:(^\|_)(ospf\|ripng\|rip2\|bgp\|isis\|eigrp\|babel)(_\|$)` | `ospf_input` | RFC7084-4.2-MUST-24 |
-| The library has no 6rd tunnel. | `absent:6rd\|sixrd` | `ip4_6rd_encap` | RFC7084-4.4.1-MUST-1 RFC7084-4.4.1-MUST-2 RFC7084-4.4.1-SHOULD-2 RFC7084-4.4.1-MUST-3 and 6 more |
 | The library has no DS-Lite tunnel. | `absent:ds_?lite\|softwire` | `dslite_encap` | RFC7084-4.4.2-MUST-1 RFC7084-4.4.2-MUST-2 RFC7084-4.4.2-MUST-3 RFC7084-4.4.2-SHOULD-2 and 1 more |
 | The receiver keeps each octet that it reported until the application takes it, so it discards no reported data. | `test_tcp_link.test_a_link_that_loses` | `test_tcp_send.test_an_ack_has_the_blocks_above_a_hole` | RFC2018-8-MUST-1 RFC2018-8-MUST-2 RFC2018-8-MUST-3 |
 | The client sends no Authentication option. | `test_ip6_config_link.test_a_router_with_the_m_flag_gives_an_address` | `test_wire_audit.test_the_audit_catches_an_option_of_dhcpv6_that_is_not_sent` | RFC9915-20.2-MUST-1 |
@@ -225,14 +223,13 @@ The decisions of `tools/dev_env/tracematrix.txt` make this page, and `tools/dev_
 | The resolver sends each question to one server, and no question to a group or a broadcast address. | `test_resolver_link.test_a_name_has_the_answer_of_the_server_of_the_lease` | `test_wire_audit.test_the_audit_catches_a_question_to_a_group` | RFC1123-6.1.3.2-MUST-7 RFC1123-6.1.3.2-SHOULD-5 |
 | The resolver asks for the types A, AAAA and PTR, and each one has its own format. | `test_resolver_link.test_a_name_has_the_answer_of_the_server_of_the_lease` | `test_wire_audit.test_the_audit_catches_another_question` | RFC1123-6.1.3.5-MUST-1 |
 | The library has no MD type and no MF type. | `absent:TYPE_(MD\|MF)$` | `DNS_TYPE_MD` | RFC1123-6.1.3.6-MUST-2 |
-| The library has no IPsec. | `absent:ipsec\|isakmp\|(^\|_)(esp\|ah)_(in\|out\|input\|output\|encap\|decap\|sa)` | `esp_input` | RFC4821-5.3-MUST-1 RFC3168-9.2-MUST-1 RFC3168-9.2-SHOULD-1 RFC3168-9.2.1-SHOULD-1 and 11 more |
+| The library has no IPsec. | `absent:ipsec\|isakmp\|(^\|_)(esp\|ah)_(in\|out\|input\|output\|encap\|decap\|sa)` | `esp_input` | RFC4821-5.3-MUST-1 RFC3168-9.2-MUST-1 RFC3168-9.2-SHOULD-1 RFC3168-9.2.1-SHOULD-1 and 12 more |
 | The sender does not delay data for a probe. | `absent:probe_(delay\|hold)_data\|delay_for_probe` | `tcp_probe_hold_data` | RFC4821-7.4-SHOULD-3 |
 | A probe of TCP and the segments behind it share no data, so the other method of the section is in use. | `absent:probe_overlap\|overlap_probe` | `tcp_probe_overlap` | RFC4821-10.1-SHOULD-1 |
 | The library has no DCCP. | `absent:dccp` | `dccp_input` | RFC8899-1.3-MUST-1 |
 | The sender counts the octets that each ACK acknowledges, and the formula of this rule is the other way of the section. | `test_tcp_out.test_congestion_avoidance_counts_bytes_acked_per_rfc_3465` | `test_tcp_out.test_slow_start_grows_cwnd_by_the_lesser_of_n_and_smss` | RFC5681-3.1-SHOULD-6 |
 | The forwarder has no active queue management, so it never sets CE. | `absent:(^\|_)(aqm\|codel\|pie_drop\|red_drop)` | `forward_codel` | RFC3168-5-SHOULD-2 RFC3168-5-MUST-2 RFC3168-5-MUST-3 |
 | It is about a use of ECT(1) that the library does not have. | `absent:l4s\|ect1_(send\|mark)\|dualq` | `tcp_ect1_send` | RFC3168-20.2-SHOULD-1 |
-| The library has no tunnel of IP in IP. | `absent:tunnel\|(^\|_)ipip\|encap_ip` | `ipip_output` | RFC3168-9.1.1-MUST-1 RFC3168-9.1.1-MUST-2 RFC3168-9.1.1-SHOULD-1 RFC3168-9.1.1-SHOULD-2 and 1 more |
 | The library has no TCP MD5 option. | `absent:tcp_md5\|md5_sig(?!nature)` | `tcp_md5_sign` | RFC5925-1.2-MUST-1 RFC5925-8-MUST-1 RFC5925-8-SHOULD-1 RFC5925-8-MUST-2 and 1 more |
 | The library has no Binary Labels. | `absent:binary_label\|bit_?string` | `dns_bitstring_label` | RFC6891-5-MUST-1 |
 | The cache has a place for addresses alone, so no OPT record goes into it. | `absent:cache\w*_opt(_\|$)\|opt_(rr_)?cache` | `dns_cache_opt_record` | RFC6891-6.1.1-MUST-2 RFC6891-6.2.1-MUST-1 |
@@ -256,7 +253,7 @@ The decisions of `tools/dev_env/tracematrix.txt` make this page, and `tools/dev_
 | It is a rule for a token ring, and each interface is Ethernet. | `absent:token_ring\|802_?5` | `token_ring_input` | RFC1542-2.4-SHOULD-1 RFC1542-2.4-SHOULD-2 |
 | RFC 2131 Table 5 has an address in the field only for a client that uses the address, and the interface then answers for it. | `test_dhcp4.test_each_message_keeps_to_table_5` | `test_dhcp4.test_the_discover_carries_the_table_5_fields` | RFC1542-3.3-MUST-1 |
 | The client takes the first offer, and it waits for no other. | `test_dhcp4.test_bound_discards_an_offer_an_ack_and_a_nak` | `test_dhcp4.test_an_offer_records_the_parameters_and_moves_to_requesting` | RFC8925-3.2-MUST-6 |
-| The library has no VPN. | `absent:(^\|_)vpn(_\|$)\|tunnel` | `vpn_up` | RFC8335-8-MUST-3 |
+| The library has no VPN. | `absent:(^\|_)vpn(_\|$)` | `vpn_up` | RFC8335-8-MUST-3 |
 | The library has no PIM-SSM. | `absent:(^\|_)pim(6\|_\|$)` | `pim_input` | RFC4607-5.2-MUST-4 |
 | The router part tells no other router what a host asked for. | `absent:(igmp\|mld\|mcast\|querier)\w*_(proxy\|upstream)` | `igmp_proxy_join` | RFC4607-5.2-MUST-6 |
 | The library has no routing protocol for groups, and the forwarding of a group has the check itself. | `absent:(^\|_)pim(6\|_\|$)\|dvmrp\|mospf\|cbt_` | `dvmrp_probe` | RFC4607-7.4-SHOULD-1 |
@@ -322,6 +319,14 @@ The decisions of `tools/dev_env/tracematrix.txt` make this page, and `tools/dev_
 | The router part has the whole of IGMPv3 and of MLDv2, and not the lightweight form. | `absent:lw_?(igmp\|mld)\|lightweight` | `lw_igmpv3_join` | RFC5790-6.1.2-MUST-1 RFC5790-7.1-MUST-1 |
 | The library has no translator between IPv6 and IPv4. | `absent:(^\|_)siit\|nat64_(input\|output\|translate)\|clat` | `nat64_translate` | RFC7739-4-MUST-1 |
 | The largest window of TCP is below 2^30 octets, so no segment is half of the sequence space ahead. | `test_tcp_window.test_the_window_stays_within_what_the_field_can_offer` | `test_tcp_out.test_a_zero_offered_window_sends_nothing` | RFC9187-4-MUST-1 |
+| It is a rule for the Border Relay of a provider, and the library is the router of a site. | `test_sixrd.test_a_packet_for_another_site_does_not_go_on` | `test_sixrd.test_the_two_source_addresses_of_a_packet_agree` | RFC5969-7.2-MUST-1 RFC5969-7.2-MUST-2 RFC5969-8-MUST-2 RFC5969-9.1-MUST-1 and 1 more |
+| The library has the static MTU of a tunnel, and RFC 4213 sec 3.2 has the dynamic one as OPTIONAL. | `test_sixrd_link.test_a_packet_of_the_site_goes_to_the_relay` | `test_sixrd_link.test_a_short_link_divides_the_datagram` | RFC4213-3.2-SHOULD-1 RFC4213-3.2.2-SHOULD-1 RFC4213-3.2.2-SHOULD-2 |
+| The library has no check of the link that a datagram of a tunnel came by, which RFC 4213 sec 3.6 has as a MAY. | `test_sixrd_link.test_a_datagram_of_the_tunnel_can_come_by_another_link` | `test_sixrd_link.test_a_packet_that_is_not_for_this_site_or_lies_goes_no_further` | RFC4213-3.6-SHOULD-2 RFC4213-3.6-SHOULD-3 RFC4213-3.6-SHOULD-4 |
+| The router does not test if its relay answers, and RFC 5969 sec 8 has that as not necessary for the operation of 6rd. | `test_sixrd_link.test_a_quiet_tunnel_sends_nothing` | `test_sixrd_link.test_the_probe_of_a_neighbor_has_an_answer` | RFC5969-8-MUST-1 RFC4213-3.8-SHOULD-1 |
+| The library counts the pairs of ECN fields that no tunnel makes, and it raises no alarm. | `test_sixrd_link.test_a_mark_of_congestion_comes_through_the_tunnel` | `test_sixrd_link.test_a_packet_that_is_not_for_this_site_or_lies_goes_no_further` | RFC6040-4.2-SHOULD-2 RFC6040-4.2-MUST-6 |
+| The two ends of a 6rd tunnel have their configuration, and no protocol finds one. | `test_sixrd_if.test_a_tunnel_that_is_down_has_no_peer` | `test_sixrd_if.test_the_row_and_the_route_go_with_the_domain` | RFC6040-4.3-MUST-3 RFC6040-4.3-MUST-4 RFC6040-4.3-MUST-5 |
+| No protocol of a 6rd tunnel asks for a mode of the ECN field. | `absent:tunnel_ecn\|ecn_(request\|negotiat)` | `tunnel_ecn_mode_request` | RFC6040-4.4-MUST-1 RFC6040-4.4-MUST-2 RFC6040-4.4-SHOULD-1 RFC6040-4.4-SHOULD-2 |
+| The caller names the type of the records in each question, so the resolver has no choice to make. | `test_dns.test_query_refuses_a_type_it_cannot_ask` | `test_dns.test_an_aaaa_answer_is_sixteen_octets` | RFC4213-2.2-MUST-2 |
 | RFC 4291 sec 2.5.7 has a new implementation treat the prefix as Global Unicast, so a router sends its packets on. | `test_forward.test_a_router_sends_a_site_local_destination_on` | `test_forward.test_the_check_of_an_ipv6_source_address` | RFC3879-4-SHOULD-1 |
 | A datagram with a step at this router goes no further by default, as RFC 7126 sec 4.3.5 and RFC 1122 sec 3.3.5 have it. DispatchIfArgs::source_routing turns it on. | `test_router_link.test_no_source_route_leads_to_a_group` | `test_router_link.test_a_source_route_takes_each_step_of_this_router` | RFC1812-5.3.13.4-MUST-2 |
 | The library has the part of a router that the hosts talk to, and no protocol between routers, as PIM is. | `absent:(^\|_)pim(6\|_\|$)\|dvmrp\|mospf\|cbt_` | `pim_join` | RFC4607-5.2-MUST-1 |
@@ -345,13 +350,15 @@ The decisions of `tools/dev_env/tracematrix.txt` make this page, and `tools/dev_
 | RFC 6298 sec 2 takes the first sample that comes, and the round trip of a SYN that went one time is one. | `test_tcp_send.test_the_answer_of_a_syn_starts_the_connection` | `test_tcp_out.test_a_sample_taken_across_a_retransmission_is_refused` | RFC3390-6-SHOULD-1 |
 | RFC 9776 has a listener take a Query with the option alone, so the library reads the option in IGMP. | `test_dispatch.test_an_igmp_query_the_rfc_9776_security_rules_ignore_reaches_no_table` | `test_dispatch.test_an_igmp_query_with_a_good_checksum_is_processed` | RFC2113-2.2-MUST-1 |
 | RFC 8415 took the delayed authentication protocol away, so no message has what the clause asks for. | `absent:delayed_auth` | `dhcp6_delayed_auth` | RFC3646-6-SHOULD-1 RFC3646-6-SHOULD-4 |
+| A 6rd tunnel has no link-local address. RFC 5969 sec 9 has one only where it is needed, and no communication with such an address. | `test_sixrd_link.test_no_group_and_no_link_local_address_is_in_the_tunnel` | `test_sixrd_link.test_a_packet_of_the_site_goes_to_the_relay` | RFC4213-3.7-MUST-1 |
+| RFC 6040 updates this document, and its sec 4.2 has one table for the way out of a tunnel, whatever the mode of the way in is. | `test_sixrd_link.test_a_mark_of_congestion_comes_through_the_tunnel` | `test_sixrd_link.test_a_packet_that_is_not_for_this_site_or_lies_goes_no_further` | RFC3168-9.1.1-SHOULD-2 RFC3168-9.1.2-SHOULD-1 |
 
 ## Not shown by a case yet: 0
 
 | Claim | Rules |
 | --- | --- |
 
-## Shown by the words of the rule: 208
+## Shown by the words of the rule: 211
 
 | Claim | Rules |
 | --- | --- |
@@ -443,6 +450,7 @@ The decisions of `tools/dev_env/tracematrix.txt` make this page, and `tools/dev_
 | It lists the changes from RFC 4294, and the sections before it have each rule. | RFC8504-B |
 | It has the rules for the authors of later options. | RFC9868-13 |
 | It has the rules for the registry of IANA. | RFC9868-26 |
+| It lists the changes from RFC 2893, and the sections before it have each rule. | RFC4213-8 |
 | It is a rule for the text of a new option, and the place of a split says nothing here. | RFC3396-6-MUST-3 |
 | It is about the words of the document, and no step. | RFC8201-1-MUST-2 |
 | It is a question that the section answers, and no step. | RFC8201-5-MUST-1 |
@@ -563,3 +571,5 @@ The decisions of `tools/dev_env/tracematrix.txt` make this page, and `tools/dev_
 | It is a rule for a switch. | RFC3590-4-MUST-4 |
 | It tells how an attack or an algorithm works, and gives no rule. | RFC815-3-MUST-1 RFC1337-5.2-MUST-1 RFC1858-3.2.2-MUST-1 RFC3128-2.2-MUST-1 |
 | It tells what an earlier document has, and the clause of that document has its own row. | RFC1858-3-MUST-1 RFC1858-4.2-MUST-1 RFC6274-3.13.2.12-SHOULD-1 RFC6274-4.2.1-MUST-1 and 2 more |
+| It is a rule for the provider, who gives the domain its prefix. | RFC5969-4-SHOULD-1 RFC5969-11-MUST-1 |
+| It is a rule for the author of another marking scheme. | RFC6040-4-SHOULD-1 |

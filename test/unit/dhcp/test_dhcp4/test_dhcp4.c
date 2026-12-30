@@ -3102,6 +3102,117 @@ static const IdemIpDhcp4Cfg g_cfg_v6 = {.chaddr = g_mac_a,
                                         .broadcast = EMBED_TRUE,
                                         .v6only = EMBED_TRUE};
 
+// --- RFC 5969 sec 7.1.1, the 6rd option --------------------------------------
+
+#if IDEMIP_RUNS_SIXRD
+// The domain of the example of sec 7.1.1.
+static const embed_u8 g_sixrd_option[IDEMIP_SIXRD_DHCP4_OPTION_MIN + 4u] = {
+    8u, 32u, 0x20u, 0x01u, 0x0Du, 0xB8u, [18] = 10u, 0u, 0u, 1u, 10u, 0u, 0u, 2u};
+
+static embed_bool asks_for_sixrd(void)
+{
+    embed_u8 n = 0u;
+    const embed_u8 *const v = opt_find(g_out, IDEMIP_DHCP4_IO(work_a)->len, IDEMIP_DHCP4_OPT_PARAM_LIST, &n);
+    TEST_ASSERT_NOT_NULL(v);
+    for (embed_u8 i = 0u; i < n; i++)
+    {
+        if (v[i] == IDEMIP_SIXRD_DHCP4_OPTION)
+        {
+            return EMBED_TRUE;
+        }
+    }
+    return EMBED_FALSE;
+}
+
+// A client up to its DHCPACK, which has the option in two parts where @p split is not zero.
+static void sixrd_ack(embed_bool capable, embed_u8 len, embed_u8 split)
+{
+    static IdemIpDhcp4Cfg cfg;
+    setUp();
+    cfg = g_cfg_a;
+    cfg.sixrd = capable;
+    bind_ok(work_a, &cfg);
+    start_at(work_a, 0u, 0u);
+    tick_at(work_a, 1000u, 0u);
+    build_ok(work_a);
+    TEST_ASSERT_EQUAL_INT(capable, asks_for_sixrd());
+    offer_in(work_a, 7200u);
+    build_ok(work_a);
+    TEST_ASSERT_EQUAL_INT(capable, asks_for_sixrd());
+    msg_begin(XID_A, IP_OFFER, (embed_u8)IDEMIP_DHCP4_ACK, g_mac_a);
+    msg_opt32(IDEMIP_DHCP4_OPT_LEASE_TIME, 7200u);
+    msg_opt32(IDEMIP_DHCP4_OPT_SERVER_ID, IP_SERVER);
+    if (split != 0u)
+    {
+        msg_opt(IDEMIP_SIXRD_DHCP4_OPTION, split, g_sixrd_option);
+    }
+    msg_opt(IDEMIP_SIXRD_DHCP4_OPTION, (embed_u8)(len - split), g_sixrd_option + split);
+    msg_end();
+    feed(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_BOUND, IDEMIP_DHCP4_IO(work_a)->state);
+}
+#endif
+
+// RFC 5969 sec 7.1.1: "The CE MUST include a Parameter Request List Option [RFC2132] for the OPTION_6RD."
+//
+// RFC 3396 sec 4 has a client join the parts of an option.
+void test_a_6rd_router_asks_for_its_domain_and_gets_it(void)
+{
+#if IDEMIP_RUNS_SIXRD
+    static const embed_u8 splits[3] = {0u, 1u, 19u};
+    for (unsigned i = 0u; i < 3u; i++)
+    {
+        sixrd_ack(EMBED_TRUE, IDEMIP_SIXRD_DHCP4_OPTION_MIN, splits[i]);
+        const Dhcp4Io *const io = IDEMIP_DHCP4_IO(work_a);
+        TEST_ASSERT_TRUE(io->sixrd_given);
+        TEST_ASSERT_EQUAL_HEX32(0x0A000001u, io->sixrd.relay);
+        TEST_ASSERT_EQUAL_UINT8(8u, io->sixrd.mask_len);
+        TEST_ASSERT_EQUAL_UINT8(32u, io->sixrd.prefix_len);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(g_sixrd_option + 2u, io->sixrd.prefix, IDEMIP_IP6_ADDR_LEN);
+    }
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_RUNS_SIXRD is 0");
+#endif
+}
+
+// RFC 5969 sec 7.1.1: "The CE MUST be able to configure the 6rd mechanism to be disabled, in which case the 6rd DHCP
+// option, if received, is silently ignored." An option that is short gives no domain, and the lease stands.
+void test_a_6rd_option_that_does_not_count_changes_nothing(void)
+{
+#if IDEMIP_RUNS_SIXRD
+    sixrd_ack(EMBED_FALSE, IDEMIP_SIXRD_DHCP4_OPTION_MIN, 0u);
+    TEST_ASSERT_FALSE(IDEMIP_DHCP4_IO(work_a)->sixrd_given);
+    sixrd_ack(EMBED_TRUE, IDEMIP_SIXRD_DHCP4_OPTION_MIN - 1u, 0u);
+    TEST_ASSERT_FALSE(IDEMIP_DHCP4_IO(work_a)->sixrd_given);
+    // Two relays are valid, and a part of a second one is not.
+    sixrd_ack(EMBED_TRUE, IDEMIP_SIXRD_DHCP4_OPTION_MIN + 4u, 20u);
+    TEST_ASSERT_TRUE(IDEMIP_DHCP4_IO(work_a)->sixrd_given);
+    TEST_ASSERT_EQUAL_HEX32(0x0A000001u, IDEMIP_DHCP4_IO(work_a)->sixrd.relay);
+    sixrd_ack(EMBED_TRUE, IDEMIP_SIXRD_DHCP4_OPTION_MIN + 2u, 0u);
+    TEST_ASSERT_FALSE(IDEMIP_DHCP4_IO(work_a)->sixrd_given);
+    // A message with no option 212 clears the mark of the one before it.
+    sixrd_ack(EMBED_TRUE, IDEMIP_SIXRD_DHCP4_OPTION_MIN, 0u);
+    offer_in(work_a, 7200u);
+    TEST_ASSERT_FALSE(IDEMIP_DHCP4_IO(work_a)->sixrd_given);
+    // Positive control: the whole option to a router that has 6rd on.
+    sixrd_ack(EMBED_TRUE, IDEMIP_SIXRD_DHCP4_OPTION_MIN, 0u);
+    TEST_ASSERT_TRUE(IDEMIP_DHCP4_IO(work_a)->sixrd_given);
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_RUNS_SIXRD is 0");
+#endif
+}
+
+// A build with no 6rd cannot ask for the option, so it refuses a configuration that has it on.
+void test_bind_takes_a_6rd_router_with_rfc_5969_alone(void)
+{
+    static IdemIpDhcp4Cfg cfg;
+    cfg = g_cfg_a;
+    cfg.sixrd = EMBED_TRUE;
+    IDEMIP_DHCP4_IO(work_a)->bind_args.cfg = &cfg;
+    Dhcp4.bind(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_RUNS_SIXRD ? IDEMIP_OK : IDEMIP_ERR, IDEMIP_DHCP4_IO(work_a)->status);
+}
+
 // A build without RFC 8925 cannot ask for option 108, so it refuses an IPv6-only-capable interface.
 void test_bind_takes_an_ipv6_only_capable_interface_with_rfc_8925_alone(void)
 {

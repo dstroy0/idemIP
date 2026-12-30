@@ -42,6 +42,9 @@ The cases of `test/` make this page, and `tools/dev_env/behavior.py --write` wri
 | A release gives the lease back. |  |  |
 | An offer by unicast comes to a host with no address. | The server sends each answer to the address in 'yiaddr', which the host does not have yet. The host takes nothing else that is for that address: RFC 1122 sec 3.2.1.3 has it discard what is for another host. | RFC2131-2-SHOULD-1 |
 | A static address gets the other values of its network. | It asks for each start of the link, because the values can be others then (sec 3.7). | RFC2131-3.7-SHOULD-1 RFC2131-4.1-MUST-13 |
+| A lease with a 6rd domain brings the tunnel up. | The tunnel has its address when the interface has it, and it ends with the lease. | RFC5969-4-MUST-1 RFC5969-7.1-SHOULD-1 RFC7084-4.4.1-MUST-2 |
+| A lease that is over brings no tunnel up. | A node that sleeps past the end of its lease wakes with the last step of the test of the address due. The lease has no second left, so the tunnel does not come up for it. |  |
+| An inform brings the tunnel up too. | No lease is known then, so the tunnel gets none. | RFC7084-4.4.1-SHOULD-2 |
 | An inform with no answer is reported. |  | RFC2131-4.4.3-SHOULD-2 RFC2131-4.4.3-SHOULD-3 |
 | A request with no answer is reported. |  | RFC2131-3.1-SHOULD-9 |
 | A reboot with no answer is reported. | RFC 2131 sec 3.2 has the client ask for its last address first. A link that comes back to no server gives an event too. |  |
@@ -407,6 +410,40 @@ The cases of `test/` make this page, and `tools/dev_env/behavior.py --write` wri
 | A group goes only where its label can. | A datagram of a group has the same rules for its label on each link. No message goes back. |  |
 | A header that is full takes no label. | A header with no room for the label takes the datagram no further. |  |
 | No datagram leaves the interfaces with parameters. | An interface with no parameters says nothing of the labels that its link can have. |  |
+
+## `test_sixrd_link`
+
+| Behavior | More | Rule |
+| --- | --- | --- |
+| A packet of the site goes to the relay. | RFC 5969 sec 7.1.1 has the default route to the relay. RFC 4213 sec 3.5 has each field of the header, and sec 3.3 has the router take one from the Hop Limit, as on each other link. | RFC4213-3.2.1-MUST-4 RFC4213-3.5-SHOULD-1 RFC5969-9-MUST-1 RFC5969-9-MUST-2 RFC7084-4.4.1-SHOULD-1 RFC7084-4.4.1-MUST-1 RFC7084-4.4.1-MUST-5 RFC8504-10.1.1-MUST-1 |
+| Another site is direct or behind the relay. | RFC 5969 sec 7.1.1 has "direct connect to 6rd" for the prefix of the domain. A router that is a spoke has the relay for it too. | RFC7084-4.4.1-MUST-4 |
+| The router sends by the tunnel too. | The packets of the router itself go by the same way, from the address that it has on the link of the host. |  |
+| A packet that is too long gets the mtu of the tunnel. | A packet of a host that is longer gets the message of | RFC4213-3.2-MUST-1 RFC4213-3.2.1-MUST-1 RFC4213-3.2.1-SHOULD-1 RFC5969-9.1-SHOULD-1 |
+| A long packet of the router goes in fragments. | A long packet of the router itself goes in fragments of IPv6, each of them in a datagram of its own. The second packet waits for the rows of the first one. | RFC4213-3.2-MUST-2 |
+| An end that asks for a label gets no datagram. | The datagram of a tunnel has no option, so nothing goes to an end of the tunnel that asks for a label. The other ends have no part in it. |  |
+| A short link divides the datagram. | RFC 4213 sec 3.2.2 has a packet of 1280 octets go through each IPv4 path, in fragments of IPv4 where it must. |  |
+| A gateway that does not answer is an unreachable address. | RFC 4213 sec 3.4: the code of a tunnel that does not deliver is "address unreachable", and the message has the packet of the host with no IPv4 header. |  |
+| An address that names no router gets nothing. | An IPv6 address of the domain has any 24 bits in it. One with the form of a broadcast names no router. |  |
+| No group and no link local address is in the tunnel. | A tunnel has no neighbor, so it is no link for a group or for an address of a link. |  |
+| A packet out of the tunnel goes to the host. | The octets that the IPv4 datagram has past the packet are none of it. | RFC4213-3.6-MUST-6 RFC5969-9.2-MUST-3 |
+| A packet that is not for this site or lies goes no further. | Each packet that must go no further, with no message for it. The spoofed ones alone count as that. | RFC4213-3.6-MUST-1 RFC4213-3.6-MUST-2 RFC4213-3.6-SHOULD-1 RFC4213-3.6-MUST-7 RFC4213-5-MUST-1 RFC4213-5-MUST-2 RFC4213-5-MUST-4 RFC4213-5-SHOULD-1 RFC5969-9.2-MUST-1 RFC5969-9.2-MUST-2 RFC5969-9.2-MUST-4 |
+| The provider can ask the router of the site. | The echo of the provider goes to that address, and its answer goes back by the tunnel. | RFC5969-5-SHOULD-1 |
+| The answer to a probe comes from the address of the probe. | The answer comes from the address that the probe names, and not from the one that the router has for a new packet. It has the clock of the packet that it answers. |  |
+| The probe of a neighbor has an answer. | The answer has no option, because a tunnel has no hardware address. | RFC4213-3.8-MUST-1 RFC4213-3.8-SHOULD-2 RFC4213-3.8-MUST-2 RFC4213-5-MUST-3 |
+| The rest of the site has no route. | RFC 7084 sec 4.2 WPD-5 has the rest of the delegated prefix as the null destination, and RFC 5969 sec 7.1.1 has the same "black hole route". The packet does not go back into the tunnel. |  |
+| A mark of congestion comes through the tunnel. | Each cell of figure 4 of RFC 6040, and the mark that a router of IPv4 made is in the packet that goes on. The mode of the way in changes nothing here. | RFC3168-9.1.1-MUST-1 RFC3168-9.1.1-MUST-2 RFC3168-9.1.1-SHOULD-1 RFC6040-4.1-MUST-1 RFC6040-4.1-MUST-2 RFC6040-4.2-MUST-1 RFC6040-4.2-MUST-2 RFC6040-4.2-MUST-3 RFC6040-4.2-MUST-4 RFC6040-4.2-MUST-5 RFC6040-4.2-SHOULD-1 RFC6040-4.3-MUST-1 RFC6040-4.3-MUST-2 RFC6040-4.3-MUST-6 RFC6040-4.3-SHOULD-1 |
+| The fragments of a datagram are one packet. | The packet has 1480 octets, which a datagram of 1500 octets has room for. | RFC4213-3.2.1-MUST-3 RFC4213-3.6-MUST-3 RFC4213-3.6-MUST-4 RFC4213-3.6-MUST-5 |
+| A fragment out of the tunnel waits in the ring of the link. | A packet of IPv6 in fragments, for the router itself. Each frame waits in the ring of the link, and not in one of the tunnel, which has none. |  |
+| A datagram of the tunnel can come by another link. | RFC 4213 sec 3.6 has a check of the interface that a datagram came by as one that an implementation MAY have. This one has none, so a datagram to the address of the site by the link of the host is as good as the other one. |  |
+| A datagram that is of no tunnel is one of an unknown protocol. | RFC 4213 sec 3.6: a datagram "needs to be verified to belong to one of the configured tunnel interfaces". One that is for another address, or that comes while the tunnel is down, is of a protocol that nothing here has. |  |
+| The prefix has no more time than the lease. |  | RFC5969-4-MUST-1 RFC5969-4-SHOULD-2 |
+| A quiet tunnel sends nothing. | A tunnel with no packets of the site sends nothing at all, for two hours. | RFC5969-8-SHOULD-1 |
+| The end of the tunnel ends its prefix. | The end of the tunnel takes the prefix from the host, and the router is no default router any more (RFC 7084 sec 4.1 G-5). A tunnel that comes back has it all again. |  |
+| A new domain takes the place of the old one. | A lease with another address gives the site another prefix, and another relay takes the default route. |  |
+| The source address has the way out. |  | RFC7084-4.4.1-MUST-5 RFC7084-4.4.1-MUST-6 RFC7084-4.4.1-MUST-7 |
+| The router sends each source by its interface. | The router chooses a source for itself after the interface. It then goes out by the interface of that source. |  |
+| A native link with no prefix takes no packet of the site. | The native link has a router and gives no prefix and no address. The router then has the addresses of the site alone, and they go by the tunnel. |  |
+| Native ipv6 goes before the tunnel. | The two interfaces have the same prefix, so each one is a way for its addresses. | RFC7084-4.4.1-MUST-8 |
 
 ## `test_tcp_link`
 

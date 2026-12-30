@@ -92,8 +92,8 @@ static embed_bool idemip_test_has(const embed_u8 *list, embed_u32 count, embed_u
 
 static embed_u32 dhcp4(const embed_u8 *m, embed_u32 len)
 {
-    // Subnet Mask, Router, Domain Name Server, NTP Servers, IPv6-Only Preferred and Classless Static Route.
-    static const embed_u8 used[] = {1u, 3u, 6u, 42u, 108u, 121u};
+    // Subnet Mask, Router, Domain Name Server, NTP Servers, IPv6-Only Preferred, Classless Static Route and 6RD.
+    static const embed_u8 used[] = {1u, 3u, 6u, 42u, 108u, 121u, 212u};
     embed_bool named = EMBED_FALSE;
     embed_bool more = EMBED_FALSE;
     embed_u32 found = 0u;
@@ -226,6 +226,8 @@ static embed_u32 above(embed_u8 proto, const embed_u8 *at, embed_u32 len, embed_
                                      : 0u);
 }
 
+static embed_u32 ip6(const embed_u8 *ip, embed_u32 len);
+
 static embed_u32 ip4(const embed_u8 *ip, embed_u32 len)
 {
     const embed_u32 head = (len >= 20u) ? (embed_u32)(ip[0] & 0x0Fu) << 2 : 0u;
@@ -267,6 +269,8 @@ static embed_u32 ip4(const embed_u8 *ip, embed_u32 len)
         }
     }
     const embed_bool whole = (embed_bool)((be16(ip + 6) & 0x2000u) == 0u);
+    // A packet of IPv6 in this datagram has the same rules as one on a link.
+    found |= (whole && ip[9] == 41u) ? ip6(body, total - head) : 0u;
     return found |
            (whole ? above(ip[9], body, total - head, (embed_u8)(ip[1] & 3u), (embed_bool)(ip[16] >= 224u)) : 0u);
 }

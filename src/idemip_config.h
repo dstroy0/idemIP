@@ -217,9 +217,9 @@ EMBED_STATIC_ASSERT((MMGR_ALIGN_BYTES % IDEMIP_CACHE_LINE_BYTES) == 0u,
  */
 #define IDEMIP_DMA_BUF_STRIDE IDEMIP_ROUND_UP(IDEMIP_DMA_FRAME_MAX, IDEMIP_CACHE_LINE_BYTES)
 
-/** @brief Interfaces this build carries. Forwarding needs at least two. */
+/** @brief Interfaces this build carries. Forwarding needs at least two, and the tunnel of 6rd is one more. */
 #ifndef IDEMIP_NETIF_COUNT
-#define IDEMIP_NETIF_COUNT 2u
+#define IDEMIP_NETIF_COUNT (2u + IDEMIP_RUNS_SIXRD_IF)
 #endif
 
 /** @brief Frames the loopback interface holds between output and the next dispatch pass. */
@@ -1849,6 +1849,30 @@ EMBED_STATIC_ASSERT(IDEMIP_IP4_ADDRESSES >= 1u && IDEMIP_IP4_ADDRESSES <= 255u,
 #ifndef IDEMIP_ENABLE_RA_SEARCH_LIST
 #define IDEMIP_ENABLE_RA_SEARCH_LIST 1
 #endif
+
+/**
+ * @brief The 6rd tunnel (RFC 5969), for the IPv6 of a site through an IPv4 network: 1 on, 0 off.
+ *
+ * RFC 7084 sec 4.4.1: "The CE router SHOULD support 6rd functionality." It needs both versions of IP.
+ */
+#ifndef IDEMIP_ENABLE_SIXRD
+#define IDEMIP_ENABLE_SIXRD 1
+#endif
+#define IDEMIP_RUNS_SIXRD (IDEMIP_ENABLE_SIXRD && IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IPV6)
+/** @brief The build has sixrd_if, the interface of the tunnel. */
+#define IDEMIP_RUNS_SIXRD_IF (IDEMIP_RUNS_SIXRD && IDEMIP_ENABLE_IP_OUTPUT)
+
+/**
+ * @brief The octets of the longest IPv6 packet that goes into the tunnel.
+ *
+ * RFC 5969 sec 9.1: "Absent more specific information, the 6rd Tunnel MTU SHOULD default to 1280 bytes." A network
+ * whose IPv4 MTU is 1500 octets everywhere can have 1480.
+ */
+#ifndef IDEMIP_SIXRD_MTU
+#define IDEMIP_SIXRD_MTU 1280u
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_SIXRD_MTU >= 1280u && IDEMIP_SIXRD_MTU <= 1480u,
+                    "IDEMIP_SIXRD_MTU must be 1280 to 1480 (RFC 4213 sec 3.2.1)");
 
 /**
  * @brief The limits of RFC 8504 sec 5.3 on the options of an IPv6 packet that arrives at its destination: 1 on, 0 off.
@@ -4373,11 +4397,12 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_OUT_SEG_BYTES > 60u && IDEMIP_TCP_OUT_SEG_BYTES <
 // the 16-octet nonce, the server that gave it, the last replay detection value, and the working set of md5.h. The
 // word of RFC 7844 for the order of the options adds 8 octets with its pad, here and in dhcp6. The MTU of RFC 3442 adds
 // 8 octets with its pad to the operand block. The mark that clear leaves adds 8 octets with its pad to the context.
+// RFC 5969 adds 56 octets to the operand block: the content of option 212, and the domain that it gives.
 #define IDEMIP_DHCP4_FQDN_BYTES (IDEMIP_ENABLE_DHCP4_FQDN * IDEMIP_ROUND_UP(IDEMIP_DHCP4_FQDN_MAX + 5u, 8u))
 #ifndef IDEMIP_DHCP4_CTX_BYTES
 #define IDEMIP_DHCP4_CTX_BYTES                                                                                         \
     (400u + (8u * IDEMIP_ENABLE_DHCP_ANONYMITY) + (8u * IDEMIP_ENABLE_DHCP4_RAPID_COMMIT) +                            \
-     (152u * IDEMIP_ENABLE_DHCP4_FORCERENEW) + IDEMIP_DHCP4_FQDN_BYTES)
+     (152u * IDEMIP_ENABLE_DHCP4_FORCERENEW) + IDEMIP_DHCP4_FQDN_BYTES + (56u * IDEMIP_RUNS_SIXRD))
 #endif
 #define IDEMIP_DHCP4_BORROW (IDEMIP_DHCP4_CTX_BYTES)
 
@@ -4392,7 +4417,8 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_OUT_SEG_BYTES > 60u && IDEMIP_TCP_OUT_SEG_BYTES <
 // Spans the operand block and the context together. The assert in ip4_config.c refuses a size that does not hold them.
 #ifndef IDEMIP_IP4_CONFIG_CTX_BYTES
 #define IDEMIP_IP4_CONFIG_CTX_BYTES                                                                                    \
-    (288u + (32u * IDEMIP_ENABLE_TCP) + ((88u + (8u * IDEMIP_IP4_ADDRESSES)) * IDEMIP_ENABLE_IRDP_HOST) +              \
+    (288u + (48u * IDEMIP_RUNS_SIXRD_IF) + (32u * IDEMIP_ENABLE_TCP) +                                                 \
+     ((88u + (8u * IDEMIP_IP4_ADDRESSES)) * IDEMIP_ENABLE_IRDP_HOST) +                                                 \
      ((112u + (40u * IDEMIP_IP4_ADDRESSES)) * IDEMIP_ENABLE_IRDP_ROUTER))
 #endif
 #define IDEMIP_IP4_CONFIG_BORROW                                                                                       \
@@ -4446,6 +4472,13 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_PD_MAX >= 1u && IDEMIP_DHCP6_PD_MAX <= 64u,
 #define IDEMIP_IP6_CONFIG_BORROW (IDEMIP_RUNS_IP6_CONFIG * (IDEMIP_IP6_CONFIG_CTX_BYTES + IDEMIP_IP6_CONFIG_MSG_BYTES))
 EMBED_STATIC_ASSERT((IDEMIP_IP6_CONFIG_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
                     "IDEMIP_IP6_CONFIG_CTX_BYTES must be a multiple of IDEMIP_ALIGN: the message starts at its end");
+
+// --- sixrd_if: RFC 5969 -----------------------------------------------------------------------------
+// The operand block, and the domain of the tunnel with the borrows that it writes.
+#ifndef IDEMIP_SIXRD_IF_CTX_BYTES
+#define IDEMIP_SIXRD_IF_CTX_BYTES 256u
+#endif
+#define IDEMIP_SIXRD_IF_BORROW (IDEMIP_RUNS_SIXRD_IF * IDEMIP_SIXRD_IF_CTX_BYTES)
 
 // --- ip6_subnets: RFC 7084 sec 4.3 ------------------------------------------------------------------
 // Spans the operand block and the context together. A prefix has its octets, the excluded prefix, two deadlines and two
@@ -4563,7 +4596,7 @@ EMBED_STATIC_ASSERT(IDEMIP_IP6_SUBNETS_PREFIXES >= 1u && IDEMIP_IP6_SUBNETS_PREF
 // bindings add their borrow to both.
 #ifndef IDEMIP_DISPATCH_CTX_BYTES
 #define IDEMIP_DISPATCH_CTX_BYTES                                                                                      \
-    (576u + (16u * IDEMIP_RUNS_RESOLVER) + (48u * IDEMIP_ENABLE_TCP_AO) +                                              \
+    (576u + (16u * IDEMIP_RUNS_RESOLVER) + (32u * IDEMIP_RUNS_SIXRD_IF) + (48u * IDEMIP_ENABLE_TCP_AO) +               \
      (8u * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP4_SECURITY) +                                                          \
      (IDEMIP_ENABLE_UDP * (40u + (104u * IDEMIP_ENABLE_UDP_OPTIONS))) + (16u * IDEMIP_RUNS_UDP_GROUPS) +               \
      (40u * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP4_SOURCE_ROUTE) + (16u * IDEMIP_ENABLE_ICMP_PROBE) +                  \
@@ -4632,6 +4665,9 @@ EMBED_STATIC_ASSERT(
     "16 bits");
 EMBED_STATIC_ASSERT(!IDEMIP_ENABLE_IPV6 || (IDEMIP_OUTPUT_BYTES >= 1280u && IDEMIP_DMA_FRAME_MAX >= 1280u + 18u),
                     "IDEMIP_OUTPUT_BYTES and a frame must have room for the 1280 octets of RFC 8200 sec 5");
+EMBED_STATIC_ASSERT(!IDEMIP_RUNS_SIXRD_IF ||
+                        (IDEMIP_OUTPUT_DATAGRAMS >= 2u && IDEMIP_OUTPUT_BYTES >= IDEMIP_SIXRD_MTU + 20u),
+                    "the 6rd tunnel needs two datagrams, and room for IDEMIP_SIXRD_MTU and an IPv4 header");
 // Two octets, the Ethernet header, then the datagram, which is thus on a 4-octet boundary.
 #define IDEMIP_OUTPUT_ROOM IDEMIP_ROUND_UP(16u + IDEMIP_OUTPUT_BYTES, IDEMIP_ALIGN)
 #ifndef IDEMIP_OUTPUT_IF_ENTRY_SHIFT
@@ -4644,7 +4680,8 @@ EMBED_STATIC_ASSERT(!IDEMIP_ENABLE_IPV6 || (IDEMIP_OUTPUT_BYTES >= 1280u && IDEM
 #define IDEMIP_OUTPUT_CTX_BYTES                                                                                        \
     (184u + (272u * IDEMIP_ENABLE_IPV4) +                                                                              \
      ((32u + (8u * IDEMIP_IP4_SECURITY_DESTS)) * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP4_SECURITY) +                    \
-     ((272u + (8u * IDEMIP_NETIF_COUNT)) * IDEMIP_ENABLE_IPV6) + (16u * IDEMIP_RUNS_IP6_SUBNETS))
+     ((272u + (8u * IDEMIP_NETIF_COUNT)) * IDEMIP_ENABLE_IPV6) + (16u * IDEMIP_RUNS_IP6_SUBNETS) +                     \
+     (16u * IDEMIP_RUNS_SIXRD_IF))
 #endif
 // The fragmenter of a row. A row serves one version and then the other, so it has room for the larger one.
 #define IDEMIP_OUTPUT_FRAG_BYTES                                                                                       \

@@ -428,6 +428,24 @@ def seeds():
                                          link + ip4(1, icmp4(8, 0, 1, b"x"))),
               "RFC 1108 sec 2.8.1: a peer that asks for the option, and then an Echo Request"))
 
+    # --- RFC 5969, a packet in the tunnel ----------------------------------------
+    out6 = bytes.fromhex("20014860000000000000000000008888")
+    echo6 = ip6(58, icmp6(128, 0, bytes(4) + b"abcd", src=out6), src=out6)
+    whole6 = ip4(41, ip6(17, udp(b"idemip" * 8, src=REMOTE_IP6, dst=LOCAL_IP6, v6=True)))[20:]
+    for name, data, why in (
+            ("echo", record(link + ip4(41, echo6)), "sec 5: an Echo Request of the provider"),
+            ("udp", record(link + ip4(41, whole6)), "sec 9.2: a packet of the domain"),
+            ("forward", record(link + ip4(41, ip6(17, udp(b"x", v6=True), src=out6, dst=LOCAL_IP6[:7] + b"\7" + LOCAL_IP6[8:]))),
+             "sec 7.1.1: an address of the site that no host has"),
+            ("spoofed", record(link + ip4(41, echo6, src=bytes([192, 0, 2, 77]))), "sec 9.2: two sources that do not agree"),
+            ("nested", record(link + ip4(41, ip6(41, echo6, src=out6))), "a tunnel in the tunnel, which nobody has"),
+            ("short", record(link + ip4(41, echo6[:39])), "a packet that ends in its header"),
+            ("fragments", record(link + ip4(41, whole6[:48], flags=1, ident=0x4141),
+                                 link + ip4(41, whole6[48:], offset=6, ident=0x4141)), "RFC 4213 sec 3.6: two fragments"),
+            ("probe", record(link + ip4(41, ip6(58, icmp6(135, 0, bytes(4) + LOCAL_IP6, src=out6), src=out6, hops=255))),
+             "RFC 4213 sec 3.8: the probe of a neighbor")):
+        s.append(("sixrd_" + name, data, "RFC 5969 " + why if why.startswith("sec") else why))
+
     # --- the short ones the first checks turn away ---------------------------
     s.append(("runt", record(b"\x01\x02\x03"),
               "a frame with no room for an Ethernet header, which is an error and not an unknown protocol"))

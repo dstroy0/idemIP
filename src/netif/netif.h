@@ -60,17 +60,19 @@ EMBED_INLINE embed_bool idemip_netif_mask_ok(embed_u32 addr_mask)
  * @var IDEMIP_NETIF_FLAG_ETHARP    RFC 826 resolution runs on this interface
  * @var IDEMIP_NETIF_FLAG_IP6_OFF   the interface sends no IPv6 packet and takes none. RFC 4862 sec 5.4.5 has that for
  *                                  a hardware address that another node has too
+ * @var IDEMIP_NETIF_FLAG_TUNNEL    the interface is a tunnel with no neighbors: it has no group, no link-local
+ *                                  destination and no IPv4. sixrd_if.h raises the flag
  */
 EMBED_ENUM_BYTE(IdemIpNetifFlag, IDEMIP_NETIF_FLAG_UP = 0x0001, IDEMIP_NETIF_FLAG_LINK_UP = 0x0002,
                 IDEMIP_NETIF_FLAG_BROADCAST = 0x0004, IDEMIP_NETIF_FLAG_LOOPBACK = 0x0008,
                 IDEMIP_NETIF_FLAG_MULTICAST = 0x0010, IDEMIP_NETIF_FLAG_ETHARP = 0x0020,
-                IDEMIP_NETIF_FLAG_IP6_OFF = 0x0040, );
+                IDEMIP_NETIF_FLAG_IP6_OFF = 0x0040, IDEMIP_NETIF_FLAG_TUNNEL = 0x0080, );
 
 /** @brief Every flag a caller may set, so a reserved bit is refused rather than stored. */
 #define IDEMIP_NETIF_FLAG_MASK                                                                                         \
     ((embed_u16)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP | IDEMIP_NETIF_FLAG_BROADCAST |                      \
                  IDEMIP_NETIF_FLAG_LOOPBACK | IDEMIP_NETIF_FLAG_MULTICAST | IDEMIP_NETIF_FLAG_ETHARP |                 \
-                 IDEMIP_NETIF_FLAG_IP6_OFF))
+                 IDEMIP_NETIF_FLAG_IP6_OFF | IDEMIP_NETIF_FLAG_TUNNEL))
 
 /**
  * @brief Which header's checksum the MAC computes, so this stack does not.

@@ -2385,6 +2385,8 @@ static embed_u8 ndp_subnet_row(embed_u8 *work, const embed_u8 *prefix, embed_boo
 
 // RFC 4291 sec 2.6.1: "All routers are required to support the Subnet-Router anycast addresses for the subnets to which
 // they have interfaces." Its identifier is zero, and it has no test (RFC 4862 sec 5.4).
+// RFC 5969 sec 5: "The 6rd CE and BR SHOULD support the IPv6 Subnet-Router anycast address [RFC4291] for its own 6rd
+// delegated prefix."
 static void ndp_make_anycast(embed_u8 *work, embed_u8 index, const NdpMake *make)
 {
     NdpRow *const row = NDP_ROW_AT(work, index);

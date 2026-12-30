@@ -57,14 +57,16 @@ static const NetifIo *path4_near(const Ip4PathArgs *ask, embed_u8 index, embed_u
     return IDEMIP_NETIF_IO(netif);
 }
 
-// A link that a datagram can go out on. The record of the loopback interface is none (RFC 1122 sec 3.2.1.3 (g)).
+// A link that a datagram can go out on. The record of the loopback interface is none (RFC 1122 sec 3.2.1.3 (g)), and
+// the one of a tunnel of IPv6 is none.
 //
 // RFC 1812 sec 3.3.6: "A router MUST have a mechanism to allow routing software to determine whether a physical
 // interface is available to send packets or not"
 static embed_bool path4_usable(const NetifIo *nf)
 {
     const embed_u16 up = (embed_u16)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP);
-    return (embed_bool)(nf->status == IDEMIP_OK && (nf->flags & (up | (embed_u16)IDEMIP_NETIF_FLAG_LOOPBACK)) == up);
+    const embed_u16 bar = (embed_u16)(IDEMIP_NETIF_FLAG_LOOPBACK | IDEMIP_NETIF_FLAG_TUNNEL);
+    return (embed_bool)(nf->status == IDEMIP_OK && (nf->flags & (up | bar)) == up);
 }
 
 static embed_bool path4_link_local(embed_u32 addr)

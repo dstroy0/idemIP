@@ -137,6 +137,20 @@ void test_the_audit_catches_a_routing_header(void)
     clean(WIRE_IP6_ROUTING);
 }
 
+// A packet in a tunnel of protocol 41 is read as one on a link is.
+void test_the_audit_reads_the_packet_in_a_tunnel(void)
+{
+    static const embed_u8 header[40] = {0x60u, [5] = 8u, [6] = 43u};
+    static const embed_u8 routing[8] = {59u};
+    start4(41u, header, 0u, 0u);
+    put(header, 40u);
+    put(routing, 8u);
+    end4();
+    caught(WIRE_IP6_ROUTING);
+    g_frame[34 + 6] = 60u; // a Destination Options header in its place
+    clean(WIRE_IP6_ROUTING);
+}
+
 void test_the_audit_catches_a_retired_icmp_message(void)
 {
     static const embed_u8 retired[] = {4u, 13u, 14u, 15u, 16u, 17u, 18u};
@@ -442,7 +456,7 @@ void test_the_audit_catches_a_hop_by_hop_option(void)
 
 void test_the_audit_catches_the_other_fields_of_dhcp(void)
 {
-    static const embed_u8 options[] = {99u, 130u, 83u, 99u, 53u, 1u, 1u, 55u, 3u, 1u, 3u, 121u, 255u};
+    static const embed_u8 options[] = {99u, 130u, 83u, 99u, 53u, 1u, 1u, 55u, 4u, 1u, 3u, 121u, 212u, 255u};
     embed_u8 message[256] = {1u, 1u, 6u};
     for (unsigned c = 0u; c < 5u; c++)
     {

@@ -129,6 +129,11 @@ typedef struct
 #if IDEMIP_RUNS_RESOLVER
     embed_u8 *resolver;
 #endif
+#if IDEMIP_RUNS_SIXRD_IF
+    embed_u8 *sixrd;
+    const embed_u8 *inner; ///< the packet that came out of the tunnel in this frame, or null
+    embed_word inner_len;  ///< the octets from there to the end of the datagram
+#endif
     embed_bool to_group; ///< the packet in hand has a broadcast or multicast destination
 #if IDEMIP_ENABLE_ICMP_ERRORS
     embed_u32 owed_word; ///< the 32 bits behind the checksum of the ICMP error that the drop owes
@@ -1758,14 +1763,15 @@ static void d_tcp_hold(embed_u8 *work, embed_u16 pcb)
         return;
     }
     // A segment that cannot be held is dropped, and the retransmission of the sender recovers it.
-    if (!d_pin(work, io->netif, a->desc))
+    // The ring is the one of the frame. A segment out of the tunnel has the row of the tunnel as its interface.
+    if (!d_pin(work, a->netif, a->desc))
     {
         return;
     }
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(ctx->tcp_pcb);
     tp->held.args.pcb = pcb;
     tp->held.args.seq = ti->res.text_seq;
-    tp->held.args.desc = IDEMIP_DISPATCH_DESC_HANDLE(io->netif, a->desc);
+    tp->held.args.desc = IDEMIP_DISPATCH_DESC_HANDLE(a->netif, a->desc);
     // Explicit cast narrows the offset, which the frame length holds below IDEMIP_DMA_FRAME_MAX
     tp->held.args.offset = (embed_u16)(io->payload_off + ti->opts.hdr_len + ti->res.text_off);
     tp->held.args.len = ti->res.text_len;
@@ -1775,7 +1781,7 @@ static void d_tcp_hold(embed_u8 *work, embed_u16 pcb)
         // The queue holds IDEMIP_TCP_OOSEQ_SEGS already, so the descriptor goes back to the ring and
         // the segment is dropped. RFC 9293 sec 3.10.7.4's hold is a SHOULD, and the sender's own
         // retransmission is what recovers it.
-        d_unpin(work, io->netif, a->desc);
+        d_unpin(work, a->netif, a->desc);
         return;
     }
     io->act |= IDEMIP_DISPATCH_ACT_PINNED;
@@ -3695,6 +3701,138 @@ static void d_igmp(embed_u8 *work, const embed_u8 *ip4, const embed_u8 *msg)
     io->act |= IDEMIP_DISPATCH_ACT_DELIVER;
 }
 
+// The steps of a source route, which a router with the options of RFC 791 takes.
+#define D_ROUTE_STEPS (IDEMIP_ENABLE_IP4_FORWARD_OPTIONS && IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_FORWARD)
+
+#if D_ROUTE_STEPS || IDEMIP_RUNS_SIXRD_IF
+// The datagram in the borrow for it, where this node can write its header. Null for one that the borrow has no room
+// for.
+static embed_u8 *d_ip4_writable(embed_u8 *work, const embed_u8 *ip4, embed_word total_len, IdemIpDispatchDrop too_long)
+{
+    embed_u8 *const whole = D_WHOLE(work) + IDEMIP_ETH_HDR_LEN;
+    if (total_len > IDEMIP_REASS_BYTES)
+    {
+        d_drop(work, too_long);
+        d_bump(work, IDEMIP_STAT_IP4_IN_DISCARDS);
+        return EMBED_NULL;
+    }
+    if (ip4 != whole)
+    {
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = whole, .src = ip4, .bytes = total_len);
+        d_whole(work);
+    }
+    return whole;
+}
+#endif
+
+#if IDEMIP_RUNS_SIXRD_IF
+
+// The ECN field of a packet, and where it is in the header.
+#define D_ECN_OCTET 1u
+#define D_ECN_SHIFT 4u
+
+// A cell of the table below that is no codepoint alone: the packet goes no further, or no tunnel makes the pair.
+#define D_ECN_DROPS 0x04u
+#define D_ECN_ODD 0x08u
+
+// Figure 4 of RFC 6040. The row is the field of the packet, and the column the one of the header in front of it. The
+// codepoints are Not-ECT, ECT(1), ECT(0) and CE.
+static const embed_u8 g_d_ecn[4][4] = {
+    {IDEMIP_ECN_NOT_ECT, IDEMIP_ECN_NOT_ECT | D_ECN_ODD, IDEMIP_ECN_NOT_ECT | D_ECN_ODD, D_ECN_DROPS | D_ECN_ODD},
+    {1u, 1u, 1u | D_ECN_ODD, IDEMIP_ECN_CE},
+    {2u, 1u, 2u, IDEMIP_ECN_CE},
+    {IDEMIP_ECN_CE, IDEMIP_ECN_CE | D_ECN_ODD, IDEMIP_ECN_CE, IDEMIP_ECN_CE}};
+
+// The mark of congestion that a router of IPv4 made goes into the packet. The datagram that goes on, or null for one
+// whose packet cannot have the mark. RFC 6040 updates RFC 3168, and it has one table for each mode of the other end.
+//
+// RFC 6040 sec 4.2: "To decapsulate the inner header at the tunnel egress, a compliant tunnel egress MUST set the
+// outgoing ECN field to the codepoint at the intersection of the appropriate arriving inner header (row) and outer
+// header (column) in Figure 4"
+// RFC 6040 sec 4.2: "If the inner ECN field is Not-ECT, the decapsulator MUST NOT propagate any other ECN codepoint
+// onwards."
+// RFC 6040 sec 4.2: "If the inner ECN field is Not-ECT and the outer ECN field is CE, the decapsulator MUST drop the
+// packet."
+// RFC 6040 sec 4.2: "the decapsulator MUST forward the outgoing packet with the ECN field cleared to Not-ECT."
+// RFC 6040 sec 4.2: "In all other cases where the inner supports ECN, the decapsulator MUST set the outgoing ECN field
+// to the more severe marking of the outer and inner ECN fields"
+// RFC 6040 sec 4.2: "In these cases, particularly the more dangerous ones, the decapsulator SHOULD log the event and
+// MAY also raise an alarm." RFC 3168 sec 9.1.1: "An IP tunnel MUST modify the handling of the DS field octet at IP
+// tunnel endpoints by implementing either the limited- functionality or the full-functionality option."
+static const embed_u8 *d_sixrd_marked(embed_u8 *work, const embed_u8 *ip4, embed_word total_len)
+{
+    const embed_word hdr_len = idemip_ip4_hdr_len(ip4);
+    const embed_u8 field = (embed_u8)(idemip_ip6_traffic_class(ip4 + hdr_len) & IDEMIP_ECN_MASK);
+    const embed_u8 cell = g_d_ecn[field][idemip_ip4_tos(ip4) & IDEMIP_ECN_MASK];
+    const embed_u8 next = (embed_u8)(cell & IDEMIP_ECN_MASK);
+    IDEMIP_SIXRD_IF_IO(D_CTX(work)->sixrd)->odd_marks += ((cell & D_ECN_ODD) != 0u) ? 1u : 0u;
+    if ((cell & D_ECN_DROPS) != 0u)
+    {
+        return EMBED_NULL;
+    }
+    if (next == field)
+    {
+        return ip4;
+    }
+    embed_u8 *const whole = d_ip4_writable(work, ip4, total_len, IDEMIP_DISPATCH_DROP_SIXRD);
+    if (whole != EMBED_NULL)
+    {
+        embed_u8 *const octet = whole + hdr_len + D_ECN_OCTET;
+        // Explicit casts narrow an octet with two bits of it changed.
+        *octet = (embed_u8)((*octet & ~(IDEMIP_ECN_MASK << D_ECN_SHIFT)) | (embed_u8)(next << D_ECN_SHIFT));
+    }
+    return whole;
+}
+
+// A datagram of protocol 41. False where it is not one of the tunnel, and a raw binding can have it. The packet in it
+// goes on as one that the row of the tunnel took.
+//
+// RFC 4213 sec 3.6: "Packets for which the IPv4 source address does not match MUST be discarded and an ICMP message
+// SHOULD NOT be generated"
+// RFC 4213 sec 3.6: "When reconstructing the IPv6 packet, the length MUST be determined from the IPv6 payload length
+// since the IPv4 packet might be padded"
+// RFC 4213 sec 3.6: "The decapsulator MUST be capable of having, on the tunnel interfaces, an IPv6 MRU of at least the
+// maximum of 1500 bytes and the largest (IPv6) interface MTU on the decapsulator."
+// RFC 4213 sec 5: "such packets MUST be discarded, and an ICMP error message SHOULD NOT be generated"
+static embed_bool d_sixrd(embed_u8 *work, const embed_u8 *ip4, embed_word total_len)
+{
+    DispatchIo *const io = D_IO(work);
+    embed_u8 *const unit = D_CTX(work)->sixrd;
+    const embed_word hdr_len = idemip_ip4_hdr_len(ip4);
+    if (unit == EMBED_NULL)
+    {
+        return EMBED_FALSE;
+    }
+    SixrdIfIo *const tunnel = IDEMIP_SIXRD_IF_IO(unit);
+    tunnel->take_args = (SixrdIfTakeArgs){
+        .packet = ip4 + hdr_len, .len = total_len - hdr_len, .from = idemip_ip4_src(ip4), .to = idemip_ip4_dst(ip4)};
+    SixrdIf.take(unit);
+    if (tunnel->status != IDEMIP_OK)
+    {
+        return EMBED_FALSE;
+    }
+    d_ip_deliver(work, IDEMIP_IP4_VERSION);
+    io->netif = tunnel->index;
+    d_if_bump(work, io->netif, IDEMIP_STAT_IF_IN_OCTETS, (embed_u32)total_len);
+    const embed_u8 *const outer =
+        (tunnel->verdict == IDEMIP_SIXRD_OK) ? d_sixrd_marked(work, ip4, total_len) : EMBED_NULL;
+    if (outer == EMBED_NULL)
+    {
+        d_if_drop(work, IDEMIP_DISPATCH_DROP_SIXRD, IDEMIP_STAT_IF_IN_DISCARDS);
+        return EMBED_TRUE;
+    }
+    d_if_bump(work, io->netif, IDEMIP_STAT_IF_IN_UCAST_PKTS, 1u);
+    // A packet that is put together from its fragments gets the type of its version.
+    io->type = (embed_u16)IDEMIP_ETHERTYPE_IPV6;
+    io->ip_off += hdr_len;
+    // d_frame reads it when the step of IPv4 ended, so the stack has one of the two at a time.
+    D_CTX(work)->inner = outer + hdr_len;
+    D_CTX(work)->inner_len = total_len - hdr_len;
+    return EMBED_TRUE;
+}
+
+#endif // IDEMIP_RUNS_SIXRD_IF
+
 // RFC 1122 sec 3.1 (5), "passes the encapsulated message to the appropriate transport-layer protocol
 // module".
 //
@@ -3730,6 +3868,14 @@ static void d_ip4_proto(embed_u8 *work, const embed_u8 *ip4, embed_word hdr_len,
         d_tcp(work, local_ip, remote_ip, IDEMIP_IP4_VERSION, idemip_ip4_tos(ip4));
         return;
 #endif
+#if IDEMIP_RUNS_SIXRD_IF
+    case IDEMIP_SIXRD_PROTO:
+        if (d_sixrd(work, ip4, total_len))
+        {
+            return;
+        }
+        break;
+#endif
     default:
         break;
     }
@@ -3742,6 +3888,12 @@ static void d_ip4_proto(embed_u8 *work, const embed_u8 *ip4, embed_word hdr_len,
 //
 // RFC 1122 sec 3.3.2: "The IP layer MUST implement reassembly of IP datagrams."
 // RFC 1812 sec 4.2.2.8: "a router MUST support reassembly of datagrams that it delivers to itself."
+// RFC 4213 sec 3.6: "The decapsulator MUST be capable of reassembling an IPv4 packet that is (after the reassembly) the
+// maximum of 1500 bytes and the largest (IPv4) interface MTU on the decapsulator."
+// RFC 4213 sec 3.6: "An implementation MAY have a configuration knob that can be used to set a larger value of the
+// tunnel reassembly buffers than the above number, but it MUST NOT be set below the above number."
+// RFC 4213 sec 3.2.1: "This memo also includes requirements (see Section 3.6) for the amount of IPv4 reassembly and
+// IPv6 MRU that MUST be supported by all the decapsulators."
 static embed_bool d_ip4_frag(embed_u8 *work, const embed_u8 *ip4, embed_word total_len)
 {
     DispatchCtx *ctx = D_CTX(work);
@@ -3849,9 +4001,6 @@ static embed_bool d_ip4_src_invalid(embed_u8 *work, embed_u32 src)
     return (ia->status == IDEMIP_OK && ia->is_broadcast) ? EMBED_TRUE : EMBED_FALSE; // GCOVR_EXCL_BR_LINE
 }
 
-// The steps of a source route, which a router with the options of RFC 791 takes.
-#define D_ROUTE_STEPS (IDEMIP_ENABLE_IP4_FORWARD_OPTIONS && IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_FORWARD)
-
 #if D_ROUTE_STEPS
 // Whether each host that is left in a source route is this one. A route can name two interfaces of one router, one
 // behind the other. The datagram is then for this node, and its return route goes in the result.
@@ -3869,27 +4018,6 @@ static embed_bool d_ip4_route_ends(embed_u8 *work, const embed_u8 *ip4)
     (void)ip4_source_route.read(&args);
 #endif
     return EMBED_TRUE;
-}
-#endif
-
-#if D_ROUTE_STEPS
-// The datagram in the borrow for it, where this node can write its header. Null for one that the borrow has no room
-// for.
-static embed_u8 *d_ip4_writable(embed_u8 *work, const embed_u8 *ip4, embed_word total_len, IdemIpDispatchDrop too_long)
-{
-    embed_u8 *const whole = D_WHOLE(work) + IDEMIP_ETH_HDR_LEN;
-    if (total_len > IDEMIP_REASS_BYTES)
-    {
-        d_drop(work, too_long);
-        d_bump(work, IDEMIP_STAT_IP4_IN_DISCARDS);
-        return EMBED_NULL;
-    }
-    if (ip4 != whole)
-    {
-        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = whole, .src = ip4, .bytes = total_len);
-        d_whole(work);
-    }
-    return whole;
 }
 #endif
 
@@ -4713,6 +4841,55 @@ static void d_mld(embed_u8 *work, const embed_u8 *msg, embed_word msg_len, embed
     }
 }
 
+#if IDEMIP_RUNS_SIXRD_IF
+// A Neighbor Solicitation that came out of the tunnel gets its answer here, because the tunnel has no unit of Neighbor
+// Discovery. The answer has no hardware address. False for each other message.
+//
+// RFC 4213 sec 3.8: "Configured tunnel implementations MUST at least accept and respond to the probe packets used by
+// Neighbor Unreachability Detection (NUD) [RFC2461]."
+// RFC 4213 sec 3.8: "the sender of Neighbor Discovery packets SHOULD NOT include Source Link Layer Address options or
+// Target Link Layer Address options on the tunnel link."
+// RFC 4213 sec 3.8: "the receiver MUST, while otherwise processing the Neighbor Discovery packet, silently ignore the
+// content of any Source Link Layer Address options or Target Link Layer Address options received on the tunnel link."
+// RFC 4213 sec 5: "an implementation MUST treat interfaces to different links as separate, e.g., to ensure that
+// Neighbor Discovery packets arriving on one link do not affect other links."
+static embed_bool d_sixrd_probed(embed_u8 *work, const embed_u8 *ip6, const embed_u8 *msg, embed_u8 type)
+{
+    DispatchCtx *const ctx = D_CTX(work);
+    const DispatchIo *const io = D_IO(work);
+    if (ctx->sixrd == EMBED_NULL || io->netif != IDEMIP_SIXRD_IF_IO(ctx->sixrd)->index)
+    {
+        return EMBED_FALSE;
+    }
+    const embed_u8 *const target = msg + IDEMIP_ICMP6_OFF_NS_TARGET;
+    NetifIo *const nf = IDEMIP_NETIF_IO(ctx->netif);
+    nf->addr6_args = (NetifAddr6Args){.addr = target};
+    NetifAddr6.find(ctx->netif);
+    if (type != (embed_u8)IDEMIP_ICMP6_NEIGHBOR_SOLICIT || nf->status != IDEMIP_OK || ctx->output == EMBED_NULL)
+    {
+        return EMBED_FALSE;
+    }
+    embed_u8 answer[IDEMIP_ICMP6_NA_HDR_LEN] = {(embed_u8)IDEMIP_ICMP6_NEIGHBOR_ADVERT};
+    answer[IDEMIP_ICMP6_OFF_NA_FLAGS] = IDEMIP_ICMP6_NA_FLAG_R | IDEMIP_ICMP6_NA_FLAG_S;
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = answer + IDEMIP_ICMP6_OFF_NA_TARGET, .src = target,
+               .bytes = IDEMIP_IP6_ADDR_LEN);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = answer + IDEMIP_ICMP6_OFF_CKSUM,
+               .val = idemip_icmp6_cksum_compute(answer, EMBED_SIZEOF(answer), target, idemip_ip6_src(ip6)),
+               .width = MMGR_ENDIAN_16);
+    OutputIo *const send = IDEMIP_OUTPUT_IO(ctx->output);
+    send->now_ms = io->input_args.now_ms;
+    send->send6_args = (OutputSend6Args){.payload = answer,
+                                         .dst = idemip_ip6_src(ip6),
+                                         .src = target,
+                                         .payload_len = (embed_u16)EMBED_SIZEOF(answer),
+                                         .proto = IDEMIP_IP6_NH_ICMPV6,
+                                         .netif = io->netif,
+                                         .hop_limit = IDEMIP_ICMP6_ND_HOP_LIMIT};
+    Output.send6(ctx->output);
+    return EMBED_TRUE;
+}
+#endif
+
 // A message of Neighbor Discovery, over the unit that has the addresses of the interface. True where the caller gets
 // the message too: a router reads the two messages of Router Discovery with ra.h.
 static embed_bool d_ndp(embed_u8 *work, const embed_u8 *ip6, const embed_u8 *msg, embed_word msg_len, embed_u8 type)
@@ -4873,6 +5050,12 @@ static void d_icmp6_nd(embed_u8 *work, const embed_u8 *ip6, const embed_u8 *msg,
         d_querier(work, msg, msg_len, idemip_ip6_src(ip6), IDEMIP_IP6_VERSION);
         d_mld(work, msg, msg_len, type);
     }
+#if IDEMIP_RUNS_SIXRD_IF
+    else if (d_sixrd_probed(work, ip6, msg, type))
+    {
+        return;
+    }
+#endif
     else if (!d_ndp(work, ip6, msg, msg_len, type))
     {
         return;
@@ -4991,7 +5174,9 @@ static void d_icmp6(embed_u8 *work, const embed_u8 *ip6, embed_word total_len)
     }
     ctx->counted = EMBED_FALSE;
     d_ip_deliver(work, IDEMIP_IP6_VERSION);
-    const embed_u8 *const if_addr = asked ? d_ip6_answer(work, ip6) : d_ip6_own(work);
+    const embed_u8 *const own = asked ? d_ip6_answer(work, ip6) : d_ip6_own(work);
+    // A tunnel has no address of its own. The answer to a message for one address of this node has that address.
+    const embed_u8 *const if_addr = (own != EMBED_NULL || ctx->to_group) ? own : idemip_ip6_dst(ip6);
     Icmp6InIo *ic = IDEMIP_ICMP6_IN_IO(ctx->icmp6_in);
     ic->recv_args.packet = ip6;
     ic->recv_args.len = total_len;
@@ -5132,7 +5317,7 @@ static embed_bool d_ip6_frag(embed_u8 *work, const embed_u8 *ip6, embed_word tot
         d_bump(work, IDEMIP_STAT_IP6_REASM_FAILS);
         return EMBED_FALSE;
     }
-    if (!d_pin(work, io->netif, a->desc))
+    if (!d_pin(work, a->netif, a->desc))
     {
         d_drop(work, IDEMIP_DISPATCH_DROP_NO_DESC);
         d_bump(work, IDEMIP_STAT_IP6_REASM_FAILS);
@@ -5142,7 +5327,7 @@ static embed_bool d_ip6_frag(embed_u8 *work, const embed_u8 *ip6, embed_word tot
     re->input_args.pkt = ip6;
     re->input_args.len = total_len;
     re->input_args.frag_hdr = frag_hdr;
-    re->input_args.desc = IDEMIP_DISPATCH_DESC_HANDLE(io->netif, a->desc);
+    re->input_args.desc = IDEMIP_DISPATCH_DESC_HANDLE(a->netif, a->desc);
     re->input_args.now_ms = a->now_ms;
     re->input_args.whole = D_WHOLE(work) + IDEMIP_ETH_HDR_LEN;
     re->input_args.whole_cap = IDEMIP_REASS_BYTES;
@@ -5151,7 +5336,7 @@ static embed_bool d_ip6_frag(embed_u8 *work, const embed_u8 *ip6, embed_word tot
     {
         // RFC 4293 sec 5, ipSystemStatsReasmFails and not ipSystemStatsInDiscards, as on the IPv4 side.
         d_owe_fragment(work, re->err, frag_hdr);
-        d_unpin(work, io->netif, a->desc);
+        d_unpin(work, a->netif, a->desc);
         d_drop(work, IDEMIP_DISPATCH_DROP_REASS);
         d_bump(work, IDEMIP_STAT_IP6_REASM_FAILS);
         return EMBED_FALSE;
@@ -5632,6 +5817,9 @@ void idemip_dispatch_bind(embed_u8 *work)
 #if IDEMIP_RUNS_RESOLVER
     ctx->resolver = b->resolver;
 #endif
+#if IDEMIP_RUNS_SIXRD_IF
+    ctx->sixrd = b->sixrd;
+#endif
 #if IDEMIP_ENABLE_UDP
     ctx->udp_pcb = b->udp.pcb;
     ctx->udplite = b->udp.lite;
@@ -5741,7 +5929,16 @@ static void d_frame(embed_u8 *work)
 #if IDEMIP_ENABLE_IPV4
     case IDEMIP_ETHERTYPE_IPV4:
         d_if_deliver(work);
+#if IDEMIP_RUNS_SIXRD_IF
+        D_CTX(work)->inner = EMBED_NULL;
+#endif
         d_ip4(work, a->frame + payload_off, avail);
+#if IDEMIP_RUNS_SIXRD_IF
+        if (D_CTX(work)->inner != EMBED_NULL)
+        {
+            d_ip6(work, D_CTX(work)->inner, D_CTX(work)->inner_len);
+        }
+#endif
         return;
     case IDEMIP_ETHERTYPE_ARP:
         d_if_deliver(work);
@@ -6463,7 +6660,7 @@ void idemip_dispatch_tcp_deliver(embed_u8 *work)
     tp->held.args.index = head;
     TcpOos.free(ctx->tcp_pcb);
     ctx->hold_desc = held.desc;
-    ctx->hold_netif = io->netif;
+    ctx->hold_netif = IDEMIP_DISPATCH_DESC_NETIF(held.desc);
     io->status = IDEMIP_OK;
 }
 

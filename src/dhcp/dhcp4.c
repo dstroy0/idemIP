@@ -138,6 +138,7 @@ static embed_bool dhcp4_ready(embed_u8 *work)
 #define DHCP4_HAS_FQDN 0x4000u
 #define DHCP4_HAS_AUTH 0x8000u
 #define DHCP4_HAS_NONCE_CAPABLE 0x10000u
+#define DHCP4_HAS_SIXRD 0x20000u
 
 // RFC 3442: a route has "one octet describing the width of the subnet mask", at most 4 octets of the
 // subnet number, and the router's 4 octets.
@@ -220,6 +221,7 @@ typedef struct
     Dhcp4ClientIdOpt client_id;
     Dhcp4FqdnOpt fqdn;
     embed_u16 rapid_len; ///< option 80 octets, 0 in a valid one
+    embed_u16 sixrd_len; ///< option 212 octets
     embed_u8 msg_type;
     embed_u8 regions;         ///< the fields that option 52 gives to options
     embed_bool nonce_capable; ///< option 145 named HMAC-MD5
@@ -229,7 +231,7 @@ typedef struct
 // subnet mask, RFC 3442 the classless static routes, sec 3.5 the router list, sec 3.8 the domain name
 // servers and sec 8.3 the NTP servers. RFC 8925 sec 3.1 adds option 108 for an IPv6-only-capable
 // interface: "The client includes the Code in the Parameter Request List in DHCPDISCOVER and
-// DHCPREQUEST messages".
+// DHCPREQUEST messages". RFC 5969 sec 7.1.1 adds option 212 for a 6rd router.
 #define DHCP4_PARAM_BASE 5u
 #define DHCP4_SENT_OPTIONS 10u ///< the codes that dhcp4_write can list
 #define DHCP4_PARAM_COUNT (DHCP4_PARAM_BASE + (embed_u32)IDEMIP_ENABLE_DHCP4_V6ONLY)
@@ -248,7 +250,10 @@ EMBED_STATIC_ASSERT(3u + 6u + 6u + 2u + (EMBED_SIZEOF(dhcp4_in_use) - 1u) + 1u <
 
 // The octets of RFC 6704 option 145, which only a client that asks for the DHCPFORCERENEW sends.
 #define DHCP4_NONCE_CAPABLE_SPAN 3u
-EMBED_STATIC_ASSERT(IDEMIP_DHCP4_FIXED_LEN + DHCP4_OPTS_MAX + DHCP4_NONCE_CAPABLE_SPAN <= IDEMIP_DHCP4_MSG_BOOTP_MIN,
+// The octet of option 212 in the request list, which only a 6rd router has.
+#define DHCP4_SIXRD_SPAN 1u
+EMBED_STATIC_ASSERT(IDEMIP_DHCP4_FIXED_LEN + DHCP4_OPTS_MAX + DHCP4_NONCE_CAPABLE_SPAN + DHCP4_SIXRD_SPAN <=
+                        IDEMIP_DHCP4_MSG_BOOTP_MIN,
                     "every option a client message carries fits the 300-octet minimal BOOTP header (RFC 1542 sec 2.1)");
 
 // The RFC 4361 sec 6.1 client identifier ahead of its DUID: the tag, the length, the type and the
@@ -594,6 +599,10 @@ static embed_u32 dhcp4_bit(embed_u8 code)
     case IDEMIP_DHCP4_OPT_V6ONLY:
         return DHCP4_HAS_V6ONLY;
 #endif
+#if IDEMIP_RUNS_SIXRD
+    case IDEMIP_SIXRD_DHCP4_OPTION:
+        return DHCP4_HAS_SIXRD;
+#endif
 #if IDEMIP_ENABLE_DHCP4_RAPID_COMMIT
     case IDEMIP_DHCP4_OPT_RAPID_COMMIT:
         return DHCP4_HAS_RAPID_COMMIT;
@@ -677,6 +686,32 @@ static void dhcp4_fold_fqdn(Dhcp4Opts *o, embed_u8 octet)
 }
 #endif
 
+#if IDEMIP_RUNS_SIXRD
+// One octet of option 212. The first ones go into the operand block, up to the first relay.
+static void dhcp4_fold_sixrd(Dhcp4Opts *o, embed_u8 octet)
+{
+    if (o->sixrd_len < IDEMIP_SIXRD_DHCP4_OPTION_MIN)
+    {
+        o->io->sixrd_option[o->sixrd_len] = octet;
+    }
+    // Explicit cast narrows the count: input refuses a message past IDEMIP_DHCP4_MSG_MAX octets.
+    o->sixrd_len = (embed_u16)(o->sixrd_len + 1u);
+}
+
+// RFC 5969 sec 7.1.1: "The CE MUST be able to configure the 6rd mechanism to be disabled, in which case the 6rd DHCP
+// option, if received, is silently ignored."
+static void dhcp4_report_sixrd(Dhcp4Io *io, const Dhcp4Opts *o)
+{
+    // Each relay past the first one has four octets, so the rest of that division says whether the option is whole.
+    // Explicit cast narrows a sum that is 25 at the most.
+    const embed_u8 len =
+        (o->sixrd_len < IDEMIP_SIXRD_DHCP4_OPTION_MIN)
+            ? 0u
+            : (embed_u8)(IDEMIP_SIXRD_DHCP4_OPTION_MIN + ((o->sixrd_len - IDEMIP_SIXRD_DHCP4_OPTION_MIN) & 3u));
+    io->sixrd_given = (embed_bool)(o->cfg->sixrd && sixrd.option(io->sixrd_option, len, &io->sixrd));
+}
+#endif
+
 // One octet of an option this client reads, folded into what that option gathered so far.
 //
 // RFC 2132 sec 3.5: "Routers SHOULD be listed in order of preference."
@@ -719,6 +754,11 @@ static void dhcp4_octet(Dhcp4Opts *o, embed_u8 code, embed_u8 octet)
     case IDEMIP_DHCP4_OPT_CLIENT_ID:
         dhcp4_fold_client_id(o, octet);
         break;
+#if IDEMIP_RUNS_SIXRD
+    case IDEMIP_SIXRD_DHCP4_OPTION:
+        dhcp4_fold_sixrd(o, octet);
+        break;
+#endif
 #if IDEMIP_ENABLE_DHCP4_V6ONLY
     case IDEMIP_DHCP4_OPT_V6ONLY:
         dhcp4_fold(&o->v6only, octet);
@@ -997,6 +1037,9 @@ static void dhcp4_adopt(embed_u8 *work, const Dhcp4Opts *o)
     io->ntp_count = dhcp4_least(io->ntp_total, IDEMIP_DHCP4_NTP_MAX);
 #if IDEMIP_ENABLE_DHCP4_FQDN
     dhcp4_report_fqdn(io, o);
+#endif
+#if IDEMIP_RUNS_SIXRD
+    dhcp4_report_sixrd(io, o);
 #endif
 }
 
@@ -1629,6 +1672,10 @@ static embed_word dhcp4_need(const IdemIpDhcp4Cfg *cfg)
     // Explicit cast narrows a sum of the options, each 257 octets at most.
     widest = (embed_word)(widest + (cfg->forcerenew ? DHCP4_NONCE_CAPABLE_SPAN : 0u));
 #endif
+#if IDEMIP_RUNS_SIXRD
+    // Explicit cast narrows a sum of the options, each 257 octets at most.
+    widest = (embed_word)(widest + (cfg->sixrd ? DHCP4_SIXRD_SPAN : 0u));
+#endif
 #if IDEMIP_ENABLE_DHCP4_VENDOR_CLASS
     // Explicit cast narrows a sum of the options, each 257 octets at most.
     widest = (embed_word)(widest + ((cfg->vendor_class_len != 0u) ? 2u + (embed_word)cfg->vendor_class_len : 0u));
@@ -1714,6 +1761,7 @@ static void dhcp4_shuffle_params(Dhcp4Ctx *ctx, embed_u8 *list, embed_u8 count)
 // RFC 4039 sec 3: "The Rapid Commit option MUST NOT appear in a Parameter Request List option [RFC2132]."
 // RFC 3442: "DHCP clients that support this option and that send a DHCP Parameter Request List option MUST request both
 // this option and the Router option [4] in the DHCP Parameter Request List."
+// RFC 5969 sec 7.1.1: "The CE MUST include a Parameter Request List Option [RFC2132] for the OPTION_6RD."
 static embed_word dhcp4_opt_params(Dhcp4Ctx *ctx, embed_u8 *out, embed_word at, embed_u8 type)
 {
     const IdemIpDhcp4Cfg *const cfg = ctx->cfg;
@@ -1735,6 +1783,9 @@ static embed_word dhcp4_opt_params(Dhcp4Ctx *ctx, embed_u8 *out, embed_word at, 
                            ((type == (embed_u8)IDEMIP_DHCP4_DISCOVER) || (type == (embed_u8)IDEMIP_DHCP4_REQUEST))));
 #else
     (void)type;
+#endif
+#if IDEMIP_RUNS_SIXRD
+    dhcp4_add(list, &count, IDEMIP_SIXRD_DHCP4_OPTION, cfg->sixrd);
 #endif
 #if IDEMIP_ENABLE_DHCP_ANONYMITY
     if (anonymous)
@@ -2304,6 +2355,13 @@ void idemip_dhcp4_bind(embed_u8 *work)
         return;
     }
 #endif
+#if !IDEMIP_RUNS_SIXRD
+    // A build with no 6rd cannot ask for option 212, so a 6rd router is refused.
+    if (cfg->sixrd)
+    {
+        return;
+    }
+#endif
 #if !IDEMIP_ENABLE_DHCP4_V6ONLY
     // A build without RFC 8925 cannot ask for option 108, so an IPv6-only-capable interface is refused.
     if (cfg->v6only)
@@ -2488,6 +2546,9 @@ void idemip_dhcp4_input(embed_u8 *work)
     io->fqdn_len = 0u;
     io->fqdn_total = 0u;
     io->fqdn_flags = 0u;
+#endif
+#if IDEMIP_RUNS_SIXRD
+    io->sixrd_given = EMBED_FALSE;
 #endif
     if (ctx->cfg == EMBED_NULL)
     {

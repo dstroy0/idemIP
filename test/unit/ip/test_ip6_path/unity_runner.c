@@ -37,6 +37,7 @@ extern void test_the_source_is_an_assigned_address_of_the_interface(void);
 extern void test_the_unspecified_source_goes_to_a_group_alone(void);
 extern void test_a_link_local_source_stays_before_the_router(void);
 extern void test_the_source_and_the_router_are_a_pair(void);
+extern void test_a_tunnel_goes_last_of_two_that_are_equal(void);
 extern void test_a_choice_keeps_the_policy_table(void);
 
 
@@ -123,7 +124,8 @@ int main(void)
   run_test(test_the_unspecified_source_goes_to_a_group_alone, "test_the_unspecified_source_goes_to_a_group_alone", 704);
   run_test(test_a_link_local_source_stays_before_the_router, "test_a_link_local_source_stays_before_the_router", 718);
   run_test(test_the_source_and_the_router_are_a_pair, "test_the_source_and_the_router_are_a_pair", 728);
-  run_test(test_a_choice_keeps_the_policy_table, "test_a_choice_keeps_the_policy_table", 760);
+  run_test(test_a_tunnel_goes_last_of_two_that_are_equal, "test_a_tunnel_goes_last_of_two_that_are_equal", 762);
+  run_test(test_a_choice_keeps_the_policy_table, "test_a_choice_keeps_the_policy_table", 782);
 
   return UNITY_END();
 }

@@ -17,6 +17,7 @@
 #define IDEMIP_DHCP4_H
 
 #include "src/ip/ipv4.h"
+#include "src/ip/sixrd.h"
 
 #if IDEMIP_ENABLE_IPV4
 
@@ -336,6 +337,9 @@ EMBED_ENUM_BYTE(IdemIpDhcp4FqdnUpdate,
  *                                client MUST NOT consider the host an IPv6-only-capable host for the
  *                                purpose of sending/receiving DHCPv4 packets over any other
  *                                interfaces." With IDEMIP_ENABLE_DHCP4_V6ONLY clear, bind refuses it.
+ * @var IdemIpDhcp4Cfg::sixrd     this node is a 6rd router at this interface, so the client asks for option 212 (RFC
+ *                                5969 sec 7.1.1). A zeroed member is off, and the client then ignores the option. With
+ *                                IDEMIP_RUNS_SIXRD at 0, bind refuses it.
  * @var IdemIpDhcp4Cfg::rapid_commit the client asks for the RFC 4039 two-message exchange. sec 4: "A
  *                                client MUST include this option in a DHCPDISCOVER message if the
  *                                client is prepared to perform the DHCPDISCOVER-DHCPACK message
@@ -387,6 +391,7 @@ typedef struct
     embed_u8 vendor_class_len;
     embed_bool broadcast;
     embed_bool v6only;
+    embed_bool sixrd;
     embed_bool rapid_commit;
     embed_bool forcerenew;
     embed_bool anonymous;
@@ -538,6 +543,11 @@ typedef struct
  *                           can update its A RR after the DHCPACK "unless the server has set the "S" bit
  *                           to 1"
  * @var Dhcp4Io::fqdn        the name of the server for this client, in the wire format
+ * @var Dhcp4Io::sixrd       the 6rd domain of option 212, while @ref Dhcp4Io::sixrd_given is set. Take it at the
+ *                           DHCPACK, because the next message clears that mark. The prefix that it gives has the
+ *                           lifetime of the lease (RFC 5969 sec 4)
+ * @var Dhcp4Io::sixrd_option the first octets of option 212, as the message came
+ * @var Dhcp4Io::sixrd_given the message carried a valid option 212
  */
 typedef struct
 {
@@ -578,6 +588,11 @@ typedef struct
     embed_u16 fqdn_total;
     embed_u8 fqdn_flags;
     embed_u8 fqdn[IDEMIP_DHCP4_FQDN_MAX];
+#endif
+#if IDEMIP_RUNS_SIXRD
+    SixrdDomain sixrd;
+    embed_u8 sixrd_option[IDEMIP_SIXRD_DHCP4_OPTION_MIN];
+    embed_bool sixrd_given;
 #endif
 } Dhcp4Io;
 

@@ -63,6 +63,9 @@ def dhcp4_seeds():
     yield client(DHCP4, 5, (0, dhcp4(5, option4(80, b""), *lease)))
     yield client(DHCP4, 3, (0, dhcp4(2, option4(108, struct.pack("!I", 600)), *lease)))
     yield client(DHCP4, 1, (0, dhcp4(2, option4(52, bytes([3])), *lease)))
+    domain = bytes([24, 32]) + bytes.fromhex("20010db8") + bytes(12) + SERVER4
+    for content in (domain, domain + SERVER4, domain[:-1], bytes([33]) + domain[1:]):
+        yield client(DHCP4, 33, (0, offer), (8, dhcp4(5, *(lease + [option4(212, content)]))))
     yield client(DHCP4, 25, (0, offer), (8, ack), (8, dhcp4(9, option4(90, bytes([3, 1, 0]) + bytes(8) + bytes([2]) + bytes(16)))))
 
 

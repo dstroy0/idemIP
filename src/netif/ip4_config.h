@@ -24,6 +24,7 @@
 #include "src/dns/resolver.h"
 #include "src/icmp/irdp_host.h"
 #include "src/icmp/irdp_router.h"
+#include "src/netif/sixrd_if.h"
 
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_IP4_CONFIG
 
@@ -62,6 +63,9 @@ EMBED_BEGIN_DECLS
  *                                   address (RFC 5227 sec 2.4)
  * @var Ip4ConfigBindArgs::tcp_pcb   the TCBs of that unit. The two go together
  * @var Ip4ConfigBindArgs::resolver  the stub resolver, or null. It gets the servers of each lease
+ * @var Ip4ConfigBindArgs::sixrd     the 6rd tunnel whose @c link this interface is, or null. A lease with option 212
+ *                                   brings it up, for as long as its address is in use. The configuration of the
+ *                                   client has @c sixrd set
  * @var Ip4ConfigBindArgs::index     the interface
  * @var Ip4ConfigBindArgs::irdp_broadcast each Router Solicitation is a broadcast, for a link with no IP multicast
  */
@@ -88,6 +92,9 @@ typedef struct
 #endif
 #if IDEMIP_RUNS_RESOLVER
     embed_u8 *resolver;
+#endif
+#if IDEMIP_RUNS_SIXRD_IF
+    embed_u8 *sixrd;
 #endif
     embed_u8 index;
 #if IDEMIP_ENABLE_IRDP_HOST

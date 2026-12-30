@@ -145,6 +145,7 @@ The cases of `test/` make this page, and `tools/dev_env/behavior.py --write` wri
 | The audit catches a timestamp option. |  |  |
 | The audit catches an unknown ipv4 option. |  |  |
 | The audit catches a routing header. |  |  |
+| The audit reads the packet in a tunnel. | A packet in a tunnel of protocol 41 is read as one on a link is. |  |
 | The audit catches a retired icmp message. |  |  |
 | The audit catches an experimental tcp option. |  |  |
 | The audit catches ecn on a segment with no data. |  |  |

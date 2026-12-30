@@ -1959,6 +1959,9 @@ void test_a_second_answer_replaces_the_cached_one_rather_than_joining_it(void)
 //
 // RFC 1035 sec 3.1: "Name servers and resolvers must compare labels in a case-insensitive manner (i.e., A=a), assuming
 // ASCII with zero parity."
+// RFC 4213 sec 2.2: "DNS resolver libraries on IPv6/IPv4 nodes MUST be capable of handling both AAAA and A records."
+// RFC 4213 sec 2.2: "The applications SHOULD be able to specify whether they want IPv4, IPv6, or both records
+// [RFC3493]."
 void test_lookup_matches_the_name_case_insensitively_and_the_type_exactly(void)
 {
     embed_u8 slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);

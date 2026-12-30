@@ -171,6 +171,7 @@ static embed_u32 g_mask;
 static embed_u32 g_lease_s;
 static const embed_u8 *g_routes;
 static embed_word g_routes_len;
+static const embed_u8 *g_domain; // the 22 octets of option 212, or null
 static embed_u16 g_client_port;
 static embed_bool g_loud;   // each answer is a broadcast
 static embed_bool g_direct; // each answer is a unicast
@@ -348,6 +349,7 @@ static inline void host_reset(void)
     g_lease_s = 1000u;
     g_routes = EMBED_NULL;
     g_routes_len = 0u;
+    g_domain = EMBED_NULL;
     g_v6only = 0u;
     g_dns[0] = 0u;
     g_dns[1] = 0u;
@@ -708,6 +710,13 @@ static inline void server_says(embed_u8 type, embed_u32 xid, embed_u32 yiaddr, e
             EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + len + 2u, .val = g_dns[0], .width = MMGR_ENDIAN_32);
             EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + len + 6u, .val = g_dns[1], .width = MMGR_ENDIAN_32);
             len = (embed_word)(len + (2u + (embed_word)octets));
+        }
+        if (g_domain != EMBED_NULL)
+        {
+            msg[len] = 212u;
+            msg[len + 1u] = 22u;
+            EMBED_CALL(memor.cpy, MemoriaCfg, .dst = msg + len + 2u, .src = g_domain, .bytes = 22u);
+            len = (embed_word)(len + 24u);
         }
         if (g_routes != EMBED_NULL)
         {

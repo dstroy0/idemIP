@@ -49,7 +49,7 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 
 ## The documents
 
-234 documents.
+237 documents.
 
 | RFC | Title |
 | --- | --- |
@@ -147,6 +147,7 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 | [4113](rfc4113.txt) | Management Information Base for the User Datagram Protocol (UDP) |
 | [4191](rfc4191.txt) | Default Router Preferences and More-Specific Routes |
 | [4193](rfc4193.txt) | Unique Local IPv6 Unicast Addresses |
+| [4213](rfc4213.txt) | Basic Transition Mechanisms for IPv6 Hosts and Routers |
 | [4231](rfc4231.txt) | Identifiers and Test Vectors for HMAC-SHA-224, HMAC-SHA-256, HMAC-SHA-384, and HMAC-SHA-512 |
 | [4291](rfc4291.txt) | IP Version 6 Addressing Architecture |
 | [4293](rfc4293.txt) | Management Information Base for the Internet Protocol (IP) |
@@ -192,6 +193,8 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 | [5942](rfc5942.txt) | IPv6 Subnet Model: The Relationship between Links and Subnet Prefixes |
 | [5952](rfc5952.txt) | A Recommendation for IPv6 Address Text Representation |
 | [5961](rfc5961.txt) | Improving TCP's Robustness to Blind In-Window Attacks |
+| [5969](rfc5969.txt) | IPv6 Rapid Deployment on IPv4 Infrastructures (6rd) -- Protocol Specification |
+| [6040](rfc6040.txt) | Tunnelling of Explicit Congestion Notification |
 | [6052](rfc6052.txt) | IPv6 Addressing of IPv4/IPv6 Translators |
 | [6056](rfc6056.txt) | Recommendations for Transport-Protocol Port Randomization |
 | [6085](rfc6085.txt) | Address Mapping of IPv6 Multicast Packets on Ethernet |

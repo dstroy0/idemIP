@@ -34,14 +34,14 @@ Ip6Forward clear
 Ip6Ident clear seed
 Ip6Reass clear
 Ip6Select clear policy_set
-Ip6Subnets clear if_bind
+Ip6Subnets clear
 IrdpHost configure forget
 Loopif bind clear
 Mld6 bind clear
 Nat64 clear
 Nd6 clear
 Ndp bind clear
-Netif bind clear set_mtu set_offload set_security unbind
+Netif clear set_mtu set_offload set_security unbind
 Output bind clear if_bind
 Querier bind clear if_set
 PdPreferred clear
@@ -51,6 +51,7 @@ Ra bind
 RawPcb bind clear
 Rdnss clear
 Resolver bind clear
+SixrdIf bind clear
 Slaac clear
 Stats clear if_set set
 TcpAo clear policy

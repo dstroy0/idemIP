@@ -659,6 +659,7 @@ The cases of `test/` make this page, and `tools/dev_env/behavior.py --write` wri
 | The unspecified source goes to a group alone. | RFC 4291 sec 2.5.2 has the unspecified address as the source of a host that learns its own. RFC 3590 sec 3 sends an MLD Report so, and RFC 4862 sec 5.4.2 a Neighbor Solicitation, both to a group. |  |
 | A link local source stays before the router. | RFC 4007 sec 9 has no router forward a packet whose source is link-local to another link, so it does not go out. |  |
 | The source and the router are a pair. | RFC 8028 sec 3.2 and sec 3.3, and RFC 6724 sec 5 rule 5.5: the source and the router are of one prefix, so a packet of one provider does not go through the router of another one. |  |
+| A tunnel goes last of two that are equal. | The place of the tunnel in the table has no effect. A source that is an address of the tunnel keeps its interface. | RFC7084-4.4.1-MUST-8 |
 | A choice keeps the policy table. | RFC 6724 sec 2.1 has the policy table as the administrator's. A choice writes the candidates and no policy. |  |
 
 ## `test_ip6_reass`
@@ -953,3 +954,16 @@ The cases of `test/` make this page, and `tools/dev_env/behavior.py --write` wri
 | Pseudo header sums both halves of the length. | The 32-bit length spans two 16-bit words, so a length above 65535 has to contribute its high half. |  |
 | An option area that ends inside an option is malformed. | RFC 8200 sec 4.2: every option but Pad1 is "Option Type, Opt Data Len, Option Data", so an option area that ends before the length octet has no length to read, and one whose length runs past the area is not inside it. Both are a header this walk could not step, which it reports without naming an Option Type - the caller tells the two apart by whether the pointer moved. |  |
 | The first refused option is the one the walk keeps. | RFC 8200 sec 4.2: an option the node does not recognize with action bits above 00 stops the packet, and the Parameter Problem it answers with points at "the unrecognized Option Type". Only the first such option is pointed at: a packet carrying two headers of options is stopped by the first one, and the second is not walked for another. | RFC8200-4.2-MUST-3 |
+
+## `test_sixrd`
+
+| Behavior | More | Rule |
+| --- | --- | --- |
+| The example of the rfc. | The table of sec 7.1.1 has both prefixes. | RFC5969-7-MUST-1 |
+| The bits of the address are behind each prefix. | Each length of a prefix and of a mask gives the bits in their place, one at a time, with noise past the prefix. |  |
+| The end of the tunnel for a destination. | A packet inside the domain goes to the router of its site, and each other one to the relay. A router in the hub and spoke mode has the relay for both. | RFC7084-4.4.1-MUST-4 |
+| The two source addresses of a packet agree. |  | RFC5969-9.2-MUST-2 RFC5969-9.2-MUST-3 |
+| A packet for another site does not go on. |  | RFC5969-9.2-MUST-4 |
+| A source address that is never valid. | The section has four kinds, and the unspecified address is in none of them. | RFC4213-3.6-MUST-7 RFC4213-3.6-SHOULD-5 |
+| The bounds of a domain. |  | RFC5969-7.1.1-MUST-1 |
+| The option of dhcpv4. |  | RFC5969-7.1.1-MUST-2 RFC5969-7.1.1-MUST-5 |

@@ -572,6 +572,8 @@ static embed_bool forward_source_ended(const Ip6PathArgs *ask)
 // link-local source on the link of the packet.
 //
 // RFC 7084 sec 4.5: "The IPv6 CE router SHOULD support ingress filtering in accordance with BCP 38 [RFC2827]."
+// RFC 4213 sec 3.6: "It is RECOMMENDED that the implementations provide a single knob to make it easier to for the
+// administrators to enable strict ingress filtering toward edge networks."
 static embed_bool forward_source_failed6(embed_u8 *work, const Ip6PathArgs *ask)
 {
 #if IDEMIP_ENABLE_IP6_REVERSE_PATH

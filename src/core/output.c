@@ -112,6 +112,7 @@ EMBED_ENUM_BYTE(OutState,
                 OUT_STATE_FREE = 0, // no datagram
                 OUT_STATE_RESOLVE,  // it waits for the hardware address of its next hop
                 OUT_STATE_SEND,     // its frames go into the ring
+                OUT_STATE_TUNNEL,   // each of its fragments goes into a row of its own, with an IPv4 header
                 OUT_STATE_FAILED, // another host sent it, no neighbor has its next hop, and its source is to hear of it
 );
 
@@ -529,6 +530,18 @@ static void out_emit(embed_u8 *work, embed_u8 netif, const embed_u8 *mac, embed_
 }
 
 // --- the rows ----------------------------------------------------------------
+
+#if IDEMIP_ENABLE_IPV4 && (IDEMIP_ENABLE_IP4_DEAD_GATEWAY || IDEMIP_RUNS_SIXRD_IF)
+static embed_u8 out_free_row(embed_u8 *work)
+{
+    embed_u8 unused = OUT_ROW_NONE;
+    for (embed_u8 i = 0u; i < IDEMIP_OUTPUT_DATAGRAMS; i++)
+    {
+        unused = (OUT_ROW_AT(work, i)->f.state == OUT_STATE_FREE) ? i : unused;
+    }
+    return unused;
+}
+#endif
 
 // How many datagrams came in since this one, itself among them. The order wraps, and the difference does not.
 static embed_u32 out_age(embed_u8 *work, embed_u8 index)
@@ -964,10 +977,21 @@ EMBED_ENUM_BYTE(OutStep,
                 OUT_STEP_DONE, // a row ended or left the link for this host, so the rows behind it can go on
 );
 
+#if IDEMIP_RUNS_SIXRD_IF
+// The next fragment of a packet that is too long for the tunnel, with its IPv4 header, into a row of its own.
+static OutStep out_split(embed_u8 *work, embed_u8 index);
+#endif
+
 // One row, as far as it goes now.
 static OutStep out_go(embed_u8 *work, embed_u8 index)
 {
     const OutRow *const row = OUT_ROW_AT(work, index);
+#if IDEMIP_RUNS_SIXRD_IF
+    if (row->f.state == OUT_STATE_TUNNEL)
+    {
+        return out_split(work, index);
+    }
+#endif
     if (row->f.cast == IDEMIP_PATH_HOST)
     {
         return out_go_host(work, index) ? OUT_STEP_DONE : OUT_STEP_NONE;
@@ -1023,7 +1047,7 @@ static OutStep out_go(embed_u8 *work, embed_u8 index)
 static embed_bool out_live(embed_u8 *work, embed_u8 index)
 {
     const OutState state = OUT_ROW_AT(work, index)->f.state;
-    return (embed_bool)(state == OUT_STATE_RESOLVE || state == OUT_STATE_SEND);
+    return (embed_bool)(state == OUT_STATE_RESOLVE || state == OUT_STATE_SEND || state == OUT_STATE_TUNNEL);
 }
 
 // The oldest datagram whose age is below the limit.
@@ -1431,16 +1455,6 @@ static void out_place(embed_u8 *work, embed_u8 index, const Ip4Path *path, const
 // The Identifier of each probe. RFC 792 has a host use it to match a reply, and the source address does that here.
 #define OUT_PROBE_ID 0x4757u
 
-static embed_u8 out_free_row(embed_u8 *work)
-{
-    embed_u8 unused = OUT_ROW_NONE;
-    for (embed_u8 i = 0u; i < IDEMIP_OUTPUT_DATAGRAMS; i++)
-    {
-        unused = (OUT_ROW_AT(work, i)->f.state == OUT_STATE_FREE) ? i : unused;
-    }
-    return unused;
-}
-
 // RFC 1122 sec 3.3.1.4: "the IP layer would send a ping to the gateway, followed immediately by the datagram." A probe
 // takes no row from a datagram, so with none free a later datagram asks for it again. A gateway with no hardware
 // address gets an ARP REQUEST in place of the Echo Request, and no answer to that counts as well.
@@ -1706,18 +1720,15 @@ static OutWay out_way6(const Ip6Path *path)
     return way;
 }
 
-// The packet into its row, whose way out_row had.
+// The packet of send6, and the octets of its upper-layer header.
 //
 // RFC 8504 sec 5.1: "All nodes SHOULD support the setting and use of the IPv6 Flow Label field as defined in the IPv6
 // Flow Label specification [RFC6437]."
 // RFC 8504 sec 5.12: "Nodes SHOULD support ECN [RFC3168] by implementing an interface for the upper layer to access and
 // by setting the ECN bits in the IP header."
-static void out_place6(embed_u8 *work, embed_u8 index, const OutWay *way, const Ip6Path *path, embed_u32 ident)
+static embed_u16 out_build6(embed_u8 *work, const Ip6Path *path, embed_u8 *dgram)
 {
     const OutputSend6Args *const args = &OUT_IO(work)->send6_args;
-    embed_u8 mac[IDEMIP_MAC_LEN];
-    out_group_mac(mac, path->next_hop);
-    out_start(work, index, way, out_copy6(work, path, args), mac);
     const Ip6PacketArgs packet = {.payload = args->payload,
                                   .ext = args->ext,
                                   .src = path->src,
@@ -1730,16 +1741,23 @@ static void out_place6(embed_u8 *work, embed_u8 index, const OutWay *way, const 
                                   .proto = args->proto,
                                   .traffic_class = args->traffic_class,
                                   .hop_limit = (args->hop_limit != 0u) ? args->hop_limit : path->hop_limit};
-    embed_u8 *const dgram = OUT_DGRAM_AT(work, index);
     ip6_packet.build(&packet, dgram);
+    return ip6_packet.upper_len(&packet);
+}
+
+static void out_place6(embed_u8 *work, embed_u8 index, const OutWay *way, const Ip6Path *path, embed_u32 ident)
+{
+    const OutputSend6Args *const args = &OUT_IO(work)->send6_args;
+    embed_u8 mac[IDEMIP_MAC_LEN];
+    out_group_mac(mac, path->next_hop);
+    out_start(work, index, way, out_copy6(work, path, args), mac);
+    embed_u8 *const dgram = OUT_DGRAM_AT(work, index);
+    const embed_u16 upper_len = out_build6(work, path, dgram);
     // send6 refused each packet that a begin refuses: the headers are valid, and the MTU is 1280 at least.
     embed_u8 *const frag = OUT_FRAG_AT(work, index);
     Ip6Frag.clear(frag);
-    IDEMIP_IP6_FRAG_IO(frag)->begin_args = (Ip6FragBeginArgs){.pkt = dgram,
-                                                              .len = out_len(work, index),
-                                                              .ident = ident,
-                                                              .mtu = path->mtu,
-                                                              .upper_hdr_len = ip6_packet.upper_len(&packet)};
+    IDEMIP_IP6_FRAG_IO(frag)->begin_args = (Ip6FragBeginArgs){
+        .pkt = dgram, .len = out_len(work, index), .ident = ident, .mtu = path->mtu, .upper_hdr_len = upper_len};
     Ip6Frag.begin(frag);
 }
 
@@ -2307,6 +2325,203 @@ void idemip_output_path6(embed_u8 *work)
     }
 }
 
+#if IDEMIP_RUNS_SIXRD_IF
+
+// --- the 6rd tunnel ------------------------------------------------------------
+
+static embed_bool out_is_tunnel(embed_u8 *work, embed_u8 netif)
+{
+    embed_u8 *const unit = OUT_CTX(work)->units.sixrd;
+    return (embed_bool)(unit != EMBED_NULL && IDEMIP_SIXRD_IF_IO(unit)->index == netif);
+}
+
+// What the IPv4 header of a packet in the tunnel has.
+typedef struct
+{
+    Ip4Path path;
+    embed_u32 dst;
+    embed_u8 tos;
+} OutOuter;
+
+// The IPv4 path of a packet for @p dst. An address of the domain can have the form of a group or of a broadcast in it,
+// and no packet goes there. The header has no options (RFC 4213 sec 3.5), so an interface that must label each datagram
+// takes no tunnel.
+//
+// RFC 7084 sec 4.4.1: "It is expected that such traffic is forwarded over the CE router's native IPv4 WAN interface and
+// not encapsulated in another tunnel."
+// RFC 5969 sec 9: "By default, the IPv6 Traffic Class field MUST be copied to the IPv4 ToS (Type of Service) field."
+// RFC 3168 sec 9.1.1: "All IP tunnels MUST implement the limited-functionality option, and SHOULD support the
+// full-functionality option."
+// RFC 6040 sec 4.1: "In normal mode, an encapsulator compliant with this specification MUST construct the outer
+// encapsulating IP header by copying the two-bit ECN field of the incoming IP header."
+// RFC 6040 sec 4.3: "To comply with this specification, a tunnel ingress MUST at least implement normal mode."
+// RFC 6040 sec 4.3: "an ingress MUST also implement compatibility mode for backward compatibility with tunnel egresses
+// that do not propagate explicit congestion notifications"
+// RFC 5969 sec 9: "The CE IPv4 address MUST be configured to send and receive packets on this interface."
+// RFC 6040 sec 4.1: "Two modes of encapsulation are defined here; a REQUIRED 'normal mode' and a 'compatibility mode'"
+// RFC 6040 sec 4.3: "it MUST NOT permanently disable ECN processing across the tunnel (i.e., only using compatibility
+// mode)."
+// RFC 6040 sec 4.3: "it SHOULD use normal mode, in order to support ECN where possible."
+// RFC 6040 sec 4.3: "Note that this section started by saying an ingress "MUST implement" normal mode, while it has
+// just said an ingress "SHOULD use" normal mode."
+static IdemIpOutputError out_outer_path(embed_u8 *work, const embed_u8 *dst, embed_u8 traffic_class, OutOuter *outer)
+{
+    embed_u8 *const unit = OUT_CTX(work)->units.sixrd;
+    SixrdIfIo *const io = IDEMIP_SIXRD_IF_IO(unit);
+    io->peer_args.dst = dst;
+    SixrdIf.peer(unit);
+    if (io->status != IDEMIP_OK)
+    {
+        return IDEMIP_OUTPUT_ERR_NO_ROUTE;
+    }
+    outer->dst = io->endpoint;
+    // Explicit cast narrows the octet after its mask.
+    outer->tos = io->limited ? (embed_u8)(traffic_class & ~IDEMIP_ECN_MASK) : traffic_class;
+    const OutputPath4Args ask = {.dst = io->endpoint, .src = io->site, .tos = outer->tos, .netif = io->link};
+    const IdemIpOutputError error = out_path(work, &ask, EMBED_FALSE, &outer->path);
+    if (error != IDEMIP_OUTPUT_ERR_NONE)
+    {
+        return error;
+    }
+    if (outer->path.cast != IDEMIP_PATH_UNICAST || outer->path.mtu < IDEMIP_IP4_MIN_FORWARD_MTU)
+    {
+        return IDEMIP_OUTPUT_ERR_DESTINATION;
+    }
+    const OutputSend4Args args = {.dst = io->endpoint, .proto = IDEMIP_SIXRD_PROTO};
+    OutLabel label;
+    const IdemIpOutputError barred = out_label(work, &outer->path, &args, &label);
+    return (label.len != 0u) ? IDEMIP_OUTPUT_ERR_SECURITY : barred;
+}
+
+// The IPv4 header in front of the packet of @p len octets that is in the row already, and the row starts.
+//
+// RFC 4213 sec 3.2.1: "When using the static tunnel MTU, the Don't Fragment bit MUST NOT be set in the encapsulating
+// IPv4 header."
+// RFC 4213 sec 3.5: "Payload length from IPv6 header plus length of IPv6 and IPv4 headers (i.e., IPv6 payload length
+// plus a constant 60 bytes)."
+static void out_enclose(embed_u8 *work, embed_u8 index, const OutOuter *outer, embed_u16 len, embed_u16 ident)
+{
+    embed_u8 *const dgram = OUT_DGRAM_AT(work, index);
+    embed_u8 *const frag = OUT_FRAG_AT(work, index);
+    const embed_u8 tunnel = IDEMIP_SIXRD_IF_IO(OUT_CTX(work)->units.sixrd)->index;
+    // Explicit cast narrows the length, which IDEMIP_OUTPUT_BYTES bounds at 65535
+    const embed_u16 total = (embed_u16)(IDEMIP_IPV4_HDR_LEN + len);
+    const IdemIpIp4Fields fields = {.tos = outer->tos,
+                                    .total_len = total,
+                                    .id = ident,
+                                    .ttl = (embed_u8)IDEMIP_IP_DEFAULT_TTL,
+                                    .proto = IDEMIP_SIXRD_PROTO,
+                                    .src = outer->path.src,
+                                    .dst = outer->dst};
+    idemip_ip4_build(dgram, &fields);
+    Ip4Frag.clear(frag);
+    IDEMIP_IP4_FRAG_IO(frag)->begin_args = (Ip4FragBeginArgs){.dgram = dgram, .len = total, .mtu = outer->path.mtu};
+    Ip4Frag.begin(frag);
+    out_count_datagram(work, IDEMIP_IP6_VERSION, len, IDEMIP_PATH_UNICAST);
+    out_if_count(work, tunnel, IDEMIP_STAT_IF_OUT_UCAST_PKTS, 1u);
+    out_if_count(work, tunnel, IDEMIP_STAT_IF_OUT_OCTETS, total);
+    out_count(work, IDEMIP_STAT_IP4_OUT_REQUESTS, 1u);
+    if (total > outer->path.mtu)
+    {
+        out_count(work, IDEMIP_STAT_IP4_OUT_FRAG_REQDS, 1u);
+    }
+}
+
+// A packet that waits for the place of its fragments leaves a row for them.
+static embed_bool out_may_split(embed_u8 *work)
+{
+    embed_u8 waiting = 0u;
+    for (embed_u8 i = 0u; i < IDEMIP_OUTPUT_DATAGRAMS; i++)
+    {
+        // Explicit cast narrows the count, which IDEMIP_OUTPUT_DATAGRAMS bounds.
+        waiting = (embed_u8)(waiting + ((OUT_ROW_AT(work, i)->f.state == OUT_STATE_TUNNEL) ? 1u : 0u));
+    }
+    return (embed_bool)(waiting + 1u < IDEMIP_OUTPUT_DATAGRAMS);
+}
+
+static OutStep out_split(embed_u8 *work, embed_u8 index)
+{
+    OutRow *const row = OUT_ROW_AT(work, index);
+    const embed_u8 *const packet = OUT_DGRAM_AT(work, index);
+    const embed_u8 to = out_free_row(work);
+    OutOuter outer;
+    embed_u16 ident = 0u;
+    if (to == OUT_ROW_NONE)
+    {
+        return OUT_STEP_NONE;
+    }
+    if (out_outer_path(work, idemip_ip6_dst(packet), idemip_ip6_traffic_class(packet), &outer) !=
+        IDEMIP_OUTPUT_ERR_NONE)
+    {
+        out_discard(work, index); // the tunnel or its link went down
+        return OUT_STEP_DONE;
+    }
+    if (out_identify(work, EMBED_FALSE, &ident) != IDEMIP_OK)
+    {
+        return OUT_STEP_NONE;
+    }
+    const OutWay way = out_way4(&outer.path);
+    out_start(work, to, &way, IDEMIP_OUTPUT_NETIF_ANY, g_out_broadcast);
+    const OutPart part = out_part(work, index, OUT_DGRAM_AT(work, to) + IDEMIP_IPV4_HDR_LEN,
+                                  (embed_word)IDEMIP_OUTPUT_BYTES - IDEMIP_IPV4_HDR_LEN);
+    out_enclose(work, to, &outer, part.len, ident);
+    out_count(work, IDEMIP_STAT_IP6_OUT_FRAG_CREATES, 1u);
+    if (!part.more)
+    {
+        out_count(work, IDEMIP_STAT_IP6_OUT_FRAG_OKS, 1u);
+        row->f.state = OUT_STATE_FREE;
+    }
+    return OUT_STEP_DONE;
+}
+
+// A packet of this node into the tunnel. One that is longer than the tunnel takes waits in a row, and its fragments go
+// one at a time.
+static void out_send_tunnel(embed_u8 *work, const Ip6Path *path, embed_bool divide)
+{
+    OutputIo *const io = OUT_IO(work);
+    const OutputSend6Args *const args = &io->send6_args;
+    OutOuter outer;
+    io->error = out_outer_path(work, args->dst, args->traffic_class, &outer);
+    if (io->error != IDEMIP_OUTPUT_ERR_NONE)
+    {
+        out_refuse6(work, io->error, IDEMIP_STAT_IP6_OUT_DISCARDS);
+        return;
+    }
+    const OutWay way = divide ? out_way6(path) : out_way4(&outer.path);
+    const embed_u8 index = (divide && !out_may_split(work)) ? OUT_ROW_NONE : out_row(work, &way);
+    embed_u16 ident = 0u;
+    if (index == OUT_ROW_NONE || (!divide && out_identify(work, EMBED_FALSE, &ident) != IDEMIP_OK))
+    {
+        io->status = IDEMIP_BUSY;
+        return;
+    }
+    if (divide)
+    {
+        embed_u32 ident6 = 0u;
+        if (!out_identify6(work, EMBED_TRUE, &ident6))
+        {
+            io->error = IDEMIP_OUTPUT_ERR_ARGS;
+            return;
+        }
+        out_place6(work, index, &way, path, ident6);
+        OUT_ROW_AT(work, index)->f.state = OUT_STATE_TUNNEL;
+        out_count(work, IDEMIP_STAT_IP6_OUT_FRAG_REQDS, 1u);
+    }
+    else
+    {
+        embed_u8 *const packet = OUT_DGRAM_AT(work, index) + IDEMIP_IPV4_HDR_LEN;
+        out_start(work, index, &way, IDEMIP_OUTPUT_NETIF_ANY, g_out_broadcast);
+        (void)out_build6(work, path, packet);
+        // Explicit cast narrows the length, which IDEMIP_OUTPUT_BYTES bounds at 65535
+        out_enclose(work, index, &outer, (embed_u16)(IDEMIP_IPV6_HDR_LEN + idemip_ip6_payload_len(packet)), ident);
+    }
+    out_count(work, IDEMIP_STAT_IP6_OUT_REQUESTS, 1u);
+    out_run(work);
+    io->status = IDEMIP_OK;
+}
+
+#endif // IDEMIP_RUNS_SIXRD_IF
+
 // RFC 8504 sec 5.1: "This specification MUST be supported."
 //
 // RFC 8504 sec 5.1: "The node MUST follow the packet transmission rules in RFC 8200."
@@ -2376,6 +2591,13 @@ static void out_send6(embed_u8 *work)
         out_refuse6(work, IDEMIP_OUTPUT_ERR_TOO_BIG, IDEMIP_STAT_IP6_OUT_FRAG_FAILS);
         return;
     }
+#if IDEMIP_RUNS_SIXRD_IF
+    if (path.cast == IDEMIP_PATH_UNICAST && out_is_tunnel(work, path.netif))
+    {
+        out_send_tunnel(work, &path, divide);
+        return;
+    }
+#endif
     const OutWay way = out_way6(&path);
     const embed_u8 index = out_row(work, &way);
     if (index == OUT_ROW_NONE)
@@ -2646,6 +2868,41 @@ static void out_place_forward(embed_u8 *work, embed_u8 index, const OutWay *way)
 #endif
 }
 
+#if IDEMIP_RUNS_SIXRD_IF
+// The packet of another host into the tunnel. The forwarder refused one that is longer than the tunnel takes.
+static void out_forward_tunnel(embed_u8 *work)
+{
+    OutputIo *const io = OUT_IO(work);
+    const OutputForwardArgs *const args = &io->forward_args;
+    OutOuter outer;
+    io->error = out_outer_path(work, idemip_ip6_dst(args->hdr), idemip_ip6_traffic_class(args->hdr), &outer);
+    if (io->error != IDEMIP_OUTPUT_ERR_NONE)
+    {
+        out_count(work, IDEMIP_STAT_IP6_OUT_DISCARDS, 1u);
+        return;
+    }
+    const OutWay way = out_way4(&outer.path);
+    const embed_u8 index = out_row(work, &way);
+    embed_u16 ident = 0u;
+    if (index == OUT_ROW_NONE || out_identify(work, EMBED_FALSE, &ident) != IDEMIP_OK)
+    {
+        out_count(work, IDEMIP_STAT_IP6_OUT_DISCARDS, 1u);
+        io->status = IDEMIP_BUSY;
+        return;
+    }
+    out_start(work, index, &way, IDEMIP_OUTPUT_NETIF_ANY, g_out_broadcast);
+    OUT_ROW_AT(work, index)->f.from = args->from;
+    embed_u8 *const packet = OUT_DGRAM_AT(work, index) + IDEMIP_IPV4_HDR_LEN;
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = packet, .src = args->hdr, .bytes = IDEMIP_IPV6_HDR_LEN);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = packet + IDEMIP_IPV6_HDR_LEN, .src = args->payload,
+               .bytes = args->payload_len);
+    // Explicit cast narrows the length, which IDEMIP_OUTPUT_BYTES bounds at 65535
+    out_enclose(work, index, &outer, (embed_u16)(IDEMIP_IPV6_HDR_LEN + args->payload_len), ident);
+    out_run(work);
+    io->status = IDEMIP_OK;
+}
+#endif
+
 void idemip_output_forward(embed_u8 *work)
 {
     if (!work)
@@ -2686,6 +2943,13 @@ void idemip_output_forward(embed_u8 *work)
         return;
     }
     io->error = IDEMIP_OUTPUT_ERR_NONE;
+#if IDEMIP_RUNS_SIXRD_IF
+    if (way.version == IDEMIP_IP6_VERSION && out_is_tunnel(work, args->netif))
+    {
+        out_forward_tunnel(work);
+        return;
+    }
+#endif
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_DEAD_GATEWAY
     if (args->probe != 0u)
     {
@@ -2709,6 +2973,30 @@ void idemip_output_forward(embed_u8 *work)
     out_run(work);
     io->status = IDEMIP_OK;
 }
+
+#if IDEMIP_ENABLE_ICMP_ERRORS
+// The octets of the IPv4 header that this node put in front of a packet, or 0 for a row with none. A datagram of
+// protocol 41 of another host has another source.
+//
+// RFC 4213 sec 3.4: "the originating node MAY send an ICMPv6 error of type "unreachable" with code "address
+// unreachable" to the IPv6 source."
+static embed_u16 out_outer_len(embed_u8 *work, embed_u8 index)
+{
+#if IDEMIP_RUNS_SIXRD_IF
+    const embed_u8 *const dgram = OUT_DGRAM_AT(work, index);
+    embed_u8 *const unit = OUT_CTX(work)->units.sixrd;
+    if (unit != EMBED_NULL && OUT_ROW_AT(work, index)->f.version == IDEMIP_IP4_VERSION &&
+        idemip_ip4_proto(dgram) == IDEMIP_SIXRD_PROTO && idemip_ip4_src(dgram) == IDEMIP_SIXRD_IF_IO(unit)->site)
+    {
+        return IDEMIP_IPV4_HDR_LEN;
+    }
+#else
+    (void)work;
+    (void)index;
+#endif
+    return 0u;
+}
+#endif
 
 void idemip_output_undelivered(embed_u8 *work)
 {
@@ -2740,11 +3028,13 @@ void idemip_output_undelivered(embed_u8 *work)
         {
             continue; // the interface to the source went away
         }
-        embed_u8 *const frame = OUT_FRAME_AT(work, i);
-        idemip_eth_build(frame, nf->hwaddr, g_out_no_mac, out_type(row->f.version));
-        io->back.frame = frame;
+        const embed_u16 outer = out_outer_len(work, i);
+        embed_u8 *const frame = OUT_FRAME_AT(work, i) + outer;
         // Explicit cast narrows the frame, which IDEMIP_OUTPUT_ROOM bounds
-        io->back.len = (embed_u16)(IDEMIP_ETH_HDR_LEN + out_len(work, i));
+        io->back.len = (embed_u16)(IDEMIP_ETH_HDR_LEN + out_len(work, i) - outer);
+        idemip_eth_build(frame, nf->hwaddr, g_out_no_mac,
+                         (outer != 0u) ? (embed_u16)IDEMIP_ETHERTYPE_IPV6 : out_type(row->f.version));
+        io->back.frame = frame;
         io->path.netif = row->f.from;
         io->status = IDEMIP_OK;
     }

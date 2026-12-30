@@ -43,6 +43,7 @@ typedef struct
     embed_bool probed;
     embed_bool passed_over; ///< a better router does not answer
     embed_bool cached;      ///< the Destination Cache has it
+    embed_bool tunnel;      ///< the interface is a tunnel
 } Path6Way;
 
 static const embed_u8 g_path6_loopback[IDEMIP_IP6_ADDR_LEN] = {[IDEMIP_IP6_ADDR_LEN - 1u] = 1u};
@@ -124,6 +125,12 @@ static embed_u16 path6_link_mtu(const Ip6PathArgs *args, embed_u8 netif)
     return (mtu < IDEMIP_IPV6_MIN_MTU) ? 0u : mtu;
 }
 
+// Whether the interface of the last path6_link_mtu is a tunnel.
+static embed_bool path6_is_tunnel(const Ip6PathArgs *args)
+{
+    return (embed_bool)((IDEMIP_NETIF_IO(args->netif)->flags & (embed_u16)IDEMIP_NETIF_FLAG_TUNNEL) != 0u);
+}
+
 // The estimate of RFC 8201 sec 5.2 for one destination from one source, or 0 with none.
 //
 // RFC 8504 sec 5.7.1: "'Path MTU Discovery for IP version 6' [RFC8201] SHOULD be supported."
@@ -145,13 +152,14 @@ static embed_u16 path6_estimate(const Ip6PathArgs *args, embed_u8 netif, const e
 }
 
 // The interface of a destination that is on a link by its form. RFC 4007 sec 6 has a default zone where none is named,
-// and it is the first link here.
+// and it is the first link here. A tunnel has no such destination.
 static embed_u8 path6_first(const Ip6PathArgs *args, embed_u8 on, embed_u8 home)
 {
     embed_u8 first = PATH6_ANY;
     for (embed_u8 i = 0u; i < IDEMIP_NETIF_COUNT; i++)
     {
-        if ((on == PATH6_ANY || on == i) && (first == PATH6_ANY || i == home) && path6_link_mtu(args, i) != 0u)
+        if ((on == PATH6_ANY || on == i) && (first == PATH6_ANY || i == home) && path6_link_mtu(args, i) != 0u &&
+            !path6_is_tunnel(args))
         {
             first = i;
         }
@@ -257,7 +265,13 @@ static embed_bool path6_is_null(const Ip6PathArgs *args, const Path6Way *way)
     Ip6SubnetsIo *const io = IDEMIP_IP6_SUBNETS_IO(args->subnets);
     io->find_args.addr = args->dst;
     Ip6Subnets.find(args->subnets);
-    return (embed_bool)(io->live && (way->rank == PATH6_DEFAULT || way->netif == io->netif));
+    if (!io->live || way->rank == PATH6_DEFAULT)
+    {
+        return io->live;
+    }
+    io->send_args = (Ip6SubnetsSendArgs){.src = args->dst, .netif = way->netif};
+    Ip6Subnets.sends(args->subnets);
+    return io->live;
 #else
     (void)args;
     (void)way;
@@ -265,8 +279,35 @@ static embed_bool path6_is_null(const Ip6PathArgs *args, const Path6Way *way)
 #endif
 }
 
+// A way out for a source that is in a delegated prefix of another uplink. The provider of this one has filters for such
+// a packet (RFC 3704 sec 4.3), so it is no way. @p src is null for a packet with no source yet.
+static embed_bool path6_is_foreign(const Ip6PathArgs *args, const embed_u8 *src, const Path6Way *way)
+{
+#if IDEMIP_RUNS_IP6_SUBNETS
+    const embed_u8 *const from = (src != EMBED_NULL) ? src : args->src;
+    if (args->subnets == EMBED_NULL || from == EMBED_NULL || way->rank == PATH6_NONE || way->rank == PATH6_ON_LINK)
+    {
+        return EMBED_FALSE;
+    }
+    Ip6SubnetsIo *const io = IDEMIP_IP6_SUBNETS_IO(args->subnets);
+    io->send_args = (Ip6SubnetsSendArgs){.src = from, .netif = way->netif};
+    Ip6Subnets.sends(args->subnets);
+    return (embed_bool)(io->status != IDEMIP_OK);
+#else
+    (void)args;
+    (void)src;
+    (void)way;
+    return EMBED_FALSE;
+#endif
+}
+
 // The best way over each interface that on allows. Between two that are equal, the one of the source address goes
-// first.
+// first, and a tunnel goes last.
+//
+// RFC 7084 sec 4.4.1: "In the event that forwarding rules produce a tie between 6rd and native IPv6, by default, the
+// IPv6 CE router MUST prefer native IPv6."
+// RFC 7084 sec 4.4.1: "A CE router MUST allow 6rd and native IPv6 WAN interfaces to be active alone as well as
+// simultaneously"
 //
 // A Redirect gives a destination a next hop with no neighbor. The entry gets the neighbor here, so it ends when the
 // neighbor does not answer, and the packets go to a router again.
@@ -284,10 +325,16 @@ static void path6_find(const Ip6PathArgs *args, embed_u8 on, const embed_u8 *src
         {
             continue;
         }
+        const embed_bool tunnel = path6_is_tunnel(args);
         Path6Way way;
         path6_way(args, i, src, &way);
-        way.rank = path6_is_null(args, &way) ? PATH6_NONE : way.rank;
-        if (way.rank > best->rank || (way.rank == best->rank && way.rank != PATH6_NONE && i == home))
+        way.tunnel = tunnel;
+        // A tunnel has a default route alone. The Destination Cache does not say which kind an entry is.
+        way.rank = (tunnel && way.rank == PATH6_ROUTE) ? PATH6_DEFAULT : way.rank;
+        way.rank = (path6_is_null(args, &way) || path6_is_foreign(args, src, &way)) ? PATH6_NONE : way.rank;
+        const embed_bool nearer =
+            (embed_bool)(i == home || (best->tunnel && !tunnel && best->netif != home)); // of two that are equal
+        if (way.rank > best->rank || (way.rank == best->rank && way.rank != PATH6_NONE && nearer))
         {
             EMBED_CALL(memor.cpy, MemoriaCfg, .dst = best, .src = &way, .bytes = EMBED_SIZEOF(*best));
         }
@@ -312,9 +359,9 @@ static embed_u8 path6_link_of(const Ip6PathArgs *args, embed_u8 netif, embed_u8 
     if (netif != out)
     {
         Ip6SubnetsIo *const io = IDEMIP_IP6_SUBNETS_IO(args->subnets);
-        io->find_args.addr = addr;
-        Ip6Subnets.find(args->subnets);
-        return (io->live && io->netif == out) ? out : netif;
+        io->send_args = (Ip6SubnetsSendArgs){.src = addr, .netif = out};
+        Ip6Subnets.sends(args->subnets);
+        return io->live ? out : netif;
     }
 #else
     (void)args;
@@ -539,6 +586,15 @@ static IdemIpPathError path6_choose_way(const Ip6PathArgs *args, embed_u8 on, em
     else if (!path6_source(args, way->netif, routed ? way->next_hop : EMBED_NULL, path))
     {
         return IDEMIP_PATH_ERR_SOURCE;
+    }
+    else if (path6_is_foreign(args, path->src, way))
+    {
+        // The interface has no address of its own prefix. The one that gave the prefix of the source is the way.
+        path6_find(args, on, path->src, home, way);
+        if (way->netif == PATH6_ANY)
+        {
+            return IDEMIP_PATH_ERR_NO_ROUTE;
+        }
     }
 #if IDEMIP_ENABLE_ND6_SOURCE_ROUTER
     else if (routed)

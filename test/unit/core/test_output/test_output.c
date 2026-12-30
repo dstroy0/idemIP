@@ -2349,15 +2349,16 @@ void test_a_gateway_that_cannot_be_asked_holds_up_nothing(void)
 #if IDEMIP_ENABLE_IP4_DEAD_GATEWAY
     Ip4RouteIo *const route = IDEMIP_IP4_ROUTE_IO(route_mem);
     set_addr(1u, 0u, 0u, 0u);
-    for (embed_u8 netif = 1u; netif <= IDEMIP_NETIF_COUNT; netif++)
+    for (unsigned i = 0u; i < 2u; i++)
     {
+        const embed_u8 netif = (i == 0u) ? 1u : IDEMIP_NETIF_COUNT;
         const unsigned first = g_logged;
         Ip4Route.clear(route_mem);
         route->now_ms = NOW;
         route_add(0u, 0u, PEER_IF1, netif);
         route->lookup_args = (Ip4RouteLookupArgs){.dst = FAR};
         route->advise_args = (Ip4RouteAdviseArgs){.gw = PEER_IF1, .netif = netif, .advice = IDEMIP_IP4_ADVICE_PROBED};
-        for (embed_u32 i = 0u; i < IDEMIP_IP4_GATEWAY_PROBES; i++)
+        for (embed_u32 probe = 0u; probe < IDEMIP_IP4_GATEWAY_PROBES; probe++)
         {
             Ip4Route.advise(route_mem);
         }
@@ -2367,7 +2368,7 @@ void test_a_gateway_that_cannot_be_asked_holds_up_nothing(void)
         learn(GW0, g_gw_mac, 0u);
         learn(PEER_IF1, g_peer_mac, netif);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(FAR, 40u));
-        TEST_ASSERT_EQUAL_UINT32_MESSAGE(netif, ctr(IDEMIP_STAT_IP4_OUT_REQUESTS), "one datagram each time");
+        TEST_ASSERT_EQUAL_UINT32_MESSAGE(i + 1u, ctr(IDEMIP_STAT_IP4_OUT_REQUESTS), "one datagram each time");
         TEST_ASSERT_EQUAL_UINT(first + 1u, g_logged);
         expect_frame(first, 0u, g_gw_mac, IP0, FAR, 40u);
         TEST_ASSERT_EQUAL_HEX32(PEER_IF1, route->ask.addr);

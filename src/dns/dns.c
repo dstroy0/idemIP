@@ -643,6 +643,9 @@ static embed_u8 dns_text_row(embed_u8 *work, embed_u8 slot)
 #endif
 
 // Whether this resolver asks for records of @p type.
+// RFC 4213 sec 2.2: "DNS resolver libraries on IPv6/IPv4 nodes MUST be capable of handling both AAAA and A records."
+// RFC 4213 sec 2.2: "The applications SHOULD be able to specify whether they want IPv4, IPv6, or both records
+// [RFC3493]."
 static embed_bool dns_type_ok(embed_u16 type)
 {
     return (embed_bool)(type == (embed_u16)IDEMIP_DNS_TYPE_A || type == (embed_u16)IDEMIP_DNS_TYPE_AAAA ||

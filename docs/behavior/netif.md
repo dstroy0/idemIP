@@ -210,3 +210,13 @@ The cases of `test/` make this page, and `tools/dev_env/behavior.py --write` wri
 | A mask that is no prefix is refused. | The check there: "the mask is not all 1 bits, and it is ... either zero or else the 8 highest-order bits are on." RFC 3021 and the routes to one host have masks of 31 and 32 bits, so a long mask stays. A mask with a gap is no prefix. | RFC1122-3.2.2.9-SHOULD-2 RFC1812-2.2.5.1-SHOULD-1 RFC1812-2.2.5.2-SHOULD-1 RFC1812-2.2.5.2-SHOULD-2 |
 | An address is taken on its own terms and its lifetimes in order. | RFC 4291 sec 2.5.3: the loopback address is "0:0:0:0:0:0:0:1" and no other, so ::2 is an address like any other. RFC 4862 sec 5.4 gives an address one of the states this build names, and sec 2's valid lifetime "must be greater than or equal to the preferred lifetime": neither a state past the last one nor lifetimes the wrong way round is an address this interface can hold. |  |
 | The wait reaches each lifetime. | RFC 4862 sec 5.5.4: the preferred lifetime ends and then the valid one, and the wait names each. An infinite lifetime has no end. One past the span of the clock has a wait that ends before the clock wraps, so no wrap is lost. |  |
+
+## `test_sixrd_if`
+
+| Behavior | More | Rule |
+| --- | --- | --- |
+| The row and the route go with the domain. | The row is down until there is a domain, and each of the two parts goes with it. | RFC4213-3.2.1-MUST-1 RFC4213-3.2.1-SHOULD-1 RFC4213-3.2.1-MUST-2 RFC5969-7.1.1-MUST-4 RFC5969-9.1-SHOULD-1 |
+| A domain that is not valid ends the tunnel. | A domain that cannot be one, and a site with no address, end the tunnel that is there. |  |
+| A tunnel that is down has no peer. | The end of the tunnel for a packet, and the test of one that came. A tunnel that is down has neither. |  |
+| A bind refuses what makes no tunnel. |  |  |
+| An entry refuses a borrow that is not ready. |  |  |

@@ -33,6 +33,7 @@
 #include "src/netif/dma.h"
 #include "src/netif/loopif.h"
 #include "src/netif/netif.h"
+#include "src/netif/sixrd_if.h"
 
 #if IDEMIP_ENABLE_IPV4
 #include "src/arp/arp_table.h"
@@ -268,6 +269,10 @@ EMBED_ENUM_BYTE(
     /** udpInErrors: the options of UDP. The binding refuses them or needs one that is not there (RFC 9868 sec 15), an
      *  UNSAFE option is one that this node does not know (sec 12), or the fragment makes no datagram (sec 11.4). */
     IDEMIP_DISPATCH_DROP_UDP_OPTIONS,
+    /** ifInDiscards of the tunnel: a packet that came out of the 6rd tunnel. Its two source addresses do not agree
+     *  (RFC 5969 sec 9.2), its source is one of RFC 4213 sec 3.6, its destination is not of this site, or its IPv4
+     *  header has a mark of congestion that the packet cannot have (RFC 6040 sec 4.2). No message goes back. */
+    IDEMIP_DISPATCH_DROP_SIXRD,
     /** ipSystemStatsInHdrErrors: the options of a datagram for this router are in error (RFC 1812 sec 4.3.3.5), and
      *  ipSystemStatsInDiscards: the rule of forward.h drops the Timestamp option, or the borrow is too short for the
      *  datagram with its time. */
@@ -350,6 +355,8 @@ typedef struct
  * for another host. Null for a host, which drops such a datagram (RFC 1122 sec 3.2.1.3)
  * @var DispatchBindArgs::querier  the multicast router part of IGMP and MLD (querier.h), or null. It gets each message
  * of the two protocols
+ * @var DispatchBindArgs::sixrd    the 6rd tunnel (sixrd_if.h), or null. It gets each datagram of protocol 41 to its
+ * IPv4 address, and the packet in it then is one that the row of the tunnel took. @ref DispatchIo::netif has that row
  * @var DispatchUdpUnits::pcb  the RFC 768 bindings
  * @var DispatchUdpUnits::group the groups of each UDP binding, or null. With it, a datagram to a group goes to each
  * binding whose filter takes its source, one after the other, and to no other binding. Without it, it goes to the one
@@ -405,6 +412,9 @@ typedef struct
 #endif
 #if IDEMIP_RUNS_RESOLVER
     embed_u8 *resolver;
+#endif
+#if IDEMIP_RUNS_SIXRD_IF
+    embed_u8 *sixrd;
 #endif
 #endif
 #if IDEMIP_ENABLE_UDP

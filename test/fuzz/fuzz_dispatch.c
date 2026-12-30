@@ -518,6 +518,41 @@ static void fuzz_forward_open(void)
 }
 #endif
 
+#if IDEMIP_RUNS_SIXRD_IF && IDEMIP_NETIF_COUNT > 2u
+// The last row of the interface table is a 6rd tunnel over the one link. The remote host is its relay, and the domain
+// is the one site, so the addresses of the other seeds are good in the tunnel too.
+#define FUZZ_TUNNEL ((embed_u8)(IDEMIP_NETIF_COUNT - 1u))
+static embed_u8 *sixrd_mem;
+static embed_u8 *tunnel_nd6_mem;
+
+static void fuzz_tunnel_open(embed_u8 *receive)
+{
+    static const SixrdDomain domain = {
+        .prefix = {0x20u, 0x01u, 0x0Du, 0xB8u}, .relay = FUZZ_REMOTE_IP4, .prefix_len = 32u, .mask_len = 32u};
+    idemip_test_borrow(&sixrd_mem, (embed_word)(IDEMIP_SIXRD_IF_BORROW), idemip_owner_sixrd_if);
+    idemip_test_borrow(&tunnel_nd6_mem, (embed_word)(IDEMIP_ND6_BORROW), idemip_owner_nd6);
+    Nd6.clear(tunnel_nd6_mem);
+    SixrdIf.clear(sixrd_mem);
+    SixrdIfIo *const io = IDEMIP_SIXRD_IF_IO(sixrd_mem);
+    io->bind_args = (SixrdIfBindArgs){.netif = netif_mem, .nd6 = tunnel_nd6_mem, .index = FUZZ_TUNNEL};
+    SixrdIf.bind(sixrd_mem);
+    io->up_args = (SixrdIfUpArgs){.domain = domain, .site = FUZZ_LOCAL_IP4};
+    SixrdIf.up(sixrd_mem);
+    FUZZ_CHECK(io->status == IDEMIP_OK, "the tunnel would not come up");
+    OutputIo *const send = IDEMIP_OUTPUT_IO(output_mem);
+    send->bind_args.sixrd = sixrd_mem;
+    Output.bind(output_mem);
+    send->if_args = (OutputIfArgs){.nd6 = tunnel_nd6_mem, .index = FUZZ_TUNNEL};
+    Output.if_bind(output_mem);
+    FUZZ_CHECK(send->status == IDEMIP_OK, "the tunnel would not go to the send path");
+#if IDEMIP_ENABLE_FORWARD
+    IDEMIP_FORWARD_IO(forward_mem)->if_args = (ForwardIfArgs){.nd6 = tunnel_nd6_mem, .index = FUZZ_TUNNEL};
+    Forward.if_bind(forward_mem);
+#endif
+    IDEMIP_DISPATCH_IO(receive)->bind_args.sixrd = sixrd_mem;
+}
+#endif
+
 static void fuzz_output_open(void)
 {
     fuzz_claims = 0u;
@@ -1325,6 +1360,9 @@ static void fuzz_input(const embed_u8 *data, embed_word size, embed_bool with_ou
 #if IDEMIP_ENABLE_FORWARD
         fuzz_forward_open();
         IDEMIP_DISPATCH_IO(work)->bind_args.forward = forward_mem;
+#endif
+#if IDEMIP_RUNS_SIXRD_IF && IDEMIP_NETIF_COUNT > 2u
+        fuzz_tunnel_open(work);
 #endif
 #if IDEMIP_ENABLE_TCP
         EMBED_CALL(memor.set, MemoriaCfg, .dst = tcp_out_mem, .val = FUZZ_CANARY, .bytes = TCP_OUT_MEM_BYTES);

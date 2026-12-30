@@ -181,6 +181,7 @@ static void fuzz_dhcp4(FuzzInput *in, embed_u32 how)
                                 .htype = 1u,
                                 .hlen = 6u,
                                 .v6only = (embed_bool)((how >> 1) & 1u),
+                                .sixrd = (embed_bool)(IDEMIP_RUNS_SIXRD && ((how >> 5) & 1u) != 0u),
                                 .rapid_commit = (embed_bool)((how >> 2) & 1u),
                                 .forcerenew = (embed_bool)((how >> 3) & 1u)};
     fuzz_borrow(&dhcp4_mem, IDEMIP_DHCP4_BORROW, idemip_owner_dhcp4);

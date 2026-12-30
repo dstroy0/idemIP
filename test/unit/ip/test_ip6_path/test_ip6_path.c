@@ -756,6 +756,28 @@ void test_the_source_and_the_router_are_a_pair(void)
 #endif
 }
 
+// RFC 7084 sec 4.4.1: "In the event that forwarding rules produce a tie between 6rd and native IPv6, by default, the
+// IPv6 CE router MUST prefer native IPv6." The place of the tunnel in the table has no effect. A source that is an
+// address of the tunnel keeps its interface.
+void test_a_tunnel_goes_last_of_two_that_are_equal(void)
+{
+    add_router(0u, g_router[0], IDEMIP_ICMP6_PRF_HIGH);
+    add_router(1u, g_router[1], IDEMIP_ICMP6_PRF_LOW);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(g_far, EMBED_NULL, ANY));
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, g_path.netif, "two links are in their order");
+    set_flags(0u, IDEMIP_NETIF_FLAG_TUNNEL, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(g_far, EMBED_NULL, ANY));
+    TEST_ASSERT_EQUAL_UINT8(1u, g_path.netif);
+#if IDEMIP_ENABLE_ND6_SOURCE_ROUTER
+    // With this option off, the Destination Cache has one path for all the sources.
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(g_far, g_own[0], ANY));
+    TEST_ASSERT_EQUAL_UINT8(0u, g_path.netif);
+#endif
+    set_flags(1u, IDEMIP_NETIF_FLAG_TUNNEL, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(g_far, EMBED_NULL, ANY));
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, g_path.netif, "two tunnels are in their order");
+}
+
 // RFC 6724 sec 2.1 has the policy table as the administrator's. A choice writes the candidates and no policy.
 void test_a_choice_keeps_the_policy_table(void)
 {
