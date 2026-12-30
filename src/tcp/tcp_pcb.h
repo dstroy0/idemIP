@@ -684,7 +684,7 @@ typedef struct
  * @var TcpPcbCtl::verify_lost   the losses since then
  * @var TcpPcbCtl::sign_nxt      SND.NXT at the first sign of a loss, while IDEMIP_TCP_TX_SIGN is set. The data behind
  * it is of limited transmit, which RFC 5681 sec 3.2 has in no FlightSize
- * @var TcpPcbCtl::ecn_recover   the highest sequence number sent when an ECN-Echo ACK last reduced
+ * @var TcpPcbCtl::ecn_recover   the highest sequence number sent when a loss or an ECN-Echo ACK last reduced
  *                               the window, while IDEMIP_TCP_CTL_ECN_RECOVER_SET is set. RFC 3168
  *                               sec 6.1.2: "TCP should not react to congestion indications more than
  *                               once every window of data", so the next reduction waits until SND.UNA
@@ -695,6 +695,9 @@ typedef struct
  * @var TcpPcbCtl::dup_left      the left edge of the octets that came two times and that no segment reported yet (RFC
  *                               2883 sec 4), with IDEMIP_ENABLE_TCP_DSACK. Two equal edges are no such octets
  * @var TcpPcbCtl::dup_right     their right edge
+ * @var TcpPcbCtl::pace_credit   the octets that the connection can send with no wait at @ref TcpPcbCtl::pace_ms, with
+ *                               IDEMIP_ENABLE_TCP_PACING (RFC 9937 sec 6.4)
+ * @var TcpPcbCtl::pace_ms       the time of the last segment, from which the credit grows
  * @var TcpPcbCtl::mss           the RFC 9293 sec 3.7.1 send MSS this connection settled on
  * @var TcpPcbCtl::prr_recover_fs RFC 9937 sec 3 RecoverFS, "The number of bytes the sender estimates
  *                               might possibly be delivered over the course of the current PRR
@@ -847,6 +850,10 @@ typedef struct
 #if IDEMIP_ENABLE_TCP_DSACK
     embed_u32 dup_left;
     embed_u32 dup_right;
+#endif
+#if IDEMIP_ENABLE_TCP_PACING
+    embed_u32 pace_credit;
+    embed_u32 pace_ms;
 #endif
 #if IDEMIP_ENABLE_TCP_AO
     TcpPcbAo ao;

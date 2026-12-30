@@ -22,6 +22,6 @@ The cases of `test/` make this page, and `tools/dev_env/behavior.py --write` wri
 | [netif](netif.md) | 194 |
 | [pmtu](pmtu.md) | 40 |
 | [raw](raw.md) | 50 |
-| [tcp](tcp.md) | 863 |
+| [tcp](tcp.md) | 870 |
 | [udp](udp.md) | 208 |
-| [What the library does not do](not.md) | 340 |
+| [What the library does not do](not.md) | 339 |

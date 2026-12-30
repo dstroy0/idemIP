@@ -388,3 +388,11 @@ test_forward.test_an_interface_with_no_address_is_no_way_out
 -    else if (route->status == IDEMIP_OK && route->netif < IDEMIP_NETIF_COUNT &&
 -             path4_netif(ask, route->netif)->addr != 0u)
 +    else if (route->status == IDEMIP_OK && route->netif < IDEMIP_NETIF_COUNT)
+
+[an ECN-Echo after a smaller path counts as one of a window that was cut]
+src/tcp/tcp_out.c
+test_tcp_send.test_an_ecn_echo_after_a_smaller_path_cuts_the_window
+-    return (embed_bool)((io->ctl.flags & IDEMIP_TCP_CTL_ECN_RECOVER_SET) != 0u &&
+-                        (embed_i32)(io->vars.snd_una - 1u - io->ctl.ecn_recover) <= 0);
++    return (embed_bool)((io->ctl.flags & IDEMIP_TCP_CTL_RECOVER_SET) != 0u &&
++                        (embed_i32)(io->vars.snd_una - 1u - io->ctl.recover) <= 0);

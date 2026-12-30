@@ -3183,13 +3183,55 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_RACK_SEGS >= 2u && IDEMIP_TCP_RACK_SEGS <= 255u,
 #endif
 
 /**
+ * @brief RFC 9937 sec 6.4 pacing of the TCP segments: 1 on, 0 off.
+ *
+ * RFC 9937 sec 6.4: "It is RECOMMENDED that implementations use pacing to reduce the burstiness of data traffic." With
+ * 1, a connection that has a round-trip time sends its window over that time, and the tick sends each segment when its
+ * time comes. With 0, a connection sends all that its window permits at once.
+ */
+#ifndef IDEMIP_ENABLE_TCP_PACING
+#define IDEMIP_ENABLE_TCP_PACING 1
+#endif
+
+/**
+ * @brief The segments that a paced connection can send with no wait between them, 1 to 255.
+ *
+ * It bounds the burst after an idle time and at the end of a recovery. The default is the initial window of RFC 6928
+ * sec 2, which is ten segments. The clock counts milliseconds, so a burst is not less than the octets that the rate has
+ * in one millisecond.
+ */
+#ifndef IDEMIP_TCP_PACING_BURST
+#define IDEMIP_TCP_PACING_BURST 10u
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_TCP_PACING_BURST >= 1u && IDEMIP_TCP_PACING_BURST <= 255u,
+                    "IDEMIP_TCP_PACING_BURST must be 1..255, because a burst of no segment sends nothing");
+
+/**
+ * @brief The rate of a paced connection, in percent of cwnd in each round-trip time.
+ *
+ * A rate of 100 or less can hold back what cwnd permits, so each value is more than 100. Slow start doubles cwnd in a
+ * round trip, so its rate is not less than 200.
+ */
+#ifndef IDEMIP_TCP_PACING_SLOW_START
+#define IDEMIP_TCP_PACING_SLOW_START 200u
+#endif
+#ifndef IDEMIP_TCP_PACING_AVOIDANCE
+#define IDEMIP_TCP_PACING_AVOIDANCE 125u
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_TCP_PACING_SLOW_START >= 200u && IDEMIP_TCP_PACING_SLOW_START <= 1000u,
+                    "IDEMIP_TCP_PACING_SLOW_START must be 200..1000, because slow start doubles cwnd in a round trip");
+EMBED_STATIC_ASSERT(IDEMIP_TCP_PACING_AVOIDANCE > 100u && IDEMIP_TCP_PACING_AVOIDANCE <= 1000u,
+                    "IDEMIP_TCP_PACING_AVOIDANCE must be 101..1000, because a lower rate holds the window back");
+
+/**
  * @brief RFC 9406 sec 4.3 L, the segments of one ACK that grow cwnd: "L = infinity if paced, L = 8 if
  * non-paced". 0 is infinity.
  *
- * The stack does not pace, so the default is 8. A caller that paces its segments sets 0.
+ * The send path paces its segments with IDEMIP_ENABLE_TCP_PACING, so the default is then 0, and 8 without it. A caller
+ * of the entries of tcp_out that has a send path of its own, with no pace, sets 8.
  */
 #ifndef IDEMIP_TCP_HYSTART_L
-#define IDEMIP_TCP_HYSTART_L 8u
+#define IDEMIP_TCP_HYSTART_L ((IDEMIP_ENABLE_TCP_PACING && IDEMIP_ENABLE_IP_OUTPUT) ? 0u : 8u)
 #endif
 EMBED_STATIC_ASSERT(IDEMIP_TCP_HYSTART_L <= 255u, "IDEMIP_TCP_HYSTART_L must be 0..255, with 0 for infinity");
 
@@ -4222,8 +4264,11 @@ EMBED_STATIC_ASSERT(((IDEMIP_UDP_REASS_CTX_BYTES | IDEMIP_UDP_REASS_ROW_BYTES) &
 #define IDEMIP_TCP_RACK_BYTES ((((14u * IDEMIP_TCP_RACK_SEGS) + 59u) & ~7u) * IDEMIP_ENABLE_TCP_RACK)
 #define IDEMIP_TCP_CUBIC_BYTES (32u * IDEMIP_ENABLE_TCP_CUBIC)
 #define IDEMIP_TCP_HYSTART_BYTES (24u * IDEMIP_ENABLE_TCP_HYSTART)
+// The credit of IDEMIP_ENABLE_TCP_PACING and its time.
+#define IDEMIP_TCP_PACING_BYTES (8u * IDEMIP_ENABLE_TCP_PACING)
 #define IDEMIP_TCP_CC_BYTES                                                                                            \
-    (IDEMIP_TCP_PRR_BYTES + IDEMIP_TCP_RACK_BYTES + IDEMIP_TCP_CUBIC_BYTES + IDEMIP_TCP_HYSTART_BYTES)
+    (IDEMIP_TCP_PRR_BYTES + IDEMIP_TCP_RACK_BYTES + IDEMIP_TCP_CUBIC_BYTES + IDEMIP_TCP_HYSTART_BYTES +                \
+     IDEMIP_TCP_PACING_BYTES)
 // The RFC 7413 operands of IDEMIP_ENABLE_TCP_FASTOPEN add to the operand blocks of tcp_pcb, tcp_in and
 // tcp_out: 72 octets for the cache operands and result with the listener flag, 16 for the cookie of a
 // parse, and 8 for the cookie of a build, on a target with 8-octet pointers.

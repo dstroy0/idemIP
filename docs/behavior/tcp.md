@@ -518,7 +518,7 @@ The cases of `test/` make this page, and `tools/dev_env/behavior.py --write` wri
 | An ecn echo cuts cwnd once per window of data. | The cut of a congestion event gives ssthresh, and the sender owes CWR on the next new data. "TCP should not react to congestion indications more than once every window of data", so a second echo inside the window changes nothing, and one past it cuts again. | RFC3168-5-MUST-1 |
 | An ecn echo still cuts past half of the sequence space. | RFC 3168 sec 6.1.2, "once every window of data", and not for ever: the mark of the last cut goes once SND.UNA is past it. An echo more than 2^31 octets later thus still cuts. |  |
 | An ecn echo never raises cwnd and keeps ssthresh at two segments. | Equation (4) keeps ssthresh at two segments or more. RFC 9438 sec 4.6 takes cwnd down to the cut, and no lower than SMSS, with IDEMIP_ENABLE_TCP_CUBIC. | RFC3168-6.1.2-SHOULD-2 RFC9438-4.6-MUST-4 |
-| An ecn echo inside a window that a loss cut changes nothing. | A loss already cut the window: fast recovery runs, or recover from a fast retransmit or a timeout still covers SND.UNA. The echo then changes nothing. Once SND.UNA passes recover, an echo cuts. |  |
+| An ecn echo inside a window that a loss cut changes nothing. | A loss already cut the window: fast recovery runs, or a timeout cut it and SND.UNA is not past the octets of that time. The echo then changes nothing. Once SND.UNA is past them, an echo cuts. A recover with no cut holds none back. |  |
 | An ecn echo at a window of one segment resets the retransmission timer. | A connection with no RTO yet takes the initial one of RFC 6298 sec 2.1. | RFC3168-6.1.2-MUST-1 |
 | Cc ecn changes nothing without ecn and refuses a zero segment size. | A connection without ECN takes no echo, and a zero segment size has no window to cut. |  |
 | A timeout and a fast retransmit owe cwr on an ecn connection. | A connection without ECN owes none. |  |
@@ -590,7 +590,7 @@ The cases of `test/` make this page, and `tools/dev_env/behavior.py --write` wri
 | Cubic fast convergence lowers w max. | sec 4.7: "With fast convergence, when a congestion event occurs, _W_max_ is updated as follows, before the window reduction". A cwnd below W_max gives cwnd * (1 + β__cubic_) / 2. | RFC9438-4.7-SHOULD-1 |
 | Cubic starts again from the cwnd of the stage after a timeout. | sec 4.8: after a timeout, the first stage takes K at 0 and W_max at its cwnd. A timeout of a segment that the timer sent again holds ssthresh and cwnd_prior, and still ends the stage. | RFC9438-4.8-SHOULD-1 |
 | Hystart starts at cc init. |  |  |
-| Hystart grows cwnd by up to l segments for each ack. | sec 4.2: "cwnd = cwnd + min(N, L * SMSS)", with L at 8 for a sender that does not pace. An ACK with no RTT sample grows cwnd and counts no sample. | RFC9406-4.3-SHOULD-1 |
+| Hystart grows cwnd by up to l segments for each ack. | sec 4.2: "cwnd = cwnd + min(N, L * SMSS)", with L at 8 for a sender that does not pace. An ACK with no RTT sample grows cwnd and counts no sample. | RFC9406-4.3-SHOULD-1 RFC9406-4.3-SHOULD-3 |
 | Hystart enters css on a rise of the minimum rtt. | sec 4.2 exits slow start to CSS on "if (currentRoundMinRTT >= (lastRoundMinRTT + RttThresh))" with N_RTT_SAMPLE samples. The first round has no lastRoundMinRTT. RttThresh from a minimum of 100 is 100 / 8, 12, so 111 stays in slow start. From 111 it is 13, so 124 starts CSS. A ninth sample in a round counts no more. | RFC9406-4.3-MUST-1 RFC9406-4.3-SHOULD-2 |
 | Hystart holds rttthresh between its bounds. | RttThresh holds between MIN_RTT_THRESH and MAX_RTT_THRESH: 200 / 8 is 25, held at 16, and 20 / 8 is 2, held at 4. |  |
 | Hystart ends css after css rounds with ssthresh at cwnd. | The ACK that ends the last round sets ssthresh to cwnd and ends HyStart++. RFC 5681 slow start then governs any later slow start. |  |
@@ -794,6 +794,12 @@ The cases of `test/` make this page, and `tools/dev_env/behavior.py --write` wri
 | No segment goes again before one rto. |  | RFC6298-5-MUST-1 |
 | An ecn echo at one segment holds the next one until the timer. |  | RFC9438-4.6-MUST-5 |
 | A small mss makes no long call. | A peer with an MSS of ten octets and a large window. One call sends IDEMIP_TCP_BURST_SEGS segments, the tick has no wait, and its next step sends the rest. |  |
+| A window goes out over its round trip. | 125 percent of 2000 octets in 200 ms is 12.5 octets in each millisecond, so 100 octets take 8 ms. |  |
+| A slow start has a pace that doubles its window. | Slow start has two times its window in a round trip, so 100 octets take 5 ms. |  |
+| An idle time gives the credit of one burst. | RFC 9937 sec 6.4 has "pacing transmission bursts after restarting from idle" too. A long idle time gives the credit of one burst, and no more. |  |
+| The override timer sends one paced segment. | The timer that overrides the silly window rule sends one segment, and each segment behind it keeps its pace. A round trip of ten seconds and a window of two segments have 4 seconds between them, which is more than that timer. |  |
+| A round trip of one millisecond holds nothing back. | The clock counts milliseconds. A round trip of 1 ms has more than the queue in one of them, so nothing waits. |  |
+| A connection with no round trip time has no pace. | Positive control: with no round-trip time there is no rate, and the same queue goes at once. |  |
 | An ecn echo at one segment with no data ends with its timer. | The same with an empty queue: the timer ends with no segment and no loss, and the next SEND goes at once. |  |
 | A send waits with an ecn echo until the rest is acknowledged. | A SEND while the sender waits goes with the timer, and an ACK of the rest with no echo ends the wait. |  |
 | The timer of an ecn echo sends what is in flight again. | With octets in flight, the timer that expires is the one of a loss: the octets go again, and the wait ends. |  |
@@ -847,6 +853,7 @@ The cases of `test/` make this page, and `tools/dev_env/behavior.py --write` wri
 | A syn with no space for the cookie is an ordinary one. | The signature of RFC 5925 leaves no space, and that says nothing of the path. |  |
 | A fast open that waits keeps its data. | A SYN that finds no place in the send path goes at a later tick, with its cookie and its data. |  |
 | A fast open needs a place for its data. | The data needs a place in the queue, and an OPEN that has none changes nothing. Octets with no address are an error. |  |
+| An ecn echo after a smaller path cuts the window. | A message of a smaller path sends the octets again with no cut of the window, so the next ECN-Echo is the first congestion indication of that window, and it cuts. | RFC3168-5-MUST-1 |
 | Limited transmit is no part of the flight of a loss. | RFC 6675 sec 5 has the same for a connection with SACK. | RFC5681-3.2-MUST-4 |
 | A smaller path sends one segment again at once. |  | RFC1191-6.4-MUST-1 RFC7323-5.7-MUST-1 |
 | A smaller path leaves the segments that fit. | RFC 8985 has the length of each segment, so one that the path still takes does not go again. The peer has the last one. |  |

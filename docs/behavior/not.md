@@ -2,7 +2,7 @@
 
 The decisions of `tools/dev_env/tracematrix.txt` make this page, and `tools/dev_env/behavior.py --write` writes it.
 
-## Shown by a case: 340
+## Shown by a case: 339
 
 | Claim | Case | Positive control | Rules |
 | --- | --- | --- | --- |
@@ -343,7 +343,6 @@ The decisions of `tools/dev_env/tracematrix.txt` make this page, and `tools/dev_
 | A datagram that only passes through with the option goes on by default, as RFC 1812 sec 5.3.13 has it. IdemIpIp4OptionRule has the drop. | `test_forward.test_a_timestamp_has_the_time_by_default` | `test_forward.test_the_options_of_a_datagram` | RFC7126-4.3.5-SHOULD-2 RFC7126-4.4.5-SHOULD-2 RFC7126-4.5.5-SHOULD-2 RFC7126-4.3.5-MUST-1 and 3 more |
 | RFC 9406 sec 4.3 has L at 8 in the first slow start, and it is a Proposed Standard. | `test_tcp_out.test_hystart_grows_cwnd_by_up_to_l_segments_for_each_ack` | `test_tcp_out.test_hystart_ends_at_a_congestion_event` | RFC3465-2.3-MUST-1 |
 | RFC 6298 sec 2 takes the first sample that comes, and the round trip of a SYN that went one time is one. | `test_tcp_send.test_the_answer_of_a_syn_starts_the_connection` | `test_tcp_out.test_a_sample_taken_across_a_retransmission_is_refused` | RFC3390-6-SHOULD-1 |
-| The library has no timer that paces its segments. | `absent:pacing\|pace_(ms\|timer\|next)` | `tcp_pacing_rate` | RFC9937-6.4-SHOULD-1 |
 | RFC 9776 has a listener take a Query with the option alone, so the library reads the option in IGMP. | `test_dispatch.test_an_igmp_query_the_rfc_9776_security_rules_ignore_reaches_no_table` | `test_dispatch.test_an_igmp_query_with_a_good_checksum_is_processed` | RFC2113-2.2-MUST-1 |
 | RFC 8415 took the delayed authentication protocol away, so no message has what the clause asks for. | `absent:delayed_auth` | `dhcp6_delayed_auth` | RFC3646-6-SHOULD-1 RFC3646-6-SHOULD-4 |
 

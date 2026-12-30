@@ -2562,6 +2562,131 @@ void test_a_small_mss_makes_no_long_call(void)
     }
 }
 
+// The segments of a paced case, one hundred octets each, and what its queue has past the burst.
+#define PACED_MSS 100u
+#define PACED_MORE 3u
+#define PACED_QUEUE ((IDEMIP_TCP_PACING_BURST + PACED_MORE) * PACED_MSS)
+
+// A connection with a round trip of 200 ms and a window of twenty segments. A slow start has no ssthresh to stop it.
+static embed_u16 paced(embed_bool slow_start, embed_u32 srtt)
+{
+    const embed_u16 pcb = established(0u, PEER_WINDOW);
+    nodelay(pcb);
+    (void)loaded(pcb);
+    table()->ctl.mss = PACED_MSS;
+    table()->ctl.cwnd = 20u * PACED_MSS;
+    table()->ctl.ssthresh = slow_start ? 0x40000000u : table()->ctl.cwnd;
+    table()->ctl.srtt = srtt;
+    TcpPcb.store(pcb_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, table()->status);
+    return pcb;
+}
+
+// The wait that the unit reports for its next work.
+static embed_u32 wait_of(embed_u16 pcb)
+{
+    io()->run_args = (TcpOutRunArgs){.pcb = pcb, .now_ms = g_now};
+    TcpOut.wait(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    return io()->until_ms;
+}
+
+// RFC 9937 sec 6.4: "It is RECOMMENDED that implementations use pacing to reduce the burstiness of data traffic."
+// The burst goes at once. Each later segment goes alone, at its time and not one millisecond before it.
+static void expect_pace(embed_bool slow_start, embed_u32 gap)
+{
+    const embed_u16 pcb = paced(slow_start, 200u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, PACED_QUEUE));
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_TCP_PACING_BURST, g_logged);
+    for (unsigned i = 0u; i < PACED_MORE; i++)
+    {
+        TEST_ASSERT_EQUAL_UINT32(gap, wait_of(pcb));
+        tick_at(g_now + gap - 1u);
+        TEST_ASSERT_EQUAL_UINT_MESSAGE(IDEMIP_TCP_PACING_BURST + i, g_logged, "a segment went before its time");
+        tick_at(g_now + 1u);
+        TEST_ASSERT_EQUAL_UINT(IDEMIP_TCP_PACING_BURST + i + 1u, g_logged);
+    }
+}
+
+// 125 percent of 2000 octets in 200 ms is 12.5 octets in each millisecond, so 100 octets take 8 ms.
+void test_a_window_goes_out_over_its_round_trip(void)
+{
+#if IDEMIP_ENABLE_TCP_PACING
+    expect_pace(EMBED_FALSE, (100u * 200u * PACED_MSS) / (IDEMIP_TCP_PACING_AVOIDANCE * 20u * PACED_MSS));
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_TCP_PACING is 0");
+#endif
+}
+
+// Slow start has two times its window in a round trip, so 100 octets take 5 ms.
+void test_a_slow_start_has_a_pace_that_doubles_its_window(void)
+{
+#if IDEMIP_ENABLE_TCP_PACING
+    expect_pace(EMBED_TRUE, (100u * 200u * PACED_MSS) / (IDEMIP_TCP_PACING_SLOW_START * 20u * PACED_MSS));
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_TCP_PACING is 0");
+#endif
+}
+
+// RFC 9937 sec 6.4 has "pacing transmission bursts after restarting from idle" too. A long idle time gives the credit
+// of one burst, and no more.
+void test_an_idle_time_gives_the_credit_of_one_burst(void)
+{
+#if IDEMIP_ENABLE_TCP_PACING
+    const embed_u16 pcb = paced(EMBED_FALSE, 200u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, PACED_MSS));
+    acknowledge(PACED_MSS, PEER_WINDOW);
+    (void)loaded(pcb);
+    table()->ctl.srtt = 200u;
+    TcpPcb.store(pcb_mem);
+    g_now += 150u; // more than the time of a burst, and less than the RTO that makes the window small
+    g_logged = 0u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, PACED_MSS, PACED_QUEUE));
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_TCP_PACING_BURST, g_logged);
+    TEST_ASSERT_NOT_EQUAL_UINT32(0u, wait_of(pcb));
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_TCP_PACING is 0");
+#endif
+}
+
+// The timer that overrides the silly window rule sends one segment, and each segment behind it keeps its pace. A round
+// trip of ten seconds and a window of two segments have 4 seconds between them, which is more than that timer.
+void test_the_override_timer_sends_one_paced_segment(void)
+{
+#if IDEMIP_ENABLE_TCP_PACING && IDEMIP_ENABLE_TCP_PERSIST
+    const embed_u16 pcb = paced(EMBED_FALSE, 10000u);
+    table()->ctl.cwnd = 2u * PACED_MSS;
+    table()->ctl.ssthresh = table()->ctl.cwnd;
+    table()->ctl.pace_credit = 0u;
+    table()->ctl.pace_ms = g_now;
+    TcpPcb.store(pcb_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, 2u * PACED_MSS));
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, g_logged, "a segment went with no credit");
+    tick_at(g_now + IDEMIP_TCP_SWS_OVERRIDE_MS - 1u);
+    TEST_ASSERT_EQUAL_UINT(0u, g_logged);
+    tick_at(g_now + 1u);
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_TCP_PACING or IDEMIP_ENABLE_TCP_PERSIST is 0");
+#endif
+}
+
+// The clock counts milliseconds. A round trip of 1 ms has more than the queue in one of them, so nothing waits.
+void test_a_round_trip_of_one_millisecond_holds_nothing_back(void)
+{
+    const embed_u16 pcb = paced(EMBED_FALSE, 1u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, PACED_QUEUE));
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_TCP_PACING_BURST + PACED_MORE, g_logged);
+}
+
+// Positive control: with no round-trip time there is no rate, and the same queue goes at once.
+void test_a_connection_with_no_round_trip_time_has_no_pace(void)
+{
+    const embed_u16 pcb = paced(EMBED_FALSE, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, PACED_QUEUE));
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_TCP_PACING_BURST + PACED_MORE, g_logged);
+}
+
 // The same with an empty queue: the timer ends with no segment and no loss, and the next SEND goes at once.
 void test_an_ecn_echo_at_one_segment_with_no_data_ends_with_its_timer(void)
 {
@@ -4191,6 +4316,40 @@ static void expect_rest(unsigned index, embed_u32 from, embed_u32 to, embed_u16 
     }
     TEST_ASSERT_EQUAL_UINT32(to, from);
     TEST_ASSERT_EQUAL_UINT(index, g_logged);
+}
+
+// A message of a smaller path sends the octets again with no cut of the window, so the next ECN-Echo is the first
+// congestion indication of that window, and it cuts.
+//
+// RFC 3168 sec 5: "the congestion control algorithms followed at the end-systems MUST be essentially the same as the
+// congestion control response to a *single* dropped packet."
+void test_an_ecn_echo_after_a_smaller_path_cuts_the_window(void)
+{
+    behind_a_gateway();
+    const embed_u16 pcb = established(0u, PEER_WINDOW);
+    (void)loaded(pcb);
+    table()->ctl.flags |= (embed_u16)IDEMIP_TCP_CTL_ECN_OK;
+    table()->ctl.cwnd = 8u * SEG;
+    TcpPcb.store(pcb_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, 6u * SEG));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, path_takes(pcb, 400u));
+    const embed_u32 before = loaded(pcb)->cwnd;
+    TEST_ASSERT_TRUE_MESSAGE((table()->ctl.flags & IDEMIP_TCP_CTL_RECOVER_SET) != 0u, "no octet goes again");
+    g_now += 30u;
+    receive_with((TcpOutBuildArgs){.seq = IRS + 1u,
+                                   .ack = g_first + 100u,
+                                   .flags = (embed_u16)(IDEMIP_TCP_ACK | IDEMIP_TCP_ECE),
+                                   .wnd = PEER_WINDOW},
+                 0u);
+    const embed_u32 after = loaded(pcb)->cwnd;
+    TEST_ASSERT_LESS_THAN_UINT32(before, after);
+    // Positive control: the second echo of the same window cuts nothing.
+    receive_with((TcpOutBuildArgs){.seq = IRS + 1u,
+                                   .ack = g_first + 200u,
+                                   .flags = (embed_u16)(IDEMIP_TCP_ACK | IDEMIP_TCP_ECE),
+                                   .wnd = PEER_WINDOW},
+                 0u);
+    TEST_ASSERT_GREATER_OR_EQUAL_UINT32(after, loaded(pcb)->cwnd);
 }
 
 static const embed_u16 g_with_sack[2] = {0u, IDEMIP_TCP_OUT_OPT_SACK_PERM};

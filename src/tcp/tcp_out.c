@@ -132,8 +132,13 @@ static embed_u16 tcp_out_echo(const TcpOutIo *io)
 // (because of a retransmit timeout, a Fast Retransmit, or in response to an ECN Notification), the TCP
 // sender sets the CWR flag in the TCP header of the first new data packet sent after the window
 // reduction."
+//
+// Each reduction comes here, so ecn_recover has the highest octet sent at that time. An ECN-Echo that comes before its
+// acknowledgment is of the window that the reduction answered.
 static void tcp_out_cwr_owed(TcpOutIo *io)
 {
+    io->ctl.ecn_recover = io->vars.snd_nxt - 1u;
+    io->ctl.flags |= (embed_u16)IDEMIP_TCP_CTL_ECN_RECOVER_SET;
     if ((io->ctl.flags & IDEMIP_TCP_CTL_ECN_OK) != 0u)
     {
         io->ctl.flags |= (embed_u16)IDEMIP_TCP_CTL_CWR_OWED;
@@ -1852,11 +1857,14 @@ static void tcp_out_hystart_ack(TcpOutIo *io, embed_u32 acked)
         }
         tcp_out_hystart_round(io);
     }
-    const embed_u64 limit = (IDEMIP_TCP_HYSTART_L == 0u)
-                                ? (embed_u64)acked
-                                : ((embed_u64)IDEMIP_TCP_HYSTART_L * (embed_u64)io->timer_args.smss);
+    // RFC 9406 sec 4.3: "A paced TCP implementation SHOULD use L = infinity." Zero is that infinity, with no limit.
+#if IDEMIP_TCP_HYSTART_L == 0u
+    embed_u32 step = acked;
+#else
+    const embed_u64 limit = (embed_u64)IDEMIP_TCP_HYSTART_L * (embed_u64)io->timer_args.smss;
     // Explicit cast narrows the smaller of N and L * SMSS, which N bounds to 32 bits.
     embed_u32 step = ((embed_u64)acked < limit) ? acked : (embed_u32)limit;
+#endif
     if (io->ctl.hystart_phase == (embed_u8)IDEMIP_TCP_HYSTART_CSS)
     {
         step /= (embed_u32)IDEMIP_TCP_HYSTART_CSS_GROWTH_DIVISOR;
@@ -4243,27 +4251,18 @@ void idemip_tcp_out_urgent(embed_u8 *work)
 }
 
 // RFC 3168 sec 6.1.2: "TCP should not react to congestion indications more than once every window of
-// data". True when a reduction already covers the window that SND.UNA is in: fast recovery, a fast
-// retransmit or a timeout under RFC 6582 recover, or an earlier echo under ecn_recover. The test is the
-// one RFC 6582 sec 3.2 step 2 makes, "the acknowledgment 'ack_number' covers more than recover when
-// ack_number - 1 > recover". The recover of a lone probe has no reduction behind it.
+// data". True when a reduction already covers the window that SND.UNA is in: fast recovery, or the
+// octets that ecn_recover has from the last reduction. The test is the one RFC 6582 sec 3.2 step 2
+// makes, "the acknowledgment 'ack_number' covers more than recover when ack_number - 1 > recover". The
+// recover of RFC 6582 is no sign of a reduction: a lone probe and a smaller path set it with none.
 static embed_bool tcp_out_window_cut(const TcpOutIo *io)
 {
     if ((io->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) != 0u)
     {
         return EMBED_TRUE;
     }
-    if ((io->ctl.tx & IDEMIP_TCP_TX_KEPT) == 0u && (io->ctl.flags & IDEMIP_TCP_CTL_RECOVER_SET) != 0u &&
-        (embed_i32)(io->vars.snd_una - 1u - io->ctl.recover) <= 0)
-    {
-        return EMBED_TRUE;
-    }
-    if ((io->ctl.flags & IDEMIP_TCP_CTL_ECN_RECOVER_SET) != 0u &&
-        (embed_i32)(io->vars.snd_una - 1u - io->ctl.ecn_recover) <= 0)
-    {
-        return EMBED_TRUE;
-    }
-    return EMBED_FALSE;
+    return (embed_bool)((io->ctl.flags & IDEMIP_TCP_CTL_ECN_RECOVER_SET) != 0u &&
+                        (embed_i32)(io->vars.snd_una - 1u - io->ctl.ecn_recover) <= 0);
 }
 
 // RFC 3168 sec 6.1.2, the sender's response to an ECN-Echo ACK. "The indication of congestion should
@@ -4340,8 +4339,6 @@ void idemip_tcp_out_cc_ecn(embed_u8 *work)
         io->ctl.cwnd = lowest;
     }
     io->ctl.bytes_acked = 0u;
-    io->ctl.ecn_recover = io->vars.snd_nxt - 1u;
-    io->ctl.flags |= (embed_u16)IDEMIP_TCP_CTL_ECN_RECOVER_SET;
     tcp_out_cwr_owed(io);
 }
 
@@ -5295,6 +5292,56 @@ static void tcp_out_end(embed_u8 *work, embed_u8 event)
 
 // The octets from @p seq go out or went out. A FIN is the last one of them where @p len is past the data.
 // RFC 6298 sec 3: "A TCP implementation MUST take at least one RTT measurement per RTT".
+#if IDEMIP_ENABLE_TCP_PACING
+
+// The octets that a paced connection sends in one round trip, from cwnd and the gain of its phase. The one more octet
+// keeps the rate above zero, because it divides.
+static embed_u32 tcp_out_pace_rate(const TcpOutIo *io)
+{
+    const embed_u32 gain =
+        (io->ctl.cwnd < io->ctl.ssthresh) ? IDEMIP_TCP_PACING_SLOW_START : IDEMIP_TCP_PACING_AVOIDANCE;
+    embed_u32 rest = 0u;
+    return idemip_sum(idemip_scale(io->ctl.cwnd, gain, 100u, &rest), 1u);
+}
+
+// The time until a segment of @p len octets can go. Zero lets it go now. A connection with no round-trip time has no
+// rate, so it has no wait.
+//
+// RFC 9937 sec 6.4: "It is RECOMMENDED that implementations use pacing to reduce the burstiness of data traffic."
+static embed_u32 tcp_out_pace_wait(const TcpOutIo *io, const TcpOutWay *way, embed_u32 len)
+{
+    if (io->ctl.srtt == 0u || io->ctl.pace_credit >= len)
+    {
+        return 0u;
+    }
+    embed_u32 rest = 0u;
+    const embed_u32 whole = idemip_scale(len - io->ctl.pace_credit, io->ctl.srtt, tcp_out_pace_rate(io), &rest);
+    const embed_u32 time = idemip_sum(whole, (rest != 0u) ? 1u : 0u);
+    const embed_u32 since = way->now_ms - io->ctl.pace_ms;
+    return (since < time) ? time - since : 0u;
+}
+
+// A segment of @p len octets went, so the credit has the octets that grew since the last one, less these. The credit is
+// one burst at the most. The clock counts milliseconds, so a burst is not less than the octets of one millisecond. A
+// connection with no round-trip time keeps a full burst.
+static void tcp_out_pace_went(TcpOutIo *io, const TcpOutWay *way, embed_u32 len)
+{
+    const embed_u32 segments = (embed_u32)IDEMIP_TCP_PACING_BURST * way->smss;
+    const embed_u32 srtt = (io->ctl.srtt != 0u) ? io->ctl.srtt : 1u;
+    const embed_u32 rate = tcp_out_pace_rate(io);
+    const embed_u32 tick = rate / srtt;
+    const embed_u32 burst = (tick > segments) ? tick : segments;
+    embed_u32 rest = 0u;
+    const embed_u32 grown =
+        (io->ctl.srtt != 0u) ? idemip_scale(rate, way->now_ms - io->ctl.pace_ms, srtt, &rest) : burst;
+    const embed_u32 sum = idemip_sum(io->ctl.pace_credit, grown);
+    const embed_u32 credit = (sum < burst) ? sum : burst;
+    io->ctl.pace_credit = (credit > len) ? credit - len : 0u;
+    io->ctl.pace_ms = way->now_ms;
+}
+
+#endif
+
 static void tcp_out_went(embed_u8 *work, const TcpOutWay *way, embed_u32 seq, embed_u32 len)
 {
     TcpOutIo *const io = TCP_OUT_IO(work);
@@ -5325,6 +5372,9 @@ static void tcp_out_went(embed_u8 *work, const TcpOutWay *way, embed_u32 seq, em
     }
     tcp_out_ack_sent(io);
     io->res.carried = EMBED_TRUE;
+#if IDEMIP_ENABLE_TCP_PACING
+    tcp_out_pace_went(io, way, len);
+#endif
     io->timer_args.now_ms = way->now_ms;
     idemip_tcp_out_rtx_arm(work);
 #if IDEMIP_ENABLE_TCP_RACK
@@ -5632,6 +5682,12 @@ static embed_bool tcp_out_push(embed_u8 *work, embed_u16 pcb, TcpOutWay *way, em
     {
         const embed_u32 seq = io->res.seg.seq;
         const embed_u32 len = io->res.seg.len;
+#if IDEMIP_ENABLE_TCP_PACING
+        if ((any || !force) && tcp_out_pace_wait(io, way, len) != 0u)
+        {
+            break; // the tick sends it when its time comes
+        }
+#endif
         const embed_bool back = (embed_bool)((io->ctl.tx & (IDEMIP_TCP_TX_GO_BACK | IDEMIP_TCP_TX_ONE)) != 0u);
         const embed_u32 went = tcp_out_first_ack(work, pcb, way) ? tcp_out_range(work, pcb, way, seq, len) : 0u;
         if (went == 0u)
@@ -6730,7 +6786,15 @@ static embed_u32 tcp_out_until(embed_u8 *work, embed_u16 pcb, embed_u32 now)
     {
         // A segment that found no place has no timer, so the queue says whether one can go.
         (void)tcp_out_path(work, &way);
-        until = tcp_out_next(work, &way, EMBED_FALSE) ? 0u : until;
+        if (tcp_out_next(work, &way, EMBED_FALSE))
+        {
+#if IDEMIP_ENABLE_TCP_PACING
+            const embed_u32 pace = tcp_out_pace_wait(io, &way, io->res.seg.len);
+            until = (pace < until) ? pace : until;
+#else
+            until = 0u;
+#endif
+        }
     }
     return until;
 }

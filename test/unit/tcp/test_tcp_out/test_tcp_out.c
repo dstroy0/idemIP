@@ -2321,7 +2321,8 @@ void test_with_sack_three_ranges_above_snd_una_start_loss_recovery_on_the_first_
     TEST_ASSERT_EQUAL_UINT32(500u, IO(work_a)->res.seg.len);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(2499u, IO(work_a)->ctl.high_rxt, "(4.3) HighRxt");
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(2499u, IO(work_a)->ctl.rescue_rxt, "(4.3) RescueRxt");
-    TEST_ASSERT_EQUAL_UINT16((embed_u16)(IDEMIP_TCP_CTL_SACK_OK | IDEMIP_TCP_CTL_RECOVERY | IDEMIP_TCP_CTL_RECOVER_SET |
+    TEST_ASSERT_EQUAL_UINT16((embed_u16)(IDEMIP_TCP_CTL_SACK_OK | IDEMIP_TCP_CTL_RECOVERY |
+                                         IDEMIP_TCP_CTL_ECN_RECOVER_SET | IDEMIP_TCP_CTL_RECOVER_SET |
                                          IDEMIP_TCP_CTL_RESCUE_SET |
                                          (IDEMIP_ENABLE_TCP_PRR ? IDEMIP_TCP_CTL_PRR_SEEN : 0u)),
                              IO(work_a)->ctl.flags);
@@ -2890,7 +2891,9 @@ void test_a_retransmission_timeout_expunges_the_scoreboard(void)
     TcpTimer.rtx_expire(work_a);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(9999u, IO(work_a)->ctl.recover, "RecoveryPoint is not HighData");
     TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->ctl.sacked_count);
-    TEST_ASSERT_EQUAL_UINT16((embed_u16)(IDEMIP_TCP_CTL_SACK_OK | IDEMIP_TCP_CTL_RECOVER_SET), IO(work_a)->ctl.flags);
+    TEST_ASSERT_EQUAL_UINT16(
+        (embed_u16)(IDEMIP_TCP_CTL_SACK_OK | IDEMIP_TCP_CTL_RECOVER_SET | IDEMIP_TCP_CTL_ECN_RECOVER_SET),
+        IO(work_a)->ctl.flags);
 }
 
 // RFC 6675 sec 5 step (3) governs Limited Transmit on a connection with SACK "by pipe and cwnd", so send does not
@@ -3811,8 +3814,8 @@ void test_an_ecn_echo_never_raises_cwnd_and_keeps_ssthresh_at_two_segments(void)
     TEST_ASSERT_EQUAL_UINT32(800u, IO(work_a)->ctl.cwnd);
 }
 
-// A loss already cut the window: fast recovery runs, or recover from a fast retransmit or a timeout
-// still covers SND.UNA. The echo then changes nothing. Once SND.UNA passes recover, an echo cuts.
+// A loss already cut the window: fast recovery runs, or a timeout cut it and SND.UNA is not past the octets of that
+// time. The echo then changes nothing. Once SND.UNA is past them, an echo cuts. A recover with no cut holds none back.
 void test_an_ecn_echo_inside_a_window_that_a_loss_cut_changes_nothing(void)
 {
     ecn_conn(work_a);
@@ -3822,14 +3825,19 @@ void test_an_ecn_echo_inside_a_window_that_a_loss_cut_changes_nothing(void)
     TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_CWR_OWED) == 0u);
 
     ecn_conn(work_a);
-    IO(work_a)->ctl.flags |= (embed_u16)IDEMIP_TCP_CTL_RECOVER_SET;
-    IO(work_a)->ctl.recover = 2999u;
+    TcpTimer.rtx_expire(work_a);
+    IO(work_a)->ctl.cwnd = 6000u; // slow start had some of its acknowledgments
+    IO(work_a)->vars.snd_una = IO(work_a)->vars.snd_nxt;
     TcpCc.ecn(work_a);
-    TEST_ASSERT_EQUAL_UINT32(10000u, IO(work_a)->ctl.cwnd);
+    TEST_ASSERT_EQUAL_UINT32(6000u, IO(work_a)->ctl.cwnd);
+    IO(work_a)->vars.snd_una++;
+    IO(work_a)->vars.snd_nxt += 4000u;
+    TcpCc.ecn(work_a);
+    TEST_ASSERT_LESS_THAN_UINT32(6000u, IO(work_a)->ctl.cwnd);
 
     ecn_conn(work_a);
     IO(work_a)->ctl.flags |= (embed_u16)IDEMIP_TCP_CTL_RECOVER_SET;
-    IO(work_a)->ctl.recover = 1998u;
+    IO(work_a)->ctl.recover = 2999u;
     TcpCc.ecn(work_a);
     TEST_ASSERT_EQUAL_UINT32(CC_CUT(8000u), IO(work_a)->ctl.cwnd);
 }
@@ -5717,6 +5725,7 @@ void test_hystart_starts_at_cc_init(void)
 // sec 4.2: "cwnd = cwnd + min(N, L * SMSS)", with L at 8 for a sender that does not pace. An ACK with
 // no RTT sample grows cwnd and counts no sample.
 //
+// RFC 9406 sec 4.3: "A paced TCP implementation SHOULD use L = infinity."
 // RFC 9406 sec 4.3: "It is RECOMMENDED that a HyStart++ implementation use the following constants"
 void test_hystart_grows_cwnd_by_up_to_l_segments_for_each_ack(void)
 {
