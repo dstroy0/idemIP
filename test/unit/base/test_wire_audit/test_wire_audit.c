@@ -141,7 +141,7 @@ void test_the_audit_catches_a_retired_icmp_message(void)
 {
     static const embed_u8 retired[] = {4u, 13u, 14u, 15u, 16u, 17u, 18u};
     static const embed_u8 good[] = {0u, 3u, 5u, 8u, 9u, 10u, 11u, 12u, 42u, 43u};
-    static const embed_u8 body[8] = {0u};
+    static const embed_u8 body[8] = {0u, 1u}; // a Redirect with this code is for a host
     for (embed_word i = 0u; i < EMBED_SIZEOF(retired) + EMBED_SIZEOF(good); i++)
     {
         const embed_bool bad = (embed_bool)(i < EMBED_SIZEOF(retired));
@@ -332,6 +332,198 @@ void test_the_audit_catches_an_edns_option(void)
     put_udp(53u, query, EMBED_SIZEOF(query) - 4u, query, 0u);
     end4();
     clean(WIRE_DNS_EDNS_OPTION);
+}
+
+void test_the_audit_catches_a_frame_of_802_3(void)
+{
+    static const embed_u8 none[1] = {0u};
+    start4(50u, none, 0u, 0u);
+    end4();
+    clean(WIRE_802_3_LENGTH);
+    put16(12u, 0x05DCu);
+    caught(WIRE_802_3_LENGTH);
+}
+
+void test_the_audit_catches_a_redirect_for_a_network(void)
+{
+    static const embed_u8 redirect[8] = {5u, 1u};
+    for (embed_u8 code = 0u; code < 4u; code++)
+    {
+        start4(1u, redirect, 0u, 0u);
+        put(redirect, 8u);
+        end4();
+        g_frame[35] = code;
+        if (code == 1u)
+        {
+            clean(WIRE_ICMP4_REDIRECT_NET);
+        }
+        else
+        {
+            caught(WIRE_ICMP4_REDIRECT_NET);
+        }
+    }
+}
+
+void test_the_audit_catches_an_extension_structure(void)
+{
+    static const embed_u8 types[2][3] = {{3u, 11u, 12u}, {1u, 3u, 1u}};
+    static const embed_u8 body[16] = {0u};
+    for (unsigned c = 0u; c < 12u; c++)
+    {
+        const unsigned six = c & 1u;
+        if (six != 0u)
+        {
+            start6(58u, 0u);
+        }
+        else
+        {
+            start4(1u, body, 0u, 0u);
+        }
+        const embed_word at = g_len;
+        put(body, 16u);
+        if (six != 0u)
+        {
+            end6();
+        }
+        else
+        {
+            end4();
+        }
+        g_frame[at] = types[six][c >> 2];
+        g_frame[at + (six ? 4u : 5u)] = (embed_u8)((c & 2u) << 4);
+        if ((c & 2u) != 0u)
+        {
+            caught(WIRE_ICMP_EXTENSION);
+        }
+        else
+        {
+            clean(WIRE_ICMP_EXTENSION);
+        }
+    }
+}
+
+void test_the_audit_catches_an_experimental_number(void)
+{
+    static const embed_u8 body[8] = {0u};
+    static const embed_u8 six[6] = {100u, 101u, 127u, 200u, 201u, 255u};
+    for (embed_u8 number = 252u; number >= 252u; number++)
+    {
+        const embed_bool bad = (embed_bool)(number == 253u || number == 254u);
+        start4(1u, body, 0u, 0u);
+        put(body, 8u);
+        end4();
+        g_frame[34] = number;
+        TEST_ASSERT_EQUAL_HEX32(bad ? 1u << WIRE_EXPERIMENT_NUMBER : 0u, wire_audit_find(g_frame, g_len));
+    }
+    for (unsigned i = 0u; i < 6u; i++)
+    {
+        start6(58u, 0u);
+        put(body, 8u);
+        end6();
+        TEST_ASSERT_EQUAL_HEX32(0u, wire_audit_find(g_frame, g_len));
+        g_frame[54] = six[i];
+        TEST_ASSERT_EQUAL_HEX32(1u << WIRE_EXPERIMENT_NUMBER, wire_audit_find(g_frame, g_len));
+    }
+}
+
+void test_the_audit_catches_a_hop_by_hop_option(void)
+{
+    static const embed_u8 hop[8] = {59u, 0u, 5u, 2u, 0u, 0u, 1u, 0u};
+    start6(0u, 0u);
+    put(hop, 8u);
+    end6();
+    clean(WIRE_IP6_HOP_OPTION);
+    g_frame[56] = 0xC2u; // the Jumbo Payload
+    caught(WIRE_IP6_HOP_OPTION);
+    g_frame[56] = 5u;
+    g_frame[60] = 0x1Eu; // behind the Router Alert
+    caught(WIRE_IP6_HOP_OPTION);
+}
+
+void test_the_audit_catches_the_other_fields_of_dhcp(void)
+{
+    static const embed_u8 options[] = {99u, 130u, 83u, 99u, 53u, 1u, 1u, 55u, 3u, 1u, 3u, 121u, 255u};
+    embed_u8 message[256] = {1u, 1u, 6u};
+    for (unsigned c = 0u; c < 5u; c++)
+    {
+        mmgr_buf_zero(message + 44, 192u);
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = message + 236, .src = options, .bytes = EMBED_SIZEOF(options));
+        message[44] = (c == 1u) ? 12u : 0u;   // the first octet of sname
+        message[235] = (c == 2u) ? 255u : 0u; // the last one of file
+        message[240] = (c == 3u) ? 52u : 53u; // Option Overload
+        message[246] = (c == 4u) ? 7u : 3u;   // a Log Server
+        start4(17u, options, 0u, 0u);
+        put_udp(67u, message, EMBED_SIZEOF(message), options, 0u);
+        end4();
+        if (c == 0u)
+        {
+            clean(WIRE_DHCP4_OVERLOAD);
+            clean(WIRE_DHCP4_ASKED);
+        }
+        else
+        {
+            caught((c == 4u) ? WIRE_DHCP4_ASKED : WIRE_DHCP4_OVERLOAD);
+        }
+    }
+}
+
+void test_the_audit_catches_another_question(void)
+{
+    embed_u8 query[] = {0u, 1u, 1u, 0u, 0u, 1u, 0u, 0u, 0u, 0u, 0u, 0u, 1u, 'a', 0u, 0u, 1u, 0u, 1u};
+    static const embed_u8 types[] = {1u, 28u, 12u, 11u, 255u, 3u};
+    for (unsigned c = 0u; c < 9u; c++)
+    {
+        query[5] = (c == 7u) ? 2u : 1u;
+        query[16] = (c < 6u) ? types[c] : 1u;
+        query[18] = (c == 6u) ? 255u : 1u;
+        start4(17u, query, 0u, 0u);
+        put_udp(53u, query, EMBED_SIZEOF(query), query, 0u);
+        end4();
+        if (c < 3u || c == 8u)
+        {
+            clean(WIRE_DNS_QUESTION);
+        }
+        else
+        {
+            caught(WIRE_DNS_QUESTION);
+        }
+    }
+}
+
+void test_the_audit_catches_a_question_to_a_group(void)
+{
+    static const embed_u8 query[] = {0u, 1u, 1u, 0u, 0u, 1u, 0u, 0u, 0u, 0u, 0u, 0u, 1u, 'a', 0u, 0u, 1u, 0u, 1u};
+    static const embed_u8 first[3] = {10u, 224u, 255u};
+    for (unsigned c = 0u; c < 5u; c++)
+    {
+        if (c < 3u)
+        {
+            start4(17u, query, 0u, 0u);
+            g_frame[30] = first[c];
+        }
+        else
+        {
+            start6(17u, 0u);
+            g_frame[38] = (c == 3u) ? 0x20u : 0xFFu;
+        }
+        put_udp(53u, query, EMBED_SIZEOF(query), query, 0u);
+        if (c < 3u)
+        {
+            end4();
+        }
+        else
+        {
+            end6();
+        }
+        if (c == 0u || c == 3u)
+        {
+            clean(WIRE_DNS_GROUP);
+        }
+        else
+        {
+            caught(WIRE_DNS_GROUP);
+        }
+    }
 }
 
 // A tag of 802.1Q moves the packet, and a later fragment has no header of its protocol.

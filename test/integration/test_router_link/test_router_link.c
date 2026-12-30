@@ -8,6 +8,7 @@
 
 #include "test/support/phase_step.h"
 #include "test/support/router.h"
+#include "test/support/wire_audit.h"
 
 #include "src/core/dispatch.h"
 #include "src/core/tick.h"
@@ -100,6 +101,7 @@ static void bind_tick(embed_u8 *dispatch)
 
 void setUp(void)
 {
+    wire_audit_excused = 0u;
     g_now = ROUTER_NOW;
     router_up();
     idemip_test_borrow(&g_dispatch, IDEMIP_DISPATCH_BORROW, idemip_owner_dispatch);
@@ -383,6 +385,7 @@ void test_an_ipv4_router_redirects_a_host(void)
     TEST_ASSERT_EQUAL_HEX32(
         R4_OTHER0, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + 4, .width = MMGR_ENDIAN_32));
     TEST_ASSERT_EQUAL_UINT(2u, r_logged);
+    wire_audit_looked(WIRE_ICMP4_REDIRECT_NET);
 #endif
 #else
     TEST_IGNORE_MESSAGE("IPv4 is off");
@@ -1564,6 +1567,8 @@ void test_a_malformed_extension_header_does_not_stop_a_packet(void)
 void test_a_hop_by_hop_option_does_not_stop_a_packet(void)
 {
 #if IDEMIP_ENABLE_IPV6
+    // The option is one of the host that sent the packet.
+    wire_audit_excused = 1u << WIRE_IP6_HOP_OPTION;
     static const embed_u8 types[] = {0x3Eu, 0x7Eu, 0xBEu, 0xFEu, IDEMIP_IP6_OPT_ROUTER_ALERT};
     for (unsigned i = 0u; i < EMBED_SIZEOF(types); i++)
     {
@@ -1698,6 +1703,97 @@ static void group_from(embed_u8 port, embed_u32 source, embed_u8 ttl)
 static const embed_u8 g_mac4[IDEMIP_MAC_LEN] = {0x01u, 0u, 0x5Eu, 1u, 2u, 3u};
 static const embed_u8 g_mac6[IDEMIP_MAC_LEN] = {0x33u, 0x33u, 0u, 0u, 0u, 0x77u};
 #endif
+
+#if IDEMIP_ENABLE_IPV6
+// The parts of a packet that a host reads and a router does not.
+typedef struct
+{
+    embed_u8 next; // the Next Header of the packet
+    embed_u8 drop; // a host does not take it
+    embed_u8 at[16];
+} Transit;
+
+static const Transit g_transit[] = {
+    // Hop-by-Hop Options with an unknown option whose two high bits are 10: discard, and a message (RFC 8200 sec 4.2).
+    {0u, 1u, {17u, 0u, 0x9Fu, 4u, 1u, 2u, 3u, 4u}},
+    // The Router Alert, with a value that nobody assigned, and then Pad1 and PadN.
+    {0u, 0u, {17u, 0u, 5u, 2u, 0xFFu, 0xFFu, 1u, 0u, 0xC0u, 1u, 0xC0u, 2u, 0u, 24u}},
+    // UDP with no checksum, with a wrong one, and with a length that ends ahead of the packet.
+    {17u, 1u, {0xC0u, 1u, 0xC0u, 2u, 0u, 32u, 0u, 0u}},
+    {17u, 1u, {0xC0u, 1u, 0xC0u, 2u, 0u, 32u, 0x12u, 0x34u}},
+    {17u, 1u, {0xC0u, 1u, 0xC0u, 2u, 0u, 12u, 0x12u, 0x34u, 9u, 9u, 9u, 9u, 0xC0u, 0xC1u, 200u, 2u}},
+    // TCP with a Data Offset of one word, a wrong checksum, and each bit of the ACE field.
+    {6u, 1u, {0xC0u, 1u, 0xC0u, 2u, 0u, 0u, 0u, 1u, 0u, 0u, 0u, 1u, 0x11u, 0xD0u}},
+    // A first fragment whose chain does not end in it (RFC 7112 sec 5).
+    {44u, 1u, {60u, 0u, 0u, 1u, 1u, 2u, 3u, 4u, 17u, 9u, 1u, 1u}},
+};
+#define TRANSIT_BYTES 32u
+
+static embed_u8 *transit(unsigned index, const embed_u8 *dst, embed_u32 label)
+{
+    embed_u8 *const ip = r_packet6(r6_host[0], dst, TRANSIT_BYTES);
+    ip[IDEMIP_IP6_OFF_NEXT_HDR] = g_transit[index].next;
+    // Explicit casts narrow each part of the label to its octet.
+    ip[1] = (embed_u8)((ip[1] & 0xF0u) | (label >> 16));
+    ip[2] = (embed_u8)(label >> 8);
+    ip[3] = (embed_u8)label;
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = ip + IDEMIP_IPV6_HDR_LEN, .src = g_transit[index].at, .bytes = 16u);
+    return ip;
+}
+#endif
+
+// A router sends each of these on, one time, to the same neighbor, with the Hop Limit alone changed. It does not read
+// the options, the header of UDP or of TCP, the chain of a fragment, or the Flow Label.
+//
+// RFC 9868 sec 16: "UDP Options are no exception and are specified here as "MUST NOT be altered in transit"."
+void test_a_router_sends_on_what_it_does_not_read(void)
+{
+#if IDEMIP_ENABLE_IPV6
+    // The options are ones of the host that sent the packet.
+    wire_audit_excused = (1u << WIRE_UDP_UNSAFE) | (1u << WIRE_IP6_HOP_OPTION);
+    static const embed_u32 labels[3] = {0u, 1u, 0xFFFFFu};
+    for (unsigned i = 0u; i < EMBED_SIZEOF(g_transit) / EMBED_SIZEOF(g_transit[0]); i++)
+    {
+        for (unsigned l = 0u; l < 3u; l++)
+        {
+            r_logged = 0u;
+            embed_u8 *const ip = transit(i, r6_host[1], labels[l]);
+            arrive(0u, ip, IDEMIP_IPV6_HDR_LEN + TRANSIT_BYTES);
+            went_on();
+            TEST_ASSERT_EQUAL_UINT(1u, r_logged);
+            idemip_ip6_set_hop_limit(ip, 63u);
+            TEST_ASSERT_EQUAL_MEMORY(ip, r_sent(0u, 1u, r_host_mac[1]), IDEMIP_IPV6_HDR_LEN + TRANSIT_BYTES);
+        }
+    }
+#else
+    TEST_IGNORE_MESSAGE("IPv6 is off");
+#endif
+}
+
+// The same packets to an address of the router. It is a host for these, reads them, and takes none that a host refuses.
+void test_a_router_reads_the_same_packets_when_they_are_for_itself(void)
+{
+#if IDEMIP_ENABLE_IPV6
+    for (unsigned i = 0u; i < EMBED_SIZEOF(g_transit) / EMBED_SIZEOF(g_transit[0]); i++)
+    {
+        r_logged = 0u;
+        arrive(0u, transit(i, r6_own[0], 0u), IDEMIP_IPV6_HDR_LEN + TRANSIT_BYTES);
+        TEST_ASSERT_EQUAL_HEX32(0u, g_last.act & IDEMIP_DISPATCH_ACT_FORWARD);
+        if (g_transit[i].drop != 0u)
+        {
+            TEST_ASSERT_NOT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, g_last.drop);
+        }
+#if IDEMIP_ENABLE_ICMP_ERRORS
+        if (i == 0u)
+        {
+            (void)message6(0u, r6_own[0], IDEMIP_ICMP6_PARAMETER_PROBLEM, 2u);
+        }
+#endif
+    }
+#else
+    TEST_IGNORE_MESSAGE("IPv6 is off");
+#endif
+}
 
 // The router asks each link in both protocols, from its own address, with the lifetime and the option of the protocol.
 //

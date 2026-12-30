@@ -4,12 +4,12 @@ The cases of `test/` make this page, and `tools/dev_env/behavior.py --write` wri
 
 | Page | Behaviors |
 | --- | --- |
-| [integration](integration.md) | 355 |
+| [integration](integration.md) | 357 |
 | [acd](acd.md) | 71 |
 | [arp](arp.md) | 80 |
 | [autoip](autoip.md) | 52 |
-| [base](base.md) | 94 |
-| [core](core.md) | 634 |
+| [base](base.md) | 102 |
+| [core](core.md) | 635 |
 | [crypto](crypto.md) | 275 |
 | [dhcp](dhcp.md) | 335 |
 | [dns](dns.md) | 164 |
@@ -24,4 +24,4 @@ The cases of `test/` make this page, and `tools/dev_env/behavior.py --write` wri
 | [raw](raw.md) | 50 |
 | [tcp](tcp.md) | 863 |
 | [udp](udp.md) | 208 |
-| [What the library does not do](not.md) | 87 |
+| [What the library does not do](not.md) | 213 |

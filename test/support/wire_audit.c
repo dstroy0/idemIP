@@ -25,6 +25,15 @@ static const char *const g_names[WIRE_RULES] = {
     [WIRE_DHCP4_HOST_NAME] = "a DHCPv4 message has the name of the host",
     [WIRE_DHCP6_OPTION] = "a DHCPv6 message has an option that the client does not send",
     [WIRE_DNS_EDNS_OPTION] = "a DNS query has an EDNS option",
+    [WIRE_802_3_LENGTH] = "a frame has a length in place of its type",
+    [WIRE_ICMP4_REDIRECT_NET] = "a Redirect is not for a host",
+    [WIRE_ICMP_EXTENSION] = "an error message has an extension structure",
+    [WIRE_EXPERIMENT_NUMBER] = "an ICMP message has a type of an experimental range",
+    [WIRE_IP6_HOP_OPTION] = "a packet has a Hop-by-Hop option that is not the Router Alert",
+    [WIRE_DHCP4_OVERLOAD] = "a DHCPv4 message has something in its sname or file field",
+    [WIRE_DHCP4_ASKED] = "a DHCPv4 message asks for an option that the client does not use",
+    [WIRE_DNS_QUESTION] = "a DNS query has another type, another class, or not one question",
+    [WIRE_DNS_GROUP] = "a DNS query goes to a group",
 };
 
 const char *wire_audit_name(WireRule rule)
@@ -71,16 +80,44 @@ static embed_u32 udp_options(const embed_u8 *at, embed_u32 i, embed_u32 len)
     return found;
 }
 
+static embed_bool idemip_test_has(const embed_u8 *list, embed_u32 count, embed_u8 code)
+{
+    embed_bool has = EMBED_FALSE;
+    for (embed_u32 i = 0u; i < count; i++)
+    {
+        has = (embed_bool)(has || list[i] == code);
+    }
+    return has;
+}
+
 static embed_u32 dhcp4(const embed_u8 *m, embed_u32 len)
 {
+    // Subnet Mask, Router, Domain Name Server, NTP Servers, IPv6-Only Preferred and Classless Static Route.
+    static const embed_u8 used[] = {1u, 3u, 6u, 42u, 108u, 121u};
     embed_bool named = EMBED_FALSE;
+    embed_bool more = EMBED_FALSE;
+    embed_u32 found = 0u;
+    for (embed_u32 at = 44u; at < 236u; at++)
+    {
+        more = (embed_bool)(more || m[at] != 0u);
+    }
     embed_u32 i = 240u;
     while (i + 1u < len && m[i] != 255u)
     {
         named = (embed_bool)(named || m[i] == 12u || m[i] == 81u);
+        more = (embed_bool)(more || m[i] == 52u);
+        if (m[i] == 55u && i + 2u + m[i + 1u] <= len)
+        {
+            embed_bool other = EMBED_FALSE;
+            for (embed_u32 k = 0u; k < m[i + 1u]; k++)
+            {
+                other = (embed_bool)(other || !idemip_test_has(used, EMBED_SIZEOF(used), m[i + 2u + k]));
+            }
+            found |= look(WIRE_DHCP4_ASKED, other);
+        }
         i += (m[i] == 0u) ? 1u : 2u + m[i + 1u];
     }
-    return look(WIRE_DHCP4_HOST_NAME, named);
+    return found | look(WIRE_DHCP4_HOST_NAME, named) | look(WIRE_DHCP4_OVERLOAD, more);
 }
 
 static embed_u32 dhcp6(const embed_u8 *m, embed_u32 len)
@@ -104,7 +141,7 @@ static embed_u32 dhcp6(const embed_u8 *m, embed_u32 len)
 // The OPT record of a query is behind its one question. It has a root name, the type 41 and the octets of its options.
 static embed_u32 dns(const embed_u8 *m, embed_u32 len)
 {
-    if (len < 12u || (m[2] & 0x80u) != 0u || be16(m + 10) == 0u)
+    if (len < 12u || (m[2] & 0x80u) != 0u)
     {
         return 0u;
     }
@@ -113,9 +150,20 @@ static embed_u32 dns(const embed_u8 *m, embed_u32 len)
     {
         i += 1u + m[i];
     }
+    if (i + 5u > len)
+    {
+        return 0u;
+    }
+    const embed_u16 type = be16(m + i + 1u);
+    const embed_bool good =
+        (embed_bool)(be16(m + 4) == 1u && be16(m + i + 3u) == 1u && (type == 1u || type == 28u || type == 12u));
+    embed_u32 found = look(WIRE_DNS_QUESTION, (embed_bool)!good);
     i += 5u;
-    const embed_bool opt = (embed_bool)(i + 11u <= len && m[i] == 0u && be16(m + i + 1u) == 41u);
-    return opt ? look(WIRE_DNS_EDNS_OPTION, (embed_bool)(be16(m + i + 9u) != 0u)) : 0u;
+    if (be16(m + 10) != 0u && i + 11u <= len && m[i] == 0u && be16(m + i + 1u) == 41u)
+    {
+        found |= look(WIRE_DNS_EDNS_OPTION, (embed_bool)(be16(m + i + 9u) != 0u));
+    }
+    return found;
 }
 
 static embed_u32 udp(const embed_u8 *u, embed_u32 len)
@@ -152,9 +200,30 @@ static embed_u32 tcp(const embed_u8 *s, embed_u32 len, embed_u8 ecn)
            (pure ? look(WIRE_TCP_ACK_ECT, (embed_bool)(ecn != 0u)) : 0u);
 }
 
-static embed_u32 above(embed_u8 proto, const embed_u8 *at, embed_u32 len, embed_u8 ecn)
+// RFC 4884 sec 4.4 and sec 4.5: the length of the original datagram is in the first octet of the field that was unused.
+static embed_u32 icmp6(const embed_u8 *m, embed_u32 len)
 {
-    return (proto == 6u) ? tcp(at, len, ecn) : (proto == 17u) ? udp(at, len) : 0u;
+    if (len < 8u)
+    {
+        return 0u;
+    }
+    const embed_bool number =
+        (embed_bool)(m[0] == 100u || m[0] == 101u || m[0] == 127u || m[0] == 200u || m[0] == 201u || m[0] == 255u);
+    const embed_u32 found = look(WIRE_EXPERIMENT_NUMBER, number);
+    return found | ((m[0] == 1u || m[0] == 3u) ? look(WIRE_ICMP_EXTENSION, (embed_bool)(m[4] != 0u)) : 0u);
+}
+
+static embed_u32 above(embed_u8 proto, const embed_u8 *at, embed_u32 len, embed_u8 ecn, embed_bool group)
+{
+    embed_u32 found = 0u;
+    if (proto == 17u && len >= 8u && be16(at + 2) == 53u)
+    {
+        found |= look(WIRE_DNS_GROUP, group);
+    }
+    return found | ((proto == 6u)    ? tcp(at, len, ecn)
+                    : (proto == 17u) ? udp(at, len)
+                    : (proto == 58u) ? icmp6(at, len)
+                                     : 0u);
 }
 
 static embed_u32 ip4(const embed_u8 *ip, embed_u32 len)
@@ -190,9 +259,31 @@ static embed_u32 ip4(const embed_u8 *ip, embed_u32 len)
     {
         const embed_u8 type = body[0];
         found |= look(WIRE_ICMP4_RETIRED, (embed_bool)(type == 4u || (type >= 13u && type <= 18u)));
+        found |= look(WIRE_EXPERIMENT_NUMBER, (embed_bool)(type == 253u || type == 254u));
+        found |= (type == 5u) ? look(WIRE_ICMP4_REDIRECT_NET, (embed_bool)(total < head + 2u || body[1] != 1u)) : 0u;
+        if ((type == 3u || type == 11u || type == 12u) && total >= head + 8u)
+        {
+            found |= look(WIRE_ICMP_EXTENSION, (embed_bool)(body[5] != 0u));
+        }
     }
     const embed_bool whole = (embed_bool)((be16(ip + 6) & 0x2000u) == 0u);
-    return found | (whole ? above(ip[9], body, total - head, (embed_u8)(ip[1] & 3u)) : 0u);
+    return found |
+           (whole ? above(ip[9], body, total - head, (embed_u8)(ip[1] & 3u), (embed_bool)(ip[16] >= 224u)) : 0u);
+}
+
+// The Hop-by-Hop Options header at @p at: Pad1, PadN and the Router Alert.
+static embed_u32 hop_options(const embed_u8 *at, embed_u32 len)
+{
+    const embed_u32 size = ((embed_u32)at[1] + 1u) << 3;
+    const embed_u32 end = (size < len) ? size : len;
+    embed_bool other = EMBED_FALSE;
+    embed_u32 i = 2u;
+    while (i < end)
+    {
+        other = (embed_bool)(other || (at[i] != 0u && at[i] != 1u && at[i] != 5u));
+        i += (at[i] == 0u || i + 1u >= end) ? 1u : 2u + (embed_u32)at[i + 1u];
+    }
+    return look(WIRE_IP6_HOP_OPTION, other);
 }
 
 static embed_u32 ip6(const embed_u8 *ip, embed_u32 len)
@@ -204,11 +295,16 @@ static embed_u32 ip6(const embed_u8 *ip, embed_u32 len)
     const embed_u32 end = 40u + be16(ip + 4);
     embed_u8 next = ip[6];
     embed_u32 at = 40u;
+    embed_u32 hop = 0u;
     embed_bool routing = EMBED_FALSE;
     embed_bool part = EMBED_FALSE;
     while (at + 8u <= end && (next == 0u || next == 43u || next == 44u || next == 60u))
     {
         routing = (embed_bool)(routing || next == 43u);
+        if (next == 0u)
+        {
+            hop |= hop_options(ip + at, end - at);
+        }
         part = (embed_bool)(part || (next == 44u && be16(ip + at + 2u) != 0u));
         const embed_u32 size = (next == 44u) ? 8u : ((embed_u32)ip[at + 1u] + 1u) << 3;
         next = ip[at];
@@ -218,8 +314,10 @@ static embed_u32 ip6(const embed_u8 *ip, embed_u32 len)
             break;
         }
     }
-    const embed_u32 found = look(WIRE_IP6_ROUTING, routing);
-    return found | ((part || at > end) ? 0u : above(next, ip + at, end - at, (embed_u8)((ip[1] >> 4) & 3u)));
+    const embed_u32 found = look(WIRE_IP6_ROUTING, routing) | hop;
+    return found | ((part || at > end)
+                        ? 0u
+                        : above(next, ip + at, end - at, (embed_u8)((ip[1] >> 4) & 3u), (embed_bool)(ip[24] == 0xFFu)));
 }
 
 embed_u32 wire_audit_find(const embed_u8 *frame, embed_word len)
@@ -234,11 +332,12 @@ embed_u32 wire_audit_find(const embed_u8 *frame, embed_word len)
         return 0u;
     }
     const embed_u16 type = be16(frame + at);
+    const embed_u32 length = look(WIRE_802_3_LENGTH, (embed_bool)(type < 0x0600u));
     at += 2u;
     // Explicit casts narrow the length of a frame, which 16 bits hold.
-    return (type == 0x0800u)   ? ip4(frame + at, (embed_u32)len - at)
-           : (type == 0x86DDu) ? ip6(frame + at, (embed_u32)len - at)
-                               : 0u;
+    return length | ((type == 0x0800u)   ? ip4(frame + at, (embed_u32)len - at)
+                     : (type == 0x86DDu) ? ip6(frame + at, (embed_u32)len - at)
+                                         : 0u);
 }
 
 #if IDEMIP_WIRE_AUDIT_WRAP

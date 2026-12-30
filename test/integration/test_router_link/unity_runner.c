@@ -4,6 +4,7 @@
 #include "unity.h"
 #include "test/support/phase_step.h"
 #include "test/support/router.h"
+#include "test/support/wire_audit.h"
 #include "src/core/dispatch.h"
 #include "src/core/tick.h"
 #include "src/ethernet/vlan.h"
@@ -57,6 +58,8 @@ extern void test_an_ipv6_host_does_not_forward(void);
 extern void test_a_packet_for_a_tentative_address_of_the_router_does_not_go_on(void);
 extern void test_a_malformed_extension_header_does_not_stop_a_packet(void);
 extern void test_a_hop_by_hop_option_does_not_stop_a_packet(void);
+extern void test_a_router_sends_on_what_it_does_not_read(void);
+extern void test_a_router_reads_the_same_packets_when_they_are_for_itself(void);
 extern void test_a_multicast_router_asks_each_link(void);
 extern void test_a_group_goes_to_the_links_that_asked(void);
 extern void test_a_group_ends_at_its_time_and_not_at_the_next_tick(void);
@@ -136,62 +139,64 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/integration/test_router_link/test_router_link.c");
-  run_test(test_a_router_answers_a_truncated_datagram, "test_a_router_answers_a_truncated_datagram", 215);
-  run_test(test_an_error_goes_back_by_the_source_route, "test_an_error_goes_back_by_the_source_route", 252);
-  run_test(test_an_ipv4_router_sends_the_datagram_or_the_message, "test_an_ipv4_router_sends_the_datagram_or_the_message", 289);
-  run_test(test_a_router_takes_a_directed_broadcast_with_the_option_alone, "test_a_router_takes_a_directed_broadcast_with_the_option_alone", 341);
-  run_test(test_an_ipv4_router_redirects_a_host, "test_an_ipv4_router_redirects_a_host", 373);
-  run_test(test_an_ipv4_host_that_does_not_answer_is_unreachable, "test_an_ipv4_host_that_does_not_answer_is_unreachable", 400);
-  run_test(test_a_tick_with_no_receive_path_drops_the_datagram, "test_a_tick_with_no_receive_path_drops_the_datagram", 446);
-  run_test(test_a_router_does_not_look_at_the_reserved_bits, "test_a_router_does_not_look_at_the_reserved_bits", 474);
-  run_test(test_a_router_takes_each_precedence, "test_a_router_takes_each_precedence", 509);
-  run_test(test_a_frame_longer_than_the_mtu_is_received, "test_a_frame_longer_than_the_mtu_is_received", 536);
-  run_test(test_a_host_does_not_forward, "test_a_host_does_not_forward", 558);
-  run_test(test_a_source_route_takes_each_step_of_this_router, "test_a_source_route_takes_each_step_of_this_router", 602);
-  run_test(test_a_source_route_that_ends_at_this_router, "test_a_source_route_that_ends_at_this_router", 639);
-  run_test(test_a_router_puts_its_time_in_a_datagram_for_itself, "test_a_router_puts_its_time_in_a_datagram_for_itself", 687);
-  run_test(test_a_time_of_this_router_has_the_address_of_its_interface, "test_a_time_of_this_router_has_the_address_of_its_interface", 718);
-  run_test(test_a_time_that_nobody_asked_this_node_for_stays_out, "test_a_time_that_nobody_asked_this_node_for_stays_out", 743);
-  run_test(test_a_timestamp_in_error_for_this_router_gets_a_message, "test_a_timestamp_in_error_for_this_router_gets_a_message", 768);
-  run_test(test_a_timed_datagram_longer_than_the_buffer_is_dropped, "test_a_timed_datagram_longer_than_the_buffer_is_dropped", 784);
-  run_test(test_a_timed_datagram_in_fragments, "test_a_timed_datagram_in_fragments", 810);
-  run_test(test_an_echo_reply_of_a_router_has_its_time_once, "test_an_echo_reply_of_a_router_has_its_time_once", 862);
-  run_test(test_a_source_route_in_fragments_that_ends_at_this_router, "test_a_source_route_in_fragments_that_ends_at_this_router", 893);
-  run_test(test_a_fragment_of_another_host_goes_on_alone, "test_a_fragment_of_another_host_goes_on_alone", 938);
-  run_test(test_an_echo_request_as_long_as_the_mtu_comes_in_fragments, "test_an_echo_request_as_long_as_the_mtu_comes_in_fragments", 973);
-  run_test(test_a_source_route_longer_than_the_buffer_is_dropped, "test_a_source_route_longer_than_the_buffer_is_dropped", 1030);
-  run_test(test_a_node_answers_on_each_of_its_addresses, "test_a_node_answers_on_each_of_its_addresses", 1123);
-  run_test(test_a_request_to_a_group_has_a_reply_from_the_network_of_its_sender, "test_a_request_to_a_group_has_a_reply_from_the_network_of_its_sender", 1169);
-  run_test(test_a_node_sends_from_the_address_of_the_network, "test_a_node_sends_from_the_address_of_the_network", 1201);
-  run_test(test_each_network_of_an_interface_has_its_broadcast_address, "test_each_network_of_an_interface_has_its_broadcast_address", 1233);
-  run_test(test_a_router_redirects_inside_each_network_of_an_interface, "test_a_router_redirects_inside_each_network_of_an_interface", 1258);
-  run_test(test_a_host_takes_a_redirect_on_its_second_network, "test_a_host_takes_a_redirect_on_its_second_network", 1285);
-  run_test(test_an_ipv6_router_sends_the_packet_or_the_message, "test_an_ipv6_router_sends_the_packet_or_the_message", 1328);
-  run_test(test_an_ipv6_router_redirects_a_host, "test_an_ipv6_router_redirects_a_host", 1359);
-  run_test(test_an_interface_can_send_no_redirect, "test_an_interface_can_send_no_redirect", 1407);
-  run_test(test_an_ipv6_neighbor_that_does_not_answer_is_unreachable, "test_an_ipv6_neighbor_that_does_not_answer_is_unreachable", 1443);
-  run_test(test_an_ipv6_host_does_not_forward, "test_an_ipv6_host_does_not_forward", 1477);
-  run_test(test_a_packet_for_a_tentative_address_of_the_router_does_not_go_on, "test_a_packet_for_a_tentative_address_of_the_router_does_not_go_on", 1498);
-  run_test(test_a_malformed_extension_header_does_not_stop_a_packet, "test_a_malformed_extension_header_does_not_stop_a_packet", 1529);
-  run_test(test_a_hop_by_hop_option_does_not_stop_a_packet, "test_a_hop_by_hop_option_does_not_stop_a_packet", 1564);
-  run_test(test_a_multicast_router_asks_each_link, "test_a_multicast_router_asks_each_link", 1709);
-  run_test(test_a_group_goes_to_the_links_that_asked, "test_a_group_goes_to_the_links_that_asked", 1752);
-  run_test(test_a_group_ends_at_its_time_and_not_at_the_next_tick, "test_a_group_ends_at_its_time_and_not_at_the_next_tick", 1804);
-  run_test(test_a_query_goes_out_at_the_time_of_its_tick, "test_a_query_goes_out_at_the_time_of_its_tick", 1825);
-  run_test(test_the_wait_of_a_tick_has_the_next_query, "test_the_wait_of_a_tick_has_the_next_query", 1842);
-  run_test(test_a_group_goes_from_the_sources_that_a_host_named, "test_a_group_goes_from_the_sources_that_a_host_named", 1875);
-  run_test(test_no_source_route_leads_to_a_group, "test_no_source_route_leads_to_a_group", 1899);
-  run_test(test_a_multicast_router_is_a_member_of_its_own_group, "test_a_multicast_router_is_a_member_of_its_own_group", 1971);
-  run_test(test_a_query_of_another_router, "test_a_query_of_another_router", 2010);
-  run_test(test_a_report_from_no_host_of_the_link, "test_a_report_from_no_host_of_the_link", 2065);
-  run_test(test_a_group_that_does_not_go_on, "test_a_group_that_does_not_go_on", 2106);
-  run_test(test_a_group_with_no_place_in_the_send_path, "test_a_group_with_no_place_in_the_send_path", 2192);
-  run_test(test_a_router_that_is_a_member_has_the_group_too, "test_a_router_that_is_a_member_has_the_group_too", 2238);
-  run_test(test_each_form_of_a_query, "test_each_form_of_a_query", 2298);
-  run_test(test_a_query_of_one_source_lowers_its_timer, "test_a_query_of_one_source_lowers_its_timer", 2370);
-  run_test(test_a_query_that_finds_no_place_waits, "test_a_query_that_finds_no_place_waits", 2402);
-  run_test(test_a_group_of_ipv6_goes_to_the_links_that_asked, "test_a_group_of_ipv6_goes_to_the_links_that_asked", 2442);
-  run_test(test_the_entry_with_no_borrow_does_nothing, "test_the_entry_with_no_borrow_does_nothing", 2481);
+  run_test(test_a_router_answers_a_truncated_datagram, "test_a_router_answers_a_truncated_datagram", 217);
+  run_test(test_an_error_goes_back_by_the_source_route, "test_an_error_goes_back_by_the_source_route", 254);
+  run_test(test_an_ipv4_router_sends_the_datagram_or_the_message, "test_an_ipv4_router_sends_the_datagram_or_the_message", 291);
+  run_test(test_a_router_takes_a_directed_broadcast_with_the_option_alone, "test_a_router_takes_a_directed_broadcast_with_the_option_alone", 343);
+  run_test(test_an_ipv4_router_redirects_a_host, "test_an_ipv4_router_redirects_a_host", 375);
+  run_test(test_an_ipv4_host_that_does_not_answer_is_unreachable, "test_an_ipv4_host_that_does_not_answer_is_unreachable", 403);
+  run_test(test_a_tick_with_no_receive_path_drops_the_datagram, "test_a_tick_with_no_receive_path_drops_the_datagram", 449);
+  run_test(test_a_router_does_not_look_at_the_reserved_bits, "test_a_router_does_not_look_at_the_reserved_bits", 477);
+  run_test(test_a_router_takes_each_precedence, "test_a_router_takes_each_precedence", 512);
+  run_test(test_a_frame_longer_than_the_mtu_is_received, "test_a_frame_longer_than_the_mtu_is_received", 539);
+  run_test(test_a_host_does_not_forward, "test_a_host_does_not_forward", 561);
+  run_test(test_a_source_route_takes_each_step_of_this_router, "test_a_source_route_takes_each_step_of_this_router", 605);
+  run_test(test_a_source_route_that_ends_at_this_router, "test_a_source_route_that_ends_at_this_router", 642);
+  run_test(test_a_router_puts_its_time_in_a_datagram_for_itself, "test_a_router_puts_its_time_in_a_datagram_for_itself", 690);
+  run_test(test_a_time_of_this_router_has_the_address_of_its_interface, "test_a_time_of_this_router_has_the_address_of_its_interface", 721);
+  run_test(test_a_time_that_nobody_asked_this_node_for_stays_out, "test_a_time_that_nobody_asked_this_node_for_stays_out", 746);
+  run_test(test_a_timestamp_in_error_for_this_router_gets_a_message, "test_a_timestamp_in_error_for_this_router_gets_a_message", 771);
+  run_test(test_a_timed_datagram_longer_than_the_buffer_is_dropped, "test_a_timed_datagram_longer_than_the_buffer_is_dropped", 787);
+  run_test(test_a_timed_datagram_in_fragments, "test_a_timed_datagram_in_fragments", 813);
+  run_test(test_an_echo_reply_of_a_router_has_its_time_once, "test_an_echo_reply_of_a_router_has_its_time_once", 865);
+  run_test(test_a_source_route_in_fragments_that_ends_at_this_router, "test_a_source_route_in_fragments_that_ends_at_this_router", 896);
+  run_test(test_a_fragment_of_another_host_goes_on_alone, "test_a_fragment_of_another_host_goes_on_alone", 941);
+  run_test(test_an_echo_request_as_long_as_the_mtu_comes_in_fragments, "test_an_echo_request_as_long_as_the_mtu_comes_in_fragments", 976);
+  run_test(test_a_source_route_longer_than_the_buffer_is_dropped, "test_a_source_route_longer_than_the_buffer_is_dropped", 1033);
+  run_test(test_a_node_answers_on_each_of_its_addresses, "test_a_node_answers_on_each_of_its_addresses", 1126);
+  run_test(test_a_request_to_a_group_has_a_reply_from_the_network_of_its_sender, "test_a_request_to_a_group_has_a_reply_from_the_network_of_its_sender", 1172);
+  run_test(test_a_node_sends_from_the_address_of_the_network, "test_a_node_sends_from_the_address_of_the_network", 1204);
+  run_test(test_each_network_of_an_interface_has_its_broadcast_address, "test_each_network_of_an_interface_has_its_broadcast_address", 1236);
+  run_test(test_a_router_redirects_inside_each_network_of_an_interface, "test_a_router_redirects_inside_each_network_of_an_interface", 1261);
+  run_test(test_a_host_takes_a_redirect_on_its_second_network, "test_a_host_takes_a_redirect_on_its_second_network", 1288);
+  run_test(test_an_ipv6_router_sends_the_packet_or_the_message, "test_an_ipv6_router_sends_the_packet_or_the_message", 1331);
+  run_test(test_an_ipv6_router_redirects_a_host, "test_an_ipv6_router_redirects_a_host", 1362);
+  run_test(test_an_interface_can_send_no_redirect, "test_an_interface_can_send_no_redirect", 1410);
+  run_test(test_an_ipv6_neighbor_that_does_not_answer_is_unreachable, "test_an_ipv6_neighbor_that_does_not_answer_is_unreachable", 1446);
+  run_test(test_an_ipv6_host_does_not_forward, "test_an_ipv6_host_does_not_forward", 1480);
+  run_test(test_a_packet_for_a_tentative_address_of_the_router_does_not_go_on, "test_a_packet_for_a_tentative_address_of_the_router_does_not_go_on", 1501);
+  run_test(test_a_malformed_extension_header_does_not_stop_a_packet, "test_a_malformed_extension_header_does_not_stop_a_packet", 1532);
+  run_test(test_a_hop_by_hop_option_does_not_stop_a_packet, "test_a_hop_by_hop_option_does_not_stop_a_packet", 1567);
+  run_test(test_a_router_sends_on_what_it_does_not_read, "test_a_router_sends_on_what_it_does_not_read", 1749);
+  run_test(test_a_router_reads_the_same_packets_when_they_are_for_itself, "test_a_router_reads_the_same_packets_when_they_are_for_itself", 1774);
+  run_test(test_a_multicast_router_asks_each_link, "test_a_multicast_router_asks_each_link", 1805);
+  run_test(test_a_group_goes_to_the_links_that_asked, "test_a_group_goes_to_the_links_that_asked", 1848);
+  run_test(test_a_group_ends_at_its_time_and_not_at_the_next_tick, "test_a_group_ends_at_its_time_and_not_at_the_next_tick", 1900);
+  run_test(test_a_query_goes_out_at_the_time_of_its_tick, "test_a_query_goes_out_at_the_time_of_its_tick", 1921);
+  run_test(test_the_wait_of_a_tick_has_the_next_query, "test_the_wait_of_a_tick_has_the_next_query", 1938);
+  run_test(test_a_group_goes_from_the_sources_that_a_host_named, "test_a_group_goes_from_the_sources_that_a_host_named", 1971);
+  run_test(test_no_source_route_leads_to_a_group, "test_no_source_route_leads_to_a_group", 1995);
+  run_test(test_a_multicast_router_is_a_member_of_its_own_group, "test_a_multicast_router_is_a_member_of_its_own_group", 2067);
+  run_test(test_a_query_of_another_router, "test_a_query_of_another_router", 2106);
+  run_test(test_a_report_from_no_host_of_the_link, "test_a_report_from_no_host_of_the_link", 2161);
+  run_test(test_a_group_that_does_not_go_on, "test_a_group_that_does_not_go_on", 2202);
+  run_test(test_a_group_with_no_place_in_the_send_path, "test_a_group_with_no_place_in_the_send_path", 2288);
+  run_test(test_a_router_that_is_a_member_has_the_group_too, "test_a_router_that_is_a_member_has_the_group_too", 2334);
+  run_test(test_each_form_of_a_query, "test_each_form_of_a_query", 2394);
+  run_test(test_a_query_of_one_source_lowers_its_timer, "test_a_query_of_one_source_lowers_its_timer", 2466);
+  run_test(test_a_query_that_finds_no_place_waits, "test_a_query_that_finds_no_place_waits", 2498);
+  run_test(test_a_group_of_ipv6_goes_to_the_links_that_asked, "test_a_group_of_ipv6_goes_to_the_links_that_asked", 2538);
+  run_test(test_the_entry_with_no_borrow_does_nothing, "test_the_entry_with_no_borrow_does_nothing", 2577);
 
   return UNITY_END();
 }

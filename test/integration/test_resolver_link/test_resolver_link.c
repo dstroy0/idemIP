@@ -520,6 +520,8 @@ void test_a_name_has_the_answer_of_the_server_of_the_lease(void)
     TEST_ASSERT_NOT_EQUAL_UINT16(g_asked[0].id, g_asked[1].id);
     has_answer(resolve(NAME), ANSWER);
     wire_audit_looked(WIRE_DNS_EDNS_OPTION);
+    wire_audit_looked(WIRE_DNS_QUESTION);
+    wire_audit_looked(WIRE_DNS_GROUP);
 }
 
 // RFC 1123 sec 6.1.4.2: the application gets each address of a name.

@@ -2583,11 +2583,11 @@ void test_a_raw_ipv6_binding_with_ipv6_checksum_verifies_the_received_checksum(v
 #endif
 
 // A raw binding of protocol 253 on the address of this host.
-static void bind_raw4(void)
+static void bind_raw4_for(embed_u8 proto)
 {
     RawPcbIo *rp = IDEMIP_RAW_PCB_IO(raw_mem);
     rp->open_args.ip_version = 4u;
-    rp->open_args.proto = 253u;
+    rp->open_args.proto = proto;
     RawPcb.open(raw_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rp->status);
     embed_u16 pcb = rp->index;
@@ -2598,6 +2598,37 @@ static void bind_raw4(void)
     rp->bind_args.pin = 0u;
     RawPcb.bind(raw_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rp->status);
+}
+
+static void bind_raw4(void)
+{
+    bind_raw4_for(253u);
+}
+
+// The library has no IPsec. ESP (RFC 4303) and AH (RFC 4302) reach the binding of the caller with each octet, and none
+// where the caller has none.
+void test_the_headers_of_ipsec_go_to_the_caller(void)
+{
+    static const embed_u8 protocols[2] = {50u, 51u};
+    for (unsigned c = 0u; c < 4u; c++)
+    {
+        if (c == 2u)
+        {
+            bind_raw4_for(protocols[0]);
+            bind_raw4_for(protocols[1]);
+        }
+        embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
+        off = build_ip4(g_frame, off, protocols[c & 1u], REMOTE_IP4, LOCAL_IP4, 24u, 0u);
+        fill_bytes(g_frame + off, 0x5Au, 24u);
+        input(work_a, off + 24u, 0u, IDEMIP_DISPATCH_DESC_NONE);
+        TEST_ASSERT_EQUAL((c >= 2u), (IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u);
+        if (c >= 2u)
+        {
+            TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_RAW, IDEMIP_DISPATCH_IO(work_a)->pcb_kind);
+            TEST_ASSERT_EQUAL_UINT(24u, IDEMIP_DISPATCH_IO(work_a)->payload_len);
+            TEST_ASSERT_EQUAL_PTR(g_frame + off, g_frame + IDEMIP_DISPATCH_IO(work_a)->payload_off);
+        }
+    }
 }
 
 // RFC 1122 sec 3.2: a raw binding takes the protocol number itself, so a protocol no built-in module

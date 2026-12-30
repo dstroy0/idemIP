@@ -154,4 +154,12 @@ The cases of `test/` make this page, and `tools/dev_env/behavior.py --write` wri
 | The audit catches the name of a host in dhcp. |  |  |
 | The audit catches an option of dhcpv6 that is not sent. |  |  |
 | The audit catches an edns option. |  |  |
+| The audit catches a frame of 802 3. |  |  |
+| The audit catches a redirect for a network. |  |  |
+| The audit catches an extension structure. |  |  |
+| The audit catches an experimental number. |  |  |
+| The audit catches a hop by hop option. |  |  |
+| The audit catches the other fields of dhcp. |  |  |
+| The audit catches another question. |  |  |
+| The audit catches a question to a group. |  |  |
 | The audit reads a tagged frame and no later fragment. | A tag of 802.1Q moves the packet, and a later fragment has no header of its protocol. |  |

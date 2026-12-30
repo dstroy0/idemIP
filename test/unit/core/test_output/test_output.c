@@ -33,6 +33,7 @@
 #include "support/borrows.h"
 #include "support/fill_bytes.h"
 #include "support/time_given.h"
+#include "support/wire_audit.h"
 #include <unity.h>
 
 #define CANARY 0x5Au
@@ -1832,6 +1833,7 @@ void test_a_drop_has_its_icmp_error_on_the_link(void)
     TEST_ASSERT_EQUAL_HEX32(0u, di->act & IDEMIP_DISPATCH_ACT_SEND);
     TEST_ASSERT_EQUAL_UINT(2u, g_logged);
     TEST_ASSERT_EQUAL_UINT8(11u, sent_ip(1u)[20]);
+    wire_audit_looked(WIRE_ICMP_EXTENSION);
 #endif
 }
 

@@ -410,6 +410,9 @@ void test_a_lease_comes_and_its_address_is_tested(void)
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_IP4_CONFIG_EV_LEASE | IDEMIP_IP4_CONFIG_EV_ADDRESS, events());
     TEST_ASSERT_EQUAL_UINT(1u, dhcp_count((embed_u8)IDEMIP_DHCP4_DISCOVER));
     wire_audit_looked(WIRE_DHCP4_HOST_NAME);
+    wire_audit_looked(WIRE_802_3_LENGTH);
+    wire_audit_looked(WIRE_DHCP4_OVERLOAD);
+    wire_audit_looked(WIRE_DHCP4_ASKED);
 #endif
 }
 

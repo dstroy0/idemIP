@@ -382,6 +382,8 @@ void test_a_router_with_the_m_flag_gives_an_address(void)
     TEST_ASSERT_NOT_NULL(global(0u));
     wire_audit_looked(WIRE_DHCP6_OPTION);
     wire_audit_looked(WIRE_IP6_ROUTING);
+    wire_audit_looked(WIRE_IP6_HOP_OPTION);
+    wire_audit_looked(WIRE_EXPERIMENT_NUMBER);
 }
 
 // RFC 4861 sec 4.2: the O flag "indicates that other configuration information is available via DHCPv6". "If the M flag

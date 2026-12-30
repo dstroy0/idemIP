@@ -18,6 +18,7 @@
 #include "src/ethernet/ethernet_defines.h"
 #include "support/borrows.h"
 #include "support/fill_bytes.h"
+#include "support/wire_audit.h"
 #include <unity.h>
 
 // The borrow, the caller's. Two of them, because the borrow is the instance. A canary follows each
@@ -239,6 +240,8 @@ static void check_canary(const embed_u8 *w, embed_word cap)
 
 void setUp(void)
 {
+    // The frames of this suite are octets of its own.
+    wire_audit_excused = 1u << WIRE_802_3_LENGTH;
     idemip_test_borrow(&work_a, WORK_A_BYTES, idemip_owner_dma);
     idemip_test_borrow(&work_b, WORK_B_BYTES, idemip_owner_dma);
     arm(work_a, WORK_A_BYTES);

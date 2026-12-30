@@ -2134,7 +2134,7 @@ RFC1191-6.3-MUST-1 9b0486cf an estimate that goes up tells the transport nothing
 RFC9937-6.2-MUST-2 1eff4937 PRR runs on a connection with SACK alone
 RFC9438-4.6-MUST-2 7c47264f ssthresh comes from the flight size, and not from cwnd
 RFC9438-4.6-MUST-3 179b9fca the library has no QUIC
-RFC9438-4.9.2-SHOULD-1 8a02776d the library keeps no earlier cwnd that it can restore
+RFC9438-4.9.2-SHOULD-1 8a02776d the return to the earlier window after a loss that was none is a MAY. The library does not do it, and it keeps no window for it
 RFC8273-4-MUST-1 47ff2115 a router of the library gives no prefix that is for one host alone
 RFC8273-4-MUST-2 018b5931 a router of the library gives no prefix that is for one host alone
 RFC8273-5-MUST-1 84db7ce7 a router of the library gives no prefix that is for one host alone
@@ -2252,7 +2252,7 @@ RFC7739-4-MUST-1 9ca856cb the library has no translator between IPv6 and IPv4
 RFC9187-4-MUST-1 8a404d8a the largest window of TCP is below 2^30 octets, so no segment is half of the sequence space ahead
 
 [deviation]
-RFC1812-5.3.13.4-MUST-2 01d7a207 RFC 7126 sec 4.3.5 and sec 4.4.5 have the default as "drop", and RFC 1122 sec 3.3.5 has it off for a host. DispatchIfArgs::source_routing turns it on
+RFC1812-5.3.13.4-MUST-2 01d7a207 a datagram with a step at this router goes no further by default, as RFC 7126 sec 4.3.5 and RFC 1122 sec 3.3.5 have it. DispatchIfArgs::source_routing turns it on
 RFC4607-5.2-MUST-1 c5b7a578.1 the library has the part of a router that the hosts talk to, and no protocol between routers, as PIM is
 RFC1122-3.3.3-SHOULD-1 8121e79d the first estimate is the MTU of the first hop, as RFC 1191 sec 3 has it, and RFC 1191 sec 1 says that 576 octets waste resources
 RFC1812-4.3.2.5-SHOULD-1 b57d36ef RFC 2474 takes the place of the Type of Service. An error has the codepoint CS6
@@ -2281,13 +2281,13 @@ RFC6891-6.2.3-SHOULD-3 abb5a1e6 a question starts at 1232 octets, which no link 
 RFC6891-6.2.5-SHOULD-1 fbdefa46 a question starts at 1232 octets, which no link of IPv6 divides, and an answer that is longer comes over TCP
 RFC6891-6.2.5-SHOULD-2 803593c0 a question starts at 1232 octets, which no link of IPv6 divides, and an answer that is longer comes over TCP
 RFC7050-7-SHOULD-2 2039aa9a the resolver is a stub resolver, and it does not validate DNSSEC
-RFC7126-4.3.5-SHOULD-2 e914fea1.1 RFC 1812 sec 5.3.13 has a router process the option, so the default does that, and the caller can set the drop
-RFC7126-4.4.5-SHOULD-2 e914fea1.1 RFC 1812 sec 5.3.13 has a router process the option, so the default does that, and the caller can set the drop
-RFC7126-4.5.5-SHOULD-2 e914fea1.1 RFC 1812 sec 5.3.13 has a router process the option, so the default does that, and the caller can set the drop
-RFC7126-4.3.5-MUST-1 e914fea1.2 the default is to process the option, and the documentation of IdemIpIp4OptionRule says so
-RFC7126-4.4.5-MUST-1 e914fea1.2 the default is to process the option, and the documentation of IdemIpIp4OptionRule says so
-RFC7126-4.5.5-MUST-1 e914fea1.2 the default is to process the option, and the documentation of IdemIpIp4OptionRule says so
-RFC7126-4.7.5-SHOULD-1 ee7c56f8 RFC 1812 sec 5.3.13 has a router process the option, so the default does that, and the caller can set the drop
+RFC7126-4.3.5-SHOULD-2 e914fea1.1 a datagram that only passes through with the option goes on by default, as RFC 1812 sec 5.3.13 has it. IdemIpIp4OptionRule has the drop
+RFC7126-4.4.5-SHOULD-2 e914fea1.1 a datagram that only passes through with the option goes on by default, as RFC 1812 sec 5.3.13 has it. IdemIpIp4OptionRule has the drop
+RFC7126-4.5.5-SHOULD-2 e914fea1.1 a datagram that only passes through with the option goes on by default, as RFC 1812 sec 5.3.13 has it. IdemIpIp4OptionRule has the drop
+RFC7126-4.3.5-MUST-1 e914fea1.2 a datagram that only passes through with the option goes on by default, as RFC 1812 sec 5.3.13 has it. IdemIpIp4OptionRule has the drop
+RFC7126-4.4.5-MUST-1 e914fea1.2 a datagram that only passes through with the option goes on by default, as RFC 1812 sec 5.3.13 has it. IdemIpIp4OptionRule has the drop
+RFC7126-4.5.5-MUST-1 e914fea1.2 a datagram that only passes through with the option goes on by default, as RFC 1812 sec 5.3.13 has it. IdemIpIp4OptionRule has the drop
+RFC7126-4.7.5-SHOULD-1 ee7c56f8 a datagram that only passes through with the option goes on by default, as RFC 1812 sec 5.3.13 has it. IdemIpIp4OptionRule has the drop
 RFC3465-2.3-MUST-1 ba30e7db RFC 9406 sec 4.3 has L at 8 in the first slow start, and it is a Proposed Standard
 RFC3390-6-SHOULD-1 f2cb568e RFC 6298 sec 2 takes the first sample that comes, and the round trip of a SYN that went one time is one
 RFC9937-6.4-SHOULD-1 89bc13ba the library has no timer that paces its segments
@@ -2383,6 +2383,132 @@ absent:(ntop|pton|addr\w*_(to_text|from_text|print|parse_text)) ip6_ntop the lib
 absent:flow_?label_(state|table|lease) flow_label_lease the library has no stateful scheme for labels
 absent:trace_?route traceroute_step the clause is for a TRACEROUTE program, and the library has none
 absent:ip_?if_?stats ipIfStatsInReceives the library has no ipIfStatsTable, a group that sec 5 has as optional for each system
+absent:hyperchannel hyperchannel_mtu pmtu4 takes one MTU from it, and the library has no Hyperchannel link
+absent:slip_|serial_line|(^|_)uart slip_input pmtu4 takes one MTU from it, and the library has no serial link
+absent:fddi fddi_input pmtu4 takes one MTU from it, and the library has no FDDI link
+absent:setsockopt|getsockopt|sockaddr|(^|_)recvmsg|(^|_)sendmsg ip6_setsockopt its rules are for a socket interface, and the library has none
+absent:calipso ip6_calipso_read tcp_pcb takes one rule from it, that a label is a part of the name of a connection, and the library has no CALIPSO option of IPv6
+absent:ntop|pton|addr\w*_(to_text|from_text|print|parse_text) ip6_ntop its rules are for the text of an address, and the library writes none
+absent:iscsi iscsi_login udp_options takes the CRC32c polynomial from it, and the library has no iSCSI
+absent:master_file|zone_file dns_master_file_read the library is a stub resolver and has no master file
+absent:authorit(y|ative)_(answer|zone)|dns_server_(input|answer) dns_server_answer the library is a stub resolver and has no name server
+absent:authorit(y|ative)_(answer|zone)|dns_server_(input|answer) dns_server_answer the library has no DNS server
+absent:authorit(y|ative)_(answer|zone)|dns_server_(input|answer) dns_server_answer it is a rule for a responder, and the library has no DNS server
+absent:zone_(file|load|find)|(^|_)soa_ dns_zone_find the library is a stub resolver and has no zone
+absent:recursi\w*_(resolve|serve)|iterative_query|root_hint dns_iterative_query the library has a stub resolver, and this is a rule for a full-service resolver
+absent:authorit(y|ative)_(select|server) dns_authority_select a stub resolver asks the servers of its network, and it selects no authoritative server
+absent:authorit(y|ative)_(select|server) dns_authority_server a stub resolver asks no server of a zone, and its recursive server has this rule
+absent:(^|_)(cbc|cfb\d*|ofb|ecb)(_|$) aes_cbc_encrypt it gives the lengths for modes that the library does not have, and the counter mode takes a text of each length
+absent:(^|_)(cbc|cfb\d*|ofb)(_|$) aes_cbc_encrypt it gives the initialization vector of modes that the library does not have
+absent:(^|_)(cbc|cfb\d*|ecb)(_|$) aes_ecb_encrypt it gives the padding of modes that the library does not have
+absent:(^|_)ecb(_|$) aes_ecb_encrypt it gives examples of the mode ECB, which the library does not have
+absent:(^|_)cbc(_|$) aes_cbc_encrypt it gives examples of the mode CBC, which the library does not have
+absent:(^|_)cfb(\d|_|$) aes_cfb128 it gives examples of the mode CFB, which the library does not have
+absent:(^|_)ofb(_|$) aes_ofb_encrypt it gives examples of the mode OFB, which the library does not have
+absent:kdf_feedback kdf_feedback_derive the library has no feedback mode
+absent:double_pipeline kdf_double_pipeline the library has no double-pipeline iteration mode
+absent:kdf_feedback kdf_feedback_derive it is for the feedback mode, which the library does not have
+absent:kdf_feedback|double_pipeline kdf_double_pipeline it is for the feedback mode and the double-pipeline mode, which the library does not have
+absent:kdf\w*_cmac|cmac_kdf kdf_counter_cmac it is for the function CMAC, and the library derives keys with HMAC
+absent:(hash|ctr)_drbg ctr_drbg_update it is for Hash_DRBG and CTR_DRBG, which the library does not have
+absent:conditioner|conditioning_ entropy_conditioner the source has no conditioning component
+absent:conditioner|conditioning_ entropy_conditioner the library has no external conditioning function
+absent:rbg[13c](_|$) rbg3_draw it lists the constructions, and the library has the RBG2 of section 5
+absent:dsa(1024|2048|3072)|dsa_(subprime|pqg) dsa2048_verify it withdraws the DSA, and the library has none
+absent:ed25519_?ph|prehash_sign ed25519ph_sign the library has no variant with a hash in front of the signature
+absent:(lms|hss|lmots|ots)_?(sign|keygen|key_?pair) hss_sign it is for the keeper of a private key, and lms verifies
+absent:(lms|hss|lmots|ots)_?(sign|keygen|key_?pair) lms_keygen it is for a module that makes keys and signatures, and lms verifies
+absent:(lms|hss|lmots|ots)_?(sign|keygen|key_?pair) lms_keygen it is for the maker of a key, and lms verifies
+absent:xmss(?!$) xmss_verify it is for XMSS, and the library has LMS and HSS
+absent:rsa_?(key_?gen|key_?pair|make_key) rsa_keygen it is a note to Table A.1, and the library makes no key pair of RSA
+absent:prediction_res|predict drbg_prediction_resistance the generator has no prediction resistance, and the document needs no parameter then
+absent:prediction_res|predict drbg_prediction_resistance the generator has no prediction resistance
+absent:prediction_res|predict drbg_prediction_resistance the generator has one strength and no prediction resistance, so its state has no field for them
+absent:ed25519_?(ctx_?sign|ctx_?verify|context|ph)|ed448 ed25519ctx_sign the library has Ed25519 alone, which has no context
+absent:asn1|algorithm_identifier|(^|_)der_ asn1_algorithm_identifier the caller gives the numbers of a key, and the library reads no AlgorithmIdentifier
+absent:rsa\w*_md4|md4\w*_rsa rsa_md4_sign rsa has no MD4
+absent:rsa\w*_shake|shake\w*_rsa rsa_pss_shake256 rsa has no SHAKE
+absent:ecdsa\w*sha(1|384|512|3) ecdsa_p256_sha384 ecdsa_p256 has SHA-256 alone
+absent:precompute\w*_k|(^|_)k_precomp ecdsa_k_precompute the library makes no secret number before its signature
+absent:keep_seed|seed_kept|matrix_kept|expanded_matrix ml_kem_expanded_matrix the library uses neither exception, and keeps no seed and no matrix
+absent:matrix_kept|expanded_matrix ml_dsa_expanded_matrix the library keeps no matrix
+absent:icmp\w*(addr|address)_?mask|(^|_)mask_(request|reply) ICMP_ADDRESS_MASK_REQUEST it is for the ICMP Address Mask Request, which the library does not send
+absent:rohc rohc_compress it is a rule of ROHC, which is not in the library
+absent:accecn\w*exp|ACC_ECN_EXP TCP_OPT_ACCECN_EXPERIMENT the library has the Kinds 172 and 174 alone
+absent:TYPE_(MD|MF)$ DNS_TYPE_MD the library has no MD type and no MF type
+absent:(^|_)ah_(in|out|input|output|icv)|auth_header ip6_auth_header the library has no Authentication header
+absent:fqdn\w*ascii dhcp4_fqdn_ascii it is a rule for the ASCII encoding, and the client uses the wire format alone
+absent:dnssec|rrsig|dnskey dnssec_validate it is a step for a resolver that validates DNSSEC, and this one is a stub resolver that does not
+absent:bootp_relay|bootps?_server bootp_relay the library has no BOOTP relay agent and no BOOTP server
+absent:token_ring|802_?5 token_ring_input it is a rule for a token ring, and each interface is Ethernet
+absent:(^|_)siit|nat64_(input|output|translate)|clat nat64_translate the library has no IPv4/IPv6 translator. It makes and reads the addresses of one
+absent:last_change ip4_addr_last_change the library has no objects of the last change, which sec 5 has as optional for each agent
+absent:llc_(xid|test|station|input) llc_xid_reply the library has no LLC station. It reads the SNAP header of a frame alone
+absent:EXPERIMENT_?254|tcp\w*_exid|tcp\w*OPT_EXP TCP_OPT_EXPERIMENT_254 the library has no option 254
+absent:dhcp4?s_|dhcp4?_server_(input|lease|offer|bind)|dhcp4?_server$ dhcp4_server_offer the clause is for a DHCPv4 server, and the library has the client
+absent:delegat\w*_(pool|assign)|dhcp6s_ dhcp6_delegation_pool the clause is for a delegating router, and the library has the client
+absent:ipsec|isakmp|(^|_)(esp|ah)_(in|out|input|output|encap|decap|sa) esp_input the clause is for an implementation of IPsec, and the library has none
+absent:dns_server_(input|answer)|zone_(file|load|find) dns_server_input the clause is for a name server or for the design of a database, and the library has a stub resolver
+absent:routing_header_(run|step|next)|srh_ ip6_srh_next the library runs no Routing header, so no packet gets a next address
+absent:routing_header_(run|step|next)|srh_ ip6_srh_next the library processes no Routing header that names a next node
+absent:modem_(block|port) modem_block the clause is for an access concentrator that blocks a modem, and the library is none
+absent:pmtu\w*_(icmp_echo|adjunct)|packetization_adjunct pmtu_adjunct_probe the library has no adjunct protocol that probes the path for a datagram
+absent:undo_|cwnd_undo tcp_undo_cwnd the return to the earlier window after a loss that was none is a MAY. The library does not do it, and it keeps no window for it
+absent:icmp\w*(addr|address)_?mask|(^|_)mask_(request|reply) ICMP_ADDRESS_MASK_REQUEST the library has no Address Mask messages, which RFC 6918 sec 2.4 and sec 2.5 have as obsolete
+absent:icmp\w*(addr|address)_?mask|(^|_)mask_(request|reply) ICMP_ADDRESS_MASK_REQUEST RFC 6918 sec 2.4 and sec 2.5 take the Address Mask messages away
+absent:icmp\w*_ext(ension)?_(add|struct|object|write) icmp_extension_add the library adds no extension structure to an error message
+absent:ecmp|multipath|equal_cost ip4_route_ecmp the library has one next hop for a packet, and it does not divide a load over paths
+absent:lw_?(igmp|mld)|lightweight lw_igmpv3_join the router part has the whole of IGMPv3 and of MLDv2, and not the lightweight form
+absent:(^|_)pim(6|_|$)|dvmrp|mospf|cbt_ pim_join the library has the part of a router that the hosts talk to, and no protocol between routers, as PIM is
+absent:(^|_)pim(6|_|$)|dvmrp|mospf|cbt_ dvmrp_probe the library has no routing protocol for groups, and the forwarding of a group has the check itself
+absent:route\w*_dns|dns\w*_route ip4_route_from_dns_route the routing takes no value from the DNS
+absent:(^|_)(cli|telnet|console)_ cli_input the operator interface of a router is above this library
+absent:snmp_(input|agent|get|set|trap) snmp_agent the SNMP agent is above this library, and reads the counters of stats
+absent:snmp_(input|agent|get|set|trap) snmp_agent the SNMP agent is above this library
+absent:snmp_(input|agent|get|set|trap) snmp_get the clause is for a management application
+absent:(^|_)(ospf|ripng|rip2|bgp|isis|eigrp|babel)(_|$) ospf_input a routing protocol is above this library, and gives its routes to the routing table
+absent:(^|_)(ospf|ripng|rip2|bgp|isis|eigrp|babel)(_|$) ospf_input a routing protocol is above this library
+absent:(^|_)pxe dhcp4_pxe_option the client has no such option
+test_ip4_config_link.test_a_lease_comes_and_its_address_is_tested test_wire_audit.test_the_audit_catches_a_frame_of_802_3 the library sends the encapsulation of RFC 894 alone
+test_ip4_config_link.test_a_lease_comes_and_its_address_is_tested test_wire_audit.test_the_audit_catches_a_frame_of_802_3 the library sends the encapsulation of RFC 894 alone, and it takes a frame of this document as RFC 1122 sec 2.3.3 has it
+test_router_link.test_an_ipv4_router_redirects_a_host test_wire_audit.test_the_audit_catches_a_redirect_for_a_network the library sends the Redirect for a host alone
+test_ip4_config_link.test_a_lease_comes_and_its_address_is_tested test_wire_audit.test_the_audit_catches_the_other_fields_of_dhcp the client puts no option in the sname field or in the file field, so no option goes in two of them
+test_ip4_config_link.test_a_lease_comes_and_its_address_is_tested test_wire_audit.test_the_audit_catches_the_other_fields_of_dhcp the client puts no option in the 'sname' and 'file' fields
+test_ip4_config_link.test_a_lease_comes_and_its_address_is_tested test_wire_audit.test_the_audit_catches_the_other_fields_of_dhcp the client asks for no vendor-specific information
+test_ip4_config_link.test_a_lease_comes_and_its_address_is_tested test_wire_audit.test_the_audit_catches_the_other_fields_of_dhcp the client reads no option of text
+test_ip4_config_link.test_a_lease_comes_and_its_address_is_tested test_wire_audit.test_the_audit_catches_the_other_fields_of_dhcp the client does not ask for the option, and it passes over one that comes
+test_resolver_link.test_a_name_has_the_answer_of_the_server_of_the_lease test_wire_audit.test_the_audit_catches_another_question the resolver asks with QCLASS=IN alone
+test_resolver_link.test_a_name_has_the_answer_of_the_server_of_the_lease test_wire_audit.test_the_audit_catches_another_question the resolver asks for the types A, AAAA and PTR, and each one has its own format
+test_resolver_link.test_a_name_has_the_answer_of_the_server_of_the_lease test_wire_audit.test_the_audit_catches_a_question_to_a_group the resolver sends each question to one server, and no question to a group or a broadcast address
+test_ip6_config_link.test_a_router_with_the_m_flag_gives_an_address test_wire_audit.test_the_audit_catches_an_experimental_number the library uses no number of an experimental range
+test_ip6_config_link.test_a_router_with_the_m_flag_gives_an_address test_wire_audit.test_the_audit_catches_a_hop_by_hop_option the one option that the library sends is the Router Alert, which RFC 9777 sec 5 has in each message of MLD
+test_security_host.test_a_label_goes_out_where_the_link_does_not_read_it test_wire_audit.test_the_audit_catches_an_unknown_ipv4_option the library makes no option with one of these values
+test_resolver_link.test_a_name_has_the_answer_of_the_server_of_the_lease test_wire_audit.test_the_audit_catches_an_edns_option the library sends no option and reads none
+test_router_link.test_a_router_sends_on_what_it_does_not_read test_router_link.test_a_router_reads_the_same_packets_when_they_are_for_itself a router of the library does not look at the Router Alert of a packet that it sends on
+test_router_link.test_a_router_sends_on_what_it_does_not_read test_router_link.test_a_router_reads_the_same_packets_when_they_are_for_itself a router of the library reads no Hop-by-Hop option of a packet that it sends on
+test_router_link.test_a_router_sends_on_what_it_does_not_read test_router_link.test_a_router_reads_the_same_packets_when_they_are_for_itself a router of the library does not read the UDP header of a packet that it sends on
+test_router_link.test_a_router_sends_on_what_it_does_not_read test_router_link.test_a_router_reads_the_same_packets_when_they_are_for_itself a router of the library sends each fragment on, and does not read its header chain
+test_router_link.test_a_router_sends_on_what_it_does_not_read test_router_link.test_a_router_reads_the_same_packets_when_they_are_for_itself a forwarder of this library does not read the payload of a datagram
+test_router_link.test_a_router_sends_on_what_it_does_not_read test_router_link.test_a_router_reads_the_same_packets_when_they_are_for_itself the library is no middlebox that ends or changes TCP, and forward changes no octet of a segment
+test_router_link.test_a_router_sends_on_what_it_does_not_read test_router_link.test_a_router_reads_the_same_packets_when_they_are_for_itself the library changes no label of another node
+test_router_link.test_a_router_sends_on_what_it_does_not_read test_router_link.test_a_router_reads_the_same_packets_when_they_are_for_itself the library forwards a label of zero with no change, and RFC 6437 sec 3 makes the new label optional
+test_router_link.test_a_router_sends_on_what_it_does_not_read test_router_link.test_a_router_reads_the_same_packets_when_they_are_for_itself the library has no function that reads a Flow Label, such as the distribution of load
+test_router_link.test_a_router_sends_on_what_it_does_not_read test_router_link.test_a_router_reads_the_same_packets_when_they_are_for_itself no step of the forwarding uses the Flow Label
+test_router_link.test_a_router_reads_the_same_packets_when_they_are_for_itself test_router_link.test_a_router_sends_on_what_it_does_not_read a host of the library processes the header
+test_icmp_in.test_a_timestamp_request_is_discarded test_icmp_in.test_echo_request_is_answered_with_an_echo_reply the library has no Timestamp messages, which this section leaves open
+test_icmp_in.test_a_timestamp_request_is_discarded test_icmp_in.test_echo_request_is_answered_with_an_echo_reply the messages are optional and the library has none of them
+test_icmp_in.test_a_source_quench_is_discarded_and_reaches_no_transport test_icmp_in.test_time_exceeded_and_parameter_problem_reach_the_transport RFC 6633 sec 3 takes the place of this rule, and the IP layer discards each Source Quench message
+test_icmp_in.test_a_source_quench_is_discarded_and_reaches_no_transport test_icmp_in.test_time_exceeded_and_parameter_problem_reach_the_transport RFC 6633 takes the Source Quench message away
+test_icmp_in.test_a_source_quench_is_discarded_and_reaches_no_transport test_icmp_in.test_time_exceeded_and_parameter_problem_reach_the_transport RFC 6633 sec 3 has a host ignore each Source Quench
+test_icmp_in.test_an_error_has_the_precedence_of_network_control test_icmp_in.test_a_reply_has_the_precedence_of_its_request RFC 2474 takes the place of the Type of Service. An error has the codepoint CS6
+test_output.test_a_long_datagram_goes_in_fragments test_output.test_a_long_datagram_with_df_is_refused the library divides a datagram that is too long for the link
+test_tcp_accecn.test_the_handshake_falls_back_when_no_answer_comes test_tcp_accecn.test_the_first_syn_ack_sets_the_mode_of_a_client a new connection asks for AccECN and falls back after one more SYN, so no part of the library keeps the paths that failed
+test_dns.test_a_question_carries_an_opt_record test_dns.test_a_question_without_an_opt_record_takes_512_octets_at_most a question starts at 1232 octets, which no link of IPv6 divides, and an answer that is longer comes over TCP
+test_dispatch.test_the_headers_of_ipsec_go_to_the_caller test_dispatch.test_an_unclaimed_ip_protocol_counts_unknown_protos the library has no IPsec, and an Authentication Header goes to the caller
+test_dispatch.test_the_headers_of_ipsec_go_to_the_caller test_dispatch.test_an_unclaimed_ip_protocol_counts_unknown_protos the library has no IPsec, and an Encapsulating Security Payload goes to the caller
+test_dhcp4.test_bound_discards_an_offer_an_ack_and_a_nak test_dhcp4.test_an_offer_records_the_parameters_and_moves_to_requesting the client takes the first offer, and it waits for no other
+test_ip6_select.test_rule7_an_application_or_the_administrator_prefers_public_addresses test_ip6_select.test_rule7_prefer_temporary_addresses there is such an option, and it is Ip6SelectIo::public_first
+test_router_link.test_no_source_route_leads_to_a_group test_router_link.test_a_source_route_takes_each_step_of_this_router a datagram with a step at this router goes no further by default, as RFC 7126 sec 4.3.5 and RFC 1122 sec 3.3.5 have it. DispatchIfArgs::source_routing turns it on
 
 [text]
 it is a survey of research
@@ -2566,29 +2692,33 @@ it tells what RFC 4861 has
 it tells what RFC 2460 has
 it names the clauses of RFC 6936, and each of them has its own line
 it is a rule for a switch
+it is a goal of the document, and the clauses behind it state the rules
+it is a question that the section answers, and no step
+it is a warning of the authors to the reader
+it is the copyright statement of the document
+it is a program in Java that shows the algorithm
+it is an overview of the scheme, and sec 5 to sec 7 have the operations
+it is a step with no operation
+it is a note on sec 3.2, whose clauses have their own rows
+it is a property of SHA-256 and SHAKE256, and no step
+it is the definition of the words of the document, and no step
+it is a note about the work on the document, and no step
+it is a note about a later document, and no step
+it is the definition of a key word
+it is the meaning of a key word
+it is a list of the changes, and each change has a clause of its own
+it is a line of the list of changes
+it says which rules an interface has, and each rule has a clause of its own
+it asks for a repair of another implementation
 
 [unproven]
-pmtu4 takes one MTU from it, and the library has no Hyperchannel link
-pmtu4 takes one MTU from it, and the library has no serial link
-pmtu4 takes one MTU from it, and the library has no FDDI link
-its rules are for a socket interface, and the library has none
 the caller supplies the unpredictable octets of each key
-the library has no IPsec, and an Authentication Header goes to the caller
-the library has no IPsec, and an Encapsulating Security Payload goes to the caller
 vlan_defines takes one Ethertype from it, and its rules are for IANA
-tcp_pcb takes one rule from it, that a label is a part of the name of a connection, and the library has no CALIPSO option of IPv6
-its rules are for the text of an address, and the library writes none
 ip6_select takes the kind of an address from the caller, and the library has no Mobile IPv6
 vlan_defines and icmp_probe take code points from it, and its rules are for IANA
-udp_options takes the CRC32c polynomial from it, and the library has no iSCSI
 permute.c has the Feistel structure of FF1 with SHA-256 as its round function, which gives an unpredictable number and no confidential text. It is no mode of this document, and no comment says that it is
-the library is a stub resolver and has no name server
-the library is a stub resolver and has no master file
 the application stack is above this library
 the packet filter is above this library
-a routing protocol is above this library, and gives its routes to the routing table
-the SNMP agent is above this library, and reads the counters of stats
-the operator interface of a router is above this library
 the library has the option for Forcerenew alone, as RFC 6704 uses it
 the library has no SEND, and takes the Nonce option alone from this document
 sec 6.1 permits this method in place of the one of sec 6.1.2, which the library has
@@ -2596,122 +2726,64 @@ it permits an application to truncate a digest, and the library gives the comple
 it permits later key lengths, and asks nothing of the cipher
 it converts hexadecimal digits, and the library takes octets
 it is the licence of the reference source, which the library does not have
-it gives the lengths for modes that the library does not have, and the counter mode takes a text of each length
-it gives the initialization vector of modes that the library does not have
-it gives the padding of modes that the library does not have
-it gives examples of the mode ECB, which the library does not have
-it gives examples of the mode CBC, which the library does not have
-it gives examples of the mode CFB, which the library does not have
-it gives examples of the mode OFB, which the library does not have
 it gives examples, and test_aes_ccm has the operands of three of them
 it is for tags of 32 and 64 bits, and the library has the tag of 128 bits alone
-the library has no feedback mode
-the library has no double-pipeline iteration mode
-it is for the function CMAC, and the library derives keys with HMAC
-it is for Hash_DRBG and CTR_DRBG, which the library does not have
-the source has no conditioning component
 the source has the approved health tests of section 4.4, and no other one in their place
-it lists the constructions, and the library has the RBG2 of section 5
-the library has no external conditioning function
-it withdraws the DSA, and the library has none
 its rules are for the owner of a key and for the application that verifies, and the library keeps no key
 the application gets the assurances of sec 3 before it calls rsa
 the library makes the number with the method of sec 6.3.2
 the application gets the assurances of sec 3 before it calls ecdsa_p256
 it points to sec 6.2.2, and the library keeps no key
-the library has no variant with a hash in front of the signature
 sec A.2 permits one of two methods, and the library has the one of sec A.2.2
 sec A.3 permits another approved method, and the library has the one of sec A.3.3
 sec A.2.2 uses the method of sec A.4.2
 it permits another algorithm with an equivalent result, and the library has the power of the prime less 2
-it is the copyright statement of the document
-it is a program in Java that shows the algorithm
-it is an overview of the scheme, and sec 5 to sec 7 have the operations
-it is for a module that makes keys and signatures, and lms verifies
-it is for the keeper of a private key, and lms verifies
-the client puts no option in the sname field or in the file field, so no option goes in two of them
 the library does not prevent a new connection from a deprecated address
 the loopback interface has the loopback address alone, and no global one
-there is such an option, and it is Ip6SelectIo::public_first
 each call sorts with the tables of that moment, and no order is kept
 the library has Path MTU Discovery
-it is a question that the section answers, and no step
 each interface is Ethernet, so no link is a point-to-point one
-it is a goal of the document, and the clauses behind it state the rules
 RFC 1122 sec 3.2.1.8 has each layer ignore the options that it does not know
-it is a warning of the authors to the reader
 an application that called TcpOut.close continues to read, so the close is not the half-duplex one of MAY-1
 the library has no extension of the interface
 no algorithm here takes a nonce of no octets
-it is for the feedback mode, which the library does not have
-it is for the feedback mode and the double-pipeline mode, which the library does not have
 all the functions of the generator are in one boundary
 the nonce of a draw is a random value, and has no timestamp and no sequence number
 the generator has one strength, 256 bits
 the working set of the caller is the handle
 the generator has one strength, 256 bits, and the document needs no parameter then
-the generator has no prediction resistance, and the document needs no parameter then
-it is a step with no operation
 the count of the requests tells of a new seed, and there is no flag
-the generator has no prediction resistance
 the working set of the caller is the handle, and each state of it can end
 the release of a cell has no failure
-the generator has one strength and no prediction resistance, so its state has no field for them
 the source has the approved health tests, and no other one in their place
 the cutoffs come from the min-entropy, and no application changes them
 the seed comes from an entropy source, and not from a generator
 a draw has one entropy source
 it is an assumption of the document, or it is for a construction that the library does not have
-the library has Ed25519 alone, which has no context
 the library adds no data to the generation of k
 the clause gives names to numbers, and the library writes the number of a hash that it has
-the caller gives the numbers of a key, and the library reads no AlgorithmIdentifier
-rsa has no MD4
 it is the text that the section replaces, and dh_group14 obeys the new one
-rsa has no SHAKE
 SHA-256 and the order of the curve have 256 bits each
-the library makes no secret number before its signature
-ecdsa_p256 has SHA-256 alone
-it is a note to Table A.1, and the library makes no key pair of RSA
 the library keeps no seed, and writes the decapsulation key alone
-the library uses neither exception, and keeps no seed and no matrix
 the library keeps no seed, and no octet of it goes out
 the loop of the samples has no limit
 the library has no deterministic signature, and a message goes into the hash alone, with no branch on it
-the library keeps no matrix
 it is a note on the sequence of the octets in a document that the library obeys in sha512 and sha256
 the loops of the samples have no limit
 the document gives 3 for each parameter set, and slh_dsa.c has that number
-it is a note on sec 3.2, whose clauses have their own rows
 it is for LM-OTS alone, and lms verifies it in a tree
-it is for the maker of a key, and lms verifies
-it is a property of SHA-256 and SHAKE256, and no step
-it is for XMSS, and the library has LMS and HSS
-it is the definition of the words of the document, and no step
 a host discards each of these packets
 the library has no such option and discards each of them
 the library has no such option and sends none of them
 it is for a monitor of a network, which the library is not
-it is for the ICMP Address Mask Request, which the library does not send
-the library sends the encapsulation of RFC 894 alone
 Ethernet has no use for the TOS, and the driver gets the whole frame with the TOS in its header
 the library maps no TOS to a link layer
 RFC 3021 sec 3.1 takes the place of this rule for the forms with a zero, and has a host discard them
-RFC 6633 sec 3 takes the place of this rule, and the IP layer discards each Source Quench message
-the library has no Timestamp messages, which this section leaves open
-the library has no Address Mask messages, which RFC 6918 sec 2.4 and sec 2.5 have as obsolete
-the library divides a datagram that is too long for the link
 the library sends the standard form alone
 RFC 791 sec 3.1 has the high bit for a time that is not from midnight UT, and its rows have the link
 each interface of the library has an address of its own
 it is about a document that the library does not have
-RFC 6633 takes the Source Quench message away
-the messages are optional and the library has none of them
-RFC 6918 sec 2.4 and sec 2.5 take the Address Mask messages away
-the library sends the Redirect for a host alone
 the option is not required, and the library does not have it
-it is a note about the work on the document, and no step
-it is a note about a later document, and no step
 an Ethernet link has no error about the precedence
 the library has no DHCP server and no relay agent
 the client has 0 for the MRC and the MRD of a Solicit
@@ -2721,130 +2793,57 @@ Ethernet has multicast, so it is no link of that kind
 the link-local address stays the same while the interface is up
 each advertisement follows the test of its own address, and none follows a change of the hardware address
 the Neighbor Cache hears nothing from the driver of the link
-the client puts no option in the 'sname' and 'file' fields
-no step of the forwarding uses the Flow Label
 no part of the library answers a REQ
-a forwarder of this library does not read the payload of a datagram
-it is a rule of ROHC, which is not in the library
 the ISN of a connection is in its TCB, and RFC 9293 sec 3.10.1 has the clause for each SYN
 the library keeps no cache of the paths that failed, so it asks each time
 it is a rule for a specification that allows ECT on a pure ACK, and the library sends none
 it is for a host that looks for the loss of its pure ACKs, which is a MAY, and the library does not
 it names the exception of the clause before it, and the library takes no exception
-the library is no middlebox that ends or changes TCP, and forward changes no octet of a segment
-the library has the Kinds 172 and 174 alone
 RFC 5681 and RFC 9438 have the congestion control now, and their clauses are in this register
 the receiver keeps each octet that it reported until the application takes it, so it discards no reported data
 a server sends the value, and the library has no DHCP server
-it is the definition of a key word
-the client reads no option of text
-the client does not ask for the option, and it passes over one that comes
-the client asks for no vendor-specific information
 the identifier is the one of RFC 4361 sec 6.1, which has 255 as its type
 it is a rule for a specification that builds on this one, and RFC 3927 has a broadcast ARP Reply for a link-local address
 each interface is Ethernet, which is faster than the links of this clause
-the library has no DNS server
 the resolver sends a question to a server of its own network, and that server keeps it from the global DNS
-a stub resolver asks the servers of its network, and it selects no authoritative server
-a stub resolver asks no server of a zone, and its recursive server has this rule
-the resolver asks with QCLASS=IN alone
-the library has a stub resolver, and this is a rule for a full-service resolver
-the resolver sends each question to one server, and no question to a group or a broadcast address
-the resolver asks for the types A, AAAA and PTR, and each one has its own format
 it is a rule for the shape of a program, and no test can show it
-the library has no MD type and no MF type
 the sender does not delay data for a probe
 it is about routers that divide each long datagram, and the host divides it itself
 a probe of TCP and the segments behind it share no data, so the other method of the section is in use
 the sender counts the octets that each ACK acknowledges, and the formula of this rule is the other way of the section
 it is about a use of ECT(1) that the library does not have
-it is a list of the changes, and each change has a clause of its own
 the cache has a place for addresses alone, so no OPT record goes into it
-the library sends no option and reads none
-it is a rule for a responder, and the library has no DNS server
 it is a rule for a middlebox, and the library forwards no DNS message
 it is about a link with no hardware address, and each interface is Ethernet
-the client has no such option
-it says which rules an interface has, and each rule has a clause of its own
-the library has no Authentication header
-the library processes no Routing header that names a next node
-it is a rule for the ASCII encoding, and the client uses the wire format alone
 the node does not look for the Well-Known Prefix in other answers, and the clause leaves that to it
-it is a step for a resolver that validates DNSSEC, and this one is a stub resolver that does not
-the library makes no option with one of these values
-it is the meaning of a key word
-the library has no BOOTP relay agent and no BOOTP server
-it is a rule for a token ring, and each interface is Ethernet
-it asks for a repair of another implementation
 RFC 2131 Table 5 has an address in the field only for a client that uses the address, and the interface then answers for it
-the client takes the first offer, and it waits for no other
 the router part tells no other router what a host asked for
-the library has no routing protocol for groups, and the forwarding of a group has the check itself
-the library has no IPv4/IPv6 translator. It makes and reads the addresses of one
-the routing takes no value from the DNS
-the library is a stub resolver and has no zone
 the resolver takes no round trip time from a response
-the library has one next hop for a packet, and it does not divide a load over paths
 it is a rule for the design of a protocol above this library
 the library is no middlebox. Its fragments have the behavior of RFC 791 and of RFC 8200
-a router of the library reads no Hop-by-Hop option of a packet that it sends on
-a host of the library processes the header
-the one option that the library sends is the Router Alert, which RFC 9777 sec 5 has in each message of MLD
-a router of the library does not look at the Router Alert of a packet that it sends on
-the library has no objects of the last change, which sec 5 has as optional for each agent
-a router of the library does not read the UDP header of a packet that it sends on
-the library sends the encapsulation of RFC 894 alone, and it takes a frame of this document as RFC 1122 sec 2.3.3 has it
-the library has no LLC station. It reads the SNAP header of a frame alone
-the library has no option 254
-the clause is for a DHCPv4 server, and the library has the client
-the clause is for a management application
-the library has no function that reads a Flow Label, such as the distribution of load
-the library forwards a label of zero with no change, and RFC 6437 sec 3 makes the new label optional
-the library changes no label of another node
-the clause is for a delegating router, and the library has the client
-the clause is for an implementation of IPsec, and the library has none
-it is a line of the list of changes
-the library adds no extension structure to an error message
-the clause is for a name server or for the design of a database, and the library has a stub resolver
 the library has nothing of RFC 1016
 the clause is for a client that does not support the option or a route on the link, and this one does
-the clause is for an access concentrator that blocks a modem, and the library is none
 the clause is for a middlebox that writes addresses or ports again, and the library is none
 the clause is about how a server makes its keys, and the library has the nonce that the server sends
 an estimate that goes up tells the transport nothing, so no transport sends on it
 PRR runs on a connection with SACK alone
 ssthresh comes from the flight size, and not from cwnd
-the library keeps no earlier cwnd that it can restore
 a router of the library gives no prefix that is for one host alone
-a router of the library sends each fragment on, and does not read its header chain
 the output path has the MTU of the path from Path MTU Discovery
-the library runs no Routing header, so no packet gets a next address
-a routing protocol is above this library
 it is a rule for a link layer, and the driver of the caller has the link
 it is a rule for a packet filter. The library has none, and the packet filter of the caller drops and counts
 the ports that a draw cannot take are those of the connection tables, which are a small part of the pool
-the library uses no number of an experimental range
 each link of the library is one of Ethernet, which has multicast
-the SNMP agent is above this library
-the router part has the whole of IGMPv3 and of MLDv2, and not the lightweight form
 the largest window of TCP is below 2^30 octets, so no segment is half of the sequence space ahead
-RFC 7126 sec 4.3.5 and sec 4.4.5 have the default as "drop", and RFC 1122 sec 3.3.5 has it off for a host. DispatchIfArgs::source_routing turns it on
-the library has the part of a router that the hosts talk to, and no protocol between routers, as PIM is
 the first estimate is the MTU of the first hop, as RFC 1191 sec 3 has it, and RFC 1191 sec 1 says that 576 octets waste resources
-RFC 2474 takes the place of the Type of Service. An error has the codepoint CS6
 the first advertisements of an address have the Override flag at zero (RFC 9131 sec 6.1.2)
-a new connection asks for AccECN and falls back after one more SYN, so no part of the library keeps the paths that failed
 the output path selects the source address of a question, by the rules for each datagram of the host
 RFC 9776 sec 4.1.12 has a system take a Query at each address of the interface
 RFC 9776 sec 4.2.15 has a system take a Report at each address of the interface
-RFC 6633 sec 3 has a host ignore each Source Quench
 a fragment of IPv4 goes with no DF bit, so a router can divide it where the host does not know the MTU of the path
 a datagram starts at the MTU of the link, as RFC 1191 sec 3 has it, and an application gives a smaller size itself
 the limits are one configuration for each build
-the library has no adjunct protocol that probes the path for a datagram
-a question starts at 1232 octets, which no link of IPv6 divides, and an answer that is longer comes over TCP
-RFC 1812 sec 5.3.13 has a router process the option, so the default does that, and the caller can set the drop
-the default is to process the option, and the documentation of IdemIpIp4OptionRule says so
+a datagram that only passes through with the option goes on by default, as RFC 1812 sec 5.3.13 has it. IdemIpIp4OptionRule has the drop
 RFC 9406 sec 4.3 has L at 8 in the first slow start, and it is a Proposed Standard
 RFC 6298 sec 2 takes the first sample that comes, and the round trip of a SYN that went one time is one
 RFC 9776 has a listener take a Query with the option alone, so the library reads the option in IGMP
@@ -2907,95 +2906,95 @@ src/checksum.c:cksum_fold_word c0de9198454f 066be8c63a2f
 src/common_defines.h:IDEMIP_IPV4_DEFAULT_SEND_MSS 5eca20954fab 1a0750d66f70
 src/common_defines.h:IDEMIP_IPV4_MIN_MTU 52a3f72ee584 69346ce5d045
 src/common_defines.h:IDEMIP_IPV6_MIN_REASSEMBLY 1a8d89a11ecc a5965c05b814
-src/core/dispatch.c:D_DHCP6_CLIENT_PORT f2b63a911b46 8c6d519a2898
+src/core/dispatch.c:D_DHCP6_CLIENT_PORT f2b63a911b46 aa3ddaf30bee
 src/core/dispatch.c:D_UDP_SUM_OK d31906386ea2 e04d8028ed96
-src/core/dispatch.c:d_add 1684c2e6a5bd 4e74f61f126b
-src/core/dispatch.c:d_answer 3e53fa052e70 8c8b05bcce72
+src/core/dispatch.c:d_add 1684c2e6a5bd fb0b136348c3
+src/core/dispatch.c:d_answer 3e53fa052e70 cb4c56fe603a
 src/core/dispatch.c:d_arp 8c1bb2636f53 9929241d928a
-src/core/dispatch.c:d_bump 5ceef30127c5 4e74f61f126b
-src/core/dispatch.c:d_counts c12411a3854a 4e74f61f126b
-src/core/dispatch.c:d_dhcp 3c220741503c 8c8b05bcce72
-src/core/dispatch.c:d_dhcp6 57a75452e2c9 8c8b05bcce72
-src/core/dispatch.c:d_dhcp6_unit c57a0088379f 8c8b05bcce72
-src/core/dispatch.c:d_dhcp_to d7a73f623f88 8c8b05bcce72
-src/core/dispatch.c:d_dhcp_unit 6795e8caf4ea 8c8b05bcce72
-src/core/dispatch.c:d_drop 36cf0d42d46b b46745da5d13
+src/core/dispatch.c:d_bump 5ceef30127c5 fb0b136348c3
+src/core/dispatch.c:d_counts c12411a3854a fb0b136348c3
+src/core/dispatch.c:d_dhcp 3c220741503c cb4c56fe603a
+src/core/dispatch.c:d_dhcp6 57a75452e2c9 cb4c56fe603a
+src/core/dispatch.c:d_dhcp6_unit c57a0088379f cb4c56fe603a
+src/core/dispatch.c:d_dhcp_to d7a73f623f88 cb4c56fe603a
+src/core/dispatch.c:d_dhcp_unit 6795e8caf4ea cb4c56fe603a
+src/core/dispatch.c:d_drop 36cf0d42d46b c1168207f53c
 src/core/dispatch.c:d_error_about 74943a4a5eeb 56b39b3447e8
-src/core/dispatch.c:d_forward f3b14398cc73 f82742c80165
-src/core/dispatch.c:d_forward_group 266ab1d1ad7c 991c4738704f
-src/core/dispatch.c:d_icmp4 0110e846a61a 8c86c9c3fd21
-src/core/dispatch.c:d_icmp4_peer 4a69ac9b8e8c 8c86c9c3fd21
-src/core/dispatch.c:d_icmp6 afadf63f979b c12449fb2d33
-src/core/dispatch.c:d_icmp6_nd cb2c4aa1e02d ae5d84c9931f
-src/core/dispatch.c:d_icmp_out 932f89ba03d4 650befeb0c47
-src/core/dispatch.c:d_icmp_probe 5474e4b0ee82 b74b6910372e
-src/core/dispatch.c:d_icmp_type 5ceab7ef1f28 7d332d7b3d9c
+src/core/dispatch.c:d_forward f3b14398cc73 825969da8a9f
+src/core/dispatch.c:d_forward_group 266ab1d1ad7c beec5ccc53ef
+src/core/dispatch.c:d_icmp4 0110e846a61a ee109dee1cfd
+src/core/dispatch.c:d_icmp4_peer 4a69ac9b8e8c ee109dee1cfd
+src/core/dispatch.c:d_icmp6 afadf63f979b 9f92ce4efe88
+src/core/dispatch.c:d_icmp6_nd cb2c4aa1e02d 0d9a4544587c
+src/core/dispatch.c:d_icmp_out 932f89ba03d4 ff10c2e15366
+src/core/dispatch.c:d_icmp_probe 5474e4b0ee82 bc120ecd554a
+src/core/dispatch.c:d_icmp_type 5ceab7ef1f28 744371912f03
 src/core/dispatch.c:d_if_bump 47c741f7c88f 18a04d27fb25
 src/core/dispatch.c:d_if_drop 1445070613d5 80cc169c55a7
 src/core/dispatch.c:d_if_octets f1eed7a42c3e 337fcaabc49f
-src/core/dispatch.c:d_igmp 0c3478c3a20e 9d75404c30f4
-src/core/dispatch.c:d_igmp_query 75f133d64013 52bd6eae8fd1
-src/core/dispatch.c:d_ip4 4d9eef1c878d 447c86d35956
-src/core/dispatch.c:d_ip4_at_end 83a82ad0c186 447c86d35956
-src/core/dispatch.c:d_ip4_dest d6c405c5fe6b e7521e563b5d
-src/core/dispatch.c:d_ip4_for_client 8bcad3b2f2e6 0e15036e1c24
-src/core/dispatch.c:d_ip4_frag fe816dc6a72f 58438338c740
-src/core/dispatch.c:d_ip4_group_goes 816e3820a8af db3cd04820d6
-src/core/dispatch.c:d_ip4_proto 9693d772edb1 25bbabdfb548
-src/core/dispatch.c:d_ip4_route_ends 4aa6632b4fdf 069568a7338f
-src/core/dispatch.c:d_ip4_security e194fcba0b6c f1b6c8a68f95
-src/core/dispatch.c:d_ip4_source_route 1c572a19d2ed 069568a7338f
-src/core/dispatch.c:d_ip4_src_invalid 7a712800bf62 534998ccbf59
-src/core/dispatch.c:d_ip4_stamped 4b8708a16fb0 95aade2d8dad
-src/core/dispatch.c:d_ip4_truncated ed09629675b5 4884011b1798
-src/core/dispatch.c:d_ip4_writable bee5683789cd 95aade2d8dad
-src/core/dispatch.c:d_ip6 5e15808e2e8c aa1adf617bbf
-src/core/dispatch.c:d_ip6_answer 5c8c044509d8 5349ad6f5a86
-src/core/dispatch.c:d_ip6_dest ad363f2dda55 466a9821a582
-src/core/dispatch.c:d_ip6_first 28d66106411d a682990b8e10
-src/core/dispatch.c:d_ip6_frag 36bdce88b4b3 f66adfe18a4b
-src/core/dispatch.c:d_ip6_is_mld ece01c49923e aa1adf617bbf
-src/core/dispatch.c:d_ip6_local 14d43b7610a8 a1b00737d899
-src/core/dispatch.c:d_ip6_off bcf43417db5d aa1adf617bbf
-src/core/dispatch.c:d_ip6_own 513b0d93bf46 5349ad6f5a86
-src/core/dispatch.c:d_ip6_src_invalid 3b54c96b0c93 b3156ecd41ee
-src/core/dispatch.c:d_ip_ctr cc81f15dde69 f57c9110560d
-src/core/dispatch.c:d_ip_deliver 1dfc5263db52 9b53a5d55b6f
-src/core/dispatch.c:d_ip_unbound 8be094fde399 9b53a5d55b6f
-src/core/dispatch.c:d_irdp a160665517c6 8c86c9c3fd21
-src/core/dispatch.c:d_irdp_reads 8f4e4adf4cbd 8c86c9c3fd21
-src/core/dispatch.c:d_is_ended 73f32a068a34 77c5beb77665
+src/core/dispatch.c:d_igmp 0c3478c3a20e 9189529bea83
+src/core/dispatch.c:d_igmp_query 75f133d64013 25ec78c06b9f
+src/core/dispatch.c:d_ip4 4d9eef1c878d 646a405218f2
+src/core/dispatch.c:d_ip4_at_end 83a82ad0c186 646a405218f2
+src/core/dispatch.c:d_ip4_dest d6c405c5fe6b c34bc0dd7c65
+src/core/dispatch.c:d_ip4_for_client 8bcad3b2f2e6 cc78e6c126a4
+src/core/dispatch.c:d_ip4_frag fe816dc6a72f 01b49e557a10
+src/core/dispatch.c:d_ip4_group_goes 816e3820a8af 02b8a3f3f6b2
+src/core/dispatch.c:d_ip4_proto 9693d772edb1 ce4b618b687c
+src/core/dispatch.c:d_ip4_route_ends 4aa6632b4fdf 6450d6f698c6
+src/core/dispatch.c:d_ip4_security e194fcba0b6c 0adf5a81b403
+src/core/dispatch.c:d_ip4_source_route 1c572a19d2ed 6450d6f698c6
+src/core/dispatch.c:d_ip4_src_invalid 7a712800bf62 ec4c2504c921
+src/core/dispatch.c:d_ip4_stamped 4b8708a16fb0 3b72ea0c88f0
+src/core/dispatch.c:d_ip4_truncated ed09629675b5 4160b775710a
+src/core/dispatch.c:d_ip4_writable bee5683789cd 3b72ea0c88f0
+src/core/dispatch.c:d_ip6 5e15808e2e8c 1a9debc9d1f5
+src/core/dispatch.c:d_ip6_answer 5c8c044509d8 261372842487
+src/core/dispatch.c:d_ip6_dest ad363f2dda55 46343523c6f5
+src/core/dispatch.c:d_ip6_first 28d66106411d 1865287fcc8c
+src/core/dispatch.c:d_ip6_frag 36bdce88b4b3 6380cd87f802
+src/core/dispatch.c:d_ip6_is_mld ece01c49923e 1a9debc9d1f5
+src/core/dispatch.c:d_ip6_local 14d43b7610a8 12d7f4905f9b
+src/core/dispatch.c:d_ip6_off bcf43417db5d 1a9debc9d1f5
+src/core/dispatch.c:d_ip6_own 513b0d93bf46 261372842487
+src/core/dispatch.c:d_ip6_src_invalid 3b54c96b0c93 9d4335c3ee0e
+src/core/dispatch.c:d_ip_ctr cc81f15dde69 cade263704f7
+src/core/dispatch.c:d_ip_deliver 1dfc5263db52 21969c382bcb
+src/core/dispatch.c:d_ip_unbound 8be094fde399 21969c382bcb
+src/core/dispatch.c:d_irdp a160665517c6 ee109dee1cfd
+src/core/dispatch.c:d_irdp_reads 8f4e4adf4cbd ee109dee1cfd
+src/core/dispatch.c:d_is_ended 73f32a068a34 9d5238e63f9f
 src/core/dispatch.c:d_is_forwarded 09438ec13f5f 608636c5be05
-src/core/dispatch.c:d_is_resolvers 59e6ff998aa4 92acafee0e04
+src/core/dispatch.c:d_is_resolvers 59e6ff998aa4 6c04f6f39fe3
 src/core/dispatch.c:d_label_room af0c039dddf8 608636c5be05
-src/core/dispatch.c:d_labelled 052f3e62d71e 348368b3ea98
+src/core/dispatch.c:d_labelled 052f3e62d71e 69c0a83c533b
 src/core/dispatch.c:d_link fb9726341d50 80cc169c55a7
-src/core/dispatch.c:d_mld eb43ccdc8011 76e425dbef5e
-src/core/dispatch.c:d_ndp 4dc853c63e33 ae5d84c9931f
-src/core/dispatch.c:d_netif_get 7124c63058e7 14884451330e
-src/core/dispatch.c:d_netif_near 6ed195f3c786 d9e220e3b3b3
-src/core/dispatch.c:d_no_buffer 90f053dcb539 b74b6910372e
-src/core/dispatch.c:d_on_loopback d2f9c187580a 306e63d4b651
-src/core/dispatch.c:d_owe 633913ad6e53 392ba79d46e2
-src/core/dispatch.c:d_owe_chain c8aab25ace1b 436f45b8c2f2
-src/core/dispatch.c:d_owe_cut e7be8062fce5 4884011b1798
-src/core/dispatch.c:d_owe_fragment d54f8c5a9205 c22d948ed032
-src/core/dispatch.c:d_owe_port 60e6002052f3 cc63b6ec3ca1
-src/core/dispatch.c:d_owe_protocol e3d13182947e 37f76920a32b
+src/core/dispatch.c:d_mld eb43ccdc8011 edd06555af41
+src/core/dispatch.c:d_ndp 4dc853c63e33 0d9a4544587c
+src/core/dispatch.c:d_netif_get 7124c63058e7 a2a7c07dc909
+src/core/dispatch.c:d_netif_near 6ed195f3c786 47de333266f0
+src/core/dispatch.c:d_no_buffer 90f053dcb539 bc120ecd554a
+src/core/dispatch.c:d_on_loopback d2f9c187580a 126b7b6052aa
+src/core/dispatch.c:d_owe 633913ad6e53 28111894d7a2
+src/core/dispatch.c:d_owe_chain c8aab25ace1b 1c4d771cded1
+src/core/dispatch.c:d_owe_cut e7be8062fce5 4160b775710a
+src/core/dispatch.c:d_owe_fragment d54f8c5a9205 ee9d79efc740
+src/core/dispatch.c:d_owe_port 60e6002052f3 091c03974c65
+src/core/dispatch.c:d_owe_protocol e3d13182947e dba2fe067fd4
 src/core/dispatch.c:d_owed_done 8b66c69a64ff 0a0782a54b9a
 src/core/dispatch.c:d_owed_switch 44a16cd516c3 914d40b06413
-src/core/dispatch.c:d_path4 d096cdb6eb26 8c86c9c3fd21
-src/core/dispatch.c:d_path6 1c0fa459d9a5 454d7bcd5c7f
-src/core/dispatch.c:d_pin 06d554bf0afb 30914b7f6979
-src/core/dispatch.c:d_querier 2b18c6824507 6a45a83834c2
-src/core/dispatch.c:d_quote_label 57ace9fcfe3d 8c86c9c3fd21
-src/core/dispatch.c:d_raw 002556f95509 9f9128b94eae
-src/core/dispatch.c:d_raw_cksum_good 35ecd55b6255 9f9128b94eae
+src/core/dispatch.c:d_path4 d096cdb6eb26 ee109dee1cfd
+src/core/dispatch.c:d_path6 1c0fa459d9a5 ddf784d47b09
+src/core/dispatch.c:d_pin 06d554bf0afb ab12d5b81455
+src/core/dispatch.c:d_querier 2b18c6824507 3be8de460890
+src/core/dispatch.c:d_quote_label 57ace9fcfe3d ee109dee1cfd
+src/core/dispatch.c:d_raw 002556f95509 cb07873e92ef
+src/core/dispatch.c:d_raw_cksum_good 35ecd55b6255 cb07873e92ef
 src/core/dispatch.c:d_ready 084ff727f9c7 942acf3024ea
 src/core/dispatch.c:d_reset a74bc8be44bf 942acf3024ea
-src/core/dispatch.c:d_resolver a00fde8a49a9 8c8b05bcce72
+src/core/dispatch.c:d_resolver a00fde8a49a9 cb4c56fe603a
 src/core/dispatch.c:d_retained 28fc8fd0ba1a 56b39b3447e8
-src/core/dispatch.c:d_security_port 9a3afc0c85a1 ec7a3003aa5a
+src/core/dispatch.c:d_security_port 9a3afc0c85a1 86a7710ed062
 src/core/dispatch.c:d_send aa5e6fdc90d5 56b39b3447e8
 src/core/dispatch.c:d_send4 581f9e83abfb 1fa453fb09e1
 src/core/dispatch.c:d_send6 7bf5407fc426 c493ef551427
@@ -3004,48 +3003,48 @@ src/core/dispatch.c:d_send_owed4 2e8457f36d4c 608636c5be05
 src/core/dispatch.c:d_send_owed6 6e0e0a0dc22c 56b39b3447e8
 src/core/dispatch.c:d_send_redirect6 eb0b8d30961c 5db418c65a56
 src/core/dispatch.c:d_seq_from 84064329b768 1a0750d66f70
-src/core/dispatch.c:d_takes_directed 1f451f512d99 e7521e563b5d
-src/core/dispatch.c:d_tcp c659bdc20de5 b1a082dc80ab
-src/core/dispatch.c:d_tcp_answer 4f92081dfbf7 b1a082dc80ab
-src/core/dispatch.c:d_tcp_ao_check 31bc6235ec82 95782ef65d6d
-src/core/dispatch.c:d_tcp_arrive cc510278c00a 348368b3ea98
-src/core/dispatch.c:d_tcp_cookie_id 5d679f5046be b1a082dc80ab
-src/core/dispatch.c:d_tcp_cookie_open 15725d390ded b1a082dc80ab
-src/core/dispatch.c:d_tcp_cookie_reply 214b36a5ae1d b1a082dc80ab
-src/core/dispatch.c:d_tcp_duplicate d755100673bc b1a082dc80ab
-src/core/dispatch.c:d_tcp_ended 49ce7e4e6ce0 348368b3ea98
-src/core/dispatch.c:d_tcp_fastopen_syn 65c414c67e66 680339156716
-src/core/dispatch.c:d_tcp_fastopen_synack 4ee35416f02c 798607205282
-src/core/dispatch.c:d_tcp_hold 40aef40dd60e 92acafee0e04
-src/core/dispatch.c:d_tcp_icmp 97ff8999792f 1093d52c07b1
-src/core/dispatch.c:d_tcp_label 95096758bfe3 b1a082dc80ab
-src/core/dispatch.c:d_tcp_listener 01e3d54a97c7 b1a082dc80ab
-src/core/dispatch.c:d_tcp_load_in cdff2155a493 348368b3ea98
-src/core/dispatch.c:d_tcp_no_place da39beae1d46 788408de190e
-src/core/dispatch.c:d_tcp_pin 33f2d1d5fcfd b1a082dc80ab
-src/core/dispatch.c:d_tcp_recycle b0a70780da91 b1a082dc80ab
-src/core/dispatch.c:d_tcp_reply 117d48e87df6 788408de190e
-src/core/dispatch.c:d_tcp_route 471cbe146722 b1a082dc80ab
-src/core/dispatch.c:d_tcp_send 1781696e4855 788408de190e
-src/core/dispatch.c:d_tcp_src_invalid 66335ffca5df b1a082dc80ab
-src/core/dispatch.c:d_tcp_store 0453cdc4039d 348368b3ea98
-src/core/dispatch.c:d_tcp_time_wait_reopens 455cfce4410d b1a082dc80ab
-src/core/dispatch.c:d_tcp_too_big 6a00c9d116d0 b74b6910372e
-src/core/dispatch.c:d_udp 3f525ca964fd 8c8b05bcce72
-src/core/dispatch.c:d_udp_binding 132659ea718b 2e65cc6c4467
-src/core/dispatch.c:d_udp_cksum_kind d81c3883eb07 95b6ef47e495
-src/core/dispatch.c:d_udp_fragment 3d9eb116c06a 5704eb57dbac
-src/core/dispatch.c:d_udp_give 56da043151c8 2e65cc6c4467
-src/core/dispatch.c:d_udp_group_takes 69ad1e7beeac 2e65cc6c4467
-src/core/dispatch.c:d_udp_has 47e71924cb0f 5704eb57dbac
-src/core/dispatch.c:d_udp_is_group 2a0ad4b63a52 8c8b05bcce72
-src/core/dispatch.c:d_udp_options 2d91dae37f97 5704eb57dbac
-src/core/dispatch.c:d_udp_refused eb1e3b90acd7 2e65cc6c4467
-src/core/dispatch.c:d_udp_zero_rx aa7740c36d57 5f8c707c4d93
-src/core/dispatch.c:d_unpin d851b6cf0005 30914b7f6979
-src/core/dispatch.c:d_whole 744c677cb185 4f5d73ecc4ef
-src/core/dispatch.c:d_zero_sent 4b173220d372 dcfa804c15a2
-src/core/dispatch.c:d_zone6 b3703cb512a8 77c5beb77665
+src/core/dispatch.c:d_takes_directed 1f451f512d99 c34bc0dd7c65
+src/core/dispatch.c:d_tcp c659bdc20de5 8427ccbf93b6
+src/core/dispatch.c:d_tcp_answer 4f92081dfbf7 8427ccbf93b6
+src/core/dispatch.c:d_tcp_ao_check 31bc6235ec82 a2db1807f0b9
+src/core/dispatch.c:d_tcp_arrive cc510278c00a 69c0a83c533b
+src/core/dispatch.c:d_tcp_cookie_id 5d679f5046be 8427ccbf93b6
+src/core/dispatch.c:d_tcp_cookie_open 15725d390ded 8427ccbf93b6
+src/core/dispatch.c:d_tcp_cookie_reply 214b36a5ae1d 8427ccbf93b6
+src/core/dispatch.c:d_tcp_duplicate d755100673bc 8427ccbf93b6
+src/core/dispatch.c:d_tcp_ended 49ce7e4e6ce0 69c0a83c533b
+src/core/dispatch.c:d_tcp_fastopen_syn 65c414c67e66 695c2aa14067
+src/core/dispatch.c:d_tcp_fastopen_synack 4ee35416f02c c8bac0f1f366
+src/core/dispatch.c:d_tcp_hold 40aef40dd60e 6c04f6f39fe3
+src/core/dispatch.c:d_tcp_icmp 97ff8999792f 076983ff49c7
+src/core/dispatch.c:d_tcp_label 95096758bfe3 8427ccbf93b6
+src/core/dispatch.c:d_tcp_listener 01e3d54a97c7 8427ccbf93b6
+src/core/dispatch.c:d_tcp_load_in cdff2155a493 69c0a83c533b
+src/core/dispatch.c:d_tcp_no_place da39beae1d46 c5c54d442084
+src/core/dispatch.c:d_tcp_pin 33f2d1d5fcfd 8427ccbf93b6
+src/core/dispatch.c:d_tcp_recycle b0a70780da91 8427ccbf93b6
+src/core/dispatch.c:d_tcp_reply 117d48e87df6 c5c54d442084
+src/core/dispatch.c:d_tcp_route 471cbe146722 8427ccbf93b6
+src/core/dispatch.c:d_tcp_send 1781696e4855 c5c54d442084
+src/core/dispatch.c:d_tcp_src_invalid 66335ffca5df 8427ccbf93b6
+src/core/dispatch.c:d_tcp_store 0453cdc4039d 69c0a83c533b
+src/core/dispatch.c:d_tcp_time_wait_reopens 455cfce4410d 8427ccbf93b6
+src/core/dispatch.c:d_tcp_too_big 6a00c9d116d0 bc120ecd554a
+src/core/dispatch.c:d_udp 3f525ca964fd cb4c56fe603a
+src/core/dispatch.c:d_udp_binding 132659ea718b c14757a8958b
+src/core/dispatch.c:d_udp_cksum_kind d81c3883eb07 f1b978c8af7d
+src/core/dispatch.c:d_udp_fragment 3d9eb116c06a cdb23b181c3d
+src/core/dispatch.c:d_udp_give 56da043151c8 c14757a8958b
+src/core/dispatch.c:d_udp_group_takes 69ad1e7beeac c14757a8958b
+src/core/dispatch.c:d_udp_has 47e71924cb0f cdb23b181c3d
+src/core/dispatch.c:d_udp_is_group 2a0ad4b63a52 cb4c56fe603a
+src/core/dispatch.c:d_udp_options 2d91dae37f97 cdb23b181c3d
+src/core/dispatch.c:d_udp_refused eb1e3b90acd7 c14757a8958b
+src/core/dispatch.c:d_udp_zero_rx aa7740c36d57 efcf4583a039
+src/core/dispatch.c:d_unpin d851b6cf0005 ab12d5b81455
+src/core/dispatch.c:d_whole 744c677cb185 ae973be73453
+src/core/dispatch.c:d_zero_sent 4b173220d372 914eee165d8b
+src/core/dispatch.c:d_zone6 b3703cb512a8 9d5238e63f9f
 src/core/dispatch.c:idemip_dispatch_tcp_ack d088c495c6ef 1a0750d66f70
 src/core/dispatch.c:idemip_dispatch_tcp_deliver 959519d7dfeb 1a0750d66f70
 src/core/dispatch.c:idemip_dispatch_undelivered 96b5caa64e9d 56b39b3447e8
@@ -3053,7 +3052,7 @@ src/core/dispatch.h:IDEMIP_DISPATCH_ACT_ACK_OWED a1b0c5316dce 1a0750d66f70
 src/core/dispatch.h:IDEMIP_DISPATCH_VID_NONE 5b43dc141afe f8cc9d113ef6
 src/core/forward.c:forward_ask4 f94f4e130c7e 2a486839783c
 src/core/forward.c:forward_ask6 f802a0ea09d3 290aa6bb2762
-src/core/forward.c:forward_begin 6835101a771e 5351c13c761f
+src/core/forward.c:forward_begin 6835101a771e 86e4fdd647a9
 src/core/forward.c:forward_count 812e504fffff 00819edbade7
 src/core/forward.c:forward_decide4 e27c90a70661 089070bcf8a4
 src/core/forward.c:forward_discard4 c80af4e0b24b 78d80ff6e950
@@ -3066,9 +3065,9 @@ src/core/forward.c:forward_is_open e3db7d3557bc 62120e655a56
 src/core/forward.c:forward_label4 efe00d657e9e f19c7ba942f1
 src/core/forward.c:forward_link_multicast 36aef052df63 db7b2d8077d2
 src/core/forward.c:forward_neighbor b2eb2c679b42 57ff3459c1c3
-src/core/forward.c:forward_netif 59aea783f7f8 6c0e73bf72fe
+src/core/forward.c:forward_netif 59aea783f7f8 e81bd23d6087
 src/core/forward.c:forward_options4 662dffac1d04 67a919a54c52
-src/core/forward.c:forward_owe 05fd01bca065 c9ff39f925fc
+src/core/forward.c:forward_owe 05fd01bca065 27470c38a46e
 src/core/forward.c:forward_redirect6 32fb8f3243fc 62120e655a56
 src/core/forward.c:forward_route4 bd64e2c99779 943334c25e41
 src/core/forward.c:forward_send ada381e29331 eaa1fa55a84a
@@ -3076,7 +3075,7 @@ src/core/forward.c:forward_source_ended ba07e3b2c554 62120e655a56
 src/core/forward.c:forward_source_failed 8bf7d1f045b0 1bc1a50f0e0f
 src/core/forward.c:forward_source_failed6 3c249e5c7275 ec9b0f874305
 src/core/forward.c:forward_wanted ab4d3cfdd298 56dea845a680
-src/core/forward.c:idemip_forward_arrived df44fb88cd78 5351c13c761f
+src/core/forward.c:idemip_forward_arrived df44fb88cd78 86e4fdd647a9
 src/core/forward.c:idemip_forward_if_bind 93fccd975ded 38d59037cc37
 src/core/output.c:idemip_output_arp 724cfd45ec6b 35bb980d0b18
 src/core/output.c:idemip_output_icmp4 b424340ca17f 1998b4de5fc0
@@ -3691,7 +3690,7 @@ src/dhcp/dhcp6.c:idemip_dhcp6_release f9e5d3651d4a 44cea061f22d
 src/dhcp/dhcp6.c:idemip_dhcp6_start e1a4161d9022 b0ebb4ff0edd
 src/dhcp/dhcp6.c:idemip_dhcp6_tick 5bd25a86c903 d5bc18a5f4d2
 src/dhcp/dhcp6.h:IDEMIP_DHCP6_MAX_RT_MIN_S f1df339939e3 9770a881510e
-src/dhcp/dhcp6.h:IDEMIP_DHCP6_PORT_CLIENT 967f60aa3537 8c6d519a2898
+src/dhcp/dhcp6.h:IDEMIP_DHCP6_PORT_CLIENT 967f60aa3537 aa3ddaf30bee
 src/dns/dns.c:dns_advance 2c9338aa45ad 1230b4ed6672
 src/dns/dns.c:dns_answers_read e0cade25cd82 8d5e9e87b36a
 src/dns/dns.c:dns_build_query 275aa318b9fd acac454c1075
@@ -3739,39 +3738,39 @@ src/dns/dns.h:IDEMIP_DNS_RETRY_MAX_MS c3ec1c0597b5 9b9f5a0f297e
 src/dns/dns.h:IDEMIP_DNS_SRC_PORT_MIN 5d35d43cad6e 6ddf7ca2c287
 src/dns/dns.h:IDEMIP_DNS_TRIES_MAX 76bfcbbb1f6a b098e439adeb
 src/dns/resolver.c:idemip_resolver_learn bb6ad3333e04 6a6c5dedda70
-src/dns/resolver.c:idemip_resolver_resolve e11df1afeff2 d1b557b9fe60
-src/dns/resolver.c:idemip_resolver_reverse d7a6e05f91db d36d7a6ceb18
+src/dns/resolver.c:idemip_resolver_resolve e11df1afeff2 7bc619763c77
+src/dns/resolver.c:idemip_resolver_reverse d7a6e05f91db e8762c755012
 src/dns/resolver.c:idemip_resolver_tcp_in 7bc820b798d0 1a0750d66f70
 src/dns/resolver.c:idemip_resolver_udp_in fc777fa6ac33 413448c2cf1b
-src/dns/resolver.c:rslv_answer c79fc2d1ccc8 e9a9169f36e7
+src/dns/resolver.c:rslv_answer c79fc2d1ccc8 3aa72d2af4ed
 src/dns/resolver.c:rslv_arrange 71705e640f5c 6a6c5dedda70
-src/dns/resolver.c:rslv_ask fa4cd8753c27 50f066494197
-src/dns/resolver.c:rslv_ask_tcp 76a895fc02d2 738e4414b3d8
-src/dns/resolver.c:rslv_ask_waits 30ac7f417ac4 e9a9169f36e7
-src/dns/resolver.c:rslv_begin 73886eb6b2a1 ab0156996d05
-src/dns/resolver.c:rslv_checksum d74fd7ada7c5 50f066494197
-src/dns/resolver.c:rslv_close 47fc6ae150c8 ad8b30338348
-src/dns/resolver.c:rslv_connection e1a9a2fd5a90 33a97bac2bcd
-src/dns/resolver.c:rslv_connections 1e2f54352330 33a97bac2bcd
+src/dns/resolver.c:rslv_ask fa4cd8753c27 ece1fa694d43
+src/dns/resolver.c:rslv_ask_tcp 76a895fc02d2 c1166c81b284
+src/dns/resolver.c:rslv_ask_waits 30ac7f417ac4 3aa72d2af4ed
+src/dns/resolver.c:rslv_begin 73886eb6b2a1 dd3df573ca7b
+src/dns/resolver.c:rslv_checksum d74fd7ada7c5 ece1fa694d43
+src/dns/resolver.c:rslv_close 47fc6ae150c8 9e81cea0e34e
+src/dns/resolver.c:rslv_connection e1a9a2fd5a90 e9a7cac51a34
+src/dns/resolver.c:rslv_connections 1e2f54352330 e9a7cac51a34
 src/dns/resolver.c:rslv_count 777a0f909dc8 6a6c5dedda70
-src/dns/resolver.c:rslv_is_bound 82b985218408 0cf89c48ec61
+src/dns/resolver.c:rslv_is_bound 82b985218408 ef8790a8a6a1
 src/dns/resolver.c:rslv_is_link_local 69d4c7a7d90e 6a6c5dedda70
 src/dns/resolver.c:rslv_is_repeated d3f9a67b5a21 6a6c5dedda70
-src/dns/resolver.c:rslv_is_same 3a96cbe7de76 738e4414b3d8
-src/dns/resolver.c:rslv_leave 180516f45300 2ba9c01e7a48
-src/dns/resolver.c:rslv_open b52c3cc11fff 738e4414b3d8
-src/dns/resolver.c:rslv_path 90038e705352 738e4414b3d8
-src/dns/resolver.c:rslv_port 91630a434907 0cf89c48ec61
-src/dns/resolver.c:rslv_random 374d855a0f01 11650472626a
-src/dns/resolver.c:rslv_rank 6dc9e5a46ae7 88fd201bdaad
+src/dns/resolver.c:rslv_is_same 3a96cbe7de76 c1166c81b284
+src/dns/resolver.c:rslv_leave 180516f45300 296b970e7449
+src/dns/resolver.c:rslv_open b52c3cc11fff c1166c81b284
+src/dns/resolver.c:rslv_path 90038e705352 c1166c81b284
+src/dns/resolver.c:rslv_port 91630a434907 ef8790a8a6a1
+src/dns/resolver.c:rslv_random 374d855a0f01 9de0c089e360
+src/dns/resolver.c:rslv_rank 6dc9e5a46ae7 358f3cf0c0db
 src/dns/resolver.c:rslv_read eb06ada968f2 1a0750d66f70
-src/dns/resolver.c:rslv_reverse4 60784e974d8c d36d7a6ceb18
-src/dns/resolver.c:rslv_reverse6 3c2ef9f4814d d36d7a6ceb18
-src/dns/resolver.c:rslv_run 7787bceae51b 39deb7cbca5b
+src/dns/resolver.c:rslv_reverse4 60784e974d8c e8762c755012
+src/dns/resolver.c:rslv_reverse6 3c2ef9f4814d e8762c755012
+src/dns/resolver.c:rslv_run 7787bceae51b 72535ab05c29
 src/dns/resolver.c:rslv_same_set a7b8998ba94b 6a6c5dedda70
-src/dns/resolver.c:rslv_send 2d3d8a763ef9 50f066494197
-src/dns/resolver.c:rslv_step 8a6fe1eaefeb e9a9169f36e7
-src/dns/resolver.c:rslv_tcb 0c11cc507468 7eee87e02d1c
+src/dns/resolver.c:rslv_send 2d3d8a763ef9 ece1fa694d43
+src/dns/resolver.c:rslv_step 8a6fe1eaefeb 3aa72d2af4ed
+src/dns/resolver.c:rslv_tcb 0c11cc507468 411770fa921f
 src/dns/resolver.c:rslv_unchanged 67eede8923a0 6a6c5dedda70
 src/dns/resolver.c:rslv_width 4d8435f97134 e8ddc9ac9a81
 src/ethernet/ethip6.h:IDEMIP_ETHIP6_MULTICAST_PREFIX 5e4ba4925542 d4686ab5c91d
@@ -3912,8 +3911,8 @@ src/idemip_config.h:IDEMIP_ENABLE_DHCP4_CLIENT_ID b77e45bd04b6 c772f0ce1ac9
 src/idemip_config.h:IDEMIP_ENABLE_DHCP4_FORCERENEW 16bdb1bacbff 23d3c26e4009
 src/idemip_config.h:IDEMIP_ENABLE_DHCP4_V6ONLY e4a9a097ed79 cd0e408a5ed5
 src/idemip_config.h:IDEMIP_ENABLE_DHCP_ANONYMITY 9c963bbc13c6 c0bd86bbca46
-src/idemip_config.h:IDEMIP_ENABLE_DNS_EDNS 9f779ecaaf21 d1b557b9fe60
-src/idemip_config.h:IDEMIP_ENABLE_DNS_PTR d02a4055bf0a d1b557b9fe60
+src/idemip_config.h:IDEMIP_ENABLE_DNS_EDNS 9f779ecaaf21 7bc619763c77
+src/idemip_config.h:IDEMIP_ENABLE_DNS_PTR d02a4055bf0a 7bc619763c77
 src/idemip_config.h:IDEMIP_ENABLE_IP4_IDENT 955edb2ae840 80690bda253b
 src/idemip_config.h:IDEMIP_ENABLE_IP4_SECONDARY 5bc36811a9d3 3dc45b8784b0
 src/idemip_config.h:IDEMIP_ENABLE_IP4_SOURCE_ROUTE 82cbe7ff7ebc 1a0750d66f70
@@ -4756,104 +4755,104 @@ src/nd/slaac.c:slaac_set_at c55ed7fabc3f 2775d4e75d76
 src/nd/slaac.c:slaac_set_preferred e78f95bdd6b6 1330709128d9
 src/nd/slaac.c:slaac_set_valid c9247e63319c 1330709128d9
 src/nd/slaac.c:slaac_two_hour_rule f9225d86025d 1330709128d9
-src/netif/ip4_config.c:conf_advertised 3788f4639bd1 d253fc37118f
-src/netif/ip4_config.c:conf_arp 7c36438a8673 f50d657dc342
+src/netif/ip4_config.c:conf_advertised 3788f4639bd1 4088e4d3f13c
+src/netif/ip4_config.c:conf_arp 7c36438a8673 60015c7fce27
 src/netif/ip4_config.c:conf_ask 207e5d416064 a46dda2c787d
 src/netif/ip4_config.c:conf_asks c7381f75a26e 65570730796e
 src/netif/ip4_config.c:conf_begin 58e5c53ba04c b42e62c69f11
 src/netif/ip4_config.c:conf_build e4ce311074b6 f095defe59bf
 src/netif/ip4_config.c:conf_claim 3f4a4e01cc9e e2a43271f3b6
-src/netif/ip4_config.c:conf_class_mask b9848d94de42 761c400dba9a
+src/netif/ip4_config.c:conf_class_mask b9848d94de42 6d193cf842b0
 src/netif/ip4_config.c:conf_decline 41a568e26741 f3ffab4b0a42
-src/netif/ip4_config.c:conf_defaults 716611f8010c cc963b8fef4c
+src/netif/ip4_config.c:conf_defaults 716611f8010c cb6d435ce26c
 src/netif/ip4_config.c:conf_dhcp 87583872ef5c 65570730796e
 src/netif/ip4_config.c:conf_down 700df3a887de de3f6a3e2704
 src/netif/ip4_config.c:conf_due 68e7094e1483 1ee3f0f0f802
-src/netif/ip4_config.c:conf_end 9078a97daaec d253fc37118f
+src/netif/ip4_config.c:conf_end 9078a97daaec 4088e4d3f13c
 src/netif/ip4_config.c:conf_end_local 14ed3defe0b5 b48554eda375
-src/netif/ip4_config.c:conf_enumerate 4003544bf854 d253fc37118f
+src/netif/ip4_config.c:conf_enumerate 4003544bf854 4088e4d3f13c
 src/netif/ip4_config.c:conf_find 746b317ae85c 3b81e6410c04
-src/netif/ip4_config.c:conf_follow 2642ddf6dd44 761c400dba9a
+src/netif/ip4_config.c:conf_follow 2642ddf6dd44 6d193cf842b0
 src/netif/ip4_config.c:conf_forget 378f3847df08 b5231c49abe6
 src/netif/ip4_config.c:conf_group 472013ca56ac 2136a77e0beb
 src/netif/ip4_config.c:conf_group_due e6ec0225821e 2136a77e0beb
-src/netif/ip4_config.c:conf_has_lease 38ce8e257f09 761c400dba9a
+src/netif/ip4_config.c:conf_has_lease 38ce8e257f09 6d193cf842b0
 src/netif/ip4_config.c:conf_has_place 2a0dd2295d6c a29583ec50b1
 src/netif/ip4_config.c:conf_hear ef88e81a6c0b 7be0f8ad1a96
-src/netif/ip4_config.c:conf_interface 31bf1807fc71 3e6ae188abbd
-src/netif/ip4_config.c:conf_is_first c29e5a0b75b1 d253fc37118f
+src/netif/ip4_config.c:conf_interface 31bf1807fc71 3ac9c1fbb9fa
+src/netif/ip4_config.c:conf_is_first c29e5a0b75b1 4088e4d3f13c
 src/netif/ip4_config.c:conf_leases 02a1c622ee2e ea855f88571a
 src/netif/ip4_config.c:conf_local 31c0945fd9dd a29583ec50b1
 src/netif/ip4_config.c:conf_lose ed7aeb2b64ad 3df1c3cdf67e
-src/netif/ip4_config.c:conf_neighbors 3870d4e8eed0 d253fc37118f
+src/netif/ip4_config.c:conf_neighbors 3870d4e8eed0 4088e4d3f13c
 src/netif/ip4_config.c:conf_patience 31fb0ceacc17 a29583ec50b1
 src/netif/ip4_config.c:conf_places fd0e1f1446c7 1ee3f0f0f802
-src/netif/ip4_config.c:conf_post 493871152e64 d253fc37118f
-src/netif/ip4_config.c:conf_put f5f87dda144a 17acb6c1073a
-src/netif/ip4_config.c:conf_random cc3f3097ee82 73b291c600cf
-src/netif/ip4_config.c:conf_rank 693d92862010 d253fc37118f
+src/netif/ip4_config.c:conf_post 493871152e64 4088e4d3f13c
+src/netif/ip4_config.c:conf_put f5f87dda144a 9f820e74d046
+src/netif/ip4_config.c:conf_random cc3f3097ee82 849b2c694b86
+src/netif/ip4_config.c:conf_rank 693d92862010 4088e4d3f13c
 src/netif/ip4_config.c:conf_read 228a50434dfa 3b81e6410c04
 src/netif/ip4_config.c:conf_reset 103eec074ff5 35582266cc87
-src/netif/ip4_config.c:conf_route e378faaad81f d253fc37118f
-src/netif/ip4_config.c:conf_router 7770d229c6f3 a53680715383
-src/netif/ip4_config.c:conf_routers 762cf8e0146a cc963b8fef4c
-src/netif/ip4_config.c:conf_routes a24352a252d7 d253fc37118f
+src/netif/ip4_config.c:conf_route e378faaad81f 4088e4d3f13c
+src/netif/ip4_config.c:conf_router 7770d229c6f3 88b0dedb61a7
+src/netif/ip4_config.c:conf_routers 762cf8e0146a cb6d435ce26c
+src/netif/ip4_config.c:conf_routes a24352a252d7 4088e4d3f13c
 src/netif/ip4_config.c:conf_run 785f46920992 3b81e6410c04
 src/netif/ip4_config.c:conf_send 63a8700e0ef6 f095defe59bf
-src/netif/ip4_config.c:conf_servers 1934863a8c4a d253fc37118f
-src/netif/ip4_config.c:conf_set 0d69d691fe62 df7a75d3b97a
+src/netif/ip4_config.c:conf_servers 1934863a8c4a 4088e4d3f13c
+src/netif/ip4_config.c:conf_set 0d69d691fe62 a0ff15c96230
 src/netif/ip4_config.c:conf_solicited ffec8c052bee 088e9ab0c502
-src/netif/ip4_config.c:conf_take bba8839d778c d253fc37118f
-src/netif/ip4_config.c:conf_tell 4b782b9d9582 d1a29bfb2647
-src/netif/ip4_config.c:conf_test 7dc0a0bce8ec 155c01eebc2f
+src/netif/ip4_config.c:conf_take bba8839d778c 4088e4d3f13c
+src/netif/ip4_config.c:conf_tell 4b782b9d9582 00a0c16feac3
+src/netif/ip4_config.c:conf_test 7dc0a0bce8ec 3e81677c1266
 src/netif/ip4_config.c:conf_timed 01922b46a9a7 3b81e6410c04
 src/netif/ip4_config.c:conf_use 370cb07042b0 3b81e6410c04
-src/netif/ip4_config.c:conf_withdraw 1ec6053b300f d253fc37118f
-src/netif/ip4_config.c:conf_write 54aa6687b4ed d253fc37118f
+src/netif/ip4_config.c:conf_withdraw 1ec6053b300f 4088e4d3f13c
+src/netif/ip4_config.c:conf_write 54aa6687b4ed 4088e4d3f13c
 src/netif/ip4_config.c:idemip_ip4_config_assign bee6d39e22f2 3b81e6410c04
 src/netif/ip4_config.c:idemip_ip4_config_bind 0c1d9dc494f8 1e606d4bc277
 src/netif/ip4_config.c:idemip_ip4_config_router_in 51c4352293e0 088e9ab0c502
-src/netif/ip6_config.c:conf6_ask 059abf1f425a 40e4ecde97cd
+src/netif/ip6_config.c:conf6_ask 059abf1f425a c4f167657fec
 src/netif/ip6_config.c:conf6_associate 42c010e06ee0 1068e173a229
-src/netif/ip6_config.c:conf6_begin 3008d40ac790 c407886722ad
-src/netif/ip6_config.c:conf6_begin_client 0fd707a85149 30b2f9a6de6b
-src/netif/ip6_config.c:conf6_build 106c8a00c64f 40e4ecde97cd
-src/netif/ip6_config.c:conf6_choose 58df28a56873 40e4ecde97cd
-src/netif/ip6_config.c:conf6_choose_list 16db0d22b9ea 2e046cc6b241
-src/netif/ip6_config.c:conf6_choose_refresh 3533ac020af1 5d406b28a075
-src/netif/ip6_config.c:conf6_client 7021cb4f9136 d9e68a5a51e1
-src/netif/ip6_config.c:conf6_confirm ef97bb0cffee 2a67a36bd09b
-src/netif/ip6_config.c:conf6_decline 09dcbba00065 40e4ecde97cd
-src/netif/ip6_config.c:conf6_delegates_all 4ffa527ccf75 732d0e973479
-src/netif/ip6_config.c:conf6_do 185d679f07be 40e4ecde97cd
-src/netif/ip6_config.c:conf6_down 91f1f6705320 40e4ecde97cd
-src/netif/ip6_config.c:conf6_follow 0d5bba268ce5 80ea23b323c6
-src/netif/ip6_config.c:conf6_give dabc4905f7ea da69f3bd013f
-src/netif/ip6_config.c:conf6_hint 228f9fdaadad 1a83c6cee76e
-src/netif/ip6_config.c:conf6_in c3e955de80c0 1e881863c3fd
-src/netif/ip6_config.c:conf6_interface e932a03b43a5 54c657b84793
-src/netif/ip6_config.c:conf6_listed 9f5195ffb68d 76ebd3d45dee
-src/netif/ip6_config.c:conf6_local 72597912dbe3 f5f98f872db5
-src/netif/ip6_config.c:conf6_moved cba8abbce1fe 285c5219a6ff
+src/netif/ip6_config.c:conf6_begin 3008d40ac790 8faea90cb0ce
+src/netif/ip6_config.c:conf6_begin_client 0fd707a85149 b5183f4c4866
+src/netif/ip6_config.c:conf6_build 106c8a00c64f c4f167657fec
+src/netif/ip6_config.c:conf6_choose 58df28a56873 c4f167657fec
+src/netif/ip6_config.c:conf6_choose_list 16db0d22b9ea 612adda9c84e
+src/netif/ip6_config.c:conf6_choose_refresh 3533ac020af1 00b795c8ed44
+src/netif/ip6_config.c:conf6_client 7021cb4f9136 82005506c1aa
+src/netif/ip6_config.c:conf6_confirm ef97bb0cffee 8eb1a061dfb1
+src/netif/ip6_config.c:conf6_decline 09dcbba00065 c4f167657fec
+src/netif/ip6_config.c:conf6_delegates_all 4ffa527ccf75 3ac5da75b936
+src/netif/ip6_config.c:conf6_do 185d679f07be c4f167657fec
+src/netif/ip6_config.c:conf6_down 91f1f6705320 c4f167657fec
+src/netif/ip6_config.c:conf6_follow 0d5bba268ce5 26ab9746ec93
+src/netif/ip6_config.c:conf6_give dabc4905f7ea 62a757ec2980
+src/netif/ip6_config.c:conf6_hint 228f9fdaadad 660bc6d20e63
+src/netif/ip6_config.c:conf6_in c3e955de80c0 fea87f76d88e
+src/netif/ip6_config.c:conf6_interface e932a03b43a5 efb138171afb
+src/netif/ip6_config.c:conf6_listed 9f5195ffb68d a8e0d6870ea8
+src/netif/ip6_config.c:conf6_local 72597912dbe3 07ae70960daa
+src/netif/ip6_config.c:conf6_moved cba8abbce1fe 42eee1136b1e
 src/netif/ip6_config.c:conf6_named_prefixes 57abb4f4d6d9 1068e173a229
-src/netif/ip6_config.c:conf6_note f967ebe857b5 2a67a36bd09b
-src/netif/ip6_config.c:conf6_prefixes 79abce7746ca 9d6edffd878d
-src/netif/ip6_config.c:conf6_random 522df3afc664 fc1b3505b270
-src/netif/ip6_config.c:conf6_recent 3692f6c9362d 5d406b28a075
-src/netif/ip6_config.c:conf6_send d9a1136cd59b 40e4ecde97cd
-src/netif/ip6_config.c:conf6_servers be508442c923 c407886722ad
-src/netif/ip6_config.c:conf6_start 8d078dbcfcd9 fc1b3505b270
-src/netif/ip6_config.c:conf6_step 03c4058a815c 40e4ecde97cd
-src/netif/ip6_config.c:conf6_subnets ff08c29d1388 56cabca15993
-src/netif/ip6_config.c:conf6_sync 95109afb3b9b 00478a58ac19
-src/netif/ip6_config.c:conf6_take fe75d69ded0a 56cabca15993
-src/netif/ip6_config.c:conf6_tell eab079e3db82 da69f3bd013f
-src/netif/ip6_config.c:conf6_up 59cefc6642c6 117e278e670c
-src/netif/ip6_config.c:conf6_want 45dad8aeaf4c 732d0e973479
-src/netif/ip6_config.c:conf6_widen ae9ac0c67653 30b2f9a6de6b
+src/netif/ip6_config.c:conf6_note f967ebe857b5 8eb1a061dfb1
+src/netif/ip6_config.c:conf6_prefixes 79abce7746ca fd51d853be8c
+src/netif/ip6_config.c:conf6_random 522df3afc664 8d037f520566
+src/netif/ip6_config.c:conf6_recent 3692f6c9362d 00b795c8ed44
+src/netif/ip6_config.c:conf6_send d9a1136cd59b c4f167657fec
+src/netif/ip6_config.c:conf6_servers be508442c923 8faea90cb0ce
+src/netif/ip6_config.c:conf6_start 8d078dbcfcd9 8d037f520566
+src/netif/ip6_config.c:conf6_step 03c4058a815c c4f167657fec
+src/netif/ip6_config.c:conf6_subnets ff08c29d1388 83dc7ebe0dbc
+src/netif/ip6_config.c:conf6_sync 95109afb3b9b 1e84910c90a9
+src/netif/ip6_config.c:conf6_take fe75d69ded0a 83dc7ebe0dbc
+src/netif/ip6_config.c:conf6_tell eab079e3db82 62a757ec2980
+src/netif/ip6_config.c:conf6_up 59cefc6642c6 cb886e29a0e9
+src/netif/ip6_config.c:conf6_want 45dad8aeaf4c 3ac5da75b936
+src/netif/ip6_config.c:conf6_widen ae9ac0c67653 b5183f4c4866
 src/netif/ip6_config.c:idemip_ip6_config_dhcp_in fdfe3e622776 2ac8867fc7e5
 src/netif/ip6_config.c:idemip_ip6_config_release ef936169f458 db6b3cc4d427
-src/netif/ip6_config.c:idemip_ip6_config_tick e1fcdd7cf15c 40e4ecde97cd
+src/netif/ip6_config.c:idemip_ip6_config_tick e1fcdd7cf15c c4f167657fec
 src/netif/ip6_subnets.c:idemip_ip6_subnets_generate c863116cc5aa 43eeb9c23a46
 src/netif/ip6_subnets.c:idemip_ip6_subnets_if_bind 22c70b5cc615 b95a5896e3cc
 src/netif/ip6_subnets.c:idemip_ip6_subnets_learn 9b13d500c537 dac758e19a02
@@ -6120,6 +6119,7 @@ test_dispatch.test_the_acknowledgment_of_the_batch_carries_the_delayed_acknowled
 test_dispatch.test_the_all_nodes_address_identifies_this_host
 test_dispatch.test_the_binding_of_a_datagram_is_found_by_its_two_ends
 test_dispatch.test_the_echo_reply_this_path_builds_takes_its_two_out_counters
+test_dispatch.test_the_headers_of_ipsec_go_to_the_caller
 test_dispatch.test_the_icmp_errors_have_a_rate_limit
 test_dispatch.test_the_icmpv6_echo_reply_this_path_builds_takes_its_two_out_counters
 test_dispatch.test_the_igmp_report_delay_is_drawn_from_the_random_word_and_not_the_clock
@@ -8206,6 +8206,7 @@ test_router_link.test_a_query_goes_out_at_the_time_of_its_tick
 test_router_link.test_a_query_of_one_source_lowers_its_timer
 test_router_link.test_a_query_that_finds_no_place_waits
 test_router_link.test_a_request_to_a_group_has_a_reply_from_the_network_of_its_sender
+test_router_link.test_a_router_reads_the_same_packets_when_they_are_for_itself
 test_router_link.test_a_router_that_is_a_member_has_the_group_too
 test_router_link.test_a_source_route_longer_than_the_buffer_is_dropped
 test_router_link.test_a_tick_with_no_receive_path_drops_the_datagram
@@ -9257,15 +9258,23 @@ test_vlan.test_the_s_tag_ethertype_is_88a8
 test_vlan.test_the_tag_sits_in_the_type_field_and_adds_four_octets
 test_vlan.test_the_vlan_id_range_is_the_stated_one
 test_vlan.test_two_borrows_share_no_byte
+test_wire_audit.test_the_audit_catches_a_frame_of_802_3
+test_wire_audit.test_the_audit_catches_a_hop_by_hop_option
+test_wire_audit.test_the_audit_catches_a_question_to_a_group
+test_wire_audit.test_the_audit_catches_a_redirect_for_a_network
 test_wire_audit.test_the_audit_catches_a_retired_icmp_message
 test_wire_audit.test_the_audit_catches_a_routing_header
 test_wire_audit.test_the_audit_catches_a_timestamp_option
 test_wire_audit.test_the_audit_catches_an_edns_option
+test_wire_audit.test_the_audit_catches_an_experimental_number
 test_wire_audit.test_the_audit_catches_an_experimental_tcp_option
+test_wire_audit.test_the_audit_catches_an_extension_structure
 test_wire_audit.test_the_audit_catches_an_option_of_dhcpv6_that_is_not_sent
 test_wire_audit.test_the_audit_catches_an_unknown_ipv4_option
+test_wire_audit.test_the_audit_catches_another_question
 test_wire_audit.test_the_audit_catches_ecn_on_a_segment_with_no_data
 test_wire_audit.test_the_audit_catches_the_name_of_a_host_in_dhcp
+test_wire_audit.test_the_audit_catches_the_other_fields_of_dhcp
 test_wire_audit.test_the_audit_catches_the_udp_options_that_are_not_sent
 test_wire_audit.test_the_audit_finds_the_udp_options_behind_an_odd_length
 test_wire_audit.test_the_audit_reads_a_tagged_frame_and_no_later_fragment
