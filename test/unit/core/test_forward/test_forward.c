@@ -9,6 +9,7 @@
 #include "src/core/forward.h"
 
 #include "src/icmp/icmp.h"
+#include "src/icmp/icmp_defines.h"
 #include "src/icmp/icmpv6.h"
 #include "src/icmp/icmpv6_defines.h"
 #include "support/router.h"
@@ -478,6 +479,48 @@ void test_the_options_of_a_datagram(void)
     silent();
 #else
     TEST_IGNORE_MESSAGE("the build has no option of a router");
+#endif
+}
+
+// A route can name an interface that has no address yet, or none any more. It is no way out: the Record Route option
+// would get 0.0.0.0, and an ARP Request with that sender is a probe. The source learns that there is no route.
+//
+// RFC 1812 sec 4.2.2.2: "When a router inserts its address into such an option, it MUST use the IP address of the
+// logical interface on which the packet is being sent."
+void test_an_interface_with_no_address_is_no_way_out(void)
+{
+#if IDEMIP_ENABLE_IPV4
+    NetifIo *const nf = IDEMIP_NETIF_IO(r.netif);
+    r_route4(R4_FAR & R4_MASK, R4_MASK, R4_GATEWAY, 1u, 0u);
+    r_learn4(1u, R4_GATEWAY, r_gateway_mac);
+    for (unsigned c = 0u; c < 3u; c++)
+    {
+        nf->addr4_args =
+            (NetifAddr4Args){.addr = (c == 1u) ? 0u : R4_OWN1, .netmask = (c == 1u) ? 0u : R4_MASK, .index = 1u};
+        Netif.set_addr4(r.netif);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nf->status);
+        r_logged = 0u;
+        embed_u8 *const ip = r_datagram4(R4_HOST0, R4_FAR, 8u, 8u);
+        static const embed_u8 record[7] = {IDEMIP_IP4_OPT_RR, 7u, 4u, 0u, 0u, 0u, 0u};
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = ip + IDEMIP_IPV4_HDR_LEN, .src = record,
+                   .bytes = EMBED_SIZEOF(record));
+        idemip_ip4_recksum(ip);
+        if (c == 1u)
+        {
+            TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, from(0u));
+            owes((embed_u8)IDEMIP_ICMP_DEST_UNREACHABLE, (embed_u8)IDEMIP_ICMP_DU_NET, 0u);
+            TEST_ASSERT_EQUAL_UINT(0u, r_logged);
+            continue;
+        }
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, from(0u));
+#if IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
+        const embed_u8 *const out = r_sent(0u, 1u, r_gateway_mac) + IDEMIP_IPV4_HDR_LEN;
+        TEST_ASSERT_EQUAL_HEX32(
+            R4_OWN1, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = out + 3, .width = MMGR_ENDIAN_32));
+#endif
+    }
+#else
+    TEST_IGNORE_MESSAGE("IPv4 is off");
 #endif
 }
 

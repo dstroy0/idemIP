@@ -400,7 +400,10 @@ IdemIpPathError idemip_ip4_path_forward(const Ip4PathArgs *ask, Ip4Path *path)
         path->cast = scan.directed ? IDEMIP_PATH_BROADCAST : IDEMIP_PATH_UNICAST;
         path->direct = EMBED_TRUE;
     }
-    else if (route->status == IDEMIP_OK && route->netif < IDEMIP_NETIF_COUNT)
+    // RFC 1812 sec 4.2.2.2 has a router put the address of this interface into an option, so one with none is no way
+    // out.
+    else if (route->status == IDEMIP_OK && route->netif < IDEMIP_NETIF_COUNT &&
+             path4_netif(ask, route->netif)->addr != 0u)
     {
         path->netif = route->netif;
         path->next_hop = route->path.next_hop;

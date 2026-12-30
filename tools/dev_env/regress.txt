@@ -363,3 +363,28 @@ src/nd/nd6.c
 test_output6.test_one_destination_goes_back_to_the_better_router
 -    if (was_suspect && !nd6_suspect(n->state))
 +    if (was_suspect && nd6_suspect(n->state))
+
+[a client with a lease has the limit of its Solicit for an Information-request]
+src/dhcp/dhcp6.c
+test_dhcp6.test_a_client_with_a_lease_has_the_limit_of_its_information_request
+-        return ctx->max_rt[DHCP6_MAX_RT_INF].ms;
++        return ctx->max_rt[ctx->cfg->stateless ? DHCP6_MAX_RT_INF : DHCP6_MAX_RT_SOL].ms;
+
+[a Reply with another limit puts the default back]
+src/dhcp/dhcp6.c
+test_dhcp6.test_a_later_reply_gives_a_new_limit
+-    if (!offers)
++    if (EMBED_FALSE)
+
+[the limit of an earlier Solicit is one that a later Advertise must agree with]
+src/dhcp/dhcp6.c
+test_dhcp6.test_a_new_solicit_has_the_value_of_its_own_advertise
+-        ctx->max_rt[i].seen_s = 0u;
++        ctx->max_rt[i].seen_s += 0u;
+
+[a router sends by an interface that has no address]
+src/ip/ip4_path.c
+test_forward.test_an_interface_with_no_address_is_no_way_out
+-    else if (route->status == IDEMIP_OK && route->netif < IDEMIP_NETIF_COUNT &&
+-             path4_netif(ask, route->netif)->addr != 0u)
++    else if (route->status == IDEMIP_OK && route->netif < IDEMIP_NETIF_COUNT)

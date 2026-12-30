@@ -4385,7 +4385,7 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_PD_MAX >= 1u && IDEMIP_DHCP6_PD_MAX <= 64u,
      (IDEMIP_ENABLE_DHCP6_PD * (16u + (IDEMIP_DHCP6_PD_MAX * (29u + (21u * IDEMIP_ENABLE_DHCP6_PD_EXCLUDE))))))
 #ifndef IDEMIP_DHCP6_CTX_BYTES
 #define IDEMIP_DHCP6_CTX_BYTES                                                                                         \
-    (424u + (8u * IDEMIP_ENABLE_DHCP_ANONYMITY) + (152u * IDEMIP_ENABLE_DHCP6_RECONFIGURE) +                           \
+    (440u + (8u * IDEMIP_ENABLE_DHCP_ANONYMITY) + (152u * IDEMIP_ENABLE_DHCP6_RECONFIGURE) +                           \
      (IDEMIP_ENABLE_DHCP6_PD *                                                                                         \
       (32u + (72u * IDEMIP_DHCP6_PD_MAX) + (IDEMIP_ENABLE_DHCP6_PD_EXCLUDE * (16u + (32u * IDEMIP_DHCP6_PD_MAX))))))
 #endif

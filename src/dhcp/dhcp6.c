@@ -60,6 +60,30 @@ typedef struct
     embed_u32 t2_s;
 } Dhcp6Times;
 
+// The two limits that a server can give, sec 21.24 and sec 21.25. A client with a lease has both, because a Reconfigure
+// can ask it for an Information-request.
+#define DHCP6_MAX_RT_SOL 0u
+#define DHCP6_MAX_RT_INF 1u
+#define DHCP6_MAX_RT_COUNT 2u
+
+typedef struct
+{
+    embed_u32 ms;     ///< the MRT that the client runs with
+    embed_u32 seen_s; ///< the first value of an Advertise of this exchange, 0 when none has
+    embed_bool split; ///< two of them disagreed, so sec 18.2.9 holds the default
+} Dhcp6MaxRt;
+
+// The option of each limit, and its default in sec 7.6 Table 1.
+typedef struct
+{
+    embed_u32 ms;
+    embed_u16 code;
+} Dhcp6MaxRtRow;
+
+static const Dhcp6MaxRtRow g_dhcp6_max_rt[DHCP6_MAX_RT_COUNT] = {
+    {.ms = IDEMIP_DHCP6_SOL_MAX_RT_MS, .code = IDEMIP_DHCP6_OPT_SOL_MAX_RT},
+    {.ms = IDEMIP_DHCP6_INF_MAX_RT_MS, .code = IDEMIP_DHCP6_OPT_INF_MAX_RT}};
+
 // The one definition, private to this TU. The sec 15 retransmission variables RT and the retry count
 // sit beside the T1, the T2 and the lifetimes, all as millisecond deadlines against the clock tick
 // hands in. The server's DUID is its own region; only its length is here.
@@ -79,15 +103,13 @@ typedef struct
     embed_u16 status_code;     ///< sec 21.13, what the last Reply carried
     embed_u32 xid;             ///< sec 8, the low 24 bits
     embed_stored_u64 now_ms;
-    embed_u32 tick_ms;                ///< the last reading of the caller's 32-bit millisecond clock
-    embed_u32 tick_hi;                ///< its high word, raised each time that reading wraps
-    embed_u32 rt_ms;                  ///< sec 15 RT, the current retransmission timeout
-    embed_stored_u64 retry_ms;        ///< when the message goes out again
-    embed_stored_u64 started_ms;      ///< when the first message went out, which sec 21.9 elapsed-time counts from
-    embed_stored_u64 full_ms;         ///< when the sec 14.1 bucket is full again
-    embed_u32 max_rt_ms;              ///< the sec 21.24 or sec 21.25 MRT this client runs with
-    embed_u32 max_rt_seen_s;          ///< the first value this exchange carried, 0 when none has
-    embed_bool max_rt_split;          ///< two of them disagreed, so sec 18.2.9 holds the default
+    embed_u32 tick_ms;           ///< the last reading of the caller's 32-bit millisecond clock
+    embed_u32 tick_hi;           ///< its high word, raised each time that reading wraps
+    embed_u32 rt_ms;             ///< sec 15 RT, the current retransmission timeout
+    embed_stored_u64 retry_ms;   ///< when the message goes out again
+    embed_stored_u64 started_ms; ///< when the first message went out, which sec 21.9 elapsed-time counts from
+    embed_stored_u64 full_ms;    ///< when the sec 14.1 bucket is full again
+    Dhcp6MaxRt max_rt[DHCP6_MAX_RT_COUNT];
     Dhcp6Times times[DHCP6_IA_COUNT]; ///< a stateless client holds its refresh time in the first
     Dhcp6Lease lease[DHCP6_LEASE_COUNT];
 #if IDEMIP_ENABLE_DHCP_ANONYMITY
@@ -348,8 +370,9 @@ static embed_u32 dhcp6_mrt_ms(embed_u8 state, const Dhcp6Ctx *ctx)
     switch (state)
     {
     case IDEMIP_DHCP6_SOLICITING:
+        return ctx->max_rt[DHCP6_MAX_RT_SOL].ms;
     case IDEMIP_DHCP6_INFO_REQUESTING:
-        return ctx->max_rt_ms;
+        return ctx->max_rt[DHCP6_MAX_RT_INF].ms;
     case IDEMIP_DHCP6_REQUESTING:
         return IDEMIP_DHCP6_REQ_MAX_RT_MS;
     case IDEMIP_DHCP6_CONFIRMING:
@@ -1204,6 +1227,12 @@ static void dhcp6_begin(Dhcp6Ctx *ctx, embed_u8 state)
     ctx->owed = 0u;
     ctx->retries = 0u;
     ctx->rt_ms = 0u;
+    // The Advertise messages of this exchange are the ones that must agree (sec 18.2.9).
+    for (embed_u8 i = 0u; i < DHCP6_MAX_RT_COUNT; i++)
+    {
+        ctx->max_rt[i].seen_s = 0u;
+        ctx->max_rt[i].split = EMBED_FALSE;
+    }
     ctx->moved = EMBED_FALSE;
     ctx->hold = EMBED_FALSE;
 #if IDEMIP_ENABLE_DHCP6_RECONFIGURE
@@ -1216,6 +1245,15 @@ static void dhcp6_begin(Dhcp6Ctx *ctx, embed_u8 state)
     ctx->status_code = 0u;
 }
 
+// The defaults of sec 7.6 Table 1, which sec 21.24 and sec 21.25 let a server override.
+static void dhcp6_default_max_rt(Dhcp6Ctx *ctx)
+{
+    for (embed_u8 i = 0u; i < DHCP6_MAX_RT_COUNT; i++)
+    {
+        ctx->max_rt[i] = (Dhcp6MaxRt){.ms = g_dhcp6_max_rt[i].ms};
+    }
+}
+
 // sec 21.24 and sec 21.25: an override is taken only when "60 <= value <= 86400", and is otherwise
 // ignored.
 //
@@ -1224,12 +1262,13 @@ static void dhcp6_begin(Dhcp6Ctx *ctx, embed_u8 state)
 // RFC 9915 sec 21.25: "the client MUST set its internal INF_MAX_RT parameter to the value contained in the INF_MAX_RT
 // option."
 // RFC 9915 sec 18.2.9: "MUST process an included SOL_MAX_RT option"
+// RFC 9915 sec 18.2.9: "MUST process an included INF_MAX_RT option"
 // RFC 7084 sec 4.2: "The CE router MUST support the SOL_MAX_RT option"
-static void dhcp6_take_max_rt(Dhcp6Ctx *ctx, const embed_u8 *opts, embed_word olen)
+static void dhcp6_take_max_rt(Dhcp6Ctx *ctx, embed_u8 which, embed_bool offers, const embed_u8 *opts, embed_word olen)
 {
     embed_u16 dlen = 0u;
-    embed_u16 code = ctx->cfg->stateless ? IDEMIP_DHCP6_OPT_INF_MAX_RT : IDEMIP_DHCP6_OPT_SOL_MAX_RT;
-    const embed_u8 *d = dhcp6_find(opts, olen, code, &dlen);
+    Dhcp6MaxRt *const limit = &ctx->max_rt[which];
+    const embed_u8 *d = dhcp6_find(opts, olen, g_dhcp6_max_rt[which].code, &dlen);
     if (d == EMBED_NULL || dlen != IDEMIP_DHCP6_MAX_RT_LEN)
     {
         return;
@@ -1244,18 +1283,24 @@ static void dhcp6_take_max_rt(Dhcp6Ctx *ctx, const embed_u8 *opts, embed_word ol
     // Advertise messages that contained the corresponding option specified the same value; otherwise,
     // it should use the default value." The first value this exchange carried is remembered, and a
     // later one that differs puts the default back for the rest of it.
-    if (ctx->max_rt_split)
+    // A Reply is the one message of its server, so its value is the one to run with.
+    if (!offers)
+    {
+        limit->ms = s * 1000u;
+        return;
+    }
+    if (limit->split)
     {
         return;
     }
-    if (ctx->max_rt_seen_s != 0u && ctx->max_rt_seen_s != s)
+    if (limit->seen_s != 0u && limit->seen_s != s)
     {
-        ctx->max_rt_split = EMBED_TRUE;
-        ctx->max_rt_ms = ctx->cfg->stateless ? IDEMIP_DHCP6_INF_MAX_RT_MS : IDEMIP_DHCP6_SOL_MAX_RT_MS;
+        limit->split = EMBED_TRUE;
+        limit->ms = g_dhcp6_max_rt[which].ms;
         return;
     }
-    ctx->max_rt_seen_s = s;
-    ctx->max_rt_ms = s * 1000u;
+    limit->seen_s = s;
+    limit->ms = s * 1000u;
 }
 
 // sec 21.3, the server's DUID out of the message and into its own region. sec 11.1 bounds it at
@@ -2123,8 +2168,7 @@ void idemip_dhcp6_bind(embed_u8 *work)
     ctx->status_code = 0u;
     // The borrow can hold the server and the leases of another configuration.
     dhcp6_forget_lease(work);
-    // sec 7.6 Table 1 until sec 21.24 or sec 21.25 overrides it.
-    ctx->max_rt_ms = cfg->stateless ? IDEMIP_DHCP6_INF_MAX_RT_MS : IDEMIP_DHCP6_SOL_MAX_RT_MS;
+    dhcp6_default_max_rt(ctx);
     dhcp6_publish(work);
     io->status = IDEMIP_OK;
 }
@@ -2193,9 +2237,7 @@ void idemip_dhcp6_stop(embed_u8 *work)
     ctx->retries = 0u;
     ctx->rt_ms = 0u;
     ctx->status_code = 0u;
-    ctx->max_rt_seen_s = 0u;
-    ctx->max_rt_split = EMBED_FALSE;
-    ctx->max_rt_ms = ctx->cfg->stateless ? IDEMIP_DHCP6_INF_MAX_RT_MS : IDEMIP_DHCP6_SOL_MAX_RT_MS;
+    dhcp6_default_max_rt(ctx);
     io->msg_type = 0u;
     io->len = 0u;
     dhcp6_drop_config(io);
@@ -2394,7 +2436,9 @@ void idemip_dhcp6_input(embed_u8 *work)
     // sec 18.2.9 and sec 18.2.10: the SOL_MAX_RT and INF_MAX_RT options are processed "even if the
     // message contains a Status Code option indicating a failure", and even when the message is then
     // discarded.
-    dhcp6_take_max_rt(ctx, opts, olen);
+    const embed_bool offers = (embed_bool)(type == (embed_u8)IDEMIP_DHCP6_ADVERTISE);
+    dhcp6_take_max_rt(ctx, DHCP6_MAX_RT_SOL, offers, opts, olen);
+    dhcp6_take_max_rt(ctx, DHCP6_MAX_RT_INF, offers, opts, olen);
     embed_u16 status = dhcp6_status_of(opts, olen);
 
     if (type == (embed_u8)IDEMIP_DHCP6_ADVERTISE)

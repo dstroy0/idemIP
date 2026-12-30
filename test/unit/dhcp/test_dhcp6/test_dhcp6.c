@@ -570,10 +570,9 @@ static embed_u32 rand_bound(embed_u32 x)
 
 // The whole sec 18.2.1 to sec 18.2.10.1 run: Solicit, an Advertise of preference 255, a Request, and
 // a Reply that assigns the lease at the given times.
-static void to_bound(embed_u8 *w, const IdemIpDhcp6Cfg *cfg, embed_u32 t1, embed_u32 t2, embed_u32 preferred,
-                     embed_u32 valid)
+static void solicit_to_bound(embed_u8 *w, const IdemIpDhcp6Cfg *cfg, embed_u32 t1, embed_u32 t2, embed_u32 preferred,
+                             embed_u32 valid)
 {
-    arm_start(w, cfg, 0x00ABCDEFu);
     build(w);
     msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
     msg_clientid(cfg);
@@ -592,6 +591,13 @@ static void to_bound(embed_u8 *w, const IdemIpDhcp6Cfg *cfg, embed_u32 t1, embed
     feed(w);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP6_IO(w)->status);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_BOUND, IDEMIP_DHCP6_IO(w)->state);
+}
+
+static void to_bound(embed_u8 *w, const IdemIpDhcp6Cfg *cfg, embed_u32 t1, embed_u32 t2, embed_u32 preferred,
+                     embed_u32 valid)
+{
+    arm_start(w, cfg, 0x00ABCDEFu);
+    solicit_to_bound(w, cfg, t1, t2, preferred, valid);
 }
 
 // --- the wait ------------------------------------------------------------------
@@ -3564,6 +3570,52 @@ void test_an_identifier_this_client_cannot_hold_or_does_not_own_is_refused(void)
                                   "a Reply naming another client's DUID was taken");
 }
 
+// The value of an earlier Solicit is no value of a later one, so a server that gives another one then is taken.
+void test_a_new_solicit_has_the_value_of_its_own_advertise(void)
+{
+    arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
+    build(work_a);
+    embed_u32 now = 0u;
+    for (unsigned turn = 0u; turn < 2u; turn++)
+    {
+        // The first Solicit ends with a Request that no server answers, and the client then looks for a server again.
+        msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, IDEMIP_DHCP6_IO(work_a)->xid);
+        msg_clientid(&g_cfg_a);
+        msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
+        put32(msg_opt(IDEMIP_DHCP6_OPT_SOL_MAX_RT, IDEMIP_DHCP6_MAX_RT_LEN), (turn == 0u) ? 60u : 120u);
+        if (turn == 0u)
+        {
+            msg_pref(IDEMIP_DHCP6_PREF_IMMEDIATE);
+            msg_ia_na(g_cfg_a.iaid, 0u, 0u, g_lease, 100u, 200u, 0, 0u);
+        }
+        feed(work_a);
+        for (embed_u32 step = 0u; step < 40u && turn == 0u; step++)
+        {
+            tick(work_a, now, 0u);
+            (void)build(work_a);
+            if (IDEMIP_DHCP6_IO(work_a)->state != IDEMIP_DHCP6_REQUESTING)
+            {
+                break;
+            }
+            now = due_at_from(work_a, now, now + (4u * IDEMIP_DHCP6_REQ_MAX_RT_MS), 0u);
+        }
+        TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_SOLICITING, IDEMIP_DHCP6_IO(work_a)->state);
+        if (turn == 0u)
+        {
+            tick(work_a, now, 0u);
+            (void)build(work_a);
+        }
+    }
+    embed_u32 rt = 0u;
+    for (embed_u32 step = 0u; step < 14u; step++)
+    {
+        rt = due_at_from(work_a, now, now + (4u * IDEMIP_DHCP6_SOL_MAX_RT_MS), 0u) - now;
+        now += rt;
+        tick(work_a, now, 0u);
+    }
+    TEST_ASSERT_UINT32_WITHIN(rand_bound(120000u), 120000u, rt);
+}
+
 // sec 18.2.9: "A client SHOULD only update its SOL_MAX_RT and INF_MAX_RT values if all received
 // Advertise messages that contained the corresponding option specified the same value". Two servers
 // answering one Solicit with the same value are that agreement, and the value they agreed on is the
@@ -5016,12 +5068,12 @@ static IdemIpStatus reconfigure(embed_u8 *w, embed_u8 asked, embed_u32 replay)
 }
 
 // A Reply to the Renew that the client has out, with the lease again.
-static void renewed(embed_u8 *w, const embed_u8 *server, embed_bool accept, embed_u32 replay)
+static void renewed_for(embed_u8 *w, const embed_u8 *server, embed_bool accept, embed_u32 replay, embed_u32 t1)
 {
     msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(w)->xid);
     msg_clientid(&g_cfg_re);
     msg_serverid(server, 8u);
-    msg_ia_na(g_cfg_re.iaid, 100u, 200u, g_lease, 300u, 400u, 0, 0u);
+    msg_ia_na(g_cfg_re.iaid, t1, 2u * t1, g_lease, 3u * t1, 4u * t1, 0, 0u);
     if (accept)
     {
         (void)msg_opt(IDEMIP_DHCP6_OPT_RECONF_ACCEPT, 0u);
@@ -5029,6 +5081,11 @@ static void renewed(embed_u8 *w, const embed_u8 *server, embed_bool accept, embe
     (void)msg_auth(1u, replay, g_key);
     feed(w);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_BOUND, IDEMIP_DHCP6_IO(w)->state);
+}
+
+static void renewed(embed_u8 *w, const embed_u8 *server, embed_bool accept, embed_u32 replay)
+{
+    renewed_for(w, server, accept, replay, 100u);
 }
 
 // A client at 10 seconds with a lease of 400, and with a Renew that is out.
@@ -5078,6 +5135,91 @@ void test_a_reconfigure_starts_the_exchange_that_the_server_asks_for(void)
         TEST_ASSERT_TRUE(build(work_a) > 0u);
         TEST_ASSERT_EQUAL_HEX8(asked[i], g_out[0]);
         renewed(work_a, g_sduid, EMBED_FALSE, 1u);
+    }
+}
+
+// A server can change the limit. The rule about two values that differ is for the Advertise messages of one Solicit,
+// and a Reply gives the one that the client then runs with.
+//
+// RFC 9915 sec 21.25: "the client MUST set its internal INF_MAX_RT parameter to the value contained in the INF_MAX_RT
+// option."
+void test_a_later_reply_gives_a_new_limit(void)
+{
+    static const embed_u32 limits_s[3] = {IDEMIP_DHCP6_MAX_RT_MIN_S, 300u, 120u};
+    arm_start(work_b, &g_cfg_b, 0x00112233u);
+    for (unsigned c = 0u; c < 3u; c++)
+    {
+        msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(work_b)->xid);
+        msg_clientid(&g_cfg_b);
+        msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
+        put32(msg_opt(IDEMIP_DHCP6_OPT_INF_MAX_RT, IDEMIP_DHCP6_MAX_RT_LEN), limits_s[c]);
+        msg_status((embed_u16)IDEMIP_DHCP6_STATUS_UNSPEC_FAIL);
+        feed(work_b);
+    }
+    embed_u32 now = 0u;
+    embed_u32 rt = 0u;
+    for (embed_u32 step = 0u; step < 14u; step++)
+    {
+        rt = due_at_from(work_b, now, now + (4u * IDEMIP_DHCP6_INF_MAX_RT_MS), 0u) - now;
+        now += rt;
+        tick(work_b, now, 0u);
+    }
+    TEST_ASSERT_UINT32_WITHIN(rand_bound(120000u), 120000u, rt);
+}
+
+// A client with a lease sends an Information-request where a server asks for one. The limit of its interval is
+// INF_MAX_RT, which an Advertise of the lease or a Reply of this exchange can give, and SOL_MAX_RT is no limit of it.
+//
+// RFC 9915 sec 21.25: "the client MUST set its internal INF_MAX_RT parameter to the value contained in the INF_MAX_RT
+// option."
+// RFC 9915 sec 18.2.9: "MUST process an included INF_MAX_RT option"
+void test_a_client_with_a_lease_has_the_limit_of_its_information_request(void)
+{
+    static const embed_u16 codes[2] = {IDEMIP_DHCP6_OPT_INF_MAX_RT, IDEMIP_DHCP6_OPT_SOL_MAX_RT};
+    for (unsigned c = 0u; c < 3u; c++)
+    {
+        // The lease lasts for days, so no Renew takes the place of the exchange.
+        arm_start(work_a, &g_cfg_re, 0x00ABCDEFu);
+        if (c == 2u)
+        {
+            // An Advertise with no address, which the client passes over, and the limit in it stays.
+            msg_begin((embed_u8)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+            msg_clientid(&g_cfg_re);
+            msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
+            put32(msg_opt(IDEMIP_DHCP6_OPT_INF_MAX_RT, IDEMIP_DHCP6_MAX_RT_LEN), IDEMIP_DHCP6_MAX_RT_MIN_S);
+            feed(work_a);
+            TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_SOLICITING, IDEMIP_DHCP6_IO(work_a)->state);
+        }
+        solicit_to_bound(work_a, &g_cfg_re, 10u, 200u, 300u, 400u);
+        tick(work_a, 10000u, 0u);
+        tick(work_a, 10000u, 0u);
+        TEST_ASSERT_TRUE(build(work_a) > 0u);
+        renewed_for(work_a, g_sduid, EMBED_TRUE, 1u, 200000u);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, reconfigure(work_a, (embed_u8)IDEMIP_DHCP6_INFORMATION_REQUEST, 2u));
+        embed_u32 now = 11000u;
+        tick(work_a, now, 0u);
+        tick(work_a, now, 0u);
+        TEST_ASSERT_TRUE(build(work_a) > 0u);
+        // The Reply fails, so the client goes on, and it takes the limit out of it.
+        msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(work_a)->xid);
+        msg_clientid(&g_cfg_re);
+        msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
+        if (c < 2u)
+        {
+            put32(msg_opt(codes[c], IDEMIP_DHCP6_MAX_RT_LEN), IDEMIP_DHCP6_MAX_RT_MIN_S);
+        }
+        msg_status((embed_u16)IDEMIP_DHCP6_STATUS_UNSPEC_FAIL);
+        feed(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_INFO_REQUESTING, IDEMIP_DHCP6_IO(work_a)->state);
+        embed_u32 rt = 0u;
+        for (embed_u32 step = 0u; step < 14u; step++)
+        {
+            rt = due_at_from(work_a, now, now + (4u * IDEMIP_DHCP6_INF_MAX_RT_MS), 0u) - now;
+            now += rt;
+            tick(work_a, now, 0u);
+        }
+        const embed_u32 limit = (c != 1u) ? IDEMIP_DHCP6_MAX_RT_MIN_S * 1000u : IDEMIP_DHCP6_INF_MAX_RT_MS;
+        TEST_ASSERT_UINT32_WITHIN(rand_bound(limit), limit, rt);
     }
 }
 

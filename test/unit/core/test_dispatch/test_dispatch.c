@@ -9487,6 +9487,8 @@ void test_the_options_of_a_datagram_go_to_its_user(void)
     TEST_ASSERT_EQUAL_HEX32(0x01020304u, io->udp_datagram_options.req);
     TEST_ASSERT_FALSE(io->udp_datagram_options.apc_failed);
     TEST_ASSERT_EQUAL_HEX16(0u, io->udp_fragment_options.present);
+    TEST_ASSERT_EQUAL_HEX32_MESSAGE(0u, io->act & IDEMIP_DISPATCH_ACT_SEND,
+                                    "the user answers a REQ, and not the library");
 
     // RFC 9868 sec 9: "If the receiver validation of the OCS fails, all options MUST be ignored". The data stays.
     g_frame[io->payload_off + len - 1u] ^= 0x55u;

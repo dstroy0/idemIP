@@ -9,9 +9,9 @@ The cases of `test/` make this page, and `tools/dev_env/behavior.py --write` wri
 | [arp](arp.md) | 80 |
 | [autoip](autoip.md) | 52 |
 | [base](base.md) | 102 |
-| [core](core.md) | 635 |
+| [core](core.md) | 636 |
 | [crypto](crypto.md) | 275 |
-| [dhcp](dhcp.md) | 335 |
+| [dhcp](dhcp.md) | 338 |
 | [dns](dns.md) | 164 |
 | [ethernet](ethernet.md) | 160 |
 | [icmp](icmp.md) | 300 |
@@ -24,4 +24,4 @@ The cases of `test/` make this page, and `tools/dev_env/behavior.py --write` wri
 | [raw](raw.md) | 50 |
 | [tcp](tcp.md) | 863 |
 | [udp](udp.md) | 208 |
-| [What the library does not do](not.md) | 213 |
+| [What the library does not do](not.md) | 340 |

@@ -259,6 +259,7 @@ void test_a_record_that_gcm_does_not_have(void)
 {
     static const embed_u8 key[16] = {0u};
     TEST_ASSERT_TRUE(aes_gcm.key(WORK, key, EMBED_SIZEOF(key)));
+    expect_refused(0u, 0u, 4u);
     expect_refused(11u, 0u, 4u);
     expect_refused(13u, 0u, 4u);
 #if EMBED_WORD_BITS > 32

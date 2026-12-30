@@ -1280,10 +1280,10 @@ RFC1812-4.2.1-MUST-3 04a7667a.1 it names a document whose clauses have rows of t
 RFC1812-4.2.1-SHOULD-1 04a7667a.2 it names a document whose clauses have rows of their own
 RFC1812-4.2.2.1-MUST-9 2ad9b662 the library makes no Timestamp option of its own
 RFC1812-4.2.2.1-MUST-12 87d46c88 RFC 791 sec 3.1 has the high bit for a time that is not from midnight UT, and its rows have the link
-RFC1812-4.2.2.2-MUST-2 e00986d5 each interface of the library has an address of its own
-RFC1812-4.2.2.2-MUST-3 d34d979b each interface of the library has an address of its own
-RFC1812-4.2.2.2-MUST-4 dcff294e each interface of the library has an address of its own
-RFC1812-4.2.2.2-MUST-5 c3de1189 each interface of the library has an address of its own
+RFC1812-4.2.2.2-MUST-2 e00986d5 an interface with no address is no way out for a datagram of another host, so no option is without an address
+RFC1812-4.2.2.2-MUST-3 d34d979b an interface with no address is no way out for a datagram of another host, so no option is without an address
+RFC1812-4.2.2.2-MUST-4 dcff294e an interface with no address is no way out for a datagram of another host, so no option is without an address
+RFC1812-4.2.2.2-MUST-5 c3de1189 an interface with no address is no way out for a datagram of another host, so no option is without an address
 RFC1812-4.2.2.4-SHOULD-1 9614add3 it is about a document that the library does not have
 RFC1812-4.2.2.11-MUST-9 cd73d65d RFC 2644 sec 3 takes the place of this rule, and has the default at no reception
 RFC1812-4.2.2.11-MUST-10 69540cf5 RFC 2644 sec 3 takes the place of this rule, and has the default at no reception
@@ -1383,7 +1383,6 @@ RFC9915-21.22-MUST-1 b2fc134b the library has no DHCP server
 RFC9915-21.23-SHOULD-1 b7dfd2cc the library has no DHCP server
 RFC9915-21.23-MUST-4 93c79abd the library has no DHCP server
 RFC9915-A-MUST-1 93a7f06d it is about the implementations of RFC 8415
-RFC9915-18.2.9-MUST-4 ef1b82c1.3 a client that sends a Solicit sends no Information-request, so the value has no use
 RFC4861-4.2-SHOULD-2 72dde453 Ethernet has one MTU for each link, and the application can give another one to the router
 RFC4861-4.5-MUST-6 c7cac2d3 Ethernet has multicast, so it is no link of that kind
 RFC4861-6.2.8-SHOULD-1 761c894e the link-local address stays the same while the interface is up
@@ -1460,7 +1459,7 @@ RFC9768-3.1.4.1-SHOULD-4 1ca50317 the library keeps no cache of the paths that f
 RFC9768-3.2.2.1-MUST-3 9c9f5f45 it points to sec 3.1.4.2, which has the rules of the SYN,ACK that goes again
 RFC9768-3.2.2.5.1-MUST-4 5947fcc3 it is a rule for a specification that allows ECT on a pure ACK, and the library sends none
 RFC9768-3.2.3.2.2-SHOULD-5 84f37888 it is for a host that looks for the loss of its pure ACKs, which is a MAY, and the library does not
-RFC9768-3.2.2.1-SHOULD-2 4a474ff1 it names the exception of the clause before it, and the library takes no exception
+RFC9768-3.2.2.1-SHOULD-2 4a474ff1 it names the exception of the clause before it
 RFC9768-3.3.2-MUST-1 32525e9e the library is no middlebox that ends or changes TCP, and forward changes no octet of a segment
 RFC9768-4-SHOULD-1 1c7d771a it quotes the text of RFC 3168 that this document replaces
 RFC9768-7-SHOULD-1 53b8cc4f the library has the Kinds 172 and 174 alone
@@ -1604,7 +1603,7 @@ RFC1123-1.3.2-MUST-3 08d159e6.3 it says what the words of the document mean, and
 RFC1123-1.3.2-SHOULD-4 08d159e6.4 it says what the words of the document mean, and it gives no rule to a host
 RFC4821-5.3-MUST-1 be4cca77 the library has no IPsec
 RFC4821-7.4-SHOULD-3 5cfe4dbb the sender does not delay data for a probe
-RFC4821-8-SHOULD-2 ee09cb98 it is about routers that divide each long datagram, and the host divides it itself
+RFC4821-8-SHOULD-2 ee09cb98 it is about routers that divide each long datagram
 RFC4821-10.1-SHOULD-1 bdffd485 a probe of TCP and the segments behind it share no data, so the other method of the section is in use
 RFC4821-10.2-SHOULD-1 5279c448 the library has no SCTP
 RFC4821-10.2-SHOULD-2 fdb448dc the library has no SCTP
@@ -2151,11 +2150,11 @@ RFC4007-11.2-SHOULD-1 d93ff544 the library has no text form of an address
 RFC4007-11.2-MUST-1 529f339c.1 the library has no text form of an address
 RFC4007-11.2-MUST-2 529f339c.2 the library has no text form of an address
 RFC4007-11.7-SHOULD-1 626e4cce the library has no text form of an address
-RFC3828-1-MUST-1 dfdef502 it is a rule for a link layer, and the driver of the caller has the link
-RFC3828-4-MUST-1 349e5a71 it is a rule for a link layer, and the driver of the caller has the link
-RFC3828-4-MUST-2 02b7d117.1 it is a rule for a link layer, and the driver of the caller has the link
-RFC3828-4-MUST-3 02b7d117.2 it is a rule for a link layer, and the driver of the caller has the link
-RFC3828-6-MUST-1 9fa962b5 it is a rule for a link layer, and the driver of the caller has the link
+RFC3828-1-MUST-1 dfdef502 it is a rule for a link layer
+RFC3828-4-MUST-1 349e5a71 it is a rule for a link layer
+RFC3828-4-MUST-2 02b7d117.1 it is a rule for a link layer
+RFC3828-4-MUST-3 02b7d117.2 it is a rule for a link layer
+RFC3828-6-MUST-1 9fa962b5 it is a rule for a link layer
 RFC3646-5-MUST-1 339f1d81 the client does not send the option
 RFC3646-5-MUST-2 42efbfdc the client does not send the option
 RFC5908-5-MUST-1 cada81f4 the client does not send the option
@@ -2232,7 +2231,6 @@ RFC8021-1-MUST-1 9be37b10 it tells what an earlier document has, and the clause 
 RFC1918-3-MUST-1 19e6a1b9 it is a rule for the operator of a network or of a server
 RFC1918-3-MUST-2 f698c279 it is a rule for the operator of a network or of a server
 RFC1918-5-MUST-1 2481c106 it is a rule for the operator of a network or of a server
-RFC3879-4-SHOULD-1 3bbc0bea it is a rule for the operator of a network or of a server
 RFC2181-3-MUST-1 c59fabbc.1 it says what the words of the document mean, and it gives no rule to a host
 RFC2181-3-SHOULD-1 c59fabbc.2 it says what the words of the document mean, and it gives no rule to a host
 RFC2827-11-MUST-1 2b15b073 it is about copies of the document, and the code of the library is its own
@@ -2252,6 +2250,7 @@ RFC7739-4-MUST-1 9ca856cb the library has no translator between IPv6 and IPv4
 RFC9187-4-MUST-1 8a404d8a the largest window of TCP is below 2^30 octets, so no segment is half of the sequence space ahead
 
 [deviation]
+RFC3879-4-SHOULD-1 3bbc0bea RFC 4291 sec 2.5.7 has a new implementation treat the prefix as Global Unicast, so a router sends its packets on
 RFC1812-5.3.13.4-MUST-2 01d7a207 a datagram with a step at this router goes no further by default, as RFC 7126 sec 4.3.5 and RFC 1122 sec 3.3.5 have it. DispatchIfArgs::source_routing turns it on
 RFC4607-5.2-MUST-1 c5b7a578.1 the library has the part of a router that the hosts talk to, and no protocol between routers, as PIM is
 RFC1122-3.3.3-SHOULD-1 8121e79d the first estimate is the MTU of the first hop, as RFC 1191 sec 3 has it, and RFC 1191 sec 1 says that 576 octets waste resources
@@ -2509,6 +2508,133 @@ test_dispatch.test_the_headers_of_ipsec_go_to_the_caller test_dispatch.test_an_u
 test_dhcp4.test_bound_discards_an_offer_an_ack_and_a_nak test_dhcp4.test_an_offer_records_the_parameters_and_moves_to_requesting the client takes the first offer, and it waits for no other
 test_ip6_select.test_rule7_an_application_or_the_administrator_prefers_public_addresses test_ip6_select.test_rule7_prefer_temporary_addresses there is such an option, and it is Ip6SelectIo::public_first
 test_router_link.test_no_source_route_leads_to_a_group test_router_link.test_a_source_route_takes_each_step_of_this_router a datagram with a step at this router goes no further by default, as RFC 7126 sec 4.3.5 and RFC 1122 sec 3.3.5 have it. DispatchIfArgs::source_routing turns it on
+test_router_link.test_a_router_takes_a_directed_broadcast_with_the_option_alone test_dispatch.test_the_directed_broadcast_of_our_subnet_is_local a host discards each of these packets
+test_router_link.test_a_router_takes_a_directed_broadcast_with_the_option_alone test_dispatch.test_the_directed_broadcast_of_our_subnet_is_local the library has no such option and discards each of them
+test_router_link.test_a_router_takes_a_directed_broadcast_with_the_option_alone test_dispatch.test_the_directed_broadcast_of_our_subnet_is_local RFC 3021 sec 3.1 takes the place of this rule for the forms with a zero, and has a host discard them
+test_ip4_path.test_no_datagram_goes_to_the_address_of_a_network test_output.test_a_tick_resolves_an_address_and_sends_the_datagram the library has no such option and sends none of them
+test_ip4_path.test_no_datagram_goes_to_the_address_of_a_network test_ip4_config_link.test_a_lease_of_an_address_of_another_host_is_declined the library sends the standard form alone
+test_ip6_path.test_the_source_is_an_assigned_address_of_the_interface test_ip6_select.test_rule3_avoid_deprecated_addresses the library does not prevent a new connection from a deprecated address
+test_output6.test_a_packet_too_big_lowers_the_path test_pmtu6.test_an_mtu_below_the_minimum_is_no_message the library has Path MTU Discovery
+test_output6.test_a_packet_too_big_lowers_the_path test_pmtu6.test_an_mtu_below_the_minimum_is_no_message the output path has the MTU of the path from Path MTU Discovery
+test_ndp_link.test_an_address_of_the_caller_gets_its_test test_ndp_link.test_the_owner_defends_its_address the first advertisements of an address have the Override flag at zero (RFC 9131 sec 6.1.2)
+test_tcp_out.test_congestion_avoidance_counts_bytes_acked_per_rfc_3465 test_tcp_out.test_slow_start_grows_cwnd_by_the_lesser_of_n_and_smss the sender counts the octets that each ACK acknowledges, and the formula of this rule is the other way of the section
+test_tcp_out.test_the_timeout_cuts_ssthresh_and_drops_cwnd_to_one_segment test_tcp_out.test_a_segment_already_retransmitted_holds_ssthresh_constant ssthresh comes from the flight size, and not from cwnd
+test_tcp_out.test_the_third_duplicate_ack_sets_ssthresh_and_inflates_cwnd test_tcp_out.test_prr_paces_loss_recovery_by_the_octets_that_each_ack_delivers PRR runs on a connection with SACK alone
+test_ip4_config_link.test_the_routes_of_a_lease_are_in_the_table test_dhcp4.test_a_route_table_past_its_bound_reports_no_routes the clause is for a client that does not support the option or a route on the link, and this one does
+test_entropy_source.test_the_cutoffs test_entropy_source.test_the_exact_cutoff_of_the_repetitions the cutoffs come from the min-entropy, and no application changes them
+test_entropy_source.test_a_source_with_too_many_zeros_stops test_entropy_source.test_the_startup_test_comes_first the source has the approved health tests of section 4.4, and no other one in their place
+test_entropy_source.test_a_source_with_too_many_zeros_stops test_entropy_source.test_the_startup_test_comes_first the source has the approved health tests, and no other one in their place
+test_hmac_drbg.test_the_number_of_requests_from_one_seed test_hmac_drbg.test_a_new_seed_on_request the count of the requests tells of a new seed, and there is no flag
+test_hmac_drbg.test_a_draw_with_no_entropy test_hmac_drbg.test_the_draws_take_their_seeds the seed comes from an entropy source, and not from a generator
+test_hmac_drbg.test_a_draw_with_no_entropy test_hmac_drbg.test_the_draws_take_their_seeds a draw has one entropy source
+test_hmac_drbg.test_no_octet_of_a_seed_stays test_hmac_drbg.test_the_self_test_leaves_no_instantiation the working set of the caller is the handle
+test_hmac_drbg.test_no_octet_of_a_seed_stays test_hmac_drbg.test_the_self_test_leaves_no_instantiation the working set of the caller is the handle, and each state of it can end
+test_ml_kem.test_a_source_with_no_octets_gives_no_key_and_no_secret test_ecdsa_p256.test_a_new_key_comes_from_the_random_octets the caller supplies the unpredictable octets of each key
+test_ecdsa_p256.test_the_published_signatures test_ecdsa_p256.test_a_signature_and_a_key_out_of_their_range_are_refused the library makes the number with the method of sec 6.3.2
+test_ecdsa_p256.test_the_published_signatures test_ecdsa_p256.test_forty_keys_give_the_signatures_of_openssl the library adds no data to the generation of k
+test_ecdsa_p256.test_the_published_signatures test_ecdsa_p256.test_a_signature_and_a_key_out_of_their_range_are_refused SHA-256 and the order of the curve have 256 bits each
+test_ecdsa_p256.test_a_new_key_comes_from_the_random_octets test_ecdsa_p256.test_a_private_key_out_of_its_range_is_refused sec A.2 permits one of two methods, and the library has the one of sec A.2.2
+test_ecdsa_p256.test_a_new_key_comes_from_the_random_octets test_ecdsa_p256.test_a_private_key_out_of_its_range_is_refused sec A.2.2 uses the method of sec A.4.2
+test_dh_group14.test_a_public_number_out_of_its_range_is_refused test_dh_group14.test_the_public_number_and_the_shared_secret it is the text that the section replaces, and dh_group14 obeys the new one
+test_slh_dsa.test_the_signatures_agree_with_openssl test_slh_dsa.test_an_unknown_set_and_a_wrong_length the document gives 3 for each parameter set, and slh_dsa.c has that number
+test_lms.test_the_signatures_of_the_documents test_lms.test_a_one_time_type_that_the_key_does_not_have it is for LM-OTS alone, and lms verifies it in a tree
+test_aes_gcm.test_the_cases_of_the_specification test_aes_gcm.test_a_record_that_is_not_right_does_not_open it is for tags of 32 and 64 bits, and the library has the tag of 128 bits alone
+test_aes_gcm.test_a_record_that_gcm_does_not_have test_aes_gcm.test_the_cases_of_the_specification no algorithm here takes a nonce of no octets
+test_aes_gcm.test_a_key_of_another_length_is_a_refusal test_aes_gcm.test_the_cases_of_the_specification it permits later key lengths, and asks nothing of the cipher
+test_aes_ccm.test_the_operands_of_the_examples test_aes_ccm.test_a_record_that_is_not_right_does_not_open it gives examples, and test_aes_ccm has the operands of three of them
+test_sha512.test_sha512 test_sha512.test_each_cut_of_a_message_gives_one_digest it is a note on the sequence of the octets in a document that the library obeys in sha512 and sha256
+absent:mobile_?ip|home_agent|binding_update home_agent_find ip6_select takes the kind of an address from the caller, and the library has no Mobile IPv6
+absent:(^|_)cga(_|$)|send_rsa|secure_nd cga_verify the library has no SEND, and takes the Nonce option alone from this document
+absent:dhcp(4|6)?s_|dhcp\w*_server_(input|lease|offer|bind)|(dhcp\w*_)?relay_(input|output|send|find|write|read) dhcp4_server_offer the library has no DHCP server and no relay agent
+absent:dhcp(4|6)?s_|dhcp\w*_server_(input|lease|offer|bind) dhcp6_server_offer a server sends the value, and the library has no DHCP server
+absent:dhcp(4|6)?s_|master_key|dhcp\w*_server_(input|lease|offer|bind) dhcp4_master_key the clause is about how a server makes its keys, and the library has the nonce that the server sends
+absent:tos_to_|link_tos|tos_map eth_tos_map the library maps no TOS to a link layer
+absent:promisc|arp_monitor netif_promiscuous it is for a monitor of a network, which the library is not
+absent:(dns|rslv|resolver)\w*_rtt|(dns|rslv|resolver)\w*round_trip dns_server_rtt the resolver takes no round trip time from a response
+absent:squid|quench_(delay|rate|introduce) tcp_quench_delay the library has nothing of RFC 1016
+absent:(^|_)napt|(^|_)nat44|nat_(table|input|output|bind) nat44_input the clause is for a middlebox that writes addresses or ports again, and the library is none
+absent:path_(failed|blocked|blackhole_list)|accecn_(cache|failed_path) accecn_failed_path the library keeps no cache of the paths that failed, so it asks each time
+absent:wkp_(watch|monitor|snoop)|nat64_snoop nat64_snoop_answer the node does not look for the Well-Known Prefix in other answers, and the clause leaves that to it
+absent:per_host_prefix|unique_prefix|host_prefix ra_unique_prefix_find a router of the library gives no prefix that is for one host alone
+absent:link_confirm|driver_reach|phy_reach nd6_link_confirm the Neighbor Cache hears nothing from the driver of the link
+absent:sign_deterministic|deterministic_sign ml_dsa_sign_deterministic the library has no deterministic signature, and a message goes into the hash alone, with no branch on it
+absent:kem\w*_seed_(keep|kept|out|write)|(keep|kept)_seed ml_kem_seed_keep the library keeps no seed, and writes the decapsulation key alone
+absent:kem\w*_seed_(keep|kept|out|write)|(keep|kept)_seed ml_kem_seed_write the library keeps no seed, and no octet of it goes out
+absent:kem\w*(sample|xof)_(limit|max)|SAMPLE_NTT_MAX kem_sample_limit the loop of the samples has no limit
+absent:dsa\w*(sample|xof|reject)_(limit|max) dsa_sample_limit the loops of the samples have no limit
+absent:digest_trunc|trunc\w*_digest sha256_digest_truncate it permits an application to truncate a digest, and the library gives the complete one
+absent:from_hex|hex_to|unhex hex_to_octets it converts hexadecimal digits, and the library takes octets
+absent:dns_(forward|proxy|relay) dns_forward it is a rule for a middlebox, and the library forwards no DNS message
+absent:ack_loss|lost_ack|pure_ack_lost tcp_pure_ack_lost it is for a host that looks for the loss of its pure ACKs, which is a MAY, and the library does not
+absent:probe_(delay|hold)_data|delay_for_probe tcp_probe_hold_data the sender does not delay data for a probe
+absent:probe_overlap|overlap_probe tcp_probe_overlap a probe of TCP and the segments behind it share no data, so the other method of the section is in use
+absent:l4s|ect1_(send|mark)|dualq tcp_ect1_send it is about a use of ECT(1) that the library does not have
+absent:firewall|packet_filter|(^|_)pf_rule|netfilter packet_filter_rule the packet filter is above this library
+absent:firewall|packet_filter|(^|_)pf_rule|netfilter firewall_drop it is a rule for a packet filter. The library has none, and the packet filter of the caller drops and counts
+absent:aead\w*_ext(ension)?(_|$)|key_wrap_aead aead_extension the library has no extension of the interface
+absent:(^|_)(http|mqtt|ftp|smtp|tls|ssh|telnet)_(connect|session|server|request|login|handshake) http_request the application stack is above this library
+test_forward.test_an_interface_with_no_address_is_no_way_out test_ip4_forward_options.test_record_route_takes_the_address_of_the_outgoing_interface an interface with no address is no way out for a datagram of another host, so no option is without an address
+test_tcp_send.test_an_ack_has_the_echo_of_a_mark test_wire_audit.test_the_audit_catches_ecn_on_a_segment_with_no_data it is a rule for a specification that allows ECT on a pure ACK, and the library sends none
+test_tcp_window.test_the_window_stays_within_what_the_field_can_offer test_tcp_out.test_a_zero_offered_window_sends_nothing the largest window of TCP is below 2^30 octets, so no segment is half of the sequence space ahead
+test_rsa.test_pkcs1_gives_the_signatures_of_openssl test_rsa.test_a_message_with_no_hash_is_refused the clause gives names to numbers, and the library writes the number of a hash that it has
+test_rsa.test_a_key_that_is_not_valid_is_refused test_rsa.test_pkcs1_gives_the_signatures_of_openssl the application gets the assurances of sec 3 before it calls rsa
+test_ecdsa_p256.test_a_signature_and_a_key_out_of_their_range_are_refused test_ecdsa_p256.test_the_published_signatures the application gets the assurances of sec 3 before it calls ecdsa_p256
+absent:p2p|point_to_point|nbma|802_?11|802_?15|lowpan|(^|_)wifi netif_point_to_point each interface is Ethernet, so no link is a point-to-point one
+absent:p2p|point_to_point|nbma|802_?11|802_?15|lowpan|(^|_)wifi netif_point_to_point an Ethernet link has no error about the precedence
+absent:p2p|point_to_point|nbma|802_?11|802_?15|lowpan|(^|_)wifi netif_point_to_point Ethernet has one MTU for each link, and the application can give another one to the router
+absent:p2p|point_to_point|nbma|802_?11|802_?15|lowpan|(^|_)wifi netif_point_to_point Ethernet has multicast, so it is no link of that kind
+absent:p2p|point_to_point|nbma|802_?11|802_?15|lowpan|(^|_)wifi netif_point_to_point each interface is Ethernet, which is faster than the links of this clause
+absent:p2p|point_to_point|nbma|802_?11|802_?15|lowpan|(^|_)wifi netif_point_to_point it is about a link with no hardware address, and each interface is Ethernet
+absent:p2p|point_to_point|nbma|802_?11|802_?15|lowpan|(^|_)wifi netif_point_to_point each link of the library is one of Ethernet, which has multicast
+absent:security_strength|strength_(request|wanted) drbg_security_strength the generator has one strength, 256 bits
+absent:security_strength|strength_(request|wanted) drbg_security_strength the generator has one strength, 256 bits, and the document needs no parameter then
+absent:drbg_(channel|remote|distributed) drbg_distributed_generate all the functions of the generator are in one boundary
+absent:key_?store|stored_private_key|key_vault rsa_key_store its rules are for the owner of a key and for the application that verifies, and the library keeps no key
+absent:key_?store|stored_private_key|key_vault rsa_key_store it points to sec 6.2.2, and the library keeps no key
+absent:(igmp|mld|mcast|querier)\w*_(proxy|upstream) igmp_proxy_join the router part tells no other router what a host asked for
+absent:rbg[13c](_|$) rbg3_draw it is an assumption of the document, or it is for a construction that the library does not have
+absent:tos_to_|link_tos|tos_map|service_map eth_tos_map it is about a document that the library does not have
+absent:pmtu\w*_per_(route|protocol)|per_(route|protocol)_pmtu tcp_pmtu_per_route the limits are one configuration for each build
+absent:delayed_auth dhcp6_delayed_auth RFC 8415 took the delayed authentication protocol away, so no message has what the clause asks for
+test_tcp_out.test_hystart_grows_cwnd_by_up_to_l_segments_for_each_ack test_tcp_out.test_hystart_ends_at_a_congestion_event RFC 9406 sec 4.3 has L at 8 in the first slow start, and it is a Proposed Standard
+test_dispatch.test_a_general_query_to_the_address_of_the_host_counts test_dispatch.test_an_igmp_query_of_ten_octets_is_silently_ignored RFC 9776 sec 4.1.12 has a system take a Query at each address of the interface
+test_dispatch.test_an_older_report_to_each_address_of_the_interface_counts test_dispatch.test_an_unrecognized_igmp_type_is_silently_ignored RFC 9776 sec 4.2.15 has a system take a Report at each address of the interface
+test_dhcp4.test_every_message_carries_the_rfc_4361_client_identifier test_dhcp4.test_a_reply_with_another_client_identifier_is_discarded the identifier is the one of RFC 4361 sec 6.1, which has 255 as its type
+test_dhcp4.test_each_message_keeps_to_table_5 test_dhcp4.test_the_discover_carries_the_table_5_fields RFC 2131 Table 5 has an address in the field only for a client that uses the address, and the interface then answers for it
+test_forward.test_a_timestamp_has_the_time_by_default test_forward.test_the_options_of_a_datagram a datagram that only passes through with the option goes on by default, as RFC 1812 sec 5.3.13 has it. IdemIpIp4OptionRule has the drop
+test_output6.test_the_addresses_of_a_name_have_the_order_of_rfc_6724 test_ip6_select.test_a_sort_has_the_preference_of_its_application each call sorts with the tables of that moment, and no order is kept
+test_ecdsa_p256.test_the_published_signatures test_ecdsa_p256.test_forty_keys_give_the_signatures_of_openssl sec A.3 permits another approved method, and the library has the one of sec A.3.3
+test_ecdsa_p256.test_the_published_signatures test_ecdsa_p256.test_forty_keys_give_the_signatures_of_openssl it permits another algorithm with an equivalent result, and the library has the power of the prime less 2
+test_dhcp4.test_a_forcerenew_with_no_nonce_held_is_discarded test_dhcp4.test_the_nonce_follows_the_server_that_gave_it the library has the option for Forcerenew alone, as RFC 6704 uses it
+test_permute.test_the_places_match_the_independent_model test_permute.test_each_value_has_its_own_place permute.c has the Feistel structure of FF1 with SHA-256 as its round function, which gives an unpredictable number and no confidential text. It is no mode of this document, and no comment says that it is
+test_vlan.test_the_s_tag_ethertype_is_88a8 test_vlan.test_the_c_tag_ethertype_is_8100 vlan_defines takes one Ethertype from it, and its rules are for IANA
+test_icmp_probe.test_the_extension_structure_of_a_query test_vlan.test_the_c_tag_ethertype_is_8100 vlan_defines and icmp_probe take code points from it, and its rules are for IANA
+test_output.test_a_long_datagram_goes_in_fragments test_output.test_a_long_datagram_with_df_is_refused a fragment of IPv4 goes with no DF bit, so a router can divide it where the host does not know the MTU of the path
+test_output.test_a_long_datagram_goes_in_fragments test_ip4_route.test_lookup_reports_the_cached_pmtu the first estimate is the MTU of the first hop, as RFC 1191 sec 3 has it, and RFC 1191 sec 1 says that 576 octets waste resources
+test_output.test_a_long_datagram_goes_in_fragments test_ip4_route.test_lookup_reports_the_cached_pmtu a datagram starts at the MTU of the link, as RFC 1191 sec 3 has it, and an application gives a smaller size itself
+test_tcp_in.test_text_and_urg_are_taken_in_both_fin_wait_states test_dispatch.test_a_segment_for_a_pcb_in_closed_answers_with_a_reset an application that called TcpOut.close continues to read, so the close is not the half-duplex one of MAY-1
+test_ip4_frag.test_every_fragment_verifies_and_fits_the_mtu test_ip4_frag.test_df_on_an_oversized_datagram_is_refused the library is no middlebox. Its fragments have the behavior of RFC 791 and of RFC 8200
+test_hmac_drbg.test_the_draws_take_their_seeds test_hmac_drbg.test_a_draw_uses_the_personalization_string the nonce of a draw is a random value, and has no timestamp and no sequence number
+absent:cache\w*_opt(_|$)|opt_(rr_)?cache dns_cache_opt_record the cache has a place for addresses alone, so no OPT record goes into it
+absent:link_local_(change|replace)|(change|replace)_link_local ndp_change_link_local the link-local address stays the same while the interface is up
+absent:hwaddr_chang|chang\w*_hwaddr|mac_changed netif_hwaddr_changed each advertisement follows the test of its own address, and none follows a change of the hardware address
+absent:pmtu_(raised|rose|increased)|mtu_up_(resend|event) tcp_pmtu_raised an estimate that goes up tells the transport nothing, so no transport sends on it
+test_sha1.test_the_digests_that_nist_publishes test_sha1.test_the_parts_of_a_message_do_not_change_its_digest sec 6.1 permits this method in place of the one of sec 6.1.2, which the library has
+test_loopif.test_owns6_answers_for_the_one_loopback_address test_dispatch.test_an_ipv6_address_the_loopback_interface_does_not_own_is_not_ours the loopback interface has the loopback address alone, and no global one
+test_dispatch.test_a_datagram_for_this_host_goes_up_with_its_header test_security_router.test_a_missing_option_gets_an_error RFC 1122 sec 3.2.1.8 has each layer ignore the options that it does not know
+test_hmac_drbg.test_no_octet_of_a_seed_stays test_hmac_drbg.test_the_self_test_leaves_no_instantiation the release of a cell has no failure
+test_output.test_the_header_has_what_the_caller_asked_for test_raw_pcb.test_set_opts_writes_the_tos_ttl_and_flags Ethernet has no use for the TOS, and the driver gets the whole frame with the TOS in its header
+test_ip4_forward.test_a_ttl_of_one_expires_with_time_exceeded test_dispatch.test_an_interface_can_send_no_destination_unreachable the option is not required, and the library does not have it
+test_dhcp6.test_sol_max_rt_is_taken_from_a_discarded_advertise test_dhcp6.test_the_request_gives_up_after_req_max_rc_transmissions the client has 0 for the MRC and the MRD of a Solicit
+test_dispatch.test_the_options_of_a_datagram_go_to_its_user test_udp_out.test_a_datagram_goes_with_its_options no part of the library answers a REQ
+test_tcp_send.test_a_syn_with_no_answer_comes_again_and_then_ends test_tcp_send.test_an_active_open_sends_its_syn the ISN of a connection is in its TCB, and RFC 9293 sec 3.10.1 has the clause for each SYN
+test_tcp_link.test_a_link_that_loses test_tcp_send.test_an_ack_has_the_blocks_above_a_hole the receiver keeps each octet that it reported until the application takes it, so it discards no reported data
+test_resolver_link.test_a_static_address_gets_the_servers_of_its_network test_resolver_link.test_a_question_for_another_server_has_another_connection the resolver sends a question to a server of its own network, and that server keeps it from the global DNS
+test_resolver.test_a_question_does_not_have_the_port_of_a_binding test_resolver.test_each_question_has_its_own_port_and_id the ports that a draw cannot take are those of the connection tables, which are a small part of the pool
+test_ip6_path.test_the_source_is_an_assigned_address_of_the_interface test_ip6_select.test_rule3_avoid_deprecated_addresses the output path selects the source address of a question, by the rules for each datagram of the host
+test_tcp_send.test_the_answer_of_a_syn_starts_the_connection test_tcp_out.test_a_sample_taken_across_a_retransmission_is_refused RFC 6298 sec 2 takes the first sample that comes, and the round trip of a SYN that went one time is one
+test_dispatch.test_an_igmp_query_the_rfc_9776_security_rules_ignore_reaches_no_table test_dispatch.test_an_igmp_query_with_a_good_checksum_is_processed RFC 9776 has a listener take a Query with the option alone, so the library reads the option in IGMP
+test_forward.test_a_router_sends_a_site_local_destination_on test_forward.test_the_check_of_an_ipv6_source_address RFC 4291 sec 2.5.7 has a new implementation treat the prefix as Global Unicast, so a router sends its packets on
 
 [text]
 it is a survey of research
@@ -2710,144 +2836,17 @@ it is a list of the changes, and each change has a clause of its own
 it is a line of the list of changes
 it says which rules an interface has, and each rule has a clause of its own
 it asks for a repair of another implementation
+it is a rule for the shape of a program, and no test can show it
+it is a rule for the design of a protocol above this library
+it is the licence of the reference source, which the library does not have
+it is about routers that divide each long datagram
+RFC 5681 and RFC 9438 have the congestion control now, and their clauses are in this register
+RFC 791 sec 3.1 has the high bit for a time that is not from midnight UT, and its rows have the link
+it is a rule for a specification that builds on this one, and RFC 3927 has a broadcast ARP Reply for a link-local address
+it is a rule for a link layer
+it names the exception of the clause before it
 
 [unproven]
-the caller supplies the unpredictable octets of each key
-vlan_defines takes one Ethertype from it, and its rules are for IANA
-ip6_select takes the kind of an address from the caller, and the library has no Mobile IPv6
-vlan_defines and icmp_probe take code points from it, and its rules are for IANA
-permute.c has the Feistel structure of FF1 with SHA-256 as its round function, which gives an unpredictable number and no confidential text. It is no mode of this document, and no comment says that it is
-the application stack is above this library
-the packet filter is above this library
-the library has the option for Forcerenew alone, as RFC 6704 uses it
-the library has no SEND, and takes the Nonce option alone from this document
-sec 6.1 permits this method in place of the one of sec 6.1.2, which the library has
-it permits an application to truncate a digest, and the library gives the complete one
-it permits later key lengths, and asks nothing of the cipher
-it converts hexadecimal digits, and the library takes octets
-it is the licence of the reference source, which the library does not have
-it gives examples, and test_aes_ccm has the operands of three of them
-it is for tags of 32 and 64 bits, and the library has the tag of 128 bits alone
-the source has the approved health tests of section 4.4, and no other one in their place
-its rules are for the owner of a key and for the application that verifies, and the library keeps no key
-the application gets the assurances of sec 3 before it calls rsa
-the library makes the number with the method of sec 6.3.2
-the application gets the assurances of sec 3 before it calls ecdsa_p256
-it points to sec 6.2.2, and the library keeps no key
-sec A.2 permits one of two methods, and the library has the one of sec A.2.2
-sec A.3 permits another approved method, and the library has the one of sec A.3.3
-sec A.2.2 uses the method of sec A.4.2
-it permits another algorithm with an equivalent result, and the library has the power of the prime less 2
-the library does not prevent a new connection from a deprecated address
-the loopback interface has the loopback address alone, and no global one
-each call sorts with the tables of that moment, and no order is kept
-the library has Path MTU Discovery
-each interface is Ethernet, so no link is a point-to-point one
-RFC 1122 sec 3.2.1.8 has each layer ignore the options that it does not know
-an application that called TcpOut.close continues to read, so the close is not the half-duplex one of MAY-1
-the library has no extension of the interface
-no algorithm here takes a nonce of no octets
-all the functions of the generator are in one boundary
-the nonce of a draw is a random value, and has no timestamp and no sequence number
-the generator has one strength, 256 bits
-the working set of the caller is the handle
-the generator has one strength, 256 bits, and the document needs no parameter then
-the count of the requests tells of a new seed, and there is no flag
-the working set of the caller is the handle, and each state of it can end
-the release of a cell has no failure
-the source has the approved health tests, and no other one in their place
-the cutoffs come from the min-entropy, and no application changes them
-the seed comes from an entropy source, and not from a generator
-a draw has one entropy source
-it is an assumption of the document, or it is for a construction that the library does not have
-the library adds no data to the generation of k
-the clause gives names to numbers, and the library writes the number of a hash that it has
-it is the text that the section replaces, and dh_group14 obeys the new one
-SHA-256 and the order of the curve have 256 bits each
-the library keeps no seed, and writes the decapsulation key alone
-the library keeps no seed, and no octet of it goes out
-the loop of the samples has no limit
-the library has no deterministic signature, and a message goes into the hash alone, with no branch on it
-it is a note on the sequence of the octets in a document that the library obeys in sha512 and sha256
-the loops of the samples have no limit
-the document gives 3 for each parameter set, and slh_dsa.c has that number
-it is for LM-OTS alone, and lms verifies it in a tree
-a host discards each of these packets
-the library has no such option and discards each of them
-the library has no such option and sends none of them
-it is for a monitor of a network, which the library is not
-Ethernet has no use for the TOS, and the driver gets the whole frame with the TOS in its header
-the library maps no TOS to a link layer
-RFC 3021 sec 3.1 takes the place of this rule for the forms with a zero, and has a host discard them
-the library sends the standard form alone
-RFC 791 sec 3.1 has the high bit for a time that is not from midnight UT, and its rows have the link
-each interface of the library has an address of its own
-it is about a document that the library does not have
-the option is not required, and the library does not have it
-an Ethernet link has no error about the precedence
-the library has no DHCP server and no relay agent
-the client has 0 for the MRC and the MRD of a Solicit
-a client that sends a Solicit sends no Information-request, so the value has no use
-Ethernet has one MTU for each link, and the application can give another one to the router
-Ethernet has multicast, so it is no link of that kind
-the link-local address stays the same while the interface is up
-each advertisement follows the test of its own address, and none follows a change of the hardware address
-the Neighbor Cache hears nothing from the driver of the link
-no part of the library answers a REQ
-the ISN of a connection is in its TCB, and RFC 9293 sec 3.10.1 has the clause for each SYN
-the library keeps no cache of the paths that failed, so it asks each time
-it is a rule for a specification that allows ECT on a pure ACK, and the library sends none
-it is for a host that looks for the loss of its pure ACKs, which is a MAY, and the library does not
-it names the exception of the clause before it, and the library takes no exception
-RFC 5681 and RFC 9438 have the congestion control now, and their clauses are in this register
-the receiver keeps each octet that it reported until the application takes it, so it discards no reported data
-a server sends the value, and the library has no DHCP server
-the identifier is the one of RFC 4361 sec 6.1, which has 255 as its type
-it is a rule for a specification that builds on this one, and RFC 3927 has a broadcast ARP Reply for a link-local address
-each interface is Ethernet, which is faster than the links of this clause
-the resolver sends a question to a server of its own network, and that server keeps it from the global DNS
-it is a rule for the shape of a program, and no test can show it
-the sender does not delay data for a probe
-it is about routers that divide each long datagram, and the host divides it itself
-a probe of TCP and the segments behind it share no data, so the other method of the section is in use
-the sender counts the octets that each ACK acknowledges, and the formula of this rule is the other way of the section
-it is about a use of ECT(1) that the library does not have
-the cache has a place for addresses alone, so no OPT record goes into it
-it is a rule for a middlebox, and the library forwards no DNS message
-it is about a link with no hardware address, and each interface is Ethernet
-the node does not look for the Well-Known Prefix in other answers, and the clause leaves that to it
-RFC 2131 Table 5 has an address in the field only for a client that uses the address, and the interface then answers for it
-the router part tells no other router what a host asked for
-the resolver takes no round trip time from a response
-it is a rule for the design of a protocol above this library
-the library is no middlebox. Its fragments have the behavior of RFC 791 and of RFC 8200
-the library has nothing of RFC 1016
-the clause is for a client that does not support the option or a route on the link, and this one does
-the clause is for a middlebox that writes addresses or ports again, and the library is none
-the clause is about how a server makes its keys, and the library has the nonce that the server sends
-an estimate that goes up tells the transport nothing, so no transport sends on it
-PRR runs on a connection with SACK alone
-ssthresh comes from the flight size, and not from cwnd
-a router of the library gives no prefix that is for one host alone
-the output path has the MTU of the path from Path MTU Discovery
-it is a rule for a link layer, and the driver of the caller has the link
-it is a rule for a packet filter. The library has none, and the packet filter of the caller drops and counts
-the ports that a draw cannot take are those of the connection tables, which are a small part of the pool
-each link of the library is one of Ethernet, which has multicast
-the largest window of TCP is below 2^30 octets, so no segment is half of the sequence space ahead
-the first estimate is the MTU of the first hop, as RFC 1191 sec 3 has it, and RFC 1191 sec 1 says that 576 octets waste resources
-the first advertisements of an address have the Override flag at zero (RFC 9131 sec 6.1.2)
-the output path selects the source address of a question, by the rules for each datagram of the host
-RFC 9776 sec 4.1.12 has a system take a Query at each address of the interface
-RFC 9776 sec 4.2.15 has a system take a Report at each address of the interface
-a fragment of IPv4 goes with no DF bit, so a router can divide it where the host does not know the MTU of the path
-a datagram starts at the MTU of the link, as RFC 1191 sec 3 has it, and an application gives a smaller size itself
-the limits are one configuration for each build
-a datagram that only passes through with the option goes on by default, as RFC 1812 sec 5.3.13 has it. IdemIpIp4OptionRule has the drop
-RFC 9406 sec 4.3 has L at 8 in the first slow start, and it is a Proposed Standard
-RFC 6298 sec 2 takes the first sample that comes, and the round trip of a SYN that went one time is one
-RFC 9776 has a listener take a Query with the option alone, so the library reads the option in IGMP
-RFC 8415 took the delayed authentication protocol away, so no message has what the clause asks for
 
 [review]
 src/acd/acd.c:acd_abandon 12f6f6525833 a891f93c82b9
@@ -3033,12 +3032,12 @@ src/core/dispatch.c:d_tcp_too_big 6a00c9d116d0 bc120ecd554a
 src/core/dispatch.c:d_udp 3f525ca964fd cb4c56fe603a
 src/core/dispatch.c:d_udp_binding 132659ea718b c14757a8958b
 src/core/dispatch.c:d_udp_cksum_kind d81c3883eb07 f1b978c8af7d
-src/core/dispatch.c:d_udp_fragment 3d9eb116c06a cdb23b181c3d
+src/core/dispatch.c:d_udp_fragment 3d9eb116c06a c95aa73da52c
 src/core/dispatch.c:d_udp_give 56da043151c8 c14757a8958b
 src/core/dispatch.c:d_udp_group_takes 69ad1e7beeac c14757a8958b
-src/core/dispatch.c:d_udp_has 47e71924cb0f cdb23b181c3d
+src/core/dispatch.c:d_udp_has 47e71924cb0f c95aa73da52c
 src/core/dispatch.c:d_udp_is_group 2a0ad4b63a52 cb4c56fe603a
-src/core/dispatch.c:d_udp_options 2d91dae37f97 cdb23b181c3d
+src/core/dispatch.c:d_udp_options 2d91dae37f97 c95aa73da52c
 src/core/dispatch.c:d_udp_refused eb1e3b90acd7 c14757a8958b
 src/core/dispatch.c:d_udp_zero_rx aa7740c36d57 efcf4583a039
 src/core/dispatch.c:d_unpin d851b6cf0005 ab12d5b81455
@@ -3175,30 +3174,30 @@ src/core/stats.c:stats_if_at 315704050c18 98f5778d68f3
 src/core/stats.c:stats_report 26177b12f438 98f5778d68f3
 src/core/tick.c:t_flush_tcp_ack 12ccbbf7c6d3 1a0750d66f70
 src/core/tick.c:t_service_ip4_reass 914fa0ddf7bc 22d9d398373c
-src/crypto/aead/aes_ccm.c:ccm_block e98395da95ff 69dfc609a3bd
-src/crypto/aead/aes_ccm.c:ccm_count b9b0f7263b45 bf430dabe3b8
-src/crypto/aead/aes_ccm.c:ccm_crypt 47a6e776b22b 69dfc609a3bd
-src/crypto/aead/aes_ccm.c:ccm_fill 66c4aacdd411 92cc136c231f
-src/crypto/aead/aes_ccm.c:ccm_has 7f0609de49dd 92cc136c231f
-src/crypto/aead/aes_ccm.c:ccm_tag 885a278bb135 69dfc609a3bd
-src/crypto/aead/aes_ccm.c:ccm_take 7193dfbd4141 69dfc609a3bd
-src/crypto/aead/aes_ccm.c:ccm_width edd1b8e08764 92cc136c231f
+src/crypto/aead/aes_ccm.c:ccm_block e98395da95ff 3746e14d98ae
+src/crypto/aead/aes_ccm.c:ccm_count b9b0f7263b45 a2fb69fd4e37
+src/crypto/aead/aes_ccm.c:ccm_crypt 47a6e776b22b 3746e14d98ae
+src/crypto/aead/aes_ccm.c:ccm_fill 66c4aacdd411 2a296d79a34b
+src/crypto/aead/aes_ccm.c:ccm_has 7f0609de49dd 2a296d79a34b
+src/crypto/aead/aes_ccm.c:ccm_tag 885a278bb135 3746e14d98ae
+src/crypto/aead/aes_ccm.c:ccm_take 7193dfbd4141 3746e14d98ae
+src/crypto/aead/aes_ccm.c:ccm_width edd1b8e08764 2a296d79a34b
 src/crypto/aead/aes_ccm.c:idemip_aes_ccm_key 367078da8093 fe50532f40d7
 src/crypto/aead/aes_ccm.c:idemip_aes_ccm_open 2458a50eb53a 6752904c416e
-src/crypto/aead/aes_ccm.c:idemip_aes_ccm_seal 90dab0fef9d0 de3f72ae50cd
+src/crypto/aead/aes_ccm.c:idemip_aes_ccm_seal 90dab0fef9d0 50d71814ea43
 src/crypto/aead/aes_ccm.h:idemip_aes_ccm_aad_head e8662c49cbcc c982fbcb5c36
 src/crypto/aead/aes_gcm.c:GCM_COUNTER 100f4e15027a fbba198d67eb
-src/crypto/aead/aes_gcm.c:gcm_counter a18a20442874 f81e934df7be
-src/crypto/aead/aes_gcm.c:gcm_has 7cebbfee8b2f 18e014821c4c
-src/crypto/aead/aes_gcm.c:gcm_over 845f61d3003d 738aabbad503
-src/crypto/aead/aes_gcm.c:gcm_tag 0f322db1990f f81e934df7be
-src/crypto/aead/aes_gcm.c:gcm_tag_end 144217eacee4 f81e934df7be
-src/crypto/aead/aes_gcm.c:idemip_aes_gcm_begin ca82540172bf c810d78e7ddf
+src/crypto/aead/aes_gcm.c:gcm_counter a18a20442874 9e3b126ece96
+src/crypto/aead/aes_gcm.c:gcm_has 7cebbfee8b2f fc4bfac5b0ba
+src/crypto/aead/aes_gcm.c:gcm_over 845f61d3003d a17a6562d724
+src/crypto/aead/aes_gcm.c:gcm_tag 0f322db1990f 9e3b126ece96
+src/crypto/aead/aes_gcm.c:gcm_tag_end 144217eacee4 9e3b126ece96
+src/crypto/aead/aes_gcm.c:idemip_aes_gcm_begin ca82540172bf ea1afca9fa3f
 src/crypto/aead/aes_gcm.c:idemip_aes_gcm_check 9eb557574d6d cd9ece361142
 src/crypto/aead/aes_gcm.c:idemip_aes_gcm_key 8c70a54c02bf 6c2c7b26c9a9
-src/crypto/aead/aes_gcm.c:idemip_aes_gcm_open 84eadc0a6234 2bd5a3b92964
+src/crypto/aead/aes_gcm.c:idemip_aes_gcm_open 84eadc0a6234 eaff4934f8ba
 src/crypto/aead/aes_gcm.c:idemip_aes_gcm_part d83238a7ef68 889e922fd5f6
-src/crypto/aead/aes_gcm.c:idemip_aes_gcm_seal f52fd745419a 8fe0a5f565e3
+src/crypto/aead/aes_gcm.c:idemip_aes_gcm_seal f52fd745419a 9c5309f4e70c
 src/crypto/aead/aes_gcm.c:idemip_aes_gcm_take a80d8099331d 889e922fd5f6
 src/crypto/aead/chacha20_poly1305_ssh.c:idemip_chacha20_poly1305_ssh_check e9e3183f4353 0993d4b3b472
 src/crypto/aead/chacha20_poly1305_ssh.c:idemip_chacha20_poly1305_ssh_open 7205a9f3d74f 0993d4b3b472
@@ -3587,108 +3586,109 @@ src/dhcp/dhcp4.h:IDEMIP_DHCP4_RENEW_MIN_MS f195cc28c192 98ca99b1b926
 src/dhcp/dhcp4.h:IDEMIP_DHCP4_RETRY_BASE_MS fe11b179654e 41b2187d2928
 src/dhcp/dhcp4.h:IDEMIP_DHCP4_START_DELAY_MIN_MS 0b8a705b8139 faf8d4aa4e6a
 src/dhcp/dhcp4.h:IDEMIP_DHCP4_V6ONLY_WAIT_MIN_S 6f8d894273e7 a7b40c1ec45c
-src/dhcp/dhcp6.c:dhcp6_add 71ce4487d49f 12d1fcbcee8c
-src/dhcp/dhcp6.c:dhcp6_anonymous c815df9ca4ab f2385ed0ec2e
-src/dhcp/dhcp6.c:dhcp6_arm_again 88fefd6dfccc 275617846a10
-src/dhcp/dhcp6.c:dhcp6_arm_first 4e9235032470 d5bc18a5f4d2
-src/dhcp/dhcp6.c:dhcp6_arm_times a91f3d1a7343 7d1ca802a80d
-src/dhcp/dhcp6.c:dhcp6_asked ec13f83f2496 68251690f6bc
-src/dhcp/dhcp6.c:dhcp6_auth 3331e99e56ad dc3d595ace08
-src/dhcp/dhcp6.c:dhcp6_begin 0f1a8514cc97 98be1d56fb0b
+src/dhcp/dhcp6.c:dhcp6_add 71ce4487d49f 6381f8ded8ad
+src/dhcp/dhcp6.c:dhcp6_anonymous c815df9ca4ab d455dffc9529
+src/dhcp/dhcp6.c:dhcp6_arm_again 88fefd6dfccc e5c7206e389b
+src/dhcp/dhcp6.c:dhcp6_arm_first 4e9235032470 2b00f265681f
+src/dhcp/dhcp6.c:dhcp6_arm_times a91f3d1a7343 37d85fdfaab3
+src/dhcp/dhcp6.c:dhcp6_asked ec13f83f2496 6684a238fb44
+src/dhcp/dhcp6.c:dhcp6_auth 3331e99e56ad 96dcde74d2b0
+src/dhcp/dhcp6.c:dhcp6_begin 20999ec43712 96cee6257e2c
 src/dhcp/dhcp6.c:dhcp6_begin_now 2803d44f1055 3b0345ea6e84
-src/dhcp/dhcp6.c:dhcp6_carries 8ae616688624 36409a4a2a89
-src/dhcp/dhcp6.c:dhcp6_choose_times 1a6517b33ac6 7d1ca802a80d
-src/dhcp/dhcp6.c:dhcp6_client_id_matches 71888e4952f4 a51e191bb6c1
-src/dhcp/dhcp6.c:dhcp6_deadline ba503433ac33 7d1ca802a80d
-src/dhcp/dhcp6.c:dhcp6_digest_ok 7b6d40bbee36 68251690f6bc
-src/dhcp/dhcp6.c:dhcp6_draw 7bfc857364fd f496c80ee09d
-src/dhcp/dhcp6.c:dhcp6_drop_config 44bbc70023f8 ed293fa5959f
-src/dhcp/dhcp6.c:dhcp6_drop_key efda633dda62 7f600a7b2314
-src/dhcp/dhcp6.c:dhcp6_drop_leases 799ee20d66fe 93700802fd0b
-src/dhcp/dhcp6.c:dhcp6_drop_unnamed 498e962e5ef4 ccda1fcfca4a
-src/dhcp/dhcp6.c:dhcp6_elapsed_cs a19791a95092 55ee80f436bf
-src/dhcp/dhcp6.c:dhcp6_enter_bound b06483101212 c0595f98527a
-src/dhcp/dhcp6.c:dhcp6_enter_declined 974347c48912 d874a099ed5b
-src/dhcp/dhcp6.c:dhcp6_enter_idle 6a4675777b3a a518dae02303
-src/dhcp/dhcp6.c:dhcp6_exchange_failed ca321486b168 b58fe9e54c85
-src/dhcp/dhcp6.c:dhcp6_exclude_octets 2b68d32e087a 134f6825fa31
-src/dhcp/dhcp6.c:dhcp6_exclude_read 3720c66e25e8 f580af98dea3
-src/dhcp/dhcp6.c:dhcp6_expire 518bc0a0fcf4 d5bc18a5f4d2
-src/dhcp/dhcp6.c:dhcp6_find f28345085358 c3d59aad29ea
-src/dhcp/dhcp6.c:dhcp6_first_rt 6de266bfc59f ea48cf04f5f4
-src/dhcp/dhcp6.c:dhcp6_forget_lease ed6a73d3d5ee 6fe57756d6a6
-src/dhcp/dhcp6.c:dhcp6_holds 887f3490e008 b03c64f95361
-src/dhcp/dhcp6.c:dhcp6_holds_any 8302e855bd1b f3f2c2767036
-src/dhcp/dhcp6.c:dhcp6_ia_find a995a0d6d0a2 6f258a489410
-src/dhcp/dhcp6.c:dhcp6_informs 50d3efed24ec d5bc18a5f4d2
-src/dhcp/dhcp6.c:dhcp6_irt_ms 95fd09c771ce d5bc18a5f4d2
-src/dhcp/dhcp6.c:dhcp6_is_server de85bfc2db44 eb353ae5771a
-src/dhcp/dhcp6.c:dhcp6_lease_fixed 571baf603797 fc478e6cb0ef
-src/dhcp/dhcp6.c:dhcp6_lease_next 7889a42a1731 6f258a489410
-src/dhcp/dhcp6.c:dhcp6_lease_octets a72d142a7277 134f6825fa31
-src/dhcp/dhcp6.c:dhcp6_lease_read 8cc223d504fe b08dc6e9259c
-src/dhcp/dhcp6.c:dhcp6_mask 7c64799d2cc9 f580af98dea3
-src/dhcp/dhcp6.c:dhcp6_max_delay_ms 684b782ffc9c 357c6e94a2c5
-src/dhcp/dhcp6.c:dhcp6_mrc f5d2500eb601 d733062bdd1c
-src/dhcp/dhcp6.c:dhcp6_mrd_spent 10422f2b0ff3 d5bc18a5f4d2
-src/dhcp/dhcp6.c:dhcp6_mrt_ms d8c1830403f4 275617846a10
-src/dhcp/dhcp6.c:dhcp6_msg_for 8567ad3d28ad 275617846a10
-src/dhcp/dhcp6.c:dhcp6_name_ok 7b5e34398c34 41eba1ceec04
-src/dhcp/dhcp6.c:dhcp6_names_client 6d13e6b15909 9604d2c87dd3
-src/dhcp/dhcp6.c:dhcp6_next_rt 281f03022f7c 275617846a10
-src/dhcp/dhcp6.c:dhcp6_ntp_source a204218aef38 2d871644b6a0
-src/dhcp/dhcp6.c:dhcp6_offer_count 47dec5b9fc60 c2da4ca90e55
-src/dhcp/dhcp6.c:dhcp6_offers 1832e984197f c2da4ca90e55
-src/dhcp/dhcp6.c:dhcp6_opts_ok b0b1a6cad71c 2d871644b6a0
-src/dhcp/dhcp6.c:dhcp6_pace 6f1f4b0768cd 6807a249d284
-src/dhcp/dhcp6.c:dhcp6_publish 03064665cdf7 39129b52464c
-src/dhcp/dhcp6.c:dhcp6_publish_prefix 4a2f4600b1db 39129b52464c
-src/dhcp/dhcp6.c:dhcp6_put 3aa8973cd670 fa6dde40862a
-src/dhcp/dhcp6.c:dhcp6_put_code 56a1cf430f98 dc23a96e75c7
-src/dhcp/dhcp6.c:dhcp6_put_elapsed c20a2f135126 55ee80f436bf
-src/dhcp/dhcp6.c:dhcp6_put_exclude 590f282f1ef7 134f6825fa31
-src/dhcp/dhcp6.c:dhcp6_put_ia 3b754c57ad1f 6d944f98855e
-src/dhcp/dhcp6.c:dhcp6_put_lease 8753292238db 134f6825fa31
-src/dhcp/dhcp6.c:dhcp6_put_oro c7ccbfc90ee1 12d1fcbcee8c
-src/dhcp/dhcp6.c:dhcp6_rand_apply ade7fc895789 4ef1e78c3904
-src/dhcp/dhcp6.c:dhcp6_rand_mag ea1ba8f471a9 4ef1e78c3904
+src/dhcp/dhcp6.c:dhcp6_carries 8ae616688624 b486d16412c4
+src/dhcp/dhcp6.c:dhcp6_choose_times 1a6517b33ac6 37d85fdfaab3
+src/dhcp/dhcp6.c:dhcp6_client_id_matches 71888e4952f4 517ddb8282ae
+src/dhcp/dhcp6.c:dhcp6_deadline ba503433ac33 37d85fdfaab3
+src/dhcp/dhcp6.c:dhcp6_default_max_rt 320a49b76573 fed2a7d20f79
+src/dhcp/dhcp6.c:dhcp6_digest_ok 7b6d40bbee36 6684a238fb44
+src/dhcp/dhcp6.c:dhcp6_draw 7bfc857364fd d0a6894dc5d3
+src/dhcp/dhcp6.c:dhcp6_drop_config 44bbc70023f8 c26cc05575cd
+src/dhcp/dhcp6.c:dhcp6_drop_key efda633dda62 92411a6533f5
+src/dhcp/dhcp6.c:dhcp6_drop_leases 799ee20d66fe 52a53be1c25c
+src/dhcp/dhcp6.c:dhcp6_drop_unnamed 498e962e5ef4 6bcc44d15a3e
+src/dhcp/dhcp6.c:dhcp6_elapsed_cs a19791a95092 3ed879c06c05
+src/dhcp/dhcp6.c:dhcp6_enter_bound b06483101212 bb30bd535795
+src/dhcp/dhcp6.c:dhcp6_enter_declined 974347c48912 9d7fb90bfcf6
+src/dhcp/dhcp6.c:dhcp6_enter_idle 6a4675777b3a 0c65105c17a8
+src/dhcp/dhcp6.c:dhcp6_exchange_failed ca321486b168 6ff9d197e247
+src/dhcp/dhcp6.c:dhcp6_exclude_octets 2b68d32e087a 6b33e794c500
+src/dhcp/dhcp6.c:dhcp6_exclude_read 3720c66e25e8 20938c9c2cc6
+src/dhcp/dhcp6.c:dhcp6_expire 518bc0a0fcf4 2b00f265681f
+src/dhcp/dhcp6.c:dhcp6_find f28345085358 595e9a81a1c7
+src/dhcp/dhcp6.c:dhcp6_first_rt 6de266bfc59f 1463fe0bd60c
+src/dhcp/dhcp6.c:dhcp6_forget_lease ed6a73d3d5ee 0e8236b14e8e
+src/dhcp/dhcp6.c:dhcp6_holds 887f3490e008 561dbe33b69f
+src/dhcp/dhcp6.c:dhcp6_holds_any 8302e855bd1b dfbcbdf1d4aa
+src/dhcp/dhcp6.c:dhcp6_ia_find a995a0d6d0a2 5d0c8e9c24d2
+src/dhcp/dhcp6.c:dhcp6_informs 50d3efed24ec 2b00f265681f
+src/dhcp/dhcp6.c:dhcp6_irt_ms 95fd09c771ce 2b00f265681f
+src/dhcp/dhcp6.c:dhcp6_is_server de85bfc2db44 1307d2be397f
+src/dhcp/dhcp6.c:dhcp6_lease_fixed 571baf603797 ec675f494125
+src/dhcp/dhcp6.c:dhcp6_lease_next 7889a42a1731 5d0c8e9c24d2
+src/dhcp/dhcp6.c:dhcp6_lease_octets a72d142a7277 6b33e794c500
+src/dhcp/dhcp6.c:dhcp6_lease_read 8cc223d504fe 9a8da3805cb2
+src/dhcp/dhcp6.c:dhcp6_mask 7c64799d2cc9 20938c9c2cc6
+src/dhcp/dhcp6.c:dhcp6_max_delay_ms 684b782ffc9c f6ec3eeab845
+src/dhcp/dhcp6.c:dhcp6_mrc f5d2500eb601 fb2ac7cc78a4
+src/dhcp/dhcp6.c:dhcp6_mrd_spent 10422f2b0ff3 2b00f265681f
+src/dhcp/dhcp6.c:dhcp6_mrt_ms d3fe28fe223a e5c7206e389b
+src/dhcp/dhcp6.c:dhcp6_msg_for 8567ad3d28ad e5c7206e389b
+src/dhcp/dhcp6.c:dhcp6_name_ok 7b5e34398c34 eeea7be7bc8f
+src/dhcp/dhcp6.c:dhcp6_names_client 6d13e6b15909 4cc2b1a3454c
+src/dhcp/dhcp6.c:dhcp6_next_rt 281f03022f7c e5c7206e389b
+src/dhcp/dhcp6.c:dhcp6_ntp_source a204218aef38 d1b931d95564
+src/dhcp/dhcp6.c:dhcp6_offer_count 47dec5b9fc60 fd1cca4d0981
+src/dhcp/dhcp6.c:dhcp6_offers 1832e984197f fd1cca4d0981
+src/dhcp/dhcp6.c:dhcp6_opts_ok b0b1a6cad71c d1b931d95564
+src/dhcp/dhcp6.c:dhcp6_pace 6f1f4b0768cd 08e592bec197
+src/dhcp/dhcp6.c:dhcp6_publish 03064665cdf7 fe5301e18354
+src/dhcp/dhcp6.c:dhcp6_publish_prefix 4a2f4600b1db fe5301e18354
+src/dhcp/dhcp6.c:dhcp6_put 3aa8973cd670 ee500f5020b8
+src/dhcp/dhcp6.c:dhcp6_put_code 56a1cf430f98 a9fc5f6abce3
+src/dhcp/dhcp6.c:dhcp6_put_elapsed c20a2f135126 3ed879c06c05
+src/dhcp/dhcp6.c:dhcp6_put_exclude 590f282f1ef7 6b33e794c500
+src/dhcp/dhcp6.c:dhcp6_put_ia 3b754c57ad1f 377f528cfebc
+src/dhcp/dhcp6.c:dhcp6_put_lease 8753292238db 6b33e794c500
+src/dhcp/dhcp6.c:dhcp6_put_oro c7ccbfc90ee1 6381f8ded8ad
+src/dhcp/dhcp6.c:dhcp6_rand_apply ade7fc895789 2180471266b2
+src/dhcp/dhcp6.c:dhcp6_rand_mag ea1ba8f471a9 2180471266b2
 src/dhcp/dhcp6.c:dhcp6_rate_ok 20646193a051 d4074a8d7397
-src/dhcp/dhcp6.c:dhcp6_reached 94167442527a a4ce8d498125
-src/dhcp/dhcp6.c:dhcp6_ready 4cb2a687e347 39129b52464c
-src/dhcp/dhcp6.c:dhcp6_reconfigure 3431e0f5fed9 68251690f6bc
-src/dhcp/dhcp6.c:dhcp6_replay_ok 3d005be93597 dc3d595ace08
-src/dhcp/dhcp6.c:dhcp6_replay_set 95c0dae06e66 dc3d595ace08
-src/dhcp/dhcp6.c:dhcp6_shuffle 6abe1586e337 12d1fcbcee8c
-src/dhcp/dhcp6.c:dhcp6_slot acfc557cd069 f2e54d06074d
-src/dhcp/dhcp6.c:dhcp6_slot_end 37467335f6af cfda4e4371cd
-src/dhcp/dhcp6.c:dhcp6_slot_first 69ad833dacdf cfda4e4371cd
-src/dhcp/dhcp6.c:dhcp6_status_of 8f4f4c4dd501 b08dc6e9259c
-src/dhcp/dhcp6.c:dhcp6_subnet_octets c9ad13ea74b9 a58f678c840d
-src/dhcp/dhcp6.c:dhcp6_take_advertise 16a2b15045bc c721c3628fdf
-src/dhcp/dhcp6.c:dhcp6_take_config 0e63300ffe12 ccda1fcfca4a
-src/dhcp/dhcp6.c:dhcp6_take_dns 37e23764796b ccda1fcfca4a
-src/dhcp/dhcp6.c:dhcp6_take_ia c4316a90e774 f2e54d06074d
-src/dhcp/dhcp6.c:dhcp6_take_info_refresh b39958235695 928006675216
-src/dhcp/dhcp6.c:dhcp6_take_key 078e55085628 da47556bb511
-src/dhcp/dhcp6.c:dhcp6_take_max_rt 1a26ca83c968 9c195e4f5a60
-src/dhcp/dhcp6.c:dhcp6_take_ntp 126eb8f201ac ccda1fcfca4a
-src/dhcp/dhcp6.c:dhcp6_take_reply fb7b196d8dc8 ccda1fcfca4a
-src/dhcp/dhcp6.c:dhcp6_take_search 5e6a1246e167 393bf38d8426
-src/dhcp/dhcp6.c:dhcp6_take_server f1ff801151d7 c721c3628fdf
-src/dhcp/dhcp6.c:dhcp6_take_server_duid 26b8e5a9cacc bf0cb8acb110
-src/dhcp/dhcp6.c:dhcp6_time_due 13b97e80cd61 a4ce8d498125
-src/dhcp/dhcp6.c:dhcp6_time_s d5344b101e5f 39129b52464c
-src/dhcp/dhcp6.c:dhcp6_timed 06a3715af9fa a2766685478f
-src/dhcp/dhcp6.c:dhcp6_wants 526bc21a6904 6baa3e336967
-src/dhcp/dhcp6.c:dhcp6_write fb6bb8e57c61 dc23a96e75c7
-src/dhcp/dhcp6.c:idemip_dhcp6_bind b90fcc181144 fed2a7d20f79
-src/dhcp/dhcp6.c:idemip_dhcp6_confirm 8e03af96eadd b7a2a8b23907
+src/dhcp/dhcp6.c:dhcp6_reached 94167442527a e9cca6047842
+src/dhcp/dhcp6.c:dhcp6_ready 4cb2a687e347 fe5301e18354
+src/dhcp/dhcp6.c:dhcp6_reconfigure 3431e0f5fed9 6684a238fb44
+src/dhcp/dhcp6.c:dhcp6_replay_ok 3d005be93597 96dcde74d2b0
+src/dhcp/dhcp6.c:dhcp6_replay_set 95c0dae06e66 96dcde74d2b0
+src/dhcp/dhcp6.c:dhcp6_shuffle 6abe1586e337 6381f8ded8ad
+src/dhcp/dhcp6.c:dhcp6_slot acfc557cd069 f2e5c3e26263
+src/dhcp/dhcp6.c:dhcp6_slot_end 37467335f6af 23c5a6e6ed88
+src/dhcp/dhcp6.c:dhcp6_slot_first 69ad833dacdf 23c5a6e6ed88
+src/dhcp/dhcp6.c:dhcp6_status_of 8f4f4c4dd501 9a8da3805cb2
+src/dhcp/dhcp6.c:dhcp6_subnet_octets c9ad13ea74b9 12449e150f31
+src/dhcp/dhcp6.c:dhcp6_take_advertise 16a2b15045bc 354914bb2b06
+src/dhcp/dhcp6.c:dhcp6_take_config 0e63300ffe12 6bcc44d15a3e
+src/dhcp/dhcp6.c:dhcp6_take_dns 37e23764796b 6bcc44d15a3e
+src/dhcp/dhcp6.c:dhcp6_take_ia c4316a90e774 f2e5c3e26263
+src/dhcp/dhcp6.c:dhcp6_take_info_refresh b39958235695 c77454488708
+src/dhcp/dhcp6.c:dhcp6_take_key 078e55085628 69cdafcfb49f
+src/dhcp/dhcp6.c:dhcp6_take_max_rt d0ceaff699d6 ddce17353ce3
+src/dhcp/dhcp6.c:dhcp6_take_ntp 126eb8f201ac 6bcc44d15a3e
+src/dhcp/dhcp6.c:dhcp6_take_reply fb7b196d8dc8 6bcc44d15a3e
+src/dhcp/dhcp6.c:dhcp6_take_search 5e6a1246e167 6d89da30f79f
+src/dhcp/dhcp6.c:dhcp6_take_server f1ff801151d7 354914bb2b06
+src/dhcp/dhcp6.c:dhcp6_take_server_duid 26b8e5a9cacc b59f05933d35
+src/dhcp/dhcp6.c:dhcp6_time_due 13b97e80cd61 e9cca6047842
+src/dhcp/dhcp6.c:dhcp6_time_s d5344b101e5f fe5301e18354
+src/dhcp/dhcp6.c:dhcp6_timed 06a3715af9fa 7eb222c36678
+src/dhcp/dhcp6.c:dhcp6_wants 526bc21a6904 05077299442f
+src/dhcp/dhcp6.c:dhcp6_write fb6bb8e57c61 a9fc5f6abce3
+src/dhcp/dhcp6.c:idemip_dhcp6_bind aad701546aa3 fed2a7d20f79
+src/dhcp/dhcp6.c:idemip_dhcp6_confirm 8e03af96eadd a2f966119515
 src/dhcp/dhcp6.c:idemip_dhcp6_hold f57dc73015e3 75dd13055659
-src/dhcp/dhcp6.c:idemip_dhcp6_input f7f0d0811056 d100ddf05551
+src/dhcp/dhcp6.c:idemip_dhcp6_input 0a8df20aa39f fd710204820c
 src/dhcp/dhcp6.c:idemip_dhcp6_refresh 15cece6457e7 3b0345ea6e84
 src/dhcp/dhcp6.c:idemip_dhcp6_release f9e5d3651d4a 44cea061f22d
-src/dhcp/dhcp6.c:idemip_dhcp6_start e1a4161d9022 b0ebb4ff0edd
-src/dhcp/dhcp6.c:idemip_dhcp6_tick 5bd25a86c903 d5bc18a5f4d2
+src/dhcp/dhcp6.c:idemip_dhcp6_start e1a4161d9022 603daee75d35
+src/dhcp/dhcp6.c:idemip_dhcp6_tick 5bd25a86c903 2b00f265681f
 src/dhcp/dhcp6.h:IDEMIP_DHCP6_MAX_RT_MIN_S f1df339939e3 9770a881510e
 src/dhcp/dhcp6.h:IDEMIP_DHCP6_PORT_CLIENT 967f60aa3537 aa3ddaf30bee
 src/dns/dns.c:dns_advance 2c9338aa45ad 1230b4ed6672
@@ -4127,17 +4127,17 @@ src/ip/ip4_forward.c:ip4_forward_src_is_bcast fe982d4cfc1f ad793a45181c
 src/ip/ip4_forward.h:IDEMIP_IP4_FORWARD_P_MARTIAN e38d4d74f7a8 e3d46897dc1d
 src/ip/ip4_forward_options.c:idemip_ip4_forward_options_reply 8d90f127cbc4 11e3a4c6cdd6
 src/ip/ip4_forward_options.c:idemip_ip4_forward_options_update 567a07390bc4 4e250736562f
-src/ip/ip4_forward_options.c:ip4_forward_options_advance 310ec117fce0 caf96597fa36
+src/ip/ip4_forward_options.c:ip4_forward_options_advance 310ec117fce0 fb53136964b7
 src/ip/ip4_forward_options.c:ip4_forward_options_at ef4e82f81d82 37263c998069
 src/ip/ip4_forward_options.c:ip4_forward_options_collect c6606d611994 c5e2d7915808
-src/ip/ip4_forward_options.c:ip4_forward_options_full adb6980a74c6 caf96597fa36
+src/ip/ip4_forward_options.c:ip4_forward_options_full adb6980a74c6 fb53136964b7
 src/ip/ip4_forward_options.c:ip4_forward_options_is_route f1c81bc14a98 4e250736562f
 src/ip/ip4_forward_options.c:ip4_forward_options_own 6a6c5b092e32 b95827be50c1
 src/ip/ip4_forward_options.c:ip4_forward_options_problem ad171b70a771 3f50d0ea349b
-src/ip/ip4_forward_options.c:ip4_forward_options_record f61f190ad7cf fd9763669f91
+src/ip/ip4_forward_options.c:ip4_forward_options_record f61f190ad7cf a7306529497d
 src/ip/ip4_forward_options.c:ip4_forward_options_route 7bc731538b36 37345406636f
-src/ip/ip4_forward_options.c:ip4_forward_options_route_error 8f6dac085b7e ac4e5dc722af
-src/ip/ip4_forward_options.c:ip4_forward_options_slot 63b57389a208 caf96597fa36
+src/ip/ip4_forward_options.c:ip4_forward_options_route_error 8f6dac085b7e c9bb41c9ccab
+src/ip/ip4_forward_options.c:ip4_forward_options_slot 63b57389a208 fb53136964b7
 src/ip/ip4_forward_options.c:ip4_forward_options_stamp 0475fd57c443 741677febbf0
 src/ip/ip4_frag.c:idemip_ip4_frag_begin 928897e26249 327c2754be41
 src/ip/ip4_frag.c:idemip_ip4_frag_next 29178d555ca2 0f09213cfd09
@@ -4813,44 +4813,44 @@ src/netif/ip4_config.c:idemip_ip4_config_assign bee6d39e22f2 3b81e6410c04
 src/netif/ip4_config.c:idemip_ip4_config_bind 0c1d9dc494f8 1e606d4bc277
 src/netif/ip4_config.c:idemip_ip4_config_router_in 51c4352293e0 088e9ab0c502
 src/netif/ip6_config.c:conf6_ask 059abf1f425a c4f167657fec
-src/netif/ip6_config.c:conf6_associate 42c010e06ee0 1068e173a229
-src/netif/ip6_config.c:conf6_begin 3008d40ac790 8faea90cb0ce
+src/netif/ip6_config.c:conf6_associate 42c010e06ee0 82ba5e7d4095
+src/netif/ip6_config.c:conf6_begin 3008d40ac790 65855b828fa2
 src/netif/ip6_config.c:conf6_begin_client 0fd707a85149 b5183f4c4866
 src/netif/ip6_config.c:conf6_build 106c8a00c64f c4f167657fec
 src/netif/ip6_config.c:conf6_choose 58df28a56873 c4f167657fec
 src/netif/ip6_config.c:conf6_choose_list 16db0d22b9ea 612adda9c84e
 src/netif/ip6_config.c:conf6_choose_refresh 3533ac020af1 00b795c8ed44
-src/netif/ip6_config.c:conf6_client 7021cb4f9136 82005506c1aa
+src/netif/ip6_config.c:conf6_client 7021cb4f9136 a099164c752a
 src/netif/ip6_config.c:conf6_confirm ef97bb0cffee 8eb1a061dfb1
 src/netif/ip6_config.c:conf6_decline 09dcbba00065 c4f167657fec
 src/netif/ip6_config.c:conf6_delegates_all 4ffa527ccf75 3ac5da75b936
 src/netif/ip6_config.c:conf6_do 185d679f07be c4f167657fec
 src/netif/ip6_config.c:conf6_down 91f1f6705320 c4f167657fec
-src/netif/ip6_config.c:conf6_follow 0d5bba268ce5 26ab9746ec93
-src/netif/ip6_config.c:conf6_give dabc4905f7ea 62a757ec2980
+src/netif/ip6_config.c:conf6_follow 0d5bba268ce5 e6e3a6682798
+src/netif/ip6_config.c:conf6_give dabc4905f7ea a82e6c9d2d1a
 src/netif/ip6_config.c:conf6_hint 228f9fdaadad 660bc6d20e63
-src/netif/ip6_config.c:conf6_in c3e955de80c0 fea87f76d88e
-src/netif/ip6_config.c:conf6_interface e932a03b43a5 efb138171afb
+src/netif/ip6_config.c:conf6_in c3e955de80c0 c734b484e2d8
+src/netif/ip6_config.c:conf6_interface e932a03b43a5 ae25fe0a1ee1
 src/netif/ip6_config.c:conf6_listed 9f5195ffb68d a8e0d6870ea8
 src/netif/ip6_config.c:conf6_local 72597912dbe3 07ae70960daa
 src/netif/ip6_config.c:conf6_moved cba8abbce1fe 42eee1136b1e
-src/netif/ip6_config.c:conf6_named_prefixes 57abb4f4d6d9 1068e173a229
+src/netif/ip6_config.c:conf6_named_prefixes 57abb4f4d6d9 82ba5e7d4095
 src/netif/ip6_config.c:conf6_note f967ebe857b5 8eb1a061dfb1
-src/netif/ip6_config.c:conf6_prefixes 79abce7746ca fd51d853be8c
+src/netif/ip6_config.c:conf6_prefixes 79abce7746ca 849c4ea1e28e
 src/netif/ip6_config.c:conf6_random 522df3afc664 8d037f520566
 src/netif/ip6_config.c:conf6_recent 3692f6c9362d 00b795c8ed44
 src/netif/ip6_config.c:conf6_send d9a1136cd59b c4f167657fec
-src/netif/ip6_config.c:conf6_servers be508442c923 8faea90cb0ce
+src/netif/ip6_config.c:conf6_servers be508442c923 65855b828fa2
 src/netif/ip6_config.c:conf6_start 8d078dbcfcd9 8d037f520566
 src/netif/ip6_config.c:conf6_step 03c4058a815c c4f167657fec
-src/netif/ip6_config.c:conf6_subnets ff08c29d1388 83dc7ebe0dbc
-src/netif/ip6_config.c:conf6_sync 95109afb3b9b 1e84910c90a9
-src/netif/ip6_config.c:conf6_take fe75d69ded0a 83dc7ebe0dbc
-src/netif/ip6_config.c:conf6_tell eab079e3db82 62a757ec2980
+src/netif/ip6_config.c:conf6_subnets ff08c29d1388 f28e45ba0cb1
+src/netif/ip6_config.c:conf6_sync 95109afb3b9b fbdcf495e57f
+src/netif/ip6_config.c:conf6_take fe75d69ded0a f28e45ba0cb1
+src/netif/ip6_config.c:conf6_tell eab079e3db82 a82e6c9d2d1a
 src/netif/ip6_config.c:conf6_up 59cefc6642c6 cb886e29a0e9
 src/netif/ip6_config.c:conf6_want 45dad8aeaf4c 3ac5da75b936
 src/netif/ip6_config.c:conf6_widen ae9ac0c67653 b5183f4c4866
-src/netif/ip6_config.c:idemip_ip6_config_dhcp_in fdfe3e622776 2ac8867fc7e5
+src/netif/ip6_config.c:idemip_ip6_config_dhcp_in fdfe3e622776 c77c1bc32ccc
 src/netif/ip6_config.c:idemip_ip6_config_release ef936169f458 db6b3cc4d427
 src/netif/ip6_config.c:idemip_ip6_config_tick e1fcdd7cf15c c4f167657fec
 src/netif/ip6_subnets.c:idemip_ip6_subnets_generate c863116cc5aa 43eeb9c23a46
@@ -5319,14 +5319,14 @@ src/udp/udp_group.c:udp_group_is_all_systems 78eebd859243 657dd5d083cf
 src/udp/udp_group.c:udp_group_tell d39afb0816f0 c8c218c28566
 src/udp/udp_group.c:udp_group_width a5878a526aba 37380e797500
 src/udp/udp_options.c:idemip_udp_options_build 52dc0be47721 06428246e26b
-src/udp/udp_options.c:idemip_udp_options_read c153ab1f0a03 69a7bc5bbcff
-src/udp/udp_options.c:udp_opt_apc 7c5695edcf47 bff110986c21
-src/udp/udp_options.c:udp_opt_frag 9deb46bd3567 51cd7322f66c
-src/udp/udp_options.c:udp_opt_length 42ab8755bd79 664079e499a8
-src/udp/udp_options.c:udp_opt_one 9df258a15c73 664079e499a8
+src/udp/udp_options.c:idemip_udp_options_read c153ab1f0a03 2257e8692e3f
+src/udp/udp_options.c:udp_opt_apc 7c5695edcf47 64654e18a4ed
+src/udp/udp_options.c:udp_opt_frag 9deb46bd3567 5de532a461d7
+src/udp/udp_options.c:udp_opt_length 42ab8755bd79 9b2eab760c2f
+src/udp/udp_options.c:udp_opt_one 9df258a15c73 9b2eab760c2f
 src/udp/udp_options.c:udp_opt_put 4fcd58b1437a 0d927a2fc863
-src/udp/udp_options.c:udp_opt_value 7169b53d2afc 664079e499a8
-src/udp/udp_options.c:udp_opt_walk d197d7fc8600 ee01c562d1c9
+src/udp/udp_options.c:udp_opt_value 7169b53d2afc 9b2eab760c2f
+src/udp/udp_options.c:udp_opt_walk d197d7fc8600 dfbc893e4604
 src/udp/udp_out.c:udp_out_address 0cb20a409bd3 5556847c1c6f
 src/udp/udp_out.c:udp_out_build 6eb782ad5d38 a6bac7265eda
 src/udp/udp_out.c:udp_out_divide d73838b56b26 c4d2a1247104
@@ -5339,7 +5339,7 @@ src/udp/udp_out.c:udp_out_width 0e9d40386013 5556847c1c6f
 src/udp/udp_pcb.c:idemip_udp_pcb_connect 436b7a9b9f76 ee1250d3a986
 src/udp/udp_pcb.c:idemip_udp_pcb_find 88144cd07efc e917f3cccbe7
 src/udp/udp_pcb.c:idemip_udp_pcb_open b5e2f3500fbf 1130017a22c1
-src/udp/udp_pcb.c:idemip_udp_pcb_set_options f5d5b97a25aa 7d4bdec86dbc
+src/udp/udp_pcb.c:idemip_udp_pcb_set_options f5d5b97a25aa 68945d7a2401
 src/udp/udp_pcb.c:idemip_udp_pcb_set_opts 2f36f90a208c 34aec471fffd
 src/udp/udp_pcb.c:udp_pcb_addr_any f5fb689c1879 34f6c71e25d4
 src/udp/udp_pcb.c:udp_pcb_addr_eq 34b17446a87a 34f6c71e25d4
@@ -5361,12 +5361,12 @@ src/udp/udp_reass.c:idemip_udp_reass_tick a2b70fd0379f dc040bd17085
 src/udp/udp_reass.c:udp_reass_ages 9ac70968d099 dc040bd17085
 src/udp/udp_reass.c:udp_reass_begin 3e189dc59a47 804eb0f36735
 src/udp/udp_reass.c:udp_reass_fit 89ecd3c3cdca 84ad29d5e6d2
-src/udp/udp_reass.c:udp_reass_options b5c8fb92a4ed 4dbd4561676d
-src/udp/udp_reass.c:udp_reass_past 7acaa368ec73 b214ba95cd91
+src/udp/udp_reass.c:udp_reass_options b5c8fb92a4ed 08f819b66c35
+src/udp/udp_reass.c:udp_reass_past 7acaa368ec73 f5f416655efa
 src/udp/udp_reass.c:udp_reass_row ad50f94f9478 f27cc83a87d7
 src/udp/udp_reass.c:udp_reass_same de5d93843eba f27cc83a87d7
 src/udp/udp_reass.c:udp_reass_take 2d83acdd2abb b7c4ef9e1df0
-src/udp/udp_reass.c:udp_reass_time e8302e93450b 4dbd4561676d
+src/udp/udp_reass.c:udp_reass_time e8302e93450b 08f819b66c35
 src/udp/udp_reass.c:udp_reass_whole f25bfdabab96 b7c4ef9e1df0
 src/udp/udplite.c:idemip_udplite_build_io 89c416619ae4 705db396cf0c
 src/udp/udplite.c:udplite_cov_span 148d35b8caab b3225f652b1b
@@ -5859,6 +5859,7 @@ test_dhcp6.test_a_confirm_that_waits_through_a_sleep_goes_out
 test_dhcp6.test_a_dns_servers_option_of_a_ragged_length_is_ignored
 test_dhcp6.test_a_message_with_no_server_identifier_is_discarded
 test_dhcp6.test_a_new_prefix_goes_before_the_news_of_an_old_one
+test_dhcp6.test_a_new_solicit_has_the_value_of_its_own_advertise
 test_dhcp6.test_a_no_addrs_avail_status_inside_the_ia_na_stops_the_lease
 test_dhcp6.test_a_no_binding_for_the_whole_reply_sends_a_request
 test_dhcp6.test_a_no_binding_reply_that_is_not_a_renew_or_a_rebind_sends_no_request
