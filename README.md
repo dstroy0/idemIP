@@ -5,6 +5,10 @@
 [![traceability](https://github.com/dstroy0/idemIP/actions/workflows/traceability.yml/badge.svg)](https://github.com/dstroy0/idemIP/actions/workflows/traceability.yml)
 [![wcet](https://github.com/dstroy0/idemIP/actions/workflows/wcet.yml/badge.svg)](https://github.com/dstroy0/idemIP/actions/workflows/wcet.yml)
 [![fuzz](https://github.com/dstroy0/idemIP/actions/workflows/fuzz.yml/badge.svg)](https://github.com/dstroy0/idemIP/actions/workflows/fuzz.yml)
+[![coupling](https://github.com/dstroy0/idemIP/actions/workflows/coupling.yml/badge.svg)](https://github.com/dstroy0/idemIP/actions/workflows/coupling.yml)
+[![CodeQL](https://github.com/dstroy0/idemIP/actions/workflows/codeql.yml/badge.svg)](https://github.com/dstroy0/idemIP/actions/workflows/codeql.yml)
+[![SonarQube](https://github.com/dstroy0/idemIP/actions/workflows/SonarCloud.yml/badge.svg)](https://github.com/dstroy0/idemIP/actions/workflows/SonarCloud.yml)
+[![pages](https://github.com/dstroy0/idemIP/actions/workflows/pages.yml/badge.svg)](https://github.com/dstroy0/idemIP/actions/workflows/pages.yml)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25700103.svg)](https://doi.org/10.5281/zenodo.25700103)
 
 | At a glance  |                                                                                                                                                                                                                                                       |
