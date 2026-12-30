@@ -94,7 +94,7 @@ def claims_page(register):
         lines += ["| Claim | Case | Positive control | Rules |", "| --- | --- | --- | --- |"] if shown else ["| Claim | Rules |", "| --- | --- |"]
         for reason in reasons:
             row = [cell(reason[:1].upper() + reason[1:]) + "."]
-            row += ["`%s`" % one for one in register.proof[reason]] if shown else []
+            row += ["`%s`" % cell(one) for one in register.proof[reason]] if shown else []
             named = entries[reason]
             row.append(" ".join(named[:4]) + (" and %d more" % (len(named) - 4) if len(named) > 4 else ""))
             lines.append("| %s |" % " | ".join(row))

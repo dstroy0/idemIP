@@ -21,6 +21,8 @@ The gate fails in these conditions:
   - A reason of an exemption is in none of the parts [proof], [text] and [unproven], or in two of them. A reason is a claim
     in one direction or the other, such as "the library sends no UNSAFE option". [proof] has the case that fails when the
     claim is false, and its positive control, a case that puts the thing there and sees it found.
+  - A claim that the library has no such thing has absent:PATTERN for its case, and its control is a name with the thing. The
+    pattern must find the control, and no name in the code of src/. The thing under another name escapes it.
   - A linked function changed, and its evidence did not. --review accepts the function after a person read it.
   - With --cover, no linked case enters a linked function, or a branch of a linked function stays open. A feature can take
     the code of an older method out of the build, so --cover takes more than one build.
@@ -67,6 +69,9 @@ DECISIONS = ("caller", "not-applicable", "deviation")
 REASONED = ("document", "section") + DECISIONS
 LISTS = ("review", "unreached", "absent", "insensitive", "loose", "open")
 CLAIMS = ("proof", "text", "unproven")  # the parts that each have reasons of the parts of REASONED
+ABSENT = "absent:"  # ahead of the pattern of a thing that src/ does not have
+NAME = re.compile(r"[A-Za-z_]\w*")
+COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.S)
 
 # What one comment names. @c target is an item of the code, or the name of a case or a theorem.
 # @c places has each (document, section, step), and the step is "" where the comment names none.
@@ -210,6 +215,11 @@ class Tree:
                 for name, kind in unit.kinds.items():
                     if kind == "function" and is_case(path, name):
                         self.evidence["%s.%s" % (suite_of(path), name)] = (path, name)
+        self.names = {}  # each name in the code of src/, to the first file that has it
+        for path, text in files:
+            if path.replace(os.sep, "/").startswith("src/"):
+                for name in NAME.findall(COMMENT.sub(" ", text)):
+                    self.names.setdefault(name, path)
         self.links, self.cited = [], []
         for path, text in files:
             if path.startswith("src/"):
@@ -440,6 +450,12 @@ class Matrix:
                     out.setdefault(reason, ident)
         return out
 
+    def absence_problems(self, pattern, control, reason):
+        """@p pattern finds its control, and nothing in src/."""
+        out = [] if pattern.search(control) else ["%s does not find %s, its positive control: %s" % (pattern.pattern, control, reason)]
+        found = sorted(name for name in self.tree.names if pattern.search(name))
+        return out + ["%s has %s, and the claim is false: %s" % (self.tree.names[name], name, reason) for name in found[:3]]
+
     def claim_problems(self):
         register, out = self.register, []
         now = self.claims()
@@ -454,6 +470,9 @@ class Matrix:
             out += ["[%s] has a claim that no entry makes: %s" % (name, reason) for reason in part if reason not in now]
             out += ["[%s] has a claim two times: %s" % (name, reason) for reason in sorted(set(part)) if list(part).count(reason) > 1]
         for reason, (case, control) in register.proof.items():
+            if case.startswith(ABSENT):
+                out += self.absence_problems(re.compile(case[len(ABSENT) :], re.I), control, reason)
+                continue
             out += ["%s is no case, and it is the proof of: %s" % (one, reason) for one in (case, control) if one not in self.tree.evidence]
             if case == control:
                 out.append("%s is the proof and its own positive control: %s" % (case, reason))
@@ -586,17 +605,34 @@ class Matrix:
             if not any(line.startswith("a fault: ") for line in self.section_problems()):
                 blind.append("%s has no sec 9999, and the gate did not name it" % number)
             self.tree.cited.pop()
-        for reason in list(self.register.proof):
-            count += 2
-            pair = self.register.proof.pop(reason)
-            if not any(line.endswith(reason) and " no case shows " in line for line in self.claim_problems()):
-                blind.append("a claim lost its proof, and the gate did not name it: %s" % reason)
-            self.register.proof[reason] = (pair[0], "a_suite.a_case_that_is_not_there")
-            if not any(line.startswith("a_suite.") for line in self.claim_problems()):
-                blind.append("a claim lost its positive control, and the gate did not name it: %s" % reason)
-            self.register.proof[reason] = pair
+        more = self.prove_claims()
+        count, blind = count + more[0], blind + more[1]
         if not self.by_item or not self.traced:
             raise SystemExit("the tree has no link, so there is nothing to prove")
+        return count, blind
+
+    def prove_claims(self):
+        """The same for the claims: each one loses its proof and its control, and src/ gets the thing that it does not have."""
+        count, blind = 0, []
+        whole = self.register.proof
+        for reason, pair in whole.items():
+            # The gate reads one claim here, so a fault of it does not wait for the names of each other one.
+            count += 2
+            self.register.proof = {}
+            if not any(line.endswith(reason) and " no case shows " in line for line in self.claim_problems()):
+                blind.append("a claim lost its proof, and the gate did not name it: %s" % reason)
+            lost = "a_suite.a_case_that_is_not_there"
+            self.register.proof = {reason: (pair[0], lost)}
+            if not any(lost in line and line.endswith(reason) for line in self.claim_problems()):
+                blind.append("a claim lost its positive control, and the gate did not name it: %s" % reason)
+            if pair[0].startswith(ABSENT):
+                count += 1
+                self.register.proof = {reason: pair}
+                self.tree.names[pair[1]] = "a fault"
+                if not any(line.startswith("a fault has ") and line.endswith(reason) for line in self.claim_problems()):
+                    blind.append("src/ got the thing, and the gate did not name the claim: %s" % reason)
+                del self.tree.names[pair[1]]
+        self.register.proof = whole
         return count, blind
 
     # -- the register ---------------------------------------------------------

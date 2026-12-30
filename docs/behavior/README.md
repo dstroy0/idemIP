@@ -24,4 +24,4 @@ The cases of `test/` make this page, and `tools/dev_env/behavior.py --write` wri
 | [raw](raw.md) | 50 |
 | [tcp](tcp.md) | 863 |
 | [udp](udp.md) | 208 |
-| [What the library does not do](not.md) | 10 |
+| [What the library does not do](not.md) | 87 |

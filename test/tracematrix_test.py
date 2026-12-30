@@ -343,6 +343,24 @@ class Claims(unittest.TestCase):
         self.register.unproven = ["the library has no radio"]
         self.assertEqual(vars(tm.read_register(tm.register_text(self.register))), vars(self.register))
 
+    def absent(self, pattern, control):
+        self.register.proof[self.REASON] = ("absent:" + pattern, control)
+        return self.problems()
+
+    def test_a_thing_that_src_does_not_have_passes(self):
+        self.assertEqual(self.absent("radio", "radio_send"), "")
+
+    def test_a_thing_that_src_has_fails_in_each_case_of_its_letters(self):
+        name = next(iter(self.matrix.tree.names))
+        self.assertIn("the claim is false", self.absent(name.upper(), name))
+
+    def test_a_pattern_that_does_not_find_its_control_fails(self):
+        self.assertIn("its positive control", self.absent("radio", "antenna_send"))
+
+    def test_a_name_in_a_comment_of_src_is_no_thing(self):
+        matrix = tm.Matrix({"9999": DOCUMENT}, files("// radio_send is not here.\n" + SOURCE), self.register)
+        self.assertNotIn("radio_send", matrix.tree.names)
+
     def test_a_proof_with_no_reason_is_refused(self):
         with self.assertRaises(SystemExit):
             tm.read_register("[proof]\na.b c.d\n")

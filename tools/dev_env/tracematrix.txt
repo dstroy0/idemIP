@@ -8,6 +8,8 @@
 # [not-applicable]  CLAUSE DIGEST REASON        its condition is always false in this library
 # [deviation]       CLAUSE DIGEST REASON        the library does not obey it, and REASON says why
 # [proof]           CASE CONTROL REASON         CASE fails when REASON is false. CONTROL puts the thing there and sees it found
+#                                               CASE is absent:PATTERN where no name of src/ has the thing, and CONTROL is a
+#                                               name that has it
 # [text]            REASON                      the words of the clause show it, such as a rule for the author of a document
 # [unproven]        REASON                      no case shows it. No command adds a line here, and a person takes them out
 #
@@ -2209,8 +2211,8 @@ RFC3596-2-MUST-1 8a81fd94 the library has no DNS server
 RFC3596-3-MUST-1 9f1b281e the library has no DNS server
 RFC3596-3-MUST-2 0d3d198d the library has no DNS server
 RFC3590-4-MUST-4 75e45cf7 it is a rule for a switch
-RFC2526-2-MUST-1 e7aadefa the library makes no anycast address
-RFC2526-2-MUST-2 23167431 the library makes no anycast address
+RFC2526-2-MUST-1 e7aadefa the library makes the Subnet-Router anycast address alone, and none of the reserved ones
+RFC2526-2-MUST-2 23167431 the library makes the Subnet-Router anycast address alone, and none of the reserved ones
 RFC2526-5-MUST-1 d1acb8ac it is a rule for the assignment of codepoints
 RFC2526-5-SHOULD-1 2c9565f2 it is a rule for the assignment of codepoints
 RFC7559-2.1-MUST-2 abdb3068 each link of the library is one of Ethernet, which has multicast
@@ -2304,6 +2306,83 @@ test_ip4_config_link.test_a_lease_comes_and_its_address_is_tested test_wire_audi
 test_ip6_config_link.test_a_router_with_the_m_flag_gives_an_address test_wire_audit.test_the_audit_catches_an_option_of_dhcpv6_that_is_not_sent the client does not send the option
 test_ip6_config_link.test_a_router_with_the_m_flag_gives_an_address test_wire_audit.test_the_audit_catches_an_option_of_dhcpv6_that_is_not_sent the client sends no Authentication option
 test_ip4_config_link.test_a_host_asks_for_the_routers_of_its_link test_wire_audit.test_the_audit_catches_a_retired_icmp_message the library sends no Address Mask Reply, which RFC 6918 sec 2.1 makes historic
+absent:aes_?192|KEY_?(LEN_)?192 IDEMIP_AES192_KEY_LEN the library has no key of 192 bits
+absent:aes\w*(decrypt_block|inv_)|inv_?s_?box|inv_?cipher aes_inv_cipher CMAC uses the forward cipher alone (SP 800-38B sec 5.2), so the library has no inverse cipher
+absent:(^|_)cbc(_|$) aes_cbc_encrypt the library has no mode CBC
+absent:(^|_)cfb(\d|_|$) aes_cfb128 the library has no mode CFB
+absent:(^|_)ofb(_|$) aes_ofb_encrypt the library has no mode OFB
+absent:(^|_)ecb(_|$) aes_ecb_encrypt the library has the cipher of blocks, and no mode ECB for a message
+absent:(^|_)(3des|tdes|des3|des_ede)|triple_?des tdes_encrypt the library has no Triple DES
+absent:kmac sha3_kmac128 the library has no KMAC
+absent:raw_?shake sha3_rawshake256 the library has no RawSHAKE
+absent:hash_drbg hash_drbg_update the library has no Hash_DRBG
+absent:ctr_drbg ctr_drbg_update the library has no CTR_DRBG
+absent:rbg3 rbg3_draw the library has no RBG3 construction
+absent:rbg1 rbg1_draw the library has no RBG1 construction
+absent:rbgc rbgc_draw the library has no RBGC construction
+absent:ed25519_?(ctx_?sign|ctx_?verify|context|ph) ed25519ph_sign the library has no Ed25519ctx
+absent:ed448|curve448 ed448_sign the library has no Ed448
+absent:xmss(?!$) xmss_verify it has the parameter sets of XMSS, and the library has LMS and HSS
+absent:xmss(?!$) xmss_verify it has the forms of XMSS, and the library has LMS and HSS
+absent:rsa_?(key_?gen|key_?pair|make_key) rsa_keygen the library makes no key pair of RSA
+absent:miller|is_prime|next_prime|prime_test miller_rabin the library makes no primes
+absent:oaep|rsaes|rsa_(en|de)crypt rsa_oaep_encrypt the library has no encryption with RSA
+absent:asn1|x509|(^|_)der_ asn1_read the caller gives the numbers of a key, and the library reads no ASN.1 of one
+absent:x509|(^|_)csr(_|$)|issue_cert x509_sign the library is no certification authority
+absent:(lms|hss|lmots|ots)_?(sign|keygen|key_?pair) hss_sign it is for a signer, and lms verifies
+absent:(lms|hss|lmots|ots)_?(sign|keygen|key_?pair) hss_sign it is for a signer, and one signature does not show the parameter sets of another
+absent:sctp sctp_input the library has no SCTP
+absent:dccp dccp_input the library has no DCCP
+absent:quic(?!k) quic_input the library has no QUIC
+absent:ipsec|isakmp|(^|_)(esp|ah)_(in|out|input|output|encap|decap|sa) esp_input the library has no IPsec
+absent:ipsec|isakmp|(^|_)(esp|ah)_(in|out|input|output|encap|decap|sa) esp_output the stack has no IPsec
+absent:(^|_)uenc|udp_opt\w*_auth IDEMIP_UDP_OPT_UENC the library has no AUTH and no UENC
+absent:mobile_?ip|home_agent|binding_update home_agent_find the library has no Mobile IPv6
+absent:mobile_?ip|home_agent|binding_update home_agent_address no interface has a home address, because the library has no Mobile IPv6
+absent:(^|_)ppp(oe)?(_|$) ppp_input the library has no PPP link
+absent:(^|_)ppp(oe)?(_|$) ppp_input the library has no PPP interface
+absent:trailer eth_trailer_input the library has no trailer protocol
+absent:6rd|sixrd ip4_6rd_encap the library has no 6rd tunnel
+absent:ds_?lite|softwire dslite_encap the library has no DS-Lite tunnel
+absent:tunnel|6in4|sit_(input|output) ip4_tunnel_output the library has no tunnel of IPv6 in IPv4
+absent:tunnel|(^|_)ipip|encap_ip ipip_output the library has no tunnel of IP in IP
+absent:(^|_)vpn(_|$)|tunnel vpn_up the library has no VPN
+absent:(^|_)siit|nat64_(input|output|translate)|clat nat64_translate the library has no IP/ICMP translation
+absent:(^|_)siit|nat64_(input|output|translate)|clat nat64_translate the library has no translator between IPv6 and IPv4
+absent:(^|_)napt|(^|_)nat44|nat_(table|input|output|bind) nat44_input the library has no address translation
+absent:rsvp rsvp_input the library has no RSVP
+absent:(^|_)(ospf|ripng|rip2|bgp|isis|eigrp|babel)(_|$) ospf_input the library has no dynamic routing protocol
+absent:(^|_)pim(6|_|$) pim_input the library has no PIM-SSM
+absent:(^|_)pim(6|_|$) pim_join the clause is for a multicast router with PIM-SM, and the library has no PIM
+absent:trill|rbridge trill_input the clause is for an RBridge, and the library has no TRILL
+absent:trill|rbridge trill_input the library has no routing bridge, and takes the VLAN tag alone from this document
+absent:(^|_)cga(_|$)|send_rsa|secure_nd cga_verify the library has no SEND
+absent:(^|_)cga(_|$)|secure_nd cga_verify the library has no Secure Neighbor Discovery, so each option has one level of trust
+absent:(^|_)mrd_(input|adv|sol)|(mcast|multicast)_router_adv mrd_input the library has no Multicast Router Discovery
+absent:tcp_md5|md5_sig(?!nature) tcp_md5_sign the library has no TCP MD5 option
+absent:tsig dns_tsig_verify the library has no TSIG and no IPsec
+absent:dnssec|rrsig|dnskey dnssec_validate the resolver is a stub resolver, and it does not validate DNSSEC
+absent:dnssec|rrsig|dnskey dnssec_validate the library does no DNSSEC validation, so it has no failure of one
+absent:axfr|ixfr dns_axfr the library has no zone transfer
+absent:(^|_)wks(_|$) DNS_TYPE_WKS the resolver does not ask for a WKS record
+absent:binary_label|bit_?string dns_bitstring_label the library has no Binary Labels
+absent:dhcp(4|6)?s_|dhcp\w*_server_(input|lease|offer|bind)|dhcp(4|6)?_server$ dhcp4_server_offer the library has no DHCP server
+absent:dhcp4?s_|dhcp4?_server_(input|lease|offer|bind)|dhcp4?_server$ dhcp4_server_offer the library has no DHCPv4 server
+absent:(dhcp\w*_)?relay_(input|output|send|find|write|read) dhcp6_relay_input the library has no DHCP relay agent
+absent:bootps?_server|bootp_reply_send bootp_server the library has no BOOTP server
+absent:bootp_relay|dhcp4_relay bootp_relay the library has no BOOTP relay agent
+absent:config\w*_token|token_protocol config_token_read the library has no configuration token protocol
+absent:connectivity|captive nat64_connectivity_check the library sends no connectivity check
+absent:(^|_)(aqm|codel|pie_drop|red_drop) forward_codel the forwarder has no active queue management, so it never sets CE
+absent:pacing|pace_(ms|timer|next) tcp_pacing_rate the library has no timer that paces its segments
+absent:(^|_)pvd(_|$)|provisioning_domain nd6_pvd_find the library has no provisioning domains
+absent:anycast_id|reserved_anycast reserved_anycast_make the library makes the Subnet-Router anycast address alone, and none of the reserved ones
+absent:proxy_(arp|nd|na)|(arp|nd6?)_proxy nd6_proxy_add no node is a proxy for the address of another one
+absent:token_ring|802_?5 token_ring_input the library has no IEEE 802.5
+absent:(ntop|pton|addr\w*_(to_text|from_text|print|parse_text)) ip6_ntop the library has no text form of an address
+absent:flow_?label_(state|table|lease) flow_label_lease the library has no stateful scheme for labels
+absent:trace_?route traceroute_step the clause is for a TRACEROUTE program, and the library has none
+absent:ip_?if_?stats ipIfStatsInReceives the library has no ipIfStatsTable, a group that sec 5 has as optional for each system
 
 [text]
 it is a survey of research
@@ -2346,59 +2425,22 @@ it tells the use of the hash, and gives no rule for its value
 it tells of an attack or of another protocol, and gives no rule to a TCP
 it tells how an attack or an algorithm works, and gives no rule
 it tells what an earlier document has, and the clause of that document has its own row
-
-[unproven]
-pmtu4 takes one MTU from it, and the library has no Hyperchannel link
-pmtu4 takes one MTU from it, and the library has no serial link
-pmtu4 takes one MTU from it, and the library has no FDDI link
 it defines the keywords of the other documents
 its rules are for the text of a MIB module
-its rules are for a socket interface, and the library has none
-the caller supplies the unpredictable octets of each key
-the library has no IPsec, and an Authentication Header goes to the caller
-the library has no IPsec, and an Encapsulating Security Payload goes to the caller
-vlan_defines takes one Ethertype from it, and its rules are for IANA
-tcp_pcb takes one rule from it, that a label is a part of the name of a connection, and the library has no CALIPSO option of IPv6
-its rules are for the text of an address, and the library writes none
-ip6_select takes the kind of an address from the caller, and the library has no Mobile IPv6
-vlan_defines and icmp_probe take code points from it, and its rules are for IANA
-udp_options takes the CRC32c polynomial from it, and the library has no iSCSI
-the library has no SCTP
-permute.c has the Feistel structure of FF1 with SHA-256 as its round function, which gives an unpredictable number and no confidential text. It is no mode of this document, and no comment says that it is
 it lists the changes from RFC 1981, and the sections before it have each rule
 it lists the changes from RFC 2463, and the sections before it have each rule
-the library is a stub resolver and has no name server
-the library is a stub resolver and has no master file
 RFC 9293 takes the place of the TCP requirements of this document
 it gives the meaning of the words, and no step
-the application stack is above this library
-the library has no BOOTP relay agent
-the library has no BOOTP server
-the library has no PPP link
-the packet filter is above this library
-a routing protocol is above this library, and gives its routes to the routing table
-the SNMP agent is above this library, and reads the counters of stats
-the operator interface of a router is above this library
 it describes routing protocols of the past
-the library has no DHCP server
-the library has the option for Forcerenew alone, as RFC 6704 uses it
-the library has no SEND, and takes the Nonce option alone from this document
-the library has no routing bridge, and takes the VLAN tag alone from this document
 its rules are for IANA
-the library has no DHCP relay agent
 it explains the labels of the document
 it names the algorithms, and no operation
 it defines words and signs, and no operation
-sec 6.1 permits this method in place of the one of sec 6.1.2, which the library has
-it permits an application to truncate a digest, and the library gives the complete one
 it gives references and the changes of the document
 it names the ciphers, and no operation
 it explains the matrix that sec 5.1.3 uses, and sec 5.1.3 has the operation
-CMAC uses the forward cipher alone (SP 800-38B sec 5.2), so the library has no inverse cipher
 it states that no key is weak, and asks nothing of the cipher
-it permits later key lengths, and asks nothing of the cipher
 it points to the documents of the modes
-the library has no key of 192 bits
 it gives the changes of the document
 it gives the purpose of the document
 it gives the authority of the document
@@ -2411,71 +2453,166 @@ the table repeats the rules that the sections state
 it names the functions, and no operation
 it names the parts of the state, and no operation
 it gives the coordinates of the figures, and no operation
-the library has no RawSHAKE
 it gives the conditions of a validation, and no operation
 it gives the strength of the functions, and no operation
-it converts hexadecimal digits, and the library takes octets
 it points to the object identifiers
 it gives the use of the algorithm, and no operation
-it is the licence of the reference source, which the library does not have
 it defines the keywords
 it gives object identifiers, and no operation
 it gives the purpose of the document, and no operation
 it gives the authority of the document, and no operation
 it introduces the modes, and no operation
 it names the block cipher that each mode takes, and no operation
-it gives the lengths for modes that the library does not have, and the counter mode takes a text of each length
-it gives the initialization vector of modes that the library does not have
-the library has the cipher of blocks, and no mode ECB for a message
-the library has no mode CBC
-the library has no mode CFB
-the library has no mode OFB
-it gives the padding of modes that the library does not have
 it gives the effect of a wrong bit, and no operation
-the library has no Triple DES
-it gives examples of the mode ECB, which the library does not have
-it gives examples of the mode CBC, which the library does not have
-it gives examples of the mode CFB, which the library does not have
-it gives examples of the mode OFB, which the library does not have
 it gives examples of operations, and no operation of the mode
 it is for the protocol, which finds a message that comes two times
-it gives examples, and test_aes_ccm has the operands of three of them
 it defines signs, and no operation
 it is for the protocol, which makes the nonces and the keys and counts them
 it is for the owner of a cryptographic module, which has the nonces and the power supply
 it gives the conditions of conformance, and no operation
 it gives the reason for the uniqueness of a nonce, and no operation
-it is for tags of 32 and 64 bits, and the library has the tag of 128 bits alone
 it is for the protocol, which puts the ciphertext and the other data in its message
 it is for the protocol, which makes the nonces
 it is for those who ask IANA for a number
 it gives the scope of the document, and no operation
 it defines a pseudorandom function, and no operation
-the library has no feedback mode
-the library has no double-pipeline iteration mode
-the library has no KMAC
-it is for the function CMAC, and the library derives keys with HMAC
 it defines words, and no operation
 it gives the parts of the document, and no operation
-the library has no Hash_DRBG
-the library has no CTR_DRBG
-it is for Hash_DRBG and CTR_DRBG, which the library does not have
 it changes random octets into numbers, and the generator gives octets
 it gives examples of the operations of section 9 and section 10
 it helps to select a type of generator, and has no operation
 it gives the model of an entropy source, and section 3 and section 4 have its rules
-the source has no conditioning component
-the source has the approved health tests of section 4.4, and no other one in their place
 it gives the mathematics of section 6
 it defines the ideal source, and no operation
-it lists the constructions, and the library has the RBG2 of section 5
 it defines the two methods to count entropy, and section 5.3 has their rules
-the library has no RBG3 construction
-the library has no external conditioning function
-the library has no RBG1 construction
-the library has no RBGC construction
 it explains the other sections, and has no operation
 it gives examples of the operations of section 4 to section 7
+it gives the references of the document
+it names the scheme, and no operation
+it tells what a KEM is, and sec 5 to sec 7 have the operations
+it tells what the security of the scheme is, and no operation
+it tells how the scheme came from older ones, and sec 5 to sec 7 have the operations
+its rules are for the application that keeps the keys and binds them to a person
+it tells what the document is for, and it has no operation
+it gives the names of short forms, and no operation
+it tells how the schemes work, and sec 4 has the parameter sets
+it compares the proofs of the schemes, and it has no operation
+it lists the changes from RFC 6434, and the sections before it have each rule
+it lists the changes from RFC 4294, and the sections before it have each rule
+it has the rules for the authors of later options
+it has the rules for the registry of IANA
+it is about the words of the document, and no step
+it is a rule for NFS
+the clauses of the section state the services
+erratum 8167 removes the text, because no IRS is known in SYN-SENT
+it states a fact about collisions, and no rule
+it explains what a tag proves, and it has no operation
+it is for CMAC, whose key has one length, and HMAC takes a key of each length
+it says that no test is necessary
+it is the list of the three algorithms, and sec 7 has their operations
+it points to the other rules of the section, and each of them has its own row
+it is for IANA
+it describes the rule of RFC 1812 that this document replaces
+it is for the protocol above IP, and RFC 9293 has the rules of TCP
+it introduces the rule of the same section, RFC919-5-MUST-2
+RFC 2644 sec 3 has the rule for a directed broadcast at a router
+it is for an application with the addresses of a remote host
+it names the document of a gateway, and the clauses of RFC 1812 have their own rows
+it tells of one of two models, and the document leaves the choice open
+it names a document whose clauses have rows of their own
+RFC 2644 sec 3 takes the place of this rule, and has the default at no reception
+it is about the rule of sec 5.3.2, which has a row of its own
+RFC 9293 takes the place of the TCP requirements that this section names
+RFC 2644 sec 3 takes the place of this rule, and has the default at no forwarding
+it is about the implementations of RFC 8415
+it is about the options of later documents
+it points to sec 3.1.4.2, which has the rules of the SYN,ACK that goes again
+it quotes the text of RFC 3168 that this document replaces
+it tells why the clause before it is a SHOULD, and it asks for nothing
+it quotes RFC 2018 sec 4, and the register has that clause under RFC 2018
+it is a rule for a document that defines an authentication protocol
+RFC 4443 has the rules, and the register has its clauses
+it is a rule for a network device that filters messages, or a note on the words of an earlier document
+it is a rule for a document that defines an option
+it is a rule for a vendor that defines its own information
+it describes the faults of the methods that this document replaces
+it quotes RFC 2131, and the register has that clause under RFC 2131
+it says which word another document has for the rule, and the rule itself has a clause of its own
+it is a rule for BGP, which is an application
+it quotes RFC 4361, and the register has that clause under RFC 4361
+it says what RFC 2460 had
+it says what an erratum proposed
+it quotes RFC 1812, and the register has that clause under RFC 1812
+it quotes RFC 1122, and the register has that clause under RFC 1122
+it says what the document changed, and sec 3.4 has the rule
+it is a rule for the numbers of the types and the classes
+it says which devices the document is for
+it tells the levels of the other sections
+it tells what the document changes in RFC 1122
+it gives the reason for the word SHOULD of the sentence before it
+the word is in the name of a set of algorithms, and the sentence has no requirement
+the clause is about the routes of a site or of the Internet, which their operator configures
+it tells the text of RFC 4861 that the document changes
+it tells the rule of RFC 4861 sec 7.2.2
+it tells what RFC 1122 has
+it tells what RFC 1812 has
+it tells what RFC 6724 has
+it tells what RFC 4191 sec 4 has
+it tells what RFC 1122 and RFC 1812 have
+it gives the reason of the sentence before it
+it tells what a word of the document means
+it tells what RFC 2131 has
+it tells what RFC 4861 has
+it tells what RFC 2460 has
+it names the clauses of RFC 6936, and each of them has its own line
+it is a rule for a switch
+
+[unproven]
+pmtu4 takes one MTU from it, and the library has no Hyperchannel link
+pmtu4 takes one MTU from it, and the library has no serial link
+pmtu4 takes one MTU from it, and the library has no FDDI link
+its rules are for a socket interface, and the library has none
+the caller supplies the unpredictable octets of each key
+the library has no IPsec, and an Authentication Header goes to the caller
+the library has no IPsec, and an Encapsulating Security Payload goes to the caller
+vlan_defines takes one Ethertype from it, and its rules are for IANA
+tcp_pcb takes one rule from it, that a label is a part of the name of a connection, and the library has no CALIPSO option of IPv6
+its rules are for the text of an address, and the library writes none
+ip6_select takes the kind of an address from the caller, and the library has no Mobile IPv6
+vlan_defines and icmp_probe take code points from it, and its rules are for IANA
+udp_options takes the CRC32c polynomial from it, and the library has no iSCSI
+permute.c has the Feistel structure of FF1 with SHA-256 as its round function, which gives an unpredictable number and no confidential text. It is no mode of this document, and no comment says that it is
+the library is a stub resolver and has no name server
+the library is a stub resolver and has no master file
+the application stack is above this library
+the packet filter is above this library
+a routing protocol is above this library, and gives its routes to the routing table
+the SNMP agent is above this library, and reads the counters of stats
+the operator interface of a router is above this library
+the library has the option for Forcerenew alone, as RFC 6704 uses it
+the library has no SEND, and takes the Nonce option alone from this document
+sec 6.1 permits this method in place of the one of sec 6.1.2, which the library has
+it permits an application to truncate a digest, and the library gives the complete one
+it permits later key lengths, and asks nothing of the cipher
+it converts hexadecimal digits, and the library takes octets
+it is the licence of the reference source, which the library does not have
+it gives the lengths for modes that the library does not have, and the counter mode takes a text of each length
+it gives the initialization vector of modes that the library does not have
+it gives the padding of modes that the library does not have
+it gives examples of the mode ECB, which the library does not have
+it gives examples of the mode CBC, which the library does not have
+it gives examples of the mode CFB, which the library does not have
+it gives examples of the mode OFB, which the library does not have
+it gives examples, and test_aes_ccm has the operands of three of them
+it is for tags of 32 and 64 bits, and the library has the tag of 128 bits alone
+the library has no feedback mode
+the library has no double-pipeline iteration mode
+it is for the function CMAC, and the library derives keys with HMAC
+it is for Hash_DRBG and CTR_DRBG, which the library does not have
+the source has no conditioning component
+the source has the approved health tests of section 4.4, and no other one in their place
+it lists the constructions, and the library has the RBG2 of section 5
+the library has no external conditioning function
 it withdraws the DSA, and the library has none
 its rules are for the owner of a key and for the application that verifies, and the library keeps no key
 the application gets the assurances of sec 3 before it calls rsa
@@ -2483,60 +2620,31 @@ the library makes the number with the method of sec 6.3.2
 the application gets the assurances of sec 3 before it calls ecdsa_p256
 it points to sec 6.2.2, and the library keeps no key
 the library has no variant with a hash in front of the signature
-the library makes no key pair of RSA
 sec A.2 permits one of two methods, and the library has the one of sec A.2.2
 sec A.3 permits another approved method, and the library has the one of sec A.3.3
 sec A.2.2 uses the method of sec A.4.2
 it permits another algorithm with an equivalent result, and the library has the power of the prime less 2
-the library makes no primes
-it gives the references of the document
 it is the copyright statement of the document
 it is a program in Java that shows the algorithm
-the library has no encryption with RSA
-the caller gives the numbers of a key, and the library reads no ASN.1 of one
-it names the scheme, and no operation
-it tells what a KEM is, and sec 5 to sec 7 have the operations
-it tells what the security of the scheme is, and no operation
-it tells how the scheme came from older ones, and sec 5 to sec 7 have the operations
 it is an overview of the scheme, and sec 5 to sec 7 have the operations
-its rules are for the application that keeps the keys and binds them to a person
-it tells what the document is for, and it has no operation
-it gives the names of short forms, and no operation
-it tells how the schemes work, and sec 4 has the parameter sets
-it has the parameter sets of XMSS, and the library has LMS and HSS
 it is for a module that makes keys and signatures, and lms verifies
 it is for the keeper of a private key, and lms verifies
-it has the forms of XMSS, and the library has LMS and HSS
-it compares the proofs of the schemes, and it has no operation
-it lists the changes from RFC 6434, and the sections before it have each rule
-it lists the changes from RFC 4294, and the sections before it have each rule
-it has the rules for the authors of later options
-it has the rules for the registry of IANA
 the client puts no option in the sname field or in the file field, so no option goes in two of them
 the library does not prevent a new connection from a deprecated address
 the loopback interface has the loopback address alone, and no global one
-the library has no IP/ICMP translation
-no interface has a home address, because the library has no Mobile IPv6
 there is such an option, and it is Ip6SelectIo::public_first
 each call sorts with the tables of that moment, and no order is kept
 the library has Path MTU Discovery
-it is about the words of the document, and no step
 it is a question that the section answers, and no step
-it is a rule for NFS
 each interface is Ethernet, so no link is a point-to-point one
 it is a goal of the document, and the clauses behind it state the rules
 RFC 1122 sec 3.2.1.8 has each layer ignore the options that it does not know
 it is a warning of the authors to the reader
-the clauses of the section state the services
 an application that called TcpOut.close continues to read, so the close is not the half-duplex one of MAY-1
-erratum 8167 removes the text, because no IRS is known in SYN-SENT
-it states a fact about collisions, and no rule
 the library has no extension of the interface
 no algorithm here takes a nonce of no octets
-it explains what a tag proves, and it has no operation
 it is for the feedback mode, which the library does not have
 it is for the feedback mode and the double-pipeline mode, which the library does not have
-it is for CMAC, whose key has one length, and HMAC takes a key of each length
 all the functions of the generator are in one boundary
 the nonce of a draw is a random value, and has no timestamp and no sequence number
 the generator has one strength, 256 bits
@@ -2549,28 +2657,22 @@ the generator has no prediction resistance
 the working set of the caller is the handle, and each state of it can end
 the release of a cell has no failure
 the generator has one strength and no prediction resistance, so its state has no field for them
-it says that no test is necessary
 the source has the approved health tests, and no other one in their place
 the cutoffs come from the min-entropy, and no application changes them
 the seed comes from an entropy source, and not from a generator
 a draw has one entropy source
 it is an assumption of the document, or it is for a construction that the library does not have
-the library has no Ed25519ctx
 the library has Ed25519 alone, which has no context
 the library adds no data to the generation of k
 the clause gives names to numbers, and the library writes the number of a hash that it has
 the caller gives the numbers of a key, and the library reads no AlgorithmIdentifier
 rsa has no MD4
 it is the text that the section replaces, and dh_group14 obeys the new one
-the library is no certification authority
 rsa has no SHAKE
 SHA-256 and the order of the curve have 256 bits each
 the library makes no secret number before its signature
 ecdsa_p256 has SHA-256 alone
-the library has no Ed448
 it is a note to Table A.1, and the library makes no key pair of RSA
-it is the list of the three algorithms, and sec 7 has their operations
-it points to the other rules of the section, and each of them has its own row
 the library keeps no seed, and writes the decapsulation key alone
 the library uses neither exception, and keeps no seed and no matrix
 the library keeps no seed, and no octet of it goes out
@@ -2581,167 +2683,105 @@ it is a note on the sequence of the octets in a document that the library obeys 
 the loops of the samples have no limit
 the document gives 3 for each parameter set, and slh_dsa.c has that number
 it is a note on sec 3.2, whose clauses have their own rows
-it is for a signer, and lms verifies
 it is for LM-OTS alone, and lms verifies it in a tree
 it is for the maker of a key, and lms verifies
-it is for a signer, and one signature does not show the parameter sets of another
-it is for IANA
 it is a property of SHA-256 and SHAKE256, and no step
 it is for XMSS, and the library has LMS and HSS
 it is the definition of the words of the document, and no step
 a host discards each of these packets
 the library has no such option and discards each of them
 the library has no such option and sends none of them
-it describes the rule of RFC 1812 that this document replaces
-it is for the protocol above IP, and RFC 9293 has the rules of TCP
 it is for a monitor of a network, which the library is not
-it introduces the rule of the same section, RFC919-5-MUST-2
-RFC 2644 sec 3 has the rule for a directed broadcast at a router
 it is for the ICMP Address Mask Request, which the library does not send
-the library has no trailer protocol
 the library sends the encapsulation of RFC 894 alone
 Ethernet has no use for the TOS, and the driver gets the whole frame with the TOS in its header
-it is for an application with the addresses of a remote host
-it names the document of a gateway, and the clauses of RFC 1812 have their own rows
 the library maps no TOS to a link layer
 RFC 3021 sec 3.1 takes the place of this rule for the forms with a zero, and has a host discard them
 RFC 6633 sec 3 takes the place of this rule, and the IP layer discards each Source Quench message
 the library has no Timestamp messages, which this section leaves open
 the library has no Address Mask messages, which RFC 6918 sec 2.4 and sec 2.5 have as obsolete
 the library divides a datagram that is too long for the link
-it tells of one of two models, and the document leaves the choice open
 the library sends the standard form alone
-it names a document whose clauses have rows of their own
 RFC 791 sec 3.1 has the high bit for a time that is not from midnight UT, and its rows have the link
 each interface of the library has an address of its own
 it is about a document that the library does not have
-RFC 2644 sec 3 takes the place of this rule, and has the default at no reception
 RFC 6633 takes the Source Quench message away
 the messages are optional and the library has none of them
 RFC 6918 sec 2.4 and sec 2.5 take the Address Mask messages away
-it is about the rule of sec 5.3.2, which has a row of its own
 the library sends the Redirect for a host alone
 the option is not required, and the library does not have it
-RFC 9293 takes the place of the TCP requirements that this section names
 it is a note about the work on the document, and no step
 it is a note about a later document, and no step
 an Ethernet link has no error about the precedence
-RFC 2644 sec 3 takes the place of this rule, and has the default at no forwarding
 the library has no DHCP server and no relay agent
 the client has 0 for the MRC and the MRD of a Solicit
-it is about the implementations of RFC 8415
 a client that sends a Solicit sends no Information-request, so the value has no use
 Ethernet has one MTU for each link, and the application can give another one to the router
 Ethernet has multicast, so it is no link of that kind
 the link-local address stays the same while the interface is up
 each advertisement follows the test of its own address, and none follows a change of the hardware address
-no node is a proxy for the address of another one
 the Neighbor Cache hears nothing from the driver of the link
-it is about the options of later documents
-the stack has no IPsec
 the client puts no option in the 'sname' and 'file' fields
 no step of the forwarding uses the Flow Label
-the library has no tunnel of IPv6 in IPv4
-the library has no Mobile IPv6
-the library has no AUTH and no UENC
 no part of the library answers a REQ
 a forwarder of this library does not read the payload of a datagram
 it is a rule of ROHC, which is not in the library
 the ISN of a connection is in its TCB, and RFC 9293 sec 3.10.1 has the clause for each SYN
 the library keeps no cache of the paths that failed, so it asks each time
-it points to sec 3.1.4.2, which has the rules of the SYN,ACK that goes again
 it is a rule for a specification that allows ECT on a pure ACK, and the library sends none
 it is for a host that looks for the loss of its pure ACKs, which is a MAY, and the library does not
 it names the exception of the clause before it, and the library takes no exception
 the library is no middlebox that ends or changes TCP, and forward changes no octet of a segment
-it quotes the text of RFC 3168 that this document replaces
 the library has the Kinds 172 and 174 alone
-the library has no PPP interface
-the library has no dynamic routing protocol
-the library has no 6rd tunnel
-the library has no DS-Lite tunnel
-it tells why the clause before it is a SHOULD, and it asks for nothing
 RFC 5681 and RFC 9438 have the congestion control now, and their clauses are in this register
 the receiver keeps each octet that it reported until the application takes it, so it discards no reported data
-it quotes RFC 2018 sec 4, and the register has that clause under RFC 2018
 a server sends the value, and the library has no DHCP server
-it is a rule for a document that defines an authentication protocol
-RFC 4443 has the rules, and the register has its clauses
-the library has no Secure Neighbor Discovery, so each option has one level of trust
-it is a rule for a network device that filters messages, or a note on the words of an earlier document
 it is the definition of a key word
 the client reads no option of text
-it is a rule for a document that defines an option
 the client does not ask for the option, and it passes over one that comes
 the client asks for no vendor-specific information
-it is a rule for a vendor that defines its own information
 the identifier is the one of RFC 4361 sec 6.1, which has 255 as its type
 it is a rule for a specification that builds on this one, and RFC 3927 has a broadcast ARP Reply for a link-local address
-it describes the faults of the methods that this document replaces
 each interface is Ethernet, which is faster than the links of this clause
 the library has no DNS server
-it quotes RFC 2131, and the register has that clause under RFC 2131
 the resolver sends a question to a server of its own network, and that server keeps it from the global DNS
 a stub resolver asks the servers of its network, and it selects no authoritative server
 a stub resolver asks no server of a zone, and its recursive server has this rule
-the library does no DNSSEC validation, so it has no failure of one
 the resolver asks with QCLASS=IN alone
 the library has a stub resolver, and this is a rule for a full-service resolver
-the library has no zone transfer
 the resolver sends each question to one server, and no question to a group or a broadcast address
 the resolver asks for the types A, AAAA and PTR, and each one has its own format
 it is a rule for the shape of a program, and no test can show it
 the library has no MD type and no MF type
-the library has no IPsec
 the sender does not delay data for a probe
 it is about routers that divide each long datagram, and the host divides it itself
 a probe of TCP and the segments behind it share no data, so the other method of the section is in use
-the library has no DCCP
 the sender counts the octets that each ACK acknowledges, and the formula of this rule is the other way of the section
-it says which word another document has for the rule, and the rule itself has a clause of its own
-the forwarder has no active queue management, so it never sets CE
 it is about a use of ECT(1) that the library does not have
-the library has no tunnel of IP in IP
-the library has no TCP MD5 option
-it is a rule for BGP, which is an application
 it is a list of the changes, and each change has a clause of its own
-the library has no Binary Labels
 the cache has a place for addresses alone, so no OPT record goes into it
 the library sends no option and reads none
 it is a rule for a responder, and the library has no DNS server
 it is a rule for a middlebox, and the library forwards no DNS message
-it quotes RFC 4361, and the register has that clause under RFC 4361
 it is about a link with no hardware address, and each interface is Ethernet
 the client has no such option
 it says which rules an interface has, and each rule has a clause of its own
-it says what RFC 2460 had
 the library has no Authentication header
 the library processes no Routing header that names a next node
-it says what an erratum proposed
-the library has no DHCPv4 server
 it is a rule for the ASCII encoding, and the client uses the wire format alone
 the node does not look for the Well-Known Prefix in other answers, and the clause leaves that to it
 it is a step for a resolver that validates DNSSEC, and this one is a stub resolver that does not
-the library sends no connectivity check
-it quotes RFC 1812, and the register has that clause under RFC 1812
 the library makes no option with one of these values
-it quotes RFC 1122, and the register has that clause under RFC 1122
 it is the meaning of a key word
 the library has no BOOTP relay agent and no BOOTP server
 it is a rule for a token ring, and each interface is Ethernet
 it asks for a repair of another implementation
 RFC 2131 Table 5 has an address in the field only for a client that uses the address, and the interface then answers for it
-it says what the document changed, and sec 3.4 has the rule
 the client takes the first offer, and it waits for no other
-the library has no VPN
-the library has no PIM-SSM
 the router part tells no other router what a host asked for
 the library has no routing protocol for groups, and the forwarding of a group has the check itself
 the library has no IPv4/IPv6 translator. It makes and reads the addresses of one
-the library has no provisioning domains
-the resolver does not ask for a WKS record
 the routing takes no value from the DNS
-it is a rule for the numbers of the types and the classes
 the library is a stub resolver and has no zone
 the resolver takes no round trip time from a response
 the library has one next hop for a packet, and it does not divide a load over paths
@@ -2751,59 +2791,29 @@ a router of the library reads no Hop-by-Hop option of a packet that it sends on
 a host of the library processes the header
 the one option that the library sends is the Router Alert, which RFC 9777 sec 5 has in each message of MLD
 a router of the library does not look at the Router Alert of a packet that it sends on
-the library has no ipIfStatsTable, a group that sec 5 has as optional for each system
 the library has no objects of the last change, which sec 5 has as optional for each agent
 a router of the library does not read the UDP header of a packet that it sends on
 the library sends the encapsulation of RFC 894 alone, and it takes a frame of this document as RFC 1122 sec 2.3.3 has it
 the library has no LLC station. It reads the SNAP header of a frame alone
-the library has no IEEE 802.5
-the library has no SEND
-the library has no Multicast Router Discovery
-it says which devices the document is for
-it tells the levels of the other sections
-it tells what the document changes in RFC 1122
-it gives the reason for the word SHOULD of the sentence before it
 the library has no option 254
 the clause is for a DHCPv4 server, and the library has the client
-the clause is for a multicast router with PIM-SM, and the library has no PIM
 the clause is for a management application
 the library has no function that reads a Flow Label, such as the distribution of load
 the library forwards a label of zero with no change, and RFC 6437 sec 3 makes the new label optional
-the library has no stateful scheme for labels
 the library changes no label of another node
 the clause is for a delegating router, and the library has the client
-the word is in the name of a set of algorithms, and the sentence has no requirement
-the library has no text form of an address
-the clause is about the routes of a site or of the Internet, which their operator configures
-it tells the text of RFC 4861 that the document changes
-it tells the rule of RFC 4861 sec 7.2.2
-it tells what RFC 1122 has
-it tells what RFC 1812 has
 the clause is for an implementation of IPsec, and the library has none
-it tells what RFC 6724 has
-it tells what RFC 4191 sec 4 has
 it is a line of the list of changes
 the library adds no extension structure to an error message
-the clause is for a TRACEROUTE program, and the library has none
 the clause is for a name server or for the design of a database, and the library has a stub resolver
-it tells what RFC 1122 and RFC 1812 have
-it gives the reason of the sentence before it
 the library has nothing of RFC 1016
-the clause is for an RBridge, and the library has no TRILL
 the clause is for a client that does not support the option or a route on the link, and this one does
-it tells what a word of the document means
 the clause is for an access concentrator that blocks a modem, and the library is none
-it tells what RFC 2131 has
-it tells what RFC 4861 has
-it tells what RFC 2460 has
-it names the clauses of RFC 6936, and each of them has its own line
 the clause is for a middlebox that writes addresses or ports again, and the library is none
-the library has no configuration token protocol
 the clause is about how a server makes its keys, and the library has the nonce that the server sends
 an estimate that goes up tells the transport nothing, so no transport sends on it
 PRR runs on a connection with SACK alone
 ssthresh comes from the flight size, and not from cwnd
-the library has no QUIC
 the library keeps no earlier cwnd that it can restore
 a router of the library gives no prefix that is for one host alone
 a router of the library sends each fragment on, and does not read its header chain
@@ -2811,17 +2821,12 @@ the output path has the MTU of the path from Path MTU Discovery
 the library runs no Routing header, so no packet gets a next address
 a routing protocol is above this library
 it is a rule for a link layer, and the driver of the caller has the link
-the library has no RSVP
 it is a rule for a packet filter. The library has none, and the packet filter of the caller drops and counts
-the library has no address translation
 the ports that a draw cannot take are those of the connection tables, which are a small part of the pool
 the library uses no number of an experimental range
-it is a rule for a switch
-the library makes no anycast address
 each link of the library is one of Ethernet, which has multicast
 the SNMP agent is above this library
 the router part has the whole of IGMPv3 and of MLDv2, and not the lightweight form
-the library has no translator between IPv6 and IPv4
 the largest window of TCP is below 2^30 octets, so no segment is half of the sequence space ahead
 RFC 7126 sec 4.3.5 and sec 4.4.5 have the default as "drop", and RFC 1122 sec 3.3.5 has it off for a host. DispatchIfArgs::source_routing turns it on
 the library has the part of a router that the hosts talk to, and no protocol between routers, as PIM is
@@ -2830,7 +2835,6 @@ RFC 2474 takes the place of the Type of Service. An error has the codepoint CS6
 the first advertisements of an address have the Override flag at zero (RFC 9131 sec 6.1.2)
 a new connection asks for AccECN and falls back after one more SYN, so no part of the library keeps the paths that failed
 the output path selects the source address of a question, by the rules for each datagram of the host
-the library has no TSIG and no IPsec
 RFC 9776 sec 4.1.12 has a system take a Query at each address of the interface
 RFC 9776 sec 4.2.15 has a system take a Report at each address of the interface
 RFC 6633 sec 3 has a host ignore each Source Quench
@@ -2839,12 +2843,10 @@ a datagram starts at the MTU of the link, as RFC 1191 sec 3 has it, and an appli
 the limits are one configuration for each build
 the library has no adjunct protocol that probes the path for a datagram
 a question starts at 1232 octets, which no link of IPv6 divides, and an answer that is longer comes over TCP
-the resolver is a stub resolver, and it does not validate DNSSEC
 RFC 1812 sec 5.3.13 has a router process the option, so the default does that, and the caller can set the drop
 the default is to process the option, and the documentation of IdemIpIp4OptionRule says so
 RFC 9406 sec 4.3 has L at 8 in the first slow start, and it is a Proposed Standard
 RFC 6298 sec 2 takes the first sample that comes, and the round trip of a SYN that went one time is one
-the library has no timer that paces its segments
 RFC 9776 has a listener take a Query with the option alone, so the library reads the option in IGMP
 RFC 8415 took the delayed authentication protocol away, so no message has what the clause asks for
 

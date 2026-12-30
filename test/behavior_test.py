@@ -69,6 +69,11 @@ class Pages(unittest.TestCase):
         self.assertIn("| The library has no radio. | `test_arp.test_radio` | `test_arp.test_radio_is_seen` | RFC1-1-MUST-1 RFC1-1-MUST-2 |",
                       self.pages["not.md"])
 
+    def test_the_pattern_of_an_absent_thing_stays_in_its_cell(self):
+        decisions = register()
+        decisions.proof["the library has no radio"] = ("absent:radio|antenna", "radio_send")
+        self.assertIn("| `absent:radio\\|antenna` | `radio_send` |", behavior.pages(FILES, CLAUSES, decisions)["not.md"])
+
     def test_a_claim_with_no_case_says_so(self):
         text = self.pages["not.md"]
         at = text.index("## Not shown by a case yet: 1")

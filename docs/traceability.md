@@ -55,7 +55,7 @@ document does not have.
 | `[caller]` | a person | A rule that the application must obey, with the entry that it uses |
 | `[not-applicable]` | a person | A rule whose condition is always false here, with the reason |
 | `[deviation]` | a person | A rule that the library does not obey, with the reason |
-| `[proof]` | a person | A reason, the case that fails when it is false, and its positive control |
+| `[proof]` | a person | A reason, the case that fails when it is false, and its positive control. For a thing that `src/` does not have, the case is a pattern that no name of `src/` matches, and the control is a name that it finds. The thing under another name does not show |
 | `[text]` | a person | A reason that the words of the rule show, such as a rule for IANA |
 | `[unproven]` | a person takes lines out | A reason that no case shows. No command adds one, so a new claim needs its proof |
 | `[review]` | `--write`, `--review` | The hash of each linked function, and the hash of its evidence |
