@@ -35,10 +35,12 @@ int UnityTestMatches(void)
     // The name that Unity has is a literal with no room behind its end, so the compare takes one octet of it at a time.
     // A load of a whole word there stops a build with the sanitizers.
     embed_iword verdict = MMGR_SWAR_GO;
-    for (embed_u32 at = 0u; verdict == MMGR_SWAR_GO; at++)
+    embed_u32 at = 0u;
+    while (verdict == MMGR_SWAR_GO)
     {
         verdict = EMBED_CALL(cellul.step_byte, VerboProgrediorCfg, .byte_left = (embed_u8)Unity.CurrentTestName[at],
                              .byte_right = (embed_u8)wanted[at]);
+        at++;
     }
     return verdict == MMGR_SWAR_YES ? 1 : 0;
 }
