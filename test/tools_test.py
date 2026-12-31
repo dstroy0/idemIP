@@ -134,6 +134,10 @@ GUARDS = Gate(
     [
         Need("a document that names a case which no suite has", add("docs/threat-model.md", "\n`test_planted_case`\n"),
              r"docs/threat-model\.md:\d+: no suite has test_planted_case"),
+        Need("a row of a table with a cell too few", add("docs/threat-model.md", "\n| one | two |\n| --- | --- |\n| three |\n"),
+             r"docs/threat-model\.md:\d+: the row has 1 cells, and the head of its table has 2"),
+        Need("a row of the README with a cell too many", add("README.md", "\n| one |\n| --- |\n| `a\\|b` | three |\n"),
+             r"README\.md:\d+: the row has 2 cells, and the head of its table has 1"),
         Need("a table sets a member that its struct has under an #if, for a member with const",
              table("const "), r"src/planted/planted\.h:\d+: PlantedNs\.second is guarded"),
         Need("the same for a member with no const", table(""), r"src/planted/planted\.h:\d+: PlantedNs\.second is guarded"),

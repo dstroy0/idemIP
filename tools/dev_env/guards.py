@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # idemIP v0.4.2 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
-"""Two things a header can say that only the full build, or no build at all, would contradict, and the C library.
+"""What a header can say and no full build contradicts, the names of the C library, and what a document says.
 
 THE INITIALIZER CHECK. A namespace header declares its entries twice: once as members of an XNs
 struct, and once as an aggregate initializer over that struct. When a capability guards a member
@@ -9,21 +9,20 @@ with #if and the initializer names it unconditionally, the pair compiles in the 
 in the full build - the reduced build reports "XNs has no member named ...", which is a name the
 reader can see declared four lines above.
 
-That is not hypothetical: netif, loopif and dispatch each carried one, and the whole reduced-build
-space was unbuildable because of it while every suite passed.
-
 THE FRONT-DOOR CHECK. src/idemip.h is "the one header an application includes: every unit's
 namespace, borrow map and constant", and nothing in the library includes it, so an omission is not
-a build error anywhere - it is a unit the caller cannot reach and no compiler will say so. dispatch
-and tick were both missing while IDEMIP_TOTAL_BORROW counted both borrows, so the front door sized
-two units it would not let the caller call. Every header defining a namespace table has to be named
-in idemip.h's include closure, capability gate or no: a header behind an #if that is off still has
-to be NAMED, because whether it contributes anything is that header's own business.
+a build error anywhere - it is a unit the caller cannot reach and no compiler will say so. Every
+header defining a namespace table has to be named in idemip.h's include closure, capability gate or
+no: a header behind an #if that is off still has to be NAMED, because whether it contributes anything
+is that header's own business.
 
 THE LIBRARY CHECK. No file of this tree includes a header of the C library, calls a function of it, or has a type or a
 macro of it. A header of another library can bring the declaration in, so the check reads the code and not only the
 includes. The headers of embedded_types give the types and the null pointer, MMgr gives the memory and the text, and
 test/support/idemip_os.h gives a program on this host the calls of its OS.
+
+THE DOCUMENT CHECKS. A case that a document names is in a suite. Each row of a table has as many cells as the head of
+that table, because a page shows a row with a cell too few and says nothing.
 
 This reads the headers rather than building them, so it answers in a second where the capability
 matrix takes minutes. It is the static half; the matrix is the other half, and neither replaces the
@@ -62,6 +61,9 @@ LIBRARY = re.compile(
     re.M,
 )
 
+
+# A bar that starts or ends a cell. A bar with a backslash before it is text of the cell.
+BAR = re.compile(r"(?<!\\)\|")
 
 PLAIN_NAME = re.compile(r"[A-Za-z0-9._/+-]+\Z")
 
@@ -147,26 +149,31 @@ def check_front_door(exporters):
 
 
 # The functions of C11 sec 7.21, 7.22, 7.24 and of POSIX that a program calls for its memory, its text and its files.
-CALLED = re.compile(
-    r"(?<![\w.>])(mem(?:cpy|move|set|cmp|chr|mem|ccpy|rchr)|str(?:n?cpy|n?cat|n?cmp|n?casecmp|n?len|r?chr|r?str|casestr|c?spn"
+CALLS = (
+    r"(mem(?:cpy|move|set|cmp|chr|mem|ccpy|rchr)|str(?:n?cpy|n?cat|n?cmp|n?casecmp|n?len|r?chr|r?str|casestr|c?spn"
     r"|pbrk|tok|tok_r|n?dup|error|coll|xfrm|l(?:cpy|cat)|to(?:d|f|ld|l|ll|ul|ull|imax|umax))|st[pr]n?cpy|b(?:copy|zero|cmp)"
     r"|v?(?:f|s|sn|d|as)?printf|v?[fs]?scanf|f?puts|f?putc|putchar|f?getc|getchar|f?gets|f(?:open|close|read|write|flush|seek|tell)"
     r"|perror|malloc|calloc|realloc|free|abort|exit|_Exit|atexit|getenv|system|setjmp|longjmp|qsort|bsearch|rand|srand"
-    r"|ato(?:i|l|ll|f)|assert)\s*\(")
+    r"|ato(?:i|l|ll|f)|assert)")
+CALLED = re.compile(r"(?<![\w.>])" + CALLS + r"\s*\(")
 # The types and the macros of C11 sec 7.15, 7.16, 7.18, 7.19, 7.20 and 7.23. The operator sizeof gives a size_t, so
 # EMBED_SIZEOF of embedded_types is in its place.
-STANDARD = re.compile(
-    r"(?<![\w.])(u?int(?:_least|_fast)?(?:8|16|32|64)_t|u?int(?:ptr|max)_t|ssize_t|ptrdiff_t|wchar_t|max_align_t|NULL"
+NAMES = (
+    r"(u?int(?:_least|_fast)?(?:8|16|32|64)_t|u?int(?:ptr|max)_t|ssize_t|ptrdiff_t|wchar_t|max_align_t|NULL"
     r"|offsetof|bool|true|false|static_assert|alignas|alignof|noreturn|va_(?:list|start|arg|end|copy)"
     r"|U?INT(?:_LEAST|_FAST)?(?:8|16|32|64)_(?:MAX|MIN)|U?INT(?:8|16|32|64|MAX)_C|U?INT(?:PTR|MAX)_(?:MAX|MIN)|SIZE_MAX"
-    r"|PTRDIFF_(?:MAX|MIN)|size_t|sizeof)\b")
+    r"|PTRDIFF_(?:MAX|MIN)|size_t|sizeof)")
+STANDARD = re.compile(r"(?<![\w.])" + NAMES + r"\b")
+# Each match of the two is a whole word. A file with none of these words needs no search of its whole text.
+WORD = re.compile(r"\w+")
+BANNED = re.compile(CALLS + "|" + NAMES)
 # A function of this tree or of its tests that has one of those names is a definition or a prototype, and not a call.
 QUIET = re.compile(r"//[^\n]*|/\*.*?\*/|\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'", re.S)
 
 
 def without_text(text):
-    """The text with each comment and each string as spaces."""
-    return QUIET.sub(lambda one: re.sub(r"[^\n]", " ", one.group(0)), text)
+    """The text with a space for each comment and each string. The number of each line stays."""
+    return QUIET.sub(lambda one: " " + "\n" * one.group(0).count("\n"), text)
 
 
 def check_library():
@@ -182,6 +189,8 @@ def check_library():
                         print("%s:%d: %s" % (rel, text.count("\n", 0, m.start()) + 1, m.group(0).strip()))
                         bad += 1
                     code = without_text(text)
+                    if not any(BANNED.fullmatch(word) for word in set(WORD.findall(code))):
+                        continue
                     for m in CALLED.finditer(code):
                         print("%s:%d: a call of %s" % (rel, code.count("\n", 0, m.start()) + 1, m.group(1)))
                         bad += 1
@@ -229,6 +238,32 @@ def check_documents():
     return bad
 
 
+def documents():
+    """The Markdown files at the top of the tree and those under docs/."""
+    names = [name for name in os.listdir(ROOT) if name.endswith(".md")]
+    for folder, _, inner in os.walk(os.path.join(ROOT, "docs")):
+        names += [os.path.relpath(os.path.join(folder, name), ROOT).replace(os.sep, "/") for name in inner if name.endswith(".md")]
+    return sorted(names)
+
+
+def check_tables():
+    """Count each row of a table that does not have the number of cells of its head."""
+    bad = 0
+    for name in documents():
+        wide, code = 0, False
+        for at, line in enumerate(read(name).split("\n"), 1):
+            code ^= line.startswith("```")
+            if code or not line.startswith("|"):
+                wide = 0
+                continue
+            cells = len(BAR.findall(line)) - 1
+            wide = wide or cells
+            if cells != wide:
+                print("%s:%d: the row has %d cells, and the head of its table has %d" % (name, at, cells, wide))
+                bad += 1
+    return bad
+
+
 def main():
     bad = 0
     exporters = []
@@ -244,7 +279,8 @@ def main():
     front = check_front_door(exporters)
     library = check_library()
     names = check_names()
-    documents = check_documents()
+    named = check_documents()
+    tables = check_tables()
 
     if bad:
         print(f"\n{bad} initializer(s) name a member their own #if can remove")
@@ -254,9 +290,11 @@ def main():
         print(f"\n{library} include(s) of a header of the C library, or name(s) of it")
     if names:
         print(f"\n{names} tracked file(s) with a name that is not plain")
-    if documents:
-        print(f"\n{documents} case(s) of a document that no suite has")
-    if bad or front or library or names or documents:
+    if named:
+        print(f"\n{named} case(s) of a document that no suite has")
+    if tables:
+        print(f"\n{tables} row(s) of a table with a wrong number of cells")
+    if bad or front or library or names or named or tables:
         return 1
     print(f"every namespace table matches its struct, and {FRONT_DOOR} names all {len(exporters)}")
     print("no file includes a header of the C library or has a name of it")
