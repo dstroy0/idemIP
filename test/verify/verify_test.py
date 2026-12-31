@@ -186,7 +186,7 @@ class Units(unittest.TestCase):
         self.assertIn("tcp_in in gcc: GCC gives no GIMPLE", wrong[0])
 
     def test_a_run_that_needs_ghidra_and_has_none_stops(self):
-        with mock.patch.object(units, "headless", lambda: None):
+        with mock.patch.object(units, "headless", return_value=None):
             self.assertRaises(SystemExit, self.written, {"gcc": {"tcp_in": {"take": ["ret"]}}}, None, True)
 
     def test_an_object_that_ghidra_does_not_read_is_wrong(self):

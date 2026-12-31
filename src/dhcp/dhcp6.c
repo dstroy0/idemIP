@@ -2199,10 +2199,13 @@ void idemip_dhcp6_bind(embed_u8 *work)
         return;
     }
 #endif
-    if (cfg->dslite && !IDEMIP_RUNS_DSLITE)
+#if !IDEMIP_RUNS_DSLITE
+    // A build without RFC 6333 has no use for the name of an AFTR, so bind refuses a configuration that asks for it.
+    if (cfg->dslite)
     {
         return;
     }
+#endif
     if (cfg->reconfigure && (!IDEMIP_ENABLE_DHCP6_RECONFIGURE || cfg->anonymous))
     {
         return;

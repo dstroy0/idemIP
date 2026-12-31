@@ -187,9 +187,13 @@ static const embed_u8 *carried_to(const embed_u8 *aftr, unsigned which)
     {
         const embed_u8 *const ip = ip_of(&g_log[i]);
         if (g_log[i].from == WAN && idemip_eth_type(g_log[i].bytes) == IDEMIP_ETHERTYPE_IPV6 &&
-            idemip_bytes_eq(idemip_ip6_dst(ip), aftr, IDEMIP_IP6_ADDR_LEN) && which-- == 0u)
+            idemip_bytes_eq(idemip_ip6_dst(ip), aftr, IDEMIP_IP6_ADDR_LEN))
         {
-            return ip;
+            if (which == 0u)
+            {
+                return ip;
+            }
+            which--;
         }
     }
     return EMBED_NULL;

@@ -88,26 +88,26 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/integration/test_dslite_link/test_dslite_link.c");
-  run_test(test_a_datagram_of_the_site_goes_to_the_aftr, "test_a_datagram_of_the_site_goes_to_the_aftr", 289);
-  run_test(test_a_full_datagram_goes_in_fragments_of_ipv6, "test_a_full_datagram_goes_in_fragments_of_ipv6", 314);
-  run_test(test_a_datagram_that_nobody_can_cut_gets_the_mtu_of_the_tunnel, "test_a_datagram_that_nobody_can_cut_gets_the_mtu_of_the_tunnel", 342);
-  run_test(test_a_provider_that_does_not_answer_is_an_unreachable_host, "test_a_provider_that_does_not_answer_is_an_unreachable_host", 379);
-  run_test(test_the_tunnel_of_another_host_is_a_packet_like_each_other_one, "test_the_tunnel_of_another_host_is_a_packet_like_each_other_one", 402);
-  run_test(test_a_datagram_from_the_aftr_goes_to_the_host, "test_a_datagram_from_the_aftr_goes_to_the_host", 427);
-  run_test(test_the_fragments_of_a_packet_are_one_datagram, "test_the_fragments_of_a_packet_are_one_datagram", 450);
-  run_test(test_the_aftr_can_ask_the_router, "test_the_aftr_can_ask_the_router", 481);
-  run_test(test_a_datagram_of_the_router_has_the_mtu_of_the_tunnel, "test_a_datagram_of_the_router_has_the_mtu_of_the_tunnel", 544);
-  run_test(test_a_send_path_with_no_room_is_busy, "test_a_send_path_with_no_room_is_busy", 562);
-  run_test(test_an_aftr_at_an_address_of_the_router_is_no_way_out, "test_an_aftr_at_an_address_of_the_router_is_no_way_out", 596);
-  run_test(test_the_mtu_is_the_one_of_a_tunnel_that_is_up, "test_the_mtu_is_the_one_of_a_tunnel_that_is_up", 632);
-  run_test(test_a_packet_of_the_aftr_by_another_way, "test_a_packet_of_the_aftr_by_another_way", 664);
-  run_test(test_each_interface_has_a_tunnel_of_its_own, "test_each_interface_has_a_tunnel_of_its_own", 694);
-  run_test(test_two_tunnels_to_one_aftr_differ_by_their_link, "test_two_tunnels_to_one_aftr_differ_by_their_link", 736);
-  run_test(test_the_forwarder_asks_at_the_time_of_the_datagram, "test_the_forwarder_asks_at_the_time_of_the_datagram", 759);
-  run_test(test_each_packet_in_fragments_has_its_own_identification, "test_each_packet_in_fragments_has_its_own_identification", 779);
-  run_test(test_nothing_goes_back_into_the_tunnel, "test_nothing_goes_back_into_the_tunnel", 800);
-  run_test(test_a_mark_of_congestion_comes_through, "test_a_mark_of_congestion_comes_through", 819);
-  run_test(test_native_ipv4_has_no_tunnel_beside_it, "test_native_ipv4_has_no_tunnel_beside_it", 848);
+  run_test(test_a_datagram_of_the_site_goes_to_the_aftr, "test_a_datagram_of_the_site_goes_to_the_aftr", 293);
+  run_test(test_a_full_datagram_goes_in_fragments_of_ipv6, "test_a_full_datagram_goes_in_fragments_of_ipv6", 318);
+  run_test(test_a_datagram_that_nobody_can_cut_gets_the_mtu_of_the_tunnel, "test_a_datagram_that_nobody_can_cut_gets_the_mtu_of_the_tunnel", 346);
+  run_test(test_a_provider_that_does_not_answer_is_an_unreachable_host, "test_a_provider_that_does_not_answer_is_an_unreachable_host", 383);
+  run_test(test_the_tunnel_of_another_host_is_a_packet_like_each_other_one, "test_the_tunnel_of_another_host_is_a_packet_like_each_other_one", 406);
+  run_test(test_a_datagram_from_the_aftr_goes_to_the_host, "test_a_datagram_from_the_aftr_goes_to_the_host", 431);
+  run_test(test_the_fragments_of_a_packet_are_one_datagram, "test_the_fragments_of_a_packet_are_one_datagram", 454);
+  run_test(test_the_aftr_can_ask_the_router, "test_the_aftr_can_ask_the_router", 485);
+  run_test(test_a_datagram_of_the_router_has_the_mtu_of_the_tunnel, "test_a_datagram_of_the_router_has_the_mtu_of_the_tunnel", 548);
+  run_test(test_a_send_path_with_no_room_is_busy, "test_a_send_path_with_no_room_is_busy", 566);
+  run_test(test_an_aftr_at_an_address_of_the_router_is_no_way_out, "test_an_aftr_at_an_address_of_the_router_is_no_way_out", 600);
+  run_test(test_the_mtu_is_the_one_of_a_tunnel_that_is_up, "test_the_mtu_is_the_one_of_a_tunnel_that_is_up", 636);
+  run_test(test_a_packet_of_the_aftr_by_another_way, "test_a_packet_of_the_aftr_by_another_way", 668);
+  run_test(test_each_interface_has_a_tunnel_of_its_own, "test_each_interface_has_a_tunnel_of_its_own", 698);
+  run_test(test_two_tunnels_to_one_aftr_differ_by_their_link, "test_two_tunnels_to_one_aftr_differ_by_their_link", 740);
+  run_test(test_the_forwarder_asks_at_the_time_of_the_datagram, "test_the_forwarder_asks_at_the_time_of_the_datagram", 763);
+  run_test(test_each_packet_in_fragments_has_its_own_identification, "test_each_packet_in_fragments_has_its_own_identification", 783);
+  run_test(test_nothing_goes_back_into_the_tunnel, "test_nothing_goes_back_into_the_tunnel", 804);
+  run_test(test_a_mark_of_congestion_comes_through, "test_a_mark_of_congestion_comes_through", 823);
+  run_test(test_native_ipv4_has_no_tunnel_beside_it, "test_native_ipv4_has_no_tunnel_beside_it", 852);
 
   return UNITY_END();
 }

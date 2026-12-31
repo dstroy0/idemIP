@@ -1915,14 +1915,14 @@ static IdemIpOutputError out_path6(embed_u8 *work, const OutputPath6Args *ask, I
 static OutWay out_way6(const Ip6Path *path);
 static embed_bool out_identify6(embed_u8 *work, embed_bool divide, embed_u32 *ident);
 
-// The tunnel that an interface is, or null.
+// The tunnel that an interface is, or null. A path that stays in this host has no interface.
 //
 // RFC 6334 sec 5: "if the B4 system is attached to multiple networks that provide the AFTR-Name option, then the B4
 // system MUST configure a tunnel for each interface separately, as each DS-Lite tunnel provides IPv4 connectivity for
 // each distinct interface."
 static const DsliteIfIo *out_dslite(embed_u8 *work, embed_u8 netif)
 {
-    embed_u8 *const unit = OUT_CTX(work)->dslite[netif];
+    embed_u8 *const unit = (netif < IDEMIP_NETIF_COUNT) ? OUT_CTX(work)->dslite[netif] : EMBED_NULL;
     return (unit != EMBED_NULL) ? IDEMIP_DSLITE_IF_IO(unit) : EMBED_NULL;
 }
 
@@ -2039,8 +2039,7 @@ void idemip_output_mtu_dslite(embed_u8 *work)
     }
     OutputIo *const io = OUT_IO(work);
     out_reset(io);
-    if (!out_ready(work) || io->if_args.index >= IDEMIP_NETIF_COUNT ||
-        out_dslite(work, io->if_args.index) == EMBED_NULL)
+    if (!out_ready(work) || out_dslite(work, io->if_args.index) == EMBED_NULL)
     {
         return;
     }
