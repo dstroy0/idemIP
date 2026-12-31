@@ -8,6 +8,7 @@
 [![coupling](https://github.com/dstroy0/idemIP/actions/workflows/coupling.yml/badge.svg)](https://github.com/dstroy0/idemIP/actions/workflows/coupling.yml)
 [![CodeQL](https://github.com/dstroy0/idemIP/actions/workflows/codeql.yml/badge.svg)](https://github.com/dstroy0/idemIP/actions/workflows/codeql.yml)
 [![SonarQube](https://github.com/dstroy0/idemIP/actions/workflows/SonarCloud.yml/badge.svg)](https://github.com/dstroy0/idemIP/actions/workflows/SonarCloud.yml)
+[![quality gate](https://sonarcloud.io/api/project_badges/measure?project=dstroy0_idemIP&metric=alert_status)](https://sonarcloud.io/project/overview?id=dstroy0_idemIP)
 [![pages](https://github.com/dstroy0/idemIP/actions/workflows/pages.yml/badge.svg)](https://github.com/dstroy0/idemIP/actions/workflows/pages.yml)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25700103.svg)](https://doi.org/10.5281/zenodo.25700103)
 

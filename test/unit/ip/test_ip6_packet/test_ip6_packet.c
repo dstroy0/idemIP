@@ -35,9 +35,11 @@ static embed_u32 label_of(embed_u16 src_port, embed_u16 dst_port, embed_u8 proto
 
 static void build(void)
 {
+    Ip6PacketArgs args = g_args;
     TEST_ASSERT_TRUE(ip6_packet.valid(&g_args));
+    args.flow_label = ip6_packet.label(&g_args);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = g_out, .val = CANARY, .bytes = EMBED_SIZEOF(g_out));
-    ip6_packet.build(&g_args, g_out);
+    ip6_packet.build(&args, g_out);
     TEST_ASSERT_EQUAL_HEX8(CANARY, g_out[IDEMIP_IPV6_HDR_LEN + g_args.ext_len + g_args.payload_len]);
 }
 

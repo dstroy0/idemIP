@@ -1726,15 +1726,14 @@ static OutWay out_way6(const Ip6Path *path)
 // Flow Label specification [RFC6437]."
 // RFC 8504 sec 5.12: "Nodes SHOULD support ECN [RFC3168] by implementing an interface for the upper layer to access and
 // by setting the ECN bits in the IP header."
-static embed_u16 out_build6(embed_u8 *work, const Ip6Path *path, embed_u8 *dgram)
+static embed_u16 out_build6(embed_u8 *work, const Ip6Path *path, embed_u32 label, embed_u8 *dgram)
 {
     const OutputSend6Args *const args = &OUT_IO(work)->send6_args;
     const Ip6PacketArgs packet = {.payload = args->payload,
                                   .ext = args->ext,
                                   .src = path->src,
                                   .dst = args->dst,
-                                  .flow6 = OUT_CTX(work)->units.flow6,
-                                  .flow_label = args->flow_label,
+                                  .flow_label = label,
                                   .payload_len = args->payload_len,
                                   .ext_len = args->ext_len,
                                   .ext_type = args->ext_type,
@@ -1745,14 +1744,15 @@ static embed_u16 out_build6(embed_u8 *work, const Ip6Path *path, embed_u8 *dgram
     return ip6_packet.upper_len(&packet);
 }
 
-static void out_place6(embed_u8 *work, embed_u8 index, const OutWay *way, const Ip6Path *path, embed_u32 ident)
+static void out_place6(embed_u8 *work, embed_u8 index, const OutWay *way, const Ip6Path *path, embed_u32 label,
+                       embed_u32 ident)
 {
     const OutputSend6Args *const args = &OUT_IO(work)->send6_args;
     embed_u8 mac[IDEMIP_MAC_LEN];
     out_group_mac(mac, path->next_hop);
     out_start(work, index, way, out_copy6(work, path, args), mac);
     embed_u8 *const dgram = OUT_DGRAM_AT(work, index);
-    const embed_u16 upper_len = out_build6(work, path, dgram);
+    const embed_u16 upper_len = out_build6(work, path, label, dgram);
     // send6 refused each packet that a begin refuses: the headers are valid, and the MTU is 1280 at least.
     embed_u8 *const frag = OUT_FRAG_AT(work, index);
     Ip6Frag.clear(frag);
@@ -2476,7 +2476,7 @@ static OutStep out_split(embed_u8 *work, embed_u8 index)
 
 // A packet of this node into the tunnel. One that is longer than the tunnel takes waits in a row, and its fragments go
 // one at a time.
-static void out_send_tunnel(embed_u8 *work, const Ip6Path *path, embed_bool divide)
+static void out_send_tunnel(embed_u8 *work, const Ip6Path *path, embed_u32 label, embed_bool divide)
 {
     OutputIo *const io = OUT_IO(work);
     const OutputSend6Args *const args = &io->send6_args;
@@ -2503,7 +2503,7 @@ static void out_send_tunnel(embed_u8 *work, const Ip6Path *path, embed_bool divi
             io->error = IDEMIP_OUTPUT_ERR_ARGS;
             return;
         }
-        out_place6(work, index, &way, path, ident6);
+        out_place6(work, index, &way, path, label, ident6);
         OUT_ROW_AT(work, index)->f.state = OUT_STATE_TUNNEL;
         out_count(work, IDEMIP_STAT_IP6_OUT_FRAG_REQDS, 1u);
     }
@@ -2511,7 +2511,7 @@ static void out_send_tunnel(embed_u8 *work, const Ip6Path *path, embed_bool divi
     {
         embed_u8 *const packet = OUT_DGRAM_AT(work, index) + IDEMIP_IPV4_HDR_LEN;
         out_start(work, index, &way, IDEMIP_OUTPUT_NETIF_ANY, g_out_broadcast);
-        (void)out_build6(work, path, packet);
+        (void)out_build6(work, path, label, packet);
         // Explicit cast narrows the length, which IDEMIP_OUTPUT_BYTES bounds at 65535
         out_enclose(work, index, &outer, (embed_u16)(IDEMIP_IPV6_HDR_LEN + idemip_ip6_payload_len(packet)), ident);
     }
@@ -2541,13 +2541,14 @@ static void out_send6(embed_u8 *work)
 {
     OutputIo *const io = OUT_IO(work);
     const OutputSend6Args *const args = &io->send6_args;
-    const Ip6PacketArgs packet = {.payload = args->payload,
-                                  .ext = args->ext,
-                                  .flow_label = args->flow_label,
-                                  .payload_len = args->payload_len,
-                                  .ext_len = args->ext_len,
-                                  .ext_type = args->ext_type,
-                                  .proto = args->proto};
+    Ip6PacketArgs packet = {.payload = args->payload,
+                            .ext = args->ext,
+                            .flow6 = OUT_CTX(work)->units.flow6,
+                            .flow_label = args->flow_label,
+                            .payload_len = args->payload_len,
+                            .ext_len = args->ext_len,
+                            .ext_type = args->ext_type,
+                            .proto = args->proto};
     out_reset(io);
     if (!out_ready(work) || !ip6_packet.valid(&packet))
     {
@@ -2591,10 +2592,14 @@ static void out_send6(embed_u8 *work)
         out_refuse6(work, IDEMIP_OUTPUT_ERR_TOO_BIG, IDEMIP_STAT_IP6_OUT_FRAG_FAILS);
         return;
     }
+    // The hash of the flow has a deep stack, so it ends ahead of the calls that build the packet.
+    packet.src = path.src;
+    packet.dst = args->dst;
+    const embed_u32 label = ip6_packet.label(&packet);
 #if IDEMIP_RUNS_SIXRD_IF
     if (path.cast == IDEMIP_PATH_UNICAST && out_is_tunnel(work, path.netif))
     {
-        out_send_tunnel(work, &path, divide);
+        out_send_tunnel(work, &path, label, divide);
         return;
     }
 #endif
@@ -2611,7 +2616,7 @@ static void out_send6(embed_u8 *work)
         io->error = IDEMIP_OUTPUT_ERR_ARGS;
         return;
     }
-    out_place6(work, index, &way, &path, ident);
+    out_place6(work, index, &way, &path, label, ident);
     out_run(work);
     OutRow *const row = OUT_ROW_AT(work, index);
     if (args->at_once && row->f.state == OUT_STATE_SEND)

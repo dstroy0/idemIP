@@ -90,7 +90,7 @@ embed_u16 idemip_ip6_packet_upper_len(const Ip6PacketArgs *args)
 // RFC 6437 sec 1: "IPv6 source nodes SHOULD be able to label known flows (e.g., TCP connections and application
 // streams), even if the node itself does not require any flow-specific treatment." RFC 6437 sec 3: "A source node that
 // does not otherwise set the flow label MUST set its value to zero."
-static embed_u32 ip6_packet_label(const Ip6PacketArgs *args)
+embed_u32 idemip_ip6_packet_label(const Ip6PacketArgs *args)
 {
     if (args->flow_label != 0u || args->flow6 == EMBED_NULL)
     {
@@ -119,7 +119,7 @@ void idemip_ip6_packet_build(const Ip6PacketArgs *args, embed_u8 *out)
     // Explicit cast narrows the length, which the buffer of the caller bounds under 65536
     const IdemIpIp6BuildArgs header = {.src = args->src,
                                        .dst = args->dst,
-                                       .flow_label = ip6_packet_label(args),
+                                       .flow_label = args->flow_label,
                                        .payload_len = (embed_u16)((embed_u32)args->ext_len + args->payload_len),
                                        .traffic_class = args->traffic_class,
                                        .next_hdr = (args->ext_len != 0u) ? args->ext_type : args->proto,

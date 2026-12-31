@@ -3118,7 +3118,7 @@ src/core/output.c:out_ask6 b670637da40b b8f86fd3b549
 src/core/output.c:out_asks_label 9ab4253138ca 1998b4de5fc0
 src/core/output.c:out_behind def60d2d7707 996800b5d82e
 src/core/output.c:out_build 7e458acc475a f7015d6ecaf3
-src/core/output.c:out_build6 117b26049383 17a6af684c90
+src/core/output.c:out_build6 c34e869d9086 17a6af684c90
 src/core/output.c:out_by_router eaeb8123d36a 565ba9d3f998
 src/core/output.c:out_claim b3c81ab7c2e7 f81246fa80da
 src/core/output.c:out_confirm6 dc8999374d28 35796c8c947e
@@ -3169,7 +3169,7 @@ src/core/output.c:out_path_args 633ad35188c9 3e103e6ea29c
 src/core/output.c:out_path_error 2f1d7c27a7aa 1998b4de5fc0
 src/core/output.c:out_place 10d1792d0dfa ed28ee0d50cc
 src/core/output.c:out_place4 5500ab482960 53bae12275fa
-src/core/output.c:out_place6 3448dcebe7b7 17a6af684c90
+src/core/output.c:out_place6 81ba5c5f549a 17a6af684c90
 src/core/output.c:out_probe dccd78710377 9043af689863
 src/core/output.c:out_probe6 09958506ce8f ddb81fe4e577
 src/core/output.c:out_rank4 57a4ed46a5a4 53bae12275fa
@@ -3187,8 +3187,8 @@ src/core/output.c:out_row 52649ffe46e7 996800b5d82e
 src/core/output.c:out_run 34ffe2488011 996800b5d82e
 src/core/output.c:out_same_label ebd73ed71514 dc0705be3c61
 src/core/output.c:out_send4 24ce8488049f 9043af689863
-src/core/output.c:out_send6 8a34ea309bc0 17a6af684c90
-src/core/output.c:out_send_tunnel b188a960552c 17a6af684c90
+src/core/output.c:out_send6 89c3a1cac7d6 17a6af684c90
+src/core/output.c:out_send_tunnel c994e52edda5 17a6af684c90
 src/core/output.c:out_solicit 98805bb0dc30 ddb81fe4e577
 src/core/output.c:out_solicitor 65778b962e42 f842b6cd7546
 src/core/output.c:out_source6 11bd879b55be 565ba9d3f998
@@ -4299,9 +4299,9 @@ src/ip/ip6_options.c:idemip_ip6_options_over 84080904866e 37fc6e0fd85a
 src/ip/ip6_options.c:ip6_options_header_over 39a041680be2 2ce96fc5ae0d
 src/ip/ip6_options.c:ip6_options_known 9b38ff5f8a33 2ce96fc5ae0d
 src/ip/ip6_options.c:ip6_options_past 96a5ae17683c 2ce96fc5ae0d
+src/ip/ip6_packet.c:idemip_ip6_packet_label 158f7c17e3b0 0c147cae1c1b
 src/ip/ip6_packet.c:idemip_ip6_packet_solicitation 6a5c4ee2142e c671b53a6723
-src/ip/ip6_packet.c:ip6_packet_has_ports 31b725e23daf 3eff2614c7e9
-src/ip/ip6_packet.c:ip6_packet_label e23d3ddbb0e7 3eff2614c7e9
+src/ip/ip6_packet.c:ip6_packet_has_ports 31b725e23daf 0c147cae1c1b
 src/ip/ip6_packet.c:ip6_packet_seal 5ccde9e446d0 c671b53a6723
 src/ip/ip6_path.c:idemip_ip6_path_choose 630985d5bd97 ee1250d3a986
 src/ip/ip6_path.c:path6_address 3a2e4110a2bd bd391349b993

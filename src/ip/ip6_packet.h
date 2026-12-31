@@ -26,8 +26,8 @@ EMBED_BEGIN_DECLS
  * @var Ip6PacketArgs::ext           the extension headers, a multiple of eight octets. The last one names @c proto
  * @var Ip6PacketArgs::src           the source address, unread by valid
  * @var Ip6PacketArgs::dst           the destination address, unread by valid
- * @var Ip6PacketArgs::flow6         the RFC 6437 unit, or null. Its label is the one of the flow
- * @var Ip6PacketArgs::flow_label    a Flow Label of the caller, or 0 for the one of @c flow6
+ * @var Ip6PacketArgs::flow6         the RFC 6437 unit that label reads, or null
+ * @var Ip6PacketArgs::flow_label    the Flow Label that build writes. label gives a value other than 0 back
  * @var Ip6PacketArgs::payload_len   octets of @c payload
  * @var Ip6PacketArgs::ext_len       octets of @c ext
  * @var Ip6PacketArgs::ext_type      the type of the first extension header, unread with no @c ext_len
@@ -58,6 +58,8 @@ typedef struct
  *                             of them, because the send path writes it
  * @var Ip6PacketNs::upper_len octets of the upper-layer header, 0 for a layer that this unit does not know. That
  *                             header is in the first fragment (RFC 7112 sec 5)
+ * @var Ip6PacketNs::label     the Flow Label of the packet: the one of the caller, or the one that @c flow6 has for the
+ *                             flow. It hashes the flow, so the send path calls it ahead of build
  * @var Ip6PacketNs::build     the packet of valid operands, at @c out. It is IDEMIP_IPV6_HDR_LEN octets longer than the
  *                             extension headers and the payload
  * @var Ip6PacketNs::unreachable the Destination Unreachable of a packet of this host that no neighbor took, over the
@@ -71,6 +73,7 @@ typedef struct
 {
     embed_bool (*const valid)(const Ip6PacketArgs *args);
     embed_u16 (*const upper_len)(const Ip6PacketArgs *args);
+    embed_u32 (*const label)(const Ip6PacketArgs *args);
     void (*const build)(const Ip6PacketArgs *args, embed_u8 *out);
     embed_bool (*const unreachable)(embed_u8 *packet, embed_word len);
     embed_word (*const solicitation)(embed_u8 *out, const embed_u8 *src, const embed_u8 *target, const embed_u8 *hwaddr,
@@ -79,6 +82,7 @@ typedef struct
 
 embed_bool idemip_ip6_packet_valid(const Ip6PacketArgs *args);
 embed_u16 idemip_ip6_packet_upper_len(const Ip6PacketArgs *args);
+embed_u32 idemip_ip6_packet_label(const Ip6PacketArgs *args);
 void idemip_ip6_packet_build(const Ip6PacketArgs *args, embed_u8 *out);
 embed_bool idemip_ip6_packet_unreachable(embed_u8 *packet, embed_word len);
 embed_word idemip_ip6_packet_solicitation(embed_u8 *out, const embed_u8 *src, const embed_u8 *target,
@@ -87,6 +91,7 @@ embed_word idemip_ip6_packet_solicitation(embed_u8 *out, const embed_u8 *src, co
 /** @brief The one symbol this module exports. Immutable, so it costs no RAM. */
 EMBED_TABLE_STORAGE Ip6PacketNs ip6_packet EMBED_UNUSED = {.valid = idemip_ip6_packet_valid,
                                                            .upper_len = idemip_ip6_packet_upper_len,
+                                                           .label = idemip_ip6_packet_label,
                                                            .build = idemip_ip6_packet_build,
                                                            .unreachable = idemip_ip6_packet_unreachable,
                                                            .solicitation = idemip_ip6_packet_solicitation};
